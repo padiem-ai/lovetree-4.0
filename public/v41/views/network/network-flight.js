@@ -3,7 +3,7 @@
 const LT56_FLIGHT_TIMING = Object.freeze({ moveMs: 820, dwellMs: 5000 });
 
 // 지도 그림과 같은 좌표로 순간 사이를 이동한다. 장면이 정지하면 그리기 고리도 쉰다.
-function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, prepare, scheduleDraw, autoTitleOf, openViewer, dateText }) {
+function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, prepare, scheduleDraw, autoTitleOf, openViewer, dateText, groupsOf = () => null }) {
   const { dwellMs, moveMs } = LT56_FLIGHT_TIMING;
   const tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; };
   const zoom = 2.4;
@@ -17,13 +17,28 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
   const next = $('mapFlyNext');
   const pause = $('mapFlyPause');
   const finish = $('mapFlyEnd');
+  const reasonTip = $('mapFlyReason');
   const lerp = (from, to, t) => from + (to - from) * t;
   let timer = 0;
   let opener = launch;
 
-  // 첫 순간(뿌리)에서 시작해 이어짐 순서(#2513)로 간다. 갈림길에서는 한 가지의 끝까지 본 뒤 다음 가지로 넘어간다.
+  // 보기마다 순서가 다르다(#2240 2단계 5).
+  // 이어진 길: 첫 순간(뿌리)에서 시작해 이어짐 순서(#2513)로 간다. 갈림길에서는 한 가지의 끝까지 본 뒤 다음 가지로 넘어간다.
+  // 시간 순: 날짜 순서. 묶음: 묶음마다 차례로 — 묶음 안에서는 이어짐 순서를 따른다.
   function orderedMoments() {
-    return LT56Model.flightOrder(LTDEMO.moments, LTDEMO.edges);
+    const path = LT56Model.flightOrder(LTDEMO.moments, LTDEMO.edges);
+    if (state.view === 'time') return LT56Model.timeOrder(LTDEMO.moments);
+    const groups = state.view === 'tag' ? groupsOf() : null;
+    if (!groups?.length) return path;
+    const rank = new Map(path.map((id, i) => [id, i]));
+    const seen = new Set();
+    const seq = [];
+    for (const group of groups) {
+      const ids = (group.ids || []).filter(id => rank.has(id) && !seen.has(id)).sort((a, b) => rank.get(a) - rank.get(b));
+      for (const id of ids) { seen.add(id); seq.push(id); }
+    }
+    for (const id of path) if (!seen.has(id)) seq.push(id);
+    return seq;
   }
 
   function measure(flight) {
@@ -43,6 +58,8 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
       x: box.x + (box.w - (side ? width + 16 : 0)) / 2,
       y: box.y + (box.h - (side ? 0 : Math.min(172, box.h / 2))) / 2
     };
+    // 아래 판 위 끝(화면 아래 1/3)에서 이어진 순간 점 크기만큼 띄운 선. 옆 판이면 없다.
+    flight.floorY = side ? 0 : vh - Math.min(box.h, vh / 3) - 24;
     // 아래 판에서는 도착 원 윗부분이 위 안내 줄(알약) 아래에서 시작하게 한다 — 원 중심만으로는 글꼴·줄 수에 따라 걸친다.
     if (!side) {
       const heroBottom = document.querySelector('.hero p')?.getBoundingClientRect().bottom;
@@ -102,6 +119,8 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     if (!state.flight) return;
     clearTimeout(timer);
     state.flight = null;
+    state.flightLit = null;
+    paintReason(null);
     panel.hidden = true;
     opener.setAttribute('aria-expanded', 'false');
     // 날아가며 보기가 끝나면 '내 트리 한눈에' 판을 되돌린다.
@@ -132,19 +151,51 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     const gaps = linkedOf(node).map(o => Math.hypot(o.x - node.x, o.y - node.y)).filter(d => d > 0);
     if (!flight.thumb || !gaps.length) return scale;
     const need = (flight.thumb / 2 + 28) / Math.min(...gaps);
-    return Math.min(fit.scale * maxZoom, Math.max(scale, need));
+    let best = Math.min(fit.scale * maxZoom, Math.max(scale, need));
+    // 아래 판(390)에서는 바로 이어진 순간과 그 선이 판 위에 남도록 덜 다가간다(#2240 2단계 3).
+    // 썸네일과 겹치지 않을 만큼(need)은 늘 지키고, 그래도 닿으면 그대로 둔다.
+    if (flight.floorY) {
+      const room = flight.floorY - flight.focus.y;
+      for (const o of linkedOf(node)) {
+        const dy = o.y - node.y;
+        if (dy > 0 && room > 0) best = Math.min(best, Math.max(need, room / dy));
+      }
+    }
+    return best;
   }
 
-  // 출발 배율에서 살짝 멀어졌다(출발 배율의 0.6배 근처) 도착 배율로 다가간다. 로그 곡선이라 끊김이 없다.
+  // 출발 배율에서 한 번 멀어졌다가(출발 배율의 0.6배, 이동 한가운데) 도착 배율로 다가간다(#2240 2단계 2).
+  // 로그 배율에서 앞 반은 출발→가장 먼 배율, 뒤 반은 가장 먼 배율→도착으로 가고, 이음매에서 기울기가 0이라 끊김이 없다.
+  // 도착이 그보다 더 먼 배율(끝내고 맞춤으로 돌아갈 때)이면 멀어지는 곳 없이 바로 줄어든다.
+  const ZOOM_OUT = 0.6;
   function legScale(leg, t) {
     const a = Math.log(leg.from.scale);
     const c = Math.log(leg.to.scale);
-    const b = (3 * a - c) / 2 + 2 * Math.log(0.6);
-    const u = 1 - t;
-    return Math.exp(u * u * a + 2 * u * t * b + t * t * c);
+    const m = Math.min(a + Math.log(ZOOM_OUT), c);
+    const ease = k => k * k * (3 - 2 * k);
+    return Math.exp(t < 0.5 ? a + (m - a) * ease(t * 2) : m + (c - m) * ease(t * 2 - 1));
+  }
+
+  // 이동 한가운데에 연결 이유 한마디를 선 위에 잠깐 띄운다. 움직임 줄이기에서는 띄우지 않는다(바로 넘어가므로).
+  function paintReason(leg, t, mid) {
+    const text = leg?.reason || '';
+    const show = !!text && !!mid && t >= 0.2 && t <= 0.8;
+    if (!reasonTip) return;
+    if (!show) {
+      if (!reasonTip.hidden) reasonTip.hidden = true;
+      return;
+    }
+    if (reasonTip.textContent !== text) reasonTip.textContent = text;
+    reasonTip.style.setProperty('--fly-reason-x', mid.x + 'px');
+    reasonTip.style.setProperty('--fly-reason-y', mid.y + 'px');
+    reasonTip.hidden = false;
   }
 
   function arrive(flight) {
+    // 지나온 선은 금색으로 남는다 — 끝낸 뒤에도 본 곳까지의 길이 지도에 남는다(#2240 2단계 2).
+    if (flight.leg?.edge) state.flightTrail.add(flight.leg.edge.id);
+    state.flightLit = null;
+    paintReason(null);
     flight.leg = null;
     if (flight.returning) {
       close(true);
@@ -179,6 +230,10 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
       const point = LT56Model.bezierPoint(curve, leg.forward ? t : 1 - t);
       state.tx = flight.focus.x - point.x;
       state.ty = flight.focus.y - point.y;
+      // 지나는 선은 출발한 쪽부터 금색으로 켜진다.
+      state.flightLit = { id: leg.edge.id, t, forward: leg.forward };
+      const mid = LT56Model.bezierPoint(curve, 0.5);
+      paintReason(leg, t, reduced.matches ? null : { x: mid.x + state.tx, y: mid.y + state.ty });
     } else {
       state.tx = flight.focus.x - scale * lerp(leg.from.x, leg.to.x, t);
       state.ty = flight.focus.y - scale * lerp(leg.from.y, leg.to.y, t);
@@ -198,6 +253,10 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
         x: (x - fit.tx) / fit.scale, y: (y - fit.ty) / fit.scale, scale: fit.scale
       },
       edge,
+      reason: (() => {
+        const text = edge ? LT56Model.relationText(edge) : '';
+        return text && text !== '관련 순간' ? text : '';
+      })(),
       forward: edge?.b === node?.id,
       start: performance.now(),
       elapsed: 0,
@@ -268,6 +327,9 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     const menu = opener.closest('.lt-toolbar-menu');
     if (menu) menu.hidden = true;
     prepare();
+    // 새로 날아갈 때 지난번 금색 길을 지운다.
+    state.flightTrail = new Set();
+    state.flightLit = null;
     // 날아가는 동안 '내 트리 한눈에' 판을 숨겨 비행 판과 겹치지 않게 한다.
     document.querySelector('.app')?.classList.add('lt-flight-on');
     const flight = state.flight = { order, index: -1, paused: false, returning: false };
@@ -295,6 +357,26 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     }
     return true;
   }
+
+  // 휴대폰(손가락·펜)은 좌우로 밀어 넘긴다 — 왼쪽으로 밀면 다음, 오른쪽으로 밀면 이전(#2240 2단계 3).
+  const SWIPE_MIN = 48;
+  function swipe(dx, dy) {
+    if (!state.flight || state.flight.returning) return false;
+    if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) <= Math.abs(dy) * 1.2) return false;
+    step(dx < 0 ? 1 : -1);
+    return true;
+  }
+  let panelSwipe = null;
+  panel.addEventListener('pointerdown', event => {
+    panelSwipe = event.pointerType === 'mouse' ? null : { id: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  panel.addEventListener('pointerup', event => {
+    const begin = panelSwipe;
+    panelSwipe = null;
+    if (!begin || begin.id !== event.pointerId) return;
+    if (swipe(event.clientX - begin.x, event.clientY - begin.y)) event.preventDefault();
+  });
+  panel.addEventListener('pointercancel', () => { panelSwipe = null; });
 
   launch.onclick = () => start();
   previous.onclick = () => step(-1);
@@ -337,6 +419,9 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
 
   return {
     start,
+    swipe,
+    // 보기를 바꾸거나 지도를 새로 그리면 금색 길을 지운다.
+    clearTrail() { state.flightTrail = new Set(); state.flightLit = null; },
     cancel: close,
     resize,
     tick,

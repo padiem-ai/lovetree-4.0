@@ -404,7 +404,10 @@
     pathIds: new Set(),
     pathEdges: new Set(),
     hoverEdge: null,
-    flight: null
+    flight: null,
+    // #2240 2단계: 날아가며 보기로 지나온 선(끝낸 뒤에도 남는다)과 지금 켜지는 선.
+    flightTrail: new Set(),
+    flightLit: null
   };
   let last = performance.now();
   const hexRgb = h => [
@@ -486,6 +489,7 @@
   const {playbackArrive,hideBranchChooser,dismissBranchChooser,chooseBranch}=playback;
   const flight = createLT56Flight({
     $, state, byId, edges, readBounds, fitTransform, scheduleDraw, autoTitleOf, openViewer, dateText,
+    groupsOf: () => TAG_GROUPS,
     prepare() {
       const detailWasOpen = $('detail').classList.contains('open');
       overview(false);
@@ -514,7 +518,7 @@
   }
   let input = null;
   connect = createLT56Connect({$,state,canvas,byId,hitTest,edgeAt:(x,y)=>input.edgeAt(x,y),dotRadius,thumbRects:renderer.thumbRects,labels:renderer.labels,shouldDrawNode,w2s,paint,scheduleDraw,cancelFlight:()=>flight.cancel(),autoTitleOf,toast});
-  input=createLT56Input({$,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds:readBounds(),s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight:()=>flight.cancel(),connect});
+  input=createLT56Input({$,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds:readBounds(),s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,edgeShown,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight:()=>flight.cancel(),flightSwipe:(dx,dy)=>flight.swipe(dx,dy),connect});
   const {zoomAt}=input;
   // #518: 상세의 '책에서 보기'(#openMoment)는 셸이 문서 캡처 단계에서 맡는다(shell.mjs — 클릭을 잡아
   // track59 책 화면으로 옮기고, LT41.momentId로 지도에서 고른 그 순간을 연다). 이 자리에 개별 핸들러·안내를
@@ -627,6 +631,8 @@
     },
     labels: renderer.labels,
     edgeSegments: renderer.edgeSegments,
+    // #2240 2단계: 지난 그림에서 금색으로 그린 선(시험이 본다).
+    flightTrail: renderer.flightTrail,
     fan: () => !!readBounds().NETFIT?.fan,
     thumbs: () => [...thumbs.entries()].map(([id, e]) => ({ id, ok: e.ok })),
     thumbsSettled: () => [...thumbs.values()].every(e => e.ready),
@@ -838,6 +844,7 @@
     if (!globalThis.LT41MomentStore?.snapshot?.()) return;
     if (typeof LTDEMO.refresh !== 'function' || !LTDEMO.refresh()) return;
     flight.cancel();
+    flight.clearTrail();
     flight.sync();
     const selId = state.selected?.id || null,
       detailOpen = $('detail').classList.contains('open');

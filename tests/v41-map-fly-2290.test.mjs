@@ -498,3 +498,252 @@ test('#2240 날아가며 보기: 60순간에서 시작과 이동 한 번이 100m
     await server.close();
   }
 });
+
+// ---- #2240 2단계: 줌아웃→줌인 곡선·이동 시간·금색 길·연결 이유·보기별 순서·390 좌우 밀기 ----
+const REASON = '같은 무대에서 이어진 날';
+function reasonFork() {
+  const tree = forkTree();
+  tree.edges = tree.edges.map(e => (e.from === 'm1' && e.to === 'm3' ? { ...e, reason: REASON } : e));
+  return tree;
+}
+const trailOf = page => page.evaluate(() => ({
+  kept: [...window.__lt.state.flightTrail],
+  drawn: window.__lt.flightTrail().filter(t => t.from === 0 && t.to === 1).map(t => ({ id: t.id, color: t.color })),
+  token: getComputedStyle(document.documentElement).getPropertyValue('--lt-map-flight-trail').trim().toLowerCase()
+}));
+// 다음으로 넘기고 도착할 때까지 매 그림마다 배율·연결 이유·켜지는 선을 적는다.
+const recordLeg = (page, how) => page.evaluate(how => new Promise(resolve => {
+  const lt = window.__lt;
+  const clicked = performance.now();
+  if (how === 'key') dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  else document.querySelector('#mapFlyNext').click();
+  const leg = lt.state.flight.leg;
+  const from = leg.from.scale;
+  const rows = [];
+  const frame = () => {
+    const flight = lt.state.flight;
+    const tip = document.querySelector('#mapFlyReason');
+    rows.push({ scale: lt.state.scale, reason: tip.hidden ? '' : tip.textContent, lit: lt.flightTrail().some(t => t.to - t.from < 0.999) });
+    if (flight && !flight.leg) {
+      const node = flight.arrived;
+      const dot = lt.dots().find(d => d.id === node.id);
+      resolve({
+        from, to: leg.to.scale, duration: leg.duration, wall: performance.now() - clicked, rows,
+        center: { dx: dot.x - flight.focus.x, dy: dot.y - flight.focus.y },
+        reasonAfter: !tip.hidden
+      });
+      return;
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}), how);
+
+test('#2240 2단계: 줌아웃→줌인 곡선(0.6배)·이동 시간·지나온 선 금색·연결 이유·Esc 뒤 금색 길 남음 (1440 밤·390 정원)', {
+  skip: noBrowser, timeout: 120000
+}, async () => {
+  const server = await serveFlightMap(process.env.LT_MAP_FLY_ROOT);
+  try {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      for (const [width, theme] of [[1440, 'night'], [390, 'garden']]) {
+        const label = width + ' ' + theme;
+        const run = await openFlightMap(browser, server, { width, theme, tree: reasonFork() });
+        try {
+          const { page } = run;
+          const fit = await dotsOf(page);
+          const launch = await revealFlyButton(page);
+          await launch.evaluate(el => el.click());
+          await toScene(page, 'm1');
+          assert.deepEqual((await trailOf(page)).kept, [], label + ' 시작할 때 금색 길 없음');
+          // 다음 3번: m1 → m3(연결 이유 있음) → m5(이어진 선) → m6(선 없음, 직선 이동).
+          const legs = [];
+          for (let i = 1; i <= 3; i++) {
+            const leg = await recordLeg(page, i === 2 ? 'key' : 'button');
+            await toScene(page, forkOrder[i]);
+            legs.push(leg);
+            assert.ok(Math.abs(leg.center.dx) <= 2 && Math.abs(leg.center.dy) <= 2, label + ' ' + forkOrder[i] + ' 화면 중심이 순간 위치 ' + JSON.stringify(leg.center));
+            assert.ok(leg.duration >= 720 && leg.duration <= 900, label + ' 전환 시간 720~900ms, 실제 ' + leg.duration);
+            assert.ok(leg.wall <= 900 + 150, label + ' 실제 걸린 시간 ' + Math.round(leg.wall) + 'ms');
+            const low = Math.min(...leg.rows.map(r => r.scale)) / leg.from;
+            // 기준: 중간 배율 ≤ 출발의 0.6배(±0.05). 도착 배율이 그보다 크면 한가운데에서 정확히 0.6배까지 멀어졌다가 다가간다.
+            // (390에서 이어진 순간을 판 위에 두려고 도착 배율이 그보다 작아지면 도착 배율까지 곧장 멀어진다.)
+            assert.ok(low <= 0.6 + 0.05, label + ' ' + forkOrder[i] + ' 가장 멀어진 배율이 출발의 0.6배 이하, 실제 ' + low.toFixed(3));
+            if (leg.to / leg.from >= 0.6 + 0.05) assert.ok(Math.abs(low - 0.6) <= 0.05, label + ' ' + forkOrder[i] + ' 가장 멀어진 배율이 출발의 0.6배±0.05, 실제 ' + low.toFixed(3));
+            assert.equal(leg.reasonAfter, false, label + ' 도착하면 연결 이유가 사라진다');
+          }
+          assert.ok(legs[0].rows.some(r => r.reason === REASON), label + ' 연결 이유가 이동 중간 선 위에 뜬다');
+          assert.ok(legs[0].rows.some(r => !r.reason), label + ' 연결 이유는 잠깐만 뜬다');
+          assert.ok(legs[1].rows.every(r => !r.reason), label + ' 이유 없는 선에는 아무것도 뜨지 않는다');
+          assert.ok(legs[0].rows.some(r => r.lit) && legs[1].rows.some(r => r.lit), label + ' 지나는 선이 금색으로 켜진다');
+          const trail = await trailOf(page);
+          assert.equal(trail.kept.length, 2, label + ' 지나온 선 2개(m1→m3, m3→m5)가 금색, m5→m6은 선이 없다');
+          // 화면 밖으로 나간 선은 그리지 않으니, 그려진 금색 선은 모두 지나온 선이어야 한다(전체는 Esc 뒤 맞춤 자리에서 본다).
+          assert.ok(trail.drawn.length > 0 && trail.drawn.every(t => trail.kept.includes(t.id)), label + ' 지나온 선이 금색으로 그려진다 ' + JSON.stringify(trail));
+          assert.ok(trail.drawn.every(t => t.color === trail.token), label + ' 금색 길 색은 토큰 --lt-map-flight-trail ' + JSON.stringify(trail));
+          // Esc: 처음 배율로 돌아오고 본 곳까지 금색 길이 남는다.
+          await page.keyboard.press('Escape');
+          await page.locator('#mapFlight').waitFor({ state: 'hidden', timeout: 5000 });
+          await settle(page);
+          assertSameDots(fit, await dotsOf(page), label + ' Esc 뒤');
+          const after = await trailOf(page);
+          assert.equal(after.drawn.length, 2, label + ' 끝낸 뒤에도 금색 길 2개가 남는다');
+          assert.equal(await page.locator('#mapFlyReason').isHidden(), true);
+          // 다시 시작하면 지난 금색 길을 지우고 새로 그린다.
+          await launch.evaluate(el => el.click());
+          await toScene(page, 'm1');
+          assert.equal((await trailOf(page)).drawn.length, 0, label + ' 다시 시작하면 지난 금색 길을 지운다');
+          await page.keyboard.press('Escape');
+          await page.locator('#mapFlight').waitFor({ state: 'hidden', timeout: 5000 });
+          assert.deepEqual(run.errors, []);
+        } finally {
+          await run.context.close();
+        }
+      }
+      // 움직임 줄이기: 이동 시간 0ms, 연결 이유를 띄우지 않고, 금색 길은 그대로 남는다.
+      const still = await openFlightMap(browser, server, { width: 1440, theme: 'night', tree: reasonFork(), reducedMotion: 'reduce' });
+      try {
+        const { page } = still;
+        const launch = await revealFlyButton(page);
+        const jump = await launch.evaluate(el => {
+          el.click();
+          const t0 = performance.now();
+          document.querySelector('#mapFlyNext').click();
+          const lt = window.__lt;
+          return { spent: performance.now() - t0, moving: !!lt.state.flight.leg, phase: document.querySelector('#mapFlight').dataset.phase,
+            reason: !document.querySelector('#mapFlyReason').hidden, kept: lt.state.flightTrail.size };
+        });
+        assert.equal(jump.moving, false, '움직임 줄이기: 이동 애니메이션 0ms');
+        assert.equal(jump.phase, 'scene');
+        assert.equal(jump.reason, false, '움직임 줄이기: 연결 이유를 띄우지 않는다');
+        assert.equal(jump.kept, 1, '움직임 줄이기도 지나온 선은 금색');
+        assert.deepEqual(still.errors, []);
+      } finally {
+        await still.context.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test('#2240 2단계: 보기마다 순서 — 이어진 길은 길 순서, 시간 순은 날짜, 묶음은 묶음마다 차례로', {
+  skip: noBrowser, timeout: 90000
+}, async () => {
+  const server = await serveFlightMap(process.env.LT_MAP_FLY_ROOT);
+  try {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      // flightTree: 길 순서 m1 → m2 → m3, 날짜 순서 m2(1일) → m3(2일) → m1(3일).
+      const tagged = forkTree();
+      const stage = new Set(['m1', 'm2', 'm4']);
+      tagged.moments = tagged.moments.map(m => ({ ...m, keywords: [stage.has(m.id) ? '무대:첫 무대' : '노래:둘째 노래'] }));
+      const cases = [
+        { view: null, tree: flightTree(), want: ['m1', 'm2', 'm3'] },
+        { view: 'viewGraph', tree: flightTree(), want: ['m2', 'm3', 'm1'] },
+        { view: 'viewConc', tree: tagged, want: null }
+      ];
+      for (const { view, tree, want } of cases) {
+        const run = await openFlightMap(browser, server, { tree });
+        try {
+          const { page } = run;
+          if (view) {
+            await page.evaluate(id => document.getElementById(id).click(), view);
+            await settle(page);
+          }
+          const launch = await revealFlyButton(page);
+          await launch.evaluate(el => el.click());
+          const got = await page.evaluate(() => ({ order: window.__lt.state.flight.order, groups: window.__lt.placementGroups().map(g => g.ids) }));
+          if (want) assert.deepEqual(got.order, want, (view || '이어진 길') + ' 순서');
+          else {
+            assert.equal(got.groups.length, 2, '묶음 두 개 ' + JSON.stringify(got.groups));
+            // 묶음마다 차례로: 한 묶음의 순간을 다 본 뒤 다음 묶음. 묶음 안은 길 순서(m1 m3 m5 m6 m2 m4).
+            const rank = new Map(forkOrder.map((id, i) => [id, i]));
+            const expected = got.groups.flatMap(ids => [...ids].sort((a, b) => rank.get(a) - rank.get(b)));
+            assert.deepEqual(got.order, expected, '묶음 순서');
+            assert.notDeepEqual(got.order, forkOrder, '묶음 보기는 길 순서와 다르다');
+          }
+          await page.keyboard.press('Escape');
+          assert.deepEqual(run.errors, []);
+        } finally {
+          await run.context.close();
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test('#2240 2단계: 390에서 판이 도착 썸네일·이어진 선과 겹치지 않고, 좌우로 밀어 넘긴다', {
+  skip: noBrowser, timeout: 90000
+}, async () => {
+  const server = await serveFlightMap(process.env.LT_MAP_FLY_ROOT);
+  try {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      for (const theme of ['night', 'garden']) {
+        const label = '390 ' + theme;
+        const run = await openFlightMap(browser, server, { width: 390, theme, tree: forkTree(), hasTouch: true });
+        try {
+          const { page } = run;
+          const launch = await revealFlyButton(page);
+          await launch.evaluate(el => el.click());
+          await toScene(page, 'm1');
+          await page.locator('#mapFlyPause').click();
+          const swipe = (selector, dx) => page.evaluate(({ selector, dx }) => {
+            const target = document.querySelector(selector);
+            const box = target.getBoundingClientRect();
+            const x = box.left + box.width / 2, y = selector === '#stage' ? box.top + box.height * 0.3 : box.top + 8;
+            const init = (cx, cy) => ({ pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: cx, clientY: cy, bubbles: true, cancelable: true });
+            target.dispatchEvent(new PointerEvent('pointerdown', init(x, y)));
+            target.dispatchEvent(new PointerEvent('pointerup', init(x + dx, y + 6)));
+          }, { selector, dx });
+          const clear = async where => {
+            const box = await page.evaluate(() => {
+              const lt = window.__lt;
+              const flight = lt.state.flight;
+              const panel = document.querySelector('#mapFlight').getBoundingClientRect();
+              const dot = lt.dots().find(d => d.id === flight.arrived.id);
+              const hit = (l, t, r, b) => r > panel.left && l < panel.right && b > panel.top && t < panel.bottom;
+              const lines = lt.edgeSegments().filter(({ ends }) => ends?.includes(flight.arrived.id)).filter(({ a, b }) => hit(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)));
+              return {
+                thumb: hit(dot.x - dot.tr, dot.y - dot.tr, dot.x + dot.tr, dot.y + dot.tr), lines: lines.length,
+                inThird: panel.top >= innerHeight * 2 / 3 - 0.5 && panel.bottom <= innerHeight + 0.5, ratio: dot.tr * 2 / innerWidth
+              };
+            });
+            assert.equal(box.thumb, false, label + ' ' + where + ' 판이 도착 썸네일과 겹침 0');
+            assert.equal(box.lines, 0, label + ' ' + where + ' 판이 이어진 선과 겹침 0');
+            assert.equal(box.inThird, true, label + ' ' + where + ' 판이 화면 아래 1/3 안');
+            assert.ok(Math.abs(box.ratio / 0.7 - 1) <= 0.03, label + ' ' + where + ' 도착 썸네일 70%±3%, 실제 ' + (box.ratio * 100).toFixed(1) + '%');
+          };
+          await clear('첫 장면');
+          await swipe('#stage', -140);
+          await toScene(page, forkOrder[1]);
+          await clear('왼쪽으로 민 뒤');
+          await swipe('#mapFlight', -140);
+          await toScene(page, forkOrder[2]);
+          await swipe('#stage', 140);
+          await toScene(page, forkOrder[1]);
+          await swipe('#stage', 20);
+          await page.waitForTimeout(300);
+          assert.equal(await page.locator('#mapFlyTitle').textContent(), fork[forkOrder[1]].title, label + ' 짧게 밀면 넘기지 않는다');
+          assert.equal(await page.locator('#mapFlight').isVisible(), true);
+          await page.keyboard.press('Escape');
+          await page.locator('#mapFlight').waitFor({ state: 'hidden', timeout: 5000 });
+          assert.deepEqual(run.errors, []);
+        } finally {
+          await run.context.close();
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await server.close();
+  }
+});
