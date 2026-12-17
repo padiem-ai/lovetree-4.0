@@ -107,7 +107,7 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
   const guide = document.createElement('section');
   guide.id = FIRST_TREE_GUIDE_ID;
   guide.className = 'lt-first-tree-guide';
-  guide.setAttribute('aria-label', '첫 트리 만들기 안내');
+  guide.setAttribute('aria-label', t('home.firstTreeGuideAria'));
   guide.hidden = true;
   actions.after(guide);
 
@@ -152,7 +152,7 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
 
     const title = document.createElement('div');
     title.className = 'lt-first-tree-title';
-    title.textContent = '첫 트리 만들기';
+    title.textContent = t('firstTree.makeFirst');
     const progress = document.createElement('span');
     progress.className = 'lt-first-tree-progress';
     progress.textContent = progressText(Number.isFinite(momentCount) ? momentCount : 0, target);
@@ -160,11 +160,11 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
 
     const rows = document.createElement('div');
     rows.className = 'lt-first-tree-rows';
-    rows.append(rowButton('링크 붙여 넣기', '쉬운 추가 · AI가 초안을 채워 줘요', 'easy'));
+    rows.append(rowButton(t('home.guidePaste'), t('home.guidePasteNote'), 'easy'));
     if (isAndroidChrome(agent)) {
-      rows.append(rowButton('휴대폰 공유로 담기', INSTALL_HINT_TEXT, 'install'));
+      rows.append(rowButton(t('home.guideShare'), INSTALL_HINT_TEXT, 'install'));
     }
-    rows.append(rowButton('여러 개 한 번에', '북마크 가져오기', 'bookmark'));
+    rows.append(rowButton(t('home.guideMulti'), t('home.guideBookmarkNote'), 'bookmark'));
 
     const discover = document.createElement('p');
     discover.className = 'lt-first-tree-discover';
@@ -174,7 +174,7 @@ export function mountFirstTreeGuide({ shadowRoot, storage, userAgent, now = () =
     laterWrap.className = 'lt-first-tree-later';
     const later = document.createElement('button');
     later.type = 'button';
-    later.textContent = '나중에';
+    later.textContent = t('home.guideLater');
     later.addEventListener('click', () => {
       snoozeFirstTreeGuide(store, now());
       guide.hidden = true;

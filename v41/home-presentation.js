@@ -5,6 +5,8 @@
 // 261116 PR 2: 로그인 후 둘째 줄 안내('모아둔 순간 N개'·'첫 순간을 남기면…')는 치웠다 —
 // 그 자리에 '+ 순간 추가' 단추가 온다(대표 확정). homeSecondLine은 같이 거뒀다.
 
+import { t } from '../public/v41/i18n/index.mjs';
+
 export function homePresentation(context) {
  const member = context?.member === 'in' || context?.member === 'out'
   ? context.member
@@ -16,7 +18,7 @@ export function homePresentation(context) {
  return {
   trees: [],
   context: {treeId: null, momentId: null, readOnly: true},
-  accountLabel: member === 'in' ? '내 계정' : '로그인',
+  accountLabel: member === 'in' ? t('common.myAccount') : t('common.login'),
   centerState: {member, treeCount, momentCount: member==='in'?(context?.trees||[]).reduce((sum,t)=>sum+(t.moments?.length||0),0):0}
  };
 }

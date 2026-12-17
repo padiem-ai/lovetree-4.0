@@ -1612,6 +1612,7 @@ jobs:
           LT_MEDIA_TRASH_REQUIRE=1 node --test --test-concurrency=1 tests/v41-media-trash-screen.test.mjs
           LT_1440_REQUIRE=1 node --test --test-concurrency=1 tests/v41-1440-cleanup-cards.test.mjs
           LT_EXPORT_2251_REQUIRE=1 node --test --test-concurrency=1 tests/v41-export-blueprint-2251.test.mjs
+          LT_RECAP_2251_REQUIRE=1 node --test --test-concurrency=1 tests/v41-recap-trial-2251.test.mjs
           echo "셸·설정·테마 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 화면 변경 없으면 건너뜀을 남긴다
@@ -2378,6 +2379,8 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
+          # #2801: 이 시험은 첫 화면(home)도 연다 — 다른 화면 잡처럼 빌드 결과가 없으면 먼저 만든다(공개 폴더에는 첫 화면이 없다).
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-i18n-english-2608.test.mjs
           echo "영어 화면 한글 잔존 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       - name: 화면 변경 없으면 건너뜀을 남긴다
