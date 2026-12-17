@@ -788,6 +788,90 @@ test('#2680 새 회원 쉬운 추가: 저장 응답 전후 성공 오표시 없�
   });
 });
 
+// #2811: 마지막 펼침면이 꽉 찬 짝수 순간에서도 '다음 순간 추가'가 늘 보이고, 누르면 이어짐 칸이 있는 추가 창이 열린다.
+function momentTree2811(count) {
+  let tree = createTree({ subject: '2811 시험', title: '순간 1', note: '첫 글', emotion: '설렘', date: '2026-12-01', url: 'https://youtu.be/m2811000001' }, '2026-12-01T00:00:00Z');
+  for (let i = 2; i <= count; i += 1) {
+    tree = addMoment(tree, { title: '순간 ' + i, note: i + '번째 글', emotion: '설렘', date: '2026-12-' + String(i).padStart(2, '0'), url: 'https://youtu.be/m2811' + String(i).padStart(6, '0') }, tree.moments.at(-1).id, '2026-12-01T00:00:00Z');
+  }
+  return { ...tree, inbox: false };
+}
+
+test('#2811 순간 1~8개 모두 마지막에 다음 순간 추가가 보이고 누르면 이어짐 칸으로 열린다(두 장·한 장·390)', { skip: SKIP, timeout: 600000 }, async (t) => {
+  const server = await serve({});
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await new Promise((ok) => server.close(ok)); });
+  const modes = [
+    { name: '두 장', width: 1440, height: 900, view: 'double' },
+    { name: '한 장', width: 1440, height: 900, view: 'single' },
+    { name: '390', width: 390, height: 844, view: 'single' }
+  ];
+  const probeLast = (frame, lastId) => frame.evaluate((id) => {
+    const seen = (el) => {
+      if (!el || el.closest('#lens,#mobileLensStage,.flip-sheet')) return false;
+      for (let node = el; node; node = node.parentElement) {
+        const cs = getComputedStyle(node);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.05) return false;
+      }
+      const r = el.getBoundingClientRect();
+      return r.width > 2 && r.height > 2 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+    };
+    const button = [...document.querySelectorAll('[data-next-moment]')].find(seen) || null;
+    const rect = button ? button.getBoundingClientRect() : null;
+    const page = document.querySelector('.next-page');
+    return {
+      state: window.__TRACK59__.getState(),
+      id: button?.dataset.nextMoment || '',
+      text: (button?.textContent || '').trim(),
+      box: rect ? { w: Math.round(rect.width), h: Math.round(rect.height) } : null,
+      nextPage: !!page && seen(page),
+      mobile: !!button?.closest('#mobileContent'),
+      right: !!button?.closest('#rightPage')
+    };
+  }, lastId);
+  for (const mode of modes) for (let n = 1; n <= 8; n += 1) {
+    const key = mode.name + '·' + n + '개';
+    const tree = momentTree2811(n);
+    const lastId = tree.moments.at(-1).id;
+    const { ctx, page, errors } = await openShellState(browser, base, { kind: 'member', screen: 'book', width: mode.width, height: mode.height, tree, extraTrees: [inboxTree()] });
+    try {
+      const frame = page.frames().find((f) => /track59-sketchbook/.test(f.url()));
+      assert.ok(frame, key + ': 책 프레임이 열린다');
+      await frame.waitForFunction(() => !!window.__TRACK59__ && !!document.querySelector('.moment'), null, { timeout: 20000 });
+      if (mode.view === 'single' && mode.width > 600) {
+        await frame.locator('#singleViewBtn').click();
+        await frame.waitForFunction(() => window.__TRACK59__.getState().view === 'single', null, { timeout: 5000 });
+      }
+      assert.equal((await frame.evaluate(() => window.__TRACK59__.getState().view)), mode.view, key + ': 보기 모드');
+      for (let guard = 0; guard < 12; guard += 1) {
+        const label = await frame.evaluate(() => document.getElementById('pageLabel').textContent);
+        if (await frame.evaluate(() => document.getElementById('nextBtn').disabled)) break;
+        await frame.evaluate(() => document.getElementById('nextBtn').click());
+        await frame.waitForFunction((prev) => document.getElementById('pageLabel').textContent !== prev, label, { timeout: 5000 });
+        await page.waitForTimeout(120);
+      }
+      const last = await probeLast(frame, lastId);
+      // #2811 후속: 두 장 짝수는 마지막 장 뒤에 '다음 순간 추가' 입구 펼침면이 하나 붙어 그 쪽이 맨 끝이다
+      // (장 수 state.total에는 세지 않으므로 page === total). 홀수·한 장은 마지막 장이 끝이다.
+      assert.ok(last.state.page === last.state.total - 1 || (mode.view === 'double' && last.state.page === last.state.total), key + ': 마지막 쪽 ' + JSON.stringify({ page: last.state.page, total: last.state.total }));
+      assert.equal(last.nextPage, true, key + ': 다음 순간 추가 칸이 보인다');
+      assert.equal(last.id, lastId, key + ': 단추는 마지막 순간을 부모로 연다');
+      assert.equal(last.text, '다음 순간 추가', key + ': 단추 글자');
+      assert.ok(last.box && last.box.w >= 44 && last.box.h >= 44, key + ': 누름 영역 ' + JSON.stringify(last.box));
+      if (mode.view === 'double') assert.equal(last.right, true, key + ': 두 장은 오른쪽 쪽에 붙는다');
+      if (mode.width === 390) assert.equal(last.mobile, true, key + ': 390은 휴대폰 쪽에 붙는다');
+      await frame.locator('[data-next-moment]').first().click();
+      await page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: 10000 });
+      await page.locator('#write-tab-detailed').click();
+      await page.waitForSelector('#editor-continue:not([hidden])', { timeout: 10000 });
+      const parentTitle = (await page.locator('#editor-parent-title').textContent() || '').trim();
+      assert.ok(parentTitle, key + ': 이어짐 칸에 앞 순간 제목이 보인다');
+      assert.deepEqual(errors, [], key + ': 화면 오류');
+    } finally { await ctx.close(); }
+  }
+});
+
 // #2672: 자세한 추가 편집기는 주소를 넣으면 받아 둔 영상 제목으로 제목 칸을 채운다(틱톡은 못 받으면 기본 제목).
 test('#2672 자세한 추가: 주소 입력 시 제목 칸이 채워진다', { skip: SKIP, timeout: 180000 }, async (t) => {
   await withApp(t, {width: 1440, height: 900}, async ({ctx, page, errors}) => {

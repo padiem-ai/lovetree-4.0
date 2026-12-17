@@ -2,7 +2,20 @@
 const bt=(key,ko,params)=>{try{const api=globalThis.LT41_I18N;const v=api?.t?.(key,params);if(typeof v==='string'&&v&&v!==key)return v;}catch{} let s=ko; if(params)for(const [k,val] of Object.entries(params))s=s.split('{'+k+'}').join(String(val??'')); return s;};
 const emotionText=value=>{const text=String(value??'');return text?bt(text,text):'';};
 const firstMoment=LTDEMO.moments.find(m=>m.first)||LTDEMO.moments[0]||null;
-const SPREADS=firstMoment?LT59Model.buildSpreads(LTDEMO.moments):[];
+/* #2811: 마지막 펼침면이 꽉 찬(순간이 짝수인) 내 책에도 '다음 순간 추가' 칸이 늘 보이도록,
+   마지막 순간 뒤에 그 칸만 담은 펼침면 하나를 덧붙인다(entry 표시). 왼쪽은 기존 동반 쪽, 오른쪽은 book-extra가 다음 순간 칸으로 그린다.
+   읽기 전용(감상·예시)에는 붙이지 않는다. 이 펼침면은 기존 합성 동반 쪽과 같은 취급이라
+   장 수·카드 수(total)·목차·이야기 끝 자리에는 세지 않고(bookSpreadCount), 넘기기로만 맨 끝 쪽에 닿는다. */
+function bookSpreads(moments){
+ const spreads=LT59Model.buildSpreads(moments);
+ const lastMoment=moments[moments.length-1];
+ if(!LTDEMO.readOnly&&spreads.length&&lastMoment&&!spreads[spreads.length-1].right?.synthetic){
+  const companion={kind:'companion',synthetic:true,id:lastMoment.id,title:bt('book.companionTitle','다음 순간을 기다리며'),note:bt('book.companionNote','상단에서 이 순간을 이어 쓸 수 있어요.'),date:'',emotion:'',keywords:[],source:''};
+  spreads.push({entry:true,eyebrow:'',why:'',left:{...companion},right:{...companion,id:lastMoment.id+'-next'},branch:null});
+ }
+ return spreads;
+}
+const SPREADS=firstMoment?bookSpreads(LTDEMO.moments):[];
 const knownMomentIds=new Set(LTDEMO.moments.map(m=>m.id));
 if(!firstMoment){const note=document.createElement('p');note.className='book-empty';note.textContent=bt('book.emptyTree','이 트리에 아직 순간이 없어요.');const host=document.querySelector('#book');if(host)host.after(note);else document.body.append(note);}
 const shelfBack=document.getElementById('shelfBackBtn');if(shelfBack){if(LT59Model.shelfReturn({source:parent.LT41?.source,embedded:parent!==window})==='shelf'){shelfBack.addEventListener('click',()=>globalThis.LT41_postViewMessage({type:globalThis.LT41_MSG.navigate,view:'track32-bookshelf.html'}))}else{shelfBack.hidden=true}}
@@ -258,6 +271,10 @@ function rawBookMoments(){
 }
 const rawBookMoment=id=>rawBookMoments().get(id);
 const pageCount=()=>single()?pageSteps().length:SPREADS.length;
+/* #2811: 장 수·카드 수·목차에 세는 펼침면 수 — 끝에 덧붙인 '다음 순간 추가' 입구 펼침면(entry)은 뺀다. */
+const bookSpreadCount=()=>SPREADS.length-(SPREADS.length&&SPREADS[SPREADS.length-1].entry?1:0);
+/* 화면에 세는 쪽 수: 한 장은 실제 순간 수(pageSteps), 두 장은 덧붙인 입구 펼침면을 뺀 장 수. */
+const pageTotal=()=>single()?pageSteps().length:bookSpreadCount();
 const spreadOfPos=pos=>{if(!single())return pos;const step=pageSteps()[pos];return step?step.spread:0};
 const posOfMoment=id=>{const at=stepIndex().get(id);if(at===undefined)return 0;return single()?at:pageSteps()[at].spread};
 const currentSpread=()=>SPREADS[spreadOfPos(current)];
@@ -288,8 +305,11 @@ function renderSpread(idx,focusId=null,land=true){
  }else{leftPage.innerHTML=momentContent({...s.left,spread:si});rightPage.innerHTML=momentContent({...s.right,spread:si})}
  const importText=one&&(one.importedFrom==='bookmark'||one.importedFrom==='backup')?(' · '+bt(one.importedFrom==='bookmark'?'book.fromBookmark':'book.fromBackup',one.importedFrom==='bookmark'?'북마크에서 가져옴':'백업에서 가져옴')):'';
  $('#eyebrow').textContent=single()?(one?`${dateOf(one.date)}${one.emotion?' · '+emotionText(one.emotion):''}${importText}`:''):s.eyebrow;
- $('#leftFolio').textContent=pad2(si*2+1);$('#rightFolio').textContent=single()?pad2(current+1):pad2(si*2+2);
+ /* #2811: 덧붙인 입구 펼침면은 장 수에 세지 않으므로 쪽번호도 마지막 장 것을 그대로 이어 쓴다(3001·3002 같은 번호를 만들지 않는다). */
+ const folioSi=Math.min(si,Math.max(0,bookSpreadCount()-1));
+ $('#leftFolio').textContent=pad2(folioSi*2+1);$('#rightFolio').textContent=single()?pad2(current+1):pad2(folioSi*2+2);
  updateConnectionSummary(focusId||(one?one.id:s.left.id));
+ /* #2811: 쪽 표시는 넘기는 자리 기준(덧붙인 입구 쪽까지 포함) — 장 수·카드 수·목차에는 세지 않는다. */
  $('#pageLabel').textContent=`${pad2(current+1)} / ${pad2(total)}`;
  $('#prevBtn').disabled=current<=0;$('#nextBtn').disabled=current>=total-1;
  const branchButton=$('#branchTab');
@@ -317,7 +337,7 @@ function hideLens(){overBook=false;$('#lens').classList.remove('active');$('#len
 /* #393 3: 넘김 동안 매 프레임 하는 일은 transform·opacity뿐이다. 아래 페이지 그림·clip-path·drop-shadow는
    prepareTurn에서 한 번 끝내고, 그림자·어둠·광은 미리 만든 층의 opacity로만 움직인다(innerHTML·filter·clip-path 재계산 없음). */
 /* #635 PR B: 책장 넘기기 힌트 상자(.turn-why)는 쪽 가운데 글 위에 떠 있다(390 감상에서 특히). 감상 화면에서는 아예 내지 않는다 — 내 트리는 넘기는 동안의 힌트로 그대로 둔다. */
-function setTurnProgress(p){if(!turn)return;p=Math.max(0,Math.min(1,p));turn.progress=p;const sh=$('#flipSheet'),dir=turn.dir;$('#turnWhy').classList.toggle('show',p>.16&&!LTDEMO.readOnly);if(turn.target>=pageCount()-1)$('#turnWhy').classList.remove('show');/*#2348 마지막 위치로 넘기는 동안에는 안내를 띄우지 않는다*/bookWrap.classList.toggle('turning',p>.04);if(smoothTurn()){sh.style.opacity=(1-p).toFixed(3);return}const {deg,bend}=LT59Model.turnAngle(p,dir);sh.style.transform=`rotateY(${deg}deg) rotateZ(${dir==='next'?-bend:bend}deg)`;sh.classList.toggle('curl',p>.05&&p<.95);if(turn.frontFace)turn.frontFace.style.opacity=(1-p*.92).toFixed(3);if(turn.backFace)turn.backFace.style.opacity=(.08+p*.92).toFixed(3);if(turn.shadowLayer)turn.shadowLayer.style.opacity=(.18+.5*Math.sin(Math.PI*p)).toFixed(3);if(turn.shadeLayer)turn.shadeLayer.style.opacity=p.toFixed(3);if(turn.sheenLayer)turn.sheenLayer.style.opacity=(1-p).toFixed(3)}
+function setTurnProgress(p){if(!turn)return;p=Math.max(0,Math.min(1,p));turn.progress=p;const sh=$('#flipSheet'),dir=turn.dir;$('#turnWhy').classList.toggle('show',p>.16&&!LTDEMO.readOnly);if(turn.target>=pageTotal()-1)$('#turnWhy').classList.remove('show');/*#2348 마지막 위치로 넘기는 동안에는 안내를 띄우지 않는다*/bookWrap.classList.toggle('turning',p>.04);if(smoothTurn()){sh.style.opacity=(1-p).toFixed(3);return}const {deg,bend}=LT59Model.turnAngle(p,dir);sh.style.transform=`rotateY(${deg}deg) rotateZ(${dir==='next'?-bend:bend}deg)`;sh.classList.toggle('curl',p>.05&&p<.95);if(turn.frontFace)turn.frontFace.style.opacity=(1-p*.92).toFixed(3);if(turn.backFace)turn.backFace.style.opacity=(.08+p*.92).toFixed(3);if(turn.shadowLayer)turn.shadowLayer.style.opacity=(.18+.5*Math.sin(Math.PI*p)).toFixed(3);if(turn.shadeLayer)turn.shadeLayer.style.opacity=p.toFixed(3);if(turn.sheenLayer)turn.sheenLayer.style.opacity=(1-p).toFixed(3)}
 /* #1468: 넘김 중(책 가장자리 끌기·넘기는 중·착지 그리기)인가 — prepareTurn이 막는 상태와 같다. */
 const midTurn=()=>machineState==='PAGE_DRAGGING'||machineState==='PAGE_COMMITTING'||machineState==='LANDING';
 function prepareTurn(dir,target=null,whyOverride=null){if(midTurn())return false;hideLens();const total=pageCount();const t=target??(dir==='next'?(single()?current+1:(SPREADS[current].nextOverride??current+1)):(single()?current-1:(SPREADS[current].prevOverride??current-1)));if(t<0||t>=total)return false;machineState='PAGE_DRAGGING';turn={dir,target:t,progress:0,startX:0,lastX:0,moved:false,drag:false};const sh=$('#flipSheet'),front=$('#flipFront'),back=$('#flipBack');sh.className=`flip-sheet active ${dir}${smoothTurn()?' reduced':''}`;sh.style.opacity='';const phone=phoneSession(),curPos=current,cur=SPREADS[spreadOfPos(curPos)],tar=SPREADS[spreadOfPos(t)],curM=single()?momentAtPos(curPos):null,tarM=single()?momentAtPos(t):null;
@@ -543,7 +563,7 @@ $('#doubleViewBtn').onclick=()=>setViewChoice('double');
 renderSpread(posOfMoment(LTDEMO.get()),LTDEMO.get(),true);setTimeout(syncLensClone,120);
 // #627: 꼬리표 칩 규칙(tag-line.mjs)이 클래식 스크립트 뒤에 도착한다 — 페이지를 한 번 다시 그려 칩을 붙인다.
 addEventListener('lt41-tagline-ready',()=>{if(machineState==='IDLE'&&!document.fullscreenElement)renderSpread(current,null,false)});
-window.__TRACK59__={playbackMoments:()=>allMoments(),getState:()=>({current,machineState,lensOn,recent:[...recent],detail:$('#detail').classList.contains('open'),viewer:$('#viewer').classList.contains('open'),archive:$('#archivePanel').classList.contains('open'),branch:$('#branchModal').classList.contains('open'),page:current,total:pageCount(),pageIds:pageSteps().map(x=>x.id),shape:narrow()?'phone':'wide',mobile:single(),view:single()?'single':'double',queued:!!queuedTurn,finalizeRenderMs:Math.round(lastFinalizeRenderMs*10)/10}),turnNext:()=>autoTurn('next'),turnPrev:()=>autoTurn('prev'),jump:(i,id)=>renderSpread(i,id,false),jumpToMoment:id=>renderSpread(posOfMoment(id),id,false),pageSteps,pageCount,posOfMoment,momentAtPos,currentSpread,spreadOfPos,setView:setViewChoice,showDetail,openArchive,openBranch,closeBranch,meta:metadataFor,normalizeHttpUrl,youtubeId,rejudgeOverflow:()=>markOverflowPages()};
+window.__TRACK59__={playbackMoments:()=>allMoments(),getState:()=>({current,machineState,lensOn,recent:[...recent],detail:$('#detail').classList.contains('open'),viewer:$('#viewer').classList.contains('open'),archive:$('#archivePanel').classList.contains('open'),branch:$('#branchModal').classList.contains('open'),page:current,total:pageTotal(),pageIds:pageSteps().map(x=>x.id),shape:narrow()?'phone':'wide',mobile:single(),view:single()?'single':'double',queued:!!queuedTurn,finalizeRenderMs:Math.round(lastFinalizeRenderMs*10)/10}),turnNext:()=>autoTurn('next'),turnPrev:()=>autoTurn('prev'),jump:(i,id)=>renderSpread(i,id,false),jumpToMoment:id=>renderSpread(posOfMoment(id),id,false),pageSteps,pageCount,posOfMoment,momentAtPos,currentSpread,spreadOfPos,setView:setViewChoice,showDetail,openArchive,openBranch,closeBranch,meta:metadataFor,normalizeHttpUrl,youtubeId,rejudgeOverflow:()=>markOverflowPages()};
 /* #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)은 셸이 모델만 갱신하고
    lt41-moments-saved로 알린다 — 화면을 다시 띄우지 않고 지금 펼침면·고른 순간·열린 상세·스크롤을 그대로 다시 그린다.
    boardSync·editTree(#997)와 같은 방식: 알림을 받아 화면이 자기 상태를 다시 그린다. 재적재 0.
@@ -559,7 +579,7 @@ function rebuildBookFromStore(change){
  recent=recent.slice(-5);
  LTDEMO.refreshLibrary?.();
  const fm=LTDEMO.moments.find(m=>m.first)||LTDEMO.moments[0]||null;
- const next=fm?LT59Model.buildSpreads(LTDEMO.moments):[];
+ const next=fm?bookSpreads(LTDEMO.moments):[];
  SPREADS.length=0;for(const sp of next)SPREADS.push(sp);spreadsVersion++;
  let sel=LTDEMO.get();
  if(!LTDEMO.moments.some(m=>m.id===sel)){sel=change?.event?.momentId||change?.event?.data?.momentId||globalThis.LT41MomentStore?.snapshot?.()?.momentId||fm?.id||'';if(sel)LTDEMO.select(sel);}
