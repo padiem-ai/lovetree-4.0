@@ -164,3 +164,36 @@ test('#2709 옛 응답 호환: tool_call 필드 없는 응답과 next_action만 
   assert.equal(invalidPartial.status, 'partial');
   assert.equal(invalidPartial.nextAction, null, '부분 답의 옛 제안은 실행하지 않는다');
 });
+
+test('#2709 ask 답 언어: 새 화면 문맥 경로에만 locale(ko|en)을 싣고 옛 경로에는 넣지 않는다', async () => {
+  const { createAiAssistHandler, ASSIST_ASK_PATH, assistAskLocale } = await import('../server/ai-assist.js');
+  assert.equal(assistAskLocale('이 화면 뭐야?'), 'ko');
+  assert.equal(assistAskLocale('What is on this screen?'), 'en');
+  assert.equal(assistAskLocale('この画面は何ですか'), '');
+  assert.equal(assistAskLocale('123'), '');
+  const sent = [];
+  const make = (screenContextEnabled) => createAiAssistHandler({
+    enabled: true, productId: 'lovetree-4-0', screenContextEnabled,
+    assistUrl: 'fixture', assistKey: 'fixture',
+    authenticate: async () => ({ productId: 'lovetree-4-0', subjectId: 'locale-visitor' }),
+    fetchImpl: async (_, init) => {
+      sent.push(JSON.parse(init.body));
+      return new Response('event: complete\ndata: {"status":"ok"}\n\n');
+    }
+  });
+  const ask = async (handler, question) => {
+    const res = await handler({ path: ASSIST_ASK_PATH, method: 'POST', body: JSON.stringify({ question }) });
+    assert.equal(res.status, 200);
+    await new Response(res.stream).text();
+    return sent.at(-1);
+  };
+  const legacy = make(false);
+  const oldKorean = await ask(legacy, '이 화면 뭐야?');
+  assert.deepEqual(Object.keys(oldKorean).sort(), ['history', 'mode', 'question', 'user_hash']);
+  assert.equal('locale' in oldKorean, false, '옛 경로 본문에는 locale을 넣지 않는다');
+  const fresh = make(true);
+  assert.equal((await ask(fresh, '이 화면 뭐야?')).locale, 'ko');
+  assert.equal((await ask(fresh, 'What is on this screen?')).locale, 'en');
+  const japanese = await ask(fresh, 'この画面は何ですか');
+  assert.equal('locale' in japanese, false, 'ko|en이 아니면 보내지 않고 창구가 질문 언어로 답한다');
+});
