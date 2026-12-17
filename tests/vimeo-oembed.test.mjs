@@ -201,3 +201,19 @@ test('#791 비메오 대기열 재생기는 플랫폼을 밝히고 iframe을 만
   assert.equal(player.getVideoId(), ID);
   player.destroy();
 });
+
+test('보안 점검 2026-12-18: 비메오 oEmbed 요청은 로그인 계정 기준 분당 60회로 제한한다', async () => {
+  const { createRateLimiter } = await import('../server/rate-limit.js');
+  const limiter = createRateLimiter({ now: () => 1000 });
+  const { call, seen } = handler({ rateLimiter: limiter });
+  const query = { url: 'https://vimeo.com/123456789' };
+  for (let i = 0; i < 60; i += 1) {
+    assert.equal((await call('GET', '/api/vimeo/oembed', { account: 'alice', query })).status, 200);
+  }
+  const blocked = await call('GET', '/api/vimeo/oembed', { account: 'alice', query });
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, 'rate_limited');
+  assert.ok(Number(blocked.headers['retry-after']) > 0);
+  assert.equal((await call('GET', '/api/vimeo/oembed', { account: 'bob', query })).status, 200, '다른 사람 한도와 섞이지 않는다');
+  assert.equal(seen.length, 61, '한도가 넘은 요청은 업스트림을 부르지 않는다');
+});

@@ -8,6 +8,7 @@ import { logServerError } from './error-log.js';
 // - 비공개·암호 영상은 upstream 401/403으로 오고, 클라이언트는 그 코드를 보고 담지 않는다(공개 영상만 담기).
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
+import { REQUEST_RATE_LIMITS, rateRequest, retryAfterHeaders } from './rate-limit.js';
 
 export const VIMEO_VIDEO_ID = /^\d{1,15}$/;
 const VIMEO_HOSTS = new Set(['vimeo.com', 'www.vimeo.com', 'player.vimeo.com']);
@@ -138,7 +139,7 @@ export function createVimeoOembedClient({ fetchImpl = (...args) => fetch(...args
   };
 }
 
-export function createVimeoOembedHandler({ authenticate, productId, client, fetchImpl, timeoutMs, ttlMs, now } = {}) {
+export function createVimeoOembedHandler({ authenticate, productId, client, fetchImpl, timeoutMs, ttlMs, now, rateLimiter = null } = {}) {
   const resolved = client ?? createVimeoOembedClient({ fetchImpl, timeoutMs, ttlMs, now });
   const effectiveTtl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : DEFAULT_TTL_MS;
   const headers = { 'cache-control': `private, max-age=${Math.floor(effectiveTtl / 1000)}`, 'x-content-type-options': 'nosniff' };
@@ -146,15 +147,16 @@ export function createVimeoOembedHandler({ authenticate, productId, client, fetc
 
   return async function request(request) {
     try {
-      parsePrincipal(await authenticate(request ?? {}), productId);
+      const principal = parsePrincipal(await authenticate(request ?? {}), productId);
       if (String(request?.path ?? '') !== '/api/vimeo/oembed') throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
       if ((request?.method ?? 'GET') !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const value = String(request?.query?.get?.('url') ?? '').trim() || String(request?.query?.get?.('v') ?? '').trim();
       if (!value || !vimeoVideoId(value)) throw new ApiError(400, 'vimeo_id', 'Vimeo 영상 주소가 필요해요.');
+      await rateRequest(rateLimiter, { productId, scope: 'oembed', subjectId: principal.subjectId, ...REQUEST_RATE_LIMITS.oembed });
 
       return { status: 200, body: await resolved.metadata(value), headers };
     } catch (error) {
-      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: errorHeaders };
+      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: retryAfterHeaders(errorHeaders, error) };
       logServerError(error, 'lovetree-vimeo');
       return { status: 502, body: { error: { code: 'vimeo_unreachable', message: '영상 정보를 불러오지 못했어요.' } }, headers: errorHeaders };
     }

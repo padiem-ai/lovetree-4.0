@@ -897,3 +897,23 @@ test('#2450 AI의 새 가수 말은 자동 태그가 아니라 새 태그 제안
   assert.deepEqual(out.tags, [], '후보 밖 가수 태그는 확정하지 않는다');
   assert.deepEqual(out.new_tag_suggestions, ['JELLO']);
 });
+
+test('보안 점검 2026-12-18: 스카우트 초안은 로그인 계정 기준 분당 10회로 제한한다', async () => {
+  const limiter = createRateLimiter({ now: () => 1000 });
+  let subject = 'user-1';
+  let upstream = 0;
+  const fake = createFakeScoutDraftFetch({ mode: 'ok' });
+  const handler = createScoutDraftHandler({
+    authenticate: async () => ({ productId: 'lovetree', subjectId: subject }),
+    productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', rateLimiter: limiter,
+    fetchImpl: async (...args) => { upstream += 1; return fake(...args); }
+  });
+  for (let i = 0; i < 10; i += 1) assert.equal((await handler(req(VIDEO))).status, 200);
+  const blocked = await handler(req(VIDEO));
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, 'rate_limited');
+  assert.ok(Number(blocked.headers['retry-after']) > 0);
+  assert.equal(upstream, 10, '한도가 넘은 요청은 창구를 부르지 않는다');
+  subject = 'user-2';
+  assert.equal((await handler(req(VIDEO))).status, 200, '다른 사람 한도와 섞이지 않는다');
+});

@@ -193,3 +193,18 @@ test('oEmbed 핸들러는 다른 경로와 다른 제품 세션을 거부한다'
   });
   assert.equal((await mismatch({ method: 'GET', path: '/api/youtube/oembed', query: new URLSearchParams({ v: ID }), headers: {} })).status, 403);
 });
+
+test('보안 점검 2026-12-18: oEmbed 요청은 로그인 계정 기준 분당 60회로 제한한다', async () => {
+  const { createRateLimiter } = await import('../server/rate-limit.js');
+  const limiter = createRateLimiter({ now: () => 1000 });
+  const { call, seen } = handler({ rateLimiter: limiter });
+  for (let i = 0; i < 60; i += 1) {
+    assert.equal((await call('GET', '/api/youtube/oembed', { account: 'alice', query: { v: ID } })).status, 200);
+  }
+  const blocked = await call('GET', '/api/youtube/oembed', { account: 'alice', query: { v: ID } });
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, 'rate_limited');
+  assert.ok(Number(blocked.headers['retry-after']) > 0);
+  assert.equal((await call('GET', '/api/youtube/oembed', { account: 'bob', query: { v: ID } })).status, 200, '다른 사람 한도와 섞이지 않는다');
+  assert.equal(seen.length, 61, '한도가 넘은 요청은 업스트림을 부르지 않는다');
+});
