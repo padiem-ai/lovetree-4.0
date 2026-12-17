@@ -1637,7 +1637,8 @@ test('#1443 개인 페이지: 공개한 것만 허용 목록으로, 없는 아�
  assert.match(guest.headers['cache-control'],/no-store/);
  const body=guest.body;
  assert.deepEqual(Object.keys(body),['person','trees','moments']);
- assert.deepEqual(body.person,{handle:'tree_keeper',treeCount:2,lastMomentDate:'2026-11-01',momentCount:6});
+ // #2824 C: 한마디·주인이 고른 대표 공유 칸이 늘었다(고르지 않았거나 프로필 저장소가 없으면 null).
+ assert.deepEqual(body.person,{handle:'tree_keeper',treeCount:2,lastMomentDate:'2026-11-01',momentCount:6,bio:null,representativeShareId:null});
  assert.deepEqual(body.trees.map(tree=>tree.title).sort(),['공개 둘','공개 하나']);
  for(const tree of body.trees){
   assert.deepEqual(Object.keys(tree),['shareId','title','subject','momentCount','view','lastMomentDate','cover']);

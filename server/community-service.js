@@ -17,6 +17,7 @@ import {hiddenMomentIds,hiddenMomentIdsForTrees} from './hidden-moments.js';
 import {SANCTION_KINDS,SANCTION_DEFAULT_DAYS,APPEAL_BODY_MAX,ADMIN_READ_KEY_HEADER,assertCanWrite,assertNotWeaker,effectiveSanction,emailHashOf} from './member-sanctions.js';
 import {FOLLOW_DAILY_LIMIT,FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {PEOPLE_PAGE,PEOPLE_PAGE_MAX,groupPeople,mixPeople,ownerRunPage} from './people-mix.js';
+import {PROFILE_WRITE_LIMIT,publicBio,readBio,readRepresentativeTreeId} from './people-profile.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
 import {commentAuthorIds,loadPublicHandles,publicComment} from './public-comment.js';
 import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
@@ -156,7 +157,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // #2440 2단계: 고른 지역의 트리 수가 이 값보다 적으면 '적은 지역'으로 보고 전 세계를 이어 붙인다(기준은 여기 한 곳).
 const REGION_FEW_MIN_TREES=3;
 const REGION_TOTALS_TTL_MS=30000;
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -1607,6 +1608,10 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   // 순간 수는 이 사람의 공개 트리에서 지금 읽을 수 있는 공개 순간의 수다(숨긴 순간·나만 보기는 이미 빠져 있다).
   person.momentCount=candidates.length;
   if(cards.some(card=>card.aiTester===true))person.aiTester=true;
+  // #2824 C: 한마디(본인이 썼고 숨기지 않았을 때)와 주인이 고른 대표 트리(지금 이 페이지에 보일 때만, 아니면 null).
+  const profile=await readProfile(ownerSubjectId);
+  person.bio=publicBio(profile);
+  person.representativeShareId=await chosenShareId(ownerSubjectId,profile,new Set(cards.map(card=>card.shareId)));
   return {person,trees,candidates};
  }
  // 개인 페이지 순간은 새 표 없이 공개 사본에서 (만든 때, 날짜, 아이디) 순서로 놓고, 마지막으로 준 순간 뒤부터 이어 준다.
@@ -1630,6 +1635,106 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const page=personMomentPage(candidates,typeof cursor==='string'?cursor:'',size);
   return {handle:person.handle,momentCount:person.momentCount,moments:page.moments,nextCursor:page.nextCursor};
  };
+ // #2824 C단계: 사람 프로필(한마디·대표 트리). 표가 없거나 읽지 못하면 자동 대표·자동 소개로 둔다(목록이 죽지 않게).
+ async function readProfile(subjectId){
+  if(!profileRepo||!subjectId)return null;
+  try{return await profileRepo.get({productId,subjectId});}
+  catch(error){logServerError(error,'lovetree-people-profile');return null;}
+ }
+ // 주인이 고른 트리의 살아 있는 공유 가운데 지금 보이는 것(visible) 하나. 못 고르면 null(자동 대표).
+ async function chosenShareId(subjectId,profile,visible){
+  if(!profile?.repTreeId||!visible?.size)return null;
+  const shares=await shareRepo.list({productId,subjectId,activeOnly:true}).catch(()=>[]);
+  return shares.find(share=>share.treeId===profile.repTreeId&&visible.has(share.shareId))?.shareId||null;
+ }
+ async function withOwnerProfiles(people,rows){
+  if(!profileRepo||!people.length)return people;
+  let profiles;
+  try{profiles=await profileRepo.loadMany({productId,subjectIds:people.map(person=>person.subjectId)});}
+  catch(error){logServerError(error,'lovetree-people-profile');return people;}
+  const visibleOf=new Map();
+  for(const row of rows){
+   if(!profiles.has(row.subjectId))continue;
+   const set=visibleOf.get(row.subjectId)||new Set();
+   set.add(row.shareId);visibleOf.set(row.subjectId,set);
+  }
+  return Promise.all(people.map(async person=>{
+   const profile=profiles.get(person.subjectId);
+   if(!profile)return person;
+   const chosen=await chosenShareId(person.subjectId,profile,visibleOf.get(person.subjectId));
+   return {...person,bio:publicBio(profile),...(chosen?{shareId:chosen,representative:'owner'}:{})};
+  }));
+ }
+ // 주인이 지금 둘러보기에 내놓은 트리(트리 아이디 → 카드). 공개·소개 켬·숨김 아님·순간 수 조건은 둘러보기(discover) 그대로다.
+ async function exploreTreesOf(subjectId){
+  const found=new Map();
+  let handle='';
+  try{handle=(await handleRepo?.handlesFor?.({productId,subjectIds:[subjectId]}))?.get?.(subjectId)?.handle||'';}catch{handle='';}
+  if(!handle)return found;
+  const cards=[];
+  let cursor='';
+  for(let page=0;page<PERSON_TREE_PAGES;page+=1){
+   const res=await service.discover({ownerHandle:handle,viewerSubjectId:null,limit:24,cursor});
+   cards.push(...res.items);
+   if(!res.nextCursor)break;
+   cursor=res.nextCursor;
+  }
+  if(!cards.length)return found;
+  const treeOf=new Map((await shareRepo.list({productId,subjectId,activeOnly:true})).map(share=>[share.shareId,share.treeId]));
+  for(const card of cards){
+   const treeId=treeOf.get(card.shareId);
+   if(treeId&&!found.has(treeId))found.set(treeId,{treeId,shareId:card.shareId,title:typeof card.title==='string'?card.title:''});
+  }
+  return found;
+ }
+ // 내 프로필 응답: 저장한 한마디(숨김 여부 포함)와 대표 트리, 대표로 고를 수 있는 트리 목록.
+ async function myProfileView(subjectId,profile){
+  const choices=await exploreTreesOf(subjectId);
+  const repTreeId=profile?.repTreeId||null;
+  return {
+   bio:profile?.bio||null,bioHidden:!!profile?.textHiddenAt,
+   representativeTreeId:repTreeId,representativeActive:!!(repTreeId&&choices.has(repTreeId)),
+   choices:[...choices.values()]
+  };
+ }
+ service.myProfile=async function myProfile(subjectId){
+  await rate(subjectId,'people-profile-read',60);
+  return myProfileView(subjectId,await readProfile(subjectId));
+ };
+ service.saveMyProfile=async function saveMyProfile(subjectId,body){
+  await rate(subjectId,'people-profile-write',PROFILE_WRITE_LIMIT);
+  if(!body||typeof body!=='object'||Array.isArray(body))throw new ApiError(400,'profile_invalid','저장할 내용을 확인해 주세요.');
+  const bio=readBio(body.bio),repTreeId=readRepresentativeTreeId(body.representativeTreeId);
+  if(bio===undefined&&repTreeId===undefined)throw new ApiError(400,'profile_invalid','저장할 내용을 확인해 주세요.');
+  if(!profileRepo)throw new ApiError(503,'profile_unavailable','프로필을 저장할 수 없어요.');
+  // 글쓰기 제한·정지 중에는 저장하지 않는다(대표 트리만 바꾸는 것도 같다).
+  await assertCanWrite(communityRepo,{productId,subjectId,at:now()});
+  if(repTreeId){
+   const choices=await exploreTreesOf(subjectId);
+   if(!choices.has(repTreeId))throw new ApiError(400,'profile_tree_not_public','둘러보기에 나오는 내 트리만 대표로 고를 수 있어요.');
+  }
+  const saved=await profileRepo.save({productId,subjectId,bio,repTreeId});
+  if(saved?.missing)throw new ApiError(503,'profile_unavailable','프로필을 저장할 수 없어요.');
+  discoverListing?.invalidateCounts?.();
+  return myProfileView(subjectId,saved);
+ };
+ // 운영센터: 한마디 숨김·되살림(관리자 전용, 처리 기록을 같은 거래로 남긴다).
+ service.profileTextState=async function profileTextState(principal,subjectId){
+  if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+  const profile=await readProfile(subjectId);
+  return {subjectId,bio:profile?.bio||null,hidden:!!profile?.textHiddenAt,hiddenAt:profile?.textHiddenAt||null};
+ };
+ service.setProfileTextHidden=async function setProfileTextHidden(principal,subjectId,{hidden,reason}={}){
+  if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
+  if(typeof hidden!=='boolean')throw new ApiError(400,'moderation_visibility_invalid','숨김 여부를 확인해 주세요.');
+  const note=typeof reason==='string'?reason.trim():'';
+  if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
+  if(!profileRepo)throw new ApiError(503,'moderation_unavailable','숨기기 기능을 사용할 수 없어요.');
+  const result=await profileRepo.setTextHidden({productId,subjectId,hidden,actorSubjectId:principal.subjectId,reason:note||null});
+  if(result?.missing)throw new ApiError(503,'moderation_unavailable','숨기기 기능을 사용할 수 없어요.');
+  if(!result?.found)throw new ApiError(404,'profile_not_found','프로필을 찾을 수 없어요.');
+  return {targetType:'member',targetId:subjectId,hidden,changed:!!result.changed};
+ };
  // #2824 A: 사람 중심 둘러보기 — 사람당 한 장(대표 트리는 자동), 새 사람 자리, AI 명예회원 상한.
  // 공개 조건은 트리 목록(discover)과 같은 길을 그대로 지난다. 응답의 사람 표시는 공개 아이디(owner.handle)뿐이고
  // 한마디(bio)는 C단계 전까지 항상 null이다. following은 로그인한 사람에게만 싣는다.
@@ -1648,12 +1753,15 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    }
   }
   const at=now();
-  const arrange=rows=>{
+  const arrange=async rows=>{
    const visible=hiddenTrees.size||hiddenOwners.size
     ?rows.filter(row=>!hiddenTrees.has(row.shareId)&&!(row.handle&&hiddenOwners.has(row.handle.toLowerCase())))
     :rows;
    const mixed=mixPeople(groupPeople(visible,{popular}),{limit:size,now:at,cursor:typeof cursor==='string'?cursor:'',mode});
-   return {shareIds:mixed.people.map(person=>person.shareId),nextCursor:mixed.nextCursor,people:mixed.people,total:mixed.total};
+   // #2824 C: 고른 사람들의 프로필만 읽어(기본 키) 주인이 고른 대표 트리가 지금 보이면 그것으로 바꾼다.
+   // 순서·커서는 자동 대표로 정한 그대로 둔다 — 대표를 바꿔도 다음 쪽에 같은 사람이 다시 나오지 않는다.
+   const people=await withOwnerProfiles(mixed.people,visible);
+   return {shareIds:people.map(person=>person.shareId),nextCursor:mixed.nextCursor,people,total:mixed.total};
   };
   const found=await service.discover({limit:size,viewerSubjectId,sort:popular?'popular':'latest',followOnly,view,viewBundle,region,people:{arrange}});
   if(found.needsCountry)return {...empty(),needsCountry:true};
@@ -1669,10 +1777,10 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!card)continue; // 고른 뒤 그 사이에 내려간 트리 — 이 쪽에서만 빠진다.
    const handle=card.owner?.handle||person.handle||null;
    items.push({
-    owner:{handle,aiTester:!!person.ai},bio:null,treeCount:person.treeCount,
+    owner:{handle,aiTester:!!person.ai},bio:person.bio||null,treeCount:person.treeCount,
     lastActivityAt:new Date(person.lastActivityAt).toISOString(),fresh:!!person.fresh,
     ...(viewerSubjectId?{following:followOnly||!!(handle&&followed?.has(handle))}:{}),
-    representative:'auto',card
+    representative:person.representative==='owner'?'owner':'auto',card
    });
   }
   return {items,nextCursor:picked.nextCursor,counts:{people:picked.total},...(found.regionFew!==undefined?{regionFew:found.regionFew}:{})};
@@ -1737,6 +1845,15 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(path==='/api/community/me/follows'&&method==='GET'){
    const who=await principal(request);
    return {status:200,body:await service.myFollows(who.subjectId),headers:NO_STORE};
+  }
+  // #2824 C: 내 프로필(한마디·대표 트리) — 로그인한 본인 것만 읽고 바꾼다.
+  if(path==='/api/community/me/profile'&&method==='GET'){
+   const who=await principal(request);
+   return {status:200,body:{profile:await service.myProfile(who.subjectId)},headers:NO_STORE};
+  }
+  if(path==='/api/community/me/profile'&&method==='PUT'){
+   const who=await principal(request),body=jsonBody(request);
+   return {status:200,body:{profile:await service.saveMyProfile(who.subjectId,body)},headers:NO_STORE};
   }
   const follow=path.match(/^\/api\/community\/follows\/([A-Za-z0-9_-]{3,20})$/);
   if(follow&&['GET','PUT','DELETE'].includes(method)){
@@ -1858,6 +1975,10 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(directComment&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{moderation:await service.hideCommentDirect(who,directComment[1],body)},headers:NO_STORE};}
   // #2351 3단계 보완: 보기 전용 관리자 키(#2508 사용량 읽기 키)는 커뮤니티 관리자 경로를 하나도 열지 않는다 — 늘 403.
   if(path.startsWith('/api/community/admin/')&&request?.headers?.[ADMIN_READ_KEY_HEADER])throw new ApiError(403,'admin_read_only_key','보기 전용 키로는 이 관리자 기능을 쓸 수 없어요.');
+  // #2824 C: 운영센터 한마디 숨김·되살림. 본문은 {hidden:boolean, reason?:string(500자 이하)}.
+  const profileVisibility=path.match(/^\/api\/community\/admin\/people\/([A-Za-z0-9_-]{1,128})\/profile-visibility$/);
+  if(profileVisibility&&method==='GET'){const who=await principal(request);return {status:200,body:{profile:await service.profileTextState(who,profileVisibility[1])},headers:NO_STORE};}
+  if(profileVisibility&&method==='PUT'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{moderation:await service.setProfileTextHidden(who,profileVisibility[1],body)},headers:NO_STORE};}
   if(path==='/api/community/admin/sanctions'&&method==='GET'){const who=await principal(request);return {status:200,body:{sanctions:await service.sanctionOverview(who)},headers:NO_STORE};}
   const appealDecide=path.match(/^\/api\/community\/admin\/sanction-appeals\/([0-9]{1,18})\/decide$/);
   if(appealDecide&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:200,body:await service.decideAppeal(who,appealDecide[1],body),headers:NO_STORE};}

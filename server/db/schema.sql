@@ -1145,3 +1145,24 @@ CREATE TABLE IF NOT EXISTS lovetree_usage_daily (
   count bigint NOT NULL DEFAULT 0 CHECK (count >= 0),
   PRIMARY KEY (product_id, day, metric)
 );
+
+-- #2824 C단계: 사람 프로필(대표 트리·한마디) 표와 한마디 숨김 처리 기록 허용값(마이그레이션 people-profiles-261218과 같은 내용).
+-- 실명·연락처는 넣지 않는다. 대표 트리가 지금 둘러보기에 나올 수 없으면 읽을 때 자동 대표로 돌아간다(저장값은 남긴다).
+CREATE TABLE IF NOT EXISTS lovetree_people_profiles (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  rep_tree_id text,
+  bio text,
+  text_hidden_at timestamptz,
+  text_hidden_by text,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id),
+  CONSTRAINT lovetree_people_profiles_bio_len CHECK (bio IS NULL OR char_length(bio) <= 60)
+);
+COMMENT ON TABLE lovetree_people_profiles IS
+  'Owner-chosen public profile bits (#2824). Never store real names or contact details here.';
+ALTER TABLE lovetree_community_moderation_audit
+  DROP CONSTRAINT IF EXISTS lovetree_community_moderation_audit_action_check;
+ALTER TABLE lovetree_community_moderation_audit
+  ADD CONSTRAINT lovetree_community_moderation_audit_action_check
+  CHECK (action IN ('resolved','dismissed','hide_share','restore_share','hide_comment','hide_moment','restore_moment','restore_comment','warn_member','restrict_write','suspend_member','suspend_permanent','force_withdraw','lift_sanction','appeal_accepted','appeal_rejected','hide_profile_text','restore_profile_text'));
