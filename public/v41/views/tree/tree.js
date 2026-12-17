@@ -9,6 +9,12 @@ import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
 import {readTitleDisplay,normalizeTitleDisplay} from '/v41/book-usability.mjs';
 import {displayMoment} from '/v41/moment-display.mjs';
+import { registerView, createView, frameContext } from '../view-registry.mjs';
+
+// #1375 1단계: 여기부터 mountTreeDefault 끝까지가 트리 화면의 기본 보기(나무)다 — 지금 화면 그대로.
+// 파일 끝에서 공용 한 곳(view-registry)에 등록하고 골라 붙인다. 다른 보기는 ctx(순간·트리 데이터와 공용 동작)만 받는다(docs/view-contract.md).
+// 문서 전체에 거는 리스너·관찰자는 scope에 맡겨 destroy 때 함께 푼다. 책으로 열기는 공용 동작(ctx.actions.open)을 부른다.
+function mountTreeDefault(treeCtx, scope) {
 
 const scriptStart = performance.now();
 const SVG = 'http://www.w3.org/2000/svg';
@@ -89,7 +95,7 @@ function restoreTree(st) {
   else if (previous) focusMoment(previous);
   restoringTree = false;
 }
-addEventListener('popstate', () => {
+scope.on(window, 'popstate', () => {
   const st = history.state;
   if (st?.lt41Tree) restoreTree(st);
   else restoreTree(treeSnapshot(null));
@@ -810,11 +816,11 @@ $('fullscreenBtn').addEventListener('click', async () => {
   } catch {}
   syncFullscreenBtn();
 });
-document.addEventListener('fullscreenchange', syncFullscreenBtn);
+scope.on(document, 'fullscreenchange', syncFullscreenBtn);
 // iframe 문서로 이벤트가 오지 않는 환경을 위해 상위 문서의 전체 화면 변화에도 상태를 맞춘다(같은 출처).
 try { parent.document.addEventListener('fullscreenchange', syncFullscreenBtn); } catch {}
 // 브라우저가 Esc를 화면에 전달하는 환경에서도 전체 화면이 나가지게 한다(브라우저가 가로채는 환경에서는 이 낭이 부르지 않는다).
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && document.fullscreenElement) { (async () => { try { await document.exitFullscreen?.(); } catch {} syncFullscreenBtn(); })(); } });
+scope.on(document, 'keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && document.fullscreenElement) { (async () => { try { await document.exitFullscreen?.(); } catch {} syncFullscreenBtn(); })(); } });
 
 
 const data=window.LTDEMO;
@@ -1185,13 +1191,13 @@ const paths = createTreePaths({
   $, data, state, findMoment, titleMain, dateText, describe: (url) => window.LTMedia.describe(url), canWrite, timed,
   relight, markCards, redraw: () => refresh(true), followCard, deselect, refreshPaths, showDetail: (moment, options) => showDetail(moment, options)
 });
-document.addEventListener('keydown', event => {
+scope.on(document, 'keydown', event => {
   if (event.key !== 'Escape' || event.defaultPrevented || detail.hidden || document.fullscreenElement) return;
   event.preventDefault();
   closeDetail();
 });
 $('openMoment').addEventListener('click', () => {
-  if (detailMoment) parent.postMessage({ type: MSG.openBook, treeId: data.treeId, id: detailMoment.id }, location.origin);
+  if (detailMoment) treeCtx.actions.open({ treeId: data.treeId, id: detailMoment.id });
 });
 // #2230과 같은 길: 내 트리는 주소(#my/board·#my/network)로 그 순간에 초점을 맞춰 열고, 방문·공유는 셸의 화면 이동으로 연다.
 function openIn(view) {
@@ -1224,7 +1230,7 @@ $('treeDetailPath').addEventListener('click', (event) => {
   goToMoment(button.dataset.go);
   ($(dir === 'prev' ? 'treeDetailPrev' : 'treeDetailNext').querySelector('.ts-path-btn') || detailClose).focus({ preventScroll: true });
 });
-document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hidePeek(); }, true);
+scope.on(document, 'keydown', (event) => { if (event.key === 'Escape') hidePeek(); }, true);
 function resizeStage() {
   const before = { ...view };
   measure();
@@ -1280,7 +1286,7 @@ function load(){
  }
  paths.sync();
 }
-new ResizeObserver(() => { if (resizeStage()) rememberTree(); }).observe(stage);
+scope.observe(new ResizeObserver(() => { if (resizeStage()) rememberTree(); }), stage);
 addEventListener('message',e=>{
  if(!isShellMessage(e))return;
  if(e.data.type===MSG.dateStyle){
@@ -1314,9 +1320,22 @@ addEventListener('message',e=>{
  }
  // 회원 상태가 배경에서 바뀐 알림(treesSaved)도 저장 알림(momentsSaved)처럼 이 문서에서 다시 그린다 — 셸이 프레임을 갈지 않는다(#1109).
  if((e.data.type===MSG.momentsSaved||(e.data.type===MSG.treesSaved&&e.data.background))&&data.refresh()){titleSource.textContent=data.title;load();}
-});
+},{signal:scope.signal});
 load();
 globalThis.LT41_viewPainted?.('tree', visible =>
   visible('#treeEmpty') || (visible('.ts-card[data-kind="moment"]') && (detail.hidden || visible('#treeDetail:not([hidden])'))));
 perf.firstBuildMs=perf.drawMs;requestAnimationFrame(()=>requestAnimationFrame(()=>{perf.firstPaintMs=performance.now();}));
 window.__LT_TREE_VIEW__={state,perf,fitAll,toRoot,paths,timing:{drawMs:LIT_DRAW_MS,totalMs:LIT_TOTAL_MS}};
+// 공용 코드가 보기에 부탁하는 일: 이전·다음 순간으로 옮기기(move), 다시 맞추기(layout).
+return {
+  layout() { if (resizeStage()) rememberTree(); },
+  move(direction) { const go = $(direction === 'prev' ? 'treeDetailPrev' : 'treeDetailNext').querySelector('.ts-path-btn')?.dataset.go; if (go) goToMoment(go); }
+};
+}
+
+// 공용: 트리 화면의 보기를 등록하고(기본은 지금 나무) 고른 보기를 붙인다. 데이터·공용 동작은 runtime.js의 LTDEMO와 셸의 기존 길에서 온다.
+const TREE_SCREEN = 'tree';
+registerView(TREE_SCREEN, 'tree', () => { let view = null; return { mount(ctx, scope) { view = mountTreeDefault(ctx, scope); }, layout() { view?.layout(); }, move(ctx, direction) { view?.move(direction); }, destroy() { view = null; } }; }, { default: true });
+const treeView = createView(TREE_SCREEN);
+treeView.mount(frameContext({ screen: TREE_SCREEN, host: document.getElementById('stage'), source: window.LTDEMO, types: MSG, display: { titleDisplay: readTitleDisplay(window.LTDEMO?.prefs || {}) } }));
+addEventListener('pagehide', (event) => { if (!event.persisted) treeView.destroy(); });

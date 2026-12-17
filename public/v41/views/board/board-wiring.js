@@ -16,7 +16,7 @@
       else pulseConnection(c, () => focusBoardMoment(c.a));
     });
     $('#closeChooser')?.addEventListener('click', closeChooser);
-    document.addEventListener('keydown', e => {
+    boardScope.on(document, 'keydown', e => {
       if (e.key === 'Escape' && $('#nextChooser').classList.contains('open')) closeChooser();
     });
     $('#nextChoices')?.addEventListener('click', e => {

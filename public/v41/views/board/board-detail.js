@@ -56,7 +56,7 @@
 
   /* Wire overwritten handlers and render actual YouTube source. */
   $('#deleteMomentBtn').onclick=()=>{const m=moments.find(x=>x.id===selected);if(!m||LTDEMO.readOnly)return;parent.postMessage({type:globalThis.LT41_MSG.deleteMoment,treeId:LTDEMO.treeId,momentId:m.id},location.origin);};
-  renderCards();updateKeywordFilter();window.LT58Board.composer.formFor(addType);releaseBoardBootHold();boardStartView();applyPathHighlight();addEventListener('DOMContentLoaded', () => {
+  renderCards();updateKeywordFilter();window.LT58Board.composer.formFor(addType);releaseBoardBootHold();boardStartView();applyPathHighlight();boardScope.on(window, 'DOMContentLoaded', () => {
     bootDetailPanel();
     globalThis.LT41_viewPainted?.('board', visible => {
       if (!moments.length) return visible('#viewport');
@@ -64,13 +64,13 @@
     });
   }, {once:true});
   // #627: 꼬리표 줄 모듈(tag-line.mjs)이 늦게 붙는다 — 카드 칩은 규칙이 도착하면 한 번 다시 그린다.
-  addEventListener('lt41-tagline-ready',()=>{if(moments.some(m=>(m.keywords||[]).length))renderCards()});
+  boardScope.on(window, 'lt41-tagline-ready',()=>{if(moments.some(m=>(m.keywords||[]).length))renderCards()});
   // #627: 꼬리표 저장은 iframe을 다시 그리지 않는 길(boardSync)이라 답으로 카드 사본의 keywords만 바꾼다.
-  addEventListener('lt41-tags-changed',e=>{const d=e.detail||{};const idx=moments.findIndex(x=>x.id===d.momentId);const m=idx>=0?moments[idx]:null;if(m&&Array.isArray(d.keywords)&&(m.keywords||[]).join('\u0000')!==d.keywords.join('\u0000')){moments[idx]={...m,keywords:[...d.keywords]};renderCards()}});
+  boardScope.on(window, 'lt41-tags-changed',e=>{const d=e.detail||{};const idx=moments.findIndex(x=>x.id===d.momentId);const m=idx>=0?moments[idx]:null;if(m&&Array.isArray(d.keywords)&&(m.keywords||[]).join('\u0000')!==d.keywords.join('\u0000')){moments[idx]={...m,keywords:[...d.keywords]};renderCards()}});
   // #1378: 공용 썸네일·대체 그림은 유지하며 재생 클릭은 크게 보기로 이동합니다.
   const labelBoardYoutube=()=>{const l=window.LT41_I18N?.t('board.watchVideoLarge'); if(l) $('#cardLayer').querySelectorAll('.card .lt-media [data-lt-play]').forEach(b=>b.setAttribute('aria-label',l));};
   labelBoardYoutube();
-  new MutationObserver(labelBoardYoutube).observe($('#cardLayer'),{childList:true,subtree:true});
+  boardScope.observe(new MutationObserver(labelBoardYoutube),$('#cardLayer'),{childList:true,subtree:true});
   let boardYoutubePointer=null;
   const cardLayerYoutube=$('#cardLayer');
   cardLayerYoutube.addEventListener('pointerdown',e=>{
@@ -85,7 +85,7 @@
     }
   },true);
   cardLayerYoutube.addEventListener('pointercancel',()=>{boardYoutubePointer=null},true);
-  window.addEventListener('click',e=>{
+  boardScope.on(window, 'click',e=>{
     const card=e.target.closest('.card[data-id]');
     if(!card||!ytId(originalUrl(moments.find(m=>m.id===card.dataset.id))))return;
     const pointer=e.detail!==0&&boardYoutubePointer?.id===card.dataset.id?boardYoutubePointer:null;
@@ -99,12 +99,12 @@
 // history entry until the entire overlay closes, rather than popping history
 // during the replacement's close/open pair.
 let viewerHistoryActive = false;
-document.addEventListener('lt-media-lightbox-open', () => {
+boardScope.on(document, 'lt-media-lightbox-open', () => {
   if (viewerHistoryActive) return;
   viewerHistoryActive = true;
   pushBoardPanel('viewer');
 });
-document.addEventListener('lt-media-lightbox-close', () => {
+boardScope.on(document, 'lt-media-lightbox-close', () => {
   queueMicrotask(() => {
     if (document.querySelector('.lt-lightbox')) return;
     viewerHistoryActive = false;

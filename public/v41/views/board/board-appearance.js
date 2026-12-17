@@ -71,13 +71,13 @@ function bindBoardBackgroundMenu() {
       bgMenu.hidden = !open;
       bgBtn.setAttribute('aria-expanded', String(open));
     };
-    document.addEventListener('click', e => {
+    boardScope.on(document, 'click', e => {
       if (bgMenu.hidden) return;
       if (e.target.closest?.('#boardBgBtn') || e.target.closest?.('#boardBgMenu')) return;
       bgMenu.hidden = true;
       bgBtn.setAttribute('aria-expanded', 'false');
     });
-    document.addEventListener('keydown', e => {
+    boardScope.on(document, 'keydown', e => {
       if (e.key === 'Escape' && !bgMenu.hidden) {
         bgMenu.hidden = true;
         bgBtn.setAttribute('aria-expanded', 'false');

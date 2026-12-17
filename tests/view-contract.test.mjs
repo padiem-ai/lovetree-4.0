@@ -91,7 +91,7 @@ test('signal은 track 정리보다 먼저 끊긴다 — dispose가 닫는 dialog
 });
 
 // #1375 1단계: 화면별 보기 등록·선택 한 곳(public/v41/views/view-registry). 서재·첫 화면·트리·보드·책이 같은 약속을 쓴다.
-const { registerView, viewNames, defaultViewName, chooseView, selectView, createView: createScreenView, createViewScope, frameContext } =
+const { registerView, viewNames, defaultViewName, chooseView, selectView, createView: createScreenView, createViewScope, frameContext, startFrameView } =
   await import('../public/v41/views/view-registry.mjs');
 
 function recordingView(log, label) {
@@ -221,4 +221,40 @@ test('#1375 프레임 화면(트리·보드·책)의 ctx: 화면 데이터를 �
     { type: 'write', mode: 'add', treeId: 't1' }
   ]);
   assert.equal(backs, 1);
+});
+
+test('#1375 스스로 그리는 화면(보드·책): 기본 보기를 고른 문서는 그대로, 다른 보기를 고른 문서만 기본을 정리하고 자리를 넘긴다', () => {
+  const log = [];
+  const element = (tagName) => ({ tagName, children: [], hidden: false, attrs: {}, setAttribute(key, value) { this.attrs[key] = value; }, append(...nodes) { for (const node of nodes) { const from = node.parent?.children; if (from) from.splice(from.indexOf(node), 1); node.parent = this; this.children.push(node); } } });
+  const page = () => {
+    const body = element('BODY');
+    const doc = { body, createElement: (tag) => Object.assign(element(tag.toUpperCase()), { ownerDocument: doc }) };
+    const drawn = doc.createElement('main'), script = doc.createElement('script');
+    body.append(drawn, script);
+    return { doc, body, drawn, script };
+  };
+  const source = { treeId: 't1', title: '트리', moments: [{ id: 'm1' }], edges: [], paths: [] };
+  const types = { openBook: 'open-book', write: 'write' };
+  registerView('contract-frame', 'drawn', () => ({ mount() { log.push('drawn:mount'); }, destroy() { log.push('drawn:destroy'); } }), { default: true });
+  registerView('contract-frame', 'draft', () => ({ mount(ctx) { log.push('draft:mount:' + ctx.data.moments.length + ':' + ctx.host.attrs['data-view-host']); } }));
+
+  const plain = page();
+  const base = startFrameView({ screen: 'contract-frame', host: plain.drawn, source, types });
+  assert.equal(base.name, 'drawn');
+  assert.deepEqual(log, ['drawn:mount']);
+  assert.deepEqual(plain.body.children, [plain.drawn, plain.script], '기본 보기를 고른 문서는 손대지 않는다');
+
+  log.length = 0;
+  selectView('contract-frame', 'draft');
+  const swapped = page();
+  const view = startFrameView({ screen: 'contract-frame', host: swapped.drawn, source, types });
+  selectView('contract-frame', '');
+  assert.equal(view.name, 'draft');
+  assert.deepEqual(log, ['drawn:mount', 'drawn:destroy', 'draft:mount:1:contract-frame'], '기본 보기를 정리한 뒤 고른 보기를 붙인다');
+  const [script, off, host] = swapped.body.children;
+  assert.equal(script, swapped.script, '공용 스크립트는 그대로 둔다');
+  assert.equal(off.hidden, true);
+  assert.equal(off.attrs['data-view-off'], 'drawn');
+  assert.deepEqual(off.children, [swapped.drawn], '기본 보기가 그린 것은 화면에서 치운다');
+  assert.equal(host.attrs['data-view-host'], 'contract-frame');
 });

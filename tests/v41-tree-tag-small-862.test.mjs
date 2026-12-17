@@ -5,6 +5,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
+import { checkFrameViews } from './helpers/view-probe.mjs';
 
 const REQUIRE = process.env.LT_TREETAG_REQUIRE === '1';
 const SHOT = process.env.LT_TREETAG_SHOT_DIR || '';
@@ -139,4 +140,15 @@ test('#862 표지 이름 즉시 갱신·주제 빈 칸·정리 판 960px', { ski
     await browser.close();
     await new Promise((ok) => server.close(ok));
   }
+});
+
+// #1375 1단계: 트리 화면의 보기 틀. 기본 보기가 공용 등록으로 붙고, 가짜 보기를 끼워도 공용 동작이 그대로 돈다.
+test('#1375 트리 보기 틀: 기본 보기·가짜 보기 — 열기·담기·순간 추가·뒤로 가기, 390·1440 × 밤·정원, 겹침 0', { skip: skip || !REQUIRE ? skip || 'LT_TREETAG_REQUIRE=1 일 때 실행' : false, timeout: 300000 }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    await checkFrameViews({ browser, origin, assert, screen: 'tree', hash: '#tree', frameUrl: /track61-tree\.html/, tree: fixtureTree(), shotDir: SHOT,
+      defaultDrawn: () => document.querySelectorAll('#cards [data-kind="moment"]').length });
+  } finally { await browser.close(); await new Promise((resolve) => server.close(resolve)); }
 });

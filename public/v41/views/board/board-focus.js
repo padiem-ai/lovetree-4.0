@@ -88,7 +88,7 @@ function bindBoardDetailControls() {
       (viewport.contains(target) && !target.closest('.card,.boardDot,button,a,input,textarea,select'));
     if (blank && !boardPanMoved) closeBoardDetail();
   });
-  document.addEventListener('keydown', event => {
+  boardScope.on(document, 'keydown', event => {
     if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open],.lt-lightbox,#addModal.open,#editModal.open,#nextChooser.open')) return;
     if (closeBoardDetail()) event.preventDefault();
   });

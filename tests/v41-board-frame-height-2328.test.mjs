@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {serve} from './helpers/screen-audit.mjs';
 import {openShellState} from './helpers/shell-states.mjs';
+import {createTree,addMoment} from '../public/v41/domain.mjs';
+import {checkFrameViews} from './helpers/view-probe.mjs';
 
 const REQUIRE = process.env.LT_BOARD_HEIGHT_2328_REQUIRE === '1';
 
@@ -55,6 +57,28 @@ test('#2328 보드 첫 열기 판 아래 빈 높이가 안내 상태별로 맞�
         assert.deepEqual(errors.filter(e2 => !/localStorage/.test(e2)), []);
       } finally { await ctx.close(); }
     }
+  } finally {
+    await browser.close();
+    await new Promise(r => server.close(r));
+  }
+});
+
+// #1375 1단계: 보드도 서재·첫 화면·트리와 같은 보기 틀을 쓴다. 기본 보기(핀보드)와 가짜 보기 하나가 같은 공용 기능 시험을 통과하는지 본다.
+function viewTree() {
+  let tree = createTree({subject: '보기 틀', title: '첫 순간', note: '', emotion: '설렘', date: '2026-11-18', url: ''}, '2026-11-18T00:00:00Z');
+  for (const title of ['둘 순간', '셋 순간', '넷 순간']) tree = addMoment(tree, {title, note: '', emotion: '설렘', date: '2026-11-18', url: ''}, tree.moments[0].id, '2026-11-18T00:00:01Z');
+  return tree;
+}
+test('#1375 보드 보기 틀: 기본 보기·가짜 보기 — 열기·담기·순간 추가·뒤로 가기, 390·1440 × 밤·정원, 겹침 0', {
+  skip: !REQUIRE ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  const server = await serve({});
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({headless: true});
+  try {
+    await checkFrameViews({browser, origin, assert, screen: 'board', hash: '#board', frameUrl: /track58-pinboard\.html/, tree: viewTree(), shotDir: process.env.LT_BOARD_HEIGHT_2328_SHOTS || '',
+      defaultDrawn: () => [...document.querySelectorAll('#cardLayer .card')].filter((card) => card.getClientRects().length).length});
   } finally {
     await browser.close();
     await new Promise(r => server.close(r));

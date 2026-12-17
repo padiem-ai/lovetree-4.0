@@ -252,13 +252,13 @@
 
   function bindCinemaControls() {
     repaintBoardPlay();
-    addEventListener('load', () => { repaintBoardPlay(); window.LT41_I18N?.onLangChange?.(repaintBoardPlay); }, { once: true });
+    boardScope.on(window, 'load', () => { repaintBoardPlay(); window.LT41_I18N?.onLangChange?.(repaintBoardPlay); }, { once: true });
     // 영화관의 화면 덮개는 장면 표시용이며, 조작 초점은 공용 규칙에 등록된 #cinemaControls가 가진다.
     $('#cinemaOverlay')?.addEventListener('click', event => {
       if (!cinemaV11.active || event.target.closest?.('.finalCard')) return;
       dismissCinemaV11();
     });
-    document.addEventListener('keydown', event => {
+    boardScope.on(document, 'keydown', event => {
       if (event.key !== 'Escape' || !cinemaV11.active || document.querySelector('.lt-lightbox') || $('#addModal')?.classList.contains('open')) return;
       event.preventDefault();
       dismissCinemaV11();
