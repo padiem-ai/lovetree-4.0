@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { applySchema, createPool } from '../server/db/postgres.js';
 import { createCommunityRepo } from '../server/db/community-postgres.js';
 import { createMomentCommunityRepo } from '../server/db/moment-community-postgres.js';
-import { createFollowRepo, FOLLOW_LIMIT } from '../server/db/follows-postgres.js';
+import { createFollowRepo, FOLLOW_DAILY_LIMIT, FOLLOW_LIMIT } from '../server/db/follows-postgres.js';
 import { createHandleRepo } from '../server/db/handles-postgres.js';
 import { createCommunityService } from '../server/community-service.js';
 import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
@@ -138,12 +138,13 @@ async function fixture(pool, rows = shares) {
     );
     else followRepo.seed({ productId: p, followerSubjectId, followeeSubjectId, createdAt });
   };
-  const seedSlots = async (first, count) => {
+  // #2824: 자리 채우기는 기본으로 오래전 팔로우다 — 하루 200명 상한에 걸리지 않는다. recent=true면 방금 팔로우한 것으로 둔다.
+  const seedSlots = async (first, count, recent = false) => {
     if (pool) await pool.query(
-      "INSERT INTO lovetree_community_follows(product_id, follower_subject_id, followee_subject_id) SELECT $1,'reader','slot-' || n FROM generate_series($2::int,$3::int) n",
-      [productId, first, first + count - 1]
+      "INSERT INTO lovetree_community_follows(product_id, follower_subject_id, followee_subject_id, created_at) SELECT $1,'reader','slot-' || n, CASE WHEN $4::boolean THEN now() ELSE '2000-01-01'::timestamptz END FROM generate_series($2::int,$3::int) n",
+      [productId, first, first + count - 1, recent]
     );
-    else for (let n = first; n < first + count; n++) followRepo.seed(follow('slot-' + n));
+    else for (let n = first; n < first + count; n++) followRepo.seed({ ...follow('slot-' + n), ...(recent ? {} : { createdAt: '2000-01-01T00:00:00.000Z' }) });
   };
   const seedComment = async ({ createdAt, ...input }) => {
     const row = { productId, body: '시험 자료', clientKey: input.commentId, ...input };
@@ -519,4 +520,13 @@ test('#2351 정지 회원의 공감·즐겨찾기는 숫자에서 빠지고 풀�
   assert.deepEqual([result.duringOwn.favored, result.duringOwn.hearted, result.duringOwn.mine, result.duringOwn.momentHearted], [true, true, ['heart'], true], '본인 표시는 그대로');
   assert.deepEqual(counts(result.after), [2, 2, 2, 2, 2, 2], '풀리면 다시 센다');
   assert.deepEqual(counts(result.restricted), [2, 2, 2, 2, 2, 2], '쓰기 제한은 숫자를 빼지 않는다');
+});
+
+test('#2824 팔로우 저장은 하루 200명 상한을 같은 오류 코드로 알린다', { skip }, async t => {
+  const result = await runPair(t, async ({ service, seedSlots }) => {
+    await seedSlots(0, FOLLOW_DAILY_LIMIT - 1, true);
+    const allowed = (await service.followHandle('reader', 'fan_beta')).following;
+    return [allowed, await errorResult(() => service.followHandle('reader', 'fan_zeta'))];
+  });
+  assert.deepEqual(result, [true, [429, 'follow_daily_limit_reached']]);
 });

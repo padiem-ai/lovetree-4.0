@@ -1,7 +1,11 @@
 import { blockedPairSql, discoverOptInSql, discoverShareCandidateSql, publicUnhiddenTreeSql } from './social-visibility-sql.js';
 
 // #1426: relationships stay private. Public handles are resolved only at API boundaries.
-export const FOLLOW_LIMIT=100000;
+// #2824 결정 6: 한 사람이 팔로우할 수 있는 수는 모두 5000명, 최근 24시간 동안 새로 팔로우하는 수는 200명까지다.
+export const FOLLOW_LIMIT=5000;
+export const FOLLOW_DAILY_LIMIT=200;
+// 목록 읽기는 한도와 따로 둔다 — 한도를 건너뛰는 무제한 회원의 목록이 잘리지 않게.
+export const FOLLOW_LIST_MAX=100000;
 const iso=value=>value instanceof Date?value.toISOString():String(value);
 
 // Follow insertion and blocking must serialize on the same unordered pair.
@@ -26,10 +30,12 @@ export function createFollowRepo(pool){
     const existing=await client.query(`SELECT created_at FROM lovetree_community_follows
      WHERE product_id=$1 AND follower_subject_id=$2 AND followee_subject_id=$3`,[productId,followerSubjectId,followeeSubjectId]);
     if(existing.rows[0]){await client.query('COMMIT');return {createdAt:iso(existing.rows[0].created_at)};}
-    const count=await client.query(`SELECT count(*)::int AS n FROM lovetree_community_follows
+    const count=await client.query(`SELECT count(*)::int AS n,
+      (count(*) FILTER (WHERE created_at > now() - interval '24 hours'))::int AS recent FROM lovetree_community_follows
      WHERE product_id=$1 AND follower_subject_id=$2`,[productId,followerSubjectId]);
     // #2528: 무제한 회원(관리자·AI 고객·베타 표시)은 팔로우 수 한도를 판정하지 않는다.
     if(!unlimited&&Number(count.rows[0]?.n||0)>=FOLLOW_LIMIT){await client.query('COMMIT');return {limitReached:true};}
+    if(!unlimited&&Number(count.rows[0]?.recent||0)>=FOLLOW_DAILY_LIMIT){await client.query('COMMIT');return {dailyLimitReached:true};}
     // Recheck public status in the write transaction, not just in the service preflight.
     const inserted=await client.query(`INSERT INTO lovetree_community_follows
       (product_id,follower_subject_id,followee_subject_id)
@@ -52,7 +58,7 @@ export function createFollowRepo(pool){
      JOIN lovetree_account_handles h ON h.product_id=f.product_id AND h.subject_id=f.followee_subject_id
      WHERE f.product_id=$1 AND f.follower_subject_id=$2
        AND NOT ${blockedPairSql('f.product_id', 'f.follower_subject_id', 'f.followee_subject_id')}
-     ORDER BY f.created_at DESC,h.handle ASC LIMIT $3`,[productId,followerSubjectId,FOLLOW_LIMIT]);
+     ORDER BY f.created_at DESC,h.handle ASC LIMIT $3`,[productId,followerSubjectId,FOLLOW_LIST_MAX]);
    return rows.map(row=>({handle:row.handle,createdAt:iso(row.created_at)}));
   },
   async isFollowing({productId,followerSubjectId,followeeSubjectId}){

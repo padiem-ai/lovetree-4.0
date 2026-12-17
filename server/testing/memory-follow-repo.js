@@ -1,4 +1,6 @@
-import { FOLLOW_LIMIT } from '../db/follows-postgres.js';
+import { FOLLOW_DAILY_LIMIT, FOLLOW_LIMIT, FOLLOW_LIST_MAX } from '../db/follows-postgres.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const compareText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
@@ -33,6 +35,13 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
         const rows = rowsFor(productId, followerSubjectId);
         if (rows?.has(followeeSubjectId)) return { createdAt: rows.get(followeeSubjectId) };
         if (!unlimited && (rows?.size ?? 0) >= FOLLOW_LIMIT) return { limitReached: true };
+        // #2824 결정 6: 최근 24시간에 새로 팔로우한 수 — 운영 저장소의 created_at 판정과 같다.
+        if (!unlimited) {
+          const since = new Date(now()).getTime() - DAY_MS;
+          let recent = 0;
+          for (const createdAt of rows?.values() ?? []) if (new Date(createdAt).getTime() > since) recent += 1;
+          if (recent >= FOLLOW_DAILY_LIMIT) return { dailyLimitReached: true };
+        }
         const shares = await communityRepo.listDiscoverable({ productId, ownerSubjectId: followeeSubjectId, limit: 1 });
         if (await blocked(productId, followerSubjectId, followeeSubjectId)) return { blocked: true };
         if (shares.length === 0) return { unavailable: true };
@@ -53,7 +62,7 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
         const handle = handles.get(followeeSubjectId)?.handle;
         if (handle && !await blocked(productId, followerSubjectId, followeeSubjectId)) items.push({ handle, createdAt });
       }
-      return items.sort((a, b) => compareText(b.createdAt, a.createdAt) || compareText(a.handle, b.handle)).slice(0, FOLLOW_LIMIT);
+      return items.sort((a, b) => compareText(b.createdAt, a.createdAt) || compareText(a.handle, b.handle)).slice(0, FOLLOW_LIST_MAX);
     },
     async isFollowing({ productId, followerSubjectId, followeeSubjectId }) {
       return !!rowsFor(productId, followerSubjectId)?.has(followeeSubjectId)

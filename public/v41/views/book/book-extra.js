@@ -10,6 +10,7 @@ import {monitorBookYoutubeFrame} from '/v41/views/book/book-youtube-availability
 import {mountTocWindow} from '/v41/views/book/book-toc-window.mjs';
 import {createCommunityApi} from '/v41/community-api.mjs';
 import {mountSameMomentAppeal,currentPublicShare,ownTreeId,ownPublicShare} from '/v41/same-moment-appeal.mjs';
+import {segmentsForViewer,createMomentMarkerBar,youtubeMarkerBridge} from '/v41/moment-markers.mjs';
 // #792 4단계 ⑤: 공유 책의 순간 상세에서도 같은 규칙으로 '이 무대 담기' 단추를 붙인다.
 import {stageShareId,stageVoteLabel,stageVoteNotice,readStage,toggleStage} from '/v41/community-stages.mjs';
 mountThumbFallback(document);
@@ -295,19 +296,40 @@ function openMomentMenu(button){
  menu.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();closeMomentMenu();button.focus()}});
  menu.querySelector('button')?.focus();
 }
+// #2814: 책 카드에서 원본을 전체로 재생할 때도 재생기 바로 아래 줄에 이 영상의 순간 구간을 둔다.
+function attachBookYoutubeMarkers(host,frame,segments,url,start=0){
+ if(!host||!frame||!segments?.length)return;
+ const stage=host.querySelector('.yt-video-stage');if(!stage)return;
+ const markerHost=document.createElement('div');markerHost.className='lt-moment-markers';markerHost.dataset.ltMarkers='1';stage.after(markerHost);
+ let bridge=null,bar=null;
+ const seek=segment=>{bridge?.seekAndPlay(segment.start);bar?.setCurrentTime(segment.start);};
+ bar=createMomentMarkerBar(markerHost,{segments,onSeek:seek,currentTime:start});
+ bridge=youtubeMarkerBridge(frame,{origin:new URL(url).origin,onTime:time=>bar?.setCurrentTime(time),win:window});
+ const cleanup=()=>{bridge?.cleanup();bar?.destroy();markerHost.remove();};
+ host._ltMarkerCleanup=cleanup;
+ const previousRemove=frame.remove.bind(frame);
+ frame.remove=()=>{cleanup();previousRemove();};
+}
 function playInline(yt,media){
  const start=Number(yt.dataset.ytStart||0),end=Number(yt.dataset.ytEnd||0);
- const url=(end>start)?(youtubeRangeEmbedUrl(yt.dataset.ytPlay,start,end,window.LT41_I18N?.getLang?.()||'')+'&autoplay=1'):embedUrl(yt.dataset.ytPlay,start,window.LT41_I18N?.getLang?.()||'');
+ const videoId=yt.dataset.ytPlay;
+ const fullOriginal=!(end>start);
+ const segments=fullOriginal?segmentsForViewer({url:'https://www.youtube.com/watch?v='+videoId,videoId,platform:'youtube'},window):[];
+ let url=(end>start)?(youtubeRangeEmbedUrl(videoId,start,end,window.LT41_I18N?.getLang?.()||'')+'&autoplay=1'):embedUrl(videoId,start,window.LT41_I18N?.getLang?.()||'');
  if(!url){if(media&&media.openUrl)window.open(media.openUrl,'_blank','noopener');return}
+ if(segments.length)url+=(url.includes('?')?'&':'?')+'enablejsapi=1&origin='+encodeURIComponent(location.origin);
  const frame=document.createElement('iframe');frame.className='yt-frame'+(yt.dataset.ytVertical==='1'?' is-vertical':'');frame.src=url;frame.title=mediaText('book.youtubePlayTitle','YouTube 영상 재생');
  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
  // 버튼은 썸네일 밖 아래 줄에 있다. 재생기는 이전과 같이 카드 본체를 대체한다.
  const host=yt.closest('.clipping');if(!host)return;
+ try{host._ltMarkerCleanup?.()}catch{}
+ host._ltMarkerCleanup=null;
  // #833: 쇼츠는 재생 중 YouTube가 전체 화면 단추를 숨기므로 칸 모서리 단추로 크게 본다(안 되면 덮는 창).
  const watch=(media&&media.openUrl)?media.openUrl:('https://www.youtube.com/watch?v='+yt.dataset.ytPlay);
  const vertical=host.querySelector('.yt-play')?.dataset.ytVertical==='1';
  mountBookPlayback(host,frame,yt.dataset.ytPlay,watch,vertical);
+ if(segments.length)attachBookYoutubeMarkers(host,frame,segments,url,start);
  // #1920 17: 구간(또는 저장한 시작)부터 재생했으면 영상 처음부터 다시 볼 길을 둔다.
  if(start>0||end>start)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-yt-from-start="'+t(yt.dataset.ytPlay)+'"'+(vertical?' data-yt-vertical="1"':'')+'>'+t(mediaText('media.playFromStart','처음부터 보기'))+'</button>');
 }
@@ -326,18 +348,28 @@ async function playTiktokInlineBook(btn,fromStart=false){
  if(!videoId){try{const found=await mod.fetchTiktokVideo(url);videoId=found?found.videoId:'';}catch{videoId='';}}
  const embed=mod.tiktokEmbedUrl(videoId);
  if(!embed){btn.disabled=false;return;}
+ const fullOriginal=!(end>start);
+ const segments=fullOriginal?segmentsForViewer({url, videoId, platform:'tiktok'},window):[];
  const frame=document.createElement('iframe');frame.className='yt-frame is-vertical';frame.src=embed;frame.title=mediaText('book.tiktokPlayTitle','TikTok 영상 재생');
  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;
  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
  box.replaceChildren(frame);
- const session=mod.bindTiktokFrame(frame,{start,end:end>start?end:0,onError:()=>{
+ let markerBar=null,markerCleanup=null;
+ const session=mod.bindTiktokFrame(frame,{start,end:end>start?end:0,onTime:now=>{if(markerBar&&Number.isFinite(Number(now)))markerBar.setCurrentTime(Number(now));},onError:()=>{
   if(!frame.isConnected)return;
+  markerCleanup?.();
   session.destroy();
   if(savedImg)box.replaceChildren(savedImg);else box.replaceChildren();
   btn.disabled=false;
  }});
+ if(segments.length){
+  const markerHost=document.createElement('div');markerHost.className='lt-moment-markers';markerHost.dataset.ltMarkers='1';box.after(markerHost);
+  const seek=segment=>{session.seekTo(segment.start);session.play();markerBar?.setCurrentTime(segment.start);};
+  markerBar=createMomentMarkerBar(markerHost,{segments,onSeek:seek,currentTime:start});
+  markerCleanup=()=>{markerBar?.destroy();markerHost.remove();markerBar=null;};
+ }
  const originalRemove=frame.remove.bind(frame);
- frame.remove=()=>{session.destroy();originalRemove();};
+ frame.remove=()=>{markerCleanup?.();session.destroy();originalRemove();};
  btn.remove();
  if((start>0||end>start)&&!fromStart)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-lt-tiktok-from-start data-lt-tiktok-play="'+t(videoId)+'" data-lt-tiktok-url="'+t(url)+'">'+t(mediaText('media.playFromStart','처음부터 보기'))+'</button>');
 }
@@ -360,10 +392,16 @@ bookScope.on(document, 'click',e=>{
   const host=fromStart.closest('.clipping');
   if(!host)return;
   const videoId=fromStart.dataset.ytFromStart,vertical=fromStart.dataset.ytVertical==='1';
-  const frame=document.createElement('iframe');frame.className='yt-frame'+(vertical?' is-vertical':'');frame.src=embedUrl(videoId,0,window.LT41_I18N?.getLang?.()||'');frame.title=mediaText('book.youtubePlayTitle','YouTube 영상 재생');
+  const segments=segmentsForViewer({url:'https://www.youtube.com/watch?v='+videoId,videoId,platform:'youtube'},window);
+  let url=embedUrl(videoId,0,window.LT41_I18N?.getLang?.()||'');
+  if(segments.length&&url)url+=(url.includes('?')?'&':'?')+'enablejsapi=1&origin='+encodeURIComponent(location.origin);
+  const frame=document.createElement('iframe');frame.className='yt-frame'+(vertical?' is-vertical':'');frame.src=url;frame.title=mediaText('book.youtubePlayTitle','YouTube 영상 재생');
   frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
   frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
+  try{host._ltMarkerCleanup?.()}catch{}
+  host._ltMarkerCleanup=null;
   mountBookPlayback(host,frame,videoId,ytOpenUrl(videoId),vertical);
+  if(segments.length)attachBookYoutubeMarkers(host,frame,segments,url,0);
   return;
  }
  // #2017 시제품: 순간 ⋯ 메뉴. 메뉴 단추를 누르면 셸의 표지 고르기 창이 그 순간을 표지로 고른 채 열린다.
@@ -616,18 +654,17 @@ renderSpread=function(idx,focusId=null,land=true){
   const old=host.querySelector('.moment-title');if(old&&!one.synthetic)repaintTitle(old,one);
   /* 마지막 순간 뒤의 '다음 순간' 안내는 그 순간 글 아래에 이어 붙인다(쪽을 덮지 않는다).
      안내를 쪽 위에 겹쳐 놓으면 그 순간의 카드·단추를 가린다 — 순간 내용 상자 안 끝에 놓는다. */
-  const spread=currentSpread();
   if(current===pageCount()-1){
    /* #2348: 한 장에서는 마지막 순간 글 아래에 이야기 끝을 두고, 다음 순간 추가 칸이 붙는 경우 그 칸 위에 둔다. */
    appendStoryEnd(host);
-   if(spread?.right?.synthetic){
-   /* #635: 감상 화면(공유·예시)에서는 '다음 이야기' 안내 자체를 감춘다 — 남의 트리를 보는 사람에게
+   /* #2811: 마지막 순간이면 홀수·짝수 모두(동반 쪽이 없어도) 내 책에는 다음 순간 추가 칸을 붙인다 —
+      빈 오른쪽 쪽(동반)만 보던 조건 때문에 짝수 마지막 쪽에서 단추가 사라졌다.
+      #635: 감상 화면(공유·예시)에서는 '다음 이야기' 안내 자체를 감춘다 — 남의 트리를 보는 사람에게
       다음 순간을 남기라는 말은 맞지 않다. 내 트리에서는 값이 비면 안내 문장+단추를 그대로 둔다. */
    if(!LTDEMO.readOnly){
     const flow=host.querySelector('.page-content')||host;
     flow.insertAdjacentHTML('beforeend','<div class="next-page"><div><b>'+t(mediaText('book.nextPageCopy',NEXT_PAGE_COPY))+'</b></div><button type="button" data-next-moment="'+t(one.id)+'">'+t(mediaText('book.nextPageAction',NEXT_PAGE_ACTION))+'</button>'+otherTreesBlock()+'</div>');
     try{window.__TRACK59__?.rejudgeOverflow?.()}catch{}
-   }
    }
   }
  }else{
@@ -642,8 +679,10 @@ renderSpread=function(idx,focusId=null,land=true){
    rightPage.innerHTML=LTDEMO.readOnly
     ?'<div class="story-end-page">'+storyEndMarkup()+'</div>'
     :'<div class="next-page">'+storyEndMarkup()+'<div><b>'+t(mediaText('book.nextPageCopy',NEXT_PAGE_COPY))+'</b></div><button type="button" data-next-moment="'+t(SPREADS[current].left.id)+'">'+t(mediaText('book.nextPageAction',NEXT_PAGE_ACTION))+'</button>'+otherTreesBlock()+'</div>';
-  }else if(current===pageCount()-1){
-   /* #2348: 두 장 짝수의 마지막은 마지막 순간 글 아래에 작은 이야기 끝 표시를 둔다. */
+  }else if(current>=bookSpreadCount()-1){
+   /* #2348: 두 장 짝수의 마지막은 마지막 순간 글 아래에 작은 이야기 끝 표시를 둔다.
+      #2811: 끝에 덧붙인 입구 펼침면은 장 수(bookSpreadCount)에 세지 않으므로, 마지막 실제 장도 여기에 든다 —
+      이야기 끝은 실제 이야기가 끝나는 마지막 장에 보이고, 그 뒤 입구 쪽은 동반 쪽과 같이 이야기 끝·추가 칸을 함께 그린다. */
    appendStoryEnd(rightPage);
   }
  }
@@ -829,7 +868,7 @@ function renderToc(){
     spreadNo:step.spread+1,momentNo:index+1},raw);
   };
   tocWindow=mountTocWindow(spreads,steps,renderRow,rowHeight,tocPositions.get(spreads));
-  $b('#journeySummary').textContent=mediaText('book.tocMomentsCount','{count}개',{count:steps.length})+' · '+mediaText('book.tocSpreadsCount','{count}장',{count:SPREADS.length});
+  $b('#journeySummary').textContent=mediaText('book.tocMomentsCount','{count}개',{count:steps.length})+' · '+mediaText('book.tocSpreadsCount','{count}장',{count:bookSpreadCount()});
  }
 }
 function openJourney(){openArchive()}
@@ -911,7 +950,7 @@ addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(
    1.6초 뒤에 다시 오는 알림과 설정에서 바꾼 알림은 전과 같이 다시 그린다. */if(dateStyleMessages++===0&&renderedDateStyle===nextStyle)return;const keepY=window.scrollY;try{renderSpread(current,LTDEMO.get(),false)}catch{}try{window.scrollTo({top:keepY,behavior:'auto'})}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);}, { signal: bookScope.signal });
 // book-extra는 book.js 뒤에 불러오므로, 첫 렌더 제목을 한 벌 규칙으로 다시 그린다.
 // #2562 후속: 펼침면의 화면 글(눈썹 줄·이유·동반 쪽·갈래 이름)은 classic 스크립트 때 사전보다 먼저 굳을 수 있어, 사전을 읽을 수 있는 이 자리에서 한 번 다시 만든다.
-try{const rebuiltSpreads=LT59Model.buildSpreads(LTDEMO.moments);SPREADS.length=0;for(const sp of rebuiltSpreads)SPREADS.push(sp);spreadsVersion++}catch{}
+try{const rebuiltSpreads=bookSpreads(LTDEMO.moments);SPREADS.length=0;for(const sp of rebuiltSpreads)SPREADS.push(sp);spreadsVersion++}catch{}
 const bookEmptyNote=document.querySelector('.book-empty');if(bookEmptyNote)bookEmptyNote.textContent=mediaText('book.emptyTree','이 트리에 아직 순간이 없어요.');
 // #379 후속: 재그림은 현재 선택 순간(LTDEMO.get())을 유지해, 펼침면 오른쪽 페이지의 순간을 열면
 // 왼쪽 페이지 순간으로 선택이 돌아가는 문제를 막는다(renderSpread의 land가 기본 true여 focusId 없으면 left.id로 재선택).

@@ -1,0 +1,100 @@
+/* #2824 사람 중심 둘러보기 — 시안 전용 CSS.
+   화면 틀·카드·사람 페이지는 public/v41 의 실제 CSS(shell·community·community-explore·person-page·identity·topmenu)를 그대로 읽고,
+   이 파일은 새로 생기는 부분(사람 줄, 묶음 표시, 팔로우한 사람 줄, 대표 트리 칸)과 시안용 가짜 그림만 정한다.
+   색·모서리는 identity.css 토큰(--lt-*)만 쓴다. 제품 코드가 아니다(public/v41 밖). */
+
+/* 시안은 창(dialog) 대신 평범한 문서로 길게 펼쳐 한 장에 찍는다. */
+html[data-pe-screen],html[data-pe-screen] body{height:auto;min-height:100%;overflow:visible}
+html[data-pe-screen] body{display:block;margin:0;background:var(--lt-stage);color:var(--lt-pearl);font-family:var(--lt-ui)}
+html[data-pe-screen] .app-header{position:sticky;top:0;z-index:30}
+html[data-pe-screen] #community-panel.pe-panel,html[data-pe-screen] #person-page.pe-panel{position:static;display:block;box-sizing:border-box;width:100%;max-width:none;height:auto;max-height:none;margin:0;border:0;inset:auto;overflow:visible;transform:none}
+html[data-pe-screen] #community-panel.pe-panel{min-height:calc(100vh - 64px)}
+
+/* 공통 단추(보조·강조). 누름 영역 44px 이상, 글자 12px 이상. */
+:is(#community-panel,#person-page) .pe-btn{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:44px;min-height:44px;padding:0 16px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:inherit;font-size:14px;line-height:1.2;text-decoration:none;white-space:nowrap;cursor:pointer}
+:is(#community-panel,#person-page) .pe-btn:is([aria-selected=true],[aria-current=true],[aria-pressed=true]){border-color:var(--lt-gold-line);background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font-weight:700}
+:is(#community-panel,#person-page) .pe-btn-primary{border-color:transparent;background:var(--lt-primary);color:var(--lt-primary-ink);font-weight:700}
+
+/* 둘러보기 위쪽 줄(시안에서는 단순하게 그린다): 트리·순간 탭, 카드 보기 고르기(#2270), 찾기, 정렬. */
+#community-panel .pe-wrap{box-sizing:border-box;width:min(100%,var(--lt-explore-max,1920px));margin:0 auto}
+#community-panel .pe-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px}
+#community-panel :is(.pe-tabs,.pe-picker,.pe-scopes){display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+#community-panel .pe-picker{margin-left:8px;padding-left:14px;border-left:1px solid var(--lt-line)}
+#community-panel .pe-search{flex:1 1 220px;min-width:0}
+#community-panel .pe-search input{box-sizing:border-box;width:100%;min-height:44px;padding:0 16px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-text-strong);font:inherit;font-size:16px}
+#community-panel .pe-search input::placeholder{color:var(--lt-role-text-muted);opacity:1}
+#community-panel .pe-scopes{margin:0 0 14px}
+#community-panel .pe-note{margin:0 0 16px;font-size:13px;line-height:1.6;color:var(--lt-role-text-muted)}
+
+/* 팔로우한 사람 줄 — '모아 보기' 입구. 로그인한 사람에게만 보인다(관계는 본인만 본다). */
+#community-panel .pe-follow-strip{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;min-width:0;margin:0 0 16px;padding:10px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-panel);background:var(--lt-stage-2)}
+#community-panel .pe-follow-title{flex:none;margin:0;font-size:14px;font-weight:700;line-height:1.4;color:var(--lt-role-text-strong)}
+#community-panel .pe-follow-title span{margin-left:6px;font-weight:400;color:var(--lt-role-text-muted)}
+#community-panel .pe-follow-list{display:flex;flex:1 1 0;gap:8px;min-width:0;margin:0;padding:0;list-style:none;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+#community-panel .pe-chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px 0 8px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px;text-decoration:none;white-space:nowrap}
+:is(#community-panel,#person-page) .pe-avatar{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font:700 13px/1 var(--lt-ui);text-transform:uppercase}
+#community-panel .pe-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--lt-gold)}
+
+/* 사람 카드 = 지금 트리 카드(실제 CSS) + 사람 줄 + 묶음 표시. */
+#community-panel .pe-slot{position:relative;display:flex;min-width:0}
+#community-panel .pe-slot[data-more]::after{content:"";position:absolute;inset:6px -6px -6px 6px;z-index:0;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-card);background:var(--lt-card-info);opacity:.5}
+#community-panel .pe-slot>.community-card{position:relative;z-index:1;flex:1 1 auto}
+#community-panel .community-card .pe-person-row{position:relative;z-index:2;display:flex;align-items:center;gap:8px;min-width:0;min-height:44px;margin:2px 14px 0;padding:0;overflow:hidden;color:var(--lt-card-info-ink);font-size:13px;line-height:1.3;text-decoration:none;white-space:nowrap}
+#community-panel .pe-person-name{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+#community-panel .pe-person-more{flex:none;margin-left:auto;padding:3px 8px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);font-size:12px;line-height:1.3}
+#community-panel .pe-fresh{position:absolute;left:8px;top:8px;z-index:2;padding:3px 9px;border-radius:var(--lt-r-pill);background:var(--lt-gold);color:var(--lt-stage);font-size:12px;font-weight:700;line-height:1.4}
+#community-panel .pe-counts{display:inline-flex;gap:8px;font-size:12px;white-space:nowrap}
+#community-panel .pe-more-row{display:flex;justify-content:center;margin:24px 0 0}
+
+/* 시안용 가짜 그림 — 실제 사진·외부 그림 없이 토큰 색으로만 그린다. */
+:is(#community-panel,#person-page) .pe-art{position:absolute;inset:0;display:block;--pe-hue:var(--lt-tree-1);background:
+ radial-gradient(circle at 30% 34%,color-mix(in srgb,var(--pe-hue) 85%,transparent) 0 9%,transparent 9.6%),
+ radial-gradient(circle at 63% 50%,color-mix(in srgb,var(--pe-hue) 62%,transparent) 0 7%,transparent 7.6%),
+ radial-gradient(circle at 44% 74%,color-mix(in srgb,var(--pe-hue) 46%,transparent) 0 5.5%,transparent 6.1%),
+ radial-gradient(circle at 78% 24%,color-mix(in srgb,var(--pe-hue) 34%,transparent) 0 4%,transparent 4.6%),
+ linear-gradient(160deg,color-mix(in srgb,var(--pe-hue) 26%,var(--lt-stage-2)),var(--lt-stage))}
+:is(#community-panel,#person-page) .pe-art[data-tree="2"]{--pe-hue:var(--lt-tree-2)}
+:is(#community-panel,#person-page) .pe-art[data-tree="3"]{--pe-hue:var(--lt-tree-3)}
+:is(#community-panel,#person-page) .pe-art[data-tree="4"]{--pe-hue:var(--lt-tree-4)}
+:is(#community-panel,#person-page) .pe-art[data-tree="5"]{--pe-hue:var(--lt-tree-5)}
+:is(#community-panel,#person-page) .pe-art[data-tree="6"]{--pe-hue:var(--lt-tree-6)}
+
+/* 팔로우한 사람 모아 보기 — 사람 한 줄에 최근 공개 트리 몇 장. */
+#community-panel .pe-people{display:grid;gap:12px;margin:0 0 24px;padding:0;list-style:none}
+#community-panel .pe-person{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px 14px;align-items:center;padding:14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
+#community-panel .pe-person>.pe-avatar{width:48px;height:48px;font-size:20px}
+#community-panel .pe-person-id{display:grid;gap:2px;min-width:0}
+#community-panel .pe-person-handle{display:inline-flex;align-items:center;gap:8px;justify-self:start;min-height:44px;color:var(--lt-role-text-strong);font-size:16px;font-weight:700;text-decoration:none}
+#community-panel .pe-person-new{font-size:12px;font-weight:700;color:var(--lt-gold)}
+#community-panel .pe-person-bio{margin:0;overflow:hidden;color:var(--lt-role-text-muted);font-size:13px;line-height:1.5;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .pe-person-trees{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#community-panel .pe-mini{display:grid;gap:6px;align-content:start;min-width:0;min-height:44px;color:inherit;text-decoration:none}
+#community-panel .pe-mini-art{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card)}
+#community-panel .pe-mini-title{overflow:hidden;color:var(--lt-role-text-strong);font-size:13px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .pe-section-title{margin:0 0 12px;font-size:18px;font-weight:600;letter-spacing:-.02em;color:var(--lt-role-text-strong)}
+
+/* 사람 프로필 — 지금 사람 페이지(person-page.css)에 한마디와 대표 트리 칸을 더한다. */
+#person-page .pe-rep-card{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:20px;align-items:center;padding:16px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);color:inherit;text-decoration:none}
+#person-page .pe-rep-art{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card)}
+#person-page .pe-rep-text{display:grid;gap:6px;min-width:0}
+#person-page .pe-rep-label{font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--lt-gold)}
+#person-page .pe-rep-title{font-size:22px;font-weight:700;line-height:1.3;letter-spacing:-.02em;color:var(--lt-role-text-strong);overflow-wrap:anywhere}
+#person-page .pe-rep-story{font-size:14px;line-height:1.6;color:var(--lt-role-text-muted)}
+#person-page .pe-rep-meta{font-size:13px;line-height:1.5;color:var(--lt-role-text-muted)}
+
+:is(#community-panel,#person-page) .pe-mock-note{margin:32px 0 0;font-size:12px;line-height:1.6;color:var(--lt-role-text-muted);text-align:center}
+
+@media (max-width:780px){
+ #community-panel .pe-picker{margin-left:0;padding-left:0;border-left:0}
+ #community-panel .community-card .pe-person-row{margin:2px 10px 0;gap:6px}
+ #community-panel .pe-slot[data-more]::after{inset:4px -4px -4px 4px}
+ #community-panel .pe-follow-list{flex-basis:100%}
+ #community-panel .pe-person{grid-template-columns:auto minmax(0,1fr)}
+ #community-panel .pe-person>.pe-btn{grid-column:1/-1}
+ #community-panel .pe-person-trees{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #community-panel .pe-mini:nth-child(n+3){display:none}
+}
+@media (max-width:640px){
+ #person-page .pe-rep-card{grid-template-columns:minmax(0,1fr);gap:12px;padding:12px}
+ #person-page .pe-rep-title{font-size:18px}
+}

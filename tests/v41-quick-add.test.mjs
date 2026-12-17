@@ -637,6 +637,61 @@ test('#2788 트리가 0개여도 모아둔 순간 칩이 있고, 담으면 treeI
   assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK }, undefined, undefined], '기존 규칙(기본 트리 생성)으로 저장한다');
 });
 
+test('#2830 이름을 바꾼 inbox 트리(BTS)는 칩·안내·단추에 사용자 이름을 쓰고, 그 트리로 저장한다', () => {
+  const renamed = { ...inboxTree, id: 't-bts', subject: 'BTS', title: 'BTS' };
+  const skz = { ...secondTree, id: 't-skz', subject: '스트레이 키즈 무대', title: '스트레이 키즈 무대' };
+  const h = harness638({ trees: [renamed, skz], currentTreeId: 't-skz' });
+  h.api.openQuick();
+  assert.deepEqual(chipIds(h), ['t-bts', 't-skz', '@new'], '트리 하나에 칩 하나');
+  assert.deepEqual(placeChips(h).map(chip => chip.textContent), ['BTS', '스트레이 키즈 무대', '+ 새 트리 만들기'], '바꾼 이름은 그대로 보인다');
+  assert.equal(checkedChip(h), 't-bts', '기본으로 inbox 트리를 고른다');
+  assert.equal(h.els['quick-place-note'].textContent, 'BTS의 가장 최근 순간 뒤에 담겨요.');
+  assert.equal(h.els['quick-submit'].textContent, 'BTS에 담기', '안내·단추·저장 줄이 같은 이름을 쓴다');
+  saveQuick(h);
+  assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK, treeId: 't-bts' }, undefined, {moment:true}], '고른 BTS 트리로 저장한다');
+});
+
+test('#2830 임시 보관함과 이름이 같은 일반 트리가 있으면 inbox 칩에 꼬리표를 붙여 구분한다', () => {
+  const same = { ...secondTree, id: 't-same', subject: '모아둔 순간', title: '모아둔 순간' };
+  const other = { ...secondTree, id: 't-other', subject: '명장면 하이라이트 후보', title: '명장면 하이라이트 후보' };
+  const h = harness638({ trees: [same, other], currentTreeId: 't-other' });
+  h.api.openQuick();
+  assert.deepEqual(chipIds(h), ['@inbox', 't-same', 't-other', '@new'], '자리표 하나 + 트리마다 하나');
+  assert.deepEqual(placeChips(h).map(chip => chip.textContent), ['모아둔 순간 (임시 보관함)', '모아둔 순간', '명장면 하이라이트 후보', '+ 새 트리 만들기'], '같은 이름 칩 두 개가 나란히 보이지 않는다');
+  assert.equal(new Set(placeChips(h).map(chip => chip.textContent)).size, placeChips(h).length, '칩 이름은 모두 다르다');
+  pickChip(h, 't-same');
+  assert.equal(h.els['quick-submit'].textContent, '모아둔 순간에 담기');
+  saveQuick(h);
+  assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK, treeId: 't-same' }, undefined, {moment:true}], '고른 내 트리로 저장한다');
+  pickChip(h, '@inbox');
+  saveQuick(h);
+  assert.deepEqual(h.calls.apply[1], ['quickAdd', { url: URL_OK }, undefined, undefined], '임시 보관함을 고르면 treeId 없이 담아 새 inbox 트리를 만든다');
+});
+
+test('#2830 영어에서도 기본 이름 inbox만 번역하고 사용자 이름은 그대로 둔다', () => {
+  const core = globalThis.LT41_I18N;
+  const prev = core.getLang();
+  core.setLang('en', false);
+  try {
+    const defaultInbox = { ...inboxTree, id: 't-in', subject: '모아둔 순간', title: '모아둔 순간', inbox: true };
+    const renamed = { ...inboxTree, id: 't-bts', subject: 'BTS', title: 'BTS', inbox: true };
+    const h1 = harness638({ trees: [defaultInbox, secondTree] });
+    h1.api.openQuick();
+    assert.deepEqual(placeChips(h1).map(chip => chip.textContent), ['Collected moments', '두 번째 트리', '+ Make a new tree'], '기본 이름만 번역, 사용자 이름(두 번째 트리)은 그대로');
+    assert.equal(h1.els['quick-submit'].textContent, 'Save to Collected moments');
+    const h2 = harness638({ trees: [renamed, secondTree] });
+    h2.api.openQuick();
+    assert.deepEqual(placeChips(h2).map(chip => chip.textContent), ['BTS', '두 번째 트리', '+ Make a new tree'], '바꾼 inbox 이름은 그대로');
+    assert.equal(h2.els['quick-submit'].textContent, 'Save to BTS');
+    const h3 = harness638({ trees: [{ ...secondTree, id: 't-same', subject: 'Collected moments', title: 'Collected moments' }] });
+    h3.api.openQuick();
+    assert.deepEqual(placeChips(h3).map(chip => chip.textContent), ['Collected moments (inbox)', 'Collected moments', '+ Make a new tree'], '영어에서도 이름이 겹치면 inbox 칩을 표시로 구분한다');
+    const h4 = harness638({ trees: [{ ...secondTree, id: 't-ko', subject: '모아둔 순간', title: '모아둔 순간' }] });
+    h4.api.openQuick();
+    assert.deepEqual(placeChips(h4).map(chip => chip.textContent), ['Collected moments', '모아둔 순간', '+ Make a new tree'], '영어에서는 이름이 다르니 꼬리표가 필요 없다');
+  } finally { core.setLang(prev, false); }
+});
+
 test('#2788 + 새 트리 만들기: 이름이 비면 담기를 막고 이유를 보이며, 이름이 있으면 새 트리의 시작 순간으로 담는다', async () => {
   const visibility = [];
   const h = harness638({ setTreeVisibility: async (id, value) => { visibility.push([id, value]); return { ok: true }; } });

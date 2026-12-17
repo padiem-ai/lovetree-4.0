@@ -73,11 +73,15 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-visit-caption-1765.test.mjs
           echo "방문 안내 줄 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #2817: 최근 실행 기록 실측 — 정상은 3~6초(최소 3·중앙 4·최대 6초), 의존성·브라우저 준비는 앞 단계에서 끝나고
+      # 이 단계 안에 빌드는 없다. 그래서 제한이 짧아서 느려진 것이 아니라, 가끔 브라우저 시작·정리가 멈춰
+      # 조용히 2분을 넘겼다(Playwright launch 기본 제한 180초 > 단계 제한 120초, 정리는 제한 없음).
+      # 시험을 90초에 끊어 멈춤을 보이는 실패로 바꾸고(성공의 10배 넘는 여유), 단계 제한은 3분으로 둔다.
       - name: Run visit tree save tests
-        timeout-minutes: 2
+        timeout-minutes: 3
         env:
           LT_1323_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-concurrency=1 tests/v41-visit-tree-save-1323.test.mjs
+          node --test --test-timeout=90000 --test-concurrency=1 tests/v41-visit-tree-save-1323.test.mjs
           echo "방문 트리 담기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"

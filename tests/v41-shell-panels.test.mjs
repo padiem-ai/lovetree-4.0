@@ -582,6 +582,37 @@ test('#2788 모아둔 순간 칩은 잇기 칸 없이, 이어짐 이유 없이 �
   } finally { h.restore(); store.restore(); }
 });
 
+test('#2830 자세한 추가 칩: 이름을 바꾼 inbox 트리는 사용자 이름(BTS)으로 보이고 저장 줄도 같은 이름을 쓴다', () => {
+  const store = withStorage();
+  const tree = sampleTree();
+  const bts = { id: 'inbox1', title: 'BTS', subject: 'BTS', inbox: true, moments: [{ id: 'i1', title: '담은 순간 1', note: '', emotion: '설렘', date: '2026-11-01', url: '', parentId: null, relation: '' }] };
+  const h = harness({ tree, trees: [bts, tree] });
+  try {
+    h.panels.setEditorMode('add');
+    const labels = h.els['editor-tree-chips'].children.map(chip => chip.textContent);
+    assert.equal(chipFor(h, 'inbox1').textContent, 'BTS', '바꾼 inbox 이름을 덮지 않는다');
+    assert.equal(labels.filter(label => label === 'BTS').length, 1, 'inbox 트리 칩은 하나');
+    assert.equal(labels.includes('모아둔 순간'), false, '기본 이름으로 바꿔 보이지 않는다');
+    chipFor(h, 'inbox1').onclick();
+    assert.equal(h.els['editor-save-summary'].textContent, 'BTS에 새 순간으로 들어가요', '저장 줄도 같은 이름');
+  } finally { h.restore(); store.restore(); }
+});
+
+test('#2830 자세한 추가 칩: 임시 보관함과 이름이 같은 내 트리가 있으면 inbox 칩에 꼬리표를 붙인다', () => {
+  const store = withStorage();
+  const tree = sampleTree();
+  const inbox = { id: 'inbox1', title: '모아둔 순간', subject: '모아둔 순간', inbox: true, moments: [{ id: 'i1', title: '담은 순간 1', note: '', emotion: '설렘', date: '2026-11-01', url: '', parentId: null, relation: '' }] };
+  const same = { ...otherTree(), id: 'tree9', title: '모아둔 순간', subject: '모아둔 순간' };
+  const h = harness({ tree, trees: [inbox, same, tree] });
+  try {
+    h.panels.setEditorMode('add');
+    const labels = h.els['editor-tree-chips'].children.map(chip => chip.textContent);
+    assert.equal(chipFor(h, 'inbox1').textContent, '모아둔 순간 (임시 보관함)');
+    assert.equal(chipFor(h, 'tree9').textContent, '모아둔 순간', '내 트리 이름은 그대로');
+    assert.equal(new Set(labels).size, labels.length, '칩 이름은 모두 다르다');
+  } finally { h.restore(); store.restore(); }
+});
+
 test('#2788 쉬운 추가에서 넘어오면 고른 트리·새 트리 이름을 그대로 골라 둔다(prepareAddPlace)', () => {
   const store = withStorage();
   const tree = sampleTree();

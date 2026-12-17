@@ -1132,7 +1132,9 @@ test('#2714후속 옮기기 되돌리기 안내는 10초·마우스·초점·새
     createTree({ subject:'둘째 대상', title:'둘째 대상 순간', date:'2026-12-14', emotion:'설렘', note:'', url:'' }, at)];
   const workspace = { revision:1, state:{ version:1, trees, prefs:{} }, subject:'visual-audit-fake', writeSubjectBound:true, savedAt:at };
   const routes = { '/api/workspace': route => route.fulfill({ json:workspace }) };
-  const h = await boot952(browser, { member:true, width:1440, routes });
+  // #2817: 10초를 실제로 기다리지 않는다 — 페이지 시계를 가짜 시계(Playwright clock)로 두고 10초를 앞당겨 확인한다.
+  // product 타이머(toast-timer)는 Date.now·setTimeout을 쓰므로 가짜 시계가 그대로 흐른다. 실제 대기는 0초.
+  const h = await boot952(browser, { member:true, width:1440, routes, clock:true });
   const feedback = () => h.page.frameLocator('#view').locator('.index-move-feedback');
   const move = async (title, target, previous = '') => {
     const frame = h.page.frameLocator('#view');
@@ -1151,26 +1153,38 @@ test('#2714후속 옮기기 되돌리기 안내는 10초·마우스·초점·새
     const first = await move('안내 하나', '첫 대상');
     assert.match(first.replace(/\s+/g,' '), /안내.*되돌리기|되돌리기/);
     await feedback().hover();
-    await h.page.waitForTimeout(10500);
+    await h.page.clock.fastForward(10500);
     assert.equal(await feedback().isVisible(), true, '마우스를 올려 두면 10초가 지나도 안내가 남는다');
 
     const second = await move('안내 둘', '둘째 대상', first);
     assert.notEqual(second.replace(/\s+/g,' '), first.replace(/\s+/g,' '), '다른 순간을 옮기면 새 안내로 바뀐다');
 
     // 첫 momentsOpened 뒤에도 안내 요청을 지켜, 다른 화면을 거쳐 홈을 다시 그려도 복원한다.
+    // #2817: 셸은 두 장(#view·#view-next)을 교대로 띄운다 — 장 교체가 끝나기 전에 돌아오면
+    // 옛 홈 장(#view)의 안내를 새 홈 장의 안내로 착각하고, 가짜 시계로 앞당길 때 남은 교체 타이머가
+    // 함께 울려 초점이 풀린다. 서재로 넘어간 것과 홈으로 돌아온 것을 보이는 장의 문서 주소로 확인한다.
+    const viewOnHome = want => h.page.waitForFunction(home => {
+      try {
+        const path = document.getElementById('view').contentWindow.location.pathname;
+        return path.endsWith('.html') && path.endsWith('/home.html') === home;
+      } catch { return false; }
+    }, want, { timeout: 20000 });
     await h.page.evaluate(() => { location.hash = '#my/shelf'; });
-    await h.page.waitForTimeout(400);
+    await viewOnHome(false);
     await h.page.evaluate(() => { location.hash = '#home'; });
+    await viewOnHome(true);
     await feedback().waitFor({ state:'visible', timeout:20000 });
     assert.equal((await feedback().innerText()).replace(/\s+/g,' '), second.replace(/\s+/g,' '), '화면 갱신 뒤에도 같은 안내·되돌리기가 남는다');
     assert.equal(await feedback().locator('[data-move-undo]').count(), 1, '화면 갱신 뒤에도 되돌리기 단추가 남는다');
 
     await feedback().locator('[data-move-undo]').focus();
-    await h.page.waitForTimeout(10500);
+    await h.page.clock.fastForward(10500);
     assert.equal(await feedback().isVisible(), true, '초점이 안내 안에 있으면 10초가 지나도 남는다');
     await feedback().locator('[data-move-undo]').evaluate(button => button.blur());
     await h.page.mouse.move(0, 0);
-    await feedback().waitFor({ state:'detached', timeout:12000 });
+    // 손을 떼면 남은 시간이 다시 흐른다 — 가짜 시계로 남은 10초를 채워 안내가 거둬지는지 본다.
+    await h.page.clock.fastForward(10500);
+    await feedback().waitFor({ state:'detached', timeout:5000 });
     assert.deepEqual(h.errors, [], '페이지 오류 없음');
   } finally { await close952(h); }
   } finally { await browser.close(); }

@@ -26,17 +26,29 @@ async function serve(t) {
     catch{res.writeHead(404);res.end();}
   });
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
-  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  // #2817: t.after는 등록 순서대로 돌아 서버 닫기가 브라우저 닫기보다 먼저다 — 남은 연결을 먼저 끊어
+  // 서버 닫기가 브라우저의 연결을 기다리며 멈추지 않게 한다.
+  t.after(()=>{server.closeAllConnections?.();return new Promise(resolve=>server.close(resolve));});
   return 'http://127.0.0.1:'+server.address().port;
 }
 let chromium;
 try {({chromium}=await import('playwright'));}catch{}
+// #2817: 브라우저 시작이 가끔 멈춘다. Playwright의 기본 launch 제한은 180초로 CI 단계 제한(2분)보다 길어
+// 조용히 단계가 죽었다 — 20초로 끊고 한 번 다시 띄운다.
+async function launchChromium(){
+  let first=null;
+  for(let attempt=0;attempt<2;attempt++){
+    try{return await chromium.launch({headless:true,timeout:20000});}
+    catch(error){first??=error;}
+  }
+  throw first;
+}
 // 브라우저 화면 전용 시험은 별도 화면 검사(CI 화면 잡)에서 실행한다 — REQUIRE 환경 값이 없으면 건너뛴다.
 const skipSave='브라우저 화면 전용 시험은 별도 화면 검사에서 실행';
 test('#1323 공개 방문 다섯 보기에서 담기 입구·기본 선택·저장 요청', {skip:process.env.LT_1323_REQUIRE!=='1'?skipSave:false}, async t=>{
   assert.ok(chromium,'브라우저 패키지가 필요합니다');
   const base=await serve(t);
-  const browser=await chromium.launch({headless:true});
+  const browser=await launchChromium();
   t.after(()=>browser.close());
   const context=await browser.newContext({viewport:{width:1440,height:900}});
   t.after(()=>context.close());
@@ -96,9 +108,9 @@ test('#1323 실제 공개 서재·트리·보드·책·지도에서 두 담기 �
   assert.ok(chromium);
   const {serve:serveApp}=await import('./helpers/screen-audit.mjs');
   const server=await serveApp({}, {port:0});
-  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  t.after(()=>{server.closeAllConnections?.();return new Promise(resolve=>server.close(resolve));});
   const origin='http://127.0.0.1:'+server.address().port;
-  const browser=await chromium.launch({headless:true});
+  const browser=await launchChromium();
   t.after(()=>browser.close());
   const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   t.after(()=>ctx.close());

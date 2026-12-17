@@ -251,3 +251,74 @@ test('#791 비메오 썸네일 후보: 저장된 비메오 썸네일만 오고 �
   assert.deepEqual(thumbnailCandidates({ url: vmUrl, platform: 'vimeo', videoId: VM_ID }, { vertical: false, autoLoad: true }), [], '썸네일이 없으면 후보가 없어 대체 상자가 나온다');
   assert.deepEqual(thumbnailCandidates({ url: vmUrl, mediaMetadata: { thumbnail: 'https://evil.example/x.jpg' } }, { vertical: false, autoLoad: true }), [], '허용 호스트가 아닌 주소는 쓰지 않는다');
 });
+
+// #2814: 원본 전체 재생 화면의 순간 위치 계산 — 화면과 나뉜 순수 모듈(moment-markers.mjs)을 시험한다.
+import { segmentsForVideo, segmentsAt, activeSegmentAt, segmentContains, segmentRangeText, segmentsForViewer } from '../public/v41/moment-markers.mjs';
+import { setLang } from '../public/v41/i18n/index.mjs';
+
+const MARKER_YT = 'https://www.youtube.com/watch?v=abc123DEF45';
+const MARKER_MOMENTS = [
+  { id: 'm1', title: '첫 장면', url: 'https://youtu.be/abc123DEF45?t=10', startSeconds: 10, endSeconds: 25 },
+  { id: 'm2', title: '겹친 장면', url: 'https://www.youtube.com/shorts/abc123DEF45', startSeconds: 20, endSeconds: 40 },
+  { id: 'm3', title: '다른 영상', url: 'https://www.youtube.com/watch?v=ZZZ99999999', startSeconds: 0, endSeconds: 5 },
+  { id: 'm4', title: '끝 없는 장면', url: MARKER_YT, startSeconds: 50 }
+];
+
+test('#2814 순간 0·1·여러 개 — 같은 영상만 기존 영상 ID 추출로 고르고 시작 초 순서로 돌려준다', () => {
+  assert.deepEqual(segmentsForVideo({ moments: [], url: MARKER_YT, platform: 'youtube' }), [], '순간 0개');
+  const one = segmentsForVideo({ moments: [MARKER_MOMENTS[0]], url: MARKER_YT, platform: 'youtube' });
+  assert.equal(one.length, 1);
+  assert.deepEqual({ id: one[0].id, title: one[0].title, start: one[0].start, end: one[0].end }, { id: 'm1', title: '첫 장면', start: 10, end: 25 });
+  const many = segmentsForVideo({ moments: MARKER_MOMENTS, url: MARKER_YT, platform: 'youtube' });
+  assert.deepEqual(many.map(m => m.id), ['m1', 'm2', 'm4'], '같은 영상(youtu.be·shorts·watch)만, 다른 영상은 빠진다');
+  assert.deepEqual(many.map(m => m.start), [10, 20, 50], '시작 초 순서');
+  assert.equal(many[2].end, null, '끝이 없으면 열린 구간');
+  assert.equal(segmentsForVideo({ moments: MARKER_MOMENTS, url: 'https://www.youtube.com/watch?v=QQQ99999999', platform: 'youtube' }).length, 0, '이 영상에 담은 순간이 없으면 0개');
+});
+
+test('#2814 구간 겹침 — 합치지 않고 모두 남기며 지금 시점이 든 구간을 모두 골라낸다', () => {
+  const segments = segmentsForVideo({ moments: MARKER_MOMENTS, url: MARKER_YT, platform: 'youtube' });
+  const overlap = segmentsAt(segments, 22);
+  assert.deepEqual(overlap.map(m => m.id), ['m1', 'm2'], '겹친 20~25초는 두 구간 모두 현재 구간');
+  assert.equal(activeSegmentAt(segments, 22).id, 'm2', '옆 판 대표 구간은 가장 늦게 시작한 구간');
+  assert.deepEqual(segmentsAt(segments, 10).map(m => m.id), ['m1'], '시작 포함');
+  assert.deepEqual(segmentsAt(segments, 40).map(m => m.id), [], '끝 제외');
+  assert.deepEqual(segmentsAt(segments, 55).map(m => m.id), ['m4'], '끝 없는 구간은 시작부터 끝까지');
+  assert.equal(segmentContains(segments[2], 99999), true);
+  assert.equal(segmentContains(segments[2], 49.9), false);
+});
+
+test('#2814 내 트리는 전부, 남의 공개 트리·비공개 표식 있는 순간은 공개 순간만 보인다', () => {
+  const withPrivate = [
+    ...MARKER_MOMENTS,
+    { id: 'p1', title: '비공개 표식', url: MARKER_YT, startSeconds: 70, endSeconds: 80, public: false },
+    { id: 'p2', title: '비공개', url: MARKER_YT, startSeconds: 80, endSeconds: 90, visibility: 'private' },
+    { id: 'p3', title: '비공개 플래그', url: MARKER_YT, startSeconds: 90, endSeconds: 100, private: true }
+  ];
+  const own = segmentsForVideo({ moments: withPrivate, url: MARKER_YT, platform: 'youtube', publicOnly: false });
+  assert.deepEqual(own.map(m => m.id), ['m1', 'm2', 'm4', 'p1', 'p2', 'p3'], '내 트리는 내 순간 전부');
+  const pub = segmentsForVideo({ moments: withPrivate, url: MARKER_YT, platform: 'youtube', publicOnly: true });
+  assert.deepEqual(pub.map(m => m.id), ['m1', 'm2', 'm4'], '남의 공개 트리는 비공개 표식 순간을 뺀다');
+  // 화면 문맥: 공개 감상(source=share)·로그아웃 방문·로그인 방문(visitReadOnly)은 공개 규칙, 내 서버 트리는 전부.
+  const shareWin = { LTDEMO: { source: 'share', moments: withPrivate } };
+  assert.deepEqual(segmentsForViewer({ url: MARKER_YT, platform: 'youtube' }, shareWin).map(m => m.id), ['m1', 'm2', 'm4']);
+  const visitWin = { LT41: { source: 'server', visitReadOnly: true, tree: { moments: withPrivate } } };
+  assert.deepEqual(segmentsForViewer({ url: MARKER_YT, platform: 'youtube' }, visitWin).map(m => m.id), ['m1', 'm2', 'm4']);
+  const ownWin = { LTDEMO: { source: 'server', writable: true, moments: withPrivate }, LT41: { source: 'server', writable: true, tree: { moments: withPrivate } } };
+  assert.deepEqual(segmentsForViewer({ url: MARKER_YT, platform: 'youtube' }, ownWin).map(m => m.id), ['m1', 'm2', 'm4', 'p1', 'p2', 'p3']);
+});
+
+test('#2814 구간 글과 사전: 닫힌 구간은 시간 범위, 끝 없음은 ko/en 사전 문구를 쓴다', () => {
+  setLang('ko');
+  assert.equal(segmentRangeText({ start: 42, end: 68 }), '0:42–1:08');
+  assert.equal(segmentRangeText({ start: 42, end: null }), '0:42부터');
+  setLang('en');
+  assert.equal(segmentRangeText({ start: 42, end: null }), 'from 0:42');
+  setLang('ko');
+});
+
+test('#2814 화면 문맥: 예시 화면(공개)도 비공개 표식 순간은 빼고, 내 트리 문맥은 모두 남긴다', () => {
+  const withPrivate = [{ id: 'a', title: '공개', url: MARKER_YT, startSeconds: 1, endSeconds: 2 }, { id: 'b', title: '비공개', url: MARKER_YT, startSeconds: 3, endSeconds: 4, public: false }];
+  assert.deepEqual(segmentsForVideo({ moments: withPrivate, url: MARKER_YT, platform: 'youtube', publicOnly: true }).map(m => m.id), ['a']);
+  assert.deepEqual(segmentsForViewer({ url: MARKER_YT, platform: 'youtube' }, { LTDEMO: { source: 'example', moments: withPrivate } }).map(m => m.id), ['a']);
+});
