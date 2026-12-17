@@ -52,7 +52,7 @@ async function ask(page, text, record = null) {
 }
 
 const shape = (context) => context && ({
-  screen: context.screen, view: context.view || '', selected_id: context.selected_id || '',
+  screen: context.screen, view: context.view || '', total: context.total, selected_id: context.selected_id || '',
   items: context.items.map((item) => [item.type, item.title])
 });
 
@@ -96,6 +96,8 @@ test('#2794 화면 상태 문맥: 트리·순간 자세히·보드 상세·책�
       }
       if (screen.label === 'book') {
         assert.deepEqual(seen[390].items.map((item) => item[0]), ['moment', 'moment'], 'book 390 펼침면 두 순간 ' + JSON.stringify(seen[390]));
+        assert.equal(seen[390].total, 8, 'book 전체 순간 수(시험 트리 8개) ' + JSON.stringify(seen[390]));
+        assert.equal(seen[390].view, '1-2/8', 'book 현재 펼침면 자리 ' + JSON.stringify(seen[390]));
       }
     }
   });
