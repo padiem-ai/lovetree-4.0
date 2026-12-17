@@ -14,6 +14,7 @@ try {
 }
 import {serve} from './helpers/screen-audit.mjs';
 import {createTree, addMoment} from '../public/v41/domain.mjs';
+import {checkFrameViews} from './helpers/view-probe.mjs';
 
 // #2227: 책 화면 '공유' 단추 글자 가운데 맞춤 + 2장 보기 고른 쪽 표시(분홍 테두리 제거, 키보드 초점 링 유지).
 // 헤드리스 실제 브라우저에서 390·1440 밤 화면을 재고, 값은 수치로 판정한다.
@@ -140,4 +141,19 @@ test('2227: Tab 초점 링 보임(쪽 안 단추, outline 두께 > 0)', { skip: 
     assert.ok(r.ring, 'Tab으로 쪽 안 단추에 초점이 가야 한다');
     assert.ok(r.ring.visible && r.ring.style !== 'none' && r.ring.width > 0, 'Tab 초점 링 보임 (' + JSON.stringify(r.ring) + ')');
   } finally { await browser.close(); server.close(); }
+});
+
+// #1375 1단계: 책도 서재·첫 화면·트리·보드와 같은 보기 틀을 쓴다. 기본 보기(스케치북)와 가짜 보기 하나가 같은 공용 기능 시험을 통과하는지 본다.
+test('#1375 책 보기 틀: 기본 보기·가짜 보기 — 열기·담기·순간 추가·뒤로 가기, 390·1440 × 밤·정원, 겹침 0', { skip: REQUIRE ? false : skip || '화면 전용 검사로 따로 실행합니다.', timeout: 300000 }, async () => {
+  let viewTree = createTree({subject: '보기 틀', title: '첫 순간', note: '', emotion: '설렘', date: '2026-11-18', url: ''}, '2026-11-18T00:00:00Z');
+  for (const title of ['둘 순간', '셋 순간', '넷 순간']) viewTree = addMoment(viewTree, {title, note: '', emotion: '설렘', date: '2026-11-18', url: ''}, viewTree.moments[0].id, '2026-11-18T00:00:01Z');
+  const server = await serve({}, {port: 0});
+  const browser = await chromium.launch({headless: true});
+  try {
+    await checkFrameViews({browser, origin: 'http://127.0.0.1:' + server.address().port, assert, screen: 'book', hash: '#book', frameUrl: /track59-sketchbook\.html/, tree: viewTree, shotDir: process.env.LT_BOOK_2227_SHOTS || '',
+      defaultDrawn: () => [...document.querySelectorAll('#book .page-content, #book .mobile-content')].filter((page) => page.getClientRects().length).length});
+  } finally {
+    await browser.close();
+    await new Promise(r => server.close(r));
+  }
 });

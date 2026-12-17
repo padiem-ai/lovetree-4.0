@@ -69,7 +69,7 @@ if(ownBookTree&&!currentPublicShare(window))void ownPublicShare(window,sameMomen
  ownBookShare={treeId:ownBookTree,shareId};
  try{addOwnBookSlots();}catch{}
  // 공유를 먼저 알면 펼친 쪽이 아직 없을 수 있다 — 그려질 때까지 자리만 다시 넣어 본다.
- if(!document.querySelector('.lt-same-moment-book-slot')){let tries=0;const retry=setInterval(()=>{try{addOwnBookSlots();}catch{} if(document.querySelector('.lt-same-moment-book-slot')||++tries>=40)clearInterval(retry);},250);}
+ if(!document.querySelector('.lt-same-moment-book-slot')){let tries=0;const retry=setInterval(()=>{try{addOwnBookSlots();}catch{} if(document.querySelector('.lt-same-moment-book-slot')||++tries>=40)clearInterval(retry);},250);bookScope.track(()=>clearInterval(retry));}
 }).catch(()=>{});
 window.LTSameMomentBookViewer=moment=>{
  const holder=document.querySelector('#viewerText');if(!holder)return;
@@ -122,14 +122,14 @@ function hideTip(){tipTarget=null;clearTimeout(tipTimer);const bubble=$b('#lt-ti
 function mountTips(){
  // #1288: 휴대폰(마우스 없는 기기)에서는 올림·초점 말풍선을 띄우지 않는다. 돌아온 뒤 남는 것도 감춘다.
  window.LTHoverTip.mountHoverTipGuard(document);
- document.addEventListener('mouseover',e=>{if(!window.LTHoverTip.isHoverDevice())return;const el=e.target.closest?.('[data-lt-tip]');if(el)showTip(el)});
- document.addEventListener('mouseout',e=>{if(tipTarget&&(!e.relatedTarget||!tipTarget.contains(e.relatedTarget)))hideTip()});
- document.addEventListener('focusin',e=>{if(!window.LTHoverTip.isHoverDevice())return;const el=e.target.closest?.('[data-lt-tip]');if(el)showTip(el)});
- document.addEventListener('focusout',()=>hideTip());
- addEventListener('scroll',hideTip,true);
- document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip()});
- document.addEventListener('pointerdown',e=>{const el=e.target.closest?.('[data-lt-tip]');if(!el||matchMedia('(hover:hover)').matches)return;tipTimer=setTimeout(()=>showTip(el),500)},{passive:true});
- for(const kind of ['pointerup','pointercancel','pointermove'])document.addEventListener(kind,e=>{if(matchMedia('(hover:hover)').matches)return;clearTimeout(tipTimer);if(kind!=='pointermove'||!tipTarget?.contains(e.target))hideTip()},{passive:true});
+ bookScope.on(document, 'mouseover',e=>{if(!window.LTHoverTip.isHoverDevice())return;const el=e.target.closest?.('[data-lt-tip]');if(el)showTip(el)});
+ bookScope.on(document, 'mouseout',e=>{if(tipTarget&&(!e.relatedTarget||!tipTarget.contains(e.relatedTarget)))hideTip()});
+ bookScope.on(document, 'focusin',e=>{if(!window.LTHoverTip.isHoverDevice())return;const el=e.target.closest?.('[data-lt-tip]');if(el)showTip(el)});
+ bookScope.on(document, 'focusout',()=>hideTip());
+ bookScope.on(window, 'scroll',hideTip,true);
+ bookScope.on(document, 'keydown',e=>{if(e.key==='Escape')hideTip()});
+ bookScope.on(document, 'pointerdown',e=>{const el=e.target.closest?.('[data-lt-tip]');if(!el||matchMedia('(hover:hover)').matches)return;tipTimer=setTimeout(()=>showTip(el),500)},{passive:true});
+ for(const kind of ['pointerup','pointercancel','pointermove'])bookScope.on(document, kind,e=>{if(matchMedia('(hover:hover)').matches)return;clearTimeout(tipTimer);if(kind!=='pointermove'||!tipTarget?.contains(e.target))hideTip()},{passive:true});
 }
 /* 4. '다음 순간 추가': 이 순간을 부모로 기존 순간 추가 편집기를 연다. */
 function requestNextMoment(parentId){
@@ -265,7 +265,7 @@ showDetail=function(id){
  }finally{bookHistoryTransferring=false}
 };
 if(window.__TRACK59__)window.__TRACK59__.showDetail=showDetail;
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox,#viewer.open,#branchModal.open,#archivePanel.open,#playback.open'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
+bookScope.on(document, 'keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox,#viewer.open,#branchModal.open,#archivePanel.open,#playback.open'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
 function mountBookPlayback(host, frame, videoId, watch, vertical = false) {
  // #2188: 카드가 들어오는 움직임·기울기 전환 중이면 재생 칸이 그 중간 크기(199.99998)로 재어진다.
  // 재생을 시작한 카드는 제자리에 앉힌 뒤 재생 칸을 그린다(영상 칸이 200px 아래로 줄지 않는다).
@@ -373,7 +373,7 @@ async function playTiktokInlineBook(btn,fromStart=false){
  btn.remove();
  if((start>0||end>start)&&!fromStart)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-lt-tiktok-from-start data-lt-tiktok-play="'+t(videoId)+'" data-lt-tiktok-url="'+t(url)+'">'+t(mediaText('media.playFromStart','처음부터 보기'))+'</button>');
 }
-document.addEventListener('pointerdown',e=>{
+bookScope.on(document, 'pointerdown',e=>{
  if(!isPrimaryButton(e))return;
  if(e.target.closest&&e.target.closest('[data-lt-title-edit]'))return;
  if(e.target.closest?.('[data-moment-more],#momentMoreMenu')){e.stopPropagation();return}
@@ -382,7 +382,7 @@ document.addEventListener('pointerdown',e=>{
  // 누르는 동안에는 책 제스처로 전달하지 않고, 재생은 단추의 click에서 시작한다.
  e.stopPropagation();
 },true);
-document.addEventListener('click',e=>{
+bookScope.on(document, 'click',e=>{
  if(!isPrimaryButton(e))return;
  const fromStart=e.target.closest?.('[data-yt-from-start]');
  if(fromStart){
@@ -723,7 +723,7 @@ function openStoryEditor(fromMomentId,toMomentId,initial=''){
  host.hidden=false;
  const input=host.querySelector('input[name="relation"]');input?.focus();
 }
-document.addEventListener('click',e=>{
+bookScope.on(document, 'click',e=>{
  const dismiss=e.target.closest?.('[data-story-tip-dismiss]');
  if(dismiss){e.preventDefault();storyTipOpen=false;try{localStorage.setItem(STORY_TIP_KEY,'1')}catch{}updateConnectionSummary(LTDEMO.get());return}
  const open=e.target.closest?.('[data-story-open]');
@@ -731,7 +731,7 @@ document.addEventListener('click',e=>{
  const cancel=e.target.closest?.('[data-story-cancel]');
  if(cancel){e.preventDefault();updateConnectionSummary(cancel.closest('[data-story-form]')?.dataset.fromMoment||LTDEMO.get());return}
 },true);
-document.addEventListener('submit',e=>{
+bookScope.on(document, 'submit',e=>{
  const form=e.target.closest?.('[data-story-form]');if(!form)return;
  e.preventDefault();
  if(!LTDEMO.writable||window.parent===window){toast(mediaText('book.cantSaveHere','저장할 수 없는 화면이에요.'));return}
@@ -755,7 +755,7 @@ addEventListener('message',event=>{
  if(edge)edge.reason=String(data.relation||'');
  updateConnectionSummary(request.fromMomentId);
  /* #905: 자동 저장 성공은 알리지 않는다 — 연결 요약이 바로 바뀐다. */
-});
+}, { signal: bookScope.signal });
 /* #537: 한 장의 작은 '탭하여 보기' 줄은 없앴다(순간마다 한 쪽 전체). 마지막 순간 뒤의 다음 순간 안내는
    renderSpread가 두 장의 빈 오른쪽 페이지와 같은 자리에 붙인다. */
 /* #393 5: 다른 트리로 가는 길. 목록 내용·이동 규칙은 셸의 트리 드롭다운을 따른다.
@@ -800,8 +800,8 @@ if(treeTrigger&&treeMenu){
   const tree=LTDEMO.library.find(tr=>tr.id===id),first=tree?.moments?.[0]?.id;
   if(first)LTDEMO.openBook(first,id);
  });
- document.addEventListener('click',e=>{if(!treeMenu.hidden&&!e.target.closest('.book-title'))closeTreeMenu()});
- document.addEventListener('keydown',e=>{
+ bookScope.on(document, 'click',e=>{if(!treeMenu.hidden&&!e.target.closest('.book-title'))closeTreeMenu()});
+ bookScope.on(document, 'keydown',e=>{
   if(e.key==='Escape'&&!treeMenu.hidden){e.preventDefault();e.stopPropagation();closeTreeMenu();treeTrigger.focus();return}
   if(treeMenu.hidden)return;
   const items=[...treeMenu.querySelectorAll('button')],at=items.indexOf(document.activeElement);
@@ -830,7 +830,7 @@ function journeyMarkup(item,raw,jump,styledDate){
   (item.reason?'<p class="journey-reason">↳ '+t(item.reason)+'</p>':'');
 }
 /* #1758: '이어진 순서'와 '장별 전체'는 한 창에서 본다. 스크롤 위치는 열린 동안 보기마다 기억한다. */
-let tocView='flow',tocWindow;
+let tocView='flow',tocWindow;bookScope.track(()=>{try{tocWindow?.close()}catch{}});
 const tocPositions=new Map();
 function clearToc(){
  tocWindow?.close();
@@ -935,19 +935,19 @@ mountTips();
 /* #295 보완: 넘침 판정을 렌더 때만 하면 이미지가 늦게 로드되어 페이지가 나중에 넘칠 때 다시 잘린다.
    book.js(클래식)는 createOverflowRejudge를 못 불러 오므로 여기서 연결하고, 이미지 load·창 크기 변경·
    페이지 크기 변화(ResizeObserver) 뒤에 rAF로 묶어 다시 판정하게 한다. 아래 재그리기 때 관찰이 시작된다. */
-window.__TRACK59__.overflowRejudge=createOverflowRejudge({judge:()=>window.__TRACK59__.rejudgeOverflow(),raf:f=>requestAnimationFrame(f),cancelRaf:id=>cancelAnimationFrame(id),addDocListener:(t,f,o)=>document.addEventListener(t,f,o),addWinListener:(t,f)=>addEventListener(t,f),ResizeObserver:typeof ResizeObserver==='undefined'?null:ResizeObserver,isPageImage:n=>n instanceof HTMLImageElement&&!!n.closest('.page-content,.mobile-content')});
+window.__TRACK59__.overflowRejudge=createOverflowRejudge({judge:()=>window.__TRACK59__.rejudgeOverflow(),raf:f=>requestAnimationFrame(f),cancelRaf:id=>cancelAnimationFrame(id),addDocListener:(t,f,o)=>bookScope.on(document, t,f,o),addWinListener:(t,f)=>bookScope.on(window, t,f),ResizeObserver:typeof ResizeObserver==='undefined'?null:ResizeObserver,isPageImage:n=>n instanceof HTMLImageElement&&!!n.closest('.page-content,.mobile-content')});
 /* #1468: 제목·날짜 도우미(titleView·date)는 이 이름 공간 하나에 둔다 — 바로 아래 첫 다시 그리기보다 먼저 만들어 그 그리기부터 한 벌 규칙을 쓴다. */
 window.__BOOK_USABILITY__={titleParts,tocTitle,closeDetail,closeJourney,placeDetail,nextMomentOf,paintTitle,openJourney,renderToc,clearToc,titleView:titleViewFor,date:styledDate,get lensPref(){return lensPref}};
 // #1871: 여기서 한 번 그리고 아래에서 같은 그림을 또 그리던 것을 아래 한 번으로 줄였다(그 사이에는 이벤트 등록뿐이라 그릴 입력이 같고,
 // 아래 renderSpread가 돋보기 복사본(syncLensClone)까지 다시 만든다). 첫 그림 앞의 쪽 그리기가 한 번 줄어든다.
 
 // #347 후속: 계정 제목 보기 설정이 바뀌면 지금 펼침면·상세를 다시 그린다.
-addEventListener('message',e=>{if(e.data?.type!==MSG.titleDisplay||!isShellMessage(e))return;try{LTDEMO.prefs={...(LTDEMO.prefs||{}),titleDisplay:e.data.value}}catch{}try{renderSpread(current,LTDEMO.get(),false)}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);});
+addEventListener('message',e=>{if(e.data?.type!==MSG.titleDisplay||!isShellMessage(e))return;try{LTDEMO.prefs={...(LTDEMO.prefs||{}),titleDisplay:e.data.value}}catch{}try{renderSpread(current,LTDEMO.get(),false)}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);}, { signal: bookScope.signal });
 // #368 2차: 설정의 페이지 넘김(종이처럼/부드럽게)이 바뀌면 다음 넘김부터 적용한다. book.js가 노출한
 // setPageTurnMode로만 값을 바꾼다(모르는 값은 book.js 쪽 기본 규칙으로 돌아간다).
-addEventListener('message',e=>{if(e.data?.type!==MSG.pageTurn||!isShellMessage(e))return;if(typeof window.setPageTurnMode==='function')window.setPageTurnMode(e.data.value);});
+addEventListener('message',e=>{if(e.data?.type!==MSG.pageTurn||!isShellMessage(e))return;if(typeof window.setPageTurnMode==='function')window.setPageTurnMode(e.data.value);}, { signal: bookScope.signal });
 addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(e))return;const nextStyle=e.data.value==='dash'||e.data.value==='long'?e.data.value:'dot';try{document.documentElement.setAttribute('data-lt-date-style',nextStyle)}catch{}/* #1871: 뜰 때 셸이 보내는 첫 알림은 대개 지금 그린 표기와 같다 — 그 첫 알림만, 마지막으로 그릴 때 쓴 표기와 같으면 다시 그리지 않는다(첫 그림 앞의 한 번).
-   1.6초 뒤에 다시 오는 알림과 설정에서 바꾼 알림은 전과 같이 다시 그린다. */if(dateStyleMessages++===0&&renderedDateStyle===nextStyle)return;const keepY=window.scrollY;try{renderSpread(current,LTDEMO.get(),false)}catch{}try{window.scrollTo({top:keepY,behavior:'auto'})}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);});
+   1.6초 뒤에 다시 오는 알림과 설정에서 바꾼 알림은 전과 같이 다시 그린다. */if(dateStyleMessages++===0&&renderedDateStyle===nextStyle)return;const keepY=window.scrollY;try{renderSpread(current,LTDEMO.get(),false)}catch{}try{window.scrollTo({top:keepY,behavior:'auto'})}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);}, { signal: bookScope.signal });
 // book-extra는 book.js 뒤에 불러오므로, 첫 렌더 제목을 한 벌 규칙으로 다시 그린다.
 // #2562 후속: 펼침면의 화면 글(눈썹 줄·이유·동반 쪽·갈래 이름)은 classic 스크립트 때 사전보다 먼저 굳을 수 있어, 사전을 읽을 수 있는 이 자리에서 한 번 다시 만든다.
 try{const rebuiltSpreads=bookSpreads(LTDEMO.moments);SPREADS.length=0;for(const sp of rebuiltSpreads)SPREADS.push(sp);spreadsVersion++}catch{}
@@ -986,6 +986,6 @@ function titleAriaSync(){
  }
 }
 const titleAriaObserver=new MutationObserver(()=>requestAnimationFrame(titleAriaSync));
-titleAriaObserver.observe(document.getElementById('book')||document.body,{childList:true,subtree:true});
+bookScope.observe(titleAriaObserver,document.getElementById('book')||document.body,{childList:true,subtree:true});
 titleAriaSync();
 document.fonts?.ready?.then(titleAriaSync);

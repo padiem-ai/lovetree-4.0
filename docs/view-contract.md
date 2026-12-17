@@ -67,6 +67,7 @@
 | 첫 화면 | `home` | `orbit` | `v41/home-views.mjs` | `examples`·`momentList`·`recent`·`cardsKind`·`signedIn`·`readOnly` |
 | 트리 | `tree` | `tree` | `public/v41/views/tree/tree.js` 끝 | `tree`·`selected`·`readOnly`·`source` (`frameContext`) |
 | 보드 | `board` | `pinboard` | `public/v41/views/board/board-view.js` | `tree`·`selected`·`readOnly`·`source` (`frameContext`) |
+| 책 | `book` | `sketchbook` | `public/v41/views/book/book-view.js` | `tree`·`selected`·`readOnly`·`source` (`frameContext`) |
 
 ### 첫 화면: 어떤 순간을 받나
 
@@ -97,10 +98,19 @@
 - 보드 안에서 새 리스너를 걸 때는 `addEventListener` 대신 `boardScope.on(target, type, handler)`를 쓴다. 셸 메시지는 `addEventListener('message', …, { signal: boardScope.signal })` 꼴을 지킨다(메시지 검사 도구가 이 꼴만 알아본다).
 - 아직 기본 보기 안에 남은 것: 카드 놓기·끌기, 꾸미기, 큰 화면 보기, 순서 바꾸기, 자세히 보기 판, 도구 줄 연결. 새 시안이 이 가운데 일부를 그대로 쓰려면 그 부분을 공용 코드로 먼저 꺼내야 한다.
 
+### 책: 보드와 같은 방식
+
+책도 문서가 뜰 때 `book.js`·`book-extra.js`·`book-playback.mjs`가 스스로 그린다. 기본 보기(`sketchbook`)는 보드와 똑같이 `startFrameView`로 고르고, 창·문서에 건 것은 `bookScope`에 맡긴다(`bookScope.on(…)`, 메시지는 `{ signal: bookScope.signal }`).
+
+- `move('prev'|'next')`는 책장 넘기기, `layout`은 지금 펼침면 다시 그리기다.
+- 정리 묶음에 넣지 않은 것: 쓸 때마다 스스로 끝나는 것(영상 한 편을 지켜보는 시계, 차례에서 고른 자리로 가는 초점 타이머). 화면을 떠나면 함께 끝난다.
+- 아직 기본 보기 안에 남은 것: 책장 넘김, 이어 보기(재생), 차례, 한 장·두 장 보기, 자세히 보기 판, 공유 단추. 새 시안이 이 가운데 일부를 그대로 쓰려면 그 부분을 공용 코드로 먼저 꺼내야 한다.
+
 ## 시험
 
 - 약속 자체: `tests/view-contract.test.mjs` (등록·선택·정리 묶음, 기본 보기와 가짜 보기에 같은 시험).
 - 첫 화면: `tests/v41-home-open-mine.test.mjs`(공용 동작), `tests/v41-home-back-1289.test.mjs`(화면에 가짜 보기를 끼워 열기·담기·순간 추가·뒤로 가기, 390·1440 × 밤·정원, 겹침 0).
 - 트리: `tests/v41-tree-tag-small-862.test.mjs`의 `#1375 트리 보기 틀`(기본 보기가 공용 등록으로 붙는지 + 가짜 보기로 열기·담기·순간 추가·뒤로 가기, 390·1440 × 밤·정원, 겹침 0). 프레임 화면은 `checkFrameViews` 한 벌로 같은 시험을 돌린다.
 - 보드: `tests/v41-board-frame-height-2328.test.mjs`의 `#1375 보드 보기 틀`(같은 도우미, 같은 시험). 기본 보기를 고른 문서는 그대로이고 다른 보기를 고른 문서만 자리를 넘기는지는 `tests/view-contract.test.mjs`가 브라우저 없이도 본다.
+- 책: `tests/v41-book-share-2227.test.mjs`의 `#1375 책 보기 틀`(같은 도우미, 같은 시험).
 - 가짜 보기 도우미: `tests/helpers/view-probe.mjs`. 화면 코드를 고치지 않고 등록·선택만으로 끼운다. 새 화면에 틀을 깔면 같은 도우미로 같은 시험을 돌린다.

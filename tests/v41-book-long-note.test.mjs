@@ -297,10 +297,12 @@ test('#295 보완 강도: book-extra의 실제 연결 코드로 이미지 로드
   const fakeWindow = { __TRACK59__: { rejudgeOverflow: () => calls.push('judge') } };
   const run = new Function(
     'createOverflowRejudge', 'requestAnimationFrame', 'cancelAnimationFrame',
-    'document', 'addEventListener', 'ResizeObserver', 'HTMLImageElement', 'window',
+    'document', 'addEventListener', 'ResizeObserver', 'HTMLImageElement', 'window', 'bookScope',
     `${wiring[0]}\nreturn window.__TRACK59__.overflowRejudge;`
   );
-  const rejudge = run(createOverflowRejudge, t.raf, t.cancelRaf, { addEventListener: d.addDocListener }, f => d.win.push({ type: 'resize', fn: f }), FakeRO, FakeImg, fakeWindow);
+  // #1375: 연결 코드는 창·문서 리스너를 책 보기 틀의 정리 묶음(bookScope.on)으로 건다 — 가짜 환경에서는 그대로 받아 적는다
+  const bookScope = { on: (target, type, fn, options) => target === fakeWindow ? d.win.push({ type, fn }) : target.addEventListener(type, fn, options) };
+  const rejudge = run(createOverflowRejudge, t.raf, t.cancelRaf, { addEventListener: d.addDocListener }, f => d.win.push({ type: 'resize', fn: f }), FakeRO, FakeImg, fakeWindow, bookScope);
   assert.ok(rejudge, '연결 코드가 재판정기를 만든다');
   // 페이지를 관찰에 넣고 이미지 로드를 흉내 낸다
   const page = fakePage();

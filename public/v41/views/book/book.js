@@ -134,8 +134,8 @@ async function beginMobileSpread(){
  try{await screen.orientation?.lock?.('landscape')}catch{}
  spreadOrientationNotice(innerWidth<innerHeight);
 }
-window.addEventListener('popstate',event=>{if(mobileDoubleActive&&!event.state?.ltBookSpread){mobileSpreadHistory=false;finishMobileSpread()}});
-window.addEventListener('popstate',event=>{
+bookScope.on(window, 'popstate',event=>{if(mobileDoubleActive&&!event.state?.ltBookSpread){mobileSpreadHistory=false;finishMobileSpread()}});
+bookScope.on(window, 'popstate',event=>{
  const target=event.state?.ltBookOverlay||null;
  bookHistoryRestoring=true;
  try{
@@ -165,8 +165,8 @@ window.addEventListener('popstate',event=>{
  }finally{bookHistoryRestoring=false}
 });
 
-document.addEventListener('lt-media-lightbox-open',()=>recordBookOpen('lightbox'));
-document.addEventListener('lt-media-lightbox-close',event=>{if(!event.detail?.replacing)closeBookHistory('lightbox')});
+bookScope.on(document, 'lt-media-lightbox-open',()=>recordBookOpen('lightbox'));
+bookScope.on(document, 'lt-media-lightbox-close',event=>{if(!event.detail?.replacing)closeBookHistory('lightbox')});
 
 function setViewChoice(v){
  if(machineState!=='IDLE'){setTimeout(()=>setViewChoice(v),120);return}
@@ -407,7 +407,7 @@ function moveEdgeDrag(e){if(!turn||machineState!=='PAGE_DRAGGING'||!turn.startX)
 /* #1468: 끌기 처리기는 자기가 잡은 넘김(turn.held)만 끝낸다 — 넘기는 중에 가장자리 위에서 손을 뗀 것이면 건너뛴다. */
 function endEdgeDrag(e){if(!turn?.held)return;e.currentTarget?.classList?.remove('hot');const click=!turn.moved;const commit=click||turn.progress>=.38;finishTurn(commit)}
 ['prev','next'].forEach(dir=>{const el=$(`#${dir}Edge`);el.addEventListener('pointerdown',e=>startEdgeDrag(e,dir));el.addEventListener('pointermove',moveEdgeDrag);el.addEventListener('pointerup',endEdgeDrag);const cancelEdgeDrag=()=>{if(turn?.held)finishTurn(false)};el.addEventListener('pointercancel',cancelEdgeDrag);el.addEventListener('lostpointercapture',cancelEdgeDrag)});
-$('#prevBtn').onclick=()=>autoTurn('prev');$('#nextBtn').onclick=()=>autoTurn('next');document.addEventListener('keydown',e=>{if($('#archivePanel').classList.contains('open')||document.querySelector('.lt-lightbox')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;if(e.key==='ArrowRight')autoTurn('next');if(e.key==='ArrowLeft')autoTurn('prev')});
+$('#prevBtn').onclick=()=>autoTurn('prev');$('#nextBtn').onclick=()=>autoTurn('next');bookScope.on(document, 'keydown',e=>{if($('#archivePanel').classList.contains('open')||document.querySelector('.lt-lightbox')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;if(e.key==='ArrowRight')autoTurn('next');if(e.key==='ArrowLeft')autoTurn('prev')});
 /* Desktop magnifier — exact DOM clone + 1.95x actual zoom */
 const lens=$('#lens'),lensStage=$('#lensStage'),lensHandle=$('#lensHandle'),lensMeta=$('#lensMeta');let tx=0,ty=0,lx=0,ly=0,overBook=false,hoverMoment=null;
 function cloneForLens(source) {
@@ -434,7 +434,7 @@ function lensLoop(){lx+=(tx-lx)*.7;ly+=(ty-ly)*.7;if(overBook&&lensOn&&!narrow()
    다시 움직일 때는 pointermove(updateLensTarget)가 깨운다. */
 function lensActive(){return overBook&&lensOn&&!narrow()&&machineState==='INSPECTING'}
 let lensFrame=0;function lensLoopTick(){lensLoop();lensFrame=lensActive()?requestAnimationFrame(lensLoopTick):0}function kickLensLoop(){if(!lensFrame&&lensActive())lensFrame=requestAnimationFrame(lensLoopTick)}
-document.addEventListener('pointermove',updateLensTarget);
+bookScope.on(document, 'pointermove',updateLensTarget);
 /* Mobile gesture arbitration: tap / long press / horizontal swipe / vertical scroll */
 let touch=null,pressTimer=null;const mobileLens=$('#mobileInspect'),mobileLensStage=$('#mobileLensStage');
 function positionMobileLens(x,y){const size=150,left=Math.max(8,Math.min(innerWidth-size-8,x-size/2)),top=Math.max(66,Math.min(innerHeight-size-12,y-size-178));mobileLens.style.left=left+'px';mobileLens.style.top=top+'px';const r=mobilePage.getBoundingClientRect(),px=Math.max(0,Math.min(r.width,x-r.left)),py=Math.max(0,Math.min(r.height,y-r.top)),scale=2.1;mobileLensStage.style.width=r.width+'px';mobileLensStage.style.height=r.height+'px';mobileLensStage.style.transform=`translate(${size/2-px*scale}px,${size/2-py*scale}px) scale(${scale})`}
@@ -511,8 +511,8 @@ $('#book-display-inline')?.addEventListener('click',e=>{
  else if($('#archivePanel').classList.contains('open'))closeArchive();
 });$('#archiveClose').onclick=closeArchive;
 // #1757: Esc는 초점이 판 밖에 있어도 닫힌다. 다른 창이 열려 있으면 그 창을 방해하지 않는다.
-document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!$('#archivePanel').classList.contains('open'))return;e.preventDefault();e.stopPropagation();const opener=archiveOpener;closeArchive();if(opener?.isConnected)setTimeout(()=>opener.focus({preventScroll:true}),0)});
-document.addEventListener('click',e=>{const p=$('#archivePanel');if(!p.classList.contains('open')||p.contains(e.target)||e.target.closest('#bookDisplayList'))return;closeArchive()});
+bookScope.on(document, 'keydown',e=>{if(e.key!=='Escape'||!$('#archivePanel').classList.contains('open'))return;e.preventDefault();e.stopPropagation();const opener=archiveOpener;closeArchive();if(opener?.isConnected)setTimeout(()=>opener.focus({preventScroll:true}),0)});
+bookScope.on(document, 'click',e=>{const p=$('#archivePanel');if(!p.classList.contains('open')||p.contains(e.target)||e.target.closest('#bookDisplayList'))return;closeArchive()});
 $('#archivePanel').addEventListener('click',e=>{const b=e.target.closest('[data-jump]');if(!b){if(e.target===$('#archivePanel'))closeArchive();return;}const target=+b.dataset.jump,focus=b.dataset.focus||(momentAtPos(target)?.id||'');bookHistoryTransferring=true;try{closeArchive();completeBookJump(focus,target)}finally{bookHistoryTransferring=false}goTo(target,focus)});$('#detailIndexBtn').onclick=()=>{bookHistoryTransferring=true;try{setBookOpen($('#detail'),false);history.replaceState({...history.state,ltBookOverlay:'archivePanel'},'',location.href);openArchive()}finally{bookHistoryTransferring=false}};
 /* Branch chooser */
 /* 갈림길 고르는 창 — 맨 위 창 하나만 닫고, 초점은 연 책갈피로 돌려 준다. */
@@ -538,7 +538,7 @@ $('#branchModal').addEventListener('click',e=>{if(e.target===$('#branchModal'))c
 $('#branchSearch').addEventListener('input',e=>{branchQuery=e.target.value;renderBranchChoices()});
 $('#branchMore').onclick=()=>{branchExpanded=true;renderBranchChoices();$('#branchChoices').scrollTop=0};
 $('#branchChoices').onclick=e=>{if(e.target.closest('#branchMore'))return;const b=e.target.closest('[data-branch-target]');if(!b)return;const t=+b.dataset.branchTarget;bookHistoryTransferring=true;try{closeBranch();completeBookJump(b.dataset.focus,t)}finally{bookHistoryTransferring=false}goTo(t,b.dataset.focus)};
-document.addEventListener('keydown',e=>{
+bookScope.on(document, 'keydown',e=>{
  if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('.lt-lightbox,#playback.open,#archivePanel.open'))return;
  const current=topBookDialog();
  if(current?.id!=='branchModal'&&current?.id!=='viewer')return;
@@ -553,16 +553,16 @@ $('#lensBtn').onclick=()=>{lensOn=!lensOn;$('#lensBtn').classList.toggle('active
    배치 속성(applyViewAttr)만 바꾼다. 재생하지 않는 상태에서는 창 크기에 맞춰 다시
    배치된다(기존 동작). 휴대폰 세로↔가로 돌리기도 같은 resize 경로다. */
 let fullscreenGuardUntil=0,fullscreenRecheck=0;
-document.addEventListener('fullscreenchange',()=>{fullscreenGuardUntil=Date.now()+800;clearTimeout(fullscreenRecheck);fullscreenRecheck=setTimeout(()=>{fullscreenGuardUntil=0;if(machineState==='IDLE'&&!document.fullscreenElement&&!playingInBook())renderSpread(current,null,false)},850)});
+bookScope.on(document, 'fullscreenchange',()=>{fullscreenGuardUntil=Date.now()+800;clearTimeout(fullscreenRecheck);fullscreenRecheck=setTimeout(()=>{fullscreenGuardUntil=0;if(machineState==='IDLE'&&!document.fullscreenElement&&!playingInBook())renderSpread(current,null,false)},850)});
 const playingInBook=()=>book.querySelector('.yt-frame,.lt-yt-frame')||[...book.querySelectorAll('video.lt-user-video')].some(v=>!v.paused);
-window.addEventListener('resize',()=>{if(mobileDoubleActive)spreadOrientationNotice(innerWidth<innerHeight);applyViewAttr();if(machineState!=='IDLE')return;if(document.fullscreenElement||Date.now()<fullscreenGuardUntil||playingInBook())return;renderSpread(current,null,false);setTimeout(syncLensClone,70)});
+bookScope.on(window, 'resize',()=>{if(mobileDoubleActive)spreadOrientationNotice(innerWidth<innerHeight);applyViewAttr();if(machineState!=='IDLE')return;if(document.fullscreenElement||Date.now()<fullscreenGuardUntil||playingInBook())return;renderSpread(current,null,false);setTimeout(syncLensClone,70)});
 /* #393 4: 한 장/두 장 보기 단추 — 고른 값은 기억되고, 지금 보던 순간은 그대로 둔다. 첫 그림 전에 속성부터 정한다. */
 applyViewAttr();
 $('#singleViewBtn').onclick=()=>setViewChoice('single');
 $('#doubleViewBtn').onclick=()=>setViewChoice('double');
 renderSpread(posOfMoment(LTDEMO.get()),LTDEMO.get(),true);setTimeout(syncLensClone,120);
 // #627: 꼬리표 칩 규칙(tag-line.mjs)이 클래식 스크립트 뒤에 도착한다 — 페이지를 한 번 다시 그려 칩을 붙인다.
-addEventListener('lt41-tagline-ready',()=>{if(machineState==='IDLE'&&!document.fullscreenElement)renderSpread(current,null,false)});
+bookScope.on(window, 'lt41-tagline-ready',()=>{if(machineState==='IDLE'&&!document.fullscreenElement)renderSpread(current,null,false)});
 window.__TRACK59__={playbackMoments:()=>allMoments(),getState:()=>({current,machineState,lensOn,recent:[...recent],detail:$('#detail').classList.contains('open'),viewer:$('#viewer').classList.contains('open'),archive:$('#archivePanel').classList.contains('open'),branch:$('#branchModal').classList.contains('open'),page:current,total:pageTotal(),pageIds:pageSteps().map(x=>x.id),shape:narrow()?'phone':'wide',mobile:single(),view:single()?'single':'double',queued:!!queuedTurn,finalizeRenderMs:Math.round(lastFinalizeRenderMs*10)/10}),turnNext:()=>autoTurn('next'),turnPrev:()=>autoTurn('prev'),jump:(i,id)=>renderSpread(i,id,false),jumpToMoment:id=>renderSpread(posOfMoment(id),id,false),pageSteps,pageCount,posOfMoment,momentAtPos,currentSpread,spreadOfPos,setView:setViewChoice,showDetail,openArchive,openBranch,closeBranch,meta:metadataFor,normalizeHttpUrl,youtubeId,rejudgeOverflow:()=>markOverflowPages()};
 /* #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)은 셸이 모델만 갱신하고
    lt41-moments-saved로 알린다 — 화면을 다시 띄우지 않고 지금 펼침면·고른 순간·열린 상세·스크롤을 그대로 다시 그린다.
