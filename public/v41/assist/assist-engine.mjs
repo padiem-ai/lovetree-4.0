@@ -1,6 +1,7 @@
 // #2501: 도우미 엔진 — 질문과 제안 요청을 한 번에 하나씩 보내고 글과 카드를 대화에 남긴다.
 // 판과 작은 대화창은 이 엔진·이 기록 하나를 같이 쓴다. 저장은 사용자가 카드의 '한 번에 저장'을 눌렀을 때만 일어난다.
 import { askConversation } from './ask-conversation.mjs';
+import { claimsTool } from './tool-policy.mjs';
 import { A2UI_VERSION } from './a2ui-model.mjs';
 import { ASSIST_WAIT_MS, BLURB_FIELD, BLURB_ORDER, screenOf } from './assist-features.mjs';
 import { streamAiAssist } from '../ai-assist.mjs';
@@ -18,16 +19,17 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     generation++;
     proposal = null;
   }
-  function propose(turn, outcome, stamp, messageId) {
-    if (generation !== stamp) return;
+  function propose(turn, outcome, stamp, messageId, quiet = false) {
+    if (generation !== stamp) return false;
     const offer = outcome.toolCall && turn.propose(outcome.toolCall);
     if (!offer) {
-      if (outcome.toolCall || outcome.invalidTool) store.add({ role: 'assistant', kind: 'text', text: t('assist.tool.stale') });
-      return;
+      if (!quiet && (outcome.toolCall || outcome.invalidTool)) store.add({ role: 'assistant', kind: 'text', text: t('assist.tool.stale') });
+      return false;
     }
     const current = () => generation === stamp && store.list().at(-1)?.id === messageId;
     proposal = { ...offer, current, valid: () => current() && offer.valid(),
       check: async () => current() && await offer.check() && current() };
+    return true;
   }
   const listeners = new Set();
   const emit = () => { for (const fn of [...listeners]) { try { fn(); } catch { /* 무시 */ } } };
@@ -169,13 +171,25 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       return { status: 'partial', partial: true, endReason: outcome.endReason || null };
     }
     store.remove(pending.id);
-    if (!outcome.text?.trim()) {
+    const answered = !!outcome.text?.trim();
+    // #2862: 글 없이 도구 호출만 온 완료도 확인 카드로 이어 간다(예전에는 '답을 받을 수 없어요'로 끝났다).
+    const toolOnly = !answered && outcome.status === 'ok' && !!outcome.toolCall;
+    if (!answered && !toolOnly) {
       emit();
       return { status: 'unavailable', partial: !!streamedText.trim() };
     }
     store.add({ role: 'user', kind: 'text', text: question, featureId: 'ask' });
-    const reply = store.add({ role: 'assistant', kind: 'text', text: outcome.text, featureId: 'ask', doneSec });
-    if (outcome.status === 'ok') propose(turn, outcome, stamp, reply.id);
+    const reply = store.add({ role: 'assistant', kind: 'text', text: answered ? outcome.text : t('assist.tool.offer'), featureId: 'ask', doneSec });
+    if (toolOnly) {
+      if (!propose(turn, outcome, stamp, reply.id, true)) store.update(reply.id, { text: t('assist.tool.stale') });
+    } else if (outcome.status === 'ok' && !outcome.toolCall && !outcome.invalidTool && claimsTool(outcome.text)) {
+      // #2862: 답이 단추·도구를 말했는데 호출이 없으면 질문이 가리키는 쓰기 도구 하나를 확인 카드로 띄운다.
+      // 고를 수 없으면 단추가 없다고 바로 알린다(없는 단추를 있는 척 두지 않는다).
+      const call = turn.intent(question);
+      if (!(call && propose(turn, { toolCall: call }, stamp, reply.id, true))) {
+        store.add({ role: 'assistant', kind: 'text', state: 'notice', text: t('assist.tool.missing'), featureId: 'ask' });
+      }
+    } else if (outcome.status === 'ok') propose(turn, outcome, stamp, reply.id);
     // #2688: 다음 제안은 단추로만 보인다. 자동으로 기능을 부르지 않는다(누를 때만 엔진이 시작한다).
     if (outcome.nextAction) store.add({ role: 'assistant', kind: 'next-action', nextAction: outcome.nextAction });
     turn.remember(outcome);

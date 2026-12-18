@@ -1788,6 +1788,8 @@ export default {
   'assist.tool.cancel': 'Cancel',
   'assist.tool.done': 'Changed. You can undo this in the notice above.',
   'assist.tool.stale': 'Choose a visible item and ask again.',
+  'assist.tool.offer': 'Review the confirmation card below before going ahead.',
+  'assist.tool.missing': 'The button mentioned in this answer is not here. Ask again for one specific change.',
   'assist.tool.failed': 'Could not confirm the result. Check the current screen.',
   'assist.tool.invalid': 'Please check the values you entered.',
   'assist.tool.visible': 'Other people may see this change. Check it again before applying.',

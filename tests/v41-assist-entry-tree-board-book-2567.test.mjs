@@ -279,6 +279,49 @@ test('도구 카드: 1440·390 밤·정원에서 링크 입력은 로컬만, 취
   });
 });
 
+// #2862: 글 없이 tool_call만 온 답과, 단추를 말하는데 tool_call이 없는 답에서도 확인 카드가 뜬다. 저장은 하지 않는다.
+test('#2862 도구 호출만 온 답·단추를 말한 답: 오류 대신 확인 카드, 고를 수 없으면 단추 없음 안내', { skip: SKIP, timeout: 60000 }, async t => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night' });
+    const { page, record } = run;
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    try {
+      const done = extra => `event: complete\ndata: ${JSON.stringify({ status: 'ok', profile_version: 'lovetree.assist.v1',
+        tools_supported: true, tool_call: null, ...extra })}\n\n`;
+      const claim = 'event: delta\ndata: {"delta":"아래 버튼을 누르시면 링크로 순간을 담을 수 있는 판이 열립니다."}\n\n' + done({});
+      const replies = [done({ tool_call: { name: 'add_moment', arguments: { target: 'current_tree' } } }), claim, claim];
+      await page.route('**/api/community/me/public-trees', route => route.fulfill({ json: { ok: true, trees: [] } }));
+      await page.route('**/api/ai-assist/status', route => route.fulfill({ json: { enabled: true, screenContextEnabled: true, toolExecutionEnabled: true } }));
+      await page.route('**/api/ai-assist/ask', route => route.fulfill({ contentType: 'text/event-stream',
+        headers: { 'x-lt-assist-tools': '1' }, body: replies.shift() }));
+      await page.locator('#assist-toggle').click();
+      const card = page.locator('#assist-panel [data-tool="add_moment"]');
+      const panel = page.locator('#assist-panel');
+
+      await askTool(page, '순간을 링크로 담아 주게 도와줘.');
+      await card.waitFor({ timeout: 7000 });
+      assert.equal(await panel.getByText('지금은 답을 받을 수 없어요', { exact: false }).count(), 0);
+      assert.equal(await panel.getByText('아래 확인 카드에서 내용을 보고 진행해 주세요.', { exact: true }).count(), 1);
+      assert.equal(await card.locator('[data-step="preview"]').count(), 1, '미리보기 단계부터 시작한다');
+      await card.locator('[data-step="cancel"]').click();
+      await card.waitFor({ state: 'detached', timeout: 5000 });
+
+      await askTool(page, '이 트리에 링크로 순간 하나 추가해 줘.');
+      await card.waitFor({ timeout: 7000 });
+      assert.equal(await card.locator('[data-step="preview"]').count(), 1);
+      await card.locator('[data-step="cancel"]').click();
+      await card.waitFor({ state: 'detached', timeout: 5000 });
+
+      await askTool(page, '이걸 좀 정리해 줘');
+      await panel.getByText('답에서 말한 버튼이 여기에는 없어요.', { exact: false }).waitFor({ timeout: 7000 });
+      assert.equal(await panel.locator('.lt-assist-tool').count(), 0);
+      assert.equal(record.puts.length, 0, '확인 단추를 누르지 않았으니 저장 0');
+      assert.deepEqual(errors, []);
+    } finally { await run.context.close(); }
+  });
+});
+
 test('지도: 390×740과 1440×900에서 도우미 입구가 바로 보이고 같은 판을 연다', { skip: SKIP, timeout: 60000 }, async t => {
   await withBrowser(t, async (browser, base) => {
     for (const [width, height] of [[390, 740], [1440, 900]]) {
