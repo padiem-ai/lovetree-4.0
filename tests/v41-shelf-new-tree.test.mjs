@@ -21,11 +21,11 @@ function tree(n) {
   return t;
 }
 
-async function openShelf(browser, origin, width = 1440, count = 1) {
+async function openShelf(browser, origin, width = 1440, count = 1, prefs = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
   await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#333"/></svg>' }));
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
-  const state = { version: 1, trees: Array.from({ length: count }, (_, i) => tree(i + 1)), prefs: {} };
+  const state = { version: 1, trees: Array.from({ length: count }, (_, i) => tree(i + 1)), prefs };
   await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-18T09:00:00.000Z' }) }));
   const page = await ctx.newPage();
   await page.goto(`${origin}/v41/?account=1`, { waitUntil: 'load', timeout: 60000 });
@@ -200,5 +200,37 @@ test('#1400 서재 선반·회전 3번 전환 뒤 뒤로 가기 한 번에 서�
         console.log('SHELF_VIEW_BACK', width, JSON.stringify(after));
       } finally { await ctx.close(); }
     }
+  } finally { await browser.close(); server.closeAllConnections?.(); await new Promise(ok => server.close(ok)); }
+});
+
+// #2910 덤: 서재에서 ›(다음 책)로 책만 돌려도 맨 위 트리 단추 이름이 그 책의 트리를 따른다(⋯ 메뉴만 따라오던 것).
+test('#2910 서재에서 ›(다음 책)으로 책을 돌리면 머리줄 트리 단추 이름이 그 책 트리로 바뀐다', { skip: skip || !REQUIRE ? skip || 'LT_SHELF_NEWTREE_REQUIRE=1 일 때 실행' : false, timeout: 120000 }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { ctx, page } = await openShelf(browser, `http://127.0.0.1:${server.address().port}`, 1440, 8, { shelfView: 'carousel' });
+    try {
+      const frame = page.frames().find(f => /track32-bookshelf/.test(f.url()));
+      assert.ok(frame, '서재 프레임');
+      await frame.waitForFunction(() => document.querySelectorAll('.book-card').length === 8, null, { timeout: 15000 });
+      await page.waitForFunction(() => {
+        const f = document.querySelector('#view:not([hidden])');
+        const b = f?.contentDocument?.getElementById('shelfNext');
+        return !!b && !b.hidden && b.getClientRects().length > 0;
+      }, null, { timeout: 15000 });
+      const label = () => page.evaluate(() => document.getElementById('source-label')?.textContent || '');
+      assert.match(await label(), /시험1/, '처음 머리줄 트리 단추는 지금 트리 이름');
+      // ›(다음 책)을 두 번 눌러 책을 돌린다 — 머리줄 트리 단추 이름이 가운데 책의 트리를 따라가야 한다.
+      for (const expected of [/시험2/, /시험3/]) {
+        await page.evaluate(() => {
+          const f = document.querySelector('#view:not([hidden])');
+          f.contentDocument.getElementById('shelfNext').click();
+        });
+        await page.waitForFunction((source) => new RegExp(source).test(document.getElementById('source-label')?.textContent || ''), expected.source, { timeout: 8000 });
+        assert.match(await label(), expected, '›(다음 책)으로 돌린 책의 트리 이름이 머리줄 트리 단추에 보인다');
+        assert.match(await page.locator('#record-menu').getAttribute('title'), expected, '머리줄 트리 단추 설명도 그 책 트리');
+      }
+      console.log('SHELF_TREE_LABEL', JSON.stringify(await label()));
+    } finally { await ctx.close(); }
   } finally { await browser.close(); server.closeAllConnections?.(); await new Promise(ok => server.close(ok)); }
 });

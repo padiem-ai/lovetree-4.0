@@ -382,3 +382,110 @@ test('#2886 .html 없는 방문 책 주소에서도 390은 담기 단추 하나�
     }
   }
 });
+// #2910: 390 영어 방문 책에서 쪽을 넘기면 담기 동그라미가 위로 올라와 ▶ Continue 끝과 쪽 오른쪽 글자를 가렸다.
+// 고친 뒤에는 1·2·3장 모두 담기 동그라미가 첫 장과 같은 자리(오른쪽 아래)에 있고 쪽 넘김 줄·▶ Continue·쪽 글자와 겹침 0이다.
+const SHARE_2910='share2910aaaaaaaaaaaaaaaa';
+const TITLES_2910=['살랑살랑 일본 시티팝 Japanese City Pop','[1981] Bread & Butter - Bread & Butter Party (Full Album)','[1981] Bread & Butter - Bread & Butter Party (Full Album)','CORTIS Official MV','261205 Fancam 직캠'];
+const URLS_2910=['https://youtu.be/nQGCgeXCSvE','https://www.youtube.com/watch?v=ufV9v85uees','https://www.youtube.com/watch?v=ufV9v85uees','https://youtu.be/WXS-o57VJ5w','https://youtu.be/IAG-1NGqdLA'];
+function tree2910() {
+  return {
+    id:'t2910',subject:'City Pop',title:'City Pop, 나의 순간들',openView:'book',coverMomentId:'',createdAt:stamp,updatedAt:stamp,
+    moments:TITLES_2910.map((title,i)=>({
+      id:'v'+(i+1),parentId:i===0?null:(i===4?'v4':'v1'),title,note:'',emotion:'설렘',date:'2026-11-1'+i,url:URLS_2910[i],links:[],
+      keywords:[],mediaMetadata:null,createdAt:stamp
+    }))
+  };
+}
+const measure2910=page=>page.evaluate(()=>{
+  const frame=[...document.querySelectorAll('#view, #view-next')].find(f=>!f.hidden&&f.getClientRects().length>0);
+  const fr=frame.getBoundingClientRect();
+  const style=getComputedStyle(frame);
+  // #2910: 셸의 안전 여백(감상 문패)만큼 프레임 내용이 아래에서 시작한다 — 프레임 안 좌표를 셸 좌표로 옮길 때 함께 더한다.
+  const originX=fr.left+frame.clientLeft+(parseFloat(style.paddingLeft)||0);
+  const originY=fr.top+frame.clientTop+(parseFloat(style.paddingTop)||0);
+  const doc=frame.contentDocument;
+  const fab=document.querySelector('.visit-tree-save-fab');
+  const fabRaw=fab&&fab.getClientRects().length?fab.getBoundingClientRect():null;
+  const fabBox=fabRaw?{left:fabRaw.left,top:fabRaw.top,right:fabRaw.right,bottom:fabRaw.bottom,width:fabRaw.width,height:fabRaw.height}:null;
+  const box=el=>{const r=el?.getBoundingClientRect();return r&&r.width&&r.height?{left:r.left+originX,top:r.top+originY,right:r.right+originX,bottom:r.bottom+originY,width:r.width,height:r.height}:null;};
+  const area=(a,b)=>a&&b?Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)):0;
+  const pill=doc.querySelector('.nav-pill');
+  const pillBox=box(pill);
+  const cont=doc.querySelector('.nav-pill .lt-continue');
+  const contBox=box(cont);
+  const textEls=[...doc.querySelectorAll('.mobile-content *')].filter(el=>{
+    if(!el.getClientRects().length||el.closest('svg'))return false;
+    const s=doc.defaultView.getComputedStyle(el);
+    if(s.visibility==='hidden'||s.display==='none')return false;
+    return [...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim());
+  });
+  return {
+    page:doc.getElementById('pageLabel')?.textContent?.trim()||'',
+    vw:innerWidth,vh:innerHeight,paddingTop:Math.round(parseFloat(style.paddingTop)||0),
+    fab:fabBox,pill:pillBox,cont:contBox,contText:(cont?.textContent||'').trim(),
+    ovPill:Math.round(area(fabBox,pillBox)),ovCont:Math.round(area(fabBox,contBox)),
+    textHits:textEls.filter(el=>area(fabBox,box(el))>0).map(el=>(el.textContent||'').trim().slice(0,24))
+  };
+});
+test('#2910 390 영어 방문 책 1·2·3장: 담기 동그라미가 첫 장과 같은 자리, 쪽 넘김 줄·Continue·쪽 글자와 겹침 0', {skip:process.env.LT_1323_REQUIRE!=='1'?skipSave:false, timeout:80000}, async t=>{
+  assert.ok(chromium,'브라우저 패키지가 필요합니다');
+  const {serve:serveApp}=await import('./helpers/screen-audit.mjs');
+  const server=await serveApp({}, {port:0});
+  t.after(()=>{server.closeAllConnections?.();return new Promise(resolve=>server.close(resolve));});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const tree=tree2910();
+  const poster='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270"><rect width="480" height="270" fill="#31234f"/></svg>';
+  const browser=await launchChromium();
+  t.after(()=>browser.close());
+  const ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',locale:'en-US'});
+  t.after(()=>ctx.close());
+  await ctx.addInitScript(()=>{localStorage.setItem('lt41.theme','night');localStorage.setItem('lt41-book-view','single');});
+  await ctx.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==origin)return /(^|\.)ytimg\.com$/.test(url.hostname)?route.fulfill({contentType:'image/svg+xml',body:poster}):route.abort();
+    if(url.pathname==='/api/public/visits/'+SHARE_2910)
+      return route.fulfill({json:{ok:true,visit:{shareId:SHARE_2910,view:'book',entryMomentId:'v1',momentCount:5,owner:{handle:'gardener-8364'},aiTester:false,omittedPrivateMedia:0,prefs:{theme:'night',dateStyle:'dot',titleDisplay:'both',bookDisplay:'book',shelfView:'carousel',treeChipOrder:[]}},tree,shelf:[],stats:{}}});
+    if(url.pathname==='/api/public/shares/'+SHARE_2910)
+      return route.fulfill({json:{ok:true,share:{shareId:SHARE_2910,view:'book',entryMomentId:'v1'},tree}});
+    // #2910: 운영처럼 주인 아이디 옆에 '공개 트리 N개'가 붙어 감상 문패가 두 줄(118px)이 된다 — 첫 장 자리 계산의 전제다.
+    if(url.pathname==='/api/community/shares'&&url.searchParams.get('owner')==='gardener-8364')
+      return route.fulfill({json:{ok:true,owner:{handle:'gardener-8364',treeCount:1},items:[],totalVisible:0,nextCursor:null}});
+    if(url.pathname==='/api/account')return route.fulfill({status:401,json:{ok:false}});
+    if(url.pathname.startsWith('/api/'))return route.fulfill({status:401,json:{error:{code:'unauthenticated'}}});
+    return route.continue();
+  });
+  const page=await ctx.newPage();
+  await page.goto(origin+'/v41/?lang=en#visit/'+SHARE_2910+'/book',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.waitForFunction(()=>{
+    if(window.LT41?.visitReadOnly!==true)return false;
+    const fab=document.querySelector('.visit-tree-save-fab');
+    if(!fab||!fab.getClientRects().length)return false;
+    const frame=[...document.querySelectorAll('#view, #view-next')].find(f=>!f.hidden&&f.getClientRects().length>0);
+    return !!(frame?.contentDocument?.querySelector('.nav-pill'));
+  },null,{timeout:45000});
+  const frame=page.frames().find(f=>/track59-sketchbook/.test(f.url()));
+  assert.ok(frame,'방문 책 프레임');
+  const idle=()=>frame.waitForFunction(()=>window.__TRACK59__?.getState?.().machineState==='IDLE',null,{timeout:15000}).catch(()=>{});
+  await idle();
+  await page.waitForTimeout(700);
+  const rows=[];
+  for(let i=1;i<=3;i++){
+    const m=await measure2910(page);
+    rows.push(m);
+    assert.match(m.page,new RegExp('^0'+i+' /'),'영어 방문 책 '+i+'장이 열려 있다');
+    assert.ok(m.fab&&m.fab.width>=44&&m.fab.height>=44,'390 담기 동그라미 44px 이상');
+    assert.ok(m.fab.left>=0&&m.fab.top>=0&&m.fab.right<=m.vw&&m.fab.bottom<=m.vh,'390 담기 동그라미가 화면 안');
+    assert.ok(m.cont&&/Continue/.test(m.contText),'쪽 넘김 줄(.nav-pill) 안에 ▶ Continue 단추가 보인다');
+    assert.equal(m.ovPill,0,m.page+' 담기 동그라미×쪽 넘김 줄 겹침 0');
+    assert.equal(m.ovCont,0,m.page+' 담기 동그라미×▶ Continue 겹침 0');
+    assert.deepEqual(m.textHits,[],m.page+' 담기 동그라미×쪽 글자 겹침 0');
+    if(i<3){
+      await frame.locator('#nextBtn').click();
+      await frame.waitForFunction(prev=>document.getElementById('pageLabel')?.textContent?.trim()!==prev,m.page,{timeout:15000});
+      await idle();
+      await page.waitForTimeout(800);
+    }
+  }
+  for(const m of rows.slice(1)) assert.ok(Math.abs(m.fab.top-rows[0].fab.top)<=1,'2·3장 담기 동그라미가 첫 장과 같은 자리('+rows[0].fab.top+' vs '+m.fab.top+')');
+  console.log('#2910 390 방문 책 담기 동그라미', JSON.stringify(rows.map(r=>({page:r.page,fab:Math.round(r.fab.top),pill:r.pill&&Math.round(r.pill.top),cont:r.cont&&Math.round(r.cont.top),pad:r.paddingTop,ovPill:r.ovPill,ovCont:r.ovCont,text:r.textHits.length}))));
+});

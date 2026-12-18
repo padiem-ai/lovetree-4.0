@@ -175,7 +175,11 @@ export function watchFrameMessages(deps, openSharePanel) {
     }
     const visit = window.LT41?.visitReadOnly === true ? window.LT41 : null;
     if (data?.type === MSG.shelfTree && getModel()?.trees?.some(t => t.id === data.treeId)) {
-      if (!visit) shelfTreeId = data.treeId;
+      // #2910: 서재에서 ›(다음 책)로 책을 돌리면 머리줄 트리 단추 이름도 그 책의 트리를 따른다 — 바뀐 이름으로 다시 그린다.
+      if (!visit && shelfTreeId !== data.treeId) {
+        shelfTreeId = data.treeId;
+        deps.flowNavigation?.();
+      }
       return;
     }
     if (data?.type === MSG.navigate) {

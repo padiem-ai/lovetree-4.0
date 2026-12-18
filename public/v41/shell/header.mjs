@@ -16,6 +16,7 @@ import {isVisitMode} from '../visit-mode.mjs';
 import {paintVisitMood,playVisitDoor,visitReturnHash} from '../visit-mood.mjs';
 import {readTry} from '../try-flags.mjs';
 import {lazyPanelStyle} from './lazy-panel.mjs';
+import {lastShelfTreeId} from './message-frames.mjs';
 
 export function createHeader(deps) {
   const {$} = deps;
@@ -298,11 +299,14 @@ function flowNavigation(){
   $('record-menu').hidden=true;
   // #1092: 둘러보기 단추는 community-panel.mjs가 표시한다. 여기서 다시 숨기면 로그인·로그아웃·방문자
   // 모두 둘러보기 탭을 잃는다 — 좁은 화면은 shell.css가 접기 메뉴로 접으므로 이곳에서는 건드리지 않는다.
-  const pickerState={owned,treeTitle:displayTreeTitle(window.LT41?.tree.title||''),pendingDraft,treeCount:getModel()?.trees?.length||0};
+  // #2910: 서재에서는 ›(다음 책)로 돌린 책의 트리를 머리줄 트리 단추가 따른다(서재 화면이 알려 준 가운데 책).
+  const shelfTree=getCurrent()==='track32-bookshelf.html'?getModel()?.trees?.find(t=>t.id===lastShelfTreeId()):null;
+  const pickerTree=shelfTree||window.LT41?.tree;
+  const pickerState={owned,treeTitle:displayTreeTitle(pickerTree?.title||''),pendingDraft,treeCount:getModel()?.trees?.length||0};
   $('source-label').textContent=treePickerVisible(pickerState);
   $('record-menu').setAttribute('aria-label',treePickerAriaLabel(pickerState));
   // #601: 칸 폭이 고정되어 있으므로(11em) 긴 이름은 말줄임 — 마우스 올림·초점에 전체 이름을 보여 준다.
-  $('record-menu').title=owned?(window.LT41?`트리: ${displayTreeTitle(window.LT41?.tree.title||'')} — 다른 트리를 고릅니다.`:'열어볼 트리를 고릅니다.'):(pendingDraft?'로그인하면 저장하지 못한 기록을 복원합니다.':'로그인하면 내 트리를 고를 수 있습니다.');
+  $('record-menu').title=owned?(pickerTree?`트리: ${displayTreeTitle(pickerTree.title||'')} — 다른 트리를 고릅니다.`:'열어볼 트리를 고릅니다.'):(pendingDraft?'로그인하면 저장하지 못한 기록을 복원합니다.':'로그인하면 내 트리를 고를 수 있습니다.');
   // #942를 바꾼 #1487 결정(2026-11-27): 첫 화면에서도 내 서버 기록이면 순간이 없어도(트리 0개 포함) 머리줄·모바일 추가를 보인다.
   // 로그인했어도 예시를 보는 중이면 첫 화면 추가는 숨긴다(예시에는 저장하지 않는다).
   const home=getCurrent()==='src064-orbit.html';

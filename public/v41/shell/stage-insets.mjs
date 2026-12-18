@@ -14,40 +14,6 @@ export function mountStageInsets(stage) {
   const pointers = new Map();
   let suppressClick = null;
   let observedCaption = null;
-  let observedPill = null;
-
-  // 방문 책의 쪽 넘김 줄만 다시 잰다. 다른 장을 열면 이전 프레임의 관찰도 끝낸다.
-  function syncBookFab(frame) {
-    const fab = doc.querySelector('.visit-tree-save-fab');
-    const pill = frame?.contentDocument?.querySelector('.nav-pill') || null;
-    if (pill !== observedPill) {
-      bookObserver.disconnect();
-      observedPill = pill;
-      if (pill) {
-        bookObserver.observe(pill);
-        const book = pill.ownerDocument.getElementById('book');
-        if (book) bookObserver.observe(book);
-      }
-    }
-    if (!fab) return;
-    fab.style.bottom = '';
-    if (!pill || !fab.getClientRects().length) return;
-    const nav = pill.getBoundingClientRect();
-    if (!nav.height) return;
-    const frameTop = frame.getBoundingClientRect().top + frame.clientTop + parseFloat(win.getComputedStyle(frame).paddingTop);
-    // 줄은 문서 흐름 안에 있다. 실제 스크롤 위치를 바꾸지 않고 양 끝에서의 자리를 계산한다.
-    const scroll = pill.ownerDocument.scrollingElement;
-    const startTop = frameTop + nav.top + scroll.scrollTop;
-    const endTop = startTop - Math.max(0, scroll.scrollHeight - scroll.clientHeight);
-    const button = fab.getBoundingClientRect();
-    const gap = 12;
-    const below = startTop + nav.height + gap;
-    if (below <= button.top || endTop >= button.bottom + gap) return;
-    const bottom = below + button.height <= win.innerHeight - 4
-      ? win.innerHeight - below - button.height
-      : win.innerHeight - endTop + gap;
-    fab.style.bottom = Math.max(0, bottom) + 'px';
-  }
 
   function syncCompactNews() {
     if (!compactNews.matches || !doc.body.classList.contains('home-screen') || !headerActions || !news?.getClientRects().length) return;
@@ -110,7 +76,11 @@ export function mountStageInsets(stage) {
     // #2283: 방문 서재에서는 막대가 늦게 보여도 아래 여백이 처음부터 같게 — 막대 높이+아래 여백을 예약한다.
     const visitShelfReserve=root.hasAttribute('data-lt-visit-shelf-entry')&&win.innerWidth>780?72:0;
     root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset,visitShelfReserve)+'px');
-    if (bookFab || observedPill) syncBookFab(bookFab ? visibleFrame : null);
+    // #2910: 390 세로 방문 책의 담기 동그라미는 셸 오른쪽 아래에 고정해 모든 장에서 같은 자리를 지킨다.
+    // 쪽 넘김 줄·▶ Continue 가 그 자리 밑으로 내려오지 않도록 책 프레임에 오른쪽 차선을 예약한다(#1488 의 ＋ 자리 비우기와 같은 방법).
+    // 전에는 셸이 쪽 넘김 줄과 단추 사이 간격을 재서 단추를 위아래로 옮겼는데, 줄이 화면 아래에 있을 때 단추가 쪽 글자 위로 올라와 글자를 가렸다.
+    const bookRoot=onBook?visibleFrame?.contentDocument?.documentElement:null;
+    if(bookRoot&&bookRoot.hasAttribute('data-book-save-space')!==bookFab) bookRoot.toggleAttribute('data-book-save-space',bookFab);
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
     const fabEndSpace = '--lt-fab-end-space';
@@ -267,9 +237,6 @@ export function mountStageInsets(stage) {
     suppressClick = null;
   }, true);
 
-  const bookObserver = new ResizeObserver(() => {
-    if (observedPill) syncBookFab(observedPill.ownerDocument.defaultView?.frameElement);
-  });
   const observer = new ResizeObserver(sync);
   for (const el of [stage, header, headerActions, news, links, banner]) if (el) observer.observe(el);
   stage.addEventListener('load', sync, true);
