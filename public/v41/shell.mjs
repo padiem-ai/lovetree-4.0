@@ -60,3 +60,5 @@ function mountVisitSaveWhenOpen() {
 }
 window.addEventListener('lt41-visit-storage-mode',mountVisitSaveWhenOpen);
 mountVisitSaveWhenOpen();
+// #2840: 첫 화면 '러브트리 5 미리 보기' 단추의 자리 잡기. 첫 그리기와 무관하니 늦게 불러온다.
+void import('./home-v5-link.mjs').then(m=>m.mountHomeV5Link(window)).catch(()=>{});
