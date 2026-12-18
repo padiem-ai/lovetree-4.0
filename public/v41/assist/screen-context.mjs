@@ -6,7 +6,8 @@ const MAX_TITLE = 80;
 const MAX_BYTES = 65_536;
 const prefixes = { entry: 'e', section: 's', tree: 't', moment: 'm' };
 const screens = {
-  home: ['entry'], settings: ['section'], shelf: ['tree'], tree: ['tree', 'moment'],
+  // #2912: 첫 화면은 메뉴 입구(entry)와 내 트리 목록(tree: 이름·순간 수·공개 여부)을 함께 싣는다.
+  home: ['entry', 'tree'], settings: ['section'], shelf: ['tree'], tree: ['tree', 'moment'],
   board: ['moment'], book: ['moment'], map: ['tree', 'section', 'moment'], moment: ['moment'],
   // #2794: 순간 추가·번역 창도 화면이다 — 고른 담을 곳(트리·모아둔 순간)과 번역할 글의 항목만 별칭으로 싣는다.
   quickadd: ['tree', 'moment'], translate: ['tree', 'moment']
@@ -55,19 +56,41 @@ export function safeText(value) {
 }
 
 export const privateCard = card => card.private === true || card.visibility === 'private' || card.public === false || card.isPublic === false;
+
+// #2902: 트리 화면 순간 제목은 제목 안의 @무대이름·사이트 이름을 살리되 실제 주소·이메일·전화번호·계정 표기만 거른다.
+// (safeText를 그대로 쓰면 '@인기가요'나 'youtube.com에서 간직한 순간' 제목이 통째로 빠져 순간 수가 달라졌다.)
+export function safeMomentTitle(value) {
+  if (typeof value !== 'string') return '';
+  const text = value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/gu, ' ').trim();
+  const probe = text.normalize('NFKC').replace(/\s+/gu, ' ');
+  if (/:\/\/|(?:https?|mailto|tel|data|file):|(?:^|[\s#])\/?(?:t|share|visit)\/|(?:[\p{L}\d-]+\.)+[a-z]{2,}\/\S*|\b(?:\d{1,3}\.){3}\d{1,3}\b/iu.test(probe)) return '';
+  if (/[\p{L}\d._%+-]+@[\p{L}\d-]+\.[a-z]{2,}\b/iu.test(probe)) return '';
+  if (/(?:계정|이메일|아이디|email|account)\s*[:=]|\b\d{2,3}[- ]\d{3,4}[- ]\d{4}\b/iu.test(probe)) return '';
+  return text;
+}
 export const mapGroup = value => typeof value === 'string' && /^[ct](?:0|[1-9]\d*)$/.test(value);
 
+const HOME_TREE_ID = /^[A-Za-z0-9_-]{1,80}$/;
+const SHARE_ID = /^[\w-]{20,64}$/;
 function reference(card, shares, screen) {
   const { type, code, treeId, momentId } = card;
   if (type === 'entry' || (type === 'section' && screen !== 'map')) return Object.hasOwn(menuLabels[type], code) ? { type, code } : null;
+  // #2912: 첫 화면의 내 트리 목록은 내 작업공간의 treeId로 가리킨다. 공개 트리면 공개 목록의 shareId를 함께 둔다.
+  if (screen === 'home' && type === 'tree') {
+    if (typeof treeId !== 'string' || !HOME_TREE_ID.test(treeId)) return null;
+    const mapped = shares instanceof Map ? shares.get(treeId) : undefined;
+    const shareId = mapped !== undefined ? mapped : card.shareId;
+    return typeof shareId === 'string' && SHARE_ID.test(shareId)
+      ? { type, treeId, shareId } : { type, treeId };
+  }
   const shareId = treeId ? shares?.get(treeId) : card.shareId;
-  if (typeof shareId !== 'string' || !/^[\w-]{20,64}$/.test(shareId)) return null;
+  if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) return null;
   if (type === 'section') return mapGroup(card.group) ? { type, shareId, group: card.group } : null;
   if (type === 'tree') return { type, shareId };
   return typeof momentId === 'string' && /^[\w-]{1,128}$/.test(momentId) ? { type, shareId, momentId } : null;
 }
 
-function summary(card, id, title, context) {
+function summary(card, id, title, context, published = false) {
   const clip = (text, limit) => {
     const chars = Array.from(text);
     if (chars.length > limit) context.truncated = true;
@@ -76,6 +99,8 @@ function summary(card, id, title, context) {
   const item = { type: card.type, id, title: clip(title, MAX_TITLE), tags: [] };
   if ((card.type === 'tree' || (context.screen === 'map' && card.type === 'section')) &&
       Number.isSafeInteger(card.count) && card.count >= 0) item.count = card.count;
+  // #2912: 첫 화면 내 트리 목록은 공개 여부를 정확히 싣는다(공개=true, 공개 아님=false).
+  if (context.screen === 'home' && card.type === 'tree') item.public = published === true;
   if (['entry', 'section'].includes(card.type) || context.screen === 'map') return item;
   const tags = new Set();
   for (const raw of Array.isArray(card.tags) ? card.tags : []) {
@@ -103,7 +128,7 @@ export function buildScreen(shot, shares) {
   for (const card of shot.cards) {
     if (!types.includes(card?.type) || card.visible === false || privateCard(card)) continue;
     const ref = reference(card, shares, screen);
-    const title = safeText(card.title);
+    const title = screen === 'tree' && card.type === 'moment' ? safeMomentTitle(card.title) : safeText(card.title);
     if (!ref || !title || (permitted && !permitted.has(ref.shareId))) continue;
     const key = JSON.stringify(ref);
     if (seen.has(key)) continue;
@@ -116,7 +141,9 @@ export function buildScreen(shot, shares) {
       if (context.selected_id !== id) continue;
       context.items.pop();
     }
-    context.items.push(summary(card, id, title, context));
+    const published = screen === 'home' && card.type === 'tree' &&
+      (card.published === true || (shares instanceof Map && typeof card.treeId === 'string' && shares.has(card.treeId)));
+    context.items.push(summary(card, id, title, context, published));
     if (screen === 'moment' || screen === 'settings') break;
   }
   // #2810·#2831: 책·보드는 보이는 카드만 items로 보내되, 화면 전체 순간 수를 total로 따로 싣는다(자르기 전 값).

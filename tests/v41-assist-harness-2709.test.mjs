@@ -337,3 +337,69 @@ test('#2902 트리 화면 문맥: 접힌 가지까지 공개 순간 수·제목�
   assert.ok(JSON.stringify(wire).includes('가수:에이') && JSON.stringify(wire).includes('실제 영상 제목'));
   assert.ok(!JSON.stringify(wire).includes('무대 12'));
 });
+
+test('#2912 첫 화면 내 트리 목록 카드: 이름·순간 수만 고르고 비공개 순간 제목·메모·태그는 넘기지 않는다', async () => {
+  const { homeTreeCards } = await import('../public/v41/assist/screen-reader.mjs');
+  const ctx = { owned: true, myTrees: [
+    { id: 'tree-open', title: 'BTS', count: 15, moments: [{ title: '비밀 순간' }], note: '비공개 메모' },
+    { id: 'tree-private', title: '스트레이 키즈 무대', count: 2 }
+  ] };
+  assert.deepEqual(homeTreeCards(ctx), [
+    { type: 'tree', treeId: 'tree-open', title: 'BTS', count: 15 },
+    { type: 'tree', treeId: 'tree-private', title: '스트레이 키즈 무대', count: 2 }
+  ]);
+  assert.doesNotMatch(JSON.stringify(homeTreeCards(ctx)), /비밀 순간|비공개 메모|moments|note/);
+  assert.deepEqual(homeTreeCards({ owned: false, myTrees: ctx.myTrees }), [], '방문 화면에는 내 트리 목록을 싣지 않는다');
+});
+
+test('#2902 트리 화면 전체 공개 순간: 순간 15·태그 5·태그 붙은 제목 5개가 요청 본문에 다 들어간다', async () => {
+  const { treeScreenCards } = await import('../public/v41/assist/screen-reader.mjs');
+  const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+  const shareId = 'public-test-000000000001';
+  const taggedTitles = [
+    'BTS 피 땀 눈물 MV',
+    '《Comeback Special》 BTS @인기가요 20161016',
+    '[덕구직캠] BTS 직캠 ∣ 인기가요',
+    'BTS 봄날 MV',
+    "BTS '2.0' Stage CAM @ iHeartRadio Music Festival 2026"
+  ];
+  const otherTitles = [
+    'youtube.com에서 간직한 순간', 'Me at the zoo', 'BTS FIRE MV', 'Rick Astley - Never Gonna Give You Up',
+    'BTS Dynamite MV', 'BTS Butter MV', 'BTS Boy With Luv MV', 'BTS IDOL MV', 'BTS Dynamite Live in Munich', 'BTS Tokyo Day 1'
+  ];
+  const moments = [...taggedTitles, ...otherTitles].map((title, i) => ({
+    id: 'm' + (i + 1), parentId: i ? 'm1' : null, title, emotion: '설렘',
+    keywords: i < taggedTitles.length ? ['가수:BTS', ...(i === 1 || i === 2 ? ['무대:인기가요'] : [])] : [],
+    visibility: 'public'
+  }));
+  const tree = { id: 't1', title: 'BTS', moments };
+  const ctx = { source: 'server', owned: true, treeId: 't1', treeOf: () => tree };
+  const wire = buildScreen({ screen: 'tree', cards: treeScreenCards(tree, ctx) }, new Map([['t1', shareId]]));
+  const sent = { question: '순간 몇 개이고 가수:BTS 태그 순간 제목은?', history: [] };
+  await prepareScreenAsk(sent, wire, 'viewer', async () => ({ tree }));
+  for (const [label, body] of [['브라우저 요청', wire], ['서버 재구성', sent]]) {
+    const context = body.screen_context;
+    const treeItem = context.items.find((item) => item.type === 'tree');
+    const momentItems = context.items.filter((item) => item.type === 'moment');
+    assert.equal(treeItem.count, 15, label + ' 전체 공개 순간 수');
+    assert.equal(momentItems.length, 15, label + ' 순간 항목 15개');
+    assert.equal(momentItems.filter((item) => item.tags.includes('가수:BTS')).length, 5, label + ' 가수:BTS 태그 순간 5개');
+    assert.equal(context.truncated, false, label + ' 잘림 없음');
+    for (const title of taggedTitles) {
+      assert.ok(momentItems.some((item) => item.title === title), label + ' 태그 붙은 순간 제목 포함: ' + title);
+    }
+    assert.ok(momentItems.some((item) => item.title === 'youtube.com에서 간직한 순간'), label + ' 제목 안의 사이트 이름도 유지');
+  }
+});
+
+test('#2902 트리 지시문: 공개 순간 전체 기준과 태그 용어(ko·en)', async () => {
+  const { askInstruction } = await import('../server/ai-assist-ask-generic.js');
+  const ko = askInstruction({ screen_context: { screen: 'tree' }, locale: 'ko' });
+  assert.match(ko, /공개 순간 항목 전부/);
+  assert.match(ko, /태그별 순간 수/);
+  assert.doesNotMatch(ko, /꼬리표|보이는 카드|순간 카드/);
+  const en = askInstruction({ screen_context: { screen: 'tree' }, locale: 'en' });
+  assert.match(en, /every public moment item/);
+  assert.match(en, /\btags\b/i);
+  assert.doesNotMatch(en, /꼬리표|visible cards|ribbon/i);
+});

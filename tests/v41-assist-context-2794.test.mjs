@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
 import { assistWorkspace, openAssist, askReply } from './helpers/assist-panel.mjs';
+import ko from '../public/v41/i18n/ko.mjs';
 
 const REQUIRE = process.env.LT_2794_REQUIRE === '1';
 const SKIP = REQUIRE ? false : 'LT_2794_REQUIRE=1 일 때 실행';
@@ -469,5 +470,44 @@ test('#2832 지도 배치: 공개+소개 켬·끔 모두 옮겨 저장하고 비
       assert.equal(record.assistCalls.length, callsBefore, '비공개는 지도 점검 요청을 보내지 않는다');
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
+  });
+});
+
+test('#2912 첫 화면 문맥·단추: 390 첫 화면 요청에 내 트리 목록(이름·순간 수·공개 여부)을 싣고 비공개 내용은 빼며 트리 고르기 단추가 트리 목록을 연다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const workspace = assistWorkspace({ untagged: 5, tagged: 3 });
+    const secret = structuredClone(workspace.state.trees[0]);
+    secret.id = 't2';
+    secret.title = '비밀 정원';
+    secret.moments = [{
+      id: 's1', parentId: null, relation: '', title: '숨긴 순간 제목', date: '2026-01-01', emotion: '그리움',
+      note: '비밀 메모 원문', type: 'memo', url: '', keywords: ['비밀:태그'], createdOrder: 1, links: [], createdAt: '2026-01-01T00:00:00.000Z'
+    }];
+    workspace.state.trees.push(secret);
+    const run = await openAssist(browser, base, {
+      width: 390, height: 844, touch: true, workspace, treeId: 't1',
+      answers: { ask: askReply(REPLY) }
+    });
+    try {
+      const { page, record } = run;
+      await contextRoutes(page, { publicTrees: [{ treeId: 't1', shareId: SHARE }] });
+      await goto(page, base, 'home', 'home.html', 'home2912');
+      await page.locator('#assist-toggle').click();
+      await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+      await ask(page, '내 트리 공개로 되어 있어?', record);
+      const body = record.assistCalls[0]?.body || {};
+      const context = body.screen_context;
+      assert.equal(context?.screen, 'home', '첫 화면 문맥이 실린다');
+      assert.deepEqual(context.items.filter((item) => item.type === 'tree').map((item) => [item.title, item.count, item.public]), [
+        ['도우미 시험 트리', 8, true], ['비밀 정원', 1, false]
+      ], '내 트리 이름·순간 수·공개 여부 ' + JSON.stringify(context));
+      assert.ok(context.items.some((item) => item.type === 'entry'), '첫 화면 메뉴 입구도 그대로 실린다');
+      assert.doesNotMatch(JSON.stringify(body), /무대 |처음 들은 목소리|숨긴 순간|비밀 메모|비밀:태그/, '비공개 트리 내용은 요청 본문에 없다');
+      const pick = page.locator('#assist-panel button[data-pick-tree]').last();
+      await pick.waitFor({ timeout: 5000 });
+      assert.equal(await pick.innerText(), ko['assist.pickTree'], '트리 고르기 단추 이름');
+      await pick.click();
+      await page.waitForFunction(() => document.getElementById('view')?.contentWindow?.location?.pathname?.includes('track32-bookshelf'), null, { timeout: 10000 });
+    } finally { await run.context.close(); }
   });
 });

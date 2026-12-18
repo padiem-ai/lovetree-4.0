@@ -205,11 +205,14 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       const claim = claimsTool(outcome.text);
       const asks = typeof outcome.text === 'string' && /(?:[?？]|(?:까요|나요|실래요|할까요)\s*[.!]?)\s*$/.test(outcome.text.normalize('NFKC').trim());
       const call = turn.intent(question);
+      // #2912: 첫 화면 답에는 화면이 트리 고르기 단추를 직접 붙이므로, 모델이 그 단추를 말해도 없는 단추 안내를 덧붙이지 않는다.
+      const homePick = ['src064-orbit.html', 'home.html'].includes(ctx.current) && Array.isArray(ctx.myTrees) && ctx.myTrees.length > 0;
+      const homePickClaim = homePick && /(?:트리|tree)[^.!?\n]{0,24}(?:고르|열|선택|pick|open)/i.test(outcome.text || '');
       if (call && (claim || asks)) {
         if (!propose(turn, { toolCall: call }, stamp, reply.id, true) && claim) {
           store.add({ role: 'assistant', kind: 'text', state: 'notice', text: t('assist.tool.missing'), featureId: 'ask' });
         }
-      } else if (claim) {
+      } else if (claim && !homePickClaim) {
         store.add({ role: 'assistant', kind: 'text', state: 'notice', text: t('assist.tool.missing'), featureId: 'ask' });
       }
     } else if (outcome.status === 'ok') propose(turn, outcome, stamp, reply.id);

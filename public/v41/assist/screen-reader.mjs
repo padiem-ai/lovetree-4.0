@@ -122,6 +122,20 @@ export function treeScreenCards(tree, ctx, picked = '') {
   return cards;
 }
 
+// #2912: 첫 화면 내 트리 목록 카드 — 이름·순간 수만 고른다(순간 제목·태그·메모는 넘기지 않는다).
+export function homeTreeCards(ctx) {
+  if (!ctx?.owned || !Array.isArray(ctx.myTrees)) return [];
+  const cards = [];
+  for (const tree of ctx.myTrees) {
+    if (!tree || typeof tree.id !== 'string' || !tree.id) continue;
+    const title = String(tree.title || '').trim();
+    if (!title) continue;
+    cards.push({ type: 'tree', treeId: tree.id, title,
+      ...(Number.isSafeInteger(tree.count) && tree.count >= 0 ? { count: tree.count } : {}) });
+  }
+  return cards;
+}
+
 function home(doc, ctx) {
   const orbit = doc.getElementById('orbit')?.shadowRoot;
   if (!orbit) return null;
@@ -133,7 +147,10 @@ function home(doc, ctx) {
   }
   const buttons = all(orbit, '.center .actions button[data-do]');
   if (!buttons.length) return null;
+  // #2912: 첫 화면은 아직 문맥이 거의 없다. 내 트리 목록(이름·순간 수)을 함께 싣되
+  // 비공개 트리 내용(순간 제목·태그·메모)은 싣지 않는다. 공개 여부는 buildScreen이 공개 목록과 대조해 붙인다.
   const cards = buttons.filter(visible).map(el => ({ type: 'entry', code: el.dataset.do, title: text(el) }));
+  cards.push(...homeTreeCards(ctx));
   return { screen: 'home', cards };
 }
 

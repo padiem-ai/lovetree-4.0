@@ -675,6 +675,28 @@ test('#2709 첫 화면·설정 Q20: 단추·선택 탭의 고정 이름만', asy
   assert.doesNotMatch(JSON.stringify(settings), /회원값/);
 });
 
+test('#2912 첫 화면 문맥: 메뉴 입구와 내 트리 목록(이름·순간 수·공개 여부)을 싣고 비공개 내용은 싣지 않는다', async () => {
+  const { buildScreen } = await screenModule();
+  const cards = [
+    { code: 'trees', type: 'entry', title: '서재' },
+    { type: 'tree', treeId: 'open-tree', title: '달빛', count: 3 },
+    { type: 'tree', treeId: 'secret-tree', title: '숨은별', count: 1 }
+  ];
+  const wire = buildScreen({ screen: 'home', cards }, new Map([['open-tree', share(1)]]));
+  assert.deepEqual(wire.screen_context.items, [
+    { type: 'entry', id: 'e1', title: '서재', tags: [] },
+    { type: 'tree', id: 't1', title: '달빛', tags: [], count: 3, public: true },
+    { type: 'tree', id: 't2', title: '숨은별', tags: [], count: 1, public: false }
+  ]);
+  assert.equal(wire.screen_context.total, 3);
+  assert.deepEqual(wire.screen_refs, [
+    { id: 'e1', type: 'entry', code: 'trees' },
+    { id: 't1', type: 'tree', treeId: 'open-tree', shareId: share(1) },
+    { id: 't2', type: 'tree', treeId: 'secret-tree' }
+  ], '공개 트리만 공개 목록의 shareId를 붙이고 비공개 트리는 원본 id만 서버 확인용으로 둔다');
+  assert.doesNotMatch(JSON.stringify(wire.screen_context), /open-tree|secret-tree|공개 무대|숨긴 순간|keywords/);
+});
+
 test('#2709 Q03·Q05: 둘러보기 서재 모양, 필터 뒤 공개 트리 수와 그 안의 순간 수', async () => {
   const { buildScreen } = await screenModule();
   const cards = [treeCard('봄 공연', 1, { tags: ['설렘'] }), treeCard('여름 연습', 2, { tags: ['뿌듯함'] })];

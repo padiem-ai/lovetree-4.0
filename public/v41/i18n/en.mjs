@@ -1918,6 +1918,8 @@ export default {
   'assist.more.saved': 'Added {count} videos.',
   'assist.more.findHint': 'If none fit, use Find by description to search in your own words.',
   'assist.more.findCta': 'Shall we find it by description?',
+  // #2912: pick-tree button attached to first-screen limitation guidance
+  'assist.pickTree': 'Pick a tree',
   'assist.card.saveAll': 'Save all',
   'assist.card.cancel': 'Cancel',
   'assist.card.nothingChecked': 'Choose a suggestion to apply.',

@@ -53,6 +53,21 @@ export function createAssistRuntime(ctx) {
       inboxTreeId: trees.find((item) => item.inbox === true)?.id || '',
       treeOf: (id) => trees.find((item) => item.id === id) || null,
       momentOf: (treeId, momentId) => trees.find((item) => item.id === treeId)?.moments?.find((moment) => moment.id === momentId) || null,
+      // #2912: 첫 화면 문맥에는 내 트리 이름·순간 수만 싣는다(순간 제목·태그·메모는 넘기지 않는다). 공개 여부는 화면 문맥이 공개 목록과 대조한다.
+      myTrees: owned ? trees.map((item) => ({
+        id: item.id,
+        title: displayTreeTitle(item.title || item.subject || ''),
+        count: Array.isArray(item.moments) ? item.moments.length : (Number.isSafeInteger(item.momentCount) ? item.momentCount : 0)
+      })) : [],
+      // #2912: 첫 화면 도우미의 '트리 고르기' 단추 — 첫 화면의 서재(내 트리 고르기) 길을 그대로 누른다.
+      openTreePicker: () => {
+        try {
+          const frame = ctx.$?.('view');
+          const button = frame?.contentDocument?.getElementById('orbit')?.shadowRoot?.querySelector('.center .actions button[data-do="trees"]');
+          if (button && !button.hidden && !button.disabled) { button.click(); return true; }
+        } catch { /* 무시 */ }
+        try { return typeof ctx.show === 'function' && ctx.show('track32-bookshelf.html', true, '', true) !== false; } catch { return false; }
+      },
       saveTags: ({ treeId, moments }) => ctx.shellTags.saveMoments({ treeId, moments }),
       // #2521 2단계 A: 가지 옮기기 — 보드 저장이 이미 받는 parentId 병합(boardSync)으로 부모만 바꾼다.
       moveMoments: ({ treeId, moments }) => {
