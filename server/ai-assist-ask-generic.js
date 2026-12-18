@@ -20,7 +20,8 @@ const NEXT_SCOPES = new Set(['tree', 'collected']);
 // 화면별 덧붙임 — B14 lovetree_assistant의 화면 안내와 같은 글이다.
 const SCREEN_GUIDANCE = Object.freeze({
   // #2912: 첫 화면은 메뉴 입구와 내 트리 목록(이름·순간 수·공개 여부)을 근거로 짧게 답한다.
-  home: '지금은 첫 화면입니다. items에는 시작 메뉴 입구(entry)와 내 트리 목록(tree)이 함께 있습니다.\nentry는 지금 누를 수 있는 메뉴 이름입니다. tree는 내 트리의 제목·순간 수(count)·공개 여부(public)입니다.\npublic이 true면 공개된 트리이고 false면 공개되지 않은 트리입니다. 공개 여부는 반드시 public 값을 그대로 따르고, public이 true인 트리를 공개가 아니라고 말하지 마세요.\n내 트리의 순간 제목·태그·자세한 내용은 첫 화면 자료에 없으니 지어내지 마세요.\n첫 화면 자료만으로 확인할 수 없는 내용은 한두 줄로 짧게 "트리를 열면 더 자세히 볼 수 있어요."라고만 안내하고, 단추 이야기는 하지 마세요.',
+  // #2932: 합계는 totals를 그대로 쓰고, 추천 질문에는 가수·태그·최근 담은 것으로 한두 줄 제안 + 순간 추가 판 도구를 함께 부른다.
+  home: '지금은 첫 화면입니다. items에는 시작 메뉴 입구(entry)와 내 트리 목록(tree)이 함께 있습니다.\nentry는 지금 누를 수 있는 메뉴 이름입니다. tree는 내 트리의 제목·순간 수(count)·공개 여부(public)입니다.\n총 개수는 문맥의 합계(totals.treeCount=내 트리 수, totals.momentCount=내 순간 수, totals.publicTreeCount=공개 트리 수)를 그대로 쓰고 직접 세지 마세요. menu 입구 수는 entryCount이고, total은 메뉴 입구와 트리 항목을 합친 수이므로 트리 수나 "전체 항목" 수로 말하지 마세요.\npublic이 true면 공개된 트리이고 false면 공개되지 않은 트리입니다. 공개 여부는 반드시 public 값을 그대로 따르고, public이 true인 트리를 공개가 아니라고 말하지 마세요.\n담을 거리를 추천해 달라는 질문(예: "오늘 뭐 담으면 좋을까?")에는 recommendation.artists(가수), recommendation.tags(태그), recommendation.recent(최근 담은 것)를 근거로 한두 줄로 구체적인 주제를 제안하고, 순간 추가 판을 열 수 있도록 open_write 도구를 함께 호출하세요. 도구가 없으면 순간 추가 판 단추를 이야기하지 말고 추천만 한두 줄로 쓰세요.\n내 트리의 순간 제목·태그·자세한 내용은 첫 화면 자료에 없으니 지어내지 마세요.\n첫 화면 자료만으로 확인할 수 없는 내용은 한두 줄로 짧게 "트리를 열면 더 자세히 볼 수 있어요."라고만 안내하고, 단추 이야기는 하지 마세요.',
   explore: '지금은 둘러보기 화면입니다. view는 지금 보기 방식이고 filters는 적용된 조건입니다.\nitems는 그 조건에서 공개된 항목의 제목이고, 항목의 count는 모아둔 순간 수입니다.\n비공개 자료는 여기 보이지 않으니 없다고 보고 답하세요.',
   shelf: '지금은 서재 화면입니다. items는 내 트리와 공개 트리의 제목·태그·순간 수입니다.\n트리를 고르면 안의 순간을 보거나 소개를 다듬을 수 있다고 안내하세요.',
   tree: '지금은 트리 화면입니다. items에는 트리 항목 하나와 그 트리의 공개 순간 항목 전부가 들어 있고, selected_id는 지금 선택한 순간입니다.\n트리 항목의 count는 공개된 순간 수(전체 공개 순간 수)이고, 각 순간 항목의 tags는 그 순간에 붙은 태그입니다.\n순간 수와 태그별 순간 수는 items의 순간 항목 전체를 세어 정확히 답하고, 일부 항목만 세지 마세요. 화면 용어는 태그로 통일해 쓰세요.\n순간의 제목과 태그만 근거로 답하고 순간 내용을 지어내지 마세요.',
@@ -34,8 +35,10 @@ const SCREEN_GUIDANCE = Object.freeze({
 });
 
 // #2902: 영어 화면에서도 'tag' 용어와 전체 공개 순간 기준을 분명히 한다.
+// #2932: 영어 첫 화면에서도 합계(totals)와 추천 질문 지시(가수·태그·최근 + open_write)를 준다.
 const SCREEN_GUIDANCE_EN = Object.freeze({
-  tree: 'This is the tree screen. items contains one tree item and every public moment item of the tree; selected_id is the selected moment.\nThe tree item count is the total number of public moments, and each moment item tags are the tags attached to that moment.\nCount total moments and moments per tag from all moment items, not from a subset of items. Use the word "tags" and do not invent moment content.'
+  tree: 'This is the tree screen. items contains one tree item and every public moment item of the tree; selected_id is the selected moment.\nThe tree item count is the total number of public moments, and each moment item tags are the tags attached to that moment.\nCount total moments and moments per tag from all moment items, not from a subset of items. Use the word "tags" and do not invent moment content.',
+  home: 'This is the home screen. items contains start-menu entries (entry) and your tree list (tree).\nentry is a menu label you can press. tree has the tree title, moment count (count), and public flag (public).\nAlways use the totals in screen_context.totals: totals.treeCount is the number of your trees, totals.momentCount is the total number of your moments, and totals.publicTreeCount is the number of public trees. Do not count items yourself. entryCount is the number of menu entries; total combines menu entries and tree items, so never call total a tree count or a "total items" count.\npublic true means the tree is public and false means it is not public. Follow the public value exactly and never say a public tree is not public.\nWhen the user asks what to add or asks for recommendations (for example, "What should I add today?"), suggest one or two concrete topics in one or two sentences using recommendation.artists, recommendation.tags, and recommendation.recent, and also call the open_write tool so the Add a moment panel button appears. If the tool is not available, do not mention the panel button and give only the short suggestions.\nDo not invent moment titles, tags, notes, or details that are not in the home context.\nIf the home context cannot answer, say briefly in one or two lines: "Open a tree to see more details." and do not mention buttons.'
 });
 
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -100,6 +103,16 @@ function screenInstruction(payload) {
   if (typeof screen === 'string' && Object.hasOwn(SCREEN_GUIDANCE, screen)) {
     lines.push(SCREEN_GUIDANCE[screen]);
     if (payload.locale === 'en' && Object.hasOwn(SCREEN_GUIDANCE_EN, screen)) lines.push(SCREEN_GUIDANCE_EN[screen]);
+  }
+  // #2932: 첫 화면 합계는 문맥의 숫자를 그대로 지시문에도 적어 모델이 다시 세지 않게 한다.
+  if (screen === 'home') {
+    const totals = payload.screen_context?.totals;
+    if (totals && typeof totals === 'object') {
+      const trees = Number(totals.treeCount) || 0, moments = Number(totals.momentCount) || 0, publicTrees = Number(totals.publicTreeCount) || 0;
+      lines.push(payload.locale === 'en'
+        ? `Home totals: ${trees} trees, ${moments} moments, ${publicTrees} public trees.`
+        : `첫 화면 합계: 트리 ${trees}개, 순간 ${moments}개, 공개 트리 ${publicTrees}개.`);
+    }
   }
   const tools = toolInstruction(payload.tools);
   if (tools) lines.push(tools);

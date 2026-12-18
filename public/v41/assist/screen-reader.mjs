@@ -131,7 +131,8 @@ export function homeTreeCards(ctx) {
     const title = String(tree.title || '').trim();
     if (!title) continue;
     cards.push({ type: 'tree', treeId: tree.id, title,
-      ...(Number.isSafeInteger(tree.count) && tree.count >= 0 ? { count: tree.count } : {}) });
+      ...(Number.isSafeInteger(tree.count) && tree.count >= 0 ? { count: tree.count } : {}),
+      ...(tree.signals && typeof tree.signals === 'object' ? { signals: tree.signals } : {}) });
   }
   return cards;
 }

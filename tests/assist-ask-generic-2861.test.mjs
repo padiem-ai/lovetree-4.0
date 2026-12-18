@@ -339,6 +339,94 @@ test('#2902 트리 전체 문맥: 일반 창구·옛 길 요청 모두 공개 �
 });
 
 
+test('#2932 첫 화면 합계·추천 문맥: 가짜 계정(트리 4·순간 27)으로 일반 창구·옛 길 요청 본문에 합계와 추천 근거가 정확히 들어간다', async () => {
+  const { treeSignals } = await import('../public/v41/assist/screen-context.mjs');
+  const moment = (treeId, i, extra = {}) => ({
+    id: `${treeId}-m${i}`, title: `${treeId} 순간 ${i}`, emotion: '설렘',
+    date: `2026-01-${String((i % 28) + 1).padStart(2, '0')}`, createdAt: `2026-01-${String((i % 28) + 1).padStart(2, '0')}T00:00:00.000Z`,
+    keywords: i === 0 ? [`가수:${extra.artist}`] : (i === 1 && extra.song ? [`노래:${extra.song}`] : []), ...extra
+  });
+  const trees = [
+    { id: 'tree-a', title: '아일릿', moments: Array.from({ length: 13 }, (_, i) => moment('tree-a', i, { artist: '아일릿', song: 'Magnetic' })) },
+    { id: 'tree-b', title: '하츠투하츠', moments: Array.from({ length: 7 }, (_, i) => moment('tree-b', i, { artist: '하츠투하츠' })) },
+    { id: 'tree-c', title: '리센느', moments: Array.from({ length: 5 }, (_, i) => moment('tree-c', i, { artist: '리센느' })) },
+    { id: 'tree-d', title: '비밀 정원', moments: Array.from({ length: 2 }, (_, i) => moment('tree-d', i, { artist: '비밀가수' })) }
+  ];
+  assert.equal(trees.reduce((sum, tree) => sum + tree.moments.length, 0), 27);
+  const shareA = 'public-test-000000000001', shareB = 'public-test-000000000002';
+  const shares = new Map([['tree-a', shareA], ['tree-b', shareB]]);
+  const cards = [
+    { type: 'entry', code: 'trees', title: '서재' },
+    { type: 'entry', code: 'moments', title: '순간' },
+    ...trees.map((tree) => ({ type: 'tree', treeId: tree.id, title: tree.title, count: tree.moments.length, signals: treeSignals(tree.moments) }))
+  ];
+  const wire = buildScreen({ screen: 'home', cards }, shares);
+  assert.deepEqual(wire.screen_context.totals, { treeCount: 4, momentCount: 27, publicTreeCount: 2 });
+  assert.equal(wire.screen_context.treeCount, 4);
+  assert.equal(wire.screen_context.momentCount, 27);
+  assert.equal(wire.screen_context.publicTreeCount, 2);
+  assert.equal(wire.screen_context.entryCount, 2, '메뉴 입구 수는 따로 이름 붙인다');
+  assert.equal(wire.screen_context.totalScope, 'entry_and_tree_items', 'total은 입구와 트리를 합친 수임을 밝힌다');
+  assert.ok(wire.screen_context.recommendation.artists.includes('아일릿'), '공개 트리의 가수를 추천 근거로 싣는다');
+  assert.ok(wire.screen_context.recommendation.tags.includes('가수:아일릿'));
+  assert.ok(!JSON.stringify(wire).includes('가수:비밀가수'), '비공개 트리 태그는 추천 근거에 넣지 않는다');
+  assert.ok(wire.screen_context.recommendation.recent.length > 0, '최근 담은 것 요약을 싣는다');
+  // 이전 시험의 비공개 문자열 보호도 그대로다(순간 제목·메모·비공개 태그 없음).
+  assert.doesNotMatch(JSON.stringify(wire), /비밀 정원 순간|비밀가수/);
+
+  const byShare = new Map([[shareA, trees[0]], [shareB, trees[1]]]);
+  const readPublicTree = async (id, viewer) => {
+    const tree = byShare.get(id);
+    return tree ? { share: { shareId: id, treeId: tree.id, subjectId: viewer }, tree } : null;
+  };
+  const loadTrees = async ({ subjectId }) => subjectId === 'fixture' ? trees : [];
+  const body = { question: '오늘 뭐 담으면 좋을까?', ...wire };
+
+  const genericCalls = [];
+  const generic = await callHandler(
+    genericWindow({ pieces: ['{"text":"아일릿의 Magnetic 무대를 담아 보세요.","proposals":{},"next_action":null}'], calls: genericCalls }),
+    body, { readPublicTree, loadTrees }
+  );
+  assert.equal(generic.response.status, 200);
+  const genericContext = JSON.parse(genericCalls[0].body.messages[0].content).screen_context;
+  assert.deepEqual(genericContext.totals, { treeCount: 4, momentCount: 27, publicTreeCount: 2 }, '일반 창구 문맥 합계');
+  assert.deepEqual(genericContext.recommendation.artists.includes('아일릿'), true);
+  assert.ok(genericContext.recommendation.tags.includes('노래:Magnetic'));
+  assert.ok(genericContext.recommendation.recent.length > 0);
+  assert.ok(!JSON.stringify(genericCalls[0].body).includes('가수:비밀가수'), '비공개 트리 추천 근거 없음');
+  const genericSystem = genericCalls[0].body.system;
+  assert.match(genericSystem, /트리 4개, 순간 27개, 공개 트리 2개/, '합계를 지시문에도 그대로 적는다');
+  assert.match(genericSystem, /totals\.treeCount/);
+  assert.match(genericSystem, /total은 메뉴 입구와 트리 항목을 합친 수/);
+  assert.match(genericSystem, /추천해 달라는 질문/);
+  assert.match(genericSystem, /recommendation\.artists/);
+  assert.match(genericSystem, /recommendation\.tags/);
+  assert.match(genericSystem, /recommendation\.recent/);
+  assert.match(genericSystem, /open_write 도구/);
+
+  const legacyCalls = [];
+  const legacy = await callHandler(async (url, init) => {
+    legacyCalls.push({ url: String(url), body: JSON.parse(init.body) });
+    return new Response('event: delta\ndata: {"delta":"옛 길 답"}\n\nevent: complete\ndata: {"status":"ok"}\n\n',
+      { headers: { 'content-type': 'text/event-stream' } });
+  }, body, { readPublicTree, loadTrees, askGenericEnabled: false });
+  assert.equal(legacy.response.status, 200);
+  assert.equal(legacyCalls[0].url, B14_URL);
+  assert.deepEqual(legacyCalls[0].body.screen_context.totals, { treeCount: 4, momentCount: 27, publicTreeCount: 2 }, '옛 길 문맥도 같은 합계');
+  assert.deepEqual(legacyCalls[0].body.screen_context.recommendation, genericContext.recommendation, '옛 길도 같은 추천 근거');
+  assert.ok(!JSON.stringify(legacyCalls[0].body).includes('가수:비밀가수'));
+
+  const en = askInstruction({ screen_context: { screen: 'home', totals: { treeCount: 4, momentCount: 27, publicTreeCount: 2 } }, locale: 'en' });
+  assert.match(en, /Home totals: 4 trees, 27 moments, 2 public trees\./);
+  assert.match(en, /totals\.treeCount/);
+  assert.match(en, /recommendation\.artists/);
+  assert.match(en, /recommendation\.tags/);
+  assert.match(en, /recommendation\.recent/);
+  assert.match(en, /open_write tool/);
+  assert.match(en, /What should I add today/);
+});
+
+
 test('#2861 일반 창구 스트리밍: 대기 말풍선에 창구가 끝나기 전에 받은 조각까지 보인다', async (t) => {
   const gates = [gate(), gate()];
   const calls = [];

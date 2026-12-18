@@ -66,8 +66,10 @@ function assistMessages(raw) {
 const BAD_FIELDS = [
   /^(?:mode|profile|user_hash|user_tier|locale|question|item(?:\.(?:type|id|title|text))?)$/,
   /^(?:history|messages)(?:\[\d{1,2}\](?:\.(?:role|content))?)?$/,
-  /^screen_context(?:\.(?:screen|view|total|truncated|selected_id|filters(?:\[\d{1,2}\])?))?$/,
-  /^screen_context\.items(?:\[\d{1,2}\](?:\.(?:type|id|title|count|tags(?:\[\d{1,2}\])?))?)?$/
+  /^screen_context(?:\.(?:screen|view|total|totalScope|truncated|selected_id|entryCount|treeCount|momentCount|publicTreeCount|filters(?:\[\d{1,2}\])?))?$/,
+  /^screen_context\.totals(?:\.(?:treeCount|momentCount|publicTreeCount))?$/,
+  /^screen_context\.recommendation(?:\.(?:artists|tags|recent)(?:\[\d{1,2}\])?)?$/,
+  /^screen_context\.items(?:\[\d{1,2}\](?:\.(?:type|id|title|count|public|tags(?:\[\d{1,2}\])?))?)?$/
 ];
 const BAD_REASONS = new Set(['invalid_type', 'invalid_value', 'missing', 'private_field', 'too_long', 'too_many', 'unknown_field']);
 function logBadRequest(raw, log) {

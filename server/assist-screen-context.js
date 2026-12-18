@@ -1,6 +1,6 @@
 // 자유 질문 전용. 화면에서 온 글은 공개 사본 또는 고정 사전과 일치하는 칸만 쓴다.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { allowedTypes, buildScreen, fitAsk, mapGroup, menuLabels, privateCard, safeMomentTitle, safeText } from '../public/v41/assist/screen-context.mjs';
+import { allowedTypes, buildScreen, fitAsk, mapGroup, menuLabels, privateCard, safeMomentTitle, safeText, treeSignals } from '../public/v41/assist/screen-context.mjs';
 import { toolsFor } from '../public/v41/assist/tool-catalog.mjs';
 import '../public/v41/views/network/network-model.js';
 import { parseTag } from '../public/v41/tags.mjs';
@@ -126,7 +126,8 @@ async function homeTreeCard(ref, claim, viewer, read, ownMap) {
         : Array.isArray(own?.moments) ? own.moments.length
         : Number.isSafeInteger(claim?.count) && claim.count >= 0 ? claim.count : undefined;
       return { type: 'tree', treeId, ...(SHARE_ID.test(shared.key) ? { shareId: shared.key } : {}), title,
-        ...(count === undefined ? {} : { count }), published: true };
+        ...(count === undefined ? {} : { count }), published: true,
+        signals: treeSignals(shared.tree.moments) };
     }
   }
   if (own && !privateCard(own)) {
