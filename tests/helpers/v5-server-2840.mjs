@@ -15,6 +15,7 @@ import { createMemoryFollowRepo } from '../../server/testing/memory-follow-repo.
 import { createShareHandler, createShareService } from '../../server/share-service.js';
 import { createCommunityHandler, createCommunityService } from '../../server/community-service.js';
 import { createMomentCommunityHandler, createMomentCommunityService } from '../../server/moment-community-service.js';
+import { createMyNewsHandler, createMyNewsService } from '../../server/my-news-service.js';
 import { createRateLimiter } from '../../server/rate-limit.js';
 import { handlerForPath } from '../../server/route-handler.mjs';
 
@@ -46,8 +47,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo });
   const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter });
   const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
+  // 내 소식 → 순간 → 트리 커뮤니티 순서의 처리기 사슬(운영 server/index.js 와 같은 차례).
+  const newsService = createMyNewsService({ communityRepo, workspaceRepo: repo, productId: PRODUCT, shareRepo, handleRepo });
   const shareHandler = createShareHandler({ authenticate, service: shareService, workspace: service, productId: PRODUCT, visitProxyTrusted: () => true, proxyProofTrusted: () => true });
-  const communityHandler = createMomentCommunityHandler({ authenticate, service: momentService, productId: PRODUCT, fallback: createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT, rateLimiter }) });
+  const communityHandler = createMyNewsHandler({ authenticate, service: newsService, productId: PRODUCT, fallback: createMomentCommunityHandler({ authenticate, service: momentService, productId: PRODUCT, fallback: createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT, rateLimiter }) }) });
   const calls = [];
   const send = (res, status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }); res.end(body === undefined ? '' : JSON.stringify(body)); };
   const server = createServer(async (req, res) => {

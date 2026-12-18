@@ -95,8 +95,19 @@ const Reel=(()=>{
  const spotTree=(t,moments)=>({...t,moments,draft:false,mine:false});
  const fresh=m=>({...m,momentKey:newKey(),memo:''});
  // 담기: 순간 하나 / 트리째 → 새 트리 / 내 트리. 담으면 뿌리를 내리며 심어진다.
- function plant(t,moments,into){
-   const work=async()=>{const {key}=into?await account.add(into.key,moments.map(fresh)):await account.save({name:t.name,kind:'basic',skin:'mind',moments:moments.map(fresh)});await Store.load();return key};
+ // 남의 공개 트리면 4.1 방문 화면과 같은 저장 길(visit save)로 담는다 — 트리째는 tree/save, 순간 하나는 moments/<id>/save.
+ function plant(t,moments,into,whole=false){
+   const foreign=!t.mine&&!t.shelf&&!t.draft;
+   const work=async()=>{
+     let key;
+     if(foreign){
+       const opt=moments.length===1&&!whole?{momentKey:moments[0].momentKey}:{};
+       if(into)opt.into=into.key;
+       key=(await account.take(t.key,opt)).key
+     }else if(into)key=(await account.add(into.key,moments.map(fresh))).key;
+     else key=(await account.save({name:t.name,kind:'basic',skin:'mind',moments:moments.map(fresh)})).key;
+     await Store.load();return key
+   };
    shut();film.pause();Planting.start(into?spotTree(into,[...into.moments,...moments]):spotTree({...t,characterId:Store.me?.characterId||t.characterId},moments),work,$('rlSlot'))
  }
  function add(){
@@ -104,7 +115,7 @@ const Reel=(()=>{
    const moments=()=>whole?t.moments.filter(x=>!x.out):[m];
    const draw=()=>{
      swap.replaceChildren(...[['이 순간',false],['트리째',true]].map(([text,v])=>{const b=LT.button('',text,()=>{whole=v;draw()});b.setAttribute('aria-pressed',whole===v);return b}));
-     box.replaceChildren(row('+ 새 트리',()=>whole&&!t.shelf&&!t.mine?(shut(),film.pause(),LT.take(t,$('rlSlot'))):plant(t,moments(),null),'','bright'),...Store.trees.map(x=>row(x.name,()=>plant(t,moments(),x),LT.count(x.moments.length))))
+     box.replaceChildren(row('+ 새 트리',()=>whole&&!t.shelf&&!t.mine?(shut(),film.pause(),LT.take(t,$('rlSlot'))):plant(t,moments(),null,whole),'','bright'),...Store.trees.map(x=>row(x.name,()=>plant(t,moments(),x,whole),LT.count(x.moments.length))))
    };
    draw();slide('add','담기',swap,box)
  }
