@@ -198,3 +198,11 @@
 /* 러브트리 5: 4.1로 돌아가는 작은 링크 */
 #homeTop .old{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;font-size:13px;font-weight:620;color:var(--soft);white-space:nowrap;text-decoration:none}#homeTop .old:hover{color:var(--ink);text-decoration:underline}
 @media(max-width:760px){#homeTop .old{font-size:12px}}
+/* #2926: 결과 화면 뒤로·다시 하기·심기의 누름 영역을 44×44 이상으로 넓힌다(보이는 모양은 그대로). */
+#treeTop:has(#treePlant:not([hidden])) #treeBack{position:relative;isolation:isolate;display:grid;place-items:center;width:44px;height:44px;margin:0 -5px 0 -5px;padding:0;background:none;line-height:1}
+#treeTop:has(#treePlant:not([hidden])) #treeBack:before{content:"";position:absolute;inset:5px;z-index:-1;border-radius:50%;background:var(--surface)}
+#treeTop:has(#treePlant:not([hidden])) :is(#treeAgain,#treePlant){height:44px}
+@media(max-width:760px){
+ #treeTop:has(#treePlant:not([hidden])) #treeBack{width:44px;height:44px;margin:0 0 0 -15px}
+ #treeTop:has(#treePlant:not([hidden])) #treeBack:before{display:none}
+}

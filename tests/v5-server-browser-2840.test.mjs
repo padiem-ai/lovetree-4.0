@@ -593,3 +593,50 @@ test('#2898 화면: v5 댓글 입력이 1000자까지 허용하고 60자를 넘�
   assert.ok(await a.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, '가로 넘침 없음');
   assert.deepEqual(a.errors, []);
 });
+
+// #2926: 결과 화면의 뒤로 ‹ · [이 놀이 다시 하기] · [내 공간에 심기] 누르는 칸이 44×44 이상이고 서로 겹치지 않는다(1280·390).
+test('#2926 화면: 결과 화면 세 단추의 누르는 칸이 44×44 이상이고 겹침 0(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1280, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    await dev.p.evaluate(() => {
+      const m = { momentKey: 'plMom0000001', id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '웃긴 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' };
+      Store.setResult({ kind: 'play', name: '역주행 입덕', skin: 'love', characterId: 'laugh', moments: [m],
+        play: { id: 'back', name: '역주행 입덕', version: 1, mode: '중계', turns: [{ at: 0, choice: '잠깐' }], score: 0, result: '잠깐, 이 아기 토끼가 그 사람이라고?', big: null, custom: false }, dare: '', versus: '' });
+      LT.swap('/result', { play: true, mute: true, from: 'home' });
+    });
+    await dev.p.waitForFunction(() => location.pathname === '/v5/result' && typeof TreePage === 'object' && !!TreePage.tree
+      && !document.getElementById('treeAgain').hidden && !document.getElementById('treePlant').hidden, null, { timeout: 20000 });
+    const got = await dev.p.evaluate(() => {
+      const ids = ['treeBack', 'treeAgain', 'treePlant'];
+      const boxes = Object.fromEntries(ids.map((id) => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return [id, { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }];
+      }));
+      const hits = {};
+      for (const id of ids) {
+        const b = boxes[id], el = document.getElementById(id), cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+        const pts = [[cx, cy], [cx, b.top + 1], [cx, b.bottom - 1], [b.left + 1, cy], [b.right - 1, cy],
+          [b.left + b.width * .25, b.top + b.height * .25], [b.right - b.width * .25, b.top + b.height * .25],
+          [b.left + b.width * .25, b.bottom - b.height * .25], [b.right - b.width * .25, b.bottom - b.height * .25]];
+        hits[id] = pts.every(([x, y]) => { const at = document.elementFromPoint(x, y); return !!at && (at === el || el.contains(at)); });
+      }
+      const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      const overlaps = {};
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) overlaps[ids[i] + '/' + ids[j]] = area(boxes[ids[i]], boxes[ids[j]]);
+      return { boxes, hits, overlaps, overflow: document.documentElement.scrollWidth - innerWidth };
+    });
+    for (const id of ['treeBack', 'treeAgain', 'treePlant']) {
+      const b = got.boxes[id];
+      assert.ok(b.width >= 44 && b.height >= 44, width + ': ' + id + ' 누르는 칸 ' + b.width.toFixed(1) + '×' + b.height.toFixed(1));
+      assert.ok(b.left >= -0.5 && b.right <= width + 0.5, width + ': ' + id + ' 화면 안');
+      assert.equal(got.hits[id], true, width + ': ' + id + ' 가장자리까지 누를 수 있다');
+    }
+    assert.deepEqual(got.overlaps, { 'treeBack/treeAgain': 0, 'treeBack/treePlant': 0, 'treeAgain/treePlant': 0 }, width + ': 겹침 0');
+    assert.ok(got.overflow <= 1, width + ': 가로 넘침 ' + got.overflow);
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});
