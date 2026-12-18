@@ -392,6 +392,103 @@ test('#2896 화면: 끝낸 놀이가 홈의 아직 안 심은 놀이에 남고, 
   assert.deepEqual(b.errors, []);
 });
 
+// #2917: 같은 놀이 두 판 카드는 언제 한 판인지(방금·오늘 시각·어제)로 서로 구분되고, 결과 화면 뒤로가기는 홈 카드→홈, 놀이 목록→목록으로 간다.
+test('#2917 화면: 같은 놀이 두 판 카드 글자가 서로 다르고, 결과 뒤로가기가 홈 카드→홈·놀이 목록→목록으로 간다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 1280 });
+
+  // 시각 표시: 방금 · 오늘 14:05 · 어제 09:07 · 오래된 판 · 같은 분 충돌 시 초.
+  const labels = await a.p.evaluate(() => {
+    const now = new Date(2026, 11, 19, 15, 30, 0).getTime(), iso = (...v) => new Date(...v).toISOString();
+    return {
+      just: Home.playedAt(iso(2026, 11, 19, 15, 29, 40), now),
+      today: Home.playedAt(iso(2026, 11, 19, 14, 5, 0), now),
+      yesterday: Home.playedAt(iso(2026, 11, 18, 9, 7, 0), now),
+      older: Home.playedAt(iso(2026, 11, 16, 9, 7, 0), now),
+      sameMinute: [Home.playedAt(iso(2026, 11, 19, 14, 5, 32), now, true), Home.playedAt(iso(2026, 11, 19, 14, 5, 48), now, true)]
+    };
+  });
+  assert.deepEqual(labels, { just: '방금', today: '오늘 14:05', yesterday: '어제 09:07', older: '12월 16일 09:07', sameMinute: ['오늘 14:05:32', '오늘 14:05:48'] });
+
+  const rows = () => server.playRepo.all().filter((r) => r.subjectId === 'subject-a');
+  const waitRows = async (n) => { for (let i = 0; i < 40; i++) { if (rows().length === n) return; await new Promise((r) => setTimeout(r, 150)); } assert.equal(rows().length, n); };
+  const playLaughFromList = async (p) => {
+    await p.locator('#menu [data-do=games]').click();
+    await p.waitForFunction(() => location.pathname === '/v5/door' && !document.getElementById('door').hidden, null, { timeout: 20000 });
+    await p.evaluate(() => { document.getElementById('door').shadowRoot.querySelector('[data-game="laugh"]')?.click(); });
+    await p.waitForFunction(() => { const m = document.querySelector('#arcade')?.shadowRoot?.querySelector('#modal'); return !!(m && m.open); }, null, { timeout: 20000 });
+    for (let i = 0; i < 10 && new URL(p.url()).pathname !== '/v5/result'; i++) {
+      await p.evaluate(() => { document.getElementById('arcade').shadowRoot.querySelector('[data-answer="0"]')?.click(); });
+      await p.waitForTimeout(320);
+    }
+    await p.waitForFunction(() => location.pathname === '/v5/result' && typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  };
+  const backHome = async (p) => { await p.evaluate(() => LT.go('/')); await p.waitForFunction(() => location.pathname === '/v5/' && !document.getElementById('flow').hidden, null, { timeout: 20000 }); };
+  const cardState = (p) => p.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    cards: [...document.querySelectorAll('#laneUnplanted .unplantedCard')].map((c) => {
+      const sub = c.querySelector('.sub'), when = c.querySelector('.when'), r = c.getBoundingClientRect();
+      return { text: c.innerText.replace(/\s+/g, ' ').trim(), sub: sub.textContent, when: when.textContent, overflowX: c.scrollWidth - c.clientWidth, subOverflow: sub.scrollHeight - sub.clientHeight, subWrap: getComputedStyle(sub).whiteSpace, box: { w: r.width, left: r.left, right: r.right } };
+    })
+  }));
+
+  // 놀이 목록(/v5/door)에서 같은 놀이를 두 판 한다.
+  await playLaughFromList(a.p);
+  await waitRows(1);
+  const resultFromList = await a.p.evaluate(() => ({ outcome: document.getElementById('treeOutcome').textContent, name: document.getElementById('treeName').textContent }));
+  // 놀이 목록에서 들어온 결과의 뒤로가기 → 놀이 목록.
+  await a.p.locator('#treeBack').click();
+  await a.p.waitForFunction(() => location.pathname === '/v5/door' && !document.getElementById('door').hidden && document.getElementById('myhome').hidden, null, { timeout: 20000 });
+
+  await backHome(a.p);
+  await a.p.waitForFunction(() => document.querySelectorAll('#laneUnplanted .unplantedCard').length === 1, null, { timeout: 20000 });
+  await playLaughFromList(a.p);
+  await waitRows(2);
+  await a.p.locator('#treeBack').click();
+  await a.p.waitForFunction(() => location.pathname === '/v5/door' && !document.getElementById('door').hidden, null, { timeout: 20000 });
+  await backHome(a.p);
+  await a.p.waitForFunction(() => document.querySelectorAll('#laneUnplanted .unplantedCard').length === 2, null, { timeout: 20000 });
+  const home1280 = await cardState(a.p);
+  assert.equal(home1280.overflow, 0, '1280 가로 넘침 0');
+  assert.equal(home1280.cards.length, 2);
+  assert.notEqual(home1280.cards[0].text, home1280.cards[1].text, '같은 놀이 두 판 카드 글자가 서로 다르다: ' + JSON.stringify(home1280.cards.map((c) => c.text)));
+  for (const c of home1280.cards) {
+    assert.ok(c.text.includes(resultFromList.name) && c.text.includes(resultFromList.outcome), '카드에 놀이 이름과 결과: ' + c.text);
+    assert.equal(c.sub, resultFromList.outcome, '결과 줄에 결과가 그대로 보인다');
+    assert.match(c.when, /(방금|오늘 \d\d:\d\d(?::\d\d)?|어제 \d\d:\d\d(?::\d\d)?|월 \d+일 \d\d:\d\d(?::\d\d)?) · 아직 안 심음/);
+    assert.ok(c.overflowX <= 1, '카드 안 가로 넘침 ' + c.overflowX);
+  }
+
+  // 홈 카드(이 기기 초안)에서 들어온 결과의 뒤로가기 → 홈.
+  await a.p.locator('#laneUnplanted .unplantedCard').first().click();
+  await a.p.waitForFunction(() => location.pathname === '/v5/result' && typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('treePage').hidden, null, { timeout: 20000 });
+  await a.p.locator('#treeBack').click();
+  await a.p.waitForFunction(() => location.pathname === '/v5/' && !document.getElementById('flow').hidden && !document.getElementById('myhome').hidden && document.getElementById('door').hidden, null, { timeout: 20000 });
+  assert.equal(new URL(a.p.url()).pathname, '/v5/', '홈 카드에서 온 결과 뒤로가기는 홈');
+  assert.deepEqual(a.errors, []);
+
+  // 다른 기기(390, 빈 저장소): 서버 기록 두 판도 카드 글자가 다르고, 홈 카드 결과 뒤로가기 → 홈, 가로 넘침 0.
+  const b = await device(browser, server.origin, { width: 390 });
+  await b.p.waitForFunction(() => document.querySelectorAll('#laneUnplanted .unplantedCard').length === 2, null, { timeout: 20000 });
+  const home390 = await cardState(b.p);
+  assert.equal(home390.overflow, 0, '390 가로 넘침 0');
+  assert.notEqual(home390.cards[0].text, home390.cards[1].text, '390 에서도 같은 놀이 두 판 카드 글자가 다르다: ' + JSON.stringify(home390.cards.map((c) => c.text)));
+  for (const c of home390.cards) {
+    assert.ok(c.text.includes(resultFromList.outcome), '390 카드에 결과: ' + c.text);
+    assert.ok(c.overflowX <= 1, '390 카드 안 가로 넘침 ' + c.overflowX);
+    assert.ok(c.subOverflow <= 1, '390 결과 줄이 잘리지 않는다 ' + c.subOverflow);
+    assert.ok(c.box.right > c.box.left && c.box.w >= 140 && c.box.w <= 160, '390 카드 폭 ' + c.box.w);
+  }
+  await b.p.locator('#laneUnplanted .unplantedCard').first().click();
+  await b.p.waitForFunction(() => location.pathname === '/v5/result' && /play=/.test(location.search) && typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await b.p.locator('#treeBack').click();
+  await b.p.waitForFunction(() => location.pathname === '/v5/' && !document.getElementById('flow').hidden && !document.getElementById('myhome').hidden && document.getElementById('door').hidden, null, { timeout: 20000 });
+  assert.equal(new URL(b.p.url()).pathname, '/v5/', '390 다른 기기 홈 카드에서 온 결과 뒤로가기도 홈');
+  assert.deepEqual(b.errors, []);
+});
+
 // #2897: v5 트리 화면이 서버의 공개·둘러보기 값을 그대로 읽고, 바꾸면 서버(4.1 과 같은 자리)에 저장된다.
 test('#2897 화면: 트리 화면이 서버 공개·둘러보기 상태를 그대로 읽고, 바꾸면 서버와 4.1 값이 같이 바뀐다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });

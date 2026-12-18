@@ -37,7 +37,7 @@ const Store=(()=>{
    const v=readJson('result',null);
    return v?.play&&v.moments?.length?{loose:[],looks:{},...v,draft:true,made:true,mine:true,key:'',who:''}:null
  }
- const setResult=v=>storeLocal('result',v?JSON.stringify({kind:'play',name:v.name,skin:v.skin,characterId:v.characterId,moments:v.moments.map(({momentKey,id,start,hit,end,whole,out,note,memo,shape,vertical,videoTitle})=>({momentKey,id,start,hit,end,whole:!!whole,out:!!out,note:note||'',memo:memo||'',shape:glyphs.includes(shape)?shape:glyphs[0],vertical:!!vertical,videoTitle:videoTitle||''})),looks:v.looks,loose:v.loose,play:v.play,dare:v.dare,versus:v.versus,clientKey:v.clientKey||newPlayKey()}):null);
+ const setResult=v=>storeLocal('result',v?JSON.stringify({kind:'play',name:v.name,skin:v.skin,characterId:v.characterId,moments:v.moments.map(({momentKey,id,start,hit,end,whole,out,note,memo,shape,vertical,videoTitle})=>({momentKey,id,start,hit,end,whole:!!whole,out:!!out,note:note||'',memo:memo||'',shape:glyphs.includes(shape)?shape:glyphs[0],vertical:!!vertical,videoTitle:videoTitle||''})),looks:v.looks,loose:v.loose,play:v.play,dare:v.dare,versus:v.versus,clientKey:v.clientKey||newPlayKey(),createdAt:v.createdAt||new Date().toISOString()}):null);
  // 심기 전의 트리(초안 · 놀이 결과)를 고친다.
  function edit(tree,change){const v=tree.made?result():draft();change(v);if(tree.made)setResult(v);else setDraft(v)}
 
@@ -65,15 +65,19 @@ const Store=(()=>{
    try{await account.savePlay(p);setPendingPlay(null);return true}catch{return false}
  }
  // #2896: 홈의 '아직 안 심은 놀이' 목록 — 이 기기의 결과 초안 하나 + 서버에 남은 안 심은 판(다른 기기 것 포함).
+ // #2917: 언제 한 판인지 — 이 기기 초안에도 시각을 남기고, 옛 초안은 같은 clientKey 의 서버 기록 시각을 빌린다.
  function unplanted(){
    const local=result(),out=[];
-   if(local)out.push({local:true,playId:'',clientKey:local.clientKey||'',name:local.name,result:local.play?.result||'',characterId:local.characterId||'wave'});
+   if(local){
+     const row=local.clientKey&&serverPlays.find(p=>p&&p.clientKey===local.clientKey);
+     out.push({local:true,playId:'',clientKey:local.clientKey||'',name:local.name,result:local.play?.result||'',characterId:local.characterId||'wave',createdAt:local.createdAt||row?.createdAt||''});
+   }
    for(const p of serverPlays){
      if(!p||p.treeId)continue;
      if(local&&p.clientKey&&p.clientKey===local.clientKey)continue;
      const tree=globalThis.Arcade?.restore?globalThis.Arcade.restore(p):null;
      if(!tree)continue;
-     out.push({local:false,playId:p.playId,clientKey:p.clientKey,name:tree.name,result:tree.play.result,characterId:tree.characterId,createdAt:p.createdAt||''});
+     out.push({local:false,playId:p.playId,clientKey:p.clientKey,name:tree.name,result:tree.play.result,characterId:tree.characterId,createdAt:tree.createdAt||p.createdAt||''});
    }
    return out;
  }
