@@ -36,7 +36,7 @@ async function boot(origin) {
     vm.runInContext(await readFile(ROOT + 'public/v5/' + file, 'utf8'), context, { filename: file, importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });
   }
   const api = vm.runInContext('ServerApi', context);
-  const login = async () => { const res = await context.fetch('/auth/login?next=%2Fv5%2F'); assert.equal(res.status, 302); };
+  const login = async (as = '') => { const res = await context.fetch('/auth/login?next=%2Fv5%2F' + (as ? '&as=' + encodeURIComponent(as) : '')); assert.equal(res.status, 302); };
   return { api, context, jar, assigned, login, // 다른 실행 공간(vm)의 배열·객체라 비교 전에 이쪽 값으로 옮긴다.
   call: async (m, d) => { const v = await api.call(m, d); return v === undefined ? v : JSON.parse(JSON.stringify(v)); } };
 }
@@ -155,7 +155,8 @@ test('#2840 2 연결: 남이 쓴 저장(4.1)과 겹치면 새로 읽어 한 번 
   assert.equal(theirs.mine, false);
   assert.equal(theirs.who, 'tester_b');
   await assert.rejects(a.call('rename', { treeKey: SHARE, name: '내 것' }), /404/);
-  await assert.rejects(a.call('comment', { treeKey: SHARE, momentKey: 'x', text: 'hi' }), /501/);
+  // 반응 연결 뒤: 공개 주소가 실제 공개 트리가 아니면 404다(연결 전에는 모두 501이었다).
+  await assert.rejects(a.call('comment', { treeKey: SHARE, momentKey: 'x', text: 'hi' }), /404/);
 });
 
 test('#2840 2 연결: 둘러보기는 서버가 준 공개 순간만 보이고, 내 비공개 트리는 섞이지 않는다', async (t) => {
@@ -198,4 +199,79 @@ test('#2840 2 연결: 둘러보기 트리 순서와 범위는 4.x 사람 목록(
   const got = await guest.call('browse');
   assert.deepEqual(got.trees.map((x) => [x.key, x.name, x.who, x.moments.length]), [[C, '새 사람 트리', 'tester_c', 1], [SHARE, '공개 트리', 'tester_b', 1]]);
   assert.deepEqual(server.calls.filter((c) => c.path === '/api/public/moments' && c.shareId).map((c) => c.shareId), [C]);
+});
+
+// #2840 2-2: 반응(댓글·마음)·팔로우 — 4.1 과 같은 공개 경로를 쓰고, 서로의 글이 양쪽에 보이며, 새 접속에도 남는다.
+test('#2840 반응 연결: 댓글 쓰기·지우기, 마음 켜고 끄기, 팔로우가 4.1 서버에 남고 새로고침(새 접속) 뒤에도 그대로다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b41 = await boot(server.origin); await b41.login('subject-b');
+  assert.equal((await b41.call('current')).name, 'tester_b');
+  // 4.1 둘러보기에 보이는 사람 B 의 공개 트리(팔로우 대상) — 순간 둘(DISCOVER_MIN_MOMENTS=2).
+  const madeB = await b41.call('save', { tree: { name: 'B의 트리', moments: [moment('bbbbbbbbbb1'), moment('bbbbbbbbbb2')] } });
+  const shareB = 'share' + 'B'.repeat(20);
+  await server.publish({ subjectId: 'subject-b', treeId: madeB.key, shareId: shareB });
+  // A 의 트리 하나를 공개한다(공개 주소가 있어야 순간 댓글·마음이 오간다).
+  const { key } = await a.call('save', { tree: { name: '봄 노래', skin: 'mind', moments: [moment('aaaaaaaaaaa'), moment('bbbbbbbbbbb')] } });
+  const shareA = 'share' + 'A'.repeat(20);
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: shareA });
+
+  // 팔로우: 켜기 → 목록에 남고, 4.1 목록에도 같고, 새 접속(새로고침)에도 남고, 끄면 사라진다.
+  assert.deepEqual(await a.call('follows'), []);
+  assert.deepEqual(await a.call('follow', { who: 'tester_b', on: true }), [{ who: 'tester_b', characterId: 'wave' }]);
+  assert.deepEqual(await a.call('follows'), [{ who: 'tester_b', characterId: 'wave' }]);
+  const follows41 = await (await a.context.fetch('/api/community/me/follows')).json();
+  assert.deepEqual(follows41.items.map((row) => row.handle), ['tester_b']);
+  assert.deepEqual((await a.call('browse')).follows, [{ who: 'tester_b', characterId: 'wave' }]);
+  const aAgain = await boot(server.origin); await aAgain.login(); await aAgain.call('current');
+  assert.deepEqual(await aAgain.call('follows'), [{ who: 'tester_b', characterId: 'wave' }]);
+
+  // 처음에는 숫자 0.
+  const before = await a.call('tree', { treeKey: key });
+  assert.deepEqual(before.moments.map((m) => [m.comments, m.likes, m.liked]), [[0, 0, false], [0, 0, false]]);
+
+  // 5 에서 댓글 쓰기·마음 켜기 → 응답과 저장된 값이 4.1 규칙 그대로다.
+  const posted = await a.call('comment', { treeKey: key, momentKey: 'aaaaaaaaaaa', text: '첫 댓글' });
+  assert.match(posted.id, /^v/);
+  assert.deepEqual(await a.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' }), [{ id: posted.id, who: 'tester_a', text: '첫 댓글', mine: true }]);
+  assert.deepEqual(await a.call('like', { treeKey: key, momentKey: 'aaaaaaaaaaa', on: true }), { likes: 1 });
+  let tree = await a.call('tree', { treeKey: key });
+  assert.deepEqual([tree.moments[0].comments, tree.moments[0].likes, tree.moments[0].liked], [1, 1, true]);
+
+  // 다른 사람이 4.1 community-api 와 같은 경로·본문·머리글로 댓글을 쓰고 마음을 누른다.
+  const post41 = await b41.context.fetch(`/api/community/shares/${shareA}/moments/aaaaaaaaaaa/comments`, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': 'v41-comment-0001' }, body: JSON.stringify({ body: '4.1 에서 남긴 댓글' }) });
+  assert.equal(post41.status, 201);
+  const react41 = await b41.context.fetch(`/api/community/shares/${shareA}/moments/aaaaaaaaaaa/reaction`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'heart' }) });
+  assert.equal(react41.status, 200); assert.equal((await react41.json()).hearts, 2);
+
+  // 로그인하지 않은 새 접속(새로고침)에도 4.1 댓글·마음이 그대로 보인다.
+  const guest = await boot(server.origin);
+  const seen = await guest.call('tree', { treeKey: shareA });
+  assert.equal(seen.moments[0].comments, 2); assert.equal(seen.moments[0].likes, 2); assert.equal(seen.moments[0].liked, false);
+  assert.deepEqual((await guest.call('comments', { treeKey: shareA, momentKey: 'aaaaaaaaaaa' })).map((r) => [r.who, r.text, r.mine]), [['tester_a', '첫 댓글', false], ['tester_b', '4.1 에서 남긴 댓글', false]]);
+
+  // 4.1 쪽도 5 가 남긴 댓글·마음을 같은 API 로 읽는다.
+  const stats41 = (await (await b41.context.fetch(`/api/community/shares/${shareA}/moments`)).json()).stats.find((s) => s.momentId === 'aaaaaaaaaaa');
+  assert.equal(stats41.hearts, 2); assert.equal(stats41.comments, 2);
+  const comments41 = await (await b41.context.fetch(`/api/community/shares/${shareA}/moments/aaaaaaaaaaa/comments`)).json();
+  assert.deepEqual(comments41.comments.map((c) => c.body).sort(), ['4.1 에서 남긴 댓글', '첫 댓글'].sort());
+
+  // 마음 끄기·다시 켜기 → 4.1 숫자도 따라 바뀌고, 새 접속에도 유지된다.
+  assert.deepEqual(await a.call('like', { treeKey: key, momentKey: 'aaaaaaaaaaa', on: false }), { likes: 1 });
+  assert.deepEqual(await a.call('like', { treeKey: key, momentKey: 'aaaaaaaaaaa', on: true }), { likes: 2 });
+  const again = await boot(server.origin); await again.login(); await again.call('current');
+  const back = await again.call('tree', { treeKey: key });
+  assert.deepEqual([back.moments[0].comments, back.moments[0].likes, back.moments[0].liked], [2, 2, true]);
+
+  // 댓글 지우기: 남의 댓글은 5 에서 지울 수 없고(403), 내 댓글은 지워진다(로그아웃 상태는 401).
+  await assert.rejects(guest.call('uncomment', { id: posted.id }), /^Error: 401$/);
+  await assert.rejects(b41.call('uncomment', { id: posted.id }), /^Error: 403$/);
+  assert.equal(await a.call('uncomment', { id: posted.id }), true);
+  assert.deepEqual((await a.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' })).map((r) => r.text), ['4.1 에서 남긴 댓글']);
+
+  // 팔로우 끄기 → 목록에서 빠지고, 새 접속에도 빈 목록이다.
+  assert.deepEqual(await a.call('follow', { who: 'tester_b', on: false }), []);
+  const aAfter = await boot(server.origin); await aAfter.login(); await aAfter.call('current');
+  assert.deepEqual(await aAfter.call('follows'), []);
 });

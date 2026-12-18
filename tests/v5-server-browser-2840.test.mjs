@@ -89,3 +89,80 @@ test('#2840 2 연결 화면: 둘러보기에는 서버가 준 공개 순간만 �
   assert.deepEqual(browsed.trees.map((x) => x.key), [SHARE]);
   assert.deepEqual(errors, []);
 });
+
+// #2840 2-2 반응 연결: 화면의 기존 자리(마음·댓글 단추, 흐르는 댓글, 팔로우한 러비)가 4.1 서버와 오간다.
+test('#2840 반응 연결 화면: 마음·댓글이 4.1 과 오가고 팔로우 목록이 새로고침 뒤에도 화면에 남는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { p, errors, go } = await page(browser, server.origin);
+  await go('/v5/');
+  await p.waitForFunction(() => typeof Store === 'object' && account.server() === true, null, { timeout: 20000 });
+  await p.evaluate(() => LT.login());
+  await p.locator('#join [data-who]').first().click();
+  await p.waitForURL(/\/v5\/$/);
+  await p.waitForFunction(() => Store.nick === 'tester_a', null, { timeout: 20000 });
+
+  // 5 에서 트리를 저장하고 4.1 처럼 공개한다(공개 주소가 있어야 순간 반응이 오간다).
+  const saved = await p.evaluate(() => account.save({ name: '반응 트리', skin: 'mind', moments: [
+    { momentKey: 'react-moment-0001', id: 'dQw4w9WgXcQ', start: 3, hit: 4, end: 9, whole: false, out: false, note: '반응하는 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }
+  ] }));
+  const shareId = 'share' + 'R'.repeat(20);
+  await server.publish({ subjectId: 'subject-a', treeId: saved.key, shareId });
+  const stats = async (cookie) => (await fetch(`${server.origin}/api/community/shares/${shareId}/moments/react-moment-0001`, { headers: cookie ? { cookie } : {} })).json();
+
+  await go('/v5/tree?t=' + saved.key);
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음' && !document.getElementById('seeLike').hidden, null, { timeout: 20000 });
+
+  // 마음 켜기 → 화면과 4.1 저장소가 함께 바뀐다.
+  await p.locator('#seeLike').click();
+  await p.waitForFunction(() => document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+  let stat = await stats('lt5test=subject-a');
+  assert.deepEqual([stat.hearts, stat.hearted], [1, true]);
+
+  // 댓글 달기 → 화면(흐르는 댓글·단추 숫자)과 4.1 댓글 목록에 남는다.
+  await p.locator('#sayText').fill('화면에서 단 댓글');
+  await p.locator('#say button.yes').click();
+  await p.waitForFunction(() => document.getElementById('seeTalk').textContent === '댓글 1', null, { timeout: 20000 });
+  const first41 = await (await fetch(`${server.origin}/api/community/shares/${shareId}/moments/react-moment-0001/comments`)).json();
+  assert.deepEqual(first41.comments.map((c) => c.body), ['화면에서 단 댓글']);
+
+  // 4.1 쪽에서 다른 사람이 댓글을 쓰고 마음을 누른다.
+  const post41 = await fetch(`${server.origin}/api/community/shares/${shareId}/moments/react-moment-0001/comments`, { method: 'POST', headers: { cookie: 'lt5test=subject-b', 'content-type': 'application/json', 'idempotency-key': 'browser-41-comment-1' }, body: JSON.stringify({ body: '4.1 에서 단 댓글' }) });
+  assert.equal(post41.status, 201);
+  const react41 = await fetch(`${server.origin}/api/community/shares/${shareId}/moments/react-moment-0001/reaction`, { method: 'PUT', headers: { cookie: 'lt5test=subject-b', 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'heart' }) });
+  assert.equal(react41.status, 200);
+
+  // 새로고침: 4.1 댓글·마음이 화면에 그대로 보인다.
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음 2' && document.getElementById('seeTalk').textContent === '댓글 2', null, { timeout: 20000 });
+  assert.equal(await p.locator('#seeLike').getAttribute('aria-pressed'), 'true');
+  await p.locator('#seeTalk').click();
+  await p.waitForFunction(() => { const panel = document.getElementById('sidePanel'); return !panel.hidden && panel.textContent.includes('화면에서 단 댓글') && panel.textContent.includes('4.1 에서 단 댓글'); }, null, { timeout: 20000 });
+
+  // 마음 끄기 → 화면과 4.1 숫자가 줄고, 새로고침 뒤에도 꺼진 상태다.
+  await p.locator('#seeLike').click();
+  await p.waitForFunction(() => document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
+  assert.equal((await stats('lt5test=subject-a')).hearts, 1);
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
+
+  // 팔로우: 4.1 팔로우 규칙(둘러보기 공개 트리)을 갖춘 B 를 팔로우하면 나의 공간에 보이고, 새로고침 뒤에도 남고, 끊으면 사라진다.
+  const bCookie = { cookie: 'lt5test=subject-b', 'content-type': 'application/json' };
+  const ws = await (await fetch(server.origin + '/api/workspace?features=bound-writes', { headers: bCookie })).json();
+  const stamp = '2026-12-18T00:00:00.000Z';
+  const bMoments = ['b-moment-0001', 'b-moment-0002'].map((id, i) => ({ id, parentId: i ? 'b-moment-0001' : null, title: '순간 ' + (i + 1), note: '', emotion: '', date: '2026-12-18', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', relation: '', links: [], createdAt: stamp, startSeconds: 1, endSeconds: 5 }));
+  const bTree = { id: crypto.randomUUID(), subject: 'B 트리', title: 'B 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments: bMoments };
+  assert.equal((await fetch(server.origin + '/api/workspace', { method: 'PUT', headers: bCookie, body: JSON.stringify({ state: { version: 1, trees: [bTree], prefs: {} }, expectedRevision: ws.revision, clientKey: 'seed-b-tree', expectedSubject: ws.subject }) })).status, 200);
+  await server.publish({ subjectId: 'subject-b', treeId: bTree.id, shareId: 'share' + 'B'.repeat(20) });
+  assert.deepEqual((await p.evaluate(() => account.follow('tester_b', true))).map((f) => f.who), ['tester_b']);
+  await go('/v5/space');
+  await p.waitForFunction(() => { const m = document.getElementById('mates'); return !m.hidden && m.textContent.includes('tester_b'); }, null, { timeout: 20000 });
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForFunction(() => { const m = document.getElementById('mates'); return !m.hidden && m.textContent.includes('tester_b'); }, null, { timeout: 20000 });
+  assert.deepEqual((await (await fetch(server.origin + '/api/community/me/follows', { headers: { cookie: 'lt5test=subject-a' } })).json()).items.map((row) => row.handle), ['tester_b']);
+  await p.locator('#mates .mate .off').first().click();
+  await p.waitForFunction(() => document.getElementById('mates').hidden, null, { timeout: 20000 });
+  assert.deepEqual((await (await fetch(server.origin + '/api/community/me/follows', { headers: { cookie: 'lt5test=subject-a' } })).json()).items, []);
+  assert.deepEqual(errors, []);
+});
