@@ -174,6 +174,48 @@ test('#2861 일반 창구 스트리밍: 창구가 다음 조각을 보내기 전
   assert.equal(context.user_hash, undefined, '사용자 표시값은 모델 자료에 싣지 않는다');
 });
 
+test('#2902 자유 질문 문맥: 일반 창구와 옛 길 요청 모두 트리의 순간 수·제목·태그를 싣는다', async () => {
+  const tree = {
+    id: 'source', title: '달빛 트리',
+    moments: Array.from({ length: 12 }, (_, i) => ({
+      id: 'src' + i, title: '무대 ' + (i + 1), emotion: '설렘',
+      keywords: i < 3 ? ['가수:에이', '노래:봄날'] : []
+    }))
+  };
+  const cards = [
+    { type: 'tree', shareId, title: tree.title, count: 12 },
+    ...tree.moments.map((m, i) => ({ type: 'moment', shareId, momentId: m.id, title: m.title, selected: i === 0, tags: m.keywords }))
+  ];
+  const wire = buildScreen({ screen: 'tree', cards });
+  const body = { question: '이 트리 순간 몇 개야?', ...wire };
+  const readPublicTree = async () => ({ tree });
+
+  const genericCalls = [];
+  const generic = await callHandler(
+    genericWindow({ pieces: ['{"text":"순간은 12개예요.","proposals":{},"next_action":null}'], calls: genericCalls }),
+    body, { readPublicTree }
+  );
+  assert.equal(generic.response.status, 200);
+  const genericContext = JSON.parse(genericCalls[0].body.messages[0].content);
+  assert.equal(genericContext.screen_context.screen, 'tree');
+  assert.equal(genericContext.screen_context.items[0].type, 'tree');
+  assert.equal(genericContext.screen_context.items[0].count, 12, '트리 항목에 공개 순간 수');
+  assert.equal(genericContext.screen_context.items.filter(i => i.type === 'moment').length, 12, '접힌 가지까지 공개 순간 전체');
+  assert.ok(genericContext.screen_context.items.some(i => i.title === '무대 12'));
+  assert.ok(genericContext.screen_context.items.some(i => i.type === 'moment' && i.tags.includes('가수:에이') && i.tags.includes('노래:봄날')));
+  assert.match(genericCalls[0].body.system, /트리 항목의 count는 공개된 순간 수/);
+
+  const legacyCalls = [];
+  const legacy = await callHandler(async (url, init) => {
+    legacyCalls.push({ url: String(url), body: JSON.parse(init.body) });
+    return new Response('event: delta\ndata: {"delta":"옛 길 답"}\n\nevent: complete\ndata: {"status":"ok"}\n\n',
+      { headers: { 'content-type': 'text/event-stream' } });
+  }, body, { readPublicTree, askGenericEnabled: false });
+  assert.equal(legacy.response.status, 200);
+  assert.equal(legacyCalls[0].url, B14_URL);
+  assert.deepEqual(legacyCalls[0].body.screen_context, genericContext.screen_context, '옛 길과 새 길이 같은 화면 문맥을 받는다');
+});
+
 test('#2861 일반 창구 스트리밍: 대기 말풍선에 창구가 끝나기 전에 받은 조각까지 보인다', async (t) => {
   const gates = [gate(), gate()];
   const calls = [];

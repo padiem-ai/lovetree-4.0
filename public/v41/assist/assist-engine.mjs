@@ -103,9 +103,17 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
         emit();
         return true;
       }
-      outcome = feature.id === 'tree_review' ? { status: 'nothing', data: outcome.data } : { status: 'unavailable' };
+      outcome = feature.id === 'tree_review' || feature.id === 'more_videos'
+        ? { status: 'nothing', data: outcome.data }
+        : { status: 'unavailable' };
     }
     store.update(pending.id, { ...done, text: noticeFor(outcome.status, feature, outcome.data), ...(AI_FAILURE_STATUSES.has(outcome.status) ? { retryFeature: featureId, retryLabel: 'assist.error.retry' } : {}) });
+    if (feature.id === 'more_videos' && outcome.status === 'nothing') {
+      const availability = registry.get('find')?.available?.(ctx);
+      if (availability?.ok && !availability.hidden) {
+        store.add({ role: 'assistant', kind: 'next-action', nextAction: { mode: 'find', scope: 'tree' }, labelKey: 'assist.more.findCta' });
+      }
+    }
     emit();
     return true;
   }

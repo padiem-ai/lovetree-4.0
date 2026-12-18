@@ -3,6 +3,7 @@ import { createCommunityApi } from '../community-api.mjs';
 import { parseTag } from '../tags.mjs';
 import { screenState } from '../assist-entry.mjs';
 import { displayTreeTitle } from '../tree-name.mjs';
+import { titleView } from '../book-usability.mjs';
 import { screenOf } from './assist-features.mjs';
 import { menuLabels, privateCard } from './screen-context.mjs';
 
@@ -96,6 +97,29 @@ function momentCard(ctx, treeId, id, title, selected, tags = []) {
   // 공개 제목인 경우에만 뽑는다. 비공개 순간은 자동 문맥에서 뺀다.
   if (!title || !m || privateCard(m) || ![m.title, m.mediaMetadata?.title].some(value => value?.trim() === title)) return null;
   return { type: 'moment', ...ownerRef(ctx, treeId), momentId: id, title, selected, tags };
+}
+
+// #2902: 트리 화면은 접힌 가지(+N개 묶음)와 화면에 태그를 그리지 않는 카드 때문에 DOM만 읽으면
+// 공개 순간과 태그가 빠진다. 트리의 공개 순간 전체를 제목·태그·수와 함께 읽는다(비공개 순간·트리는 뺀다).
+export function treeScreenCards(tree, ctx, picked = '') {
+  if (!tree || privateCard(tree)) return [];
+  const name = String(tree.title || tree.subject || '').trim();
+  const title = displayTreeTitle(name) || name;
+  const moments = (Array.isArray(tree.moments) ? tree.moments : [])
+    .filter(moment => moment && typeof moment.id === 'string' && moment.id && !privateCard(moment));
+  const cards = title ? [{ type: 'tree', ...ownerRef(ctx, tree.id), title, count: moments.length }] : [];
+  for (const moment of moments) {
+    const raw = typeof moment.title === 'string' ? moment.title.trim() : '';
+    const media = typeof moment.mediaMetadata?.title === 'string' ? moment.mediaMetadata.title.trim() : '';
+    const shown = titleView({ ...moment, note: moment.note ?? moment.memo }).main;
+    const momentTitle = [raw, media].find(value => value && value === shown) || raw || media;
+    if (!momentTitle) continue;
+    const tags = (Array.isArray(moment.keywords) ? moment.keywords : [])
+      .filter(tag => typeof tag === 'string' && tag.trim())
+      .map(tag => tag.trim());
+    cards.push({ type: 'moment', ...ownerRef(ctx, tree.id), momentId: moment.id, title: momentTitle, selected: moment.id === picked, tags });
+  }
+  return cards;
 }
 
 function home(doc, ctx) {
@@ -254,15 +278,9 @@ function openedTree(doc, ctx, screen) {
   const cards = [];
   const tree = screen === 'tree' || screen === 'board' || screen === 'book' ? ctx.treeOf?.(ctx.treeId) : null;
   const privateTree = !!tree && privateCard(tree);
-  if (screen === 'tree' && !privateTree) {
-    const title = text(doc.querySelector('.lt-toolbar-tree-name')) || text(doc.querySelector('.lt-toolbar-title'))
-      || text(win.parent.document.querySelector('#lt-visitor-caption > span'));
-    if (title && tree?.title && [tree.title, displayTreeTitle(tree.title)].includes(title)) {
-      cards.push({ type: 'tree', ...ownerRef(ctx, ctx.treeId), title });
-    }
-  }
   const spread = screen === 'book' ? bookSpread(doc, ctx, picked) : null;
-  if (spread) cards.push(...spread.cards);
+  if (screen === 'tree') cards.push(...treeScreenCards(tree, ctx, picked));
+  else if (spread) cards.push(...spread.cards);
   else if (!privateTree || screen !== 'board') for (const node of all(doc, cardSelector)) {
     if (!visible(node) || node.closest('[aria-hidden="true"], .flip-sheet, .filteredOut')) continue;
     const id = node.dataset.id || node.dataset.moment;

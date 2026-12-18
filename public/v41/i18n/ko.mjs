@@ -1920,6 +1920,7 @@ export default {
   'assist.more.apply': '골라서 담기',
   'assist.more.saved': '{count}개를 담았어요.',
   'assist.more.findHint': '원하는 영상이 없으면 말로 찾기로 직접 찾아보세요.',
+  'assist.more.findCta': '말로 찾아볼까요?',
   'assist.card.saveAll': '한 번에 저장',
   'assist.card.cancel': '취소',
   'assist.card.nothingChecked': '반영할 제안을 골라 주세요',

@@ -344,6 +344,16 @@ test('#2845 백업·되살리기 실패는 기존 알림 종류(feedback_new)와
   assert.equal(notify.enabled, true);
 });
 
+test('AI 일반 창구 시험 실패는 운영 알림 종류(feedback_new)와 고정 제목으로 보낸다', async () => {
+  assert.deepEqual(shapeOpsEvent('ai_generic_smoke_failed'), { kind: 'feedback_new', title: '[운영] AI 일반 창구 시험 실패' });
+  const { calls, fetchImpl } = recordingFetch();
+  const notify = createOpsNotifier({ env: ENV, fetchImpl, ...quiet });
+  assert.equal((await notify.notify({ kind: 'ai_generic_smoke_failed', audience: 'real', sourceId: 'ai-generic-smoke-20261219T000000Z' })).sent, true);
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    site: OPS_SITE, kind: 'feedback_new', audience: 'real', title: '[운영] AI 일반 창구 시험 실패', source_id: 'ai-generic-smoke-20261219T000000Z'
+  });
+});
+
 test('#2845 tools/ops-notify.mjs: .env 의 같은 이름표로 기존 알림 문에 한 줄 보내고 키를 찍지 않는다', async () => {
   const { execFile } = await import('node:child_process');
   const { promisify } = await import('node:util');
