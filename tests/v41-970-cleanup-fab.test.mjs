@@ -31,7 +31,9 @@ function otherTree() {
 }
 
 function sampleTree() {
-  let tree = createTree({ subject: '정리 시험', title: '정리 시험', note: '', emotion: '설렘', date: '2026-11-20', url: '' }, '2026-11-20T00:00:00Z');
+  // #2135 기준(기본 이름 inbox의 분류 이름 '모아둔 순간')을 그대로 지키기 위해 기본 이름 inbox로 둔다.
+  // 이름을 바꾼 inbox가 트리 고르기에서 바꾼 이름을 쓰는지는 #2879 시험이 맡는다.
+  let tree = createTree({ subject: '모아둔 순간', title: '모아둔 순간', note: '', emotion: '설렘', date: '2026-11-20', url: '' }, '2026-11-20T00:00:00Z');
   tree.moments[0].title = '첫 순간';
   tree = addMoment(tree, { title: '둘째 순간', note: '', emotion: '설렘', date: '2026-11-20', url: '' }, tree.moments[0].id, '2026-11-20T00:00:01Z');
   tree = addMoment(tree, { title: '셋째 순간', note: '', emotion: '설렘', date: '2026-11-20', url: '' }, tree.moments[1].id, '2026-11-20T00:00:02Z');
