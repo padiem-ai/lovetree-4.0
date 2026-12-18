@@ -1,0 +1,225 @@
+// #2903 말로 찾기: 일반 검색을 먼저/함께 쓰고, 제목·채널이 요청 낱말과 안 맞는 결과(창구가 지어낸 엉뚱한 영상)는 버린다.
+// 시간 상한(창구가 느려도 검색 결과로 빨리, 검색도 느리면 전체 상한 안에)과 10초 중간 안내 훅을 함께 본다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createAssistJsonHandler, FIND_PATH, findQueryTokens, findRelevanceScore, isRelevantFindItem,
+  mapSearchFindResults, buildFindSearchQuery, FIND_TOTAL_BUDGET_MS, FIND_SEARCH_BUDGET_MS, FIND_LANE_GRACE_MS
+} from '../server/ai-assist-json.js';
+import { findVideosBySpeech, FIND_SLOW_NOTICE_MS } from '../public/v41/ai-assist.mjs';
+
+const PRODUCT = 'lovetree-4-0';
+const SUBJECT = 'sub_find2903aa1';
+const JSON_URL = 'https://assist.example.invalid/v1/chat';
+const sleep = (ms) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); timer.unref?.(); });
+
+const SEARCH_IDS = Array.from({ length: 8 }, (_, i) => 'search0000' + (i + 1));
+const SEARCH_ITEMS = SEARCH_IDS.map((id, i) => ({
+  videoId: id,
+  url: `https://www.youtube.com/watch?v=${id}`,
+  title: `BTS 콘서트 직캠 ${i + 1} 4K Fancam | 방탄소년단 콘서트`,
+  channelTitle: i % 2 ? 'K-PLANET' : 'FAN CAM',
+  thumbnailUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+  durationSeconds: 200
+}));
+
+const OEMBED = {
+  costa000001: { title: 'COSTA RICA IN 4K 60fps HDR (ULTRA HD)', authorName: 'Jacob + Katie Schwarz' },
+  gangnam0001: { title: 'PSY - GANGNAM STYLE(강남스타일) M/V', authorName: 'officialpsy' },
+  lanehit0001: { title: "BTS CONCERT '2.0 + NORMAL' 4K Fancam 직캠 | 방탄소년단 콘서트", authorName: 'K-PLANET' },
+  lanehit0002: { title: "BTS 'Dynamite' Official MV", authorName: 'HYBE LABELS' },
+  search00005: { title: 'BTS 콘서트 직캠 5', authorName: 'FAN CAM' }
+};
+
+function fakeOembed() {
+  return { metadata: async (videoId) => { const meta = OEMBED[videoId]; if (!meta) throw new Error('not found'); return { ...meta, thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }; } };
+}
+
+function laneResults() {
+  return [
+    // 제목·채널은 전혀 다른데 why 만 그럴듯한 엉뚱한 결과 둘 — 반드시 버려야 한다.
+    { url: 'https://www.youtube.com/watch?v=costa000001', why: 'BTS 콘서트 공연 실황을 담은 직캠 영상입니다.' },
+    { url: 'https://www.youtube.com/watch?v=gangnam0001', why: 'BTS 콘서트 현장의 뜨거운 반응이 담긴 직캠입니다.' },
+    // 제목·채널이 요청 낱말과 맞는 결과 — 남긴다.
+    { url: 'https://www.youtube.com/watch?v=lanehit0001', why: 'BTS 콘서트 직캠이에요' },
+    // 'BTS' 한 낱말만 맞는 결과(strict) — 창구 결과에서는 버린다.
+    { url: 'https://www.youtube.com/watch?v=lanehit0002', why: 'BTS 콘서트 직캠이에요' }
+  ];
+}
+
+function makeWorld({
+  lane = { results: laneResults(), partial: false, delayMs: 0 },
+  search = { items: SEARCH_ITEMS, delayMs: 0 },
+  findTimeoutMs = 200, findTotalBudgetMs, findSearchBudgetMs, findLaneGraceMs,
+  logs = []
+} = {}) {
+  const state = { searches: [], payloads: [], laneAborted: false };
+  const fetchImpl = async (url, init) => {
+    const payload = JSON.parse(init?.body || '{}');
+    state.payloads.push(payload);
+    if (lane.delayMs) await sleep(lane.delayMs);
+    if (init?.signal?.aborted) { const err = new Error('aborted'); err.name = 'AbortError'; throw err; }
+    return {
+      ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () => JSON.stringify({ ok: true, results: lane.results, partial: lane.partial === true })
+    };
+  };
+  const youtubeClient = {
+    searchVideos: async (q) => {
+      state.searches.push(q);
+      if (search.delayMs) await sleep(search.delayMs);
+      if (search.throw) throw new Error('search failed');
+      return search.items;
+    }
+  };
+  const trees = [{ id: 'jt-own', title: 'BTS', moments: [
+    { id: 'fm1', title: '봄날 무대', keywords: ['노래:봄날'], date: '2019-06-01', createdOrder: 1, url: 'https://www.youtube.com/watch?v=exclude0001', mediaMetadata: { title: '봄날 직캠', channel: '직캠 채널' } }
+  ] }];
+  const handler = createAssistJsonHandler({
+    authenticate: async () => ({ productId: PRODUCT, subjectId: SUBJECT }), productId: PRODUCT,
+    assistUrl: JSON_URL, assistKey: '시험키', enabled: true, findEnabled: true, userHashSecret: '비밀',
+    fetchImpl, oembedClient: fakeOembed(), youtubeClient, loadTrees: async () => trees,
+    log: (record) => logs.push(record), findTimeoutMs,
+    ...(findTotalBudgetMs !== undefined ? { findTotalBudgetMs } : {}),
+    ...(findSearchBudgetMs !== undefined ? { findSearchBudgetMs } : {}),
+    ...(findLaneGraceMs !== undefined ? { findLaneGraceMs } : {})
+  });
+  return { state, logs, ask: (body) => handler({ path: FIND_PATH, method: 'POST', body: JSON.stringify(body) }) };
+}
+
+test('#2903 낱말 맞춤 단위: why 는 근거로 세지 않고 제목·채널만 본다(별칭 포함)', () => {
+  assert.deepEqual(findQueryTokens('BTS 콘서트 직캠'), ['bts', '콘서트', '직캠']);
+  assert.deepEqual(findQueryTokens('2019 콘서트에서 부른 봄날 직캠'), ['2019', '콘서트', '봄날', '직캠'], '조사·수식하는 말을 떼어 낸다');
+  assert.deepEqual(findQueryTokens('스트레이 키즈 무대 영상 찾아 줘'), ['스트레이', '키즈', '무대'], '부탁 말·영상은 맞춤 낱말에서 뺀다');
+
+  const junk = { title: 'COSTA RICA IN 4K 60fps HDR (ULTRA HD)', channel: 'Jacob + Katie Schwarz', why: 'BTS 콘서트 공연 실황을 담은 직캠 영상입니다.' };
+  const junk2 = { title: 'PSY - GANGNAM STYLE(강남스타일) M/V', channel: 'officialpsy', why: 'BTS 콘서트 현장의 뜨거운 반응이 담긴 직캠입니다.' };
+  assert.equal(findRelevanceScore('BTS 콘서트 직캠', junk), 0, 'why 에 BTS 콘서트 직캠이 있어도 제목·채널이 안 맞으면 0');
+  assert.equal(isRelevantFindItem('BTS 콘서트 직캠', junk), false);
+  assert.equal(isRelevantFindItem('BTS 콘서트 직캠', junk2), false);
+
+  const hit = { title: "BTS CONCERT '2.0 + NORMAL' 4K Fancam 직캠 | 방탄소년단 콘서트 WORLD TOUR", channel: 'K-PLANET' };
+  assert.equal(findRelevanceScore('BTS 콘서트 직캠', hit), 3, 'BTS·콘서트·직캠 모두 맞음(콘서트↔CONCERT, 직캠↔Fancam)');
+  assert.equal(isRelevantFindItem('BTS 콘서트 직캠', hit), true);
+  const fancam = { title: '260516 - Mic Drop - BTS - STANFORD D1 - 4K 직캠 FANCAM', channel: 'powdrrrpuff' };
+  assert.equal(isRelevantFindItem('BTS 콘서트 직캠', fancam), true, 'BTS·직캠 두 낱말이 맞으면 통과');
+
+  const spring = { title: '[BTS - Spring Day] Comeback Stage | M COUNTDOWN 170223 EP.512', channel: 'Mnet K-POP' };
+  assert.equal(isRelevantFindItem('BTS 봄날 무대 직캠', spring), true, '봄날↔Spring Day, 무대↔Stage 별칭으로 맞는다');
+  assert.equal(isRelevantFindItem('BTS 봄날 무대 직캠', { title: 'COSTA RICA IN 4K', channel: 'Jacob + Katie Schwarz' }), false);
+
+  // AI 창구 결과는 더 엄격하다: 낱말이 둘 이상이면 두 낱말 이상 맞아야 한다.
+  const artistOnly = { title: "BTS 'Dynamite' Official MV", channel: 'HYBE LABELS' };
+  assert.equal(isRelevantFindItem('BTS 콘서트 직캠', artistOnly), true, '일반 검색 결과는 한 낱말만 맞아도 통과');
+  assert.equal(isRelevantFindItem('BTS 콘서트 직캠', artistOnly, { strict: true }), false, '창구 결과는 BTS 한 낱말만으로 통과하지 못한다');
+  assert.equal(isRelevantFindItem('BTS 콘서트 직캠', hit, { strict: true }), true);
+});
+
+test('#2903 단위: 검색 결과 정리(제외·중복·안 맞는 것 버림)와 검색 문장 다듬기', () => {
+  const mapped = mapSearchFindResults([
+    ...SEARCH_ITEMS.slice(0, 3),
+    SEARCH_ITEMS[0],
+    { videoId: 'exclude0001', title: 'BTS 콘서트 직캠 이미 담음', channelTitle: 'FAN CAM' },
+    { videoId: 'costa000001', title: 'COSTA RICA IN 4K 60fps HDR (ULTRA HD)', channelTitle: 'Jacob + Katie Schwarz' },
+    { videoId: 'bad', title: 'BTS 콘서트 직캠', channelTitle: 'x' }
+  ], { excludeVideoIds: ['exclude0001'], query: 'BTS 콘서트 직캠' });
+  assert.deepEqual(mapped.items.map((item) => item.videoId), SEARCH_IDS.slice(0, 3));
+  assert.equal(mapped.items[0].why, '', '일반 검색 결과에는 지어낸 이유를 붙이지 않는다');
+  assert.equal(mapped.items[0].url, `https://www.youtube.com/watch?v=${SEARCH_IDS[0]}`);
+  assert.equal(mapped.items[0].channel, 'FAN CAM');
+  assert.equal(mapped.dropped, 4, '중복 1 + 이미 담음 1 + 안 맞는 것 1 + 잘못된 id 1');
+  assert.equal(buildFindSearchQuery({ query: '스트레이 키즈 무대 영상 찾아 줘' }), '스트레이 키즈 무대');
+  assert.equal(buildFindSearchQuery({ query: 'BTS 콘서트 직캠' }), 'BTS 콘서트 직캠');
+  assert.equal(buildFindSearchQuery({ query: 'BTS 콘서트 직캠 좀 찾아 주세요!' }), 'BTS 콘서트 직캠');
+  assert.equal(buildFindSearchQuery({ query: '', moment: { title: '봄날 무대' }, tree: { title: 'BTS' } }), '봄날 무대', '문장이 없으면 순간 제목을 검색한다');
+});
+
+test('#2903 말로 찾기: 일반 검색을 함께 쓰고 창구가 지어낸 엉뚱한 영상은 거른다', async () => {
+  const w = makeWorld();
+  const res = await w.ask({ query: 'BTS 콘서트 직캠', locale: 'ko' });
+  assert.equal(res.status, 200);
+  assert.deepEqual(w.state.searches, ['BTS 콘서트 직캠'], '같은 요청 낱말로 일반 검색을 함께 부른다');
+  assert.equal(w.state.payloads[0].mode, 'find');
+  const ids = res.body.items.map((item) => item.videoId);
+  assert.equal(ids.includes('costa000001'), false, '코스타리카 4K 영상은 안 낸다');
+  assert.equal(ids.includes('gangnam0001'), false, '강남스타일 MV 는 안 낸다');
+  assert.equal(ids.includes('lanehit0002'), false, 'BTS 한 낱말만 맞는 창구 결과도 뺀다');
+  assert.equal(ids[0], 'lanehit0001', '맞는 창구 결과는 why 와 함께 맨 앞');
+  assert.equal(res.body.items[0].why, 'BTS 콘서트 직캠이에요');
+  assert.equal(res.body.items[0].title, "BTS CONCERT '2.0 + NORMAL' 4K Fancam 직캠 | 방탄소년단 콘서트", '제목·채널은 oEmbed 실제 값');
+  assert.ok(ids.includes(SEARCH_IDS[0]), '일반 검색 결과가 함께 나온다');
+  assert.equal(res.body.items.length, 8, '최대 8개');
+  assert.ok(res.body.items.slice(1).every((item) => item.why === ''), '일반 검색 결과에는 why 가 없다');
+  assert.equal(res.body.partial, false);
+  assert.ok(res.body.dropped >= 2, '거른 개수를 센다');
+  assert.equal(w.logs.length, 1);
+  assert.equal(w.logs[0].result, 'ok');
+  assert.equal(JSON.stringify(w.logs).includes('BTS 콘서트'), false, '검색어는 기록에 남기지 않는다');
+});
+
+test('#2903 말로 찾기: 창구가 30초 넘게 느려도 일반 검색 결과로 빠르게 답한다(시간 상한)', async () => {
+  const w = makeWorld({
+    lane: { results: laneResults(), partial: false, delayMs: 5_000 },
+    search: { items: SEARCH_ITEMS, delayMs: 0 },
+    findTimeoutMs: 300, findLaneGraceMs: 40, findSearchBudgetMs: 200, findTotalBudgetMs: 600
+  });
+  const t0 = Date.now();
+  const res = await w.ask({ query: 'BTS 콘서트 직캠', locale: 'ko' });
+  const elapsed = Date.now() - t0;
+  assert.equal(res.status, 200);
+  assert.equal(res.body.items.length, 8);
+  assert.ok(res.body.items.every((item) => SEARCH_IDS.includes(item.videoId)), '창구를 기다리지 않고 검색 결과로 답한다');
+  assert.equal(res.body.partial, false);
+  assert.ok(elapsed < 300, `창구 지연(${elapsed}ms)이 아니라 검색+짧은 여유 안에 답해야 한다`);
+  assert.equal(FIND_LANE_GRACE_MS <= 2_000, true, '창구 여유 기본값은 2초 이하');
+  assert.equal(FIND_TOTAL_BUDGET_MS <= 10_000, true, '전체 상한 기본값은 10초 안');
+  assert.equal(FIND_SEARCH_BUDGET_MS <= FIND_TOTAL_BUDGET_MS, true);
+});
+
+test('#2903 말로 찾기: 검색도 창구도 느리면 전체 상한 안에 끝난다(무한 대기 없음)', async () => {
+  const slow = makeWorld({
+    lane: { results: laneResults(), partial: false, delayMs: 5_000 },
+    search: { items: SEARCH_ITEMS, delayMs: 5_000 },
+    findTimeoutMs: 400, findLaneGraceMs: 30, findSearchBudgetMs: 60, findTotalBudgetMs: 150
+  });
+  const t0 = Date.now();
+  const res = await slow.ask({ query: 'BTS 콘서트 직캠', locale: 'ko' });
+  const elapsed = Date.now() - t0;
+  assert.equal(res.status, 503, '둘 다 답하지 못하면 예전처럼 찾을 수 없다고 알린다');
+  assert.equal(res.body.error.code, 'find_unavailable');
+  assert.ok(elapsed < 350, `전체 상한 안에 끝나야 한다(${elapsed}ms)`);
+
+  // 검색은 느린데 창구가 먼저 맞는 답을 주면 창구 결과로 답한다.
+  const laneFast = makeWorld({
+    lane: { results: [{ url: 'https://www.youtube.com/watch?v=lanehit0001', why: 'BTS 콘서트 직캠이에요' }], partial: false, delayMs: 0 },
+    search: { items: SEARCH_ITEMS, delayMs: 5_000 },
+    findTimeoutMs: 400, findLaneGraceMs: 30, findSearchBudgetMs: 60, findTotalBudgetMs: 300
+  });
+  const res2 = await laneFast.ask({ query: 'BTS 콘서트 직캠', locale: 'ko' });
+  assert.equal(res2.status, 200);
+  assert.deepEqual(res2.body.items.map((item) => item.videoId), ['lanehit0001']);
+
+  // 검색이 실패해도 창구가 답하면 창구 결과를 거른다.
+  const laneOnly = makeWorld({
+    lane: { results: laneResults(), partial: false, delayMs: 0 },
+    search: { items: [], delayMs: 0, throw: true },
+    findTimeoutMs: 200, findLaneGraceMs: 30, findSearchBudgetMs: 60, findTotalBudgetMs: 300
+  });
+  const res3 = await laneOnly.ask({ query: 'BTS 콘서트 직캠', locale: 'ko' });
+  assert.equal(res3.status, 200);
+  assert.deepEqual(res3.body.items.map((item) => item.videoId), ['lanehit0001'], '검색이 없어도 엉뚱한 창구 결과는 거른다');
+});
+
+test('#2903 말로 찾기 화면: 10초를 넘기면 onSlow 로 중간 안내를 한 번 부른다', async () => {
+  assert.equal(FIND_SLOW_NOTICE_MS, 10_000);
+  let slowCalls = 0;
+  const delayedFetch = async () => { await new Promise((resolve) => setTimeout(resolve, 80)); return { ok: true, status: 200, json: async () => ({ items: [], partial: false }) }; };
+  const answer = await findVideosBySpeech({ query: 'BTS 콘서트 직캠' }, { fetchImpl: delayedFetch, slowAfterMs: 20, onSlow: () => { slowCalls += 1; } });
+  assert.equal(answer.ok, true);
+  assert.equal(slowCalls, 1, '기다리는 동안 한 번만 안내한다');
+
+  let fastCalls = 0;
+  await findVideosBySpeech({ query: 'BTS 콘서트 직캠' }, { fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ items: [], partial: false }) }), slowAfterMs: 50, onSlow: () => { fastCalls += 1; } });
+  await new Promise((resolve) => setTimeout(resolve, 70)); // 반드시 참조된 타이머로 기다린다(단독 실행·전체 실행 모두)
+  assert.equal(fastCalls, 0, '빨리 끝나면 안내하지 않는다');
+});

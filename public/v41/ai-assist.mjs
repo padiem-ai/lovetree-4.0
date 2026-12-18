@@ -34,7 +34,9 @@ function cleanFindItem(raw) {
 
 // #2685: 서버 find 예산(30초)+결과 확인 여유. 기한을 넘기면 timeout 안내로 끝낸다(무한 대기·빈칸 방지).
 export const FIND_CLIENT_TIMEOUT_MS = 75_000;
-export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) => globalThis.fetch(...args), signal = null, timeoutMs = FIND_CLIENT_TIMEOUT_MS } = {}) {
+// #2903: 말로 찾기가 10초를 넘기면 화면이 중간 안내를 바꿀 수 있게 onSlow를 한 번 부른다.
+export const FIND_SLOW_NOTICE_MS = 10_000;
+export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) => globalThis.fetch(...args), signal = null, timeoutMs = FIND_CLIENT_TIMEOUT_MS, onSlow = null, slowAfterMs = FIND_SLOW_NOTICE_MS } = {}) {
   // #2368 2단계: 이 순간의 영상과 1단계 카드처럼 '빼 줘' 영상 id는 서버가 받는 이름 그대로 exclude_video_ids로 보낸다.
   const exclude = [...new Set((Array.isArray(payload.exclude_video_ids) ? payload.exclude_video_ids : [])
     .filter(id => typeof id === 'string' && VIDEO_ID_RE.test(id)))].slice(0, 50);
@@ -53,6 +55,11 @@ export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) =
     else signal.addEventListener?.('abort', abortFromCaller, { once: true });
   }
   const timer = Number.isFinite(timeoutMs) && timeoutMs > 0 ? setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs) : null;
+  // #2903: 응답을 기다리는 동안 10초가 지나면 한 번만 알린다(화면은 '찾는 중…' → 조금 더 걸린다는 안내).
+  let slowNotified = false;
+  const slowTimer = typeof onSlow === 'function' && Number.isFinite(slowAfterMs) && slowAfterMs > 0
+    ? setTimeout(() => { if (!slowNotified) { slowNotified = true; try { onSlow(); } catch { /* 안내 실패가 찾기를 막지 않는다 */ } } }, slowAfterMs)
+    : null;
   let res;
   try {
     res = await fetchImpl('/api/ai-assist/find', {
@@ -66,6 +73,7 @@ export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) =
     return { ok: false, reason: timedOut ? 'timeout' : signal?.aborted || controller.signal.aborted ? 'cancelled' : 'unavailable', items: [] };
   } finally {
     if (timer) clearTimeout(timer);
+    if (slowTimer) clearTimeout(slowTimer);
     signal?.removeEventListener?.('abort', abortFromCaller);
   }
   let data = null;

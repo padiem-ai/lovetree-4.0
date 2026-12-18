@@ -122,7 +122,7 @@ export function createYoutubeSearch(deps = {}) {
     const locale = String(doc.documentElement?.lang || '').toLowerCase().startsWith('en') ? 'en' : 'ko';
     let answer;
     try {
-      answer = await findVideosBySpeech({ query, locale, tree_id: findCtx.tree_id }, { fetchImpl });
+      answer = await findVideosBySpeech({ query, locale, tree_id: findCtx.tree_id }, { fetchImpl, onSlow: () => { if (my === findToken) setFindStatus(t('assist.find.stillSearching')); } });
     } finally {
       if (my === findToken && findButton) findButton.disabled = false;
     }

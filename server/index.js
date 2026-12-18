@@ -526,6 +526,8 @@ const aiAssistJsonHandler = createAssistJsonHandler({
   genericKey: LT_ASSIST_JSON_GENERIC_KEY,
   genericReasoningEffort: LT_ASSIST_JSON_GENERIC_REASONING_EFFORT,
   genericFirstContentMs: LT_ASSIST_JSON_GENERIC_FIRST_CONTENT_MS,
+  // #2903: 말로 찾기에 일반 검색(YouTube Data)을 함께 쓴다 — 공용 클라이언트 하나를 그대로 받는다.
+  youtubeClient: youtubeDataClient,
   oembedClient: youtubeOembedClient,
   loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
   userHashSecret: LOVETREE_PROXY_SECRET,
