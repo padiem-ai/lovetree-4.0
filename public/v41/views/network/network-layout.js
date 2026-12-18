@@ -18,6 +18,17 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   덮는 도구를 확실히 비키는 쪽(올림)으로 1px 단위에 맞춰, 재는 시점이 달라도 같은 상자·같은 그림이 나오게 한다.
   소수점 잡음(176.0000000001)을 177로 올리지 않도록 아주 작은 여유를 둔다. */
   const wholePx = v => Math.ceil(v - 1e-6);
+  /* #2290 후속: 셸의 ＋ 단추가 지도 아래쪽을 덮지 않게, 셸이 넘긴 --lt-fab-end-space만큼 아래를 비운다(직접 연 화면에서는 0).
+     값은 calc() 문자열로 오므로 실제 높이로 재어 읽는다. #2888: 안내 판 자리 계산도 같은 값을 쓴다. */
+  function fabReserveHeight() {
+    if (bounds.vh < 600) return 0;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;height:var(--lt-fab-end-space,0px)';
+    document.documentElement.appendChild(probe);
+    const h = probe.offsetHeight;
+    probe.remove();
+    return wholePx(h);
+  }
   function measureInsets() {
     const box = el => {
       if (!el) return null;
@@ -80,21 +91,15 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     // #1249: 한 줄 도구로 줄어든 아래 여백을 보완해 지도 중심이 화면 아래로 쏠리지 않게 한다.
     // 짧은 화면에서도 실제 조작 줄과 겹치지 않는 범위에서만 배치 영역을 조정한다.
     const balance = state.mobile ? wholePx(Math.min(topInset - bounds.vh * .16, bounds.vh - topInset - 152)) : 0;
-    /* #2290 후속: 셸의 ＋ 단추가 지도 아래쪽을 덮지 않게, 셸이 넘긴 --lt-fab-end-space만큼 아래를 비운다(직접 연 화면에서는 0).
-       값은 calc() 문자열로 오므로 실제 높이로 재어 읽는다. */
-    const fabReserve = bounds.vh >= 600 ? (() => {
-      const probe = document.createElement('div');
-      probe.style.cssText = 'position:absolute;visibility:hidden;height:var(--lt-fab-end-space,0px)';
-      document.documentElement.appendChild(probe);
-      const h = probe.offsetHeight;
-      probe.remove();
-      return wholePx(h);
-    })() : 0;
+    const fabReserve = fabReserveHeight();
     return {
       top: topInset,
       left: wholePx(left ? left.right : 0),
       right: wholePx(Math.max(right ? bounds.vw - right.left : 0, detailLeft == null ? 0 : bounds.vw - detailLeft, infoLeft == null ? 0 : bounds.vw - infoLeft)),
-      bottom: wholePx(Math.max(bottomInset, balance) + fabReserve)
+      /* #2888: ＋ 단추 자리(fabReserve)는 아래에서 이미 비워야 하는 거리다 — 아래 띠·중심 보정(balance)에 더하지 않고
+         셋 중 가장 큰 값만큼 비운다. 더하던 때는 390 세로 화면에서 216px이 겹쳐 더해져 지도 상자 높이가 70px로 주저앉았고,
+         그 안에 맞춘 첫 화면 점들이 가운데에 작게 뭉쳤다. 넓은 화면은 fabReserve가 0이라 값이 같다. */
+      bottom: wholePx(Math.max(bottomInset, balance, fabReserve))
     };
   }
   function layoutNetwork() {
@@ -177,7 +182,23 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     const pts = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.x) && Number.isFinite(n.y)).map(n => ({ x: n.x * state.scale + state.tx, y: n.y * state.scale + state.ty, r: 8 }));
     const labelRects = (() => { try { return (typeof renderer !== 'undefined' ? (renderer.labels?.() || []) : []).map(l => l?.rect).filter(Boolean); } catch { return []; } })();
     const lineTop = pts.length ? Math.min(...pts.map(p => p.y)) : bounds.BOX.y + bounds.BOX.h / 2;
-    const candidates = [Math.round(lineTop - 56 - panelH), Math.min(bounds.BOX.y + bounds.BOX.h + 8, bounds.vh - panelH)];
+    /* #2888: 상자가 제 높이를 찾자 아래 후보 자리가 셸의 ＋ 단추(아래 12px·높이 56px·오른쪽 14px)와 겹쳤다.
+       ＋ 단추와 아래 띠를 피해 견주고, 겹치면 ＋ 단추 아래 빈자리를 한 번 더 본다. */
+    const fabReserve = fabReserveHeight();
+    const fabRect = fabReserve > 0 ? { l: bounds.vw - 70, t: bounds.vh - fabReserve, r: bounds.vw - 14, b: bounds.vh - fabReserve + 56 } : null;
+    const ribbonEl = document.querySelector('.mobile-ribbon');
+    const ribbonRect = (() => {
+      if (!ribbonEl) return null;
+      const cs = getComputedStyle(ribbonEl);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || ribbonEl.hidden) return null;
+      const r = ribbonEl.getBoundingClientRect();
+      return r.width > 1 && r.height > 1 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null;
+    })();
+    const candidates = [
+      Math.round(lineTop - 56 - panelH),
+      Math.min(bounds.BOX.y + bounds.BOX.h + 8, bounds.vh - panelH),
+      fabRect ? Math.min(fabRect.b + 8, bounds.vh - panelH) : bounds.vh - panelH
+    ];
     /* 판 상자는 바꾼 위치 변수를 바로 읽으면 옛 자리로 읽히는 경우가 있어 계산으로 잰다. */
     const mainRect = document.getElementById('mapMain')?.getBoundingClientRect();
     const panelW = el.offsetWidth || Math.min(360, Math.max(0, bounds.vw - 40));
@@ -193,7 +214,9 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
         return Math.hypot(p.x - x, p.y - y) < p.r;
       });
       const hitLabel = labelRects.some(r => rect.l < r.r && rect.r > r.l && rect.t < r.b && rect.b > r.t);
-      const hit = hitDot || hitLabel;
+      const hitFab = !!fabRect && rect.l < fabRect.r && rect.r > fabRect.l && rect.t < fabRect.b && rect.b > fabRect.t;
+      const hitRibbon = !!ribbonRect && rect.l < ribbonRect.r && rect.r > ribbonRect.l && rect.t < ribbonRect.b && rect.b > ribbonRect.t;
+      const hit = hitDot || hitLabel || hitFab || hitRibbon;
       if (!hit) { placed = true; break; }
     }
     el.hidden = !placed;
@@ -544,8 +567,10 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     paintViewButtons();
     paintHero();
     paintLegend();
-    paintTagEmpty();
+    /* #2888: 아래 띠를 먼저 정리한다 — 뒤에 정리하면 묶음 보기로 바꿀 때 옛 띠를 안내 판 자리로 보고 판을 접어
+       보기 전환 안내 띠를 띄우게 된다(띠가 판을 덮는다). */
     setupMobileRibbon();
+    paintTagEmpty();
     scheduleDraw();
     // #2290 후속: 안내 판이 떠 있으면 보기 전환 안내 띠를 띄우지 않는다(판 문구가 같은 안내를 하고, 띠가 판 글자를 덮는다).
     if (v !== 'tag' || $('tagEmpty')?.hidden !== false)

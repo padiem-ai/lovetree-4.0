@@ -483,6 +483,31 @@ function createLT56Connect({ $, state, canvas, byId, hitTest, edgeAt, dotRadius,
       if (cost === 0) break;
     }
     ui.dock.dataset.slot = best ? best.slot : 'bottom';
+    // #2888: 점들이 지도 상자의 제 높이를 쓰게 되자 휴대폰에서 고른 자리(아래·위) 둘 다 점이나 썸네일을 덮는 수가 생겼다.
+    // 창이 뜬 채로 남는 동안에는 창 자리 바깥으로 지도를 조금 밀어, 어느 점이나 썸네일도 창 밑에 깔리지 않게 한다.
+    clearDockFor(ui.dock.dataset.slot);
+  }
+  // 고른 자리 반대쪽으로 지도를 밀어 모든 점·썸네일을 창 밖으로 낸다(휴대폰만 — 넓은 화면은 네 자리 중 빈 곳을 고른다).
+  function clearDockFor(slot) {
+    if (!state.mobile) return;
+    const r = ui.dock.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const gap = 8;
+    const rects = [];
+    for (const n of Object.values(byId)) {
+      if (n.kind !== 'moment' || !shouldDrawNode(n)) continue;
+      const p = w2s(n.x, n.y), rad = dotRadius(n) + 5;
+      rects.push({ t: p.y - rad, b: p.y + rad });
+    }
+    for (const q of thumbRects?.() || []) rects.push({ t: q.y - 4, b: q.y + q.h + 4 });
+    if (!rects.length) return;
+    if (slot === 'bottom') {
+      const bottom = Math.max(...rects.map(q => q.b));
+      if (bottom + gap > r.top) { state.ty -= bottom + gap - r.top; scheduleDraw(); }
+    } else if (slot === 'top') {
+      const top = Math.min(...rects.map(q => q.t));
+      if (top - gap < r.bottom) { state.ty += r.bottom + gap - top; scheduleDraw(); }
+    }
   }
   // 고른 두 점이 창 밑에 있으면 지도를 창 반대쪽으로 조금 민다(점은 지도 위에서 그대로, 화면 이동만).
   function freeNodes(ids) {
