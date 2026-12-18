@@ -3,6 +3,7 @@
 import { t } from '../i18n/index.mjs';
 import { displayTreeTitle } from '../tree-name.mjs';
 import { latestMomentId } from '../domain.mjs';
+import { treeSignals } from '../tags.mjs';
 
 export function createAssistRuntime(ctx) {
   let loading = null;
@@ -54,11 +55,16 @@ export function createAssistRuntime(ctx) {
       treeOf: (id) => trees.find((item) => item.id === id) || null,
       momentOf: (treeId, momentId) => trees.find((item) => item.id === treeId)?.moments?.find((moment) => moment.id === momentId) || null,
       // #2912: 첫 화면 문맥에는 내 트리 이름·순간 수만 싣는다(순간 제목·태그·메모는 넘기지 않는다). 공개 여부는 화면 문맥이 공개 목록과 대조한다.
-      myTrees: owned ? trees.map((item) => ({
-        id: item.id,
-        title: displayTreeTitle(item.title || item.subject || ''),
-        count: Array.isArray(item.moments) ? item.moments.length : (Number.isSafeInteger(item.momentCount) ? item.momentCount : 0)
-      })) : [],
+      // #2932: 공개된 트리에 한해 추천용 가수·태그·최근 요약을 덧붙인다(제목·메모·비공개 태그는 싣지 않는다).
+      myTrees: owned ? trees.map((item) => {
+        const moments = Array.isArray(item.moments) ? item.moments : [];
+        return {
+          id: item.id,
+          title: displayTreeTitle(item.title || item.subject || ''),
+          count: moments.length || (Number.isSafeInteger(item.momentCount) ? item.momentCount : 0),
+          signals: treeSignals(moments)
+        };
+      }) : [],
       // #2912: 첫 화면 도우미의 '트리 고르기' 단추 — 첫 화면의 서재(내 트리 고르기) 길을 그대로 누른다.
       openTreePicker: () => {
         try {

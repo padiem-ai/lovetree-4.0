@@ -1,5 +1,6 @@
 // #2709 자유 질문에만 쓰는 자료 형식. 공개 확인용 참조와 화면 안의 별칭을 분리한다.
-import { TAG_MAX_COUNT, TAG_MAX_LENGTH } from '../tags.mjs';
+import { TAG_MAX_COUNT, TAG_MAX_LENGTH, treeSignals } from '../tags.mjs';
+export { treeSignals };
 
 const MAX_ITEMS = 30;
 const MAX_TITLE = 80;
@@ -56,6 +57,23 @@ export function safeText(value) {
 }
 
 export const privateCard = card => card.private === true || card.visibility === 'private' || card.public === false || card.isPublic === false;
+
+function homeRecommendation(treeCards) {
+  const artists = [], tags = [], recent = [];
+  const add = (list, value) => {
+    if (typeof value === 'string' && value && !list.includes(value)) list.push(value);
+  };
+  for (const card of treeCards) {
+    const signals = card?.signals;
+    if (!signals || typeof signals !== 'object') continue;
+    for (const artist of Array.isArray(signals.artists) ? signals.artists : []) add(artists, artist);
+    for (const tag of Array.isArray(signals.tags) ? signals.tags : []) add(tags, tag);
+    for (const item of Array.isArray(signals.recent) ? signals.recent : []) {
+      if (item && typeof item === 'object' && !recent.some(old => JSON.stringify(old) === JSON.stringify(item))) recent.push(item);
+    }
+  }
+  return { artists: artists.slice(0, 5), tags: tags.slice(0, 8), recent: recent.slice(0, 3) };
+}
 
 // #2902: 트리 화면 순간 제목은 제목 안의 @무대이름·사이트 이름을 살리되 실제 주소·이메일·전화번호·계정 표기만 거른다.
 // (safeText를 그대로 쓰면 '@인기가요'나 'youtube.com에서 간직한 순간' 제목이 통째로 빠져 순간 수가 달라졌다.)
@@ -125,6 +143,8 @@ export function buildScreen(shot, shares) {
   const permitted = shot.needsShares ? new Set(shares?.values()) : null;
   const refs = [], seen = new Set();
   const counts = { entry: 0, section: 0, tree: 0, moment: 0 };
+  const homeTrees = [];
+  let homeEntryCount = 0;
   for (const card of shot.cards) {
     if (!types.includes(card?.type) || card.visible === false || privateCard(card)) continue;
     const ref = reference(card, shares, screen);
@@ -135,14 +155,18 @@ export function buildScreen(shot, shares) {
     seen.add(key);
     const id = prefixes[card.type] + ++counts[card.type];
     refs.push({ id, ...ref });
+    const published = screen === 'home' && card.type === 'tree' &&
+      (card.published === true || (shares instanceof Map && typeof card.treeId === 'string' && shares.has(card.treeId)));
+    if (screen === 'home') {
+      if (card.type === 'entry') homeEntryCount += 1;
+      if (card.type === 'tree') homeTrees.push({ card, published });
+    }
     if (card.selected && !context.selected_id) context.selected_id = id;
     if (context.items.length === MAX_ITEMS) {
       context.truncated = true;
       if (context.selected_id !== id) continue;
       context.items.pop();
     }
-    const published = screen === 'home' && card.type === 'tree' &&
-      (card.published === true || (shares instanceof Map && typeof card.treeId === 'string' && shares.has(card.treeId)));
     context.items.push(summary(card, id, title, context, published));
     if (screen === 'moment' || screen === 'settings') break;
   }
@@ -151,6 +175,20 @@ export function buildScreen(shot, shares) {
   const declaredTotal = refs.length && Number.isSafeInteger(shot.total) && shot.total >= refs.length ? Math.min(shot.total, 1_000_000) : refs.length;
   context.total = declaredTotal;
   if (context.total > context.items.length) context.truncated = true;
+  if (screen === 'home') {
+    // #2932: 합계를 문맥에 직접 싣는다. total은 메뉴 입구(entry)와 트리 항목을 합친 수라 트리 수로 쓰지 않는다.
+    const treeCount = homeTrees.length;
+    const momentCount = homeTrees.reduce((sum, { card }) => sum + (Number.isSafeInteger(card.count) && card.count >= 0 ? card.count : 0), 0);
+    const publicTreeCount = homeTrees.filter(({ published }) => published).length;
+    const publicTrees = homeTrees.filter(({ published }) => published).map(({ card }) => ({ ...card, published: true }));
+    context.totalScope = 'entry_and_tree_items';
+    context.entryCount = homeEntryCount;
+    context.treeCount = treeCount;
+    context.momentCount = momentCount;
+    context.publicTreeCount = publicTreeCount;
+    context.totals = { treeCount, momentCount, publicTreeCount };
+    context.recommendation = homeRecommendation(publicTrees);
+  }
   if ((screen === 'book' || screen === 'board') && viewFitsTotal(view, context.total)) context.view = view;
   const wire = { screen_context: context, screen_refs: refs };
   // #2794: 창 안 화면이 직접 적은 글(순간 추가: 주소·제목·시작·길이·이어짐 / 번역: 원문)은 서버가 다시 검사해 item으로 보낸다.

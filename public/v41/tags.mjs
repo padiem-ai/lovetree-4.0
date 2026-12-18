@@ -766,3 +766,50 @@ export function suggestForMoments(moments) {
   }
   return out;
 }
+
+// #2932: 첫 화면 추천에 쓸 가수·태그·최근 담은 것 요약. 순간 제목·메모·비공개 순간은 담지 않는다.
+function signalTag(raw) {
+  const tag = cleanText(raw);
+  if (!tag) return '';
+  const probe = tag.normalize('NFKC').replace(/\s+/g, ' ');
+  if (/@|:\/\/|\/\/|(?:https?|mailto|tel|data|file):|(?:[\p{L}\d-]+\.)+[a-z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b/iu.test(probe)) return '';
+  if (/[\p{L}\d._%+-]+@[\p{L}\d-]+\.[a-z]{2,}\b/iu.test(probe)) return '';
+  if (/(?:계정|이메일|아이디|email|account)\s*[:=]|\b\d{2,3}[- ]\d{3,4}[- ]\d{4}\b/iu.test(probe)) return '';
+  return tag;
+}
+export function treeSignals(moments) {
+  const isPrivate = (card) => card?.private === true || card?.visibility === 'private' || card?.public === false || card?.isPublic === false;
+  const list = (Array.isArray(moments) ? moments : []).filter((moment) => moment && typeof moment === 'object' && !isPrivate(moment));
+  const counts = new Map();
+  const artists = new Map();
+  for (const moment of list) {
+    for (const raw of Array.isArray(moment.keywords) ? moment.keywords : []) {
+      if (typeof raw !== 'string') continue;
+      const tag = signalTag(raw);
+      if (!tag) continue;
+      counts.set(tag, (counts.get(tag) || 0) + 1);
+      const parsed = parseTag(tag);
+      if (parsed?.kindId === 'artist' && parsed.value) artists.set(parsed.value, (artists.get(parsed.value) || 0) + 1);
+    }
+  }
+  const top = (map, limit) => [...map.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit).map(([value]) => value);
+  const sorted = [...list].sort((a, b) => {
+    const ta = String(a.createdAt || a.date || '');
+    const tb = String(b.createdAt || b.date || '');
+    return ta.localeCompare(tb) || (Number(a.createdOrder) || 0) - (Number(b.createdOrder) || 0);
+  });
+  const recent = sorted.slice(-3).reverse().map((moment) => {
+    const tags = [];
+    for (const raw of Array.isArray(moment.keywords) ? moment.keywords : []) {
+      if (typeof raw !== 'string') continue;
+      const tag = signalTag(raw);
+      if (tag && !tags.includes(tag)) tags.push(tag);
+    }
+    const emotion = typeof moment.emotion === 'string' ? signalTag(moment.emotion) : '';
+    const date = typeof moment.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(moment.date) ? moment.date : '';
+    return { ...(tags.length ? { tags: tags.slice(0, 3) } : {}), ...(emotion ? { emotion } : {}), ...(date ? { date } : {}) };
+  }).filter((item) => Object.keys(item).length);
+  return { artists: top(artists, 5), tags: top(counts, 8), recent };
+}
