@@ -970,30 +970,70 @@ export function createAssistJsonHandler({
         const budget = Math.max(1, Number.isFinite(findTotalBudgetMs) ? findTotalBudgetMs : FIND_TOTAL_BUDGET_MS);
         const searchBudget = Math.max(0, Math.min(Number.isFinite(findSearchBudgetMs) ? findSearchBudgetMs : FIND_SEARCH_BUDGET_MS, budget));
         const grace = Math.max(0, Number.isFinite(findLaneGraceMs) ? findLaneGraceMs : FIND_LANE_GRACE_MS);
+        const deadline = started + budget;
+        const remaining = () => Math.max(0, deadline - now());
 
-        const searchOutcome = await settleWithin(searchPromise, searchBudget);
-        const searchMs = now() - started;
+        let searchSettled = false;
+        let searchOk = false;
+        let searchFailed = false;
+        let searchTimedOut = false;
+        let searchMs = 0;
         let searchItems = [];
         let searchDropped = 0;
-        let searchOk = false;
-        let searchTimedOut = false;
-        if (searchOutcome && !searchOutcome.timedOut && searchOutcome.value && searchOutcome.value.kind === 'ok') {
-          searchOk = true;
-          const mapped = mapSearchFindResults(searchOutcome.value.items, { excludeVideoIds, query });
-          searchItems = mapped.items;
-          searchDropped = mapped.dropped;
-        } else if (searchOutcome && searchOutcome.timedOut) {
-          searchTimedOut = true;
-        }
-
-        const elapsed = now() - started;
-        const laneWait = searchItems.length ? Math.min(grace, Math.max(0, budget - elapsed)) : Math.max(0, budget - elapsed);
-        const laneOutcome = await settleWithin(lanePromise, laneWait);
+        const takeSearch = (outcome) => {
+          searchSettled = true;
+          searchTimedOut = false;
+          searchMs = now() - started;
+          if (outcome && outcome.kind === 'ok') {
+            searchOk = true;
+            const mapped = mapSearchFindResults(outcome.items, { excludeVideoIds, query });
+            searchItems = mapped.items;
+            searchDropped = mapped.dropped;
+          } else {
+            searchFailed = true;
+          }
+        };
+        let laneSettled = false;
+        let laneTimedOut = false;
         let laneAnswer = null;
         let laneError = null;
-        if (laneOutcome && !laneOutcome.timedOut && laneOutcome.value) {
-          if (laneOutcome.value.kind === 'ok') laneAnswer = laneOutcome.value.value;
-          else laneError = laneOutcome.value.error;
+        const takeLane = (outcome) => {
+          laneSettled = true;
+          if (!outcome) return;
+          if (outcome.kind === 'ok') laneAnswer = outcome.value;
+          else laneError = outcome.error;
+        };
+        const waitLane = async (ms) => {
+          if (laneSettled) return;
+          const outcome = await settleWithin(lanePromise, Math.max(0, ms));
+          if (outcome && outcome.timedOut) laneTimedOut = true;
+          else takeLane(outcome?.value);
+        };
+
+        const initial = await settleWithin(searchPromise, Math.min(searchBudget, remaining()));
+        if (initial && initial.timedOut) searchTimedOut = true;
+        else takeSearch(initial?.value);
+        if (searchItems.length) {
+          // 검색 결과가 이미 있으면 창구는 짧게만 더 기다린다.
+          await waitLane(Math.min(grace, remaining()));
+        } else if (searchSettled) {
+          await waitLane(remaining());
+        } else {
+          // #2923: 일반 검색이 searchBudget 안에 끝나지 않았을 때 검색을 버리지 않는다.
+          // 창구와 검색 가운데 먼저 답하는 쪽을 전체 상한 안에서 기다린다.
+          const raced = await settleWithin(Promise.race([
+            searchPromise.then((outcome) => ({ via: 'search', outcome })),
+            lanePromise.then((outcome) => ({ via: 'lane', outcome }))
+          ]), remaining());
+          if (!raced || raced.timedOut) {
+            searchTimedOut = true;
+            laneTimedOut = !laneSettled;
+          } else if (raced.value.via === 'search') {
+            takeSearch(raced.value.outcome);
+            if (!searchItems.length) await waitLane(remaining());
+          } else {
+            takeLane(raced.value.outcome);
+          }
         }
         let laneItems = [];
         let laneDropped = 0;
@@ -1010,20 +1050,32 @@ export function createAssistJsonHandler({
             if (laneItems.length >= FIND_MAX_RESULTS) break;
           }
         }
+        // #2923: 창구가 빈 결과·안 맞는 결과만 냈고 검색이 아직 오는 중이면, 남은 상한까지 일반 검색을 기다린다.
+        if (!searchSettled && !searchItems.length && !laneItems.length) {
+          const late = await settleWithin(searchPromise, remaining());
+          if (late && late.timedOut) searchTimedOut = true;
+          else takeSearch(late?.value);
+        }
+        if (laneItems.length && searchItems.length) {
+          const laneIds = new Set(laneItems.map((item) => item.videoId));
+          const filtered = searchItems.filter((item) => !laneIds.has(item.videoId));
+          searchDropped += searchItems.length - filtered.length;
+          searchItems = filtered;
+        }
         const merged = [...laneItems, ...searchItems].slice(0, FIND_MAX_RESULTS);
         const dropped = searchDropped + laneDropped;
-        if (!laneUsed && !searchOk) {
-          // 검색도 창구도 답하지 못했다 — 예전과 같은 오류(400·503)로 알린다.
+        if (merged.length === 0 && !searchOk) {
+          // 검색도 창구도 쓸 만한 결과를 내지 못했다 — 예전과 같은 오류(400·503)로 알린다.
           const error = laneError || new LaneError('find_unavailable', 503);
           const code = error instanceof LaneError ? error.code : 'find_unavailable';
-          log({ lane, result: code, ms: now() - started, search: searchTimedOut ? 'timeout' : 'failed', lane: laneOutcome?.timedOut ? 'timeout' : 'failed' });
+          log({ lane, result: code, ms: now() - started, search: searchTimedOut ? 'timeout' : 'failed', lane: laneTimedOut ? 'timeout' : 'failed' });
           emit(metrics.failed);
           if (error instanceof LaneError) return reply(error.httpStatus, { error: { code, message: code === 'find_invalid_request' ? '찾을 내용을 확인해 주세요.' : '지금은 찾을 수 없어요. 주소를 붙여 넣어 주세요.' } });
           throw error;
         }
-        const partial = laneUsed ? laneAnswer.partial === true : (merged.length > 0 && merged.length < FIND_MAX_RESULTS);
+        const partial = (laneUsed && laneAnswer.partial === true) || ((!laneUsed || laneItems.length === 0) && merged.length > 0 && merged.length < FIND_MAX_RESULTS);
         emit(metrics.ok);
-        log({ lane, result: 'ok', ms: now() - started, results: merged.length, dropped, search: searchOk ? { ms: searchMs, results: searchItems.length } : (searchTimedOut ? 'timeout' : 'failed'), lane: laneUsed ? 'used' : 'skipped' });
+        log({ lane, result: 'ok', ms: now() - started, results: merged.length, dropped, search: searchOk ? { ms: searchMs, results: searchItems.length } : (searchTimedOut ? 'timeout' : (searchFailed ? 'failed' : 'pending')), lane: laneUsed ? 'used' : 'skipped' });
         return reply(200, { items: merged, partial, dropped });
       }
       // #2521 2단계 A: 스위치가 꺼져 있으면 트리도 읽지 않고 창구도 부르지 않는다(말로 찾기와 같은 방식).

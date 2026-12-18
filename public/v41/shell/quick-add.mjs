@@ -40,6 +40,7 @@ export function createQuickAdd(deps) {
   // 저장하거나 해제하는 일이 없다(하은 1회차 실측: 연속 담기 뒤 칩 두 번 누름 → 세 순간 모두 keywords []).
   // #638: 담을 트리(고른 트리 우선)와, 저장 뒤에 도착한 영상 제목을 채울 대상 한 개.
   let quickTreeId = '';
+  let lastQuickTreeId = '';
   let pendingTitleFill = null;
   let pendingSave = null;
   const inflightTitles = new Map();
@@ -293,18 +294,22 @@ export function createQuickAdd(deps) {
     const pref = deps.quickTargetPreference?.() || null;
     return pref?.mode === 'fixed' && pref.treeId ? String(pref.treeId) : '';
   }
-  // 처음 고르는 곳: 설정의 '늘 같은 트리' → 지난번 담은 곳 → 모아둔 순간(없으면 첫 담기 때 만들어진다).
+  // 처음 고르는 곳: 설정의 '늘 같은 트리' → 지난번 담은 곳 → 모아둔 순간 → 지금 보고 있는 트리 → 첫 트리.
   function resolveQuickTreeId(choices) {
     const starred = starredTreeId();
     if (starred && choices.some(tree => tree.id === starred)) return starred;
-    const last = readLastPlace(deps.placeStorage);
-    if (last && choices.some(tree => tree.id === last)) return last;
+    // #2924: 마지막으로 담은 트리를 기기 저장에서 읽고, 저장소가 막혔거나 비었으면 이번에 담은 트리를 기억한다.
+    const last = readLastPlace(deps.placeStorage) || lastQuickTreeId;
+    const lastValid = Boolean(last) && choices.some(tree => tree.id === last);
+    const current = String(deps.currentTreeId?.() || '');
+    const currentValid = Boolean(current) && choices.some(tree => tree.id === current);
+    if (lastValid && currentValid) return current;
+    if (lastValid) return last;
     // 모아둔 순간이 있으면 그곳(#2626 2 대표 결정). 아직 없으면 예전처럼 지금 트리(없으면 첫 트리)에 담고,
     // 트리가 하나도 없을 때만 모아둔 순간을 새로 만든다.
     const inbox = choices.find(tree => tree.inbox);
     if (inbox) return inbox.id;
-    const current = String(deps.currentTreeId?.() || '');
-    if (current && choices.some(tree => tree.id === current)) return current;
+    if (currentValid) return current;
     return choices[0]?.id || INBOX_PLACE;
   }
   function validPlace(id, choices = treeChoices()) {
@@ -837,7 +842,7 @@ export function createQuickAdd(deps) {
       && (parsed.kind === 'tiktok' || parsed.kind === 'vimeo' || (parsed.kind === 'youtube' && !!parsed.videoId))
       && !input.mediaMetadata?.title;
     // 지난번 담은 곳 — 다음에 열 때 이 칩이 골라져 있다(자세한 추가와 같은 칸).
-    if (result?.treeId) rememberPlace(result.treeId, deps.placeStorage);
+    if (result?.treeId) { lastQuickTreeId = String(result.treeId); rememberPlace(result.treeId, deps.placeStorage); }
     // apply는 기기에 먼저 반영한다. 서버가 같은 기록을 확인하기 전에는 성공 안내를 그리지 않는다.
     pendingSave = { member, url, result, titleInput, savedTitle, titleNeeded, ...extra };
     onSaveStatus(member.status());

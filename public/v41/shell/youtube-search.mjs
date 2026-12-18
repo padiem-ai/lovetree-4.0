@@ -19,6 +19,8 @@ export function createYoutubeSearch(deps = {}) {
   let findInput = null;
   let findButton = null;
   let findStatusEl = null;
+  let findRetry = null;
+  let findPasteGuide = null;
   let findResults = null;
   let findToken = 0;
 
@@ -26,6 +28,12 @@ export function createYoutubeSearch(deps = {}) {
     if (!findStatusEl) return;
     findStatusEl.textContent = text || '';
     findStatusEl.hidden = !text;
+  }
+
+  // #2923: 실패했을 때만 '다시 해 보기'와 그 아래 주소 붙여 넣기 안내를 보인다.
+  function setFindRetry(show) {
+    if (findRetry) findRetry.hidden = !show;
+    if (findPasteGuide) findPasteGuide.hidden = !show;
   }
 
   function setStatus(text) {
@@ -117,6 +125,7 @@ export function createYoutubeSearch(deps = {}) {
     if (deps.ensureWritable && !deps.ensureWritable()) { setFindStatus(t('assist.find.unavailable')); return; }
     const my = ++findToken;
     setFindStatus(t('assist.find.searching'));
+    setFindRetry(false);
     if (findResults) { findResults.replaceChildren(); findResults.hidden = true; }
     if (findButton) findButton.disabled = true;
     const locale = String(doc.documentElement?.lang || '').toLowerCase().startsWith('en') ? 'en' : 'ko';
@@ -128,6 +137,7 @@ export function createYoutubeSearch(deps = {}) {
     }
     if (my !== findToken) return;
     if (!answer.ok) {
+      const retryable = answer.reason === 'unavailable' || answer.reason === 'timeout';
       setFindStatus(answer.reason === 'login'
         ? t('assist.find.login')
         : answer.reason === 'limit'
@@ -136,11 +146,13 @@ export function createYoutubeSearch(deps = {}) {
             ? t('assist.notice.timeout')
             : answer.reason === 'invalid'
               ? t('assist.find.invalid')
-              : t('assist.find.unavailable'));
+              : t('assist.find.failed'));
+      setFindRetry(retryable);
       return;
     }
-    if (!answer.items.length) { setFindStatus(t('assist.find.empty')); return; }
+    if (!answer.items.length) { setFindStatus(t('assist.find.empty')); setFindRetry(false); return; }
     setFindStatus(answer.partial ? t('assist.find.partial') : '');
+    setFindRetry(false);
     findResults.replaceChildren();
     for (const item of answer.items) findResults.append(findCardFor(item));
     findResults.hidden = false;
@@ -259,6 +271,21 @@ export function createYoutubeSearch(deps = {}) {
     findStatusEl.setAttribute?.('role', 'status');
     findStatusEl.hidden = true;
 
+    // #2923: 실패하면 '다시 해 보기'(입력 그대로 다시 보냄), 그 아래 주소 붙여 넣기 안내.
+    findRetry = doc.createElement('button');
+    findRetry.type = 'button';
+    findRetry.id = 'quick-find-retry';
+    findRetry.className = 'quick-search-button quick-find-retry';
+    findRetry.textContent = t('assist.find.retry');
+    findRetry.hidden = true;
+    findRetry.addEventListener('click', () => { void runFind(); });
+
+    findPasteGuide = doc.createElement('p');
+    findPasteGuide.id = 'quick-find-paste-guide';
+    findPasteGuide.className = 'quick-find-paste-guide';
+    findPasteGuide.textContent = t('assist.find.pasteGuide');
+    findPasteGuide.hidden = true;
+
     findResults = doc.createElement('ul');
     findResults.id = 'quick-find-results';
     findResults.className = 'quick-search-results';
@@ -268,7 +295,7 @@ export function createYoutubeSearch(deps = {}) {
     findSection.className = 'quick-find';
     findSection.id = 'quick-find';
     findSection.hidden = true;
-    findSection.append(findHint, findLabel, findRow, findStatusEl, findResults);
+    findSection.append(findHint, findLabel, findRow, findStatusEl, findRetry, findPasteGuide, findResults);
 
     root.append(label, row, status, results, findSection);
     const anchor = host.querySelector?.('.quick-input-row');
@@ -317,6 +344,7 @@ export function createYoutubeSearch(deps = {}) {
     if (findInput) findInput.value = '';
     if (findButton) findButton.disabled = false;
     setFindStatus('');
+    setFindRetry(false);
     if (findResults) { findResults.replaceChildren(); findResults.hidden = true; }
   }
 

@@ -454,6 +454,10 @@ html[data-lt-theme=garden] .quick-search-status{color:var(--lt-ink)}
 .quick-find-pick{margin-left:auto}
 .quick-find-why{font-size:12px;color:var(--lt-muted)}
 #quick-find-status[hidden],#quick-find-results[hidden]{display:none}
+.quick-find-retry{margin:8px 2px 0}
+#quick-find-retry[hidden],#quick-find-paste-guide[hidden]{display:none}
+.quick-find-paste-guide{margin:4px 2px 0;font-size:13px;line-height:1.5;color:var(--lt-muted)}
+html[data-lt-theme=garden] .quick-find-paste-guide{color:var(--lt-ink)}
 html[data-lt-theme=garden] #quick-find-input{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 html[data-lt-theme=garden] .quick-find-hint{color:var(--lt-ink)}
 /* #2626 1: 쉬운 추가의 검색 이동 안내와, 찾아서 추가에서 고른 영상의 작은 미리보기. */

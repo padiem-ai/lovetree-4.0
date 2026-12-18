@@ -210,6 +210,34 @@ test('#2903 말로 찾기: 검색도 창구도 느리면 전체 상한 안에 �
   assert.deepEqual(res3.body.items.map((item) => item.videoId), ['lanehit0001'], '검색이 없어도 엉뚱한 창구 결과는 거른다');
 });
 
+test('#2923 말로 찾기: 검색이 searchBudget 을 넘겨 늦게 와도 전체 상한 안에 결과를 돌려준다(503 대신 검색 결과)', async () => {
+  const w = makeWorld({
+    lane: { results: [], partial: false, delayMs: 5_000 },
+    search: { items: SEARCH_ITEMS, delayMs: 180 },
+    findTimeoutMs: 400, findLaneGraceMs: 30, findSearchBudgetMs: 60, findTotalBudgetMs: 600
+  });
+  const t0 = Date.now();
+  const res = await w.ask({ query: 'BTS 콘서트 직캠', locale: 'ko' });
+  const elapsed = Date.now() - t0;
+  assert.equal(res.status, 200, '일반 검색 결과가 있으면 503이 아니라 200으로 돌려준다');
+  assert.equal(res.body.items.length, 8);
+  assert.ok(res.body.items.every((item) => SEARCH_IDS.includes(item.videoId)));
+  assert.ok(elapsed < 500, `검색 결과가 온 대로 답한다(${elapsed}ms)`);
+});
+
+test('#2923 말로 찾기: 창구가 빈·안 맞는 결과만 내고 검색이 늦어도, 검색을 끝까지 기다려 결과를 돌려준다', async () => {
+  const w = makeWorld({
+    lane: { results: [{ url: 'https://www.youtube.com/watch?v=costa000001', why: 'BTS 콘서트 직캠이에요' }], partial: false, delayMs: 0 },
+    search: { items: SEARCH_ITEMS, delayMs: 180 },
+    findTimeoutMs: 400, findLaneGraceMs: 30, findSearchBudgetMs: 60, findTotalBudgetMs: 600
+  });
+  const res = await w.ask({ query: 'BTS 콘서트 직캠', locale: 'ko' });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.items.length, 8, '0개로 끝나지 않고 일반 검색 결과를 돌려준다');
+  assert.ok(res.body.items.every((item) => SEARCH_IDS.includes(item.videoId)));
+  assert.equal(w.logs[0].result, 'ok');
+});
+
 test('#2903 말로 찾기 화면: 10초를 넘기면 onSlow 로 중간 안내를 한 번 부른다', async () => {
   assert.equal(FIND_SLOW_NOTICE_MS, 10_000);
   let slowCalls = 0;
