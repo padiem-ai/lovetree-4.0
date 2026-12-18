@@ -404,6 +404,7 @@ test('#2861 지시문: 언어·화면 안내·도구 안내는 B14 도우미와 
   const screen = askInstruction({ screen_context: { screen: 'settings' }, locale: 'en', tools: [{ name: 'a' }, { name: 'b' }, { name: 'a' }] });
   assert.match(screen, /지금은 설정 화면입니다/);
   assert.match(screen, /도구 선언의 이름은 a, b 입니다/);
+  assert.match(screen, /열어 드릴까요라고 묻지 말고 반드시 그 도구를 tool_call로 호출하세요/, '#2872 실행 요청은 물음말 대신 도구 호출' );
   assert.match(screen, /text는 영어로 작성하세요\.$/);
   assert.match(askInstruction({ screen_context: { screen: 'nowhere' } }), /text는 질문과 같은 언어로 작성하세요\.$/);
   assert.match(askInstruction({ question: 'x', locale: 'ja' }), /^러브트리 도우미로 사용자의 질문에 답하세요\. item은 .* text는 일본어로 작성하세요\.$/);

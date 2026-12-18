@@ -97,6 +97,29 @@ test('#2862 단추를 말하지 않는 보통 답에는 카드도 안내도 덧�
   assert.deepEqual(f.texts(), ['이 트리에 링크로 순간 하나 추가해 줘.', '이 트리에는 순간이 9개 있어요.']);
 });
 
+test('#2871 영어 일반 답의 단추 설명은 단추 고지로 보지 않는다', async () => {
+  const answer = 'This is the book view. Nothing gets saved unless you press a confirm button yourself.';
+  const f = setup(delta(answer) + complete({}));
+  assert.equal((await f.engine.ask('What can I do here?')).status, 'ok');
+  assert.equal(f.engine.proposal(), null);
+  assert.deepEqual(f.texts(), ['What can I do here?', answer], '일반 문장 뒤에 없는 단추 안내가 붙지 않는다');
+});
+
+test('#2872 실행 요청에 모델이 물음말로 답해도 질문 낱말의 도구로 확인 카드를 띄운다', async () => {
+  for (const [question, answer] of [
+    ['순간을 링크로 담아 주게 도와줘.', '링크로 순간을 담으시려면 링크로 순간 담기 기능을 사용하시면 됩니다. 주소를 입력하여 간편하게 순간을 추가할 수 있습니다. 아래에서 바로 해당 기능을 열어 드릴까요?'],
+    ['순간을 링크로 담아 주게 도와줘.', '링크로 순간을 담으시려면 주소를 알려 주실래요?'],
+    ['Add this link as a moment', 'Would you like me to open the link-to-moment feature?']
+  ]) {
+    const f = setup(delta(answer) + complete({ rank: 3 }));
+    assert.equal((await f.engine.ask(question)).status, 'ok');
+    const offer = f.engine.proposal();
+    assert.equal(offer?.tool.name, 'add_moment', question + ' / ' + answer);
+    assert.equal(offer?.grade, 2);
+    assert.deepEqual(f.texts(), [question, answer], '없는 단추 안내 없이 답 아래에 카드가 붙는다');
+  }
+});
+
 test('#2862 질문 낱말로 고르기: 선언한 쓰기 도구 하나에만 맞을 때만, 거절 말이 있으면 고르지 않는다', () => {
   const all = ['add_moment', 'edit_moment', 'trash_moment', 'create_path', 'move_moment', 'link_moments'].map(name => ({ name }));
   const pick = text => intentCall(all, text)?.name ?? null;
@@ -115,11 +138,11 @@ test('#2862 질문 낱말로 고르기: 선언한 쓰기 도구 하나에만 맞
   assert.deepEqual(intentCall(all, '이 순간 지워 줘').arguments, { target: 'selected' });
 });
 
-test('#2862 단추 말하기 판정: 화면에 단추·열린 도구가 있다고 말할 때만 참', () => {
-  for (const text of ['아래 버튼을 누르시면 열립니다.', '순간 추가 도구를 열어드리겠습니다.', '버튼을 눌러 주세요', 'Tap the button below to add it.', 'I opened the tool for you.']) {
+test('#2862·#2871 단추 말하기 판정: 화면에 단추·열린 도구가 있다고 말할 때만 참', () => {
+  for (const text of ['아래 버튼을 누르시면 열립니다.', '순간 추가 도구를 열어드리겠습니다.', '버튼을 눌러 주세요', '직접 확인 단추를 눌러 추가해 주세요.', '아래에서 바로 해당 기능을 열어 드릴까요?', 'Tap the button below to add it.', 'I opened the tool for you.']) {
     assert.equal(claimsTool(text), true, text);
   }
-  for (const text of ['이 트리는 순간 9개가 있어요.', '링크를 붙여 넣으면 순간이 됩니다.', 'This tree has nine moments.', '', null]) {
+  for (const text of ['이 트리는 순간 9개가 있어요.', '링크를 붙여 넣으면 순간이 됩니다.', '사람이 확인 단추를 누를 때만 반영돼요.', '확인 버튼을 누르면 저장됩니다.', 'Nothing gets saved unless you press a confirm button yourself.', 'This tree has nine moments.', '', null]) {
     assert.equal(claimsTool(text), false, String(text));
   }
 });

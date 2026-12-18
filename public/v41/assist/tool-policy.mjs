@@ -37,8 +37,20 @@ export function intentCall(sent, text) {
   return { name, arguments: { target: target === 'current_tree' ? 'current_tree' : 'selected' } };
 }
 
-// 답 글이 화면에 단추·카드·열린 도구가 있다고 말하는지 본다. 말하지 않는 보통 답에는 아무것도 덧붙이지 않는다.
-const claim = /(?:아래|밑|다음)[^.!?\n]{0,24}(?:버튼|단추|카드)|(?:버튼|단추)(?:을|를)?\s*(?:누르|눌러|클릭|탭)|(?:도구|판|창|카드|폼|양식)(?:을|를)?\s*(?:열어\s*(?:드리|드릴|드렸)|열었|열렸|열립니다|열게요|띄워)|\b(?:click|tap|press)\b[^.!?\n]{0,30}\b(?:button|card)\b|\bbutton below\b|\b(?:opened|opening)\s+the\s+(?:tool|panel|form)\b/i;
+// #2871: 답 글이 화면에 단추·카드·열린 도구가 있다고 말하는지 본다.
+// "저장은 확인 단추를 누를 때만" / "press a confirm button yourself" 같은 일반 설명은 단추 고지가 아니다.
+// 지금 화면의 단추·카드를 가리키거나, 바로 누르라고 하거나, 도구·판·기능을 열었다는 말만 센다.
+const claim = new RegExp([
+  // 한국어: 아래·밑·다음의 단추/카드, 바로 누르라는 말, 도구·판·기능을 열었다는 말
+  '(?:아래|밑|다음)[^.!?\\n]{0,24}(?:버튼|단추|카드)',
+  '(?:버튼|단추)(?:을|를)?\\s*(?:눌러\\s*(?:주세요|보세요|주십시오)|눌러서\\s*(?:저장|추가|진행|열|시작|확인)|눌러\\s*(?:저장|추가|진행|열|시작|확인)|누르세요|누르십시오|클릭하세요|클릭해\\s*주세요|탭하세요|탭해\\s*주세요)',
+  '(?:도구|판|창|카드|폼|양식|기능)(?:을|를)?\\s*(?:열어\\s*(?:드리|드릴|드렸|줄|놓|둘|보여)|열었|열렸|열립니다|열게요|띄워|띄웠|펼쳐|펼쳤)',
+  // 영어: 아래·위·화면의 단추/카드, 바로 누르라는 말, 도구·판을 열었다는 말
+  '\\b(?:button|card)\\s+(?:below|above|here)\\b',
+  '\\b(?:click|tap|press|use)\\b[^.!?\\n]{0,30}\\b(?:button|card)\\s+(?:below|above|here)\\b',
+  '\\b(?:click|tap|press|use)\\b[^.!?\\n]{0,20}\\b(?:button|card)\\b[^.!?\\n]{0,20}\\b(?:in\\s+the\\s+(?:card|panel|form)|on\\s+(?:the\\s+)?screen|at\\s+the\\s+bottom)\\b',
+  '\\b(?:opened|opening)\\s+(?:the|a|this)\\s+(?:tool|panel|form|card)\\b'
+].join('|'), 'i');
 export const claimsTool = text => typeof text === 'string' && claim.test(text.normalize('NFKC'));
 
 function declaration(tool, context) {

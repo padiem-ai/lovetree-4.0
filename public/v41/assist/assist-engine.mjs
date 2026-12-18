@@ -182,11 +182,19 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     const reply = store.add({ role: 'assistant', kind: 'text', text: answered ? outcome.text : t('assist.tool.offer'), featureId: 'ask', doneSec });
     if (toolOnly) {
       if (!propose(turn, outcome, stamp, reply.id, true)) store.update(reply.id, { text: t('assist.tool.stale') });
-    } else if (outcome.status === 'ok' && !outcome.toolCall && !outcome.invalidTool && claimsTool(outcome.text)) {
+    } else if (outcome.status === 'ok' && !outcome.toolCall && !outcome.invalidTool) {
       // #2862: 답이 단추·도구를 말했는데 호출이 없으면 질문이 가리키는 쓰기 도구 하나를 확인 카드로 띄운다.
+      // #2872: 모델이 실행을 tool_call 대신 "열어 드릴까요?" 같은 물음말로 답해도, 사용자가 분명히 실행을
+      // 요청했으면 질문 낱말로 고른 도구를 확인 카드로 띄운다(모델 문장 표현에 덜 기댄다).
       // 고를 수 없으면 단추가 없다고 바로 알린다(없는 단추를 있는 척 두지 않는다).
+      const claim = claimsTool(outcome.text);
+      const asks = typeof outcome.text === 'string' && /(?:[?？]|(?:까요|나요|실래요|할까요)\s*[.!]?)\s*$/.test(outcome.text.normalize('NFKC').trim());
       const call = turn.intent(question);
-      if (!(call && propose(turn, { toolCall: call }, stamp, reply.id, true))) {
+      if (call && (claim || asks)) {
+        if (!propose(turn, { toolCall: call }, stamp, reply.id, true) && claim) {
+          store.add({ role: 'assistant', kind: 'text', state: 'notice', text: t('assist.tool.missing'), featureId: 'ask' });
+        }
+      } else if (claim) {
         store.add({ role: 'assistant', kind: 'text', state: 'notice', text: t('assist.tool.missing'), featureId: 'ask' });
       }
     } else if (outcome.status === 'ok') propose(turn, outcome, stamp, reply.id);
