@@ -1,6 +1,6 @@
 import { catalog, toolsFor } from './tool-catalog.mjs';
 import { frameHasDraft } from './tool-frames.mjs';
-import { checkCall } from './tool-policy.mjs';
+import { checkCall, intentCall } from './tool-policy.mjs';
 
 function visibleCards(shot) {
   if (!shot || shot.failed || shot.loading) return [];
@@ -42,7 +42,7 @@ export function toolTurn({ ctx, getContext, shot, item, shares, payload, changed
   const member = ctx.toolHost?.member;
   const publicAtAsk = shares instanceof Map ? new Map(shares) : null;
   const refs = payload.screen_refs;
-  return raw => {
+  function offer(raw) {
     const call = checkCall(tools, raw);
     if (!call) return null;
     const tool = catalog.find(entry => entry.name === call.name);
@@ -77,5 +77,8 @@ export function toolTurn({ ctx, getContext, shot, item, shares, payload, changed
       return valid();
     }
     return valid() ? { tool, call, target, grade, valid, check, host: ctx.toolHost } : null;
-  };
+  }
+  // #2862: 이 질문에 선언한 도구 안에서만 질문 낱말로 고른 호출. 대상 확인은 offer가 다시 한다.
+  offer.intent = text => intentCall(tools, text);
+  return offer;
 }

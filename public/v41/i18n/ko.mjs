@@ -1791,6 +1791,8 @@ export default {
   'assist.tool.cancel': '취소',
   'assist.tool.done': '변경했어요. 위쪽 안내에서 되돌릴 수 있어요.',
   'assist.tool.stale': '지금 화면에서 대상을 다시 고른 뒤 물어보세요.',
+  'assist.tool.offer': '아래 확인 카드에서 내용을 보고 진행해 주세요.',
+  'assist.tool.missing': '답에서 말한 버튼이 여기에는 없어요. 할 일을 한 가지만 골라 다시 부탁해 주세요.',
   'assist.tool.failed': '처리 결과를 확인할 수 없어요. 화면을 확인해 주세요.',
   'assist.tool.invalid': '입력한 내용을 다시 확인해 주세요.',
   'assist.tool.visible': '다른 사람에게도 보일 수 있는 변경이에요. 적용 전에 한 번 더 확인해 주세요.',
