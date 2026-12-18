@@ -31,13 +31,20 @@ function otherTree() {
 }
 
 function sampleTree() {
-  let tree = createTree({ subject: '정리 시험', title: '정리 시험', note: '', emotion: '설렘', date: '2026-11-20', url: '' }, '2026-11-20T00:00:00Z');
+  // #2135 기준(기본 이름 inbox의 분류 이름 '모아둔 순간')을 그대로 지키기 위해 기본 이름 inbox로 둔다.
+  // 이름을 바꾼 inbox가 트리 고르기에서 바꾼 이름을 쓰는지는 #2879 시험이 맡는다.
+  let tree = createTree({ subject: '모아둔 순간', title: '모아둔 순간', note: '', emotion: '설렘', date: '2026-11-20', url: '' }, '2026-11-20T00:00:00Z');
   tree.moments[0].title = '첫 순간';
   tree = addMoment(tree, { title: '둘째 순간', note: '', emotion: '설렘', date: '2026-11-20', url: '' }, tree.moments[0].id, '2026-11-20T00:00:01Z');
   tree = addMoment(tree, { title: '셋째 순간', note: '', emotion: '설렘', date: '2026-11-20', url: '' }, tree.moments[1].id, '2026-11-20T00:00:02Z');
   // 정리 입구는 모아둔 순간(inbox) 트리에서만 열린다(#380 5번).
   tree.inbox = true;
   return tree;
+}
+
+function renamedInboxTree() {
+  const tree = sampleTree();
+  return { ...tree, subject: '정리 시험', title: '정리 시험' };
 }
 
 const WORKSPACE = (tree) => JSON.stringify({ revision: 1, state: { version: 1, trees: [tree, otherTree()], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-20T09:00:00.000Z' });
@@ -880,6 +887,64 @@ test('#2135 첫 화면 숫자·정리 창 제목·설명이 같은 이름(모아
       assert.ok(nameHit.length, `${theme}: 첫 화면 숫자 이름을 화면에서 찾음`);
       const nameRatio = Math.min(...nameHit.map((r) => r.ratio ?? 0));
       assert.ok(nameRatio >= 4.5, `${theme}: 첫 화면 숫자 이름 대비 ${nameRatio}`);
+    });
+  }
+});
+
+// #2135·#2879: 이름을 바꾼 inbox도 분류를 가리키는 곳(첫 화면 숫자 줄·정리 창 제목·설명)은 '모아둔 순간'이고,
+// 트리를 고르는 곳(트리 고르기 행·트리 숫자 꼬리표)은 바뀐 실제 이름('정리 시험')을 쓴다.
+test('#2135 이름 바꾼 inbox: 분류 이름은 모아둔 순간, 트리를 고르는 곳은 바뀐 이름', async (t) => {
+  if (skip) { t.skip(skip); return; }
+  if (REQUIRE && !existsSync(new URL('../dist/v41/home.html', import.meta.url))) { t.skip('빌드 결과가 없어 화면 시험을 건너뜀'); return; }
+  for (const theme of ['night', 'garden']) {
+    await withShell(renamedInboxTree(), { theme }, async ({ page, errors }) => {
+      let homeRows = [];
+      for (let i = 0; i < 40 && !homeRows.some(Boolean); i += 1) {
+        for (const frame of page.frames()) {
+          if (!/\/v41\/home/.test(new URL(frame.url()).pathname)) continue;
+          const rows = await frame.locator('.home-count-line').allTextContents().then((list) => list.map((text) => text.trim())).catch(() => []);
+          if (rows.some(Boolean)) { homeRows = rows; break; }
+        }
+        if (!homeRows.some(Boolean)) await page.waitForTimeout(250);
+      }
+      assert.ok(homeRows.includes('모아둔 순간 3'), `${theme}: 이름 바꾼 inbox도 첫 화면 숫자 줄은 분류 이름 ${JSON.stringify(homeRows)}`);
+
+      await clickToolbarTreeChoice(page);
+      const activeRow = page.locator('#tree-popover .tree-item[aria-checked="true"]');
+      assert.equal((await activeRow.locator('.tree-name').textContent()).trim(), '정리 시험', `${theme}: 트리 고르기 행은 바뀐 이름`);
+      assert.equal((await activeRow.locator('.tree-count').textContent()).trim(), '3개', `${theme}: 트리 고르기 행 숫자 말투`);
+
+      await page.locator('[data-tree-action="cleanup"]').click();
+      await page.waitForSelector('#cleanup-panel[open]', { timeout: 10000 });
+      assert.equal((await page.locator('#cleanup-panel .eyebrow').textContent()).trim(), '모아둔 순간 정리', `${theme}: 정리 창 제목은 분류 이름`);
+      const desc = (await page.locator('#cleanup-desc').textContent()).trim();
+      assert.ok(desc.startsWith('아직 트리를 정하지 않고 모아둔 순간 3개'), `${theme}: 정리 창 설명은 분류 이름 ${desc}`);
+
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('#cleanup-panel')?.open, null, { timeout: 5000 });
+
+      // 책·보드의 트리 숫자 꼬리표(책/보드 제목 메뉴의 트리별 숫자 줄)도 바뀐 inbox 이름을 쓴다.
+      for (const [viewName, frameMatch, trigger] of [
+        ['track59-sketchbook', /track59-sketchbook/, '#bookTitleBtn'],
+        ['track58-pinboard', /track58-pinboard/, '#treeTitleBtn']
+      ]) {
+        await page.locator(`[data-view^="${viewName}"]`).first().evaluate((button) => button.click());
+        let frame = null;
+        for (let i = 0; i < 80 && !frame; i += 1) {
+          frame = page.frames().find((item) => frameMatch.test(item.url()));
+          if (!frame) await page.waitForTimeout(250);
+        }
+        assert.ok(frame, `${theme} ${viewName}: 화면 프레임이 열린다`);
+        // #1249로 책·보드의 옛 트리 메뉴는 숨겨졌지만 같은 숫자 꼬리표 계산(book-extra treeCountText·tree-title countText)을 그대로 쓴다.
+        // 숨긴 단추를 프로그램으로 눌러 그 계산 결과를 읽는다.
+        await frame.waitForFunction((selector) => !!document.querySelector(selector), trigger, { timeout: 10000 });
+        await frame.evaluate((selector) => document.querySelector(selector)?.click(), trigger);
+        const menu = frame.locator('#treeMenuPanel');
+        await menu.locator('.tree-item[aria-checked="true"] .tree-count').waitFor({ state: 'attached', timeout: 5000 });
+        const tag = await menu.locator('.tree-item[aria-checked="true"] .tree-count').textContent();
+        assert.equal((tag || '').trim(), '정리 시험 3', `${theme} ${viewName}: 트리 숫자 꼬리표는 바뀐 이름`);
+      }
+      assert.deepEqual(errors, [], `${theme}: 화면 오류 없음`);
     });
   }
 });

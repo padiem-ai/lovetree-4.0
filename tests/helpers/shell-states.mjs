@@ -22,7 +22,7 @@ export function fixtureTree() {
 /** 상태 하나를 새 브라우저 맥락에서 연다. kind: member(로그인)·guest(로그아웃)·share(공개 감상 손님).
  * workspaceWrites: 쓰기가 필요한 호출자가 주입하는 (state, options) => { handle } 팩터리.
  */
-export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, shareDenied = false, emptyAccount = false, uploads = false, returning = false, newsCounts = null, publicTreeIds = null, workspaceWrites = false } = {}) {
+export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', lang = 'ko', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, shareDenied = false, emptyAccount = false, uploads = false, returning = false, newsCounts = null, publicTreeIds = null, workspaceWrites = false } = {}) {
   const memberState = {version:1,trees:emptyAccount?[]:[tree,...extraTrees],prefs};
   if (workspaceWrites !== false && typeof workspaceWrites !== 'function') {
     throw new TypeError('workspaceWrites에는 작업공간 쓰기 팩터리를 넘겨 주세요.');
@@ -95,10 +95,12 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
   const route = screen === 'map' ? 'network' : screen;
+  const query = [kind === 'member' ? 'account=1' : '', lang && lang !== 'ko' ? 'lang=' + encodeURIComponent(lang) : ''].filter(Boolean).join('&');
+  const search = query ? '?' + query : '';
   let url;
-  if (kind === 'share') url = origin + '/v41/#share/' + SHARE_ID + '/' + route;
-  else if (screen === 'home') url = origin + '/v41/' + (kind === 'member' ? '?account=1' : '') + '#home';
-  else url = origin + '/v41/' + (kind === 'member' ? '?account=1' : '') + '#my/' + route;
+  if (kind === 'share') url = origin + '/v41/' + search + '#share/' + SHARE_ID + '/' + route;
+  else if (screen === 'home') url = origin + '/v41/' + search + '#home';
+  else url = origin + '/v41/' + search + '#my/' + route;
   await page.goto(url, { waitUntil: 'load' });
   if (kind === 'member' && emptyAccount) await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 30000 });
   else if (kind === 'member' && !fail.workspace) await page.waitForFunction(() => window.LT41?.source === 'server', null, { timeout: 30000 });

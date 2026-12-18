@@ -1,6 +1,7 @@
 import { normalizeTreeOpenView } from '../tree-open-view.mjs';
 import { MSG } from '../frame-messages.mjs';
 import { inboxCountLabel } from '../inbox-model.mjs';
+import { quickTreeName } from '../quick-add.mjs';
 import { t } from '../i18n/index.mjs';
 import { blueprintToCsv, blueprintToJson, blueprintFileName, blueprintMoments, exportBlueprintAvailable } from '../export-blueprint.mjs';
 // #2251 4·5단계 C·D 시험판: 결산 영상·그래픽 입구(스위치 ?try=recap-trial, 기본 꺼짐).
@@ -10,6 +11,8 @@ import { playlistExportAvailable } from '../playlist-export.mjs';
 export function createTreeMenu(deps){
 const { $, document, window, location, treePopover, treeTrigger, thumbnailCandidates, coverFallbackAttrs, coverModeOf, normalizeCoverDesign, displayTreeTitle, cleanupAvailable, writeLocation, renderAccount, flowNavigation, choose, show, openEditor, openLoginStart } = deps;
 const escHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// #2879: 모든 트리 고르기 칸의 이름 한 벌 — 기본 이름 inbox만 번역어('모아둔 순간')를 쓰고, 바꾼 이름(BTS)은 그대로 쓴다.
+const treeLabel=(tree,fallback=t('shell.tree'))=>displayTreeTitle(quickTreeName(tree,fallback));
 function treeMomentThumb(m){return thumbnailCandidates(m,{autoLoad:true})[0]||''}
 function treeCoverMarkup(tree){
  // #380 5번: 드롭다운 표지도 같은 판정(coverModeOf)을 따른다 — 디자인을 고른 트리는 사진 대신 디자인 보지를 보여 준다.
@@ -22,7 +25,7 @@ function treeCoverMarkup(tree){
  const cover=mode!=='design'&&tree?.coverMomentId?moments.find(m=>m.id===tree.coverMomentId):null;
  const chosen=cover||moments[0]||null;
  const thumb=chosen?treeMomentThumb(chosen):'';
- const initial=escHTML(Array.from(displayTreeTitle(tree?.title||tree?.subject||'트리'))[0]||'트');
+ const initial=escHTML(Array.from(treeLabel(tree,'트리'))[0]||'트');
  const fallback=chosen?coverFallbackAttrs(chosen):'';
  return `<span class="tree-cover" aria-hidden="true">${thumb?`<img src="${escHTML(thumb)}"${fallback} alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span class="tree-cover-letter">${initial}</span></span>`;
 }
@@ -36,7 +39,7 @@ function renderTreeMenu(){
   const active=tree.id===currentId;
   // #2234: 숫자 말투는 모두 'N개'로 같게 쓴다.
   const count=`${tree.moments?.length||0}개`;
-  const treeName=tree.inbox===true?'모아둔 순간':displayTreeTitle(tree.title||tree.subject||'트리');
+  const treeName=treeLabel(tree);
   return `<button type="button" role="menuitemradio" class="tree-item" data-tree-id="${escHTML(tree.id)}" aria-checked="${active}">${treeCoverMarkup(tree)}<span class="tree-name">${escHTML(treeName)}</span><span class="tree-count">${count}</span>${active?'<span class="tree-check" aria-hidden="true">✓</span>':''}</button>`;
  }).join('');
  // #380 5번: '정리하기' 입구는 여기 한 곳(지금 트리가 모아둔 순간일 때 '모아둔 순간 N' 바로 아래)뿐이다.
@@ -59,7 +62,7 @@ function renderTreeMenu(){
  const list=`${searchBox}<div class="tree-list" role="none">${rows}${newRow}</div>`;
  // #2234: 아래는 작은 회색 제목 '<트리 이름>에서' + 아이콘 4칸(2×2), 맨 아래 모두 보기 한 줄. 말은 #2236과 같다.
  // 순간 정리는 정리할 순간이 0이면 숫자를 빼고, 경고색은 쓰지 않는다.
- const treeName=escHTML(displayTreeTitle(currentTree?.title||currentTree?.subject||'이 트리'));
+ const treeName=escHTML(treeLabel(currentTree,'이 트리'));
  const cleanCount=currentTree?.moments?.length||0;
  const actions='<div class="tree-actions" role="group" aria-label="'+treeName+'에서">'
   +'<button type="button" role="menuitem" data-tree-action="manage"><span class="tree-action-icon" aria-hidden="true">✎</span>이름·표지 바꾸기</button>'

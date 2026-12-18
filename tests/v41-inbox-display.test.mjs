@@ -24,9 +24,10 @@ test('shelfOrder: 모아둔 순간을 책장 맨 앞에 고정하고 나머지 �
  assert.deepEqual(shelfOrder([]),[]);assert.deepEqual(shelfOrder(undefined),[]);
 });
 
-test('pickerLabel: 기본 이름이면 표시를 한 번만, 바꾼 이름이면 이름 옆에 붙인다',()=>{
+test('pickerLabel: 기본 이름은 모아둔 순간, 바꾼 inbox 이름(BTS)은 그대로 쓴다(#2879)',()=>{
  assert.equal(pickerLabel(inbox),INBOX_LABEL);
- assert.equal(pickerLabel(renamed),'정리 시험 · '+INBOX_LABEL);
+ assert.equal(pickerLabel(renamed),'정리 시험');
+ assert.equal(pickerLabel({id:'t-bts',title:'BTS',subject:'BTS',inbox:true}),'BTS');
  // 자동 문구 트리는 접미사를 뗀 이름으로 보여 준다.
  assert.equal(pickerLabel({id:'t5',title:'여행, 나의 순간들'}),'여행');
  assert.equal(pickerLabel(normal),'우리의 이야기');
@@ -45,8 +46,8 @@ test('josaRo: 받침 없거나 ㄹ이면 로, 다른 받침이면 으로',()=>{
 
 test('cleanupTargets: 자기 자신은 빠지고, 이름은 pickerLabel 을 쓴다',()=>{
  const trees=[inbox,normal,renamed];
- assert.deepEqual(cleanupTargets(trees,'t1'),[{id:'t2',label:'우리의 이야기'},{id:'t3',label:'정리 시험 · 모아둔 순간'}]);
- assert.deepEqual(cleanupTargets(trees,'t2'),[{id:'t1',label:INBOX_LABEL},{id:'t3',label:'정리 시험 · 모아둔 순간'}]);
+ assert.deepEqual(cleanupTargets(trees,'t1'),[{id:'t2',label:'우리의 이야기'},{id:'t3',label:'정리 시험'}]);
+ assert.deepEqual(cleanupTargets(trees,'t2'),[{id:'t1',label:INBOX_LABEL},{id:'t3',label:'정리 시험'}]);
  // inbox 트리 하나뿐이면 대상이 없다(새 트리 만들기만 가능).
  assert.deepEqual(cleanupTargets([inbox],'t1'),[]);
  assert.deepEqual(cleanupTargets(undefined,'t1'),[]);
@@ -70,7 +71,7 @@ test('cleanupState: 고른 순간·이름·대상으로 두 동작의 가능 여
  // 이름이 공백뿐이면 만들 수 없다.
  assert.equal(cleanupState({selectedIds:['m1'],newTreeName:'   '}).canCreate,false);
  // 받침 있는 대상 이름은 '으로 옮기기'.
- assert.equal(cleanupState({selectedIds:['m1'],targetId:'t3',targetLabel:'정리 시험 · 모아둔 순간'}).moveLabel,'정리 시험 · 모아둔 순간으로 옮기기');
+ assert.equal(cleanupState({selectedIds:['m1'],targetId:'t3',targetLabel:'정리 시험'}).moveLabel,'정리 시험으로 옮기기');
 });
 
 test('movedNotice: 옮겼어요 안내와 가 보기 단추 문구',()=>{
@@ -266,6 +267,9 @@ test('#2135 이름 한 벌: 첫 화면 숫자·정리 창 제목·대상 칸이 
   assert.equal(inboxCountLabel(4), '모아둔 순간 4');
   assert.equal(inboxCountLabel(0), '모아둔 순간 0');
   assert.equal(inboxCountLabel(undefined), '모아둔 순간 0');
+  // #2879: 이름을 바꾼 inbox 트리의 숫자 꼬리표는 바꾼 이름을 쓴다.
+  assert.equal(inboxCountLabel(12, 'BTS'), 'BTS 12');
+  assert.equal(inboxCountLabel(0, ''), '모아둔 순간 0');
   // 정리 창 제목: 같은 낱말에 '정리'만 붙는다.
   assert.equal(INBOX_LABEL + ' 정리', '모아둔 순간 정리');
   // 옮길 대상 칸: 모아둔 순간 트리의 이름도 같은 낱말이다(다른 트리를 옮길 때 대상 칸에 그대로 나온다).

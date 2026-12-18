@@ -76,7 +76,16 @@ export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) =
   if (res.status === 429) return { ok: false, reason: 'limit', items: [] };
   if (res.status === 504) return { ok: false, reason: 'timeout', items: [] };
   if (!res.ok) return { ok: false, reason: 'unavailable', items: [] };
-  const items = (Array.isArray(data?.items) ? data.items : []).map(cleanFindItem).filter(Boolean).slice(0, 8);
+  const seen = new Set();
+  const items = (Array.isArray(data?.items) ? data.items : [])
+    .map(cleanFindItem)
+    .filter(Boolean)
+    .filter((item) => {
+      if (seen.has(item.videoId)) return false;
+      seen.add(item.videoId);
+      return true;
+    })
+    .slice(0, 8);
   return { ok: true, reason: '', items, partial: data?.partial === true, dropped: Number.isSafeInteger(data?.dropped) ? data.dropped : 0 };
 }
 

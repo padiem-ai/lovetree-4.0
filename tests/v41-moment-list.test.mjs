@@ -22,6 +22,11 @@ test('트리 고르기 칸: 모아둔 순간이 먼저고 이름은 정리 화�
   assert.equal(list[0].label, '모아둔 순간');
   assert.equal(list[1].label, '첫사랑');
   assert.equal(list[0].inbox, true);
+  // #2879: 이름을 바꾼 inbox 트리는 바꾼 이름(BTS)을 그대로 보여 준다.
+  const renamed = momentListTrees([tree('t-bts', [moment('m3')], { inbox: true, title: 'BTS', subject: 'BTS' })]);
+  assert.equal(renamed[0].label, 'BTS');
+  assert.equal(renamed[0].inbox, true);
+  assert.equal(renamed[0].label.includes('모아둔 순간'), false);
   // 트리마다 고정 색(2026-11-16 대표 지적) — shelfOrder 자리가 색을 정하고 다시 불러도 같다.
   assert.equal(list[0].color, 'var(--lt-tree-1)', '모아둔 순간(첫 자리)의 고정 색');
   assert.equal(list[1].color, 'var(--lt-tree-2)', '두 번째 자리의 고정 색');

@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment, EMOTIONS } from '../public/v41/domain.mjs';
 import { openShellState } from './helpers/shell-states.mjs';
+import { clickToolbarTreeChoice } from './helpers/tree-picker-pr3.mjs';
 
 const REQUIRE = process.env.LT_2626_REQUIRE === '1';
 const SKIP = REQUIRE ? false : 'LT_2626_REQUIRE=1 일 때 실행';
@@ -20,6 +21,10 @@ function inboxTree() {
   const tree = createTree({ subject: '모아둔 순간', title: '모아둔 순간', note: '', emotion: '설렘', date: '2026-12-01', url: 'https://youtu.be/inbox000001' }, '2026-12-01T00:00:00Z');
   return { ...tree, inbox: true };
 }
+function renamedInboxTree() {
+  const tree = createTree({ subject: 'BTS', title: 'BTS', note: '', emotion: '설렘', date: '2026-12-01', url: 'https://youtu.be/inbox000001' }, '2026-12-01T00:00:00Z');
+  return { ...tree, inbox: true };
+}
 function secondTree() {
   let tree = createTree({ subject: '두 번째 트리', title: '첫 순간', note: '', emotion: '설렘', date: '2026-12-02', url: URL_OK }, '2026-12-02T00:00:00Z');
   tree = addMoment(tree, { title: '둘 순간', note: '', emotion: '위로', date: '2026-12-03', url: 'https://youtu.be/second00002' }, tree.moments[0].id, '2026-12-03T00:00:00Z');
@@ -28,7 +33,7 @@ function secondTree() {
   return tree;
 }
 
-async function openApp(browser, base, { width = 1440, height = 900, theme = 'night', prefs = {}, newMember = false, deltaWrites = false } = {}) {
+async function openApp(browser, base, { width = 1440, height = 900, theme = 'night', lang = 'ko', prefs = {}, newMember = false, deltaWrites = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: theme === 'garden' ? 'light' : 'dark', reducedMotion: 'reduce' });
   await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   if (newMember) await ctx.route('**/*', (r) => new URL(r.request().url()).origin === base ? r.fallback() : r.abort());
@@ -60,7 +65,8 @@ async function openApp(browser, base, { width = 1440, height = 900, theme = 'nig
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/v41/?account=1${newMember ? '#home' : ''}`, { waitUntil: 'load' });
+  const query = ['account=1', lang === 'en' ? 'lang=en' : ''].filter(Boolean).join('&');
+  await page.goto(`${base}/v41/?${query}${newMember ? '#home' : ''}`, { waitUntil: 'load' });
   if (newMember) await page.waitForFunction(() => document.documentElement.dataset.ltMemberSynced === '1' && document.body.dataset.member === 'in', null, { timeout: 20000 });
   else await page.waitForFunction(() => window.LT41?.trees?.length === 2, null, { timeout: 20000 });
   return { ctx, page, state, errors };
@@ -890,4 +896,62 @@ test('#2672 자세한 추가: 주소 입력 시 제목 칸이 채워진다', { s
     assert.deepEqual(errors, []);
     void ctx;
   });
+});
+
+// #2878: 찾아서 추가 결과에 같은 영상이 여러 번 와도 카드는 한 벌만 — 1280·390, ko·en.
+test('#2878 찾아서 추가: 같은 영상 카드는 1280·390 ko·en 모두 한 줄만 보인다', { skip: SKIP, timeout: 360000 }, async (t) => {
+  for (const width of [1280, 390]) for (const lang of ['ko', 'en']) {
+    await t.test(width + '·' + lang, { timeout: 180000 }, async (st) => {
+      await withApp(st, { width, height: width === 390 ? 844 : 900, lang }, async ({ ctx, page, errors }) => {
+        await ctx.route('**/api/youtube/search?**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ query: 'BTS 콘서트', items: [
+          { videoId: 'btsConcert1', title: 'BTS 콘서트 첫 영상', channelTitle: '채널 A', durationSeconds: 215 },
+          { videoId: 'btsConcert1', title: 'BTS 콘서트 첫 영상', channelTitle: '채널 A', durationSeconds: 215 },
+          { videoId: 'btsConcert2', title: 'BTS 콘서트 둘째 영상', channelTitle: '채널 B', durationSeconds: 190 },
+          { videoId: 'btsConcert1', title: 'BTS 콘서트 첫 영상', channelTitle: '채널 A', durationSeconds: 215 }
+        ] }) }));
+        await ctx.route('**/api/ai-assist/status**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, enabled: false, findEnabled: false }) }));
+        await openWritePanel(page);
+        await page.locator('#write-tab-find').click();
+        await page.locator('#quick-search-input').fill('BTS 콘서트');
+        await page.locator('#quick-search-button').click();
+        const cards = page.locator('#quick-search-results .quick-search-card');
+        await cards.first().waitFor({ state: 'visible', timeout: 10000 });
+        assert.equal(await cards.count(), 2, width + '·' + lang + ': 같은 영상은 한 줄씩만');
+        assert.deepEqual(await cards.evaluateAll((els) => els.map((el) => el.dataset.videoId)), ['btsConcert1', 'btsConcert2'], '처음 나온 차례대로 한 번만');
+        assert.deepEqual(errors, [], width + '·' + lang + ': 화면 오류 없음');
+      });
+    });
+  }
+});
+
+// #2879: 이름을 바꾼 inbox 트리(BTS)가 트리 고르기에서 BTS로 보인다 — 1280·390, ko·en.
+test('#2879 트리 고르기: 이름을 바꾼 inbox(BTS)가 1280·390 ko·en 모두 BTS로 보인다', { skip: SKIP, timeout: 360000 }, async (t) => {
+  const server = await serve({});
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await new Promise((ok) => server.close(ok)); });
+  for (const width of [1280, 390]) for (const lang of ['ko', 'en']) {
+    await t.test(width + '·' + lang, { timeout: 180000 }, async (st) => {
+      const inbox = renamedInboxTree();
+      const other = secondTree();
+      const { ctx, page, errors } = await openShellState(browser, base, { kind: 'member', screen: 'tree', width, height: width === 390 ? 844 : 900, lang, tree: inbox, extraTrees: [other] });
+      try {
+        await clickToolbarTreeChoice(page);
+        await page.waitForSelector('#tree-popover:not([hidden]) [data-tree-id]', { timeout: 10000 });
+        const rows = await page.evaluate(() => [...document.querySelectorAll('#tree-popover [data-tree-id]')].map((b) => ({
+          id: b.dataset.treeId,
+          name: (b.querySelector('.tree-name')?.textContent || '').trim(),
+          count: (b.querySelector('.tree-count')?.textContent || '').trim()
+        })));
+        const row = rows.find((item) => item.id === inbox.id);
+        assert.ok(row, width + '·' + lang + ': BTS 트리 행이 있다');
+        assert.equal(row.name, 'BTS', width + '·' + lang + ': 바꾼 이름 그대로');
+        assert.equal(row.name.includes('모아둔 순간'), false, '바꾼 inbox 이름을 모아둔 순간으로 덮지 않는다');
+        assert.equal(row.count, '1개', '순간 수는 그대로');
+        const heading = ((await page.locator('#tree-popover .tree-foot-heading').textContent()) || '').trim();
+        assert.equal(heading, 'BTS에서', width + '·' + lang + ': 아래 제목도 바꾼 이름');
+        assert.deepEqual(errors, [], width + '·' + lang + ': 화면 오류 없음');
+      } finally { await ctx.close(); }
+    });
+  }
 });
