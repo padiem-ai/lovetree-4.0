@@ -139,3 +139,21 @@ test('야간 자동 태그도 일반 창구를 쓰고 익명 작업 해시로 �
   assert.match(sent.user_hash, /^[0-9a-f]{64}$/);
   assert.equal(JSON.parse(sent.messages[0].content).video.id, undefined);
 });
+
+test('일반 창구 스카우트 초안도 https 와 루프백 http 만 허용한다', async () => {
+  const okBody = () => response({ status: 'ok', text: JSON.stringify(answer) });
+  const params = { key: randomUUID(), userHash: 'a'.repeat(64), payload: { video, known_tags: [] } };
+  let loopbackUrl = '';
+  const ok = await requestGenericScoutDraft({ ...params, url: 'http://127.0.0.1:9123', fetchImpl: async (url) => { loopbackUrl = String(url); return okBody(); } });
+  assert.equal(loopbackUrl, 'http://127.0.0.1:9123/v1/tasks/generic');
+  assert.equal(ok.status, 'ok');
+  for (const url of ['http://example.com', 'http://user:pass@127.0.0.1:9123', 'https://user:pass@example.com', 'http://127.0.0.1:9123/?q=1', 'https://example.com/#hash']) {
+    let called = false;
+    const r = await requestGenericScoutDraft({ ...params, url, fetchImpl: async () => { called = true; return okBody(); } });
+    assert.deepEqual(r, empty('unavailable'), url);
+    assert.equal(called, false, url);
+  }
+  let httpsUrl = '';
+  await requestGenericScoutDraft({ ...params, url: 'https://example.com/base/', fetchImpl: async (url) => { httpsUrl = String(url); return okBody(); } });
+  assert.equal(httpsUrl, 'https://example.com/base/v1/tasks/generic');
+});

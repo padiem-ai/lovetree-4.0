@@ -1,4 +1,5 @@
 import { rejectsUserTier } from './b14-user-tier.js';
+import { genericTaskEndpoint } from './generic-endpoint.js';
 
 // #2709 러브트리 4.1 AI 도우미의 JSON 모드 네 가지(find·intro·tree_tidy·tree_review)를 일반 창구(POST /v1/tasks/generic)로 보내는 경로.
 // 지금은 같은 모드가 B14 전용 창구(lovetree_assistant)로 가는데, 그 창구는 첫 내용이 10초를 자주 넘겨 사용자가 20~36초를 기다린다.
@@ -131,14 +132,9 @@ export function normalizeFirstContentMs(value, fallback = ASSIST_GENERIC_DEFAULT
   return ASSIST_GENERIC_DEFAULT_FIRST_CONTENT_MS;
 }
 
-/** 일반 창구 주소 — 끝의 /v1/tasks/generic 만 맞추고, https 가 아니면 null(창구를 부르지 않는다). */
+/** 일반 창구 주소 — 끝의 /v1/tasks/generic 만 맞춘다. https 또는 루프백 http 가 아니면 null(창구를 부르지 않는다). */
 export function genericAssistEndpoint(value) {
-  try {
-    const parsed = new URL(String(value ?? '').trim());
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
-    const base = parsed.href.replace(/\/+$/, '');
-    return base.endsWith(ASSIST_GENERIC_TASK_PATH) ? base : base + ASSIST_GENERIC_TASK_PATH;
-  } catch { return null; }
+  return genericTaskEndpoint(value, ASSIST_GENERIC_TASK_PATH) || null;
 }
 
 /** 지금 B14 로 보내는 모드별 요청(payload)을 일반 창구 요청 본문으로 바꾼다. mode·user_hash·user_tier 는 봉투 필드로 뺀다. */

@@ -8,6 +8,7 @@ import { B14_USER_TIER_FIELD, createUserTierSupport, rejectsUserTier } from './b
 import { createSocialAccess } from './social-access.js';
 import { assistUserHash } from './ai-assist.js';
 import { retryAfterHeaders } from './rate-limit.js';
+import { genericTaskEndpoint } from './generic-endpoint.js';
 
 // #2441 사용자 글 AI 번역 1단계 — 브라우저 → 러브트리 서버 → 공용 AI 창구(B14, mode:'translate').
 // 설계: docs/USER_TEXT_TRANSLATION_PLAN_20261210.md. 이 파일이 맡는 것:
@@ -136,8 +137,7 @@ export function translateEndpoint(url) {
 
 /** 일반 창구 주소도 같은 식이다 — 주소만 주면 과제 경로를 붙이고 전체 주소면 그대로 쓴다. */
 export function genericTranslateEndpoint(url) {
-  const base = String(url ?? '').trim().replace(/\/+$/, '');
-  return base.endsWith(TRANSLATE_GENERIC_TASK_PATH) ? base : base + TRANSLATE_GENERIC_TASK_PATH;
+  return genericTaskEndpoint(url, TRANSLATE_GENERIC_TASK_PATH);
 }
 
 /**
@@ -248,6 +248,9 @@ export async function requestGenericTranslation({ url, key, fetchImpl = (...args
     || !targetInput || !body.trim() || body.length > TRANSLATE_MAX_INPUT_CHARS) {
     throw new GatewayError('translate_generic_invalid_request');
   }
+  // 주소 규칙(https 또는 루프백 http)에 맞지 않으면 창구를 부르지 않는다.
+  const endpoint = genericTranslateEndpoint(url);
+  if (!endpoint) throw new GatewayError('translate_generic_unavailable');
   const requestedCode = targetInput.code;
   const givenSource = LANG_CODE.test(String(sourceLanguage ?? '').toLowerCase()) ? String(sourceLanguage).toLowerCase() : null;
   // 전용 모드의 같은 언어 판정을 이 서버가 먼저 한다: 코드 대상과 글자 판별이 같으면 모델을 부르지 않고 원문을 그대로 돌려준다.
@@ -277,7 +280,7 @@ export async function requestGenericTranslation({ url, key, fetchImpl = (...args
   let response;
   let raw;
   try {
-    response = await fetchImpl(genericTranslateEndpoint(url), {
+    response = await fetchImpl(endpoint, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -360,7 +363,7 @@ export function createTextTranslationService({
   const social = createSocialAccess({ shareRepo, communityRepo, workspaceRepo, visibilityRepo, productId });
   const oldUsable = () => gateway.enabled === true && Boolean(gateway.url) && Boolean(gateway.key);
   // 일반 창구 스위치(LT_TRANSLATE_GENERIC_ENABLED): 켜져 있고 주소·앱 키가 있을 때만 새 경로를 쓴다. 그 외에는 옛 경로 그대로다.
-  const genericUsable = () => gateway.genericEnabled === true && Boolean(gateway.genericUrl) && Boolean(gateway.genericKey);
+  const genericUsable = () => gateway.genericEnabled === true && Boolean(genericTranslateEndpoint(gateway.genericUrl)) && Boolean(gateway.genericKey);
   const isEnabled = () => oldUsable() || genericUsable();
   async function requestTranslation(args) {
     if (genericUsable()) {

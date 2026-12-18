@@ -263,7 +263,6 @@ export function createAutoModerator({
   genericKey = '',
   userHashSecret = '',
   genericTimeoutMs,
-  genericAllowInsecureLocalhost = false,
   timeoutMs = AI_MODERATION_TIMEOUT_MS,
   fetchImpl,
   dailyLimit = AI_MODERATION_DAILY_LIMIT,
@@ -274,7 +273,7 @@ export function createAutoModerator({
   onUsage = null
 } = {}) {
   const decide = judge || (genericEnabled
-    ? createGenericModerationJudge({ url: genericUrl, key: genericKey, productId, userHashSecret, timeoutMs: genericTimeoutMs ?? timeoutMs, allowInsecureLocalhost: genericAllowInsecureLocalhost, fetchImpl })
+    ? createGenericModerationJudge({ url: genericUrl, key: genericKey, productId, userHashSecret, timeoutMs: genericTimeoutMs ?? timeoutMs, fetchImpl })
     : createHttpModerationJudge({ url, key, timeoutMs, fetchImpl }));
   const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   const queue = [];

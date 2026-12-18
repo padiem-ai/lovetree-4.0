@@ -1717,3 +1717,25 @@ test('#2502 상태 읽기: find 사용 가능 여부를 더해 돌려주고 화�
   const client = await fetchAiAssistStatus(async () => ({ ok: true, json: async () => ({ ok: true, enabled: true, findEnabled: true }) }));
   assert.deepEqual(client, { enabled: true, findEnabled: true, reviewEnabled: false });
 });
+
+// 일반 창구 번역도 다른 일반 창구 셋과 같은 주소 규칙을 쓴다(https 또는 루프백 http).
+test('일반 창구 번역: https 와 루프백 http 만 허용하고 나머지 주소는 창구를 부르지 않는다', async () => {
+  const okBody = () => ({ ok: true, status: 200, text: async () => JSON.stringify({ status: 'ok', attempt_id: 7, text: JSON.stringify({ translated_text: 'hello', detected_lang: 'ko' }) }) });
+  const params = { key: 'generic-test-key', userHash: 'a'.repeat(64), contentType: 'comment', text: '안녕하세요', targetLanguage: 'en' };
+  let loopbackUrl = '';
+  const translated = await requestGenericTranslation({ ...params, url: 'http://127.0.0.1:9123', fetchImpl: async (url) => { loopbackUrl = String(url); return okBody(); } });
+  assert.equal(loopbackUrl, 'http://127.0.0.1:9123/v1/tasks/generic');
+  assert.equal(translated.translatedText, 'hello');
+  for (const url of ['http://example.com', 'http://user:pass@127.0.0.1:9123', 'https://user:pass@example.com', 'http://127.0.0.1:9123/?q=1', 'https://example.com/#hash']) {
+    let called = false;
+    await assert.rejects(() => requestGenericTranslation({ ...params, url, fetchImpl: async () => { called = true; return okBody(); } }), (error) => error.code === 'translate_generic_unavailable');
+    assert.equal(called, false, url);
+  }
+  let httpsUrl = '';
+  await requestGenericTranslation({ ...params, url: 'https://example.com/base/', fetchImpl: async (url) => { httpsUrl = String(url); return okBody(); } });
+  assert.equal(httpsUrl, 'https://example.com/base/v1/tasks/generic');
+  assert.equal(genericTranslateEndpoint('http://127.0.0.1:9123/'), 'http://127.0.0.1:9123/v1/tasks/generic');
+  assert.equal(genericTranslateEndpoint('http://localhost:9123'), 'http://localhost:9123/v1/tasks/generic');
+  assert.equal(genericTranslateEndpoint('http://example.com'), '');
+  assert.equal(genericTranslateEndpoint('http://user:pass@127.0.0.1:9123'), '');
+});
