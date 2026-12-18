@@ -230,3 +230,71 @@ test('#2884 ① 화면: 끝난 놀이 기록이 서버에 남아 다른 기기�
     await ctx.close();
   }
 });
+
+// #2840 2-3 화면: 새 소식 종(안 읽은 수 · 열면 읽음)과 가져가기(남의 공개 트리 → 내 공간에 심기)가 4.1 서버와 오간다.
+test('#2840 새 소식·가져가기 화면: 종의 안 읽은 수가 4.1 소식과 같고 열면 읽음이 되며, 남의 공개 트리를 화면에서 담아 새로고침 뒤에도 남는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { p, errors, go } = await page(browser, server.origin);
+  const other = await page(browser, server.origin);
+  // A: 4.x 로그인으로 /v5/ 에 들어간다.
+  await go('/v5/');
+  await p.waitForFunction(() => typeof Store === 'object' && account.server() === true, null, { timeout: 20000 });
+  await p.evaluate(() => LT.login());
+  await p.locator('#join [data-who]').first().click();
+  await p.waitForURL(/\/v5\/$/);
+  await p.waitForFunction(() => Store.nick === 'tester_a', null, { timeout: 20000 });
+  // B: 다른 계정(?as=subject-b)으로 4.x 로그인한다.
+  await other.go('/auth/login?next=%2Fv5%2F&as=subject-b');
+  await other.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_b', null, { timeout: 20000 });
+
+  const VIDEO = 'dQw4w9WgXcQ';
+  const mk = (prefix) => [
+    { momentKey: prefix + '-moment-0001', id: VIDEO, start: 3, hit: 4, end: 9, whole: false, out: false, note: '첫 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' },
+    { momentKey: prefix + '-moment-0002', id: VIDEO, start: 20, hit: 21, end: 28, whole: false, out: false, note: '둘째 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }
+  ];
+  const savedA = await p.evaluate((moments) => account.save({ name: '봄 노래', skin: 'mind', moments }), mk('a'));
+  const shareA = 'share' + 'A'.repeat(20);
+  await server.publish({ subjectId: 'subject-a', treeId: savedA.key, shareId: shareA });
+  const savedB = await other.p.evaluate((moments) => account.save({ name: 'B의 트리', skin: 'mind', moments }), mk('b'));
+  const shareB = 'share' + 'B'.repeat(20);
+  await server.publish({ subjectId: 'subject-b', treeId: savedB.key, shareId: shareB });
+
+  // B 가 A 의 공개 순간에 댓글·마음을 남긴다.
+  await other.p.evaluate(({ shareId, momentKey }) => account.comment(shareId, momentKey, '새 소식 댓글'), { shareId: shareA, momentKey: 'a-moment-0001' });
+  await other.p.evaluate(({ shareId, momentKey }) => account.like(shareId, momentKey, true), { shareId: shareA, momentKey: 'a-moment-0001' });
+
+  // A 화면을 새로 열면 종에 안 읽은 수 2 가 뜨고, 열면 두 줄이 보이며 숫자가 사라진다(열면 읽음).
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForFunction(() => { const bell = document.querySelector('#homeTop #bell'), b = document.getElementById('bellCount'); return !bell.hidden && !b.hidden && b.textContent === '2'; }, null, { timeout: 20000 });
+  await p.locator('#homeTop #bell').click();
+  await p.waitForFunction(() => { const pop = document.getElementById('bellPop'); return !pop.hidden && pop.textContent.includes('tester_b님이') && pop.textContent.includes('댓글을 남겼어요') && pop.textContent.includes('마음을 남겼어요') && document.getElementById('bellCount').hidden; }, null, { timeout: 20000 });
+  assert.equal((await (await fetch(server.origin + '/api/community/my-news/unread-count', { headers: { cookie: 'lt5test=subject-a' } })).json()).unreadCount, 0);
+  // 새로고침: 읽음이 유지되어 종에 숫자가 없다.
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForFunction(() => Store.nick === 'tester_a' && document.getElementById('bellCount').hidden, null, { timeout: 20000 });
+  // B 가 댓글을 하나 더 남기면 새로고침 뒤 종에 1 이 뜬다.
+  await other.p.evaluate(({ shareId, momentKey }) => account.comment(shareId, momentKey, '두 번째 댓글'), { shareId: shareA, momentKey: 'a-moment-0001' });
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForFunction(() => { const b = document.getElementById('bellCount'); return !b.hidden && b.textContent === '1'; }, null, { timeout: 20000 });
+
+  // 가져가기: A 가 B 의 공개 트리를 열고 [내 공간에 심기] → 4.1 방문 저장으로 내 트리가 된다.
+  await go('/v5/tree?t=' + shareB);
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.mine === false && document.getElementById('seeAdd').textContent === '내 공간에 심기', null, { timeout: 20000 });
+  await p.locator('#seeAdd').click();
+  await p.waitForFunction(() => { const b = document.querySelector('#plantActs button.yes.big'); return !!b && !document.getElementById('planting').hidden; }, null, { timeout: 20000 });
+  await p.locator('#plantActs button.yes.big').click();
+  await p.waitForFunction(() => location.pathname === '/v5/space' && [...document.querySelectorAll('#plots .plot strong')].some((el) => el.textContent === 'B의 트리'), null, { timeout: 20000 });
+  // 새로고침(새 접속)에도 남고, B 의 원본은 그대로다.
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForFunction(() => [...document.querySelectorAll('#plots .plot strong')].some((el) => el.textContent === 'B의 트리'), null, { timeout: 20000 });
+  const mine = await p.evaluate(() => account.list());
+  assert.deepEqual(mine.map((t) => [t.name, t.moments.length]).sort(), [['B의 트리', 2], ['봄 노래', 2]].sort());
+  const copied = (await server.workspace('subject-a')).doc.trees.find((x) => x.visitSource?.shareId === shareB);
+  assert.ok(copied, '4.1 방문 흔적이 있는 사본이 내 워크스페이스에 있다');
+  assert.equal(copied.moments.length, 2);
+  assert.equal((await server.workspace('subject-b')).doc.trees.find((x) => x.id === savedB.key).moments.length, 2);
+  assert.ok(server.calls.some((c) => c.path === `/api/visits/${shareB}/tree/save`), '4.1 방문 트리 저장 길을 썼다');
+  assert.deepEqual(errors.concat(other.errors), []);
+});

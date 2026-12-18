@@ -74,9 +74,61 @@ window.__host = host;
 mount.refreshCount();
 </script></body></html>`;
 }
+// #2840: 팔로우 줄 화면 시험용 호스트 — 실제 창 구조·스타일 위에 팔로우 줄 하나와 공개 아이디 사람 페이지 이동을 얹는다.
+function followHostHtml() {
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/state-notice.css"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/identity.css"><link rel="stylesheet" href="/v41/person-page.css"></head><body style="margin:0">
+<div style="height:56px;display:flex;align-items:center;justify-content:flex-end;padding:0 16px;background:#0b0a10">
+<div class="account-slot" style="position:relative;display:inline-block">
+<button type="button" class="account-avatar" id="account-avatar" aria-haspopup="menu" aria-expanded="false">나</button>
+<div id="account-popover" class="account-popover" role="menu" aria-labelledby="account-avatar" hidden>
+<button type="button" role="menuitem" id="account-open-settings">설정</button>
+<button type="button" role="menuitem" id="account-my-news">내 소식<span class="account-menu-count" id="account-my-news-count" hidden></span></button>
+</div>
+</div>
+</div>
+<dialog id="my-news-panel" data-lt-panel="card" data-lt-news-overlay="" data-lt-return="account-my-news" aria-labelledby="my-news-title"><div class="panel-heading"><div><span class="eyebrow">내 소식</span><h2 id="my-news-title">내 소식</h2></div><button type="button" id="my-news-close" aria-label="내 소식 창 닫기" class="close">×</button></div>
+<p class="panel-note">내 트리·순간에 남겨진 ♡·댓글·담기를 하루별로 모아 최신순으로 보여 줍니다. 창을 열면 지금까지 읽은 것으로 남아요.</p>
+<div id="my-news-list" class="my-news-list"></div>
+<div id="my-news-error" class="panel-note" role="status" hidden></div>
+<div class="updates-foot"><button type="button" id="my-news-foot-close">닫기</button></div>
+</dialog>
+<script type="module">
+import { mountMyNews } from '/v41/my-news.mjs';
+import { personHash } from '/v41/person-route.mjs';
+const $ = id => document.getElementById(id);
+const host = { openedOwners: [] };
+host.newsAnswer = { ok: true, lines: [
+  { id: 'follow|h1', day: '2026-12-01', kind: 'follow', targetKind: 'member', shareId: '', treeId: '', momentId: '', count: 1, aiCount: 0, lastAt: '2026-12-01T01:00:00.000Z', actorHandles: ['follow_fan'], otherActorCount: 0 },
+  { id: 'h1', day: '2026-11-30', kind: 'heart', targetKind: 'moment', shareId: '${'s'.repeat(24)}', treeId: 't1', momentId: 'm1', count: 2, aiCount: 0, lastAt: '2026-11-30T01:00:00.000Z', actorHandles: ['fan_one'], otherActorCount: 0 }
+], lastReadAt: '2026-12-01T02:00:00.000Z' };
+const mount = mountMyNews({
+  $,
+  showPanel: id => $(id).showModal(),
+  fetchNews: async () => host.newsAnswer,
+  fetchCount: async () => 1,
+  getTrees: () => [{ id: 't1', title: '첫 무대', moments: [{ id: 'm1', title: '이어지는 순간' }] }],
+  onOpenOwner: handle => {
+    const hash = personHash(handle); if (!hash) return;
+    host.openedOwners.push(handle);
+    $('my-news-panel').close();
+    location.hash = hash;
+  }
+});
+$('account-my-news').onclick = () => { $('account-popover').hidden = true; void mount.open(); };
+$('my-news-close').onclick = () => $('my-news-panel').close();
+$('my-news-foot-close').onclick = () => $('my-news-panel').close();
+host.mount = mount;
+window.__host = host;
+</script></body></html>`;
+}
 function serve() {
   const server = createServer(async (req, res) => {
     const url = req.url || '/';
+    if (url.startsWith('/host2840')) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(followHostHtml());
+      return;
+    }
     if (url.startsWith('/host1098')) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(hostHtml());
@@ -441,6 +493,54 @@ test('#1846 새 답글: 내 소식 점과 목록이 390·1440 밤·정원에서 
  }finally{if(browser)await browser.close();await new Promise(done=>server.close(done));}
 });
 
+
+// #2840: 팔로우 줄 — 1280·390, 한/영 문구와 누르면 사람 페이지(#u/<공개 아이디>)로 가는지 화면에서 확인한다.
+test('#2840 팔로우 줄: 1280·390 한/영 문구와 사람 페이지(#u/<아이디>) 이동', { skip }, async () => {
+  const server = await serve();
+  let browser = null;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const shotDir = process.env.LT_2840_SHOT_DIR;
+    for (const [width, height] of [[1280, 900], [390, 844]]) for (const lang of ['ko', 'en']) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', ...(width === 390 ? { hasTouch: true, isMobile: true } : {}) });
+      try {
+        const page = await ctx.newPage();
+        await page.goto(serverHost(server) + '/host2840?lang=' + lang);
+        await page.waitForFunction(() => window.__host?.mount);
+        await page.evaluate(() => { document.getElementById('account-popover').hidden = false; });
+        await page.locator('#account-my-news').click();
+        await page.locator('#my-news-panel[open]').waitFor({ state: 'visible' });
+        const text = await page.locator('#my-news-list').innerText();
+        if (lang === 'ko') assert.match(text, /새 팔로워 1/); else assert.match(text, /New followers 1/);
+        assert.match(text, /@follow_fan/);
+        const row = page.locator('.my-news-follow').first();
+        assert.equal(await row.count(), 1);
+        const rect = await row.boundingBox();
+        assert.ok(rect && rect.x >= -2 && rect.y >= 0 && rect.x + rect.width <= width + 2, width + '/' + lang + ': 팔로우 줄이 화면 안에 있음');
+        const panel = await page.locator('#my-news-panel').boundingBox();
+        assert.ok(panel && panel.x >= -2 && panel.x + panel.width <= width + 2, width + '/' + lang + ': 소식 창 잘림 없음');
+        const link = row.locator('a.my-news-follow-handle');
+        assert.equal(await link.getAttribute('href'), '#u/follow_fan');
+        assert.equal(await link.innerText(), '@follow_fan');
+        if (shotDir) {
+          const { mkdir } = await import('node:fs/promises');
+          await mkdir(shotDir, { recursive: true });
+          await page.screenshot({ path: path.join(shotDir, '2840-follow-' + width + '-' + lang + '.png'), animations: 'disabled' });
+        }
+        // 1280은 공개 아이디를, 390은 줄 이름표(줄 전체)를 눌러 같은 사람 페이지로 간다.
+        if (width === 1280) await link.click();
+        else await row.locator('.my-news-label').click();
+        await page.waitForFunction(() => location.hash === '#u/follow_fan');
+        assert.equal(await page.evaluate(() => location.hash), '#u/follow_fan');
+        assert.deepEqual(await page.evaluate(() => window.__host.openedOwners), ['follow_fan']);
+        assert.equal(await page.locator('#my-news-panel').evaluate(el => el.open), false, '사람 페이지로 가며 창을 닫는다');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(done => server.close(done));
+  }
+});
 
 // #1940 22번: 내 소식을 못 불러왔을 때 글 한 줄과 '닫기'뿐이던 것에 '다시 시도'를 준다. 글자 대비는 4.5:1 이상(정원에서 3.46:1이던 것).
 // 실제 셸을 가짜 서버(내 소식 요청만 오류)로 연다. 누르면 같은 요청을 한 번 더 한다.

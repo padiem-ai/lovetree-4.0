@@ -402,6 +402,61 @@ const ServerApi=(()=>{
   for(const t of rows)if(t&&!t.play&&byTree.has(t.key))t.play=byTree.get(t.key);
   return rows;
  }
+ // ---------- 새 소식 · 가져가기 (4.1 과 같은 길) ----------
+ // 내 소식: 4.1 '내 소식' 목록(GET /api/community/my-news)을 5 소식 모양으로 옮긴다.
+ //  · 4.1 과 같이 목록을 부르는 순간 서버가 '여기까지 읽음'을 남긴다 — 그래서 온 줄은 모두 읽음이다.
+ //  · 안 읽은 수는 목록을 열지 않고 newsUnread(GET /api/community/my-news/unread-count)로만 센다.
+ async function news(){
+  await ready();
+  const got=await http('/api/community/my-news');
+  const trees=new Map((doc?.trees||[]).map(t=>[t.id,t]));
+  const out=[];
+  for(const line of Array.isArray(got?.lines)?got.lines:[]){
+   const kind={heart:'like',favorite:'take',comment:'comment',reply:'reply'}[line?.kind];
+   if(!kind)continue; // 제재(sanction) 등 5 소식 자리에 없는 종류는 4.1 화면에서 본다
+   const who=Array.isArray(line.actorHandles)&&line.actorHandles[0]?String(line.actorHandles[0]):'어떤 분';
+   const at=Date.parse(line.lastAt)||Date.now();
+   if(kind==='reply'){
+    out.push({id:String(line.id),kind,who,at,read:true,treeKey:SHARE.test(line.shareId||'')?line.shareId:'',momentKey:line.momentId||'',title:'',line:cut(line.lastBody,64),video:''});
+    continue;
+   }
+   const own=trees.get(line.treeId)||null;
+   const title=cut(own?.title||own?.subject,64)||'내 트리';
+   const m=own&&line.momentId?(own.moments||[]).find(x=>x.id===line.momentId)||null:null;
+   out.push({id:String(line.id),kind,who,at,read:true,treeKey:own?own.id:'',momentKey:line.momentId||'',title,
+    line:cut(m?.note||m?.title,64)||'',video:(own&&videoOf(m||(own.moments||[])[0]||{}))||''});
+  }
+  return out;
+ }
+ async function newsUnread(){
+  if(!me)return 0;
+  try{const got=await http('/api/community/my-news/unread-count');return Number.isFinite(got?.unreadCount)?got.unreadCount:0}catch{return 0}
+ }
+ // 가져가기: 남의 공개 트리를 4.1 방문 화면과 같은 저장 길로 내 워크스페이스에 담는다.
+ //  · 트리째(새 트리 또는 내 트리에) = POST /api/visits/<shareId>/tree/save
+ //  · 순간 하나(내 트리에) = POST /api/visits/<shareId>/moments/<momentId>/save
+ async function take(p){
+  await ready();
+  const shareId=String(p.treeKey??'');
+  if(!SHARE.test(shareId))throw fail(404);
+  const into=typeof p.into==='string'&&p.into?p.into:'';
+  const momentKey=typeof p.momentKey==='string'&&p.momentKey?p.momentKey:'';
+  const key=clientKey();
+  let got;
+  if(into&&momentKey){
+   got=await http('/api/visits/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentKey)+'/save',
+    {method:'POST',body:{expectedSubject:doc.subject,expectedRevision:doc.revision,treeId:into,allowDuplicate:true},headers:{'idempotency-key':key}});
+  }else{
+   const body={expectedSubject:doc.subject,expectedRevision:doc.revision,allowDuplicate:true};
+   if(into)body.treeId=into;
+   if(momentKey)body.momentIds=[momentKey];
+   got=await http('/api/visits/'+encodeURIComponent(shareId)+'/tree/save',{method:'POST',body,headers:{'idempotency-key':key}});
+  }
+  const saved=String(got?.treeId||'');
+  if(!saved)throw fail(500);
+  doc=null;await load();
+  return {key:saved,copied:Number.isFinite(got?.copied)?got.copied:(momentKey?1:0),skipped:Array.isArray(got?.skipped)?got.skipped:[]};
+ }
 
  // account.js 의 call(method,data) 와 같은 약속: 성공하면 JSON 값, 실패하면 Error(상태 번호).
  async function call(method,data={}){
@@ -424,9 +479,12 @@ const ServerApi=(()=>{
    if(method==='follow')return await follow(p);
    if(method==='savePlay')return await savePlay(p);
    if(method==='plays')return await plays(p);
-   // 새 소식·가져가기·놀이·방은 다음 단계에서 4.x 에 잇는다. 지금은 비어 있다고 답한다.
-   if(method==='news')return [];
+   if(method==='news')return await news();
+   if(method==='newsUnread')return await newsUnread();
+   if(method==='take')return await take(p);
+   // 4.1 은 목록을 여는 순간 읽음이다(줄별 읽음 쓰기가 없다) — 5 쪽 목록 표시만 바꾼다.
    if(method==='read')return true;
+   // 놀이·방은 4.1 서버에 저장 자리가 없다 — 5 기기 안에만 둔다.
    throw fail(501);
   }catch(error){
    if(error instanceof Stop){const e=Error(String(error.status));e.code=error.code||'';throw e}

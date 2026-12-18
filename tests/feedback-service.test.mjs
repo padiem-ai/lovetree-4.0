@@ -7,6 +7,7 @@ import {createMemoryFeedbackOutbox} from '../server/testing/memory-feedback-outb
 import {createFeedbackOutboxDispatcher, RETRY_DELAYS_MS} from '../server/feedback-outbox-dispatcher.js';
 import {ApiError} from '../server/errors.js';
 import {verifyProxyProof} from '../server/proxy-proof.js';
+import {REQUEST_RATE_LIMITS} from '../server/rate-limit.js';
 
 const PRODUCT = 'lovetree-test';
 const TEST_PROXY_SECRET = 'feedback-test-only-proxy-secret-with-sufficient-length';
@@ -871,4 +872,47 @@ test('#1917 47번: 보낼 줄이 다섯 번 실패해 포기하면 기록 함수
   assert.match(String(giveUp.error), /연결 실패/);
   assert.equal(String(giveUp.error).includes('\n'), false, '마지막 오류는 한 줄로 남긴다');
   assert.equal(/abc123|zzz/.test(JSON.stringify(giveUp)), false, '비밀값은 남기지 않는다');
+});
+
+// 보안 점검 2026-12-18: 게시판 덧붙임 고치기·지우기에 계정별 한도를 건다(붙이기와 같은 10분 창).
+test('보안 점검 2026-12-18: 게시판 덧붙임 고치기·지우기에 계정별 한도를 걸고 다른 계정과 섞지 않는다', async () => {
+  const limit = REQUEST_RATE_LIMITS.boardFollowup.account[0].limit;
+  const seed = async (d, subjectId, body = '처음 덧붙임') => {
+    const post = await d.feedbackRepo.create({productId: PRODUCT, subjectId, kind: 'opinion', category: 'bug', body: '고장'});
+    const reply = await d.feedbackRepo.addReply({productId: PRODUCT, postId: post.id, authorType: 'customer', authorSubjectId: subjectId, body});
+    return {post, reply};
+  };
+  {
+    const d = setup();
+    const alice = await seed(d, 'alice');
+    const bob = await seed(d, 'bob');
+    for (let i = 0; i < limit; i += 1) {
+      const res = await d.call('PATCH', `/api/board/mine/${alice.post.id}/followup/${alice.reply.id}`, {account: 'alice', body: {body: '고친 글 ' + i}});
+      assert.equal(res.status, 200, `PATCH ${i}`);
+    }
+    const blocked = await d.call('PATCH', `/api/board/mine/${alice.post.id}/followup/${alice.reply.id}`, {account: 'alice', body: {body: '한도 넘음'}});
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.body.error.code, 'rate_limited');
+    assert.ok(Number(blocked.headers['retry-after']) >= 1);
+    assert.equal((await d.call('PATCH', `/api/board/mine/${bob.post.id}/followup/${bob.reply.id}`, {account: 'bob', body: {body: '다른 계정'}})).status, 200, '다른 계정은 섞이지 않는다');
+  }
+  {
+    const d = setup();
+    const pairs = [];
+    for (let i = 0; i < limit + 1; i += 1) {
+      const post = await d.feedbackRepo.create({productId: PRODUCT, subjectId: 'alice', kind: 'opinion', category: 'bug', body: '고장'});
+      const reply = await d.feedbackRepo.addReply({productId: PRODUCT, postId: post.id, authorType: 'customer', authorSubjectId: 'alice', body: '지울 덧붙임 ' + i});
+      pairs.push({post, reply});
+    }
+    for (let i = 0; i < limit; i += 1) {
+      const res = await d.call('DELETE', `/api/board/mine/${pairs[i].post.id}/followup/${pairs[i].reply.id}`, {account: 'alice'});
+      assert.equal(res.status, 200, `DELETE ${i}`);
+    }
+    const blocked = await d.call('DELETE', `/api/board/mine/${pairs[limit].post.id}/followup/${pairs[limit].reply.id}`, {account: 'alice'});
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.body.error.code, 'rate_limited');
+    assert.ok(Number(blocked.headers['retry-after']) >= 1);
+    const bob = await seed(d, 'bob', '남의 덧붙임');
+    assert.equal((await d.call('DELETE', `/api/board/mine/${bob.post.id}/followup/${bob.reply.id}`, {account: 'bob'})).status, 200, '다른 계정은 섞이지 않는다');
+  }
 });

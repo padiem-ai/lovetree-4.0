@@ -17,6 +17,7 @@ import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-vi
 import { ApiError } from '../server/errors.js';
 import { createUsageCounter, kstDay } from '../server/usage-daily.js';
 import { createMemoryUsageDailyRepo } from '../server/testing/memory-usage-daily-repo.js';
+import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
 
 const PRODUCT = 'lovetree-4-0';
 const ADMIN_SUBJECT = `sub_${'a'.repeat(32)}`;
@@ -663,4 +664,30 @@ test('#2407 2단계 HTTP: 보기 전용 관리자 키 days=7 200·일반 회원 
   );
   const viewsGet = await handle({ method: 'GET', path: '/api/usage/views', ...as('sess_member') });
   assert.equal(viewsGet.status, 405);
+});
+
+// 보안 점검 2026-12-18: 화면 열기 기록(POST /api/usage/views)도 계정별 한도를 건다.
+test('보안 점검 2026-12-18: 화면 열기 기록 쓰기에 계정별 한도를 걸고 다른 계정과 섞지 않는다', async () => {
+  const limiter = createRateLimiter({now: () => 1000});
+  const limit = REQUEST_RATE_LIMITS.selfWrite.account[0].limit;
+  const otherSubject = `sub_${'c'.repeat(32)}`;
+  const sessions = new Map([
+    ['sess_member', {productId: PRODUCT, subjectId: MEMBER_SUBJECT, state: 'active', expiresAt: FUTURE}],
+    ['sess_other', {productId: PRODUCT, subjectId: otherSubject, state: 'active', expiresAt: FUTURE}]
+  ]);
+  const counter = createUsageCounter({repo: createMemoryUsageDailyRepo(), productId: PRODUCT});
+  const handle = createApiHandler({
+    authenticate: fakeAuthenticate(sessions),
+    service: createWorkspaceService({repo: createMemoryWorkspaceRepo(), productId: PRODUCT}),
+    productId: PRODUCT, usageCounter: counter, rateLimiter: limiter
+  });
+  const views = (session) => handle({method: 'POST', path: '/api/usage/views', headers: {cookie: `lt_test_auth=${session}`}, body: JSON.stringify({views: {view_tree: 1}})});
+  for (let i = 0; i < limit; i += 1) {
+    assert.equal((await views('sess_member')).status, 200, `view ${i}`);
+  }
+  const blocked = await views('sess_member');
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, 'rate_limited');
+  assert.ok(Number(blocked.headers['retry-after']) >= 1);
+  assert.equal((await views('sess_other')).status, 200, '다른 계정은 섞이지 않는다');
 });

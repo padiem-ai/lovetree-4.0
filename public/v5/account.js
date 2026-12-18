@@ -21,7 +21,8 @@ const account=(()=>{
    // dare: 도전 링크로 와서 심을 때, 그 트리의 번호
    save:(tree,dare='',visitor='')=>call('save',{tree,dare,visitor}),
    add:(treeKey,moments)=>call('add',{treeKey,moments}),
-   take:treeKey=>call('take',{treeKey}),
+   // take: 남의 공개 트리 번호(shareId). opt.into(내 트리 번호) · opt.momentKey(순간 하나)를 주면 그 자리로 담는다.
+   take:(treeKey,opt={})=>call('take',{treeKey,...opt}),
    list:()=>call('list'),
    // 트리 하나. 번호를 아는 사람은 가입하지 않고 연다.
    tree:treeKey=>call('tree',{treeKey}),
@@ -54,8 +55,9 @@ const account=(()=>{
    open:(treeKey,on)=>call('open',{treeKey,on}),
    follows:()=>call('follows'),
    follow:(who,on)=>call('follow',{who,on}),
-   // 알림: read() 는 모두 읽음
+   // 알림: 4.1 처럼 news() 를 부르면(목록을 열면) 서버가 읽음으로 남긴다. newsUnread() 는 안 읽은 수만 센다.
    news:()=>call('news'),
+   newsUnread:()=>call('newsUnread'),
    read:(ids=null)=>call('read',{ids})
  })
 })();
