@@ -105,10 +105,11 @@ SELECT (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day,
        (array_agg(n.body ORDER BY n.created_at DESC))[1] AS last_body,
        array_agg(n.actor ORDER BY n.created_at DESC, n.actor COLLATE "C") AS actors,
        -- #2840: 팔로우는 사람마다 따로 묶는다(하루·대상이 같아도 팔로워가 다르면 다른 줄).
+       -- 위치 번호(7)는 count(*) 집계라 GROUP BY에 쓰면 42803 오류다 — 식을 그대로 적는다.
        CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END AS follow_actor
   FROM news n
   ${NEWS_FILTER_BASE}${newsFilterAi(hideAi)}
- GROUP BY 1, 2, 3, 4, 5, 6, 7
+ GROUP BY 1, 2, 3, 4, 5, 6, CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END
  ORDER BY last_at DESC, day DESC, n.kind, n.target_kind, n.share_id, n.moment_id, follow_actor
  LIMIT $3`;
 }
