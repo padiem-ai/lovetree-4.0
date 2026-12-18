@@ -86,7 +86,8 @@ const LT=(()=>{
  function go(path,opt){history.pushState({inside:true},'',at(path));show(opt)}
  function swap(path,opt){history.replaceState({inside:true},'',at(path));show(opt)}
  function show(opt={}){
-   if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()||!Store.nick&&!open()&&here()!=='/'||route()==='/mix'&&!Store.trees.length)
+   const playView=route()==='/result'&&!!new URLSearchParams(location.search).get('play');   // #2896: 다른 기기의 서버 기록으로 연 결과 화면
+   if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&here()!=='/'||route()==='/mix'&&!Store.trees.length)
      history.replaceState(null,'',BASE+'/');
    const now=place(),door=now==='door'||!Store.nick&&now!=='tree'&&now!=='reel';
    document.title='LoveTree';
@@ -159,7 +160,7 @@ const LT=(()=>{
  const login=()=>join();
  // 초안이나 놀이 결과를 심는다. 가입이 끼어도 같은 순간으로 간다.
  function plant(tree){
-   Planting.start(tree,async()=>(await (tree.made?Store.plantResult:Store.plantDraft)()).path.split('t=')[1],$('treeShape'))
+   Planting.start(tree,async()=>(await (tree.made?Store.plantResult(tree):Store.plantDraft())).path.split('t=')[1],$('treeShape'))
  }
  // 남의 트리를 내 공간에 심는다.
  const take=(tree,from=$('treeShape'))=>Planting.start(tree,()=>Store.take(tree),from);

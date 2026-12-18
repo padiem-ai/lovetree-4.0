@@ -115,6 +115,7 @@
 #treePage.big{padding-top:6px}
 #treePage.big #seeTree{border-radius:21px}
 @media(min-width:761px) and (max-width:1130px){
+ #treeAgainNote{display:none}
  #seeShape:before,#seeBig:before,#seeCount:before{display:none}
  #seeTop{gap:4px}#seeTop .line{padding-inline:9px}
  #treeTop{gap:7px}

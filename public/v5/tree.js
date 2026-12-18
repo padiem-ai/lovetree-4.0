@@ -120,7 +120,7 @@ const TreePage=(()=>{
    if(key)try{return await account.tree(key)}catch{return null}
    if(q.get('g'))return Store.given(q.get('g'));
    if(next==='/new')return Store.draft();
-   if(next==='/result')return Store.result();
+   if(next==='/result'||next.startsWith('/result?')){const playId=q.get('play');return playId?await Store.playResult(playId):Store.result()}
    if(!same)return Store.mix();
    const fresh=new Map(Store.trees.flatMap(t=>t.moments.map(m=>[m.momentKey,m])));
    return {...tree,moments:tree.moments.filter(m=>fresh.has(m.momentKey)).map(m=>({...m,...fresh.get(m.momentKey)}))}
@@ -155,6 +155,7 @@ const TreePage=(()=>{
    $('treeOutcome').textContent=p?.result?versus?'친구 '+versus+' / 나 '+p.result:p.result:'';
    $('treeSend').hidden=!tree.key;$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?'모두에게 공개':'나만 보기';$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
    $('treeAgain').hidden=$('treeDare').hidden=!Limone.canReplay(p);$('treeDare').hidden||=!tree.key;
+   $('treeAgainNote').hidden=$('treeAgain').hidden;   // #2896: 다시 하기는 새 기록으로 따로 남는다는 안내
    $('treeOwn').hidden=!own||!!p||!tree.moments.some(m=>!m.out);
    $('say').hidden=!live;$('seeLike').hidden=$('seeTalk').hidden=!live;
    say.readOnly=!Store.nick;

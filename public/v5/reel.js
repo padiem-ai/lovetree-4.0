@@ -83,7 +83,7 @@ const Reel=(()=>{
  const row=(text,f,small='',cls='')=>{const b=LT.button('row '+cls,'',f);b.append(LT.el('b','',text));if(small)b.append(LT.el('small','',small));return b};
  async function talk(){
    const x=now(),ul=LT.el('ul','talks'),form=LT.el('form','line2'),input=LT.el('input');
-   input.id='rlSay';input.maxLength=60;input.placeholder='댓글';input.ariaLabel='댓글';input.autocomplete='off';input.readOnly=!Store.nick;input.onclick=()=>{if(!Store.nick)enter()};
+   input.id='rlSay';input.maxLength=1000;input.placeholder='댓글';input.ariaLabel='댓글';input.autocomplete='off';input.readOnly=!Store.nick;input.onclick=()=>{if(!Store.nick)enter()};
    form.append(input,LT.el('button','yes small','달기'));if(!slide('talk','댓글',ul,form))return;
    const draw=rows=>{
      ul.replaceChildren(...rows.slice().reverse().map(r=>{const li=LT.el('li');li.append(LT.el('b','',r.who),LT.el('p','',r.text));if(r.mine)li.append(LT.button('plain','지우기',async()=>{await account.uncomment(r.id);draw(await read())}));return li}));

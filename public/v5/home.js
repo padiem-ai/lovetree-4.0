@@ -28,7 +28,19 @@ const Home=(()=>{
    return wrap
  }
  function lane(id,nodes){
-   const s=$(id);s.hidden=!nodes.length;s.querySelector('.rail').replaceChildren(...nodes)
+   const s=$(id);if(!s)return;s.hidden=!nodes.length;s.querySelector('.rail').replaceChildren(...nodes)
+ }
+ // #2896: 아직 안 심은 놀이 — 누르면 그 결과 화면(이 기기 초안 또는 서버 기록으로 되살린 결과)이 열린다.
+ function pendingCard(p){
+   const b=LT.button('unplantedCard','',()=>{if(p.local)LT.go('/result');else LT.go('/result?play='+encodeURIComponent(p.playId))});
+   const art=LT.el('span','art'),img=LT.el('img');img.src=LT.lemon(p.characterId);img.alt='';art.append(img);
+   b.append(art,LT.el('strong','',p.name),LT.el('span','sub',LT.list(p.result,'아직 안 심음')));
+   return b
+ }
+ let playsSeq=0;
+ function pending(){
+   const list=Store.unplanted?Store.unplanted():[];
+   lane('laneUnplanted',list.map(pendingCard));
  }
  document.querySelectorAll('.lane').forEach(s=>{
    const rail=s.querySelector('.rail'),head=s.querySelector('header');
@@ -50,6 +62,9 @@ const Home=(()=>{
      img.alt='';b.append(img,LT.el('strong','',line||t.name));if(under)b.append(LT.el('span','',under));return b
    }));
    lane('laneGot',got.map(card));
+   pending();
+   // 다른 기기에서 끝낸 판도 서버 기록에서 다시 읽어 이 줄에 채운다(이 기기 초안은 바로 위에서 이미 그렸다).
+   if(Store.nick&&Store.refreshPlays){const mark=++playsSeq;Store.refreshPlays().then(()=>{if(mark===playsSeq&&!$('myhome').hidden&&!flow.hidden)pending()})}
    $('lanePlay').hidden=!own.length&&!got.length;
    tree=own[0]||null;at=tree?tree.moments.length-1:0;
    $('resume').hidden=!tree;$('empty').hidden=!!tree;flow.scrollTop=0;

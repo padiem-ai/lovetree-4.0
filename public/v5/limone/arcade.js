@@ -290,8 +290,26 @@ async function two(g,key=''){
  refresh(room)
 }
 
+// #2896: 서버에 남은 심기 전 판 요약으로 결과 트리를 다시 세운다(다른 기기·다시 들어온 홈).
+// 놀이마다 정해진 순간(boards)으로 논 보통 판만 되살린다. 내 순간으로 논 판(custom)·모르는 놀이·clientKey 없는 옛 응답은 null.
+function restore(play){
+ if(!play||play.custom||typeof play.clientKey!=='string'||!play.clientKey)return null;
+ const g=catalog.get(play.game);if(!g)return null;
+ const board=boards[g.board];if(!Array.isArray(board)||!board.length)return null;
+ const rows=moments(board);
+ for(const t of Array.isArray(play.turns)?play.turns:[]){
+  const m=rows[t?.at];if(!m)continue;
+  if(play.game==='one'&&glyphs.includes(t.choice))m.shape=t.choice;
+  if(typeof t.note==='string'&&t.note)m.note=t.note;
+ }
+ const big=Number.isInteger(play.big)&&play.big>=0&&play.big<rows.length?play.big:null;
+ return {kind:'play',name:g.title,skin:g.skin,characterId:LEMONS[g.characterId],moments:rows,looks:{},loose:[],
+  play:{id:g.id,name:g.title,version:Number.isInteger(play.version)?play.version:g.version,mode:play.mode||'중계',turns:Array.isArray(play.turns)?play.turns:[],score:Number.isInteger(play.score)?play.score:0,result:play.result||'',big,custom:false},
+  dare:'',versus:'',clientKey:play.clientKey,playId:typeof play.playId==='string'?play.playId:'',createdAt:typeof play.createdAt==='string'?play.createdAt:'',
+  draft:true,made:true,mine:true,key:'',who:''};
+}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)film?.pause()});
-export const Arcade={open,guide,own,shut,visitor,
+export const Arcade={open,guide,own,shut,visitor,restore,
  room:key=>two(null,key),
  // [이 놀이 다시 하기] 와 도전 링크: 내 순간으로 한 판이면 그 순간으로 다시 연다.
  again:tree=>open(Arcade.idOf(tree.play),{own:tree.play.custom?tree:null}),

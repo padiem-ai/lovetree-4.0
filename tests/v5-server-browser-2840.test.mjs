@@ -298,3 +298,201 @@ test('#2840 새 소식·가져가기 화면: 종의 안 읽은 수가 4.1 소식
   assert.ok(server.calls.some((c) => c.path === `/api/visits/${shareB}/tree/save`), '4.1 방문 트리 저장 길을 썼다');
   assert.deepEqual(errors.concat(other.errors), []);
 });
+
+// 새 기기처럼 빈 저장소에서 4.x 로그인으로 /v5/ 에 들어간다(#2896·#2897·#2898 화면 시험).
+async function device(browser, origin, { width = 1280, as = 'subject-a' } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(origin + '/auth/login?next=%2Fv5%2F' + (as === 'subject-b' ? '&as=subject-b' : ''), { waitUntil: 'load' });
+  await p.waitForFunction((want) => typeof Store === 'object' && Store.nick === want, as === 'subject-b' ? 'tester_b' : 'tester_a', { timeout: 20000 });
+  return { ctx, p, errors, go: (path) => p.goto(origin + path, { waitUntil: 'load' }) };
+}
+
+// #2896: 끝낸 놀이 결과가 홈 '아직 안 심은 놀이'에 남고, 다른 기기에서도 서버 기록으로 같은 결과를 열어 심는다.
+test('#2896 화면: 끝낸 놀이가 홈의 아직 안 심은 놀이에 남고, 다른 기기에서 서버 기록으로 열어 심는다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+
+  // 기기 1(1280): 놀이를 끝낸 직후처럼 결과 초안을 세우고 서버에도 남긴다(심기 전).
+  const a = await device(browser, server.origin, { width: 1280 });
+  const made = await a.p.evaluate(async () => {
+    const m = { momentKey: 'plMom0000001', id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '웃긴 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' };
+    Store.setResult({ kind: 'play', name: '웃으면 짐', skin: 'love', characterId: 'laugh', moments: [m], play: { id: 'laugh', name: '웃으면 짐', version: 1, mode: '중계', turns: [{ at: 0, choice: '참았다' }], score: 0, result: '끝까지 참았다!', big: null, custom: false }, dare: '', versus: '' });
+    await Store.saveResult();
+    LT.go('/');
+    return (await account.plays({})).map((p) => ({ playId: p.playId, treeId: p.treeId, clientKey: p.clientKey }));
+  });
+  assert.equal(made.length, 1);
+  assert.equal(made[0].treeId, null);
+  assert.ok(made[0].clientKey, '목록에 이어 심을 clientKey 가 실린다');
+
+  // 홈에 '아직 안 심은 놀이' 입구와 이 기기 결과 카드가 보인다.
+  await a.p.waitForFunction(() => { const s = document.getElementById('laneUnplanted'); return s && !s.hidden && s.querySelector('h2')?.textContent === '아직 안 심은 놀이' && s.querySelectorAll('.unplantedCard').length === 1; }, null, { timeout: 20000 });
+  const cardText = await a.p.locator('#laneUnplanted .unplantedCard').first().innerText();
+  assert.ok(cardText.includes('웃으면 짐') && cardText.includes('끝까지 참았다!'), '카드에 놀이 이름·결과: ' + cardText);
+
+  // 누르면 결과 화면이 열리고 [이 놀이 다시 하기] 바로 옆에 새 기록 안내가 보인다.
+  await a.p.locator('#laneUnplanted .unplantedCard').first().click();
+  await a.p.waitForFunction(() => location.pathname === '/v5/result' && typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === '웃으면 짐' && document.getElementById('treeOutcome').textContent === '끝까지 참았다!', null, { timeout: 20000 });
+  const hint = await a.p.evaluate(() => { const b = document.getElementById('treeAgain'), n = document.getElementById('treeAgainNote'), r1 = b.getBoundingClientRect(), r2 = n.getBoundingClientRect(); return { hidden: n.hidden, text: n.textContent, next: b.nextElementSibling === n, visible: r2.width > 0 && r2.height > 0, rightOf: r2.left >= r1.right - 1, overflow: document.documentElement.scrollWidth - innerWidth }; });
+  assert.deepEqual([hint.hidden, hint.text, hint.next, hint.visible, hint.rightOf], [false, '새 기록으로 따로 남아요', true, true, true], '1280: 다시 하기 옆 안내');
+  assert.ok(hint.overflow <= 1, '1280 가로 넘침 ' + hint.overflow);
+
+  // [이 놀이 다시 하기] → 새 판을 끝내면 새 기록이 따로 남고, 앞 판은 서버에 안 심은 채 그대로 남는다.
+  await a.p.locator('#treeAgain').click();
+  await a.p.waitForFunction(() => { const m = document.querySelector('#arcade')?.shadowRoot?.querySelector('#modal'); return !!(m && m.open); }, null, { timeout: 20000 });
+  for (let i = 0; i < 5; i++) {
+    await a.p.evaluate(() => { document.getElementById('arcade').shadowRoot.querySelector('[data-answer="0"]')?.click(); });
+    await a.p.waitForTimeout(350);
+  }
+  await a.p.waitForFunction(() => location.pathname === '/v5/result', null, { timeout: 20000 });
+  for (let i = 0; i < 30; i++) { if (server.playRepo.all().filter((r) => r.subjectId === 'subject-a').length === 2) break; await new Promise((r) => setTimeout(r, 150)); }
+  const rowsAfterReplay = server.playRepo.all().filter((r) => r.subjectId === 'subject-a');
+  assert.equal(rowsAfterReplay.length, 2, '다시 하기는 새 기록으로 따로 남는다');
+  assert.ok(rowsAfterReplay.every((r) => r.treeId === null && r.clientKey), '두 판 모두 안 심은 판');
+  await a.p.evaluate(() => LT.go('/'));
+  await a.p.waitForFunction(() => document.querySelectorAll('#laneUnplanted .unplantedCard').length === 2, null, { timeout: 20000 });
+  assert.deepEqual(a.errors, []);
+
+  // 기기 2(390, 빈 저장소·새 로그인): 서버 기록만으로 홈에 입구 → 결과 열기 → 새로고침 유지 → 심기.
+  const b = await device(browser, server.origin, { width: 390 });
+  await b.p.waitForFunction(() => { const s = document.getElementById('laneUnplanted'); return s && !s.hidden && s.querySelectorAll('.unplantedCard').length === 2; }, null, { timeout: 20000 });
+  assert.equal(await b.p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, '390 가로 넘침 0');
+  const firstPlayId = await b.p.evaluate(() => Store.unplanted()[0].playId);
+  await b.p.locator('#laneUnplanted .unplantedCard').first().click();
+  await b.p.waitForFunction(() => location.pathname === '/v5/result' && typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeOutcome').textContent === '끝까지 참았다!', null, { timeout: 20000 });
+  const restored = await b.p.evaluate(() => {
+    const n = document.getElementById('treeAgainNote'), r = n.getBoundingClientRect();
+    return { name: TreePage.tree.name, n: TreePage.tree.moments.length, play: TreePage.tree.play && { id: TreePage.tree.play.id, result: TreePage.tree.play.result, turns: TreePage.tree.play.turns.length }, plant: !document.getElementById('treePlant').hidden, hintHidden: n.hidden, hintBox: { w: r.width, h: r.height, right: r.right }, overflow: document.documentElement.scrollWidth - innerWidth };
+  });
+  assert.equal(restored.name, '웃으면 짐');
+  assert.ok(restored.n >= 1, '놀이 순간을 되살렸다');
+  assert.deepEqual([restored.plant, restored.play.id, restored.play.result, restored.hintHidden], [true, 'laugh', '끝까지 참았다!', false]);
+  assert.ok(restored.hintBox.w > 0 && restored.hintBox.right <= 391, '390 에서도 안내가 화면 안에 보인다');
+  assert.ok(restored.overflow <= 1, '390 가로 넘침 ' + restored.overflow);
+  await b.p.reload({ waitUntil: 'load' });
+  await b.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === '웃으면 짐', null, { timeout: 20000 });
+
+  await b.p.locator('#treePlant').click();
+  await b.p.waitForFunction(() => { const btn = document.querySelector('#plantActs button.yes.big'); return !!btn && !document.getElementById('planting').hidden; }, null, { timeout: 20000 });
+  await b.p.locator('#plantActs button.yes.big').click();
+  await b.p.waitForFunction(() => location.pathname === '/v5/space' && [...document.querySelectorAll('#plots .plot strong')].some((el) => el.textContent === '웃으면 짐'), null, { timeout: 20000 });
+  const plantedTree = (await server.workspace('subject-a')).doc.trees.find((x) => x.title === '웃으면 짐');
+  assert.ok(plantedTree, '되살린 결과를 심으면 놀이 트리가 생긴다');
+  assert.ok(plantedTree.moments.length >= 1);
+  const allRows = server.playRepo.all().filter((r) => r.subjectId === 'subject-a');
+  assert.equal(allRows.length, 2, '심어도 서버 판 줄은 늘지 않는다(같은 줄에 treeId 만 붙는다)');
+  assert.ok(allRows.some((r) => r.playId === firstPlayId && r.treeId === plantedTree.id), '되살린 판의 treeId 가 새 트리로 붙는다');
+  assert.equal(allRows.filter((r) => r.treeId === null).length, 1, '나머지 안 심은 판 1개는 그대로');
+  await b.p.evaluate(() => LT.go('/'));
+  await b.p.waitForFunction(() => document.querySelectorAll('#laneUnplanted .unplantedCard').length === 1, null, { timeout: 20000 });
+  assert.deepEqual(b.errors, []);
+});
+
+// #2897: v5 트리 화면이 서버의 공개·둘러보기 값을 그대로 읽고, 바꾸면 서버(4.1 과 같은 자리)에 저장된다.
+test('#2897 화면: 트리 화면이 서버 공개·둘러보기 상태를 그대로 읽고, 바꾸면 서버와 4.1 값이 같이 바뀐다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 1280 });
+  const key = await a.p.evaluate(async () => (await account.save({ name: '공개 상태 트리', skin: 'mind', moments: [
+    { momentKey: 'pub-moment-0001', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: '첫 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' },
+    { momentKey: 'pub-moment-0002', id: 'dQw4w9WgXcQ', start: 10, hit: 11, end: 15, whole: false, out: false, note: '둘째 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }
+  ] })).key);
+  const readBtn = (p) => p.evaluate(() => ({ open: TreePage.tree.open, text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), overflow: document.documentElement.scrollWidth - innerWidth }));
+  const state = async () => (await fetch(`${server.origin}/api/trees/${key}/visibility`, { headers: { cookie: 'lt5test=subject-a' } })).json();
+  const activeShares = async () => (await (await fetch(server.origin + '/api/shares', { headers: { cookie: 'lt5test=subject-a' } })).json()).shares.filter((s) => s.treeId === key && s.status === 'active').length;
+
+  // 새 트리는 나만 보기(서버 private) → v5 도 '나만 보기'.
+  await a.go('/v5/tree?t=' + key);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === '공개 상태 트리', null, { timeout: 20000 });
+  assert.equal((await readBtn(a.p)).text, '나만 보기');
+  assert.equal((await readBtn(a.p)).pressed, 'false');
+  assert.equal((await state()).visibility, 'private');
+
+  // 켜기 → 서버 public·discover true·공유 링크 생김, 화면 '모두에게 공개'.
+  await a.p.locator('#treeOpen').click();
+  await a.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개' && document.getElementById('treeOpen').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+  assert.deepEqual([(await state()).visibility, (await state()).discover], ['public', true]);
+  assert.equal(await activeShares(), 1, '공개 링크가 생겼다');
+  await a.p.reload({ waitUntil: 'load' });
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeOpen').textContent === '모두에게 공개' && document.getElementById('treeOpen').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+
+  // 끄기 → 서버 private·discover false(4.1 이 읽는 같은 값).
+  await a.p.locator('#treeOpen').click();
+  await a.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '나만 보기' && document.getElementById('treeOpen').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
+  assert.deepEqual([(await state()).visibility, (await state()).discover], ['private', false]);
+
+  // 4.1 에서 공개+둘러보기 소개를 켜 둔 상태(서버 값) → 새 기기(빈 저장소) 390 에서도 처음부터 '모두에게 공개'.
+  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, visibility: 'public' });
+  await server.discoverRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, discover: true });
+  const b = await device(browser, server.origin, { width: 390 });
+  await b.go('/v5/tree?t=' + key);
+  await b.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === '공개 상태 트리', null, { timeout: 20000 });
+  const b390 = await readBtn(b.p);
+  assert.deepEqual([b390.text, b390.pressed], ['모두에게 공개', 'true'], '390: 4.1 공개 트리를 서버 값 그대로');
+  assert.ok(b390.overflow <= 1, '390 가로 넘침 ' + b390.overflow);
+  // 390 에서 끄면 서버도 private·discover false.
+  await b.p.locator('#treeOpen').click();
+  await b.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '나만 보기', null, { timeout: 20000 });
+  assert.deepEqual([(await state()).visibility, (await state()).discover], ['private', false]);
+  assert.deepEqual(a.errors.concat(b.errors), []);
+});
+
+// #2898: v5 댓글 입력이 서버·4.1 과 같은 1000자까지 열리고, 60자를 넘는 댓글이 그대로 저장된다(트리·둘러보기).
+test('#2898 화면: v5 댓글 입력이 1000자까지 허용하고 60자를 넘는 댓글이 서버에 그대로 남는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const SHARE_B = 'share' + 'B'.repeat(20);
+  const shareA = 'share' + 'A'.repeat(20);
+  const server = await startV5Server({ root: SITE, moments: [{ id: 'b-moment-0001', videoId: 'dQw4w9WgXcQ', shareId: SHARE_B, treeTitle: '공개 트리', title: '첫 영상', note: '좋아', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }] });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  // B 트리(4.1 형식)를 저장하고 공개한다 — 둘러보기 댓글 대상.
+  const bCookie = { cookie: 'lt5test=subject-b', 'content-type': 'application/json' };
+  const wsB = await (await fetch(server.origin + '/api/workspace?features=bound-writes', { headers: bCookie })).json();
+  const stamp = '2026-12-18T00:00:00.000Z';
+  const bTree = { id: crypto.randomUUID(), subject: 'B 트리', title: 'B 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments: [
+    { id: 'b-moment-0001', parentId: null, title: '순간 1', note: '좋아', emotion: '', date: '2026-12-18', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', relation: '', links: [], createdAt: stamp, startSeconds: 4, endSeconds: 12 },
+    { id: 'b-moment-0002', parentId: 'b-moment-0001', title: '순간 2', note: '', emotion: '', date: '2026-12-18', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', relation: '', links: [], createdAt: stamp }
+  ] };
+  assert.equal((await fetch(server.origin + '/api/workspace', { method: 'PUT', headers: bCookie, body: JSON.stringify({ state: { version: 1, trees: [bTree], prefs: {} }, expectedRevision: wsB.revision, clientKey: 'seed-b-2898', expectedSubject: wsB.subject }) })).status, 200);
+  await server.publish({ subjectId: 'subject-b', treeId: bTree.id, shareId: SHARE_B });
+
+  const a = await device(browser, server.origin, { width: 1280 });
+  const keyA = await a.p.evaluate(async () => (await account.save({ name: '댓글 트리', skin: 'mind', moments: [
+    { momentKey: 'a-moment-0001', id: 'dQw4w9WgXcQ', start: 3, hit: 4, end: 9, whole: false, out: false, note: '댓글 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }
+  ] })).key);
+  await server.publish({ subjectId: 'subject-a', treeId: keyA, shareId: shareA });
+
+  // 트리 댓글: 1000자까지 열리고 60자를 넘는 글이 그대로 저장된다.
+  await a.go('/v5/tree?t=' + keyA);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음' && !document.getElementById('seeLike').hidden, null, { timeout: 20000 });
+  assert.equal(await a.p.evaluate(() => document.getElementById('sayText').maxLength), 1000, '트리 댓글 입력 1000자');
+  const longTree = 'This is a much longer English comment that easily goes past the old sixty character limit, so I can finish my whole thought on LoveTree 5 without being cut off.';
+  assert.ok(longTree.length > 60 && longTree.length <= 1000);
+  await a.p.locator('#sayText').fill(longTree);
+  assert.equal(await a.p.inputValue('#sayText'), longTree, '60자를 넘겨도 입력칸이 자르지 않는다');
+  await a.p.locator('#say button.yes').click();
+  await a.p.waitForFunction(() => document.getElementById('seeTalk').textContent === '댓글 1', null, { timeout: 20000 });
+  const savedTree = (await (await fetch(`${server.origin}/api/community/shares/${shareA}/moments/a-moment-0001/comments`)).json()).comments;
+  assert.deepEqual(savedTree.map((c) => c.body), [longTree], '트리 댓글이 60자를 넘어 그대로 저장됐다');
+
+  // 둘러보기 댓글: 입력칸도 1000자, 긴 댓글이 그대로 저장된다.
+  await a.go('/v5/moments');
+  await a.p.waitForFunction((want) => typeof Reel === 'object' && Reel.list && Reel.list.length > 0 && Reel.now && Reel.now.t && Reel.now.t.key === want, SHARE_B, { timeout: 20000 });
+  await a.p.locator('#rl_talk').click();
+  await a.p.waitForFunction(() => !!document.getElementById('rlSay'), null, { timeout: 20000 });
+  assert.equal(await a.p.evaluate(() => document.getElementById('rlSay').maxLength), 1000, '둘러보기 댓글 입력 1000자');
+  const longReel = 'Love this stage so much — the camera work, the expressions, and the ending pose are all amazing. Saving this one for later!';
+  assert.ok(longReel.length > 60 && longReel.length <= 1000);
+  await a.p.fill('#rlSay', longReel);
+  assert.equal(await a.p.inputValue('#rlSay'), longReel, '60자를 넘겨도 입력칸이 자르지 않는다');
+  await a.p.locator('#rlPanel form button').click();
+  await a.p.waitForFunction((text) => document.getElementById('rlPanel')?.textContent.includes(text), longReel, { timeout: 20000 });
+  const savedReel = (await (await fetch(`${server.origin}/api/community/shares/${SHARE_B}/moments/b-moment-0001/comments`)).json()).comments;
+  assert.ok(savedReel.some((c) => c.body === longReel), '둘러보기 댓글도 60자를 넘어 그대로 저장됐다');
+  assert.ok(await a.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, '가로 넘침 없음');
+  assert.deepEqual(a.errors, []);
+});

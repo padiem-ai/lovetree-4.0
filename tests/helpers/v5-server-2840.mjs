@@ -11,6 +11,7 @@ import { createMemoryWorkspaceRepo } from '../../server/testing/memory-workspace
 import { createMemoryShareRepo } from '../../server/testing/memory-share-repo.js';
 import { createMemoryCommunityRepo } from '../../server/testing/memory-community-repo.js';
 import { createMemoryTreeVisibilityRepo } from '../../server/testing/memory-tree-visibility-repo.js';
+import { createMemoryTreeDiscoverRepo } from '../../server/testing/memory-tree-discover-repo.js';
 import { createMemoryFollowRepo } from '../../server/testing/memory-follow-repo.js';
 import { createShareHandler, createShareService } from '../../server/share-service.js';
 import { createCommunityHandler, createCommunityService } from '../../server/community-service.js';
@@ -37,6 +38,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   // 4.1 과 같은 공유·커뮤니티 처리기 — 5 가 부르는 댓글·마음·팔로우 경로가 운영 서버와 같은 코드로 답한다.
   const shareRepo = createMemoryShareRepo();
   const visibilityRepo = createMemoryTreeVisibilityRepo();
+  const discoverRepo = createMemoryTreeDiscoverRepo();
   const handleToSubject = new Map(Object.entries(handles).map(([subject, handle]) => [handle, subject]));
   const handleRepo = {
     get: async ({ subjectId }) => handles[subjectId] ? { handle: handles[subjectId], source: 'auto', changedAt: null } : null,
@@ -49,7 +51,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const makeId = () => String(++idSeq).padStart(24, 'v');
   const communityRepo = createMemoryCommunityRepo({ roleFor: admin.roleFor, isPrivateTree: visibilityRepo.isPrivate });
   const followRepo = createMemoryFollowRepo({ communityRepo, handleRepo, now: () => new Date().toISOString() });
-  const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo });
+  const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo });
   const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter });
   const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
   // 내 소식 → 순간 → 트리 커뮤니티 순서의 처리기 사슬(운영 server/index.js 와 같은 차례).
@@ -116,9 +118,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     if (!created) throw new Error('publish: share exists ' + id);
     if (discoverable) created = await shareRepo.setDiscoverable({ productId: PRODUCT, subjectId, shareId: id, discoverable: true });
     await visibilityRepo.set({ productId: PRODUCT, subjectId, treeId, visibility: 'public' });
+    await discoverRepo.set({ productId: PRODUCT, subjectId, treeId, discover: discoverable !== false });
     seeded.push(created);
     communityRepo.seedShares(seeded);
     return { shareId: id, treeId, subjectId };
   };
-  return { origin, calls, repo, playRepo, playService, workspace, shareRepo, visibilityRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
+  return { origin, calls, repo, playRepo, playService, workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }

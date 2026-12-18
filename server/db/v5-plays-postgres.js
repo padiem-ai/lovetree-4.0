@@ -65,14 +65,15 @@ export function createV5PlaysRepo(pool) {
     // 내 판 목록(최신순). treeId 를 주면 그 트리의 판만(0~1줄).
     async list({ productId, subjectId, treeId = null, limit = 20 }) {
       try {
+        // #2896: 목록은 본인 것만 주므로, 심지 않은 판을 다른 기기에서 이어 심을 때 같은 줄에 잇는 client_key 도 함께 준다.
         const { rows } = await pool.query(
-          `SELECT ${COLUMNS} FROM ${V5_PLAYS_TABLE}
+          `SELECT ${COLUMNS}, client_key FROM ${V5_PLAYS_TABLE}
             WHERE product_id = $1 AND subject_id = $2 AND ($3::text IS NULL OR tree_id = $3)
             ORDER BY created_at DESC, play_id DESC
             LIMIT $4`,
           [productId, subjectId, treeId, limit]
         );
-        return rows.map(playOf);
+        return rows.map(row => ({ ...playOf(row), clientKey: row.client_key || '' }));
       } catch (error) {
         if (missingTable(error)) return [];
         throw error;

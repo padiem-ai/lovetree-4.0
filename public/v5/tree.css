@@ -27,6 +27,9 @@
 #nameGo{width:32px;height:40px;display:grid;place-items:center;color:var(--soft);flex:none;margin-left:-6px}#nameGo:hover{color:var(--ink)}#nameGo .icon{width:17px;height:17px}
 #nameEdit{height:42px;width:min(420px,52vw);font-size:clamp(20px,1.7vw,32px);font-weight:830;letter-spacing:-.06em;outline:0;border-bottom:2px solid var(--lemon)}
 #treeOutcome{border-radius:14px;background:#ead36533;padding:7px 13px;font-size:15px;font-weight:720;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* #2896: [이 놀이 다시 하기] 옆의 짧은 안내 */
+#treeAgainNote{font-size:13px;font-weight:560;color:var(--soft);white-space:nowrap;margin-left:-4px}
+.big #treeAgainNote{display:none}
 #treeDays{color:var(--pink);font-size:16px;font-weight:700;white-space:nowrap}#treeWho{color:var(--soft);font-size:16px;white-space:nowrap}
 :is(#treeDays,#treeWho,#treeOutcome,#seeSays):empty{display:none}
 #see{width:min(58vw,calc((100dvh - 326px)*16/9));min-width:356px}
@@ -159,6 +162,7 @@
  #homeTop .logo{margin-right:auto}
  #treeTop{height:auto;min-height:44px;flex-wrap:wrap;padding:4px 0}#treeTop .grow{order:5;flex:0 0 100%;height:0;margin-top:-7px}#treeName{flex:0 1 auto;max-width:calc(100vw - 236px)}#nameGo{margin-right:auto}#nameEdit{flex:1;width:auto;min-width:0}#treeDays{margin-right:auto}
  :is(#treeOutcome,#treeAgain,#treeDare){order:6}#treeOutcome{font-size:14px;padding:8px 12px;flex:1 1 0;min-width:0;text-align:center}#treeTop:has(#treeOutcome:empty) .grow{display:none}
+ #treeAgainNote{order:7;flex:0 0 100%;margin:0;font-size:12.5px;line-height:1.25;white-space:normal;padding:0 2px}
  #treePage.big{display:flex;flex-direction:column}.big #see{flex:none;width:auto;align-self:stretch}.big #seeTree{flex:1;min-height:0;margin-top:6px;margin-bottom:0}.big #treeShape{height:auto;flex:1}
  .big :is(#strip,#say,#seeActs){display:none}.big #seeFoot{display:flex;flex-wrap:nowrap;margin-top:2px}.big #seeWords{order:0;flex:1}.big #seeTop{order:0}
  /* 폰의 서랍은 아래에서 올라오는 판: 손잡이 → 반 → 끝까지 */
