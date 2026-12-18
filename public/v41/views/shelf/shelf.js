@@ -490,7 +490,11 @@ import { t } from '../../i18n/index.mjs';
         // 261118 대표 지적 2차 5: 서재에서 마지막에 본 트리(가운데 책의 트리)를 셸에 알린다 —
         // 서재 화면에서 콕·보드·지도 탭을 누르면 그 트리로 열린다.
         var centered=state.shelfList[center];
-        if(centered&&centered.id!==state.reportedTreeId){state.reportedTreeId=centered.id;try{parent.postMessage({type:MSG.shelfTree,treeId:centered.id},location.origin);}catch{}}
+        if(!centered)return;
+        // #2930: 도구 줄의 트리 고르기 단추(390·1280 모두 보임)가 가운데 책의 트리 이름을 따르게 알린다.
+        var root=document.documentElement;
+        if(root&&root.dataset&&root.dataset.shelfTree!==centered.id)root.dataset.shelfTree=centered.id;
+        if(centered.id!==state.reportedTreeId){state.reportedTreeId=centered.id;try{parent.postMessage({type:MSG.shelfTree,treeId:centered.id},location.origin);}catch{}}
       }
       function selectShelfIndex(index) {
         if(index<0||index>=state.shelfList.length)return;

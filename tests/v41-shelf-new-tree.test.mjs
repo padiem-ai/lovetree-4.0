@@ -234,3 +234,54 @@ test('#2910 서재에서 ›(다음 책)으로 책을 돌리면 머리줄 트리
     } finally { await ctx.close(); }
   } finally { await browser.close(); server.closeAllConnections?.(); await new Promise(ok => server.close(ok)); }
 });
+
+// #2930: 390·1280에서 눈에 보이는 트리 고르기 단추는 서재 도구 줄의 단추다(머리줄 #record-menu는 숨겨져 있다).
+// ›(다음 책)으로 책을 세 번 돌리면 그 단추 글자가 매번 가운데 책의 트리 이름을 따라야 한다.
+test('#2930 서재 390·1280에서 ›(다음 책) 세 번 → 보이는 트리 고르기 단추 글자가 매번 가운데 책 트리 이름', { skip: skip || !REQUIRE ? skip || 'LT_SHELF_NEWTREE_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [390, 1280]) {
+      const { ctx, page } = await openShelf(browser, `http://127.0.0.1:${server.address().port}`, width, 8, { shelfView: 'carousel' });
+      try {
+        const frame = page.frames().find(f => /track32-bookshelf/.test(f.url()));
+        assert.ok(frame, '서재 프레임');
+        await frame.waitForFunction(() => document.querySelectorAll('.book-card').length === 8, null, { timeout: 15000 });
+        await page.waitForFunction(() => {
+          const f = document.querySelector('#view:not([hidden])');
+          const b = f?.contentDocument?.getElementById('shelfNext');
+          return !!b && !b.hidden && b.getClientRects().length > 0;
+        }, null, { timeout: 15000 });
+        const visibleChoice = () => page.evaluate(() => {
+          const f = document.querySelector('#view:not([hidden])');
+          const doc = f?.contentDocument;
+          const bar = doc?.querySelector('.lt-screen-toolbar');
+          const btn = bar?.querySelector('.lt-toolbar-tree-choice');
+          const name = btn?.querySelector('.lt-toolbar-tree-name');
+          if (!btn || btn.getClientRects().length === 0) return null;
+          const r = btn.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) return null;
+          return { text: String(name?.textContent || '').trim(), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+        });
+        let choice = await visibleChoice();
+        assert.ok(choice, `${width}: 서재 도구 줄의 트리 고르기 단추가 보인다`);
+        assert.match(choice.text, /시험1/, `${width}: 처음 단추는 지금 트리 이름`);
+        for (const expected of [/시험2/, /시험3/, /시험4/]) {
+          await page.evaluate(() => {
+            const f = document.querySelector('#view:not([hidden])');
+            f.contentDocument.getElementById('shelfNext').click();
+          });
+          await page.waitForFunction((source) => {
+            const f = document.querySelector('#view:not([hidden])');
+            const bar = f?.contentDocument?.querySelector('.lt-screen-toolbar');
+            const name = bar?.querySelector('.lt-toolbar-tree-choice .lt-toolbar-tree-name');
+            return new RegExp(source).test(name?.textContent || '');
+          }, expected.source, { timeout: 8000 });
+          choice = await visibleChoice();
+          assert.match(choice.text, expected, `${width}: ›(다음 책)으로 돌린 책의 트리 이름이 보이는 트리 고르기 단추에 보인다`);
+        }
+        console.log('SHELF_VISIBLE_TREE_LABEL', width, JSON.stringify(choice));
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); server.closeAllConnections?.(); await new Promise(ok => server.close(ok)); }
+});
