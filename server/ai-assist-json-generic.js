@@ -40,6 +40,8 @@ export const ASSIST_GENERIC_SYSTEM = Object.freeze({
 const statusField = Object.freeze({ type: 'string', enum: ['ok', 'partial', 'unavailable'] });
 
 // 응답 형식 — 지금 창구가 모드별로 내던 답 모양(B14 계약)과 같게 둔다. ai-assist-json.js 의 기존 검사가 이 모양을 그대로 받는다.
+// 일반 창구의 schema 검사기는 type 을 문자열 하나만 받고 type 배열(["string","null"])을 집합 조회에 넣다 TypeError 로 500 을 낸다(#2887).
+// 그래서 nullable 선택 칸(branch_id)은 type 없는 빈 schema 로 둔다 — 일반 창구 검사는 문자열·null 모두 통과시키고, 값 검사는 normalizeReviewAnswer 가 한다.
 export const ASSIST_GENERIC_SCHEMA = Object.freeze({
   tree_tidy: Object.freeze({
     type: 'object', additionalProperties: false, required: ['status', 'tag_proposals'],
@@ -81,7 +83,7 @@ export const ASSIST_GENERIC_SCHEMA = Object.freeze({
           properties: Object.freeze({
             kind: Object.freeze({ type: 'string', enum: ['mixed_branch', 'scattered_moments', 'tag_mismatch'] }),
             moment_ids: Object.freeze({ type: 'array', items: Object.freeze({ type: 'string' }) }),
-            branch_id: Object.freeze({ type: ['string', 'null'] }),
+            branch_id: Object.freeze({}),
             reason: Object.freeze({ type: 'string' })
           })
         })
@@ -142,7 +144,7 @@ export function buildGenericAssistBody({ lane, payload, reasoningEffort, firstCo
   if (!ASSIST_GENERIC_LANES.includes(lane) || !payload || typeof payload !== 'object') return null;
   const { mode, user_hash: userHash, user_tier: userTier, ...content } = payload;
   if (!USER_HASH_RE.test(String(userHash ?? ''))) return null;
-  return {
+  const body = {
     system: ASSIST_GENERIC_SYSTEM[lane],
     messages: [{ role: 'user', content: JSON.stringify(content) }],
     response_schema: ASSIST_GENERIC_SCHEMA[lane],
@@ -152,6 +154,27 @@ export function buildGenericAssistBody({ lane, payload, reasoningEffort, firstCo
     // 등급은 서버가 정한 값만 싣는다(브라우저가 보낸 값은 쓰지 않는다).
     ...(typeof userTier === 'string' && userTier.trim() ? { user_tier: userTier.trim() } : {})
   };
+  return fitGenericAssistBody(body, content);
+}
+
+// #2887: 일반 창구는 요청 본문이 64KB 를 넘으면 받지 않는다. 긴 메모·제목이 많은 트리도 요청이 거절되지 않게
+// 목록(순간·가지·제외 영상)을 뒤에서부터 덜어 64KB 안에 맞춘다. 글의 상한·검사 규칙은 그대로다.
+function fitGenericAssistBody(body, content) {
+  const size = () => Buffer.byteLength(JSON.stringify(body), 'utf8');
+  if (size() <= ASSIST_GENERIC_MAX_BYTES) return body;
+  // 부르는 쪽의 payload 를 건드리지 않게 복사본에서만 덜어 낸다.
+  let trimmed;
+  try { trimmed = JSON.parse(JSON.stringify(content)); } catch { return null; }
+  const lists = [trimmed?.tidy?.moments, trimmed?.intro?.moments, trimmed?.review?.moments, trimmed?.review?.branches, trimmed?.find?.exclude_video_ids]
+    .filter((list) => Array.isArray(list) && list.length > 0);
+  for (const list of lists) {
+    while (list.length > 0 && size() > ASSIST_GENERIC_MAX_BYTES) {
+      list.pop();
+      body.messages[0].content = JSON.stringify(trimmed);
+    }
+    if (size() <= ASSIST_GENERIC_MAX_BYTES) return body;
+  }
+  return null;
 }
 
 const asArray = (value) => (Array.isArray(value) ? value : null);

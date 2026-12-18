@@ -7,13 +7,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createAssistJsonHandler, TIDY_PATH, INTRO_PATH, FIND_PATH, REVIEW_PATH, IMPORT_PATH,
+  createAssistJsonHandler, buildTidyRequest, buildIntroRequest, buildReviewRequest, buildFindRequest,
+  TIDY_PATH, INTRO_PATH, FIND_PATH, REVIEW_PATH, IMPORT_PATH,
   TIDY_TAGS_PER_MOMENT, TIDY_TAG_MAX_CHARS
 } from '../server/ai-assist-json.js';
 import {
   ASSIST_GENERIC_TASK_PATH, ASSIST_GENERIC_DEFAULT_FIRST_CONTENT_MS, ASSIST_GENERIC_DEFAULT_REASONING_EFFORT,
-  ASSIST_GENERIC_SCHEMA, buildGenericAssistBody, genericAssistEndpoint, normalizeFirstContentMs, normalizeReasoningEffort,
-  parseGenericAssistAnswer, requestGenericAssistJson
+  ASSIST_GENERIC_MAX_BYTES, ASSIST_GENERIC_SCHEMA, buildGenericAssistBody, genericAssistEndpoint,
+  normalizeFirstContentMs, normalizeReasoningEffort, parseGenericAssistAnswer, requestGenericAssistJson
 } from '../server/ai-assist-json-generic.js';
 import { ApiError } from '../server/errors.js';
 
@@ -430,4 +431,90 @@ test('#2709 주소·키가 없으면 일반 창구를 부르지 않고 unavailab
   });
   assert.equal(noHash.kind, 'invalid_request');
   assert.equal(calls, 0);
+});
+
+
+// ── 6. #2887: 일반 창구가 받는 response_schema 제한 부분집합과 64KB 본문 상한 ─────────────
+// B14 일반 창구(generic_task.py)의 _schema_is_bounded 와 같은 규칙을 시험 쪽에 옮겨 둔다.
+//   · type 은 문자열 하나만(허용: object·string·integer·number·boolean·array·null). type 배열은 일반 창구가 500 을 낸다.
+//   · 허용 키 밖(anyOf·oneOf·$ref 등)은 400 이다. additionalProperties 는 bool 만, items 는 객체 schema 만 받는다.
+const GENERIC_SCHEMA_KEYS = new Set([
+  'type', 'properties', 'required', 'additionalProperties', 'minimum', 'maximum',
+  'minLength', 'maxLength', 'pattern', 'enum', 'items', 'minItems', 'maxItems', 'uniqueItems',
+  'description', 'title', 'default', 'examples'
+]);
+const GENERIC_SCHEMA_TYPES = new Set(['object', 'string', 'integer', 'number', 'boolean', 'array', 'null']);
+function genericSchemaProblems(schema, path = 'schema') {
+  const problems = [];
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return [path + ':not_object'];
+  for (const key of Object.keys(schema)) if (!GENERIC_SCHEMA_KEYS.has(key)) problems.push(path + ':unsupported_' + key);
+  if (Object.hasOwn(schema, 'type') && (typeof schema.type !== 'string' || !GENERIC_SCHEMA_TYPES.has(schema.type))) {
+    problems.push(path + '.type:' + (Array.isArray(schema.type) ? 'array' : 'unsupported'));
+  }
+  if (Object.hasOwn(schema, 'properties')) {
+    if (!schema.properties || typeof schema.properties !== 'object' || Array.isArray(schema.properties)) {
+      problems.push(path + '.properties:not_object');
+    } else {
+      for (const [name, child] of Object.entries(schema.properties)) problems.push(...genericSchemaProblems(child, path + '.properties.' + name));
+    }
+  }
+  if (Object.hasOwn(schema, 'required')) {
+    const props = schema.properties && typeof schema.properties === 'object' ? schema.properties : {};
+    if (!Array.isArray(schema.required) || schema.required.some((item) => typeof item !== 'string' || !Object.hasOwn(props, item))) {
+      problems.push(path + '.required:invalid');
+    }
+  }
+  if (Object.hasOwn(schema, 'additionalProperties') && typeof schema.additionalProperties !== 'boolean') {
+    problems.push(path + '.additionalProperties:not_bool');
+  }
+  if (Object.hasOwn(schema, 'enum') && (!Array.isArray(schema.enum) || !schema.enum.length)) problems.push(path + '.enum:invalid');
+  if (Object.hasOwn(schema, 'items')) problems.push(...genericSchemaProblems(schema.items, path + '.items'));
+  return problems;
+}
+
+test('#2887 네 모드 response_schema 모두 일반 창구가 받는 부분집합이다(type 배열 없음·branch_id null 허용)', () => {
+  for (const lane of ['find', 'intro', 'tree_tidy', 'tree_review']) {
+    assert.deepEqual(genericSchemaProblems(ASSIST_GENERIC_SCHEMA[lane]), [], lane + ' schema');
+  }
+  const findingsItem = ASSIST_GENERIC_SCHEMA.tree_review.properties.findings.items;
+  assert.equal(Array.isArray(findingsItem.properties.branch_id.type), false, 'type 배열(["string","null"])을 보내지 않는다');
+  assert.equal(Object.hasOwn(findingsItem.properties.branch_id, 'type'), false, 'branch_id 는 type 없는 선택 칸(null·문자열 모두 통과)');
+  assert.equal(findingsItem.additionalProperties, false, '다른 모르는 칸은 그래도 막는다');
+  assert.deepEqual(findingsItem.required, ['kind', 'moment_ids', 'reason']);
+});
+
+test('#2887 네 모드 요청 본문은 긴 한국어 자료가 가득해도 64KB 안으로 줄여 보낸다', () => {
+  const ko = (n) => '가'.repeat(n);
+  const tags = (n) => Array.from({ length: n }, (_, i) => ('태그' + String(i).padStart(2, '0') + ko(21)).slice(0, 24));
+  const bigMoment = (id, parentId, keywords) => ({
+    id, parentId, title: ko(80), note: ko(500), keywords, emotion: ko(20), date: '2026-12-18',
+    createdAt: '2026-12-18T00:00:00.000Z', createdOrder: 1, url: 'https://www.youtube.com/watch?v=abcdefghijk',
+    mediaMetadata: { title: ko(200), channel: ko(200) }
+  });
+  const moments = [bigMoment('root', null, tags(20))];
+  for (let i = 1; i < 41; i += 1) moments.push(bigMoment('m' + i, 'root', i < 10 ? tags(20) : []));
+  const tree = { id: 'tree-own', title: ko(100), subject: ko(60), moments };
+  const subjectId = 'sub_check';
+  const userHashSecret = 'secret';
+  const payloads = {
+    tree_tidy: buildTidyRequest({ subjectId, tree, trees: [tree], userHashSecret }).body,
+    intro: buildIntroRequest({ subjectId, tree, userHashSecret }).body,
+    tree_review: buildReviewRequest({ subjectId, tree, userHashSecret }).body,
+    find: buildFindRequest({ subjectId, query: ko(300), tree, userHashSecret })
+  };
+  assert.ok(Buffer.byteLength(JSON.stringify(payloads.tree_tidy), 'utf8') > ASSIST_GENERIC_MAX_BYTES, '시험 자료는 원래 64KB 를 넘는다');
+  for (const lane of ['find', 'intro', 'tree_tidy', 'tree_review']) {
+    const body = buildGenericAssistBody({ lane, payload: payloads[lane] });
+    assert.ok(body, lane + ' 본문을 만든다');
+    const bytes = Buffer.byteLength(JSON.stringify(body), 'utf8');
+    assert.ok(bytes <= ASSIST_GENERIC_MAX_BYTES, lane + ' 본문 ' + bytes + 'B ≤ 64KB');
+    assert.deepEqual(genericSchemaProblems(body.response_schema), [], lane + ' schema');
+    const content = JSON.parse(body.messages[0].content);
+    assert.equal(Object.hasOwn(content, 'mode'), false, lane + ' mode 는 봉투로 뺀다');
+    assert.equal(Object.hasOwn(content, 'user_hash'), false, lane + ' user_hash 는 봉투로 뺀다');
+    if (lane === 'tree_tidy') {
+      assert.ok(content.tidy.moments.length > 0 && content.tidy.moments.length < 40, '순간 목록을 뒤에서 덜어 64KB 안에 맞춘다');
+      assert.equal(content.tidy.moments[0].id, payloads.tree_tidy.tidy.moments[0].id, '오래된 순서는 그대로');
+    }
+  }
 });
