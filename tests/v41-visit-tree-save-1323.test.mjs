@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listenOnSafePort } from './helpers/safe-port.mjs';
 
 const ROOT=path.resolve(fileURLToPath(new URL('../public/v41/',import.meta.url)));
 const shareId='s'.repeat(24);
@@ -244,6 +245,140 @@ test('#2856 방문 담기 단추 글자가 칸 안에 들어가고 겹치지 않
       const [first,second]=m.buttons;
       assert.ok(first.rect.right<=second.rect.left+0.5,label+' 두 단추가 서로 겹치지 않음');
       assert.ok(first.rect.right<=second.rect.left-2,label+' 두 단추 사이 간격 유지');
+    }
+  }
+});
+// #2886: 배포(Cloudflare Pages)처럼 방문 책 주소가 .html 없는 주소로 308 되돌아가도
+// 390 세로 방문 책은 담기 막대가 우하단 '담기' 단추 하나로 접혀 쪽 넘김 줄·한마디 줄을 덮지 않고,
+// 1280은 막대 두 단추를 그대로 두되 프레임 바닥을 막대 위로 비운다(영어·한국어, 390·1280).
+test('#2886 .html 없는 방문 책 주소에서도 390은 담기 단추 하나·1280은 막대 두 단추가 쪽 넘김 줄과 겹치지 않는다(영어·한국어)', {skip:process.env.LT_1323_REQUIRE!=='1'?skipSave:false, timeout:180000}, async t=>{
+  assert.ok(chromium,'브라우저 패키지가 필요합니다');
+  // 배포(Cloudflare Pages)처럼 views/track59-sketchbook.html → views/track59-sketchbook 로 진짜 308 을 보내는 정적 서버.
+  const publicRoot=path.resolve(fileURLToPath(new URL('../public', import.meta.url)));
+  const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2'};
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url||'/', 'http://127.0.0.1');
+    if(url.pathname==='/v41/views/track59-sketchbook.html'){
+      res.writeHead(308,{location:'/v41/views/track59-sketchbook'+url.search});res.end();return;
+    }
+    let p=decodeURIComponent(url.pathname);
+    if(p==='/v41/views/track59-sketchbook')p='/v41/views/track59-sketchbook.html';
+    else if(p.endsWith('/'))p+='index.html';
+    const file=path.resolve(publicRoot,'.'+p);
+    if(!file.startsWith(publicRoot+path.sep)){res.writeHead(404);res.end();return;}
+    try{const body=await readFile(file);res.writeHead(200,{'content-type':mime[path.extname(p)]||'application/octet-stream'});res.end(body);}
+    catch{res.writeHead(404);res.end('not found');}
+  });
+  await listenOnSafePort(server,'127.0.0.1',{port:0});
+  t.after(()=>{server.closeAllConnections?.();return new Promise(resolve=>server.close(resolve));});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const browser=await launchChromium();
+  t.after(()=>browser.close());
+  const measure=page=>page.evaluate(()=>{
+    const frame=[...document.querySelectorAll('#view, #view-next')].find(f=>!f.hidden&&f.getClientRects().length>0);
+    const fr=frame.getBoundingClientRect();
+    const padBottom=parseFloat(getComputedStyle(frame).paddingBottom)||0;
+    const contentBottom=fr.bottom-padBottom;
+    const bar=document.querySelector('.visit-tree-save-actions');
+    const fab=document.querySelector('.visit-tree-save-fab');
+    const rect=el=>{const r=el?.getBoundingClientRect();return r&&r.width&&r.height?{left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}:null;};
+    const barR=bar&&!bar.hidden&&bar.getClientRects().length?rect(bar):null;
+    const fabR=fab&&fab.getClientRects().length?rect(fab):null;
+    const doc=frame.contentDocument;
+    const abs=el=>{const r=rect(el);return r?{left:r.left+fr.left,top:r.top+fr.top,right:r.right+fr.left,bottom:r.bottom+fr.top,width:r.width,height:r.height}:null;};
+    const overlap=(a,b)=>a&&b?Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)):-1;
+    const rows={navPill:abs(doc.querySelector('.nav-pill')),prev:abs(doc.getElementById('prevBtn')),next:abs(doc.getElementById('nextBtn')),label:abs(doc.getElementById('pageLabel')),why:abs(doc.querySelector('.why-margin'))};
+    const overlaps=box=>Object.fromEntries(Object.entries(rows).map(([name,row])=>[name,Math.round(overlap(box,row))]));
+    return {
+      vw:innerWidth,vh:innerHeight,framePath:frame.contentWindow.location.pathname,frame:rect(frame),contentBottom,
+      safeBottom:document.documentElement.style.getPropertyValue('--lt-safe-bottom'),
+      barData:bar?.hasAttribute('data-book-fab')||false,barOpen:bar?.hasAttribute('data-open')||false,bar:barR,
+      fab:fabR,buttons:[...bar.querySelectorAll('.visit-tree-save-button')].map(b=>({text:b.innerText.trim(),rect:rect(b),sw:b.scrollWidth,cw:b.clientWidth,sh:b.scrollHeight,ch:b.clientHeight})),
+      rowPresent:Object.fromEntries(Object.entries(rows).map(([name,row])=>[name,!!row])),
+      ovBar:barR?overlaps(barR):null,ovFab:fabR?overlaps(fabR):null
+    };
+  });
+  const waitBook=async page=>{
+    await page.waitForFunction(()=>{
+      if(window.LT41?.visitReadOnly!==true)return false;
+      const bar=document.querySelector('#visit-tree-save-actions');
+      if(!bar||bar.hidden)return false;
+      const frame=[...document.querySelectorAll('#view, #view-next')].find(f=>!f.hidden&&f.getClientRects().length>0);
+      const doc=frame?.contentDocument;
+      return !!(doc?.querySelector('.nav-pill')&&doc.querySelector('.moment'));
+    },null,{timeout:30000});
+    await page.waitForTimeout(500);
+  };
+  for(const lang of ['ko','en']){
+    for(const [width,height] of [[390,844],[1280,900]]){
+      const key=`${width} ${lang}`;
+      const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+      t.after(()=>ctx.close());
+      await ctx.addInitScript(()=>{localStorage.setItem('lt41.theme','night');localStorage.setItem('lt41-book-view','single');localStorage.setItem('lt41.tips.firstTree','1');});
+      await ctx.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        if(url.origin!==origin)return route.abort();
+        if(url.pathname==='/api/public/visits/'+shareId)
+          return route.fulfill({json:{ok:true,visit:{shareId,view:'book',entryMomentId:'m1',prefs:{}},tree:source,shelf:[]}});
+        if(url.pathname==='/api/public/shares/'+shareId)
+          return route.fulfill({json:{ok:true,share:{shareId,view:'book',entryMomentId:'m1'},tree:source}});
+        if(url.pathname==='/api/account')return route.fulfill({status:401,json:{ok:false}});
+        if(url.pathname.startsWith('/api/'))return route.fulfill({status:401,json:{error:{code:'unauthenticated'}}});
+        return route.continue();
+      });
+      const page=await ctx.newPage();
+      await page.goto(origin+'/v41/?lang='+lang+'#visit/'+shareId+'/book',{waitUntil:'domcontentloaded'});
+      await waitBook(page);
+      const frame=page.frames().find(f=>/\/views\/track59-sketchbook(?:\?|$)/.test(f.url()));
+      assert.ok(frame,key+' 방문 책 프레임이 .html 없는 주소로 열린다');
+      await frame.waitForFunction(()=>window.__TRACK59__?.getState().machineState==='IDLE',null,{timeout:15000}).catch(()=>{});
+      try{
+        await page.waitForFunction(({wide})=>{
+          const fab=document.querySelector('.visit-tree-save-fab');
+          if(fab&&fab.getClientRects().length)return true;
+          const frame=document.querySelector('#view:not([hidden])');
+          const bar=document.querySelector('.visit-tree-save-actions');
+          return !wide&&!!(bar&&!bar.hidden&&bar.getClientRects().length&&(parseFloat(getComputedStyle(frame).paddingBottom)||0)>0);
+        },{wide:width<=600},{timeout:15000});
+      }catch{}
+      const m=await measure(page);
+      assert.match(m.framePath,/\/track59-sketchbook$/,key+' 프레임 주소에 .html 이 없다');
+      assert.ok(!/\.html$/.test(m.framePath),key+' 배포 주소 모양 재현');
+      if(width<=600){
+        assert.equal(m.barData,true,key+' 390 담기 막대가 접힘 상태(data-book-fab)');
+        assert.equal(m.bar,null,key+' 390 담기 막대 두 단추는 접혀 보이지 않는다');
+        assert.ok(m.fab,key+' 390 담기 단추가 보인다');
+        assert.ok(m.fab.width>=44&&m.fab.height>=44,key+' 담기 단추 44px 이상 '+m.fab.width+'×'+m.fab.height);
+        assert.ok(m.fab.left>=0&&m.fab.top>=0&&m.fab.right<=m.vw&&m.fab.bottom<=m.vh,key+' 담기 단추가 화면 안');
+        assert.equal(m.safeBottom,'0px',key+' 390 띠 없이 쪽 높이 그대로');
+        for(const name of ['navPill','prev','next','label','why']) if(m.rowPresent[name]) assert.equal(m.ovFab[name],0,key+' 담기 단추×'+name+' 겹침 0');
+        // 단추를 열면 두 담기 메뉴가 뜨고 글자가 칸 안에 들어간다(메뉴는 위에 펼침).
+        await page.locator('.visit-tree-save-fab').click();
+        const open=await measure(page);
+        assert.equal(open.barOpen,true,key+' 담기 메뉴가 열린다');
+        assert.ok(open.bar,key+' 열린 담기 메뉴 보임');
+        assert.equal(open.buttons.length,2,key+' 담기 메뉴 두 단추');
+        const expected=lang==='en'?['Save whole tree','Save one moment']:['트리째 담기','순간 하나 담기'];
+        assert.deepEqual(open.buttons.map(b=>b.text),expected,key+' 담기 메뉴 글자');
+        for(const b of open.buttons){
+          assert.ok(b.rect.left>=0&&b.rect.right<=open.vw&&b.rect.top>=0&&b.rect.bottom<=open.vh,key+' '+b.text+' 메뉴가 화면 안');
+          assert.ok(b.sw<=b.cw+1&&b.sh<=b.ch+1,key+' '+b.text+' 메뉴 글자가 칸 안');
+        }
+        await page.keyboard.press('Escape');
+      }else{
+        assert.equal(m.barData,false,key+' 1280 담기 막대는 그대로(data-book-fab 없음)');
+        assert.equal(m.fab,null,key+' 1280 접힘 단추는 숨는다');
+        assert.ok(m.bar,key+' 1280 담기 막대 두 단추가 보인다');
+        assert.equal(m.buttons.length,2,key+' 1280 담기 단추 두 개');
+        const expected=lang==='en'?['Save whole tree','Save one moment']:['트리째 담기','순간 하나 담기'];
+        assert.deepEqual(m.buttons.map(b=>b.text),expected,key+' 1280 담기 단추 글자');
+        for(const b of m.buttons){
+          assert.ok(b.rect.left>=0&&b.rect.right<=m.vw&&b.rect.top>=0&&b.rect.bottom<=m.vh,key+' '+b.text+' 단추가 화면 안');
+          assert.ok(b.sw<=b.cw+1&&b.sh<=b.ch+1,key+' '+b.text+' 단추 글자가 칸 안');
+        }
+        assert.ok(m.contentBottom<=m.bar.top+1,key+' 1280 프레임 바닥 '+m.contentBottom+' ≤ 막대 윗변 '+m.bar.top);
+        for(const name of ['navPill','prev','next','label','why']) if(m.rowPresent[name]) assert.equal(m.ovBar[name],0,key+' 1280 막대×'+name+' 겹침 0');
+      }
     }
   }
 });
