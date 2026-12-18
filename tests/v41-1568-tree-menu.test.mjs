@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createTreeMenu} from '../public/v41/shell/tree-menu.mjs';
 import {MSG} from '../public/v41/frame-messages.mjs';
 
-function makeHarness({withChoice = false} = {}) {
+function makeHarness({withChoice = false, trees = [], currentTree = null, cleanupAvailable = () => false} = {}) {
   const savedWidth = globalThis.innerWidth;
   globalThis.innerWidth = 390;
   const messages = [];
@@ -40,15 +40,16 @@ function makeHarness({withChoice = false} = {}) {
     setAttribute() {}, addEventListener() {}, querySelector: () => null, querySelectorAll: () => []
   };
   const win = {
-    LT41: {tree: {id: 't1'}},
+    LT41: {tree: currentTree || {id: 't1'}},
     addEventListener: (name, listener) => listeners.set(name, listener)
   };
   const menu = createTreeMenu({
     document: doc, window: win, location: {origin: 'https://example.test'},
     treePopover: popover, source: 'server', current: 'track32-bookshelf.html',
     member: {snapshot: () => ({owned: true, writable: true})},
-    model: {trees: []}, cleanupAvailable: () => false,
+    model: {trees}, cleanupAvailable,
     thumbnailCandidates: () => [], displayTreeTitle: text => text,
+    coverFallbackAttrs: () => '',
     coverModeOf: () => 'image', normalizeCoverDesign: () => ''
   });
   return {
@@ -133,6 +134,31 @@ test('#1582 트리 고르기: 아직 단추를 찾을 수 없으면 기존 상�
     assert.deepEqual(h.messages, [{type: MSG.toolbarTreePickerState, open: true, focus: false}]);
     h.menu.closeTreeMenu(true);
     assert.deepEqual(h.messages.at(-1), {type: MSG.toolbarTreePickerState, open: false, focus: true});
+  } finally {
+    h.restore();
+  }
+});
+
+test('#2879 트리 고르기 행: 이름을 바꾼 inbox 트리(BTS)는 BTS로, 기본 inbox는 모아둔 순간으로 보인다', () => {
+  const bts = {id: 't-bts', title: 'BTS', subject: 'BTS', inbox: true, moments: [{id: 'm1'}, {id: 'm2'}, {id: 'm3'}]};
+  const inbox = {id: 't-inbox', title: '모아둔 순간', subject: '모아둔 순간', inbox: true, moments: [{id: 'm4'}]};
+  const normal = {id: 't-normal', title: '스트레이 키즈 무대', subject: '스트레이 키즈 무대', moments: [{id: 'm5'}]};
+  const h = makeHarness({trees: [normal, inbox, bts], currentTree: bts, cleanupAvailable: () => true});
+  try {
+    h.menu.renderTreeMenu();
+    const html = h.popover.innerHTML;
+    const rowOf = (id) => {
+      const start = html.indexOf(`data-tree-id="${id}"`);
+      assert.notEqual(start, -1, `${id} 행이 있다`);
+      const end = html.indexOf('</button>', start);
+      return html.slice(start, end);
+    };
+    assert.match(html, /<span class="tree-name">BTS<\/span>/, '바꾼 inbox 이름은 BTS');
+    assert.doesNotMatch(rowOf('t-bts'), /모아둔 순간/, '바꾼 inbox 행에 모아둔 순간이 남지 않는다');
+    assert.match(rowOf('t-inbox'), /<span class="tree-name">모아둔 순간<\/span>/, '기본 inbox 이름은 그대로');
+    assert.match(rowOf('t-normal'), /<span class="tree-name">스트레이 키즈 무대<\/span>/, '일반 트리 이름');
+    assert.match(html, /<p class="tree-foot-heading">BTS에서<\/p>/, '아래 동작 줄 제목도 바꾼 이름을 쓴다');
+    assert.match(html, /aria-label="BTS에서"/, '동작 줄 읽기 이름도 바꾼 이름을 쓴다');
   } finally {
     h.restore();
   }

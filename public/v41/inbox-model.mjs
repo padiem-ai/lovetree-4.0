@@ -8,9 +8,10 @@ export const INBOX_LABEL = '모아둔 순간';
  * #2135: 숫자와 나란히 쓰는 짧은 이름("모아둔 순간 4"). 첫 화면 숫자·트리 고르기 행·책 머리·보드 제목이
  * 모두 이 한 값을 쓴다(정리 창 제목 '모아둔 순간 정리'와 같은 낱말).
  */
-export function inboxCountLabel(count) {
+export function inboxCountLabel(count, name = INBOX_LABEL) {
   const n = Number(count);
-  return `${INBOX_LABEL} ${Number.isFinite(n) ? n : 0}`;
+  const label = String(name ?? '').trim() || INBOX_LABEL;
+  return `${label} ${Number.isFinite(n) ? n : 0}`;
 }
 
 /**
@@ -35,11 +36,11 @@ export function shelfOrder(trees) {
   return [...list.filter(isInboxTree), ...list.filter(tree => !isInboxTree(tree))];
 }
 
-/** 트리 고르기 목록·헤더 등 이름 한 줄. 기본 이름('모아둔 순간')이면 표시를 한 번만 붙인다. */
+/** 트리 고르기 목록·헤더 등 이름 한 줄. #2879: 바꾼 inbox 이름은 그대로 쓰고, 기본 이름일 때만 '모아둔 순간'. */
 export function pickerLabel(tree) {
-  const name = displayTreeTitle(tree?.title ?? '');
+  const name = displayTreeTitle(String(tree?.title || tree?.subject || '').trim());
   if (!isInboxTree(tree)) return name;
-  return name === INBOX_LABEL ? INBOX_LABEL : `${name} · ${INBOX_LABEL}`;
+  return name || INBOX_LABEL;
 }
 
 /** 헤더 표시(#context-kind). 서버 기록의 inbox 트리일 때만 '모아둔 순간'. */

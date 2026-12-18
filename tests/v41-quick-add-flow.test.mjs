@@ -792,3 +792,47 @@ test('#2566 검색 응답 정리: 나쁜 id·딴 호스트 썸네일은 빼고 �
   assert.equal(answer.items[1].durationSeconds, null, '길이가 이상하면 모르는 것으로 둔다');
   assert.deepEqual(await searchYoutubeVideos('  ', { fetchImpl: async () => { throw new Error('부르면 안 된다'); } }), { ok: false, reason: 'empty', items: [] });
 });
+
+// #2878: 찾아서 추가 결과에 같은 영상이 두 번 와도 videoId 기준으로 한 장만 남긴다(1280·390 공통 로직).
+test('#2878 검색 결과: 같은 videoId가 여러 번 와도 영상 카드는 한 번만 남는다', async () => {
+  const duplicated = [
+    { videoId: 'btsConcert1', title: 'BTS 콘서트 1', channelTitle: '채널 A', durationSeconds: 120 },
+    { videoId: 'btsConcert1', title: 'BTS 콘서트 1 (중복)', channelTitle: '채널 A', durationSeconds: 120 },
+    { videoId: 'btsConcert2', title: 'BTS 콘서트 2', channelTitle: '채널 B', durationSeconds: 90 },
+    { videoId: 'btsConcert1', title: 'BTS 콘서트 1 (또 중복)', channelTitle: '채널 A', durationSeconds: 120 },
+    { videoId: 'btsConcert2', title: 'BTS 콘서트 2 (중복)', channelTitle: '채널 B', durationSeconds: 90 }
+  ];
+  const answer = await searchYoutubeVideos('BTS 콘서트', {
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ query: 'BTS 콘서트', items: duplicated }) })
+  });
+  assert.equal(answer.ok, true);
+  assert.deepEqual(answer.items.map((item) => item.videoId), ['btsConcert1', 'btsConcert2'], '같은 영상은 한 번만, 처음 나온 차례대로');
+  assert.equal(answer.items[0].title, 'BTS 콘서트 1', '처음 결과를 남긴다');
+  assert.equal(answer.items.some((item) => item.title.includes('중복')), false);
+});
+
+// #2878: 화면 검색칸도 같은 응답을 두 줄로 그리지 않는다(중복 응답 목 — 1장씩만).
+test('#2878 찾아서 추가 검색칸: 중복 videoId 응답은 결과 카드 두 장만 그린다', async () => {
+  const duplicated = [
+    { videoId: 'btsConcert1', title: 'BTS 콘서트 1', channelTitle: '채널 A', durationSeconds: 120 },
+    { videoId: 'btsConcert1', title: 'BTS 콘서트 1', channelTitle: '채널 A', durationSeconds: 120 },
+    { videoId: 'btsConcert2', title: 'BTS 콘서트 2', channelTitle: '채널 B', durationSeconds: 90 },
+    { videoId: 'btsConcert2', title: 'BTS 콘서트 2', channelTitle: '채널 B', durationSeconds: 90 }
+  ];
+  const h = harness({
+    fetchImpl: async (url) => {
+      if (String(url).includes('/api/youtube/search')) return { ok: true, status: 200, json: async () => ({ query: 'BTS 콘서트', items: duplicated }) };
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
+  });
+  try {
+    const root = await findSearchBar(h);
+    assert.ok(root);
+    const parts = searchParts(root);
+    parts.input.value = 'BTS 콘서트';
+    parts.button.listeners.click[0]();
+    assert.ok(await waitFor(() => parts.results.hidden === false && parts.results.children.length > 0));
+    assert.equal(parts.results.children.length, 2, '같은 영상은 한 줄씩만 그린다');
+    assert.deepEqual(parts.results.children.map((li) => li.children[0].dataset.videoId), ['btsConcert1', 'btsConcert2']);
+  } finally { h.restore(); }
+});

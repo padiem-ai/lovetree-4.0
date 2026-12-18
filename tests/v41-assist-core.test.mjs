@@ -556,13 +556,15 @@ test('#2502 말로 찾기 클라이언트: 서버 답을 후보로 줄이고 오
     return new Response(JSON.stringify({
       items: [
         { url: 'https://www.youtube.com/watch?v=findvideo01', videoId: 'findvideo01', title: '실제 제목', channel: '채널', thumbnail: 'https://i.ytimg.com/vi/findvideo01/hqdefault.jpg', why: '직캠이에요' },
+        { url: 'https://www.youtube.com/watch?v=findvideo01', videoId: 'findvideo01', title: '같은 영상 중복', channel: '채널', thumbnail: 'https://i.ytimg.com/vi/findvideo01/hqdefault.jpg', why: '직캠이에요' },
         { url: 'https://www.youtube.com/watch?v=bad', videoId: 'bad', title: 'x', channel: '', thumbnail: '', why: '' }
       ], partial: true, dropped: 1
     }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const answer = await findVideosBySpeech({ query: '2019 콘서트에서 부른 봄날 직캠', locale: 'ko', tree_id: 't1' }, { fetchImpl: okFetch });
   assert.equal(answer.ok, true);
-  assert.equal(answer.items.length, 1, '영상 id가 아닌 후보는 버린다');
+  assert.equal(answer.items.length, 1, '영상 id가 아닌 후보와 같은 videoId 중복은 버린다');
+  assert.equal(answer.items[0].title, '실제 제목', '#2878: 같은 영상은 처음 결과 하나만');
   assert.equal(answer.items[0].why, '직캠이에요');
   assert.equal(answer.partial, true);
   assert.equal(answer.dropped, 1);

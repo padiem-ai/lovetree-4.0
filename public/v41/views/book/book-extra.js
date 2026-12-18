@@ -1,6 +1,7 @@
 import { MSG, isShellMessage, postViewMessage } from '/v41/frame-messages.mjs';
 // 2026-11-08 책 사용성 1~9 화면 보조. 데이터·저장 계약은 그대로 두고 표시만 바꾼다.
 import {displayTitle,withoutAutoTitle,titleParts,tocTitle,mediaSourceText,editAffordances,embedUrl,readLens,writeLens,detailPlacement,nextMomentMessage,NEXT_PAGE_COPY,NEXT_PAGE_ACTION,END_PAGE_COPY,END_PAGE_ACTION,treeTitleText,isPrimaryButton,createOverflowRejudge,titleView,formatDisplayDate} from '/v41/book-usability.mjs';
+import {pickerLabel,INBOX_LABEL} from '/v41/inbox-model.mjs';
 import {formatRange,formatTimecode,rangeFields,youtubeRangeEmbedUrl} from '/v41/domain.mjs';
 import {coverChoice,COVER_PALETTE} from '/v41/views/shelf/shelf-model.mjs';
 import {coverMomentFor} from '/v41/views/shelf/shelf-model.mjs';
@@ -765,8 +766,15 @@ const currentTreeId=()=>{try{return parent.LT41?.tree?.id||''}catch{return ''}};
 const orderedTrees=()=>{const list=Array.isArray(LTDEMO.library)?[...LTDEMO.library]:[];return list.sort((a,b)=>Number(b?.inbox===true)-Number(a?.inbox===true))};
 // #1871: 첫 열기 미리보기의 겉만 있는 트리(previewStub)는 시작·표지 순간만 들고 있다 — 순간 수는 서버가 센 momentCount를 쓴다(전체 문서가 온 뒤와 같은 글자).
 const treeMomentCount=tree=>tree.previewStub===true&&Number.isSafeInteger(tree.momentCount)?tree.momentCount:(tree.moments?.length||0);
-// #2135: 다른 화면과 같은 이름(모아둔 순간 N).
-const treeCountText=tree=>tree.inbox===true?mediaText('book.inboxCount','모아둔 순간 {count}',{count:treeMomentCount(tree)}):mediaText('book.treeMomentCount','{count}개의 순간',{count:treeMomentCount(tree)});
+// #2135: 다른 화면과 같은 이름(모아둔 순간 N). #2879: 이름을 바꾼 inbox는 바꾼 이름을 쓴다.
+const treeCountText=tree=>{
+ if(tree.inbox===true){
+  const name=pickerLabel(tree);
+  if(name&&name!==INBOX_LABEL)return `${name} ${treeMomentCount(tree)}`;
+  return mediaText('book.inboxCount','모아둔 순간 {count}',{count:treeMomentCount(tree)});
+ }
+ return mediaText('book.treeMomentCount','{count}개의 순간',{count:treeMomentCount(tree)});
+};
 const treeCoverSpan=(tree,index=0)=>{
  // 표지 판정은 책장과 같은 규칙(shelf-model coverChoice): 표지 사진 > 디자인 표지 > 기본 색.
  const choice=coverChoice(tree,index,COVER_PALETTE);

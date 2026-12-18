@@ -42,9 +42,15 @@ export async function searchYoutubeVideos(query, { fetchImpl = (...args) => glob
   const code = data?.error?.code;
   if (code === 'youtube_search_limit') return { ok: false, reason: 'limit', items: [] };
   if (!res.ok) return { ok: false, reason: 'unavailable', items: [] };
+  const seen = new Set();
   const items = (Array.isArray(data?.items) ? data.items : [])
     .map(cleanItem)
     .filter(Boolean)
+    .filter((item) => {
+      if (seen.has(item.videoId)) return false;
+      seen.add(item.videoId);
+      return true;
+    })
     .slice(0, YOUTUBE_SEARCH_MAX_ITEMS);
   return { ok: true, reason: '', items };
 }
