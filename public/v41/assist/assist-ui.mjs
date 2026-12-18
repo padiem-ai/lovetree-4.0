@@ -76,7 +76,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   // #2641 후속: 자유 질문 답 오류 문구는 카드 제안용 문구와 가른다. 받은 글자가 있으면 끊긴 사유를, 없으면 못 받은 사유를 쓴다.
   function askNoticeText(result) {
     if (result?.partial || result?.status === 'partial') return t('assist.question.stopped');
-    if (['unavailable', 'timeout', 'failed'].includes(result?.status)) return t('assist.question.noanswer');
+    if (['unavailable', 'timeout', 'failed'].includes(result?.status)) return t('assist.error.aiUnavailable');
     return t('assist.notice.' + result?.status);
   }
 
@@ -382,6 +382,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         });
         return;
       }
+      const retryFeature = event.target.closest?.('button[data-retry-feature]');
+      if (retryFeature && !retryFeature.disabled) {
+        foldSuggest({ keyboard: event.detail === 0 });
+        void engine.run(retryFeature.dataset.retryFeature);
+        return;
+      }
       if (event.target.closest?.('.lt-assist-stop')) {
         if (mapLayout.busy()) mapLayout.dismiss();
         else engine.cancel();
@@ -513,8 +519,9 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         box.append(h('div', { class: 'lt-assist-progress lt-assist-progress-done', text: t('assist.progress.done', { sec: Number(message.doneSec) || 0 }) }));
       }
       box.append(h('p', { text: message.text || '' }));
-      // #2641: 받다 만 글에는 다시 묻기 단추를 붙인다.
-      if (message.retryQuestion) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-question': message.retryQuestion, text: t('assist.question.retry') }));
+      // #2641: 받다 만 글에는 다시 묻기 단추를 붙인다. #2895: 끝내 실패한 요청에는 다시 하기 단추를 붙인다.
+      if (message.retryQuestion) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-question': message.retryQuestion, text: t(message.retryLabel || 'assist.question.retry') }));
+      if (message.retryFeature) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-feature': message.retryFeature, text: t(message.retryLabel || 'assist.error.retry') }));
     }
     return box;
   }

@@ -8,7 +8,7 @@ import { B14_USER_TIER_FIELD, createUserTierSupport, rejectsUserTier } from './b
 import { createSocialAccess } from './social-access.js';
 import { assistUserHash } from './ai-assist.js';
 import { retryAfterHeaders } from './rate-limit.js';
-import { genericTaskEndpoint } from './generic-endpoint.js';
+import { genericTaskEndpoint, httpGenericFallback, runWithGenericFallback } from './generic-endpoint.js';
 
 // #2441 사용자 글 AI 번역 1단계 — 브라우저 → 러브트리 서버 → 공용 AI 창구(B14, mode:'translate').
 // 설계: docs/USER_TEXT_TRANSLATION_PLAN_20261210.md. 이 파일이 맡는 것:
@@ -250,7 +250,7 @@ export async function requestGenericTranslation({ url, key, fetchImpl = (...args
   }
   // 주소 규칙(https 또는 루프백 http)에 맞지 않으면 창구를 부르지 않는다.
   const endpoint = genericTranslateEndpoint(url);
-  if (!endpoint) throw new GatewayError('translate_generic_unavailable');
+  if (!endpoint) { const error = new GatewayError('translate_generic_unavailable'); error.reason = 'config'; throw error; }
   const requestedCode = targetInput.code;
   const givenSource = LANG_CODE.test(String(sourceLanguage ?? '').toLowerCase()) ? String(sourceLanguage).toLowerCase() : null;
   // 전용 모드의 같은 언어 판정을 이 서버가 먼저 한다: 코드 대상과 글자 판별이 같으면 모델을 부르지 않고 원문을 그대로 돌려준다.
@@ -294,7 +294,9 @@ export async function requestGenericTranslation({ url, key, fetchImpl = (...args
     });
     raw = await response.text();
   } catch (error) {
-    throw new GatewayError(controller.signal.aborted ? 'translate_generic_timeout' : 'translate_generic_unavailable');
+    const failure = new GatewayError(controller.signal.aborted ? 'translate_generic_timeout' : 'translate_generic_unavailable');
+    failure.reason = controller.signal.aborted ? 'timeout' : 'unreachable';
+    throw failure;
   } finally {
     clearTimeout(timer);
   }
@@ -308,7 +310,11 @@ export async function requestGenericTranslation({ url, key, fetchImpl = (...args
   }
   if (response.status === 422) throw new GatewayError('translate_generic_format_failure', [], attemptIdOf(parseBody()));
   if (response.status === 429) throw new GatewayError('translate_limited', [], attemptIdOf(parseBody()));
-  if (!response.ok) throw new GatewayError('translate_generic_unavailable', [], attemptIdOf(parseBody()));
+  if (!response.ok) {
+    const failure = new GatewayError('translate_generic_unavailable', [], attemptIdOf(parseBody()));
+    failure.httpStatus = response.status;
+    throw failure;
+  }
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > TRANSLATE_GENERIC_MAX_RESPONSE_BYTES) {
     throw new GatewayError('translate_generic_format_failure');
   }
@@ -354,6 +360,39 @@ const GATEWAY_FAILURES = Object.freeze({
   translate_generic_timeout: [504, '번역이 오래 걸려요. 잠시 뒤 다시 시도해 주세요.']
 });
 
+/** 환경 설정 하나로 번역 요청기를 만든다. 일반 창구 5xx·연결 실패·시간 초과면 옛 길 설정이 있을 때만 한 번 되돌린다. */
+export function createTranslationRequester(gateway = {}) {
+  const oldUsable = () => gateway.enabled === true && Boolean(gateway.url) && Boolean(gateway.key);
+  // 일반 창구 스위치(LT_TRANSLATE_GENERIC_ENABLED): 켜져 있고 주소·앱 키가 있을 때만 새 경로를 쓴다. 그 외에는 옛 경로 그대로다.
+  const genericUsable = () => gateway.genericEnabled === true && Boolean(genericTranslateEndpoint(gateway.genericUrl)) && Boolean(gateway.genericKey);
+  const translationFallback = (error) => {
+    if (error?.code === 'translate_generic_timeout') return { fallback: true, reason: 'timeout' };
+    if (error?.code !== 'translate_generic_unavailable') return { fallback: false };
+    if (error.reason === 'unreachable') return { fallback: true, reason: 'unreachable' };
+    if (Number.isInteger(error.httpStatus)) return httpGenericFallback(error.httpStatus);
+    return { fallback: false, reason: error.reason || 'unavailable' };
+  };
+  const request = async (args) => {
+    const legacy = () => requestB14Translation({
+      ...args, url: gateway.url, key: gateway.key, fetchImpl: gateway.fetchImpl,
+      timeoutMs: gateway.timeoutMs ?? TRANSLATE_TIMEOUT_MS
+    });
+    if (!genericUsable()) return legacy();
+    return runWithGenericFallback({
+      feature: 'translate',
+      generic: () => requestGenericTranslation({
+        ...args, url: gateway.genericUrl, key: gateway.genericKey,
+        fetchImpl: gateway.genericFetchImpl ?? gateway.fetchImpl,
+        timeoutMs: gateway.genericTimeoutMs ?? TRANSLATE_GENERIC_TIMEOUT_MS
+      }),
+      fallback: legacy,
+      fallbackAvailable: oldUsable(),
+      classify: ({ error }) => translationFallback(error)
+    });
+  };
+  return { request, enabled: () => oldUsable() || genericUsable(), oldUsable, genericUsable };
+}
+
 export function createTextTranslationService({
   repo, shareRepo, communityRepo, workspaceRepo, visibilityRepo = null, productId, admin = null, rateLimiter = null, unlimited = null,
   gateway = {}, now = () => Date.now(), makeId = () => randomUUID(), log = (record) => console.warn('[lovetree-translate]', JSON.stringify(record))
@@ -361,23 +400,10 @@ export function createTextTranslationService({
   if (!repo) throw new Error('번역 저장소가 필요합니다.');
   if (!productId) throw new Error('제품 ID가 필요합니다.');
   const social = createSocialAccess({ shareRepo, communityRepo, workspaceRepo, visibilityRepo, productId });
-  const oldUsable = () => gateway.enabled === true && Boolean(gateway.url) && Boolean(gateway.key);
-  // 일반 창구 스위치(LT_TRANSLATE_GENERIC_ENABLED): 켜져 있고 주소·앱 키가 있을 때만 새 경로를 쓴다. 그 외에는 옛 경로 그대로다.
-  const genericUsable = () => gateway.genericEnabled === true && Boolean(genericTranslateEndpoint(gateway.genericUrl)) && Boolean(gateway.genericKey);
+  const translationRequester = createTranslationRequester(gateway);
+  const { oldUsable, genericUsable } = translationRequester;
   const isEnabled = () => oldUsable() || genericUsable();
-  async function requestTranslation(args) {
-    if (genericUsable()) {
-      return requestGenericTranslation({
-        ...args, url: gateway.genericUrl, key: gateway.genericKey,
-        fetchImpl: gateway.genericFetchImpl ?? gateway.fetchImpl,
-        timeoutMs: gateway.genericTimeoutMs ?? TRANSLATE_GENERIC_TIMEOUT_MS
-      });
-    }
-    return requestB14Translation({
-      ...args, url: gateway.url, key: gateway.key, fetchImpl: gateway.fetchImpl,
-      timeoutMs: gateway.timeoutMs ?? TRANSLATE_TIMEOUT_MS
-    });
-  }
+  const requestTranslation = args => translationRequester.request(args);
 
   // 지금 이 순간의 공개 원문을 서버가 다시 읽는다(브라우저가 보낸 글·해시는 쓰지 않는다). 공개 권한은 기존 경로가 판정한다.
   async function readSource({ kind, sourceId, shareId, viewer }) {

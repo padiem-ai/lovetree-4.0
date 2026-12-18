@@ -4,7 +4,7 @@ import {
   SCOUT_CATALOG_VERSION,
   SCOUT_TIMEOUT_MS,
   requestScoutDraft,
-  requestGenericScoutDraft,
+  requestScoutDraftWithFallback,
   scoutTagCandidateList,
   toB14TagCandidates
 } from './scout-draft.js';
@@ -103,9 +103,12 @@ export async function runVideoAutoTagsBatch({
       emotion_choices: [...EMOTIONS],
       locale: 'ko'
     };
-    const draft = genericEnabled
-      ? await requestGenericScoutDraft({ url: genericUrl, key: genericKey, userHash: userHashSecret ? assistUserHash('scout-video-batch', userHashSecret) : '', timeoutMs: genericTimeoutMs, fetchImpl, payload })
-      : await requestScoutDraft({ url: draftUrl, key: draftKey, timeoutMs, fetchImpl, payload });
+    const draft = await requestScoutDraftWithFallback({
+      genericEnabled, genericUrl, genericKey,
+      userHash: userHashSecret ? assistUserHash('scout-video-batch', userHashSecret) : '',
+      genericTimeoutMs, fetchImpl, payload,
+      draftUrl, draftKey, timeoutMs
+    });
     if (draft.status === 'ok' || draft.status === 'partial') {
       const { wire, byWireKey } = toB14TagCandidates(candidates);
       const wireByKey = new Map(wire.map((item) => [item.key, item]));

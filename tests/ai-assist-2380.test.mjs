@@ -993,7 +993,8 @@ test('일반 창구 오류는 종류별로 안내하고 저장·횟수 없이 �
     ['limited', 503, 'translate_limited', '지금은 번역할 수 없어요.']
   ];
   for (const [mode, status, code, message] of cases) {
-    const w = await translateWorld({ genericEnabled: true, genericB14: fakeGenericB14({ mode }) });
+    // 옛 길 설정이 없을 때 일반 창구 실패가 그대로 화면에 온다(5xx/timeout 되돌림은 아래 별도 시험).
+    const w = await translateWorld({ genericEnabled: true, enabled: false, genericB14: fakeGenericB14({ mode }) });
     const res = await w.ask('bob', 'comment', 'cmt1');
     assert.deepEqual([res.status, res.body.error.code, res.body.error.message], [status, code, message], mode);
     assert.equal(w.genericB14.state.calls, 1, `${mode}: 한 번만 보내고 다시 보내지 않는다`);
@@ -1008,11 +1009,53 @@ test('일반 창구 오류는 종류별로 안내하고 저장·횟수 없이 �
 });
 
 test('일반 창구 시간이 초과하면 504로 안내한다', async () => {
-  const w = await translateWorld({ genericEnabled: true, genericB14: fakeGenericB14({ mode: 'slow' }), genericTimeoutMs: 30 });
+  const w = await translateWorld({ genericEnabled: true, enabled: false, genericB14: fakeGenericB14({ mode: 'slow' }), genericTimeoutMs: 30 });
   const res = await w.ask('bob', 'comment', 'cmt1');
   assert.deepEqual([res.status, res.body.error.code, res.body.error.message], [504, 'translate_generic_timeout', '번역이 오래 걸려요. 잠시 뒤 다시 시도해 주세요.']);
   assert.equal(w.genericB14.state.calls, 1);
   assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 0 });
+});
+
+test('#2895 일반 창구 번역: 5xx·시간 초과는 옛 길 설정이 있으면 그 요청만 옛 길로 한 번 되돌린다', async () => {
+  for (const mode of ['unavailable', 'slow']) {
+    const w = await translateWorld({ genericEnabled: true, genericB14: fakeGenericB14({ mode }), genericTimeoutMs: 30 });
+    const res = await w.ask('bob', 'comment', 'cmt1');
+    assert.equal(res.status, 200, mode);
+    assert.equal(res.body.translated_text, '[ko] Comment number 1 says hello', mode);
+    assert.equal(w.genericB14.state.calls, 1, mode + ': 일반 창구는 한 번만');
+    assert.equal(w.b14.state.calls, 1, mode + ': 옛 길은 한 번만');
+    assert.ok(w.b14.state.urls[0].endsWith('/v1/tasks/translate'), mode + ': 옛 길로 되돌렸다');
+    assert.deepEqual(await usedBy(w, 'bob'), { pending: 0, used: 1 }, mode + ': 성공 요청은 한 번만 센다');
+  }
+  // 되돌림 로그는 기능 이름과 이유만 남기고 값·키·주소·글 내용은 남기지 않는다.
+  const lines = [];
+  const original = console.warn;
+  console.warn = (...args) => { lines.push(args); };
+  try {
+    const w = await translateWorld({ genericEnabled: true, genericB14: fakeGenericB14({ mode: 'unavailable' }) });
+    assert.equal((await w.ask('bob', 'comment', 'cmt1')).status, 200);
+  } finally { console.warn = original; }
+  const line = lines.find((args) => String(args[0]).includes('[lovetree-ai-fallback]'));
+  assert.ok(line, '되돌림 한 줄이 서버 로그에 남는다');
+  assert.deepEqual(JSON.parse(line[1]), { feature: 'translate', reason: 'http_502' });
+  const text = line.join(' ');
+  assert.equal(text.includes('generic-test-key'), false);
+  assert.equal(text.includes('translate.example'), false);
+  assert.equal(text.includes('Comment number'), false);
+});
+
+test('#2895 일반 창구 번역: 4xx는 되돌리지 않고 옛 길이 없으면 그냥 실패한다', async () => {
+  const bad = await translateWorld({ genericEnabled: true, genericB14: fakeGenericB14({ mode: 'bad-request' }) });
+  const badRes = await bad.ask('bob', 'comment', 'cmt1');
+  assert.equal(badRes.status, 400);
+  assert.equal(badRes.body.error.code, 'translate_generic_invalid_request');
+  assert.equal(bad.b14.state.calls, 0, '4xx는 옛 길로 되돌리지 않는다');
+
+  const noOld = await translateWorld({ genericEnabled: true, enabled: false, genericB14: fakeGenericB14({ mode: 'unavailable' }) });
+  const failed = await noOld.ask('bob', 'comment', 'cmt1');
+  assert.equal(failed.status, 502);
+  assert.equal(failed.body.error.code, 'translate_generic_unavailable');
+  assert.equal(noOld.b14.state.calls, 0, '옛 길 설정이 없으면 옛 길을 부르지 않는다');
 });
 
 test('일반 창구: 글자 판별 언어가 대상과 같으면 모델을 부르지 않고 원문을 돌려준다', async () => {

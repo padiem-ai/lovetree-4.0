@@ -326,10 +326,10 @@ test('#2501 안내 한 줄: limited·unavailable·꺼짐·400·500은 한 줄 �
   await withBrowser(t, async (browser, base) => {
     const cases = [
       ['limited', { status: 'limited', proposals: [] }, /오늘은 여기까지예요/],
-      ['unavailable', { status: 'unavailable', proposals: [] }, /지금은 제안을 만들 수 없어요/],
+      ['unavailable', { status: 'unavailable', proposals: [] }, /AI가 잠시 응답하지 않아요/],
       ['off', { http: { status: 503, body: { error: { code: 'assist_off' } } } }, /쉬고 있어요/],
-      ['400', { http: { status: 502, body: { error: { code: 'assist_request_invalid' } } } }, /가져오지 못했어요/],
-      ['500', { http: { status: 500, body: {} } }, /가져오지 못했어요/],
+      ['400', { http: { status: 502, body: { error: { code: 'assist_request_invalid' } } } }, /AI가 잠시 응답하지 않아요/],
+      ['500', { http: { status: 500, body: {} } }, /AI가 잠시 응답하지 않아요/],
       ['nothing', { status: 'nothing', proposals: [] }, /태그 없는 순간이 없어요/]
     ];
     for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
@@ -564,8 +564,10 @@ test('#2501 질문 입력: 배치·자판·IME·줄바꿈·전송·실패 뒤 �
       assert.equal(await send.isDisabled(), true);
       reply({ http: { status: 502 } });
       await page.waitForFunction((sendText) => { const b = document.querySelector('.lt-assist-send'); return b && !b.disabled && b.textContent === sendText; }, '↑');
-      assert.equal(await page.locator('.lt-assist-send-notice').innerText(), ko['assist.question.noanswer'], '글자를 못 받은 질문 오류는 못 받은 사유 문구');
+      assert.equal(await page.locator('.lt-assist-send-notice').innerText(), ko['assist.error.aiUnavailable'], '글자를 못 받은 질문 오류는 짧은 안내 문구');
       assert.equal(await input.inputValue(), question);
+      assert.match(await logText(page), /AI가 잠시 응답하지 않아요/);
+      assert.equal(await page.locator('.lt-assist-log button[data-retry-question]').innerText(), ko['assist.error.retry']);
       await send.click();
       await page.getByText('트리 소개를 다듬었어요.').waitFor();
       assert.equal(await input.inputValue(), '');
@@ -1052,4 +1054,49 @@ test('#2709 진행 알림·부분 답: 단계 줄과 partial·end_reason·다시
       assert.equal(await page.locator('.lt-assist-progress-done').count(), 1, '성공한 재시도는 완료로 표시한다');
     } finally { await run.context.close(); }
   });
+});
+
+// #2895: AI 요청이 끝내 실패하면 빈 화면·오류 글 대신 짧은 안내와 다시 하기 단추를 보이고, 쓰던 글·고른 것은 그대로 남긴다.
+test('#2895 AI 실패 안내: 짧은 안내와 다시 하기 단추, 쓰던 글·고른 것 유지 뒤 다시 하기로 성공', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await each(t, async ({ page, record }, combo) => {
+    const l = label(combo);
+    await openPanel(page);
+    const starter = { type: 'selection', id: 'picked-moment', title: '고른 순간', text: '고른 글' };
+    await page.evaluate((initialContent) => window.dispatchEvent(new CustomEvent('lt41-assist-open', { detail: { initialContent } })), starter);
+    await page.getByText('함께 보낼 내용: 고른 순간').waitFor();
+    const input = page.getByRole('textbox', { name: ko['assist.question.label'] });
+    const question = '이 화면을 짧게 설명해 줘.';
+    await input.fill(question);
+    await input.press('Enter');
+    const notice = page.locator('.lt-assist-log .lt-assist-msg[data-state=notice]').last();
+    await notice.waitFor({ timeout: 10000 });
+    assert.match(await notice.innerText(), /AI가 잠시 응답하지 않아요\. 잠시 뒤 다시 해 주세요/, l + ' 짧은 안내');
+    const retry = notice.locator('button[data-retry-question]');
+    assert.equal(await retry.innerText(), ko['assist.error.retry'], l + ' 다시 하기 단추');
+    assert.equal(await input.inputValue(), question, l + ' 쓰던 글은 그대로');
+    assert.equal(await page.getByText('함께 보낼 내용: 고른 순간').count(), 1, l + ' 고른 문맥은 그대로');
+    await retry.click();
+    await page.getByText('다시 받은 답이에요.', { exact: true }).waitFor({ timeout: 10000 });
+    assert.deepEqual(record.assistCalls.filter((call) => call.lane === 'ask').map((call) => [call.body.question, call.body.item]), [[question, starter], [question, starter]], l + ' 같은 질문·고른 내용으로 다시 요청');
+    // 트리 정리 제안 실패도 같은 안내와 다시 하기 단추를 보이고, 다시 하면 카드가 열린다.
+    await ensureSuggestOpen(page);
+    await page.locator('button[data-feature="tree_tidy"]').click();
+    const featureNotice = page.locator('.lt-assist-msg[data-state=notice]').last();
+    await featureNotice.waitFor({ timeout: 10000 });
+    assert.match(await featureNotice.innerText(), /AI가 잠시 응답하지 않아요\. 잠시 뒤 다시 해 주세요/, l + ' 제안 실패도 같은 짧은 안내');
+    const featureRetry = featureNotice.locator('button[data-retry-feature="tree_tidy"]');
+    assert.equal(await featureRetry.innerText(), ko['assist.error.retry'], l + ' 제안 다시 하기 단추');
+    await featureRetry.click();
+    await page.locator('.lt-a2ui-choicepicker').first().waitFor({ timeout: 10000 });
+    assert.equal(record.assistCalls.filter((call) => call.lane === 'tree-tidy').length, 2, l + ' 제안도 같은 기능으로 다시 요청');
+  }, () => ({
+    answers: {
+      ask: (_body, record) => record.assistCalls.filter((call) => call.lane === 'ask').length === 1
+        ? { http: { status: 502, body: { error: { code: 'assist_unreachable' } } } }
+        : askReply('다시 받은 답이에요.'),
+      'tree-tidy': (_body, record) => record.assistCalls.filter((call) => call.lane === 'tree-tidy').length === 1
+        ? { http: { status: 502, body: { error: { code: 'assist_unreachable' } } } }
+        : tidyReply(['m4'])
+    }
+  }));
 });

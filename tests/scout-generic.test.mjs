@@ -157,3 +157,36 @@ test('일반 창구 스카우트 초안도 https 와 루프백 http 만 허용�
   await requestGenericScoutDraft({ ...params, url: 'https://example.com/base/', fetchImpl: async (url) => { httpsUrl = String(url); return okBody(); } });
   assert.equal(httpsUrl, 'https://example.com/base/v1/tasks/generic');
 });
+
+// #2895: 일반 창구 5xx·시간 초과는 옛 길 설정이 있을 때만 그 요청을 옛 길로 한 번 되돌린다.
+test('#2895 스카우트 초안: 5xx·시간 초과는 옛 길로 한 번, 4xx·옛 길 없음은 되돌리지 않는다', async () => {
+  const oldUrl = 'https://old-draft.example/v1/draft';
+  const oldAnswer = { ...answer, status: 'ok' };
+  const run = async (mode, { draftUrl = oldUrl, draftKey = 'old-key' } = {}) => {
+    const calls = [];
+    const fetchImpl = async (url, init) => {
+      calls.push(String(url));
+      if (String(url).includes('/v1/tasks/generic')) {
+        if (mode === 'timeout') return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+        const status = Number(mode);
+        return new Response(JSON.stringify({ error: { code: 'test' } }), { status, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response(JSON.stringify(oldAnswer), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const handler = createScoutDraftHandler({
+      authenticate: auth, productId: 'lovetree', genericEnabled: true,
+      ...config(), genericTimeoutMs: 20, draftUrl, draftKey, timeoutMs: 1000, fetchImpl
+    });
+    return { result: await handler(req), calls };
+  };
+  for (const [mode, fallsBack] of [['500', true], ['502', true], ['timeout', true], ['400', false], ['422', false]]) {
+    const { result, calls } = await run(mode);
+    assert.equal(calls.filter((url) => url.includes('/v1/tasks/generic')).length, 1, mode + ': 일반 창구 한 번');
+    assert.equal(calls.filter((url) => url === oldUrl).length, fallsBack ? 1 : 0, mode + ': 되돌림 여부');
+    assert.equal(calls.length, fallsBack ? 2 : 1, mode);
+    assert.equal(result.body.status, fallsBack ? 'ok' : 'unavailable', mode);
+  }
+  const noOld = await run('502', { draftUrl: '', draftKey: '' });
+  assert.equal(noOld.result.body.status, 'unavailable');
+  assert.equal(noOld.calls.length, 1, '옛 길 설정이 없으면 일반 창구만 부르고 실패한다');
+});

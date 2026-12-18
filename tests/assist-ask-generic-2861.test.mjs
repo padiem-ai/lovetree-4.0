@@ -415,3 +415,68 @@ test('#2861 지시문: 언어·화면 안내·도구 안내는 B14 도우미와 
   assert.deepEqual(body.tools, [{ type: 'function', function: { name: 'a', parameters: { type: 'object', properties: {} } } }]);
   assert.equal(body.response_schema, undefined, '스키마를 실으면 창구가 조각을 바로 흘리지 않는다');
 });
+
+// #2895: 대화 스트리밍은 첫 글자 전 5xx·연결 실패·시간 초과만 옛 길로 한 번 되돌린다.
+test('#2895 도우미 대화: 첫 글자 전 5xx·시간 초과는 옛 길로 한 번, 4xx·옛 길 없음·첫 글자 뒤 실패는 되돌리지 않는다', async () => {
+  const genericEndpoint = GENERIC_URL + '/v1/tasks/generic';
+  const oldAnswer = () => new Response(event('delta', { delta: '예전 길 답' }) + event('complete', { status: 'ok', profile_version: ASK_PROFILE_VERSION }),
+    { headers: { 'content-type': 'text/event-stream' } });
+  const run = async (mode, patch = {}) => {
+    const calls = [];
+    const fetchImpl = async (url, init) => {
+      calls.push(String(url));
+      if (String(url) === genericEndpoint) {
+        if (mode === 'timeout') {
+          // ask 타이머는 unref 라서 시험 이벤트 고리가 살아 있게 잠깐 붙잡아 둔다.
+          setTimeout(() => {}, 300);
+          return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+        }
+        if (mode === 'stream-after-text') {
+          const encoder = new TextEncoder();
+          const body = new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(event('delta', { delta: '{"text":"부분 답"}' })));
+              controller.close();
+            }
+          });
+          return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+        }
+        if (mode === 'stream-before-text') {
+          const encoder = new TextEncoder();
+          const body = new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(event('start', { rank: 1 })));
+              controller.close();
+            }
+          });
+          return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+        }
+        return new Response(JSON.stringify({ error: { code: 'test' } }), { status: Number(mode), headers: { 'content-type': 'application/json' } });
+      }
+      return oldAnswer();
+    };
+    const { response, text } = await callHandler(fetchImpl, { question: '안녕' }, { screenContextEnabled: false, askTimeoutMs: 30, ...patch });
+    return { response, text, calls };
+  };
+  for (const [mode, fallsBack] of [['500', true], ['502', true], ['timeout', true], ['stream-before-text', true], ['400', false], ['422', false]]) {
+    const { response, text, calls } = await run(mode);
+    assert.equal(calls.filter((url) => url === genericEndpoint).length, 1, mode + ': 일반 창구 한 번');
+    assert.equal(calls.filter((url) => url === B14_URL).length, fallsBack ? 1 : 0, mode + ': 되돌림 여부');
+    if (fallsBack) {
+      assert.equal(response.status, 200, mode);
+      assert.match(text, /예전 길 답/, mode);
+    } else {
+      assert.equal(response.status, mode === '400' ? 400 : 502, mode);
+    }
+  }
+  // 첫 글자가 나간 뒤에는 옛 길로 되돌리지 않고 받은 데까지 partial로 닫는다.
+  const afterText = await run('stream-after-text');
+  assert.equal(afterText.calls.filter((url) => url === B14_URL).length, 0, '첫 글자 뒤 실패는 되돌리지 않는다');
+  assert.equal(afterText.calls.length, 1);
+  assert.equal(afterText.response.status, 200);
+  assert.match(afterText.text, /부분 답/);
+  // 옛 길 설정이 없으면 일반 창구 실패를 그대로 돌려준다.
+  const noOld = await run('502', { assistUrl: '', assistKey: '' });
+  assert.equal(noOld.calls.length, 1, '옛 길 설정이 없으면 일반 창구만 부른다');
+  assert.equal(noOld.response.status, 502);
+});

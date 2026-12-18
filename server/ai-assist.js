@@ -7,6 +7,7 @@ import { subjectHash } from './account-service.js';
 import { B14_USER_TIER_FIELD, createUserTierSupport, rejectsUserTier } from './b14-user-tier.js';
 import { rateRequest, REQUEST_RATE_LIMITS, retryAfterHeaders } from './rate-limit.js';
 import { genericAssistEndpoint } from './ai-assist-json-generic.js';
+import { runWithGenericFallback, shouldFallbackGeneric } from './generic-endpoint.js';
 import { buildGenericAskBody, envelopeToGenericSse, genericAskStream, ASK_ENVELOPE_MAX_BYTES } from './ai-assist-ask-generic.js';
 
 // #2380 1단계: 담을 때 상담 — 브라우저 → 러브트리 API 서버 → 공용 AI 창구(lovetree_assistant).
@@ -301,6 +302,80 @@ export function assistStreamThrough(upstreamBody, { signal, timeoutMs = ASSIST_T
   return stream;
 }
 
+// #2895: 스트리밍 대화는 첫 글자가 나가기 전 실패만 옛 길로 되돌린다.
+// 일반 창구 SSE의 첫 delta(글자)나 complete가 올 때까지 앞부분을 붙잡아 두고, 실패면 되돌림 판단을 맡긴다.
+function replayStream(prefixChunks, reader) {
+  return new ReadableStream({
+    start(controller) {
+      for (const chunk of prefixChunks) { try { controller.enqueue(chunk); } catch { /* 닫힘 */ } }
+      if (!reader) { try { controller.close(); } catch { /* 닫힘 */ } return; }
+      (async () => {
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            controller.enqueue(value);
+          }
+          controller.close();
+        } catch (error) {
+          try { controller.error(error); } catch { /* 무시 */ }
+        }
+      })();
+    },
+    cancel(reason) { return reader?.cancel?.(reason).catch(() => {}); }
+  });
+}
+
+function inspectGenericSseBlock(block) {
+  let event = '';
+  const dataLines = [];
+  for (const line of block.split(/\r?\n/)) {
+    if (!line || line.startsWith(':')) continue;
+    if (line.startsWith('event:')) event = line.slice(6).trim();
+    else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''));
+  }
+  if (!dataLines.length) return null;
+  try { return { event, data: JSON.parse(dataLines.join('\n')) }; } catch { return null; }
+}
+
+async function prefetchAskFirstText(body, signal) {
+  const reader = body?.getReader ? body.getReader() : null;
+  if (!reader) return { failure: 'invalid_response', chunks: [] };
+  const chunks = [];
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let sawText = false;
+  let complete = null;
+  let errored = false;
+  const cancel = () => { try { void reader.cancel().catch(() => {}); } catch { /* 무시 */ } };
+  try {
+    outer: for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      chunks.push(value);
+      buffer += decoder.decode(value, { stream: true });
+      let at;
+      while ((at = buffer.indexOf('\n\n')) >= 0) {
+        const parsed = inspectGenericSseBlock(buffer.slice(0, at));
+        buffer = buffer.slice(at + 2);
+        if (!parsed) continue;
+        if (parsed.event === 'delta' && typeof parsed.data?.delta === 'string' && parsed.data.delta) { sawText = true; break outer; }
+        if (parsed.event === 'error') { errored = true; break outer; }
+        if (parsed.event === 'complete') { complete = parsed.data && typeof parsed.data === 'object' ? parsed.data : {}; break outer; }
+      }
+    }
+  } catch {
+    cancel();
+    return { failure: signal?.aborted ? 'timeout' : 'unreachable', chunks };
+  }
+  if (sawText) return { chunks, reader, sawText: true };
+  if (errored) { cancel(); return { failure: 'unreachable', chunks }; }
+  if (complete) return { chunks, reader, complete };
+  cancel();
+  return { failure: 'unreachable', chunks };
+}
+
 // #2861: 창구의 짧은 JSON 봉투만 읽는다. 상한을 넘으면 읽기를 멈추고 실패로 본다.
 async function readLimitedText(body, maxBytes) {
   const reader = body?.getReader ? body.getReader() : null;
@@ -358,15 +433,18 @@ export function createAiAssistHandler({
   const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   // #2846: 스위치와 창구 설정은 기동 때 정해진다. 상태 응답을 요청마다 다시 만들지 않고 한 벌 쓴다.
   const hasUpstream = Boolean(assistUrl) && Boolean(assistKey);
+  // #2861: 일반 창구 주소는 https 또는 내부 루프백 http만 받는다(generic-endpoint.js 규칙). 키가 없으면 새 길을 쓰지 않는다.
+  const askGenericEndpoint = askGenericEnabled === true && askGenericKey ? genericAssistEndpoint(askGenericUrl) : null;
   const assistReady = enabled === true && hasUpstream;
-  const isEnabled = () => assistReady;
+  const askGenericReady = enabled === true && Boolean(askGenericEndpoint);
+  const isEnabled = () => assistReady || askGenericReady;
   const statusBody = Object.freeze({
     ok: true,
-    enabled: assistReady,
+    enabled: isEnabled(),
     findEnabled: findEnabled === true && hasUpstream,
     reviewEnabled: reviewEnabled === true && hasUpstream,
-    ...(screenContextEnabled === true && assistReady ? { screenContextEnabled: true } : {}),
-    ...(screenContextEnabled === true && toolExecutionEnabled === true && assistReady ? { toolExecutionEnabled: true } : {})
+    ...(screenContextEnabled === true && isEnabled() ? { screenContextEnabled: true } : {}),
+    ...(screenContextEnabled === true && toolExecutionEnabled === true && isEnabled() ? { toolExecutionEnabled: true } : {})
   });
   const statusResponse = Object.freeze({ status: 200, body: statusBody, headers });
   const assistOff = () => ({
@@ -374,8 +452,6 @@ export function createAiAssistHandler({
     body: { error: { code: 'assist_off', message: 'AI에게 묻기는 지금 켜져 있지 않아요.' } },
     headers
   });
-  // #2861: 일반 창구 주소는 https 또는 내부 루프백 http만 받는다(generic-endpoint.js 규칙). 키가 없으면 새 길을 쓰지 않는다.
-  const askGenericEndpoint = askGenericEnabled === true && askGenericKey ? genericAssistEndpoint(askGenericUrl) : null;
 
   // #2861: 준비된 질문(payload)을 일반 창구 스트리밍으로 보내고, 화면이 받던 SSE 모양으로 바꿔 흘려보낸다.
   async function askThroughGeneric({ payload, userTier, withScreen, addProof }) {
@@ -387,14 +463,13 @@ export function createAiAssistHandler({
     const started = Date.now();
     const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, askTimeoutMs));
     timer.unref?.();
-    const fail = (status, code, message) => {
+    const fail = (status, code, message, reason = 'unavailable') => {
       clearTimeout(timer);
-      emitUsage('ai_assist_failed');
-      return { status, body: { error: { code, ...(message ? { message } : {}) } }, headers };
+      return { response: { status, body: { error: { code, ...(message ? { message } : {}) } }, headers }, failure: { reason } };
     };
     const badRequest = (raw) => {
       logBadRequest(raw, log);
-      return fail(400, 'assist_bad_request', '질문을 보낼 수 없었어요. 화면을 다시 열고 물어봐 주세요.');
+      return fail(400, 'assist_bad_request', '질문을 보낼 수 없었어요. 화면을 다시 열고 물어봐 주세요.', 'http_400');
     };
     const post = (body) => fetchImpl(askGenericEndpoint, {
       method: 'POST',
@@ -423,13 +498,18 @@ export function createAiAssistHandler({
       }
       if (withTier && upstream?.ok && Object.hasOwn(outgoing, B14_USER_TIER_FIELD)) askGenericTierSupport.markSupported();
     } catch {
-      if (controller.signal.aborted) return fail(504, 'assist_timeout');
-      return fail(502, 'assist_unreachable', '지금은 답할 수 없어요.');
+      if (controller.signal.aborted) return fail(504, 'assist_timeout', undefined, 'timeout');
+      return fail(502, 'assist_unreachable', '지금은 답할 수 없어요.', 'unreachable');
     }
     if (!upstream?.ok || !upstream.body) {
       try { await upstream?.body?.cancel?.(); } catch { /* 무시 */ }
-      if (upstream?.status === 429) { clearTimeout(timer); return { status: 429, body: { error: { code: 'assist_limited' } }, headers }; }
-      return fail(502, 'assist_unreachable', '지금은 답할 수 없어요.');
+      if (upstream?.status === 429) {
+        clearTimeout(timer);
+        return { response: { status: 429, body: { error: { code: 'assist_limited' } }, headers } };
+      }
+      const status = Number(upstream?.status);
+      const reason = Number.isInteger(status) && status >= 400 ? `http_${status}` : (!upstream?.body ? 'invalid_response' : 'unreachable');
+      return fail(502, 'assist_unreachable', '지금은 답할 수 없어요.', reason);
     }
     let source = upstream.body;
     const type = String(upstream.headers?.get?.('content-type') ?? '');
@@ -438,7 +518,17 @@ export function createAiAssistHandler({
       let envelope = null;
       try { envelope = JSON.parse(await readLimitedText(upstream.body, ASK_ENVELOPE_MAX_BYTES)); } catch { envelope = null; }
       source = envelopeToGenericSse(envelope);
-      if (!source) return fail(502, 'assist_unreachable', '지금은 답할 수 없어요.');
+      if (!source) {
+        const reason = envelope?.status === 'unavailable' || envelope?.status === 'error'
+          ? 'upstream_unavailable'
+          : controller.signal.aborted ? 'timeout' : 'invalid_response';
+        return fail(502, 'assist_unreachable', '지금은 답할 수 없어요.', reason);
+      }
+    } else {
+      // #2895: 첫 글자가 나가기 전 실패면 옛 길로 되돌릴 수 있게, 첫 글자·완료가 올 때까지 앞부분을 본다.
+      const first = await prefetchAskFirstText(upstream.body, controller.signal);
+      if (first.failure) return fail(502, 'assist_unreachable', '지금은 답할 수 없어요.', first.failure);
+      source = replayStream(first.chunks, first.reader);
     }
     emitUsage('ai_assist');
     const stream = genericAskStream(source, {
@@ -452,7 +542,7 @@ export function createAiAssistHandler({
     clearTimeout(timer);
     const streamHeaders = { ...headers, ...STREAM_HEADERS };
     if (payload.tools) streamHeaders['x-lt-assist-tools'] = '1';
-    return { status: 200, headers: streamHeaders, stream: addProof ? addProof(stream) : stream };
+    return { response: { status: 200, headers: streamHeaders, stream: addProof ? addProof(stream) : stream } };
   }
 
   async function capturePayload(body, subjectId) {
@@ -488,6 +578,77 @@ export function createAiAssistHandler({
     return buildAssistPayload({ subjectId, body: filledBody, trees, userHashSecret, localeEnabled, country });
   }
 
+  // 옛 길(B14 도우미) 호출 — 일반 창구를 쓰지 않을 때와, 일반 창구가 첫 글자 전에 실패해 되돌릴 때 쓴다.
+  async function askLegacy({ payload, ask, withScreen, addProof, withTier }) {
+    const controller = new AbortController();
+    const budget = ask ? askTimeoutMs : timeoutMs;
+    const started = Date.now();
+    const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, budget));
+    timer.unref?.();
+    const post = (body) => fetchImpl(assistUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+        'x-padiem-app-id': 'lovetree',
+        'x-padiem-app-key': String(assistKey)
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+      redirect: 'error'
+    });
+    let upstream, rejected;
+    let outgoing = payload;
+    let tierRetried = false, screenRetried = false;
+    try {
+      upstream = await post(outgoing);
+      // 아직 모르는 필드는 400으로 거절된다 — 한 번만 고쳐 다시 보낸다(user_tier, 그리고 #2807 새 화면 이름).
+      while (upstream?.status === 400) {
+        rejected = await upstream.text().catch(() => '');
+        let retryBody;
+        if (withTier && !tierRetried && rejectsUserTier(400, rejected)) {
+          tierRetried = true;
+          userTierSupport.markUnsupported();
+          const { [B14_USER_TIER_FIELD]: ignored, ...plain } = outgoing;
+          retryBody = plain;
+        } else if (withScreen && !screenRetried && outgoing.screen_context?.screen &&
+            rejectsScreenName(400, rejected)) {
+          screenRetried = true;
+          retryBody = { ...outgoing, screen_context: { ...outgoing.screen_context, screen: ASSIST_FALLBACK_SCREEN } };
+        } else break;
+        outgoing = retryBody;
+        rejected = undefined;
+        upstream = await post(outgoing);
+      }
+      if (withTier && upstream?.ok && Object.hasOwn(outgoing, B14_USER_TIER_FIELD)) userTierSupport.markSupported();
+      if (upstream?.status === 400) {
+        rejected ??= await upstream.text().catch(() => '');
+        clearTimeout(timer);
+        emitUsage('ai_assist_failed');
+        logBadRequest(rejected, log);
+        return { status: ask ? 400 : 502, body: { error: { code: 'assist_bad_request', message: '질문을 보낼 수 없었어요. 화면을 다시 열고 물어봐 주세요.' } }, headers };
+      }
+    } catch {
+      clearTimeout(timer);
+      emitUsage('ai_assist_failed');
+      if (ask && controller.signal.aborted) return { status: 504, body: { error: { code: 'assist_timeout' } }, headers };
+      return { status: 502, body: { error: { code: 'assist_unreachable', message: '지금은 답할 수 없어요.' } }, headers };
+    }
+    if (!upstream?.ok || !upstream.body) {
+      clearTimeout(timer);
+      try { await upstream?.body?.cancel?.(); } catch { /* 무시 */ }
+      if (ask && upstream?.status === 429) return { status: 429, body: { error: { code: 'assist_limited' } }, headers };
+      emitUsage('ai_assist_failed');
+      return { status: 502, body: { error: { code: 'assist_unreachable', message: '지금은 답할 수 없어요.' } }, headers };
+    }
+    emitUsage('ai_assist');
+    const stream = assistStreamThrough(upstream.body, { signal: controller, timeoutMs: ask ? budget - (Date.now() - started) : budget });
+    clearTimeout(timer);
+    const streamHeaders = { ...headers, ...STREAM_HEADERS };
+    if (ask && payload.tools) streamHeaders['x-lt-assist-tools'] = '1';
+    return { status: 200, headers: streamHeaders, stream: addProof ? addProof(stream) : stream };
+  }
+
   return async function request(req) {
     try {
       const principal = parsePrincipal(await authenticate(req ?? {}), productId);
@@ -521,74 +682,20 @@ export function createAiAssistHandler({
       const addProof = withScreen
         ? await prepareScreenAsk(payload, body, principal.subjectId, readPublicTree, userHashSecret, toolExecutionEnabled === true)
         : null;
-      if (ask && askGenericEndpoint) return await askThroughGeneric({ payload, userTier, withScreen, addProof });
-      const controller = new AbortController();
-      const budget = ask ? askTimeoutMs : timeoutMs;
-      const started = Date.now();
-      const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, budget));
-      timer.unref?.();
-      const post = (body) => fetchImpl(assistUrl, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          accept: 'text/event-stream',
-          'x-padiem-app-id': 'lovetree',
-          'x-padiem-app-key': String(assistKey)
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-        redirect: 'error'
-      });
-      let upstream, rejected;
-      let outgoing = payload;
-      let tierRetried = false, screenRetried = false;
-      try {
-        upstream = await post(outgoing);
-        // 아직 모르는 필드는 400으로 거절된다 — 한 번만 고쳐 다시 보낸다(user_tier, 그리고 #2807 새 화면 이름).
-        while (upstream?.status === 400) {
-          rejected = await upstream.text().catch(() => '');
-          let retryBody;
-          if (withTier && !tierRetried && rejectsUserTier(400, rejected)) {
-            tierRetried = true;
-            userTierSupport.markUnsupported();
-            const { [B14_USER_TIER_FIELD]: ignored, ...plain } = outgoing;
-            retryBody = plain;
-          } else if (withScreen && !screenRetried && outgoing.screen_context?.screen &&
-              rejectsScreenName(400, rejected)) {
-            screenRetried = true;
-            retryBody = { ...outgoing, screen_context: { ...outgoing.screen_context, screen: ASSIST_FALLBACK_SCREEN } };
-          } else break;
-          outgoing = retryBody;
-          rejected = undefined;
-          upstream = await post(outgoing);
-        }
-        if (withTier && upstream?.ok && Object.hasOwn(outgoing, B14_USER_TIER_FIELD)) userTierSupport.markSupported();
-        if (upstream?.status === 400) {
-          rejected ??= await upstream.text().catch(() => '');
-          clearTimeout(timer);
-          emitUsage('ai_assist_failed');
-          logBadRequest(rejected, log);
-          return { status: ask ? 400 : 502, body: { error: { code: 'assist_bad_request', message: '질문을 보낼 수 없었어요. 화면을 다시 열고 물어봐 주세요.' } }, headers };
-        }
-      } catch {
-        clearTimeout(timer);
-        emitUsage('ai_assist_failed');
-        if (ask && controller.signal.aborted) return { status: 504, body: { error: { code: 'assist_timeout' } }, headers };
-        return { status: 502, body: { error: { code: 'assist_unreachable', message: '지금은 답할 수 없어요.' } }, headers };
+      if (ask && askGenericEndpoint) {
+        const settled = await runWithGenericFallback({
+          feature: 'assist_ask',
+          generic: () => askThroughGeneric({ payload, userTier, withScreen, addProof }),
+          fallback: async () => ({ response: await askLegacy({ payload, ask, withScreen, addProof, withTier }) }),
+          fallbackAvailable: assistReady,
+          classify: ({ value }) => value?.failure
+            ? { fallback: shouldFallbackGeneric(value.failure.reason), reason: value.failure.reason }
+            : { fallback: false }
+        });
+        if (settled?.failure) emitUsage('ai_assist_failed');
+        return settled.response;
       }
-      if (!upstream?.ok || !upstream.body) {
-        clearTimeout(timer);
-        try { await upstream?.body?.cancel?.(); } catch { /* 무시 */ }
-        if (ask && upstream?.status === 429) return { status: 429, body: { error: { code: 'assist_limited' } }, headers };
-        emitUsage('ai_assist_failed');
-        return { status: 502, body: { error: { code: 'assist_unreachable', message: '지금은 답할 수 없어요.' } }, headers };
-      }
-      emitUsage('ai_assist');
-      const stream = assistStreamThrough(upstream.body, { signal: controller, timeoutMs: ask ? budget - (Date.now() - started) : budget });
-      clearTimeout(timer);
-      const streamHeaders = { ...headers, ...STREAM_HEADERS };
-      if (ask && payload.tools) streamHeaders['x-lt-assist-tools'] = '1';
-      return { status: 200, headers: streamHeaders, stream: addProof ? addProof(stream) : stream };
+      return await askLegacy({ payload, ask, withScreen, addProof, withTier });
     } catch (error) {
       if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message } }, headers: retryAfterHeaders(headers, error) };
       logServerError(error, 'lovetree-assist');

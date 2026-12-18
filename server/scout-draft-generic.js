@@ -58,11 +58,12 @@ function validAnswer(data) {
     && Array.isArray(data.emotions) && data.emotions.every((v) => typeof v === 'string');
 }
 
-export async function requestGenericScoutDraft({ url, key, userHash, timeoutMs = SCOUT_GENERIC_TIMEOUT_MS, fetchImpl = (...args) => fetch(...args), payload = {} } = {}) {
-  if (!url || !key || !/^[0-9a-f]{32,128}$/.test(String(userHash ?? ''))) return empty('unavailable');
+export async function requestGenericScoutDraft({ url, key, userHash, timeoutMs = SCOUT_GENERIC_TIMEOUT_MS, fetchImpl = (...args) => fetch(...args), payload = {}, onFailure = null } = {}) {
+  const reportFailure = (reason) => { try { onFailure?.(reason); } catch { /* 무시 */ } };
+  if (!url || !key || !/^[0-9a-f]{32,128}$/.test(String(userHash ?? ''))) { reportFailure('config'); return empty('unavailable'); }
   // 주소 규칙은 일반 창구 넷이 같이 쓴다(https 또는 루프백 http).
   const endpoint = genericTaskEndpoint(url, '/v1/tasks/generic');
-  if (!endpoint) return empty('unavailable');
+  if (!endpoint) { reportFailure('config'); return empty('unavailable'); }
   const originals = Array.isArray(payload.tag_candidates) ? payload.tag_candidates : [];
   const { wire, byWireKey } = toB14TagCandidates(originals);
   const context = { video: { title: text(payload.video?.title, 200), channel: text(payload.video?.channel, 200) },
@@ -78,10 +79,11 @@ export async function requestGenericScoutDraft({ url, key, userHash, timeoutMs =
     context.emotion_choices.pop();
     serialized = encoded();
   }
-  if (Buffer.byteLength(serialized, 'utf8') > SCOUT_GENERIC_MAX_BYTES) return empty('unavailable');
+  if (Buffer.byteLength(serialized, 'utf8') > SCOUT_GENERIC_MAX_BYTES) { reportFailure('invalid_request'); return empty('unavailable'); }
   const sentKeys = new Set(context.tag_candidates.map(item => item.key));
   const controller = new AbortController();
   let timedOut = false;
+  let failureReason = '';
   let timer;
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => { timedOut = true; controller.abort(); reject(new Error('timeout')); }, Math.max(1, timeoutMs));
@@ -92,17 +94,26 @@ export async function requestGenericScoutDraft({ url, key, userHash, timeoutMs =
         method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', 'x-padiem-app-id': 'lovetree', 'x-padiem-app-key': String(key) },
         body: serialized, signal: controller.signal, redirect: 'error'
       });
-      if (!res?.ok) return null;
+      if (!res?.ok) {
+        const status = Number(res?.status);
+        failureReason = Number.isInteger(status) && status >= 400 ? `http_${status}` : 'unavailable';
+        return null;
+      }
       return boundedText(res, controller.signal);
     };
     const raw = await Promise.race([exchange(), deadline]);
-    if (timedOut) return empty('timeout');
-    if (typeof raw !== 'string') return empty('unavailable');
-    if (Buffer.byteLength(raw, 'utf8') > SCOUT_GENERIC_MAX_BYTES) return empty('unavailable');
-    const envelope = JSON.parse(raw);
-    if (!envelope || envelope.status !== 'ok' || typeof envelope.text !== 'string') return empty('unavailable');
-    const data = JSON.parse(envelope.text);
-    if (!validAnswer(data)) return empty('unavailable');
+    if (timedOut) { reportFailure('timeout'); return empty('timeout'); }
+    if (typeof raw !== 'string') { reportFailure(failureReason || 'unavailable'); return empty('unavailable'); }
+    if (Buffer.byteLength(raw, 'utf8') > SCOUT_GENERIC_MAX_BYTES) { reportFailure('invalid_response'); return empty('unavailable'); }
+    let envelope;
+    try { envelope = JSON.parse(raw); } catch { reportFailure('invalid_response'); return empty('unavailable'); }
+    if (!envelope || envelope.status !== 'ok' || typeof envelope.text !== 'string') {
+      reportFailure(envelope?.status === 'limited' ? 'limited' : 'upstream_unavailable');
+      return empty('unavailable');
+    }
+    let data;
+    try { data = JSON.parse(envelope.text); } catch { reportFailure('invalid_response'); return empty('unavailable'); }
+    if (!validAnswer(data)) { reportFailure('invalid_response'); return empty('unavailable'); }
     let partial = false;
     const seen = new Set();
     const tags = [];
@@ -114,7 +125,9 @@ export async function requestGenericScoutDraft({ url, key, userHash, timeoutMs =
     if (!data.title.trim()) { data.title = context.video.title.slice(0, 80); partial = true; }
     const output = sanitizeScoutDraft({ ...data, tags, status: partial ? 'partial' : 'ok' }, originals);
     return output;
-  } catch {
+  } catch (error) {
+    const reason = timedOut ? 'timeout' : String(error?.message) === 'response_too_large' ? 'invalid_response' : (failureReason || 'unreachable');
+    reportFailure(reason);
     return empty(timedOut ? 'timeout' : 'unavailable');
   } finally {
     clearTimeout(timer);

@@ -5,6 +5,7 @@ import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
 import { ASSIST_PANEL_RATE_PER_MINUTE, assistPanelRateKey, assistUserHash } from './ai-assist.js';
 import { ASSIST_GENERIC_TIMEOUT_MS, requestGenericAssistJson } from './ai-assist-json-generic.js';
+import { runWithGenericFallback } from './generic-endpoint.js';
 import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { YOUTUBE_VIDEO_ID, createYoutubeOembedClient, youtubeVideoId } from './youtube-oembed.js';
 
@@ -667,21 +668,55 @@ export function createAssistJsonHandler({
     lane: genericLane, url: genericUrl, key: genericKey, payload, fetchImpl,
     timeoutMs: genericTimeoutMs, reasoningEffort: genericReasoningEffort, firstContentMs: genericFirstContentMs, tierSupport
   });
+  // 일반 창구 실패를 옛 길로 되돌릴지: 5xx·연결 실패·시간 초과만. 4xx·한도·모양 오류·요청 오류는 되돌리지 않는다.
+  const genericFallbackDecision = (result) => {
+    if (!result || result.kind === 'ok') return { fallback: false };
+    if (result.kind === 'timeout') return { fallback: true, reason: 'timeout' };
+    if (result.kind !== 'unavailable') return { fallback: false, reason: result.kind };
+    const reason = result.reason || 'unavailable';
+    if (reason === 'unreachable') return { fallback: true, reason: 'unreachable' };
+    const match = /^upstream_(\d{3})$/.exec(reason);
+    if (match) {
+      const status = Number(match[1]);
+      return { fallback: status >= 500 && status <= 599, reason: `http_${status}` };
+    }
+    return { fallback: false, reason };
+  };
   // tree_tidy·intro·tree_review: callJsonLane 과 같은 답 모양과 같은 실패 코드를 쓴다.
   const callModeLane = async (modeLane, payload) => {
     if (!genericUsable()) return callJsonLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs, tierSupport });
-    const result = await genericRequest(modeLane, payload);
-    if (result.kind === 'ok') return result.answer;
+    const settled = await runWithGenericFallback({
+      feature: 'assist_json',
+      generic: () => genericRequest(modeLane, payload),
+      fallback: async () => ({ kind: 'ok', answer: await callJsonLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs, tierSupport }) }),
+      fallbackAvailable: b14Usable(),
+      classify: ({ value }) => genericFallbackDecision(value)
+    });
+    if (settled.kind === 'ok') return settled.answer;
     // 한도는 부르는 쪽의 limited 처리(200·status limited)로 그대로 전달한다.
-    if (result.kind === 'limited') return { status: 'limited' };
-    throw genericFailure(result);
+    if (settled.kind === 'limited') return { status: 'limited' };
+    throw genericFailure(settled);
   };
   // find: callFindLane 과 같은 오류 코드(400 find_invalid_request·503 find_unavailable)를 쓴다.
   const callFindMode = async (payload) => {
     if (!genericUsable()) return callFindLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs: findTimeoutMs, tierSupport });
-    const result = await genericRequest('find', payload);
-    if (result.kind === 'ok') return { results: result.answer.results, partial: result.answer.partial === true };
-    if (result.kind === 'invalid_request') throw new LaneError('find_invalid_request', 400);
+    const settled = await runWithGenericFallback({
+      feature: 'assist_json',
+      generic: async () => {
+        const result = await genericRequest('find', payload);
+        return result.kind === 'ok'
+          ? { kind: 'ok', answer: { results: result.answer.results, partial: result.answer.partial === true } }
+          : result;
+      },
+      fallback: async () => {
+        const answer = await callFindLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs: findTimeoutMs, tierSupport });
+        return { kind: 'ok', answer: { results: answer.results, partial: answer.partial === true } };
+      },
+      fallbackAvailable: b14Usable(),
+      classify: ({ value }) => genericFallbackDecision(value)
+    });
+    if (settled.kind === 'ok') return settled.answer;
+    if (settled.kind === 'invalid_request') throw new LaneError('find_invalid_request', 400);
     throw new LaneError('find_unavailable', 503);
   };
 
