@@ -23,7 +23,7 @@ export const origin=m=>'<a class="chip original" href="https://www.youtube.com/w
 export const tone=()=>({light:'light',dark:'night'})[document.documentElement.dataset.theme]||'night';
 function raise(style){
  const t=tone();world.classList.toggle('light',t==='light');world.classList.toggle('night',t==='night');
- if(!history.state?.arcade)history.pushState({inside:true,arcade:true},'',location.pathname+location.search);
+ if(!history.state?.arcade)history.pushState({inside:true,arcade:true,...(history.state?.from?{from:history.state.from}:{})},'',location.pathname+location.search);
  LT.quiet();modal.className=style;if(!modal.open)modal.showModal()
 }
 function halt(){clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown=''}
@@ -99,7 +99,9 @@ function finish(r,result,at=r.big??r.at){
  // #2884 ①: 로그인했으면 서버에도 판 요약을 남긴다(로그아웃이면 지금처럼 기기 저장만).
  void Store.saveResult();
  if(incoming)account.dared(incoming.key,visitor()).catch(()=>{});
- shut();LT.swap('/result',{at,play:true,mute:!sound})
+ // #2917: 결과 화면의 뒤로가기가 돌아갈 곳 — 놀이 목록(/v5/door)에서 열었으면 목록, 홈에서 열었으면 홈.
+ const from=history.state?.from||(location.pathname==='/v5/door'?'list':location.pathname==='/v5/'?'home':'');
+ shut();LT.swap('/result',{at,play:true,mute:!sound,from})
 }
 function pickList(rows,sel=-1){
  return '<div class="picker">'+rows.map((m,i)=>'<button data-option="'+i+'" aria-pressed="'+(sel===i)+'">'+photo(m)+esc(m.note||stamp(m.hit))+'</button>').join('')+'</div>'

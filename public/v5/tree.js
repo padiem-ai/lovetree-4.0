@@ -342,7 +342,16 @@ const TreePage=(()=>{
  $('seeStill').onclick=()=>{if(!now().out)pick(at)};
  $('seeSound').onclick=()=>{hush=false;screen.sound(true);paint()};
  $('seeBig').onclick=toggleBig;$('seeAdd').onclick=()=>more();
- $('treeBack').onclick=()=>{if(big)toggleBig();else if(history.state?.inside)history.back();else LT.go(Store.nick?'/space':'/')};
+ $('treeBack').onclick=()=>{
+  if(big)return toggleBig();
+  // #2917: 결과 화면은 어디서 들어왔는지에 따라 홈 또는 놀이 목록으로 돌아간다.
+  const from=history.state?.from;
+  if(location.pathname==='/v5/result'){
+   if(from==='home')return LT.swap('/');
+   if(from==='list')return LT.swap('/door',{part:'friends'});
+  }
+  if(history.state?.inside)history.back();else LT.go(Store.nick?'/space':'/')
+ };
  $('treeSend').onclick=()=>LT.send(tree.key);$('treePlant').onclick=()=>LT.plant(tree);
  // 둘러보기에 보이기. 링크를 받은 사람은 어느 쪽이든 열 수 있다.
  $('treeOpen').onclick=async()=>{const t=tree,on=!t.open;try{await account.open(t.key,on);t.open=on;if(tree===t)frame();LT.toast(on?'둘러보기에 보여요':'나만 봐요')}catch{LT.toast('다시 시도해 주세요')}};

@@ -83,8 +83,8 @@ const LT=(()=>{
  const place=()=>({'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'reel'})[route()]||'home';
  const here=()=>route()+location.search;
  const open=()=>['/door','/room','/tree','/new','/result','/moments'].includes(route());      // 가입하지 않고 보는 곳
- function go(path,opt){history.pushState({inside:true},'',at(path));show(opt)}
- function swap(path,opt){history.replaceState({inside:true},'',at(path));show(opt)}
+ function go(path,opt){history.pushState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
+ function swap(path,opt){history.replaceState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  function show(opt={}){
    const playView=route()==='/result'&&!!new URLSearchParams(location.search).get('play');   // #2896: 다른 기기의 서버 기록으로 연 결과 화면
    if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&here()!=='/'||route()==='/mix'&&!Store.trees.length)

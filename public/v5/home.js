@@ -30,17 +30,33 @@ const Home=(()=>{
  function lane(id,nodes){
    const s=$(id);if(!s)return;s.hidden=!nodes.length;s.querySelector('.rail').replaceChildren(...nodes)
  }
- // #2896: 아직 안 심은 놀이 — 누르면 그 결과 화면(이 기기 초안 또는 서버 기록으로 되살린 결과)이 열린다.
- function pendingCard(p){
-   const b=LT.button('unplantedCard','',()=>{if(p.local)LT.go('/result');else LT.go('/result?play='+encodeURIComponent(p.playId))});
-   const art=LT.el('span','art'),img=LT.el('img');img.src=LT.lemon(p.characterId);img.alt='';art.append(img);
-   b.append(art,LT.el('strong','',p.name),LT.el('span','sub',LT.list(p.result,'아직 안 심음')));
-   return b
+ // #2917: 짧은 시각 표시 — 방금 · 오늘 14:05 · 어제 14:05 · 12월 17일 14:05
+ // 같은 분에 끝난 두 판은 글자가 같아지므로 그때만 초까지 붙인다.
+ function playedAt(iso,now=Date.now(),precise=false){
+  const t=Date.parse(iso);if(!Number.isFinite(t))return '';
+  const d=new Date(t),n=new Date(now),pad=x=>String(x).padStart(2,'0'),hm=pad(d.getHours())+':'+pad(d.getMinutes()),tail=precise?':'+pad(d.getSeconds()):'';
+  const day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();
+  const diff=Math.round((day(n)-day(d))/864e5);
+  if(!precise&&now-t<60e3&&now-t>-3600e3)return '방금';
+  if(diff===0)return '오늘 '+hm+tail;
+  if(diff===1)return '어제 '+hm+tail;
+  return (d.getMonth()+1)+'월 '+d.getDate()+'일 '+hm+tail;
+ }
+ // #2896·#2917: 아직 안 심은 놀이 — 누르면 그 결과 화면(이 기기 초안 또는 서버 기록으로 되살린 결과)이 열린다.
+ // 카드가 같은 놀이 두 판도 구분되도록 언제 한 판인지와 결과를 함께 보여 준다.
+ function pendingCard(p,when=playedAt(p.createdAt)){
+  const open=()=>LT.go(p.local?'/result':'/result?play='+encodeURIComponent(p.playId),{from:'home'});
+  const b=LT.button('unplantedCard','',open);
+  const art=LT.el('span','art'),img=LT.el('img');img.src=LT.lemon(p.characterId);img.alt='';art.append(img);
+  b.append(art,LT.el('strong','',p.name),LT.el('span','sub',p.result||'아직 안 심음'),LT.el('span','when',LT.list(when,'아직 안 심음')));
+  return b
  }
  let playsSeq=0;
  function pending(){
-   const list=Store.unplanted?Store.unplanted():[];
-   lane('laneUnplanted',list.map(pendingCard));
+   const list=Store.unplanted?Store.unplanted():[],now=Date.now();
+   const labels=list.map(p=>playedAt(p.createdAt,now)),seen={};
+   for(const l of labels)if(l)seen[l]=(seen[l]||0)+1;
+   lane('laneUnplanted',list.map((p,i)=>pendingCard(p,seen[labels[i]]>1?playedAt(p.createdAt,now,true):labels[i])));
  }
  document.querySelectorAll('.lane').forEach(s=>{
    const rail=s.querySelector('.rail'),head=s.querySelector('header');
@@ -70,5 +86,5 @@ const Home=(()=>{
    $('resume').hidden=!tree;$('empty').hidden=!!tree;flow.scrollTop=0;
    if(tree)paint()
  }
- return {draw,top(){flow.scrollTo({top:0,behavior:'smooth'});if(!$('empty').hidden)$('empty').querySelector('input').focus()}}
+ return {draw,playedAt,top(){flow.scrollTo({top:0,behavior:'smooth'});if(!$('empty').hidden)$('empty').querySelector('input').focus()}}
 })();
