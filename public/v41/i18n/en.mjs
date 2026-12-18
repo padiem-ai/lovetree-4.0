@@ -1969,6 +1969,7 @@ export default {
   // Find by description (#2502) — assistant panel and quick add
   'assist.find.placeholder': 'Describe the stage you want in a sentence',
   'assist.find.searching': 'Searching… (10–20 seconds)',
+  'assist.find.stillSearching': 'Searching… This is taking a little longer. Almost there.',
   'assist.find.offer': 'Shall I find it with Find by description?',
   'assist.find.partial': 'Found some of them',
   'assist.find.empty': 'Nothing found — paste a link or use word search',

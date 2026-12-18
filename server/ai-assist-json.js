@@ -30,6 +30,13 @@ export const REVIEW_PROPOSALS_LIMIT = 40;
 export const REVIEW_KINDS = Object.freeze(['mixed_branch', 'scattered_moments', 'tag_mismatch']);
 // #2502: 말로 찾기 — 창구 예산 25초(넘으면 partial). 우리 쪽 호출은 그보다 조금 길게 기다린다.
 export const FIND_LANE_BUDGET_MS = 30_000;
+// #2903: 말로 찾기는 일반 검색(YouTube Data)을 먼저/함께 써서 빠르게 답한다.
+//  · FIND_TOTAL_BUDGET_MS: 검색·창구 대기·확인을 합친 이 답의 전체 상한. 넘으면 그때까지 얻은 것만 돌려준다.
+//  · FIND_SEARCH_BUDGET_MS: 일반 검색만 따로 기다리는 상한.
+//  · FIND_LANE_GRACE_MS: 일반 검색 결과가 이미 있으면 AI 창구를 조금만 더 기다린다(늦으면 검색 결과만).
+export const FIND_TOTAL_BUDGET_MS = 8_000;
+export const FIND_SEARCH_BUDGET_MS = 5_000;
+export const FIND_LANE_GRACE_MS = 1_500;
 export const FIND_QUERY_MAX = 300;
 export const FIND_MAX_RESULTS = 8;
 export const FIND_EXCLUDE_LIMIT = 50;
@@ -517,6 +524,149 @@ export async function resolveFindItems(results, { excludeVideoIds = [], oembedCl
   return { items, dropped };
 }
 
+// #2903 말로 찾기: AI 창구가 지어낸 엉뚱한 영상(제목·채널이 요청 낱말과 안 맞는 것)을 거르고,
+// 일반 검색(YouTube Data, 같은 요청 낱말)을 먼저 써서 빠르게 답한다.
+//  · 낱말 맞춤은 제목·채널만 본다 — 창구가 쓴 why(이유)는 근거로 세지 않는다(엉뚱한 영상에도 그럴듯한 이유를 붙였다).
+//  · 한국어·영어 낱말이 서로 맞도록 적은 별칭 표를 둔다(예: 봄날↔Spring Day, 직캠↔Fancam, 콘서트↔Concert).
+const FIND_MATCH_ALIASES = Object.freeze([
+  ['bts', '방탄소년단'],
+  ['봄날', 'spring day'],
+  ['콘서트', 'concert'],
+  ['직캠', 'fancam'],
+  ['무대', 'stage'],
+  ['라이브', 'live'],
+  ['스트레이 키즈', 'stray kids'],
+  ['에스파', 'aespa'],
+  ['블랙핑크', 'blackpink'],
+  ['트와이스', 'twice'],
+  ['세븐틴', 'seventeen'],
+  ['엔시티', 'nct'],
+  ['아이유', 'iu'],
+  ['레드벨벳', 'red velvet'],
+  ['뮤직비디오', 'music video', 'mv'],
+  ['앨범', 'album'],
+  ['데뷔', 'debut']
+]);
+const FIND_QUERY_STOPWORDS = new Set([
+  '찾아', '찾아줘', '찾아주세요', '찾아주시겠어요', '찾아줄래', '찾아봐', '찾아봐요', '찾는', '찾기',
+  '주세요', '주시겠어요', '주실래요', '줄래', '줄래요', '볼래', '볼래요', '봐', '봐요', '보여줘', '보여주세요',
+  '검색', '검색해', '검색해줘', '검색해주세요', '해', '해줘', '해주세요', '줘', '주라', '좀', '그', '이', '저', '것', '수', '거', '때', '더', '잘', '제발',
+  '영상', '동영상', '클립', '비디오', '하는', '했던', '부른', '부르는', '나온', '나오는', '있었던', '장면', '모습',
+  'please', 'find', 'search', 'look', 'for', 'me', 'show', 'video', 'videos', 'clip', 'clips',
+  'the', 'a', 'an', 'of', 'in', 'on', 'at', 'to', 'from', 'with', 'and', 'or'
+]);
+// 두 글자 이상 조사만 낱말에서 뗀다(이름 끝 한 글자까지 떼면 '스트레이'가 '스트레'가 된다).
+// 한 글자 조사는 맞춤(별칭)에서만 같이 본다(아래 findAliasesOf).
+const FIND_TOKEN_PARTICLES = Object.freeze(['에서도', '에서', '부터', '까지', '으로', '처럼', '하고', '에는', '에도', '로는']);
+const FIND_TRAILING_PARTICLES = Object.freeze(['을', '를', '이', '가', '은', '는', '의', '에', '와', '과', '도', '만', '로']);
+
+function normalizeFindText(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase().replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+const compactFindText = (value) => normalizeFindText(value).replace(/\s+/g, '');
+function trimFindParticle(token) {
+  for (const particle of FIND_TOKEN_PARTICLES) {
+    if (token.length - particle.length >= 2 && token.endsWith(particle)) return token.slice(0, -particle.length);
+  }
+  return token;
+}
+
+/** 요청 문장에서 맞춤에 쓸 낱말만 고른다(찾아 줘·영상 같은 안내 말과 조사를 뺀다). */
+export function findQueryTokens(query) {
+  const raw = normalizeFindText(query).split(' ').filter(Boolean);
+  const out = [];
+  for (const word of raw) {
+    if (FIND_QUERY_STOPWORDS.has(word)) continue;
+    const stem = trimFindParticle(word);
+    if (!stem || FIND_QUERY_STOPWORDS.has(stem)) continue;
+    if (!out.includes(stem)) out.push(stem);
+  }
+  return out.length ? out : [...new Set(raw)];
+}
+
+function findAliasesOf(token) {
+  const out = [token];
+  for (const particle of FIND_TRAILING_PARTICLES) {
+    if (token.length - particle.length >= 2 && token.endsWith(particle)) { const stem = token.slice(0, -particle.length); if (!out.includes(stem)) out.push(stem); break; }
+  }
+  for (const group of FIND_MATCH_ALIASES) {
+    const compactGroup = group.map((word) => word.replace(/\s+/g, ''));
+    if (compactGroup.some((word) => out.includes(word))) for (const word of compactGroup) if (!out.includes(word)) out.push(word);
+  }
+  return out;
+}
+
+/** 제목·채널에 요청 낱말이 몇 개나 맞는지(별칭 포함, why 는 보지 않음). */
+export function findRelevanceScore(query, item = {}) {
+  const tokens = findQueryTokens(query);
+  if (!tokens.length) return 0;
+  const hay = compactFindText([item?.title, item?.channel, item?.channelTitle].filter(Boolean).join(' '));
+  if (!hay) return 0;
+  let score = 0;
+  for (const token of tokens) if (findAliasesOf(token).some((alias) => alias && hay.includes(alias))) score += 1;
+  return score;
+}
+
+/** 제목·채널이 요청 낱말과 맞는가. strict=true(AI 창구 결과)는 낱말이 둘 이상이면 두 개 이상 맞아야 한다. */
+export function isRelevantFindItem(query, item = {}, { strict = false } = {}) {
+  const tokens = findQueryTokens(query);
+  if (!tokens.length) return true; // 문맥만 있는 요청은 거를 낱말이 없다
+  const need = strict && tokens.length > 1 ? 2 : 1;
+  return findRelevanceScore(query, item) >= need;
+}
+
+/** 말로 찾기 문장에서 일반 검색에 보낼 낱말 — 끝의 부탁 말('영상 찾아 줘' 같은)만 떼어 낸다. */
+export function buildFindSearchQuery({ query = '', tree = null, moment = null } = {}) {
+  const strip = (value) => {
+    let text = String(value ?? '').replace(/\s+/g, ' ').trim();
+    const tail = /\s*(?:(?:영상|동영상|클립)\s*)?(?:좀\s*)?(?:찾아|검색해)\s*(?:줘|주세요|주시겠어요|주실래요|줄래|줄래요|볼래|봐|봐요)\s*[.!?~]*$/u;
+    for (let i = 0; i < 3; i++) { const next = text.replace(tail, '').trim(); if (next === text) break; text = next; }
+    return text;
+  };
+  const cleaned = clip(strip(query), 200);
+  if (cleaned) return cleaned;
+  const momentTitle = clip(strip(moment?.title), 200);
+  if (momentTitle) return momentTitle;
+  return clip(tree?.title || tree?.subject || '', 200);
+}
+
+/** 일반 검색 결과를 말로 찾기 항목 모양으로 옮기고, 제외·중복·요청 낱말과 안 맞는 것을 버린다. */
+export function mapSearchFindResults(items, { excludeVideoIds = [], query = '', max = FIND_MAX_RESULTS } = {}) {
+  const exclude = new Set(excludeVideoIds);
+  const seen = new Set();
+  const out = [];
+  let dropped = 0;
+  for (const raw of Array.isArray(items) ? items : []) {
+    const videoId = typeof raw?.videoId === 'string' && YOUTUBE_VIDEO_ID.test(raw.videoId) ? raw.videoId : findVideoIdFromUrl(raw?.url);
+    if (!videoId || seen.has(videoId) || exclude.has(videoId)) { dropped += 1; continue; }
+    const item = {
+      url: `https://www.youtube.com/watch?v=${videoId}`,
+      videoId,
+      title: clip(raw?.title, 200),
+      channel: clip(raw?.channelTitle ?? raw?.channel, 120),
+      thumbnail: typeof raw?.thumbnailUrl === 'string' && raw.thumbnailUrl.startsWith('https://') ? raw.thumbnailUrl : '',
+      why: ''
+    };
+    if (!isRelevantFindItem(query, item)) { dropped += 1; continue; }
+    seen.add(videoId);
+    out.push(item);
+    if (out.length >= max) break;
+  }
+  return { items: out, dropped };
+}
+
+/** 한 시한 안에 끝난 것만 받는다(늦거나 실패하면 timedOut/error 로 알린다 — 호출자를 붙잡지 않는다). */
+function settleWithin(promise, ms) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => { if (!settled) { settled = true; resolve({ timedOut: true }); } }, Math.max(0, ms));
+    Promise.resolve(promise).then(
+      (value) => { if (!settled) { settled = true; clearTimeout(timer); resolve({ value }); } },
+      (error) => { if (!settled) { settled = true; clearTimeout(timer); resolve({ error }); } }
+    );
+  });
+}
+
 class LaneError extends Error {
   // reason(#2646): 서버 기록용 한 단어 — upstream_400·timeout·unreachable·shape·upstream_<상태>. 글 내용은 싣지 않는다.
   constructor(code, status, fields = [], reason = '') { super(code); this.code = code; this.httpStatus = status; this.fields = fields; this.reason = reason; }
@@ -637,6 +787,9 @@ export function createAssistJsonHandler({
   authenticate, productId, assistUrl = '', assistKey = '', enabled = false, loadTrees, userHashSecret = '',
   // #2502: 말로 찾기는 별도 스위치(LT_ASSIST_FIND_ENABLED)가 켜졌을 때만 열린다. 기본 꺼짐.
   findEnabled = false, findTimeoutMs = FIND_LANE_BUDGET_MS, oembedClient = null,
+  // #2903: 일반 검색(YouTube Data searchVideos)을 말로 찾기에 함께 쓴다. 없으면 예전처럼 창구 답만 받는다.
+  // findTotalBudgetMs 이 답 전체의 상한, findSearchBudgetMs 는 검색만 기다리는 상한, findLaneGraceMs 는 검색 결과가 있을 때 창구를 더 기다리는 시간.
+  youtubeClient = null, findTotalBudgetMs = FIND_TOTAL_BUDGET_MS, findSearchBudgetMs = FIND_SEARCH_BUDGET_MS, findLaneGraceMs = FIND_LANE_GRACE_MS,
   // #2521 2단계 A: 분류 점검은 별도 스위치(LT_ASSIST_REVIEW_ENABLED)가 켜졌을 때만 열린다. 기본 꺼짐.
   reviewEnabled = false, readMapTree = null,
   // #2709: 네 JSON 모드를 일반 창구(POST /v1/tasks/generic)로 보내는 스위치(LT_ASSIST_JSON_GENERIC_ENABLED) — 기본 꺼짐이며
@@ -789,20 +942,89 @@ export function createAssistJsonHandler({
         }
         const metrics = JSON_LANE_METRICS.find;
         const started = now();
-        let answer;
-        try {
-          answer = await callFindMode(payload);
-        } catch (error) {
+        const searchClient = youtubeClient && typeof youtubeClient.searchVideos === 'function' ? youtubeClient : null;
+        if (!searchClient) {
+          // 예전 길(일반 검색 클라이언트가 없을 때): 창구 답만 받아 확인·제외한다 — 기존 계약 그대로.
+          let answer;
+          try {
+            answer = await callFindMode(payload);
+          } catch (error) {
+            const code = error instanceof LaneError ? error.code : 'find_unavailable';
+            log({ lane, result: code, ms: now() - started });
+            emit(metrics.failed);
+            if (error instanceof LaneError) return reply(error.httpStatus, { error: { code, message: code === 'find_invalid_request' ? '찾을 내용을 확인해 주세요.' : '지금은 찾을 수 없어요. 주소를 붙여 넣어 주세요.' } });
+            throw error;
+          }
+          const { items, dropped } = await resolveFindItems(answer.results, { excludeVideoIds, oembedClient: resolvedOembed });
+          emit(metrics.ok);
+          log({ lane, result: 'ok', ms: now() - started, results: items.length, dropped });
+          return reply(200, { items, partial: answer.partial, dropped });
+        }
+        // #2903: 일반 검색과 AI 창구를 함께 돌린다. 검색이 먼저 오면 빠르게 답하고, 창구는 짧게만 더 기다린다.
+        // 창구 결과는 제목·채널이 요청 낱말과 맞는 것만 남긴다(엉뚱한 영상·그럴듯한 why 를 거른다).
+        const searchQuery = buildFindSearchQuery({ query, tree, moment });
+        const lanePromise = callFindMode(payload).then((value) => ({ kind: 'ok', value }), (error) => ({ kind: 'error', error }));
+        const searchPromise = searchQuery
+          ? Promise.resolve().then(() => searchClient.searchVideos(searchQuery)).then((items) => ({ kind: 'ok', items: Array.isArray(items) ? items : [] }), (error) => ({ kind: 'error', error }))
+          : Promise.resolve({ kind: 'ok', items: [] });
+        const budget = Math.max(1, Number.isFinite(findTotalBudgetMs) ? findTotalBudgetMs : FIND_TOTAL_BUDGET_MS);
+        const searchBudget = Math.max(0, Math.min(Number.isFinite(findSearchBudgetMs) ? findSearchBudgetMs : FIND_SEARCH_BUDGET_MS, budget));
+        const grace = Math.max(0, Number.isFinite(findLaneGraceMs) ? findLaneGraceMs : FIND_LANE_GRACE_MS);
+
+        const searchOutcome = await settleWithin(searchPromise, searchBudget);
+        const searchMs = now() - started;
+        let searchItems = [];
+        let searchDropped = 0;
+        let searchOk = false;
+        let searchTimedOut = false;
+        if (searchOutcome && !searchOutcome.timedOut && searchOutcome.value && searchOutcome.value.kind === 'ok') {
+          searchOk = true;
+          const mapped = mapSearchFindResults(searchOutcome.value.items, { excludeVideoIds, query });
+          searchItems = mapped.items;
+          searchDropped = mapped.dropped;
+        } else if (searchOutcome && searchOutcome.timedOut) {
+          searchTimedOut = true;
+        }
+
+        const elapsed = now() - started;
+        const laneWait = searchItems.length ? Math.min(grace, Math.max(0, budget - elapsed)) : Math.max(0, budget - elapsed);
+        const laneOutcome = await settleWithin(lanePromise, laneWait);
+        let laneAnswer = null;
+        let laneError = null;
+        if (laneOutcome && !laneOutcome.timedOut && laneOutcome.value) {
+          if (laneOutcome.value.kind === 'ok') laneAnswer = laneOutcome.value.value;
+          else laneError = laneOutcome.value.error;
+        }
+        let laneItems = [];
+        let laneDropped = 0;
+        let laneUsed = false;
+        if (laneAnswer) {
+          laneUsed = true;
+          const resolved = await resolveFindItems(laneAnswer.results, { excludeVideoIds, oembedClient: resolvedOembed });
+          laneDropped += resolved.dropped;
+          const seen = new Set(searchItems.map((item) => item.videoId));
+          for (const item of resolved.items) {
+            if (seen.has(item.videoId) || !isRelevantFindItem(query, item, { strict: true })) { laneDropped += 1; continue; }
+            seen.add(item.videoId);
+            laneItems.push(item);
+            if (laneItems.length >= FIND_MAX_RESULTS) break;
+          }
+        }
+        const merged = [...laneItems, ...searchItems].slice(0, FIND_MAX_RESULTS);
+        const dropped = searchDropped + laneDropped;
+        if (!laneUsed && !searchOk) {
+          // 검색도 창구도 답하지 못했다 — 예전과 같은 오류(400·503)로 알린다.
+          const error = laneError || new LaneError('find_unavailable', 503);
           const code = error instanceof LaneError ? error.code : 'find_unavailable';
-          log({ lane, result: code, ms: now() - started });
+          log({ lane, result: code, ms: now() - started, search: searchTimedOut ? 'timeout' : 'failed', lane: laneOutcome?.timedOut ? 'timeout' : 'failed' });
           emit(metrics.failed);
           if (error instanceof LaneError) return reply(error.httpStatus, { error: { code, message: code === 'find_invalid_request' ? '찾을 내용을 확인해 주세요.' : '지금은 찾을 수 없어요. 주소를 붙여 넣어 주세요.' } });
           throw error;
         }
-        const { items, dropped } = await resolveFindItems(answer.results, { excludeVideoIds, oembedClient: resolvedOembed });
+        const partial = laneUsed ? laneAnswer.partial === true : (merged.length > 0 && merged.length < FIND_MAX_RESULTS);
         emit(metrics.ok);
-        log({ lane, result: 'ok', ms: now() - started, results: items.length, dropped });
-        return reply(200, { items, partial: answer.partial, dropped });
+        log({ lane, result: 'ok', ms: now() - started, results: merged.length, dropped, search: searchOk ? { ms: searchMs, results: searchItems.length } : (searchTimedOut ? 'timeout' : 'failed'), lane: laneUsed ? 'used' : 'skipped' });
+        return reply(200, { items: merged, partial, dropped });
       }
       // #2521 2단계 A: 스위치가 꺼져 있으면 트리도 읽지 않고 창구도 부르지 않는다(말로 찾기와 같은 방식).
       if (lane === 'tree_review' && !isReviewEnabled()) return reply(503, { error: { code: 'review_off', message: '지금은 분류 점검을 쓸 수 없어요.' } });

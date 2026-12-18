@@ -206,7 +206,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     views.panel?.composer?.sync();
     if (addUser) store.add({ role: 'user', kind: 'text', text: payload.query || t('assist.find.otherStage') });
     const pending = store.add({ role: 'assistant', kind: 'text', text: t('assist.find.searching') });
-    const answer = await findVideosBySpeech(payload);
+    const answer = await findVideosBySpeech(payload, { onSlow: () => { store.update(pending.id, { text: t('assist.find.stillSearching') }); } });
     findBusy = false;
     if (!answer.ok) {
       const key = answer.reason === 'login' ? 'assist.find.login'
