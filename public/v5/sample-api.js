@@ -280,6 +280,11 @@ const SampleApi=(()=>{
    }
    return out;
   },
+  newsUnread(db,name){
+   // 안 읽은 수만 센다(4.1 unread-count 와 같은 몫).
+   if(!name)return 0;
+   return db.news.filter(n=>n.name===name&&!n.read&&(n.kind!=='like'||db.likes.some(l=>l.tree===n.tree&&l.moment===n.moment&&l.name===n.who))).length;
+  },
   read(db,name,p){
    // ids 가 없으면 모두 읽음.
    const ids=p.ids;

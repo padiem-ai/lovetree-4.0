@@ -12,33 +12,43 @@ const News=(()=>{
    take:n=>n.who+'님이 ‘'+n.title+the(n.title)+' 심었어요',
    more:n=>n.who+'님이 ‘'+n.title+the(n.title)+' 받고 하나 더 담았어요',
    follow:n=>n.who+'님이 나를 팔로우해요',
+   reply:n=>n.who+'님이 내 댓글에 답글을 남겼어요',
    dare:n=>(n.who?n.who+'님이':'친구가')+' ‘'+n.title+'’ 도전을 끝냈어요'
  };
- // 하루 한 번: 오늘 온 소식은 내일 숫자로 알린다.
+ // 하루 한 번: 오늘 온 소식은 목록에서 '새 소식' 굵게 표시하지 않는다.
  const daily=()=>readLocal('news')==='daily';
- const due=n=>!n.read&&(!daily()||n.at<new Date().setHours(0,0,0,0));
+ const fresh=n=>!n.read&&(!daily()||n.at<new Date().setHours(0,0,0,0));
+ // 안 읽은 수: 종의 숫자. 서버(4.1)는 unread-count 로만 세고 목록을 열 때 읽음으로 남긴다.
+ let unread=0;
  function paint(){
-   const n=list.filter(due).length;if(n>had&&!bell.hidden)bell.firstElementChild.animate([0,-16,13,-7,0].map(d=>({transform:'rotate('+d+'deg)'})),{duration:700,easing:'ease-in-out'});had=n;
+   const n=unread;if(n>had&&!bell.hidden)bell.firstElementChild.animate([0,-16,13,-7,0].map(d=>({transform:'rotate('+d+'deg)'})),{duration:700,easing:'ease-in-out'});had=n;
    bell.hidden=!Store.nick;$('bellCount').hidden=!n;$('bellCount').textContent=n>99?'99+':n;
    bell.ariaLabel='알림'+(n?' '+n:'');Door.news(n);
    if(!pop.hidden)draw();
    watchers.forEach(f=>f(list))
  }
  async function look(force=true){
-   if(!Store.nick){list=[];pop.hidden=true;paint();return}
+   if(!Store.nick){list=[];unread=0;pop.hidden=true;paint();return}
    if(!force&&Date.now()-last<8000)return;
    last=Date.now();
-   try{const rows=await account.news();if(Store.nick){list=rows;paint()}}catch{}
+   try{
+     if(!pop.hidden){
+       // 알림 창을 연 순간: 목록을 읽는다(4.1 은 이 때 서버에 읽음 시각을 남긴다).
+       const rows=await account.news();if(Store.nick){list=rows;unread=0;paint()}
+     }else{
+       const n=await account.newsUnread();if(Store.nick){unread=Number(n)||0;paint()}
+     }
+   }catch{}
  }
  async function read(ids=null){
    list=list.map(n=>!ids||ids.includes(n.id)?{...n,read:true}:n);paint();
-   try{await account.read(ids)}catch{LT.toast('다시 시도해 주세요')}
+   try{await account.read(ids);const n=await account.newsUnread();unread=Number(n)||0;paint()}catch{LT.toast('다시 시도해 주세요')}
  }
  function draw(){
    const head=LT.el('header');head.append(LT.el('h3','','알림'));
    if(list.some(n=>!n.read))head.append(LT.button('plain','모두 읽음',()=>read()));
    const rows=list.map(n=>{
-     const b=LT.button('news'+(n.read?'':' new'),'',()=>{pop.hidden=true;read([n.id]);if(n.kind==='follow'){Reel.person(n.who);return}LT.go('/tree?t='+n.treeKey,{at:n.momentKey||0});if(n.momentKey)TreePage.twinkle()});
+     const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{pop.hidden=true;read([n.id]);if(n.kind==='follow'){Reel.person(n.who);return}LT.go('/tree?t='+n.treeKey,{at:n.momentKey||0});if(n.momentKey)TreePage.twinkle()});
      const t=LT.el('span');t.append(LT.el('b','',what[n.kind](n)),LT.el('small','',LT.ago(n.at)));
      const img=n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});img.alt='';b.append(img,t);return b
    });
