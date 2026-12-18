@@ -372,6 +372,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       return { shares, nextCursor: page.nextCursor };
     },
     async setDiscoverable(subjectId, shareId, discoverable) {
+      await rateRequest(rateLimiter, { productId, scope: 'self-write', subjectId, ...REQUEST_RATE_LIMITS.selfWrite });
       if (!SHARE_ID.test(shareId)) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
       const existing = await shareRepo.load({ productId, shareId });
       if (!existing) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
@@ -382,6 +383,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       return shareSummary(changed);
     },
     async revoke(subjectId, shareId) {
+      await rateRequest(rateLimiter, { productId, scope: 'self-write', subjectId, ...REQUEST_RATE_LIMITS.selfWrite });
       if (!SHARE_ID.test(shareId)) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
       const existing = await shareRepo.load({ productId, shareId });
       if (!existing) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
@@ -534,6 +536,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     // #538: 트리 공개 상태. 비공개는 누구나 무료로 바꿀 수 있다 — 본인 트리만 바꿀 수 있다(#830).
     // 응답에 소개 여부(discover)를 함께 돌려준다 — 화면이 두 값을 한 번에 본다.
     async setTreeVisibility(subjectId, treeId, visibility) {
+      await rateRequest(rateLimiter, { productId, scope: 'self-write', subjectId, ...REQUEST_RATE_LIMITS.selfWrite });
       if (visibility !== 'public' && visibility !== 'private') throw new ApiError(400, 'visibility_invalid', '공개 상태 값을 확인해 주세요.');
       await ownTree(subjectId, treeId);
       const previousVisibility = await treeVisibility(subjectId, treeId);
@@ -570,6 +573,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       return { treeId, discover: (await treeDiscover(subjectId, treeId)).discover };
     },
     async setTreeDiscover(subjectId, treeId, discover) {
+      await rateRequest(rateLimiter, { productId, scope: 'self-write', subjectId, ...REQUEST_RATE_LIMITS.selfWrite });
       if (typeof discover !== 'boolean') throw new ApiError(400, 'discover_invalid', '소개 설정 값을 확인해 주세요.');
       await ownTree(subjectId, treeId);
       if (discover) await assertCanWrite(communityRepo, { productId, subjectId, at: now() });

@@ -7,6 +7,7 @@ import {createMemoryShareRepo} from '../server/testing/memory-share-repo.js';
 import {createMemoryCommunityRepo} from '../server/testing/memory-community-repo.js';
 import {createCommunityHandler,createCommunityService} from '../server/community-service.js';
 import {ApiError} from '../server/errors.js';
+import {createRateLimiter, REQUEST_RATE_LIMITS} from '../server/rate-limit.js';
 
 // #1918 시험(서버): 10번 차단 되돌리기, 3번 가입 7일 미만 담기 집계, 40번 회원 그만 보기 목록(서버 저장).
 // 가짜 저장소로 돌린다 — SQL 자체는 격리 PostgreSQL 시험(migrations·community-postgres)이 맡는다.
@@ -21,7 +22,7 @@ const handleRepo={
  async handlesFor({subjectIds}){const map=new Map();for(const id of subjectIds)if(HANDLES[id])map.set(id,{handle:HANDLES[id]});return map;},
  async subjectForHandle({handle}){return Object.keys(HANDLES).find(id=>HANDLES[id]===handle)||null;}
 };
-async function setup({signupAtFor=null,now=()=>NOW}={}){
+async function setup({signupAtFor=null,now=()=>NOW,rateLimiter=null,clientIpTrusted=false}={}){
  const workspaceRepo=createMemoryWorkspaceRepo();
  const workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  const tree=createTree({subject:'윤슬',title:'첫 무대',note:'다시 보고 싶은 빛',emotion:'설렘',date:'2026-11-01',url:PHOTO},CLOCK);
@@ -34,9 +35,9 @@ async function setup({signupAtFor=null,now=()=>NOW}={}){
  let id=0;
  const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:{roleFor:async()=>null},makeId:()=>String(++id).padStart(24,'c'),now,signupAtFor,handleRepo});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
- return {communityRepo,service,handle:createCommunityHandler({authenticate,service,productId:PRODUCT})};
+ return {communityRepo,service,handle:createCommunityHandler({authenticate,service,productId:PRODUCT,rateLimiter,clientIpTrusted})};
 }
-const call=(handle,method,path,{body,account,key,query}={})=>handle({method,path,query:new URLSearchParams(query||''),headers:{...(account?{account}:{}),...(body?{'content-type':'application/json'}:{}),...(key?{'idempotency-key':key}:{})},body:body?JSON.stringify(body):''});
+const call=(handle,method,path,{body,account,key,query,ip}={})=>handle({method,path,query:new URLSearchParams(query||''),headers:{...(account?{account}:{}),...(ip?{'x-lovetree-client-ip':ip}:{}),...(body?{'content-type':'application/json'}:{}),...(key?{'idempotency-key':key}:{})},body:body?JSON.stringify(body):''});
 const SHARE='s'.repeat(24);
 
 // 10번: 차단 → 방문자 쓰기 거절 → 풀기 → 다시 쓰기 됨. 공개 트리가 없는 방문자도 차단은 된다(현재 의도 — 바꾸지 않는다).
@@ -298,4 +299,69 @@ test('#2407 3단계 검색 계측: 결과 있음·없음·다음 쪽·무검색�
   const out = await throwing({ method: 'GET', path: '/api/community/shares', query: new URLSearchParams('q=없는검색어비밀'), headers: {} });
   assert.equal(out.status, 200, '세기 실패가 검색 응답을 막지 않는다');
   assert.equal(out.body.items.length, 0);
+});
+
+// 보안 점검 2026-12-18: 차단·해제·그만 보기 쓰기와 공개 읽기에 계정(또는 IP)별 한도를 건다.
+test('보안 점검 2026-12-18: 차단·그만 보기 쓰기에 계정별 한도를 걸고 다른 계정과 섞지 않는다',async()=>{
+ let at=NOW;
+ const limiter=createRateLimiter({now:()=>at});
+ const {handle}=await setup({rateLimiter:limiter});
+ const limit=REQUEST_RATE_LIMITS.selfWrite.account[0].limit;
+ const routes=[
+  ['POST block',account=>['POST',`/api/community/shares/${SHARE}/block`,{account}]],
+  ['DELETE block',account=>['DELETE',`/api/community/shares/${SHARE}/block`,{account}]],
+  ['DELETE me/block',account=>['DELETE','/api/community/me/blocks/alicehome',{account}]],
+  ['PUT viewer-hide',account=>['PUT','/api/community/me/viewer-hides/tree/t-1',{account,body:{title:'t',at:NOW}}]],
+  ['DELETE viewer-hide item',account=>['DELETE','/api/community/me/viewer-hides/tree/t-1',{account}]],
+  ['DELETE viewer-hides all',account=>['DELETE','/api/community/me/viewer-hides',{account}]]
+ ];
+ for(const [name,route] of routes){
+  at+=61_000;
+  const [method,path,opts]=route('bob');
+  for(let i=0;i<limit;i+=1)assert.equal((await call(handle,method,path,opts)).status,200,`${name} ${i}`);
+  const blocked=await call(handle,method,path,opts);
+  assert.equal(blocked.status,429,`${name} 429`);
+  assert.equal(blocked.body.error.code,'rate_limited');
+  assert.ok(Number(blocked.headers['retry-after'])>=1,`${name} retry-after`);
+  const [, ,otherOpts]=route('carol');
+  assert.equal((await call(handle,method,path,otherOpts)).status,200,`${name}: 다른 계정은 섞이지 않는다`);
+ }
+});
+
+test('보안 점검 2026-12-18: 공개 읽기 경로에 한도를 걸고 계정·아이피별로 섞지 않는다',async()=>{
+ let at=NOW;
+ const limiter=createRateLimiter({now:()=>at});
+ const {handle}=await setup({rateLimiter:limiter});
+ const limit=REQUEST_RATE_LIMITS.publicRead.account[0].limit;
+ const routes=[
+  ['/api/community/people',''],
+  ['/api/community/shares',''],
+  ['/api/public/moments',''],
+  ['/api/public/tag-moments','tag='+encodeURIComponent('노래:Super Shy')],
+  ['/api/public/fan-picks','tag='+encodeURIComponent('Super Shy')],
+  ['/api/public/same-song-moments',''],
+  ['/api/community/stats',''],
+  ['/api/community/regions','']
+ ];
+ for(const [path,query] of routes){
+  at+=61_000;
+  for(let i=0;i<limit;i+=1){
+   const res=await call(handle,'GET',path,{account:'viewer',query});
+   assert.equal(res.status,200,`${path} ${i}: ${JSON.stringify(res.body)}`);
+  }
+  const blocked=await call(handle,'GET',path,{account:'viewer',query});
+  assert.equal(blocked.status,429,`${path} 429`);
+  assert.equal(blocked.body.error.code,'rate_limited');
+  assert.ok(Number(blocked.headers['retry-after'])>=1,`${path} retry-after`);
+  assert.equal((await call(handle,'GET',path,{account:'reader',query})).status,200,`${path}: 다른 계정은 섞이지 않는다`);
+ }
+ // 로그아웃 공개 읽기는 프록시가 확인한 IP별로 센다.
+ let ipAt=NOW;
+ const anonymous=await setup({rateLimiter:createRateLimiter({now:()=>ipAt}),clientIpTrusted:true});
+ for(let i=0;i<limit;i+=1)assert.equal((await call(anonymous.handle,'GET','/api/community/shares',{ip:'203.0.113.9'})).status,200,`ip ${i}`);
+ const blocked=await call(anonymous.handle,'GET','/api/community/shares',{ip:'203.0.113.9'});
+ assert.equal(blocked.status,429);
+ assert.equal(blocked.body.error.code,'rate_limited');
+ assert.ok(Number(blocked.headers['retry-after'])>=1);
+ assert.equal((await call(anonymous.handle,'GET','/api/community/shares',{ip:'203.0.113.10'})).status,200,'다른 IP는 섞이지 않는다');
 });

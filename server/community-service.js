@@ -1893,6 +1893,10 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
  const thumbSizeClient=createYoutubeThumbSizeClient();
  // #2407 3단계: 검색 개수만 넘긴다(검색어 원문은 넘기지 않는다). 실패해도 응답을 막지 않는다.
  const emitUsage=(metric)=>{try{onUsage?.(metric);}catch{/* 무시 */}};
+ const publicRead=(who,request,scope)=>rateRequest(rateLimiter,{productId,scope,subjectId:who?.subjectId??null,
+  clientIp:trustedClientIp(request,clientIpTrusted),
+  accountWindows:REQUEST_RATE_LIMITS.publicRead.account,ipWindows:REQUEST_RATE_LIMITS.publicRead.ip});
+ const selfWrite=who=>rateRequest(rateLimiter,{productId,scope:'self-write',subjectId:who.subjectId,...REQUEST_RATE_LIMITS.selfWrite});
  async function principal(request,required=true){
   try{return parsePrincipal(await authenticate(request),productId);}
   catch(error){if(!required&&error instanceof ApiError&&error.status===401)return null;if(error instanceof ApiError)throw error;throw new ApiError(503,'auth_unavailable','로그인 연결에 문제가 생겼어요.');}
@@ -1985,11 +1989,11 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    return {status:200,body:await service.person({handle,viewerSubjectId:who?.subjectId??null}),headers:NO_STORE};
   }
   // #627 3단계 '다른 팬 보기' — 공개 경로라 로그인 없이도 부른다. 로그인했으면 자기 트리·차단 관계를 뺀다.
-  if(path==='/api/public/tag-moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.tagMoments({tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null}),headers:NO_STORE};}
+  if(path==='/api/public/tag-moments'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'public-tag-moments');return {status:200,body:await service.tagMoments({tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null}),headers:NO_STORE};}
   // #818 1단계: 같은 노래의 다른 무대 추천(읽기 전용·공개만). 담은 사람 정보는 응답에 넣지 않는다.
-  if(path==='/api/public/fan-picks'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.fanPicks({momentId:String(query.get('momentId')||''),shareId:String(query.get('shareId')||''),videoId:String(query.get('videoId')||''),tag:String(query.get('tag')||''),excludeVideoId:String(query.get('excludeVideoId')||''),viewerSubjectId:who?.subjectId||null,limit:query.get('limit')||FAN_PICKS_LIMIT}),headers:NO_STORE};}
+  if(path==='/api/public/fan-picks'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'public-fan-picks');return {status:200,body:await service.fanPicks({momentId:String(query.get('momentId')||''),shareId:String(query.get('shareId')||''),videoId:String(query.get('videoId')||''),tag:String(query.get('tag')||''),excludeVideoId:String(query.get('excludeVideoId')||''),viewerSubjectId:who?.subjectId||null,limit:query.get('limit')||FAN_PICKS_LIMIT}),headers:NO_STORE};}
   // #2368 1단계: 같은 노래의 다른 공개 순간(읽기 전용·공개만). 응답에는 주인 아이디(handle)만 넣는다.
-  if(path==='/api/public/same-song-moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.sameSongMoments({momentId:String(query.get('momentId')||''),shareId:String(query.get('shareId')||''),videoId:String(query.get('videoId')||''),excludeVideoId:String(query.get('excludeVideoId')||''),viewerSubjectId:who?.subjectId||null,limit:query.get('limit')||6}),headers:NO_STORE};}
+  if(path==='/api/public/same-song-moments'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'public-same-song-moments');return {status:200,body:await service.sameSongMoments({momentId:String(query.get('momentId')||''),shareId:String(query.get('shareId')||''),videoId:String(query.get('videoId')||''),excludeVideoId:String(query.get('excludeVideoId')||''),viewerSubjectId:who?.subjectId||null,limit:query.get('limit')||6}),headers:NO_STORE};}
   // 세로 실측은 서버가 대신 한다 — 가로 영상의 oardefault 404가 화면 콘솔에 남지 않는다.
   const thumbSize=path.match(/^\/api\/public\/youtube-thumb\/([A-Za-z0-9_-]{11})$/);
   if(thumbSize&&method==='GET'){
@@ -1997,9 +2001,9 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    catch(error){if(error instanceof ApiError)return {status:error.status,body:{error:{code:error.code,message:error.message}},headers:NO_STORE};throw error;}
   }
   // #1025: 공개 세로 순간 무작위 조회(로그인 없이도 부른다). exclude=쉼표로 구분한 본 영상 id.
-  if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow',orientation:query.get('orientation')||'portrait',region:query.get('region')||''}),headers:NO_STORE};}
-  if(path==='/api/community/stats'&&method==='GET'){return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
-  if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);const body=await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow',view:query.get('view'),viewBundle:query.get('viewBundle')==='1',region:query.get('region')||''});
+  if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'public-moments');return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow',orientation:query.get('orientation')||'portrait',region:query.get('region')||''}),headers:NO_STORE};}
+  if(path==='/api/community/stats'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-stats');return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
+  if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-shares');const body=await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow',view:query.get('view'),viewBundle:query.get('viewBundle')==='1',region:query.get('region')||''});
    // #2407 3단계: 검색은 q가 있을 때만, 결과 없음은 커서 없는 첫 페이지의 빈 목록에서만 센다.
    if(String(query.get('q')||'').trim()){emitUsage('explore_search');if(!(query.get('cursor')||'')&&Array.isArray(body?.items)&&body.items.length===0)emitUsage('explore_search_empty');}
    return {status:200,body,headers:NO_STORE};}
@@ -2007,11 +2011,12 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(path==='/api/community/people'&&method==='GET'){
    const followOnly=query.get('scope')==='follow';
    const who=await principal(request,followOnly);
+   await publicRead(who,request,'community-people');
    const body=await service.people({cursor:String(query.get('cursor')||''),limit:query.get('limit')||'',viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',followOnly,view:query.get('view'),viewBundle:query.get('viewBundle')==='1',region:query.get('region')||''});
    return {status:200,body,headers:NO_STORE};
   }
   // #2440 2단계: 나라별 트리 수 목록(코드·개수만 내려 준다 — 개인의 나라는 없다).
-  if(path==='/api/community/regions'&&method==='GET'){await principal(request,false);return {status:200,body:await service.discoverRegions(),headers:NO_STORE};}
+  if(path==='/api/community/regions'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-regions');return {status:200,body:await service.discoverRegions(),headers:NO_STORE};}
   // #1865 3단계: 내 트리의 공개 주소 — 로그인 전용, 본인 것만(요청 인자로 다른 계정을 고르지 못한다).
   if(path==='/api/community/me/public-trees'&&method==='GET'){
    const who=await principal(request);
@@ -2023,13 +2028,13 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(path==='/api/community/me/blocks'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.blockedOwners(who.subjectId),headers:NO_STORE};}
   // #1918 10번: 숨긴 공개자 풀기 — 공개 아이디로 찾는다.
   const blockedOwner=path.match(/^\/api\/community\/me\/blocks\/([^/]+)$/);
-  if(blockedOwner&&method==='DELETE'){const who=await principal(request);let handle='';try{handle=decodeURIComponent(blockedOwner[1]);}catch{handle='';}return {status:200,body:await service.unblockHandle(who.subjectId,handle),headers:NO_STORE};}
+  if(blockedOwner&&method==='DELETE'){const who=await principal(request);await selfWrite(who);let handle='';try{handle=decodeURIComponent(blockedOwner[1]);}catch{handle='';}return {status:200,body:await service.unblockHandle(who.subjectId,handle),headers:NO_STORE};}
   // #1918 40번: 회원의 그만 보기 목록(서버 저장). 기기 목록을 한 번에 더하는 길도 둔다.
   if(path==='/api/community/me/viewer-hides'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.viewerHides(who.subjectId),headers:NO_STORE};}
-  if(path==='/api/community/me/viewer-hides'&&method==='DELETE'){const who=await principal(request);return {status:200,body:await service.clearViewerHides(who.subjectId),headers:NO_STORE};}
+  if(path==='/api/community/me/viewer-hides'&&method==='DELETE'){const who=await principal(request);await selfWrite(who);return {status:200,body:await service.clearViewerHides(who.subjectId),headers:NO_STORE};}
   const viewerHide=path.match(/^\/api\/community\/me\/viewer-hides\/([^/]+)\/([^/]+)$/);
   if(viewerHide&&(method==='PUT'||method==='DELETE')){
-   const who=await principal(request);let itemId='';try{itemId=decodeURIComponent(viewerHide[2]);}catch{itemId='';}
+   const who=await principal(request);await selfWrite(who);let itemId='';try{itemId=decodeURIComponent(viewerHide[2]);}catch{itemId='';}
    if(method==='DELETE')return {status:200,body:await service.removeViewerHide(who.subjectId,viewerHide[1],itemId),headers:NO_STORE};
    const body=jsonBody(request);return {status:200,body:await service.setViewerHide(who.subjectId,viewerHide[1],itemId,{title:typeof body?.title==='string'?body.title:'',at:Number(body?.at)}),headers:NO_STORE};
   }
@@ -2039,6 +2044,7 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(path==='/api/community/me/ai-reactions'&&method==='GET'){const who=await principal(request);const settings=await service.aiReactionSettings(who.subjectId);return {status:200,body:{receiveAi:settings.receiveAi,scope:settings.scope},headers:NO_STORE};}
   if(path==='/api/community/me/ai-reactions'&&(method==='PUT'||method==='POST')){
    const who=await principal(request),body=jsonBody(request);
+   await selfWrite(who);
    const hasReceive=body&&Object.hasOwn(body,'receiveAi'),hasScope=body&&Object.hasOwn(body,'scope');
    if((!hasReceive&&!hasScope)||(hasReceive&&typeof body.receiveAi!=='boolean')||(hasScope&&!isAiReactionScope(body.scope)))throw new ApiError(400,'ai_reaction_pref_invalid','받기 설정을 확인해 주세요.');
    const settings=await service.setAiReactionSettings(who.subjectId,{...(hasReceive?{receiveAi:body.receiveAi}:{}),...(hasScope?{scope:body.scope}:{})});
@@ -2099,7 +2105,7 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    return {status:200,body:{comment:await service.restoreDeletedComment(who.subjectId,commentId,scope)},headers:NO_STORE};
   }
   const action=path.match(/^\/api\/community\/shares\/([^/]+)\/(favorite|reaction|report|block)$/);
-  if(action){const who=await principal(request),[,shareId,kind]=action;if(kind==='favorite'&&(method==='PUT'||method==='DELETE'))return {status:200,body:{stats:await service.favorite(who.subjectId,shareId,method==='PUT')},headers:NO_STORE};if(kind==='reaction'&&(method==='PUT'||method==='DELETE')){let reactionKind='heart';if(method==='PUT'){try{const body=jsonBody(request);reactionKind=(body&&typeof body==='object'&&typeof body.kind==='string'&&body.kind.trim()!==''?body.kind.trim():'heart');}catch{reactionKind='heart';}}else{const q=String(request?.query?.get?.('kind')||'').trim();reactionKind=q||'heart';}return {status:200,body:{stats:await service.react(who.subjectId,shareId,method==='PUT',reactionKind)},headers:NO_STORE};}if(kind==='report'&&method==='POST'){const body=jsonBody(request);return {status:201,body:{report:await service.report(who.subjectId,shareId,body.reason,clientKey(request))},headers:NO_STORE};}if(kind==='block'&&method==='POST')return {status:200,body:await service.block(who.subjectId,shareId),headers:NO_STORE};if(kind==='block'&&method==='DELETE')return {status:200,body:await service.unblock(who.subjectId,shareId),headers:NO_STORE};}
+  if(action){const who=await principal(request),[,shareId,kind]=action;if(kind==='favorite'&&(method==='PUT'||method==='DELETE'))return {status:200,body:{stats:await service.favorite(who.subjectId,shareId,method==='PUT')},headers:NO_STORE};if(kind==='reaction'&&(method==='PUT'||method==='DELETE')){let reactionKind='heart';if(method==='PUT'){try{const body=jsonBody(request);reactionKind=(body&&typeof body==='object'&&typeof body.kind==='string'&&body.kind.trim()!==''?body.kind.trim():'heart');}catch{reactionKind='heart';}}else{const q=String(request?.query?.get?.('kind')||'').trim();reactionKind=q||'heart';}return {status:200,body:{stats:await service.react(who.subjectId,shareId,method==='PUT',reactionKind)},headers:NO_STORE};}if(kind==='report'&&method==='POST'){const body=jsonBody(request);return {status:201,body:{report:await service.report(who.subjectId,shareId,body.reason,clientKey(request))},headers:NO_STORE};}if(kind==='block'&&method==='POST'){await selfWrite(who);return {status:200,body:await service.block(who.subjectId,shareId),headers:NO_STORE};}if(kind==='block'&&method==='DELETE'){await selfWrite(who);return {status:200,body:await service.unblock(who.subjectId,shareId),headers:NO_STORE};}}
   throw new ApiError(404,'not_found','요청을 찾을 수 없어요.');
  }
  return async request=>{try{return await handle(request);}catch(error){if(error instanceof ApiError)return {status:error.status,body:{error:{code:error.code,message:error.message,...(error.details||{})}},headers:retryAfterHeaders(NO_STORE,error)};logServerError(error,'lovetree-community');return {status:500,body:{error:{code:'internal_error',message:'서버에서 처리하지 못했어요.'}},headers:NO_STORE};}};

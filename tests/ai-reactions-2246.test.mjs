@@ -13,12 +13,13 @@ import {createShareService, createShareHandler} from '../server/share-service.js
 import {createAiReactionSettingsReader, AI_REACTION_CACHE_TTL_MS} from '../server/ai-reaction-settings.js';
 import {createMomentCommunityService} from '../server/moment-community-service.js';
 import {ApiError} from '../server/errors.js';
+import {createRateLimiter, REQUEST_RATE_LIMITS} from '../server/rate-limit.js';
 
 const PRODUCT = 'lovetree-test', principal = s => ({productId: PRODUCT, subjectId: s});
 const CLOCK = '2026-11-01T00:00:00.000Z';
 const V = id => 'https://www.youtube.com/watch?v=' + id;
 
-function setup() {
+function setup({rateLimiter = null} = {}) {
   const workspaceRepo = createMemoryWorkspaceRepo(), workspace = createWorkspaceService({repo: workspaceRepo, productId: PRODUCT});
   const shareRepo = createMemoryShareRepo(), rows = []; let n = 0;
   const save = async (subjectId, title, moments) => { const subject = subjectId;
@@ -54,7 +55,7 @@ function setup() {
     if (!subjectId) throw new ApiError(401, 'unauthenticated', 'login');
     return principal(subjectId);
   };
-  const handle = createCommunityHandler({authenticate, service, productId: PRODUCT});
+  const handle = createCommunityHandler({authenticate, service, productId: PRODUCT, rateLimiter});
   return {service, momentService, handle, shareHandle, workspaceRepo, rows, save, discoverRepo, communityRepo, aiReactionSettings, advance: ms => { clock += ms; }, seed: () => communityRepo.seedShares(rows)};
 }
 const call = (handle, method, path, {body, account, key} = {}) => handle({method, path, query: new URLSearchParams(), headers: {...(account ? {account} : {}), ...(key ? {'idempotency-key': key} : {}), ...(body ? {'content-type': 'application/json'} : {})}, body: body ? JSON.stringify(body) : ''});
@@ -275,4 +276,24 @@ test('#2249 설정 캐시: 저장하면 바로 새 값, 다른 서버가 바꾼 
   await putPref(d, {receiveAi: false});
   await assert.rejects(() => d.momentService.react('ai1', base.shareId, base.tree.moments[0].id, true), e => e.code === 'ai_reactions_off', '순간 서비스도 저장 직후 새 값을 본다');
   assert.equal(AI_REACTION_CACHE_TTL_MS, 5 * 60 * 1000);
+});
+
+// 보안 점검 2026-12-18: AI 반응 받기 설정 쓰기(PUT·POST)에 계정별 한도를 건다.
+test('보안 점검 2026-12-18: AI 반응 받기 설정 쓰기에 계정별 한도를 걸고 다른 계정과 섞지 않는다', async () => {
+  let at = Date.parse(CLOCK);
+  const limiter = createRateLimiter({now: () => at});
+  const d = setup({rateLimiter: limiter});
+  const limit = REQUEST_RATE_LIMITS.selfWrite.account[0].limit;
+  for (const method of ['PUT', 'POST']) {
+    at += 61_000;
+    const body = {receiveAi: method === 'PUT'};
+    for (let i = 0; i < limit; i += 1) {
+      assert.equal((await call(d.handle, method, '/api/community/me/ai-reactions', {account: 'alice', body})).status, 200, `${method} ${i}`);
+    }
+    const blocked = await call(d.handle, method, '/api/community/me/ai-reactions', {account: 'alice', body});
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.body.error.code, 'rate_limited');
+    assert.ok(Number(blocked.headers['retry-after']) >= 1);
+    assert.equal((await call(d.handle, method, '/api/community/me/ai-reactions', {account: 'bob', body})).status, 200, '다른 계정은 섞이지 않는다');
+  }
 });
