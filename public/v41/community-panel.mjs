@@ -1114,9 +1114,8 @@ if(Array.isArray(state.list)){draw();return;}
   const ownerHandle=mine?t('discover.me'):item.owner?.handle?('@'+item.owner.handle):'';
   // #2824 B: 사람 카드(item.person)는 사람 줄에 트리 수를 적고, 트리가 둘 이상이면 종이가 겹친 가장자리를, 새로 온 사람이면 표시를 단다.
   const person=item.person||null;
-  // #2870: 로그인한 내 사람 카드도 주인 줄('나')을 내 사람 페이지(#u/<내 공개 아이디>)로 가는 링크로 둔다.
-  // 카드 전체를 덮는 여는 단추와 겹치지 않게 다른 사람 카드와 같은 분할(덮개 단추 + 위 링크) 틀을 쓴다.
-  const needsSplit=!!(item.owner?.handle&&(!mine||person));
+  // #2130 규칙 유지: 같은 이름이 아닌 내 카드는 기존처럼 카드 전체가 단추 하나다(#2870은 주인 줄만 링크로).
+  const needsSplit=!!(!mine&&item.owner?.handle);
   const split=needsSplit;
   const personCount=person&&person.treeCount>1?t('explore.personTrees',{count:person.treeCount}):'';
   const personFresh=person?.fresh&&!mine?t('explore.personFresh'):'';
@@ -1142,9 +1141,18 @@ if(Array.isArray(state.list)){draw();return;}
   const aiOwner=item.aiTester===true?String(item.publicDisplayName||'').trim():'';
   if(split){
    const ownerText=aiOwner?t('explore.aiMember',{name:aiOwner})+(ownerHandle?' · '+ownerHandle:''):ownerHandle;
-   const link=el('a','community-card-owner community-card-handle community-card-handle-link'+(person?' community-card-person':'')+(mine?' community-card-owner-me':''),person?null:ownerText);
-   if(person)link.append(...personRowParts(el,{handle:mine?ownHandle:item.owner.handle,name:ownerText,countText:personCount}));
-   link.href=personHash(mine?ownHandle:item.owner.handle);
+   const link=el('a','community-card-owner community-card-handle community-card-handle-link'+(person?' community-card-person':''),person?null:ownerText);
+   if(person)link.append(...personRowParts(el,{handle:item.owner.handle,name:ownerText,countText:personCount}));
+   link.href=personHash(item.owner.handle);
+   article.append(link);
+  }else if(mine&&person&&item.owner?.handle){
+   // #2870: 내 사람 카드의 주인 줄('나'/'Me')은 내 사람 페이지(#u/<내 공개 아이디>)로 가는 링크다.
+   // 카드 본체는 #2130 규칙대로 단추 하나이고, 주인 줄 누름만 카드 열기로 번지지 않게 멈춘다.
+   const label=aiOwner?t('explore.aiMember',{name:aiOwner})+(ownerHandle?' · '+ownerHandle:''):ownerHandle;
+   const link=el('a','community-card-owner community-card-handle community-card-person community-card-owner-me community-card-owner-link');
+   link.href=personHash(ownHandle||item.owner.handle);
+   link.append(...personRowParts(el,{handle:ownHandle||item.owner.handle,name:label,countText:personCount}));
+   link.addEventListener('click',event=>event.stopPropagation());
    article.append(link);
   }else{
    const label=aiOwner?t('explore.aiMember',{name:aiOwner})+(ownerHandle?' · '+ownerHandle:''):ownerHandle;

@@ -239,6 +239,8 @@
 #community-panel .community-card-bio{display:block;min-width:0;max-width:100%;margin:5px 14px 0;color:var(--lt-card-info-ink);font-size:13px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:780px){#community-panel .community-card-bio{margin:4px 10px 0;font-size:12px}}
 @media(min-width:1440px){#community-panel .community-card-bio{font-size:14px;line-height:1.3}}
+#community-panel .community-card .community-card-owner.community-card-owner-link{cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+#community-panel .community-card .community-card-owner.community-card-owner-link:hover{color:var(--lt-role-hover-ink)}
 #community-panel .community-card.community-card-people{position:relative}
 #community-panel .community-card-fresh{position:absolute;left:8px;top:8px;z-index:3;box-sizing:border-box;max-width:calc(100% - 16px);padding:3px 9px;overflow:hidden;border-radius:var(--lt-r-pill);background:var(--lt-gold);color:var(--lt-on-gold);font-size:12px;font-weight:700;line-height:1.4;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
 #community-panel .community-card.community-card-stacked{box-shadow:6px 6px 0 -1px color-mix(in srgb,var(--lt-card-info) 55%,var(--lt-stage)),6px 6px 0 0 var(--lt-line-paper),0 10px 28px color-mix(in srgb,var(--lt-stage) 24%,transparent)}

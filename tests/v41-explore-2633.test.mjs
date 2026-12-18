@@ -750,7 +750,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) for (const lang of ['',
       assert.equal(info.href, '#u/owner3', '내 사람 페이지 주소(#u/<내 공개 아이디>)');
       assert.ok(info.text.includes(lang === 'en' ? 'Me' : '나'), `주인 줄에 ${lang === 'en' ? 'Me' : '나'} 표시: ${info.text}`);
       // 카드 본문을 누르면 지금처럼 대표 트리 방문으로 간다.
-      await ownCard.locator('.community-card-open').click({ position: { x: 20, y: 20 } });
+      await ownCard.click({ position: { x: 20, y: 20 } });
       await page.waitForFunction(() => location.hash.startsWith('#visit/') && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
       assert.equal(await page.evaluate(() => location.hash), `#visit/${ownShare}/tree`, '카드 본문 클릭은 대표 트리 방문으로 간다');
       // 뒤로 가서 이번에는 '나' 주인 줄을 누르면 사람 페이지로 간다.
