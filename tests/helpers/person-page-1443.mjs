@@ -618,3 +618,62 @@ test('#1443 2단계 방문: #u/<아이디>/shelf 띠·주소·주인 테마, 저
     try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
   }
 });
+
+
+// #2904: 새 팔로워 줄에서 온 사람에게 공개 트리가 없으면 '없는 페이지예요'가 떴다. 이제 기본 프로필(아이디·한마디)과
+// 맞팔로우 단추, '아직 공개한 트리가 없어요' 안내를 보여 주고, 없는 아이디만 '없는 페이지예요'다.
+test('#2904 공개 트리 없는 사람 기본 프로필: 아이디·한마디·맞팔로우·안내, 없는 아이디는 그대로 없는 페이지 — 넘침 0·누름 44·12px (1280·390)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const noTrees = (handle, bio) => ({ person: { handle, treeCount: 0, lastMomentDate: '', momentCount: 0, bio, representativeShareId: null }, trees: [], moments: [] });
+  const people = { new_fan: noTrees('new_fan', '조용히 모으는 중이에요.'), bare_fan: noTrees('bare_fan', null) };
+  const shots = process.env.LT_2904_SHOTS || '';
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--lt-person-2904'] });
+    for (const [width, height] of [[1280, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const calls = [];
+      const ctx = await openContext(browser, base, { width, height, theme, people, calls });
+      try {
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/#u/new_fan', { waitUntil: 'load' });
+        const dialog = page.locator('#person-page');
+        await dialog.locator('#person-title').getByText('@new_fan', { exact: true }).waitFor({ timeout: 20000 });
+        // 머리: 아이디·한마디만. '공개 트리 0개' 같은 빈 숫자 줄은 두지 않는다.
+        assert.equal(await dialog.locator('.person-summary').count(), 0, '숫자 줄 없음');
+        assert.equal(await dialog.locator('.person-bio').innerText(), '조용히 모으는 중이에요.', '한마디가 머리에 보인다');
+        // 안내 한 칸.
+        assert.equal(await dialog.locator('.person-empty #person-empty-title').innerText(), '아직 공개한 트리가 없어요');
+        assert.equal(await dialog.locator('.person-empty-note').innerText(), '이 사람이 공개한 트리가 생기면 여기에 보여요.');
+        // 볼 공개 트리가 없으므로 방문하기·대표 카드·트리 줄·순간 격자는 없다.
+        assert.deepEqual(await dialog.evaluate(node => ['.person-visit', '.person-rep-card', '.person-trees', '.person-moments', '.person-moment'].map(selector => node.querySelectorAll(selector).length)), [0, 0, 0, 0, 0]);
+        assert.equal(await dialog.locator('.person-empty').evaluate(node => node.getBoundingClientRect().top > node.closest('.person-page').querySelector('.person-head').getBoundingClientRect().bottom - 1), true, '안내는 머리 아래');
+        // 맞팔로우 단추: 공개 트리가 없어도 단추가 보인다(예전에는 트리 0개라 단추를 감췄다).
+        const follow = dialog.locator('.person-follow');
+        await follow.waitFor({ timeout: 15000 });
+        assert.equal(await follow.isVisible(), true, width + ' 맞팔로우 단추가 보인다');
+        assert.equal((await follow.innerText()).trim(), '팔로우');
+        // 로그아웃 상태: 공통 로그인 안내만 띄우고 쓰기 요청을 보내지 않는다(맞팔로우 성립은 서버 시험이 고정한다).
+        await follow.click();
+        await dialog.locator('.person-act .lt-login-prompt').getByText('로그인하면 이 기능을 사용할 수 있어요.').waitFor({ timeout: 5000 });
+        assert.deepEqual(calls.filter(call => call.startsWith('PUT ') || call.startsWith('DELETE ')), [], '로그아웃은 팔로우를 보내지 않는다');
+        const metrics = await pageMetrics(page);
+        assert.deepEqual({ docOverflow: metrics.docOverflow, dialogOverflow: metrics.dialogOverflow, small: metrics.small, outside: metrics.outside, tinyText: metrics.tinyText, badText: metrics.badText },
+          { docOverflow: 0, dialogOverflow: 0, small: [], outside: [], tinyText: [], badText: false }, width + 'x' + height + ' ' + theme);
+        if (shots) await page.screenshot({ path: shots + '/person-no-trees-' + width + '-' + theme + '.png', fullPage: true });
+        // 한마디가 없으면 그 줄도 없다.
+        await page.evaluate(() => { location.hash = '#u/bare_fan'; });
+        await dialog.locator('#person-title').getByText('@bare_fan', { exact: true }).waitFor({ timeout: 10000 });
+        assert.deepEqual([await dialog.locator('.person-bio').count(), await dialog.locator('.person-intro').count(), await dialog.locator('.person-empty').count()], [0, 0, 1]);
+        // 없는 아이디는 지금처럼 '없는 페이지예요' — 기본 프로필 칸이 남지 않는다.
+        await page.evaluate(() => { location.hash = '#u/missing_fan'; });
+        await dialog.locator('#person-title').getByText('없는 페이지예요', { exact: true }).waitFor({ timeout: 10000 });
+        assert.deepEqual(await dialog.evaluate(node => ['.person-empty', '.person-follow'].map(selector => node.querySelectorAll(selector).length)), [0, 0], '이전 사람의 기본 프로필 칸이 남지 않는다');
+        if (shots && width === 390 && theme === 'night') await page.screenshot({ path: shots + '/person-missing-390-night.png', fullPage: true });
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
+  }
+});
