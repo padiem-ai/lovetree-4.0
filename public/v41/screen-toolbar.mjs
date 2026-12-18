@@ -78,8 +78,18 @@ export function prepareTreeChoice(bar, screen, title, titleFrom) {
   // 감상 안내가 제목을 표시하는 셸에서는 도구 줄의 제목을 접는다.
   choice.hidden = context?.source === 'share' && !!window.parent.document.querySelector('#lt-visitor-caption > span');
   if (choice.hidden) return () => {};
+  // #2930: 서재에서 눈에 보이는 트리 고르기 단추는 이 도구 줄 단추다(머리줄 #record-menu는 숨겨져 있다).
+  // 가운데 책의 트리를 서재 화면이 알려 줄 때마다(data-shelf-tree) 그 트리를 이름·표지에 쓴다.
+  const shelfCentered = () => {
+    if (screen !== 'shelf') return null;
+    const id = document.documentElement.dataset.shelfTree || '';
+    if (!id) return null;
+    const trees = source()?.trees;
+    return Array.isArray(trees) ? trees.find(tree => tree.id === id) || null : null;
+  };
+  const currentTree = () => shelfCentered() || source()?.tree;
   const refresh = () => {
-    const current = source()?.tree;
+    const current = currentTree();
     const value = String((screen === 'shelf' ? current?.title : titleFrom?.textContent || current?.title) || current?.subject || t('shell.tree')).trim() || t('shell.tree');
     name.textContent = value;
     name.title = value;
@@ -100,11 +110,15 @@ export function prepareTreeChoice(bar, screen, title, titleFrom) {
       const image = document.createElement('img');
       image.alt = '';
       image.referrerPolicy = 'no-referrer';
-      image.addEventListener('load', () => { if (source()?.tree?.id === current?.id) thumb.replaceChildren(image); }, {once:true});
+      image.addEventListener('load', () => { if (currentTree()?.id === current?.id) thumb.replaceChildren(image); }, {once:true});
       image.src = url;
     }
   };
   refresh();
+  // #2930: 서재에서 ›(다음 책)으로 돌린 가운데 책이 바뀌면 단추 이름·표지를 바로 따라 그린다.
+  if (screen === 'shelf' && typeof MutationObserver === 'function') {
+    new MutationObserver(() => refresh()).observe(document.documentElement, {attributes:true, attributeFilter:['data-shelf-tree']});
+  }
   // #984/#1634/#2854: 저장·이름 바꾸기 알림 뒤에는 도구 줄의 트리 이름·표지도 다시 읽는다.
   window.addEventListener('message', event => {
     if (event.source !== window.parent || event.origin !== location.origin) return;
