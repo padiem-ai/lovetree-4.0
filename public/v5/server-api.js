@@ -258,6 +258,8 @@ const ServerApi=(()=>{
  async function oneTree(key){
   if(me){const t=(doc||await load()).trees.find(x=>x.id===key);if(t){const v=toV5(t,extras().trees[t.id]);if(!v)throw fail(404);
    const tree=decorate(t.id,v,true,me.name);
+   // #2897: 공개 상태는 서버 값이 기준이다 — 4.1 에서 공개해 둔 트리가 v5 에서 '나만 보기'로 보이지 않게.
+   try{const state=await http('/api/trees/'+encodeURIComponent(t.id)+'/visibility');tree.open=state?.visibility==='public'}catch{}
    // #2884 ①: 이 기기에 판 요약이 없으면 서버에 저장된 내 판(다른 기기에서 심은 것)을 붙인다.
    if(!tree.play){try{const rows=await plays({treeId:t.id,limit:1});if(rows[0])tree.play=playOf(rows[0])}catch{}}
    return withStats(tree,await shareFor(t.id))}}
@@ -302,21 +304,26 @@ const ServerApi=(()=>{
   return {trees:await Promise.all(out.map(t=>withStats(t,SHARE.test(t.key)?t.key:''))),shelf:{},follows};
  }
  async function open(p){
-  // 둘러보기에 보이기 = 4.1 의 공개 + 소개 켜기 + 공개 링크 하나. 끄면 소개만 끈다(링크와 공개 상태는 4.1 에서 정한다).
+  // #2897: 공개·둘러보기 소개는 서버 값(4.1 과 같은 자리)에 저장한다.
+  //  켜기 = 공개 + 공개 링크 + 둘러보기 소개. 끄기 = 나만 보기(비공개) + 둘러보기 소개 끄기.
   await ready();
   const tree=doc.trees.find(t=>t.id===p.treeKey);
   if(!tree)throw fail(404);
-  const id=encodeURIComponent(tree.id);
-  if(p.on!==true){await http(`/api/trees/${id}/discover`,{method:'PUT',body:{discover:false}});return true}
-  await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'public'}});
-  const list=await http('/api/shares');
-  if(!(list?.shares||[]).some(s=>s.treeId===tree.id&&s.status==='active')){
-   const view='book';
-   const {preview}=await http('/api/shares/preview',{method:'POST',body:{treeId:tree.id,view}});
-   await http('/api/shares',{method:'POST',body:{treeId:tree.id,view,previewToken:preview.previewToken}});
+  const id=encodeURIComponent(tree.id),on=p.on===true;
+  if(!on){
+   await http(`/api/trees/${id}/discover`,{method:'PUT',body:{discover:false}});
+   await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'private'}});
+  }else{
+   await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'public'}});
+   const list=await http('/api/shares');
+   if(!(list?.shares||[]).some(s=>s.treeId===tree.id&&s.status==='active')){
+    const view='book';
+    const {preview}=await http('/api/shares/preview',{method:'POST',body:{treeId:tree.id,view}});
+    await http('/api/shares',{method:'POST',body:{treeId:tree.id,view,previewToken:preview.previewToken}});
+   }
+   await http(`/api/trees/${id}/discover`,{method:'PUT',body:{discover:true}});
   }
-  await http(`/api/trees/${id}/discover`,{method:'PUT',body:{discover:true}});
-  const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:true};setExtras(all);
+  const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:on};setExtras(all);
   shares=null;   // 새 공개 주소가 생겼을 수 있다 — 다음에 다시 읽는다.
   return true;
  }

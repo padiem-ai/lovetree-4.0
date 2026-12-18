@@ -2,10 +2,18 @@
 // 내 트리와 초안. 저장은 account.js 로만 나가고, 심기 전의 초안과 받은 링크만 이 브라우저에 둔다.
 const Store=(()=>{
  const NAME='내 트리';
- let me=null,trees=[];
+ let me=null,trees=[],serverPlays=[];
+ // #2896: 서버에 남은 내 놀이 기록. treeId 가 없는 줄(아직 안 심은 판)은 홈의 '아직 안 심은 놀이'에 쓴다.
+ async function refreshPlays(){
+   if(!me){serverPlays=[];return serverPlays}
+   try{const rows=await account.plays({limit:50});serverPlays=Array.isArray(rows)?rows.filter(p=>p&&!p.treeId):[]}
+   catch{serverPlays=[]}
+   return serverPlays
+ }
  async function load(){
    me=await account.current();
-   trees=me?await account.list():[]
+   trees=me?await account.list():[];
+   await refreshPlays();
    if(me&&pendingPlay())void retryPlay()
  }
  async function enter(name){
@@ -14,7 +22,7 @@ const Store=(()=>{
    if(Array.isArray(loose)&&loose.length){setGot(list=>[...loose,...list.filter(h=>!loose.includes(h))]);setGot(()=>[],'')}
    await load()
  }
- async function leave(){await account.leave();me=null;trees=[]}
+ async function leave(){await account.leave();me=null;trees=[];serverPlays=[]}
  async function lemon(characterId){await account.lemon(characterId);await load()}
 
  // 초안: 심기 전의 트리 하나
@@ -56,6 +64,29 @@ const Store=(()=>{
    const p=pendingPlay();if(!p||!me)return false;
    try{await account.savePlay(p);setPendingPlay(null);return true}catch{return false}
  }
+ // #2896: 홈의 '아직 안 심은 놀이' 목록 — 이 기기의 결과 초안 하나 + 서버에 남은 안 심은 판(다른 기기 것 포함).
+ function unplanted(){
+   const local=result(),out=[];
+   if(local)out.push({local:true,playId:'',clientKey:local.clientKey||'',name:local.name,result:local.play?.result||'',characterId:local.characterId||'wave'});
+   for(const p of serverPlays){
+     if(!p||p.treeId)continue;
+     if(local&&p.clientKey&&p.clientKey===local.clientKey)continue;
+     const tree=globalThis.Arcade?.restore?globalThis.Arcade.restore(p):null;
+     if(!tree)continue;
+     out.push({local:false,playId:p.playId,clientKey:p.clientKey,name:tree.name,result:tree.play.result,characterId:tree.characterId,createdAt:p.createdAt||''});
+   }
+   return out;
+ }
+ // #2896: 다른 기기에서 끝내 서버에만 남은 결과를 /v5/result?play=<playId> 로 연다.
+ async function playResult(playId){
+   if(!playId)return null;
+   const local=result();
+   let row=serverPlays.find(p=>p&&p.playId===playId);
+   if(!row){await refreshPlays();row=serverPlays.find(p=>p&&p.playId===playId)}
+   if(!row||row.treeId)return null;
+   if(local&&row.clientKey&&row.clientKey===local.clientKey)return local;
+   return globalThis.Arcade?.restore?globalThis.Arcade.restore(row):null;
+ }
 
  const basic=(name)=>trees.find(t=>t.kind==='basic'&&!t.play&&!t.copied&&t.name===name);
  function freeName(){
@@ -77,10 +108,15 @@ const Store=(()=>{
    await load();setDraft(null);return {path:'/tree?t='+key,at}
  }
  // 놀이 결과를 심는다. 도전 링크로 온 판이면 보낸 사람의 종에 알린다.
- async function plantResult(){
-   const d=result(),{key}=await account.save({name:d.name,kind:'play',skin:d.skin,moments:d.moments,looks:d.looks,loose:d.loose,play:{...d.play,versus:d.versus||undefined}},d.dare,Arcade.visitor());
+ // #2896: tree 를 주면 다른 기기에서 연(서버 기록으로 되살린) 결과를 그대로 심는다. 같은 clientKey 로 보내 서버의 그 줄에 treeId 만 붙는다.
+ async function plantResult(tree=null){
+   const d=tree?.made?tree:result();if(!d)throw new Error('no_result');
+   const {key}=await account.save({name:d.name,kind:'play',skin:d.skin,moments:d.moments,looks:d.looks,loose:d.loose,play:{...d.play,versus:d.versus||undefined}},d.dare||'',globalThis.Arcade?.visitor?.()||'');
    await keepPlay(d,key);
-   await load();setResult(null);return {path:'/tree?t='+key,at:d.play.big??undefined}
+   await load();
+   const local=result();
+   if(!tree||(local&&local.clientKey===d.clientKey))setResult(null);
+   return {path:'/tree?t='+key,at:d.play.big??undefined}
  }
  // 받은 트리를 내 공간에 심는다.
  async function take(t){
@@ -114,6 +150,6 @@ const Store=(()=>{
    return all.length?{kind:'mix',mix:true,mine:true,key:'',name:'랜덤으로 이어 보기',who:'',skin:'mind',characterId:me.characterId,moments:all,loose:[]}:null
  }
  const total=t=>t.moments.reduce((n,m)=>n+(m.comments||0),0);
- return {load,enter,leave,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,
+ return {load,enter,leave,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,refreshPlays,unplanted,playResult,
    get nick(){return me?.name||''},get me(){return me},get trees(){return trees}}
 })();

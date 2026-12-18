@@ -364,6 +364,28 @@ test('#2884 ① 트리를 지우면 그 트리에 붙은 판이 지워지고, �
   assert.equal((await a.context.fetch('/api/v5/plays?treeId=' + gone.key).then((r) => r.json())).plays.length, 0);
 });
 
+// #2896: 심기 전 판을 다른 기기에서 이어 심을 수 있게, 내 목록에는 같은 줄에 잇는 clientKey 가 실린다(본인 것만).
+test('#2896 심기 전 판 읽기: 내 목록에는 clientKey 가 실리고, 같은 열쇠로 다시 보내면 그 줄에 treeId 만 붙는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const post = (body) => a.context.fetch('/api/v5/plays', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const base = { clientKey: 'k-resume-1', game: 'laugh', version: 1, mode: '중계', result: '끝까지 참았다!', turns: [] };
+  const res = await post(base);
+  assert.equal(res.status, 201);
+  const saved = (await res.json()).play;
+  assert.equal('clientKey' in saved, false, '저장 응답 모양은 그대로');
+  const list = (await a.context.fetch('/api/v5/plays').then((r) => r.json())).plays;
+  assert.deepEqual(list.map((p) => [p.playId, p.clientKey, p.treeId]), [[saved.playId, 'k-resume-1', null]]);
+  // 같은 clientKey 로 다시 보내면 새 줄이 아니라 그 줄에 treeId 만 붙는다(다른 기기에서 되살린 결과를 심을 때).
+  assert.equal((await post({ ...base, treeId: 'tree-x' })).status, 200);
+  const bound = (await a.context.fetch('/api/v5/plays?treeId=tree-x').then((r) => r.json())).plays;
+  assert.deepEqual(bound.map((p) => [p.playId, p.treeId, p.clientKey]), [[saved.playId, 'tree-x', 'k-resume-1']]);
+  assert.equal(server.playRepo.all().filter((r) => r.subjectId === 'subject-a').length, 1, '줄은 하나');
+  assert.deepEqual((await b.context.fetch('/api/v5/plays').then((r) => r.json())).plays, [], '다른 사람 목록에는 없다');
+});
+
 // #2884 ①: 서비스 규칙(메모리 저장소) — 안 심은 판은 계정당 최근 100개만 남기고, 30일 지난 안 심은 판만 정리한다.
 test('#2884 ① 보관 규칙: 안 심은 판은 계정당 100개 상한, 30일 정리는 안 심은 판만, 방 전용 3판은 놀이 목록 밖', async () => {
   assert.equal(V5_SOLO_GAMES.length, 22);

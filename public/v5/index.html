@@ -28,6 +28,7 @@
         <div id="nowActs"><button class="yes" id="playNow">이어 보기</button><button class="line" id="sendThis">보내기</button></div>
       </div>
     </section>
+    <section class="lane" id="laneUnplanted" hidden><header><h2>아직 안 심은 놀이</h2></header><div class="rail"></div></section>
     <section class="lane" id="laneTrees" hidden><header><h2>내 트리</h2></header><div class="rail"></div></section>
     <section class="lane" id="laneRecent" hidden><header><h2>최근 담은 순간</h2></header><div class="rail"></div></section>
     <section class="lane" id="laneGot" hidden><header><h2>친구가 보낸 트리</h2></header><div class="rail"></div></section>
@@ -45,13 +46,13 @@
   <main id="treePage" hidden>
     <header id="treeTop"><button id="treeBack" aria-label="뒤로">‹</button><h1 id="treeName"></h1><button id="nameGo" aria-label="이름 바꾸기" title="이름 바꾸기" hidden></button><input id="nameEdit" maxlength="64" aria-label="트리 이름" autocomplete="off" hidden>
       <span id="treeDays"></span><span id="treeWho"></span><span id="treeOutcome"></span><span class="grow"></span>
-      <button class="line small" id="treeAgain" hidden>이 놀이 다시 하기</button><button class="line small" id="treeDare" hidden>도전 보내기</button>
+      <button class="line small" id="treeAgain" hidden>이 놀이 다시 하기</button><span id="treeAgainNote" hidden>새 기록으로 따로 남아요</span><button class="line small" id="treeDare" hidden>도전 보내기</button>
       <button class="line small" id="treeOpen" hidden></button><button class="line small" id="treeSend">보내기</button><button class="yes small" id="treePlant" hidden>내 공간에 심기</button></header>
     <section id="see">
       <div id="seeStage"><button id="seeStill" aria-label="재생"><img alt=""></button><div id="seeSlot"></div></div>
       <div id="seg"><div id="segTrack"></div><span id="segText"></span></div>
       <div id="strip"><div id="band" role="log" aria-label="흐르는 댓글"></div><div id="paperSlot" hidden></div></div>
-      <form id="say"><span class="swap"><button type="button" data-strip="memo">메모</button><button type="button" data-strip="flow">흐르는 댓글</button></span><input id="sayText" maxlength="60" placeholder="댓글" aria-label="댓글" autocomplete="off"><button class="yes small">달기</button></form>
+      <form id="say"><span class="swap"><button type="button" data-strip="memo">메모</button><button type="button" data-strip="flow">흐르는 댓글</button></span><input id="sayText" maxlength="1000" placeholder="댓글" aria-label="댓글" autocomplete="off"><button class="yes small">달기</button></form>
       <div id="seeFoot"><span id="seeTurn"><button id="seePrev" aria-label="이전 순간">‹</button><b id="seeAt"></b><button id="seeNext" aria-label="다음 순간">›</button></span>
         <div id="seeWords"><h2 id="seeLine"></h2><p id="seeSub"></p></div>
         <span id="seeActs"><a class="line" id="seeOut" target="_blank" rel="noopener noreferrer" hidden>유튜브에서 보기</a><button class="line" id="seeLike"></button><button class="line" id="seeTalk"></button><button class="line" id="seeAuto"></button><button class="line" id="seeSound" hidden>소리 켜기</button><button class="round" id="seeCut" aria-label="이 순간 지우기" title="이 순간 지우기" hidden></button></span></div>

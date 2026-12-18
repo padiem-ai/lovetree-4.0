@@ -32,7 +32,8 @@ export function createMemoryV5PlaysRepo({ now = () => new Date() } = {}) {
         .filter(row => row.productId === productId && row.subjectId === subjectId && (treeId === null || row.treeId === treeId))
         .sort(newestFirst)
         .slice(0, limit)
-        .map(publicPlay);
+        // #2896: 목록은 본인 것만 주므로, 심지 않은 판을 다른 기기에서 이어 심을 때 같은 줄에 잇는 clientKey 도 함께 준다.
+        .map(row => ({ ...publicPlay(row), clientKey: row.clientKey }));
     },
     async pruneUnplanted({ days = 30 } = {}) {
       const cutoff = new Date(now()).getTime() - days * 24 * 60 * 60 * 1000;

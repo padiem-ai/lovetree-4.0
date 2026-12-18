@@ -97,6 +97,7 @@ test('#2884 ① 놀이 기록 저장소(실제 SQL): 멱등·심기·본인 것�
     assert.equal(again.play.playId, 'play000000000101');
     assert.equal(again.play.result, '끝까지 참았다!', '다른 내용은 무시한다');
     assert.equal((await repo.list({ productId, subjectId: owner })).length, 1, '같은 clientKey 는 한 줄');
+    assert.equal((await repo.list({ productId, subjectId: owner }))[0].clientKey, 'c1', '#2896: 목록에는 이어 심을 clientKey 가 실린다');
 
     // 2) 처음 안 심은 판에 나중에 treeId 가 오면 그것만 붙는다(결과를 트리로 심을 때).
     const bound = await repo.save({ productId, subjectId: owner, play: play({ playId: 'play000000000999', clientKey: 'c1', treeId: 'tree-1' }) });
