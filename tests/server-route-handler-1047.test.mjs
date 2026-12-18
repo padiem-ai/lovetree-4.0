@@ -25,6 +25,8 @@ const EXPECTED = new Map([
   ['/api/community/admin/sanctions', 'community'], ['/api/community/me/sanction', 'community'], ['/api/community/me/sanction/appeal', 'community'],
   // #2824 C: 내 프로필(한마디·대표 트리)도 커뮤니티 핸들러가 받는다.
   ['/api/community/me/profile', 'community'],
+  // #2884 ①단계: 러브트리 5 혼자 놀이 기록은 5 전용 핸들러가 받는다.
+  ['/api/v5/plays', 'v5Play'],
   ['/api/community/my-news', 'community'], ['/api/community/my-news/unread-count', 'community'], ['/api/community/my-news/tree-counts', 'community'],
   ['/api/public/tag-moments', 'community'], ['/api/public/moments', 'community'], ['/api/public/youtube-thumb/abcdefghijk', 'community'],
   ['/api/feedback', 'feedback'], ['/api/ops-feedback/ingest', 'feedback'], ['/api/board', 'feedback'], ['/api/board/mine', 'feedback'],

@@ -137,6 +137,8 @@ const ALLOWED = new Map([
   ['/api/community/me/follows', new Set(['GET'])],
   // #2824 C: 내 프로필(한마디·대표 트리) — 본인 것만 읽고 저장한다.
   ['/api/community/me/profile', new Set(['GET','PUT'])],
+  // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록 — 로그인한 본인 것만 읽고(GET) 쓴다(POST).
+  ['/api/v5/plays', new Set(['GET', 'POST'])],
   ['/api/community/me/moments', new Set(['GET'])],
   // #1865 3단계: 내 트리의 공개 주소(로그인 전용 읽기).
   ['/api/community/me/public-trees', new Set(['GET'])],

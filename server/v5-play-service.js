@@ -1,0 +1,194 @@
+// #2884 ①단계 — 러브트리 5(/v5/) 혼자 놀이 기록의 서버 규칙과 핸들러.
+// · 1판 놀이 22판(방 전용 duo·duel·talk 제외)의 끝난 판 요약 하나를 표(lovetree_v5_plays)에 남긴다.
+// · 주인(subject_id)만 읽고 쓴다 — 주인은 로그인 계정(principal)에서만 온다(본문의 사람 칸은 받지 않는다).
+// · 같은 사람이 같은 clientKey 로 다시 보내면 새 줄을 만들지 않는다(멱등). 처음 안 심은 판(treeId 없음)에
+//   나중에 treeId 가 오면 그것만 붙인다(결과를 트리로 심을 때).
+// · 안 심은 판(트리 번호 없음)은 계정당 최근 100개만 남기고, 30일 지난 줄은 15분 정리가 지운다.
+// · 트리를 지우면 워크스페이스 onCommit 훅이 그 트리의 판을 지운다(서버/index.js).
+// · 표가 아직 없는 구간(마이그레이션 적용 전)에는 읽기는 빈 목록, 쓰기는 503으로 알린다.
+import { randomBytes } from 'node:crypto';
+import { ApiError } from './errors.js';
+import { readStoredDocument } from './workspace-service.js';
+import { parsePrincipal } from './principal.js';
+import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS } from './rate-limit.js';
+
+// 1판 /v5/ 놀이 25판 가운데 혼자·내 순간·단계·멈춰 봐·퀴즈 등 22판(방 전용 duo·duel·talk 제외).
+// 2판에서 놀이가 늘면 이 목록과 시험만 고친다 — 표에는 놀이 번호 CHECK 를 두지 않는다.
+export const V5_SOLO_GAMES = Object.freeze([
+  'laugh', 'woni', 'men', 'counter', 'meet', 'yeotalk', 'then', 'relay', 'jk', 'san', 'back',
+  'gather', 'one', 'yeo', 'suga', 'v', 'jimin', 'six', 'stop', 'plant', 'deny', 'binge'
+]);
+export const V5_PLAY_LIMITS = Object.freeze({
+  result: 60, mode: 8, turns: 60, turnsBytes: 8000, big: 99, choice: 60, note: 44, label: 20,
+  unplantedDays: 30, unplantedKeep: 100, listDefault: 20, listMax: 50
+});
+const KEY_SHAPE = /^[\x21-\x7e]{1,64}$/;
+const TREE_SHAPE = /^[A-Za-z0-9_-]{1,80}$/;
+const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
+
+// 샘플 층(sample-api.js tidy)과 같은 정리 규칙: 제어문자·보이지 않는 글자·줄바꿈 아닌 공백을 걷어내고 앞뒤를 다듬는다.
+const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
+function tidy(value, most) {
+  if (typeof value !== 'string') return '';
+  const kept = Array.from(value).filter(ch => ch === '\u200d' || !UNPRINTABLE.test(ch)).join('').trim();
+  return Array.from(kept).slice(0, most).join('');
+}
+
+const invalidPlay = () => new ApiError(400, 'invalid_play', '놀이 기록을 확인해 주세요.');
+
+function cleanTurns(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > V5_PLAY_LIMITS.turns) throw invalidPlay();
+  const turns = value.map((raw) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw invalidPlay();
+    if (!Number.isInteger(raw.at) || raw.at < 0 || raw.at > 99) throw invalidPlay();
+    const turn = { at: raw.at };
+    const choice = tidy(raw.choice, V5_PLAY_LIMITS.choice);
+    if (choice) turn.choice = choice;
+    if (raw.correct === true || raw.correct === false || raw.correct === null) turn.correct = raw.correct;
+    const note = tidy(raw.note, V5_PLAY_LIMITS.note);
+    if (note) turn.note = note;
+    const label = tidy(raw.label, V5_PLAY_LIMITS.label);
+    if (label) turn.label = label;
+    return turn;
+  });
+  if (JSON.stringify(turns).length > V5_PLAY_LIMITS.turnsBytes) throw invalidPlay();
+  return turns;
+}
+
+// 요청 본문을 저장할 판으로 다듬는다. 모양이 어긋나면 400 invalid_play.
+export function cleanPlayInput(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalidPlay();
+  const clientKey = typeof body.clientKey === 'string' ? body.clientKey : '';
+  if (!KEY_SHAPE.test(clientKey)) throw invalidPlay();
+  let treeId = null;
+  if (body.treeId !== undefined && body.treeId !== null && body.treeId !== '') {
+    if (typeof body.treeId !== 'string' || !TREE_SHAPE.test(body.treeId)) throw invalidPlay();
+    treeId = body.treeId;
+  }
+  if (typeof body.game !== 'string' || !V5_SOLO_GAMES.includes(body.game)) throw invalidPlay();
+  const version = body.version === undefined || body.version === null ? 1 : body.version;
+  if (!Number.isInteger(version) || version < 1 || version > 999) throw invalidPlay();
+  const mode = tidy(body.mode, V5_PLAY_LIMITS.mode);
+  const result = tidy(body.result, V5_PLAY_LIMITS.result);
+  if (!result) throw invalidPlay();
+  let score = null;
+  if (body.score !== undefined && body.score !== null) {
+    if (!Number.isInteger(body.score) || Math.abs(body.score) > 1_000_000) throw invalidPlay();
+    score = body.score;
+  }
+  let big = null;
+  if (body.big !== undefined && body.big !== null) {
+    if (!Number.isInteger(body.big) || body.big < 0 || body.big > V5_PLAY_LIMITS.big) throw invalidPlay();
+    big = body.big;
+  }
+  return { clientKey, treeId, game: body.game, version, mode, result, score, big, custom: body.custom === true, turns: cleanTurns(body.turns) };
+}
+
+function listLimit(value) {
+  const bad = () => new ApiError(400, 'invalid_request', '요청을 확인해 주세요.');
+  if (value === undefined || value === null || value === '') return V5_PLAY_LIMITS.listDefault;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1) throw bad();
+  return Math.min(n, V5_PLAY_LIMITS.listMax);
+}
+function treeFilter(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || !TREE_SHAPE.test(value)) throw new ApiError(400, 'invalid_request', '요청을 확인해 주세요.');
+  return value;
+}
+
+export function createV5PlayService({ repo, productId, workspaceRepo = null, makeId = () => randomBytes(12).toString('base64url') }) {
+  return {
+    async save({ subjectId, body }) {
+      const input = cleanPlayInput(body);
+      const saved = await repo.save({ productId, subjectId, play: { playId: makeId(), ...input } });
+      if (saved.missing) throw new ApiError(503, 'v5_plays_unavailable', '놀이 기록을 잠시 저장할 수 없어요.');
+      // 새로 저장한 판만 안 심은 줄 상한을 맞춘다(계정당 최근 100개).
+      if (saved.created) await repo.trimUnplanted({ productId, subjectId, keep: V5_PLAY_LIMITS.unplantedKeep });
+      return { created: saved.created, play: saved.play };
+    },
+    async list({ subjectId, treeId, limit }) {
+      const plays = await repo.list({ productId, subjectId, treeId: treeFilter(treeId), limit: listLimit(limit) });
+      return { plays };
+    },
+    // 30일 지난 안 심은 판 정리(15분 타이머가 부른다).
+    async prune() {
+      return repo.pruneUnplanted({ days: V5_PLAY_LIMITS.unplantedDays });
+    },
+    // 워크스페이스 저장 뒤 훅: 문서에 없는 트리에 붙은 판을 지운다(트리 삭제).
+    // 바뀐 트리만 들어오는 부분 문서(doc.partial)면 — 트리에 붙은 판이 있는 계정에 한해 — 워크스페이스를 읽어 트리 목록을 맞춘다.
+    async afterWorkspaceCommit({ subjectId, doc }) {
+      let trees = null;
+      if (doc && doc.partial !== true && Array.isArray(doc.trees)) {
+        trees = doc.trees;
+      } else {
+        if (!workspaceRepo || typeof workspaceRepo.load !== 'function') return 0;
+        if (typeof repo.hasPlanted === 'function' && !(await repo.hasPlanted({ productId, subjectId }))) return 0;
+        const stored = await workspaceRepo.load({ productId, subjectId });
+        if (!stored) return 0;
+        const state = readStoredDocument(stored.doc)?.state;
+        if (!state) return 0;
+        trees = state.trees;
+      }
+      const treeIds = (Array.isArray(trees) ? trees : [])
+        .map(tree => tree && typeof tree.id === 'string' ? tree.id : '').filter(Boolean);
+      return repo.deleteForMissingTrees({ productId, subjectId, treeIds });
+    }
+  };
+}
+
+function jsonBody(request) {
+  if (!String(request?.headers?.['content-type'] || '').toLowerCase().startsWith('application/json')) {
+    throw new ApiError(415, 'unsupported_media_type', 'JSON 요청만 사용할 수 있어요.');
+  }
+  try { return JSON.parse(typeof request.body === 'string' ? request.body : String(request.body || '')); }
+  catch { throw new ApiError(400, 'invalid_json', '요청 형식을 읽을 수 없어요.'); }
+}
+
+// /api/v5/plays 만 맡는 핸들러. 다른 경로는 null 을 돌려 준다(my-news 핸들러와 같은 모양).
+export function createV5PlayHandler({ authenticate, service, productId, rateLimiter = null }) {
+  async function principal(request) {
+    try {
+      return parsePrincipal(await authenticate(request), productId);
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(503, 'auth_unavailable', '로그인 연결에 문제가 생겼어요.');
+    }
+  }
+  async function handle(request) {
+    const path = String(request?.path || '');
+    const method = request?.method || 'GET';
+    if (path !== '/api/v5/plays') return null;
+    const who = await principal(request);
+    if (method === 'POST') {
+      await rateRequest(rateLimiter, { productId, scope: 'v5PlaySave', subjectId: who.subjectId, ...REQUEST_RATE_LIMITS.v5PlaySave });
+      const { created, play } = await service.save({ subjectId: who.subjectId, body: jsonBody(request) });
+      return { status: created ? 201 : 200, body: { play }, headers: NO_STORE };
+    }
+    if (method === 'GET') {
+      await rateRequest(rateLimiter, { productId, scope: 'v5PlayRead', subjectId: who.subjectId, ...REQUEST_RATE_LIMITS.v5PlayRead });
+      const query = request?.query;
+      const { plays } = await service.list({
+        subjectId: who.subjectId,
+        treeId: query?.get?.('treeId') ?? null,
+        limit: query?.get?.('limit') ?? null
+      });
+      return { status: 200, body: { plays }, headers: NO_STORE };
+    }
+    throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+  }
+  return async (request) => {
+    try {
+      const mine = await handle(request);
+      if (mine) return mine;
+      return { status: 404, body: { error: { code: 'not_found', message: '요청을 찾을 수 없어요.' } }, headers: NO_STORE };
+    } catch (error) {
+      if (error instanceof ApiError) {
+        return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: retryAfterHeaders(NO_STORE, error) };
+      }
+      console.error('[lovetree-v5-play] request failed', { path: request?.path, method: request?.method });
+      return { status: 500, body: { error: { code: 'internal_error', message: '서버에서 처리하지 못했어요.' } }, headers: NO_STORE };
+    }
+  };
+}

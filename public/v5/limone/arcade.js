@@ -96,6 +96,8 @@ function finish(r,result,at=r.big??r.at){
  Store.setResult({kind:'play',name:g.title,skin:g.skin,characterId:LEMONS[g.characterId],moments:rows,
    play:{id:g.id,name:g.title,version:g.version,mode,turns:log.map(({at,choice,correct,note,label})=>({at,choice,correct,note,label})),score,result,big,custom:!!r.custom},
    dare:incoming?.key||'',versus:incoming?.play.result||''});
+ // #2884 ①: 로그인했으면 서버에도 판 요약을 남긴다(로그아웃이면 지금처럼 기기 저장만).
+ void Store.saveResult();
  if(incoming)account.dared(incoming.key,visitor()).catch(()=>{});
  shut();LT.swap('/result',{at,play:true,mute:!sound})
 }

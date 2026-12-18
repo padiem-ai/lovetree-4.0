@@ -17,6 +17,8 @@ import { createCommunityHandler, createCommunityService } from '../../server/com
 import { createMomentCommunityHandler, createMomentCommunityService } from '../../server/moment-community-service.js';
 import { createRateLimiter } from '../../server/rate-limit.js';
 import { handlerForPath } from '../../server/route-handler.mjs';
+import { createMemoryV5PlaysRepo } from '../../server/testing/memory-v5-play-repo.js';
+import { createV5PlayService, createV5PlayHandler } from '../../server/v5-play-service.js';
 
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
@@ -24,7 +26,10 @@ const V5_PAGES = /^\/v5\/(door|space|tree|new|result|room|mix|moments)\/?$/;
 
 export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null } = {}) {
   const repo = createMemoryWorkspaceRepo();
-  const service = createWorkspaceService({ repo, productId: PRODUCT });
+  // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
+  const playRepo = createMemoryV5PlaysRepo();
+  const playService = createV5PlayService({ repo: playRepo, workspaceRepo: repo, productId: PRODUCT });
+  const service = createWorkspaceService({ repo, productId: PRODUCT, onCommit: async ({ subjectId, doc }) => { await playService.afterWorkspaceCommit({ subjectId, doc }); } });
   const cookieOf = (req) => /(?:^|;\s*)lt5test=([\w-]+)/.exec(req.headers.cookie || '')?.[1] || '';
   const authenticate = async (request) => { const subjectId = cookieOf({ headers: request.headers || {} }); return subjectId ? { productId: PRODUCT, subjectId } : null; };
   const api = createApiHandler({ authenticate, service, productId: PRODUCT });
@@ -48,6 +53,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
   const shareHandler = createShareHandler({ authenticate, service: shareService, workspace: service, productId: PRODUCT, visitProxyTrusted: () => true, proxyProofTrusted: () => true });
   const communityHandler = createMomentCommunityHandler({ authenticate, service: momentService, productId: PRODUCT, fallback: createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT, rateLimiter }) });
+  const playHandler = createV5PlayHandler({ authenticate, service: playService, productId: PRODUCT, rateLimiter });
   const calls = [];
   const send = (res, status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }); res.end(body === undefined ? '' : JSON.stringify(body)); };
   const server = createServer(async (req, res) => {
@@ -83,7 +89,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       const file = V5_PAGES.test(path) || path === '/v5/' ? '/v5/index.html' : path.endsWith('/') ? path + 'index.html' : path;
@@ -111,5 +117,5 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     communityRepo.seedShares(seeded);
     return { shareId: id, treeId, subjectId };
   };
-  return { origin, calls, repo, workspace, shareRepo, visibilityRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
+  return { origin, calls, repo, playRepo, playService, workspace, shareRepo, visibilityRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }

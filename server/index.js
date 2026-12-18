@@ -15,6 +15,8 @@ import { createDiscoverListing } from './db/discover-postgres.js';
 import { createDiscoverProjectionRepo } from './db/discover-projection-postgres.js';
 import { createFollowRepo } from './db/follows-postgres.js';
 import { createPeopleProfileRepo } from './db/people-profiles-postgres.js';
+import { createV5PlaysRepo } from './db/v5-plays-postgres.js';
+import { createV5PlayService, createV5PlayHandler } from './v5-play-service.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
 import { createStageVoteRepo } from './db/stage-votes-postgres.js';
 import { createSameMomentRepo } from './db/same-moment-postgres.js';
@@ -185,8 +187,14 @@ void shareRepo.prunePreviews().catch(() => {});
 const requestLimitRetentionTimer = setInterval(() => {
   void rateLimitStore.prune().catch(() => {});
   void shareRepo.prunePreviews().catch(() => {});
+  // #2884 ①단계: 안 심은 놀이 기록(30일 지난 것)도 같은 주기로 정리한다.
+  void v5PlayService.prune().catch(() => {});
 }, 15 * 60 * 1000);
 requestLimitRetentionTimer.unref?.();
+// #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록(5 전용 표 lovetree_v5_plays). 안 심은 판 30일 정리·계정당 100개는 서비스가 맡는다.
+const v5PlaysRepo = createV5PlaysRepo(pool);
+const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID });
+void v5PlayService.prune().catch(() => {});
 const videoAutoTagsRepo = createVideoAutoTagsRepo(pool);
 // #2407 2단계: 날짜별 사용량 합계만 쌓는다(개인 단위 기록 없음). 세기 실패는 화면·기능에 영향을 주지 않는다.
 const usageDailyRepo = createUsageDailyRepo(pool);
@@ -240,10 +248,13 @@ const shareService = createShareService({
 const service = createWorkspaceService({
   repo,
   productId: LOVETREE_PRODUCT_ID,
-  onCommit: async ({ subjectId, changedTreeIds }) => {
+  onCommit: async ({ subjectId, doc, changedTreeIds }) => {
     // #2441: 트리·순간을 지운 저장 직후, 같은 요청 안에서 그 글의 번역 행을 바로 지운다(번역 표가 아직 없으면 조용히 건너뜀).
     try { await translationService.purgeDeletedWorkspaceSources({ subjectId }); }
     catch (error) { if (error?.code !== '42P01') console.error('[lovetree-translate] 삭제 뒤 번역 정리 실패'); }
+    // #2884 ①단계: 워크스페이스에서 사라진 트리에 붙은 5 놀이 기록을 지운다(표가 아직 없으면 조용히 건너뜀).
+    try { await v5PlayService.afterWorkspaceCommit({ subjectId, doc }); }
+    catch (error) { if (error?.code !== '42P01') console.error('[lovetree-v5-play] 트리 삭제 뒤 놀이 기록 정리 실패'); }
     return shareService.afterSave(subjectId, changedTreeIds);
   },
   onAccess: ({ subjectId }) => shareService.retryPendingVisibleSync(subjectId).catch(() => {}),
@@ -367,6 +378,10 @@ const communityHandler = createMyNewsHandler({
    productId: LOVETREE_PRODUCT_ID
   })
  })
+});
+// #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록 — 로그인한 본인 것만 읽고 쓴다(/api/v5/plays 하나).
+const v5PlayHandler = createV5PlayHandler({
+  authenticate: guardedAuthenticate, service: v5PlayService, productId: LOVETREE_PRODUCT_ID, rateLimiter
 });
 // 고객 의견 창구 (#540). 로그인·로그아웃 모두 받는다 — 그래서 인증 경계는 guardedAuthenticate를 그대로 쓰되,
 // 핸들러가 401을 '로그아웃'으로 받아들인다.
@@ -580,6 +595,7 @@ const handlers = {
   },
   // #2407 3단계: 검색 세기는 커뮤니티 핸들러의 onUsage 한곳에서 맡는다(래퍼 중복 계측 없음).
   community: (request) => communityHandler(request),
+  v5Play: (request) => v5PlayHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
   adminTier: (request) => adminTierHandler(request),
