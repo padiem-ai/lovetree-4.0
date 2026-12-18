@@ -2,7 +2,7 @@ import { listenOnSafePort } from './helpers/safe-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createOpsNotifier, audienceForRole, OPS_NOTIFY_KEY_HEADER, OPS_NOTIFY_USER_AGENT, OPS_SITE } from '../server/ops-notify.js';
+import { createOpsNotifier, shapeOpsEvent, audienceForRole, OPS_NOTIFY_KEY_HEADER, OPS_NOTIFY_USER_AGENT, OPS_SITE } from '../server/ops-notify.js';
 import { createFeedbackService } from '../server/feedback-service.js';
 import { createCommunityService } from '../server/community-service.js';
 import { createMemoryFeedbackRepo } from '../server/testing/memory-feedback-repo.js';
@@ -334,4 +334,61 @@ test('신고 저장 뒤 운영 알림: 나무 공유 신고는 rp- 번호로 보
     ['feedback_new', 'ai', 'rp-report-2', '[신고] 새 신고 1건']
   ]);
   assert.equal(JSON.stringify(sent).includes('신고 사유 본문'), false, '신고 사유는 보내지 않는다');
+});
+
+// #2845: DB 백업·되살리기 시험 실패 알림 — 받는 쪽 종류는 기존 feedback_new 그대로, 제목만 새로 둔다.
+test('#2845 백업·되살리기 실패는 기존 알림 종류(feedback_new)와 고정 제목으로 보낸다', () => {
+  assert.deepEqual(shapeOpsEvent('backup_failed'), { kind: 'feedback_new', title: '[운영] DB 일일 백업 실패' });
+  assert.deepEqual(shapeOpsEvent('restore_check_failed'), { kind: 'feedback_new', title: '[운영] DB 되살리기 시험 실패' });
+  const notify = createOpsNotifier({ env: ENV, fetchImpl: recordingFetch().fetchImpl, ...quiet });
+  assert.equal(notify.enabled, true);
+});
+
+test('#2845 tools/ops-notify.mjs: .env 의 같은 이름표로 기존 알림 문에 한 줄 보내고 키를 찍지 않는다', async () => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const tool = fileURLToPath(new URL('../tools/ops-notify.mjs', import.meta.url));
+  const recv = await receiver(202);
+  const dir = mkdtempSync(join(tmpdir(), 'lt-ops-notify-'));
+  const envPath = join(dir, '.env');
+  const CLI_KEY = 'fake-cli-key-do-not-print';
+  // 시험기의 로컬 수신 서버가 응답하려면 부모 이벤트 루프가 살아 있어야 한다 — 비동기로 띄운다.
+  const run = (args) => promisify(execFile)(process.execPath, [tool, ...args], { encoding: 'utf8' })
+    .then((out) => ({ status: 0, stdout: out.stdout, stderr: out.stderr }), (error) => ({ status: error.code ?? 1, stdout: error.stdout ?? '', stderr: error.stderr ?? '' }));
+  try {
+    writeFileSync(envPath, `LOVETREE_OPS_NOTIFY_URL=${recv.url}\nLOVETREE_OPS_NOTIFY_KEY=${CLI_KEY}\nLOVETREE_OPS_NOTIFY_REPORT_KIND=\n`);
+    const ok = await run(['--kind', 'backup_failed', '--source-id', 'daily-backup-20261218T190000Z', '--env', envPath]);
+    assert.equal(ok.status, 0);
+    assert.match(ok.stdout, /LOVETREE_OPS_NOTIFY=sent/);
+    assert.equal(`${ok.stdout}${ok.stderr}`.includes(CLI_KEY), false, '키 값을 출력하지 않는다');
+    assert.equal(recv.seen.length, 1);
+    assert.equal(recv.seen[0].headers[OPS_NOTIFY_KEY_HEADER.toLowerCase()], CLI_KEY);
+    assert.equal(recv.seen[0].headers['user-agent'], OPS_NOTIFY_USER_AGENT);
+    assert.deepEqual(JSON.parse(recv.seen[0].body), {
+      site: OPS_SITE, kind: 'feedback_new', audience: 'real', title: '[운영] DB 일일 백업 실패', source_id: 'daily-backup-20261218T190000Z'
+    });
+
+    // 키가 비면 보내지 않고 조용히 끝난다(같은 .env 이름표를 쓴다).
+    writeFileSync(envPath, `LOVETREE_OPS_NOTIFY_URL=${recv.url}\nLOVETREE_OPS_NOTIFY_KEY=\n`);
+    const skipped = await run(['--kind', 'restore_check_failed', '--source-id', 'restore-check-20261201T194000Z', '--env', envPath]);
+    assert.equal(skipped.status, 0);
+    assert.match(skipped.stdout, /LOVETREE_OPS_NOTIFY=skipped/);
+    assert.equal(recv.seen.length, 1);
+
+    // .env 가 없어도 스크립트를 막지 않는다(보내지 못함만 남긴다).
+    const missing = await run(['--kind', 'restore_check_failed', '--source-id', 'restore-check-20261201T194000Z', '--env', join(dir, 'nope.env')]);
+    assert.equal(missing.status, 0);
+    assert.match(missing.stdout, /LOVETREE_OPS_NOTIFY=skipped reason=env_unreadable/);
+
+    // 잘못된 인자는 2.
+    const bad = await run(['--kind', 'backup_failed', '--source-id', 'bad id', '--env', envPath]);
+    assert.equal(bad.status, 2);
+  } finally {
+    await recv.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
