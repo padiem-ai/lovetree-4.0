@@ -16,6 +16,7 @@ import { createShareHandler, createShareService } from '../server/share-service.
 import { createCommunityHandler, createCommunityService } from '../server/community-service.js';
 import { ROLE_TESTER } from '../server/admin-roles.js';
 import { ApiError } from '../server/errors.js';
+import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
 
 const PRODUCT = 'lovetree-test', CLOCK = '2026-11-01T00:00:00.000Z';
 const MEDIA = 'https://front.test/api/media/123e4567-e89b-42d3-a456-426614174000.jpg';
@@ -29,7 +30,7 @@ function treeWithMoments(count, { url = '' } = {}) {
   return tree;
 }
 
-async function setup({ roles = {}, stageIndex = null, handleRepo = null } = {}) {
+async function setup({ roles = {}, stageIndex = null, handleRepo = null, rateLimiter = null } = {}) {
   const workspaceRepo = createMemoryWorkspaceRepo();
   const shareRepo = createMemoryShareRepo();
   const visibilityRepo = createMemoryTreeVisibilityRepo();
@@ -44,7 +45,7 @@ async function setup({ roles = {}, stageIndex = null, handleRepo = null } = {}) 
   const pendingShowSync = createMemoryShareShowPendingRepo();
   const shareService = createShareService({
     shareRepo, workspaceRepo, visibilityRepo, discoverRepo, stageIndex, pendingShowSync, productId: PRODUCT,
-    makeId: () => String(++n).padStart(24, 'a')
+    makeId: () => String(++n).padStart(24, 'a'), rateLimiter
   });
   const workspace = createWorkspaceService({
     repo: workspaceRepo, productId: PRODUCT,
@@ -618,4 +619,52 @@ test('#1549 트리 소개 쓰기 경로: 미로그인 PUT 401, 잘못된 값 400
   const malformed = await h.request(h.shareHandle, 'PUT', path, { discover: 'yes' }, 'alice');
   assert.equal(malformed.status, 400);
   assert.equal(malformed.body.error.code, 'discover_invalid');
+});
+
+test('보안 점검 2026-12-18: 트리 공개·소개·공유 소개·취소 쓰기에 계정별 한도를 건다', async () => {
+  let at = Date.parse(CLOCK);
+  const limiter = createRateLimiter({ now: () => at });
+  const h = await setup({ rateLimiter: limiter });
+  const limit = REQUEST_RATE_LIMITS.selfWrite.account[0].limit;
+  const prepare = async (who, key) => {
+    const tree = treeWithMoments(3);
+    await h.workspace.write(principal(who), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'sec-low-' + key });
+    const share = await h.shareRepo.create({ productId: PRODUCT, subjectId: who, shareId: ('low' + key).padEnd(24, 's'), treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' });
+    return { tree, share };
+  };
+  const alice = await prepare('alice', 'alice');
+  const bob = await prepare('bob', 'bob');
+  await h.waitForShowSync();
+  const routes = [
+    ['PUT visibility', who => ['PUT', `/api/trees/${who.tree.id}/visibility`, { visibility: 'private' }]],
+    ['PUT discover', who => ['PUT', `/api/trees/${who.tree.id}/discover`, { discover: true }]],
+    ['PUT discovery', who => ['PUT', `/api/shares/${who.share.shareId}/discovery`, {}]],
+    ['DELETE discovery', who => ['DELETE', `/api/shares/${who.share.shareId}/discovery`, null]]
+  ];
+  for (const [name, route] of routes) {
+    at += 61_000;
+    const [method, path, body] = route(alice);
+    for (let i = 0; i < limit; i += 1) {
+      const res = await h.request(h.shareHandle, method, path, body, 'alice');
+      assert.equal(res.status, 200, `${name} ${i}`);
+    }
+    const blocked = await h.request(h.shareHandle, method, path, body, 'alice');
+    assert.equal(blocked.status, 429, `${name} 429`);
+    assert.equal(blocked.body.error.code, 'rate_limited');
+    assert.ok(Number(blocked.headers['retry-after']) >= 1, `${name} retry-after`);
+    const [otherMethod, otherPath, otherBody] = route(bob);
+    assert.equal((await h.request(h.shareHandle, otherMethod, otherPath, otherBody, 'bob')).status, 200, `${name}: 다른 계정은 섞이지 않는다`);
+  }
+  at += 61_000;
+  for (let i = 0; i < limit; i += 1) {
+    const share = await h.shareRepo.create({ productId: PRODUCT, subjectId: 'alice', shareId: ('revoke' + i).padEnd(24, 'r'), treeId: alice.tree.id, entryMomentId: alice.tree.moments[0].id, view: 'book' });
+    assert.equal((await h.request(h.shareHandle, 'DELETE', `/api/shares/${share.shareId}`, null, 'alice')).status, 200, `revoke ${i}`);
+  }
+  const extra = await h.shareRepo.create({ productId: PRODUCT, subjectId: 'alice', shareId: 'revoke-limit-extra'.padEnd(24, 'r'), treeId: alice.tree.id, entryMomentId: alice.tree.moments[0].id, view: 'book' });
+  const blockedRevoke = await h.request(h.shareHandle, 'DELETE', `/api/shares/${extra.shareId}`, null, 'alice');
+  assert.equal(blockedRevoke.status, 429);
+  assert.equal(blockedRevoke.body.error.code, 'rate_limited');
+  assert.ok(Number(blockedRevoke.headers['retry-after']) >= 1);
+  const bobShare = await h.shareRepo.create({ productId: PRODUCT, subjectId: 'bob', shareId: 'revoke-bob-own-share'.padEnd(24, 'r'), treeId: bob.tree.id, entryMomentId: bob.tree.moments[0].id, view: 'book' });
+  assert.equal((await h.request(h.shareHandle, 'DELETE', `/api/shares/${bobShare.shareId}`, null, 'bob')).status, 200, '다른 계정은 섞이지 않는다');
 });

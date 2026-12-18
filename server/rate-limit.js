@@ -47,6 +47,23 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   // 스카우트 초안(태그 제안) — AI 창구를 부른다(계정당 분당 10).
   scoutDraft: Object.freeze({
     account: Object.freeze([{limit:10,windowMs:60_000}])
+  }),
+  // 보안 점검 2026-12-18: 본인 것만 바꾸는 쓰기 — 화면에서 몇 번 누르기는 넉넉히 지나간다.
+  selfWrite: Object.freeze({
+    account: Object.freeze([{limit:30,windowMs:10_000},{limit:120,windowMs:60_000}])
+  }),
+  // 공개 읽기 — 화면 한 번에 몇 개씩 부르고 둘러보기를 넘겨도 넉넉히 지나간다(계정·아이피 각각).
+  publicRead: Object.freeze({
+    account: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}]),
+    ip: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}])
+  }),
+  // 도우미 상태 읽기 — 화면·판을 열 때 한 번씩 부른다(계정당 분당 60).
+  aiAssistStatus: Object.freeze({
+    account: Object.freeze([{limit:60,windowMs:60_000}])
+  }),
+  // 게시판 덧붙임 붙이기·고치기·지우기 — 기존 붙이기 한도와 같은 창(계정당 10분 20).
+  boardFollowup: Object.freeze({
+    account: Object.freeze([{limit:20,windowMs:10*60_000}])
   })
 });
 

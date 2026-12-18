@@ -5,6 +5,7 @@ import { parseNoticeArgs } from '../scripts/notice.mjs';
 import { ACCOUNT_USER_TABLES } from '../server/db/account-postgres.js';
 import { createNoticeRepo } from '../server/db/notice-postgres.js';
 import { createMemoryAccountRepo } from '../server/testing/memory-account-repo.js';
+import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
 
 const NOW = '2026-11-30T00:00:00.000Z';
 const PAST = '2026-11-01T00:00:00.000Z';
@@ -90,12 +91,13 @@ function makeService(repo, overrides = {}) {
   });
 }
 
-function makeHandler(service, subjectId, adminRole = null, repo = null) {
+function makeHandler(service, subjectId, adminRole = null, repo = null, rateLimiter = null) {
   return createNoticeHandler({
     authenticate: async () => subjectId ? { productId: 'p', subjectId } : (() => { throw Object.assign(new Error('로그인'), { status: 401 }); })(),
     service,
     productId: 'p',
-    admin: { roleFor: async () => adminRole }
+    admin: { roleFor: async () => adminRole },
+    rateLimiter
   });
 }
 
@@ -320,4 +322,27 @@ test('#1917 47번: 공지 고치기에 모르는 칸이 오면 400 으로 알리
   assert.equal(normal.body.linkPath, '/updates');
   assert.equal(normal.body.startsAt, '2026-12-05T00:00:00.000Z');
   assert.equal(normal.body.endsAt, '2026-12-31T00:00:00.000Z');
+});
+
+// 보안 점검 2026-12-18: 공지 확인 표시(seen·dismiss·click) 쓰기에 계정별 한도를 건다.
+test('보안 점검 2026-12-18: 공지 확인 표시 쓰기에 계정별 한도를 걸고 다른 계정과 섞지 않는다', async () => {
+  let at = Date.parse(NOW);
+  const limiter = createRateLimiter({now: () => at});
+  const service = makeService(makeRepo([baseNotice({id: 'n1'})]));
+  const member = makeHandler(service, 's1', null, null, limiter);
+  const other = makeHandler(service, 's2', null, null, limiter);
+  const limit = REQUEST_RATE_LIMITS.selfWrite.account[0].limit;
+  for (const action of ['seen', 'dismiss', 'click']) {
+    at += 61_000;
+    const request = () => ({method: 'POST', path: `/api/notices/n1/${action}`, query: new URLSearchParams(), headers: {}});
+    for (let i = 0; i < limit; i += 1) {
+      const res = await member(request());
+      assert.equal(res.status, 200, `${action} ${i}`);
+    }
+    const blocked = await member(request());
+    assert.equal(blocked.status, 429, `${action} 429`);
+    assert.equal(blocked.body.error.code, 'rate_limited');
+    assert.ok(Number(blocked.headers['retry-after']) >= 1, `${action} retry-after`);
+    assert.equal((await other(request())).status, 200, '다른 계정은 섞이지 않는다');
+  }
 });

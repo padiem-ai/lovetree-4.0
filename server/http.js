@@ -6,7 +6,7 @@ import { ROLE_ADMIN } from './admin-roles.js';
 import { parsePrincipal } from './principal.js';
 import { OPS_INGEST_PATH } from './proxy-proof.js';
 import { SERVER_REQUEST_TIMEOUT_MS, SERVER_MEDIA_TIMEOUT_MS, SERVER_ASSIST_TIMEOUT_MS, SERVER_ASSIST_JSON_TIMEOUT_MS } from './request-timeouts.js';
-import { retryAfterHeaders, trustedClientIp } from './rate-limit.js';
+import { rateRequest, REQUEST_RATE_LIMITS, retryAfterHeaders, trustedClientIp } from './rate-limit.js';
 
 export const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024;
 // #1870: 작업공간 문서만 따로 큰 한도를 쓴다. 허용 범위 최대 계정(트리 50 × 순간 300,
@@ -117,7 +117,7 @@ export function createAfterResponseQueue({
   };
 }
 
-export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, getAdminStats = null, adminUsage = null, getAdminUsage = null, account = null, handleService = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, workspaceMaxBodyBytes = WORKSPACE_MAX_BODY_BYTES, proxyProofTrusted = () => false, usageCounter = null }) {
+export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, getAdminStats = null, adminUsage = null, getAdminUsage = null, account = null, handleService = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, workspaceMaxBodyBytes = WORKSPACE_MAX_BODY_BYTES, proxyProofTrusted = () => false, usageCounter = null, rateLimiter = null }) {
   // #2407: 통계 서비스는 클라이언트 선언 뒤에 생기므로 핸들러 생성 시점에는 없을 수 있다 — 필요할 때 게터로 읽는다.
   const currentAdminStats = () => (typeof getAdminStats === 'function' ? (getAdminStats() ?? adminStats) : adminStats);
   const currentAdminUsage = () => (typeof getAdminUsage === 'function' ? (getAdminUsage() ?? adminUsage) : adminUsage);
@@ -276,6 +276,7 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
     // #2407 2단계: 화면 열기 묶음 받기. 실패해도 화면 흐름에 영향이 없도록 세기만 하고 마친다.
     if (path === '/api/usage/views') {
       if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      await rateRequest(rateLimiter, { productId, scope: 'self-write', subjectId: principal.subjectId, ...REQUEST_RATE_LIMITS.selfWrite });
       if (!usageCounter) throw new ApiError(503, 'usage_unavailable', '사용량을 아직 세지 않아요.');
       let payload;
       try { payload = JSON.parse(text); } catch { throw new ApiError(400, 'invalid_json', '요청 형식을 읽을 수 없어요.'); }

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { ROLE_ADMIN } from './admin-roles.js';
+import { rateRequest, REQUEST_RATE_LIMITS, retryAfterHeaders } from './rate-limit.js';
 
 const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
 const KINDS = new Set(['service','maintenance','terms','account','feature','guide']);
@@ -278,7 +279,7 @@ export function createNoticeService({ repo, productId, admin = null, createdAtFo
   };
 }
 
-export function createNoticeHandler({ authenticate, service, productId, admin = null, fallback = null }) {
+export function createNoticeHandler({ authenticate, service, productId, admin = null, fallback = null, rateLimiter = null }) {
   async function principal(request) {
     try { return parsePrincipal(await authenticate(request), productId); }
     catch (error) {
@@ -317,7 +318,9 @@ export function createNoticeHandler({ authenticate, service, productId, admin = 
     if (receipt) {
       if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const field = { seen: 'seen_at', dismiss: 'dismissed_at', click: 'clicked_at' }[receipt[2]];
-      return { status: 200, body: await service.mark(await principal(request), receipt[1], field), headers: NO_STORE };
+      const who = await principal(request);
+      await rateRequest(rateLimiter, { productId, scope: 'self-write', subjectId: who.subjectId, ...REQUEST_RATE_LIMITS.selfWrite });
+      return { status: 200, body: await service.mark(who, receipt[1], field), headers: NO_STORE };
     }
     if (path === '/api/admin/notices') {
       if (method === 'GET') return { status: 200, body: await service.adminList(await requireAdmin(request)), headers: NO_STORE };
@@ -351,7 +354,7 @@ export function createNoticeHandler({ authenticate, service, productId, admin = 
       if (response) return response;
       return fallback ? await fallback(request) : { status: 404, body: { error: { code: 'not_found', message: '요청을 찾을 수 없어요.' } }, headers: NO_STORE };
     } catch (error) {
-      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: NO_STORE };
+      if (error instanceof ApiError) return { status: error.status, body: { error: { code: error.code, message: error.message, ...(error.details || {}) } }, headers: error.code === 'rate_limited' ? retryAfterHeaders(NO_STORE, error) : NO_STORE };
       console.error('[lovetree-notices] request failed', { path: request?.path, method: request?.method });
       return { status: 500, body: { error: { code: 'internal_error', message: '서버에서 처리하지 못했어요.' } }, headers: NO_STORE };
     }

@@ -5,7 +5,7 @@ import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
 import { subjectHash } from './account-service.js';
 import { B14_USER_TIER_FIELD, createUserTierSupport, rejectsUserTier } from './b14-user-tier.js';
-import { retryAfterHeaders } from './rate-limit.js';
+import { rateRequest, REQUEST_RATE_LIMITS, retryAfterHeaders } from './rate-limit.js';
 import { genericAssistEndpoint } from './ai-assist-json-generic.js';
 import { buildGenericAskBody, envelopeToGenericSse, genericAskStream, ASK_ENVELOPE_MAX_BYTES } from './ai-assist-ask-generic.js';
 
@@ -494,6 +494,7 @@ export function createAiAssistHandler({
       const path = String(req?.path ?? '');
       if (path === ASSIST_STATUS_PATH) {
         if ((req?.method ?? 'GET') !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+        await rateRequest(rateLimiter, { productId, scope: 'ai-assist-status', subjectId: principal.subjectId, ...REQUEST_RATE_LIMITS.aiAssistStatus });
         return statusResponse;
       }
       const ask = path === ASSIST_ASK_PATH;
