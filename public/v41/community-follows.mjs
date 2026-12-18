@@ -57,25 +57,26 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin}){
     record.count=publicTrees.owner.treeCount;
    }
    if(record.count===undefined||signedIn&&!own?.ok)return;
-   if(record.count<=0||publicOwnerHandle(own)===handle){record.resolved=true;return;}
+   // #2904: 공개 트리가 없는 사람의 기본 프로필에서만 맞팔로우를 받는다(allowNoTrees — 서버가 팔로우로 이어진 사람에게만 그 응답을 준다).
+   if(record.count<=0&&!record.allowNoTrees||publicOwnerHandle(own)===handle){record.resolved=true;return;}
    const status=signedIn?await api.isFollowing(handle):{ok:true,following:false};
    if(records.get(handle)!==record||!status.ok||typeof status.following!=='boolean')return;
    record.following=status.following;
    record.eligible=true;record.resolved=true;
   }).finally(()=>{record.reading=false;if(records.get(handle)===record)paint(record);});
  }
- function bind(button,handle,{treeCount,label,followingLabel,confirmUnfollow=false,notice}){
+ function bind(button,handle,{treeCount,label,followingLabel,confirmUnfollow=false,notice,allowNoTrees=false}){
   refreshViewer();
   detach(button);
   if(!handle)return;
   let record=records.get(handle);
   if(!record){
-   record={handle,buttons:new Set(),count:treeCount,eligible:false,following:null,resolved:false,pending:false,reading:false};
+   record={handle,buttons:new Set(),count:treeCount,eligible:false,following:null,resolved:false,pending:false,reading:false,allowNoTrees};
    records.set(handle,record);
   }else if(treeCount!==undefined&&record.count!==treeCount){
-   record.count=treeCount;record.resolved=false;
+   record.count=treeCount;record.resolved=false;record.allowNoTrees=allowNoTrees;
    if(treeCount<=0)record.eligible=false;
-  }
+  }else if(treeCount===undefined)record.allowNoTrees=allowNoTrees;
   record.buttons.add(button);
   bindings.set(button,{record,label,followingLabel});
   button.onclick=async()=>{

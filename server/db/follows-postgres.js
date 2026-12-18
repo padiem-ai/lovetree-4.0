@@ -18,7 +18,7 @@ export async function lockFollowPair(client,{productId,first,second}){
 export function createFollowRepo(pool){
  if(!pool||typeof pool.query!=='function'||typeof pool.connect!=='function')throw new Error('PostgreSQL pool is required');
  return {
-  async follow({productId,followerSubjectId,followeeSubjectId,unlimited=false}){
+  async follow({productId,followerSubjectId,followeeSubjectId,unlimited=false,followBack=false}){
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
@@ -37,13 +37,14 @@ export function createFollowRepo(pool){
     if(!unlimited&&Number(count.rows[0]?.n||0)>=FOLLOW_LIMIT){await client.query('COMMIT');return {limitReached:true};}
     if(!unlimited&&Number(count.rows[0]?.recent||0)>=FOLLOW_DAILY_LIMIT){await client.query('COMMIT');return {dailyLimitReached:true};}
     // Recheck public status in the write transaction, not just in the service preflight.
+    // #2904: 맞팔로우(상대가 _먼저_ 나를 따름)는 공개 트리가 없어도 이어진다 — 그때는 공개 트리 조건을 걸지 않는다.
     const inserted=await client.query(`INSERT INTO lovetree_community_follows
       (product_id,follower_subject_id,followee_subject_id)
-      SELECT $1,$2,$3 WHERE EXISTS (
+      SELECT $1,$2,$3 ${followBack?'':`WHERE EXISTS (
        SELECT 1 FROM lovetree_shares s
        WHERE s.product_id=$1 AND s.subject_id=$3 AND ${discoverShareCandidateSql}
          AND ${discoverOptInSql()} AND ${publicUnhiddenTreeSql}
-      ) ON CONFLICT DO NOTHING RETURNING created_at`,[productId,followerSubjectId,followeeSubjectId]);
+      )`} ON CONFLICT DO NOTHING RETURNING created_at`,[productId,followerSubjectId,followeeSubjectId]);
     await client.query('COMMIT');
     return inserted.rows[0]?{createdAt:iso(inserted.rows[0].created_at)}:{unavailable:true};
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}

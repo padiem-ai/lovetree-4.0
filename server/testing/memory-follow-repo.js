@@ -31,7 +31,7 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
 
   return {
     seed,
-    follow({ productId, followerSubjectId, followeeSubjectId, unlimited = false }) {
+    follow({ productId, followerSubjectId, followeeSubjectId, unlimited = false, followBack = false }) {
       return write(async () => {
         if (await blocked(productId, followerSubjectId, followeeSubjectId)) return { blocked: true };
         const rows = rowsFor(productId, followerSubjectId);
@@ -46,7 +46,8 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
         }
         const shares = await communityRepo.listDiscoverable({ productId, ownerSubjectId: followeeSubjectId, limit: 1 });
         if (await blocked(productId, followerSubjectId, followeeSubjectId)) return { blocked: true };
-        if (shares.length === 0) return { unavailable: true };
+        // #2904: 상대가 먼저 나를 따랐으면(맞팔로우) 공개 트리가 없어도 이어진다.
+        if (shares.length === 0 && !followBack) return { unavailable: true };
         const createdAt = now();
         seed({ productId, followerSubjectId, followeeSubjectId, createdAt });
         return { createdAt };

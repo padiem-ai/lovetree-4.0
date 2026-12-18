@@ -168,14 +168,17 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
  }
  function paintPerson({person,trees,moments,momentsCursor}){
   const handle=person.handle;
+  // #2904: 공개 트리가 없어도 이 사람 자체는 있다 — '공개 트리 0개' 같은 빈 숫자 대신 안내 한 칸을 둔다.
+  const empty=Array.isArray(trees)&&trees.length===0;
   const head=el('header','person-head');
   const avatar=el('span','person-avatar',handle.slice(0,1));avatar.setAttribute('aria-hidden','true');
   const names=el('div','person-names');
   if(person.aiTester===true)names.append(el('span','person-ai',t('person.aiMember')));
   const title=el('h1','person-handle','@'+handle);title.id='person-title';title.tabIndex=-1;
   const summary=el('p','person-summary');
-  personFacts(person).forEach((text,index)=>{if(index)summary.append(' · ');summary.append(el('span','person-fact',text));});
-  names.append(title,summary);
+  const facts=empty?[]:personFacts(person);
+  facts.forEach((text,index)=>{if(index)summary.append(' · ');summary.append(el('span','person-fact',text));});
+  names.append(title,...(facts.length?[summary]:[]));
   // #2824 D: 주인이 쓴 한마디가 있으면 그것을, 없으면 지금처럼 공개 트리 주제로 만든 소개 줄을 둔다.
   const bio=personBio(person);
   const introText=bio||personIntro(trees);
@@ -189,7 +192,7 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   visit.title=t('person.visitHint');
   const notice=el('p','person-notice');notice.setAttribute('role','status');
   copy.onclick=()=>{void copyAddress(handle,notice);};
-  actions.append(follow,copy,visit);
+  actions.append(follow,copy,...(empty?[]:[visit]));
   act.append(actions,notice);
   head.append(avatar,names,act);
 
@@ -248,9 +251,11 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   };
   momentSection.append(momentTitle,momentList,more,moreNotice);
 
-  paint(head,...(repSection?[repSection]:[]),...(others.length?[treeSection]:[]),...(seen.size?[momentSection]:[]));
+  // #2904: '아직 공개한 트리가 없어요' — 팔로우로 이어진 사람에게는 프로필과 함께 이 한 칸을 보여 준다.
+  const emptySection=empty?(()=>{const section=el('section','person-section person-empty');section.setAttribute('aria-labelledby','person-empty-title');const heading=el('h2','person-section-title',t('person.emptyTitle'));heading.id='person-empty-title';section.append(heading,el('p','person-empty-note',t('person.emptyNote')));return section;})():null;
+  paint(head,...(repSection?[repSection]:[]),...(others.length?[treeSection]:[]),...(seen.size?[momentSection]:[]),...(emptySection?[emptySection]:[]));
   followButton=follow;
-  follows()?.bind(follow,handle,{treeCount:Number(person.treeCount)||0,label:t('person.follow'),followingLabel:t('person.following'),confirmUnfollow:true,notice});
+  follows()?.bind(follow,handle,{treeCount:Number(person.treeCount)||0,label:t('person.follow'),followingLabel:t('person.following'),confirmUnfollow:true,notice,allowNoTrees:empty});
  }
  async function load(handle){
   const my=++token;
@@ -259,7 +264,7 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   paintLoading();
   const answer=await api.person(handle);
   if(my!==token||!dialog.open)return;
-  const ok=answer?.ok&&answer.person&&typeof answer.person.handle==='string'&&Array.isArray(answer.trees)&&answer.trees.length>0;
+  const ok=answer?.ok&&answer.person&&typeof answer.person.handle==='string'&&Array.isArray(answer.trees);
   if(ok)paintPerson({person:answer.person,trees:answer.trees,moments:Array.isArray(answer.moments)?answer.moments:[],momentsCursor:answer.momentsCursor});
   else if(answer?.ok||answer?.status===404)paintMissing();
   else paintError(handle);

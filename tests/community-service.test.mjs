@@ -1749,6 +1749,73 @@ test('#2504 사람 페이지 순간 모두 보기: 공개 순간만 쪽으로 �
  }});
 
 
+// #2904: 새 팔로워 줄에서 온 사람에게 공개 트리가 없어도 기본 프로필(아이디·공개 한마디)을 보여 준다.
+// 팔로우로 이어진 사이일 때만이고, 없는 아이디·차단·시험 계정은 지금처럼 같은 404다.
+test('#2904 공개 트리가 없는 사람: 팔로우로 이어진 사이에만 기본 프로필을 주고, 맞팔로우를 받는다',async()=>{
+ const fanId='internal-fan-2904',quietId='internal-quiet-2904',strangerId='internal-stranger-2904',testerId='internal-tester-2904';
+ const handles={[fanId]:'new_fan',[quietId]:'quiet_fan2904',[strangerId]:'stranger_fan',[testerId]:'tester_fan2904'};
+ const handleRepo={
+  subjectForHandle:async({handle})=>Object.keys(handles).find(id=>handles[id]===handle)||null,
+  handlesFor:async({subjectIds})=>new Map(subjectIds.filter(id=>handles[id]).map(id=>[id,{handle:handles[id],email:'fan-2904@example.com'}]))
+ };
+ const many=(title,count,prefix)=>({title,moments:Array.from({length:count},(_,i)=>({title:prefix+' '+String(i+1).padStart(2,'0'),url:'',date:'2026-09-'+String(i+1).padStart(2,'0'),keywords:[]}))});
+ const d=await tagSetup({
+  accounts:[
+   {subject:'me-2904',trees:[many('내 공개 트리',4,'내-순간')]},
+   {subject:fanId,trees:[many('팬의 비공개 트리',4,'팬-비공개-순간')]},
+   {subject:quietId,trees:[many('조용한 비공개',4,'조용한-비공개')]},
+   {subject:strangerId,trees:[many('남의 비공개',4,'남-비공개')]},
+   {subject:testerId,trees:[many('시험 계정 트리',4,'시험-순간')]}
+  ],
+  isPrivateTree:(p,s)=>s===fanId||s===quietId||s===strangerId,
+  testerSubjects:[testerId],
+  handleRepo,withFollows:true
+ });
+ const read=async(handle,account)=>{const answer=await call(d.handle,'GET','/api/public/people/'+handle,{account});return answer;};
+ const follow=(account,handle)=>call(d.handle,'PUT','/api/community/follows/'+handle,{account});
+ const missingBody=(await read('missing_fan2904','me-2904')).body;
+ // 팔로우로 이어지기 전에는 계정이 있어도 없는 페이지다(계정 존재를 드러내지 않는다).
+ for(const [handle,account] of [['new_fan',undefined],['new_fan','me-2904'],['quiet_fan2904','me-2904'],['stranger_fan','me-2904']]){
+  const answer=await read(handle,account);
+  assert.deepEqual({status:answer.status,body:answer.body},{status:404,body:missingBody},handle+' '+(account||'guest'));
+ }
+ // 상대가 먼저 나를 팔로우하면(새 팔로워 줄에서 온 경우) 내가 그 사람 프로필을 본다.
+ await d.followRepo.seed({productId:PRODUCT,followerSubjectId:fanId,followeeSubjectId:'me-2904'});
+ const mine=await read('new_fan','me-2904');
+ assert.equal(mine.status,200);
+ assert.match(mine.headers['cache-control'],/no-store/);
+ assert.deepEqual(Object.keys(mine.body),['person','trees','moments']);
+ assert.deepEqual(mine.body.trees,[]);
+ assert.deepEqual(mine.body.moments,[]);
+ assert.deepEqual(mine.body.person,{handle:'new_fan',treeCount:0,lastMomentDate:'',momentCount:0,bio:null,representativeShareId:null});
+ // 공개 값만 나간다 — 내부 id·비공개 트리 이름·순간 이름·이메일·메모가 없다.
+ const text=JSON.stringify(mine.body);
+ for(const value of [fanId,'internal-fan-2904','팬의 비공개 트리','팬-비공개-순간','fan-2904@example.com','"note"','"subjectId"','"email"'])
+  assert.ok(!text.includes(value),value+' 는 기본 프로필 응답에 없어야 한다');
+ // 맞팔로우: 공개 트리가 없어도 팔로우가 서고, 목록·되묻기에 그대로 보인다.
+ const back=await follow('me-2904','new_fan');
+ assert.equal(back.status,200);
+ assert.deepEqual(Object.keys(back.body).sort(),['createdAt','following']);
+ assert.equal(back.body.following,true);
+ assert.equal((await call(d.handle,'GET','/api/community/follows/new_fan',{account:'me-2904'})).body.following,true);
+ assert.deepEqual((await call(d.handle,'GET','/api/community/me/follows',{account:'me-2904'})).body.items.map(row=>row.handle),['new_fan']);
+ // 그 뒤로는 내가 팔로우한 사이로도 기본 프로필을 계속 본다.
+ assert.equal((await read('new_fan','me-2904')).status,200);
+ // 팔로우가 없어지면 다시 없는 페이지다(관계가 보이는 근거의 전부다).
+ const other=await call(d.handle,'GET','/api/public/people/new_fan',{account:'someone-else-2904'});
+ assert.deepEqual(other.body,missingBody);
+ // 차단은 팔로우와 함께 사라지고 프로필도 없는 페이지다.
+ await d.communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:fanId,blockedSubjectId:'me-2904'});
+ assert.deepEqual((await read('new_fan','me-2904')).body,missingBody,'차단 뒤에는 기본 프로필도 404');
+ // 팔로우가 없으면(내가 팔로우한 사이가 아니면) 계정이 있어도 없는 페이지다.
+ assert.deepEqual((await read('quiet_fan2904','me-2904')).body,missingBody);
+ // 시험 계정(공개 목록에서 빼는 역할)은 팔로우로 이어져도 개인 페이지를 열지 않는다.
+ await d.followRepo.seed({productId:PRODUCT,followerSubjectId:testerId,followeeSubjectId:'me-2904'});
+ assert.deepEqual((await read('tester_fan2904','me-2904')).body,missingBody);
+ // 로그아웃은 어떤 경우에도 기본 프로필을 받지 않는다.
+ assert.deepEqual((await read('new_fan')).body,missingBody);
+});
+
 test('#1443 2단계 방문: 사람 아이디의 공개 트리를 좁게 읽고 주인 테마·차단·방문 수 계약을 고정한다',async()=>{
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  const tree=sampleTree();

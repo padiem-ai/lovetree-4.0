@@ -30,6 +30,9 @@ body.person-screen #stage>iframe,body.person-screen #empty{display:none}
 #person-page .person-section{margin:28px 0 0;padding:0;border-top:0}
 #person-page .person-section-title{display:flex;align-items:baseline;gap:8px;margin:0 0 14px;font-size:18px;font-weight:600;letter-spacing:-.02em;color:var(--lt-role-text-strong)}
 #person-page .person-section-count{font-size:14px;font-weight:400;color:var(--lt-role-text-muted)}
+/* #2904: 공개 트리가 없는 사람의 기본 프로필 — 아이디·한마디 아래에 두는 안내 한 칸. */
+#person-page .person-empty{margin-top:24px}
+#person-page .person-empty-note{margin:0;font-size:14px;line-height:1.7;color:var(--lt-role-text-muted)}
 #person-page :is(.person-tree-list,.person-moment-list){list-style:none;margin:0;padding:0;display:grid;min-width:0}
 /* #2504 C안: 공개 트리 카드 줄은 1440에서 4열, 휴대폰에서는 옆으로 밀어 본다. */
 #person-page .person-tree-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}

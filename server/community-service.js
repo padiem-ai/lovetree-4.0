@@ -550,11 +550,14 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
    // The same discoverability and role checks used by the public tree explorer.
    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId:subjectId,ownerSubjectId:followeeSubjectId,limit:1});
-   if(!shares.length||await hiddenOwnerLookup()(followeeSubjectId))
+   // #2904: 이 사람이 먼저 나를 팔로우했으면(맞팔로우) 공개 트리가 없어도 팔로우를 받는다 — 새 팔로워 줄에서 온 사람과 이어질 수 있게.
+   // 반대 방향이 없으면 지금처럼 공개 트리가 있는 사람만 따른다.
+   const followBack=!shares.length&&await followRepo.isFollowing({productId,followerSubjectId:followeeSubjectId,followeeSubjectId:subjectId}).catch(()=>false);
+   if((!shares.length&&!followBack)||await hiddenOwnerLookup()(followeeSubjectId))
     throw new ApiError(404,'follow_target_not_public','둘러볼 수 있는 공개 트리가 없어요.');
    // #2528: 팔로우 수 한도는 무제한 회원(관리자·AI 고객·베타 표시)을 건너뛴다. 쓰기 속도 제한(rate)은 모두에게 그대로다.
    const open=unlimited?await unlimited.isUnlimited(subjectId).catch(()=>false):false;
-   const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId,unlimited:open});
+   const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId,unlimited:open,followBack});
    if(result.blocked)throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
    if(result.limitReached)throw new ApiError(429,'follow_limit_reached',`팔로우는 ${FOLLOW_LIMIT}명까지만 할 수 있어요.`);
    // #2824 결정 6: 최근 24시간에 새로 팔로우한 수가 상한이면 내일 다시 하게 안내한다.
@@ -1654,6 +1657,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
  async function loadPerson({handle:requested='',viewerSubjectId=null}={}){
   const handle=normalizeHandle(requested);
   if(!isPublicOwnerHandle(handle))throw personNotFound();
+  const ownerSubjectId=await resolvePublicOwner(handle);
+  if(!ownerSubjectId)throw personNotFound();
   const cards=[];
   let cursor='',listedCount=0,more=false;
   for(let page=0;page<PERSON_TREE_PAGES;page+=1){
@@ -1664,9 +1669,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!more)break;
    cursor=found.nextCursor;
   }
-  if(!cards.length)throw personNotFound();
-  const ownerSubjectId=await resolvePublicOwner(handle);
-  if(!ownerSubjectId)throw personNotFound();
+  // #2904: 공개 트리가 없어도 팔로우로 이어진 사람에게는 기본 프로필(아이디·한마디)을 보여 준다.
+  // 이어진 사이가 아니면 지금처럼 같은 404다 — 계정이 있는지 없는지가 드러나지 않게 한다.
+  if(!cards.length)return await personWithoutTrees({handle,ownerSubjectId,viewerSubjectId});
   const rows=await Promise.all(cards.map(card=>shareRepo.load({productId,shareId:card.shareId})));
   const stored=await workspaceRepo.load({productId,subjectId:ownerSubjectId});
   const scan=stored?validateDocument(stored.doc):null;
@@ -1701,6 +1706,22 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   person.bio=publicBio(profile);
   person.representativeShareId=await chosenShareId(ownerSubjectId,profile,new Set(cards.map(card=>card.shareId)));
   return {person,trees,candidates};
+ }
+ // #2904: 공개 트리 0개인 사람. 보는 사람과 팔로우로 이어졌을 때만(내가 팔로우함·상대가 나를 팔로우함·나 자신)
+ // 아이디와 공개 한마디만 준다. 차단·시험 계정·역할 모름은 지금처럼 404다(공개 정보만 내보낸다).
+ async function personWithoutTrees({handle,ownerSubjectId,viewerSubjectId}){
+  if(!viewerSubjectId)throw personNotFound();
+  if(viewerSubjectId!==ownerSubjectId){
+   if(!followRepo)throw personNotFound();
+   const read=async(followerSubjectId,followeeSubjectId)=>followRepo.isFollowing({productId,followerSubjectId,followeeSubjectId}).catch(()=>false);
+   const related=await read(viewerSubjectId,ownerSubjectId)||await read(ownerSubjectId,viewerSubjectId);
+   if(!related)throw personNotFound();
+   if(await hiddenOwnerLookup()(ownerSubjectId))throw personNotFound();
+  }
+  const profile=await readProfile(ownerSubjectId);
+  const person={handle,treeCount:0,lastMomentDate:'',momentCount:0,bio:publicBio(profile),representativeShareId:null};
+  if(admin){try{if(isAiTesterRole(await listedRole(ownerSubjectId)))person.aiTester=true;}catch{}}
+  return {person,trees:[],candidates:[]};
  }
  // 개인 페이지 순간은 새 표 없이 공개 사본에서 (만든 때, 날짜, 아이디) 순서로 놓고, 마지막으로 준 순간 뒤부터 이어 준다.
  function personMomentPage(candidates,cursor,size){
