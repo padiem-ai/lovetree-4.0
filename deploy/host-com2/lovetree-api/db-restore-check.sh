@@ -77,13 +77,16 @@ F="$DIR/$newest"
 if [ ! -s "$F" ]; then
   fail dump_empty
 fi
-pg_restore --list "$F" > /dev/null
+# --list 도 root(이 스크립트)가 파일을 직접 연다 — 덤프는 root 600 이라 postgres 사용자는 열 수 없다.
+pg_restore --list "$F" < /dev/null > /dev/null
 
 # 앞선 실행이 남긴 임시 DB 가 있으면 지우고 새로 만든다. 대상은 lovetree_restore_check 하나뿐이다.
 runuser -u postgres -- dropdb --if-exists "$RESTORE_DB"
 runuser -u postgres -- createdb "$RESTORE_DB"
 CREATED=1
-runuser -u postgres -- pg_restore --no-owner -d "$RESTORE_DB" "$F" > /dev/null
+# #2859 후속: 덤프 파일은 root 600 이라 postgres 사용자가 열 수 없다. 파일 열기는 root(이 스크립트)의
+# 표준입력 리디렉션이 맡고, pg_restore 에는 파일 경로를 넘기지 않는다(경로를 넘기면 Permission denied).
+runuser -u postgres -- pg_restore --no-owner -d "$RESTORE_DB" < "$F" > /dev/null
 
 checked=0
 for table in "${TABLES[@]}"; do

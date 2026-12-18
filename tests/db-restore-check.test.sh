@@ -38,22 +38,33 @@ cat > "$fakebin/runuser" <<'FAKE'
 #!/usr/bin/env bash
 while [[ $# -gt 0 && "$1" != -- ]]; do shift; done
 shift
+# #2859 후속: runuser 로 넘어간 명령은 postgres 사용자처럼 군다(파일 직접 열기 금지 신호).
+export FAKE_AS_POSTGRES=1
 exec "$@"
 FAKE
 cat > "$fakebin/pg_restore" <<'FAKE'
 #!/usr/bin/env bash
 echo "pg_restore $*" >> "$CALL_LOG"
 if [[ " $* " == *" --list "* ]]; then
+  # --list 는 root(스크립트)가 직접 파일을 연다 — runuser 안이면 안 된다.
+  if [[ "$FAKE_AS_POSTGRES" == 1 ]]; then echo "pg_restore --list must not run as postgres" >&2; exit 12; fi
   if [[ "$FAKE_LIST_FAIL" == 1 ]]; then echo "bad dump" >&2; exit 1; fi
   file=""; for arg in "$@"; do file=$arg; done
   [[ -s "$file" ]]
   exit 0
 fi
 if [[ "$FAKE_RESTORE_FAIL" == 1 ]]; then echo "fake restore failure" >&2; exit 1; fi
+# #2859 후속: 파일은 root 600 이라 postgres 사용자가 열 수 없다 — 복원 모드에서 파일 경로 인자를 받으면 실패한다.
+for arg in "$@"; do
+  if [[ "$arg" == *.dump || -f "$arg" ]]; then echo "pg_restore: error: could not open input file \"$arg\": Permission denied" >&2; exit 13; fi
+done
 # -d 다음 이름이 운영 DB(lovetree)면 시험은 실패다.
 db=""; prev=""
 for arg in "$@"; do [[ "$prev" == "-d" ]] && db=$arg; prev=$arg; done
 [[ "$db" == "lovetree_restore_check" ]] || { echo "wrong restore db: $db" >&2; exit 9; }
+# 표준입력으로 덤프가 들어와야 한다(빈 입력이면 실패).
+stdin_data=$(cat)
+[[ -n "$stdin_data" ]] || { echo "pg_restore: error: empty stdin" >&2; exit 14; }
 echo PGRESTORE-FAKE
 FAKE
 cat > "$fakebin/createdb" <<'FAKE'
@@ -109,7 +120,9 @@ grep -q '^LOVETREE_DB_RESTORE_CHECK=OK file=lovetree-20261201T000000Z.dump bytes
 grep -q 'tables=3' "$root/last.log" || fail "s1 tables line: $(cat "$root/last.log")"
 assert_eq 0 "$(alert_count)" "s1 alert count"
 grep -q '^createdb lovetree_restore_check$' "$CALL_LOG" || fail "s1 createdb: $(cat "$CALL_LOG")"
-grep -q '^pg_restore --no-owner -d lovetree_restore_check .*lovetree-20261201T000000Z.dump$' "$CALL_LOG" || fail "s1 restore call: $(cat "$CALL_LOG")"
+# #2859 후속: pg_restore 에는 덤프 파일 경로를 넘기지 않는다(postgres 사용자가 root 600 파일을 열 수 없다) — 표준입력으로 넘긴다.
+grep -q '^pg_restore --no-owner -d lovetree_restore_check$' "$CALL_LOG" || fail "s1 restore call: $(cat "$CALL_LOG")"
+if grep -q '^pg_restore --no-owner .*lovetree-2026.*\.dump' "$CALL_LOG"; then fail "s1 restore passed file path: $(cat "$CALL_LOG")"; fi
 grep -q '^dropdb lovetree_restore_check$' "$CALL_LOG" || fail "s1 dropdb call: $(cat "$CALL_LOG")"
 assert_eq 3 "$(grep -c '^psql -d lovetree_restore_check -tAc select count(\*) from public.' "$CALL_LOG")" "s1 table count queries"
 if grep -Eq -- '(^|[[:space:]])lovetree($|[[:space:]])' "$CALL_LOG"; then fail "s1 touched prod db name: $(cat "$CALL_LOG")"; fi
@@ -157,4 +170,21 @@ run_check "$d" FAKE_LIST_FAIL=1 || rc=$?
 assert_eq 1 "$(alert_count)" "s5 alert count"
 if grep -q '^createdb' "$CALL_LOG"; then fail "s5 created db after bad dump: $(cat "$CALL_LOG")"; fi
 
-pass "5개 시나리오 통과(성공, 되살리기 실패, 표 0행, 덤프 없음, 덤프 읽기 실패 — 알림 호출 여부 포함)"
+# 6) #2859 후속: 덤프 파일이 root 전용(600)이어도 통과한다 — postgres 쪽(runuser)은 파일 경로를 직접 열지 않는다.
+d=$root/s6
+seed "$d"
+chmod 600 "$d/lovetree-20261201T000000Z.dump"
+run_check "$d" || fail "s6 root-only dump failed: $(cat "$root/last.log")"
+grep -q '^LOVETREE_DB_RESTORE_CHECK=OK file=lovetree-20261201T000000Z.dump bytes=' "$root/last.log" || fail "s6 ok line: $(cat "$root/last.log")"
+assert_eq 0 "$(alert_count)" "s6 alert count"
+# runuser 안에서는 파일 경로를 아예 넘기지 않는다(가짜 pg_restore 가 경로 인자를 받으면 Permission denied 로 죽는다).
+assert_eq 1 "$(grep -c '^pg_restore --no-owner -d lovetree_restore_check$' "$CALL_LOG")" "s6 restore call"
+if grep -q '\.dump' <(grep '^pg_restore --no-owner ' "$CALL_LOG"); then fail "s6 restore opened path as postgres: $(cat "$CALL_LOG")"; fi
+# --list 는 root(스크립트)가 파일을 직접 연다 — 가짜 pg_restore 가 runuser 안이면 실패한다.
+grep -q '^pg_restore --list ' "$CALL_LOG" || fail "s6 list call missing: $(cat "$CALL_LOG")"
+# 파일 권한은 그대로 600 이다(리눅스 CI 에서만 권한 숫자를 확인한다 — git bash 는 chmod 를 흔내지 않는다).
+if [[ "$(uname -s)" == Linux ]]; then
+  assert_eq 600 "$(stat -c %a "$d/lovetree-20261201T000000Z.dump")" "s6 dump mode"
+fi
+
+pass "6개 시나리오 통과(성공, 되살리기 실패, 표 0행, 덤프 없음, 덤프 읽기 실패, root 전용 덤프 — 알림 호출 여부 포함)"
