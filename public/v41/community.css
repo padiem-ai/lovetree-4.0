@@ -1071,8 +1071,13 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  html[lang=ko] #community-panel .community-top-row:not(.is-searching) :is(.community-mobile-tabs-button,.community-discover-view-menu-button,.community-sort-trigger,.community-region-trigger){padding-inline:2px}
  html[lang=ko] #community-panel .community-top-row:not(.is-crowded,.is-moments,.is-searching) :is(.community-tree-scope-options,.community-region-options){inset-inline-start:auto;inset-inline-end:0}
 }
-/* #2853: 390 영어처럼 상단 필터 줄이 화면보다 길면 가로 스크롤 뒤로 숨기지 않고 아래 줄로 접어 모두 화면 안에 보이게 한다. 1280 배치는 그대로다. */
-@media(max-width:780px){
- #community-panel .community-top-row:not(.is-moments):not(.is-searching){flex-wrap:wrap;height:auto;min-height:48px;row-gap:6px;overflow-x:visible}
- #community-panel .community-top-row:not(.is-moments):not(.is-searching).is-crowded{overflow-x:visible}
+/* #2853: 390 영어 줄도 윗줄 높이(48px)를 늘리지 않고 한 줄 안에서 모두 보이게 간격·좌우 여백·글자 크기만 줄인다.
+   지역 단추는 영어 글자 좌우 여백 10px를 지키고, 영어 좁은 화면에서는 접은 단추의 꼬리표를 줄여 들어가게 한다.
+   360처럼 그래도 넘치는 경우는 기존 is-crowded 가로 스크롤을 그대로 쓴다. 1280 배치는 그대로다. */
+@media(max-width:420px){
+ #community-panel .community-top-row:not(.is-moments):not(.is-searching){gap:2px}
+ #community-panel .community-top-row:not(.is-searching) :is(.community-mobile-tabs-button,.community-discover-view-menu-button,.community-sort-trigger){padding-inline:2px;font-size:12px}
+ #community-panel .community-top-row:not(.is-searching) .community-region-trigger{font-size:12px;padding-inline:10px}
+ html[lang=ko] #community-panel .community-top-row:not(.is-searching) .community-region-trigger{padding-inline:2px}
+ html[lang=en] #community-panel .community-top-row .community-chip-caret{display:none}
 }

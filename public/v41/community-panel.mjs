@@ -152,10 +152,11 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   mobileTabsMenu.append(option);
   return option;
  });
+ const setChipLabel=(node,label)=>{if(typeof node.replaceChildren==='function')node.replaceChildren(el('span','community-chip-label',label),el('span','community-chip-caret',' ▾'));else node.textContent=label+' ▾';};
  mobileTabsWrap.append(mobileTabsButton,mobileTabsMenu);
  function paintMobileTabs(){
   const momentsOn=currentTab==='moments';
-  mobileTabsButton.textContent=(momentsOn?t('explore.tabMoments'):t('explore.tabTrees'))+' ▾';
+  setChipLabel(mobileTabsButton,momentsOn?t('explore.tabMoments'):t('explore.tabTrees'));
   mobileTabOptions.forEach((option,index)=>{
    const on=mobileTabItems[index][0]===currentTab;
    option.setAttribute('aria-checked',String(on));
@@ -224,7 +225,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    sortOptions[i].classList.toggle('is-selected',sortSelect.value===value);
    sortOptions[i].classList.toggle('is-active',i===sortActive);
   });
-  sortButton.textContent=(sortItems.find(([value])=>value===sortSelect.value)||sortItems[0])[1]+' ▾';
+  setChipLabel(sortButton,(sortItems.find(([value])=>value===sortSelect.value)||sortItems[0])[1]);
   sortButton.setAttribute('aria-activedescendant',sortOptions[sortActive]?.id||'');
  };
  const closeSort=()=>{sortMenu.hidden=true;sortButton.setAttribute('aria-expanded','false');sortButton.removeAttribute('aria-activedescendant');};

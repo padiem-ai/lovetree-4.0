@@ -70,7 +70,8 @@ export function createDiscoverViewPicker(onChange,onRotateChange){
       option.classList.toggle('is-selected',on);
       option.textContent=(on?'✓  ':'')+labelOf(key);
     }
-    mobileButton.textContent='▦ '+labelOf(view)+' ▾';
+    // #2853: 휴대폰 390·360 한 줄 칩에서 글자가 들어가도록 현재 보기 이름만 보여 준다(글자 크기·누름 영역은 CSS가 지킨다).
+    mobileButton.textContent=labelOf(view);
     rotateButton.setAttribute('aria-pressed',String(rotating));
     rotateItem.setAttribute('aria-checked',String(rotating));
     rotateItem.classList.toggle('is-selected',rotating);
