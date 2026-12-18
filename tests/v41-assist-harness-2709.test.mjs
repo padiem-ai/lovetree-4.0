@@ -257,3 +257,83 @@ test('보안 점검 2026-12-18: 도우미 상태 읽기에 계정별 한도를 �
   assert.ok(Number(blocked.headers['retry-after']) >= 1);
   assert.equal((await status('status-other')).status, 200, '다른 계정은 섞이지 않는다');
 });
+
+const solveFixture = async () => {
+  const { createFeatureRegistry, createFindFeature, createMoreVideosFeature } = await import('../public/v41/assist/assist-features.mjs');
+  const ko = (await import('../public/v41/i18n/ko.mjs')).default;
+  const t = (key, vars = {}) => String(ko[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
+  const trees = [{
+    id: 't1', title: '내 트리', moments: [
+      { id: 'm1', title: '첫 무대', keywords: ['가수:에이'] },
+      { id: 'm2', title: '둘째 무대', keywords: [] },
+      { id: 'm3', title: '셋째 무대', keywords: ['노래:비'] }
+    ]
+  }];
+  const fakeContext = (over = {}) => {
+    const ctx = {
+      current: 'track61-tree.html', owned: true, writable: true, treeId: 't1', treeTitle: '내 트리',
+      treeOf: (id) => trees.find((tree) => tree.id === id) || null,
+      momentOf: (treeId, id) => trees.find((tree) => tree.id === treeId)?.moments.find((m) => m.id === id) || null,
+      ...over
+    };
+    return { ctx };
+  };
+  return { createFeatureRegistry, createFindFeature, createMoreVideosFeature, ko, t, fakeContext };
+};
+
+test('#2905 추가할 만한 영상 결과 없음: 말로 찾기 단추를 남기고, 말로 찾기가 꺼져 있으면 단추를 만들지 않는다', async () => {
+  const { createFeatureRegistry, createFindFeature, createMoreVideosFeature, ko, t, fakeContext } = await solveFixture();
+  const { ctx } = fakeContext({ findEnabled: true });
+  const run = async (findEnabled, request) => {
+    const feature = { ...createMoreVideosFeature({ t }), request };
+    const store = createAssistStore({});
+    const engine = createAssistEngine({
+      store, t,
+      registry: createFeatureRegistry([feature, createFindFeature({ t })]),
+      a2ui: { process() {}, has: () => false, remove() {} },
+      getContext: () => ({ ...ctx, findEnabled })
+    });
+    assert.equal(await engine.run('more_videos'), true);
+    return store.list();
+  };
+  const nothing = async () => ({ status: 'nothing', data: { status: 'nothing', candidates: [], findEnabled: true } });
+  const noticeText = list => list.filter(m => m.role === 'assistant' && m.kind === 'text').at(-1)?.text;
+  const on = await run(true, nothing);
+  assert.equal(noticeText(on), ko['assist.nothing.more']);
+  const next = on.find(m => m.kind === 'next-action');
+  assert.deepEqual(next?.nextAction, { mode: 'find', scope: 'tree' }, '말로 찾기로 이어지는 다음 단추');
+  assert.equal(next?.labelKey, 'assist.more.findCta');
+  assert.equal(ko['assist.more.findCta'], '말로 찾아볼까요?');
+  const off = await run(false, nothing);
+  assert.equal(off.some(m => m.kind === 'next-action'), false, '말로 찾기가 꺼져 있으면 단추를 만들지 않는다');
+  const okEmpty = await run(false, async () => ({ status: 'ok', data: { status: 'ok', candidates: [], findEnabled: true } }));
+  assert.equal(noticeText(okEmpty), ko['assist.nothing.more'], '후보 0개인 ok 답도 AI 오류가 아니라 빈 추천 안내로 끝난다');
+});
+
+test('#2902 트리 화면 문맥: 접힌 가지까지 공개 순간 수·제목·태그를 싣고 비공개는 뺀다', async () => {
+  const { treeScreenCards } = await import('../public/v41/assist/screen-reader.mjs');
+  const moments = Array.from({ length: 12 }, (_, i) => ({
+    id: 'm' + (i + 1), parentId: i ? 'm1' : null,
+    title: i === 0 ? 'example.com에서 간직한 순간' : '무대 ' + (i + 1),
+    mediaMetadata: i === 0 ? { title: '실제 영상 제목' } : undefined,
+    keywords: i < 4 ? ['가수:에이', '노래:봄날'] : [],
+    visibility: i === 11 ? 'private' : 'public'
+  }));
+  const tree = { id: 't1', title: '도우미 시험 트리', moments };
+  const ctx = { source: 'server', owned: true, treeId: 't1', treeOf: () => tree };
+  const cards = treeScreenCards(tree, ctx, 'm2');
+  assert.equal(cards[0].type, 'tree');
+  assert.equal(cards[0].count, 11, '비공개 순간을 뺀 공개 순간 수');
+  const titles = cards.filter(c => c.type === 'moment').map(c => c.title);
+  assert.equal(titles.length, 11, '접힌 가지(+N개)에 가려진 순간도 모두 싣는다');
+  assert.ok(titles.includes('실제 영상 제목'), '화면에 보이는 영상 제목을 고른다');
+  assert.ok(!titles.includes('무대 12'), '비공개 순간은 빼다');
+  assert.deepEqual(cards.find(c => c.momentId === 'm1').tags, ['가수:에이', '노래:봄날']);
+  assert.equal(cards.find(c => c.momentId === 'm2').selected, true);
+  const shareId = 'public-test-000000000001';
+  const wire = buildScreen({ screen: 'tree', cards }, new Map([['t1', shareId]]));
+  assert.equal(wire.screen_context.items.length, 12, '트리 카드 + 공개 순간 11개');
+  assert.equal(wire.screen_context.items[0].count, 11);
+  assert.ok(JSON.stringify(wire).includes('가수:에이') && JSON.stringify(wire).includes('실제 영상 제목'));
+  assert.ok(!JSON.stringify(wire).includes('무대 12'));
+});

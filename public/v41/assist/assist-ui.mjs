@@ -413,13 +413,13 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   }
 
   // #2688: ask 응답의 다음 제안 단추 하나. 지금 쓸 수 없으면 만들지 않는다.
-  function nextActionButton(action) {
+  function nextActionButton(action, labelKey = '') {
     const ctx = getContext();
     const entry = engine.suggestions().find((item) => item.feature.id === action.mode);
     if (!entry || entry.availability.hidden) return null;
     const attrs = { type: 'button', class: 'lt-assist-suggest-btn', 'data-next-action': action.mode, 'data-next-scope': action.scope };
     if (action.mode === 'find') {
-      return entry.availability.ok ? h('button', { ...attrs, text: t('assist.suggest.find') }) : null;
+      return entry.availability.ok ? h('button', { ...attrs, text: t(labelKey || 'assist.suggest.find') }) : null;
     }
     const treeId = action.scope === 'collected' ? (ctx.inboxTreeId || '') : (ctx.treeId || '');
     const okForTree = entry.availability.ok || (action.scope === 'collected' && !!ctx.inboxTreeId && !!ctx.owned && !!ctx.writable);
@@ -495,7 +495,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     } else if (message.kind === 'next-action') {
       // 뒤에 사용자 말이 오갔으면 지난 제안 단추는 보이지 않는다.
       if (!superseded && message.nextAction) {
-        const button = nextActionButton(message.nextAction);
+        const button = nextActionButton(message.nextAction, message.labelKey);
         if (button) box.append(h('div', { class: 'lt-assist-quick-row' }, button));
       }
     } else if (message.kind === 'quickadd-candidates') {

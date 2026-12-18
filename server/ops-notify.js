@@ -35,6 +35,7 @@ export function shapeOpsEvent(kind, reportKind = 'feedback_new') {
   // #2845: DB 백업·되살리기 시험 실패 알림 — 받는 쪽 종류는 기존 'feedback_new' 그대로, 제목만 구분한다.
   if (kind === 'backup_failed') return { kind: 'feedback_new', title: '[운영] DB 일일 백업 실패' };
   if (kind === 'restore_check_failed') return { kind: 'feedback_new', title: '[운영] DB 되살리기 시험 실패' };
+  if (kind === 'ai_generic_smoke_failed') return { kind: 'feedback_new', title: '[운영] AI 일반 창구 시험 실패' };
   if (kind === 'report') {
     return reportKind === 'report_new'
       ? { kind: 'report_new', title: '새 신고 1건' }

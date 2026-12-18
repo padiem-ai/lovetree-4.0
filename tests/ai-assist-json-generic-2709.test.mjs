@@ -174,6 +174,7 @@ test('#2709 켜지면 tree_review 요청이 분류 점검 모양(findings·propo
   const content = JSON.parse(sent.payload.messages[0].content);
   assert.deepEqual(Object.keys(content).sort(), ['locale', 'review'], 'mode·user_hash 는 봉투로 뺀다');
   assert.equal(content.locale, 'ko');
+  assert.match(sent.payload.system, /reason 은 요청의 locale 이 en 이면 영어, ko 면 한국어/, '점검 이유도 화면 언어로 쓰라고 알린다');
   assert.deepEqual(content.review.branches.map((b) => b.id), ['brA', 'brB']);
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.deepEqual(res.body.findings, answer.findings);

@@ -209,13 +209,20 @@ test('#2521B 추가할 만한 영상: 후보 카드에서 체크한 것만 담�
   }
 
   const empty = await openAssist(browser, base, {
-    answers: {'more-videos': moreVideosReply({status: 'nothing', candidates: []})}
+    findEnabled: true,
+    answers: {'more-videos': moreVideosReply({status: 'nothing', candidates: [], findEnabled: true})}
   });
   try {
     await openTree(empty);
     await empty.page.locator('#assist-panel button[data-feature="more_videos"]').click();
     await empty.page.waitForFunction(() => (document.querySelector('#assist-panel .lt-assist-log')?.innerText || '').includes('지금은 추천할 영상이 없어요'), null, {timeout: 20000});
     assert.equal(empty.record.assistCalls.filter((c) => c.lane === 'more-videos').length, 1, '한 번만 묻고 안내로 끝난다');
+    const next = empty.page.locator('#assist-panel button[data-next-action="find"]');
+    await next.waitFor({timeout: 8000});
+    assert.equal((await next.innerText()).trim(), '말로 찾아볼까요?', '추천이 없으면 말로 찾기로 이어지는 다음 단추');
+    await next.click();
+    const input = empty.page.locator('#assist-panel textarea');
+    assert.equal(await input.getAttribute('placeholder'), '어떤 무대를 찾고 싶으세요? 문장으로 말해 주세요', '단추를 누르면 말로 찾기 입력으로 바뀐다');
   } finally {
     await empty.context.close();
   }

@@ -1917,6 +1917,7 @@ export default {
   'assist.more.apply': 'Add what I picked',
   'assist.more.saved': 'Added {count} videos.',
   'assist.more.findHint': 'If none fit, use Find by description to search in your own words.',
+  'assist.more.findCta': 'Shall we find it by description?',
   'assist.card.saveAll': 'Save all',
   'assist.card.cancel': 'Cancel',
   'assist.card.nothingChecked': 'Choose a suggestion to apply.',
