@@ -404,6 +404,23 @@ html[data-book-shape=phone][data-v41-screen=book] .nav-pill{order:2;position:sta
  html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] .nav-pill button{flex-shrink:0}
  html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] .nav-pill .page-label{min-width:0;flex-shrink:0}
 }
+/* #2910: 세로 방문 책의 담기 동그라미(셸 오른쪽 아래 48px·오른쪽 12px) 자리를 쪽 넘김 줄·갈림길 탭의 오른쪽에 비운다.
+   단추는 모든 장에서 같은 자리에 고정이고, 줄은 차선(48+12+12=72px)을 비우고 선다 — 쪽을 넘겨 줄이 화면 아래로 내려와도
+   단추와 겹치지 않고, 단추가 위로 올라가 쪽 글자를 가리지도 않는다(#1488 의 ＋ 자리 비우기와 같은 방법). */
+@media(max-width:780px){
+ html[data-book-save-space][data-book-shape=phone][data-v41-screen=book] .nav-pill{
+  --lt-book-save-space:72px;
+  box-sizing:border-box;max-width:calc(100% - var(--lt-book-save-space));
+  align-self:center;margin-left:0;margin-right:var(--lt-book-save-space);
+  padding-inline:6px;gap:4px;flex-wrap:wrap;justify-content:center
+ }
+ html[data-book-save-space][data-book-shape=phone][data-v41-screen=book] .nav-pill button{flex-shrink:0}
+ html[data-book-save-space][data-book-shape=phone][data-v41-screen=book] .nav-pill .page-label{min-width:0;flex-shrink:0}
+ /* 갈림길 탭은 남은 차선 안에서 가운데에 선다(margin-left:auto 는 공개 감상 규칙 그대로). */
+ html[data-book-save-space][data-book-shape=phone][data-v41-screen=book] .book-wrap .branch-tab{
+  box-sizing:border-box;max-width:calc(100% - var(--lt-book-save-space,72px));margin-right:var(--lt-book-save-space,72px)
+ }
+}
 html[data-book-shape=phone][data-v41-screen=book] .branch-tab{order:3}
 /* 공개 감상에서는 이어지는 길을 페이지 이동 아래쪽 단추로 구분한다. */
 html[data-v41-screen=book][data-book-public]:not(.book-mobile-spread) .branch-tab{

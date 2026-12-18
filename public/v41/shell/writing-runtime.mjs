@@ -475,6 +475,8 @@ shellQuick.openWrite({});};
       journey:shellJourney,
       // #368 3차: 공유 창 시작값(처음 열 보기·둘러보기 올림 기본)은 계정 설정에서 온다.
       getShareDefaults:()=>({view:(0,ctx.currentShareView)()}),
+      // #2910: 서재에서 ›(다음 책)로 책을 돌릴 때 머리줄 트리 단추 이름을 다시 그린다.
+      flowNavigation:()=>(0,ctx.flowNavigation)(),
       // #2711: 서재 새 반응 → 그 트리 소식 거름 열기(설정 런타임이 만든 내 소식 마운트).
       openMyNews:(options)=>ctx.shellSettings?.openMyNews?.(options)
     });
