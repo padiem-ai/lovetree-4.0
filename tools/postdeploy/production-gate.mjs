@@ -74,6 +74,28 @@ export async function fetchPublishedRevision(fetcher, origin = PRODUCTION, now =
   try { return String(JSON.parse(Buffer.from(await res.arrayBuffer()).toString('utf8')).sha || ''); } catch { return null; }
 }
 
+export async function fetchSameSite(fetcher, url, { siteOrigin, name, maxRedirects = 5 } = {}) {
+  let current = url;
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    const res = await fetcher(current, { headers: { 'cache-control': 'no-cache' }, redirect: 'manual' });
+    const status = Number(res.status);
+    const location = status >= 300 && status < 400 ? res.headers?.get?.('location') : null;
+    if (!location) return { res, url: current };
+    let next;
+    try { next = new URL(location, current); } catch { throw new Error(`${name}: invalid redirect location ${location}`); }
+    if (next.origin !== siteOrigin) throw new Error(`${name}: redirect leaves site: ${next.origin}${next.pathname}`);
+    current = next;
+  }
+  throw new Error(`${name}: too many redirects`);
+}
+
+// Cloudflare Pages는 폴더의 index.html을 폴더 주소로 넘긴다(/v5/index.html → /v5/).
+export function publishedPath(name) {
+  if (name.endsWith('/index.html')) return `/${name.slice(0, -'index.html'.length)}`;
+  if (name.endsWith('.html')) return `/${name.slice(0, -5)}`;
+  return `/${name}`;
+}
+
 export async function compareAssets(fetcher, root, origin = PRODUCTION, now = Date.now(), { changed = [], revision } = {}) {
   const dist = resolve(root, 'dist');
   const { stat } = await import('node:fs/promises');
@@ -92,10 +114,10 @@ export async function compareAssets(fetcher, root, origin = PRODUCTION, now = Da
     const expected = await readFile(resolve(dist, name));
     const url = new URL(`/${name}`, origin);
     url.searchParams.set('lt-deploy-check', String(now));
-    const res = await fetcher(url, { headers: { 'cache-control': 'no-cache' }, redirect: 'follow' });
+    const { res, url: finalUrl } = await fetchSameSite(fetcher, url, { siteOrigin: new URL(origin).origin, name });
     if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
-    const finalPath = new URL(res.url || url).pathname;
-    const expectedPath = name === 'v41/index.html' ? '/v41/' : (name.endsWith('.html') ? `/${name.slice(0, -5)}` : `/${name}`);
+    const finalPath = new URL(res.url || finalUrl, origin).pathname;
+    const expectedPath = publishedPath(name);
     if (finalPath !== expectedPath) throw new Error(`${name}: unexpected redirect to ${finalPath}`);
     const actual = Buffer.from(await res.arrayBuffer());
     if (sha256(actual) !== sha256(expected)) throw new Error(`${name}: published SHA-256 differs from commit (published=${actual.length}, expected=${expected.length})`);

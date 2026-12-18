@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { createServer } from 'node:http';
 import { cloudflareCheck, waitForProduction, changedPublicPaths, publishedPaths, compareAssets, ASSETS, REVISION,
-  entryScript, firstScreenRefs, verifyFirstScreenHtml, verifyFirstScreenFiles, SETTLE_SAMPLES,
+  publishedPath, entryScript, firstScreenRefs, verifyFirstScreenHtml, verifyFirstScreenFiles, SETTLE_SAMPLES,
   publishedIncludesSha, fetchPublishedRevision } from '../tools/postdeploy/production-gate.mjs';
 
 const workflow = readFileSync(new URL('../.github/workflows/production-postdeploy.yml', import.meta.url), 'utf8');
@@ -154,6 +154,87 @@ test('changed HTML compares built bytes after Pages removes .html with 308', asy
           arrayBuffer: async () => bytes }
       : f.fetcher(url);
     assert.equal(await compareAssets(fetcher, f.root, undefined, 10, { changed: [name], revision: f.sha }), true);
+  } finally { f.close(); }
+});
+
+test('#2909 folder index.html follows same-site redirect to folder URL and compares built bytes', async () => {
+  const f = fixtures();
+  try {
+    const name = 'v5/index.html';
+    const file = join(f.root, 'dist', name);
+    mkdirSync(dirname(file), { recursive: true });
+    const bytes = Buffer.from('<!doctype html>v5 index');
+    writeFileSync(file, bytes);
+    const seen = [];
+    const fetcher = async (url, init) => {
+      const parsed = new URL(url);
+      seen.push({ path: parsed.pathname, search: parsed.search, redirect: init?.redirect });
+      if (parsed.pathname === '/v5/index.html') {
+        return { ok: false, status: 308, headers: new Headers({ location: '/v5/' + parsed.search }),
+          url: String(url), arrayBuffer: async () => new ArrayBuffer(0) };
+      }
+      if (parsed.pathname === '/v5/') {
+        return { ok: true, status: 200, url: 'https://lovetree-4-0.pages.dev/v5/', arrayBuffer: async () => bytes };
+      }
+      return f.fetcher(url);
+    };
+    assert.equal(publishedPath('v5/index.html'), '/v5/');
+    assert.equal(publishedPath('v41/index.html'), '/v41/');
+    assert.equal(await compareAssets(fetcher, f.root, undefined, 10, { changed: [name], revision: f.sha }), true);
+    const v5 = seen.filter(s => s.path.startsWith('/v5/'));
+    assert.equal(v5[0].path, '/v5/index.html');
+    assert.equal(v5[0].redirect, 'manual');
+    assert.equal(v5[0].search, '?lt-deploy-check=10');
+    assert.equal(v5[1].path, '/v5/');
+    assert.equal(v5.length, 2);
+  } finally { f.close(); }
+});
+
+test('#2909 index.html redirect outside the site is rejected and never fetched', async () => {
+  const f = fixtures();
+  try {
+    const name = 'v5/index.html';
+    const file = join(f.root, 'dist', name);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, '<!doctype html>v5 index');
+    const seen = [];
+    const fetcher = async url => {
+      const parsed = new URL(url);
+      seen.push(parsed.href);
+      if (parsed.pathname === '/v5/index.html') {
+        return { ok: false, status: 308, headers: new Headers({ location: 'https://other.example/v5/' }),
+          url: String(url), arrayBuffer: async () => new ArrayBuffer(0) };
+      }
+      if (parsed.origin !== 'https://lovetree-4-0.pages.dev') throw new Error('must not fetch ' + url);
+      return f.fetcher(url);
+    };
+    await assert.rejects(compareAssets(fetcher, f.root, undefined, 10, { changed: [name], revision: f.sha }),
+      /v5\/index\.html: redirect leaves site: https:\/\/other\.example\/v5\//);
+    assert.ok(seen.includes('https://lovetree-4-0.pages.dev/v5/index.html?lt-deploy-check=10'));
+    assert.ok(seen.every(href => !href.includes('other.example')), 'outside site never requested');
+  } finally { f.close(); }
+});
+
+test('#2909 index.html same-site redirect to wrong path still fails', async () => {
+  const f = fixtures();
+  try {
+    const name = 'v5/index.html';
+    const file = join(f.root, 'dist', name);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, '<!doctype html>v5 index');
+    const fetcher = async url => {
+      const parsed = new URL(url);
+      if (parsed.pathname === '/v5/index.html') {
+        return { ok: false, status: 308, headers: new Headers({ location: '/v41/' }),
+          url: String(url), arrayBuffer: async () => new ArrayBuffer(0) };
+      }
+      if (parsed.pathname === '/v41/') {
+        return { ok: true, status: 200, url: 'https://lovetree-4-0.pages.dev/v41/', arrayBuffer: async () => Buffer.from('wrong page') };
+      }
+      return f.fetcher(url);
+    };
+    await assert.rejects(compareAssets(fetcher, f.root, undefined, 10, { changed: [name], revision: f.sha }),
+      /v5\/index\.html: unexpected redirect to \/v41\//);
   } finally { f.close(); }
 });
 
