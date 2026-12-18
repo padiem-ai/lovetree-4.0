@@ -152,7 +152,13 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   mobileTabsMenu.append(option);
   return option;
  });
- const setChipLabel=(node,label)=>{if(typeof node.replaceChildren==='function')node.replaceChildren(el('span','community-chip-label',label),el('span','community-chip-caret',' ▾'));else node.textContent=label+' ▾';};
+ const setChipLabel=(node,label)=>{
+  const doc=node.ownerDocument||document;
+  if(typeof node.replaceChildren==='function'&&typeof doc?.createTextNode==='function'){
+   const caret=doc.createElement('span');caret.className='community-chip-caret';caret.textContent=' ▾';
+   node.replaceChildren(doc.createTextNode(label),caret);
+  }else node.textContent=label+' ▾';
+ };
  mobileTabsWrap.append(mobileTabsButton,mobileTabsMenu);
  function paintMobileTabs(){
   const momentsOn=currentTab==='moments';
