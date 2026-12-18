@@ -181,6 +181,11 @@ if [[ -f "$source_root/tools/accounts-recent.mjs" ]]; then
   install -d -m 0755 "$app/tools"
   install -m 0644 "$source_root/tools/accounts-recent.mjs" "$app/tools/accounts-recent.mjs"
 fi
+# #2845: 셸 백업 스크립트가 쓰는 운영 알림 도구(.env 의 LOVETREE_OPS_NOTIFY_URL·KEY 를 그대로 쓴다).
+if [[ -f "$source_root/tools/ops-notify.mjs" ]]; then
+  install -d -m 0755 "$app/tools"
+  install -m 0644 "$source_root/tools/ops-notify.mjs" "$app/tools/ops-notify.mjs"
+fi
 install -m 0644 "$source_root/package.json" "$app/package.json"
 install -m 0644 "$source_root/package-lock.json" "$app/package-lock.json"
 install -m 0644 "$here/check_config.mjs" "$app/check_config.mjs"
@@ -197,6 +202,7 @@ if [[ -f "$app/tools/ops-reply.mjs" ]]; then chmod a+r "$app/tools/ops-reply.mjs
 if [[ -f "$app/tools/relink-opinion-author.mjs" ]]; then chmod a+r "$app/tools/relink-opinion-author.mjs"; fi
 if [[ -f "$app/tools/persona-key.mjs" ]]; then chmod a+r "$app/tools/persona-key.mjs"; fi
 if [[ -f "$app/tools/accounts-recent.mjs" ]]; then chmod a+r "$app/tools/accounts-recent.mjs"; fi
+if [[ -f "$app/tools/ops-notify.mjs" ]]; then chmod a+r "$app/tools/ops-notify.mjs"; fi
 # 사전점검: server/index.js의 import 그래프가 실제 파일로 해석되는지 확인한다.
 # 누락된 파일(src/domain.js 등)이 있으면 ESM 로더가 ERR_MODULE_NOT_FOUND를 낸다.
 # 이 시점에 설치를 중단해야 systemd가 재시작 루프에 빠지지 않는다(2026-10-28 재발 방지).

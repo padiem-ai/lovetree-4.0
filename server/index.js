@@ -116,6 +116,7 @@ const {
  LT_ASSIST_JSON_GENERIC_KEY = '',
  LT_ASSIST_JSON_GENERIC_REASONING_EFFORT = '',
  LT_ASSIST_JSON_GENERIC_FIRST_CONTENT_MS = '',
+ LT_ASSIST_ASK_GENERIC_ENABLED = '',
  LT_ASSIST_TOOL_EXECUTION_ENABLED = '',
  LT_AI_TRANSLATE_ENABLED = '',
  LT_AI_TRANSLATE_URL = '',
@@ -480,7 +481,13 @@ const aiAssistHandler = createAiAssistHandler({
   userHashSecret: LOVETREE_PROXY_SECRET,
   onUsage: recordUsage,
   rateLimiter,
-  unlimited
+  unlimited,
+  // #2861: 대화(ask)를 일반 창구 스트리밍으로 — 스위치 기본 꺼짐. 주소·키는 도우미 JSON 일반 창구와 같은 환경값을 쓴다.
+  askGenericEnabled: LT_ASSIST_ASK_GENERIC_ENABLED === '1',
+  askGenericUrl: LT_ASSIST_JSON_GENERIC_URL,
+  askGenericKey: LT_ASSIST_JSON_GENERIC_KEY,
+  askGenericReasoningEffort: LT_ASSIST_JSON_GENERIC_REASONING_EFFORT,
+  askGenericFirstContentMs: LT_ASSIST_JSON_GENERIC_FIRST_CONTENT_MS
 });
 // #2501: AI 도우미 2단계(트리 정리·소개글) — 같은 창구·같은 스위치의 JSON 모드. 제안만 만들고 저장하지 않는다. 순간 목록은 서버가 본인 문서에서 고른다.
 const aiAssistJsonHandler = createAssistJsonHandler({

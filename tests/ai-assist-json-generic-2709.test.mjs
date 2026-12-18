@@ -372,13 +372,36 @@ test('#2709 일반 창구 요청 만들기는 네 모드 모두 schema 를 갖�
   assert.equal(buildGenericAssistBody({ lane: 'unknown', payload: { user_hash: 'a'.repeat(64) } }), null);
 });
 
-test('#2709 일반 창구 주소는 https 만 받고 /v1/tasks/generic 을 한 번만 붙인다', () => {
+test('#2709 일반 창구 주소는 https 와 루프백 http 를 받고 /v1/tasks/generic 을 한 번만 붙인다', () => {
   assert.equal(genericAssistEndpoint('https://generic.example'), 'https://generic.example' + ASSIST_GENERIC_TASK_PATH);
   assert.equal(genericAssistEndpoint('https://generic.example/'), 'https://generic.example' + ASSIST_GENERIC_TASK_PATH);
   assert.equal(genericAssistEndpoint('https://generic.example/v1/tasks/generic'), 'https://generic.example' + ASSIST_GENERIC_TASK_PATH);
+  assert.equal(genericAssistEndpoint('http://127.0.0.1:9123'), 'http://127.0.0.1:9123' + ASSIST_GENERIC_TASK_PATH);
+  assert.equal(genericAssistEndpoint('http://localhost:9123/'), 'http://localhost:9123' + ASSIST_GENERIC_TASK_PATH);
+  assert.equal(genericAssistEndpoint('http://[::1]:9123'), 'http://[::1]:9123' + ASSIST_GENERIC_TASK_PATH);
   assert.equal(genericAssistEndpoint('http://generic.example'), null);
+  assert.equal(genericAssistEndpoint('http://user:pass@127.0.0.1:9123'), null);
   assert.equal(genericAssistEndpoint('https://user:pass@generic.example'), null);
+  assert.equal(genericAssistEndpoint('http://127.0.0.1:9123/?q=1'), null);
+  assert.equal(genericAssistEndpoint('https://generic.example/#hash'), null);
   assert.equal(genericAssistEndpoint(''), null);
+});
+
+test('#2709 일반 창구 호출은 루프백 http 를 허용하고 그 밖의 평문·사용자 정보 주소는 부르지 않는다', async () => {
+  const ok = () => new Response(JSON.stringify({ status: 'ok', text: JSON.stringify({ status: 'ok', tag_proposals: [] }) }), { status: 200 });
+  const params = { lane: 'tree_tidy', key: 'test-key', payload: { mode: 'tree_tidy', user_hash: 'a'.repeat(64) } };
+  let seen = '';
+  await requestGenericAssistJson({ ...params, url: 'http://127.0.0.1:9123', fetchImpl: async (url) => { seen = String(url); return ok(); } });
+  assert.equal(seen, 'http://127.0.0.1:9123' + ASSIST_GENERIC_TASK_PATH);
+  for (const url of ['http://example.com', 'http://user:pass@127.0.0.1:9123', 'https://user:pass@example.com', 'http://127.0.0.1:9123/?q=1']) {
+    let called = false;
+    const result = await requestGenericAssistJson({ ...params, url, fetchImpl: async () => { called = true; return ok(); } });
+    assert.equal(result.kind, 'unavailable', url);
+    assert.equal(called, false, url);
+  }
+  let httpsSeen = '';
+  await requestGenericAssistJson({ ...params, url: 'https://generic.example', fetchImpl: async (url) => { httpsSeen = String(url); return ok(); } });
+  assert.equal(httpsSeen, 'https://generic.example' + ASSIST_GENERIC_TASK_PATH);
 });
 
 test('#2709 응답 풀기는 답 객체만 통과시키고 칸 검사는 부르는 쪽에 맡긴다', () => {

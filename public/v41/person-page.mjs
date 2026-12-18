@@ -3,6 +3,7 @@
 // 둘러보기처럼 머리줄 아래를 채우는 화면(비모달 칸)이고 보는 사람의 테마를 쓴다.
 // 무엇이 공개인지는 서버(GET /api/public/people/:handle, 순간 더 보기는 …/moments)가 정한다 — 화면에서 골라 숨기지 않는다.
 // 팔로우 부품과 공개 트리 감상 주소(#share/<id>/<보기>)를 그대로 쓴다. 문구는 모두 ko·en 사전(t)이다.
+// #2824 D: 주인이 쓴 한마디(없으면 자동 소개 줄)와 대표 트리 큰 카드(주인이 고른 것, 없으면 최근 활동 트리), 그 아래 '다른 공개 트리'.
 import {openDialog} from './dialog-host.mjs';
 import {createCommunityApi} from './community-api.mjs';
 import {parsePersonHash,personVisitHash,personShareUrl} from './person-route.mjs';
@@ -37,6 +38,17 @@ export function personIntro(trees){
  const shown=subjects.slice(0,INTRO_SUBJECTS).join(' · ');
  return subjects.length>INTRO_SUBJECTS?t('person.introMore',{subjects:shown,count:subjects.length-INTRO_SUBJECTS}):t('person.intro',{subjects:shown});
 }
+
+/** 대표 트리: 주인이 고른 트리가 이 페이지에 있으면 그것, 아니면 서버 목록의 첫 트리(최근 활동순 — 둘러보기 자동 대표와 같다). */
+export function representativeTree(person,trees){
+ const list=Array.isArray(trees)?trees.filter(tree=>tree&&typeof tree.shareId==='string'):[];
+ const chosenId=typeof person?.representativeShareId==='string'?person.representativeShareId:'';
+ const chosen=chosenId?list.find(tree=>tree.shareId===chosenId):null;
+ if(chosen)return {tree:chosen,chosen:true};
+ return list.length?{tree:list[0],chosen:false}:null;
+}
+/** 한마디: 서버가 준 글(본인이 썼고 숨기지 않은 것)만 한 줄로. 없으면 ''. */
+export function personBio(person){return typeof person?.bio==='string'?person.bio.replace(/\s+/g,' ').trim():'';}
 
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 const shareHash=(shareId,view,momentId='')=>'#share/'+encodeURIComponent(shareId)+'/'+(['book','board','network'].includes(view)?view:'book')+(typeof momentId==='string'&&momentId?'?moment='+encodeURIComponent(momentId):'');
@@ -126,6 +138,22 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   item.append(link);
   return item;
  }
+ function repCard({tree,chosen},handle){
+  const section=el('section','person-section person-rep');section.setAttribute('aria-labelledby','person-rep-title');
+  const heading=el('h2','person-section-title',t('person.repTitle'));heading.id='person-rep-title';
+  const link=el('a','person-rep-card');link.href=shareHash(tree.shareId,tree.view);
+  const title=displayTreeTitle(tree.title||'')||t('person.treeUntitled');
+  const art=artBox('person-rep-art',tree.cover?.thumbnailUrl||'',title,{vertical:tree.cover?.vertical===true});
+  const text=el('span','person-rep-text');
+  text.append(el('span','person-rep-label',chosen?t('person.repChosen',{handle}):t('person.repAuto')),el('span','person-rep-title',title));
+  const subject=String(tree.subject||'').trim();
+  if(subject)text.append(el('span','person-rep-story',subject));
+  const last=newsDayLabel(tree.lastMomentDate);
+  text.append(el('span','person-rep-meta',[t('person.repMoments',{count:Number(tree.momentCount)||0}),last?t('person.treeLast',{date:last}):''].filter(Boolean).join(' · ')));
+  link.append(art,text);
+  section.append(heading,link);
+  return section;
+ }
  function momentItem(moment,view,number){
   const item=el('li','person-moment-item');
   const link=el('a','person-moment');link.href=shareHash(moment.shareId,view,moment.momentId);
@@ -148,8 +176,10 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   const summary=el('p','person-summary');
   personFacts(person).forEach((text,index)=>{if(index)summary.append(' · ');summary.append(el('span','person-fact',text));});
   names.append(title,summary);
-  const introText=personIntro(trees);
-  if(introText)names.append(el('p','person-intro',introText));
+  // #2824 D: 주인이 쓴 한마디가 있으면 그것을, 없으면 지금처럼 공개 트리 주제로 만든 소개 줄을 둔다.
+  const bio=personBio(person);
+  const introText=bio||personIntro(trees);
+  if(introText)names.append(el('p',bio?'person-intro person-bio':'person-intro',introText));
   // 로그아웃 팔로우 안내(공통 로그인 안내 부품)는 이 칸 맨 위에 붙는다.
   const act=el('div','person-act');act.dataset.loginHost='';
   const actions=el('div','person-actions');
@@ -163,13 +193,17 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   act.append(actions,notice);
   head.append(avatar,names,act);
 
-  // 공개 트리 카드 줄: 1440은 4열, 휴대폰은 옆으로 밀어 본다.
+  // #2824 D: 대표 트리 큰 카드 — 그림 + 제목·좋아하는 대상·순간 수·마지막 순간.
+  const picked=representativeTree(person,trees);
+  const repSection=picked?repCard(picked,handle):null;
+  // 다른 공개 트리 카드 줄(대표 트리를 뺀 것): 1440은 4열, 휴대폰은 옆으로 밀어 본다. 없으면 칸을 두지 않는다.
+  const others=picked?trees.filter(tree=>tree!==picked.tree):trees;
   const treeSection=el('section','person-section person-trees');treeSection.setAttribute('aria-labelledby','person-trees-title');
-  const treeTitle=el('h2','person-section-title',t('person.treesTitle'));treeTitle.id='person-trees-title';
-  treeTitle.append(el('span','person-section-count',String(trees.length)));
+  const treeTitle=el('h2','person-section-title',t(picked?'person.otherTreesTitle':'person.treesTitle'));treeTitle.id='person-trees-title';
+  treeTitle.append(el('span','person-section-count',String(others.length)));
   const treeList=el('ul','person-tree-list');
-  treeList.setAttribute('aria-label',t('person.treesHint'));
-  treeList.append(...trees.map(treeItem));
+  treeList.setAttribute('aria-label',t(picked?'person.otherTreesHint':'person.treesHint'));
+  treeList.append(...others.map(treeItem));
   treeSection.append(treeTitle,treeList);
 
   // 최근 순간 격자(1440 3열, 390 2열) + 순간 모두 보기.
@@ -214,7 +248,7 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   };
   momentSection.append(momentTitle,momentList,more,moreNotice);
 
-  paint(head,treeSection,...(seen.size?[momentSection]:[]));
+  paint(head,...(repSection?[repSection]:[]),...(others.length?[treeSection]:[]),...(seen.size?[momentSection]:[]));
   followButton=follow;
   follows()?.bind(follow,handle,{treeCount:Number(person.treeCount)||0,label:t('person.follow'),followingLabel:t('person.following'),confirmUnfollow:true,notice});
  }

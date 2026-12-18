@@ -188,3 +188,5 @@ jobs:
         run: bash tests/autodeploy.test.sh
       - name: db-daily-backup.sh 오래된 덤프 정리 시험
         run: bash tests/db-daily-backup.test.sh
+      - name: db-restore-check.sh 되살리기 시험
+        run: bash tests/db-restore-check.test.sh

@@ -1,0 +1,416 @@
+// #2861 (Chat #9938): 도우미 대화(ask)를 B14 lovetree_assistant 대신 일반 창구 스트리밍(POST /v1/tasks/generic, stream:true)으로 보낸다.
+// - 스위치(askGenericEnabled)를 켜면 지시문·화면 문맥·도구 선언은 러브트리 서버가 만들고, 모델 호출만 일반 창구로 간다.
+// - 가짜 일반 창구가 조각을 하나씩 보내면 화면까지 하나씩 닿아야 한다(서버 → Node HTTP → Pages 프록시 → 화면 읽기).
+// - 글 없이 tool_call만 온 답은 예전처럼 확인 카드(#2862)로 이어진다.
+// - 스위치를 끄면 예전 길(B14 창구, 같은 요청 모양) 그대로다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+
+globalThis.window = globalThis;
+
+const { createAiAssistHandler, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
+const {
+  askInstruction, buildGenericAskBody, createAskTextReader, genericAskStream,
+  ASK_LIMITED_TEXT, ASK_UNAVAILABLE_TEXT, ASK_PROFILE_VERSION
+} = await import('../server/ai-assist-ask-generic.js');
+const { createNodeHandler } = await import('../server/http.js');
+const { createProxy } = await import('../functions/_lib/proxy.js');
+const { streamAiAssist } = await import('../public/v41/ai-assist.mjs');
+const { createAssistEngine } = await import('../public/v41/assist/assist-engine.mjs');
+const { createAssistStore } = await import('../public/v41/assist/assist-store.mjs');
+const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+
+const productId = 'lovetree-4-0';
+const shareId = 'public-test-000000000001';
+const cards = ['하나', '둘'].map((title, i) => ({ type: 'moment', title, shareId, momentId: 'source' + i, selected: i === 1 }));
+const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+const GENERIC_URL = 'https://generic.test';
+const B14_URL = 'https://b14.test/assist';
+const WATCHDOG_MS = 5_000;
+// 일반 창구가 요청 키 이름으로 막는 개인정보 이름(Chat 쪽 목록과 같은 말).
+const PRIVATE_KEYS = ['email', 'e_mail', 'phone', 'address', 'birth', 'birthdate', 'password', 'secret', 'credential',
+  'contact', 'profile', 'recipient', 'other_person', 'other_user', 'friend', 'friends', 'family', 'owner_name', 'real_name'];
+
+function gate() {
+  let open;
+  const opened = new Promise(resolve => { open = resolve; });
+  return { opened, open };
+}
+
+function keysOf(value, out = []) {
+  if (Array.isArray(value)) value.forEach(item => keysOf(item, out));
+  else if (value && typeof value === 'object') for (const [key, child] of Object.entries(value)) { out.push(key); keysOf(child, out); }
+  return out;
+}
+
+// 가짜 일반 창구: start → first_content → 조각마다 delta(조각 뒤 문이 있으면 열릴 때까지 기다림) → complete.
+function genericWindow({ pieces = [], gates = [], end = {}, calls }) {
+  const encoder = new TextEncoder();
+  return async (url, init) => {
+    calls.push({ url: String(url), headers: init.headers, body: JSON.parse(init.body) });
+    const body = new ReadableStream({
+      async start(controller) {
+        controller.enqueue(encoder.encode(event('start', { rank: 1 })));
+        controller.enqueue(encoder.encode(event('first_content', { rank: 1, elapsed_ms: 5 })));
+        for (const [i, piece] of pieces.entries()) {
+          controller.enqueue(encoder.encode(event('delta', { delta: piece })));
+          if (gates[i]) await gates[i].opened;
+        }
+        controller.enqueue(encoder.encode(event('complete', {
+          status: 'ok', rank: 1, elapsed_ms: 9, attempt_id: 'fixture', tool_call: null, tools_supported: true, ...end
+        })));
+        controller.close();
+      }
+    });
+    return new Response(body, { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+  };
+}
+
+function handlerOptions(upstream, patch = {}) {
+  return {
+    enabled: true, productId, screenContextEnabled: true, toolExecutionEnabled: true,
+    assistUrl: B14_URL, assistKey: 'fixture', authenticate: async () => ({ productId, subjectId: 'fixture' }),
+    readPublicTree: async () => ({ tree: { moments: cards.map(m => ({ id: m.momentId, title: m.title })) } }),
+    askGenericEnabled: true, askGenericUrl: GENERIC_URL, askGenericKey: 'fixture',
+    fetchImpl: upstream,
+    ...patch
+  };
+}
+
+// 실제 소켓 위의 Node 서버와 Pages 프록시를 잇는다. 화면 쪽 fetch는 프록시를 부른다.
+async function chain(t, upstream, patch) {
+  const handler = createAiAssistHandler(handlerOptions(upstream, patch));
+  const nodeHandler = createNodeHandler(handler);
+  const server = createServer(nodeHandler);
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    await nodeHandler.closeAfterResponse();
+  });
+  const env = { LOVETREE_API_ORIGIN: `http://127.0.0.1:${server.address().port}` };
+  const proxy = createProxy();
+  return (url, init) => proxy({ request: new Request(new URL(url, 'https://client.test'), init), env });
+}
+
+function watchdog(gates) {
+  const state = { fired: false };
+  const timer = setTimeout(() => { state.fired = true; for (const g of gates) g.open(); }, WATCHDOG_MS);
+  state.stop = () => clearTimeout(timer);
+  return state;
+}
+
+async function callHandler(upstream, body, patch) {
+  const handler = createAiAssistHandler(handlerOptions(upstream, patch));
+  const response = await handler({ path: ASSIST_ASK_PATH, method: 'POST', body: JSON.stringify(body) });
+  const text = response.stream ? await new Response(response.stream).text() : '';
+  return { response, text };
+}
+
+function sseEvents(text) {
+  // 확인값(history_proof)은 JSON이 아닌 글 한 줄이라 그대로 둔다.
+  return text.split('\n\n').filter(block => block.startsWith('event:')).map(block => {
+    const [head, data] = block.split('\n');
+    const name = head.slice(7);
+    return { event: name, data: name === 'history_proof' ? data.slice(6) : JSON.parse(data.slice(6)) };
+  }).filter(e => e.event !== 'history_proof');
+}
+
+test('#2861 일반 창구 스트리밍: 창구가 다음 조각을 보내기 전에 화면이 앞 조각을 받는다(화면 문맥·도구 선언·확인값 포함)', async (t) => {
+  const gates = [gate(), gate()];
+  const calls = [];
+  const fetchImpl = await chain(t, genericWindow({
+    pieces: ['{"text":"첫 조각 ', '둘째 조각","proposals":{},"next_action":null}'], gates, calls
+  }));
+  const dog = watchdog(gates);
+  const order = [];
+  const wire = buildScreen({ screen: 'tree', cards });
+  const payload = { question: '여기서 뭘 할 수 있어?', ...wire, tool_names: ['edit_moment'] };
+  const result = await streamAiAssist({
+    payload, ask: true,
+    onProgress: stage => order.push('progress:' + stage),
+    onText: (fragment) => {
+      order.push('text:' + fragment);
+      if (fragment === '첫 조각 ') gates[0].open();
+      if (fragment === '둘째 조각') gates[1].open();
+    }
+  }, fetchImpl);
+  dog.stop();
+  assert.equal(dog.fired, false, '조각이 중간에 모여 화면이 창구 완료 전에 첫 조각을 받지 못했다');
+  assert.deepEqual(order, ['progress:accepted', 'progress:model_started', 'text:첫 조각 ', 'text:둘째 조각']);
+  assert.equal(result.status, 'ok');
+  assert.equal(result.text, '첫 조각 둘째 조각');
+  assert.match(result.historyProof || '', /^[a-f0-9]{64}$/, '정상 완료 뒤 확인값은 끝에 한 번 붙는다');
+
+  // 요청은 일반 창구 하나로만 갔고, 창구가 받는 모양을 지킨다.
+  assert.equal(calls.length, 1);
+  const [call] = calls;
+  assert.equal(call.url, GENERIC_URL + '/v1/tasks/generic');
+  assert.equal(call.headers['x-padiem-app-id'], 'lovetree');
+  assert.equal(call.headers.accept, 'text/event-stream');
+  assert.deepEqual(Object.keys(call.body).sort(),
+    ['first_content_ms', 'messages', 'reasoning_effort', 'stream', 'system', 'tools', 'user_hash']);
+  assert.equal(call.body.stream, true);
+  assert.match(call.body.user_hash, /^[0-9a-f]{32,128}$/);
+  assert.equal(call.body.reasoning_effort, 'low');
+  assert.equal(call.body.first_content_ms, 10_000);
+  assert.ok(!keysOf(call.body).some(key => PRIVATE_KEYS.includes(key) || PRIVATE_KEYS.some(p => key.endsWith('_' + p))),
+    '창구가 막는 키 이름(profile 등)이 요청에 없다');
+  assert.match(call.body.system, /화면 자료\(screen_context\)/);
+  assert.match(call.body.system, /지금은 트리 화면입니다/);
+  assert.match(call.body.system, /도구 선언의 이름은 edit_moment/);
+  assert.ok(call.body.tools.every(tool => tool.type === 'function' && typeof tool.function.name === 'string' && tool.function.parameters));
+  assert.deepEqual(call.body.tools.map(tool => tool.function.name), ['edit_moment']);
+  assert.equal(call.body.messages.length, 1);
+  assert.equal(call.body.messages[0].role, 'user');
+  const context = JSON.parse(call.body.messages[0].content);
+  assert.equal(context.mode, 'ask');
+  assert.equal(context.question, '여기서 뭘 할 수 있어?');
+  assert.equal(context.screen_context.screen, 'tree');
+  assert.equal(context.user_hash, undefined, '사용자 표시값은 모델 자료에 싣지 않는다');
+});
+
+test('#2861 일반 창구 스트리밍: 대기 말풍선에 창구가 끝나기 전에 받은 조각까지 보인다', async (t) => {
+  const gates = [gate(), gate()];
+  const calls = [];
+  const fetchImpl = await chain(t, genericWindow({
+    pieces: ['{"text": "첫 조각 ', '둘째 조각", "proposals": {}, "next_action": null}'], gates, calls
+  }));
+  const dog = watchdog(gates);
+  const store = createAssistStore({ subject: 'fixture' });
+  const ctx = { subject: 'fixture', revision: 2, treeId: 't1', owned: true, writable: true };
+  const engine = createAssistEngine({ getContext: () => ctx, store, t: id => id, fetchImpl, now: () => 1000 });
+  const seen = [];
+  const poll = setInterval(() => {
+    const pending = store.list().find(m => m.role === 'assistant' && m.kind === 'pending');
+    const text = pending?.text || '';
+    if (text && seen.at(-1) !== text) seen.push(text);
+    if (text === '첫 조각 ') gates[0].open();
+    if (text === '첫 조각 둘째 조각') gates[1].open();
+  }, 5);
+  try {
+    assert.equal((await engine.ask('여기서 뭘 할 수 있어?')).status, 'ok');
+  } finally {
+    clearInterval(poll);
+    dog.stop();
+  }
+  assert.equal(dog.fired, false, '대기 말풍선이 창구 완료 전에 앞 조각을 보여 주지 못했다');
+  assert.deepEqual(seen, ['첫 조각 ', '첫 조각 둘째 조각']);
+  const last = store.list().filter(m => m.role === 'assistant').at(-1);
+  assert.equal(last.kind, 'text');
+  assert.equal(last.text, '첫 조각 둘째 조각');
+  assert.equal(calls.length, 1);
+});
+
+test('#2861 일반 창구: 글 없이 tool_call만 온 답은 화면에서 확인 카드 제안으로 이어진다(#2862 유지)', async (t) => {
+  const calls = [];
+  const addCall = { name: 'add_moment', arguments: { target: 'current_tree' } };
+  const fetchImpl = await chain(t, genericWindow({ pieces: [], end: { tool_call: addCall }, calls }));
+  const ctx = { screenContextEnabled: true, toolExecutionEnabled: true, toolHost: { member: {} },
+    subject: 'fixture', revision: 2, treeId: 'tree-A', treeTitle: '내 트리', owned: true, writable: true,
+    readScreen: () => ({ screen: 'tree', cards: [{ type: 'moment', treeId: 'tree-A', momentId: 'one', title: '달빛', selected: false }] }),
+    publicShares: async () => new Map(), confirmTools: async () => true };
+  const store = createAssistStore({ subject: ctx.subject });
+  const engine = createAssistEngine({ getContext: () => ctx, store, t: id => id, fetchImpl });
+  const result = await engine.ask('순간을 링크로 담아 주게 도와줘.');
+  assert.equal(result.status, 'ok');
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].body.tools.some(tool => tool.function.name === 'add_moment'), '쓰기 도구가 일반 창구 선언에 실렸다');
+  assert.deepEqual(store.list().map(m => m.text), ['순간을 링크로 담아 주게 도와줘.', 'assist.tool.offer']);
+  const offer = engine.proposal();
+  assert.equal(offer.tool.name, 'add_moment');
+  assert.equal(offer.grade, 2, '미리보기·확인 두 단계를 거친다');
+  assert.equal(offer.valid(), true);
+});
+
+test('#2861 스위치 끔: 일반 창구 설정이 있어도 예전 길(B14 창구, 같은 요청 모양) 그대로', async () => {
+  const calls = [];
+  const b14 = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body) });
+    return new Response(event('delta', { delta: '예전 길' }) + event('complete', { status: 'ok', profile_version: ASK_PROFILE_VERSION }),
+      { headers: { 'content-type': 'text/event-stream' } });
+  };
+  const wire = buildScreen({ screen: 'tree', cards });
+  const body = { question: '여기서 뭘 할 수 있어?', ...wire, tool_names: ['edit_moment'] };
+  for (const patch of [{ askGenericEnabled: false }, { askGenericUrl: 'http://example.com' }, { askGenericKey: '' }]) {
+    calls.length = 0;
+    const { response, text } = await callHandler(b14, body, patch);
+    assert.equal(response.status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, B14_URL);
+    assert.equal(calls[0].body.mode, 'ask');
+    assert.equal(calls[0].body.profile, 'lovetree.assist');
+    assert.equal(calls[0].body.stream, undefined);
+    assert.equal(calls[0].body.system, undefined);
+    assert.match(text, /예전 길/);
+  }
+});
+
+test('#2861 일반 창구: 화면 문맥 없는 질문은 예전 지시문, 진행 알림 없이 글·완료만', async () => {
+  const calls = [];
+  const { response, text } = await callHandler(genericWindow({ pieces: ['{"text":"안녕하세요","proposals":{},"next_action":{"mode":"find","scope":"tree"}}'], calls }),
+    { question: '안녕', locale: 'ko' }, { screenContextEnabled: false });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers['content-type'], 'text/event-stream; charset=utf-8');
+  assert.equal(response.headers['x-lt-assist-tools'], undefined);
+  const events = sseEvents(text);
+  assert.deepEqual(events.map(e => e.event), ['delta', 'complete']);
+  assert.equal(events[0].data.delta, '안녕하세요');
+  assert.deepEqual(events[1].data.next_action, { mode: 'find', scope: 'tree' });
+  assert.equal(events[1].data.status, 'ok');
+  assert.equal(events[1].data.profile_version, undefined);
+  assert.equal(events[1].data.tool_call, undefined);
+  assert.equal(calls[0].body.tools, undefined);
+  assert.match(calls[0].body.system, /^러브트리 도우미로 사용자의 질문에 답하세요\. item은/);
+  assert.doesNotMatch(calls[0].body.system, /screen_context/);
+});
+
+test('#2861 일반 창구: 한도(limited)·첫 글자 전 실패·중간 끊김을 화면이 알던 모양으로 바꾼다', async () => {
+  const wire = buildScreen({ screen: 'tree', cards });
+  const body = { question: '여기서 뭘 할 수 있어?', ...wire };
+  const json = (status, value) => async () => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+
+  let { response, text } = await callHandler(json(200, { status: 'limited', attempt_id: 'x' }), body);
+  assert.equal(response.status, 200);
+  let events = sseEvents(text);
+  assert.deepEqual(events.map(e => e.event), ['progress', 'delta', 'complete']);
+  assert.equal(events[1].data.delta, ASK_LIMITED_TEXT);
+  assert.equal(events[2].data.status, 'limited');
+
+  ({ response, text } = await callHandler(json(200, { status: 'ok', text: '{"text":"짧은 답","proposals":{},"next_action":null}', rank: 2 }), body));
+  events = sseEvents(text);
+  assert.equal(events.filter(e => e.event === 'delta').map(e => e.data.delta).join(''), '짧은 답');
+  assert.equal(events.at(-1).data.status, 'ok');
+  assert.equal(events.at(-1).data.rank, 2);
+
+  ({ response } = await callHandler(json(400, { error: { code: 'generic_request_invalid' } }), body));
+  assert.equal(response.status, 400);
+  assert.equal(response.body.error.code, 'assist_bad_request');
+  ({ response } = await callHandler(json(429, { error: { code: 'rate_limited' } }), body));
+  assert.equal(response.status, 429);
+  assert.equal(response.body.error.code, 'assist_limited');
+  ({ response } = await callHandler(json(502, { error: { code: 'generic_model_unavailable' } }), body));
+  assert.equal(response.status, 502);
+  ({ response } = await callHandler(json(200, { status: 'weird' }), body));
+  assert.equal(response.status, 502, '알 수 없는 봉투는 창구 실패');
+  ({ response } = await callHandler(async () => { throw new Error('down'); }, body));
+  assert.equal(response.status, 502);
+
+  // 글이 나온 뒤 창구가 실패로 닫으면 받은 데까지를 partial로 닫는다.
+  ({ text } = await callHandler(genericWindow({ pieces: ['{"text":"절반까지'], end: { status: 'unavailable', rank: null, error: { code: 'generic_model_unavailable' } }, calls: [] }), body));
+  events = sseEvents(text);
+  assert.equal(events.filter(e => e.event === 'delta').map(e => e.data.delta).join(''), '절반까지');
+  assert.equal(events.at(-1).data.status, 'partial');
+  assert.equal(events.at(-1).data.end_reason, 'error');
+  assert.equal(events.at(-1).data.next_action, null);
+
+  // 아무 글 없이 실패로 닫히면 예전과 같은 안내 글과 unavailable.
+  ({ text } = await callHandler(genericWindow({ pieces: [], end: { status: 'unavailable', error: { code: 'generic_model_unavailable' } }, calls: [] }), body));
+  events = sseEvents(text);
+  assert.equal(events.filter(e => e.event === 'delta').map(e => e.data.delta).join(''), ASK_UNAVAILABLE_TEXT);
+  assert.equal(events.at(-1).data.status, 'unavailable');
+  assert.equal(events.at(-1).data.rank, null);
+});
+
+test('#2861 일반 창구: 등급을 모르는 창구면 user_tier만 빼고 한 번 다시 보낸다', async () => {
+  const calls = [];
+  const window = genericWindow({ pieces: ['{"text":"답"}'], calls });
+  let first = true;
+  const upstream = async (url, init) => {
+    if (first) {
+      first = false;
+      calls.push({ url: String(url), body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ error: { code: 'generic_request_invalid', details: [{ field: 'user_tier', reason: 'unknown_field' }] } }),
+        { status: 400, headers: { 'content-type': 'application/json' } });
+    }
+    return window(url, init);
+  };
+  const { response, text } = await callHandler(upstream, { question: '안녕' }, {
+    screenContextEnabled: false, unlimited: { userTier: async () => 'plus' }
+  });
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].body.user_tier, 'plus');
+  assert.equal(calls[1].body.user_tier, undefined);
+  assert.match(text, /"delta":"답"/);
+});
+
+test('#2861 답 글 꺼내기: JSON 문자열 이스케이프가 조각 사이에서 잘려도 한 글자씩 바르게 이어진다', () => {
+  const reader = createAskTextReader();
+  const out = ['{"te', 'xt": "a\\', 'nb', '\\u00', '41 \\ud83d', '\\ude00"', ', "proposals": {}}'].map(piece => reader.push(piece));
+  assert.deepEqual(out, ['', 'a', '\nb', '', 'A ', '😀', '']);
+  const done = reader.finish();
+  assert.equal(done.parsed.text, 'a\nbA 😀');
+  assert.equal(done.closed, true);
+
+  const fenced = createAskTextReader();
+  assert.equal(['```json\n{"text":"', '코드 묶음 안"}\n```'].map(p => fenced.push(p)).join(''), '코드 묶음 안');
+
+  const plain = createAskTextReader();
+  assert.deepEqual(['  안녕', '하세요'].map(p => plain.push(p)), ['안녕', '하세요']);
+  assert.equal(plain.finish().parsed, null);
+
+  const capped = createAskTextReader(5);
+  assert.equal(['{"text":"123', '4567890"}'].map(p => capped.push(p)).join(''), '12345');
+});
+
+test('#2861 완료 모양: 1,200자 넘는 답과 제안(proposals)은 partial, 모르는 next_action은 null, 기한 넘김은 budget', async () => {
+  const run = async (pieces, end = {}, options = {}) => {
+    const body = genericWindow({ pieces, end, calls: [] });
+    const upstream = await body('x', { body: '{}', headers: {} });
+    return sseEvents(await new Response(genericAskStream(upstream.body, { tools: true, profile: true, progress: true, ...options })).text());
+  };
+  let events = await run([JSON.stringify({ text: 'ㄱ'.repeat(1300), proposals: {}, next_action: { mode: 'delete', scope: 'tree' } })]);
+  assert.equal(events.at(-1).data.status, 'partial');
+  assert.equal(events.at(-1).data.next_action, null);
+  assert.equal(events.filter(e => e.event === 'delta').map(e => e.data.delta).join('').length, 1200);
+  assert.equal(events.at(-1).data.profile_version, ASK_PROFILE_VERSION);
+  assert.equal(events.at(-1).data.tools_supported, true);
+
+  events = await run(['{"text":"답","proposals":{"x":1},"next_action":null}']);
+  assert.equal(events.at(-1).data.status, 'partial');
+
+  events = await run(['{"text":"고를게요","proposals":{},"next_action":null}'], { tool_call: { name: 'edit_moment', arguments: {} } });
+  assert.deepEqual(events.map(e => e.event === 'progress' ? 'progress:' + e.data.stage : e.event),
+    ['progress:accepted', 'progress:model_started', 'delta', 'progress:tool_selected', 'complete']);
+  assert.deepEqual(events.at(-1).data.tool_call, { name: 'edit_moment', arguments: {} });
+
+  // 기한을 넘기면 받은 데까지 partial(budget).
+  const encoder = new TextEncoder();
+  const slow = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(event('start', { rank: 1 }) + event('delta', { delta: '{"text":"느린' })));
+    }
+  });
+  const aborted = new AbortController();
+  // 서버에서는 소켓이 이벤트 루프를 붙잡는다. 시험에는 소켓이 없으니 잠깐 붙잡아 둔다.
+  const hold = setTimeout(() => {}, 5_000);
+  try {
+    events = sseEvents(await new Response(genericAskStream(slow, { timeoutMs: 30, signal: aborted })).text());
+  } finally {
+    clearTimeout(hold);
+  }
+  assert.equal(events.at(-1).data.status, 'partial');
+  assert.equal(events.at(-1).data.end_reason, 'timeout');
+  assert.equal(events.at(-1).data.timeout_kind, 'budget');
+  assert.equal(aborted.signal.aborted, true);
+});
+
+test('#2861 지시문: 언어·화면 안내·도구 안내는 B14 도우미와 같은 줄을 쓴다', () => {
+  const screen = askInstruction({ screen_context: { screen: 'settings' }, locale: 'en', tools: [{ name: 'a' }, { name: 'b' }, { name: 'a' }] });
+  assert.match(screen, /지금은 설정 화면입니다/);
+  assert.match(screen, /도구 선언의 이름은 a, b 입니다/);
+  assert.match(screen, /text는 영어로 작성하세요\.$/);
+  assert.match(askInstruction({ screen_context: { screen: 'nowhere' } }), /text는 질문과 같은 언어로 작성하세요\.$/);
+  assert.match(askInstruction({ question: 'x', locale: 'ja' }), /^러브트리 도우미로 사용자의 질문에 답하세요\. item은 .* text는 일본어로 작성하세요\.$/);
+  const body = buildGenericAskBody({ user_hash: 'a'.repeat(64), question: 'q', history: [], tools: [{ name: 'a', parameters: { type: 'object', properties: {} } }] },
+    { reasoningEffort: 'HIGH', firstContentMs: '99999' });
+  assert.equal(body.reasoning_effort, 'high');
+  assert.equal(body.first_content_ms, 30_000);
+  assert.deepEqual(body.tools, [{ type: 'function', function: { name: 'a', parameters: { type: 'object', properties: {} } } }]);
+  assert.equal(body.response_schema, undefined, '스키마를 실으면 창구가 조각을 바로 흘리지 않는다');
+});

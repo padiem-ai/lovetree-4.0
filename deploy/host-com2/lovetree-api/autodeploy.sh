@@ -219,7 +219,7 @@ for file in "${changed[@]}"; do
     public/v41/shell/cover-picker.mjs|public/v41/shell/navigation.mjs|public/v41/shell/write-panel.mjs|\
     public/v41/views/network/network-model.js|\
     public/v41/thumb-fallback.mjs|public/v41/views/shelf/shelf-model.mjs|public/v41/visit-mode.mjs|\
-    tools/admin-role.mjs|tools/env-file.mjs|tools/ops-reply.mjs|tools/relink-opinion-author.mjs|tools/persona-key.mjs|tools/accounts-recent.mjs|\
+    tools/admin-role.mjs|tools/env-file.mjs|tools/ops-reply.mjs|tools/relink-opinion-author.mjs|tools/persona-key.mjs|tools/accounts-recent.mjs|tools/ops-notify.mjs|\
     deploy/host-com2/lovetree-api/install.sh|\
     deploy/host-com2/lovetree-api/check_config.mjs|\
     deploy/host-com2/lovetree-api/preflight_imports.mjs) has_api=1 ;;

@@ -1,4 +1,5 @@
 import { sanitizeScoutDraft, toB14TagCandidates } from './scout-draft.js';
+import { genericTaskEndpoint } from './generic-endpoint.js';
 
 export const SCOUT_GENERIC_TIMEOUT_MS = 60_000;
 export const SCOUT_GENERIC_MAX_BYTES = 64 * 1024;
@@ -59,12 +60,9 @@ function validAnswer(data) {
 
 export async function requestGenericScoutDraft({ url, key, userHash, timeoutMs = SCOUT_GENERIC_TIMEOUT_MS, fetchImpl = (...args) => fetch(...args), payload = {} } = {}) {
   if (!url || !key || !/^[0-9a-f]{32,128}$/.test(String(userHash ?? ''))) return empty('unavailable');
-  let endpoint;
-  try {
-    const parsed = new URL(String(url));
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) return empty('unavailable');
-    endpoint = parsed.href.replace(/\/+$/, '');
-  } catch { return empty('unavailable'); }
+  // 주소 규칙은 일반 창구 넷이 같이 쓴다(https 또는 루프백 http).
+  const endpoint = genericTaskEndpoint(url, '/v1/tasks/generic');
+  if (!endpoint) return empty('unavailable');
   const originals = Array.isArray(payload.tag_candidates) ? payload.tag_candidates : [];
   const { wire, byWireKey } = toB14TagCandidates(originals);
   const context = { video: { title: text(payload.video?.title, 200), channel: text(payload.video?.channel, 200) },
@@ -90,7 +88,7 @@ export async function requestGenericScoutDraft({ url, key, userHash, timeoutMs =
   });
   try {
     const exchange = async () => {
-      const res = await fetchImpl(endpoint.endsWith('/v1/tasks/generic') ? endpoint : endpoint + '/v1/tasks/generic', {
+      const res = await fetchImpl(endpoint, {
         method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', 'x-padiem-app-id': 'lovetree', 'x-padiem-app-key': String(key) },
         body: serialized, signal: controller.signal, redirect: 'error'
       });

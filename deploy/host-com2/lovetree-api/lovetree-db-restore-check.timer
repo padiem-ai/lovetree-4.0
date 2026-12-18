@@ -1,0 +1,11 @@
+[Unit]
+Description=LoveTree DB restore check on the 1st of every month at 03:40 KST
+
+[Timer]
+OnCalendar=*-*-01 03:40:00 Asia/Seoul
+RandomizedDelaySec=5m
+Persistent=true
+Unit=lovetree-db-restore-check.service
+
+[Install]
+WantedBy=timers.target

@@ -75,3 +75,12 @@
 @media (max-width:650px) {
   body.home-screen.home-existing[data-member="in"].lt-moment-index-open #stage{--lt-home-count-inset:0px}
 }
+/* #2840: 첫 화면의 작은 '러브트리 5 미리 보기' 단추. 기존 배치는 그대로 두고, 자리는 home-v5-link.mjs가 빈 곳을 찾아 올린다. */
+.home-v5-link{display:none}
+body.home-screen .home-v5-link{position:fixed;right:16px;bottom:calc(max(10px,env(safe-area-inset-bottom)) + var(--lt-v5-lift,0px));z-index:24;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:44px;min-height:44px;padding:0 16px;border:1px solid var(--lt-line);border-radius:999px;background:var(--lt-stage);color:var(--lt-pearl);font-size:13px;line-height:1.2;text-decoration:none;white-space:nowrap}
+body.home-screen .home-v5-link:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+body.home-screen .home-v5-link[data-lt-v5-off]{visibility:hidden}
+html[data-lt-theme=garden] body.home-screen .home-v5-link{background:var(--lt-paper);border-color:var(--lt-line-paper);color:var(--lt-ink)}
+html[data-lt-shell-entry] .home-v5-link,body.share-visitor .home-v5-link{display:none}
+/* #2858: 첫 화면 위에 창·판이(순간 목록·상세·대화창·크게 보기)이 열리거나 빈 화면 안내가 보이면 '러브트리 5 미리 보기' 단추는 숨는다. 아래 고정 요소를 숨기는 shell.css 조건과 같은 줄기다. */
+body.lt-sheet-open .home-v5-link,body.lt-frame-dialog-open .home-v5-link,body.lt-moment-index-open .home-v5-link,body.lt-layer-open .home-v5-link,body.lt-viewer-open .home-v5-link,body.lt-book-lightbox-open .home-v5-link,body:has(dialog[open]) .home-v5-link,body:has(#empty:not([hidden])) .home-v5-link{display:none}

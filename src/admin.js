@@ -14,6 +14,7 @@ import {
   customerSummaryCards, customerRows, customerDetailModel, customerViewRows, tierCardModel, tierResultText, TIER_LABEL, TIER_REASON_MAX
 } from './admin-view.js';
 import { memberSanctionBarHtml, sanctionHistoryLine, sanctionsPageHtml, sanctionsPageModel } from './admin-sanctions.js';
+import { profileTextBarHtml, runProfileTextAct } from './admin-profile-text.js';
 import { aiReviewsPageHtml, aiReviewsPageModel, AI_REVIEW_PAGE_SIZE } from './admin-ai-reviews.js';
 
 /**
@@ -531,7 +532,7 @@ async function renderList() {
     </div>
     ${filterRow}
     ${route.unanswered ? '<p class="lt-post-meta">답글 0인 글만 보는 중 · <button type="button" class="lt-btn" data-clear-filter="board">조건 지우기</button></p>' : ''}
-    ${route.kind === 'report' ? momentHideBar() + memberSanctionBar() : ''}
+    ${route.kind === 'report' ? momentHideBar() + memberSanctionBar() + profileTextBarHtml() : ''}
     <div class="lt-post-list">${list}</div>
   </div>`;
 }
@@ -857,6 +858,9 @@ document.addEventListener('click', async (event) => {
     if (status) status.textContent = res.ok ? '순간을 ' + (momentHideAct.dataset.momentHideAct === 'hide' ? '숨겼어요.' : '다시 보였어요.') : '순간을 찾지 못했어요.';
     return;
   }
+  // #2824 D: 한마디 보기·숨기기·보이기 — 회원 id로 서버를 부르고 결과를 칸 안에 쓴다(admin-profile-text.js).
+  const profileTextAct = event.target.closest('[data-profile-text-act]');
+  if (profileTextAct) { await runProfileTextAct(profileTextAct, read); return; }
   // #2351 3단계: 회원 제재 걸기·풀기·이력 — 기존 카드 입력에서 읽어 제재 API를 탄다.
   const sanctionAct = event.target.closest('[data-sanction-act]');
   if (sanctionAct) {
