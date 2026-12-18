@@ -1134,3 +1134,97 @@ test('#2241 2·3·#1655 1: 첫 순간 보기·−·＋가 ⤢ 옆 위 도구 줄
     }
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
 });
+
+// #2888: 로그인한 내 트리를 390 셸 지도로 처음 열 때, 아래 띠·중심 보정에 ＋ 단추 자리(216px)를 겹쳐 더해
+// 지도 상자 높이가 70px로 주저앉았다 — 7순간은 가운데 61×78px에 뭉치고 40순간은 점 반지름 1~3.5·이름표 0이 됐다.
+// 이제 ＋ 자리까지 포함해 가장 큰 값만큼만 비우므로 점들이 남은 영역을 채우고 서로 44px 이상 떨어져 눌린다.
+test('#2888 390 셸 지도 첫 맞춤: ＋ 단추 자리를 겹쳐 빼지 않아 점이 남은 영역을 채우고 44px 이상 떨어져 누를 수 있다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const stamp = '2026-06-01T00:00:00.000Z';
+    async function open(width, n) {
+      const shape = flatN(n);
+      const moments = shape.moments.map((m, i) => ({
+        id: m.id, parentId: m.parentId, links: [], title: m.title, note: m.note || '',
+        relation: i ? '이어서 찾아봄' : '', emotion: m.emotion,
+        date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+        url: '', startSeconds: i * 10, endSeconds: i * 10 + 30, createdAt: stamp
+      }));
+      const shellState = validateState({ version: 1, trees: [{ id: 'repro-tree', title: '공연의 기억', subject: '시험 공연', moments, createdAt: stamp, updatedAt: stamp }] });
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', locale: 'ko-KR', serviceWorkers: 'block' });
+      await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.boardTheme', 'night'); } catch {} });
+      await ctx.route('**/*', request => {
+        const { origin, pathname } = new URL(request.request().url());
+        if (origin !== base) return request.abort();
+        if (pathname === '/api/workspace') return request.fulfill({ json: { revision: 1, savedAt: stamp, writeSubjectBound: true, state: shellState, subject: 'repro' } });
+        if (pathname === '/api/account') return request.fulfill({ json: { ok: true, subject: 'repro' } });
+        if (pathname.startsWith('/api/')) return request.fulfill({ json: { ok: true, items: [], shares: [] } });
+        return request.continue();
+      });
+      const page = await ctx.newPage(), errors = [];
+      page.on('pageerror', e => errors.push(String(e.message || e)));
+      await page.goto(base + '/v41/?account=1#home', { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 30000 });
+      await page.evaluate(() => document.querySelector('[data-view="track56-network.html"]')?.click());
+      await page.waitForFunction(() => { const f = document.querySelector('#view:not([hidden])'); try { return !!f && /track56-network/.test(f.contentWindow.location.href); } catch { return false; } }, null, { timeout: 20000 });
+      const frame = await (await page.$('#view:not([hidden])')).contentFrame();
+      await frame.waitForFunction(() => !!window.__lt?.dots?.().length, null, { timeout: 20000 });
+      await frame.waitForTimeout(700);
+      const m = await page.evaluate(() => {
+        const f = document.querySelector('#view:not([hidden])');
+        const fr = f.getBoundingClientRect(), cs = getComputedStyle(f);
+        const oy = fr.top + f.clientTop + parseFloat(cs.paddingTop);
+        const fw = f.contentWindow, lt = fw.__lt;
+        const box = lt.box(), dots = lt.dots(), labels = lt.labels();
+        const fabEl = document.getElementById('mobile-add');
+        const fab = fabEl ? fabEl.getBoundingClientRect() : null;
+        const fabTop = fab && fab.width > 0 && getComputedStyle(fabEl).display !== 'none' ? fab.top - oy : null;
+        const xs = dots.map(d => d.x), ys = dots.map(d => d.y);
+        let minCenter = Infinity;
+        for (let i = 0; i < dots.length; i++) for (let j = i + 1; j < dots.length; j++) minCenter = Math.min(minCenter, Math.hypot(dots[i].x - dots[j].x, dots[i].y - dots[j].y));
+        let labelOverlaps = 0;
+        for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) {
+          const a = labels[i].rect, b = labels[j].rect;
+          if (a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1) labelOverlaps++;
+        }
+        return {
+          fabTop, box, n: dots.length, labels: labels.length, labelOverlaps,
+          outside: dots.filter(d => d.x - d.r < box.x - 0.5 || d.x + d.r > box.x + box.w + 0.5 || d.y - d.r < box.y - 0.5 || d.y + d.r > box.y + box.h + 0.5).length,
+          span: [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)],
+          minCenter, minR: Math.min(...dots.map(d => d.r)), dotBottom: Math.max(...dots.map(d => d.y + d.r))
+        };
+      });
+      await ctx.close();
+      return { m, errors };
+    }
+    const seven = await open(390, 7);
+    assert.deepEqual(seven.errors, []);
+    assert.ok(seven.m.box.h >= 200, `390 순간 7: 지도 상자 높이 ${seven.m.box.h} ≥ 200`);
+    assert.ok(seven.m.span[1] / seven.m.box.h >= 0.7, `390 순간 7: 점 높이 범위가 상자의 70% 이상 (${(seven.m.span[1] / seven.m.box.h * 100).toFixed(0)}%)`);
+    assert.ok(seven.m.span[0] >= 120, `390 순간 7: 점 가로 범위 ${seven.m.span[0].toFixed(0)}px ≥ 120`);
+    assert.ok(seven.m.minR >= 5, `390 순간 7: 점 반지름 ${seven.m.minR} ≥ 5`);
+    assert.ok(seven.m.minCenter >= 44, `390 순간 7: 점 중심끼리 ${seven.m.minCenter.toFixed(0)}px ≥ 44`);
+    assert.equal(seven.m.outside, 0, '390 순간 7: 점이 모두 상자 안');
+    assert.ok(seven.m.fabTop != null, '390: ＋ 단추가 보인다');
+    assert.ok(seven.m.dotBottom <= seven.m.fabTop - 4, `390 순간 7: 점이 ＋ 단추 위 (${seven.m.dotBottom.toFixed(0)} ≤ ${seven.m.fabTop.toFixed(0)}-4)`);
+    assert.ok(seven.m.labels >= 4, `390 순간 7: 이름표 ${seven.m.labels}개 ≥ 4`);
+    assert.equal(seven.m.labelOverlaps, 0, '390 순간 7: 이름표 겹침 0');
+
+    const many = await open(390, 40);
+    assert.deepEqual(many.errors, []);
+    assert.ok(many.m.box.h >= 200, `390 순간 40: 지도 상자 높이 ${many.m.box.h} ≥ 200`);
+    assert.ok(many.m.span[1] / many.m.box.h >= 0.6, `390 순간 40: 점 높이 범위가 상자의 60% 이상 (${(many.m.span[1] / many.m.box.h * 100).toFixed(0)}%)`);
+    assert.ok(many.m.minR >= 4, `390 순간 40: 점 반지름 ${many.m.minR} ≥ 4`);
+    assert.equal(many.m.outside, 0, '390 순간 40: 점이 모두 상자 안');
+    assert.ok(many.m.dotBottom <= many.m.fabTop - 4, '390 순간 40: 점이 ＋ 단추 위');
+    assert.ok(many.m.labels >= 2, `390 순간 40: 이름표 ${many.m.labels}개`);
+
+    const wide = await open(1280, 7);
+    assert.deepEqual(wide.errors, []);
+    assert.ok(wide.m.box.w >= 900 && wide.m.box.h >= 560, `1280 순간 7: 상자 ${wide.m.box.w}×${wide.m.box.h} 그대로`);
+    assert.ok(wide.m.span[0] / wide.m.box.w >= 0.7 && wide.m.span[1] / wide.m.box.h >= 0.7, '1280 순간 7: 점이 상자의 70% 이상');
+    assert.equal(wide.m.labels, 7, '1280 순간 7: 이름표 7개 그대로');
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
