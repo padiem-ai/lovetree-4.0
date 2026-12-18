@@ -12,6 +12,7 @@ import {isPersonHash} from "../person-route.mjs";
 import {failedText,STATE_TEXT} from "../state-notice.mjs";
 import {t,getLang} from "../i18n/index.mjs";
 import {recordView,metricForScreenFile} from "./usage-views.mjs";
+import {rememberShelfTreeId} from "./message-frames.mjs";
 
 // #2608: 빈 상태 안내는 화면 언어를 따른다(사전이 없으면 지금의 한국어 문구 그대로).
 const said=(key,fallback)=>{const text=t(key);return text&&text!==key?text:fallback;};
@@ -41,6 +42,8 @@ export function createWorkspaceRuntime(ctx){
 
   // #2369: 자동 태그 읽기는 주인 화면에서만 켠다 — 방문 화면은 서버 투영의 autoTags를 그대로 쓴다.
   function choose(id,momentId,skipShow=false){const tree=ctx.model.trees.find(t=>t.id===id),visiting=ctx.source==='share'&&isVisitMode();if(skipShow&&tree&&window.LT41?.tree?.id===tree.id){window.LT41.momentId=tree.moments.find(m=>m.id===momentId)?.id||tree.moments.find(m=>m.parentId===null)?.id||tree.moments[0]?.id;window.LT41.prefs=(0,ctx.currentPrefs)();window.LT41.ownerVerified=ctx.ownerVerified===true;window.LT41.writable=ctx.source==='server'&&!!ctx.member?.snapshot().writable&&!visiting;window.LT41.readOnly=visiting;window.LT41.visitReadOnly=visiting;window.LT41.videoAutoTags=!visiting;return;}window.LT41=tree?{tree,trees:ctx.model.trees,source:ctx.source,ownerVerified:ctx.ownerVerified===true,momentId:tree.moments.find(m=>m.id===momentId)?.id||tree.moments.find(m=>m.parentId===null)?.id||tree.moments[0]?.id,prefs:(0,ctx.currentPrefs)(),writable:ctx.source==='server'&&!!ctx.member?.snapshot().writable&&!visiting,readOnly:visiting,visitReadOnly:visiting,videoAutoTags:!visiting,shareId:ctx.source==='share'?String(ctx.activeShareId||''):'',...(visiting&&globalThis.LT41_VISIT_STATS?{visitStats:globalThis.LT41_VISIT_STATS}:{}),...(visiting?{visitShelf:ctx.model.visitShelf}:{})}:null;
+   // #2910: 고른 트리를 서재 트리로도 기억한다(서재에 있는 동안 머리줄 트리 단추가 고른 트리를 바로 보여 준다).
+   if(tree&&!visiting)rememberShelfTreeId(tree.id);
     if(!skipShow&&(tree||ctx.current==='src064-orbit.html'))show(ctx.current,false,id||'');
    else if(!skipShow||!tree){(0,ctx.flowNavigation)();document.body.classList.remove('home-screen');hideFrames();
     // #1487: 로그인 확인 중에는 손님 안내('로그인하면 내 … 보여요')를 그리지 않고 첫 화면처럼 '불러오는 중'을 보인다.

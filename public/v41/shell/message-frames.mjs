@@ -15,6 +15,9 @@ const viewStateMessages = new Set([
   MSG.openNetwork, MSG.boardDetail, MSG.viewer
 ]);
 export function lastShelfTreeId() { return shelfTreeId; }
+// #2910: 트리를 고르면(choose) 서재 가운데 책도 그 트리로 바뀐다 — 머리줄 트리 단추가 옛 서재 트리 이름을
+// 붙들지 않도록 알려진 서재 트리를 바로 맞춘다. 서재가 가운데 책을 다시 알려 오면 같은 값이라 아무 일도 없다.
+export function rememberShelfTreeId(treeId) { shelfTreeId = String(treeId || ''); }
 
 export function watchFrameMessages(deps, openSharePanel) {
   const {$} = deps;
