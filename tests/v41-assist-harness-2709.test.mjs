@@ -229,3 +229,31 @@ test('보안 점검 2026-12-18: 도우미 대화(캡처)도 한 계정 분당 �
   assert.deepEqual([statuses.filter(s => s === 200).length, statuses.filter(s => s === 429).length, upstream], [10, 1, 10], '대화 11번째는 429이고 창구를 부르지 않는다');
   assert.equal((await post(ASSIST_ASK_PATH)).status, 429, '질문도 같은 한 계정 한도를 함께 쓴다');
 });
+
+// 보안 점검 2026-12-18: 도우미 상태 읽기(GET /api/ai-assist/status)도 계정별 분당 한도를 건다.
+test('보안 점검 2026-12-18: 도우미 상태 읽기에 계정별 한도를 걸고 다른 계정과 섞지 않는다', async () => {
+  const { createAiAssistHandler, ASSIST_STATUS_PATH } = await import('../server/ai-assist.js');
+  const { createRateLimiter, REQUEST_RATE_LIMITS } = await import('../server/rate-limit.js');
+  const { ApiError } = await import('../server/errors.js');
+  const productId = 'lovetree-4-0';
+  const limit = REQUEST_RATE_LIMITS.aiAssistStatus.account[0].limit;
+  const handler = createAiAssistHandler({
+    enabled: true, productId, assistUrl: 'fixture', assistKey: 'fixture',
+    rateLimiter: createRateLimiter({now: () => 1000}),
+    authenticate: async request => {
+      const subjectId = request.headers?.account;
+      if (!subjectId) throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.');
+      return {productId, subjectId};
+    }
+  });
+  const status = (account) => handler({path: ASSIST_STATUS_PATH, method: 'GET', headers: {account}});
+  for (let i = 0; i < limit; i += 1) {
+    const res = await status('status-member');
+    assert.equal(res.status, 200, `status ${i}`);
+  }
+  const blocked = await status('status-member');
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, 'rate_limited');
+  assert.ok(Number(blocked.headers['retry-after']) >= 1);
+  assert.equal((await status('status-other')).status, 200, '다른 계정은 섞이지 않는다');
+});

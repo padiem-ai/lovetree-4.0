@@ -97,9 +97,12 @@ export function mountStageInsets(stage) {
     const saveBar=doc.querySelector('.visit-tree-save-actions');
     const saveBarRect=saveBar&&!saveBar.hidden&&saveBar.getClientRects().length?saveBar.getBoundingClientRect():null;
     const visibleFrame=stage.querySelector('#view:not([hidden])');
-    const frameHref=visibleFrame?.contentWindow?.location?.href||'';
-    const onBookshelf=/track32-bookshelf\.html/.test(frameHref);
-    const onBook=/track59-sketchbook\.html/.test(frameHref);
+    let framePath='';
+    try{framePath=new URL(visibleFrame?.contentWindow?.location?.href||'').pathname;}catch{}
+    // #2886: 배포(Cloudflare Pages)는 views/track59-sketchbook.html 요청을 .html 없는 주소로 308 되돌린다.
+    // 그래서 프레임 주소의 경로는 .html 이 붙을 때와 떼어질 때를 모두 '그 화면'으로 본다.
+    const onBookshelf=/track32-bookshelf(?:\.html)?$/.test(framePath);
+    const onBook=/track59-sketchbook(?:\.html)?$/.test(framePath);
     const bookFab=onBook&&win.innerWidth<=600&&win.innerHeight>win.innerWidth;
     const onBookTall=onBook&&win.innerHeight>=600&&!bookFab;
     if(saveBar) saveBar.toggleAttribute('data-book-fab',bookFab);

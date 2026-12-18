@@ -349,6 +349,50 @@ test('#1443 답글 줄의 @아이디를 누르면 줄 열기가 아니라 개인
   assert.equal(opened.length, 1);
 });
 
+// #2840: 팔로우 줄 — 한/영 사전 문구, 공개 아이디만, 누르면 그 사람의 사람 페이지(#u/<아이디>)로.
+test('#2840 팔로우 줄 — 한/영 이름표와 공개 아이디 사람 페이지 연결, 공개 아이디만 보인다', () => {
+  setLang('ko');
+  try {
+    assert.equal(newsLineLabel({ kind: 'follow', count: 1 }), '새 팔로워 1');
+    const line = { id: 'follow|7c1d', day: '2026-11-22', kind: 'follow', targetKind: 'member', shareId: '', treeId: '', momentId: '', count: 1, aiCount: 0, actorHandles: ['bob_fan'], otherActorCount: 0 };
+    const ko = renderMyNews([line], { trees: TREES });
+    assert.match(ko, /새 팔로워 1/);
+    assert.match(ko, /<a class="my-news-owner my-news-follow-handle" href="#u\/bob_fan" data-news-owner="bob_fan">@bob_fan<\/a>/);
+    assert.match(ko, /class="my-news-line my-news-follow" role="listitem" data-news-follow="bob_fan" data-news-owner="bob_fan"/);
+    assert.ok(!/data-news-tree=/.test(ko), '트리 줄 열기가 아니라 사람 페이지 연결이다');
+    assert.ok(!/data-news-moment=|data-news-share=/.test(ko));
+    setLang('en');
+    assert.equal(newsLineLabel({ kind: 'follow', count: 1 }), 'New followers 1');
+    const en = renderMyNews([line], { trees: TREES });
+    assert.match(en, /New followers 1/);
+    assert.match(en, /href="#u\/bob_fan"[^>]*data-news-owner="bob_fan"/);
+    // AI 명예회원 팔로우도 다른 줄과 같은 구분 이름표로 보인다.
+    assert.match(renderMyNews([{ ...line, aiCount: 1 }]), /AI members 1/);
+    // 공개 아이디가 없으면 연결하지 않고 떠난 회원으로 센다.
+    const gone = renderMyNews([{ ...line, actorHandles: [], otherActorCount: 1 }]);
+    assert.match(gone, /1 former members/);
+    assert.ok(!/href=|data-news-owner/.test(gone));
+    // 위험한 아이디는 연결하지 않는다.
+    const bad = renderMyNews([{ ...line, actorHandles: ['bad"><script>'] }]);
+    assert.ok(!/href=|data-news-owner/.test(bad) && !bad.includes('<script>'));
+  } finally { setLang('ko'); }
+});
+
+test('#2840 팔로우 줄을 누르면 줄 열기가 아니라 사람 페이지 연결로 간다', () => {
+  const listeners = {};
+  const list = { innerHTML: '', addEventListener(type, fn) { listeners[type] = fn; } };
+  const opened = [], owners = [];
+  mountMyNews({ $: id => (id === 'my-news-list' ? list : null), fetchNews: async () => null, fetchCount: async () => null,
+    onOpenLine: args => opened.push(args), onOpenOwner: handle => owners.push(handle) });
+  const follow = { dataset: { newsOwner: 'bob_fan', newsFollow: 'bob_fan' } };
+  const target = { closest: selector => selector === '[data-news-owner]' ? follow : null };
+  let prevented = 0;
+  listeners.click({ target, preventDefault: () => { prevented += 1; } });
+  assert.deepEqual(owners, ['bob_fan']);
+  assert.deepEqual(opened, []);
+  assert.equal(prevented, 1, '앱 안 사람 페이지 이동으로 바꾼다');
+});
+
 // #2351 3단계: 제재 줄 문구(사전)·이의 신청 단추 자리·제재 안내 창(쓰기 제한·정지 안내 화면)의 모양과 여는 규칙.
 import { sanctionAppealStateText, sanctionNewsText, sanctionLineCanAppeal, sanctionNoticeModel, sanctionUntil } from '../public/v41/sanction-text.mjs';
 import { mountSanctionNotice, sanctionNoticeHtml, SANCTION_SEEN_KEY } from '../public/v41/sanction-notice.mjs';

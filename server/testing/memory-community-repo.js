@@ -3,6 +3,7 @@ import { DELETED_COMMENT_SUBJECT } from '../db/account-postgres.js';
 import { normalizeAiReactionSettings, normalizeHideAi } from '../ai-reaction-settings.js';
 import { effectiveSanction, sanctionActionFor, PUBLIC_HIDDEN_KINDS } from '../member-sanctions.js';
 import { DISCOVER_MIN_MOMENTS } from '../db/social-visibility-sql.js';
+import { followNewsLineId } from '../db/my-news-postgres.js';
 
 const compareText = (first, second) => {
   const a = String(first), b = String(second);
@@ -16,15 +17,20 @@ const newestShareFirst = (a, b) => compareTime(b.createdAt, a.createdAt) || comp
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const seoulDay = (value) => new Date(new Date(value).getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
 // #2249: 주인이 막은 종류의 AI 소식만 뺀다(공감=heart, 담기=favorite, 댓글=comment·reply).
+// #2840: 팔로우는 반응·담기·댓글이 아니라 '안 받음'(셋 다 숨김)일 때만 숨긴다.
 const hiddenNewsEvent = (hideAi, event) => {
   if (!event.isAi) return false;
   const hide = normalizeHideAi(hideAi);
+  if (event.kind === 'follow') return hide.reactions && hide.favorites && hide.comments;
   return event.kind === 'heart' ? hide.reactions : event.kind === 'favorite' ? hide.favorites : hide.comments;
 };
-const newsLineId = (event) => [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
+// #2840: 팔로우 줄은 사람마다 한 줄(하루 묶음이 아니다) — 끊었다 다시 팔로우해도 한 줄이다.
+const newsLineId = (event) => event.kind === 'follow'
+  ? followNewsLineId(event.actor)
+  : [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
- const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],appeals=[],aiReactionPrefs=new Map();
+ const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],appeals=[],aiReactionPrefs=new Map(),followNews=new Map();
  const isBlockedPair=(productId,first,second)=>!!first&&(blocks.has(key(productId,first,second))||blocks.has(key(productId,second,first)));
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
@@ -561,6 +567,9 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  // 표(server/db/my-news-postgres.js)와 같은 규칙을 메모리에서 그대로 흉내 낸다: 내(계정) 공유 행에 남은
  // ♡(heart)·댓글·담기를 하루(KST)·종류·대상으로 묶고, 자기 것·시험 계정·숨김·삭제 댓글은 빼며,
  // AI 명예회원(ai_customer) 몫은 aiCount 로 구분한다.
+ // #2840: 팔로우 표(lovetree_community_follows)의 메모리 사본 — 팔로우 저장소가 쓰고 소식이 읽는다.
+ noteFollowNews({productId,followerSubjectId,followeeSubjectId,createdAt}){followNews.set(key(productId,followerSubjectId,followeeSubjectId),createdAt);},
+ removeFollowNews({productId,followerSubjectId,followeeSubjectId}){followNews.delete(key(productId,followerSubjectId,followeeSubjectId));},
  async listNewsEvents({productId,subjectId,targets}){
   const role=async actor=>roleFor?await roleFor({productId,subjectId:actor}):null;
   const shares=new Map((this.shares||[]).filter(row=>row.productId===productId).map(row=>[row.shareId,row]));
@@ -593,6 +602,15 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    await push({...base,kind:'comment'});
    if(parent&&!parent.parentId)await push({...base,kind:'reply'});
   }
+  // #2840: 나를 팔로우한 사람마다 한 줄 — 차단·시험 계정·정지 회원은 기존 소식과 같은 경계로 거른다.
+  for(const [value,at] of followNews){
+   const [p,follower,followee]=value.split('\0');
+   if(p!==productId||followee!==subjectId||follower===subjectId)continue;
+   if(isBlockedPair(productId,subjectId,follower)||isPublicSuspendedOwner(productId,follower))continue;
+   const actorRole=await role(follower);
+   if(actorRole===ROLE_TESTER)continue;
+   events.push({shareId:'',actor:follower,kind:'follow',targetKind:'member',momentId:'',body:null,createdAt:at,treeId:'',ownerId:subjectId,isAi:actorRole===ROLE_AI_CUSTOMER});
+  }
   return events;
  },
  async listMyNewsLines({productId,subjectId,limit=50,targets,hideAi=false}){
@@ -609,7 +627,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    lines.set(id,line);
   }
   return [...lines.values()]
-   .sort((a,b)=>String(b.lastAt).localeCompare(String(a.lastAt))||String(b.day).localeCompare(String(a.day))||a.kind.localeCompare(b.kind)||a.targetKind.localeCompare(b.targetKind)||a.shareId.localeCompare(b.shareId)||a.momentId.localeCompare(b.momentId))
+   .sort((a,b)=>String(b.lastAt).localeCompare(String(a.lastAt))||String(b.day).localeCompare(String(a.day))||a.kind.localeCompare(b.kind)||a.targetKind.localeCompare(b.targetKind)||a.shareId.localeCompare(b.shareId)||a.momentId.localeCompare(b.momentId)||a.id.localeCompare(b.id))
    .slice(0,limit).map(line=>copy({...line,actorSubjectIds:[...line.actorSubjectIds]}));
  },
  async unreadNewsCount({productId,subjectId,after=null,targets,hideAi=false}){

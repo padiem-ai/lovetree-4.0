@@ -16,6 +16,7 @@ const ServerApi=(()=>{
  let me=null;        // {name, characterId}
  let doc=null;       // {revision, subject, trees}
  let domain=null;
+ let shares=null;    // 내 공개 트리: treeId → shareId (4.1 이 알려 준다)
 
  class Stop extends Error{constructor(status){super(String(status));this.status=status}}
  const fail=status=>new Stop(status);
@@ -26,8 +27,8 @@ const ServerApi=(()=>{
   refreshing??=fetch('/auth/refresh',{method:'POST',credentials:'same-origin'}).then(r=>r.ok).catch(()=>false).finally(()=>{refreshing=null});
   return refreshing;
  }
- async function http(path,{method='GET',body,retry=true}={}){
-  const init={method,credentials:'same-origin',headers:{accept:'application/json'}};
+ async function http(path,{method='GET',body,retry=true,headers={}}={}){
+  const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
   if(body!==undefined){init.headers['content-type']='application/json';init.body=JSON.stringify(body)}
   let res;
   try{res=await fetch(path,init)}catch{throw fail(503)}
@@ -80,6 +81,46 @@ const ServerApi=(()=>{
   doc.revision=got.revision;
   const ids=new Set(upsert.map(t=>t.id));
   doc.trees=[...doc.trees.filter(t=>!ids.has(t.id)&&!remove.includes(t.id)),...upsert];
+ }
+
+ // ---------- 4.1 반응: 댓글 · 마음(공감) · 팔로우 ----------
+ // 내 트리의 공개 주소. 4.1 의 순간 댓글·마음은 공개 트리의 공개 주소(shareId)로만 오간다.
+ async function publicShares(){
+  if(shares)return shares;
+  const map=new Map();
+  try{
+   const got=await http('/api/community/me/public-trees');
+   for(const row of Array.isArray(got?.trees)?got.trees:[]){
+    if(row&&typeof row.treeId==='string'&&SHARE.test(String(row.shareId||'')))map.set(row.treeId,row.shareId);
+   }
+   shares=map;
+  }catch{}
+  return map;
+ }
+ async function shareFor(treeKey){
+  if(typeof treeKey!=='string'||!treeKey)return '';
+  const mine=await publicShares();
+  if(mine.has(treeKey))return mine.get(treeKey);
+  if((doc?.trees||[]).some(t=>t.id===treeKey))return '';  // 공유하지 않은 내 트리 — 공개 주소가 없다
+  return SHARE.test(treeKey)?treeKey:'';                   // 남의 공개 트리는 트리 번호가 곧 공개 주소다
+ }
+ // 순간마다의 4.1 공개 숫자(마음·댓글 수, 내가 마음을 눌렀는지)를 5 모양에 붙인다.
+ async function withStats(tree,shareId){
+  if(!tree||!shareId||!tree.moments.length)return tree;
+  try{
+   const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments');
+   const by=new Map((Array.isArray(got?.stats)?got.stats:[]).map(s=>[s.momentId,s]));
+   tree.moments=tree.moments.map(m=>{
+    const s=by.get(m.momentKey);
+    return s?{...m,comments:Number.isFinite(s.comments)?s.comments:m.comments,likes:Number.isFinite(s.hearts)?s.hearts:m.likes,liked:!!s.hearted}:m;
+   });
+  }catch{/* 숫자를 못 읽어도 트리는 연다 */}
+  return tree;
+ }
+ async function followList(){
+  if(!me)return [];
+  const got=await http('/api/community/me/follows');
+  return (Array.isArray(got?.items)?got.items:[]).map(row=>({who:row.handle,characterId:LEMONS[0]})).filter(f=>typeof f.who==='string'&&f.who);
  }
 
  // ---------- 4.1 트리 ↔ 5 트리 ----------
@@ -209,18 +250,19 @@ const ServerApi=(()=>{
  }
  async function mineList(){
   await load();
-  const ex=extras();
-  return [...doc.trees].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))
-   .map(t=>{const v=toV5(t,ex.trees[t.id]);return v&&decorate(t.id,v,true,me.name)}).filter(Boolean);
+  const ex=extras(),map=await publicShares();
+  const rows=await Promise.all([...doc.trees].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))
+   .map(t=>{const v=toV5(t,ex.trees[t.id]);return v?withStats(decorate(t.id,v,true,me.name),map.get(t.id)||''):null}));
+  return rows.filter(Boolean);
  }
  async function oneTree(key){
-  if(me){const t=(doc||await load()).trees.find(x=>x.id===key);if(t){const v=toV5(t,extras().trees[t.id]);if(!v)throw fail(404);return decorate(t.id,v,true,me.name)}}
+  if(me){const t=(doc||await load()).trees.find(x=>x.id===key);if(t){const v=toV5(t,extras().trees[t.id]);if(!v)throw fail(404);return withStats(decorate(t.id,v,true,me.name),await shareFor(t.id))}}
   if(typeof key!=='string'||!SHARE.test(key))throw fail(404);
   // 남의 트리는 주인이 만든 공개 링크로만 연다(비공개 순간은 서버가 이미 뺐다).
   const got=await http('/api/public/shares/'+encodeURIComponent(key));
   const v=got?.tree&&toV5(got.tree,{});
   if(!v)throw fail(404);
-  return decorate(key,v,false,got.share?.owner?.handle||'');
+  return withStats(decorate(key,v,false,got.share?.owner?.handle||''),key);
  }
  async function browse(){
   // 둘러보기: 트리 순서와 범위는 4.x 사람 목록(#2828 규칙: 사람당 카드 한 장, 새 사람 자리, AI 명예회원 상한)이 정하고,
@@ -240,16 +282,20 @@ const ServerApi=(()=>{
   const [people,feed]=await Promise.all([http('/api/community/people?limit=12').catch(()=>null),http('/api/public/moments?limit=30')]);
   take(feed);
   const cards=Array.isArray(people?.items)?people.items.filter(p=>SHARE.test(p?.card?.shareId||'')):null;
-  if(!cards)return {trees:[...trees.values()],shelf:{},follows:[]};
-  // 사람 카드의 트리가 공개 순간 목록에 아직 없으면 그 트리의 순간만 따로 묻는다.
-  await Promise.all(cards.filter(p=>!trees.has(p.card.shareId)).map(p=>http('/api/public/moments?limit=12&shareId='+encodeURIComponent(p.card.shareId)).then(take,()=>null)));
+  const follows=await followList().catch(()=>[]);
   const out=[];
-  for(const p of cards){
-   const tree=trees.get(p.card.shareId);
-   if(!tree||!tree.moments.length)continue;
-   out.push({...tree,name:cut(p.card.title,64)||tree.name,who:p.owner?.handle||tree.who});
+  if(!cards){
+   out.push(...trees.values());
+  }else{
+   // 사람 카드의 트리가 공개 순간 목록에 아직 없으면 그 트리의 순간만 따로 묻는다.
+   await Promise.all(cards.filter(p=>!trees.has(p.card.shareId)).map(p=>http('/api/public/moments?limit=12&shareId='+encodeURIComponent(p.card.shareId)).then(take,()=>null)));
+   for(const p of cards){
+    const tree=trees.get(p.card.shareId);
+    if(!tree||!tree.moments.length)continue;
+    out.push({...tree,name:cut(p.card.title,64)||tree.name,who:p.owner?.handle||tree.who});
+   }
   }
-  return {trees:out,shelf:{},follows:[]};
+  return {trees:await Promise.all(out.map(t=>withStats(t,SHARE.test(t.key)?t.key:''))),shelf:{},follows};
  }
  async function open(p){
   // 둘러보기에 보이기 = 4.1 의 공개 + 소개 켜기 + 공개 링크 하나. 끄면 소개만 끈다(링크와 공개 상태는 4.1 에서 정한다).
@@ -267,6 +313,7 @@ const ServerApi=(()=>{
   }
   await http(`/api/trees/${id}/discover`,{method:'PUT',body:{discover:true}});
   const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:true};setExtras(all);
+  shares=null;   // 새 공개 주소가 생겼을 수 있다 — 다음에 다시 읽는다.
   return true;
  }
  function enter(){
@@ -277,7 +324,103 @@ const ServerApi=(()=>{
  }
  async function leave(){
   await fetch('/auth/logout',{method:'POST',credentials:'same-origin'}).catch(()=>{});
-  me=null;doc=null;return null;
+  me=null;doc=null;shares=null;return null;
+ }
+
+ // ---------- 댓글 · 마음 · 팔로우 (4.1 과 같은 공개 경로) ----------
+ async function comments(p){
+  if(me)await ready();
+  const shareId=await shareFor(p.treeKey);
+  if(!shareId)return [];
+  const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/comments');
+  const rows=(Array.isArray(got?.comments)?got.comments:[]).filter(c=>c&&!c.deleted)
+   .slice().sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+  return rows.map(c=>({id:c.id,who:c.authorHandle||(c.mine?(me?.name||'나'):String(c.authorLabel||'').replace(/^@/,'')),text:typeof c.body==='string'?c.body:'',mine:!!c.mine}));
+ }
+ async function comment(p){
+  await ready();
+  const shareId=await shareFor(p.treeKey);
+  if(!shareId)throw fail(404);
+  const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/comments',
+   {method:'POST',body:{body:String(p.text??'')},headers:{'idempotency-key':clientKey()}});
+  return {id:got?.comment?.id};
+ }
+ async function uncomment(p){
+  await ready();
+  await http('/api/community/comments/'+encodeURIComponent(String(p.id??'')),{method:'DELETE'});
+  return true;
+ }
+ async function like(p){
+  await ready();
+  const shareId=await shareFor(p.treeKey);
+  if(!shareId)throw fail(404);
+  const on=p.on===true;
+  const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/reaction',
+   {method:on?'PUT':'DELETE',...(on?{body:{kind:'heart'}}:{})});
+  return {likes:Number.isFinite(got?.hearts)?got.hearts:0};
+ }
+ async function follow(p){
+  await ready();
+  const who=String(p.who??'');
+  if(!who)throw fail(400);
+  await http('/api/community/follows/'+encodeURIComponent(who),{method:p.on===true?'PUT':'DELETE'});
+  return followList();
+ }
+
+ // ---------- 새 소식 · 가져가기 (4.1 과 같은 길) ----------
+ // 내 소식: 4.1 '내 소식' 목록(GET /api/community/my-news)을 5 소식 모양으로 옮긴다.
+ //  · 4.1 과 같이 목록을 부르는 순간 서버가 '여기까지 읽음'을 남긴다 — 그래서 온 줄은 모두 읽음이다.
+ //  · 안 읽은 수는 목록을 열지 않고 newsUnread(GET /api/community/my-news/unread-count)로만 센다.
+ async function news(){
+  await ready();
+  const got=await http('/api/community/my-news');
+  const trees=new Map((doc?.trees||[]).map(t=>[t.id,t]));
+  const out=[];
+  for(const line of Array.isArray(got?.lines)?got.lines:[]){
+   const kind={heart:'like',favorite:'take',comment:'comment',reply:'reply'}[line?.kind];
+   if(!kind)continue; // 제재(sanction) 등 5 소식 자리에 없는 종류는 4.1 화면에서 본다
+   const who=Array.isArray(line.actorHandles)&&line.actorHandles[0]?String(line.actorHandles[0]):'어떤 분';
+   const at=Date.parse(line.lastAt)||Date.now();
+   if(kind==='reply'){
+    out.push({id:String(line.id),kind,who,at,read:true,treeKey:SHARE.test(line.shareId||'')?line.shareId:'',momentKey:line.momentId||'',title:'',line:cut(line.lastBody,64),video:''});
+    continue;
+   }
+   const own=trees.get(line.treeId)||null;
+   const title=cut(own?.title||own?.subject,64)||'내 트리';
+   const m=own&&line.momentId?(own.moments||[]).find(x=>x.id===line.momentId)||null:null;
+   out.push({id:String(line.id),kind,who,at,read:true,treeKey:own?own.id:'',momentKey:line.momentId||'',title,
+    line:cut(m?.note||m?.title,64)||'',video:(own&&videoOf(m||(own.moments||[])[0]||{}))||''});
+  }
+  return out;
+ }
+ async function newsUnread(){
+  if(!me)return 0;
+  try{const got=await http('/api/community/my-news/unread-count');return Number.isFinite(got?.unreadCount)?got.unreadCount:0}catch{return 0}
+ }
+ // 가져가기: 남의 공개 트리를 4.1 방문 화면과 같은 저장 길로 내 워크스페이스에 담는다.
+ //  · 트리째(새 트리 또는 내 트리에) = POST /api/visits/<shareId>/tree/save
+ //  · 순간 하나(내 트리에) = POST /api/visits/<shareId>/moments/<momentId>/save
+ async function take(p){
+  await ready();
+  const shareId=String(p.treeKey??'');
+  if(!SHARE.test(shareId))throw fail(404);
+  const into=typeof p.into==='string'&&p.into?p.into:'';
+  const momentKey=typeof p.momentKey==='string'&&p.momentKey?p.momentKey:'';
+  const key=clientKey();
+  let got;
+  if(into&&momentKey){
+   got=await http('/api/visits/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentKey)+'/save',
+    {method:'POST',body:{expectedSubject:doc.subject,expectedRevision:doc.revision,treeId:into,allowDuplicate:true},headers:{'idempotency-key':key}});
+  }else{
+   const body={expectedSubject:doc.subject,expectedRevision:doc.revision,allowDuplicate:true};
+   if(into)body.treeId=into;
+   if(momentKey)body.momentIds=[momentKey];
+   got=await http('/api/visits/'+encodeURIComponent(shareId)+'/tree/save',{method:'POST',body,headers:{'idempotency-key':key}});
+  }
+  const saved=String(got?.treeId||'');
+  if(!saved)throw fail(500);
+  doc=null;await load();
+  return {key:saved,copied:Number.isFinite(got?.copied)?got.copied:(momentKey?1:0),skipped:Array.isArray(got?.skipped)?got.skipped:[]};
  }
 
  // account.js 의 call(method,data) 와 같은 약속: 성공하면 JSON 값, 실패하면 Error(상태 번호).
@@ -293,9 +436,18 @@ const ServerApi=(()=>{
    if(method==='browse')return browse();
    if(method==='open')return open(p);
    if(MINE.has(method))return await change(method,p);
-   // 댓글·마음·팔로우·알림·가져가기·놀이는 다음 단계에서 4.x 에 잇는다. 지금은 비어 있다고 답하고, 쓰는 일은 받지 않는다.
-   if(['comments','follows','news'].includes(method))return [];
+   if(method==='comments')return await comments(p);
+   if(method==='comment')return await comment(p);
+   if(method==='uncomment')return await uncomment(p);
+   if(method==='like')return await like(p);
+   if(method==='follows')return await followList();
+   if(method==='follow')return await follow(p);
+   if(method==='news')return await news();
+   if(method==='newsUnread')return await newsUnread();
+   if(method==='take')return await take(p);
+   // 4.1 은 목록을 여는 순간 읽음이다(줄별 읽음 쓰기가 없다) — 5 쪽 목록 표시만 바꾼다.
    if(method==='read')return true;
+   // 놀이·방은 4.1 서버에 저장 자리가 없다 — 5 기기 안에만 둔다.
    throw fail(501);
   }catch(error){
    if(error instanceof Stop){const e=Error(String(error.status));e.code=error.code||'';throw e}

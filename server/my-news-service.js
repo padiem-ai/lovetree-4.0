@@ -15,6 +15,8 @@ import {loadPublicHandles} from './public-comment.js';
 //  · AI 명예회원이 남긴 것은 줄마다 aiCount 로 구분한다(내부 계정 정보는 내리지 않는다).
 //  · 메일·푸시는 보내지 않는다(이슈 #1098 결정).
 //  · 소식의 ♡는 heart 하나다 — 반응 표의 나머지 여섯 종은 소식이 아니다(순간 반응과 같은 판정).
+//  · #2840: 나를 팔로우한 사람도 소식 줄(follow)이다 — 팔로우 표의 created_at 을 그대로 쓴다(새 표 없음).
+//    같은 사람은 최근 한 줄이고(끊으면 행이 사라지고 다시 팔로우하면 새 시각 한 줄), 공개 아이디만 내린다.
 const NO_STORE = {'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff'};
 // 한 번에 내려주는 소식 줄 상한 — 순간 댓글 목록과 같은 50. 요청 파라미터로 늘리지 않는다.
 const NEWS_LINE_LIMIT = 50;

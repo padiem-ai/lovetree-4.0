@@ -2,7 +2,7 @@ import { logServerError } from './error-log.js';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 import {loadPublicHandles} from './public-comment.js';
-import {createRateLimiter, trustedClientIp} from './rate-limit.js';
+import {createRateLimiter, rateRequest, REQUEST_RATE_LIMITS, retryAfterHeaders, trustedClientIp} from './rate-limit.js';
 import {ROLE_ADMIN, ROLE_AI_CUSTOMER} from './admin-roles.js';
 import {audienceForRole} from './ops-notify.js';
 import {OPS_INGEST_PATH} from './proxy-proof.js';
@@ -332,7 +332,7 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     if(!post||post.subjectId!==principal.subjectId||post.kind!=='opinion')throw new ApiError(404,'feedback_not_found','글을 찾을 수 없어요.');
     const text=clean(body,MAX_BODY);
     if(!text)throw new ApiError(400,'body_required','덧붙일 말을 입력해 주세요.');
-    rate('followup:'+principal.subjectId,20,'잠시 뒤 다시 시도해 주세요.');
+    await rateRequest(limiter,{productId,scope:'board-followup',subjectId:principal.subjectId,...REQUEST_RATE_LIMITS.boardFollowup});
     const isAi=await isAiCustomer(principal);
     const accountName=await accountNameOf(principal.subjectId);
     const audience=await notifyAudience(principal);
@@ -366,7 +366,7 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     if(current.authorSubjectId!==principal.subjectId)throw new ApiError(403,'followup_forbidden','이 덧붙일 말을 고칠 수 없어요.');
     const text=clean(body,MAX_BODY);
     if(!text)throw new ApiError(400,'body_required','덧붙일 말을 입력해 주세요.');
-    rate('followup:'+principal.subjectId,20,'잠시 뒤 다시 시도해 주세요.');
+    await rateRequest(limiter,{productId,scope:'board-followup',subjectId:principal.subjectId,...REQUEST_RATE_LIMITS.boardFollowup});
     const row=await feedbackRepo.updateReply({productId,replyId:current.id,subjectId:principal.subjectId,body:maskPersonal(text)});
     if(!row)throw new ApiError(403,'followup_forbidden','이 덧붙일 말을 고칠 수 없어요.');
     if(post.status==='fixed'||post.status==='closed'){
@@ -385,6 +385,7 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     const current=await feedbackRepo.getReply?.({productId,replyId});
     if(!current||current.status!=='visible'||current.postId!==post.id)throw new ApiError(404,'followup_not_found','덧붙일 말을 찾을 수 없어요.');
     if(current.authorSubjectId!==principal.subjectId)throw new ApiError(403,'followup_forbidden','이 덧붙일 말을 지울 수 없어요.');
+    await rateRequest(limiter,{productId,scope:'board-followup',subjectId:principal.subjectId,...REQUEST_RATE_LIMITS.boardFollowup});
     const row=await feedbackRepo.deleteReply({productId,replyId:current.id,subjectId:principal.subjectId});
     if(!row)throw new ApiError(403,'followup_forbidden','이 덧붙일 말을 지울 수 없어요.');
     return {deleted:true,id:row.id};
@@ -583,5 +584,5 @@ export function createFeedbackHandler({authenticate,service,productId}){
   }
   throw new ApiError(404,'not_found','요청을 찾을 수 없어요.');
  }
- return async request=>{try{return await handle(request);}catch(error){if(error instanceof ApiError)return {status:error.status,body:{error:{code:error.code,message:error.message,...(error.details||{})}},headers:NO_STORE};logServerError(error,'lovetree-feedback');return {status:500,body:{error:{code:'internal_error',message:'서버에서 처리하지 못했어요.'}},headers:NO_STORE};}};
+ return async request=>{try{return await handle(request);}catch(error){if(error instanceof ApiError)return {status:error.status,body:{error:{code:error.code,message:error.message,...(error.details||{})}},headers:error.code==='rate_limited'?retryAfterHeaders(NO_STORE,error):NO_STORE};logServerError(error,'lovetree-feedback');return {status:500,body:{error:{code:'internal_error',message:'서버에서 처리하지 못했어요.'}},headers:NO_STORE};}};
 }

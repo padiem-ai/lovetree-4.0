@@ -130,11 +130,12 @@ function momentButton(card,selected) {
     node.append(make('span','lt-xmas-star-halo'));
   }
   node.append(fixture,make('span','lt-xmas-caption',title.title));
+  const emotion=m.emotion?t(m.emotion):'';
   node.setAttribute('aria-label',[
     card.isStar?t('tree.ornamentStar'):card.root?t('tree.firstMoment'):t('tree.ornamentMoment'),
-    title.date,m.emotion,title.full
+    title.date,emotion,title.full
   ].filter(Boolean).join(' · '));
-  node.title=[title.date,m.emotion,title.full].filter(Boolean).join(' · ');
+  node.title=[title.date,emotion,title.full].filter(Boolean).join(' · ');
   return node;
 }
 function giftButton(gift,expanded) {

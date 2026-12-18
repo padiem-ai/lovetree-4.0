@@ -138,6 +138,41 @@ test('익명 방문과 날짜 경계 중복, 만료 정리 뒤 누적값 유지'
   assert.equal(updated.status,304); assert.equal(updated.headers.etag,owner.headers.etag,'공개 응답은 방문 수로 바뀌지 않는다');
 });
 
+test('#2875 방문 응답은 로그인한 방문자의 내 공감·즐겨찾기 표시를 돌려주고 익명에게는 남기지 않는다',async()=>{
+  const clock=new Date(start).toISOString();
+  const shareRepo=createMemoryShareRepo(),workspaceRepo=createMemoryWorkspaceRepo();
+  const workspace=createWorkspaceService({repo:workspaceRepo,productId});
+  const tree=createTree({subject:'공개 기록',title:'방문 시험',note:'시험',emotion:'설렘',date:'2026-11-27',url:''},clock);
+  const share=await shareRepo.create({productId,subjectId,shareId,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book'});
+  await workspace.write({productId,subjectId},{state:{version:1,trees:[tree]},expectedRevision:0,clientKey:'seed-2875'});
+  const personal={favorites:2,hearts:2,comments:1,favored:true,hearted:true,mine:['heart'],reactions:{heart:2,like:0,love:0,laugh:0,wow:0,sad:0,angry:0}};
+  const calls=[];
+  // 목록·집계 모두 방문자 id를 받는지 기록하고, 로그인한 방문자에게는 personal을, 익명에게도 같은 값을 돌려주어 응답에서 개인 상태를 지우는지 본다.
+  const communityRepo={isHiddenShare:async()=>false,
+    listDiscoverableSummaries:async({viewerSubjectId})=>{calls.push(['list',viewerSubjectId]);return [{share,stats:personal}];},
+    stats:async({viewerSubjectId})=>{calls.push(['stats',viewerSubjectId]);return personal;}};
+  const visibilityRepo={get:async()=>({visibility:'public'})};
+  const makeService=discover=>createShareService({shareRepo,workspaceRepo,visibilityRepo,discoverRepo:{get:async()=>({discover})},communityRepo,productId});
+  const signed=await makeService(true).readVisit(shareId,{trusted:true,authKnown:true,subjectId:'visitor'});
+  assert.deepEqual(calls[0],['list','visitor']);
+  assert.equal(signed.body.stats.hearted,true,'로그인한 방문자의 공감 표시');
+  assert.equal(signed.body.stats.favored,true,'로그인한 방문자의 즐겨찾기 표시');
+  assert.deepEqual(signed.body.stats.mine,['heart']);
+  assert.equal(signed.body.stats.hearts,2,'전체 공감 수는 그대로');
+  calls.length=0;
+  const anon=await makeService(true).readVisit(shareId,{trusted:true,authKnown:true});
+  assert.deepEqual(calls[0],['list',null]);
+  assert.equal(anon.body.stats.hearted,false,'익명 방문에는 개인 공감 표시를 남기지 않는다');
+  assert.equal(anon.body.stats.favored,false);
+  assert.deepEqual(anon.body.stats.mine,[]);
+  assert.equal(anon.body.stats.hearts,2);
+  calls.length=0;
+  const fallback=await makeService(false).readVisit(shareId,{trusted:true,authKnown:true,subjectId:'visitor'});
+  assert.deepEqual(calls[0],['stats','visitor'],'소개 목록을 못 쓰는 길도 방문자 id로 내 상태를 묻는다');
+  assert.equal(fallback.body.stats.hearted,true);
+  assert.deepEqual(fallback.body.stats.mine,['heart']);
+});
+
 test('주인·숨김·취소 공유는 세지 않고 나만 보기 트리의 활성 링크 방문은 센다',async()=>{
   const f=await fixture();
   assert.equal('visits' in (await f.get({cookie:'__Host-lovetree-access=fixture'})).body.stats,false);

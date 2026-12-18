@@ -314,7 +314,8 @@ const storageHandler = createApiHandler({
   getAdminStats: () => adminStats,
   getAdminUsage: () => adminUsage,
   // #2407 2단계: 화면 열기 세기.
-  usageCounter
+  usageCounter,
+  rateLimiter
 });
 const personaKeyHandler = createPersonaKeyHandler({
   authenticate: guardedAuthenticate,
@@ -422,7 +423,7 @@ const noticeService = createNoticeService({
   createdAtFor: ({ productId: p, subjectId: s }) => accountRepo.createdAtFor({ productId: p, subjectId: s }),
   handleSourceFor: async ({ productId: p, subjectId: s }) => (await handleRepo.get({ productId: p, subjectId: s }))?.source || null
 });
-const noticeHandler = createNoticeHandler({ authenticate: guardedAuthenticate, service: noticeService, productId: LOVETREE_PRODUCT_ID, admin });
+const noticeHandler = createNoticeHandler({ authenticate: guardedAuthenticate, service: noticeService, productId: LOVETREE_PRODUCT_ID, admin, rateLimiter });
 const youtubeOembedClient = createYoutubeOembedClient();
 // 보안 점검 2026-12-18: 링크 미리보기(oEmbed)도 로그인 사용자 계정 기준 분당 한도를 둔다.
 const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID, client: youtubeOembedClient, rateLimiter });

@@ -105,10 +105,11 @@ export function prepareTreeChoice(bar, screen, title, titleFrom) {
     }
   };
   refresh();
-  // #984/#1634: 바로 펼친 책에서 표지를 고친 뒤에도 머리줄 표지가 즉시 바뀌어야 한다.
-  // 셸이 서버 저장을 확인해 보낸 알림에만 반응하고 방문 기록은 건드리지 않는다.
-  if (screen === 'book') window.addEventListener('message', event => {
-    if (event.source !== window.parent || event.origin !== location.origin || event.data?.type !== MSG.treesSaved) return;
+  // #984/#1634/#2854: 저장·이름 바꾸기 알림 뒤에는 도구 줄의 트리 이름·표지도 다시 읽는다.
+  window.addEventListener('message', event => {
+    if (event.source !== window.parent || event.origin !== location.origin) return;
+    const type = event.data?.type;
+    if (type !== MSG.treesSaved && type !== MSG.treesRenamed) return;
     refresh();
   });
   // Keep the visible label synchronized even when book title is changed outside the toolbar.

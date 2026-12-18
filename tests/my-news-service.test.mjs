@@ -1,4 +1,4 @@
-import {createMyNewsRepo} from '../server/db/my-news-postgres.js';
+import {createMyNewsRepo,followNewsLineId} from '../server/db/my-news-postgres.js';
 import {createRateLimiter} from '../server/rate-limit.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,6 +7,7 @@ import {createWorkspaceService} from '../server/workspace-service.js';
 import {createMemoryWorkspaceRepo} from '../server/testing/memory-workspace-repo.js';
 import {createMemoryShareRepo} from '../server/testing/memory-share-repo.js';
 import {createMemoryCommunityRepo} from '../server/testing/memory-community-repo.js';
+import {createMemoryFollowRepo} from '../server/testing/memory-follow-repo.js';
 import {createMemoryTreeVisibilityRepo} from '../server/testing/memory-tree-visibility-repo.js';
 import {createMyNewsHandler,createMyNewsService} from '../server/my-news-service.js';
 import {createMomentCommunityHandler,createMomentCommunityService} from '../server/moment-community-service.js';
@@ -21,12 +22,19 @@ const unreadPath='/api/community/my-news/unread-count';
 const treeCountsPath='/api/community/my-news/tree-counts';
 const momentPath=(momentId,suffix='')=>`/api/community/shares/${SHARE}/moments/${momentId}${suffix}`;
 const treeActionPath=(action)=>`/api/community/shares/${SHARE}/${action}`;
+const followPath=(handle)=>`/api/community/follows/${handle}`;
+// #2840: 팔로우 시험용 공개 아이디 — 내부 계정 ID·실명·메일은 내 소식에 나오면 안 된다.
+const FOLLOW_HANDLES={alice:'alice_tree',bob:'bob_fan',anna:'anna_fan',carol:'carol_fan',ai:'ai_fan',tester:'tester_fan'};
+const followHandleRepo={
+ subjectForHandle:async({handle})=>Object.entries(FOLLOW_HANDLES).find(([,value])=>value===handle)?.[0]||null,
+ handlesFor:async({subjectIds})=>new Map(subjectIds.filter(id=>FOLLOW_HANDLES[id]).map(id=>[id,{handle:FOLLOW_HANDLES[id],email:id+'@example.test',displayName:'비공개 이름'}]))
+};
 
 // #1098 3단계 시험 — 내 소식(목록·안 읽은 수·읽음 표시) 서버 규칙. 화면은 이번에 다루지 않는다.
 // 묶음은 한국 날짜(KST) 기준 하루 단위다 — 11-21 19시(KST)와 11-22 05시(KST)는 다른 줄이다.
 let clockMs=Date.UTC(2026,10,1);
 const at=(y,m,d,h=0,mi=0)=>Date.UTC(y,m,d,h,mi);
-async function setup({roles={},handleRepo=null}={}){
+async function setup({roles={},handleRepo=null,follows=false}={}){
  clockMs=at(2026,10,21,10); // 2026-11-21 10:00Z = KST 11-21 19:00
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  let tree=createTree({subject:'윤슬',title:'첫 무대',note:'다시 보고 싶은 빛',emotion:'설렘',date:'2026-11-01',url:PHOTO},'2026-11-01T00:00:00.000Z');
@@ -37,21 +45,23 @@ async function setup({roles={},handleRepo=null}={}){
  const visibilityRepo=createMemoryTreeVisibilityRepo();
  await visibilityRepo.set({productId:PRODUCT,subjectId:'alice',treeId:tree.id,visibility:'public'}); // #1813: 공유한 트리는 공개 행이 있어야 보인다
  const roleFor=async ({subjectId})=>roles[subjectId]??null;
- const communityRepo=createMemoryCommunityRepo({now:()=>new Date(clockMs).toISOString(),roleFor,isPrivateTree:visibilityRepo.isPrivate});
+ let followRepo=null;
+ const communityRepo=createMemoryCommunityRepo({now:()=>new Date(clockMs).toISOString(),roleFor,isPrivateTree:visibilityRepo.isPrivate,onBlock:follows?(p,a,b)=>followRepo?.dropPair({productId:p,first:a,second:b}):null});
+ if(follows)followRepo=createMemoryFollowRepo({communityRepo,handleRepo,now:()=>new Date(clockMs).toISOString()});
  communityRepo.seedShares([share]);
  const adminStub={roleFor};
  let id=0;
  const makeId=()=>String(++id).padStart(24,'c');
  const rateLimiter=createRateLimiter({now:()=>clockMs});
  const momentService=createMomentCommunityService({rateLimiter,communityRepo,shareRepo,workspaceRepo,visibilityRepo,productId:PRODUCT,admin:adminStub,makeId,now:()=>clockMs});
- const treeService=createCommunityService({rateLimiter,communityRepo,shareRepo,workspaceRepo,visibilityRepo,stageVoteRepo:{resolveMoment:async input=>({stageId:'stub',...input})},productId:PRODUCT,admin:adminStub,makeId,now:()=>clockMs});
+ const treeService=createCommunityService({rateLimiter,communityRepo,shareRepo,workspaceRepo,visibilityRepo,stageVoteRepo:{resolveMoment:async input=>({stageId:'stub',...input})},productId:PRODUCT,admin:adminStub,makeId,now:()=>clockMs,handleRepo,followRepo});
  const newsService=createMyNewsService({communityRepo,workspaceRepo,productId:PRODUCT,now:()=>clockMs,shareRepo,handleRepo});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
  // 폴백 사슬: 내 소식 → 순간 → 트리 커뮤니티(운영과 같은 조립 — index.js와 같은 순서다).
  const momentHandle=createMomentCommunityHandler({authenticate,service:momentService,productId:PRODUCT,
   fallback:createCommunityHandler({authenticate,service:treeService,productId:PRODUCT})});
  const handle=createMyNewsHandler({authenticate,service:newsService,productId:PRODUCT,fallback:momentHandle});
- return {tree,communityRepo,shareRepo,visibilityRepo,workspace,handle,newsService};
+ return {tree,communityRepo,shareRepo,visibilityRepo,workspace,handle,newsService,followRepo};
 }
 const call=(handle,method,path,{body,account,key,query}={})=>handle({method,path,query:new URLSearchParams(query||''),headers:{...(account?{account}:{}),...(body?{'content-type':'application/json'}:{}),...(key?{'idempotency-key':key}:{})},body:body?JSON.stringify(body):''});
 
@@ -500,4 +510,149 @@ test('#1443 남의 트리에서 받은 답글 줄에만 그 트리 주인과 답
  const alice=(await call(handle,'GET',myNewsPath,{account:'alice'})).body.lines;
  assert.ok(alice.length>0);
  for(const line of alice)assert.equal(line.owner,undefined);
+});
+
+// #2840: 팔로우 소식 — 팔로우 표의 created_at 을 쓴다(새 표 없음). 팔로워마다 한 줄, 끊었다 다시 해도 한 줄.
+test('#2840 팔로우 소식 — 팔로우하면 한 줄·안 읽은 수 +1·읽으면 0, 끊었다 다시 해도 한 줄',async()=>{
+ const {handle,communityRepo,followRepo}=await setup({handleRepo:followHandleRepo,follows:true});
+ const follow=(account)=>call(handle,'PUT',followPath(FOLLOW_HANDLES.alice),{account});
+ const unfollow=(account)=>call(handle,'DELETE',followPath(FOLLOW_HANDLES.alice),{account});
+ assert.equal((await follow('bob')).status,200,'bob 이 alice 를 팔로우한다');
+ assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'bob',followeeSubjectId:'alice'}),true);
+ // 안 읽은 수: 보는 것만으로는 읽지 않고, 목록을 열면 읽는다.
+ assert.equal((await call(handle,'GET',unreadPath,{account:'alice'})).body.unreadCount,1,'팔로우 하나가 안 읽은 줄 하나');
+ assert.equal((await call(handle,'GET',unreadPath,{account:'alice'})).body.unreadCount,1);
+ assert.equal((await call(handle,'GET',unreadPath,{account:'bob'})).body.unreadCount,0,'팔로우한 사람 쪽 소식이 아니다');
+ assert.deepEqual((await call(handle,'GET',myNewsPath,{account:'bob'})).body.lines,[]);
+ const list=await call(handle,'GET',myNewsPath,{account:'alice'});
+ assert.equal(list.status,200);
+ assert.equal(list.body.lines.length,1);
+ const [line]=list.body.lines;
+ assert.equal(line.kind,'follow');
+ assert.equal(line.targetKind,'member');
+ assert.equal(line.count,1);
+ assert.equal(line.aiCount,0);
+ assert.equal(line.treeId,'');
+ assert.equal(line.shareId,'');
+ assert.equal(line.momentId,'');
+ assert.equal(line.day,'2026-11-21','KST 날짜');
+ assert.deepEqual(line.actorHandles,['bob_fan'],'공개 아이디만');
+ assert.equal(line.owner,undefined);
+ assert.equal(line.lastBody,undefined,'팔로우 줄에는 본문이 없다');
+ const text=JSON.stringify(list.body);
+ for(const value of ['"bob"','subjectId','actorSubjectIds','private@example.test','비공개 이름','@example.test'])assert.ok(!text.includes(value),value+' 는 내 소식에 없어야 한다');
+ assert.ok(!line.id.includes('bob')&&!line.id.includes('alice'),'줄 id 에 내부 계정 ID 가 없다');
+ assert.equal((await call(handle,'GET',unreadPath,{account:'alice'})).body.unreadCount,0,'목록을 열었으므로 0');
+ assert.deepEqual((await call(handle,'POST',treeCountsPath,{account:'alice',body:{}})).body.trees,{},'팔로우 줄은 트리 반응 집계에 넣지 않는다');
+ // 끊으면 팔로우 행이 사라져 줄도 사라진다.
+ clockMs+=60*60*1000;
+ assert.equal((await unfollow('bob')).status,200);
+ assert.equal((await call(handle,'GET',unreadPath,{account:'alice'})).body.unreadCount,0);
+ assert.deepEqual((await call(handle,'GET',myNewsPath,{account:'alice'})).body.lines,[]);
+ // 다음 날 다시 팔로우해도 같은 사람은 최근 한 줄뿐이다(쌓이지 않는다).
+ clockMs+=2*24*60*60*1000;
+ assert.equal((await follow('bob')).status,200);
+ assert.equal((await call(handle,'GET',unreadPath,{account:'alice'})).body.unreadCount,1,'새 팔로우는 다시 안 읽은 소식');
+ const again=await call(handle,'GET',myNewsPath,{account:'alice'});
+ const followLines=again.body.lines.filter(row=>row.kind==='follow');
+ assert.equal(followLines.length,1,'같은 사람은 최근 한 줄');
+ assert.equal(followLines[0].day,'2026-11-23');
+ assert.ok(String(followLines[0].lastAt)>String(line.lastAt),'최근 팔로우 시각을 쓴다');
+ assert.deepEqual(followLines[0].actorHandles,['bob_fan']);
+ // 다른 사람이 팔로우하면 사람마다 다른 줄이다.
+ assert.equal((await follow('anna')).status,200);
+ const two=await call(handle,'GET',myNewsPath,{account:'alice'});
+ const twoFollow=two.body.lines.filter(row=>row.kind==='follow');
+ assert.equal(twoFollow.length,2);
+ assert.deepEqual(twoFollow.map(row=>row.actorHandles[0]).sort(),['anna_fan','bob_fan']);
+ assert.equal(new Set(twoFollow.map(row=>row.id)).size,2,'줄 id 는 사람마다 다르다');
+});
+
+test('#2840 팔로우 소식 — 시험 계정·차단·정지·AI 고객 규칙은 기존 소식과 같다',async()=>{
+ const {handle,communityRepo,followRepo}=await setup({roles:{ai:'ai_customer',tester:'tester'},handleRepo:followHandleRepo,follows:true});
+ const follow=(account)=>call(handle,'PUT',followPath(FOLLOW_HANDLES.alice),{account});
+ const unfollow=(account)=>call(handle,'DELETE',followPath(FOLLOW_HANDLES.alice),{account});
+ const unread=async()=>(await call(handle,'GET',unreadPath,{account:'alice'})).body.unreadCount;
+ const followActors=async()=>{const lines=(await call(handle,'GET',myNewsPath,{account:'alice'})).body.lines.filter(row=>row.kind==='follow');return lines.map(row=>[row.actorHandles?.[0]||'',row.aiCount]);};
+ const setPref=(body)=>call(handle,'PUT','/api/community/me/ai-reactions',{account:'alice',body});
+ // 시험 계정 팔로우는 소식도 숫자도 아니다.
+ assert.equal((await follow('tester')).status,200);
+ assert.equal(await unread(),0,'시험 계정 팔로우는 소식이 아니다');
+ // AI 명예회원 팔로우는 aiCount 로 구분된다.
+ assert.equal((await follow('ai')).status,200);
+ assert.equal(await unread(),1);
+ assert.deepEqual(await followActors(),[['ai_fan',1]],'명예회원 몫이 aiCount 로 구분된다');
+ // 받는 범위: 댓글 빼기는 팔로우 줄을 숨기지 않고, 안 받음이면 AI 팔로우 줄도 숨는다(안 읽은 수도 같다).
+ assert.equal((await setPref({scope:'no_comments'})).status,200);
+ assert.deepEqual(await followActors(),[['ai_fan',1]],'댓글만 빼기는 팔로우 줄을 남긴다');
+ assert.equal((await setPref({receiveAi:false})).status,200);
+ assert.deepEqual(await followActors(),[],'안 받음이면 AI 팔로우 줄이 숨는다');
+ clockMs+=60*60*1000;
+ await unfollow('ai');
+ assert.equal((await follow('ai')).status,200);
+ assert.equal(await unread(),0,'안 받음이면 안 읽은 수도 같은 기준');
+ assert.equal((await setPref({receiveAi:true,scope:'all'})).status,200);
+ assert.equal(await unread(),1,'되돌리면 AI 팔로우 줄이 다시 안 읽은 수에 든다');
+ // 차단: 팔로우가 끊기고 줄도 숨는다. 차단을 풀어도 팔로우가 되살아나지 않는다.
+ assert.equal((await follow('bob')).status,200);
+ assert.equal(await unread(),2,'AI 팔로우와 사람 팔로우 두 줄');
+ await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'alice',blockedSubjectId:'bob'});
+ assert.equal(await unread(),1,'차단하면 상대 팔로우 줄이 사라진다');
+ assert.deepEqual(await followActors(),[['ai_fan',1]]);
+ assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'bob',followeeSubjectId:'alice'}),false);
+ await communityRepo.unblockOwner({productId:PRODUCT,blockerSubjectId:'alice',blockedSubjectId:'bob'});
+ assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'bob',followeeSubjectId:'alice'}),false,'차단은 팔로우 표에서 지운다');
+ assert.deepEqual(await followActors(),[['ai_fan',1]],'차단을 풀어도 끊긴 팔로우는 돌아오지 않는다');
+ // 정지 중인 회원의 팔로우 줄은 빠지고, 풀리면 다시 보인다.
+ assert.equal((await follow('carol')).status,200);
+ assert.deepEqual((await followActors()).map(row=>row[0]).sort(),['ai_fan','carol_fan']);
+ await communityRepo.applySanction({productId:PRODUCT,subjectId:'carol',kind:'suspend',endsAt:new Date(clockMs+24*60*60*1000).toISOString(),actorSubjectId:'admin'});
+ assert.deepEqual(await followActors(),[['ai_fan',1]],'정지 중인 회원의 팔로우 줄은 빠진다');
+ await communityRepo.applySanction({productId:PRODUCT,subjectId:'carol',kind:'lift',actorSubjectId:'admin'});
+ assert.deepEqual((await followActors()).map(row=>row[0]).sort(),['ai_fan','carol_fan'],'정지가 풀리면 다시 보인다');
+});
+
+test('#2840 PostgreSQL 내 소식은 팔로우 표의 created_at 으로 팔로워마다 한 줄을 만들고 AI·차단·시험 거름을 그대로 쓴다',async()=>{
+ const seen=[];
+ const repo=createMyNewsRepo({},{query:async(sql,args)=>{seen.push({sql,args});return {rows:[]};}});
+ await repo.listMyNewsLines({productId:PRODUCT,subjectId:'alice',limit:50,targets:{}});
+ await repo.unreadNewsCount({productId:PRODUCT,subjectId:'alice',after:null,targets:{}});
+ assert.equal(seen.length,2);
+ for(const {sql,args} of seen){
+  assert.ok(sql.includes('lovetree_community_follows'));
+  assert.ok(sql.includes('f.follower_subject_id AS actor'));
+  assert.ok(sql.includes('f.followee_subject_id AS followee_id'));
+  assert.ok(sql.includes("n.kind = 'follow' AND n.target_kind = 'member' AND n.share_id = '' AND n.moment_id = '' AND n.followee_id = $2"));
+  assert.ok(sql.includes('LEFT JOIN lovetree_shares s'));
+  assert.ok(sql.includes('n.reply_to IS DISTINCT FROM $2'));
+  assert.ok(sql.includes("tr.role = 'tester'"));
+  assert.ok(sql.includes('lovetree_account_handles')===false,'공개 아이디는 서비스가 따로 붙인다');
+  assert.deepEqual([args[0],args[1],args[3]],[PRODUCT,'alice','{}']);
+ }
+ assert.ok(seen[0].sql.includes("CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END AS follow_actor"),'목록은 팔로워마다 따로 묶는다');
+ assert.ok(seen[1].sql.includes("CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END) lines"),'안 읽은 수도 팔로워마다 따로 센다');
+ // 안 받음이면 AI 팔로우 줄도 숨고, 댓글만 빼기는 팔로우 줄을 숨기지 않는다.
+ const hidden=[];
+ const hRepo=createMyNewsRepo({},{query:async(sql)=>{hidden.push(sql);return {rows:[]};}});
+ await hRepo.listMyNewsLines({productId:PRODUCT,subjectId:'alice',limit:50,targets:{},hideAi:{reactions:true,favorites:true,comments:true}});
+ await hRepo.listMyNewsLines({productId:PRODUCT,subjectId:'alice',limit:50,targets:{},hideAi:{reactions:false,favorites:false,comments:true}});
+ assert.ok(hidden[0].includes("AND NOT (n.is_ai AND n.kind IN ('heart', 'favorite', 'comment', 'reply', 'follow'))"),'안 받음은 follow 도 숨긴다');
+ assert.ok(hidden[1].includes("AND NOT (n.is_ai AND n.kind IN ('comment', 'reply'))"),'댓글만 빼기는 follow 를 남긴다');
+ // 줄 매핑 — 사람마다 다른 해시 id, 내부 계정 ID 없음, 트리·공유·순간 칸은 빈 값.
+ const rows=[
+  {day:'2026-12-01',kind:'follow',target_kind:'member',share_id:'',tree_id:null,moment_id:'',event_count:1,ai_count:0,last_at:'2026-12-01T00:00:00.000Z',last_body:null,actors:['bob-internal'],follow_actor:'bob-internal'},
+  {day:'2026-12-01',kind:'follow',target_kind:'member',share_id:'',tree_id:null,moment_id:'',event_count:1,ai_count:0,last_at:'2026-12-01T00:00:00.000Z',last_body:null,actors:['anna-internal'],follow_actor:'anna-internal'}
+ ];
+ const mapped=await createMyNewsRepo({},{query:async()=>({rows})}).listMyNewsLines({productId:PRODUCT,subjectId:'alice',limit:50,targets:{}});
+ assert.deepEqual(mapped.map(line=>line.id),[followNewsLineId('bob-internal'),followNewsLineId('anna-internal')]);
+ assert.notEqual(mapped[0].id,mapped[1].id);
+ for(const line of mapped){
+  assert.equal(line.kind,'follow');
+  assert.equal(line.targetKind,'member');
+  assert.equal(line.treeId,'');
+  assert.equal(line.shareId,'');
+  assert.equal(line.momentId,'');
+  assert.equal(line.lastBody,null);
+  assert.ok(line.id.startsWith('follow|')&&!line.id.includes('-internal'),'내부 계정 ID 가 응답 id 에 없다');
+ }
 });
