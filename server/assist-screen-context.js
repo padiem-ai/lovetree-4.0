@@ -1,6 +1,6 @@
 // 자유 질문 전용. 화면에서 온 글은 공개 사본 또는 고정 사전과 일치하는 칸만 쓴다.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { allowedTypes, buildScreen, fitAsk, mapGroup, menuLabels, privateCard, safeText } from '../public/v41/assist/screen-context.mjs';
+import { allowedTypes, buildScreen, fitAsk, mapGroup, menuLabels, privateCard, safeMomentTitle, safeText } from '../public/v41/assist/screen-context.mjs';
 import { toolsFor } from '../public/v41/assist/tool-catalog.mjs';
 import '../public/v41/views/network/network-model.js';
 import { parseTag } from '../public/v41/tags.mjs';
@@ -60,7 +60,7 @@ function mapSection({ shareId, group }, claim, trees, cache) {
   return { type: 'section', shareId, group, title, count: Number.isSafeInteger(claim?.count) ? found.ids.length : undefined };
 }
 
-function verifiedCard(ref, claim, trees) {
+function verifiedCard(ref, claim, trees, screen) {
   const { type, code, shareId, momentId } = ref;
   if (type === 'section' || type === 'entry') {
     if (!Object.hasOwn(menuLabels[type], code)) return null;
@@ -75,7 +75,8 @@ function verifiedCard(ref, claim, trees) {
   const publicMoments = tree.moments.filter(m => m && !privateCard(m));
   const candidates = moment ? [moment.title, moment.mediaMetadata?.title] : [displayTreeTitle(tree.title), tree.title];
   // 상한 뒤의 참조는 세기만 한다. 화면에 없던 제목으로 바뀌었으면 대신 보내지 않는다.
-  const title = candidates.map(safeText).find(value => value && (!claim || Array.from(value).slice(0, 80).join('') === claim.title));
+  const clean = screen === 'tree' && type === 'moment' ? safeMomentTitle : safeText;
+  const title = candidates.map(clean).find(value => value && (!claim || Array.from(value).slice(0, 80).join('') === claim.title));
   if (!title) return null;
   const allowed = new Set(moment ? (moment.keywords || []).flatMap(tag => [tag, parseTag(tag)?.value]) : publicMoments.map(m => m.emotion));
   const tags = Array.isArray(claim?.tags) ? claim.tags.filter(tag => allowed.has(tag)) : [];
@@ -185,7 +186,7 @@ async function reconstruct(body, viewer, read, loadTrees = null) {
     let card;
     if (isHome && r.type === 'tree') card = homeCards.get(r.id) || null;
     else card = isMap && r.type === 'section'
-      ? mapSection(r, claims.get(r.id), trees, groups) : verifiedCard(r, claims.get(r.id), trees);
+      ? mapSection(r, claims.get(r.id), trees, groups) : verifiedCard(r, claims.get(r.id), trees, raw.screen);
     if (!card) continue;
     const identity = JSON.stringify([card.type, card.code, card.shareId, card.momentId, card.group, card.treeId]);
     if (seen.has(identity)) continue;

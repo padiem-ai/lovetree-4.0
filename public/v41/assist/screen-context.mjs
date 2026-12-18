@@ -56,6 +56,18 @@ export function safeText(value) {
 }
 
 export const privateCard = card => card.private === true || card.visibility === 'private' || card.public === false || card.isPublic === false;
+
+// #2902: 트리 화면 순간 제목은 제목 안의 @무대이름·사이트 이름을 살리되 실제 주소·이메일·전화번호·계정 표기만 거른다.
+// (safeText를 그대로 쓰면 '@인기가요'나 'youtube.com에서 간직한 순간' 제목이 통째로 빠져 순간 수가 달라졌다.)
+export function safeMomentTitle(value) {
+  if (typeof value !== 'string') return '';
+  const text = value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/gu, ' ').trim();
+  const probe = text.normalize('NFKC').replace(/\s+/gu, ' ');
+  if (/:\/\/|(?:https?|mailto|tel|data|file):|(?:^|[\s#])\/?(?:t|share|visit)\/|(?:[\p{L}\d-]+\.)+[a-z]{2,}\/\S*|\b(?:\d{1,3}\.){3}\d{1,3}\b/iu.test(probe)) return '';
+  if (/[\p{L}\d._%+-]+@[\p{L}\d-]+\.[a-z]{2,}\b/iu.test(probe)) return '';
+  if (/(?:계정|이메일|아이디|email|account)\s*[:=]|\b\d{2,3}[- ]\d{3,4}[- ]\d{4}\b/iu.test(probe)) return '';
+  return text;
+}
 export const mapGroup = value => typeof value === 'string' && /^[ct](?:0|[1-9]\d*)$/.test(value);
 
 const HOME_TREE_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -116,7 +128,7 @@ export function buildScreen(shot, shares) {
   for (const card of shot.cards) {
     if (!types.includes(card?.type) || card.visible === false || privateCard(card)) continue;
     const ref = reference(card, shares, screen);
-    const title = safeText(card.title);
+    const title = screen === 'tree' && card.type === 'moment' ? safeMomentTitle(card.title) : safeText(card.title);
     if (!ref || !title || (permitted && !permitted.has(ref.shareId))) continue;
     const key = JSON.stringify(ref);
     if (seen.has(key)) continue;

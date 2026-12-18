@@ -287,6 +287,57 @@ test('#2912 첫 화면 문맥: 일반 창구와 옛 길 요청 모두 내 트리
   assert.equal(corrected.items[0].public, true, '서버가 현재 공개 상태를 확인해 정확히 고친다');
 });
 
+test('#2902 트리 전체 문맥: 일반 창구·옛 길 요청 모두 공개 순간 15·태그 붙은 순간 5·제목 5개를 다 싣는다', async () => {
+  const share = 'public-test-000000000001';
+  const tagged = ['BTS 피 땀 눈물 MV', 'BTS @인기가요 20161016', 'BTS 직캠 ∣ 인기가요', 'BTS 봄날 MV', "BTS '2.0' @ iHeartRadio 2026"];
+  const titles = [...tagged, 'youtube.com에서 간직한 순간', ...Array.from({ length: 9 }, (_, i) => '공개 순간 ' + (i + 1))];
+  const tree = {
+    id: 'tree-bts', title: 'BTS',
+    moments: titles.map((title, i) => ({
+      id: 'm' + (i + 1), title, emotion: '설렘',
+      keywords: i < tagged.length ? ['가수:BTS', ...(i === 1 ? ['무대:인기가요'] : [])] : []
+    }))
+  };
+  const cards = [
+    { type: 'tree', shareId: share, title: tree.title, count: 15 },
+    ...tree.moments.map((m, i) => ({ type: 'moment', shareId: share, momentId: m.id, title: m.title, tags: m.keywords, selected: i === 0 }))
+  ];
+  const body = { question: '트리 순간과 태그 통계 알려 줘', ...buildScreen({ screen: 'tree', cards }) };
+  const readPublicTree = async () => ({ tree });
+
+  const genericCalls = [];
+  const generic = await callHandler(
+    genericWindow({ pieces: ['{"text":"공개 순간은 15개이고 가수:BTS 태그 순간은 5개예요.","proposals":{},"next_action":null}'], calls: genericCalls }),
+    body, { readPublicTree }
+  );
+  assert.equal(generic.response.status, 200);
+  const genericContext = JSON.parse(genericCalls[0].body.messages[0].content).screen_context;
+  const legacyCalls = [];
+  const legacy = await callHandler(async (url, init) => {
+    legacyCalls.push({ url: String(url), body: JSON.parse(init.body) });
+    return new Response('event: delta\ndata: {"delta":"옛 길 답"}\n\nevent: complete\ndata: {"status":"ok"}\n\n',
+      { headers: { 'content-type': 'text/event-stream' } });
+  }, body, { readPublicTree, askGenericEnabled: false });
+  assert.equal(legacy.response.status, 200);
+  assert.equal(legacyCalls[0].url, B14_URL);
+  for (const [label, context] of [['일반 창구', genericContext], ['옛 길', legacyCalls[0].body.screen_context]]) {
+    const treeItem = context.items.find((item) => item.type === 'tree');
+    const moments = context.items.filter((item) => item.type === 'moment');
+    assert.equal(treeItem.count, 15, label + ' 전체 공개 순간 15');
+    assert.equal(moments.length, 15, label + ' 순간 항목 15');
+    assert.equal(moments.filter((item) => item.tags.includes('가수:BTS')).length, 5, label + ' 가수:BTS 태그 5');
+    for (const title of tagged) assert.ok(moments.some((item) => item.title === title), label + ' 제목 포함: ' + title);
+    assert.equal(context.truncated, false, label + ' 잘림 없음');
+  }
+  assert.match(genericCalls[0].body.system, /공개 순간 항목 전부/);
+  assert.match(genericCalls[0].body.system, /태그/);
+  assert.doesNotMatch(genericCalls[0].body.system, /꼬리표|보이는 카드/);
+  const en = askInstruction({ screen_context: { screen: 'tree' }, locale: 'en' });
+  assert.match(en, /every public moment item/);
+  assert.match(en, /\btags\b/i);
+  assert.doesNotMatch(en, /꼬리표|visible cards/);
+});
+
 
 test('#2861 일반 창구 스트리밍: 대기 말풍선에 창구가 끝나기 전에 받은 조각까지 보인다', async (t) => {
   const gates = [gate(), gate()];
