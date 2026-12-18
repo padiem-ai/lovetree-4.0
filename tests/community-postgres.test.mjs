@@ -1063,6 +1063,68 @@ test('공유 상태와 차단 관계를 소식 집계와 즐겨찾기 목록에 
   } finally { await pool.end(); }
 });
 
+// #2840: 팔로우 소식 줄 — 실제 PostgreSQL에서 팔로우 표의 created_at으로 팔로워마다 한 줄, AI 숨김·안 읽은 수·끊었다 다시 팔로우 한 줄.
+test('#2840 PostgreSQL 내 소식은 팔로우 표에서 팔로워마다 한 줄을 만들고 AI 범위·끊었다 다시 팔로우를 지킨다', {skip}, async()=>{
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool=await createPool(DATABASE_URL,{max:3});
+  const productId='lt-'+suffix();
+  let clock=Date.parse('2026-12-01T02:00:00.000Z');
+  try {
+    await applySchema(pool);
+    const communityRepo=createMyNewsRepo(createCommunityRepo(pool),pool);
+    const alice='alice-'+productId,bob='bob-'+productId,ai='ai-'+productId,tester='tester-'+productId;
+    const handles={[alice]:'alice_pg',[bob]:'bob_pg',[ai]:'ai_pg',[tester]:'tester_pg'};
+    const handleRepo={
+      subjectForHandle:async({handle})=>Object.entries(handles).find(([,value])=>value===handle)?.[0]||null,
+      handlesFor:async({subjectIds})=>new Map(subjectIds.filter(id=>handles[id]).map(id=>[id,{handle:handles[id],email:id+'@example.test',displayName:'비공개 이름'}]))
+    };
+    const news=createMyNewsService({communityRepo,workspaceRepo:createWorkspaceRepo(pool),productId,now:()=>clock,handleRepo});
+    await pool.query(`INSERT INTO lovetree_product_roles(product_id,subject_id,role) VALUES($1,$2,'ai_customer'),($1,$3,'tester')`,[productId,ai,tester]);
+    const follow=(follower,at)=>pool.query(`INSERT INTO lovetree_community_follows(product_id,follower_subject_id,followee_subject_id,created_at) VALUES($1,$2,$3,$4)`,[productId,follower,alice,at]);
+    const at1='2026-12-01T01:00:00.000Z',at2='2026-12-02T01:00:00.000Z';
+    await follow(bob,at1); await follow(ai,at1); await follow(tester,at1);
+    assert.equal((await news.unread(alice)).unreadCount,2,'사람·AI 팔로우 두 줄만 센다(시험 계정 제외)');
+    const list=await news.list(alice);
+    const follows=lines=>lines.filter(line=>line.kind==='follow');
+    const first=follows(list.lines);
+    assert.equal(first.length,2);
+    const byHandle=Object.fromEntries(first.map(line=>[line.actorHandles[0],line]));
+    assert.deepEqual(Object.keys(byHandle).sort(),['ai_pg','bob_pg']);
+    for(const line of first){
+      assert.equal(line.day,'2026-12-01');
+      assert.equal(line.targetKind,'member');
+      assert.equal(line.count,1);
+      assert.equal(line.shareId,'');
+      assert.equal(line.treeId,'');
+      assert.equal(line.momentId,'');
+      assert.equal(line.owner,undefined);
+      assert.ok(line.id.startsWith('follow|')&&!line.id.includes(productId),'줄 id 에 내부 계정 ID 가 없다');
+    }
+    assert.equal(byHandle.ai_pg.aiCount,1);
+    assert.equal(byHandle.bob_pg.aiCount,0);
+    assert.ok(!JSON.stringify(list).includes('@example.test'));
+    assert.equal((await news.unread(alice)).unreadCount,0,'목록을 열면 0');
+    // 받는 범위: 댓글 빼기는 팔로우 줄을 남기고, 안 받음은 AI 팔로우 줄을 숨긴다.
+    await communityRepo.setAiReactionSettings({productId,subjectId:alice,scope:'no_comments'});
+    assert.deepEqual(follows((await news.list(alice)).lines).map(line=>line.actorHandles[0]).sort(),['ai_pg','bob_pg']);
+    await communityRepo.setAiReactionSettings({productId,subjectId:alice,receiveAi:false});
+    assert.deepEqual(follows((await news.list(alice)).lines).map(line=>line.actorHandles[0]),['bob_pg'],'안 받음은 AI 팔로우 줄을 숨긴다');
+    await communityRepo.setAiReactionSettings({productId,subjectId:alice,receiveAi:true,scope:'all'});
+    // 끊었다 다시 팔로우하면 다음 날 새 시각 한 줄이다(쌓이지 않는다).
+    await pool.query('DELETE FROM lovetree_community_follows WHERE product_id=$1 AND follower_subject_id=$2 AND followee_subject_id=$3',[productId,bob,alice]);
+    clock=Date.parse('2026-12-02T02:00:00.000Z');
+    await follow(bob,at2);
+    assert.equal((await news.unread(alice)).unreadCount,1,'새 팔로우 한 줄만 안 읽음');
+    const again=follows((await news.list(alice)).lines);
+    assert.deepEqual(again.map(line=>line.actorHandles[0]).sort(),['ai_pg','bob_pg'],'같은 사람은 한 줄');
+    assert.equal(again.find(line=>line.actorHandles[0]==='bob_pg').day,'2026-12-02');
+    // 차단하면 팔로우 행이 지워져 줄도 안 읽은 수도 없다(남은 AI 줄은 이미 읽음).
+    await communityRepo.blockOwner({productId,blockerSubjectId:alice,blockedSubjectId:bob});
+    assert.deepEqual(follows((await news.list(alice)).lines).map(line=>line.actorHandles[0]),['ai_pg']);
+    assert.equal((await news.unread(alice)).unreadCount,0);
+  } finally { await pool.end(); }
+});
+
 // #2351 3단계(대표 결정 12-10): 정지 중인 회원이 남긴 담기·♡는 내 소식 줄과 안 읽은 수에서도 빠지고, 풀리면 돌아온다.
 test('#2351 정지 회원의 담기·♡는 내 소식에서 빠지고 풀면 돌아온다', {skip}, async()=>{
   assertIsolatedTestDatabase(DATABASE_URL);

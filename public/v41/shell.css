@@ -996,6 +996,8 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 .my-news-day{min-height:24px;padding:10px 2px 0;font-size:12px;font-weight:700;letter-spacing:var(--lt-track);color:var(--lt-rose-label)}
 .my-news-line{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:baseline;gap:6px 12px;min-height:44px;padding:9px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:#ffffff05}
 .my-news-label{font-size:14px;font-weight:700;color:var(--lt-pearl);white-space:nowrap}
+/* #2840: 팔로우 줄 — 줄 어디를 눌러도 그 사람의 사람 페이지로 간다. */
+.my-news-line[data-news-follow]{cursor:pointer}
 /* #1495: 둘러보기 소개 줄 — 문장과 [소개하기](44px). 소개한 뒤에는 단추 대신 조용한 표시. */
 .my-news-discover{align-items:center}
 .my-news-text{flex:1 1 220px;font-size:14px;line-height:1.5;color:var(--lt-pearl)}
