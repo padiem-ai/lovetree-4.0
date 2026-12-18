@@ -59,6 +59,21 @@ body.person-screen #stage>iframe,body.person-screen #empty{display:none}
 #person-page [data-tree="6"]{--person-tree:var(--lt-tree-6)}
 #person-page .person-fact{white-space:nowrap}
 #person-page .person-intro{margin:0;font-size:14px;line-height:1.6;color:var(--lt-role-text-strong)}
+/* #2824 D: 주인이 쓴 한마디(60자 한 줄) — 긴 낱말도 칸 밖으로 넘치지 않게 끊는다. */
+#person-page .person-bio{overflow-wrap:anywhere}
+/* #2824 D: 대표 트리 큰 카드 — 1440은 그림 5 : 글 4, 휴대폰은 한 줄로 쌓는다. */
+#person-page .person-rep-card{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:20px;align-items:center;min-height:44px;padding:16px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);color:inherit;text-decoration:none}
+#person-page .person-rep-card:hover{border-color:var(--lt-role-hover-border)}
+#person-page .person-rep-card:hover .person-rep-title{color:var(--lt-role-hover-ink)}
+#person-page .person-rep-card:focus-visible{outline:2px solid var(--lt-gold);outline-offset:4px}
+#person-page .person-rep-art{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
+#person-page .person-rep-art>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#person-page .person-rep-art>img.lt-video-thumb-image{object-fit:contain}
+#person-page .person-rep-text{display:grid;gap:6px;min-width:0}
+#person-page .person-rep-label{font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--lt-gold-label);overflow-wrap:anywhere}
+#person-page .person-rep-title{font-size:22px;font-weight:700;line-height:1.3;letter-spacing:-.02em;color:var(--lt-role-text-strong);overflow-wrap:anywhere}
+#person-page .person-rep-story{font-size:14px;line-height:1.6;color:var(--lt-role-text-muted);overflow-wrap:anywhere}
+#person-page .person-rep-meta{font-size:13px;line-height:1.5;color:var(--lt-role-text-muted)}
 #person-page .person-more{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:22px auto 0;padding:0 20px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:inherit;font-size:14px;cursor:pointer}
 #person-page .person-more[hidden]{display:none}
 #person-page .person-more:hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
@@ -78,6 +93,8 @@ body.person-screen #stage>iframe,body.person-screen #empty{display:none}
  #person-page .person-tree-list{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:72%;gap:12px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;overscroll-behavior-x:contain;scrollbar-width:thin;padding-bottom:8px}
  #person-page .person-tree{scroll-snap-align:start}
  #person-page .person-moment-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
+ #person-page .person-rep-card{grid-template-columns:minmax(0,1fr);gap:12px;padding:12px}
+ #person-page .person-rep-title{font-size:18px}
  #person-page .person-actions>:is(button,a){flex:1 1 auto;padding:0 14px}
 }
 

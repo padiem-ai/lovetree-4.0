@@ -62,3 +62,54 @@ test('#2351 처리할 일: 기다리는 이의 신청만 세고, 못 읽으면 �
   assert.deepEqual(overviewModel(base).appealCard, { error: true }, '제재 응답이 없으면 실패 카드');
   assert.deepEqual(overviewModel({ ...base, sanctions: ok({ sanctions: { current: [], appeals } }) }).reportCard, { pending: 0, total: 0 }, '다른 카드는 그대로');
 });
+
+// #2824 D: '신고' 탭의 한마디 숨김 칸(src/admin-profile-text.js) — 칸 HTML, 지금 한마디 줄, 결과 줄, 단추 누름이 부르는 길.
+import { profileTextBarHtml, profileTextCurrentLine, profileTextResultLine, profileTextPath, runProfileTextAct } from '../src/admin-profile-text.js';
+
+test('#2824 D 한마디 숨김 칸: 이스케이프·사전 문구·보기→숨기기 순서로 서버를 부른다', async () => {
+  setAdminLang('ko');
+  const html = profileTextBarHtml({ subjectId: 'sub_<x>' });
+  assert.match(html, /data-profile-text-bar/);
+  assert.match(html, /value="sub_&lt;x&gt;"/, '회원 id는 이스케이프한다');
+  assert.deepEqual([...html.matchAll(/data-profile-text-act="(\w+)"/g)].map(m => m[1]), ['view', 'hide', 'show']);
+  assert.equal(profileTextPath('sub a/1'), '/api/community/admin/people/sub%20a%2F1/profile-visibility');
+  assert.equal(profileTextCurrentLine({ bio: '봄 노래 <b>', hidden: true }).includes('봄 노래 <b>'), true, '글자 줄은 textContent로 넣으므로 원문 그대로');
+  assert.notEqual(profileTextCurrentLine({ bio: '봄', hidden: true }), profileTextCurrentLine({ bio: '봄', hidden: false }));
+  assert.equal(profileTextCurrentLine({ bio: null, hidden: false }), profileTextCurrentLine({ bio: '', hidden: true }), '쓴 한마디가 없으면 같은 안내');
+  const lines = [
+    profileTextResultLine({ ok: true, payload: { moderation: { changed: true } } }, true),
+    profileTextResultLine({ ok: true, payload: { moderation: { changed: true } } }, false),
+    profileTextResultLine({ ok: true, payload: { moderation: { changed: false } } }, true),
+    profileTextResultLine({ ok: false, status: 404 }, true),
+    profileTextResultLine({ ok: false, status: 503 }, true),
+    profileTextResultLine({ ok: false, status: 500 }, true)
+  ];
+  assert.equal(new Set(lines).size, 6, '결과마다 다른 문구');
+  assert.ok(lines.every(line => line && !/admin\.profileText|undefined|null/.test(line)), lines.join(' / '));
+  setAdminLang('en');
+  assert.ok(lines.every((line, index) => line !== [
+    profileTextResultLine({ ok: true, payload: { moderation: { changed: true } } }, true),
+    profileTextResultLine({ ok: true, payload: { moderation: { changed: true } } }, false),
+    profileTextResultLine({ ok: true, payload: { moderation: { changed: false } } }, true),
+    profileTextResultLine({ ok: false, status: 404 }, true),
+    profileTextResultLine({ ok: false, status: 503 }, true),
+    profileTextResultLine({ ok: false, status: 500 }, true)
+  ][index]), '영어 문구가 따로 있다');
+  setAdminLang('ko');
+  // 단추 누름: 가짜 칸으로 숨기기를 누르면 PUT {hidden,reason} 뒤 다시 GET 한다.
+  const field = value => ({ value });
+  const current = { textContent: '' };
+  const status = { textContent: '' };
+  const bar = { querySelector: selector => ({ '[data-profile-text-subject]': field(' sub_a1 '), '[data-profile-text-reason]': field(' 연락처 홍보 '), '[data-profile-text-status]': status, '[data-profile-text-current]': current })[selector] };
+  const button = { dataset: { profileTextAct: 'hide' }, disabled: false, closest: () => bar };
+  const calls = [];
+  const read = async (path, init) => { calls.push([path, init?.method || 'GET', init?.body || '']); return init ? { ok: true, payload: { moderation: { changed: true } } } : { ok: true, payload: { profile: { bio: '봄', hidden: true } } }; };
+  await runProfileTextAct(button, read);
+  assert.deepEqual(calls, [
+    ['/api/community/admin/people/sub_a1/profile-visibility', 'PUT', JSON.stringify({ hidden: true, reason: '연락처 홍보' })],
+    ['/api/community/admin/people/sub_a1/profile-visibility', 'GET', '']
+  ]);
+  assert.equal(status.textContent, profileTextResultLine({ ok: true, payload: { moderation: { changed: true } } }, true));
+  assert.equal(current.textContent, profileTextCurrentLine({ bio: '봄', hidden: true }));
+  assert.equal(button.disabled, false);
+});

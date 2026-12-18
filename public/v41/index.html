@@ -133,10 +133,11 @@ try{globalThis.LT41_FIRST_VISIT=localStorage.getItem('lt41.homeFirstGuide.261213
 <div id="settings-handle-suggestions" class="settings-choice settings-handle-suggestions" role="group" aria-label="대체 아이디" data-i18n-aria="settings.handleSuggestionsAria" hidden></div>
 <p id="settings-handle-next" class="panel-note" hidden></p>
 <p id="settings-handle-error" role="alert"></p>
-<div class="button-row"><button class="primary" type="submit" data-i18n="settings.handleSaveBtn">아이디 저장</button></div>
+<div class="button-row"><button class="primary" type="submit" data-i18n="settings.handleSaveBtn">아이디 저장</button><button type="button" id="people-profile-toggle" aria-expanded="false" aria-controls="account-settings-people-profile" hidden data-i18n="settings.peopleProfileTitle">내 프로필</button></div>
 </form>
 <p class="panel-note" data-i18n="settings.handleNote">공개 아이디는 내 트리를 감상하는 사람에게만 보이고, 이메일은 보이지 않아요.</p>
-</section></section>
+</section>
+<section id="account-settings-people-profile" class="settings-group" aria-labelledby="settings-people-profile-title" hidden><h3 id="settings-people-profile-title" tabindex="-1" data-i18n="settings.peopleProfileTitle">내 프로필</h3></section></section>
 <section id="account-settings-records" class="settings-page" role="tabpanel" aria-labelledby="settings-tab-records" tabindex="-1" hidden>
 <div class="settings-row" role="group" aria-labelledby="settings-quick-target-label"><span class="settings-label" id="settings-quick-target-label" data-i18n="settings.quickTarget">쉬운 추가로 담을 곳</span><div class="settings-choice"><button type="button" role="radio" aria-checked="true" data-quick-target="current" data-i18n="settings.quickTargetCurrent">지금 보고 있는 트리</button><button type="button" role="radio" aria-checked="false" data-quick-target="fixed" data-i18n="settings.quickTargetFixed">늘 같은 트리</button></div></div><select id="quick-target-tree" aria-label="늘 담을 트리 고르기" data-i18n-aria="settings.quickTargetSelectAria" hidden></select><p class="panel-note" data-i18n="settings.quickTargetNote">쉬운 추가·자세한 추가가 처음 고르는 트리입니다. 창 안에서 그때그때 바꿀 수도 있어요. 고른 트리를 지우면 지금 보고 있는 트리로 돌아가요.</p>
 <!-- #1864: 안 보기로 한 것 — 무엇을 언제 뺐는지 보여 주고, 하나씩·모두 다시 보게 한다. 이 기기에만 저장한다. -->
