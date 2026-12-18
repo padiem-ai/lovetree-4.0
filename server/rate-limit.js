@@ -48,6 +48,14 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   scoutDraft: Object.freeze({
     account: Object.freeze([{limit:10,windowMs:60_000}])
   }),
+  // #2884 ①단계: 러브트리 5 혼자 놀이 기록 — 끝난 판 하나를 남긴다(계정당 10초 10번·분 30번).
+  v5PlaySave: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+  }),
+  // #2884 ①단계: 내 놀이 기록 읽기(계정당 분 120번).
+  v5PlayRead: Object.freeze({
+    account: Object.freeze([{limit:120,windowMs:60_000}])
+  }),
   // 보안 점검 2026-12-18: 본인 것만 바꾸는 쓰기 — 화면에서 몇 번 누르기는 넉넉히 지나간다.
   selfWrite: Object.freeze({
     account: Object.freeze([{limit:30,windowMs:10_000},{limit:120,windowMs:60_000}])

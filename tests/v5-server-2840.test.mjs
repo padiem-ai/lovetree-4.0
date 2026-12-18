@@ -8,6 +8,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startV5Server } from './helpers/v5-server-2840.mjs';
 import { validateState, createTree } from '../public/v41/domain.mjs';
+import { createMemoryV5PlaysRepo } from '../server/testing/memory-v5-play-repo.js';
+import { createV5PlayService, V5_SOLO_GAMES } from '../server/v5-play-service.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PUBLIC = pathToFileURL(ROOT + 'public').href;
@@ -274,6 +276,117 @@ test('#2840 반응 연결: 댓글 쓰기·지우기, 마음 켜고 끄기, 팔�
   assert.deepEqual(await a.call('follow', { who: 'tester_b', on: false }), []);
   const aAfter = await boot(server.origin); await aAfter.login(); await aAfter.call('current');
   assert.deepEqual(await aAfter.call('follows'), []);
+});
+
+// #2884 ①: 혼자 놀이 기록(5 전용 표 lovetree_v5_plays) — 로그인한 본인 것만, 같은 clientKey 는 한 줄, 다른 기기에서도 읽힌다.
+test('#2884 ① 혼자 놀이 기록: 로그인해야 저장되고, 같은 clientKey 는 한 줄이며, 본인 것만 읽는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const guest = await boot(server.origin);
+  const play = { clientKey: 'play-key-0001', game: 'laugh', version: 1, mode: '중계', result: '끝까지 참았다!', score: null, big: null, custom: false, turns: [{ at: 0, choice: '참았다' }, { at: 1, choice: '참았다' }] };
+  const post = (b, body) => b.context.fetch('/api/v5/plays', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  // 로그인하지 않으면 못 쓴다.
+  assert.equal((await post(guest, play)).status, 401);
+
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const first = await post(a, play);
+  assert.equal(first.status, 201);
+  const saved = (await first.json()).play;
+  assert.deepEqual(Object.keys(saved).sort(), ['big', 'createdAt', 'custom', 'game', 'mode', 'playId', 'result', 'score', 'treeId', 'turns', 'version']);
+  assert.match(saved.playId, /^[A-Za-z0-9_-]{16}$/);
+  assert.deepEqual([saved.game, saved.version, saved.mode, saved.result, saved.score, saved.big, saved.custom, saved.treeId, saved.turns.length], ['laugh', 1, '중계', '끝까지 참았다!', null, null, false, null, 2]);
+
+  // 같은 clientKey 로 다시 보내면 새 줄이 아니라 같은 판을 200 으로 돌려준다(다른 내용을 보내도 그대로).
+  const again = await post(a, { ...play, result: '다른 결과' });
+  assert.equal(again.status, 200);
+  const againPlay = (await again.json()).play;
+  assert.deepEqual([againPlay.playId, againPlay.result], [saved.playId, '끝까지 참았다!']);
+  assert.equal(server.playRepo.all().filter((r) => r.subjectId === 'subject-a').length, 1);
+
+  // 처음 안 심은 판에 나중에 treeId 가 오면 그것만 붙는다(결과를 트리로 심을 때).
+  const bound = await post(a, { ...play, treeId: 'tree-laugh-1' });
+  assert.equal(bound.status, 200);
+  assert.equal((await bound.json()).play.treeId, 'tree-laugh-1');
+  assert.equal(server.playRepo.all().length, 1, '줄은 여전히 하나');
+
+  // 다른 판 하나 더(심은 트리) + 긴 결과는 60자로 잘린다.
+  const other = await post(a, { clientKey: 'play-key-0002', game: 'v', version: 1, mode: '', result: '가'.repeat(80), score: 3, big: 1, custom: true, turns: [{ at: 0, choice: '정답', correct: true }, { at: 1, choice: '정답은 아님', correct: false }] });
+  assert.equal(other.status, 201);
+  const long = (await other.json()).play;
+  assert.equal(Array.from(long.result).length, 60, '결과는 60자로 잘린다');
+  assert.equal(server.playRepo.all().find((r) => r.playId !== saved.playId).result, '가'.repeat(60));
+  assert.deepEqual([long.score, long.big, long.custom], [3, 1, true]);
+
+  // 내 목록: treeId 로 거르면 그 트리 판만, limit 으로 수를 줄인다.
+  const byTree = await a.context.fetch('/api/v5/plays?treeId=tree-laugh-1').then((r) => r.json());
+  assert.deepEqual(byTree.plays.map((p) => p.playId), [saved.playId]);
+  const all = await a.context.fetch('/api/v5/plays').then((r) => r.json());
+  assert.equal(all.plays.length, 2);
+  assert.ok(all.plays.every((p) => !('subjectId' in p) && !('subject_id' in p)), '응답에 계정 키가 없다');
+  assert.equal((await a.context.fetch('/api/v5/plays?limit=1').then((r) => r.json())).plays.length, 1);
+  assert.equal((await a.context.fetch('/api/v5/plays?limit=0')).status, 400);
+
+  // 로그인하지 않으면 못 읽는다. 다른 사람은 내 판을 보지 못한다(빈 목록).
+  assert.equal((await guest.context.fetch('/api/v5/plays')).status, 401);
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  assert.deepEqual((await b.context.fetch('/api/v5/plays').then((r) => r.json())).plays, []);
+  assert.deepEqual((await b.context.fetch('/api/v5/plays?treeId=tree-laugh-1').then((r) => r.json())).plays, []);
+
+  // 모양이 어긋나면 400 invalid_play(방 전용 놀이·차례 61개·빈 결과).
+  const bad = async (patch) => {
+    const res = await post(a, { ...play, clientKey: 'bad-' + Math.random().toString(36).slice(2), ...patch });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error.code, 'invalid_play');
+  };
+  await bad({ game: 'duel' });
+  await bad({ turns: Array.from({ length: 61 }, (_, i) => ({ at: i, choice: '참았다' })) });
+  await bad({ result: '   ' });
+});
+
+// #2884 ①: 트리를 지우면 워크스페이스 onCommit 훅이 그 트리에 붙은 판을 지운다.
+test('#2884 ① 트리를 지우면 그 트리에 붙은 판이 지워지고, 남은 트리의 판은 그대로다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const keep = await a.call('save', { tree: { name: '남는 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
+  const gone = await a.call('save', { tree: { name: '지울 트리', skin: 'mind', moments: [moment('bbbbbbbbbbb')] } });
+  const post = (body) => a.context.fetch('/api/v5/plays', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await post({ clientKey: 'k-keep', game: 'laugh', result: '끝까지 참았다!', treeId: keep.key })).status, 201);
+  assert.equal((await post({ clientKey: 'k-gone', game: 'laugh', result: '웃었다!', treeId: gone.key })).status, 201);
+  assert.equal(server.playRepo.all().filter((r) => r.subjectId === 'subject-a').length, 2);
+
+  const ws = await a.context.fetch('/api/workspace?features=bound-writes,delta-writes').then((r) => r.json());
+  const patch = await a.context.fetch('/api/workspace', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: ws.revision, clientKey: 'v5-rm-tree-1', expectedSubject: ws.subject, trees: { upsert: [], remove: [gone.key] } }) });
+  assert.equal(patch.status, 200);
+  const left = (await a.context.fetch('/api/v5/plays').then((r) => r.json())).plays;
+  assert.deepEqual(left.map((p) => p.treeId), [keep.key], '지운 트리의 판만 빠진다');
+  assert.equal((await a.context.fetch('/api/v5/plays?treeId=' + gone.key).then((r) => r.json())).plays.length, 0);
+});
+
+// #2884 ①: 서비스 규칙(메모리 저장소) — 안 심은 판은 계정당 최근 100개만 남기고, 30일 지난 안 심은 판만 정리한다.
+test('#2884 ① 보관 규칙: 안 심은 판은 계정당 100개 상한, 30일 정리는 안 심은 판만, 방 전용 3판은 놀이 목록 밖', async () => {
+  assert.equal(V5_SOLO_GAMES.length, 22);
+  for (const room of ['duo', 'duel', 'talk']) assert.equal(V5_SOLO_GAMES.includes(room), false, room + ' 는 방 전용이다');
+  let clock = Date.parse('2026-12-01T00:00:00.000Z');
+  const repo = createMemoryV5PlaysRepo({ now: () => new Date(clock) });
+  const service = createV5PlayService({ repo, productId: 'lovetree' });
+  const base = { game: 'laugh', version: 1, mode: '중계', result: '끝까지 참았다!', turns: [] };
+  for (let i = 1; i <= 105; i += 1) { clock += 1000; await service.save({ subjectId: 'sub-a', body: { ...base, clientKey: 'k' + i } }); }
+  const rows = repo.all();
+  assert.equal(rows.length, 100, '계정당 안 심은 판 100개');
+  assert.equal(rows.some((r) => r.clientKey === 'k1'), false, '가장 오래된 안 심은 판부터 지운다');
+  assert.equal(rows.some((r) => r.clientKey === 'k105'), true);
+  // 다른 사람은 영향받지 않는다.
+  await service.save({ subjectId: 'sub-b', body: { ...base, clientKey: 'kb1' } });
+  assert.equal(repo.all().filter((r) => r.subjectId === 'sub-b').length, 1);
+  // 심은 판은 31일이 지나도 남고, 안 심은 판만 30일 정리에 지워진다.
+  const planted = await service.save({ subjectId: 'sub-b', body: { ...base, clientKey: 'kb2', treeId: 'tree-live' } });
+  assert.equal(planted.play.treeId, 'tree-live');
+  clock += 31 * 24 * 60 * 60 * 1000;
+  assert.equal(await service.prune(), 101, '안 심은 판 100(sub-a) + 1(sub-b)만 지운다');
+  assert.deepEqual(repo.all().map((r) => r.clientKey), ['kb2']);
+  assert.equal(repo.all()[0].treeId, 'tree-live');
 });
 
 // #2840 2-3: 새 소식 — 4.1 '내 소식'(my-news)을 /v5/ 소식 자리에 옮기고, 읽음 처리도 4.1 과 같다(목록을 열면 읽음, 안 읽은 수는 따로).

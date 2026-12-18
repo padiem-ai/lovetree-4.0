@@ -47,6 +47,9 @@ const account=(()=>{
    // 놀이: 도전 한 판을 끝냈다 / 둘이 하는 방
    dared:(treeKey,visitor)=>call('dared',{treeKey,visitor}),
    room:fields=>call('room',fields),
+   // 혼자 놀이 기록(#2884 ①): 끝난 판 요약을 남긴다 / 내 판 목록(다른 기기에서도 보이게)
+   savePlay:play=>call('savePlay',play),
+   plays:q=>call('plays',q),
    // 둘러보기: {trees, shelf(대문 트리의 수), follows}. 트리는 주인이 공개한 것만 나온다.
    browse:()=>call('browse'),
    open:(treeKey,on)=>call('open',{treeKey,on}),

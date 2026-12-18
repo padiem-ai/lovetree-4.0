@@ -167,6 +167,70 @@ test('#2840 반응 연결 화면: 마음·댓글이 4.1 과 오가고 팔로우 
   assert.deepEqual(errors, []);
 });
 
+// #2884 ① 화면: 로그인한 채로 놀이를 끝내면 판 요약이 서버에 남고, 다른 기기(빈 저장소)에서 그 트리를 열면 결과와 [이 놀이 다시 하기]가 보인다.
+test('#2884 ① 화면: 끝난 놀이 기록이 서버에 남아 다른 기기의 트리 화면에 결과·다시 하기가 보인다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+
+  // 기기 1(1280): 로그인 → 놀이 결과를 세우고(arcade.finish 가 하는 일 그대로) 서버에 남긴 뒤 트리로 심는다.
+  const first = await page(browser, server.origin, { width: 1280 });
+  await first.go('/v5/');
+  await first.p.waitForFunction(() => typeof Store === 'object' && account.server() === true, null, { timeout: 20000 });
+  await first.p.evaluate(() => LT.login());
+  await first.p.locator('#join [data-who]').first().click();
+  await first.p.waitForURL(/\/v5\/$/);
+  await first.p.waitForFunction(() => Store.nick === 'tester_a', null, { timeout: 20000 });
+  const made = await first.p.evaluate(async () => {
+    const m = { momentKey: 'plMom0000001', id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '웃긴 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' };
+    Store.setResult({ kind: 'play', name: '웃으면 짐', skin: 'love', characterId: 'laugh', moments: [m],
+      play: { id: 'laugh', name: '웃으면 짐', version: 1, mode: '중계', turns: [{ at: 0, choice: '참았다' }], score: 0, result: '끝까지 참았다!', big: null, custom: false }, dare: '', versus: '' });
+    await Store.saveResult();
+    const before = await account.plays({});
+    const planted = await Store.plantResult();
+    const after = await account.plays({});
+    return { path: planted.path, before, after };
+  });
+  assert.equal(made.before.length, 1, '끝난 직후 서버에 판이 남았다');
+  assert.equal(made.before[0].treeId, null, '심기 전에는 트리 번호가 없다');
+  assert.equal(made.after.length, 1, '심어도 한 줄(같은 clientKey)');
+  const treeKey = made.path.split('t=')[1];
+  assert.equal(made.after[0].treeId, treeKey, '심으면 그 트리 번호가 붙는다');
+  assert.equal(server.playRepo.all().filter((r) => r.subjectId === 'subject-a').length, 1);
+  assert.deepEqual(server.calls.filter((c) => c.path === '/api/v5/plays' && c.method === 'POST').length, 2, '끝남 1번 + 심기 1번');
+
+  // 기기 2: 빈 저장소의 새 문맥으로 같은 계정에 들어가 그 트리를 연다 — 1280·390 두 폭에서 확인.
+  for (const width of [1280, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(String(e)));
+    await p.goto(server.origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+    await p.goto(server.origin + '/v5/tree?t=' + treeKey, { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeOutcome').textContent === '끝까지 참았다!' && !document.getElementById('treeAgain').hidden, null, { timeout: 20000 });
+    const state = await p.evaluate(() => {
+      const r = document.getElementById('treeOutcome').getBoundingClientRect();
+      return {
+        outcome: document.getElementById('treeOutcome').textContent,
+        again: !document.getElementById('treeAgain').hidden,
+        againText: document.getElementById('treeAgain').textContent,
+        play: TreePage.tree.play && { id: TreePage.tree.play.id, result: TreePage.tree.play.result, turns: TreePage.tree.play.turns.length, custom: !!TreePage.tree.play.custom },
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        box: { left: r.left, right: r.right, width: r.width, height: r.height }
+      };
+    });
+    assert.equal(state.outcome, '끝까지 참았다!', width + ': 다른 기기에서도 결과 문장이 보인다');
+    assert.equal(state.again, true, width + ': [이 놀이 다시 하기]가 보인다');
+    assert.equal(state.againText, '이 놀이 다시 하기');
+    assert.deepEqual(state.play, { id: 'laugh', result: '끝까지 참았다!', turns: 1, custom: false });
+    assert.ok(state.overflow <= 1, width + ': 가로 넘침 ' + state.overflow + 'px');
+    assert.ok(state.box.width > 0 && state.box.height > 0 && state.box.left >= 0 && state.box.right <= width + 1, width + ': 결과 줄이 화면 안에 있다');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
 // #2840 2-3 화면: 새 소식 종(안 읽은 수 · 열면 읽음)과 가져가기(남의 공개 트리 → 내 공간에 심기)가 4.1 서버와 오간다.
 test('#2840 새 소식·가져가기 화면: 종의 안 읽은 수가 4.1 소식과 같고 열면 읽음이 되며, 남의 공개 트리를 화면에서 담아 새로고침 뒤에도 남는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });

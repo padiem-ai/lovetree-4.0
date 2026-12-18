@@ -251,12 +251,16 @@ const ServerApi=(()=>{
  async function mineList(){
   await load();
   const ex=extras(),map=await publicShares();
-  const rows=await Promise.all([...doc.trees].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))
-   .map(t=>{const v=toV5(t,ex.trees[t.id]);return v?withStats(decorate(t.id,v,true,me.name),map.get(t.id)||''):null}));
-  return rows.filter(Boolean);
+  const rows=(await Promise.all([...doc.trees].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))
+   .map(t=>{const v=toV5(t,ex.trees[t.id]);return v?withStats(decorate(t.id,v,true,me.name),map.get(t.id)||''):null}))).filter(Boolean);
+  return withPlays(rows);
  }
  async function oneTree(key){
-  if(me){const t=(doc||await load()).trees.find(x=>x.id===key);if(t){const v=toV5(t,extras().trees[t.id]);if(!v)throw fail(404);return withStats(decorate(t.id,v,true,me.name),await shareFor(t.id))}}
+  if(me){const t=(doc||await load()).trees.find(x=>x.id===key);if(t){const v=toV5(t,extras().trees[t.id]);if(!v)throw fail(404);
+   const tree=decorate(t.id,v,true,me.name);
+   // #2884 ①: 이 기기에 판 요약이 없으면 서버에 저장된 내 판(다른 기기에서 심은 것)을 붙인다.
+   if(!tree.play){try{const rows=await plays({treeId:t.id,limit:1});if(rows[0])tree.play=playOf(rows[0])}catch{}}
+   return withStats(tree,await shareFor(t.id))}}
   if(typeof key!=='string'||!SHARE.test(key))throw fail(404);
   // 남의 트리는 주인이 만든 공개 링크로만 연다(비공개 순간은 서버가 이미 뺐다).
   const got=await http('/api/public/shares/'+encodeURIComponent(key));
@@ -367,6 +371,37 @@ const ServerApi=(()=>{
   return followList();
  }
 
+ // ---------- 5 놀이 기록(#2884 ①): 5 전용 표(lovetree_v5_plays) ----------
+ // 서버가 준 판 한 줄을 5 화면이 쓰는 play 모양으로 바꾼다(기기 저장 extras 의 play 와 같은 칸).
+ const playOf=p=>p?({id:p.game,version:p.version,mode:p.mode,turns:Array.isArray(p.turns)?p.turns:[],
+   ...(p.score===null||p.score===undefined?{}:{score:p.score}),...(p.big===null||p.big===undefined?{}:{big:p.big}),
+   result:p.result,custom:!!p.custom}):null;
+ async function savePlay(p){
+  await ready();
+  const body={clientKey:String(p.clientKey||''),game:String(p.game||''),version:Number.isInteger(p.version)?p.version:1,
+   mode:typeof p.mode==='string'?p.mode:'',result:String(p.result||''),score:Number.isInteger(p.score)?p.score:null,
+   big:Number.isInteger(p.big)?p.big:null,custom:p.custom===true,turns:Array.isArray(p.turns)?p.turns:[]};
+  if(p.treeId)body.treeId=String(p.treeId);
+  const got=await http('/api/v5/plays',{method:'POST',body});
+  return playOf(got?.play);
+ }
+ async function plays(q={}){
+  await ready();
+  const params=new URLSearchParams();
+  if(q.treeId)params.set('treeId',String(q.treeId));
+  if(q.limit)params.set('limit',String(q.limit));
+  const query=params.toString();
+  const got=await http('/api/v5/plays'+(query?'?'+query:''));
+  return Array.isArray(got?.plays)?got.plays:[];
+ }
+ // 목록의 내 트리들에 서버가 기억하는 판 요약을 붙인다(다른 기기에서 심은 트리도 결과가 보이게).
+ async function withPlays(rows){
+  if(!rows.some(t=>t&&t.mine&&!t.play))return rows;
+  let list=[];try{list=await plays({limit:50})}catch{return rows}
+  const byTree=new Map(list.filter(p=>p&&p.treeId).map(p=>[p.treeId,playOf(p)]));
+  for(const t of rows)if(t&&!t.play&&byTree.has(t.key))t.play=byTree.get(t.key);
+  return rows;
+ }
  // ---------- 새 소식 · 가져가기 (4.1 과 같은 길) ----------
  // 내 소식: 4.1 '내 소식' 목록(GET /api/community/my-news)을 5 소식 모양으로 옮긴다.
  //  · 4.1 과 같이 목록을 부르는 순간 서버가 '여기까지 읽음'을 남긴다 — 그래서 온 줄은 모두 읽음이다.
@@ -442,6 +477,8 @@ const ServerApi=(()=>{
    if(method==='like')return await like(p);
    if(method==='follows')return await followList();
    if(method==='follow')return await follow(p);
+   if(method==='savePlay')return await savePlay(p);
+   if(method==='plays')return await plays(p);
    if(method==='news')return await news();
    if(method==='newsUnread')return await newsUnread();
    if(method==='take')return await take(p);

@@ -11,7 +11,7 @@ const SampleApi=(()=>{
  const bad=()=>new Stop(400);
 
  // ---------- 저장 ----------
- const empty=()=>({people:{},trees:{},comments:[],likes:[],rooms:{},follows:[],news:[],seq:{comment:0,news:0}});
+ const empty=()=>({people:{},trees:{},comments:[],likes:[],rooms:{},follows:[],news:[],plays:{},seq:{comment:0,news:0}});
  function load(){try{const v=JSON.parse(localStorage.getItem(DB_KEY)||'null');return v&&typeof v==='object'?{...empty(),...v}:empty()}catch{return empty()}}
  function save(db){try{localStorage.setItem(DB_KEY,JSON.stringify(db))}catch{throw new Stop(409)}}
  const sessionName=()=>{try{return localStorage.getItem(SESSION_KEY)||null}catch{return null}};
@@ -362,8 +362,36 @@ const SampleApi=(()=>{
     data.done=!!t.end||row.turn>=6;
    }
    return {...copy(data),key,role,rev:row.turn,paired:!!row.guest};
+  },
+  // ---------- 혼자 놀이 기록(#2884 ①) — 서버 층(server-api.js)과 같은 모양·같은 규칙 ----------
+  savePlay(db,name,p){
+   if(!name)throw new Stop(401);
+   const clientKey=tidy(p.clientKey,64);
+   const game=tidy(p.game,24),result=tidy(p.result,60);
+   if(!clientKey||!game||!result)throw bad();
+   if(!db.plays)db.plays={};
+   const mine=Object.values(db.plays).filter(r=>r.name===name);
+   const had=mine.find(r=>r.clientKey===clientKey);
+   const treeId=typeof p.treeId==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(p.treeId)?p.treeId:'';
+   if(had){if(treeId&&!had.treeId)had.treeId=treeId;return {play:pubPlay(had)}}
+   const id=token(12);
+   db.plays[id]={id,name,clientKey,treeId,game,version:Number.isInteger(p.version)?p.version:1,mode:tidy(p.mode,8),result,
+    score:Number.isInteger(p.score)?p.score:null,big:Number.isInteger(p.big)?p.big:null,custom:p.custom===true,
+    turns:Array.isArray(p.turns)?p.turns.slice(0,60):[],at:now()};
+   // 안 심은 판은 사람마다 최근 100개만 둔다.
+   for(const old of mine.filter(r=>!r.treeId).sort((a,b)=>b.at-a.at).slice(100))delete db.plays[old.id];
+   return {play:pubPlay(db.plays[id])};
+  },
+  plays(db,name,p){
+   if(!name)return [];
+   const treeId=typeof p.treeId==='string'&&p.treeId?p.treeId:'';
+   const limit=Math.min(Math.max(1,Number.isInteger(Number(p.limit))?Number(p.limit):20),50);
+   return Object.values(db.plays||{}).filter(r=>r.name===name&&(!treeId||r.treeId===treeId))
+    .sort((a,b)=>b.at-a.at).slice(0,limit).map(pubPlay);
   }
  };
+ // 화면에 주는 판 기록(서버 응답과 같은 칸 이름).
+ const pubPlay=r=>({playId:r.id,treeId:r.treeId||null,game:r.game,version:r.version,mode:r.mode,result:r.result,score:r.score,big:r.big,custom:r.custom,turns:copy(r.turns||[]),createdAt:Math.trunc(r.at*1000)});
  function dare(db,key,name,visitor){
   // 도전 링크로 온 사람이 한 판을 끝냈다. 같은 사람의 같은 도전은 알림 하나.
   const row=anyTree(db,key);
