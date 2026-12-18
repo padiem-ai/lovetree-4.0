@@ -1130,3 +1130,29 @@ test('#2895 AI 실패 안내: 짧은 안내와 다시 하기 단추, 쓰던 글�
     }
   }));
 });
+
+test('#2936 카드형 기능 진행 표시: 분류 점검이 5초를 넘으면 트리를 살펴보는 중… 줄이 보인다', { skip: SKIP, timeout: 120000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, {
+      width: 1440, height: 900, theme: 'night', reviewEnabled: true,
+      answers: {
+        'tree-review': {
+          http: {
+            status: 200, delay: 5700,
+            body: reviewReply({ findings: [{ kind: 'tag_mismatch', moment_ids: ['m2'], branch_id: null, reason: '태그가 달라요.' }], proposals: [], considered: 5 })
+          }
+        }
+      }
+    });
+    try {
+      const { page } = run;
+      await openPanel(page);
+      await page.locator('button[data-feature="tree_review"]').click();
+      const log = page.locator('.lt-assist-log').first();
+      await log.getByText(/제안을 만드는 중 · \d+초/).waitFor({ timeout: 3000 });
+      await log.getByText(new RegExp(ko['assist.progress.reviewing'].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' · \\d+초')).waitFor({ timeout: 8000 });
+      assert.ok((await log.innerText()).includes('트리를 살펴보는 중…'), '5초를 넘기면 진행 표시가 바뀐다');
+      await page.locator('#assist-panel [data-kind=card]').waitFor({ timeout: 10000 });
+    } finally { await run.context.close(); }
+  });
+});

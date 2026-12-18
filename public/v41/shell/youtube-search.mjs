@@ -31,9 +31,15 @@ export function createYoutubeSearch(deps = {}) {
   }
 
   // #2923: 실패했을 때만 '다시 해 보기'와 그 아래 주소 붙여 넣기 안내를 보인다.
-  function setFindRetry(show) {
+  // #2936: 모호한 요청에는 '다시 해 보기'만 보이고 주소 붙여 넣기 안내는 숨긴다.
+  function setFindRetry(show, { paste = show } = {}) {
     if (findRetry) findRetry.hidden = !show;
-    if (findPasteGuide) findPasteGuide.hidden = !show;
+    if (findPasteGuide) findPasteGuide.hidden = !paste;
+  }
+  function findClarifyText(answer) {
+    const base = t('assist.find.clarify');
+    const example = typeof answer?.example === 'string' ? answer.example.trim() : '';
+    return example ? `${base} ${t('assist.find.clarifyExample', { example })}` : base;
   }
 
   function setStatus(text) {
@@ -148,6 +154,11 @@ export function createYoutubeSearch(deps = {}) {
               ? t('assist.find.invalid')
               : t('assist.find.failed'));
       setFindRetry(retryable);
+      return;
+    }
+    if (answer.clarify) {
+      setFindStatus(findClarifyText(answer));
+      setFindRetry(true, { paste: false });
       return;
     }
     if (!answer.items.length) { setFindStatus(t('assist.find.empty')); setFindRetry(false); return; }

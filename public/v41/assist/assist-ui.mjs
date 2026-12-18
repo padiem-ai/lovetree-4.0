@@ -195,6 +195,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (composer) composer.input.placeholder = t(findMode ? 'assist.find.placeholder' : 'assist.question.placeholder');
   }
 
+  function findClarifyText(answer) {
+    const base = t('assist.find.clarify');
+    const example = typeof answer?.example === 'string' ? answer.example.trim() : '';
+    return example ? `${base} ${t('assist.find.clarifyExample', { example })}` : base;
+  }
+
   // 말로 찾기 한 번. 순간에서 열었으면 moment_id도 함께 보내 서버가 그 순간의 문맥으로 찾는다.
   async function runFindSpeech(query, { addUser = true } = {}) {
     if (findBusy) return false;
@@ -216,6 +222,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
             : answer.reason === 'invalid' ? 'assist.find.invalid'
               : 'assist.find.unavailable';
       store.update(pending.id, { text: t(key), state: 'notice' });
+      views.panel?.composer?.sync();
+      return false;
+    }
+    if (answer.clarify) {
+      // #2936: 더 자세히 알려 달라는 안내와 같은 문장을 고칠 수 있는 '다시 해 보기' 단추를 남긴다.
+      store.update(pending.id, { text: findClarifyText(answer), state: 'notice', findRetryQuery: payload.query });
       views.panel?.composer?.sync();
       return false;
     }
@@ -396,6 +408,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         void engine.run(retryFeature.dataset.retryFeature);
         return;
       }
+      const retryFind = event.target.closest?.('button[data-find-retry]');
+      if (retryFind && !retryFind.disabled) {
+        // #2936: 모호한 말로 찾기 안내 뒤 같은 문장을 다시 보낸다(입력칸에서 고쳐 보낼 수도 있다).
+        void runFindSpeech(retryFind.dataset.findRetry || '');
+        return;
+      }
       if (event.target.closest?.('.lt-assist-stop')) {
         if (mapLayout.busy()) mapLayout.dismiss();
         else engine.cancel();
@@ -453,6 +471,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       tool_selected: 'assist.progress.toolSelected',
       writing: 'assist.progress.writing',
       proposal: 'assist.progress.proposal',
+      reviewing: 'assist.progress.reviewing',
       waiting: 'assist.progress.waiting'
     };
     const stage = stages[message.stage] || (message.featureId === 'ask' ? 'assist.progress.waiting' : 'assist.progress.proposal');
@@ -530,6 +549,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       // #2641: 받다 만 글에는 다시 묻기 단추를 붙인다. #2895: 끝내 실패한 요청에는 다시 하기 단추를 붙인다.
       if (message.retryQuestion) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-question': message.retryQuestion, text: t(message.retryLabel || 'assist.question.retry') }));
       if (message.retryFeature) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-feature': message.retryFeature, text: t(message.retryLabel || 'assist.error.retry') }));
+      if (message.findRetryQuery !== undefined) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-find-retry': message.findRetryQuery, text: t('assist.find.retry'), disabled: findBusy || engine.isRunning() }));
       // #2912: 첫 화면 답에는 트리 고르기 단추를 함께 보인다(첫 화면 한계 안내 뒤 더 자세히 보려면 트리를 연다).
       if (role === 'assistant' && !superseded && message.kind === 'text' && !message.state && isHomeScreen(getContext().current)) {
         box.append(h('div', { class: 'lt-assist-quick-row' },
