@@ -40,10 +40,16 @@ test('로그아웃 상태는 기존 로그인 알약, 로그인 상태는 첫 �
   const inState = accountPresentation({owned: true, email: 'kate@example.test'});
   assert.equal(inState.mode, 'avatar');
   assert.equal(inState.initial, 'K');
-  assert.equal(inState.label, 'kate@example.test', '이름 자름 없이 전체를 쓴다(#2542)');
-  assert.equal(inState.title, 'kate@example.test', '전체 주소는 제목으로 읽는다');
-  assert.equal(inState.ariaLabel, '내 계정 메뉴, kate@example.test으로 로그인됨');
-  assert.equal(accountPresentation({owned: true, email: 'kate@example.test'}).ariaLabel, '내 계정 메뉴, kate@example.test으로 로그인됨');
+  // #2921: 계정 단추의 읽기 이름·제목·메뉴 이름에는 이메일을 쓰지 않는다.
+  assert.equal(inState.label, '내 계정');
+  assert.equal(inState.title, '내 계정');
+  assert.equal(inState.ariaLabel, '내 계정 메뉴, 내 계정으로 로그인됨');
+  assert.ok(!/kate@example\.test|@/.test([inState.label, inState.title, inState.ariaLabel].join(' ')), '계정 표시 이름에 이메일 형태가 없다');
+  const named = accountPresentation({owned: true, name: '김범수', email: 'kate@example.test'});
+  assert.equal(named.label, '김범수');
+  assert.equal(named.title, '김범수');
+  assert.ok(!named.ariaLabel.includes('kate@example.test') && !named.ariaLabel.includes('@'));
+  assert.match(named.ariaLabel, /김범수/);
 });
 
 test('계정 첫 글자는 이메일 앞부분의 첫 글자이고, 없으면 점으로 둔다', () => {

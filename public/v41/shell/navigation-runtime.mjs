@@ -15,6 +15,7 @@ import {createCommunityFollows} from "../community-follows.mjs";
 import {isVisitMode} from "../visit-mode.mjs";
 import {t, onLangChange} from "../i18n/index.mjs";
 import {applyDocumentTitle} from "./document-title.mjs";
+import {parsePersonHash} from "../person-route.mjs";
 
 export function createNavigationRuntime(ctx){
   let shellLocation, PENDING_NEW, shellDialogs, shellHomeLink, shellHeader, shellScreens;
@@ -65,7 +66,10 @@ export function createNavigationRuntime(ctx){
     const doc = globalThis.document;
     const exploring = doc?.body?.classList?.contains?.('community-screen') === true && doc.getElementById?.('community-panel')?.open === true;
     const settingsOpen = doc?.getElementById?.('account-settings')?.open === true;
-    applyDocumentTitle(doc, { file: titleFile, visiting: isVisitMode(), exploring, settingsOpen });
+    // #2921: 사람 페이지(#u/<아이디>)가 열려 있으면 탭 제목이 그 아이디를 가리킨다. 닫거나 떠나면 빈 값이 되어 원래 화면 제목으로 돌아간다.
+    const personRoute = doc?.getElementById?.('person-page')?.open === true ? parsePersonHash(globalThis.location?.hash || '') : null;
+    const personHandle = personRoute && !personRoute.visit ? personRoute.handle : '';
+    applyDocumentTitle(doc, { file: titleFile, visiting: isVisitMode(), exploring, settingsOpen, personHandle });
   }
 
   function flowNavigation(){

@@ -25,26 +25,21 @@ function roParticle(value) {
 
 // 로그인 상태의 계정 표시: 글자 알약 대신 첫 글자 동그라미.
 // 동그라미 글자는 표시 이름 → 이메일 첫 글자 순서로 고르고(#368), subject(usr_…) 첫 글자는 쓰지 않는다.
-// 이메일 표시 규칙(#1435): 계정 메뉴에는 앞부분만 짧게 보여 주고, 전체 주소는 이름표·제목과
-// 화면 읽기 프로그램에만 전달한다. 긴 아이디가 한 줄을 넘지 않게 하는 것이 목적이다.
+// #2921: 머리줄 계정 단추의 읽기 이름·제목·계정 메뉴 이름에는 이메일 주소를 쓰지 않는다.
+// 표시 이름이 있으면 그 이름을, 없으면 '내 계정'을 쓴다. 이메일은 본인 설정 화면에서만 보여 준다.
 // 로그아웃 상태는 기존 "로그인" 알약을 그대로 쓴다(모양이 확실히 달라야 한다).
 // #2542: 머리 이름은 판 폭만큼 보인다 — 아주 긴 이름만 메뉴 CSS의 말줄임으로 끝을 줄인다(첫 네 글자에서 자르지 않는다).
-function shortAccountLabel(address, name) {
-  const shown = clean(name);
-  if (shown) return shown;
-  if (!address || address === t('common.myAccount')) return t('common.myAccount');
-  return address;
-}
 export function accountPresentation({ owned = false, email = '', name = '' } = {}) {
   if (!owned) return { mode: 'login', label: t('common.login'), initial: '', ariaLabel: null, title: t('common.login') };
   const address = clean(email);
+  const shown = clean(name);
   // 이름·이메일이 아직 없으면(공통 로그인이 이메일을 주기 전) 점 대신 초기 글자를 보여 준다.
-  const letter = firstLetter(clean(name) || address);
+  const letter = firstLetter(shown || address);
   const initial = letter === '·' ? t('header.emptyInitial') : letter;
-  const who = address || t('common.myAccount');
+  const who = shown || t('common.myAccount');
   return {
     mode: 'avatar',
-    label: shortAccountLabel(who, name),
+    label: who,
     initial,
     ariaLabel: t('header.accountMenuAria', { who, particle: roParticle(who) }),
     title: who

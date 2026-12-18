@@ -136,29 +136,34 @@ export function createTreeReviewFeature({ t }) {
         }),
         comp('rev_p_card_' + i, 'Card', { child: 'rev_use_' + i })
       ]);
+      const hasProposals = proposals.length > 0;
       const listChildren = [
         'rev_head',
         ...(findings.length ? ['rev_findings_label', ...findings.map((_, i) => 'rev_f_card_' + i)] : []),
-        ...(proposals.length ? ['rev_proposals_label', ...proposals.map((_, i) => 'rev_p_card_' + i)] : []),
+        ...(hasProposals ? ['rev_proposals_label', ...proposals.map((_, i) => 'rev_p_card_' + i)] : []),
         'rev_actions'
       ];
       const components = [
-        text('rev_head', t('assist.review.head')),
+        // #2920: 짚은 곳만 있고 고칠 안이 없으면 확인·체크 문구 대신 '지금 바꿀 것은 없어요'와 닫기 단추만 둔다.
+        text('rev_head', t(hasProposals ? 'assist.review.head' : 'assist.review.headFindingsOnly')),
         ...(findings.length ? [text('rev_findings_label', t('assist.review.findings'))] : []),
         ...findingRows,
-        ...(proposals.length ? [text('rev_proposals_label', t('assist.review.proposals'))] : []),
+        ...(hasProposals ? [text('rev_proposals_label', t('assist.review.proposals'))] : []),
         ...proposalRows,
-        comp('rev_cancel_label', 'Text', { text: t('assist.card.cancel') }),
-        comp('rev_cancel', 'Button', { child: 'rev_cancel_label', variant: 'borderless', action: { event: { name: 'cancel' } } }),
-        ...(proposals.length ? [
+        ...(hasProposals ? [
+          comp('rev_cancel_label', 'Text', { text: t('assist.card.cancel') }),
+          comp('rev_cancel', 'Button', { child: 'rev_cancel_label', variant: 'borderless', action: { event: { name: 'cancel' } } }),
           comp('rev_apply_label', 'Text', { text: t('assist.review.apply') }),
           comp('rev_apply', 'Button', {
             child: 'rev_apply_label', variant: 'primary',
             action: { event: { name: 'save', context: { use: { '@path': '/use' } } } },
             '@checks': [{ condition: orAll(proposals.map((_, i) => ({ '@path': '/use/' + i }))), message: t('assist.card.nothingChecked') }]
           })
-        ] : []),
-        comp('rev_actions', 'Row', { children: proposals.length ? ['rev_cancel', 'rev_apply'] : ['rev_cancel'], justify: 'end', align: 'center' }),
+        ] : [
+          comp('rev_close_label', 'Text', { text: t('assist.card.close') }),
+          comp('rev_close', 'Button', { child: 'rev_close_label', variant: 'borderless', action: { event: { name: 'close' } } })
+        ]),
+        comp('rev_actions', 'Row', { children: hasProposals ? ['rev_cancel', 'rev_apply'] : ['rev_close'], justify: 'end', align: 'center' }),
         comp('rev_list', 'Column', { children: listChildren }),
         comp('root', 'Card', { child: 'rev_list' })
       ];

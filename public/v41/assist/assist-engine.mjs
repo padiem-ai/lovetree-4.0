@@ -247,6 +247,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       emit();
     };
     if (action.name === 'cancel') { finish(t('assist.card.cancelled'), 'cancelled'); return { ok: true, cancelled: true }; }
+    if (action.name === 'close') { finish(t('assist.card.closed'), 'closed'); return { ok: true, closed: true }; }
     // #2521 점검 카드 단추: 다른 기능 시작(tree_tidy 길)이나 기존 길(옮기기·정리 판·순간 열기)로 넘긴다.
     if (action.name === 'runFeature') {
       const target = registry.get(String(action.context?.featureId || ''));

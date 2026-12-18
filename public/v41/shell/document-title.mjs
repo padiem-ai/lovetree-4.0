@@ -13,7 +13,8 @@ export const DOC_TITLE_KEYS = Object.freeze({
   journey: 'journey.pageTitle',
   explore: 'explore.docTitle',
   visit: 'visit.docTitle',
-  settings: 'settings.docTitle'
+  settings: 'settings.docTitle',
+  person: 'person.docTitle'
 });
 
 const FILE_TITLE_KEYS = Object.freeze({
@@ -27,8 +28,10 @@ const FILE_TITLE_KEYS = Object.freeze({
   'first-journey.html': DOC_TITLE_KEYS.journey
 });
 
-export function docTitleKeyFor({ file = 'src064-orbit.html', visiting = false, exploring = false, settingsOpen = false } = {}) {
+export function docTitleKeyFor({ file = 'src064-orbit.html', visiting = false, exploring = false, settingsOpen = false, personHandle = '' } = {}) {
   if (settingsOpen) return DOC_TITLE_KEYS.settings;
+  // #2921: 사람 페이지(#u/<아이디>)는 탭 제목을 '@아이디 · 러브트리'로 보여 준다.
+  if (typeof personHandle === 'string' && personHandle.trim()) return DOC_TITLE_KEYS.person;
   if (exploring) return DOC_TITLE_KEYS.explore;
   if (visiting) return DOC_TITLE_KEYS.visit;
   return FILE_TITLE_KEYS[file] || DOC_TITLE_KEYS.home;
@@ -36,6 +39,12 @@ export function docTitleKeyFor({ file = 'src064-orbit.html', visiting = false, e
 
 export function docTitleText(state = {}) {
   const key = docTitleKeyFor(state);
+  if (key === DOC_TITLE_KEYS.person) {
+    const handle = typeof state.personHandle === 'string' ? state.personHandle.trim() : '';
+    if (!handle) return '';
+    const person = t(key, { handle });
+    return person && person !== key ? person : '';
+  }
   const text = t(key);
   return text && text !== key ? text : '';
 }

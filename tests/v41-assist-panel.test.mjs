@@ -54,6 +54,36 @@ const contrastProbe = (selectors) => {
   }));
 };
 
+test('#2920 도우미 분류 점검 카드: 고칠 안 0개면 짚은 곳만 안내와 닫기 단추만 보이고 체크상자·확인 문구가 없다(1280·390)', { skip: SKIP, timeout: 200000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    for (const [width, height] of [[1280, 900], [390, 844]]) {
+      const tag = width + ' 분류 점검';
+      const { context, page, record } = await openAssist(browser, base, {
+        width, height, touch: width === 390, reviewEnabled: true,
+        answers: { 'tree-review': reviewReply({ findings: [{ kind: 'tag_mismatch', moment_ids: ['m2'], branch_id: null, reason: '태그가 달라요.' }], proposals: [] }) }
+      });
+      try {
+        await openPanel(page);
+        await page.locator('button[data-feature="tree_review"]').click();
+        const card = page.locator('#assist-panel [data-kind=card]');
+        await card.waitFor({ timeout: 15000 });
+        const text = (await card.innerText()).replace(/\s+/g, ' ').trim();
+        assert.ok(text.includes('짚은 곳만 있어요. 지금 바꿀 것은 없어요.'), tag + ' 고칠 안 0개 안내: ' + text);
+        assert.ok(!text.includes('고칠 안을 확인해 주세요') && !text.includes('쓸 것만 체크해 두세요') && !text.includes('반영할 제안을 골라 주세요'), tag + ' 확인·체크 문구 없음: ' + text);
+        assert.equal(await card.locator('input[type=checkbox]').count(), 0, tag + ' 체크상자 없음');
+        assert.equal(await card.locator('.lt-a2ui-button[data-variant=primary]').count(), 0, tag + ' 반영 단추 없음');
+        const buttons = card.locator('.lt-a2ui-button');
+        assert.equal(await buttons.count(), 1, tag + ' 단추는 닫기 하나');
+        assert.equal((await buttons.first().innerText()).trim(), '닫기');
+        await buttons.first().click();
+        await page.waitForFunction(() => !document.querySelector('#assist-panel [data-kind=card]'), null, { timeout: 10000 });
+        assert.match((await logText(page)).replace(/\s+/g, ' '), /닫았어요\. 바뀐 것은 없어요\./, tag + ' 닫은 뒤 안내');
+        assert.deepEqual(record.puts, [], tag + ' 아무것도 저장하지 않는다');
+      } finally { await context.close(); }
+    }
+  });
+});
+
 test('#2501 도우미 판: 머리줄 ✦ 단추로 열고 닫기·초점·PC는 화면이 400px 줄어 함께 보임·휴대폰은 반/전체·누름 44px·글자 12px·대비 4.5·흐림 없음', { skip: SKIP, timeout: 300000 }, async (t) => {
   await each(t, async ({ page }, combo) => {
     const [width] = combo, l = label(combo);
