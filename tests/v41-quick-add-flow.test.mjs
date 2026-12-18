@@ -36,7 +36,7 @@ function fakeEl(extra = {}) {
   return Object.assign(node, extra);
 }
 
-function harness({ source = 'server', owned = true, writable = true, current = 'track59-sketchbook.html', finePointer = true, applyImpl = null, attachFiles = null, clipboard = null, listTrees = null, saveTagsImpl = null, fetchImpl = null, titleAttempts, titleRetryMs, savedTitleRetryMs } = {}) {
+function harness({ source = 'server', owned = true, writable = true, current = 'track59-sketchbook.html', finePointer = true, applyImpl = null, attachFiles = null, clipboard = null, listTrees = null, saveTagsImpl = null, fetchImpl = null, titleAttempts, titleRetryMs, savedTitleRetryMs, titleWaitMs = 0 } = {}) {
   const calls = { apply: [], notify: [], panel: [], choose: [], openEditor: [], login: [], resume: [], attach: [], writeOpen: [], writeShow: [], requestClose: [], reset: 0, saveTags: [] };
   const els = {};
   // #425: 고르기 창·빠른 추가·편집기가 한 창(write-panel)으로 합쳐졌다.
@@ -97,6 +97,7 @@ function harness({ source = 'server', owned = true, writable = true, current = '
     ...(Number.isFinite(titleAttempts) ? { titleAttempts } : {}),
     ...(Number.isFinite(titleRetryMs) ? { titleRetryMs } : {}),
     ...(Number.isFinite(savedTitleRetryMs) ? { savedTitleRetryMs } : {}),
+    titleWaitMs,
     // #627 PR B: 담은 직후 꼬리표 줄의 저장 한 곳 — 기록만 두고 성공으로 돌려준다.
     // 하은 2회차 ④ 재현: saveTagsImpl로 실패·기록을 바꿔 본다.
     saveTags: payload => { calls.saveTags.push(payload); if (saveTagsImpl) return saveTagsImpl(payload); return { ok: true, keywords: payload.keywords, changed: true }; },
@@ -281,7 +282,7 @@ test('저장: apply("quickAdd",{url}) 한 번 → ✓ 안내·지금 다듬기·
     h.els['quick-url'].listeners.input[0]();
     h.els['quick-form'].onsubmit({ preventDefault() {} });
     assert.deepEqual(h.calls.apply, [['quickAdd', { url: URL_OK }, undefined, undefined]], '로컬1 계약 그대로 한 번');
-    assert.equal(h.els['quick-notice'].textContent, savedNoticeText(FALLBACK_TITLE) + ' ' + t('youtube.titleNeeded'), '✓ 담았어요 · 임시 제목 + 고치기 안내(#2911)');
+    assert.equal(h.els['quick-notice'].textContent, savedNoticeText(FALLBACK_TITLE), '✓ 담았어요 · 제목을 기다리는 동안에는 고치기 안내를 미리 띄우지 않는다(#2931)');
     assert.equal(h.els['quick-notice'].hidden, false);
     assert.equal(h.els['quick-refine'].hidden, false, '지금 다듬기가 안내 줄에 보인다');
     assert.equal(h.els['quick-refine'].dataset.treeId, 'tree-inbox');
@@ -381,7 +382,7 @@ test('저장: 모달이 닫힌 채 끌어다 놓으면 아래 안내판에 썸�
   try {
     h.api.saveUrl(URL_OK);
     assert.equal(h.els['quick-saved'].hidden, false);
-    assert.equal(h.els['quick-saved-text'].textContent, QUICK_SAVED_TEXT + ' ' + t('youtube.titleNeeded'));
+    assert.equal(h.els['quick-saved-text'].textContent, QUICK_SAVED_TEXT);
     assert.equal(h.els['quick-saved-thumb'].src, 'https://i.ytimg.com/vi/abc12345678/hqdefault.jpg');
     assert.equal(h.els['quick-saved-refine'].hidden, false);
     assert.ok(h.api.state().savedTimer, '20초 뒤 숨기는 타이머가 선다');
@@ -883,7 +884,8 @@ test('#2911 제목: 미리보기가 실패한 채 저장해도 저장 뒤 다시
     assert.equal(previewParts(h.els).title.textContent, '유튜브 영상', '미리보기는 임시 제목으로 남는다');
     h.api.submitQuick({ preventDefault() {} });
     assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK }, undefined, undefined], '제목 없이 먼저 저장한다');
-    assert.equal(h.els['quick-notice'].textContent, savedNoticeText('유튜브 영상') + ' ' + t('youtube.titleNeeded'), '저장 직후에는 고치기 안내를 보여 준다');
+    assert.equal(h.els['quick-notice'].textContent, savedNoticeText('유튜브 영상'), '제목을 받는 중에는 고치기 안내를 미리 띄우지 않는다');
+    assert.equal(h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded')), false);
     assert.ok(await waitFor(() => h.calls.apply.length >= 2), '저장 뒤 제목을 채우는 저장이 이어진다');
     assert.deepEqual(h.calls.apply[1], ['backfillTitles', { items: [{ treeId: 'tree-inbox', momentId: 'm-new', url: URL_OK, mediaMetadata: { title: '저장 뒤 받은 제목' } }] }]);
     assert.equal(calls, 3, '저장 뒤 다시 시도해 성공한다');
@@ -913,10 +915,108 @@ test('#2911 제목: 끝내 못 받으면 유튜브 임시 제목으로 저장하
     assert.equal(previewParts(h.els).title.textContent.includes('youtube.com'), false);
     h.api.submitQuick({ preventDefault() {} });
     assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK }, undefined, undefined], '임시 제목으로 저장된다');
+    assert.equal(h.els['quick-notice'].textContent, savedNoticeText('유튜브 영상'), '아직 끝내 못 받은 것이 아니므로 고치기 안내를 미리 띄우지 않는다');
+    assert.ok(await waitFor(() => h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded'))), '끝내 못 받은 뒤에 고치기 안내를 보여 준다');
     assert.equal(h.els['quick-notice'].textContent, savedNoticeText('유튜브 영상') + ' ' + t('youtube.titleNeeded'));
     assert.match(h.els['quick-notice'].textContent, /지금 다듬기/, '고치기 안내를 보여 준다');
     assert.equal(h.els['quick-notice'].textContent.includes('youtube.com'), false, "'youtube.com'을 제목으로 쓰지 않는다");
-    await new Promise((resolve) => setTimeout(resolve, 40));
     assert.equal(h.calls.apply.length, 1, '끝내 못 받으면 채움 저장이 더 나가지 않는다');
+  } finally { h.restore(); }
+});
+
+// #2931: 제목이 뜨기 전에 담기를 누르면 단추에 '제목 받는 중…'을 보이고 최대 2초(시험은 짧게) 기다렸다 저장한다.
+test('#2931 제목: 받는 중이면 담기 단추에 안내를 보이고 기다렸다 실제 제목으로 저장한다', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let calls = 0;
+  const h = harness({
+    titleWaitMs: 500,
+    fetchImpl: async (url) => {
+      if (!String(url).includes('/api/youtube/oembed')) return { ok: false, status: 404 };
+      calls += 1;
+      const title = await gate;
+      return { ok: true, status: 200, json: async () => ({ title, authorName: '', thumbnailUrl: '' }) };
+    }
+  });
+  try {
+    h.els['write-panel'].open = true;
+    h.els['quick-url'].value = URL_OK;
+    h.els['quick-url'].listeners.input[0]();
+    assert.equal(previewParts(h.els).title.textContent, FALLBACK_TITLE, '제목이 오기 전 미리보기는 임시 제목');
+    h.api.submitQuick({ preventDefault() {} });
+    h.api.submitQuick({ preventDefault() {} });
+    assert.equal(h.calls.apply.length, 0, '제목을 기다리는 동안에는 저장하지 않는다');
+    assert.equal(h.els['quick-submit'].textContent, t('quickAdd.titleWaiting'), '단추에 제목 받는 중 안내를 보인다');
+    assert.equal(h.els['quick-submit'].disabled, true, '기다리는 동안 다시 누를 수 없다');
+    release('실제 영상 제목');
+    assert.ok(await waitFor(() => h.calls.apply.length === 1), '제목이 오면 저장한다');
+    assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK, mediaMetadata: { title: '실제 영상 제목' } }, undefined, undefined], '실제 제목을 함께 저장한다');
+    assert.equal(calls, 1, '같은 영상 제목 요청은 한 번만 보낸다');
+    assert.equal(h.els['quick-notice'].textContent, savedNoticeText('실제 영상 제목'));
+    assert.equal(h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded')), false);
+    assert.equal(h.els['quick-submit'].textContent.includes(t('quickAdd.titleWaiting')), false, '기다림이 끝나면 단추 글자를 되돌린다');
+  } finally { h.restore(); }
+});
+
+test('#2931 제목: 기다림 상한을 넘기면 먼저 저장하고 늦게 온 제목으로 순간 제목과 안내를 채운다', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const h = harness({
+    titleWaitMs: 30,
+    titleAttempts: 1,
+    titleRetryMs: 1,
+    savedTitleRetryMs: 1,
+    fetchImpl: async (url) => {
+      if (!String(url).includes('/api/youtube/oembed')) return { ok: false, status: 404 };
+      const title = await gate;
+      return { ok: true, status: 200, json: async () => ({ title, authorName: '', thumbnailUrl: '' }) };
+    }
+  });
+  try {
+    h.els['write-panel'].open = true;
+    h.els['quick-url'].value = URL_OK;
+    h.els['quick-url'].listeners.input[0]();
+    h.api.submitQuick({ preventDefault() {} });
+    assert.equal(h.els['quick-submit'].textContent, t('quickAdd.titleWaiting'));
+    assert.ok(await waitFor(() => h.calls.apply.length === 1), '상한을 넘기면 제목 없이 저장한다');
+    assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK }, undefined, undefined]);
+    assert.equal(h.els['quick-notice'].textContent, savedNoticeText(FALLBACK_TITLE));
+    assert.equal(h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded')), false, '아직 제목을 받는 중이면 고치기 안내를 띄우지 않는다');
+    assert.equal(h.els['quick-submit'].textContent.includes(t('quickAdd.titleWaiting')), false);
+    release('늦게 온 영상 제목');
+    assert.ok(await waitFor(() => h.calls.apply.length === 2), '늦게 온 제목으로 그 순간을 채운다');
+    assert.deepEqual(h.calls.apply[1], ['backfillTitles', { items: [{ treeId: 'tree-inbox', momentId: 'm-new', url: URL_OK, mediaMetadata: { title: '늦게 온 영상 제목' } }] }]);
+    assert.ok(await waitFor(() => h.els['quick-notice'].textContent === savedNoticeText('늦게 온 영상 제목')), '안내도 실제 제목으로 바뀐다');
+    assert.equal(h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded')), false);
+  } finally { h.restore(); }
+});
+
+test('#2931 제목: 끝내 못 받으면 임시 제목으로 저장하고 재시도가 다 끝난 뒤에만 고치기 안내를 보여 준다', async () => {
+  let calls = 0;
+  const h = harness({
+    titleWaitMs: 500,
+    titleAttempts: 2,
+    titleRetryMs: 10,
+    savedTitleRetryMs: 5,
+    fetchImpl: async (url) => {
+      if (!String(url).includes('/api/youtube/oembed')) return { ok: false, status: 404 };
+      calls += 1;
+      return { ok: false, status: 502 };
+    }
+  });
+  try {
+    h.els['write-panel'].open = true;
+    h.els['quick-url'].value = URL_OK;
+    h.els['quick-url'].listeners.input[0]();
+    assert.equal(previewParts(h.els).title.textContent, FALLBACK_TITLE);
+    h.api.submitQuick({ preventDefault() {} });
+    assert.equal(h.els['quick-submit'].textContent, t('quickAdd.titleWaiting'));
+    assert.ok(await waitFor(() => h.calls.apply.length === 1), '첫 제목 시도가 끝나면 임시 제목으로 저장한다');
+    assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK }, undefined, undefined]);
+    assert.equal(h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded')), false, '저장 뒤 재시도 중에는 고치기 안내를 미리 띄우지 않는다');
+    assert.ok(await waitFor(() => h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded'))), '끝내 못 받은 뒤에만 고치기 안내를 보여 준다');
+    assert.equal(h.els['quick-notice'].textContent, savedNoticeText(FALLBACK_TITLE) + ' ' + t('youtube.titleNeeded'));
+    assert.equal(h.calls.apply.length, 1, '끝내 못 받으면 채움 저장은 더 나가지 않는다');
+    assert.ok(calls >= 4, '미리보기와 저장 뒤 재시도를 모두 거친다: ' + calls);
   } finally { h.restore(); }
 });

@@ -3150,6 +3150,7 @@ export default {
   'quickAdd.submitTree': '{name}에 담기',
   'quickAdd.submitNew': '새 트리 만들고 담기',
   'quickAdd.toDetailed': '제목·마음 한마디·장면도 쓰기 → 자세한 추가',
+  'quickAdd.titleWaiting': '제목 받는 중…',
   'quickAdd.publicFailed': '트리는 만들었지만 공개로 바꾸지 못했어요. 트리 설정에서 다시 바꿔 주세요.',
   'momentAdd.expand': '▶ 크게 보기',
   'momentAdd.treeTitle': '어디에 담을까요?',

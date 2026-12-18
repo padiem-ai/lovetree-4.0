@@ -3147,6 +3147,7 @@ export default {
   'quickAdd.submitTree': 'Save to {name}',
   'quickAdd.submitNew': 'Make the tree and save',
   'quickAdd.toDetailed': 'Add a title, a note or a scene → Detailed add',
+  'quickAdd.titleWaiting': 'Getting title…',
   'quickAdd.publicFailed': 'The tree was made, but it could not be made public. Change it in the tree settings.',
   'momentAdd.expand': '▶ Watch larger',
   'momentAdd.treeTitle': 'Where should it go?',
