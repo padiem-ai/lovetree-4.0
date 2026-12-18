@@ -152,10 +152,17 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   mobileTabsMenu.append(option);
   return option;
  });
+ const setChipLabel=(node,label)=>{
+  const doc=node.ownerDocument||document;
+  if(typeof node.replaceChildren==='function'&&typeof doc?.createTextNode==='function'){
+   const caret=doc.createElement('span');caret.className='community-chip-caret';caret.textContent=' ▾';
+   node.replaceChildren(doc.createTextNode(label),caret);
+  }else node.textContent=label+' ▾';
+ };
  mobileTabsWrap.append(mobileTabsButton,mobileTabsMenu);
  function paintMobileTabs(){
   const momentsOn=currentTab==='moments';
-  mobileTabsButton.textContent=(momentsOn?t('explore.tabMoments'):t('explore.tabTrees'))+' ▾';
+  setChipLabel(mobileTabsButton,momentsOn?t('explore.tabMoments'):t('explore.tabTrees'));
   mobileTabOptions.forEach((option,index)=>{
    const on=mobileTabItems[index][0]===currentTab;
    option.setAttribute('aria-checked',String(on));
@@ -224,7 +231,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    sortOptions[i].classList.toggle('is-selected',sortSelect.value===value);
    sortOptions[i].classList.toggle('is-active',i===sortActive);
   });
-  sortButton.textContent=(sortItems.find(([value])=>value===sortSelect.value)||sortItems[0])[1]+' ▾';
+  setChipLabel(sortButton,(sortItems.find(([value])=>value===sortSelect.value)||sortItems[0])[1]);
   sortButton.setAttribute('aria-activedescendant',sortOptions[sortActive]?.id||'');
  };
  const closeSort=()=>{sortMenu.hidden=true;sortButton.setAttribute('aria-expanded','false');sortButton.removeAttribute('aria-activedescendant');};
@@ -1112,10 +1119,11 @@ if(Array.isArray(state.list)){draw();return;}
   // #2633 3번: 올린 사람 줄은 모든 카드에 같은 자리에 둔다. 내 트리는 '나', 남의 트리는 @아이디로 사람 페이지에 간다.
   // 카드 전체가 단추라 링크를 그 안에 넣을 수 없어 틀(div)+전체 덮개 단추+그 위 링크로 나눈다(#2504 방식 유지).
   const ownerHandle=mine?t('discover.me'):item.owner?.handle?('@'+item.owner.handle):'';
-  const needsSplit=!!(!mine&&item.owner?.handle);
-  const split=needsSplit;
   // #2824 B: 사람 카드(item.person)는 사람 줄에 트리 수를 적고, 트리가 둘 이상이면 종이가 겹친 가장자리를, 새로 온 사람이면 표시를 단다.
   const person=item.person||null;
+  // #2130 규칙 유지: 같은 이름이 아닌 내 카드는 기존처럼 카드 전체가 단추 하나다(#2870은 주인 줄만 링크로).
+  const needsSplit=!!(!mine&&item.owner?.handle);
+  const split=needsSplit;
   const personCount=person&&person.treeCount>1?t('explore.personTrees',{count:person.treeCount}):'';
   const personFresh=person?.fresh&&!mine?t('explore.personFresh'):'';
   const personNote=[personCount,personFresh].filter(Boolean).map(text=>' '+text+'.').join('');
@@ -1144,6 +1152,15 @@ if(Array.isArray(state.list)){draw();return;}
    if(person)link.append(...personRowParts(el,{handle:item.owner.handle,name:ownerText,countText:personCount}));
    link.href=personHash(item.owner.handle);
    article.append(link);
+  }else if(mine&&person&&item.owner?.handle){
+   // #2870: 내 사람 카드의 주인 줄('나'/'Me')은 내 사람 페이지(#u/<내 공개 아이디>)로 가는 링크다.
+   // 카드 본체는 #2130 규칙대로 단추 하나이고, 주인 줄 누름만 카드 열기로 번지지 않게 멈춘다.
+   const label=aiOwner?t('explore.aiMember',{name:aiOwner})+(ownerHandle?' · '+ownerHandle:''):ownerHandle;
+   const link=el('a','community-card-owner community-card-handle community-card-person community-card-owner-me community-card-owner-link');
+   link.href=personHash(ownHandle||item.owner.handle);
+   link.append(...personRowParts(el,{handle:ownHandle||item.owner.handle,name:label,countText:personCount}));
+   link.addEventListener('click',event=>event.stopPropagation());
+   article.append(link);
   }else{
    const label=aiOwner?t('explore.aiMember',{name:aiOwner})+(ownerHandle?' · '+ownerHandle:''):ownerHandle;
    const personOwn=!!(person&&label);
@@ -1151,6 +1168,9 @@ if(Array.isArray(state.list)){draw();return;}
    if(personOwn)own.append(...personRowParts(el,{handle:mine?ownHandle:person.handle,name:label,countText:personCount}));
    article.append(own);
   }
+  // #2869: 사람 카드에만 저장한 한마디(소개)를 한 줄로 보여 준다 — 숨김·빈 값은 서버가 null로 주고 화면도 그리지 않는다.
+  const personBio=String(person?.bio||'').replace(/\s+/g,' ').trim();
+  if(personBio)article.append(el('p','community-card-bio',personBio));
   // 설명은 두 줄 높이로 고정한다(짧으면 빈자리, 길면 …). 표지 순간의 한마디(summary)가 있으면 그걸, 없으면 감정 흐름을 보인다.
   const storyText=String(item.summary||'').trim()||(item.emotions?.length?item.emotions.map(emotionLabel).join(' → '):'');
   const story=el('p','community-card-moment community-card-story',storyText);

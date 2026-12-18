@@ -438,10 +438,18 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         // An entry that is not in the discovery listing keeps a one-tree shelf.
         const entry = summaries?.find(summary => summary.share?.subjectId === row.subjectId && summary.share?.treeId === row.treeId);
         const introduced = summaries ? !!entry : Number(row.momentCount ?? 0) >= DISCOVER_MIN_MOMENTS;
-        // 즐겨찾기와 공감은 공유 주소별 집계다. 방문자 개인 상태는 공개 방문 응답에 넣지 않는다.
+        // 즐겨찾기와 공감은 공유 주소별 집계다. 로그인한 방문자에게는 그 사람의 내 반응 표시만 함께 돌려주고,
+        // 로그인하지 않은 방문에는 개인 상태를 비워 둔다(#2875).
         if (entry?.share.shareId === row.shareId && entry.stats) {
           const { favorites, hearts, comments, reactions } = entry.stats;
-          listedStats = { favorites, hearts, comments, reactions };
+          listedStats = {
+            favorites, hearts, comments, reactions,
+            ...(visitor.subjectId ? {
+              favored: entry.stats.favored === true,
+              hearted: entry.stats.hearted === true,
+              mine: Array.isArray(entry.stats.mine) ? entry.stats.mine : []
+            } : {})
+          };
         }
         const candidates = !introduced ? [] : summaries
           ? summaries.map(summary => summary.share)
@@ -476,9 +484,12 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           shelfShareIds.set(candidate.treeId, candidate.shareId);
         }
       }
-      const stats = listedStats ?? (communityRepo?.stats
-        ? await communityRepo.stats({ productId, shareId: row.shareId, viewerSubjectId: null })
+      const rawStats = listedStats ?? (communityRepo?.stats
+        ? await communityRepo.stats({ productId, shareId: row.shareId, viewerSubjectId: visitor.subjectId || null })
         : {});
+      const stats = visitor.subjectId
+        ? { ...rawStats, favored: rawStats.favored === true, hearted: rawStats.hearted === true, mine: Array.isArray(rawStats.mine) ? rawStats.mine : [] }
+        : { ...rawStats, favored: false, hearted: false, mine: [] };
       // #1443 2단계: 집계는 그대로 두되 방문 수는 공개 응답·방문자 화면에서 뺀다.
       const afterResponse = visitCounts?.prepare(row, visitor);
       const owner = await ownerFor(row.subjectId);

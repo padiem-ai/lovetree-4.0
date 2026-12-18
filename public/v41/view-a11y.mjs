@@ -175,7 +175,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
     const nodes = () => (win.__lt.nodes || []).filter(node => node?.kind === 'moment');
     const announce = node => {
       if (!node) return;
-      status.textContent = `${node.title}. ${node.emotion} · ${node.date}. ${index + 1}/${nodes().length}`;
+      status.textContent = `${node.title}. ${node.emotion ? t(node.emotion) : node.emotion} · ${node.date}. ${index + 1}/${nodes().length}`;
     };
     canvas.addEventListener('keydown', event => {
       const list = nodes();
