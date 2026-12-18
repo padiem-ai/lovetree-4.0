@@ -675,3 +675,91 @@ test('#2824 B: 영어 화면도 겹치거나 잘리지 않는다 (390)', peopleT
   await page.locator('.community-follow-people').scrollIntoViewIfNeeded();
   await assertPeopleScreen(page, '영어 팔로우 범위');
 }, { width: 390, height: 844, theme: 'garden', people: PEOPLE, follows: FOLLOWS, lang: 'en' }));
+
+// #2869: 사람 목록의 한마디(bio)를 사람 카드에 한 줄로 보여 준다 — 숨김·빈 값은 그리지 않는다.
+test('#2869 사람 목록 한마디: bio만 옮기고 숨김·빈 값은 버린다(순수 규칙)', () => {
+  const row = (handle, extra = {}) => ({
+    owner: { handle }, treeCount: 1, fresh: false, lastActivityAt: '2026-11-20T09:00:00.000Z',
+    card: { shareId: 'share-' + handle, title: '대표 트리' }, ...extra
+  });
+  const cards = peopleRules.peopleItems({ items: [
+    row('with', { bio: '  계절별 노래를 모아요  ' }),
+    row('hidden', { bio: '숨긴 한마디', bioHidden: true }),
+    row('none', { bio: null }),
+    row('blank', { bio: '   ' }),
+    row('line', { bio: '첫 줄\n둘째 줄' })
+  ] });
+  assert.equal(cards[0].person.bio, '계절별 노래를 모아요', '앞뒤 공백을 정리해 한마디를 옮긴다');
+  for (const i of [1, 2, 3]) assert.equal('bio' in cards[i].person, false, `숨김·빈 값은 bio를 싣지 않는다 (${i})`);
+  assert.equal(cards[4].person.bio, '첫 줄 둘째 줄', '줄바꿈은 한 줄 공백으로 합친다');
+});
+
+const BIO_LONG = '무대 직캠과 노래를 계절별로 정리해 두고 새 영상이 올라오면 가장 먼저 담아요';
+const BIO_PEOPLE = explorePeople(4).map((row, i) => ({
+  ...row,
+  bio: i === 0 ? '계절별 노래를 모아요' : i === 1 ? BIO_LONG : i === 2 ? '숨긴 한마디' : null,
+  ...(i === 2 ? { bioHidden: true } : {})
+}));
+for (const [width, height] of [[1280, 900], [390, 844]]) for (const lang of ['', 'en']) {
+  test(`#2869 사람 카드 한마디 표시·한 줄 말줄임·숨김 ${width} ${lang || 'ko'}`, { skip: REQUIRE ? false : skip, timeout: 120000 }, () => withExploreFixture(async ({ page }) => {
+    await page.evaluate(() => document.fonts.ready);
+    const facts = await page.locator('#community-list .community-card').evaluateAll(nodes => nodes.map(card => {
+      const bio = card.querySelector('.community-card-bio');
+      if (!bio) return { has: false, owner: card.querySelector('.community-card-person-name')?.textContent || '' };
+      const cs = getComputedStyle(bio), r = bio.getBoundingClientRect(), lineHeight = parseFloat(cs.lineHeight) || 0;
+      return {
+        has: true, owner: card.querySelector('.community-card-person-name')?.textContent || '',
+        text: bio.textContent, whiteSpace: cs.whiteSpace, textOverflow: cs.textOverflow,
+        overflowX: cs.overflowX, fontSize: parseFloat(cs.fontSize), lines: lineHeight ? Math.round(r.height / lineHeight) : 0,
+        scrollW: bio.scrollWidth, clientW: bio.clientWidth,
+        inside: r.left >= card.getBoundingClientRect().left - 1 && r.right <= card.getBoundingClientRect().right + 1
+      };
+    }));
+    assert.equal(facts.length, 4, '사람 카드 4장');
+    assert.deepEqual(facts.map(f => f.has), [true, true, false, false], '한마디가 있는 사람만 그리고 숨김·빈 값은 그리지 않는다');
+    assert.equal(facts[0].text, '계절별 노래를 모아요');
+    assert.equal(facts[1].text, BIO_LONG);
+    for (const fact of facts.filter(f => f.has)) {
+      assert.equal(fact.whiteSpace, 'nowrap', '한 줄 유지');
+      assert.equal(fact.overflowX, 'hidden', '넘치는 글자 숨김');
+      assert.equal(fact.textOverflow, 'ellipsis', '넘치면 말줄임');
+      assert.equal(fact.lines, 1, '한 줄 높이');
+      assert.ok(fact.fontSize >= 12, '글자 12px 이상');
+      assert.equal(fact.inside, true, '카드 밖으로 넘치지 않는다');
+    }
+    assert.ok(facts[1].scrollW > facts[1].clientW, '긴 한마디는 말줄임으로 잘린다');
+    const rows = await scanText(page, { selectors: ['.community-card-bio'] });
+    assert.ok(rows.length >= 2, '한마디 글자를 쟀다');
+    assert.deepEqual(rows.filter(row => row.fs < 12 || row.ratio === null || row.ratio < neededRatio(row)).map(row => `${row.text} ${row.fs}px ${row.ratio}:1`), [], '한마디 글자 크기·대비');
+    const overflow = await page.evaluate(() => Math.max(document.documentElement.scrollWidth - innerWidth, document.querySelector('#community-panel').scrollWidth - document.querySelector('#community-panel').clientWidth));
+    assert.equal(overflow, 0, '가로 넘침 0');
+  }, { width, height, lang, people: BIO_PEOPLE, cards: exploreCards(4), follows: [] }));
+}
+
+// #2870: 로그인한 내 사람 카드의 '나' 주인 줄은 내 사람 페이지(#u/<내 공개 아이디>)로 가고, 카드 본문은 그대로 대표 트리 방문으로 간다.
+for (const [width, height] of [[1280, 900], [390, 844]]) for (const lang of ['', 'en']) {
+  test(`#2870 내 사람 카드 주인 줄 링크 ${width} ${lang || 'ko'}`, { skip: REQUIRE ? false : skip, timeout: 120000 }, () => {
+    const cards = exploreCards(3), ownShare = cards[2].shareId;
+    return withExploreFixture(async ({ page }) => {
+      await page.locator('#community-list .community-card-owner-me').first().waitFor({ timeout: 8000 });
+      const ownCard = page.locator('#community-list .community-card').filter({ has: page.locator('.community-card-owner-me') });
+      assert.equal(await ownCard.count(), 1, '내 사람 카드 한 장');
+      const owner = ownCard.locator('.community-card-owner');
+      const info = await owner.evaluate(el => ({ tag: el.tagName, href: el.getAttribute('href'), text: el.textContent.replace(/\s+/g, ' ').trim() }));
+      assert.equal(info.tag, 'A', '내 카드의 주인 줄도 링크다');
+      assert.equal(info.href, '#u/owner3', '내 사람 페이지 주소(#u/<내 공개 아이디>)');
+      assert.ok(info.text.includes(lang === 'en' ? 'Me' : '나'), `주인 줄에 ${lang === 'en' ? 'Me' : '나'} 표시: ${info.text}`);
+      // 카드 본문을 누르면 지금처럼 대표 트리 방문으로 간다.
+      await ownCard.locator('.community-card-open').click({ position: { x: 20, y: 20 } });
+      await page.waitForFunction(() => location.hash.startsWith('#visit/') && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+      assert.equal(await page.evaluate(() => location.hash), `#visit/${ownShare}/tree`, '카드 본문 클릭은 대표 트리 방문으로 간다');
+      // 뒤로 가서 이번에는 '나' 주인 줄을 누르면 사람 페이지로 간다.
+      await page.goBack({ waitUntil: 'domcontentloaded' });
+      await page.locator('#community-panel[open]').waitFor({ state: 'visible', timeout: 8000 });
+      await page.waitForFunction(() => document.querySelectorAll('#community-list .community-card-owner-me').length === 1, null, { timeout: 8000 });
+      await page.locator('#community-list .community-card-owner-me').click();
+      await page.waitForFunction(() => location.hash === '#u/owner3', null, { timeout: 8000 });
+      assert.equal(await page.evaluate(() => location.hash), '#u/owner3', '주인 줄 클릭은 내 사람 페이지로 간다');
+    }, { width, height, lang, cards, people: explorePeople(3), ownHandle: 'owner3', follows: [], member: true });
+  });
+}

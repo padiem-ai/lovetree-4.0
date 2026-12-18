@@ -1112,10 +1112,12 @@ if(Array.isArray(state.list)){draw();return;}
   // #2633 3번: 올린 사람 줄은 모든 카드에 같은 자리에 둔다. 내 트리는 '나', 남의 트리는 @아이디로 사람 페이지에 간다.
   // 카드 전체가 단추라 링크를 그 안에 넣을 수 없어 틀(div)+전체 덮개 단추+그 위 링크로 나눈다(#2504 방식 유지).
   const ownerHandle=mine?t('discover.me'):item.owner?.handle?('@'+item.owner.handle):'';
-  const needsSplit=!!(!mine&&item.owner?.handle);
-  const split=needsSplit;
   // #2824 B: 사람 카드(item.person)는 사람 줄에 트리 수를 적고, 트리가 둘 이상이면 종이가 겹친 가장자리를, 새로 온 사람이면 표시를 단다.
   const person=item.person||null;
+  // #2870: 로그인한 내 사람 카드도 주인 줄('나')을 내 사람 페이지(#u/<내 공개 아이디>)로 가는 링크로 둔다.
+  // 카드 전체를 덮는 여는 단추와 겹치지 않게 다른 사람 카드와 같은 분할(덮개 단추 + 위 링크) 틀을 쓴다.
+  const needsSplit=!!(item.owner?.handle&&(!mine||person));
+  const split=needsSplit;
   const personCount=person&&person.treeCount>1?t('explore.personTrees',{count:person.treeCount}):'';
   const personFresh=person?.fresh&&!mine?t('explore.personFresh'):'';
   const personNote=[personCount,personFresh].filter(Boolean).map(text=>' '+text+'.').join('');
@@ -1140,9 +1142,9 @@ if(Array.isArray(state.list)){draw();return;}
   const aiOwner=item.aiTester===true?String(item.publicDisplayName||'').trim():'';
   if(split){
    const ownerText=aiOwner?t('explore.aiMember',{name:aiOwner})+(ownerHandle?' · '+ownerHandle:''):ownerHandle;
-   const link=el('a','community-card-owner community-card-handle community-card-handle-link'+(person?' community-card-person':''),person?null:ownerText);
-   if(person)link.append(...personRowParts(el,{handle:item.owner.handle,name:ownerText,countText:personCount}));
-   link.href=personHash(item.owner.handle);
+   const link=el('a','community-card-owner community-card-handle community-card-handle-link'+(person?' community-card-person':'')+(mine?' community-card-owner-me':''),person?null:ownerText);
+   if(person)link.append(...personRowParts(el,{handle:mine?ownHandle:item.owner.handle,name:ownerText,countText:personCount}));
+   link.href=personHash(mine?ownHandle:item.owner.handle);
    article.append(link);
   }else{
    const label=aiOwner?t('explore.aiMember',{name:aiOwner})+(ownerHandle?' · '+ownerHandle:''):ownerHandle;
@@ -1151,6 +1153,9 @@ if(Array.isArray(state.list)){draw();return;}
    if(personOwn)own.append(...personRowParts(el,{handle:mine?ownHandle:person.handle,name:label,countText:personCount}));
    article.append(own);
   }
+  // #2869: 사람 카드에만 저장한 한마디(소개)를 한 줄로 보여 준다 — 숨김·빈 값은 서버가 null로 주고 화면도 그리지 않는다.
+  const personBio=String(person?.bio||'').replace(/\s+/g,' ').trim();
+  if(personBio)article.append(el('p','community-card-bio',personBio));
   // 설명은 두 줄 높이로 고정한다(짧으면 빈자리, 길면 …). 표지 순간의 한마디(summary)가 있으면 그걸, 없으면 감정 흐름을 보인다.
   const storyText=String(item.summary||'').trim()||(item.emotions?.length?item.emotions.map(emotionLabel).join(' → '):'');
   const story=el('p','community-card-moment community-card-story',storyText);

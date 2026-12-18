@@ -26,10 +26,14 @@ export function peopleItems(answer){
     if(!card?.shareId||handle&&seen.has(handle))continue;
     if(handle)seen.add(handle);
     const count=Number(row.treeCount);
+    // #2869: 사람 페이지와 같은 공개 규칙 — 서버가 숨김·빈 값을 null로 내려보내고, 화면은 한 줄로만 보여 준다.
+    const bio=row?.bioHidden===true?'':typeof row?.bio==='string'?row.bio.replace(/\s+/g,' ').trim():'';
+    const person={handle,treeCount:Number.isSafeInteger(count)&&count>0?count:1,fresh:row.fresh===true,lastActivityAt:typeof row.lastActivityAt==='string'?row.lastActivityAt:''};
+    if(bio)person.bio=bio;
     out.push({
       ...card,
       owner:card.owner?.handle||!handle?card.owner:{...(card.owner||{}),handle},
-      person:{handle,treeCount:Number.isSafeInteger(count)&&count>0?count:1,fresh:row.fresh===true,lastActivityAt:typeof row.lastActivityAt==='string'?row.lastActivityAt:''}
+      person
     });
   }
   return out;
