@@ -9,6 +9,7 @@ import { createAiAssistHandler, ASSIST_STATUS_PATH } from '../server/ai-assist.j
 import { createRateLimiter, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
 import { ApiError } from '../server/errors.js';
 import ko from '../public/v41/i18n/ko.mjs';
+import en from '../public/v41/i18n/en.mjs';
 
 const PRODUCT = 'lovetree-test';
 const SUBJECT = 'sub_review2521';
@@ -456,6 +457,62 @@ test('#2521 고칠 안의 조사는 받침과 ㄹ 예외를 따르고 한글이 
   assert.match(labelFor('무대', '가지', 'tag_change'), /가지로 바꿔요$/);
   assert.match(labelFor('무대', '서울', 'tag_change'), /서울로 바꿔요$/);
   assert.match(labelFor('무대', 'Live 1', 'tag_change'), /Live 1\(으\)로 바꿔요$/);
+});
+
+test('#2920 고칠 안 0개 점검 카드: 짚은 곳만 안내와 닫기 단추만 두고 체크상자·확인 문구를 뺀다(ko·en)', async () => {
+  const { createTreeReviewFeature } = await import('../public/v41/assist/tree-review.mjs');
+  const { createAssistEngine } = await import('../public/v41/assist/assist-engine.mjs');
+  const { createAssistStore } = await import('../public/v41/assist/assist-store.mjs');
+  const { createFeatureRegistry } = await import('../public/v41/assist/assist-features.mjs');
+  const { ctx } = clientCtx();
+  const outcome = { status: 'ok', data: {
+    findings: [{ kind: 'tag_mismatch', moment_ids: ['a2'], branch_id: 'brA', reason: '태그가 달라요.' }],
+    proposals: []
+  } };
+  const feature = createTreeReviewFeature({ t });
+  const card = feature.card(outcome, ctx, 21);
+  assert.ok(card, '짚은 곳이 있으면 카드가 있다');
+  const comps = card.messages[0].createSurface.components;
+  const byId = Object.fromEntries(comps.map((item) => [item.id, item]));
+  assert.equal(byId.rev_head.text, '짚은 곳만 있어요. 지금 바꿀 것은 없어요.');
+  assert.equal(byId.rev_findings_label.text, '짚은 곳');
+  assert.ok(byId.rev_f_card_0, '짚은 곳 카드는 그대로 보여 준다');
+  assert.equal(comps.some((item) => item.component === 'CheckBox'), false, '체크상자 없음');
+  assert.equal(comps.some((item) => item.id === 'rev_cancel' || item.id === 'rev_cancel_label' || item.id === 'rev_apply'), false, '취소·반영 단추 없음');
+  assert.deepEqual(byId.rev_actions.children, ['rev_close'], '단추 줄에는 닫기 하나');
+  assert.equal(byId.rev_close_label.text, '닫기');
+  assert.equal(byId.rev_close.action.event.name, 'close');
+  const cardText = JSON.stringify(card.messages);
+  for (const old of ['고칠 안을 확인해 주세요', '쓸 것만 체크해 두세요', '반영할 제안을 골라 주세요', '골라서 반영']) assert.ok(!cardText.includes(old), '옛 확인 문구가 없다: ' + old);
+
+  // 고칠 안이 있으면 기존대로 확인 문구·체크상자·취소·반영 단추를 쓴다.
+  const withFixes = feature.card({ status: 'ok', data: { ...outcome.data, proposals: [{ type: 'tag_change', moment_id: 'a2', tags: ['노래:봄날'] }] } }, ctx, 22);
+  const fixComps = withFixes.messages[0].createSurface.components;
+  const fixById = Object.fromEntries(fixComps.map((item) => [item.id, item]));
+  assert.equal(fixById.rev_head.text, t('assist.review.head'));
+  assert.equal(fixComps.filter((item) => item.component === 'CheckBox').length, 1);
+  assert.deepEqual(fixById.rev_actions.children, ['rev_cancel', 'rev_apply']);
+
+  // 영어 문구 키도 이 카드에 쓰인다.
+  const tEn = (key, vars = {}) => String(en[key] || key).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
+  const enCard = createTreeReviewFeature({ t: tEn }).card(outcome, ctx, 23);
+  const enText = JSON.stringify(enCard.messages);
+  assert.ok(enText.includes(en['assist.review.headFindingsOnly']));
+  assert.ok(enText.includes(en['assist.card.close']));
+  assert.equal(enCard.messages[0].createSurface.components.some((item) => item.component === 'CheckBox'), false);
+
+  // 닫기를 누르면 바뀐 것이 없다는 한 줄만 남고 카드 표면은 걷힌다.
+  const removed = [];
+  const runFeature = { ...feature, request: async () => ({ status: 'ok', data: outcome.data }) };
+  const store = createAssistStore({});
+  const engine = createAssistEngine({ store, registry: createFeatureRegistry([runFeature]), a2ui: { process() {}, has: () => false, model: () => undefined, remove: (id) => removed.push(id) }, getContext: () => ctx, t });
+  assert.equal(await engine.run('tree_review'), true);
+  const message = store.list().at(-1);
+  const result = await engine.act(message.id, { name: 'close' });
+  assert.deepEqual([result.ok, result.closed], [true, true]);
+  const after = store.list().at(-1);
+  assert.deepEqual([after.kind, after.state, after.text], ['text', 'closed', '닫았어요. 바뀐 것은 없어요.']);
+  assert.equal(removed.length, 1, '닫으면 카드 표면을 걷는다');
 });
 
 test('#2521 전부 버려진 점검 답은 실패가 아니라 빈 결과 안내를 보인다', async () => {

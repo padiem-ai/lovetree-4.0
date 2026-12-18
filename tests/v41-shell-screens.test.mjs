@@ -437,10 +437,14 @@ test('#790 탭 제목: 화면 파일·둘러보기·방문·설정 창이 언어
       assert.equal(docTitleKeyFor({ file: 'track59-sketchbook.html', visiting: true, exploring: true }), 'explore.docTitle');
       assert.equal(docTitleKeyFor({ file: 'track59-sketchbook.html', visiting: true }), 'visit.docTitle');
       assert.equal(docTitleKeyFor({ file: 'track59-sketchbook.html' }), 'book.docTitle');
-      const titleFor = (lang === 'ko' ? { explore: '러브트리 4.1 · 둘러보기', visit: '러브트리 4.1 · 방문', settings: '러브트리 4.1 · 설정' } : { explore: 'LoveTree 4.1 · Explore', visit: 'LoveTree 4.1 · Visit', settings: 'LoveTree 4.1 · Settings' });
+      const titleFor = (lang === 'ko' ? { explore: '러브트리 4.1 · 둘러보기', visit: '러브트리 4.1 · 방문', settings: '러브트리 4.1 · 설정', person: '@tree_keeper · 러브트리' } : { explore: 'LoveTree 4.1 · Explore', visit: 'LoveTree 4.1 · Visit', settings: 'LoveTree 4.1 · Settings', person: '@tree_keeper · LoveTree' });
       assert.equal(docTitleText({ exploring: true }), titleFor.explore);
       assert.equal(docTitleText({ visiting: true }), titleFor.visit);
       assert.equal(docTitleText({ settingsOpen: true }), titleFor.settings);
+      // #2921: 사람 페이지 제목은 공개 아이디를 쓰고, 설정 창 > 사람 페이지 > 둘러보기 > 방문 > 지금 화면 순이다.
+      assert.equal(docTitleKeyFor({ file: 'track58-pinboard.html', personHandle: 'tree_keeper' }), 'person.docTitle');
+      assert.equal(docTitleText({ personHandle: 'tree_keeper' }), titleFor.person);
+      assert.equal(docTitleKeyFor({ personHandle: 'tree_keeper', settingsOpen: true }), 'settings.docTitle');
     }
     const doc = { title: '' };
     setI18nLang('en');
@@ -448,6 +452,11 @@ test('#790 탭 제목: 화면 파일·둘러보기·방문·설정 창이 언어
     assert.equal(doc.title, 'LoveTree 4.1 · Memory board');
     assert.equal(applyDocumentTitle(doc, { file: 'track58-pinboard.html', exploring: true }), 'LoveTree 4.1 · Explore');
     assert.equal(doc.title, 'LoveTree 4.1 · Explore');
+    // #2921: 사람 페이지에 들어가면 '@아이디 · LoveTree', 떠나면 원래 화면 제목으로 돌아온다.
+    assert.equal(applyDocumentTitle(doc, { file: 'track58-pinboard.html', personHandle: 'tree_keeper' }), '@tree_keeper · LoveTree');
+    assert.equal(doc.title, '@tree_keeper · LoveTree');
+    assert.equal(applyDocumentTitle(doc, { file: 'track58-pinboard.html', personHandle: '' }), 'LoveTree 4.1 · Memory board');
+    assert.equal(doc.title, 'LoveTree 4.1 · Memory board');
   } finally {
     setI18nLang('ko');
   }

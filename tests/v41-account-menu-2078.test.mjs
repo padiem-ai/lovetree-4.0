@@ -248,6 +248,84 @@ test('#2229 계정·☰ 메뉴: 묶음 순서, 운영 0, 한 줄, 왼쪽 시작�
 });
 
 // #2542: 역할별 줄·등급 배지·시험 보기 스위치·긴 이름이 잘리지 않음. 1440·390 × 밤·정원.
+// #2921: 로그인 상태 1280·390 — 머리줄 계정 단추의 읽기 이름·제목·숨은 글자에 이메일이 없고, 사람 페이지 탭 제목은 '@아이디 · 러브트리'이며 떠나면 원래 제목으로 돌아온다.
+test('#2921 로그인 상태 1280·390: 계정 단추 읽기 이름에 이메일이 없고, 사람 페이지 탭 제목이 @아이디로 바뀌었다가 떠나면 돌아온다', { skip: skip || undefined, timeout: 180000 }, async () => {
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const email = 'member@example.test';
+    for (const [width, height] of [[1280, 900], [390, 844]]) {
+      const { ctx, page } = await openShellState(browser, base, { kind: 'member', width, height, theme: 'night', touch: width === 390 });
+      try {
+        // 사람 페이지 시험 자료 — 공개 트리가 없는 기본 프로필.
+        await ctx.route('**/api/public/people/**', (route) => route.fulfill({
+          status: 200, contentType: 'application/json',
+          body: JSON.stringify({ person: { handle: 'tree_keeper', treeCount: 0, lastMomentDate: '', momentCount: 0, bio: '', representativeShareId: null }, trees: [], moments: [] })
+        }));
+        await page.waitForFunction(() => {
+          const avatar = document.getElementById('account-avatar');
+          return !!avatar && !avatar.hidden && (avatar.getAttribute('aria-label') || '').includes('로그인') && !!document.getElementById('account-email')?.textContent;
+        }, null, { timeout: 15000 });
+        await page.waitForTimeout(300);
+
+        // 설정 화면(#account-settings) 밖의 DOM 글자·모든 속성(title·aria-label·숨은 것 포함)에 이메일이 없어야 한다.
+        const leaks = () => page.evaluate((needle) => {
+          const out = [];
+          const skip = (el) => el?.closest?.('#account-settings') || el?.closest?.('script,style');
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (node.nodeValue.includes(needle) && !skip(node.parentElement)) out.push('text:' + (node.parentElement?.id || node.parentElement?.tagName || ''));
+          }
+          for (const el of document.querySelectorAll('*')) {
+            if (skip(el)) continue;
+            for (const attr of el.attributes) if (attr.value.includes(needle)) out.push(attr.name + ':' + (el.id || el.tagName));
+          }
+          return out;
+        }, email);
+
+        const header = await page.evaluate(() => {
+          const avatar = document.getElementById('account-avatar'), mail = document.getElementById('account-email');
+          return {
+            aria: avatar.getAttribute('aria-label'), title: avatar.title,
+            text: mail.textContent, mailTitle: mail.title, mailAria: mail.getAttribute('aria-label')
+          };
+        });
+        assert.equal(header.aria, '내 계정 메뉴, 내 계정으로 로그인됨', width + ' 계정 단추 읽기 이름');
+        assert.ok(!header.aria.includes('@') && !header.aria.includes(email), width + ' aria-label 에 이메일 형태 없음');
+        assert.ok(!header.title.includes('@') && !header.title.includes(email), width + ' title 에 이메일 형태 없음');
+        assert.deepEqual([header.text, header.mailTitle, header.mailAria], ['내 계정', '내 계정', '내 계정'], width + ' 계정 메뉴 글자·제목·읽기 이름');
+        assert.deepEqual(await leaks(), [], width + ' 계정 메뉴를 열기 전 설정 화면 밖 이메일 없음');
+
+        await page.click('#account-avatar');
+        await page.waitForFunction(() => !document.getElementById('account-popover').hidden, null, { timeout: 5000 });
+        assert.deepEqual(await leaks(), [], width + ' 계정 메뉴를 연 뒤에도 설정 화면 밖 이메일 없음');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => document.getElementById('account-popover').hidden, null, { timeout: 5000 });
+
+        // 사람 페이지(#u/<아이디>) 탭 제목: 들어가면 '@아이디 · 러브트리', 떠나면 원래 화면 제목으로.
+        const before = await page.evaluate(() => ({ hash: location.hash, title: document.title }));
+        assert.equal(before.title, '러브트리 4.1 · 책', width + ' 처음 화면 제목');
+        await page.evaluate(() => { location.hash = '#u/tree_keeper'; });
+        await page.waitForFunction(() => document.getElementById('person-page')?.open === true && document.title === '@tree_keeper · 러브트리', null, { timeout: 15000 });
+        await page.locator('#person-page #person-title').getByText('@tree_keeper', { exact: true }).waitFor({ timeout: 15000 });
+        assert.equal(await page.evaluate(() => document.title), '@tree_keeper · 러브트리', width + ' 사람 페이지 탭 제목');
+        assert.deepEqual(await leaks(), [], width + ' 사람 페이지에서도 설정 화면 밖 이메일 없음');
+        await page.locator('#person-page .person-back').click();
+        await page.waitForFunction((prev) => location.hash === prev.hash && document.title === prev.title && document.getElementById('person-page')?.open === false, before, { timeout: 15000 });
+        assert.equal(await page.evaluate(() => document.title), before.title, width + ' 떠나면 원래 탭 제목');
+        assert.deepEqual(await leaks(), [], width + ' 떠난 뒤에도 설정 화면 밖 이메일 없음');
+      } finally {
+        await ctx.close();
+      }
+    }
+  } finally {
+    await closeAll(() => browser?.close(), () => closeServer(server));
+  }
+});
+
 test('#2542 계정 메뉴: 역할별 줄·등급 배지·시험 보기 스위치·긴 이름(1440·390 × 밤·정원)', { skip: skip || undefined, timeout: 300000 }, async () => {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;

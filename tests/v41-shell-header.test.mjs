@@ -154,8 +154,8 @@ test('closeAccountMenu: 열려 있을 때만 닫는다', () => {
   }
 });
 
-// #368 1·2: 계정 메뉴는 본인만 보는 곳이라 이메일을 가리지 않고 전체를 보여 준다.
-test('renderAccount: 이메일이 있으면 계정 메뉴에 전체 이메일을 보여 주고 가리지 않는다', async () => {
+// #368 1·2 + #2921: 계정 메뉴와 머리줄 단추의 글자·제목·읽기 이름에는 이메일 주소를 쓰지 않는다.
+test('renderAccount: 이메일이 있어도 머리줄 단추·계정 메뉴의 글자·제목·읽기 이름에 이메일이 없다', async () => {
   const email = 'kimbs5993+tutorial02@example.com';
   const h = harness({
     owned: true,
@@ -163,12 +163,15 @@ test('renderAccount: 이메일이 있으면 계정 메뉴에 전체 이메일을
   });
   try {
     await h.header.loadAccountEmail();
-    assert.equal(h.els['account-email'].textContent, email, '이메일은 자르지 않고 전체를 표시(#2542)');
-    assert.equal(h.els['account-email'].title, email, '전체 주소는 제목에 있다');
-    assert.equal(h.els['account-email'].getAttribute('aria-label'), email, '화면 읽기에는 전체 주소');
-    assert.ok(!h.els['account-email'].textContent.includes('•'), '마스킹 문자가 없다');
+    assert.equal(h.els['account-email'].textContent, '내 계정', '메뉴 이름은 내 계정');
+    assert.equal(h.els['account-email'].title, '내 계정', '제목에도 이메일이 없다');
+    assert.equal(h.els['account-email'].getAttribute('aria-label'), '내 계정', '화면 읽기에도 이메일이 없다');
+    const shown = [h.els['account-email'].textContent, h.els['account-email'].title, h.els['account-email'].getAttribute('aria-label')].join(' ');
+    assert.ok(!shown.includes(email) && !shown.includes('@'), '계정 메뉴 글자·제목·읽기 이름에 이메일 형태가 없다');
     assert.equal(h.els['account-avatar'].textContent, 'K', '동그라미 글자 = 이메일 첫 글자(대문자)');
-    assert.equal(h.els['account-avatar'].getAttribute('aria-label'), `내 계정 메뉴, ${email}으로 로그인됨`);
+    assert.equal(h.els['account-avatar'].getAttribute('aria-label'), '내 계정 메뉴, 내 계정으로 로그인됨');
+    assert.ok(!h.els['account-avatar'].getAttribute('aria-label').includes('@'));
+    assert.ok(!h.els['account-avatar'].title.includes('@'));
   } finally {
     h.restore();
   }
@@ -196,9 +199,10 @@ test('updateAccountControls: 로그인 직후 계정 API를 불러 동그라미�
     h.header.updateAccountControls();
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(calls, 1, '메뉴를 열기 전에 한 번 부른다');
-    assert.equal(h.els['account-email'].textContent, 'fay@example.test', '메뉴를 열지 않아도 전체 이메일이 먼저 놓인다(#2542)');
-    assert.equal(h.els['account-email'].title, email, '전체 주소는 제목에 있다');
+    assert.equal(h.els['account-email'].textContent, '내 계정', '메뉴를 열지 않아도 이름은 내 계정(#2921)');
+    assert.equal(h.els['account-email'].title, '내 계정', '제목에도 이메일이 없다');
     assert.equal(h.els['account-avatar'].textContent, 'F');
+    assert.ok(!h.els['account-avatar'].getAttribute('aria-label').includes(email));
     h.header.openAccountMenu();
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(calls, 1, '이미 받았으면 메뉴를 열 때 다시 부르지 않는다');
@@ -257,8 +261,9 @@ test('loadAccountEmail: 계정 API가 이메일을 주면 갱신하고, 아니�
   try {
     await loaded.header.loadAccountEmail();
     assert.equal(loaded.header.currentAccountEmail(), email);
-    assert.equal(loaded.els['account-email'].textContent, 'kate@example.test');
-    assert.equal(loaded.els['account-email'].title, email);
+    assert.equal(loaded.els['account-email'].textContent, '내 계정');
+    assert.equal(loaded.els['account-email'].title, '내 계정');
+    assert.ok(!loaded.els['account-email'].title.includes(email));
   } finally {
     loaded.restore();
   }
