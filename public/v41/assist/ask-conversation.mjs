@@ -64,7 +64,7 @@ export function askConversation(getContext) {
       history = [...history, { role: 'user', content: question.trim() }, { role: 'assistant', content: outcome.text.slice(0, 1000) }].slice(-10);
       proof = outcome.historyProof;
     }
-    return { changed, request, remember, propose: call => offer?.(call) };
+    return { changed, request, remember, propose: call => offer?.(call), intent: text => offer?.intent?.(text) ?? null };
   }
   return { start, reset };
 }
