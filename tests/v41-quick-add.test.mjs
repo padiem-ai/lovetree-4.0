@@ -24,6 +24,7 @@ import {mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import { quickTreeLineText, quickTreeAfterText, quickSavedTreeText } from '../public/v41/quick-add.mjs';
+import { t } from '../public/v41/i18n/index.mjs';
 import '../public/v41/youtube-id.mjs'; // #1060: 정본 등록을 vm 시험에도 적용한다.
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 vm 에도 넣는다.
 
@@ -827,7 +828,7 @@ test('#638 담은 안내(떠 있는 알림)도 담긴 트리 이름을 따른다
   h.els['quick-url'].value = URL_OK;
   h.api.renderPreview();
   h.api.submitQuick({ preventDefault() {} });
-  assert.equal(h.els['quick-saved-text'].textContent, quickSavedTreeText('두 번째 트리'));
+  assert.equal(h.els['quick-saved-text'].textContent, quickSavedTreeText('두 번째 트리') + ' ' + t('youtube.titleNeeded'));
 });
 
 // ── 하은 2회차 손질 ③: 트리 이름이 '트리'로 끝나면 '트리'가 두 번 보였다 ───────────────────

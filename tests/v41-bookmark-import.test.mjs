@@ -436,7 +436,7 @@ test('이미 있는 트리에 담기: 순간 수가 고른 만큼 늘고, 날짜
   const added = grown.moments.slice(3);
   assert.deepEqual(added.map((m) => [m.date, m.url, m.title]), [
     ['2024-03-15', videos[1].url, '북마크 제목 2'],
-    ['2024-04-08', videos[2].url, 'youtube.com에서 간직한 순간'],
+    ['2024-04-08', videos[2].url, '유튜브 영상'],
     ['2024-05-01', videos[0].url, '받은 영상 제목'],
   ], '날짜순, 제목은 받은 영상 제목 → 북마크 제목 → 자동 제목');
   assert.deepEqual(added.map((m) => m.parentId), [anchor, added[0].id, added[1].id], '앞 순간 다음에 한 줄로 잇는다');

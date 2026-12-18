@@ -51,7 +51,7 @@ export function resolveIntakeCandidate({ url = '', text = '', title = '' } = {})
 // 제목을 기다리는 시간에는 상한을 둔다 — 넘거나 실패하면 빈 값이라 저장은 주소만으로 계속된다(막지 않는다).
 export const INTAKE_TITLE_WAIT_MS = 4000;
 
-export async function resolveMediaMetadata(url, { describe, timeoutMs = INTAKE_TITLE_WAIT_MS, fetchImpl } = {}) {
+export async function resolveMediaMetadata(url, { describe, timeoutMs = INTAKE_TITLE_WAIT_MS, fetchImpl, attempts, retryMs, wait } = {}) {
   const parsed = parseQuickUrl(url, describe);
   // #791: 틱톡은 제목·번호·썸네일을 한 번에 받아 platform·videoId·영상 정보로 돌려준다. 짧은 주소(번호 없음)만 정식 주소로 바꿔 담는다.
   if (parsed.status === 'ok' && parsed.kind === 'tiktok') {
@@ -81,7 +81,7 @@ export async function resolveMediaMetadata(url, { describe, timeoutMs = INTAKE_T
   let timer = null;
   const timedOut = new Promise((resolve) => { timer = setTimeout(() => resolve(''), Math.max(0, timeoutMs)); });
   try {
-    const title = await Promise.race([fetchVideoTitle(parsed.videoId, fetchImpl), timedOut]);
+    const title = await Promise.race([fetchVideoTitle(parsed.videoId, fetchImpl, { attempts, retryMs, wait }), timedOut]);
     return title ? { mediaMetadata: { title } } : {};
   } finally {
     clearTimeout(timer);

@@ -127,7 +127,8 @@ export function createBookmarkImport(deps = {}) {
   const titles = createTitleQueue({
     // 채널명도 함께 받아 두면 폴더별 묶음에서 가지로 나눌 수 있다(#2520). 제목만 쓰는 줄은 기존처럼 제목으로 그린다.
     fetchTitle: async (videoId) => {
-      const meta = await fetchVideoMetadata(videoId, fetchImpl);
+      // #2911: 북마크는 한 번에 수백 개를 담는다 — 제목 조회는 한 번만 보고 빠진 제목은 북마크 제목/임시 제목으로 둔다.
+      const meta = await fetchVideoMetadata(videoId, fetchImpl, { attempts: 1 });
       if (meta?.channel && state.channelById.get(videoId) !== meta.channel) {
         state.channelById.set(videoId, meta.channel);
         maybeRenderGroupsEditor();
@@ -576,7 +577,7 @@ export function createBookmarkImport(deps = {}) {
       let timer = null;
       const timedOut = new Promise((resolve) => { timer = setTimeout(() => resolve(''), deps.titleWaitMs ?? INTAKE_TITLE_WAIT_MS); });
       let title = '';
-      try { title = String((await Promise.race([fetchVideoTitle(video.videoId, fetchImpl), timedOut])) || '').trim(); } catch { title = ''; }
+      try { title = String((await Promise.race([fetchVideoTitle(video.videoId, fetchImpl, { attempts: 1 }), timedOut])) || '').trim(); } catch { title = ''; }
       clearTimeout(timer);
       titles.remember(video.videoId, title);
       misses = title ? 0 : misses + 1;

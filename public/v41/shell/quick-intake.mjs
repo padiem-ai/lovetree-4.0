@@ -103,6 +103,7 @@ export function createQuickIntake(deps) {
     }
     const wantsTiktok = (() => { try { return parseQuickUrl(url, describe).kind === 'tiktok'; } catch { return false; } })();
     const wantsVimeo = (() => { try { return parseQuickUrl(url, describe).kind === 'vimeo'; } catch { return false; } })();
+    const wantsYouTube = (() => { try { const parsed = parseQuickUrl(url, describe); return parsed.status === 'ok' && parsed.kind === 'youtube' && !!parsed.videoId; } catch { return false; } })();
     const commit = (media) => {
       // #791 2단계: 비공개 비메오 영상은 담지 않고 안내한다(공개 영상만 담기).
       if (media?.vimeoBlocked) {
@@ -119,8 +120,9 @@ export function createQuickIntake(deps) {
         const others = treesWithSameVideo(trees, { excludeTreeId: String(trees.find(tree => tree?.inbox === true)?.id || ''), url });
         const names = others.map(tree => displayTreeTitle(quickTreeName(tree)));
         const otherLine = !names.length ? '' : names.length === 1 ? t('quickAdd.alsoOne', {name: names[0]}) : t('quickAdd.alsoSeveral', {name: names[0], count: names.length - 1});
-        // #791: 틱톡 제목을 못 받은 채 담았으면 한 줄 더 알린다.
-        const titleNote = wantsTiktok && !media?.mediaMetadata?.title ? ` ${t('tiktok.titleNeeded')}`
+        // #791/#2911: 제목을 못 받은 채 담았으면 한 줄 더 알린다(틱톡·비메오·유튜브).
+        const titleNote = wantsYouTube && !media?.mediaMetadata?.title ? ` ${t('youtube.titleNeeded')}`
+          : wantsTiktok && !media?.mediaMetadata?.title ? ` ${t('tiktok.titleNeeded')}`
           : wantsVimeo && !media?.mediaMetadata?.title ? ` ${t('vimeo.titleNeeded')}` : '';
         notify((otherLine ? `${QUICK_SAVED_TEXT}. ${otherLine}` : QUICK_SAVED_TEXT) + titleNote);
       } catch (error) {

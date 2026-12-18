@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 // 실제 붙여넣기·공유 시트 노출은 실기기 확인(docs/DEVICE_CHECKLIST.md) 대상이라 여기선 분기·호출만 본다.
 import { createQuickIntake } from '../public/v41/shell/quick-intake.mjs';
 import { INTAKE_TEXT_PARAM, INTAKE_TITLE_PARAM, INTAKE_LOGIN_RETRY_TEXT } from '../public/v41/quick-intake.mjs';
+import { t } from '../public/v41/i18n/index.mjs';
 
 function fakeDocument() {
   const listeners = {};
@@ -396,7 +397,7 @@ test('제목: oEmbed 실패·시간 초과면 주소만 저장한다(저장은 �
   denied.intake.flush();
   assert.ok(await until(() => denied.member.calls.applied.length > 0));
   assert.deepEqual(denied.member.calls.applied, [['quickAdd', { url: YT }]], 'mediaMetadata 없이 주소만');
-  assert.deepEqual(denied.notifies, ['모아둔 순간에 담았어요']);
+  assert.deepEqual(denied.notifies, ['모아둔 순간에 담았어요 ' + t('youtube.titleNeeded')]);
 
   const slow = setup({
     member: memberFixture(), browser: fakeBrowser({ search: `?quickadd=${encodeURIComponent(YT)}` }),

@@ -2,7 +2,7 @@
 // 판정·문구·추출은 ../quick-add.mjs의 순수 함수가 맡고, 이 파일은 DOM만 만진다(docs/TESTING.md).
 // 저장은 로컬1 계약(member.apply('quickAdd', {url}))을 그대로 부른다 — 화면은 이름만 쓴다.
 import {displayGeneratedMomentTitle} from '../i18n/generated-moment-title.mjs';
-import {fetchVideoMetadata, fetchTiktokMetadata, tiktokSaveFields, fetchVimeoMetadata, vimeoSaveFields} from '../video-title.mjs';
+import {fetchVideoMetadata, fetchTiktokMetadata, tiktokSaveFields, fetchVimeoMetadata, vimeoSaveFields, VIDEO_METADATA_ATTEMPTS, VIDEO_METADATA_RETRY_MS} from '../video-title.mjs';
 import {safeTiktokThumbnail, safeVimeoThumbnail} from '../public-thumbnail.mjs';
 import {t} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
@@ -56,6 +56,10 @@ export function createQuickAdd(deps) {
   const inflightVimeo = new Map();
   const vimeoSaving = new Set();
   const vimeoWaitMs = Number.isFinite(deps.vimeoWaitMs) ? deps.vimeoWaitMs : tiktokWaitMs;
+  // #2911: 유튜브 제목 조회(oEmbed)는 실패하면 잠깐 쉬었다가 다시 받아 본다(미리보기·저장 뒤 모두).
+  const titleAttempts = Number.isFinite(deps.titleAttempts) ? Math.max(1, Math.floor(deps.titleAttempts)) : VIDEO_METADATA_ATTEMPTS;
+  const titleRetryMs = Number.isFinite(deps.titleRetryMs) ? Math.max(0, deps.titleRetryMs) : VIDEO_METADATA_RETRY_MS;
+  const savedTitleRetryMs = Number.isFinite(deps.savedTitleRetryMs) ? Math.max(0, deps.savedTitleRetryMs) : titleRetryMs;
   // 이슈 671: '그 순간 다음에 담기' 목적지 — 책의 '다음 순간 추가'가 lt41-write로 넘긴 {treeId, parentId}.
   // 창을 새로 열 때마다 다시 정하고(없으면 지운다), 저장 뒤에도 지운다.
   let quickTarget = null;
@@ -563,11 +567,16 @@ export function createQuickAdd(deps) {
   // 미리보기 제목과 저장 제목은 같은 값이다 — 못 받았으면 둘 다 기존 규칙(fallbackTitle)으로 물러난다.
   // #638: 같은 영상 제목 요청은 한 번만 보낸다(저장 뒤 채움과 미리보기가 경합해도). 노드가 없는 부름(저장 뒤 채움)도 받는다.
   async function loadYouTubeTitle(videoId, node, token) {
-    if (!videoId) return;
-    if (titleCache.has(videoId)) { if (node) node.textContent = titleCache.get(videoId); return; }
+    if (!videoId) return '';
+    if (titleCache.has(videoId)) {
+      const cached = titleCache.get(videoId);
+      fillPendingTitle(videoId, cached);
+      if (node) node.textContent = cached;
+      return cached;
+    }
     let running = inflightTitles.get(videoId);
     if (!running) {
-      running = fetchVideoMetadata(videoId, fetchImpl).then(meta => {
+      running = fetchVideoMetadata(videoId, fetchImpl, { attempts: titleAttempts, retryMs: titleRetryMs }).then(meta => {
         const title = meta?.title || '';
         if (meta?.channel) channelCache.set(videoId, meta.channel);
         inflightTitles.delete(videoId);
@@ -576,16 +585,20 @@ export function createQuickAdd(deps) {
           fillPendingTitle(videoId, title);
         }
         return title;
+      }).catch(() => {
+        inflightTitles.delete(videoId);
+        return '';
       });
       inflightTitles.set(videoId, running);
     }
     const title = await running;
-    if (!title) return;
+    if (!title) return '';
     if (node && token === previewToken && node.isConnected !== false) {
       node.textContent = title;
       const channel = $('quick-preview')?.querySelector?.('.quick-preview-channel');
       if (channel && channelCache.has(videoId)) channel.textContent = channelCache.get(videoId);
     }
+    return title;
   }
 
   // #638 제목 경합: 제목이 도착하기 전에 담았으면 저장한 순간을 기록해 두었다가, 제목이 도착하면
@@ -599,7 +612,30 @@ export function createQuickAdd(deps) {
     pendingTitleFill = null;
     try {
       deps.getMember().apply('backfillTitles', { items: [{ treeId: pending.treeId, momentId: pending.momentId, url: pending.url, mediaMetadata: { title } }] });
-    } catch { /* 저장 연결이 끊겼으면 조용히 둔다 — 다음 불러오기 때 title-backfill이 채운다 */ }
+    } catch { return; /* 저장 연결이 끊겼으면 조용히 둔다 — 다음 불러오기 때 title-backfill이 채운다 */ }
+    refreshSavedNoticeAfterTitle(pending, title);
+  }
+  // #2911: 저장 뒤 제목이 도착하면 그 순간을 가리키던 임시 제목·고치기 안내도 실제 제목으로 바꾼다.
+  function refreshSavedNoticeAfterTitle(pending, title) {
+    const refine = $('quick-refine');
+    if ($('write-panel')?.open && refine?.dataset?.momentId === pending.momentId && refine?.dataset?.treeId === pending.treeId) {
+      const notice = $('quick-notice');
+      if (notice) notice.textContent = savedNoticeText(title);
+      return;
+    }
+    const savedRefine = $('quick-saved-refine');
+    if (!$('write-panel')?.open && !$('quick-saved')?.hidden && savedRefine?.dataset?.momentId === pending.momentId && savedRefine?.dataset?.treeId === pending.treeId) {
+      const savedText = $('quick-saved-text');
+      if (savedText) savedText.textContent = quickSavedTreeText(selectedTreeName());
+    }
+  }
+  // #2911: 저장한 뒤에도 제목을 한 번 더 받아 본다 — 미리보기 요청이 실패한 뒤에 담아도 늦게라도 제목을 채운다.
+  async function fillSavedYouTubeTitle(videoId) {
+    const title = await loadYouTubeTitle(videoId, null, -1);
+    if (title || pendingTitleFill?.videoId !== videoId || titleCache.has(videoId)) return;
+    await new Promise(resolve => setTimeout(resolve, savedTitleRetryMs));
+    if (pendingTitleFill?.videoId !== videoId || titleCache.has(videoId)) return;
+    await loadYouTubeTitle(videoId, null, -1);
   }
 
   // 붙여넣기/지우기 알약: 값이 있으면 지우기, 비었으면 클립보드에서 주소를 읽어 넣는다.
@@ -789,15 +825,17 @@ export function createQuickAdd(deps) {
     // 제목이 도착하면 그 순간의 영상 제목을 채운다. 미리보기 때 요청이 이미 달리고 있으면 그 응답이 채운다.
     if (parsed.status === 'ok' && parsed.kind === 'youtube' && parsed.videoId && !titleCache.has(parsed.videoId) && result?.treeId && result?.momentId) {
       pendingTitleFill = { treeId: result.treeId, momentId: result.momentId, videoId: parsed.videoId, url };
-      void loadYouTubeTitle(parsed.videoId, null, -1);
+      void fillSavedYouTubeTitle(parsed.videoId);
     }
     return startPending(member, url, parsed, input, result);
   }
   function startPending(member, url, parsed, input, result, extra = {}) {
     const titleInput = { url, mediaMetadata: input.mediaMetadata };
     const savedTitle = savedTitleFor(titleInput);
-    // #791: 틱톡 제목을 못 받았으면 담은 뒤 안내에 '제목을 적어 주세요'를 붙인다.
-    const titleNeeded = parsed.status === 'ok' && (parsed.kind === 'tiktok' || parsed.kind === 'vimeo') && !input.mediaMetadata?.title;
+    // #791: 틱톡·비메오·유튜브 제목을 못 받았으면 담은 뒤 안내에 고치기 안내를 붙인다(#2911).
+    const titleNeeded = parsed.status === 'ok'
+      && (parsed.kind === 'tiktok' || parsed.kind === 'vimeo' || (parsed.kind === 'youtube' && !!parsed.videoId))
+      && !input.mediaMetadata?.title;
     // 지난번 담은 곳 — 다음에 열 때 이 칩이 골라져 있다(자세한 추가와 같은 칸).
     if (result?.treeId) rememberPlace(result.treeId, deps.placeStorage);
     // apply는 기기에 먼저 반영한다. 서버가 같은 기록을 확인하기 전에는 성공 안내를 그리지 않는다.
@@ -840,8 +878,9 @@ export function createQuickAdd(deps) {
   function showSaved({url, result, titleInput, savedTitle, titleNeeded}) {
     const parsed = parseQuickUrl(url, describe);
     const thumb = parsed.status === 'ok' && parsed.kind === 'youtube' ? parsed.thumb : '';
-    // #791 2단계: 제목 안내 문구는 플랫폼별로 고른다(문장은 같다).
-    const titleNote = titleNeeded ? ' ' + t(parsed.kind === 'vimeo' ? 'vimeo.titleNeeded' : 'tiktok.titleNeeded') : '';
+    // #791 2단계: 제목 안내 문구는 플랫폼별로 고른다(#2911: 유튜브 포함).
+    const titleNeededKey = parsed.kind === 'vimeo' ? 'vimeo.titleNeeded' : parsed.kind === 'youtube' ? 'youtube.titleNeeded' : 'tiktok.titleNeeded';
+    const titleNote = titleNeeded ? ' ' + t(titleNeededKey) : '';
     if ($('write-panel').open) {
       $('quick-notice').textContent = savedNoticeText(savedTitleFor(titleInput, displayGeneratedMomentTitle)) + titleNote;
       $('quick-notice').hidden = false;
