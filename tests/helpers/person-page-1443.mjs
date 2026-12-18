@@ -677,3 +677,59 @@ test('#2904 공개 트리 없는 사람 기본 프로필: 아이디·한마디·
     try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
   }
 });
+
+// #2933: 손님이 사람 페이지의 대표 트리 카드로 방문 책에 들어가도 '첫 트리가 생겼어요' 안내가 뜨지 않는다.
+// 같은 #visit 주소를 바로 연 경우와 견줘, 방문(#visit, source 'share')의 트리 순간 수 변화가 내 트리 알림으로 오인되지 않는지 본다.
+test('#2933 손님 사람 페이지 → 대표 트리 카드 → 방문 책: 첫 트리 안내가 뜨지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const person = personBody('guest_owner', 1);
+  const shareId = person.trees[0].shareId;
+  person.person.representativeShareId = shareId;
+  const tree = createTree({ subject: '방문 주인', title: '방문 트리', date: '2026-11-20', note: '첫 순간', emotion: '설렘', url: 'https://www.youtube.com/watch?v=' + VIDEOS[0] });
+  tree.id = shareId;
+  tree.title = '방문 트리';
+  const first = tree.moments[0];
+  tree.moments.push(
+    { ...first, id: 'visit-m2', title: '두 번째 순간', note: '두 번째', url: 'https://www.youtube.com/watch?v=' + VIDEOS[1], parentId: first.id },
+    { ...first, id: 'visit-m3', title: '세 번째 순간', note: '세 번째', url: 'https://www.youtube.com/watch?v=' + VIDEOS[2], parentId: 'visit-m2' }
+  );
+  const visit = { visit: { shareId, view: 'book', ownerHandle: 'guest_owner', entryMomentId: first.id, prefs: {} }, tree, shelf: [] };
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--lt-person-2933'] });
+    const ctx = await openContext(browser, base, { width: 1280, height: 800, theme: 'night', people: { guest_owner: person }, visits: { [shareId]: visit } });
+    try {
+      const page = await ctx.newPage();
+      await page.goto(base + '/v41/#u/guest_owner', { waitUntil: 'load' });
+      const dialog = page.locator('#person-page');
+      await dialog.locator('#person-title').getByText('@guest_owner', { exact: true }).waitFor({ timeout: 20000 });
+      const card = dialog.locator('.person-rep-card');
+      await card.waitFor({ timeout: 15000 });
+      assert.equal(await card.getAttribute('href'), '#share/' + shareId + '/book', '대표 트리 카드가 방문 책 주소를 가리킨다');
+      await card.click();
+      await page.waitForFunction(() => location.hash.startsWith('#visit/') && window.LT41?.visitReadOnly === true, null, { timeout: 15000 });
+      // 첫 트리 알림은 700ms 뒤에 뜬다 — 그보다 넉넉히 기다린 뒤 확인한다.
+      await page.waitForTimeout(1400);
+      const state = await page.evaluate(() => {
+        const toast = document.getElementById('toast');
+        return {
+          hash: location.hash,
+          visit: window.LT41?.visitReadOnly === true,
+          toastHidden: toast ? toast.hidden : true,
+          toastText: toast ? (toast.textContent || '').trim() : '',
+          noticeTextInBody: /첫 트리가 생겼어요/.test(document.body.innerText),
+          notifiedAt: localStorage.getItem('lt41.firstTreeGuide.createdNotifiedAt')
+        };
+      });
+      assert.equal(state.hash, '#visit/' + shareId + '/book', '대표 트리 카드 → 방문 책 주소');
+      assert.equal(state.visit, true, '방문 읽기 전용 화면');
+      assert.equal(state.noticeTextInBody, false, '손님 방문 화면에 첫 트리 안내 문구가 없다');
+      assert.ok(state.toastHidden || !state.toastText.includes('첫 트리가 생겼어요'), '손님 방문 화면 토스트에 첫 트리 안내가 없다: ' + state.toastText);
+      assert.equal(state.notifiedAt, null, '손님 방문은 첫 트리 알림 보냄 기록을 남기지 않는다');
+    } finally { await ctx.close(); }
+  } finally {
+    try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
+  }
+});
