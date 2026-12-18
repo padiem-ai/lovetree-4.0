@@ -157,7 +157,7 @@ test('로컬 가짜 창구의 HTTP 성공과 실패를 실제 요청으로 처�
       // #2817: 150ms는 전체 npm test가 파일들을 나란히 돌릴 때 이 컴퓨터의 루프백 왕복보다 짧을 수 있어,
       // 'hide' 판정이 시간 초과로 'review'가 되며 가끔 실패했다(따로 돌리면 통과, #2820 보고). 제한 자체는
       // 《일반 창구도 기존에 지정한 요청 시간 제한을 따른다》 시험이 따로 본다 — 여기는 'timeout' 모드가 끝날 만큼만 둔다.
-      const w = await world(gateway, { genericUrl: `http://127.0.0.1:${server.address().port}`, genericTimeoutMs: 2000, genericAllowInsecureLocalhost: true });
+      const w = await world(gateway, { genericUrl: `http://127.0.0.1:${server.address().port}`, genericTimeoutMs: 2000 });
       const saved = await w.communityRepo.getComment({ productId, commentId: w.comment.id });
       assert.equal(saved.status === 'hidden', mode === 'hide', String(mode));
       if (mode !== 'hide' && mode !== 'allow') {
@@ -172,12 +172,25 @@ test('로컬 가짜 창구의 HTTP 성공과 실패를 실제 요청으로 처�
   }
 });
 
-test('일반 창구는 평문 주소를 거부하고 시험에서 명시한 로컬 주소만 예외로 둔다', async () => {
-  for (const [url, allowLocal] of [['http://external.example', false], ['http://external.example', true], ['http://127.0.0.1:3456', false]]) {
+test('일반 창구는 https 와 루프백 http 만 허용하고 나머지 주소는 부르지 않는다', async () => {
+  const cases = [
+    ['http://127.0.0.1:3456', true],
+    ['http://localhost:3456', true],
+    ['http://[::1]:3456', true],
+    ['https://generic.example', true],
+    ['http://external.example', false],
+    ['http://127.0.0.1.nope.example:3456', false],
+    ['http://user:pass@127.0.0.1:3456', false],
+    ['https://user:pass@generic.example', false],
+    ['http://127.0.0.1:3456/?q=1', false],
+    ['https://generic.example/#hash', false]
+  ];
+  for (const [url, allowed] of cases) {
     let called = false;
-    const judge = createGenericModerationJudge({ url, key: 'test', productId, userHashSecret: 'test', allowInsecureLocalhost: allowLocal, fetchImpl: async () => { called = true; return Response.json({}); } });
-    assert.equal((await judge({ target: { target_id: 'test' } })).status, 'unavailable');
-    assert.equal(called, false);
+    const judge = createGenericModerationJudge({ url, key: 'test', productId, userHashSecret: 'test', fetchImpl: async () => { called = true; return Response.json({ status: 'ok', text: JSON.stringify({ verdict: 'allow', category: 'none', confidence: 0.9 }) }); } });
+    const result = await judge({ target: { target_id: 'test' } });
+    assert.equal(called, allowed, url);
+    assert.equal(result.status === 'unavailable', !allowed, url);
   }
 });
 

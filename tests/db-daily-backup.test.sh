@@ -11,6 +11,7 @@ unset LOVETREE_BACKUP_KEEP
 repo_root=$(cd -- "$(dirname -- "$BASH_SOURCE")/.." && pwd)
 script=$repo_root/deploy/host-com2/lovetree-api/db-daily-backup.sh
 [[ -f "$script" ]] || { echo "DB_BACKUP_TEST=FAIL script_missing" >&2; exit 1; }
+bash -n "$script" || { echo "DB_BACKUP_TEST=FAIL bash_n" >&2; exit 1; }
 
 root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
@@ -43,6 +44,17 @@ exec "$@"
 FAKE
 chmod +x "$fakebin/pg_dump" "$fakebin/pg_restore" "$fakebin/runuser"
 
+# #2845: 알림 도구는 가짜 .mjs 로 바꿔 부른 인자만 남긴다(진짜 .env·키는 건드리지 않는다).
+node_bin=$(command -v node || true)
+[[ -n "$node_bin" ]] || { echo "DB_BACKUP_TEST=FAIL node_missing" >&2; exit 1; }
+notify_tool=$root/fake-notify.mjs
+cat > "$notify_tool" <<'JS'
+import { appendFileSync } from 'node:fs';
+appendFileSync(process.env.FAKE_ALERT_LOG, JSON.stringify(process.argv.slice(2)) + '\n');
+JS
+: > "$root/fake.env"
+: > "$root/alerts.log"
+
 # 정리 대상과 같은 기준(이름이 정확히 lovetree-YYYYMMDDTHHMMSSZ.dump 인 것)으로 세고 이름을 낸다.
 exact_names() {
   local f name
@@ -68,7 +80,11 @@ seed() {
 run_backup() {
   local dir=$1
   shift
-  env PATH="$fakebin:$PATH" LOVETREE_BACKUP_DIR="$dir" "$@" bash "$script" > "$root/last.log" 2>&1
+  : > "$root/alerts.log"
+  env PATH="$fakebin:$PATH" LOVETREE_BACKUP_DIR="$dir" \
+    FAKE_ALERT_LOG="$root/alerts.log" LOVETREE_OPS_NOTIFY_TOOL="$notify_tool" \
+    LOVETREE_NODE_BIN="$node_bin" LOVETREE_ENV_FILE="$root/fake.env" \
+    "$@" bash "$script" > "$root/last.log" 2>&1
 }
 
 # 1) 31번째가 생기면 가장 오래된 1개만 지운다.
@@ -76,6 +92,7 @@ d=$root/s1
 seed "$d" 30
 run_backup "$d" || fail "s1 backup failed: $(cat "$root/last.log")"
 assert_eq 30 "$(count_exact "$d")" "s1 exact count"
+[[ ! -s "$root/alerts.log" ]] || fail "s1 alert sent on success: $(cat "$root/alerts.log")"
 [[ ! -e "$d/lovetree-20000101T000001Z.dump" ]] || fail "s1 oldest was not removed"
 [[ -e "$d/lovetree-20000101T000002Z.dump" ]] || fail "s1 second oldest was removed"
 newest=$(exact_names "$d" | tail -n 1)
@@ -105,6 +122,11 @@ run_backup "$d" FAKE_PG_DUMP_FAIL=1 || rc=$?
 [[ "$rc" -ne 0 ]] || fail "s3 failed dump did not fail the run"
 assert_eq 31 "$(count_exact "$d")" "s3 exact count"
 [[ -e "$d/lovetree-20000101T000001Z.dump" ]] || fail "s3 oldest removed after a failed dump"
+# #2845: 실패한 백업은 운영 알림 도구를 한 번 부른다(성공 때는 부르지 않는다 — s1 확인).
+assert_eq 1 "$(wc -l < "$root/alerts.log" | tr -d ' ')" "s3 alert count"
+[[ "$(cat "$root/alerts.log")" == *'"--kind","backup_failed"'* ]] || fail "s3 alert kind: $(cat "$root/alerts.log")"
+[[ "$(cat "$root/alerts.log")" == *'"--env"'* ]] || fail "s3 alert env flag missing"
+grep -q 'LOVETREE_DB_BACKUP=FAIL' "$root/last.log" || fail "s3 fail line missing"
 
 # 4) KEEP 이 숫자가 아니거나 7보다 작으면 30으로 본다.
 for keep in abc 3 6 0; do
@@ -130,4 +152,4 @@ assert_eq 1 "$(count_exact "$d")" "fresh exact count"
 leftover=$(find "$d" -maxdepth 1 -name '*.partial' -print -quit)
 [[ -z "$leftover" ]] || fail "partial file left behind: $leftover"
 
-pass "6개 시나리오 통과(31번째 1개 삭제, 다른 이름 보존, 실패 시 무삭제, KEEP 기본값, KEEP=7, 새 덤프)"
+pass "7개 시나리오 통과(31번째 1개 삭제, 다른 이름 보존, 실패 시 무삭제, KEEP 기본값, KEEP=7, 새 덤프, 실패 알림)"

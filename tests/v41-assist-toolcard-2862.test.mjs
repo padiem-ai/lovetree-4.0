@@ -1,0 +1,125 @@
+// #2862: 실행 요청에 확인 카드가 뜨지 않던 문제.
+// 1) 글 없이 tool_call만 온 완료는 '답을 받을 수 없어요'가 아니라 확인 카드로 이어 간다.
+// 2) 답이 단추·도구를 말했는데 tool_call이 없으면 질문이 가리키는 쓰기 도구 하나를 확인 카드로 띄우고,
+//    고를 수 없으면 단추가 없다고 알린다. 어느 길도 카드의 확인 단계를 건너뛰어 저장하지 않는다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.window = globalThis;
+
+const { createAssistEngine } = await import('../public/v41/assist/assist-engine.mjs');
+const { createAssistStore } = await import('../public/v41/assist/assist-store.mjs');
+const { intentCall, claimsTool } = await import('../public/v41/assist/tool-policy.mjs');
+
+const addCall = { name: 'add_moment', arguments: { target: 'current_tree' } };
+const complete = extra => 'event: complete\ndata: ' + JSON.stringify({ status: 'ok', rank: 1, tools_supported: true,
+  profile_version: 'lovetree.assist.v1', tool_call: null, ...extra }) + '\n\n';
+const delta = text => 'event: delta\ndata: ' + JSON.stringify({ delta: text }) + '\n\n';
+
+function setup(body, { selected = false, tools = true, ctxPatch = {} } = {}) {
+  const ctx = { screenContextEnabled: true, toolExecutionEnabled: true, toolHost: { member: {} },
+    subject: 'fixture', revision: 2, treeId: 'tree-A', treeTitle: '내 트리', owned: true, writable: true,
+    readScreen: () => ({ screen: 'tree', cards: [{ type: 'moment', treeId: 'tree-A', momentId: 'one', title: '달빛', selected }] }),
+    publicShares: async () => new Map(), confirmTools: async () => true, ...ctxPatch };
+  const store = createAssistStore({ subject: ctx.subject });
+  const sent = [];
+  const fetchImpl = async (_, init) => {
+    sent.push(JSON.parse(init.body));
+    return new Response(body, { headers: tools ? { 'x-lt-assist-tools': '1' } : {} });
+  };
+  const engine = createAssistEngine({ getContext: () => ctx, store, t: id => id, fetchImpl });
+  const texts = () => store.list().map(m => m.text);
+  return { ctx, store, engine, sent, texts };
+}
+
+test('#2862 글 없이 tool_call만 온 완료: 오류 대신 질문·안내를 남기고 확인 카드 제안을 만든다', async () => {
+  const f = setup(complete({ tool_call: addCall }));
+  const result = await f.engine.ask('순간을 링크로 담아 주게 도와줘.');
+  assert.equal(result.status, 'ok');
+  assert.ok(f.sent[0].tool_names.includes('add_moment'));
+  assert.deepEqual(f.texts(), ['순간을 링크로 담아 주게 도와줘.', 'assist.tool.offer']);
+  const offer = f.engine.proposal();
+  assert.equal(offer.tool.name, 'add_moment');
+  assert.equal(offer.target.treeId, 'tree-A');
+  assert.equal(offer.grade, 2, '미리보기·확인 두 단계를 거친다');
+  assert.equal(offer.valid(), true);
+  assert.doesNotMatch(JSON.stringify(f.store.list()), /add_moment|tree-A/, '도구 이름·내부 ID는 대화 기록에 남지 않는다');
+});
+
+test('#2862 tool_call만 왔는데 지금 화면에서 대상을 풀 수 없으면 카드 없이 다시 고르라는 안내 한 줄', async () => {
+  const f = setup(complete({ tool_call: { name: 'edit_moment', arguments: { target: 'selected' } } }));
+  assert.equal((await f.engine.ask('제목 바꿔 줘')).status, 'ok');
+  assert.equal(f.engine.proposal(), null);
+  assert.deepEqual(f.texts(), ['제목 바꿔 줘', 'assist.tool.stale']);
+});
+
+test('#2862 글도 tool_call도 없는 완료와 도구를 선언하지 않은 질문은 예전처럼 답을 받을 수 없음', async () => {
+  for (const [body, opts] of [[complete({}), {}], [complete({ tool_call: addCall }), { tools: false }],
+    [complete({ tool_call: addCall }), { ctxPatch: { toolExecutionEnabled: false } }]]) {
+    const f = setup(body, opts);
+    assert.equal((await f.engine.ask('순간을 링크로 담아 주게 도와줘.')).status, 'unavailable');
+    assert.equal(f.engine.proposal(), null);
+    assert.deepEqual(f.store.list(), []);
+  }
+});
+
+test('#2862 답이 단추를 말했는데 tool_call이 없으면 질문이 가리키는 쓰기 도구로 확인 카드를 띄운다', async () => {
+  for (const answer of ['…아래 버튼을 누르시면 링크로 순간을 담을 수 있는 판이 열립니다. 직접 확인 단추를 눌러 추가해 주세요.',
+    '링크로 순간을 바로 담으실 수 있도록 순간 추가 도구를 열어드리겠습니다.']) {
+    const f = setup(delta(answer) + complete({ rank: 3 }));
+    assert.equal((await f.engine.ask('이 트리에 링크로 순간 하나 추가해 줘.')).status, 'ok');
+    assert.deepEqual(f.texts(), ['이 트리에 링크로 순간 하나 추가해 줘.', answer], '답 아래에 바로 카드가 온다');
+    const offer = f.engine.proposal();
+    assert.equal(offer?.tool.name, 'add_moment');
+    assert.equal(offer.grade, 2);
+  }
+});
+
+test('#2862 선택한 순간이 하나면 그 순간 도구도 카드로, 고를 수 없으면 단추가 없다는 안내를 붙인다', async () => {
+  const claim = delta('아래 버튼을 눌러 제목을 바꿔 보세요.') + complete({});
+  const picked = setup(claim, { selected: true });
+  await picked.engine.ask('이 순간 제목 바꿔 줘');
+  assert.equal(picked.engine.proposal()?.target.momentId, 'one');
+
+  for (const [question, opts] of [['이 순간 제목 바꿔 줘', {}], ['이걸 좀 정리해 줘', { selected: true }],
+    ['제목 바꾸고 삭제는 하지 마', { selected: true }]]) {
+    const f = setup(claim, opts);
+    await f.engine.ask(question);
+    assert.equal(f.engine.proposal(), null, question);
+    assert.deepEqual(f.texts(), [question, '아래 버튼을 눌러 제목을 바꿔 보세요.', 'assist.tool.missing']);
+  }
+});
+
+test('#2862 단추를 말하지 않는 보통 답에는 카드도 안내도 덧붙이지 않는다', async () => {
+  const f = setup(delta('이 트리에는 순간이 9개 있어요.') + complete({}));
+  await f.engine.ask('이 트리에 링크로 순간 하나 추가해 줘.');
+  assert.equal(f.engine.proposal(), null);
+  assert.deepEqual(f.texts(), ['이 트리에 링크로 순간 하나 추가해 줘.', '이 트리에는 순간이 9개 있어요.']);
+});
+
+test('#2862 질문 낱말로 고르기: 선언한 쓰기 도구 하나에만 맞을 때만, 거절 말이 있으면 고르지 않는다', () => {
+  const all = ['add_moment', 'edit_moment', 'trash_moment', 'create_path', 'move_moment', 'link_moments'].map(name => ({ name }));
+  const pick = text => intentCall(all, text)?.name ?? null;
+  assert.equal(pick('순간을 링크로 담아 주게 도와줘.'), 'add_moment');
+  assert.equal(pick('Add this link as a moment'), 'add_moment');
+  assert.equal(pick('이 순간 제목 바꿔 줘'), 'edit_moment');
+  assert.equal(pick('이 순간 지워 줘'), 'trash_moment');
+  assert.equal(pick('길 하나 만들어 줘'), 'create_path');
+  assert.equal(pick('다른 트리로 옮겨 줘'), 'move_moment');
+  assert.equal(pick('관련 순간 이어 줘'), 'link_moments');
+  assert.equal(pick('제목 바꾸고 삭제해 줘'), null, '두 도구에 맞으면 고르지 않는다');
+  assert.equal(pick('삭제하지 마'), null);
+  assert.equal(pick("don't delete it"), null);
+  assert.equal(pick('안녕'), null);
+  assert.equal(intentCall([{ name: 'edit_moment' }], '순간을 링크로 담아 줘'), null, '선언하지 않은 도구는 고르지 않는다');
+  assert.deepEqual(intentCall(all, '이 순간 지워 줘').arguments, { target: 'selected' });
+});
+
+test('#2862 단추 말하기 판정: 화면에 단추·열린 도구가 있다고 말할 때만 참', () => {
+  for (const text of ['아래 버튼을 누르시면 열립니다.', '순간 추가 도구를 열어드리겠습니다.', '버튼을 눌러 주세요', 'Tap the button below to add it.', 'I opened the tool for you.']) {
+    assert.equal(claimsTool(text), true, text);
+  }
+  for (const text of ['이 트리는 순간 9개가 있어요.', '링크를 붙여 넣으면 순간이 됩니다.', 'This tree has nine moments.', '', null]) {
+    assert.equal(claimsTool(text), false, String(text));
+  }
+});

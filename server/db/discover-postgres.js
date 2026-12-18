@@ -48,10 +48,10 @@ function filters(input, { artist = true, text = true, bulk = false, includeWeek 
       SELECT subject_id,tree_id,updated_at FROM lovetree_tree_visibility WHERE product_id=$1 AND visibility='public')) IS TRUE
     AND p.subject_id NOT IN (SELECT subject_id FROM lovetree_product_roles WHERE product_id=$1
       AND NOT (${rankingOwnerSql(rankOwners,'role')}))
-    AND (p.share_id IN (
-      SELECT DISTINCT ON (subject_id,tree_id) share_id FROM lovetree_shares s
-      WHERE s.product_id=$1 AND ${discoverShareCandidateSql}${countryCode ? ` AND s.owner_country_code=${bind(countryCode)}` : ''}
-      ORDER BY subject_id,tree_id,created_at DESC,share_id DESC)) IS TRUE`
+    AND p.share_id=(SELECT s.share_id FROM lovetree_shares s
+      WHERE s.product_id=$1 AND s.subject_id=p.subject_id AND s.tree_id=p.tree_id
+        AND ${discoverShareCandidateSql}${countryCode ? ` AND s.owner_country_code=${bind(countryCode)}` : ''}
+      ORDER BY s.created_at DESC, s.share_id DESC LIMIT 1)`
       : `AND p.workspace_revision=(SELECT revision FROM lovetree_workspaces WHERE product_id=$1 AND subject_id=p.subject_id)
     AND p.discover_at=(SELECT updated_at FROM lovetree_tree_discover
       WHERE product_id=$1 AND subject_id=p.subject_id AND tree_id=p.tree_id AND discover)
@@ -386,6 +386,9 @@ function discoverItem(row, card) {
 export function createDiscoverListing(pool, { hasRealCustomers = false, now = Date.now } = {}) {
   const counts = new Map();
   const rowSets = new Map();
+  const pageSets = new Map();
+  const PAGE_TTL_MS = 10_000;
+  const MAX_PAGE_SCOPES = 256;
   function getCounts(input) {
     const { productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly } = input;
     const key = JSON.stringify([productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly, Boolean(input.view), input.countryCode || '']);
@@ -406,7 +409,7 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
     return pending;
   }
   return {
-    invalidateCounts() { counts.clear(); rowSets.clear(); },
+    invalidateCounts() { counts.clear(); rowSets.clear(); pageSets.clear(); },
     // #2824 A: 보이는 트리 줄(묶기·섞기 재료). 집계처럼 같은 범위의 답을 60초 동안 다시 쓴다.
     // 색인 목록을 못 쓰는 구간에서는 null을 돌려 서비스가 기존 길로 넘어가게 한다.
     treeRows(scope) {
@@ -452,37 +455,60 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
     },
     async list(scope) {
       const input = { ...scope, hasRealCustomers };
-      try {
-        const pageSql = pageQuery(input);
-        // 주인별 쿼리는 후보 범위가 작아서 같은 계획을 재사용해 첫 쪽 준비 비용을 줄인다.
-        if (input.ownerHandle) pageSql.name = 'lt-discover-owner-' + createHash('sha256').update(pageSql.text).digest('hex').slice(0,32);
-        const { rows } = await pool.query(pageSql);
-        if (!rows[0]?.enabled) {
-          counts.clear();
-          return null;
-        }
-        const page = rows[0].share_id ? rows.slice(0, input.limit) : [];
-        // 사람 목록은 사람 수를 줄에서 직접 세므로 트리 집계를 건너뛴다(counts:false).
-        const meta = input.counts === false ? {} : await getCounts(input);
-        const items = input.view ? await previewItems(pool, input, page) : page.map(row => {
-          const item = discoverItem(row);
-          const previews = cyclePreviews(row);
-          if (previews) item.previews = previews;
-          return item;
-        });
-        return {
-          ...meta,
-          items,
-          ...(input.shareIds ? { items: inPickedOrder(items, input.shareIds) } : {}),
-          nextCursor: !input.shareIds && rows.length > input.limit ? page.at(-1).share_id : null
-        };
-      } catch (error) {
-        if (missingDiscoverTable(error)) {
-          counts.clear();
-          return null;
-        }
-        throw error;
+      // #2846: 사람 목록·좁힌 목록은 고른 공유(shareIds)만 읽는다. 같은 사람·보기·정렬의 페이지를 짧게 재사용하되
+      // 키에 보는 사람·shareIds·보기·개수를 모두 넣어 로그인별 차이를 섞지 않는다. 쓰기가 오면 invalidateCounts가 비운다.
+      const cacheable = Array.isArray(input.shareIds);
+      const key = cacheable ? JSON.stringify([
+        input.productId, input.viewerSubjectId ?? null, input.sort || 'latest', input.weekSince ?? null,
+        input.ownerHandle || '', input.query || '', input.emotion || '', input.artistKey || '',
+        input.followOnly ? 1 : 0, input.view || '', input.viewBundle ? 1 : 0, input.countryCode || '',
+        input.limit ?? null, input.cursor || '', input.shareIds, input.counts === false ? 0 : 1
+      ]) : '';
+      if (cacheable) {
+        const hit = pageSets.get(key);
+        if (hit && now() < hit.until) return hit.pending;
+        pageSets.delete(key);
       }
+      const pending = (async () => {
+        try {
+          const pageSql = pageQuery(input);
+          // 주인별 쿼리는 후보 범위가 작아서 같은 계획을 재사용해 첫 쪽 준비 비용을 줄인다.
+          if (input.ownerHandle) pageSql.name = 'lt-discover-owner-' + createHash('sha256').update(pageSql.text).digest('hex').slice(0,32);
+          const { rows } = await pool.query(pageSql);
+          if (!rows[0]?.enabled) {
+            counts.clear();
+            return null;
+          }
+          const page = rows[0].share_id ? rows.slice(0, input.limit) : [];
+          // 사람 목록은 사람 수를 줄에서 직접 세므로 트리 집계를 건너뛴다(counts:false).
+          const meta = input.counts === false ? {} : await getCounts(input);
+          const items = input.view ? await previewItems(pool, input, page) : page.map(row => {
+            const item = discoverItem(row);
+            const previews = cyclePreviews(row);
+            if (previews) item.previews = previews;
+            return item;
+          });
+          return {
+            ...meta,
+            items,
+            ...(input.shareIds ? { items: inPickedOrder(items, input.shareIds) } : {}),
+            nextCursor: !input.shareIds && rows.length > input.limit ? page.at(-1).share_id : null
+          };
+        } catch (error) {
+          if (missingDiscoverTable(error)) {
+            counts.clear();
+            return null;
+          }
+          throw error;
+        }
+      })();
+      if (cacheable) {
+        pageSets.set(key, { until: now() + PAGE_TTL_MS, pending });
+        if (pageSets.size > MAX_PAGE_SCOPES) pageSets.delete(pageSets.keys().next().value);
+        const forget = () => { if (pageSets.get(key)?.pending === pending) pageSets.delete(key); };
+        pending.then(result => { if (result === null) forget(); }, forget);
+      }
+      return pending;
     }
   };
 }

@@ -979,8 +979,11 @@ homeDesign1571.textContent=`
  .center:has(.memory-day):not(:has(.memory-day-form:not([hidden])))>*{flex-shrink:0}
  .center:has(.memory-day):not(:has(.memory-day-form:not([hidden])))>.recent-card{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow-y:auto}
  /* 기본 미디어 높이: (카드 430px - 양쪽 테두리 6px) × 9/16. */
- .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))) .recent-media:not(.recent-media--memo):not(.recent-media--slot){flex:0 1 238.5px;min-height:44px;max-width:100%;width:auto;align-self:center}
- .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))) .recent-media.vertical{flex-basis:424px}
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))) .recent-card .recent-media:not(.recent-media--memo):not(.recent-media--slot){flex:0 1 238.5px;min-height:44px;max-width:100%;width:auto;align-self:center}
+ /* #1027: 첫 트리 안내가 있는 첫 화면에서는 미디어가 카드 폭을 꽉 채우고 비율을 지킨다(넘치면 카드 안 스크롤). */
+ .center:has(.memory-day):has(.lt-first-tree-guide:not([hidden])):not(:has(.memory-day-form:not([hidden]))) .recent-card .recent-media:not(.recent-media--memo):not(.recent-media--slot){flex:0 0 auto;width:100%;align-self:center}
+ /* #1027: 세로 미디어는 높이를 줄이며 폭까지 좁아지면 안 된다 — 폭을 카드에 맞추고 카드 안 스크롤에 맡긴다. */
+ .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))) .recent-card .recent-media.vertical:not(.recent-media--memo):not(.recent-media--slot){flex:0 0 auto;width:100%;align-self:center}
  .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))) :is(.recent-media--memo,.recent-media--slot){flex:0 0 auto}
  .center:has(.memory-day):not(:has(.memory-day-form:not([hidden]))) :is(.recent-meta,.memory-day){flex-shrink:0}
 }

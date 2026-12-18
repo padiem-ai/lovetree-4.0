@@ -6,6 +6,8 @@ import { logServerError } from './error-log.js';
 import { subjectHash } from './account-service.js';
 import { B14_USER_TIER_FIELD, createUserTierSupport, rejectsUserTier } from './b14-user-tier.js';
 import { retryAfterHeaders } from './rate-limit.js';
+import { genericAssistEndpoint } from './ai-assist-json-generic.js';
+import { buildGenericAskBody, envelopeToGenericSse, genericAskStream, ASK_ENVELOPE_MAX_BYTES } from './ai-assist-ask-generic.js';
 
 // #2380 1단계: 담을 때 상담 — 브라우저 → 러브트리 API 서버 → 공용 AI 창구(lovetree_assistant).
 // 브라우저가 창구를 직접 부르지 않는다. 주소와 키는 환경값 이름으로만 읽고 값은 다루지 않는다.
@@ -299,6 +301,23 @@ export function assistStreamThrough(upstreamBody, { signal, timeoutMs = ASSIST_T
   return stream;
 }
 
+// #2861: 창구의 짧은 JSON 봉투만 읽는다. 상한을 넘으면 읽기를 멈추고 실패로 본다.
+async function readLimitedText(body, maxBytes) {
+  const reader = body?.getReader ? body.getReader() : null;
+  if (!reader) throw new Error('no body');
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value?.byteLength ?? 0;
+    if (size > maxBytes) { reader.cancel().catch(() => {}); throw new Error('too large'); }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 export function createAiAssistHandler({
   authenticate,
   productId,
@@ -325,16 +344,116 @@ export function createAiAssistHandler({
   onUsage = null,
   rateLimiter = null,
   unlimited = null,
-  userTierSupport = createUserTierSupport()
+  userTierSupport = createUserTierSupport(),
+  // #2861: 도우미 대화(ask)를 일반 창구 스트리밍으로 보내는 스위치(LT_ASSIST_ASK_GENERIC_ENABLED) — 기본 꺼짐.
+  // 켜면 지시문·화면 문맥·도구 선언은 이 서버가 만들고 모델 호출만 일반 창구에 맡긴다. 끄면 예전 길(B14 lovetree_assistant) 그대로.
+  askGenericEnabled = false,
+  askGenericUrl = '',
+  askGenericKey = '',
+  askGenericReasoningEffort = '',
+  askGenericFirstContentMs = '',
+  askGenericTierSupport = createUserTierSupport()
 } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
   const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
-  const isEnabled = () => enabled === true && Boolean(assistUrl) && Boolean(assistKey);
+  // #2846: 스위치와 창구 설정은 기동 때 정해진다. 상태 응답을 요청마다 다시 만들지 않고 한 벌 쓴다.
+  const hasUpstream = Boolean(assistUrl) && Boolean(assistKey);
+  const assistReady = enabled === true && hasUpstream;
+  const isEnabled = () => assistReady;
+  const statusBody = Object.freeze({
+    ok: true,
+    enabled: assistReady,
+    findEnabled: findEnabled === true && hasUpstream,
+    reviewEnabled: reviewEnabled === true && hasUpstream,
+    ...(screenContextEnabled === true && assistReady ? { screenContextEnabled: true } : {}),
+    ...(screenContextEnabled === true && toolExecutionEnabled === true && assistReady ? { toolExecutionEnabled: true } : {})
+  });
+  const statusResponse = Object.freeze({ status: 200, body: statusBody, headers });
   const assistOff = () => ({
     status: 503,
     body: { error: { code: 'assist_off', message: 'AI에게 묻기는 지금 켜져 있지 않아요.' } },
     headers
   });
+  // #2861: 일반 창구 주소는 https 또는 내부 루프백 http만 받는다(generic-endpoint.js 규칙). 키가 없으면 새 길을 쓰지 않는다.
+  const askGenericEndpoint = askGenericEnabled === true && askGenericKey ? genericAssistEndpoint(askGenericUrl) : null;
+
+  // #2861: 준비된 질문(payload)을 일반 창구 스트리밍으로 보내고, 화면이 받던 SSE 모양으로 바꿔 흘려보낸다.
+  async function askThroughGeneric({ payload, userTier, withScreen, addProof }) {
+    const { [B14_USER_TIER_FIELD]: ignoredTier, ...plain } = payload;
+    const withTier = Boolean(userTier) && askGenericTierSupport.shouldSend();
+    const options = { reasoningEffort: askGenericReasoningEffort, firstContentMs: askGenericFirstContentMs };
+    let outgoing = buildGenericAskBody(withTier ? { ...plain, [B14_USER_TIER_FIELD]: userTier } : plain, options);
+    const controller = new AbortController();
+    const started = Date.now();
+    const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, askTimeoutMs));
+    timer.unref?.();
+    const fail = (status, code, message) => {
+      clearTimeout(timer);
+      emitUsage('ai_assist_failed');
+      return { status, body: { error: { code, ...(message ? { message } : {}) } }, headers };
+    };
+    const badRequest = (raw) => {
+      logBadRequest(raw, log);
+      return fail(400, 'assist_bad_request', '질문을 보낼 수 없었어요. 화면을 다시 열고 물어봐 주세요.');
+    };
+    const post = (body) => fetchImpl(askGenericEndpoint, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+        'x-padiem-app-id': 'lovetree',
+        'x-padiem-app-key': String(askGenericKey)
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+      redirect: 'error'
+    });
+    let upstream;
+    try {
+      upstream = await post(outgoing);
+      if (upstream?.status === 400) {
+        const rejected = await upstream.text().catch(() => '');
+        // 아직 등급(user_tier)을 모르는 창구면 한 번만 빼고 다시 보낸다.
+        if (!(withTier && rejectsUserTier(400, rejected))) return badRequest(rejected);
+        askGenericTierSupport.markUnsupported();
+        const { [B14_USER_TIER_FIELD]: dropped, ...rest } = outgoing;
+        outgoing = rest;
+        upstream = await post(outgoing);
+        if (upstream?.status === 400) return badRequest(await upstream.text().catch(() => ''));
+      }
+      if (withTier && upstream?.ok && Object.hasOwn(outgoing, B14_USER_TIER_FIELD)) askGenericTierSupport.markSupported();
+    } catch {
+      if (controller.signal.aborted) return fail(504, 'assist_timeout');
+      return fail(502, 'assist_unreachable', '지금은 답할 수 없어요.');
+    }
+    if (!upstream?.ok || !upstream.body) {
+      try { await upstream?.body?.cancel?.(); } catch { /* 무시 */ }
+      if (upstream?.status === 429) { clearTimeout(timer); return { status: 429, body: { error: { code: 'assist_limited' } }, headers }; }
+      return fail(502, 'assist_unreachable', '지금은 답할 수 없어요.');
+    }
+    let source = upstream.body;
+    const type = String(upstream.headers?.get?.('content-type') ?? '');
+    if (!/text\/event-stream/i.test(type)) {
+      // 첫 글자 전에 끝난 답은 JSON 봉투로 온다(한도 limited, 또는 짧은 ok 답). 그 밖은 창구 실패로 본다.
+      let envelope = null;
+      try { envelope = JSON.parse(await readLimitedText(upstream.body, ASK_ENVELOPE_MAX_BYTES)); } catch { envelope = null; }
+      source = envelopeToGenericSse(envelope);
+      if (!source) return fail(502, 'assist_unreachable', '지금은 답할 수 없어요.');
+    }
+    emitUsage('ai_assist');
+    const stream = genericAskStream(source, {
+      tools: Array.isArray(payload.tools) && payload.tools.length > 0,
+      profile: Boolean(payload.profile),
+      progress: withScreen,
+      signal: controller,
+      timeoutMs: askTimeoutMs - (Date.now() - started),
+      started
+    });
+    clearTimeout(timer);
+    const streamHeaders = { ...headers, ...STREAM_HEADERS };
+    if (payload.tools) streamHeaders['x-lt-assist-tools'] = '1';
+    return { status: 200, headers: streamHeaders, stream: addProof ? addProof(stream) : stream };
+  }
 
   async function capturePayload(body, subjectId) {
     let trees = [];
@@ -375,9 +494,7 @@ export function createAiAssistHandler({
       const path = String(req?.path ?? '');
       if (path === ASSIST_STATUS_PATH) {
         if ((req?.method ?? 'GET') !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
-        return { status: 200, body: { ok: true, enabled: isEnabled(), findEnabled: findEnabled === true && Boolean(assistUrl) && Boolean(assistKey), reviewEnabled: reviewEnabled === true && Boolean(assistUrl) && Boolean(assistKey),
-          ...(screenContextEnabled === true && isEnabled() ? { screenContextEnabled: true } : {}),
-          ...(screenContextEnabled === true && toolExecutionEnabled === true && isEnabled() ? { toolExecutionEnabled: true } : {}) }, headers };
+        return statusResponse;
       }
       const ask = path === ASSIST_ASK_PATH;
       if (path !== ASSIST_PATH && !ask) throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
@@ -403,6 +520,7 @@ export function createAiAssistHandler({
       const addProof = withScreen
         ? await prepareScreenAsk(payload, body, principal.subjectId, readPublicTree, userHashSecret, toolExecutionEnabled === true)
         : null;
+      if (ask && askGenericEndpoint) return await askThroughGeneric({ payload, userTier, withScreen, addProof });
       const controller = new AbortController();
       const budget = ask ? askTimeoutMs : timeoutMs;
       const started = Date.now();

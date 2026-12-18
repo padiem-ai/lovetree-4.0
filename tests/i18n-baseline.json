@@ -29,6 +29,8 @@
     "src/admin-sanctions.js",
     "public/v41/text-translation.mjs",
     "public/v41/moment-source.mjs",
-    "public/v41/tiktok-player.mjs"
+    "public/v41/tiktok-player.mjs",
+    "public/v41/shell/people-profile-settings.mjs",
+    "src/admin-profile-text.js"
   ]
 }

@@ -46,6 +46,17 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 /* 이슈 368 2차: 프로필 폼(표시 이름·동그라미 색). 이름 칸은 고르기 버튼과 같은 높이·모양. */
 #profile-name,#settings-handle-input{flex:1 1 200px;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:9px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
 #profile-error:empty{display:none}
+/* #2824 D: '내 프로필' — 한마디 입력은 이름 칸과 같은 모양, 대표 트리 고르기는 같은 높이의 고르기 칸. */
+#people-profile-bio,#people-profile-tree{box-sizing:border-box;flex:1 1 200px;width:100%;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--lt-role-input-border);border-radius:9px;background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font:inherit;font-size:13px}
+#people-profile-bio:focus-visible,#people-profile-tree:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+#people-profile-form[hidden]{display:none}
+/* #2824 D: '내 프로필' 여닫기 단추 — 접기 제목(▾)과 같은 화살표, 열리면 뒤집는다. */
+#people-profile-toggle::after{content:"▾";display:inline-block;margin-inline-start:6px;transition:transform .15s ease}
+#people-profile-toggle[aria-expanded=true]::after{transform:rotate(180deg)}
+#people-profile-form .settings-people-profile-count{margin-top:4px;text-align:end}
+#people-profile-form .settings-people-profile-count.is-over,#people-profile-form .settings-people-profile-warn,#people-profile-error{color:var(--lt-rose-label)}
+#people-profile-error{font-size:12px;overflow-wrap:anywhere}
+#people-profile-error:empty,#people-profile-status:empty{display:none}
 #profile-error{font-size:12px}
 #profile-color button{flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.3)}
 @media(max-width:780px){

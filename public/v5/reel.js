@@ -7,7 +7,7 @@ const Reel=(()=>{
   loud:'<path d="M4 10v4h4l5 4V6L8 10ZM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>',hush:'<path d="M4 10v4h4l5 4V6L8 10ZM17 9.500l5 5m0-5-5 5"/>',up:'<path d="M6 15l6-6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',out:'<path d="M9 5h10v10M19 5 6 18"/>'
  });
  const names=['레미','로지','루나','팡이','라임','모니'],page=$('reel'),card=$('rlCard'),panel=$('rlPanel');
- let trees=[],follows=[],all=[],list=[],at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',locked=0;
+ let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',locked=0;
  const now=()=>list[at],lemonKey=t=>'lemon:'+t.characterId;
  const film=makePlayer($('rlSlot'),{quiet:()=>!loud,state(){},
    tick(t){bad=0;const m=now()?.clip;if(m)$('rlBar').firstElementChild.style.width=clamp((t-m.start)/(m.end-m.start),0,1)*100+'%'},
@@ -19,13 +19,16 @@ const Reel=(()=>{
    const got=await account.browse();follows=got.follows;
    trees=[...SITE.trees.map((t,i)=>({...t,key:'s'+i,shelf:true,owner:lemonKey(t),person:names[LEMONS.indexOf(t.characterId)],artist:t.who,moments:t.moments.map(m=>{const n=got.shelf['s'+i+' '+m.momentKey]||[0,0,false];return {...m,comments:n[0],likes:n[1],liked:n[2]}})})),
      ...got.trees.map(t=>({...t,owner:t.who,person:t.who,artist:''}))];
+   // #2840 대표 결정: 예시 트리(레몬 친구들)의 순간은 실제 공개 순간과 섞지 않는다. 공개 순간이 하나도 없을 때만 [전체]에 예시를 보인다.
+   // 예시 트리·친구·가수를 골라 들어온 경우(이 트리만·사람·가수)는 고른 것을 그대로 보인다.
+   real=got.trees.some(t=>t.moments.some(m=>!m.out));
    all=trees.flatMap(t=>t.moments.filter(m=>!m.out).map(m=>({m,t,clip:{...m,end:m.end>m.start?m.end:m.start+30}})));
    for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
  }
  const isMine=x=>x.t.mine,followed=x=>follows.some(f=>f.who===x.t.owner);
  const tests={all:()=>true,follow:followed,tree:x=>x.t.key===range.key,who:x=>x.t.owner===range.key,artist:x=>range.key.includes(x.t.artist)&&!!x.t.artist};
  function pour(stay=null){
-   list=all.filter(x=>!x.out&&tests[range.kind](x));
+   list=all.filter(x=>!x.out&&!(real&&x.t.shelf&&range.kind==='all')&&tests[range.kind](x));
    if(range.kind==='tree')list.sort((a,b)=>a.t.moments.indexOf(a.m)-b.t.moments.indexOf(b.m));
    at=Math.max(0,stay?list.indexOf(stay):0)
  }

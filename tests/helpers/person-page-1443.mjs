@@ -159,8 +159,11 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
         await dialog.locator('.person-follow:not([hidden])').waitFor({ timeout: 15000 });
         assert.match(await dialog.locator('.person-summary').innerText(), /^공개 트리 8개 · 순간 20개 · 마지막 순간 (?:2026년 )?11월 30일$/);
         assert.equal(await dialog.locator('.person-intro').innerText(), '좋아하는 대상의 무대를 모읍니다.', '#2504 소개 한 줄은 트리의 좋아하는 대상을 모은 문장');
-        assert.equal(await dialog.locator('.person-tree-link').count(), 8);
-        assert.equal(await dialog.locator('.person-tree-link').first().getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book');
+        // #2824 D: 주인이 대표를 고르지 않았으면 서버 목록 첫 트리(최근 활동)가 대표 카드로 올라가고, 나머지 7그루가 '다른 공개 트리'다.
+        assert.equal(await dialog.locator('.person-rep-card').getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book');
+        assert.equal(await dialog.locator('.person-rep-label').innerText(), '최근에 순간을 담은 트리');
+        assert.equal(await dialog.locator('.person-tree-link').count(), 7);
+        assert.equal(await dialog.locator('.person-tree-link').first().getAttribute('href'), '#share/' + people.tree_keeper.trees[1].shareId + '/board');
         assert.equal(await dialog.locator('.person-moment').count(), 6);
         assert.equal(await dialog.locator('.person-moment').first().getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book?moment=m-public-1');
         // #2504 C안: 트리 카드 줄이 위, 최근 순간 격자가 아래. 1440은 트리 4열·순간 3열, 휴대폰은 트리 가로 넘김·순간 2열.
@@ -172,7 +175,7 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
         });
         assert.equal(layout.headFirst && layout.treesFirst, true, width + ' 머리 → 공개 트리 → 최근 순간 차례');
         if (width < 500) {
-          assert.deepEqual([layout.treeFirstRow, layout.momentFirstRow, layout.treeScrolls], [8, 2, true], width + ' 휴대폰: 트리는 한 줄로 옆으로 밀고 순간은 2열');
+          assert.deepEqual([layout.treeFirstRow, layout.momentFirstRow, layout.treeScrolls], [7, 2, true], width + ' 휴대폰: 트리는 한 줄로 옆으로 밀고 순간은 2열');
         } else {
           assert.deepEqual([layout.treeFirstRow, layout.momentFirstRow, layout.treeScrolls], [4, 3, false], width + ' 1440: 트리 4열, 순간 3열');
         }
@@ -235,6 +238,78 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
           assert.equal(await dialog.locator('.person-more').isEnabled(), true, '실패 뒤에도 다시 눌러 볼 수 있다');
           assert.equal(await dialog.locator('.person-moment').count(), 6, '실패하면 받은 순간은 그대로');
         }
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
+  }
+});
+
+// #2824 D: 주인이 쓴 한마디·고른 대표 트리 — 한마디는 자동 소개 줄 자리에, 대표 트리는 큰 카드로, 나머지는 '다른 공개 트리'로.
+test('#2824 D 사람 페이지: 한마디·고른 대표 트리 큰 카드·다른 공개 트리 — 누름 44px·넘침 0·12px (1440·390 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const chosen = personBody('bio_keeper', 5);
+  chosen.person.bio = '계절마다 듣는 노래를 모아요. 아주긴낱말도칸밖으로넘치지않아야합니다아주긴낱말도칸밖으로넘치지않아야';
+  chosen.person.representativeShareId = chosen.trees[2].shareId;
+  const single = personBody('one_tree', 1);
+  single.person.bio = null;
+  single.person.representativeShareId = null;
+  const gone = personBody('gone_pick', 3);
+  gone.person.representativeShareId = 'tree-not-on-this-page';
+  const people = { bio_keeper: chosen, one_tree: single, gone_pick: gone };
+  const shots = process.env.LT_2824_SHOTS || '';
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--lt-person-2824'] });
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const ctx = await openContext(browser, base, { width, height, theme, people });
+      try {
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/#u/bio_keeper', { waitUntil: 'load' });
+        const dialog = page.locator('#person-page');
+        await dialog.locator('#person-title').getByText('@bio_keeper', { exact: true }).waitFor({ timeout: 20000 });
+        await dialog.locator('.person-follow:not([hidden])').waitFor({ timeout: 15000 });
+        assert.equal(await dialog.locator('.person-bio').innerText(), chosen.person.bio, '한마디가 자동 소개 줄 자리에 보인다');
+        assert.equal(await dialog.locator('.person-intro').count(), 1, '자동 소개 줄은 함께 보이지 않는다');
+        const card = dialog.locator('.person-rep-card');
+        assert.equal(await card.getAttribute('href'), '#share/' + chosen.trees[2].shareId + '/network', '주인이 고른 트리가 대표 카드');
+        assert.equal(await dialog.locator('.person-rep-label').innerText(), '@bio_keeper 님이 고른 대표 트리');
+        assert.equal(await dialog.locator('.person-rep-title').innerText(), '공개 트리 3');
+        assert.match(await dialog.locator('.person-rep-meta').innerText(), /^순간 5개 · 마지막 (?:2026년 )?11월 3일$/);
+        assert.equal(await dialog.locator('#person-trees-title').textContent(), '다른 공개 트리4');
+        const others = await dialog.locator('.person-tree-link').evaluateAll(nodes => nodes.map(node => node.getAttribute('href').split('/')[1]));
+        assert.deepEqual(others, [0, 1, 3, 4].map(i => chosen.trees[i].shareId), '대표 트리를 뺀 나머지가 원래 차례로');
+        const layout = await dialog.evaluate(node => {
+          const top = selector => node.querySelector(selector).getBoundingClientRect().top;
+          const art = node.querySelector('.person-rep-art').getBoundingClientRect(), text = node.querySelector('.person-rep-text').getBoundingClientRect();
+          const box = node.querySelector('.person-rep-card').getBoundingClientRect();
+          return { order: top('.person-head') < top('.person-rep') && top('.person-rep') < top('.person-trees') && top('.person-trees') < top('.person-moments'),
+            sideBySide: Math.round(art.top) === Math.round(text.top) || art.right <= text.left, stacked: art.bottom <= text.top,
+            artWider: art.width > text.width, cardHeight: Math.round(box.height), cardRight: Math.round(box.right),
+            titleSize: parseFloat(getComputedStyle(node.querySelector('.person-rep-title')).fontSize),
+            bioRight: Math.round(node.querySelector('.person-bio').getBoundingClientRect().right), names: Math.round(node.querySelector('.person-names').getBoundingClientRect().right) };
+        });
+        assert.equal(layout.order, true, width + ' 머리 → 대표 트리 → 다른 공개 트리 → 최근 순간');
+        if (width < 500) assert.deepEqual([layout.stacked, layout.titleSize], [true, 18], width + ' 휴대폰: 그림 위·글 아래, 제목 18px');
+        else assert.deepEqual([layout.sideBySide, layout.artWider, layout.titleSize], [true, true, 22], width + ' 1440: 그림 5 : 글 4, 제목 22px');
+        assert.ok(layout.cardHeight >= 44 && layout.cardRight <= width, '대표 카드 누름 44px 이상·화면 안');
+        assert.ok(layout.bioRight <= layout.names + 1, '긴 한마디도 이름 칸 밖으로 넘치지 않는다');
+        const metrics = await pageMetrics(page);
+        assert.deepEqual([metrics.docOverflow, metrics.dialogOverflow, metrics.small, metrics.outside, metrics.tinyText, metrics.badText], [0, 0, [], [], [], false], `${width} ${theme}`);
+        if (shots) await page.screenshot({ path: `${shots}/person-${width}-${theme}.png`, fullPage: true });
+        // 트리가 한 그루면 대표 카드만 있고 '다른 공개 트리' 칸은 없다. 한마디가 없으면 자동 소개 줄.
+        await page.evaluate(() => { location.hash = '#u/one_tree'; });
+        await dialog.locator('#person-title').getByText('@one_tree', { exact: true }).waitFor({ timeout: 10000 });
+        assert.deepEqual([await dialog.locator('.person-rep-card').count(), await dialog.locator('.person-trees').count(), await dialog.locator('.person-bio').count()], [1, 0, 0]);
+        assert.equal(await dialog.locator('.person-intro').innerText(), '좋아하는 대상의 무대를 모읍니다.');
+        // 고른 대표가 이 페이지에 없으면(비공개로 바뀌는 등) 자동 대표로 돌아간다.
+        await page.evaluate(() => { location.hash = '#u/gone_pick'; });
+        await dialog.locator('#person-title').getByText('@gone_pick', { exact: true }).waitFor({ timeout: 10000 });
+        assert.equal(await dialog.locator('.person-rep-card').getAttribute('href'), '#share/' + gone.trees[0].shareId + '/book');
+        assert.equal(await dialog.locator('.person-rep-label').innerText(), '최근에 순간을 담은 트리');
+        assert.equal(await dialog.locator('.person-tree-link').count(), 2);
       } finally { await ctx.close(); }
     }
   } finally {
