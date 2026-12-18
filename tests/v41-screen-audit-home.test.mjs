@@ -476,13 +476,23 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
 // #2739: 좁은 첫 화면에서 안내 띠를 닫아도 정렬 변환이 애니메이션되지 않고, 기존 dim 효과는 유지된다.
 test('첫 화면 좁은 배치 전환과 dim 효과', {skip: REQUIRE ? false : skip, timeout: 90000}, async () => {
   if (skip) assert.fail(skip);
-  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const { openShellState, fixtureTree } = await import('./helpers/shell-states.mjs');
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({headless: true});
   let ctx;
   try {
-    const opened = await openShellState(browser, origin, {kind: 'member', screen: 'home', width: 390, height: 844, theme: 'night', returning: true});
+    // #2739 후속: 기억일 카드는 '한 달 전 오늘' 순간이 있어야 떠서, 고정 날짜 픽스처(11-15~18)는 그 창이 지나면
+    // 좁은 배치가 꺼진다. 오늘(화면 시간대)의 한 달 전 날짜로 순간 하나를 옮겨 날짜와 무관하게 기억일이 뜨게 한다.
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric', day: 'numeric'})
+      .formatToParts(new Date()).filter(part => part.type !== 'literal').map(part => [part.type, Number(part.value)]));
+    const prevYear = parts.month === 1 ? parts.year - 1 : parts.year;
+    const prevMonth = parts.month === 1 ? 12 : parts.month - 1;
+    const prevMonthDays = new Date(Date.UTC(prevYear, prevMonth, 0)).getUTCDate();
+    const oneMonthAgo = `${prevYear}-${String(prevMonth).padStart(2, '0')}-${String(Math.min(parts.day, prevMonthDays)).padStart(2, '0')}`;
+    const tree = fixtureTree();
+    tree.moments = tree.moments.map((moment, index) => index === 1 ? {...moment, date: oneMonthAgo} : moment);
+    const opened = await openShellState(browser, origin, {kind: 'member', screen: 'home', width: 390, height: 844, theme: 'night', returning: true, tree});
     ctx = opened.ctx;
     const page = opened.page;
     await page.emulateMedia({reducedMotion: 'no-preference'});
