@@ -1,6 +1,10 @@
 (function () {
   const board = (window.LT58Board = window.LT58Board || {});
   const selection = (board.selection = board.selection || {});
+  const emotionText = value => {
+    const text = String(value ?? '').trim();
+    return text ? (window.LT41_I18N?.t(text) ?? text) : '';
+  };
 
   // #1865: a public board also shows the quiet count line in the card detail panel.
   function mountDetailAppeal(id) {
@@ -42,7 +46,7 @@
             : _src[0]
           : m.source;
       $('#dBasic').innerHTML =
-        `${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="' + (window.LT41_I18N?.t('board.firstMoment') ?? '첫 순간') + '">●</span>' : ''}<br><b>${esc(m.emotion)}</b> · ${esc(_srcText)}${m.memo && !connections.some(c => c.a === id && c.why === m.memo) ? `<br><br>${esc(m.memo)}` : ''}`;
+        `${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="' + (window.LT41_I18N?.t('board.firstMoment') ?? '첫 순간') + '">●</span>' : ''}<br><b>${esc(emotionText(m.emotion))}</b> · ${esc(_srcText)}${m.memo && !connections.some(c => c.a === id && c.why === m.memo) ? `<br><br>${esc(m.memo)}` : ''}`;
       let outs = connections.filter(c => c.kind === 'parent' && c.a === id),
         ins = connections.filter(c => c.kind === 'parent' && c.b === id);
       // #553 뒤: '다음 순간'·'이전 순간'을 목차 글씨가 아니라 누르는 단추로 내놓는다(키보드 Tab·Enter도).
@@ -126,7 +130,7 @@
       }
       const _treeName = document.getElementById('treeTitleText')?.textContent || '';
       $('#dBasic').innerHTML =
-        `<b>${esc(m.emotion)}</b> · ${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="' + (window.LT41_I18N?.t('board.firstMoment') ?? '첫 순간') + '">●</span>' : ''}${_treeName ? ` · ${esc(_treeName)}` : ''}`;
+        `<b>${esc(emotionText(m.emotion))}</b> · ${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="' + (window.LT41_I18N?.t('board.firstMoment') ?? '첫 순간') + '">●</span>' : ''}${_treeName ? ` · ${esc(_treeName)}` : ''}`;
       let outs = connections.filter(c => c.kind === 'parent' && c.a === id),
         ins = connections.filter(c => c.kind === 'parent' && c.b === id);
       // #583 규칙 한 벌: 다음 3개 + '나머지 N개 보기', 다음이 없으면 이전. board.js open()과 같은 규칙이다.
@@ -203,7 +207,7 @@
     const url = originalUrl(m) || m.url || '';
     const sequence = { items: ids.map(id => ({id})), index, open: next => openViewer(next, ids) };
     LTMedia.openLightbox(url, titleMain(m) || (window.LT41_I18N?.t('board.momentFallback') ?? '순간'), LTMedia.verticalVideo(url, m.mediaMetadata), {
-      head: LTLabels.type(m.originalType || m.type), emotion: m.emotion, date: m.date,
+      head: LTLabels.type(m.originalType || m.type), emotion: emotionText(m.emotion), date: m.date,
       source: m.source || '', url: originalUrl(m) || '', keywords: m.keywords || [], memo: m.memo || '', sequence, startSeconds: m.startSeconds, endSeconds: m.endSeconds,
       thumbnail: m.mediaMetadata?.thumbnail || m.mediaMetadata?.thumbnailUrl || ''
     });

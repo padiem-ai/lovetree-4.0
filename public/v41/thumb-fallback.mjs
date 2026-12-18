@@ -6,6 +6,7 @@ import { MSG, postViewMessage } from './frame-messages.mjs';
 import { userTitleText, formatDisplayDate } from './book-usability.mjs';
 import { YOUTUBE_HOSTS, YTIMG_HOST, youtubeIdFrom, safeYoutubeThumb, youtubeStageThumbUrl, isVerticalMoment } from './youtube-id.mjs';
 import { safeTiktokThumbnail, safeVimeoThumbnail } from './public-thumbnail.mjs';
+import { t } from './i18n/index.mjs';
 
 // 유튜브 영상 id 판정은 한 벌(public/v41/youtube-id.mjs)을 쓴다 — 예전 복사본은 지웠다.
 // 예전에 여기 있던 이름 그대로 다시 내보낸다(쓰던 곳의 주소가 바뀌지 않게).
@@ -21,6 +22,7 @@ const PRIVATE_PHOTO_PATH = /^\/api\/media\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-
 const EMOTION_TONES = { 설렘: 1, 그리움: 2, 위로: 3, 벅참: 4, 고마움: 5, 즐거움: 6 };
 
 const trimText = (value) => (typeof value === 'string' ? value.trim() : '');
+const emotionDisplay = (value) => { const text = trimText(value); return text ? t(text) : ''; };
 // A-15: 글자 막기 정본(html-escape.mjs) 한 벌 — 쓰던 이름은 그대로 다시 내보낸다.
 import { escapeHtml } from './html-escape.mjs';
 export { escapeHtml };
@@ -410,8 +412,9 @@ export function fallbackCardData(moment, { writable = false, videoUnavailable = 
   const mine = userTitleText(moment);
   const video = trimText(moment?.mediaMetadata?.title);
   const channel = trimText(moment?.mediaMetadata?.channel || moment?.mediaMetadata?.authorName);
-  const emotion = trimText(moment?.emotion) || '설렘';
-  const tone = emotionToneOf(emotion);
+  const rawEmotion = trimText(moment?.emotion) || '설렘';
+  const tone = emotionToneOf(rawEmotion);
+  const emotion = emotionDisplay(rawEmotion);
   const date = formatDisplayDate(moment?.date || moment?.createdAt || '', dateStyle);
   const url = trimText(moment?.url) || trimText(moment?.externalUrl);
   const rawSource = trimText(moment?.domain) || trimText(moment?.source);

@@ -59,7 +59,7 @@ export function createTreePaths(ctx) {
     $('treePathSubmit').textContent = t('tree.path.save');
     $('treePathCancel').textContent = t('tree.path.cancel');
     const select = $('treePathEmotion');
-    select.replaceChildren(Object.assign(el('option', '', t('tree.path.emotionNone')), { value: '' }), ...EMOTIONS.map((emotion) => Object.assign(el('option', '', emotion), { value: emotion })));
+    select.replaceChildren(Object.assign(el('option', '', t('tree.path.emotionNone')), { value: '' }), ...EMOTIONS.map((emotion) => Object.assign(el('option', '', t(emotion)), { value: emotion })));
     $('treePlayClose').setAttribute('aria-label', t('tree.play.close'));
     $('treePlayPrev').textContent = t('tree.play.prev');
     $('treePlayNext').textContent = t('tree.play.next');
@@ -126,7 +126,7 @@ export function createTreePaths(ctx) {
       $('treePathTitle').textContent = pinned.title || (pinned.pathId ? t('tree.path.untitledPinned') : t('tree.path.transient'));
       // 알약이 이름을 보여 주면 아래 제목 줄은 빼서 같은 말이 두 번 나오지 않게 한다.
       $('treePathTitle').hidden = !!pinned.pathId && list.some((path) => path.id === pinned.pathId);
-      $('treePathMeta').textContent = [t('tree.path.count', { count: pinned.momentIds.length }), pinned.emotion].filter(Boolean).join(' · ');
+      $('treePathMeta').textContent = [t('tree.path.count', { count: pinned.momentIds.length }), pinned.emotion ? t(pinned.emotion) : ''].filter(Boolean).join(' · ');
       const reflection = $('treePathReflection');
       reflection.textContent = pinned.reflection || '';
       reflection.hidden = !pinned.reflection;

@@ -879,6 +879,70 @@ test('#2809 영어 자세한 추가·방문 지도 상세 감정 (1280·390)', {
   assert.deepEqual(failures, [], '영어 자세한 추가·방문 지도에 남은 한글:\n' + failures.join('\n'));
 });
 
+test('#2874 ?lang=en 보드 카드 메타와 트리 카드 읽어 주는 이름이 감정 이름을 영어로 보여 준다 (390·1280)', { skip, timeout: 240000 }, async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const koreanEmotions = ['설렘', '즐거움', '그리움'];
+  const koreanTree = () => {
+    const item = tree();
+    item.moments.forEach((moment, index) => { moment.emotion = koreanEmotions[index % koreanEmotions.length]; });
+    return item;
+  };
+  const failures = [];
+  try {
+    for (const width of [390, 1280]) {
+      // 보드: 카드 아래 감정 이름은 사전의 영어 이름으로 보이되 저장 값은 한국어 그대로다.
+      {
+        const ws = workspace([koreanTree()]);
+        const { ctx, page } = await open(browser, base, '#my/board', { width, ws });
+        try {
+          await page.waitForFunction(() => {
+            const frame = [...document.querySelectorAll('iframe')].find(f => { try { return /track58-pinboard/.test(f.contentWindow.location.pathname); } catch { return false; } });
+            return !!frame && frame.contentDocument.querySelectorAll('.card .cardMeta').length >= 3;
+          }, null, { timeout: 30000 });
+          const frame = page.frames().find(f => f.url().includes('track58-pinboard'));
+          assert.ok(frame, width + ' 보드 프레임');
+          const metas = await frame.evaluate(() => [...document.querySelectorAll('.card .cardMeta')].map(el => el.textContent.trim()));
+          assert.ok(metas.length >= 3, width + ' 보드 카드 메타 수: ' + metas.length);
+          for (const meta of metas) {
+            if (HANGUL.test(meta)) failures.push(`${width} 보드 카드 메타 한글: ${meta}`);
+          }
+          for (const expected of ['Excitement', 'Joy', 'Longing']) {
+            if (!metas.some(meta => meta.includes(expected))) failures.push(`${width} 보드 카드 메타 ${expected} 없음: ${JSON.stringify(metas)}`);
+          }
+          assert.deepEqual(ws.state.trees[0].moments.map(m => m.emotion), koreanEmotions, width + ' 저장 값은 한국어 감정 그대로');
+        } finally { await ctx.close(); }
+      }
+      // 트리: 순간 카드의 읽어 주는 이름(aria-label)과 미리보기·상세의 감정도 영어다.
+      {
+        const ws = workspace([koreanTree()]);
+        const { ctx, page } = await open(browser, base, '#my/tree', { width, ws });
+        try {
+          await page.waitForFunction(() => {
+            const frame = [...document.querySelectorAll('iframe')].find(f => { try { return /track61-tree/.test(f.contentWindow.location.pathname); } catch { return false; } });
+            return !!frame && frame.contentDocument.querySelectorAll('[data-kind="moment"][aria-label]').length >= 3;
+          }, null, { timeout: 30000 });
+          const frame = page.frames().find(f => f.url().includes('track61-tree'));
+          assert.ok(frame, width + ' 트리 프레임');
+          const labels = await frame.evaluate(() => [...document.querySelectorAll('[data-kind="moment"][aria-label]')].map(el => el.getAttribute('aria-label') || ''));
+          for (const label of labels) {
+            if (HANGUL.test(label)) failures.push(`${width} 트리 카드 읽기 이름 한글: ${label}`);
+          }
+          const joined = labels.join('\n');
+          for (const expected of ['Excitement', 'Joy', 'Longing']) {
+            if (!joined.includes(expected)) failures.push(`${width} 트리 카드 읽기 이름 ${expected} 없음: ${JSON.stringify(labels)}`);
+          }
+        } finally { await ctx.close(); }
+      }
+    }
+  } finally {
+    await browser?.close().catch(() => {});
+    await new Promise(resolve => server.close(resolve));
+  }
+  assert.deepEqual(failures, [], '영어 감정 이름 표시 실패:\n' + failures.join('\n'));
+});
+
 test('#790 탭 제목: 주요 화면이 ?lang= 화면 언어를 따르고 영어 제목에 한글이 없다 (ko·en)', { skip, timeout: 300000 }, async () => {
   const { openShellState, openHeaderSettings, SHARE_ID } = await import('./helpers/shell-states.mjs');
   const server = await serve();
