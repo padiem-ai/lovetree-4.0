@@ -331,7 +331,7 @@ export function createSharePanel(deps) {
     $('share-preview-moments').replaceChildren();
     for (const moment of answer.preview.tree.moments) {
       const li = document.createElement('li');
-      li.textContent = `${moment.title} · ${moment.emotion} · ${formatDisplayDate(moment.date, getDateStyle())}`;
+      li.textContent = `${moment.title} · ${moment.emotion ? t(moment.emotion) : ''} · ${formatDisplayDate(moment.date, getDateStyle())}`;
       $('share-preview-moments').append(li);
     }
     $('share-preview-result').hidden = false;

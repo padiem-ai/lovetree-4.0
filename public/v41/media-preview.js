@@ -569,7 +569,7 @@ function paintSequenceDetails(overlay,m,details){
  kicker.hidden=false;kicker.textContent=(sequence.index+1)+' / '+sequence.items.length;kicker.setAttribute('aria-live','polite');
  const line=document.createElement('div');line.className='lt-lightbox-summary';
  const mood=document.createElement('span');mood.className='lt-lightbox-mood';
- if(details.emotion){const dot=document.createElement('span');dot.className='lt-lightbox-emotion-dot';dot.setAttribute('aria-hidden','true');mood.append(dot,document.createTextNode(details.emotion));}
+ if(details.emotion){const dot=document.createElement('span');dot.className='lt-lightbox-emotion-dot';dot.setAttribute('aria-hidden','true');mood.append(dot,document.createTextNode(mt(details.emotion,details.emotion)));}
  const date=document.createElement('time');date.textContent=details.date||'';
  line.append(title,mood,date);
  const source=document.createElement('div');source.className='lt-lightbox-source';

@@ -10,6 +10,7 @@ import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
 import {readTitleDisplay,normalizeTitleDisplay} from '/v41/book-usability.mjs';
 import {displayMoment} from '/v41/moment-display.mjs';
 import { registerView, createView, frameContext } from '../view-registry.mjs';
+const emotionText = value => { const text = String(value ?? '').trim(); return text ? t(text) : ''; };
 
 // #1375 1단계: 여기부터 mountTreeDefault 끝까지가 트리 화면의 기본 보기(나무)다 — 지금 화면 그대로.
 // 파일 끝에서 공용 한 곳(view-registry)에 등록하고 골라 붙인다. 다른 보기는 ctx(순간·트리 데이터와 공용 동작)만 받는다(docs/view-contract.md).
@@ -209,7 +210,7 @@ function makeCard(c) {
     cap.append(meta, el('span', 'ts-title', titleMain(m)));
     node.append(cap);
     // #1762: 보이는 제목이 잘려도 화면 읽기 이름은 전체 제목을 말한다.
-    node.setAttribute('aria-label', `${c.root ? t('tree.firstMoment') : t('tree.fromRoot', {n: c.depth + 1})} · ${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`);
+    node.setAttribute('aria-label', `${c.root ? t('tree.firstMoment') : t('tree.fromRoot', {n: c.depth + 1})} · ${dateText(m)} · ${emotionText(m.emotion)} · ${fullTitle(m)}`);
     // '첫 순간' 알약은 카드 테두리 바깥 위쪽에 둬서 카드 글을 덮지 않는다.
     if (c.root) node.append(el('span', 'ts-first', t('tree.firstMoment')));
   } else if (c.kind === 'bundle') {
@@ -462,7 +463,7 @@ function fillPeek(m) {
     parts.push(box);
   }
   parts.push(el('strong', 'ts-peek-title', titleMain(m)));
-  parts.push(el('span', 'ts-peek-meta', [dateText(m), m.emotion].filter(Boolean).join(' · ')));
+  parts.push(el('span', 'ts-peek-meta', [dateText(m), emotionText(m.emotion)].filter(Boolean).join(' · ')));
   const memo = String(m.memo || '').split('\n').map((s) => s.trim()).find(Boolean);
   if (memo) parts.push(el('span', 'ts-peek-memo', memo));
   peekCard.replaceChildren(...parts);
@@ -996,7 +997,7 @@ function renderDetailText(moment) {
   title.title = title.textContent;
   const note = $('treeDetailNote');
   const shown = displayFor(moment);
-  $('treeDetailMeta').textContent = [shown.date, moment.emotion].filter(Boolean).join(' · ');
+  $('treeDetailMeta').textContent = [shown.date, emotionText(moment.emotion)].filter(Boolean).join(' · ');
   const memo = $('treeDetailMemo');
   memo.textContent = String(moment.memo || '');
   memo.hidden = !memo.textContent;

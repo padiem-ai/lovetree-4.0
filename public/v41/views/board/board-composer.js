@@ -1,6 +1,10 @@
 (function () {
   const board = (window.LT58Board = window.LT58Board || {});
   const composer = (board.composer = board.composer || {});
+  const emotionText = value => {
+    const text = String(value ?? '').trim();
+    return text ? (window.LT41_I18N?.t(text) ?? text) : '';
+  };
 
   // #2022: 파일 올리기를 막는 동안에는 로컬 파일을 고르는 유형(사진·영상) 자리에 링크 칸을 둔다.
   const uploadsOn = () => window.LT41_UPLOADS_ENABLED === true;
@@ -22,7 +26,7 @@
   }
 
   function styleFieldsHTML(prefix, m = {}) {
-    return `<div class="extraFields"><select class="field selectField" id="${prefix}Emotion" aria-label="${window.LT41_I18N?.t('board.emotionPickAria') ?? '감정 고르기'}">${LT_EMOTIONS.map(x => `<option ${x === (m.emotion || '설렘') ? 'selected' : ''}>${x}</option>`).join('')}</select><input class="field" id="${prefix}Source" placeholder="source label" value="${esc(m.source || '내 보관함')}" aria-label="${window.LT41_I18N?.t('board.sourceAria') ?? '출처'}"><select class="field selectField" id="${prefix}PinStyle" aria-label="${window.LT41_I18N?.t('board.pinStyleAria') ?? '핀 모양 고르기'}">${LT_PIN_STYLES.map(x => `<option ${x === (m.pinStyle || defaultPinStyle) ? 'selected' : ''}>${x}</option>`).join('')}</select><select class="field selectField" id="${prefix}CardStyle" aria-label="${window.LT41_I18N?.t('board.cardStyleAria') ?? '카드 모양 고르기'}">${LT_CARD_STYLES.map(x => `<option ${x === (m.cardStyle || defaultCardStyle) ? 'selected' : ''}>${x}</option>`).join('')}</select></div>${keywordPickerHTML(prefix, m.keywords || [])}`;
+    return `<div class="extraFields"><select class="field selectField" id="${prefix}Emotion" aria-label="${window.LT41_I18N?.t('board.emotionPickAria') ?? '감정 고르기'}">${LT_EMOTIONS.map(x => `<option value="${esc(x)}" ${x === (m.emotion || '설렘') ? 'selected' : ''}>${esc(emotionText(x))}</option>`).join('')}</select><input class="field" id="${prefix}Source" placeholder="source label" value="${esc(m.source || '내 보관함')}" aria-label="${window.LT41_I18N?.t('board.sourceAria') ?? '출처'}"><select class="field selectField" id="${prefix}PinStyle" aria-label="${window.LT41_I18N?.t('board.pinStyleAria') ?? '핀 모양 고르기'}">${LT_PIN_STYLES.map(x => `<option ${x === (m.pinStyle || defaultPinStyle) ? 'selected' : ''}>${x}</option>`).join('')}</select><select class="field selectField" id="${prefix}CardStyle" aria-label="${window.LT41_I18N?.t('board.cardStyleAria') ?? '카드 모양 고르기'}">${LT_CARD_STYLES.map(x => `<option ${x === (m.cardStyle || defaultCardStyle) ? 'selected' : ''}>${x}</option>`).join('')}</select></div>${keywordPickerHTML(prefix, m.keywords || [])}`;
   }
 
   function selectedKeywords(prefix) {
@@ -54,7 +58,7 @@
           ? `<div class="previewMedia"><video src="${asset}" muted playsinline controls></video></div>`
           : `<div class="previewMedia"><img src="${asset}" alt="${window.LT41_I18N?.t('board.newMomentPreviewAlt') ?? '새 순간 그림 미리보기'}" data-fallback="${ASSET.link}" ${thumbRetryAttrs({ url: $('#urlField')?.value || '', type })}></div>`;
     $('#composerPreview').innerHTML =
-      `<div class="previewCard"><span class="previewPin"></span>${media}<div class="previewTypeRow">${esc(type.toUpperCase())} · ${esc(emotion)}</div><h3 class="previewTitle">${esc(title)}</h3><div class="previewMemo">${esc(memo)}</div></div>`;
+      `<div class="previewCard"><span class="previewPin"></span>${media}<div class="previewTypeRow">${esc(type.toUpperCase())} · ${esc(emotionText(emotion))}</div><h3 class="previewTitle">${esc(title)}</h3><div class="previewMemo">${esc(memo)}</div></div>`;
   }
 
   function formExtended(type) {
@@ -105,7 +109,7 @@
     else if (type === 'video' && addVideoSource() === 'youtube') media = `<div class="previewMedia">${ytMediaHTML($('#videoUrlField')?.value || '')}</div>`;
     else if (type === 'video' && $('#mediaFile')?.files?.[0]) { let u = URL.createObjectURL($('#mediaFile').files[0]); media = `<div class="previewMedia"><video src="${u}" muted playsinline controls></video></div>`; }
     else { let file = $('#mediaFile')?.files?.[0], asset = file ? URL.createObjectURL(file) : (type === 'link' ? ASSET.link : type === 'video' ? ASSET.first : ASSET.glance); media = `<div class="previewMedia"><img src="${asset}" alt="${window.LT41_I18N?.t('board.newMomentPreviewAlt') ?? '새 순간 그림 미리보기'}" data-fallback="${ASSET.link}" onerror="this.onerror=null;this.src=this.dataset.fallback"></div>`; }
-    $('#composerPreview').innerHTML = `<div class="previewCard"><span class="previewPin"></span>${media}<div class="previewTypeRow">${esc(type.toUpperCase())} · ${esc(emotion)}${type === 'video' ? ' · ' + (addVideoSource() === 'youtube' ? 'YOUTUBE' : 'LOCAL') : ''}</div><h3 class="previewTitle">${esc(title)}</h3><div class="previewMemo">${esc(memo)}</div></div>`;
+    $('#composerPreview').innerHTML = `<div class="previewCard"><span class="previewPin"></span>${media}<div class="previewTypeRow">${esc(type.toUpperCase())} · ${esc(emotionText(emotion))}${type === 'video' ? ' · ' + (addVideoSource() === 'youtube' ? 'YOUTUBE' : 'LOCAL') : ''}</div><h3 class="previewTitle">${esc(title)}</h3><div class="previewMemo">${esc(memo)}</div></div>`;
   }
 
   function formFor(type) {

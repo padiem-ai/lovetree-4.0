@@ -1595,3 +1595,80 @@ test('#2347 내 트리 보드 상세 댓글 칩으로 순간 댓글·답글 창�
     await browser.close();
   }
 });
+
+test('#2875 방문 화면 새로고침 뒤 내 공감이 유지되고 한 번 누르면 취소된다 (1280·390)', WORLD_TEST, async () => {
+  const { startVisitWorld } = await import('./helpers/visit-world-1929.mjs');
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1280, 800], [390, 844]]) {
+      const label = `${width}×${height}`;
+      const world = await startVisitWorld();
+      try {
+        const { ctx, page, errors } = await worldPage(browser, world, { who: 'visitor', width, height });
+        try {
+          // 이 시험 서버의 로그인은 lt_fake 쿠키 하나로 하고, 공개 방문 읽기 처리기는 자격 증명 머리말이 있을 때만
+          // 방문자 id를 읽는다. 실제 로그인 쿠키·머리말과 같은 길을 타도록 증명 머리말을 함께 보낸다.
+          await ctx.setExtraHTTPHeaders({ authorization: 'Bearer fixture-2875' });
+          const openVisit = async () => {
+            await page.goto(world.origin + '/v41/?lang=en#visit/' + world.shareId + '/book', { waitUntil: 'domcontentloaded' });
+            await waitBook(page);
+            await visitWindowReady(page);
+            await page.waitForFunction(() => window.LT41?.visitReadOnly === true && !!document.getElementById('lt-visitor-heart'), null, { timeout: 25000 });
+          };
+          const readChip = () => page.evaluate(() => {
+            const chip = document.getElementById('lt-visitor-heart');
+            const stats = window.LT41?.visitStats || window.LT41_VISIT_STATS || {};
+            return {
+              pressed: chip?.getAttribute('aria-pressed') || '',
+              text: (chip?.textContent || '').trim(),
+              aria: chip?.getAttribute('aria-label') || '',
+              hearts: stats.hearts,
+              hearted: stats.hearted,
+              mine: Array.isArray(stats.mine) ? stats.mine : []
+            };
+          });
+          await openVisit();
+          let chip = await readChip();
+          assert.equal(chip.pressed, 'false', label + ' 처음에는 내 공감이 꺼져 있다');
+          assert.equal(chip.hearted, false, label + ' 처음 응답 hearted false');
+          await page.click('#lt-visitor-heart');
+          await page.waitForFunction(() => {
+            const c = document.getElementById('lt-visitor-heart');
+            const s = window.LT41?.visitStats || window.LT41_VISIT_STATS || {};
+            return c?.getAttribute('aria-pressed') === 'true' && s.hearted === true && s.hearts === 1;
+          }, null, { timeout: 15000 });
+          chip = await readChip();
+          assert.equal(chip.hearted, true, label + ' 누른 뒤 서버 응답 hearted');
+          assert.ok(chip.mine.includes('heart'), label + ' 누른 뒤 서버 응답 mine');
+          // 새로고침: 서버에 남은 내 공감을 방문 응답이 그대로 읽어 칩이 켜져 있어야 한다.
+          await page.reload({ waitUntil: 'domcontentloaded' });
+          await waitBook(page);
+          await visitWindowReady(page);
+          await page.waitForFunction(() => {
+            const c = document.getElementById('lt-visitor-heart');
+            const s = window.LT41?.visitStats || window.LT41_VISIT_STATS || {};
+            return window.LT41?.visitReadOnly === true && !!c && s.hearted === true && c.getAttribute('aria-pressed') === 'true';
+          }, null, { timeout: 25000 });
+          chip = await readChip();
+          assert.equal(chip.hearted, true, label + ' 새로고침 뒤 visit 응답 hearted');
+          assert.ok(chip.mine.includes('heart'), label + ' 새로고침 뒤 visit 응답 mine');
+          assert.equal(chip.hearts, 1, label + ' 새로고침 뒤 공감 수');
+          assert.equal(chip.pressed, 'true', label + ' 새로고침 뒤 칩 눌림 상태');
+          assert.match(chip.text, /^♥ 1$/u, label + ' 새로고침 뒤 칩 글자');
+          assert.match(chip.aria, /You reacted/, label + ' 새로고침 뒤 칩 읽기 이름');
+          // 한 번 누르면 바로 취소되고(다시 '공감'을 보내지 않는다) 서버 공감 수도 0으로 돌아온다.
+          await page.click('#lt-visitor-heart');
+          await page.waitForFunction(() => {
+            const c = document.getElementById('lt-visitor-heart');
+            const s = window.LT41?.visitStats || window.LT41_VISIT_STATS || {};
+            return c?.getAttribute('aria-pressed') === 'false' && s.hearted === false && s.hearts === 0;
+          }, null, { timeout: 15000 });
+          chip = await readChip();
+          assert.equal(chip.hearted, false, label + ' 새로고침 뒤 한 번 누르면 취소');
+          assert.equal(chip.hearts, 0, label + ' 새로고침 뒤 한 번 누르면 공감 수 0');
+          assert.deepEqual(errors, [], label + ' 화면 스크립트 오류 없음');
+        } finally { await ctx.close(); }
+      } finally { await world.close(); }
+    }
+  } finally { await browser.close(); }
+});

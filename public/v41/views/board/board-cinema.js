@@ -1,6 +1,10 @@
 (function () {
   const board = (window.LT58Board = window.LT58Board || {});
   const feature = (board.cinema = board.cinema || {});
+  const emotionText = value => {
+    const text = String(value ?? '').trim();
+    return text ? (window.LT41_I18N?.t(text) ?? text) : '';
+  };
 
   function headerInitial(on) {
     document.body.classList.toggle('lt-cinema-fade', on);
@@ -26,7 +30,7 @@
     for (let i = fromIndex; i < replayPath.length; i++) {
       let id = replayPath[i],
         m = moments.find(x => x.id === id);
-      focusMoment(id, `${m.emotion} · ${titleMain(m)}`);
+      focusMoment(id, `${emotionText(m.emotion)} · ${titleMain(m)}`);
       await sleep(i === 0 ? 1500 : 1100);
     }
     $('#cinemaCaption').classList.remove('show');
@@ -103,7 +107,7 @@
     label.title = label.textContent;
     if (beat.type === 'moment') {
       cinemaV11.focused = beat.id;
-      focusMoment(beat.id, `${moment.emotion} · ${label.textContent}`);
+      focusMoment(beat.id, `${emotionText(moment.emotion)} · ${label.textContent}`);
     } else if (beat.type === 'connection' || beat.type === 'why') {
       let c = connections.find(x => x.id === beat.cid);
       cinemaV11.focused = c?.a || beat.id;
