@@ -1921,6 +1921,8 @@ export default {
   'assist.more.saved': '{count}개를 담았어요.',
   'assist.more.findHint': '원하는 영상이 없으면 말로 찾기로 직접 찾아보세요.',
   'assist.more.findCta': '말로 찾아볼까요?',
+  // #2912: 첫 화면 한계 안내에 붙이는 트리 고르기 단추
+  'assist.pickTree': '트리 고르기',
   'assist.card.saveAll': '한 번에 저장',
   'assist.card.cancel': '취소',
   'assist.card.nothingChecked': '반영할 제안을 골라 주세요',

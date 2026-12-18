@@ -216,6 +216,78 @@ test('#2902 자유 질문 문맥: 일반 창구와 옛 길 요청 모두 트리�
   assert.deepEqual(legacyCalls[0].body.screen_context, genericContext.screen_context, '옛 길과 새 길이 같은 화면 문맥을 받는다');
 });
 
+test('#2912 첫 화면 문맥: 일반 창구와 옛 길 요청 모두 내 트리 목록(이름·순간 수·공개 여부)을 싣고 비공개 내용은 뺀다', async () => {
+  const publicTree = {
+    id: 'tree-open-000000000001', title: '달빛 트리',
+    moments: [1, 2, 3].map((n) => ({ id: 'open-m' + n, title: '공개 무대 ' + n, emotion: '설렘', keywords: ['가수:에이'] }))
+  };
+  const privateTree = {
+    id: 'tree-secret-000000000001', title: '비밀 정원',
+    moments: [{ id: 'secret-m1', title: '숨긴 순간 제목', emotion: '그리움', keywords: ['비밀:태그'], note: '비밀 메모 원문' }]
+  };
+  const cards = [
+    { type: 'entry', code: 'trees', title: '서재' },
+    { type: 'tree', treeId: publicTree.id, title: publicTree.title, count: 3 },
+    { type: 'tree', treeId: privateTree.id, title: privateTree.title, count: 1 }
+  ];
+  const wire = buildScreen({ screen: 'home', cards }, new Map([[publicTree.id, shareId]]));
+  assert.deepEqual(wire.screen_context.items, [
+    { type: 'entry', id: 'e1', title: '서재', tags: [] },
+    { type: 'tree', id: 't1', title: '달빛 트리', tags: [], count: 3, public: true },
+    { type: 'tree', id: 't2', title: '비밀 정원', tags: [], count: 1, public: false }
+  ]);
+  assert.doesNotMatch(JSON.stringify(wire.screen_context), /숨긴 순간|비밀:태그|비밀 메모/);
+  const body = { question: '내 트리 공개로 되어 있어?', ...wire };
+  const loadTrees = async ({ subjectId }) => subjectId === 'fixture' ? [publicTree, privateTree] : [];
+  const readPublicTree = async (id, viewer) => {
+    if (id !== shareId) return null;
+    return { share: { shareId: id, treeId: publicTree.id, subjectId: viewer }, tree: publicTree };
+  };
+  const expected = [
+    { type: 'entry', id: 'e1', title: '서재', tags: [] },
+    { type: 'tree', id: 't1', title: '달빛 트리', tags: [], count: 3, public: true },
+    { type: 'tree', id: 't2', title: '비밀 정원', tags: [], count: 1, public: false }
+  ];
+
+  const genericCalls = [];
+  const generic = await callHandler(
+    genericWindow({ pieces: ['{"text":"두 트리 모두 공개로 되어 있어요.","proposals":{},"next_action":null}'], calls: genericCalls }),
+    body, { readPublicTree, loadTrees }
+  );
+  assert.equal(generic.response.status, 200);
+  const genericContext = JSON.parse(genericCalls[0].body.messages[0].content).screen_context;
+  assert.deepEqual(genericContext.items, expected, '일반 창구 문맥: 이름·순간 수·공개 여부');
+  assert.doesNotMatch(JSON.stringify(genericCalls[0].body), /숨긴 순간|비밀:태그|비밀 메모|secret-m1/);
+  assert.match(genericCalls[0].body.system, /트리를 열면 더 자세히 볼 수 있어요/);
+  assert.match(genericCalls[0].body.system, /첫 화면에서 확인할 수 없는 내용은 한두 줄/);
+  assert.doesNotMatch(genericCalls[0].body.system, /비공개 트리/);
+
+  const legacyCalls = [];
+  const legacy = await callHandler(async (url, init) => {
+    legacyCalls.push({ url: String(url), body: JSON.parse(init.body) });
+    return new Response('event: delta\ndata: {"delta":"옛 길 답"}\n\nevent: complete\ndata: {"status":"ok"}\n\n',
+      { headers: { 'content-type': 'text/event-stream' } });
+  }, body, { readPublicTree, loadTrees, askGenericEnabled: false });
+  assert.equal(legacy.response.status, 200);
+  assert.equal(legacyCalls[0].url, B14_URL);
+  assert.equal(legacyCalls[0].body.profile, 'lovetree.assist');
+  assert.deepEqual(legacyCalls[0].body.screen_context.items, expected, '옛 길 문맥도 같은 트리 목록');
+  assert.doesNotMatch(JSON.stringify(legacyCalls[0].body), /숨긴 순간|비밀:태그|비밀 메모|secret-m1/);
+
+  // 공개 여부는 클라이언트 주장이 아니라 서버의 현재 공개 사본으로 다시 정한다.
+  const stale = buildScreen({ screen: 'home', cards: [{ type: 'tree', treeId: publicTree.id, title: publicTree.title, count: 3 }] });
+  assert.equal(stale.screen_context.items[0].public, false, '공개 목록을 모르면 일단 공개 아님으로 표시');
+  const correctedCalls = [];
+  await callHandler(
+    genericWindow({ pieces: ['{"text":"공개예요.","proposals":{},"next_action":null}'], calls: correctedCalls }),
+    { question: '공개야?', ...stale },
+    { readPublicTree: async (id, viewer) => id === publicTree.id ? { share: { treeId: publicTree.id, subjectId: viewer }, tree: publicTree } : null, loadTrees }
+  );
+  const corrected = JSON.parse(correctedCalls[0].body.messages[0].content).screen_context;
+  assert.equal(corrected.items[0].public, true, '서버가 현재 공개 상태를 확인해 정확히 고친다');
+});
+
+
 test('#2861 일반 창구 스트리밍: 대기 말풍선에 창구가 끝나기 전에 받은 조각까지 보인다', async (t) => {
   const gates = [gate(), gate()];
   const calls = [];

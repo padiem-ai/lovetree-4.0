@@ -679,8 +679,10 @@ export function createAiAssistHandler({
       }
       const withTier = userTier && userTierSupport.shouldSend();
       if (withTier) payload[B14_USER_TIER_FIELD] = userTier;
+      const ownTreeLoader = typeof loadTrees === 'function'
+        ? () => loadTrees({ productId, subjectId: principal.subjectId }) : null;
       const addProof = withScreen
-        ? await prepareScreenAsk(payload, body, principal.subjectId, readPublicTree, userHashSecret, toolExecutionEnabled === true)
+        ? await prepareScreenAsk(payload, body, principal.subjectId, readPublicTree, userHashSecret, toolExecutionEnabled === true, ownTreeLoader)
         : null;
       if (ask && askGenericEndpoint) {
         const settled = await runWithGenericFallback({

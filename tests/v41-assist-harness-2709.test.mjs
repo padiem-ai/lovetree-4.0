@@ -337,3 +337,17 @@ test('#2902 트리 화면 문맥: 접힌 가지까지 공개 순간 수·제목�
   assert.ok(JSON.stringify(wire).includes('가수:에이') && JSON.stringify(wire).includes('실제 영상 제목'));
   assert.ok(!JSON.stringify(wire).includes('무대 12'));
 });
+
+test('#2912 첫 화면 내 트리 목록 카드: 이름·순간 수만 고르고 비공개 순간 제목·메모·태그는 넘기지 않는다', async () => {
+  const { homeTreeCards } = await import('../public/v41/assist/screen-reader.mjs');
+  const ctx = { owned: true, myTrees: [
+    { id: 'tree-open', title: 'BTS', count: 15, moments: [{ title: '비밀 순간' }], note: '비공개 메모' },
+    { id: 'tree-private', title: '스트레이 키즈 무대', count: 2 }
+  ] };
+  assert.deepEqual(homeTreeCards(ctx), [
+    { type: 'tree', treeId: 'tree-open', title: 'BTS', count: 15 },
+    { type: 'tree', treeId: 'tree-private', title: '스트레이 키즈 무대', count: 2 }
+  ]);
+  assert.doesNotMatch(JSON.stringify(homeTreeCards(ctx)), /비밀 순간|비공개 메모|moments|note/);
+  assert.deepEqual(homeTreeCards({ owned: false, myTrees: ctx.myTrees }), [], '방문 화면에는 내 트리 목록을 싣지 않는다');
+});

@@ -7,6 +7,7 @@ import { createMapLayoutTool } from './map-layout-tool.mjs';
 import { findVideosBySpeech } from '../ai-assist.mjs';
 const PHONE = '(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)';
 const TREE_SUGGEST_FEATURES = Object.freeze([['tree_tidy', 'assist.suggest.tree.tidy'], ['intro', 'assist.suggest.tree.intro'], ['tree_check', 'assist.suggest.tree.check'], ['more_videos', 'assist.suggest.tree.more'], ['tree_review', 'assist.suggest.tree.review']]);
+const isHomeScreen = (current) => current === 'home.html' || current === 'src064-orbit.html';
 
 // #2675: 추천 단추 문장을 입력칸에 그대로 쳐서 보낸 글도 그 기능을 부른다. 앞뒤 공백·끝 마침표/물음표·영어 대소문자만 무시하고, 조금이라도 다르면 맞추지 않는다(추측해서 부르지 않는다).
 export function normalizeSuggestSentence(text) {
@@ -359,12 +360,19 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         if (nextAction.dataset.nextAction === 'find') {
           setFindMode(true);
           if (views.panel?.composer) views.panel.composer.input.focus();
-          else { expandMini(); views.panel?.composer?.input.focus({ preventScroll: true }); }
+          else { expandMini(); views.panel?.composer?.input?.focus({ preventScroll: true }); }
           return;
         }
         const ctx = getContext();
         const treeId = nextAction.dataset.nextScope === 'collected' ? (ctx.inboxTreeId || '') : (ctx.treeId || '');
         void engine.run(nextAction.dataset.nextAction, treeId ? { treeId } : {});
+        return;
+      }
+      // #2912: 첫 화면 답 아래의 트리 고르기 단추 — 첫 화면의 서재(내 트리 고르기) 길을 연다.
+      const pickTree = event.target.closest?.('button[data-pick-tree]');
+      if (pickTree && !pickTree.disabled) {
+        foldSuggest({ keyboard: event.detail === 0 });
+        getContext().openTreePicker?.();
         return;
       }
       const retry = event.target.closest?.('button[data-retry-question]');
@@ -522,6 +530,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       // #2641: 받다 만 글에는 다시 묻기 단추를 붙인다. #2895: 끝내 실패한 요청에는 다시 하기 단추를 붙인다.
       if (message.retryQuestion) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-question': message.retryQuestion, text: t(message.retryLabel || 'assist.question.retry') }));
       if (message.retryFeature) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-feature': message.retryFeature, text: t(message.retryLabel || 'assist.error.retry') }));
+      // #2912: 첫 화면 답에는 트리 고르기 단추를 함께 보인다(첫 화면 한계 안내 뒤 더 자세히 보려면 트리를 연다).
+      if (role === 'assistant' && !superseded && message.kind === 'text' && !message.state && isHomeScreen(getContext().current)) {
+        box.append(h('div', { class: 'lt-assist-quick-row' },
+          h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-pick-tree': '', text: t('assist.pickTree'), disabled: engine.isRunning() || findBusy || mapLayout.busy() })));
+      }
     }
     return box;
   }

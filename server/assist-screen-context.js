@@ -11,6 +11,8 @@ import { ApiError } from './errors.js';
 
 // 한 질문에서 같은 공유를 여러 번 읽지 않는다. 조작한 참조로 무제한 조회도 못 한다.
 const MAX_SHARES = 64;
+const SHARE_ID = /^[\w-]{20,64}$/;
+const HOME_TREE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const localSecret = randomBytes(32);
 async function publicTrees(refs, viewer, read, screen) {
   const usesTree = r => r.type === 'tree' || r.type === 'moment' || (screen === 'map' && r.type === 'section');
@@ -82,9 +84,69 @@ function verifiedCard(ref, claim, trees) {
   return card;
 }
 
-async function reconstruct(body, viewer, read) {
+async function ownTreeMap(loadTrees) {
+  if (typeof loadTrees !== 'function') return null;
+  try {
+    const raw = await loadTrees();
+    const trees = Array.isArray(raw) ? raw : Array.isArray(raw?.state?.trees) ? raw.state.trees : [];
+    return new Map(trees.filter(tree => tree && typeof tree.id === 'string' && HOME_TREE_ID.test(tree.id)).map(tree => [tree.id, tree]));
+  } catch {
+    return null;
+  }
+}
+
+// #2912: 첫 화면 내 트리 목록. 서버가 본인 작업공간과 현재 공개 상태를 대조해 이름·순간 수·공개 여부만 다시 만든다.
+// 공개 트리는 공개 사본에서 공개 순간 수를 세고, 공개가 아니면 본인 작업공간에서 제목과 전체 순간 수만 쓴다(순간 내용·태그는 싣지 않는다).
+async function homeTreeCard(ref, claim, viewer, read, ownMap) {
+  const treeId = ref.treeId;
+  const own = ownMap?.get(treeId) || null;
+  if (ownMap && !own) return null;
+  let shared = null;
+  if (typeof read === 'function') {
+    const key = typeof ref.shareId === 'string' && SHARE_ID.test(ref.shareId) ? ref.shareId : treeId;
+    if (SHARE_ID.test(key)) {
+      try {
+        const result = await read(key, viewer);
+        const tree = result?.tree;
+        if (tree && !privateCard(tree)) {
+          const share = result.share;
+          if ((!share?.subjectId || share.subjectId === viewer) && (!share?.treeId || share.treeId === treeId)) shared = { tree, key };
+        }
+      } catch (error) {
+        if (!(error instanceof ApiError && [403, 404, 410, 422].includes(error.status))) throw error;
+      }
+    }
+  }
+  if (shared) {
+    const rawTitle = String(shared.tree.title || shared.tree.subject || own?.title || own?.subject || claim?.title || '').trim();
+    const title = safeText(displayTreeTitle(rawTitle)) || safeText(rawTitle);
+    if (title) {
+      const count = Array.isArray(shared.tree.moments) ? shared.tree.moments.filter(m => m && !privateCard(m)).length
+        : Array.isArray(own?.moments) ? own.moments.length
+        : Number.isSafeInteger(claim?.count) && claim.count >= 0 ? claim.count : undefined;
+      return { type: 'tree', treeId, ...(SHARE_ID.test(shared.key) ? { shareId: shared.key } : {}), title,
+        ...(count === undefined ? {} : { count }), published: true };
+    }
+  }
+  if (own && !privateCard(own)) {
+    const rawTitle = String(own.title || own.subject || '').trim();
+    const title = safeText(displayTreeTitle(rawTitle)) || safeText(rawTitle);
+    if (!title) return null;
+    const count = Array.isArray(own.moments) ? own.moments.length : (Number.isSafeInteger(own.momentCount) ? own.momentCount : 0);
+    return { type: 'tree', treeId, title, count, published: false };
+  }
+  // 작업공간을 읽을 수 없는 호출자(시험·대체 구현)에서는 화면이 보낸 제목·순간 수만 쓴다. 순간 내용·태그는 받지 않는다.
+  if (ownMap !== null) return null;
+  const title = safeText(claim?.title);
+  if (!title) return null;
+  const count = Number.isSafeInteger(claim?.count) && claim.count >= 0 ? claim.count : undefined;
+  return { type: 'tree', treeId, title, ...(count === undefined ? {} : { count }), published: false };
+}
+
+async function reconstruct(body, viewer, read, loadTrees = null) {
   const raw = body.screen_context, refs = body.screen_refs;
   const isMap = raw?.screen === 'map';
+  const isHome = raw?.screen === 'home';
   const types = isMap ? ['tree', 'section'] : allowedTypes(raw?.screen, raw?.view);
   if (!types || !Array.isArray(raw.items) || raw.items.length > 30 || !Array.isArray(refs)) return;
   const claims = new Map(raw.items.map(item => [item?.id, item]));
@@ -92,25 +154,40 @@ async function reconstruct(body, viewer, read) {
   for (const r of refs) {
     if (!types.includes(r?.type) || typeof r.id !== 'string' || !/^[tesm]\d+$/.test(r.id) || ids.has(r.id)) return;
     const group = isMap && r.type === 'section';
-    if (group && !mapGroup(r.group)) return;
-    if ((group || ['moment', 'tree'].includes(r.type)) && (typeof r.shareId !== 'string' || !/^[\w-]{20,64}$/.test(r.shareId))) return;
-    if (r.type === 'moment' && (typeof r.momentId !== 'string' || !/^[\w-]{1,128}$/.test(r.momentId))) return;
+    if (isHome && r.type === 'tree') {
+      if (typeof r.treeId !== 'string' || !HOME_TREE_ID.test(r.treeId)) return;
+      if (r.shareId !== undefined && (typeof r.shareId !== 'string' || !SHARE_ID.test(r.shareId))) return;
+    } else {
+      if (group && !mapGroup(r.group)) return;
+      if ((group || ['moment', 'tree'].includes(r.type)) && (typeof r.shareId !== 'string' || !SHARE_ID.test(r.shareId))) return;
+      if (r.type === 'moment' && (typeof r.momentId !== 'string' || !/^[\w-]{1,128}$/.test(r.momentId))) return;
+    }
     if (claims.has(r.id) && claims.get(r.id)?.type !== r.type) return;
     ids.add(r.id);
   }
   if (claims.size !== raw.items.length || [...claims.keys()].some(id => !ids.has(id))) return;
-  const trees = await publicTrees(refs, viewer, read, raw.screen);
-  if (!trees) return;
+  const trees = isHome ? null : await publicTrees(refs, viewer, read, raw.screen);
+  if (!isHome && !trees) return;
   const titleOnly = isMap ? restrictMapTrees(trees) : new Set();
+  const homeCards = new Map();
+  if (isHome) {
+    const ownMap = await ownTreeMap(loadTrees);
+    await Promise.all(refs.filter(r => r.type === 'tree').map(async r => {
+      const card = await homeTreeCard(r, claims.get(r.id), viewer, read, ownMap);
+      if (card) homeCards.set(r.id, card);
+    }));
+  }
   const cards = [], aliases = [];
   const seen = new Set(), groups = new Map();
   for (const r of refs) {
     const limited = titleOnly.has(r.shareId);
     if (limited && r.type !== 'tree') continue;
-    const card = isMap && r.type === 'section'
+    let card;
+    if (isHome && r.type === 'tree') card = homeCards.get(r.id) || null;
+    else card = isMap && r.type === 'section'
       ? mapSection(r, claims.get(r.id), trees, groups) : verifiedCard(r, claims.get(r.id), trees);
     if (!card) continue;
-    const identity = JSON.stringify([card.type, card.code, card.shareId, card.momentId, card.group]);
+    const identity = JSON.stringify([card.type, card.code, card.shareId, card.momentId, card.group, card.treeId]);
     if (seen.has(identity)) continue;
     seen.add(identity);
     if (claims.has(r.id)) {
@@ -169,10 +246,10 @@ function draftTitle(screen, claim) {
   return titles.includes(claim?.title) ? claim.title : (ko[key] || '');
 }
 
-export async function prepareScreenAsk(payload, body, subject, read, secret, enableTools = false) {
+export async function prepareScreenAsk(payload, body, subject, read, secret, enableTools = false, loadTrees = null) {
   payload.profile = 'lovetree.assist';
   let checked;
-  try { checked = await reconstruct(body, subject, read); } catch { /* 읽기 실패는 빈 목록이 아니다. */ }
+  try { checked = await reconstruct(body, subject, read, loadTrees); } catch { /* 읽기 실패는 빈 목록이 아니다. */ }
   const context = checked?.context;
   if (context) payload.screen_context = context;
   const selected = context?.items.find(item => item.id === context.selected_id);
