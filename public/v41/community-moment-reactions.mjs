@@ -34,13 +34,18 @@ export function createMomentReactions({api,current,notify,memberLogin}){
   if(!item.shareId){unsharedNotice(t('explore.reactionNoun'));return;}
   if(!item.id||!api||typeof api.momentReact!=='function')return setLiked(!liked);
   const enabled=!liked;
-  setLiked(enabled); // 낙관적 표시 — 서버가 막으면 되돌린다
-   const answer=await api.momentReact(item.shareId,item.id,enabled);
+  const prevLiked=liked,prevHearts=momentStats.hearts;
+  // #2925: 누르자마자 눌림·수를 바꾸고, 서버가 막으면 되돌린다.
+  setLiked(enabled);
+  momentStats.hearts=Math.max(0,prevHearts+(enabled?1:-1));
+  paintCounts();
+   let answer;
+   try{answer=await api.momentReact(item.shareId,item.id,enabled);}catch{answer={ok:false,status:0,code:'offline',message:''};}
    // #1918 41번: 누르고 바로 넘기면 늦게 온 응답이 다음 순간의 ♡를 바꿨다. 응답은 그 순간을 보고 있을 때만 화면에 반영한다
    // (돌아오면 그 순간의 수를 다시 읽는다).
    if(current()!==item)return;
    if(answer.ok){applyStats(answer);return;}
-   setLiked(!enabled); // 막히면 되돌리고 서버 응답 안내를 그대로 보여 준다
+   setLiked(prevLiked);momentStats.hearts=prevHearts;paintCounts(); // 막히면 되돌리고 서버 응답 안내를 그대로 보여 준다
    if(answer.code==='login_required')return;
   notify?.((answer&&answer.message)||(answer.status===401?t('explore.loginToReact'):t('explore.reactFailed')));
   if(answer.status===401)memberLogin?.();

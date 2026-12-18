@@ -966,18 +966,33 @@ if(Array.isArray(state.list)){draw();return;}
   const visit=globalThis.LT41;
   const shareId=String(event?.detail?.shareId||'').trim();
   if(!visit?.visitReadOnly&&visit?.source!=='share'||!shareId)return;
-  // #2347: 칩은 낙관적으로 바로 켜고 끈다 — 서버가 막으면 되돌린다(순간 공감과 같은 규칙).
+  if(!canHide()){requireLogin?.({force:true});return;}
+  // #2925: 누르자마자 눌림·수를 바꾸고, 서버가 막거나 실패하면 원래대로 되돌린다.
   const chip0=document.getElementById?.('lt-visitor-heart');
-  const prevPressed=chip0?.getAttribute('aria-pressed');
-  const prevText=chip0?.textContent;
-  if(chip0){const on=prevPressed!=='true';chip0.setAttribute('aria-pressed',String(on));chip0.textContent=on?'♥'+(chip0.textContent.replace(/[♥♡]/,'').trim()?' '+chip0.textContent.replace(/[♥♡]/,'').trim():''):'♡'+(chip0.textContent.replace(/[♥♡]/,'').trim()?' '+chip0.textContent.replace(/[♥♡]/,'').trim():'');}
-  if(!canHide()){if(chip0&&prevPressed!==null){chip0.setAttribute('aria-pressed',prevPressed);chip0.textContent=prevText;}requireLogin?.({force:true});return;}
+  const prev={pressed:chip0?.getAttribute('aria-pressed'),text:chip0?.textContent,aria:chip0?.getAttribute('aria-label'),reactions:chip0?.dataset?.ltReactions};
   const current=visit.visitStats||globalThis.LT41_VISIT_STATS||{};
   const mine=new Set(Array.isArray(current.mine)?current.mine:[]);
   const heartActive=mine.has('heart')||(current.hearted===true&&!current.mine);
-  const answer=await api.react(shareId,!heartActive,'heart');
-  if(answer.code==='login_required'){if(chip0&&prevPressed!==null){chip0.setAttribute('aria-pressed',prevPressed);chip0.textContent=prevText;}return;}
-  if(!answer.ok){if(chip0&&prevPressed!==null){chip0.setAttribute('aria-pressed',prevPressed);chip0.textContent=prevText;}message(loginMessage(answer));return;}
+  const enabled=!heartActive;
+  const prevHearts=Number(current.hearts||0);
+  const nextHearts=Math.max(0,prevHearts+(enabled?1:-1));
+  if(chip0){
+   chip0.setAttribute('aria-pressed',String(enabled));
+   chip0.setAttribute('aria-label',t('explore.heartCount',{count:nextHearts})+(enabled?' · '+t('explore.iHearted'):''));
+   chip0.textContent=(enabled?'♥':'♡')+(nextHearts>0?' '+nextHearts:'');
+  }
+  const revert=()=>{
+   if(chip0){
+    if(prev.pressed!==undefined&&prev.pressed!==null)chip0.setAttribute('aria-pressed',prev.pressed);
+    if(prev.text!==undefined)chip0.textContent=prev.text;
+    if(prev.aria!==undefined&&prev.aria!==null)chip0.setAttribute('aria-label',prev.aria);
+    if(prev.reactions===undefined)delete chip0.dataset.ltReactions;else chip0.dataset.ltReactions=prev.reactions;
+   }
+  };
+  let answer;
+  try{answer=await api.react(shareId,enabled,'heart');}catch{answer={ok:false,status:0,code:'offline',message:''};}
+  if(answer.code==='login_required'){revert();return;}
+  if(!answer.ok){revert();message(loginMessage(answer));return;}
   const stats=answer.stats||{};
   visit.visitStats=stats;globalThis.LT41_VISIT_STATS=stats;
   if(visitItem&&visitItem.shareId===shareId)visitItem.stats=stats;

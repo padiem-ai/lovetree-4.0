@@ -629,6 +629,43 @@ test('#2788 담은 곳을 기억해 다음 열림에서 골라 두고, 설정(�
   assert.equal(checkedChip(gone), 't-inbox', '지워진 트리 대신 모아둔 순간');
 });
 
+test('#2924 쉬운 추가: 마지막으로 담은 트리를 기억하고, 지금 보고 있는 트리가 있으면 그 트리를 먼저 고른다', () => {
+  const store = memStore();
+  const first = { ...secondTree, id: 't-resenne', subject: '리센느', title: '리센느' };
+  const h2h = { ...secondTree, id: 't-h2h', subject: '하츠투하츠', title: '하츠투하츠' };
+  let current = 't-h2h';
+  const h = harness638({
+    trees: [first, h2h], currentTreeId: () => current,
+    applyImpl: () => ({ treeId: 't-h2h', momentId: 'm-new' }),
+    quickTarget: { mode: 'current', treeId: '' }, placeStorage: store
+  });
+  h.api.openQuick();
+  pickChip(h, 't-h2h');
+  saveQuick(h);
+  h.els['write-panel'].open = false;
+  current = '';
+  h.api.openQuick();
+  assert.equal(checkedChip(h), 't-h2h', '마지막으로 담은 트리를 기기 저장에서 기억한다');
+  h.els['write-panel'].open = false;
+  current = 't-resenne';
+  h.api.openQuick();
+  assert.equal(checkedChip(h), 't-resenne', '지금 보고 있는 트리가 있으면 그 트리 우선');
+
+  // 기기 저장을 쓰지 못해도 이번에 담은 트리는 기억한다.
+  const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+  const fallback = harness638({
+    trees: [first, h2h], currentTreeId: () => '',
+    applyImpl: () => ({ treeId: 't-h2h', momentId: 'm-new' }),
+    quickTarget: { mode: 'current', treeId: '' }, placeStorage: blocked
+  });
+  fallback.api.openQuick();
+  pickChip(fallback, 't-h2h');
+  saveQuick(fallback);
+  fallback.els['write-panel'].open = false;
+  fallback.api.openQuick();
+  assert.equal(checkedChip(fallback), 't-h2h', '저장소가 막혀도 담은 트리를 기억한다');
+});
+
 test('#2788 트리가 0개여도 모아둔 순간 칩이 있고, 담으면 treeId 없이(모아둔 순간을 만들며) 저장한다', () => {
   const h = harness638({ trees: [], currentTreeId: '' });
   h.api.openQuick();

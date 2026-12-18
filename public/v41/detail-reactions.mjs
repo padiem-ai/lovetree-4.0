@@ -96,12 +96,26 @@ export async function mountDetailReactions({anchor,momentId,win=window,api}={}){
  };
  win.addEventListener?.('message',onStatsMessage);
  heart.onclick=async()=>{
-  const enabled=heart.getAttribute('aria-pressed')!=='true';
+  // #2925: 누르자마자 수·눌림을 바꾸고, 서버가 실패하면 되돌린다.
+  const prev={hearts:line.dataset.hearts||'',hearted:line.dataset.hearted||'false',comments:line.dataset.comments||''};
+  const wasOn=heart.getAttribute('aria-pressed')==='true';
+  const enabled=!wasOn;
+  const prevHearts=Number(prev.hearts||0)||0;
+  line.dataset.hearts=String(Math.max(0,prevHearts+(enabled?1:-1)));
+  line.dataset.hearted=String(enabled);
+  paint();
   heart.disabled=true;
-  const answer=await client.momentReact(resolved,momentId,enabled);
+  const restore=()=>{
+   line.dataset.hearts=prev.hearts;line.dataset.hearted=prev.hearted;line.dataset.comments=prev.comments;
+   paint();heart.disabled=false;
+  };
+  let answer;
+  try{answer=await client.momentReact(resolved,momentId,enabled);}
+  catch{restore();note.textContent=t('explore.reactFailed');note.hidden=false;return;}
   heart.disabled=false;
-  if(answer.code==='login_required')return;
+  if(answer.code==='login_required'){restore();return;}
   if(!answer.ok||!Number.isFinite(answer.hearts)){
+   restore();
    note.textContent=answer.message||t('explore.reactFailed');
    note.hidden=false;return;
   }

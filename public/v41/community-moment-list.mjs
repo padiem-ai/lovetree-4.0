@@ -84,17 +84,20 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
    heart.setAttribute('aria-pressed',String(state.hearted));};
   paintHeart();
   heart.onclick=async()=>{
+   // #2925: 누르자마자 눌림·수·하트를 바꾸고, 서버가 실패하면 원래대로 되돌린다.
+   const prev={hearted:state.hearted,hearts:state.hearts,aiHearts:state.aiHearts};
    const enabled=heart.getAttribute('aria-pressed')!=='true';
-   const prevPressed=heart.getAttribute('aria-pressed');
-   heart.setAttribute('aria-pressed',String(enabled)); // 낙관적 표시 — 서버가 막으면 되돌린다
-   heart.querySelector('.community-moment-heart-glyph').textContent=enabled?'♥':'♡';
-   const answer=await api.momentReact(shareId,moment.id,enabled);
-   if(answer.code==='login_required'){
-    heart.setAttribute('aria-pressed',prevPressed);heart.querySelector('.community-moment-heart-glyph').textContent=prevPressed==='true'?'♥':'♡';return;
+   state.hearted=enabled;
+   state.hearts=Math.max(0,prev.hearts+(enabled?1:-1));
+   paintHeart();
+   let answer;
+   try{answer=await api.momentReact(shareId,moment.id,enabled);}catch{answer={ok:false,status:0,code:'offline',message:''};}
+   if(answer.code==='login_required'||!answer.ok||!Number.isFinite(answer.hearts)){
+    state.hearted=prev.hearted;state.hearts=prev.hearts;state.aiHearts=prev.aiHearts;paintHeart();
+    if(answer.code!=='login_required')showNote(serverMessage(answer,t('explore.reactFailed')),answer.status===401);
+    return;
    }
-   if(answer.ok&&Number.isFinite(answer.hearts)){state.hearts=Number(answer.hearts);state.aiHearts=Number.isFinite(answer.aiHearts)?Number(answer.aiHearts):0;state.hearted=!!answer.hearted;paintHeart();notifyStats();note.hidden=true;return;}
-   heart.setAttribute('aria-pressed',prevPressed);heart.querySelector('.community-moment-heart-glyph').textContent=prevPressed==='true'?'♥':'♡';
-   showNote(serverMessage(answer,t('explore.reactFailed')),answer.status===401);
+   state.hearts=Number(answer.hearts);state.aiHearts=Number.isFinite(answer.aiHearts)?Number(answer.aiHearts):0;state.hearted=!!answer.hearted;paintHeart();notifyStats();note.hidden=true;
   };
   const toggle=el('button','community-mini community-moment-comments-toggle');
   toggle.type='button';toggle.dataset.communityAction='moment-comments';toggle.dataset.momentId=moment.id;
