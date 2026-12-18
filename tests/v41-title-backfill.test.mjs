@@ -178,8 +178,37 @@ test('8. #707: 자동 제목 규칙 한 벌 — 포트·점·한글 판정과 �
   assert.equal(isAutoTitle('abcxcom에서 간직한 순간'), false, '점이 없으면 자동이 아니다');
   assert.equal(isAutoTitle('내가 쓴 한글 제목'), false, '사람이 쓴 제목은 자동이 아니다');
   assert.equal(isAutoTitle(''), false, '빈 값은 자동이 아니다');
-  // 문구 만들기: 주소 모양(m.youtube.com·youtu.be·si= 꼬리)에서 같은 규칙으로 만든다.
-  assert.equal(autoTitleFor('https://m.youtube.com/watch?v=GONa9BsP9_c'), 'm.youtube.com에서 간직한 순간');
-  assert.equal(autoTitleFor('https://youtu.be/abc123DEF45?si=xyz'), 'youtu.be에서 간직한 순간');
-  assert.equal(autoTitleFor('https://www.youtube.com/watch?v=abc123DEF45'), 'youtube.com에서 간직한 순간');
+  // #2911: 유튜브도 제목을 못 받으면 주소 대신 읽기 쉬운 임시 제목을 쓴다(티켓·비메오와 같은 규칙).
+  assert.equal(isAutoTitle('유튜브 영상'), true, '유튜브 임시 제목은 자동 제목');
+  assert.equal(isAutoTitle('비메오 영상'), true, '비메오 영상은 자동');
+  assert.equal(isAutoTitle('틱톡 영상'), true, '틱톡 영상은 자동');
+  assert.equal(autoTitleFor('https://m.youtube.com/watch?v=GONa9BsP9_c'), '유튜브 영상');
+  assert.equal(autoTitleFor('https://youtu.be/abc123DEF45?si=xyz'), '유튜브 영상');
+  assert.equal(autoTitleFor('https://www.youtube.com/watch?v=abc123DEF45'), '유튜브 영상');
+});
+
+test('#2911 유튜브 임시 제목(유튜브 영상)도 채움 대상이고 실제 영상 제목으로 바로잡린다', async () => {
+  const tempState = () => ({
+    version: 1,
+    trees: [{
+      id: 't1', subject: '나', title: '나의 순간들', coverMomentId: '', coverDesign: '', inbox: false,
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      moments: [{ id: 'm1', title: '유튜브 영상', note: '', emotion: '설렘', date: '2026-01-01', url: 'https://www.youtube.com/watch?v=abc123DEF45', parentId: null, links: [], createdAt: '2026-01-01T00:00:00.000Z' }]
+    }]
+  });
+  assert.deepEqual(titleBackfillTargets(tempState()).map((t) => t.momentId), ['m1'], '임시 제목도 채움 대상');
+  let saved = validateState(tempState()), revision = 0;
+  const api = {
+    get: async () => ({ ok: true, state: saved, revision, subject: 'qa', writeSubjectBound: true }),
+    put: async (body) => { saved = validateState(body.state); return { ok: true, revision: ++revision }; },
+    logout: async () => ({ ok: true })
+  };
+  const session = createMemberSession({ api, delay: () => new Promise(() => {}) });
+  await session.start();
+  session.apply('backfillTitles', { items: [{ treeId: 't1', momentId: 'm1', url: 'https://www.youtube.com/watch?v=abc123DEF45', mediaMetadata: { title: '실제 영상 제목' } }] });
+  await session.act('retry');
+  const moment = saved.trees[0].moments.find((m) => m.id === 'm1');
+  assert.equal(moment.title, '실제 영상 제목', '임시 제목이 실제 영상 제목으로 바뀐다');
+  assert.equal(moment.mediaMetadata.title, '실제 영상 제목');
+  session.dispose();
 });

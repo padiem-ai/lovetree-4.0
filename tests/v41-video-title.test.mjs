@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { suggestMomentTitle, quickAdd, validateState, EMPTY_STATE } from '../src/domain.js';
 import { suggestMomentTitle as suggestMjs, quickAdd as quickAddMjs, validateState as validateReader, EMPTY_STATE as EMPTY_STATE_MJS } from '../public/v41/domain.mjs';
 import { createMemberSession } from '../public/v41/member-session.mjs';
-import { fetchVideoTitle } from '../public/v41/video-title.mjs';
+import { fetchVideoTitle, fetchVideoMetadata } from '../public/v41/video-title.mjs';
 
 // #344(2026-11-10 대표 요청): 자동 제목을 영상 제목으로 — 우선순위는 사용자 입력 > 영상 제목(oEmbed) >
 // 마음 한마디 첫 줄 > 기존 도메인 규칙. src/domain.js와 public/v41/domain.mjs 두 벌이 같은 규칙인지
@@ -17,7 +17,7 @@ test('우선순위: 사용자 입력 > 영상 제목 > 마음 한마디 첫 줄 
     [{ title: '내가 쓴 제목', note: '메모', url: YOUTUBE, mediaMetadata: { title: '영상 제목' } }, '내가 쓴 제목'],
     [{ note: '메모 첫 줄\n둘째 줄', url: YOUTUBE, mediaMetadata: { title: '영상 제목' } }, '영상 제목'],
     [{ url: YOUTUBE, mediaMetadata: { title: '영상 제목' } }, '영상 제목'],
-    [{ url: YOUTUBE }, 'youtu.be에서 간직한 순간'],
+    [{ url: YOUTUBE }, '유튜브 영상'],
     [{ note: '마음 첫 줄\n둘째 줄', url: YOUTUBE }, '마음 첫 줄'],
   ];
   for (const [input, expected] of matrix) {
@@ -30,9 +30,9 @@ test('영상 제목은 80자로 자르고, oEmbed를 못 받으면(빈 값) 기�
   const longTitle = '가'.repeat(90);
   const matrix = [
     [{ url: YOUTUBE, mediaMetadata: { title: longTitle } }, '가'.repeat(79) + '…'],
-    [{ url: YOUTUBE, mediaMetadata: { title: '   ' } }, 'youtu.be에서 간직한 순간', 'oEmbed 실패·빈 값 → 기존 규칙'],
-    [{ url: YOUTUBE, mediaMetadata: { title: 42 } }, 'youtu.be에서 간직한 순간', '문자열이 아닌 제목 → 기존 규칙'],
-    [{ url: YOUTUBE }, 'youtu.be에서 간직한 순간'],
+    [{ url: YOUTUBE, mediaMetadata: { title: '   ' } }, '유튜브 영상', 'oEmbed 실패·빈 값 → 유튜브 임시 제목(#2911)'],
+    [{ url: YOUTUBE, mediaMetadata: { title: 42 } }, '유튜브 영상', '문자열이 아닌 제목 → 유튜브 임시 제목(#2911)'],
+    [{ url: YOUTUBE }, '유튜브 영상'],
     [{ note: '마음만 적었다', url: YOUTUBE }, '마음만 적었다'],
     [{ title: '  공백 제목  ', url: YOUTUBE, mediaMetadata: { title: '영상 제목' } }, '공백 제목'],
   ];
@@ -114,7 +114,7 @@ test('quickAdd 저장값: 영상 제목이 자동 제목이 되고 mediaMetadata
     assert.deepEqual(moment.mediaMetadata, { title: 'Me at the zoo', channel: '', source: 'youtu.be' });
     // oEmbed를 못 받으면(빈 값) 기존 규칙 — mediaMetadata도 남지 않는다.
     const fallback = add(empty(), { url: YOUTUBE, mediaMetadata: { title: '' } });
-    assert.equal(fallback.state.trees[0].moments[0].title, 'youtu.be에서 간직한 순간');
+    assert.equal(fallback.state.trees[0].moments[0].title, '유튜브 영상');
     assert.equal('mediaMetadata' in fallback.state.trees[0].moments[0], false);
   }
 });
@@ -153,5 +153,25 @@ test('서버 경계(PUT→GET): 자동 제목·mediaMetadata가 저장 왕복을
   assert.deepEqual(validateReader(JSON.parse(JSON.stringify(state))), state);
   session.dispose();
   restored.dispose();
+});
+
+test('#2911 fetchVideoMetadata: 일시 실패는 잠깐 다시 시도하고, 404는 다시 부르지 않는다', async () => {
+  let calls = 0;
+  const flaky = async () => {
+    calls += 1;
+    return calls === 1 ? { ok: false, status: 502 } : { ok: true, json: async () => ({ title: '다시 받은 제목' }) };
+  };
+  assert.deepEqual(await fetchVideoMetadata('abc123DEF45', flaky, { retryMs: 0 }), { title: '다시 받은 제목', channel: '', thumbnail: '' });
+  assert.equal(calls, 2, '실패 한 번 뒤 한 번 더 시도한다');
+  let missing = 0;
+  const gone = async () => { missing += 1; return { ok: false, status: 404 }; };
+  assert.equal(await fetchVideoMetadata('abc123DEF45', gone, { retryMs: 0 }), null);
+  assert.equal(missing, 1, '없는 영상(404)은 다시 부르지 않는다');
+  let fails = 0;
+  const broken = async () => { fails += 1; throw new Error('network'); };
+  assert.equal(await fetchVideoMetadata('abc123DEF45', broken, { attempts: 3, retryMs: 0 }), null);
+  assert.equal(fails, 3, '끝내 실패하면 정해진 횟수에서 멈춘다');
+  calls = 0;
+  assert.equal(await fetchVideoTitle('abc123DEF45', flaky, { attempts: 1, retryMs: 0 }), '', '시도 횟수는 부르는 쪽이 정할 수 있다');
 });
 
