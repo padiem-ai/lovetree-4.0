@@ -1,8 +1,13 @@
+import { createHash } from 'node:crypto';
 import {blockedPairSql, suspendedOwnerSql, visibleSocialShareSql} from './social-visibility-sql.js';
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 import { anyHidden, normalizeHideAi } from '../ai-reaction-settings.js';
 
 const iso = (value) => (value instanceof Date ? value.toISOString() : value ? String(value) : null);
+
+// #2840: 팔로우 소식 줄 id — 사람마다 한 줄이고(끊었다 다시 팔로우해도 한 줄), 공개 응답에 내부 계정 ID를
+// 싣지 않게 해시만 쓴다. 메모리 저장소도 같은 id를 만든다.
+export const followNewsLineId = (actor) => 'follow|' + createHash('sha256').update(String(actor)).digest('hex').slice(0, 24);
 
 // #1098 3단계 — 내 소식 저장소(목록·안 읽은 수·읽음 표시).
 // 기존 community 저장소(트리 단위 + 순간 단위 메서드)를 그대로 받아 위에 얹는다 — 기존 메서드는 한 줄도 바꾸지 않는다.
@@ -12,18 +17,22 @@ const iso = (value) => (value instanceof Date ? value.toISOString() : value ? St
 //  · 숨김·삭제된 댓글(status <> 'visible')은 빼고, AI 명예회원(ai_customer) 몫은 ai_count 로 구분해 센다.
 //  · 하루 묶음은 한국 날짜(Asia/Seoul) 기준이다 — 같은 날·같은 대상(트리/순간)·같은 종류(♡/댓글/담기)는 한 줄이다.
 //  · ♡는 heart 하나만 본다(이슈 #1098 — 소식은 ♡·댓글·담기). 반응 표의 나머지 여섯 종은 소식이 아니다.
-const AI_ROLE_EXISTS = (column) => `EXISTS (
+//  · #2840: 나를 팔로우한 사실(lovetree_community_follows.created_at)도 한 사람당 한 줄(follow)이다 — 새 표는 만들지 않는다.
+//    팔로우 행은 (product,팔로워,팔로우)가 PK라 끊으면 지워지고 다시 팔로우하면 새 시각의 행 하나만 남는다.
+const AI_ROLE_EXISTS = (column, subjectColumn = 'subject_id') => `EXISTS (
     SELECT 1 FROM lovetree_product_roles ar
-     WHERE ar.product_id = ${column}.product_id AND ar.subject_id = ${column}.subject_id
+     WHERE ar.product_id = ${column}.product_id AND ar.subject_id = ${column}.${subjectColumn}
        AND ar.role = '${ROLE_AI_CUSTOMER}')`;
 const NEWS_SOURCES = `
   SELECT r.share_id, r.subject_id AS actor, 'heart'::text AS kind, r.target_kind, r.moment_id,
-         NULL::text AS body, r.created_at, ${AI_ROLE_EXISTS('r')} AS is_ai, NULL::text AS reply_to
+         NULL::text AS body, r.created_at, ${AI_ROLE_EXISTS('r')} AS is_ai, NULL::text AS reply_to,
+         NULL::text AS followee_id
     FROM lovetree_community_reactions r
    WHERE r.product_id = $1 AND r.kind = 'heart'
   UNION ALL
   SELECT c.share_id, c.subject_id AS actor, 'comment'::text AS kind, c.target_kind, c.moment_id,
-         c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to
+         c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to,
+         NULL::text AS followee_id
     FROM lovetree_community_comments c
     LEFT JOIN lovetree_community_comments parent
       ON parent.product_id=c.product_id AND parent.comment_id=c.parent_id
@@ -32,38 +41,56 @@ const NEWS_SOURCES = `
   UNION ALL
   SELECT f.share_id, f.subject_id AS actor, 'favorite'::text AS kind, 'tree'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, f.created_at, ${AI_ROLE_EXISTS('f')} AS is_ai,
-         NULL::text AS reply_to
+         NULL::text AS reply_to, NULL::text AS followee_id
     FROM lovetree_community_favorites f
    WHERE f.product_id = $1
   UNION ALL
   SELECT c.share_id, c.subject_id AS actor, 'reply'::text AS kind, c.target_kind, c.moment_id,
-         c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to
+         c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to,
+         NULL::text AS followee_id
     FROM lovetree_community_comments c
     JOIN lovetree_community_comments parent
       ON parent.product_id=c.product_id AND parent.comment_id=c.parent_id
    WHERE c.product_id = $1 AND c.status = 'visible'
-     AND parent.status IN ('visible','deleted') AND parent.parent_id IS NULL`;
+     AND parent.status IN ('visible','deleted') AND parent.parent_id IS NULL
+  UNION ALL
+  SELECT ''::text AS share_id, f.follower_subject_id AS actor, 'follow'::text AS kind, 'member'::text AS target_kind,
+         ''::text AS moment_id, NULL::text AS body, f.created_at, ${AI_ROLE_EXISTS('f', 'follower_subject_id')} AS is_ai,
+         NULL::text AS reply_to, f.followee_subject_id AS followee_id
+    FROM lovetree_community_follows f
+   WHERE f.product_id = $1`;
 const NEWS_FILTER_BASE = `
-  JOIN lovetree_shares s ON s.product_id = $1 AND s.share_id = n.share_id
- WHERE n.actor <> $2 AND ${visibleSocialShareSql('n.actor')}
+  LEFT JOIN lovetree_shares s ON s.product_id = $1 AND s.share_id = n.share_id
+ WHERE n.actor <> $2
    AND NOT ${blockedPairSql('$1','$2','n.actor')}
    -- #2351 3단계(대표 결정 12-10): 정지·영구 정지·강제 탈퇴 중인 회원이 남긴 ♡·댓글·담기는 소식에도 세지 않는다(풀리면 다시 보인다).
    AND NOT ${suspendedOwnerSql('$1', 'n.actor')}
    AND (
-     (s.subject_id = $2 AND n.kind <> 'reply'
-       AND (n.kind <> 'comment' OR n.reply_to IS DISTINCT FROM $2)
-       AND ($4::jsonb ? s.tree_id)
-       AND (n.target_kind='tree' OR ($4::jsonb -> s.tree_id) ? n.moment_id))
-     OR (n.kind='reply' AND n.reply_to=$2 AND ${visibleSocialShareSql('$2')})
+     -- #2840: 팔로우 줄은 공유 행이 없다 — 내(팔로우 받은 사람)가 대상이고, 끊으면 행이 사라진다.
+     (n.kind = 'follow' AND n.target_kind = 'member' AND n.share_id = '' AND n.moment_id = '' AND n.followee_id = $2)
+     OR (n.kind <> 'follow' AND s.share_id IS NOT NULL AND ${visibleSocialShareSql('n.actor')}
+       AND (
+         (s.subject_id = $2 AND n.kind <> 'reply'
+           AND (n.kind <> 'comment' OR n.reply_to IS DISTINCT FROM $2)
+           AND ($4::jsonb ? s.tree_id)
+           AND (n.target_kind='tree' OR ($4::jsonb -> s.tree_id) ? n.moment_id))
+         OR (n.kind='reply' AND n.reply_to=$2 AND ${visibleSocialShareSql('$2')})
+       ))
    )
    AND NOT EXISTS (SELECT 1 FROM lovetree_product_roles tr
                     WHERE tr.product_id = $1 AND tr.subject_id = n.actor AND tr.role = '${ROLE_TESTER}')`;
 // hideAi(#2246·#2249)면 주인이 막은 종류의 ai_customer 소식 줄을 뺀다(서비스가 설정을 보고 정한다).
 // 종류는 서버 상수라 SQL에 그대로 적는다: 공감=heart, 담기=favorite, 댓글=comment·reply.
+// #2840: 팔로우는 반응·담기·댓글 어느 하나가 아니라 '안 받음'(셋 다 숨김)일 때만 숨긴다.
 function newsFilterAi(hideAi) {
   const hide = normalizeHideAi(hideAi);
   if (!anyHidden(hide)) return '';
-  const kinds = [...(hide.reactions ? ['heart'] : []), ...(hide.favorites ? ['favorite'] : []), ...(hide.comments ? ['comment', 'reply'] : [])];
+  const kinds = [
+    ...(hide.reactions ? ['heart'] : []),
+    ...(hide.favorites ? ['favorite'] : []),
+    ...(hide.comments ? ['comment', 'reply'] : []),
+    ...(hide.reactions && hide.favorites && hide.comments ? ['follow'] : [])
+  ];
   return `
    AND NOT (n.is_ai AND n.kind IN (${kinds.map((kind) => `'${kind}'`).join(', ')}))`;
 }
@@ -76,14 +103,17 @@ SELECT (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day,
        count(*) FILTER (WHERE n.is_ai)::int AS ai_count,
        max(n.created_at) AS last_at,
        (array_agg(n.body ORDER BY n.created_at DESC))[1] AS last_body,
-       array_agg(n.actor ORDER BY n.created_at DESC, n.actor COLLATE "C") AS actors
+       array_agg(n.actor ORDER BY n.created_at DESC, n.actor COLLATE "C") AS actors,
+       -- #2840: 팔로우는 사람마다 따로 묶는다(하루·대상이 같아도 팔로워가 다르면 다른 줄).
+       CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END AS follow_actor
   FROM news n
   ${NEWS_FILTER_BASE}${newsFilterAi(hideAi)}
- GROUP BY 1, 2, 3, 4, 5, 6
- ORDER BY last_at DESC, day DESC, n.kind, n.target_kind, n.share_id, n.moment_id
+ GROUP BY 1, 2, 3, 4, 5, 6, 7
+ ORDER BY last_at DESC, day DESC, n.kind, n.target_kind, n.share_id, n.moment_id, follow_actor
  LIMIT $3`;
 }
 // #2711: 서재 책 아래 새 반응 한 줄 — 트리별·종류별 사건 수(묶음 줄 수가 아니다). 기준 시각은 트리마다 다르다(전역 읽음과 기기별 책 열람 시각 중 늦은 쪽을 서비스가 골라 $3로 넘긴다).
+// #2840: 팔로우 줄은 트리가 없으므로(s.subject_id = $2 에서 빠진다) 이 집계에 들어가지 않는다.
 function treeCountsSql(hideAi) {
   return `
 WITH news AS (${NEWS_SOURCES})
@@ -102,30 +132,36 @@ SELECT count(*)::int AS unread_count
           FROM news n
           ${NEWS_FILTER_BASE}${newsFilterAi(hideAi)}
            AND ($3::timestamptz IS NULL OR n.created_at > $3::timestamptz)
-         GROUP BY (n.created_at AT TIME ZONE 'Asia/Seoul')::date, n.kind, n.target_kind, n.share_id, n.moment_id) lines`;
+         -- #2840: 팔로우는 사람마다 한 줄이므로 안 읽은 수에서도 팔로워별로 센다.
+         GROUP BY (n.created_at AT TIME ZONE 'Asia/Seoul')::date, n.kind, n.target_kind, n.share_id, n.moment_id,
+                  CASE WHEN n.kind = 'follow' THEN n.actor ELSE '' END) lines`;
 }
 
 export function createMyNewsRepo(base, pool) {
   return {
     ...base,
-    // 내 소식 줄 목록 — 하루(KST)·종류·대상 묶음. 줄마다 count(사람+명예회원, 시험 계정 제외)와
+    // 내 소식 줄 목록 — 하루(KST)·종류·대상 묶음(팔로우는 사람마다 한 줄). 줄마다 count(사람+명예회원, 시험 계정 제외)와
     // aiCount(그중 명예회원 몫), 댓글 줄에는 가장 최근 본문(lastBody)을 함께 내려준다.
     async listMyNewsLines({productId, subjectId, limit = 50, targets, hideAi = false}) {
       const {rows} = await pool.query(lineSql(hideAi), [productId, subjectId, limit, JSON.stringify(targets)]);
-      return rows.map((row) => ({
-        id: `${row.day}|${row.kind}|${row.target_kind}|${row.share_id}|${row.moment_id || '-'}`,
+      return rows.map((row) => {
+        const actors = [...new Set(row.actors || [])];
+        const follow = row.kind === 'follow';
+        return {
+        id: follow ? followNewsLineId(row.follow_actor || actors[0] || '') : `${row.day}|${row.kind}|${row.target_kind}|${row.share_id}|${row.moment_id || '-'}`,
         day: row.day,
         kind: row.kind,
         targetKind: row.target_kind,
         shareId: row.share_id,
-        treeId: row.tree_id,
+        treeId: row.tree_id || '',
         momentId: row.moment_id || '',
         count: Number(row.event_count || 0),
         aiCount: Number(row.ai_count || 0),
         lastAt: iso(row.last_at),
-        actorSubjectIds: [...new Set(row.actors || [])],
+        actorSubjectIds: actors,
         lastBody: (row.kind === 'comment' || row.kind === 'reply') ? (row.last_body ?? null) : null
-      }));
+        };
+      });
     },
     // 안 읽은 줄 수 — 마지막 읽은 시각 이후에 새로 생긴 일이 있는 줄의 수(after 가 없으면 전부).
     async unreadNewsCount({productId, subjectId, after = null, targets, hideAi = false}) {

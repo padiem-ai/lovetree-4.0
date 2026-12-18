@@ -14,9 +14,9 @@ import {memoryDayMoment} from './domain.mjs';
 import {localDateOnly} from './local-date.mjs';
 
 /** 종류 이름표 — 줄 머리에 붙는다('♡ 5'·'댓글 2'·'담기 3'). 모르는 종류는 빈 값(그 줄은 그리지 않는다). */
-export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', reply: '새 답글', favorite: '담기', sanction: '활동 제한' };
+export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', reply: '새 답글', favorite: '담기', sanction: '활동 제한', follow: '새 팔로워' };
 
-const KIND_KEYS = { comment: 'news.kindComment', reply: 'news.kindReply', favorite: 'news.kindFavorite', sanction: 'news.kindSanction' };
+const KIND_KEYS = { comment: 'news.kindComment', reply: 'news.kindReply', favorite: 'news.kindFavorite', sanction: 'news.kindSanction', follow: 'news.kindFollow' };
 
 export function newsLineLabel(line) {
   const kind = String(line?.kind || '');
@@ -122,6 +122,14 @@ export function renderMyNews(lines, { trees = [], local = [], memoryNow = null }
     // #1443: 남의 트리에서 받은 답글 줄에만 서버가 그 트리 주인의 공개 아이디를 준다 — 개인 페이지 연결.
     const owner = line?.kind === 'reply' ? personHandle(line?.owner?.handle) : '';
     const ownerRow = owner ? `<a class="my-news-owner" href="${esc(personHash(owner))}" data-news-owner="${esc(owner)}">${esc(t('news.ownerTree', { handle: owner }))}</a>` : '';
+    // #2840: 팔로우 줄 — 공개 아이디만 보여 주고, 줄이나 아이디를 누르면 그 사람의 사람 페이지(#u/<아이디>)로 간다.
+    const follow = line?.kind === 'follow';
+    const followHandle = follow ? (shown[0] || '') : '';
+    const followActorRow = followHandle
+      ? `<a class="my-news-owner my-news-follow-handle" href="${esc(personHash(followHandle))}" data-news-owner="${esc(followHandle)}">@${esc(followHandle)}</a>` +
+        (remaining ? `<span class="my-news-actors">${esc(t('news.andOthers', { count: remaining }))}</span>` : '')
+      : (follow ? actorRow : '');
+    const actorHtml = follow ? followActorRow : actorRow;
     const aiRow = ai ? `<span class="my-news-ai" aria-label="${esc(t('news.aiShareAria', { ai }))}">${esc(ai)}</span>` : '';
     const source = targetRow || ownerRow || aiRow ? `<div class="my-news-source"><div class="my-news-source-label">${targetRow}${ownerRow}</div>${aiRow}</div>` : '';
     const appealStateText = sanctionAppealStateText(line?.sanction);
@@ -134,7 +142,8 @@ export function renderMyNews(lines, { trees = [], local = [], memoryNow = null }
         (line.kind === 'comment' && line.shareId ? ' data-news-comments="' + esc(line.shareId) + '"' : '') +
         ' tabindex="0"'
       : '';
-    return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><div class="my-news-summary"><span class="my-news-label">${esc(label)}</span>${actorRow}</div>${last}${source}${appeal}</li>`;
+    const followAttrs = follow && followHandle ? ` data-news-follow="${esc(followHandle)}" data-news-owner="${esc(followHandle)}"` : '';
+    return `${dayRow}<li class="my-news-line${follow ? ' my-news-follow' : ''}" role="listitem"${targetAttrs}${followAttrs}><div class="my-news-summary"><span class="my-news-label">${esc(label)}</span>${actorHtml}</div>${last}${source}${appeal}</li>`;
   }).join('');
   return `<ul class="my-news-rows" aria-label="${esc(t('news.listAria'))}">${items}</ul>`;
 }

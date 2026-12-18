@@ -25,6 +25,8 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
     const rows = byFollower.get(scope) ?? new Map();
     rows.set(followeeSubjectId, createdAt);
     byFollower.set(scope, rows);
+    // #2840: 내 소식(follow 줄)이 같은 팔로우 표를 읽는다 — 운영에서는 표 하나를 함께 본다.
+    communityRepo?.noteFollowNews?.({ productId, followerSubjectId, followeeSubjectId, createdAt });
   }
 
   return {
@@ -51,7 +53,10 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
       });
     },
     unfollow({ productId, followerSubjectId, followeeSubjectId }) {
-      return write(() => { rowsFor(productId, followerSubjectId)?.delete(followeeSubjectId); });
+      return write(() => {
+        rowsFor(productId, followerSubjectId)?.delete(followeeSubjectId);
+        communityRepo?.removeFollowNews?.({ productId, followerSubjectId, followeeSubjectId });
+      });
     },
     async list({ productId, followerSubjectId }) {
       const rows = [...(rowsFor(productId, followerSubjectId) ?? [])];
@@ -72,6 +77,8 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
       return write(() => {
         rowsFor(productId, first)?.delete(second);
         rowsFor(productId, second)?.delete(first);
+        communityRepo?.removeFollowNews?.({ productId, followerSubjectId: first, followeeSubjectId: second });
+        communityRepo?.removeFollowNews?.({ productId, followerSubjectId: second, followeeSubjectId: first });
       });
     }
   };

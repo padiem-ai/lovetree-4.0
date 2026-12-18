@@ -538,7 +538,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    totalsCache={at,value};
    return value;
   },
-  // #1426: only the signed-in follower sees this relationship. No notifications or follower counts.
+  // #1426: only the signed-in follower sees this relationship. No follower counts.
+  // #2840: a follow appears in the followee's my-news as a follow line (public handle only) and goes away on unfollow.
   async followHandle(subjectId,publicHandle){
    await rate(subjectId,'quiet-follow-write',20);
    if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');

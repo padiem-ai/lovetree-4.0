@@ -2604,6 +2604,7 @@ export default {
   'news.kindReply': 'New replies',
   'news.kindFavorite': 'Saves',
   'news.kindSanction': 'Restricted',
+  'news.kindFollow': 'New followers',
   'news.aiCount': 'AI members {count}',
   'news.myTree': 'My tree',
   'news.discoverLine': '\'{name}\' now has 3 moments. It can be featured in Explore.',
