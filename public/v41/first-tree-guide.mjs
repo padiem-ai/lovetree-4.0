@@ -107,7 +107,10 @@ export function markFirstTreeGuideNotified(storage, now = Date.now()) {
 // 기준 이상 순간을 담은 트리가 있으며, 아직 알린 적이 없을 때만. 셸을 처음 켠 뒤 첫 판정
 // (prevCount=null)은 기준선만 정하고 알리지 않는다 — 이미 기준 이상인 계정이 다시 들어올 때
 // 알리지 않기 위해서다.
-export function firstTreeNoticeDue({ prevCount = null, state = null, notifiedAt = 0 } = {}) {
+export function firstTreeNoticeDue({ prevCount = null, state = null, notifiedAt = 0, owned = null, source = '' } = {}) {
+  // #2933: 내 트리 알림은 로그인한 내 서버 작업공간에서만 판단한다. 방문(share)·예시·로그아웃은 대상이 아니다.
+  if (owned !== null && owned !== true) return false;
+  if (source && source !== 'server') return false;
   if (prevCount === null || prevCount === undefined) return false;
   const prev = Number(prevCount);
   const target = Number(state?.target) > 0 ? Number(state.target) : FIRST_TREE_GUIDE_TARGET;

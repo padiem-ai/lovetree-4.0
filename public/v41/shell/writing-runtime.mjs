@@ -299,16 +299,22 @@ shellQuick.openWrite({});};
       // (member-runtime의 모델 갱신 훅)이 이 함수를 부르므로 담는 즉시 판단한다. 표시는 조금 늦춘다 —
       // 같은 저장의 결과 토스트('확인한 내용으로 담았어요')가 먼저 잠깐 보이고, 뒤이어 이 알림이
       // hold로 덮어 보여야 둘 다 읽힌다(같은 토스트를 같은 순간 덮으면 알림이 묻힌다).
-      const prevCount = firstTreeGuidePrevCount;
-      firstTreeGuidePrevCount = state.momentCount;
-      if (firstTreeNoticeDue({ prevCount, state, notifiedAt: readFirstTreeGuideNotified(localStorage) })) {
-        const showNotice = () => {
-          if (readFirstTreeGuideNotified(localStorage) > 0) return;
-          markFirstTreeGuideNotified(localStorage, Date.now());
-          (0,ctx.notify)(t('firstTree.createdNotice'), { hold: true });
-        };
-        if (typeof setTimeout === 'function') setTimeout(showNotice, 700);
-        else showNotice();
+      const ownWorkspace = ctx.source === 'server' && !!ctx.member?.snapshot().owned;
+      // #2933: 방문(#visit, source 'share')·로그아웃 상태의 트리 순간 수 변화를 내 첫 트리 알림으로
+      // 오인하지 않는다. 본인 서버 작업공간일 때만 직전 순간 합을 갱신하고 알림을 판단한다.
+      if (ownWorkspace) {
+        const prevCount = firstTreeGuidePrevCount;
+        firstTreeGuidePrevCount = state.momentCount;
+        if (firstTreeNoticeDue({ prevCount, state, notifiedAt: readFirstTreeGuideNotified(localStorage), owned: true, source: ctx.source })) {
+          const showNotice = () => {
+            if (!(ctx.source === 'server' && !!ctx.member?.snapshot().owned)) return;
+            if (readFirstTreeGuideNotified(localStorage) > 0) return;
+            markFirstTreeGuideNotified(localStorage, Date.now());
+            (0,ctx.notify)(t('firstTree.createdNotice'), { hold: true });
+          };
+          if (typeof setTimeout === 'function') setTimeout(showNotice, 700);
+          else showNotice();
+        }
       }
       const message = {type: MSG.firstTreeGuide, ...state};
       try {(0,ctx.$)('view')?.contentWindow?.postMessage(message, location.origin);} catch {}

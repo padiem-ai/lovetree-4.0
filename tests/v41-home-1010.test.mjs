@@ -719,6 +719,11 @@ test('#2372 첫 트리 알림 판정 — 기준을 처음 넘는 순간에만 �
   assert.equal(guide.firstTreeNoticeDue({ prevCount: 0, state: at([treeWith2372(1)]), notifiedAt: 0 }), false);
   // 1+1로 순간 합만 기준에 닿고 한 트리가 2개가 아니면 알리지 않는다.
   assert.equal(guide.firstTreeNoticeDue({ prevCount: 1, state: at([treeWith2372(1), { id: 'u1', moments: [{ id: 'x' }] }]), notifiedAt: 0 }), false);
+  // #2933: 내 트리 알림은 로그인한 본인 서버 작업공간에서만. 손님·방문 공유 화면은 알리지 않는다.
+  assert.equal(guide.firstTreeNoticeDue({ prevCount: 0, state: two, notifiedAt: 0, owned: false, source: 'server' }), false, '로그아웃은 알리지 않는다');
+  assert.equal(guide.firstTreeNoticeDue({ prevCount: 0, state: two, notifiedAt: 0, owned: false, source: 'share' }), false, '손님 방문은 알리지 않는다');
+  assert.equal(guide.firstTreeNoticeDue({ prevCount: 0, state: two, notifiedAt: 0, owned: true, source: 'share' }), false, '로그인한 방문(share)도 알리지 않는다');
+  assert.equal(guide.firstTreeNoticeDue({ prevCount: 0, state: two, notifiedAt: 0, owned: true, source: 'server' }), true, '본인 서버 작업공간 0→2는 알린다');
 });
 
 // #2542 보충(대표 지적 12-11 06:27): 첫 화면 숫자 두 줄 사이가 한 줄 높이만큼 벌어지지 않고 한 덩어리로 보인다.
