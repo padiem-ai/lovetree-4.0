@@ -6,6 +6,7 @@ import { isHiddenShare } from './hidden-share.js';
 import { hiddenMomentIds } from './hidden-moments.js';
 import { refreshStageIndex } from './stage-index-refresh.js';
 import { createGenericModerationJudge } from './ai-moderation-generic.js';
+import { runWithGenericFallback, shouldFallbackGeneric } from './generic-endpoint.js';
 
 export const AI_MODERATION_ACTOR = 'ai-auto-moderation';
 export const AI_MODERATION_ACTOR_LABEL = 'AI 자동';
@@ -245,6 +246,25 @@ export function aiModerationDayRange(at) {
   return { dayStart: new Date(start).toISOString(), dayEnd: new Date(start + DAY_MS).toISOString() };
 }
 
+/** 일반 창구 판단기와 옛 길 판단기를 만들고, 일반 창구 5xx·연결 실패·시간 초과만 옛 길로 한 번 되돌리는 판단기를 돌려준다. */
+export function createModerationJudgeWithFallback({ judge = null, url = '', key = '', genericEnabled = false, genericUrl = '', genericKey = '', productId = '', userHashSecret = '', genericTimeoutMs, timeoutMs = AI_MODERATION_TIMEOUT_MS, fetchImpl } = {}) {
+  const legacyJudge = createHttpModerationJudge({ url, key, timeoutMs, fetchImpl });
+  if (judge) return judge;
+  const genericJudge = genericEnabled
+    ? createGenericModerationJudge({ url: genericUrl, key: genericKey, productId, userHashSecret, timeoutMs: genericTimeoutMs ?? timeoutMs, fetchImpl })
+    : null;
+  if (!genericJudge) return legacyJudge;
+  return payload => runWithGenericFallback({
+    feature: 'moderation',
+    generic: () => genericJudge(payload),
+    fallback: () => legacyJudge(payload),
+    fallbackAvailable: Boolean(url && key),
+    classify: ({ value }) => value?.status === 'unavailable'
+      ? { fallback: shouldFallbackGeneric(value.reason), reason: value.reason || 'unavailable' }
+      : { fallback: false }
+  });
+}
+
 export function createAutoModerator({
   communityRepo,
   shareRepo,
@@ -272,9 +292,9 @@ export function createAutoModerator({
   // #2407 3단계: 검토 호출·꺼짐·한도 개수만 넘긴다(글 본문·해시는 넘기지 않는다). 실패해도 검토를 막지 않는다.
   onUsage = null
 } = {}) {
-  const decide = judge || (genericEnabled
-    ? createGenericModerationJudge({ url: genericUrl, key: genericKey, productId, userHashSecret, timeoutMs: genericTimeoutMs ?? timeoutMs, fetchImpl })
-    : createHttpModerationJudge({ url, key, timeoutMs, fetchImpl }));
+  const decide = createModerationJudgeWithFallback({
+    judge, url, key, genericEnabled, genericUrl, genericKey, productId, userHashSecret, genericTimeoutMs, timeoutMs, fetchImpl
+  });
   const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   const queue = [];
   const pending = new Set();

@@ -1764,6 +1764,8 @@ export default {
   'assist.question.slow': '조금 오래 걸리고 있어요.',
   'assist.question.stopped': '답을 받다가 끊겼어요. 받은 데까지 남겨 두었어요.',
   'assist.question.noanswer': '지금은 답을 받을 수 없어요. 잠시 뒤 다시 물어봐 주세요.',
+  'assist.error.aiUnavailable': 'AI가 잠시 응답하지 않아요. 잠시 뒤 다시 해 주세요',
+  'assist.error.retry': '다시 하기',
   'assist.question.context': '함께 보낼 내용: {title}',
   'assist.tool.run': '열기',
   'assist.map.only': '지도의 점이나 묶음만 한 방향으로 옮길 수 있어요.',

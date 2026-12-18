@@ -98,7 +98,8 @@ test('일반 판단은 공개 대상만 보내고 숨김·통과·보류를 기�
 test('오류와 시간 초과는 숨김이나 통과 없이 사람 확인 대기로 남는다', async () => {
   for (const mode of [400, 422, 502, 'timeout', 'bad-json', 'invalid-shape']) {
     const gateway = fakeGateway(mode);
-    const w = await world(gateway);
+    // 옛 길 설정이 없을 때의 실패 처리(5xx/timeout 되돌림은 별도 시험).
+    const w = await world(gateway, { url: '', key: '' });
     const comment = await w.communityRepo.getComment({ productId, commentId: w.comment.id });
     assert.equal(comment.status, 'visible', String(mode));
     assert.equal(w.communityRepo.auditRows().some(row => row.action === 'hide_comment'), false, String(mode));
@@ -157,7 +158,7 @@ test('로컬 가짜 창구의 HTTP 성공과 실패를 실제 요청으로 처�
       // #2817: 150ms는 전체 npm test가 파일들을 나란히 돌릴 때 이 컴퓨터의 루프백 왕복보다 짧을 수 있어,
       // 'hide' 판정이 시간 초과로 'review'가 되며 가끔 실패했다(따로 돌리면 통과, #2820 보고). 제한 자체는
       // 《일반 창구도 기존에 지정한 요청 시간 제한을 따른다》 시험이 따로 본다 — 여기는 'timeout' 모드가 끝날 만큼만 둔다.
-      const w = await world(gateway, { genericUrl: `http://127.0.0.1:${server.address().port}`, genericTimeoutMs: 2000 });
+      const w = await world(gateway, { url: '', key: '', genericUrl: `http://127.0.0.1:${server.address().port}`, genericTimeoutMs: 2000 });
       const saved = await w.communityRepo.getComment({ productId, commentId: w.comment.id });
       assert.equal(saved.status === 'hidden', mode === 'hide', String(mode));
       if (mode !== 'hide' && mode !== 'allow') {
@@ -213,7 +214,7 @@ test('너무 큰 응답은 전부 받기 전에 스트림을 중단한다', asyn
 
 test('일반 창구도 기존에 지정한 요청 시간 제한을 따른다', async () => {
   const gateway = fakeGateway('slow');
-  const w = await world(gateway, { timeoutMs: 30, genericTimeoutMs: undefined });
+  const w = await world(gateway, { url: '', key: '', timeoutMs: 30, genericTimeoutMs: undefined });
   assert.equal((await w.moderator.listReviews()).find(row => row.targetId === w.comment.id)?.state, 'review');
 });
 
@@ -305,3 +306,34 @@ for (const [name, changeVisibility] of [
     assert.equal((await w.moderator.listReviews()).find(row => row.targetId === w.comment.id)?.state, 'review');
   });
 }
+
+// #2895: 일반 창구 5xx·시간 초과는 옛 길 설정이 있을 때만 그 판단을 옛 길로 한 번 되돌린다.
+test('#2895 커뮤니티 검토: 5xx·시간 초과는 옛 길로 한 번, 4xx·옛 길 없음은 되돌리지 않는다', async () => {
+  const legacyUrl = 'https://legacy.example/legacy';
+  const judgeGateway = (mode) => {
+    const calls = [];
+    const fetchImpl = async (url, init) => {
+      calls.push(String(url));
+      const payload = JSON.parse(init.body);
+      if (String(url).includes('/v1/tasks/generic')) {
+        if (mode === 'timeout') return new Promise(() => {});
+        return Response.json({ error: { code: 'test' } }, { status: Number(mode) });
+      }
+      return Response.json({ status: 'ok', decision: { target_id: payload.target.target_id, verdict: 'hide', category: 'spam', confidence: 0.99 } });
+    };
+    return { calls, fetchImpl };
+  };
+  for (const [mode, fallsBack] of [['500', true], ['502', true], ['timeout', true], ['400', false], ['422', false]]) {
+    const gateway = judgeGateway(mode);
+    const w = await world(gateway, { genericTimeoutMs: 20, timeoutMs: 2000 });
+    assert.equal(gateway.calls.filter((url) => url === legacyUrl).length, fallsBack ? 1 : 0, mode + ': 되돌림 여부');
+    assert.equal(gateway.calls.length, fallsBack ? 2 : 1, mode);
+    assert.equal((await w.communityRepo.getComment({ productId, commentId: w.comment.id })).status, fallsBack ? 'hidden' : 'visible', mode);
+    if (!fallsBack) assert.equal((await w.moderator.listReviews()).find((row) => row.targetId === w.comment.id)?.state, 'review', mode);
+  }
+  const noOldGateway = judgeGateway('502');
+  const noOld = await world(noOldGateway, { url: '', key: '', genericTimeoutMs: 20 });
+  assert.equal(noOldGateway.calls.length, 1, '옛 길 설정이 없으면 일반 창구만 부른다');
+  assert.equal((await noOld.communityRepo.getComment({ productId, commentId: noOld.comment.id })).status, 'visible');
+  assert.equal((await noOld.moderator.listReviews()).find((row) => row.targetId === noOld.comment.id)?.state, 'review');
+});

@@ -1761,6 +1761,8 @@ export default {
   'assist.question.slow': 'This is taking a little longer.',
   'assist.question.stopped': 'The answer was cut off. What arrived so far is kept above.',
   'assist.question.noanswer': 'No answer can be received right now. Please ask again in a moment.',
+  'assist.error.aiUnavailable': 'The AI is not responding right now. Please try again in a moment',
+  'assist.error.retry': 'Try again',
   'assist.question.context': 'Included context: {title}',
   'assist.tool.run': 'Open',
   'assist.map.only': 'I can only move points or groups in one direction at a time.',

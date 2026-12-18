@@ -8,6 +8,7 @@ import { parseTag, tagKey } from '../public/v41/tags.mjs';
 import { suggestTagsFromTitle } from '../public/v41/tags.mjs';
 import { assistUserHash } from './ai-assist.js';
 import { requestGenericScoutDraft } from './scout-draft-generic.js';
+import { runWithGenericFallback, shouldFallbackGeneric } from './generic-endpoint.js';
 export { requestGenericScoutDraft } from './scout-draft-generic.js';
 
 // #2335: 스카우트 초안 — 브라우저 → 러브트리 API 서버 → 공용 AI 창구.
@@ -300,6 +301,26 @@ export async function requestScoutDraft({ url, key, timeoutMs = SCOUT_TIMEOUT_MS
   }
 }
 
+/** 일반 창구 스카우트 초안 — 5xx·연결 실패·시간 초과면 옛 길 설정이 있을 때만 한 번 되돌린다. */
+export async function requestScoutDraftWithFallback({ genericEnabled = false, genericUrl = '', genericKey = '', userHash = '', genericTimeoutMs, fetchImpl, payload = {}, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS } = {}) {
+  const legacy = () => requestScoutDraft({ url: draftUrl, key: draftKey, timeoutMs, fetchImpl, payload });
+  if (!genericEnabled) return legacy();
+  let failureReason = '';
+  return runWithGenericFallback({
+    feature: 'scout_draft',
+    generic: () => requestGenericScoutDraft({
+      url: genericUrl, key: genericKey, userHash, timeoutMs: genericTimeoutMs, fetchImpl, payload,
+      onFailure: (reason) => { failureReason = reason; }
+    }),
+    fallback: legacy,
+    fallbackAvailable: Boolean(draftUrl && draftKey),
+    classify: ({ value }) => {
+      if (value?.status === 'ok' || value?.status === 'partial') return { fallback: false };
+      return { fallback: shouldFallbackGeneric(failureReason), reason: failureReason || 'unavailable' };
+    }
+  });
+}
+
 export function createScoutDraftHandler({ authenticate, productId, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl, client, siteTagsProvider, onUsage = null, genericEnabled = false, genericUrl = '', genericKey = '', userHashSecret = '', genericTimeoutMs, rateLimiter = null } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
   // #2407 3단계: 초안 결과 개수만 넘긴다(제목·후보·키 원문은 넘기지 않는다). 실패해도 초안을 막지 않는다.
@@ -340,9 +361,12 @@ export function createScoutDraftHandler({ authenticate, productId, draftUrl = ''
         emotion_choices: [...EMOTIONS],
         locale: typeof body?.locale === 'string' && body.locale.trim() ? body.locale.trim().slice(0, 16) : 'ko'
       };
-      const draft = genericEnabled
-        ? await requestGenericScoutDraft({ url: genericUrl, key: genericKey, userHash: userHashSecret ? assistUserHash(principal.subjectId, userHashSecret) : '', timeoutMs: genericTimeoutMs, fetchImpl, payload })
-        : await requestScoutDraft({ url: draftUrl, key: draftKey, timeoutMs, fetchImpl, payload });
+      const draft = await requestScoutDraftWithFallback({
+        genericEnabled, genericUrl, genericKey,
+        userHash: userHashSecret ? assistUserHash(principal.subjectId, userHashSecret) : '',
+        genericTimeoutMs, fetchImpl, payload,
+        draftUrl, draftKey, timeoutMs
+      });
       emitUsage(SCOUT_METRIC[draft?.status] || 'scout_unavailable');
       return { status: 200, body: draft, headers };
     } catch (error) {

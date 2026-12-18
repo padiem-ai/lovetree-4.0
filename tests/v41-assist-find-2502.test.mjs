@@ -71,8 +71,8 @@ test('#2731 순간 0개 계정도 item 없이 질문을 전송하고 400·502·�
       assert.equal('screen_context' in record.assistCalls[0].body, false, '화면 문맥 스위치 기본 꺼짐은 그대로다');
       assert.equal(await page.getByText(ko['assist.notice.needsMoment'], { exact: true }).count(), 0, '화면이 먼저 순간 필요 안내를 내지 않는다');
       await send(questions.badRequest, ko['assist.notice.badRequest']);
-      await send(questions.unavailable, ko['assist.question.noanswer']);
-      assert.notEqual(ko['assist.notice.badRequest'], ko['assist.question.noanswer']);
+      await send(questions.unavailable, ko['assist.error.aiUnavailable']);
+      assert.notEqual(ko['assist.notice.badRequest'], ko['assist.error.aiUnavailable']);
       assert.equal(await page.getByText(ko['assist.notice.needsMoment'], { exact: true }).count(), 0);
       await send(questions.needsMoment, ko['assist.notice.needsMoment']);
       assert.deepEqual(record.assistCalls.map(call => call.lane), ['ask', 'ask', 'ask', 'ask']);

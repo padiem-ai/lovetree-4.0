@@ -52,12 +52,14 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     if (surface.model) a2ui.process([{ version: A2UI_VERSION, updateDataModel: { surfaceId: surface.id, value: surface.model } }]);
   }
 
+  const AI_FAILURE_STATUSES = new Set(['unavailable', 'failed', 'timeout']);
   function noticeFor(status, feature, data) {
     if (status === 'nothing') {
       // 점검할 순간은 있었는데 고칠 곳을 찾지 못한 경우(considered>0)는 순간이 없는 경우와 가른다.
       if (feature.id === 'tree_review' && Number(data?.considered) > 0) return t('assist.nothing.reviewEmpty');
       return t('assist.nothing.' + (feature.id === 'intro' ? 'intro' : feature.id === 'tree_review' ? 'review' : feature.id === 'more_videos' ? 'more' : 'tidy'));
     }
+    if (AI_FAILURE_STATUSES.has(status)) return t('assist.error.aiUnavailable');
     return t('assist.notice.' + status);
   }
 
@@ -103,7 +105,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       }
       outcome = feature.id === 'tree_review' ? { status: 'nothing', data: outcome.data } : { status: 'unavailable' };
     }
-    store.update(pending.id, { ...done, text: noticeFor(outcome.status, feature, outcome.data) });
+    store.update(pending.id, { ...done, text: noticeFor(outcome.status, feature, outcome.data), ...(AI_FAILURE_STATUSES.has(outcome.status) ? { retryFeature: featureId, retryLabel: 'assist.error.retry' } : {}) });
     emit();
     return true;
   }
@@ -148,9 +150,14 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       return { status: 'cancelled' };
     }
     if (controller.signal.aborted || (outcome.status !== 'ok' && outcome.status !== 'partial')) {
-      // #2641: 오류·시간 초과·중지 때는 받은 글자까지 남기고 다시 묻기를 붙인다. 받은 글자가 없으면 예전처럼 지운다.
+      // #2641: 오류·시간 초과·중지 때는 받은 글자까지 남기고 다시 묻기를 붙인다.
+      // #2895: 받은 글자가 없어도 빈 대화로 지우지 않고, 짧은 안내와 다시 하기 단추를 남긴다(사용자가 그만둔 경우는 뺀다).
+      const cancelledByUser = controller.signal.aborted && controller.signal.reason === 'cancel';
       if (streamedText.trim()) store.update(pending.id, { kind: 'text', state: 'notice', text: streamedText, retryQuestion: question });
-      else store.remove(pending.id);
+      else if (cancelledByUser) store.remove(pending.id);
+      else if (AI_FAILURE_STATUSES.has(outcome.status) || controller.signal.aborted) {
+        store.update(pending.id, { kind: 'text', role: 'assistant', state: 'notice', text: t('assist.error.aiUnavailable'), retryQuestion: question, retryLabel: 'assist.error.retry' });
+      } else store.remove(pending.id);
       emit();
       return { status: controller.signal.aborted ? 'cancelled' : outcome.status, partial: !!streamedText.trim() };
     }

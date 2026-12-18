@@ -62,7 +62,7 @@ export function createGenericModerationJudge({ url = '', key = '', productId = '
   const base = String(url).trim().replace(/\/+$/, '');
   const endpoint = base.endsWith(GENERIC_TASK) ? base : base + GENERIC_TASK;
   return async payload => {
-    if (!allowedGenericEndpoint(base) || !key || !productId || !userHashSecret || !payload?.target?.target_id) return { status: 'unavailable' };
+    if (!allowedGenericEndpoint(base) || !key || !productId || !userHashSecret || !payload?.target?.target_id) return { status: 'unavailable', reason: 'config' };
     const target = payload.target;
     const content = {
       target_type: target.target_type,
@@ -80,12 +80,13 @@ export function createGenericModerationJudge({ url = '', key = '', productId = '
       first_content_ms: FIRST_CONTENT_MS,
       user_hash: createHmac('sha256', userHashSecret).update('community_moderation\0').update(productId).digest('hex')
     });
-    if (Buffer.byteLength(body, 'utf8') > MAX_BYTES) return { status: 'unavailable' };
+    if (Buffer.byteLength(body, 'utf8') > MAX_BYTES) return { status: 'unavailable', reason: 'invalid_request' };
     const controller = new AbortController();
+    let timedOut = false;
     let timer;
     try {
       const deadline = new Promise((_, reject) => {
-        timer = setTimeout(() => { controller.abort(); reject(new Error('timeout')); }, Math.min(GENERIC_TIMEOUT_MS, Math.max(1, timeoutMs)));
+        timer = setTimeout(() => { timedOut = true; controller.abort(); reject(new Error('timeout')); }, Math.min(GENERIC_TIMEOUT_MS, Math.max(1, timeoutMs)));
       });
       const request = (async () => {
         const response = await fetchImpl(endpoint, {
@@ -96,21 +97,25 @@ export function createGenericModerationJudge({ url = '', key = '', productId = '
           redirect: 'error'
         });
         if (!response.ok) {
-          void response.body?.cancel().catch(() => {});
-          return { status: response.status === 429 ? 'limited' : 'unavailable' };
+          void response.body?.cancel?.().catch(() => {});
+          if (response.status === 429) return { status: 'limited' };
+          const status = Number(response.status);
+          return { status: 'unavailable', reason: Number.isInteger(status) && status >= 400 ? `http_${status}` : 'unavailable' };
         }
         const raw = await readBoundedResponse(response);
-        if (raw === null) return { status: 'unavailable' };
-        const result = JSON.parse(raw);
+        if (raw === null) return { status: 'unavailable', reason: 'invalid_response' };
+        let result;
+        try { result = JSON.parse(raw); } catch { return { status: 'unavailable', reason: 'invalid_response' }; }
         if (result?.status === 'limited') return { status: 'limited' };
-        if (result?.status !== 'ok' || typeof result.text !== 'string') return { status: 'unavailable' };
-        const decision = JSON.parse(result.text);
-        if (!validDecision(decision)) return { status: 'unavailable' };
+        if (result?.status !== 'ok' || typeof result.text !== 'string') return { status: 'unavailable', reason: 'upstream_unavailable' };
+        let decision;
+        try { decision = JSON.parse(result.text); } catch { return { status: 'unavailable', reason: 'invalid_response' }; }
+        if (!validDecision(decision)) return { status: 'unavailable', reason: 'invalid_response' };
         return { status: 'ok', decision: { target_id: target.target_id, ...decision, confidence: Number(decision.confidence.toFixed(3)) } };
       })();
       return await Promise.race([request, deadline]);
     } catch {
-      return { status: 'unavailable' };
+      return { status: 'unavailable', reason: timedOut ? 'timeout' : 'unreachable' };
     } finally {
       clearTimeout(timer);
     }

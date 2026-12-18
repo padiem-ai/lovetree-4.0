@@ -255,7 +255,7 @@ test('#2501 엔진: 요청은 한 번에 하나·카드나 한 줄 안내로 끝
 
 test('#2501 엔진: limited·unavailable·off·invalid·timeout·failed·nothing은 안내 한 줄이고 화면을 막지 않는다(다음 요청이 바로 된다)', async () => {
   const { ctx } = fakeContext();
-  for (const [status, pattern] of [['limited', /오늘은 여기까지/], ['unavailable', /지금은 제안을 만들 수 없어요/], ['off', /쉬고 있어요/], ['invalid', /이 트리로는/], ['timeout', /오래 걸려요/], ['failed', /가져오지 못했어요/], ['nothing', /태그 없는 순간이 없어요/], ['login', /로그인/]]) {
+  for (const [status, pattern] of [['limited', /오늘은 여기까지/], ['unavailable', /AI가 잠시 응답하지 않아요/], ['off', /쉬고 있어요/], ['invalid', /이 트리로는/], ['timeout', /AI가 잠시 응답하지 않아요/], ['failed', /AI가 잠시 응답하지 않아요/], ['nothing', /태그 없는 순간이 없어요/], ['login', /로그인/]]) {
     const store = createAssistStore({});
     const registry = createFeatureRegistry([{ ...createTidyFeature({ t }), request: async () => ({ status }) }]);
     const engine = createAssistEngine({ store, registry, a2ui: { process() {}, has: () => false }, getContext: () => ctx, t });
@@ -263,6 +263,7 @@ test('#2501 엔진: limited·unavailable·off·invalid·timeout·failed·nothing
     const last = store.list().at(-1);
     assert.deepEqual([last.kind, last.state], ['text', 'notice'], status);
     assert.match(last.text, pattern, status);
+    assert.equal(last.retryFeature, ['unavailable', 'timeout', 'failed'].includes(status) ? 'tree_tidy' : undefined, status + ': 실패 안내에 다시 하기 단추');
     assert.equal(engine.isRunning(), false, status + ' 뒤에 바로 다시 할 수 있다');
   }
   // 요청이 던져도 한 줄 안내. partial은 카드(정상 제안).
@@ -270,7 +271,8 @@ test('#2501 엔진: limited·unavailable·off·invalid·timeout·failed·nothing
   const registry = createFeatureRegistry([{ ...createTidyFeature({ t }), request: async () => { throw new Error('boom'); } }]);
   const engine = createAssistEngine({ store, registry, a2ui: { process() {}, has: () => false }, getContext: () => ctx, t });
   await engine.run('tree_tidy');
-  assert.match(store.list().at(-1).text, /가져오지 못했어요/);
+  assert.match(store.list().at(-1).text, /AI가 잠시 응답하지 않아요/);
+  assert.equal(store.list().at(-1).retryFeature, 'tree_tidy');
   // 기다리는 시간: 가짜 타이머로 70초가 지나면 중단 신호가 간다.
   let fire; let aborted = false;
   const slow = createFeatureRegistry([{ ...createTidyFeature({ t }), request: (_ctx, { signal }) => new Promise((resolve) => signal.addEventListener('abort', () => { aborted = signal.reason; resolve({ status: 'timeout' }); })) }]);
@@ -498,7 +500,7 @@ test('#2641 엔진: 중간 오류 때 받은 글자가 남고 다시 묻기가 �
   assert.equal(ko['assist.question.noanswer'], '지금은 답을 받을 수 없어요. 잠시 뒤 다시 물어봐 주세요.');
 });
 
-test('#2641 엔진: 글자 없이 실패하면 예전처럼 말풍선을 지운다', async () => {
+test('#2895 엔진: 글자 없이 실패하면 빈 대화로 지우지 않고 짧은 안내와 다시 하기를 남긴다', async () => {
   const { ctx } = fakeContext();
   const store = createAssistStore({});
   const engine = createAssistEngine({
@@ -515,7 +517,10 @@ test('#2641 엔진: 글자 없이 실패하면 예전처럼 말풍선을 지운�
   assert.equal(timedOut.status, 'timeout');
   assert.equal(timedOut.partial, false, '글자를 하나도 못 받았으면 partial이 아니다');
   assert.equal(store.list().some((m) => m.kind === 'pending'), false, '보류 말풍선이 남지 않는다');
-  assert.equal(store.list().some((m) => m.retryQuestion), false, '받은 글자가 없으면 다시 묻기도 없다');
+  const notice = store.list().at(-1);
+  assert.deepEqual([notice.kind, notice.state, notice.text, notice.retryQuestion, notice.retryLabel], ['text', 'notice', ko['assist.error.aiUnavailable'], '타임아웃 질문', 'assist.error.retry']);
+  assert.equal(ko['assist.error.aiUnavailable'], 'AI가 잠시 응답하지 않아요. 잠시 뒤 다시 해 주세요');
+  assert.equal(ko['assist.error.retry'], '다시 하기');
 });
 
 test('#2501 사전: 도우미 문구는 ko·en 같은 키를 갖고 안내 한 줄이 들어 있다', async () => {
