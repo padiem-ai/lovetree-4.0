@@ -8,6 +8,8 @@ import { scanText } from './helpers/contrast-scan.mjs';
 import { testBackNavigation } from './helpers/history-assert.mjs';
 import { clickCommunityTab } from './helpers/community-tab.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
+import ko from '../public/v41/i18n/ko.mjs';
+import en from '../public/v41/i18n/en.mjs';
 
 const REQUIRE = process.env.LT_TOPMENU_REQUIRE === '1';
 const SHOT = process.env.LT_TOPMENU_SHOT_DIR || '';
@@ -33,6 +35,9 @@ async function waitTreeChoiceClosed(page, timeout) {
 const SCREENS = [['shelf', '#my/shelf'], ['book', '#my/book'], ['board', '#my/board'], ['map', '#my/network']];
 
 test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout: 240000 }, async () => {
+  // #2904: 계정 메뉴 소식 부제는 문구 키에서 읽는다(ko·en 모두 새 팔로워 문구).
+  assert.match(ko['account.myReactionsNote'], /팔로워/);
+  assert.match(en['account.myReactionsNote'], /followers/);
   const { openShellState, fixtureTree } = await import('./helpers/shell-states.mjs');
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -175,7 +180,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
           if(checkFeedback){
             const newsSurface=phone?await (async()=>{ await page.keyboard.press('Escape'); await avatar.click(); await page.locator('#account-popover').waitFor({state:'visible',timeout:5000}); return page.locator('#account-popover'); })():surface;
             const news=newsSurface.getByRole('menuitem',{name:/^내 글 반응/});
-            assert.equal(await news.locator('.lt-menu-note').innerText(),'공감·댓글',key);
+            assert.equal(await news.locator('.lt-menu-note').innerText(),ko['account.myReactionsNote'],key);
             const notice=await page.locator('#account-avatar').getAttribute('title');
             assert.match(notice,/새 답글/,key);
             const contrast=await scanText(page,{selectors:[
