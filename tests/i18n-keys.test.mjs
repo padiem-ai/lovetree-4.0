@@ -259,7 +259,7 @@ test('공용 파일 문구: 상태 화면·첫 여정·테마 이름이 언어�
     assert.equal(failedText('내 서재').title, '내 서재를 불러오지 못했어요');
     assert.equal(emptyText('공지').title, '공지가 아직 없어요');
     assert.equal(emptyText('내 책').title, '내 책이 아직 없어요');
-    assert.equal(JOURNEY_STEPS[0].label, '트리 이름');
+    assert.equal(JOURNEY_STEPS[0].label, '좋아하는 대상');
     assert.equal(journeyStepProblem(0, {}), '좋아하는 대상을 적어 주세요.');
     assert.equal(journeyRestoreQuestion({subject: '윤슬'}), '작성 중이던 첫 순간이 있어요. “윤슬”에서 이어서 쓸까요?');
     assert.equal(journeyPreviewTitle({}), '아직 비어 있는 첫 순간');
@@ -276,7 +276,7 @@ test('공용 파일 문구: 상태 화면·첫 여정·테마 이름이 언어�
     assert.equal(failedText('내 서재').title, 'Couldn’t load your library.');
     assert.equal(emptyText('공지').title, 'No Notices yet.');
     assert.equal(emptyText('내 책').title, 'No your book yet.');
-    assert.equal(JOURNEY_STEPS[0].label, 'Tree name');
+    assert.equal(JOURNEY_STEPS[0].label, 'What you love');
     assert.equal(JOURNEY_STEPS[4].label, 'Growth');
     assert.equal(journeyStepProblem(0, {}), 'Please write what you love.');
     assert.equal(journeyRestoreQuestion({subject: 'Yoonseul'}), 'You have a first moment in progress. Continue from “Yoonseul”?');
