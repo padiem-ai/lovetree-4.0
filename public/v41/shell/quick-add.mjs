@@ -41,9 +41,11 @@ export function createQuickAdd(deps) {
   // #638: 담을 트리(고른 트리 우선)와, 저장 뒤에 도착한 영상 제목을 채울 대상 한 개.
   let quickTreeId = '';
   let lastQuickTreeId = '';
+  let lastQuickOriginTreeId = '';
   let pendingTitleFill = null;
   let pendingSave = null;
   const inflightTitles = new Map();
+  const titleWaiting = new Set();
   // #791: 틱톡 영상 정보(제목·올린 사람·썸네일·번호). 받은 것만 주소별로 두고(tiktokMeta), 받아 본 적 있는 주소는 tiktokTried에 적는다.
   // 실패한 주소는 미리보기를 다시 그릴 때 한 번 더 받아 본다. 저장은 받은 만큼으로 하고, 못 받았으면 주소만 담고 제목을 적어 달라고 알린다.
   const tiktokMeta = new Map();
@@ -61,6 +63,8 @@ export function createQuickAdd(deps) {
   const titleAttempts = Number.isFinite(deps.titleAttempts) ? Math.max(1, Math.floor(deps.titleAttempts)) : VIDEO_METADATA_ATTEMPTS;
   const titleRetryMs = Number.isFinite(deps.titleRetryMs) ? Math.max(0, deps.titleRetryMs) : VIDEO_METADATA_RETRY_MS;
   const savedTitleRetryMs = Number.isFinite(deps.savedTitleRetryMs) ? Math.max(0, deps.savedTitleRetryMs) : titleRetryMs;
+  // #2931: 제목을 받는 중이면 담기 단추에 안내를 보이고 이만큼(최대 2초) 기다렸다 저장한다.
+  const titleWaitMs = Number.isFinite(deps.titleWaitMs) ? Math.max(0, Math.min(2000, deps.titleWaitMs)) : 2000;
   // 이슈 671: '그 순간 다음에 담기' 목적지 — 책의 '다음 순간 추가'가 lt41-write로 넘긴 {treeId, parentId}.
   // 창을 새로 열 때마다 다시 정하고(없으면 지운다), 저장 뒤에도 지운다.
   let quickTarget = null;
@@ -303,7 +307,10 @@ export function createQuickAdd(deps) {
     const lastValid = Boolean(last) && choices.some(tree => tree.id === last);
     const current = String(deps.currentTreeId?.() || '');
     const currentValid = Boolean(current) && choices.some(tree => tree.id === current);
-    if (lastValid && currentValid) return current;
+    // #2924: 방금 담은 뒤 다른 트리 화면으로 옮겨 가지 않았으면 방금 담은 트리가 우선이다.
+    // 현재 트리가 담을 때 보던 트리 그대로면(예: A 화면에서 B에 담음) 이동하지 않은 것이고,
+    // 다른 트리(C)로 옮겼으면 그 트리를 고른다.
+    if (lastValid && currentValid) return current !== lastQuickOriginTreeId ? current : last;
     if (lastValid) return last;
     // 모아둔 순간이 있으면 그곳(#2626 2 대표 결정). 아직 없으면 예전처럼 지금 트리(없으면 첫 트리)에 담고,
     // 트리가 하나도 없을 때만 모아둔 순간을 새로 만든다.
@@ -618,6 +625,12 @@ export function createQuickAdd(deps) {
     try {
       deps.getMember().apply('backfillTitles', { items: [{ treeId: pending.treeId, momentId: pending.momentId, url: pending.url, mediaMetadata: { title } }] });
     } catch { return; /* 저장 연결이 끊겼으면 조용히 둔다 — 다음 불러오기 때 title-backfill이 채운다 */ }
+    // #2931: 저장 확인이 끝나기 전에 제목이 도착했으면, 뒤에 그려질 담은 안내도 실제 제목을 쓰게 한다.
+    if (pendingSave && pendingSave.result?.treeId === pending.treeId && pendingSave.result?.momentId === pending.momentId) {
+      pendingSave.titleInput = { ...pendingSave.titleInput, url: pending.url, mediaMetadata: { ...pendingSave.titleInput?.mediaMetadata, title } };
+      pendingSave.savedTitle = savedTitleFor(pendingSave.titleInput);
+      pendingSave.titleNeeded = false;
+    }
     refreshSavedNoticeAfterTitle(pending, title);
   }
   // #2911: 저장 뒤 제목이 도착하면 그 순간을 가리키던 임시 제목·고치기 안내도 실제 제목으로 바꾼다.
@@ -634,13 +647,64 @@ export function createQuickAdd(deps) {
       if (savedText) savedText.textContent = quickSavedTreeText(selectedTreeName());
     }
   }
+  // #2931: 제목을 끝내 받지 못했을 때만 '제목을 불러오지 못했어요' 안내를 붙인다.
+  function markPendingTitleFailed(videoId) {
+    const pending = pendingTitleFill;
+    if (!pending || pending.videoId !== videoId || titleCache.has(videoId)) return;
+    pendingTitleFill = null;
+    if (pendingSave && pendingSave.result?.treeId === pending.treeId && pendingSave.result?.momentId === pending.momentId) pendingSave.titleNeeded = true;
+    const note = ' ' + t('youtube.titleNeeded');
+    const fallback = savedTitleFor({ url: pending.url }, displayGeneratedMomentTitle);
+    const refine = $('quick-refine');
+    if ($('write-panel')?.open && refine?.dataset?.momentId === pending.momentId && refine?.dataset?.treeId === pending.treeId) {
+      const notice = $('quick-notice');
+      if (notice) notice.textContent = savedNoticeText(fallback) + note;
+      return;
+    }
+    const savedRefine = $('quick-saved-refine');
+    if (!$('write-panel')?.open && !$('quick-saved')?.hidden && savedRefine?.dataset?.momentId === pending.momentId && savedRefine?.dataset?.treeId === pending.treeId) {
+      const savedText = $('quick-saved-text');
+      if (savedText) savedText.textContent = quickSavedTreeText(selectedTreeName()) + note;
+    }
+  }
   // #2911: 저장한 뒤에도 제목을 한 번 더 받아 본다 — 미리보기 요청이 실패한 뒤에 담아도 늦게라도 제목을 채운다.
   async function fillSavedYouTubeTitle(videoId) {
     const title = await loadYouTubeTitle(videoId, null, -1);
     if (title || pendingTitleFill?.videoId !== videoId || titleCache.has(videoId)) return;
     await new Promise(resolve => setTimeout(resolve, savedTitleRetryMs));
     if (pendingTitleFill?.videoId !== videoId || titleCache.has(videoId)) return;
-    await loadYouTubeTitle(videoId, null, -1);
+    const again = await loadYouTubeTitle(videoId, null, -1);
+    if (again || pendingTitleFill?.videoId !== videoId || titleCache.has(videoId)) return;
+    markPendingTitleFailed(videoId);
+  }
+  // #2931: 제목 요청이 이미 떠 있으면 단추에 '제목 받는 중…'을 보이고 최대 titleWaitMs(2초)만 기다린다.
+  // 기다리는 동안 같은 주소로 다시 눌러도 한 번만 저장한다. 시간이 지나면 제목 없이 저장하고, 뒤에 오면 채운다.
+  function setTitleWaitingButton() {
+    const button = $('quick-submit');
+    if (!button) return;
+    button.disabled = true;
+    button.textContent = t('quickAdd.titleWaiting');
+  }
+  function restoreSubmitAfterTitleWait() {
+    renderTreeLine();
+    const button = $('quick-submit');
+    if (!button) return;
+    const state = previewState(parseQuickUrl($('quick-url').value, describe));
+    button.disabled = !(state === 'youtube' || state === 'link' || state === 'tiktok' || state === 'vimeo');
+  }
+  async function waitForYouTubeTitleThenSave(parsed, url, options) {
+    let timer = null;
+    try {
+      const running = loadYouTubeTitle(parsed.videoId, null, -1).catch(() => '');
+      const timedOut = new Promise(resolve => { timer = setTimeout(() => resolve('__timeout__'), titleWaitMs); });
+      await Promise.race([running, timedOut]);
+    } finally {
+      clearTimeout(timer);
+      titleWaiting.delete(parsed.videoId);
+      restoreSubmitAfterTitleWait();
+    }
+    if ($('write-panel')?.open && parseQuickUrl($('quick-url').value, describe).value !== url) return;
+    saveUrl(url, { ...options, titleSettled: true });
   }
 
   // 붙여넣기/지우기 알약: 값이 있으면 지우기, 비었으면 클립보드에서 주소를 읽어 넣는다.
@@ -789,6 +853,15 @@ export function createQuickAdd(deps) {
       deps.notify?.(t('vimeo.privateNotice'));
       return false;
     }
+    // #2931: 미리보기의 YouTube 제목 요청이 아직 떠 있으면 단추에 '제목 받는 중…'을 보이고 최대 2초 기다린다.
+    if (parsed.status === 'ok' && parsed.kind === 'youtube' && parsed.videoId && !options.titleSettled && titleWaitMs > 0
+      && !titleCache.has(parsed.videoId) && inflightTitles.has(parsed.videoId)) {
+      if (titleWaiting.has(parsed.videoId)) return true;
+      titleWaiting.add(parsed.videoId);
+      setTitleWaitingButton();
+      void waitForYouTubeTitleThenSave(parsed, url, options);
+      return true;
+    }
     $('quick-saved').hidden = true;
     // #638: 담을 트리는 저장 시점에 정한다 — 창을 열지 않고 끌어다 놓기로 바로 담는 길에서도 지금 고른 트리에 담긴다.
     // 새 트리는 열린 창에서 이름을 받을 때만 고를 수 있다(창 없이 끌어다 놓아 담으면 처음 고르는 곳으로).
@@ -828,21 +901,27 @@ export function createQuickAdd(deps) {
     quickTarget = null;
     // #638 제목 경합: 제목을 못 받은 채 담았으면(저장 제목이 기본 문구로 떨어짐) 저장한 순간을 기록해 두고,
     // 제목이 도착하면 그 순간의 영상 제목을 채운다. 미리보기 때 요청이 이미 달리고 있으면 그 응답이 채운다.
+    armPendingTitleFill(parsed, url, result);
+    return startPending(member, url, parsed, input, result);
+  }
+  function armPendingTitleFill(parsed, url, result) {
     if (parsed.status === 'ok' && parsed.kind === 'youtube' && parsed.videoId && !titleCache.has(parsed.videoId) && result?.treeId && result?.momentId) {
       pendingTitleFill = { treeId: result.treeId, momentId: result.momentId, videoId: parsed.videoId, url };
       void fillSavedYouTubeTitle(parsed.videoId);
     }
-    return startPending(member, url, parsed, input, result);
   }
   function startPending(member, url, parsed, input, result, extra = {}) {
     const titleInput = { url, mediaMetadata: input.mediaMetadata };
     const savedTitle = savedTitleFor(titleInput);
-    // #791: 틱톡·비메오·유튜브 제목을 못 받았으면 담은 뒤 안내에 고치기 안내를 붙인다(#2911).
-    const titleNeeded = parsed.status === 'ok'
-      && (parsed.kind === 'tiktok' || parsed.kind === 'vimeo' || (parsed.kind === 'youtube' && !!parsed.videoId))
-      && !input.mediaMetadata?.title;
+    // #791: 틱톡·비메오 제목을 못 받았으면 담은 뒤 안내에 고치기 안내를 붙인다.
+    // #2931: 유튜브는 저장 뒤 제목이 도착할 수 있으므로 끝내 못 받았을 때만(markPendingTitleFailed) 붙인다.
+    const titleNeeded = parsed.status === 'ok' && (parsed.kind === 'tiktok' || parsed.kind === 'vimeo') && !input.mediaMetadata?.title;
     // 지난번 담은 곳 — 다음에 열 때 이 칩이 골라져 있다(자세한 추가와 같은 칸).
-    if (result?.treeId) { lastQuickTreeId = String(result.treeId); rememberPlace(result.treeId, deps.placeStorage); }
+    if (result?.treeId) {
+      lastQuickTreeId = String(result.treeId);
+      lastQuickOriginTreeId = String(deps.currentTreeId?.() || '');
+      rememberPlace(result.treeId, deps.placeStorage);
+    }
     // apply는 기기에 먼저 반영한다. 서버가 같은 기록을 확인하기 전에는 성공 안내를 그리지 않는다.
     pendingSave = { member, url, result, titleInput, savedTitle, titleNeeded, ...extra };
     onSaveStatus(member.status());
@@ -871,6 +950,7 @@ export function createQuickAdd(deps) {
     if (nameField) nameField.value = '';
     const publicBox = $('quick-new-tree-public');
     if (publicBox) publicBox.checked = false;
+    armPendingTitleFill(parsed, url, result);
     return startPending(member, url, parsed, input, result, { makePublic });
   }
 

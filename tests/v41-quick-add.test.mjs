@@ -531,7 +531,7 @@ test('#638 backfillTitles(cacheMomentMediaMetadata)는 title을 건드리지 않
 const URL_OK = 'https://m.youtube.com/watch?v=abc12345678&t=76&si=xyz';
 const VIDEO_TITLE = '테스트 영상 제목';
 
-function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second', applyImpl = null, fetchImpl = null, writeTab = 'easy', quickTarget = null, hintStorage, userAgent, standalone, placeStorage = { getItem: () => null, setItem() {} }, setTreeVisibility, prepareAddPlace } = {}) {
+function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second', applyImpl = null, fetchImpl = null, writeTab = 'easy', quickTarget = null, hintStorage, userAgent, standalone, placeStorage = { getItem: () => null, setItem() {} }, setTreeVisibility, prepareAddPlace, titleWaitMs = 0 } = {}) {
   // 하은 2회차 ③ 재현을 위해 문자열 대신 함수도 받는다 — 트리를 바꾸고 다시 여는 시험에서 쓴다.
   const nowTreeId = () => (typeof currentTreeId === 'function' ? currentTreeId() : currentTreeId);
   const calls = { apply: [], notify: [], editors: [], hold: [] };
@@ -583,6 +583,7 @@ function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second
     placeStorage,
     setTreeVisibility,
     prepareAddPlace,
+    titleWaitMs,
     fetchImpl: titleFetch
   });
   return { api, els, calls, prefState, resolveTitle: value => resolveTitle(value) };
@@ -664,6 +665,30 @@ test('#2924 쉬운 추가: 마지막으로 담은 트리를 기억하고, 지금
   fallback.els['write-panel'].open = false;
   fallback.api.openQuick();
   assert.equal(checkedChip(fallback), 't-h2h', '저장소가 막혀도 담은 트리를 기억한다');
+});
+
+test('#2924 쉬운 추가: 트리 A 화면에서 트리 B에 담고 다시 열면 B, 트리 C 화면으로 옮기면 C를 고른다', () => {
+  const store = memStore();
+  const mk = (id, name) => ({ ...secondTree, id, subject: name, title: name });
+  const a = mk('t-a', '스트레이 키즈'), b = mk('t-b', '방탄소년단'), c = mk('t-c', '세븐틴');
+  let current = 't-a';
+  const h = harness638({
+    trees: [a, b, c], currentTreeId: () => current,
+    applyImpl: () => ({ treeId: 't-b', momentId: 'm-new' }),
+    quickTarget: { mode: 'current', treeId: '' }, placeStorage: store
+  });
+  h.api.openQuick();
+  pickChip(h, 't-b');
+  saveQuick(h);
+  h.els['write-panel'].open = false;
+  // 담을 때 보던 트리 A 화면 그대로 — 다른 트리로 옮기지 않았으니 방금 담은 B가 우선이다.
+  h.api.openQuick();
+  assert.equal(checkedChip(h), 't-b', '담은 뒤 이동하지 않았으면 방금 담은 트리를 고른다');
+  h.els['write-panel'].open = false;
+  // 다른 트리 C 화면으로 옮겨 간 뒤에는 그 트리를 고른다.
+  current = 't-c';
+  h.api.openQuick();
+  assert.equal(checkedChip(h), 't-c', '다른 트리 화면으로 옮기면 그 트리를 고른다');
 });
 
 test('#2788 트리가 0개여도 모아둔 순간 칩이 있고, 담으면 treeId 없이(모아둔 순간을 만들며) 저장한다', () => {
@@ -865,7 +890,7 @@ test('#638 담은 안내(떠 있는 알림)도 담긴 트리 이름을 따른다
   h.els['quick-url'].value = URL_OK;
   h.api.renderPreview();
   h.api.submitQuick({ preventDefault() {} });
-  assert.equal(h.els['quick-saved-text'].textContent, quickSavedTreeText('두 번째 트리') + ' ' + t('youtube.titleNeeded'));
+  assert.equal(h.els['quick-saved-text'].textContent, quickSavedTreeText('두 번째 트리'), '제목을 기다리는 동안에는 고치기 안내를 미리 띄우지 않는다');
 });
 
 // ── 하은 2회차 손질 ③: 트리 이름이 '트리'로 끝나면 '트리'가 두 번 보였다 ───────────────────
