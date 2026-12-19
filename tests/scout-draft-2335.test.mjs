@@ -927,3 +927,44 @@ test('보안 점검 2026-12-18: 스카우트 초안은 로그인 계정 기준 �
   subject = 'user-2';
   assert.equal((await handler(req(VIDEO))).status, 200, '다른 사람 한도와 섞이지 않는다');
 });
+
+// #2988: 서버 후보 생성(scout-draft)도 화면과 같은 규칙을 쓴다 — 제목 조각·방송 이름·일반 낱말 금지, 여러 낱말 가수는 통째로.
+test('#2988 스카우트 후보는 제목 조각·일반 낱말을 빼고 잘 알려진 가수는 통째로 한 후보로 낸다', () => {
+  const wrong = (list) => list.filter((c) => c.type === '가수' || c.type === '노래');
+  for (const title of [
+    '@MCOUNTDOWN_2026.9.17',
+    'HOT 뮤직뱅크',
+    'HOT 방송',
+    '미국에서 망치를 든 이유 | FIM-LOG',
+    'FIM-LOG',
+    'BOOMPALA MUSIC GLOBAL',
+    'MUSIC GLOBAL LOG HOT LIVE STAGE 방송'
+  ]) {
+    const out = wrong(scoutTagCandidateList({ title, channel: '', knownTags: [] }));
+    assert.deepEqual(out, [], title + ': ' + JSON.stringify(out));
+  }
+  const stage = scoutTagCandidateList({ title: '@MCOUNTDOWN_2026.9.17', channel: '', knownTags: [] });
+  assert.deepEqual(stage.map((c) => c.key), ['무대:엠카운트다운']);
+
+  for (const [title, artist] of [
+    ['LE SSERAFIM (르세라핌) \'EASY\' 직캠', 'LE SSERAFIM'],
+    ['ILLIT (아일릿) \'Magnetic\'', 'ILLIT'],
+    ['aespa (에스파) \'Supernova\'', 'aespa'],
+    ['Stray Kids (스트레이 키즈) \'특\' M/V', 'Stray Kids']
+  ]) {
+    const out = scoutTagCandidateList({ title, channel: '', knownTags: [] });
+    const artists = out.filter((c) => c.type === '가수').map((c) => c.label);
+    assert.deepEqual(artists, [artist], title + ': ' + JSON.stringify(out));
+    assert.ok(!out.some((c) => c.type === '가수' && /^(LE|SSERAFIM|Stray|Kids)$/.test(c.label)), '가수 이름을 조각내지 않는다: ' + JSON.stringify(out));
+  }
+  // 사이트 태그에 잘못 들어간 일반 낱말도 후보로 다시 보내지 않는다.
+  const site = siteTagCandidatesFromRows([
+    { key: '가수:MUSIC', type: '가수', label: 'MUSIC' },
+    { key: '가수:HOT', type: '가수', label: 'HOT' },
+    { key: '노래:방송', type: '노래', label: '방송' },
+    { key: '가수:ILLIT', type: '가수', label: 'ILLIT' }
+  ], 'HOT MUSIC 방송 ILLIT', '');
+  assert.deepEqual(site.map((c) => c.key), ['가수:ILLIT']);
+  // 후보 규칙이 바뀌었으므로 기준판을 tags-3으로 올려 기존 자동 태그 행을 다음 밤 배치에서 다시 만들게 한다.
+  assert.equal(SCOUT_CATALOG_VERSION, 'tags-3');
+});
