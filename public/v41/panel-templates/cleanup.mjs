@@ -10,7 +10,7 @@ export const cleanupBody = `
 `;
 
 export const movePickerBody = `
-<p class="panel-note">고르면 바로 그 트리로 옮겨요. 옮긴 뒤에는 되돌릴 수 있어요.</p>
+<p class="panel-note" data-i18n="movePicker.note">고르면 바로 그 트리로 옮겨요. 옮긴 뒤에는 되돌릴 수 있어요.</p>
 <div id="move-picker-list" class="move-picker-list"></div>
 <p id="move-picker-error" role="alert"></p>
 `;

@@ -4,8 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  compareVersions, latestEntry, sourceLabel, sourceSummary, readSeen, markSeen, renderUpdates, renderEras, erasModel, mountUpdates
+  compareVersions, latestEntry, sourceLabel, sourceSummary, readSeen, markSeen, renderUpdates, renderUpdatesList, renderUpdatesVersion, renderEras, erasModel, mountUpdates
 } from '../public/v41/updates.mjs';
+import { setLang, getLang } from '../public/v41/i18n/index.mjs';
 
 const UPDATES = JSON.parse(readFileSync(new URL('../public/v41/updates.json', import.meta.url), 'utf8'));
 const ERAS = JSON.parse(readFileSync(new URL('../public/v41/eras.json', import.meta.url), 'utf8'));
@@ -281,4 +282,45 @@ test('261116: 걸어온 길 카드는 마지막(지금) 한 장만 금테이고,
   assert.deepEqual(erasModel([{ mark: ' ', name: 'x' }, { mark: '1', name: 'ok' }]).map(e => e.name), ['ok']);
   // 화면 글자로 넣기 전에 그대로 escape한다.
   assert.match(renderEras([{ mark: '1', name: '<b>가&나</b>', when: '', line: '' }]), /&lt;b&gt;가&amp;나&lt;\/b&gt;/);
+});
+
+// #2940: 영어 화면의 새 소식·연혁 — 모든 항목에 영어 문구가 있고, 영어 렌더에 한글이 남지 않는다.
+test('#2940 새 소식·연혁 영어 판: 항목마다 영어 문구가 있고 영어 렌더에 한글이 없다', () => {
+  const HANGUL = /[\uAC00-\uD7A3]/;
+  for (const entry of UPDATES) {
+    assert.ok(Array.isArray(entry.items) && entry.items.length, entry.version);
+    entry.items.forEach((item, i) => {
+      assert.equal(typeof item.textEn, 'string', `${entry.version}[${i}] textEn`);
+      assert.ok(item.textEn.trim(), `${entry.version}[${i}] textEn 비지 않음`);
+      assert.doesNotMatch(item.textEn, HANGUL, `${entry.version}[${i}] 영어 문구에 한글 없음`);
+      assert.ok(!item.textEn.includes('\n'), `${entry.version}[${i}] 한 줄`);
+    });
+  }
+  for (const era of ERAS) {
+    for (const key of ['nameEn', 'whenEn', 'lineEn']) {
+      assert.equal(typeof era[key], 'string', `${era.mark} ${key}`);
+      assert.ok(era[key].trim(), `${era.mark} ${key} 비지 않음`);
+      assert.doesNotMatch(era[key], HANGUL, `${era.mark} ${key} 한글 없음`);
+    }
+  }
+  const previous = getLang() === 'en' ? 'en' : 'ko';
+  try {
+    setLang('en', false);
+    const list = renderUpdatesList(UPDATES, 1);
+    assert.doesNotMatch(list, HANGUL, '영어 새 소식 목록에 한글이 없다');
+    assert.match(list, /Quick add now has a/);
+    for (const entry of UPDATES) {
+      const html = renderUpdatesVersion(UPDATES, entry.version);
+      assert.doesNotMatch(html, HANGUL, `영어 ${entry.version} 화면에 한글이 없다`);
+    }
+    const all = renderUpdates(UPDATES);
+    assert.doesNotMatch(all, HANGUL, '영어 전체 새 소식에 한글이 없다');
+    const eras = renderEras(ERAS);
+    assert.doesNotMatch(eras, HANGUL, '영어 걸어온 길에 한글이 없다');
+    assert.match(eras, /First seed/);
+    assert.match(eras, /LoveTree 4\.1/);
+    assert.ok(list.includes('LoveTree 4.1.21'));
+  } finally { setLang(previous, false); }
+  const koList = renderUpdatesList(UPDATES, 1);
+  assert.match(koList, /순간 추가에/, '한국어 화면은 그대로다');
 });

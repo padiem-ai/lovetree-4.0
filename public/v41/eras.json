@@ -1,7 +1,47 @@
 [
-  {"mark":"1","name":"첫 씨앗","when":"2025년 7월~","line":"좋아하는 순간을 이어 보자는 생각을 여러 모양으로 시험한 시기"},
-  {"mark":"2","name":"러브버드","when":"2026년 4월~10월","line":"첫 순간과 감정 메모를 '감정 스크랩북'으로 담은 첫 서비스"},
-  {"mark":"3","name":"리모네·3.0","when":"2026년 7월~11월","line":"지금의 금테 첫 화면과 책·핀보드·지도 디자인이 태어난 곳"},
-  {"mark":"4.0","name":"러브트리 4.0","when":"2026년 10월~","line":"계정, 서버 저장, 링크 공유, 둘러보기의 바탕을 깐 세대"},
-  {"mark":"4.1","name":"러브트리 4.1","when":"2026년 11월~","line":"지금의 러브트리. 책·보드·지도로 내 기록을 다시 보기"}
+  {
+    "mark": "1",
+    "name": "첫 씨앗",
+    "when": "2025년 7월~",
+    "line": "좋아하는 순간을 이어 보자는 생각을 여러 모양으로 시험한 시기",
+    "nameEn": "First seed",
+    "whenEn": "July 2025–",
+    "lineEn": "A time when the idea of connecting favorite moments was tried in many forms"
+  },
+  {
+    "mark": "2",
+    "name": "러브버드",
+    "when": "2026년 4월~10월",
+    "line": "첫 순간과 감정 메모를 '감정 스크랩북'으로 담은 첫 서비스",
+    "nameEn": "LoveBud",
+    "whenEn": "April–October 2026",
+    "lineEn": "The first service that gathered first moments and emotion notes in an emotion scrapbook"
+  },
+  {
+    "mark": "3",
+    "name": "리모네·3.0",
+    "when": "2026년 7월~11월",
+    "line": "지금의 금테 첫 화면과 책·핀보드·지도 디자인이 태어난 곳",
+    "nameEn": "Limone 3.0",
+    "whenEn": "July–November 2026",
+    "lineEn": "Where today's gold-framed home screen and the book, pinboard and map designs were born"
+  },
+  {
+    "mark": "4.0",
+    "name": "러브트리 4.0",
+    "when": "2026년 10월~",
+    "line": "계정, 서버 저장, 링크 공유, 둘러보기의 바탕을 깐 세대",
+    "nameEn": "LoveTree 4.0",
+    "whenEn": "October 2026–",
+    "lineEn": "The generation that laid the foundation for accounts, server saving, link sharing and Explore"
+  },
+  {
+    "mark": "4.1",
+    "name": "러브트리 4.1",
+    "when": "2026년 11월~",
+    "line": "지금의 러브트리. 책·보드·지도로 내 기록을 다시 보기",
+    "nameEn": "LoveTree 4.1",
+    "whenEn": "November 2026–",
+    "lineEn": "Today's LoveTree. Revisit your records as a book, board and map"
+  }
 ]

@@ -42,7 +42,7 @@ export function askConversation(getContext) {
           const own = shot?.needsShares || shot?.cards?.some(c => c.treeId) ||
             (ctx.toolExecutionEnabled && ctx.owned && ctx.treeId && ['tree', 'book', 'board', 'map', 'moment'].includes(shot?.screen));
           shares = own ? await ctx.publicShares(signal) : null;
-          if (!own || shares instanceof Map) wire = buildScreen(shot, shares);
+          if (!own || shares instanceof Map) wire = buildScreen(shot, shares, getLang());
         } catch { /* 공개 목록을 못 읽으면 배경이나 예전 화면으로 대신하지 않는다. */ }
       }
       const stamp = JSON.stringify([key, wire.screen_refs, wire.screen_context]);
