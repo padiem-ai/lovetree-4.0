@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeEl } from './helpers/fake-dom.mjs';
-import { placeRows, renderPlaceChips, placeChipLabels, readLastPlace, rememberPlace, INBOX_PLACE, NEW_PLACE, LAST_PLACE_KEY } from '../public/v41/shell/place-chips.mjs';
+import { placeRows, renderPlaceChips, placeChipLabels, readLastPlace, rememberPlace, readLastPlaceOrigin, rememberPlaceOrigin, INBOX_PLACE, NEW_PLACE, LAST_PLACE_KEY, LAST_PLACE_ORIGIN_KEY } from '../public/v41/shell/place-chips.mjs';
 
 const doc = { createElement: tag => fakeEl({ tagName: tag }) };
 const host = () => fakeEl({ children: [], replaceChildren(...kids) { this.children = kids; } });
@@ -75,4 +75,11 @@ test('지난번 담은 곳: 함께 쓰는 열쇠에 기억하고, 옛 자세한 
   assert.equal(map.get(LAST_PLACE_KEY), 't1');
   assert.equal(readLastPlace(store), 't1');
   assert.equal(readLastPlace({ getItem() { throw new Error('blocked'); } }), '', '저장소를 못 읽어도 멈추지 않는다');
+  // #2924: 담을 때 보던 화면 트리도 함께 기억하고, 첫 화면에서 담으면 빈 값으로 남긴다.
+  rememberPlaceOrigin('t-from', store);
+  assert.equal(map.get(LAST_PLACE_ORIGIN_KEY), 't-from');
+  assert.equal(readLastPlaceOrigin(store), 't-from');
+  rememberPlaceOrigin('', store);
+  assert.equal(readLastPlaceOrigin(store), '', '첫 화면에서 담았으면 빈 값');
+  assert.equal(readLastPlaceOrigin({ getItem() { throw new Error('blocked'); } }), null, '저장소를 못 읽으면 null(이번 화면 기억으로 대신한다)');
 });

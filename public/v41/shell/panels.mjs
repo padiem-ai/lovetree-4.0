@@ -22,7 +22,7 @@ import {askAppConfirm} from '../confirm.mjs';
 import {createMomentDraft} from './moment-draft.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {createWorkspaceApi} from '../api.mjs';
-import {placeRows, renderPlaceChips, NEW_PLACE, readLastPlace, rememberPlace} from './place-chips.mjs';
+import {placeRows, renderPlaceChips, NEW_PLACE, readLastPlace, rememberPlace, rememberPlaceOrigin} from './place-chips.mjs';
 import {quickTreeName} from '../quick-add.mjs';
 
 // #934: 링크 칸에 열 수 없는 주소가 남았을 때의 안내 — 미리보기 경고('링크를 열 수 없어요')와
@@ -421,7 +421,11 @@ export function createPanels(deps) {
     if (last && trees.some(tree => tree.id === last)) return last;
     return current || trees[0]?.id || '';
   }
-  function rememberAddTree(treeId) { rememberPlace(treeId); }
+  function rememberAddTree(treeId) {
+    rememberPlace(treeId);
+    // #2924: 담을 때 보던 화면 트리도 함께 남긴다 — 쉬운 추가가 새로고침 뒤에도 '옮겨 감'을 가릴 수 있게.
+    rememberPlaceOrigin(getCurrent?.() === 'src064-orbit.html' ? '' : (window.LT41?.tree?.id || ''));
+  }
   // 창을 닫거나 저장하면 이어짐·고른 트리를 지운다 — 다음 열림이 지난 '이어서' 정보를 들고 오지 않게.
   function resetAddChoice() {
     parentChoice = '';

@@ -17,7 +17,7 @@ import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-
 import {renderTagLine} from '../tag-line.mjs';
 import {createFindAddPanel} from './find-add-panel.mjs';
 // #2788 후속: '어디에 담을까요?' 칩은 자세한 추가와 같은 부품이다.
-import {placeRows, renderPlaceChips, INBOX_PLACE, NEW_PLACE, readLastPlace, rememberPlace} from './place-chips.mjs';
+import {placeRows, renderPlaceChips, INBOX_PLACE, NEW_PLACE, readLastPlace, rememberPlace, readLastPlaceOrigin, rememberPlaceOrigin} from './place-chips.mjs';
 
 export function createQuickAdd(deps) {
   const $ = deps.$;
@@ -298,6 +298,11 @@ export function createQuickAdd(deps) {
     const pref = deps.quickTargetPreference?.() || null;
     return pref?.mode === 'fixed' && pref.treeId ? String(pref.treeId) : '';
   }
+  // #2924: 지금 화면이 트리 화면이면 그 트리, 첫 화면이면 빈 값(첫 화면 복귀는 다른 트리로 옮겨 간 것이 아니다).
+  function screenTreeId() {
+    if (String(deps.getCurrent?.() || '') === 'src064-orbit.html') return '';
+    return String(deps.currentTreeId?.() || '');
+  }
   // 처음 고르는 곳: 설정의 '늘 같은 트리' → 지난번 담은 곳 → 모아둔 순간 → 지금 보고 있는 트리 → 첫 트리.
   function resolveQuickTreeId(choices) {
     const starred = starredTreeId();
@@ -305,13 +310,16 @@ export function createQuickAdd(deps) {
     // #2924: 마지막으로 담은 트리를 기기 저장에서 읽고, 저장소가 막혔거나 비었으면 이번에 담은 트리를 기억한다.
     const last = readLastPlace(deps.placeStorage) || lastQuickTreeId;
     const lastValid = Boolean(last) && choices.some(tree => tree.id === last);
-    const current = String(deps.currentTreeId?.() || '');
+    // #2924: 담을 때 보던 화면 트리도 기기 저장에서 읽는다 — 새로고침 뒤에도 같은 판단을 한다.
+    // 저장소를 못 읽을 때만(null) 이번 화면의 기억을 쓴다. 빈 값은 첫 화면에서 담았다는 뜻이다.
+    const storedOrigin = readLastPlaceOrigin(deps.placeStorage);
+    const origin = storedOrigin === null ? lastQuickOriginTreeId : storedOrigin;
+    const current = screenTreeId();
     const currentValid = Boolean(current) && choices.some(tree => tree.id === current);
-    // #2924: 방금 담은 뒤 다른 트리 화면으로 옮겨 가지 않았으면 방금 담은 트리가 우선이다.
-    // 현재 트리가 담을 때 보던 트리 그대로면(예: A 화면에서 B에 담음) 이동하지 않은 것이고,
-    // 다른 트리(C)로 옮겼으면 그 트리를 고른다.
-    if (lastValid && currentValid) return current !== lastQuickOriginTreeId ? current : last;
-    if (lastValid) return last;
+    // #2924: 저장된 마지막 담은 트리가 먼저다. 담은 뒤 사용자가 다른 트리 화면으로 옮겨 간 경우에만
+    // (지금 화면 트리가 담을 때 보던 트리와 다름) 그 화면 트리를 고른다.
+    // 현재 트리가 담을 때 보던 트리 그대로면(예: A 화면에서 B에 담음) 이동하지 않은 것이다.
+    if (lastValid) return currentValid && current !== origin ? current : last;
     // 모아둔 순간이 있으면 그곳(#2626 2 대표 결정). 아직 없으면 예전처럼 지금 트리(없으면 첫 트리)에 담고,
     // 트리가 하나도 없을 때만 모아둔 순간을 새로 만든다.
     const inbox = choices.find(tree => tree.inbox);
@@ -919,8 +927,10 @@ export function createQuickAdd(deps) {
     // 지난번 담은 곳 — 다음에 열 때 이 칩이 골라져 있다(자세한 추가와 같은 칸).
     if (result?.treeId) {
       lastQuickTreeId = String(result.treeId);
-      lastQuickOriginTreeId = String(deps.currentTreeId?.() || '');
+      lastQuickOriginTreeId = screenTreeId();
       rememberPlace(result.treeId, deps.placeStorage);
+      // #2924: 담을 때 보던 화면 트리도 기기 저장에 남겨 새로고침 뒤에도 '옮겨 감'을 가린다.
+      rememberPlaceOrigin(lastQuickOriginTreeId, deps.placeStorage);
     }
     // apply는 기기에 먼저 반영한다. 서버가 같은 기록을 확인하기 전에는 성공 안내를 그리지 않는다.
     pendingSave = { member, url, result, titleInput, savedTitle, titleNeeded, ...extra };
