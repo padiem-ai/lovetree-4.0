@@ -16,6 +16,9 @@ export const localTools = [
   // #2961: 어느 화면에서든 새 트리를 만들 수 있다 — 이름과 공개 여부를 확인 카드에서 묻고 기존 회원 저장 길로 만든다.
   { name: 'create_tree', description: '새 트리를 만듭니다. 트리 이름과 공개 여부를 확인 카드에서 묻고 만들기 단추로 저장합니다.',
     screens: allScreens, owned: true, write: true, grade: 2 },
+  // #2989: 자유 입력의 정리·태그 붙이기 요청은 추천 단추와 같은 tree_tidy 기능(태그 제안 카드)으로 잇는다.
+  { name: 'tree_tidy', description: '태그 없는 순간에 어울리는 태그를 찾아 제안 카드로 보여 줍니다. 고른 태그만 저장합니다.',
+    screens: ['tree', 'board', 'book', 'shelf', 'map'], owned: true, write: true, grade: 2 },
   { name: 'account_help', description: '탈퇴·결제·계정 보안 안내만 보기',
     screens: ['settings'], choices: { topic: ['withdraw', 'billing', 'security'] }, grade: 4 }
 ];
@@ -30,10 +33,19 @@ const intents = {
   edit_moment: [/제목|메모|\btitle\b|\bmemo\b|\bnote\b/i, /고쳐|고치|바꿔|바꾸|수정|\bedit\b|\bchange\b|\brename\b/i],
   link_moments: [/관련\s*순간|잇|이어\s*줘|연결|\bconnect\b|\brelate\b/i],
   // #2961: '트리 만들고 싶어/새 트리' 같은 요청은 화면에 단추가 없어도 새 트리 확인 카드로 잇는다.
-  create_tree: [/새\s*트리|트리(?:를|가|도)?\s*(?:만들|생성|시작)|(?:만들|생성)[^.!?\n]{0,12}트리|\bnew\s+tree\b|\bcreate\s+(?:a\s+|new\s+)?tree\b|\bmake\s+(?:a\s+|new\s+)?tree\b|\bstart\s+(?:a\s+|new\s+)?tree\b/i]
+  create_tree: [/새\s*트리|트리(?:를|가|도)?\s*(?:만들|생성|시작)|(?:만들|생성)[^.!?\n]{0,12}트리|\bnew\s+tree\b|\bcreate\s+(?:a\s+|new\s+)?tree\b|\bmake\s+(?:a\s+|new\s+)?tree\b|\bstart\s+(?:a\s+|new\s+)?tree\b/i],
+  // #2989: '이 트리 정리해 줘', '태그 붙여 줘', '순간들 정리', 'tidy this tree', 'clean up tags', 'add tags' 같은 정리·태그 요청.
+  tree_tidy: [/(?:트리|순간들?|태그)[^.!?\n]{0,16}(?:정리|정돈|채워|채우|붙여|붙이|달아|다듬)|(?:정리|정돈|채워|채우|붙여|붙이)[^.!?\n]{0,16}(?:트리|순간들?|태그)|태그\s*(?:없는|안\s*붙은)[^.!?\n]{0,12}순간|\b(?:tidy|clean(?:\s+up)?|organize|sort\s+out)\b[^.!?\n]{0,24}\b(?:tree|moments?|tags?)\b|\b(?:add|fill(?:\s+in)?|put|attach)\b[^.!?\n]{0,16}\btags?\b|\btags?\b[^.!?\n]{0,16}\b(?:tidy|clean|organize|add|fill)\b/i]
 };
 const refusal = /하지\s*(?:마|말)|말고|않|취소|\bdon.?t\b|\bdo not\b|\bnever\b|\bcancel\b/i;
-const intentTools = [...writes.map(([name, , target]) => ({ name, target })), { name: 'create_tree', target: null }];
+// #2989: '모아둔 순간을 정리하는 게 좋겠네' 같은 제안·감상 문장은 실행 요청이 아니므로 정리 도구를 부르지 않는다.
+const tidySuggestion = /(?:정리|정돈|채워|채우|붙여|붙이|달아|다듬)(?:하는|한|할)\s*(?:게|것|거)\s*(?:좋|나|같|어울|필요)|(?:정리|정돈|채워|채우|붙여|붙이|달아|다듬)(?:하면|하니까|해야|해야지|해야겠|야겠|야지|어야|으면)/;
+const intentTools = [...writes.map(([name, , target]) => ({ name, target })), { name: 'create_tree', target: null }, { name: 'tree_tidy', target: null }];
+export function isTidyRequest(text) {
+  const words = typeof text === 'string' ? text.normalize('NFKC') : '';
+  if (!words.trim() || refusal.test(words) || tidySuggestion.test(words)) return false;
+  return intents.tree_tidy.every(rule => rule.test(words));
+}
 export function intentCall(sent, text) {
   const words = typeof text === 'string' ? text.normalize('NFKC') : '';
   if (!words.trim() || refusal.test(words)) return null;
