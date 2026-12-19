@@ -161,23 +161,26 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
   // 저장 응답 전(숨김): 문서에서 사라진 트리의 공유 행(자동·주인 모두)을 즉시 내리고, 그 트리의 소개 행도 지운다.
   // 늦게 반영되면 숨긴 게 잠깐 보일 수 있으므로 저장 응답 전에 전체 대조로 끝낸다.
   // #1871: 대조에는 트리 id만 필요하다 — 트리 내용은 검증하지 않고 id 목록만 읽는다.
+  // #2975: 실제로 내려간 행이 있었는지 돌려준다(있었으면 무대 색인도 응답 전에 맞춘다).
   async function hideStaleShares(subjectId) {
     if (shareRepo.withCurrentWorkspace) {
-      await shareRepo.withCurrentWorkspace({ productId, subjectId }, async (doc, shares, discover) => {
+      const changed = await shareRepo.withCurrentWorkspace({ productId, subjectId }, async (doc, shares, discover) => {
         const keptIds = storedTreeIds(doc);
-        if (!keptIds) return;
+        if (!keptIds) return false;
         // #1924 60번: 한 트랜잭션 연결에 질의 둘을 동시에 던지지 않는다(pg 9에서 없어질 사용법이고,
         // 앞 질의가 실패해도 뒤 질의가 이미 나가 있다) — 아래 트랜잭션 밖 길과 같은 순서로 차례로 보낸다.
-        await shares.revokeSharesNotIn({ productId, subjectId, treeIds: keptIds });
-        if (discover) await discover.deleteNotIn({ productId, subjectId, treeIds: keptIds });
+        const revoked = await shares.revokeSharesNotIn({ productId, subjectId, treeIds: keptIds });
+        const deleted = discover ? await discover.deleteNotIn({ productId, subjectId, treeIds: keptIds }) : 0;
+        return Number(revoked) > 0 || Number(deleted) > 0;
       });
-    } else {
-      const stored = await workspaceRepo.load({ productId, subjectId });
-      const keptIds = stored ? storedTreeIds(stored.doc) : null;
-      if (!keptIds) return;
-      await shareRepo.revokeSharesNotIn({ productId, subjectId, treeIds: keptIds });
-      if (discoverRepo) await discoverRepo.deleteNotIn({ productId, subjectId, treeIds: keptIds });
+      return changed === true;
     }
+    const stored = await workspaceRepo.load({ productId, subjectId });
+    const keptIds = stored ? storedTreeIds(stored.doc) : null;
+    if (!keptIds) return false;
+    const revoked = await shareRepo.revokeSharesNotIn({ productId, subjectId, treeIds: keptIds });
+    const deleted = discoverRepo ? await discoverRepo.deleteNotIn({ productId, subjectId, treeIds: keptIds }) : 0;
+    return Number(revoked) > 0 || Number(deleted) > 0;
   }
 
   // 저장 응답 뒤(보임): 살아 있는 공유 행(주인이 만든 행)의 순간 수(moment_count)를 갱신한다.
@@ -186,41 +189,44 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
   // 끝나면 색인 재조정을 한 번 더 돌려 순간 수 변화가 무대 색인에 반영되게 한다.
   // 실패하면 계정별 표식을 남겨 다음 저장·조회 요청에서 다시 시도한다(#1163). 표식 저장소가 없는
   // 예전 모형(기존 시험)은 로그만 남긴다.
-  async function syncVisibleShareRows(subjectId, changedTreeIds = null) {
+  async function syncVisibleShareRowsCore(subjectId, changedTreeIds = null) {
     const touched = changedTreeIds ? new Set(changedTreeIds) : null;
-    try {
-      const writeRows = async (scan, shares) => {
-        // 살아 있는 공유 행을 상한 없이 전부 읽는다 — 기본 목록(최신 50개)만 보면 그 밖의 공유는 순간 수가 영영 갱신되지 않는다(#1916 35번).
-        const existing = await shares.list({ productId, subjectId, activeOnly: true });
-        const activeTrees = new Set(existing.filter(row => row.status === 'active').map(row => row.treeId));
-        for (const tree of scan.state.trees) {
-          const treeId = tree.id;
-          if (!activeTrees.has(treeId)) continue;
-          if (touched && !touched.has(treeId)) continue;
-          // #2344: 공유 행 개수는 보이는 순간 수다 — 비공개 표식 순간은 공개 투영에서 빠지므로 여기서도 뺀다.
-          await shares.updateMomentCount({ productId, subjectId, treeId, momentCount: (tree.moments || []).filter(moment => !isPrivateMoment(moment)).length });
-        }
-        // #2440: 나라 설정을 저장하면 그 회원의 활성 공유 행을 함께 맞춘다(둘러보기 지역 고르기 전용).
-        if (typeof shares.updateOwnerCountry === 'function') {
-          const countryCode = normalizeCountry(scan.state.prefs?.country);
-          if (existing.some(row => (row.ownerCountryCode || '') !== countryCode)) {
-            await shares.updateOwnerCountry({ productId, subjectId, countryCode });
-          }
-        }
-      };
-      if (shareRepo.withCurrentWorkspace) {
-        await shareRepo.withCurrentWorkspace({ productId, subjectId }, (doc, shares) => {
-          const scan = readStoredDocument(doc);
-          if (scan) return writeRows(scan, shares);
-        });
-      } else {
-        const stored = await workspaceRepo.load({ productId, subjectId });
-        const scan = stored ? readStoredDocument(stored.doc) : null;
-        if (scan) await writeRows(scan, shareRepo);
+    const writeRows = async (scan, shares) => {
+      // 살아 있는 공유 행을 상한 없이 전부 읽는다 — 기본 목록(최신 50개)만 보면 그 밖의 공유는 순간 수가 영영 갱신되지 않는다(#1916 35번).
+      const existing = await shares.list({ productId, subjectId, activeOnly: true });
+      const activeTrees = new Set(existing.filter(row => row.status === 'active').map(row => row.treeId));
+      for (const tree of scan.state.trees) {
+        const treeId = tree.id;
+        if (!activeTrees.has(treeId)) continue;
+        if (touched && !touched.has(treeId)) continue;
+        // #2344: 공유 행 개수는 보이는 순간 수다 — 비공개 표식 순간은 공개 투영에서 빠지므로 여기서도 뺀다.
+        await shares.updateMomentCount({ productId, subjectId, treeId, momentCount: (tree.moments || []).filter(moment => !isPrivateMoment(moment)).length });
       }
-      await discoverProjection?.refreshSubject({ productId, subjectId });
-      await refreshStages(subjectId);
-      if (pendingShowSync) await pendingShowSync.clear({ productId, subjectId });
+      // #2440: 나라 설정을 저장하면 그 회원의 활성 공유 행을 함께 맞춘다(둘러보기 지역 고르기 전용).
+      if (typeof shares.updateOwnerCountry === 'function') {
+        const countryCode = normalizeCountry(scan.state.prefs?.country);
+        if (existing.some(row => (row.ownerCountryCode || '') !== countryCode)) {
+          await shares.updateOwnerCountry({ productId, subjectId, countryCode });
+        }
+      }
+    };
+    if (shareRepo.withCurrentWorkspace) {
+      await shareRepo.withCurrentWorkspace({ productId, subjectId }, (doc, shares) => {
+        const scan = readStoredDocument(doc);
+        if (scan) return writeRows(scan, shares);
+      });
+    } else {
+      const stored = await workspaceRepo.load({ productId, subjectId });
+      const scan = stored ? readStoredDocument(stored.doc) : null;
+      if (scan) await writeRows(scan, shareRepo);
+    }
+    await discoverProjection?.refreshSubject({ productId, subjectId });
+    await refreshStages(subjectId);
+    if (pendingShowSync) await pendingShowSync.clear({ productId, subjectId });
+  }
+  async function syncVisibleShareRows(subjectId, changedTreeIds = null) {
+    try {
+      await syncVisibleShareRowsCore(subjectId, changedTreeIds);
     } catch {
       if (pendingShowSync) {
         try { await pendingShowSync.mark({ productId, subjectId }); }
@@ -228,6 +234,24 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       }
       console.error('[lovetree-share] 저장 뒤 보임 동기화 실패 — 표식을 남겨 다음 요청에서 다시 한다');
     }
+  }
+  // #2975: 응답 뒤 차례 줄용 — 실패를 삼키지 않고 던진다(차례 줄이 한 줄 기록하고 다음 저장 때 다시 한다).
+  async function syncVisibleAfterCommit(subjectId, changedTreeIds = null) {
+    try {
+      await syncVisibleShareRowsCore(subjectId, changedTreeIds);
+    } catch (error) {
+      if (pendingShowSync) {
+        try { await pendingShowSync.mark({ productId, subjectId }); } catch { /* 표식 실패는 원래 오류를 덮지 않는다 */ }
+      }
+      throw error;
+    }
+  }
+  async function retryPendingVisibleSyncNow(subjectId) {
+    if (!pendingShowSync) return false;
+    try { if (!(await pendingShowSync.has({ productId, subjectId }))) return false; }
+    catch { return false; }
+    await syncVisibleAfterCommit(subjectId, null);
+    return true;
   }
 
   // 같은 계정의 보임 동기화는 겹쳐 돌지 않는다(#1163): 진행 중이면 새로 시작하지 않고 '끝나면 한 번
@@ -521,6 +545,26 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       await refreshStages(subjectId);
       void autoModeration?.reviewOwnerPublicTrees(subjectId, changedTreeIds);
       beginVisibleSync(subjectId, changedTreeIds);
+    },
+    // #2975: 저장 응답 전에 꼭 할 숨김만 한다 — 실제로 회수·소개 정리가 있었는지 돌려준다.
+    async hideStaleForSave(subjectId) {
+      return hideStaleShares(subjectId);
+    },
+    // #2975: 저장 응답 전 무대 색인 재조정(숨김이 실제로 있었을 때). 실패는 기존처럼 기록만 하고 저장을 막지 않는다.
+    async refreshStagesForSave(subjectId) {
+      return refreshStages(subjectId);
+    },
+    // #2975: 응답 뒤 차례 줄에서 무대 색인을 맞춘다. 실패하면 던져서 차례 줄이 기록·재시도한다.
+    async refreshStagesAfterCommit(subjectId) {
+      return refreshStageIndex(stageIndex, { productId, subjectId }, undefined, { rethrow: true });
+    },
+    // #2975: 응답 뒤 차례 줄에서 보임 공유 동기화를 끝까지 한다. 실패하면 표식을 남기고 던진다.
+    syncVisibleAfterCommit,
+    // #2975: 조회에서 표식이 있으면 차례 줄 안에서만 다시 한다(없으면 아무 일도 하지 않는다).
+    retryPendingVisibleSyncNow,
+    // #2975: 자동 검토는 응답 뒤 차례 줄에서 부른다(기존처럼 실패해도 저장에 영향 없음).
+    async reviewOwnerTreesAfterSave(subjectId, changedTreeIds = null) {
+      return autoModeration?.reviewOwnerPublicTrees(subjectId, changedTreeIds);
     },
     // 표식이 있는 계정의 다음 저장·조회 요청에서 보임 동기화를 다시 시도한다. 응답을 기다리지 않는다.
     async retryPendingVisibleSync(subjectId) {

@@ -21,11 +21,12 @@ export function createMemoryTreeDiscoverRepo() {
     // 문서에서 사라진 트리의 소개 행은 남기지 않는다(스파스 운용 — 지워진 트리의 행은 쓰이지 않는다).
     async deleteNotIn({ productId, subjectId, treeIds }) {
       const keep = new Set(treeIds);
+      let removed = 0;
       for (const k of [...onKeys]) {
         const [p, s, t] = k.split('\0');
-        if (p === productId && s === subjectId && !keep.has(t)) onKeys.delete(k);
+        if (p === productId && s === subjectId && !keep.has(t)) { onKeys.delete(k); removed += 1; }
       }
-      return true;
+      return removed;
     }
   };
 }

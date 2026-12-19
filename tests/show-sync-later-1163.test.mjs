@@ -176,3 +176,70 @@ test('새 트리는 무대 색인에 들지 않는다 — 공유 행과 공개 �
   await h.shareService.setTreeVisibility('alice', tree.id, 'private');
   assert.equal(await h.indexTrees.has(tree.id), false, '나만 보기로 바꾸면 색인에서 빠진다');
 });
+
+// #2975: 저장 응답 뒤 차례 줄 — 같은 계정은 겹치지 않고 차례대로, 실패는 한 줄 기록 뒤 다음 저장 때 다시 시도한다.
+import { createAfterCommitQueue } from '../server/after-commit-queue.js';
+import { createWorkspaceAfterCommit } from '../server/workspace-after-commit.js';
+
+test('#2975 뒤처리 차례 줄: 같은 계정은 겹치지 않고 차례대로, 실패는 기능·이유 한 줄만 남기고 다음 저장 때 다시 시도한다', async () => {
+  const logs = [];
+  const queue = createAfterCommitQueue({ log: (line) => logs.push(line) });
+  const attempts = {}, order = [];
+  let inFlight = 0, maxInFlight = 0;
+  const job = (feature, ms, failFirst = false) => ({
+    feature,
+    async run() {
+      attempts[feature] = (attempts[feature] || 0) + 1;
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      order.push(feature + ':' + attempts[feature]);
+      try {
+        await new Promise(resolve => setTimeout(resolve, ms));
+        if (failFirst && attempts[feature] === 1) throw Object.assign(new Error('비밀 상세'), { code: 'E_TEST' });
+      } finally { inFlight -= 1; }
+    }
+  });
+  queue.enqueue('alice', [job('translation-cleanup', 15, true), job('plays-cleanup', 1)]);
+  await queue.waitForIdle();
+  assert.equal(maxInFlight, 1, '같은 계정의 뒤처리는 겹치지 않는다');
+  assert.deepEqual(order, ['translation-cleanup:1', 'plays-cleanup:1'], '실패해도 다음 일은 차례대로 돈다');
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0], '[lovetree-after-commit] translation-cleanup 실패 — E_TEST', '기능·이유만 한 줄로 남긴다');
+  assert.equal(logs[0].includes('alice'), false);
+  assert.equal(logs[0].includes('비밀'), false);
+
+  // 다음 저장: 실패했던 기능을 다시 시도하고 성공하면 그만 둔다.
+  queue.enqueue('alice', [job('translation-cleanup', 1), job('plays-cleanup', 1)]);
+  await queue.waitForIdle();
+  assert.deepEqual(order, ['translation-cleanup:1', 'plays-cleanup:1', 'translation-cleanup:2', 'plays-cleanup:2']);
+  assert.equal(logs.length, 1, '다시 성공하면 실패 기록을 더하지 않는다');
+});
+
+test('#2975 저장 뒤처리 편성: 응답 전에는 숨김만 하고 번역·놀이·보임·무대·검토는 응답 뒤 차례대로 돈다', async () => {
+  const calls = [], logs = [];
+  let releaseVisible;
+  const visibleGate = new Promise(resolve => { releaseVisible = resolve; });
+  const shareService = {
+    async hideStaleForSave() { calls.push('hide'); return false; },
+    async refreshStagesForSave() { calls.push('stage-now'); },
+    async syncVisibleAfterCommit() { calls.push('visible:start'); await visibleGate; calls.push('visible:end'); },
+    async refreshStagesAfterCommit() { calls.push('stage-later'); },
+    async reviewOwnerTreesAfterSave() { calls.push('moderation'); },
+    async retryPendingVisibleSyncNow() { calls.push('pending-check'); return false; }
+  };
+  const translationService = { async purgeDeletedWorkspaceSources() { calls.push('translate'); } };
+  const v5PlayService = { async afterWorkspaceCommit() { calls.push('plays'); } };
+  const coordinator = createWorkspaceAfterCommit({ translationService, v5PlayService, shareService, log: (line) => logs.push(line) });
+  const workspace = createWorkspaceService({
+    repo: createMemoryWorkspaceRepo(), productId: PRODUCT, onCommit: coordinator.onCommit, onAccess: coordinator.onAccess
+  });
+  const tree = treeWithMoments(3);
+  const saved = await workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'later-save' });
+  assert.equal(saved.revision, 1);
+  assert.deepEqual(calls, ['hide'], '저장 응답 시점에는 숨김만 awaits 한다 — 나머지는 아직 시작하지 않는다');
+  releaseVisible();
+  await coordinator.waitForIdle();
+  assert.deepEqual(calls, ['hide', 'translate', 'plays', 'visible:start', 'visible:end', 'stage-later', 'moderation'],
+    '뒤처리는 같은 계정 차례 줄에서 하나씩 돈다');
+  assert.deepEqual(logs, []);
+});
