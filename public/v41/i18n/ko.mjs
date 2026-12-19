@@ -1925,6 +1925,7 @@ export default {
   'assist.more.findCta': '말로 찾아볼까요?',
   // #2912: 첫 화면 한계 안내에 붙이는 트리 고르기 단추
   'assist.pickTree': '트리 고르기',
+  'assist.openWrite': '순간 추가',
   'assist.card.saveAll': '한 번에 저장',
   'assist.card.cancel': '취소',
   'assist.card.close': '닫기',

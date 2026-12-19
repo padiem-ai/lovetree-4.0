@@ -380,7 +380,7 @@ test('#2932 첫 화면 합계·추천 문맥: 가짜 계정(트리 4·순간 27)
     return tree ? { share: { shareId: id, treeId: tree.id, subjectId: viewer }, tree } : null;
   };
   const loadTrees = async ({ subjectId }) => subjectId === 'fixture' ? trees : [];
-  const body = { question: '오늘 뭐 담으면 좋을까?', ...wire };
+  const body = { question: '오늘 뭐 담으면 좋을까?', ...wire, tool_names: ['open_write'] };
 
   const genericCalls = [];
   const generic = await callHandler(
@@ -402,7 +402,10 @@ test('#2932 첫 화면 합계·추천 문맥: 가짜 계정(트리 4·순간 27)
   assert.match(genericSystem, /recommendation\.artists/);
   assert.match(genericSystem, /recommendation\.tags/);
   assert.match(genericSystem, /recommendation\.recent/);
-  assert.match(genericSystem, /open_write 도구/);
+  assert.match(genericSystem, /open_write 도구를 부르지 말고/);
+  assert.match(genericSystem, /먼저 .*글로 쓰세요/);
+  assert.match(genericSystem, /화면이 그 답 아래에 '순간 추가' 단추를 붙입니다/);
+  assert.equal((genericCalls[0].body.tools || []).some((tool) => tool.function?.name === 'open_write'), false, '추천 질문에는 열기 도구를 선언하지 않는다');
 
   const legacyCalls = [];
   const legacy = await callHandler(async (url, init) => {
@@ -414,6 +417,7 @@ test('#2932 첫 화면 합계·추천 문맥: 가짜 계정(트리 4·순간 27)
   assert.equal(legacyCalls[0].url, B14_URL);
   assert.deepEqual(legacyCalls[0].body.screen_context.totals, { treeCount: 4, momentCount: 27, publicTreeCount: 2 }, '옛 길 문맥도 같은 합계');
   assert.deepEqual(legacyCalls[0].body.screen_context.recommendation, genericContext.recommendation, '옛 길도 같은 추천 근거');
+  assert.equal((legacyCalls[0].body.tools || []).some((tool) => tool.name === 'open_write'), false, '옛 길도 추천 질문에는 열기 도구를 선언하지 않는다');
   assert.ok(!JSON.stringify(legacyCalls[0].body).includes('가수:비밀가수'));
 
   const en = askInstruction({ screen_context: { screen: 'home', totals: { treeCount: 4, momentCount: 27, publicTreeCount: 2 } }, locale: 'en' });
@@ -422,8 +426,14 @@ test('#2932 첫 화면 합계·추천 문맥: 가짜 계정(트리 4·순간 27)
   assert.match(en, /recommendation\.artists/);
   assert.match(en, /recommendation\.tags/);
   assert.match(en, /recommendation\.recent/);
-  assert.match(en, /open_write tool/);
+  assert.match(en, /do not call the open_write tool or any other tool/);
+  assert.match(en, /First write one or two concrete suggestions in text/);
+  assert.match(en, /Add a moment" button below your text/);
   assert.match(en, /What should I add today/);
+  const ko = askInstruction({ screen_context: { screen: 'home', totals: { treeCount: 4, momentCount: 27, publicTreeCount: 2 } }, locale: 'ko' });
+  assert.match(ko, /추천해 달라는 질문/);
+  assert.match(ko, /open_write 도구를 부르지 말고/);
+  assert.match(ko, /'순간 추가' 단추/);
 });
 
 

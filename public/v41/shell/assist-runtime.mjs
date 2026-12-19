@@ -74,6 +74,14 @@ export function createAssistRuntime(ctx) {
         } catch { /* 무시 */ }
         try { return typeof ctx.show === 'function' && ctx.show('track32-bookshelf.html', true, '', true) !== false; } catch { return false; }
       },
+      // #2932: 첫 화면 추천 글 아래의 '순간 추가' 단추 — 위 머리줄의 순간 추가 판과 같은 길을 연다.
+      openAddPanel: () => {
+        try {
+          const button = ctx.$?.('write-menu');
+          if (button && !button.hidden && !button.disabled) { button.click(); return true; }
+        } catch { /* 무시 */ }
+        try { return typeof ctx.shellQuick?.openWrite === 'function' && ctx.shellQuick.openWrite({}) !== false; } catch { return false; }
+      },
       saveTags: ({ treeId, moments }) => ctx.shellTags.saveMoments({ treeId, moments }),
       // #2521 2단계 A: 가지 옮기기 — 보드 저장이 이미 받는 parentId 병합(boardSync)으로 부모만 바꾼다.
       moveMoments: ({ treeId, moments }) => {
