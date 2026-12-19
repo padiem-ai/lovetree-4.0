@@ -178,3 +178,42 @@ test('공개 영상 두 쪽의 제목이 쪽 안에 들어가고 휴대폰 글 �
     }
   } finally { await closeAll(() => browser?.close(), () => world.close()); }
 });
+
+// #2948: 방문 화면(공유 감상)에서도 로그인한 방문자는 주인을 팔로우할 수 있다 — /api/account 응답에 subject가 없어도 계정 확인이 끝난 방문자는 로그인 상태다.
+test('#2948 방문 책 머리줄 팔로우: 로그인한 방문자는 팔로우되고, 손님은 로그인 안내를 받는다', {
+  skip: !REQUIRE && !available,
+  timeout: 180000
+}, async () => {
+  assert.ok(available, '이 화면 시험에는 Chromium이 필요하다');
+  const world = await startVisitWorld({extraPublicTrees: [{account: 'third', title: '셋째의 공개 트리', moments: 3}]});
+  const shareId = world.shareIds[1];
+  let browser;
+  try {
+    browser = await chromium.launch({headless: true});
+    for (const signedIn of [true, false]) {
+      const ctx = await browser.newContext({viewport: {width: 1280, height: 900}, reducedMotion: 'reduce'});
+      try {
+        if (signedIn) await ctx.addCookies([world.cookie('visitor')]);
+        await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(world.origin + '/v41/#visit/' + shareId + '/book', {waitUntil: 'load'});
+        const follow = page.locator('.visitor-owner-follow');
+        await follow.waitFor({state: 'visible', timeout: 20000});
+        await follow.getByText('팔로우', {exact: true}).waitFor({timeout: 15000});
+        await follow.click();
+        if (signedIn) {
+          await follow.getByText('팔로우 중', {exact: true}).waitFor({timeout: 15000});
+          const follows = await (await fetch(world.origin + '/api/community/me/follows', {headers: {cookie: 'lt_fake=visitor'}})).json();
+          assert.ok(follows.items.some(item => item.handle === 'third_moon'), '팔로우 목록에 주인이 들어 있다: ' + JSON.stringify(follows));
+          assert.doesNotMatch(await page.locator('#toast').textContent().catch(() => ''), /로그인하면 이 기능을 사용할 수 있어요/, '로그인 안내가 뜨지 않는다');
+        } else {
+          await page.waitForFunction(() => /로그인하면 이 기능을 사용할 수 있어요/.test(document.querySelector('#toast')?.textContent || ''), null, {timeout: 15000});
+          assert.equal((await follow.textContent()).trim(), '팔로우', '손님은 팔로우되지 않는다');
+        }
+        assert.deepEqual(errors, [], '화면 스크립트 오류가 없다');
+      } finally { await ctx.close(); }
+    }
+  } finally { await closeAll(() => browser?.close(), () => world.close()); }
+});

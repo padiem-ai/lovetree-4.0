@@ -61,6 +61,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  // #2130: 로그인한 사람의 공개 아이디 — 내 공개 트리 카드에 '내 트리' 표시를 단다. 로그아웃이면 묻지 않는다.
  let ownHandle='',ownHandleAsked=false;
  function askOwnHandle(){
+  // #2015: 방문(감상) 화면에 들어갈 때는 둘러보기 판이 닫혀 있다 — 내 공개 아이디는 둘러보기를 열었을 때만 묻는다(방문 요청 유지).
+  if(!dialog.open)return;
   if(ownHandleAsked||!(typeof communityFollows?.ownHandle==='function'&&communityFollows.isMember()))return;
   ownHandleAsked=true;
   void Promise.resolve(communityFollows.ownHandle()).then(handle=>{
@@ -482,7 +484,8 @@ momentsMenu.before(regionScope);
  function paintTreeScope(){
   treeScope.hidden=!canFollow();
   const label=t('explore.scopeLabel',{name:treeFollowing?t('person.follow'):t('explore.scopeAllTrees')});
-  treeScopeTrigger.textContent=label+' ▾';
+  // #2543·#657: 휴대폰은 글자로 '범위'를 보인다 — CSS 로 글자를 0px 로 줄이면 작은글자 검사에 걸린다(지역 단추와 같은 규칙).
+  treeScopeTrigger.textContent=(narrowRow?.matches?t('explore.scopeShort'):label)+' ▾';
   treeScopeTrigger.setAttribute('aria-label',label);
   treeScope.classList.toggle('is-filtered',!!treeFollowing);
   treeScopeButtons.forEach((option,index)=>option.setAttribute('aria-pressed',String(index===Number(treeFollowing))));
@@ -491,7 +494,7 @@ momentsMenu.before(regionScope);
  treeScope.addEventListener('toggle',()=>{if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);});
  // 줄을 넘기면 열린 목록이 누른 칩을 따라간다(칩이 화면 밖으로 나가도 목록이 엉뚱한 자리에 남지 않게).
  topRow.addEventListener('scroll',()=>{if(!topRow.classList.contains('is-crowded'))return;if(!sortMenu.hidden)pinMenu(sortMenu,sortButton,168);if(!mobileTabsMenu.hidden)pinMenu(mobileTabsMenu,mobileTabsButton,128);if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);if(regionScope.open)pinMenu(regionScopeOptions,regionScopeTrigger,128);},{passive:true});
- narrowRow?.addEventListener?.('change',fitTopRow);
+ narrowRow?.addEventListener?.('change',()=>{paintTreeScope();fitTopRow();});
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('resize',fitTopRow);
  paintTreeScope();
  const ownerBar=el('div','community-owner-filter'),ownerLabel=el('strong','community-owner-label'),ownerClear=el('button','community-owner-all',t('shelf.filterAll'));
@@ -631,9 +634,12 @@ momentsMenu.before(regionScope);
  // 미리보기를 다시 그릴 때마다 다시 부르지 않게 공유 단위로 한 번만 불러온다(서버 목록은 최신 50개까지).
  const commentMessage=answer=>answer?.code==='login_required'?'':answer.status===401?t('explore.loginRequired'):commentErrorMessage(answer,t('explore.requestFailed'));
  const commentStates=new Map();
- function refreshComments(item){
+ function refreshComments(item,delta=0){
   const state=commentStates.get(item.shareId);
   if(!state)return;
+  // #2978: 댓글이 50개를 넘으면 목록은 최신 50개만 받는다 — 다시 받은 목록만으로는 총수를 늘릴 수 없어
+  //        더하거나 뺀 수(delta)를 기존 총수에 먼저 반영한 뒤 목록과 맞춘다.
+  if(delta&&item.stats)item.stats.comments=Math.max(0,(Number(item.stats.comments)||0)+delta);
   state.list=null;
   state.pending=null;
   if(state.parts.host.isConnected)return comments(item,state.parts);
@@ -667,7 +673,7 @@ if(heading)heading.textContent=Math.max(visibleCommentCount,Number(item.stats?.c
     attachTextTranslation({api,requireLogin,textNode:body,source:{kind:'comment',id:comment.id,shareId:item.shareId,text:comment.body}});
     const tools=el('div','community-comment-tools');
     if(comment.canEdit){const edit=el('button','community-link',t('explore.editComment'));edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}
-    if(comment.canDelete){const remove=el('button','community-link',t('explore.deleteComment'));remove.type='button';remove.onclick=async()=>{const scope=item===visitItem?item:undefined;const result=await api.removeComment(comment.id,scope);if(result.ok){await refreshComments(item);if(result.canRestore&&host.isConnected)showCommentUndo({host,restore:()=>api.restoreComment(comment.id,scope),onRestored:()=>refreshComments(item)});}else if(result.code!=='login_required')nearNote(tools,commentMessage(result));};tools.append(remove);}
+    if(comment.canDelete){const remove=el('button','community-link',t('explore.deleteComment'));remove.type='button';remove.onclick=async()=>{const scope=item===visitItem?item:undefined;const result=await api.removeComment(comment.id,scope);if(result.ok){await refreshComments(item,-1);if(result.canRestore&&host.isConnected)showCommentUndo({host,restore:()=>api.restoreComment(comment.id,scope),onRestored:()=>refreshComments(item,1)});}else if(result.code!=='login_required')nearNote(tools,commentMessage(result));};tools.append(remove);}
     if(tools.children.length)row.append(tools);
     return row;
    };
@@ -682,7 +688,7 @@ if(heading)heading.textContent=Math.max(visibleCommentCount,Number(item.stats?.c
      const result=await api.comment(item.shareId,input.value,comment.id);
      submit.disabled=false;
      if(!result.ok){if(result.code==='login_required')return;nearNote(form,commentMessage(result));return;}
-     await refreshComments(item);
+     await refreshComments(item,1);
     };
     return form;
    };
@@ -694,7 +700,7 @@ if(heading)heading.textContent=Math.max(visibleCommentCount,Number(item.stats?.c
    if(!state.expanded&&threads.length>3){const more=el('button','community-mini',t('explore.allComments'));more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
 // #1918 15번: 서버가 더 있다고 하면 이전 댓글을 이어 받는 단추를 둔다(상한으로 막지 않는다).
 if(state.nextBefore){const older=el('button','community-mini',state.moreBusy?t('explore.commentsMoreLoading'):t('explore.commentsOlder'));older.type='button';older.disabled=!!state.moreBusy;older.onclick=()=>loadOlder();rows.append(older);}
-   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini',t('explore.treeCommentSubmit'));input.maxLength=1000;input.required=true;input.placeholder=t('explore.treeCommentPlaceholder');submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;nearNote(write,commentMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted',t('explore.commentLoginRetained')),login=el('a','community-link',t('explore.loginNewWindow'));login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
+   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini',t('explore.treeCommentSubmit'));input.maxLength=1000;input.required=true;input.placeholder=t('explore.treeCommentPlaceholder');submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;nearNote(write,commentMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted',t('explore.commentLoginRetained')),login=el('a','community-link',t('explore.loginNewWindow'));login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item,1);};host.replaceChildren(rows,write);
   };
   // 이전 댓글 묶음을 이어 받는다(받은 것과 겹치는 댓글은 한 번만 보인다).
 const loadOlder=async()=>{

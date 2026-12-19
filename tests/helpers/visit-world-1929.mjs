@@ -13,6 +13,7 @@ import { createMemoryShareRepo } from '../../server/testing/memory-share-repo.js
 import { createMemoryCommunityRepo } from '../../server/testing/memory-community-repo.js';
 import { createMemoryTreeVisibilityRepo } from '../../server/testing/memory-tree-visibility-repo.js';
 import { createMemoryAccountRepo } from '../../server/testing/memory-account-repo.js';
+import { createMemoryFollowRepo } from '../../server/testing/memory-follow-repo.js';
 import { createShareHandler, createShareService } from '../../server/share-service.js';
 import { createCommunityHandler, createCommunityService } from '../../server/community-service.js';
 import { createMomentCommunityHandler, createMomentCommunityService } from '../../server/moment-community-service.js';
@@ -52,7 +53,13 @@ export async function startVisitWorld({ root = builtRoot(), createPreview = crea
   const handles = new Map(Object.entries(WORLD_ACCOUNTS).map(([name, row]) => [name, { handle: row.handle, source: 'auto', changedAt: null }]));
   const handleRepo = {
     get: async ({ subjectId }) => handles.get(subjectId) || null,
-    handlesFor: async ({ subjectIds }) => new Map(subjectIds.filter(id => handles.has(id)).map(id => [id, handles.get(id)]))
+    handlesFor: async ({ subjectIds }) => new Map(subjectIds.filter(id => handles.has(id)).map(id => [id, handles.get(id)])),
+    // #2948: 방문 화면 팔로우 시험 — 공개 아이디로 주인 계정을 찾는다.
+    subjectForHandle: async ({ handle }) => {
+      const wanted = String(handle || '').toLowerCase();
+      for (const [subjectId, row] of handles) if (String(row.handle || '').toLowerCase() === wanted) return subjectId;
+      return null;
+    }
   };
   const handleService = { get: async subjectId => handles.get(subjectId) || null, chooseHandle: async () => { throw new ApiError(503, 'handle_unavailable', '이 시험에서는 바꾸지 않아요.'); } };
   const roleFor = async ({ subjectId }) => aiAccounts.includes(subjectId) ? 'ai_customer' : null;
@@ -79,8 +86,9 @@ export async function startVisitWorld({ root = builtRoot(), createPreview = crea
   const storageHandler = createApiHandler({ authenticate, service: workspace, productId: PRODUCT, admin, account: accountService, handleService, allowedOrigins: [] });
   const shareHandler = createShareHandler({ authenticate, service: shareService, workspace, productId: PRODUCT, visitProxyTrusted: () => true, proxyProofTrusted: () => true });
   const momentService = createMomentCommunityService({ rateLimiter, communityRepo, shareRepo, workspaceRepo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, now: nowMs });
+  const followRepo = createMemoryFollowRepo({ communityRepo, handleRepo, now: () => new Date(nowMs()).toISOString() });
   const treeService = createCommunityService({
-    rateLimiter, communityRepo, shareRepo, workspaceRepo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, now: nowMs,
+    rateLimiter, communityRepo, shareRepo, workspaceRepo, visibilityRepo, productId: PRODUCT, admin, handleRepo, followRepo, makeId, now: nowMs,
     stageVoteRepo: { resolveMoment: async input => ({ stageId: 'stub', ...input }), popular: async () => [], detail: async input => ({ stageId: 'stub', ...input }) },
     signupAtFor: ({ productId, subjectId }) => accountRepo.accountCreatedAt({ productId, subjectId })
   });
@@ -173,7 +181,7 @@ export async function startVisitWorld({ root = builtRoot(), createPreview = crea
     headers: { ...(account ? { cookie: 'lt_fake=' + account } : {}), ...(body ? { 'content-type': 'application/json', 'idempotency-key': 'world-key-' + String(++keyCounter).padStart(6, '0') } : {}) }
   });
   return {
-    origin, root, shareId, treeId: tree.id, momentIds: tree.moments.map(moment => moment.id), tree,
+    origin, root, shareId, treeId: tree.id, momentIds: tree.moments.map(moment => moment.id), tree, followRepo, shareIds: seededShares.map(share => share.shareId),
     cookie: name => ({ name: 'lt_fake', value: name, url: origin }),
     // 주인이 하는 일을 서버 처리기에 그대로 넣는다.
     ctl: {
