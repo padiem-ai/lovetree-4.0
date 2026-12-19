@@ -38,10 +38,12 @@ const intents = {
   tree_tidy: [/(?:트리|순간들?|태그)[^.!?\n]{0,16}(?:정리|정돈|채워|채우|붙여|붙이|달아|다듬)|(?:정리|정돈|채워|채우|붙여|붙이)[^.!?\n]{0,16}(?:트리|순간들?|태그)|태그\s*(?:없는|안\s*붙은)[^.!?\n]{0,12}순간|\b(?:tidy|clean(?:\s+up)?|organize|sort\s+out)\b[^.!?\n]{0,24}\b(?:tree|moments?|tags?)\b|\b(?:add|fill(?:\s+in)?|put|attach)\b[^.!?\n]{0,16}\btags?\b|\btags?\b[^.!?\n]{0,16}\b(?:tidy|clean|organize|add|fill)\b/i]
 };
 const refusal = /하지\s*(?:마|말)|말고|않|취소|\bdon.?t\b|\bdo not\b|\bnever\b|\bcancel\b/i;
+// #2989: '모아둔 순간을 정리하는 게 좋겠네' 같은 제안·감상 문장은 실행 요청이 아니므로 정리 도구를 부르지 않는다.
+const tidySuggestion = /(?:정리|정돈|채워|채우|붙여|붙이|달아|다듬)(?:하는|한|할)\s*(?:게|것|거)\s*(?:좋|나|같|어울|필요)|(?:정리|정돈|채워|채우|붙여|붙이|달아|다듬)(?:하면|하니까|해야|해야지|해야겠|야겠|야지|어야|으면)/;
 const intentTools = [...writes.map(([name, , target]) => ({ name, target })), { name: 'create_tree', target: null }, { name: 'tree_tidy', target: null }];
 export function isTidyRequest(text) {
   const words = typeof text === 'string' ? text.normalize('NFKC') : '';
-  if (!words.trim() || refusal.test(words)) return false;
+  if (!words.trim() || refusal.test(words) || tidySuggestion.test(words)) return false;
   return intents.tree_tidy.every(rule => rule.test(words));
 }
 export function intentCall(sent, text) {

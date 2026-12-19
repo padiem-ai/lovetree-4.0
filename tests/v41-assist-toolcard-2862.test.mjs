@@ -236,7 +236,8 @@ test('#2989 정리·태그 의도 판정: ko·en 정리 요청만 고르고 무�
   const ask = ['이 트리 정리해 줘', '태그 붙여 줘', '순간들 정리', '태그 없는 순간 채워 줘', '태그 좀 달아 줘',
     'tidy this tree', 'clean up tags', 'add tags', 'fill in tags for untagged moments', 'organize this tree'];
   for (const text of ask) assert.equal(isTidyRequest(text), true, text);
-  for (const text of ['이 트리에 순간 몇 개 있어?', '태그가 뭐야?', '이 순간 제목 바꿔 줘', '이걸 좀 정리해 줘', '정리하지 마', "don't tidy this tree", 'how many tags are there?', '']) {
+  for (const text of ['이 트리에 순간 몇 개 있어?', '태그가 뭐야?', '이 순간 제목 바꿔 줘', '이걸 좀 정리해 줘', '정리하지 마', "don't tidy this tree", 'how many tags are there?', '',
+    '모아둔 순간을 정리하는 게 좋겠네', '순간들을 정리하면 좋겠다', '태그를 붙여야겠다']) {
     assert.equal(isTidyRequest(text), false, text);
   }
   const all = [{ name: 'tree_tidy' }, { name: 'create_tree' }];
