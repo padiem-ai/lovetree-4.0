@@ -264,3 +264,16 @@ test('#2947 새 트리 모드: 첫 여정 문구 대신 새 트리 만들기 문
   assert.match(first.elements.headline.innerHTML, /처음 심어볼까요/);
   assert.equal(first.elements['grow-kicker'].textContent, '내 첫 트리 미리보기');
 });
+
+test('#2973 미리보기: 01·02 제목이 각각 다르고 02는 다음 순간 영상 제목을 쓴다', () => {
+  const stored = {
+    subject: '그날의 무대', step: 3,
+    url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa', nextUrl: 'https://www.youtube.com/watch?v=bbbbbbbbbbb',
+    mediaTitle: '첫 번째 영상 제목', nextMediaTitle: '두 번째 영상 제목', nextReason: '댓글을 따라 찾아봤어요'
+  };
+  const h = pageHarness({embedded: true, hash: '#journey/03', search: '?step=3', stored});
+  const titles = h.elements['grow-stage'].children
+    .filter((c) => typeof c.className === 'string' && c.className.includes('moment-card'))
+    .map((card) => card.children.find((c) => c.tag === 'strong')?.textContent);
+  assert.deepEqual(titles, ['첫 번째 영상 제목', '두 번째 영상 제목'], '02 다음 순간 제목이 01과 같지 않다');
+});

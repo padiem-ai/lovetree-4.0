@@ -689,9 +689,13 @@ test('#2953 화면: 댓글에 역할 표시·공개 아이디가 보이고, 화�
 
   const translateCalls = [];
   await a.p.route('**/api/text-translations/status', (route) => route.fulfill({ json: { ok: true, enabled: true } }));
+  // #2972: 서버 번역 본문은 {status:'ok', translated_text, …} 이고 ok:true 는 없다 — 실제 응답 모양 그대로 흉내 낸다.
+  // 첫 요청은 실패(창구 오류)로 돌려 단추가 사라지지 않고 '다시'로 남는지 보고, 두 번째에 번역문을 준다.
+  let translateTry = 0;
   await a.p.route('**/api/text-translations', (route) => {
     translateCalls.push(route.request().postDataJSON());
-    return route.fulfill({ json: { ok: true, status: 'ok', translated_text: '이 무대 정말 멋져요, 모두 고마워요!', target_lang: 'ko', cached: false } });
+    if (++translateTry === 1) return route.fulfill({ status: 502, json: { error: { code: 'translate_unavailable', message: '지금은 번역할 수 없어요.' } } });
+    return route.fulfill({ json: { status: 'ok', source_language: 'en', target_lang: 'ko', target_lang_name: '', translated_text: '이 무대 정말 멋져요, 모두 고마워요!', cached: false, label: 'AI' } });
   });
 
   await a.go('/v5/tree?t=' + key);
@@ -719,13 +723,16 @@ test('#2953 화면: 댓글에 역할 표시·공개 아이디가 보이고, 화�
   assert.deepEqual(side.translate, ['번역 보기'], '영어 댓글 1개에만 번역 보기');
 
   await a.p.locator('#sidePanel .talks .xlate').click();
+  await a.p.waitForFunction(() => document.querySelector('#sidePanel .talks .xlate')?.textContent === '번역하지 못했어요 · 다시', null, { timeout: 20000 });
+  assert.equal(await a.p.locator('#sidePanel .talks .xlate').count(), 1, '실패해도 번역 단추가 사라지지 않고 다시 안내로 남는다');
+  await a.p.locator('#sidePanel .talks .xlate').click();
   await a.p.waitForFunction(() => document.getElementById('sidePanel').textContent.includes('이 무대 정말 멋져요, 모두 고마워요!'), null, { timeout: 20000 });
   const translated = await a.p.evaluate(() => ({
     btn: document.querySelector('#sidePanel .talks .xlate')?.textContent, badge: document.querySelector('#sidePanel .talks .xlateBadge')?.textContent,
     orig: document.getElementById('sidePanel').textContent.includes('This stage is amazing')
   }));
   assert.deepEqual(translated, { btn: '원문 보기', badge: 'AI 번역', orig: false }, '번역문으로 바뀌고 AI 번역 표시가 붙는다');
-  assert.deepEqual(translateCalls.map((b) => [b.source_kind, b.source_id, b.share_id, b.target_lang]), [['comment', englishId, SHARE, 'ko']], '4.1 과 같은 번역 요청');
+  assert.deepEqual(translateCalls.map((b) => [b.source_kind, b.source_id, b.share_id, b.target_lang]), [['comment', englishId, SHARE, 'ko'], ['comment', englishId, SHARE, 'ko']], '4.1 과 같은 번역 요청');
   await a.p.locator('#sidePanel .talks .xlate').click();
   await a.p.waitForFunction(() => document.getElementById('sidePanel').textContent.includes('This stage is amazing'), null, { timeout: 20000 });
   assert.equal(await a.p.locator('#sidePanel .talks .xlate').innerText(), '번역 보기', '다시 누르면 원문');
@@ -1054,4 +1061,78 @@ test('#2951·#2955 화면: 끝↔처음 넘기기·번호로 가기·첫 흐르�
     assert.deepEqual(dev.errors, []);
     if (width === 390) await dev.ctx.close();
   }
+});
+
+// #2972: 흐르는 댓글 단추 끄기(aria-pressed·띠 숨김·기기 기억), 보기 바꾸기(오른쪽 칸 이 순간 댓글 ↔ 트리 모양), 다음 순간 뒤 흐르는 댓글 시작.
+test('#2972 화면: 흐르는 댓글을 끄면 띠가 숨고, 보기 바꾸기로 이 순간 댓글↔트리 모양이 바뀌며, 다음 순간에도 댓글이 곧 나온다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 390 });
+  const key = await a.p.evaluate(async () => (await account.save({ name: '보기 트리', skin: 'mind', moments: [
+    { momentKey: 'pick-moment-0001', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 8, whole: false, out: false, note: '첫 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' },
+    { momentKey: 'pick-moment-0002', id: 'dQw4w9WgXcQ', start: 10, hit: 11, end: 18, whole: false, out: false, note: '둘째 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }
+  ] })).key);
+  const waitTree = () => a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 2', null, { timeout: 20000 });
+  const strip = () => a.p.evaluate(() => ({
+    flow: document.querySelector('#say [data-strip=flow]').getAttribute('aria-pressed'),
+    memo: document.querySelector('#say [data-strip=memo]').getAttribute('aria-pressed'),
+    band: document.getElementById('band').hidden, paper: document.getElementById('paperSlot').hidden,
+    saved: localStorage.getItem('lt72.strip')
+  }));
+  await a.go('/v5/tree?t=' + key);
+  await waitTree();
+  assert.deepEqual(await strip(), { flow: 'true', memo: 'false', band: false, paper: true, saved: null }, '처음에는 흐르는 댓글 띠가 보인다');
+  await a.p.locator('#say [data-strip=flow]').click();
+  await a.p.waitForFunction(() => document.getElementById('band').hidden && document.querySelector('#say [data-strip=flow]').getAttribute('aria-pressed') === 'false', null, { timeout: 10000 });
+  assert.deepEqual(await strip(), { flow: 'false', memo: 'true', band: true, paper: false, saved: 'memo' }, '다시 누르면 꺼지고 띠가 숨는다(기기에 기억)');
+  await a.p.reload({ waitUntil: 'load' });
+  await waitTree();
+  assert.deepEqual(await strip(), { flow: 'false', memo: 'true', band: true, paper: false, saved: 'memo' }, '다시 열어도 꺼짐이 남는다');
+  await a.p.locator('#say [data-strip=flow]').click();
+  await a.p.waitForFunction(() => !document.getElementById('band').hidden && document.querySelector('#say [data-strip=flow]').getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
+
+  // 보기 바꾸기: 이 순간 댓글 ↔ 트리 모양
+  await a.p.locator('#seeShape').click();
+  await a.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden && !!document.querySelector('#shapeMenu .talk'), null, { timeout: 10000 });
+  const menu = await a.p.evaluate(() => {
+    const m = document.getElementById('shapeMenu'), r = m.getBoundingClientRect();
+    return { first: m.querySelector('.talk')?.textContent, names: [...m.querySelectorAll('button')].slice(1).map((b) => b.textContent), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5 };
+  });
+  assert.equal(menu.first, '이 순간 댓글', '보기 바꾸기 메뉴 첫 줄은 이 순간 댓글');
+  assert.equal(menu.names.length, 9, '트리 모양 아홉 가지가 그대로 있다');
+  assert.equal(menu.inside, true, '390: 메뉴가 화면 안에 뜬다');
+  await a.p.locator('#shapeMenu .talk').click();
+  await a.p.waitForFunction(() => { const p = document.getElementById('sidePanel'); return !p.hidden && document.getElementById('treeShape').hidden && p.textContent.includes('이 순간 댓글'); }, null, { timeout: 10000 });
+  assert.equal(await a.p.evaluate(() => document.getElementById('shapeMenu').hidden), true, '고르면 메뉴가 닫힌다');
+  await a.p.locator('#seeShape').click();
+  await a.p.locator('#shapeMenu button', { hasText: '기억보드' }).click();
+  await a.p.waitForFunction(() => { const s = document.getElementById('treeShape'); return !s.hidden && s.dataset.shape === 'board' && document.getElementById('sidePanel').hidden; }, null, { timeout: 10000 });
+  assert.equal(await a.p.evaluate(() => TreePage.tree.skin), 'board', '모양을 고르면 오른쪽 칸이 트리 모양으로 돌아오고 그 모양이 된다');
+
+  // 다음 순간으로 넘긴 뒤에도 새 흐르는 댓글이 곧 나온다 — 옮긴 직후 재생기가 앞 순간의 시각을 잠깐 돌려주는 상태를 흉내 낸다.
+  const nextMs = await a.p.evaluate(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const box = document.getElementById('band'), seen = () => [...box.querySelectorAll('span')].map((s) => s.textContent);
+    const rows = (name) => [{ id: name + '1', text: name + ' 댓글 하나', mine: false }];
+    Band.clear();
+    let clk = { on: true, t: 5, len: 8 };
+    Band.watch(() => clk);
+    Band.fill(rows('앞'));
+    await sleep(700);
+    Band.clear();
+    clk = { on: true, t: 15, len: 8 };
+    Band.fill(rows('다음'));
+    const t0 = performance.now();
+    let first = -1;
+    for (let i = 0; i < 20 && first < 0; i++) {
+      await sleep(100);
+      const el = performance.now() - t0;
+      if (el > 300) clk.t = (el - 300) / 1000;
+      if (seen().some((x) => x.includes('다음 댓글'))) first = el;
+    }
+    return Math.round(first);
+  });
+  assert.ok(nextMs > 0 && nextMs <= 1500, '다음 순간으로 넘긴 뒤 새 흐르는 댓글이 첫 진입처럼 빨리 나온다: ' + nextMs + 'ms');
+  assert.deepEqual(a.errors, []);
 });
