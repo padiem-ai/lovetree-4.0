@@ -4,8 +4,7 @@ import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
 import { REQUEST_RATE_LIMITS, rateRequest, retryAfterHeaders } from './rate-limit.js';
 import { EMOTIONS } from '../public/v41/domain.mjs';
-import { parseTag, tagKey } from '../public/v41/tags.mjs';
-import { suggestTagsFromTitle } from '../public/v41/tags.mjs';
+import { parseTag, tagKey, isKnownArtistName, isGenericTagCandidate, suggestTagsFromTitle } from '../public/v41/tags.mjs';
 import { assistUserHash } from './ai-assist.js';
 import { requestGenericScoutDraft } from './scout-draft-generic.js';
 import { runWithGenericFallback, shouldFallbackGeneric } from './generic-endpoint.js';
@@ -16,8 +15,9 @@ export { requestGenericScoutDraft } from './scout-draft-generic.js';
 // #823: 창구는 이제 최대 40초까지 기다릴 수 있어 서버 대기를 45초로 맞춘다(한 곳에서만 정한다).
 export const SCOUT_TIMEOUT_MS = 45000;
 export const SCOUT_MAX_CANDIDATES = 50;
-// #2958: 후보 규칙(채널 이름을 가수로 오인하지 않음)이 바뀌어 기존 자동 태그 행을 다음 밤 배치에서 다시 묻도록 판을 올린다.
-export const SCOUT_CATALOG_VERSION = 'tags-2';
+// #2988: 후보 규칙(제목 조각·방송 이름·일반 낱말을 가수·노래로 제안하지 않고, 여러 낱말 가수는 통째로)이 바뀌어
+// 기존 자동 태그 행(잘못 붙은 후보 포함)을 다음 밤 배치에서 다시 만들도록 판을 올린다.
+export const SCOUT_CATALOG_VERSION = 'tags-3';
 const CANDIDATE_KINDS = new Set(['artist', 'song', 'stage']);
 const KIND_LABEL = { artist: '가수', song: '노래', stage: '무대' };
 // #823: 창구(B14) 계약 — type은 singer·song·stage, key는 영문·숫자만 받는다. 한글 type·key는 422로 거절된다.
@@ -90,7 +90,8 @@ export function scoutTagCandidateList({ title = '', channel = '', knownTags = []
   for (const p of proposals) {
     // #823: 너무 긴 값(tooLong)은 raw가 없는 제안이다 — 원래 key가 없으면 변환에서 빠지므로 후보에도 넣지 않는다.
     if (!CANDIDATE_KINDS.has(p.kindId) || p.tooLong || !p.raw) continue;
-    if (p.kindId === 'artist' && p.how !== 'reuse' && !hasArtistEvidence(titleText, channelText, p.value)) continue;
+    if (p.kindId === 'artist' && p.how !== 'reuse' && !isKnownArtistName(p.value) && !hasArtistEvidence(titleText, channelText, p.value)) continue;
+    if (isGenericTagCandidate(p.kindId, p.value)) continue;
     const key = p.kindId + '|' + tagKey(p.value);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -118,6 +119,7 @@ export function siteTagCandidatesFromRows(rows, title = '', channel = '', ownCan
     if (!type) continue;
     const label = cleanText(typeof row?.label === 'string' ? row.label : '', 200);
     if (!label || label.length < 2 || label.length > 24) continue;
+    if (isGenericTagCandidate(type === '가수' ? 'artist' : 'song', label)) continue;
     if (!hay.includes(label.toLowerCase())) continue;
     const key = String(row?.key ?? '').trim() || type + ':' + label;
     const seenKey = type + '|' + tagKey(label);
