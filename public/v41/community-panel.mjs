@@ -61,6 +61,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  // #2130: 로그인한 사람의 공개 아이디 — 내 공개 트리 카드에 '내 트리' 표시를 단다. 로그아웃이면 묻지 않는다.
  let ownHandle='',ownHandleAsked=false;
  function askOwnHandle(){
+  // #2015: 방문(감상) 화면에 들어갈 때는 둘러보기 판이 닫혀 있다 — 내 공개 아이디는 둘러보기를 열었을 때만 묻는다(방문 요청 유지).
+  if(!dialog.open)return;
   if(ownHandleAsked||!(typeof communityFollows?.ownHandle==='function'&&communityFollows.isMember()))return;
   ownHandleAsked=true;
   void Promise.resolve(communityFollows.ownHandle()).then(handle=>{
@@ -482,7 +484,8 @@ momentsMenu.before(regionScope);
  function paintTreeScope(){
   treeScope.hidden=!canFollow();
   const label=t('explore.scopeLabel',{name:treeFollowing?t('person.follow'):t('explore.scopeAllTrees')});
-  treeScopeTrigger.textContent=label+' ▾';
+  // #2543·#657: 휴대폰은 글자로 '범위'를 보인다 — CSS 로 글자를 0px 로 줄이면 작은글자 검사에 걸린다(지역 단추와 같은 규칙).
+  treeScopeTrigger.textContent=(narrowRow?.matches?t('explore.scopeShort'):label)+' ▾';
   treeScopeTrigger.setAttribute('aria-label',label);
   treeScope.classList.toggle('is-filtered',!!treeFollowing);
   treeScopeButtons.forEach((option,index)=>option.setAttribute('aria-pressed',String(index===Number(treeFollowing))));
@@ -491,7 +494,7 @@ momentsMenu.before(regionScope);
  treeScope.addEventListener('toggle',()=>{if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);});
  // 줄을 넘기면 열린 목록이 누른 칩을 따라간다(칩이 화면 밖으로 나가도 목록이 엉뚱한 자리에 남지 않게).
  topRow.addEventListener('scroll',()=>{if(!topRow.classList.contains('is-crowded'))return;if(!sortMenu.hidden)pinMenu(sortMenu,sortButton,168);if(!mobileTabsMenu.hidden)pinMenu(mobileTabsMenu,mobileTabsButton,128);if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);if(regionScope.open)pinMenu(regionScopeOptions,regionScopeTrigger,128);},{passive:true});
- narrowRow?.addEventListener?.('change',fitTopRow);
+ narrowRow?.addEventListener?.('change',()=>{paintTreeScope();fitTopRow();});
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('resize',fitTopRow);
  paintTreeScope();
  const ownerBar=el('div','community-owner-filter'),ownerLabel=el('strong','community-owner-label'),ownerClear=el('button','community-owner-all',t('shelf.filterAll'));

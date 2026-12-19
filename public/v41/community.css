@@ -724,8 +724,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel .community-top-row:not(.is-moments) .community-tree-scope{order:-1;margin-inline-start:auto}
  #community-panel .community-top-row:not(.is-moments) .community-region-scope{order:-1}
  #community-panel .community-top-row:not(.is-moments):has(.community-tree-scope:not([hidden])) .community-search-toggle{margin-inline-start:0}
- #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger{justify-content:center;width:44px;min-width:44px;padding:0;overflow:hidden;font-size:0}
- #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger::before{content:'범위';font-size:13px}
+ #community-panel .community-top-row:not(.is-moments) .community-tree-scope .community-tree-scope-trigger{justify-content:center;width:44px;min-width:44px;padding:0;overflow:hidden}
  /* #2543: 지역 단추 이름은 '지역 ▾'로 맞춘다(휴대폰 줄임은 paintRegionScope가 글자로 한다 — 0px 서식은 작은글자 검사에 걸린다). */
  #community-panel .community-top-row:not(.is-moments) .community-region-scope .community-region-trigger{justify-content:center}
  #community-panel .community-top-row.is-crowded{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
