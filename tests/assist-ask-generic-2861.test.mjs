@@ -818,3 +818,34 @@ test('#2895 도우미 대화: 첫 글자 전 5xx·시간 초과는 옛 길로 �
   assert.equal(noOld.calls.length, 1, '옛 길 설정이 없으면 일반 창구만 부른다');
   assert.equal(noOld.response.status, 502);
 });
+
+// #2983: JSON 길(정리·제안)이 창구의 진행 이벤트를 버리고 내용만 모으게 바뀌어도,
+// 대화(ask)는 진행 이벤트가 섞인 스트림에서 진행 단계를 그대로 먼저 보낸다.
+test('#2983 진행 이벤트가 섞인 스트림에서 도우미 대화는 진행 단계(accepted·model_started·tool_selected)를 그대로 보낸다', async (t) => {
+  const encoder = new TextEncoder();
+  const calls = [];
+  const upstream = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body) });
+    const body = new ReadableStream({ start(controller) {
+      controller.enqueue(encoder.encode(event('start', { rank: 1 })));
+      controller.enqueue(encoder.encode(event('first_content', { rank: 1, elapsed_ms: 5 })));
+      controller.enqueue(encoder.encode(event('tool_call', { name: 'create_tree', arguments: {} })));
+      controller.enqueue(encoder.encode(event('delta', { delta: '{"text":"좋아요.","proposals":{},"next_action":null}' })));
+      controller.enqueue(encoder.encode(event('complete', { status: 'ok', tool_call: { name: 'create_tree', arguments: {} } })));
+      controller.close();
+    } });
+    return new Response(body, { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+  };
+  const fetchImpl = await chain(t, upstream);
+  const wire = buildScreen({ screen: 'tree', cards });
+  const stages = [];
+  const result = await streamAiAssist({
+    payload: { question: '트리 만들어 줄래?', ...wire, tool_names: ['create_tree'] }, ask: true,
+    onProgress: (stage, meta) => stages.push(stage + (meta?.tool ? ':' + meta.tool : ''))
+  }, fetchImpl);
+  assert.equal(result.status, 'ok');
+  assert.equal(result.text, '좋아요.');
+  assert.deepEqual(stages, ['accepted', 'model_started', 'tool_selected:create_tree']);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].body.stream, true, '대화 요청은 지금처럼 stream:true 로 보낸다');
+});

@@ -197,6 +197,83 @@ export function parseGenericAssistAnswer(lane, value) {
 
 const failure = (kind, extra = {}) => ({ kind, ...extra });
 
+// #2983: 첫 내용 전에 오는 진행 이벤트 — 내용이 아니므로 그냥 버린다.
+const GENERIC_PROGRESS_EVENTS = new Set([
+  'start', 'first_content', 'tool_call', 'tool_call_start', 'tool_started', 'tool_end', 'tool_result',
+  'progress', 'heartbeat', 'ping', 'keepalive'
+]);
+
+function isEventStreamResponse(response, raw) {
+  const type = String(response?.headers?.get?.('content-type') ?? '');
+  if (/text\/event-stream/i.test(type)) return true;
+  // 헤더가 application/json 이어도 본문이 SSE 블록이면 스트림으로 읽는다(본문이 '{' 로 시작하는 JSON 봉투는 걸리지 않는다).
+  return /^\s*(?::[^\n]*\n+)?(?:event|data):/i.test(raw) && /\r?\n\r?\n/.test(raw);
+}
+
+function parseEventStreamBlock(block) {
+  let event = 'message';
+  const dataLines = [];
+  for (const line of String(block).split(/\r?\n/)) {
+    if (!line || line.startsWith(':')) continue;
+    const at = line.indexOf(':');
+    const field = at < 0 ? line : line.slice(0, at);
+    const value = at < 0 ? '' : line.slice(at + 1).replace(/^ /, '');
+    if (field === 'event') event = value.trim();
+    else if (field === 'data') dataLines.push(value);
+  }
+  if (!dataLines.length) return null;
+  const rawData = dataLines.join('\n');
+  let data = null;
+  try { data = JSON.parse(rawData); } catch { data = null; }
+  return { event, data, raw: rawData };
+}
+
+// delta 조각에서 글만 꺼낸다. 진행 이벤트나 완료 이벤트의 다른 칸(rank·elapsed_ms…)은 내용이 아니다.
+function eventStreamPiece(event, data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return '';
+  if (event === 'delta' || event === 'message') {
+    if (typeof data.delta === 'string') return data.delta;
+    if (typeof data.content === 'string') return data.content;
+    if (typeof data.text === 'string') return data.text;
+  }
+  return '';
+}
+
+/**
+ * 창구가 흘린 SSE 본문에서 내용만 모은다(진행 이벤트 start·first_content·tool_call·heartbeat 등은 버린다).
+ *   · { kind: 'ok', texts }   내용 후보(모은 조각 → 완료 이벤트가 들고 온 text 순). 부르는 쪽이 JSON 으로 파싱한다.
+ *   · { kind: 'limited' }     완료 이벤트가 한도라고 알렸다.
+ *   · { kind: 'unavailable' } 오류 이벤트이거나 완료 이벤트가 실패를 알렸다.
+ *   · { kind: 'invalid' }     내용이 하나도 없다.
+ */
+export function readGenericWindowStream(raw) {
+  const pieces = [];
+  let complete = null;
+  let failed = false;
+  for (const block of String(raw ?? '').split(/\r?\n\r?\n/)) {
+    const parsed = parseEventStreamBlock(block);
+    if (!parsed) continue;
+    const { event, data } = parsed;
+    if (GENERIC_PROGRESS_EVENTS.has(event)) continue;
+    if (event === 'error') { failed = true; continue; }
+    if (event === 'complete' || event === 'done' || event === 'end') {
+      complete = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+      continue;
+    }
+    const piece = eventStreamPiece(event, data);
+    if (piece) pieces.push(piece);
+  }
+  const status = typeof complete?.status === 'string' ? complete.status : '';
+  if (status === 'limited') return { kind: 'limited' };
+  if (failed || status === 'unavailable' || status === 'error') return { kind: 'unavailable' };
+  const texts = [];
+  const joined = pieces.join('');
+  if (joined.trim()) texts.push(joined);
+  if (typeof complete?.text === 'string' && complete.text.trim() && complete.text !== joined) texts.push(complete.text);
+  if (!texts.length) return { kind: 'invalid' };
+  return { kind: 'ok', texts };
+}
+
 // 64KB 를 넘는 응답은 읽다가 그만둔다(창구가 큰 답을 흘려도 메모리를 잡아 두지 않는다).
 async function readBounded(response, signal) {
   const length = Number(response.headers?.get?.('content-length'));
@@ -298,6 +375,20 @@ export async function requestGenericAssistJson({ lane, url, key, payload, fetchI
   if (response.status === 429) return failure('limited');
   if (!response.ok) return failure('unavailable', { reason: `upstream_${response.status}` });
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > ASSIST_GENERIC_MAX_BYTES) return failure('invalid_response');
+  // #2983: 창구가 JSON 모드에도 진행 이벤트(start·first_content·tool_call…)를 첫 내용 전에 흘리고 내용은 delta 조각으로
+  // 보내는 스트림(SSE)으로 답하면, 진행 이벤트는 버리고 내용 조각만 모아 파싱한다.
+  if (isEventStreamResponse(response, raw)) {
+    const streamed = readGenericWindowStream(raw);
+    if (streamed.kind === 'limited') return failure('limited');
+    if (streamed.kind === 'unavailable') return failure('unavailable', { reason: 'upstream_unavailable' });
+    for (const piece of streamed.texts || []) {
+      let inside;
+      try { inside = JSON.parse(piece); } catch { continue; }
+      const parsedStreamed = parseGenericAssistAnswer(lane, inside);
+      if (parsedStreamed) return { kind: 'ok', answer: parsedStreamed };
+    }
+    return failure('invalid_response');
+  }
   let envelope;
   try { envelope = JSON.parse(raw); } catch { return failure('invalid_response'); }
   if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) return failure('invalid_response');

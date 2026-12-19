@@ -559,3 +559,76 @@ test('#2895 도우미 JSON: 5xx·시간 초과는 옛 길로 한 번, 4xx·옛 �
   assert.equal(noOld.res.status, 502);
   assert.equal(noOld.res.body.error.code, 'assist_unreachable');
 });
+
+// #2983: 일반 창구가 JSON 모드에도 진행 이벤트(start·first_content·tool_call…)를 첫 내용 전에 흘리고
+// 내용은 delta 조각으로 보내는 스트림(SSE)으로 답해도, 진행 이벤트는 버리고 내용만 모아 파싱한다.
+const sse = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+
+function streamWindow(laneAnswer, { extra = '', steps = [], contentType = 'text/event-stream; charset=utf-8', withContent = true } = {}) {
+  const encoder = new TextEncoder();
+  const calls = [];
+  const text = typeof laneAnswer === 'string' ? laneAnswer : JSON.stringify(laneAnswer);
+  const fetchImpl = async (url, init) => {
+    calls.push({ url: String(url), headers: init.headers, body: init.body });
+    const body = new ReadableStream({
+      start(controller) {
+        const push = (chunk) => controller.enqueue(encoder.encode(chunk));
+        push(': ping\n\n');
+        push(sse('start', { rank: 1 }));
+        push(sse('first_content', { rank: 1, elapsed_ms: 5 }));
+        push(sse('tool_call', { tool_call: { name: 'lookup' } }));
+        for (const step of steps) push(step);
+        if (withContent) {
+          const half = Math.floor(text.length / 2);
+          push(sse('delta', { delta: text.slice(0, half) }));
+          push(sse('delta', { delta: text.slice(half) }));
+        }
+        push(extra || sse('complete', { status: 'ok', rank: 1, elapsed_ms: 9, attempt_id: 'fixture' }));
+        controller.close();
+      }
+    });
+    return new Response(body, { status: 200, headers: { 'content-type': contentType } });
+  };
+  return { calls, fetchImpl };
+}
+
+test('#2983 도우미 정리: 창구가 진행 이벤트 뒤에 내용을 스트림으로 흘려도 진행 이벤트를 버리고 내용만 모아 ok', async () => {
+  const windowLike = streamWindow(tidyAnswer);
+  const handler = createAssistJsonHandler({
+    authenticate: auth, productId: PRODUCT,
+    genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY,
+    genericTimeoutMs: 500, userHashSecret: SECRET, fetchImpl: windowLike.fetchImpl,
+    timeoutMs: 2000, loadTrees: async () => [ownTree()], log: () => {}
+  });
+  const res = await handler({ path: TIDY_PATH, method: 'POST', body: JSON.stringify({ tree_id: 'tree-own' }) });
+  assert.equal(windowLike.calls.length, 1, '한 번만 부른다');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.status, 'ok');
+  assert.deepEqual(res.body.proposals, tidyAnswer.tag_proposals, '진행 이벤트는 버리고 내용만 파싱한다');
+});
+
+test('#2983 도우미 JSON: 본문이 스트림인데 내용이 없거나 한도·오류로 끝나면 각각 제대로 처리한다', async () => {
+  const run = async (windowLike, lanePath = TIDY_PATH, laneBody = { tree_id: 'tree-own' }) => {
+    const handler = createAssistJsonHandler({
+      authenticate: auth, productId: PRODUCT,
+      genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY,
+      genericTimeoutMs: 500, userHashSecret: SECRET, fetchImpl: windowLike.fetchImpl,
+      timeoutMs: 2000, loadTrees: async () => [ownTree()], log: () => {}
+    });
+    return handler({ path: lanePath, method: 'POST', body: JSON.stringify(laneBody) });
+  };
+  const empty = await run(streamWindow(tidyAnswer, { withContent: false }));
+  assert.equal(empty.status, 502);
+  assert.equal(empty.body.error.code, 'assist_invalid_response', '진행 이벤트만 있고 내용이 없으면 모양 오류');
+  const limited = await run(streamWindow(tidyAnswer, { extra: sse('complete', { status: 'limited' }) }));
+  assert.equal(limited.status, 200);
+  assert.equal(limited.body.status, 'limited');
+  const broken = await run(streamWindow(tidyAnswer, { extra: sse('error', { message: 'upstream' }) }));
+  assert.equal(broken.status, 502);
+  assert.equal(broken.body.error.code, 'assist_unreachable');
+  const introWindow = streamWindow({ status: 'ok', blurb_proposals: [{ kind: 'tree_intro', text: '봄날의 노래를 모은 트리예요.' }] });
+  const intro = await run(introWindow, INTRO_PATH, { tree_id: 'tree-own', kinds: ['tree_intro'] });
+  assert.equal(intro.status, 200, JSON.stringify(intro.body));
+  assert.equal(intro.body.proposals.length, 1, '다른 JSON 모드도 같은 스트림 읽기를 쓴다');
+});
+
