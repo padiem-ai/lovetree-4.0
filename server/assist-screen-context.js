@@ -1,6 +1,6 @@
 // 자유 질문 전용. 화면에서 온 글은 공개 사본 또는 고정 사전과 일치하는 칸만 쓴다.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { allowedTypes, buildScreen, fitAsk, localizeContextTag, mapGroup, menuLabels, privateCard, safeMomentTitle, safeText, treeSignals } from '../public/v41/assist/screen-context.mjs';
+import { allowedTypes, buildScreen, fitAsk, isRecommendationQuestion, mapGroup, menuLabels, privateCard, safeMomentTitle, safeText, treeSignals, localizeContextTag } from '../public/v41/assist/screen-context.mjs';
 import { toolsFor } from '../public/v41/assist/tool-catalog.mjs';
 import '../public/v41/views/network/network-model.js';
 import { parseTag } from '../public/v41/tags.mjs';
@@ -222,10 +222,14 @@ async function reconstruct(body, viewer, read, loadTrees = null) {
 
 function declareTools(payload, names) {
   if (!Array.isArray(names) || !names.length || names.length > 32 || new Set(names).size !== names.length) return;
+  // #2932: 첫 화면 추천 질문에서는 열기 도구(open_write)를 선언하지 않는다 — 글로 추천만 쓰게 하고 단추는 화면이 붙인다.
+  const recommendationAsk = payload.screen_context?.screen === 'home' && isRecommendationQuestion(payload.question);
+  const wanted = recommendationAsk ? names.filter(name => name !== 'open_write' && name !== 'open_write_tab') : names;
+  if (!wanted.length) return;
   // 브라우저가 보낸 설명·인자·권한은 사용하지 않는다. 선언은 실행 권한이 아니다.
   const registered = toolsFor(payload.screen_context, { owned: true, writable: true });
-  const tools = registered.filter(tool => names.includes(tool.name));
-  if (tools.length !== names.length) return;
+  const tools = registered.filter(tool => wanted.includes(tool.name));
+  if (tools.length !== wanted.length) return;
   const bytes = new TextEncoder().encode(JSON.stringify({ ...payload, tools })).length;
   if (bytes <= 65_536) payload.tools = tools;
 }

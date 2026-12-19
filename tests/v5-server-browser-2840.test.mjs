@@ -696,6 +696,11 @@ test('#2953 화면: 댓글에 역할 표시·공개 아이디가 보이고, 화�
 
   await a.go('/v5/tree?t=' + key);
   await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeTalk').textContent === '댓글 2', null, { timeout: 20000 });
+  // #2951·#2965 뒤 흐르는 댓글은 시각에 맞춰 띠에 나타난다 — 띠에 실제로 나온 뒤에 읽는다.
+  await a.p.waitForFunction(() => {
+    const t = document.getElementById('band').innerText.replace(/\s+/g, ' ');
+    return t.includes('AI 명예회원 @tester_b · This stage is amazing') && t.includes('@tester_c · 무대 진짜 멋져요');
+  }, null, { timeout: 20000 }).catch(() => {});
   const band = await a.p.evaluate(() => document.getElementById('band').innerText.replace(/\s+/g, ' '));
   assert.ok(band.includes('AI 명예회원 @tester_b · This stage is amazing'), '흐르는 댓글에 AI 명예회원·공개 아이디 표시: ' + band);
   assert.ok(band.includes('@tester_c · 무대 진짜 멋져요'), '흐르는 댓글에 공개 아이디: ' + band);
@@ -857,5 +862,196 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
       await dev.p.waitForFunction((k) => location.pathname === '/v41/' && location.hash === '#my/tree?tree=' + k && new URLSearchParams(location.search).get('account') === '1', key, { timeout: 20000 });
     }
     await dev.ctx.close();
+  }
+});
+
+// #2951 · #2955: 순간 끝↔처음 넘기기·번호 판·첫 흐르는 댓글 1초 안/반복, 영상 보기 세 가지와 전체 화면(1280·390).
+test('#2951·#2955 화면: 끝↔처음 넘기기·번호로 가기·첫 흐르는 댓글 1초 안·보기 전환 뒤 폭과 겹침 0(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const VIDEO = 'dQw4w9WgXcQ';
+  const moments = Array.from({ length: 4 }, (_, i) => ({ momentKey: 'view-moment-000' + (i + 1), id: VIDEO, start: i * 10, hit: i * 10 + 1, end: i * 10 + 8, whole: false, out: false, note: '순간 ' + (i + 1), memo: '', shape: '하트', vertical: false, videoTitle: '영상' }));
+  const first = await device(browser, server.origin, { width: 1280 });
+  const key = await first.p.evaluate(async (ms) => (await account.save({ name: '보기 트리', skin: 'mind', moments: ms })).key, moments);
+  const shareId = 'share' + 'V'.repeat(20);
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
+  const commented = await fetch(`${server.origin}/api/community/shares/${shareId}/moments/view-moment-0001/comments`, { method: 'POST', headers: { cookie: 'lt5test=subject-b', 'content-type': 'application/json', 'idempotency-key': 'view-comment-1' }, body: JSON.stringify({ body: '첫 댓글' }) });
+  assert.equal(commented.status, 201, '흐르는 댓글 시험용 댓글');
+  const waitTree = (p) => p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 4', null, { timeout: 20000 });
+  const measure = (p) => p.evaluate(() => {
+    const box = (id) => {
+      const el = document.getElementById(id), r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height, visible: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' };
+    };
+    const ids = ['seeStage', 'see', 'seeTree', 'seg', 'band', 'say', 'seeFoot', 'seeViewNormal', 'seeViewWide', 'seeViewSolo', 'seeFs'];
+    const boxes = Object.fromEntries(ids.map((id) => [id, box(id)]));
+    const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    const btns = ['seeViewNormal', 'seeViewWide', 'seeViewSolo', 'seeFs'].map((id) => ({ id, ...boxes[id] })).filter((b) => b.visible);
+    const pairs = {};
+    let overlap = 0;
+    for (let i = 0; i < btns.length; i++) for (let j = i + 1; j < btns.length; j++) {
+      const a = area(btns[i], btns[j]); pairs[btns[i].id + '/' + btns[j].id] = a; overlap += a;
+    }
+    return {
+      boxes, btns: btns.map((b) => b.id), pairs, overlap, inside: btns.every((b) => b.left >= boxes.seeStage.left - .5 && b.right <= boxes.seeStage.right + .5 && b.top >= boxes.seeStage.top - .5 && b.bottom <= boxes.seeStage.bottom + .5),
+      seeTreeGap: area(boxes.see, boxes.seeTree), overflow: document.documentElement.scrollWidth - innerWidth,
+      cls: document.getElementById('treePage').className, storage: localStorage.getItem('lt72.treeView'),
+      fs: document.getElementById('see').classList.contains('fs'), full: document.fullscreenElement === document.getElementById('see'), vw: innerWidth, vh: innerHeight
+    };
+  });
+  const assertButtons = (got, width, label) => {
+    assert.equal(got.overlap, 0, width + ' ' + label + ' 단추 겹침 0: ' + JSON.stringify(got.pairs));
+    assert.equal(got.inside, true, width + ' ' + label + ' 단추가 영상 칸 안에 있다');
+    assert.ok(got.overflow <= 1, width + ' ' + label + ' 가로 넘침 ' + got.overflow);
+    for (const id of got.btns) {
+      const b = got.boxes[id];
+      assert.ok(b.width >= 44 && b.height >= 44, width + ' ' + label + ' ' + id + ' 누르는 칸 ' + b.width.toFixed(1) + '×' + b.height.toFixed(1));
+    }
+  };
+
+  for (const width of [1280, 390]) {
+    const dev = width === 1280 ? first : await device(browser, server.origin, { width });
+    await dev.go('/v5/tree?t=' + key);
+    await waitTree(dev.p);
+    const at = () => dev.p.locator('#seeAt').textContent();
+    assert.equal(await at(), '1 / 4', width + ': 처음');
+    await dev.p.locator('#seePrev').click();
+    assert.equal(await at(), '4 / 4', width + ': 처음에서 ‹ → 마지막');
+    await dev.p.locator('#seeNext').click();
+    assert.equal(await at(), '1 / 4', width + ': 마지막에서 › → 처음');
+    await dev.p.locator('#seePrev').click();
+    assert.equal(await dev.p.locator('#seePrev').isDisabled(), false, width + ': ‹는 끝에서도 켜져 있다');
+    assert.equal(await dev.p.locator('#seeNext').isDisabled(), false, width + ': ›는 끝에서도 켜져 있다');
+    // 번호로 바로 가기
+    await dev.p.locator('#seeAt').click();
+    await dev.p.waitForFunction(() => { const m = document.getElementById('atMenu'); return !m.hidden && m.querySelectorAll('button').length === 4; }, null, { timeout: 5000 });
+    const menu = await dev.p.evaluate(() => {
+      const m = document.getElementById('atMenu'), r = m.getBoundingClientRect();
+      return { w: r.width, h: r.height, left: r.left, right: r.right, overflow: document.documentElement.scrollWidth - innerWidth, buttons: [...m.querySelectorAll('button')].map((b) => { const x = b.getBoundingClientRect(); return { text: b.textContent, w: x.width, h: x.height }; }) };
+    });
+    assert.ok(menu.right <= width + .5 && menu.left >= -.5, width + ': 번호 판이 화면 안에 있다');
+    assert.ok(menu.overflow <= 1, width + ': 번호 판 가로 넘침 ' + menu.overflow);
+    assert.ok(menu.buttons.every((b) => b.w >= 44 && b.h >= 44), width + ': 번호 단추 44×44 이상');
+    await dev.p.locator('#atMenu button').nth(2).click();
+    assert.equal(await at(), '3 / 4', width + ': 번호 3으로 바로 이동');
+    assert.equal(await dev.p.locator('#atMenu').isHidden(), true, width + ': 고르면 번호 판이 닫힌다');
+    await dev.p.locator('#seeAt').click();
+    await dev.p.locator('#atMenu button').nth(0).click();
+    assert.equal(await at(), '1 / 4', width + ': 번호 1로 돌아온다');
+
+    if (width === 1280) {
+      // 첫 흐르는 댓글은 재생 1초 안에 나온다(#2951).
+      const firstMs = await dev.p.evaluate(() => new Promise((resolve) => {
+        Band.clear();
+        const box = document.getElementById('band'), t0 = performance.now();
+        let done = false;
+        const obs = new MutationObserver(() => {
+          if (done) return;
+          if ([...box.querySelectorAll('span')].some((s) => s.textContent === '첫 댓글')) { done = true; obs.disconnect(); resolve(performance.now() - t0); }
+        });
+        obs.observe(box, { childList: true });
+        Band.watch(() => ({ on: true, t: (performance.now() - t0) / 1000, len: 21 }));
+        Band.fill([{ id: 'fc1', text: '첫 댓글', mine: false }]);
+        setTimeout(() => { if (!done) { obs.disconnect(); resolve(99999); } }, 2500);
+      }));
+      assert.ok(firstMs <= 1000, '첫 흐르는 댓글이 재생 1초 안에 나온다: ' + Math.round(firstMs) + 'ms');
+      // 적은 댓글은 일정 간격으로 돌며 반복한다(21초 영상에 1개).
+      const repeat = await dev.p.evaluate(async () => {
+        Band.clear();
+        window.__bandT = 0;
+        Band.watch(() => ({ on: true, t: window.__bandT, len: 21 }));
+        Band.fill([{ id: 'rp1', text: '반복 댓글', mine: false }]);
+        const box = document.getElementById('band'), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const count = () => [...box.querySelectorAll('span')].filter((s) => s.textContent === '반복 댓글').length;
+        const counts = [];
+        for (const t of [0.7, 4.7, 8.7]) { window.__bandT = t; await sleep(180); counts.push(count()); }
+        return counts;
+      });
+      assert.deepEqual(repeat, [1, 2, 3], '적은 댓글은 일정 간격으로 반복: ' + JSON.stringify(repeat));
+      await dev.p.reload({ waitUntil: 'load' });
+      await waitTree(dev.p);
+    }
+
+    // 보기: 보통(기본)
+    const normal = await measure(dev.p);
+    assert.equal(normal.cls.includes('solo'), false, width + ': 처음은 보통');
+    assertButtons(normal, width, '보통');
+    assert.ok(normal.boxes.seeTree.visible && normal.boxes.seeTree.width > 0, width + ': 보통에서 오른쪽 칸 보임');
+    assert.equal(normal.seeTreeGap, 0, width + ': 영상 칸과 오른쪽 칸이 겹치지 않는다');
+    if (width === 390) {
+      assert.deepEqual(normal.btns.sort(), ['seeFs', 'seeViewSolo'], '390은 영상만·전체 화면 둘만 보인다');
+    }
+    if (width !== 390) {
+      assert.deepEqual(normal.btns.sort(), ['seeFs', 'seeViewNormal', 'seeViewSolo', 'seeViewWide'], '1280은 보통·넓게·영상만·전체 화면');
+      // 넓게: 좌우 순서 그대로, 영상 칸 넓게·오른쪽 칸 좁게
+      await dev.p.locator('#seeViewWide').click();
+      const wide = await measure(dev.p);
+      assert.ok(wide.cls.includes('wide'), '1280: 넓게 클래스');
+      assertButtons(wide, width, '넓게');
+      assert.ok(wide.boxes.seeStage.width > normal.boxes.seeStage.width + 20, '1280: 넓게 영상 칸이 넓다 ' + normal.boxes.seeStage.width + '→' + wide.boxes.seeStage.width);
+      assert.ok(wide.boxes.seeTree.width < normal.boxes.seeTree.width - 20, '1280: 넓게 오른쪽 칸이 좁다 ' + normal.boxes.seeTree.width + '→' + wide.boxes.seeTree.width);
+      assert.ok(wide.boxes.see.right <= wide.boxes.seeTree.left + .5 && wide.boxes.see.left < wide.boxes.seeTree.left, '1280: 좌우 순서 그대로');
+      assert.equal(wide.seeTreeGap, 0, '1280: 넓게에서 두 칸이 겹치지 않는다');
+      assert.equal(wide.storage, 'wide', '1280: 고른 보기를 기기에 기억');
+      // 기기에 기억: 다시 열어도 넓게
+      await dev.p.reload({ waitUntil: 'load' });
+      await waitTree(dev.p);
+      const reopened = await measure(dev.p);
+      assert.ok(reopened.cls.includes('wide') && Math.abs(reopened.boxes.seeStage.width - wide.boxes.seeStage.width) <= 1, '1280: 다시 열어도 넓게');
+      // 영상만: 오른쪽 칸 접고 영상 칸·아래 띠·입력칸·조작 줄이 넓어짐, 다시 누르면 원래(넓게)대로
+      await dev.p.locator('#seeViewSolo').click();
+      const solo = await measure(dev.p);
+      assert.ok(solo.cls.includes('solo'), '1280: 영상만 클래스');
+      assertButtons(solo, width, '영상만');
+      assert.equal(solo.boxes.seeTree.visible, false, '1280: 영상만은 오른쪽 칸을 접는다');
+      assert.ok(solo.boxes.seeStage.width > wide.boxes.seeStage.width + 20, '1280: 영상만 영상 칸이 넓다 ' + wide.boxes.seeStage.width + '→' + solo.boxes.seeStage.width);
+      for (const id of ['band', 'say', 'seeFoot']) assert.ok(solo.boxes[id].width > normal.boxes[id].width + 20, '1280: 영상만 ' + id + ' 도 넓어짐 ' + normal.boxes[id].width + '→' + solo.boxes[id].width);
+      assert.ok(Math.abs(solo.boxes.band.width - solo.boxes.seeStage.width) <= 1.5, '1280: 영상만 아래 띠가 영상 칸 폭 전체');
+      assert.ok(Math.abs(solo.boxes.say.width - solo.boxes.seeStage.width) <= 1.5, '1280: 영상만 입력칸이 영상 칸 폭 전체');
+      assert.ok(Math.abs(solo.boxes.seeFoot.width - solo.boxes.seeStage.width) <= 1.5, '1280: 영상만 조작 줄이 영상 칸 폭 전체');
+      await dev.p.locator('#seeViewSolo').click();
+      const backWide = await measure(dev.p);
+      assert.ok(backWide.cls.includes('wide') && !backWide.cls.includes('solo') && backWide.boxes.seeTree.visible, '1280: 영상만 다시 누르면 넓게로 돌아온다');
+      assert.ok(Math.abs(backWide.boxes.seeStage.width - wide.boxes.seeStage.width) <= 1, '1280: 돌아온 영상 칸 폭');
+      await dev.p.locator('#seeViewNormal').click();
+      const backNormal = await measure(dev.p);
+      assert.ok(!backNormal.cls.includes('wide') && Math.abs(backNormal.boxes.seeStage.width - normal.boxes.seeStage.width) <= 1, '1280: 보통으로 돌아온다');
+    }
+    if (width === 390) {
+      // 390: 영상만은 오른쪽 칸을 접고 다시 누르면 원래대로
+      const beforeTree = normal.boxes.seeTree.visible;
+      await dev.p.locator('#seeViewSolo').click();
+      const solo = await measure(dev.p);
+      assert.ok(solo.cls.includes('solo'), '390: 영상만 클래스');
+      assertButtons(solo, width, '영상만');
+      assert.equal(solo.boxes.seeTree.visible, false, '390: 영상만은 오른쪽 칸을 접는다');
+      assert.ok(Math.abs(solo.boxes.seeStage.width - normal.boxes.seeStage.width) <= 1, '390: 영상만 영상 칸 폭 유지');
+      assert.equal(solo.storage, 'solo', '390: 고른 보기를 기기에 기억');
+      await dev.p.locator('#seeViewSolo').click();
+      const back = await measure(dev.p);
+      assert.equal(back.boxes.seeTree.visible, beforeTree, '390: 영상만 다시 누르면 원래대로');
+      assert.ok(!back.cls.includes('solo'), '390: 영상만 해제');
+      assert.equal(back.storage, 'normal', '390: 보통을 기기에 기억');
+    }
+
+    // 전체 화면: 브라우저 전체 화면(안 되면 화면 가득) · 영상 아래 띠 보임 · 다시 누르면 나옴
+    await dev.p.locator('#seeFs').click();
+    await dev.p.waitForFunction(() => {
+      const s = document.getElementById('see'), r = s.getBoundingClientRect();
+      return s.classList.contains('fs') && r.left <= 1 && r.top <= 1 && r.width >= innerWidth - 1 && r.height >= innerHeight - 1;
+    }, null, { timeout: 5000 });
+    const full = await measure(dev.p);
+    assert.equal(full.fs, true, width + ': 전체 화면 클래스');
+    assert.ok(full.boxes.seeStage.visible && full.boxes.band.visible, width + ': 전체 화면에도 영상과 흐르는 댓글 띠가 보인다');
+    assert.ok(full.boxes.band.top >= full.boxes.seeStage.bottom - .5 && full.boxes.seeFoot.bottom <= full.vh + 1 && full.boxes.band.bottom <= full.vh + 1, width + ': 전체 화면 띠가 영상 아래에 있고 화면 안에 있다');
+    assertButtons(full, width, '전체 화면');
+    await dev.p.locator('#seeFs').click();
+    await dev.p.waitForFunction(() => { const s = document.getElementById('see'); return !s.classList.contains('fs') && !document.fullscreenElement; }, null, { timeout: 5000 });
+    const exited = await measure(dev.p);
+    assert.equal(exited.fs, false, width + ': 전체 화면 나옴');
+    assert.ok(exited.boxes.seeTree.visible && exited.boxes.seeStage.width <= width, width + ': 전체 화면을 나오면 원래 배치');
+    assert.deepEqual(dev.errors, []);
+    if (width === 390) await dev.ctx.close();
   }
 });
