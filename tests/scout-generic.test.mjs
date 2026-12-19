@@ -52,13 +52,13 @@ test('시간 초과는 기존 timeout 화면이다', async () => {
   assert.deepEqual((await handler(req)).body, empty('timeout'));
 });
 
-test('스위치 기본 꺼짐은 옛 전용 형식과 응답을 유지한다', async () => {
-  let payload;
-  const handler = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: randomUUID(), draftKey: randomUUID(), ...config(),
-    fetchImpl: async (_url, init) => { payload = JSON.parse(init.body); return { ok: true, status: 200, async json() { return { ...answer, status: 'ok' }; } }; } });
-  assert.deepEqual((await handler(req)).body, { ...answer, status: 'ok' });
-  assert.equal(payload.video.id, video.id);
-  assert.equal(payload.system, undefined);
+// #2880: 옛 전용 창구 길·스위치가 없어졌다 — 일반 창구 설정이 없으면 창구를 부르지 않고 빈 초안(unavailable)으로 끝난다.
+test('#2880 일반 창구 설정이 없으면 창구를 부르지 않고 빈 초안으로 끝난다(옛 길 없음)', async () => {
+  let calls = 0;
+  const handler = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree',
+    fetchImpl: async () => { calls += 1; return response({ status: 'ok', text: JSON.stringify(answer) }); } });
+  assert.deepEqual((await handler(req)).body, empty('unavailable'));
+  assert.equal(calls, 0, '창구를 부르지 않는다');
 });
 
 test('다국어 사용자 입력을 UTF-8 상한 내에서 유효한 JSON으로 자른다', async () => {
@@ -159,74 +159,38 @@ test('일반 창구 스카우트 초안도 https 와 루프백 http 만 허용�
 });
 
 // #2895: 일반 창구 5xx·시간 초과는 옛 길 설정이 있을 때만 그 요청을 옛 길로 한 번 되돌린다.
-test('#2895 스카우트 초안: 5xx·시간 초과는 옛 길로 한 번, 4xx·옛 길 없음은 되돌리지 않는다', async () => {
-  const oldUrl = 'https://old-draft.example/v1/draft';
-  const oldAnswer = { ...answer, status: 'ok' };
-  const run = async (mode, { draftUrl = oldUrl, draftKey = 'old-key' } = {}) => {
+// #2880: 옛 길 되돌림이 없어졌다 — 창구 실패는 빈 초안(unavailable·timeout)으로 끝나고, 창구 실패 한 줄만 남는다.
+test('#2880 스카우트 초안: 창구 5xx·시간 초과·4xx 는 옛 길 없이 빈 초안으로 끝나고 창구 실패 한 줄만 남는다', async () => {
+  const run = async (mode) => {
     const calls = [];
+    const lines = [];
     const fetchImpl = async (url, init) => {
       calls.push(String(url));
-      if (String(url).includes('/v1/tasks/generic')) {
-        if (mode === 'timeout') return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
-        const status = Number(mode);
-        return new Response(JSON.stringify({ error: { code: 'test' } }), { status, headers: { 'content-type': 'application/json' } });
-      }
-      return new Response(JSON.stringify(oldAnswer), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (mode === 'timeout') return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+      return new Response(JSON.stringify({ error: { code: 'test' } }), { status: Number(mode), headers: { 'content-type': 'application/json' } });
     };
     const handler = createScoutDraftHandler({
-      authenticate: auth, productId: 'lovetree', genericEnabled: true,
-      ...config(), genericTimeoutMs: 20, draftUrl, draftKey, timeoutMs: 1000, fetchImpl
+      authenticate: auth, productId: 'lovetree',
+      ...config(), genericTimeoutMs: 20, fetchImpl
     });
-    return { result: await handler(req), calls };
+    const originalWarn = console.warn;
+    console.warn = (...args) => { lines.push(args); };
+    try {
+      return { result: await handler(req), calls, lines };
+    } finally { console.warn = originalWarn; }
   };
-  for (const [mode, fallsBack] of [['500', true], ['502', true], ['timeout', true], ['400', false], ['422', false]]) {
-    const { result, calls } = await run(mode);
-    assert.equal(calls.filter((url) => url.includes('/v1/tasks/generic')).length, 1, mode + ': 일반 창구 한 번');
-    assert.equal(calls.filter((url) => url === oldUrl).length, fallsBack ? 1 : 0, mode + ': 되돌림 여부');
-    assert.equal(calls.length, fallsBack ? 2 : 1, mode);
-    assert.equal(result.body.status, fallsBack ? 'ok' : 'unavailable', mode);
+  for (const [mode, status, logsFailure] of [['500', 'unavailable', true], ['502', 'unavailable', true], ['timeout', 'timeout', true], ['400', 'unavailable', false], ['422', 'unavailable', false]]) {
+    const { result, calls, lines } = await run(mode);
+    assert.equal(calls.length, 1, mode + ': 일반 창구 한 번뿐(옛 길 없음)');
+    assert.ok(calls[0].includes('/v1/tasks/generic'), mode);
+    assert.equal(result.body.status, status, mode);
+    const failureLines = lines.filter((args) => String(args[0]).includes('[lovetree-ai-generic-failure]'));
+    assert.equal(failureLines.length, logsFailure ? 1 : 0, mode + ': 창구 실패 한 줄');
+    if (logsFailure) {
+      const record = JSON.parse(String(failureLines[0][1]));
+      assert.equal(record.feature, 'scout_draft');
+      assert.equal(record.reason, mode === 'timeout' ? 'timeout' : 'http_' + mode);
+    }
+    assert.equal(lines.some((args) => String(args[0]).includes('[lovetree-ai-fallback]')), false, '옛 되돌림 기록 없음');
   }
-  const noOld = await run('502', { draftUrl: '', draftKey: '' });
-  assert.equal(noOld.result.body.status, 'unavailable');
-  assert.equal(noOld.calls.length, 1, '옛 길 설정이 없으면 일반 창구만 부르고 실패한다');
-});
-
-// #2964: 일반 창구 시간 초과로 옛 길에 넘어가도 화면과 같은 요청 모양(tag_catalog_version 포함)이라 422가 나지 않고, 되돌림 한 줄이 남는다.
-test('#2964 스카우트 초안: 일반 창구 시간 초과 뒤 옛 길로 넘어가도 성공하고 기능·이유 한 줄만 기록한다', async () => {
-  const oldUrl = 'https://old-draft.example/v1/draft';
-  let oldPayload = null;
-  let oldCalls = 0;
-  const fetchImpl = async (url, init) => {
-    if (String(url).includes('/v1/tasks/generic')) {
-      return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
-    }
-    oldCalls += 1;
-    oldPayload = JSON.parse(init.body);
-    // 운영 옛 길처럼 tag_catalog_version 이 없으면 422 로 거절한다.
-    if (oldPayload.tag_catalog_version !== SCOUT_CATALOG_VERSION) {
-      return new Response(JSON.stringify({ error: { code: 'scout_request_invalid', details: [{ field: 'tag_catalog_version' }] } }), { status: 422, headers: { 'content-type': 'application/json' } });
-    }
-    return new Response(JSON.stringify({ ...answer, status: 'ok' }), { status: 200, headers: { 'content-type': 'application/json' } });
-  };
-  const lines = [];
-  const originalWarn = console.warn;
-  console.warn = (...args) => { lines.push(args); };
-  try {
-    const handler = createScoutDraftHandler({
-      authenticate: auth, productId: 'lovetree', genericEnabled: true,
-      ...config(), genericTimeoutMs: 20, draftUrl: oldUrl, draftKey: 'old-key-2964', timeoutMs: 1000, fetchImpl
-    });
-    const result = await handler(req);
-    assert.equal(result.status, 200);
-    assert.equal(result.body.status, 'ok');
-    assert.equal(oldCalls, 1);
-    assert.equal(oldPayload.tag_catalog_version, SCOUT_CATALOG_VERSION);
-    assert.ok(Array.isArray(oldPayload.emotion_choices) && oldPayload.emotion_choices.length > 0);
-  } finally { console.warn = originalWarn; }
-  const fallbackLines = lines.filter((args) => String(args[0]).includes('[lovetree-ai-fallback]'));
-  assert.equal(fallbackLines.length, 1, '되돌림 기록은 한 줄');
-  assert.deepEqual(JSON.parse(fallbackLines[0][1]), { feature: 'scout_draft', reason: 'timeout' });
-  const logged = fallbackLines[0].join(' ');
-  assert.equal(logged.includes('old-key-2964'), false);
-  assert.equal(logged.includes('공개 제목'), false);
 });

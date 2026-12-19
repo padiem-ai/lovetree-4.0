@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createScoutDraftHandler, scoutTagCandidateList, siteTagCandidatesFromRows, sanitizeScoutDraft, toB14TagCandidates, b14WireKey, describeScoutFailure, requestScoutDraft, SCOUT_CATALOG_VERSION } from '../server/scout-draft.js';
+import { createScoutDraftHandler, scoutTagCandidateList, siteTagCandidatesFromRows, sanitizeScoutDraft, toB14TagCandidates, b14WireKey, SCOUT_CATALOG_VERSION } from '../server/scout-draft.js';
 import { createYoutubeDataClient } from '../server/youtube-data.js';
 import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/testing/fake-scout-draft.js';
 import { sanitizeVideoAutoTags, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
@@ -24,65 +24,8 @@ test('#2335 후보는 제목·채널로 좁혀 최대 50개까지만 나온다',
   assert.ok(c.every(x => ['가수', '노래', '무대'].includes(x.type)));
 });
 
-test('#2335 ok: 후보 안에서만 제안하고 상태가 ok다', async () => {
-  const h = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: createFakeScoutDraftFetch({ mode: 'ok' }) });
-  const r = await h(req(VIDEO));
-  assert.equal(r.status, 200);
-  assert.equal(r.body.status, 'ok');
-  assert.ok(r.body.title.length <= 80);
-  assert.ok(r.body.tags.length >= 1);
-});
-
 // #2407 3단계: 스카우트 결과 나누기가 이름만으로 오른다. 제목·채널·영상 id는 넘기지 않고,
 // 세기가 던져도 초안은 그대로 온다.
-test('#2407 3단계 스카우트 계측: ok·partial·unavailable·timeout·failed가 1씩 오른다', async () => {
-  const recorded = [];
-  const onUsage = (metric) => recorded.push(metric);
-  const mk = (fetchImpl, extra = {}) => createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, onUsage, ...extra });
-  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'ok' }))(req(VIDEO))).body.status, 'ok');
-  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'partial' }))(req(VIDEO))).body.status, 'partial');
-  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'unavailable' }))(req(VIDEO))).body.status, 'unavailable');
-  assert.equal((await mk(createFakeScoutDraftFetch({ mode: 'slow', delayMs: 300 }), { timeoutMs: 50 })(req(VIDEO))).body.status, 'timeout');
-  const failed = await createScoutDraftHandler({
-    authenticate: async () => { throw new Error('auth down'); },
-    productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', onUsage
-  })(req(VIDEO));
-  assert.equal(failed.status, 502);
-  assert.deepEqual(recorded, ['scout_ok', 'scout_partial', 'scout_unavailable', 'scout_timeout', 'scout_failed']);
-  const joined = recorded.join(',');
-  assert.ok(!joined.includes('뉴진스') && !joined.includes('abcdefghijk'), '제목·영상 id가 세기에 실렸다');
-  const throwing = createScoutDraftHandler({
-    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k',
-    fetchImpl: createFakeScoutDraftFetch({ mode: 'ok' }),
-    onUsage: () => { throw new Error('counter down'); }
-  });
-  const r = await throwing(req(VIDEO));
-  assert.equal(r.status, 200);
-  assert.equal(r.body.status, 'ok', '세기 실패가 초안을 막지 않는다');
-});
-
-test('#2335 partial: 후보 밖·80자 초과·목록 밖·개수 초과는 버려진다', async () => {
-  const h = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: createFakeScoutDraftFetch({ mode: 'partial' }) });
-  const r = await h(req(VIDEO));
-  assert.equal(r.body.status, 'partial');
-  assert.ok(r.body.title.length <= 80);
-  assert.ok(!r.body.tags.includes('후보밖:없는태그'));
-  assert.ok(!r.body.emotions.includes('목록밖감정'));
-  assert.ok(r.body.new_tag_suggestions.length <= 3);
-  assert.ok(r.body.emotions.length <= 2);
-});
-
-test('#2335 unavailable: 창구 없음·5xx·형식 틀림은 unavailable, 느림은 timeout이다', async () => {
-  const h1 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: '', draftKey: '' });
-  assert.equal((await h1(req(VIDEO))).body.status, 'unavailable');
-  const h2 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: createFakeScoutDraftFetch({ mode: 'unavailable' }) });
-  assert.equal((await h2(req(VIDEO))).body.status, 'unavailable');
-  const h3 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: createFakeScoutDraftFetch({ mode: 'malformed' }) });
-  assert.equal((await h3(req(VIDEO))).body.status, 'unavailable');
-  const h4 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', timeoutMs: 50, fetchImpl: createFakeScoutDraftFetch({ mode: 'slow', delayMs: 300 }) });
-  assert.equal((await h4(req(VIDEO))).body.status, 'timeout');
-});
-
 test('#2335 sanitize는 후보 밖 태그를 화면에 내지 않는다', () => {
   const out = sanitizeScoutDraft({ title: '가'.repeat(90), tags: ['a', 'b'], new_tag_suggestions: [], emotions: ['없는감정'], status: 'ok' }, [{ key: 'a' }]);
   assert.deepEqual(out.tags, ['a']);
@@ -91,58 +34,6 @@ test('#2335 sanitize는 후보 밖 태그를 화면에 내지 않는다', () => 
 });
 
 // #823 후속: Chat 창구 계약 — 헤더 두 개, status 세 가지, 이상한 응답, 45초 제한, 키가 새지 않음.
-test('#823 창구 헤더는 앱 이름과 키 두 개만 보내고 트리 이름은 보내지 않는다', async () => {
-  let seen = null;
-  const fetchImpl = async (url, init) => {
-    seen = { url, init };
-    return { ok: true, status: 200, async json() { return { title: '초안 제목', tags: [], new_tag_suggestions: [], emotions: [], status: 'ok' }; } };
-  };
-  const h = createScoutDraftHandler({
-    authenticate: auth, productId: 'lovetree',
-    draftUrl: 'https://draft.example/api/pilot/v1/tasks/scout_draft', draftKey: '시험키-1234',
-    fetchImpl
-  });
-  const r = await h(req({ video: { id: 'abcdefghijk', title: '뉴진스 Super Shy 인기가요 무대', channel: '뉴진스 공식' }, known_tags: ['가수:뉴진스'] }));
-  assert.equal(r.body.status, 'ok');
-  assert.equal(seen.url, 'https://draft.example/api/pilot/v1/tasks/scout_draft');
-  assert.equal(seen.init.headers['x-padiem-app-id'], 'lovetree');
-  assert.equal(seen.init.headers['x-padiem-app-key'], '시험키-1234');
-  assert.equal(seen.init.headers.authorization, undefined, 'Bearer 헤더는 보내지 않는다');
-  const sent = JSON.stringify(JSON.parse(seen.init.body));
-  assert.ok(!sent.includes('트리'), '트리 이름은 창구에 넣지 않는다: ' + sent);
-  assert.ok(!JSON.stringify(r.body).includes('시험키-1234'), '응답에 키가 없다');
-});
-
-test('#823 창구 status 세 가지를 처리한다(unavailable·이상한 값·형식 틀림)', async () => {
-  const mk = (fetchImpl) => createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl });
-  // unavailable 상태로 답하면 초안 없이 unavailable이다.
-  const unavail = await mk(async () => ({ ok: true, status: 200, async json() { return { title: 'x', tags: [], new_tag_suggestions: [], emotions: [], status: 'unavailable' }; } }))(req(VIDEO));
-  assert.equal(unavail.body.status, 'unavailable');
-  assert.equal(unavail.body.title, '');
-  // 계약에 없는 status 값은 unavailable로 본다.
-  const weird = await mk(async () => ({ ok: true, status: 200, async json() { return { title: 'x', tags: [], new_tag_suggestions: [], emotions: [], status: 'ready' }; } }))(req(VIDEO));
-  assert.equal(weird.body.status, 'unavailable');
-  // 응답이 객체가 아니면 unavailable이다.
-  const scalar = await mk(async () => ({ ok: true, status: 200, async json() { return '문자열'; } }))(req(VIDEO));
-  assert.equal(scalar.body.status, 'unavailable');
-  // partial은 온 칸만 남는다(기존 가짜 창구 partial).
-  const partial = await createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: createFakeScoutDraftFetch({ mode: 'partial' }) })(req(VIDEO));
-  assert.equal(partial.body.status, 'partial');
-  assert.ok(partial.body.tags.length >= 1);
-});
-
-test('#823 창구 제한 시간을 넘으면 기다리지 않고 timeout으로 둔다(키가 응답에 없다)', async () => {
-  const h = createScoutDraftHandler({
-    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: '시험키-9999',
-    timeoutMs: 60, fetchImpl: createFakeScoutDraftFetch({ mode: 'slow', delayMs: 400 })
-  });
-  const started = performance.now(); // 경과 시간은 단조 시계로 잰다(벽시계는 실행기에서 뛴다)
-  const r = await h(req(VIDEO));
-  assert.equal(r.body.status, 'timeout');
-  assert.ok(performance.now() - started < 400, '제한 시간 안에 돌아온다');
-  assert.ok(!JSON.stringify(r.body).includes('시험키-9999'));
-});
-
 // #823 후속: 고친 칸 기록 — 칸 이름과 상태만 남고 글 내용은 들어가지 않는다.
 test('#823 고친 칸 기록은 칸 이름과 상태만 남는다(글 내용 없음)', () => {
   assert.deepEqual(normalizeScoutDraftRecord({ editedFields: ['title', 'note', 'tags', 'title'], draftStatus: 'partial' }),
@@ -165,18 +56,6 @@ test('#823 고친 칸 기록은 저장본 검증에서 살아남고 공개 투�
   assert.deepEqual(checked.trees[0].moments[0].scoutDraft, { editedFields: ['tags'], draftStatus: 'partial' });
   const pub = projectPublicMoment(checked.trees[0].moments[0], new Set([checked.trees[0].moments[0].id]));
   assert.equal('scoutDraft' in pub, false, '공개 응답에 초안 기록을 넣지 않는다');
-});
-
-test('#823 서버 대기는 45초다', async () => {
-  const { SCOUT_TIMEOUT_MS } = await import('../server/scout-draft.js');
-  assert.equal(SCOUT_TIMEOUT_MS, 45000);
-});
-
-test('#823 30초 지연 가짜 창구는 제한 안에 ok이고 50초는 timeout이다', async () => {
-  const h30 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', timeoutMs: 45000, fetchImpl: createFakeScoutDraftFetch({ mode: 'slow', delayMs: 30 }) });
-  assert.equal((await h30(req(VIDEO))).body.status, 'ok');
-  const h50 = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', timeoutMs: 45, fetchImpl: createFakeScoutDraftFetch({ mode: 'slow', delayMs: 50000 }) });
-  assert.equal((await h50(req(VIDEO))).body.status, 'timeout');
 });
 
 test('#823 프록시 스카우트 대기는 서버 제한보다 길다', async () => {
@@ -239,78 +118,9 @@ test('#823 같은 후보는 순서가 달라도 같은 key고 다른 후보는 �
 });
 
 // #823: 계약 가짜 창구 — 변환된 요청은 통과하고 옛 한글 모양은 422다. 되돌림까지 확인한다(변환을 빼면 실패).
-test('#823 계약대로 검사하는 가짜 창구를 통과하고 원래 태그로 되돌린다', async () => {
-  const fake = createFakeScoutDraftFetch({ mode: 'b14' });
-  const oldShape = await fake('https://draft.example/', { body: JSON.stringify({ tag_candidates: [{ key: '가수:ILLIT', type: '가수', label: 'ILLIT' }] }) });
-  assert.equal(oldShape.ok, false);
-  assert.equal(oldShape.status, 422);
-  const oldBody = await oldShape.json();
-  assert.equal(oldBody.error.code, 'invalid_tag_candidates');
-  assert.ok(oldBody.error.details.length >= 1);
-  assert.ok(oldBody.error.details.every(d => typeof d.field === 'string' && !('value' in d)));
-
-  const h = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: fake });
-  const r = await h(req(VIDEO));
-  assert.equal(r.body.status, 'ok');
-  assert.ok(r.body.tags.length >= 1, JSON.stringify(r.body));
-  assert.ok(r.body.tags.every(t => /^(가수|노래|무대):/.test(t)), '답의 영문 key를 원래 태그로 되돌린다: ' + r.body.tags.join(','));
-});
-
 // #823: 되돌림 — 대응표에 없는 key는 버리고, 아는 key만 원래 태그가 된다.
-test('#823 답의 모르는 key는 버리고 아는 key만 원래 태그로 되돌린다', async () => {
-  const payload = {
-    video: { id: 'x', title: '뉴진스 무대', channel: '' },
-    tag_candidates: [
-      { key: '가수:뉴진스', type: '가수', label: '뉴진스' },
-      { key: '노래:Super Shy', type: '노래', label: 'Super Shy' }
-    ]
-  };
-  const knownKey = toB14TagCandidates(payload.tag_candidates).wire[0].key;
-  const fetchImpl = async () => ({ ok: true, status: 200, async json() { return { title: '초안', tags: [knownKey, 'singer:h0000000000', '가수:지어낸태그'], new_tag_suggestions: [], emotions: [], status: 'ok' }; } });
-  const out = await requestScoutDraft({ url: 'https://draft.example/', key: 'k', fetchImpl, payload });
-  assert.deepEqual(out.tags, ['가수:뉴진스']);
-});
-
 // #823: 저장된 답 재사용 — 지금 후보에 없는 key(다른 사람 후보의 key)가 오면 그대로 버린다.
-test('#823 저장된 답에 지금 후보에 없는 key가 오면 버린다', async () => {
-  const payload = {
-    video: { id: 'x', title: '뉴진스 무대', channel: '' },
-    tag_candidates: [
-      { key: '가수:뉴진스', type: '가수', label: '뉴진스' },
-      { key: '노래:Super Shy', type: '노래', label: 'Super Shy' }
-    ]
-  };
-  const mine = toB14TagCandidates(payload.tag_candidates).wire.map(w => w.key);
-  const others = toB14TagCandidates([{ key: '가수:다른가수', type: '가수', label: '다른가수' }]).wire.map(w => w.key);
-  const fetchImpl = async () => ({ ok: true, status: 200, async json() { return { title: '초안', tags: [...others, mine[1]], new_tag_suggestions: [], emotions: [], status: 'ok' }; } });
-  const out = await requestScoutDraft({ url: 'https://draft.example/', key: 'k', fetchImpl, payload });
-  assert.deepEqual(out.tags, ['노래:Super Shy'], '지금 후보에 없는 key는 오답 태그가 되지 않는다');
-});
-
 // #823: 실패 기록 — 상태 코드·창구 오류 코드·칸 이름만 남고 제목·키는 들어가지 않는다.
-test('#823 실패 기록은 코드와 칸 이름만 남긴다(제목·키 없음)', async () => {
-  assert.deepEqual(
-    describeScoutFailure({ error: { code: 'invalid_tag_candidates', details: [{ field: 'tag_candidates.0.key', message: '비밀제목' }] } }, 422),
-    { event: 'scout_draft_failed', httpStatus: 422, code: 'invalid_tag_candidates', fields: ['tag_candidates.0.key'] }
-  );
-  const originalError = console.error;
-  const lines = [];
-  console.error = (...args) => { lines.push(args.join(' ')); };
-  try {
-    const fetchImpl = async () => ({ ok: false, status: 422, async json() { return { error: { code: 'invalid_tag_candidates', details: [{ field: 'tag_candidates.0.type', message: '비밀제목이 들어간 설명' }] } }; } });
-    const out = await requestScoutDraft({ url: 'https://draft.example/', key: '비밀키-1234', fetchImpl, payload: { tag_candidates: [{ key: '가수:뉴진스', type: '가수', label: '뉴진스' }] } });
-    assert.equal(out.status, 'unavailable');
-  } finally {
-    console.error = originalError;
-  }
-  assert.equal(lines.length, 1, lines.join('\n'));
-  const parsed = JSON.parse(lines[0]);
-  assert.deepEqual(parsed, { event: 'scout_draft_failed', httpStatus: 422, code: 'invalid_tag_candidates', fields: ['tag_candidates.0.type'] });
-  assert.ok(!lines[0].includes('비밀제목'), '영상 제목·설명은 기록에 없다');
-  assert.ok(!lines[0].includes('비밀키'), '키는 기록에 없다');
-  assert.ok(!lines[0].includes('뉴진스'), '후보 키·이름은 기록에 없다');
-});
-
 // #2369 1단계: 가짜 창구 답을 영상별 자동 태그 저장 모양({key,type,label})으로만 남긴다.
 test('#2369 창구 답은 해시 key 모양으로만 저장되고 계약 밖은 버려진다', async () => {
   const candidates = [
@@ -385,59 +195,6 @@ function fakeAutoTagRepo(seed = []) {
   };
 }
 
-test('#2369 밤 배치: 문서에서는 영상 id만 뽑고 상한·원제목만 보낸다', async () => {
-  const doc = {
-    trees: [{
-      id: 'tree-secret-name',
-      title: '비밀 트리 이름',
-      moments: [
-        { id: 'm1', url: 'https://youtu.be/vidA0000001', title: '내가 고친 제목', note: '비밀 글' },
-        { id: 'm2', url: 'https://www.youtube.com/watch?v=vidB0000002', title: '다른 고친 제목' },
-        { id: 'm3', url: 'https://example.com/not-video' }
-      ]
-    }]
-  };
-  const ids = collectVideoIdsFromDoc(doc);
-  assert.deepEqual([...ids].sort(), ['vidA0000001', 'vidB0000002']);
-  assert.ok(!JSON.stringify([...ids]).includes('비밀'), '문서에서 제목·글·트리 이름은 뽑지 않는다');
-
-  const titles = {
-    vidA0000001: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널A' },
-    vidB0000002: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널B' },
-    vidC0000003: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널C' }
-  };
-  const sentBodies = [];
-  const b14 = createFakeScoutDraftFetch({ mode: 'b14' });
-  const fetchImpl = async (url, init) => {
-    sentBodies.push(JSON.parse(init.body));
-    return b14(url, init);
-  };
-  const repo = fakeAutoTagRepo();
-  const now = new Date('2026-12-09T02:30:00.000Z');
-  const result = await runVideoAutoTagsBatch({
-    enabled: true,
-    videoIds: ['vidA0000001', 'vidB0000002', 'vidC0000003'],
-    repo, draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl,
-    youtubeVideos: async (idsArg) => idsArg.map((id) => ({ videoId: id, ...titles[id] })),
-    nightlyMax: 2, now: () => now
-  });
-  assert.equal(result.disabled, false);
-  assert.equal(result.enqueued, 3);
-  assert.equal(result.asked, 2, '하룻밤 상한 2개에서 멈춘다');
-  assert.equal(result.saved, 2);
-  assert.equal(sentBodies.length, 2);
-  for (const body of sentBodies) {
-    assert.equal(body.video.title, titles[body.video.id].title, 'AI에는 videos.list 원제목만 간다');
-    assert.equal(body.video.channel, titles[body.video.id].channelTitle);
-    const wireJson = JSON.stringify(body);
-    assert.ok(!wireJson.includes('비밀 트리 이름'), '트리 이름은 보내지 않는다');
-    assert.ok(!wireJson.includes('내가 고친 제목'), '회원이 고친 제목은 보내지 않는다');
-    assert.ok(!wireJson.includes('subject'), '회원 id는 보내지 않는다');
-  }
-  assert.equal(repo.rows.get('vidC0000003').status, 'pending', '상한에 걸린 셋째 영상은 묻지 않았다');
-  assert.ok(repo.rows.get('vidA0000001').tags.every((t) => /^(singer|song|stage):h[0-9a-f]{10}$/.test(t.key)));
-});
-
 test('#2369 밤 배치: 스위치가 꺼져 있으면 묻지 않고 attempts가 넘으면 다시 묻지 않는다', async () => {
   const past = new Date('2026-12-09T00:00:00.000Z').toISOString();
   const repo = fakeAutoTagRepo([
@@ -461,66 +218,7 @@ test('#2369 밤 배치: 스위치가 꺼져 있으면 묻지 않고 attempts가 
   assert.equal(asks, 0);
 });
 
-test('#2369 밤 배치: 실패하면 1분 뒤로 미루고 원제목이 없으면 묻지 않는다', async () => {
-  const now = new Date('2026-12-09T02:30:00.000Z');
-  const repo = fakeAutoTagRepo();
-  let draftCalls = 0;
-  const fetchImpl = async () => {
-    draftCalls += 1;
-    return createFakeScoutDraftFetch({ mode: 'unavailable' })();
-  };
-  const titles = { vidA0000001: { title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널A' } };
-  const result = await runVideoAutoTagsBatch({
-    enabled: true, videoIds: ['vidA0000001', 'vidX0000009'], repo,
-    draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl,
-    youtubeVideos: async (idsArg) => idsArg.filter((id) => titles[id]).map((id) => ({ videoId: id, ...titles[id] })),
-    nightlyMax: 10, now: () => now
-  });
-  assert.equal(result.failed, 2);
-  assert.equal(result.noTitle, 1, '원제목이 없는 영상은 스카우트에 묻지 않는다');
-  assert.equal(draftCalls, 1);
-  const failedRow = repo.rows.get('vidA0000001');
-  assert.equal(failedRow.status, 'unavailable');
-  assert.equal(failedRow.attempts, 1);
-  assert.equal(failedRow.nextAttemptAt, new Date(+now + VIDEO_AUTO_TAG_RETRY_MS).toISOString(), '실패하면 1분 뒤로 미룬다');
-  assert.equal(parseNightlyMax(undefined), 30);
-  assert.equal(parseNightlyMax('2'), 2);
-  assert.equal(parseNightlyMax('0'), 30);
-  assert.equal(parseNightlyMax('abc'), 30);
-});
-
 // #2369 (가): 가짜 창구로 계속 실패시켜도 네 번째 실패 뒤에는 다섯 번째로 묻지 않는다.
-test('#2369 밤 배치: 실패를 거듭하면 attempts가 3을 넘어 다시 묻지 않는다', async () => {
-  const repo = fakeAutoTagRepo();
-  let draftCalls = 0;
-  const fetchImpl = async () => {
-    draftCalls += 1;
-    return createFakeScoutDraftFetch({ mode: 'unavailable' })();
-  };
-  const youtubeVideos = async (idsArg) => idsArg.map((id) => ({
-    videoId: id, title: '뉴진스 Super Shy 인기가요 무대', channelTitle: '원채널A'
-  }));
-  const base = new Date('2026-12-09T02:30:00.000Z');
-  for (let round = 0; round < 4; round += 1) {
-    const result = await runVideoAutoTagsBatch({
-      enabled: true, videoIds: ['vidA0000001'], repo,
-      draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos,
-      nightlyMax: 10, now: () => new Date(+base + round * (VIDEO_AUTO_TAG_RETRY_MS + 1000))
-    });
-    assert.equal(result.asked, 1, round + 1 + '번째 밤에는 묻는다');
-    assert.equal(result.failed, 1);
-  }
-  assert.equal(repo.rows.get('vidA0000001').attempts, 4);
-  assert.equal(draftCalls, 4);
-  const fifth = await runVideoAutoTagsBatch({
-    enabled: true, videoIds: ['vidA0000001'], repo,
-    draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl, youtubeVideos,
-    nightlyMax: 10, now: () => new Date(+base + 10 * (VIDEO_AUTO_TAG_RETRY_MS + 1000))
-  });
-  assert.equal(fifth.asked, 0, 'attempts가 3을 넘으면 다섯 번째로 묻지 않는다');
-  assert.equal(draftCalls, 4, '가짜 창구를 더 부르지 않는다');
-});
-
 // #2369 PR1: 자동 태그 읽기 API — 로그인·11자 id·done 행만·빈 표는 빈 목록·제한 10초 10회.
 test('#2369 자동 태그 읽기는 done 행만 돌려주고 형식이 아닌 id는 버린다', async () => {
   const wire = { key: b14WireKey('singer', '가수:ILLIT'), type: 'singer', label: 'ILLIT' };
@@ -685,63 +383,6 @@ test('#2369 공개 읽기는 자격 없는 노래 태그를 거르고 저장값�
 
 // ---- 채널이 빈 요청은 서버가 넘겨받은 공용 클라이언트로 채운다(없으면 빈 문자열 그대로) ----
 
-test('채널이 비면 채워서 창구에 보내고, 있으면 유튜브를 부르지 않는다', async () => {
-  const sent = [];
-  const upstream = async (url, init) => {
-    sent.push(JSON.parse(init.body));
-    return { ok: true, status: 200, async json() { return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: 'ok' }; } };
-  };
-  let videoCalls = 0;
-  const fakeClient = {
-    videos: async (ids) => {
-      videoCalls += 1;
-      assert.deepEqual(ids, ['abcdefghijk']);
-      return [{ channelTitle: '채워진 채널' }];
-    }
-  };
-  const h = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: upstream, client: fakeClient });
-  const empty = { video: { id: 'abcdefghijk', title: '뉴진스 Super Shy 인기가요 무대', channel: '' }, known_tags: [] };
-  assert.equal((await h(req(empty))).body.status, 'ok');
-  assert.equal(videoCalls, 1);
-  assert.equal(sent[0].video.channel, '채워진 채널');
-  const filled = { video: { ...empty.video, channel: '이미 있는 채널' }, known_tags: [] };
-  assert.equal((await h(req(filled))).body.status, 'ok');
-  assert.equal(videoCalls, 1, '채널이 있으면 유튜브를 부르지 않는다');
-  assert.equal(sent[1].video.channel, '이미 있는 채널');
-});
-
-test('캐시 적중이면 유튜브 단위를 쓰지 않고, 채우지 못하면 빈 문자열 안내로 끝난다', async () => {
-  let googleCalls = 0;
-  const googleFetch = async () => {
-    googleCalls += 1;
-    return {
-      ok: true, status: 200,
-      async json() {
-        return { items: [{ id: 'abcdefghijk', snippet: { title: '제목', channelTitle: '실제 채널', publishedAt: '2024-01-01T00:00:00Z', thumbnails: {} }, contentDetails: { duration: 'PT1M' } }] };
-      }
-    };
-  };
-  const client = createYoutubeDataClient({ fetchImpl: googleFetch, apiKey: '시험키' });
-  const upstream = async () => ({ ok: true, status: 200, async json() { return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: 'ok' }; } });
-  const h = createScoutDraftHandler({ authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', fetchImpl: upstream, client });
-  const body = { video: { id: 'abcdefghijk', title: '제목', channel: '' }, known_tags: [] };
-  assert.equal((await h(req(body))).body.status, 'ok');
-  assert.equal(client.usage().kinds.videos.units, 1, '빈 채널은 1단위만 쓴다');
-  assert.equal(googleCalls, 1);
-  assert.equal((await h(req(body))).body.status, 'ok');
-  assert.equal(client.usage().kinds.videos.units, 1, '캐시 적중이면 단위를 쓰지 않는다');
-  assert.equal(client.usage().kinds.videos.cacheHits, 1);
-  assert.equal(googleCalls, 1);
-
-  // 채우기 실패 + 창구 거절이면 지금과 같은 unavailable 안내로 끝난다(흐름을 막지 않는다).
-  const failing = createScoutDraftHandler({
-    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k',
-    fetchImpl: async () => ({ ok: false, status: 422, async json() { return { error: { code: 'scout_request_invalid', errors: [{ field: 'video.channel' }] } }; } }),
-    client: { videos: async () => { throw new Error('down'); } }
-  });
-  assert.equal((await failing(req(body))).body.status, 'unavailable');
-});
-
 // ---- #823: 후보 보강 — tooLong 유령 후보 제외와 사이트 전체 가수·노래 후보 ----
 
 test('#823: 너무 긴 제목 제안은 raw가 없어 후보에 넣지 않는다', () => {
@@ -763,45 +404,6 @@ test('#823: 사이트 태그는 제목·채널에 이름이 든 가수·노래�
   assert.deepEqual(out.map((c) => c.key), ['가수:ILLIT', '노래:마그네틱']);
   const own = [{ key: '가수:ILLIT', type: '가수', label: 'ILLIT' }];
   assert.deepEqual(siteTagCandidatesFromRows(rows, 'ILLIT 마그네틱', '', own).map((c) => c.key), ['노래:마그네틱']);
-});
-
-test('#823: 회원 후보가 없어도 사이트 태그로 후보가 생겨 창구 답이 원래 태그로 돌아온다', async () => {
-  const sent = [];
-  const upstream = async (url, init) => {
-    const body = JSON.parse(init.body);
-    sent.push(body);
-    const illit = body.tag_candidates.find((c) => c.label === 'ILLIT');
-    return {
-      ok: true, status: 200,
-      async json() {
-        return {
-          title: '', emotions: [], status: 'ok',
-          tags: illit ? [{ key: illit.key, type: illit.type, label: 'ILLIT' }] : [],
-          new_tag_suggestions: [],
-        };
-      },
-    };
-  };
-  const h = createScoutDraftHandler({
-    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k',
-    fetchImpl: upstream,
-    siteTagsProvider: async () => [
-      { key: '가수:ILLIT', type: '가수', label: 'ILLIT' },
-      { key: '노래:마그네틱', type: '노래', label: '마그네틱' },
-    ],
-  });
-  const res = await h(req({ video: { id: 'abcdefghijk', title: 'ILLIT 마그네틱 뮤직비디오', channel: '채널' }, known_tags: [] }));
-  assert.equal(res.body.status, 'ok');
-  assert.ok(sent[0].tag_candidates.some((c) => c.label === 'ILLIT' && /^singer:h[0-9a-f]{10}$/.test(c.key)), '사이트 가수가 해시 key 후보로 간다');
-  assert.ok(res.body.tags.includes('가수:ILLIT'), JSON.stringify(res.body.tags));
-
-  // 사이트 태그를 못 불러와도 회원 후보 흐름은 막히지 않는다.
-  const broken = createScoutDraftHandler({
-    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k',
-    fetchImpl: upstream,
-    siteTagsProvider: async () => { throw new Error('down'); },
-  });
-  assert.equal((await broken(req({ video: { id: 'abcdefghijk', title: '제목만 있는 영상', channel: '' }, known_tags: [] }))).status, 200);
 });
 
 // ---- #2450: 제목의 대문자 일반 단어는 근거 없이 가수 후보로 단정하지 않는다 ----
@@ -878,52 +480,8 @@ test('#2450 쇼츠 챌린지 꼬리말은 곡명에 섞이지 않고 곡이 없�
   assert.deepEqual(songsOf(noSong), [], '곡명이 없으면 노래 태그를 만들지 않는다');
 });
 
-test('#2450 사이트에 있는 노래 태그와 맞는 해시태그는 노래 후보로 우선한다', async () => {
-  const rows = [
-    { key: '노래:Supernova', type: '노래', label: 'Supernova' },
-    { key: '가수:aespa', type: '가수', label: 'aespa' },
-  ];
-  const fromSite = siteTagCandidatesFromRows(rows, '#Supernova #aespa', '');
-  assert.ok(fromSite.some((c) => c.type === '노래' && c.label === 'Supernova'), JSON.stringify(fromSite));
-
-  const sent = [];
-  const upstream = async (url, init) => {
-    sent.push(JSON.parse(init.body));
-    return { ok: true, status: 200, async json() { return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: 'ok' }; } };
-  };
-  const h = createScoutDraftHandler({
-    authenticate: auth, productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k',
-    fetchImpl: upstream,
-    siteTagsProvider: async () => rows,
-  });
-  const res = await h(req({ video: { id: 'abcdefghijk', title: '#Supernova #aespa', channel: '' }, known_tags: [] }));
-  assert.equal(res.body.status, 'ok');
-  const supernovaSongs = sent[0].tag_candidates.filter((c) => c.type === 'song' && c.label === 'Supernova');
-  assert.equal(supernovaSongs.length, 1, '해시태그 곡 후보가 중복 없이 하나만 간다: ' + JSON.stringify(sent[0].tag_candidates));
-});
-
 test('#2450 AI의 새 가수 말은 자동 태그가 아니라 새 태그 제안으로만 남는다', () => {
   const out = sanitizeScoutDraft({ title: 'JELLO', tags: ['가수:JELLO'], new_tag_suggestions: ['JELLO'], emotions: [], status: 'ok' }, []);
   assert.deepEqual(out.tags, [], '후보 밖 가수 태그는 확정하지 않는다');
   assert.deepEqual(out.new_tag_suggestions, ['JELLO']);
-});
-
-test('보안 점검 2026-12-18: 스카우트 초안은 로그인 계정 기준 분당 10회로 제한한다', async () => {
-  const limiter = createRateLimiter({ now: () => 1000 });
-  let subject = 'user-1';
-  let upstream = 0;
-  const fake = createFakeScoutDraftFetch({ mode: 'ok' });
-  const handler = createScoutDraftHandler({
-    authenticate: async () => ({ productId: 'lovetree', subjectId: subject }),
-    productId: 'lovetree', draftUrl: 'https://draft.example/', draftKey: 'k', rateLimiter: limiter,
-    fetchImpl: async (...args) => { upstream += 1; return fake(...args); }
-  });
-  for (let i = 0; i < 10; i += 1) assert.equal((await handler(req(VIDEO))).status, 200);
-  const blocked = await handler(req(VIDEO));
-  assert.equal(blocked.status, 429);
-  assert.equal(blocked.body.error.code, 'rate_limited');
-  assert.ok(Number(blocked.headers['retry-after']) > 0);
-  assert.equal(upstream, 10, '한도가 넘은 요청은 창구를 부르지 않는다');
-  subject = 'user-2';
-  assert.equal((await handler(req(VIDEO))).status, 200, '다른 사람 한도와 섞이지 않는다');
 });

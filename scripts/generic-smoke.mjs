@@ -6,8 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { EMOTIONS } from '../public/v41/domain.mjs';
 import { assistUserHash, createAiAssistHandler, ASSIST_ASK_PATH } from '../server/ai-assist.js';
 import { createAssistJsonHandler, TIDY_PATH } from '../server/ai-assist-json.js';
-import { buildAiModerationPayload, createModerationJudgeWithFallback } from '../server/ai-auto-moderation.js';
-import { requestScoutDraftWithFallback, SCOUT_CATALOG_VERSION } from '../server/scout-draft.js';
+import { buildAiModerationPayload, createModerationJudge } from '../server/ai-auto-moderation.js';
+import { requestScoutDraft, SCOUT_CATALOG_VERSION } from '../server/scout-draft.js';
 import { createTranslationRequester } from '../server/text-translation.js';
 
 const PRODUCT = () => String(process.env.LOVETREE_PRODUCT_ID || 'lovetree').trim();
@@ -92,10 +92,6 @@ async function runFeature(feature, check) {
 async function smokeTranslate() {
   const tracker = trackingFetch();
   const requester = createTranslationRequester({
-    enabled: process.env.LT_AI_TRANSLATE_ENABLED === '1',
-    url: process.env.LT_AI_TRANSLATE_URL || '',
-    key: process.env.LT_AI_TRANSLATE_KEY || '',
-    genericEnabled: process.env.LT_TRANSLATE_GENERIC_ENABLED === '1',
     genericUrl: process.env.LT_TRANSLATE_GENERIC_URL || '',
     genericKey: process.env.LT_TRANSLATE_GENERIC_KEY || '',
     userHashSecret: SECRET(),
@@ -118,9 +114,8 @@ async function smokeTranslate() {
 
 async function smokeScoutDraft() {
   const tracker = trackingFetch();
-  // #2964: 화면이 부르는 서버 핸들러와 같은 모양이다. 옛 길로 넘어갈 때도 tag_catalog_version·emotion_choices 가 빠지면 안 된다.
-  const answer = await requestScoutDraftWithFallback({
-    genericEnabled: process.env.LT_SCOUT_DRAFT_GENERIC_ENABLED === '1',
+  // #2964: 화면이 부르는 서버 핸들러와 같은 모양이다. tag_catalog_version·emotion_choices 가 빠지면 안 된다.
+  const answer = await requestScoutDraft({
     genericUrl: process.env.LT_SCOUT_DRAFT_GENERIC_URL || '',
     genericKey: process.env.LT_SCOUT_DRAFT_GENERIC_KEY || '',
     userHash: hashFor('generic-smoke'),
@@ -131,9 +126,6 @@ async function smokeScoutDraft() {
       emotion_choices: [...EMOTIONS],
       locale: 'ko'
     },
-    draftUrl: process.env.LT_AI_DRAFT_URL || '',
-    draftKey: process.env.LT_AI_DRAFT_KEY || '',
-    timeoutMs: 15_000,
     genericTimeoutMs: 15_000,
     fetchImpl: tracker.fetchImpl
   });
@@ -145,15 +137,11 @@ async function smokeScoutDraft() {
 async function smokeModeration() {
   const tracker = trackingFetch();
   let lastReason = '';
-  const decide = createModerationJudgeWithFallback({
-    genericEnabled: process.env.LT_MODERATION_GENERIC_ENABLED === '1',
+  const decide = createModerationJudge({
     genericUrl: process.env.LT_MODERATION_GENERIC_URL || '',
     genericKey: process.env.LT_MODERATION_GENERIC_KEY || '',
     productId: PRODUCT(),
     userHashSecret: SECRET(),
-    url: process.env.LT_AI_MODERATION_URL || '',
-    key: process.env.LT_AI_MODERATION_KEY || '',
-    timeoutMs: 15_000,
     genericTimeoutMs: 15_000,
     fetchImpl: tracker.fetchImpl,
     onFailure: (reason) => { lastReason = reason; }
@@ -185,17 +173,12 @@ async function smokeAssistJson() {
   const handler = createAssistJsonHandler({
     authenticate: async () => ({ productId, subjectId: 'smoke-check' }),
     productId,
-    assistUrl: process.env.LT_AI_ASSIST_URL || '',
-    assistKey: process.env.LT_AI_ASSIST_KEY || '',
-    enabled: process.env.LT_AI_ASSIST_ENABLED === '1',
-    genericEnabled: process.env.LT_ASSIST_JSON_GENERIC_ENABLED === '1',
     genericUrl: process.env.LT_ASSIST_JSON_GENERIC_URL || '',
     genericKey: process.env.LT_ASSIST_JSON_GENERIC_KEY || '',
     genericReasoningEffort: process.env.LT_ASSIST_JSON_GENERIC_REASONING_EFFORT || '',
     genericFirstContentMs: process.env.LT_ASSIST_JSON_GENERIC_FIRST_CONTENT_MS || '',
     userHashSecret: SECRET(),
     loadTrees: async () => [tree],
-    timeoutMs: 15_000,
     genericTimeoutMs: 15_000,
     fetchImpl: tracker.fetchImpl,
     log: (record) => { if (typeof record?.reason === 'string' && record.reason) lastReason = record.reason; }
@@ -233,17 +216,14 @@ async function smokeAssistAsk() {
   const handler = createAiAssistHandler({
     authenticate: async () => ({ productId, subjectId: 'smoke-check' }),
     productId,
-    assistUrl: process.env.LT_AI_ASSIST_URL || '',
-    assistKey: process.env.LT_AI_ASSIST_KEY || '',
-    enabled: process.env.LT_AI_ASSIST_ENABLED === '1',
-    askGenericEnabled: process.env.LT_ASSIST_ASK_GENERIC_ENABLED === '1',
+    // #2880: 옛 B14 길·스위치가 없어져 대화도 일반 창구 설정이 있으면 켜진다(스위치 없음).
+    enabled: true,
     askGenericUrl: process.env.LT_ASSIST_JSON_GENERIC_URL || '',
     askGenericKey: process.env.LT_ASSIST_JSON_GENERIC_KEY || '',
     askGenericReasoningEffort: process.env.LT_ASSIST_JSON_GENERIC_REASONING_EFFORT || '',
     askGenericFirstContentMs: process.env.LT_ASSIST_JSON_GENERIC_FIRST_CONTENT_MS || '',
     userHashSecret: SECRET(),
     askTimeoutMs: 20_000,
-    timeoutMs: 20_000,
     fetchImpl: tracker.fetchImpl,
     log: (record) => { if (typeof record?.reason === 'string' && record.reason) lastReason = record.reason; }
   });

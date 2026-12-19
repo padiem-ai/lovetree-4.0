@@ -25,64 +25,15 @@ export function genericTaskEndpoint(value, taskPath) {
   return base.endsWith(taskPath) ? base : base + taskPath;
 }
 
-// 일반 창구 장애 되돌림 공용 판정 — 다섯 기능(번역·스카우트 초안·커뮤니티 검토·도우미 JSON·도우미 대화)이 함께 쓴다.
-// 5xx·연결 실패·시간 초과만 옛 길로 한 번 되돌린다. 4xx(잘못된 요청·형식·한도)는 되돌리지 않는다.
-export function httpGenericFallback(status) {
-  const code = Number(status);
-  if (Number.isInteger(code) && code >= 500 && code <= 599) return { fallback: true, reason: `http_${code}` };
-  if (Number.isInteger(code) && code >= 400 && code <= 499) return { fallback: false, reason: `http_${code}` };
-  return { fallback: false, reason: 'unexpected_status' };
-}
-
-export function shouldFallbackGeneric(reason) {
-  const text = String(reason ?? '').trim();
-  if (text === 'timeout' || text === 'unreachable') return true;
-  const match = /^http_(\d{3})$/.exec(text);
-  return !!match && Number(match[1]) >= 500 && Number(match[1]) <= 599;
-}
-
+// #2880: 옛 B14 길로 되돌림이 없어졌다 — 일반 창구 실패 한 줄 기록만 남는다(종전 [lovetree-ai-fallback] 기록 자리를 합쳤다).
 function fallbackField(value, fallback) {
   const clean = String(value ?? '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 40);
   return clean || fallback;
 }
 
-/** 되돌림 한 줄 기록 — 기능 이름과 이유만. 값·키·주소·본문은 싣지 않는다. */
-export function logGenericFallback(record, log = (line, payload) => console.warn(line, payload)) {
-  const feature = fallbackField(record?.feature, 'unknown');
-  const reason = fallbackField(record?.reason, 'unavailable');
-  try { log('[lovetree-ai-fallback]', JSON.stringify({ feature, reason })); } catch { /* 기록 실패가 응답을 막지 않는다 */ }
-}
-
-/** 옛 길이 없어 되돌리지 못한 시간 초과·5xx·연결 실패 한 줄 기록 — 기능 이름과 이유만. */
+/** 일반 창구 실패 한 줄 기록 — 기능 이름과 이유만. 값·키·주소·본문은 싣지 않는다. */
 export function logGenericFailure(record, log = (line, payload) => console.warn(line, payload)) {
   const feature = fallbackField(record?.feature, 'unknown');
   const reason = fallbackField(record?.reason, 'unavailable');
   try { log('[lovetree-ai-generic-failure]', JSON.stringify({ feature, reason })); } catch { /* 기록 실패가 응답을 막지 않는다 */ }
-}
-
-/**
- * 일반 창구 호출 하나를 옛 길로 되돌릴지 판단하고, 되돌릴 때는 옛 길을 한 번 부른다.
- * generic/fallback 이 던진 오류도 그대로 돌려준다 — 부르는 쪽의 기존 실패 처리를 유지한다.
- * classify({ value, error }) → null(성공) 또는 { fallback, reason }.
- */
-export async function runWithGenericFallback({ feature, generic, fallback, fallbackAvailable = false, classify = null, log = null } = {}) {
-  let value;
-  let error = null;
-  try { value = await generic(); }
-  catch (caught) { error = caught; }
-  let decision = null;
-  try { decision = typeof classify === 'function' ? classify({ value, error }) : null; } catch { decision = null; }
-  const reason = fallbackField(decision?.reason, 'unavailable');
-  const retry = decision?.fallback === true && shouldFallbackGeneric(reason);
-  if (!retry) {
-    if (error) throw error;
-    return value;
-  }
-  if (!fallbackAvailable) {
-    logGenericFailure({ feature, reason }, log || undefined);
-    if (error) throw error;
-    return value;
-  }
-  logGenericFallback({ feature, reason }, log || undefined);
-  return await fallback();
 }

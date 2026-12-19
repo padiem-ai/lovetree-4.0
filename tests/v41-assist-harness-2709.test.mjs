@@ -53,7 +53,7 @@ test('#2709 도구 호출 왕복: 서버가 선언을 다시 만들고 완료의
   let sent;
   const handler = createAiAssistHandler({
     enabled: true, productId, screenContextEnabled: true, toolExecutionEnabled: true,
-    assistUrl: 'fixture', assistKey: 'fixture', authenticate: async () => ({ productId, subjectId: 'fixture' }),
+    askGenericUrl: 'https://generic.test', askGenericKey: 'fixture', authenticate: async () => ({ productId, subjectId: 'fixture' }),
     readPublicTree: async () => ({ tree: { moments: cards.map(m => ({ id: m.momentId, title: m.title })) } }),
     fetchImpl: async (_, init) => {
       sent = JSON.parse(init.body);
@@ -74,8 +74,9 @@ test('#2709 도구 호출 왕복: 서버가 선언을 다시 만들고 완료의
     request: new Request(new URL(url, 'https://client.test'), init), env: { LOVETREE_API_ORIGIN: 'https://upstream.test' }
   }));
   assert.equal(state.toolExecutionEnabled, true);
-  assert.equal(sent.profile, 'lovetree.assist');
-  assert.deepEqual(sent.tools.map(tool => tool.name), ['edit_moment']);
+  // #2880: 일반 창구 대화 본문은 system·messages·tools 로 나뉜다(옛 최상위 profile·tools[].name 자리는 없다).
+  assert.match(sent.system, /도구 선언의 이름은 edit_moment/);
+  assert.deepEqual(sent.tools.map(tool => tool.function.name), ['edit_moment']);
   assert.doesNotMatch(JSON.stringify(sent), /source0|source1|public-test|외부 선언|tool_names/);
   assert.deepEqual(answer.toolCall, { name: 'edit_moment', arguments: { target: 'selected' } });
   assert.equal(answer.toolsSupported, true);
@@ -176,18 +177,19 @@ test('#2709 ask 답 언어: 클라이언트가 화면 언어를 싣고 서버는
   const sent = [];
   const handler = createAiAssistHandler({
     enabled: true, productId: 'lovetree-4-0',
-    assistUrl: 'fixture', assistKey: 'fixture',
+    askGenericUrl: 'https://generic.test', askGenericKey: 'fixture',
     authenticate: async () => ({ productId: 'lovetree-4-0', subjectId: 'locale-visitor' }),
     fetchImpl: async (_, init) => {
       sent.push(JSON.parse(init.body));
-      return new Response('event: complete\ndata: {"status":"ok"}\n\n');
+      return new Response('event: complete\ndata: {"status":"ok"}\n\n', { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
     }
   });
+  // #2880: 일반 창구 대화에서는 질문·화면 언어가 창구 본문(messages[0].content) 안에 실린다.
   const ask = async (body) => {
     const res = await handler({ path: ASSIST_ASK_PATH, method: 'POST', body: JSON.stringify(body) });
     assert.equal(res.status, 200);
     await new Response(res.stream).text();
-    return sent.at(-1);
+    return JSON.parse(sent.at(-1).messages[0].content);
   };
   assert.equal((await ask({ question: '이 화면 뭐야?', locale: 'ko' })).locale, 'ko');
   assert.equal((await ask({ question: '이 화면 뭐야?', locale: 'en' })).locale, 'en');
@@ -211,23 +213,22 @@ test('#2709 ask 화면 언어: 클라이언트 ask 요청이 현재 화면 언�
   } finally { setLang('ko', false); }
 });
 
-test('보안 점검 2026-12-18: 도우미 대화(캡처)도 한 계정 분당 한도를 함께 쓴다', async () => {
-  const { createAiAssistHandler, ASSIST_PATH, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
+test('보안 점검 2026-12-18: 도우미 대화(질문)는 한 계정 분당 한도를 쓴다(#2880: 옛 /api/ai-assist 길은 걷어 냄)', async () => {
+  const { createAiAssistHandler, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
   const { createRateLimiter } = await import('../server/rate-limit.js');
   const productId = 'lovetree-4-0';
   const limiter = createRateLimiter({ now: () => 1000 });
   let upstream = 0;
   const handler = createAiAssistHandler({
-    enabled: true, productId, assistUrl: 'fixture', assistKey: 'fixture',
+    enabled: true, productId, askGenericUrl: 'https://generic.test', askGenericKey: 'fixture',
     authenticate: async () => ({ productId, subjectId: 'chat-limit' }),
     userHashSecret: 'x'.repeat(32), rateLimiter: limiter,
     fetchImpl: async () => { upstream += 1; return new Response(event('complete', { status: 'ok' }), { headers: { 'content-type': 'text/event-stream' } }); }
   });
-  const post = (path) => handler({ path, method: 'POST', body: JSON.stringify({ video: { channel: 'ch', id: 'dQw4w9WgXcQ' }, messages: [{ role: 'user', content: '안녕' }], question: '질문' }) });
+  const post = () => handler({ path: ASSIST_ASK_PATH, method: 'POST', body: JSON.stringify({ question: '질문' }) });
   const statuses = [];
-  for (let i = 0; i < 11; i += 1) statuses.push((await post(ASSIST_PATH)).status);
-  assert.deepEqual([statuses.filter(s => s === 200).length, statuses.filter(s => s === 429).length, upstream], [10, 1, 10], '대화 11번째는 429이고 창구를 부르지 않는다');
-  assert.equal((await post(ASSIST_ASK_PATH)).status, 429, '질문도 같은 한 계정 한도를 함께 쓴다');
+  for (let i = 0; i < 11; i += 1) statuses.push((await post()).status);
+  assert.deepEqual([statuses.filter(s => s === 200).length, statuses.filter(s => s === 429).length, upstream], [10, 1, 10], '질문 11번째는 429이고 창구를 부르지 않는다');
 });
 
 // 보안 점검 2026-12-18: 도우미 상태 읽기(GET /api/ai-assist/status)도 계정별 분당 한도를 건다.
@@ -238,7 +239,7 @@ test('보안 점검 2026-12-18: 도우미 상태 읽기에 계정별 한도를 �
   const productId = 'lovetree-4-0';
   const limit = REQUEST_RATE_LIMITS.aiAssistStatus.account[0].limit;
   const handler = createAiAssistHandler({
-    enabled: true, productId, assistUrl: 'fixture', assistKey: 'fixture',
+    enabled: true, productId, askGenericUrl: 'https://generic.test', askGenericKey: 'fixture',
     rateLimiter: createRateLimiter({now: () => 1000}),
     authenticate: async request => {
       const subjectId = request.headers?.account;

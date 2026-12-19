@@ -63,7 +63,8 @@ function makeWorld({
     if (init?.signal?.aborted) { const err = new Error('aborted'); err.name = 'AbortError'; throw err; }
     return {
       ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
-      text: async () => JSON.stringify({ ok: true, results: lane.results, partial: lane.partial === true })
+      // #2880: 일반 창구 봉투(안쪽 답 text 는 JSON 문자열)로 답한다.
+      text: async () => JSON.stringify({ status: 'ok', text: JSON.stringify({ ok: true, results: lane.results, partial: lane.partial === true }) })
     };
   };
   const youtubeClient = {
@@ -79,9 +80,10 @@ function makeWorld({
   ] }];
   const handler = createAssistJsonHandler({
     authenticate: async () => ({ productId: PRODUCT, subjectId: SUBJECT }), productId: PRODUCT,
-    assistUrl: JSON_URL, assistKey: '시험키', enabled: true, findEnabled: true, userHashSecret: '비밀',
+    genericUrl: 'https://generic.example', genericKey: 'fixture', genericTimeoutMs: findTimeoutMs,
+    findEnabled: true, userHashSecret: '비밀',
     fetchImpl, oembedClient: fakeOembed(), youtubeClient, loadTrees: async () => trees,
-    log: (record) => logs.push(record), findTimeoutMs,
+    log: (record) => logs.push(record),
     ...(findTotalBudgetMs !== undefined ? { findTotalBudgetMs } : {}),
     ...(findSearchBudgetMs !== undefined ? { findSearchBudgetMs } : {}),
     ...(findLaneGraceMs !== undefined ? { findLaneGraceMs } : {})
@@ -141,7 +143,7 @@ test('#2903 말로 찾기: 일반 검색을 함께 쓰고 창구가 지어낸 �
   const res = await w.ask({ query: 'BTS 콘서트 직캠', locale: 'ko' });
   assert.equal(res.status, 200);
   assert.deepEqual(w.state.searches, ['BTS 콘서트 직캠'], '같은 요청 낱말로 일반 검색을 함께 부른다');
-  assert.equal(w.state.payloads[0].mode, 'find');
+  assert.ok(JSON.parse(w.state.payloads[0].messages[0].content).find, '일반 창구 본문에 find 자료를 싣는다');
   const ids = res.body.items.map((item) => item.videoId);
   assert.equal(ids.includes('costa000001'), false, '코스타리카 4K 영상은 안 낸다');
   assert.equal(ids.includes('gangnam0001'), false, '강남스타일 MV 는 안 낸다');
