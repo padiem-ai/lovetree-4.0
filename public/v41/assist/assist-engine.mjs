@@ -11,6 +11,36 @@ import { isHomeRecommendationQuestion, recommendationTextForContext } from './re
 const ASSIST_ASK_SLOW_MS = 10_000; // #2641: 첫 답이 늦으면 보류 문구에 오래 걸린다는 안내를 더한다.
 const ASSIST_CARD_SLOW_SEC = 5; // #2936: 카드형 기능(분류 점검·트리 정리 등)이 5초를 넘으면 '트리를 살펴보는 중…'으로 바꾼다.
 
+// #2961: 저장 기록에는 내부 도구 이름을 남기지 않고 공개 단계 이름만 남긴다(화면은 이 값을 짧은 이름표로 바꾼다).
+const STEP_TOOL_NAMES = Object.freeze({
+  create_tree: 'createTree', add_moment: 'addMoment', edit_moment: 'editMoment', move_moment: 'moveMoment',
+  link_moments: 'linkMoments', create_path: 'createPath', trash_moment: 'trashMoment',
+  open_write: 'openWrite', open_screen: 'openScreen', open_first_journey: 'openFirstJourney',
+  open_tree_panel: 'openTreePanel', open_guide: 'openGuide', open_feedback: 'openFeedback'
+});
+const stepTool = (name) => STEP_TOOL_NAMES[String(name || '')] || '';
+
+// #2961: 질문 하나의 진행 단계를 짧은 줄 목록으로 쌓는다. 같은 단계는 두 번 넣지 않고, 도구 이름이 늦게 와도 그 줄을 채운다.
+function addProgressStep(steps, stage, meta = {}) {
+  const list = Array.isArray(steps) ? [...steps] : [];
+  const last = list[list.length - 1];
+  if (stage === 'accepted' || stage === 'waiting') {
+    if (!list.some((step) => step.key === 'screen')) list.push({ key: 'screen' });
+  } else if (stage === 'model_started') {
+    if (last?.key !== 'choose') list.push({ key: 'choose' });
+  } else if (stage === 'rank_fallback') {
+    if (last?.key !== 'retry') list.push({ key: 'retry' });
+  } else if (stage === 'tool_selected') {
+    const tool = stepTool(meta.tool);
+    if (last?.key === 'tool') {
+      if (tool && !last.tool) list[list.length - 1] = { ...last, tool };
+    } else list.push({ key: 'tool', ...(tool ? { tool } : {}) });
+  } else if (stage === 'writing') {
+    if (!list.some((step) => step.key === 'write')) list.push({ key: 'write' });
+  }
+  return list;
+}
+
 export function createAssistEngine({ store, registry, a2ui, getContext, t, waitMs = ASSIST_WAIT_MS, fetchImpl, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id), now = () => Date.now(), setTick = (fn, ms) => setInterval(fn, ms), clearTick = (id) => clearInterval(id) }) {
   let running = null; // { messageId, controller }
   const conversation = askConversation(getContext);
@@ -132,7 +162,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     // 순간 수는 화면에서 미리 판정하지 않는다. 서버 거절만 needsMoment 안내로 돌려준다.
     const turn = conversation.start(ctx, item, question);
     const controller = new AbortController();
-    const pending = store.add({ role: 'assistant', kind: 'pending', featureId: 'ask', question });
+    const pending = store.add({ role: 'assistant', kind: 'pending', featureId: 'ask', question, steps: [{ key: 'screen' }] });
     const finishProgress = startProgress(pending, 'waiting');
     running = { messageId: pending.id, controller };
     emit();
@@ -143,12 +173,14 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     const onText = (fragment) => {
       if (turn.changed()) { controller.abort(); return; }
       streamedText = (streamedText + fragment).slice(0, 8000);
-      store.update(pending.id, { text: streamedText, stage: 'writing' });
+      const steps = addProgressStep(store.get(pending.id)?.steps || [{ key: 'screen' }], 'writing');
+      store.update(pending.id, { text: streamedText, stage: 'writing', steps });
       emit();
     };
-    const onProgress = (stage) => {
+    const onProgress = (stage, meta = {}) => {
       if (turn.changed() || controller.signal.aborted) return;
-      store.update(pending.id, { stage });
+      const steps = addProgressStep(store.get(pending.id)?.steps || [{ key: 'screen' }], stage, meta);
+      store.update(pending.id, { stage, steps });
       emit();
     };
     const outcome = !payload ? { status: 'tooLarge' }
@@ -156,6 +188,14 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       : await streamAiAssist({ ask: true, timeoutMs: null, payload, signal: controller.signal, onText, onProgress }, fetchImpl);
     clearTimer(slowTimer);
     const doneSec = finishProgress();
+    let progressSteps = store.get(pending.id)?.steps || [{ key: 'screen' }];
+    if (outcome.toolCall?.name) {
+      const tool = stepTool(outcome.toolCall.name);
+      const at = progressSteps.findIndex((step) => step.key === 'tool');
+      if (at >= 0) {
+        if (tool && !progressSteps[at].tool) progressSteps = progressSteps.map((step, i) => (i === at ? { ...step, tool } : step));
+      } else progressSteps = addProgressStep(progressSteps, 'tool_selected', { tool: outcome.toolCall.name });
+    }
     running = null;
     const current = getContext();
     if (turn.changed()) {
@@ -184,7 +224,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
         return { status: 'partial', partial: false, endReason: outcome.endReason || null };
       }
       store.update(pending.id, {
-        kind: 'text', state: 'partial', text: partialText, partial: true, doneSec,
+        kind: 'text', state: 'partial', text: partialText, partial: true, doneSec, steps: progressSteps,
         endReason: outcome.endReason || null, timeoutKind: outcome.timeoutKind || null,
         retryQuestion: question, slow: false
       });
@@ -207,7 +247,8 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     }
     store.add({ role: 'user', kind: 'text', text: question, featureId: 'ask' });
     const replyText = answered ? outcome.text : recommendationReply ? fallbackText : t('assist.tool.offer');
-    const reply = store.add({ role: 'assistant', kind: 'text', text: replyText, featureId: 'ask', doneSec, ...(recommendationReply ? { recommendation: true } : {}) });
+    if (replyText) progressSteps = addProgressStep(progressSteps, 'writing');
+    const reply = store.add({ role: 'assistant', kind: 'text', text: replyText, featureId: 'ask', doneSec, steps: progressSteps, ...(recommendationReply ? { recommendation: true } : {}) });
     if (recommendationReply) {
       // 추천 질문에는 옛 도구 확인 카드 대신 화면이 '순간 추가' 단추를 직접 붙인다.
     } else if (toolOnly) {
@@ -223,7 +264,8 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
       // #2912: 첫 화면 답에는 화면이 트리 고르기 단추를 직접 붙이므로, 모델이 그 단추를 말해도 없는 단추 안내를 덧붙이지 않는다.
       const homePick = ['src064-orbit.html', 'home.html'].includes(ctx.current) && Array.isArray(ctx.myTrees) && ctx.myTrees.length > 0;
       const homePickClaim = homePick && /(?:트리|tree)[^.!?\n]{0,24}(?:고르|열|선택|pick|open)/i.test(outcome.text || '');
-      if (call && (claim || asks)) {
+      // #2961: '트리 만들고 싶어/새 트리'는 모델이 화면에 없다고 답해도 도구 확인 카드를 먼저 띄운다.
+      if (call && (claim || asks || call.name === 'create_tree')) {
         if (!propose(turn, { toolCall: call }, stamp, reply.id, true) && claim) {
           store.add({ role: 'assistant', kind: 'text', state: 'notice', text: t('assist.tool.missing'), featureId: 'ask' });
         }

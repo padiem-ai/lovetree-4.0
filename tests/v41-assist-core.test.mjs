@@ -302,13 +302,14 @@ function controlledAskFetch() {
   const body = new ReadableStream({ start(c) { controller = c; } });
   const fetchImpl = async (url) => {
     assert.equal(url, '/api/ai-assist/ask');
-    return { ok: true, status: 200, body };
+    return { ok: true, status: 200, body, headers: { get: (name) => name === 'x-lt-assist-tools' ? '1' : null } };
   };
   const push = (text) => controller.enqueue(encoder.encode(text));
   return {
     fetchImpl,
+    progress: (stage, extra = {}) => push('event: progress\ndata: ' + JSON.stringify({ stage, ...extra }) + '\n\n'),
     delta: (text) => push('event: delta\ndata: ' + JSON.stringify({ delta: text }) + '\n\n'),
-    complete: () => push('event: complete\ndata: ' + JSON.stringify({ status: 'ok' }) + '\n\n'),
+    complete: (extra = {}) => push('event: complete\ndata: ' + JSON.stringify({ status: 'ok', ...extra }) + '\n\n'),
     errorEvent: () => push('event: error\ndata: ' + JSON.stringify({ error: { code: 'x' } }) + '\n\n'),
     close: () => controller.close()
   };
@@ -538,6 +539,49 @@ test('#2641 엔진: 중간 오류 때 받은 글자가 남고 다시 묻기가 �
   assert.equal(ko['assist.question.slow'], '조금 오래 걸리고 있어요.');
   assert.equal(ko['assist.question.stopped'], '답을 받다가 끊겼어요. 받은 데까지 남겨 두었어요.');
   assert.equal(ko['assist.question.noanswer'], '지금은 답을 받을 수 없어요. 잠시 뒤 다시 물어봐 주세요.');
+});
+
+// #2961: 질문 진행은 실제 중간 이벤트(화면→고르기→도구 확인→답 쓰기)를 짧은 줄로 쌓고 완료 글에 남긴다.
+// 저장 기록에는 내부 도구 이름을 남기지 않는다.
+test('#2961 엔진: 진행 단계를 이벤트 순서대로 쌓고 완료 글에 남기며, 생각 원문·내부 도구 이름은 기록하지 않는다', async () => {
+  const { ctx } = fakeContext({ screenContextEnabled: false });
+  const store = createAssistStore({});
+  const fake = controlledAskFetch();
+  const engine = createAssistEngine({
+    store,
+    registry: createFeatureRegistry([createTidyFeature({ t })]),
+    a2ui: { process() {}, has: () => false },
+    getContext: () => ctx,
+    t,
+    fetchImpl: fake.fetchImpl,
+    setTimer: () => 1,
+    clearTimer() {}
+  });
+  const asked = engine.ask('트리 만들고 싶어');
+  await tick(); await tick();
+  const pendingNow = () => store.list().find((m) => m.kind === 'pending');
+  assert.deepEqual(pendingNow().steps, [{ key: 'screen' }], '처음에는 화면을 살펴보는 단계');
+  fake.progress('accepted');
+  await tick(); await tick();
+  assert.deepEqual(store.get(pendingNow().id).steps, [{ key: 'screen' }], '같은 단계는 두 번 넣지 않는다');
+  fake.progress('model_started');
+  await tick(); await tick();
+  assert.deepEqual(store.get(pendingNow().id).steps.map((s) => s.key), ['screen', 'choose']);
+  fake.progress('tool_selected', { tool: 'create_tree' });
+  await tick(); await tick();
+  assert.deepEqual(store.get(pendingNow().id).steps.at(-1), { key: 'tool', tool: 'createTree' }, '도구 줄은 화면에 보일 공개 단계 이름만 남긴다');
+  fake.delta('답 ');
+  await tick(); await tick();
+  assert.deepEqual(store.get(pendingNow().id).steps.map((s) => s.key), ['screen', 'choose', 'tool', 'write']);
+  assert.equal(pendingNow().stage, 'writing');
+  fake.complete({ tool_call: { name: 'create_tree', arguments: {} } });
+  fake.close();
+  assert.equal((await asked).status, 'ok');
+  const answer = store.list().filter((m) => m.role === 'assistant' && m.kind === 'text').at(-1);
+  assert.equal(answer.text, '답 ');
+  assert.deepEqual(answer.steps.map((s) => s.key), ['screen', 'choose', 'tool', 'write'], '도구 단계가 중복되지 않는다');
+  assert.equal(/create_tree/.test(JSON.stringify(answer)), false, '내부 도구 이름은 대화 기록에 남지 않는다');
+  assert.equal('reasoning' in answer, false, '생각 원문은 기록하지 않는다');
 });
 
 test('#2895 엔진: 글자 없이 실패하면 빈 대화로 지우지 않고 짧은 안내와 다시 하기를 남긴다', async () => {

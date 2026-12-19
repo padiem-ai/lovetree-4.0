@@ -174,6 +174,53 @@ test('#2932 첫 화면 추천 질문: 모델이 도구만 고르고 글을 비�
   assert.match(enReply.text, /Magnetic/);
 });
 
+test('#2961 새 트리 의도: create_tree 도구가 있으면 모델이 화면에 없다고 답해도 이름·공개 여부 확인 카드를 제안한다', async () => {
+  const f = setup(delta('지금 화면에 트리 만들기 관련 내용은 보이지 않아서 안내해 드릴 수 없어요.') + complete({}));
+  assert.equal((await f.engine.ask('트리 만들고 싶어')).status, 'ok');
+  assert.ok(f.sent[0].tool_names.includes('create_tree'), 'create_tree 도구가 선언된다');
+  const offer = f.engine.proposal();
+  assert.equal(offer?.tool.name, 'create_tree');
+  assert.deepEqual(offer.target, {}, '대상이 없는 새 트리 도구');
+  assert.equal(offer.grade, 2, '미리보기·확인 두 단계');
+  assert.equal(offer.valid(), true);
+  assert.ok(!f.texts().includes('assist.tool.missing'), '단추가 없다는 안내로 끝나지 않는다');
+  for (const text of ['트리 만들고 싶어', '새 트리', 'new tree', 'I want to create a tree']) {
+    assert.deepEqual(intentCall(f.sent[0].tool_names.map(name => ({ name })), text), { name: 'create_tree', arguments: {} }, text);
+  }
+  assert.equal(intentCall([{ name: 'create_tree' }], '트리 정리해 줘'), null, '만들기와 무관한 말은 새 트리로 고르지 않는다');
+});
+
+test('#2961 빈 새 트리: 기존 도메인 검증(순간 0개 트리)을 통과해 기존 workspace 저장 API로 저장할 수 있다', async () => {
+  const { createTree, validateState } = await import('../public/v41/domain.mjs');
+  const tree = createTree({ subject: '겨울 트리', empty: true }, '2026-12-19T00:00:00.000Z');
+  assert.equal(tree.title, '겨울 트리');
+  assert.deepEqual(tree.moments, [], '이름·공개 여부만으로 만든 빈 트리');
+  const state = validateState({ version: 1, trees: [tree], prefs: {} });
+  assert.equal(state.trees[0].title, '겨울 트리');
+  assert.deepEqual(state.trees[0].moments, []);
+  assert.throws(() => createTree({ subject: '', empty: true }), '이름은 필수');
+});
+
+test('#2961 새 트리 의도: 트리가 하나도 없는 첫 화면(공유 목록 없음)에서도 create_tree 확인 카드를 제안한다', async () => {
+  const home = {
+    current: 'home.html', screenContextEnabled: true, toolExecutionEnabled: true, toolHost: { member: {} },
+    subject: 'fixture', revision: 2, treeId: '', treeTitle: '', owned: true, writable: true,
+    myTrees: [], readScreen: () => ({ screen: 'home', cards: [{ type: 'entry', code: 'new', title: '첫 트리 만들기' }] })
+  };
+  const store = createAssistStore({ subject: home.subject });
+  const sent = [];
+  const fetchImpl = async (_, init) => {
+    sent.push(JSON.parse(init.body));
+    return new Response(delta('새 트리를 만들어 드릴게요.') + complete({}), { headers: { 'x-lt-assist-tools': '1' } });
+  };
+  const engine = createAssistEngine({ getContext: () => home, store, t: id => id, fetchImpl });
+  assert.equal((await engine.ask('트리 만들고 싶어')).status, 'ok');
+  assert.ok(sent[0].tool_names.includes('create_tree'));
+  const offer = engine.proposal();
+  assert.equal(offer?.tool.name, 'create_tree');
+  assert.equal(offer.valid(), true);
+});
+
 test('#2862·#2871 단추 말하기 판정: 화면에 단추·열린 도구가 있다고 말할 때만 참', () => {
   for (const text of ['아래 버튼을 누르시면 열립니다.', '순간 추가 도구를 열어드리겠습니다.', '버튼을 눌러 주세요', '직접 확인 단추를 눌러 추가해 주세요.', '아래에서 바로 해당 기능을 열어 드릴까요?', 'Tap the button below to add it.', 'I opened the tool for you.']) {
     assert.equal(claimsTool(text), true, text);
