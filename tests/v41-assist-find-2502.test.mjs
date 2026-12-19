@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
-import { openAssist, findReply, assistWorkspace, askReply } from './helpers/assist-panel.mjs';
+import { openAssist, findReply, findReplyItem, assistWorkspace, askReply } from './helpers/assist-panel.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
 
 const REQUIRE = process.env.LT_ASSIST_FIND_REQUIRE === '1';
@@ -256,6 +256,48 @@ test('#2936 말로 찾기 판: 명확한 요청은 지금처럼 결과 카드를
       await page.locator('.lt-assist-find-card').first().waitFor({ timeout: 10000 });
       assert.equal(await page.locator('.lt-assist-find-card').count(), 3);
       assert.equal(await page.locator('#assist-panel button[data-find-retry]').count(), 0);
+    } finally { await run.context.close(); }
+  });
+});
+
+// #2957 말로 찾기 결과 카드: 길이와 무대·직캠·쇼츠·클립 이름표가 보이고, 도우미 판·쉬운 추가 두 화면이 같은 i18n 이름을 쓴다.
+test('#2957 말로 찾기 결과 카드: 무대·직캠·쇼츠·클립 이름과 길이가 보이고 두 화면의 이름이 같다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const items = [
+      { ...findReplyItem(1), videoId: 'findvideo01', title: '무대 영상 하나', kind: 'stage', durationSeconds: 212, channel: '무대 채널' },
+      { ...findReplyItem(2), videoId: 'findvideo02', title: '직캠 영상 둘', kind: 'fancam', durationSeconds: 185, channel: '직캠 채널' },
+      { ...findReplyItem(3), videoId: 'findvideo03', title: '쇼츠 영상 셋', kind: 'shorts', durationSeconds: 42, channel: '쇼츠 채널' },
+      { ...findReplyItem(4), videoId: 'findvideo04', title: '클립 영상 넷', kind: 'clip', durationSeconds: 95, channel: '클립 채널' }
+    ];
+    const run = await openAssist(browser, base, { width: 390, height: 844, touch: true, findEnabled: true, answers: { find: { items, partial: false, dropped: 0 } } });
+    try {
+      const { page } = run;
+      await openPanel(page);
+      await runFindFromPanel(page, 'BTS 콘서트 무대 직캠');
+      const cards = page.locator('.lt-assist-find-card');
+      await cards.first().waitFor({ timeout: 10000 });
+      assert.equal(await cards.count(), 4);
+      const panelSubs = (await page.locator('.lt-assist-find-card .lt-assist-candidate-sub').allInnerTexts()).map((x) => x.trim());
+      assert.deepEqual(panelSubs, [
+        ko['assist.find.kindStage'] + ' · 3:32 · 무대 채널',
+        ko['assist.find.kindFancam'] + ' · 3:05 · 직캠 채널',
+        ko['assist.find.kindShorts'] + ' · 0:42 · 쇼츠 채널',
+        ko['assist.find.kindClip'] + ' · 1:35 · 클립 채널'
+      ], '도우미 판 카드: 이름 · 길이 · 채널');
+      await page.locator('.lt-assist-find-pick').first().click();
+      await page.waitForFunction(() => document.querySelector('#write-panel')?.open === true, null, { timeout: 8000 });
+      await page.locator('#write-tab-find').click();
+      await page.waitForFunction(() => document.querySelector('#quick-find')?.hidden === false, null, { timeout: 8000 });
+      await page.locator('#quick-find-input').fill('BTS 콘서트 무대 직캠');
+      await page.locator('#quick-find-button').click();
+      const quickCards = page.locator('#quick-find-results .quick-find-card');
+      await quickCards.first().waitFor({ timeout: 10000 });
+      assert.equal(await quickCards.count(), 4);
+      const quickSubs = (await page.locator('#quick-find-results .quick-find-card .quick-search-sub').allInnerTexts()).map((x) => x.trim());
+      assert.deepEqual(quickSubs, panelSubs, '쉬운 추가 말로 찾기 카드도 같은 이름·길이·채널');
+      const all = (await quickCards.allInnerTexts()).join(' ');
+      for (const key of ['kindStage', 'kindFancam', 'kindShorts', 'kindClip']) assert.ok(all.includes(ko['assist.find.' + key]), '이름표가 보인다: ' + key);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, '390 가로 넘침 없음');
     } finally { await run.context.close(); }
   });
 });

@@ -4,7 +4,7 @@
 import { formatVideoDuration } from '../youtube-search.mjs';
 import { toolCard } from './tool-card.mjs';
 import { createMapLayoutTool } from './map-layout-tool.mjs';
-import { findVideosBySpeech } from '../ai-assist.mjs';
+import { findVideosBySpeech, findResultSubText } from '../ai-assist.mjs';
 const PHONE = '(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)';
 const TREE_SUGGEST_FEATURES = Object.freeze([['tree_tidy', 'assist.suggest.tree.tidy'], ['intro', 'assist.suggest.tree.intro'], ['tree_check', 'assist.suggest.tree.check'], ['more_videos', 'assist.suggest.tree.more'], ['tree_review', 'assist.suggest.tree.review']]);
 const isHomeScreen = (current) => current === 'home.html' || current === 'src064-orbit.html';
@@ -269,7 +269,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     } else card.append(candidateThumbFallback());
     const meta = h('span', { class: 'lt-assist-candidate-meta' },
       h('span', { class: 'lt-assist-candidate-title', text: item.title || item.url }),
-      h('span', { class: 'lt-assist-candidate-sub', text: item.channel || '' }));
+      // #2957: [무대·직캠·쇼츠·클립] · 길이 · 채널 — 쉬운 추가 말로 찾기 카드와 같은 이름표를 쓴다.
+      h('span', { class: 'lt-assist-candidate-sub', text: findResultSubText(item, t) }));
     if (item.why) meta.append(h('span', { class: 'lt-assist-find-why', text: item.why }));
     const pick = h('button', { type: 'button', class: 'lt-assist-find-pick', 'data-quickadd-url': item.url, text: t('assist.find.pick') });
     card.append(meta, pick);

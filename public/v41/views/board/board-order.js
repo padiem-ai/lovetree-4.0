@@ -355,13 +355,13 @@ function dismissBoardOrderUndo() {
   }
 }
 
-function showBoardOrderUndo() {
+function showBoardOrderUndo(text) {
   const el = $('#toast');
   if (!el) return;
   dismissBoardOrderUndo();
   const action = { token: `board-undo-${Date.now()}-${Math.random()}` };
   const message = document.createElement('span');
-  message.textContent = globalThis.LT41_I18N?.t('board.orderSaved') ?? '배치를 저장했어요';
+  message.textContent = (typeof text === 'string' && text) ? text : (globalThis.LT41_I18N?.t('board.orderSaved') ?? '배치를 저장했어요');
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'boardOrderUndo';

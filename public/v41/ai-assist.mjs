@@ -28,8 +28,37 @@ function cleanFindItem(raw) {
     title: typeof raw?.title === 'string' ? raw.title.trim().slice(0, 200) : '',
     channel: typeof raw?.channel === 'string' ? raw.channel.trim().slice(0, 120) : '',
     thumbnail: safeYoutubeThumb(raw?.thumbnail),
-    why: typeof raw?.why === 'string' ? raw.why.trim().slice(0, 80) : ''
+    why: typeof raw?.why === 'string' ? raw.why.trim().slice(0, 80) : '',
+    // #2957: 결과 카드의 짧은 표시(무대·직캠·쇼츠·클립)와 길이 — 서버가 판단한 값을 그대로 싣는다.
+    durationSeconds: Number.isSafeInteger(raw?.durationSeconds) && raw.durationSeconds >= 0 ? raw.durationSeconds : null,
+    kind: FIND_RESULT_KINDS.includes(raw?.kind) ? raw.kind : ''
   };
+}
+
+// #2957: 말로 찾기 결과 카드 이름표 — 화면(도우미 판·쉬운 추가)이 같은 i18n 이름을 쓴다. 같은 뜻은 같은 이름 하나만 둔다.
+export const FIND_RESULT_KINDS = Object.freeze(['shorts', 'stage', 'fancam', 'clip']);
+export const FIND_RESULT_KIND_KEYS = Object.freeze({
+  shorts: 'assist.find.kindShorts',
+  stage: 'assist.find.kindStage',
+  fancam: 'assist.find.kindFancam',
+  clip: 'assist.find.kindClip'
+});
+export function findResultKindLabel(item, t) {
+  const key = FIND_RESULT_KIND_KEYS[String(item?.kind || '')] || '';
+  if (!key || typeof t !== 'function') return '';
+  const text = t(key);
+  return text && text !== key ? text : '';
+}
+export function findResultDuration(seconds) {
+  if (!Number.isSafeInteger(seconds) || seconds < 0) return '';
+  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60;
+  const ss = String(s).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+/** 결과 카드 아래 줄: [무대·직캠·쇼츠·클립] · 길이 · 채널 (없는 것은 빼고 ' · '로 잇는다). */
+export function findResultSubText(item, t) {
+  const channel = item?.channel || item?.channelTitle || '';
+  return [findResultKindLabel(item, t), findResultDuration(item?.durationSeconds), channel].filter(Boolean).join(' · ');
 }
 
 // #2685: 서버 find 예산(30초)+결과 확인 여유. 기한을 넘기면 timeout 안내로 끝낸다(무한 대기·빈칸 방지).

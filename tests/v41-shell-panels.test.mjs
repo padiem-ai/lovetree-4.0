@@ -705,3 +705,38 @@ test('#2788 장면 설명 줄과 아래 고정 줄은 시작·끝 값에 맞춰 
     assert.equal(h.els['segment-summary'].textContent, '시작 시간을 비우면 영상 처음부터 저장해요.');
   } finally { h.restore(); }
 });
+
+// #2956: 표지를 디자인(세로 천)에서 '첫 순간(기본)'으로 되돌리면 저장 값의 디자인도 비우고, 다시 열어도 기본이 선택돼 있다.
+test('#2956 표지 기본으로 되돌리기: 저장 값의 디자인을 비우고 다시 열어도 기본이다', () => {
+  const tree = { ...sampleTree(), coverMode: 'design', coverDesign: 'texture-1' };
+  const h = harness({ tree, applyImpl: (action, input) => {
+    if (action === 'editTree') {
+      const cur = globalThis.window.LT41.tree;
+      globalThis.window.LT41.tree = { ...cur, ...input };
+      return {};
+    }
+    return {};
+  } });
+  try {
+    const form = h.els['tree-form'];
+    const checked = () => [...form.elements.coverDesign].filter(r => r.checked).map(r => r.value);
+    h.panels.openTreeManager();
+    assert.equal(form.elements.coverMode.value, 'design', '저장된 표지 방법은 디자인');
+    assert.deepEqual(checked(), ['texture-1'], '저장된 디자인이 선택돼 있다');
+    // 사용자가 표지 방법을 '첫 순간(기본)'으로 바꾼다.
+    for (const radio of form.elements.coverMode) radio.checked = radio.value === 'basic';
+    form.elements.coverMode[0].onchange?.();
+    assert.deepEqual(checked(), [''], '화면의 디자인 선택도 기본으로 돌아간다');
+    form.onsubmit({ preventDefault() {}, target: form });
+    const saved = h.calls.at(-1);
+    assert.equal(saved[0], 'editTree');
+    assert.equal(saved[1].coverMode, 'basic', '첫 순간(기본)으로 저장');
+    assert.equal(saved[1].coverDesign, '', '저장 값에 전 디자인(texture-1)이 남지 않는다');
+    assert.equal(h.panels.treeDirty(), false, '저장 뒤 깨끗함');
+    // 저장된 값을 다시 불러와 창을 다시 연다(재적재).
+    globalThis.window.LT41.tree = { ...tree, ...saved[1] };
+    h.panels.openTreeManager();
+    assert.equal(form.elements.coverMode.value, 'basic', '다시 열어도 첫 순간(기본)');
+    assert.deepEqual(checked(), [''], '디자인 선택도 기본');
+  } finally { h.restore(); }
+});
