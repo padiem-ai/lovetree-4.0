@@ -303,17 +303,26 @@ import { t } from '../../i18n/index.mjs';
         $$('#shelfRail .book-card').forEach(function(card){
           var pair=card.querySelector('.book-actions');
           if(!pair)return;
+          var discover=card.querySelector('.book-discover-inline');
           if(visiting||shelfView()!=='carousel'){pair.style.bottom='';return;}
           var cover=card.querySelector('.book-cover'),meta=card.querySelector('.book-title-open')||card.querySelector('.book-card-meta');
           if(!cover||!meta){pair.style.bottom='';return;}
           var at=function(el){var y=0,node=el;while(node&&node!==card){y+=node.offsetTop;node=node.offsetParent;}return y;};
-          var freeTop=at(cover)+cover.offsetHeight, freeBottom=at(meta);
-          // #657: 표지 아래 자리에 쌍(공유·⋯)과 '둘러보기에 보임' 표시를 위아래로 나란히 쌓는다(같은 세로 구간에서 표시가 쌍에 가려지지 않게).
-          var h=pair.offsetHeight||46, badge=card.querySelector('.book-discover-inline'), gap=4;
-          var bh=badge?(badge.offsetHeight||28):0;
-          var top=freeTop+((freeBottom-freeTop)-(h+(badge?gap+bh:0)))/2;
+          var freeTop=at(cover)+cover.offsetHeight, titleTop=at(meta);
+          var h=pair.offsetHeight||46, shown=!!pair.offsetHeight && getComputedStyle(pair).display!=='none';
+          // #2941: ⋯ 쌍은 표지 바로 아래에 두고, 둘러보기 표시는 쌍과 제목 사이 한가운데 둔다 — 두 누름 칸이 서로 겹치지 않게.
+          var top=shown?freeTop:freeTop+((titleTop-freeTop)-h)/2;
           pair.style.bottom=(card.offsetHeight-top-h)+'px';
-          if(badge)card.style.setProperty('--discover-y',(top+h+gap+bh/2)+'px');
+          if(discover){
+            var cy;
+            if(shown) cy=(freeTop+h+titleTop)/2;
+            else {
+              var reflect=card.querySelector('.book-reflect');
+              cy=reflect?at(reflect)+reflect.offsetHeight/2:(freeTop+titleTop)/2;
+            }
+            if(titleTop-freeTop>=46)cy=Math.min(Math.max(cy,freeTop+23),titleTop-23);
+            card.style.setProperty('--discover-y',cy+'px');
+          }
         });
       }
       function placeDiscoverButtons(){

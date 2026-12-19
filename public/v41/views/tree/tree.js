@@ -38,7 +38,7 @@ const SIZES = {
 };
 
 const state = { expanded:new Set(),root:null,layout:null,sizes:SIZES.wide,scale:1,tx:0,ty:0,pick:null,mode:'fit',windowed:false,keepId:null,byId:null,index:null,infoOf:null,wood:[],path:new Set(),
-  nodes:null,edgeTo:null,fanOut:null,litStart:0,litFor:null,litTimer:0,pinTarget:null,playingId:null };
+  nodes:null,edgeTo:null,fanOut:null,litStart:0,litFor:null,litTimer:0,pinTarget:null,playingId:null,hitPads:null,hitScale:0,hitLayout:null };
 // 화면 근처 카드만 DOM에 둔다. 있는 카드 노드는 순간 id별로 보관한다(tree-window.mjs).
 const cardStore = new Map();
 let lastView = null;
@@ -159,6 +159,7 @@ function draw() {
   state.windowed = layout.cards.length > WINDOW_CARD_LIMIT;
   state.byId = new Map(layout.cards.map((c) => [c.id, c]));
   state.index = new Map(layout.cards.map((c, i) => [c.id, i]));
+  computeHitPads();
   state.wood = woodOf(layout, style);
   state.infoOf = new Map(state.wood.map((info) => [info.e.to, info]));
   state.edgeTo = new Map(layout.edges.map((e) => [e.to, e]));
@@ -226,7 +227,57 @@ function makeCard(c) {
   if (c.kind === 'moment') node.setAttribute('aria-controls', detail.id);
   node.style.setProperty('--x', c.x + 'px'); node.style.setProperty('--y', c.y + 'px');
   node.style.setProperty('--w', c.w + 'px'); node.style.setProperty('--h', c.h + 'px');
+  const pad = state.hitPads?.get(c.id);
+  if (pad) setHitPad(node, pad);
   return node;
+}
+// #2941: 화면에서 카드·묶음 누름 칸을 44×44px 이상으로 넓힌다(보이는 크기·배치는 그대로).
+// 이웃과 겹치게 되면 두 카드의 여백을 함께 줄여 겹침 0을 지킨다 — 빽빽한 나무에서는 44px까지 못 미칠 수 있고, 누름은 cardNearPoint가 받는다.
+const HIT_TARGET = 44;
+const HIT_EPS = 0.001;
+function setHitPad(node, pad) {
+  node.style.setProperty('--ts-hit-x', Math.max(0, pad.x).toFixed(2) + 'px');
+  node.style.setProperty('--ts-hit-y', Math.max(0, pad.y).toFixed(2) + 'px');
+}
+function computeHitPads() {
+  const cards = state.layout?.cards;
+  if (!cards) return;
+  const z = state.scale || 1;
+  const target = HIT_TARGET / z;
+  const pads = cards.map((c) => ({ x: Math.max(0, (target - c.w) / 2), y: Math.max(0, (target - c.h) / 2) }));
+  const cyOf = (c) => c.y + c.h / 2;
+  for (let pass = 0; pass < 64; pass++) {
+    let changed = false;
+    for (let i = 0; i < cards.length; i++) {
+      const a = cards[i], acy = cyOf(a);
+      for (let j = i + 1; j < cards.length; j++) {
+        const b = cards[j];
+        // 시각 상자가 서로 겹치지 않는다고 보고, 좌우·위아래 빈 틈을 계산한다.
+        const dx = Math.abs(a.cx - b.cx) - (a.w + b.w) / 2;
+        const dy = Math.abs(acy - cyOf(b)) - (a.h + b.h) / 2;
+        const sx = pads[i].x + pads[j].x, sy = pads[i].y + pads[j].y;
+        if (dx - sx < -HIT_EPS && dy - sy < -HIT_EPS) {
+          const canX = dx >= 0 && sx > 0, canY = dy >= 0 && sy > 0;
+          if (canX && (!canY || dx / sx >= dy / sy)) {
+            const f = dx > 0 ? dx / sx : 0;
+            pads[i].x *= f; pads[j].x *= f; changed = true;
+          } else if (canY) {
+            const f = dy > 0 ? dy / sy : 0;
+            pads[i].y *= f; pads[j].y *= f; changed = true;
+          }
+        }
+      }
+    }
+    if (!changed) break;
+  }
+  state.hitPads = new Map(cards.map((c, i) => [c.id, pads[i]]));
+  state.hitScale = z;
+  state.hitLayout = state.layout;
+  for (const [id, nodes] of cardStore) {
+    const pad = state.hitPads.get(id);
+    if (!pad) continue;
+    for (const node of nodes) setHitPad(node, pad);
+  }
 }
 
 function woodOf(layout, style) {
@@ -519,6 +570,7 @@ function applyNow() {
   if (frame) { cancelAnimationFrame(frame); frame = 0; }
   world.style.transform = `translate3d(${state.tx}px,${state.ty}px,0) scale(${state.scale})`;
   world.style.setProperty('--ts-z', String(state.scale));
+  if (state.layout && (state.hitScale !== state.scale || state.hitLayout !== state.layout)) computeHitPads();
   const lod = state.sizes.card[0] * state.scale < 62 ? 'far' : 'near';
   if (stage.dataset.lod !== lod) stage.dataset.lod = lod;
   // 읽을 수 있는 확대 범위에서는 무대의 축소 배율을 글자 크기에만 보상한다.

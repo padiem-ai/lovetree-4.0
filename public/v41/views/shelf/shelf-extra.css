@@ -607,11 +607,15 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport .book-card.
 /* #2266 결정 A: 표지 단추는 표지 크기만, 글자 줄 단추는 글자 줄만 누름 영역을 가진다(44px 이상). 서로·⋯ 쌍과 겹치지 않는다. */
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-try-body{display:flex;flex-direction:column;align-items:center;width:100%;height:100%}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-cover-open{display:block;margin:0;padding:0;border:0;font:inherit;cursor:pointer;appearance:none;-webkit-appearance:none}
-html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-title-open{display:block;width:100%;height:auto;min-height:44px;margin:4px 0 0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:center}
-html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta{width:100%;margin-top:6px;padding:0;box-sizing:border-box;text-align:center}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-title-open{display:block;width:100%;height:auto;min-height:44px;margin:10px 0 0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:center}
+/* #2941: 제목 단추의 빈 위 여백(meta margin-top)을 단추 바깥으로 내보내 누름 칸이 ⋯·둘러보기 표시와 겹치지 않게 한다(글자 위치는 그대로). */
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta{width:100%;margin-top:0;padding:0;box-sizing:border-box;text-align:center}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-title{font-size:13px}
 /* 회전된 책의 사각형이 넓게 잡혀 두 글자 줄이 포개지지 않도록 실제 글자 폭을 쓴다. */
-html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=carousel] .book-card.is-try-cover .book-card-meta{grid-template-columns:minmax(0,1fr);gap:9px;margin-top:8px}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=carousel] .book-card.is-try-cover .book-card-meta{grid-template-columns:minmax(0,1fr);gap:9px;margin-top:0}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=carousel] .book-card.is-try-cover .book-title-open{margin-top:17px}
+/* #2941: 회전 보기 옆 책은 기울어져 실제 누름 높이가 줄어드므로 제목 단추 최소 높이를 조금 더 둔다(보이는 글자는 그대로). */
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover:not(.is-center) .book-title-open{min-height:48px}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=carousel] .book-card.is-try-cover :is(.book-card-meta-title,.book-card-meta-date){width:max-content;min-width:0;max-width:100%;justify-self:center}
 /* ⋯ 는 표지 위가 아니라 글자 줄 오른쪽 끝에 뜬다(넓은 화면은 마우스를 올릴 때, 휴대폰은 길게 누를 때만 보인다). */
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover > .book-manage{top:auto;bottom:-4px;right:-10px}
@@ -619,7 +623,7 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover > .
   position:absolute;left:50%;top:var(--discover-y,auto);bottom:auto;transform:translate(-50%,-50%);width:max-content;height:28px;min-width:44px;min-height:28px;display:inline-flex;flex-direction:row;justify-content:center;align-items:center;padding:2px 8px;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-pill);
   background:var(--lt-role-bg);color:var(--lt-role-text-strong);font:600 13px/1.2 var(--lt-ui);white-space:nowrap;cursor:pointer
 }
-html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline::after{content:"";position:absolute;inset:-8px 0}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline::after{content:"";position:absolute;inset:-10px 0}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline .mark-short{display:none;align-items:center;gap:3px}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline.is-short .mark-full{display:none}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline.is-short .mark-short{display:inline-flex}
@@ -629,7 +633,7 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline.is-sh
    반사는 레일 안쪽에 65px 여유를 두고 들어오므로 높이를 main 값으로 되돌려도 잘리지 않는다. */
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-rail{height:380px}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-screen:has(.hero.strip-mode) .shelf-viewport[data-shelf-view=carousel] .shelf-rail{height:320px}
-@media(max-width:700px){html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-screen:has(.hero.strip-mode) .shelf-viewport[data-shelf-view=carousel] .shelf-rail{height:270px}}
+@media(max-width:700px){html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-screen:has(.hero.strip-mode) .shelf-viewport[data-shelf-view=carousel] .shelf-rail{height:279px}}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .shelf-rail{height:auto}
 
 /* #2017 시험 보기: 서재 책 ⋯ 메뉴(표지 바꾸기 · 트리 관리). 화면 위에 떠서 레일의 끌기·누르기와 겹치지 않는다. */
@@ -646,7 +650,10 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .bo
   html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-date .meta-short{display:inline}
 }
 /* #657: 휴대폰(520px 이하) 좁은 표지에서는 표지 아래 반사 띠 위에 공유·⋯ 쌍과 '둘러보기에 보임' 표시가 차례로 쌓이므로, 트리 이름 줄을 그만큼 내려 둘 사이에 겹치지 않게 한다. */
-@media(max-width:520px){html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=carousel] .book-card.is-try-cover .book-card-meta{margin-top:28px}}
+@media(max-width:520px){
+  html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=carousel] .book-card.is-try-cover .book-card-meta{margin-top:0}
+  html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=carousel] .book-card.is-try-cover .book-title-open{margin-top:48px}
+}
 
 /* #2129: 표지 영상·사진 위가 아니라 책 정보 아래에 공유 입구를 둔다. */
 

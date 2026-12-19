@@ -525,3 +525,11 @@ html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
   --lt-tree-glyph-line:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);background-clip:padding-box;border-color:transparent
  }
 }
+
+/* #2941: 넓은 화면 트리 축소·확대 단추는 보이는 크기는 그대로 두고 누름 폭을 46px로 잡아 실제 누름 칸 44px 이상을 확보한다. */
+@media(min-width:601px){
+ html[data-v41-screen=tree] .lt-screen-toolbar .lt-toolbar-tools #zoomOut::before,
+ html[data-v41-screen=tree] .lt-screen-toolbar .lt-toolbar-tools #zoomOut::after{left:-6.5px;right:-6.5px;width:auto;transform:none}
+ html[data-v41-screen=tree] .lt-screen-toolbar .lt-toolbar-tools #zoomIn::before,
+ html[data-v41-screen=tree] .lt-screen-toolbar .lt-toolbar-tools #zoomIn::after{left:-3.5px;right:-4.5px;width:auto;transform:none}
+}
