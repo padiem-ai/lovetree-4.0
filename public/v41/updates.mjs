@@ -3,7 +3,7 @@
 // 마지막으로 본 버전은 서버 저장 없이 브라우저(localStorage, try/catch)에 둔다.
 import { localDateOnly } from './local-date.mjs';
 import {openDialog} from './dialog-host.mjs';
-import { t, onLangChange } from './i18n/index.mjs';
+import { t, getLang, onLangChange } from './i18n/index.mjs';
 
 export const SEEN_KEY = 'lt41.updatesSeen';
 // #638: '새로워졌어요' 카드는 하루에 한 번만 뜬다 — 같은 날 버전이 여러 번 올라가도(4.1.3→4.1.4)
@@ -42,6 +42,7 @@ export function sourceLabel(item) {
   if (!item || typeof item !== 'object') return '';
   if (item.source === 'ai_tester') {
     const name = String(item.tester ?? '').trim();
+    if (getLang() === 'en') return t('news.aiTester');
     return name ? t('news.testerName', { name }) : t('news.aiTester');
   }
   if (item.source === 'user') return t('news.userOpinion');
@@ -96,7 +97,7 @@ function itemTag(item) {
   if (!label) return '';
   if (item.source !== 'ai_tester') return `<small class="updates-source-user">${esc(label)}</small>`;
   const who = String(item.tester ?? '').trim();
-  const aria = who ? t('news.testerAria', { name: who }) : t('news.aiTesterAria');
+  const aria = getLang() !== 'en' && who ? t('news.testerAria', { name: who }) : t('news.aiTesterAria');
   return `<span class="updates-source" aria-label="${esc(aria)}"><span class="updates-heart" aria-hidden="true">♥</span><strong>${esc(label)}</strong></span>`;
 }
 
@@ -109,10 +110,16 @@ function countsOf(entry) {
   };
 }
 
+// #2940: 원문은 한국어, 영어 화면에는 항목마다 붙인 영어 문구(textEn)를 쓴다.
+function itemText(item) {
+  const value = getLang() === 'en' && typeof item?.textEn === 'string' && item.textEn.trim() ? item.textEn : item?.text;
+  return String(value || '').trim();
+}
+
 function firstLine(entry) {
   const items = Array.isArray(entry?.items) ? entry.items : [];
   const first = items.find(i => i?.text) || items[0];
-  return String(first?.text || '').trim();
+  return itemText(first);
 }
 
 /** 목록 페이지 조각: 버전 카드 5개씩, 페이지 번호로 넘긴다. */
@@ -151,7 +158,7 @@ export function renderUpdatesVersion(updates, version, expanded = new Set()) {
     if (!rows.length) return '';
     const open = expanded.has(key);
     const shown = open ? rows : rows.slice(0, UPDATES_GROUP_LIMIT);
-    const lines = shown.map(item => `<li>${esc(item.text)}${itemTag(item)}</li>`).join('');
+    const lines = shown.map(item => `<li>${esc(itemText(item))}${itemTag(item)}</li>`).join('');
     const more = !open && rows.length > UPDATES_GROUP_LIMIT
       ? `<button type="button" class="updates-more-btn" data-updates-expand="${esc(key)}">${esc(t('news.moreCount', { count: rows.length - UPDATES_GROUP_LIMIT }))}</button>` : '';
     return `<section class="updates-kind"><h3>${esc(title)}</h3><ul>${lines}</ul>${more}</section>`;
@@ -183,7 +190,7 @@ export function renderUpdates(updates, activeVersion = '') {
       .map(([kind, title]) => {
         const rows = (Array.isArray(entry.items) ? entry.items : []).filter(item => item?.kind === kind);
         if (!rows.length) return '';
-        const lines = rows.map(item => `<li>${esc(item.text)}${itemTag(item)}</li>`).join('');
+        const lines = rows.map(item => `<li>${esc(itemText(item))}${itemTag(item)}</li>`).join('');
         return `<section class="updates-kind"><h3>${esc(t(title))}</h3><ul>${lines}</ul></section>`;
       }).join('');
     return `<section class="updates-version" data-updates-version="${esc(entry.version)}"${activeVersion === entry.version ? ' data-active="true"' : ''}>
@@ -208,11 +215,12 @@ export function erasModel(list) {
 export function renderEras(list) {
   const rows = erasModel(list);
   if (!rows.length) return '';
+  const en = getLang() === 'en';
   return rows.map((era, i) => `<li class="eras-card"${i === rows.length - 1 ? ' data-current="true"' : ''}>
       <span class="eras-mark" aria-hidden="true">${esc(era.mark)}</span>
-      <p class="eras-name">${esc(era.name)}</p>
-      <p class="eras-when">${esc(era.when || '')}</p>
-      <p class="eras-line">${esc(era.line || '')}</p>
+      <p class="eras-name">${esc(en && era.nameEn ? era.nameEn : era.name)}</p>
+      <p class="eras-when">${esc(en && era.whenEn ? era.whenEn : (era.when || ''))}</p>
+      <p class="eras-line">${esc(en && era.lineEn ? era.lineEn : (era.line || ''))}</p>
     </li>`).join('');
 }
 
@@ -346,6 +354,8 @@ export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDo
       const tx = $('updates-card-text');
       const latest = latestEntry(cache);
       if (tx && latest) tx.textContent = t('updates.cardTitle', { version: latest.version });
+      const erasBox = $('eras');
+      if (erasBox && !erasBox.hidden) void openEras();
     });
   } catch {}
   function markCurrent(version, latest) {

@@ -7,61 +7,71 @@
         "kind": "new",
         "text": "순간 추가에 '찾아서 추가' 탭이 생겼어요 — 이름으로 영상을 찾아 고르면 주소 칸에 바로 들어와요.",
         "source": "team",
-        "issue": "#2626·#2566"
+        "issue": "#2626·#2566",
+        "textEn": "Quick add now has a 'Find and add' tab — search for a video by name, pick it, and it goes straight into the link field."
       },
       {
         "kind": "new",
         "text": "비메오와 틱톡 영상도 순간으로 담을 수 있어요.",
         "source": "team",
-        "issue": "#791"
+        "issue": "#791",
+        "textEn": "You can now save Vimeo and TikTok videos as moments too."
       },
       {
         "kind": "new",
         "text": "순간 더하기가 쉬워졌어요 — 담을 트리가 미리 보이고, 감정도 고를 수 있어요.",
         "source": "team",
-        "issue": "#2626"
+        "issue": "#2626",
+        "textEn": "Adding a moment is easier — the tree it will go to is shown up front, and you can pick how you feel."
       },
       {
         "kind": "new",
         "text": "순간을 누르면 바로 재생되고, 앞뒤 순간으로 넘어가며 마음 한마디를 바로 쓸 수 있어요.",
         "source": "team",
-        "issue": "#2631"
+        "issue": "#2631",
+        "textEn": "Tap a moment to play it right away, move to the previous or next moment, and write a quick note on the spot."
       },
       {
         "kind": "new",
         "text": "작년 이맘때 담은 순간은 '1년 전 오늘'로 다시 꺼내 보여 줘요.",
         "source": "team",
-        "issue": "#2639"
+        "issue": "#2639",
+        "textEn": "Moments saved around this time last year come back as 'One year ago today'."
       },
       {
         "kind": "new",
         "text": "도우미에게 물으면 답이 한 글자씩 오는 대로 보여요.",
         "source": "team",
-        "issue": "#2641"
+        "issue": "#2641",
+        "textEn": "Ask the assistant and its answer appears as soon as each piece arrives."
       },
       {
         "kind": "new",
         "text": "도우미가 트리를 살펴보고 채울 것과 어긋난 것을 카드로 알려 줘요.",
         "source": "team",
-        "issue": "#2521"
+        "issue": "#2521",
+        "textEn": "The assistant looks over your tree and shows what to add and what does not fit as cards."
       },
       {
         "kind": "new",
         "text": "도우미에게 '추가할 만한 영상 찾아 줘'라고 하면 같은 노래의 다른 무대와 팬들이 많이 담은 장면을 골라 담을 수 있어요.",
         "source": "team",
-        "issue": "#2668"
+        "issue": "#2668",
+        "textEn": "Tell the assistant 'Find videos worth adding' and it picks other stages of the same song and scenes many fans saved for you to add."
       },
       {
         "kind": "new",
         "text": "긴 영상에서는 좋은 장면 후보를 골라 담고, 길은 개수 제한 없이 만들 수 있어요.",
         "source": "team",
-        "issue": "#1316·#2237"
+        "issue": "#1316·#2237",
+        "textEn": "For long videos, pick the best scene candidates to save, and create as many paths as you like."
       },
       {
         "kind": "new",
         "text": "둘러보기에서 지역을 즐겨찾기로 모아 보고, 방문 화면에서는 번역 언어를 고를 수 있어요.",
         "source": "team",
-        "issue": "#2633·#2640"
+        "issue": "#2633·#2640",
+        "textEn": "Save regions as favorites in Explore, and choose the translation language on visit screens."
       }
     ]
   },
@@ -73,67 +83,78 @@
         "kind": "new",
         "text": "순간 자세히 창 아래에 다른 팬이 많이 담은 무대를 추천해요.",
         "source": "team",
-        "issue": "#818"
+        "issue": "#818",
+        "textEn": "Moment details now recommend stages that other fans have saved often."
       },
       {
         "kind": "new",
         "text": "순간 보기에 전체·세로·가로 고르기를 두고 트리 범위에서는 가로 영상도 볼 수 있어요.",
         "source": "team",
-        "issue": "#2271"
+        "issue": "#2271",
+        "textEn": "Moment view now offers All, Portrait and Landscape choices, and landscape videos can be viewed in tree scope too."
       },
       {
         "kind": "new",
         "text": "방문 머리줄에 순간으로 보기 입구가 생겼어요.",
         "source": "team",
-        "issue": "#2271"
+        "issue": "#2271",
+        "textEn": "Visit headers now have an entry to view as moments."
       },
       {
         "kind": "fix",
         "text": "보드 카드 사용법과 배치 되돌리기가 정리됐어요.",
         "source": "team",
-        "issue": "#619"
+        "issue": "#619",
+        "textEn": "The board card guide and undo for layout changes have been tidied up."
       },
       {
         "kind": "new",
         "text": "날아가며 보기 2단계: 도착 비율·이동 곡선·390 판 자리·이름표가 좋아졌어요.",
         "source": "ai_tester",
-        "issue": "#2299"
+        "issue": "#2299",
+        "textEn": "Flying view step 2: arrival scaling, motion curves, 390 layout placement and name labels are better."
       },
       {
         "kind": "fix",
         "text": "책 쪽 아래 빈 곳을 이야기 칸과 한마디 자리로 정리했어요.",
         "source": "ai_tester",
-        "issue": "#2227"
+        "issue": "#2227",
+        "textEn": "The empty space under book pages is now used for the story panel and note area."
       },
       {
         "kind": "new",
         "text": "지도 정리 1단계: 위 도구 줄 단추·전체 맞춤 첫 모습·한 줄 이름표·점 줄 맞춤이 좋아졌어요.",
         "source": "team",
-        "issue": "#2241"
+        "issue": "#2241",
+        "textEn": "Map tidy step 1: toolbar buttons at the top, initial fit-all view, single-line labels and dot row alignment are better."
       },
       {
         "kind": "new",
         "text": "방문 서재 첫 그림의 글꼴 교체 자리 밀림을 막았어요.",
         "source": "team",
-        "issue": "#2283"
+        "issue": "#2283",
+        "textEn": "Prevented the font-swap layout shift in the first image of a visited shelf."
       },
       {
         "kind": "new",
         "text": "첫 화면 글꼴이 늦게 붙을 때의 메트릭 보정 폴백을 리눅스·맥에도 뒀어요.",
         "source": "team",
-        "issue": "#2225"
+        "issue": "#2225",
+        "textEn": "Added the metric-adjusted fallback for late-loading home fonts on Linux and Mac too."
       },
       {
         "kind": "fix",
         "text": "둘러보기 트리 카드 담긴 횟수 줄이 카드 안쪽 여백에 맞아요.",
         "source": "team",
-        "issue": "#2235"
+        "issue": "#2235",
+        "textEn": "The saved-count line on Explore tree cards now fits inside the card padding."
       },
       {
         "kind": "new",
         "text": "공개 트리 안의 같은 노래 무대 추천(서버 길이 생겼어요).",
         "source": "team",
-        "issue": "#818"
+        "issue": "#818",
+        "textEn": "Recommended stages of the same song inside public trees (new server path)."
       }
     ]
   },
@@ -145,199 +166,232 @@
         "kind": "fix",
         "text": "책의 겹친 표시가 하단 메뉴로 접혀 나타나지 않아요.",
         "source": "team",
-        "issue": "#2231·#2232"
+        "issue": "#2231·#2232",
+        "textEn": "Overlapping indicators in the book no longer appear folded into the bottom menu."
       },
       {
         "kind": "new",
         "text": "지도에 날아가며 보기: 멀리 있는 순간으로 한 번에 날아가며 다음·이전으로 볼 수 있어요.",
         "source": "team",
-        "issue": "#2241·#2296·#2299"
+        "issue": "#2241·#2296·#2299",
+        "textEn": "Map flying view: fly straight to a distant moment and move to the next or previous one."
       },
       {
         "kind": "new",
         "text": " 순간 자세히 창에서 보드·지도로 바로 열 수 있어요.",
         "source": "ai_tester",
-        "issue": "#2230·#2311"
+        "issue": "#2230·#2311",
+        "textEn": "You can now open the board or map directly from the moment details window."
       },
       {
         "kind": "fix",
         "text": "첫 화면 ↻ 다른 순간: 목록이 갱신돼도 고른 순간을 유지해요.",
         "source": "ai_tester",
-        "issue": "#2311"
+        "issue": "#2311",
+        "textEn": "Home ↻ Another moment: keeps your selected moment even when the list refreshes."
       },
       {
         "kind": "fix",
         "text": "보드 첫 열기 판의 아래 빈 높이를 줄였어요.",
         "source": "ai_tester",
-        "issue": "#2328"
+        "issue": "#2328",
+        "textEn": "Reduced the empty height at the bottom of the board's first-open layout."
       },
       {
         "kind": "new",
         "text": "순간 담기: 긴 제목이 잘려 들어가고, 긴 제목은 제목 칸 아래에 안내돼요.",
         "source": "ai_tester",
-        "issue": "#2323"
+        "issue": "#2323",
+        "textEn": "Saving a moment: long titles are truncated, and the title field explains long titles underneath."
       },
       {
         "kind": "new",
         "text": "순간 담기 직후 지금 다듬기 입구가 보여요.",
         "source": "ai_tester",
-        "issue": "#2324"
+        "issue": "#2324",
+        "textEn": "Right after saving a moment, the Edit now entry is shown."
       },
       {
         "kind": "new",
         "text": "방문 책 첫 카드 높이와 첫 그림 흔들림을 줄였어요.",
         "source": "team",
-        "issue": "#2271·#2283"
+        "issue": "#2271·#2283",
+        "textEn": "Reduced the height of the first visit book card and the shake of the first image."
       },
       {
         "kind": "new",
         "text": "둘러보기 카드 미리보기가 트리·보드·지도 순으로 돌아요.",
         "source": "team",
-        "issue": "#2318·#2270"
+        "issue": "#2318·#2270",
+        "textEn": "Explore card previews now cycle through tree, board and map views."
       },
       {
         "kind": "new",
         "text": "둘러보기 카드 아래에 이 트리의 이야기를 한 줄로 보여요.",
         "source": "team",
-        "issue": "#2270"
+        "issue": "#2270",
+        "textEn": "A one-line story for the tree is now shown under each Explore card."
       },
       {
         "kind": "new",
         "text": "둘러보기에서 카드 보기를 고르면 그 보기로 방문할 수 있어요.",
         "source": "team",
-        "issue": "#2266·#2293"
+        "issue": "#2266·#2293",
+        "textEn": "Choosing a card view in Explore lets you visit the tree in that view."
       },
       {
         "kind": "new",
         "text": "둘러보기 트리 카드 밤색 글자 영역이 어두운 면으로 바뀌었어요.",
         "source": "team",
-        "issue": "#2301"
+        "issue": "#2301",
+        "textEn": "The dark text area on Explore tree cards now uses a dark surface."
       },
       {
         "kind": "new",
         "text": "순간 자세히 창에 보드·지도로 보기 입구가 생겼어요.",
         "source": "team",
-        "issue": "#2230"
+        "issue": "#2230",
+        "textEn": "Moment details now have entries to view on the board and map."
       },
       {
         "kind": "fix",
         "text": "서재·책 공유 단춘이 공유·⋯ 한 쌍으로 정리됐어요.",
         "source": "team",
-        "issue": "#2236·#2266"
+        "issue": "#2236·#2266",
+        "textEn": "Shelf and book share buttons are now organized as a Share and ⋯ pair."
       },
       {
         "kind": "fix",
         "text": "서재 회전 보기에서 공유 단추가 최근 줄을 덮지 않아요.",
         "source": "team",
-        "issue": "#2269"
+        "issue": "#2269",
+        "textEn": "In the shelf spin view, the share button no longer covers the recent row."
       },
       {
         "kind": "fix",
         "text": "트리 고르기 창과 계정 메뉴를 묶음으로 정리했어요.",
         "source": "team",
-        "issue": "#2234·#2229"
+        "issue": "#2234·#2229",
+        "textEn": "The tree picker window and account menu are now organized into groups."
       },
       {
         "kind": "new",
         "text": "책 더보기 메뉴에서 유튜브에서 이어 보기로 트리의 영상을 유튜브에서 차례로 볼 수 있어요.",
         "source": "team",
-        "issue": "#2251"
+        "issue": "#2251",
+        "textEn": "From the book's More menu, choose Continue on YouTube to watch the tree's videos in order on YouTube."
       },
       {
         "kind": "new",
         "text": "책 공유 단추 글자가 가운데에 오고 고른 쪽 표시 색이 테마에 맞게 바뀌었어요.",
         "source": "team",
-        "issue": "#2227"
+        "issue": "#2227",
+        "textEn": "Book share button text is centered, and the selected-side marker color follows the theme."
       },
       {
         "kind": "new",
         "text": "책 갈림길 표시를 누르는 단추로 알 수 있어요.",
         "source": "team",
-        "issue": "#2227"
+        "issue": "#2227",
+        "textEn": "Book branch markers are now indicated by tappable buttons."
       },
       {
         "kind": "fix",
         "text": "책 390에서 한 장·두 장 전환이 더보기 메뉴로 접히지 않아요.",
         "source": "team",
-        "issue": "#2342"
+        "issue": "#2342",
+        "textEn": "On a 390 screen, the one-page and two-page switch in the book is no longer folded into the More menu."
       },
       {
         "kind": "fix",
         "text": "보드 옛 태그가 방금 붙인 태그를 되돌리지 않아요.",
         "source": "team",
-        "issue": "#2345"
+        "issue": "#2345",
+        "textEn": "Old board tags no longer revert tags you just added."
       },
       {
         "kind": "new",
         "text": "책 쪽 아래 빈 곳을 이야기 칸과 한마디 자리로 정리했어요.",
         "source": "team",
-        "issue": "#2227"
+        "issue": "#2227",
+        "textEn": "The empty space under book pages is now used for the story panel and note area."
       },
       {
         "kind": "new",
         "text": "보드 전체 화면 단추가 생겼어요.",
         "source": "team",
-        "issue": "#2238"
+        "issue": "#2238",
+        "textEn": "Added a full-screen button to the board."
       },
       {
         "kind": "fix",
         "text": "방문 책 첫 그림 칸이 썸네일 비율로 고정됐어요.",
         "source": "team",
-        "issue": "#2306"
+        "issue": "#2306",
+        "textEn": "The first image area in a visit book is now fixed to the thumbnail ratio."
       },
       {
         "kind": "fix",
         "text": "방문 책에서 담기 막대가 쪽 넘김 줄을 가리지 않아요.",
         "source": "team",
-        "issue": "#2261"
+        "issue": "#2261",
+        "textEn": "In a visit book, the save bar no longer covers the page-turn row."
       },
       {
         "kind": "new",
         "text": "첫 화면·보드·책이 공용 순간·트리 상태를 쓰게 됐어요.",
         "source": "team",
-        "issue": "#2286"
+        "issue": "#2286",
+        "textEn": "Home, board and book now share the common moment and tree state."
       },
       {
         "kind": "new",
         "text": "서재에서 새 트리를 만들 때 제목 다시 채우기가 동작해요.",
         "source": "team",
-        "issue": "#2256"
+        "issue": "#2256",
+        "textEn": "Refilling the title now works when creating a new tree from the shelf."
       },
       {
         "kind": "new",
         "text": "첫 화면 카드·보드 카드의 옛 대체 제목을 화면에서만 거릅니다.",
         "source": "team",
-        "issue": "#2256"
+        "issue": "#2256",
+        "textEn": "Old fallback titles on home and board cards are hidden only on screen."
       },
       {
         "kind": "fix",
         "text": "화면에 보이는 단어가 태그로 바뀌었어요.",
         "source": "team",
-        "issue": "#2343"
+        "issue": "#2343",
+        "textEn": "Words shown on screen are now called tags."
       },
       {
         "kind": "fix",
         "text": "늦게 온 배경 확인이 새 기록을 덮지 않아요.",
         "source": "ai_tester",
-        "issue": "#2329"
+        "issue": "#2329",
+        "textEn": "A late background check no longer overwrites newer records."
       },
       {
         "kind": "fix",
         "text": "오늘 사용 일지를 다시 올 점수 없이 저장하지 못하게 했어요.",
         "source": "team",
-        "issue": "#2244"
+        "issue": "#2244",
+        "textEn": "Today's usage journal can no longer be saved without a rating."
       },
       {
         "kind": "fix",
         "text": "첫 방문 안내와 의견 입구가 정리됐어요.",
         "source": "team",
-        "issue": "#2174"
+        "issue": "#2174",
+        "textEn": "The first-visit guide and feedback entry are tidied up."
       },
       {
         "kind": "fix",
         "text": "서재·책 공유 입구와 공유 주소 바로 보기가 쉬워졌어요.",
         "source": "team",
-        "issue": "#2129"
+        "issue": "#2129",
+        "textEn": "Shelf and book share entries and the direct share-link view are easier to use."
       }
     ]
   },
@@ -349,91 +403,106 @@
         "kind": "new",
         "text": "댓글에 답글을 달 수 있고, 내 댓글에 답글이 오면 내 소식에서 알려 줘요.",
         "source": "team",
-        "issue": "#1846·#1856·#1872"
+        "issue": "#1846·#1856·#1872",
+        "textEn": "You can now reply to comments, and replies to your comments are shown in My news."
       },
       {
         "kind": "new",
         "text": "마음에 드는 공개 트리 주인을 조용히 팔로우하고, 설정에서 팔로우한 사람을 볼 수 있어요.",
         "source": "team",
-        "issue": "#1426·#1889·#1901·#2023"
+        "issue": "#1426·#1889·#1901·#2023",
+        "textEn": "Quietly follow owners of public trees you like, and view the people you follow in Settings."
       },
       {
         "kind": "new",
         "text": "@아이디로 그 사람의 공개 트리와 최근 순간을 보고, 방문하기로 공개 서재를 둘러볼 수 있어요.",
         "source": "team",
-        "issue": "#1931·#1957·#2036"
+        "issue": "#1931·#1957·#2036",
+        "textEn": "Use @handle to see that person's public trees and recent moments, and browse their public shelf with Visit."
       },
       {
         "kind": "new",
         "text": "같은 영상을 담은 다른 팬들의 공감 수를 볼 수 있어요.",
         "source": "team",
-        "issue": "#1865·#1898·#2012"
+        "issue": "#1865·#1898·#2012",
+        "textEn": "See how many other fans saved the same video."
       },
       {
         "kind": "new",
         "text": "둘러보기에서 공개 트리를 검색하고, 보는 범위를 가수로 골라 이 기기에 기억해요.",
         "source": "team",
-        "issue": "#1845·#1860·#1876·#1896"
+        "issue": "#1845·#1860·#1876·#1896",
+        "textEn": "Search public trees in Explore and pick an artist scope that this device remembers."
       },
       {
         "kind": "new",
         "text": "쇼츠는 영상이 기본이고, 다 보면 다음·반복 단추가 나와요.",
         "source": "team",
-        "issue": "#1847·#1853·#1859·#1875"
+        "issue": "#1847·#1853·#1859·#1875",
+        "textEn": "Shorts play as video by default, and Next and Repeat buttons appear when they finish."
       },
       {
         "kind": "new",
         "text": "서재 책 표지가 대표 순간의 영상 썸네일로 바뀌었어요.",
         "source": "team",
-        "issue": "#2017·#2195"
+        "issue": "#2017·#2195",
+        "textEn": "Shelf book covers now use the video thumbnail of the cover moment."
       },
       {
         "kind": "new",
         "text": "계정 메뉴에서 내 의견과 오늘 사용 일지로 바로 갈 수 있어요.",
         "source": "team",
-        "issue": "#2132·#2189"
+        "issue": "#2132·#2189",
+        "textEn": "The account menu now links straight to My feedback and today's usage journal."
       },
       {
         "kind": "fix",
         "text": "순간이 많은 트리도 서재·보드·책이 훨씬 빨리 열려요(2000순간 보드 첫 그림 8.9초 → 0.9초).",
         "source": "team",
-        "issue": "#1871·#1904·#1937·#1946"
+        "issue": "#1871·#1904·#1937·#1946",
+        "textEn": "Shelves, boards and books open much faster for trees with many moments too (first board frame for 2,000 moments: 8.9s to 0.9s)."
       },
       {
         "kind": "fix",
         "text": "트리·순간 개수 한도를 사실상 없앴어요.",
         "source": "team",
-        "issue": "#1960·#1964"
+        "issue": "#1960·#1964",
+        "textEn": "Practically removed the limits on the number of trees and moments."
       },
       {
         "kind": "fix",
         "text": "흐린 글자와 너무 작은 글자, 휴대폰에서 잘리던 곳을 고쳤어요.",
         "source": "team",
-        "issue": "#1939·#1983·#1989·#1993"
+        "issue": "#1939·#1983·#1989·#1993",
+        "textEn": "Fixed faint and overly small text and places that were clipped on phones."
       },
       {
         "kind": "fix",
         "text": "순간을 담거나 고치는 중에 쓰던 내용을 잠시 보관해요.",
         "source": "team",
-        "issue": "#1852·#1854"
+        "issue": "#1852·#1854",
+        "textEn": "Your draft is kept briefly while you are adding or editing a moment."
       },
       {
         "kind": "fix",
         "text": "새 판이 올라오는 순간에도 쓰던 내용을 기기에 담아 되살려요.",
         "source": "team",
-        "issue": "#2030"
+        "issue": "#2030",
+        "textEn": "Your draft is saved on the device and restored even when a new version is deployed."
       },
       {
         "kind": "fix",
         "text": "탈퇴가 중간에 멈춰도 다시 열어 이어서 끝낼 수 있어요.",
         "source": "team",
-        "issue": "#1915·#1976·#2026"
+        "issue": "#1915·#1976·#2026",
+        "textEn": "If account deletion stops halfway, you can reopen it and finish later."
       },
       {
         "kind": "fix",
         "text": "영상 제목에서 가수를 더 정확히 추천해요.",
         "source": "team",
-        "issue": "#2133·#2139·#2182·#2184·#2170"
+        "issue": "#2133·#2139·#2182·#2184·#2170",
+        "textEn": "More accurate artist suggestions from video titles."
       }
     ]
   },
@@ -445,49 +514,57 @@
         "kind": "new",
         "text": "서재·책·보드·지도·트리 화면이 둘레의 판을 벗고 머리줄 아래를 넓게 채워요.",
         "source": "team",
-        "issue": "#1365·#1688·#1703·#1708·#1714·#1721·#1731"
+        "issue": "#1365·#1688·#1703·#1708·#1714·#1721·#1731",
+        "textEn": "Shelf, book, board, map and tree screens drop the surrounding frame and fill the space below the header."
       },
       {
         "kind": "new",
         "text": "공개된 트리를 서재와 보드로 둘러볼 수 있어요.",
         "source": "team",
-        "issue": "#1443·#1710·#1725·#1727·#1730·#1734"
+        "issue": "#1443·#1710·#1725·#1727·#1730·#1734",
+        "textEn": "You can now browse public trees as a shelf and in board view."
       },
       {
         "kind": "fix",
         "text": "댓글 목록과 내 소식이 새 반응과 새 소식을 바로 보여 줘요.",
         "source": "team",
-        "issue": "#1736"
+        "issue": "#1736",
+        "textEn": "Comment lists and My news now show new reactions and news right away."
       },
       {
         "kind": "fix",
         "text": "공개 트리의 댓글·반응·내 소식은 권한 확인을 더 꼼꼼히 거쳐요.",
         "source": "team",
-        "issue": "#1742"
+        "issue": "#1742",
+        "textEn": "Comments, reactions and My news on public trees go through more thorough permission checks."
       },
       {
         "kind": "fix",
         "text": "설정: 로그인 상태에 따라 화면 설정이 어디에 저장되는지 안내 문구로 알려 줘요.",
         "source": "team",
-        "issue": "#1741"
+        "issue": "#1741",
+        "textEn": "Settings: explains where screen settings are saved based on your login state."
       },
       {
         "kind": "fix",
         "text": "책: 영상을 터치하거나 확대·돋보기로 볼 때 소리가 겹쳐 재생되지 않아요.",
         "source": "team",
-        "issue": "#1728"
+        "issue": "#1728",
+        "textEn": "Book: audio no longer overlaps when touching a video or viewing it enlarged or with the magnifier."
       },
       {
         "kind": "fix",
         "text": "책: 휴대폰에서 손가락으로 넘길 때 시작 위치를 정확히 잡아요.",
         "source": "team",
-        "issue": "#1715"
+        "issue": "#1715",
+        "textEn": "Book: page swipes on phones now catch the start position accurately."
       },
       {
         "kind": "fix",
         "text": "책·지도: 창을 닫으면 열기 전 자리로 초점이 돌아오고, 보던 기록도 남아요.",
         "source": "team",
-        "issue": "#1712·#1717·#1723·#1724·#1733"
+        "issue": "#1712·#1717·#1723·#1724·#1733",
+        "textEn": "Book and map: closing a window returns focus to where it was before opening, and your viewing position is kept."
       }
     ]
   },
@@ -499,49 +576,57 @@
         "kind": "new",
         "text": "둘러보기: 짧은 순간을 위아래로 넘기며 마음·댓글을 남기고, 새 반응은 '내 소식'에서 확인해요.",
         "source": "team",
-        "issue": "#1025·#1098"
+        "issue": "#1025·#1098",
+        "textEn": "Explore: flip through short moments up and down to leave hearts and comments, and check new reactions in My news."
       },
       {
         "kind": "new",
         "text": "첫 화면·트리: 첫 화면에서 메모와 이어진 순간을 자세히 보고, 트리에서는 가지를 따라 순간을 살펴볼 수 있어요.",
         "source": "team",
-        "issue": "#777·#1449"
+        "issue": "#777·#1449",
+        "textEn": "Home and tree: view notes and connected moments in detail on the home screen, and follow branches on the tree to explore moments."
       },
       {
         "kind": "new",
         "text": "서재: 선반·회전 보기로 책을 고르고, 미리보기나 바로 펼치기를 선택할 수 있어요.",
         "source": "team",
-        "issue": "#1093·#1366·#1631"
+        "issue": "#1093·#1366·#1631",
+        "textEn": "Shelf: choose books in shelf or spin view, then preview them or open them right away."
       },
       {
         "kind": "new",
         "text": "순간 정리: 카드로 순간을 골라 다른 트리로 옮기거나 여러 트리에 복사하고, 잘못했으면 되돌릴 수 있어요.",
         "source": "team",
-        "issue": "#1439·#1440"
+        "issue": "#1439·#1440",
+        "textEn": "Moment tidy: pick moments as cards to move them to another tree or copy them to several trees, and undo if you make a mistake."
       },
       {
         "kind": "new",
         "text": "공유: 트리 관리에서 '공유 링크'를 바로 열고, '더 보기'로 지난 주소를 찾아 취소할 수 있어요.",
         "source": "user",
-        "issue": "#1671·#1674"
+        "issue": "#1671·#1674",
+        "textEn": "Sharing: open the Share link directly from tree management, or find and revoke past links under More."
       },
       {
         "kind": "fix",
         "text": "지도: 순간이 많아도 점이 겹치지 않게 놓이고, 긴 제목도 화면에 맞춰 보여요.",
         "source": "team",
-        "issue": "#1574·#1640"
+        "issue": "#1574·#1640",
+        "textEn": "Map: dots stay apart even with many moments, and long titles fit the screen."
       },
       {
         "kind": "fix",
         "text": "설정: 고른 테마가 다른 기기에도 이어지고, 다른 창을 열어 둔 채 저장해도 새로 고른 설정이 지워지지 않아요.",
         "source": "team",
-        "issue": "#1558·#1644"
+        "issue": "#1558·#1644",
+        "textEn": "Settings: your chosen theme carries over to other devices, and newly chosen settings are not erased when another window is open while saving."
       },
       {
         "kind": "fix",
         "text": "저장이 잠시 몰리면 기다렸다가 다시 저장하고, 그동안 고친 내용은 이 기기에 보관해요. 저장과 공유도 더 안전해졌어요.",
         "source": "team",
-        "issue": "#1652·#1663"
+        "issue": "#1652·#1663",
+        "textEn": "When saves pile up, the app waits and tries again, keeping your edits on this device in the meantime. Saving and sharing are safer too."
       }
     ]
   },
@@ -553,49 +638,57 @@
         "kind": "new",
         "text": "지도: 넓은 화면에서도 아래 단추 줄(첫 순간 보기·−·＋·묶음·전체 보기)로 바로 움직여요. 색 설명은 묶음이 두 개 이상일 때만 보여요.",
         "source": "team",
-        "issue": "#1011"
+        "issue": "#1011",
+        "textEn": "Map: move quickly with the bottom button row (First moment, −, +, Clusters, Fit all) on large screens too. The color legend appears only when there are two or more clusters."
       },
       {
         "kind": "fix",
         "text": "책·지도: 순간을 고치거나 잇거나 지워도 화면이 처음으로 돌아가지 않고, 보던 쪽·고른 순간이 그대로 있어요.",
         "source": "team",
-        "issue": "#1008·#1013"
+        "issue": "#1008·#1013",
+        "textEn": "Book and map: editing, linking or deleting a moment no longer sends the screen back to the start; the page you were reading and the selected moment stay put."
       },
       {
         "kind": "fix",
         "text": "책: '두 순간을 잇는 한마디'를 저장하면 바로 그 자리에 보여요.",
         "source": "team",
-        "issue": "#1008"
+        "issue": "#1008",
+        "textEn": "Book: saving a 'note connecting two moments' shows it in place right away."
       },
       {
         "kind": "new",
         "text": "첫 화면: 뒤에 떠다니는 예시 카드를 누르면 예시 기록을 감상할 수 있어요. 안내 줄도 알아보기 쉽게 고쳤어요.",
         "source": "ai_tester",
-        "issue": "#1014"
+        "issue": "#1014",
+        "textEn": "Home: tap a floating example card in the background to browse example records. The guide lines are easier to read too."
       },
       {
         "kind": "fix",
         "text": "첫 화면: 휴대폰에서 아래 링크 네 개(새 소식·의견 보내기·개인정보 처리방침·이용약관)가 + 단추에 가리지 않아요.",
         "source": "ai_tester",
-        "issue": "#1014"
+        "issue": "#1014",
+        "textEn": "Home: on phones, the four bottom links (What's new, Send feedback, Privacy Policy, Terms) are no longer covered by the + button."
       },
       {
         "kind": "fix",
         "text": "첫 화면: 큰 화면에서 떠다니는 카드가 아래 링크와 새 소식 알림을 덮지 않아요.",
         "source": "ai_tester",
-        "issue": "#1020"
+        "issue": "#1020",
+        "textEn": "Home: on large screens, floating cards no longer cover the bottom links or the What's new notice."
       },
       {
         "kind": "fix",
         "text": "쓰던 창을 닫을 때 묻는 확인 창이 러브트리 화면 안에서 같은 모양으로 떠요. 기본 선택은 '아니요'라 실수로 지워지지 않아요.",
         "source": "team",
-        "issue": "#1006"
+        "issue": "#1006",
+        "textEn": "Closing a window with unsaved changes now shows the same in-app confirmation dialog. The default choice is No, so nothing is lost by accident."
       },
       {
         "kind": "fix",
         "text": "설정에서 '움직임'을 끄면 첫 화면 카드도 바로 멈춰요.",
         "source": "team",
-        "issue": "#1009"
+        "issue": "#1009",
+        "textEn": "Turning off Motion in Settings now stops home screen cards right away."
       }
     ]
   },
@@ -607,67 +700,78 @@
         "kind": "new",
         "text": "지도에서 순간이 작은 사진으로 보이고, 보기 이름이 '이어진 길·묶음·시간 순'으로 바뀌었어요",
         "source": "team",
-        "issue": "#990"
+        "issue": "#990",
+        "textEn": "On the map, moments now appear as small photos, and view names are now Path, Cluster and Time."
       },
       {
         "kind": "new",
         "text": "지도에서 순간을 누르면 보드처럼 옆에 자세히 보기가 열려요",
         "source": "team",
-        "issue": "#999"
+        "issue": "#999",
+        "textEn": "Tap a moment on the map to open details beside it, just like the board."
       },
       {
         "kind": "new",
         "text": "지도 위 단추가 한 줄로 정리되고, 순간이 적으면 가운데에 모아 보여요",
         "source": "team",
-        "issue": "#960"
+        "issue": "#960",
+        "textEn": "Map buttons are now arranged in one row, and when there are few moments they gather in the center."
       },
       {
         "kind": "fix",
         "text": "트리 표지와 이름을 바꾸면 서재에 바로 반영돼요",
         "source": "team",
-        "issue": "#997"
+        "issue": "#997",
+        "textEn": "Changing a tree's cover or name now updates the shelf right away."
       },
       {
         "kind": "fix",
         "text": "보드 카드에서 사진 불러오기가 다시 잘 돼요",
         "source": "team",
-        "issue": "#985"
+        "issue": "#985",
+        "textEn": "Image loading on board cards works well again."
       },
       {
         "kind": "fix",
         "text": "보드 카드가 잘리거나 다른 단추에 가려지던 곳을 고쳤어요",
         "source": "team",
-        "issue": "#973·#989"
+        "issue": "#973·#989",
+        "textEn": "Fixed places where board cards were clipped or covered by other buttons."
       },
       {
         "kind": "fix",
         "text": "서재·둘러보기·공유·설정 화면의 어긋난 곳을 다듬었어요",
         "source": "team",
-        "issue": "#979·#993"
+        "issue": "#979·#993",
+        "textEn": "Tidied up misaligned spots on shelf, Explore, share and Settings screens."
       },
       {
         "kind": "fix",
         "text": "화면을 빠르게 넘길 때 가끔 빈 화면만 남던 문제를 고쳤어요",
         "source": "team",
-        "issue": "#998"
+        "issue": "#998",
+        "textEn": "Fixed an issue where fast screen changes occasionally left a blank screen."
       },
       {
         "kind": "fix",
         "text": "첫 화면의 사진 카드가 가운데 글과 단추를 가리지 않아요",
         "source": "team",
-        "issue": "#949"
+        "issue": "#949",
+        "textEn": "Photo cards on the home screen no longer cover the central text and buttons."
       },
       {
         "kind": "fix",
         "text": "기록 하나가 어긋나 있어도 나머지 트리는 그대로 열려요",
         "source": "team",
-        "issue": "#986"
+        "issue": "#986",
+        "textEn": "Even if one record is out of place, the rest of your trees still open."
       },
       {
         "kind": "fix",
         "text": "정리 창을 닫을 때 확인 창이 앱 안에서 떠요",
         "source": "team",
-        "issue": "#992"
+        "issue": "#992",
+        "textEn": "Closing the tidy window now shows its confirmation dialog inside the app."
       }
     ]
   },
@@ -679,37 +783,43 @@
         "kind": "fix",
         "text": "계정 메뉴의 항목 줄마다 보이던 흰 띠를 없앴어요",
         "source": "team",
-        "issue": "#931"
+        "issue": "#931",
+        "textEn": "Removed the white bar that appeared on each account menu row."
       },
       {
         "kind": "fix",
         "text": "창을 닫지 않고 다른 창이나 화면으로 넘어가도 이제 창이 겹치지 않아요",
         "source": "team",
-        "issue": "#933"
+        "issue": "#933",
+        "textEn": "Switching to another window or screen without closing the current one no longer stacks windows."
       },
       {
         "kind": "new",
         "text": "둘러보기·공유한 책에서 이번 주 인기 무대를 보고 바로 담을 수 있어요",
         "source": "team",
-        "issue": "#792"
+        "issue": "#792",
+        "textEn": "Watch this week's popular stages from Explore and shared books, and save them straight away."
       },
       {
         "kind": "new",
         "text": "둘러보기에 '그룹 찾기'가 생겼어요 — 검색 칸에 그룹 이름을 치면 바로 골라 볼 수 있어요",
         "source": "team",
-        "issue": "#784"
+        "issue": "#784",
+        "textEn": "Explore now has Find groups — type a group name into the search field and pick it right away."
       },
       {
         "kind": "fix",
         "text": "순간을 담을 때 링크를 열 수 없으면 저장하기 전에 알려 드려요",
         "source": "team",
-        "issue": "#934"
+        "issue": "#934",
+        "textEn": "When saving a moment, you are told before saving if the link cannot be opened."
       },
       {
         "kind": "fix",
         "text": "보드 판이 화면 밖으로 밀려나지 않고, 지도 그래프 범례에 빈 줄이 남지 않아요",
         "source": "team",
-        "issue": "#932"
+        "issue": "#932",
+        "textEn": "The board no longer slides off screen, and the map graph legend no longer leaves empty lines."
       }
     ]
   },
@@ -721,187 +831,217 @@
         "kind": "fix",
         "text": "둘러보기 가수 칩에 채널 이름이 그룹으로 나오지 않아요 — 가수 꼬리표만 칩에 올라와요",
         "source": "team",
-        "issue": "#935"
+        "issue": "#935",
+        "textEn": "Channel names no longer appear as groups in Explore artist chips — only artist tags appear in the chips."
       },
       {
         "kind": "fix",
         "text": "AI 명예회원 배지가 같은 계정에서는 항상 같게 보여요",
         "source": "team",
-        "issue": "#936"
+        "issue": "#936",
+        "textEn": "The AI honorary member badge now looks the same for the same account."
       },
       {
         "kind": "fix",
         "text": "서재 책은 늘 왼쪽부터 책장에 나란히 놓여요 — 한 줄에 다 안 들어가면 첫 책은 왼쪽 그대로 두고 화살표로 한 칸씩 넘겨요",
         "source": "team",
-        "issue": "#938"
+        "issue": "#938",
+        "textEn": "Shelf books are always placed side by side from the left — when a row is full, the first book stays on the left and the arrows move one slot at a time."
       },
       {
         "kind": "new",
         "text": "둘러보기의 가수 칩이 한 줄로 정리됐어요 — 내가 기록에 담은 그룹이 먼저 보여요",
         "source": "team",
-        "issue": "#914"
+        "issue": "#914",
+        "textEn": "Explore artist chips are now arranged in one row — groups you have recorded appear first."
       },
       {
         "kind": "fix",
         "text": "가입하고 7일이 지나면 담기(투표)를 할 수 있어요 — 이 안내를 담기 단추 바로 아래에 보여 줘요",
         "source": "team",
-        "issue": "#912"
+        "issue": "#912",
+        "textEn": "You can vote (save) after 7 days from sign-up — this notice appears right below the save button."
       },
       {
         "kind": "fix",
         "text": "책에서 '+ 두 순간을 잇는 한마디' 단추가 순간 제목을 가리지 않아요",
         "source": "team",
-        "issue": "#916"
+        "issue": "#916",
+        "textEn": "In the book, the '+ note connecting two moments' button no longer covers moment titles."
       },
       {
         "kind": "fix",
         "text": "자동 저장이 잘 되면 알림 없이 조용히 저장해요. 문제가 있을 때만 알려 드려요.",
         "source": "team",
-        "issue": "#905"
+        "issue": "#905",
+        "textEn": "Successful autosaves are silent, with no notice. You are told only when something goes wrong."
       },
       {
         "kind": "fix",
         "text": "의견·사용 일지·신고를 살피는 안내 화면을 탭 몇 개로 깔끔하게 나눴어요",
         "source": "ai_tester",
-        "issue": "#888"
+        "issue": "#888",
+        "textEn": "The admin guide screens for feedback, usage journals and reports are now neatly divided into a few tabs."
       },
       {
         "kind": "new",
         "text": "넓은 화면에서 서재가 화면 폭을 더 써요 — 책이 다 들어가면 왼쪽부터 차례로 늘어서고, 이어 보기·검색 줄과 책장이 한 덩이로 가운데에 놓여요",
         "source": "ai_tester",
-        "issue": "#889"
+        "issue": "#889",
+        "textEn": "On wide screens, the shelf uses more of the width — when all books fit, they line up from the left, with the continue/search row and shelf grouped in the center."
       },
       {
         "kind": "new",
         "text": "둘러보기가 사진 중심으로 새로워졌어요",
         "source": "user",
-        "issue": "#784"
+        "issue": "#784",
+        "textEn": "Explore has been renewed with a photo-focused layout."
       },
       {
         "kind": "fix",
         "text": "보드 상세에서 크게 보기·YouTube 열기 단추가 두 번씩 보이지 않아요",
         "source": "ai_tester",
-        "issue": "#840"
+        "issue": "#840",
+        "textEn": "The Watch larger and Open on YouTube buttons no longer appear twice in board details."
       },
       {
         "kind": "fix",
         "text": "순간 추가·내 의견 같은 큰 창이 열려 있는 동안 '첫 트리를 만들었어요' 안내가 창을 가리지 않아요",
         "source": "ai_tester",
         "tester": "레인",
-        "issue": "#845"
+        "issue": "#845",
+        "textEn": "While a large window such as Add a moment or My feedback is open, the 'First tree created' notice no longer covers it."
       },
       {
         "kind": "new",
         "text": "창이 열려 있을 때는 뒤로가기가 창을 닫는 일을 해요",
         "source": "ai_tester",
         "tester": "레인",
-        "issue": "#845"
+        "issue": "#845",
+        "textEn": "When a window is open, Back closes the window."
       },
       {
         "kind": "new",
         "text": "같은 영상을 다시 담을 때는 막지 않고, 담기 전에 한 번 알려 줘요",
         "source": "ai_tester",
         "tester": "레인",
-        "issue": "#876"
+        "issue": "#876",
+        "textEn": "Saving the same video again is allowed, with a heads-up once before saving."
       },
       {
         "kind": "fix",
         "text": "밤 테마에서 보드와 지도도 어둡게 보여요.",
         "source": "ai_tester",
-        "issue": "#856"
+        "issue": "#856",
+        "textEn": "The board and map now look dark in night theme too."
       },
       {
         "kind": "fix",
         "text": "지도 그래프에서 아직 묶음에 안 든 순간이 날짜·제목으로 깔끔하게 보여요",
         "source": "user",
-        "issue": "#842"
+        "issue": "#842",
+        "textEn": "On the graph map, moments not yet in a cluster are shown cleanly by date and title."
       },
       {
         "kind": "fix",
         "text": "의견을 보낸 직후 내 의견 목록에 내 의견이 바로 보여요",
         "source": "user",
-        "issue": "#846"
+        "issue": "#846",
+        "textEn": "Right after sending feedback, your feedback appears immediately in My feedback."
       },
       {
         "kind": "fix",
         "text": "지도·그래프 화면이 아래 새 소식·의견 링크와 겹치지 않게 여유를 두었어요",
         "source": "ai_tester",
-        "issue": "#850"
+        "issue": "#850",
+        "textEn": "Map and graph screens leave room so they do not overlap the bottom What's new and Feedback links."
       },
       {
         "kind": "fix",
         "text": "순간을 담은 직후 창이 닫혀도 꼬리표가 저장에서 사라지지 않아요",
         "source": "user",
-        "issue": "#844"
+        "issue": "#844",
+        "textEn": "Right after saving a moment, tags no longer disappear from the saved state when the window closes."
       },
       {
         "kind": "fix",
         "text": "첫 화면 숫자판에는 내 기록의 숫자만 보이고, 예시로 둔 숫자는 예시라고 구분돼요",
         "source": "user",
-        "issue": "#860"
+        "issue": "#860",
+        "textEn": "The home counter shows only numbers from your own records, and example numbers are clearly marked as examples."
       },
       {
         "kind": "fix",
         "text": "트리 이름을 바꾸면 서재 표지와 책 제목이 새로고침 없이 바로 바뀌어요",
         "source": "team",
-        "issue": "#862"
+        "issue": "#862",
+        "textEn": "Renaming a tree immediately updates its shelf cover and book title without refreshing."
       },
       {
         "kind": "fix",
         "text": "지도 그래프가 여유 있게 정리됐어요 — 묶음이 없으면 발자취가 화면 가운데에서 안내하고 글자가 겹치지 않아요",
         "source": "ai_tester",
-        "issue": "#864"
+        "issue": "#864",
+        "textEn": "The graph map is tidier — when there are no clusters, the footprint guides you from the center and text no longer overlaps."
       },
       {
         "kind": "fix",
         "text": "계정 메뉴에서 긴 이메일도 한 줄로 보여요",
-        "source": "ai_tester"
+        "source": "ai_tester",
+        "textEn": "Even long email addresses appear on one line in the account menu."
       },
       {
         "kind": "new",
         "text": "꼬리표를 빼면 바로 되돌릴 수 있고, 담은 뒤 다듬기 안내가 잘 보여요",
         "source": "user",
-        "issue": "#37"
+        "issue": "#37",
+        "textEn": "Removing a tag can be undone right away, and the Edit now hint is clearly visible after saving."
       },
       {
         "kind": "new",
         "text": "보드에서 순간을 누르면 상세 판이 열리고 카드가 판을 비켜나요",
         "source": "ai_tester",
         "tester": "레인",
-        "issue": "#891"
+        "issue": "#891",
+        "textEn": "Tapping a moment on the board opens the details panel and cards make room for it."
       },
       {
         "kind": "new",
         "text": "보드 상세의 수정·지도·옮기기는 ⋯ 더 보기에 모았어요",
         "source": "ai_tester",
         "tester": "레인",
-        "issue": "#891"
+        "issue": "#891",
+        "textEn": "Edit, Map and Move in board details are now grouped under ⋯ More."
       },
       {
         "kind": "new",
         "text": "보드·지도에서 배경(테마 따라가기·종이·밤)을 바로 골라요",
         "source": "ai_tester",
         "tester": "레인",
-        "issue": "#891"
+        "issue": "#891",
+        "textEn": "Choose the board and map background (Follow theme, Paper, Night) directly."
       },
       {
         "kind": "new",
         "text": "내 배치에서 카드를 끌면 다른 카드가 실시간으로 비켜 줘요",
         "source": "ai_tester",
         "tester": "레인",
-        "issue": "#894"
+        "issue": "#894",
+        "textEn": "In My layout, dragging a card makes other cards move aside in real time."
       },
       {
         "kind": "fix",
         "text": "보드에서 '기억 보드' 제목이 첫 카드에 겹쳐 보이던 것을 바로잡고, 낮 테마의 '배경' 단추 글자를 또렷하게 고쳤어요. 보드 도구 줄의 '+ 순간 추가'는 치우고 머리줄 한 벌만 둬요",
         "source": "team",
-        "issue": "#891"
+        "issue": "#891",
+        "textEn": "Fixed the 'Memory board' title overlapping the first card on the board, and made the Background button text clearer in light theme. Removed the duplicate '+ Add moment' from the board toolbar, keeping only the header one."
       },
       {
         "kind": "new",
         "text": "맨 위 메뉴가 깔끔해졌어요 — 서재·책·보드·지도가 글자 링크가 되고 지금 보는 화면만 밑줄로 보여 줘요. 트리 고르기 단추는 이름 길이에 맞춰지고, 목록에서 지금 트리만 ✓로 표시해요",
         "source": "team",
-        "issue": "#939"
+        "issue": "#939",
+        "textEn": "The top menu is cleaner — Shelf, Book, Board and Map are text links, with only the current screen underlined. The tree picker button fits the name length, and only the current tree is marked ✓ in the list."
       }
     ]
   },
@@ -913,37 +1053,43 @@
         "kind": "new",
         "text": "서재에서 바로 새 트리를 만들고 고칠 수 있어요",
         "source": "user",
-        "issue": "#810"
+        "issue": "#810",
+        "textEn": "Create and edit a new tree right from the shelf"
       },
       {
         "kind": "fix",
         "text": "내 트리를 누구나 비공개로 둘 수 있어요",
         "source": "ai_tester",
-        "issue": "#830"
+        "issue": "#830",
+        "textEn": "You can keep any of your trees private"
       },
       {
         "kind": "new",
         "text": "영상을 보다가 바로 그 순간을 담을 수 있어요",
         "source": "team",
-        "issue": "#792"
+        "issue": "#792",
+        "textEn": "Save the moment right while watching a video"
       },
       {
         "kind": "new",
         "text": "트리의 순간들을 이어서 볼 수 있어요",
         "source": "team",
-        "issue": "#792"
+        "issue": "#792",
+        "textEn": "Continue through the moments of a tree in sequence"
       },
       {
         "kind": "fix",
         "text": "첫 화면의 모아둔 순간 숫자를 누르면 바로 정리할 수 있어요",
-        "source": "ai_tester"
+        "source": "ai_tester",
+        "textEn": "Tap the Collected moments number on the home screen to tidy them right away"
       },
       {
         "kind": "new",
         "text": "서재 화면이 정리됐어요: 맨 앞에 '서재' 탭이 생기고, 책등 줄이 없어지고, 책 아래에 '어제 추가'처럼 언제 담았는지 보여요",
         "source": "ai_tester",
         "tester": "레인",
-        "issue": "#839"
+        "issue": "#839",
+        "textEn": "The shelf screen is tidier: a Shelf tab comes first, the book-spine row is gone, and each book shows when it was added, such as 'Added yesterday'"
       }
     ]
   },
@@ -955,24 +1101,28 @@
         "kind": "fix",
         "text": "책 카드에 날짜와 감정이 한 줄로 보이고, 두 순간 사이에 한마디를 남길 수 있어요",
         "source": "user",
-        "issue": "#800"
+        "issue": "#800",
+        "textEn": "Book cards show the date and emotion on one line, and you can leave a short note between two moments"
       },
       {
         "kind": "fix",
         "text": "순간 추가 칸과 순간 상세에 기억할 구간이 또렷이 보여요",
         "source": "team",
-        "issue": "#815"
+        "issue": "#815",
+        "textEn": "The remembered range is clearly visible in the add-moment field and moment details"
       },
       {
         "kind": "fix",
         "text": "사진이 적어도 첫 화면 인사말이 내 화면에 맞게 나와요",
         "source": "ai_tester",
-        "issue": "#780"
+        "issue": "#780",
+        "textEn": "Even with fewer photos, the home greeting fits your screen"
       },
       {
         "kind": "new",
         "text": "트리가 없어도 서재·책·보드·지도 메뉴가 보여요",
-        "source": "team"
+        "source": "team",
+        "textEn": "The Shelf, Book, Board and Map menus are visible even when you have no trees"
       }
     ]
   },
@@ -984,13 +1134,15 @@
         "kind": "fix",
         "text": "정원 테마에서 책 화면 글자와 단추가 잘 보여요",
         "source": "user",
-        "issue": "#802"
+        "issue": "#802",
+        "textEn": "Text and buttons on book screens are easier to read in garden theme"
       },
       {
         "kind": "new",
         "text": "순간에 기억할 구간을 정할 수 있어요",
         "source": "team",
-        "issue": "#792"
+        "issue": "#792",
+        "textEn": "Set a remembered range for a moment"
       }
     ]
   },
@@ -1001,43 +1153,51 @@
       {
         "kind": "new",
         "text": "첫 화면이 바뀌었어요. '+ 순간 추가'가 글귀 바로 아래로 오고, 아래 단추 셋(순간 목록·둘러보기·서재)마다 숫자가 보여요",
-        "source": "team"
+        "source": "team",
+        "textEn": "The home screen has changed. '+ Add moment' sits right under the tagline, and each of the three bottom buttons (Moments, Explore, Shelf) shows a count"
       },
       {
         "kind": "new",
         "text": "첫 화면 카드 위 이름을 누르면 보여 줄 순간을 골라요. 마지막에 담은 순간, 고정한 순간, 그날의 순간, 무작위, 특정 트리",
-        "source": "team"
+        "source": "team",
+        "textEn": "Tap the name on a home card to choose which moment to show: last saved, pinned, on this day, random, or a specific tree"
       },
       {
         "kind": "new",
         "text": "트리 목록 화면이 '서재'가 되었어요. 책 줄 끝의 '+ 새 트리'로 새 트리를 바로 만들어요",
-        "source": "team"
+        "source": "team",
+        "textEn": "The tree list screen is now Shelf. Create a new tree right away with '+ New tree' at the end of the book row"
       },
       {
         "kind": "fix",
         "text": "공유 판에서 둘러보기 소개를 켜고 끌 수 없던 문제를 고쳤어요. 순간이 3개가 되면 소개할지 묻는 창도 이제 떠요",
         "source": "ai_tester",
-        "tester": "하은"
+        "tester": "하은",
+        "textEn": "Fixed an issue where the Explore feature toggle could not be switched on the share panel. A prompt now appears when a tree reaches 3 moments"
       },
       {
         "kind": "fix",
         "text": "다른 트리를 골라도 열려 있던 책이 새 트리 내용으로 바로 바뀌어요",
-        "source": "ai_tester"
+        "source": "ai_tester",
+        "textEn": "Switching trees now updates the open book to the new tree's content right away"
       },
       {
         "kind": "fix",
         "text": "작은 화면에서 새 소식 알림이 순간 목록·버튼을 가리지 않게 정리했어요",
-        "source": "team"
+        "source": "team",
+        "textEn": "On small screens, the What's new notice no longer covers the moments list or buttons"
       },
       {
         "kind": "fix",
         "text": "휴대폰에서 작은 단추도 누르기 쉬워졌어요",
-        "source": "team"
+        "source": "team",
+        "textEn": "Small buttons on phones are easier to tap"
       },
       {
         "kind": "fix",
         "text": "꼬리표 직접 붙이기 예시를 실명 대신 '좋아하는 가수'처럼 알기 쉽게 바꾸고, 공유 판에는 어떤 내용이 공개되는지 짧게 적었어요",
-        "source": "ai_tester"
+        "source": "ai_tester",
+        "textEn": "Tag examples now use friendly hints like 'favorite artist' instead of real names, and the share panel briefly explains what becomes public"
       }
     ]
   },
@@ -1050,69 +1210,80 @@
         "text": "순간이 3개가 되면 둘러보기에 소개할지 먼저 물어봐요. 소개하지 않으면 링크를 받은 사람만 볼 수 있고, 공유 판에서 언제든 켜고 끌 수 있어요",
         "source": "ai_tester",
         "tester": "하은",
-        "issue": "#753"
+        "issue": "#753",
+        "textEn": "When a tree reaches 3 moments, you are asked first whether to feature it in Explore. If you decline, only people with the link can see it, and you can toggle this anytime on the share panel"
       },
       {
         "kind": "new",
         "text": "지도에서 '그래프'로도 볼 수 있어요. 같은 가수·노래·무대 꼬리표가 붙은 순간끼리 저절로 묶여요",
         "source": "team",
-        "issue": "#627"
+        "issue": "#627",
+        "textEn": "The map now has a Graph view. Moments with the same artist, song or stage tags group together automatically"
       },
       {
         "kind": "new",
         "text": "설정에서 쉬운 추가로 담을 트리를 정할 수 있어요. 지금 보고 있는 트리, 또는 늘 같은 트리",
         "source": "team",
-        "issue": "#755"
+        "issue": "#755",
+        "textEn": "Settings now let you choose where quick add saves: the tree you are viewing, or always the same tree"
       },
       {
         "kind": "new",
         "text": "가입할 때 만 14세 이상인지 확인해요",
         "source": "ai_tester",
-        "tester": "하은"
+        "tester": "하은",
+        "textEn": "Sign-up now confirms that you are 14 or older"
       },
       {
         "kind": "new",
         "text": "새 소식 창을 열면 맨 위에서 열려요 — 닫기 ×가 바로 보이고, 목록을 끝까지 내려도 '닫기' 단추가 그 자리에 있어요",
-        "source": "team"
+        "source": "team",
+        "textEn": "The What's new window now opens at the top — the close × is visible right away, and a Close button stays in place even when you scroll to the bottom"
       },
       {
         "kind": "fix",
         "text": "쉬운 추가로 여러 개를 이어 담은 뒤 꼬리표를 누르면 다른 순간에 붙거나 사라지던 문제를 고쳤어요",
         "source": "ai_tester",
         "tester": "하은",
-        "issue": "#742"
+        "issue": "#742",
+        "textEn": "Fixed an issue where tapping tags after saving several moments in a row attached them to another moment or made them disappear"
       },
       {
         "kind": "fix",
         "text": "꼬리표를 붙이면 트리의 첫 순간에 저장되거나, 순간을 고치면 직접 붙인 꼬리표가 지워지던 문제를 고쳤어요",
         "source": "team",
-        "issue": "#738"
+        "issue": "#738",
+        "textEn": "Fixed issues where adding tags saved to the first moment of a tree, or editing a moment erased tags you added manually"
       },
       {
         "kind": "fix",
         "text": "꼬리표 직접 붙이기가 쉬워졌어요. '예: ILLIT'처럼 예시를 보고 한 줄로 붙여요",
         "source": "team",
-        "issue": "#754"
+        "issue": "#754",
+        "textEn": "Adding tags manually is easier. Follow examples like 'e.g. ILLIT' and add them on one line"
       },
       {
         "kind": "fix",
         "text": "둘러보기 카드 날짜가 새벽에는 하루 전으로 보이던 것을 고쳤어요",
         "source": "ai_tester",
         "tester": "하은",
-        "issue": "#745"
+        "issue": "#745",
+        "textEn": "Fixed Explore card dates showing as the previous day around midnight"
       },
       {
         "kind": "fix",
         "text": "시상식 이름(#MMA2026 같은)을 가수 꼬리표로 제안하던 것을 고쳤어요",
         "source": "ai_tester",
         "tester": "하은",
-        "issue": "#751"
+        "issue": "#751",
+        "textEn": "Fixed award-show names such as #MMA2026 being suggested as artist tags"
       },
       {
         "kind": "fix",
         "text": "밤 테마에서 고르는 목록(트리 고르기 등)의 글자가 잘 안 보이던 것을 고쳤어요",
         "source": "team",
-        "issue": "#755"
+        "issue": "#755",
+        "textEn": "Fixed hard-to-read text in selection lists (like the tree picker) in night theme"
       }
     ]
   },
@@ -1124,87 +1295,100 @@
         "kind": "new",
         "text": "순간 목록에서 꼬리표를 눌러 그 꼬리표가 붙은 순간만 모아 볼 수 있어요",
         "source": "team",
-        "issue": "#627"
+        "issue": "#627",
+        "textEn": "Tap a tag in the moment list to see only moments with that tag"
       },
       {
         "kind": "new",
         "text": "순간이 3개가 되어 트리가 둘러보기에 공개될 때 안내가 떠요. 바로 비공개로 바꿀 수도 있어요",
         "source": "ai_tester",
         "tester": "보람",
-        "issue": "#718"
+        "issue": "#718",
+        "textEn": "When a tree reaches 3 moments and becomes public in Explore, a notice appears. You can make it private right away"
       },
       {
         "kind": "new",
         "text": "보낸 의견에 번호가 보여요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#705"
+        "issue": "#705",
+        "textEn": "Sent feedback now shows its number"
       },
       {
         "kind": "fix",
         "text": "책에서 잘린 제목을 누르면 전체 제목이 펼쳐져요. 날짜 글씨도 본문만큼 커졌어요",
         "source": "ai_tester",
         "tester": "보람",
-        "issue": "#719"
+        "issue": "#719",
+        "textEn": "Tap a truncated title in the book to expand the full title. Date text is as large as the body text too"
       },
       {
         "kind": "fix",
         "text": "책 위 칩 이름을 '이어진 순간'으로 알아보기 쉽게 바꿨어요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#719"
+        "issue": "#719",
+        "textEn": "Renamed the book's top chip to 'Connected moments' for clarity"
       },
       {
         "kind": "fix",
         "text": "영상 제목이 늦게 도착해도 '…에서 간직한 순간' 대신 실제 제목으로 바뀌어요",
         "source": "ai_tester",
         "tester": "보람",
-        "issue": "#707"
+        "issue": "#707",
+        "textEn": "Even when a video title arrives late, it replaces 'Moment kept on …' with the real title"
       },
       {
         "kind": "fix",
         "text": "직캠 영상의 채널 이름을 가수 꼬리표로 제안하지 않아요. 너무 긴 꼬리표 제안도 보이지 않아요",
         "source": "ai_tester",
         "tester": "보람",
-        "issue": "#711"
+        "issue": "#711",
+        "textEn": "Channel names in fancam videos are no longer suggested as artist tags, and overly long tag suggestions are hidden"
       },
       {
         "kind": "fix",
         "text": "휴대폰에서 보드 도구 줄이 겹치지 않아요. 판 모양 단추에 '판' 이름표를 붙였어요",
         "source": "ai_tester",
         "tester": "보람",
-        "issue": "#717"
+        "issue": "#717",
+        "textEn": "The board toolbar no longer overlaps on phones. The board shape button now has a 'Board' label"
       },
       {
         "kind": "fix",
         "text": "반응이 없는 공개 카드는 '반응 남기기' 단추 하나만 보여요. 둘러보기 카드 글씨도 커졌어요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#705"
+        "issue": "#705",
+        "textEn": "Public cards with no reactions show just one 'Leave a reaction' button. Explore card text is larger too"
       },
       {
         "kind": "fix",
         "text": "책 갈림길 안내 문구를 바로잡고 글씨를 키웠어요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#700"
+        "issue": "#700",
+        "textEn": "Fixed the book branch marker wording and made it larger"
       },
       {
         "kind": "fix",
         "text": "첫 화면 카드가 멀쩡한 영상인데도 '영상을 볼 수 없어요'로 바뀌던 것을 고쳤어요",
         "source": "team",
-        "issue": "#727"
+        "issue": "#727",
+        "textEn": "Fixed home cards sometimes turning into 'This video cannot be watched' even when the video was fine"
       },
       {
         "kind": "soon",
         "text": "검색 사이트(네이버·구글)에서 러브트리 찾기 — 서비스를 정식으로 열 때 등록해요",
         "source": "team",
-        "issue": "#541"
+        "issue": "#541",
+        "textEn": "Find LoveTree on search engines (Naver, Google) — register when the service officially launches"
       },
       {
         "kind": "soon",
         "text": "비밀번호 찾기·가입 확인 메일 — 로그인 화면에서 준비하고 있어요",
-        "source": "team"
+        "source": "team",
+        "textEn": "Password reset and sign-up confirmation emails — being prepared on the login screen"
       }
     ]
   },
@@ -1216,31 +1400,36 @@
         "kind": "new",
         "text": "내 의견에 남긴 덧붙임을 고치거나 지울 수 있어요",
         "source": "team",
-        "issue": "#678"
+        "issue": "#678",
+        "textEn": "Edit or delete follow-ups you added to your feedback"
       },
       {
         "kind": "new",
         "text": "순간을 담을 때 날짜 칸 이름이 '무대 날짜'로 바뀌었어요. 저절로 채워진 날짜는 확인하고 넣어요",
         "source": "team",
-        "issue": "#627"
+        "issue": "#627",
+        "textEn": "The date field is now called 'Stage date' when saving a moment. Check auto-filled dates before saving"
       },
       {
         "kind": "fix",
         "text": "책 카드에도 붙인 꼬리표가 보이고, 겹친 꼬리표도 함께 보여요",
         "source": "team",
-        "issue": "#627"
+        "issue": "#627",
+        "textEn": "Book cards now show attached tags too, including overlapping tags"
       },
       {
         "kind": "fix",
         "text": "책 제목 옆 '고치기' 손잡이가 다시 보여요",
         "source": "team",
-        "issue": "#676"
+        "issue": "#676",
+        "textEn": "The Edit handle next to book titles is visible again"
       },
       {
         "kind": "fix",
         "text": "연습용 트리가 둘러보기·다른 팬 보기 목록에 섞여 보이지 않아요",
         "source": "team",
-        "issue": "#678"
+        "issue": "#678",
+        "textEn": "Practice trees no longer appear in Explore or other fans' lists"
       }
     ]
   },
@@ -1252,248 +1441,288 @@
         "kind": "new",
         "text": "보드가 칸마다 차곡차곡 쌓여요. 긴 카드 아래가 비지 않아요",
         "source": "team",
-        "issue": "#619"
+        "issue": "#619",
+        "textEn": "The board now stacks cards neatly in columns. Long cards no longer leave empty space below"
       },
       {
         "kind": "new",
         "text": "보드에 카드를 다른 카드 사이에 끼워 넣어 순서를 바꿀 수 있어요",
         "source": "team",
-        "issue": "#619"
+        "issue": "#619",
+        "textEn": "Insert cards between other cards on the board to change their order"
       },
       {
         "kind": "new",
         "text": "순간 상세에서 다른 트리로 바로 옮길 수 있어요. 옮긴 뒤에는 되돌릴 수 있어요",
         "source": "team",
-        "issue": "#644"
+        "issue": "#644",
+        "textEn": "Move a moment directly to another tree from moment details. You can undo the move afterward"
       },
       {
         "kind": "fix",
         "text": "‘의견 보내기’ 창을 다듬었어요 — 함께 보낼 정보를 한 줄에 모으고, 보낸 뒤 안내를 분명하게 했어요",
         "source": "team",
-        "issue": "#631"
+        "issue": "#631",
+        "textEn": "Tidied up the Send feedback window — related info is grouped on one line, and the confirmation after sending is clearer"
       },
       {
         "kind": "fix",
         "text": "쉬운 추가로 담으면 지금 보고 있는 트리에 담겨요. 담기 창에서 트리를 바로 바꿀 수도 있어요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#638"
+        "issue": "#638",
+        "textEn": "Saving with quick add now saves to the tree you are currently viewing. You can also switch trees right in the save window"
       },
       {
         "kind": "fix",
         "text": "휴대폰 유튜브 주소(m.youtube.com·youtu.be·쇼츠·음악)를 붙여 넣어도 영상 제목이 제대로 담겨요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#638"
+        "issue": "#638",
+        "textEn": "Pasting mobile YouTube links (m.youtube.com, youtu.be, Shorts, Music) now saves the video title properly"
       },
       {
         "kind": "fix",
         "text": "지도에 잘못 보이던 날짜를 제대로 고쳤어요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#638"
+        "issue": "#638",
+        "textEn": "Fixed dates that appeared incorrectly on the map"
       },
       {
         "kind": "fix",
         "text": "책의 메모 장에 제목이 두 번 보이던 것을 고쳤어요. 작은 화면에서 글자나 알림 카드가 단추를 가리지 않아요",
         "source": "team",
-        "issue": "#658"
+        "issue": "#658",
+        "textEn": "Fixed titles appearing twice on the book's memo page. On small screens, text and notice cards no longer cover buttons"
       },
       {
         "kind": "fix",
         "text": "보드를 휴대폰으로 열면 지금 순간이 읽히는 크기로 크게 보이고, 순간을 누르면 크게 보기·시네마 단추를 바로 누를 수 있어요",
         "source": "team",
-        "issue": "#662"
+        "issue": "#662",
+        "textEn": "Opening the board on a phone shows the current moment large enough to read, and tapping a moment gives immediate access to Watch larger and Cinema buttons"
       },
       {
         "kind": "fix",
         "text": "휴대폰에서 지도 아래 조작 줄이 '새 소식 · 의견 보내기' 링크와 겹치지 않게 띄웠어요",
         "source": "ai_tester",
-        "issue": "#638"
+        "issue": "#638",
+        "textEn": "On phones, the map's bottom control row is raised so it no longer overlaps the What's new and Send feedback links"
       },
       {
         "kind": "fix",
         "text": "책의 날짜·'고치기' 글자를 키웠어요",
         "source": "ai_tester",
-        "issue": "#638"
+        "issue": "#638",
+        "textEn": "Made the book's date and Edit text larger"
       },
       {
         "kind": "fix",
         "text": "영상 그림을 인터넷에서 가져오지 못해도 책 장이 멈추지 않아요",
         "source": "ai_tester",
-        "issue": "#638"
+        "issue": "#638",
+        "textEn": "Book pages no longer stall when a video thumbnail cannot be fetched from the internet"
       },
       {
         "kind": "fix",
         "text": "순간을 자세히 적을 때 적은 제목이 그대로 저장돼요",
         "source": "ai_tester",
-        "issue": "#638"
+        "issue": "#638",
+        "textEn": "Titles entered while describing a moment in detail are now saved as written"
       },
       {
         "kind": "fix",
         "text": "새 소식에서 같은 출처 줄이 되풀이되지 않고, 알림 카드는 하루에 한 번만 떠요",
         "source": "ai_tester",
-        "issue": "#638"
+        "issue": "#638",
+        "textEn": "Source lines no longer repeat in What's new, and the notice card appears only once a day"
       },
       {
         "kind": "fix",
         "text": "내 의견 상태를 '받았어요 · 살펴보는 중 · 고쳤어요 · 답했어요'처럼 쉬운 말로 보여 줘요",
         "source": "ai_tester",
-        "issue": "#638"
+        "issue": "#638",
+        "textEn": "Your feedback status is now shown in plain words: Received, Under review, Fixed, Replied"
       },
       {
         "kind": "fix",
         "text": "새 소식의 '새로워진 것'·'고친 것' 제목이 한 버전에 한 번만 보이고, 휴대폰 지도 아래 조작 줄이 화면에서 잘리지 않아요",
         "source": "team",
-        "issue": "#638"
+        "issue": "#638",
+        "textEn": "The What's new and Fixed section headings now appear once per version, and the phone map's bottom controls are no longer clipped"
       },
       {
         "kind": "fix",
         "text": "책의 갈라짐 안내 띠가 아래 링크를 가리지 않게 띄웠어요. 작은 화면 책 머리글의 단추도 잘리지 않아요",
-        "source": "team"
+        "source": "team",
+        "textEn": "Raised the book's branch guide strip so it no longer covers bottom links. Buttons in small-screen book headers are no longer clipped"
       },
       {
         "kind": "fix",
         "text": "작은 화면 책에서 보라색 책 테두리가 아래 링크를 가리지 않게 띄웠어요. 갈라짐 안내 글자도 키웠어요",
-        "source": "team"
+        "source": "team",
+        "textEn": "On small-screen books, the purple book border is raised so it no longer covers bottom links. Branch guide text is larger too"
       },
       {
         "kind": "fix",
         "text": "보드 안내 말풍선이 정원에서 흰 글자가 흰 바탕에 묻히지 않게 읽히게 했고, 상세 판이 열려 있으면 안내를 띄우지 않게 했어요",
         "source": "team",
-        "issue": "#662"
+        "issue": "#662",
+        "textEn": "Board guide bubbles are readable in garden theme instead of white text on white, and guides are hidden while the details panel is open"
       },
       {
         "kind": "fix",
         "text": "공유한 책의 마지막 장에 낯설게 떠 있던 안내 상자를 치웠어요",
         "source": "ai_tester",
         "tester": "보람",
-        "issue": "#635"
+        "issue": "#635",
+        "textEn": "Removed the stray guide box on the last page of a shared book"
       },
       {
         "kind": "fix",
         "text": "'어떻게 쓰나요' 안내가 읽기 편해졌어요 — 여백·줄바꿈·단추 자리를 다듬었어요",
         "source": "ai_tester",
         "tester": "보람",
-        "issue": "#635"
+        "issue": "#635",
+        "textEn": "The How to use guide is easier to read — spacing, line breaks and button placement are tidied up"
       },
       {
         "kind": "fix",
         "text": "영상 칸이 빈 상자로 남지 않아요 — 썸네일을 먼저 보이고, 없으면 제목 카드로 보여요",
         "source": "ai_tester",
         "tester": "보람",
-        "issue": "#635"
+        "issue": "#635",
+        "textEn": "Video areas no longer stay as empty boxes — the thumbnail appears first, or a title card if there is none"
       },
       {
         "kind": "new",
         "text": "로그아웃 화면의 ≡ 메뉴 맨 위에 '내 러브트리 시작하기'를 두었어요",
         "source": "ai_tester",
         "tester": "보람",
-        "issue": "#635"
+        "issue": "#635",
+        "textEn": "Added 'Start my LoveTree' at the top of the ≡ menu on the logged-out screen"
       },
       {
         "kind": "fix",
         "text": "이어진 순간의 '0일' 표기를 '첫날·N일째'로 바꾸었어요",
         "source": "ai_tester",
         "tester": "보람",
-        "issue": "#635"
+        "issue": "#635",
+        "textEn": "Changed the '0 days' label for connected moments to 'Day 1' and 'Day N'"
       },
       {
         "kind": "fix",
         "text": "작은 화면에서 책 아래 링크 줄과 첫 화면 안내가 겹치지 않게 띄웠어요",
         "source": "ai_tester",
         "tester": "보람",
-        "issue": "#635"
+        "issue": "#635",
+        "textEn": "On small screens, the book's bottom link row and the home guide no longer overlap"
       },
       {
         "kind": "fix",
         "text": "책에서 영상을 재생한 채 전체 화면으로 바꿔도 재생이 끊기지 않아요",
         "source": "user",
-        "issue": "#642"
+        "issue": "#642",
+        "textEn": "Switching to full screen while a video plays in the book no longer interrupts playback"
       },
       {
         "kind": "new",
         "text": "계정 동그라미·메뉴에 새 소식 점을 함께 보이고, 마우스를 올리면 무슨 소식인지 알려줘요",
         "source": "user",
-        "issue": "#644"
+        "issue": "#644",
+        "textEn": "The account circle and menu now show a What's new dot, and hovering explains what is new"
       },
       {
         "kind": "new",
         "text": "다른 기기에서 기록이 바뀌었으면 쉬운 말로 알리고, 고친 것은 백업 뒤 최신 기록을 불러와요",
         "source": "user",
-        "issue": "#644"
+        "issue": "#644",
+        "textEn": "If records changed on another device, you are told in plain words; after backing up your edits, you can load the latest records"
       },
       {
         "kind": "fix",
         "text": "정원 테마에서 보드 트리 이름·알림·옮기기 창이 잘 읽히게 글자 색과 초점을 다듬었어요",
         "source": "user",
-        "issue": "#644"
+        "issue": "#644",
+        "textEn": "Improved text color and focus so board tree names, notices and the move window are readable in garden theme"
       },
       {
         "kind": "fix",
         "text": "알림 줄이 화면 아래 '새 소식 · 의견 보내기'와 ＋ 단추를 덮지 않게 그 위로 올렸어요",
         "source": "team",
-        "issue": "#666"
+        "issue": "#666",
+        "textEn": "Raised the notice bar above the bottom What's new and Send feedback links and + button so it no longer covers them"
       },
       {
         "kind": "fix",
         "text": "계정 메뉴의 '고급 기능 보기' 스위치를 누르기 쉽게 키우고, 켜짐·꺼짐이 한눈에 보이게 했어요",
         "source": "team",
-        "issue": "#666"
+        "issue": "#666",
+        "textEn": "The Show advanced features switch in the account menu is larger and easier to tap, and its on/off state is clear at a glance"
       },
       {
         "kind": "fix",
         "text": "사라진 영상을 비공개·볼 수 없음·없는 영상으로 나눠 알려요. 볼 수 없는 영상은 '유튜브에서 보기'로 안내해요",
         "source": "team",
-        "issue": "#666"
+        "issue": "#666",
+        "textEn": "Unavailable videos are now distinguished as private, unplayable or missing. Unplayable videos point to Watch on YouTube"
       },
       {
         "kind": "fix",
         "text": "계정 메뉴를 열면 '첫 트리를 만들었어요' 안내가 잠시 접혀 메뉴를 가리지 않아요. 메뉴를 닫으면 다시 보여요",
         "source": "team",
-        "issue": "#666"
+        "issue": "#666",
+        "textEn": "Opening the account menu briefly hides the 'First tree created' notice so it does not cover the menu. It reappears when the menu closes"
       },
       {
         "kind": "new",
         "text": "순간에 꼬리표를 붙여요 — 상세·담은 직후 안내에서 제안을 눌러 정하고, 트리 메뉴의 '꼬리표 정리'에서 이름을 바꾸거나 합쳐요",
         "source": "team",
-        "issue": "#627"
+        "issue": "#627",
+        "textEn": "Add tags to moments — tap suggestions in details or the post-save notice, and rename or merge them in Tag tidy from the tree menu"
       },
       {
         "kind": "fix",
         "text": "꼬리표에 '가수'를 더했어요 — 제목에서 가수는 영문으로 하나만 제안하고, 무대 꼬리표에는 날짜를 섞지 않아요",
         "source": "team",
-        "issue": "#627"
+        "issue": "#627",
+        "textEn": "Added Artist tags — titles suggest one artist in English only, and stage tags do not include dates"
       },
       {
         "kind": "fix",
         "text": "붙일 수 없는(24자를 넘는) 꼬리표 제안이 회색 글자로 남지 않고 목록에서 보이지 않게 했어요",
         "source": "ai_tester",
-        "tester": "윤제"
+        "tester": "윤제",
+        "textEn": "Tag suggestions that cannot be added (over 24 characters) no longer appear as faint text in the list"
       },
       {
         "kind": "fix",
         "text": "작은 화면에서 꼬리표 '종류 고르기'가 두 줄로 꺾이지 않게 이름을 칸 위로 얹었어요",
         "source": "ai_tester",
-        "tester": "윤제"
+        "tester": "윤제",
+        "textEn": "On small screens, the tag kind picker is placed above the field so its label no longer wraps to two lines"
       },
       {
         "kind": "fix",
         "text": "관계 지도의 '사용법'을 보기 바꾸기와 섞이지 않게 둥근 ? 단추로 옆에 떼었어요",
         "source": "ai_tester",
-        "tester": "윤제"
+        "tester": "윤제",
+        "textEn": "Separated Help on the relationship map into a round ? button beside the view switcher"
       },
       {
         "kind": "fix",
         "text": "책 아래 갈림길 안내 문구를 '…에서 갈라진 길'로 바로잡았어요",
         "source": "ai_tester",
-        "tester": "윤제"
+        "tester": "윤제",
+        "textEn": "Fixed the branch guide wording under the book to 'Branched from …'"
       },
       {
         "kind": "fix",
         "text": "사용 일지 날짜가 하루 밀려 보이던 것을 고쳤어요 — 새벽에 쓴 일지도 그날 날짜로 저장돼요",
         "source": "ai_tester",
-        "issue": "#671"
+        "issue": "#671",
+        "textEn": "Fixed journal dates appearing a day early — journals written after midnight now save with that day's date"
       }
     ]
   },
@@ -1505,122 +1734,142 @@
         "kind": "new",
         "text": "핀보드 — 모은 순간을 바둑판으로 한눈에 보고, 끌어서 자리를 바꿀 수 있어요",
         "source": "team",
-        "issue": "#582"
+        "issue": "#582",
+        "textEn": "Pinboard — see collected moments at a glance on a grid, and drag them to rearrange"
       },
       {
         "kind": "new",
         "text": "책에서 ▶ 재생이 바로 재생되고, 크게 보기도 바로 재생돼요",
         "source": "team",
-        "issue": "#584"
+        "issue": "#584",
+        "textEn": "▶ Play in the book now starts playback right away, and Watch larger plays immediately too"
       },
       {
         "kind": "new",
         "text": "책이 한 쪽에 스크롤 없이 한 장씩 보여요",
-        "source": "team"
+        "source": "team",
+        "textEn": "The book now shows one page at a time without scrolling"
       },
       {
         "kind": "new",
         "text": "책 1장 | 2장 묶음으로 바꿔 볼 수 있어요",
         "source": "team",
-        "issue": "#584"
+        "issue": "#584",
+        "textEn": "Switch the book between 1-page and 2-page layouts"
       },
       {
         "kind": "new",
         "text": "‘이어진 순간’을 한눈에 보여 줘요",
         "source": "team",
-        "issue": "#584"
+        "issue": "#584",
+        "textEn": "See Connected moments at a glance"
       },
       {
         "kind": "new",
         "text": "지도 — 많이 이어진 트리를 부채꼴로 펼쳐 보여 줘요",
         "source": "team",
-        "issue": "#601"
+        "issue": "#601",
+        "textEn": "Map — heavily connected trees fan out for easy viewing"
       },
       {
         "kind": "new",
         "text": "썸네일에 이름표가 붙었어요",
-        "source": "team"
+        "source": "team",
+        "textEn": "Thumbnails now have labels"
       },
       {
         "kind": "new",
         "text": "첫 화면 — 카드가 떠 있고 가운데 단추가 3개예요",
-        "source": "team"
+        "source": "team",
+        "textEn": "Home — floating cards and three central buttons"
       },
       {
         "kind": "new",
         "text": "공개가 기본이에요 — 순간 3개를 모으면 둘러보기에 소개돼요. 이름은 안 보여요",
-        "source": "team"
+        "source": "team",
+        "textEn": "Public is the default — collect 3 moments and your tree is featured in Explore. Your name stays hidden"
       },
       {
         "kind": "new",
         "text": "공유 미리보기 카드 — 다른 앱에 붙여 넣을 때 예쁜 카드로 보여요",
-        "source": "team"
+        "source": "team",
+        "textEn": "Share preview cards — links pasted into other apps show a nice card"
       },
       {
         "kind": "fix",
         "text": "새벽에 남긴 순간 날짜가 하루 전으로 찍히던 문제를 고쳤어요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#547"
+        "issue": "#547",
+        "textEn": "Fixed moments saved after midnight being dated the day before"
       },
       {
         "kind": "fix",
         "text": "‘오늘·어제’ 날짜 표기가 새벽 시간에도 맞게 고쳐졌어요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#547"
+        "issue": "#547",
+        "textEn": "Fixed Today and Yesterday date labels after midnight"
       },
       {
         "kind": "fix",
         "text": "작던 글씨를 화면 전체에서 키웠어요",
         "source": "ai_tester",
-        "tester": "윤제"
+        "tester": "윤제",
+        "textEn": "Made small text larger across the screen"
       },
       {
         "kind": "fix",
         "text": "안내 단추가 눌리지 않던 문제를 고쳤어요",
         "source": "ai_tester",
-        "tester": "윤제"
+        "tester": "윤제",
+        "textEn": "Fixed guide buttons not responding to taps"
       },
       {
         "kind": "fix",
         "text": "첫 트리 이름 바꾸기가 안 되던 문제를 고쳤어요",
         "source": "ai_tester",
-        "tester": "윤제"
+        "tester": "윤제",
+        "textEn": "Fixed first-tree renaming not working"
       },
       {
         "kind": "fix",
         "text": "크게 보기에서 재생이 안 되던 문제를 고쳤어요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#584"
+        "issue": "#584",
+        "textEn": "Fixed playback in Watch larger"
       },
       {
         "kind": "fix",
         "text": "‘이어진 순간’ 이름·설명이 바뀌었어요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#584"
+        "issue": "#584",
+        "textEn": "Updated the name and description of Connected moments"
       },
       {
         "kind": "fix",
         "text": "보드 말이 ‘보드·순간 추가’로 바뀌었어요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#582"
+        "issue": "#582",
+        "textEn": "Renamed board speech to Board and Add moment"
       },
       {
         "kind": "fix",
         "text": "보드에서도 순간 날짜를 바꿀 수 있어요",
         "source": "ai_tester",
         "tester": "윤제",
-        "issue": "#608"
+        "issue": "#608",
+        "textEn": "You can now change a moment's date from the board too"
       },
       {
         "kind": "fix",
         "text": "휴대폰(390)에서 새 소식 알림이 책의 ‘순간 목차’ 단추를 가리지 않게 했어요",
         "source": "team",
-        "issue": "#625"
+        "issue": "#625",
+        "textEn": "On phones (390), the What's new notice no longer covers the book's Moment list button"
       }
     ]
   },
@@ -1631,12 +1880,14 @@
       {
         "kind": "new",
         "text": "지도에서 새 순간이 앞 순간과 저절로 이어지고, 점마다 이름이 보여요",
-        "source": "team"
+        "source": "team",
+        "textEn": "On the map, a new moment connects to the previous one automatically, and each dot shows its name"
       },
       {
         "kind": "fix",
         "text": "핀보드에서 사진 위를 잡아도 카드가 끌려요. 좁은 화면에서 머리글이 겹치지 않아요",
-        "source": "team"
+        "source": "team",
+        "textEn": "Dragging from a photo on the pinboard now moves the card. Headers no longer overlap on narrow screens"
       }
     ]
   },
@@ -1647,22 +1898,26 @@
       {
         "kind": "new",
         "text": "보드가 핀보드로 바뀌었어요. 카드를 끌어 원하는 자리에 꽂고, 날짜순과 내 배치를 오갈 수 있어요",
-        "source": "team"
+        "source": "team",
+        "textEn": "The board became a pinboard. Drag cards to pin them where you like, and switch between Date order and My layout"
       },
       {
         "kind": "new",
         "text": "첫 트리를 만들면 바로 이름을 바꿀 수 있어요",
-        "source": "team"
+        "source": "team",
+        "textEn": "Rename your first tree right after creating it"
       },
       {
         "kind": "new",
         "text": "지도가 나무 부채꼴로 펼쳐지고, 점을 누르면 그 순간이 열려요",
-        "source": "team"
+        "source": "team",
+        "textEn": "The map fans out like a tree branch, and tapping a dot opens that moment"
       },
       {
         "kind": "fix",
         "text": "책에서 YouTube 영상이 더 잘 재생돼요. 첫 화면 카드를 끌 때 덜 버벅여요. 화면 글자 크기를 맞췄어요",
-        "source": "team"
+        "source": "team",
+        "textEn": "YouTube videos play better in the book. Dragging home cards is less choppy. Screen text sizes are aligned"
       }
     ]
   },
@@ -1673,17 +1928,20 @@
       {
         "kind": "new",
         "text": "러브트리 4.1이 처음 공개됐어요 — 검은 무대 위 금테 카드에 순간을 모아요",
-        "source": "team"
+        "source": "team",
+        "textEn": "LoveTree 4.1 launches — collect moments on gold-framed cards on a dark stage"
       },
       {
         "kind": "new",
         "text": "모은 순간을 책·보드·지도로 다시 볼 수 있어요",
-        "source": "team"
+        "source": "team",
+        "textEn": "Revisit your collected moments as a book, board and map"
       },
       {
         "kind": "new",
         "text": "순간 3개를 모은 트리는 둘러보기에 저절로 소개돼요 — 트리 이름은 보이지 않아요",
-        "source": "team"
+        "source": "team",
+        "textEn": "Trees with 3 moments are featured in Explore automatically — tree names stay hidden"
       }
     ]
   }

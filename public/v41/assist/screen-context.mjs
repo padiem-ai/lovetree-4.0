@@ -1,6 +1,18 @@
 // #2709 자유 질문에만 쓰는 자료 형식. 공개 확인용 참조와 화면 안의 별칭을 분리한다.
-import { TAG_MAX_COUNT, TAG_MAX_LENGTH, treeSignals } from '../tags.mjs';
+import { TAG_MAX_COUNT, TAG_MAX_LENGTH, parseTag, treeSignals } from '../tags.mjs';
+import en from '../i18n/en.mjs';
 export { treeSignals };
+
+// #2940: 저장되는 꼬리표 머리말은 한국어('노래:')가 데이터 규칙이다. 도우미 문맥에는 화면 언어의 분류 이름으로 넘긴다.
+const TAG_KIND_LABEL_KEYS = { artist: 'tag.kindArtist', song: 'tag.kindSong', member: 'tag.kindMember', era: 'tag.kindEra', stage: 'tag.kindStage', emotion: 'tag.kindEmotion' };
+export function localizeContextTag(raw, lang = 'ko') {
+  const value = String(raw ?? '');
+  if (lang !== 'en') return value;
+  const parsed = parseTag(value);
+  const key = parsed?.kindId ? TAG_KIND_LABEL_KEYS[parsed.kindId] : '';
+  const label = key ? en[key] : '';
+  return label ? `${label}:${parsed.value}` : value;
+}
 
 const MAX_ITEMS = 30;
 const MAX_TITLE = 80;
@@ -58,7 +70,7 @@ export function safeText(value) {
 
 export const privateCard = card => card.private === true || card.visibility === 'private' || card.public === false || card.isPublic === false;
 
-function homeRecommendation(treeCards) {
+function homeRecommendation(treeCards, lang = 'ko') {
   const artists = [], tags = [], recent = [];
   const add = (list, value) => {
     if (typeof value === 'string' && value && !list.includes(value)) list.push(value);
@@ -67,9 +79,11 @@ function homeRecommendation(treeCards) {
     const signals = card?.signals;
     if (!signals || typeof signals !== 'object') continue;
     for (const artist of Array.isArray(signals.artists) ? signals.artists : []) add(artists, artist);
-    for (const tag of Array.isArray(signals.tags) ? signals.tags : []) add(tags, tag);
+    for (const tag of Array.isArray(signals.tags) ? signals.tags : []) add(tags, localizeContextTag(tag, lang));
     for (const item of Array.isArray(signals.recent) ? signals.recent : []) {
-      if (item && typeof item === 'object' && !recent.some(old => JSON.stringify(old) === JSON.stringify(item))) recent.push(item);
+      const row = item && typeof item === 'object' && Array.isArray(item.tags)
+        ? { ...item, tags: item.tags.map(tag => localizeContextTag(tag, lang)) } : item;
+      if (row && typeof row === 'object' && !recent.some(old => JSON.stringify(old) === JSON.stringify(row))) recent.push(row);
     }
   }
   return { artists: artists.slice(0, 5), tags: tags.slice(0, 8), recent: recent.slice(0, 3) };
@@ -108,7 +122,7 @@ function reference(card, shares, screen) {
   return typeof momentId === 'string' && /^[\w-]{1,128}$/.test(momentId) ? { type, shareId, momentId } : null;
 }
 
-function summary(card, id, title, context, published = false) {
+function summary(card, id, title, context, published = false, lang = 'ko') {
   const clip = (text, limit) => {
     const chars = Array.from(text);
     if (chars.length > limit) context.truncated = true;
@@ -122,7 +136,7 @@ function summary(card, id, title, context, published = false) {
   if (['entry', 'section'].includes(card.type) || context.screen === 'map') return item;
   const tags = new Set();
   for (const raw of Array.isArray(card.tags) ? card.tags : []) {
-    const tag = safeText(raw);
+    const tag = safeText(localizeContextTag(raw, lang));
     if (tag) tags.add(clip(tag, TAG_MAX_LENGTH));
   }
   if (tags.size > TAG_MAX_COUNT) context.truncated = true;
@@ -131,11 +145,12 @@ function summary(card, id, title, context, published = false) {
 }
 
 // 카드 순서는 화면이 정한다. 나머지 후보는 서버에서 total을 재기 위한 참조만 보낸다.
-export function buildScreen(shot, shares) {
+export function buildScreen(shot, shares, locale = 'ko') {
   if (!shot || shot.loading || shot.failed || !Array.isArray(shot.cards)) return {};
   const { screen, view } = shot;
   const types = allowedTypes(screen, view);
   if (!types) return {};
+  const lang = locale === 'en' ? 'en' : 'ko';
   const context = { screen, filters: [], items: [], total: 0, truncated: false };
   if (screen === 'explore') context.view = view;
   else if (views[screen]) { if (typeof view === 'string' && views[screen].has(view)) context.view = view; }
@@ -167,7 +182,7 @@ export function buildScreen(shot, shares) {
       if (context.selected_id !== id) continue;
       context.items.pop();
     }
-    context.items.push(summary(card, id, title, context, published));
+    context.items.push(summary(card, id, title, context, published, lang));
     if (screen === 'moment' || screen === 'settings') break;
   }
   // #2810·#2831: 책·보드는 보이는 카드만 items로 보내되, 화면 전체 순간 수를 total로 따로 싣는다(자르기 전 값).
@@ -187,7 +202,7 @@ export function buildScreen(shot, shares) {
     context.momentCount = momentCount;
     context.publicTreeCount = publicTreeCount;
     context.totals = { treeCount, momentCount, publicTreeCount };
-    context.recommendation = homeRecommendation(publicTrees);
+    context.recommendation = homeRecommendation(publicTrees, lang);
   }
   if ((screen === 'book' || screen === 'board') && viewFitsTotal(view, context.total)) context.view = view;
   const wire = { screen_context: context, screen_refs: refs };

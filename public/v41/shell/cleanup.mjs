@@ -2,6 +2,7 @@
 // 저장은 기존 member.apply 한 길이다 — 새 트리는 'treeFromMoments', 옮기기·복사하기는 'organizeMoments'(#1439),
 // 그 되돌리기는 'undoOrganize'. 같은 순간 판정은 quick-intake 한 벌(#876·#1439), 안내 시간은 공통 타이머(#1273).
 import {cleanupBody, movePickerBody} from '../panel-templates/cleanup.mjs';
+import {applyStaticLang} from '../i18n/index.mjs';
 import { cleanupState, cleanupTargets, cleanupAvailable, moveAvailable, isInboxTree, pickerLabel, movedNotice, organizedNotice, cleanupIntro } from '../inbox-model.mjs';
 import { duplicatesByTree, sameMomentNoun } from '../quick-intake.mjs';
 import { recentVideoFallbackMarkup, isVideoMoment } from '../thumb-fallback.mjs';
@@ -485,7 +486,10 @@ export function createCleanup(deps) {
     if (!tree.moments.some(m => m.id === momentId)) { notify('이 순간을 찾을 수 없어요.'); return false; }
     const targets = cleanupTargets(getTrees(), tree.id);
     if (!targets.length) return open({ momentId });
-    if (!$('move-picker-list')) $('move-picker').insertAdjacentHTML('beforeend', movePickerBody);
+    if (!$('move-picker-list')) {
+      $('move-picker').insertAdjacentHTML('beforeend', movePickerBody);
+      applyStaticLang($('move-picker'));
+    }
     renderMovePicker(tree, momentId, targets);
     panel('move-picker');
     return true;
