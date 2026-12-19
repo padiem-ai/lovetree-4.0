@@ -8,6 +8,9 @@ export const INBOX_PLACE = '@inbox';
 export const NEW_PLACE = '@new';
 // 지난번 담은 곳 — 쉬운 추가·자세한 추가가 함께 쓴다(예전 자세한 추가 칸은 읽기만 한다).
 export const LAST_PLACE_KEY = 'lt41.lastAddPlace';
+// #2924: 담을 때 보던 화면의 트리 — 새로고침 뒤에도 '다른 트리 화면으로 옮겨 갔는지'를 가리려고 함께 남긴다.
+// 첫 화면에서 담았으면 빈 값이다.
+export const LAST_PLACE_ORIGIN_KEY = 'lt41.lastAddPlaceOrigin';
 const OLD_DETAILED_KEY = 'lt41.detailedAddTreeId';
 
 export function readLastPlace(storage = globalThis.localStorage) {
@@ -15,6 +18,16 @@ export function readLastPlace(storage = globalThis.localStorage) {
 }
 export function rememberPlace(treeId, storage = globalThis.localStorage) {
   try { if (treeId) storage?.setItem?.(LAST_PLACE_KEY, treeId); } catch { /* 기억 못 하면 다음에 기본 자리로 연다 */ }
+}
+// 저장소를 못 읽으면 null(부르는 쪽이 이번 화면의 기억을 대신 쓴다), 읽었는데 비었으면 ''(첫 화면에서 담음).
+export function readLastPlaceOrigin(storage = globalThis.localStorage) {
+  try {
+    if (!storage || typeof storage.getItem !== 'function') return null;
+    return String(storage.getItem(LAST_PLACE_ORIGIN_KEY) || '');
+  } catch { return null; }
+}
+export function rememberPlaceOrigin(treeId, storage = globalThis.localStorage) {
+  try { storage?.setItem?.(LAST_PLACE_ORIGIN_KEY, treeId ? String(treeId) : ''); } catch { /* 기억 못 하면 이번 화면에서만 판단한다 */ }
 }
 
 // trees: [{id, name, inbox, count}] → 칩 줄. 모아둔 순간이 없으면 withInbox일 때 INBOX_PLACE 칩을 맨 앞에 둔다.

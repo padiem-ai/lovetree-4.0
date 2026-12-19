@@ -528,6 +528,7 @@ test('#2788 트리 칩: 지난번에 넣은 트리를 골라 두고, 누른 트�
     assert.equal(h.calls[0][2].treeId, 'tree1');
     assert.equal(h.calls[0][2].momentId, 'm2', '이어짐을 고르지 않으면 그 트리의 가장 최근 순간 뒤');
     assert.equal(store.map.get('lt41.lastAddPlace'), 'tree1', '다음 열림을 위해 넣은 트리를 기억한다');
+    assert.equal(store.map.get('lt41.lastAddPlaceOrigin'), 'tree1', '#2924: 담을 때 보던 화면 트리도 함께 기억한다');
   } finally { h.restore(); store.restore(); }
 });
 
