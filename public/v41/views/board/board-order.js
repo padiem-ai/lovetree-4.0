@@ -287,8 +287,17 @@ function restoreBoardHistory(entry) {
     restoreBoardOrderState(entry.order);
     return;
   }
+  // #2956: 저장 기준(_boardKnown·_boardLoaded)은 지금 값을 지킨다 — 스냅숏의 옛 기준을 되살리면
+  // 되돌린 칸이 '불러온 값과 같다'고 여겨 서버로 다시 전해지지 않는다(처음 모양으로 되돌리기 실패).
+  const bases = new Map(moments.map((m) => [m.id, { known: m._boardKnown, loaded: m._boardLoaded }]));
   const state = JSON.parse(entry.board);
   moments = state.moments;
+  for (const m of moments) {
+    const base = bases.get(m.id);
+    if (!base) continue;
+    if (base.known === undefined) delete m._boardKnown; else m._boardKnown = base.known;
+    if (base.loaded === undefined) delete m._boardLoaded; else m._boardLoaded = base.loaded;
+  }
   connections = state.connections;
   restoreBoardOrderState(state.order);
   renderCards();

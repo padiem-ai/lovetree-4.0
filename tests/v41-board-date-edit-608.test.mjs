@@ -567,8 +567,8 @@ test('#2956 화면: 핀·카드 모양을 기본으로 되돌리기 — 확인 �
     await waitPut(before);
     assert.deepEqual(savedStyle(), ['heart', 'postit'], '되돌리기로 원래 모양');
     assert.equal(await frame.locator('.card[data-id="m1"]').evaluate((el) => el.className.includes('pinStyle-heart') && el.className.includes('cardStyle-postit')), true, '카드 모양도 되돌아온다');
-    // 다시 기본으로 되돌린 뒤 새로고침(재적재)해도 기본값이 남는다.
-    await openDetail();
+    // 다시 기본으로 되돌린 뒤 새로고침(재적재)해도 기본값이 남는다(상세 판은 아직 열려 있다).
+    await frame.locator('#quickStyleDefault').waitFor({ state: 'visible', timeout: 5000 });
     before = puts.length;
     await resetStyle();
     await frame.locator('#lt-confirm-ok').click();
@@ -577,15 +577,23 @@ test('#2956 화면: 핀·카드 모양을 기본으로 되돌리기 — 확인 �
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction((treeId) => window.LT41?.tree?.id === treeId, tree.id, { timeout: 20000 });
     assert.deepEqual(await page.evaluate(() => { const m = window.LT41?.tree?.moments?.find((x) => x.id === 'm1'); return [m?.pinStyle, m?.cardStyle]; }), ['pearl', 'photo'], '새로고침(재적재) 뒤에도 기본값');
+    // 새로고침으로 화면 틀이 새로 만들어졌다 — 보드를 다시 열어 새 틀을 잡는다.
+    await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.readyState === 'complete', null, { timeout: 20000 });
     await page.evaluate(() => document.querySelector('[data-view="track58-pinboard.html"]').click());
-    await frame.locator('.card[data-id="m1"]').waitFor({ state: 'visible', timeout: 20000 });
-    assert.equal(await frame.locator('.card[data-id="m1"]').evaluate((el) => el.className.includes('pinStyle-pearl') && el.className.includes('cardStyle-photo')), true, '다시 연 보드 카드도 기본 모양');
+    await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.querySelectorAll('#cardLayer .card').length === 2, null, { timeout: 20000 });
+    const fresh = page.frameLocator('#view');
+    await fresh.locator('body').evaluate((el) => el.classList.add('lt-advanced'));
+    assert.equal(await fresh.locator('.card[data-id="m1"]').evaluate((el) => el.className.includes('pinStyle-pearl') && el.className.includes('cardStyle-photo')), true, '다시 연 보드 카드도 기본 모양');
     // 이미 기본이면 확인 창 없이 짧게 알리고 저장하지 않는다.
-    await openDetail();
+    // 화면 틀이 마지막으로 자리를 잡은 뒤 고급 보기로 STYLE 판을 연다.
+    await page.waitForTimeout(500);
+    await fresh.locator('body').evaluate((el) => el.classList.add('lt-advanced'));
+    if (!(await fresh.locator('#detail.open').count())) await fresh.locator('.card[data-id="m1"]').click();
+    await fresh.locator('#quickStyleDefault').waitFor({ state: 'visible', timeout: 5000 });
     before = puts.length;
-    await frame.locator('#quickStyleDefault').click();
-    await frame.locator('#toast').getByText('이미 기본 모양이에요').waitFor({ state: 'visible', timeout: 5000 });
-    assert.equal(await frame.locator('#lt-confirm[open]').count(), 0, '이미 기본이면 묻지 않는다');
+    await fresh.locator('#quickStyleDefault').click();
+    await fresh.locator('#toast').getByText('이미 기본 모양이에요').waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await fresh.locator('#lt-confirm[open]').count(), 0, '이미 기본이면 묻지 않는다');
     await page.waitForTimeout(300);
     assert.equal(puts.length, before, '이미 기본이면 저장하지 않는다');
     assert.deepEqual(problems, [], `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
