@@ -53,11 +53,12 @@ function headerAfter({ phase, owned = true, dirty = true }) {
 
 test('#1966 머리줄: 새로 고쳐 되살린 충돌·거부 상태에서도 확인을 마쳐 \'저장 안 됨\'을 가리지 않는다', () => {
   // 로그인이 확인된 뒤의 저장 상태는 모두 확인이 끝난 상태다. 새로 고친 탭은 'synced'를 거치지 않고 곧바로 이 상태가 된다.
-  for (const phase of ['conflict', 'rejected', 'offline', 'throttled', 'syncing']) {
+  // #2949: 저장 중에는 '저장 중', 실패(충돌·거부·오프라인)에만 '저장 안 됨', 줄을 기다리는 중은 '저장 대기'다.
+  for (const [phase, expected] of [['conflict', '저장 안 됨'], ['rejected', '저장 안 됨'], ['offline', '저장 안 됨'], ['throttled', '저장 대기'], ['syncing', '저장 중']]) {
     const got = headerAfter({ phase });
-    assert.equal(got.auth, 'ready', phase + ': 머리줄이 확인 중으로 남지 않는다(남으면 \'저장 안 됨\'이 가려진다)');
+    assert.equal(got.auth, 'ready', phase + ': 머리줄이 확인 중으로 남지 않는다(남으면 저장 상태 단추가 가려진다)');
     assert.equal(got.hint, 'in', phase + ': 로그인한 머리줄로 그린다');
-    assert.equal(got.write, '저장 안 됨', phase + ': 머리줄 단추 글은 저장 안 됨 그대로다');
+    assert.equal(got.write, expected, phase + ': 머리줄 단추 글이 상태와 맞다');
     assert.equal(got.writeHidden, false, phase + ': 머리줄 단추가 숨지 않는다');
   }
   // 그대로 둘 것: 동기화됨·로그인 필요는 지금처럼 확인을 마치고, 확인 중과 첫 읽기 실패(로그인 모름)는 확인 중으로 둔다.

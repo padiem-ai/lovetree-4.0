@@ -201,9 +201,9 @@ async function askTool(page, text) {
   await page.locator('#assist-panel .lt-assist-send').click();
 }
 
-// #2622 지도 배치 저장: 저장이 서버에서 확인될 때까지 기다린다(저장 중에는 머리줄의 추가 단추가 '저장 안 됨'으로 바뀐다 — 넓은 화면은 '＋ 순간 추가', 휴대폰은 '+'만 보인다).
+// #2622 지도 배치 저장: 저장이 서버에서 확인될 때까지 기다린다(저장 중에는 머리줄의 추가 단추가 '저장 중'으로 바뀐다 — 넓은 화면은 '＋ 순간 추가', 휴대폰은 '+'만 보인다).
 const waitSaved = page => page.waitForFunction(
-  () => !(document.getElementById('write-menu')?.textContent || '').includes('저장 안 됨'), null, { timeout: 10000 });
+  () => !/저장 중|저장 안 됨|저장 대기/.test(document.getElementById('write-menu')?.textContent || ''), null, { timeout: 10000 });
 
 test('도구 카드: 1440·390 밤·정원에서 링크 입력은 로컬만, 취소와 공개 이중 확인, 되돌리기', { skip: SKIP, timeout: 140000 }, async t => {
   await withBrowser(t, async (browser, base) => {

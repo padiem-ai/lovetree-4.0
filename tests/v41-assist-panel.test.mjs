@@ -196,7 +196,7 @@ test('#2501 트리 정리: 요청은 tree_id만 · 기다리는 동안 그만두
     await save.click();
     assert.match(await logText(page), /1개 순간에 태그를 저장했어요/);
     await page.waitForFunction(() => true);
-    await page.waitForFunction(() => document.querySelector('#write-menu')?.textContent !== '저장 안 됨', null, { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction(() => !/저장 중|저장 안 됨|저장 대기/.test(document.querySelector('#write-menu')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
     const tree = savedTree(record);
     const byId = Object.fromEntries(tree.moments.map((m) => [m.id, m.keywords || []]));
     assert.deepEqual([byId.m4, byId.m5, byId.m6], [[], ['노래:에이'], []], l + ' 체크한 태그 하나만 저장 ' + JSON.stringify([byId.m4, byId.m5, byId.m6]));
@@ -221,7 +221,7 @@ test('#2501 트리 정리: 요청은 tree_id만 · 기다리는 동안 그만두
 test('#2501 소개글: 세 종류 카드·체크한 글만 저장(고친 글로)·길이 상한·저장된 글이 있으면 기본 체크 해제·세 종류 모두 다시 불러와도 남음·공유 창 한 줄에 채워짐', { skip: SKIP, timeout: 300000 }, async (t) => {
   await each(t, async ({ page, record, context }, combo) => {
     const l = label(combo);
-    const saved = () => page.waitForFunction(() => document.querySelector('#write-menu')?.textContent !== '저장 안 됨', null, { timeout: 8000 }).catch(() => {});
+    const saved = () => page.waitForFunction(() => !/저장 중|저장 안 됨|저장 대기/.test(document.querySelector('#write-menu')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
     await openPanel(page);
     await page.locator('button[data-feature="intro"]').click();
     await page.locator('.lt-a2ui-textfield').first().waitFor();
@@ -342,7 +342,7 @@ test('#2501 공유 한 줄: 쓰기 가능한 내 트리에서만 보이고, 고�
         await page.locator('#share-line').fill('새로 쓴 한 줄');
         await page.locator('#share-line-copy').click();
         assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), '새로 쓴 한 줄\n' + url, l + ' 한 줄과 함께 복사');
-        await page.waitForFunction(() => document.querySelector('#write-menu')?.textContent !== '저장 안 됨', null, { timeout: 8000 }).catch(() => {});
+        await page.waitForFunction(() => !/저장 중|저장 안 됨|저장 대기/.test(document.querySelector('#write-menu')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
         assert.equal(savedTree(record).shareLine, '새로 쓴 한 줄', l + ' 복사하면서 고친 한 줄도 저장된다');
         await page.locator('#share-line').fill('');
         await page.locator('#share-line-copy').click();

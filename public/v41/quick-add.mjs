@@ -41,6 +41,11 @@ export function quickSubmitText() { return QUICK_SUBMIT_TEXT; }
 export const QUICK_STAR_TEXT = '★';
 export function quickStarLabel(name, starred) { return starred ? t('quickAdd.starOn', {name}) : t('quickAdd.starChoose', {name}); }
 export function quickSavedTreeText(name) { return t('quickAdd.savedTree', {name}); }
+// #2945/#2949: 담은 뒤 결과 카드는 실제로 담긴 트리 이름으로 말한다('모아둔 순간'은 고른 트리가 없을 때만).
+export function savedTreeCardText(name) {
+  const tree = String(name ?? '').trim() || t('quickAdd.inbox');
+  return t('quickAdd.savedCard', {name: tree});
+}
 
 function httpUrl(value) {
   try {
@@ -82,10 +87,43 @@ export function firstImageFile(dataTransfer) {
   return files.find((file) => /^image\//.test(String(file?.type || ''))) || null;
 }
 
+// #2949: 유튜브 주소 가운데 영상 주소(watch·shorts·live·embed·youtu.be)만 영상으로 본다.
+// 피드·채널·검색·재생목록만 있는 주소는 영상 주소가 아니다.
+function youtubeHost(value) {
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    return host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtu.be';
+  } catch { return false; }
+}
+function youtubeVideoIdFromUrl(value) {
+  let parsed;
+  try { parsed = new URL(value); } catch { return ''; }
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'youtu.be' || host === 'www.youtu.be') {
+    const id = parsed.pathname.split('/').filter(Boolean)[0] || '';
+    return /^[A-Za-z0-9_-]+$/.test(id) ? id : '';
+  }
+  if (!(host === 'youtube.com' || host.endsWith('.youtube.com'))) return '';
+  const pathname = (parsed.pathname || '/').replace(/\/+$/, '') || '/';
+  if (pathname === '/watch') return String(parsed.searchParams.get('v') || '').trim();
+  const single = /^\/(shorts|live|embed)\/([A-Za-z0-9_-]+)/.exec(pathname);
+  return single ? single[2] : '';
+}
+function youtubePlaylistOnly(value) {
+  try {
+    const parsed = new URL(value);
+    const pathname = (parsed.pathname || '/').replace(/\/+$/, '') || '/';
+    return pathname === '/playlist' || (!youtubeVideoIdFromUrl(value) && parsed.searchParams.has('list'));
+  } catch { return false; }
+}
 // 붙여 넣은 주소를 즉시 판정한다. 빈 값과 지원하지 않는 주소를 구분한다.
 export function parseQuickUrl(url, describe) {
   const value = String(url ?? '').trim();
   if (!value) return { status: 'empty', kind: 'none', value: '', videoId: '', label: '' };
+  // #2949: 유튜브 주소인데 영상 주소가 아니면 담지 않는다(피드·채널·검색·재생목록만 등).
+  if (youtubeHost(value) && !youtubeVideoIdFromUrl(value)) {
+    return { status: 'notvideo', kind: 'youtube', value, videoId: '', label: '', thumb: '', playlist: youtubePlaylistOnly(value) };
+  }
   let media = null;
   try { media = describe(value); } catch { media = null; }
   if (!media || !media.openUrl || media.kind === 'none' || media.kind === 'invalid') {
@@ -94,11 +132,17 @@ export function parseQuickUrl(url, describe) {
   // 썸네일 주소는 기존 판정 한 벌(LTMedia.describe의 loadUrl)을 재사용한다 — 새로 만들지 않는다.
   return { status: 'ok', kind: media.kind, value, videoId: media.videoId || '', label: media.label || '', thumb: media.loadUrl || '' };
 }
+// #2949: 영상 주소가 아닌 유튜브 주소에 붙이는 안내 글.
+export function notVideoText(parsed) {
+  if (!parsed || parsed.status !== 'notvideo') return '';
+  return parsed.playlist ? t('quickAdd.playlistNotVideo') : t('quickAdd.notVideoUrl');
+}
 
 // 미리보기 카드가 그릴 것: empty(빗금 안내) · invalid(같은 틀에 안내) · youtube · link.
 // 화면(shell/quick-add.mjs)은 이 판정만 보고 그리고, 시험은 표로 확인한다.
 export function previewState(parsed) {
   if (!parsed || parsed.status === 'empty') return 'empty';
+  if (parsed.status === 'notvideo') return 'notvideo';
   if (parsed.status !== 'ok') return 'invalid';
   // #791: 틱톡은 영상 정보(제목·썸네일)를 서버에서 받아 미리보기에 보이므로 따로 가른다.
   if (parsed.kind === 'tiktok') return 'tiktok';

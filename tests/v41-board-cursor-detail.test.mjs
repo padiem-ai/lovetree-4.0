@@ -976,7 +976,7 @@ test('25. 화면: 저장된 뒤의 빠른 추가를 보존하며 삭제한 순�
   await page.waitForSelector('#lt-confirm[open]', { timeout: 10000 });
   await page.click('#lt-confirm-ok');
   await page.waitForSelector('#undo-feedback:not([hidden]) #undo-actions button');
-  await page.waitForFunction(() => document.getElementById('write-menu')?.textContent !== '저장 안 됨', null, { timeout: 10000 });
+  await page.waitForFunction(() => !/저장 중|저장 안 됨|저장 대기/.test(document.getElementById('write-menu')?.textContent || ''), null, { timeout: 10000 });
   await page.click('#write-menu');
   await page.waitForSelector('#write-panel[open]');
   await page.fill('#quick-url', 'https://example.com/after-delete');
