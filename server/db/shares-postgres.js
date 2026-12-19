@@ -38,8 +38,9 @@ export function createShareRepo(pool) {
           'SELECT doc FROM lovetree_workspaces WHERE product_id=$1 AND subject_id=$2 FOR UPDATE',
           [productId, subjectId]
         );
-        if (rows.length) await sync(rows[0].doc, createShareRepo(client), createTreeDiscoverRepo(client));
+        const result = rows.length ? await sync(rows[0].doc, createShareRepo(client), createTreeDiscoverRepo(client)) : undefined;
         await client.query('COMMIT');
+        return result;
       } catch (error) {
         await client.query('ROLLBACK');
         throw error;

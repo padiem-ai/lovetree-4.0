@@ -256,9 +256,9 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
     } catch { /* 세기 실패는 무시한다 */ }
   }
 
-  async function afterCommit(subjectId, doc, changedTreeIds) {
+  async function afterCommit(subjectId, doc, changedTreeIds, removedTreeIds = []) {
     if (!onCommit) return;
-    try { await onCommit({ subjectId, doc, changedTreeIds }); }
+    try { await onCommit({ subjectId, doc, changedTreeIds, removedTreeIds }); }
     catch { console.error('[lovetree-workspace] 저장 뒤 공유 동기화 실패'); }
   }
   // 전체 읽기 본문. 읽기(read)와 첫 열기 읽기(readOpen)가 같은 본문을 쓴다.
@@ -435,7 +435,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       if (outcome.status === 'keyConflict') {
         throw new ApiError(409, 'client_key_conflict', '같은 요청 키로 다른 내용을 보내려 해요. 새 키로 다시 시도해 주세요.');
       }
-      if (!operationHash || outcome.status === 'saved') await afterCommit(principal.subjectId, validated, changedTreeIds);
+      if (!operationHash || outcome.status === 'saved') await afterCommit(principal.subjectId, validated, changedTreeIds, [...removedIds]);
       if (outcome.status === 'saved') countMomentsAdded(stored?.doc?.trees, validated?.trees);
       return outcome.status === 'saved' ? writeResult(outcome, doc) : replayResult(principal, outcome);
     },
@@ -447,6 +447,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       });
       const input = parsePatchInput(payload);
       const { upsert, remove, removeIds, treeOrder, prefs, trashAction, hasTrash, expectedRevision, clientKey } = input;
+      const removedTreeIds = trashAction ? [] : [...removeIds];
       const currentHash = callerHash ?? patchRequestHash(input, expectedRevision);
       // Look up completed claims before touching a target that a previous attempt may already have removed.
       const findReplay = async () => {
@@ -542,7 +543,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         throw new ApiError(409, 'client_key_conflict', '같은 요청 키로 다른 내용을 보내려 해요. 새 키로 다시 시도해 주세요.');
       }
       // 같은 키가 드나드는 사이로 되묻힌 경우(replayed)는 처음 성공 때 이미 동기화를 끝냈다.
-      if (outcome.status === 'saved' && hookDoc) await afterCommit(principal.subjectId, hookDoc, changedTreeIds);
+      if (outcome.status === 'saved' && hookDoc) await afterCommit(principal.subjectId, hookDoc, changedTreeIds, removedTreeIds);
       if (outcome.status === 'saved' && !trashAction) countMomentsAdded(stored?.doc?.trees, hookDoc?.trees);
       return outcome.status === 'saved' ? writeResult(outcome, doc) : replayResult(principal, outcome, trashAction);
     }

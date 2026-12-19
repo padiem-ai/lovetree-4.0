@@ -31,6 +31,7 @@ import { resolveListen } from './listen-config.js';
 import { retiredLogin } from './retired-login.js';
 import { createApiHandler, createNodeHandler } from './http.js';
 import { createWorkspaceService, readStoredDocument } from './workspace-service.js';
+import { createWorkspaceAfterCommit } from './workspace-after-commit.js';
 import { createShareService, createShareHandler } from './share-service.js';
 import { createCommunityService, createCommunityHandler } from './community-service.js';
 import { createMomentCommunityService, createMomentCommunityHandler } from './moment-community-service.js';
@@ -245,19 +246,33 @@ const shareService = createShareService({
   autoModeration,
   onVisibilityPublic: () => usageCounter.record('visibility_public')
 });
+// #2441: 사용자 글 AI 번역 — 스위치 기본 꺼짐(꺼져 있으면 503 translate_off). 공개 글만, 요청에 글쓴이 정보를 넣지 않는다.
+// 새 표(lovetree_text_*)는 대표 승인 뒤 운영 DB에 반영된다 — 그 전에는 켜지 않는다.
+const translationRepo = createTranslationRepo(pool);
+const translationService = createTextTranslationService({
+  repo: translationRepo,
+  shareRepo,
+  communityRepo,
+  workspaceRepo: repo,
+  visibilityRepo,
+  productId: LOVETREE_PRODUCT_ID,
+  admin,
+  rateLimiter,
+  unlimited,
+  // user_hash 는 도우미 창구와 같은 HMAC(비밀값은 프록시 비밀) 방식이다 — 글쓴이가 아니라 번역을 요청한 사람의 요약값이다.
+  // 일반 창구(LT_TRANSLATE_GENERIC_*): 켜져 있을 때만 번역이 새 경로를 탄다. 기본 꺼짐이며 꺼져 있으면 옛 전용 모드 경로 그대로다.
+  gateway: {
+    enabled: LT_AI_TRANSLATE_ENABLED === '1', url: LT_AI_TRANSLATE_URL, key: LT_AI_TRANSLATE_KEY, userHashSecret: LOVETREE_PROXY_SECRET,
+    genericEnabled: LT_TRANSLATE_GENERIC_ENABLED === '1', genericUrl: LT_TRANSLATE_GENERIC_URL, genericKey: LT_TRANSLATE_GENERIC_KEY
+  }
+});
+// #2975: 저장 응답 전에는 공유 숨김(필요하면 무대 색인 숨김)만 하고 나머지 정리는 응답 뒤 계정별 차례 줄로 미룬다.
+const workspaceAfterCommit = createWorkspaceAfterCommit({ translationService, v5PlayService, shareService });
 const service = createWorkspaceService({
   repo,
   productId: LOVETREE_PRODUCT_ID,
-  onCommit: async ({ subjectId, doc, changedTreeIds }) => {
-    // #2441: 트리·순간을 지운 저장 직후, 같은 요청 안에서 그 글의 번역 행을 바로 지운다(번역 표가 아직 없으면 조용히 건너뜀).
-    try { await translationService.purgeDeletedWorkspaceSources({ subjectId }); }
-    catch (error) { if (error?.code !== '42P01') console.error('[lovetree-translate] 삭제 뒤 번역 정리 실패'); }
-    // #2884 ①단계: 워크스페이스에서 사라진 트리에 붙은 5 놀이 기록을 지운다(표가 아직 없으면 조용히 건너뜀).
-    try { await v5PlayService.afterWorkspaceCommit({ subjectId, doc }); }
-    catch (error) { if (error?.code !== '42P01') console.error('[lovetree-v5-play] 트리 삭제 뒤 놀이 기록 정리 실패'); }
-    return shareService.afterSave(subjectId, changedTreeIds);
-  },
-  onAccess: ({ subjectId }) => shareService.retryPendingVisibleSync(subjectId).catch(() => {}),
+  onCommit: workspaceAfterCommit.onCommit,
+  onAccess: workspaceAfterCommit.onAccess,
   rateLimiter,
   // #2407 2단계: 새로 담긴 순간 수만 센다(수정·삭제는 세지 않는다).
   onMomentsAdded: (count) => usageCounter.record('moment_add', count)
@@ -544,26 +559,6 @@ const moreVideosHandler = createMoreVideosHandler({
   findEnabled: LT_ASSIST_FIND_ENABLED === '1',
   onUsage: (metric) => { try { usageCounter.record(metric); } catch { /* 무시 */ } }
 });
-// #2441: 사용자 글 AI 번역 — 스위치 기본 꺼짐(꺼져 있으면 503 translate_off). 공개 글만, 요청에 글쓴이 정보를 넣지 않는다.
-// 새 표(lovetree_text_*)는 대표 승인 뒤 운영 DB에 반영된다 — 그 전에는 켜지 않는다.
-const translationRepo = createTranslationRepo(pool);
-const translationService = createTextTranslationService({
-  repo: translationRepo,
-  shareRepo,
-  communityRepo,
-  workspaceRepo: repo,
-  visibilityRepo,
-  productId: LOVETREE_PRODUCT_ID,
-  admin,
-  rateLimiter,
-  unlimited,
-  // user_hash 는 도우미 창구와 같은 HMAC(비밀값은 프록시 비밀) 방식이다 — 글쓴이가 아니라 번역을 요청한 사람의 요약값이다.
-  // 일반 창구(LT_TRANSLATE_GENERIC_*): 켜져 있을 때만 번역이 새 경로를 탄다. 기본 꺼짐이며 꺼져 있으면 옛 전용 모드 경로 그대로다.
-  gateway: {
-    enabled: LT_AI_TRANSLATE_ENABLED === '1', url: LT_AI_TRANSLATE_URL, key: LT_AI_TRANSLATE_KEY, userHashSecret: LOVETREE_PROXY_SECRET,
-    genericEnabled: LT_TRANSLATE_GENERIC_ENABLED === '1', genericUrl: LT_TRANSLATE_GENERIC_URL, genericKey: LT_TRANSLATE_GENERIC_KEY
-  }
-});
 const textTranslationHandler = createTextTranslationHandler({
   authenticate: guardedAuthenticate,
   productId: LOVETREE_PRODUCT_ID,
@@ -658,6 +653,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     clearInterval(accountEmailTimer);
     const closed = new Promise(resolve => server.close(resolve));
     await nodeHandler.closeAfterResponse();
+    await workspaceAfterCommit.waitForIdle();
     await closed;
     await stopMediaTrashCleanup?.();
     await pool.end();
