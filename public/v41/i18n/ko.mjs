@@ -1951,6 +1951,7 @@ export default {
   'assist.notice.login': '로그인한 뒤 쓸 수 있어요.',
   'assist.notice.cancelled': '그만뒀어요. 아무것도 바뀌지 않았어요.',
   'assist.nothing.tidy': '태그 없는 순간이 없어요. 모든 순간에 태그가 있어요.',
+  'assist.nothing.tidyEmpty': '지금은 정리할 태그를 찾지 못했어요.',
   'assist.nothing.intro': '소개글을 쓸 순간이 아직 없어요.',
   'assist.nothing.review': '아직 순간이 없어서 점검할 수 없어요.',
   'assist.nothing.reviewEmpty': '고칠 곳을 찾지 못했어요.',

@@ -1324,6 +1324,12 @@ export function createAssistJsonHandler({
       if (answer.status === 'unavailable' || !normalized.proposals.length) {
         // reason(#2646): 창구가 unavailable로 답했는지(upstream_unavailable), 제안 칸 모양이 아닌지(shape), 검사 뒤 제안이 0개인지(empty)를 가른다.
         const reason = answer.status === 'unavailable' ? 'upstream_unavailable' : !Array.isArray(lane === 'tree_tidy' ? answer.tag_proposals : answer.blurb_proposals) ? 'shape' : 'empty';
+        // #2983: tree_tidy 는 정상 답(배열)인데 검사 뒤 붙일 태그가 하나도 없으면 실패가 아니라 정리할 곳 없음(nothing)으로 알린다.
+        //        창구 실패(unavailable)·모양 깨짐(shape)은 지금처럼 unavailable 로 남긴다. 기록·장부는 tree_review 빈 결과와 같다.
+        if (lane === 'tree_tidy' && reason === 'empty') {
+          emit(metrics.unavailable); log({ lane, result: 'unavailable', reason, ms: now() - started, moments: built.considered, dropped: normalized.droppedByReason });
+          return reply(200, { status: 'nothing', proposals: [], considered: built.considered, remaining: built.remaining ?? 0 });
+        }
         // #2646: 버린 이유별 개수는 개수만 남긴다(태그 원문·순간 id 값 없음). tree_review의 dropped와 같은 자리다.
         emit(metrics.unavailable); log({ lane, result: 'unavailable', reason, ms: now() - started, moments: built.considered, ...(lane === 'tree_tidy' ? { dropped: normalized.droppedByReason } : {}) }); return reply(200, { status: 'unavailable', proposals: [] });
       }
