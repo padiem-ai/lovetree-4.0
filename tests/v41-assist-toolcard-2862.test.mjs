@@ -9,7 +9,8 @@ globalThis.window = globalThis;
 
 const { createAssistEngine } = await import('../public/v41/assist/assist-engine.mjs');
 const { createAssistStore } = await import('../public/v41/assist/assist-store.mjs');
-const { intentCall, claimsTool } = await import('../public/v41/assist/tool-policy.mjs');
+const { createTidyFeature } = await import('../public/v41/assist/assist-features.mjs');
+const { intentCall, claimsTool, isTidyRequest } = await import('../public/v41/assist/tool-policy.mjs');
 
 const addCall = { name: 'add_moment', arguments: { target: 'current_tree' } };
 const complete = extra => 'event: complete\ndata: ' + JSON.stringify({ status: 'ok', rank: 1, tools_supported: true,
@@ -228,4 +229,92 @@ test('#2862·#2871 단추 말하기 판정: 화면에 단추·열린 도구가 �
   for (const text of ['이 트리는 순간 9개가 있어요.', '링크를 붙여 넣으면 순간이 됩니다.', '사람이 확인 단추를 누를 때만 반영돼요.', '확인 버튼을 누르면 저장됩니다.', 'Nothing gets saved unless you press a confirm button yourself.', 'This tree has nine moments.', '', null]) {
     assert.equal(claimsTool(text), false, String(text));
   }
+});
+
+// #2989: 자유 입력의 정리·태그 붙이기 요청은 추천 단추와 같은 tree_tidy 도구(태그 제안 카드)로 잇는다.
+test('#2989 정리·태그 의도 판정: ko·en 정리 요청만 고르고 무관한 질문·거절 말은 고르지 않는다', () => {
+  const ask = ['이 트리 정리해 줘', '태그 붙여 줘', '순간들 정리', '태그 없는 순간 채워 줘', '태그 좀 달아 줘',
+    'tidy this tree', 'clean up tags', 'add tags', 'fill in tags for untagged moments', 'organize this tree'];
+  for (const text of ask) assert.equal(isTidyRequest(text), true, text);
+  for (const text of ['이 트리에 순간 몇 개 있어?', '태그가 뭐야?', '이 순간 제목 바꿔 줘', '이걸 좀 정리해 줘', '정리하지 마', "don't tidy this tree", 'how many tags are there?', '']) {
+    assert.equal(isTidyRequest(text), false, text);
+  }
+  const all = [{ name: 'tree_tidy' }, { name: 'create_tree' }];
+  assert.deepEqual(intentCall(all, '이 트리 정리해 줘'), { name: 'tree_tidy', arguments: {} });
+  assert.deepEqual(intentCall(all, 'add tags'), { name: 'tree_tidy', arguments: {} });
+  assert.equal(intentCall([{ name: 'create_tree' }], '이 트리 정리해 줘'), null, '선언하지 않은 도구는 고르지 않는다');
+});
+
+function tidyWorld({ questionAnswer, treeTidy }) {
+  const ctx = { screenContextEnabled: true, toolExecutionEnabled: true, toolHost: { member: {} },
+    subject: 'fixture', revision: 2, treeId: 'tree-A', treeTitle: '내 트리', owned: true, writable: true,
+    momentOf: (treeId, id) => treeId === 'tree-A' && id === 'one' ? { id: 'one', title: '무대', keywords: [] } : null,
+    readScreen: () => ({ screen: 'tree', cards: [{ type: 'moment', treeId: 'tree-A', momentId: 'one', title: '무대', selected: false }] }),
+    publicShares: async () => new Map(), confirmTools: async () => true };
+  const store = createAssistStore({ subject: ctx.subject });
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const body = init?.body ? JSON.parse(init.body) : null;
+    calls.push({ url: String(url), body });
+    if (String(url).includes('tree-tidy')) {
+      return new Response(JSON.stringify(treeTidy), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response(questionAnswer, { headers: { 'x-lt-assist-tools': '1' } });
+  };
+  const feature = createTidyFeature({ t: id => id });
+  const registry = { get: id => (id === 'tree_tidy' ? feature : null), list: () => [feature] };
+  const engine = createAssistEngine({ getContext: () => ctx, store, registry, t: id => id, fetchImpl,
+    a2ui: { process() {}, has: () => false, remove() {}, model: () => ({}) } });
+  return { engine, store, calls };
+}
+
+test('#2989 자유 입력 정리 요청: 빈 약속 답만 와도 tree_tidy 를 불러 제안 카드가 뜬다', async () => {
+  const promiseReply = delta("I'm ready to help you tidy up this tree. Let's review and organize the moments together.") + complete({});
+  const proposals = { status: 'ok', proposals: [{ moment_id: 'one', tags: ['가수:시험'] }], considered: 1, remaining: 0 };
+  for (const question of ['이 트리 정리해 줘', '태그 붙여 줘', '순간들 정리', 'tidy this tree', 'clean up tags', 'add tags']) {
+    const f = tidyWorld({ questionAnswer: promiseReply, treeTidy: proposals });
+    assert.equal((await f.engine.ask(question)).status, 'ok', question);
+    assert.ok(f.calls[0].body.tool_names.includes('tree_tidy'), question + ': tree_tidy 도구가 선언된다');
+    const tidy = f.calls.find(call => call.url.includes('/api/ai-assist/tree-tidy'));
+    assert.ok(tidy, question + ': 정리 도구를 부른다');
+    assert.equal(tidy.body.tree_id, 'tree-A');
+    const card = f.store.list().find(message => message.kind === 'card' && message.featureId === 'tree_tidy');
+    assert.ok(card && card.state === 'open', question + ': 제안 카드가 열린다');
+    assert.equal(card.payload.proposals[0].momentId, 'one');
+  }
+});
+
+test('#2989 모델이 tree_tidy 도구를 부르면 글 없이도 정리 제안 카드로 잇는다', async () => {
+  const f = tidyWorld({
+    questionAnswer: delta('정리해 드릴게요.') + complete({ tool_call: { name: 'tree_tidy', arguments: {} } }),
+    treeTidy: { status: 'ok', proposals: [{ moment_id: 'one', tags: ['가수:시험'] }], considered: 1, remaining: 0 }
+  });
+  assert.equal((await f.engine.ask('이것 좀 봐 줘')).status, 'ok');
+  assert.ok(f.calls.some(call => call.url.includes('/api/ai-assist/tree-tidy')));
+  assert.ok(f.store.list().some(message => message.kind === 'card' && message.featureId === 'tree_tidy'));
+});
+
+test('#2989 정리할 태그가 없으면 지금은 정리할 태그를 찾지 못했어요 안내가 뜬다', async () => {
+  const f = tidyWorld({
+    questionAnswer: delta('트리를 정리해 드릴게요.') + complete({}),
+    treeTidy: { status: 'nothing', proposals: [], considered: 5, remaining: 0 }
+  });
+  assert.equal((await f.engine.ask('이 트리 정리해 줘')).status, 'ok');
+  const notice = f.store.list().filter(message => message.role === 'assistant').at(-1);
+  assert.equal(notice.kind, 'text');
+  assert.equal(notice.state, 'notice');
+  assert.equal(notice.text, 'assist.nothing.tidyEmpty');
+  assert.ok(f.store.list().some(message => message.text === '트리를 정리해 드릴게요.'), '앞선 답은 그대로 남는다');
+});
+
+test('#2989 정리와 무관한 질문은 지금처럼 정리 도구를 부르지 않는다', async () => {
+  const f = tidyWorld({
+    questionAnswer: delta('이 트리에는 순간이 9개 있어요.') + complete({}),
+    treeTidy: { status: 'ok', proposals: [{ moment_id: 'one', tags: ['가수:시험'] }], considered: 1, remaining: 0 }
+  });
+  for (const question of ['이 트리에 순간 몇 개 있어?', '태그가 뭐야?']) {
+    assert.equal((await f.engine.ask(question)).status, 'ok');
+  }
+  assert.equal(f.calls.filter(call => call.url.includes('tree-tidy')).length, 0);
+  assert.equal(f.store.list().some(message => message.kind === 'card'), false);
 });

@@ -1782,6 +1782,7 @@ export default {
   'assist.toolName.open_screen': 'Opening a screen',
   'assist.toolName.open_first_journey': 'New tree screen',
   'assist.toolName.open_tree_panel': 'Tree tools',
+  'assist.toolName.tree_tidy': 'Tidying tags',
   'assist.toolName.open_guide': 'Guide',
   'assist.toolName.open_feedback': 'Send feedback',
   'assist.tree.name': 'Tree name',
