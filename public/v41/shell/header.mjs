@@ -31,6 +31,8 @@ export function createHeader(deps) {
   const navBar = deps.navBar;
   const narrowNav = () => matchMedia('(max-width:780px)').matches;
   const syncStageInsets = mountStageInsets(document.getElementById?.('stage'));
+  // #2977: 계정 메뉴는 머리줄(z-index:5) 밖 문서 바로 아래에 두어 도우미 판(z-index:8·60) 위에 뜨게 한다.
+  ensureAccountPopoverPortal($('account-popover'));
   let accountEmail = '';
   // #2542: 등급 배지·일지 줄은 서버가 준 값만 쓴다(tier·aiCustomer).
   let accountTier = '';
@@ -381,6 +383,29 @@ function revealCurrentTab(){
  updateNavFade();
 }
 if(navBar){navBar.addEventListener('scroll',updateNavFade,{passive:true});addEventListener('resize',()=>revealCurrentTab());}
+// #2977: 계정 메뉴를 머리줄 밖(포털)에 두고 화면 좌표로 배치한다 — 도우미 판이 열려 있어도 메뉴가 판 위에 뜬다.
+function ensureAccountPopoverPortal(pop=$('account-popover')){
+ if(!pop||typeof document==='undefined')return;
+ const body=document.body;
+ if(!body||typeof body.append!=='function')return;
+ try{if(pop.parentElement!==body)body.append(pop);}catch{/* 가짜 문서 등에서는 그대로 둔다 */}
+}
+function placeAccountPopover(pop=$('account-popover')){
+ if(!pop||pop.hidden)return;
+ const avatar=$('account-avatar');
+ const rect=typeof avatar?.getBoundingClientRect==='function'?avatar.getBoundingClientRect():null;
+ if(!rect||typeof pop.style?.setProperty!=='function')return;
+ const vw=Number(globalThis.innerWidth)||0;
+ if(vw<=0)return;
+ const phone=vw<=780;
+ const width=Math.min(phone?210:232,Math.max(0,vw-16));
+ const offset=phone?4:0;
+ const left=Math.round(Math.max(8,Math.min(rect.right-width+offset,vw-width-8)));
+ const top=Math.round(Math.max(8,rect.bottom+8));
+ pop.style.setProperty('--lt-account-popover-left',left+'px');
+ pop.style.setProperty('--lt-account-popover-top',top+'px');
+}
+if(typeof addEventListener==='function')addEventListener('resize',()=>{const pop=$('account-popover');if(pop&&!pop.hidden)placeAccountPopover(pop);});
 function closeAccountMenu(){
  accountMenuOpening=undefined;
  const pop=$('account-popover');
@@ -469,9 +494,11 @@ async function openAccountMenu(via='keyboard'){
  }
  if($('toast'))$('toast').hidden=true;
  paintAccountTry();
+ ensureAccountPopoverPortal(pop);
  pop.hidden=false;
  pop.dataset.ltOpenedBy=via;
  $('account-avatar').setAttribute('aria-expanded','true');
+ placeAccountPopover(pop);
  pop.querySelector('button:not([hidden])')?.focus();
  if(!accountEmail&&!emailTried)void loadAccountEmail();
 }

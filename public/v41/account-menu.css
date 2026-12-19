@@ -1,4 +1,6 @@
-.account-popover{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:232px;padding:8px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);box-shadow:0 12px 30px #0008;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+/* #2977: 계정 메뉴는 document.body 포털에 fixed로 띄우고, 머리줄(z-index:5) 안 도우미 판(z-index:8·60)보다 위에 둔다.
+   좌표는 header.mjs가 계정 단추 아래에 맞춰 --lt-account-popover-left/top으로 넘긴다. */
+.account-popover{position:fixed;left:var(--lt-account-popover-left,8px);top:var(--lt-account-popover-top,8px);right:auto;z-index:100;width:232px;max-width:calc(100vw - 16px);padding:8px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);box-shadow:0 12px 30px #0008;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
 /* #2562: 보조 글(예: likes & comments)이 길면 이름 줄 아래로 내려 같은 안쪽 여백에 둔다. 한 줄로 들어가면 지금과 같다. */
 .account-popover .lt-menu-label{flex:1 1 auto;min-width:0;max-width:100%;flex-wrap:wrap;column-gap:6px}
 .account-popover .lt-menu-note{margin-left:0;min-width:0;white-space:normal}
@@ -12,7 +14,7 @@
 .account-popover button,.account-popover a[role=menuitem]{display:flex;align-items:center;gap:6px;justify-content:flex-start;white-space:nowrap;width:100%;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:transparent;font-size:13px;letter-spacing:.02em;color:var(--lt-pearl);text-decoration:none}
 .account-popover button:hover,.account-popover button:focus-visible,.account-popover button:active,.account-popover a[role=menuitem]:hover,.account-popover a[role=menuitem]:focus-visible{background:rgba(255,255,255,.08)}
 @media(max-width:780px){
- .account-popover{right:-4px;width:210px}
+ .account-popover{width:210px}
 }
 .account-head{display:flex;align-items:center;gap:10px;padding:6px 6px 10px;border-bottom:1px solid var(--lt-line)}
 .account-head strong{display:block;font-size:13px}
