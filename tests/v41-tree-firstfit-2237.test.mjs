@@ -565,7 +565,7 @@ const pathProbe = frame => frame.evaluate(() => {
 });
 // 캡처 전에 머리줄 '저장 안 됨'(저장 대기 표시)이 풀릴 때까지 기다린다 — 저장 실패가 아니라 대기 중 표시라
 // 찍는 순간에 따라 문구가 남는다(#2526-fix2 확인: PUT가 끝나고 synced로 돌아오면 사라진다).
-const waitSynced = page => page.waitForFunction(() => !document.getElementById('write-menu')?.textContent?.includes('저장 안 됨'), null, { timeout: 15000 }).catch(() => {});
+const waitSynced = page => page.waitForFunction(() => !/저장 중|저장 안 됨|저장 대기/.test(document.getElementById('write-menu')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
 async function pinPath(frame, id, { title = '', reflection = '', emotion = '' } = {}) {
   await frame.locator('#cards [data-id="' + id + '"]').click();
   await frame.locator('#treeDetailPin').click();

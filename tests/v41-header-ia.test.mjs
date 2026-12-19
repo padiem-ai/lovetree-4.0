@@ -387,12 +387,12 @@ test('이슈 644 화면(1440): 두 탭 같은 계정 — 한쪽만 고치면 띠
     // 저장 중임을 확인할 때까지 첫 응답만 보류한다.
     ctrl.putGate = putGate.promise;
     await quickAdd644(p1, 'https://example.com/p1.jpg');
-    await p1.waitForFunction(() => document.getElementById('write-menu')?.textContent === '저장 안 됨', null, { timeout: 5000 });
+    await p1.waitForFunction(() => document.getElementById('write-menu')?.textContent === '저장 중', null, { timeout: 5000 });
     await confirmUnsavedWriteClose644(p1);
     assert.equal(await p1.evaluate(() => document.getElementById('save-feedback')?.hidden), true, '클릭 전에는 띠가 숨어 있다');
     await p1.click('#write-menu');
     await p1.waitForFunction(() => !document.getElementById('save-feedback')?.hidden, null, { timeout: 5000 });
-    assert.match(await p1.evaluate(() => document.getElementById('save-message')?.textContent || ''), /바뀐 내용을 서버에 저장하고 있어요/, "'저장 안 됨'을 누르면 저장 중 설명이 열린다");
+    assert.match(await p1.evaluate(() => document.getElementById('save-message')?.textContent || ''), /바뀐 내용을 서버에 저장하고 있어요/, "'저장 중'을 누르면 저장 중 설명이 열린다");
     ctrl.putGate = null;
     putGate.resolve();
     await until644(() => state.revision === 2);

@@ -418,7 +418,7 @@ test('#2832 지도 배치: 공개+소개 켬·끔 모두 옮겨 저장하고 비
           await new Promise(done => setTimeout(done, 20));
         }
         await page.waitForFunction(() => document.documentElement.dataset.ltMemberSynced === '1' &&
-          !(document.getElementById('write-menu')?.textContent || '').includes('저장 안 됨'), null, { timeout: 10000 });
+          !/저장 중|저장 안 됨|저장 대기/.test(document.getElementById('write-menu')?.textContent || ''), null, { timeout: 10000 });
       };
       const settle = () => frame.evaluate(async () => {
         await document.fonts.ready;

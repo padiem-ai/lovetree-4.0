@@ -36,7 +36,7 @@ function fakeEl(extra = {}) {
   return Object.assign(node, extra);
 }
 
-function harness({ source = 'server', owned = true, writable = true, current = 'track59-sketchbook.html', finePointer = true, applyImpl = null, attachFiles = null, clipboard = null, listTrees = null, saveTagsImpl = null, fetchImpl = null, titleAttempts, titleRetryMs, savedTitleRetryMs, titleWaitMs = 0 } = {}) {
+function harness({ source = 'server', owned = true, writable = true, current = 'track59-sketchbook.html', finePointer = true, applyImpl = null, attachFiles = null, clipboard = null, listTrees = null, saveTagsImpl = null, fetchImpl = null, memberStatus = null, titleAttempts, titleRetryMs, savedTitleRetryMs, titleWaitMs = 0 } = {}) {
   const calls = { apply: [], notify: [], panel: [], choose: [], openEditor: [], login: [], resume: [], attach: [], writeOpen: [], writeShow: [], requestClose: [], reset: 0, saveTags: [] };
   const els = {};
   // #425: 고르기 창·빠른 추가·편집기가 한 창(write-panel)으로 합쳐졌다.
@@ -49,7 +49,7 @@ function harness({ source = 'server', owned = true, writable = true, current = '
   els['quick-form'].querySelector = sel => sel === '[data-media-file]' ? quickMedia : null;
 
   const member = {
-    status: () => ({ phase: 'synced', dirty: false }),
+    status: () => (memberStatus ? memberStatus() : { phase: 'synced', dirty: false }),
     snapshot: () => ({ owned, writable, subject: 'sub_test0003', dirty: false }),
     apply: (...args) => { calls.apply.push(args); if (applyImpl) return applyImpl(...args); return { treeId: 'tree-inbox', momentId: 'm-new' }; },
     state: () => null
@@ -354,6 +354,30 @@ test('#2949 저장: 영상 주소가 아닌 유튜브 주소는 담기 전에 �
     h.els['quick-url'].listeners.input[0]();
     assert.equal(h.els['quick-preview'].dataset.state, 'youtube', '다음 링크를 붙이면 담김 카드가 새 미리보기로 바뀐다');
     assert.equal(h.els['quick-hint'].textContent, t('quickAdd.dropHint'), '기본 안내로 돌아간다');
+  } finally { h.restore(); }
+});
+
+test('#2949 저장: 기다리는 동안 다음 주소를 넣으면 저장이 끝나도 새 미리보기와 담기 단추를 유지한다', () => {
+  let status = { phase: 'synced', dirty: false };
+  const h = harness({ memberStatus: () => status });
+  try {
+    h.els['write-panel'].open = true;
+    h.els['quick-url'].value = URL_OK;
+    h.els['quick-url'].listeners.input[0]();
+    status = { phase: 'syncing', dirty: true };
+    h.els['quick-form'].onsubmit({ preventDefault() {} });
+    assert.equal(h.els['quick-submit'].disabled, true, '저장 중에는 담기 단추가 막힌다');
+    assert.equal(h.els['quick-submit'].textContent, t('quickAdd.saving'));
+    h.els['quick-url'].value = URL_SHORTS;
+    h.els['quick-url'].listeners.input[0]();
+    status = { phase: 'synced', dirty: false };
+    h.api.onSaveStatus(status);
+    assert.equal(h.els['quick-url'].value, URL_SHORTS, '사용자가 넣은 다음 주소를 지우지 않는다');
+    assert.equal(h.els['quick-preview'].dataset.state, 'youtube', '담김 카드가 다음 주소 미리보기를 덮지 않는다');
+    assert.equal(previewParts(h.els).status, null, '담김 카드 상태가 아니다');
+    assert.equal(h.els['quick-submit'].disabled, false, '다음 주소를 바로 담을 수 있다');
+    assert.notEqual(h.els['quick-submit'].textContent, t('quickAdd.nextSubmit'));
+    assert.equal(h.els['quick-hint'].textContent, t('quickAdd.dropHint'));
   } finally { h.restore(); }
 });
 

@@ -954,12 +954,18 @@ export function createQuickAdd(deps) {
       else deps.notify?.(t('header.unsavedFailed'));
       return;
     }
-    if ($('write-panel').open && parseQuickUrl($('quick-url').value, describe).value === url) {
-      $('quick-url').value = '';
-      renderPreview();
-      if (doc.activeElement === $('quick-submit') || doc.activeElement === doc.body) $('quick-url').focus();
-    } else if ($('write-panel').open) renderPreview();
-    showSaved(item);
+    let nextTyped = false;
+    if ($('write-panel').open) {
+      const typed = parseQuickUrl($('quick-url').value, describe).value;
+      nextTyped = !!typed && typed !== url;
+      if (!nextTyped && typed === url) {
+        $('quick-url').value = '';
+        renderPreview();
+        if (doc.activeElement === $('quick-submit') || doc.activeElement === doc.body) $('quick-url').focus();
+      } else renderPreview();
+    }
+    // 저장을 기다리는 동안 다음 주소를 이미 넣었으면 그 미리보기·담기 단추를 담김 카드로 덮지 않는다.
+    if (!nextTyped) showSaved(item);
     const otherTreeNotice = sameVideoNotice(deps.listTrees?.() || [], result.treeId, url);
     if (otherTreeNotice) deps.notify?.(otherTreeNotice);
     deps.installPromptRefresh?.();
