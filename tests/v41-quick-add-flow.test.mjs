@@ -851,9 +851,9 @@ test('#2566 검색: 낱말을 넣으면 후보 카드가 뜨고, 누르면 주�
     assert.equal(firstCard.dataset.videoId, 'abc12345678');
     const meta = firstCard.children.find((node) => node.className === 'quick-search-meta');
     assert.equal(meta.children[0].textContent, '아이유 무대 영상');
-    assert.equal(meta.children[1].textContent, '아이유 공식 · 3:25');
+    assert.equal(meta.children[1].textContent, '무대 · 3:25 · 아이유 공식');
     const secondMeta = parts.results.children[1].children[0].children.find((node) => node.className === 'quick-search-meta');
-    assert.equal(secondMeta.children[1].textContent, '팬 채널 · 1:02:05');
+    assert.equal(secondMeta.children[1].textContent, '무대 · 1:02:05 · 팬 채널');
     // 카드를 누르면 주소 칸이 채워지고 미리보기 흐름으로 이어진다.
     firstCard.listeners.click[0]();
     assert.equal(h.els['quick-url'].value, 'https://www.youtube.com/watch?v=abc12345678');
@@ -922,6 +922,7 @@ test('#2566 검색 응답 정리: 나쁜 id·딴 호스트 썸네일은 빼고 �
   assert.equal(answer.ok, true);
   assert.equal(answer.items.length, 2, '나쁜 id 하나만 빠진다');
   assert.equal(answer.items[0].title, '좋은 영상');
+  assert.equal(answer.items[0].kind, 'clip', '#2985: 낱말 검색 결과에도 종류(무대·직캠·쇼츠·클립)가 실린다');
   assert.equal(answer.items[0].url, 'https://www.youtube.com/watch?v=abc12345678');
   assert.equal(answer.items[1].thumbnailUrl, '', '딴 호스트 썸네일은 비운다');
   assert.equal(answer.items[1].durationSeconds, null, '길이가 이상하면 모르는 것으로 둔다');

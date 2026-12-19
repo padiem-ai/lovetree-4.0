@@ -11,7 +11,8 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     const view = window.LTTitle?.displayMoment?.(raw || n) || {};
     const clean = String(view.title || '').trim() || String(n.note || '').trim() || tr('map.moment', {}, '순간');
     const tags = window.LTTagLine?.cardTags?.((raw || n).keywords) || view.tags || [];
-    const tagWords = tags.map(t => t.label ? t.label + ' · ' + t.value : '#' + t.value);
+    // #2985: 지도 상세 요약줄도 칩과 같은 이름표(tag-model.chipText → 화면 언어 Artist/Song…)를 쓴다.
+    const tagWords = tags.map(tag => window.LTTagLine?.chipText ? window.LTTagLine.chipText(tag) : (tag.label ? tag.label + ' · ' + tag.value : '#' + tag.value));
     return { raw, clean, date: view.date || dateText(n.date), sub: String(view.sub || '').trim(), tagWords };
   }
   function detailMediaHTML(n) {

@@ -7,6 +7,7 @@ import { userTitleText, formatDisplayDate } from './book-usability.mjs';
 import { YOUTUBE_HOSTS, YTIMG_HOST, youtubeIdFrom, safeYoutubeThumb, youtubeStageThumbUrl, isVerticalMoment } from './youtube-id.mjs';
 import { safeTiktokThumbnail, safeVimeoThumbnail } from './public-thumbnail.mjs';
 import { t } from './i18n/index.mjs';
+const said = (key, fallback) => { const text = t(key); return text && text !== key ? text : fallback; };
 
 // 유튜브 영상 id 판정은 한 벌(public/v41/youtube-id.mjs)을 쓴다 — 예전 복사본은 지웠다.
 // 예전에 여기 있던 이름 그대로 다시 내보낸다(쓰던 곳의 주소가 바뀌지 않게).
@@ -16,6 +17,8 @@ export const GRAY_THUMB_WIDTH = 120;
 export const GRAY_THUMB_HEIGHT = 90;
 export const VIDEO_UNAVAILABLE_TEXT = '영상을 볼 수 없어요';
 export const ADD_TITLE_LABEL = '제목 달기';
+const videoUnavailableText = () => said('media.videoUnavailable', VIDEO_UNAVAILABLE_TEXT);
+const addTitleText = () => said('media.addTitle', ADD_TITLE_LABEL);
 
 const PUBLIC_ORIGINS = new Set(['https://lovetree-4-0.pages.dev', 'https://lovetree.padiem.net']);
 const PRIVATE_PHOTO_PATH = /^\/api\/media\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(?:png|jpg|gif|webp)$/i;
@@ -259,7 +262,7 @@ function showThumbnailFallback(img, host = img.parentElement) {
   const cover = img.ownerDocument.createElement('span');
   cover.className = 'lt-video-thumb-fallback';
   cover.setAttribute('role', 'img');
-  cover.setAttribute('aria-label', '썸네일을 불러오지 못했어요');
+  cover.setAttribute('aria-label', said('media.thumbFailedAria', '썸네일을 불러오지 못했어요'));
   const icon = img.ownerDocument.createElement('span');
   icon.textContent = '▶';
   cover.append(icon);
@@ -420,7 +423,7 @@ export function fallbackCardData(moment, { writable = false, videoUnavailable = 
   const rawSource = trimText(moment?.domain) || trimText(moment?.source);
   const siteName = siteNameOf(url)
     || (rawSource && !/예시|기록|보관함/.test(rawSource) ? rawSource.replace(/^www\./i, '') : '')
-    || '링크';
+    || said('media.linkFallback', '링크');
   const isVideo = videoUnavailable !== null ? !!videoUnavailable : isVideoMoment(moment);
 
   if (mine || video || channel) {
@@ -436,7 +439,7 @@ export function fallbackCardData(moment, { writable = false, videoUnavailable = 
       tone,
       date,
       siteName,
-      notice: isVideo ? VIDEO_UNAVAILABLE_TEXT : '',
+      notice: isVideo ? videoUnavailableText() : '',
       canAddTitle: false,
     };
   }
@@ -449,7 +452,7 @@ export function fallbackCardData(moment, { writable = false, videoUnavailable = 
     tone,
     date,
     siteName,
-    notice: isVideo ? VIDEO_UNAVAILABLE_TEXT : '',
+    notice: isVideo ? videoUnavailableText() : '',
     canAddTitle: !!writable,
   };
 }
@@ -467,7 +470,7 @@ export function fallbackCardMarkup(moment, {
   const id = trimText(momentId) || trimText(moment?.id);
   const tid = trimText(treeId) || trimText(moment?.treeId);
   const action = info.canAddTitle && id
-    ? `<span class="lt-fallback-action" role="button" tabindex="0" data-lt-title-edit="${escapeHtml(id)}"${tid ? ` data-lt-tree-id="${escapeHtml(tid)}"` : ''}>${ADD_TITLE_LABEL}</span>`
+    ? `<span class="lt-fallback-action" role="button" tabindex="0" data-lt-title-edit="${escapeHtml(id)}"${tid ? ` data-lt-tree-id="${escapeHtml(tid)}"` : ''}>${escapeHtml(addTitleText())}</span>`
     : '';
   if (info.kind === 'text') {
     return `<div class="lt-fallback-card lt-fallback-text" data-lt-fallback="text" data-lt-variant="${escapeHtml(variant)}" data-tone="${info.tone}">` +
@@ -487,9 +490,9 @@ export function fallbackCardMarkup(moment, {
 
 /** #1435: 첫 화면 영상 카드에서 썸네일이 전부 실패했을 때의 표지. 회색·흐림 없이 트리 색과 첫 글자만 쓴다. */
 export function recentVideoFallbackMarkup(moment) {
-  const title = userTitleText(moment) || trimText(moment?.mediaMetadata?.title) || trimText(moment?.mediaMetadata?.channel) || '순간';
+  const title = userTitleText(moment) || trimText(moment?.mediaMetadata?.title) || trimText(moment?.mediaMetadata?.channel) || said('board.momentFallback', '순간');
   const tone = emotionToneOf(trimText(moment?.emotion));
-  const letter = Array.from(title)[0] || '순';
+  const letter = Array.from(title)[0] || '';
   return `<span class="lt-recent-fallback" data-tone="${tone}" aria-hidden="true"><span class="lt-recent-fallback-letter">${escapeHtml(letter)}</span><strong class="lt-recent-fallback-title">${escapeHtml(title)}</strong></span>`;
 }
 

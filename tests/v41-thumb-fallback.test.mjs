@@ -554,3 +554,18 @@ test('#1443 트리 카드 그림: 내 기록과 공개 감상은 처음부터 �
     assert.doesNotMatch(source, /autoLoad:\s*(?:data|window\.LTDEMO\??)\.source\s*===\s*'server'/, file + ' 에 옛 판정이 남지 않는다');
   }
 });
+
+test('#2985 제목 달기·영상 안내도 화면 언어를 따른다(영어)', async () => {
+  const { setLang } = await import('../public/v41/i18n/index.mjs');
+  try {
+    setLang('en');
+    const minimal = fallbackCardData({
+      id: 'm-en', title: '', url: 'https://youtu.be/deleted9999', emotion: 'joy', date: '2026-11-11', mediaMetadata: null,
+    }, { writable: true });
+    assert.equal(minimal.kind, 'minimal');
+    assert.equal(minimal.notice, 'This video can’t be watched.');
+    const html = fallbackCardMarkup({ id: 'm-en', title: '', url: 'https://youtu.be/deleted9999', emotion: 'joy', date: '2026-11-11' }, { writable: true, momentId: 'm-en' });
+    assert.match(html, />Add title</);
+    assert.doesNotMatch(html, /제목 달기|영상을 볼 수 없어요/);
+  } finally { setLang('ko'); }
+});

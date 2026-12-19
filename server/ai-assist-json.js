@@ -8,6 +8,8 @@ import { ASSIST_GENERIC_TIMEOUT_MS, requestGenericAssistJson } from './ai-assist
 import { runWithGenericFallback } from './generic-endpoint.js';
 import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { YOUTUBE_VIDEO_ID, createYoutubeOembedClient, youtubeVideoId } from './youtube-oembed.js';
+import { FIND_SHORT_CLIP_SECONDS, FIND_CLIP_MAX_SECONDS, findItemKind } from '../public/v41/find-kind.mjs';
+export { FIND_SHORT_CLIP_SECONDS, FIND_CLIP_MAX_SECONDS, findItemKind };
 
 // #2501 AI 도우미 2단계: 트리 정리(tree_tidy)·소개글(intro). 브라우저 → 러브트리 서버 → 공용 AI 창구(B14, lovetree_assistant).
 // 브라우저는 tree_id만 보낸다. 순간 목록은 서버가 로그인한 본인의 작업 공간 문서에서 골라 보낸다(다른 사람 자료는 읽지 않는다).
@@ -758,29 +760,6 @@ export function buildFindSearchQuery({ query = '', tree = null, moment = null } 
   const momentTitle = clip(strip(moment?.title), 200);
   if (momentTitle) return momentTitle;
   return clip(tree?.title || tree?.subject || '', 200);
-}
-
-// #2957: 말로 찾기 결과 카드의 짧은 표시 — 제목·채널·길이로 무엇인지 가른다(화면은 이 값을 i18n 이름으로 보여 준다).
-//  shorts: 쇼츠 표시(#shorts·Shorts·쇼츠)가 있거나 60초 이하 · fancam: 직캠·팬캠 표시 · stage: 무대·음악방송·라이브·콘서트 표시
-//  clip: 위에 해당하지 않는 3분 이하 영상 · '': 보통 영상(표시 없음)
-export const FIND_SHORT_CLIP_SECONDS = 60;
-export const FIND_CLIP_MAX_SECONDS = 180;
-const FIND_SHORTS_TEXT = /(?:#\s*shorts?\b|\bshorts?\b|쇼츠|숏츠)/i;
-const FIND_FANCAM_TEXT = /(?:직캠|팬캠|facecam|fancam|focus\s*cam)/i;
-const FIND_STAGE_TEXT = /(?:무대|\bstage\b|음악방송|뮤직뱅크|인기가요|엠카운트다운|음악중심|컴백|라이브|\blive\b|페스티벌|festival|performance)/i;
-const FIND_CONCERT_TEXT = /(?:concert|콘서트|공연)/i;
-export function findItemKind(item = {}) {
-  const title = String(item?.title ?? '');
-  const channel = String(item?.channel ?? item?.channelTitle ?? '');
-  const text = title + ' ' + channel;
-  const duration = Number.isFinite(item?.durationSeconds) && item.durationSeconds > 0 ? Math.round(item.durationSeconds) : 0;
-  if (item?.isShorts === true || (duration > 0 && duration <= FIND_SHORT_CLIP_SECONDS) || FIND_SHORTS_TEXT.test(text)) return 'shorts';
-  if (FIND_FANCAM_TEXT.test(text)) return 'fancam';
-  if (FIND_STAGE_TEXT.test(text)) return 'stage';
-  // 길이를 알면 3분 이하는 '짧은 클립' — 제목에 콘서트 같은 말만 있어도 무대라 하지 않는다.
-  if (duration > 0 && duration <= FIND_CLIP_MAX_SECONDS) return 'clip';
-  if (FIND_CONCERT_TEXT.test(text)) return 'stage';
-  return '';
 }
 
 /** 무대·직캠처럼 긴 영상을 찾는 요청에서 뒤로 밀 항목(쇼츠·짧은 클립)인가. */

@@ -17,6 +17,7 @@ import {fetchVideoMetadata, fetchVideoTitle, fetchTiktokMetadata, tiktokSaveFiel
 import {openOnText} from '../moment-source.mjs';
 import {safeTiktokThumbnail, safeVimeoThumbnail} from '../public-thumbnail.mjs';
 import {t} from '../i18n/index.mjs';
+import {displayGeneratedMomentTitle} from '../i18n/generated-moment-title.mjs';
 import {loadYouTubeIframeApi, createSegmentCapture} from '../segment-capture.mjs';
 import {askAppConfirm} from '../confirm.mjs';
 import {createMomentDraft} from './moment-draft.mjs';
@@ -960,6 +961,13 @@ export function createPanels(deps) {
   // 그 안에서 틀어 둔 영상이 끊긴다(같은 주소면 같은 미리보기다).
   let previewUrl = null;
   // #2672: 받아 둔 영상 제목을 제목 칸이 비었을 때만 채운다(사용자가 쓴 제목은 그대로 둔다).
+  function localizedGeneratedTitle(url) {
+    try {
+      const raw = autoTitleFor(url);
+      const host = new URL(url).hostname.replace(/^www\./, '');
+      return displayGeneratedMomentTitle(raw, 'link', host);
+    } catch { return ''; }
+  }
   function fillEditorTitle(title) {
     const text = String(title || '').trim().slice(0, 80);
     if (!text) return;
@@ -1036,7 +1044,7 @@ export function createPanels(deps) {
       editorTiktokMeta = meta;
       paintVideoMeta(url, meta ? {...meta, thumbnail: safeTiktokThumbnail(meta.thumbnail) || ''} : null);
       // #2672: 제목을 받으면 칸을 채우고, 못 받으면 읽을 수 있는 기본 제목을 채운다(사용자가 고칠 수 있다).
-      if (meta?.title) fillEditorTitle(meta.title); else fillEditorTitle(autoTitleFor(url));
+      if (meta?.title) fillEditorTitle(meta.title); else fillEditorTitle(localizedGeneratedTitle(url));
       const hint = $('url-media-hint');
       if (!hint) return;
       hint.textContent = meta?.title ? info.label + ' · ' + meta.title : info.label + ' · ' + t('tiktok.titleNeeded');
@@ -1053,7 +1061,7 @@ export function createPanels(deps) {
       paintVideoMeta(url, meta && !meta.blocked ? {...meta, thumbnail: safeVimeoThumbnail(meta.thumbnail) || ''} : null);
       // #2672: 비공개는 제목을 지어내지 않고, 그 밖에는 제목 또는 기본 제목으로 칸을 채운다.
       if (meta?.title) fillEditorTitle(meta.title);
-      else if (!meta?.blocked) fillEditorTitle(autoTitleFor(url));
+      else if (!meta?.blocked) fillEditorTitle(localizedGeneratedTitle(url));
       const hint = $('url-media-hint');
       if (!hint) return;
       hint.textContent = meta?.blocked ? t('vimeo.privateNotice') : meta?.title ? info.label + ' · ' + meta.title : info.label + ' · ' + t('vimeo.titleNeeded');
@@ -1262,6 +1270,11 @@ export function createPanels(deps) {
         return;
       }
       const input = {...Object.fromEntries(new FormData(e.target)), ...editorMediaTitle()};
+      // #2985: 제목을 받지 못한 영상의 기본 저장 제목은 화면 언어로 남긴다(기존 저장분은 바꾸지 않는다).
+      if (editorMode === 'add' && !String(input.title || '').trim() && !String(input.note || '').trim() && input.url && !input.mediaMetadata?.title) {
+        const generated = localizedGeneratedTitle(input.url);
+        if (generated) input.title = generated;
+      }
       // #2788: 이어짐을 고르지 않은 새 순간(위 단추·모아둔 순간)은 이유 없이 가장 최근 순간 뒤로 둔다 — 쉬운 추가와 같다.
       if (editorMode === 'add' && !parentChoice) input.relation = '';
       if (newTreeName) getMember().apply('new', {...input, relation: '', subject: newTreeName}, sel);
