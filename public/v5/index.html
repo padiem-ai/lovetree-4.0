@@ -17,7 +17,7 @@
 <div id="myhome" hidden>
   <header id="homeTop"><a class="logo" href="/v5/door" data-do="door"><img src="/v5/limone/assets/mark.svg" alt="">LoveTree</a>
     <nav id="menu" aria-label="메뉴"><button data-do="top" class="now">홈</button><button data-do="browse">둘러보기</button><button data-do="games">놀이</button><button data-do="add" class="add">+ 담기</button><button data-do="space">나의 공간</button><button data-do="me">내 러비</button></nav>
-    <span class="grow"></span><a class="old" href="/v41/">예전 화면으로</a><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button class="round" data-do="light"></button><button class="line small" id="homeLogin" data-do="login">로그인</button></header>
+    <span class="grow"></span><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button class="round" data-do="light"></button><button class="line small" id="homeLogin" data-do="login">로그인</button></header>
   <main id="flow">
     <section id="empty" hidden><img src="/v5/lemon/wave.png" alt=""><form class="paste"><input type="text" inputmode="url" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크 붙여넣기" autocomplete="off" autocapitalize="off" spellcheck="false"></form></section>
     <section id="resume" hidden>
@@ -34,10 +34,10 @@
     <section class="lane" id="laneGot" hidden><header><h2>친구가 보낸 트리</h2></header><div class="rail"></div></section>
     <section class="lane" id="lanePlay" hidden><div class="plays"></div></section>
   </main>
-  <main id="space" hidden><header><h1>나의 공간</h1><button class="yes" id="mixGo" hidden>랜덤으로 이어 보기</button></header><div id="mates" hidden></div><div id="plots"></div></main>
+  <main id="space" hidden><header><h1>나의 공간</h1><span class="head-acts"><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a><button class="yes" id="mixGo" hidden>랜덤으로 이어 보기</button></span></header><div id="mates" hidden></div><div id="plots"></div></main>
   <!-- 둘러보기의 순간(reel.js) -->
   <main id="reel" hidden><div id="rlCard">
-    <header id="rlTop"><span class="swap"><button id="rlTrees">트리</button><button aria-pressed="true">순간</button></span><span class="grow"></span><button class="line" id="rlEnd"></button><button class="line" id="rlInfo">순간 정보</button><button class="line" id="rlRange"></button></header>
+    <header id="rlTop"><span class="swap"><button id="rlTrees">트리</button><button aria-pressed="true">순간</button></span><span class="grow"></span><button class="line" id="rlEnd"></button><button class="line" id="rlInfo">순간 정보</button><button class="line" id="rlRange"></button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a></header>
     <div id="rlStage"><div id="rlSlot"></div><div id="rlBar"><i></i></div></div>
     <div id="rlFoot"><button id="rlWho"><img id="rlFace" alt=""><span><b id="rlPerson"></b><small id="rlTree"></small></span></button><h2 id="rlLine"></h2></div>
     <div id="rlActs"><button id="rl_like"></button><button id="rl_talk"></button><button id="rl_add"></button><button id="rl_tree"></button><button id="rl_share"></button><button id="rl_sound"></button></div>
@@ -47,7 +47,7 @@
     <header id="treeTop"><button id="treeBack" aria-label="뒤로">‹</button><h1 id="treeName"></h1><button id="nameGo" aria-label="이름 바꾸기" title="이름 바꾸기" hidden></button><input id="nameEdit" maxlength="64" aria-label="트리 이름" autocomplete="off" hidden>
       <span id="treeDays"></span><span id="treeWho"></span><span id="treeOutcome"></span><span class="grow"></span>
       <button class="line small" id="treeAgain" hidden>이 놀이 다시 하기</button><span id="treeAgainNote" hidden>새 기록으로 따로 남아요</span><button class="line small" id="treeDare" hidden>도전 보내기</button>
-      <button class="line small" id="treeOpen" hidden></button><button class="line small" id="treeSend">보내기</button><button class="yes small" id="treePlant" hidden>내 공간에 심기</button></header>
+      <button class="line small" id="treeOpen" hidden></button><button class="line small" id="treeSend">보내기</button><button class="yes small" id="treePlant" hidden>내 공간에 심기</button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a></header>
     <section id="see">
       <div id="seeStage"><button id="seeStill" aria-label="재생"><img alt=""></button><div id="seeSlot"></div></div>
       <div id="seg"><div id="segTrack"></div><span id="segText"></span></div>
@@ -55,7 +55,7 @@
       <form id="say"><span class="swap"><button type="button" data-strip="memo">메모</button><button type="button" data-strip="flow">흐르는 댓글</button></span><input id="sayText" maxlength="1000" placeholder="댓글" aria-label="댓글" autocomplete="off"><button class="yes small">달기</button></form>
       <div id="seeFoot"><span id="seeTurn"><button id="seePrev" aria-label="이전 순간">‹</button><b id="seeAt"></b><button id="seeNext" aria-label="다음 순간">›</button></span>
         <div id="seeWords"><h2 id="seeLine"></h2><p id="seeSub"></p></div>
-        <span id="seeActs"><a class="line" id="seeOut" target="_blank" rel="noopener noreferrer" hidden>유튜브에서 보기</a><button class="line" id="seeLike"></button><button class="line" id="seeTalk"></button><button class="line" id="seeAuto"></button><button class="line" id="seeSound" hidden>소리 켜기</button><button class="round" id="seeCut" aria-label="이 순간 지우기" title="이 순간 지우기" hidden></button></span></div>
+        <span id="seeActs"><a class="line" id="seeOut" target="_blank" rel="noopener noreferrer" hidden>유튜브에서 보기</a><button class="line" id="seeLike"></button><button class="line" id="seeTalk"></button><button class="line" id="seeAuto"></button><button class="line" id="seeSound" hidden>소리 켜기</button><button class="round" id="seeMenu" aria-label="더 보기" title="더 보기" hidden>⋯</button></span></div>
     </section>
     <aside id="seeTree">
       <header id="seeTop"><b id="seeCount"></b><span id="seeSays"></span><button class="line" id="seeShape">보기 바꾸기</button><button class="line" id="seeBig">크게 보기</button></header>
@@ -68,6 +68,7 @@
     </aside>
   </main>
   <div id="shapeMenu" hidden></div>
+  <div id="momentMenu" hidden></div>
 </div>
 
 <!-- 담기: 아래 이름들은 compose/ 의 코드가 찾는다 -->

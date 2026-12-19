@@ -133,5 +133,5 @@ main{display:block}
  .land .sky:after{background:radial-gradient(ellipse 75% 31%,#17161ff5 30%,#1312199e 56%,transparent 95%)}
  .land.light .sky:after{background:radial-gradient(ellipse 76% 34%,#fffaf1f5 27%,#fffaf1b3 52%,transparent 94%)}
 }/* 러브트리 5: 4.1로 돌아가는 작은 링크 */
-#mast .old{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:620;color:inherit;opacity:.78;white-space:nowrap;text-decoration:none}#mast .old:hover{opacity:1;text-decoration:underline}
-@media(max-width:600px){#mast .old{font-size:12px}}
+#mast .to41{position:relative;display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:99px;border:1px solid currentColor;font-size:14px;font-weight:680;color:inherit;white-space:nowrap;text-decoration:none}#mast .to41::after{content:"";position:absolute;left:0;right:0;top:-4px;bottom:-4px}#mast .to41:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
+@media(max-width:600px){#mast .to41{font-size:12px;padding:0 10px;height:32px}#mast .to41::after{top:-6px;bottom:-6px}}

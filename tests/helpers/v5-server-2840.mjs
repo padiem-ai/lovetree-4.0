@@ -26,7 +26,7 @@ const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 const V5_PAGES = /^\/v5\/(door|space|tree|new|result|room|mix|moments)\/?$/;
 
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {} } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
@@ -45,7 +45,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     handlesFor: async ({ subjectIds }) => new Map(subjectIds.filter((id) => handles[id]).map((id) => [id, { handle: handles[id], source: 'auto', changedAt: null }])),
     subjectForHandle: async ({ handle }) => handleToSubject.get(String(handle || '').toLowerCase()) || null
   };
-  const admin = { roleFor: async () => null };
+  // #2953: 시험이 역할(ai_customer 등)을 정해 줄 수 있다 — 기본은 역할 없음.
+  const admin = { roleFor: async ({ subjectId } = {}) => roles[subjectId] || null };
   const rateLimiter = createRateLimiter();
   let idSeq = 0;
   const makeId = () => String(++idSeq).padStart(24, 'v');

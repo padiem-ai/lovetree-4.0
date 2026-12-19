@@ -147,7 +147,7 @@ const ServerApi=(()=>{
   else{start=s??0;end=en!==null&&en>start?en:start+60;hit=start}
   return {momentKey:m.id,id,start,hit,end,whole,out:!!e.out,note:cut(m.note,160),memo:cut(e.memo,160),
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url)),
-   videoTitle:cut(m.mediaMetadata?.title||m.title,64)};
+   videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked};
  }
  function toV5(tree,ex={}){
   const em=ex.moments||{};
@@ -202,15 +202,16 @@ const ServerApi=(()=>{
  }
  function extrasOf(v5){
   const moments={};
-  for(const m of v5.moments)moments[m.momentKey]={start:m.start,hit:m.hit,end:m.end,whole:!!m.whole,out:!!m.out,shape:m.shape||'',vertical:!!m.vertical,memo:m.memo||''};
+  for(const m of v5.moments)moments[m.momentKey]={start:m.start,hit:m.hit,end:m.end,whole:!!m.whole,out:!!m.out,shape:m.shape||'',vertical:!!m.vertical,memo:m.memo||'',liked:!!m.liked};
   const out={kind:v5.kind||'basic',skin:v5.skin||'mind',loose:v5.loose||[],moments};
   if(v5.looks)out.looks=v5.looks;
   if(v5.play)out.play=v5.play;
   if(v5.open)out.open=true;
   return out;
  }
+ // #2950: 나만 보기 트리에는 공개 주소가 없어 4.1 반응 저장소에 넣을 수 없다 — 내 마음은 기기 값(extras.liked)으로 읽는다.
  const decorate=(key,tree,mine,who)=>({...tree,key,who,mine,characterId:mine?lemon():LEMONS[0],
-  moments:tree.moments.map(m=>({...m,comments:0,likes:0,liked:false}))});
+  moments:tree.moments.map(m=>({...m,comments:0,likes:m.liked?1:0,liked:!!m.liked}))});
 
  // ---------- 일 ----------
  const MINE=new Set(['save','add','change','order','rename','remove','restore','looks','look','loose','detach','attach','carry']);
@@ -346,7 +347,9 @@ const ServerApi=(()=>{
   const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/comments');
   const rows=(Array.isArray(got?.comments)?got.comments:[]).filter(c=>c&&!c.deleted)
    .slice().sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
-  return rows.map(c=>({id:c.id,who:c.authorHandle||(c.mine?(me?.name||'나'):String(c.authorLabel||'').replace(/^@/,'')),text:typeof c.body==='string'?c.body:'',mine:!!c.mine}));
+  // #2953: 4.1 댓글 머리줄(역할 표시 · 공개 아이디 · 주인 칩)과 번역 단추가 쓰는 값을 그대로 넘긴다.
+  return rows.map(c=>({id:c.id,who:c.authorHandle||(c.mine?(me?.name||'나'):String(c.authorLabel||'').replace(/^@/,'')),text:typeof c.body==='string'?c.body:'',mine:!!c.mine,
+   authorHandle:c.authorHandle||'',authorLabel:c.authorLabel||'',aiTester:c.aiTester===true,isOwner:c.isOwner===true,createdAt:c.createdAt||'',shareId}));
  }
  async function comment(p){
   await ready();
@@ -364,8 +367,17 @@ const ServerApi=(()=>{
  async function like(p){
   await ready();
   const shareId=await shareFor(p.treeKey);
-  if(!shareId)throw fail(404);
   const on=p.on===true;
+  // #2950: 나만 보기 트리(공개 주소 없음)에서 누른 마음은 4.1 반응 저장소에 넣을 수 없다 — 이 기기에 '내 마음'으로 남긴다.
+  if(!shareId){
+   const tree=(doc?.trees||[]).find(t=>t.id===p.treeKey);
+   if(!tree||!tree.moments.some(m=>m.id===p.momentKey))throw fail(404);
+   const all=extras(),t=all.trees[p.treeKey]||(all.trees[p.treeKey]={kind:'basic',skin:'mind',loose:[],moments:{}});
+   t.moments={...(t.moments||{})};
+   t.moments[p.momentKey]={...(t.moments[p.momentKey]||{}),liked:on};
+   all.trees[p.treeKey]=t;setExtras(all);
+   return {likes:on?1:0};
+  }
   const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/reaction',
    {method:on?'PUT':'DELETE',...(on?{body:{kind:'heart'}}:{})});
   return {likes:Number.isFinite(got?.hearts)?got.hearts:0};
@@ -378,6 +390,37 @@ const ServerApi=(()=>{
   return followList();
  }
 
+ // #2954: 순간 하나를 내 다른 트리로 옮긴다 — 4.1 순간 옮기기와 같은 길(도메인 moveMoment → 워크스페이스 PATCH, 새 표·마이그레이션 없음).
+ async function move(p){
+  await ready();
+  const from=(doc?.trees||[]).find(t=>t.id===p.treeKey),to=(doc?.trees||[]).find(t=>t.id===p.toKey);
+  if(!from||!to||from.id===to.id)throw fail(404);
+  const d=await domainReady();
+  let moved;
+  try{moved=d.moveMoment({version:1,trees:doc.trees,prefs:{}},from.id,String(p.momentKey||''),to.id,undefined,new Date().toISOString())}
+  catch{throw fail(400)}
+  const after=moved.state.trees,ids=[from.id,to.id];
+  const upsert=after.filter(t=>ids.includes(t.id)),remove=ids.filter(id=>!after.some(t=>t.id===id));
+  await write(upsert,remove);
+  // 5 전용 값(구간·메모·모양·세로)도 옮긴 순간을 따라간다.
+  const all=extras(),src=all.trees[from.id],dst=all.trees[to.id]||(all.trees[to.id]={kind:'basic',skin:'mind',loose:[],moments:{}});
+  if(src?.moments?.[p.momentKey]){
+   dst.moments={...(dst.moments||{})};dst.moments[p.momentKey]=src.moments[p.momentKey];
+   delete src.moments[p.momentKey];all.trees[to.id]=dst;
+  }
+  // 원래 트리가 비어 사라지면(4.1 규칙) 그 기기 값도 치운다.
+  if(!after.some(t=>t.id===from.id))delete all.trees[from.id];
+  setExtras(all);
+  return {key:to.id};
+ }
+ // #2953: 댓글 번역 — 4.1 과 같은 서버 창구(POST /api/text-translations)를 쓴다. 켜져 있는지는 status 로 묻는다.
+ async function translationStatus(){
+  try{return (await http('/api/text-translations/status'))?.enabled===true}catch{return false}
+ }
+ async function translate(p){
+  await ready();
+  return await http('/api/text-translations',{method:'POST',body:{source_kind:'comment',source_id:String(p.id||''),share_id:String(p.shareId||''),target_lang:'ko'}});
+ }
  // ---------- 5 놀이 기록(#2884 ①): 5 전용 표(lovetree_v5_plays) ----------
  // 서버가 준 판 한 줄을 5 화면이 쓰는 play 모양으로 바꾼다(기기 저장 extras 의 play 와 같은 칸).
  const playOf=p=>p?({id:p.game,version:p.version,mode:p.mode,turns:Array.isArray(p.turns)?p.turns:[],
@@ -482,6 +525,9 @@ const ServerApi=(()=>{
    if(method==='comment')return await comment(p);
    if(method==='uncomment')return await uncomment(p);
    if(method==='like')return await like(p);
+   if(method==='move')return await move(p);
+   if(method==='translateStatus')return await translationStatus();
+   if(method==='translate')return await translate(p);
    if(method==='follows')return await followList();
    if(method==='follow')return await follow(p);
    if(method==='savePlay')return await savePlay(p);
