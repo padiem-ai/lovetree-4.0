@@ -354,6 +354,8 @@ function checkVisitorAccount(generation){
    flowNavigation();
   }
   settleHeaderAuth(!!account?.ok);
+  // #2948: 방문 화면은 계정 확인이 끝난 뒤(확인 중 → 확정) 팔로우 단추를 다시 그린다.
+  if(here)flowNavigation();
  });
  visitorAccountCheck=check;
 }

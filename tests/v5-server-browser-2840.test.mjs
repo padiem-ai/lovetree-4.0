@@ -810,6 +810,30 @@ test('#2954 화면: ⋯ 안의 다른 트리로 옮기기·지우기가 4.1 워�
   assert.ok(menu390.left >= 0 && menu390.right <= 391 && menu390.top >= 0 && menu390.bottom <= 845, '390 메뉴가 화면 안 ' + JSON.stringify(menu390));
   assert.ok(menu390.w >= 180 && menu390.overflow <= 1, '390 가로 넘침 ' + menu390.overflow);
   assert.deepEqual(menu390.items, ['다른 트리로 옮기기', '지우기']);
+  // #2978: 세 순간 중 가운데를 옮겼다 되돌리면 원래 자리(가운데)로 돌아온다 — 맨 끝이 아니다.
+  const undoKeys = await a.p.evaluate(async () => {
+    const one = (p, n) => ({ momentKey: p + '-moment-000' + n, id: 'dQw4w9WgXcQ', start: n * 10, hit: n * 10 + 1, end: n * 10 + 5, whole: false, out: false, note: p + ' 순간 ' + n, memo: '', shape: '하트', vertical: false, videoTitle: '영상' });
+    const t1 = await account.save({ name: '되돌림 원래 트리', skin: 'mind', moments: [one('undo', 1), one('undo', 2), one('undo', 3)] });
+    const t2 = await account.save({ name: '되돌림 받는 트리', skin: 'mind', moments: [one('undone', 1)] });
+    return { t1: t1.key, t2: t2.key };
+  });
+  await a.go('/v5/tree?t=' + undoKeys.t1);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 3', null, { timeout: 20000 });
+  await a.p.locator('#seeNext').click();
+  await a.p.waitForFunction(() => document.getElementById('seeAt').textContent === '2 / 3', null, { timeout: 20000 });
+  await a.p.locator('#seeMenu').click();
+  await a.p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
+  await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '되돌림 받는 트리'), null, { timeout: 20000 });
+  await a.p.locator('#momentMenu button', { hasText: '되돌림 받는 트리' }).click();
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 2, null, { timeout: 20000 });
+  await a.p.locator('#toast button').click();
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 3 && document.getElementById('seeAt').textContent === '2 / 3', null, { timeout: 20000 });
+  const want = ['undo-moment-0001', 'undo-moment-0002', 'undo-moment-0003'];
+  assert.deepEqual(await a.p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), want, '되돌린 화면 순서가 원래대로');
+  assert.deepEqual((await serverTrees()).trees.find((x) => x.id === undoKeys.t1).moments.map((m) => m.id), want, '되돌린 서버 순서가 원래대로(맨 끝이 아니다)');
+  await a.p.reload({ waitUntil: 'load' });
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 3', null, { timeout: 20000 });
+  assert.deepEqual(await a.p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), want, '새로고침 뒤에도 원래대로');
   assert.deepEqual(a.errors.concat(b.errors), []);
 });
 

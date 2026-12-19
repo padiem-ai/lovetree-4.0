@@ -302,9 +302,12 @@ const TreePage=(()=>{
    t.moments.splice(spot,1);frame();pick(Math.min(spot,t.moments.length-1),wasOn);
    LT.toast('「'+target.name+'」로 옮겼어요',['되돌리기',async()=>{
      if(tree!==t||t.moments.some(x=>x.momentKey===m.momentKey))return;
+     // #2978: 되돌리기는 옮겼던 자리(spot)로 돌려놓는다 — 서버 옮기기는 맨 끝에 붙이므로 이어서 원래 차례로 다시 세운다.
+     const keys=t.moments.map(x=>x.momentKey),back=Math.max(0,Math.min(spot,keys.length));
      try{await account.move(target.key,m.momentKey,from)}catch{LT.toast('되돌리지 못했어요');return}
+     try{await account.order(from,[...keys.slice(0,back),m.momentKey,...keys.slice(back)])}catch{}
      Store.load().catch(()=>{});
-     t.moments.splice(Math.min(spot,t.moments.length),0,m);frame();pick(spot,false)
+     t.moments.splice(back,0,m);frame();pick(back,false)
    }])
  }
  $('seeMenu').onclick=e=>{e.stopPropagation();momentMenu()};

@@ -22,13 +22,16 @@ export function createNavigationRuntime(ctx){
   let shellLocation, PENDING_NEW, shellDialogs, shellHomeLink, shellHeader, shellScreens;
   const communityFollows=createCommunityFollows({
     accountApi:{handle:()=>ctx.accountApi.handle()},
-    getViewer:()=>ctx.member?.snapshot()?.owned?ctx.member.snapshot().subject:ctx.source==='share'?ctx.visitorAccount?.subject:'',
+    // #2948: 방문(공유) 화면의 로그인 확인은 /api/account 응답으로 끝난다 — 그 응답에는 subject가 없다(#2640).
+    //        visitorAccount가 있으면 로그인한 방문자이므로 그 사람으로 본다(없으면 손님).
+    getViewer:()=>ctx.member?.snapshot()?.owned?ctx.member.snapshot().subject:ctx.source==='share'?(ctx.visitorAccount?(ctx.visitorAccount.subject||'visitor'):''):'',
     // #2948: 로그인 확인이 끝나기 전에는 손님으로 단정하지 않고 팔로우 단추를 대기 상태로 둔다.
     // 이 기기에서 계정 기록을 불러오는 길(계정 표시·내 화면·로그인 쿠키·세션 확인 중)에서만 기다린다.
     isChecking:()=>{
       const snap=ctx.member?.snapshot();
       if(snap)return !snap.owned&&snap.phase==='checking';
-      if(ctx.source==='share')return false;
+      // #2948: 방문 화면은 /api/account 확인이 끝나기 전(첫 그림 '확인 중')에 손님으로 단정하지 않는다.
+      if(ctx.source==='share')return !ctx.visitorAccount&&globalThis.document?.documentElement?.dataset?.ltAuthPhase==='pending';
       return shouldLoadMemberRecords(globalThis.location?.search||'',globalThis.document?.cookie||'',globalThis.location?.hash||'');
     },
     requireLogin:host=>ctx.loginPrompt?.requireLogin({force:true,host})

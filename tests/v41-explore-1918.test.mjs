@@ -183,6 +183,45 @@ test('#1918 3번(화면): 가입 7일 미만 회원이 담으면 담았다는 �
   }
 });
 
+// #2978: 방문 책에서 댓글을 남기면 머리줄 '💬 댓글 n' 숫자도 바로 늘어난다 — 댓글이 50개를 넘어 목록이 최신 50개만 와도 총수가 낡지 않는다.
+test('#2978 방문 책 댓글 50개 뒤 하나 더 남기면 머리줄 댓글 수가 51로 는다', { skip: browserSkip, timeout: 240000 }, async () => {
+  const { startVisitWorld } = await import(pathToFileURL(path.join(here, 'helpers', 'visit-world-1929.mjs')).href);
+  const { chromium } = await import('playwright');
+  const world = await startVisitWorld();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const writers = ['visitor', 'third', 'owner'];
+    for (let i = 0; i < 50; i++) {
+      if (i > 0 && i % 20 === 0) world.ctl.advance(61 * 1000);
+      const made = await world.ctl.call('POST', '/api/community/shares/' + world.shareId + '/comments', { account: writers[i % 3], body: { body: '댓글 ' + i } });
+      assert.equal(made.status, 201, '댓글 ' + i + ' ' + JSON.stringify(made.body).slice(0, 160));
+    }
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    try {
+      await ctx.addCookies([world.cookie('visitor')]);
+      await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.headerAuthHint.v1', 'in'); } catch {} });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(String(error.message)));
+      await page.goto(world.origin + '/v41/#visit/' + world.shareId + '/book', { waitUntil: 'load' });
+      await page.locator('#lt-visitor-social').waitFor({ state: 'visible', timeout: 30000 });
+      await page.waitForFunction(() => /댓글 50/.test(document.querySelector('#lt-visitor-social')?.textContent || ''), null, { timeout: 20000 });
+      await page.locator('#lt-visitor-social').click();
+      await page.waitForSelector('#community-preview[open]', { timeout: 20000 });
+      const form = page.locator('#community-preview .community-preview-comments .community-comment-form');
+      await form.locator('textarea').fill('쉰한 번째 댓글');
+      await form.locator('button[type="submit"]').click();
+      await page.waitForFunction(() => (document.querySelector('#community-preview .community-preview-comments')?.innerText || '').includes('쉰한 번째 댓글'), null, { timeout: 20000 });
+      await page.waitForFunction(() => /댓글 51/.test(document.querySelector('#lt-visitor-social')?.textContent || ''), null, { timeout: 15000 });
+      assert.equal((await page.locator('#lt-visitor-social').textContent()).trim(), '💬 댓글 51', '남긴 뒤 머리줄 댓글 수가 51이다');
+      assert.deepEqual(errors, [], '화면 스크립트 오류가 없다');
+    } finally { await ctx.close(); }
+  } finally {
+    await browser.close();
+    await world.close();
+  }
+});
+
 // #2235: 둘러보기 트리/순간 전환은 테두리 하나 안의 두 칸(고른 칸만 채움), 안내 문장 없음. 같은 실행 조건(LT_1918_REQUIRE)에서 돈다.
 test('#2235: 트리/순간 전환은 두 칸 한 묶음이고 고른 칸만 채우며, 고르지 않은 칸 글자는 4.5:1 이상이다(밤·정원)', { skip: browserSkip, timeout: 180000 }, async () => {
   const { startVisitWorld } = await import(pathToFileURL(path.join(here, 'helpers', 'visit-world-1929.mjs')).href);
