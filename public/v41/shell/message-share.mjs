@@ -18,6 +18,68 @@ export function createSharePanel(deps) {
   const getShareDefaults = deps.getShareDefaults || (() => ({view: 'book'}));
 
   const loadShareStyle = lazyPanelStyle($('lt-share-style-source'));
+  // #790: 공유 창의 정적 글자는 마크업을 건드리지 않고 화면 언어 사전으로 채운다(ko는 원래 글자 그대로).
+  function paintShareLabels() {
+    const panel = $('share-panel'); if (!panel || typeof panel.querySelector !== 'function') return;
+    const q = (sel) => { try { return panel.querySelector(sel); } catch { return null; } };
+    const textOf = (el, key) => { if (!el) return; const text = t(key); if (text && text !== key) el.textContent = text; };
+    const attrOf = (el, attr, key) => { if (!el || typeof el.setAttribute !== 'function') return; const text = t(key); if (text && text !== key) el.setAttribute(attr, text); };
+    textOf(q('.eyebrow'), 'sharePanel.eyebrow');
+    textOf(q('#share-title'), 'sharePanel.title');
+    attrOf(q('.panel-heading .close'), 'aria-label', 'sharePanel.closeAria');
+    textOf(q('#share-current h3'), 'sharePanel.currentTitle');
+    textOf(q('#share-current-copy'), 'sharePanel.copy');
+    textOf(q('#share-current-open'), 'sharePanel.open');
+    textOf(q('#share-current-reel-copy'), 'sharePanel.reelCopy');
+    textOf(q('#share-current-reel-open'), 'sharePanel.reelOpen');
+    textOf(q('#share-new-note'), 'sharePanel.newNote');
+    textOf(q('#share-start-new'), 'sharePanel.startNew');
+    textOf(q('#share-intro'), 'sharePanel.intro');
+    textOf(q('#share-line-label'), 'sharePanel.lineLabel');
+    attrOf(q('#share-line'), 'placeholder', 'sharePanel.linePlaceholder');
+    attrOf(q('#share-line-ai'), 'aria-label', 'sharePanel.lineAiAria');
+    textOf(q('#share-line-note'), 'sharePanel.lineNote');
+    textOf(q('#share-line-copy'), 'sharePanel.lineCopy');
+    textOf(q('.share-discover-row > span'), 'sharePanel.discoverLabel');
+    textOf(q('#share-disc-off'), 'sharePanel.discOff');
+    textOf(q('#share-disc-on'), 'sharePanel.discOn');
+    textOf(q('#share-discover-note'), 'sharePanel.discoverNote');
+    textOf(q('.share-visibility-row-2:not(.share-discover-row) > span'), 'sharePanel.visLabel');
+    textOf(q('#share-vis-public'), 'sharePanel.visPublic');
+    textOf(q('#share-vis-private'), 'sharePanel.visPrivate');
+    attrOf(q('#share-steps'), 'aria-label', 'sharePanel.stepsAria');
+    textOf(q('#share-steps li[data-step="1"]'), 'sharePanel.step1');
+    textOf(q('#share-steps li[data-step="2"]'), 'sharePanel.step2');
+    textOf(q('#share-steps li[data-step="3"]'), 'sharePanel.step3');
+    const labelText = (selectSel, key) => {
+      const select = q(selectSel);
+      const label = typeof select?.closest === 'function' ? select.closest('label') : null;
+      const node = [...(label?.childNodes || [])].find((n) => n.nodeType === 3 && n.textContent.trim());
+      textOf(node, key);
+    };
+    labelText('#share-moment', 'sharePanel.firstMoment');
+    labelText('#share-view', 'sharePanel.firstView');
+    textOf(q('#share-view option[value="book"]'), 'sharePanel.viewBook');
+    textOf(q('#share-view option[value="board"]'), 'sharePanel.viewBoard');
+    textOf(q('#share-view option[value="network"]'), 'sharePanel.viewMap');
+    textOf(q('.share-warning strong'), 'sharePanel.scopeTitle');
+    textOf(q('.share-warning > p'), 'sharePanel.scopeNote');
+    textOf(q('.share-scope-more summary'), 'sharePanel.scopeMore');
+    textOf(q('.share-scope-more p'), 'sharePanel.scopeRevoke');
+    textOf(q('#share-preview'), 'sharePanel.previewBtn');
+    textOf(q('#share-create'), 'sharePanel.createBtn');
+    textOf(q('#share-create-reason'), 'sharePanel.createReason');
+    textOf(q('#share-preview-result h3'), 'sharePanel.previewTitle');
+    textOf(q('#share-created h3'), 'sharePanel.createdTitle');
+    attrOf(q('#share-url'), 'aria-label', 'sharePanel.urlAria');
+    textOf(q('#share-copy'), 'sharePanel.copy');
+    textOf(q('#share-open'), 'sharePanel.open');
+    textOf(q('#share-reel-copy'), 'sharePanel.reelCopy');
+    textOf(q('#share-reel-open'), 'sharePanel.reelOpen');
+    textOf(q('#share-panel > section:last-of-type > h3'), 'sharePanel.myLinks');
+    textOf(q('#share-list > p'), 'sharePanel.loading');
+  }
+  paintShareLabels();
   let sharePreviewKey = '';
   let sharePreviewToken = '';
   let shareVisibilityPaintId = 0, shareDiscoverPaintId = 0;
@@ -263,6 +325,7 @@ export function createSharePanel(deps) {
     paintShareSteps('choose');
   }
   async function openSharePanel() {
+    paintShareLabels();
     if (getSource() !== 'server' || !getMember()?.snapshot().owned || !window.LT41) {
       notify(t('sharePanel.needTree')); return;
     }
