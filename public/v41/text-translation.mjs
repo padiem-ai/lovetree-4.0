@@ -90,6 +90,12 @@ export function offersTranslation(text, screenLang) {
     if (kind === 'latin') return foreignScriptMixedIn(text).koPresent;
     return true;
   }
+  // #790: 画面が日本語のときは日本語の文を隠し、韓国語・その他の文にだけ翻訳ボタンを出す。
+  if (screenLang === 'ja') {
+    if (kind === 'ja') return false;
+    if (kind === 'mixed') return foreignScriptMixedIn(text).koPresent;
+    return true;
+  }
   return false;
 }
 

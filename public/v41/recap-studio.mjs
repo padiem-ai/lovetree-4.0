@@ -201,7 +201,7 @@ function render(win) {
   langGroup.setAttribute('role', 'group');
   langGroup.setAttribute('aria-label', t('recap.langLabel'));
   langGroup.append(el(doc, 'span', 'recap-control-label', t('recap.langLabel')));
-  for (const [value, label] of [['ko', '한국어'], ['en', 'English']]) {
+  for (const [value, label] of [['ko', '한국어'], ['en', 'English'], ['ja', '日本語']]) {
     const chip = el(doc, 'button', 'recap-chip', label);
     chip.type = 'button';
     chip.dataset.recapLang = value;

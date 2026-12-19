@@ -1,16 +1,18 @@
 // #2709 자유 질문에만 쓰는 자료 형식. 공개 확인용 참조와 화면 안의 별칭을 분리한다.
 import { TAG_MAX_COUNT, TAG_MAX_LENGTH, parseTag, treeSignals } from '../tags.mjs';
 import en from '../i18n/en.mjs';
+import ja from '../i18n/ja.mjs';
 export { treeSignals };
 
 // #2940: 저장되는 꼬리표 머리말은 한국어('노래:')가 데이터 규칙이다. 도우미 문맥에는 화면 언어의 분류 이름으로 넘긴다.
 const TAG_KIND_LABEL_KEYS = { artist: 'tag.kindArtist', song: 'tag.kindSong', member: 'tag.kindMember', era: 'tag.kindEra', stage: 'tag.kindStage', emotion: 'tag.kindEmotion' };
 export function localizeContextTag(raw, lang = 'ko') {
   const value = String(raw ?? '');
-  if (lang !== 'en') return value;
+  const dict = lang === 'en' ? en : lang === 'ja' ? ja : null;
+  if (!dict) return value;
   const parsed = parseTag(value);
   const key = parsed?.kindId ? TAG_KIND_LABEL_KEYS[parsed.kindId] : '';
-  const label = key ? en[key] : '';
+  const label = key ? dict[key] : '';
   return label ? `${label}:${parsed.value}` : value;
 }
 
@@ -168,7 +170,7 @@ export function buildScreen(shot, shares, locale = 'ko') {
   const { screen, view } = shot;
   const types = allowedTypes(screen, view);
   if (!types) return {};
-  const lang = locale === 'en' ? 'en' : 'ko';
+  const lang = locale === 'en' || locale === 'ja' ? locale : 'ko';
   const context = { screen, filters: [], items: [], total: 0, truncated: false };
   if (screen === 'explore') context.view = view;
   else if (views[screen]) { if (typeof view === 'string' && views[screen].has(view)) context.view = view; }

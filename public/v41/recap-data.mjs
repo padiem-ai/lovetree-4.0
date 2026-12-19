@@ -8,6 +8,7 @@ import { displayTreeTitle } from './tree-name.mjs';
 import { exportBlueprintAvailable } from './export-blueprint.mjs';
 import ko from './i18n/ko.mjs';
 import en from './i18n/en.mjs';
+import ja from './i18n/ja.mjs';
 
 // 숨김 스위치 이름 — 주소에 ?try=recap-trial 을 붙인 브라우저에서만 입구가 보인다(?try=off 로 끈다).
 export const RECAP_TRIAL_FLAG = 'recap-trial';
@@ -21,12 +22,13 @@ export const RECAP_SCENE_SECONDS = RECAP_SECONDS / RECAP_SCENE_COUNT;
 export const RECAP_EMOTION_TONES = Object.freeze({ 설렘: 1, 그리움: 2, 위로: 3, 벅참: 4, 고마움: 5, 즐거움: 6 });
 
 export function recapLang(value) {
-  return value === 'en' ? 'en' : 'ko';
+  return value === 'en' ? 'en' : value === 'ja' ? 'ja' : 'ko';
 }
 
 // 화면에 그릴 장면 문구도 사전(ko·en)에서 고른다. 언어를 인자로 받으므로 화면 언어와 따로 놀 수 있다.
 export function recapWord(lang, key, vars) {
-  const dict = recapLang(lang) === 'en' ? en : ko;
+  const langId = recapLang(lang);
+  const dict = langId === 'en' ? en : langId === 'ja' ? ja : ko;
   const template = Object.prototype.hasOwnProperty.call(dict, key)
     ? dict[key]
     : (Object.prototype.hasOwnProperty.call(ko, key) ? ko[key] : key);
@@ -186,6 +188,7 @@ export function recapDateLabel(day, lang = 'ko') {
   const year = Number(match[1]), month = Number(match[2]), date = Number(match[3]);
   if (month < 1 || month > 12 || date < 1 || date > 31) return '';
   if (recapLang(lang) === 'en') return `${EN_MONTHS[month - 1]} ${date}, ${year}`;
+  if (recapLang(lang) === 'ja') return `${year}年${month}月${date}日`;
   return `${year}년 ${month}월 ${date}일`;
 }
 

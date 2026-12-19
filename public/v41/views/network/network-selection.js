@@ -8,7 +8,7 @@ const displayGroupName = name => {
 };
 function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst,initialPicker,bounds,setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView,paintTagEmpty,centerOn,centerCluster,cancelPlayback,hideBranchChooser,showRouteStatus,toast,paintDetail,resize,draw }) {
   let FIRST=initialFirst,mobilePicker=initialPicker;
-  const ribbonYearRe = /^(\d{4}년 )|([A-Z][a-z]{2} \d{4} · )/;
+  const ribbonYearRe = /^(\d{4}년 |\d{4}年)|([A-Z][a-z]{2} \d{4} · )/;
   function networkRibbonLabels(i, c) {
     const years = CLUSTERS.map(x => ribbonYearRe.exec(x.name)?.[1] || '');
     const sharedYear =

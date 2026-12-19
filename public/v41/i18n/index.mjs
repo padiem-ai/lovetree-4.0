@@ -1,12 +1,14 @@
-// #790: 모듈 래퍼. core.js 한 벌을 쓰고 사전(ko 원본·en)을 등록한다.
+// #790: 모듈 래퍼. core.js 한 벌을 쓰고 사전(ko 원본·en·ja)을 등록한다.
 // 개발용 ?lang=en 쿼리로 언어를 고를 수 있게 한다(단추 노출은 다음 단계에서 CTO 확인 후).
 import './core.js';
 import ko from './ko.mjs';
 import en from './en.mjs';
+import ja from './ja.mjs';
 
 const api = globalThis.LT41_I18N;
 api.register('ko', ko);
 api.register('en', en);
+api.register('ja', ja);
 
 function langFromQuery(search) {
   try {

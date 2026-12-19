@@ -269,7 +269,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   async function runFindSpeech(query, { addUser = true } = {}) {
     if (findBusy) return false;
     const ctx = getContext() || {};
-    const locale = String(document.documentElement?.lang || '').toLowerCase().startsWith('en') ? 'en' : 'ko';
+    const pageLang = String(document.documentElement?.lang || '').toLowerCase().split('-')[0];
+    const locale = pageLang === 'en' || pageLang === 'ja' ? pageLang : 'ko';
     const payload = { query: String(query || '').trim().slice(0, 300), locale };
     if (ctx.treeId) payload.tree_id = ctx.treeId;
     if (momentId) payload.moment_id = momentId;

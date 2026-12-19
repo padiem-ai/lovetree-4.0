@@ -49,14 +49,14 @@ export function createNotices(ctx) {
     list.replaceChildren();
     if (!items.length) {
       if (loadState === 'failed') {
-        if (getLang() === 'en') paintStateNotice(list, { kind: 'failed', title: t('news.noticesFailedTitle'), detail: t('news.failedDetail'), actions: [{ label: t('news.retry'), primary: true, onClick: () => { void load(); } }] });
+        if (getLang() !== 'ko') paintStateNotice(list, { kind: 'failed', title: t('news.noticesFailedTitle'), detail: t('news.failedDetail'), actions: [{ label: t('news.retry'), primary: true, onClick: () => { void load(); } }] });
         else paintStateNotice(list, { kind: 'failed', ...failedText('공지'), actions: [{ label: STATE_TEXT.retry, primary: true, onClick: () => { void load(); } }] });
       }
       else if (loadState === 'ok') {
-        if (getLang() === 'en') paintStateNotice(list, { kind: 'empty', title: t('news.noticesEmptyTitle'), hint: t('news.noticesEmptyHint') });
+        if (getLang() !== 'ko') paintStateNotice(list, { kind: 'empty', title: t('news.noticesEmptyTitle'), hint: t('news.noticesEmptyHint') });
         else paintStateNotice(list, { kind: 'empty', ...emptyText('공지', '새 공지가 올라오면 여기에 모여요.') });
       }
-      else paintStateNotice(list, { kind: 'loading', title: getLang() === 'en' ? t('news.loadingTitle') : STATE_TEXT.loading });
+      else paintStateNotice(list, { kind: 'loading', title: getLang() !== 'ko' ? t('news.loadingTitle') : STATE_TEXT.loading });
       entry?.classList.remove('has-dot');
       return;
     }

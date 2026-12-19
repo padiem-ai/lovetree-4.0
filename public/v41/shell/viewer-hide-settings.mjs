@@ -14,7 +14,7 @@ export function mountViewerHideSettings({$,notify}={}){
  const broadcast=()=>{try{window.dispatchEvent(new Event('lt41:viewer-hide'));}catch{}};
  const whenOf=at=>{
   if(!Number.isFinite(at))return '';
-  try{return new Date(at).toLocaleDateString(getLang()==='en'?'en-US':'ko-KR',{month:'long',day:'numeric'});}catch{return '';}
+  try{return new Date(at).toLocaleDateString(getLang()==='en'?'en-US':getLang()==='ja'?'ja-JP':'ko-KR',{month:'long',day:'numeric'});}catch{return '';}
  };
  const labelOf=row=>`${kindLabel(row.kind)} · ${row.title||t('settings.hideUntitled')}${row.kind==='owner'?' (@'+row.id+')':''}`;
  function paint(){

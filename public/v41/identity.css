@@ -65,6 +65,8 @@
 body{font-family:var(--lt-ui)}
 /* Shared controls override legacy screen-specific fonts. */
 button:not(.lt-translate-menu-item):not(.lt-translate-toggle):not([data-translation-lang-choice]),input,select,textarea,summary{font-family:var(--lt-ui)!important}
+/* #790 일본어 화면: 본문·단추·입력칸·제목까지 일본어 글리프가 있는 시스템 글꼴을 먼저 쓴다(Pretendard에는 가나·한자가 없다). */
+html[lang="ja"] body,html[lang="ja"] button:not(.lt-translate-menu-item):not(.lt-translate-toggle):not([data-translation-lang-choice]),html[lang="ja"] input,html[lang="ja"] select,html[lang="ja"] textarea,html[lang="ja"] summary,html[lang="ja"] .hero h1,html[lang="ja"] .card h3,html[lang="ja"] .moment-title h3,html[lang="ja"] .cover-title,html[lang="ja"] .book-title,html[lang="ja"] .note-piece,html[lang="ja"] .letter{font-family:var(--lt-font-ja)!important}
 .hero h1,.card h3,.cover-title,.book-title,.moment-title h3,.note-piece,.letter,.clipping,.archive-piece{font-family:var(--lt-font-display)}
 .hero h1,.card h3,.moment-title h3,.note-piece h2,.letter h2,.clipping h2{font-weight:400}
 /* The shell owns the sole service mark; each view keeps its own tools. */

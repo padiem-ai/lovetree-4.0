@@ -87,6 +87,7 @@ install -m 0644 "$source_root/public/v41/i18n/index.mjs" "$app/public/v41/i18n/i
 install -m 0644 "$source_root/public/v41/i18n/core.js" "$app/public/v41/i18n/core.js"
 install -m 0644 "$source_root/public/v41/i18n/ko.mjs" "$app/public/v41/i18n/ko.mjs"
 install -m 0644 "$source_root/public/v41/i18n/en.mjs" "$app/public/v41/i18n/en.mjs"
+install -m 0644 "$source_root/public/v41/i18n/ja.mjs" "$app/public/v41/i18n/ja.mjs"
 install -m 0644 "$source_root/public/v41/tags.mjs" "$app/public/v41/tags.mjs"
 # 서버 SQL이 최소 순간 수 한 벌(public/v41/first-tree-guide.mjs)을 읽으므로 함께 복사한다.
 install -m 0644 "$source_root/public/v41/first-tree-guide.mjs" "$app/public/v41/first-tree-guide.mjs"
