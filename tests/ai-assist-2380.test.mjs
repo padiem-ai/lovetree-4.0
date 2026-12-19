@@ -1331,7 +1331,7 @@ test('#2501 창구 답을 다시 검사한다: 요청 밖 순간·24자 넘는 �
   assert.deepEqual(intro.body.proposals, [{ kind: 'share_line', text: '줄'.repeat(BLURB_LIMITS.share_line) }, { kind: 'tree_intro', text: '소개' }]);
   assert.equal(intro.body.status, 'partial');
   const none = await jsonWorld({ answer: { json: { status: 'ok', tag_proposals: [{ moment_id: 'not-sent', tags: ['가'] }] } } }).ask(TIDY_PATH, { tree_id: 'jt-own' });
-  assert.equal(none.body.status, 'unavailable', '쓸 수 있는 제안이 하나도 없으면 unavailable');
+  assert.equal(none.body.status, 'nothing', '#2983: 정상 배열이지만 검사 뒤 제안이 하나도 없으면 정리할 곳 없음(nothing)');
 });
 
 test('#2646 unavailable 이유 한 단어: upstream_unavailable·empty·shape·upstream_400·upstream_503·timeout·unreachable', async () => {
@@ -1339,11 +1339,12 @@ test('#2646 unavailable 이유 한 단어: upstream_unavailable·empty·shape·u
   const upstream = await run({ json: { status: 'unavailable', tag_proposals: [] } });
   assert.deepEqual([upstream.res.body.status, upstream.w.logs[0].result, upstream.w.logs[0].reason], ['unavailable', 'unavailable', 'upstream_unavailable']);
   const emptyList = await run({ json: { status: 'ok', tag_proposals: [] } });
-  assert.deepEqual([emptyList.res.body.status, emptyList.w.logs[0].reason], ['unavailable', 'empty']);
+  assert.deepEqual([emptyList.res.body.status, emptyList.w.logs[0].reason], ['nothing', 'empty'], '#2983: 정상 배열 0개는 unavailable 이 아니라 nothing');
+  assert.ok(emptyList.res.body.considered > 0 && Number.isInteger(emptyList.res.body.remaining), '검사한 순간 수를 함께 알린다');
   const missingField = await run({ json: { status: 'ok' } });
   assert.deepEqual([missingField.res.body.status, missingField.w.logs[0].reason], ['unavailable', 'shape']);
   const longTags = await run((b) => ({ json: { status: 'ok', tag_proposals: [{ moment_id: b.tidy.moments[0].id, tags: ['x'.repeat(30)] }] } }));
-  assert.deepEqual([longTags.res.body.status, longTags.w.logs[0].reason], ['unavailable', 'empty'], '24자를 넘는 태그만 오면 버려져 empty');
+  assert.deepEqual([longTags.res.body.status, longTags.w.logs[0].reason], ['nothing', 'empty'], '24자를 넘는 태그만 오면 버려져 nothing');
   const wrongIds = await run({ json: { status: 'ok', tag_proposals: [{ moment_id: 'not-sent', tags: ['가'] }] } });
   assert.equal(wrongIds.w.logs[0].reason, 'empty');
   const introUpstream = await run({ json: { status: 'unavailable', blurb_proposals: [] } }, INTRO_PATH);
@@ -1430,7 +1431,7 @@ test('#2646 tree_tidy 로그 dropped: 이유별 개수만 남고 태그·id 원�
   assert.ok(!logText.includes('비밀태그') && !logText.includes('not-sent-secret') && !logText.includes('jm006'), '로그에 태그 원문·순간 id가 없다');
 
   const gone = await run({ json: { status: 'ok', tag_proposals: [{ moment_id: 'not-sent', tags: ['가'] }] } });
-  assert.deepEqual([gone.res.body.status, gone.w.logs[0].reason, gone.w.logs[0].dropped], ['unavailable', 'empty', { unknown_id: 1 }]);
+  assert.deepEqual([gone.res.body.status, gone.w.logs[0].reason, gone.w.logs[0].dropped], ['nothing', 'empty', { unknown_id: 1 }], '#2983: 버린 이유별 개수는 그대로 남고 응답만 nothing');
 
   const numericTrees = [{ id: 'jt-own', title: '내 트리', moments: [{ id: '12345', parentId: null, title: '숫자 순간', note: '', keywords: [], date: '2026-01-01' }] }];
   const numeric = await run({ json: { status: 'ok', tag_proposals: [{ moment_id: 12345, tags: ['가'] }] } }, { trees: numericTrees });

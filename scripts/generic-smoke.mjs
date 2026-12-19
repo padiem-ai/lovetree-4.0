@@ -1,6 +1,7 @@
 // #2895: 일반 창구(AI) 다섯 기능을 짧은 입력으로 한 번씩 불러 상태만 출력하는 스모크 시험.
 // 서버 환경변수가 이미 들어 있는 셸에서 실행한다(이 스크립트는 .env 파일을 열지 않는다).
-// 출력은 기능별 {"feature","ok","ms"} 이고, 실패하면 "reason" 한 칸(시간 초과·HTTP 코드·검증 실패)만 덧붙인다.
+// 출력은 기능별 {"feature","ok","ms"} 이고, 실패하면 "reason" 한 칸(시간 초과·HTTP 코드·검증 실패)과
+// assist_json 이면 버린 이유별 개수 "dropped" 를 한 줄에 덧붙인다.
 // 키·주소·요청/응답 본문·오류 원문은 출력하지 않는다.
 import { pathToFileURL } from 'node:url';
 import { EMOTIONS } from '../public/v41/domain.mjs';
@@ -19,10 +20,24 @@ const cleanReason = (value, fallback = 'failed') => {
   return text || fallback;
 };
 
-const fail = (reason) => {
+const fail = (reason, extra = null) => {
   const error = new Error('smoke_failed');
   error.smokeReason = cleanReason(reason);
+  if (extra && typeof extra === 'object') error.smokeExtra = extra;
   throw error;
+};
+
+// #2983: 버린 제안의 이유별 개수만 남긴다(태그·id·글 내용은 담지 않는다).
+const droppedCounts = (record) => {
+  const raw = record?.droppedByReason ?? record?.drop_reasons ?? record?.dropped;
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, value] of Object.entries(raw)) {
+    const name = cleanReason(key, '');
+    const count = Number(value);
+    if (name && Number.isFinite(count) && count > 0) out[name] = Math.round(count);
+  }
+  return out;
 };
 
 const normalizeReason = (value) => {
@@ -75,6 +90,7 @@ async function runFeature(feature, check) {
   const started = performance.now();
   let ok = false;
   let reason = '';
+  let extra = null;
   try {
     const result = await check();
     ok = result === true;
@@ -82,9 +98,13 @@ async function runFeature(feature, check) {
   } catch (error) {
     ok = false;
     reason = error?.smokeReason ? cleanReason(error.smokeReason) : 'failed';
+    if (error?.smokeExtra && typeof error.smokeExtra === 'object') extra = error.smokeExtra;
   }
   const row = { feature, ok, ms: Math.max(0, Math.round(performance.now() - started)) };
-  if (!ok) row.reason = reason || 'failed';
+  if (!ok) {
+    row.reason = reason || 'failed';
+    if (extra) Object.assign(row, extra);
+  }
   console.log(JSON.stringify(row));
   return ok;
 }
@@ -176,12 +196,23 @@ async function smokeModeration() {
 
 async function smokeAssistJson() {
   const productId = PRODUCT();
-  const tree = {
-    id: 'smoke-tree-1', title: '시험 트리', subject: '시험',
-    moments: [{ id: 'm1', parentId: null, title: '첫 순간', note: '짧은 기록', keywords: [], date: '2026-01-01', createdOrder: 1, url: '' }]
-  };
+  // #2983: 실제 사용자 트리처럼 가수·곡 이름이 든 태그 없는 순간 6개 — 순간이 하나뿐이면 붙일 태그가 없어 늘 0개가 된다.
+  const tidyMoments = [
+    ['m1', 'aespa - Supernova 무대', '카리나·윈터 직캠이 인상적인 무대'],
+    ['m2', 'ILLIT - Magnetic 직캠', '아이돌 직캠 표정이 귀여운 순간'],
+    ['m3', 'NewJeans - Hype Boy 무대', '첫 무대에서 큰 함성이 터진 순간'],
+    ['m4', 'LE SSERAFIM - EASY 안무', '칼군무 안무 연습 영상'],
+    ['m5', 'IVE - HEYA 컴백', '컴백 쇼케이스 첫 무대'],
+    ['m6', 'ITZY - UNTOUCHABLE 무대', '라이브 가창이 좋았던 무대']
+  ].map(([id, title, note], index) => ({
+    id, parentId: index ? 'm1' : null, title, note, keywords: [], date: '2026-01-0' + (index + 1),
+    createdOrder: index + 1, url: 'https://www.youtube.com/watch?v=' + 'smoke' + String(index + 1).padStart(6, '0'),
+    mediaMetadata: { title, channel: '시험 채널' }
+  }));
+  const tree = { id: 'smoke-tree-1', title: '시험 트리', subject: '시험', moments: tidyMoments };
   const tracker = trackingFetch();
   let lastReason = '';
+  let lastRecord = null;
   const handler = createAssistJsonHandler({
     authenticate: async () => ({ productId, subjectId: 'smoke-check' }),
     productId,
@@ -198,22 +229,29 @@ async function smokeAssistJson() {
     timeoutMs: 15_000,
     genericTimeoutMs: 15_000,
     fetchImpl: tracker.fetchImpl,
-    log: (record) => { if (typeof record?.reason === 'string' && record.reason) lastReason = record.reason; }
+    log: (record) => {
+      if (record && typeof record === 'object') lastRecord = record;
+      if (typeof record?.reason === 'string' && record.reason) lastReason = record.reason;
+    }
   });
+  // 실패 줄에는 버린 이유별 개수(dropped)를 함께 싣는다 — 한 기능이 한 줄이다.
+  const failTidy = (reason) => fail(reason, { dropped: droppedCounts(lastRecord) });
   try {
     const response = await handler({ path: TIDY_PATH, method: 'POST', body: JSON.stringify({ tree_id: tree.id }) });
     if (response?.status === 200 && ['ok', 'partial'].includes(response?.body?.status)) return true;
+    // #2983: 정리할 곳 없음(nothing)은 성공이 아니다 — 별도 이유로 알린다(버린 이유별 개수는 함께 출력).
+    if (response?.status === 200 && response?.body?.status === 'nothing') return failTidy('nothing');
     const code = typeof response?.body?.error?.code === 'string' ? response.body.error.code : '';
-    if (response?.body?.status === 'limited' || code === 'assist_limited') return fail('limited');
-    if (normalizeReason(code) === 'timeout' || tracker.state.aborted) return fail('timeout');
+    if (response?.body?.status === 'limited' || code === 'assist_limited') return failTidy('limited');
+    if (normalizeReason(code) === 'timeout' || tracker.state.aborted) return failTidy('timeout');
     const reason = trackerReason(tracker) || normalizeReason(code) || normalizeReason(lastReason);
-    if (reason) return fail(reason);
-    if (Number.isInteger(response?.status) && response.status >= 400) return fail(`http_${response.status}`);
-    if (response?.body?.status) return fail(`status_${cleanReason(response.body.status)}`);
-    return fail('invalid_response');
+    if (reason) return failTidy(reason);
+    if (Number.isInteger(response?.status) && response.status >= 400) return failTidy(`http_${response.status}`);
+    if (response?.body?.status) return failTidy(`status_${cleanReason(response.body.status)}`);
+    return failTidy('invalid_response');
   } catch (error) {
     if (error?.smokeReason) throw error;
-    return fail(errorReason(error, tracker));
+    return failTidy(errorReason(error, tracker));
   }
 }
 
