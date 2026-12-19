@@ -501,7 +501,10 @@ export async function resolveFindItems(results, { excludeVideoIds = [], oembedCl
     const videoId = findVideoIdFromUrl(raw?.url);
     if (!videoId || seen.has(videoId) || exclude.has(videoId)) { dropped += 1; continue; }
     seen.add(videoId);
-    candidates.push({ videoId, why: clip(raw?.why, FIND_WHY_MAX) });
+    // #2957: /shorts/ 주소로 온 결과는 길이를 몰라도 쇼츠로 표시한다.
+    let isShorts = false;
+    try { isShorts = new URL(String(raw.url).trim()).pathname.startsWith('/shorts/'); } catch { isShorts = false; }
+    candidates.push({ videoId, why: clip(raw?.why, FIND_WHY_MAX), isShorts });
     if (candidates.length >= max) break;
   }
   const settled = await Promise.all(candidates.map(async (candidate) => {
@@ -512,14 +515,18 @@ export async function resolveFindItems(results, { excludeVideoIds = [], oembedCl
   settled.forEach((result, i) => {
     if (!result.ok) { dropped += 1; return; }
     const candidate = candidates[i];
-    items.push({
+    const item = {
       url: `https://www.youtube.com/watch?v=${candidate.videoId}`,
       videoId: candidate.videoId,
       title: clip(result.meta?.title, 200),
       channel: clip(result.meta?.authorName, 120),
       thumbnail: typeof result.meta?.thumbnailUrl === 'string' ? result.meta.thumbnailUrl : '',
       why: candidate.why
-    });
+    };
+    if (candidate.isShorts) item.isShorts = true;
+    item.kind = findItemKind(item);
+    delete item.isShorts;
+    items.push(item);
   });
   return { items, dropped };
 }
@@ -753,6 +760,48 @@ export function buildFindSearchQuery({ query = '', tree = null, moment = null } 
   return clip(tree?.title || tree?.subject || '', 200);
 }
 
+// #2957: 말로 찾기 결과 카드의 짧은 표시 — 제목·채널·길이로 무엇인지 가른다(화면은 이 값을 i18n 이름으로 보여 준다).
+//  shorts: 쇼츠 표시(#shorts·Shorts·쇼츠)가 있거나 60초 이하 · fancam: 직캠·팬캠 표시 · stage: 무대·음악방송·라이브·콘서트 표시
+//  clip: 위에 해당하지 않는 3분 이하 영상 · '': 보통 영상(표시 없음)
+export const FIND_SHORT_CLIP_SECONDS = 60;
+export const FIND_CLIP_MAX_SECONDS = 180;
+const FIND_SHORTS_TEXT = /(?:#\s*shorts?\b|\bshorts?\b|쇼츠|숏츠)/i;
+const FIND_FANCAM_TEXT = /(?:직캠|팬캠|facecam|fancam|focus\s*cam)/i;
+const FIND_STAGE_TEXT = /(?:무대|\bstage\b|음악방송|뮤직뱅크|인기가요|엠카운트다운|음악중심|컴백|라이브|\blive\b|페스티벌|festival|performance)/i;
+const FIND_CONCERT_TEXT = /(?:concert|콘서트|공연)/i;
+export function findItemKind(item = {}) {
+  const title = String(item?.title ?? '');
+  const channel = String(item?.channel ?? item?.channelTitle ?? '');
+  const text = title + ' ' + channel;
+  const duration = Number.isFinite(item?.durationSeconds) && item.durationSeconds > 0 ? Math.round(item.durationSeconds) : 0;
+  if (item?.isShorts === true || (duration > 0 && duration <= FIND_SHORT_CLIP_SECONDS) || FIND_SHORTS_TEXT.test(text)) return 'shorts';
+  if (FIND_FANCAM_TEXT.test(text)) return 'fancam';
+  if (FIND_STAGE_TEXT.test(text)) return 'stage';
+  // 길이를 알면 3분 이하는 '짧은 클립' — 제목에 콘서트 같은 말만 있어도 무대라 하지 않는다.
+  if (duration > 0 && duration <= FIND_CLIP_MAX_SECONDS) return 'clip';
+  if (FIND_CONCERT_TEXT.test(text)) return 'stage';
+  return '';
+}
+
+/** 무대·직캠처럼 긴 영상을 찾는 요청에서 뒤로 밀 항목(쇼츠·짧은 클립)인가. */
+export function isShortFindItem(item = {}) {
+  const duration = Number.isFinite(item?.durationSeconds) && item.durationSeconds > 0 ? Math.round(item.durationSeconds) : 0;
+  return item?.kind === 'shorts' || item?.kind === 'clip' || (duration > 0 && duration <= FIND_SHORT_CLIP_SECONDS);
+}
+/** 요청에 무대·직캠 같은 말이 있는가 — 있으면 쇼츠·짧은 클립을 뒤로 보낸다. */
+export function findPrefersLongStage(query = '') {
+  const text = normalizeFindText(query);
+  return /(?:무대|직캠|팬캠|공연|라이브|음악방송|페스티벌|stage|fancam|facecam|performance|festival|\blive\b)/i.test(text);
+}
+/** 결과 차례: 요청이 무대·직캠을 바란 것이면 긴 영상(무대·직캠)을 앞에, 쇼츠·짧은 클립을 뒤에 둔다(각각의 차례는 그대로). */
+export function orderFindItemsForQuery(items = [], query = '') {
+  const list = Array.isArray(items) ? items : [];
+  if (!findPrefersLongStage(query)) return list;
+  const long = [], short = [];
+  for (const item of list) (isShortFindItem(item) ? short : long).push(item);
+  return [...long, ...short];
+}
+
 /** 일반 검색 결과를 말로 찾기 항목 모양으로 옮기고, 제외·중복·요청 낱말과 안 맞는 것을 버린다. */
 export function mapSearchFindResults(items, { excludeVideoIds = [], query = '', max = FIND_MAX_RESULTS } = {}) {
   const exclude = new Set(excludeVideoIds);
@@ -763,6 +812,7 @@ export function mapSearchFindResults(items, { excludeVideoIds = [], query = '', 
   for (const raw of Array.isArray(items) ? items : []) {
     const videoId = typeof raw?.videoId === 'string' && YOUTUBE_VIDEO_ID.test(raw.videoId) ? raw.videoId : findVideoIdFromUrl(raw?.url);
     if (!videoId || seen.has(videoId) || exclude.has(videoId)) { dropped += 1; continue; }
+    const durationSeconds = Number.isFinite(raw?.durationSeconds) && raw.durationSeconds >= 0 ? Math.round(raw.durationSeconds) : null;
     const item = {
       url: `https://www.youtube.com/watch?v=${videoId}`,
       videoId,
@@ -771,6 +821,8 @@ export function mapSearchFindResults(items, { excludeVideoIds = [], query = '', 
       thumbnail: typeof raw?.thumbnailUrl === 'string' && raw.thumbnailUrl.startsWith('https://') ? raw.thumbnailUrl : '',
       why: ''
     };
+    if (durationSeconds !== null) item.durationSeconds = durationSeconds;
+    item.kind = findItemKind(item);
     if (!isRelevantFindItem(query, item)) { dropped += 1; irrelevant += 1; continue; }
     seen.add(videoId);
     out.push(item);
@@ -1196,7 +1248,8 @@ export function createAssistJsonHandler({
           searchDropped += searchItems.length - filtered.length;
           searchItems = filtered;
         }
-        const merged = [...laneItems, ...searchItems].slice(0, FIND_MAX_RESULTS);
+        // #2957: 무대·직캠을 찾는 요청이면 쇼츠·짧은 클립을 뒤로 — 앞의 결과가 긴 무대·직캠이 되게 한다.
+        const merged = orderFindItemsForQuery([...laneItems, ...searchItems], query).slice(0, FIND_MAX_RESULTS);
         let dropped = searchDropped + laneDropped;
         if (merged.length === 0 && !searchOk) {
           // 검색도 창구도 쓸 만한 결과를 내지 못했다 — 예전과 같은 오류(400·503)로 알린다.

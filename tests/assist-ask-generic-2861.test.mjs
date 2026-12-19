@@ -712,6 +712,48 @@ test('#2961 일반 창구 스트림: tool_call 이벤트 시점에 tool_selected
   assert.ok(events.findIndex(e => e.event === 'progress' && e.data.stage === 'tool_selected') < events.findIndex(e => e.event === 'complete'), '완료 전에 보낸다');
 });
 
+// #2977: 첫 글자 전 일반 창구의 start·tool_call 진행 이벤트가 붙잡히지 않고 화면에 먼저 닿는다.
+test('#2977 일반 창구 중간 이벤트: 첫 글자 전에도 progress(accepted·model_started·tool_selected)가 먼저 닿는다', async (t) => {
+  const ready = gate();
+  const encoder = new TextEncoder();
+  const calls = [];
+  const upstream = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body) });
+    const body = new ReadableStream({
+      async start(controller) {
+        controller.enqueue(encoder.encode(event('start', { rank: 1 })));
+        controller.enqueue(encoder.encode(event('first_content', { rank: 1, elapsed_ms: 5 })));
+        controller.enqueue(encoder.encode(event('tool_call', { name: 'create_tree', arguments: {} })));
+        await ready.opened;
+        controller.enqueue(encoder.encode(event('delta', { delta: '{"text":"만들까요?","proposals":{},"next_action":null}' })));
+        controller.enqueue(encoder.encode(event('complete', { status: 'ok', tools_supported: true, tool_call: { name: 'create_tree', arguments: {} } })));
+        controller.close();
+      }
+    });
+    return new Response(body, { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+  };
+  const fetchImpl = await chain(t, upstream);
+  const dog = watchdog([ready]);
+  const order = [];
+  const wire = buildScreen({ screen: 'tree', cards });
+  try {
+    const result = await streamAiAssist({
+      payload: { question: '트리 만들고 싶어', ...wire, tool_names: ['create_tree'] }, ask: true,
+      onProgress: (stage, meta) => {
+        order.push('progress:' + stage + (meta?.tool ? ':' + meta.tool : ''));
+        if (stage === 'tool_selected' && meta?.tool === 'create_tree') ready.open();
+      },
+      onText: (fragment) => order.push('text:' + fragment)
+    }, fetchImpl);
+    assert.equal(result.status, 'ok');
+    assert.deepEqual(order, ['progress:accepted', 'progress:model_started', 'progress:tool_selected:create_tree', 'text:만들까요?']);
+  } finally {
+    dog.stop();
+  }
+  assert.equal(dog.fired, false, '첫 글자 전에 진행 이벤트가 먼저 닿지 못했다');
+  assert.equal(calls.length, 1);
+});
+
 // #2895: 대화 스트리밍은 첫 글자 전 5xx·연결 실패·시간 초과만 옛 길로 한 번 되돌린다.
 test('#2895 도우미 대화: 첫 글자 전 5xx·시간 초과는 옛 길로 한 번, 4xx·옛 길 없음·첫 글자 뒤 실패는 되돌리지 않는다', async () => {
   const genericEndpoint = GENERIC_URL + '/v1/tasks/generic';

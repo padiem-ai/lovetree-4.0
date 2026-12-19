@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { pointerTokens, tokensToPointer, readTokens, writeTokens, evaluate, formatString, failedChecks, childEntries, resolveAction, createSurfaceStore, isComponentId, BASIC_CATALOG_ID } from '../public/v41/assist/a2ui-model.mjs';
 import { createAssistStore, ASSIST_STORAGE_KEY } from '../public/v41/assist/assist-store.mjs';
 import { createFeatureRegistry, createTidyFeature, createIntroFeature, createFindFeature, createMoreVideosFeature, postLane, postFindLane, screenOf } from '../public/v41/assist/assist-features.mjs';
-import { findVideosBySpeech, sanitizeNextAction } from '../public/v41/ai-assist.mjs';
+import { findVideosBySpeech, sanitizeNextAction, findResultSubText, findResultKindLabel, findResultDuration } from '../public/v41/ai-assist.mjs';
+import en from '../public/v41/i18n/en.mjs';
 import { createAssistEngine } from '../public/v41/assist/assist-engine.mjs';
 import { matchSuggestSentence, normalizeSuggestSentence, matchShortAffirmative, matchFindIntent } from '../public/v41/assist/assist-ui.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
@@ -1160,4 +1161,16 @@ test('#2709 전송 시점: 공개 확인 중 스크롤해도 다른 표지로 �
   const wire = await turn.request();
   assert.deepEqual(wire.screen_context.items.map(item => item.title), ['첫 표지']);
   assert.deepEqual(wire.screen_refs.map(ref => ref.shareId), [share(1)]);
+});
+
+// #2957: 말로 찾기 카드 이름표는 i18n 한 곳의 이름을 쓰고, [이름] · 길이 · 채널로 잇는다(ko·en).
+test('#2957 말로 찾기 카드 이름표: i18n ko·en 이름과 길이·채널', () => {
+  const tEn = (key, vars = {}) => String(en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
+  assert.equal(findResultSubText({ kind: 'stage', durationSeconds: 212, channel: '무대 채널' }, t), ko['assist.find.kindStage'] + ' · 3:32 · 무대 채널');
+  assert.equal(findResultSubText({ kind: 'fancam', durationSeconds: 185, channel: 'FAN CAM' }, tEn), 'Fancam · 3:05 · FAN CAM');
+  assert.equal(findResultSubText({ kind: 'shorts', durationSeconds: 42, channel: '쇼츠 채널' }, t), '쇼츠 · 0:42 · 쇼츠 채널');
+  assert.equal(findResultSubText({ kind: 'clip', durationSeconds: 95, channel: '공식' }, tEn), 'Clip · 1:35 · 공식');
+  assert.equal(findResultKindLabel({ kind: 'other' }, t), '', '모르는 종류는 이름 없음');
+  assert.equal(findResultDuration(null), '', '길이를 모르면 비움');
+  assert.equal(findResultSubText({ channel: '채널' }, t), '채널', '표시와 길이가 없으면 채널만');
 });

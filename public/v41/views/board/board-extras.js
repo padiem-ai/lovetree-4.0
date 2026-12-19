@@ -635,7 +635,7 @@ let styleSec = document.createElement('div');
 styleSec.className = 'section';
 styleSec.hidden = false;
 styleSec.id = 'styleSection';
-styleSec.innerHTML = `<div class="label">STYLE</div><div class="ctaRow"><button class="miniBtn" id="quickPin" data-i18n="board.changePin">핀 바꾸기</button><button class="miniBtn" id="quickCard" data-i18n="board.changeCard">카드 바꾸기</button></div>`;
+styleSec.innerHTML = `<div class="label">STYLE</div><div class="ctaRow"><button class="miniBtn" id="quickPin" data-i18n="board.changePin">핀 바꾸기</button><button class="miniBtn" id="quickCard" data-i18n="board.changeCard">카드 바꾸기</button><button class="miniBtn" id="quickStyleDefault" data-i18n="board.styleDefault">기본으로</button></div>`;
 $('#detail .section.ctaRow').before(styleSec);
 $('#quickPin').onclick = () => {
   let m = moments.find(x => x.id === selected);
@@ -652,6 +652,30 @@ $('#quickCard').onclick = () => {
   renderCards();
   selectMoment(m.id, true);
   persistBoard();
+};
+// #2956: 핀·카드 모양을 기본값(진주 핀·사진 카드)으로 되돌린다. 한 번 묻고, 되돌린 뒤 토스트의 '되돌리기'로 짧게 취소할 수 있다.
+$('#quickStyleDefault').onclick = async () => {
+  const m = moments.find(x => x.id === selected);
+  if (!m || LTDEMO.readOnly) return;
+  if ((m.pinStyle || 'pearl') === 'pearl' && (m.cardStyle || 'photo') === 'photo') {
+    toast(window.LT41_I18N?.t('board.styleAlreadyDefault') ?? '이미 기본 모양이에요.');
+    return;
+  }
+  if (!(await askConfirm(window.LT41_I18N?.t('board.styleDefaultConfirm') ?? '핀과 카드 모양을 기본값으로 되돌릴까요?'))) return;
+  const again = moments.find(x => x.id === m.id);
+  if (!again || selected !== m.id) return;
+  snapshot();
+  again.pinStyle = 'pearl';
+  again.cardStyle = 'photo';
+  renderCards();
+  selectMoment(again.id, true);
+  persistBoard({ onSettled: result => {
+    if (!result || result.ok !== true) {
+      failNotice(window.LT41_I18N?.t('board.styleSaveFailed') ?? '기본 모양으로 되돌리지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      return;
+    }
+    showBoardOrderUndo(window.LT41_I18N?.t('board.styleDefaultDone') ?? '핀과 카드 모양을 기본으로 되돌렸어요.');
+  } });
 };
 $('#boardFirstMoment').onclick = () => {
   if (LTDEMO.readOnly) return;

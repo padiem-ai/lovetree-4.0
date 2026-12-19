@@ -2,7 +2,7 @@
 // 후보를 누르면 주소 칸에 그 영상 주소가 들어가고 미리보기→담기 흐름으로 그대로 이어진다(setQuickValue 경유).
 import { t } from '../i18n/index.mjs';
 import { formatVideoDuration, searchYoutubeVideos } from '../youtube-search.mjs';
-import { fetchAiAssistStatus, findVideosBySpeech } from '../ai-assist.mjs';
+import { fetchAiAssistStatus, findVideosBySpeech, findResultSubText } from '../ai-assist.mjs';
 
 export function createYoutubeSearch(deps = {}) {
   const doc = deps.document || globalThis.document;
@@ -106,7 +106,8 @@ export function createYoutubeSearch(deps = {}) {
     title.textContent = item.title || item.url;
     const sub = doc.createElement('span');
     sub.className = 'quick-search-sub';
-    sub.textContent = item.channel || '';
+    // #2957: [무대·직캠·쇼츠·클립] · 길이 · 채널 — 도우미 판 카드와 같은 이름표를 쓴다.
+    sub.textContent = findResultSubText(item, t);
     meta.append(title, sub);
     if (item.why) {
       const why = doc.createElement('span');

@@ -340,6 +340,95 @@ function inspectGenericSseBlock(block) {
   try { return { event, data: JSON.parse(dataLines.join('\n')) }; } catch { return null; }
 }
 
+// #2977: 첫 글자 전에도 일반 창구의 진행 이벤트(start·first_content·tool_call…)를 붙잡지 않고
+// 화면으로 바로 흘려보낸다. 첫 글자(delta)나 완료(complete) 전에 끊기면 옛 길로 한 번 되돌린다.
+function progressiveAskSource(body, { legacyFallback = null } = {}) {
+  const reader = body?.getReader ? body.getReader() : null;
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      if (!reader) { try { controller.close(); } catch { /* 닫힘 */ } return; }
+      const putText = (text) => { if (text) { try { controller.enqueue(encoder.encode(text)); } catch { /* 닫힘 */ } } };
+      const putBlock = (block) => putText(block + '\n\n');
+      const closeQuietly = () => { try { controller.close(); } catch { /* 닫힘 */ } };
+      let released = false;
+      let fallbackStarted = false;
+      const fallback = async () => {
+        if (fallbackStarted) return;
+        fallbackStarted = true;
+        released = true;
+        try { reader.cancel().catch(() => {}); } catch { /* 무시 */ }
+        let legacyBody = null;
+        try { legacyBody = (await legacyFallback?.())?.stream || null; } catch { legacyBody = null; }
+        if (!legacyBody) {
+          putBlock('event: complete\ndata: ' + JSON.stringify({ status: 'unavailable' }));
+          closeQuietly();
+          return;
+        }
+        const legacyReader = legacyBody.getReader ? legacyBody.getReader() : null;
+        if (!legacyReader) { closeQuietly(); return; }
+        try {
+          for (;;) {
+            const { done, value } = await legacyReader.read();
+            if (done) break;
+            if (value) { try { controller.enqueue(value); } catch { /* 닫힘 */ } }
+          }
+        } catch { /* 끊긴 옛 길은 받은 데까지 */ }
+        closeQuietly();
+      };
+      (async () => {
+        let buffer = '';
+        try {
+          outer: for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value) continue;
+            const piece = decoder.decode(value, { stream: true });
+            if (released) { putText(piece); continue; }
+            buffer += piece;
+            let at;
+            while ((at = buffer.indexOf('\n\n')) >= 0) {
+              const block = buffer.slice(0, at);
+              buffer = buffer.slice(at + 2);
+              const parsed = inspectGenericSseBlock(block);
+              const eventName = parsed?.event || '';
+              if (eventName === 'error') { await fallback(); return; }
+              if ((eventName === 'delta' && typeof parsed?.data?.delta === 'string' && parsed.data.delta) || eventName === 'complete') {
+                putBlock(block);
+                putText(buffer);
+                buffer = '';
+                released = true;
+                continue outer;
+              }
+              // 진행에 필요한 블록은 그 자리에서 바로 넘긴다(화면은 progress로 바꿔 받는다).
+              putBlock(block);
+            }
+          }
+          buffer += decoder.decode();
+          if (released) {
+            putText(buffer);
+          } else if (buffer.trim()) {
+            const parsed = inspectGenericSseBlock(buffer);
+            const eventName = parsed?.event || '';
+            if (eventName === 'error') { await fallback(); return; }
+            if ((eventName === 'delta' && typeof parsed?.data?.delta === 'string' && parsed.data.delta) || eventName === 'complete') {
+              putBlock(buffer);
+              released = true;
+            } else if (eventName) putBlock(buffer);
+          }
+          if (!released) { await fallback(); return; }
+          closeQuietly();
+        } catch {
+          if (!released) { await fallback(); return; }
+          closeQuietly();
+        }
+      })();
+    },
+    cancel(reason) { return reader?.cancel?.(reason).catch(() => {}); }
+  });
+}
+
 async function prefetchAskFirstText(body, signal) {
   const reader = body?.getReader ? body.getReader() : null;
   if (!reader) return { failure: 'invalid_response', chunks: [] };
@@ -456,7 +545,7 @@ export function createAiAssistHandler({
   });
 
   // #2861: 준비된 질문(payload)을 일반 창구 스트리밍으로 보내고, 화면이 받던 SSE 모양으로 바꿔 흘려보낸다.
-  async function askThroughGeneric({ payload, userTier, withScreen, addProof }) {
+  async function askThroughGeneric({ payload, userTier, withScreen, addProof, legacyFallback = null }) {
     const { [B14_USER_TIER_FIELD]: ignoredTier, ...plain } = payload;
     const withTier = Boolean(userTier) && askGenericTierSupport.shouldSend();
     const options = { reasoningEffort: askGenericReasoningEffort, firstContentMs: askGenericFirstContentMs };
@@ -526,6 +615,9 @@ export function createAiAssistHandler({
           : controller.signal.aborted ? 'timeout' : 'invalid_response';
         return fail(502, 'assist_unreachable', '지금은 답할 수 없어요.', reason);
       }
+    } else if (legacyFallback) {
+      // #2977: 첫 글자 전 진행 이벤트를 바로 보내고, 끊기면 스트림 안에서 옛 길로 한 번 되돌린다.
+      source = progressiveAskSource(upstream.body, { legacyFallback });
     } else {
       // #2895: 첫 글자가 나가기 전 실패면 옛 길로 되돌릴 수 있게, 첫 글자·완료가 올 때까지 앞부분을 본다.
       const first = await prefetchAskFirstText(upstream.body, controller.signal);
@@ -689,7 +781,10 @@ export function createAiAssistHandler({
       if (ask && askGenericEndpoint) {
         const settled = await runWithGenericFallback({
           feature: 'assist_ask',
-          generic: () => askThroughGeneric({ payload, userTier, withScreen, addProof }),
+          generic: () => askThroughGeneric({
+            payload, userTier, withScreen, addProof,
+            legacyFallback: assistReady ? () => askLegacy({ payload, ask, withScreen, addProof, withTier }) : null
+          }),
           fallback: async () => ({ response: await askLegacy({ payload, ask, withScreen, addProof, withTier }) }),
           fallbackAvailable: assistReady,
           classify: ({ value }) => value?.failure
