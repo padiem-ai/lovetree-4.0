@@ -1948,6 +1948,7 @@ export default {
   'assist.notice.login': 'Log in to use this.',
   'assist.notice.cancelled': 'Stopped. Nothing was changed.',
   'assist.nothing.tidy': 'No untagged moments. Every moment has tags.',
+  'assist.nothing.tidyEmpty': 'Couldn’t find any tags to tidy right now.',
   'assist.nothing.intro': 'There are no moments to write about yet.',
   'assist.nothing.review': 'There are no moments to review yet.',
   'assist.nothing.reviewEmpty': 'No fixes found.',

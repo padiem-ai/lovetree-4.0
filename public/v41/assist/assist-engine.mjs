@@ -119,6 +119,8 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     if (status === 'nothing') {
       // 점검할 순간은 있었는데 고칠 곳을 찾지 못한 경우(considered>0)는 순간이 없는 경우와 가른다.
       if (feature.id === 'tree_review' && Number(data?.considered) > 0) return t('assist.nothing.reviewEmpty');
+      // #2983: 정리할 순간은 있었는데(considered>0) 검사 뒤 붙일 태그를 찾지 못한 경우는 순간이 없는 경우와 가른다.
+      if (feature.id === 'tree_tidy' && Number(data?.considered) > 0) return t('assist.nothing.tidyEmpty');
       return t('assist.nothing.' + (feature.id === 'intro' ? 'intro' : feature.id === 'tree_review' ? 'review' : feature.id === 'more_videos' ? 'more' : 'tidy'));
     }
     if (AI_FAILURE_STATUSES.has(status)) return t('assist.error.aiUnavailable');
