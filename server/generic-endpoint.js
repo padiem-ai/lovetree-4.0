@@ -53,6 +53,13 @@ export function logGenericFallback(record, log = (line, payload) => console.warn
   try { log('[lovetree-ai-fallback]', JSON.stringify({ feature, reason })); } catch { /* 기록 실패가 응답을 막지 않는다 */ }
 }
 
+/** 옛 길이 없어 되돌리지 못한 시간 초과·5xx·연결 실패 한 줄 기록 — 기능 이름과 이유만. */
+export function logGenericFailure(record, log = (line, payload) => console.warn(line, payload)) {
+  const feature = fallbackField(record?.feature, 'unknown');
+  const reason = fallbackField(record?.reason, 'unavailable');
+  try { log('[lovetree-ai-generic-failure]', JSON.stringify({ feature, reason })); } catch { /* 기록 실패가 응답을 막지 않는다 */ }
+}
+
 /**
  * 일반 창구 호출 하나를 옛 길로 되돌릴지 판단하고, 되돌릴 때는 옛 길을 한 번 부른다.
  * generic/fallback 이 던진 오류도 그대로 돌려준다 — 부르는 쪽의 기존 실패 처리를 유지한다.
@@ -67,7 +74,12 @@ export async function runWithGenericFallback({ feature, generic, fallback, fallb
   try { decision = typeof classify === 'function' ? classify({ value, error }) : null; } catch { decision = null; }
   const reason = fallbackField(decision?.reason, 'unavailable');
   const retry = decision?.fallback === true && shouldFallbackGeneric(reason);
-  if (!retry || !fallbackAvailable) {
+  if (!retry) {
+    if (error) throw error;
+    return value;
+  }
+  if (!fallbackAvailable) {
+    logGenericFailure({ feature, reason }, log || undefined);
     if (error) throw error;
     return value;
   }
