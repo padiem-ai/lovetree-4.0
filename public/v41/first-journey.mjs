@@ -40,10 +40,16 @@ function validDay(value) {
     && new Date(value).toISOString().slice(0, 10) === value;
 }
 
+export const JOURNEY_VISIBILITY_DEFAULT = 'private';
+export function normalizeJourneyVisibility(value) {
+  return value === 'public' ? 'public' : value === 'private' ? 'private' : JOURNEY_VISIBILITY_DEFAULT;
+}
+
 export function emptyJourneyDraft({subject = '', clock = new Date()} = {}) {
   return {
     step: 0,
     subject: text(trimmed(subject), LIMIT.subject),
+    visibility: JOURNEY_VISIBILITY_DEFAULT,
     url: '',
     note: '',
     emotion: '설렘',
@@ -63,6 +69,7 @@ export function normalizeJourneyDraft(value = {}, {clock = new Date()} = {}) {
   const source = value && typeof value === 'object' ? value : {};
   const draft = emptyJourneyDraft({subject: source.subject, clock});
   draft.step = clampStep(source.step);
+  draft.visibility = normalizeJourneyVisibility(source.visibility);
   draft.url = text(trimmed(source.url), 2048);
   draft.note = text(source.note, LIMIT.note);
   draft.emotion = normalizeEmotion(source.emotion);
@@ -233,7 +240,7 @@ export function journeySavePlan(draft = {}) {
       ...(value.nextMediaTitle ? {mediaMetadata: {title: value.nextMediaTitle}} : {}),
     };
   }
-  return {first, second, treeId, momentId: savedMomentId};
+  return {first, second, treeId, momentId: savedMomentId, visibility: value.visibility};
 }
 
 // 진입 경로: 로그아웃=로그인 창, 편집 연결 없음=설정 "내 데이터"(#368 — 옛 내 기록 창 자리), 새 트리=첫 여정, 추가·수정=기존 패널.
