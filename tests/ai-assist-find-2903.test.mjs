@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import {
   createAssistJsonHandler, FIND_PATH, findQueryTokens, findRelevanceScore, isRelevantFindItem,
   mapSearchFindResults, buildFindSearchQuery, findHasSpecificClue, findClarifyExample,
-  FIND_TOTAL_BUDGET_MS, FIND_SEARCH_BUDGET_MS, FIND_LANE_GRACE_MS
+  FIND_TOTAL_BUDGET_MS, FIND_SEARCH_BUDGET_MS, FIND_LANE_GRACE_MS,
+  findItemKind, isShortFindItem, findPrefersLongStage, orderFindItemsForQuery, resolveFindItems
 } from '../server/ai-assist-json.js';
 import { findVideosBySpeech, FIND_SLOW_NOTICE_MS } from '../public/v41/ai-assist.mjs';
 
@@ -315,6 +316,51 @@ test('#2936 말로 찾기 클라이언트: clarify 답이면 결과 대신 안�
   assert.equal(answer.clarify, true);
   assert.equal(answer.example, 'BTS 콘서트 직캠');
   assert.deepEqual(answer.items, []);
+});
+
+// #2957 단위: 제목·채널·길이로 결과 종류(쇼츠·직캠·무대·클립)를 가르고, 검색 결과에 길이와 종류를 싣는다.
+test('#2957 단위: 결과 카드의 짧은 표시(무대·직캠·쇼츠·클립)와 길이', async () => {
+  assert.equal(findItemKind({ title: 'BTS 봄날 4K 직캠', channel: 'FAN CAM', durationSeconds: 210 }), 'fancam');
+  assert.equal(findItemKind({ title: 'BTS 봄날 무대', channel: '음악방송', durationSeconds: 240 }), 'stage');
+  assert.equal(findItemKind({ title: '봄날 티저', channel: '공식', durationSeconds: 42 }), 'shorts', '60초 이하는 쇼츠');
+  assert.equal(findItemKind({ title: 'BTS 봄날 #Shorts', channel: '공식', durationSeconds: 300 }), 'shorts', '제목에 쇼츠 표시');
+  assert.equal(findItemKind({ title: '봄날 짧은 영상', channel: '공식', durationSeconds: 120 }), 'clip', '3분 이하 짧은 클립');
+  assert.equal(findItemKind({ title: 'BTS 봄날 공식 MV', channel: 'HYBE LABELS', durationSeconds: 280 }), '', '보통 영상은 표시 없음');
+  assert.equal(findItemKind({ title: 'BTS 봄날 공식 영상', channel: 'HYBE LABELS', isShorts: true }), 'shorts', '/shorts/ 주소');
+  assert.equal(isShortFindItem({ kind: 'shorts' }), true);
+  assert.equal(isShortFindItem({ kind: 'clip' }), true);
+  assert.equal(isShortFindItem({ kind: 'fancam', durationSeconds: 210 }), false);
+  assert.equal(isShortFindItem({ kind: 'stage', durationSeconds: 240 }), false);
+  assert.equal(findPrefersLongStage('BTS 콘서트 무대 직캠'), true);
+  assert.equal(findPrefersLongStage('BTS Fancam'), true);
+  assert.equal(findPrefersLongStage('BTS 봄날'), false);
+  assert.equal(findPrefersLongStage('BTS 콘서트'), false, '콘서트만으로는 긴 영상을 찾는 요청이 아니다');
+  assert.deepEqual(orderFindItemsForQuery([{ id: 's', kind: 'shorts' }, { id: 'f', kind: 'fancam' }, { id: 'c', kind: 'clip' }], '무대 직캠').map((x) => x.id), ['f', 's', 'c'], '긴 영상이 앞, 쇼츠·클립은 뒤(각 차례 유지)');
+  assert.deepEqual(orderFindItemsForQuery([{ id: 's', kind: 'shorts' }, { id: 'f', kind: 'fancam' }], '봄날').map((x) => x.id), ['s', 'f'], '무대·직캠 요청이 아니면 차례 그대로');
+  const mapped = mapSearchFindResults([
+    { videoId: 'short000001', title: 'BTS 콘서트 #Shorts', channelTitle: 'FAN CAM', durationSeconds: 42 },
+    { videoId: 'stage000001', title: 'BTS 콘서트 무대 직캠 4K', channelTitle: 'FAN CAM', durationSeconds: 240 }
+  ], { query: 'BTS 콘서트 직캠' });
+  assert.deepEqual(mapped.items.map((i) => [i.videoId, i.kind, i.durationSeconds]), [['short000001', 'shorts', 42], ['stage000001', 'fancam', 240]], '검색 결과에 길이(kind·durationSeconds)가 실린다');
+  // 창구 결과(/shorts/ 주소)도 쇼츠로 표시한다.
+  const { items } = await resolveFindItems([{ url: 'https://www.youtube.com/shorts/shortlane01', why: '' }], { oembedClient: { metadata: async () => ({ title: 'BTS 콘서트 현장', authorName: 'FAN CAM', thumbnailUrl: 'https://i.ytimg.com/vi/shortlane01/hqdefault.jpg' }) } });
+  assert.deepEqual([items[0].kind, 'isShorts' in items[0]], ['shorts', false]);
+});
+
+// #2957 말로 찾기: 무대·직캠을 찾는 요청이면 쇼츠·짧은 클립을 뒤로 보내 앞 결과가 긴 무대·직캠이 되게 한다.
+test('#2957 말로 찾기: 무대·직캠 요청이면 쇼츠·짧은 클립이 뒤로 온다', async () => {
+  const items = [
+    { videoId: 'short000001', url: 'https://www.youtube.com/watch?v=short000001', title: 'BTS 콘서트 #Shorts', channelTitle: 'FAN CAM', thumbnailUrl: 'https://i.ytimg.com/vi/short000001/hqdefault.jpg', durationSeconds: 42 },
+    { videoId: 'clip0000001', url: 'https://www.youtube.com/watch?v=clip0000001', title: 'BTS 콘서트 비하인드 짧은 영상', channelTitle: '공식', thumbnailUrl: 'https://i.ytimg.com/vi/clip0000001/hqdefault.jpg', durationSeconds: 95 },
+    { videoId: 'stage000001', url: 'https://www.youtube.com/watch?v=stage000001', title: 'BTS 콘서트 무대 직캠 4K', channelTitle: 'FAN CAM', thumbnailUrl: 'https://i.ytimg.com/vi/stage000001/hqdefault.jpg', durationSeconds: 240 }
+  ];
+  const world = () => makeWorld({ lane: { results: [], partial: false, delayMs: 0 }, search: { items, delayMs: 0 } });
+  const stage = await world().ask({ query: 'BTS 콘서트 무대 직캠', locale: 'ko' });
+  assert.equal(stage.status, 200);
+  assert.deepEqual(stage.body.items.map((i) => i.videoId), ['stage000001', 'short000001', 'clip0000001'], '긴 무대·직캠이 맨 앞, 쇼츠·짧은 클립은 뒤');
+  assert.deepEqual(stage.body.items.map((i) => [i.kind, i.durationSeconds]), [['fancam', 240], ['shorts', 42], ['clip', 95]], '카드가 쓸 종류와 길이가 함께 온다');
+  const plain = await world().ask({ query: 'BTS 콘서트', locale: 'ko' });
+  assert.deepEqual(plain.body.items.map((i) => i.videoId), ['short000001', 'clip0000001', 'stage000001'], '무대·직캠 요청이 아니면 차례를 바꾸지 않는다');
 });
 
 test('#2946 말로 찾기: 한글 가수·곡 이름과 줄임말은 모호하지 않고 바로 찾는다(ko·en)', async () => {

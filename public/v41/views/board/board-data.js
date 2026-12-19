@@ -165,6 +165,26 @@ function newBoardId() {
   return id;
 }
 
+// #2956: 저장이 성공하면 보낸 값을 새 기준(_boardLoaded)으로 적는다 — 되돌리기로 처음 값(불러온 값)으로 돌아갈 때도 그 칸이 다시 전해지게.
+const pendingBoardMoments = new Map();
+function stampBoardSent(sent) {
+  for (const row of sent || []) {
+    const m = moments.find((x) => x.id === row.id);
+    if (!m) continue;
+    if (!m._boardKnown) { m._boardKnown = true; m._boardLoaded = {}; }
+    const loaded = m._boardLoaded || (m._boardLoaded = {});
+    if ('note' in row) loaded.memo = row.note;
+    if ('x' in row) loaded.x = row.x;
+    if ('y' in row) loaded.y = row.y;
+    if ('rot' in row) loaded.rot = row.rot || 0;
+    if ('pinStyle' in row) loaded.pinStyle = row.pinStyle;
+    if ('cardStyle' in row) loaded.cardStyle = row.cardStyle;
+    if ('color' in row) loaded.color = row.color;
+    if ('parentId' in row) loaded.parentId = row.parentId ?? null;
+    if ('links' in row) loaded.links = [...(row.links || [])];
+  }
+}
+
 function persistBoard({ onSettled } = {}) {
   const settle = typeof onSettled === 'function' ? onSettled : null;
   if (!boardSaveEnabled()) {
@@ -175,11 +195,13 @@ function persistBoard({ onSettled } = {}) {
   if (requestId) pendingBoardSaves.set(requestId, settle);
   try {
     const treeId = window.parent.LT41.tree.id;
+    const sentMoments = boardPayload();
+    if (requestId) pendingBoardMoments.set(requestId, sentMoments);
     window.parent.postMessage(
       {
         type: globalThis.LT41_MSG.boardSync,
         treeId,
-        moments: boardPayload(),
+        moments: sentMoments,
         ...(requestId ? { requestId } : {})
       },
       location.origin
@@ -187,6 +209,7 @@ function persistBoard({ onSettled } = {}) {
     return requestId;
   } catch (error) {
     if (requestId) pendingBoardSaves.delete(requestId);
+    if (requestId) pendingBoardMoments.delete(requestId);
     globalThis.LT41Report?.report(error, '보드 저장 보내기');
     if (settle) settle({ ok: false, error: error?.message || (window.LT41_I18N?.t('board.saveFailedShort') ?? '보드 저장에 실패했어요.') });
     else failNotice(window.LT41_I18N?.t('board.saveFailed') ?? '보드 저장에 실패했어요. 잠시 뒤 다시 시도해 주세요.');
@@ -245,6 +268,9 @@ function bindBoardSaveReplies() {
     const settle = requestId ? pendingBoardSaves.get(requestId) : null;
     if (settle) {
       pendingBoardSaves.delete(requestId);
+      const sent = pendingBoardMoments.get(requestId);
+      pendingBoardMoments.delete(requestId);
+      if (e.data.ok === true && sent) stampBoardSent(sent);
       try {
         settle({ ok: e.data.ok === true, error: e.data.error || '' });
       } catch (error) {

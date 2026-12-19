@@ -287,8 +287,17 @@ function restoreBoardHistory(entry) {
     restoreBoardOrderState(entry.order);
     return;
   }
+  // #2956: 저장 기준(_boardKnown·_boardLoaded)은 지금 값을 지킨다 — 스냅숏의 옛 기준을 되살리면
+  // 되돌린 칸이 '불러온 값과 같다'고 여겨 서버로 다시 전해지지 않는다(처음 모양으로 되돌리기 실패).
+  const bases = new Map(moments.map((m) => [m.id, { known: m._boardKnown, loaded: m._boardLoaded }]));
   const state = JSON.parse(entry.board);
   moments = state.moments;
+  for (const m of moments) {
+    const base = bases.get(m.id);
+    if (!base) continue;
+    if (base.known === undefined) delete m._boardKnown; else m._boardKnown = base.known;
+    if (base.loaded === undefined) delete m._boardLoaded; else m._boardLoaded = base.loaded;
+  }
   connections = state.connections;
   restoreBoardOrderState(state.order);
   renderCards();
@@ -355,13 +364,13 @@ function dismissBoardOrderUndo() {
   }
 }
 
-function showBoardOrderUndo() {
+function showBoardOrderUndo(text) {
   const el = $('#toast');
   if (!el) return;
   dismissBoardOrderUndo();
   const action = { token: `board-undo-${Date.now()}-${Math.random()}` };
   const message = document.createElement('span');
-  message.textContent = globalThis.LT41_I18N?.t('board.orderSaved') ?? '배치를 저장했어요';
+  message.textContent = (typeof text === 'string' && text) ? text : (globalThis.LT41_I18N?.t('board.orderSaved') ?? '배치를 저장했어요');
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'boardOrderUndo';
