@@ -511,3 +511,37 @@ test('#2912 첫 화면 문맥·단추: 390 첫 화면 요청에 내 트리 목�
     } finally { await run.context.close(); }
   });
 });
+
+test('#2932 첫 화면 추천 질문: 추천 글이 먼저 보이고 그 아래 순간 추가 단추가 판을 연다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const workspace = assistWorkspace({ untagged: 5, tagged: 3 });
+    const rec = '아일릿의 다른 무대를 담아 보세요.';
+    const run = await openAssist(browser, base, {
+      width: 390, height: 844, touch: true, workspace, treeId: 't1',
+      answers: { ask: askReply(rec) }
+    });
+    try {
+      const { page, record } = run;
+      await contextRoutes(page, { publicTrees: [{ treeId: 't1', shareId: SHARE }] });
+      await goto(page, base, 'home', 'home.html', 'home2932b');
+      await page.locator('#assist-toggle').click();
+      await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+      const input = page.locator('#assist-panel .lt-assist-compose textarea');
+      await input.fill('오늘 뭐 담으면 좋을까?');
+      await page.locator('#assist-panel .lt-assist-send').click();
+      await page.getByText(rec, { exact: true }).last().waitFor({ timeout: 10000 });
+      const box = page.locator('#assist-panel .lt-assist-msg[data-role="assistant"]').filter({ hasText: rec }).last();
+      const add = box.locator('button[data-open-write]');
+      await add.waitFor({ timeout: 5000 });
+      assert.equal(await add.innerText(), ko['assist.openWrite'], '순간 추가 단추 이름');
+      const order = await box.evaluate((node) => {
+        const text = node.querySelector('p');
+        const button = node.querySelector('button[data-open-write]');
+        return Boolean(text && button && (text.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING));
+      });
+      assert.equal(order, true, '추천 글이 먼저, 순간 추가 단추가 그 아래');
+      await add.click();
+      await page.locator('#write-panel[open]').waitFor({ timeout: 8000 });
+    } finally { await run.context.close(); }
+  });
+});

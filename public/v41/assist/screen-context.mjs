@@ -70,6 +70,24 @@ export function safeText(value) {
 
 export const privateCard = card => card.private === true || card.visibility === 'private' || card.public === false || card.isPublic === false;
 
+// #2932: 첫 화면 추천·제안 질문 판별(도구만 고르지 않고 글로 추천을 쓰게 하는 데 쓴다).
+const HOME_SCREENS = new Set(['home.html', 'src064-orbit.html']);
+export function isHomeScreen(current) {
+  return HOME_SCREENS.has(String(current || ''));
+}
+export function isRecommendationQuestion(text) {
+  const q = String(text || '').normalize('NFKC').trim();
+  if (!q) return false;
+  if (/(?:추천|제안)\s*(?:해|좀|받|있|부탁|가능|해\s*줘|해\s*주세요|해줄래|할래)/u.test(q)) return true;
+  if (/(?:무엇|뭘|뭐|어떤\s*(?:거|것|걸|무대|영상)?)\s*(?:을|를|가|나)?\s*(?:담|추가|올리|넣|기록)\s*(?:으면|을까|면|까)/u.test(q)) return true;
+  if (/(?:담으면|추가하면|올리면|기록하면)\s*(?:좋을|뭐가|뭘|뭐|어떤)/u.test(q)) return true;
+  if (/^(?:오늘|요즘|다음|이번에?|지금)\s*(?:뭐|무엇|뭘)\s*(?:담|추가|올리|기록)/u.test(q)) return true;
+  if (/\b(?:recommend|suggest(?:ion)?s?)\b/i.test(q)) return true;
+  if (/\bwhat\s+(?:should|can|could|do)\s+(?:i|we)\s+(?:add|save|post|upload|record)\b/i.test(q)) return true;
+  if (/\b(?:any|got|give\s+me)\s+(?:ideas?|suggestions?|recommendations?)\b/i.test(q)) return true;
+  return false;
+}
+
 function homeRecommendation(treeCards, lang = 'ko') {
   const artists = [], tags = [], recent = [];
   const add = (list, value) => {
