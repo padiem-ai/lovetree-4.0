@@ -4,7 +4,7 @@ import {t} from './i18n/index.mjs';
 
 export const NO_FOLLOWS='아직 팔로우한 사람이 없어요.';
 
-export function createCommunityFollows({getViewer,accountApi,requireLogin,isChecking=()=>false}){
+export function createCommunityFollows({getViewer,accountApi,requireLogin,isChecking=()=>false,isMember=()=>!!getViewer()}){
  const api=createCommunityApi();
  const records=new Map(),bindings=new WeakMap(),listeners=new Set();
  let viewer='',ownHandlePromise=null,pending=false;
@@ -137,6 +137,6 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin,isChec
   if(!pending)read(record);
  }
  // #2130: 로그인한 사람의 공개 아이디 — 팔로우와 같은 한 번 읽기를 함께 쓴다(요청 1회). 로그아웃이면 null.
- return {bind,detach,refreshViewer,isMember:()=>!!getViewer(),onChange:listener=>listeners.add(listener),
+ return {bind,detach,refreshViewer,isMember,onChange:listener=>listeners.add(listener),
   ownHandle: async () => { if(!getViewer()) return null; const answer = await readOwnHandle(); return answer?.ok ? String(answer.handle || '') : ''; }};
 }

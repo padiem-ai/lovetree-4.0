@@ -34,6 +34,9 @@ export function createNavigationRuntime(ctx){
       if(ctx.source==='share')return !ctx.visitorAccount&&globalThis.document?.documentElement?.dataset?.ltAuthPhase==='pending';
       return shouldLoadMemberRecords(globalThis.location?.search||'',globalThis.document?.cookie||'',globalThis.location?.hash||'');
     },
+    // #2982: 둘러보기의 팔로우 범위 칩·내 공개 아이디 묻기는 회원 확인(owned)만 본다 — 방문 화면에서 계정 확인 결과로
+    //        생긴 방문자 신분은 방문 팔로우 단추에만 쓰고, 방문에 들어갈 때 요청을 더 보내지 않는다(#2015).
+    isMember:()=>!!ctx.member?.snapshot()?.owned,
     requireLogin:host=>ctx.loginPrompt?.requireLogin({force:true,host})
   });
   function writeLocation(mode,boardState){return shellLocation.writeLocation(mode,boardState);}
