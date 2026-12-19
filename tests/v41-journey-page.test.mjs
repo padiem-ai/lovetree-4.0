@@ -52,7 +52,9 @@ function pageHarness({hash = '', search = '', embedded = false, stored = null, p
   const panes = [0, 1, 2, 3, 4].map((n) => make(`pane-${n}`, {dataset: {pane: String(n)}}));
   for (const id of ['error', 'eyebrow', 'headline', 'lead', 'finish-note', 'primary', 'skip', 'back',
     'grow-stage', 'grow-kicker', 'grow-count', 'grow-note', 'emotions', 'url-preview', 'next-preview',
-    'close', 'restore', 'restore-question', 'restore-yes', 'restore-no', 'restore-discard', 'subject', 'url', 'reason', 'next-url']) make(id);
+    'close', 'restore', 'restore-question', 'restore-yes', 'restore-no', 'restore-discard', 'subject', 'url', 'reason', 'next-url',
+    'visibility-public', 'visibility-private']) make(id);
+  elements['visibility-public'].onclick = null;
   elements.form = form;
 
   const doc = fakeEl({
@@ -225,4 +227,40 @@ test('닫기: 셸 안이면 메시지, 단독 미리보기면 첫 화면으로 �
   const alone = pageHarness({hash: '#journey/00'});
   alone.click(alone.elements.close);
   assert.deepEqual(alone.calls.assigned, ['/v41/'], '단독 미리보기 닫기는 첫 화면');
+});
+
+test('#2947 새 트리 모드: 첫 여정 문구 대신 새 트리 만들기 문구와 공개 범위 선택(기본 나만 보기)을 보여 준다', () => {
+  const h = pageHarness({embedded: true, hash: '#journey/00', search: '?mode=new'});
+  assert.match(h.elements.headline.innerHTML, /새 트리를/);
+  assert.equal(h.elements.headline.innerHTML.includes('처음 심어볼까요'), false, '트리가 있을 때 첫 여정 문구를 쓰지 않는다');
+  assert.equal(h.elements['grow-kicker'].textContent, '새 트리 미리보기');
+  assert.equal(h.elements['visibility-private'].getAttribute('aria-checked'), 'true', '기본값은 지금과 같은 나만 보기');
+  assert.equal(h.elements['visibility-public'].getAttribute('aria-checked'), 'false');
+  assert.equal(h.page.state.draft.visibility, 'private');
+
+  h.click(h.elements['visibility-public']);
+  assert.equal(h.page.state.draft.visibility, 'public');
+  assert.equal(h.elements['visibility-public'].getAttribute('aria-checked'), 'true');
+  assert.equal(h.elements['visibility-private'].getAttribute('aria-checked'), 'false');
+  const stored = JSON.parse(h.storage.getItem('lovetree.v41.first-journey'));
+  assert.equal(stored.visibility, 'public', '고른 공개 범위를 임시 값에 저장한다');
+
+  // 이름을 적고 다음으로 넘어가면 첫 순간 담기 단계로 자연스럽게 이어진다.
+  h.formFields.subject.value = '새 트리';
+  h.submit();
+  assert.equal(h.page.state.step, 1, '다음 단계는 첫 순간 담기');
+  assert.match(h.elements.primary.textContent, /마음 남기기/);
+  assert.equal(h.page.state.draft.visibility, 'public', '단계를 옮겨도 선택이 남는다');
+
+  const savedDraft = JSON.parse(h.storage.getItem('lovetree.v41.first-journey'));
+  assert.equal(savedDraft.visibility, 'public');
+  const restored = pageHarness({embedded: true, hash: '#journey/00', search: '?mode=new', stored: savedDraft});
+  restored.click(restored.elements['restore-yes']);
+  assert.equal(restored.page.state.draft.visibility, 'public');
+  assert.equal(restored.elements['visibility-public'].getAttribute('aria-checked'), 'true', '다시 열어도 고른 공개 범위를 보여 준다');
+
+  // 첫 트리(트리가 하나도 없을 때)는 기존 첫 여정 문구를 그대로 둔다.
+  const first = pageHarness({embedded: true, hash: '#journey/00'});
+  assert.match(first.elements.headline.innerHTML, /처음 심어볼까요/);
+  assert.equal(first.elements['grow-kicker'].textContent, '내 첫 트리 미리보기');
 });

@@ -86,6 +86,8 @@ export function createJourney(deps) {
       notify(t('journey.readOnly'));
       openSettingsData?.(); return;
     }
+    // #2947: 이미 트리가 있으면 첫 여정이 아니라 '새 트리 만들기' 문구와 공개 범위 선택을 보여 준다.
+    const newTreeMode = (deps.getModel?.()?.trees?.length || 0) > 0;
     // #2120: 열린 창이 있으면 '새 트리' 화면을 그리기 전에 닫기 확인을 마친다.
     const afterClose = routed ? undefined : () => openFirstJourney({ subject });
     const closed = deps.closePanels?.(afterClose);
@@ -104,12 +106,20 @@ export function createJourney(deps) {
     frame.hidden = false;
     deps.unguardFrame?.(frame);
     // #2608: 프레임 이름은 화면 언어를 따른다(사전이 없으면 지금의 한국어 이름).
-    const journeyName = t('shell.screenJourney');
-    const journeyTitle = t('shell.frameTitle', { screen: journeyName && journeyName !== 'shell.screenJourney' ? journeyName : '첫 여정' });
-    frame.title = journeyTitle && journeyTitle !== 'shell.frameTitle' ? journeyTitle : '러브트리 · 첫 여정';
+    // #2947: 트리가 이미 있으면 첫 여정 대신 새 트리 만들기 이름을 쓴다.
+    if (newTreeMode) {
+      const newTreeName = t('shell.screenNewTree');
+      const newTreeTitle = t('shell.frameTitle', { screen: newTreeName && newTreeName !== 'shell.screenNewTree' ? newTreeName : '새 트리 만들기' });
+      frame.title = newTreeTitle && newTreeTitle !== 'shell.frameTitle' ? newTreeTitle : '러브트리 · 새 트리 만들기';
+    } else {
+      const journeyName = t('shell.screenJourney');
+      const journeyTitle = t('shell.frameTitle', { screen: journeyName && journeyName !== 'shell.screenJourney' ? journeyName : '첫 여정' });
+      frame.title = journeyTitle && journeyTitle !== 'shell.frameTitle' ? journeyTitle : '러브트리 · 첫 여정';
+    }
     const query = new URLSearchParams();
     if (subject) query.set('subject', subject);
     if (routed) query.set('step', String(start));
+    if (newTreeMode) query.set('mode', 'new');
     const suffix = query.toString();
     frame.contentWindow.location.replace(new URL('/v41/views/first-journey.html' + (suffix ? '?' + suffix : ''), location.origin).href);
     flowNavigation();
@@ -129,6 +139,7 @@ export function createJourney(deps) {
     try { plan = journeySavePlan(draft); } catch (error) { journeyReply({type: MSG.journeyResult, ok: false, message: error.message}); return; }
     try {
       let treeId = plan.treeId, momentId = plan.momentId, firstMomentId = plan.momentId;
+      const createdNew = !!plan.first;
       if (plan.first) {
         const created = getMember().apply('new', plan.first, {});
         treeId = created.treeId; firstMomentId = created.momentId; momentId = created.momentId;
@@ -137,7 +148,22 @@ export function createJourney(deps) {
         const added = getMember().apply('add', plan.second, {treeId, momentId});
         momentId = added.momentId;
       }
-      journeyReply({type: MSG.journeyResult, ok: true, treeId, firstMomentId, momentId, connected: !!plan.second});
+      const finish = () => journeyReply({type: MSG.journeyResult, ok: true, treeId, firstMomentId, momentId, connected: !!plan.second});
+      // #2947: 새 트리의 공개 범위는 기존 서버 공개 API로 저장한다(기본 나만 보기는 서버 기본값과 같아 그대로 둔다).
+      // 서버에 트리가 저장된 뒤에 바꿔야 하므로 flushPending 뒤에 부른다. 실패해도 만든 트리는 그대로 알린다.
+      if (createdNew && plan.visibility === 'public' && typeof deps.setTreeVisibility === 'function') {
+        return Promise.resolve().then(async () => {
+          if (typeof getMember().flushPending === 'function') {
+            const synced = await getMember().flushPending();
+            if (!synced) throw new Error('not_synced');
+          }
+          await deps.setTreeVisibility(treeId, 'public');
+        }).then(() => { finish(); }, () => {
+          notify(t('journey.visibilitySaveFailed'));
+          finish();
+        });
+      }
+      finish();
     } catch (error) { journeyReply({type: MSG.journeyResult, ok: false, message: error.message}); }
   }
 
