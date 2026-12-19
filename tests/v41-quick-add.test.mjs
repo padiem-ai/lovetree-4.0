@@ -531,9 +531,10 @@ test('#638 backfillTitles(cacheMomentMediaMetadata)는 title을 건드리지 않
 const URL_OK = 'https://m.youtube.com/watch?v=abc12345678&t=76&si=xyz';
 const VIDEO_TITLE = '테스트 영상 제목';
 
-function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second', applyImpl = null, fetchImpl = null, writeTab = 'easy', quickTarget = null, hintStorage, userAgent, standalone, placeStorage = { getItem: () => null, setItem() {} }, setTreeVisibility, prepareAddPlace, titleWaitMs = 0 } = {}) {
+function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second', screen = 'track59-sketchbook.html', applyImpl = null, fetchImpl = null, writeTab = 'easy', quickTarget = null, hintStorage, userAgent, standalone, placeStorage = { getItem: () => null, setItem() {} }, setTreeVisibility, prepareAddPlace, titleWaitMs = 0 } = {}) {
   // 하은 2회차 ③ 재현을 위해 문자열 대신 함수도 받는다 — 트리를 바꾸고 다시 여는 시험에서 쓴다.
   const nowTreeId = () => (typeof currentTreeId === 'function' ? currentTreeId() : currentTreeId);
+  const nowScreen = () => (typeof screen === 'function' ? screen() : screen);
   const calls = { apply: [], notify: [], editors: [], hold: [] };
   // #2626 2: ★('늘 열릴 트리') 설정 한 벌 — 고치면 그 자리에서 읽는 값을 바꾼다.
   const prefState = { value: quickTarget };
@@ -571,6 +572,7 @@ function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second
     requestClose: () => {},
     // #978: 담는 동안 열린 창을 붙잡았다가 끝나면 푸는지 본다(셸이 넘기는 holdPanel을 흉내 낸다).
     holdPanel: (id, on) => calls.hold.push([id, on]),
+    getCurrent: nowScreen,
     currentTreeId: nowTreeId,
     listTrees: () => trees,
     // 2026-11-16 대표 요청: 쉬운 추가로 담을 곳 설정(늘 같은 트리) — 셸이 넘기는 한 벌을 흉내 낸다.
@@ -689,6 +691,78 @@ test('#2924 쉬운 추가: 트리 A 화면에서 트리 B에 담고 다시 열�
   current = 't-c';
   h.api.openQuick();
   assert.equal(checkedChip(h), 't-c', '다른 트리 화면으로 옮기면 그 트리를 고른다');
+});
+
+test('#2924 쉬운 추가: 새로고침 뒤에도 방금 담은 트리를 기억한다 — A 화면에서 B에 담기 → 새로고침 → B, C 화면으로 옮기고 새로고침 → C', () => {
+  const store = memStore();
+  const mk = (id, name) => ({ ...secondTree, id, subject: name, title: name });
+  const a = mk('t-a', '스트레이 키즈'), b = mk('t-b', '방탄소년단'), c = mk('t-c', '세븐틴');
+  const trees = [a, b, c];
+  let current = 't-a';
+  let screen = 'track59-sketchbook.html';
+  // 새로고침: 같은 기기 저장을 들고 새 화면 인스턴스를 연다(메모리 기억은 비어 있다).
+  const reopen = (applyImpl = null) => harness638({
+    trees, currentTreeId: () => current, screen: () => screen,
+    applyImpl, quickTarget: { mode: 'current', treeId: '' }, placeStorage: store
+  });
+  const first = reopen(() => ({ treeId: 't-b', momentId: 'm-new' }));
+  first.api.openQuick();
+  pickChip(first, 't-b');
+  saveQuick(first);
+  assert.equal(store.getItem('lt41.lastAddPlace'), 't-b', '담은 트리를 기기 저장에 남긴다');
+  assert.equal(store.getItem('lt41.lastAddPlaceOrigin'), 't-a', '담을 때 보던 화면 트리도 기기 저장에 남긴다');
+  // 새로고침 뒤 트리 A 화면에서 열기 — 새로고침은 '다른 트리로 이동'이 아니다.
+  let h = reopen();
+  h.api.openQuick();
+  assert.equal(checkedChip(h), 't-b', '새로고침 뒤 A 화면에서 열어도 방금 담은 B');
+  assert.equal(h.els['quick-place-note'].textContent, '방탄소년단의 가장 최근 순간 뒤에 담겨요.', '어느 트리에 담기는지 한 줄로 보인다');
+  // 트리 C 화면으로 옮긴 뒤 새로고침 — 이때는 C를 고른다.
+  current = 't-c';
+  h = reopen();
+  h.api.openQuick();
+  assert.equal(checkedChip(h), 't-c', '다른 트리 C 화면으로 옮기고 새로고침해도 C');
+  // 첫 화면 복귀는 옮겨 감이 아니다 — 마지막 담은 트리를 고른다.
+  screen = 'src064-orbit.html';
+  h = reopen();
+  h.api.openQuick();
+  assert.equal(checkedChip(h), 't-b', '첫 화면으로 돌아가 열면 마지막 담은 B');
+});
+
+// #2924: 트리 화면에서 담은 뒤 첫 화면으로 돌아가 열어도(새로고침 포함) 방금 담은 트리를 고른다.
+test('#2924 쉬운 추가: 트리 화면에서 담은 뒤 첫 화면으로 돌아가 열면 방금 담은 트리를 고른다', () => {
+  const store = memStore();
+  const mk = (id, name) => ({ ...secondTree, id, subject: name, title: name });
+  const a = mk('t-a', '스트레이 키즈'), b = mk('t-b', '방탄소년단');
+  let current = 't-a';
+  let screen = 'track59-sketchbook.html';
+  const h = harness638({
+    trees: [a, b], currentTreeId: () => current, screen: () => screen,
+    applyImpl: () => ({ treeId: 't-b', momentId: 'm-new' }),
+    quickTarget: { mode: 'current', treeId: '' }, placeStorage: store
+  });
+  h.api.openQuick();
+  pickChip(h, 't-b');
+  saveQuick(h);
+  // 첫 화면으로 돌아가기 — window.LT41.tree가 남아 있어도 첫 화면은 트리 화면이 아니다.
+  screen = 'src064-orbit.html';
+  h.els['write-panel'].open = false;
+  h.api.openQuick();
+  assert.equal(checkedChip(h), 't-b', '첫 화면 복귀는 옮겨 감이 아니라 마지막 담은 트리를 고른다');
+  // 첫 화면에서 담은 경우: 뒤에 트리 화면으로 옮기면 그 화면 트리를 고른다.
+  const fromHome = harness638({
+    trees: [a, b], currentTreeId: () => current, screen: () => screen,
+    applyImpl: () => ({ treeId: 't-b', momentId: 'm-new' }),
+    quickTarget: { mode: 'current', treeId: '' }, placeStorage: store
+  });
+  fromHome.api.openQuick();
+  pickChip(fromHome, 't-b');
+  saveQuick(fromHome);
+  assert.equal(store.getItem('lt41.lastAddPlaceOrigin'), '', '첫 화면에서 담으면 보던 화면 트리가 없다');
+  h.els['write-panel'].open = false;
+  screen = 'track59-sketchbook.html';
+  current = 't-a';
+  h.api.openQuick();
+  assert.equal(checkedChip(h), 't-a', '첫 화면에서 담은 뒤 트리 A 화면으로 옮기면 A를 고른다');
 });
 
 test('#2788 트리가 0개여도 모아둔 순간 칩이 있고, 담으면 treeId 없이(모아둔 순간을 만들며) 저장한다', () => {

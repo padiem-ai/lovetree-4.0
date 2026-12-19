@@ -8,7 +8,8 @@ test('4.1.16 확정 문구 여덟 줄과 출처·이슈를 한 글자도 바꾸�
  const entry=releases.find(e=>e.version==='4.1.16');
  assert.ok(entry,'4.1.16 판이 있다');
  assert.equal(entry.date,'2026.11.29');
- assert.deepEqual(entry.items,expected);
+ assert.deepEqual(entry.items.map(({ textEn, ...item }) => item), expected);
+ assert.ok(entry.items.every(item => typeof item.textEn === 'string' && item.textEn.trim() && !/[\uAC00-\uD7A3]/.test(item.textEn) && !item.textEn.includes('\n')), '영어 문구가 항목마다 있다');
  assert.equal(releases.find(e=>e.version==='4.1.15')?.version,'4.1.15');
  assert.equal(new Set(releases.map(e=>e.version)).size,releases.length);
 });

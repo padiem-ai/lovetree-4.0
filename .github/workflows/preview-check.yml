@@ -1430,6 +1430,16 @@ jobs:
           test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-shell-deploy-switch.test.mjs
           echo "배포 전환 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #2940: 영어(?lang=en) 화면의 순간 옮기기 창·새 소식/연혁·도우미 트리 태그 문맥에 한글이 남지 않는지 본다.
+      - name: 영어 화면 한글 잔존 시험 — 순간 옮기기·새 소식·도우미 태그(건너뜀=실패 — #2940)
+        env:
+          LT_I18N_EN_2940_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-i18n-english-2940.test.mjs
+          echo "영어 화면 한글 잔존 시험 #2940 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
