@@ -199,7 +199,10 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
         iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
         iframe.allowFullscreen = true;
         iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        // #2985: '불러오기' 단추가 초점을 가진 채 iframe으로 바뀌면 초점이 몸통으로 떨어진다 — 덮개 안에 남긴다.
+        const focusWasInBody = body.contains(document.activeElement);
         body.replaceChildren(iframe);
+        if (focusWasInBody && v.classList.contains('open')) $('closeViewer')?.focus?.({ preventScroll: true });
         if (segments.length) {
           $('viewerMedia')._ltMarkerCleanup?.();
           const markerHost = document.createElement('div');
