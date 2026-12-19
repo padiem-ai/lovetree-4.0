@@ -10,6 +10,10 @@ import { isHomeRecommendationQuestion, recommendationTextForContext } from './re
 
 const ASSIST_ASK_SLOW_MS = 10_000; // #2641: 첫 답이 늦으면 보류 문구에 오래 걸린다는 안내를 더한다.
 const ASSIST_CARD_SLOW_SEC = 5; // #2936: 카드형 기능(분류 점검·트리 정리 등)이 5초를 넘으면 '트리를 살펴보는 중…'으로 바꾼다.
+// #2977: 일반 창구 중간 이벤트가 첫 글자 전까지 붙잡혀도 기다리는 동안 단계가 넘어가게 하는 시간 기준.
+// 마지막 '답 쓰는 중'은 시간으로 지어내지 않고 실제 첫 글자(onText)가 왔을 때만 넣는다.
+const ASSIST_ASK_CHOOSE_SEC = 2;
+const ASSIST_ASK_TOOL_SEC = 4;
 
 // #2961: 저장 기록에는 내부 도구 이름을 남기지 않고 공개 단계 이름만 남긴다(화면은 이 값을 짧은 이름표로 바꾼다).
 const STEP_TOOL_NAMES = Object.freeze({
@@ -21,22 +25,39 @@ const STEP_TOOL_NAMES = Object.freeze({
 const stepTool = (name) => STEP_TOOL_NAMES[String(name || '')] || '';
 
 // #2961: 질문 하나의 진행 단계를 짧은 줄 목록으로 쌓는다. 같은 단계는 두 번 넣지 않고, 도구 이름이 늦게 와도 그 줄을 채운다.
+// #2977: 중간 이벤트가 늦게 와도 화면→고르기→도구→쓰기 순서를 지킨다(늦은 도구 알림은 쓰기 줄 앞에 끼운다).
 function addProgressStep(steps, stage, meta = {}) {
   const list = Array.isArray(steps) ? [...steps] : [];
-  const last = list[list.length - 1];
+  const has = (key) => list.some((step) => step.key === key);
+  const insertBefore = (key, step) => {
+    const at = list.findIndex((item) => item.key === key);
+    if (at < 0) return false;
+    list.splice(at, 0, step);
+    return true;
+  };
   if (stage === 'accepted' || stage === 'waiting') {
-    if (!list.some((step) => step.key === 'screen')) list.push({ key: 'screen' });
+    if (!has('screen')) list.unshift({ key: 'screen' });
   } else if (stage === 'model_started') {
-    if (last?.key !== 'choose') list.push({ key: 'choose' });
+    if (!has('choose')) {
+      const step = { key: 'choose' };
+      if (!insertBefore('tool', step) && !insertBefore('write', step)) list.push(step);
+    }
   } else if (stage === 'rank_fallback') {
-    if (last?.key !== 'retry') list.push({ key: 'retry' });
+    if (!has('retry')) {
+      const step = { key: 'retry' };
+      if (!insertBefore('tool', step) && !insertBefore('write', step)) list.push(step);
+    }
   } else if (stage === 'tool_selected') {
     const tool = stepTool(meta.tool);
-    if (last?.key === 'tool') {
-      if (tool && !last.tool) list[list.length - 1] = { ...last, tool };
-    } else list.push({ key: 'tool', ...(tool ? { tool } : {}) });
+    const at = list.findIndex((step) => step.key === 'tool');
+    if (at >= 0) {
+      if (tool && !list[at].tool) list[at] = { ...list[at], tool };
+    } else {
+      const step = { key: 'tool', ...(tool ? { tool } : {}) };
+      if (!insertBefore('write', step)) list.push(step);
+    }
   } else if (stage === 'writing') {
-    if (!list.some((step) => step.key === 'write')) list.push({ key: 'write' });
+    if (!has('write')) list.push({ key: 'write' });
   }
   return list;
 }
@@ -68,13 +89,18 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
 
   // 진행 줄: 지금 아는 단계(stage)와 지난 초(elapsedSec)를 pending에 쌓고, 끝나면 완료 초를 돌려준다.
   // #2936: slowStage가 있으면 5초가 지난 뒤부터 그 단계(예: '트리를 살펴보는 중…')로 바꾼다.
-  function startProgress(pending, stage, slowStage = '') {
+  // #2977: onTick이 있으면 1초마다 지금까지 쌓인 단계와 지난 초를 넘겨 단계를 시간 기준으로 넘길 수 있게 한다.
+  function startProgress(pending, stage, slowStage = '', onTick = null) {
     const startedAt = now();
     store.update(pending.id, { stage, elapsedSec: 0, startedAt });
     const timer = setTick(() => {
       const elapsedSec = Math.max(0, Math.floor((now() - startedAt) / 1000));
       const patch = { elapsedSec };
       if (slowStage && elapsedSec >= ASSIST_CARD_SLOW_SEC) patch.stage = slowStage;
+      if (onTick) {
+        const nextSteps = onTick(store.get(pending.id), elapsedSec);
+        if (nextSteps) patch.steps = nextSteps;
+      }
       store.update(pending.id, patch);
     }, 1000);
     return () => { clearTick(timer); return Math.max(0, Math.floor((now() - startedAt) / 1000)); };
@@ -163,7 +189,16 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     const turn = conversation.start(ctx, item, question);
     const controller = new AbortController();
     const pending = store.add({ role: 'assistant', kind: 'pending', featureId: 'ask', question, steps: [{ key: 'screen' }] });
-    const finishProgress = startProgress(pending, 'waiting');
+    // #2977: 중간 이벤트가 없어도 기다린 시간만큼 화면→고르기→도구 확인 줄을 쌓는다(쓰기 줄은 실제 첫 글자 때만).
+    const finishProgress = startProgress(pending, 'waiting', '', (current, elapsedSec) => {
+      if (!current || current.kind !== 'pending') return null;
+      const steps = Array.isArray(current.steps) ? current.steps : [{ key: 'screen' }];
+      if (steps.some((step) => step.key === 'write')) return null;
+      let next = steps;
+      if (elapsedSec >= ASSIST_ASK_CHOOSE_SEC) next = addProgressStep(next, 'model_started');
+      if (elapsedSec >= ASSIST_ASK_TOOL_SEC) next = addProgressStep(next, 'tool_selected', {});
+      return next.length !== steps.length || next.some((step, index) => step.tool !== steps[index]?.tool) ? next : null;
+    });
     running = { messageId: pending.id, controller };
     emit();
     // #2641: delta가 오는 대로 pending 말풍선에 글자를 쌓아 보여 준다. 완성된 글은 아래에서 한 번 더 그린다.
