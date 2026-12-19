@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createAssistJsonHandler, FIND_PATH, findQueryTokens, findRelevanceScore, isRelevantFindItem,
-  mapSearchFindResults, buildFindSearchQuery, FIND_TOTAL_BUDGET_MS, FIND_SEARCH_BUDGET_MS, FIND_LANE_GRACE_MS
+  mapSearchFindResults, buildFindSearchQuery, findHasSpecificClue, findClarifyExample,
+  FIND_TOTAL_BUDGET_MS, FIND_SEARCH_BUDGET_MS, FIND_LANE_GRACE_MS
 } from '../server/ai-assist-json.js';
 import { findVideosBySpeech, FIND_SLOW_NOTICE_MS } from '../public/v41/ai-assist.mjs';
 
@@ -51,7 +52,7 @@ function makeWorld({
   lane = { results: laneResults(), partial: false, delayMs: 0 },
   search = { items: SEARCH_ITEMS, delayMs: 0 },
   findTimeoutMs = 200, findTotalBudgetMs, findSearchBudgetMs, findLaneGraceMs,
-  logs = []
+  logs = [], trees: treesOption = null
 } = {}) {
   const state = { searches: [], payloads: [], laneAborted: false };
   const fetchImpl = async (url, init) => {
@@ -72,7 +73,7 @@ function makeWorld({
       return search.items;
     }
   };
-  const trees = [{ id: 'jt-own', title: 'BTS', moments: [
+  const trees = treesOption || [{ id: 'jt-own', title: 'BTS', moments: [
     { id: 'fm1', title: '봄날 무대', keywords: ['노래:봄날'], date: '2019-06-01', createdOrder: 1, url: 'https://www.youtube.com/watch?v=exclude0001', mediaMetadata: { title: '봄날 직캠', channel: '직캠 채널' } }
   ] }];
   const handler = createAssistJsonHandler({
@@ -250,4 +251,68 @@ test('#2903 말로 찾기 화면: 10초를 넘기면 onSlow 로 중간 안내를
   await findVideosBySpeech({ query: 'BTS 콘서트 직캠' }, { fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ items: [], partial: false }) }), slowAfterMs: 50, onSlow: () => { fastCalls += 1; } });
   await new Promise((resolve) => setTimeout(resolve, 70)); // 반드시 참조된 타이머로 기다린다(단독 실행·전체 실행 모두)
   assert.equal(fastCalls, 0, '빨리 끝나면 안내하지 않는다');
+});
+
+test('#2936 말로 찾기 단서 판정: 가수·곡 같은 단서가 없으면 모호한 요청으로 본다', () => {
+  assert.equal(findHasSpecificClue('그때 그 무대'), false);
+  assert.equal(findHasSpecificClue('그때 그 시절 노래 찾아 줘'), false);
+  assert.equal(findHasSpecificClue('영상 찾아 줘'), false);
+  assert.equal(findHasSpecificClue('콘서트 직캠'), false);
+  assert.equal(findHasSpecificClue('BTS 봄날 콘서트 라이브 무대'), true, '가수·곡이 있다');
+  assert.equal(findHasSpecificClue('스트레이 키즈 콘서트 직캠'), true, '가수 이름이 있다');
+  assert.equal(findHasSpecificClue('하츠투하츠 직캠'), true);
+  assert.equal(findHasSpecificClue('2019 콘서트에서 부른 봄날 직캠'), true);
+  assert.deepEqual(findClarifyExample([{ id: 't1', title: '내 트리', moments: [{ id: 'm1', title: '무대', keywords: ['가수:에이'] }] }], 'ko'), { artist: '에이', example: '에이 콘서트 직캠' });
+  assert.deepEqual(findClarifyExample([{ id: 't1', title: '하츠투하츠', moments: [] }], 'en'), { artist: '하츠투하츠', example: '하츠투하츠 concert fancam' });
+});
+
+test('#2936 말로 찾기 모호한 요청: 검색하지 않고 안내·예시 가수를 돌려준다', async () => {
+  const w = makeWorld();
+  const res = await w.ask({ query: '그때 그 무대', locale: 'ko', tree_id: 'jt-own' });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.clarify, true);
+  assert.equal(res.body.status, 'clarify');
+  assert.deepEqual(res.body.items, []);
+  assert.equal(res.body.example, 'BTS 콘서트 직캠', '내 트리 이름을 예시로 보여 준다');
+  assert.equal(res.body.exampleArtist, 'BTS');
+  assert.equal(w.state.payloads.length, 0, '창구를 부르지 않는다');
+  assert.equal(w.state.searches.length, 0, '일반 검색도 부르지 않는다');
+  assert.equal(w.logs[0].result, 'clarify');
+  // 내 순간의 가수 태그를 먼저 예시로 보여 준다.
+  const tagged = makeWorld({ trees: [{ id: 'jt-own', title: '내 트리', moments: [{ id: 'm1', title: '무대', keywords: ['가수:하츠투하츠'], date: '2026-01-01' }] }] });
+  const res2 = await tagged.ask({ query: '그때 그 무대', locale: 'ko', tree_id: 'jt-own' });
+  assert.equal(res2.body.clarify, true);
+  assert.equal(res2.body.exampleArtist, '하츠투하츠');
+  assert.equal(res2.body.example, '하츠투하츠 콘서트 직캠');
+});
+
+test('#2936 말로 찾기 결과가 요청 낱말과 거의 안 맞으면 결과 대신 안내한다', async () => {
+  // 한 낱말(BTS)만 맞는 약한 검색 결과만 온 경우 → 결과를 보여 주지 않는다.
+  const weakItems = SEARCH_ITEMS.map((item, i) => ({ ...item, title: 'BTS Dynamite Official MV ' + (i + 1), channelTitle: 'HYBE LABELS' }));
+  const weak = makeWorld({ lane: { results: [], partial: false, delayMs: 0 }, search: { items: weakItems, delayMs: 0 } });
+  const weakRes = await weak.ask({ query: 'BTS 봄날 콘서트 라이브 무대', locale: 'ko', tree_id: 'jt-own' });
+  assert.equal(weakRes.status, 200);
+  assert.equal(weakRes.body.clarify, true, '두 낱말 이상 맞는 결과가 없다');
+  assert.deepEqual(weakRes.body.items, []);
+  assert.equal(weakRes.body.example, 'BTS 콘서트 직캠');
+  // 요청 낱말이 하나도 안 맞는 검색 결과만 온 경우(거르기에서 모두 빠짐) → 안내.
+  const junkItems = SEARCH_ITEMS.map((item, i) => ({ ...item, title: '심수봉 - 그때가 그리워 ' + (i + 1), channelTitle: '옛 가요' }));
+  const junk = makeWorld({ lane: { results: [], partial: false, delayMs: 0 }, search: { items: junkItems, delayMs: 0 } });
+  const junkRes = await junk.ask({ query: 'BTS 봄날 콘서트 라이브 무대', locale: 'ko', tree_id: 'jt-own' });
+  assert.equal(junkRes.body.clarify, true);
+  assert.deepEqual(junkRes.body.items, []);
+  // 명확한 요청은 지금처럼 결과를 돌려준다.
+  const good = makeWorld();
+  const goodRes = await good.ask({ query: 'BTS 봄날 콘서트 라이브 무대', locale: 'ko', tree_id: 'jt-own' });
+  assert.equal(goodRes.status, 200);
+  assert.notEqual(goodRes.body.clarify, true);
+  assert.equal(goodRes.body.items.length, 8);
+});
+
+test('#2936 말로 찾기 클라이언트: clarify 답이면 결과 대신 안내 표시로 돌려준다', async () => {
+  const answer = await findVideosBySpeech({ query: '그때 그 무대' }, { fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ status: 'clarify', clarify: true, items: [], partial: false, dropped: 0, example: 'BTS 콘서트 직캠' }) }) });
+  assert.equal(answer.ok, true);
+  assert.equal(answer.clarify, true);
+  assert.equal(answer.example, 'BTS 콘서트 직캠');
+  assert.deepEqual(answer.items, []);
 });

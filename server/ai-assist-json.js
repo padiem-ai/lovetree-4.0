@@ -615,6 +615,67 @@ export function isRelevantFindItem(query, item = {}, { strict = false } = {}) {
   return findRelevanceScore(query, item) >= need;
 }
 
+// #2936: '그때 그 무대'처럼 가수·곡·무대를 특정할 단서가 없는 말만 있으면 검색해도 무관한 영상이 섞인다.
+// 조사·부탁 말을 뺀 낱말이 전부 이런 일반 낱말이면 결과를 보여 주지 않고 더 자세히 알려 달라고 안내한다.
+const FIND_VAGUE_TOKENS = new Set([
+  '그때', '그때가', '그때의', '그시절', '시절', '예전', '옛날', '옛', '그', '이', '저', '거', '것', '그거', '그것', '이거', '저거',
+  '아무', '아무거나', '어떤', '뭐', '뭔가', '무대', '무대들', '영상', '영상들', '동영상', '클립', '비디오', '노래', '노래들',
+  '곡', '음악', '콘서트', '콘서트들', '공연', '라이브', '직캠', '직캠들', '팬캠', '캠', '장면', '모습', '순간', '사진', '틱톡', '쇼츠',
+  '방송', '예능', '아이돌', '가수', '그룹', '걸그룹', '보이그룹', '케이팝', 'kpop', 'k-pop', '인기', '유명', '최신', '최근',
+  '좋아하는', '좋았던', '멋진', '멋있는', '감동', '감동적인', '재밌는', '재미있는', '신나는', '슬픈', '행복한', '추천', '좋은', '베스트', 'best',
+  'video', 'videos', 'song', 'songs', 'music', 'stage', 'stages', 'concert', 'concerts', 'live', 'fancam', 'fancams', 'clip', 'clips',
+  'performance', 'performances', 'idol', 'group', 'popular', 'famous', 'recent', 'new', 'latest', 'recommend', 'recommended',
+  'thing', 'things', 'something', 'anything', 'stuff', 'that', 'this', 'those', 'these', 'some', 'old', 'then', 'time'
+]);
+function findCoreToken(token) {
+  for (const particle of FIND_TRAILING_PARTICLES) {
+    if (token.length - particle.length >= 2 && token.endsWith(particle)) return token.slice(0, -particle.length);
+  }
+  return token;
+}
+
+/** #2936: 요청에 가수·곡처럼 특정할 단서가 하나라도 있는가. '그때 그 무대'·'영상 찾아 줘'는 false. */
+export function findHasSpecificClue(query) {
+  const raw = normalizeFindText(query).split(' ').filter(Boolean);
+  const tokens = [];
+  for (const word of raw) {
+    if (FIND_QUERY_STOPWORDS.has(word)) continue;
+    const stem = trimFindParticle(word);
+    if (!stem || FIND_QUERY_STOPWORDS.has(stem)) continue;
+    const core = findCoreToken(stem);
+    if (core && !tokens.includes(core)) tokens.push(core);
+  }
+  if (!tokens.length) return false;
+  return tokens.some((token) => {
+    if (FIND_VAGUE_TOKENS.has(token)) return false;
+    return findAliasesOf(token).map(findCoreToken).some((alias) => alias && !FIND_VAGUE_TOKENS.has(alias));
+  });
+}
+
+/** #2936: 안내에 보여 줄 예시 가수 — 내 순간의 '가수:' 태그를 먼저, 없으면 내 트리 이름 하나. */
+export function findExampleArtist(trees) {
+  for (const tree of Array.isArray(trees) ? trees : []) {
+    for (const moment of validMoments(tree)) {
+      for (const tag of keywordsOf(moment)) {
+        const match = /^\s*가수\s*[:：]\s*(.+)$/u.exec(String(tag));
+        const name = match ? clip(match[1], 40) : '';
+        if (name) return name;
+      }
+    }
+  }
+  for (const tree of Array.isArray(trees) ? trees : []) {
+    const title = clip(tree?.title || tree?.subject, 40);
+    if (title && !/^(?:모아둔\s*순간|collected\s*moments?)$/i.test(title)) return title;
+  }
+  return '';
+}
+
+export function findClarifyExample(trees, locale = 'ko') {
+  const artist = findExampleArtist(trees);
+  if (!artist) return { artist: '', example: '' };
+  return { artist, example: locale === 'en' ? `${artist} concert fancam` : `${artist} 콘서트 직캠` };
+}
+
 /** 말로 찾기 문장에서 일반 검색에 보낼 낱말 — 끝의 부탁 말('영상 찾아 줘' 같은)만 떼어 낸다. */
 export function buildFindSearchQuery({ query = '', tree = null, moment = null } = {}) {
   const strip = (value) => {
@@ -636,6 +697,7 @@ export function mapSearchFindResults(items, { excludeVideoIds = [], query = '', 
   const seen = new Set();
   const out = [];
   let dropped = 0;
+  let irrelevant = 0;
   for (const raw of Array.isArray(items) ? items : []) {
     const videoId = typeof raw?.videoId === 'string' && YOUTUBE_VIDEO_ID.test(raw.videoId) ? raw.videoId : findVideoIdFromUrl(raw?.url);
     if (!videoId || seen.has(videoId) || exclude.has(videoId)) { dropped += 1; continue; }
@@ -647,12 +709,12 @@ export function mapSearchFindResults(items, { excludeVideoIds = [], query = '', 
       thumbnail: typeof raw?.thumbnailUrl === 'string' && raw.thumbnailUrl.startsWith('https://') ? raw.thumbnailUrl : '',
       why: ''
     };
-    if (!isRelevantFindItem(query, item)) { dropped += 1; continue; }
+    if (!isRelevantFindItem(query, item)) { dropped += 1; irrelevant += 1; continue; }
     seen.add(videoId);
     out.push(item);
     if (out.length >= max) break;
   }
-  return { items: out, dropped };
+  return { items: out, dropped, irrelevant };
 }
 
 /** 한 시한 안에 끝난 것만 받는다(늦거나 실패하면 timedOut/error 로 알린다 — 호출자를 붙잡지 않는다). */
@@ -935,13 +997,21 @@ export function createAssistJsonHandler({
         if (!query && !tree && !moment) throw new ApiError(400, 'find_invalid_request', '찾을 문장이나 트리가 필요해요.');
         // #2368 2단계: 브라우저가 보낸 제외(이 순간의 영상 + 1단계 '같은 노래 다른 무대' 카드)를 내가 이미 담은 영상과 합친다.
         const excludeVideoIds = mergeExcludeVideoIds(clientExcludeVideoIds(body?.exclude_video_ids), collectExcludeVideoIds(treeList));
+        const started = now();
+        const clarifyExample = findClarifyExample(treeList, locale);
+        const replyClarify = (reason) => {
+          log({ lane: 'find', result: 'clarify', reason, ms: now() - started });
+          return reply(200, { status: 'clarify', clarify: true, items: [], partial: false, dropped: 0, example: clarifyExample.example, exampleArtist: clarifyExample.artist });
+        };
+        // #2936: '그때 그 무대'처럼 가수·곡 단서가 없는 요청은 검색하지 않고 더 자세히 알려 달라고 안내한다.
+        // 순간 문맥(다른 무대 찾기)만으로 찾는 요청은 문맥 제목을 쓰므로 그대로 둔다.
+        if (query && !moment && !findHasSpecificClue(query)) return replyClarify('no_clue');
         const payload = buildFindRequest({ subjectId: principal.subjectId, query, locale, tree, moment, excludeVideoIds, userHashSecret });
         // #2528: import_sort·캡처 상담과 같은 등급 싣기 — 없으면 창구가 free로 보고 하루 20번에 거른다.
         if (unlimited && tierSupport.shouldSend()) {
           try { payload.user_tier = await unlimited.userTier(principal.subjectId); } catch { payload.user_tier = 'free'; }
         }
         const metrics = JSON_LANE_METRICS.find;
-        const started = now();
         const searchClient = youtubeClient && typeof youtubeClient.searchVideos === 'function' ? youtubeClient : null;
         if (!searchClient) {
           // 예전 길(일반 검색 클라이언트가 없을 때): 창구 답만 받아 확인·제외한다 — 기존 계약 그대로.
@@ -980,6 +1050,7 @@ export function createAssistJsonHandler({
         let searchMs = 0;
         let searchItems = [];
         let searchDropped = 0;
+        let searchIrrelevant = 0;
         const takeSearch = (outcome) => {
           searchSettled = true;
           searchTimedOut = false;
@@ -989,6 +1060,7 @@ export function createAssistJsonHandler({
             const mapped = mapSearchFindResults(outcome.items, { excludeVideoIds, query });
             searchItems = mapped.items;
             searchDropped = mapped.dropped;
+            searchIrrelevant = mapped.irrelevant || 0;
           } else {
             searchFailed = true;
           }
@@ -1063,7 +1135,7 @@ export function createAssistJsonHandler({
           searchItems = filtered;
         }
         const merged = [...laneItems, ...searchItems].slice(0, FIND_MAX_RESULTS);
-        const dropped = searchDropped + laneDropped;
+        let dropped = searchDropped + laneDropped;
         if (merged.length === 0 && !searchOk) {
           // 검색도 창구도 쓸 만한 결과를 내지 못했다 — 예전과 같은 오류(400·503)로 알린다.
           const error = laneError || new LaneError('find_unavailable', 503);
@@ -1073,10 +1145,16 @@ export function createAssistJsonHandler({
           if (error instanceof LaneError) return reply(error.httpStatus, { error: { code, message: code === 'find_invalid_request' ? '찾을 내용을 확인해 주세요.' : '지금은 찾을 수 없어요. 주소를 붙여 넣어 주세요.' } });
           throw error;
         }
-        const partial = (laneUsed && laneAnswer.partial === true) || ((!laneUsed || laneItems.length === 0) && merged.length > 0 && merged.length < FIND_MAX_RESULTS);
+        // #2936: 검색 결과가 요청 낱말과 거의 안 맞으면(거르기에서 모두 빠졌거나 한 낱말만 맞으면) 결과 대신 더 자세히 묻는다.
+        const queryTokens = query ? findQueryTokens(query) : [];
+        const strongNeed = Math.min(queryTokens.length > 1 ? 2 : 1, queryTokens.length);
+        const strongItems = queryTokens.length ? merged.filter((item) => findRelevanceScore(query, item) >= strongNeed) : merged;
+        if (query && searchOk && strongItems.length === 0 && (searchIrrelevant > 0 || merged.length > 0)) return replyClarify('weak_results');
+        dropped += merged.length - strongItems.length;
+        const partial = (laneUsed && laneAnswer.partial === true) || ((!laneUsed || laneItems.length === 0) && strongItems.length > 0 && strongItems.length < FIND_MAX_RESULTS);
         emit(metrics.ok);
-        log({ lane, result: 'ok', ms: now() - started, results: merged.length, dropped, search: searchOk ? { ms: searchMs, results: searchItems.length } : (searchTimedOut ? 'timeout' : (searchFailed ? 'failed' : 'pending')), lane: laneUsed ? 'used' : 'skipped' });
-        return reply(200, { items: merged, partial, dropped });
+        log({ lane, result: 'ok', ms: now() - started, results: strongItems.length, dropped, search: searchOk ? { ms: searchMs, results: searchItems.length } : (searchTimedOut ? 'timeout' : (searchFailed ? 'failed' : 'pending')), lane: laneUsed ? 'used' : 'skipped' });
+        return reply(200, { items: strongItems, partial, dropped });
       }
       // #2521 2단계 A: 스위치가 꺼져 있으면 트리도 읽지 않고 창구도 부르지 않는다(말로 찾기와 같은 방식).
       if (lane === 'tree_review' && !isReviewEnabled()) return reply(503, { error: { code: 'review_off', message: '지금은 분류 점검을 쓸 수 없어요.' } });

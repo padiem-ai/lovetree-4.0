@@ -8,6 +8,7 @@ import { streamAiAssist } from '../ai-assist.mjs';
 import { TREE_BLURB_LIMITS } from '../domain.mjs';
 
 const ASSIST_ASK_SLOW_MS = 10_000; // #2641: 첫 답이 늦으면 보류 문구에 오래 걸린다는 안내를 더한다.
+const ASSIST_CARD_SLOW_SEC = 5; // #2936: 카드형 기능(분류 점검·트리 정리 등)이 5초를 넘으면 '트리를 살펴보는 중…'으로 바꾼다.
 
 export function createAssistEngine({ store, registry, a2ui, getContext, t, waitMs = ASSIST_WAIT_MS, fetchImpl, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id), now = () => Date.now(), setTick = (fn, ms) => setInterval(fn, ms), clearTick = (id) => clearInterval(id) }) {
   let running = null; // { messageId, controller }
@@ -35,11 +36,15 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
   const emit = () => { for (const fn of [...listeners]) { try { fn(); } catch { /* 무시 */ } } };
 
   // 진행 줄: 지금 아는 단계(stage)와 지난 초(elapsedSec)를 pending에 쌓고, 끝나면 완료 초를 돌려준다.
-  function startProgress(pending, stage) {
+  // #2936: slowStage가 있으면 5초가 지난 뒤부터 그 단계(예: '트리를 살펴보는 중…')로 바꾼다.
+  function startProgress(pending, stage, slowStage = '') {
     const startedAt = now();
     store.update(pending.id, { stage, elapsedSec: 0, startedAt });
     const timer = setTick(() => {
-      store.update(pending.id, { elapsedSec: Math.max(0, Math.floor((now() - startedAt) / 1000)) });
+      const elapsedSec = Math.max(0, Math.floor((now() - startedAt) / 1000));
+      const patch = { elapsedSec };
+      if (slowStage && elapsedSec >= ASSIST_CARD_SLOW_SEC) patch.stage = slowStage;
+      store.update(pending.id, patch);
     }, 1000);
     return () => { clearTick(timer); return Math.max(0, Math.floor((now() - startedAt) / 1000)); };
   }
@@ -84,7 +89,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     dismissTool();
     store.add({ role: 'user', kind: 'text', text: feature.userText() });
     const pending = store.add({ role: 'assistant', kind: 'pending', featureId });
-    const finishProgress = startProgress(pending, 'proposal');
+    const finishProgress = startProgress(pending, 'proposal', 'reviewing');
     const controller = new AbortController();
     running = { messageId: pending.id, controller };
     emit();

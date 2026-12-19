@@ -84,6 +84,10 @@ export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) =
   if (res.status === 429) return { ok: false, reason: 'limit', items: [] };
   if (res.status === 504) return { ok: false, reason: 'timeout', items: [] };
   if (!res.ok) return { ok: false, reason: 'unavailable', items: [] };
+  // #2936: 가수·곡 단서가 없거나 결과가 요청 낱말과 거의 안 맞으면 결과 대신 더 자세히 묻는 안내를 돌려준다.
+  if (data?.clarify === true || data?.status === 'clarify') {
+    return { ok: true, reason: '', clarify: true, example: typeof data?.example === 'string' ? data.example.trim().slice(0, 80) : '', items: [], partial: false, dropped: 0 };
+  }
   const seen = new Set();
   const items = (Array.isArray(data?.items) ? data.items : [])
     .map(cleanFindItem)

@@ -219,3 +219,43 @@ test('#2502 스위치 꺼짐: 판과 쉬운 추가에서 말로 찾기 입구가
     } finally { await run.context.close(); }
   });
 });
+
+test('#2936 말로 찾기 판: 모호한 요청이면 더 자세히 알려 달라는 안내·예시·다시 해 보기 단추가 보이고 다시 보낸다', { skip: SKIP, timeout: 120000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, {
+      findEnabled: true,
+      answers: { find: { status: 'clarify', clarify: true, items: [], partial: false, dropped: 0, example: '에이 콘서트 직캠' } }
+    });
+    try {
+      const { page, record } = run;
+      await openPanel(page);
+      await runFindFromPanel(page, '그때 그 무대');
+      const retry = page.locator('#assist-panel button[data-find-retry]');
+      await retry.waitFor({ timeout: 10000 });
+      const text = (await logText(page)).replace(/\s+/g, ' ');
+      assert.ok(text.includes(ko['assist.find.clarify']), '더 자세히 알려 달라는 안내: ' + text);
+      assert.ok(text.includes(ko['assist.find.clarifyExample'].replace('{example}', '에이 콘서트 직캠')), '내 트리 가수 예시: ' + text);
+      assert.equal(await page.locator('.lt-assist-find-card').count(), 0, '모호한 요청에는 결과 카드를 보여 주지 않는다');
+      assert.equal((await retry.innerText()).trim(), ko['assist.find.retry']);
+      const before = record.assistCalls.length;
+      await retry.click();
+      for (let i = 0; i < 30 && record.assistCalls.length === before; i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+      assert.ok(record.assistCalls.length > before, '다시 해 보기를 누르면 같은 문장을 다시 보낸다');
+      assert.deepEqual(record.assistCalls.map((call) => [call.lane, call.body.query]), [['find', '그때 그 무대'], ['find', '그때 그 무대']]);
+    } finally { await run.context.close(); }
+  });
+});
+
+test('#2936 말로 찾기 판: 명확한 요청은 지금처럼 결과 카드를 보여 준다', { skip: SKIP, timeout: 120000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, { findEnabled: true, answers: { find: findReply(3) } });
+    try {
+      const { page } = run;
+      await openPanel(page);
+      await runFindFromPanel(page, 'BTS 봄날 콘서트 라이브 무대');
+      await page.locator('.lt-assist-find-card').first().waitFor({ timeout: 10000 });
+      assert.equal(await page.locator('.lt-assist-find-card').count(), 3);
+      assert.equal(await page.locator('#assist-panel button[data-find-retry]').count(), 0);
+    } finally { await run.context.close(); }
+  });
+});

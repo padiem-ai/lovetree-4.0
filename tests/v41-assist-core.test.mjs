@@ -467,6 +467,46 @@ test('도우미 판 다듬기 엔진: 제안 진행도 초가 쌓이고 카드�
   assert.equal(card.doneSec, 4, '완료 초가 카드에 남는다');
 });
 
+test('#2936 엔진: 카드형 기능이 5초를 넘으면 진행 단계가 reviewing(트리를 살펴보는 중…)으로 바뀐다', async () => {
+  const { ctx } = fakeContext();
+  const store = createAssistStore({});
+  let now = 300_000;
+  let tickFn = null;
+  let release;
+  const waiting = new Promise((resolve) => { release = resolve; });
+  const feature = {
+    ...createTidyFeature({ t }),
+    request: async () => { await waiting; return { status: 'ok', data: { proposals: [{ moment_id: 'm2', tags: ['무대:가요제'] }] } }; }
+  };
+  const engine = createAssistEngine({
+    store,
+    registry: createFeatureRegistry([feature]),
+    a2ui: { process() {}, has: () => false, model: () => ({}) },
+    getContext: () => ctx,
+    t,
+    now: () => now,
+    setTimer: () => 1,
+    clearTimer: () => {},
+    setTick: (fn) => { tickFn = fn; return 9; },
+    clearTick: () => {}
+  });
+  const run = engine.run('tree_tidy');
+  const pending = store.list().find((m) => m.kind === 'pending');
+  assert.equal(pending.stage, 'proposal', '처음에는 제안을 만드는 중');
+  now += 4000;
+  tickFn();
+  assert.equal(store.get(pending.id).stage, 'proposal', '4초까지는 그대로');
+  assert.equal(store.get(pending.id).elapsedSec, 4);
+  now += 1000;
+  tickFn();
+  assert.equal(store.get(pending.id).stage, 'reviewing', '5초가 지나면 트리를 살펴보는 중…');
+  assert.equal(store.get(pending.id).elapsedSec, 5);
+  release();
+  assert.equal(await run, true);
+  const card = store.list().find((m) => m.kind === 'card');
+  assert.equal(card.doneSec, 5, '완료 초는 그대로 남는다');
+});
+
 test('#2641 엔진: 중간 오류 때 받은 글자가 남고 다시 묻기가 붙는다', async () => {
   const { ctx } = fakeContext();
   const store = createAssistStore({});
@@ -537,6 +577,11 @@ test('#2501 사전: 도우미 문구는 ko·en 같은 키를 갖고 안내 한 �
   assert.equal(ko['assist.suggest.expand'], '추천 펼치기');
   assert.match(ko['assist.progress.done'], /완료 · \{sec\}초/);
   assert.match(en['assist.progress.done'], /Done · \{sec\}s/);
+  assert.equal(ko['assist.progress.reviewing'], '트리를 살펴보는 중…');
+  assert.equal(en['assist.progress.reviewing'], 'Looking through the tree…');
+  assert.equal(ko['assist.find.clarify'], '누구의 어떤 무대인지 조금 더 알려 주세요.');
+  assert.match(ko['assist.find.clarifyExample'], /\{example\}/);
+  assert.match(en['assist.find.clarifyExample'], /\{example\}/);
   assert.ok(a.length >= 50);
 });
 

@@ -58,6 +58,48 @@ test('#2923 말로 찾기 503 실패: 다시 해 보기 단추가 입력 그대�
   assert.equal(results.children.length, 1, '두 번째 시도 결과 카드가 보인다');
 });
 
+test('#2936 말로 찾기 모호한 요청: 더 자세히 알려 달라는 안내·예시와 다시 해 보기, 주소 안내는 숨긴다', async () => {
+  const doc = fakeDocument();
+  doc.documentElement = { lang: 'ko' };
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    if (String(url).includes('/api/ai-assist/status')) return okJson({ ok: true, enabled: true, findEnabled: true });
+    if (String(url).includes('/api/ai-assist/find')) {
+      const body = JSON.parse(init.body || '{}');
+      calls.push(body);
+      if (calls.length === 1) return okJson({ status: 'clarify', clarify: true, items: [], partial: false, dropped: 0, example: '에이 콘서트 직캠' });
+      return okJson({ items: [{ videoId: 'abc12345678', url: 'https://www.youtube.com/watch?v=abc12345678', title: '에이 콘서트 직캠', channel: '시험 채널', thumbnail: '', why: '' }], partial: false, dropped: 0 });
+    }
+    return okJson({ ok: true });
+  };
+  const search = createYoutubeSearch({ document: doc, fetchImpl, ensureWritable: () => true, onPick: () => {}, findContext: () => ({ tree_id: 't1' }), findStatusReady: () => true });
+  const host = doc.createElement('div');
+  search.mount(host);
+  await flush();
+  const input = doc.getElementById('quick-find-input');
+  const button = doc.getElementById('quick-find-button');
+  const status = doc.getElementById('quick-find-status');
+  const retry = doc.getElementById('quick-find-retry');
+  const guide = doc.getElementById('quick-find-paste-guide');
+  const results = doc.getElementById('quick-find-results');
+  input.value = '그때 그 무대';
+  button.dispatch('click', {});
+  await flush();
+  assert.equal(status.textContent, t('assist.find.clarify') + ' ' + t('assist.find.clarifyExample', { example: '에이 콘서트 직캠' }));
+  assert.ok(status.textContent.includes('누구의 어떤 무대인지 조금 더 알려 주세요'));
+  assert.ok(status.textContent.includes('예: 에이 콘서트 직캠'));
+  assert.equal(retry.hidden, false, '다시 해 보기 단추가 보인다');
+  assert.equal(retry.textContent, '다시 해 보기');
+  assert.equal(guide.hidden, true, '모호한 요청에는 주소 붙여 넣기 안내를 보이지 않는다');
+  assert.equal(results.hidden, true, '결과 자리는 비어 있다');
+  assert.equal(results.children.length, 0);
+  retry.dispatch('click', {});
+  await flush();
+  assert.deepEqual(calls.map((body) => body.query), ['그때 그 무대', '그때 그 무대'], '다시 해 보기는 같은 입력을 다시 보낸다');
+  assert.equal(results.hidden, false);
+  assert.equal(retry.hidden, true);
+});
+
 test('#2925 사람 회원 트리 방문 순간 공감: 누르자마자 수·눌림이 바뀌고 서버 실패면 되돌린다', async () => {
   const makeNode = (tag) => {
     let text = '';
