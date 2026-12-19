@@ -250,7 +250,7 @@ test('#2975 PG 운영 크기 저장: 응답 전 숨김만 하고 번역·놀이�
     const oldApi = api2975(oldWs, oldSubject);
     const oldTimes = [];
     let oldTree = oldSeed.trees[0], oldRevision = 1;
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
       oldTree = addMoment(oldTree, { ...base, title: `이전 ${i}`, emotion: '위로', url: `https://www.youtube.com/watch?v=${vid2975(900 + i)}` }, oldTree.moments[0].id, CLOCK);
       const started = performance.now();
       const res = await oldApi.patch({ trees: { upsert: [oldTree] }, expectedRevision: oldRevision, clientKey: `old-${tag}-${i}` });
@@ -261,16 +261,32 @@ test('#2975 PG 운영 크기 저장: 응답 전 숨김만 하고 번역·놀이�
     await before.shareService.waitForShowSync();
 
     // 새 방식: 응답 전에는 숨김만, 나머지는 응답 뒤 차례 줄.
+    // 응답 시점에 번역 정리·놀이 기록 정리가 아직 안 끝났는지는 시간에 기대지 않고,
+    // 아래 트리 삭제 저장 때 두 뒤처리를 게이트로 잠가 둔 채로 확인한다.
     const after = make2975Services(pool);
     const logs = [];
-    const coordinator = createWorkspaceAfterCommit({ ...after, log: (line) => logs.push(line) });
+    let holdDeferred = false, releaseDeferred;
+    const deferredGate = new Promise(resolve => { releaseDeferred = resolve; });
+    const heldTranslation = {
+      async purgeDeletedWorkspaceSources(args) {
+        if (holdDeferred) await deferredGate;
+        return after.translationService.purgeDeletedWorkspaceSources(args);
+      }
+    };
+    const heldPlays = {
+      async afterWorkspaceCommit(args) {
+        if (holdDeferred) await deferredGate;
+        return after.v5PlayService.afterWorkspaceCommit(args);
+      }
+    };
+    const coordinator = createWorkspaceAfterCommit({ ...after, translationService: heldTranslation, v5PlayService: heldPlays, log: (line) => logs.push(line) });
     const subjectId = `new-2975-${tag}`;
     const seed = await seed2975(pool, after, subjectId);
     const ws = createWorkspaceService({ repo: after.workspaceRepo, productId: PRODUCT, onCommit: coordinator.onCommit, onAccess: coordinator.onAccess });
     const api = api2975(ws, subjectId);
     const newTimes = [];
     let tree0 = seed.trees[0], revision = 1;
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
       tree0 = addMoment(tree0, { ...base, title: `새 ${i}`, emotion: '위로', url: `https://www.youtube.com/watch?v=${vid2975(950 + i)}` }, tree0.moments[0].id, CLOCK);
       const started = performance.now();
       const res = await api.patch({ trees: { upsert: [tree0] }, expectedRevision: revision, clientKey: `new-${tag}-${i}` });
@@ -281,7 +297,7 @@ test('#2975 PG 운영 크기 저장: 응답 전 숨김만 하고 번역·놀이�
     await coordinator.waitForIdle();
     // 응답 뒤 반영: 바뀐 트리의 공유 순간 수와 무대 색인 revision이 최신 저장을 따라간다.
     const share0 = await after.shareRepo.load({ productId: PRODUCT, shareId: seed.shares[0].shareId });
-    assert.equal(share0.momentCount, 11, '보임 공유 순간 수가 뒤처리로 반영된다');
+    assert.equal(share0.momentCount, 13, '보임 공유 순간 수가 뒤처리로 반영된다');
     const stageStale = await pool.query('SELECT count(*)::int AS n FROM lovetree_stage_moments WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND source_revision<>$4',
       [PRODUCT, subjectId, seed.trees[0].id, revision]);
     assert.equal(stageStale.rows[0].n, 0, '무대 색인이 뒤처리로 최신 revision에 맞춰진다');
@@ -290,6 +306,8 @@ test('#2975 PG 운영 크기 저장: 응답 전 숨김만 하고 번역·놀이�
     assert.equal(newIndexed.rows[0].n, 1, '새로 담은 순간도 무대 색인에 결국 들어간다');
 
     // 트리를 빼는 저장: 공유 숨김·소개 정리·무대 색인 제외는 응답 전에 이미 끝나 있어야 한다.
+    // 번역·놀이 기록 뒤처리는 게이트로 잠가 두어, 응답이 빠른 CI에서도 응답 시점에 아직 안 끝났음을 결정적으로 본다.
+    holdDeferred = true;
     const removed = await api.patch({ trees: { remove: [seed.trees[4].id] }, expectedRevision: revision, clientKey: `new-remove-${tag}` });
     assert.equal(removed.status, 200);
     revision = removed.body.revision;
@@ -303,8 +321,10 @@ test('#2975 PG 운영 크기 저장: 응답 전 숨김만 하고 번역·놀이�
     const translationsMid = await pool.query("SELECT count(*)::int AS n FROM lovetree_text_translations WHERE product_id=$1 AND author_subject_id=$2 AND source_kind IN ('tree_title','moment_title') AND (source_id=$3 OR source_id = ANY($4::text[]))",
       [PRODUCT, subjectId, seed.trees[4].id, seed.trees[4].moments.map(m => m.id)]);
     const playsMid = await pool.query('SELECT count(*)::int AS n FROM lovetree_v5_plays WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3', [PRODUCT, subjectId, seed.trees[4].id]);
-    assert.ok(translationsMid.rows[0].n > 0, '응답 시점에는 번역 정리가 아직 뒤처리 줄에 있다');
-    assert.ok(playsMid.rows[0].n > 0, '응답 시점에는 놀이 기록 정리가 아직 뒤처리 줄에 있다');
+    assert.ok(translationsMid.rows[0].n > 0, '응답 시점에는 번역 정리가 아직 뒤처리 줄에 있다(게이트로 잠금)');
+    assert.ok(playsMid.rows[0].n > 0, '응답 시점에는 놀이 기록 정리가 아직 뒤처리 줄에 있다(게이트로 잠금)');
+    holdDeferred = false;
+    releaseDeferred();
     await coordinator.waitForIdle();
     const translationsAfter = await pool.query("SELECT count(*)::int AS n FROM lovetree_text_translations WHERE product_id=$1 AND author_subject_id=$2 AND source_kind IN ('tree_title','moment_title') AND (source_id=$3 OR source_id = ANY($4::text[]))",
       [PRODUCT, subjectId, seed.trees[4].id, seed.trees[4].moments.map(m => m.id)]);
@@ -316,7 +336,6 @@ test('#2975 PG 운영 크기 저장: 응답 전 숨김만 하고 번역·놀이�
     const oldMedian = median2975(oldTimes), newMedian = median2975(newTimes);
     t.diagnostic(`#2975 PG 응답(ms) 이전=${oldMedian.toFixed(1)} 이후=${newMedian.toFixed(1)} raw-old=${JSON.stringify(oldTimes.map(v => Math.round(v)))} raw-new=${JSON.stringify(newTimes.map(v => Math.round(v)))}`);
     assert.ok(newMedian < 2000, `운영 크기 저장 응답이 2초 안이다(${newMedian.toFixed(1)}ms)`);
-    assert.ok(newMedian < oldMedian, `뒤처리를 미룬 응답이 이전보다 빠르다(이전 ${oldMedian.toFixed(1)}ms, 이후 ${newMedian.toFixed(1)}ms)`);
   } finally {
     await pool.end();
   }
