@@ -8,7 +8,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import {
   extractDropUrl, hasDropPayload, firstImageFile, parseQuickUrl, dropRoute,
-  previewState, previewTag, noticeSummary, savedNoticeText,
+  previewState, previewTag, noticeSummary, savedNoticeText, savedTreeCardText, notVideoText,
   QUICK_INBOX_LABEL, QUICK_SAVED_TEXT, QUICK_REFINE_LABEL, DROP_VEIL_TEXT,
   QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE,
   QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW,
@@ -24,7 +24,7 @@ import {mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import { quickTreeLineText, quickTreeAfterText, quickSavedTreeText } from '../public/v41/quick-add.mjs';
-import { t } from '../public/v41/i18n/index.mjs';
+import { t, getLang, setLang } from '../public/v41/i18n/index.mjs';
 import '../public/v41/youtube-id.mjs'; // #1060: 정본 등록을 vm 시험에도 적용한다.
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 vm 에도 넣는다.
 
@@ -172,6 +172,57 @@ test('savedNoticeText: 담은 뒤 안내 줄은 ✓와 제목 요약 한 줄이�
   const long = 'ㄱ'.repeat(40);
   assert.equal(noticeSummary('ㄱ'.repeat(32)), 'ㄱ'.repeat(32), 'max 이하면 그대로');
   assert.equal(savedNoticeText(long), `✓ 담았어요 · ${'ㄱ'.repeat(32)}…`, 'max를 넘으면 32자 + 말줄임');
+});
+
+test('#2945/#2949 savedTreeCardText: 담은 결과 카드 문구는 실제 트리 이름을 쓴다(ko·en)', () => {
+  assert.equal(savedTreeCardText('RIIZE 무대·직캠'), '✓ RIIZE 무대·직캠에 담았어요');
+  assert.equal(savedTreeCardText('  내 RIIZE 보관함  '), '✓ 내 RIIZE 보관함에 담았어요');
+  assert.equal(savedTreeCardText(''), '✓ 모아둔 순간에 담았어요', '고른 트리 이름이 없을 때만 분류 이름');
+  const before = getLang();
+  try {
+    setLang('en');
+    assert.equal(savedTreeCardText('RIIZE'), '✓ Saved to RIIZE');
+    assert.equal(t('quickAdd.nextSubmit'), 'Add next video');
+    assert.equal(t('quickAdd.nextHint'), 'Paste the next link.');
+    assert.equal(t('quickAdd.saving'), 'Saving…');
+    assert.equal(t('quickAdd.viewTree'), 'View in tree');
+    assert.equal(t('header.savingShort'), 'Saving');
+  } finally { setLang(before); }
+});
+
+test('#2949 parseQuickUrl: 유튜브 피드·채널·검색·재생목록만 있는 주소는 영상 주소가 아니다', () => {
+  const cases = [
+    ['https://www.youtube.com/feed/subscriptions', false],
+    ['https://www.youtube.com/feed/trending', false],
+    ['https://m.youtube.com/feed/subscriptions', false],
+    ['https://www.youtube.com/@riizeofficial', false],
+    ['https://www.youtube.com/channel/UC1234567890', false],
+    ['https://www.youtube.com/results?search_query=riize', false],
+    ['https://www.youtube.com/', false],
+    ['https://www.youtube.com/playlist?list=PL123', true],
+    ['https://www.youtube.com/watch?list=PL123', true]
+  ];
+  for (const [url, playlist] of cases) {
+    const parsed = parseQuickUrl(url, describeLike);
+    assert.equal(parsed.status, 'notvideo', url);
+    assert.equal(parsed.playlist, playlist, `${url} 재생목록 여부`);
+    assert.equal(previewState(parsed), 'notvideo', `${url} 미리보기 상태`);
+    const text = notVideoText(parsed);
+    assert.match(text, /영상 주소가 아니에요/, url);
+    if (playlist) assert.match(text, /재생목록에서 가져오기/, '재생목록이면 가져오기 길을 알린다');
+  }
+  for (const url of ['https://www.youtube.com/watch?v=abc12345678', 'https://youtu.be/abc12345678', 'https://www.youtube.com/shorts/abc12345678', 'https://www.youtube.com/live/abc12345678']) {
+    assert.equal(parseQuickUrl(url, describeLike).status, 'ok', url);
+  }
+  assert.equal(parseQuickUrl('https://example.com/a', describeLike).status, 'ok', '유튜브 밖 일반 링크는 그대로 받는다');
+  const before = getLang();
+  try {
+    setLang('en');
+    const feed = parseQuickUrl('https://www.youtube.com/feed/subscriptions', describeLike);
+    assert.match(notVideoText(feed), /not a video/i);
+    const list = parseQuickUrl('https://www.youtube.com/playlist?list=PL123', describeLike);
+    assert.match(notVideoText(list), /playlist/i);
+  } finally { setLang(before); }
 });
 
 test('붙여넣기·미리보기 문구는 계약 그대로다', () => {

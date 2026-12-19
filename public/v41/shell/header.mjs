@@ -330,7 +330,14 @@ function flowNavigation(){
   // 261117 대표 결정: 좁은 화면에서는 '+ 순간 추가'를 '+'로 줄여 위 메뉴(테마 단추 포함)가 넘치지 않게 한다 —
   // 이름은 aria-label이 지킨다. 저장 안 됨('저장 안 됨')은 짧아 그대로다.
   const narrowHeader=window.innerWidth<=650;
-  if(!getMember()?.snapshot().dirty){
+  const memberSnap=getMember()?.snapshot()||{};
+  const memberDirty=!!memberSnap.dirty;
+  const memberPhase=memberSnap.phase||'';
+  // #2949: 저장 중에는 '저장 중', 실패했을 때만 '저장 안 됨'이다(대기 줄은 '저장 대기').
+  if(memberPhase==='syncing'||memberPhase==='throttled'||(memberDirty&&['offline','rejected','conflict','login'].includes(memberPhase))){
+   $('write-menu').textContent=memberPhase==='syncing'?t('header.savingShort')
+    :memberPhase==='throttled'?t('header.unsavedPending'):t('header.unsavedShort');
+  }else if(!memberDirty){
    $('write-menu').textContent=narrowHeader?'+':t('shell.writeAdd');
    if(narrowHeader)$('write-menu').setAttribute('aria-label',t('header.writeAddMoment'));else $('write-menu').removeAttribute('aria-label');
   }

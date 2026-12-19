@@ -8,7 +8,7 @@ globalThis.LT41_UPLOADS_ENABLED = true;
 import {
   QUICK_SAVED_TEXT, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, DROP_VEIL_TEXT,
   QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR,
-  savedNoticeText
+  savedNoticeText, savedTreeCardText, notVideoText, parseQuickUrl
 } from '../public/v41/quick-add.mjs';
 import { t } from '../public/v41/i18n/index.mjs';
 import { formatVideoDuration, searchYoutubeVideos } from '../public/v41/youtube-search.mjs';
@@ -121,7 +121,10 @@ function previewParts(els) {
   const title = meta?.children?.find((node) => node.className === 'quick-preview-title') || null;
   const channel = meta?.children?.find((node) => node.className === 'quick-preview-channel') || null;
   const expand = meta?.children?.find((node) => node.className === 'quick-preview-expand') || null;
-  return { nodes, media, meta, tag, title, channel, expand };
+  const status = meta?.children?.find((node) => node.className === 'quick-saved-status') || null;
+  const actions = meta?.children?.find((node) => node.className === 'quick-saved-actions') || null;
+  const view = actions?.children?.find((node) => (node.className || '').includes('quick-saved-view')) || null;
+  return { nodes, media, meta, tag, title, channel, expand, status, view };
 }
 
 test('진입(#425): 서버·편집 가능이면 한 창을 열고, 탭은 설정값(없으면 쉬운 추가)으로 둔다', async () => {
@@ -282,7 +285,7 @@ test('저장: apply("quickAdd",{url}) 한 번 → ✓ 안내·지금 다듬기·
     h.els['quick-url'].listeners.input[0]();
     h.els['quick-form'].onsubmit({ preventDefault() {} });
     assert.deepEqual(h.calls.apply, [['quickAdd', { url: URL_OK }, undefined, undefined]], '로컬1 계약 그대로 한 번');
-    assert.equal(h.els['quick-notice'].textContent, savedNoticeText(FALLBACK_TITLE), '✓ 담았어요 · 제목을 기다리는 동안에는 고치기 안내를 미리 띄우지 않는다(#2931)');
+    assert.equal(h.els['quick-notice'].textContent, savedTreeCardText(t('quickAdd.inbox')), '#2949: 담은 결과는 실제 트리 이름으로 말한다');
     assert.equal(h.els['quick-notice'].hidden, false);
     assert.equal(h.els['quick-refine'].hidden, false, '지금 다듬기가 안내 줄에 보인다');
     assert.equal(h.els['quick-refine'].dataset.treeId, 'tree-inbox');
@@ -290,7 +293,67 @@ test('저장: apply("quickAdd",{url}) 한 번 → ✓ 안내·지금 다듬기·
     assert.equal(h.els['quick-url'].value, '', '칸을 비워 연속 추가');
     assert.ok(h.els['quick-url'].focused, '초점을 유지한다');
     assert.equal(h.els['quick-submit'].disabled, true, '칸을 비우면 다시 흐림');
-    assert.equal(h.els['quick-preview'].dataset.state, 'empty');
+    assert.equal(h.els['quick-submit'].textContent, t('quickAdd.nextSubmit'), '#2949: 끝나면 다음 영상 담기');
+    assert.equal(h.els['quick-preview'].dataset.state, 'saved', '#2949: 담은 결과 카드가 미리보기 자리에 남는다');
+    const saved = previewParts(h.els);
+    assert.equal(saved.title.textContent, FALLBACK_TITLE, '카드에 순간 제목이 보인다');
+    assert.equal(saved.status.textContent, savedTreeCardText(t('quickAdd.inbox')), '카드가 담은 트리 이름을 말한다');
+    assert.equal(saved.view.textContent, t('quickAdd.viewTree'), '카드에 트리에서 보기 단추가 있다');
+    assert.equal(h.els['quick-hint'].textContent, t('quickAdd.nextHint'), '다음 링크를 붙여 넣으라는 안내');
+  } finally { h.restore(); }
+});
+
+test('#2945 저장: 다른 트리에 담으면 안내·카드가 그 트리 이름을 말한다', () => {
+  const trees = [
+    { id: 'tree-b', title: 'RIIZE 무대·직캠', moments: [] },
+    { id: 'tree-inbox', title: '모아둔 순간', inbox: true, moments: [] }
+  ];
+  const h = harness({
+    listTrees: () => trees,
+    applyImpl: () => ({ treeId: 'tree-b', momentId: 'm-riize' })
+  });
+  try {
+    h.els['write-panel'].open = true;
+    h.els['quick-url'].value = URL_OK;
+    h.els['quick-url'].listeners.input[0]();
+    h.els['quick-form'].onsubmit({ preventDefault() {} });
+    assert.equal(h.els['quick-notice'].textContent, savedTreeCardText('RIIZE 무대·직캠'), '고른 트리 이름을 그대로 쓴다');
+    assert.equal(h.els['quick-notice'].textContent.includes('모아둔 순간'), false, '트리를 골랐으면 분류 이름을 쓰지 않는다');
+    assert.equal(previewParts(h.els).status.textContent, savedTreeCardText('RIIZE 무대·직캠'), '결과 카드도 같은 이름');
+    assert.equal(h.els['quick-preview'].dataset.state, 'saved', '결과 카드는 미리보기 자리');
+    previewParts(h.els).view.listeners.click[0]();
+    assert.deepEqual(h.calls.requestClose, ['write-panel'], '트리에서 보기는 창을 닫는다');
+    assert.deepEqual(h.calls.choose.at(-1), ['tree-b', 'm-riize'], '담은 순간 자리로 이동한다');
+  } finally { h.restore(); }
+});
+
+test('#2949 저장: 영상 주소가 아닌 유튜브 주소는 담기 전에 막고 다음 링크로 바꾼다', () => {
+  const h = harness();
+  try {
+    h.els['write-panel'].open = true;
+    h.els['quick-url'].value = 'https://www.youtube.com/feed/subscriptions';
+    h.els['quick-url'].listeners.input[0]();
+    assert.equal(h.els['quick-preview'].dataset.state, 'notvideo');
+    assert.equal(h.els['quick-preview'].children[0].textContent, notVideoText(parseQuickUrl('https://www.youtube.com/feed/subscriptions', () => ({ kind: 'link', openUrl: 'https://x' }))), '영상 주소가 아니라는 안내');
+    assert.equal(h.els['quick-submit'].disabled, true, '담기 단추를 막는다');
+    h.els['quick-form'].onsubmit({ preventDefault() {} });
+    assert.equal(h.calls.apply.length, 0, '담지 않는다');
+    assert.match(h.els['quick-error'].textContent, /영상 주소가 아니에요/);
+    h.els['quick-url'].value = 'https://www.youtube.com/playlist?list=PL123';
+    h.els['quick-url'].listeners.input[0]();
+    assert.match(h.els['quick-preview'].children[0].textContent, /재생목록에서 가져오기/, '재생목록이면 가져오기 안내');
+    assert.equal(h.calls.apply.length, 0);
+    h.els['quick-url'].value = URL_OK;
+    h.els['quick-url'].listeners.input[0]();
+    assert.equal(h.els['quick-preview'].dataset.state, 'youtube', '영상 주소를 넣으면 새 미리보기');
+    assert.equal(h.els['quick-submit'].disabled, false);
+    h.els['quick-form'].onsubmit({ preventDefault() {} });
+    assert.equal(h.calls.apply.length, 1, '영상 주소만 담는다');
+    assert.equal(h.els['quick-preview'].dataset.state, 'saved', '담은 뒤 결과 카드');
+    h.els['quick-url'].value = URL_SHORTS;
+    h.els['quick-url'].listeners.input[0]();
+    assert.equal(h.els['quick-preview'].dataset.state, 'youtube', '다음 링크를 붙이면 담김 카드가 새 미리보기로 바뀐다');
+    assert.equal(h.els['quick-hint'].textContent, t('quickAdd.dropHint'), '기본 안내로 돌아간다');
   } finally { h.restore(); }
 });
 
@@ -884,12 +947,13 @@ test('#2911 제목: 미리보기가 실패한 채 저장해도 저장 뒤 다시
     assert.equal(previewParts(h.els).title.textContent, '유튜브 영상', '미리보기는 임시 제목으로 남는다');
     h.api.submitQuick({ preventDefault() {} });
     assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK }, undefined, undefined], '제목 없이 먼저 저장한다');
-    assert.equal(h.els['quick-notice'].textContent, savedNoticeText('유튜브 영상'), '제목을 받는 중에는 고치기 안내를 미리 띄우지 않는다');
+    assert.equal(h.els['quick-notice'].textContent, savedTreeCardText(t('quickAdd.inbox')), '제목을 받는 중에는 고치기 안내를 미리 띄우지 않는다');
     assert.equal(h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded')), false);
     assert.ok(await waitFor(() => h.calls.apply.length >= 2), '저장 뒤 제목을 채우는 저장이 이어진다');
     assert.deepEqual(h.calls.apply[1], ['backfillTitles', { items: [{ treeId: 'tree-inbox', momentId: 'm-new', url: URL_OK, mediaMetadata: { title: '저장 뒤 받은 제목' } }] }]);
     assert.equal(calls, 3, '저장 뒤 다시 시도해 성공한다');
-    assert.equal(h.els['quick-notice'].textContent, savedNoticeText('저장 뒤 받은 제목'), '안내도 실제 제목으로 바뀐다');
+    assert.ok(await waitFor(() => previewParts(h.els).title.textContent === '저장 뒤 받은 제목'), '#2931: 늦게 온 제목이 담은 카드 제목에 채워진다');
+    assert.equal(h.els['quick-notice'].textContent, savedTreeCardText(t('quickAdd.inbox')), '안내는 담은 트리 이름 그대로다');
   } finally { h.restore(); }
 });
 
@@ -915,9 +979,9 @@ test('#2911 제목: 끝내 못 받으면 유튜브 임시 제목으로 저장하
     assert.equal(previewParts(h.els).title.textContent.includes('youtube.com'), false);
     h.api.submitQuick({ preventDefault() {} });
     assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK }, undefined, undefined], '임시 제목으로 저장된다');
-    assert.equal(h.els['quick-notice'].textContent, savedNoticeText('유튜브 영상'), '아직 끝내 못 받은 것이 아니므로 고치기 안내를 미리 띄우지 않는다');
+    assert.equal(h.els['quick-notice'].textContent, savedTreeCardText(t('quickAdd.inbox')), '아직 끝내 못 받은 것이 아니므로 고치기 안내를 미리 띄우지 않는다');
     assert.ok(await waitFor(() => h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded'))), '끝내 못 받은 뒤에 고치기 안내를 보여 준다');
-    assert.equal(h.els['quick-notice'].textContent, savedNoticeText('유튜브 영상') + ' ' + t('youtube.titleNeeded'));
+    assert.equal(h.els['quick-notice'].textContent, savedTreeCardText(t('quickAdd.inbox')) + ' ' + t('youtube.titleNeeded'));
     assert.match(h.els['quick-notice'].textContent, /지금 다듬기/, '고치기 안내를 보여 준다');
     assert.equal(h.els['quick-notice'].textContent.includes('youtube.com'), false, "'youtube.com'을 제목으로 쓰지 않는다");
     assert.equal(h.calls.apply.length, 1, '끝내 못 받으면 채움 저장이 더 나가지 않는다');
@@ -952,9 +1016,11 @@ test('#2931 제목: 받는 중이면 담기 단추에 안내를 보이고 기다
     assert.ok(await waitFor(() => h.calls.apply.length === 1), '제목이 오면 저장한다');
     assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK, mediaMetadata: { title: '실제 영상 제목' } }, undefined, undefined], '실제 제목을 함께 저장한다');
     assert.equal(calls, 1, '같은 영상 제목 요청은 한 번만 보낸다');
-    assert.equal(h.els['quick-notice'].textContent, savedNoticeText('실제 영상 제목'));
+    assert.equal(h.els['quick-notice'].textContent, savedTreeCardText(t('quickAdd.inbox')));
+    assert.equal(previewParts(h.els).title.textContent, '실제 영상 제목', '담은 카드에 실제 제목이 보인다');
     assert.equal(h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded')), false);
     assert.equal(h.els['quick-submit'].textContent.includes(t('quickAdd.titleWaiting')), false, '기다림이 끝나면 단추 글자를 되돌린다');
+    assert.equal(h.els['quick-submit'].textContent, t('quickAdd.nextSubmit'), '#2949: 저장이 끝나면 다음 영상 담기');
   } finally { h.restore(); }
 });
 
@@ -980,13 +1046,14 @@ test('#2931 제목: 기다림 상한을 넘기면 먼저 저장하고 늦게 온
     assert.equal(h.els['quick-submit'].textContent, t('quickAdd.titleWaiting'));
     assert.ok(await waitFor(() => h.calls.apply.length === 1), '상한을 넘기면 제목 없이 저장한다');
     assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK }, undefined, undefined]);
-    assert.equal(h.els['quick-notice'].textContent, savedNoticeText(FALLBACK_TITLE));
+    assert.equal(h.els['quick-notice'].textContent, savedTreeCardText(t('quickAdd.inbox')));
     assert.equal(h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded')), false, '아직 제목을 받는 중이면 고치기 안내를 띄우지 않는다');
     assert.equal(h.els['quick-submit'].textContent.includes(t('quickAdd.titleWaiting')), false);
     release('늦게 온 영상 제목');
     assert.ok(await waitFor(() => h.calls.apply.length === 2), '늦게 온 제목으로 그 순간을 채운다');
     assert.deepEqual(h.calls.apply[1], ['backfillTitles', { items: [{ treeId: 'tree-inbox', momentId: 'm-new', url: URL_OK, mediaMetadata: { title: '늦게 온 영상 제목' } }] }]);
-    assert.ok(await waitFor(() => h.els['quick-notice'].textContent === savedNoticeText('늦게 온 영상 제목')), '안내도 실제 제목으로 바뀐다');
+    assert.ok(await waitFor(() => previewParts(h.els).title.textContent === '늦게 온 영상 제목'), '#2931: 담은 카드 제목이 늦게 온 제목으로 바뀐다');
+    assert.equal(h.els['quick-notice'].textContent, savedTreeCardText(t('quickAdd.inbox')));
     assert.equal(h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded')), false);
   } finally { h.restore(); }
 });
@@ -1015,7 +1082,7 @@ test('#2931 제목: 끝내 못 받으면 임시 제목으로 저장하고 재시
     assert.deepEqual(h.calls.apply[0], ['quickAdd', { url: URL_OK }, undefined, undefined]);
     assert.equal(h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded')), false, '저장 뒤 재시도 중에는 고치기 안내를 미리 띄우지 않는다');
     assert.ok(await waitFor(() => h.els['quick-notice'].textContent.includes(t('youtube.titleNeeded'))), '끝내 못 받은 뒤에만 고치기 안내를 보여 준다');
-    assert.equal(h.els['quick-notice'].textContent, savedNoticeText(FALLBACK_TITLE) + ' ' + t('youtube.titleNeeded'));
+    assert.equal(h.els['quick-notice'].textContent, savedTreeCardText(t('quickAdd.inbox')) + ' ' + t('youtube.titleNeeded'));
     assert.equal(h.calls.apply.length, 1, '끝내 못 받으면 채움 저장은 더 나가지 않는다');
     assert.ok(calls >= 4, '미리보기와 저장 뒤 재시도를 모두 거친다: ' + calls);
   } finally { h.restore(); }

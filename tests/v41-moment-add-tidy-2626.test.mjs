@@ -644,6 +644,8 @@ test('#2626 1 찾아서 추가 탭: 검색·선택·다른 결과·고른 트리
       }
       assert.ok(saved, '선택 화면의 담기가 고른 두 번째 트리에 실제 저장된다');
       assert.equal(await page.locator('#find-picked #quick-notice').isVisible(), true, '선택 화면에 담은 안내가 남는다');
+      const wantedName = state.stored.trees.find((tree) => tree.id === wantedTreeId)?.title || '';
+      assert.ok((await page.locator('#find-picked #quick-notice').textContent()).includes(wantedName), `#2945: 찾아서 추가 안내도 실제 고른 트리 이름(${wantedName})을 말한다`);
       assert.deepEqual(errors, []);
     });
   });
@@ -655,7 +657,7 @@ const workspacePut2680 = (r) => new URL(r.url()).pathname === '/api/workspace' &
 const putResponse2680 = (r) => new URL(r.url()).pathname === '/api/workspace' && ['PUT', 'PATCH'].includes(r.request().method());
 const waitEasySaved2680 = (page) => page.waitForFunction(() => {
   const notice = document.getElementById('quick-notice');
-  return !notice.hidden && notice.textContent.startsWith('✓ 담았어요');
+  return !notice.hidden && /^✓ .+에 담았어요/.test(notice.textContent);
 });
 
 async function submitEasy2680(page, url) {
@@ -764,7 +766,7 @@ test('#2680 새 회원 쉬운 추가: 저장 응답 전후 성공 오표시 없�
     });
     const dispatched = page.waitForRequest(workspacePut2680);
     const reply = page.waitForResponse(putResponse2680);
-    const savedNotice = () => page.locator('#quick-notice').evaluate((el) => !el.hidden && el.textContent.startsWith('✓ 담았어요'));
+    const savedNotice = () => page.locator('#quick-notice').evaluate((el) => !el.hidden && /^✓ .+에 담았어요/.test(el.textContent));
     let beforeReply;
     try {
       await submitEasy2680(page, SECOND_URL_2680);
