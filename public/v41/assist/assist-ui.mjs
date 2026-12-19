@@ -99,7 +99,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     trashMoment: 'assist.toolName.trash_moment', openWrite: 'assist.toolName.open_write',
     openScreen: 'assist.toolName.open_screen', openFirstJourney: 'assist.toolName.open_first_journey',
     openTreePanel: 'assist.toolName.open_tree_panel', openGuide: 'assist.toolName.open_guide',
-    openFeedback: 'assist.toolName.open_feedback'
+    openFeedback: 'assist.toolName.open_feedback', treeTidy: 'assist.toolName.tree_tidy'
   };
   function stepLabel(step) {
     if (step?.key === 'screen') return t('assist.steps.screen');

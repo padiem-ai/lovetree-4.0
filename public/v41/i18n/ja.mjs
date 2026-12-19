@@ -1774,6 +1774,7 @@ export default {
   'assist.toolName.open_screen': '画面を開く',
   'assist.toolName.open_first_journey': '新しいツリーの画面',
   'assist.toolName.open_tree_panel': 'ツリーツール',
+  'assist.toolName.tree_tidy': 'タグを整える',
   'assist.toolName.open_guide': 'ガイド',
   'assist.toolName.open_feedback': 'ご意見を送る',
   'assist.tree.name': 'ツリー名',

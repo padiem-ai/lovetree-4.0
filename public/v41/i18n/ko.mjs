@@ -1785,6 +1785,7 @@ export default {
   'assist.toolName.open_screen': '화면 이동',
   'assist.toolName.open_first_journey': '새 트리 만들기 판',
   'assist.toolName.open_tree_panel': '트리 관리',
+  'assist.toolName.tree_tidy': '태그 정리',
   'assist.toolName.open_guide': '도움말',
   'assist.toolName.open_feedback': '의견 보내기',
   'assist.tree.name': '트리 이름',
