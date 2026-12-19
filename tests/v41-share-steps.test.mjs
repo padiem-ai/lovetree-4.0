@@ -113,6 +113,25 @@ test('공유 창을 열면 1단계(고르기)가 현재이고, 링크 만들기�
   } finally { h.restore(); }
 });
 
+test('#2962 이미 공유 주소가 있는 트리도 공개 여부·둘러보기 소개 칸을 첫 화면에 바로 보여 준다', async () => {
+  const h = shareHarness({ activeShare: true });
+  try {
+    await h.messages.openSharePanel();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.els['share-current'].hidden, false, '지금 주소가 보인다');
+    assert.equal(h.els['share-visibility'].hidden, false, '공개 여부·둘러보기 소개 칸이 보인다');
+    assert.equal(h.els['share-intro'].hidden, false, '공유 안내 줄도 보인다');
+    assert.equal(h.els['share-steps'].hidden, true, '새 주소 단계는 새 주소를 만들 때만');
+    assert.equal(h.els['share-form'].hidden, true, '새 주소 폼도 숨김');
+    assert.equal(h.els['share-start-new'].hidden, false, '새 주소 만들기는 따로');
+    await h.els['share-start-new'].onclick();
+    assert.equal(h.els['share-visibility'].hidden, false, '새 주소 만들기로 가도 공개·소개 칸은 그대로');
+    assert.equal(h.els['share-steps'].hidden, false, '새 주소를 만들 때 단계가 나타난다');
+    assert.equal(h.els['share-form'].hidden, false);
+    assert.equal(h.els['share-start-new'].hidden, true, '새 주소를 만드는 동안 새 주소 단추는 숨는다');
+  } finally { h.restore(); }
+});
+
 test('미리보기를 확인하면 3단계(링크 만들기)가 현재가 되고 이유 문구가 숨는다', async () => {
   const h = shareHarness();
   try {

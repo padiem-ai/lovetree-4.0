@@ -81,6 +81,17 @@ export function createSessionState(ctx){
       setHandled:hash=>{handledHash=hash;},
       flowNavigation:()=>ctx.flowNavigation?.(),
       closeCommunity:()=>shellCommunityScreen?.close?.(),
+      // #2958: 로그인 확인 중에는 사람 페이지의 첫 404를 '없는 페이지'로 확정하지 않고 확인이 끝난 뒤 다시 읽는다.
+      isAuthChecking:()=>ctx.member?.snapshot?.().phase==='checking',
+      waitAuthSettled:()=>new Promise(resolve=>{
+        let done=false,timer=0,poll=0;
+        const finish=()=>{if(done)return;done=true;clearTimeout(timer);clearInterval(poll);globalThis.removeEventListener?.('lt41:member-synced',finish);resolve();};
+        const checking=()=>ctx.member?.snapshot?.().phase==='checking';
+        timer=setTimeout(finish,15000);
+        if(!checking()){finish();return;}
+        poll=setInterval(()=>{if(!checking())finish();},100);
+        globalThis.addEventListener?.('lt41:member-synced',finish,{once:true});
+      }),
       endVisit:()=>{
         if(window.LT41?.visitReadOnly!==true)return;
         setVisitMode(false);

@@ -70,7 +70,7 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
  const commentsClose=el('button','moments-add-close','×');commentsClose.type='button';commentsClose.setAttribute('aria-label',t('state.close'));commentsClose.onclick=dismissComments;
  const commentsNotice=el('p','moments-comments-notice');commentsNotice.setAttribute('role','status');commentsNotice.hidden=true;
  const commentsList=el('div','moments-comments-list');
- const commentsForm=el('form','community-comment-form');const commentsInput=el('textarea','');const commentsSubmit=el('button','community-mini',t('explore.commentSubmit'));
+ const commentsForm=el('form','community-comment-form');const commentsInput=el('textarea','');const commentsSubmit=el('button','community-mini',t('explore.momentCommentSubmit'));
  commentsInput.maxLength=1000;commentsInput.required=true;commentsInput.placeholder=t('explore.momentCommentPlaceholder');commentsSubmit.type='submit';
   commentsForm.append(commentsInput,commentsSubmit);commentsInput.addEventListener('focus',()=>requireLogin?.());
   commentsDialog.append(commentsTitle,commentsClose,commentsNotice,commentsList,commentsForm);

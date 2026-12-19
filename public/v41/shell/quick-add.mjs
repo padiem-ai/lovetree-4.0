@@ -44,6 +44,9 @@ export function createQuickAdd(deps) {
   let lastQuickOriginTreeId = '';
   let pendingTitleFill = null;
   let pendingSave = null;
+  // #2958: 저장 확인이 오래 걸리면 단추 글자('담는 중…')는 그대로 두고 이유·다시 시도 안내를 한 줄 보여 준다.
+  const slowSaveMs = Number.isFinite(deps.slowSaveMs) ? Math.max(0, deps.slowSaveMs) : 8000;
+  let slowSaveTimer = null;
   const inflightTitles = new Map();
   const titleWaiting = new Set();
   // #791: 틱톡 영상 정보(제목·올린 사람·썸네일·번호). 받은 것만 주소별로 두고(tiktokMeta), 받아 본 적 있는 주소는 tiktokTried에 적는다.
@@ -917,6 +920,23 @@ export function createQuickAdd(deps) {
   }
   const retryAllowed = (status) => ['offline', 'rejected'].includes(status?.phase) && status.actions?.some(a => a.name === 'retry');
   const failedSave = (status) => ['offline', 'rejected', 'conflict', 'login'].includes(status?.phase);
+  function clearSlowSave() {
+    if (slowSaveTimer) { clearTimeout(slowSaveTimer); slowSaveTimer = null; }
+  }
+  function armSlowSave(item) {
+    clearSlowSave();
+    if (!(slowSaveMs > 0)) return;
+    slowSaveTimer = setTimeout(() => {
+      slowSaveTimer = null;
+      if (pendingSave !== item) return;
+      const status = item.status || {};
+      if (failedSave(status)) return;
+      item.slowShown = true;
+      if (!$('write-panel')?.open) return;
+      const notice = $('quick-notice');
+      if (notice) { notice.textContent = t('quickAdd.saveSlow'); notice.hidden = false; }
+    }, slowSaveMs);
+  }
   function paintSaveStatus(status) {
     if (!$('write-panel').open) return;
     const retry = retryAllowed(status) && parseQuickUrl($('quick-url').value, describe).value === pendingSave?.url;
@@ -929,8 +949,10 @@ export function createQuickAdd(deps) {
       button.disabled = !retry;
     } else {
       // #2949: 저장 중에는 새 줄을 끼우지 않는다 — 단추 글자('담는 중…')가 알린다.
-      notice.textContent = '';
-      notice.hidden = true;
+      // #2958: 오래 걸리는 저장은 이유·다시 시도 안내를 한 줄 보여 준다(보통 저장은 그대로 숨김).
+      notice.textContent = pendingSave?.slowShown ? t('quickAdd.saveSlow') : '';
+      notice.hidden = !pendingSave?.slowShown;
+      $('quick-notice-row')?.classList?.remove?.('is-saved-in-card');
       button.disabled = true;
     }
     button.textContent = submitLabel();
@@ -938,9 +960,10 @@ export function createQuickAdd(deps) {
   function onSaveStatus(status) {
     const item = pendingSave;
     if (!item) return;
-    if (deps.getMember() !== item.member) { pendingSave = null; return; }
+    if (deps.getMember() !== item.member) { clearSlowSave(); pendingSave = null; return; }
     item.status = status;
     if (status?.phase !== 'synced' || status.dirty) { paintSaveStatus(status); return; }
+    clearSlowSave();
     pendingSave = null;
     if (deps.getSource() !== 'server' || isVisitMode()) return;
     const { member, url, result } = item;
@@ -972,7 +995,7 @@ export function createQuickAdd(deps) {
   }
   function saveUrl(url, options = {}) {
     const member = deps.getMember();
-    if (pendingSave && pendingSave.member !== member) pendingSave = null;
+    if (pendingSave && pendingSave.member !== member) { clearSlowSave(); pendingSave = null; }
     if (pendingSave) {
       // 다시 담기는 기존 미저장 순간을 전송한다. 새 순간이나 새 요청 키를 만들지 않는다.
       if (pendingSave.url === url && retryAllowed(pendingSave.status)) void member.act('retry');
@@ -1036,6 +1059,12 @@ export function createQuickAdd(deps) {
           dateText: quickDuplicateDate(dup.date),
           noun: sameMomentNoun({ url }),
           onContinue: () => { saveUrl(url, { force: true }); },
+          // #2958: 건너뛰면 담지 않고 주소 칸을 비운다 — ×를 눌러도 '저장하지 않고 닫을까요?'가 다시 뜨지 않는다.
+          onSkip: () => {
+            $('quick-url').value = '';
+            renderPreview();
+            $('quick-url').focus?.();
+          },
         });
         return false;
       }
@@ -1079,6 +1108,7 @@ export function createQuickAdd(deps) {
     }
     // apply는 기기에 먼저 반영한다. 서버가 같은 기록을 확인하기 전에는 성공 안내를 그리지 않는다.
     pendingSave = { member, url, result, titleInput, savedTitle, titleNeeded, ...extra };
+    armSlowSave(pendingSave);
     onSaveStatus(member.status());
     return true;
   }

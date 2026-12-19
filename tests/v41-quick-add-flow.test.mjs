@@ -36,7 +36,7 @@ function fakeEl(extra = {}) {
   return Object.assign(node, extra);
 }
 
-function harness({ source = 'server', owned = true, writable = true, current = 'track59-sketchbook.html', finePointer = true, applyImpl = null, attachFiles = null, clipboard = null, listTrees = null, saveTagsImpl = null, fetchImpl = null, memberStatus = null, titleAttempts, titleRetryMs, savedTitleRetryMs, titleWaitMs = 0 } = {}) {
+function harness({ source = 'server', owned = true, writable = true, current = 'track59-sketchbook.html', finePointer = true, applyImpl = null, attachFiles = null, clipboard = null, listTrees = null, saveTagsImpl = null, fetchImpl = null, memberStatus = null, videoDup = null, slowSaveMs, titleAttempts, titleRetryMs, savedTitleRetryMs, titleWaitMs = 0 } = {}) {
   const calls = { apply: [], notify: [], panel: [], choose: [], openEditor: [], login: [], resume: [], attach: [], writeOpen: [], writeShow: [], requestClose: [], reset: 0, saveTags: [] };
   const els = {};
   // #425: 고르기 창·빠른 추가·편집기가 한 창(write-panel)으로 합쳐졌다.
@@ -103,6 +103,8 @@ function harness({ source = 'server', owned = true, writable = true, current = '
     saveTags: payload => { calls.saveTags.push(payload); if (saveTagsImpl) return saveTagsImpl(payload); return { ok: true, keywords: payload.keywords, changed: true }; },
     // 하은 2회차 ④ 재현: 안내판이 들고 있는 순간의 '지금 자리'를 찾을 때 쓴다(옮기기·지우기 흉내).
     ...(listTrees ? { listTrees } : {}),
+    ...(videoDup ? { videoDup } : {}),
+    ...(Number.isFinite(slowSaveMs) ? { slowSaveMs } : {}),
     ...(clipboard ? { readClipboard: clipboard } : {})
   });
   const restore = () => { globalThis.LTMedia = saved.LTMedia; globalThis.Event = saved.Event; };
@@ -354,6 +356,48 @@ test('#2949 저장: 영상 주소가 아닌 유튜브 주소는 담기 전에 �
     h.els['quick-url'].listeners.input[0]();
     assert.equal(h.els['quick-preview'].dataset.state, 'youtube', '다음 링크를 붙이면 담김 카드가 새 미리보기로 바뀐다');
     assert.equal(h.els['quick-hint'].textContent, t('quickAdd.dropHint'), '기본 안내로 돌아간다');
+  } finally { h.restore(); }
+});
+
+test('#2958 중복 안내 건너뛰기: 주소 칸을 비우고 닫기 확인이 필요한 더러운 상태를 남기지 않는다', () => {
+  const tree = { id: 'tree-inbox', title: '모아둔 순간', inbox: true, moments: [{ id: 'm-old', title: '이미 담은 영상', date: '2026-12-01', url: URL_OK }] };
+  let dup = null;
+  const h = harness({ listTrees: () => [tree], videoDup: { open: (info) => { dup = info; } } });
+  try {
+    h.els['write-panel'].open = true;
+    h.els['quick-url'].value = URL_OK;
+    h.els['quick-url'].listeners.input[0]();
+    h.els['quick-form'].onsubmit({ preventDefault() {} });
+    assert.equal(h.calls.apply.length, 0, '건너뛰기 전에는 담지 않는다');
+    assert.ok(dup, '같은 영상이면 중복 안내를 연다');
+    assert.equal(typeof dup.onSkip, 'function');
+    dup.onSkip();
+    assert.equal(h.els['quick-url'].value, '', '건너뛰면 주소 칸을 비운다');
+    assert.equal(h.els['quick-preview'].dataset.state, 'empty', '미리보기도 빈 상태로 돌아간다');
+    assert.equal(h.els['quick-submit'].disabled, true, '담기 단추도 꺼진다');
+    assert.equal(h.els['quick-submit'].textContent, t('quickAdd.submitInbox'));
+  } finally { h.restore(); }
+});
+
+test('#2958 저장: 오래 걸리는 저장 확인은 이유·다시 시도 안내를 보여 주고 끝나면 거둔다', async () => {
+  let status = { phase: 'synced', dirty: false };
+  const h = harness({ memberStatus: () => status, slowSaveMs: 15 });
+  try {
+    h.els['write-panel'].open = true;
+    h.els['quick-url'].value = 'https://example.com/slow-save';
+    h.els['quick-url'].listeners.input[0]();
+    status = { phase: 'syncing', dirty: true };
+    h.els['quick-form'].onsubmit({ preventDefault() {} });
+    assert.equal(h.els['quick-submit'].textContent, t('quickAdd.saving'));
+    assert.equal(h.els['quick-notice'].hidden, true, '보통 저장 중에는 새 줄을 끼우지 않는다');
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.equal(h.els['quick-notice'].hidden, false, '오래 걸리면 안내 줄이 보인다');
+    assert.equal(h.els['quick-notice'].textContent, t('quickAdd.saveSlow'));
+    assert.match(h.els['quick-notice'].textContent, /다시 시도/);
+    status = { phase: 'synced', dirty: false };
+    h.api.onSaveStatus(status);
+    assert.equal(h.els['quick-preview'].dataset.state, 'saved', '저장이 끝나면 담김 카드');
+    assert.equal(h.els['quick-notice'].textContent, savedTreeCardText(t('quickAdd.inbox')));
   } finally { h.restore(); }
 });
 

@@ -328,6 +328,10 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         const address=(await page.locator('#share-current-url').textContent()).trim();
         assert.ok(address.includes(shared.id),'공유 중 주소 글자가 보임');
         assert.equal(await page.locator('#share-steps').isVisible(),false,'기존 주소가 있으면 단계 숨김');
+        // #2962: 기존 주소가 있어도 공개 여부·둘러보기 소개 칸은 첫 화면에 바로 보인다.
+        assert.equal(await page.locator('#share-visibility').isVisible(),true,'기존 주소가 있어도 공개·둘러보기 소개 칸이 보인다');
+        assert.equal(await page.locator('#share-disc-on').isVisible(),true,'둘러보기 소개 단추가 보인다');
+        assert.equal(await page.locator('#share-vis-public').isVisible(),true,'공개 여부 단추가 보인다');
         assert.ok(await page.locator('#share-current-copy').isVisible(),'복사 가능');
         assert.ok(await page.locator('#share-current-open').isVisible(),'열어 보기 가능');
         assert.ok(await page.locator('#share-new-note').isVisible(),'새 주소 안내는 누르기 전에 표시');

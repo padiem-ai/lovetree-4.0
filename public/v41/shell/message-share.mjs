@@ -67,7 +67,10 @@ export function createSharePanel(deps) {
     }
     paintShareLineCopy();
     const showFlow = !hasActive || shareNewMode;
-    for (const id of ['share-intro', 'share-visibility', 'share-steps', 'share-next', 'share-form']) $(id).hidden = !showFlow;
+    // #2962: 이미 공유 주소가 있어도 공개 여부·둘러보기 소개 칸은 첫 화면에 바로 보인다. 새 주소의 단계·폼만 숨긴다.
+    $('share-intro').hidden = false;
+    $('share-visibility').hidden = false;
+    for (const id of ['share-steps', 'share-next', 'share-form']) $(id).hidden = !showFlow;
     if (!showFlow) $('share-preview-result').hidden = true;
     $('share-start-new').hidden = !hasActive || shareNewMode;
     $('share-new-note').hidden = !hasActive;

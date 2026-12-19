@@ -143,9 +143,11 @@ test('#792 2단계: 재생 위치를 시작으로 담고 길이 단추별 끝·�
   assert.equal(endForDuration(90, '5'), 95);
   assert.equal(endForDuration(90, '10'), 100);
   assert.equal(endForDuration(90, '15'), 105);
+  assert.equal(endForDuration(90, '30'), 120);
   assert.equal(endForDuration(90, 'none'), null, '끝 없이는 책갈피');
   assert.equal(endTextForDuration(90, '5'), '1:35');
   assert.equal(endTextForDuration(90, '15'), '1:45');
+  assert.equal(endTextForDuration(90, '30'), '2:00');
   assert.equal(endTextForDuration(90, 'none'), '', '끝 칸을 비운다');
   assert.equal(loopBoundaryReached(99.8, 90, 100), true, '끝에 닿으면 시작으로');
   assert.equal(loopBoundaryReached(99.0, 90, 100), false);
@@ -168,7 +170,7 @@ test('#792 2단계: 재생기에서 담기·길이 단추·반복이 칸 값을 
   const loop = element({ checked: false });
   const status = element({ hidden: true });
   const capture = element();
-  const durations = ['5', '10', '15', 'none'].map((value) => element({ dataset: { segmentDuration: value } }));
+  const durations = ['5', '10', '15', '30', 'none'].map((value) => element({ dataset: { segmentDuration: value } }));
   const block = element();
   block.querySelectorAll = () => durations;
   const byId = { 'segment-capture': block, 'segment-loop': loop, 'segment-status': status, 'segment-capture-start': capture };
@@ -190,6 +192,8 @@ test('#792 2단계: 재생기에서 담기·길이 단추·반복이 칸 값을 
   durations[2].fire('click');
   assert.equal(end.value, '1:45', '15초');
   durations[3].fire('click');
+  assert.equal(end.value, '2:00', '30초');
+  durations[4].fire('click');
   assert.equal(end.value, '', '끝 없이 — 끝 칸을 비운다');
   durations[1].fire('click');
   assert.equal(end.value, '1:40', '10초');
