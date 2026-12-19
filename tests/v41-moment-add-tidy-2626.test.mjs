@@ -517,7 +517,20 @@ for (const width of [1280, 390]) {
       assert.equal(await chip.getAttribute('aria-checked'), 'true', '누른 트리가 골라진다');
       await page.locator('#moment-form [name="url"]').fill(URL_OK);
       await page.waitForSelector('#editor-scene:not([hidden])', { timeout: 10000 });
+      // #2962: 자세한 추가에도 길이 칩(5·10·15·30초·끝까지)이 보이고 시작 시간에 맞춰 끝 시간을 채운다.
+      await page.waitForSelector('#segment-capture:not([hidden])', { timeout: 10000 });
+      const chipInfo = await page.evaluate(() => ({
+        shown: !!document.getElementById('segment-capture')?.getClientRects().length,
+        chips: [...document.querySelectorAll('#segment-capture [data-segment-duration]')]
+          .filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()),
+      }));
+      assert.equal(chipInfo.shown, true, `${width}: 자세한 추가 길이 칩 줄이 보인다`);
+      assert.deepEqual(chipInfo.chips, ['5초', '10초', '15초', '30초', '끝까지'], `${width}: 길이 칩 목록`);
       await page.locator('#moment-form [name="startSeconds"]').fill('1:30');
+      assert.equal(await page.locator('#moment-form [name="endSeconds"]').inputValue(), '1:40', `${width}: 기본 10초가 끝 시간을 채운다`);
+      await page.locator('#segment-capture [data-segment-duration="30"]').click();
+      assert.equal(await page.locator('#moment-form [name="endSeconds"]').inputValue(), '2:00', `${width}: 30초 칩이 끝 시간을 2:00으로 채운다`);
+      await page.locator('#segment-capture [data-segment-duration="10"]').click();
       await page.locator('#moment-form [name="endSeconds"]').fill('1:40');
       const lines = await page.evaluate(() => ({ scene: document.getElementById('segment-summary')?.textContent || '', save: document.getElementById('editor-save-summary')?.textContent || '' }));
       assert.match(lines.scene, /1:30.*10초.*1:40/, '장면 설명이 시작·길이·끝에 맞춘다: ' + lines.scene);

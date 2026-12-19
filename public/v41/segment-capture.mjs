@@ -13,7 +13,7 @@ export function capturedRange(currentSeconds, duration = CAPTURE_DEFAULT_SECONDS
   return { start, end: start + length };
 }
 
-/** 길이 단추 값('5'·'10'·'15'·'none') → 끝 초. 'none'은 끝 없이(책갈피)라 null. */
+/** 길이 단추 값('5'·'10'·'15'·'30'·'none') → 끝 초. 'none'은 끝 없이(책갈피)라 null. */
 export function endForDuration(startSeconds, duration) {
   if (duration === 'none' || duration === null || duration === undefined || duration === '') return null;
   const start = Number(startSeconds);

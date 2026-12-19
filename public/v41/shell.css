@@ -1411,7 +1411,7 @@ html[data-lt-theme=garden] #moment-form .segment-loop,html[data-lt-theme=garden]
   .segment-capture{padding:10px}
   .segment-capture-head{display:grid;grid-template-columns:1fr;gap:8px}
   #moment-form .segment-capture-start{width:100%}
-  .segment-durations{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}
+  .segment-durations{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%}
   #moment-form .segment-durations button{min-width:0;padding:0 6px}
 }
 /* #978: 앱 안 닫기 확인 틀 — 가운데 작은 창(center 패널과 같은 모양). 예·아니요 두 단추, 누름 영역 44px.

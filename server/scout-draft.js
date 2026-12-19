@@ -16,7 +16,8 @@ export { requestGenericScoutDraft } from './scout-draft-generic.js';
 // #823: 창구는 이제 최대 40초까지 기다릴 수 있어 서버 대기를 45초로 맞춘다(한 곳에서만 정한다).
 export const SCOUT_TIMEOUT_MS = 45000;
 export const SCOUT_MAX_CANDIDATES = 50;
-export const SCOUT_CATALOG_VERSION = 'tags-1';
+// #2958: 후보 규칙(채널 이름을 가수로 오인하지 않음)이 바뀌어 기존 자동 태그 행을 다음 밤 배치에서 다시 묻도록 판을 올린다.
+export const SCOUT_CATALOG_VERSION = 'tags-2';
 const CANDIDATE_KINDS = new Set(['artist', 'song', 'stage']);
 const KIND_LABEL = { artist: '가수', song: '노래', stage: '무대' };
 // #823: 창구(B14) 계약 — type은 singer·song·stage, key는 영문·숫자만 받는다. 한글 type·key는 422로 거절된다.
@@ -74,8 +75,16 @@ function hasArtistEvidence(title, channel, name) {
 export function scoutTagCandidateList({ title = '', channel = '', knownTags = [] } = {}) {
   const titleText = cleanText(title, 300);
   const channelText = cleanText(channel, 120);
-  const text = [titleText, channelText].filter(Boolean).join(' ');
-  const proposals = text ? suggestTagsFromTitle(text, { knownTags }).proposals : [];
+  // #2958: 제목 해석은 제목만 본다 — 업로더 채널 이름(RARP 같은 직캠 채널)을 제목 낱말처럼 붙여 가수로 오인하지 않는다.
+  // 이미 가진 꼬리표(knownTags)가 채널 이름과 맞는 재사용만 채널에서도 찾는다.
+  const proposals = titleText ? suggestTagsFromTitle(titleText, { knownTags }).proposals : [];
+  if (channelText && knownTags.length) {
+    const have = new Set(proposals.map((p) => (p.kindId || 'plain') + '|' + tagKey(p.value)));
+    for (const p of suggestTagsFromTitle(channelText, { knownTags }).proposals) {
+      const key = (p.kindId || 'plain') + '|' + tagKey(p.value);
+      if (p.how === 'reuse' && !have.has(key)) { proposals.push(p); have.add(key); }
+    }
+  }
   const seen = new Set();
   const out = [];
   for (const p of proposals) {

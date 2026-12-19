@@ -455,3 +455,159 @@ test('#2948 새로고침 직후 사람 페이지: 로그인 확인 중 팔로우
     await new Promise((ok) => server.close(ok));
   }
 });
+
+// #2958: 저장 확인 시간을 시험 환경에서 잰다 — 클릭 → 서버 저장 요청 → 담김 카드.
+// 화면이 저장 확인 동안 불필요한 다시 읽기(GET /api/workspace)를 하지 않고, 한 번의 쓰기 요청만 보내는지도 함께 본다.
+test('#2958 저장 확인 시간 측정: 클릭→담김 카드까지 한 번의 쓰기와 900ms 대기뿐이다', { skip: skip || !REQUIRE ? skip || 'LT_QUICK_GAP_REQUIRE=1 일 때 실행' : false, timeout: 120000 }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const tree = placeTree('시간 측정 트리', '2026-12-01', 'https://example.com/timing-old');
+  const state = { revision: 1, stored: { version: 1, trees: [tree], prefs: { theme: 'night' } }, trace: [] };
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+    await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+    await ctx.route('**/api/workspace**', async (r) => {
+      const req = r.request();
+      const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      if (['PUT', 'PATCH'].includes(req.method())) {
+        state.trace.push({ kind: 'write-start', method: req.method(), t: Date.now() });
+        const body = req.postDataJSON() || {};
+        if (body.state) state.stored = body.state;
+        else {
+          const upsert = new Map((body.trees?.upsert || []).map((item) => [item.id, item]));
+          const remove = new Set(body.trees?.remove || []);
+          const trees = state.stored.trees.filter((item) => !remove.has(item.id)).map((item) => upsert.get(item.id) || item);
+          for (const item of upsert.values()) if (!trees.some((row) => row.id === item.id)) trees.push(item);
+          state.stored = { ...state.stored, trees, prefs: body.prefs ?? state.stored.prefs };
+        }
+        state.revision += 1;
+        const answer = json(200, { ok: true, revision: state.revision, ...(req.method() === 'PUT' ? { state: state.stored } : {}), subject: 'quick2958', writeSubjectBound: true, savedAt: '2026-12-19T00:00:00.000Z' });
+        state.trace.push({ kind: 'write-end', t: Date.now() });
+        return answer;
+      }
+      state.trace.push({ kind: 'read', t: Date.now(), method: req.method() });
+      return json(200, { revision: state.revision, state: state.stored, subject: 'quick2958', writeSubjectBound: true, savedAt: '2026-12-19T00:00:00.000Z' });
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(`${origin}/v41/?account=1`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.LT41?.trees?.length === 1, null, { timeout: 20000 });
+    if (await page.locator('#write-menu').isVisible()) await page.locator('#write-menu').click();
+    else await page.locator('#mobile-add').click();
+    await page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: 10000 });
+    await page.fill('#quick-url', 'https://example.com/2958-save-timing');
+    await page.waitForFunction(() => !document.getElementById('quick-submit')?.disabled, null, { timeout: 10000 });
+    state.trace = [];
+    const clickAt = Date.now();
+    await page.locator('#quick-submit').click();
+    await page.waitForFunction(() => document.getElementById('write-menu')?.textContent === '저장 중', null, { timeout: 3000 });
+    const during = await page.evaluate(() => ({
+      header: document.getElementById('write-menu')?.textContent || '',
+      submit: document.getElementById('quick-submit')?.textContent || '',
+      disabled: document.getElementById('quick-submit')?.disabled === true,
+    }));
+    await page.waitForFunction(() => document.querySelector('#quick-preview')?.dataset.state === 'saved', null, { timeout: 10000 });
+    const savedAt = Date.now();
+    const writes = state.trace.filter((entry) => entry.kind === 'write-start');
+    const writeEnds = state.trace.filter((entry) => entry.kind === 'write-end');
+    const reReads = state.trace.filter((entry) => entry.kind === 'read');
+    const timing = {
+      totalMs: savedAt - clickAt,
+      debounceMs: writes[0] ? writes[0].t - clickAt : -1,
+      requestRttMs: writes[0] && writeEnds[0] ? writeEnds[0].t - writes[0].t : -1,
+      writes: writes.length,
+      reReads: reReads.length,
+    };
+    assert.equal(during.header, '저장 중', '저장 확인 동안 머리줄은 저장 중');
+    assert.equal(during.submit, '담는 중…', '저장 확인 동안 담기 단추 글자');
+    assert.equal(during.disabled, true, '저장 확인 동안 담기 단추는 막힘');
+    assert.equal(timing.writes, 1, '저장 요청은 한 번만');
+    assert.equal(timing.reReads, 0, '저장 확인 동안 불필요한 다시 읽기 0회');
+    assert.ok(timing.totalMs >= 800 && timing.totalMs < 4000, `시험 환경 저장 확인 ${timing.totalMs}ms`);
+    console.log(JSON.stringify({ saveTimingTestEnv: timing }));
+    assert.deepEqual(errors, [], '화면 오류 없음');
+    await ctx.close();
+  } finally {
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
+});
+
+// #2958 덤: 로그인 확인 중 첫 #u/<아이디> 요청이 404여도 곧바로 '없는 페이지예요'를 그리지 않고,
+// 확인(쿠키 갱신 포함)이 끝난 뒤 다시 읽어 사람 페이지를 그린다(#2948과 같은 원인).
+test('#2958 사람 페이지 첫 진입: 로그인 확인 중 404는 없는 페이지로 확정하지 않고 확인 뒤 다시 읽는다', { skip: skip || !REQUIRE ? skip || 'LT_QUICK_GAP_REQUIRE=1 일 때 실행' : false, timeout: 120000 }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  let releaseWorkspace = null;
+  const workspaceGate = new Promise((resolve) => { releaseWorkspace = resolve; });
+  let personCalls = 0;
+  let firstPersonSeen = null;
+  const firstPerson = new Promise((resolve) => { firstPersonSeen = resolve; });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  try {
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+    await ctx.route('**/*', async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const path = url.pathname;
+      const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      if (url.origin !== origin) return url.hostname === 'i.ytimg.com' ? route.fulfill({ status: 200, contentType: 'image/svg+xml', body: IMG }) : route.abort();
+      if (path === '/api/workspace') {
+        if (request.method() === 'GET') {
+          await workspaceGate;
+          return json({ revision: 1, state: { version: 1, trees: [placeTree('내 시험 트리', '2026-12-01', 'https://example.com/mine')], prefs: { theme: 'night' } }, subject: 'me-2958', writeSubjectBound: true, savedAt: '2026-12-19T00:00:00.000Z' });
+        }
+        return json({ ok: true, revision: 2, subject: 'me-2958', writeSubjectBound: true, savedAt: '2026-12-19T00:00:00.000Z' });
+      }
+      if (path === '/api/public/people/gardener-7174') {
+        personCalls += 1;
+        if (personCalls === 1) {
+          firstPersonSeen?.();
+          return json({ error: { code: 'person_not_found', message: '없는 페이지예요.' } }, 404);
+        }
+        return json({
+          person: { handle: 'gardener-7174', treeCount: 1, lastMomentDate: '2026-12-01', momentCount: 1 },
+          trees: [{ shareId: 'share29580000000000000001', title: '정원사 트리', subject: '정원', momentCount: 1, view: 'book', lastMomentDate: '2026-12-01', cover: { thumbnailUrl: '', type: '', vertical: false } }],
+          moments: [{ shareId: 'share29580000000000000001', momentId: 'm1', title: '첫 순간', treeTitle: '정원사 트리', date: '2026-12-01', thumbnail: '', vertical: false }],
+        });
+      }
+      if (path === '/api/account') return json({ ok: true, subject: 'me-2958' });
+      if (path === '/api/account/handle') return json({ ok: true, handle: 'me-2958' });
+      if (path === '/api/community/me/follows') return json({ ok: true, items: [] });
+      if (path.startsWith('/api/')) return json({ ok: true, items: [], shares: [], nextCursor: null, totalVisible: 0, groups: [], groupsAll: [] });
+      return route.continue();
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(`${origin}/v41/?account=1#u/gardener-7174`, { waitUntil: 'domcontentloaded' });
+    await firstPerson;
+    await page.waitForTimeout(150);
+    const before = await page.evaluate(() => ({
+      missing: document.querySelectorAll('#person-page .person-missing').length,
+      loading: document.querySelector('#person-page .person-status')?.textContent || '',
+      open: document.getElementById('person-page')?.open === true,
+    }));
+    assert.equal(before.open, true, '사람 페이지가 열려 있다');
+    assert.equal(before.missing, 0, '로그인 확인 중 404를 곧바로 없는 페이지로 그리지 않는다');
+    assert.ok(before.loading, '확인 중에는 불러오는 안내를 보여 준다');
+    releaseWorkspace();
+    await page.locator('#person-page #person-title').getByText('@gardener-7174', { exact: true }).waitFor({ timeout: 20000 });
+    const after = await page.evaluate(() => ({
+      missing: document.querySelectorAll('#person-page .person-missing').length,
+      tree: document.querySelector('#person-page .person-rep-title')?.textContent || '',
+    }));
+    assert.equal(after.missing, 0, '확인 뒤에도 없는 페이지가 뜨지 않는다');
+    assert.equal(after.tree, '정원사 트리');
+    assert.equal(personCalls, 2, '확인 뒤 사람 정보를 한 번 더 읽는다');
+    assert.deepEqual(errors, [], '화면 오류 없음');
+  } finally {
+    await ctx.close();
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
+});

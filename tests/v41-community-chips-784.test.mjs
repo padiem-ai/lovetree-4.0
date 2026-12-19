@@ -514,7 +514,7 @@ testOrSkip('#1098 1단계: 판 아래에 최근 댓글 3개·댓글 모두 보�
     assert.match(mobile.meta, /댓글 5/);
     const section = page.locator('.community-preview-comments');
     await section.locator('.community-comment-form textarea').fill('새 댓글');
-    await section.getByRole('button', { name: '댓글 남기기' }).click();
+    await section.getByRole('button', { name: '트리 댓글 남기기' }).click();
     const own = () => section.locator('.community-comment').filter({ hasText: /새 댓글|수정한 댓글/ }).first();
     await own().getByText('새 댓글', { exact: true }).waitFor();
     await own().getByRole('button', { name: '수정' }).click();
@@ -727,6 +727,14 @@ testOrSkip('#1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간�
     assert.match(drawer.first, /^AI 명예회원 · /, 'AI 명예회원 댓글 머리말과 이름은 · 로 나뉜다');
     // 댓글 쓰기 — 순간 단위 API(POST)로, 트리 댓글 묶음과 섞이지 않는다.
     const row = page.locator('#community-preview .community-moment[data-moment-id="m-1098-2-1"]');
+    // #2962: 트리 댓글 칸과 순간 댓글 칸이 함께 보여도 단추 이름으로 구분한다.
+    const labels = await page.evaluate(() => ({
+      tree: document.querySelector('#community-preview .community-preview-comments .community-comment-form button[type="submit"]')?.textContent || '',
+      moment: document.querySelector('#community-preview .community-moment[data-moment-id="m-1098-2-1"] .community-moment-comments .community-comment-form button[type="submit"]')?.textContent || '',
+    }));
+    assert.equal(labels.tree, '트리 댓글 남기기');
+    assert.equal(labels.moment, '이 순간 댓글 남기기');
+    assert.notEqual(labels.tree, labels.moment, '두 댓글 입력칸의 단추 이름이 다르다');
     await row.locator('.community-comment-form textarea').fill('순간 댓글 새로');
     await row.locator('.community-comment-form button').click();
     await page.waitForFunction(() => document.querySelectorAll('#community-preview .community-moment[data-moment-id="m-1098-2-1"] .community-comment').length === 3, null, { timeout: 3000 });

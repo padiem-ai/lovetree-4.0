@@ -1511,10 +1511,12 @@ test('#2369 영상 자동 태그 표와 저장소 — 저장·재시도 대기·
     assert.deepEqual((await repo.listDue({ now: new Date(+now + 60 * VIDEO_AUTO_TAG_RETRY_MS), limit: 10 })).map(r => r.videoId), []);
 
     // 카탈로그가 바뀌면 끝난 행도 다시 묻는 목록에 들어가고, 대기 행으로 되돌아간다.
-    assert.deepEqual((await repo.listDue({ now, limit: 10, catalogVersion: 'tags-2' })).map(r => r.videoId).sort(), [videoA, videoB].sort());
-    const reset = await repo.ensurePending(videoA, { catalogVersion: 'tags-2', now: new Date(+now + 1000) });
+    // #2958: 판 이름을 시험에 박지 않고 지금 상수(SCOUT_CATALOG_VERSION)에서 한 칸 올린 이름을 쓴다 — 상수가 올라가도 시험이 따라간다.
+    const nextCatalog = SCOUT_CATALOG_VERSION + '-next';
+    assert.deepEqual((await repo.listDue({ now, limit: 10, catalogVersion: nextCatalog })).map(r => r.videoId).sort(), [videoA, videoB].sort());
+    const reset = await repo.ensurePending(videoA, { catalogVersion: nextCatalog, now: new Date(+now + 1000) });
     assert.equal(reset.status, 'pending');
-    assert.equal(reset.catalogVersion, 'tags-2');
+    assert.equal(reset.catalogVersion, nextCatalog);
     assert.deepEqual(reset.tags, []);
 
     // 되돌리면 표가 사라지고, 다시 적용하면 돌아온다.
