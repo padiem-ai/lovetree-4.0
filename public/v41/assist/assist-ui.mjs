@@ -74,6 +74,71 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
 
   const mapLayout = createMapLayoutTool({ h, t, engine, store, getContext, close: () => closePanel() });
 
+  // #2960: 넓은 화면(판에 자리가 충분한 붙이기·1100px 이상)에서는 입력 중에도 추천을 그대로 두고,
+  // 좁은 화면·휴대폰 자판이 올라올 때만 한 줄 가로 스크롤 칩으로 줄인다(완전히 접지 않는다).
+  const isCompactSuggest = () => isPhone() || globalThis.matchMedia?.('(max-width:1099px)')?.matches === true || !!views.panel?.root?.hasAttribute('data-keyboard');
+  function syncSuggestMode() {
+    const view = views.panel;
+    if (!view?.composer || !view.root) return;
+    const compact = isCompactSuggest();
+    const card = !!activeCard;
+    view.root.toggleAttribute('data-suggest-compact', compact);
+    const show = !card && (compact || suggestOpen);
+    view.suggest.hidden = !show;
+    view.composer.suggestToggle.setAttribute('aria-expanded', String(show));
+    view.composer.suggestToggle.disabled = card || compact;
+    if (view.suggestFolded) view.suggestFolded.hidden = card || compact || suggestOpen;
+    view.suggestHead?.querySelector('.lt-assist-suggest-fold')?.setAttribute('aria-expanded', String(show));
+  }
+
+  // #2961: 진행 단계 줄 — 도구 이름은 짧은 이름표로 바꾸고, 모르는 이름은 '도구'로만 적는다(내부 이름을 지어내지 않는다).
+  const TOOL_LABEL_KEYS = {
+    createTree: 'assist.toolName.create_tree', addMoment: 'assist.toolName.add_moment',
+    editMoment: 'assist.toolName.edit_moment', moveMoment: 'assist.toolName.move_moment',
+    linkMoments: 'assist.toolName.link_moments', createPath: 'assist.toolName.create_path',
+    trashMoment: 'assist.toolName.trash_moment', openWrite: 'assist.toolName.open_write',
+    openScreen: 'assist.toolName.open_screen', openFirstJourney: 'assist.toolName.open_first_journey',
+    openTreePanel: 'assist.toolName.open_tree_panel', openGuide: 'assist.toolName.open_guide',
+    openFeedback: 'assist.toolName.open_feedback'
+  };
+  function stepLabel(step) {
+    if (step?.key === 'screen') return t('assist.steps.screen');
+    if (step?.key === 'choose') return t('assist.steps.choose');
+    if (step?.key === 'retry') return t('assist.steps.retry');
+    if (step?.key === 'write') return t('assist.steps.writing');
+    if (step?.key === 'tool') {
+      const key = TOOL_LABEL_KEYS[step.tool] || '';
+      const tool = key ? t(key) : t('assist.steps.toolUnknown');
+      return t('assist.steps.tool', { tool: tool && tool !== key ? tool : t('assist.steps.toolUnknown') });
+    }
+    return '';
+  }
+  function stepLines(steps, { live = false, elapsedSec = 0 } = {}) {
+    return steps.map((step, index) => {
+      const label = stepLabel(step);
+      const last = index === steps.length - 1;
+      const text = live && last ? t('assist.progress.elapsed', { stage: label, sec: Number(elapsedSec) || 0 }) : label;
+      return h('p', {
+        class: 'lt-assist-step' + (live && last ? ' lt-assist-step-current' : ''),
+        'data-step': step.key,
+        ...(step.tool ? { 'data-tool': step.tool } : {})
+      }, text);
+    });
+  }
+  function doneSteps(message, { partial = false } = {}) {
+    if (!Array.isArray(message.steps) || !message.steps.length) return null;
+    const summaryText = partial ? t('assist.progress.partial', { sec: Number(message.doneSec) || 0 }) : t('assist.progress.done', { sec: Number(message.doneSec) || 0 });
+    const summary = h('summary', { class: 'lt-assist-steps-summary' },
+      h('span', {
+        class: 'lt-assist-progress ' + (partial ? 'lt-assist-progress-partial' : 'lt-assist-progress-done'),
+        ...(partial ? { 'data-end-reason': message.endReason || message.timeoutKind || '' } : {}),
+        text: summaryText
+      }),
+      h('span', { class: 'lt-assist-steps-show', text: t('assist.steps.show') }));
+    const list = h('div', { class: 'lt-assist-steps-list' }, ...stepLines(message.steps));
+    return h('details', { class: 'lt-assist-steps-done' }, summary, list);
+  }
+
   // #2641 후속: 자유 질문 답 오류 문구는 카드 제안용 문구와 가른다. 받은 글자가 있으면 끊긴 사유를, 없으면 못 받은 사유를 쓴다.
   function askNoticeText(result) {
     if (result?.partial || result?.status === 'partial') return t('assist.question.stopped');
@@ -133,7 +198,6 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       event.preventDefault();
       if (send.disabled) return;
       const offered = pendingOffer; // 접기가 판을 다시 그리기 전에 보이던 제안을 잡아 둔다.
-      foldSuggest({ keyboard: inputModality === 'keyboard' });
       const revision = draftRevision;
       notice.textContent = '';
       if (activeCard) initialContent.text = activeCard.context();
@@ -324,8 +388,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       const quick = event.target.closest?.('button[data-assist-question]');
       if (quick && !quick.disabled && composer) {
         // 쉬운 추가 '무대 영상 찾아 줘'는 질문을 보내지 않고 글 칸에 초점을 준다(낱말을 적어 보내면 검색한다).
-        if (quick.dataset.assistStage) { foldSuggest({ keyboard: event.detail === 0 }); composer.input.focus(); return; }
-        foldSuggest({ keyboard: event.detail === 0 });
+        if (quick.dataset.assistStage) { composer.input.focus(); return; }
         void engine.ask(quick.dataset.assistQuestion, initialContent).then((result) => {
           if (result.status === 'ok') return;
           composer.notice.textContent = askNoticeText(result);
@@ -334,10 +397,9 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         return;
       }
       const otherStage = event.target.closest?.('button[data-find-other]');
-      if (otherStage && !otherStage.disabled) { foldSuggest({ keyboard: event.detail === 0 }); void runFindSpeech(''); return; }
+      if (otherStage && !otherStage.disabled) { void runFindSpeech(''); return; }
       const button = event.target.closest?.('button[data-feature]');
       if (button && !button.disabled) {
-        foldSuggest({ keyboard: event.detail === 0 });
         // 말로 찾기는 질문이 아니라 문장을 받는 자리 — 켜고 입력칸으로 초점을 옮긴다(작은 창이면 판으로 이어 간다).
         if (button.dataset.feature === 'find') {
           setFindMode(true);
@@ -353,14 +415,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       const quick = event.target.closest?.('button[data-quick-feature]');
       if (quick && !quick.disabled) {
         if (quick.dataset.quickFeature === 'later') { quickDismissed = true; render(); return; }
-        foldSuggest({ keyboard: event.detail === 0 });
         void engine.run(quick.dataset.quickFeature);
         return;
       }
       // #2731: 원래 부탁은 이미 대화에 있으므로 선택하면 그 문장을 다시 넣지 않고 find만 부른다.
       const findOffer = event.target.closest?.('button[data-find-offer]');
       if (findOffer && !findOffer.disabled) {
-        foldSuggest({ keyboard: event.detail === 0 });
         store.remove(findOffer.dataset.messageId);
         void runFindSpeech(findOffer.dataset.findOffer, { addUser: false });
         return;
@@ -368,7 +428,6 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       // #2688: 다음 제안 단추 — 누를 때만 부른다(자동 호출 금지).
       const nextAction = event.target.closest?.('button[data-next-action]');
       if (nextAction && !nextAction.disabled) {
-        foldSuggest({ keyboard: event.detail === 0 });
         if (nextAction.dataset.nextAction === 'find') {
           setFindMode(true);
           if (views.panel?.composer) views.panel.composer.input.focus();
@@ -383,14 +442,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       // #2912: 첫 화면 답 아래의 트리 고르기 단추 — 첫 화면의 서재(내 트리 고르기) 길을 연다.
       const pickTree = event.target.closest?.('button[data-pick-tree]');
       if (pickTree && !pickTree.disabled) {
-        foldSuggest({ keyboard: event.detail === 0 });
         getContext().openTreePicker?.();
         return;
       }
       // #2932: 첫 화면 추천 글 아래의 '순간 추가' 단추 — 순간 추가 판을 연다.
       const openAdd = event.target.closest?.('button[data-open-write]');
       if (openAdd && !openAdd.disabled) {
-        foldSuggest({ keyboard: event.detail === 0 });
         const ctx = getContext();
         if (typeof ctx.openAddPanel === 'function') ctx.openAddPanel();
         else ctx.toolHost?.$?.('write-menu')?.click?.();
@@ -413,7 +470,6 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       }
       const retryFeature = event.target.closest?.('button[data-retry-feature]');
       if (retryFeature && !retryFeature.disabled) {
-        foldSuggest({ keyboard: event.detail === 0 });
         void engine.run(retryFeature.dataset.retryFeature);
         return;
       }
@@ -502,8 +558,15 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     const box = h('div', { class: 'lt-assist-msg', 'data-role': role, 'data-kind': message.kind, 'data-state': message.state || false, 'data-id': message.id });
     if (showSpeaker && role === 'assistant') box.append(speakerNode());
     if (message.kind === 'pending') {
-      // 진행 줄: 지금 단계 한 마디와 지난 초. 받는 중에는 쌓인 글자도 함께 보여 준다(#2641).
-      box.append(h('div', { class: 'lt-assist-progress', role: 'status', text: progressText(message) }));
+      // 진행 줄: 질문은 실제 단계를 짧은 줄로 쌓아 보여 주고(생각 원문 없음), 카드형 기능은 지금 단계 한 마디와 지난 초를 쓴다.
+      if (Array.isArray(message.steps) && message.steps.length) {
+        box.append(h('div', {
+          class: 'lt-assist-progress lt-assist-steps', role: 'status',
+          'aria-label': t('assist.steps.aria')
+        }, ...stepLines(message.steps, { live: true, elapsedSec: message.elapsedSec })));
+      } else {
+        box.append(h('div', { class: 'lt-assist-progress', role: 'status', text: progressText(message) }));
+      }
       if (message.text) box.append(h('p', { text: message.text }));
       if (message.slow) box.append(h('p', { class: 'lt-assist-reason', role: 'status', text: t('assist.question.slow') }));
       box.append(h('button', { type: 'button', class: 'lt-assist-stop', text: t('assist.pending.cancel') }));
@@ -540,7 +603,9 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       box.append(list);
     } else {
       if (role === 'assistant' && message.state === 'partial') {
-        box.append(h('div', {
+        const done = doneSteps(message, { partial: true });
+        if (done) box.append(done);
+        else box.append(h('div', {
           class: 'lt-assist-progress lt-assist-progress-partial', role: 'status',
           'data-end-reason': message.endReason || message.timeoutKind || '',
           text: t('assist.progress.partial', { sec: Number(message.doneSec) || 0 })
@@ -552,7 +617,9 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
           text: t(reasonKey)
         }));
       } else if (role === 'assistant' && message.doneSec !== undefined) {
-        box.append(h('div', { class: 'lt-assist-progress lt-assist-progress-done', text: t('assist.progress.done', { sec: Number(message.doneSec) || 0 }) }));
+        const done = doneSteps(message);
+        if (done) box.append(done);
+        else box.append(h('div', { class: 'lt-assist-progress lt-assist-progress-done', text: t('assist.progress.done', { sec: Number(message.doneSec) || 0 }) }));
       }
       box.append(h('p', { text: message.text || '' }));
       // #2641: 받다 만 글에는 다시 묻기 단추를 붙인다. #2895: 끝내 실패한 요청에는 다시 하기 단추를 붙인다.
@@ -607,25 +674,12 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
 
   // #2613: 추천 칸 접기 — 키보드로 보낸 질문·추천 선택일 때만 '✦ 추천' 단추에 포커스를 옮긴다(테두리는 :focus-visible가 가른다).
   function foldSuggest({ keyboard = false } = {}) {
-    if (!suggestOpen) return;
+    if (!suggestOpen || isCompactSuggest()) return;
     suggestOpen = false;
     if (views.panel) renderView(views.panel);
     const toggle = views.panel?.composer?.suggestToggle;
     if (keyboard) toggle?.focus({ preventScroll: true });
     else if (toggle && document.activeElement === toggle) toggle.blur();
-  }
-
-  // 바깥누름 접기는 다시 그리지 않고 추천 칸만 숨긴다 — 누르는 순간의 대화 칸 다시 그리기가 카드(북마크 가져오기) 클릭을 깨뜨린다.
-  function foldSuggestDom() {
-    const view = views.panel;
-    if (!view?.composer || activeCard) return;
-    suggestOpen = false;
-    view.suggest.hidden = true;
-    if (view.suggestFolded) view.suggestFolded.hidden = false;
-    view.suggestHead?.querySelector('.lt-assist-suggest-fold')?.setAttribute('aria-expanded', 'false');
-    const toggle = view.composer.suggestToggle;
-    toggle.setAttribute('aria-expanded', 'false');
-    if (document.activeElement === toggle) toggle.blur();
   }
 
   // 판을 다시 그려도 입력 중인 값과 확인 단계는 유지하되 다음 질문으로 넘기지 않는다.
@@ -692,13 +746,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (view.composer) pendingOffer = card ? '' : (nodes[0]?.querySelector?.('button[data-quick-feature="tree_tidy"]') ? 'tree_tidy' : '');
     const busy = engine.isRunning() || mapLayout.busy();
     if (messages.length !== lastCount || busy || offer || placement) view.log.scrollTop = view.log.scrollHeight;
-    if (view.composer) {
-      view.suggest.hidden = !!card || !suggestOpen;
-      view.composer.suggestToggle.setAttribute('aria-expanded', String(!view.suggest.hidden));
-      view.composer.suggestToggle.disabled = !!card;
-      if (view.suggestFolded) view.suggestFolded.hidden = !!card || suggestOpen;
-    } else view.suggest.hidden = !!card;
-    view.suggestHead?.querySelector('.lt-assist-suggest-fold')?.setAttribute('aria-expanded', String(!view.suggest.hidden));
+    if (view.composer) syncSuggestMode();
+    else view.suggest.hidden = !!card;
     const treeEntry = typed === 'tree';
     const screenIds = typed === 'board' ? ['order', 'title', 'share'] : typed === 'book' ? ['first', 'chapter', 'moment'] : null;
     // 번역 판: 원문에 한글이 있으면 영어로, 없으면(영어 원문) 한국어로 묻는다.
@@ -804,6 +853,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     panel.toggleAttribute('data-keyboard', inset > 1);
     panel.style.setProperty('--lt-assist-vv-inset', `${inset}px`);
     panel.style.setProperty('--lt-assist-vv-height', `${Math.max(0, bottom - Math.max(rect.top, viewport.offsetTop))}px`);
+    syncSuggestMode();
   }
 
   function setToggle(open) {
@@ -945,13 +995,6 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   engine.onChange(render);
   document.addEventListener('pointerdown', (event) => {
     inputModality = 'pointer';
-    // #2613: 펼친 추천 칸 바깥(입력칸 포함)을 누르면 접는다. 단추·추천 칸 안의 누름은 접지 않는다.
-    if (!suggestOpen) return;
-    const view = views.panel;
-    if (!view?.composer || view.root.hidden) return;
-    const target = event.target;
-    if (target.closest?.('.lt-assist-suggest') || target === view.composer.suggestToggle || view.composer.suggestToggle.contains(target)) return;
-    foldSuggestDom();
   }, true);
   document.addEventListener('keydown', (event) => { if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ') inputModality = 'keyboard'; }, true);
   globalThis.matchMedia?.(PHONE)?.addEventListener?.('change', applyMode);

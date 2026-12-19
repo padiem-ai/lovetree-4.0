@@ -1,5 +1,6 @@
 // 화면에서 실행할 수 있는 것과 창구가 제안할 수 있는 것의 교집합만 쓴다.
 const detail = ['tree', 'board', 'book', 'map', 'moment'];
+const allScreens = ['home', 'explore', 'shelf', 'tree', 'board', 'book', 'map', 'moment', 'settings', 'quickadd', 'translate'];
 const writes = [
   ['edit_moment', '순간 제목이나 메모 고치기', 'moment'],
   ['move_moment', '순간을 다른 트리로 옮기기', 'moment'],
@@ -12,6 +13,9 @@ export const localTools = [
   ...writes.map(([name, description, target]) => ({
     name, description, target, screens: detail, owned: true, write: true, grade: 2
   })),
+  // #2961: 어느 화면에서든 새 트리를 만들 수 있다 — 이름과 공개 여부를 확인 카드에서 묻고 기존 회원 저장 길로 만든다.
+  { name: 'create_tree', description: '새 트리를 만듭니다. 트리 이름과 공개 여부를 확인 카드에서 묻고 만들기 단추로 저장합니다.',
+    screens: allScreens, owned: true, write: true, grade: 2 },
   { name: 'account_help', description: '탈퇴·결제·계정 보안 안내만 보기',
     screens: ['settings'], choices: { topic: ['withdraw', 'billing', 'security'] }, grade: 4 }
 ];
@@ -24,16 +28,20 @@ const intents = {
   trash_moment: [/삭제|지워|지우|버려|휴지통|\bdelete\b|\bremove\b|\btrash\b/i],
   move_moment: [/옮겨|옮기|옮길|이동|\bmove\b/i, /트리|\btree\b/i],
   edit_moment: [/제목|메모|\btitle\b|\bmemo\b|\bnote\b/i, /고쳐|고치|바꿔|바꾸|수정|\bedit\b|\bchange\b|\brename\b/i],
-  link_moments: [/관련\s*순간|잇|이어\s*줘|연결|\bconnect\b|\brelate\b/i]
+  link_moments: [/관련\s*순간|잇|이어\s*줘|연결|\bconnect\b|\brelate\b/i],
+  // #2961: '트리 만들고 싶어/새 트리' 같은 요청은 화면에 단추가 없어도 새 트리 확인 카드로 잇는다.
+  create_tree: [/새\s*트리|트리(?:를|가|도)?\s*(?:만들|생성|시작)|(?:만들|생성)[^.!?\n]{0,12}트리|\bnew\s+tree\b|\bcreate\s+(?:a\s+|new\s+)?tree\b|\bmake\s+(?:a\s+|new\s+)?tree\b|\bstart\s+(?:a\s+|new\s+)?tree\b/i]
 };
 const refusal = /하지\s*(?:마|말)|말고|않|취소|\bdon.?t\b|\bdo not\b|\bnever\b|\bcancel\b/i;
+const intentTools = [...writes.map(([name, , target]) => ({ name, target })), { name: 'create_tree', target: null }];
 export function intentCall(sent, text) {
   const words = typeof text === 'string' ? text.normalize('NFKC') : '';
   if (!words.trim() || refusal.test(words)) return null;
   const names = new Set((sent || []).map(tool => tool.name));
-  const hits = writes.filter(([name]) => names.has(name) && intents[name].every(rule => rule.test(words)));
+  const hits = intentTools.filter(({ name }) => names.has(name) && intents[name].every(rule => rule.test(words)));
   if (hits.length !== 1) return null;
-  const [name, , target] = hits[0];
+  const [{ name, target }] = hits;
+  if (!target) return { name, arguments: {} };
   return { name, arguments: { target: target === 'current_tree' ? 'current_tree' : 'selected' } };
 }
 

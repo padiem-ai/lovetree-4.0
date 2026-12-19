@@ -679,6 +679,39 @@ test('#2861 지시문: 언어·화면 안내·도구 안내는 B14 도우미와 
   assert.equal(body.response_schema, undefined, '스키마를 실으면 창구가 조각을 바로 흘리지 않는다');
 });
 
+// #2961: 새 트리 요청을 화면에 없다는 이유로 거절하지 말고 도구를 먼저 제안하라는 지시문(ko·en, 옛 지시·화면 지시 모두).
+test('#2961 지시문: 화면에 없다고 거절하지 말고 create_tree 도구를 먼저 제안한다(ko·en, 옛 길·일반 창구)', () => {
+  const tools = [{ name: 'create_tree' }];
+  for (const [payload, pattern, treePattern] of [
+    [{ screen_context: { screen: 'home' }, locale: 'ko', tools }, /화면에 보이지 않는다는 이유로.*거절하지 말고/, /create_tree 도구를 호출하세요/],
+    [{ screen_context: { screen: 'home' }, locale: 'en', tools }, /Do not refuse something you can do just because it is not visible on the current screen/, /call the create_tree tool/],
+    [{ question: '트리 만들고 싶어', locale: 'ko', tools }, /화면에 없다는 이유로.*거절하지 말고/, /create_tree 도구를 호출하세요/],
+    [{ question: 'I want to create a tree', locale: 'en', tools }, /Do not refuse something you can do just because it is not visible on the current screen/, /call the create_tree tool/]
+  ]) {
+    const text = askInstruction(payload);
+    assert.match(text, pattern, JSON.stringify(payload));
+    assert.match(text, treePattern, JSON.stringify(payload));
+  }
+  const koNoTools = askInstruction({ question: '트리 만들고 싶어', locale: 'ko' });
+  assert.match(koNoTools, /화면에 없다는 이유로 할 수 있는 일을 거절하지 말고/);
+  const enNoTools = askInstruction({ question: 'I want to create a tree', locale: 'en' });
+  assert.match(enNoTools, /Do not refuse something you can do just because it is not visible on the current screen/);
+});
+
+// #2961: 일반 창구 스트림은 도구 호출을 아는 즉시 tool_selected에 도구 이름을 실어 보낸다.
+test('#2961 일반 창구 스트림: tool_call 이벤트 시점에 tool_selected(도구 이름)를 한 번 보낸다', async () => {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({ start(controller) {
+    controller.enqueue(encoder.encode(event('start', { rank: 1 }) + event('tool_call', { name: 'create_tree', arguments: {} }) + event('complete', { status: 'ok', tool_call: { name: 'create_tree', arguments: {} } })));
+    controller.close();
+  } });
+  const events = sseEvents(await new Response(genericAskStream(stream, { tools: true, profile: true, progress: true })).text());
+  const selected = events.filter(e => e.event === 'progress' && e.data.stage === 'tool_selected');
+  assert.equal(selected.length, 1, '도구 선택 알림은 한 번');
+  assert.equal(selected[0].data.tool, 'create_tree', '도구 이름을 함께 보낸다');
+  assert.ok(events.findIndex(e => e.event === 'progress' && e.data.stage === 'tool_selected') < events.findIndex(e => e.event === 'complete'), '완료 전에 보낸다');
+});
+
 // #2895: 대화 스트리밍은 첫 글자 전 5xx·연결 실패·시간 초과만 옛 길로 한 번 되돌린다.
 test('#2895 도우미 대화: 첫 글자 전 5xx·시간 초과는 옛 길로 한 번, 4xx·옛 길 없음·첫 글자 뒤 실패는 되돌리지 않는다', async () => {
   const genericEndpoint = GENERIC_URL + '/v1/tasks/generic';

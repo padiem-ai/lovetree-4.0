@@ -6,6 +6,10 @@ import { latestMomentId } from '../domain.mjs';
 import { treeSignals } from '../tags.mjs';
 
 export function createAssistRuntime(ctx) {
+  // #2961: 도우미 확인 카드가 기존 회원 저장 길로 새 트리를 만들 때 쓰는 함수 — 셸 공유 연결 한 곳(assist-runtime)에 둔다.
+  Object.defineProperties(ctx, {
+    assistCreateTree: { value: createTreeRequest, writable: true }
+  });
   let loading = null;
   let subject = '';
   // #2502: 말로 찾기 스위치 상태 — 상태 읽기(/api/ai-assist/status)에서 확인한다. 꺼져 있으면 입구가 숨는다.
@@ -21,6 +25,25 @@ export function createAssistRuntime(ctx) {
   let activeUi = null;
   let panelHost = null;
   let panelHostClose = null;
+
+  // #2966: 새 트리는 지금 쓰는 첫 여정 길(openFirstJourney)로 들어가고, 도우미 확인 카드는 이름·공개 여부만 물어 기존 회원 저장 길로 만든다.
+  // 첫 순간이 아직 없어도 workspace 검증(순간 0개 트리)과 기존 저장 API를 그대로 쓴다 — 새 표·마이그레이션 없음.
+  async function createTreeRequest({ name, public: isPublic } = {}) {
+    const member = ctx.member;
+    const snap = member?.snapshot?.() || {};
+    if (ctx.source !== 'server' || !snap.owned || !snap.writable || typeof member?.apply !== 'function') return { ok: false, error: 'readonly' };
+    const text = typeof name === 'string' ? name.trim() : '';
+    if (!text || Array.from(text).length > 60 || /[\u0000-\u001f\u007f]/.test(text)) return { ok: false, error: 'name' };
+    try {
+      const created = member.apply('new', { subject: text, empty: true }, {});
+      if (typeof member.flushPending === 'function') await member.flushPending();
+      if (isPublic === true) {
+        const answer = await ctx.shareApi?.setTreeVisibility?.(created.treeId, 'public');
+        if (!answer?.ok) return { ok: false, error: 'visibility', treeId: created.treeId };
+      }
+      return { ok: true, treeId: created.treeId, name: text };
+    } catch (error) { return { ok: false, error: error?.message || 'failed' }; }
+  }
 
   function context() {
     const lt = window.LT41;
@@ -82,6 +105,9 @@ export function createAssistRuntime(ctx) {
         } catch { /* 무시 */ }
         try { return typeof ctx.shellQuick?.openWrite === 'function' && ctx.shellQuick.openWrite({}) !== false; } catch { return false; }
       },
+      // #2966: 도우미 '새 트리 만들기' 확인 카드 — 기존 첫 여정 판 열기 길과, 이름·공개 여부만으로 빈 트리를 만드는 길.
+      openFirstJourney: () => { try { return ctx.openFirstJourney?.() !== false; } catch { return false; } },
+      createTree: createTreeRequest,
       saveTags: ({ treeId, moments }) => ctx.shellTags.saveMoments({ treeId, moments }),
       // #2521 2단계 A: 가지 옮기기 — 보드 저장이 이미 받는 parentId 병합(boardSync)으로 부모만 바꾼다.
       moveMoments: ({ treeId, moments }) => {
