@@ -8,7 +8,7 @@ import {t} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {suggestMomentTitle} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
-import {extractDropUrl, hasDropPayload, firstImageFile, parseQuickUrl, dropRoute, previewState, previewTag, savedNoticeText, quickTreeName, quickDuplicateDate, quickTreeAfterText, quickSavedTreeText, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR, SHARE_DEMO_NOTICE, SHARE_DEMO_SUBMIT_NOTICE, SHARE_NOT_FOUND_NOTICE, INSTALL_HINT_KEY, INSTALL_HINT_TEXT, installHintWanted} from '../quick-add.mjs';
+import {extractDropUrl, hasDropPayload, firstImageFile, parseQuickUrl, dropRoute, previewState, previewTag, savedNoticeText, savedTreeCardText, notVideoText, quickTreeName, quickDuplicateDate, quickTreeAfterText, quickSavedTreeText, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR, SHARE_DEMO_NOTICE, SHARE_DEMO_SUBMIT_NOTICE, SHARE_NOT_FOUND_NOTICE, INSTALL_HINT_KEY, INSTALL_HINT_TEXT, installHintWanted} from '../quick-add.mjs';
 import {uploadsEnabled} from '../private-upload.mjs';
 // #876: 같은 영상 판정(quick-intake 한 벌)과 안내 창 날짜 표기(book-usability 한 벌) — 새 규칙을 만들지 않는다.
 import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-intake.mjs';
@@ -70,6 +70,9 @@ export function createQuickAdd(deps) {
   let quickTarget = null;
   // #788: 미리보기 체험으로 연 창에서는 값을 보여주기만 하고 저장하지 않는다.
   let demoMode = false;
+  // #2945/#2949: 담은 뒤 결과 카드 상태(어느 트리에 담았는지·제목·안내 꼬리말)와 찾아서 추가 안내 줄.
+  let savedState = null;
+  let findGuideLine = null;
 
   function snapshot() { return deps.getMember()?.snapshot() || {}; }
 
@@ -179,6 +182,7 @@ export function createQuickAdd(deps) {
     // 이미 열린 창에 끌어다 놓을 때는 손으로 고른 트리를 유지한다.
     if (fresh) quickTreeId = resolveQuickTreeId(treeChoices());
     renderTreeLine();
+    if (!url && fresh) renderPreview();
     if (url) {
       // 부팅 직후 화면 다시 그리기가 창을 닫으며 저장 확인을 묻지 않게 잠시 붙잡는다(#978 규칙 재사용).
       deps.holdPanel?.('write-panel', true);
@@ -223,10 +227,12 @@ export function createQuickAdd(deps) {
     if (!$('write-panel')?.open) return;
     const notice = $('quick-notice');
     if (!notice) return;
-    if (!notice.textContent) notice.textContent = savedNoticeText('');
+    if (savedState?.failureText) { savedState.failureText = ''; paintSavedCardStatus(); }
+    if (!notice.textContent) notice.textContent = savedState ? savedStatusText() : savedNoticeText('');
     notice.hidden = false;
     setRefineTarget($('quick-refine'), result);
     const row = $('quick-notice-row');
+    if (savedState) row?.classList?.add?.('is-saved-in-card');
     row?.scrollIntoView?.({ block: 'nearest' });
     row?.classList.add('is-lit');
   }
@@ -272,8 +278,12 @@ export function createQuickAdd(deps) {
     function tagSaveFailure(saved) {
       const text = t('quickAdd.tagFailed');
       if ($('write-panel').open) {
-        const notice = $('quick-notice');
-        if (notice) { notice.textContent = text; notice.hidden = false; }
+        $('quick-notice-row')?.classList?.remove?.('is-saved-in-card');
+        if (savedState) { savedState.failureText = text; paintSavedCardStatus(); }
+        else {
+          const notice = $('quick-notice');
+          if (notice) { notice.textContent = text; notice.hidden = false; }
+        }
       } else {
         const savedText = $('quick-saved-text');
         if (savedText) savedText.textContent = text;
@@ -335,6 +345,14 @@ export function createQuickAdd(deps) {
     if (quickTreeId === NEW_PLACE) return newTreeName() || t('quickAdd.inbox');
     return chosenTree()?.name || t('quickAdd.inbox');
   }
+  // #2945: 안내는 실제로 담긴 트리(result.treeId)의 이름을 쓴다 — 고른 트리가 없을 때만 '모아둔 순간'이다.
+  function savedTreeNameFor(result) {
+    if (result?.treeId) {
+      const tree = (deps.listTrees?.() || []).find(item => item.id === result.treeId);
+      if (tree) return displayTreeTitle(quickTreeName(tree, t('shell.tree')));
+    }
+    return selectedTreeName();
+  }
   // #2830: 기본 이름 그대로인 inbox 트리만 '모아둔 순간' 안내·단추를 쓴다. 이름을 바꾼 inbox 트리(BTS)는
   // 사용자 이름으로 안내·단추·저장 줄을 맞춘다(자세한 추가 저장 줄과 같은 이름).
   function plainInbox(tree) { return Boolean(tree?.inbox) && tree.name === t('quickAdd.inbox'); }
@@ -359,11 +377,28 @@ export function createQuickAdd(deps) {
     if (plainInbox(tree)) return t('quickAdd.placeNoteInbox');
     return t('quickAdd.placeNoteTree', { name: tree.name });
   }
-  function submitText(choices) {
+  function baseSubmitText(choices) {
     if (findPickedActive()) return t('findAdd.submit');
     if (quickTreeId === NEW_PLACE) return t('quickAdd.submitNew');
     const tree = chosenTree(choices);
     return tree && !plainInbox(tree) ? t('quickAdd.submitTree', { name: tree.name }) : t('quickAdd.submitInbox');
+  }
+  // #2949: 담기 단추 글자가 저장 상태를 말한다('담는 중…' → 끝나면 '다음 영상 담기').
+  function submitLabel(choices = treeChoices()) {
+    if (!findPickedActive()) {
+      if (savedState) return t('quickAdd.nextSubmit');
+      if (pendingSave) {
+        const status = pendingSave.status || {};
+        const failures = ['offline', 'rejected', 'conflict', 'login'];
+        if (failures.includes(status?.phase)) {
+          const retry = ['offline', 'rejected'].includes(status.phase) && status.actions?.some(action => action.name === 'retry');
+          return retry ? t('quickAdd.retrySave') : baseSubmitText(choices);
+        }
+        if (status?.phase === 'throttled') return t('header.unsavedPending');
+        return t('quickAdd.saving');
+      }
+    }
+    return baseSubmitText(choices);
   }
   function renderTreeLine() {
     const choices = treeChoices();
@@ -382,7 +417,7 @@ export function createQuickAdd(deps) {
     const box = $('quick-new-tree');
     if (box) box.hidden = quickTreeId !== NEW_PLACE;
     const submit = $('quick-submit');
-    if (submit) submit.textContent = submitText(choices);
+    if (submit) submit.textContent = submitLabel(choices);
   }
 
   // '▶ 크게 보기': 기존 크게 보기 창(LTMedia.openLightbox) 한 벌을 쓴다.
@@ -392,12 +427,94 @@ export function createQuickAdd(deps) {
   }
   // 미리보기 카드: 상태 판정은 previewState, 꼬리표는 previewTag가 정한다(순수 함수).
   // 높이는 CSS가 고정하므로 상태가 바뀌어도 아래 버튼 자리가 움직이지 않는다.
+  // #2949: 담은 결과 카드(미리보기 자리)와 그 아래 꼬리표 줄. 새 주소를 넣으면 기본 미리보기로 돌아간다.
+  function savedStatusText() {
+    if (!savedState) return '';
+    if (savedState.failureText) return savedState.failureText;
+    return savedTreeCardText(savedState.treeName) + (savedState.titleNote || '');
+  }
+  function paintSavedCardStatus() {
+    const text = savedStatusText();
+    const notice = $('quick-notice');
+    if (notice) { notice.textContent = text; notice.hidden = !text; }
+    const status = savedState?.statusEl || $('quick-preview')?.querySelector?.('.quick-saved-status');
+    if (status) status.textContent = text;
+  }
+  function clearSavedState() {
+    savedState = null;
+    $('write-panel')?.classList?.remove?.('is-saved-card');
+    $('quick-notice-row')?.classList?.remove?.('is-saved-in-card');
+    const hint = $('quick-hint');
+    if (hint) hint.textContent = t('quickAdd.dropHint');
+    if (findGuideLine) findGuideLine.hidden = false;
+  }
+  // 담은 뒤에도 미리보기 칸에는 방금 담은 영상 카드가 남는다 — 썸네일·제목·'트리에서 보기'.
+  function renderSavedCard(item, statusText) {
+    const preview = $('quick-preview');
+    if (!preview) return;
+    const parsed = parseQuickUrl(item.url, describe);
+    const isVideo = parsed.kind === 'youtube' || parsed.kind === 'tiktok' || parsed.kind === 'vimeo';
+    const shownThumb = preview.querySelector?.('.quick-preview-media img')?.getAttribute?.('src')
+      || preview.querySelector?.('.quick-preview-media img')?.src || '';
+    const thumb = parsed.thumb || shownThumb;
+    preview.dataset.state = 'saved';
+    if (isVideo) preview.dataset.video = 'yes'; else delete preview.dataset.video;
+    preview.dataset.media = thumb ? 'yes' : 'no';
+    delete preview.dataset.source;
+    const children = [];
+    if (thumb) {
+      const media = doc.createElement('div');
+      media.className = 'quick-preview-media';
+      const image = doc.createElement('img');
+      image.alt = '';
+      image.src = thumb;
+      if (image.setAttribute) image.setAttribute('referrerpolicy', 'no-referrer');
+      image.addEventListener?.('error', () => {
+        media.remove?.();
+        preview.dataset.media = 'no';
+      }, { once: true });
+      media.append(image);
+      children.push(media);
+    }
+    const meta = doc.createElement('div');
+    meta.className = 'quick-preview-meta';
+    const title = doc.createElement('p');
+    title.className = 'quick-preview-title';
+    title.textContent = item.title || '';
+    const status = doc.createElement('p');
+    status.className = 'quick-saved-status';
+    status.textContent = statusText;
+    if (savedState) savedState.statusEl = status;
+    const actions = doc.createElement('div');
+    actions.className = 'quick-saved-actions';
+    const view = doc.createElement('button');
+    view.type = 'button';
+    view.className = 'quick-preview-expand quick-saved-view';
+    view.textContent = t('quickAdd.viewTree');
+    view.addEventListener?.('click', () => viewSaved(item.result));
+    actions.append(view);
+    if (savedState) savedState.titleEl = title;
+    meta.append(title, status, actions);
+    children.push(meta);
+    preview.replaceChildren();
+    preview.append(...children);
+  }
+  // '트리에서 보기': 담은 트리로 이동한다(그 순간이 있으면 그 순간으로).
+  function viewSaved(result) {
+    if (!result?.treeId) return;
+    if ($('write-panel')?.open) deps.requestClose?.('write-panel');
+    const saved = $('quick-saved');
+    if (saved) saved.hidden = true;
+    deps.choose?.(result.treeId, result.momentId || '');
+  }
   function renderPreview() {
     const input = $('quick-url');
     const parsed = parseQuickUrl(input.value, describe);
     const token = ++previewToken;
     const preview = $('quick-preview');
     const state = previewState(parsed);
+    // #2949: 새 주소를 넣기 시작하면 담김 카드를 거두고 기본 안내·단추 글로 돌아간다.
+    clearSavedState();
     renderTreeLine();
     preview.replaceChildren();
     preview.dataset.state = state;
@@ -416,10 +533,10 @@ export function createQuickAdd(deps) {
       preview.append(empty);
       return;
     }
-    if (state === 'invalid') {
+    if (state === 'invalid' || state === 'notvideo') {
       const guide = doc.createElement('p');
       guide.className = 'quick-preview-invalid';
-      guide.textContent = QUICK_INVALID_PREVIEW;
+      guide.textContent = state === 'notvideo' ? notVideoText(parsed) : QUICK_INVALID_PREVIEW;
       preview.append(guide);
       return;
     }
@@ -643,16 +760,17 @@ export function createQuickAdd(deps) {
   }
   // #2911: 저장 뒤 제목이 도착하면 그 순간을 가리키던 임시 제목·고치기 안내도 실제 제목으로 바꾼다.
   function refreshSavedNoticeAfterTitle(pending, title) {
-    const refine = $('quick-refine');
-    if ($('write-panel')?.open && refine?.dataset?.momentId === pending.momentId && refine?.dataset?.treeId === pending.treeId) {
-      const notice = $('quick-notice');
-      if (notice) notice.textContent = savedNoticeText(title);
-      return;
+    if (savedState && savedState.result?.treeId === pending.treeId && savedState.result?.momentId === pending.momentId) {
+      savedState.savedTitle = title;
+      const titleEl = savedState.titleEl || $('quick-preview')?.querySelector?.('.quick-preview-title');
+      if (titleEl) titleEl.textContent = title;
     }
+    const refine = $('quick-refine');
+    if ($('write-panel')?.open && refine?.dataset?.momentId === pending.momentId && refine?.dataset?.treeId === pending.treeId) return;
     const savedRefine = $('quick-saved-refine');
     if (!$('write-panel')?.open && !$('quick-saved')?.hidden && savedRefine?.dataset?.momentId === pending.momentId && savedRefine?.dataset?.treeId === pending.treeId) {
       const savedText = $('quick-saved-text');
-      if (savedText) savedText.textContent = quickSavedTreeText(selectedTreeName());
+      if (savedText) savedText.textContent = quickSavedTreeText(savedTreeNameFor(savedState?.result || { treeId: pending.treeId })) + (savedState?.titleNote || '');
     }
   }
   // #2931: 제목을 끝내 받지 못했을 때만 '제목을 불러오지 못했어요' 안내를 붙인다.
@@ -663,16 +781,22 @@ export function createQuickAdd(deps) {
     if (pendingSave && pendingSave.result?.treeId === pending.treeId && pendingSave.result?.momentId === pending.momentId) pendingSave.titleNeeded = true;
     const note = ' ' + t('youtube.titleNeeded');
     const fallback = savedTitleFor({ url: pending.url }, displayGeneratedMomentTitle);
+    if (savedState && savedState.result?.treeId === pending.treeId && savedState.result?.momentId === pending.momentId) {
+      savedState.titleNote = note;
+      if ($('write-panel')?.open) paintSavedCardStatus();
+    }
     const refine = $('quick-refine');
     if ($('write-panel')?.open && refine?.dataset?.momentId === pending.momentId && refine?.dataset?.treeId === pending.treeId) {
-      const notice = $('quick-notice');
-      if (notice) notice.textContent = savedNoticeText(fallback) + note;
+      if (!savedState) {
+        const notice = $('quick-notice');
+        if (notice) { notice.textContent = savedNoticeText(fallback) + note; notice.hidden = false; }
+      }
       return;
     }
     const savedRefine = $('quick-saved-refine');
     if (!$('write-panel')?.open && !$('quick-saved')?.hidden && savedRefine?.dataset?.momentId === pending.momentId && savedRefine?.dataset?.treeId === pending.treeId) {
       const savedText = $('quick-saved-text');
-      if (savedText) savedText.textContent = quickSavedTreeText(selectedTreeName()) + note;
+      if (savedText) savedText.textContent = quickSavedTreeText(savedTreeNameFor(savedState?.result || { treeId: pending.treeId })) + note;
     }
   }
   // #2911: 저장한 뒤에도 제목을 한 번 더 받아 본다 — 미리보기 요청이 실패한 뒤에 담아도 늦게라도 제목을 채운다.
@@ -747,7 +871,8 @@ export function createQuickAdd(deps) {
     if (demoMode) { deps.notify?.(SHARE_DEMO_SUBMIT_NOTICE); return; }
     const parsed = parseQuickUrl($('quick-url').value, describe);
     if (parsed.status !== 'ok') {
-      $('quick-error').textContent = parsed.status === 'empty' ? QUICK_EMPTY_ERROR : QUICK_INVALID_ERROR;
+      $('quick-error').textContent = parsed.status === 'empty' ? QUICK_EMPTY_ERROR
+        : parsed.status === 'notvideo' ? notVideoText(parsed) : QUICK_INVALID_ERROR;
       $('quick-url').focus();
       return;
     }
@@ -795,13 +920,20 @@ export function createQuickAdd(deps) {
   function paintSaveStatus(status) {
     if (!$('write-panel').open) return;
     const retry = retryAllowed(status) && parseQuickUrl($('quick-url').value, describe).value === pendingSave?.url;
-    const key = failedSave(status) ? (retry ? 'quickAdd.saveRetryPrompt' : 'header.unsavedFailed') : 'quickAdd.savePending';
     const notice = $('quick-notice');
-    notice.textContent = t(key);
-    notice.hidden = false;
     const button = $('quick-submit');
-    button.disabled = !retry;
-    if (retry) button.textContent = t('quickAdd.retrySave');
+    if (failedSave(status)) {
+      notice.textContent = t(retry ? 'quickAdd.saveRetryPrompt' : 'header.unsavedFailed');
+      notice.hidden = false;
+      $('quick-notice-row')?.classList?.remove?.('is-saved-in-card');
+      button.disabled = !retry;
+    } else {
+      // #2949: 저장 중에는 새 줄을 끼우지 않는다 — 단추 글자('담는 중…')가 알린다.
+      notice.textContent = '';
+      notice.hidden = true;
+      button.disabled = true;
+    }
+    button.textContent = submitLabel();
   }
   function onSaveStatus(status) {
     const item = pendingSave;
@@ -822,12 +954,18 @@ export function createQuickAdd(deps) {
       else deps.notify?.(t('header.unsavedFailed'));
       return;
     }
-    if ($('write-panel').open && parseQuickUrl($('quick-url').value, describe).value === url) {
-      $('quick-url').value = '';
-      renderPreview();
-      if (doc.activeElement === $('quick-submit') || doc.activeElement === doc.body) $('quick-url').focus();
-    } else if ($('write-panel').open) renderPreview();
-    showSaved(item);
+    let nextTyped = false;
+    if ($('write-panel').open) {
+      const typed = parseQuickUrl($('quick-url').value, describe).value;
+      nextTyped = !!typed && typed !== url;
+      if (!nextTyped && typed === url) {
+        $('quick-url').value = '';
+        renderPreview();
+        if (doc.activeElement === $('quick-submit') || doc.activeElement === doc.body) $('quick-url').focus();
+      } else renderPreview();
+    }
+    // 저장을 기다리는 동안 다음 주소를 이미 넣었으면 그 미리보기·담기 단추를 담김 카드로 덮지 않는다.
+    if (!nextTyped) showSaved(item);
     const otherTreeNotice = sameVideoNotice(deps.listTrees?.() || [], result.treeId, url);
     if (otherTreeNotice) deps.notify?.(otherTreeNotice);
     deps.installPromptRefresh?.();
@@ -859,6 +997,13 @@ export function createQuickAdd(deps) {
     }
     if (parsed.status === 'ok' && parsed.kind === 'vimeo' && vimeoMeta.get(parsed.value)?.blocked) {
       deps.notify?.(t('vimeo.privateNotice'));
+      return false;
+    }
+    // #2949: 영상 주소가 아닌 유튜브 주소(피드·채널·검색·재생목록만 등)는 담지 않는다.
+    if (parsed.status === 'notvideo') {
+      const message = notVideoText(parsed);
+      if ($('write-panel')?.open) { $('quick-error').textContent = message; $('quick-url').focus?.(); }
+      else deps.notify?.(message);
       return false;
     }
     // #2931: 미리보기의 YouTube 제목 요청이 아직 떠 있으면 단추에 '제목 받는 중…'을 보이고 최대 2초 기다린다.
@@ -972,22 +1117,37 @@ export function createQuickAdd(deps) {
   }
   function showSaved({url, result, titleInput, savedTitle, titleNeeded}) {
     const parsed = parseQuickUrl(url, describe);
-    const thumb = parsed.status === 'ok' && parsed.kind === 'youtube' ? parsed.thumb : '';
+    const preview = $('quick-preview');
+    const shownThumb = preview?.querySelector?.('.quick-preview-media img')?.getAttribute?.('src')
+      || preview?.querySelector?.('.quick-preview-media img')?.src || '';
+    const thumb = (parsed.status === 'ok' && parsed.thumb) || shownThumb;
     // #791 2단계: 제목 안내 문구는 플랫폼별로 고른다(#2911: 유튜브 포함).
     const titleNeededKey = parsed.kind === 'vimeo' ? 'vimeo.titleNeeded' : parsed.kind === 'youtube' ? 'youtube.titleNeeded' : 'tiktok.titleNeeded';
     const titleNote = titleNeeded ? ' ' + t(titleNeededKey) : '';
+    const treeName = savedTreeNameFor(result);
+    const cardTitle = savedTitleFor(titleInput, displayGeneratedMomentTitle) || savedTitle || fallbackTitle(url);
+    const statusText = savedTreeCardText(treeName) + titleNote;
+    savedState = { url, result, treeName, titleInput, savedTitle: cardTitle, titleNote, parsed };
     if ($('write-panel').open) {
-      $('quick-notice').textContent = savedNoticeText(savedTitleFor(titleInput, displayGeneratedMomentTitle)) + titleNote;
-      $('quick-notice').hidden = false;
+      const notice = $('quick-notice');
+      if (notice) { notice.textContent = statusText; notice.hidden = false; }
       setRefineTarget($('quick-refine'), result);
       renderQuickTagline($('quick-tagline'), result, savedTitle);
+      $('write-panel')?.classList?.add?.('is-saved-card');
+      $('quick-notice-row')?.classList?.add?.('is-saved-in-card');
+      const hint = $('quick-hint');
+      if (hint) hint.textContent = t('quickAdd.nextHint');
+      if (findGuideLine) findGuideLine.hidden = true;
+      renderSavedCard({ url, result, title: cardTitle }, statusText);
+      const submit = $('quick-submit');
+      if (submit) { submit.disabled = true; submit.textContent = submitLabel(); }
       return;
     }
     const image = $('quick-saved-thumb');
     if (thumb) { image.src = thumb; image.hidden = false; }
     else { image.removeAttribute('src'); image.hidden = true; }
-    // #638: 담은 트리 이름을 따라 안내한다(고른 트리 우선). 이름을 못 찾으면 기존 문구('모아둔 순간에 담았어요').
-    $('quick-saved-text').textContent = quickSavedTreeText(selectedTreeName()) + titleNote;
+    // #638/#2945: 담은 트리 이름을 따라 안내한다(실제 저장된 트리 우선). 이름을 못 찾으면 '모아둔 순간'.
+    $('quick-saved-text').textContent = quickSavedTreeText(treeName) + titleNote;
     $('quick-saved').hidden = false;
     setRefineTarget($('quick-saved-refine'), result);
     renderQuickTagline($('quick-saved-tags'), result, savedTitle);
@@ -1187,6 +1347,7 @@ export function createQuickAdd(deps) {
     button.textContent = t('findAdd.guideTab');
     button.addEventListener?.('click', () => { deps.writePanel?.choose?.('find'); doc.getElementById?.('quick-search-input')?.focus?.({preventScroll: true}); });
     line.append(' ', lead, button, '.');
+    findGuideLine = line;
     const hint = $('quick-hint');
     if (hint?.after) hint.after(line);
     else doc.querySelector?.('.quick-input-row')?.after?.(line);

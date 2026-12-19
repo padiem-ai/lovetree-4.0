@@ -12,6 +12,7 @@ import {createDialogs} from "./dialogs.mjs";
 import {openDialog} from "../dialog-host.mjs";
 import {createLocation} from "./location.mjs";
 import {createCommunityFollows} from "../community-follows.mjs";
+import {shouldLoadMemberRecords} from "../member-entry.mjs";
 import {isVisitMode} from "../visit-mode.mjs";
 import {t, onLangChange} from "../i18n/index.mjs";
 import {applyDocumentTitle} from "./document-title.mjs";
@@ -22,6 +23,14 @@ export function createNavigationRuntime(ctx){
   const communityFollows=createCommunityFollows({
     accountApi:{handle:()=>ctx.accountApi.handle()},
     getViewer:()=>ctx.member?.snapshot()?.owned?ctx.member.snapshot().subject:ctx.source==='share'?ctx.visitorAccount?.subject:'',
+    // #2948: 로그인 확인이 끝나기 전에는 손님으로 단정하지 않고 팔로우 단추를 대기 상태로 둔다.
+    // 이 기기에서 계정 기록을 불러오는 길(계정 표시·내 화면·로그인 쿠키·세션 확인 중)에서만 기다린다.
+    isChecking:()=>{
+      const snap=ctx.member?.snapshot();
+      if(snap)return !snap.owned&&snap.phase==='checking';
+      if(ctx.source==='share')return false;
+      return shouldLoadMemberRecords(globalThis.location?.search||'',globalThis.document?.cookie||'',globalThis.location?.hash||'');
+    },
     requireLogin:host=>ctx.loginPrompt?.requireLogin({force:true,host})
   });
   function writeLocation(mode,boardState){return shellLocation.writeLocation(mode,boardState);}

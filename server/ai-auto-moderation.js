@@ -247,16 +247,21 @@ export function aiModerationDayRange(at) {
 }
 
 /** 일반 창구 판단기와 옛 길 판단기를 만들고, 일반 창구 5xx·연결 실패·시간 초과만 옛 길로 한 번 되돌리는 판단기를 돌려준다. */
-export function createModerationJudgeWithFallback({ judge = null, url = '', key = '', genericEnabled = false, genericUrl = '', genericKey = '', productId = '', userHashSecret = '', genericTimeoutMs, timeoutMs = AI_MODERATION_TIMEOUT_MS, fetchImpl } = {}) {
+export function createModerationJudgeWithFallback({ judge = null, url = '', key = '', genericEnabled = false, genericUrl = '', genericKey = '', productId = '', userHashSecret = '', genericTimeoutMs, timeoutMs = AI_MODERATION_TIMEOUT_MS, fetchImpl, onFailure = null } = {}) {
   const legacyJudge = createHttpModerationJudge({ url, key, timeoutMs, fetchImpl });
   if (judge) return judge;
   const genericJudge = genericEnabled
     ? createGenericModerationJudge({ url: genericUrl, key: genericKey, productId, userHashSecret, timeoutMs: genericTimeoutMs ?? timeoutMs, fetchImpl })
     : null;
   if (!genericJudge) return legacyJudge;
+  const reportFailure = (reason) => { try { onFailure?.(reason); } catch { /* 무시 */ } };
   return payload => runWithGenericFallback({
     feature: 'moderation',
-    generic: () => genericJudge(payload),
+    generic: async () => {
+      const result = await genericJudge(payload);
+      if (result?.status === 'unavailable') reportFailure(result.reason || 'unavailable');
+      return result;
+    },
     fallback: () => legacyJudge(payload),
     fallbackAvailable: Boolean(url && key),
     classify: ({ value }) => value?.status === 'unavailable'

@@ -59,7 +59,8 @@ export function toolTurn({ ctx, getContext, shot, item, shares, payload, changed
       if (!now.toolExecutionEnabled || !now.screenContextEnabled || !now.subject || now.subject !== ctx.subject ||
           now.toolHost?.member !== member || now.treeId !== ctx.treeId || now.revision !== ctx.revision ||
           now.owned !== ctx.owned || now.writable !== ctx.writable || changed()) return false;
-      if (tool.write && (!member || !now.owned || !now.writable || !Number.isSafeInteger(now.revision) || !publicAtAsk)) return false;
+    // #2961: 새 트리 만들기는 지금 트리의 공유 상태를 다시 확인할 대상이 없다 — 트리가 하나도 없는 첫 화면에서도 제안할 수 있다.
+      if (tool.write && (!member || !now.owned || !now.writable || !Number.isSafeInteger(now.revision) || (!publicAtAsk && tool.name !== 'create_tree'))) return false;
       try {
         if (activeModal() !== modal || (tool.write && modal)) return false;
         if (frameHasDraft(now.toolHost?.$?.('view')?.contentDocument)) return false;

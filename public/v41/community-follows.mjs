@@ -4,20 +4,41 @@ import {t} from './i18n/index.mjs';
 
 export const NO_FOLLOWS='아직 팔로우한 사람이 없어요.';
 
-export function createCommunityFollows({getViewer,accountApi,requireLogin}){
+export function createCommunityFollows({getViewer,accountApi,requireLogin,isChecking=()=>false}){
  const api=createCommunityApi();
  const records=new Map(),bindings=new WeakMap(),listeners=new Set();
- let viewer='',ownHandlePromise=null;
+ let viewer='',ownHandlePromise=null,pending=false;
  function emit(kind){for(const listener of listeners)listener(kind);}
+ function checkingNow(nextViewer){return !nextViewer&&!!isChecking();}
+ // #2948: 로그인 상태를 확인하는 동안(getViewer가 아직 빈 값)은 손님으로 단정하지 않는다.
+ // 확인이 끝나면(로그인/비로그인 확정) 그때 다시 읽어 단추를 정상 동작시킨다.
  function refreshViewer(){
   const next=getViewer()||'';
-  if(next===viewer)return;
-  viewer=next;ownHandlePromise=null;
+  const nextPending=checkingNow(next);
+  if(next===viewer&&nextPending===pending)return;
+  const viewerChanged=next!==viewer;
+  const wasPending=pending;
+  viewer=next;
+  pending=nextPending;
+  if(viewerChanged)ownHandlePromise=null;
+  if(pending){
+   for(const record of records.values())paint(record);
+   if(viewerChanged)emit('viewer');
+   return;
+  }
+  if(wasPending){
+   for(const record of records.values()){
+    record.following=null;record.resolved=false;record.eligible=false;record.reading=false;record.pending=false;
+   }
+   for(const record of records.values()){paint(record);read(record);}
+   if(viewerChanged)emit('viewer');
+   return;
+  }
   for(const record of records.values()){
    for(const button of record.buttons)button.hidden=true;
   }
   records.clear();
-  emit('viewer');
+  if(viewerChanged)emit('viewer');
  }
  function detach(button){
   bindings.get(button)?.record.buttons.delete(button);
@@ -25,10 +46,22 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin}){
   button.hidden=true;
   button.onclick=null;
  }
+ function setBusy(button,busy){
+  if(busy)button.setAttribute?.('aria-busy','true');
+  else button.removeAttribute?.('aria-busy');
+ }
  function paint(record){
   for(const button of record.buttons){
    if(!button.isConnected){detach(button);continue;}
    const {label,followingLabel}=bindings.get(button);
+   if(pending){
+    button.hidden=false;
+    button.disabled=true;
+    button.textContent=label;
+    setBusy(button,true);
+    continue;
+   }
+   setBusy(button,false);
    button.hidden=!record.eligible||typeof record.following!=='boolean';
    button.textContent=record.following?followingLabel:label;
    button.disabled=record.pending;
@@ -43,7 +76,7 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin}){
   return ownHandlePromise;
  }
  function read(record){
-  if(record.reading||record.resolved)return;
+  if(pending||record.reading||record.resolved)return;
   record.reading=true;
   const {handle}=record;
   const signedIn=!!viewer;
@@ -80,7 +113,7 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin}){
   record.buttons.add(button);
   bindings.set(button,{record,label,followingLabel});
   button.onclick=async()=>{
-   if(record.pending||!record.eligible||records.get(handle)!==record)return;
+   if(pending||record.pending||!record.eligible||records.get(handle)!==record)return;
    const loginHost=button.closest('.moments-owner-menu,[data-login-host]');
    if(!getViewer()){requireLogin(loginHost);return;}
    notice.textContent='';
@@ -101,7 +134,7 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin}){
    }finally{record.pending=false;paint(record);}
   };
   paint(record);
-  read(record);
+  if(!pending)read(record);
  }
  // #2130: 로그인한 사람의 공개 아이디 — 팔로우와 같은 한 번 읽기를 함께 쓴다(요청 1회). 로그아웃이면 null.
  return {bind,detach,refreshViewer,isMember:()=>!!getViewer(),onChange:listener=>listeners.add(listener),

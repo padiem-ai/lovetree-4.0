@@ -765,9 +765,14 @@ export function editMapLayout(tree, input, clock = new Date().toISOString()) {
 }
 export function createTree(input, clock = new Date().toISOString()) {
   const subject = requireText(input.subject, '좋아하는 대상', 60);
+  const openView = normalizeTreeOpenView(input.openView);
+  // #2961: 도우미가 이름만 받아 빈 트리를 먼저 만들 수 있다. 첫 순간은 기존 추가 길로 나중에 담는다(새 표·마이그레이션 없음).
+  if (input?.empty === true) {
+    return { id: newId(), subject, title: subject, openView, coverMomentId: '', coverDesign: '', inbox: false, createdAt: clock, updatedAt: clock, moments: [] };
+  }
   const moment = { ...validateMomentInput(input), id: newId(), parentId: null, relation: '', links: [], createdAt: clock };
   // #212: 자동 접미사(", 나의 순간들")는 더 붙이지 않는다. 표시 단계 규칙은 tree-name.mjs.
-  return { id: newId(), subject, title: subject, openView: normalizeTreeOpenView(input.openView), coverMomentId: '', coverDesign: '', inbox: false, createdAt: clock, updatedAt: clock, moments: [moment] };
+  return { id: newId(), subject, title: subject, openView, coverMomentId: '', coverDesign: '', inbox: false, createdAt: clock, updatedAt: clock, moments: [moment] };
 }
 // #2501: 소개글 세 자리 — 트리 소개(300자)·책 첫 장 글(600자)·공유 한 줄(80자). 트리 문서의 선택 칸이라 없으면 키 자체를 두지 않는다(옛 트리 모양 그대로, migration 없음).
 // 글자 수는 코드 포인트로 센다(AI 창구와 같은 셈법). 공유 한 줄은 줄바꿈 없이 한 줄이다.

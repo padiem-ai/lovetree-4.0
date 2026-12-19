@@ -412,7 +412,8 @@ export function createPanels(deps) {
     return addTrees().find(tree => tree.id === addTreeId) || current;
   }
   // #2830: 쉬운 추가와 같은 이름 규칙(기본 이름 '모아둔 순간'만 번역, 사용자가 바꾼 이름은 그대로).
-  function addTreeName(tree) { return displayTreeTitle(quickTreeName(tree, t('shell.tree'))); }
+  // #2945/#2883: 트리를 고르지 않았을 때만 분류 이름 '모아둔 순간'을 쓴다.
+  function addTreeName(tree) { return tree ? displayTreeTitle(quickTreeName(tree, t('shell.tree'))) : t('quickAdd.inbox'); }
   function defaultAddTreeId() {
     const current = window.LT41?.tree?.id || '';
     if (parentChoice) return current;

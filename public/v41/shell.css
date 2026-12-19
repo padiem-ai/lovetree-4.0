@@ -591,7 +591,19 @@ html[data-lt-theme=garden] #write-panel .quick-place>legend,html[data-lt-theme=g
 .quick-preview-channel:empty{display:none}
 .quick-preview-expand{justify-self:start;min-height:44px;margin-top:2px;padding:0 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-gold);font-size:13px;white-space:nowrap}
 .quick-preview-expand:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
-@media(max-width:420px){.quick-preview[data-video=yes]{grid-template-columns:120px minmax(0,1fr)}.quick-preview[data-video=yes] .quick-preview-media{width:120px}}
+/* #2949: 담은 뒤 결과 카드는 미리보기 자리 그대로 — 썸네일·제목·'✓ 트리 이름에 담았어요'·'트리에서 보기'. */
+.quick-preview[data-state=saved] .quick-preview-meta{display:grid;gap:2px;min-width:0;margin:0;padding:8px 12px;align-content:center}
+.quick-preview[data-state=saved][data-video=yes]{height:auto;aspect-ratio:auto}
+.quick-preview[data-state=saved][data-video=yes] .quick-preview-meta{padding:0}
+.quick-saved-status{margin:0;font-size:13px;line-height:1.5;font-weight:600;color:var(--lt-gold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quick-saved-actions{display:flex;margin-top:2px}
+.quick-saved-view{justify-self:start}
+/* #2949: 담김 카드가 미리보기 자리에 있으므로 같은 내용을 알리는 안내 줄은 숨겨 트리 칩과 단추 사이에 줄을 끼우지 않는다. */
+#quick-form .quick-notice-row.is-saved-in-card{display:none}
+/* #2949: 담은 뒤에는 아래 고정 줄의 작은 입구 줄을 접어(넓은 화면) 태그 줄이 생겨도 창 높이가 거의 그대로다. */
+@media(min-width:781px){#write-panel.is-saved-card .quick-bottom-links{display:none}
+  /* 접힌 입구 줄 높이만큼 아래 여백을 늘려 저장 전후 창 높이를 거의 같게 둔다. */
+  #write-panel.is-saved-card .quick-bottom{padding-bottom:20px}}
 /* 쉬운 추가 탭은 창이 내용 높이만큼만 차지한다(창 아래 빈 칸 줄이기). 창의 위쪽 자리는 지금(고정 높이 창을 세로 가운데에 둔 자리)과 같아
    입력 칸이 움직이지 않고, 주소를 넣어 미리보기가 뜨면 창이 아래로 자란다. 자랄 때는 화면 아래 12px까지 내려가
    1280×800에서도 담을 곳 칩 아래 설명 줄이 아래 고정 줄에 가리지 않는다. 자세한 추가 탭과 휴대폰은 지금 그대로다. */

@@ -172,7 +172,11 @@ export function createMemberRuntime(ctx){
     else delete root.dataset.ltLoadFailed;
     // #1918 14번: 계정 확인이 끝났는지·끝나지 못했는지를 표식과 신호로 남긴다 — 순간 담기 안내가 이 표식을 기다린다.
     paintMemberStatusMarks(root,status,globalThis);}}
-   (0,ctx.$)('write-menu').textContent=status.phase==='throttled'?said('header.unsavedPending','저장 대기'):status.dirty?said('header.unsavedShort','저장 안 됨') :said('shell.writeAdd','＋ 순간 추가');
+   // #2949: 저장 중에는 '저장 중', 실패했을 때만 '저장 안 됨'이다.
+   (0,ctx.$)('write-menu').textContent=status.phase==='throttled'?said('header.unsavedPending','저장 대기')
+    :status.phase==='syncing'?said('header.savingShort','저장 중')
+    :status.dirty&&['offline','rejected','conflict','login'].includes(status.phase)?said('header.unsavedShort','저장 안 됨')
+    :said('shell.writeAdd','＋ 순간 추가');
    // #1487: 로그인 확인을 기다리던 안쪽 화면은 확인이 끝난 이 순간에 빈 상태를 그린다(손님·읽기 실패).
    ctx.settleAuthWait?.();
    // #1109: 내 화면을 먼저 고른 경우 빈 판 안내를 회원 상태 알림이 덮지 않는다.

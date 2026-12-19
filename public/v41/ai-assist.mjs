@@ -171,7 +171,8 @@ export function sanitizeNextAction(raw) {
 }
 
 // #2709: B14가 실제로 도달한 단계만 판의 진행 줄에 넘긴다. 모르는 단계·깨진 알림은 버린다.
-const PROGRESS_STAGES = new Set(['accepted', 'model_started', 'rank_fallback', 'tool_selected']);
+// #2961: 일반 창구 중간 이벤트의 도구 이름(tool)도 함께 넘겨 '<도구> 확인 중' 줄에 쓴다.
+const PROGRESS_STAGES = new Set(['accepted', 'model_started', 'rank_fallback', 'tool_selected', 'writing']);
 const END_REASON_RE = /^[a-z0-9_-]{1,64}$/i;
 function cleanReason(value) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -292,7 +293,8 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
           const stage = json?.stage;
           if (PROGRESS_STAGES.has(stage) && stage !== lastProgress) {
             lastProgress = stage;
-            onProgress?.(stage);
+            const tool = typeof json?.tool === 'string' ? json.tool : (typeof json?.tool_name === 'string' ? json.tool_name : (typeof json?.name === 'string' ? json.name : ''));
+            onProgress?.(stage, tool ? { tool } : {});
           }
         } catch { /* 깨진 알림은 무시 */ }
         return;

@@ -196,7 +196,7 @@ test('#2501 트리 정리: 요청은 tree_id만 · 기다리는 동안 그만두
     await save.click();
     assert.match(await logText(page), /1개 순간에 태그를 저장했어요/);
     await page.waitForFunction(() => true);
-    await page.waitForFunction(() => document.querySelector('#write-menu')?.textContent !== '저장 안 됨', null, { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction(() => !/저장 중|저장 안 됨|저장 대기/.test(document.querySelector('#write-menu')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
     const tree = savedTree(record);
     const byId = Object.fromEntries(tree.moments.map((m) => [m.id, m.keywords || []]));
     assert.deepEqual([byId.m4, byId.m5, byId.m6], [[], ['노래:에이'], []], l + ' 체크한 태그 하나만 저장 ' + JSON.stringify([byId.m4, byId.m5, byId.m6]));
@@ -221,7 +221,7 @@ test('#2501 트리 정리: 요청은 tree_id만 · 기다리는 동안 그만두
 test('#2501 소개글: 세 종류 카드·체크한 글만 저장(고친 글로)·길이 상한·저장된 글이 있으면 기본 체크 해제·세 종류 모두 다시 불러와도 남음·공유 창 한 줄에 채워짐', { skip: SKIP, timeout: 300000 }, async (t) => {
   await each(t, async ({ page, record, context }, combo) => {
     const l = label(combo);
-    const saved = () => page.waitForFunction(() => document.querySelector('#write-menu')?.textContent !== '저장 안 됨', null, { timeout: 8000 }).catch(() => {});
+    const saved = () => page.waitForFunction(() => !/저장 중|저장 안 됨|저장 대기/.test(document.querySelector('#write-menu')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
     await openPanel(page);
     await page.locator('button[data-feature="intro"]').click();
     await page.locator('.lt-a2ui-textfield').first().waitFor();
@@ -342,7 +342,7 @@ test('#2501 공유 한 줄: 쓰기 가능한 내 트리에서만 보이고, 고�
         await page.locator('#share-line').fill('새로 쓴 한 줄');
         await page.locator('#share-line-copy').click();
         assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), '새로 쓴 한 줄\n' + url, l + ' 한 줄과 함께 복사');
-        await page.waitForFunction(() => document.querySelector('#write-menu')?.textContent !== '저장 안 됨', null, { timeout: 8000 }).catch(() => {});
+        await page.waitForFunction(() => !/저장 중|저장 안 됨|저장 대기/.test(document.querySelector('#write-menu')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
         assert.equal(savedTree(record).shareLine, '새로 쓴 한 줄', l + ' 복사하면서 고친 한 줄도 저장된다');
         await page.locator('#share-line').fill('');
         await page.locator('#share-line-copy').click();
@@ -590,7 +590,7 @@ test('#2501 질문 입력: 배치·자판·IME·줄바꿈·전송·실패 뒤 �
       assert.equal(await input.inputValue(), question);
       assert.equal(record.assistCalls.length, 0);
       await input.press('Enter');
-      await page.getByText(/답을 준비하는 중 · \d+초/).waitFor();
+      await page.getByText(/화면을 살펴보는 중 · \d+초/).waitFor();
       assert.equal(await send.isDisabled(), true);
       reply({ http: { status: 502 } });
       await page.waitForFunction((sendText) => { const b = document.querySelector('.lt-assist-send'); return b && !b.disabled && b.textContent === sendText; }, '↑');
@@ -714,11 +714,11 @@ test('#2641 도우미 판: delta가 차례로 보이고 중간 오류 때 받은
       await page.getByLabel(ko['assist.question.label']).fill('받는 대로 보여 주세요');
       await page.locator('.lt-assist-send').click();
       await page.waitForFunction(() => window.__askCount === 1 && !!window.__askCtl);
-      await page.locator('.lt-assist-log').getByText(/답을 준비하는 중 · \d+초/).waitFor();
+      await page.locator('.lt-assist-log').getByText(/화면을 살펴보는 중 · \d+초/).waitFor();
       assert.equal(await page.locator('.lt-assist-speaker').count(), 2, '인사 묶음과 답 묶음 첫 줄에만 AI 이름이 붙는다');
       assert.deepEqual((await page.locator('.lt-assist-speaker').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ').trim()), ['✦ 러브트리 AI', '✦ 러브트리 AI']);
       await pushDelta('첫 ');
-      await page.locator('.lt-assist-log').getByText(/답을 쓰는 중 · \d+초/).waitFor();
+      await page.locator('.lt-assist-log').getByText(/답 쓰는 중 · \d+초/).waitFor();
       assert.equal(await page.locator('.lt-assist-stop').innerText(), ko['assist.pending.cancel'], '진행 중에도 그만두기는 그대로다');
       await page.locator('.lt-assist-log').getByText('첫 ', { exact: false }).waitFor();
       await pushDelta('둘째 ');
@@ -1055,15 +1055,15 @@ test('#2709 진행 알림·부분 답: 단계 줄과 partial·end_reason·다시
       await page.locator('.lt-assist-send').click();
       await page.waitForFunction(() => window.__asks.length === 1);
       await pushProgress('accepted');
-      await page.locator('.lt-assist-log').getByText(/질문을 받았어요 · \d+초/).waitFor();
+      await page.locator('.lt-assist-log').getByText(/화면을 살펴보는 중 · \d+초/).waitFor();
       await pushProgress('model_started');
-      await page.locator('.lt-assist-log').getByText(new RegExp(ko['assist.progress.modelStarted'].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' · \\d+초')).waitFor();
+      await page.locator('.lt-assist-log').getByText(/할 수 있는 일 고르는 중 · \d+초/).waitFor();
       await pushProgress('rank_fallback');
-      await page.locator('.lt-assist-log').getByText(new RegExp(ko['assist.progress.rankFallback'] + ' · \\d+초')).waitFor();
+      await page.locator('.lt-assist-log').getByText(new RegExp(ko['assist.steps.retry'] + ' · \\d+초')).waitFor();
       await pushProgress('tool_selected');
-      await page.locator('.lt-assist-log').getByText(new RegExp(ko['assist.progress.toolSelected'] + ' · \\d+초')).waitFor();
+      await page.locator('.lt-assist-log').getByText(/도구 확인 중 · \d+초/).waitFor();
       await pushDelta('받은 데까지예요.');
-      await page.locator('.lt-assist-log').getByText(/답을 쓰는 중 · \d+초/).waitFor();
+      await page.locator('.lt-assist-log').getByText(/답 쓰는 중 · \d+초/).waitFor();
       await pushComplete({ status: 'partial', end_reason: 'timeout', timeout_kind: 'first_content' });
       const partial = page.locator('.lt-assist-progress-partial');
       await partial.waitFor();
