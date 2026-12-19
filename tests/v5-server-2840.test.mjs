@@ -236,7 +236,9 @@ test('#2840 반응 연결: 댓글 쓰기·지우기, 마음 켜고 끄기, 팔�
   // 5 에서 댓글 쓰기·마음 켜기 → 응답과 저장된 값이 4.1 규칙 그대로다.
   const posted = await a.call('comment', { treeKey: key, momentKey: 'aaaaaaaaaaa', text: '첫 댓글' });
   assert.match(posted.id, /^v/);
-  assert.deepEqual(await a.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' }), [{ id: posted.id, who: 'tester_a', text: '첫 댓글', mine: true }]);
+  const firstRows = await a.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' });
+  assert.deepEqual(firstRows.map((r) => ({ id: r.id, who: r.who, text: r.text, mine: r.mine })), [{ id: posted.id, who: 'tester_a', text: '첫 댓글', mine: true }]);
+  assert.deepEqual([firstRows[0].authorHandle, firstRows[0].aiTester, firstRows[0].isOwner, firstRows[0].shareId], ['tester_a', false, true, shareA], '#2953 댓글 머리줄 값');
   assert.deepEqual(await a.call('like', { treeKey: key, momentKey: 'aaaaaaaaaaa', on: true }), { likes: 1 });
   let tree = await a.call('tree', { treeKey: key });
   assert.deepEqual([tree.moments[0].comments, tree.moments[0].likes, tree.moments[0].liked], [1, 1, true]);

@@ -9,7 +9,7 @@ root.adoptedStyleSheets=[look,land,motion,await sheet('/v5/limone/door.css')];
 root.innerHTML=`<div class="land">
 <header id="mast"><a href="/v5/" class="logo"><img src="/v5/limone/assets/mark.svg" width="32" height="32" alt="">LoveTree</a>
  <nav><button data-go="trees">둘러보기</button><button data-go="friends">만들기</button>
- <a class="old" href="/v41/">예전 화면으로</a><button class="circle" id="mode"></button><button class="circle" id="bell" aria-label="알림" hidden></button><button class="pill small" id="account"></button></nav></header>
+ <a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a><button class="circle" id="mode"></button><button class="circle" id="bell" aria-label="알림" hidden></button><button class="pill small" id="account"></button></nav></header>
 <aside id="progress" aria-label="장면 이동"></aside>
 <main>
  <section id="hello" class="dark"><div class="sky"></div>
@@ -158,6 +158,7 @@ function filter(id='전체'){
  $('#choices').innerHTML=[...catalog.values()].filter(g=>id==='전체'||kind(g.id)===id).map(g=>'<button class="choice" style="--c:'+g.color+'" data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+esc(g.title)+'</b><small>'+esc(g.desc)+'</small></button>').join('');
  $$('#choices button').forEach(b=>b.onclick=()=>Arcade.open(b.dataset.game))
 }
+root.querySelector('[data-to41]').onclick=e=>{e.preventDefault();location.assign(LT.to41())};
 $$('[data-add-moment]').forEach(b=>b.onclick=()=>Composer.open());
 $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 
