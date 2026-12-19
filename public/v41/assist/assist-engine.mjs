@@ -6,6 +6,7 @@ import { A2UI_VERSION } from './a2ui-model.mjs';
 import { ASSIST_WAIT_MS, BLURB_FIELD, BLURB_ORDER, screenOf } from './assist-features.mjs';
 import { streamAiAssist } from '../ai-assist.mjs';
 import { TREE_BLURB_LIMITS } from '../domain.mjs';
+import { isHomeRecommendationQuestion, recommendationTextForContext } from './recommendation.mjs';
 
 const ASSIST_ASK_SLOW_MS = 10_000; // #2641: 첫 답이 늦으면 보류 문구에 오래 걸린다는 안내를 더한다.
 const ASSIST_CARD_SLOW_SEC = 5; // #2936: 카드형 기능(분류 점검·트리 정리 등)이 5초를 넘으면 '트리를 살펴보는 중…'으로 바꾼다.
@@ -192,15 +193,24 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     }
     store.remove(pending.id);
     const answered = !!outcome.text?.trim();
+    // #2932: 첫 화면 추천 질문은 도구 카드만 띄우지 않고, 먼저 글로 추천을 남긴 뒤 화면이 '순간 추가' 단추를 붙인다.
+    // 모델이 도구만 고르고 글을 비우면 문맥의 가수·태그·최근 근거로 화면이 짧은 추천 글을 채운다.
+    const recommendationAsk = isHomeRecommendationQuestion(ctx, question);
+    const recommendationToolOnly = recommendationAsk && outcome.status === 'ok' && !answered && !!outcome.toolCall;
+    const recommendationReply = recommendationAsk && outcome.status === 'ok' && (answered || recommendationToolOnly);
+    const fallbackText = recommendationReply && !answered ? recommendationTextForContext(current) : '';
     // #2862: 글 없이 도구 호출만 온 완료도 확인 카드로 이어 간다(예전에는 '답을 받을 수 없어요'로 끝났다).
-    const toolOnly = !answered && outcome.status === 'ok' && !!outcome.toolCall;
-    if (!answered && !toolOnly) {
+    const toolOnly = !answered && outcome.status === 'ok' && !!outcome.toolCall && !recommendationReply;
+    if (!answered && !toolOnly && !recommendationReply) {
       emit();
       return { status: 'unavailable', partial: !!streamedText.trim() };
     }
     store.add({ role: 'user', kind: 'text', text: question, featureId: 'ask' });
-    const reply = store.add({ role: 'assistant', kind: 'text', text: answered ? outcome.text : t('assist.tool.offer'), featureId: 'ask', doneSec });
-    if (toolOnly) {
+    const replyText = answered ? outcome.text : recommendationReply ? fallbackText : t('assist.tool.offer');
+    const reply = store.add({ role: 'assistant', kind: 'text', text: replyText, featureId: 'ask', doneSec, ...(recommendationReply ? { recommendation: true } : {}) });
+    if (recommendationReply) {
+      // 추천 질문에는 옛 도구 확인 카드 대신 화면이 '순간 추가' 단추를 직접 붙인다.
+    } else if (toolOnly) {
       if (!propose(turn, outcome, stamp, reply.id, true)) store.update(reply.id, { text: t('assist.tool.stale') });
     } else if (outcome.status === 'ok' && !outcome.toolCall && !outcome.invalidTool) {
       // #2862: 답이 단추·도구를 말했는데 호출이 없으면 질문이 가리키는 쓰기 도구 하나를 확인 카드로 띄운다.
@@ -223,7 +233,7 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     } else if (outcome.status === 'ok') propose(turn, outcome, stamp, reply.id);
     // #2688: 다음 제안은 단추로만 보인다. 자동으로 기능을 부르지 않는다(누를 때만 엔진이 시작한다).
     if (outcome.nextAction) store.add({ role: 'assistant', kind: 'next-action', nextAction: outcome.nextAction });
-    turn.remember(outcome);
+    turn.remember(recommendationReply && !answered ? { ...outcome, text: replyText } : outcome);
     // 카드의 컴포넌트·동작은 기존 소개글 기능이 만든다. 응답이 임의 동작이나 저장 대상을 지정할 수 없다.
     if (outcome.card?.kind === 'intro' && current.owned && current.writable && current.treeId && current.treeId === ctx.treeId && (!item || (item.type === 'tree' && item.id === current.treeId))) {
       const raw = Array.isArray(outcome.card.proposals) ? outcome.card.proposals : [];

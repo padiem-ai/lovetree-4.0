@@ -387,6 +387,15 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
         getContext().openTreePicker?.();
         return;
       }
+      // #2932: 첫 화면 추천 글 아래의 '순간 추가' 단추 — 순간 추가 판을 연다.
+      const openAdd = event.target.closest?.('button[data-open-write]');
+      if (openAdd && !openAdd.disabled) {
+        foldSuggest({ keyboard: event.detail === 0 });
+        const ctx = getContext();
+        if (typeof ctx.openAddPanel === 'function') ctx.openAddPanel();
+        else ctx.toolHost?.$?.('write-menu')?.click?.();
+        return;
+      }
       const retry = event.target.closest?.('button[data-retry-question]');
       if (retry && !retry.disabled) {
         // #2641: 받다 만 글의 다시 묻기는 같은 질문을 그대로 다시 보낸다.
@@ -550,6 +559,11 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
       if (message.retryQuestion) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-question': message.retryQuestion, text: t(message.retryLabel || 'assist.question.retry') }));
       if (message.retryFeature) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-retry-feature': message.retryFeature, text: t(message.retryLabel || 'assist.error.retry') }));
       if (message.findRetryQuery !== undefined) box.append(h('button', { type: 'button', class: 'lt-assist-stop', 'data-find-retry': message.findRetryQuery, text: t('assist.find.retry'), disabled: findBusy || engine.isRunning() }));
+      // #2932: 첫 화면 추천 답에는 글 아래에 '순간 추가' 단추를 먼저 붙인다.
+      if (role === 'assistant' && !superseded && message.kind === 'text' && !message.state && message.recommendation && isHomeScreen(getContext().current)) {
+        box.append(h('div', { class: 'lt-assist-quick-row' },
+          h('button', { type: 'button', class: 'lt-assist-suggest-btn', 'data-open-write': '', text: t('assist.openWrite'), disabled: engine.isRunning() || findBusy || mapLayout.busy() })));
+      }
       // #2912: 첫 화면 답에는 트리 고르기 단추를 함께 보인다(첫 화면 한계 안내 뒤 더 자세히 보려면 트리를 연다).
       if (role === 'assistant' && !superseded && message.kind === 'text' && !message.state && isHomeScreen(getContext().current)) {
         box.append(h('div', { class: 'lt-assist-quick-row' },

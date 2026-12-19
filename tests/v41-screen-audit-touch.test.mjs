@@ -221,3 +221,114 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
     }
   } finally { await browser.close(); await new Promise(r=>server.close(r)); }
 });
+
+// #2941: 트리 화면·서재 390·1280에서 보이는 단추의 실제 누름 칸(의사 요소 확장 포함)이 44×44px 이상인지 잰다.
+// 운영에서 작던 순간 노드(원래 36×34), 넓은 화면 축소 단추, 둘러보기 표시·책 제목 단추를 같은 자료 모양으로 확인한다.
+test('#2941 트리 화면·서재 390·1280: 단추 누르는 칸 44px 이상, 겹침 0, 가로 넘침 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const T = '2026-11-20T00:00:00.000Z';
+  const makeTree = (id, title, count) => {
+    let tree = createTree({ subject: title, title, note: '화면 시험', emotion: '설렘', date: '2026-11-01', url: '' }, T);
+    for (let i = 1; i < count; i++) tree = addMoment(tree, { subject: title, title: title + ' 순간 ' + (i + 1), note: '', emotion: '설렘', date: '2026-11-' + String((i % 28) + 1).padStart(2, '0'), url: '' }, tree.moments[i - 1].id, T);
+    tree.id = id;
+    tree.moments = tree.moments.map((m) => ({ ...m, createdAt: T, links: m.links || [] }));
+    return tree;
+  };
+  const trees = [
+    makeTree('d0000000-0000-4000-8000-000000000001', '모아둔 순간', 11),
+    makeTree('d0000000-0000-4000-8000-000000000002', '화면 시험 트리', 8),
+    makeTree('d0000000-0000-4000-8000-000000000003', '썸네일 점검', 5)
+  ];
+  const state = { version: 1, trees, prefs: { displayName: '시험계정', shelfView: 'carousel' } };
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+  const measureHits = () => {
+    const doc = document;
+    const round = (n) => Math.round(n * 100) / 100;
+    const shown = (el) => {
+      const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+      if (r.width < 0.5 || r.height < 0.5 || r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) return false;
+      if (el.closest('[hidden],[inert]')) return false;
+      const dlg = doc.querySelector('dialog[open]');
+      return !(dlg && !dlg.contains(el));
+    };
+    const own = (el, x, y) => { const t = doc.elementFromPoint(x, y); return !!t && (t === el || el.contains(t)); };
+    const items = [...doc.querySelectorAll('button, a[href], select, [role="button"], [role="radio"], input[type="button"], input[type="submit"], input[type="checkbox"], input[type="radio"]')].filter(shown);
+    const rows = [];
+    for (const el of items) {
+      const r = el.getBoundingClientRect();
+      const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+      if (!own(el, cx, cy)) continue;
+      let left = cx, right = cx, top = cy, bottom = cy;
+      for (let d = 0.25; d <= 60; d += 0.25) { if (own(el, cx - d, cy)) left = cx - d; else break; }
+      for (let d = 0.25; d <= 60; d += 0.25) { if (own(el, cx + d, cy)) right = cx + d; else break; }
+      for (let d = 0.25; d <= 60; d += 0.25) { if (own(el, cx, cy - d)) top = cy - d; else break; }
+      for (let d = 0.25; d <= 60; d += 0.25) { if (own(el, cx, cy + d)) bottom = cy + d; else break; }
+      rows.push({
+        id: el.id || el.dataset.shelfView || el.dataset.filter || [...el.classList].slice(0, 2).join('.') || el.tagName.toLowerCase(),
+        label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30),
+        visual: [round(r.width), round(r.height)],
+        hit: [round(right - left + 0.25), round(bottom - top + 0.25)],
+        rect: [left, top, right + 0.25, bottom + 0.25]
+      });
+    }
+    const short = rows.filter((r) => r.hit[0] < 43.75 || r.hit[1] < 43.75);
+    const overlaps = [];
+    for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+      const a = rows[i].rect, b = rows[j].rect;
+      const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+      if (w > 0.6 && h > 0.6) overlaps.push(rows[i].id + '×' + rows[j].id + ' ' + round(w * h));
+    }
+    return { count: rows.length, short, overlaps, overflowX: doc.documentElement.scrollWidth - doc.documentElement.clientWidth };
+  };
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const failures = [];
+  try {
+    for (const [width, height] of [[390, 844], [1280, 900]]) {
+      for (const screen of ['tree', 'shelf']) {
+        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+        try {
+          await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} });
+          await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+          await ctx.route('**://img.youtube.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+          await ctx.route('**://www.youtube.com/**', (r) => r.abort());
+          await ctx.route('**/api/**', (r) => {
+            const u = new URL(r.request().url());
+            const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+            if (u.pathname === '/api/account') return json(200, { ok: true, subject: 'fixture-subject', email: 'fixture@example.test' });
+            if (u.pathname === '/api/workspace') return json(200, { revision: 1, state, subject: 'fixture-subject', writeSubjectBound: true, savedAt: T });
+            if (/^\/api\/trees\/[^/]+\/discover$/.test(u.pathname)) return json(200, { ok: true, treeId: u.pathname.split('/')[3], discover: true });
+            if (/^\/api\/trees\/[^/]+\/visibility$/.test(u.pathname)) return json(200, { ok: true, treeId: u.pathname.split('/')[3], visibility: 'public', discover: true });
+            if (u.pathname === '/api/shares') return json(200, { ok: true, shares: [{ id: 'share-1', treeId: trees[0].id, status: 'active' }], items: [{ id: 'share-1', treeId: trees[0].id, status: 'active' }], nextCursor: null });
+            if (u.pathname === '/api/community/stats') return json(200, { trees: 3, moments: 24 });
+            return json(200, { ok: true, items: [], shares: [] });
+          });
+          const page = await ctx.newPage();
+          const errors = [];
+          page.on('pageerror', (e) => errors.push(e.message));
+          await page.goto(base + '/v41/?account=1#my/' + screen, { waitUntil: 'load' });
+          await page.waitForFunction(() => window.LT41?.trees?.length === 3, null, { timeout: 25000 });
+          const stem = screen === 'tree' ? 'track61-tree' : 'track32-bookshelf';
+          await page.waitForFunction((s) => {
+            const v = [...document.querySelectorAll('#view,#view-next')].find((e) => !e.hidden && e.getClientRects().length);
+            return v?.contentWindow?.location?.pathname?.includes(s) && v.contentDocument?.querySelector('.lt-screen-toolbar');
+          }, stem, { timeout: 25000 });
+          await page.waitForTimeout(1200);
+          const handle = await page.evaluateHandle(() => [...document.querySelectorAll('#view,#view-next')].find((e) => !e.hidden && e.getClientRects().length));
+          const frame = await handle.asElement().contentFrame();
+          await frame.evaluate(async () => { await document.fonts.ready; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); });
+          const m = await frame.evaluate(measureHits);
+          const label = screen + ' ' + width;
+          if (m.count < 5) failures.push(label + ': 누를 수 있는 단추가 너무 적다(' + m.count + ')');
+          if (m.short.length) failures.push(label + ': 44px 미만 ' + JSON.stringify(m.short));
+          if (m.overlaps.length) failures.push(label + ': 누름 칸 겹침 ' + JSON.stringify(m.overlaps));
+          if (m.overflowX > 0) failures.push(label + ': 가로 넘침 ' + m.overflowX);
+          if (errors.length) failures.push(label + ': 화면 오류 ' + errors.join(' | '));
+        } finally { await ctx.close(); }
+      }
+    }
+  } finally { await browser.close(); await new Promise((r) => server.close(r)); }
+  assert.deepEqual(failures, []);
+});

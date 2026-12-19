@@ -65,8 +65,11 @@ body{background:var(--lt-stage);color:var(--lt-pearl);font-family:var(--lt-ui);o
 /* 카드: 첫 화면 금테 카드처럼 바깥 테 + 안쪽 테 두 줄 */
 .ts-cards{position:absolute;left:0;top:0}
 .ts-card,.ts-chip{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h);margin:0;padding:0;font-family:var(--lt-ui);cursor:pointer;user-select:none;-webkit-user-select:none}
-.ts-card{display:flex;flex-direction:column;overflow:hidden;contain:strict;text-align:left;border:1px solid var(--ts-card-line);border-radius:var(--lt-r-card);
+.ts-card{display:flex;flex-direction:column;overflow:visible;contain:layout style;text-align:left;border:1px solid var(--ts-card-line);border-radius:var(--lt-r-card);
   background:var(--ts-card-bg);color:var(--ts-card-ink);box-shadow:var(--ts-card-shadow)}
+.ts-card:not(.is-root) .ts-thumb{border-radius:calc(var(--lt-r-card) - 1px) calc(var(--lt-r-card) - 1px) 0 0}
+/* #2941: 카드 보이는 크기는 그대로 두고 누름 칸만 44px 화면 크기까지 넓힌다(겹치지 않는 만큼만 tree.js가 --ts-hit-*를 계산). */
+.ts-card::before,.ts-chip::before{content:'';position:absolute;left:calc(-1px - var(--ts-hit-x,0px));right:calc(-1px - var(--ts-hit-x,0px));top:calc(-1px - var(--ts-hit-y,0px));bottom:calc(-1px - var(--ts-hit-y,0px));pointer-events:auto}
 .ts-card::after{content:'';position:absolute;inset:2px;border:1px solid var(--ts-card-line);border-radius:calc(var(--lt-r-card) - 2px);pointer-events:none;opacity:.7}
 .ts-card:hover{border-color:var(--lt-gold);box-shadow:0 0 0 2px var(--lt-gold-line),var(--ts-card-shadow);filter:brightness(1.06)}
 .ts-thumb{position:relative;display:block;flex:0 0 var(--thumb);height:var(--thumb);background:var(--lt-stage-2);overflow:hidden}

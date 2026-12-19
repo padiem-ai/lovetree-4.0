@@ -975,6 +975,10 @@ export default {
   'map.move.cancelled': '옮기기를 그만뒀어요.',
   'map.move.timeHint': '시간 순 보기는 날짜대로 늘어놓은 줄이라 자리를 옮길 수 없어요. 이어진 길이나 묶음 보기에서 옮겨 주세요.',
   'map.move.kbHint': '점을 길게 누른 채 끌면 자리를 옮길 수 있어요. 키보드로는 순간을 고른 뒤 M을 누르고 방향키로 옮겨 Enter로 놓아요.',
+  'movePicker.eyebrow': '순간 옮기기',
+  'movePicker.title': '어느 트리로 옮길까요?',
+  'movePicker.note': '고르면 바로 그 트리로 옮겨요. 옮긴 뒤에는 되돌릴 수 있어요.',
+  'movePicker.closeAria': '옮기기 창 닫기',
   'map.playFromStart': '▶ 처음부터 이어 보기',
   'map.playFromHere': '▶ 여기부터 이어 보기',
   'map.playFromStartAria': '처음부터 이어 보기 — 첫 순간부터 지나온 길을 재생합니다',
@@ -1926,6 +1930,7 @@ export default {
   'assist.more.findCta': '말로 찾아볼까요?',
   // #2912: 첫 화면 한계 안내에 붙이는 트리 고르기 단추
   'assist.pickTree': '트리 고르기',
+  'assist.openWrite': '순간 추가',
   'assist.card.saveAll': '한 번에 저장',
   'assist.card.cancel': '취소',
   'assist.card.close': '닫기',

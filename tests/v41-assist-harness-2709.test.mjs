@@ -403,3 +403,41 @@ test('#2902 트리 지시문: 공개 순간 전체 기준과 태그 용어(ko·e
   assert.match(en, /\btags\b/i);
   assert.doesNotMatch(en, /꼬리표|visible cards|ribbon/i);
 });
+
+test('#2940 영어 트리 문맥: 태그 분류 이름은 화면 언어(Artist/Song/Stage), 사용자 값은 그대로', async () => {
+  const { treeScreenCards } = await import('../public/v41/assist/screen-reader.mjs');
+  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+  const { prepareScreenAsk } = await import('../server/assist-screen-context.js');
+  const { askInstruction } = await import('../server/ai-assist-ask-generic.js');
+  const shareId = 'public-test-000000000001';
+  const moments = [{
+    id: 'm1', parentId: null, title: 'Made My Night stage', emotion: '설렘',
+    keywords: ['가수:LE', '노래:Made My Night', '무대:Music Core'], visibility: 'public'
+  }];
+  const tree = { id: 't1', title: 'LE', moments };
+  const ctx = { source: 'server', owned: true, treeId: 't1', treeOf: () => tree };
+  const cards = treeScreenCards(tree, ctx);
+  assert.deepEqual(cards.find(c => c.momentId === 'm1').tags, ['가수:LE', '노래:Made My Night', '무대:Music Core'], '저장 자료의 태그는 그대로');
+  const shares = new Map([['t1', shareId]]);
+  const koWire = buildScreen({ screen: 'tree', cards }, shares);
+  assert.ok(koWire.screen_context.items.find(i => i.type === 'moment').tags.includes('노래:Made My Night'), '한국어 문맥은 그대로');
+  const wire = buildScreen({ screen: 'tree', cards }, shares, 'en');
+  assert.deepEqual(wire.screen_context.items.find(i => i.type === 'moment').tags, ['Artist:LE', 'Song:Made My Night', 'Stage:Music Core'], '영어 문맥은 분류 이름만 영어, 값은 그대로');
+  assert.doesNotMatch(JSON.stringify(wire), /[가-힣]/, '영어 문맥에 한글이 없다');
+  const body = { ...wire, locale: 'en' };
+  const sent = { question: 'Summarize the tags', history: [], locale: 'en' };
+  await prepareScreenAsk(sent, body, 'viewer', async () => ({ tree }));
+  assert.deepEqual(sent.screen_context.items.find(i => i.type === 'moment').tags, ['Artist:LE', 'Song:Made My Night', 'Stage:Music Core'], '서버 재구성도 영어 분류를 유지');
+  // 한국어 분류로 보내도 영어 설정이면 영어 분류로 바꿔 통과시킨다.
+  const legacyBody = { ...wire, locale: 'en', screen_context: {
+    ...wire.screen_context,
+    items: wire.screen_context.items.map(item => item.type === 'moment' ? { ...item, tags: ['가수:LE', '노래:Made My Night'] } : item)
+  } };
+  const legacy = { question: 'Summarize the tags', history: [], locale: 'en' };
+  await prepareScreenAsk(legacy, legacyBody, 'viewer', async () => ({ tree }));
+  assert.deepEqual(legacy.screen_context.items.find(i => i.type === 'moment').tags, ['Artist:LE', 'Song:Made My Night']);
+  const en = askInstruction({ screen_context: { screen: 'tree' }, locale: 'en' });
+  assert.match(en, /Artist:/);
+  assert.match(en, /Song:/);
+  assert.match(en, /user's own value|user's value/i);
+});

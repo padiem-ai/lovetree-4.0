@@ -1,6 +1,6 @@
 // 자유 질문 전용. 화면에서 온 글은 공개 사본 또는 고정 사전과 일치하는 칸만 쓴다.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { allowedTypes, buildScreen, fitAsk, mapGroup, menuLabels, privateCard, safeMomentTitle, safeText, treeSignals } from '../public/v41/assist/screen-context.mjs';
+import { allowedTypes, buildScreen, fitAsk, isRecommendationQuestion, mapGroup, menuLabels, privateCard, safeMomentTitle, safeText, treeSignals, localizeContextTag } from '../public/v41/assist/screen-context.mjs';
 import { toolsFor } from '../public/v41/assist/tool-catalog.mjs';
 import '../public/v41/views/network/network-model.js';
 import { parseTag } from '../public/v41/tags.mjs';
@@ -60,7 +60,7 @@ function mapSection({ shareId, group }, claim, trees, cache) {
   return { type: 'section', shareId, group, title, count: Number.isSafeInteger(claim?.count) ? found.ids.length : undefined };
 }
 
-function verifiedCard(ref, claim, trees, screen) {
+function verifiedCard(ref, claim, trees, screen, locale = 'ko') {
   const { type, code, shareId, momentId } = ref;
   if (type === 'section' || type === 'entry') {
     if (!Object.hasOwn(menuLabels[type], code)) return null;
@@ -78,8 +78,9 @@ function verifiedCard(ref, claim, trees, screen) {
   const clean = screen === 'tree' && type === 'moment' ? safeMomentTitle : safeText;
   const title = candidates.map(clean).find(value => value && (!claim || Array.from(value).slice(0, 80).join('') === claim.title));
   if (!title) return null;
-  const allowed = new Set(moment ? (moment.keywords || []).flatMap(tag => [tag, parseTag(tag)?.value]) : publicMoments.map(m => m.emotion));
-  const tags = Array.isArray(claim?.tags) ? claim.tags.filter(tag => allowed.has(tag)) : [];
+  const keywords = moment ? (moment.keywords || []) : [];
+  const allowed = new Set(moment ? keywords.flatMap(tag => [tag, parseTag(tag)?.value, localizeContextTag(tag, locale)]) : publicMoments.map(m => m.emotion));
+  const tags = Array.isArray(claim?.tags) ? claim.tags.map(tag => localizeContextTag(tag, locale)).filter(tag => allowed.has(tag)) : [];
   const card = { type, shareId, momentId: moment?.id, title, tags };
   if (!moment && Number.isSafeInteger(claim?.count)) card.count = publicMoments.length;
   return card;
@@ -147,6 +148,7 @@ async function homeTreeCard(ref, claim, viewer, read, ownMap) {
 
 async function reconstruct(body, viewer, read, loadTrees = null) {
   const raw = body.screen_context, refs = body.screen_refs;
+  const locale = body.locale === 'en' ? 'en' : 'ko';
   const isMap = raw?.screen === 'map';
   const isHome = raw?.screen === 'home';
   const types = isMap ? ['tree', 'section'] : allowedTypes(raw?.screen, raw?.view);
@@ -187,7 +189,7 @@ async function reconstruct(body, viewer, read, loadTrees = null) {
     let card;
     if (isHome && r.type === 'tree') card = homeCards.get(r.id) || null;
     else card = isMap && r.type === 'section'
-      ? mapSection(r, claims.get(r.id), trees, groups) : verifiedCard(r, claims.get(r.id), trees, raw.screen);
+      ? mapSection(r, claims.get(r.id), trees, groups) : verifiedCard(r, claims.get(r.id), trees, raw.screen, locale);
     if (!card) continue;
     const identity = JSON.stringify([card.type, card.code, card.shareId, card.momentId, card.group, card.treeId]);
     if (seen.has(identity)) continue;
@@ -220,10 +222,14 @@ async function reconstruct(body, viewer, read, loadTrees = null) {
 
 function declareTools(payload, names) {
   if (!Array.isArray(names) || !names.length || names.length > 32 || new Set(names).size !== names.length) return;
+  // #2932: 첫 화면 추천 질문에서는 열기 도구(open_write)를 선언하지 않는다 — 글로 추천만 쓰게 하고 단추는 화면이 붙인다.
+  const recommendationAsk = payload.screen_context?.screen === 'home' && isRecommendationQuestion(payload.question);
+  const wanted = recommendationAsk ? names.filter(name => name !== 'open_write' && name !== 'open_write_tab') : names;
+  if (!wanted.length) return;
   // 브라우저가 보낸 설명·인자·권한은 사용하지 않는다. 선언은 실행 권한이 아니다.
   const registered = toolsFor(payload.screen_context, { owned: true, writable: true });
-  const tools = registered.filter(tool => names.includes(tool.name));
-  if (tools.length !== names.length) return;
+  const tools = registered.filter(tool => wanted.includes(tool.name));
+  if (tools.length !== wanted.length) return;
   const bytes = new TextEncoder().encode(JSON.stringify({ ...payload, tools })).length;
   if (bytes <= 65_536) payload.tools = tools;
 }

@@ -138,6 +138,42 @@ test('#2862 질문 낱말로 고르기: 선언한 쓰기 도구 하나에만 맞
   assert.deepEqual(intentCall(all, '이 순간 지워 줘').arguments, { target: 'selected' });
 });
 
+test('#2932 첫 화면 추천 질문: 모델이 도구만 고르고 글을 비우면 근거로 추천 글을 채우고 옛 확인 카드 대신 단추를 남긴다', async () => {
+  const signals = { artists: ['아일릿'], tags: ['가수:아일릿', '노래:Magnetic'], recent: [{ emotion: '설렘', tags: ['가수:아일릿'], date: '2026-01-01' }] };
+  const homeShot = { screen: 'home', cards: [
+    { type: 'entry', code: 'trees', title: '서재' },
+    { type: 'tree', treeId: 't1', title: '아일릿', count: 13, signals }
+  ] };
+  const home = {
+    current: 'home.html', treeId: '', treeTitle: '', owned: true, writable: true,
+    myTrees: [{ id: 't1', title: '아일릿', count: 13, signals }],
+    readScreen: () => homeShot,
+    publicShares: async () => new Map([['t1', 'public-test-000000000001']])
+  };
+  const f = setup(complete({ tool_call: { name: 'open_write', arguments: {} } }), { ctxPatch: home });
+  assert.equal((await f.engine.ask('오늘 뭐 담으면 좋을까?')).status, 'ok');
+  assert.ok(f.sent[0].tool_names.includes('open_write'));
+  const replies = f.store.list().filter((message) => message.role === 'assistant' && message.kind === 'text');
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].recommendation, true, '화면이 순간 추가 단추를 붙일 수 있게 표시한다');
+  assert.match(replies[0].text, /아일릿/, '내 가수 근거를 글로 채운다: ' + replies[0].text);
+  assert.match(replies[0].text, /Magnetic/, '내 태그 근거를 글로 채운다: ' + replies[0].text);
+  assert.equal(f.engine.proposal(), null, '옛 열기 확인 카드 대신 직접 단추');
+  assert.ok(!f.texts().includes('assist.tool.offer'), '빈 카드 안내만 남기지 않는다');
+
+  const mixed = setup(delta('아일릿의 다른 무대를 담아 보세요.') + complete({ tool_call: { name: 'open_write', arguments: {} } }), { ctxPatch: home });
+  assert.equal((await mixed.engine.ask('오늘 뭐 담으면 좋을까?')).status, 'ok');
+  assert.ok(mixed.texts().includes('아일릿의 다른 무대를 담아 보세요.'), '모델 추천 글이 있으면 그 글을 먼저 쓴다');
+  assert.equal(mixed.store.list().find((message) => message.role === 'assistant' && message.kind === 'text').recommendation, true);
+  assert.equal(mixed.engine.proposal(), null, '추천 질문에는 열기 확인 카드를 겹치지 않는다');
+
+  const en = setup(complete({ tool_call: { name: 'open_write', arguments: {} } }), { ctxPatch: { ...home, locale: 'en' } });
+  assert.equal((await en.engine.ask('What should I add today?')).status, 'ok');
+  const enReply = en.store.list().find((message) => message.role === 'assistant' && message.kind === 'text');
+  assert.match(enReply.text, /Try adding another stage by 아일릿/, '영어 추천 글: ' + enReply.text);
+  assert.match(enReply.text, /Magnetic/);
+});
+
 test('#2862·#2871 단추 말하기 판정: 화면에 단추·열린 도구가 있다고 말할 때만 참', () => {
   for (const text of ['아래 버튼을 누르시면 열립니다.', '순간 추가 도구를 열어드리겠습니다.', '버튼을 눌러 주세요', '직접 확인 단추를 눌러 추가해 주세요.', '아래에서 바로 해당 기능을 열어 드릴까요?', 'Tap the button below to add it.', 'I opened the tool for you.']) {
     assert.equal(claimsTool(text), true, text);

@@ -49,13 +49,15 @@
       <button class="line small" id="treeAgain" hidden>이 놀이 다시 하기</button><span id="treeAgainNote" hidden>새 기록으로 따로 남아요</span><button class="line small" id="treeDare" hidden>도전 보내기</button>
       <button class="line small" id="treeOpen" hidden></button><button class="line small" id="treeSend">보내기</button><button class="yes small" id="treePlant" hidden>내 공간에 심기</button></header>
     <section id="see">
-      <div id="seeStage"><button id="seeStill" aria-label="재생"><img alt=""></button><div id="seeSlot"></div></div>
+      <div id="seeStage"><button id="seeStill" aria-label="재생"><img alt=""></button><div id="seeSlot"></div>
+        <div id="seeView" role="group" aria-label="영상 보기 (Video view)"><button id="seeViewNormal" aria-label="보통 보기 (Normal)" aria-pressed="true" title="보통 보기 (Normal)">보통</button><button id="seeViewWide" aria-label="넓게 보기 (Wide)" aria-pressed="false" title="넓게 보기 (Wide)">넓게</button><button id="seeViewSolo" aria-label="영상만 보기 (Video only)" aria-pressed="false" title="영상만 보기 (Video only)">영상만</button><button id="seeFs" aria-label="전체 화면 (Fullscreen)" aria-pressed="false" title="전체 화면 (Fullscreen)">⛶</button></div></div>
       <div id="seg"><div id="segTrack"></div><span id="segText"></span></div>
       <div id="strip"><div id="band" role="log" aria-label="흐르는 댓글"></div><div id="paperSlot" hidden></div></div>
       <form id="say"><span class="swap"><button type="button" data-strip="memo">메모</button><button type="button" data-strip="flow">흐르는 댓글</button></span><input id="sayText" maxlength="1000" placeholder="댓글" aria-label="댓글" autocomplete="off"><button class="yes small">달기</button></form>
-      <div id="seeFoot"><span id="seeTurn"><button id="seePrev" aria-label="이전 순간">‹</button><b id="seeAt"></b><button id="seeNext" aria-label="다음 순간">›</button></span>
+      <div id="seeFoot"><span id="seeTurn"><button id="seePrev" aria-label="이전 순간">‹</button><button id="seeAt" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="atMenu" title="번호로 가기"></button><button id="seeNext" aria-label="다음 순간">›</button></span>
         <div id="seeWords"><h2 id="seeLine"></h2><p id="seeSub"></p></div>
         <span id="seeActs"><a class="line" id="seeOut" target="_blank" rel="noopener noreferrer" hidden>유튜브에서 보기</a><button class="line" id="seeLike"></button><button class="line" id="seeTalk"></button><button class="line" id="seeAuto"></button><button class="line" id="seeSound" hidden>소리 켜기</button><button class="round" id="seeCut" aria-label="이 순간 지우기" title="이 순간 지우기" hidden></button></span></div>
+      <div id="atMenu" role="dialog" aria-label="순간 번호 고르기" hidden></div>
     </section>
     <aside id="seeTree">
       <header id="seeTop"><b id="seeCount"></b><span id="seeSays"></span><button class="line" id="seeShape">보기 바꾸기</button><button class="line" id="seeBig">크게 보기</button></header>
