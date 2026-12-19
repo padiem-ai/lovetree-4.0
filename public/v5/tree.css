@@ -88,7 +88,8 @@
 .talks b{font-size:14px;color:var(--soft);font-weight:680}.talks p{font-size:17px;font-weight:600;overflow-wrap:anywhere}
 .talks .plain{position:absolute;right:0;top:50%;translate:0 -50%;height:36px;padding:0 6px;font-size:14px}
 .memos{display:grid;gap:10px;align-content:start;overflow-y:auto;padding:4px 6px;min-height:0}
-#shapeMenu{position:absolute;z-index:6;right:0;top:calc(100% + 4px);width:min(342px,92vw);padding:8px;border-radius:20px;background:var(--sheet);border:1px solid var(--rule);box-shadow:0 14px 34px #0000004d;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#shapeMenu{position:fixed;z-index:30;width:min(342px,92vw);padding:8px;border-radius:20px;background:var(--sheet);border:1px solid var(--rule);box-shadow:0 14px 34px #0000004d;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#shapeMenu .talk{grid-column:1/-1}
 #shapeMenu button{height:48px;padding:0 6px;border-radius:14px;font-weight:680;font-size:15.5px}#shapeMenu button:hover,#shapeMenu [aria-pressed=true]{background:var(--lemon);color:#24211b}
 
 /* ---------- 모양 ---------- */

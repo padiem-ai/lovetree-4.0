@@ -8,7 +8,7 @@ import {
   readJourneyDraft, writeJourneyDraft, clearJourneyDraft, journeyRestoreQuestion,
   persistJourneyDraft, finishJourneyDraft, discardFinishedJourneyDraft,
   nextJourneyStep, previousJourneyStep, journeyStepProblem, journeySavePlan,
-  journeyPreviewTitle, journeyEntry,
+  journeyPreviewTitle, journeyNextPreviewTitle, journeyEntry,
 } from '../public/v41/first-journey.mjs';
 
 // 2026-11-07 새 트리 만들기 = 첫 여정. 단계·검증·저장 인자·진입 경로·임시 보관을 고정한다.
@@ -34,7 +34,7 @@ test('#547 한 벌: 새벽(KST 0~9시, UTC 전날) 여정의 기본 날짜는 �
 
 test('단계는 00~04 다섯 개이고 앞뒤 이동은 범위를 넘지 않는다', () => {
   assert.deepEqual(JOURNEY_STEPS.map(step => step.index), ['00', '01', '02', '03', '04']);
-  assert.deepEqual(JOURNEY_STEPS.map(step => step.label), ['트리 이름', '첫 순간', '마음 남기기', '다음 영상 잇기', '성장']);
+  assert.deepEqual(JOURNEY_STEPS.map(step => step.label), ['좋아하는 대상', '첫 순간', '마음 남기기', '다음 영상 잇기', '성장']);
   assert.equal(JOURNEY_LAST_STEP, 4);
   assert.equal(nextJourneyStep(0), 1);
   assert.equal(nextJourneyStep(4), 4);
@@ -80,6 +80,17 @@ test('저장 계획은 트리 하나와 첫 순간, 이어진 두 번째 순간�
   const fallback = journeySavePlan(draft({reason: ''}));
   assert.equal(fallback.first.note, '우연히 보게 됐는데 하루 종일 생각났어.', '이유가 없으면 01의 마음 한마디를 쓴다');
   assert.equal(journeyPreviewTitle(draft()), '다시 봐도 그 표정이 오래 남아서');
+});
+
+test('#2973 02 다음 순간 미리보기 제목은 첫 순간 제목·영상 제목을 물려받지 않는다', () => {
+  const first = draft({reason: '', note: '', mediaTitle: '첫 번째 영상 제목'});
+  const two = draft({reason: '', note: '', mediaTitle: '첫 번째 영상 제목', nextMediaTitle: '두 번째 영상 제목'});
+  assert.equal(journeyPreviewTitle(two), '첫 번째 영상 제목');
+  assert.equal(journeyNextPreviewTitle(two), '두 번째 영상 제목', '02는 nextMediaTitle로 제목을 만든다');
+  assert.notEqual(journeyPreviewTitle(two), journeyNextPreviewTitle(two), '01 제목과 02 제목이 다르다');
+  const byReason = draft({reason: '', note: '', nextReason: '댓글을 따라 찾아봤어요', url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa', nextUrl: 'https://www.youtube.com/watch?v=bbbbbbbbbbb'});
+  assert.notEqual(journeyNextPreviewTitle(byReason), journeyPreviewTitle(first), '영상 제목이 없으면 다음 순간의 연결 이유로 제목을 만든다');
+  assert.equal(journeyNextPreviewTitle(byReason), '댓글을 따라 찾아봤어요');
 });
 
 test('나중에 잇기는 두 번째 순간을 만들지 않는다', () => {
@@ -177,7 +188,7 @@ test('첫 여정 화면은 --lt-* 토큰만 쓰고 새 hex·단어 중간 줄바
   const page = readFileSync(new URL('../public/v41/views/journey/journey-page.mjs', import.meta.url), 'utf8');
   // 문구·완료 규칙은 마크업(html)과 옮긴 페이지 모듈(page)을 합쳐서 본다(옮겨도 규칙은 그대로).
   const withPage = html + page;
-  for (const label of ['트리 이름', '첫 순간', '마음 남기기', '다음 영상 잇기', '성장']) assert.match(withPage, new RegExp(label));
+  for (const label of ['좋아하는 대상', '첫 순간', '마음 남기기', '다음 영상 잇기', '성장']) assert.match(withPage, new RegExp(label));
   const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
   assert.equal(/(?<!text-)transform\s*:/.test(style), false, '전환은 transform이 아니라 페이드다');
 });

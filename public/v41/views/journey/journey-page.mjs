@@ -7,7 +7,7 @@ import { fetchVideoTitle } from '../../video-title.mjs';
 // 조건·문구·id·순서·저장 키·lt41-* 메시지 변경 0. node에서 import할 수 있게
 // window/document/location/history만 env로 받는다(기본값은 전역).
 import {
-  JOURNEY_EMOTIONS, JOURNEY_LAST_STEP, emptyJourneyDraft, journeyPreviewTitle, journeyRestoreQuestion,
+  JOURNEY_EMOTIONS, JOURNEY_LAST_STEP, emptyJourneyDraft, journeyPreviewTitle, journeyNextPreviewTitle, journeyRestoreQuestion,
   journeyStepProblem, nextJourneyStep, previousJourneyStep,
   readJourneyDraft, persistJourneyDraft, finishJourneyDraft, discardFinishedJourneyDraft,
   clearJourneyDraft, normalizeJourneyDraft,
@@ -243,7 +243,7 @@ export function createJourneyPage(env = {}) {
     }
     if (hasNext) {
       stage.append(card({
-        no: '02', kicker: t('journey.nextMoment'), title: journeyPreviewTitle({...draft, url: draft.nextUrl, note: '', reason: ''}),
+        no: '02', kicker: t('journey.nextMoment'), title: journeyNextPreviewTitle(draft),
         note: draft.nextReason, meta: connected ? t('journey.growReason', {reason: draft.nextReason || t('journey.reasonEmpty') }) : '', url: draft.nextUrl,
       }));
       if (connected && !draft.skipped) {
@@ -360,7 +360,7 @@ export function createJourneyPage(env = {}) {
   }
   function renderMedia() {
     confirmMarkup($('url-preview'), state.draft.url.trim(), journeyPreviewTitle(state.draft));
-    confirmMarkup($('next-preview'), state.draft.nextUrl.trim(), journeyPreviewTitle({...state.draft, url: state.draft.nextUrl, mediaTitle: state.draft.nextMediaTitle}));
+    confirmMarkup($('next-preview'), state.draft.nextUrl.trim(), journeyNextPreviewTitle(state.draft));
   }
   // oEmbed 영상 제목이 오면 자동 제목으로 쓴다. 못 받으면 빈 값으로 두고 안내 문구를 띄우지 않는다.
   async function fillVideoTitle(field) {

@@ -688,6 +688,14 @@ export function createPanels(deps) {
     const moments = [...(tree?.moments || [])].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
     return moments[0]?.id || '';
   }
+  // #2956: 표지를 디자인에서 다른 방법으로 바꾸면 고른 디자인도 기본(빈 값)으로 돌린다(저장 값·화면 둘 다).
+  function resetTreeCoverDesign() {
+    for (const radio of $('tree-form').elements.coverDesign || []) radio.checked = radio.value === '';
+  }
+  function changeTreeCoverMethod() {
+    showTreeCoverMethod();
+    if (treeCoverMode() !== 'design') { resetTreeCoverDesign(); updateTreeCoverHint(); }
+  }
   function showTreeCoverMethod() {
     const mode = treeCoverMode();
     $('tree-cover-moment-box').hidden = !(mode === 'moment' || mode === 'photo');
@@ -1075,12 +1083,14 @@ export function createPanels(deps) {
   // 계정 메뉴·편집기 버튼은 셸이 열고, 이 파일은 폼 상태만 본다.
   // #481 L15: #manage-tree는 index.html에 없는 죽은 가드였다 — 열기 버튼은 셸이 직접 openTreeManager를 부른다.
   $('tree-cover').onchange = updateTreeCoverHint;
-  for (const radio of $('tree-form').elements.coverMode || []) radio.onchange = showTreeCoverMethod;
+  for (const radio of $('tree-form').elements.coverMode || []) radio.onchange = changeTreeCoverMethod;
   for (const radio of $('tree-form').elements.coverDesign || []) radio.onchange = updateTreeCoverHint;
   // #256-3: 사진 표지를 빼면 첫 순간(기본) 으로 돌아간다. 순간 자체는 지우지 않는다.
   $('tree-photo-clear').onclick = () => {
     for (const radio of $('tree-form').elements.coverMode || []) radio.checked = radio.value === 'basic';
     showTreeCoverMethod();
+    resetTreeCoverDesign();
+    updateTreeCoverHint();
   };
   // #256-3 2단계: 창에서 새 사진을 올려 표지로 만든다. 순간 폼의 업로드와 같은 제한·문구를 쓰고(onUploaded 옵션),
   // 성공 뒤 두 번 저장한다 — 순간 추가(루트 아래) → 표지 지정. 한쪽이 실패하면 어디까지 됐는지 상태 칸에 알린다.
@@ -1097,7 +1107,7 @@ export function createPanels(deps) {
         added = getMember().apply('add', { url, ...(title ? { title } : {}) }, { treeId: tree.id, momentId: root.id });
       } catch (error) { throw Error(t('treeManager.uploadPhotoKept', { error: error.message })); }
       try {
-        getMember().apply('editTree', { title: tree.title, subject: tree.subject, coverMomentId: added.momentId, coverDesign: tree.coverDesign || '', coverMode: 'photo' }, { treeId: tree.id });
+        getMember().apply('editTree', { title: tree.title, subject: tree.subject, coverMomentId: added.momentId, coverDesign: '', coverMode: 'photo' }, { treeId: tree.id });
       } catch (error) {
         fillTreeCoverOptions(window.LT41?.tree || tree);
         throw Error(t('treeManager.uploadCoverFailed', { error: error.message }));
@@ -1126,10 +1136,12 @@ export function createPanels(deps) {
     e.preventDefault();
     try {
       // #380 5번: 고른 방법 하나만 표지가 된다. 고르지 않은 곳의 저장값(사진 표지 순간·디자인)은 지우지 않는다.
+      // #2956: 다만 표지를 '디자인'이 아닌 방법(첫 순간(기본)·순간에서·사진)으로 고르면 디자인 값은 비운다.
       const tree = window.LT41?.tree, mode = treeCoverMode();
       const values = Object.fromEntries(new FormData(e.target));
       if (!values.subject) values.subject = tree?.subject || '모아둔 순간';
       values.coverMode = mode;
+      values.coverDesign = mode === 'design' ? (values.coverDesign || '') : '';
       // 고르지 않은 방법의 저장값은 덮어쓰지 않는다 — 첫 순간(기본)·디자인은 저장해 둔 표지 순간을 그대로 두고,
       // 순간에서·사진만 지금 고른 순간으로 바꾼다(되돌리면 그대로 다시 보인다).
       values.coverMomentId = (mode === 'basic' || mode === 'design') ? (tree?.coverMomentId || '') : ($('tree-cover').value || '');

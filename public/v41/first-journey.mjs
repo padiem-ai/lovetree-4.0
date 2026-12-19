@@ -12,7 +12,7 @@ const journeyStep = (index, key, labelKey, fallback) => Object.defineProperty({i
   get: () => { const text = t(labelKey); return text && text !== labelKey ? text : fallback; }
 });
 export const JOURNEY_STEPS = Object.freeze([
-  journeyStep('00', 'subject', 'journey.stepSubject', '트리 이름'),
+  journeyStep('00', 'subject', 'journey.stepSubject', '좋아하는 대상'),
   journeyStep('01', 'first', 'journey.stepFirst', '첫 순간'),
   journeyStep('02', 'memory', 'journey.stepMemory', '마음 남기기'),
   journeyStep('03', 'next', 'journey.stepNext', '다음 영상 잇기'),
@@ -208,6 +208,12 @@ export function journeyPreviewTitle(draft = {}) {
   } catch {
     return t('journey.previewEmpty');
   }
+}
+
+// #2973: 02 다음 순간의 미리보기 제목 — 첫 순간의 제목·영상 제목·이유를 물려받지 않고 다음 순간 것만 쓴다.
+export function journeyNextPreviewTitle(draft = {}) {
+  const value = normalizeJourneyDraft(draft);
+  return journeyPreviewTitle({...value, url: value.nextUrl, note: value.nextNote, reason: value.nextReason, mediaTitle: value.nextMediaTitle});
 }
 
 // 02에서 트리+첫 순간을, 03에서 두 번째 순간을 만든다. 두 번째는 첫 순간의 parentId로 이어지고

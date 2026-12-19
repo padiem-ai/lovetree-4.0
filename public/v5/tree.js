@@ -124,7 +124,11 @@ const TreePage=(()=>{
  });
  Band.watch(()=>{
    const m=tree&&now();if(!m)return null;
-   return {on:screen.playing(),t:screen.time-m.start,len:Math.max(3,(m.end>0?m.end:screen.length()||m.start+30)-m.start)}
+   const len=Math.max(3,(m.end>0?m.end:screen.length()||m.start+30)-m.start);
+   let t=screen.time-m.start;
+   // #2972: 순간을 옮긴 직후 재생기가 앞 순간의 시각을 잠깐 돌려준다 — 이 순간의 구간 밖 시각은 시작 전(0)으로 본다.
+   if(t<-1||t>len+1)t=0;
+   return {on:screen.playing(),t,len}
  });
  function ahead(){
    const n=tree.moments.length;
@@ -343,22 +347,23 @@ const TreePage=(()=>{
      return h
    }catch{return LT.el('b','',r.who)}
  }
- // #2953: '번역 보기' — 4.1 과 같은 서버 번역 창구. 누르면 번역문으로 바꿔 보이고 'AI 번역' 표시를 곁들인다.
+ // #2953·#2972: '번역 보기' — 4.1 과 같은 서버 번역 창구(POST /api/text-translations). 응답은 {status:'ok', translated_text, …} 이고
+ // ok:true 는 4.1 화면 쪽 래퍼가 붙이던 값이라 서버 본문에는 없다. 실패하면 단추를 없애지 않고 '번역하지 못했어요 · 다시'로 남긴다.
  function translateButton(r,p){
    let badge=null;
    const b=LT.button('xlate','번역 보기',async()=>{
      if(b.dataset.on==='1'){delete b.dataset.on;b.textContent='번역 보기';p.textContent=r.text;if(badge){badge.remove();badge=null}return}
      b.disabled=true;b.textContent='번역하고 있어요…';
+     const retry=msg=>{b.disabled=false;b.textContent='번역하지 못했어요 · 다시';if(msg)LT.toast(msg)};
      try{
        const got=await account.translateComment(r.id,r.shareId);
-       if(got&&got.ok===true&&typeof got.translated_text==='string'&&got.translated_text){
+       if(got&&(got.status==='ok'||got.ok===true)&&typeof got.translated_text==='string'&&got.translated_text){
          b.disabled=false;b.dataset.on='1';b.textContent='원문 보기';
          p.textContent=got.translated_text;
          badge=LT.el('span','xlateBadge','AI 번역');p.before(badge)
-       }else{b.remove();LT.toast('번역하지 못했어요')}
+       }else retry()
      }catch(e){
-       b.remove();
-       LT.toast(String(e&&e.message||'')==='429'||String(e?.code||'')==='translation_limit'?'오늘 번역 횟수를 다 썼어요':'번역하지 못했어요')
+       retry(String(e?.code||'')==='translation_limit'?'오늘 번역 횟수를 다 썼어요':'')
      }
    });
    b.type='button';
@@ -481,14 +486,28 @@ const TreePage=(()=>{
  function choose(i){if(!Memo.carrying){if(hush&&!screen.on)hush=false;pick(i)}}
  const can=()=>({edit:!!tree?.mine,tray:!!tree?.mine&&!tree.mix});
 
- // 보기 바꾸기
- function menu(host){
+ // 보기 바꾸기(#2972): 오른쪽 칸을 '이 순간 댓글'로 바꾸거나 트리 모양을 고른다. 메뉴는 화면 안에 뜬다.
+ function showTalk(){
+   $('shapeMenu').hidden=true;
+   if(side==='talk')return;
+   side='talk';paint();
+   void loadCommentHead().then(()=>{if(side==='talk'&&tree)drawSide()});
+   if(innerWidth<innerHeight)$('sidePanel').scrollIntoView({block:'nearest'})
+ }
+ function placeShapeMenu(){
+   const box=$('shapeMenu'),r=$('seeShape').getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight;
+   box.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';
+   box.style.top=(r.bottom+6+h<=innerHeight-8?r.bottom+6:Math.max(8,r.top-h-6))+'px'
+ }
+ function menu(){
    const box=$('shapeMenu');
-   if(!box.hidden&&box.parentNode===host){box.hidden=true;return}
-   box.replaceChildren(...Object.entries(SHAPES).map(([id,s])=>{
-     const b=LT.button('',s.name,()=>wear(id));b.setAttribute('aria-pressed',id===shapeOf(trial||tree.skin));return b
-   }));
-   host.append(box);box.hidden=false
+   if(!box.hidden){box.hidden=true;return}
+   const rows=Object.entries(SHAPES).map(([id,s])=>{
+     const b=LT.button('',s.name,()=>wear(id));b.setAttribute('aria-pressed',String(id===shapeOf(trial||tree.skin)&&side!=='talk'));return b
+   });
+   const talk=LT.button('talk','이 순간 댓글',showTalk);talk.setAttribute('aria-pressed',String(side==='talk'));
+   box.replaceChildren(...($('seeTalk').hidden||!spot()?rows:[talk,...rows]));
+   box.hidden=false;placeShapeMenu()
  }
  // 모양은 누르는 즉시 바뀌고, 저장은 뒤따른다.
  async function wear(id){
@@ -499,7 +518,7 @@ const TreePage=(()=>{
    try{await account.look(t.key,id);await Store.load()}
    catch{t.skin=was;if(tree===t)paint();LT.toast('다시 시도해 주세요')}
  }
- $('seeShape').onclick=()=>menu($('seeTop'));
+ $('seeShape').onclick=()=>menu();
  document.addEventListener('pointerdown',e=>{
    if(!$('shapeMenu').contains(e.target)&&e.target!==$('seeShape'))$('shapeMenu').hidden=true;
    if(!$('momentMenu').contains(e.target)&&e.target!==$('seeMenu'))$('momentMenu').hidden=true;
@@ -537,7 +556,11 @@ const TreePage=(()=>{
  };
  $('seeTalk').onclick=()=>{side=side==='talk'?'':'talk';paint();if(side){void loadCommentHead().then(()=>{if(side==='talk'&&tree)drawSide()});if(innerWidth<innerHeight)$('sidePanel').scrollIntoView({block:'nearest'})}};
  $('seeAuto').onclick=()=>{auto=!auto;storeLocal('auto',auto?'1':'0');if(!auto)clearTimeout(jump);paint()};
- $('say').querySelectorAll('[data-strip]').forEach(b=>b.onclick=()=>{strip=b.dataset.strip;storeLocal('strip',strip);paint()});
+ // #2972: 켜진 칸을 다시 누르면 끈다(흐르는 댓글 ↔ 메모). 고른 값은 이 기기에 기억한다.
+ $('say').querySelectorAll('[data-strip]').forEach(b=>b.onclick=()=>{
+   const pick=b.dataset.strip;strip=pick===strip?(pick==='flow'?'memo':'flow'):pick;
+   storeLocal('strip',strip);paint()
+ });
  $('seePrev').onclick=()=>pick((at-1+tree.moments.length)%tree.moments.length);
  $('seeNext').onclick=()=>pick((at+1)%tree.moments.length);
  $('seeAt').onclick=()=>toggleAt();
@@ -571,7 +594,7 @@ const TreePage=(()=>{
  },700);
  return {open,refresh,can,change,look,twinkle,play:key=>{const i=index(key);if(i>=0)pick(i)},repaint:()=>{if(tree)paint()},
    rest:()=>screen.pause(),
-   drop(){++turn;flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';setBig(false);toggleAt(false);exitFs();clearTimeout(jump);screen.drop();Band.clear();$('momentMenu').hidden=true},
+   drop(){++turn;flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';setBig(false);toggleAt(false);exitFs();clearTimeout(jump);screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true},
    escape(){if(!$('momentMenu').hidden)$('momentMenu').hidden=true;else if(!$('shapeMenu').hidden)$('shapeMenu').hidden=true;else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(big)toggleBig()},
    find:key=>tree?.moments.find(m=>m.momentKey===key)||null,
    spot:key=>{const m=tree?.moments.find(x=>x.momentKey===key);return m?spot(m):''},

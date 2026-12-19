@@ -517,3 +517,85 @@ test('#2200 나가기 확인: 맨 위 문서만 바뀌면 막고, 둘 다 깨끗
   assert.deepEqual(problems, [], `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
   await context.close();
 });
+
+// #2956: 보드 상세 STYLE 판의 '기본으로' — 한 번 묻고 핀·카드를 기본값(pearl·photo)으로 되돌리며,
+// 토스트의 '되돌리기'로 짧게 취소하고, 저장 재적재(새로고침) 뒤에도 기본값이 남는다.
+test('#2956 화면: 핀·카드 모양을 기본으로 되돌리기 — 확인 한 번, 되돌리기, 새로고침 뒤에도 기본값', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = chainTree(2);
+  tree.moments[0].pinStyle = 'heart';
+  tree.moments[0].cardStyle = 'postit';
+  const server = await serve();
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); server.close(); });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const { context, page, frame, problems, puts, state } = await openShellEditHost(browser, base, tree, { width: 390, height: 844 });
+  const savedStyle = () => { const m = state().trees[0].moments.find((x) => x.id === 'm1'); return [m.pinStyle, m.cardStyle]; };
+  const waitPut = async (before) => { const deadline = Date.now() + 10000; while (Date.now() < deadline && puts.length <= before) await page.waitForTimeout(100); assert.ok(puts.length > before, '저장 PUT'); };
+  const openDetail = async () => {
+    await frame.locator('.card[data-id="m1"]').click();
+    await frame.locator('#quickStyleDefault').waitFor({ state: 'visible', timeout: 5000 });
+  };
+  const resetStyle = async () => { await frame.locator('#quickStyleDefault').click(); await frame.locator('#lt-confirm[open]').waitFor({ state: 'visible', timeout: 5000 }); };
+  try {
+    await openDetail();
+    assert.equal(await frame.locator('#styleSection .ctaRow button').count(), 3, '핀 바꾸기·카드 바꾸기·기본으로');
+    assert.equal((await frame.locator('#quickStyleDefault').innerText()).trim(), '기본으로');
+    // 확인 창에서 취소하면 저장도 화면도 그대로다.
+    let before = puts.length;
+    await resetStyle();
+    assert.match(await frame.locator('#lt-confirm-message').innerText(), /기본값/);
+    await frame.locator('#lt-confirm-cancel').click();
+    await frame.locator('#lt-confirm[open]').waitFor({ state: 'detached', timeout: 5000 });
+    await page.waitForTimeout(300);
+    assert.equal(puts.length, before, '취소하면 저장하지 않는다');
+    assert.deepEqual(savedStyle(), ['heart', 'postit'], '취소하면 모양 그대로');
+    // 확인하면 기본값으로 되돌려 저장하고, 토스트의 '되돌리기'를 보여 준다.
+    before = puts.length;
+    await resetStyle();
+    await frame.locator('#lt-confirm-ok').click();
+    await waitPut(before);
+    assert.deepEqual(savedStyle(), ['pearl', 'photo'], '기본값(진주 핀·사진 카드)으로 저장');
+    assert.equal(await frame.locator('.card[data-id="m1"]').evaluate((el) => el.className.includes('pinStyle-pearl') && el.className.includes('cardStyle-photo')), true, '카드 모양도 기본값');
+    const undo = frame.locator('#toast .boardOrderUndo');
+    await undo.waitFor({ state: 'visible', timeout: 5000 });
+    assert.match(await frame.locator('#toast').innerText(), /기본으로 되돌렸어요/);
+    assert.equal((await undo.innerText()).trim(), '되돌리기', '되돌리기 취소 단추');
+    // '되돌리기'로 짧게 취소 → 원래 모양으로 돌아오고 저장된다.
+    before = puts.length;
+    await undo.click();
+    await waitPut(before);
+    assert.deepEqual(savedStyle(), ['heart', 'postit'], '되돌리기로 원래 모양');
+    assert.equal(await frame.locator('.card[data-id="m1"]').evaluate((el) => el.className.includes('pinStyle-heart') && el.className.includes('cardStyle-postit')), true, '카드 모양도 되돌아온다');
+    // 다시 기본으로 되돌린 뒤 새로고침(재적재)해도 기본값이 남는다(상세 판은 아직 열려 있다).
+    await frame.locator('#quickStyleDefault').waitFor({ state: 'visible', timeout: 5000 });
+    before = puts.length;
+    await resetStyle();
+    await frame.locator('#lt-confirm-ok').click();
+    await waitPut(before);
+    assert.deepEqual(savedStyle(), ['pearl', 'photo']);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction((treeId) => window.LT41?.tree?.id === treeId, tree.id, { timeout: 20000 });
+    assert.deepEqual(await page.evaluate(() => { const m = window.LT41?.tree?.moments?.find((x) => x.id === 'm1'); return [m?.pinStyle, m?.cardStyle]; }), ['pearl', 'photo'], '새로고침(재적재) 뒤에도 기본값');
+    // 새로고침으로 화면 틀이 새로 만들어졌다 — 보드를 다시 열어 새 틀을 잡는다.
+    await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.readyState === 'complete', null, { timeout: 20000 });
+    await page.evaluate(() => document.querySelector('[data-view="track58-pinboard.html"]').click());
+    await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.querySelectorAll('#cardLayer .card').length === 2, null, { timeout: 20000 });
+    const fresh = page.frameLocator('#view');
+    await fresh.locator('body').evaluate((el) => el.classList.add('lt-advanced'));
+    assert.equal(await fresh.locator('.card[data-id="m1"]').evaluate((el) => el.className.includes('pinStyle-pearl') && el.className.includes('cardStyle-photo')), true, '다시 연 보드 카드도 기본 모양');
+    // 이미 기본이면 확인 창 없이 짧게 알리고 저장하지 않는다.
+    // 화면 틀이 마지막으로 자리를 잡은 뒤 고급 보기로 STYLE 판을 연다.
+    await page.waitForTimeout(500);
+    await fresh.locator('body').evaluate((el) => el.classList.add('lt-advanced'));
+    if (!(await fresh.locator('#detail.open').count())) await fresh.locator('.card[data-id="m1"]').click();
+    await fresh.locator('#quickStyleDefault').waitFor({ state: 'visible', timeout: 5000 });
+    before = puts.length;
+    await fresh.locator('#quickStyleDefault').click();
+    await fresh.locator('#toast').getByText('이미 기본 모양이에요').waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await fresh.locator('#lt-confirm[open]').count(), 0, '이미 기본이면 묻지 않는다');
+    await page.waitForTimeout(300);
+    assert.equal(puts.length, before, '이미 기본이면 저장하지 않는다');
+    assert.deepEqual(problems, [], `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
+  } finally { await context.close(); }
+});
