@@ -25,6 +25,27 @@ import { createV5PlayService, createV5PlayHandler } from '../../server/v5-play-s
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 const V5_PAGES = /^\/v5\/(door|space|tree|new|result|room|mix|moments)\/?$/;
+// 시험 서버 주소는 Chromium 이 막는 포트(6000·6665~6669·10080 등)를 피해 연다 — Windows 동적 포트가 그 사이에 걸리면 ERR_UNSAFE_PORT 가 난다.
+const SAFE_PORT_MIN = 41000;
+const SAFE_PORT_MAX = 49999;
+async function listenSafe(server) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const port = SAFE_PORT_MIN + Math.floor(Math.random() * (SAFE_PORT_MAX - SAFE_PORT_MIN + 1));
+    try {
+      await new Promise((resolve, reject) => {
+        const onError = (error) => { server.off('listening', onListening); reject(error); };
+        const onListening = () => { server.off('error', onError); resolve(); };
+        server.once('error', onError);
+        server.once('listening', onListening);
+        server.listen(port, '127.0.0.1');
+      });
+      return;
+    } catch (error) {
+      if (error?.code !== 'EADDRINUSE') throw error;
+    }
+  }
+  throw new Error('no free port in safe range');
+}
 
 export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {} } = {}) {
   const repo = createMemoryWorkspaceRepo();
@@ -105,7 +126,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       res.writeHead(200, { 'content-type': TYPES[extname(full)] || 'application/octet-stream' }); res.end(data);
     } catch { if (!res.headersSent) send(res, 404, { error: { code: 'not_found' } }); }
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await listenSafe(server);
   const origin = `http://127.0.0.1:${server.address().port}`;
   const workspace = async (subjectId) => (await repo.documents({ productId: PRODUCT })).find((row) => row.subjectId === subjectId) || null;
   const seeded = [];
