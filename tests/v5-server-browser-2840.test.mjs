@@ -948,6 +948,12 @@ test('#2951·#2955 화면: 끝↔처음 넘기기·번호로 가기·첫 흐르�
     assert.equal(await at(), '1 / 4', width + ': 번호 1로 돌아온다');
 
     if (width === 1280) {
+      // #2951: 시험용 Band 시계로 바꾸기 전에 페이지가 읽어 둔 댓글(talks→Band.fill)이 늦게 덮어쓰지 않도록,
+      // 새로 연 화면의 실제 댓글이 띠에 놓일 때까지 기다린다. 늦게 덮어쓰면 띠 글자가 '이름 · 첫 댓글' 로 바뀌어
+      // 아래 관찰자가 찾는 '첫 댓글' 을 못 보고 99999ms 가 된다.
+      await dev.p.reload({ waitUntil: 'load' });
+      await waitTree(dev.p);
+      await dev.p.waitForFunction(() => document.getElementById('band')?.textContent.includes('첫 댓글'), null, { timeout: 20000 });
       // 첫 흐르는 댓글은 재생 1초 안에 나온다(#2951).
       const firstMs = await dev.p.evaluate(() => new Promise((resolve) => {
         Band.clear();
