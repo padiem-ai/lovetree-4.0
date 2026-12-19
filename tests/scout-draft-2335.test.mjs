@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createScoutDraftHandler, scoutTagCandidateList, siteTagCandidatesFromRows, sanitizeScoutDraft, toB14TagCandidates, b14WireKey, describeScoutFailure, requestScoutDraft } from '../server/scout-draft.js';
+import { createScoutDraftHandler, scoutTagCandidateList, siteTagCandidatesFromRows, sanitizeScoutDraft, toB14TagCandidates, b14WireKey, describeScoutFailure, requestScoutDraft, SCOUT_CATALOG_VERSION } from '../server/scout-draft.js';
 import { createYoutubeDataClient } from '../server/youtube-data.js';
 import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/testing/fake-scout-draft.js';
 import { sanitizeVideoAutoTags, VIDEO_AUTO_TAG_RETRY_MS } from '../server/db/video-auto-tags-postgres.js';
@@ -339,7 +339,7 @@ test('#2369 창구 답은 해시 key 모양으로만 저장되고 계약 밖은 
 
 // #2369 (가): 밤 일괄 처리 — 가짜 저장소와 가짜 창구로 흐름만 확인한다(운영 DB·실제 창구 없음).
 function fakeAutoTagRepo(seed = []) {
-  const version = 'tags-1';
+  const version = SCOUT_CATALOG_VERSION;
   const rows = new Map(seed.map((row) => [row.videoId, {
     tags: [], status: 'pending', attempts: 0, catalogVersion: version, nextAttemptAt: null,
     checkedAt: null, updatedAt: null, ...row
@@ -845,6 +845,16 @@ test('#2450 괄호 설명은 가수 근거가 아니고 실제 병기만 근거�
     const out = scoutTagCandidateList({ title, channel: '', knownTags: [] });
     assert.ok(out.some((c) => c.type === '가수' && c.label === artist), title + ': ' + JSON.stringify(out));
   }
+});
+
+test('#2958 자동 태그 후보: 제목에 없는 채널 이름(RARP)은 가수 후보로 삼지 않는다', () => {
+  const title = "261128 에스파 카리나 'Santa Baby' 직캠";
+  const out = scoutTagCandidateList({ title, channel: 'RARP', knownTags: [] });
+  assert.equal(out.some((c) => c.type === '가수' && c.label === 'RARP'), false, '업로더 채널 이름 RARP를 가수로 권하지 않는다: ' + JSON.stringify(out));
+  assert.ok(out.some((c) => c.type === '노래' && c.label === 'Santa Baby'), '제목의 곡명 후보는 남는다: ' + JSON.stringify(out));
+  // 이미 쓰던 가수 꼬리표가 채널 이름과 맞으면 재사용 후보로는 찾는다.
+  const reused = scoutTagCandidateList({ title: '무대 직캠', channel: 'ILLIT', knownTags: ['가수:ILLIT'] });
+  assert.ok(reused.some((c) => c.type === '가수' && c.label === 'ILLIT'), JSON.stringify(reused));
 });
 
 // ---- #2450 쇼츠: 해시태그 곡명에서 노래 후보를 뽑고 일반 해시태그는 곡으로 치지 않는다 ----

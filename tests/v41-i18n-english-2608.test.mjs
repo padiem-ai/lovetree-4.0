@@ -248,7 +248,7 @@ const phaseTwoScreens = {
     await check('지워진 댓글 자리에서 되살리기 오류');
     const restoreError = await error.innerText();
     await dialog.locator('textarea').fill('   ');
-    await dialog.getByRole('button', {name: 'Post comment', exact: true}).click();
+    await dialog.getByRole('button', {name: 'Post moment comment', exact: true}).click();
     await page.waitForFunction(previous => document.querySelector('.moments-comments-notice')?.textContent !== previous, restoreError);
     await error.scrollIntoViewIfNeeded();
     await check('빈 댓글 오류');

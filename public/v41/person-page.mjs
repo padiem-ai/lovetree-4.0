@@ -64,7 +64,7 @@ function artBox(className,url,title,{vertical=false}={}){
  return art;
 }
 
-export function createPersonScreen({$=id=>document.getElementById(id),api=createCommunityApi(),follows=()=>null,notify=()=>{},setHandled=()=>{},flowNavigation=()=>{},endVisit=()=>{},closeCommunity=()=>{}}={}){
+export function createPersonScreen({$=id=>document.getElementById(id),api=createCommunityApi(),follows=()=>null,notify=()=>{},setHandled=()=>{},flowNavigation=()=>{},endVisit=()=>{},closeCommunity=()=>{},isAuthChecking=()=>false,waitAuthSettled=()=>Promise.resolve()}={}){
  const dialog=$(PERSON_DIALOG_ID);
  if(!dialog)return {isOpen:()=>false,openRoute(){},close(){}};
  let token=0,shown='',cameFromApp=false,opener=null,followButton=null,pendingScroll=null;
@@ -262,8 +262,16 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   shown=handle;
   if(!handle){paintMissing();focusTitle();return;}
   paintLoading();
-  const answer=await api.person(handle);
+  let answer=await api.person(handle);
   if(my!==token||!dialog.open)return;
+  // #2958: 첫 진입이 아직 로그인 확인 중이면 404(공개 트리 없는 사람은 이어짐을 볼 사람 확인이 필요)를 바로 '없는 페이지'로 그리지 않는다.
+  // #2948과 같은 원인 — 로그인 확인(쿠키 갱신 포함)이 끝난 뒤 한 번 더 읽어 판정한다.
+  if(answer?.status===404&&isAuthChecking?.()){
+    await waitAuthSettled?.();
+    if(my!==token||!dialog.open)return;
+    answer=await api.person(handle);
+    if(my!==token||!dialog.open)return;
+  }
   const ok=answer?.ok&&answer.person&&typeof answer.person.handle==='string'&&Array.isArray(answer.trees);
   if(ok)paintPerson({person:answer.person,trees:answer.trees,moments:Array.isArray(answer.moments)?answer.moments:[],momentsCursor:answer.momentsCursor});
   else if(answer?.ok||answer?.status===404)paintMissing();

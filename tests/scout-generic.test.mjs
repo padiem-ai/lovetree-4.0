@@ -127,8 +127,8 @@ test('야간 자동 태그도 일반 창구를 쓰고 익명 작업 해시로 �
   let done = false;
   let sent;
   const repo = {
-    async ensurePending(videoId) { return { videoId, catalogVersion: 'tags-1' }; },
-    async listDue() { return done ? [] : [{ videoId: video.id, catalogVersion: 'tags-1' }]; },
+    async ensurePending(videoId) { return { videoId, catalogVersion: SCOUT_CATALOG_VERSION }; },
+    async listDue() { return done ? [] : [{ videoId: video.id, catalogVersion: SCOUT_CATALOG_VERSION }]; },
     async saveResult() { done = true; },
     async recordFailure() { done = true; throw new Error('unexpected failure'); }
   };
