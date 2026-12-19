@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { createScoutDraftHandler, requestGenericScoutDraft } from '../server/scout-draft.js';
+import { createScoutDraftHandler, requestGenericScoutDraft, SCOUT_CATALOG_VERSION } from '../server/scout-draft.js';
 import { runVideoAutoTagsBatch } from '../server/video-auto-tags-batch.js';
 
 const fakeUrl = () => new URL('https:' + '//' + randomUUID()).href;
@@ -189,4 +189,44 @@ test('#2895 스카우트 초안: 5xx·시간 초과는 옛 길로 한 번, 4xx·
   const noOld = await run('502', { draftUrl: '', draftKey: '' });
   assert.equal(noOld.result.body.status, 'unavailable');
   assert.equal(noOld.calls.length, 1, '옛 길 설정이 없으면 일반 창구만 부르고 실패한다');
+});
+
+// #2964: 일반 창구 시간 초과로 옛 길에 넘어가도 화면과 같은 요청 모양(tag_catalog_version 포함)이라 422가 나지 않고, 되돌림 한 줄이 남는다.
+test('#2964 스카우트 초안: 일반 창구 시간 초과 뒤 옛 길로 넘어가도 성공하고 기능·이유 한 줄만 기록한다', async () => {
+  const oldUrl = 'https://old-draft.example/v1/draft';
+  let oldPayload = null;
+  let oldCalls = 0;
+  const fetchImpl = async (url, init) => {
+    if (String(url).includes('/v1/tasks/generic')) {
+      return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+    }
+    oldCalls += 1;
+    oldPayload = JSON.parse(init.body);
+    // 운영 옛 길처럼 tag_catalog_version 이 없으면 422 로 거절한다.
+    if (oldPayload.tag_catalog_version !== SCOUT_CATALOG_VERSION) {
+      return new Response(JSON.stringify({ error: { code: 'scout_request_invalid', details: [{ field: 'tag_catalog_version' }] } }), { status: 422, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response(JSON.stringify({ ...answer, status: 'ok' }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const lines = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => { lines.push(args); };
+  try {
+    const handler = createScoutDraftHandler({
+      authenticate: auth, productId: 'lovetree', genericEnabled: true,
+      ...config(), genericTimeoutMs: 20, draftUrl: oldUrl, draftKey: 'old-key-2964', timeoutMs: 1000, fetchImpl
+    });
+    const result = await handler(req);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.status, 'ok');
+    assert.equal(oldCalls, 1);
+    assert.equal(oldPayload.tag_catalog_version, SCOUT_CATALOG_VERSION);
+    assert.ok(Array.isArray(oldPayload.emotion_choices) && oldPayload.emotion_choices.length > 0);
+  } finally { console.warn = originalWarn; }
+  const fallbackLines = lines.filter((args) => String(args[0]).includes('[lovetree-ai-fallback]'));
+  assert.equal(fallbackLines.length, 1, '되돌림 기록은 한 줄');
+  assert.deepEqual(JSON.parse(fallbackLines[0][1]), { feature: 'scout_draft', reason: 'timeout' });
+  const logged = fallbackLines[0].join(' ');
+  assert.equal(logged.includes('old-key-2964'), false);
+  assert.equal(logged.includes('공개 제목'), false);
 });
