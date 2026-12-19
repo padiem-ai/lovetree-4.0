@@ -744,7 +744,8 @@ test('#37 태그 칩: 확정 뒤 안내가 도드라지고, 다시 눌러 빼면
 });
 
 // #1439: 쉬운 추가도 순간 정리와 같은 '같은 순간' 확인을 쓴다 — 제목 "이 트리에 같은 영상이 이미 있어요",
-// [그래도 넣기]·[건너뛰기]. 건너뛰기는 아무것도 담지 않고 창만 닫는다(적어 둔 주소는 순간 추가 창에 남는다).
+// [그래도 넣기]·[건너뛰기]. 건너뛰기는 아무것도 담지 않고 창만 닫는다.
+// #2958: 건너뛰면 적어 둔 주소 칸을 비우고 미리보기를 초기화해, ×로 닫을 때 "저장하지 않고 닫을까요?"를 한 번 더 묻지 않는다.
 test('#1439 쉬운 추가 같은 순간 확인: 제목과 [건너뛰기]는 담지 않고 닫는다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
@@ -765,7 +766,11 @@ test('#1439 쉬운 추가 같은 순간 확인: 제목과 [건너뛰기]는 담�
     await page.waitForFunction(() => !document.getElementById('video-dup-panel').open, null, { timeout: 10000 });
     assert.equal(await momentCount(page), 1, '건너뛰면 담지 않는다');
     assert.equal(await page.evaluate(() => document.getElementById('write-panel').open), true, '순간 추가 창은 그대로');
-    assert.equal(await page.inputValue('#quick-url'), `https://youtu.be/${YT_ID}`, '적어 둔 주소도 그대로');
+    assert.equal(await page.inputValue('#quick-url'), '', '건너뛰면 주소 칸을 비운다(#2958)');
+    assert.equal(await page.evaluate(() => document.getElementById('quick-preview').dataset.state), 'empty', '미리보기도 빈 상태로 돌아간다');
+    await page.click('#write-panel button[data-close="write-panel"]');
+    await page.waitForFunction(() => !document.getElementById('write-panel').open, null, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => !!document.querySelector('#lt-close-confirm[open]')), false, '닫을 때 저장하지 않고 닫을까요?를 다시 묻지 않는다');
     assert.deepEqual(errors, [], '페이지 오류 없음');
   } finally { await browser.close(); }
 });
