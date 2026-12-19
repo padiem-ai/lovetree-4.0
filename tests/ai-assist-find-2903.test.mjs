@@ -362,3 +362,58 @@ test('#2957 말로 찾기: 무대·직캠 요청이면 쇼츠·짧은 클립이 
   const plain = await world().ask({ query: 'BTS 콘서트', locale: 'ko' });
   assert.deepEqual(plain.body.items.map((i) => i.videoId), ['short000001', 'clip0000001', 'stage000001'], '무대·직캠 요청이 아니면 차례를 바꾸지 않는다');
 });
+
+test('#2946 말로 찾기: 한글 가수·곡 이름과 줄임말은 모호하지 않고 바로 찾는다(ko·en)', async () => {
+  for (const query of [
+    '라이즈가 라이브로 부른 잔잔한 노래 무대 찾아줘',
+    '뉴진스 하입보이 무대',
+    '아이유 밤편지 라이브',
+    '르세라핌 이브 프시케 무대',
+    '하투 콘서트 직캠',
+    '방탄 봄날',
+    '세븐틴 손오공',
+    'RIIZE Insomnia live stage'
+  ]) assert.equal(findHasSpecificClue(query), true, query);
+  for (const vague of ['좋은 노래', '신나는 노래 추천', '잔잔한 노래', '그때 그 무대', 'good song', 'nice relaxing music', 'some good songs']) {
+    assert.equal(findHasSpecificClue(vague), false, vague);
+  }
+  assert.equal(findHasSpecificClue('콘서트 직캠'), false);
+
+  const cases = [
+    ['라이즈가 라이브로 부른 잔잔한 노래 무대 찾아줘', "RIIZE 'Insomnia' Live Stage", 'ko'],
+    ['뉴진스 하입보이 무대', "NewJeans 'Hype Boy' Stage", 'ko'],
+    ['아이유 밤편지 라이브', 'IU - Through the Night Live', 'ko'],
+    ['하투 콘서트 직캠', 'Hearts2Hearts Concert Fancam', 'ko'],
+    ['방탄 봄날', 'BTS Spring Day', 'ko'],
+    ['세븐틴 손오공', 'SEVENTEEN Super', 'ko'],
+    ['RIIZE Insomnia live stage', "RIIZE 'Insomnia' Live Stage", 'en']
+  ];
+  for (const [query, title, locale] of cases) {
+    const items = SEARCH_ITEMS.slice(0, 3).map((item) => ({ ...item, title, channelTitle: 'K-POP' }));
+    const w = makeWorld({ lane: { results: [], partial: false, delayMs: 0 }, search: { items, delayMs: 0 } });
+    const res = await w.ask({ query, locale, tree_id: 'jt-own' });
+    assert.equal(res.status, 200, query);
+    assert.notEqual(res.body.clarify, true, query + ' 는 되묻지 않는다');
+    assert.ok(res.body.items.length > 0, query + ' 결과를 돌려준다');
+    assert.ok(w.state.searches.length === 1, query + ' 검색을 바로 부른다');
+  }
+
+  // 정말 막연한 요청은 ko·en 모두 지금처럼 되묻기 유지(검색·창구 호출 없음).
+  for (const [query, locale] of [['좋은 노래', 'ko'], ['신나는 노래 추천', 'ko'], ['그때 그 무대', 'ko'], ['good song', 'en'], ['nice relaxing music', 'en']]) {
+    const w = makeWorld();
+    const res = await w.ask({ query, locale, tree_id: 'jt-own' });
+    assert.equal(res.status, 200, query);
+    assert.equal(res.body.clarify, true, query);
+    assert.deepEqual(res.body.items, []);
+    assert.equal(w.state.searches.length, 0, query + ': 검색하지 않는다');
+    assert.equal(w.state.payloads.length, 0, query + ': 창구를 부르지 않는다');
+  }
+
+  // 가수 이름은 있으나 일반 낱말(라이브·무대)만 맞은 결과뿐이면 여전히 되묻는다.
+  const genericItems = SEARCH_ITEMS.slice(0, 4).map((item) => ({ ...item, title: '라이브 무대 모음 ' + item.videoId, channelTitle: '음악 채널' }));
+  const generic = makeWorld({ lane: { results: [], partial: false, delayMs: 0 }, search: { items: genericItems, delayMs: 0 } });
+  const genericRes = await generic.ask({ query: '라이즈가 라이브로 부른 잔잔한 노래 무대 찾아줘', locale: 'ko', tree_id: 'jt-own' });
+  assert.equal(genericRes.status, 200);
+  assert.equal(genericRes.body.clarify, true);
+  assert.deepEqual(genericRes.body.items, []);
+});

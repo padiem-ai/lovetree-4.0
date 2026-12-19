@@ -26,11 +26,12 @@ const DRAFT = {
 
 function harness({
   owned = true, writable = true, source = 'server', current = 'src064-orbit.html',
-  hash = '#home', depth = 0, trees = [{ id: 'tree-1', moments: [{ id: 'moment-1' }] }]
+  hash = '#home', depth = 0, trees = [{ id: 'tree-1', moments: [{ id: 'moment-1' }] }],
+  modelTrees = null, setTreeVisibility = null, flushPending = null
 } = {}) {
   const calls = {
     postMessage: [], replace: [], historyPush: [], historyReplace: [], go: [],
-    login: [], notify: [], panel: [], show: [], choose: [], writeLocation: [], handled: [], flow: 0, applied: []
+    login: [], notify: [], panel: [], show: [], choose: [], writeLocation: [], handled: [], flow: 0, applied: [], visibility: []
   };
   const els = {
     view: fakeEl({
@@ -60,6 +61,7 @@ function harness({
   const member = {
     snapshot: () => ({ owned, writable, subject: 's1' }),
     hasMoment: (treeId, momentId) => trees.some(tree => tree.id === treeId && tree.moments.some(moment => moment.id === momentId)),
+    flushPending: flushPending || (async () => true),
     apply: (mode, payload, ids) => {
       calls.applied.push({ mode, payload, ids });
       return { treeId: 'tree-1', momentId: mode === 'new' ? 'moment-1' : 'moment-2' };
@@ -72,7 +74,12 @@ function harness({
     getCurrent: () => screen,
     setCurrent: (next) => { screen = next; },
     getMember: () => member,
+    getModel: () => ({ trees: modelTrees || [] }),
     getSource: () => source,
+    setTreeVisibility: setTreeVisibility ? async (treeId, visibility) => {
+      calls.visibility.push([treeId, visibility]);
+      return setTreeVisibility(treeId, visibility);
+    } : undefined,
     notify: (msg) => calls.notify.push(msg),
     openSettingsData: () => { calls.settingsData = (calls.settingsData || 0) + 1; },
     show: (next) => { calls.show.push([next]); if (typeof next === 'string') screen = next; },
@@ -215,6 +222,38 @@ test('저장: 로그인·편집 가능·연결 상태에 따라 apply 인자와 
     assert.equal(reply.ok, false);
     assert.match(reply.message, /http 또는 https/);
   } finally { broken.restore(); }
+});
+
+test('#2947 트리가 이미 있으면 새 트리 만들기 문구로 열고, 공개 범위 선택을 서버에 저장한다', async () => {
+  const h = harness({ modelTrees: [{ id: 'tree-1', moments: [{ id: 'moment-1' }] }] });
+  try {
+    h.journey.openFirstJourney();
+    assert.equal(h.screen(), 'first-journey.html');
+    assert.equal(h.calls.replace[0], 'https://lovetree-4-0.pages.dev/v41/views/first-journey.html?mode=new', '트리가 있으면 새 트리 모드로 연다');
+    assert.equal(h.els.view.title, '러브트리 · 새 트리 만들기');
+  } finally { h.restore(); }
+
+  const privateSave = harness({ modelTrees: [{ id: 'tree-0' }] });
+  try {
+    privateSave.journey.saveFirstJourney({ ...DRAFT, visibility: 'private' });
+    assert.equal(privateSave.calls.postMessage.at(-1).ok, true);
+    assert.equal(privateSave.calls.visibility.length, 0, '기본값 나만 보기는 서버 기본값이라 따로 부르지 않는다');
+  } finally { privateSave.restore(); }
+
+  const publicSave = harness({ modelTrees: [{ id: 'tree-0' }], setTreeVisibility: async () => ({ ok: true }) });
+  try {
+    await publicSave.journey.saveFirstJourney({ ...DRAFT, visibility: 'public' });
+    assert.deepEqual(publicSave.calls.visibility, [['tree-1', 'public']], '공개 선택을 기존 공개 API로 저장한다');
+    assert.equal(publicSave.calls.postMessage.at(-1).ok, true);
+    assert.equal(publicSave.calls.postMessage.at(-1).firstMomentId, 'moment-1', '첫 순간까지 함께 저장한다');
+  } finally { publicSave.restore(); }
+
+  const failedPublic = harness({ modelTrees: [{ id: 'tree-0' }], setTreeVisibility: async () => { throw new Error('visibility'); } });
+  try {
+    await failedPublic.journey.saveFirstJourney({ ...DRAFT, visibility: 'public' });
+    assert.equal(failedPublic.calls.postMessage.at(-1).ok, true, '공개 전환이 실패해도 만든 트리는 알린다');
+    assert.match(failedPublic.calls.notify.at(-1), /공개 범위를 저장하지 못했어요/);
+  } finally { failedPublic.restore(); }
 });
 
 test('기억책 열기: 그 트리에 그 순간이 있을 때만 책장으로 넘어간다', () => {

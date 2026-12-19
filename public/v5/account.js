@@ -44,6 +44,11 @@ const account=(()=>{
    comments:(treeKey,momentKey)=>call('comments',{treeKey,momentKey}),
    uncomment:id=>call('uncomment',{id}),
    like:(treeKey,momentKey,on)=>call('like',{treeKey,momentKey,on}),
+   // #2954: 순간 하나를 내 다른 트리로 옮긴다(4.1 순간 옮기기와 같은 길).
+   move:(treeKey,momentKey,toKey)=>call('move',{treeKey,momentKey,toKey}),
+   // #2953: 댓글 번역 — 4.1 과 같은 서버 번역 창구.
+   translateStatus:()=>call('translateStatus',{}),
+   translateComment:(id,shareId)=>call('translate',{id,shareId}),
    // 놀이: 도전 한 판을 끝냈다 / 둘이 하는 방
    dared:(treeKey,visitor)=>call('dared',{treeKey,visitor}),
    room:fields=>call('room',fields),

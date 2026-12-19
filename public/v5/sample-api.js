@@ -233,7 +233,7 @@ const SampleApi=(()=>{
   // ---------- 댓글 · 마음 · 알림 ----------
   comments(db,name,p){
    const rows=db.comments.filter(c=>c.tree===String(p.treeKey)&&c.moment===String(p.momentKey)).slice(-100);
-   return rows.map(c=>({id:c.id,who:c.name,text:c.text,mine:c.name===name}));
+   return rows.map(c=>({id:c.id,who:c.name,text:c.text,mine:c.name===name,authorHandle:'',authorLabel:c.name,aiTester:false,isOwner:false,createdAt:new Date((c.at||0)*1000).toISOString()}));
   },
   comment(db,name,p){
    if(!name)throw new Stop(401);
@@ -252,6 +252,22 @@ const SampleApi=(()=>{
    db.comments.splice(at,1);
    db.news=db.news.filter(n=>!(n.kind==='comment'&&n.ref===String(p.id)));
    return true;
+  },
+  move(db,name,p){
+   // #2954: 순간 하나를 내 다른 트리로 옮긴다. 원래 트리가 비면 트리도 사라진다(4.1 규칙).
+   if(!name)throw new Stop(401);
+   const [fromKey,from]=myTree(db,name,p);
+   const toKey=typeof p.toKey==='string'?p.toKey:'';
+   if(!toKey||toKey===fromKey)throw bad();
+   const toRow=anyTree(db,toKey);
+   if(toRow.name!==name)throw new Stop(404);
+   if(toRow.data.moments.length>=MOST)throw new Stop(409);
+   const m=find(from,p.momentKey);
+   from.moments.splice(from.moments.indexOf(m),1);
+   toRow.data.moments.push(m);
+   put(db,toKey,toRow.data);
+   if(from.moments.length)put(db,fromKey,from);else delete db.trees[fromKey];
+   return {key:toKey};
   },
   like(db,name,p){
    if(!name)throw new Stop(401);

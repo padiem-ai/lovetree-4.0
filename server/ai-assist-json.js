@@ -536,20 +536,48 @@ export async function resolveFindItems(results, { excludeVideoIds = [], oembedCl
 //  · 낱말 맞춤은 제목·채널만 본다 — 창구가 쓴 why(이유)는 근거로 세지 않는다(엉뚱한 영상에도 그럴듯한 이유를 붙였다).
 //  · 한국어·영어 낱말이 서로 맞도록 적은 별칭 표를 둔다(예: 봄날↔Spring Day, 직캠↔Fancam, 콘서트↔Concert).
 const FIND_MATCH_ALIASES = Object.freeze([
-  ['bts', '방탄소년단'],
+  ['bts', '방탄소년단', '방탄'],
   ['봄날', 'spring day'],
   ['콘서트', 'concert'],
   ['직캠', 'fancam'],
   ['무대', 'stage'],
   ['라이브', 'live'],
-  ['스트레이 키즈', 'stray kids'],
+  ['스트레이 키즈', 'stray kids', '스키즈', '스트레이', 'stray'],
   ['에스파', 'aespa'],
-  ['블랙핑크', 'blackpink'],
+  ['블랙핑크', 'blackpink', '블핑'],
   ['트와이스', 'twice'],
   ['세븐틴', 'seventeen'],
   ['엔시티', 'nct'],
   ['아이유', 'iu'],
   ['레드벨벳', 'red velvet'],
+  ['뉴진스', 'newjeans', 'new jeans'],
+  ['라이즈', 'riize'],
+  ['아이브', 'ive'],
+  ['르세라핌', 'le sserafim', 'lesserafim'],
+  ['하츠투하츠', 'hearts2hearts', '하투'],
+  ['엔하이픈', 'enhypen'],
+  ['있지', 'itzy'],
+  ['엑소', 'exo'],
+  ['샤이니', 'shinee'],
+  ['소녀시대', 'snsd', '소시'],
+  ['슈퍼주니어', 'super junior', '슈주'],
+  ['엔믹스', 'nmixx'],
+  ['베이비몬스터', 'babymonster'],
+  ['마마무', 'mamamoo'],
+  ['악뮤', 'akmu', '악동뮤지션'],
+  ['태연', 'taeyeon'],
+  ['지코', 'zico'],
+  ['싸이', 'psy'],
+  ['화사', 'hwasa'],
+  ['청하', 'chungha'],
+  ['선미', 'sunmi'],
+  ['다이너마이트', 'dynamite'],
+  ['하입보이', 'hype boy', 'hypeboy'],
+  ['슈퍼노바', 'supernova'],
+  ['디토', 'ditto'],
+  ['밤편지', 'through the night'],
+  ['벚꽃엔딩', 'cherry blossom ending'],
+  ['손오공', 'super'],
   ['뮤직비디오', 'music video', 'mv'],
   ['앨범', 'album'],
   ['데뷔', 'debut']
@@ -560,7 +588,7 @@ const FIND_QUERY_STOPWORDS = new Set([
   '검색', '검색해', '검색해줘', '검색해주세요', '해', '해줘', '해주세요', '줘', '주라', '좀', '그', '이', '저', '것', '수', '거', '때', '더', '잘', '제발',
   '영상', '동영상', '클립', '비디오', '하는', '했던', '부른', '부르는', '나온', '나오는', '있었던', '장면', '모습',
   'please', 'find', 'search', 'look', 'for', 'me', 'show', 'video', 'videos', 'clip', 'clips',
-  'the', 'a', 'an', 'of', 'in', 'on', 'at', 'to', 'from', 'with', 'and', 'or'
+  'the', 'a', 'an', 'of', 'in', 'on', 'at', 'to', 'from', 'with', 'and', 'or', 's'
 ]);
 // 두 글자 이상 조사만 낱말에서 뗀다(이름 끝 한 글자까지 떼면 '스트레이'가 '스트레'가 된다).
 // 한 글자 조사는 맞춤(별칭)에서만 같이 본다(아래 findAliasesOf).
@@ -591,14 +619,27 @@ export function findQueryTokens(query) {
   return out.length ? out : [...new Set(raw)];
 }
 
+function findClueTokens(query) {
+  const raw = normalizeFindText(query).split(' ').filter(Boolean);
+  const out = [];
+  for (const word of raw) {
+    if (FIND_QUERY_STOPWORDS.has(word)) continue;
+    const stem = trimFindParticle(word);
+    if (!stem || FIND_QUERY_STOPWORDS.has(stem)) continue;
+    if (!out.includes(stem)) out.push(stem);
+  }
+  return out;
+}
+
 function findAliasesOf(token) {
-  const out = [token];
+  const out = [compactFindText(token)];
+  const add = (value) => { const compact = compactFindText(value); if (compact && !out.includes(compact)) out.push(compact); };
   for (const particle of FIND_TRAILING_PARTICLES) {
-    if (token.length - particle.length >= 2 && token.endsWith(particle)) { const stem = token.slice(0, -particle.length); if (!out.includes(stem)) out.push(stem); break; }
+    if (token.length - particle.length >= 2 && token.endsWith(particle)) { add(token.slice(0, -particle.length)); break; }
   }
   for (const group of FIND_MATCH_ALIASES) {
-    const compactGroup = group.map((word) => word.replace(/\s+/g, ''));
-    if (compactGroup.some((word) => out.includes(word))) for (const word of compactGroup) if (!out.includes(word)) out.push(word);
+    const compactGroup = group.map(compactFindText).filter(Boolean);
+    if (compactGroup.some((word) => out.includes(word))) for (const word of compactGroup) add(word);
   }
   return out;
 }
@@ -629,10 +670,14 @@ const FIND_VAGUE_TOKENS = new Set([
   '아무', '아무거나', '어떤', '뭐', '뭔가', '무대', '무대들', '영상', '영상들', '동영상', '클립', '비디오', '노래', '노래들',
   '곡', '음악', '콘서트', '콘서트들', '공연', '라이브', '직캠', '직캠들', '팬캠', '캠', '장면', '모습', '순간', '사진', '틱톡', '쇼츠',
   '방송', '예능', '아이돌', '가수', '그룹', '걸그룹', '보이그룹', '케이팝', 'kpop', 'k-pop', '인기', '유명', '최신', '최근',
-  '좋아하는', '좋았던', '멋진', '멋있는', '감동', '감동적인', '재밌는', '재미있는', '신나는', '슬픈', '행복한', '추천', '좋은', '베스트', 'best',
-  'video', 'videos', 'song', 'songs', 'music', 'stage', 'stages', 'concert', 'concerts', 'live', 'fancam', 'fancams', 'clip', 'clips',
-  'performance', 'performances', 'idol', 'group', 'popular', 'famous', 'recent', 'new', 'latest', 'recommend', 'recommended',
-  'thing', 'things', 'something', 'anything', 'stuff', 'that', 'this', 'those', 'these', 'some', 'old', 'then', 'time'
+  '좋아하는', '좋아하', '좋았던', '멋진', '멋있는', '감동', '감동적인', '재밌는', '재미있는', '신나는', '신나', '슬픈', '슬퍼', '행복한',
+  '잔잔한', '잔잔하', '편안한', '조용한', '밝은', '어두운', '청량한', '달달한', '달콤한', '아련한', '그리운', '예쁜', '귀여운', '웃긴',
+  '추천', '좋은', '베스트', 'best', '명곡', '가요', '팝송', '발라드', '댄스', '힙합',
+  'video', 'videos', 'song', 'songs', 'music', 'track', 'tracks', 'stage', 'stages', 'concert', 'concerts', 'live', 'fancam', 'fancams', 'clip', 'clips',
+  'performance', 'performances', 'idol', 'group', 'boygroup', 'girlgroup', 'band', 'singer', 'artist', 'kpop', 'k-pop',
+  'popular', 'famous', 'recent', 'new', 'latest', 'recommend', 'recommended', 'good', 'nice', 'great', 'cool', 'amazing', 'awesome',
+  'beautiful', 'pretty', 'cute', 'relaxing', 'calm', 'soft', 'quiet', 'happy', 'sad', 'exciting', 'fun', 'funny', 'favorite', 'favourite',
+  'thing', 'things', 'something', 'anything', 'stuff', 'that', 'this', 'those', 'these', 'some', 'any', 'old', 'then', 'time'
 ]);
 function findCoreToken(token) {
   for (const particle of FIND_TRAILING_PARTICLES) {
@@ -640,23 +685,40 @@ function findCoreToken(token) {
   }
   return token;
 }
-
-/** #2936: 요청에 가수·곡처럼 특정할 단서가 하나라도 있는가. '그때 그 무대'·'영상 찾아 줘'는 false. */
-export function findHasSpecificClue(query) {
-  const raw = normalizeFindText(query).split(' ').filter(Boolean);
-  const tokens = [];
-  for (const word of raw) {
-    if (FIND_QUERY_STOPWORDS.has(word)) continue;
-    const stem = trimFindParticle(word);
-    if (!stem || FIND_QUERY_STOPWORDS.has(stem)) continue;
-    const core = findCoreToken(stem);
-    if (core && !tokens.includes(core)) tokens.push(core);
+function isVagueFindToken(token) {
+  if (!token) return true;
+  const normalized = normalizeFindText(token);
+  if (!normalized) return true;
+  if (FIND_VAGUE_TOKENS.has(token) || FIND_VAGUE_TOKENS.has(normalized)) return true;
+  const stem = trimFindParticle(normalized);
+  if (stem !== normalized && FIND_VAGUE_TOKENS.has(stem)) return true;
+  const core = findCoreToken(normalized);
+  return core !== normalized && FIND_VAGUE_TOKENS.has(core);
+}
+// #2946: 조사가 붙은 이름(라이즈가·라이브로)과 형용사(신나는)를 가르고, 가수·곡처럼 특정할 낱말만 고른다.
+function findSpecificTokens(query) {
+  const out = [];
+  for (const token of findClueTokens(query)) {
+    if (isVagueFindToken(token)) continue;
+    const hasNameAlias = findAliasesOf(token).some((alias) => alias && !isVagueFindToken(alias));
+    if (hasNameAlias && !out.includes(token)) out.push(token);
   }
-  if (!tokens.length) return false;
-  return tokens.some((token) => {
-    if (FIND_VAGUE_TOKENS.has(token)) return false;
-    return findAliasesOf(token).map(findCoreToken).some((alias) => alias && !FIND_VAGUE_TOKENS.has(alias));
-  });
+  return out;
+}
+/** 제목·채널이 요청의 특정 단서(가수·곡 등)와 몇 개나 맞는지. */
+export function findSpecificMatchScore(query, item = {}) {
+  const tokens = findSpecificTokens(query);
+  if (!tokens.length) return 0;
+  const hay = compactFindText([item?.title, item?.channel, item?.channelTitle].filter(Boolean).join(' '));
+  if (!hay) return 0;
+  let score = 0;
+  for (const token of tokens) if (findAliasesOf(token).some((alias) => alias && hay.includes(alias))) score += 1;
+  return score;
+}
+
+/** #2936/#2946: 요청에 가수·곡처럼 특정할 단서가 하나라도 있는가. '그때 그 무대'·'영상 찾아 줘'는 false. */
+export function findHasSpecificClue(query) {
+  return findSpecificTokens(query).length > 0;
 }
 
 /** #2936: 안내에 보여 줄 예시 가수 — 내 순간의 '가수:' 태그를 먼저, 없으면 내 트리 이름 하나. */
@@ -1200,8 +1262,12 @@ export function createAssistJsonHandler({
         }
         // #2936: 검색 결과가 요청 낱말과 거의 안 맞으면(거르기에서 모두 빠졌거나 한 낱말만 맞으면) 결과 대신 더 자세히 묻는다.
         const queryTokens = query ? findQueryTokens(query) : [];
-        const strongNeed = Math.min(queryTokens.length > 1 ? 2 : 1, queryTokens.length);
-        const strongItems = queryTokens.length ? merged.filter((item) => findRelevanceScore(query, item) >= strongNeed) : merged;
+        const specificTokens = query ? findSpecificTokens(query) : [];
+        const strongNeed = Math.min(2, (specificTokens.length ? specificTokens : queryTokens).length);
+        // #2946: 일반 낱말(라이브·무대)만 맞춘 결과가 아니라 특정 단서(가수·곡)를 하나 이상 맞춘 결과만 남긴다.
+        const strongItems = queryTokens.length
+          ? merged.filter((item) => findRelevanceScore(query, item) >= strongNeed && (!specificTokens.length || findSpecificMatchScore(query, item) >= 1))
+          : merged;
         if (query && searchOk && strongItems.length === 0 && (searchIrrelevant > 0 || merged.length > 0)) return replyClarify('weak_results');
         dropped += merged.length - strongItems.length;
         const partial = (laneUsed && laneAnswer.partial === true) || ((!laneUsed || laneItems.length === 0) && strongItems.length > 0 && strongItems.length < FIND_MAX_RESULTS);

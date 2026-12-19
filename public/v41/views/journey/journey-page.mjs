@@ -24,6 +24,8 @@ export function createJourneyPage(env = {}) {
   const embedded = window.parent && window.parent !== window;
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
+  const newTreeMode = params.get('mode') === 'new';
+  if (newTreeMode) { try { document.title = t('journey.pageTitleNewTree'); } catch {} }
   const storage = (() => { try { return window.localStorage; } catch { return null; } })();
 
   const COPY = {
@@ -33,6 +35,7 @@ export function createJourneyPage(env = {}) {
     3: {eyebrow: t('journey.eyebrowNext'), headline: t('journey.headlineNext'), lead: t('journey.leadNext')},
     4: {eyebrow: t('journey.eyebrowGrowth'), headline: t('journey.headlineConnected'), lead: t('journey.leadGrowth')},
   };
+  const NEW_TREE_COPY = {eyebrow: t('journey.eyebrowNewTree'), headline: t('journey.headlineNewTree'), lead: t('journey.leadNewTree')};
   const BLOOM = {eyebrow: t('journey.eyebrowBloom'), headline: t('journey.headlineBloom'), lead: t('journey.leadBloom')};
   const CONNECTED = {eyebrow: t('journey.eyebrowConnected'), headline: t('journey.headlineConnected'), lead: t('journey.leadConnected')};
   const ROOTED = {eyebrow: t('journey.eyebrowRooted'), headline: t('journey.headlineRooted'), lead: t('journey.leadRooted')};
@@ -123,7 +126,7 @@ export function createJourneyPage(env = {}) {
   }
 
   function renderCopy() {
-    const copy = state.phase === 'bloom' ? BLOOM : state.phase === 'connected' ? CONNECTED : state.step === 4 && state.draft.skipped ? ROOTED : COPY[state.step];
+    const copy = state.phase === 'bloom' ? BLOOM : state.phase === 'connected' ? CONNECTED : state.step === 0 && newTreeMode ? NEW_TREE_COPY : state.step === 4 && state.draft.skipped ? ROOTED : COPY[state.step];
     $('eyebrow').textContent = copy.eyebrow;
     $('headline').innerHTML = copy.headline;
     $('lead').textContent = copy.lead;
@@ -136,6 +139,7 @@ export function createJourneyPage(env = {}) {
   function primaryLabel() {
     if (state.phase === 'bloom') return t('journey.actionNextBranch');
     if (state.phase === 'connected') return t('journey.actionGrowth');
+    if (state.step === 0 && newTreeMode) return t('journey.actionNewTreeNext');
     return [t('journey.actionPlant'), t('journey.actionMemory'), t('journey.actionBloom'), t('journey.actionConnect'), t('journey.actionOpen')][state.step];
   }
 
@@ -206,7 +210,7 @@ export function createJourneyPage(env = {}) {
     const hasNext = draft.nextUrl.trim() !== '';
     const bloom = state.phase === 'bloom';
     const connected = state.phase === 'connected' || state.step === 4;
-    $('grow-kicker').textContent = state.step === 0 ? t('journey.growPreview') : (subject ? t('journey.growNamed', {subject}) : t('journey.growPreview'));
+    $('grow-kicker').textContent = state.step === 0 ? t(newTreeMode ? 'journey.growPreviewNew' : 'journey.growPreview') : (subject ? t('journey.growNamed', {subject}) : t('journey.growPreview'));
     $('grow-count').textContent = hasFirst ? (hasNext ? t('journey.growTwo') : t('journey.growOne')) : t('journey.growNone');
 
     if (!hasFirst) {
@@ -300,6 +304,21 @@ export function createJourneyPage(env = {}) {
     }
   }
 
+  function paintVisibility() {
+    const value = state.draft.visibility === 'public' ? 'public' : 'private';
+    for (const name of ['public', 'private']) {
+      const button = $(name === 'public' ? 'visibility-public' : 'visibility-private');
+      if (button) button.setAttribute('aria-checked', String(name === value));
+    }
+  }
+
+  function setVisibility(value) {
+    state.draft.visibility = value === 'public' ? 'public' : 'private';
+    setError('');
+    persistDraft();
+    paintVisibility();
+  }
+
   function fillForm() {
     const form = $('form');
     form.elements.subject.value = state.draft.subject;
@@ -310,6 +329,7 @@ export function createJourneyPage(env = {}) {
     form.elements.nextUrl.value = state.draft.nextUrl;
     form.elements.nextReason.value = state.draft.nextReason;
     for (const chip of $('emotions').children) chip.setAttribute('aria-pressed', String(chip.dataset.emotion === state.draft.emotion));
+    paintVisibility();
     renderMedia();
   }
 
@@ -367,6 +387,10 @@ export function createJourneyPage(env = {}) {
       renderGrow();
     });
   }
+  const publicButton = $('visibility-public');
+  if (publicButton) publicButton.onclick = () => setVisibility('public');
+  const privateButton = $('visibility-private');
+  if (privateButton) privateButton.onclick = () => setVisibility('private');
 
   /* ---------- save ---------- */
 

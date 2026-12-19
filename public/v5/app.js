@@ -219,6 +219,13 @@ const LT=(()=>{
    }
    show()
  }
+ // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
+ const to41=()=>{
+   const t=typeof TreePage==='object'&&TreePage?TreePage.tree:null;
+   if(t&&t.key)return t.mine?'/v41/?account=1#my/tree?tree='+encodeURIComponent(t.key):'/v41/#visit/'+encodeURIComponent(t.key)+'/book';
+   return '/v41/'
+ };
+ document.addEventListener('click',e=>{const a=e.target&&e.target.closest?e.target.closest('a[data-to41]'):null;if(!a)return;e.preventDefault();location.assign(to41())});
  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});
- return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,begin,here}
+ return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here}
 })();
