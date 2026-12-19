@@ -441,3 +441,44 @@ test('#2940 영어 트리 문맥: 태그 분류 이름은 화면 언어(Artist/S
   assert.match(en, /Song:/);
   assert.match(en, /user's own value|user's value/i);
 });
+
+// #2977: 첫 글자 전에는 일반 창구 진행 알림이 붙잡혀도 기다린 시간만큼 화면→고르기→도구 확인 줄이 쌓인다.
+// 마지막 '답 쓰는 중'은 시간으로 지어내지 않고 실제 첫 글자(delta)가 왔을 때만 붙으며, 늦게 온 도구 알림은 이름만 채운다.
+test('#2977 엔진: 중간 이벤트가 없어도 기다린 초에 따라 단계가 넘어가고 답 쓰기는 첫 글자 때만 붙는다', async () => {
+  const store = createAssistStore({ subject: 'fixture' });
+  let now = 10_000;
+  let tickFn = null;
+  let streamController;
+  const body = new ReadableStream({ start(controller) { streamController = controller; } });
+  const engine = createAssistEngine({
+    getContext: () => ({ subject: 'fixture', revision: 2, treeId: 't1', owned: true }),
+    store, t: id => id,
+    fetchImpl: async () => new Response(body, { headers: { 'content-type': 'text/event-stream' } }),
+    now: () => now, setTimer: () => 1, clearTimer() {},
+    setTick: (fn) => { tickFn = fn; return 2; }, clearTick() {}
+  });
+  const asked = engine.ask('기다리는 질문');
+  await new Promise(resolve => setImmediate(resolve));
+  const pendingNow = () => store.list().find(m => m.kind === 'pending');
+  const keys = () => store.get(pendingNow().id).steps.map(step => step.key);
+  assert.deepEqual(keys(), ['screen'], '처음에는 화면을 살펴보는 한 줄뿐이다');
+  now += 2_000; tickFn();
+  assert.deepEqual(keys(), ['screen', 'choose'], '이벤트가 없어도 2초 뒤 고르는 단계로 넘어간다');
+  now += 2_000; tickFn();
+  assert.deepEqual(keys(), ['screen', 'choose', 'tool'], '4초 뒤에는 도구 확인 단계로 넘어간다');
+  assert.equal(keys().includes('write'), false, '첫 글자 전에는 답 쓰기 단계를 지어내지 않는다');
+  assert.equal(store.get(pendingNow().id).text || '', '', '받은 글자도 없다');
+
+  const encoder = new TextEncoder();
+  streamController.enqueue(encoder.encode(event('progress', { stage: 'tool_selected', tool: 'create_tree' })));
+  for (let i = 0; i < 50 && store.get(pendingNow().id).steps.at(-1).tool !== 'createTree'; i += 1) await new Promise(resolve => setTimeout(resolve, 2));
+  assert.deepEqual(store.get(pendingNow().id).steps.at(-1), { key: 'tool', tool: 'createTree' }, '늦게 온 도구 알림은 시간 단계의 도구 줄에 이름만 채운다');
+  assert.deepEqual(keys(), ['screen', 'choose', 'tool'], '도구 줄이 두 번 생기지 않는다');
+
+  streamController.enqueue(encoder.encode(event('delta', { delta: '첫 글자' }) + event('complete', { status: 'ok' })));
+  streamController.close();
+  assert.equal((await asked).status, 'ok');
+  const answer = store.list().filter(m => m.role === 'assistant' && m.kind === 'text').at(-1);
+  assert.equal(answer.text, '첫 글자');
+  assert.deepEqual(answer.steps.map(step => step.key), ['screen', 'choose', 'tool', 'write'], '완료 기록에는 네 단계가 순서대로 남는다');
+});

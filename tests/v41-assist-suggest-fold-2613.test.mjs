@@ -320,3 +320,127 @@ test('#2961 새 트리 요청: 첫 화면에서 확인 카드(이름·공개 여
     } finally { await run.context.close(); }
   });
 });
+
+test('#2977 도우미 판 위 계정 메뉴: 오른쪽·왼쪽·떠 있기 × 1280·2560·390에서 메뉴 항목 elementFromPoint가 메뉴 자신', { skip: SKIP, timeout: 300000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    for (const [width, height] of [[1280, 900], [2560, 1440], [390, 844]]) {
+      for (const [mode, side] of [['dock', 'right'], ['dock', 'left'], ['float', 'right']]) {
+        const tag = width + ' ' + mode + ' ' + side;
+        const run = await openAssist(browser, base, { width, height, theme: 'night', touch: width < 600, answers: {} });
+        try {
+          const { page } = run;
+          await page.locator('#assist-toggle').click();
+          await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+          await page.evaluate(({ mode, side }) => {
+            const buttons = document.querySelectorAll('#assist-panel .lt-assist-dockbar button');
+            let layout = JSON.parse(localStorage.getItem('lt41.assistLayout') || '{"mode":"dock","side":"right","width":400,"float":null}');
+            if (layout.side !== side) {
+              buttons[0].click();
+              layout = JSON.parse(localStorage.getItem('lt41.assistLayout') || '{"mode":"dock","side":"right","width":400,"float":null}');
+            }
+            if (layout.mode !== mode) buttons[1].click();
+          }, { mode, side });
+          await page.waitForTimeout(200);
+          if (width === 390) {
+            // 390은 아래 판이 화면을 덮는 전체 크기에서도 계정 메뉴가 위에 떠야 한다.
+            const size = page.locator('#assist-panel .lt-assist-size');
+            if (await size.isVisible() && await size.getAttribute('aria-pressed') === 'false') await size.click();
+            await page.waitForTimeout(150);
+          }
+          const panel = await page.evaluate(() => {
+            const el = document.getElementById('assist-panel');
+            return { side: el.dataset.side, float: el.hasAttribute('data-float'), mode: el.dataset.mode };
+          });
+          if (width >= 1100) {
+            assert.equal(panel.side, side, tag + ' 판을 붙일 쪽');
+            assert.equal(panel.float, mode === 'float', tag + ' 떠 있기 모드');
+          } else {
+            assert.equal(panel.mode, 'full', tag + ' 390 판 전체 크기');
+          }
+          await page.locator('#account-avatar').click();
+          await page.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, { timeout: 5000 });
+          const got = await page.evaluate(() => {
+            const pop = document.getElementById('account-popover');
+            const assist = document.getElementById('assist-panel');
+            const pr = assist.getBoundingClientRect(), mr = pop.getBoundingClientRect();
+            const overlap = Math.max(0, Math.min(pr.right, mr.right) - Math.max(pr.left, mr.left)) * Math.max(0, Math.min(pr.bottom, mr.bottom) - Math.max(pr.top, mr.top));
+            const items = [...pop.querySelectorAll('[role="menuitem"], [role="switch"]')].filter(el => el.getClientRects().length && !el.hidden);
+            const hits = [];
+            for (const el of items) {
+              el.scrollIntoView({ block: 'nearest' });
+              const r = el.getBoundingClientRect();
+              const at = document.elementFromPoint(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
+              hits.push({ id: el.id || el.textContent.trim().slice(0, 16), ok: !!at && (at === el || el.contains(at)) });
+            }
+            return {
+              portal: pop.parentElement === document.body,
+              zPop: Number(getComputedStyle(pop).zIndex), zPanel: Number(getComputedStyle(assist).zIndex),
+              overlap: Math.round(overlap), panelOverlap: overlap > 0,
+              hits, v5: hits.find(hit => hit.id === 'account-v5')
+            };
+          });
+          assert.equal(got.portal, true, tag + ' 계정 메뉴는 머리줄 밖 body 포털');
+          assert.ok(got.zPop > got.zPanel, tag + ' 메뉴 쌓임 순서가 판보다 위 ' + got.zPop + ' > ' + got.zPanel);
+          assert.deepEqual(got.hits.filter(hit => !hit.ok), [], tag + ' 모든 메뉴 항목 elementFromPoint가 메뉴 자신');
+          assert.ok(got.v5 && got.v5.ok, tag + ' 러브트리 5 미리 보기(#account-v5)를 누를 수 있다');
+        } finally { await run.context.close(); }
+      }
+    }
+  });
+});
+
+test('#2977 진행 단계: 기다리는 동안 이벤트가 없어도 시간 기준으로 글이 2번 바뀌고 답 쓰기는 첫 글자 때만, 끝나면 접힘', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const run = await openAssist(browser, base, {
+      width: 1440, height: 900, theme: 'night', answers: {},
+      init: () => {
+        window.__asks = [];
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = (input, init) => {
+          const url = String(input?.url ?? input);
+          if (!url.includes('/api/ai-assist/ask')) return originalFetch(input, init);
+          let controller;
+          const body = new ReadableStream({ start(c) { controller = c; } });
+          window.__asks.push({ push: (s) => controller.enqueue(new TextEncoder().encode(s)), close: () => controller.close() });
+          return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
+        };
+      }
+    });
+    try {
+      const { page } = run;
+      const push = (text) => page.evaluate((x) => window.__asks.at(-1).push(x), text);
+      await page.locator('#assist-toggle').click();
+      await page.locator('#assist-panel:not([hidden])').waitFor();
+      const input = page.locator('#assist-panel textarea');
+      await input.fill('화면을 설명해 줘');
+      await input.press('Enter');
+      await page.waitForFunction(() => window.__asks.length === 1);
+      const log = page.locator('#assist-panel .lt-assist-log');
+      const current = page.locator('#assist-panel .lt-assist-step-current');
+      await current.filter({ hasText: ko['assist.steps.screen'] }).waitFor({ timeout: 5000 });
+      await current.filter({ hasText: ko['assist.steps.choose'] }).waitFor({ timeout: 6000 });
+      await current.filter({ hasText: ko['assist.steps.toolUnknown'] + ' 확인 중' }).waitFor({ timeout: 6000 });
+      const live = await page.locator('#assist-panel .lt-assist-steps .lt-assist-step').allInnerTexts();
+      assert.ok(live.some(text => text.includes('화면을 살펴보는 중')), '화면 단계 줄 ' + JSON.stringify(live));
+      assert.ok(live.some(text => text.includes('할 수 있는 일 고르는 중')), '고르는 단계 줄 ' + JSON.stringify(live));
+      assert.ok(live.some(text => text.includes('도구 확인 중')), '도구 확인 단계 줄 ' + JSON.stringify(live));
+      assert.equal(live.some(text => text.includes('답 쓰는 중')), false, '첫 글자 전에는 답 쓰는 단계를 지어내지 않는다');
+
+      await push('event: delta\ndata: ' + JSON.stringify({ delta: '첫 글자' }) + '\n\n');
+      await current.filter({ hasText: ko['assist.steps.writing'] }).waitFor({ timeout: 5000 });
+      await push('event: complete\ndata: ' + JSON.stringify({ status: 'ok' }) + '\n\n');
+      await page.evaluate(() => window.__asks.at(-1).close());
+      await log.getByText('첫 글자').last().waitFor({ timeout: 5000 });
+      assert.equal(await page.locator('#assist-panel .lt-assist-steps .lt-assist-step').count(), 0, '끝나면 실시간 단계 줄은 사라진다');
+      const details = page.locator('#assist-panel .lt-assist-steps-done');
+      await details.waitFor({ timeout: 5000 });
+      assert.equal(await details.getAttribute('open'), null, '완료 기록은 접힌 채로');
+      await details.locator('summary').click();
+      assert.equal(await details.getAttribute('open'), '', '어떻게 답했나 보기로 펼침');
+      const done = await details.locator('.lt-assist-step').allInnerTexts();
+      for (const label of ['화면을 살펴보는 중', '할 수 있는 일 고르는 중', '도구 확인 중', '답 쓰는 중']) {
+        assert.ok(done.some(text => text.includes(label)), '펼친 기록에 ' + label + ' ' + JSON.stringify(done));
+      }
+    } finally { await run.context.close(); }
+  });
+});
