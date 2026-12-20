@@ -77,7 +77,7 @@ const Band=(()=>{
 let commentHead=null,offersTranslation=null,commentHeadLoad=null;
 function loadCommentHead(){
   if(commentHead)return Promise.resolve(commentHead);
-  commentHeadLoad??=import('/v41/i18n/index.mjs').then(()=>{try{const i=globalThis.LT41_I18N,want=['ko','en','ja'].includes(Lang.now)?Lang.now:'ko';if(i&&i.getLang&&i.getLang()!==want)i.setLang(want,false)}catch{};return Promise.all([import('/v41/community-comment-head.mjs'),import('/v41/text-translation.mjs')])})
+  commentHeadLoad??=import('/v41/i18n/index.mjs').then(()=>{try{const i=globalThis.LT41_I18N,want=['ko','en','ja'].includes(Lang.now)?Lang.now:'en';if(i&&i.getLang&&i.getLang()!==want)i.setLang(want,false)}catch{};return Promise.all([import('/v41/community-comment-head.mjs'),import('/v41/text-translation.mjs')])})
     .then(([a,b])=>{commentHead=a.commentHead;offersTranslation=b.offersTranslation;return commentHead}).catch(()=>null);
   return commentHeadLoad
 }

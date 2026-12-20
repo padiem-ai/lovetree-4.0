@@ -419,7 +419,7 @@ const ServerApi=(()=>{
  }
  async function translate(p){
   await ready();
-  return await http('/api/text-translations',{method:'POST',body:{source_kind:'comment',source_id:String(p.id||''),share_id:String(p.shareId||''),target_lang:'ko'}});
+  return await http('/api/text-translations',{method:'POST',body:{source_kind:'comment',source_id:String(p.id||''),share_id:String(p.shareId||''),target_lang:(typeof Lang==='object'&&Lang.now)||'ko'}});
  }
  // ---------- 5 놀이 기록(#2884 ①): 5 전용 표(lovetree_v5_plays) ----------
  // 서버가 준 판 한 줄을 5 화면이 쓰는 play 모양으로 바꾼다(기기 저장 extras 의 play 와 같은 칸).

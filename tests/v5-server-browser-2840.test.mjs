@@ -1319,6 +1319,11 @@ test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르�
   await p.evaluate(() => document.querySelector('#langPop button[lang=pt]').click());
   await p.waitForFunction(() => document.documentElement.lang === 'pt-BR' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
   assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt72.lang'), localStorage.getItem('lt41.lang'), document.querySelector('#homeTop a[data-to41]').getAttribute('href')]), ['pt', 'ja', '/v41/'], 'pt 는 4.1 저장값·주소를 건드리지 않는다');
+  // 번역 보기는 화면 언어로 번역을 청한다 — pt 도 서버가 받는 대상 언어다(4.1 은 pt 를 모르므로 ko 로 두지 않는다).
+  const asked = [];
+  await p.route('**/api/text-translations', (route) => { asked.push(route.request().postDataJSON().target_lang); return route.fulfill({ json: { status: 'ok', source_language: 'ko', target_lang: 'pt', translated_text: 'olá', detected_lang: 'ko' } }); });
+  await p.evaluate(() => account.translateComment('cmt-lang-0001', 'share-lang-0000000001'));
+  assert.deepEqual(asked, ['pt'], '화면 언어 pt 로 번역을 청한다');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
