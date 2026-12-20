@@ -36,7 +36,7 @@ test('#2663 꾸미기 도구 줄이 트리 영역을 겹치지 않는다', { ski
       ['1440 켜짐', 1440, 900, true]
     ];
     for (const [label, width, height, xmasOn] of cases) {
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await context.addInitScript(() => { try { localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} });
         await context.route('**/*', route => {

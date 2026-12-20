@@ -22,7 +22,7 @@ const sceneItems = [
 async function boot(browser, { width, height, theme, signedIn = true, scope = 'all' }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
   await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   const calls = { reported: [] };
   await ctx.route('**/*', (route) => {

@@ -51,7 +51,7 @@ test('#1323 공개 방문 다섯 보기에서 담기 입구·기본 선택·저�
   const base=await serve(t);
   const browser=await launchChromium();
   t.after(()=>browser.close());
-  const context=await browser.newContext({viewport:{width:1440,height:900}});
+  const context=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900}});
   t.after(()=>context.close());
   const page=await context.newPage();
   const writes=[];
@@ -113,7 +113,7 @@ test('#1323 실제 공개 서재·트리·보드·책·지도에서 두 담기 �
   const origin='http://127.0.0.1:'+server.address().port;
   const browser=await launchChromium();
   t.after(()=>browser.close());
-  const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
   t.after(()=>ctx.close());
   await ctx.route('**/*',route=>{
     const url=new URL(route.request().url());
@@ -192,7 +192,7 @@ test('#2856 방문 담기 단추 글자가 칸 안에 들어가고 겹치지 않
   t.after(()=>browser.close());
   for(const lang of ['en','ko']){
     for(const [width,height] of [[390,844],[1280,900]]){
-      const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
       t.after(()=>ctx.close());
       await ctx.route('**/*',route=>{
         const url=new URL(route.request().url());
@@ -312,7 +312,7 @@ test('#2886 .html 없는 방문 책 주소에서도 390은 담기 단추 하나�
   for(const lang of ['ko','en']){
     for(const [width,height] of [[390,844],[1280,900]]){
       const key=`${width} ${lang}`;
-      const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
       t.after(()=>ctx.close());
       await ctx.addInitScript(()=>{localStorage.setItem('lt41.theme','night');localStorage.setItem('lt41-book-view','single');localStorage.setItem('lt41.tips.firstTree','1');});
       await ctx.route('**/*',route=>{

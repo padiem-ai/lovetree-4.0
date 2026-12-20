@@ -113,7 +113,7 @@ const shot = (page, name) => { mkdirSync(CAPTURE_DIR, { recursive: true }); retu
 const asVisit = (body) => ({ ok: true, visit: { shareId: body.share.id, view: body.share.view || 'book', entryMomentId: body.share.entryMomentId, prefs: {}, ...(body.share.owner ? { owner: body.share.owner } : {}), aiTester: body.aiTester === true, omittedPrivateMedia: body.omittedPrivateMedia || 0 }, tree: body.tree, shelf: [] });
 
 async function openBook(browser, url, { width = 1440, height = 900, theme = 'night', route = null, mobile = false, motion = 'reduce' } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile, reducedMotion: motion });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, isMobile: mobile, hasTouch: mobile, reducedMotion: motion });
   await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   if (route) await context.route('**://i.ytimg.com/**', route);
   const problems = [];
@@ -353,7 +353,7 @@ test('#635 화면: 첫 화면 어떻게 쓰나요 → 안내 패널이 열리고
     browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       for (const theme of ['night', 'garden']) {
-        const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         const page = await context.newPage();
         await page.goto(`${base}/home-host.html?w=${width}&t=${theme}`, { waitUntil: 'domcontentloaded' });
@@ -516,7 +516,7 @@ test('#635 PR C 규칙(정적): 시작 입구·첫날 표기·크게 보기 대�
 
 // 실제 셸(/v41/)을 여는 도우미 — 로그아웃 상태 그대로(예시 기록).
 async function openShell(browser, base, hash, { width = 1440, height = 900, theme = 'night' } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   // #2174: 새 소식 카드 자리·겹침을 재는 기준값은 다시 온 손님 화면에 박혀 있다.
   // 처음 온 손님에게는 카드가 뜨지 않으므로(그 단언은 #2174 시험이 지킴) 이 도우미는 다시 온 손리로 연다.
   await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.homeFirstGuide.261213', '1'); } catch {} }, theme);
@@ -829,7 +829,7 @@ test('방문자 공용 화면: 1440·390 책·보드·지도, 옛 공유 주소,
   try {
     browser = await chromium.launch({headless:true});
     const openShell = async ({width=1440,theme='night',view='book',owner=false,legacy=false,authenticatedShare=false}={}) => {
-      const context = await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
+      const context = await browser.newContext({ locale: 'ko-KR',viewport:{width,height:900},reducedMotion:'reduce'});
       await context.addInitScript(t => {localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.boardTheme',t==='garden'?'paper':'night');},theme);
       const writes=[];
       await context.route('**/api/**', route => {
@@ -1082,7 +1082,7 @@ test('#1443 방문 주소는 로그아웃·로그인 방문자의 기록과 저�
     browser = await chromium.launch({headless:true});
     for (const authenticated of [false,true]) {
       const label=authenticated?'로그인 방문자':'로그아웃 방문자';
-      const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+      const context=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
       try {
         const requests=[];
         activeRequests=requests;
@@ -1260,7 +1260,7 @@ test('#1259 방문자 책 첫 안내가 제목과 크게 보기 영상 조작부
  try{
   browser=await chromium.launch({headless:true});
   for(const [width,height] of [[1440,900],[390,844]])for(const theme of ['garden','night']){
-   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const context=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    const key=width+'-'+theme;
    try{
     await context.addInitScript(t=>{localStorage.setItem('lt41.theme',t)},theme);
@@ -1340,7 +1340,7 @@ test('#1259 방문자 보드 유튜브 표지는 자동 표시하고 외부 사�
  try{
   browser=await chromium.launch({headless:true});
   for(const [width,height] of [[1440,900],[390,844]])for(const theme of ['garden','night']){
-   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const context=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    const external=[],yt=[],writes=[],key=width+'-'+theme;
    try{
     await context.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
@@ -1410,7 +1410,7 @@ test('#1259 방문자 지도 시작 제목과 실제 연결선 교차 0', {skip:
  try{
   browser=await chromium.launch({headless:true});
   for(const [width,height] of [[1440,900],[390,844]])for(const theme of ['garden','night']){
-   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const context=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    const key=width+'-'+theme;
    try{
     await context.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.boardTheme',t==='garden'?'paper':'night')},theme);
@@ -1543,7 +1543,7 @@ test('#1443 visits keep the public shelf and personal workspace separate',{skip:
     return (await page.locator('#view').elementHandle()).contentFrame();
   }
   async function setup(signedIn){
-    const context=await browser.newContext({reducedMotion:'reduce'}), writes=[];
+    const context=await browser.newContext({ locale: 'ko-KR',reducedMotion:'reduce'}), writes=[];
     context.on('request',request=>{
       if(request.url().startsWith(origin+'/')&&!['GET','HEAD','OPTIONS'].includes(request.method()))writes.push(request.method()+' '+new URL(request.url()).pathname);
     });
@@ -1660,7 +1660,7 @@ test('#2131 공유와 방문 책의 갈림길은 읽기 전용으로 이어지�
         for (const mode of ['share', 'visit']) {
           const label = mode + ' ' + width + ' ' + theme;
           const member = mode === 'visit';
-          const context = await browser.newContext({
+          const context = await browser.newContext({ locale: 'ko-KR',
             viewport: { width, height }, reducedMotion: 'reduce',
             isMobile: width === 390, hasTouch: width === 390
           });

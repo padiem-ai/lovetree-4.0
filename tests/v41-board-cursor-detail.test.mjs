@@ -66,7 +66,7 @@ addEventListener('message',e=>{if(e.data&&e.data.type==='lt41-tags')(window.__ta
 <iframe src="/v41/views/track58-pinboard.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
 
 async function openHost(browser, url, { width = 1440, height = 900, theme, fixtureVideo = false, autoTagsBody = null } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   if (theme) await context.addInitScript(theme => localStorage.setItem('lt41.theme', theme), theme);
   if (fixtureVideo) {
     await context.route('**/*', route => {
@@ -141,7 +141,7 @@ const BOARD_1538_MATRIX = [
 
 async function openShellBoard(browser, base, { width = 1440, height = 900, workspace = shellWorkspace(), writeTab = 'easy', empty = false, theme = 'night', trashContract = false } = {}) {
   const treeId = workspace.state.trees[0]?.id || 't6';
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await context.addInitScript(({ writeTab, treeId, theme }) => {
     localStorage.setItem('lt41.tips.firstTree', '1');
     localStorage.setItem('lt41.writeTab', writeTab);

@@ -12,7 +12,7 @@ test('#972 서재·책 상세·둘러보기·새 소식 화면 치수', { skip: 
   const browser = await chromium.launch();
   try {
     for (const theme of ['night', 'garden']) for (const [width, height] of [[390, 844], [1440, 900], [2560, 1440]]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript((value) => localStorage.setItem('lt41.theme', value), theme);
         // #1366: 이 시험은 선반 그리드의 치수를 지킨다. 회전 기본 변경과 무관하게 선반으로 고정한다.
@@ -151,7 +151,7 @@ test('#1094 390 목록 첫 화면 아래 링크 × 책 속의 트리 겹침 0', 
   const workspace = { revision: 1, state: { version: 1, trees: [tree], prefs: { bookDisplay: 'list' } }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-22T00:00:00.000Z' };
   try {
     for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.updatesCardDay', 'audit'); } catch {} }, theme);
         await ctx.route('**/*', (route) => {
@@ -216,7 +216,7 @@ test('#1093 선반 40권 아래 링크와 책 겹침 0', { skip: REQUIRE ? false
   const trees = Array.from({ length: 40 }, (_, i) => createTree({ subject: '겹침 시험', title: '책 ' + i, note: '가짜 기록', emotion: '설렘', date: '2026-11-22', url: '' }, '2026-11-22T00:00:00.000Z'));
   try {
     for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       try {
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [] }) }));
         await ctx.route('**/api/community/shares**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [], groups: [] }) }));
@@ -262,7 +262,7 @@ test('#1091: 서재·책·보드 화면 도구 줄의 계산값이 같고 390 �
   const content = { book: '.stage', board: '.boardFrame', shelf: '.shelf-screen' };
   try {
     const measure = async (screen, width, theme) => {
-      const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: 900 } });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       const page = await ctx.newPage();
       await page.goto(`${base}/v41/views/${files[screen]}`, { waitUntil: 'load' });
@@ -300,7 +300,7 @@ test('#1091: 서재·책·보드 화면 도구 줄의 계산값이 같고 390 �
       }
     }
     // #1093: 390에서 셸 머리줄이 두 줄로 접히지 않고 62px 한 줄이다.
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
     await page.goto(base + '/v41/', { waitUntil: 'load' });
     const headerHeight = await page.evaluate(() => getComputedStyle(document.querySelector('.app-header')).height);
@@ -338,7 +338,7 @@ test('#2047 서재: 도구 줄 모듈이 늦게 돌아도 본문·도구의 자�
   };
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(() => { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.shelfView', 'shelf'); });
         const groups = ['BTS'].map((value) => ({ value, count: 2 }));
@@ -388,7 +388,7 @@ test('#2081 방문 서재 첫 그림의 자리 유지', { skip: REQUIRE ? false 
     browser = await chromium.launch({headless:true});
     const base = 'http://127.0.0.1:' + server.address().port;
     for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
       let releaseVisit, releaseToolbar;
       const visitGate = new Promise(resolve => {releaseVisit=resolve;});
       const toolbarGate = new Promise(resolve => {releaseToolbar=resolve;});
@@ -448,7 +448,7 @@ test('#2081 공개 소유자 수 없는 응답의 방문 서재', {skip:REQUIRE?
   let browser;
   try{
     browser=await chromium.launch({headless:true});
-    const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+    const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
     try{
       const tree=createTree({subject:'공개 시험',title:'공개 시험',note:'공개 순간',emotion:'기쁨',date:'2026-11-22',url:''},'2026-11-22T00:00:00.000Z');
       const shareId='visit-fixture-0000000001';
@@ -487,7 +487,7 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
     browser=await chromium.launch({headless:true,args:['--lt-cover-thumb-2017']});
     for(const owner of ['own','visit'])for(const [width,height] of [[1440,900],[390,844]])for(const theme of ['night','garden']){
       for(let i=0;i<count;i++){
-        const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+        const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
         try{
           await ctx.addInitScript(theme=>{
             localStorage.setItem('lt41.theme',theme);localStorage.setItem('lt41.shelfView','shelf');localStorage.setItem('lt41.tips.firstTree','1');
@@ -618,7 +618,7 @@ test('#2269 서재 회전 보기 390·360 로그아웃: 조작 요소 겹침 0, 
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [width, height] of [[390, 844], [360, 800]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', serviceWorkers: 'block' });
       try {
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.shelfView', 'carousel'); localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         const page = await ctx.newPage();

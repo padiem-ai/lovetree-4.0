@@ -68,7 +68,7 @@ test('화면 줄 E2E: 세 화면 줄 높이·위치 같음, 이어 보기 하나
   try {
     for (const [screen] of Object.entries(routes)) {
       for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-        const ctx = await browser.newContext({ viewport: vp });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: vp });
         await ctx.route('**/*', (route) => {
           const u = new URL(route.request().url());
           if (u.origin !== base) return u.hostname === 'audit.invalid' ? route.fulfill({ status: 200, contentType: 'image/png', body: thumb }) : route.abort();
@@ -145,7 +145,7 @@ test('화면 줄 E2E: 방문자 책·보드·지도는 공통 줄을 쓰고 쓰�
   try {
     for (const [screen] of Object.entries(routes)) {
       for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-        const ctx = await browser.newContext({ viewport: vp });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: vp });
         await ctx.route('**/*', (route) => {
           const u = new URL(route.request().url());
           if (u.origin !== base) return route.abort();
@@ -221,7 +221,7 @@ test('화면 줄: 중복 복귀 단추 없이 상단 서재 탭으로 이동한�
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} });
     await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }));
@@ -260,7 +260,7 @@ test('390 떠 있는 ＋ 단추와 의견 보내기 링크의 겹침 0', { skip,
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
     await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }));
     const page = await ctx.newPage();
@@ -338,7 +338,7 @@ test('#1249 이어 보기: 화면·권한·폭별 공통 테두리, 장미색 �
     for(const theme of ['garden','night']){
       let expected;
       for(const width of [1440,390]) for(const visitor of [false,true]) for(const [screen,[,id]] of Object.entries(routes)){
-        const ctx=await browser.newContext({viewport:{width,height:width===390?844:900}});
+        const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900}});
         try{
           await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
           await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.abort();if(u.pathname.startsWith('/api/'))return r.fulfill({status:200,json:{ok:true,items:[]}});return r.continue();});
@@ -380,7 +380,7 @@ test('#1249 서재 검색칸: 390 안내 글자 전체 표시, 검색 동작, �
   const browser=await chromium.launch({headless:true});
   try{
     for(const theme of ['garden','night']){
-      const ctx=await browser.newContext({viewport:{width:390,height:844}});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844}});
       try{
         await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
         await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.abort();if(u.pathname.startsWith('/api/'))return r.fulfill({status:200,json:{ok:true,items:[]}});return r.continue();});
@@ -428,7 +428,7 @@ test('#1249 지도 390: 하단 한 줄, 묶음 선택 가능, 전체 맞춤은 �
   const browser=await chromium.launch({headless:true});
   try{
     for(const theme of ['garden','night']) for(const width of [360,390]){
-      const ctx=await browser.newContext({viewport:{width,height:844}});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:844}});
       try{
         await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
         await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.abort();if(u.pathname.startsWith('/api/'))return r.fulfill({status:200,json:{ok:true,items:[]}});return r.continue();});
@@ -478,7 +478,7 @@ test('지도 안내 알약 바탕과 ⋯ 메뉴 보기 묶음 모양(1440·390 �
   const browser=await chromium.launch({headless:true});
   try{
     for(const theme of ['night','garden']) for(const width of [1440,390]){
-      const ctx=await browser.newContext({viewport:{width,height:width===1440?900:844}});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===1440?900:844}});
       try{
         await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
         await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.abort();if(u.pathname.startsWith('/api/'))return r.fulfill({status:200,json:{ok:true,items:[]}});return r.continue();});

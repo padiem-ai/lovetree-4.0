@@ -444,7 +444,7 @@ test('#2501 입구: 트리 메뉴는 제안 단추에 초점을 두고, 좁은 �
         assert.equal(await page.locator('#tree-popover').isHidden(), true);
       } finally { await run.context.close(); }
     }
-    const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 844, height: 390 }, hasTouch: true });
     let calls = 0;
     await context.route('**/*', (route) => {
       const url = new URL(route.request().url());
@@ -527,7 +527,7 @@ test('#2530 번역 AI 부탁: 번역 첫 말·빠른 부탁·원문 요약과 �
       assert.deepEqual((await plain.page.locator('#assist-panel button[data-feature]').evaluateAll((els) => els.map((el) => el.dataset.feature))).sort(), ['intro', 'more_videos', 'tree_check', 'tree_tidy'], 'type 없는 기본 판은 트리 제안 넷(끄인 find·점검은 숨김)');
       assert.equal(await plain.page.locator('#assist-panel button[data-assist-question]').count(), 0, 'type 없는 기본 판에는 번역 빠른 부탁이 없다');
     } finally { await plain.context.close(); }
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
     await context.route('**/*', (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== base) return route.abort();

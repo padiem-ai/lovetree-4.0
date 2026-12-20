@@ -34,7 +34,7 @@ function tree952(n) {
 async function boot952(browser, { width = 1440, height, theme = 'night' } = {}) {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height: height ?? (width === 390 ? 844 : 900) }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: height ?? (width === 390 ? 844 : 900) }, reducedMotion: 'reduce' });
   await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
   await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
   await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
@@ -876,7 +876,7 @@ test('#1977 다시 로그인해 새로 열어도 알림의 단추로 "탈퇴 이
     ]) {
       const server = await serve({});
       const base = `http://127.0.0.1:${server.address().port}`;
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         let done = false;
         const posts = [];
@@ -934,7 +934,7 @@ test('#1977·#2033 탈퇴가 다 끝난 계정에는 안내 한 줄만, 그냥 �
     for (const workspaceCode of ['account_deleted', 'unauthenticated']) {
       const server = await serve({});
       const base = `http://127.0.0.1:${server.address().port}`;
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         let accountReads = 0;
         await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -986,7 +986,7 @@ test('#2001 지난 계정 A 의 저장본은 다른 계정(B)·손님 화면에 
   const server = await serve({});
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     let mode = 'A', subjectMode = 'answer', gate = null, release = () => {}, asked = 0;
     await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     await ctx.route('**/auth/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
@@ -1216,7 +1216,7 @@ test('#2022 기본(꺼짐)에서 사진 표지 트리를 열면 올리기 칸은
   const browser = await chromium952.launch();
   const server = await serve({});
   const base = 'http://127.0.0.1:' + server.address().port;
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   try {
     const tree = photoCoverTree952();
     await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });

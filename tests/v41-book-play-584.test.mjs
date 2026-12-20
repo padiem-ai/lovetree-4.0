@@ -140,7 +140,7 @@ function tree26() {
 
 
 async function openBook(browser, width, height, extraRoutes = [], tree = tree26(), theme = null, reducedMotion = false, { hasTouch = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch, reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, hasTouch, reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
   if (theme) await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.pageTurn', 'paper'); } catch {} }, theme);
   await ctx.addInitScript((tree) => { window.__TREE__ = tree; }, tree);
   const page = await ctx.newPage();
@@ -667,7 +667,7 @@ test('26: 책을 열어 둔 채 트리를 바꾸면 책 제목·첫 카드·카�
   try {
     for (const [width,height] of [[1440,900],[390,844]]) {
       for (const theme of ['night','garden']) {
-        const ctx = await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+        const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
         await ctx.addInitScript(t=>{try{localStorage.setItem('lt41.theme',t)}catch{}},theme);
         await ctx.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
         await ctx.route('**/api/workspace**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({revision:1,state:{version:1,trees:[a,b],prefs:{}},subject:'시험계정',writeSubjectBound:true,savedAt:'2026-11-15T09:00:00.000Z'})}));
@@ -930,7 +930,7 @@ test('1001a 실행: 책 한마디 저장 — 답이 같은 문서에 도착·연
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     let rev = 1, stored = JSON.parse(JSON.stringify(tree));
     const puts = [];
     await ctx.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -1013,7 +1013,7 @@ test('1001b 실행: 책 순간 변경(고치기·연결·해제·이전 순간·
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     let rev = 1, stored = JSON.parse(JSON.stringify(tree));
     const puts = [];
     await ctx.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -1095,7 +1095,7 @@ test('1001c 실행: 쓰기 판 날짜·감정·비공개 변경 — 재적재 0�
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     let rev = 1, stored = JSON.parse(JSON.stringify(tree));
     const puts = [];
     await ctx.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -1184,7 +1184,7 @@ test('1001d 실행: 자세한 추가·설정·영상 정보·서재 ⋯ 같은 �
   try {
     for (const action of ['add', 'setPrefs', 'cacheMediaMetadata', 'manageSame']) {
       if (shardFilter.length && !shardFilter.includes(action)) continue;
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       let rev = 1, stored = [t1, t2].map(x => JSON.parse(JSON.stringify(x)));
       const puts = [];
       await ctx.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -1225,7 +1225,7 @@ test('1001d 실행: 자세한 추가·설정·영상 정보·서재 ⋯ 같은 �
       assert.deepEqual(afterReload, inPlace, `${action}: 갱신 결과 = 새로고침 결과(같은 펼침면 기준)`);
       await ctx.close();
     }
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     let rev = 1;
     await ctx.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     await ctx.route('**/api/workspace**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, revision: rev++, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-20T00:00:00.000Z', state: { version: 1, trees: [t1, t2], prefs: {} } }) }));
@@ -1989,7 +1989,7 @@ test('#1920 5 페이지 넘김 설정이 책에 닿는다(1440·390 × 밤·정�
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
       const tag = width + '/' + theme;
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'no-preference' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'no-preference' });
       try {
         await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.pageTurn', 'smooth'); localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} }, theme);
         await ctx.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));

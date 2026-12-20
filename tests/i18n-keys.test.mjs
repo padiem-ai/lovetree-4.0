@@ -480,7 +480,7 @@ test('ja t() 동작: 일본어 문구·변수 치환·복수형(other)·없는 �
   }
 });
 
-test('#790 ?lang=ja 선택 유지·기기 저장·브라우저 언어(ja) 자동 선택', () => {
+test('#790 ?lang=ja·저장 ja 유지, 브라우저 첫 언어 자동 선택(ko*만 ko, 그 밖은 en)', () => {
   core.register('ko', ko);
   core.register('en', en);
   core.register('ja', ja);
@@ -491,6 +491,8 @@ test('#790 ?lang=ja 선택 유지·기기 저장·브라우저 언어(ja) 자동
   const prevLocal = globalThis.localStorage;
   const prevSession = globalThis.sessionStorage;
   const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const prevDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   const local = makeStore({});
   const session = makeStore({});
   globalThis.localStorage = local;
@@ -505,21 +507,30 @@ test('#790 ?lang=ja 선택 유지·기기 저장·브라우저 언어(ja) 자동
     assert.equal(core.writeStored(local, 'ja'), true);
     assert.equal(core.readStored(local), 'ja', '저장한 ja가 유지된다');
     assert.equal(core.readStored(), 'ja');
-    // 저장이 없고 ?lang=도 없으면 일본어 브라우저에서 자동으로 ja.
+    // 저장이 없고 ?lang=도 없으면 브라우저 첫 언어를 본다 — ko* 면 ko, 그 밖(en·ja·th)은 en(#3031).
     local.removeItem('lt41.lang');
-    Object.defineProperty(globalThis, 'navigator', { value: { language: 'ja-JP', languages: ['ja-JP', 'en-US'] }, configurable: true, writable: true });
-    assert.equal(core.readStored(), 'ja', '일본어 브라우저는 자동으로 ja를 고른다');
-    // 고른 언어(ko 저장)는 브라우저 언어보다 우선한다.
+    globalThis.window = globalThis;
+    globalThis.document = { defaultView: globalThis };
+    const auto = (languages) => {
+      Object.defineProperty(globalThis, 'navigator', { value: { language: languages[0], languages }, configurable: true, writable: true });
+      return core.readStored();
+    };
+    assert.equal(auto(['ko-KR', 'en-US']), 'ko', 'ko-KR 브라우저는 ko');
+    assert.equal(auto(['ko']), 'ko', 'ko 브라우저는 ko');
+    assert.equal(auto(['en-US']), 'en', 'en-US 브라우저는 en');
+    assert.equal(auto(['ja-JP', 'en-US']), 'en', 'ja-JP 브라우저는 en');
+    assert.equal(auto(['th-TH']), 'en', 'th-TH 브라우저는 en');
+    // 고른 언어(저장 ja·ko)는 브라우저 언어보다 우선한다.
+    local.setItem('lt41.lang', 'ja');
+    assert.equal(auto(['en-US']), 'ja', '저장한 ja가 브라우저 언어보다 우선한다');
     local.setItem('lt41.lang', 'ko');
-    assert.equal(core.readStored(), 'ko', '저장한 언어가 브라우저 언어보다 우선한다');
-    // 영어 브라우저는 기존처럼 기본 ko다(자동 선택은 ja만).
-    local.removeItem('lt41.lang');
-    Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US', languages: ['en-US'] }, configurable: true, writable: true });
-    assert.equal(core.readStored(), 'ko', '영어 브라우저는 기본 ko를 유지한다');
+    assert.equal(auto(['ja-JP']), 'ko', '저장한 ko가 브라우저 언어보다 우선한다');
   } finally {
     globalThis.localStorage = prevLocal;
     globalThis.sessionStorage = prevSession;
-    if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav);
+    if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav); else delete globalThis.navigator;
+    if (prevWindow) Object.defineProperty(globalThis, 'window', prevWindow); else delete globalThis.window;
+    if (prevDocument) Object.defineProperty(globalThis, 'document', prevDocument); else delete globalThis.document;
     core.setLang('ko');
     core.register('ko', ko);
     core.register('en', en);

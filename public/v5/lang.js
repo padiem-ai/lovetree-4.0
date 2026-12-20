@@ -37,12 +37,12 @@ const Lang=(()=>{
   // 폰의 아래 메뉴는 한 칸이 좁아 짧은 말을 쓴다.
   if(innerWidth<=760)document.querySelectorAll('[data-t=menuSpace]').forEach(e=>e.textContent=T('menuSpaceS'));
   for(const [k,key] of [['talk','noTalkCss'],['why','whyNextCss'],['memo','memoCss']])html.style.setProperty('--say-'+k,JSON.stringify(T(key)));
-  // 4.1 로 가는 단추는 지금 언어를 주소에 붙여 간다(4.1 이 아는 말이고 한국어가 아닐 때만 — 모르는 말을 주면 4.1 이 한국어로 떨어진다).
+  // 4.1 로 가는 단추는 지금 화면 언어를 늘 주소에 붙여 간다(?lang=, 한국어 포함).
   function carry41(){
     const all=[...document.querySelectorAll('a[data-to41]')];
     try{const door=document.getElementById('door')?.shadowRoot;if(door)all.push(...door.querySelectorAll('a[data-to41]'))}catch{}
     all.forEach(a=>{
-      try{const u=new URL(a.getAttribute('href')||'/v41/',location.origin);if(LT41_CODES.includes(now)&&now!=='ko')u.searchParams.set('lang',now);else u.searchParams.delete('lang');a.setAttribute('href',u.pathname+u.search+u.hash)}catch{}
+      try{const u=new URL(a.getAttribute('href')||'/v41/',location.origin);if(LT41_CODES.includes(now))u.searchParams.set('lang',now);else u.searchParams.delete('lang');a.setAttribute('href',u.pathname+u.search+u.hash)}catch{}
     })
   }
   // 바꾸면 기억하고, 있던 자리 그대로 다시 연다.

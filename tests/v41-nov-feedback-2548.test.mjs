@@ -112,7 +112,7 @@ test('#2548-3 공유 단추: 트리·책·보드·지도 도구 줄에 같은 �
   try {
     for (const [label, width] of [['1440', 1440], ['390', 390]]) {
       for (const screen of ['tree', 'book', 'board', 'network']) {
-        const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
         await ctx.addInitScript(() => { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.tips.firstTree', '1'); });
         await ctx.route('**/*', (route) => {
           const u = new URL(route.request().url());
@@ -185,7 +185,7 @@ test('#2548-fix 경로 다시 걷기: 조작 띠와 나가기, 불투명한 마�
     // 썸네일을 늦춘 경우(1400ms)도 같은 간격을 잰다 — 늦게 들어와도 이름표·사진 자리가 바뀌면 여기서 잡힌다.
     for (const [width, height, theme, delayMs] of [[1440, 900, 'night', 0], [1440, 900, 'garden', 0], [390, 844, 'night', 0], [390, 844, 'garden', 0], [390, 844, 'night', 1400], [1440, 900, 'garden', 1400]]) {
       const key = `${width}-${theme}${delayMs ? '-late' : ''}`;
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await ctx.addInitScript((th) => { localStorage.setItem('lt41.theme', th); localStorage.setItem('lt41.tips.firstTree', '1'); }, theme);
       await ctx.route('**/*', async (route) => {
         const u = new URL(route.request().url());

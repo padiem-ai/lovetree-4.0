@@ -251,12 +251,12 @@ const LT=(()=>{
    show();document.documentElement.classList.add('up')
  }
  // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
- // #3000: 4.1 로 갈 때 지금 언어를 주소에 붙인다(?lang=). 4.1 이 아는 말(ko·en·ja)일 때만 붙인다.
+ // #3000·#3031: 4.1 로 갈 때 지금 화면 언어를 늘 주소에 붙인다(?lang=, 한국어 포함).
  const to41=()=>{
    const t=typeof TreePage==='object'&&TreePage?TreePage.tree:null,q=[];
    if(t&&t.key&&t.mine)q.push('account=1');
-   if(Lang.now!=='ko'&&['ko','en','ja'].includes(Lang.now))q.push('lang='+Lang.now);
-   const head='/v41/'+(q.length?'?'+q.join('&'):'');
+   q.push('lang='+Lang.now);
+   const head='/v41/?'+q.join('&');
    if(t&&t.key)return t.mine?head+'#my/tree?tree='+encodeURIComponent(t.key):head+'#visit/'+encodeURIComponent(t.key)+'/book';
    return head
  };

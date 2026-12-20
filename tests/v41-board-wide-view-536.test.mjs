@@ -68,7 +68,7 @@ function serve(extra = {}) {
 }
 
 async function openHost(browser, url, { width, height, savedView } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   if (savedView) {
     await context.addInitScript((v) => { try { localStorage.setItem('lt41.boardView', JSON.stringify(v)); } catch {} }, savedView);
   }
@@ -252,7 +252,7 @@ test('#536 표시·390 머리줄: 자기 기록에는 읽기 전용 표시가 �
       }
     }
     // 예시(읽기 전용): '읽기 전용' 표시 유지(#531·#521 계약)
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.goto(`${base}/v41/#board`, { waitUntil: 'load' });
     let frame = null;
@@ -475,7 +475,7 @@ test('#1430 wide garden summary panel is visible with readable text', {skip: REQ
   const ratio = (a,b) => (Math.max(lum(a),lum(b)) + .05) / (Math.min(lum(a),lum(b)) + .05);
   try {
     for (const width of [1440,1920,2560]) for (const theme of ['night','garden']) {
-      const context = await browser.newContext({viewport:{width,height:1080},reducedMotion:'reduce'});
+      const context = await browser.newContext({ locale: 'ko-KR',viewport:{width,height:1080},reducedMotion:'reduce'});
       try {
         await context.addInitScript(({tree,theme}) => {
           localStorage.setItem('lt41.theme',theme);
@@ -642,7 +642,7 @@ test('#2535 D9: 숨은 프레임에서 늦게 열린 방문 보드에도 요약 
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [width, height, theme] of [[1440, 900, 'night'], [1440, 900, 'garden'], [390, 844, 'night'], [390, 844, 'garden']]) {
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await context.addInitScript(({ tree, theme }) => {
         try { localStorage.setItem('lt41.theme', theme); } catch {}
         window.LT41 = { tree, source: 'server', writable: false, momentId: tree.moments[0].id, prefs: {} };

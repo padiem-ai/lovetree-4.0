@@ -30,7 +30,7 @@ test('#my/graph는 로그인 진입·로그인 왕복·hash 이동 세 경우 �
   };
   try {
     // ① 로그인된 상태에서 주소창에 #my/graph 입력(새 페이지 로드).
-    const ctx1 = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+    const ctx1 = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
     await ctx1.route('**://i.ytimg.com/**', THUMB);
     await ctx1.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     await ctx1.route('**/api/workspace**', (r) => workspace(r, true));
@@ -45,7 +45,7 @@ test('#my/graph는 로그인 진입·로그인 왕복·hash 이동 세 경우 �
 
     // ② 로그아웃 상태에서 #my/graph로 들어와 로그인을 거쳐 돌아온 경우 — 같은 탭이 hash 없이 돌아오고
     // 보관 경로(pending-owner-route)로 그래프를 되살린다. 로그인 왕복은 ?account=1 돌아옴 + 회원 응답으로 흉내 낸다.
-    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+    const ctx2 = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
     let owned = false;
     await ctx2.route('**://i.ytimg.com/**', THUMB);
     await ctx2.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -65,7 +65,7 @@ test('#my/graph는 로그인 진입·로그인 왕복·hash 이동 세 경우 �
     await ctx2.close();
 
     // ③ 다른 화면(책)에 있다가 hash만 #my/graph로 바꾼 경우.
-    const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+    const ctx3 = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
     await ctx3.route('**://i.ytimg.com/**', THUMB);
     await ctx3.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     await ctx3.route('**/api/workspace**', (r) => workspace(r, true));
@@ -92,7 +92,7 @@ test('운영센터 머리줄이 본 화면 셸 머리줄과 같은 폭·위치�
   const browser = await chromium.launch({ headless: true });
   try {
     for (const width of [390, 1440, 2560]) {
-      const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       await context.route('**://i.ytimg.com/**', THUMB);
       // 뒤에 등록한 것이 이긴다 — 공통 응답을 먼저, 관리자 응답을 나중에.
       await context.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));

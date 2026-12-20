@@ -793,7 +793,7 @@ test('#2680 도우미 답 앞의 첫 트리 안내를 미루고 닫으면 되돌
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) await t.test(`${width}px`, async () => {
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await context.route('**/*', (r) => new URL(r.request().url()).origin === base ? r.fallback() : r.abort());
         await context.route('**/api/ai-assist/status', (r) => r.fulfill({ json: { enabled: true } }));

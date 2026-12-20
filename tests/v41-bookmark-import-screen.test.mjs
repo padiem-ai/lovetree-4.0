@@ -136,7 +136,7 @@ function fixtureTrees() {
 }
 
 async function openContext(browser, { width, height, theme, trees, titleDelayMs = 0 }) {
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width < 600, isMobile: width < 600 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width < 600, isMobile: width < 600 });
   const seen = { requests: [], puts: [] };
   await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: IMG }));
@@ -524,7 +524,7 @@ test('#822 처음 온 팬 안내: 트리가 없는 내 계정의 빈 서재·첫
       await ctx.close();
     }
     // 로그아웃 화면에는 이 한 줄이 없다.
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await ctx.route('**/api/**', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated"}}' }));
     const page = await ctx.newPage();
     await page.goto(`${origin}/v41/#shelf`, { waitUntil: 'load' });

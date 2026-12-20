@@ -896,7 +896,7 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
  const browser=await chromium.launch();
  try{
   for(const code of ['ja','zh','th']){
-   const ctx=await browser.newContext({viewport:{width:390,height:844}});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844}});
    const page=await ctx.newPage();
    await page.route('**/api/**',route=>{
     const req=route.request(),url=new URL(req.url()),p=url.pathname;
@@ -931,7 +931,7 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
   }
   // #2530 넓은 화면: 목록 언어 이름의 글자 크기가 모두 같고, 칩 화살표가 글자에서 8px 이내에 붙는다.
   for(const vp of [{width:1440,height:900},{width:390,height:844},{width:390,height:700},{width:844,height:390},{width:740,height:360}]){
-   const ctx=await browser.newContext({viewport:vp});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:vp});
    const page=await ctx.newPage();
    await page.route('**/api/**',route=>{
     const req=route.request(),url=new URL(req.url()),p=url.pathname;

@@ -156,7 +156,7 @@ function routes(ws) {
 
 async function open(browser, base, hash, { width, ws }) {
   const height = width === 390 ? 740 : 900;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await ctx.addInitScript(() => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', 'night'); });
   const respond = routes(ws);
   await ctx.route('**/*', (route) => respond(route, base));
@@ -504,7 +504,7 @@ test('#2608 후속 영어 방문 책·지도와 둘러보기 감정 (1280·390)'
   try {
     browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[1280, 900], [390, 844]]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await ctx.addInitScript(() => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', 'night'); });
       await ctx.route('**/*', route => {
         const u = new URL(route.request().url());
@@ -682,7 +682,7 @@ test('#2805 영어 첫 트리 흐름·예시 책 — 말풍선·트리 관리 �
     for (const [width, height] of [[1280, 900], [390, 844]]) {
       // 1) 로그아웃 예시 책 — 첫 화면 예시 카드에서 '책에서 이어 보기'로 연다.
       {
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await ctx.addInitScript(() => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', 'night'); });
         await ctx.route('**/*', route => {
           const u = new URL(route.request().url());
@@ -722,7 +722,7 @@ test('#2805 영어 첫 트리 흐름·예시 책 — 말풍선·트리 관리 �
       {
         const ws = workspace([oneTree()]);
         const respond = routes(ws);
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await ctx.addInitScript(() => { localStorage.setItem('lt41.theme', 'night'); });
         await ctx.route('**/*', route => respond(route, base));
         const page = await ctx.newPage();
@@ -845,7 +845,7 @@ test('#2809 영어 자세한 추가·방문 지도 상세 감정 (1280·390)', {
       }
       // 2) 남의 공개 트리 방문 지도 — 순간 상세의 감정 값
       {
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await ctx.addInitScript(() => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', 'night'); });
         await ctx.route('**/*', route => {
           const u = new URL(route.request().url());

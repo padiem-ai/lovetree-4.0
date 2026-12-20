@@ -24,7 +24,7 @@ test('#1846 2단계 로그아웃 — 답글도 보통 댓글과 같은 안내, �
  const base='http://127.0.0.1:'+server.address().port;
  if(CAPTURE)await mkdir(CAPTURE,{recursive:true});
  try{
-  const ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',hasTouch:true,isMobile:true});
+  const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},reducedMotion:'reduce',hasTouch:true,isMobile:true});
   try{
    await ctx.addInitScript(()=>localStorage.setItem('lt41.theme','night'));
    const state=replyState();

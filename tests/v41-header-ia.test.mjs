@@ -376,7 +376,7 @@ test('이슈 644 화면(1440): 두 탭 같은 계정 — 한쪽만 고치면 띠
   const browser = await pwChromium644.launch({ headless: true });
   const putGate = Promise.withResolvers();
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, acceptDownloads: true });
     const p1 = await context.newPage();
     const p2 = await context.newPage();
     await p1.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
@@ -483,7 +483,7 @@ test('이슈 644 화면(1440·정원): 토스트·보드 트리 이름이 정원
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await pwChromium644.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const p1 = await context.newPage();
     await p1.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
     await waitSynced644(p1);
@@ -526,7 +526,7 @@ test('이슈 644 화면(390·정원): 충돌 띠가 좁은 화면에서 넘치�
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await pwChromium644.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
     const p1 = await context.newPage();
     await throttle644(context, p1);
     await p1.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
@@ -622,7 +622,7 @@ test('이슈 666 화면: 고급 기능 스위치 — 설정 화면 탭 더 보�
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       for (const theme of ['night', 'garden']) {
-        const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         const page = await context.newPage();
         await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
@@ -808,7 +808,7 @@ test('계정 메뉴 테두리: 마우스로 열면 0/none, 키보드 Enter로 �
   try {
     for (const theme of ['garden', 'night']) {
       for (const how of ['mouse', 'keyboard']) {
-        const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
         await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         await ctx.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         await ctx.route('**/api/workspace**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-15T09:00:00.000Z' }) }));
@@ -861,7 +861,7 @@ test('이슈 905 화면(1440): 자동 저장 성공은 알림이 없고, 저장 
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await pwChromium644.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const p1 = await context.newPage();
     await p1.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
     await waitSynced644(p1);
@@ -930,7 +930,7 @@ test('#185 후속 화면(1440): 계정 메뉴 안 단추와 상단 단추에 뒤
   let browser;
   try {
     browser = await pwChromium644.launch({ headless: true });
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
     await waitSynced644(page);
@@ -963,7 +963,7 @@ test('저장 실패 안내: 400·413은 서버 문구와 백업, 연결 끊김�
       ['400', /기록 형식을 확인해 주세요/, '백업 내려받기'],
       ['413', /너무 커요/, '백업 내려받기']
     ]) {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, acceptDownloads: true });
       try {
         await context.addInitScript(() => { window.__blobs = []; const orig = URL.createObjectURL; URL.createObjectURL = (b) => { window.__blobs.push(b.size); return orig.call(URL, b); }; });
         const page = await context.newPage();
@@ -988,7 +988,7 @@ test('저장 실패 안내: 400·413은 서버 문구와 백업, 연결 끊김�
       } finally { await context.close(); }
     }
     // 연결 끊김(status 0)은 지금처럼 재시도가 남는다.
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, acceptDownloads: true });
     try {
       const page = await context.newPage();
       await page.goto(`${origin}/v41/?account=1#home`, { waitUntil: 'load' });
@@ -1027,7 +1027,7 @@ test('#1870 큰 계정 413 안내: 실패와 기기 보관 여부를 함께 보�
         const label = `${width}x${height} ${theme}`;
         // 반복마다 가짜 서버 기록의 테마를 이번 반복의 테마로 맞춘다(#1985: 앞 반복의 테마가 서버에 남아 정원이 밤으로 그려지지 않게).
         state.doc = { ...doc644(trees), prefs: { ...doc644(trees).prefs, theme } };
-        const context = await browser.newContext({ viewport: { width, height } });
+        const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height } });
         try {
           await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
           const page = await context.newPage();
@@ -1091,7 +1091,7 @@ test('#1914 화면(1440): 충돌 띠가 뜬 탭을 새로 고쳐도 띠와 고�
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await pwChromium644.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const p1 = await context.newPage();
     const p2 = await context.newPage();
     await p1.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
@@ -1143,7 +1143,7 @@ test('#1914 작은 계정 413 안내: 이 탭에 남겼고 탭을 닫으면 사�
         const url = `https://example.com/1914-${width}-${theme}.jpg`;
         // 계정 기록에 테마가 남아 있으면 그것이 이긴다 — 조합마다 테마 없는 새 기록으로 시작해야 고른 테마로 그려진다.
         state.doc = doc644([tree644('시험', '시험 트리')]); state.revision = 1;
-        const context = await browser.newContext({ viewport: { width, height } });
+        const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height } });
         try {
           await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
           const page = await context.newPage();

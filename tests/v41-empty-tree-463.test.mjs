@@ -189,7 +189,7 @@ test('970 실행: 빈 화면(순간 0개) — 안내·단추가 화면 안에, �
   const browser = await chromium970.launch({ headless: true });
   try {
     for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
       const state = { version: 1, trees: [], prefs: {} };
@@ -239,7 +239,7 @@ test('#1942 16번 빈 트리 화면의 첫 순간 추가는 첫 화면과 같은
   const browser = await chromium970.launch({ headless: true });
   try {
     for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -402,7 +402,7 @@ test('#1434 순간 0개 트리는 책 화면 여섯 조건에서 오류 없이 �
   const browser=await chromium970.launch({headless:true,args:['--disable-gpu']});
   try {
     for(const width of [390,844,1440])for(const theme of ['night','garden']){
-      const context=await browser.newContext({viewport:{width,height:width===390?844:width===844?390:900},reducedMotion:'reduce'});
+      const context=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:width===844?390:900},reducedMotion:'reduce'});
       try {
         await context.addInitScript(t=>{try{localStorage.setItem('lt41.theme',t)}catch{}},theme);
         const tree={...createTree({subject:'시험',title:'빈 트리',date:'2026-11-27',emotion:'설렘',note:'',url:''}),'moments':[]};

@@ -40,7 +40,7 @@ export async function overlayFixture(t, chromium, screen) {
     await closeAll(() => browser.close(), () => closeServer(server));
   });
   return async (width, theme) => {
-    const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
     await ctx.addInitScript(theme => {
       localStorage.setItem('lt41.theme', theme);
       localStorage.setItem('lt41.boardTheme', theme);

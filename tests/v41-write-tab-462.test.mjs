@@ -326,7 +326,7 @@ test('970 실행: 쓰기 창 탭 — 입력 유지·방향키 이동·aria-selec
   const browser = await chromium970.launch({headless: true});
   try {
     for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({viewport: {width, height: width === 390 ? 844 : 900}, reducedMotion: 'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width, height: width === 390 ? 844 : 900}, reducedMotion: 'reduce'});
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#333"/></svg>'}));
       await ctx.route('**/api/**', (r) => r.fulfill({status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}'}));
@@ -433,7 +433,7 @@ test('#1852 draft matrix: add, edit, discard, logout, pagehide, layout', {skip: 
     const origin = 'http://127.0.0.1:' + server.address().port;
     for (const width of [390,1440]) for (const theme of ['night','garden']) {
       const height = width === 390 ? 844 : 900;
-      const ctx = await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
       try {
         await ctx.addInitScript(value => {try{localStorage.setItem('lt41.theme',value)}catch{}},theme);
         let subject = 'test-account-a';

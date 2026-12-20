@@ -258,7 +258,7 @@ export async function observeFrameMatrix({ browser, base, outputDir, shard = '',
       console.log('관측', name);
     };
     if (memberScreens.length) {
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await context.addInitScript(({ theme, treeId }) => { localStorage.setItem('lt41.theme', theme); localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.video-consent', '1'); }, { theme, treeId: tree.id });
       await context.route('**://i.ytimg.com/**', THUMB);
       await context.route('**/api/**', routeApi);
@@ -279,7 +279,7 @@ export async function observeFrameMatrix({ browser, base, outputDir, shard = '',
       } finally { await context.close().catch(() => {}); }
     }
     if (includeGuest) {
-      const guest = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const guest = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await guest.addInitScript(({ theme, treeId }) => { localStorage.setItem('lt41.theme', theme); localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.video-consent', '1'); }, { theme, treeId: tree.id });
       await guest.route('**://i.ytimg.com/**', THUMB);
       await guest.route('**/api/**', routeApi);

@@ -76,7 +76,7 @@ function shortsVisitBody(row, view = 'book') {
 }
 
 async function openContext(browser, base, { width, height, theme, people = {}, share = null, visit = null, visits = {}, calls = [] }) {
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width < 500, hasTouch: width < 500 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', isMobile: width < 500, hasTouch: width < 500 });
   await ctx.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
   await ctx.route('**/*', route => {
     const url = new URL(route.request().url()), path = url.pathname, method = route.request().method();

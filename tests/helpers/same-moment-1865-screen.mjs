@@ -82,7 +82,7 @@ test('#1865 three real surfaces, click-through, zero hidden and captures night/g
   const base='http://127.0.0.1:'+server.address().port;
   for(const [width,height] of [[390,844],[1440,900]]){
    for(const theme of ['night','garden']){
-    const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+    const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
     try{
      await ctx.addInitScript(value=>localStorage.setItem('lt41.theme',value),theme);
      const stats={count:0,trees:0};
@@ -151,7 +151,7 @@ test('#1865 three real surfaces, click-through, zero hidden and captures night/g
   }
   // Original untouched mobile height requirements.
   for(const [width,height,expected] of [[360,800,752],[844,390,330]]){
-   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    try{
     await mockApi(ctx,{count:0,trees:0});
     const page=await ctx.newPage();
@@ -163,7 +163,7 @@ test('#1865 three real surfaces, click-through, zero hidden and captures night/g
    }finally{await ctx.close();}
   }
   // Anonymous and member-flagged browser surfaces both render the read-only count.
-  const authCtx=await browser.newContext({viewport:{width:390,height:844}});
+  const authCtx=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844}});
   try{
    await mockApi(authCtx,{count:0,trees:0});
    const page=await authCtx.newPage();
@@ -181,7 +181,7 @@ test('#1865 three real surfaces, click-through, zero hidden and captures night/g
    await member.waitFor({state:'visible',timeout:5000});
   }finally{await authCtx.close();}
   // The same opened-moment component is also wired into board and tree views.
-  const extra=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  const extra=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},reducedMotion:'reduce'});
   try{
    await mockApi(extra,{count:0,trees:0});
    const page=await extra.newPage();
@@ -232,7 +232,7 @@ function publicTree(){
   edges:moments.slice(1).map((m,i)=>({id:'e'+(i+1),kind:'parent',from:moments[i].id,to:m.id,reason:'이어서'}))};
 }
 async function shellContext(browser,{width,height,calls,entry='m1',member=false,mine=null,address=null,ownTree=publicTree,myMoments=null}){
- const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+ const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
  await ctx.addInitScript(()=>{try{localStorage.setItem('lt41.theme','night');localStorage.setItem('lt41.tips.firstTree','1');localStorage.setItem('lt41.tips.bookStory','1');}catch{}});
  await ctx.route('**/*',route=>{
   const u=new URL(route.request().url());

@@ -300,6 +300,7 @@ export default {
   'account.home': 'ホーム',
   'account.v5Preview': '新しいLoveTree 5をプレビュー',
   'shell.v5Preview': 'LoveTree 5をプレビュー',
+  'shell.v5Go': 'ラブツリー 5',
   'account.logout': 'ログアウト',
   'account.tierFree': '無料',
   'account.tierPlus': 'プラス',

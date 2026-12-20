@@ -74,7 +74,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
   try{
     for(const theme of ['night','garden'])for(const [width,height] of [[390,844],[1440,900]])for(const kind of ['guest','empty','member']){
       const member=kind==='member',signedIn=kind!=='guest';
-      const ctx=await browser.newContext({viewport:{width,height},hasTouch:width===390,reducedMotion:'no-preference'});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},hasTouch:width===390,reducedMotion:'no-preference'});
       try{
         await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.tips.firstTree','1')},theme);
         await ctx.route('**/*',r=>{
@@ -365,7 +365,7 @@ test('#1246 첫 화면 단추 첫 표시 뒤 배치 고정', { skip: REQUIRE ? f
   try {
     for(const width of [390,1440]) for(const kind of ['guest','empty','member']){
       const member=kind==='member',signedIn=kind!=='guest',key=width+'-'+kind;
-      const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'no-preference'});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'no-preference'});
       let releaseStats;const statsGate=new Promise(r=>releaseStats=r);
       let releaseFonts;const fontGate=new Promise(r=>releaseFonts=r);
       try {
