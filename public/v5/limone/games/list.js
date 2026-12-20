@@ -1,3 +1,4 @@
+// #3000 묶음 E: 2판 놀이 32판. 맨 뒤 일곱(past·person·first·faces·cup·kin·whothis)이 2판에서 더한 놀이.
 export default [
   "laugh",
   "woni",
@@ -23,5 +24,12 @@ export default [
   "plant",
   "deny",
   "binge",
-  "yeotalk"
+  "yeotalk",
+  "past",
+  "person",
+  "first",
+  "faces",
+  "cup",
+  "kin",
+  "whothis"
 ];
