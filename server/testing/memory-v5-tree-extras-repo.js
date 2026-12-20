@@ -1,0 +1,68 @@
+// #3000 묶음 C: 러브트리 5 트리 전용 값 저장소의 메모리 대역(server/db/v5-tree-extras-postgres.js 와 같은 계약).
+// 로컬 시험·화면 시험용. 실제 PostgreSQL 확인은 tests/v5-plays-2884-postgres.test.mjs 가 맡는다.
+export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
+  const rows = [];
+  const copy = value => JSON.parse(JSON.stringify(value ?? null));
+  const publicRow = row => ({
+    treeId: row.treeId, skin: row.skin, genre: row.genre, memoOpen: row.memoOpen,
+    memoTake: row.memoOpen === true && row.memoTake === true,
+    anniversaryDate: row.anniversaryDate, stayMomentKey: row.stayMomentKey,
+    kind: row.kind, play: copy(row.play), looks: copy(row.looks), loose: copy(row.loose), moments: copy(row.moments),
+    updatedAt: row.updatedAt
+  });
+  const find = ({ productId, subjectId, treeId }) => rows.find(row =>
+    row.productId === productId && row.subjectId === subjectId && row.treeId === treeId) || null;
+  const store = ({ productId, subjectId, treeId, extras }) => {
+    const extra = extras.extra && typeof extras.extra === 'object' && !Array.isArray(extras.extra) ? extras.extra : {};
+    return {
+      productId, subjectId, treeId,
+      skin: extras.skin || '', genre: extras.genre || '',
+      memoOpen: extras.memoOpen === true, memoTake: extras.memoOpen === true && extras.memoTake === true,
+      anniversaryDate: extras.anniversaryDate ?? null, stayMomentKey: extras.stayMomentKey || '',
+      kind: typeof extra.kind === 'string' ? extra.kind : '',
+      play: extra.play && typeof extra.play === 'object' && !Array.isArray(extra.play) ? copy(extra.play) : null,
+      looks: extra.looks && typeof extra.looks === 'object' && !Array.isArray(extra.looks) ? copy(extra.looks) : {},
+      loose: Array.isArray(extra.loose) ? copy(extra.loose) : [],
+      moments: extra.moments && typeof extra.moments === 'object' && !Array.isArray(extra.moments) ? copy(extra.moments) : {},
+      updatedAt: new Date(now()).toISOString()
+    };
+  };
+  return {
+    async get(input) {
+      const row = find(input);
+      return row ? publicRow(row) : null;
+    },
+    async save(input) {
+      const row = store(input);
+      const at = rows.findIndex(item => item.productId === row.productId && item.subjectId === row.subjectId && item.treeId === row.treeId);
+      if (at >= 0) rows[at] = row; else rows.push(row);
+      return { missing: false, extras: publicRow(row) };
+    },
+    async insertIfAbsent(input) {
+      if (find(input)) return { missing: false, created: false };
+      const row = store(input);
+      rows.push(row);
+      return { missing: false, created: true };
+    },
+    async hasAny({ productId, subjectId }) {
+      return rows.some(row => row.productId === productId && row.subjectId === subjectId);
+    },
+    async deleteForMissingTrees({ productId, subjectId, treeIds = [] }) {
+      const keep = new Set((Array.isArray(treeIds) ? treeIds : []).filter(id => typeof id === 'string' && id));
+      let removed = 0;
+      for (let i = rows.length - 1; i >= 0; i -= 1) {
+        const row = rows[i];
+        if (row.productId === productId && row.subjectId === subjectId && !keep.has(row.treeId)) {
+          rows.splice(i, 1); removed += 1;
+        }
+      }
+      return removed;
+    },
+    // 시험용: 전체 줄 복사본과 시각 조정.
+    all: () => rows.map(row => ({ ...publicRow(row), productId: row.productId, subjectId: row.subjectId })),
+    touch: ({ productId, subjectId, treeId, updatedAt }) => {
+      const row = find({ productId, subjectId, treeId });
+      if (row) row.updatedAt = updatedAt;
+    }
+  };
+}

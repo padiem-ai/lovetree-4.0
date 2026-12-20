@@ -1,0 +1,571 @@
+// #3000 묶음 C — 러브트리 5(/v5/) 트리 전용 값(표 lovetree_v5_tree_extras)의 서버 규칙과 핸들러.
+// · 정해진 칸(skin·genre·memoOpen·memoTake·anniversaryDate·stayMomentKey) + 확장 json(extra: kind·play·looks·loose·moments).
+// · 쓰기는 트리 주인만(로그인 필수·Origin 검사·허용 값 목록·크기 상한). 남의 트리 번호로 쓰거나 읽으면 403.
+// · 읽기는 4.x 공개 규칙 그대로: 비공개(403)·숨김/제재/없는 공유(404)·차단(403)·탈퇴/지운 트리(404)를 막는다.
+//   공개 읽기에서는 메모 기본 비공개: loose·stayMomentKey 제거, memoOpen 이 아니면 순간 memo/ticks 와 메모성 looks(보드 글·실 까닭) 제거.
+// · 기기에만 있던 값을 처음 올릴 때(import)는 서버 값이 있으면 바꾸지 않는다(서버 우선).
+// · 트리를 지우면 워크스페이스 저장 뒤처리(workspace-after-commit)가 그 트리 줄을 지운다.
+// · 표가 아직 없는 구간에는 읽기는 null, 쓰기는 503으로 알린다.
+import { randomBytes } from 'node:crypto';
+import { ApiError } from './errors.js';
+import { readStoredDocument } from './workspace-service.js';
+import { loadPublicShare } from './public-share-access.js';
+import { hiddenMomentIds } from './hidden-moments.js';
+import { parsePrincipal } from './principal.js';
+import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
+
+export const V5_TREE_EXTRAS_TABLE = 'lovetree_v5_tree_extras';
+export const V5_TREE_SKINS = Object.freeze([
+  'love', 'bloom', 'vine', 'list', 'mind', 'index', 'cells', 'board',
+  'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'play', 'shorts'
+]);
+export const V5_TREE_GENRES = Object.freeze(['night', 'romance', 'thriller', 'comedy', 'fantasy', 'music']);
+export const V5_TREE_KINDS = Object.freeze(['basic', 'play', 'mix']);
+export const V5_MOMENT_SHAPES = Object.freeze(['하트', '별', '물방울', '멋짐', '귀여움']);
+export const V5_TREE_EXTRAS_LIMITS = Object.freeze({
+  extraBytes: 512 * 1024,
+  looksChars: 120000,
+  playChars: 20000,
+  looseItems: 200,
+  memoChars: 2000,
+  ticks: 60,
+  people: 6,
+  peopleChars: 24,
+  momentEntries: 1000,
+  importTrees: 200,
+  importBytes: 1024 * 1024,
+  putBodyBytes: 600 * 1024
+});
+
+const TREE_ID = /^[A-Za-z0-9_-]{1,80}$/;
+const DATE_SHAPE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
+const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
+const TOP_KEYS = ['skin', 'genre', 'memoOpen', 'memoTake', 'anniversaryDate', 'stayMomentKey', 'kind', 'play', 'looks', 'loose', 'moments'];
+const MOMENT_KEYS = ['start', 'hit', 'end', 'whole', 'out', 'memo', 'ticks', 'shape', 'vertical', 'people', 'year', 'at'];
+
+const invalid = (message = '트리 설정을 확인해 주세요.') => new ApiError(400, 'invalid_extras', message);
+const tooLarge = () => new ApiError(413, 'tree_extras_too_large', '트리 설정이 너무 커요.');
+const unavailable = () => new ApiError(503, 'v5_tree_extras_unavailable', '트리 설정을 잠시 저장할 수 없어요.');
+
+const isPlainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+const byteLength = value => Buffer.byteLength(JSON.stringify(value), 'utf8');
+
+function tidyLine(value, most) {
+  if (typeof value !== 'string') return '';
+  const kept = Array.from(value).filter(ch => ch === '\u200d' || !UNPRINTABLE.test(ch)).join('').trim();
+  return Array.from(kept).slice(0, most).join('');
+}
+function tidyMemo(value, most = V5_TREE_EXTRAS_LIMITS.memoChars) {
+  if (typeof value !== 'string') return '';
+  const lines = value.split(/\r?\n/).map(line => tidyLine(line, most));
+  const merged = lines.join('\n').replace(/\n{3,}/g, '\n\n');
+  return Array.from(merged).slice(0, most).join('').trim();
+}
+function checkKeys(obj, allowed) {
+  for (const key of Object.keys(obj)) if (!allowed.includes(key)) throw invalid();
+}
+function cleanSkin(value) {
+  if (typeof value !== 'string') throw invalid();
+  if (value === '' || V5_TREE_SKINS.includes(value)) return value;
+  throw invalid();
+}
+function cleanGenre(value) {
+  if (typeof value !== 'string') throw invalid();
+  if (value === '' || V5_TREE_GENRES.includes(value)) return value;
+  throw invalid();
+}
+function cleanKind(value) {
+  if (typeof value !== 'string') throw invalid();
+  if (value === '' || V5_TREE_KINDS.includes(value)) return value;
+  throw invalid();
+}
+function cleanBool(value) {
+  if (typeof value !== 'boolean') throw invalid();
+  return value;
+}
+function cleanAnniversary(value) {
+  if (value === null || value === '') return null;
+  if (typeof value !== 'string') throw invalid();
+  const match = DATE_SHAPE.exec(value);
+  if (!match) throw invalid();
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) throw invalid();
+  if (value < '1900-01-01' || value > '2100-12-31') throw invalid();
+  return value;
+}
+function cleanStay(value) {
+  if (typeof value !== 'string') throw invalid();
+  if (value === '') return '';
+  if (!TREE_ID.test(value)) throw invalid();
+  return value;
+}
+function cleanPlay(value) {
+  if (value === null) return null;
+  if (!isPlainObject(value)) throw invalid();
+  const name = tidyLine(value.name, 40);
+  if (!name) throw invalid();
+  if (has(value, 'genre') && value.genre !== undefined) {
+    if (typeof value.genre !== 'string' || (value.genre !== '' && !V5_TREE_GENRES.includes(value.genre))) throw invalid();
+  }
+  if (JSON.stringify(value).length > V5_TREE_EXTRAS_LIMITS.playChars) throw tooLarge();
+  return { ...clone(value), name };
+}
+function cleanLooks(value) {
+  if (value === null) return {};
+  if (!isPlainObject(value)) throw invalid();
+  if (JSON.stringify(value).length > V5_TREE_EXTRAS_LIMITS.looksChars) throw tooLarge();
+  return clone(value);
+}
+function cleanLoose(value, makeKey) {
+  if (!Array.isArray(value) || value.length > V5_TREE_EXTRAS_LIMITS.looseItems) throw invalid();
+  const out = [], used = new Set();
+  for (const raw of value) {
+    if (!isPlainObject(raw)) throw invalid();
+    const text = tidyMemo(raw.text);
+    if (!text) continue;
+    let memoKey = typeof raw.memoKey === 'string' && TREE_ID.test(raw.memoKey) && !used.has(raw.memoKey) ? raw.memoKey : '';
+    while (!memoKey || used.has(memoKey)) memoKey = makeKey();
+    used.add(memoKey);
+    const from = typeof raw.from === 'string' && TREE_ID.test(raw.from) ? raw.from : '';
+    out.push({ memoKey, text, from });
+  }
+  return out;
+}
+function cleanTicks(rows, memo) {
+  if (rows === undefined || rows === null) return [];
+  if (!Array.isArray(rows) || rows.length > V5_TREE_EXTRAS_LIMITS.ticks) throw invalid();
+  const most = memo ? memo.split('\n').length : 0;
+  const out = [], used = new Set();
+  for (const raw of rows) {
+    if (!isPlainObject(raw)) continue;
+    if (!Number.isInteger(raw.line) || raw.line < 0 || raw.line >= most || used.has(raw.line)) continue;
+    if (typeof raw.t !== 'number' || !Number.isFinite(raw.t) || raw.t < 0 || raw.t > 360000) throw invalid();
+    used.add(raw.line);
+    const tick = { line: raw.line, t: Math.round(raw.t * 10) / 10 };
+    const who = tidyLine(raw.who, V5_TREE_EXTRAS_LIMITS.peopleChars);
+    if (who) tick.who = who;
+    out.push(tick);
+  }
+  return out.sort((a, b) => a.line - b.line);
+}
+function cleanMomentPatch(raw) {
+  if (!isPlainObject(raw)) throw invalid();
+  checkKeys(raw, MOMENT_KEYS);
+  const out = {};
+  for (const key of ['start', 'hit', 'end']) {
+    if (!has(raw, key)) continue;
+    if (typeof raw[key] !== 'number' || !Number.isFinite(raw[key])) throw invalid();
+    out[key] = Math.round(raw[key] * 100) / 100;
+  }
+  for (const key of ['whole', 'out', 'vertical']) if (has(raw, key)) out[key] = cleanBool(raw[key]);
+  if (has(raw, 'memo')) {
+    if (typeof raw.memo !== 'string') throw invalid();
+    out.memo = tidyMemo(raw.memo);
+  }
+  if (has(raw, 'shape')) {
+    if (typeof raw.shape !== 'string') throw invalid();
+    if (raw.shape !== '' && !V5_MOMENT_SHAPES.includes(raw.shape)) throw invalid();
+    out.shape = raw.shape;
+  }
+  if (has(raw, 'people')) {
+    if (raw.people === null) out.people = null;
+    else {
+      if (!Array.isArray(raw.people) || raw.people.length > V5_TREE_EXTRAS_LIMITS.people) throw invalid();
+      const people = [];
+      for (const person of raw.people) {
+        if (typeof person !== 'string') throw invalid();
+        const name = tidyLine(person, V5_TREE_EXTRAS_LIMITS.peopleChars);
+        if (name) people.push(name);
+      }
+      out.people = people;
+    }
+  }
+  if (has(raw, 'year')) {
+    if (raw.year === null) out.year = null;
+    else {
+      if (!Number.isInteger(raw.year) || raw.year < 1900 || raw.year > 2100) throw invalid();
+      out.year = raw.year;
+    }
+  }
+  if (has(raw, 'at')) {
+    if (raw.at === null) out.at = null;
+    else {
+      if (!Number.isSafeInteger(raw.at) || raw.at <= 1500000000000 || raw.at > 4102444800000) throw invalid();
+      out.at = raw.at;
+    }
+  }
+  if (has(raw, 'ticks')) {
+    if (raw.ticks !== null) {
+      if (!Array.isArray(raw.ticks) || raw.ticks.length > V5_TREE_EXTRAS_LIMITS.ticks) throw invalid();
+      out.ticks = clone(raw.ticks);
+    } else out.ticks = null;
+  }
+  return out;
+}
+function mergeMoment(existing, patch) {
+  const base = isPlainObject(existing) ? clone(existing) : {};
+  const next = { ...base };
+  for (const key of ['start', 'hit', 'end', 'whole', 'out', 'shape', 'vertical']) {
+    if (has(patch, key)) next[key] = patch[key];
+  }
+  for (const key of ['people', 'year', 'at']) {
+    if (!has(patch, key)) continue;
+    if (patch[key] === null) delete next[key];
+    else next[key] = clone(patch[key]);
+  }
+  if (has(patch, 'memo')) next.memo = patch.memo;
+  if (has(patch, 'memo') || has(patch, 'ticks')) {
+    const sourceTicks = has(patch, 'ticks') ? patch.ticks : (Array.isArray(base.ticks) ? base.ticks : []);
+    next.ticks = cleanTicks(sourceTicks, typeof next.memo === 'string' ? next.memo : '');
+  }
+  if (Number.isFinite(next.start) && Number.isFinite(next.hit) && Number.isFinite(next.end)) {
+    const whole = next.whole === true;
+    if (!(next.start >= 0 && next.start <= next.hit) || next.end > 360000
+      || !(next.hit < next.end || (whole && next.start === 0 && next.hit === 0 && next.end === 0))) {
+      throw invalid();
+    }
+  }
+  return next;
+}
+
+function normalizeExtrasInput(raw, treeMomentIds) {
+  if (!isPlainObject(raw)) throw invalid();
+  checkKeys(raw, TOP_KEYS);
+  const patch = {};
+  if (has(raw, 'skin')) patch.skin = cleanSkin(raw.skin);
+  if (has(raw, 'genre')) patch.genre = cleanGenre(raw.genre);
+  if (has(raw, 'memoOpen')) patch.memoOpen = cleanBool(raw.memoOpen);
+  if (has(raw, 'memoTake')) patch.memoTake = cleanBool(raw.memoTake);
+  if (has(raw, 'anniversaryDate')) patch.anniversaryDate = cleanAnniversary(raw.anniversaryDate);
+  if (has(raw, 'stayMomentKey')) {
+    patch.stayMomentKey = cleanStay(raw.stayMomentKey);
+    if (patch.stayMomentKey && !treeMomentIds.has(patch.stayMomentKey)) throw invalid();
+  }
+  if (has(raw, 'kind')) patch.kind = cleanKind(raw.kind);
+  if (has(raw, 'play')) patch.play = cleanPlay(raw.play);
+  if (has(raw, 'looks')) patch.looks = cleanLooks(raw.looks);
+  if (has(raw, 'loose')) patch.loose = cleanLoose(raw.loose, () => randomBytes(8).toString('base64url'));
+  if (has(raw, 'moments')) {
+    if (!isPlainObject(raw.moments)) throw invalid();
+    const entries = Object.entries(raw.moments);
+    if (entries.length > V5_TREE_EXTRAS_LIMITS.momentEntries) throw invalid();
+    const moments = {};
+    for (const [key, value] of entries) {
+      if (!TREE_ID.test(key) || !treeMomentIds.has(key)) throw invalid();
+      if (value === null) { moments[key] = null; continue; }
+      if (!isPlainObject(value)) throw invalid();
+      moments[key] = cleanMomentPatch(value);
+    }
+    patch.moments = moments;
+  }
+  return patch;
+}
+
+const EMPTY_EXTRAS = Object.freeze({
+  skin: '', genre: '', memoOpen: false, memoTake: false, anniversaryDate: null, stayMomentKey: '',
+  kind: 'basic', play: null, looks: {}, loose: [], moments: {}
+});
+
+function mergeExtras(existing, patch, treeMomentIds) {
+  const base = isPlainObject(existing) ? existing : EMPTY_EXTRAS;
+  const skin = has(patch, 'skin') ? patch.skin : (base.skin || '');
+  const genre = has(patch, 'genre') ? patch.genre : (base.genre || '');
+  const memoOpen = has(patch, 'memoOpen') ? patch.memoOpen : base.memoOpen === true;
+  const requestedTake = has(patch, 'memoTake') ? patch.memoTake : base.memoTake === true;
+  const anniversaryDate = has(patch, 'anniversaryDate') ? patch.anniversaryDate : (base.anniversaryDate || null);
+  const kind = has(patch, 'kind') ? (patch.kind || 'basic') : (base.kind || 'basic');
+  const play = has(patch, 'play') ? patch.play : (base.play || null);
+  const looks = has(patch, 'looks') ? patch.looks : (isPlainObject(base.looks) ? base.looks : {});
+  const loose = has(patch, 'loose') ? patch.loose : (Array.isArray(base.loose) ? base.loose : []);
+  let stayMomentKey = has(patch, 'stayMomentKey') ? patch.stayMomentKey : (base.stayMomentKey || '');
+  if (stayMomentKey && !treeMomentIds.has(stayMomentKey)) stayMomentKey = '';
+
+  const moments = {};
+  const sourceMoments = isPlainObject(base.moments) ? base.moments : {};
+  for (const [key, value] of Object.entries(sourceMoments)) {
+    if (treeMomentIds.has(key) && isPlainObject(value)) moments[key] = value;
+  }
+  if (has(patch, 'moments')) {
+    for (const [key, value] of Object.entries(patch.moments)) {
+      if (value === null) { delete moments[key]; continue; }
+      moments[key] = mergeMoment(moments[key], value);
+    }
+  }
+  const extra = { kind, looks, loose, moments };
+  if (play) extra.play = play;
+  if (byteLength(extra) > V5_TREE_EXTRAS_LIMITS.extraBytes) throw tooLarge();
+  return { skin, genre, memoOpen, memoTake: memoOpen && requestedTake, anniversaryDate, stayMomentKey, extra };
+}
+
+function bareLooks(looks) {
+  if (!isPlainObject(looks)) return {};
+  const out = clone(looks);
+  delete out.fold; delete out.pins; delete out.whys;
+  if (isPlainObject(out.board)) {
+    const board = { ...out.board, words: [] };
+    if (Array.isArray(board.ties)) board.ties = board.ties.filter(isPlainObject).map(tie => ({ ...tie, why: '' }));
+    out.board = board;
+  }
+  return out;
+}
+
+function viewOf(row, momentIds, { publicView = false, hiddenIds = null } = {}) {
+  const memoOpen = row.memoOpen === true;
+  const memoTake = memoOpen && row.memoTake === true;
+  const moments = {};
+  const source = isPlainObject(row.moments) ? row.moments : {};
+  for (const [key, value] of Object.entries(source)) {
+    if (!isPlainObject(value) || !momentIds.has(key)) continue;
+    if (publicView && hiddenIds && hiddenIds.has(key)) continue;
+    const entry = clone(value);
+    if (publicView && !memoOpen) { delete entry.memo; delete entry.ticks; }
+    moments[key] = entry;
+  }
+  const view = {
+    treeId: row.treeId,
+    skin: row.skin || '',
+    genre: row.genre || '',
+    memoOpen,
+    memoTake,
+    anniversaryDate: row.anniversaryDate || null,
+    stayMomentKey: row.stayMomentKey || '',
+    kind: row.kind || 'basic',
+    play: row.play ? clone(row.play) : null,
+    looks: publicView && !memoOpen ? bareLooks(row.looks) : clone(isPlainObject(row.looks) ? row.looks : {}),
+    loose: Array.isArray(row.loose) ? clone(row.loose) : [],
+    moments,
+    updatedAt: row.updatedAt || null
+  };
+  if (publicView) {
+    delete view.loose;
+    delete view.stayMomentKey;
+  }
+  return view;
+}
+
+function storedState(stored) {
+  if (!stored) return null;
+  try { return readStoredDocument(stored.doc)?.state || null; } catch { return null; }
+}
+
+export function createV5TreeExtrasService({
+  repo, workspaceRepo, shareRepo = null, visibilityRepo = null, communityRepo = null, productId
+}) {
+  const notOwner = () => new ApiError(403, 'tree_not_owner', '이 트리의 주인만 할 수 있어요.');
+
+  async function ownTree({ subjectId, treeId, missingError = null }) {
+    if (typeof treeId !== 'string' || !TREE_ID.test(treeId)) throw new ApiError(400, 'invalid_request', '요청을 확인해 주세요.');
+    const stored = workspaceRepo && typeof workspaceRepo.load === 'function'
+      ? await workspaceRepo.load({ productId, subjectId }) : null;
+    const state = storedState(stored);
+    const tree = state && Array.isArray(state.trees) ? state.trees.find(item => item && item.id === treeId) : null;
+    if (!tree) throw (missingError || notOwner());
+    const moments = Array.isArray(tree.moments) ? tree.moments : [];
+    return { tree, momentIds: new Set(moments.map(m => m && m.id).filter(id => typeof id === 'string' && id)) };
+  }
+
+  return {
+    // 주인 읽기: 내 트리 번호로만. 내 트리에 없는 번호면 403(남의 트리 포함).
+    async readOwn({ subjectId, treeId }) {
+      const { momentIds } = await ownTree({ subjectId, treeId });
+      const row = await repo.get({ productId, subjectId, treeId });
+      return row ? viewOf(row, momentIds) : null;
+    },
+
+    // 주인 쓰기: 부분 패치(보낸 칸만 바뀐다). 순간 값은 키별로 합치고 null 이면 지운다.
+    async write({ subjectId, body }) {
+      if (!isPlainObject(body)) throw new ApiError(400, 'invalid_request', '요청을 확인해 주세요.');
+      checkKeys(body, ['treeId', 'extras']);
+      const treeId = body.treeId;
+      const { momentIds } = await ownTree({ subjectId, treeId });
+      const patch = normalizeExtrasInput(body.extras, momentIds);
+      const existing = await repo.get({ productId, subjectId, treeId });
+      const extras = mergeExtras(existing, patch, momentIds);
+      const saved = await repo.save({ productId, subjectId, treeId, extras });
+      if (saved.missing) throw unavailable();
+      return viewOf(saved.extras, momentIds);
+    },
+
+    // 공개 읽기: 4.x 공개 규칙(활성·비숨김·비제재·공개 상태) + 차단 + 탈퇴/지운 트리 확인.
+    async readPublic({ shareId, viewerSubjectId = null }) {
+      if (!shareRepo) throw unavailable();
+      const share = await loadPublicShare({ shareRepo, communityRepo, visibilityRepo, productId }, String(shareId || ''));
+      const owner = viewerSubjectId === share.subjectId;
+      if (viewerSubjectId && !owner && communityRepo && typeof communityRepo.isBlocked === 'function') {
+        if (await communityRepo.isBlocked({ productId, blockerSubjectId: viewerSubjectId, blockedSubjectId: share.subjectId })) {
+          throw new ApiError(403, 'tree_extras_blocked', '차단한 사람의 트리 설정은 볼 수 없어요.');
+        }
+      }
+      const stored = workspaceRepo && typeof workspaceRepo.load === 'function'
+        ? await workspaceRepo.load({ productId, subjectId: share.subjectId }) : null;
+      const state = storedState(stored);
+      const tree = state && Array.isArray(state.trees) ? state.trees.find(item => item && item.id === share.treeId) : null;
+      if (!tree) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
+      const moments = Array.isArray(tree.moments) ? tree.moments : [];
+      const momentIds = new Set(moments.map(m => m && m.id).filter(id => typeof id === 'string' && id));
+      const row = await repo.get({ productId, subjectId: share.subjectId, treeId: share.treeId });
+      if (owner) return { owner: true, extras: row ? viewOf(row, momentIds) : null };
+      if (!row) return { owner: false, extras: null };
+      let hiddenIds = new Set();
+      if (communityRepo) {
+        hiddenIds = await hiddenMomentIds(communityRepo, { productId, subjectId: share.subjectId, treeId: share.treeId });
+      }
+      return { owner: false, extras: viewOf(row, momentIds, { publicView: true, hiddenIds }) };
+    },
+
+    // 기기에만 있던 값을 처음 로그인 때 한 번 올린다. 이미 서버 값이 있는 트리는 건드리지 않는다(서버 우선).
+    async import({ subjectId, body }) {
+      if (!isPlainObject(body)) throw new ApiError(400, 'invalid_request', '요청을 확인해 주세요.');
+      checkKeys(body, ['trees']);
+      const trees = body.trees;
+      if (!isPlainObject(trees)) throw invalid();
+      const entries = Object.entries(trees);
+      if (entries.length > V5_TREE_EXTRAS_LIMITS.importTrees) throw invalid();
+      const out = { imported: [], skipped: [], ignored: [], invalid: [] };
+      if (!entries.length) return out;
+      const stored = workspaceRepo && typeof workspaceRepo.load === 'function'
+        ? await workspaceRepo.load({ productId, subjectId }) : null;
+      const state = storedState(stored);
+      const treeMap = new Map((Array.isArray(state?.trees) ? state.trees : [])
+        .filter(tree => tree && typeof tree.id === 'string')
+        .map(tree => [tree.id, new Set((Array.isArray(tree.moments) ? tree.moments : [])
+          .map(m => m && m.id).filter(id => typeof id === 'string' && id))]));
+      for (const [treeId, raw] of entries) {
+        if (!TREE_ID.test(treeId) || !treeMap.has(treeId)) { out.ignored.push(treeId); continue; }
+        let extras;
+        try {
+          const patch = normalizeExtrasInput(raw, treeMap.get(treeId));
+          extras = mergeExtras(null, patch, treeMap.get(treeId));
+        } catch (error) {
+          if (error instanceof ApiError && (error.status === 400 || error.status === 413)) { out.invalid.push(treeId); continue; }
+          throw error;
+        }
+        const saved = await repo.insertIfAbsent({ productId, subjectId, treeId, extras });
+        if (saved.missing) throw unavailable();
+        if (saved.created) out.imported.push(treeId); else out.skipped.push(treeId);
+      }
+      return out;
+    },
+
+    // 워크스페이스 저장 뒤 훅: 문서에 없는 트리의 전용 값 줄을 지운다(트리 삭제).
+    // 바뀐 트리만 들어오는 부분 문서(doc.partial)면 — 값이 있는 계정에 한해 — 워크스페이스를 읽어 트리 목록을 맞춘다.
+    async afterWorkspaceCommit({ subjectId, doc }) {
+      let trees = null;
+      if (doc && doc.partial !== true && Array.isArray(doc.trees)) {
+        trees = doc.trees;
+      } else {
+        if (!workspaceRepo || typeof workspaceRepo.load !== 'function') return 0;
+        if (typeof repo.hasAny === 'function' && !(await repo.hasAny({ productId, subjectId }))) return 0;
+        const stored = await workspaceRepo.load({ productId, subjectId });
+        if (!stored) { trees = []; }
+        else {
+          const state = storedState(stored);
+          trees = state ? state.trees : [];
+        }
+      }
+      const treeIds = (Array.isArray(trees) ? trees : [])
+        .map(tree => tree && typeof tree.id === 'string' ? tree.id : '').filter(Boolean);
+      return repo.deleteForMissingTrees({ productId, subjectId, treeIds });
+    }
+  };
+}
+
+function jsonBody(request, maxBytes) {
+  if (!String(request?.headers?.['content-type'] || '').toLowerCase().startsWith('application/json')) {
+    throw new ApiError(415, 'unsupported_media_type', 'JSON 요청만 사용할 수 있어요.');
+  }
+  const raw = typeof request.body === 'string' ? request.body : String(request.body || '');
+  if (Buffer.byteLength(raw, 'utf8') > maxBytes) throw tooLarge();
+  try { return JSON.parse(raw); }
+  catch { throw new ApiError(400, 'invalid_json', '요청 형식을 읽을 수 없어요.'); }
+}
+
+// /api/v5/tree-extras · /api/v5/tree-extras/import 만 맡는 핸들러. 다른 경로는 null 을 돌려 준다.
+export function createV5TreeExtrasHandler({
+  authenticate, service, productId, rateLimiter = null, allowedOrigins = [], clientIpTrusted = false
+}) {
+  async function principal(request, required = true) {
+    try { return parsePrincipal(await authenticate(request), productId); }
+    catch (error) {
+      if (!required && error instanceof ApiError && error.status === 401) return null;
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(503, 'auth_unavailable', '로그인 연결에 문제가 생겼어요.');
+    }
+  }
+  function requireOrigin(request) {
+    const origin = String(request?.headers?.origin || '');
+    const allowed = typeof allowedOrigins === 'function'
+      ? allowedOrigins(origin) === true
+      : Array.isArray(allowedOrigins) && allowedOrigins.includes(origin);
+    if (!origin || !allowed) throw new ApiError(403, 'origin_forbidden', '허용되지 않은 요청 출처예요.');
+  }
+  const ipOf = request => trustedClientIp(request, clientIpTrusted);
+  async function handle(request) {
+    const path = String(request?.path || '');
+    const method = String(request?.method || 'GET').toUpperCase();
+    if (path !== '/api/v5/tree-extras' && path !== '/api/v5/tree-extras/import') return null;
+    if (path === '/api/v5/tree-extras/import') {
+      if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      const who = await principal(request);
+      requireOrigin(request);
+      await rateRequest(rateLimiter, {
+        productId, scope: 'v5ExtrasSave', subjectId: who.subjectId, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5ExtrasSave
+      });
+      const body = jsonBody(request, V5_TREE_EXTRAS_LIMITS.importBytes);
+      const out = await service.import({ subjectId: who.subjectId, body });
+      return { status: 200, body: out, headers: NO_STORE };
+    }
+    if (method === 'GET') {
+      const query = request?.query;
+      const treeId = String(query?.get?.('treeId') ?? '').trim();
+      const shareId = String(query?.get?.('shareId') ?? '').trim();
+      if ((treeId && shareId) || (!treeId && !shareId)) throw new ApiError(400, 'invalid_request', '요청을 확인해 주세요.');
+      if (shareId) {
+        const who = await principal(request, false);
+        await rateRequest(rateLimiter, {
+          productId, scope: 'v5ExtrasRead', subjectId: who?.subjectId ?? null, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5ExtrasRead
+        });
+        const out = await service.readPublic({ shareId, viewerSubjectId: who?.subjectId ?? null });
+        return { status: 200, body: out, headers: NO_STORE };
+      }
+      const who = await principal(request);
+      await rateRequest(rateLimiter, {
+        productId, scope: 'v5ExtrasRead', subjectId: who.subjectId, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5ExtrasRead
+      });
+      const extras = await service.readOwn({ subjectId: who.subjectId, treeId });
+      return { status: 200, body: { owner: true, extras }, headers: NO_STORE };
+    }
+    if (method === 'PUT') {
+      const who = await principal(request);
+      requireOrigin(request);
+      await rateRequest(rateLimiter, {
+        productId, scope: 'v5ExtrasSave', subjectId: who.subjectId, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5ExtrasSave
+      });
+      const body = jsonBody(request, V5_TREE_EXTRAS_LIMITS.putBodyBytes);
+      const extras = await service.write({ subjectId: who.subjectId, body });
+      return { status: 200, body: { owner: true, extras }, headers: NO_STORE };
+    }
+    throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+  }
+  return async (request) => {
+    try {
+      const mine = await handle(request);
+      if (mine) return mine;
+      return { status: 404, body: { error: { code: 'not_found', message: '요청을 찾을 수 없어요.' } }, headers: NO_STORE };
+    } catch (error) {
+      if (error instanceof ApiError) {
+        return {
+          status: error.status,
+          body: { error: { code: error.code, message: error.message, ...(error.details || {}) } },
+          headers: retryAfterHeaders(NO_STORE, error)
+        };
+      }
+      console.error('[lovetree-v5-tree-extras] request failed', { path: request?.path, method: request?.method });
+      return { status: 500, body: { error: { code: 'internal_error', message: '서버에서 처리하지 못했어요.' } }, headers: NO_STORE };
+    }
+  };
+}

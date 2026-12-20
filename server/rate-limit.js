@@ -56,6 +56,15 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5PlayRead: Object.freeze({
     account: Object.freeze([{limit:120,windowMs:60_000}])
   }),
+  // #3000 묶음 C: 러브트리 5 트리 전용 값 저장·가져오기(계정당 10초 10번·분 30번).
+  v5ExtrasSave: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+  }),
+  // #3000 묶음 C: 트리 전용 값 읽기(로그인 계정·공개 읽기 모두 분 120번).
+  v5ExtrasRead: Object.freeze({
+    account: Object.freeze([{limit:120,windowMs:60_000}]),
+    ip: Object.freeze([{limit:120,windowMs:60_000}])
+  }),
   // 보안 점검 2026-12-18: 본인 것만 바꾸는 쓰기 — 화면에서 몇 번 누르기는 넉넉히 지나간다.
   selfWrite: Object.freeze({
     account: Object.freeze([{limit:30,windowMs:10_000},{limit:120,windowMs:60_000}])
