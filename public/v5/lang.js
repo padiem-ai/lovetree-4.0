@@ -8,9 +8,13 @@ function josa(word,a,b){
   return end&&!(end===8&&b==='\ub85c')?a:b
 }
 // 고른 언어에 없는 열쇠는 en → ko 순으로 대신 쓴다(새 문구는 한국어에만 먼저 들어온다). 그 두 사전은 index.html 이 LT_LANG_FALLBACK 에 남긴다.
+// #3000: 대신 쓴 글은 LT_LANG_FALLBACK_USED 에 적어 둔다 — 시험이 '번역을 기다리는 글'과 '코드에 박힌 한글'을 가른다.
+function fallbackUsed(text){
+  try{const u=globalThis.LT_LANG_FALLBACK_USED||(globalThis.LT_LANG_FALLBACK_USED=[]);if(u.indexOf(text)<0)u.push(text)}catch{}
+}
 function pickText(key){
   let s=LANG[key];
-  if(s===undefined||s===''){const f=globalThis.LT_LANG_FALLBACK;if(f){s=(f.en&&f.en[key])||(f.ko&&f.ko[key])}}
+  if(s===undefined||s===''){const f=globalThis.LT_LANG_FALLBACK;if(f){s=(f.en&&f.en[key])||(f.ko&&f.ko[key]);if(s!==undefined&&s!=='')fallbackUsed(s)}}
   return s
 }
 function T(key,v){
