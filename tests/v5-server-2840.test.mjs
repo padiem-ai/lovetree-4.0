@@ -305,7 +305,7 @@ test('#2884 ① 혼자 놀이 기록: 로그인해야 저장되고, 같은 clien
   const first = await post(a, play);
   assert.equal(first.status, 201);
   const saved = (await first.json()).play;
-  assert.deepEqual(Object.keys(saved).sort(), ['big', 'createdAt', 'custom', 'game', 'mode', 'playId', 'result', 'score', 'treeId', 'turns', 'version']);
+  assert.deepEqual(Object.keys(saved).sort(), ['big', 'createdAt', 'custom', 'game', 'mode', 'playId', 'result', 'score', 'treeId', 'turns', 'version', 'visibility']);
   assert.match(saved.playId, /^[A-Za-z0-9_-]{16}$/);
   assert.deepEqual([saved.game, saved.version, saved.mode, saved.result, saved.score, saved.big, saved.custom, saved.treeId, saved.turns.length], ['laugh', 1, '중계', '끝까지 참았다!', null, null, false, null, 2]);
 
@@ -1147,6 +1147,10 @@ test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을
   const counts = await fetch(`http://127.0.0.1:${port}/api/v5/play-counts`);
   assert.equal(counts.status, 200, '놀이 수 경로가 살아 있다: ' + out.slice(-600));
   assert.ok(Array.isArray((await counts.json()).games), '놀이 수 응답 모양');
+  // #3021: 발견 게시물 경로도 핸들러 표에 이어져 실제로 답한다(비공개만 있으니 빈 목록).
+  const discoveries = await fetch(`http://127.0.0.1:${port}/api/v5/discoveries`);
+  assert.equal(discoveries.status, 200, '발견 경로가 살아 있다: ' + out.slice(-600));
+  assert.deepEqual(await discoveries.json(), { discoveries: [] });
   child.kill('SIGTERM');
   await new Promise((resolve) => child.once('exit', resolve));
   assert.ok(!/ReferenceError/.test(out), '시작 중 정의 오류 없음: ' + out.slice(-600));
