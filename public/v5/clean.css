@@ -1,0 +1,76 @@
+/* 깔끔하게: 검정 또는 흰색 바탕에 영상만. 모두 [data-look=clean] 안에서만 쓰인다(귀엽게는 그대로). */
+.cleanOnly{display:none!important}
+#space [data-look-swap]{flex:none}#me [data-look-swap]{margin:2px auto}#space h1{white-space:nowrap}
+[data-look=clean] .cleanOnly{display:inline-flex!important;align-items:center;justify-content:center}
+[data-look=clean]{--bg:#000;--ink:#f4f4f4;--soft:#a2a2a2;--rule:#2b2b2b;--card:#121212;--cream:#f4f4f4;--sheet:#1a1a1a;--surface:#ffffff17;--line:#ffffff26;--pink:#a2a2a2;--rose:#a2a2a2;--paper:#e9e9e9;--glow:transparent;--shade:0 0 #0000;--ring:transparent;--tint:var(--card);--accent:var(--ink);--wash:#ffffff17}
+[data-look=clean][data-theme=light]{--bg:#fff;--ink:#111;--soft:#646464;--rule:#e3e3e3;--card:#f6f6f6;--cream:#111;--sheet:#fff;--surface:#0000000d;--line:#00000021;--pink:#646464;--rose:#646464;--wash:#0000000d}
+[data-look=clean] .yes{background:var(--ink);color:var(--bg);font-weight:680}[data-look=clean] .yes:hover{background:color-mix(in srgb,var(--ink) 82%,var(--bg))}
+[data-look=clean] :is(.yes,.line):hover{transform:none}[data-look=clean] .line{border-color:transparent;font-weight:620}
+[data-look=clean] :is(.line,.chip)[aria-pressed=true],[data-look=clean] .swap [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+[data-look=clean] .swap{background:var(--surface)}
+[data-look=clean] :is(#joinLemon,#mePic,#meLemons,#now .friend,#empty img,.brNone .face,#rlDone img){display:none}
+[data-look=clean] :is(#bellCount,.news.new:after){background:var(--ink);color:var(--bg)}
+/* ---------- 머리 ---------- */
+[data-look=clean] #homeTop{gap:10px;border:0}[data-look=clean] #menu{flex:none}[data-look=clean] #menu button{padding:0 14px;font-weight:620}[data-look=clean] #menu .now{background:none;color:var(--ink);font-weight:760}[data-look=clean] #findGo{display:none}[data-look=clean] #menu .add{background:var(--ink);color:var(--bg);order:0;margin:0 0 0 8px}[data-look=clean] #langGo{margin-left:auto}
+[data-look=clean] .logo{font-size:21px;font-weight:800;gap:5px;letter-spacing:-.05em}[data-look=clean] .logo img{width:24px;height:24px;transform:none}
+[data-look=clean] #findBox{flex:0 1 420px;min-width:0;height:42px;border-radius:24px;background:var(--surface);padding:0 16px;gap:10px;margin-left:clamp(4px,2vw,40px)}#findBox .icon{width:19px;height:19px;color:var(--soft)}#findBox input{flex:1;height:100%;font-size:16px;outline:0}#findBox input::-webkit-search-cancel-button{filter:grayscale(1)}#findBox:focus-within{box-shadow:inset 0 0 0 1.5px var(--soft)}
+[data-look=clean] #homeTop .round{border-color:transparent;background:var(--surface)}
+/* ---------- 첫 화면: 영상 줄 ---------- */
+#cleanHome{position:absolute;inset:64px 0 0;overflow-y:auto;overflow-x:hidden;padding:2px max(22px,2.4vw) 34px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+.cl-lane{margin-top:22px}.cl-lane header{display:flex;align-items:center;min-height:36px;margin-bottom:8px}.cl-lane h2{font-size:19px;font-weight:720;letter-spacing:-.045em;flex:1}
+.cl-rail{display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;margin:0 calc(-1*max(22px,2.4vw));padding:2px max(22px,2.4vw) 4px;scroll-padding:0 max(22px,2.4vw)}
+.cl-card,.cl-folder{display:block;flex:none;width:clamp(150px,16.4vw,300px);text-align:left;scroll-snap-align:start;color:inherit}
+.cl-pic{display:block;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--card);transition:opacity .16s}.cl-pic img{width:100%;height:100%;object-fit:cover}:is(.cl-card,.cl-folder):hover .cl-pic{opacity:.78}
+.cl-card.tall{width:clamp(112px,9.6vw,178px)}.cl-card.tall .cl-pic{aspect-ratio:9/14}
+.cl-bar{display:block;height:3px;border-radius:3px;margin-top:5px;background:var(--rule)}.cl-bar i{display:block;height:100%;border-radius:3px;background:var(--lemon)}[data-theme=light] .cl-bar i{background:#e0a800}
+.cl-cap{display:flex;align-items:baseline;gap:8px;margin-top:8px;font-size:15px;line-height:1.35}.cl-cap b{flex:1;min-width:0;font-weight:620;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cl-cap small{font-size:13.5px;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cl-card.new .cl-pic{display:grid;place-items:center;background:none;border:1px solid var(--rule)}.cl-card.new i{font-style:normal;font-size:30px;font-weight:300;color:var(--soft)}.cl-card.new .cl-cap{color:var(--soft)}
+.cl-lane.grid .cl-rail{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(150px,16.4vw,300px),1fr));gap:20px 14px;overflow:visible}.cl-lane.grid .cl-card{width:100%}
+.cl-paste.paste{margin:clamp(30px,9vh,90px) auto clamp(20px,5vh,50px);border-radius:32px;box-shadow:none;background:var(--surface);height:60px}
+.cl-none{color:var(--soft);text-align:center;padding:16vh 0;font-size:18px}
+/* ---------- 나의 공간: 폴더 ---------- */
+[data-look=clean] #plots{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(150px,18vw,300px),1fr));gap:26px 16px;align-items:start}[data-look=clean] #plots>*{width:100%}
+.cl-four{display:grid;grid-template-columns:1fr 1fr;gap:2px;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--card)}.cl-four img{width:100%;height:100%;min-height:0;object-fit:cover}.cl-four[data-n="1"]{grid-template-columns:1fr}.cl-four[data-n="3"] img:first-child{grid-row:span 2}
+.cl-folder:hover .cl-four{opacity:.82}
+/* ---------- 담기 ---------- */
+[data-look=clean] #composer{--lime:var(--ink)}[data-look=clean] #screen.blank{border-radius:8px;background:var(--card);border:0}
+[data-look=clean] :is(#inputs,#detail){width:min(100%,440px);gap:22px}
+[data-look=clean] #scene .bright{background:var(--ink);color:var(--bg)}
+[data-look=clean] #tap{width:88px;font-size:26px;font-weight:700!important;background:var(--ink);color:var(--bg)}
+[data-look=clean] #inputs[data-way=whole] #two{display:none}[data-look=clean] #whole{display:none}
+[data-look=clean] #inputs[data-has=""] .examples{display:none}
+[data-look=clean] #stacked i{display:none}[data-look=clean] #stacked{gap:8px}[data-look=clean] #stacked button+button:before{display:none}
+[data-look=clean]:has(#composer:not([hidden])) #toast{inset:8px auto auto 50%}[data-look=clean] .paste:focus-within{outline-color:var(--soft)}[data-look=clean] #urlBox:focus-within{outline-color:var(--soft);border-color:var(--soft)}
+[data-look=clean] .grip:after{background:var(--bg)}[data-look=clean] #hitMark{display:none}
+/* ---------- 트리 페이지: 왼쪽 큰 재생기, 오른쪽 목록 ---------- */
+[data-look=clean] #seeTree{background:none;border-radius:0;padding:0;box-shadow:none;border:0}[data-look=clean] #seeTop{min-height:44px;padding:0 4px}[data-look=clean] #seeCount{font-size:16px;font-weight:680}
+[data-look=clean] #seeStage{border-radius:10px}[data-look=clean] #treeName{font-weight:730;letter-spacing:-.045em}
+[data-look=clean] :is(#treeDays,#segTrack .hitPin,#treeOwn){display:none}[data-look=clean] #treeOutcome{background:none;color:var(--soft)}
+[data-look=clean] #treePage:not(.more) :is(#say,#band.none,#paperSlot .noPaper){display:none}
+[data-look=clean] :is(#seeLoop,#seeMix){height:36px;padding:0 14px;font-size:14.5px}
+[data-look=clean] #seeLine{font-weight:680}[data-look=clean] #segTrack .sel{background:var(--ink)}[data-look=clean] #segTrack .mate{background:color-mix(in srgb,var(--ink) 34%,transparent)}[data-look=clean] #segTrack .head{background:var(--lemon)}
+[data-look=clean] #seeAdd{background:var(--surface);color:var(--ink)}[data-look=clean] #treeShape{border-radius:8px}
+[data-look=clean] .nearRail>.me{display:none}
+[data-look=clean] #shapeMenu{border-radius:14px;box-shadow:none}[data-look=clean] #shapeMenu button{background:none;border-radius:9px;font-weight:600}[data-look=clean] #shapeMenu button:hover{background:var(--surface);color:var(--ink)}[data-look=clean] #shapeMenu [aria-pressed=true]{background:var(--ink)!important;color:var(--bg)!important}
+[data-look=clean] #seeAuto[aria-pressed=true]{background:var(--surface);color:var(--ink);border-color:transparent}[data-look=clean] #seeAuto[aria-pressed=false]{color:var(--soft)}[data-look=clean] #treeOpen[aria-pressed=true]{background:var(--surface);color:var(--ink);border-color:transparent}
+[data-look=clean] #treePage:not(.more) :is(#seeNear,#seeCut){display:none}[data-look=clean] #treePage:has(#treeShape[data-shape=list]) #seeBig{display:none}[data-look=clean] #treePage:not(.theirs):has(#treeShape[data-shape=list]) #seeMore{display:none}
+[data-look=clean] #seeCount{margin-right:auto}[data-look=clean] :is(#treeMore,#seeLoop,#seeMix,#seeBig)[aria-pressed=true]{background:var(--ink)!important;color:var(--bg)!important}[data-look=clean] .held #seeActs{flex-wrap:wrap}[data-look=clean] #segTrack:before{background:var(--rule)!important}
+@media(min-width:761px){
+ [data-look=clean] #treePage:not(.more):not(.big):not(.held):has(#treeShape[data-shape=list]) #see{width:min(66vw,calc((100dvh - 232px)*16/9))}
+}
+/* ---------- 쇼츠만 ---------- */
+[data-look=clean] #reel:before{display:none}[data-look=clean] #rlCard{box-shadow:none;border-radius:10px}[data-look=clean] #rlActs #rl_add{background:var(--surface);color:var(--ink)}
+[data-look=clean] #reel.only :is(#rlTop .swap,#rlInfo){display:none}[data-look=clean] #rlFace{width:34px;height:34px}[data-look=clean] #rlLine{font-weight:660}[data-look=clean] .tall #rlLine{-webkit-line-clamp:1}
+[data-look=clean] .row.bright{background:var(--surface);color:var(--ink)}[data-look=clean] #rlSteps button{box-shadow:none;background:var(--surface)}
+[data-look=clean] .playCard{--c:var(--card)!important;--i:var(--ink)!important;border-radius:10px}[data-look=clean] .playCard img{display:none}[data-look=clean] .playCard{padding-top:44px}[data-look=clean] .shelfTabs [aria-selected=true]{background:var(--ink);color:var(--bg)}[data-look=clean] :focus-visible{outline-color:var(--ink)!important}[data-look=clean] #shareActs button>i{background:var(--surface)!important;color:var(--ink)!important}
+@media(max-width:760px){
+ [data-look=clean] #homeTop{gap:7px;padding:0 12px}[data-look=clean] .logo{font-size:0;gap:0}[data-look=clean] .logo img{width:28px;height:28px}
+ [data-look=clean] #menu{flex:1}[data-look=clean] #menu button,[data-look=clean] #menu .add{padding:0;margin:0}[data-look=clean] #menu .add{background:none;color:inherit}[data-look=clean] #menu .add i{background:var(--ink);color:var(--bg)}[data-look=clean] #findBox{flex:1 1 60px;min-width:0;margin:0;height:40px;padding:0 12px}[data-look=clean] #homeTop .round{width:40px;height:40px}
+ #cleanHome{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px));padding:0 16px 26px}.cl-lane{margin-top:18px}.cl-lane h2{font-size:18px}.cl-rail{gap:10px;margin:0 -16px;padding:2px 16px;scroll-padding:0 16px}.cl-card{width:44vw}.cl-card.tall{width:29vw}.cl-cap{font-size:14.5px}.cl-lane .turns{display:none}
+ .cl-lane.grid .cl-rail{grid-template-columns:1fr 1fr}[data-look=clean] #plots{grid-template-columns:1fr 1fr;gap:20px 12px}
+ [data-look=clean] #treePage:not(.more) #treeShape{height:clamp(260px,calc(100dvh - 520px),560px)}[data-look=clean] #sidePanel{height:clamp(240px,calc(100dvh - 520px),520px)}
+}
+[data-look=clean] .cell{border-radius:6px}[data-look=clean] .cell[aria-pressed=true]{outline-color:var(--ink)!important;border-color:var(--ink)!important;box-shadow:none!important}
+@media(max-width:760px){#space header{flex-wrap:wrap;row-gap:10px}#space [data-look-swap]{order:3;margin-left:auto}#space header:has(#mixGo:not([hidden])) [data-look-swap]{margin:0}}
+/* 쉬운 버전: 구간 · 쪽지 · 길잡이는 없다 */
+[data-look=clean] :is(#seeSpan,#tourAgain,#meMarks,#treeForm,.hintDot){display:none!important}[data-look=clean] #treePage:not(.more) #seeNote{display:none}

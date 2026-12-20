@@ -1,0 +1,53 @@
+/* 84 · scene.css, play.css 다음에 같은 문서 또는 같은 ShadowRoot에서 불러온다. */
+button.lt84-face {
+  display:inline-grid;place-items:center;width:44px;height:44px;min-width:44px;
+  padding:0;margin:0;flex:none;border:0;background:transparent;box-shadow:none;
+  color:inherit;cursor:pointer;border-radius:50%;vertical-align:middle;
+}
+button.lt84-face:focus-visible {outline:2px solid currentColor;outline-offset:1px}
+button.lt84-face picture,button.lt84-face img {display:block;height:40px;width:40px;object-fit:contain}
+@media(max-width:760px){
+  button.lt84-face picture,button.lt84-face img {height:32px;width:32px}
+}
+/* 바깥 무대가 있으면 딱 한 번만. 행성은 별도로 그려 가로세로 비율을 보존한다. */
+.sc.g-fantasy,.lt84-sea {
+  --sc-bg:#070e22;
+  --sc-dawn:linear-gradient(180deg,#16345122,transparent 30%,transparent 76%,#60497966);
+  --lt84-planets:url('apricot.png'),url('tide.png'),url('sky-pc.webp');
+  --lt84-place:96.061% 9.65%,5.75% 91.97%,center;
+  --lt84-scale:17.5% auto,13.9% auto,100% 100%;
+}
+@media(orientation:portrait) {
+  .sc.g-fantasy,.lt84-sea {
+    --lt84-planets:url('apricot.png'),url('tide.png'),url('sky-phone.webp');
+    --lt84-place:3.96% 88.46%,97.14% 39.71%,center;
+    --lt84-scale:25.5% auto,24.7% auto,100% 100%;
+  }
+}
+.sc.sc-skybox.g-fantasy, .sc.g-fantasy:not(.bare), .lt84-sea {
+  background-color:var(--sc-bg);
+  background-image:var(--lt84-planets);
+  background-repeat:no-repeat;
+  background-size:var(--lt84-scale);
+  background-position:var(--lt84-place);
+}
+.sc.g-fantasy>.sc-props {display:none}
+.sc.g-fantasy.bare:not(.sc-skybox) {background:transparent}
+.sc.g-night {--sc-bg:#111733;--sc-ink:#fffdf5;--sc-paper:#202844;--sc-lit:#fff}
+
+.bar .guide[hidden] {display:none!important}
+.bar button.guide.lt84-face {position:relative;display:grid;place-items:center;overflow:hidden;width:44px;height:44px;flex:none;padding:0;border-radius:50%;background:none}
+.bar .guide.lt84-face>.lemon {display:block;padding:0;background:none!important;box-shadow:none!important;filter:none}
+.bar .lt84-say {display:none}
+.bar.lt84-speaking .lt84-say {display:block;min-width:0;font-size:clamp(14px,1.22vw,17px);font-weight:700;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.bar.lt84-speaking #dialogTitle {position:absolute;overflow:hidden;clip-path:inset(50%);width:1px;height:1px}
+.bar.lt84-speaking .steps {visibility:hidden;flex-basis:0;min-width:0}
+@media(max-width:760px){
+  .bar .guide.lt84-face .lemon {width:32px;height:32px}
+}
+
+/* PC에서 배경 선택지를 오른쪽 무대 안에 두고, 좁은 폭에서는 가로로 넘긴다. */
+@media(min-width:761px){
+  .staged .stTools .moods {max-width:max(164px,calc(38vw - 90px));overflow-x:auto;overscroll-behavior-inline:contain}
+  .staged .stTools .moods .chip {flex:none}
+}

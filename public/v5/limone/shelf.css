@@ -1,0 +1,142 @@
+/* 책장(4판 · 지시서 95-10) — 원본 31_사람별기억책장_인터랙션 의 CSS 를 옮김. 숫자는 그대로, 색은 회색 · 검정, 글꼴은 고딕. */
+.shelf .canvas,:host(.clean) .shape.shelf .canvas{position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#34343c,#111114 70%)!important;color:#f3f3f5}
+.sh-stage{--book-w:228px;--book-h:332px;--ease:cubic-bezier(.22,.72,.16,1);--theme-accent:#8a8a96;position:absolute;left:50%;top:50%;height:520px;transform-origin:center;perspective:1600px;perspective-origin:46% 48%;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.sh-stage .ambient-orb{position:absolute;width:520px;height:520px;border-radius:50%;filter:blur(22px);opacity:.12;pointer-events:none;background:var(--theme-accent);left:22%;top:-12%}
+.sh-stage .shelf-world{position:absolute;inset:0;transform-style:preserve-3d;transition:filter 600ms var(--ease),opacity 600ms var(--ease)}
+.sh-stage.focus-mode :is(.shelf-back,.shelf-plank,.shelf-glow){filter:blur(7px) brightness(.43);opacity:.42}
+.sh-stage .shelf-back{position:absolute;left:4%;right:4%;top:297px;height:180px;border-radius:16px 16px 0 0;background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(0,0,0,.09));border:1px solid rgba(255,255,255,.05);box-shadow:inset 0 -40px 70px rgba(0,0,0,.25);transition:filter 600ms var(--ease),opacity 600ms var(--ease)}
+.sh-stage .shelf-plank{position:absolute;left:-4%;right:-4%;top:475px;height:23px;border-radius:4px;background:linear-gradient(180deg,#3d3d44,#17171a 46%,#08080a);box-shadow:0 8px 0 #050506,0 24px 40px rgba(0,0,0,.55),inset 0 1px rgba(255,255,255,.14);transform:rotateX(70deg);transform-origin:center bottom;transition:filter 600ms var(--ease),opacity 600ms var(--ease)}
+.sh-stage .shelf-glow{position:absolute;left:8%;right:8%;top:450px;height:22px;filter:blur(12px);opacity:.4;background:linear-gradient(90deg,transparent,var(--theme-accent),transparent);transition:filter 600ms var(--ease),opacity 600ms var(--ease)}
+.sh-stage .book-rail{position:absolute;inset:0;transform-style:preserve-3d}
+.sh-stage .book-slot{position:absolute;left:50%;top:250px;width:var(--book-w);height:var(--book-h);margin-left:calc(var(--book-w)/-2);margin-top:calc(var(--book-h)/-2);transform-style:preserve-3d;will-change:transform;transition:transform 650ms var(--ease),filter 500ms var(--ease),opacity 500ms var(--ease);cursor:pointer;--sx:0px;--sy:0px;--sz:0px;--sr:0deg;--ss:1;--accent:#8a8a96;transform:translate3d(var(--sx),var(--sy),var(--sz)) rotateY(var(--sr)) scale(var(--ss));touch-action:manipulation;outline:0}
+.sh-stage .book-slot.side-left,.sh-stage .book-slot.side-right{filter:saturate(.77) brightness(.72)}
+.sh-stage .book-slot.hidden-side{opacity:.18;filter:blur(3px) brightness(.45);pointer-events:none}
+.sh-stage .book-slot.hidden-side.far{opacity:0}
+.sh-stage .book-slot.is-selected{z-index:8}
+.sh-stage .ground-shadow{position:absolute;left:50%;bottom:-47px;width:205px;height:42px;border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.55),transparent 69%);filter:blur(5px);transform:translateX(-50%) rotateX(76deg);transition:transform 650ms var(--ease),opacity 450ms ease;pointer-events:none}
+.sh-stage .book-slot.is-focused .ground-shadow{width:330px;height:64px;bottom:-78px;opacity:.85;transform:translateX(-42%) rotateX(76deg) skewX(-15deg)}
+.sh-stage .book-model{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+.sh-stage .book-core{position:absolute;inset:0;transform-style:preserve-3d}
+.sh-stage .page-block{position:absolute;left:10px;top:8px;width:calc(100% - 14px);height:calc(100% - 16px);border-radius:3px 9px 8px 3px;background:repeating-linear-gradient(0deg,#f5efe3 0 2px,#d9d0c3 3px 4px);box-shadow:inset -7px 0 13px rgba(66,51,45,.2),inset 0 7px 10px rgba(255,255,255,.66);transform:translateZ(-10px)}
+.sh-stage .page-edge{position:absolute;right:-16px;top:8px;width:18px;height:calc(100% - 16px);background:repeating-linear-gradient(0deg,#d8cfc2 0 2px,#f4ede2 3px 4px);transform-origin:left center;transform:rotateY(90deg) translateZ(-10px);box-shadow:inset 4px 0 8px rgba(0,0,0,.18)}
+.sh-stage .back-cover{position:absolute;inset:0;border-radius:4px 10px 9px 4px;background:linear-gradient(145deg,color-mix(in srgb,var(--cover) 83%,#000),var(--cover));box-shadow:0 22px 30px rgba(0,0,0,.32);transform:translateZ(-16px)}
+.sh-stage .spine{position:absolute;left:-18px;top:0;width:20px;height:100%;border-radius:5px 0 0 5px;background:linear-gradient(90deg,color-mix(in srgb,var(--cover) 55%,#000),var(--cover),color-mix(in srgb,var(--cover) 72%,#fff));transform-origin:right center;transform:rotateY(-90deg) translateZ(0);box-shadow:inset -3px 0 rgba(255,255,255,.1)}
+.sh-stage .front-cover-hinge{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:0 50%;will-change:transform;transform:translateZ(8px) rotateY(var(--coverAngle,0deg))}
+:is(.sh-stage,.svCover) .cover-face,.sh-stage .cover-inside{position:absolute;inset:0;border-radius:4px 10px 9px 4px;backface-visibility:hidden;overflow:hidden}
+:is(.sh-stage,.svCover) .cover-face{background:linear-gradient(115deg,rgba(255,255,255,.12),transparent 35%),radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--accent) 38%,transparent),transparent 34%),linear-gradient(145deg,color-mix(in srgb,var(--cover) 90%,#fff),color-mix(in srgb,var(--cover) 82%,#000));box-shadow:0 18px 33px rgba(0,0,0,.34),inset 12px 0 0 rgba(0,0,0,.13),inset 0 0 0 1px rgba(255,255,255,.12)}
+:is(.sh-stage,.svCover) .cover-face::before{content:"";position:absolute;inset:17px;border:1px solid rgba(255,255,255,.38);border-radius:2px 8px 7px 2px}
+:is(.sh-stage,.svCover) .cover-face::after{content:"";position:absolute;left:24px;top:18px;bottom:18px;width:1px;background:rgba(255,255,255,.18)}
+.sh-stage .cover-inside{background:linear-gradient(135deg,#e9e9ec,#fafafa);transform:rotateY(180deg);box-shadow:inset -18px 0 38px rgba(60,60,70,.13)}
+.sh-stage .cover-inside::before{content:"";position:absolute;inset:22px;border:1px solid rgba(60,60,70,.14)}
+:is(.sh-stage,.svCover) .cover-gloss{position:absolute;inset:-30%;pointer-events:none;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.23) 48%,transparent 58%);transform:translateX(-35%)}
+:is(.sh-stage,.svCover) .cover-number{position:absolute;left:31px;top:28px;color:rgba(255,255,255,.7);font:700 11px/1 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:.15em}
+:is(.sh-stage,.svCover) .cover-pic{position:absolute;left:50%;top:43%;width:112px;height:112px;border-radius:50%;transform:translate(-50%,-50%);background:#0006 center/cover;border:2px solid #fff4;filter:grayscale(.6)}
+:is(.sh-stage,.svCover) .cover-title{position:absolute;left:29px;right:23px;bottom:50px;text-align:center;color:#fff;font:800 23px/1.15 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:-.04em;text-shadow:0 3px 9px rgba(0,0,0,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(.sh-stage,.svCover) .cover-subtitle{position:absolute;left:29px;right:23px;bottom:27px;text-align:center;color:rgba(255,255,255,.69);font:700 13px/1 'Pretendard Variable',Pretendard,sans-serif}
+.sh-stage .inside-label{position:absolute;left:27px;right:27px;top:44%;transform:translateY(-50%);text-align:center;color:#55555d}
+.sh-stage .inside-label b{display:block;font:700 20px/1.2 'Pretendard Variable',Pretendard,sans-serif}
+.sh-stage .book-slot:focus-visible .cover-face{outline:3px solid var(--lemon,#ffe04d);outline-offset:-3px}
+.sh-stage .hot-zone{position:absolute;z-index:7;top:40px;bottom:60px;width:15%;border:0;background:transparent;opacity:.4;transition:opacity 200ms ease;cursor:pointer}
+.sh-stage .hot-zone[hidden]{display:none}
+.sh-stage .hot-zone:hover{opacity:.8}
+.sh-stage .hot-zone::after{content:"";position:absolute;top:50%;width:42px;height:42px;border:1px solid rgba(255,255,255,.22);border-radius:50%;background:rgba(0,0,0,.16);transform:translateY(-50%)}
+.sh-stage .hot-zone::before{content:"";position:absolute;top:50%;z-index:2;width:9px;height:9px;border-top:2px solid rgba(255,255,255,.75);border-right:2px solid rgba(255,255,255,.75)}
+.sh-stage .hot-left{left:0}.sh-stage .hot-left::after{left:28px}.sh-stage .hot-left::before{left:47px;transform:translateY(-50%) rotate(-135deg)}
+.sh-stage .hot-right{right:0}.sh-stage .hot-right::after{right:28px}.sh-stage .hot-right::before{right:47px;transform:translateY(-50%) rotate(45deg)}
+.sh-stage.focus-mode .hot-zone{pointer-events:none;opacity:0}
+@media (prefers-reduced-motion:reduce){.sh-stage .book-slot,.sh-stage .shelf-world,.sh-stage .book-model,.sh-stage .ground-shadow{transition-duration:1ms!important}:is(.sh-stage,.svCover) .cover-gloss,.sh-stage .ambient-orb{display:none}}
+@media (max-width:760px),(pointer:coarse){.sh-stage .ambient-orb{filter:blur(9px);opacity:.08}.sh-stage .book-slot,.sh-stage .book-model,.sh-stage .front-cover-hinge{will-change:auto}.sh-stage .ground-shadow{filter:blur(3px)}}
+
+/* 6판: 표지를 열면 책장 위에 그 책만 펼친다(모양은 책장 그대로) */
+.shape.shelf>.shelfOpen{position:absolute;inset:0;z-index:30;background:#0b0b0ed9;animation:sbIn .35s ease both}
+.shelfOpen .sb-back{position:absolute;left:12px;top:10px;z-index:40;height:34px;padding:0 14px;border-radius:999px;border:1px solid #ffffff33;background:#1d1d22;color:#f3f3f5;font:650 13.5px/1 'Pretendard Variable',Pretendard,sans-serif;cursor:pointer}
+@keyframes sbIn{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.shape.shelf>.shelfOpen{animation:none}}
+@media(max-width:760px){.shelfOpen .sb-back{left:8px;top:4px;height:30px;padding:0 11px}}
+
+/* ---------- 6판(95-14 2): "서재" — 회색 · 모노톤 표지(VOLUME 01)를 고급스럽게. 알록달록한 "그림책"과 따로 고른다 ---------- */
+.shelf .canvas,:host(.clean) .shape.shelf .canvas{background:radial-gradient(ellipse 70% 55% at 50% 18%,#4a4a50 0%,#26262b 45%,#0c0c0e 100%)!important}
+.sh-stage{--theme-accent:#b9b9c2}
+.sh-stage .ambient-orb{opacity:.09;left:30%;top:-20%}
+.sh-stage .shelf-back{background:linear-gradient(180deg,#ffffff08,#00000020),repeating-linear-gradient(90deg,#ffffff05 0 1px,transparent 1px 7px);border-color:#ffffff10}
+.sh-stage .shelf-plank{background:linear-gradient(180deg,#5a5a62,#2a2a2f 30%,#141417 70%,#060607);box-shadow:0 8px 0 #040405,0 26px 44px #000a,inset 0 1px #ffffff40}
+.sh-stage .shelf-glow{opacity:.22;background:linear-gradient(90deg,transparent,#d8d8e0,transparent)}
+.sh-stage .page-block{background:repeating-linear-gradient(0deg,#ededee 0 2px,#c9c9cc 3px 4px);box-shadow:inset -7px 0 13px #0003,inset 0 7px 10px #fff8}
+.sh-stage .page-edge{background:repeating-linear-gradient(0deg,#c8c8cc 0 2px,#efeff1 3px 4px)}
+.sh-stage .spine{background:linear-gradient(90deg,color-mix(in srgb,var(--cover) 50%,#000),var(--cover) 45%,color-mix(in srgb,var(--cover) 80%,#fff));box-shadow:inset -3px 0 #ffffff14}
+.sh-stage .spine::before,.sh-stage .spine::after{content:"";position:absolute;left:3px;right:3px;height:3px;border-top:1px solid #d7d7dd99;border-bottom:1px solid #d7d7dd99}
+.sh-stage .spine::before{top:34px}.sh-stage .spine::after{bottom:34px}
+:is(.sh-stage,.svCover) .cover-face{background:
+  linear-gradient(115deg,#ffffff1c,transparent 32%,transparent 70%,#00000030),
+  repeating-linear-gradient(0deg,#ffffff06 0 1px,transparent 1px 3px),
+  repeating-linear-gradient(90deg,#00000012 0 1px,transparent 1px 3px),
+  linear-gradient(160deg,color-mix(in srgb,var(--cover) 88%,#fff),color-mix(in srgb,var(--cover) 70%,#000));
+ box-shadow:0 20px 36px #0007,inset 12px 0 0 #0000002a,inset 13px 0 0 #ffffff10,inset 0 0 0 1px #ffffff18}
+:is(.sh-stage,.svCover) .cover-face::before{inset:16px 16px 16px 28px;border:1px solid #d9d9df8c;border-radius:2px;box-shadow:inset 0 0 0 4px transparent,inset 0 0 0 5px #d9d9df33}
+:is(.sh-stage,.svCover) .cover-face::after{left:24px;background:#ffffff26}
+:is(.sh-stage,.svCover) .cover-number{left:0;right:0;top:34px;padding-left:12px;text-align:center;font:700 10px/1 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:.42em;color:transparent;background:linear-gradient(180deg,#f4f4f7,#9d9da6);-webkit-background-clip:text;background-clip:text}
+:is(.sh-stage,.svCover) .cover-pic{top:44%;width:104px;height:104px;margin-left:6px;filter:grayscale(1) contrast(1.08) brightness(.95);border:1px solid #e0e0e6aa;box-shadow:0 0 0 5px #00000040,0 0 0 6px #d9d9df55}
+:is(.sh-stage,.svCover) .cover-title{left:36px;right:22px;bottom:54px;font:700 21px/1.2 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:-.03em;color:#f1f1f4;text-shadow:0 1px 0 #0008}
+:is(.sh-stage,.svCover) .cover-subtitle{left:36px;right:22px;bottom:30px;font:600 10.5px/1 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:.2em;color:#c4c4cc}
+:is(.sh-stage,.svCover) .cover-subtitle::before{content:"";display:block;width:34px;height:1px;margin:0 auto 9px;background:#c4c4cc88}
+.sh-stage .cover-inside{background:linear-gradient(135deg,#dedee2,#f7f7f8)}
+:is(.sh-stage,.svCover) .cover-gloss{background:linear-gradient(105deg,transparent 40%,#ffffff2a 49%,transparent 56%)}
+.sh-stage .hot-zone::after{border-color:#ffffff30;background:#00000030}
+.shape.shelf>.shelfOpen{background:radial-gradient(ellipse at 50% 20%,#2b2b30f2,#0b0b0df5)}
+.shelfOpen .sb-back{background:#232327;border-color:#ffffff2e;letter-spacing:.02em}
+
+/* ---------- 6판 5차(98번 1): 서재에서 연 책 = 29 상세 화면 방식. 왼쪽 세로 표지 · 오른쪽 챕터 점 줄 + 큰 영상 카드. 회색 · 검정, 고딕 ---------- */
+.shelfOpen{container-type:size}
+.shelfOpen .sv{position:absolute;inset:54px 14px 14px;display:flex;gap:16px;align-items:stretch;color:#f1f1f4}
+.svCover{position:relative;flex:0 0 auto;align-self:center;height:min(100%,332px);aspect-ratio:228/332;--accent:#8a8a96;border-radius:4px 10px 9px 4px;box-shadow:0 24px 40px #0009;font-size:14px}
+.svCover .cover-face{position:absolute;inset:0}
+.svSide{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;border-radius:14px;background:linear-gradient(160deg,#26262b,#151518);border:1px solid #ffffff14;padding:14px}
+.svDots{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:4px 2px 8px;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent;flex:0 0 auto;position:relative}
+.svDots::before{content:"";position:absolute;left:0;right:0;top:19px;height:1px;background:#ffffff22;min-width:100%}
+.svDot{position:relative;flex:0 0 auto;width:30px;height:30px;border-radius:50%;border:1px solid #ffffff38;background:#2c2c32;color:#c9c9d0;font:700 10.5px/1 'Pretendard Variable',Pretendard,sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}
+.svDot:hover{border-color:#ffffff80}
+.svDot.now{box-shadow:0 0 0 2px #ffffff55}
+.svDot.on{background:#ececf0;color:#16161a;border-color:#fff;box-shadow:0 0 0 4px #ffffff22}
+.svCard{flex:0 1 auto;min-height:0;display:flex;gap:20px;align-items:center;border-radius:12px;background:#0e0e11;border:1px solid #ffffff12;padding:12px}
+.svPic{position:relative;flex:0 0 auto;width:min(58%,480px);aspect-ratio:16/9;max-height:100%;border:0;padding:0;border-radius:10px;overflow:hidden;background:#000;cursor:pointer}
+.svPic.tall{width:auto;height:min(52cqh,440px);aspect-ratio:9/16}
+.svImg,.svImg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.svPlay{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:#000a;border:1px solid #ffffff66;color:#fff;display:grid;place-items:center;font:700 18px/1 'Pretendard Variable',Pretendard,sans-serif;font-style:normal;padding-left:3px;transition:transform .2s}
+.svPic:hover .svPlay{transform:scale(1.08)}
+.svWords{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.svNo{font:700 11px/1 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:.16em;color:#a9a9b2}
+.svName{font:800 clamp(18px,2.2cqw,26px)/1.3 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:-.02em;color:#f5f5f7;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all}
+.svGo{margin-top:4px;height:36px;padding:0 16px;border-radius:999px;border:0;background:#ececf0;color:#141417;font:750 13px/1 'Pretendard Variable',Pretendard,sans-serif;cursor:pointer}
+.svGo:hover{background:#fff}
+.svCard.playing .svGo{background:transparent;color:#ececf0;box-shadow:inset 0 0 0 1px #ffffff55}
+@container (min-width:621px){.svCard{margin-block:auto;padding:18px}}
+/* 좁은 칸(트리 화면 오른쪽 작은 판 · 폰): 표지는 작게 왼쪽, 카드는 영상 위 · 글 아래 */
+@container (max-width:620px){
+ .shelfOpen .sv{inset:50px 10px 10px;gap:10px}
+ .svCover{height:auto;width:30%;max-width:150px;align-self:flex-start;font-size:12px}
+ .svCover .cover-number{top:20px;font-size:8px}
+ .svCover .cover-pic{width:56%;height:auto;aspect-ratio:1}
+ .svCover .cover-title{left:20px;right:10px;bottom:34px;font-size:13px}
+ .svCover .cover-subtitle{left:20px;right:10px;bottom:16px;font-size:8.5px;letter-spacing:.1em}
+ .svCover .cover-subtitle::before{margin-bottom:5px}
+ .svCover .cover-face::before{inset:9px 9px 9px 18px}
+ .svCover .cover-face::after{left:15px}
+ .svSide{padding:10px;gap:8px}
+ .svCard{flex-direction:column;align-items:stretch;padding:8px;gap:8px}
+ .svPic,.svPic.tall{width:100%;height:auto;aspect-ratio:16/9}
+ .svName{font-size:14.5px;-webkit-line-clamp:2}
+ .svGo{height:32px;font-size:12.5px}
+}
+@container (max-width:420px){
+ .svCover{width:26%;font-size:10px}
+ .svCover .cover-pic{width:50%}
+ .svCover .cover-title{left:14px;right:6px;bottom:26px;font-size:11px}
+ .svCover .cover-subtitle{left:14px;right:6px;bottom:11px;font-size:7.5px}
+ .svCover .cover-number{top:14px;font-size:7px;letter-spacing:.3em}
+ .svCover .cover-face::before{inset:7px 7px 7px 13px}
+ .svCover .cover-face::after{left:11px}
+ .svDot{width:28px;height:28px}
+}
+
+/* 7차(100번 3-3): 점 줄 끌어 순서 바꾸기 */
+.svDot.lifted{position:relative;z-index:6;scale:1.15;box-shadow:0 6px 18px #0006;cursor:grabbing;transition:none}.svDot.aim{outline:2px solid #ffd84d;outline-offset:2px}

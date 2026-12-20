@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" stroke-linecap="round" stroke-linejoin="round">
+  <rect width="640" height="360" fill="#15151A"/>
+  <path d="M173 96H208Q226 96 226 114V246Q226 264 208 264H173M467 96H432Q414 96 414 114V246Q414 264 432 264H467M226 180H414" fill="none" stroke="#8B8B95" stroke-width="9"/>
+  <rect id="slot1" x="38" y="45" width="136" height="102" rx="14" fill="#2A2A31" stroke="#3D3D47" stroke-width="7"/>
+  <rect id="slot2" x="38" y="213" width="136" height="102" rx="14" fill="#2A2A31" stroke="#3D3D47" stroke-width="7"/>
+  <rect id="slot3" x="466" y="45" width="136" height="102" rx="14" fill="#2A2A31" stroke="#3D3D47" stroke-width="7"/>
+  <rect id="slot4" x="466" y="213" width="136" height="102" rx="14" fill="#2A2A31" stroke="#3D3D47" stroke-width="7"/>
+  <circle cx="320" cy="180" r="61" fill="#FFD93D"/>
+  <path d="M294 151H346V170Q346 193 326 198V207H338Q342 207 342 215H298Q298 207 302 207H314V198Q294 193 294 170Z" fill="#15151A"/>
+  <path d="M298 158H284Q283 180 301 181M342 158H356Q357 180 339 181" fill="none" stroke="#15151A" stroke-width="7"/>
+</svg>
