@@ -759,6 +759,47 @@ import ptDict from '../public/v41/i18n/pt.mjs';
 import thDict from '../public/v41/i18n/th.mjs';
 const OTHER_DICTS = { es: esDict, pt: ptDict, th: thDict };
 
+// #790: 가로 넘침이 나면 원인을 좁히는 진단 — 일반 요소 밖(프레임 문서·shadow DOM·가상 요소·변형·가로 스크롤 상자)까지 본다.
+// 다음 CI 실행에서 넘침 요소의 이름이 그대로 로그에 남는다.
+async function overflowDetail(page, over) {
+  const rows = [];
+  const inFrame = async (target, prefix) => {
+    const d = await target.evaluate(() => {
+      const vw = innerWidth, de = document.documentElement;
+      const base = { deSW: de.scrollWidth, deCW: de.clientWidth, vw, bodySW: document.body ? document.body.scrollWidth : 0, bodyCW: document.body ? document.body.clientWidth : 0 };
+      const list = [];
+      const scanRoot = (root, pre) => {
+        for (const el of root.querySelectorAll('*')) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.right > vw + 0.5) list.push(pre + el.tagName + (el.id ? '#' + el.id : '') + '.' + String(el.className || '').slice(0, 18) + ' right=' + Math.round(r.right) + ' w=' + Math.round(r.width));
+          if (el.shadowRoot) scanRoot(el.shadowRoot, pre + 'shadow:');
+        }
+      };
+      scanRoot(document, '');
+      for (const el of document.querySelectorAll('*')) {
+        const cs = getComputedStyle(el);
+        if ((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 1) list.push('scroller ' + el.tagName + (el.id ? '#' + el.id : '') + '.' + String(el.className || '').slice(0, 18) + ' sw=' + el.scrollWidth + ' cw=' + el.clientWidth);
+        if (cs.transform && cs.transform !== 'none') { const r = el.getBoundingClientRect(); if (r.width > 0 && r.right > vw - 2) list.push('transform ' + el.tagName + (el.id ? '#' + el.id : '') + '.' + String(el.className || '').slice(0, 18) + ' ' + cs.transform + ' right=' + Math.round(r.right)); }
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.right < vw - 60) continue;
+        for (const which of ['::before', '::after']) {
+          const ps = getComputedStyle(el, which);
+          if (!ps.content || ps.content === 'none') continue;
+          if (ps.position !== 'absolute' && ps.position !== 'fixed') continue;
+          list.push('pseudo ' + el.tagName + (el.id ? '#' + el.id : '') + '.' + String(el.className || '').slice(0, 18) + which + ' content=' + String(ps.content).slice(0, 20) + ' pos=' + ps.position + ' right=' + ps.right + ' width=' + ps.width);
+        }
+      }
+      return { base, list: [...new Set(list)].slice(0, 12) };
+    });
+    rows.push(`${prefix} [sw=${d.base.deSW} cw=${d.base.deCW} vw=${d.base.vw} bodySW=${d.base.bodySW} bodyCW=${d.base.bodyCW}] ${d.list.join(' | ')}`);
+  };
+  await inFrame(page.mainFrame(), 'main');
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) continue;
+    try { await inFrame(frame, 'frame ' + (frame.url().split('/').pop().split('?')[0] || '?')); } catch { /* 닫히는 프레임 */ }
+  }
+  return `${over}px :: ${rows.join(' ;; ')}`;
+}
 test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창·첫 화면에 한글이 없고 가로 넘침이 없다 (1280·390)', { skip, timeout: 480000 }, async () => {
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -766,18 +807,8 @@ test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창
   const failures = [], overflow = [], lineGaps = [];
   const scan = async (page, tag, extra = []) => {
     for (const row of leftRows(tag, await jaCollect(page, [...JA_USER_TEXT, ...extra]))) failures.push(`${tag}: ${row}`);
-    // 넘침이 나면 어느 요소가 화면 밖으로 나갔는지 함께 적는다(다음 CI 실행에서 원인을 바로 본다).
-    const o = await page.evaluate(() => {
-      const over = document.documentElement.scrollWidth - window.innerWidth;
-      if (over <= 1) return { over, els: [] };
-      const els = [];
-      for (const el of document.querySelectorAll('body *')) {
-        const r = el.getBoundingClientRect();
-        if (r.width > 0 && r.right > innerWidth + 0.5) els.push(`${el.tagName}${el.id ? '#' + el.id : ''}.${String(el.className || '').slice(0, 20)} right=${Math.round(r.right)} w=${Math.round(r.width)} "${(el.textContent || '').trim().slice(0, 24)}"`);
-      }
-      return { over, els: els.slice(0, 6) };
-    });
-    if (o.over > 1) overflow.push(`${tag}: ${o.over}px ${o.els.join(' | ')}`);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (over > 1) overflow.push(`${tag}: ${await overflowDetail(page, over)}`);
   };
   try {
     for (const lang of ['es', 'pt', 'th']) {

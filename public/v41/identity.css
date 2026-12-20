@@ -25,6 +25,7 @@ html:lang(th) .hero h1,html:lang(th) .card h3,html:lang(th) .cover-title,html:la
 /* #790 태국어는 낱말 사이를 띄어 쓰지 않아 긴 낱말이 줄을 넘칠 수 있다 — 화면 밖으로 밀지 않게 단어 안에서도 접고, 빈 화면 안의 그림 글자는 잘라 낸다. */
 html:lang(th) :is(h1,h2,h3,h4,p,li,dt,dd,span,b,strong,em,small,label,summary,figcaption,blockquote,button,a,legend,caption,td,th){overflow-wrap:anywhere}
 html:lang(th) #empty{overflow-x:clip;max-width:100%}
+html:lang(th) #empty button{max-width:100%;white-space:normal}
 /* 4.1 공통 색·모양 토큰 (대표 결정 2026-11-05: 첫 화면 SRC064가 디자인 원본). 값은 SRC064 원본에서 그대로 뽑았다.
    새 UI의 색·모서리는 이 토큰만 쓴다. 원본 화면의 :root 색은 이 파일의 화면별 덮어쓰기로만 바꾼다. 새 hex를 흩뿌리지 않는다. */
 :root{
