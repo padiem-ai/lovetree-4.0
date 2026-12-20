@@ -18,9 +18,10 @@ try {
   if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #2840 화면 시험을 건너뜀';
 } catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
 
-async function page(browser, origin, { width = 1440, theme = 'dark' } = {}) {
+async function page(browser, origin, { width = 1440, theme = 'dark', lang = 'ko' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
-  await ctx.addInitScript((value) => { try { localStorage.setItem('lt72.theme', value); } catch {} }, theme);
+  // #3000: 화면이 다섯 언어로 바뀌어, 기존 시험은 한국어 화면으로 고정한다(브라우저 기본 말이 영어라도).
+  await ctx.addInitScript(({ theme, lang }) => { try { localStorage.setItem('lt72.theme', theme); localStorage.setItem('lt72.lang', lang); } catch {} }, { theme, lang });
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
@@ -202,6 +203,8 @@ test('#2884 ① 화면: 끝난 놀이 기록이 서버에 남아 다른 기기�
   // 기기 2: 빈 저장소의 새 문맥으로 같은 계정에 들어가 그 트리를 연다 — 1280·390 두 폭에서 확인.
   for (const width of [1280, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+    // #3000: 다섯 언어 화면 — 기존 시험은 한국어로 고정한다.
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
     const p = await ctx.newPage();
     const errors = [];
     p.on('pageerror', (e) => errors.push(String(e)));
@@ -302,6 +305,8 @@ test('#2840 새 소식·가져가기 화면: 종의 안 읽은 수가 4.1 소식
 // 새 기기처럼 빈 저장소에서 4.x 로그인으로 /v5/ 에 들어간다(#2896·#2897·#2898 화면 시험).
 async function device(browser, origin, { width = 1280, as = 'subject-a' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+    // #3000: 다섯 언어 화면 — 기존 시험은 한국어로 고정한다.
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
@@ -1220,4 +1225,100 @@ test('#2995 화면: 옮기기 판의 트리 목록이 늦게 와도 결국 표�
   assert.deepEqual([src.moments.length, dst.moments.length], [1, 2], '목록이 늦게 와도 옮기기가 된다');
   assert.ok(dst.moments.some((m) => m.id === 'mv-moment-0001') && !src.moments.some((m) => m.id === 'mv-moment-0001'), '옮긴 순간이 도착 트리에만 남는다');
   assert.deepEqual(a.errors, []);
+});
+
+// ---------- #3000 다섯 언어와 4.1 언어 고르기 잇기 ----------
+const LANGS5 = ['ko', 'en', 'ja', 'es', 'pt'];
+async function hangulWords(p) {
+  const text = await p.evaluate(() => {
+    const out = [];
+    const visit = (n) => {
+      if (n.nodeType === 3) { out.push(n.nodeValue); return; }
+      if (n.nodeType !== 1) return;
+      if (n.shadowRoot) visit(n.shadowRoot);
+      for (const c of n.childNodes) visit(c);
+    };
+    visit(document.body);
+    return out.join(' ');
+  });
+  return [...new Set(text.match(/[\uAC00-\uD7A3]+/g) || [])];
+}
+async function langPage(browser, origin, lang) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(origin + '/auth/login?next=%2Fv5%2F%3Flang%3D' + lang, { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  return { ctx, p, errors, go: (path) => p.goto(origin + path, { waitUntil: 'load' }) };
+}
+
+test('#3000 다섯 언어 화면: ?lang=en·ja·es·pt 로 홈·트리·놀이 입구·대문에 한글이 남지 않는다', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const left = {};
+  for (const lang of LANGS5.filter((l) => l !== 'ko')) {
+    const dev = await langPage(browser, server.origin, lang);
+    const { p } = dev;
+    const saved = await p.evaluate(() => account.save({ name: 'Sample Tree', skin: 'mind', moments: [
+      { momentKey: 'lang-moment-01', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: 'first one', memo: '', shape: '하트', vertical: false, videoTitle: '' },
+      { momentKey: 'lang-moment-02', id: 'dQw4w9WgXcQ', start: 6, hit: 7, end: 9, whole: false, out: false, note: 'second one', memo: '', shape: '하트', vertical: false, videoTitle: '' }
+    ] }));
+    assert.equal(await p.evaluate(() => document.documentElement.lang), lang === 'pt' ? 'pt-BR' : lang, lang + ': ?lang= 이 문서 언어를 정한다');
+    // 홈
+    await dev.go('/v5/');
+    await p.waitForFunction(() => typeof Home === 'object' && !document.getElementById('myhome').hidden && document.querySelectorAll('#laneTrees .treeCard').length > 0, null, { timeout: 20000 });
+    left[lang + ':home'] = await hangulWords(p);
+    // 트리 화면
+    await dev.go('/v5/tree?t=' + encodeURIComponent(saved.key));
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === 'Sample Tree', null, { timeout: 20000 });
+    left[lang + ':tree'] = await hangulWords(p);
+    // 대문(그림자 안)
+    await dev.go('/v5/door');
+    await p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#piles .pile'), null, { timeout: 20000 });
+    left[lang + ':door'] = await hangulWords(p);
+    // 놀이 입구(놀이 상자)
+    await p.evaluate(() => Arcade.guide(0));
+    await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] [data-game]'), null, { timeout: 20000 });
+    left[lang + ':plays'] = await hangulWords(p);
+    assert.deepEqual(dev.errors, [], lang + ': 화면 오류 없음');
+    await dev.ctx.close();
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(left).filter(([, words]) => words.length)), {}, '언어별 남은 한글');
+});
+
+test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르고, v5 에서 고르면 4.1 저장값도 바뀌며, 4.1 링크는 ?lang 을 단다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  // 4.1 에서 English 를 골라 둔 사람(lt41.lang=en), 브라우저는 한국어.
+  await ctx.addInitScript(() => { try { if (!localStorage.getItem('lt41.lang')) localStorage.setItem('lt41.lang', 'en'); } catch {} });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(server.origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  assert.equal(await p.evaluate(() => document.documentElement.lang), 'en', '4.1 에서 고른 English 를 v5 가 따른다');
+  assert.equal(await p.evaluate(() => document.querySelector('#menu button').textContent), 'Home', '홈 머리줄이 영어');
+  assert.equal(await p.evaluate(() => document.querySelector('#homeTop a[data-to41]').getAttribute('href')), '/v41/?lang=en', '4.1 단추가 지금 언어를 주소에 단다');
+  // v5 에서 日本語를 고르면: v5 저장(lt72.lang)과 4.1 저장(lt41.lang)이 함께 바뀌고 화면이 다시 열린다.
+  await p.evaluate(() => { const b = (document.getElementById('myhome').hidden ? document.getElementById('door').shadowRoot : document).querySelector('[data-lang-go]'); b.click(); });
+  await p.waitForFunction(() => document.getElementById('langPop').matches(':popover-open'), null, { timeout: 10000 });
+  const rows = await p.evaluate(() => [...document.querySelectorAll('#langPop button')].map((b) => b.getAttribute('lang')));
+  assert.deepEqual(rows, LANGS5, '언어 고르기 판에 다섯 언어');
+  await p.evaluate(() => document.querySelector('#langPop button[lang=ja]').click());
+  await p.waitForFunction(() => document.documentElement.lang === 'ja' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt72.lang'), localStorage.getItem('lt41.lang')]), ['ja', 'ja'], 'v5 와 4.1 저장값이 함께 바뀐다');
+  assert.equal(await p.evaluate(() => document.querySelector('#homeTop a[data-to41]').getAttribute('href')), '/v41/?lang=ja', '바꾼 언어가 4.1 링크에 붙는다');
+  // 4.1 이 모르는 말(pt)은 4.1 저장값을 건드리지 않고 주소에도 붙이지 않는다.
+  await p.evaluate(() => localStorage.setItem('lt41.lang', 'ja'));
+  await p.evaluate(() => { const b = (document.getElementById('myhome').hidden ? document.getElementById('door').shadowRoot : document).querySelector('[data-lang-go]'); b.click(); });
+  await p.waitForFunction(() => document.getElementById('langPop').matches(':popover-open'), null, { timeout: 10000 });
+  await p.evaluate(() => document.querySelector('#langPop button[lang=pt]').click());
+  await p.waitForFunction(() => document.documentElement.lang === 'pt-BR' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt72.lang'), localStorage.getItem('lt41.lang'), document.querySelector('#homeTop a[data-to41]').getAttribute('href')]), ['pt', 'ja', '/v41/'], 'pt 는 4.1 저장값·주소를 건드리지 않는다');
+  assert.deepEqual(errors, []);
+  await ctx.close();
 });

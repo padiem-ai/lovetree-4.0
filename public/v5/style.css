@@ -23,6 +23,10 @@ img{display:block}
 /* #2959: 4.1로 가는 알약 단추 — v5 모든 화면 머리줄 같은 자리·같은 모양 */
 .to41{position:relative;display:inline-flex;align-items:center;height:34px;padding:0 13px;border-radius:99px;border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:680;color:var(--ink);text-decoration:none;white-space:nowrap;flex:none}.to41::after{content:"";position:absolute;left:0;right:0;top:-5px;bottom:-5px}.to41:hover{background:var(--line)}
 @media(max-width:760px){.to41{height:32px;padding:0 10px;font-size:12px}.to41::after{top:-6px;bottom:-6px}}
+/* #3000: 언어 고르기 단추와 판(2판 lang.js·style.css 그대로) */
+#langGo{font-size:13px;font-weight:750;letter-spacing:-.02em}
+#langPop{position:fixed;inset:auto;margin:0;padding:8px;border:1px solid var(--rule);border-radius:16px;background:var(--sheet);color:var(--ink);min-width:170px}#langPop:popover-open{display:grid;gap:2px}
+#langPop button{height:44px;padding:0 14px;border-radius:10px;text-align:left;font-size:16px;font-weight:620}#langPop button:hover,#langPop [aria-pressed=true]{background:var(--surface)}
 .google{background:#fff;color:#15160f;border:1px solid #d9d6c9}
 .small{height:42px;font-size:15px;padding:0 20px}.wide{width:100%}
 button:active{scale:.97}

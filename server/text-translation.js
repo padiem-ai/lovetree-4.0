@@ -24,7 +24,7 @@ export const TRANSLATE_STATUS_PATH = '/api/text-translations/status';
 export const TRANSLATE_TIMEOUT_MS = 45_000;
 export const TRANSLATE_SOURCE_KINDS = Object.freeze(['tree_title', 'moment_title', 'comment']);
 // 화면 기본 목록의 코드들(#2530). 그 밖의 입력은 사용자가 쓴 이름 그대로 B14에 넘기고, B14가 코드로 바꾼 뒤 그 코드로 저장한다.
-export const TRANSLATE_TARGET_LANGS = Object.freeze(['ko', 'en', 'ja', 'th', 'zh', 'es']);
+export const TRANSLATE_TARGET_LANGS = Object.freeze(['ko', 'en', 'ja', 'th', 'zh', 'es', 'pt']);
 export const TRANSLATE_TARGET_INPUT_MAX_CHARS = 60;
 export const TRANSLATOR_VERSION = 'b14-translate-v1';
 export const TRANSLATE_LEASE_SECONDS = 60;
@@ -51,7 +51,7 @@ export const TRANSLATE_RESPONSE_SCHEMA = Object.freeze({
   })
 });
 // 화면 기본 언어들의 이름(전용 모드가 돌려주던 target_lang_name과 같은 자리다).
-const GENERIC_TARGET_LANG_NAMES = Object.freeze({ ko: '한국어', en: 'English', ja: '日本語', th: 'ไทย', zh: '中文', es: 'Español' });
+const GENERIC_TARGET_LANG_NAMES = Object.freeze({ ko: '한국어', en: 'English', ja: '日本語', th: 'ไทย', zh: '中文', es: 'Español', pt: 'Português' });
 // 번역 요청 자체의 짧은 시간 제한(저장된 번역을 읽는 요청도 DB를 쓰므로 함께 센다).
 export const TRANSLATE_RATE_PER_MINUTE = 30;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;

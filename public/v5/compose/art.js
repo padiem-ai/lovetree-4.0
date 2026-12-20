@@ -1,6 +1,6 @@
 /* Each glyph is drawn in a 200-unit box. Only the pin moves with media time. */
 const tints = ['#ff98be','#c3a3ff','#8aceff'];
-const names = ['두근','전율','울컥'];
+const names = [T('flutter2'),T('thrill'),T('moved')];
 const contours = [
  'M100 56 C65 -6 0 27 11 85 C17 118 59 155 89 179 Q100 188 111 179 C142 155 183 118 189 85 C200 27 135 -6 100 56Z',
  'M100 5 Q104 5 109 39 Q116 76 146 59 Q171 46 161 65 Q136 92 180 95 Q217 100 180 106 Q136 110 161 137 Q177 160 146 142 Q116 124 109 161 Q100 231 91 161 Q84 124 54 142 Q23 160 39 137 Q64 110 20 106 Q-17 100 20 95 Q64 92 39 65 Q23 41 54 59 Q84 76 91 39 Q96 5 100 5Z',
