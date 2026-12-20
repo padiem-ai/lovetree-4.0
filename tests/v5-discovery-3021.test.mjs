@@ -178,3 +178,24 @@ test('#3021 마이그레이션: 두 번 적용해도 같고, 제약이 맞으며
     await client.end?.();
   }
 });
+
+test('#3021 발견 반응 소식: 반응하면 올린 사람 내 소식에 한 줄(공개 아이디만), 자기 글 반응은 알림 없음, 빼면 사라진다', async () => withServer(async ({ a, b }) => {
+  const created = await post(a, '/api/v5/discoveries', { source: 'link', videoId: 'dQw4w9WgXcQ', title: '소식 발견', visibility: 'public' });
+  const item = (await created.json()).discovery;
+  const rid = '/api/v5/discoveries/' + item.discoveryId;
+  const myNews = async who => (await who.fetchAs('/api/community/my-news')).json();
+  assert.equal((await myNews(a)).lines.length, 0, '반응 전에는 소식이 없다');
+  assert.equal((await post(b, rid + '/reactions', { kind: 'fell', on: true })).status, 200);
+  const lines = (await myNews(a)).lines;
+  assert.equal(lines.length, 1, '반응하면 소식 한 줄');
+  assert.equal(lines[0].kind, 'discovery', '발견 반응 종류');
+  assert.deepEqual(lines[0].actorHandles, ['tester_b'], '공개 아이디만');
+  assert.equal(JSON.stringify(lines).includes('subject-b'), false, '계정 번호 없음');
+  // 자기 글 반응·저장(saved)은 소식이 아니다.
+  await post(a, rid + '/reactions', { kind: 'fell', on: true });
+  await post(b, rid + '/reactions', { kind: 'saved', on: true });
+  assert.equal((await myNews(a)).lines.length, 1, '자기 글 반응·저장은 소식 없음');
+  // 반응을 빼면 소식도 사라진다.
+  await post(b, rid + '/reactions', { kind: 'fell', on: false });
+  assert.equal((await myNews(a)).lines.length, 0, '빼면 소식도 사라진다');
+}));

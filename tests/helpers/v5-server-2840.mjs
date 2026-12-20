@@ -156,6 +156,15 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       if (path === '/auth/logout' && req.method === 'POST') { calls.push({ path }); res.writeHead(204, { 'set-cookie': 'lt5test=; Path=/; Max-Age=0' }); res.end(); return; }
       if (path === '/auth/refresh' && req.method === 'POST') { res.writeHead(subject ? 204 : 401); res.end(); return; }
       if (path === '/api/account') return subject ? send(res, 200, { confirmKind: 'none', aiCustomer: false, admin: false, tier: 'free', unlimited: false, deleted: false }) : send(res, 401, { error: { code: 'unauthenticated' } });
+      // #3021: 공개 아이디 만들기(4.x 와 같은 길) — PUT 이면 그 아이디로 세운다.
+      if (path === '/api/account/handle' && req.method === 'PUT') {
+        if (!subject) return send(res, 401, { error: { code: 'unauthenticated' } });
+        const chunks = []; for await (const chunk of req) chunks.push(chunk);
+        let handle = ''; try { handle = String(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}').handle || '').trim().toLowerCase(); } catch {}
+        if (!/^[a-z0-9][a-z0-9_]{2,19}$/.test(handle)) return send(res, 400, { error: { code: 'handle_invalid' } });
+        handles[subject] = handle; handleToSubject.set(handle, subject);
+        return send(res, 200, { handle, source: 'chosen', changedAt: new Date().toISOString() });
+      }
       if (path === '/api/account/handle') return subject ? send(res, 200, { handle: handles[subject] || '', source: 'auto', changedAt: null }) : send(res, 401, { error: { code: 'unauthenticated' } });
       if (path === '/api/public/moments') {
         // 4.x 처럼 shareId 를 주면 그 공개 트리의 순간만 준다.

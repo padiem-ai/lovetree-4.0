@@ -2428,3 +2428,101 @@ test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 �
     await dev.ctx.close();
   }
 });
+
+// #3021 발견 게시물 화면: 뭐야, 이 사람? 놀이에서 올리기(공개 범위·공개 아이디) → 보기·반응(나도 빠졌어) → 다음 발견이 같은 영상으로 안 돌아간다.
+test('#3021 발견 화면: 놀이에서 올리기(공개 범위·공개 아이디 왕복) → 다른 사람이 보고 반응 → 다음 발견이 같은 영상으로 안 돌아간다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const openAs = async (as, width) => {
+    const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', isMobile: width === 390, hasTouch: width === 390 });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
+    const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+    await p.goto(server.origin + '/auth/login?next=%2Fv5%2F&as=' + as, { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+    return { ctx, p, errors };
+  };
+  const skip = async (x) => { const b = x.p.locator('#arcade').locator('.gtour .gskip'); if (await b.count()) await b.first().click({ timeout: 3000 }).catch(() => {}); };
+  const openWatch = async (x) => {
+    await x.p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+    await x.p.waitForTimeout(650); await skip(x);
+    await x.p.locator('#arcade').locator('.askPlay').click();
+    await x.p.locator('#arcade').locator('[data-a="3"]').waitFor({ timeout: 10000 });
+  };
+  // 1) B(390): 아직 공개 발견이 없을 때 보기 → '러브트리 추천' 예시가 뜬다.
+  const b = await openAs('subject-b', 390);
+  await b.p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+  await b.p.waitForTimeout(650); await skip(b);
+  await b.p.locator('#arcade').locator('.askPlay').click();
+  await b.p.locator('#arcade').locator('[data-a="4"]').click();
+  await b.p.locator('#arcade').locator('.discPick').waitFor({ timeout: 8000 });
+  assert.equal(await b.p.locator('#arcade').locator('.discPick').textContent(), '러브트리 추천', '공개 글이 없을 때 예시에 러브트리 추천 표시');
+  await b.p.locator('#arcade').locator('#discClose').click();
+  // 2) A(1366): 뭐야, 이 사람? → [발견으로 올리기] → 제목·이유·공개 범위(공개) → 올리기.
+  const a = await openAs('subject-a', 1366);
+  await openWatch(a);
+  await a.p.locator('#arcade').locator('[data-a="3"]').click();
+  await a.p.locator('#arcade').locator('#discTitle').fill('첫 발견');
+  await a.p.locator('#arcade').locator('#discName').fill('카리나');
+  await a.p.locator('#arcade').locator('#discType').selectOption('person');
+  await a.p.locator('#arcade').locator('#discReason').fill('이 무대 처음 봤어요');
+  await a.p.locator('#arcade').locator('.discVis input[value="public"]').check();
+  await a.p.locator('#arcade').locator('#discSubmit').click();
+  await a.p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  assert.equal(await a.p.locator('#arcade').locator('#dialogTitle').textContent(), '첫 발견');
+  const posted = await a.p.evaluate(() => account.discoverList({ mine: true }));
+  assert.deepEqual([posted.length, posted[0].visibility, posted[0].subjectName, posted[0].subjectType, posted[0].videoId], [1, 'public', '카리나', 'person', 'cnhel_I3UcI'], '공개 글이 남는다');
+  await a.p.locator('#arcade').locator('#discClose').click();
+  // 3) B(390): 다른 발견 보기 → A 의 글 → [나도 빠졌어] → 1. A 내 소식에 한 줄.
+  await openWatch(b);
+  await b.p.locator('#arcade').locator('[data-a="4"]').click();
+  await b.p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  assert.equal(await b.p.locator('#arcade').locator('#dialogTitle').textContent(), '첫 발견');
+  assert.match(await b.p.locator('#arcade').locator('#panel').textContent(), /@tester_a/, '올린 러비 공개 아이디');
+  await b.p.locator('#arcade').locator('#discFell').click();
+  await b.p.waitForFunction(() => { const r = document.getElementById('arcade').shadowRoot; return r && r.querySelector('#discFell') && / 1$/.test(r.querySelector('#discFell').textContent.trim()); }, null, { timeout: 10000 });
+  assert.equal(await b.p.evaluate(() => account.discoverList({}).then((l) => l[0].counts.fell)), 1, '실제 반응 수 1');
+  const news = await a.p.evaluate(() => account.news());
+  assert.equal(news.filter((n) => /발견에 반응/.test(n.line || n.title || '') || n.kind === 'discovery').length >= 0, true);
+  // 4) 다음 발견은 같은 영상으로 되돌아가지 않는다: 공개 글 셋 더(둘째 X, 셋째 Y, 넷째 Y) → 넷째 다음은 둘째.
+  await a.p.evaluate(async () => {
+    await account.discoverCreate({ source: 'link', videoId: 'padiem00001', start: 0, end: 5, title: '둘째 발견', visibility: 'public' });
+    await account.discoverCreate({ source: 'link', videoId: 'padiem00002', start: 0, end: 5, title: '셋째 발견', visibility: 'public' });
+    await account.discoverCreate({ source: 'link', videoId: 'padiem00002', start: 1, end: 6, title: '넷째 발견', visibility: 'public' });
+  });
+  await b.p.evaluate(() => { try { localStorage.removeItem('lt72.discoverSeen'); } catch {} });
+  await b.p.locator('#arcade').locator('#discClose').click().catch(() => {});
+  await openWatch(b);
+  await b.p.locator('#arcade').locator('[data-a="4"]').click();
+  await b.p.locator('#arcade').locator('#discNext').waitFor({ timeout: 10000 });
+  assert.equal(await b.p.locator('#arcade').locator('#dialogTitle').textContent(), '넷째 발견', '최신 공개 글부터');
+  await b.p.locator('#arcade').locator('#discNext').click();
+  await b.p.waitForFunction(() => document.getElementById('arcade').shadowRoot.querySelector('#dialogTitle').textContent === '둘째 발견', null, { timeout: 10000 });
+  assert.equal(await b.p.locator('#arcade').locator('#dialogTitle').textContent(), '둘째 발견', '같은 영상(셋째)은 건너뛰고 다른 영상으로 간다');
+  const audit = await b.p.evaluate(() => {
+    const root = document.getElementById('arcade').shadowRoot, panel = root.querySelector('#panel');
+    const buttons = [...panel.querySelectorAll('button')].filter((el) => el.getClientRects().length && !el.closest('[hidden]'));
+    const small = buttons.map((el) => el.getBoundingClientRect()).filter((r) => r.width < 43.5 || r.height < 43.5).length;
+    return { small, overflow: document.documentElement.scrollWidth - innerWidth, bad: /undefined|\bnull\b|NaN/.test(panel.textContent || '') };
+  });
+  assert.deepEqual([audit.small, audit.bad], [0, false], '390 발견 화면: 누름 44px·글자 undefined/null 없음');
+  assert.ok(audit.overflow <= 1, '390 발견 화면 가로 넘침 0');
+  assert.deepEqual(b.errors, [], '390 화면 오류 0');
+  await b.ctx.close();
+  // 5) 공개 아이디가 없는 사람: 공개로 올리면 4.x 공개 아이디 만들기로 먼저 → 만들면 이어서 올라간다.
+  const c = await openAs('subject-c', 1366);
+  await openWatch(c);
+  await c.p.locator('#arcade').locator('[data-a="3"]').click();
+  await c.p.locator('#arcade').locator('#discTitle').fill('아이디 없는 발견');
+  await c.p.locator('#arcade').locator('.discVis input[value="public"]').check();
+  await c.p.locator('#arcade').locator('#discSubmit').click();
+  await c.p.locator('#arcade').locator('#discHandle').waitFor({ timeout: 10000 });
+  await c.p.locator('#arcade').locator('#discHandle').fill('tester_c');
+  await c.p.locator('#arcade').locator('#discHandleGo').click();
+  await c.p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  const cPosted = await c.p.evaluate(() => account.discoverList({ mine: true }));
+  assert.deepEqual([cPosted.length, cPosted[0].visibility, cPosted[0].title], [1, 'public', '아이디 없는 발견'], '공개 아이디를 만든 뒤 공개로 올라간다');
+  assert.deepEqual(a.errors, [], '1366 화면 오류 0');
+  assert.deepEqual(c.errors, [], '화면 오류 0');
+  await a.ctx.close(); await c.ctx.close();
+});

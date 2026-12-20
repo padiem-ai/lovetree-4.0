@@ -35,6 +35,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
  const favoriteTimes=new Map(),reactionTimes=new Map(),momentReactionTimes=new Map(),newsReads=new Map();
+ const discoveryNews=new Map();
  // #1098 2단계: 순간 단위 반응은 별도 묶음 — 트리 단위 숫자(reactionSet)와 절대 섞이지 않게 한다.
  // 키는 product\0share\0moment\0subject\0kind. 순간 반응 종류는 ♡(heart) 하나다.
  const momentReactions=new Set();
@@ -573,6 +574,9 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  // AI 명예회원(ai_customer) 몫은 aiCount 로 구분한다.
  // #2840: 팔로우 표(lovetree_community_follows)의 메모리 사본 — 팔로우 저장소가 쓰고 소식이 읽는다.
  noteFollowNews({productId,followerSubjectId,followeeSubjectId,createdAt}){followNews.set(key(productId,followerSubjectId,followeeSubjectId),createdAt);},
+ // #3021: 발견 게시물 반응('fell') 소식 — 메모리 사본. PostgreSQL 은 표에서 바로 읽는다.
+ noteDiscoveryNews({productId,actor,owner,discoveryId,kind,createdAt}){if(kind==='fell'&&actor!==owner)discoveryNews.set(key(productId,discoveryId,actor),{productId,actor,owner,discoveryId,createdAt});},
+ removeDiscoveryNews({productId,actor,discoveryId}){discoveryNews.delete(key(productId,discoveryId,actor));},
  removeFollowNews({productId,followerSubjectId,followeeSubjectId}){followNews.delete(key(productId,followerSubjectId,followeeSubjectId));},
  async listNewsEvents({productId,subjectId,targets}){
   const role=async actor=>roleFor?await roleFor({productId,subjectId:actor}):null;
@@ -616,6 +620,14 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const actorRole=await role(follower);
    if(actorRole===ROLE_TESTER)continue;
    events.push({shareId:'',actor:follower,kind:'follow',targetKind:'member',momentId:'',body:null,createdAt:at,treeId:'',ownerId:subjectId,isAi:actorRole===ROLE_AI_CUSTOMER});
+  }
+  // #3021: 내 발견 게시물에 남은 다른 사람의 '나도 빠졌어' — 자기 글·차단·제재·시험 계정은 뺀다.
+  for(const row of discoveryNews.values()){
+   if(row.productId!==productId||row.owner!==subjectId||row.actor===subjectId)continue;
+   if(isBlockedPair(productId,subjectId,row.actor)||isPublicSuspendedOwner(productId,row.actor))continue;
+   const actorRole=await role(row.actor);
+   if(actorRole===ROLE_TESTER)continue;
+   events.push({shareId:'',actor:row.actor,kind:'discovery',targetKind:'discovery',momentId:'',body:null,createdAt:row.createdAt,treeId:'',ownerId:subjectId,isAi:actorRole===ROLE_AI_CUSTOMER});
   }
   return events;
  },
