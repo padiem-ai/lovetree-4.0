@@ -1,6 +1,7 @@
-import { blockedPairSql, discoverOptInSql, discoverShareCandidateSql, publicUnhiddenTreeSql } from './social-visibility-sql.js';
+import { blockedPairSql, discoverOptInSql, discoverShareCandidateSql, pendingDeletionOwnerSql, publicUnhiddenTreeSql, suspendedOwnerSql } from './social-visibility-sql.js';
+import { ROLE_AI_CUSTOMER } from '../admin-roles.js';
 
-// #1426: relationships stay private. Public handles are resolved only at API boundaries.
+// #3001(#1426 변경): 팔로워 수·목록은 공개 아이디만 내보인다. 차단(양쪽)·제재·탈퇴 대기·공개 아이디 없는 회원은 거른다.
 // #2824 결정 6: 한 사람이 팔로우할 수 있는 수는 모두 5000명, 최근 24시간 동안 새로 팔로우하는 수는 200명까지다.
 export const FOLLOW_LIMIT=5000;
 export const FOLLOW_DAILY_LIMIT=200;
@@ -18,7 +19,7 @@ export async function lockFollowPair(client,{productId,first,second}){
 export function createFollowRepo(pool){
  if(!pool||typeof pool.query!=='function'||typeof pool.connect!=='function')throw new Error('PostgreSQL pool is required');
  return {
-  async follow({productId,followerSubjectId,followeeSubjectId,unlimited=false,followBack=false}){
+  async follow({productId,followerSubjectId,followeeSubjectId,unlimited=false,followBack=false,bot=false}){
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
@@ -38,13 +39,18 @@ export function createFollowRepo(pool){
     if(!unlimited&&Number(count.rows[0]?.recent||0)>=FOLLOW_DAILY_LIMIT){await client.query('COMMIT');return {dailyLimitReached:true};}
     // Recheck public status in the write transaction, not just in the service preflight.
     // #2904: 맞팔로우(상대가 _먼저_ 나를 따름)는 공개 트리가 없어도 이어진다 — 그때는 공개 트리 조건을 걸지 않는다.
-    const inserted=await client.query(`INSERT INTO lovetree_community_follows
-      (product_id,follower_subject_id,followee_subject_id)
-      SELECT $1,$2,$3 ${followBack?'':`WHERE EXISTS (
+    // #3001: 봇(ai_customer)은 공개 아이디가 있으면 공개 트리가 없어도 팔로우를 받는다.
+    const eligibleSql=followBack?'':bot?`WHERE EXISTS (
+       SELECT 1 FROM lovetree_product_roles br
+       WHERE br.product_id=$1 AND br.subject_id=$3 AND br.role='${ROLE_AI_CUSTOMER}'
+      ) AND NOT ${suspendedOwnerSql('$1','$3')} AND NOT ${pendingDeletionOwnerSql('$1','$3')}`:`WHERE EXISTS (
        SELECT 1 FROM lovetree_shares s
        WHERE s.product_id=$1 AND s.subject_id=$3 AND ${discoverShareCandidateSql}
          AND ${discoverOptInSql()} AND ${publicUnhiddenTreeSql}
-      )`} ON CONFLICT DO NOTHING RETURNING created_at`,[productId,followerSubjectId,followeeSubjectId]);
+      )`;
+    const inserted=await client.query(`INSERT INTO lovetree_community_follows
+      (product_id,follower_subject_id,followee_subject_id)
+      SELECT $1,$2,$3 ${eligibleSql} ON CONFLICT DO NOTHING RETURNING created_at`,[productId,followerSubjectId,followeeSubjectId]);
     await client.query('COMMIT');
     return inserted.rows[0]?{createdAt:iso(inserted.rows[0].created_at)}:{unavailable:true};
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}
@@ -68,6 +74,18 @@ export function createFollowRepo(pool){
        AND NOT ${blockedPairSql('f.product_id', 'f.follower_subject_id', 'f.followee_subject_id')}
      ORDER BY f.created_at DESC,h.handle ASC LIMIT $3`,[productId,followerSubjectId,FOLLOW_LIST_MAX]);
    return rows.map(row=>({handle:row.handle,createdAt:iso(row.created_at)}));
+  },
+  async followers({productId,followeeSubjectId,viewerSubjectId=null,limit=FOLLOW_LIST_MAX}){
+   const take=Math.max(1,Math.min(FOLLOW_LIST_MAX,Math.trunc(Number(limit))||FOLLOW_LIST_MAX));
+   const {rows}=await pool.query(`SELECT f.follower_subject_id,h.handle,f.created_at FROM lovetree_community_follows f
+     JOIN lovetree_account_handles h ON h.product_id=f.product_id AND h.subject_id=f.follower_subject_id
+     WHERE f.product_id=$1 AND f.followee_subject_id=$2
+       AND NOT ${blockedPairSql('f.product_id', 'f.follower_subject_id', 'f.followee_subject_id')}
+       AND NOT ${suspendedOwnerSql('f.product_id', 'f.follower_subject_id')}
+       AND NOT ${pendingDeletionOwnerSql('f.product_id', 'f.follower_subject_id')}
+       AND NOT ${blockedPairSql('f.product_id', '$3', 'f.follower_subject_id')}
+     ORDER BY f.created_at DESC,h.handle ASC LIMIT $4`,[productId,followeeSubjectId,viewerSubjectId||'',take]);
+   return rows.map(row=>({subjectId:row.follower_subject_id,handle:row.handle,createdAt:iso(row.created_at)}));
   },
   async isFollowing({productId,followerSubjectId,followeeSubjectId}){
    const {rows}=await pool.query(`SELECT EXISTS(

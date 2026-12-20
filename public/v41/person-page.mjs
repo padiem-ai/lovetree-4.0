@@ -6,7 +6,7 @@
 // #2824 D: 주인이 쓴 한마디(없으면 자동 소개 줄)와 대표 트리 큰 카드(주인이 고른 것, 없으면 최근 활동 트리), 그 아래 '다른 공개 트리'.
 import {openDialog} from './dialog-host.mjs';
 import {createCommunityApi} from './community-api.mjs';
-import {parsePersonHash,personVisitHash,personShareUrl} from './person-route.mjs';
+import {parsePersonHash,personHash,personVisitHash,personShareUrl} from './person-route.mjs';
 import {setThumbnailCandidates} from './thumb-fallback.mjs';
 import {displayTreeTitle} from './tree-name.mjs';
 import {newsDayLabel} from './my-news.mjs';
@@ -15,11 +15,14 @@ import {t} from './i18n/index.mjs';
 export const PERSON_DIALOG_ID='person-page';
 const INTRO_SUBJECTS=3;
 
-/** 머리 줄에 놓는 사실들: 공개 트리 수 · 순간 수 · 마지막 순간. 값이 없으면 그 칸은 뺀다. */
+/** 머리 줄에 놓는 사실들: 공개 트리 수 · 팔로워 수 · 순간 수 · 마지막 순간. 값이 없으면 그 칸은 뺀다. */
 export function personFacts(person,year=new Date().getFullYear()){
  const facts=[];
  const trees=Number(person?.treeCount);
  if(Number.isFinite(trees))facts.push(t('person.factTrees',{count:trees}));
+ // #3001: 팔로워 수는 공개 정수다. 없거나 잘못된 값이면 칸을 두지 않는다.
+ const followers=person?.followerCount;
+ if(typeof followers==='number'&&Number.isFinite(followers)&&followers>=0)facts.push(t('person.factFollowers',{count:followers}));
  const moments=Number(person?.momentCount);
  if(Number.isFinite(moments))facts.push(t('person.factMoments',{count:moments}));
  const last=newsDayLabel(person?.lastMomentDate,year);
@@ -176,7 +179,8 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   if(person.aiTester===true)names.append(el('span','person-ai',t('person.aiMember')));
   const title=el('h1','person-handle','@'+handle);title.id='person-title';title.tabIndex=-1;
   const summary=el('p','person-summary');
-  const facts=empty?[]:personFacts(person);
+  // #3001: 공개 트리가 없어도 팔로워 수가 있으면 머리 줄에 보여 준다.
+  const facts=personFacts(empty?{followerCount:person.followerCount}:person);
   facts.forEach((text,index)=>{if(index)summary.append(' · ');summary.append(el('span','person-fact',text));});
   names.append(title,...(facts.length?[summary]:[]));
   // #2824 D: 주인이 쓴 한마디가 있으면 그것을, 없으면 지금처럼 공개 트리 주제로 만든 소개 줄을 둔다.
@@ -208,6 +212,26 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   treeList.setAttribute('aria-label',t(picked?'person.otherTreesHint':'person.treesHint'));
   treeList.append(...others.map(treeItem));
   treeSection.append(treeTitle,treeList);
+
+  // #3001: 팔로워 목록(공개 아이디만) — 서버가 공개 규칙으로 거른 목록을 그대로 그린다.
+  const followerSection=Array.isArray(person.followers)?(()=>{
+   const section=el('section','person-section person-followers');section.setAttribute('aria-labelledby','person-followers-title');
+   const total=typeof person.followerCount==='number'&&Number.isFinite(person.followerCount)&&person.followerCount>=0?person.followerCount:person.followers.length;
+   const heading=el('h2','person-section-title',t('person.followersTitle'));heading.id='person-followers-title';
+   heading.append(el('span','person-section-count',String(total)));
+   section.append(heading);
+   const list=el('ul','person-followers-list');
+   for(const value of person.followers){
+    const name=typeof value==='string'?value.trim():'';
+    if(!name)continue;
+    const item=el('li','person-follower');
+    const link=el('a','person-follower-link','@'+name);link.href=personHash(name)||'#explore';
+    item.append(link);list.append(item);
+   }
+   if(list.childElementCount)section.append(list);
+   else section.append(el('p','person-followers-empty',t('person.followersEmpty')));
+   return section;
+  })():null;
 
   // 최근 순간 격자(1440 3열, 390 2열) + 순간 모두 보기.
   const viewOf=new Map(trees.map(tree=>[tree.shareId,tree.view]));
@@ -253,7 +277,7 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
 
   // #2904: '아직 공개한 트리가 없어요' — 팔로우로 이어진 사람에게는 프로필과 함께 이 한 칸을 보여 준다.
   const emptySection=empty?(()=>{const section=el('section','person-section person-empty');section.setAttribute('aria-labelledby','person-empty-title');const heading=el('h2','person-section-title',t('person.emptyTitle'));heading.id='person-empty-title';section.append(heading,el('p','person-empty-note',t('person.emptyNote')));return section;})():null;
-  paint(head,...(repSection?[repSection]:[]),...(others.length?[treeSection]:[]),...(seen.size?[momentSection]:[]),...(emptySection?[emptySection]:[]));
+  paint(head,...(repSection?[repSection]:[]),...(others.length?[treeSection]:[]),...(followerSection?[followerSection]:[]),...(seen.size?[momentSection]:[]),...(emptySection?[emptySection]:[]));
   followButton=follow;
   follows()?.bind(follow,handle,{treeCount:Number(person.treeCount)||0,label:t('person.follow'),followingLabel:t('person.following'),confirmUnfollow:true,notice,allowNoTrees:empty});
  }

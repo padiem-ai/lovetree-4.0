@@ -108,3 +108,24 @@ test('#2824 PostgreSQL 팔로우 저장은 하루 200명 상한을 저장 전에
  const repeat=fakeDb({count:900,recent:FOLLOW_DAILY_LIMIT,existing:true});
  assert.deepEqual(await createFollowRepo(repeat.pool).follow(input),{createdAt:'2026-12-02T00:00:00.000Z'},'이미 팔로우한 사람은 상한과 상관없이 그대로다');
 });
+
+test('#3001 PostgreSQL 봇 팔로우는 ai_customer 역할을 확인하고 followers는 차단·제재·탈퇴·보는 사람 차단을 건다',async()=>{
+ const input={productId:'lt-test',followerSubjectId:'viewer',followeeSubjectId:'bot-friend'};
+ const bot=fakeDb();
+ await createFollowRepo(bot.pool).follow({...input,bot:true});
+ const insert=bot.calls.find(row=>row.sql.includes('INSERT INTO lovetree_community_follows'));
+ assert.match(insert.sql,/lovetree_product_roles br/);
+ assert.match(insert.sql,/br.role='ai_customer'/);
+ assert.equal(insert.sql.includes('lovetree_shares s'),false,'봇은 공개 트리 조건을 걸지 않는다');
+ const calls=[];
+ const pool={connect:async()=>({query:async()=>({rows:[]}),release(){}}),query:async(sql,params)=>{calls.push({sql,params});return {rows:[{follower_subject_id:'hidden-subject',handle:'alpha_fan',created_at:new Date('2026-12-02T00:00:00Z')}]};}};
+ const repo=createFollowRepo(pool);
+ assert.deepEqual(await repo.followers({productId:'test',followeeSubjectId:'owner',viewerSubjectId:'viewer'}),[{subjectId:'hidden-subject',handle:'alpha_fan',createdAt:'2026-12-02T00:00:00.000Z'}]);
+ const {sql,params}=calls[0];
+ assert.match(sql,/lovetree_account_handles/);
+ assert.match(sql,/f\.followee_subject_id=\$2/);
+ for(const fragment of ['lovetree_community_blocks','lovetree_community_member_sanctions','lovetree_account_delete_pending'])assert.ok(sql.includes(fragment),fragment);
+ assert.equal((sql.match(/lovetree_community_blocks/g)||[]).length,2,'팔로워-주인 차단과 보는 사람-팔로워 차단');
+ assert.ok(sql.includes('ORDER BY f.created_at DESC,h.handle ASC'));
+ assert.deepEqual(params,['test','owner','viewer',100000]);
+});

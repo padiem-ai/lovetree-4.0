@@ -1787,7 +1787,7 @@ test('#2904 공개 트리가 없는 사람: 팔로우로 이어진 사이에만 
  assert.deepEqual(Object.keys(mine.body),['person','trees','moments']);
  assert.deepEqual(mine.body.trees,[]);
  assert.deepEqual(mine.body.moments,[]);
- assert.deepEqual(mine.body.person,{handle:'new_fan',treeCount:0,lastMomentDate:'',momentCount:0,bio:null,representativeShareId:null});
+ assert.deepEqual(mine.body.person,{handle:'new_fan',treeCount:0,lastMomentDate:'',momentCount:0,bio:null,representativeShareId:null,followerCount:0,followers:[]});
  // 공개 값만 나간다 — 내부 id·비공개 트리 이름·순간 이름·이메일·메모가 없다.
  const text=JSON.stringify(mine.body);
  for(const value of [fanId,'internal-fan-2904','팬의 비공개 트리','팬-비공개-순간','fan-2904@example.com','"note"','"subjectId"','"email"'])
@@ -2070,4 +2070,77 @@ test('#2528 팔로우 수 한도는 일반 회원에게만 걸리고 관리자·
   if(passes)assert.deepEqual([answer.status,answer.body.following],[200,true],who+'는 한도를 지나간다');
   else assert.deepEqual([answer.status,answer.body.error.code],[429,'follow_limit_reached'],who+'는 한도에서 막힌다');
  }
+});
+
+test('#3001 팔로워 수·공개 목록: 공개 아이디만 보이고 차단·숨김·시험·제재·탈퇴는 빠지며 팔로우/취소 뒤 수가 맞는다',async()=>{
+ const owner='owner-3001';
+ const handles={[owner]:'person_owner',alpha:'alpha_fan',beta:'beta_fan',hidden:'hidden_fan',blocked:'blocked_fan',tester:'tester_fan',suspended:'suspended_fan',deleting:'deleting_fan',noHandle:'no_handle_fan',newfan:'new_fan'};
+ const handleRepo={
+  subjectForHandle:async({handle})=>Object.keys(handles).find(id=>handles[id]===handle)||null,
+  handlesFor:async({subjectIds})=>new Map(subjectIds.filter(id=>handles[id]&&id!=='noHandle').map(id=>[id,{handle:handles[id],email:id+'@example.test'}]))
+ };
+ const make=title=>({title,moments:[
+  {title:title+' 1',date:'2026-11-05',url:'https://www.youtube.com/shorts/aaaaaaaaaaa',keywords:['가수:테스트']},
+  {title:title+' 2',date:'2026-11-04',url:'',keywords:[]},
+  {title:title+' 3',date:'2026-11-03',url:'',keywords:[]}
+ ]});
+ const d=await tagSetup({accounts:[{subject:owner,trees:[make('주인 공개 트리')]}],handleRepo,withFollows:true,testerSubjects:['tester']});
+ for(const [id,at] of [['alpha','2026-11-01T00:00:00.000Z'],['beta','2026-11-02T00:00:00.000Z'],['hidden','2026-11-03T00:00:00.000Z'],['blocked','2026-11-04T00:00:00.000Z'],['tester','2026-11-05T00:00:00.000Z'],['suspended','2026-11-06T00:00:00.000Z'],['deleting','2026-11-07T00:00:00.000Z'],['noHandle','2026-11-08T00:00:00.000Z']])
+  d.followRepo.seed({productId:PRODUCT,followerSubjectId:id,followeeSubjectId:owner,createdAt:at});
+ await d.communityRepo.applySanction({productId:PRODUCT,subjectId:'suspended',kind:'suspend',endsAt:new Date(Date.now()+86400000).toISOString(),actorSubjectId:'admin'});
+ d.communityRepo.setPendingDeletion({productId:PRODUCT,subjectId:'deleting'});
+ await d.communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:owner,blockedSubjectId:'blocked'});
+ await d.communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'viewer',blockedSubjectId:'beta'});
+ await d.communityRepo.upsertViewerHide({productId:PRODUCT,subjectId:'viewer',kind:'owner',itemId:handles.hidden,title:handles.hidden,hiddenAt:CLOCK});
+ const page=(account)=>call(d.handle,'GET','/api/public/people/'+handles[owner],{account});
+ const guest=await page();
+ assert.equal(guest.status,200);
+ assert.equal(guest.body.person.followerCount,3,'공개 팔로워 수: alpha·beta·hidden만');
+ assert.deepEqual(guest.body.person.followers,['hidden_fan','beta_fan','alpha_fan'],'최신순, 공개 아이디만');
+ const text=JSON.stringify(guest.body);
+ for(const secret of ['subjectId','@example.test','blocked_fan','tester_fan','suspended_fan','deleting_fan','no_handle_fan','"alpha"','"beta"'])assert.equal(text.includes(secret),false,secret+' 없음');
+ const seenByViewer=await page('viewer');
+ assert.equal(seenByViewer.body.person.followerCount,1,'보는 사람이 숨긴 주인과 차단한 사람은 뺀다');
+ assert.deepEqual(seenByViewer.body.person.followers,['alpha_fan']);
+ const put=(account)=>call(d.handle,'PUT','/api/community/follows/'+handles[owner],{account});
+ const del=(account)=>call(d.handle,'DELETE','/api/community/follows/'+handles[owner],{account});
+ assert.equal((await put('newfan')).status,200);
+ const added=await page();
+ assert.equal(added.body.person.followerCount,4,'팔로우하면 수가 늘어난다');
+ assert.ok(added.body.person.followers.includes('new_fan'));
+ assert.equal((await del('newfan')).status,200);
+ const removed=await page();
+ assert.equal(removed.body.person.followerCount,3,'취소하면 수가 줄어든다');
+ assert.equal(removed.body.person.followers.includes('new_fan'),false);
+});
+
+test('#3001 봇 팔로우: 공개 트리 없는 봇도 팔로우·취소하고 맞팔로우·남의 팔로우 변경은 없다',async()=>{
+ const bot='bot-3001',fan='fan-3001',other='other-3001';
+ const handles={[bot]:'friend_bot',[fan]:'fan_actor',[other]:'other_actor'};
+ const handleRepo={
+  subjectForHandle:async({handle})=>Object.keys(handles).find(id=>handles[id]===handle)||null,
+  handlesFor:async({subjectIds})=>new Map(subjectIds.filter(id=>handles[id]).map(id=>[id,{handle:handles[id]}]))
+ };
+ const d=await tagSetup({accounts:[],handleRepo,withFollows:true,aiSubjects:[bot]});
+ d.communityRepo.roleFor=async({subjectId})=>subjectId===bot?'ai_customer':null;
+ const page=()=>call(d.handle,'GET','/api/public/people/'+handles[bot]);
+ const guest=await page();
+ assert.equal(guest.status,200,'봇은 공개 트리가 없어도 프로필을 연다');
+ assert.equal(guest.body.person.aiTester,true);
+ assert.deepEqual([guest.body.person.treeCount,guest.body.person.followerCount,guest.body.person.followers],[0,0,[]]);
+ const follow=(account,extra={})=>call(d.handle,'PUT','/api/community/follows/'+handles[bot],{account,...extra});
+ const unfollow=(account,extra={})=>call(d.handle,'DELETE','/api/community/follows/'+handles[bot],{account,...extra});
+ assert.equal((await follow(fan)).status,200);
+ assert.equal((await follow(fan)).body.following,true);
+ assert.equal(await d.followRepo.isFollowing({productId:PRODUCT,followerSubjectId:bot,followeeSubjectId:fan}),false,'봇은 맞팔로우하지 않는다');
+ const after=await page();
+ assert.deepEqual([after.body.person.followerCount,after.body.person.followers],[1,['fan_actor']]);
+ assert.equal((await follow(other,{body:{followerSubjectId:fan}})).status,200);
+ assert.equal(await d.followRepo.isFollowing({productId:PRODUCT,followerSubjectId:fan,followeeSubjectId:bot}),true);
+ assert.equal((await unfollow(other,{body:{followerSubjectId:fan}})).status,200);
+ assert.equal(await d.followRepo.isFollowing({productId:PRODUCT,followerSubjectId:fan,followeeSubjectId:bot}),true,'남의 팔로우를 대신 끊지 못한다');
+ assert.equal(await d.followRepo.isFollowing({productId:PRODUCT,followerSubjectId:other,followeeSubjectId:bot}),false);
+ assert.deepEqual((await page()).body.person.followers,['fan_actor']);
+ assert.equal((await unfollow(fan)).body.following,false);
+ assert.deepEqual([(await page()).body.person.followerCount,(await page()).body.person.followers],[0,[]]);
 });

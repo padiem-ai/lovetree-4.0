@@ -22,6 +22,7 @@ import { assertCanWrite } from './member-sanctions.js';
 import { rateRequest, REQUEST_RATE_LIMITS, retryAfterHeaders, trustedClientIp } from './rate-limit.js';
 import { hasPersonaSessionCookie } from './persona-key.js';
 import { DISCOVER_MIN_MOMENTS } from './db/social-visibility-sql.js';
+import { publicFollowers } from './public-followers.js';
 
 const SHARE_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const RECORD_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -132,7 +133,7 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null, onVisibilityPublic = null, exploreListed = null }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, followRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null, onVisibilityPublic = null, exploreListed = null }) {
   // #2249: 담긴 횟수에 AI 고객 몫을 셀지 정하는 판정(주인의 AI 반응 받기 설정). 설정 읽기는 다른 서비스와 나눠 쓴다.
   const aiGuard = createAiReactionGuard({
     reader: aiReactionSettings || createAiReactionSettingsReader({ communityRepo, productId, now }),
@@ -144,14 +145,18 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     catch { console.warn('[lovetree-discover] 공개 트리 요약 갱신 실패'); }
   }
   // 2026-11-30: 공개 공유 상세의 주인 표시는 공개 아이디(handle) 하나뿐이다.
+  // #3001: 공개 읽기·방문에서는 팔로워 수(followerCount)도 함께 준다(공개 트리에서 보임).
   const treeSaveCountFor = async row => workspaceRepo.getTreeSaveCount
     ? workspaceRepo.getTreeSaveCount({ productId, subjectId: row.subjectId, treeId: row.treeId })
     : 0;
-  async function ownerFor(subjectId) {
+  async function ownerFor(subjectId, { followerCount = false, viewerSubjectId = null } = {}) {
     if (!handleRepo || typeof handleRepo.get !== 'function') return null;
     try {
       const found = await handleRepo.get({ productId, subjectId });
-      return found?.handle ? { handle: found.handle } : null;
+      if (!found?.handle) return null;
+      if (!followerCount) return { handle: found.handle };
+      const info = await publicFollowers({ productId, followRepo, communityRepo, admin, followeeSubjectId: subjectId, viewerSubjectId });
+      return { handle: found.handle, ...(info ? { followerCount: info.count } : {}) };
     } catch { return null; }
   }
   // #1163(#1068 2단계): 응답 뒤에 시작되는 보임 동기화의 진행 중 Promise — 시험·종료 정리가 기다린다.
@@ -510,7 +515,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     async read(shareId, visitor = {}) {
       const row = await publicShareRow(shareId, visitor);
       const { tree, omittedPrivateMedia, aiTester } = await sharedTree(row);
-      const owner = await ownerFor(row.subjectId);
+      const owner = await ownerFor(row.subjectId, { followerCount: true, viewerSubjectId: visitor?.subjectId || null });
       // 담긴 횟수는 공개자의 자기 목록(공유 목록)과 둘러보기 카드에서만 나온다 — 공개 읽기 응답에는 넣지 않는다(#1323).
       const shared = { share: { ...publicShareSummary(row),
         ...(owner ? { owner } : {}) }, tree, omittedPrivateMedia };
@@ -587,7 +592,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         : { ...rawStats, favored: false, hearted: false, mine: [] };
       // #1443 2단계: 집계는 그대로 두되 방문 수는 공개 응답·방문자 화면에서 뺀다.
       const afterResponse = visitCounts?.prepare(row, visitor);
-      const owner = await ownerFor(row.subjectId);
+      const owner = await ownerFor(row.subjectId, { followerCount: true, viewerSubjectId: visitor?.subjectId || null });
       return { afterResponse, body: {
         visit: {
           shareId: row.shareId,

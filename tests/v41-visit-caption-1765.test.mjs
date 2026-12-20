@@ -960,7 +960,7 @@ test('#1443 방문 화면: 트리 카드에 그림이 보이고, 주인 줄이 �
   const tree = { ...visitTree, moments: [video('m1', '첫 영상', null, 'dQw4w9WgXcQ'), video('m2', '둘째 영상', 'm1', 'aaaaaaaaaa2'), moment('m3', '글만 남긴 순간', 'm2')], edges: [] };
   try {
     for (const [width, height, theme, ownerTrees] of [[1440, 900, 'night', 1], [390, 844, 'garden', 1], [390, 844, 'night', 3]]) {
-      const h = await boot(browser, width, height, { tree, theme, owner: { handle: 'test_garden' }, ownerTrees });
+      const h = await boot(browser, width, height, { tree, theme, owner: { handle: 'test_garden', followerCount: 3 }, ownerTrees });
       const key = width + ' ' + theme + ' 공개 트리 ' + ownerTrees + '개';
       try {
         await h.page.goto(h.base + '/v41/#visit/' + VISIT_ID + '/tree', { waitUntil: 'domcontentloaded' });
@@ -979,7 +979,7 @@ test('#1443 방문 화면: 트리 카드에 그림이 보이고, 주인 줄이 �
           return { height: caption.getBoundingClientRect().height, width: caption.getBoundingClientRect().width, bottom: caption.getBoundingClientRect().bottom, text: caption.innerText, title: box(':scope > span'), owner: box('.visitor-owner'), summary: caption.querySelector('.visitor-owner-summary')?.textContent || '', summaryBox: box('.visitor-owner-summary'),
             follow: box('.visitor-owner-follow'), social: box('#lt-visitor-social'), note: box('.visitor-owner-note'), link: box('.visitor-owner-link'), overflow: caption.scrollWidth - caption.clientWidth };
         });
-        assert.equal(band.summary, '@test_garden · 공개 트리 ' + ownerTrees + '개', key + ' 주인 줄 글은 그대로다');
+        assert.equal(band.summary, '@test_garden · 팔로워 3명 · 공개 트리 ' + ownerTrees + '개', key + ' 주인 줄 글: 팔로워 수와 공개 트리 수');
         assert.ok(band.follow.height >= 44 && band.social.height >= 44, key + ' 팔로우·댓글·반응 누름 44px');
         assert.ok(band.title.bottom <= band.social.bottom + 1 && band.title.top >= band.social.top - 1 && band.title.right <= band.social.left, key + ' 제목과 댓글·반응이 같은 줄에 겹치지 않고 놓인다');
         assert.ok(band.overflow <= 1, key + ' 띠가 가로로 넘치지 않는다');

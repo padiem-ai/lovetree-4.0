@@ -626,6 +626,8 @@ test('#2840 PostgreSQL 내 소식은 팔로우 표의 created_at 으로 팔로�
   assert.ok(sql.includes('LEFT JOIN lovetree_shares s'));
   assert.ok(sql.includes('n.reply_to IS DISTINCT FROM $2'));
   assert.ok(sql.includes("tr.role = 'tester'"));
+  assert.ok(sql.includes("n.kind = 'follow' AND EXISTS (SELECT 1 FROM lovetree_product_roles fr"));
+  assert.ok(sql.includes("fr.role = 'ai_customer'"));
   assert.ok(sql.includes('lovetree_account_handles')===false,'공개 아이디는 서비스가 따로 붙인다');
   assert.deepEqual([args[0],args[1],args[3]],[PRODUCT,'alice','{}']);
  }
@@ -655,4 +657,20 @@ test('#2840 PostgreSQL 내 소식은 팔로우 표의 created_at 으로 팔로�
   assert.equal(line.lastBody,null);
   assert.ok(line.id.startsWith('follow|')&&!line.id.includes('-internal'),'내부 계정 ID 가 응답 id 에 없다');
  }
+});
+
+test('#3001 봇은 공개 트리가 없어도 팔로우를 받지만 팔로우 소식·안 읽은 알림을 받지 않는다',async()=>{
+ const {handle,communityRepo,followRepo}=await setup({handleRepo:followHandleRepo,follows:true,roles:{ai:'ai_customer'}});
+ const followed=await call(handle,'PUT',followPath(FOLLOW_HANDLES.ai),{account:'alice'});
+ assert.equal(followed.status,200,'봇은 공개 트리 없이도 팔로우를 받는다');
+ assert.equal(followed.body.following,true);
+ assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'alice',followeeSubjectId:'ai'}),true);
+ const news=await call(handle,'GET',myNewsPath,{account:'ai'});
+ assert.equal(news.status,200);
+ assert.deepEqual(news.body.lines,[],'봇에게는 팔로우 소식이 없다');
+ assert.equal((await call(handle,'GET',unreadPath,{account:'ai'})).body.unreadCount,0,'봇에게는 안 읽은 알림이 없다');
+ // 사람에게 가는 팔로우 소식은 그대로다.
+ clockMs+=1000;
+ await call(handle,'PUT',followPath(FOLLOW_HANDLES.alice),{account:'bob'});
+ assert.equal((await call(handle,'GET',myNewsPath,{account:'alice'})).body.lines.filter(line=>line.kind==='follow').length,1);
 });
