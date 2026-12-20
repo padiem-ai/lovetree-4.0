@@ -1,6 +1,8 @@
 'use strict';
 // 담기 코드(range.js · deck.js)는 글자 그대로 두고, 그 코드가 찾는 이름을 여기서 채운다.
-const tr=ko=>ko;
+// #3000: 담기 코드가 쓰는 두 언어 글자를 사전 열쇠로 바꾼다.
+const TR_KEYS={'이어 보기':'keepWatching','멈추기':'pause','초':'s','시간':'h','분':'min','쿵':'thump'};
+const tr=(ko,en)=>TR_KEYS[ko]?T(TR_KEYS[ko]):ko;
 const special=()=>false,sample=()=>false;
 let story=null,mode='idle',page='site',question=null,grown=new Set();
 const makeNode=(tag,cls,label)=>{

@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, access } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const root = new URL('../public/', import.meta.url);
@@ -59,4 +60,137 @@ test('샘플 층: 순간 구간이 맞지 않으면 400 이고 아무것도 남�
   await call('enter', { name: '러비' });
   await assert.rejects(call('save', { tree: { name: '트리', moments: [{ id: 'dQw4w9WgXcQ', start: 9, hit: 5, end: 10 }] } }), { message: '400' });
   assert.deepEqual([...(await call('list'))], []);
+});
+
+// ---------- #3000 다섯 언어(ko·en·ja·es·pt) ----------
+const LANGS5 = ['ko', 'en', 'ja', 'es', 'pt'];
+async function langDict(code) {
+  const src = await readFile(new URL('v5/limone/lang/' + code + '.js', root), 'utf8');
+  const box = {};
+  vm.runInNewContext(src, box);
+  return box.LANG;
+}
+async function langSrc() { return readFile(new URL('v5/lang.js', root), 'utf8'); }
+function langRuntime(code, dict, src, fallbacks) {
+  const html = { lang: code === 'pt' ? 'pt-BR' : code, style: { setProperty() {} } };
+  const store = new Map([['lt72.lang', code]]);
+  const ctxObj = {
+    LANG: dict, LT_LANG_FALLBACK: fallbacks || undefined,
+    document: { documentElement: html, getElementById: () => null, querySelectorAll: () => [], createElement: () => ({ style: {}, setAttribute() {} }) },
+    innerWidth: 1440, Intl: globalThis.Intl, URL: globalThis.URL, performance: globalThis.performance,
+    location: { href: 'http://localhost/v5/', reload() {} }, history: { state: null, replaceState() {} },
+    MutationObserver: class { observe() {} },
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }
+  };
+  const context = vm.createContext(ctxObj);
+  vm.runInContext(src, context);
+  return { context, store };
+}
+
+// 대표 결정(12-20): 새 문구는 먼저 한국어(ko)에만 들어오고, en·ja·es·pt 는 번역 담당이 며칠에 한 번 채운다.
+// 그래서 'ko 에는 있는데 다른 말에 없는 열쇠'는 실패가 아니라 보고만 한다.
+test('#3000 다섯 언어 사전: ko 에만 있는 열쇠는 보고만, ko 에 없는 열쇠·빈 값·자리표시자 차이는 실패', async () => {
+  const dicts = {};
+  for (const code of LANGS5) dicts[code] = await langDict(code);
+  const koKeys = Object.keys(dicts.ko);
+  assert.ok(koKeys.length >= 1000, 'ko 열쇠 수: ' + koKeys.length);
+  const names = (s) => [...new Set(String(s).match(/\{\w+/g) || [])];
+  const waiting = {};
+  for (const code of LANGS5) {
+    const keys = Object.keys(dicts[code]);
+    // ko 에 있는데 이 말에 없는 열쇠: 보고만 한다.
+    waiting[code] = koKeys.filter((k) => !(k in dicts[code]));
+    // ① ko 에 없는 열쇠가 다른 말에만 있으면 실패.
+    const extra = keys.filter((k) => !(k in dicts.ko));
+    assert.deepEqual([code, extra.slice(0, 8)], [code, []], code + ' 에만 있고 ko 에 없는 열쇠');
+    // ② 빈 값은 실패.
+    const empty = keys.filter((k) => typeof dicts[code][k] !== 'string' || !dicts[code][k].trim());
+    assert.deepEqual([code, empty.slice(0, 8)], [code, []], code + ' 빈 값');
+    // ③ 자리표시자({n} 등) 불일치: ko 가 쓰는 자리표시자는 그 말에도 있어야 한다(번역어가 더 쓰는 자리는 괜찮다).
+    const bad = keys.filter((k) => k in dicts.ko && names(dicts.ko[k]).some((p) => !names(dicts[code][k]).includes(p)));
+    assert.deepEqual([code, bad.slice(0, 8)], [code, []], code + ' 자리표시자 차이');
+  }
+  for (const code of LANGS5) if (code !== 'ko') {
+    const list = waiting[code];
+    console.log('[#3000] ' + code + ' 아직 번역 기다리는 열쇠 ' + list.length + '개' + (list.length ? ': ' + list.join(', ') : ''));
+  }
+});
+
+test('#3000 T(): 값 넣기 · 하나/여러 · 조사 · 없는 열쇠', async () => {
+  const dicts = {};
+  for (const code of LANGS5) dicts[code] = await langDict(code);
+  const src = await langSrc();
+  const run = (code, expr) => vm.runInContext(expr, langRuntime(code, dicts[code], src).context);
+  assert.equal(run('ko', "T('minutesAgo',3)"), '3분 전');
+  assert.equal(run('en', "T('minutesAgo',3)"), '3m ago');
+  assert.equal(run('ja', "T('minutesAgo',3)"), '3分前');
+  assert.equal(run('es', "T('minutesAgo',3)"), 'hace 3 min');
+  assert.equal(run('pt', "T('minutesAgo',3)"), 'há 3 min');
+  assert.equal(run('en', "T('momentCount',1)"), '1 moment');
+  assert.equal(run('en', "T('momentCount',3)"), '3 moments');
+  assert.equal(run('ko', "T('friendHere',{x:'사람'})"), '사람은 여기');
+  assert.equal(run('ko', "T('friendHere',{x:'친구'})"), '친구는 여기');
+  assert.equal(run('en', "T('friendHere',{x:'Remi'})"), 'Remi stopped here');
+  assert.equal(run('en', "T('noSuchKeyHere')"), 'noSuchKeyHere', '없는 열쇠는 열쇠를 돌려준다');
+  assert.equal(run('en', "Lang.now + '/' + Lang.code"), 'en/EN');
+});
+
+// 쓰는 열쇠: ko 에 없으면 실패. 다른 말에 없으면 보고만(아직 번역 전 — 대체 순서 en → ko 로 보인다).
+test('#3000 쓰이는 열쇠: ko 사전에 없으면 실패, 다른 말에 없으면 보고만', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dicts = {};
+  for (const code of LANGS5) dicts[code] = await langDict(code);
+  const base = fileURLToPath(new URL('v5/', root));
+  const files = [];
+  (function walk(dir) {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) { if (!['lang', 'assets', 'games'].includes(e.name)) walk(dir + e.name + '/'); continue; }
+      if (/.(js|html)$/.test(e.name)) files.push([dir + e.name, dir.slice(base.length) + e.name]);
+    }
+  })(base);
+  assert.ok(files.length >= 20, 'v5 파일 수: ' + files.length);
+  const used = new Map();
+  for (const [file, rel] of files) {
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/T\('([^']+)'/g)) if (!used.has(m[1])) used.set(m[1], rel);
+    for (const m of src.matchAll(/data-(?:t|tl|tp|tt)="([^"]+)"/g)) if (!used.has(m[1])) used.set(m[1], rel);
+  }
+  used.delete('열쇠'); // lang.js 주석의 예시
+  assert.ok(used.size >= 250, '쓰는 열쇠 수: ' + used.size);
+  const gone = (code, key) => typeof dicts[code][key] !== 'string' || !dicts[code][key].trim();
+  const missKo = [];
+  const missOther = Object.fromEntries(LANGS5.filter((c) => c !== 'ko').map((c) => [c, []]));
+  for (const [key, where] of used) {
+    if (gone('ko', key)) missKo.push(key + '(' + where + ')');
+    for (const code of Object.keys(missOther)) if (gone(code, key)) missOther[code].push(key + '(' + where + ')');
+  }
+  assert.deepEqual(missKo.slice(0, 12), [], 'ko 사전에 없는 열쇠: ' + missKo.length + '개 ' + missKo.slice(0, 12).join(', '));
+  for (const [code, list] of Object.entries(missOther)) {
+    console.log('[#3000] 화면이 쓰는데 ' + code + ' 사전에 아직 없는 열쇠 ' + list.length + '개' + (list.length ? ': ' + list.map((v) => v.replace(/\(.*\)$/, '')).join(', ') : ''));
+  }
+});
+
+test('#3000 대체 순서: 고른 말에 없는 열쇠는 en → ko 순으로 보이고, 열쇠 이름이 그대로 나오지 않는다', async () => {
+  const dicts = {};
+  for (const code of LANGS5) dicts[code] = await langDict(code);
+  const src = await langSrc();
+  const run = (ctx, expr) => vm.runInContext(expr, ctx);
+  // 번역 담당이 아직 채우지 않은 새 문구 — ko 에만 넣은 가짜 열쇠(실제 사전 파일은 건드리지 않는다).
+  const koWithFake = { ...dicts.ko, ltFakeOnlyKo: '한국어에만 있는 새 문구 {n}' };
+  const enWithFake = { ...dicts.en, ltFakeOnlyEn: 'English only {n}' };
+  const pt = langRuntime('pt', { ...dicts.pt }, src, { en: enWithFake, ko: koWithFake });
+  const fromKo = run(pt.context, "T('ltFakeOnlyKo', 3)");
+  assert.equal(fromKo, '한국어에만 있는 새 문구 3', 'pt 에 없으면 ko 값이 보인다');
+  assert.notEqual(fromKo, 'ltFakeOnlyKo', '화면에 열쇠 이름이 그대로 나오지 않는다');
+  assert.ok(run(pt.context, "T('ltFakeOnlyKo')").startsWith('한국어에만 있는 새 문구'), '값 없이 불러도 ko 문구가 보인다');
+  assert.equal(run(pt.context, "T('ltFakeOnlyEn', 2)"), 'English only 2', 'pt 에 없고 en 에 있으면 en 이 ko 보다 먼저다');
+  assert.equal(run(pt.context, "T('minutesAgo', 3)"), 'há 3 min', '고른 말에 있으면 그것이 먼저다');
+  // ko 화면도 같은 사슬이다: ko 에 없으면 en, 둘 다 없으면 열쇠 이름.
+  const ko = langRuntime('ko', dicts.ko, src, { en: enWithFake, ko: dicts.ko });
+  assert.ok(run(ko.context, "T('ltFakeOnlyEn')").startsWith('English only'), 'ko 에 없으면 en 값');
+  assert.equal(run(ko.context, "T('noSuchKeyAnywhere')"), 'noSuchKeyAnywhere', '둘 다 없으면 열쇠 이름');
+  // en 화면은 ko 만 대신 본다.
+  const en = langRuntime('en', dicts.en, src, { en: dicts.en, ko: koWithFake });
+  assert.ok(run(en.context, "T('ltFakeOnlyKo')").startsWith('한국어에만 있는 새 문구'), 'en 에 없으면 ko 값');
 });

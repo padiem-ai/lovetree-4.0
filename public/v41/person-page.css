@@ -33,6 +33,13 @@ body.person-screen #stage>iframe,body.person-screen #empty{display:none}
 /* #2904: 공개 트리가 없는 사람의 기본 프로필 — 아이디·한마디 아래에 두는 안내 한 칸. */
 #person-page .person-empty{margin-top:24px}
 #person-page .person-empty-note{margin:0;font-size:14px;line-height:1.7;color:var(--lt-role-text-muted)}
+/* #3001: 팔로워 목록 — 공개 아이디 칩. 누름 영역 44px 이상, 12px 이상 글자, 토큰만 쓴다. */
+#person-page .person-followers-list{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0;min-width:0}
+#person-page .person-follower{display:inline-flex;min-width:0;max-width:100%}
+#person-page .person-follower-link{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:44px;min-height:44px;max-width:100%;padding:0 12px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px;line-height:1.3;text-decoration:none;overflow-wrap:anywhere}
+#person-page .person-follower-link:hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+#person-page .person-follower-link:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+#person-page .person-followers-empty{margin:0;font-size:13px;line-height:1.6;color:var(--lt-role-text-muted)}
 #person-page :is(.person-tree-list,.person-moment-list){list-style:none;margin:0;padding:0;display:grid;min-width:0}
 /* #2504 C안: 공개 트리 카드 줄은 1440에서 4열, 휴대폰에서는 옆으로 밀어 본다. */
 #person-page .person-tree-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}

@@ -85,6 +85,15 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
     account: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}]),
     ip: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}])
   }),
+  // #3000 묶음 D: 러브트리 5 사람 모으기·빠졌다 쓰기(계정당 10초 10번·분 30번).
+  v5PeopleWrite: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+  }),
+  // #3000 묶음 D: 러브트리 5 러비 목록·사람 화면·내 모으기 읽기(계정·IP 모두 분 120번).
+  v5PeopleRead: Object.freeze({
+    account: Object.freeze([{limit:120,windowMs:60_000}]),
+    ip: Object.freeze([{limit:120,windowMs:60_000}])
+  }),
   // 보안 점검 2026-12-18: 본인 것만 바꾸는 쓰기 — 화면에서 몇 번 누르기는 넉넉히 지나간다.
   selfWrite: Object.freeze({
     account: Object.freeze([{limit:30,windowMs:10_000},{limit:120,windowMs:60_000}])

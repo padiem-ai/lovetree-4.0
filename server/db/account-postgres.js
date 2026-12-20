@@ -23,6 +23,9 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_people_profiles', where: 'subject_id = $2' },
   // #2884 ①단계: 러브트리 5 혼자 놀이 기록 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
   { table: 'lovetree_v5_plays', where: 'subject_id = $2' },
+  // #3000 묶음 D: 러브트리 5 사람 모으기·빠졌다 — 계정 키(subject_id)가 있으므로 탈퇴 때 함께 지운다.
+  { table: 'lovetree_v5_collects', where: 'subject_id = $2' },
+  { table: 'lovetree_v5_falls', where: 'subject_id = $2' },
   // #3000 묶음 C: 러브트리 5 트리 전용 값 — 워크스페이스보다 먼저 지운다(외래키 CASCADE 도 함께 걸려 있다).
   { table: 'lovetree_v5_tree_extras', where: 'subject_id = $2' },
   // #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태 — 계정 키가 있으므로 탈퇴 때 함께 지운다.

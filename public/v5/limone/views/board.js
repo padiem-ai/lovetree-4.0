@@ -3,13 +3,13 @@ import {esc,icon} from './kit.js';
 // 기억보드. 움직임의 원본: 58_리빙메모리_핀보드 (bindCardV11 · pathDLive · startConnect · animateNewThread)
 // 카드는 아무 데나 잡고 옮기고, 실이 출렁이며 따라온다. 핀에서 핀으로 끌면 실이 이어지고 그 자리에 까닭을 적는다.
 // 핀을 누르면 핀 일곱과 카드 여섯을 고른다. 빈 곳을 누르면 바로 글을 쓴다. 모두 트리에 남는다.
-const papers=['#eee4d0','#d2a878','#f7f5ee','#f6dade','#2c303c','#d5e9dd'],paperNames=['모래','코르크','흰 종이','분홍','밤','민트'];
-const pins=['#ff7184','#58b08f','#ff9f43','#f0507f','#ffcb2e','#6b8bee','#ae83dc'],pinNames=['둥근 핀','보석','꽃','하트','별','자석','원반'],kindNames=['사진','포스트잇','메모지','둥근 카드','필름','표'];
+const papers=['#eee4d0','#d2a878','#f7f5ee','#f6dade','#2c303c','#d5e9dd'],paperNames=[T('sand'),T('cork'),T('whitePaper'),T('pink'),T('night'),T('mint')];
+const pins=['#ff7184','#58b08f','#ff9f43','#f0507f','#ffcb2e','#6b8bee','#ae83dc'],pinNames=[T('roundPin'),T('gem'),T('flower'),T('heartForm'),T('starForm'),T('magnet'),T('disc')],kindNames=[T('photo'),T('stickyNote'),T('notePaper'),T('roundCard'),T('film'),T('ticket')];
 const still=matchMedia('(prefers-reduced-motion:reduce)');
 const note='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v10l-6 6H4ZM14 20v-6h6"/></svg>';
 export function draw(host,tree,o){
  const had=tree.board||{},save={spots:{...had.spots},words:(had.words||[]).map(w=>({...w})),pins:{...had.pins},kinds:{...had.kinds},ties:(had.ties||[]).map(t=>({...t})),cut:[...(had.cut||[])],paper:had.paper||0};
- mount(host,tree,o,'board',({rows,start,mascot,tile,plus,can})=>'<div class="pinboard"><svg class="ties"></svg><div class="card stay"><div class="stuck">'+mascot+'</div></div>'+rows.map((m,i)=>'<div class="card" data-key="'+m.momentKey+'">'+tile(start+i)+(can?'<button class="pin" aria-label="핀과 카드 고르기"></button>':'<i class="pin"></i>')+'</div>').join('')+(plus?'<div class="card stay">'+plus+'</div>':'')+'</div>'+(can?'<div class="variant">'+papers.map((c,i)=>'<button class="paper-dot" data-paper="'+i+'" style="background:'+c+'" aria-label="'+paperNames[i]+'" aria-pressed="'+(i===save.paper)+'"></button>').join('')+'<button class="pen" data-write="0" aria-label="보드에 글쓰기" title="보드에 글쓰기">'+icon('pen')+'</button><button class="pen" data-write="1" aria-label="메모지 붙이기" title="메모지 붙이기">'+note+'</button></div>':''),
+ mount(host,tree,o,'board',({rows,start,mascot,tile,plus,can})=>'<div class="pinboard"><svg class="ties"></svg><div class="card stay"><div class="stuck">'+mascot+'</div></div>'+rows.map((m,i)=>'<div class="card" data-key="'+m.momentKey+'">'+tile(start+i)+(can?'<button class="pin" aria-label="'+esc(T('pickPinAndCard'))+'"></button>':'<i class="pin"></i>')+'</div>').join('')+(plus?'<div class="card stay">'+plus+'</div>':'')+'</div>'+(can?'<div class="variant">'+papers.map((c,i)=>'<button class="paper-dot" data-paper="'+i+'" style="background:'+c+'" aria-label="'+paperNames[i]+'" aria-pressed="'+(i===save.paper)+'"></button>').join('')+'<button class="pen" data-write="0" aria-label="'+esc(T('writeOnTheBoard'))+'" title="'+esc(T('writeOnTheBoard'))+'">'+icon('pen')+'</button><button class="pen" data-write="1" aria-label="'+esc(T('stickANote'))+'" title="'+esc(T('stickANote'))+'">'+note+'</button></div>':''),
  ({can,onLook,rows,items,selected})=>{
   const board=host.querySelector('.pinboard'),cards=[...board.querySelectorAll('.card')],els=new Map(cards.filter(c=>c.dataset.key).map(c=>[c.dataset.key,c])),svg=board.querySelector('.ties'),sample=!!host.closest('#samples');
   const keep=()=>{tree.board=save;if(can)onLook({board:save})};
@@ -70,7 +70,7 @@ export function draw(host,tree,o){
    const at=lines.get(t),el=tag(t);
    if(!can){clearTimeout(at.gone);at.gone=setTimeout(()=>{if(lines.get(t)===at&&!at.g.matches('.near')){el.remove();at.say=null}},5200);return}
    if(el.isContentEditable)return;
-   const cut=document.createElement('button');cut.className='cut';cut.textContent='끊기';el.after(cut);cut.style.cssText='left:'+el.style.left+';top:calc('+el.style.top+' + 30px)';
+   const cut=document.createElement('button');cut.className='cut';cut.textContent=T('cut');el.after(cut);cut.style.cssText='left:'+el.style.left+';top:calc('+el.style.top+' + 30px)';
    cut.onpointerdown=e=>{e.stopPropagation();e.preventDefault();cut.remove();el.onblur=null;o.hold(false);if(t.auto)save.cut.push(pair(t));else save.ties=save.ties.filter(x=>x!==t);keep();tie()};
    type(el,text=>{cut.remove();let now=t;if(t.auto){if(text){now={a:t.a,b:t.b,why:text};save.ties.push(now)}}else t.why=text;keep();tie()})
   }

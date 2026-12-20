@@ -5,8 +5,8 @@ export function mount(host,tree,options,kind,html,init=()=>{}){
  const move=i=>onPick((i+n)%n),can=!!onAdd&&rows.length<30,mascot=lemon(tree.characterId||0);
  // 메모가 있는 순간에는 작은 종이가 붙는다(memo.js 가 잡고 옮긴다).
  const slip=m=>m.memo?'<em class="slip" data-fold="'+(tree.fold?.[m.momentKey]||'')+'" data-slip="'+m.momentKey+'">'+esc(m.memo)+'</em>':'';
- const tile=(i,k='',big=false)=>'<button class="node '+k+'" data-pick="'+i+'" aria-label="'+esc(items[i].label||(i+1)+'번째 순간')+'" aria-pressed="'+(i===selected)+'">'+photo(items[i],big)+'<u>'+(i+1)+'</u>'+slip(items[i])+'</button>';
- const plus=can?'<button class="bud" data-add aria-label="빈 가지에 담기">+</button>':'';
+ const tile=(i,k='',big=false)=>'<button class="node '+k+'" data-pick="'+i+'" aria-label="'+esc(items[i].label||T('nthMoment',i+1))+'" aria-pressed="'+(i===selected)+'">'+photo(items[i],big)+'<u>'+(i+1)+'</u>'+slip(items[i])+'</button>';
+ const plus=can?'<button class="bud" data-add aria-label="'+esc(T('saveOnAnEmptyBranch'))+'">+</button>':'';
  const ctx={host,tree,items,n,rows,start,selected,mode,tile,plus,mascot,move,slip,onAdd,onLook:options.onLook||(()=>{}),can:!!options.onLook};
  host.className='shape '+kind+' '+mode+(options.onLook?' can':'');
  host.innerHTML='<div class="canvas">'+html(ctx)+'</div>';
@@ -36,7 +36,7 @@ export function pan({host,tree,mode,selected,start},free=false){
  area.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{const v=+b.dataset.z;cache.z=v?Math.min(4,Math.max(.55,cache.z*v)):1;if(!v)cache.x=cache.y=0;paint()})
 }
 const treeState=new WeakMap();
-export const zoom='<div class="zoom"><button data-z=".78" aria-label="축소">−</button><button data-z="0">맞춤</button><button data-z="1.28" aria-label="확대">＋</button></div>';
+export const zoom='<div class="zoom"><button data-z=".78" aria-label="'+esc(T('zoomOut'))+'">−</button><button data-z="0">'+esc(T('fit'))+'</button><button data-z="1.28" aria-label="'+esc(T('zoomIn'))+'">＋</button></div>';
 export function mapDraw(host,t,o,mind){
  mount(host,t,o,mind?'mind':'love',({rows,start,selected,mascot,plus,tree,tile})=>{
  const count=rows.length,extra=!!plus&&count<30,k=count+Number(extra),big=k>13;
@@ -63,6 +63,6 @@ export function mapDraw(host,t,o,mind){
  if(mind&&ix===selected&&i<count)lit='<path class="flow" d="'+d+'"/><path class="comet" pathLength="1" d="'+d+'"/>';
  nodes+='<div class="twig '+(large?'bigfruit':'')+'" style="left:'+x+'px;top:'+y+'px;width:'+size+'px;--delay:'+i*.024+'s;--at:'+at+';--k:'+i%8+'">'+(i===count?plus:tile(ix))+'</div>'
  }
- return '<div class="field type'+(tree.variety??(tree.characterId===1?2:tree.characterId===2?1:0))+'"><svg viewBox="0 0 1040 840">'+(!mind?'<path class="trunk" d="M520 760Q482 605 520 470"/>':'')+lines+lit+'</svg>'+nodes+'<div class="resident">'+mascot+'</div></div>'+zoom+'<div class="variant">'+(mind?'': ['라임','해','꽃'].map((s,i)=>'<button data-type="'+i+'" aria-pressed="'+(i===(tree.variety??(tree.characterId===1?2:tree.characterId===2?1:0)))+'">'+s+'</button>').join(''))+'</div>'
+ return '<div class="field type'+(tree.variety??(tree.characterId===1?2:tree.characterId===2?1:0))+'"><svg viewBox="0 0 1040 840">'+(!mind?'<path class="trunk" d="M520 760Q482 605 520 470"/>':'')+lines+lit+'</svg>'+nodes+'<div class="resident">'+mascot+'</div></div>'+zoom+'<div class="variant">'+(mind?'': [T('lime'),T('sun'),T('flower')].map((s,i)=>'<button data-type="'+i+'" aria-pressed="'+(i===(tree.variety??(tree.characterId===1?2:tree.characterId===2?1:0)))+'">'+s+'</button>').join(''))+'</div>'
  },ctx=>{pan(ctx);host.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{t.variety=+b.dataset.type;ctx.onLook({variety:t.variety});mapDraw(host,t,o,mind);host.classList.add('calm')})})
 }

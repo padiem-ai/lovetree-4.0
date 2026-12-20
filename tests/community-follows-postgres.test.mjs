@@ -63,6 +63,25 @@ test('#1924 57번 팔로우 목록·확인·풀기 SQL은 실제 스키마에서
   assert.equal(await repo.isFollowing({productId,followerSubjectId:'other',followeeSubjectId:'owner-a'}),false);
   await repo.unfollow({productId,followerSubjectId:'viewer',followeeSubjectId:'owner-a'});
   assert.deepEqual((await repo.list({productId,followerSubjectId:'viewer'})).map(row=>row.handle),['fan_b']);
+  // #3001: 팔로워 공개 목록 — 공개 아이디만, 차단(양쪽)·제재·탈퇴 대기·보는 사람이 차단한 회원 제외.
+  await pool.query(`INSERT INTO lovetree_account_handles(product_id,subject_id,handle,source) VALUES
+   ($1,'f1','fan_one','chosen'),($1,'f2','fan_two','chosen'),($1,'f3','fan_three','chosen'),($1,'f4','fan_four','chosen'),($1,'f5','fan_five','chosen')`,[productId]);
+  await pool.query(`INSERT INTO lovetree_community_follows(product_id,follower_subject_id,followee_subject_id,created_at) VALUES
+   ($1,'f1','owner-a','2026-12-05T00:00:00Z'),($1,'f2','owner-a','2026-12-04T00:00:00Z'),($1,'f3','owner-a','2026-12-03T00:00:00Z'),
+   ($1,'f4','owner-a','2026-12-02T00:00:00Z'),($1,'f5','owner-a','2026-12-01T00:00:00Z'),($1,'no-handle','owner-a','2026-11-30T00:00:00Z')`,[productId]);
+  await pool.query(`INSERT INTO lovetree_community_blocks(product_id,blocker_subject_id,blocked_subject_id) VALUES ($1,'f2','owner-a'),($1,'viewer','f5')`,[productId]);
+  await pool.query(`INSERT INTO lovetree_community_member_sanctions(product_id,subject_id,kind,created_by) VALUES ($1,'f3','suspend','test-runner')`,[productId]);
+  await pool.query(`INSERT INTO lovetree_account_delete_pending(product_id,subject_id,subject_hash) VALUES ($1,'f4',$2)`,[productId,'a'.repeat(64)]);
+  assert.deepEqual((await repo.followers({productId,followeeSubjectId:'owner-a'})).map(row=>[row.subjectId,row.handle]),[['f1','fan_one'],['f5','fan_five']]);
+  assert.deepEqual((await repo.followers({productId,followeeSubjectId:'owner-a',viewerSubjectId:'viewer'})).map(row=>row.handle),['fan_one'],'보는 사람이 차단한 팔로워도 빠진다');
+  // 봇(ai_customer)은 공개 트리가 없어도 팔로우 저장이 된다.
+  await pool.query(`INSERT INTO lovetree_account_handles(product_id,subject_id,handle,source) VALUES ($1,'bot-friend','friend_bot','chosen')`,[productId]);
+  await pool.query(`INSERT INTO lovetree_product_roles(product_id,subject_id,role) VALUES ($1,'bot-friend','ai_customer')`,[productId]);
+  assert.deepEqual(await repo.follow({productId,followerSubjectId:'viewer',followeeSubjectId:'bot-friend',bot:true}),{createdAt:(await pool.query(`SELECT created_at FROM lovetree_community_follows WHERE product_id=$1 AND follower_subject_id='viewer' AND followee_subject_id='bot-friend'`,[productId])).rows[0].created_at.toISOString()});
+  // 팔로워 목록은 '따르는 사람'의 공개 아이디다(봇의 팔로워는 봇을 따르는 사람). 공개 아이디가 없으면 목록에서 빠진다 — 메모리 저장소와 같은 규칙.
+  assert.deepEqual((await repo.followers({productId,followeeSubjectId:'bot-friend'})).map(row=>row.handle),[],'공개 아이디가 없는 팔로워는 빠진다');
+  await pool.query(`INSERT INTO lovetree_account_handles(product_id,subject_id,handle,source) VALUES ($1,'viewer','viewer_fan','chosen')`,[productId]);
+  assert.deepEqual((await repo.followers({productId,followeeSubjectId:'bot-friend'})).map(row=>row.handle),['viewer_fan'],'봇을 따르는 사람의 공개 아이디가 보인다');
  }finally{
   await pool.end();
  }

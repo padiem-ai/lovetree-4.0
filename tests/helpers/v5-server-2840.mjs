@@ -21,6 +21,8 @@ import { createRateLimiter } from '../../server/rate-limit.js';
 import { handlerForPath } from '../../server/route-handler.mjs';
 import { createMemoryV5PlaysRepo } from '../../server/testing/memory-v5-play-repo.js';
 import { createV5PlayService, createV5PlayHandler } from '../../server/v5-play-service.js';
+import { createMemoryV5PeopleRepo } from '../../server/testing/memory-v5-people-repo.js';
+import { createV5PeopleService, createV5PeopleHandler } from '../../server/v5-people-service.js';
 import { createMemoryV5TreeExtrasRepo } from '../../server/testing/memory-v5-tree-extras-repo.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from '../../server/v5-tree-extras-service.js';
 import { createMemoryV5PlayCountsRepo } from '../../server/testing/memory-v5-play-counts-repo.js';
@@ -33,7 +35,7 @@ import { createV5ShareStateService, createV5ShareStateHandler } from '../../serv
 
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
-const V5_PAGES = /^\/v5\/(door|space|tree|new|result|room|mix|moments)\/?$/;
+const V5_PAGES = /^\/v5\/(door|space|tree|new|result|room|mix|moments|trees|lovees)\/?$|^\/v5\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
 // 시험 서버 주소는 Chromium 이 막는 포트(6000·6665~6669·10080 등)를 피해 연다 — Windows 동적 포트가 그 사이에 걸리면 ERR_UNSAFE_PORT 가 난다.
 const SAFE_PORT_MIN = 41000;
 const SAFE_PORT_MAX = 49999;
@@ -118,6 +120,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const newsService = createMyNewsService({ communityRepo, workspaceRepo: repo, productId: PRODUCT, shareRepo, handleRepo });
   const shareHandler = createShareHandler({ authenticate, service: shareService, workspace: service, productId: PRODUCT, visitProxyTrusted: () => true, proxyProofTrusted: () => true });
   const communityHandler = createMyNewsHandler({ authenticate, service: newsService, productId: PRODUCT, fallback: createMomentCommunityHandler({ authenticate, service: momentService, productId: PRODUCT, fallback: createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT, rateLimiter }) }) });
+  // #3000 묶음 D: 5 사람 모으기·빠졌다·러비 목록(메모리 저장소). Origin 검사는 이 시험 서버 주소만 허용한다.
+  const peopleRepo = createMemoryV5PeopleRepo();
+  const peopleService = createV5PeopleService({ repo: peopleRepo, followRepo, communityRepo, handleRepo, admin, productId: PRODUCT });
+  const peopleHandler = createV5PeopleHandler({ authenticate, service: peopleService, productId: PRODUCT, rateLimiter, allowedOrigins: (origin) => /^http:\/\/127\.0\.0\.1:\d+$/.test(String(origin || '')) });
   const playHandler = createV5PlayHandler({ authenticate, service: playService, productId: PRODUCT, rateLimiter });
   const calls = [];
   const send = (res, status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }); res.end(body === undefined ? '' : JSON.stringify(body)); };
@@ -159,7 +165,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       const file = V5_PAGES.test(path) || path === '/v5/' ? '/v5/index.html' : path.endsWith('/') ? path + 'index.html' : path;
@@ -188,7 +194,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     communityRepo.seedShares(seeded);
     return { shareId: id, treeId, subjectId };
   };
-  return { origin, calls, rateLimiter, repo, playRepo, playService, extrasRepo, extrasService: v5TreeExtrasService,
+  return { origin, calls, rateLimiter, repo, playRepo, playService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
     playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }

@@ -19,7 +19,7 @@ const VIDEOS = ['p001111111a', 'p002222222b', 'p003333333c'];
 const SHARES = VIDEOS.map((_, i) => 'pshare' + String(i).padStart(18, '0'));
 
 // #2504: total(최근 6개 밖의 순간까지 센 수)가 6보다 크면 '순간 모두 보기' 표식과 이어 받을 쪽(_more)을 함께 준다 — 12개씩.
-function personBody(handle, count, { total = 0 } = {}) {
+function personBody(handle, count, { total = 0, followers = null } = {}) {
   const trees = Array.from({ length: count }, (_, i) => ({
     shareId: 'tree' + String(i).padStart(20, '0'), title: '공개 트리 ' + (i + 1), subject: '좋아하는 대상',
     momentCount: 3 + i, view: ['book', 'board', 'network'][i % 3], lastMomentDate: '2026-11-0' + (1 + (i % 9)),
@@ -29,7 +29,9 @@ function personBody(handle, count, { total = 0 } = {}) {
     shareId: trees[i % count].shareId, momentId: 'm-public-' + (i + 1), title: '최근 순간 ' + (i + 1), treeTitle: trees[i % count].title, date: '2025-0' + (i + 1) + '-01',
     thumbnail: i === 2 ? '' : `https://i.ytimg.com/vi/${VIDEOS[i % 3]}/${i % 2 ? 'oardefault' : 'mqdefault'}.jpg`, vertical: i % 2 === 1
   }));
-  const body = { person: { handle, treeCount: count, lastMomentDate: '2026-11-30', momentCount: total || moments.length }, trees, moments };
+  const person = { handle, treeCount: count, lastMomentDate: '2026-11-30', momentCount: total || moments.length };
+  if (Array.isArray(followers)) { person.followerCount = followers.length; person.followers = followers; }
+  const body = { person, trees, moments };
   if (total > moments.length) {
     const rest = Array.from({ length: total - moments.length }, (_, i) => ({
       shareId: trees[i % count].shareId, momentId: 'm-more-' + (i + 1), title: '더 본 순간 ' + (i + 1), treeTitle: trees[i % count].title, date: '2025-0' + (1 + (i % 9)) + '-02',
@@ -50,7 +52,7 @@ function ownerVisitBody(handle) {
     { shareId: secondShare, title: second.title, openView: 'book', momentCount: second.moments.length, owner: { handle }, cover: { thumbnailUrl: '', type: '', vertical: false } }
   ];
   return { handle, body: {
-    visit: { shareId, view: 'shelf', ownerHandle: handle, entryMomentId: tree.moments[0].id,
+    visit: { shareId, view: 'shelf', ownerHandle: handle, owner: { handle, followerCount: 3 }, entryMomentId: tree.moments[0].id,
       prefs: { theme: 'garden', dateStyle: 'dot', titleDisplay: 'both', bookDisplay: 'auto', shelfView: 'shelf', treeChipOrder: [] } },
     tree, shelf
   }, second: {
@@ -144,7 +146,7 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
   if (skip) assert.fail(skip);
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
-  const people = { tree_keeper: personBody('tree_keeper', 8, { total: 20 }), more_fail: { ...personBody('more_fail', 3, { total: 9 }), _more: {} } };
+  const people = { tree_keeper: personBody('tree_keeper', 8, { total: 20, followers: ['alpha_fan', 'beta_fan'] }), more_fail: { ...personBody('more_fail', 3, { total: 9 }), _more: {} } };
   let browser;
   try {
     browser = await chromium.launch({ headless: true, args: ['--lt-person-1443'] });
@@ -157,7 +159,10 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
         const dialog = page.locator('#person-page');
         await dialog.locator('#person-title').getByText('@tree_keeper', { exact: true }).waitFor({ timeout: 20000 });
         await dialog.locator('.person-follow:not([hidden])').waitFor({ timeout: 15000 });
-        assert.match(await dialog.locator('.person-summary').innerText(), /^공개 트리 8개 · 순간 20개 · 마지막 순간 (?:2026년 )?11월 30일$/);
+        assert.match(await dialog.locator('.person-summary').innerText(), /^공개 트리 8개 · 팔로워 2명 · 순간 20개 · 마지막 순간 (?:2026년 )?11월 30일$/);
+        // #3001: 팔로워 목록은 공개 아이디만 사람 페이지 링크로 보인다.
+        assert.equal(await dialog.locator('#person-followers-title .person-section-count').innerText(), '2');
+        assert.deepEqual(await dialog.locator('.person-follower-link').evaluateAll(nodes => nodes.map(node => [node.textContent, node.getAttribute('href')])), [['@alpha_fan', '#u/alpha_fan'], ['@beta_fan', '#u/beta_fan']]);
         assert.equal(await dialog.locator('.person-intro').innerText(), '좋아하는 대상의 무대를 모읍니다.', '#2504 소개 한 줄은 트리의 좋아하는 대상을 모은 문장');
         // #2824 D: 주인이 대표를 고르지 않았으면 서버 목록 첫 트리(최근 활동)가 대표 카드로 올라가고, 나머지 7그루가 '다른 공개 트리'다.
         assert.equal(await dialog.locator('.person-rep-card').getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book');
@@ -221,7 +226,7 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
         await page.evaluate(() => { location.hash = '#u/missing_fan'; });
         await dialog.locator('#person-title').getByText('없는 페이지예요', { exact: true }).waitFor({ timeout: 10000 });
         assert.equal(await dialog.getByRole('link', { name: '둘러보기로 가기' }).getAttribute('href'), '#explore');
-        assert.equal(await dialog.locator('.person-follow,.person-tree-link').count(), 0, '없는 페이지에는 이전 사람의 내용이 남지 않는다');
+        assert.equal(await dialog.locator('.person-follow,.person-tree-link,.person-followers').count(), 0, '없는 페이지에는 이전 사람의 내용이 남지 않는다');
         const missing = await pageMetrics(page);
         assert.deepEqual([missing.docOverflow, missing.dialogOverflow, missing.small, missing.badText], [0, 0, [], false]);
         const before = calls.length;
@@ -534,6 +539,7 @@ test('#1443 2단계 방문: #u/<아이디>/shelf 띠·주소·주인 테마, 저
       assert.equal(await band.getAttribute('role'), 'region');
       assert.equal(await band.getAttribute('aria-label'), '방문하기 상태');
       assert.match(await band.innerText(), /@owner_fan/);
+      assert.match(await band.innerText(), /팔로워 3명/, '공개 트리 방문 화면에도 팔로워 수가 보인다');
       assert.equal(await page.evaluate(() => window.LT41_VISIT_READ_ONLY), true, '읽기 전용 신호 하나가 켜진다');
       assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-lt-theme')), 'garden', '주인이 고른 테마로 보인다');
       assert.equal(await page.evaluate(() => localStorage.getItem('lt41.visit.probe')), null, '방문 중에는 기기 저장을 읽지 않는다');

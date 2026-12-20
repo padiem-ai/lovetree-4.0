@@ -9,6 +9,8 @@ export function handlerForPath(path) {
  if (p.startsWith('/api/media')) return 'media';
  // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록 — 5 전용 표(lovetree_v5_plays). 4.1 경로를 받지 않는다.
  if (p === '/api/v5/plays') return 'v5Play';
+ // #3000 묶음 D: 러브트리 5 사람 모으기·빠졌다·러비 목록 — 5 전용 표·집계(4.1 경로를 받지 않는다).
+ if (p === '/api/v5/lovees' || p === '/api/v5/people' || p === '/api/v5/collects' || p === '/api/v5/falls') return 'v5People';
  if (p.startsWith('/api/shares') || p.startsWith('/api/public/shares/') || p.startsWith('/api/public/visits/') || p.startsWith('/api/visits/') || p.startsWith('/api/trees/')) return 'share';
  // 공개 읽기는 로그인 없이도 커뮤니티 핸들러로 — tag-moments(#627)와 moments(#1025)와 같은 길.
  if (p.startsWith('/api/community/') || p === '/api/public/tag-moments' || p === '/api/public/moments' || p.startsWith('/api/public/people/') || p.startsWith('/api/public/youtube-thumb/')) return 'community';

@@ -57,6 +57,13 @@ const account=(()=>{
    plays:q=>call('plays',q),
    // 둘러보기: {trees, shelf(대문 트리의 수), follows}. 트리는 주인이 공개한 것만 나온다.
    browse:()=>call('browse'),
+   // #3000 묶음 D: 러비 목록 · 사람 화면 · 사람 모으기 · 빠졌다(5 전용 경로, 공개 읽기는 로그인 없이도)
+   lovees:()=>call('lovees'),
+   person:person=>call('person',{person}),
+   collect:(person,on)=>call('collect',{person,on}),
+   collects:()=>call('collects'),
+   crush:person=>call('crush',{person}),
+   crushes:()=>call('crushes'),
    open:(treeKey,on)=>call('open',{treeKey,on}),
    follows:()=>call('follows'),
    follow:(who,on)=>call('follow',{who,on}),

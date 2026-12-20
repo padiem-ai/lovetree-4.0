@@ -78,7 +78,10 @@ const NEWS_FILTER_BASE = `
        ))
    )
    AND NOT EXISTS (SELECT 1 FROM lovetree_product_roles tr
-                    WHERE tr.product_id = $1 AND tr.subject_id = n.actor AND tr.role = '${ROLE_TESTER}')`;
+                    WHERE tr.product_id = $1 AND tr.subject_id = n.actor AND tr.role = '${ROLE_TESTER}')
+   -- #3001: 봇(ai_customer)에게는 팔로우 알림을 보내지 않는다.
+   AND NOT (n.kind = 'follow' AND EXISTS (SELECT 1 FROM lovetree_product_roles fr
+                    WHERE fr.product_id = $1 AND fr.subject_id = n.followee_id AND fr.role = '${ROLE_AI_CUSTOMER}'))`;
 // hideAi(#2246·#2249)면 주인이 막은 종류의 ai_customer 소식 줄을 뺀다(서비스가 설정을 보고 정한다).
 // 종류는 서버 상수라 SQL에 그대로 적는다: 공감=heart, 담기=favorite, 댓글=comment·reply.
 // #2840: 팔로우는 반응·담기·댓글 어느 하나가 아니라 '안 받음'(셋 다 숨김)일 때만 숨긴다.

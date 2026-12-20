@@ -1,37 +1,37 @@
 // 대문: 여섯 친구, 내 순간 담기, 누군가의 트리, 놀이 상자, 여덟 가지 모습.
 // 링크 칸과 [내 순간 담기] 는 사이트에 하나뿐인 담기 창을, 트리는 트리 페이지를, 놀이는 놀이판을 연다.
-import {buddies} from './data.js';
+import {buddies,buddyName} from './data.js';
 import {icon,esc,photo,lemon} from './views/kit.js';
 import {views,NAMES,sheet,look,motion} from './shapes.js';
-import {catalog,land,stamp,origin,Arcade} from './arcade.js';
+import {catalog,land,stamp,origin,Arcade,titleOf,descOf} from './arcade.js';
 const host=document.getElementById('door'),root=host.attachShadow({mode:'open'});
 root.adoptedStyleSheets=[look,land,motion,await sheet('/v5/limone/door.css')];
 root.innerHTML=`<div class="land">
 <header id="mast"><a href="/v5/" class="logo"><img src="/v5/limone/assets/mark.svg" width="32" height="32" alt="">LoveTree</a>
- <nav><button data-go="trees">둘러보기</button><button data-go="friends">만들기</button>
- <a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a><button class="circle" id="mode"></button><button class="circle" id="bell" aria-label="알림" hidden></button><button class="pill small" id="account"></button></nav></header>
-<aside id="progress" aria-label="장면 이동"></aside>
+ <nav><button data-go="trees">${T('explore')}</button><button data-go="friends">${T('make')}</button>
+ <button class="circle" data-lang-go data-tl="language" aria-haspopup="true"></button><a class="to41" data-to41 href="/v41/" aria-label="${esc(T('to41goLabel'))}">${esc(T('to41go'))}</a><button class="circle" id="mode"></button><button class="circle" id="bell" aria-label="${esc(T('alerts'))}" hidden></button><button class="pill small" id="account"></button></nav></header>
+<aside id="progress" aria-label="${esc(T('goToScene'))}"></aside>
 <main>
  <section id="hello" class="dark"><div class="sky"></div>
-  <div class="intro"><div id="family"></div><h1>좋아하는 순간부터<span>.</span></h1>
-   <form id="first"><input type="text" inputmode="url" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크 붙여넣기" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="pill primary">담기</button></form>
+  <div class="intro"><div id="family"></div><h1>${esc(T('startWithAMomentYou'))}<span>.</span></h1>
+   <form id="first"><input type="text" inputmode="url" placeholder="${esc(T('pasteAYoutubeLink'))}" aria-label="${esc(T('pasteAYoutubeLink'))}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="pill primary">${esc(T('save'))}</button></form>
    <button class="chip" id="draftBack" hidden></button></div>
   <button class="circle" id="motion"></button>
-  <button class="down" data-go="trees" aria-label="트리 보러 가기">${icon('down')}</button></section>
+  <button class="down" data-go="trees" aria-label="${esc(T('seeTheTrees'))}">${icon('down')}</button></section>
  <section id="trees" class="paper"><div class="poster"><h2 lang="en">EVERY<br>MOMENT<br>MOVES<span>.</span></h2><span class="sticker" aria-hidden="true">${lemon(1)}</span></div>
-  <div class="shelf"><div class="shelfTop"><span class="look2"><button aria-pressed="true">트리</button><button id="toMoments">순간</button></span><h3>누군가의 트리</h3><div class="arrows"><button class="circle" aria-label="앞 트리" data-slide="-1">${icon('left')}</button><button class="circle" aria-label="뒤 트리" data-slide="1">${icon('right')}</button></div></div><div id="piles"></div></div></section>
+  <div class="shelf"><div class="shelfTop"><span class="look2"><button aria-pressed="true">${esc(T('trees'))}</button><button id="toMoments">${esc(T('moments'))}</button></span><h3>${esc(T('someonesTree'))}</h3><div class="arrows"><button class="circle" aria-label="${esc(T('previousTree'))}" data-slide="-1">${icon('left')}</button><button class="circle" aria-label="${esc(T('nextTree'))}" data-slide="1">${icon('right')}</button></div></div><div id="piles"></div></div></section>
  <section id="moment" class="dark"><div class="stage"><div id="feature">
-   <h2>마음이 움직인 순간을 담고,<br>그 순간들이 이어져 <em>나만의 이야기</em>가 됩니다<span>.</span></h2>
-   <div class="spread"><h3 id="reelName"></h3><div class="arrows"><button class="circle" id="prior" aria-label="앞 트리">${icon('left')}</button><button class="circle" id="after" aria-label="다음 트리">${icon('right')}</button></div></div>
+   <h2>${esc(T('saveTheMomentsThatMoved'))}<br>${esc(T('andTheyConnectInto'))} <em>${esc(T('aStoryOfYourOwn'))}</em>${['ko','ja'].includes(Lang.now)?esc(T('sign')):''}<span>.</span></h2>
+   <div class="spread"><h3 id="reelName"></h3><div class="arrows"><button class="circle" id="prior" aria-label="${esc(T('previousTree'))}">${icon('left')}</button><button class="circle" id="after" aria-label="${esc(T('nextTree2'))}">${icon('right')}</button></div></div>
    <div class="screen"></div><div class="spread" id="reelRow"></div><p id="reelLine"></p>
-   <div class="tools"><button class="pill" data-go="friends">나도 만들어 볼래요 ${icon('down')}</button><button class="pill primary" id="openTree">${icon('plant')} 트리 열기</button></div>
+   <div class="tools"><button class="pill" data-go="friends">${esc(T('iWantToMakeOne'))} ${icon('down')}</button><button class="pill primary" id="openTree">${icon('plant')} ${esc(T('openTree'))}</button></div>
   </div><div id="growing"></div></div></section>
- <section id="friends" class="paper"><div class="choose"><h2>어떤 트리를<br class="narrow"> 만들어 볼까요<span>?</span></h2></div>
-  <button id="bigAdd" data-add-moment><div>${buddies.map((_,i)=>lemon(i)).join('')}</div><b>내 순간 담기 ${icon('plus')}</b></button><div id="filters"></div><div id="choices"></div>
-  <button id="seeStyles" class="pill" data-go="styles">트리 모양 둘러보기 ${icon('down')}</button></section>
- <section id="styles" class="dark"><div class="choose"><h2>한 그루, 여덟 가지 모습<span>.</span></h2></div><div id="samples"></div>
-  <button class="pill primary" data-add-moment>${icon('plus')} 내 트리 만들기</button>
-  <footer><span>LoveTree <small>by Limone</small></span><button data-go="hello">맨 위로 ${icon('up')}</button></footer></section>
+ <section id="friends" class="paper"><div class="choose"><h2>${esc(T('doorPickTree'))}<span>?</span></h2></div>
+  <button id="bigAdd" data-add-moment><div>${buddies.map((_,i)=>lemon(i)).join('')}</div><b>${esc(T('saveMyMoment'))} ${icon('plus')}</b></button><div id="filters"></div><div id="choices"></div>
+  <button id="seeStyles" class="pill" data-go="styles">${esc(T('browseShapes'))} ${icon('down')}</button></section>
+ <section id="styles" class="dark"><div class="choose"><h2>${esc(T('oneTreeEightLooks2'))}<span>.</span></h2></div><div id="samples"></div>
+  <button class="pill primary" data-add-moment>${icon('plus')} ${esc(T('makeMyTreePlain'))}</button>
+  <footer><span>LoveTree <small>by Limone</small></span><button data-go="hello">${esc(T('backToTop'))} ${icon('up')}</button></footer></section>
 </main></div>`;
 const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
 const world=root.firstElementChild,sections=$$('section'),trees=SITE.trees;
@@ -39,7 +39,7 @@ const tree=(t,skin)=>({...asTree(t),skin,characterId:LEMONS.indexOf(t.characterI
 
 // ---------- 화면 옮기기 · 밝기 ----------
 const go=id=>$('#'+id).scrollIntoView({behavior:reduced()?'instant':'smooth',block:'start'});
-$('#progress').innerHTML=sections.map(({id},i)=>'<button data-go="'+id+'" aria-label="'+['첫 화면','누군가의 트리','오늘의 트리','놀이','트리 모양'][i]+'"></button>').join('');
+$('#progress').innerHTML=sections.map(({id},i)=>'<button data-go="'+id+'" aria-label="'+[T('start'),T('someonesTree'),T('todaysTree'),T('plays'),T('treeLooks')][i]+'"></button>').join('');
 const pref=()=>({light:'light',dark:'night'})[readLocal('theme')]||'';
 // 고르지 않았으면 장마다 어둡고 밝은 그대로 둔다.
 const lightAt=y=>pref()?pref()==='light':sections.some(s=>{const r=s.getBoundingClientRect();return s.classList.contains('paper')&&r.top<=y&&r.bottom>y});
@@ -47,7 +47,7 @@ function sync(){
  if(host.hidden)return;
  let at=0;sections.forEach((s,i)=>{if(s.getBoundingClientRect().top<innerHeight*.46)at=i});
  $$('#progress button').forEach((e,i)=>e.setAttribute('aria-current',at===i));
- const day=lightAt(35),label=day?'어둡게':'밝게';
+ const day=lightAt(35),label=day?T('dark'):T('light');
  $('#mast').classList.toggle('light',day);$('#progress').classList.toggle('light',lightAt(innerHeight/2));
  if($('#mode').ariaLabel!==label){$('#mode').ariaLabel=label;$('#mode').innerHTML=icon(day?'moon':'sun')}
 }
@@ -57,9 +57,9 @@ host.addEventListener('scroll',sync,{passive:true});addEventListener('resize',sy
 
 // ---------- 첫 화면 ----------
 let still=reduced();
-function pause(v){still=v;world.classList.toggle('paused',v);world.classList.toggle('play',!v);$('#motion').innerHTML=icon(v?'play':'pause');$('#motion').ariaLabel=v?'움직이기':'멈추기'}
+function pause(v){still=v;world.classList.toggle('paused',v);world.classList.toggle('play',!v);$('#motion').innerHTML=icon(v?'play':'pause');$('#motion').ariaLabel=v?T('move'):T('pause')}
 $('#motion').onclick=()=>pause(!still);pause(still);
-$('#family').innerHTML=buddies.map(([name,color],i)=>'<button class="buddy" aria-label="'+name+'" data-guide="'+i+'" style="--d:-'+i*.28+'s;--c:'+color+'">'+lemon(i)+'</button>').join('');
+$('#family').innerHTML=buddies.map(([name,color],i)=>'<button class="buddy" aria-label="'+esc(buddyName(i))+'" data-guide="'+i+'" style="--d:-'+i*.28+'s;--c:'+color+'">'+lemon(i)+'</button>').join('');
 $$('[data-guide]').forEach(b=>b.onclick=()=>{
  // 누르면 이름을 말하며 폴짝 뛰고, 그다음에 놀이 상자가 열린다.
  if(b.classList.contains('hi'))return;b.classList.add('hi');
@@ -117,7 +117,7 @@ $('.logo').onclick=e=>{e.preventDefault();go('hello')};
 
 // ---------- 누군가의 트리 ----------
 const stack=t=>{const n=t.moments.length;return '<span class="stack">'+[2,1,0].map(i=>photo(t.moments[i%n],true)).join('')+'</span>'};
-$('#piles').innerHTML=trees.map((t,i)=>'<button data-tree="'+i+'" class="pile">'+stack(t)+'<b>'+esc(t.name)+'</b><small>'+esc(LT.list(t.who,'순간 '+t.moments.length))+'</small></button>').join('');
+$('#piles').innerHTML=trees.map((t,i)=>'<button data-tree="'+i+'" class="pile">'+stack(t)+'<b>'+esc(t.name)+'</b><small>'+esc(LT.list(t.who,T('treeCount',t.moments.length)))+'</small></button>').join('');
 $('#toMoments').onclick=()=>LT.go('/moments');
 $$('[data-tree]').forEach(b=>b.onclick=()=>openTree(+b.dataset.tree));
 $$('[data-slide]').forEach(b=>b.onclick=()=>$('#piles').scrollBy({left:+b.dataset.slide*$('#piles').clientWidth*.79,behavior:'smooth'}));
@@ -129,8 +129,8 @@ function reel(i,n=0,play=true){
  cur=(i+trees.length)%trees.length;at=n;
  const t=trees[cur],m=t.moments[at];
  $('#reelName').textContent=t.name;$('#reelLine').textContent=LT.line(m);
- $('#reelRow').innerHTML='<span>'+stamp(m.start)+' – '+stamp(m.end)+'</span><button class="chip" id="sound">'+(sound?'소리 끄기':'소리 켜기')+'</button>'+origin(m);
- $('#sound').onclick=()=>{sound=!sound;film?.sound(sound);$('#sound').textContent=sound?'소리 끄기':'소리 켜기'};
+ $('#reelRow').innerHTML='<span>'+stamp(m.start)+' – '+stamp(m.end)+'</span><button class="chip" id="sound">'+(sound?T('mute'):T('soundOn'))+'</button>'+origin(m);
+ $('#sound').onclick=()=>{sound=!sound;film?.sound(sound);$('#sound').textContent=sound?T('mute'):T('soundOn')};
  const grow=$('#growing'),same=grow.dataset.t===String(cur);
  views.love(grow,Object.assign(grow.tree&&same?grow.tree:grow.tree={},tree(t,'love')),{selected:at,onPick:k=>reel(cur,k),hold(){}});
  grow.classList.toggle('calm',same);grow.dataset.t=cur;
@@ -150,12 +150,12 @@ new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.97;if(seen)wake();el
 document.addEventListener('visibilitychange',()=>document.hidden?rest():wake());
 
 // ---------- 놀이 ----------
-const kinds=['전체','함께','도전','이야기','쇼츠'];
+const kinds=[['전체',T('all')],['함께',T('catWith')],['도전',T('catDare')],['이야기',T('catStory')],['쇼츠',T('shorts')]];
 const kind=k=>['suga','v','jimin','six'].includes(k)?'쇼츠':['talk','duo','duel','counter','relay','meet','yeotalk'].includes(k)?'함께':['then','jk','san','back','binge','yeo','deny','gather'].includes(k)?'이야기':'도전';
 function filter(id='전체'){
- $('#filters').innerHTML=kinds.map(k=>'<button class="chip" aria-pressed="'+(id===k)+'">'+k+'</button>').join('');
- $$('#filters button').forEach(b=>b.onclick=()=>filter(b.textContent));
- $('#choices').innerHTML=[...catalog.values()].filter(g=>id==='전체'||kind(g.id)===id).map(g=>'<button class="choice" style="--c:'+g.color+'" data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+esc(g.title)+'</b><small>'+esc(g.desc)+'</small></button>').join('');
+ $('#filters').innerHTML=kinds.map(([k,label])=>'<button class="chip" data-kind="'+k+'" aria-pressed="'+(id===k)+'">'+label+'</button>').join('');
+ $$('#filters button').forEach(b=>b.onclick=()=>filter(b.dataset.kind));
+ $('#choices').innerHTML=[...catalog.values()].filter(g=>id==='전체'||kind(g.id)===id).map(g=>'<button class="choice" style="--c:'+g.color+'" data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+esc(titleOf(g))+'</b><small>'+esc(descOf(g))+'</small></button>').join('');
  $$('#choices button').forEach(b=>b.onclick=()=>Arcade.open(b.dataset.game))
 }
 root.querySelector('[data-to41]').onclick=e=>{e.preventDefault();location.assign(LT.to41())};
@@ -172,12 +172,14 @@ const samples=new IntersectionObserver(list=>list.forEach(e=>{
 $$('[data-style]').forEach((b,i)=>{samples.observe(b);b.onclick=()=>LT.go('/tree?g=s'+(i+1)%trees.length,{at:0,play:true,wear:b.dataset.style})});
 
 filter();requestAnimationFrame(drift);
+// #3000: 대문(그림자 안)의 언어 단추와 4.1 링크 주소를 이어 준다.
+Lang.wire();Lang.carry41();
 globalThis.Door={go,rest,wake,
  drop(){awake=false;film?.drop();film=null;bad=0},
  // 알림 종의 숫자: news.js 가 부른다.
  news(n){const b=$('#bell');b.hidden=!Store.nick;b.lastChild.hidden=!n;b.lastChild.textContent=n>99?'99+':n},
  show(id,tab){if(tab)filter(tab);requestAnimationFrame(()=>$('#'+id).scrollIntoView({block:'start'}))},
  draw(){
-   const t=Store.draft();$('#draftBack').hidden=!t;if(t)$('#draftBack').textContent='담은 순간 '+t.moments.length+' ›';
-   $('#account').textContent=Store.nick?'나의 공간':'로그인';cards.forEach(place);dress();if(!$('#growing').firstChild)reel(0,0,false);wake()
+   const t=Store.draft();$('#draftBack').hidden=!t;if(t)$('#draftBack').textContent=T('savedMoments')+' '+t.moments.length+' ›';
+   $('#account').textContent=Store.nick?T('menuSpace'):T('logIn');cards.forEach(place);dress();if(!$('#growing').firstChild)reel(0,0,false);wake()
  }};

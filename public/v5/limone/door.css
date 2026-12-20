@@ -135,3 +135,6 @@ main{display:block}
 }/* 러브트리 5: 4.1로 돌아가는 작은 링크 */
 #mast .to41{position:relative;display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:99px;border:1px solid currentColor;font-size:14px;font-weight:680;color:inherit;white-space:nowrap;text-decoration:none}#mast .to41::after{content:"";position:absolute;left:0;right:0;top:-4px;bottom:-4px}#mast .to41:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
 @media(max-width:600px){#mast .to41{font-size:12px;padding:0 10px;height:32px}#mast .to41::after{top:-6px;bottom:-6px}}
+
+/* #3000: 대문 머리줄의 언어 고르기 단추 */
+#mast #langGo,#mast [data-lang-go]{font-size:12px;font-weight:760;letter-spacing:-.02em}
