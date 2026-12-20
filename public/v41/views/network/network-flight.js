@@ -3,7 +3,7 @@
 const LT56_FLIGHT_TIMING = Object.freeze({ moveMs: 820, dwellMs: 5000 });
 
 // 지도 그림과 같은 좌표로 순간 사이를 이동한다. 장면이 정지하면 그리기 고리도 쉰다.
-function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, prepare, scheduleDraw, autoTitleOf, openViewer, dateText, groupsOf = () => null }) {
+function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, prepare, scheduleDraw, autoTitleOf, openViewer, dateText, groupsOf = () => null, styleOf = () => 'map' }) {
   const { dwellMs, moveMs } = LT56_FLIGHT_TIMING;
   const tr = (key, vars, fallback) => { const text = globalThis.LT41_I18N?.t?.(key, vars); return text && text !== key ? text : fallback; };
   const zoom = 2.4;
@@ -21,6 +21,21 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
   const lerp = (from, to, t) => from + (to - from) * t;
   let timer = 0;
   let opener = launch;
+  // #3016: 새 스타일 '시간 줄' — 가로 시간 줄 위에 카드가 위아래로 번갈아 놓이고, 지금 카드로 미끄러지며 확대된다.
+  //   순서와 글(연도·한 줄 설명)은 LT56Timeline(계산 한 벌)에 맡긴다. 지도 카메라(state.tx·ty·scale)는 건드리지 않는다.
+  const TL = globalThis.LT56Timeline;
+  const tl = $('mapTimeline'),
+    tlLine = $('mapTlLine'),
+    tlStage = $('mapTlStage'),
+    tlNowYear = $('mapTlYear'),
+    tlNowTitle = $('mapTlTitle'),
+    tlWholeBtn = $('mapTlWhole'),
+    tlOpen = $('mapTlOpen'),
+    tlPrevious = $('mapTlPrevious'),
+    tlNext = $('mapTlNext'),
+    tlPause = $('mapTlPause'),
+    tlEnd = $('mapTlEnd');
+  let tlSwipe = null;
 
   // 보기마다 순서가 다르다(#2240 2단계 5).
   // 이어진 길: 첫 순간(뿌리)에서 시작해 이어짐 순서(#2513)로 간다. 갈림길에서는 한 가지의 끝까지 본 뒤 다음 가지로 넘어간다.
@@ -110,6 +125,152 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     image.src = candidates[i];
   }
 
+  // ---------- #3016 시간 줄 ----------
+  function timelineCard(node, index) {
+    // 노드(지도 점)에는 그리는 데 필요한 칸만 있어, 날짜·한 줄 설명·비공개 표식은 원래 순간(LTDEMO.moments)에서 읽는다.
+    const orig = (LTDEMO.moments || []).find(m => m.id === node.id) || node;
+    const { clean, raw } = autoTitleOf(node);
+    const li = document.createElement('li');
+    li.className = 'map-tl-item ' + (index % 2 ? 'down' : 'up');
+    li.dataset.id = node.id;
+    const card = document.createElement('div');
+    card.className = 'map-tl-card';
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'map-tl-pick';
+    pick.dataset.id = node.id;
+    const figure = document.createElement('span');
+    figure.className = 'map-tl-thumb';
+    const api = globalThis.LTThumbFallback;
+    const candidates = api?.thumbnailCandidates(raw || node) || [];
+    if (candidates.length) {
+      const image = document.createElement('img');
+      image.alt = '';
+      image.decoding = 'async';
+      image.referrerPolicy = 'no-referrer';
+      let i = 0;
+      const advance = error => {
+        const result = api.nextThumbnailStep(candidates, i, { error, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight });
+        if (result.status === 'retry') { i = result.index; image.src = result.src; }
+        else if (result.status === 'ok' && image.parentNode === figure) figure.classList.add('has');
+      };
+      image.onload = () => advance(false);
+      image.onerror = () => advance(true);
+      figure.append(image);
+      image.src = candidates[i];
+    }
+    const year = document.createElement('b');
+    year.className = 'map-tl-year';
+    const yearText = TL ? TL.yearOf(orig) : '';
+    year.textContent = yearText;
+    year.hidden = !yearText;
+    const date = document.createElement('time');
+    date.className = 'map-tl-date';
+    const dateLabel = orig.date ? dateText(orig.date) : '';
+    date.textContent = dateLabel;
+    date.hidden = !dateLabel;
+    if (orig.date) date.setAttribute('datetime', orig.date);
+    const title = document.createElement('span');
+    title.className = 'map-tl-name';
+    title.textContent = clean;
+    const noteText = TL ? TL.noteOf(orig) : '';
+    const note = document.createElement('span');
+    note.className = 'map-tl-note';
+    note.textContent = noteText;
+    note.hidden = !noteText;
+    const play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'map-tl-play';
+    play.dataset.id = node.id;
+    play.textContent = '▶';
+    play.setAttribute('aria-label', tr('map.flyOpen', {}, '이 순간 보기') + ' — ' + clean);
+    play.hidden = true;
+    pick.append(figure, year, date, title, note);
+    card.append(pick, play);
+    li.append(card);
+    return li;
+  }
+
+  function timelineBuild(flight) {
+    tlLine.replaceChildren();
+    for (const [i, id] of flight.order.entries()) {
+      const node = byId[id];
+      if (node) tlLine.append(timelineCard(node, i));
+    }
+  }
+
+  // 지금 카드로 줄을 옮긴다(미끄러지는 움직임은 CSS 전환이 맡는다 — 움직임 줄이기면 전환 없음).
+  // 줄 전체 보기면 줄 전체가 판 안에 들어오게 줄여서 보여 준다.
+  function timelineLayout(flight, instant = false) {
+    if (!flight) return;
+    const items = [...tlLine.children];
+    const item = items[Math.max(0, flight.index)];
+    if (!item) return;
+    const stageW = tlStage.clientWidth || 1;
+    if (instant) tlLine.style.transition = 'none';
+    if (flight.whole) {
+      const total = tlLine.scrollWidth || 1;
+      const scale = Math.min(1, Math.max(0.18, (stageW - 8) / total));
+      tl.classList.add('whole');
+      tlLine.style.transformOrigin = 'left center';
+      tlLine.style.transform = 'translateX(' + Math.max(0, (stageW - total * scale) / 2).toFixed(1) + 'px) scale(' + scale.toFixed(4) + ')';
+    } else {
+      tl.classList.remove('whole');
+      tlLine.style.transformOrigin = 'center center';
+      const center = item.offsetLeft + item.offsetWidth / 2;
+      tlLine.style.transform = 'translateX(' + (stageW / 2 - center).toFixed(1) + 'px)';
+    }
+    if (instant) { void tlLine.offsetWidth; tlLine.style.transition = ''; }
+  }
+
+  function timelinePaint(flight) {
+    const index = flight.index, count = flight.order.length, node = byId[flight.order[index]];
+    if (!node) return;
+    const { clean } = autoTitleOf(node);
+    const orig = (LTDEMO.moments || []).find(m => m.id === node.id) || node;
+    const year = TL ? TL.yearOf(orig) : '';
+    tlNowYear.textContent = year;
+    tlNowYear.hidden = !year;
+    tlNowTitle.textContent = clean;
+    [...tlLine.children].forEach((li, i) => {
+      li.classList.toggle('now', i === index);
+      li.classList.toggle('past', i < index);
+      const play = li.querySelector('.map-tl-play');
+      if (play) {
+        play.hidden = i !== index || !!flight.whole;
+        play.tabIndex = i === index && !flight.whole ? 0 : -1;
+      }
+      const pick = li.querySelector('.map-tl-pick');
+      if (pick) pick.tabIndex = flight.whole ? 0 : i === index ? 0 : -1;
+    });
+    tlStage.dataset.step = index + 1 + ' / ' + count;
+    tl.dataset.phase = 'scene';
+    tlPrevious.disabled = index <= 0;
+    tlNext.disabled = false;
+    timelineLayout(flight);
+  }
+
+  function timelineWhole(flight, value) {
+    flight.whole = !!value;
+    tlWholeBtn.setAttribute('aria-pressed', String(flight.whole));
+    tlWholeBtn.textContent = tr(flight.whole ? 'map.tlFocus' : 'map.tlWhole', {}, flight.whole ? '지금 보기' : '줄 전체');
+    if (flight.whole) clearTimeout(timer);
+    else arm(flight);
+    timelinePaint(flight);
+  }
+
+  // 카드가 화면을 채운 지금 순간을 감상으로 연다(저절로 재생하지 않는다 — 기존 원칙).
+  function timelineOpenMoment(flight) {
+    if (!flight || !flight.arrived) return;
+    setPaused(true);
+    openViewer({ moment: flight.arrived, autoplay: false });
+  }
+
+  function timelineCardAt(target) {
+    const items = [...tlLine.children];
+    return { items, index: items.findIndex(li => li.dataset.id === target) };
+  }
+
   function restoreFocus() {
     const target = opener.getClientRects().length ? opener : document.querySelector('.lt-toolbar-more');
     target?.focus({ preventScroll: true });
@@ -122,6 +283,11 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     state.flightLit = null;
     paintReason(null);
     panel.hidden = true;
+    if (tl) {
+      tl.hidden = true;
+      tlLine.replaceChildren();
+      tl.dataset.phase = '';
+    }
     opener.setAttribute('aria-expanded', 'false');
     // 날아가며 보기가 끝나면 '내 트리 한눈에' 판을 되돌린다.
     document.querySelector('.app')?.classList.remove('lt-flight-on');
@@ -132,7 +298,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
 
   function arm(flight) {
     clearTimeout(timer);
-    if (!flight.paused) {
+    if (!flight.paused && !flight.whole) {
       flight.deadline = performance.now() + flight.wait;
       timer = setTimeout(() => step(1), flight.wait);
     }
@@ -272,6 +438,10 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     clearTimeout(timer);
     flight.returning = true;
     flight.paused = false;
+    if (flight.style === 'timeline') {
+      close(true);
+      return;
+    }
     panel.dataset.phase = 'returning';
     scene.hidden = true;
     previous.disabled = next.disabled = pause.disabled = true;
@@ -289,6 +459,22 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     }
     if (index < 0) return;
     clearTimeout(timer);
+    if (flight.style === 'timeline') {
+      flight.index = index;
+      flight.leg = null;
+      flight.arrived = byId[flight.order[index]];
+      // 줄 전체로 보는 중에 옮기면 지금 카드 보기로 돌아온다.
+      if (flight.whole) {
+        flight.whole = false;
+        tlWholeBtn.setAttribute('aria-pressed', 'false');
+        tlWholeBtn.textContent = tr('map.tlWhole', {}, '줄 전체');
+      }
+      timelinePaint(flight);
+      flight.wait = dwellMs;
+      flight.deadline = performance.now() + dwellMs;
+      arm(flight);
+      return;
+    }
     const node = byId[flight.order[index]];
     const from = flight.arrived;
     const edge = !flight.leg && from && state.view !== 'time' && edges.find(e =>
@@ -307,6 +493,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     if (!flight || flight.returning || flight.paused === value) return;
     flight.paused = value;
     pause.textContent = value ? tr('map.flyResume', {}, '계속') : tr('map.flyPause', {}, '멈춤');
+    if (tlPause) tlPause.textContent = pause.textContent;
     if (flight.leg) {
       flight.leg.hold = value;
       if (!value) flight.leg.start = performance.now() - flight.leg.elapsed;
@@ -319,9 +506,11 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     } else arm(flight);
   }
 
-  function start(from = launch) {
+  function start(from = launch, style = null) {
     if (state.flight) return;
-    const order = orderedMoments();
+    // #3016: 켤 때 고른 스타일(또는 트리에 기억한 스타일)로 연다. 기본값은 지금의 지도 날기다.
+    const useStyle = style === 'timeline' || style === 'map' ? style : (typeof styleOf === 'function' ? styleOf() : 'map') === 'timeline' ? 'timeline' : 'map';
+    const order = useStyle === 'timeline' ? (TL ? TL.order(LTDEMO.moments) : []) : orderedMoments();
     if (!order.length) return;
     opener = from;
     const menu = opener.closest('.lt-toolbar-menu');
@@ -332,7 +521,20 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     state.flightLit = null;
     // 날아가는 동안 '내 트리 한눈에' 판을 숨겨 비행 판과 겹치지 않게 한다.
     document.querySelector('.app')?.classList.add('lt-flight-on');
-    const flight = state.flight = { order, index: -1, paused: false, returning: false };
+    const flight = state.flight = { order, index: -1, paused: false, returning: false, style: useStyle, whole: false };
+    if (useStyle === 'timeline') {
+      tl.hidden = false;
+      tl.dataset.phase = 'scene';
+      tlWholeBtn.setAttribute('aria-pressed', 'false');
+      tlWholeBtn.textContent = tr('map.tlWhole', {}, '줄 전체');
+      tlOpen.textContent = tr('map.flyOpen', {}, '이 순간 보기');
+      tlPause.textContent = tr('map.flyPause', {}, '멈춤');
+      timelineBuild(flight);
+      opener.setAttribute('aria-expanded', 'true');
+      tlPause.focus({ preventScroll: true });
+      step(1);
+      return;
+    }
     measure(flight);
     panel.hidden = false;
     opener.setAttribute('aria-expanded', 'true');
@@ -345,6 +547,10 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
   function resize() {
     const flight = state.flight;
     if (!flight) return false;
+    if (flight.style === 'timeline') {
+      timelineLayout(flight, true);
+      return true;
+    }
     measure(flight);
     const node = byId[flight.order[flight.index]];
     if (flight.leg) {
@@ -388,6 +594,57 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     setPaused(true);
     openViewer({ moment: state.flight.arrived, autoplay: false });
   };
+  // #3016: 시간 줄 조작 — 단추·키(기존 키 갈래를 함께 쓴다)·좌우 밀기·카드 누르기.
+  if (tl) {
+    tlPrevious.onclick = () => step(-1);
+    tlNext.onclick = () => step(1);
+    tlEnd.onclick = () => end();
+    tlPause.onclick = () => setPaused(!state.flight?.paused);
+    tlOpen.onclick = () => {
+      const flight = state.flight;
+      if (!flight || flight.style !== 'timeline') return;
+      timelineOpenMoment(flight);
+    };
+    tlWholeBtn.onclick = () => {
+      const flight = state.flight;
+      if (!flight || flight.style !== 'timeline') return;
+      timelineWhole(flight, !flight.whole);
+    };
+    tlLine.addEventListener('click', event => {
+      const flight = state.flight;
+      if (!flight || flight.style !== 'timeline' || flight.returning) return;
+      const playBtn = event.target.closest?.('.map-tl-play');
+      if (playBtn) { timelineOpenMoment(flight); return; }
+      const pick = event.target.closest?.('.map-tl-pick');
+      if (!pick) return;
+      const { index } = timelineCardAt(pick.dataset.id);
+      if (index < 0) return;
+      if (flight.whole) {
+        flight.index = index;
+        flight.whole = false;
+        flight.arrived = byId[flight.order[index]];
+        tlWholeBtn.setAttribute('aria-pressed', 'false');
+        tlWholeBtn.textContent = tr('map.tlWhole', {}, '줄 전체');
+        clearTimeout(timer);
+        timelinePaint(flight);
+        flight.wait = dwellMs;
+        flight.deadline = performance.now() + dwellMs;
+        arm(flight);
+        return;
+      }
+      if (index === flight.index) timelineOpenMoment(flight);
+    });
+    tl.addEventListener('pointerdown', event => {
+      tlSwipe = event.pointerType === 'mouse' ? null : { id: event.pointerId, x: event.clientX, y: event.clientY };
+    });
+    tl.addEventListener('pointerup', event => {
+      const begin = tlSwipe;
+      tlSwipe = null;
+      if (!begin || begin.id !== event.pointerId) return;
+      if (swipe(event.clientX - begin.x, event.clientY - begin.y)) event.preventDefault();
+    });
+    tl.addEventListener('pointercancel', () => { tlSwipe = null; });
+  }
   // 스페이스: 멈춤·계속. 단추에 초점이 있어도 그 단추가 눌리지 않게 keyup까지 막는다.
   const isSpace = event => event.key === ' ' || event.code === 'Space';
   const typing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
@@ -426,6 +683,8 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     resize,
     tick,
     timing: LT56_FLIGHT_TIMING,
+    // #3016: 지금 날아가는 스타일(없으면 빈 글) — 화면 시험이 본다.
+    style: () => (state.flight ? state.flight.style || 'map' : ''),
     animating: () => !!state.flight?.leg && !state.flight.leg.hold,
     sync: () => { launch.disabled = !LTDEMO.moments.length; }
   };
