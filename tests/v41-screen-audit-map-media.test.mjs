@@ -270,6 +270,10 @@ test('#1084 세로 영상 첫 화면의 미디어 칸에는 회색 여백이 없
           localStorage.setItem('lt41.theme', t);
           localStorage.setItem('lt41.tips.firstTree', '1');
           localStorage.setItem('lt41.home.cards', 'mine');
+          // #1084: 오늘 날짜가 시험 순간의 한 달·1년 전과 겹치면 '다시 만난 순간' 카드가 최근 순간 카드를 대신한다 —
+          // 재는 것은 세로 영상 미디어 칸이므로 그 카드는 오늘 닫은 상태로 둔다(시험 기대는 그대로).
+          const d = new Date(), pad = n => String(n).padStart(2, '0');
+          localStorage.setItem('lt41.memoryDayDismissed', d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()));
         }, theme);
         await ctx.route('**/*', r => {
           const url = new URL(r.request().url());

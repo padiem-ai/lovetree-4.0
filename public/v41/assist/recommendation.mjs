@@ -76,6 +76,13 @@ export function recommendationText(evidence = {}, locale = 'ko') {
     if (mood) return `Try adding another moment with the recent ${mood} mood you enjoyed.`;
     return 'Try adding another fancam of a stage you love or a video you recently enjoyed.';
   }
+  if (locale === 'ja') {
+    if (artistsText && tagsText) return `${artistsText}の別のステージを追加してみてください。マイツリーに多い${tagsText}タグや、最近追加した${mood || '好きな'}雰囲気の瞬間もよく合います。`;
+    if (artistsText) return `${artistsText}の別のステージや、最近見た動画を追加してみてください。`;
+    if (tagsText) return `マイツリーに多い${tagsText}タグにつながるステージを追加してみてください。`;
+    if (mood) return `最近追加した${mood}の雰囲気に似たステージを追加してみてください。`;
+    return '最近好きだったステージの別のファンカムや、新しく見た動画を追加してみてください。';
+  }
   if (artistsText && tagsText) return `${artistsText}의 다른 무대를 담아 보세요. 내 트리에 많은 ${tagsText} 태그나 최근 담은 ${mood || '좋아하는'} 분위기의 순간도 잘 어울려요.`;
   if (artistsText) return `${artistsText}의 다른 무대나 최근에 본 영상을 담아 보세요.`;
   if (tagsText) return `내 트리에 많은 ${tagsText} 태그와 이어지는 무대를 담아 보세요.`;
@@ -84,6 +91,7 @@ export function recommendationText(evidence = {}, locale = 'ko') {
 }
 
 export function recommendationTextForContext(ctx, locale = null) {
-  const lang = locale || (ctx?.locale === 'en' ? 'en' : getLang());
-  return recommendationText(recommendationEvidence(ctx), lang === 'en' ? 'en' : 'ko');
+  const ctxLang = ctx?.locale === 'en' || ctx?.locale === 'ja' ? ctx.locale : getLang();
+  const lang = locale || ctxLang;
+  return recommendationText(recommendationEvidence(ctx), lang === 'ja' ? 'ja' : lang === 'en' ? 'en' : 'ko');
 }

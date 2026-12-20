@@ -45,7 +45,7 @@ applyTheme(readTheme(localStorage));
 const shellBody=parent.document.body;
 const context=parent.LT41||{source:shellBody.dataset.recordSource,member:shellBody.dataset.member,treeCount:Number(shellBody.dataset.treeCount||0)};
 // #2801: 첫 화면 문서 자신의 언어·제목도 화면 언어를 따른다(안쪽 글자는 그리는 곳에서 t()로 옮긴다).
-const paintHomeDocLang=()=>{try{document.documentElement.lang=getLang()==='en'?'en':'ko';document.title=t('home.docTitle');}catch{}};
+const paintHomeDocLang=()=>{try{const lang=getLang();document.documentElement.lang=lang==='en'?'en':lang==='ja'?'ja':'ko';document.title=t('home.docTitle');}catch{}};
 paintHomeDocLang();
 const bridge=createHomeActions({getContext:()=>parent.LT41,send:message=>parent.postMessage(message,location.origin),gallery:true});
 const presentation=homePresentation(context);

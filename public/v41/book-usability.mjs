@@ -3,6 +3,7 @@ import {displayTreeTitle} from './tree-name.mjs';
 import {normalizeDateStyle} from './domain.mjs';
 import {AUTO_TITLE} from './auto-title.mjs';
 import {normalizeTheme} from './header-state.mjs';
+import {getLang} from './i18n/index.mjs';
 // 기억책 사용성 규칙(2026-11-08 대표 피드백 1~9). 화면(iframe)과 셸이 같은 규칙을 쓰고,
 // 시험은 이 파일을 직접 불러 확인한다. 데이터는 읽기만 하고 바꾸지 않는다(표시 단계에서만 거른다).
 
@@ -70,14 +71,14 @@ export function formatDisplayDate(value, style) {
   if (matched) {
     const y = matched[1], m = matched[2].padStart(2, '0'), d = matched[3].padStart(2, '0');
     if (chosen === 'dash') return `${y}-${m}-${d}`;
-    if (chosen === 'long') return `${Number(matched[2])}월 ${Number(matched[3])}일`;
+    if (chosen === 'long') return getLang() === 'ja' ? `${Number(matched[2])}月${Number(matched[3])}日` : `${Number(matched[2])}월 ${Number(matched[3])}일`;
     return `${y}. ${m}. ${d}`;
   }
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return raw;
   const y = date.getFullYear(), m = String(date.getMonth() + 1).padStart(2, '0'), d = String(date.getDate()).padStart(2, '0');
   if (chosen === 'dash') return `${y}-${m}-${d}`;
-  if (chosen === 'long') return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  if (chosen === 'long') return getLang() === 'ja' ? `${date.getMonth() + 1}月${date.getDate()}日` : `${date.getMonth() + 1}월 ${date.getDate()}일`;
   return `${y}. ${m}. ${d}`;
 }
 
@@ -154,7 +155,7 @@ export function embedUrl(videoId, startSeconds = 0, lang = '') {
   const seconds = Number(startSeconds);
   const t = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
   // #2548: 재생기 글자는 화면 언어를 따른다 — 언어를 넘긴 길에서만 hl을 붙인다(옛 주소 그대로가 기본).
-  const hl = (lang === 'ko' || lang === 'en') ? `&hl=${lang}` : '';
+  const hl = (lang === 'ko' || lang === 'en' || lang === 'ja') ? `&hl=${lang}` : '';
   return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0${t ? `&start=${t}` : ''}${hl}`;
 }
 
