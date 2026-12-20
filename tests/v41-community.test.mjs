@@ -1011,7 +1011,14 @@ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getEl
    await picker.click();await box.locator('.lt-translate-custom-trigger').click();
    await menu.waitFor({state:'hidden'});
    const opened=await page.evaluate(()=>window.__assistOpen[0]?.initialContent);
-   assert.deepEqual(opened,{type:'translate',id:'cmtcap0001',title:'번역',text:'This stage was really beautiful tonight, thank you.'},'판 열기 이벤트에 댓글 내용이 실린다');
+   // #2794 이후로 판 열기 이벤트는 원문 종류(kind)와 공개 항목(shareId)도 함께 싣는다(화면 문맥용).
+   // 여기서는 판이 글을 담아 여는 데 필요한 칸만 본다: 종류·id·제목·댓글 내용과 함께 실리는 kind·shareId.
+   assert.equal(opened?.type,'translate','판 열기 이벤트 종류');
+   assert.equal(opened?.id,'cmtcap0001','댓글 id 가 실린다');
+   assert.equal(opened?.title,'번역','판 제목이 실린다');
+   assert.ok(String(opened?.text||'').includes('This stage was really beautiful tonight'),'댓글 내용이 실린다');
+   assert.equal(opened?.kind,'comment','원문 종류가 comment 로 실린다');
+   assert.equal(opened?.shareId,'capshare00000000000001','공개 항목 id 가 실린다');
    assert.equal(await box.locator('.lt-translate-custom-row').count(),0,'직접 쓰기 입력 줄은 더 이상 없다');
    // AI 부탁은 열린 창(미리보기 다이얼로그)까지 닫으므로 댓글을 다시 누를 필요가 없다.
    await ctx.close();

@@ -1228,7 +1228,7 @@ test('#2995 화면: 옮기기 판의 트리 목록이 늦게 와도 결국 표�
 });
 
 // ---------- #3000 다섯 언어와 4.1 언어 고르기 잇기 ----------
-const LANGS5 = ['ko', 'en', 'ja', 'es', 'pt'];
+const LANGS5 = ['ko', 'en', 'ja', 'es', 'pt', 'th'];
 // #3000: 화면의 한글을 두 가지로 가른다.
 //   · left    — 열쇠 없이 코드에 박혀 나온 한글(시험이 실패로 본다)
 //   · pending — 사전 열쇠로 찾았지만 고른 말·en 에 없어 ko 로 대신 보인 글(번역 대기, 보고만)
@@ -1263,7 +1263,7 @@ async function langPage(browser, origin, lang) {
   return { ctx, p, errors, go: (path) => p.goto(origin + path, { waitUntil: 'load' }) };
 }
 
-test('#3000 다섯 언어 화면: ?lang=en·ja·es·pt 로 홈·트리·놀이 입구·대문에 코드에 박힌 한글이 남지 않는다(사전 대체 ko 문구는 번역 대기로 보고)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀이 입구·대문에 코드에 박힌 한글이 남지 않는다(사전 대체 ko 문구는 번역 대기로 보고)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); await server.close(); });
@@ -1333,18 +1333,21 @@ test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르�
   await p.evaluate(() => { const b = (document.getElementById('myhome').hidden ? document.getElementById('door').shadowRoot : document).querySelector('[data-lang-go]'); b.click(); });
   await p.waitForFunction(() => document.getElementById('langPop').matches(':popover-open'), null, { timeout: 10000 });
   const rows = await p.evaluate(() => [...document.querySelectorAll('#langPop button')].map((b) => b.getAttribute('lang')));
-  assert.deepEqual(rows, LANGS5, '언어 고르기 판에 다섯 언어');
+  assert.deepEqual(rows, LANGS5, '언어 고르기 판에 여섯 언어');
   await p.evaluate(() => document.querySelector('#langPop button[lang=ja]').click());
   await p.waitForFunction(() => document.documentElement.lang === 'ja' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
   assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt72.lang'), localStorage.getItem('lt41.lang')]), ['ja', 'ja'], 'v5 와 4.1 저장값이 함께 바뀐다');
   assert.equal(await p.evaluate(() => document.querySelector('#homeTop a[data-to41]').getAttribute('href')), '/v41/?lang=ja', '바꾼 언어가 4.1 링크에 붙는다');
-  // 4.1 이 모르는 말(pt)은 4.1 저장값을 건드리지 않고 주소에도 붙이지 않는다.
-  await p.evaluate(() => localStorage.setItem('lt41.lang', 'ja'));
-  await p.evaluate(() => { const b = (document.getElementById('myhome').hidden ? document.getElementById('door').shadowRoot : document).querySelector('[data-lang-go]'); b.click(); });
-  await p.waitForFunction(() => document.getElementById('langPop').matches(':popover-open'), null, { timeout: 10000 });
-  await p.evaluate(() => document.querySelector('#langPop button[lang=pt]').click());
-  await p.waitForFunction(() => document.documentElement.lang === 'pt-BR' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-  assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt72.lang'), localStorage.getItem('lt41.lang'), document.querySelector('#homeTop a[data-to41]').getAttribute('href')]), ['pt', 'ja', '/v41/'], 'pt 는 4.1 저장값·주소를 건드리지 않는다');
+  // #790: 4.1 도 이제 태국어·포르투갈어를 안다 — 고르면 4.1 저장값과 4.1 링크 주소에도 붙는다.
+  for (const code of ['th', 'pt']) {
+    await p.evaluate(() => localStorage.setItem('lt41.lang', 'ja'));
+    await p.evaluate(() => { const b = (document.getElementById('myhome').hidden ? document.getElementById('door').shadowRoot : document).querySelector('[data-lang-go]'); b.click(); });
+    await p.waitForFunction(() => document.getElementById('langPop').matches(':popover-open'), null, { timeout: 10000 });
+    await p.evaluate((c) => document.querySelector('#langPop button[lang=' + c + ']').click(), code);
+    const want = code === 'pt' ? 'pt-BR' : code;
+    await p.waitForFunction((w) => document.documentElement.lang === w && typeof Store === 'object' && Store.nick === 'tester_a', want, { timeout: 20000 });
+    assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt72.lang'), localStorage.getItem('lt41.lang'), document.querySelector('#homeTop a[data-to41]').getAttribute('href')]), [code, code, '/v41/?lang=' + code], code + ' 는 4.1 저장값과 주소에도 붙는다');
+  }
   // 번역 보기는 화면 언어로 번역을 청한다 — pt 도 서버가 받는 대상 언어다(4.1 은 pt 를 모르므로 ko 로 두지 않는다).
   const asked = [];
   await p.route('**/api/text-translations', (route) => { asked.push(route.request().postDataJSON().target_lang); return route.fulfill({ json: { status: 'ok', source_language: 'ko', target_lang: 'pt', translated_text: 'olá', detected_lang: 'ko' } }); });

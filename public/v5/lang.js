@@ -26,7 +26,7 @@ function T(key,v){
 // #3000: 4.1(lt41.lang)과 v5(lt72.lang)의 언어 고르기를 잇는다.
 // 같은 사람이 4.1에서 English 를 골랐으면 v5 도 English, v5 에서 고르면 4.1 도 바뀐다(4.1 이 아는 말일 때만 쓴다).
 const Lang=(()=>{
-  const CODES=['ko','en','ja','es','pt'],LT41_CODES=['ko','en','ja'];
+  const CODES=['ko','en','ja','es','pt','th'],LT41_CODES=['ko','en','ja','es','pt','th'];
   const V5_KEY='lt72.lang',V41_KEY='lt41.lang';
   const html=document.documentElement,now=html.lang.slice(0,2),pop=document.getElementById('langPop');
   let shut=-1e9;   // 닫은 직후 250ms 안에는 다시 열지 않는다(처음에는 늘 열린다)

@@ -8,7 +8,7 @@
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <script>try{if(localStorage.getItem('lt72.look')==='clean')document.documentElement.dataset.look='clean'}catch{}</script>
 <script>(()=>{ // #3000 언어: 주소 ?lang= → 이 탭 세션 → 고른 것(v5 저장 → 4.1 저장) → 브라우저 → 한국어.
-  const five=['ko','en','ja','es','pt'],known=v=>{v=String(v||'').slice(0,2).toLowerCase();return five.includes(v)?v:''},ask=known(new URLSearchParams(location.search).get('lang'));let on='';
+  const five=['ko','en','ja','es','pt','th'],known=v=>{v=String(v||'').slice(0,2).toLowerCase();return five.includes(v)?v:''},ask=known(new URLSearchParams(location.search).get('lang'));let on='';
   try{if(ask)sessionStorage.setItem('lt72.lang',ask);on=ask||known(sessionStorage.getItem('lt72.lang'))||known(localStorage.getItem('lt72.lang'))||known(localStorage.getItem('lt41.lang'))}catch{on=ask}
   on=on||(navigator.languages||[navigator.language]).map(known).find(Boolean)||'ko';document.documentElement.lang=on==='pt'?'pt-BR':on;
   // 고른 언어에 아직 없는 문구는 en → ko 순으로 대신 쓴다(새 문구는 먼저 한국어에만 들어온다). 그 글은 LT_LANG_FALLBACK 에 남긴다.
