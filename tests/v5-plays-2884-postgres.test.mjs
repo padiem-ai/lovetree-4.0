@@ -20,6 +20,8 @@ const MIGRATION = new URL('../server/db/migrations/v5-plays-261218.sql', import.
 const ROLLBACK = new URL('../server/db/rollbacks/v5-plays-261218-rollback.sql', import.meta.url);
 const EXTRAS_MIGRATION = new URL('../server/db/migrations/v5-tree-extras-261220.sql', import.meta.url);
 const EXTRAS_ROLLBACK = new URL('../server/db/rollbacks/v5-tree-extras-261220-rollback.sql', import.meta.url);
+const EXTRAS_PATH_MIGRATION = new URL('../server/db/migrations/v5-tree-extras-skin-path-261220.sql', import.meta.url);
+const EXTRAS_PATH_ROLLBACK = new URL('../server/db/rollbacks/v5-tree-extras-skin-path-261220-rollback.sql', import.meta.url);
 const SOCIAL_MIGRATION = new URL('../server/db/migrations/v5-plays-share-v2-261220.sql', import.meta.url);
 const SOCIAL_ROLLBACK = new URL('../server/db/rollbacks/v5-plays-share-v2-261220-rollback.sql', import.meta.url);
 
@@ -271,6 +273,66 @@ test('#3000 트리 전용 값 마이그레이션: 두 번 적용해도 같고 �
     assert.equal((await client.query('SELECT count(*)::int AS n FROM lovetree_v5_tree_extras')).rows[0].n, 0);
   } finally {
     await client.query('ROLLBACK').catch(() => {});
+    client.release();
+    await pool.end();
+  }
+});
+
+// #3000 묶음 C: skin 허용 목록에 길('path') 더하기 — 두 번 적용해도 같고, 되돌리기는 path 행이 있으면 멈춘다.
+test('#3000 트리 전용 값 skin 확장 마이그레이션: path 를 두 번 적용해도 같고, 되돌리기·다시 적용이 된다', { skip }, async () => {
+  assertIsolatedTestDatabase(url);
+  const pool = await createPool(url, { max: 1 });
+  const client = await pool.connect();
+  const schema = 'v5skinpath_' + randomUUID().replaceAll('-', '');
+  const notices = [];
+  client.on('notice', (n) => notices.push(String((n && n.message) || n)));
+  try {
+    await client.query('BEGIN');
+    await client.query(`CREATE SCHEMA ${schema}`);
+    await client.query(`SET LOCAL search_path TO ${schema}`);
+    await client.query('CREATE TABLE lovetree_workspaces (product_id text NOT NULL, subject_id text NOT NULL, PRIMARY KEY (product_id, subject_id))');
+    await client.query("INSERT INTO lovetree_workspaces (product_id, subject_id) VALUES ('t', 'alice')");
+    await client.query(await readFile(EXTRAS_MIGRATION, 'utf8'));
+    const pathUp = await readFile(EXTRAS_PATH_MIGRATION, 'utf8'), pathDown = await readFile(EXTRAS_PATH_ROLLBACK, 'utf8');
+    // 제약 정의 글을 실패 메시지에 그대로 남긴다(무엇이 걸렸는지 로그만 보고 알 수 있게).
+    const skinDef = async () => String((await client.query(
+      `SELECT pg_get_constraintdef(c.oid) AS def FROM pg_constraint c
+        WHERE c.conrelid = 'lovetree_v5_tree_extras'::regclass AND c.conname = 'lovetree_v5_tree_extras_skin_check'`)).rows[0]?.def || '');
+    const noticeText = () => ' / NOTICE: ' + (notices.join(' | ') || '(없음)');
+    const def0 = await skinDef();
+    assert.ok(!def0.includes('path'), '처음에는 path 가 없다 — ' + def0);
+    await client.query(pathUp);
+    await client.query(pathUp);
+    const defUp = await skinDef();
+    assert.ok(defUp.includes('path'), 'path 가 허용 목록에 들어간다 — ' + defUp + noticeText());
+    const put = (treeId, skin) => client.query(
+      "INSERT INTO lovetree_v5_tree_extras (product_id, subject_id, tree_id, skin) VALUES ('t', 'alice', $1, $2)", [treeId, skin]);
+    // 제약 위반으로 거절되는 문은 세이브포인트 안에서 돌려 트랜잭션이 멈추지 않게 한다.
+    const rejected = async (run, code) => {
+      await client.query('SAVEPOINT c');
+      await assert.rejects(run, (error) => error.code === code);
+      await client.query('ROLLBACK TO SAVEPOINT c');
+    };
+    await put('tree-path', 'path');
+    await rejected(() => put('tree-neon', 'neon'), '23514');
+    // path 행이 남아 있으면 되돌리기는 지우지 않고 멈춘다.
+    await client.query('SAVEPOINT rb');
+    await assert.rejects(() => client.query(pathDown), /skin=path/);
+    await client.query('ROLLBACK TO SAVEPOINT rb');
+    // 행을 치우면 되돌려지고, 다시 적용하면 path 가 돌아온다.
+    await client.query("DELETE FROM lovetree_v5_tree_extras WHERE tree_id = 'tree-path'");
+    await client.query(pathDown);
+    const defDown = await skinDef();
+    assert.ok(!defDown.includes('path'), '되돌리면 path 가 빠진다 — ' + defDown + noticeText());
+    await rejected(() => put('tree-path2', 'path'), '23514');
+    await client.query(pathUp);
+    const defAgain = await skinDef();
+    assert.ok(defAgain.includes('path'), '다시 적용하면 path 가 돌아온다 — ' + defAgain + noticeText());
+    await put('tree-path3', 'path');
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM lovetree_v5_tree_extras WHERE skin = 'path'")).rows[0].n, 1);
+  } finally {
+    await client.query('ROLLBACK').catch(() => {});
+    client.removeAllListeners('notice');
     client.release();
     await pool.end();
   }

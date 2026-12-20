@@ -1185,6 +1185,7 @@ globalThis.LANG={
  "momentPosition":"순간 위치",
  "thumpHere":"여기에 쿵",
  "firstMomentDay":"첫 순간을 담은 날",
+ "anniversarySetting":"기념일 설정",
  "flipCard":"카드 뒤집기 ↻",
  "myMomentsFine":"나의 순간",
  "artistMore":"가수 {n}",
