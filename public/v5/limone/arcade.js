@@ -5,6 +5,8 @@ import {sheet} from './shapes.js';
 import './games/face.js';
 import {show,line,bang} from './games/show.js';
 import ids from './games/list.js';
+import Guide from './guide.js';
+import {landName,landOptions} from './world.js';
 export const catalog=new Map();
 for(const {default:g} of await Promise.all(ids.map(id=>import('./games/'+id+'/index.js'))))catalog.set(g.id,g);
 export const land=await sheet('/v5/limone/land.css','/v5/limone/land-play.css','/v5/limone/land-tree.css');
@@ -68,6 +70,33 @@ function write(got,none){
 
 // ---------- 판 ----------
 const pairs=['duo','duel','talk'];
+// #3000 묶음 E: 2판 새 놀이 7종. 판마다 정해진 순간(boards)으로 논다.
+const CAP={whothis:3,cup:16,past:8,person:8,kin:8,first:1};
+const NEW7=['past','person','whothis','first','faces','cup','kin'];
+const yearNow=()=>new Date().getFullYear();
+const yearOf=m=>m.year||+(String(m.videoTitle||'').match(/(?<!\d)(19[3-9]\d|20\d\d)(?!\d)/g)||[]).find(y=>+y<=yearNow())||0;
+const myLand=()=>readLocal('land')||'';
+const setLand=c=>storeLocal('land',c);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+// '뭐야, 이 사람?' 의 구간은 3초에서 8초.
+const brief=m=>{const hit=m.hit||m.start||0,long=(m.end||0)-(m.start||0);if(!m.whole&&long>=3&&long<=8)return m;const start=m.whole||long>8?Math.max(m.whole?0:m.start,hit-4):m.start;return {...m,whole:false,start,hit:Math.max(start,hit),end:start+(long>8||m.whole?8:3)}};
+// ---------- #3000 묶음 E(수정목록 ④): 놀이별 안내 ----------
+// 놀이마다 처음 열 때 한 번, [?] 단추로 다시 본다(이 브라우저에 놀이별로 기억).
+const guideKey=id=>'tpl.'+id;
+function openGuide(id){
+ if(typeof Guide==='undefined'||!modal.open)return;
+ Guide.play(guideKey(id),modal,{at:()=>{const list=$$('#panel .answers button:not(:disabled)');return list.length?list[Math.min(list.length-1,1)]:($('#panel .answers button')||null)}});
+}
+function autoGuide(id,r){
+ if(typeof Guide==='undefined'||!r)return;
+ if(r.incoming||r.custom||pairs.includes(id))return;
+ if(Guide.seen(guideKey(id)))return;
+ const mark=scene;
+ setTimeout(()=>{if(scene===mark&&now===r&&modal.open&&!Guide.on)openGuide(id)},320);
+}
+// 방 오류 코드 → 사전 열쇠(만료·닫힘·남 403·차단).
+const ROOM_CODE={room_expired:'roomExpired',room_closed:'roomClosed',room_blocked:'roomBlocked',room_full:'roomFull',room_forbidden:'roomOnlyPlayers',room_done:'roomClosed',room_limit:'roomLimit',room_not_found:'cantOpenTheRoom'};
+const roomSay=e=>{const k=ROOM_CODE[String(e?.code||'')];return k?T(k):''};
 // #3000: 놀이 이름과 한 줄 소개는 사전 열쇠로 보여 준다(저장되는 이름은 그대로 두어 언어를 바꿔도 판이 이어진다).
 const GAME_TEXT={laugh:['laughAndYouLose','theMomentYouLaughedGrows'],woni:['inLoveInThree','resceneWoniJustThreeLooks'],men:['resistTheWorldsMostHandsome','onceAroundByPlane'],counter:['andOneMore','answerWithAMomentYou'],duo:['tryItTogether','gameDuoDesc'],duel:['duelForTwo','oneMoreOrYouLose'],talk:['talkingInClips','repliesOneSceneAtA'],stop:['stopItHere','whereDidYouStop'],meet:['howDidWeMeetHere','theMinuteTwoFansMet'],then:['meBackThen','myHeartThenAndNow'],relay:['relay','youreTheNextRunner'],jk:['whatAChoiceJungKook','fromNowBackToDebut'],san:['whatAChoiceSan','aChoiceThatRewindsTime'],back:['fallingInReverse','findTheYearYouFell'],gather:['theGatheringMoment','whereFiveLightsMeet'],one:['oneMoment2','thumpStampItHere'],yeo:['theDayIFellFor','iDidntKnowHisName'],suga:['timesSugaLost','didHeLetThemWin'],v:['howWellDoYouKnow','guessTheNextLine'],jimin:['jiminsToDoList','aLeafForEveryLaugh'],six:['sixMomentsNoWords','theFaceThatStayed'],plant:['plantItHere','compareHeartsWithAFriend'],deny:['inDenial','fineIm30YearsLate'],binge:['allNightDrama','oneMoreEpisodeTonight'],yeotalk:['yeosang132','aReplySentAtThe']};
 export const titleOf=g=>GAME_TEXT[g?.id]?T(GAME_TEXT[g.id][0]):String(g?.title||'');
@@ -81,6 +110,7 @@ function guide(i){
 function open(id,{incoming=null,own=null}={}){
  const g=catalog.get(id);if(!g)return LT.toast(T('playNotFound'));
  if(pairs.includes(id))return two(g);
+ if(NEW7.includes(id))return newRound(id,{g,incoming,own});
  const chosen=own||(incoming?.play.custom?incoming:null);
  const rows=chosen?chosen.moments.filter(m=>!m.out).slice(0,30).map(m=>({...m,end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]);
  if(!rows.length)return LT.toast(T('noSavedMoments'));
@@ -88,21 +118,28 @@ function open(id,{incoming=null,own=null}={}){
 }
 // 내 순간으로 놀기
 function own(tree){
- pop('<h2 id="dialogTitle">'+T('playOwnMoment')+'</h2><div class="notes">'+['laugh','deny','binge','one','plant'].map(id=>{const g=catalog.get(id);return '<button data-own="'+id+'">'+lemon(g.characterId)+'<b>'+titleOf(g)+'</b></button>'}).join('')+'</div>');
+ pop('<h2 id="dialogTitle">'+T('playOwnMoment')+'</h2><div class="notes">'+['laugh','deny','binge','one','plant','past','person','whothis','first','faces','cup','kin'].map(id=>{const g=catalog.get(id);return g?'<button data-own="'+id+'">'+lemon(g.characterId)+'<b>'+titleOf(g)+'</b></button>':''}).join('')+'</div>');
  $$('[data-own]').forEach(b=>b.onclick=()=>open(b.dataset.own,{own:tree}))
 }
 function title(g,below){
  modal.style.setProperty('--tone',g.color);
- return '<div class="guide">'+lemon(g.characterId)+'</div><h2 id="dialogTitle" data-board="'+g.id+'">'+titleOf(g)+'</h2><div class="roundMeta"><button id="maker">'+buddyName(g.characterId)+' '+icon('right')+'</button><span>'+below+'</span></div>'
+ return '<div class="guide">'+lemon(g.characterId)+'</div><h2 id="dialogTitle" data-board="'+g.id+'">'+titleOf(g)+'</h2><div class="roundMeta"><button id="maker">'+buddyName(g.characterId)+' '+icon('right')+'</button><span>'+below+'</span><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button></div>'
 }
 // 끝난 판은 심기 전의 트리가 된다.
 function finish(r,result,at=r.big??r.at){
  const {g,rows,log,mode,score,big,incoming}=r;
+ // #3000 묶음 E: 도전으로 온 판이면 남의 공개 공유 번호를 함께 남긴다(source_kind=dare · source_share_id).
+ const sourceShareId=incoming&&!incoming.mine&&/^[A-Za-z0-9_-]{20,64}$/.test(String(incoming.key||''))?String(incoming.key):'';
+ const versus=String(incoming?.play?.result||r.versus||'').slice(0,60);
+ const data=r.data&&typeof r.data==='object'&&Object.keys(r.data).length?r.data:null;
  Store.setResult({kind:'play',name:g.title,skin:g.skin,characterId:LEMONS[g.characterId],moments:rows,
-   play:{id:g.id,name:g.title,version:g.version,mode,turns:log.map(({at,choice,correct,note,label})=>({at,choice,correct,note,label})),score,result,big,custom:!!r.custom},
-   dare:incoming?.key||'',versus:incoming?.play.result||''});
+   play:{id:g.id,name:g.title,version:g.version,mode,turns:log.map(({at,choice,correct,note,label})=>({at,choice,correct,note,label})),score,result,big,custom:!!r.custom,
+     made:true,genre:r.genre||'',who:r.who||'',say:r.word||'',...(data?{data}:{}),...(versus?{versus}:{})},
+   dare:incoming?.key||'',versus,sourceShareId,sourceKind:incoming?'dare':''});
  // #2884 ①: 로그인했으면 서버에도 판 요약을 남긴다(로그아웃이면 지금처럼 기기 저장만).
  void Store.saveResult();
+ // #3000 묶음 E: 놀이 수 — 같은 날 같은 사람은 한 번만 센다(서버가 막는다).
+ account.countPlay(g.id,sourceShareId).catch(()=>{});
  if(incoming)account.dared(incoming.key,visitor()).catch(()=>{});
  // #2917: 결과 화면의 뒤로가기가 돌아갈 곳 — 놀이 목록(/v5/door)에서 열었으면 목록, 홈에서 열었으면 홈.
  const from=history.state?.from||(location.pathname==='/v5/door'?'list':location.pathname==='/v5/'?'home':'');
@@ -170,6 +207,8 @@ function renderRound(r){
  round(title(g,label)+steps+top,m,(prompt?'<h3>'+esc(prompt)+'</h3>':'')+tail+
  '<div class="answers">'+(disp||options).map((s,i)=>'<button data-answer="'+i+'">'+esc(s)+'</button>').join('')+'</div>');
  if(r.custom){$('#maker').textContent=T('myMoments');$('#maker').disabled=true}else $('#maker').onclick=()=>guide(g.characterId);
+ const how=$('.howTo');if(how)how.onclick=()=>openGuide(id);
+ autoGuide(id,r);
  let art;
  if(['laugh','men','woni'].includes(id)){
    const host=document.createElement('div');host.className='art70';$('#panel .steps').after(host);
@@ -233,6 +272,156 @@ function renderRound(r){
  })
 }
 
+// ---------- #3000 묶음 E: 2판 새 놀이 7종 ----------
+// 판마다 순간은 data/boards.js 의 그 놀이 판(또는 내 순간)에서 온다. 결과는 finish 가 서버에 남긴다(savePlayFull: made·genre·who·say·data·versus·source).
+function bindGuide(id){const how=$('.howTo');if(how)how.onclick=()=>openGuide(id)}
+function newRound(id,{g,incoming,own}){
+ const src=own||(incoming?.play?.custom?incoming:null);
+ const chosen=src&&src.moments?src.moments.filter(m=>!m.out):[];
+ let rows;
+ if(id==='faces'||id==='kin')rows=chosen.slice(0,6);
+ else{const cap=CAP[id]||8;rows=chosen.length?chosen.slice(0,cap).map(m=>({...m,hit:m.hit??m.start,end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]||[]);}
+ if(id==='past')rows=rows.map(m=>({...m,year:m.year||yearOf(m)}));
+ const r={g,id,incoming,custom:chosen.length>0,rows,at:0,log:[],score:0,mode:'solo',big:null,genre:'',who:'',word:'',data:null};
+ if(id==='whothis')return whothis(r);
+ if(id==='first')return firstPlay(r);
+ if(id==='cup')return cupPlay(r);
+ if(id==='past')return pastPlay(r);
+ if(id==='person')return personPlay(r);
+ if(id==='faces')return facesPlay(r);
+ if(id==='kin')return kinPlay(r);
+}
+// 뭐야, 이 사람? — 큰 글 한 줄과 재생 단추 하나. 누르면 그 구간만 나오고, [빠졌어]면 끝·[아직]이면 다음 순간.
+function whothis(r){
+ if(!r.rows.length)return LT.toast(T('noSavedMoments'));
+ const all=r.rows.map(brief);let i=0;now=r;
+ const ask=()=>{now=r;pop('<div class="askBox">'+lemon(r.g.characterId)+'<h2 id="dialogTitle">'+esc(T('whoIsThis'))+'</h2>'+'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+'<div class="answers here"><button class="askPlay" aria-label="'+esc(T('play2'))+'">'+icon('play')+'</button></div></div>','round');$('.askPlay').onclick=()=>watch();bindGuide(r.id);autoGuide(r.id,r)};
+ const watch=()=>{const m=all[i];r.rows=[m];
+  round(title(r.g,'1 / 1')+'<div class="steps"><i class="now"></i></div>',m,'<h3>'+esc(m.note||'')+'</h3><div class="answers"><button data-a="0">'+esc(T('watchAgain'))+'</button><button data-a="1">'+esc(T('notYet'))+'</button><button data-a="2" class="main">'+esc(T('fellFor'))+'</button></div>');
+  bindGuide(r.id);autoGuide(r.id,r);
+  $('[data-a="0"]').onclick=()=>film?.play(m);
+  $('[data-a="1"]').onclick=()=>{if(i<all.length-1){i+=1;watch()}else finish(r,T('notYet'))};
+  $('[data-a="2"]').onclick=()=>{r.data={n:i+1,top:m.note||''};finish(r,T('fellFor')+' · '+T('whoIsThis'))};
+ };
+ ask();
+}
+// 세계 첫눈 — 같은 영상에서 반한 그 초. 누른 때를 놀이 수로 세고, 내 초를 결과로 남긴다.
+function firstPlay(r){
+ if(!r.rows.length)return LT.toast(T('noSavedMoments'));
+ const m={...r.rows[0]};r.rows=[m];r.data={lands:[],n:1,top:''};now=r;
+ now=r;
+ round(title(r.g,'1 / 1')+'<div class="steps"><i class="now"></i></div>',m,'<h3>'+esc(m.note||T('atTheSecondYouFell'))+'</h3><div class="answers"><button data-a="0" class="fell">'+esc(T('iFell2'))+'</button></div>');
+ bindGuide(r.id);$('.answers').classList.add('here');autoGuide(r.id,r);
+ $('[data-a="0"]').onclick=async()=>{
+  const t=film?.ready&&film.time>0?film.time:null;
+  const at=t!=null&&t>=m.start-.5?Math.min(m.end,Math.max(m.start,t)):m.hit;
+  film?.pause();
+  let total=1;try{await account.countPlay('first');const c=await account.playCounts({game:'first'});total=(c.games.find(x=>x.game==='first')||{}).total||1}catch{}
+  r.data={lands:[],n:total,top:stamp(at)};
+  const own={...m,momentKey:newKey(),start:Math.max(0,at-4),hit:at,end:at+4,note:m.note||''};
+  finish({...r,rows:[own]},T('myWorld',{a:stamp(at),b:String(total)}),0);
+ };
+}
+// 나라별 얼굴 지도 — 내가 건 얼굴을 나라별로 센다(서버에 남은 내 판의 data.lands).
+async function facesPlay(r){
+ now=r;let lands=[];
+ try{const list=await account.plays({limit:50});const last=list.find(p=>p&&p.game==='faces'&&p.data&&Array.isArray(p.data.lands));if(last)lands=last.data.lands}catch{}
+ const mine=r.rows[0]||null;
+ const drawMap=()=>{now=r;
+  pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2>'+'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+'<p class="faceSay">'+esc(lands.length?'':T('noOneHasPinnedHere'))+'</p>'+(lands.length?'<div class="landMap">'+lands.map(([c,k])=>'<span class="chip"><b>'+esc(landName(c))+'</b> '+esc(T('playedN',{n:k}))+'</span>').join('')+'</div>':'')+
+   '<div class="answers">'+(mine?'<button class="main" data-mine>'+esc(T('pinAFaceISaved'))+'</button>':'')+'<button data-add>'+esc(T('saveMyMoment'))+'</button></div>','round');
+  const bm=$('[data-mine]');if(bm)bm.onclick=()=>one();
+  $('[data-add]').onclick=()=>Composer.open();
+  bindGuide(r.id);autoGuide(r.id,r);
+ };
+ const one=()=>{if(!mine)return drawMap();now=r;r.rows=[mine];r.data={lands:[],mine:myLand(),of:''};
+  round(title(r.g,'1 / 1')+'<div class="steps"><i class="now"></i></div>',mine,'<h3>'+esc(mine.note||'')+'</h3><div class="landsPick">'+landOptions(myLand())+'</div><div class="answers"><button data-a="0">'+esc(T('map'))+'</button><button data-a="1" class="main">'+esc(T('pinForEveryoneToSee'))+'</button></div>');
+  bindGuide(r.id);
+  const sel=$('.landsPick select');if(sel)sel.onchange=e=>{setLand(e.target.value);r.data.mine=e.target.value};
+  $('[data-a="0"]').onclick=()=>drawMap();
+  $('[data-a="1"]').onclick=()=>{const code=myLand()||(sel&&sel.value)||'';if(!code){sel?.focus();return LT.toast(T('pickACountry'))}
+   r.data={lands:[[code,(Number((lands.find(x=>x[0]===code)||[,'0'])[1])||0)+1]],mine:code,of:''};
+   finish({...r,rows:[mine]},T('pinnedOnTheMap'),0)};
+ };
+ if(mine)one();else drawMap();
+}
+// 세계 이상형 월드컵 — 둘씩 붙여 고른다. 고른 차례를 data(order·wins)로 남긴다.
+function cupPlay(r){
+ let rows=(r.rows||[]).filter(Boolean);
+ if(rows.length<2)return LT.toast(T('noSavedMoments'));
+ const n=2**Math.floor(Math.log2(Math.min(rows.length,8)));rows=rows.slice(0,n);r.rows=rows;
+ const order=shuffle([...Array(n).keys()]);r.data={order,wins:[]};
+ let round_=order.slice(),lv=0,pair=0;
+ const name=i=>rows[i].note||rows[i].videoTitle||stamp(rows[i].hit||rows[i].start);
+ const match=()=>{now=r;const two=[round_[pair*2],round_[pair*2+1]];
+  round(title(r.g,round_.length===2?T('final'):T('roundOf',{n:round_.length})+' '+(pair+1)+' / '+round_.length/2),rows[two[0]],
+   '<div class="answers cupAns"><button data-pick="0">'+photo(rows[two[0]])+'<b>'+esc(name(two[0]))+'</b></button><em>VS</em><button data-pick="1">'+photo(rows[two[1]])+'<b>'+esc(name(two[1]))+'</b></button></div>');
+  bindGuide(r.id);autoGuide(r.id,r);$$('[data-pick]').forEach(b=>b.onclick=()=>win(two[+b.dataset.pick]));
+ };
+ function win(i){(r.data.wins[lv]??=[]).push(i);pair+=1;
+  if(pair*2>=round_.length){round_=r.data.wins[lv];lv+=1;pair=0;if(round_.length<2)return done()}
+  match()}
+ function done(){const {wins}=r.data,rank=[];for(const list of [...wins].reverse().concat([order]))for(const i of list)if(!rank.includes(i))rank.push(i);
+  const to=i=>rank.indexOf(i);
+  finish({...r,rows:rank.map(i=>rows[i]),data:{order:order.map(to),wins:wins.map(a=>a.map(to))}},T('myType',{x:name(rank[0])}),0)}
+ match();
+}
+// 추억 역주행 — 연도가 빠진 내 순간은 먼저 고르고, 해가 늦은 순간부터 거슬러 내려간다.
+function pastPlay(r){
+ if(!r.rows.length)return LT.toast(T('noSavedMoments'));
+ const go=()=>{r.rows=[...r.rows].sort((a,b)=>(b.year||0)-(a.year||0));r.at=0;step()};
+ const step=()=>{const m=r.rows[r.at],n=r.rows.length,last=r.at===n-1;now=r;
+  round(title(r.g,(r.at+1)+' / '+n)+'<div class="steps">'+r.rows.map((_,i)=>'<i class="'+(i===r.at?'now':i<r.at?'passed':'')+'"></i>').join('')+'</div><b class="bigYear">'+(m.year||'')+'</b>',m,
+   '<div class="answers"><button data-a="0">'+esc(last?T('results2'):T('furtherBack'))+'</button><button data-a="1">'+esc(T('fellRightHere'))+'</button></div>');
+  bindGuide(r.id);autoGuide(r.id,r);
+  $('[data-a="0"]').onclick=()=>{if(last){const old=Math.min(...r.rows.map(x=>x.year||yearNow()));finish({...r,rows:r.rows.slice().reverse()},T('backYears',{n:yearNow()-old}),0)}else{r.at+=1;step()}};
+  $('[data-a="1"]').onclick=()=>finish(r,T('yearFell',{n:m.year||''}));
+ };
+ const ask=()=>{
+  if(!r.rows.some(m=>!m.year))return go();
+  const years=[];for(let y=yearNow();y>=1950;y-=1)years.push(y);
+  pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2><div class="yearRows">'+r.rows.map((m,i)=>'<div class="yearRow">'+photo(m)+'<span>'+esc(m.note||m.videoTitle||stamp(m.hit||m.start))+'</span><select class="years" data-y="'+i+'" aria-label="'+esc(T('year'))+'"><option value="">'+esc(T('year'))+'</option>'+years.map(y=>'<option'+(y===m.year?' selected':'')+'>'+y+'</option>').join('')+'</select></div>').join('')+'</div><div class="answers"><button class="main">'+esc(T('rewind'))+'</button></div>','round');
+  $('.answers button').onclick=()=>{const none=$$('[data-y]').find(s=>!s.value);if(none){none.focus();return LT.toast(T('pickAYear'))}$$('[data-y]').forEach((s,i)=>r.rows[i]={...r.rows[i],year:+s.value});go()};
+  autoGuide(r.id,r);
+ };
+ ask();
+}
+// 그때 그 사람 — 두 순간을 짝지어 그때와 지금을 나란히 본다.
+function personPlay(r){
+ const rows=(r.rows||[]).filter(Boolean);
+ if(rows.length<2)return LT.toast(T('noSavedMoments'));
+ const n=rows.length-(rows.length%2);r.rows=rows.slice(0,n);let i=0;
+ const step=()=>{const m=r.rows[i],second=i%2===1,last=i===n-1;now=r;
+  round(title(r.g,(i+1)+' / '+n)+'<div class="steps">'+r.rows.map((_,k)=>'<i class="'+(k===i?'now':k<i?'passed':'')+'"></i>').join('')+'</div>',m,
+   '<h3>'+esc(m.note||'')+'</h3><div class="answers"><button data-a="0" class="main">'+esc(second?(last?T('results2'):T('nextPair')):T('andNow'))+'</button>'+(second?'<button data-a="1">'+esc(T('thenAndNow'))+'</button>':'')+'</div>');
+  bindGuide(r.id);autoGuide(r.id,r);
+  $('[data-a="0"]').onclick=()=>{if(second&&last)return finish(r,T('pairsN',{n:n/2}),n-1);i+=1;step()};
+  const both=$('[data-a="1"]');if(both)both.onclick=()=>finish(r,T('pairsN',{n:n/2}),i);
+ };
+ step();
+}
+// 취향 닮은 러비 찾기 — 내 순간에서 멈춘 초를 맞히면 겹친 순간으로 센다.
+function kinPlay(r){
+ let rows=(r.rows||[]).slice(0,6);
+ if(!rows.length){
+  now=r;const own=(Store.trees||[]).filter(t=>Array.isArray(t.moments)&&t.moments.some(m=>!m.out));
+  pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2>'+'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+'<p class="faceSay">'+esc(T('youNeedAPublicTree'))+'</p>'+(own.length?'<div class="notes">'+own.slice(0,6).map(t=>'<button data-tree="'+esc(t.key)+'">'+lemon(r.g.characterId)+'<b>'+esc(t.name)+'</b></button>').join('')+'</div>':'')+'<div class="answers"><button class="main" data-add>'+esc(T('saveMyMoment'))+'</button></div>','round');
+  $$('[data-tree]').forEach(b=>b.onclick=()=>{const t=own.find(x=>x.key===b.dataset.tree);if(t)play(t.moments.filter(m=>!m.out).slice(0,6).map(m=>({...m,hit:m.hit??m.start,momentKey:newKey()})))});
+  $('[data-add]').onclick=()=>Composer.open();
+  bindGuide(r.id);autoGuide(r.id,r);return;
+ }
+ play(rows);
+ function play(list){r.rows=list;r.data={met:new Array(list.length).fill(0),with:''};let i=0;const n=list.length;
+  const step=()=>{const m=list[i];now=r;
+   round(title(r.g,(i+1)+' / '+n)+'<div class="steps">'+list.map((_,k)=>'<i class="'+(k===i?'now':k<i?'passed':'')+'"></i>').join('')+'</div>',m,
+    '<h3>'+esc(m.note||'')+'</h3><div class="answers"><button data-a="0" class="main">'+esc(T('here'))+'</button></div>');
+   bindGuide(r.id);$('.answers').classList.add('here');autoGuide(r.id,r);
+   $('[data-a="0"]').onclick=()=>{const t=film?.ready&&film.time>0?film.time:m.hit;const met=Math.abs(t-m.hit)<=3?1:0;r.data.met[i]=met;LT.toast(met?T('match'):T('itWas',{x:stamp(m.hit)}));
+    if(i<n-1){i+=1;setTimeout(step,260)}else{const sum=r.data.met.filter(Boolean).length;finish(r,T('overlapScore',{a:sum,b:n}),0)}};
+  };step();
+ }
+}
+
 // ---------- 멈춰 봐 ----------
 // 영상이 흐르는 동안 [여기] 한 번. 내 빛 → 친구 빛 → 몇 초 차이인지 → 친구의 앞뒤 7초.
 function halting(r,m){
@@ -253,12 +442,20 @@ function halting(r,m){
 
 // ---------- 둘이서 ----------
 const call=(fields)=>account.room({...fields,visitor:visitor()});
+// #3000 묶음 E: 방은 로그인한 참가자만 — 게스트에게는 로그인 안내를 띄운다.
+function loginGate(id=null){
+ pop('<h2 id="dialogTitle">'+esc(T('logIn'))+'</h2><p class="faceSay">'+esc(T('loginToPlay'))+'</p><div class="answers"><button class="main" id="goLogin">'+esc(T('logIn'))+'</button><button id="noLogin">'+esc(T('close'))+'</button></div>');
+ $('#goLogin').onclick=()=>{shut();LT.login()};
+ $('#noLogin').onclick=leave;
+ if(id)autoGuide(id,{custom:false,incoming:null});
+}
 async function two(g,key=''){
+ if(!Store.nick)return loginGate(g?.id||null);
  if(!key){raise('round')}
  const mark=++scene;let room;
  // 같은 브라우저에서 초대 링크를 열면 친구 자리로 앉는다.
  if(key&&readJson('rooms',[]).includes(key)&&!sessionStorage.getItem('lt72.host.'+key)&&!sessionStorage.getItem('lt72.guest'))sessionStorage.setItem('lt72.guest',crypto.randomUUID());
- try{room=await call({key,game:g?.id})}catch{LT.toast(T('cantOpenTheRoom'));if(history.state?.arcade)leave();else LT.swap('/');return}
+ try{room=await call({key,game:g?.id})}catch(e){LT.toast(roomSay(e)||T('cantOpenTheRoom'));if(history.state?.arcade)leave();else LT.swap('/');return}
  if(mark!==scene)return;
  if(!key){sessionStorage.setItem('lt72.host.'+room.key,'1');storeLocal('rooms',JSON.stringify([room.key,...readJson('rooms',[])].slice(0,60)))}
  const spec=g||catalog.get(room.game);if(!spec)return LT.swap('/');
@@ -271,17 +468,21 @@ async function two(g,key=''){
    const inviteText=T('inviteAFriend');
    const top='<div class="twins">'+lemon(0)+'<svg viewBox="0 0 70 66"><path d="M20 65Q62 37 26 28T13 2"/><path d="M49 65Q10 37 44 28T57 2"/></svg>'+lemon(spec.characterId)+'</div><h3>'+T('meXFriend')+'</h3>';
    const controls=active?pickList(opts,at)+'<input type="text" maxlength="44" placeholder="'+T('yourLine')+'" aria-label="'+T('yourLine')+'"><div class="answers"><button id="send">'+({duel:T('andOneMore'),talk:T('reply'),duo:T('plantTogether')}[spec.id])+'</button><button id="write">'+T('writeMine')+'</button>'+(v.rev?'<button id="done">'+(spec.id==='duel'?T('iLose'):T('finishTree'))+'</button>':'')+'</div>':'';
-   round(title(spec,who+' · '+v.rev+' / 6')+(spec.id==='duel'?cards(v,rows):top+conversation(rows)),rows.at(-1),controls+'<div class="route"><button class="chip" id="invite">'+inviteText+' '+icon('share')+'</button><span id="paired">'+(v.paired?T('youreBothIn'):T('waitingForYourFriend'))+'</span></div>');
+   round(title(spec,who+' · '+v.rev+' / 6')+(spec.id==='duel'?cards(v,rows):top+conversation(rows)),rows.at(-1),controls+'<div class="route"><button class="chip" id="invite">'+inviteText+' '+icon('share')+'</button><span id="paired">'+(v.paired?T('youreBothIn'):T('waitingForYourFriend'))+'</span><button class="chip" id="leaveRoom">'+T('logOut')+'</button></div>');
    const token=scene,typed=$('#panel input[type=text]');let busy=false;
    $('#maker').onclick=()=>guide(spec.characterId);
+   const how=$('.howTo');if(how)how.onclick=()=>openGuide(spec.id);
+   // 놀이별 안내: 둘이 하는 놀이도 처음 한 번만(방을 만든 사람에게).
+   if(!key&&typeof Guide!=='undefined'&&!Guide.seen(guideKey(spec.id))&&!Guide.on)setTimeout(()=>{if(modal.open&&now&&!Guide.on)openGuide(spec.id)},420);
    const chat=$('#panel .bubbles');if(chat)chat.scrollTop=chat.scrollHeight;
    $('#invite').onclick=()=>LT.copy(location.origin+'/v5/room?k='+v.key);
+   $('#leaveRoom').onclick=async()=>{try{await call({key:v.key,leave:true})}catch{}halt();leave()};
    $$('#panel [data-option]').forEach(b=>b.onclick=()=>{const text=typed.value;refresh(v,+b.dataset.option);$('#panel input[type=text]').value=text});
    async function send(item,label,end=false){
      if(busy)return;busy=true;
      if(item)item={...item,note:typed?.value.trim()||item.note,memo:''};
      try{const u=await call({key:v.key,rev:v.rev,turn:{item,label,end}});if(scene===token)refresh(u)}
-     catch{LT.toast(T('pleaseTryAgain'))}finally{busy=false}
+     catch(e){LT.toast(roomSay(e)||T('pleaseTryAgain'))}finally{busy=false}
    }
    if(active){
      $('#send').onclick=()=>send(opts[at],$('#send').textContent);

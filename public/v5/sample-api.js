@@ -146,6 +146,19 @@ const SampleApi=(()=>{
    return {key};
   },
   dared(db,name,p){dare(db,p.treeKey,name,p.visitor);return true},
+  // #3000 묶음 E: 놀이 수 — 같은 날 같은 사람·같은 놀이는 한 줄만 센다(서버 표의 기본키와 같은 규칙).
+  playCounts(db,name,p){
+   const day=new Date().toISOString().slice(0,10),rows=db.playCounts||[],game=tidy(p&&p.game,24);
+   const names=[...new Set(rows.filter(r=>!game||r.game===game).map(r=>r.game))].sort();
+   return {games:names.map(g=>({game:g,total:rows.filter(r=>r.game===g).length,today:rows.filter(r=>r.game===g&&r.day===day).length})),today:day};
+  },
+  countPlay(db,name,p){
+   if(!name)throw new Stop(401);
+   const game=tidy(p&&p.game,24);if(!game)throw bad();
+   const day=new Date().toISOString().slice(0,10),rows=db.playCounts||[];
+   if(rows.some(r=>r.name===name&&r.game===game&&r.day===day))return {counted:false,duplicate:true,game};
+   db.playCounts=[...rows,{name,game,day}];return {counted:true,duplicate:false,game};
+  },
   take(db,name,p){
    // 남의 트리를 내 공간에 심는다. 이미 심었으면 그 트리를 돌려준다.
    if(!name)throw new Stop(401);

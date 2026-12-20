@@ -65,3 +65,47 @@ dialog.round{overflow-x:clip}
  .round .guide .lemon{width:47px}
  .round .answers button{border-radius:17px}
 }
+
+/* #3000 묶음 E: 2판 새 놀이 7종과 놀이별 안내 */
+.gtour{position:absolute;inset:0;z-index:60;border-radius:inherit;pointer-events:none}
+.gtour .gdim{position:absolute;inset:0;border-radius:inherit;background:#08090b99}
+.gtour .gcap{position:absolute;left:50%;top:14px;translate:-50% 0;display:flex;align-items:center;gap:8px;max-width:calc(100% - 150px);padding:9px 16px;border-radius:20px;background:#191a11;color:#fff;font-size:15px;font-weight:760;line-height:1.25;box-shadow:0 0 0 1.5px #fff2}
+.gtour .gcap .gn{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#ffc234;color:#191a11;font-size:12px;flex:none}
+.gtour .gcap.in>*{animation:gIn .25s ease-out}
+@keyframes gIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.gtour .gfg{position:absolute;left:0;top:0;width:44px;height:54px;transition:transform .5s cubic-bezier(.3,.7,.3,1);pointer-events:none}
+.gtour .gfg svg{width:100%;height:100%;fill:#ff3b30;stroke:#fff;stroke-width:6px;stroke-linejoin:round;paint-order:stroke}
+.gtour .gskip{position:absolute;right:12px;top:14px;min-height:44px;padding:0 16px;border-radius:22px;background:#191a11;color:#fff;font-size:14px;font-weight:700;box-shadow:0 0 0 1.5px #fff3;pointer-events:auto;cursor:pointer}
+.askBox{text-align:center;display:grid;justify-items:center;gap:12px}
+.askBox .lemon{width:76px}
+.askBox .answers{justify-content:center}
+.askPlay{width:104px;height:104px;border-radius:50%;background:#ffc234;color:#191a11;display:grid;place-items:center}
+.askPlay i svg{width:44px;height:44px}
+.bigYear{display:block;text-align:center;font-size:34px;font-weight:900;letter-spacing:-.04em;color:#ffc234}
+.land.light .bigYear{color:#a97c00}
+.answers.cupAns{display:flex;align-items:stretch;justify-content:center;gap:10px}
+.answers.cupAns button{flex:1 1 0;min-width:0;max-width:240px;height:auto;min-height:96px;padding:8px;display:grid;gap:6px;justify-items:center;border-radius:20px}
+.answers.cupAns button .frame{width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden}
+.answers.cupAns button b{font-size:14px;font-weight:760;line-height:1.2;overflow-wrap:anywhere}
+.answers.cupAns em{font-style:normal;font-weight:900;font-size:16px;color:var(--tone);align-self:center}
+.yearRows{display:grid;gap:8px;margin:12px 0}
+.yearRow{display:flex;align-items:center;gap:10px}
+.yearRow .frame{width:92px;flex:none;aspect-ratio:16/9;border-radius:10px;overflow:hidden}
+.yearRow span{flex:1;min-width:0;font-size:14px;font-weight:650;overflow-wrap:anywhere}
+.yearRow select.years{min-height:44px;padding:0 10px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);font-size:14px}
+.landsPick{margin:10px 0}
+.landsPick select{width:100%;min-height:44px;padding:0 12px;border-radius:14px;background:var(--surface);color:var(--ink);border:1px solid var(--line);font-size:15px}
+.landMap{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.landMap .chip{min-height:44px}
+.faceSay{color:var(--muted);font-size:15px;font-weight:650;margin:8px 0}
+@media(max-width:600px){.gtour .gcap{font-size:14px;max-width:calc(100% - 118px)}.answers.cupAns em{display:none}}
+@media(prefers-reduced-motion:reduce){.gtour .gfg{transition:none}.gtour .gcap.in>*{animation:none}}
+
+/* #3000 묶음 E: 놀이 창의 닫기·? 단추도 누름 칸 44px */
+.land #panel>.exit{width:44px;height:44px;min-width:44px;min-height:44px}
+.round .howTo{min-width:44px;min-height:44px;padding:0 12px}
+
+#maker{min-height:44px}
+.round #sound,.round .original{min-height:44px;padding-block:8px}
+#maker{min-width:44px}
+.round .chip{min-height:44px}
