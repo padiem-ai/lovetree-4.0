@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { applySchema, createPool } from '../server/db/postgres.js';
 import { createV5PlaysRepo, V5_PLAYS_TABLE } from '../server/db/v5-plays-postgres.js';
+import { createV5TreeExtrasRepo, V5_TREE_EXTRAS_TABLE } from '../server/db/v5-tree-extras-postgres.js';
 import { ACCOUNT_USER_TABLES, createAccountRepo } from '../server/db/account-postgres.js';
 import { subjectHash } from '../server/account-service.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
@@ -14,6 +15,8 @@ const url = process.env.LOVETREE_TEST_DATABASE_URL || '';
 const skip = url ? false : 'isolated PostgreSQL test database is not configured';
 const MIGRATION = new URL('../server/db/migrations/v5-plays-261218.sql', import.meta.url);
 const ROLLBACK = new URL('../server/db/rollbacks/v5-plays-261218-rollback.sql', import.meta.url);
+const EXTRAS_MIGRATION = new URL('../server/db/migrations/v5-tree-extras-261220.sql', import.meta.url);
+const EXTRAS_ROLLBACK = new URL('../server/db/rollbacks/v5-tree-extras-261220-rollback.sql', import.meta.url);
 
 const play = (over = {}) => ({
   playId: randomUUID().replaceAll('-', '').slice(0, 16), clientKey: 'k-' + randomUUID(), treeId: null,
@@ -197,6 +200,193 @@ test('#2884 ① 탈퇴: 계정 삭제 표 목록에 한 줄이 있고, 실제 SQ
     assert.equal((await repo.list({ productId, subjectId: bystander })).length, 1, '다른 사람의 판은 남는다');
   } finally {
     await pool.query('DELETE FROM lovetree_v5_plays WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query('DELETE FROM lovetree_account_deletions WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});
+
+// #3000 묶음 C: 5 전용 트리 값 표(lovetree_v5_tree_extras) — 마이그레이션 재실행·되돌리기·제약·외래키 CASCADE.
+test('#3000 트리 전용 값 마이그레이션: 두 번 적용해도 같고 제약·외래키 CASCADE 가 맞으며 되돌린 뒤 다시 적용된다', { skip }, async () => {
+  assertIsolatedTestDatabase(url);
+  const pool = await createPool(url, { max: 1 });
+  const client = await pool.connect();
+  const schema = 'v5extras_' + randomUUID().replaceAll('-', '');
+  try {
+    await client.query('BEGIN');
+    await client.query(`CREATE SCHEMA ${schema}`);
+    await client.query(`SET LOCAL search_path TO ${schema}`);
+    // 외래키 대상(운영 표는 schema.sql 이 만든다)만 최소로 둔다.
+    await client.query('CREATE TABLE lovetree_workspaces (product_id text NOT NULL, subject_id text NOT NULL, PRIMARY KEY (product_id, subject_id))');
+    const migration = await readFile(EXTRAS_MIGRATION, 'utf8'), rollback = await readFile(EXTRAS_ROLLBACK, 'utf8');
+    await client.query(migration);
+    await client.query(migration);
+    const columns = await client.query(
+      `SELECT column_name, data_type, is_nullable FROM information_schema.columns
+        WHERE table_schema = $1 AND table_name = 'lovetree_v5_tree_extras' ORDER BY ordinal_position`, [schema]);
+    assert.deepEqual(columns.rows.map((row) => [row.column_name, row.data_type, row.is_nullable]), [
+      ['product_id', 'text', 'NO'], ['subject_id', 'text', 'NO'], ['tree_id', 'text', 'NO'], ['skin', 'text', 'NO'], ['genre', 'text', 'NO'],
+      ['memo_open', 'boolean', 'NO'], ['memo_take', 'boolean', 'NO'], ['anniversary_date', 'date', 'YES'], ['stay_moment_key', 'text', 'NO'],
+      ['extra', 'jsonb', 'NO'], ['updated_at', 'timestamp with time zone', 'NO']
+    ]);
+    assert.equal(columns.rows.some((row) => /name|email|phone/.test(row.column_name)), false, '실명·연락처 칸은 없다');
+    await client.query("INSERT INTO lovetree_workspaces (product_id, subject_id) VALUES ('t', 'alice'), ('t', 'bob')");
+    const insert = `INSERT INTO lovetree_v5_tree_extras
+      (product_id, subject_id, tree_id, skin, genre, memo_open, memo_take, anniversary_date, stay_moment_key, extra)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10::jsonb)`;
+    const put = (over = {}) => client.query(insert, [
+      over.productId ?? 't', over.subjectId ?? 'alice', over.treeId ?? 'tree-1', over.skin ?? '', over.genre ?? '',
+      over.memoOpen ?? false, over.memoTake ?? false, over.anniversaryDate ?? null, over.stayMomentKey ?? '',
+      JSON.stringify(over.extra ?? {})
+    ]);
+    const rejected = async (run, code) => {
+      await client.query('SAVEPOINT c');
+      await assert.rejects(run(), (error) => error.code === code);
+      await client.query('ROLLBACK TO SAVEPOINT c');
+    };
+    await put({ skin: 'board', genre: 'night', memoOpen: true, memoTake: true, anniversaryDate: '2026-11-21', stayMomentKey: 'aaaaaaaaaaa', extra: { moments: { aaaaaaaaaaa: { shape: '하트' } } } });
+    await rejected(() => put(), '23505');
+    await rejected(() => put({ subjectId: 'ghost', treeId: 'tree-2' }), '23503');
+    await rejected(() => put({ treeId: 'tree-3', skin: 'neon' }), '23514');
+    await rejected(() => put({ treeId: 'tree-3', genre: 'pop' }), '23514');
+    await rejected(() => put({ treeId: 'tree-3', memoOpen: false, memoTake: true }), '23514');
+    await rejected(() => put({ treeId: 'tree-3', stayMomentKey: 'bad key' }), '23514');
+    await rejected(() => put({ treeId: 'tree-3', anniversaryDate: '1899-12-31' }), '23514');
+    await rejected(() => put({ treeId: 'bad tree' }), '23514');
+    await rejected(() => put({ treeId: 'tree-3', extra: [] }), '23514');
+    await rejected(() => put({ treeId: 'tree-3', extra: { big: 'a'.repeat(1048577) } }), '23514');
+    // 외래키 CASCADE: 작업공간 줄을 지우면 그 주인의 전용 값도 함께 사라진다.
+    await put({ subjectId: 'bob', treeId: 'tree-b' });
+    await client.query("DELETE FROM lovetree_workspaces WHERE product_id = 't' AND subject_id = 'bob'");
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM lovetree_v5_tree_extras WHERE product_id = 't' AND subject_id = 'bob'")).rows[0].n, 0);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM lovetree_v5_tree_extras WHERE product_id = 't' AND subject_id = 'alice'")).rows[0].n, 1);
+    // 되돌리기: 표가 사라지고, 다시 적용하면 빈 표로 돌아온다.
+    await client.query(rollback);
+    assert.equal((await client.query('SELECT to_regclass($1) AS t', [schema + '.lovetree_v5_tree_extras'])).rows[0].t, null);
+    await client.query(migration);
+    assert.equal((await client.query('SELECT count(*)::int AS n FROM lovetree_v5_tree_extras')).rows[0].n, 0);
+  } finally {
+    await client.query('ROLLBACK').catch(() => {});
+    client.release();
+    await pool.end();
+  }
+});
+
+// #3000 묶음 C: 5 전용 트리 값 저장소 실제 SQL — 없음·저장·부분 갱신·서버 우선 첫 이전·트리 삭제 정리.
+test('#3000 트리 전용 값 저장소(실제 SQL): 저장·갱신·서버 우선 insertIfAbsent·트리 삭제 정리를 표 그대로 확인한다', { skip }, async () => {
+  assertIsolatedTestDatabase(url);
+  const pool = await createPool(url, { max: 2 });
+  const productId = 'v5extras-' + randomUUID().slice(0, 8);
+  const repo = createV5TreeExtrasRepo(pool);
+  const owner = 'alice-' + productId, other = 'bob-' + productId;
+  const extras = (over = {}) => ({
+    skin: 'board', genre: 'night', memoOpen: true, memoTake: true, anniversaryDate: '2026-11-21', stayMomentKey: 'aaaaaaaaaaa',
+    extra: { kind: 'play', play: { name: '놀이', id: 'laugh' }, looks: { gauge: 'heart' }, loose: [{ memoKey: 'loose0000001', text: '메모', from: '' }],
+      moments: { aaaaaaaaaaa: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '메모', shape: '하트', ticks: [{ line: 0, t: 3.5 }] } } },
+    ...over
+  });
+  try {
+    await applySchema(pool);
+    await pool.query(await readFile(EXTRAS_MIGRATION, 'utf8'));
+    const doc = JSON.stringify({ version: 1, trees: [], prefs: {} });
+    for (const subjectId of [owner, other]) {
+      await pool.query(`INSERT INTO lovetree_workspaces (product_id, subject_id, doc) VALUES ($1, $2, $3::jsonb) ON CONFLICT (product_id, subject_id) DO NOTHING`, [productId, subjectId, doc]);
+    }
+    assert.equal(await repo.get({ productId, subjectId: owner, treeId: 'tree-1' }), null);
+    assert.equal(await repo.hasAny({ productId, subjectId: owner }), false);
+    const first = await repo.save({ productId, subjectId: owner, treeId: 'tree-1', extras: extras() });
+    assert.equal(first.missing, false);
+    assert.equal(first.extras.treeId, 'tree-1');
+    assert.deepEqual([first.extras.skin, first.extras.genre, first.extras.memoOpen, first.extras.memoTake, first.extras.anniversaryDate, first.extras.stayMomentKey],
+      ['board', 'night', true, true, '2026-11-21', 'aaaaaaaaaaa']);
+    assert.equal(first.extras.kind, 'play');
+    assert.deepEqual(first.extras.play, { name: '놀이', id: 'laugh' });
+    assert.deepEqual(first.extras.moments.aaaaaaaaaaa.ticks, [{ line: 0, t: 3.5 }]);
+    assert.match(first.extras.updatedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.equal(await repo.hasAny({ productId, subjectId: owner }), true);
+    // 같은 트리 다시 저장: 새 줄이 아니라 한 줄을 바꾼다(메모 감추기·기념일 지우기).
+    const second = await repo.save({ productId, subjectId: owner, treeId: 'tree-1', extras: extras({ skin: 'book', memoOpen: false, memoTake: false, anniversaryDate: null, genre: '', extra: { kind: 'basic', looks: {}, loose: [], moments: {} } }) });
+    assert.equal(second.extras.skin, 'book');
+    assert.deepEqual([second.extras.memoOpen, second.extras.memoTake, second.extras.anniversaryDate, second.extras.kind], [false, false, null, 'basic']);
+    assert.deepEqual(second.extras.moments, {});
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM lovetree_v5_tree_extras WHERE product_id = $1 AND subject_id = $2', [productId, owner])).rows[0].n, 1);
+    assert.equal((await repo.get({ productId, subjectId: owner, treeId: 'tree-1' })).skin, 'book');
+    // insertIfAbsent: 이미 있으면 그대로(서버 우선), 없으면 새로 만든다.
+    const kept = await repo.insertIfAbsent({ productId, subjectId: owner, treeId: 'tree-1', extras: extras({ skin: 'wall' }) });
+    assert.deepEqual([kept.missing, kept.created], [false, false]);
+    assert.equal((await repo.get({ productId, subjectId: owner, treeId: 'tree-1' })).skin, 'book');
+    const added = await repo.insertIfAbsent({ productId, subjectId: owner, treeId: 'tree-2', extras: extras({ skin: 'wall' }) });
+    assert.deepEqual([added.missing, added.created], [false, true]);
+    assert.equal((await repo.get({ productId, subjectId: owner, treeId: 'tree-2' })).skin, 'wall');
+    // 다른 사람의 같은 트리 번호는 다른 줄.
+    const foreign = await repo.insertIfAbsent({ productId, subjectId: other, treeId: 'tree-1', extras: extras({ skin: 'shelf' }) });
+    assert.equal(foreign.created, true);
+    // 트리 삭제 훅: 워크스페이스에 남은 트리만 남긴다.
+    assert.equal(await repo.deleteForMissingTrees({ productId, subjectId: owner, treeIds: ['tree-2'] }), 1);
+    assert.equal(await repo.get({ productId, subjectId: owner, treeId: 'tree-1' }), null);
+    assert.equal((await repo.get({ productId, subjectId: owner, treeId: 'tree-2' })).skin, 'wall');
+    assert.equal((await repo.get({ productId, subjectId: other, treeId: 'tree-1' })).skin, 'shelf', '다른 사람 줄은 그대로다');
+    assert.equal(await repo.deleteForMissingTrees({ productId, subjectId: owner, treeIds: [] }), 1);
+    assert.equal(await repo.hasAny({ productId, subjectId: owner }), false);
+    assert.equal(await repo.hasAny({ productId, subjectId: other }), true);
+  } finally {
+    await pool.query('DELETE FROM lovetree_workspaces WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query(`DELETE FROM ${V5_TREE_EXTRAS_TABLE} WHERE product_id = $1`, [productId]).catch(() => {});
+    await pool.end();
+  }
+});
+
+// #3000 묶음 C: 표가 아직 없는 구간(마이그레이션 적용 전)에는 읽기는 null, 쓰기는 missing 으로 알린다.
+test('#3000 트리 전용 값 저장소: 표가 아직 없으면 읽기는 null, 쓰기는 missing 으로 알린다', { skip }, async () => {
+  assertIsolatedTestDatabase(url);
+  const pool = await createPool(url, { max: 1 });
+  const client = await pool.connect();
+  const schema = 'nov5extras_' + randomUUID().replaceAll('-', '');
+  try {
+    await client.query(`CREATE SCHEMA ${schema}`);
+    await client.query(`SET search_path TO ${schema}`);
+    const fake = { query: (...args) => client.query(...args) };
+    const repo = createV5TreeExtrasRepo(fake);
+    assert.equal(await repo.get({ productId: 't', subjectId: 'alice', treeId: 'tree-1' }), null);
+    const saved = await repo.save({ productId: 't', subjectId: 'alice', treeId: 'tree-1', extras: { skin: '', genre: '', memoOpen: false, memoTake: false, anniversaryDate: null, stayMomentKey: '', extra: {} } });
+    assert.deepEqual([saved.missing, saved.extras], [true, null]);
+    const inserted = await repo.insertIfAbsent({ productId: 't', subjectId: 'alice', treeId: 'tree-1', extras: { skin: '', genre: '', memoOpen: false, memoTake: false, anniversaryDate: null, stayMomentKey: '', extra: {} } });
+    assert.deepEqual([inserted.missing, inserted.created], [true, false]);
+    assert.equal(await repo.hasAny({ productId: 't', subjectId: 'alice' }), false);
+    assert.equal(await repo.deleteForMissingTrees({ productId: 't', subjectId: 'alice', treeIds: [] }), 0);
+  } finally {
+    await client.query('RESET search_path');
+    client.release();
+    await pool.end();
+  }
+});
+
+// #3000 묶음 C: 탈퇴 때 계정 삭제 표 목록이 이 표를 지우고, 실제 SQL 탈퇴가 이 사람의 값만 지운다.
+test('#3000 트리 전용 값 탈퇴: 계정 삭제 표 목록에 한 줄이 있고 실제 SQL 탈퇴가 이 사람의 값만 지운다', { skip }, async () => {
+  assertIsolatedTestDatabase(url);
+  const pool = await createPool(url, { max: 2 });
+  const productId = 'v5extrasdel-' + randomUUID().slice(0, 8);
+  const leaver = 'leaver-' + productId, bystander = 'bystander-' + productId;
+  const minimal = { skin: 'board', genre: '', memoOpen: false, memoTake: false, anniversaryDate: null, stayMomentKey: '', extra: { kind: 'basic', looks: {}, loose: [], moments: {} } };
+  try {
+    await applySchema(pool);
+    assert.ok(ACCOUNT_USER_TABLES.some((entry) => entry.table === V5_TREE_EXTRAS_TABLE && entry.where === 'subject_id = $2'),
+      'ACCOUNT_USER_TABLES 에 lovetree_v5_tree_extras 한 줄이 있다');
+    const repo = createV5TreeExtrasRepo(pool);
+    const doc = JSON.stringify({ version: 1, trees: [], prefs: {} });
+    for (const subjectId of [leaver, bystander]) {
+      await pool.query(`INSERT INTO lovetree_workspaces (product_id, subject_id, doc) VALUES ($1, $2, $3::jsonb) ON CONFLICT (product_id, subject_id) DO NOTHING`, [productId, subjectId, doc]);
+    }
+    await repo.save({ productId, subjectId: leaver, treeId: 'tree-l', extras: minimal });
+    await repo.save({ productId, subjectId: bystander, treeId: 'tree-b', extras: minimal });
+    const accounts = createAccountRepo(pool);
+    const out = await accounts.deleteAll({ productId, subjectId: leaver, subjectHash: subjectHash(leaver) });
+    assert.equal(out.deleted, true);
+    assert.equal(out.tables[V5_TREE_EXTRAS_TABLE], 1, '이 사람의 값 한 줄을 지운다');
+    assert.equal(await repo.get({ productId, subjectId: leaver, treeId: 'tree-l' }), null);
+    assert.ok(await repo.get({ productId, subjectId: bystander, treeId: 'tree-b' }), '다른 사람의 값은 남는다');
+  } finally {
+    await pool.query('DELETE FROM lovetree_workspaces WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.query(`DELETE FROM ${V5_TREE_EXTRAS_TABLE} WHERE product_id = $1`, [productId]).catch(() => {});
     await pool.query('DELETE FROM lovetree_account_deletions WHERE product_id = $1', [productId]).catch(() => {});
     await pool.end();
   }

@@ -31,5 +31,7 @@ export function handlerForPath(path) {
   if (p === '/api/ai-assist/more-videos') return 'moreVideos';
   // #2441: 사용자 글 AI 번역(공개 글 한정, 기본 꺼짐) — 켜져 있는지 읽기(GET)와 번역 요청(POST).
   if (p === '/api/text-translations' || p === '/api/text-translations/status') return 'translate';
+  // #3000 묶음 C: 러브트리 5 트리 전용 값 — 읽기(GET treeId·shareId)·쓰기(PUT)·기기 값 첫 이전(POST import).
+  if (p === '/api/v5/tree-extras' || p === '/api/v5/tree-extras/import') return 'v5Extras';
  return 'storage';
 }
