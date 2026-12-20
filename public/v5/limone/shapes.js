@@ -12,11 +12,13 @@ export const NAMES={mind:T('mindMap'),love:T('lovetree'),index:T('shapeIndex'),b
 // 여러 파일을 주면 적은 차례대로 이어 붙여 한 장으로 만든다(큰 CSS를 역할별로 나눠도 겹침 순서는 그대로).
 export async function sheet(...urls){const s=new CSSStyleSheet();s.replaceSync((await Promise.all(urls.map(async url=>(await fetch(url)).text()))).join('\n'));return s}
 export const look=await sheet('/v5/limone/shape.css'),motion=await sheet('/v5/limone/motion.css');
+// #3000 묶음 F: 깔끔하게에서의 모양 안쪽 겉모양(상자에 .clean 이 있을 때만 쓰인다).
+const cleanLook=await sheet('/v5/limone/clean-shape.css');
 const bags=new Map();       // 트리마다 하나: 확대한 자리, 나무의 빛깔처럼 보는 동안 남는 것
 function stage(host){
  if(host.lime?.box.parentNode===host)return host.lime;
  const box=LT.el('div','limeBox'),pages=LT.el('div'),el=document.createElement('div'),root=box.attachShadow({mode:'open'});
- root.adoptedStyleSheets=[look,motion];root.append(el);host.replaceChildren(box,pages);
+ root.adoptedStyleSheets=[look,motion,cleanLook];root.append(el);host.replaceChildren(box,pages);
  // 메모 종이는 모양이 아니라 memo.js 가 받는다.
  root.addEventListener('pointerdown',e=>{const s=e.target.closest('[data-slip]');if(s)Memo.grab(e,{...(s.dataset.loose?{loose:s.dataset.loose}:{from:s.dataset.slip}),text:s.classList.contains('blank')?'':s.textContent,node:s})},true);
  root.addEventListener('click',e=>{if(e.target.closest('[data-slip]')){e.stopPropagation();e.preventDefault()}},true);
@@ -25,7 +27,7 @@ function stage(host){
  return host.lime=me
 }
 for(const [id,name] of Object.entries(NAMES))Limone.shape(id,{name,draw(host,tree,o){
- const at=stage(host);if(at.held){at.late=true;return}
+ const at=stage(host);at.box.classList.toggle('clean',typeof Clean!=='undefined'&&Clean.on());if(at.held){at.late=true;return}
  const {from}=Grove.at(host,tree,o),key=tree.key||tree.title;
  if(!bags.has(key))bags.set(key,{});
  const bag=Object.assign(bags.get(key),{variety:undefined,fold:undefined,pins:undefined},tree.looks,tree,{characterId:tree.who,round:{big:tree.big}});

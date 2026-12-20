@@ -1147,3 +1147,55 @@ test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을
   await new Promise((resolve) => child.once('exit', resolve));
   assert.ok(!/ReferenceError/.test(out), '시작 중 정의 오류 없음: ' + out.slice(-600));
 });
+
+test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 공유 주소로 되며, bare 면 메모성 값이 빠지고 취소·비공개·남의 변경은 막힌다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const guest = await boot(server.origin);
+  const one = await a.call('save', { tree: { name: '축하 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
+  const shareId = await a.api.shareTree(one.key);
+  assert.match(shareId, /^[\w-]{20,64}$/, '4.1 공유 행의 shareId 를 그대로 쓴다');
+  const saved = await a.api.saveShareState(shareId, {
+    form: 'heart', n: 30, days: 5, template: 'mind', skin: 'mind', bare: true, at: 'aaaaaaaaaaa',
+    looks: { memoView: 'letter', fold: { aaaaaaaaaaa: 'o' }, pins: { x: { m: 'mind', x: 1, y: 2 } }, whys: ['까닭'], board: { words: [{ text: '비밀 글', x: 1, y: 2 }], ties: [{ a: 'aaaaaaaaaaa', b: 'aaaaaaaaaaa', why: '비밀 까닭' }], paper: 1 } }
+  });
+  assert.deepEqual([saved.form, saved.n, saved.days, saved.bare], ['heart', 30, 5, true]);
+  // bare(메모 빼고 공유)면 메모성 값(보드 글·실 까닭·접기·핀)이 저장되지 않는다.
+  const looks = saved.looks;
+  assert.equal(looks.memoView, 'letter', '메모와 상관없는 모양 값은 남는다');
+  assert.equal('fold' in looks, false, '접기 빠짐');
+  assert.equal('pins' in looks, false, '핀 빠짐');
+  assert.equal('whys' in looks, false, '까닭 빠짐');
+  assert.deepEqual(looks.board.words, [], '보드 글 빠짐');
+  assert.equal(looks.board.ties[0].why, '', '실 까닭 빠짐');
+  assert.equal(looks.board.paper, 1);
+  // 다른 사람·로그인 전이 바꾸려 하면 막힌다(403 / 401).
+  await assert.rejects(() => b.api.saveShareState(shareId, { form: 'star', n: 1, days: 1 }), (error) => String(error.message) === '403');
+  await assert.rejects(() => guest.api.saveShareState(shareId, { form: 'star', n: 1, days: 1 }), (error) => ['401', '403'].includes(String(error.message)));
+  // 공개 읽기(게스트·다른 회원): 축하 상태가 보인다.
+  const seen = await guest.api.shareState(shareId);
+  assert.deepEqual([seen.form, seen.n, seen.days, seen.bare], ['heart', 30, 5, true]);
+  assert.equal((await b.api.shareState(shareId)).form, 'heart');
+  // 허용 밖 값은 400.
+  await assert.rejects(() => a.api.saveShareState(shareId, { form: 'heart', n: 0, days: 1 }), (error) => String(error.message) === '400');
+  await assert.rejects(() => a.api.saveShareState(shareId, { form: 'heart', n: 30 }), (error) => String(error.message) === '400');
+  await assert.rejects(() => a.api.saveShareState(shareId, { form: 'diamond', n: 1, days: 1 }), (error) => String(error.message) === '400');
+  // 주인이 바꾸면 같은 공유 주소가 새 값으로 보인다(만들기·바꾸기 같은 길).
+  const changed = await a.api.saveShareState(shareId, { form: 'star', n: 100, days: 13, template: 'mind', skin: 'mind', bare: false, looks: { fold: { a: 'o' } } });
+  assert.deepEqual([changed.form, changed.n, changed.days, 'fold' in changed.looks], ['star', 100, 13, true]);
+  // 비공개로 바꾸면 공유 상태를 볼 수 없다.
+  await a.call('open', { treeKey: one.key, on: false });
+  await assert.rejects(() => guest.api.shareState(shareId), (error) => ['403', '404'].includes(String(error.message)));
+  await a.call('open', { treeKey: one.key, on: true });
+  assert.equal((await guest.api.shareState(shareId)).form, 'star', '다시 공개하면 같은 주소로 보인다');
+  // 주인이 공유를 취소하면 410 이고, 취소된 공유는 주인도 바꿀 수 없다(409).
+  const sid2 = await a.api.shareTree(one.key);
+  await a.api.saveShareState(sid2, { form: 'tree', n: 30, days: 2, template: 'mind', skin: 'mind', bare: true, looks: {} });
+  assert.equal((await guest.api.shareState(sid2)).form, 'tree');
+  await a.api.revokeShare(sid2);
+  await assert.rejects(() => guest.api.shareState(sid2), (error) => String(error.message) === '410');
+  await assert.rejects(() => a.api.saveShareState(sid2, { form: 'star', n: 1, days: 1 }), (error) => String(error.message) === '409');
+  await assert.rejects(() => guest.call('tree', { treeKey: sid2 }), (error) => ['404', '410'].includes(String(error.message)));
+});

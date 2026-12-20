@@ -159,6 +159,19 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       if (path === '/api/community/people') return people ? send(res, 200, { items: people, nextCursor: null, counts: { people: people.length } }) : send(res, 404, { error: { code: 'not_found' } });
       const share = /^\/api\/public\/shares\/([A-Za-z0-9_-]{20,64})$/.exec(path);
       if (share && shares[share[1]]) return send(res, 200, shares[share[1]]);
+      // #3000 묶음 F: 화면에서 방금 만든 공유(POST /api/shares)도 4.1 공개 읽기와 같은 규칙으로 답한다 —
+      //  취소된 공유 410 · 나만 보기 403 · 없는 공유 404. (고정 자료 shares 는 위에서 먼저 답한다.)
+      if (share) {
+        const row = await shareRepo.load({ productId: PRODUCT, shareId: share[1] });
+        if (!row) return send(res, 404, { error: { code: 'share_not_found' } });
+        if (row.status !== 'active') return send(res, 410, { error: { code: 'share_revoked' } });
+        const seen = await visibilityRepo.get({ productId: PRODUCT, subjectId: row.subjectId, treeId: row.treeId });
+        if (seen?.visibility !== 'public') return send(res, 403, { error: { code: 'tree_private' } });
+        const ws = await workspace(row.subjectId);
+        const tree = ws?.doc?.trees?.find((t) => t.id === row.treeId);
+        if (!tree) return send(res, 404, { error: { code: 'tree_not_found' } });
+        return send(res, 200, { share: { shareId: row.shareId, treeId: row.treeId, view: row.view, status: row.status, owner: { handle: handles[row.subjectId] || '' } }, tree });
+      }
       if (path.startsWith('/api/')) {
         const chunks = []; for await (const chunk of req) chunks.push(chunk);
         const body = Buffer.concat(chunks).toString('utf8');

@@ -70,6 +70,11 @@ const account=(()=>{
    // 알림: 4.1 처럼 news() 를 부르면(목록을 열면) 서버가 읽음으로 남긴다. newsUnread() 는 안 읽은 수만 센다.
    news:()=>call('news'),
    newsUnread:()=>call('newsUnread'),
-   read:(ids=null)=>call('read',{ids})
+   read:(ids=null)=>call('read',{ids}),
+   // #3000 묶음 F: 축하 공유 상태(LOVETREE 5 공유 행 하나에 얹는다) · 공유 만들기/취소. 서버가 없으면(샘플 층) null.
+   shareState:async shareId=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareState(shareId):null},
+   saveShareState:async(shareId,state)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveShareState(shareId,state):null},
+   shareTree:async treeKey=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareTree(treeKey):''},
+   revokeShare:async shareId=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.revokeShare(shareId):false}
  })
 })();
