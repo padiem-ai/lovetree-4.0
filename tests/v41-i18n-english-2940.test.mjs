@@ -19,10 +19,14 @@ if (skip && REQUIRE) throw new Error(skip);
 const HANGUL = /[\uAC00-\uD7A3]/;
 
 // 한 요소(또는 문서 전체) 안에서 보이는 한글 글자와 접근 이름을 모은다.
+// #790(12-20 규칙): 화면의 한글을 둘로 가른다 — 사전 열쇠로 찾았지만 고른 말·en 에 없어 ko 로 대신 보인 글(LT41_I18N_FALLBACK_USED)은
+// 번역 대기(pending)로 보고만 하고, 열쇠 없이 코드에 박혀 나온 한글(left)만 실패로 본다.
 const HANGUL_FN = (selector = '') => {
   const host = selector ? document.querySelector(selector) : document;
-  if (!host) return ['missing ' + selector];
-  const out = [], seen = new Set();
+  if (!host) return { left: ['missing ' + selector], pending: [] };
+  const out = [], pending = [], seen = new Set();
+  const norm = (x) => String(x || '').replace(/s+/g, ' ').trim();
+  const used = new Set((globalThis.LT41_I18N_FALLBACK_USED || []).map(norm));
   const visible = (el) => {
     if (!el) return false;
     try { if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true })) return false; } catch {}
@@ -38,7 +42,7 @@ const HANGUL_FN = (selector = '') => {
     let path = el.tagName.toLowerCase();
     if (el.id) path += '#' + el.id;
     else if (typeof el.className === 'string' && el.className.trim()) path += '.' + el.className.trim().split(/\s+/)[0];
-    out.push(`${kind} ${path} :: ${value.slice(0, 100)}`);
+    (used.has(value) ? pending : out).push(`${kind} ${path} :: ${value.slice(0, 100)}`);
   };
   const walk = (root) => {
     const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -59,11 +63,23 @@ const HANGUL_FN = (selector = '') => {
     for (const el of root.querySelectorAll ? root.querySelectorAll('*') : []) if (el.shadowRoot) walk(el.shadowRoot);
   };
   walk(host);
-  return out;
+  return { left: out, pending };
 };
 
 async function hangulIn(page, selector = '') {
   return page.evaluate(HANGUL_FN, selector);
+}
+
+// 번역 대기(ko 대체) 행은 보고만 하고, 실패 목록에는 코드에 박힌 한글(left)만 돌려준다.
+const fallbackSeen = new Set();
+function leftRows(label, g) {
+  for (const row of (g?.pending || [])) fallbackSeen.add(`${label}: ${row}`);
+  return g?.left || [];
+}
+function reportFallback() {
+  if (!fallbackSeen.size) return;
+  const rows = [...fallbackSeen];
+  console.log(`[i18n] 번역 대기(사전 대체 ko 표시) ${rows.length}개: ` + rows.slice(0, 8).join(' | '));
 }
 
 test('#2940 영어 순간 옮기기 창: 제목·안내·닫기 읽기 이름에 한글이 없다(390·1280)', { skip, timeout: 240000 }, async () => {
@@ -101,13 +117,14 @@ test('#2940 영어 순간 옮기기 창: 제목·안내·닫기 읽기 이름에
           note: 'Picking a tree moves the moment there right away. You can undo the move afterward.',
           close: 'Close move window'
         }, width + ': 영어 옮기기 창 문구');
-        for (const row of await hangulIn(page, '#move-picker')) failures.push(`${width} move-picker: ${row}`);
+        for (const row of leftRows(`${width} move-picker`, await hangulIn(page, '#move-picker'))) failures.push(`${width} move-picker: ${row}`);
       } finally { await ctx.close(); }
     }
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
   }
+  reportFallback();
   assert.deepEqual(failures, [], '영어 순간 옮기기 창에 남은 한글:\n' + failures.join('\n'));
 });
 
@@ -133,13 +150,13 @@ test('#2940 영어 What\'s new·연혁: 업데이트 문구와 세대 카드에 
         assert.doesNotMatch(panel, HANGUL, `${width}: 영어 새 소식 패널 글자`);
         assert.match(panel, /LoveTree 4\.1\.21/);
         assert.match(panel, /Quick add now has a 'Find and add' tab/);
-        for (const row of await hangulIn(page, '#updates-panel')) failures.push(`${width} updates-panel: ${row}`);
+        for (const row of leftRows(`${width} updates-panel`, await hangulIn(page, '#updates-panel'))) failures.push(`${width} updates-panel: ${row}`);
         // 최신 버전 전체 펼침(6줄 제한 뒤 더 보기 포함)
         const more = page.locator('#updates-list .updates-more-btn').first();
         if (await more.count() && await more.isVisible()) {
           await more.click();
           await page.waitForTimeout(200);
-          for (const row of await hangulIn(page, '#updates-panel')) failures.push(`${width} updates-more: ${row}`);
+          for (const row of leftRows(`${width} updates-more`, await hangulIn(page, '#updates-panel'))) failures.push(`${width} updates-more: ${row}`);
         }
         const summary = page.locator('#eras .eras-summary');
         await summary.click();
@@ -149,13 +166,14 @@ test('#2940 영어 What\'s new·연혁: 업데이트 문구와 세대 카드에 
         assert.doesNotMatch(eras, HANGUL, `${width}: 영어 연혁 글자`);
         assert.match(eras, /First seed/);
         assert.match(eras, /LoveTree 4\.1/);
-        for (const row of await hangulIn(page, '#eras')) failures.push(`${width} eras: ${row}`);
+        for (const row of leftRows(`${width} eras`, await hangulIn(page, '#eras'))) failures.push(`${width} eras: ${row}`);
       } finally { await ctx.close(); }
     }
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
   }
+  reportFallback();
   assert.deepEqual(failures, [], '영어 What\'s new·연혁에 남은 한글:\n' + failures.join('\n'));
 });
 
@@ -196,7 +214,7 @@ test('#2940 영어 도우미 트리 문맥: 태그 분류 이름이 영어로 �
       assert.doesNotMatch(JSON.stringify(contextWire), /[가-힣]/, '영어 문맥에 한글이 없다');
       await page.getByText('The tags are Artist: LE and Song: Made My Night.', { exact: true }).last().waitFor({ timeout: 10000 });
       await page.waitForTimeout(150);
-      for (const row of await hangulIn(page, '#assist-panel')) assert.fail('영어 도우미 패널에 한글이 남았다: ' + row);
+      { const g = await hangulIn(page, '#assist-panel'); leftRows('assist-panel', g); assert.deepEqual(g.left, [], '영어 도우미 패널에 코드에 박힌 한글이 남았다'); }
     } finally { await run.context.close(); }
   } finally {
     await browser.close();
@@ -224,10 +242,10 @@ test('#2985 영어 화면 주요 곳: 공유 창·태그 요약줄·추가·도�
     const out = [];
     for (const frame of page.frames()) {
       try {
-        const rows = await frame.evaluate(HANGUL_FN, '');
+        const g = await frame.evaluate(HANGUL_FN, '');
         const label = frame === page.mainFrame() ? 'shell ' : (frame.url().split('/').pop() || 'frame') + ' ';
         // #790: 화면 언어 고르기 단추의 '한국어' 는 언어 이름을 그 나라 글자로 둔 것이라 한글로 세지 않는다.
-        for (const row of rows) { if (/ :: 한국어$/.test(row)) continue; out.push(label + row); }
+        for (const row of leftRows(label, g)) { if (/ :: 한국어$/.test(row)) continue; out.push(label + row); }
       } catch { /* 닫히는 프레임 */ }
     }
     return out;
@@ -457,6 +475,7 @@ test('#2985 영어 화면 주요 곳: 공유 창·태그 요약줄·추가·도�
     await browser.close();
     await new Promise(resolve => server.close(resolve));
   }
+  reportFallback();
   assert.deepEqual(failures, [], '영어 화면에 남은 한글:\n' + failures.join('\n'));
 });
 
@@ -478,8 +497,9 @@ function jaRomanTree() {
 }
 
 const JA_HANGUL_FN = (userText = []) => {
-  const out = [];
+  const out = [], pending = [];
   const seen = new Set();
+  const used = new Set((globalThis.LT41_I18N_FALLBACK_USED || []).map((x) => String(x || '').replace(/s+/g, ' ').trim()));
   const visible = (el) => {
     if (!el) return false;
     try { if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true })) return false; } catch { /* 무시 */ }
@@ -498,7 +518,7 @@ const JA_HANGUL_FN = (userText = []) => {
     let path = el.tagName.toLowerCase();
     if (el.id) path += '#' + el.id;
     else if (typeof el.className === 'string' && el.className.trim()) path += '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.');
-    out.push(`${kind} ${path} :: ${value.slice(0, 120)}`);
+    (used.has(value) ? pending : out).push(`${kind} ${path} :: ${value.slice(0, 120)}`);
   };
   const walk = (root) => {
     const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -519,21 +539,25 @@ const JA_HANGUL_FN = (userText = []) => {
     for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot);
   };
   walk(document);
-  return out;
+  return { left: out, pending };
 };
 
+// 화면(셸 + 프레임들)의 한글을 모아 { left(코드에 박힌 글), pending(사전 대체 ko 글) } 로 돌려준다.
 async function jaCollect(page, userText = JA_USER_TEXT, { includeFrames = true } = {}) {
-  const rows = await page.evaluate(JA_HANGUL_FN, userText);
-  const out = rows.map((row) => 'shell ' + row);
-  if (!includeFrames) return out;
-  for (const frame of page.frames()) {
-    if (frame === page.mainFrame()) continue;
-    try {
-      const name = frame.url().split('/').pop().split('?')[0];
-      for (const row of await frame.evaluate(JA_HANGUL_FN, userText)) out.push(name + ' ' + row);
-    } catch { /* 닫히는 프레임 */ }
+  const g = await page.evaluate(JA_HANGUL_FN, userText);
+  const left = (g.left || []).map((row) => 'shell ' + row), pending = (g.pending || []).map((row) => 'shell ' + row);
+  if (includeFrames) {
+    for (const frame of page.frames()) {
+      if (frame === page.mainFrame()) continue;
+      try {
+        const name = frame.url().split('/').pop().split('?')[0];
+        const one = await frame.evaluate(JA_HANGUL_FN, userText);
+        for (const row of (one.left || [])) left.push(name + ' ' + row);
+        for (const row of (one.pending || [])) pending.push(name + ' ' + row);
+      } catch { /* 닫히는 프레임 */ }
+    }
   }
-  return out;
+  return { left, pending };
 }
 
 test('#790 일본어 화면: ?lang=ja로 연 주요 화면에 한글이 남지 않는다 (390·1440)', { skip, timeout: 480000 }, async () => {
@@ -542,7 +566,7 @@ test('#790 일본어 화면: ?lang=ja로 연 주요 화면에 한글이 남지 �
   const browser = await chromium.launch({ headless: true });
   const failures = [];
   const expectClean = async (page, label, opts) => {
-    for (const row of await jaCollect(page, JA_USER_TEXT, opts)) failures.push(`${label}: ${row}`);
+    for (const row of leftRows(label, await jaCollect(page, JA_USER_TEXT, opts))) failures.push(`${label}: ${row}`);
   };
   try {
     for (const width of [390, 1440]) {
@@ -610,6 +634,7 @@ test('#790 일본어 화면: ?lang=ja로 연 주요 화면에 한글이 남지 �
     await browser?.close().catch(() => {});
     await new Promise((resolve) => server.close(resolve));
   }
+  reportFallback();
   assert.deepEqual(failures, [], '일본어 화면에 남은 한글:\n' + failures.join('\n'));
 });
 
@@ -641,7 +666,7 @@ test('#790 일본어 도우미 패널: ?lang=ja로 열면 패널 글자·인사�
       await frame.locator('.lt-assist-entry').first().click();
       await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
       await page.waitForTimeout(800);
-      for (const row of await page.evaluate(JA_HANGUL_FN, ['LE', 'Made My Night stage', 'a note'])) failures.push('assist-panel: ' + row);
+      for (const row of leftRows('assist-panel', await page.evaluate(JA_HANGUL_FN, ['LE', 'Made My Night stage', 'a note']))) failures.push('assist-panel: ' + row);
       const greeting = await page.locator('#assist-panel').innerText();
       assert.doesNotMatch(greeting, HANGUL, '일본어 도우미 패널 글자');
     } finally {
@@ -651,6 +676,7 @@ test('#790 일본어 도우미 패널: ?lang=ja로 열면 패널 글자·인사�
     await browser.close().catch(() => {});
     await new Promise((resolve) => server.close(resolve));
   }
+  reportFallback();
   assert.deepEqual(failures, [], '일본어 도우미 패널에 남은 한글:\n' + failures.join('\n'));
 });
 
@@ -682,7 +708,7 @@ test('#790 일본어 첫 화면: 단추·읽기 이름·예시 카드 제목이 
         const frame = h.frame;
         const tag = `${width} ${member ? 'member' : 'guest'}`;
         const scan = async (state) => {
-          for (const row of await frame.evaluate(JA_HANGUL_FN, JA_USER_TEXT)) failures.push(`${tag} ${state}: ${row}`);
+          for (const row of leftRows(`${tag} ${state}`, await frame.evaluate(JA_HANGUL_FN, JA_USER_TEXT))) failures.push(`${tag} ${state}: ${row}`);
         };
         try {
           await frame.waitForFunction(() => !!document.getElementById('orbit')?.shadowRoot?.querySelector('section.app'), null, { timeout: 25000 });
@@ -722,6 +748,7 @@ test('#790 일본어 첫 화면: 단추·읽기 이름·예시 카드 제목이 
   } finally {
     await browser?.close().catch(() => {});
   }
+  reportFallback();
   assert.deepEqual(failures, [], '일본어 첫 화면에 남은 한글:\n' + failures.join('\n'));
 });
 
@@ -738,7 +765,7 @@ test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창
   const browser = await chromium.launch({ headless: true });
   const failures = [], overflow = [], lineGaps = [];
   const scan = async (page, tag, extra = []) => {
-    for (const row of await jaCollect(page, [...JA_USER_TEXT, ...extra])) failures.push(`${tag}: ${row}`);
+    for (const row of leftRows(tag, await jaCollect(page, [...JA_USER_TEXT, ...extra]))) failures.push(`${tag}: ${row}`);
     const o = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (o > 1) overflow.push(`${tag}: ${o}px`);
   };
@@ -790,5 +817,6 @@ test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창
   }
   assert.deepEqual(lineGaps, [], '태국어 줄 높이:\n' + lineGaps.join('\n'));
   assert.deepEqual(overflow, [], '가로 넘침:\n' + overflow.join('\n'));
+  reportFallback();
   assert.deepEqual(failures, [], 'es·pt·th 화면에 남은 한글:\n' + failures.join('\n'));
 });

@@ -645,3 +645,26 @@ test('#790 ?lang=es·pt·th 선택 유지·기기 저장·브라우저 언어 �
     core.setLang('ko');
   }
 });
+
+test('#790 사전 대체 표시: 고른 말에 없어 ko로 대신 낸 글은 LT41_I18N_FALLBACK_USED 에 남는다', () => {
+  const prev = globalThis.LT41_I18N_FALLBACK_USED;
+  globalThis.LT41_I18N_FALLBACK_USED = [];
+  try {
+    core.register('ko', { 'test.fb': '한국어만 {name}' });
+    core.register('es', {});
+    core.setLang('es');
+    assert.equal(core.t('test.fb', { name: '민수' }), '한국어만 민수', '없는 키는 ko 문구로 대신한다');
+    assert.deepEqual(globalThis.LT41_I18N_FALLBACK_USED, ['한국어만 민수'], '값을 넣은 최종 글이 기록된다');
+    assert.equal(core.t('test.no.such.key'), 'test.no.such.key', '사전에 없는 키는 키 자체를 돌려준다');
+    assert.deepEqual(globalThis.LT41_I18N_FALLBACK_USED, ['한국어만 민수'], '없는 키는 기록하지 않는다');
+  } finally {
+    if (prev === undefined) delete globalThis.LT41_I18N_FALLBACK_USED; else globalThis.LT41_I18N_FALLBACK_USED = prev;
+    core.register('ko', ko);
+    core.register('en', en);
+    core.register('ja', ja);
+    core.register('es', es);
+    core.register('pt', pt);
+    core.register('th', th);
+    core.setLang('ko');
+  }
+});
