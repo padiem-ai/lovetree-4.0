@@ -1400,12 +1400,14 @@ test('#1876 공유와 문서를 갱신하고 실패 시 닫으며 댓글, 주간
     const save = (subjectId, nextTree, expectedRevision) => workspace.write({ productId,subjectId }, {
       state:{version:1,trees:nextTree?[nextTree]:[]},expectedRevision,clientKey:'discover-write-'+expectedRevision
     });
+    // #2990: 소개를 먼저 켜면 서버가 기본 링크를 만들어 버린다 — 이 시험은 주인이 고른 링크 하나만 두도록 링크를 먼저 만든다.
     const publish = async (id, selected) => {
       const entry = { treeId:selected.id, view:'book' };
       await shareService.setTreeVisibility(id,selected.id,'public');
-      await shareService.setTreeDiscover(id,selected.id,true);
       const { previewToken } = await shareService.projection(id,entry);
-      return (await shareService.create(id,{...entry,previewToken})).share.id;
+      const shareId = (await shareService.create(id,{...entry,previewToken})).share.id;
+      await shareService.setTreeDiscover(id,selected.id,true);
+      return shareId;
     };
     await projection.backfill({productId,apply:true});
     await save(owner,tree,0);
@@ -1497,4 +1499,103 @@ test('#2351 AI 판단 예약 잠금 키가 실제 PostgreSQL에서 오류 없이
   await pool.query('DELETE FROM lovetree_community_moderation_audit WHERE product_id=$1',[productId]).catch(()=>{});
   await pool.end();
  }
+});
+
+// #2990: 실제 PostgreSQL — 공유 주소 없는 새 공개 트리에서 소개를 켜면 서버가 링크를 만들어 목록·내 공개 트리에 나오고,
+// 마지막 링크를 취소하면 소개가 꺼져 목록·서재 표시에서 빠진다. 순간 0개 공개 트리도 순간이 생긴 저장에서 링크가 만들어진다.
+test('#2990 PostgreSQL에서도 소개 켠 공개 트리의 링크 자동 생성·마지막 링크 취소·순간이 생긴 저장의 링크 생성을 지킨다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 4 });
+  const productId = 'lt-2990-' + suffix();
+  // 공개 목록의 역할 판정은 sub_ + 16진수 모양의 확인된 신원만 받는다.
+  const subjectId = 'sub_' + (Date.now().toString(16) + Math.random().toString(16).slice(2)).padEnd(20, '0').slice(0, 20);
+  try {
+    await applySchema(pool);
+    const listing = createDiscoverListing(pool, { hasRealCustomers: true });
+    const projection = createDiscoverProjectionRepo(pool, { onCommitted: listing.invalidateCounts });
+    const admin = createAdminRoleService({ productId, store: createAdminRoleRepo(pool, { discoverProjection: projection }) });
+    const workspaceRepo = createWorkspaceRepo(pool);
+    const shareRepo = createShareRepo(pool);
+    const visibilityRepo = createTreeVisibilityRepo(pool);
+    const discoverRepo = createTreeDiscoverRepo(pool);
+    const communityRepo = createCommunityRepo(pool, { hasRealCustomers: true, discoverProjection: projection });
+    const communityService = createCommunityService({ productId, admin, workspaceRepo, shareRepo, communityRepo, visibilityRepo, discoverListing: listing });
+    const shareService = createShareService({ productId, shareRepo, workspaceRepo, visibilityRepo, discoverRepo, communityRepo, admin,
+      discoverProjection: projection, pendingShowSync: createShareShowPendingRepo(pool),
+      exploreListed: input => communityService.discoverListed(input) });
+    const workspace = createWorkspaceService({ repo: workspaceRepo, productId,
+      onCommit: ({ subjectId: who, changedTreeIds }) => shareService.afterSave(who, changedTreeIds) });
+    const me = { productId, subjectId };
+    const save = (trees, expectedRevision, key) => workspace.write(me, { state: { version: 1, trees: trees || [] }, expectedRevision, clientKey: key });
+    const activeShares = async () => (await shareRepo.list({ productId, subjectId, activeOnly: true })).filter(row => row.status === 'active');
+    const listedIds = async () => (await communityService.discover({ viewerSubjectId: null, limit: 12 })).items.map(item => item.shareId);
+
+    // 1) 쉬운 추가·첫 여정과 같은 길: 공개로만 바꾸고 공유 주소는 만들지 않는다.
+    const tree = discoverTree({ title: '2990 자동 링크' });
+    await save([tree], 0, 'k-2990-1');
+    await shareService.waitForShowSync();
+    await shareService.setTreeVisibility(subjectId, tree.id, 'public');
+    assert.deepEqual(await activeShares(), [], '공개로만 바꾼 새 트리에는 공유 주소가 없다');
+    assert.deepEqual((await communityService.myPublicTrees(subjectId)).trees, [], '공유 주소가 없으면 내 공개 트리에도 없다');
+    const on = await shareService.setTreeDiscover(subjectId, tree.id, true);
+    assert.deepEqual(on, { treeId: tree.id, discover: true, listed: true, pending: false }, '켜면 목록에 나온다');
+    const made = await activeShares();
+    assert.equal(made.length, 1, '서버가 공유 주소를 하나 만든다');
+    assert.equal(made[0].view, 'book', '처음 열 보기는 기본값 책');
+    assert.equal(made[0].entryMomentId, tree.moments[0].id, '처음 보여 줄 순간은 첫 순간');
+    assert.deepEqual((await communityService.myPublicTrees(subjectId)).trees,
+      [{ treeId: tree.id, shareId: made[0].shareId, url: '/t/' + made[0].shareId }], '내 공개 트리 목록에 나온다');
+    assert.deepEqual(await listedIds(), [made[0].shareId], '둘러보기 목록에 나온다');
+
+    // 2) 마지막 살아 있는 링크를 취소하면 소개도 꺼진다.
+    const revoked = await shareService.revoke(subjectId, made[0].shareId);
+    assert.equal(revoked.status, 'revoked');
+    assert.equal(revoked.discoverStopped, true, '소개도 껐다는 표시');
+    assert.equal((await discoverRepo.get({ productId, subjectId, treeId: tree.id })).discover, false, '소개가 꺼진다');
+    assert.deepEqual(await shareService.getTreeDiscover(subjectId, tree.id), { treeId: tree.id, discover: false, listed: false, pending: false });
+    assert.deepEqual(await listedIds(), [], '둘러보기에서 빠진다');
+    assert.deepEqual((await communityService.myPublicTrees(subjectId)).trees, [], '내 공개 트리에서도 빠진다');
+
+    // 3) 다시 켜면 새 링크로 돌아온다.
+    const again = await shareService.setTreeDiscover(subjectId, tree.id, true);
+    assert.equal(again.discover, true);
+    const back = await activeShares();
+    assert.equal(back.length, 1);
+    assert.notEqual(back[0].shareId, made[0].shareId, '취소한 주소가 아니라 새 주소다');
+    assert.deepEqual(await listedIds(), [back[0].shareId], '둘러보기에 다시 나온다');
+
+    // 4) 순간 0개 공개 트리 → 소개 켬(아직 안 보임) → 순간이 생긴 저장에서 링크가 만들어진다.
+    const emptyBase = discoverTree({ id: 'tree-2990-empty', title: '2990 빈 트리' });
+    const empty = { ...emptyBase, coverMomentId: '', moments: [] };
+    await save([tree, empty], 1, 'k-2990-2');
+    await shareService.waitForShowSync();
+    await shareService.setTreeVisibility(subjectId, empty.id, 'public');
+    assert.deepEqual(await shareService.setTreeDiscover(subjectId, empty.id, true),
+      { treeId: empty.id, discover: true, listed: false, pending: true }, '순간이 없으면 링크 없이 아직 안 보임');
+    assert.deepEqual((await activeShares()).filter(row => row.treeId === empty.id), [], '순간이 없으면 링크를 만들지 않는다');
+    assert.deepEqual(await listedIds(), [back[0].shareId], '빈 트리는 목록에 없다');
+    let grown = addMoment(empty, { subject: '무대', title: '첫 순간', note: '', emotion: '설렘' }, null);
+    await save([tree, grown], 2, 'k-2990-3');
+    await shareService.waitForShowSync();
+    const created = (await activeShares()).filter(row => row.treeId === empty.id);
+    assert.equal(created.length, 1, '순간이 처음 생긴 저장에서 링크를 만든다');
+    assert.equal(created[0].view, 'book');
+    assert.equal(created[0].momentCount, 1);
+    assert.deepEqual(await shareService.getTreeDiscover(subjectId, empty.id),
+      { treeId: empty.id, discover: true, listed: false, pending: true }, '순간 1개는 아직 안 보임');
+    grown = addMoment(grown, { subject: '무대', title: '둘째 순간', note: '', emotion: '설렘' }, grown.moments[0].id);
+    await save([tree, grown], 3, 'k-2990-4');
+    await shareService.waitForShowSync();
+    grown = addMoment(grown, { subject: '무대', title: '셋째 순간', note: '', emotion: '설렘' }, grown.moments[0].id);
+    await save([tree, grown], 4, 'k-2990-5');
+    await shareService.waitForShowSync();
+    const filled = (await activeShares()).filter(row => row.treeId === empty.id);
+    assert.deepEqual(filled.map(row => row.shareId), [created[0].shareId], '이미 만든 링크 하나 그대로다');
+    assert.equal(filled[0].momentCount, 3);
+    assert.deepEqual(await shareService.getTreeDiscover(subjectId, empty.id),
+      { treeId: empty.id, discover: true, listed: true, pending: false }, '서재 표시가 켜진다');
+    assert.ok((await listedIds()).includes(created[0].shareId), '둘러보기 목록에 나온다');
+  } finally {
+    await pool.end();
+  }
 });

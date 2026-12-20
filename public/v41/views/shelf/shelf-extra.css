@@ -439,6 +439,17 @@ html[data-v41-screen=shelf][data-lt-theme=garden] .book-cover > .book-discover-m
   background: var(--lt-ink);
   color: var(--lt-paper);
 }
+/* #2990: 소개를 켰지만 아직 둘러보기 목록에 못 오른 트리(순간 최소 수에 못 미침) — 같은 자리에 '아직 안 보임'. 누르는 단추가 아니다. */
+html[data-v41-screen=shelf] .book-cover > .book-discover-mark.is-pending {
+  cursor: default;
+  border-style: dashed;
+}
+html[data-v41-screen=shelf] .book-cover > .book-discover-mark.is-pending::after { content: none; }
+html[data-v41-screen=shelf] .book-card > .book-discover-inline.is-pending {
+  cursor: default;
+  border-style: dashed;
+}
+html[data-v41-screen=shelf] .book-card > .book-discover-inline.is-pending::after { content: none; }
 /* 선반 보기의 '.book-card > button{height:auto}'보다 뒤·같은 무게로 둔다. */
 html[data-v41-screen=shelf] .shelf-viewport .book-card > button.book-discover {
   position: absolute;
@@ -627,6 +638,9 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline::afte
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline .mark-short{display:none;align-items:center;gap:3px}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline.is-short .mark-full{display:none}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline.is-short .mark-short{display:inline-flex}
+/* #2990: 아직 안 보임(순간 최소 수에 못 미침) — 누를 수 없는 표시다. */
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover > .book-discover-inline.is-pending{cursor:default;border-style:dashed}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline.is-pending::after{content:none}
 /* 반사만큼 회전 보기 레일을 늘린다(책 틀 크기·가로 자리는 그대로, 책 아래 영역만 늘어난다).
    #2017 채택 뒤 높이를 390/330으로 올렸더니 iframe 문서가 화면보다 45~49px 길어져 스스로 스크롤되는 주인이 됐다.
    아래 여백(.app padding-bottom)은 예전부터 있던 값이고, main의 320/270에서는 문서가 화면 안에 딱 들어간다.

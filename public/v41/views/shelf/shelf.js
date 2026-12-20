@@ -186,22 +186,36 @@ import { t } from '../../i18n/index.mjs';
       function discoverTextMarkup(){
         return '<span class="mark-full">'+t('shelf.discovered')+'</span><span class="mark-short"><svg class="mark-eye" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>'+t('shelf.discoverShort')+'</span>';
       }
+      // #2990: 소개를 켰지만 아직 목록에 못 오른 트리(공개 순간이 최소 수에 못 미침) — 순간 최소 수를 값으로 받는다.
+      function discoverPendingOf(id){
+        try{var m=parent.LT41_DISCOVER_PENDING;var n=m&&m[id];return typeof n==='number'&&n>0?n:0;}catch(e){return 0;}
+      }
+      function discoverPendingTextMarkup(){
+        return '<span class="mark-full">'+t('shelf.discoverPending')+'</span><span class="mark-short">'+t('shelf.discoverPendingShort')+'</span>';
+      }
+      function discoverPendingAria(name,count){return t('shelf.discoverPendingAria', { name: name, count: count });}
       // 소개 상태만 제자리에 갱신한다. 늦은 배치 응답이 카드와 초점을 통째로 다시 그리지 않게 한다.
       function paintShelfDiscover(){
         $$('#shelfRail .book-card').forEach(function(card){
           var book=state.shelfList[Number(card.dataset.bookIndex)];
           if(!book)return;
           var discovered=!visiting&&(function(){try{return !!(parent.LT41_DISCOVER&&parent.LT41_DISCOVER[book.id]===true)}catch(e){return false}})();
+          var pendingCount=!visiting&&!discovered?discoverPendingOf(book.id):0;
           if(coverTry){
-            var inline=card.querySelector('.book-discover-inline');
+            var inline=card.querySelector('.book-discover-inline:not(.is-pending)'),pendingInline=card.querySelector('.book-discover-inline.is-pending');
             if(discovered&&!inline){
               var template=document.createElement('template');
               template.innerHTML='<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'">'+discoverTextMarkup()+'</button>';
               card.appendChild(template.content.firstElementChild);
             }else if(!discovered&&inline)inline.remove();
+            if(pendingCount&&!pendingInline){
+              var pendingTemplate=document.createElement('template');
+              pendingTemplate.innerHTML='<span class="book-discover-inline is-pending" role="img" aria-label="'+esc(discoverPendingAria(book.name,pendingCount))+'">'+discoverPendingTextMarkup()+'</span>';
+              card.appendChild(pendingTemplate.content.firstElementChild);
+            }else if(!pendingCount&&pendingInline)pendingInline.remove();
             return;
           }
-          var cover=card.querySelector('.book-cover'),mark=card.querySelector('.book-discover-mark'),badge=card.querySelector('.book-discover');
+          var cover=card.querySelector('.book-cover'),mark=card.querySelector('.book-discover-mark:not(.is-pending)'),badge=card.querySelector('.book-discover'),pendingMark=card.querySelector('.book-discover-mark.is-pending');
           if(discovered){
             if(!mark&&cover){
               var markTemplate=document.createElement('template');
@@ -217,6 +231,11 @@ import { t } from '../../i18n/index.mjs';
             if(mark)mark.remove();
             if(badge)badge.remove();
           }
+          if(pendingCount&&!pendingMark&&cover){
+            var pendingMarkTemplate=document.createElement('template');
+            pendingMarkTemplate.innerHTML='<span class="book-discover-mark is-pending" role="img" aria-label="'+esc(discoverPendingAria(book.name,pendingCount))+'">'+discoverPendingTextMarkup()+'</span>';
+            cover.appendChild(pendingMarkTemplate.content.firstElementChild);
+          }else if(!pendingCount&&pendingMark)pendingMark.remove();
         });
         placeDiscoverButtons();placeBookActions();
       }
@@ -261,11 +280,14 @@ import { t } from '../../i18n/index.mjs';
           var metaLine2=metaParts.slice(1).join(' · ');
           // #1495: 둘러보기에 소개된 트리만 아주 작게 '둘러보기에 보임' — 누르면 셸이 그 트리 공유 판을 연다. 소개 안 된 트리는 표시 없음.
           var discovered=!visiting&&(function(){try{return !!(parent.LT41_DISCOVER&&parent.LT41_DISCOVER[book.id]===true)}catch(e){return false}})();
+          var pendingCount=!visiting&&!discovered?discoverPendingOf(book.id):0;
           // 보이는 글자는 표지 안(테두리 안쪽 8px)에 두어 표지의 기울기·떠오름을 그대로 따르고, 마우스·손가락 누름도 이 글자가 받는다.
           // 단추 안에 단추를 둘 수 없어, 키보드·화면 읽기용 단추는 그 자리에 투명하게 겹치고 누름은 통과시킨다.
           var discoverText=discoverTextMarkup();
           var discoverMark=discovered?'<span class="book-discover-mark" data-discover-share="'+esc(book.id)+'" aria-hidden="true">'+discoverText+'</span>':'';
           var discoverBadge=discovered?'<button type="button" class="book-discover" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'"></button>':'';
+          // #2990: 소개를 켰지만 순간이 최소 수에 못 미치면 같은 자리에 '아직 안 보임' — 누르는 단추가 아니다.
+          var discoverPendingMark=pendingCount?'<span class="book-discover-mark is-pending" role="img" aria-label="'+esc(discoverPendingAria(book.name,pendingCount))+'">'+discoverPendingTextMarkup()+'</span>':'';
           /* #2711: 책 아래 자리는 새 반응 한 줄 + ⋯ 쌍으로 늘 같은 자리에 둔다. 공개 트리만 숫자를 보이고,
           새것이 없거나 비공개면 빈 자리(높이 유지)만 둔다. 공유하기는 ⋯ 메뉴 맨 위로 옮겼다. */
           var reactions=newsMarkup(book);
@@ -284,10 +306,10 @@ import { t } from '../../i18n/index.mjs';
               '<span class="book-reflect" aria-hidden="true"><span class="book-cover book-cover-reflection'+coverCls+'"'+designAttr+'>'+reflectImg+'</span></span>'+
               (visiting?'':bookActions)+
               '<button type="button" class="book-title-open"><span class="book-card-meta"><span class="book-title-row">'+globe+'<span class="book-card-meta-title">'+esc(book.name)+'</span></span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button></span>'+
-              (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'">'+discoverText+'</button>':'')+'</article>';
+              (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(t('shelf.discoverAria', { name: book.name }))+'">'+discoverText+'</button>':pendingCount?'<span class="book-discover-inline is-pending" role="img" aria-label="'+esc(discoverPendingAria(book.name,pendingCount))+'">'+discoverPendingTextMarkup()+'</span>':'')+'</article>';
           }
           return '<article class="book-card" data-book-index="'+index+'"'+cardStyle(index)+'><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(t('shelf.openBookAria', { name: book.name }))+'">'+
-            '<div class="book-cover'+coverClasses(book)+'"'+(book.design?' data-cover-design="'+esc(book.design)+'"':'')+'>'+(book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="cover-symbol"><span>'+esc(book.symbol)+'</span></span>'+(book.coverMedia?'<span class="cover-name-band">'+esc(book.name)+'</span>':'<strong class="cover-title">'+esc(book.name)+'</strong>')+discoverMark+'</div>'+
+            '<div class="book-cover'+coverClasses(book)+'"'+(book.design?' data-cover-design="'+esc(book.design)+'"':'')+'>'+(book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="cover-symbol"><span>'+esc(book.symbol)+'</span></span>'+(book.coverMedia?'<span class="cover-name-band">'+esc(book.name)+'</span>':'<strong class="cover-title">'+esc(book.name)+'</strong>')+discoverMark+discoverPendingMark+'</div>'+
             '<span class="book-card-meta"><span class="book-title-row">'+globe+'<span class="book-card-meta-title">'+metaTitleHtml+'</span></span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button>'+(visiting?'':bookActions)+discoverBadge+'</article>';
         }).join(''):'<div class="empty"><strong>'+t('shelf.searchEmpty')+'</strong><span>'+t('shelf.searchHint')+'</span></div>');
         // #1285 빈 칸 자리와 배치는 보기 모듈이 맡는다(#1376 1단계).
