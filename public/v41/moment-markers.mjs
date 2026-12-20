@@ -64,6 +64,19 @@ export function segmentRange(moment) {
   return { start, end };
 }
 
+// #2815: 남의 공개 트리에서 빠져야 하는 숨긴 순간 표식.
+function isHiddenPublicMoment(moment) {
+  return !!moment && (moment.hidden === true || moment.hiddenMoment === true ||
+    moment.visibility === 'hidden' || (moment.hiddenAt != null && moment.hiddenAt !== ''));
+}
+
+// #2815: 공개 트리에서는 비공개 표식이 붙은 마음 한마디 원문을 내보내지 않는다.
+function isPrivateNote(moment) {
+  return !!moment && (moment.notePublic === false || moment.memoPublic === false ||
+    moment.notePrivate === true || moment.memoPrivate === true || moment.privateNote === true ||
+    moment.noteVisibility === 'private' || moment.memoVisibility === 'private');
+}
+
 /**
  * 이 영상에서 담은 순간들의 구간 목록.
  * publicOnly(남의 공개 트리·공개 감상·로그아웃 방문)이면 비공개 표식이 있는 순간을 뺀다.
@@ -82,14 +95,17 @@ export function segmentsForVideo({
   const out = [];
   list.forEach((moment, order) => {
     if (!moment || typeof moment !== 'object') return;
-    if (publicOnly && isPrivateMoment(moment)) return;
+    if (publicOnly && (isPrivateMoment(moment) || isHiddenPublicMoment(moment))) return;
     if (!isMomentOfVideo(moment, target)) return;
     const { start, end } = segmentRange(moment);
     const id = String(moment?.id ?? '').trim();
+    const note = publicOnly && isPrivateNote(moment) ? '' : String(moment?.note ?? moment?.memo ?? '').trim();
     out.push({
       id,
       momentId: id,
       title: String(moment?.title ?? '').trim(),
+      emotion: String(moment?.emotion ?? '').trim(),
+      note,
       url: String(moment?.url || moment?.externalUrl || ''),
       start,
       end,
