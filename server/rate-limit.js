@@ -65,6 +65,26 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
     account: Object.freeze([{limit:120,windowMs:60_000}]),
     ip: Object.freeze([{limit:120,windowMs:60_000}])
   }),
+  // #3000 묶음 E·F: 놀이 수 읽기(공개)·쓰기(로그인, 하루 1회만 셈).
+  v5CountRead: Object.freeze({
+    account: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}]),
+    ip: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}])
+  }),
+  v5CountWrite: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+  }),
+  // #3000 묶음 E: 2인 방 — 만들기·들어가기·차례·나가기(로그인한 참가자만).
+  v5Room: Object.freeze({
+    account: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}])
+  }),
+  // #3000 묶음 F: 축하 공유 상태 — 주인 쓰기·공개 읽기.
+  v5ShareStateSave: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+  }),
+  v5ShareStateRead: Object.freeze({
+    account: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}]),
+    ip: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}])
+  }),
   // 보안 점검 2026-12-18: 본인 것만 바꾸는 쓰기 — 화면에서 몇 번 누르기는 넉넉히 지나간다.
   selfWrite: Object.freeze({
     account: Object.freeze([{limit:30,windowMs:10_000},{limit:120,windowMs:60_000}])

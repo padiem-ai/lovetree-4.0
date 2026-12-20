@@ -619,7 +619,68 @@ const ServerApi=(()=>{
    throw error;
   }
  }
+ // #3000 묶음 E·F: 아래는 새 함수만 더한다 — 기존 call·savePlay·plays 등은 그대로 둔다.
+// 2판 새 놀이 7종의 확장 값(made·genre·who·say·data·versus·sourceShareId·sourceKind)까지 저장한다.
+ async function savePlayFull(p){
+  await ready();
+  const body={clientKey:String(p.clientKey||''),game:String(p.game||''),version:Number.isInteger(p.version)?p.version:1,
+   mode:typeof p.mode==='string'?p.mode:'',result:String(p.result||''),score:Number.isInteger(p.score)?p.score:null,
+   big:Number.isInteger(p.big)?p.big:null,custom:p.custom===true,turns:Array.isArray(p.turns)?p.turns:[]};
+  if(p.treeId)body.treeId=String(p.treeId);
+  if(p.made===true)body.made=true;
+  if(typeof p.genre==='string'&&p.genre)body.genre=p.genre;
+  if(typeof p.who==='string'&&p.who)body.who=p.who;
+  if(typeof p.say==='string'&&p.say)body.say=p.say;
+  if(p.data&&typeof p.data==='object'&&!Array.isArray(p.data)&&Object.keys(p.data).length)body.data=p.data;
+  if(typeof p.versus==='string'&&p.versus)body.versus=p.versus;
+  if(typeof p.sourceShareId==='string'&&p.sourceShareId)body.sourceShareId=p.sourceShareId;
+  if(typeof p.sourceKind==='string'&&p.sourceKind)body.sourceKind=p.sourceKind;
+  const got=await http('/api/v5/plays',{method:'POST',body});
+  const row=got?.play;
+  if(!row)return null;
+  return {...playOf(row),
+   ...(row.made===true?{made:true}:{}),...(row.genre?{genre:row.genre}:{}),...(row.who?{who:row.who}:{}),
+   ...(row.say?{say:row.say}:{}),...(row.data&&Object.keys(row.data).length?{data:row.data}:{}),
+   ...(row.versus?{versus:row.versus}:{}),...(row.sourceShareId?{sourceShareId:row.sourceShareId}:{}),
+   ...(row.sourceKind?{sourceKind:row.sourceKind}:{})};
+ }
+ // 놀이 수: 공개 합계 읽기·오늘 한 번 세기(같은 사람·같은 놀이·같은 날은 서버가 한 줄만 남긴다).
+ async function playCounts(q={}){
+  const game=q&&q.game?String(q.game):'';
+  const got=await http('/api/v5/play-counts'+(game?'?game='+encodeURIComponent(game):''));
+  return {games:Array.isArray(got?.games)?got.games:[],today:String(got?.today||'')};
+ }
+ async function countPlay(game,shareId=''){
+  await ready();
+  const body={game:String(game||'')};
+  if(shareId)body.shareId=String(shareId);
+  return await http('/api/v5/play-counts',{method:'POST',body});
+ }
+ // 2인 방: 만들기({game})·들어가기({key})·차례({key,rev,turn})·나가기({key,leave:true}). visitor 자기신고는 보내지 않는다.
+ async function room(fields={}){
+  await ready();
+  const src=fields&&typeof fields==='object'&&!Array.isArray(fields)?fields:{};
+  const body={};
+  if(src.key){body.key=String(src.key);if(src.leave===true)body.action='leave';else if(src.turn!==undefined)body.action='turn';else body.action='join'}
+  else{body.action='create';body.game=String(src.game||'')}
+  if(src.rev!==undefined)body.rev=Number(src.rev);
+  if(src.turn!==undefined)body.turn=src.turn;
+  const got=await http('/api/v5/rooms',{method:'POST',body});
+  return got?.room??got;
+ }
+ // 축하 공유 상태: 주인 쓰기(PUT)·공개 읽기(GET, 4.x 공개 규칙).
+ async function shareState(shareId){
+  const got=await http('/api/v5/share-state?shareId='+encodeURIComponent(String(shareId??'')));
+  return got?.shareState??null;
+ }
+ async function saveShareState(shareId,state){
+  await ready();
+  const src=state&&typeof state==='object'&&!Array.isArray(state)?state:{};
+  const got=await http('/api/v5/share-state',{method:'PUT',body:{shareId:String(shareId??''),state:src}});
+  return got?.shareState??null;
+ }
  // 로그인하고 돌아왔을 때, 떠나기 전 자리(이 탭에 적어 둔 것)를 한 번만 돌려준다.
  function back(){try{const v=sessionStorage.getItem(NEXT_KEY);sessionStorage.removeItem(NEXT_KEY);return v&&v.startsWith('/v5/')?v:''}catch{return ''}}
- return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras});
+ return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras,
+  savePlayFull,playCounts,countPlay,room,shareState,saveShareState});
 })();
