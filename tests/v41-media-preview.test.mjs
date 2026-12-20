@@ -322,3 +322,36 @@ test('#2814 화면 문맥: 예시 화면(공개)도 비공개 표식 순간은 �
   assert.deepEqual(segmentsForVideo({ moments: withPrivate, url: MARKER_YT, platform: 'youtube', publicOnly: true }).map(m => m.id), ['a']);
   assert.deepEqual(segmentsForViewer({ url: MARKER_YT, platform: 'youtube' }, { LTDEMO: { source: 'example', moments: withPrivate } }).map(m => m.id), ['a']);
 });
+
+// #2815: 쪽지 — 같은 구간 계산에 마음 한마디·감정을 싣고, 남의 공개 트리는 비공개 메모·숨긴 순간을 내보내지 않는다.
+test('#2815 쪽지 글: 내 순간은 note·memo·emotion을 싣고 남의 공개 트리는 비공개 메모를 비우고 숨긴 순간을 뺀다', () => {
+  const moments = [
+    { id: 'a', title: '첫 장면', note: '첫 마음', emotion: '설렘', url: MARKER_YT, startSeconds: 10, endSeconds: 25 },
+    { id: 'b', title: '메모 별칭', memo: '저장된 메모', emotion: '그리움', url: MARKER_YT, startSeconds: 20, endSeconds: 40 },
+    { id: 'c', title: '비공개 메모', note: '비밀 한마디', emotion: '아쉬움', notePublic: false, url: MARKER_YT, startSeconds: 30, endSeconds: 50 },
+    { id: 'd', title: '숨긴 순간', note: '숨긴 글', emotion: '분노', hidden: true, url: MARKER_YT, startSeconds: 50, endSeconds: 60 },
+    { id: 'e', title: '비공개 순간', note: '비공개 글', emotion: '슬픔', visibility: 'private', url: MARKER_YT, startSeconds: 60, endSeconds: 70 },
+    { id: 'f', title: '메모 잠금', memo: '메모 비밀', memoPublic: false, url: MARKER_YT, startSeconds: 70, endSeconds: 80 }
+  ];
+  const own = segmentsForVideo({ moments, url: MARKER_YT, platform: 'youtube', publicOnly: false });
+  assert.equal(own.find(m => m.id === 'a').note, '첫 마음', 'note를 싣는다');
+  assert.equal(own.find(m => m.id === 'a').emotion, '설렘', '감정을 싣는다');
+  assert.equal(own.find(m => m.id === 'b').note, '저장된 메모', 'memo 별칭도 읽는다');
+  assert.equal(own.find(m => m.id === 'c').note, '비밀 한마디', '내 트리는 비공개 메모도 보여 준다');
+  assert.equal(own.length, 6, '내 트리는 숨김이든 비공개든 저장된 순간 전부');
+  const pub = segmentsForVideo({ moments, url: MARKER_YT, platform: 'youtube', publicOnly: true });
+  assert.deepEqual(pub.map(m => m.id), ['a', 'b', 'c', 'f'], '남의 트리는 숨김·비공개 순간을 빼고 비공개 메모 순간은 남긴다');
+  assert.equal(pub.find(m => m.id === 'c').note, '', '비공개 메모 원문은 비운다');
+  assert.equal(pub.find(m => m.id === 'c').title, '비공개 메모', '제목·감정은 공개된 순간 글로 남는다');
+  assert.equal(pub.find(m => m.id === 'f').note, '', 'memoPublic=false 메모도 비운다');
+  assert.equal(pub.find(m => m.id === 'b').note, '저장된 메모', '공개 메모는 그대로');
+  assert.equal(activeSegmentAt(own, 12).id, 'a', '구간 안이면 그 순간이 쪽지 대상');
+  assert.equal(activeSegmentAt(own, 22).id, 'b', '겹치면 가장 늦게 시작한 구간');
+  assert.equal(activeSegmentAt(own, 5), null, '구간 밖이면 쪽지 없음');
+  assert.equal(activeSegmentAt(pub, 55), null, '숨긴 순간 구간은 공개 쪽지 대상도 아니다');
+  const share = segmentsForViewer({ url: MARKER_YT, platform: 'youtube' }, { LTDEMO: { source: 'share', moments } });
+  assert.equal(share.find(m => m.id === 'c').note, '', '공개 감상 문맥도 같은 규칙');
+  const visit = segmentsForViewer({ url: MARKER_YT, platform: 'youtube' }, { LT41: { source: 'server', visitReadOnly: true, tree: { moments } } });
+  assert.equal(visit.find(m => m.id === 'c').note, '', '로그인 방문 문맥도 같은 규칙');
+  assert.equal(visit.some(m => m.id === 'd' || m.id === 'e'), false, '방문 문맥은 숨긴·비공개 순간 제외');
+});

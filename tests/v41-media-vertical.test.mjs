@@ -557,3 +557,365 @@ test('#2814 1280·390 × 밤·정원 — 원본 크게 보기의 순간 위치 �
     await closeAll(() => browser.close(), () => new Promise(ok => server.close(ok)));
   }
 });
+
+// #2815: 원본 전체 재생 중 지금 순간의 '쪽지' — 같은 #2814 구간 계산과 재생 시점을 쓴다.
+const NOTE_OWN_MOMENTS = [
+  { id: 'm1', title: '첫 장면', note: ['첫째 줄 마음', '둘째 줄 마음', '셋째 줄 마음', '넷째 줄 마음', '다섯째 줄 마음'].join('\n'), emotion: '설렘', url: MARKER_YT_URL, startSeconds: 10, endSeconds: 25 },
+  { id: 'm2', title: '겹친 장면', note: '나중에 시작한 구간의 마음 한마디', emotion: '그리움', url: 'https://youtu.be/' + MARKER_YT_ID, startSeconds: 20, endSeconds: 40 }
+];
+const NOTE_PUBLIC_MOMENTS = [
+  { id: 'pub', title: '공개 순간', note: '공개 마음 한마디', emotion: '설렘', url: MARKER_YT_URL, startSeconds: 10, endSeconds: 20 },
+  { id: 'pn', title: '공개 제목', note: '비공개 메모 원문', emotion: '그리움', notePublic: false, url: MARKER_YT_URL, startSeconds: 20, endSeconds: 30 },
+  { id: 'pm', title: '비공개 순간', note: '비공개 순간 원문', emotion: '슬픔', visibility: 'private', url: MARKER_YT_URL, startSeconds: 30, endSeconds: 40 },
+  { id: 'hd', title: '숨긴 순간', note: '숨긴 순간 원문', emotion: '분노', hidden: true, url: MARKER_YT_URL, startSeconds: 40, endSeconds: 50 },
+  { id: 'memopriv', title: '메모 잠금', memo: '메모 비공개 원문', emotion: '아쉬움', memoPublic: false, url: MARKER_YT_URL, startSeconds: 50, endSeconds: 60 }
+];
+
+test('#2815 원본 크게 보기 쪽지: 구간 안/밖·제목·감정·마음 한마디·모양 셋·3줄/펼치기·접기·끄기 기억·남의 트리 공개 글만', { skip: skipMarkers || undefined, timeout: 180000 }, async () => {
+  if (skipMarkers) assert.fail(skipMarkers);
+  const browser = await chromiumMarkers.launch({ headless: true });
+  const server = await serve({ '/marker-host.html': MARKER_HOST });
+  markerBase = 'http://127.0.0.1:' + server.address().port;
+  try {
+    const { ctx, page } = await markerPage(browser, { width: 1280, height: 900, theme: 'night' });
+    try {
+      await setMarkerMoments(page, NOTE_OWN_MOMENTS);
+      await page.evaluate(url => window.LTMedia.openLightbox(url, '영상'), MARKER_YT_URL);
+      await page.waitForSelector('.lt-lightbox.has-markers .lt-moment-marker');
+      await page.waitForFunction(() => document.querySelectorAll('.lt-moment-marker').length === 2);
+      assert.equal(await page.locator('.lt-note-box').count(), 0, '재생 시점이 구간 밖이면 쪽지 없음');
+      assert.equal(await page.locator('.lt-note-reopen').count(), 0, '쪽지가 없을 때 펼치기/켜기 단추도 없다');
+
+      await sendPlayerTime(page, 12);
+      await page.waitForSelector('.lt-lightbox.has-note .lt-note-box');
+      const first = await page.evaluate(() => {
+        const box = document.querySelector('.lt-lightbox');
+        const panel = box.querySelector('.lt-note-box');
+        const text = panel.querySelector('.lt-note-text');
+        const more = panel.querySelector('.lt-note-more');
+        const cs = getComputedStyle(text);
+        const rect = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+        const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+        const media = box.querySelector('iframe, video');
+        const visible = el => el && !el.hidden && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+        return {
+          title: panel.querySelector('.lt-note-title')?.textContent,
+          emotion: panel.querySelector('.lt-note-emotion-text')?.textContent,
+          note: text?.textContent,
+          shape: panel.dataset.shape,
+          clamp: cs.webkitLineClamp || cs.lineClamp,
+          clipped: text.scrollHeight > text.clientHeight + 1,
+          moreHidden: more.hidden,
+          moreText: more.textContent,
+          moreExpanded: more.getAttribute('aria-expanded'),
+          panelText: panel.innerText,
+          panelRect: rect(panel), mediaRect: rect(media),
+          overlap: overlap(rect(panel), rect(media)),
+          leftOfMedia: rect(panel).left >= rect(media).right - 0.5,
+          fontSizes: [...panel.querySelectorAll('button, .lt-note-text, .lt-note-emotion, .lt-note-label, .lt-note-title')].filter(visible).map(el => parseFloat(getComputedStyle(el).fontSize)),
+          small: [...panel.querySelectorAll('button')].filter(visible).filter(el => { const r = el.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).length,
+          bg: getComputedStyle(panel).backgroundColor, color: getComputedStyle(panel).color, shadow: getComputedStyle(panel).boxShadow
+        };
+      });
+      assert.equal(first.title, '첫 장면', '제목 표시');
+      assert.equal(first.emotion, '설렘', '감정 표시');
+      assert.match(first.note, /첫째 줄 마음[\s\S]*다섯째 줄 마음/, '마음 한마디 표시');
+      assert.equal(first.shape, 'lined', '기본 모양은 줄 메모장');
+      assert.equal(first.clamp, '3', '기본 3줄 보임');
+      assert.equal(first.clipped, true, '3줄을 넘으면 접혀 있다');
+      assert.equal(first.moreHidden, false, '넘치면 펼치기 단추가 보인다');
+      assert.equal(first.moreText, '펼치기');
+      assert.equal(first.moreExpanded, 'false');
+      assert.doesNotMatch(first.panelText, /undefined|null|NaN/, '쪽지 글자에 undefined·null 없음');
+      assert.equal(first.overlap, 0, '1280 쪽지와 영상 겹침 0');
+      assert.equal(first.leftOfMedia, true, '1280은 쪽지가 영상 옆');
+      assert.ok(first.fontSizes.every(n => n >= 12), '쪽지 글자 12px 이상: ' + first.fontSizes.join(', '));
+      assert.equal(first.small, 0, '쪽지 단추 누름 44px 이상');
+      const lined = { bg: first.bg, color: first.color, shadow: first.shadow };
+
+      await page.locator('.lt-note-more').click();
+      const expanded = await page.evaluate(() => {
+        const text = document.querySelector('.lt-note-text');
+        const more = document.querySelector('.lt-note-more');
+        return { expanded: text.classList.contains('is-expanded'), clamp: getComputedStyle(text).webkitLineClamp || getComputedStyle(text).lineClamp, fits: text.scrollHeight <= text.clientHeight + 1, moreText: more.textContent, aria: more.getAttribute('aria-expanded') };
+      });
+      assert.equal(expanded.expanded, true, '펼치기 누르면 전체가 보임');
+      assert.equal(expanded.clamp, 'none', '펼치면 줄 제한 없음');
+      assert.equal(expanded.fits, true, '펼치면 모든 줄이 보인다');
+      assert.equal(expanded.moreText, '줄이기');
+      assert.equal(expanded.aria, 'true');
+      await page.locator('.lt-note-more').click();
+      assert.equal(await page.locator('.lt-note-text').evaluate(el => el.classList.contains('is-expanded')), false, '줄이기 누르면 다시 3줄 보임');
+      assert.equal(await page.locator('.lt-note-more').innerText(), '펼치기');
+
+      await page.locator('.lt-note-shape-btn').click();
+      const menu = await page.evaluate(() => ({
+        visible: !document.querySelector('.lt-note-shapes').hidden,
+        names: [...document.querySelectorAll('.lt-note-shape')].map(el => el.textContent),
+        pressed: [...document.querySelectorAll('.lt-note-shape')].filter(el => el.getAttribute('aria-pressed') === 'true').map(el => el.dataset.noteShape)
+      }));
+      assert.equal(menu.visible, true, '모양 바꾸기 메뉴가 열린다');
+      assert.deepEqual(menu.names, ['포스트잇', '줄 메모장', '편지지'], '모양 셋');
+      assert.deepEqual(menu.pressed, ['lined'], '지금 모양 표시');
+      await page.locator('.lt-note-shape[data-note-shape="postit"]').click();
+      const postit = await page.evaluate(() => {
+        const p = document.querySelector('.lt-note-box');
+        return { shape: p.dataset.shape, stored: localStorage.getItem('lt41.noteBox.shape'), menuHidden: document.querySelector('.lt-note-shapes').hidden, bg: getComputedStyle(p).backgroundColor, color: getComputedStyle(p).color, shadow: getComputedStyle(p).boxShadow };
+      });
+      assert.equal(postit.shape, 'postit', '포스트잇으로 바뀐다');
+      assert.equal(postit.stored, 'postit', '모양을 기기에 기억');
+      assert.equal(postit.menuHidden, true, '고르면 메뉴가 닫힌다');
+      assert.notEqual(postit.bg, lined.bg, '포스트잇 바탕이 줄 메모장과 다르다');
+      assert.notEqual(postit.color, lined.color, '포스트잇 글자색이 줄 메모장과 다르다');
+      await page.locator('.lt-note-shape-btn').click();
+      await page.locator('.lt-note-shape[data-note-shape="letter"]').click();
+      const letter = await page.evaluate(() => {
+        const p = document.querySelector('.lt-note-box');
+        return { shape: p.dataset.shape, stored: localStorage.getItem('lt41.noteBox.shape'), shadow: getComputedStyle(p).boxShadow };
+      });
+      assert.equal(letter.shape, 'letter', '편지지로 바뀐다');
+      assert.equal(letter.stored, 'letter');
+      assert.notEqual(letter.shadow, postit.shadow, '편지지 테두리 질감이 포스트잇과 다르다');
+
+      await sendPlayerTime(page, 22);
+      await page.waitForFunction(() => document.querySelector('.lt-note-title')?.textContent === '겹친 장면');
+      const overlapSeg = await page.evaluate(() => ({
+        title: document.querySelector('.lt-note-title')?.textContent,
+        emotion: document.querySelector('.lt-note-emotion-text')?.textContent,
+        note: document.querySelector('.lt-note-text')?.textContent,
+        shape: document.querySelector('.lt-note-box')?.dataset.shape,
+        expanded: document.querySelector('.lt-note-text')?.classList.contains('is-expanded')
+      }));
+      assert.equal(overlapSeg.title, '겹친 장면', '겹친 구간은 가장 늦게 시작한 순간');
+      assert.equal(overlapSeg.emotion, '그리움');
+      assert.equal(overlapSeg.note, '나중에 시작한 구간의 마음 한마디');
+      assert.equal(overlapSeg.shape, 'letter', '바꾼 모양 유지');
+      assert.equal(overlapSeg.expanded, false, '새 구간은 다시 3줄 보임');
+
+      await sendPlayerTime(page, 45);
+      await page.waitForFunction(() => !document.querySelector('.lt-note-box'));
+      const outside = await page.evaluate(() => ({ box: document.querySelectorAll('.lt-note-box').length, hasNote: document.querySelector('.lt-lightbox')?.classList.contains('has-note'), text: document.querySelector('.lt-lightbox')?.innerText || '' }));
+      assert.equal(outside.box, 0, '구간을 벗어나면 쪽지가 조용히 사라진다');
+      assert.equal(outside.hasNote, false, '구간 밖에는 has-note 없음');
+      assert.doesNotMatch(outside.text, /첫째 줄 마음|나중에 시작한 구간의 마음/);
+
+      await sendPlayerTime(page, 15);
+      await page.waitForSelector('.lt-lightbox.has-note .lt-note-box');
+      assert.equal(await page.locator('.lt-note-title').innerText(), '첫 장면');
+      const beforeFold = await page.evaluate(() => { const m = document.querySelector('.lt-lightbox iframe, .lt-lightbox video'); const r = m.getBoundingClientRect(); return { width: r.width, height: r.height }; });
+      await page.locator('.lt-note-fold').click();
+      await page.waitForFunction(() => !document.querySelector('.lt-note-box') && document.querySelector('.lt-lightbox')?.classList.contains('has-note-folded'));
+      const folded = await page.evaluate(() => {
+        const m = document.querySelector('.lt-lightbox iframe, .lt-lightbox video');
+        const r = m.getBoundingClientRect();
+        const reopen = document.querySelector('.lt-note-reopen');
+        const rr = reopen.getBoundingClientRect();
+        return { width: r.width, height: r.height, reopenHidden: reopen.hidden, reopenText: reopen.textContent, reopenAria: reopen.getAttribute('aria-label'), reopenW: rr.width, reopenH: rr.height };
+      });
+      assert.equal(folded.reopenHidden, false, '접으면 펼치기 단추가 남는다');
+      assert.equal(folded.reopenText, '펼치기');
+      assert.equal(folded.reopenAria, '쪽지 펼치기');
+      assert.ok(folded.reopenW >= 44 && folded.reopenH >= 44, '펼치기 단추 44px 이상');
+      assert.ok(folded.width > beforeFold.width + 20, `접으면 영상이 커진다 (${beforeFold.width} → ${folded.width})`);
+      await page.locator('.lt-note-reopen').click();
+      await page.waitForSelector('.lt-lightbox.has-note .lt-note-box');
+      const unfolded = await page.evaluate(() => ({ title: document.querySelector('.lt-note-title')?.textContent, shape: document.querySelector('.lt-note-box')?.dataset.shape }));
+      assert.equal(unfolded.title, '첫 장면');
+      assert.equal(unfolded.shape, 'letter', '펼쳐도 고른 모양 유지');
+
+      await page.locator('.lt-note-off').click();
+      await page.waitForFunction(() => !document.querySelector('.lt-note-box') && localStorage.getItem('lt41.noteBox.off') === '1');
+      const offState = await page.evaluate(() => { const reopen = document.querySelector('.lt-note-reopen'); return { stored: localStorage.getItem('lt41.noteBox.off'), reopenHidden: reopen?.hidden, reopenText: reopen?.textContent, reopenAria: reopen?.getAttribute('aria-label'), text: document.querySelector('.lt-lightbox')?.innerText || '' }; });
+      assert.equal(offState.stored, '1', '끄기를 기기에 기억');
+      assert.equal(offState.reopenHidden, false);
+      assert.equal(offState.reopenText, '켜기');
+      assert.equal(offState.reopenAria, '쪽지 켜기');
+      assert.doesNotMatch(offState.text, /첫째 줄 마음/, '끄면 쪽지 글자가 안 보인다');
+      await closeMarkerLightbox(page);
+
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForFunction(() => !!window.LTMedia?.openLightbox);
+      await setMarkerMoments(page, NOTE_OWN_MOMENTS);
+      await page.evaluate(url => window.LTMedia.openLightbox(url, '영상'), MARKER_YT_URL);
+      await page.waitForSelector('.lt-lightbox.has-markers .lt-moment-marker');
+      await sendPlayerTime(page, 15);
+      await page.waitForFunction(() => { const b = document.querySelector('.lt-note-reopen'); return !!b && !b.hidden; });
+      await page.waitForTimeout(120);
+      const remembered = await page.evaluate(() => ({ boxCount: document.querySelectorAll('.lt-note-box').length, reopenText: document.querySelector('.lt-note-reopen')?.textContent, storedOff: localStorage.getItem('lt41.noteBox.off'), storedShape: localStorage.getItem('lt41.noteBox.shape'), text: document.querySelector('.lt-lightbox')?.innerText || '' }));
+      assert.equal(remembered.boxCount, 0, '새로 열어도 끈 상태가 기억되어 쪽지가 안 뜬다');
+      assert.equal(remembered.reopenText, '켜기');
+      assert.equal(remembered.storedOff, '1');
+      assert.equal(remembered.storedShape, 'letter');
+      assert.doesNotMatch(remembered.text, /첫째 줄 마음/);
+      await page.locator('.lt-note-reopen').click();
+      await page.waitForSelector('.lt-lightbox.has-note .lt-note-box');
+      const turnedOn = await page.evaluate(() => ({ shape: document.querySelector('.lt-note-box')?.dataset.shape, storedOff: localStorage.getItem('lt41.noteBox.off'), title: document.querySelector('.lt-note-title')?.textContent }));
+      assert.equal(turnedOn.title, '첫 장면');
+      assert.equal(turnedOn.shape, 'letter', '다시 켜면 기억한 모양 그대로');
+      assert.equal(turnedOn.storedOff, null, '켜면 끄기 기억을 지운다');
+      await closeMarkerLightbox(page);
+    } finally { await ctx.close(); }
+
+    const { ctx: pubCtx, page: pubPage } = await markerPage(browser, { width: 1280, height: 900, theme: 'night' });
+    try {
+      await setMarkerMoments(pubPage, NOTE_PUBLIC_MOMENTS, { source: 'share' });
+      await pubPage.evaluate(url => window.LTMedia.openLightbox(url, '공개 영상'), MARKER_YT_URL);
+      await pubPage.waitForSelector('.lt-lightbox.has-markers .lt-moment-marker');
+      await pubPage.waitForFunction(() => document.querySelectorAll('.lt-moment-marker').length === 3);
+      const publicBar = await pubPage.evaluate(() => ({ count: document.querySelectorAll('.lt-moment-marker').length, text: document.querySelector('.lt-lightbox')?.innerText || '' }));
+      assert.equal(publicBar.count, 3, '남의 공개 트리는 공개 구간만 표시(비공개·숨김 순간 제외)');
+      assert.doesNotMatch(publicBar.text, /비공개 순간|숨긴 순간/);
+
+      await sendPlayerTime(pubPage, 15);
+      await pubPage.waitForSelector('.lt-lightbox.has-note .lt-note-box');
+      assert.equal(await pubPage.locator('.lt-note-title').innerText(), '공개 순간');
+      assert.equal(await pubPage.locator('.lt-note-text').innerText(), '공개 마음 한마디');
+
+      await sendPlayerTime(pubPage, 25);
+      await pubPage.waitForFunction(() => document.querySelector('.lt-note-title')?.textContent === '공개 제목');
+      const privateNote = await pubPage.evaluate(() => ({ textCount: document.querySelectorAll('.lt-note-text').length, panel: document.querySelector('.lt-note-box')?.innerText || '', page: document.querySelector('.lt-lightbox')?.innerText || '' }));
+      assert.equal(privateNote.textCount, 0, '비공개 메모 글은 표시하지 않는다');
+      assert.doesNotMatch(privateNote.panel, /비공개 메모 원문/);
+      assert.doesNotMatch(privateNote.page, /비공개 메모 원문/);
+
+      for (const [time, secret, name] of [[35, '비공개 순간 원문', '비공개 순간'], [45, '숨긴 순간 원문', '숨긴 순간']]) {
+        await sendPlayerTime(pubPage, time);
+        await pubPage.waitForFunction(() => !document.querySelector('.lt-note-box'));
+        const hidden = await pubPage.evaluate(() => ({ boxCount: document.querySelectorAll('.lt-note-box').length, text: document.querySelector('.lt-lightbox')?.innerText || '' }));
+        assert.equal(hidden.boxCount, 0, name + ' 구간에는 쪽지가 없다');
+        assert.doesNotMatch(hidden.text, new RegExp(secret), name + ' 원문이 안 나온다');
+        assert.doesNotMatch(hidden.text, new RegExp(name), name + ' 제목이 안 나온다');
+      }
+
+      await sendPlayerTime(pubPage, 55);
+      await pubPage.waitForSelector('.lt-lightbox.has-note .lt-note-box');
+      const memoLocked = await pubPage.evaluate(() => ({ title: document.querySelector('.lt-note-title')?.textContent, textCount: document.querySelectorAll('.lt-note-text').length, panel: document.querySelector('.lt-note-box')?.innerText || '' }));
+      assert.equal(memoLocked.title, '메모 잠금');
+      assert.equal(memoLocked.textCount, 0, 'memoPublic=false 메모도 안 나온다');
+      assert.doesNotMatch(memoLocked.panel, /메모 비공개 원문/);
+      await closeMarkerLightbox(pubPage);
+    } finally { await pubCtx.close(); }
+  } finally {
+    await closeAll(() => browser.close(), () => new Promise(ok => server.close(ok)));
+  }
+});
+
+test('#2815 1280·390 × 밤·정원 — 쪽지는 영상 옆/아래, 겹침 0·영상 겹침 0·누름 44px·12px 이상·흐림 없음·화면 글자에 undefined/null 없음', { skip: skipMarkers || undefined, timeout: 180000 }, async () => {
+  if (skipMarkers) assert.fail(skipMarkers);
+  const browser = await chromiumMarkers.launch({ headless: true });
+  const server = await serve({ '/marker-host.html': MARKER_HOST });
+  markerBase = 'http://127.0.0.1:' + server.address().port;
+  const captureDir = process.env.LT_2815_CAPTURE_DIR || fileURLToPath(new URL('../test-results/v41-2815/', import.meta.url));
+  const longTitle = '아주 긴 제목의 첫 번째 순간을 길게 적어 두어도 쪽지 안에서 줄바꿈되어 잘리지 않는다';
+  const longNote = [
+    '왜 이 장면이 좋았는지 길게 적어 둔 마음 한마디입니다.',
+    '두 번째 줄에도 마음을 적고 세 번째 줄에도 이어서 적는다.',
+    '네 번째 줄은 삼 줄 보기에서는 접혀 있고 펼치기를 누르면 보인다.',
+    '다섯 번째 줄까지 적어 두어 펼치기 단추가 꼭 필요하다.'
+  ].join('\n');
+  const moments = [
+    { id: 'm1', title: longTitle, note: longNote, emotion: '설렘', url: MARKER_YT_URL, startSeconds: 10, endSeconds: 30 },
+    { id: 'm2', title: '두 번째 겹친 순간', note: '두 번째 순간의 마음', emotion: '그리움', url: 'https://youtu.be/' + MARKER_YT_ID, startSeconds: 20, endSeconds: 45 },
+    { id: 'm3', title: '세 번째 순간', note: '세 번째 순간의 마음', emotion: '기쁨', url: 'https://www.youtube.com/shorts/' + MARKER_YT_ID, startSeconds: 40, endSeconds: 70 }
+  ];
+  try {
+    for (const [width, height] of [[1280, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const { ctx, page } = await markerPage(browser, { width, height, theme });
+      try {
+        await setMarkerMoments(page, moments);
+        await page.evaluate(({ url }) => window.LTMedia.openLightbox(url, '긴 제목의 영상', false, { head: '영상 순간', source: '내 기록', startSeconds: 10, endSeconds: 30 }), { url: MARKER_YT_URL });
+        await page.waitForSelector('.lt-lightbox.has-markers .lt-moment-marker');
+        await page.waitForFunction(() => document.querySelectorAll('.lt-moment-marker').length === 3);
+        await sendPlayerTime(page, 15);
+        await page.waitForSelector('.lt-lightbox.has-note .lt-note-box');
+        await page.evaluate(() => document.fonts?.ready);
+        const report = await page.evaluate(() => {
+          const rect = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+          const overlap = (a, b) => (!a || !b) ? 0 : Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+          const box = document.querySelector('.lt-lightbox');
+          const panel = box.querySelector('.lt-note-box');
+          const media = box.querySelector('iframe, video');
+          const row = box.querySelector('.lt-moment-markers');
+          const title = box.querySelector('.lt-lightbox-title');
+          const kicker = box.querySelector('.lt-lightbox-kicker');
+          const meta = box.querySelector('.lt-lightbox-meta');
+          const close = box.querySelector('.lt-lightbox-close');
+          const visible = el => el && !el.hidden && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+          const buttons = [...panel.querySelectorAll('button')].filter(visible);
+          const panelRect = rect(panel), mediaRect = rect(media);
+          const others = { media: mediaRect, row: visible(row) ? rect(row) : null, title: visible(title) ? rect(title) : null, meta: visible(meta) ? rect(meta) : null, close: visible(close) ? rect(close) : null, kicker: visible(kicker) ? rect(kicker) : null };
+          const overlapWithPanel = {};
+          for (const [name, r] of Object.entries(others)) if (name !== 'media' && r) overlapWithPanel[name] = overlap(panelRect, r);
+          const buttonRects = buttons.map(el => ({ cls: el.className, text: el.textContent, ...rect(el) }));
+          const buttonOverlap = [];
+          for (let i = 0; i < buttonRects.length; i++) for (let j = i + 1; j < buttonRects.length; j++) if (overlap(buttonRects[i], buttonRects[j]) > 0.5) buttonOverlap.push([buttonRects[i].cls, buttonRects[j].cls]);
+          const buttonMedia = buttonRects.filter(r => overlap(r, mediaRect) > 0.5).length;
+          const small = buttonRects.filter(r => r.width < 44 || r.height < 44);
+          const textSizes = [...panel.querySelectorAll('button, .lt-note-text, .lt-note-emotion, .lt-note-label, .lt-note-title')].filter(visible).map(el => parseFloat(getComputedStyle(el).fontSize));
+          const textClip = buttons.filter(el => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1).map(el => el.className);
+          const withinViewport = r => r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
+          const buttonsInPanel = buttonRects.every(r => r.left >= panelRect.left - 0.5 && r.right <= panelRect.right + 0.5 && r.top >= panelRect.top - 0.5 && r.bottom <= panelRect.bottom + 0.5);
+          const buttonsInViewport = buttonRects.every(withinViewport);
+          const style = el => { const cs = getComputedStyle(el); return { filter: cs.filter, backdrop: cs.backdropFilter || cs.webkitBackdropFilter || 'none' }; };
+          const blur = [panel, media, ...buttons].map(style).filter(s => s.filter !== 'none' || (s.backdrop && s.backdrop !== 'none'));
+          const docOverflow = Math.max(0, document.documentElement.scrollWidth - innerWidth, document.body.scrollWidth - innerWidth);
+          return {
+            panelCount: box.querySelectorAll('.lt-note-box').length,
+            shape: panel.dataset.shape,
+            panelRect, mediaRect,
+            panelMediaOverlap: overlap(panelRect, mediaRect),
+            overlapWithPanel,
+            buttonCount: buttonRects.length,
+            buttonRects, buttonOverlap, buttonMedia, small, textSizes, textClip,
+            withinPanel: buttonsInPanel, buttonsInViewport,
+            panelInViewport: withinViewport(panelRect), mediaInViewport: withinViewport(mediaRect),
+            panelClipX: panel.scrollWidth > panel.clientWidth + 1,
+            docOverflow, blur,
+            text: panel.innerText,
+            panelTextContent: panel.textContent,
+            rowRect: others.row, titleRect: others.title, metaRect: others.meta, closeRect: others.close,
+            hasNote: box.classList.contains('has-note')
+          };
+        });
+        const tag = width + '/' + theme;
+        assert.equal(report.panelCount, 1, tag + ' 쪽지 하나');
+        assert.equal(report.hasNote, true, tag + ' 쪽지 활성');
+        assert.equal(report.shape, 'lined', tag + ' 기본 줄 메모장');
+        assert.ok(report.buttonCount >= 3, tag + ' 쪽지 단추가 있다');
+        assert.equal(report.panelMediaOverlap, 0, tag + ' 쪽지와 영상 겹침 0');
+        assert.deepEqual(report.overlapWithPanel, Object.fromEntries(Object.keys(report.overlapWithPanel).map(k => [k, 0])), tag + ' 쪽지와 다른 요소 겹침 0 ' + JSON.stringify(report.overlapWithPanel));
+        assert.equal(report.buttonMedia, 0, tag + ' 쪽지 단추와 영상 겹침 0');
+        assert.deepEqual(report.buttonOverlap, [], tag + ' 쪽지 단추끼리 겹침 0');
+        assert.deepEqual(report.small, [], tag + ' 누름 44px 이상 ' + JSON.stringify(report.small));
+        assert.ok(report.textSizes.every(n => n >= 12), tag + ' 글자 12px 이상 ' + report.textSizes.join(', '));
+        assert.deepEqual(report.textClip, [], tag + ' 단추 글자 잘림 0');
+        assert.equal(report.withinPanel, true, tag + ' 단추가 쪽지 안');
+        assert.equal(report.buttonsInViewport, true, tag + ' 단추가 화면 안');
+        assert.equal(report.panelInViewport, true, tag + ' 쪽지가 화면 안');
+        assert.equal(report.mediaInViewport, true, tag + ' 영상이 화면 안');
+        assert.equal(report.panelClipX, false, tag + ' 쪽지 가로 잘림 0');
+        assert.equal(report.docOverflow, 0, tag + ' 문서 가로 넘침 0');
+        assert.deepEqual(report.blur, [], tag + ' 흐림 없음');
+        assert.doesNotMatch(report.text, /\b(?:undefined|null|NaN)\b/, tag + ' 화면 글자에 undefined·null 없음');
+        assert.doesNotMatch(report.panelTextContent || '', /\b(?:undefined|null|NaN)\b/, tag + ' 화면 글자(textContent)에 undefined·null 없음');
+        if (width > 760) {
+          assert.ok(report.panelRect.left >= report.mediaRect.right - 0.5, tag + ' 쪽지는 영상 오른쪽(옆)');
+          assert.ok(report.rowRect.top >= report.mediaRect.bottom - 0.5, tag + ' 순간 위치 줄은 영상 아래');
+          assert.ok(report.titleRect.top >= report.rowRect.bottom - 0.5, tag + ' 제목은 위치 줄 아래');
+          if (report.metaRect) assert.ok(report.metaRect.top >= report.titleRect.bottom - 0.5, tag + ' 상세는 제목 아래');
+        } else {
+          assert.ok(report.panelRect.top >= report.mediaRect.bottom - 0.5, tag + ' 390은 쪽지가 영상 아래');
+          assert.ok(report.rowRect.top >= report.panelRect.bottom - 0.5, tag + ' 위치 줄은 쪽지 아래');
+          assert.ok(report.titleRect.top >= report.rowRect.bottom - 0.5, tag + ' 제목은 위치 줄 아래');
+          if (report.metaRect) assert.ok(report.metaRect.top >= report.titleRect.bottom - 0.5, tag + ' 상세는 제목 아래');
+        }
+        assert.equal(report.closeRect && report.overlapWithPanel.close, 0, tag + ' 닫기 단추와 쪽지 겹침 0');
+        mkdirSync(captureDir, { recursive: true });
+        await page.screenshot({ path: path.join(captureDir, `2815-${width}-${theme}.png`) });
+        console.log('#2815 layout', tag, JSON.stringify({ panel: report.panelRect, media: report.mediaRect, row: report.rowRect, buttons: report.buttonRects.map(b => ({ text: b.text, w: b.width, h: b.height })) }));
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await closeAll(() => browser.close(), () => new Promise(ok => server.close(ok)));
+  }
+});

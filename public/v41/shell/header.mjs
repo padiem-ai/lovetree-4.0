@@ -43,10 +43,11 @@ export function createHeader(deps) {
 function paintPublicFollow(){
   const follows=deps.communityFollows;
   if(!follows||!publicFollowButton)return;
-  if(!publicFollowButton.isConnected||!(publicOwner?.treeCount>0)){follows.detach(publicFollowButton);return;}
+  // #3001: 봇(aiTester)은 공개 트리가 없어도 팔로우 단추를 둔다.
+  if(!publicFollowButton.isConnected||!(publicOwner?.treeCount>0||publicOwner?.aiTester===true)){follows.detach(publicFollowButton);return;}
   follows.bind(publicFollowButton,publicOwner.handle,{
     treeCount:publicOwner.treeCount,label:t('person.follow'),followingLabel:t('person.following'),
-    confirmUnfollow:true,notice:publicFollowNotice
+    confirmUnfollow:true,notice:publicFollowNotice,allowNoTrees:publicOwner.aiTester===true
   });
 }
   // #465 4: 동그라미 깜빡임 — 계정 정보를 불러오는 동안 '나'였다가 글자로 바뀐다.
@@ -132,16 +133,20 @@ function renderHeaderLayout({publicReading,tree}) {
       const row=document.createElement('div');
       row.className='visitor-owner';
       const summary=document.createElement('span');
-      const {handle,treeCount}=publicOwner;
+      const {handle,treeCount,followerCount}=publicOwner;
       summary.className='visitor-owner-summary';
       // #1443: @아이디는 그 사람의 개인 페이지로 간다.
       const ownerLink=document.createElement('a');
       ownerLink.className='visitor-owner-handle';
       ownerLink.href=personHash(handle);
       ownerLink.textContent='@'+handle;
-      summary.replaceChildren(ownerLink,treeCount===undefined?'':t('shell.ownerPublicTreeCount',{count:treeCount}));
+      // #3001: 공개 트리에서도 팔로워 수를 보여 준다.
+      const parts=[ownerLink];
+      if(followerCount!==undefined)parts.push(t('shell.ownerFollowerCount',{count:followerCount}));
+      if(treeCount!==undefined)parts.push(t('shell.ownerPublicTreeCount',{count:treeCount}));
+      summary.replaceChildren(...parts);
       row.append(summary);
-      if(deps.communityFollows&&treeCount>0){
+      if(deps.communityFollows&&(treeCount>0||publicOwner.aiTester===true)){
         if(!publicFollowButton){
           publicFollowButton=document.createElement('button');
           publicFollowButton.type='button';

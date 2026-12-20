@@ -1,7 +1,7 @@
 import {esc} from './kit.js';
 import {mount} from './common.js';
 // 회전 인덱스. 원본: 14_로테이팅메모리인덱스 (endDrag 138: 52px 를 넘기면 다음 장 · 0.82초 감속 · 휠은 0.52초에 한 장)
-export function draw(host,tree,o){mount(host,tree,o,'index',({rows,start,items,tile,mascot})=>'<div class="fan">'+rows.map((_,i)=>'<div class="rom">'+tile(start+i,'',i<9)+'<button class="reverse">'+mascot+esc(items[start+i].note||'나의 순간')+'</button></div>').join('')+'</div>'+(rows.length>1?'<div class="orbit">'+rows.map((_,i)=>'<button data-to="'+i+'" aria-label="'+(start+i+1)+'번째"></button>').join('')+'</div>':'')+'<button class="flip">카드 뒤집기 ↻</button><div class="stuck">'+mascot+'</div>',({move,selected,start,rows})=>{
+export function draw(host,tree,o){mount(host,tree,o,'index',({rows,start,items,tile,mascot})=>'<div class="fan">'+rows.map((_,i)=>'<div class="rom">'+tile(start+i,'',i<9)+'<button class="reverse">'+mascot+esc(items[start+i].note||T('myMomentsFine'))+'</button></div>').join('')+'</div>'+(rows.length>1?'<div class="orbit">'+rows.map((_,i)=>'<button data-to="'+i+'" aria-label="'+T('nthN',start+i+1)+'"></button>').join('')+'</div>':'')+'<button class="flip">'+esc(T('flipCard'))+'</button><div class="stuck">'+mascot+'</div>',({move,selected,start,rows})=>{
  const fan=host.querySelector('.fan'),area=fan.parentNode,cards=[...fan.children],dots=[...host.querySelectorAll('.orbit button')],r=rows.length,goal=selected-start;
  let wait=0;
  let pos=tree.spin?.start===start&&tree.spin.r===r?tree.spin.pos:goal,speed=0,raf=0,moved=false,flipped=false,wheel=0;

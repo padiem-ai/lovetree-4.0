@@ -7,9 +7,9 @@ const ROWS=14;
 export function draw(host,tree,o){mount(host,tree,o,'calendar',({tile,selected,mascot,n,items,can})=>{
  const day=v=>{const d=new Date(v);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())};
  const since=tree.firstSavedAt&&Math.floor((day(Date.now())-day(tree.firstSavedAt))/86400000)+1;
- const leaf=(i,k)=>{const m=items[i];return '<div class="leafday '+k+'"><b>'+(since>0?'좋아한 지 '+since+'일째':'첫 순간을 담은 날')+'</b>'+tile(i,'',o.mode==='full')+(m.memo||can?'<em class="slip write'+(m.memo?'':' blank')+'" data-slip="'+m.momentKey+'">'+esc(m.memo||'메모')+'</em>':'')+'</div>'};
+ const leaf=(i,k)=>{const m=items[i];return '<div class="leafday '+k+'"><b>'+(since>0?esc(T('dayN',since)):esc(T('firstMomentDay')))+'</b>'+tile(i,'',o.mode==='full')+(m.memo||can?'<em class="slip write'+(m.memo?'':' blank')+'" data-slip="'+m.momentKey+'">'+esc(m.memo||T('note'))+'</em>':'')+'</div>'};
  const torn=(tree.torn||[]).map(k=>items.find(m=>m.momentKey===k)).filter(Boolean);
- return '<div class="pad">'+(n>1?leaf((selected+1)%n,'under'):'')+leaf(selected,'top')+'<div class="mesh" hidden></div><div class="threads" hidden>'+'<i></i>'.repeat(11)+'</div><div class="rings"><i></i><i></i></div><div class="stuck">'+mascot+'</div></div><button class="torn-pile'+(torn.length?'':' none')+'" aria-label="뜯은 장 '+torn.length+'">'+torn.slice(-3).map((m,i)=>'<i style="--k:'+i+'">'+photo(m)+'</i>').join('')+'<b>'+(torn.length||'')+'</b></button>'+(n>1?'<button class="tear">한 장 뜯기 ↗</button>':'')
+ return '<div class="pad">'+(n>1?leaf((selected+1)%n,'under'):'')+leaf(selected,'top')+'<div class="mesh" hidden></div><div class="threads" hidden>'+'<i></i>'.repeat(11)+'</div><div class="rings"><i></i><i></i></div><div class="stuck">'+mascot+'</div></div><button class="torn-pile'+(torn.length?'':' none')+'" aria-label="'+esc(T('tornPages',torn.length))+'">'+torn.slice(-3).map((m,i)=>'<i style="--k:'+i+'">'+photo(m)+'</i>').join('')+'<b>'+(torn.length||'')+'</b></button>'+(n>1?'<button class="tear">'+esc(T('tearAPage'))+'</button>':'')
 },({move,selected,n,items,can,onLook})=>{
  const top=host.querySelector('.top'),mesh=host.querySelector('.mesh'),threads=host.querySelector('.threads'),quick=matchMedia('(prefers-reduced-motion:reduce)').matches;let moved=false,busy=false,p=0;
  const keep=list=>{tree.torn=list;if(can)onLook({torn:list})};

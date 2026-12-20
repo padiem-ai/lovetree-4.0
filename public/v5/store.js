@@ -1,7 +1,7 @@
 'use strict';
 // 내 트리와 초안. 저장은 account.js 로만 나가고, 심기 전의 초안과 받은 링크만 이 브라우저에 둔다.
 const Store=(()=>{
- const NAME='내 트리';
+ const NAME=T('myTree');
  let me=null,trees=[],serverPlays=[],loadSeq=0;
  // #2896: 서버에 남은 내 놀이 기록. treeId 가 없는 줄(아직 안 심은 판)은 홈의 '아직 안 심은 놀이'에 쓴다.
  async function refreshPlays(){
@@ -155,7 +155,7 @@ const Store=(()=>{
  function mix(){
    const all=trees.flatMap(t=>t.moments.map(m=>({...m,home:{key:t.key,name:t.name}})));
    for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
-   return all.length?{kind:'mix',mix:true,mine:true,key:'',name:'랜덤으로 이어 보기',who:'',skin:'mind',characterId:me.characterId,moments:all,loose:[]}:null
+   return all.length?{kind:'mix',mix:true,mine:true,key:'',name:T('shuffleAll'),who:'',skin:'mind',characterId:me.characterId,moments:all,loose:[]}:null
  }
  const total=t=>t.moments.reduce((n,m)=>n+(m.comments||0),0);
  return {load,enter,leave,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,refreshPlays,unplanted,playResult,
