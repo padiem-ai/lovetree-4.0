@@ -307,8 +307,14 @@ test('#3000 트리 전용 값 skin 확장 마이그레이션: path 를 두 번 �
     assert.ok(defUp.includes('path'), 'path 가 허용 목록에 들어간다 — ' + defUp + noticeText());
     const put = (treeId, skin) => client.query(
       "INSERT INTO lovetree_v5_tree_extras (product_id, subject_id, tree_id, skin) VALUES ('t', 'alice', $1, $2)", [treeId, skin]);
+    // 제약 위반으로 거절되는 문은 세이브포인트 안에서 돌려 트랜잭션이 멈추지 않게 한다.
+    const rejected = async (run, code) => {
+      await client.query('SAVEPOINT c');
+      await assert.rejects(run, (error) => error.code === code);
+      await client.query('ROLLBACK TO SAVEPOINT c');
+    };
     await put('tree-path', 'path');
-    await assert.rejects(() => put('tree-neon', 'neon'), (error) => error.code === '23514');
+    await rejected(() => put('tree-neon', 'neon'), '23514');
     // path 행이 남아 있으면 되돌리기는 지우지 않고 멈춘다.
     await client.query('SAVEPOINT rb');
     await assert.rejects(() => client.query(pathDown), /skin=path/);
@@ -318,7 +324,7 @@ test('#3000 트리 전용 값 skin 확장 마이그레이션: path 를 두 번 �
     await client.query(pathDown);
     const defDown = await skinDef();
     assert.ok(!defDown.includes('path'), '되돌리면 path 가 빠진다 — ' + defDown + noticeText());
-    await assert.rejects(() => put('tree-path2', 'path'), (error) => error.code === '23514');
+    await rejected(() => put('tree-path2', 'path'), '23514');
     await client.query(pathUp);
     const defAgain = await skinDef();
     assert.ok(defAgain.includes('path'), '다시 적용하면 path 가 돌아온다 — ' + defAgain + noticeText());
