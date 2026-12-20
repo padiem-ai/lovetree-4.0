@@ -1190,5 +1190,11 @@ globalThis.LANG={
  "myMomentsFine":"나의 순간",
  "artistMore":"가수 {n}",
  "comingSoon":"준비 중이에요",
- "continueWithMail":"이메일로 계속"
+ "continueWithMail":"이메일로 계속",
+ "cardHeartsN":"마음 {n}",
+ "searchLoveesEmpty":"찾는 러비가 없어요",
+ "noLoveesYet":"아직 러비가 없어요",
+ "personNotFound":"사람을 찾을 수 없어요",
+ "personNoMoments":"아직 이 사람이 나오는 순간이 없어요.",
+ "fellNow":"빠졌어요"
 };
