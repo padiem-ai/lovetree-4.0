@@ -1210,5 +1210,6 @@ globalThis.LANG={
  "fellNow":"빠졌어요",
  "shareRevoke":"공유 취소",
  "shareRevoked":"이 공유는 취소됐어요",
- "shareRevokedNote":"주인이 공유를 취소했거나 나만 보기로 바꿨어요."
+ "shareRevokedNote":"주인이 공유를 취소했거나 나만 보기로 바꿨어요.",
+ "heroDoor":"대문 구경하기"
 };

@@ -527,6 +527,8 @@ export const Arcade={open,guide,own,shut,visitor,restore,
  // 담기 창에서 돌아왔다.
  back(){if(!backTo||!hush)return modal.open;const f=backTo;backTo=null;f();return true},
  name:id=>catalog.get(id)?titleOf(catalog.get(id)):'',
+ // #3000 묶음 B: 게스트 홈 hero — 놀이마다 진짜 예시 순간(그 놀이의 판 첫 줄). 자료는 data.js 한 곳에만 있고 지어낸 값은 없다.
+ examples(){const out=[];for(const g of catalog.values()){const rows=g.board&&boards[g.board];const row=Array.isArray(rows)?rows.find(x=>x&&typeof x.id==='string'&&/^[\w-]{11}$/.test(x.id)&&Number.isFinite(x.start)):null;const title=titleOf(g);if(!row||!title)continue;const start=row.start,hit=Number.isFinite(row.hit)?row.hit:start,end=Number.isFinite(row.end)&&row.end>start?row.end:start+8;out.push({id:g.id,title,lemon:LEMONS[g.characterId??0]||LEMONS[0],clip:{id:row.id,start,hit,end,note:typeof row.note==='string'?row.note:''}})}return out},
  displayName:p=>p?titleByName(p.name||''):'',
  get on(){return modal.open||hush}};
 globalThis.Arcade=Arcade;
