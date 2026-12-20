@@ -189,5 +189,12 @@ b.gather.push({id:j.id,start:j.start,end:j.start+j.duration,hit:j.at,note:'다 �
 b.talk=b.yeotalk;b.duo=b.cortis;b.duel=b.counter;b.plant=[b.cortis[0],b.deny[4],b.woni[1]];
 b.back=[{...b.jk[0],year:2026},{...b.jk[1],year:2023},{...b.jk[2],year:2013}];
 b.jk[2].note='잠깐, 이 아기 토끼가 그 사람이야?';b.jk[3].note='저렇게 어릴 때부터?';b.jk[4].note='귀여워서 한 번 더!';
+// #3000 묶음 E: 2판 새 놀이 여섯의 판 — 이미 쓰는 순간들로 짜고, 해는 영상 제목에 적힌 해를 쓴다.
+const eight=(id,i,note)=>{const m=b[id][i],hit=m.hit||m.start,start=Math.max(0,hit-4);return {...m,start,hit,end:start+8,note}};
+b.past=[{...b.deny[3],year:2013,note:T('stillThisScene')},{...b.deny[0],year:2002,note:T('thatFaceEvenThen')},{...b.deny[4],year:1996,note:T('itWasHere')}];
+b.person=[{...b.jk[2]},{...b.jk[0]},{...b.yeo[3]},{...b.yeo[2]},{...b.san[2]},{...b.san[1]}];
+b.first=[{...b.one[0],start:50,hit:57.7,end:70,note:T('illitWonhee')}];
+b.cup=[...[T('resceneWoni'),T('iveJangWonyoung'),T('aespaKarina'),T('illitWonhee'),T('nmixxSullyoon'),T('hearts2heartsIan')].map((n,i)=>eight('relay',i,n)),...[T('wernerSchreyer'),T('alainDelon'),T('riverPhoenix'),T('bradPitt'),T('riizeWonbin')].map((n,i)=>eight('men',i,n)),eight('yeo',2,T('ateezYeosang')),eight('san',1,T('ateezSan')),eight('jk',0,T('btsJungKook')),eight('v',2,T('btsV')),eight('deny',4,T('leonardoDicaprio'))];
+b.faces=[];b.kin=[];b.whothis=b.first;
 return b
 })();
