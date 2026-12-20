@@ -105,6 +105,10 @@ const TreePage=(()=>{
  const savedView=readLocal('treeView');
  let view=savedView==='wide'||savedView==='solo'?savedView:'normal',beforeSolo=view==='wide'?'wide':'normal',fs=false;
  const narrow=()=>innerWidth<=760;
+ // #3000 묶음 F: 깔끔하게면 화면에 보여 줄 보기만 바꾼다(저장한 모양은 그대로) · 깔끔하게에서는 축하·공유 모양 보내기를 쉰다.
+ const cleanOn=()=>typeof Clean!=='undefined'&&Clean.on();
+ const displaySkin=()=>trial||(cleanOn()&&typeof Clean!=='undefined'?Clean.skin(tree):tree.skin);
+ let readErr=null;
  const atBox=$('atMenu');
  let turned=false;
  const now=()=>tree.moments[at];
@@ -164,7 +168,7 @@ const TreePage=(()=>{
  // 저장한 뒤에는 화면의 트리를 새로 읽는다. 보던 순간은 번호로 찾는다.
  async function read(next,same){
    const q=new URLSearchParams(next.split('?')[1]||''),key=q.get('t');
-   if(key)try{return await account.tree(key)}catch{return null}
+   if(key){readErr=null;try{return await account.tree(key)}catch(e){readErr=e;return null}}
    if(q.get('g'))return Store.given(q.get('g'));
    if(next==='/new')return Store.draft();
    if(next==='/result'||next.startsWith('/result?')){const playId=q.get('play');return playId?await Store.playResult(playId):Store.result()}
@@ -176,7 +180,16 @@ const TreePage=(()=>{
  async function open(next,{at:to,play=false,mute=false,wear:look=''}={}){
    const mark=++turn,same=next===src&&!!tree,found=await read(next,same);
    if(mark!==turn)return;
-   if(!found?.moments.length){LT.toast(T('cantOpenThisTree'));LT.swap('/');return}
+   if(!found?.moments.length){
+    // #3000 묶음 F: 공유가 취소(410)·비공개(403)·없음(404)이면 일반 안내 대신 '취소된 공유' 안내를 보여 준다.
+    const k0=new URLSearchParams(next.split('?')[1]||'').get('t')||'';
+    if(k0&&/^[A-Za-z0-9_-]{20,64}$/.test(k0)&&['403','404','410'].includes(String(readErr&&readErr.message||''))){
+     if(typeof Share!=='undefined')Share.notice(T('shareRevoked'),T('shareRevokedNote'));
+     if(location.pathname!=='/v5/')LT.swap('/');
+     return
+    }
+    LT.toast(T('cantOpenThisTree'));LT.swap('/');return
+   }
    const stay=same?now().momentKey:'';
    if(!same){side='';trial=look;hush=mute;filmOn=false}
    src=next;tree=found;naming(false);frame();setBig(!!history.state?.big);applyView();suggestLandscape();
@@ -185,6 +198,14 @@ const TreePage=(()=>{
    else pick(clamp(goal,0,tree.moments.length-1),play);
    if(wants&&Store.nick)say.focus({preventScroll:true});
    wants=false;if(!same)Limone.dared(tree)
+   // #3000 묶음 F: 내 트리는 감정의 길 표시(30·100·300)를 살피고, 남의 공유 주소로 열었으면 공유 상태(축하 모양)를 읽는다.
+   if(!same){
+    if(typeof Cheer!=='undefined')Cheer.check(tree);
+    const k1=new URLSearchParams(next.split('?')[1]||'').get('t')||'';
+    if(tree.mine===false&&k1&&/^[A-Za-z0-9_-]{20,64}$/.test(k1)&&typeof Share!=='undefined'){
+     void Share.view(tree,k1,i=>{const j=index(tree.moments[i].momentKey);if(j>=0)choose(j)}).catch(()=>null)
+    }
+   }
  }
  async function refresh(){
    const mark=++turn,stay=now().momentKey;await flush();const found=await read(src,true);
@@ -345,13 +366,15 @@ const TreePage=(()=>{
    $('seeTalk').textContent=T('comment')+(said?' '+said:'');$('seeTalk').setAttribute('aria-pressed',side==='talk');
    $('seeLoop').setAttribute('aria-pressed',String(auto));$('seeMix').setAttribute('aria-pressed',String(shuffled));paintOrder(m,n);$('treePage').classList.toggle('folded',noteFolded()&&strip==='memo');
    $('seeOut').hidden=!m.out;$('seeOut').href='https://www.youtube.com/watch?v='+m.id;
-   $('seeCount').textContent=tree.mix?T('momentsN',n):LT.count(n);$('seeSound').hidden=!hush||!screen.on;
+   $('seeCount').textContent=tree.mix?T('momentsN',n):cleanOn()?T('itemsN',n):LT.count(n);
+   $('seeCount').disabled=!tree.mine||!!tree.mix||cleanOn()||tree.draft;
+   $('seeSound').hidden=!hush||!screen.on;
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
    $('segTrack').dataset.k='';if(!screen.on)drawSeg(0,0);
    drawStrip();drawSide();shape()
  }
  function shape(){
-   if(!Memo.carrying)drawShape($('treeShape'),asTree({...tree,skin:trial||tree.skin}),ways(big?'full':'small'));
+   if(!Memo.carrying)drawShape($('treeShape'),asTree({...tree,skin:displaySkin()}),ways(big?'full':'small'));
    Memo.tray(tree);paintOrder(now(),tree.moments.length)
  }
  // #3000: 2판 '순서' — 7차처럼 끌어서 바꾸는 모양(마인드맵 · 나무 · 서른 칸 · 보드 · 재생목록 · 그림책 · 서재)과 달력에는 두지 않는다(수정목록 ⑤).
@@ -584,7 +607,7 @@ const TreePage=(()=>{
    if(!box.hidden){box.hidden=true;return}
    commitNote();
    const rows=Object.entries(SHAPES).map(([id,s])=>{
-     const b=LT.button('',s.name,()=>wear(id));b.setAttribute('aria-pressed',String(id===shapeOf(trial||tree.skin)&&side!=='talk'));return b
+     const b=LT.button('',s.name,()=>wear(id));b.setAttribute('aria-pressed',String(id===shapeOf(displaySkin())&&side!=='talk'));return b
    });
    const talk=LT.button('talk',T('talkThisMomentShort'),showTalk);talk.setAttribute('aria-pressed',String(side==='talk'));
    box.replaceChildren(...($('seeTalk').hidden||!spot()?rows:[talk,...rows]));
@@ -601,6 +624,7 @@ const TreePage=(()=>{
  async function wear(id){
    await commitNote();
    const t=tree,was=t.skin;$('shapeMenu').hidden=true;side='';
+   if(cleanOn()&&typeof Clean!=='undefined'){Clean.keep(t,id);paint();return}
    if(!t.draft&&!(t.mine&&t.key)){trial=id;paint();return}
    trial='';t.skin=id;paint();
    if(t.draft){Store.edit(t,d=>{d.skin=id});return}
@@ -671,7 +695,10 @@ const TreePage=(()=>{
   }
   if(history.state?.inside)history.back();else LT.go(Store.nick?'/space':'/')
  };
- $('treeSend').onclick=()=>LT.send(tree.key);$('treePlant').onclick=()=>LT.plant(tree);
+ // #3000 묶음 F: [보내기]는 공유 창(축하 모양 고르기·미리보기·주소 복사). 공유 창이 없으면 예전처럼 주소만 복사한다.
+ $('treeSend').onclick=()=>{if(!tree)return;if(typeof Share!=='undefined')Share.open(tree,{skin:displaySkin(),at:now().momentKey});else LT.send(tree.key)};
+ $('seeCount').onclick=()=>{if(!tree||!tree.mine||tree.mix||cleanOn()||tree.draft)return;if(typeof Cheer!=='undefined')Cheer.open(tree)};
+ $('treePlant').onclick=()=>LT.plant(tree);
  // 둘러보기에 보이기. 링크를 받은 사람은 어느 쪽이든 열 수 있다.
  $('treeOpen').onclick=async()=>{const t=tree,on=!t.open;try{await account.open(t.key,on);t.open=on;if(tree===t)frame();LT.toast(on?T('itShowsInExplore'):T('onlyYouCanSeeThis'))}catch{LT.toast(T('pleaseTryAgain'))}};
  $('treeOwn').onclick=()=>Arcade.own(tree);

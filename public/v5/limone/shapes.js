@@ -32,7 +32,7 @@ function stage(host){
  return host.lime=me
 }
 for(const [id,name] of Object.entries(NAMES))Limone.shape(id,{name,draw(host,tree,o){
- const at=stage(host);if(at.held){at.late=true;return}
+ const at=stage(host);at.box.classList.toggle('clean',typeof Clean!=='undefined'&&Clean.on());if(at.held){at.late=true;return}
  const {from}=Grove.at(host,tree,o),key=tree.key||tree.title;
  if(!bags.has(key))bags.set(key,{});
  const bag=Object.assign(bags.get(key),{variety:undefined,fold:undefined,pins:undefined},tree.looks,tree,{characterId:tree.who,round:{big:tree.big}});
