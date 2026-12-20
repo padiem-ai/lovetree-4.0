@@ -3208,6 +3208,11 @@ export default {
   'visit.alreadySaved': '이미 있는 순간이어서 추가하지 않았습니다.',
   'visit.revisionConflict': '다른 화면에서 내 서재가 바뀌었습니다. 창을 닫고 다시 열어 주세요.',
   'visit.saveFailed': '담지 못했습니다. 다시 시도해 주세요.',
+  // #3022: 방문 감상 첫 안내·AI 명예회원 안내·방문 중 저장 막힘 문구를 코드에서 ko 열쇠로 옮긴다.
+  'visit.intro': '공개된 트리를 감상하는 화면이에요. 감상만 할 수 있어요.',
+  'visit.introAi': 'AI 명예회원이 만든 트리예요.',
+  'visit.introPrivateMedia': '올린 사진 {count}장은 나만 볼 수 있어요.',
+  'visit.readOnly': '방문 중에는 기록을 저장할 수 없어요.',
   'shell.visitPlateAria': '방문하기 상태',
   'shell.visitIntroAi': 'AI 명예회원의 공개 트리',
   'shell.visitIntroPublic': '공개 트리',

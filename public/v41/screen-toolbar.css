@@ -9,7 +9,7 @@ html[data-v41-screen=shelf]{--lt-toolbar-top:82px;--lt-toolbar-pad:18px}
 html[data-v41-screen=shelf] .lt-screen-toolbar{position:relative;top:auto;margin-top:-10px;margin-bottom:14px;flex:none;margin-inline:-18px}
 @media(max-width:600px){html[data-v41-screen=shelf] .lt-screen-toolbar{margin-inline:-8px;margin-top:-4px;margin-bottom:8px}}
 html[data-v41-screen=shelf] .page{min-height:0}
-html[data-v41-screen=shelf] .shelf-controls{display:flex;flex:none;margin:0 0 2px}
+html[data-v41-screen=shelf] .shelf-controls{flex:none;margin:0 0 2px}
 html[data-v41-screen=shelf] .shelf-controls .count{min-height:0}
 /* 머리 띠를 걷어낸 헤더는 화면에서 사라져야 한다 — 쓰기에서 display:flex를 주긴 하지만 hidden이 이긴다. */
 header[hidden]{display:none}
@@ -228,7 +228,8 @@ html[data-v41-screen] body .lt-continue:is(#playAllBtn,#cinemaBtn,#mapPlayBtn):i
      em은 글자 크기(12px)만 따르고 글꼴 모양을 따르지 않으므로 4.4em은 어느 글꼴에서나 같은 52.8px이다. 글자는 왼쪽에 두어
      안내가 검색칸에 붙어 보이는 오늘의 모습은 그대로고 남는 폭만 오른쪽 빈자리로 간다.
      값은 대체 글꼴로 그린 '트리 12개'(51px)까지 들어가면서, 검색칸이 390에서 안내 문구(119px)를 다 보여 줄 만큼(#1249) 남는 폭이다. */
-  html[data-v41-screen=shelf] .shelf-controls .count{width:4.4em}
+  /* #3022: 일본어 '1本のツリー'(65px)까지 들어가게 5.8em으로 넓힌다 — 4.4em(52.8px)이면 오른쪽으로 넘쳐 390 화면이 4px 밀렸다. */
+  html[data-v41-screen=shelf] .shelf-controls .count{width:5.8em}
 }
 
 /* #1249: 배치 초기화도 공통 줄 높이와 묶음 안에 유지한다. */
