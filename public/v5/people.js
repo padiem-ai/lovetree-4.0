@@ -69,7 +69,7 @@ const Places=(()=>{
   if(who2(t)&&who2(t)!==Store.nick)foot.append(followBtn(who2(t)));
   d.append(foot);
   const likes=likesOf(t),says=saysOf(t);
-  if(likes||says){const info=LT.el('div','coverInfo');if(likes)info.append(LT.el('small','',T('heartsN',likes)));if(says)info.append(LT.el('small','',LT.talks(says)));d.append(info)}
+  if(likes||says){const info=LT.el('div','coverInfo');if(likes)info.append(LT.el('small','',T('cardHeartsN',likes)));if(says)info.append(LT.el('small','',LT.talks(says)));d.append(info)}
   return d
  }
  // 팔로우 단추: 로그인 안 했으면 로그인으로, 했으면 4.x 팔로우와 같은 길(account.follow)
