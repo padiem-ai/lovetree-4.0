@@ -1189,5 +1189,11 @@ globalThis.LANG={
  "myMomentsFine":"My moment",
  "artistMore":"{n} artists",
  "comingSoon":"Coming soon",
- "continueWithMail":"Continue with email"
+ "continueWithMail":"Continue with email",
+ "cardHeartsN":"Hearts {n}",
+ "searchLoveesEmpty":"No Lovee found",
+ "noLoveesYet":"No Lovee yet",
+ "personNotFound":"Person not found",
+ "personNoMoments":"No moments with this person yet.",
+ "fellNow":"You fell for them"
 };

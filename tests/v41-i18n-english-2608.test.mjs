@@ -363,7 +363,7 @@ const phaseTwoScreens = {
     const notice = await page.locator('#quick-preview .quick-saved-status').innerText();
     const savedTitle = await page.locator('#quick-preview .quick-preview-title').innerText();
     assert.equal(await page.locator('#quick-preview .quick-saved-view').innerText(), 'View in tree', '결과 카드에 트리에서 보기 링크');
-    assert.equal(ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === 'https://example.test/photo.jpg')?.title, '사진으로 남긴 순간');
+    assert.equal(ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === 'https://example.test/photo.jpg')?.title, 'Moment saved as a photo');
     await page.locator('#write-panel [data-close="write-panel"]').click();
     await page.evaluate(() => {
       const dataTransfer = new DataTransfer();
@@ -373,7 +373,7 @@ const phaseTwoScreens = {
     await page.locator('#quick-saved-refine').waitFor();
     await check('떠 있는 저장 안내');
     assert.equal(ws.state.trees.find(tree => tree.id === 'inbox')?.title, '모아둔 순간');
-    assert.equal(ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === 'https://example.test/second-photo.jpg')?.title, '사진으로 남긴 순간');
+    assert.equal(ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === 'https://example.test/second-photo.jpg')?.title, 'Moment saved as a photo');
     assert.equal(notice, '✓ Saved to Collected moments', '#2945: 실제로 담긴 트리 이름');
     assert.equal(savedTitle, 'Moment saved as a photo', '결과 카드에 순간 제목');
   }

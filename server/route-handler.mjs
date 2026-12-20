@@ -35,5 +35,9 @@ export function handlerForPath(path) {
   if (p === '/api/text-translations' || p === '/api/text-translations/status') return 'translate';
   // #3000 묶음 C: 러브트리 5 트리 전용 값 — 읽기(GET treeId·shareId)·쓰기(PUT)·기기 값 첫 이전(POST import).
   if (p === '/api/v5/tree-extras' || p === '/api/v5/tree-extras/import') return 'v5Extras';
+  // #3000 묶음 E·F: 놀이 수(GET 공개·POST 기록)·2인 방(POST)·축하 공유 상태(GET 공개·PUT 주인).
+  if (p === '/api/v5/play-counts') return 'v5Count';
+  if (p === '/api/v5/rooms') return 'v5Room';
+  if (p === '/api/v5/share-state') return 'v5ShareState';
  return 'storage';
 }

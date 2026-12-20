@@ -385,6 +385,38 @@ export function isKnownArtistName(value) {
   return !!key && KNOWN_ARTIST_KEYS.has(key);
 }
 
+// #2988: 잘 알려진 그룹 멤버 이름. 멤버 이름을 노래(Song · LISA)로 권하지 않고,
+// 제목 규칙이 멤버 이름을 가수(Artist · HARUNA)로 올리려 하면 멤버(Member) 종류로 돌린다.
+const KNOWN_MEMBER_ROWS = [
+  ['LISA', ['LISA']], ['JENNIE', ['JENNIE']], ['JISOO', ['JISOO']], ['ROSÉ', ['ROSÉ', 'ROSIE']],
+  ['HARUNA', ['HARUNA']], ['SUHYEON', ['SUHYEON']], ['HARAM', ['HARAM']], ['TSUKI', ['TSUKI']],
+  ['SHEON', ['SHEON']], ['SIYOON', ['SIYOON']], ['MOON SUA', ['MOON SUA', 'SUA']],
+  ['FELIX', ['FELIX']], ['HYUNJIN', ['HYUNJIN']], ['SEUNGMIN', ['SEUNGMIN']], ['CHANGBIN', ['CHANGBIN']],
+  ['LEE KNOW', ['LEE KNOW']], ['BANG CHAN', ['BANG CHAN']], ['I.N', ['I.N']],
+  ['MINJI', ['MINJI']], ['HANNI', ['HANNI']], ['DANIELLE', ['DANIELLE']], ['HAERIN', ['HAERIN']], ['HYEIN', ['HYEIN']],
+  ['KARINA', ['KARINA']], ['GISELLE', ['GISELLE']], ['WINTER', ['WINTER']], ['NINGNING', ['NINGNING']],
+  ['YUJIN', ['YUJIN']], ['GAEUL', ['GAEUL']], ['WONYOUNG', ['WONYOUNG']], ['LEESEO', ['LEESEO']],
+  ['SAKURA', ['SAKURA']], ['CHAEWON', ['CHAEWON']], ['YUNJIN', ['YUNJIN']], ['KAZUHA', ['KAZUHA']], ['EUNCHAE', ['EUNCHAE']],
+  ['MINJU', ['MINJU']], ['MOKA', ['MOKA']], ['WONHEE', ['WONHEE']], ['IROHA', ['IROHA']],
+  ['SHOTARO', ['SHOTARO']], ['EUNSEOK', ['EUNSEOK']], ['SUNGCHAN', ['SUNGCHAN']], ['WONBIN', ['WONBIN']], ['SOHEE', ['SOHEE']], ['ANTON', ['ANTON']]
+];
+const KNOWN_MEMBER_ALIASES = new Map();
+for (const [canonical, aliases] of KNOWN_MEMBER_ROWS) {
+  for (const alias of aliases) {
+    const key = tagKey(alias);
+    const upperOnly = /^[A-Z0-9&'’ .-]+$/.test(alias) && /[A-Z]/.test(alias);
+    if (key && !KNOWN_MEMBER_ALIASES.has(key)) KNOWN_MEMBER_ALIASES.set(key, { canonical, upperOnly });
+  }
+}
+const KNOWN_MEMBER_KEYS = new Set(KNOWN_MEMBER_ALIASES.keys());
+export function isKnownMemberName(value) {
+  const key = tagKey(value);
+  if (!key || !KNOWN_MEMBER_KEYS.has(key)) return false;
+  const info = KNOWN_MEMBER_ALIASES.get(key);
+  const raw = String(value ?? '').trim();
+  return !info.upperOnly || /^[A-Z0-9&'’ .-]+$/.test(raw);
+}
+
 // #935: 칩 집계에서만 거르는 채널 이름 판정 — 저장된 꼬리표는 고치지 않는다.
 // 'XX Choreography'·'XX Official'처럼 채널 표시가 붙으면 가수가 아니라 칩에서 뺀다.
 // 방송국·무대 낱말(EP·THE 등)까지 걸으면 진짜 가수가 빠질 수 있어 채널 표시만 좁게 본다.
@@ -711,6 +743,8 @@ function isRejectedSong(value) {
   const v = cleanText(value);
   if (!v) return true;
   if (isGenericSongName(v)) return true;
+  // #2988: 가수·그룹 멤버의 사람 이름은 노래 제목이 아니다(Song · LISA / Song · HARUNA 금지).
+  if (isKnownArtistName(v) || isKnownMemberName(v)) return true;
   if (/^[\-–—_@|.]+$/.test(v)) return true;
   if (/^[\-–—_@]|[\-–—_@]$/.test(v)) return true; // 'FIM-'처럼 잘린 조각
   if (DATE6.test(v) || DATE8.test(v)) return true;
@@ -813,7 +847,7 @@ export function isGenericTagCandidate(kindId, value) {
     const words = s.toUpperCase().split(/\s+/).filter(Boolean);
     return words.length > 1 && words.every((w) => ARTIST_NOISE.has(w));
   }
-  if (kindId === 'song') return isGenericSongName(s);
+  if (kindId === 'song') return isGenericSongName(s) || (!isKnownArtistName(s) && isKnownMemberName(s));
   return false;
 }
 
@@ -845,7 +879,14 @@ export function suggestTagsFromTitle(title, options = {}) {
   // 2) 제목 규칙: 가수 → 멤버(확실한 모양만) → 노래 → 무대(방송·시상식·공연 이름 — 날짜 숫자는 값에 섞지 않는다).
   const song = findSong(t);
   const songKey = tagKey(song);
-  const artists = findArtists(t).filter((name) => tagKey(name) !== songKey);
+  const foundArtists = findArtists(t).filter((name) => tagKey(name) !== songKey);
+  // #2988: 그룹 멤버 이름이 가수 후보로 올라오면 가수(Artist)가 아니라 멤버(Member) 종류로 돌린다.
+  const artists = [];
+  const memberFromArtist = [];
+  for (const name of foundArtists) {
+    if (isKnownMemberName(name) && !isKnownArtistName(name)) { if (!memberFromArtist.includes(name)) memberFromArtist.push(name); }
+    else if (!artists.includes(name)) artists.push(name);
+  }
   // 멤버 제안의 '가수 확신' 재료 — 제목 규칙이 고른 가수에 재사용으로 정해진 가수를 더한다.
   const artistKeys = new Set([
     ...artists.map((name) => tagKey(name)),
@@ -858,7 +899,7 @@ export function suggestTagsFromTitle(title, options = {}) {
     ? hashtagSongValue(t, hashtagSkipKeys, new Set(artists.map((name) => tagKey(name))))
     : '';
   for (const name of artists) push('artist', name, 'title');
-  for (const name of findMembers(t, artistKeys)) push('member', name, 'title');
+  for (const name of new Set([...findMembers(t, artistKeys), ...memberFromArtist])) push('member', name, 'title');
   if (song) push('song', song, 'title');
   else if (hashtagSong) push('song', hashtagSong, 'title');
   const stage = findStage(t);

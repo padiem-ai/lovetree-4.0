@@ -222,7 +222,8 @@ async function reconstruct(body, viewer, read, loadTrees = null) {
 }
 
 function declareTools(payload, names) {
-  if (!Array.isArray(names) || !names.length || names.length > 33 || new Set(names).size !== names.length) return;
+  // #2989: 창구 계약 상한은 32개다. 33개 선언을 그대로 보내면 창구가 400으로 거절한다.
+  if (!Array.isArray(names) || !names.length || names.length > 32 || new Set(names).size !== names.length) return;
   // #2932: 첫 화면 추천 질문에서는 열기 도구(open_write)를 선언하지 않는다 — 글로 추천만 쓰게 하고 단추는 화면이 붙인다.
   const recommendationAsk = payload.screen_context?.screen === 'home' && isRecommendationQuestion(payload.question);
   const wanted = recommendationAsk ? names.filter(name => name !== 'open_write' && name !== 'open_write_tab') : names;

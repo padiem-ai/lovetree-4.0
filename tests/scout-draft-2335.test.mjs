@@ -965,8 +965,8 @@ test('#2988 스카우트 후보는 제목 조각·일반 낱말을 빼고 잘 �
     { key: '가수:ILLIT', type: '가수', label: 'ILLIT' }
   ], 'HOT MUSIC 방송 ILLIT', '');
   assert.deepEqual(site.map((c) => c.key), ['가수:ILLIT']);
-  // 후보 규칙이 바뀌었으므로 기준판을 tags-4로 올려 기존 자동 태그 행을 다음 밤 배치에서 다시 만들게 한다.
-  assert.equal(SCOUT_CATALOG_VERSION, 'tags-4');
+  // 후보 규칙이 바뀌었으므로 기준판을 tags-5로 올려 기존 자동 태그 행을 다음 밤 배치에서 다시 만들게 한다.
+  assert.equal(SCOUT_CATALOG_VERSION, 'tags-5');
   // #2988 다시 열림: 운영 오답 다섯·약한 오답(일반 무대 낱말·소문자 해시태그) → 가수·노래·무대 오답 0, 정상 예는 그대로.
   for (const title of [
     'BTS 작은 것들을 위한 시 (Boy With Luv) MV',
@@ -986,4 +986,10 @@ test('#2988 스카우트 후보는 제목 조각·일반 낱말을 빼고 잘 �
   assert.deepEqual(scoutTagCandidateList({ title: '#straykids #shorts', channel: '', knownTags: [] }).map((c) => c.key), ['가수:Stray Kids']);
   assert.deepEqual(scoutTagCandidateList({ title: 'BTS Dynamite Official MV', channel: '', knownTags: [] }).map((c) => c.key), ['가수:BTS', '노래:Dynamite']);
   assert.deepEqual(scoutTagCandidateList({ title: 'BTS KGMA', channel: '', knownTags: [] }).map((c) => c.key), ['가수:BTS', '무대:KGMA']);
+  // #2988 남은 오답: 사람 이름은 노래로, 그룹 멤버는 가수로 후보에 넣지 않는다 — 기준판 tags-5로 밤 배치 재생성.
+  for (const title of ['BLACKPINK LISA 4K 직캠', 'LISA Official MV', 'HARUNA Official MV', '하루나 (HARUNA) - ZAP', '[4K] 하루나 (HARUNA) 직캠']) {
+    const out = scoutTagCandidateList({ title, channel: '', knownTags: [] });
+    assert.equal(out.some((c) => (c.type === '가수' || c.type === '노래') && /^(LISA|HARUNA)$/i.test(c.label)), false, title + ': ' + JSON.stringify(out));
+  }
+  assert.equal(SCOUT_CATALOG_VERSION, 'tags-5');
 });

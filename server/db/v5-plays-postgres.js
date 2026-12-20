@@ -5,10 +5,12 @@ export const V5_PLAYS_TABLE = 'lovetree_v5_plays';
 const iso = value => value instanceof Date ? value.toISOString() : value ? String(value) : null;
 const missingTable = error => error?.code === '42P01' && String(error.message || '').includes(V5_PLAYS_TABLE);
 
-const COLUMNS = 'play_id, tree_id, game_id, game_version, mode, result, score, big, custom, turns, created_at';
+const LEGACY_COLUMNS = 'play_id, tree_id, game_id, game_version, mode, result, score, big, custom, turns, created_at';
+const COLUMNS = `${LEGACY_COLUMNS}, made, genre, who, say, data, versus, source_share_id, source_kind`;
+const newColumnsMissing = error => error?.code === '42703';
 
 function playOf(row) {
-  return {
+  const play = {
     playId: row.play_id,
     treeId: row.tree_id || null,
     game: row.game_id,
@@ -21,6 +23,16 @@ function playOf(row) {
     turns: Array.isArray(row.turns) ? row.turns : [],
     createdAt: iso(row.created_at)
   };
+  // #3000 묶음 E: 새 칸은 값이 있을 때만 싣는다 — 기존 줄·기존 놀이의 응답 모양을 그대로 둔다.
+  if (row.made === true) play.made = true;
+  if (row.genre) play.genre = row.genre;
+  if (row.who) play.who = row.who;
+  if (row.say) play.say = row.say;
+  if (row.data && typeof row.data === 'object' && !Array.isArray(row.data) && Object.keys(row.data).length) play.data = row.data;
+  if (row.versus) play.versus = row.versus;
+  if (row.source_share_id) play.sourceShareId = row.source_share_id;
+  if (row.source_kind) play.sourceKind = row.source_kind;
+  return play;
 }
 
 export function createV5PlaysRepo(pool) {
@@ -28,21 +40,36 @@ export function createV5PlaysRepo(pool) {
   return {
     // 한 판 저장. 같은 사람이 같은 client_key 로 다시 보내면 새 줄을 만들지 않는다(멱등).
     // 처음에 안 심은 판(tree_id NULL)으로 저장됐던 줄에 나중에 treeId 가 오면 그것만 붙인다(심기).
+    // #3000 묶음 E: 새 칸 8개를 함께 저장한다. 마이그레이션 전(칸 없음 42703)에는 기존 칸만 저장한다.
     async save({ productId, subjectId, play }) {
-      try {
-        const inserted = await pool.query(
-          `INSERT INTO ${V5_PLAYS_TABLE}
-             (product_id, play_id, subject_id, client_key, tree_id, game_id, game_version, mode, result, score, big, custom, turns)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
-           ON CONFLICT (product_id, subject_id, client_key) DO NOTHING
-           RETURNING ${COLUMNS}`,
-          [productId, play.playId, subjectId, play.clientKey, play.treeId ?? null, play.game, play.version,
-            play.mode || '', play.result, play.score ?? null, play.big ?? null, play.custom === true,
-            JSON.stringify(Array.isArray(play.turns) ? play.turns : [])]
-        );
+      const legacyParams = [productId, play.playId, subjectId, play.clientKey, play.treeId ?? null, play.game, play.version,
+        play.mode || '', play.result, play.score ?? null, play.big ?? null, play.custom === true,
+        JSON.stringify(Array.isArray(play.turns) ? play.turns : []), play.made === true, play.genre || '', play.who || '',
+        play.say || '', JSON.stringify(play.data && typeof play.data === 'object' && !Array.isArray(play.data) ? play.data : {}),
+        play.versus || '', play.sourceShareId ?? null, play.sourceKind || ''];
+      const saveRow = async (withNew) => {
+        const inserted = withNew
+          ? await pool.query(
+            `INSERT INTO ${V5_PLAYS_TABLE}
+               (product_id, play_id, subject_id, client_key, tree_id, game_id, game_version, mode, result, score, big, custom, turns,
+                made, genre, who, say, data, versus, source_share_id, source_kind)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb,
+                     $14, $15, $16, $17, $18::jsonb, $19, $20, $21)
+             ON CONFLICT (product_id, subject_id, client_key) DO NOTHING
+             RETURNING ${COLUMNS}`,
+            legacyParams
+          )
+          : await pool.query(
+            `INSERT INTO ${V5_PLAYS_TABLE}
+               (product_id, play_id, subject_id, client_key, tree_id, game_id, game_version, mode, result, score, big, custom, turns)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
+             ON CONFLICT (product_id, subject_id, client_key) DO NOTHING
+             RETURNING ${LEGACY_COLUMNS}`,
+            legacyParams.slice(0, 13)
+          );
         if (inserted.rows[0]) return { created: true, missing: false, play: playOf(inserted.rows[0]) };
         const existing = (await pool.query(
-          `SELECT ${COLUMNS} FROM ${V5_PLAYS_TABLE}
+          `SELECT ${withNew ? COLUMNS : LEGACY_COLUMNS} FROM ${V5_PLAYS_TABLE}
             WHERE product_id = $1 AND subject_id = $2 AND client_key = $3`,
           [productId, subjectId, play.clientKey]
         )).rows[0];
@@ -51,12 +78,19 @@ export function createV5PlaysRepo(pool) {
           const bound = await pool.query(
             `UPDATE ${V5_PLAYS_TABLE} SET tree_id = $4
               WHERE product_id = $1 AND subject_id = $2 AND client_key = $3 AND tree_id IS NULL
-              RETURNING ${COLUMNS}`,
+              RETURNING ${withNew ? COLUMNS : LEGACY_COLUMNS}`,
             [productId, subjectId, play.clientKey, play.treeId]
           );
           if (bound.rows[0]) return { created: false, missing: false, play: playOf(bound.rows[0]) };
         }
         return { created: false, missing: false, play: playOf(existing) };
+      };
+      try {
+        try { return await saveRow(true); }
+        catch (error) {
+          if (!newColumnsMissing(error)) throw error;
+          return await saveRow(false);
+        }
       } catch (error) {
         if (missingTable(error)) return { created: false, missing: true, play: null };
         throw error;
@@ -64,15 +98,21 @@ export function createV5PlaysRepo(pool) {
     },
     // 내 판 목록(최신순). treeId 를 주면 그 트리의 판만(0~1줄).
     async list({ productId, subjectId, treeId = null, limit = 20 }) {
+      const listRows = async (withNew) => (await pool.query(
+        `SELECT ${withNew ? COLUMNS : LEGACY_COLUMNS}, client_key FROM ${V5_PLAYS_TABLE}
+          WHERE product_id = $1 AND subject_id = $2 AND ($3::text IS NULL OR tree_id = $3)
+          ORDER BY created_at DESC, play_id DESC
+          LIMIT $4`,
+        [productId, subjectId, treeId, limit]
+      )).rows;
       try {
+        let rows;
+        try { rows = await listRows(true); }
+        catch (error) {
+          if (!newColumnsMissing(error)) throw error;
+          rows = await listRows(false);
+        }
         // #2896: 목록은 본인 것만 주므로, 심지 않은 판을 다른 기기에서 이어 심을 때 같은 줄에 잇는 client_key 도 함께 준다.
-        const { rows } = await pool.query(
-          `SELECT ${COLUMNS}, client_key FROM ${V5_PLAYS_TABLE}
-            WHERE product_id = $1 AND subject_id = $2 AND ($3::text IS NULL OR tree_id = $3)
-            ORDER BY created_at DESC, play_id DESC
-            LIMIT $4`,
-          [productId, subjectId, treeId, limit]
-        );
         return rows.map(row => ({ ...playOf(row), clientKey: row.client_key || '' }));
       } catch (error) {
         if (missingTable(error)) return [];

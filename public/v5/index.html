@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/v5/limone76.css"><link rel="stylesheet" href="/v5/browse.css">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <script>(()=>{ // #3000 언어: 주소 ?lang= → 이 탭 세션 → 고른 것(v5 저장 → 4.1 저장) → 브라우저 → 한국어.
-  const five=['ko','en','ja','es','pt'],known=v=>{v=String(v||'').slice(0,2).toLowerCase();return five.includes(v)?v:''},ask=known(new URLSearchParams(location.search).get('lang'));let on='';
+  const five=['ko','en','ja','es','pt','th'],known=v=>{v=String(v||'').slice(0,2).toLowerCase();return five.includes(v)?v:''},ask=known(new URLSearchParams(location.search).get('lang'));let on='';
   try{if(ask)sessionStorage.setItem('lt72.lang',ask);on=ask||known(sessionStorage.getItem('lt72.lang'))||known(localStorage.getItem('lt72.lang'))||known(localStorage.getItem('lt41.lang'))}catch{on=ask}
   on=on||(navigator.languages||[navigator.language]).map(known).find(Boolean)||'ko';document.documentElement.lang=on==='pt'?'pt-BR':on;
   // 고른 언어에 아직 없는 문구는 en → ko 순으로 대신 쓴다(새 문구는 먼저 한국어에만 들어온다). 그 글은 LT_LANG_FALLBACK 에 남긴다.
@@ -83,19 +83,19 @@
   </main>
   <!-- 트리 목록(people.js): 주소 /trees -->
   <main id="treesPage" hidden>
-    <header id="trTop"><h1 data-t="trees">트리</h1><span id="trSort"></span><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a></header>
+    <header id="trTop"><h1 data-t="trees">트리</h1><span id="trSort"></span><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></header>
     <div id="trBody" class="cardGrid"></div>
   </main>
   <!-- 러비 목록(people.js): 주소 /lovees -->
   <main id="loveesPage" hidden>
-    <header id="lvTop"><h1 data-t="lovees">러비</h1><span id="lvSort"></span><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a></header>
+    <header id="lvTop"><h1 data-t="lovees">러비</h1><span id="lvSort"></span><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></header>
     <div id="lvBody"></div>
   </main>
   <!-- 사람 화면(people.js): 주소 /p/<이름> -->
   <main id="personPage" hidden>
-    <header id="pnTop"><button class="round" id="pnBack" aria-label="뒤로">‹</button><h1 id="pnName"></h1><button class="small yes" id="pnCollect" data-t="collectPerson">이 사람 모으기</button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a></header>
+    <header id="pnTop"><button class="round" id="pnBack" aria-label="뒤로" data-tl="goBack">‹</button><h1 id="pnName"></h1><button class="small yes" id="pnCollect" data-t="collectPerson">이 사람 모으기</button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></header>
     <div id="pnActs"><button class="line small" id="pnFall" data-t="fellFor">빠졌어</button><span id="pnFalls" role="status"></span></div>
-    <p class="brNone" id="pnEmpty" hidden>아직 이 사람이 나오는 순간이 없어요.</p>
+    <p class="brNone" id="pnEmpty" data-t="personNoMoments" hidden>아직 이 사람이 나오는 순간이 없어요.</p>
     <section class="lane" id="pnMoments"><header><h2 data-t="moments">순간</h2></header><div class="rail" id="pnRail"></div></section>
     <section class="lane" id="pnWith" hidden><header><h2 data-t="seenTogether">같이 나온 사람</h2></header><div class="rail"></div></section>
     <section class="lane" id="pnTrees" hidden><header><h2 data-t="treesWithThem">이 사람이 담긴 트리</h2></header><div class="rail"></div></section>

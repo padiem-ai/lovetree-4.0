@@ -21,6 +21,13 @@ import { createV5PeopleRepo } from './db/v5-people-postgres.js';
 import { createV5PeopleService, createV5PeopleHandler } from './v5-people-service.js';
 import { createV5TreeExtrasRepo } from './db/v5-tree-extras-postgres.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from './v5-tree-extras-service.js';
+import { createV5PlayCountsRepo } from './db/v5-play-counts-postgres.js';
+import { createV5RoomsRepo } from './db/v5-rooms-postgres.js';
+import { createV5ShareStateRepo } from './db/v5-share-state-postgres.js';
+import {
+  createV5PlayCountService, createV5PlayCountHandler, createV5RoomService, createV5RoomHandler
+} from './v5-play-social-service.js';
+import { createV5ShareStateService, createV5ShareStateHandler } from './v5-share-state-service.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
 import { createStageVoteRepo } from './db/stage-votes-postgres.js';
 import { createSameMomentRepo } from './db/same-moment-postgres.js';
@@ -194,6 +201,8 @@ const requestLimitRetentionTimer = setInterval(() => {
   void shareRepo.prunePreviews().catch(() => {});
   // #2884 ①단계: 안 심은 놀이 기록(30일 지난 것)도 같은 주기로 정리한다.
   void v5PlayService.prune().catch(() => {});
+  // #3000 묶음 E: 7일 넘게 만료된 2인 방도 같은 주기로 정리한다.
+  void v5RoomService.prune().catch(() => {});
 }, 15 * 60 * 1000);
 requestLimitRetentionTimer.unref?.();
 // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록(5 전용 표 lovetree_v5_plays). 안 심은 판 30일 정리·계정당 100개는 서비스가 맡는다.
@@ -209,6 +218,16 @@ const v5PeopleService = createV5PeopleService({
 const v5TreeExtrasRepo = createV5TreeExtrasRepo(pool);
 const v5TreeExtrasService = createV5TreeExtrasService({
   repo: v5TreeExtrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID
+});
+// #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태(5 전용 표 세 개).
+const v5PlayCountsRepo = createV5PlayCountsRepo(pool);
+const v5PlayCountService = createV5PlayCountService({ repo: v5PlayCountsRepo, productId: LOVETREE_PRODUCT_ID });
+const v5RoomsRepo = createV5RoomsRepo(pool);
+const v5RoomService = createV5RoomService({ repo: v5RoomsRepo, communityRepo, productId: LOVETREE_PRODUCT_ID });
+void v5RoomService.prune().catch(() => {});
+const v5ShareStateRepo = createV5ShareStateRepo(pool);
+const v5ShareStateService = createV5ShareStateService({
+  repo: v5ShareStateRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID
 });
 const videoAutoTagsRepo = createVideoAutoTagsRepo(pool);
 // #2407 2단계: 날짜별 사용량 합계만 쌓는다(개인 단위 기록 없음). 세기 실패는 화면·기능에 영향을 주지 않는다.
@@ -424,6 +443,18 @@ const v5TreeExtrasHandler = createV5TreeExtrasHandler({
   authenticate: guardedAuthenticate, service: v5TreeExtrasService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
+const v5PlayCountHandler = createV5PlayCountHandler({
+  authenticate: guardedAuthenticate, service: v5PlayCountService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
+const v5RoomHandler = createV5RoomHandler({
+  authenticate: guardedAuthenticate, service: v5RoomService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
+const v5ShareStateHandler = createV5ShareStateHandler({
+  authenticate: guardedAuthenticate, service: v5ShareStateService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
 // 고객 의견 창구 (#540). 로그인·로그아웃 모두 받는다 — 그래서 인증 경계는 guardedAuthenticate를 그대로 쓰되,
 // 핸들러가 401을 '로그아웃'으로 받아들인다.
 const feedbackRepo = createFeedbackRepo(pool);
@@ -621,6 +652,9 @@ const handlers = {
   v5Play: (request) => v5PlayHandler(request),
   v5People: (request) => v5PeopleHandler(request),
   v5Extras: (request) => v5TreeExtrasHandler(request),
+  v5Count: (request) => v5PlayCountHandler(request),
+  v5Room: (request) => v5RoomHandler(request),
+  v5ShareState: (request) => v5ShareStateHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
   adminTier: (request) => adminTierHandler(request),

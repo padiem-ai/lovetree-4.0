@@ -4,10 +4,22 @@ export function createMemoryV5PlaysRepo({ now = () => new Date() } = {}) {
   const rows = [];
   let seq = 0;
   const copy = value => JSON.parse(JSON.stringify(value ?? null));
-  const publicPlay = row => ({
-    playId: row.playId, treeId: row.treeId, game: row.game, version: row.version, mode: row.mode,
-    result: row.result, score: row.score, big: row.big, custom: row.custom, turns: copy(row.turns), createdAt: row.createdAt
-  });
+  const publicPlay = row => {
+    const play = {
+      playId: row.playId, treeId: row.treeId, game: row.game, version: row.version, mode: row.mode,
+      result: row.result, score: row.score, big: row.big, custom: row.custom, turns: copy(row.turns), createdAt: row.createdAt
+    };
+    // #3000 묶음 E: 새 칸은 값이 있을 때만 싣는다 — 기존 줄·기존 놀이의 응답 모양을 그대로 둔다.
+    if (row.made === true) play.made = true;
+    if (row.genre) play.genre = row.genre;
+    if (row.who) play.who = row.who;
+    if (row.say) play.say = row.say;
+    if (row.data && typeof row.data === 'object' && Object.keys(row.data).length) play.data = copy(row.data);
+    if (row.versus) play.versus = row.versus;
+    if (row.sourceShareId) play.sourceShareId = row.sourceShareId;
+    if (row.sourceKind) play.sourceKind = row.sourceKind;
+    return play;
+  };
   const newestFirst = (a, b) => b.createdAt.localeCompare(a.createdAt) || b.seq - a.seq;
   return {
     async save({ productId, subjectId, play }) {
@@ -22,6 +34,9 @@ export function createMemoryV5PlaysRepo({ now = () => new Date() } = {}) {
         game: play.game, version: play.version, mode: play.mode || '', result: play.result,
         score: play.score ?? null, big: play.big ?? null, custom: play.custom === true,
         turns: copy(Array.isArray(play.turns) ? play.turns : []),
+        made: play.made === true, genre: play.genre || '', who: play.who || '', say: play.say || '',
+        data: copy(play.data && typeof play.data === 'object' && !Array.isArray(play.data) ? play.data : {}),
+        versus: play.versus || '', sourceShareId: play.sourceShareId ?? null, sourceKind: play.sourceKind || '',
         createdAt: new Date(now()).toISOString()
       };
       rows.push(row);

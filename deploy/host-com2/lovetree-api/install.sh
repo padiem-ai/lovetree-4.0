@@ -168,6 +168,10 @@ install -m 0644 "$source_root/public/v41/youtube-id.mjs" "$app/public/v41/youtub
 if [[ -f "$source_root/public/v41/find-kind.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/find-kind.mjs" "$app/public/v41/find-kind.mjs"
 fi
+# 제목 표시 한 벌(#2995)이 읽는 기본 제목 문구 — book-usability.mjs가 정적 import 한다.
+if [[ -f "$source_root/public/v41/i18n/generated-moment-title.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/i18n/generated-moment-title.mjs" "$app/public/v41/i18n/generated-moment-title.mjs"
+fi
 if [[ -f "$source_root/public/v41/youtube-id.js" ]]; then
   install -m 0644 "$source_root/public/v41/youtube-id.js" "$app/public/v41/youtube-id.js"
 fi
