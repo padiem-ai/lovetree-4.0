@@ -2066,6 +2066,7 @@ export default {
   'translation.langTh': 'ไทย',
   'translation.langZh': '中文',
   'translation.langEs': 'Español',
+  'translation.langPt': 'Português',
   'media.rangeFrom': '{from}から',
   'media.invalidLink': 'このリンクを開けません。元のアドレスを確認してください。',
   'media.loadThumbnail': '動画のサムネイルを読み込む',
@@ -3390,4 +3391,6 @@ export default {
   'assist.toolDesc.create_tree': '新しいツリーを作ります。ツリー名と公開範囲を確認カードで尋ね、作成ボタンで保存します。',
   'media.linkFallback': 'リンク',
   'media.thumbFailedAria': 'サムネイルを読み込めませんでした',
+  'grammar.ro': '',
+  'grammar.euro': '',
 };

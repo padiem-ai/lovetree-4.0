@@ -7,7 +7,7 @@ import {mediaUsageText} from '../media-limits.mjs';
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
 import {HOME_CARD_MODES,normalizeCountry,normalizeTranslationLang} from '../domain.mjs';
 import {TRANSLATION_LANG_PRESETS,createTranslationLangPicker,translationLangLabel} from '../text-translation.mjs';
-import {t,getLang,onLangChange} from '../i18n/index.mjs';
+import {t,getLang,onLangChange,intlLocale} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {memberPrefs} from '../member-session.mjs';
 // #2194: 설정 창의 화면 전용 모양은 창을 열 때 붙인다(main에서 온 델타).
@@ -428,7 +428,7 @@ $('handle-form')?.addEventListener('submit',async event=>{
   suggestions.hidden=false;
  }
  if(answer?.status===429&&answer.nextChangeAt&&next){
-  next.textContent=t('settings.handleNextChange',{when:new Date(answer.nextChangeAt).toLocaleString(getLang()==='en'?'en-US':getLang()==='ja'?'ja-JP':'ko-KR',{dateStyle:'medium',timeStyle:'short'})});
+  next.textContent=t('settings.handleNextChange',{when:new Date(answer.nextChangeAt).toLocaleString(intlLocale(getLang()),{dateStyle:'medium',timeStyle:'short'})});
   next.hidden=false;
  }
 });
@@ -471,14 +471,14 @@ function focusSettingsSection(section=''){
  queueMicrotask(()=>{const target=$( {data:'settings-data-title',profile:'account-settings-profile',handle:'account-settings-handle',screen:'account-settings-screen',records:'account-settings-records',account:'account-settings-account'}[section]||'');if(target){target.scrollIntoView({block:'start'});target.focus({preventScroll:true});}});
 }
 const ACCOUNT_DELETE_PHRASE='탈퇴합니다';
-const accountDeletePhrase=()=>getLang()==='en'?'DELETE MY ACCOUNT':getLang()==='ja'?'退会します':ACCOUNT_DELETE_PHRASE;
+const accountDeletePhrase=()=>getLang()==='en'?'DELETE MY ACCOUNT':getLang()==='ja'?'退会します':getLang()==='es'?'BORRAR MI CUENTA':getLang()==='pt'?'APAGAR MINHA CONTA':getLang()==='th'?'ลบบัญชีของฉัน':ACCOUNT_DELETE_PHRASE;
 let accountExpected=null;
 function accountConfirmMatches(){
  const typed=$('account-confirm').value.trim();
  if(!accountExpected||!typed)return false;
  if(accountExpected.kind==='email')return typed.toLowerCase()===accountExpected.value;
  const phrase=accountDeletePhrase();
- return getLang()==='en'?typed.toLowerCase()===phrase.toLowerCase():typed===phrase;
+ return (getLang()==='en'||getLang()==='es'||getLang()==='pt')?typed.toLowerCase()===phrase.toLowerCase():typed===phrase;
 }
  // #380 5번: '보기 ◐' 메뉴(테마·움직임·카드 출처)를 설정 창의 '화면' 묶음으로 옮겼다.
  // 저장 키(lt41.theme·lt41.homeCards)와 기본값은 그대로다.

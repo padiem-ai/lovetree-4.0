@@ -1,14 +1,20 @@
-// #790: 모듈 래퍼. core.js 한 벌을 쓰고 사전(ko 원본·en·ja)을 등록한다.
+// #790: 모듈 래퍼. core.js 한 벌을 쓰고 사전(ko 원본·en·ja·es·pt·th)을 등록한다.
 // 개발용 ?lang=en 쿼리로 언어를 고를 수 있게 한다(단추 노출은 다음 단계에서 CTO 확인 후).
 import './core.js';
 import ko from './ko.mjs';
 import en from './en.mjs';
 import ja from './ja.mjs';
+import es from './es.mjs';
+import pt from './pt.mjs';
+import th from './th.mjs';
 
 const api = globalThis.LT41_I18N;
 api.register('ko', ko);
 api.register('en', en);
 api.register('ja', ja);
+api.register('es', es);
+api.register('pt', pt);
+api.register('th', th);
 
 function langFromQuery(search) {
   try {
@@ -59,6 +65,16 @@ export function getLang() { return api.getLang(); }
 export function setLang(value) { return api.setLang(value); }
 export function onLangChange(fn) { return api.onLangChange(fn); }
 export function t(key, vars) { return api.t(key, vars); }
+// #790: 날짜·숫자 형식(Intl)에 넘기는 로케일. 사전에 없는 언어는 ko로 돌아간다.
+export function intlLocale(value = api.getLang()) {
+  const lang = api.normalize(value);
+  if (lang === 'en') return 'en-US';
+  if (lang === 'ja') return 'ja-JP';
+  if (lang === 'es') return 'es-ES';
+  if (lang === 'pt') return 'pt-BR';
+  if (lang === 'th') return 'th-TH';
+  return 'ko-KR';
+}
 export function readStoredLang(storage) { return api.readStored(storage); }
 export function writeStoredLang(storage, value) {
   const next = api.normalize(value);

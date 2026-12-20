@@ -2081,6 +2081,7 @@ export default {
 'translation.langTh': 'ไทย',
 'translation.langZh': '中文',
 'translation.langEs': 'Español',
+'translation.langPt': 'Português',
   'media.rangeFrom': '{from}부터',
   'media.invalidLink': '링크를 열 수 없어요. 원본 주소를 확인해 주세요.',
   'media.loadThumbnail': '영상 썸네일 불러오기',

@@ -2078,6 +2078,7 @@ export default {
 'translation.langTh': 'ไทย',
 'translation.langZh': '中文',
 'translation.langEs': 'Español',
+'translation.langPt': 'Português',
   'media.rangeFrom': 'from {from}',
   'media.invalidLink': 'This link cannot be opened. Check the original address.',
   'media.loadThumbnail': 'Load video thumbnail',
@@ -3409,4 +3410,6 @@ export default {
   'assist.toolDesc.create_tree': 'Creates a new tree. Asks for the tree name and visibility on the confirmation card and saves it with the Create button.',
   'media.linkFallback': 'Link',
   'media.thumbFailedAria': 'Could not load the thumbnail',
+'grammar.ro': '',
+'grammar.euro': '',
 };

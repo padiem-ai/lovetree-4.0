@@ -5,8 +5,8 @@
   if (root.LT41_I18N) return;
   var STORAGE_KEY = 'lt41.lang';
   var DEFAULT_LANG = 'ko';
-  var SUPPORTED = Object.freeze(['ko', 'en', 'ja']);
-  var dictionaries = { ko: Object.freeze({}), en: Object.freeze({}), ja: Object.freeze({}) };
+  var SUPPORTED = Object.freeze(['ko', 'en', 'ja', 'es', 'pt', 'th']);
+  var dictionaries = { ko: Object.freeze({}), en: Object.freeze({}), ja: Object.freeze({}), es: Object.freeze({}), pt: Object.freeze({}), th: Object.freeze({}) };
   var listeners = [];
   var pluralCache = {};
   var currentCache = null;
@@ -25,13 +25,16 @@
       return v ? normalize(v) : '';
     } catch (e) { return ''; }
   }
-  // #790: 저장·주소 선택이 없을 때만 브라우저 언어를 본다(일본어 브라우저면 ja). 고른 언어는 늘 우선이다.
+  // #790: 저장·주소 선택이 없을 때만 브라우저 언어를 본다(일본어·스페인어·포르투갈어·태국어 브라우저면 그 언어). 고른 언어는 늘 우선이다.
+  // 영어 브라우저는 자동으로 고르지 않고 기존처럼 기본 ko를 쓴다.
+  var AUTO_LANGS = ['ja', 'es', 'pt', 'th'];
   function browserLang() {
     try {
       var nav = typeof navigator !== 'undefined' ? navigator : null;
       var list = nav && Array.isArray(nav.languages) && nav.languages.length ? nav.languages : (nav && nav.language ? [nav.language] : []);
       for (var i = 0; i < list.length; i++) {
-        if (String(list[i] || '').trim().toLowerCase().split('-')[0] === 'ja') return 'ja';
+        var code = String(list[i] || '').trim().toLowerCase().split('-')[0];
+        if (AUTO_LANGS.indexOf(code) >= 0) return code;
       }
     } catch (e) {}
     return '';
