@@ -200,7 +200,10 @@ export function createSharePanel(deps) {
           const answer = await shareApi.revoke(item.id);
           if (!answer.ok) { $('share-feedback').textContent = shareFailure(answer); revoke.disabled = false; return; }
           forgetOwnPublicTrees();
-          $('share-feedback').textContent = t('share.feedback.revoked');
+          // #2990: 마지막 링크를 취소하면 서버가 둘러보기 소개도 끈다 — 그 사실을 한 줄로 알리고 스위치·서재 표시를 맞춘다.
+          const discoverStopped = answer.discoverStopped === true;
+          $('share-feedback').textContent = discoverStopped ? t('share.feedback.revokedDiscoverOff') : t('share.feedback.revoked');
+          if (discoverStopped) void paintShareDiscover();
           if ($('share-url').dataset.shareId === item.id) { $('share-created').hidden = true; }
           // 이어 불러온 오래된 주소도 화면에 남기고 '지난 주소'로 이동시킨다.
           shareRowsCache = shareRowsCache.map(row => row.id === item.id ? {...row,status:'revoked'} : row);
@@ -362,7 +365,7 @@ export function createSharePanel(deps) {
     $('share-reel-copy').dataset.url = reelUrl;
     // #2729: 생성 응답의 실제 상태를 그대로 반영한다. 링크 생성이 두 설정을 바꾸지는 않는다.
     void paintShareVisibility(answer.visibility);
-    void paintShareDiscover(answer.discover, typeof answer.listed === 'boolean' ? answer.listed : null);
+    void paintShareDiscover(answer.discover, typeof answer.listed === 'boolean' ? answer.listed : null, typeof answer.pending === 'boolean' ? answer.pending : null);
     $('share-created').hidden = false;
     paintShareLineCopy();
     $('share-copy-note').textContent = '';
@@ -392,20 +395,26 @@ export function createSharePanel(deps) {
     } catch { $('share-feedback').textContent = shareCopyFailure(); }
   };
   // 공개 여부·둘러보기 소개: 설정과 같은 두 칸 선택(44px). 상태 글 줄은 없다.
-  async function paintShareDiscover(current = null, currentListed = null) {
+  async function paintShareDiscover(current = null, currentListed = null, currentPending = null) {
     const paintId = ++shareDiscoverPaintId;
     const treeId = window.LT41?.tree?.id;
     if (!treeId) return;
-    let discover = typeof current === 'boolean' ? current : null, listed = typeof currentListed === 'boolean' ? currentListed : undefined;
+    let discover = typeof current === 'boolean' ? current : null;
+    let listed = typeof currentListed === 'boolean' ? currentListed : undefined;
+    let pending = typeof currentPending === 'boolean' ? currentPending : undefined;
     if (discover === null) {
       const answer = await shareApi.getTreeDiscover(treeId).then(a => (a?.ok ? a : null)).catch(() => null);
-      if (answer) { discover = answer.discover === true; listed = typeof answer.listed === 'boolean' ? answer.listed : discover; }
+      if (answer) {
+        discover = answer.discover === true;
+        listed = typeof answer.listed === 'boolean' ? answer.listed : discover;
+        pending = answer.pending === true;
+      }
     }
     if (discover === null || paintId !== shareDiscoverPaintId) return;
     const off = $('share-disc-off'), on = $('share-disc-on');
     if (off) off.setAttribute('aria-checked', String(discover === false));
     if (on) on.setAttribute('aria-checked', String(discover === true));
-    deps.rememberDiscover?.(treeId, discover, listed);
+    deps.rememberDiscover?.(treeId, discover, listed, pending);
   }
   const discOff = $('share-disc-off'); if (discOff) discOff.onclick = async () => { await setDiscover(false); };
   const discOn = $('share-disc-on'); if (discOn) discOn.onclick = async () => { await setDiscover(true); };

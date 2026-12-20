@@ -444,7 +444,7 @@ shellQuick.openWrite({});};
       shareApi:ctx.shareApi,
       discoverOf:treeId=>ctx.discoverOf?.(treeId)??null,
       // #1495: 공유 판에서 바꾼 값은 서재 표시·내 소식 줄이 같이 본다.
-      rememberDiscover:(treeId,discover,listed)=>ctx.rememberDiscover?.(treeId,discover,listed),
+      rememberDiscover:(treeId,discover,listed,pending)=>ctx.rememberDiscover?.(treeId,discover,listed,pending),
       notify:(text,options)=>(0,ctx.notify)(text,options),
       panel:id=>(0,ctx.panel)(id),
       escapePressedRecently:(since)=>(0,ctx.shellDialogs.escapePressedRecently)(since),

@@ -3,13 +3,14 @@
 // 아직 소개 안 함)이면 내 소식에 트리마다 한 줄을 남기고, [소개하기]는 창의 '소개하기'와 같은 저장(PUT /api/trees/<id>/discover)이다.
 // 옛 물음 기록(lt41.discoverAsked)은 그대로 두고 읽지 않는다. 떠 있던 첫 공개 안내(#538)도 공유 판 설명으로 옮겨 없앴다.
 import {localDateOnly} from '../local-date.mjs';
+import {DISCOVER_MIN_MOMENTS} from '../first-tree-guide.mjs';
 
 // 소개 줄 기록: [{treeId, day, offered, seen}] — offered는 줄을 보일지(확인 당시 소개 안 함), seen은 내 소식을 열어 봤는지.
 // 소개 켜짐/꺼짐 값 자체는 저장하지 않는다(서버 discover 값이 기준이다).
 export const DISCOVER_NEWS_KEY = 'lt41.discoverNews';
 
 export function createDiscoverRuntime(ctx,{storage:given=null}={}){
-  let countTreeMoments, discoverState, listedState;
+  let countTreeMoments, discoverState, listedState, pendingState;
   // 트리 id → 공유되어 공개인지(공유 주소가 살아 있고 공개 상태). 내 소식의 소개 줄은 true인 트리에만 남긴다(#1813).
   const sharedState = new Map();
   const storage = () => { try { return given || globalThis.localStorage || null; } catch { return null; } };
@@ -18,20 +19,22 @@ export function createDiscoverRuntime(ctx,{storage:given=null}={}){
   }
   function writeNews(rows){try{storage()?.setItem(DISCOVER_NEWS_KEY,JSON.stringify(rows));}catch{/* 저장소가 막히면 이번 접속만 */}}
 
-  // 트리 id → 마지막으로 확인한 소개 값(내 소식 줄·공유 판이 본다)과 지금 둘러보기 목록에 실제로 나오는지(#2990, 서재 표시가 본다).
-  // 서버가 listed 를 알려 준 경우에만 그것을 쓰고, 없으면(옛 응답·시험 대역) 소개 값 그대로 따른다.
+  // 트리 id → 마지막으로 확인한 소개 값(내 소식 줄·공유 판이 본다), 지금 둘러보기 목록에 실제로 나오는지(listed), 순간이 모이면 나올 상태(pending) — 서재 표시가 뒤 두 값을 본다.
+  // 서버가 listed 를 알려 준 경우에만 그것을 쓰고, 없으면(옛 응답·시험 대역) 소개 값 그대로 따른다. pending 은 알려 줄 때만 참이다.
   const listedOf=(answer,discover)=>answer&&typeof answer.listed==='boolean'?answer.listed:discover===true;
+  const pendingOf=answer=>answer?.pending===true;
   async function refreshTreeDiscover(treeId,quiet){
    try{const answer=await ctx.shareApi.getTreeDiscover(treeId);if(!answer.ok)return null;
-    discoverState.set(treeId,answer.discover===true);listedState.set(treeId,listedOf(answer,answer.discover===true));if(!quiet)publishDiscover();return answer.discover===true;}catch{return null}
+    discoverState.set(treeId,answer.discover===true);listedState.set(treeId,listedOf(answer,answer.discover===true));pendingState.set(treeId,pendingOf(answer));if(!quiet)publishDiscover();return answer.discover===true;}catch{return null}
   }
   function discoverOf(treeId){return discoverState.has(treeId)?discoverState.get(treeId):null;}
-  function rememberDiscover(treeId,discover,listed){discoverState.set(treeId,discover===true);listedState.set(treeId,typeof listed==='boolean'?listed:discover===true);publishDiscover();}
-  // 서재 화면이 카드 표시를 그릴 때 읽는 값(지금 둘러보기에 실제로 나오는 트리만 true) — 바뀌면 화면들에 알린다.
+  function rememberDiscover(treeId,discover,listed,pending){discoverState.set(treeId,discover===true);listedState.set(treeId,typeof listed==='boolean'?listed:discover===true);pendingState.set(treeId,pending===true);publishDiscover();}
+  // 서재 화면이 카드 표시를 그릴 때 읽는 값 — 지금 둘러보기에 나오는 트리(LT41_DISCOVER)와, 소개는 켰지만 아직 안 보이는 트리(LT41_DISCOVER_PENDING, 값은 순간 최소 수).
   // batch는 '서재가 뜬 뒤의 확인을 모두 끝냈다'는 표시다(#2140) — 받는 쪽은 이 값으로 그리기 끝남을 안다.
   function publishDiscover(batch){
-   const out={};for(const [id,on] of listedState)if(on)out[id]=true;
-   try{globalThis.LT41_DISCOVER=out;}catch{}
+   const out={},pending={};for(const [id,on] of listedState)if(on)out[id]=true;
+   for(const [id,on] of pendingState)if(on&&!out[id])pending[id]=DISCOVER_MIN_MOMENTS;
+   try{globalThis.LT41_DISCOVER=out;globalThis.LT41_DISCOVER_PENDING=pending;}catch{}
    try{const type=globalThis.LT41_MSG?.discoverState;if(type)for(const frame of (ctx.frames?.()||[]))frame.contentWindow?.postMessage(batch?{type,trees:out,batch:true}:{type,trees:out},globalThis.location?.origin);}catch{}
   }
 
@@ -91,7 +94,7 @@ export function createDiscoverRuntime(ctx,{storage:given=null}={}){
    try{
     const answer=await ctx.shareApi.setTreeDiscover(treeId,true);
     if(!answer?.ok)return {ok:false,message:answer?.message||'소개 설정을 저장하지 못했어요.'};
-    rememberDiscover(treeId,true,listedOf(answer,true));
+    rememberDiscover(treeId,true,listedOf(answer,true),pendingOf(answer));
     return {ok:true};
    }catch{return {ok:false,message:'소개 설정을 저장하지 못했어요.'};}
   }
@@ -106,6 +109,7 @@ export function createDiscoverRuntime(ctx,{storage:given=null}={}){
     countTreeMoments:{get:()=>countTreeMoments,set:value=>{countTreeMoments=value;}},
     discoverState:{get:()=>discoverState,set:value=>{discoverState=value;}},
     listedState:{get:()=>listedState,set:value=>{listedState=value;}},
+    pendingState:{get:()=>pendingState,set:value=>{pendingState=value;}},
     offerDiscover:{value:offerDiscover},
     discoverNewsLines:{value:discoverNewsLines},
     unseenDiscoverCount:{value:unseenDiscoverCount},
@@ -119,5 +123,6 @@ export function createDiscoverRuntime(ctx,{storage:given=null}={}){
     countTreeMoments=()=>{const out={};for(const tree of (ctx.model?.trees||[]))out[tree.id]=(tree.moments||[]).length;return out;};
     discoverState=new Map();
     listedState=new Map();
+    pendingState=new Map();
   }};
 }

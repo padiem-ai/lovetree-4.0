@@ -27,13 +27,14 @@ function fakeElement(extra = {}) {
   return Object.assign(node, extra);
 }
 
-function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer = null, discoverAnswer = false, visibility = 'public', activeShare = false, listWait = null } = {}) {
+function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer = null, discoverAnswer = false, visibility = 'public', activeShare = false, listWait = null, revokeAnswer = null } = {}) {
   const saved = {window: globalThis.window, document: globalThis.document, location: globalThis.location, addEventListener: globalThis.addEventListener, confirm: globalThis.confirm, LT41Confirm: globalThis.LT41Confirm};
   for (const key of ['window', 'document', 'location', 'addEventListener', 'confirm']) delete globalThis[key];
   const els = {};
   const events = {};
   const calls = {notify: [], panels: [], confirm: []};
   const requests = [];
+  const remembered = [];
   globalThis.addEventListener = (type, fn) => { events[type] = fn; };
   globalThis.location = {origin: 'https://lovetree-4-0.pages.dev', hostname: 'lovetree-4-0.pages.dev', hash: ''};
   globalThis.document = { createElementNS: (ns, tag) => ({ tagName: String(tag), namespaceURI: String(ns), attrs: {}, children: [], setAttribute(n,v){this.attrs[n]=String(v)}, getAttribute(n){return this.attrs[n]??null}, append(...k){this.children.push(...k)}, querySelector(){return null}, querySelectorAll(){return []} }), createElement: () => fakeElement(), querySelectorAll: () => []};
@@ -60,7 +61,7 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
     getTreeVisibility: async () => { visibilityReads += 1; return {ok: true, visibility}; },
     getTreeDiscover: async () => { discoverReads += 1; return {ok: true, discover: discoverNow.discover}; },
     setTreeDiscover: async (treeId, next) => { requests.push(['discover', treeId, next]); discoverNow.discover = next === true; return {ok: true}; }, // 261116 결정 — 스위치가 쓰는 discover 한 벌
-    revoke: async id => { requests.push(['revoke', id]); return {ok: true}; }
+    revoke: async id => { requests.push(['revoke', id]); const answer = revokeAnswer ?? {ok: true}; if (answer.discoverStopped === true) discoverNow.discover = false; return answer; }
   };
   const messages = createMessages({
     $: id => (els[id] ||= fakeElement()),
@@ -71,7 +72,7 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
     getMember: () => member,
     shareApi,
     discoverOf: treeId => discoverNow.has ? discoverNow.discover : null,
-    rememberDiscover: (treeId, value) => { discoverNow.has = true; discoverNow.discover = value === true; },
+    rememberDiscover: (treeId, value, listed, pending) => { discoverNow.has = true; discoverNow.discover = value === true; remembered.push([treeId, value, listed, pending]); },
     notify: text => calls.notify.push(text),
     panel: id => { calls.panels.push(id); (els[id] ||= fakeElement()).open = true; },
     show: () => {},
@@ -89,7 +90,7 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
     journey: {}
   });
   return {
-    messages, els, calls, requests, shareSteps,
+    messages, els, calls, requests, remembered, shareSteps,
     readCounts: () => ({visibilityReads, discoverReads}),
     stage: () => shareSteps.map(li => li.dataset.state).join(','),
     next: () => els['share-next'].textContent,
@@ -298,4 +299,37 @@ test('공유 창 화면에는 발견이라는 말이 없고, 단계·이유·공
   assert.match(shareHtml, /지금 트리 하나의 제목과 순간\(메모·날짜·감정·링크\)이 그대로 보여요/);
   assert.match(shareHtml, /사진·영상 파일과 다른 트리는 공개되지 않아요/);
   assert.equal(shareHtml.includes('올린 사진은 나만 볼 수 있어요'), false, '사진을 올린 적 없는 사람도 이해하게 짧게 고쳤다');
+});
+
+// #2990: 공개 트리의 마지막 공유 주소를 취소하면 서버가 둘러보기 소개도 끈다 — 한 줄로 알리고 스위치·서재 표시를 맞춘다.
+test('#2990 마지막 공유 주소를 취소하면 둘러보기에서도 빠진다고 알리고 소개 스위치를 끈다', async () => {
+  const h = shareHarness({ activeShare: true, discoverAnswer: true, revokeAnswer: { ok: true, share: { id: 'share-1', status: 'revoked' }, discoverStopped: true } });
+  try {
+    await h.messages.openSharePanel();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.els['share-disc-on'].getAttribute('aria-checked'), 'true', '처음엔 소개 켜짐');
+    const actions = h.els['share-list'].children[0].children[1];
+    const revoke = actions.children[1];
+    assert.equal(revoke.textContent, '공유 취소');
+    await revoke.onclick();
+    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(h.requests.filter(r => r[0] === 'revoke'), [['revoke', 'share-1']]);
+    assert.equal(h.els['share-feedback'].textContent, '공유를 취소했어요. 둘러보기에서도 빠져요.', '안내 한 줄');
+    assert.equal(h.els['share-disc-on'].getAttribute('aria-checked'), 'false', '소개 스위치도 꺼진다');
+    assert.deepEqual(h.remembered.at(-1), ['tree1', false, false, false], '서재 표시에 꺼진 상태를 알린다');
+  } finally { h.restore(); }
+});
+
+test('#2990 남은 공유 주소가 있으면 취소해도 소개는 켜진 채 남는다', async () => {
+  const h = shareHarness({ activeShare: true, discoverAnswer: true, revokeAnswer: { ok: true, share: { id: 'share-1', status: 'revoked' } } });
+  try {
+    await h.messages.openSharePanel();
+    await new Promise(resolve => setImmediate(resolve));
+    const revoke = h.els['share-list'].children[0].children[1].children[1];
+    await revoke.onclick();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.els['share-feedback'].textContent, '공유를 취소했어요. 새 요청은 즉시 차단됩니다.', '기존 안내 그대로');
+    assert.equal(h.els['share-disc-on'].getAttribute('aria-checked'), 'true', '소개는 그대로');
+  } finally { h.restore(); }
 });

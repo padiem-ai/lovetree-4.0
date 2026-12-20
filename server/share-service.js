@@ -191,13 +191,19 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
   // 예전 모형(기존 시험)은 로그만 남긴다.
   async function syncVisibleShareRowsCore(subjectId, changedTreeIds = null) {
     const touched = changedTreeIds ? new Set(changedTreeIds) : null;
+    // #2990: 순간이 생겼는데 살아 있는 공유 행이 없는 트리 — 거래 밖에서 기본 링크를 만들 후보다.
+    let linklessTreeIds = [];
     const writeRows = async (scan, shares) => {
       // 살아 있는 공유 행을 상한 없이 전부 읽는다 — 기본 목록(최신 50개)만 보면 그 밖의 공유는 순간 수가 영영 갱신되지 않는다(#1916 35번).
       const existing = await shares.list({ productId, subjectId, activeOnly: true });
       const activeTrees = new Set(existing.filter(row => row.status === 'active').map(row => row.treeId));
       for (const tree of scan.state.trees) {
         const treeId = tree.id;
-        if (!activeTrees.has(treeId)) continue;
+        if (!activeTrees.has(treeId)) {
+          // #2990: 링크가 없던 공개·소개 트리에 순간이 처음 생긴 저장 — 아래에서 링크를 만든다(빈 트리는 건넌다).
+          if ((!touched || touched.has(treeId)) && (tree.moments || []).length > 0) linklessTreeIds.push(treeId);
+          continue;
+        }
         if (touched && !touched.has(treeId)) continue;
         // #2344: 공유 행 개수는 보이는 순간 수다 — 비공개 표식 순간은 공개 투영에서 빠지므로 여기서도 뺀다.
         await shares.updateMomentCount({ productId, subjectId, treeId, momentCount: (tree.moments || []).filter(moment => !isPrivateMoment(moment)).length });
@@ -220,6 +226,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       const scan = stored ? readStoredDocument(stored.doc) : null;
       if (scan) await writeRows(scan, shareRepo);
     }
+    // #2990: 공개 + 소개 켬인데 링크가 없던 트리에 순간이 생겼으면 기본 공유 주소를 만든다(트랜잭션 밖에서).
+    await ensureDiscoverSharesForSave(subjectId, linklessTreeIds);
     await discoverProjection?.refreshSubject({ productId, subjectId });
     await refreshStages(subjectId);
     if (pendingShowSync) await pendingShowSync.clear({ productId, subjectId });
@@ -357,6 +365,17 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     const made = await service.create(subjectId, { treeId, previewToken: preview.previewToken });
     return made?.share?.id || null;
   }
+  // #2990: 순간이 생긴 저장(뒤처리 줄)에서 — 공개 + 소개 켬인데 살아 있는 공유 주소가 없으면 기본 링크를 만든다.
+  // 소개 저장소가 없는 옛 모형(기본 켜짐)은 소개를 켠 적이 없으므로 만들지 않는다. 한도 걸림 같은 오류는 저장을 막지 않고 건넌다.
+  async function ensureDiscoverSharesForSave(subjectId, treeIds) {
+    if (!discoverRepo || !Array.isArray(treeIds) || !treeIds.length) return;
+    for (const treeId of treeIds) {
+      if ((await treeDiscover(subjectId, treeId)).discover !== true) continue;
+      if (await treeVisibility(subjectId, treeId) !== 'public') continue;
+      try { await ensureDiscoverShare(subjectId, treeId); }
+      catch (error) { if (!(error instanceof ApiError)) throw error; }
+    }
+  }
   // #2990: 지금 이 트리가 둘러보기 목록에 실제로 나오는지. 서재의 '둘러보기에 보임' 표시는 이 값이 참일 때만 그린다.
   // 소개를 꺼 두었거나 나만 보기이면 목록 조회 없이 바로 거짓이다.
   async function exploreListedNow(subjectId, treeId) {
@@ -365,6 +384,29 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     if (typeof exploreListed !== 'function') return false;
     try { return await exploreListed({ subjectId, treeId }) === true; }
     catch { return false; }
+  }
+  // #2990: 아직 둘러보기 목록에는 없지만 순간이 더 모이면 나오는 상태(서재에 '아직 안 보임'으로 안내한다).
+  // 공개 + 소개 켬 + 운영 숨김 아님 + 공개 순간 수가 최소 수(DISCOVER_MIN_MOMENTS)에 못 미칠 때만 참이다.
+  async function explorePendingNow(subjectId, treeId, listed) {
+    if (listed) return false;
+    if ((await treeDiscover(subjectId, treeId)).discover !== true) return false;
+    if (await treeVisibility(subjectId, treeId) !== 'public') return false;
+    const active = await shareRepo.list({ productId, subjectId, activeOnly: true });
+    const row = active.filter(item => item.treeId === treeId && item.status === 'active')
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0] || null;
+    if (row && Number(row.momentCount ?? 0) >= DISCOVER_MIN_MOMENTS) return false;
+    if (await isHiddenShare(communityRepo, { productId, subjectId, shareId: row?.shareId || treeId, treeId })) return false;
+    return true;
+  }
+  // #2990: 마지막 살아 있는 공유 링크를 취소했을 때 — 둘러보기 소개도 꺼서 목록·서재 표시에서 내린다.
+  // 링크를 취소한 뜻(남에게 안 보이게)을 따른다. 다시 켜면 새 기본 링크를 만든다(ensureDiscoverShare).
+  async function stopDiscoverIfLastShare(subjectId, treeId) {
+    if (!discoverRepo) return false;
+    const remaining = await shareRepo.list({ productId, subjectId, activeOnly: true });
+    if (remaining.some(row => row.treeId === treeId && row.status === 'active')) return false;
+    if ((await treeDiscover(subjectId, treeId)).discover !== true) return false;
+    await discoverRepo.set({ productId, subjectId, treeId, discover: false });
+    return true;
   }
   const service = {
     projection,
@@ -398,10 +440,12 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       await refreshDiscover(subjectId, preview.tree.id);
       if (outcome.status === 'created') void autoModeration?.reviewPublicTree(outcome.share.shareId);
       // #2729: 링크 생성은 링크 소지자의 읽기 권한만 만든다. 트리 공개·둘러보기 선택은 바꾸지 않고 현재값을 알린다.
+      const listed = await exploreListedNow(subjectId, preview.tree.id);
       return { share: shareSummary(outcome.share), treeId: preview.tree.id,
         visibility: await treeVisibility(subjectId, preview.tree.id),
         discover: (await treeDiscover(subjectId, preview.tree.id)).discover,
-        listed: await exploreListedNow(subjectId, preview.tree.id),
+        listed,
+        pending: await explorePendingNow(subjectId, preview.tree.id, listed),
         preview: { ...preview, previewToken: input.previewToken } };
     },
     async list(subjectId) {
@@ -436,9 +480,11 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (!existing) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
       if (existing.subjectId !== subjectId) throw new ApiError(403, 'share_forbidden', '다른 계정의 공유는 바꿀 수 없어요.');
       const row = await shareRepo.revoke({ productId, subjectId, shareId });
+      // #2990: 공개 트리의 마지막 살아 있는 공유 링크를 취소하면 둘러보기 소개도 끈다(목록·서재 표시에서 같이 내린다).
+      const discoverStopped = await stopDiscoverIfLastShare(subjectId, existing.treeId);
       await refreshDiscover(subjectId, existing.treeId);
       await refreshStages(subjectId);
-      return shareSummary(row);
+      return { ...shareSummary(row), discoverStopped };
     },
     async saveVisitTree(subjectId, shareId, input, key, workspace) {
       await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
@@ -644,7 +690,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     // 실제로 나오는지다 — 소개를 켜 두어도 공개 전·순간 부족·운영 숨김이면 거짓이라 서재 표시를 그리지 않는다.
     async getTreeDiscover(subjectId, treeId) {
       await ownTree(subjectId, treeId);
-      return { treeId, discover: (await treeDiscover(subjectId, treeId)).discover, listed: await exploreListedNow(subjectId, treeId) };
+      const listed = await exploreListedNow(subjectId, treeId);
+      return { treeId, discover: (await treeDiscover(subjectId, treeId)).discover, listed, pending: await explorePendingNow(subjectId, treeId, listed) };
     },
     async setTreeDiscover(subjectId, treeId, discover) {
       await rateRequest(rateLimiter, { productId, scope: 'self-write', subjectId, ...REQUEST_RATE_LIMITS.selfWrite });
@@ -658,7 +705,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (discoverRepo) await discoverRepo.set({ productId, subjectId, treeId, discover });
       await refreshDiscover(subjectId, treeId);
       await refreshStages(subjectId);
-      return { treeId, discover, listed: await exploreListedNow(subjectId, treeId) };
+      const listed = await exploreListedNow(subjectId, treeId);
+      return { treeId, discover, listed, pending: await explorePendingNow(subjectId, treeId, listed) };
     }
   };
   return service;
@@ -742,7 +790,8 @@ export function createShareHandler({ authenticate, service, workspace, productId
     const item = path.match(/^\/api\/shares\/([^/]+)$/);
     if (item) {
       if (method !== 'DELETE') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
-      return { status: 200, body: { share: await service.revoke(subjectId, item[1]) }, headers: NO_STORE };
+      const { discoverStopped, ...share } = await service.revoke(subjectId, item[1]);
+      return { status: 200, body: { share, ...(discoverStopped ? { discoverStopped: true } : {}) }, headers: NO_STORE };
     }
     throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
   }
