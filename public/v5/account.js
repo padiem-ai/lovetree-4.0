@@ -3,9 +3,24 @@
 'use strict';
 const account=(()=>{
  let api=null;
- async function call(method,data={}){
+ async function engine(){
    api??=await ServerApi.probe()?ServerApi:SampleApi;
-   return api.call(method,data)
+   return api
+ }
+ async function call(method,data={}){
+   const a=await engine();
+   return a.call(method,data)
+ }
+ // #3000 묶음 E: 서버 층(server-api.js)에 함수가 있으면 그것을, 없으면(미리 보기) 샘플 층의 같은 이름 길을 부른다.
+ async function via(fn,method,data){
+   const a=await engine();
+   return a===ServerApi&&typeof ServerApi[fn]==='function'?ServerApi[fn](data):a.call(method,data)
+ }
+ // 놀이 수 세기: 서버 층은 같은 날 같은 사람을 한 번만 센다(표의 기본키).
+ async function countPlayNow(game,shareId=''){
+   const a=await engine();
+   if(a===ServerApi&&typeof ServerApi.countPlay==='function')return ServerApi.countPlay(game,shareId);
+   try{return await a.call('countPlay',{game:String(game||''),shareId:String(shareId||'')})}catch{return {counted:false,duplicate:false,game:String(game||'')}}
  }
  return Object.freeze({
    // 4.x 서버에 붙어 있으면 참. 로그인은 별명 대신 4.x 로그인 화면으로 간다.
@@ -51,9 +66,16 @@ const account=(()=>{
    translateComment:(id,shareId)=>call('translate',{id,shareId}),
    // 놀이: 도전 한 판을 끝냈다 / 둘이 하는 방
    dared:(treeKey,visitor)=>call('dared',{treeKey,visitor}),
-   room:fields=>call('room',fields),
+   // #3000 묶음 E: 2인 방 — 만들기·들어가기·차례·나가기(서버 층은 visitor 자기신고를 보내지 않는다).
+   room:fields=>via('room','room',fields),
    // 혼자 놀이 기록(#2884 ①): 끝난 판 요약을 남긴다 / 내 판 목록(다른 기기에서도 보이게)
    savePlay:play=>call('savePlay',play),
+   // #3000 묶음 E: 2판 새 놀이 7종의 확장 값(made·genre·who·say·data·versus·source)까지 남긴다.
+   savePlayFull:async play=>{const a=await engine();return a===ServerApi&&typeof ServerApi.savePlayFull==='function'?ServerApi.savePlayFull(play):a.call('savePlay',play)},
+   // 놀이 수: 공개 합계 읽기 · 오늘 한 번 세기(같은 날 같은 사람은 서버가 한 번만 센다).
+   playCounts:async q=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.playCounts==='function')return ServerApi.playCounts(q||{});try{return await a.call('playCounts',q||{})}catch{return {games:[],today:''}}},
+   countPlay:countPlayNow,
+   played:(game,shareId='')=>countPlayNow(game,shareId),
    plays:q=>call('plays',q),
    // 둘러보기: {trees, shelf(대문 트리의 수), follows}. 트리는 주인이 공개한 것만 나온다.
    browse:()=>call('browse'),
