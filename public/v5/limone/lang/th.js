@@ -1189,5 +1189,11 @@ globalThis.LANG={
  "myMomentsFine":"โมเมนต์ของฉัน",
  "artistMore":"ศิลปิน {n}",
  "comingSoon":"กำลังเตรียม",
- "continueWithMail":"ดำเนินการต่อด้วยอีเมล"
+ "continueWithMail":"ดำเนินการต่อด้วยอีเมล",
+ "cardHeartsN":"หัวใจ {n}",
+ "searchLoveesEmpty":"ไม่พบ Lovey ที่หา",
+ "noLoveesYet":"ยังไม่มี Lovey",
+ "personNotFound":"ไม่พบคนนี้",
+ "personNoMoments":"ยังไม่มีโมเมนต์ที่มีคนนี้",
+ "fellNow":"ตกหลุมรักแล้ว"
 };

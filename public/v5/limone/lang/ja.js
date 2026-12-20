@@ -1189,5 +1189,11 @@ globalThis.LANG={
  "myMomentsFine":"私の瞬間",
  "artistMore":"歌手 {n}",
  "comingSoon":"準備中です",
- "continueWithMail":"メールで続ける"
+ "continueWithMail":"メールで続ける",
+ "cardHeartsN":"ハート {n}",
+ "searchLoveesEmpty":"見つけたラビーがいません",
+ "noLoveesYet":"まだラビーがいません",
+ "personNotFound":"人が見つかりません",
+ "personNoMoments":"まだこの人が出る瞬間がありません。",
+ "fellNow":"落ちました"
 };
