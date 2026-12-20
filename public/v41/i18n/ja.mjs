@@ -3047,6 +3047,7 @@ export default {
   'journey.restoreRestart': '最初から',
   'journey.saveError': '保存できませんでした。もう一度試してください。',
   'journey.saving': '保存中…',
+  'journey.titleWaiting': 'タイトルを取得中…',
   'journey.skip': 'あとでつなぐ',
   'journey.stepsAria': '最初の旅のステップ',
   'journey.subjectHelp': 'これがツリー名になります。例：あの夜のステージ、私たちが好きだった歌。',
