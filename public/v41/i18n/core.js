@@ -5,8 +5,8 @@
   if (root.LT41_I18N) return;
   var STORAGE_KEY = 'lt41.lang';
   var DEFAULT_LANG = 'ko';
-  var SUPPORTED = Object.freeze(['ko', 'en', 'ja']);
-  var dictionaries = { ko: Object.freeze({}), en: Object.freeze({}), ja: Object.freeze({}) };
+  var SUPPORTED = Object.freeze(['ko', 'en', 'ja', 'es', 'pt', 'th']);
+  var dictionaries = { ko: Object.freeze({}), en: Object.freeze({}), ja: Object.freeze({}), es: Object.freeze({}), pt: Object.freeze({}), th: Object.freeze({}) };
   var listeners = [];
   var pluralCache = {};
   var currentCache = null;
@@ -25,13 +25,16 @@
       return v ? normalize(v) : '';
     } catch (e) { return ''; }
   }
-  // #790: 저장·주소 선택이 없을 때만 브라우저 언어를 본다(일본어 브라우저면 ja). 고른 언어는 늘 우선이다.
+  // #790: 저장·주소 선택이 없을 때만 브라우저 언어를 본다(일본어·스페인어·포르투갈어·태국어 브라우저면 그 언어). 고른 언어는 늘 우선이다.
+  // 영어 브라우저는 자동으로 고르지 않고 기존처럼 기본 ko를 쓴다.
+  var AUTO_LANGS = ['ja', 'es', 'pt', 'th'];
   function browserLang() {
     try {
       var nav = typeof navigator !== 'undefined' ? navigator : null;
       var list = nav && Array.isArray(nav.languages) && nav.languages.length ? nav.languages : (nav && nav.language ? [nav.language] : []);
       for (var i = 0; i < list.length; i++) {
-        if (String(list[i] || '').trim().toLowerCase().split('-')[0] === 'ja') return 'ja';
+        var code = String(list[i] || '').trim().toLowerCase().split('-')[0];
+        if (AUTO_LANGS.indexOf(code) >= 0) return code;
       }
     } catch (e) {}
     return '';
@@ -86,12 +89,24 @@
       return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : '{' + name + '}';
     });
   }
+  // #790(12-20 규칙): 새 문구는 ko 에만 먼저 들어온다. 고른 말 사전에 없어 ko 로 대신 낸 글은
+  // LT41_I18N_FALLBACK_USED 에 남긴다 — 화면 시험이 '번역 대기 글'과 '코드에 박힌 한국어'를 가른다.
+  function noteFallback(text) {
+    try {
+      var g = typeof globalThis !== 'undefined' ? globalThis : root;
+      var used = g.LT41_I18N_FALLBACK_USED || (g.LT41_I18N_FALLBACK_USED = []);
+      if (used.indexOf(text) < 0) used.push(text);
+    } catch (e) {}
+  }
   function t(key, vars) {
     var lang = api.getLang();
     var text = resolve(lang, key, vars);
-    if (text === undefined && lang !== DEFAULT_LANG) text = resolve(DEFAULT_LANG, key, vars);
+    var fellBack = false;
+    if (text === undefined && lang !== DEFAULT_LANG) { text = resolve(DEFAULT_LANG, key, vars); fellBack = text !== undefined; }
     if (text === undefined) return String(key);
-    return fill(String(text), vars);
+    var out = fill(String(text), vars);
+    if (fellBack) noteFallback(out);
+    return out;
   }
   function register(lang, dict) {
     var id = normalize(lang);

@@ -7,7 +7,7 @@ import {mediaUsageText} from '../media-limits.mjs';
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
 import {HOME_CARD_MODES,normalizeCountry,normalizeTranslationLang} from '../domain.mjs';
 import {TRANSLATION_LANG_PRESETS,createTranslationLangPicker,translationLangLabel} from '../text-translation.mjs';
-import {t,getLang,onLangChange} from '../i18n/index.mjs';
+import {t,getLang,onLangChange,intlLocale,setDisplayLang} from '../i18n/index.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {memberPrefs} from '../member-session.mjs';
 // #2194: 설정 창의 화면 전용 모양은 창을 열 때 붙인다(main에서 온 델타).
@@ -57,7 +57,7 @@ async function openAccountSettings({section=''}={}){
  if(!withdrawalOnly){
  paintSettingsProfile();
  fillProfileForm();
- paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();paintCountryControls();paintTranslationLang();
+ paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();paintCountryControls();paintTranslationLang();paintDisplayLang();
  void mountLists().then(refresh=>{
   if($('account-settings').open&&deps.member?.snapshot().owned)for(const update of refresh)void update();
  }).catch(()=>{
@@ -428,7 +428,7 @@ $('handle-form')?.addEventListener('submit',async event=>{
   suggestions.hidden=false;
  }
  if(answer?.status===429&&answer.nextChangeAt&&next){
-  next.textContent=t('settings.handleNextChange',{when:new Date(answer.nextChangeAt).toLocaleString(getLang()==='en'?'en-US':getLang()==='ja'?'ja-JP':'ko-KR',{dateStyle:'medium',timeStyle:'short'})});
+  next.textContent=t('settings.handleNextChange',{when:new Date(answer.nextChangeAt).toLocaleString(intlLocale(getLang()),{dateStyle:'medium',timeStyle:'short'})});
   next.hidden=false;
  }
 });
@@ -471,14 +471,14 @@ function focusSettingsSection(section=''){
  queueMicrotask(()=>{const target=$( {data:'settings-data-title',profile:'account-settings-profile',handle:'account-settings-handle',screen:'account-settings-screen',records:'account-settings-records',account:'account-settings-account'}[section]||'');if(target){target.scrollIntoView({block:'start'});target.focus({preventScroll:true});}});
 }
 const ACCOUNT_DELETE_PHRASE='탈퇴합니다';
-const accountDeletePhrase=()=>getLang()==='en'?'DELETE MY ACCOUNT':getLang()==='ja'?'退会します':ACCOUNT_DELETE_PHRASE;
+const accountDeletePhrase=()=>getLang()==='en'?'DELETE MY ACCOUNT':getLang()==='ja'?'退会します':getLang()==='es'?'BORRAR MI CUENTA':getLang()==='pt'?'APAGAR MINHA CONTA':getLang()==='th'?'ลบบัญชีของฉัน':ACCOUNT_DELETE_PHRASE;
 let accountExpected=null;
 function accountConfirmMatches(){
  const typed=$('account-confirm').value.trim();
  if(!accountExpected||!typed)return false;
  if(accountExpected.kind==='email')return typed.toLowerCase()===accountExpected.value;
  const phrase=accountDeletePhrase();
- return getLang()==='en'?typed.toLowerCase()===phrase.toLowerCase():typed===phrase;
+ return (getLang()==='en'||getLang()==='es'||getLang()==='pt')?typed.toLowerCase()===phrase.toLowerCase():typed===phrase;
 }
  // #380 5번: '보기 ◐' 메뉴(테마·움직임·카드 출처)를 설정 창의 '화면' 묶음으로 옮겼다.
  // 저장 키(lt41.theme·lt41.homeCards)와 기본값은 그대로다.
@@ -600,6 +600,20 @@ function accountConfirmMatches(){
   }catch{if(err)err.textContent=t('settings.aiChangeFailed');}
  });
  // #2530/#2532: 번역 언어는 글 옆 목록과 같은 세로 목록 부품으로 고른다 — 자주 쓰는 언어 + '다른 언어 직접 쓰기…'(저장 자리는 그대로).
+// #790: 화면 언어 고르기 — 여섯 언어를 각 나라 글자로 보여 주고, 고르면 기기에 저장하고 화면을 그 언어로 다시 그린다.
+const DISPLAY_LANGS=[['ko','한국어'],['en','English'],['ja','日本語'],['es','Español'],['pt','Português'],['th','ไทย']];
+function paintDisplayLang(){
+ const box=$('settings-display-lang-choices');if(!box)return;
+ const cur=getLang();
+ if(!box.children.length){
+  for(const[code,label]of DISPLAY_LANGS){
+   const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');b.lang=code;b.dataset.displayLang=code;b.textContent=label;
+   b.onclick=()=>{if(getLang()===code)return;setDisplayLang(code);location.reload();};
+   box.append(b);
+  }
+ }
+ for(const b of box.querySelectorAll('[data-display-lang]'))b.setAttribute('aria-checked',String(b.dataset.displayLang===cur));
+}
 let translationLangPicker=null;
 function effectiveTranslationLang(){
  const isPreset=(v)=>TRANSLATION_LANG_PRESETS.some(p=>p.code===v);
@@ -652,7 +666,7 @@ function chooseTranslationLang(value){
  paintTranslationLang();
  notify(`${t('translation.settingsTitle')}: ${translationLangLabel(next)}`);
 }
-try{onLangChange(()=>{paintDeleteConfirmLead();paintScreenControls();paintCountryControls();paintTranslationLang();paintAiScope();paintTreeVisibilityList();paintSettingsProfile();});}catch{}
+try{onLangChange(()=>{paintDeleteConfirmLead();paintScreenControls();paintCountryControls();paintTranslationLang();paintAiScope();paintTreeVisibilityList();paintSettingsProfile();paintDisplayLang();});}catch{}
 void loadAiReactions();
 return { profileDirty, paintSettingsProfile, accountConfirmMatches, openAccountData, openAccountSettings, paintDateStyleControls, paintSettingsShelfView, paintStartPlaceControls, paintShareControls, paintQuickTargetControls, paintNetworkViewControls, paintPageTurnControls, paintTreeVisibilityList, paintSettingsUsage, loadTreeVisibility, paintTreeManagerVisibility, paintSettingsTab, focusSettingsSection, fillProfileForm, paintScreenControls };
 }
