@@ -100,7 +100,8 @@ test('#2884 ① 놀이 기록 저장소(실제 SQL): 멱등·심기·본인 것�
     const first = await repo.save({ productId, subjectId: owner, play: play({ playId: 'play000000000101', clientKey: 'c1' }) });
     assert.equal(first.created, true);
     assert.equal(first.missing, false);
-    assert.deepEqual(Object.keys(first.play).sort(), ['big', 'createdAt', 'custom', 'game', 'mode', 'playId', 'result', 'score', 'treeId', 'turns', 'version']);
+    assert.deepEqual(Object.keys(first.play).sort(), ['big', 'createdAt', 'custom', 'game', 'mode', 'playId', 'result', 'score', 'treeId', 'turns', 'version', 'visibility']);
+    assert.equal(first.play.visibility, 'private', '#3021: 저장은 비공개 기본');
     assert.equal(first.play.treeId, null);
     const again = await repo.save({ productId, subjectId: owner, play: play({ playId: 'play000000000999', clientKey: 'c1', result: '다른 결과' }) });
     assert.equal(again.created, false);
