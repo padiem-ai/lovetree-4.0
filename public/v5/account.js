@@ -70,6 +70,10 @@ const account=(()=>{
    // 알림: 4.1 처럼 news() 를 부르면(목록을 열면) 서버가 읽음으로 남긴다. newsUnread() 는 안 읽은 수만 센다.
    news:()=>call('news'),
    newsUnread:()=>call('newsUnread'),
-   read:(ids=null)=>call('read',{ids})
+   read:(ids=null)=>call('read',{ids}),
+   // #3000 묶음 C: 트리 전용 값(서버 표 lovetree_v5_tree_extras). 서버가 없는 곳(샘플 층)에서는 null 을 돌려준다.
+   treeExtras:(treeId)=>ServerApi.mode()==='server'?ServerApi.readExtras({treeId}):Promise.resolve(null),
+   saveTreeExtras:(treeId,part)=>ServerApi.mode()==='server'?ServerApi.saveExtras(treeId,part):Promise.resolve(null),
+   importExtras:()=>ServerApi.mode()==='server'?ServerApi.importLocalExtras():Promise.resolve(null)
  })
 })();

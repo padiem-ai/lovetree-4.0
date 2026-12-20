@@ -96,12 +96,13 @@ test('#2840 2 연결: 5 에서 심은 트리가 4.1 형식으로 저장되고, �
   assert.equal(mine.mine, true);
   assert.deepEqual(mine.moments.map((m) => [m.momentKey, m.start, m.hit, m.end, m.shape]), [['aaaaaaaaaaa', 3, 4.5, 9, '하트'], ['bbbbbbbbbbb', 10.25, 11.75, 20.5, '하트']]);
 
-  // 다른 기기(이 기기 값이 없는 곳)에서는 4.x 값만으로도 열린다.
+  // 다른 기기에서도 열린다. #3000 묶음 C부터는 트리 전용 값이 서버 표(lovetree_v5_tree_extras)에 있어
+  //  다른 기기에도 소수점 구간·멈춤 지점이 그대로 보인다(예전에는 이 기기에만 있어 4.x 값 3·10 으로 보였다).
   const other = await boot(server.origin);
   await other.login();
   await other.call('current');
   const [seen] = await other.call('list');
-  assert.deepEqual(seen.moments.map((m) => [m.start, m.hit, m.end]), [[3, 3, 9], [10, 10, 21]]);
+  assert.deepEqual(seen.moments.map((m) => [m.start, m.hit, m.end]), [[3, 4.5, 9], [10.25, 11.75, 20.5]]);
 });
 
 test('#2840 2 연결: 4.1 에서 만든 트리에 5 가 순간을 더해도 4.1 만의 값(가지·감정·유튜브 아닌 순간)은 그대로 남는다', async (t) => {
@@ -819,6 +820,9 @@ test('#3000 트리 전용 값: 기기에만 있던 값을 처음 로그인 때 �
   const guest = await boot(server.origin);
   const one = await a.call('save', { tree: { name: '서버 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
   const two = await a.call('save', { tree: { name: '기기 트리', skin: 'mind', moments: [moment('ccccccccccc')] } });
+  // 이 시험의 전제를 새 저장 길에 맞춘다: 심기(save)가 전용 값 줄을 함께 남기므로, tree2 는 그 줄을 지워
+  //  '아직 기기에만 값이 있는 옛 기기' 상태로 만든다(tree1 줄은 남긴다 — 서버가 먼저 가진 쪽).
+  await server.extrasRepo.deleteForMissingTrees({ productId: 'lovetree', subjectId: 'subject-a', treeIds: [one.key] });
   const save = async (treeId, part) => JSON.parse(JSON.stringify(await a.api.saveTreeExtras(treeId, part)));
   const read = async (who, q) => JSON.parse(JSON.stringify(await who.api.readTreeExtras(q)));
 
@@ -1019,4 +1023,31 @@ test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을
   child.kill('SIGTERM');
   await new Promise((resolve) => child.once('exit', resolve));
   assert.ok(!/ReferenceError/.test(out), '시작 중 정의 오류 없음: ' + out.slice(-600));
+});
+
+test('#3000 묶음 C 쪽지 서버 연결: 메모·줄별 시각(ticks)이 트리 전용 값 표에 남고, 공개 읽기는 memoOpen 일 때만 메모를 준다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const guest = await boot(server.origin);
+  const one = await a.call('save', { tree: { name: '쪽지 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa'), moment('bbbbbbbbbbb', 10, 20)] } });
+  // 쪽지 두 줄 + 줄별 시각: change 가 트리 전용 값(lovetree_v5_tree_extras)으로 올라간다.
+  await a.call('change', { treeKey: one.key, momentKey: 'aaaaaaaaaaa', change: { memo: '첫 줄\n둘째 줄', ticks: [{ line: 0, t: 2.5 }, { line: 1, t: 7 }] } });
+  const mine = await a.api.readTreeExtras({ treeId: one.key });
+  assert.equal(mine.moments.aaaaaaaaaaa.memo, '첫 줄\n둘째 줄');
+  assert.deepEqual([...mine.moments.aaaaaaaaaaa.ticks].map((x) => [x.line, x.t]), [[0, 2.5], [1, 7]]);
+  // 공개 읽기: memoOpen 이 아니면 메모·ticks 가 빠진다(서버 규칙).
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: one.key });
+  const hidden = await guest.api.readTreeExtras({ shareId });
+  assert.equal(hidden.moments.aaaaaaaaaaa?.memo, undefined, '공개 전에는 메모가 오지 않는다');
+  // 주인이 메모를 공개하면 공개 읽기에도 메모가 온다.
+  await a.api.saveTreeExtras(one.key, { memoOpen: true });
+  const shown = await guest.api.readTreeExtras({ shareId });
+  assert.equal(shown.memoOpen, true);
+  assert.equal(shown.moments.aaaaaaaaaaa.memo, '첫 줄\n둘째 줄');
+  assert.deepEqual([...shown.moments.aaaaaaaaaaa.ticks].map((x) => [x.line, x.t]), [[0, 2.5], [1, 7]]);
+  // 기념일 · 머무는 순간 · 장르도 같은 표에 남는다.
+  await a.api.saveTreeExtras(one.key, { anniversaryDate: '2026-12-01', stayMomentKey: 'bbbbbbbbbbb', genre: 'night' });
+  const got = await a.api.readTreeExtras({ treeId: one.key });
+  assert.deepEqual([got.anniversaryDate, got.stayMomentKey, got.genre], ['2026-12-01', 'bbbbbbbbbbb', 'night']);
 });
