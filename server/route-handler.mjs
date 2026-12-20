@@ -38,6 +38,10 @@ export function handlerForPath(path) {
   // #3000 묶음 E·F: 놀이 수(GET 공개·POST 기록)·2인 방(POST)·축하 공유 상태(GET 공개·PUT 주인).
   // #3021: 러브트리 5 발견 게시물(뭐야, 이 사람?·뭐야, 이거?)과 반응 — 5 전용 표(4.1 경로를 받지 않는다).
  if (p === '/api/v5/discoveries' || p.startsWith('/api/v5/discoveries/')) return 'v5Discovery';
+ // #3021 6번(취향 월드컵 작품): 5 전용 표(lovetree_v5_cups·lovetree_v5_cup_plays) — 월드컵과 참여 기록.
+ if (p === '/api/v5/cups' || p.startsWith('/api/v5/cups/')) return 'v5Cup';
+ // #3021 5·7번: 계정별 동의 — 나라 공개 동의와 닮은 러비 매칭 참여 동의(5 전용 표).
+ if (p === '/api/v5/country-consent' || p === '/api/v5/match-prefs') return 'v5Consent';
  if (p === '/api/v5/play-counts') return 'v5Count';
   if (p === '/api/v5/rooms') return 'v5Room';
   if (p === '/api/v5/share-state') return 'v5ShareState';

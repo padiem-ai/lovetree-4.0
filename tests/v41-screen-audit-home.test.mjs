@@ -100,7 +100,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
         const key=width+'-'+theme+'-'+kind;
         console.log('#942',key,JSON.stringify(values));
          if(kind==='empty'){
-          check(JSON.stringify(buttons.map(b=>b.text))===JSON.stringify(['첫 순간 추가','예시 둘러보기']),key+' 빈 기록 단추 순서 '+JSON.stringify(buttons));
+          check(JSON.stringify(buttons.map(b=>b.text))===JSON.stringify(['첫 순간 추가','러브트리 추천 둘러보기']),key+' 빈 기록 단추 순서 '+JSON.stringify(buttons));
           check(buttons.length===2&&groups.length===2,key+' 빈 기록 단추/집계 묶음 개수 '+JSON.stringify(groups));
           check(groups.every(g=>g.btnH>=44),key+' 빈 기록 단추 높이 44px 이상 '+JSON.stringify(groups));
           check(buttons[0]?.radius>=22&&buttons[1]?.radius>=22,key+' 빈 기록 둥근 단추 모양 '+JSON.stringify(buttons));

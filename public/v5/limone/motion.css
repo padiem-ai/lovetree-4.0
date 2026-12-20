@@ -107,3 +107,38 @@
 /* 기억조각상 점: 누르는 칸 44px 이상(#2929) */
 .statue .stop{min-width:44px;min-height:44px;justify-content:center}
 .shelfOpen .sb-back{min-height:44px;padding:0 18px}
+/* #3029: 보기 넷(회전 카드·달력·그림책·기억조각상) — 글자 겹침 0 · 점 단추 누름 칸 44px 이상 */
+/* 회전 카드: 뒤 카드의 글자는 숨기고(쌓인 카드), 앞 카드 메모는 카드 아래, [카드 뒤집기]는 오른쪽 아래 */
+.index .rom:not(.front) :is(.reverse,u,.slip){visibility:hidden}
+.index .fan{width:min(40cqw,25vh)}
+.index .flip{left:auto;right:2%;bottom:3%;min-height:44px;padding:0 14px}
+.index .rom .slip{top:calc(100% + 2px);font-size:12px;padding:2px 7px 3px;max-width:120%}
+.index .orbit button:after{content:"";position:absolute;left:-7px;right:-7px;top:-7px;bottom:-7px;border-radius:50%}
+/* 달력: 뒤에 깔린 장의 글자는 숨기고(겹쳐 놓은 종이), [한 장 뜯기] 누름 칸 44px */
+.calendar .leafday.under :is(b,small,strong,.slip,u){visibility:hidden}
+.calendar .tear{min-height:44px;left:auto;right:2%;bottom:2%;translate:0 0}
+.calendar .leafday{gap:10px;padding:4% 5%}
+.calendar .leafday .node{aspect-ratio:2.2}
+.calendar .leafday .slip{padding:3px 8px 4px}
+/* 기억조각상: 메모 종이는 무대 아래(안쪽) 왼편에 */
+.statue .scene:not(.active) .slip{visibility:hidden}
+.statue .scene .slip{top:auto;bottom:5%;left:4%}
+/* 그림책: 닫힌 표지 뒤의 안쪽 면·오른쪽 장·책갈피는 표지를 여는 동안에만 보인다 */
+.volume.closed:not(.opening)>.right{visibility:hidden}
+.jacket:not(.turned) .inner>*{visibility:hidden}
+.book:has(.volume.closed) .books{visibility:hidden}
+/* #3029: 폰 크기 보기 칸(342px)의 그림책 — 펼친 책이 책갈피 줄과 겹치지 않게 크기를 줄인다 */
+@container(max-width:360px){
+ .book .volume{height:50%;margin-bottom:0;align-self:start;margin-top:4px}
+ .book .books{bottom:6px}
+ .book .books button{min-width:44px}
+ .book .volume>div{gap:4px}
+ .book .volume .node{width:56%;height:44px;aspect-ratio:auto;flex:none}
+ .book .volume .lemon{display:none}
+ .book .volume .turn{min-height:44px;padding:0 10px;font-size:12px}
+ .book .right .node .slip{top:auto;bottom:2px;left:50%;translate:-50% 0;font-size:11px;padding:1px 6px}
+ .book .volume strong{font-size:13px}
+}
+/* 그림책: 책갈피 숫자·한 장 넘기기 누름 칸 44px 이상 */
+.book .books button{min-width:44px}
+.book .turn{min-height:44px}

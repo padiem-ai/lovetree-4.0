@@ -136,6 +136,105 @@ test('#3021 놀이 공개 범위: 저장은 비공개 기본 · public 만 공�
   assert.equal((await patch(a, '/api/v5/plays', { playId: play.playId, visibility: 'world' })).status, 400);
 }));
 
+// ── #3021 5번(세계 첫눈): 대상 나라·지도 집계·반했어 시점·반응한 사람 나라 공개 동의 ──────────────────
+const seedCountry = async (who, subject, country) => {
+  const ws = await who.fetchAs('/api/workspace');
+  const revision = Number((await ws.json())?.revision) || 0;
+  const res = await who.fetchAs('/api/workspace', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', origin: who.origin },
+    body: JSON.stringify({ expectedRevision: revision, clientKey: 'country-' + country, expectedSubject: subject, trees: { upsert: [], remove: [] }, prefs: { country } })
+  });
+  assert.equal(res.status, 200, '본인 나라 설정 저장');
+};
+
+test('#3021 5번 세계 첫눈: 대상 나라는 올린 사람이 고르는 선택 입력(두 글자 코드), 지도 집계는 공개 게시물만·빈 나라 없음·차단은 빠짐', async () => withServer(async ({ server, a, b, c, guest }) => {
+  const make = (who, body) => post(who, '/api/v5/discoveries', { source: 'link', videoId: 'dQw4w9WgXcQ', start: 0, end: 12, title: '세계 첫눈', subjectName: '누구', subjectType: 'person', reason: '여기서 빠졌어요', visibility: 'public', ...body });
+  // 나라 코드 형식: 두 글자만. 빈칶은 고르지 않은 것(채워 넣지 않는다).
+  assert.equal((await make(a, { targetCountry: 'korea' })).status, 400, '두 글자가 아니면 400');
+  assert.equal((await make(a, { targetCountry: 'k1' })).status, 400);
+  const empty = (await (await make(a, { targetCountry: null })).json()).discovery;
+  assert.equal(empty.targetCountry, '', '고르지 않으면 빈칶');
+  const kr = await make(a, { targetCountry: 'KR' });
+  assert.equal(kr.status, 201, '대문자도 받는다');
+  assert.equal((await kr.json()).discovery.targetCountry, 'kr', '소문자 두 글자로 저장');
+  const jpA = (await (await make(a, { targetCountry: 'jp' })).json()).discovery;
+  await make(c, { targetCountry: 'jp' });
+  // 비공개 게시물의 나라는 집계에 없다.
+  assert.equal((await make(b, { targetCountry: 'us', visibility: 'private' })).status, 201);
+  // 지도 집계: 공개 게시물만, 빈 나라는 빼고, 실제 게시물 수만.
+  let map = await (await guest.fetchAs('/api/v5/discoveries/countries')).json();
+  assert.deepEqual(map, { countries: [{ code: 'jp', count: 2 }, { code: 'kr', count: 1 }], total: 3 }, '공개 게시물만 나라별로 센다(빈 나라 없음)');
+  // link 게시물도 공개가 아니면 빠진다.
+  await make(a, { targetCountry: 'fr', visibility: 'link' });
+  map = await (await guest.fetchAs('/api/v5/discoveries/countries')).json();
+  assert.equal(map.countries.some(row => row.code === 'fr'), false, 'link 게시물은 집계에 없다');
+  // 차단한 사이: 그 사람의 공개 게시물은 집계에서 빠진다.
+  await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  map = await (await b.fetchAs('/api/v5/discoveries/countries')).json();
+  assert.equal(map.countries.some(row => row.code === 'kr'), false, '차단한 사람의 게시물은 집계에서 빠진다');
+  assert.deepEqual(map, { countries: [{ code: 'jp', count: 1 }], total: 1 }, '차단한 사람 몫만 빠지고 나머지 공개 게시물은 남는다');
+  await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  // 고치기: 대상 나라 바꾸기·잘못된 값 400, 남은 403.
+  const lid = '/api/v5/discoveries/' + jpA.discoveryId;
+  assert.equal((await put(b, lid, { targetCountry: 'cn' })).status, 403, '남 403');
+  assert.equal((await put(a, lid, { targetCountry: 'nope' })).status, 400);
+  const fixed = await put(a, lid, { targetCountry: 'cn' });
+  assert.equal(fixed.status, 200);
+  assert.equal((await fixed.json()).discovery.targetCountry, 'cn');
+}));
+
+test('#3021 5번 반응 시점·반응한 사람 나라: 시점(sec)은 반응 줄에 남고 나라는 본인 공개 동의가 있을 때만 저장한다', async () => withServer(async ({ server, a, b, guest }) => {
+  const created = await post(a, '/api/v5/discoveries', { source: 'link', videoId: 'dQw4w9WgXcQ', start: 0, end: 12, title: '첫눈', subjectType: 'person', visibility: 'public', targetCountry: 'kr' });
+  const item = (await created.json()).discovery;
+  const rid = '/api/v5/discoveries/' + item.discoveryId;
+  // 동의 기본은 꺼짐 · 비로그인 401 · Origin 없는 쓰기 403.
+  assert.equal((await guest.fetchAs('/api/v5/country-consent')).status, 401, '비로그인 동의 읽기 401');
+  assert.equal((await (await b.fetchAs('/api/v5/country-consent')).json()).on, false, '동의 기본 꺼짐');
+  const noOrigin = await fetch(new URL('/api/v5/country-consent', a.origin), { method: 'PUT', headers: { 'content-type': 'application/json', cookie: cookie(b) }, body: JSON.stringify({ on: true }) });
+  assert.equal(noOrigin.status, 403, 'Origin 403');
+  assert.equal((await b.fetchAs('/api/v5/country-consent', { method: 'PUT', headers: { 'content-type': 'application/json', origin: b.origin }, body: JSON.stringify({ on: 'yes' }) })).status, 400, '동의 값은 참·거짓만');
+  // 본인 나라를 설정해 둔 b — 동의가 꺼져 있으면 반응에 나라가 저장되지 않는다.
+  await seedCountry(b, 'subject-b', 'kr');
+  const fell = await post(b, rid + '/reactions', { kind: 'fell', on: true, sec: 4.5 });
+  assert.equal(fell.status, 200);
+  const fellBody = await fell.json();
+  assert.equal(fellBody.sec, 5, '반했어 시점(초)은 반응 줄에 남는다(정수로 맞춤)');
+  assert.deepEqual(fellBody.counts, { fell: 1, saved: 0 });
+  assert.equal('country' in fellBody, false, '동의가 없으면 반응 응답에 나라를 싣지 않는다');
+  assert.equal(JSON.stringify(fellBody).includes('subject-b'), false, '반응한 사람 계정 번호를 싣지 않는다');
+  let stored = server.discoveriesRepo.all().reactions.find(row => row.subjectId === 'subject-b' && row.kind === 'fell');
+  assert.equal(stored.sec, 5, '반응 줄에 시점이 저장된다');
+  assert.equal(stored.country, '', '동의가 없으면 반응한 사람 나라를 저장하지 않는다');
+  // 시점 형식 검사.
+  assert.equal((await post(b, rid + '/reactions', { kind: 'fell', on: true, sec: -1 })).status, 400);
+  assert.equal((await post(b, rid + '/reactions', { kind: 'fell', on: true, sec: 'soon' })).status, 400);
+  // 동의를 켜면 그때부터 반응한 사람 나라가 저장된다.
+  const on = await b.fetchAs('/api/v5/country-consent', { method: 'PUT', headers: { 'content-type': 'application/json', origin: b.origin }, body: JSON.stringify({ on: true }) });
+  assert.equal(on.status, 200);
+  assert.equal((await on.json()).on, true);
+  assert.equal((await (await b.fetchAs('/api/v5/country-consent')).json()).on, true);
+  const fellAgain = await post(b, rid + '/reactions', { kind: 'fell', on: true, sec: 7 });
+  assert.equal(fellAgain.status, 200);
+  assert.deepEqual((await fellAgain.json()).counts, { fell: 1, saved: 0 }, '같은 사람 두 번째는 수가 늘지 않는다');
+  stored = server.discoveriesRepo.all().reactions.find(row => row.subjectId === 'subject-b' && row.kind === 'fell');
+  assert.equal(stored.country, 'kr', '동의를 켜면 본인 나라가 저장된다');
+  assert.equal(stored.sec, 7, '다시 넣으면 시점이 새 값으로 맞춰진다');
+  const read = await (await b.fetchAs(rid)).json();
+  assert.equal(read.discovery.targetCountry, 'kr', '대상 나라는 응답에 그대로 싣는다');
+  assert.equal('country' in read.discovery, false, '공개 읽기 응답에 반응한 사람 나라 칸은 없다');
+  assert.equal(JSON.stringify(read).includes('subject-b'), false, '반응한 사람 계정 번호를 싣지 않는다');
+  // 동의를 끄고 다시 반응하면 저장된 나라가 지워진다.
+  await b.fetchAs('/api/v5/country-consent', { method: 'PUT', headers: { 'content-type': 'application/json', origin: b.origin }, body: JSON.stringify({ on: false }) });
+  await post(b, rid + '/reactions', { kind: 'fell', on: true });
+  stored = server.discoveriesRepo.all().reactions.find(row => row.subjectId === 'subject-b' && row.kind === 'fell');
+  assert.equal(stored.country, '', '동의를 끄면 저장된 나라가 빈칶이 된다');
+  assert.equal(stored.sec, null, '시점을 안 주면 비운다');
+  assert.equal((await post(b, rid + '/reactions', { kind: 'saved', on: true, sec: 3 })).status, 200);
+  const savedRow = server.discoveriesRepo.all().reactions.find(row => row.subjectId === 'subject-b' && row.kind === 'saved');
+  assert.equal(savedRow.country, '', '저장 반응에는 나라를 저장하지 않는다');
+}));
+
 // ── 실제 PostgreSQL 시험(격리 시험 DB 가 있을 때만) ────────────────────────────
 const url = process.env.LOVETREE_TEST_DATABASE_URL || '';
 test('#3021 마이그레이션: 두 번 적용해도 같고, 제약이 맞으며, 되돌린 뒤 다시 적용된다', { skip: url ? false : 'isolated PostgreSQL test database is not configured' }, async () => {
@@ -173,6 +272,53 @@ test('#3021 마이그레이션: 두 번 적용해도 같고, 제약이 맞으며
     assert.equal((await client.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_plays' AND column_name = 'visibility'", [schema])).rows[0].n, 0);
     await client.query(migration);
     assert.equal((await client.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_plays' AND column_name = 'visibility'", [schema])).rows[0].n, 1);
+  } finally {
+    try { await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); } catch {}
+    await client.end?.();
+  }
+});
+
+// #3021 5번 마이그레이션: 대상 나라·반응 시점/나라·나라 공개 동의 — 두 번 적용·되돌리기·다시 적용.
+test('#3021 5번 마이그레이션: 두 번 적용해도 같고, 나라 코드·시점 제약이 맞으며, 되돌린 뒤 다시 적용된다', { skip: url ? false : 'isolated PostgreSQL test database is not configured' }, async () => {
+  const { randomUUID } = await import('node:crypto');
+  const { readFile } = await import('node:fs/promises');
+  const { createPool } = await import('../server/db/postgres.js');
+  const { assertIsolatedTestDatabase } = await import('../server/testing/isolated-test-database.js');
+  const client = await createPool(url);
+  const schema = 'v5sight_' + randomUUID().replaceAll('-', '');
+  const discovery = await readFile(new URL('../server/db/migrations/v5-discovery-261221.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../server/db/migrations/v5-first-sight-261221.sql', import.meta.url), 'utf8');
+  const rollback = await readFile(new URL('../server/db/rollbacks/v5-first-sight-261221-rollback.sql', import.meta.url), 'utf8');
+  try {
+    await assertIsolatedTestDatabase(client);
+    await client.query(`CREATE SCHEMA ${schema}`);
+    await client.query(`SET search_path TO ${schema}`);
+    await client.query('CREATE TABLE lovetree_workspaces (product_id text NOT NULL, subject_id text NOT NULL, PRIMARY KEY (product_id, subject_id))');
+    await client.query(`CREATE TABLE lovetree_v5_plays (product_id text NOT NULL, play_id text NOT NULL, subject_id text NOT NULL, client_key text NOT NULL, game_id text NOT NULL, game_version integer NOT NULL DEFAULT 1, mode text NOT NULL DEFAULT '', result text NOT NULL, score integer, big integer, custom boolean NOT NULL DEFAULT false, turns jsonb NOT NULL DEFAULT '[]'::jsonb, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (product_id, play_id))`);
+    await client.query(discovery);
+    await client.query(migration);
+    await client.query(migration);
+    const discoveryCols = (await client.query("SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_discoveries' ORDER BY ordinal_position", [schema])).rows.map(r => r.column_name);
+    assert.equal(discoveryCols.includes('target_country'), true, 'target_country 칸이 더해진다');
+    const reactionCols = (await client.query("SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_discovery_reactions' ORDER BY ordinal_position", [schema])).rows.map(r => r.column_name);
+    assert.deepEqual(reactionCols, ['product_id', 'discovery_id', 'subject_id', 'kind', 'created_at', 'sec', 'country']);
+    await client.query("INSERT INTO lovetree_workspaces (product_id, subject_id) VALUES ('lovetree', 's')");
+    await client.query("INSERT INTO lovetree_v5_discoveries (product_id, discovery_id, subject_id, source, video_id, title, target_country) VALUES ('lovetree', 'disc000000000000000001', 's', 'link', 'dQw4w9WgXcQ', '제목', 'kr')");
+    await assert.rejects(client.query("UPDATE lovetree_v5_discoveries SET target_country = 'korea' WHERE discovery_id = 'disc000000000000000001'"), /lovetree_v5_discoveries_country_check/);
+    await client.query("UPDATE lovetree_v5_discoveries SET target_country = '' WHERE discovery_id = 'disc000000000000000001'");
+    await client.query("INSERT INTO lovetree_v5_discovery_reactions (product_id, discovery_id, subject_id, kind, sec, country) VALUES ('lovetree', 'disc000000000000000001', 't', 'fell', 12, 'jp')");
+    await assert.rejects(client.query("INSERT INTO lovetree_v5_discovery_reactions (product_id, discovery_id, subject_id, kind, sec) VALUES ('lovetree', 'disc000000000000000001', 'u', 'fell', -1)"), /lovetree_v5_discovery_reactions_sec_range/);
+    await assert.rejects(client.query("INSERT INTO lovetree_v5_discovery_reactions (product_id, discovery_id, subject_id, kind, country) VALUES ('lovetree', 'disc000000000000000001', 'u', 'fell', 'jpn')"), /lovetree_v5_discovery_reactions_country_check/);
+    await client.query("INSERT INTO lovetree_v5_country_consents (product_id, subject_id, country_public) VALUES ('lovetree', 's', true)");
+    await client.query("INSERT INTO lovetree_v5_country_consents (product_id, subject_id, country_public) VALUES ('lovetree', 's', false) ON CONFLICT (product_id, subject_id) DO UPDATE SET country_public = EXCLUDED.country_public");
+    assert.equal((await client.query("SELECT country_public FROM lovetree_v5_country_consents WHERE subject_id = 's'")).rows[0].country_public, false);
+    await client.query(rollback);
+    assert.equal((await client.query("SELECT to_regclass($1) AS t", [schema + '.lovetree_v5_country_consents'])).rows[0].t, null);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_discoveries' AND column_name = 'target_country'", [schema])).rows[0].n, 0);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_discovery_reactions' AND column_name IN ('sec', 'country')", [schema])).rows[0].n, 0);
+    await client.query(migration);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_discoveries' AND column_name = 'target_country'", [schema])).rows[0].n, 1);
+    assert.equal((await client.query("SELECT to_regclass($1) AS t", [schema + '.lovetree_v5_country_consents'])).rows[0].t !== null, true);
   } finally {
     try { await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); } catch {}
     await client.end?.();

@@ -270,7 +270,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     if (findBusy) return false;
     const ctx = getContext() || {};
     const pageLang = String(document.documentElement?.lang || '').toLowerCase().split('-')[0];
-    const locale = pageLang === 'en' || pageLang === 'ja' ? pageLang : 'ko';
+    const locale = ['en', 'ja', 'es', 'pt', 'th'].includes(pageLang) ? pageLang : 'ko';
     const payload = { query: String(query || '').trim().slice(0, 300), locale };
     if (ctx.treeId) payload.tree_id = ctx.treeId;
     if (momentId) payload.moment_id = momentId;

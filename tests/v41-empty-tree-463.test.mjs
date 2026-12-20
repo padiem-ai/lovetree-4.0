@@ -36,7 +36,7 @@ function emptyArtMarkup() {
 test('#463 트리 0개 빈 화면 문구는 처음 온 사람용 한 줄이고, 예시 안내를 밝힌다', () => {
   const body = emptyCopyBody();
   assert.match(body, /좋아하는 영상 주소 하나면 시작돼요/, '처음 온 사람용 한 줄(#463 고칠 방향)');
-  assert.match(body, /지금 보이는 카드는 예시예요/, '떠 있는 카드가 예시라는 것을 밝힌다');
+  assert.match(body, /지금 보이는 카드는 러브트리 추천이에요/, '떠 있는 카드가 러브트리 추천(예시)이라는 것을 밝힌다');
   assert.doesNotMatch(body, /예시를 둘러보거나 첫 트리를 만들어 보세요/, '옛 문구(다시 온 사람용)가 남아 있지 않다');
 });
 

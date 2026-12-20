@@ -36,8 +36,10 @@ const Band=(()=>{
  // #2953: 흐르는 댓글에도 4.1 처럼 역할 표시와 공개 아이디를 붙인다(예: 'AI 명예회원 · …', '@아이디 · …').
  const plate=c=>(c.label?c.label+' · ':'')+c.text;
  function rest(){
-   sweep();if(!list.length)return;
-   const row=LT.el('div','rest');row.append(...list.slice(-12).reverse().map(c=>LT.el('span',c.mine?'mine':'',plate(c))));box.append(row)
+   sweep();
+   if(list.length){const row=LT.el('div','rest');row.append(...list.slice(-12).reverse().map(c=>LT.el('span',c.mine?'mine':'',plate(c))));box.append(row)}
+   // #3029: 멈춰 있을 때는 이 띠가 무엇인지 한 줄로 알려 준다(재생하면 사라지고 댓글이 흐른다).
+   box.append(LT.el('em','hint',T('flowHint')))
  }
  function fly(c,lane,now){
    const s=LT.el('span',c.mine?'mine':'',plate(c)),H=box.clientHeight,lanes=Math.max(1,Math.floor(H/40)),W=box.clientWidth;
@@ -100,6 +102,9 @@ async function translationOn(){
 // 크게 보기는 같은 화면의 다른 자리 잡기다: 모양이 넓어지고 재생기는 그 옆에서 끊기지 않고 이어진다.
 const TreePage=(()=>{
  const say=$('sayText');
+ // #3029: 띠 단추는 무엇을 하는지 이름으로 보이게 바꿔 단다(아래 띠 = 댓글을 흘려보내는 보기).
+ const flowBtn=$('say').querySelector('[data-strip=flow]');
+ if(flowBtn){flowBtn.dataset.t='flowComments';flowBtn.textContent=T('flowComments')}
  let src='',tree=null,at=0,rows=[],turn=0,busy=false,wants=false,side='',big=false,trial='',jump=0,jumped=0,hush=false;
  let strip=readLocal('strip')==='memo'?'memo':'flow',auto=readLocal('auto')!=='0',shuffled=readLocal('shuffle')==='1',deal=null,filmOn=false;
  const savedView=readLocal('treeView');
@@ -226,8 +231,8 @@ const TreePage=(()=>{
    $('treeAgainNote').hidden=$('treeAgain').hidden;   // #2896: 다시 하기는 새 기록으로 따로 남는다는 안내
    $('treeOwn').hidden=!own||!!p||!tree.moments.some(m=>!m.out);
    $('say').hidden=!live;$('seeLike').hidden=$('seeTalk').hidden=!live;
-   // #2952-5: 두 댓글 자리를 이름으로 가른다 — 아래 띠는 '흐르는 댓글', 오른쪽 칸은 '이 순간 댓글'
-   if(say)say.placeholder=tree.mine?T('commentOnThisMoment'):T('comment');
+   // #2952-5 · #3029: 댓글 자리 셋을 이름으로 가른다 — 띠는 '댓글 흘려보내기'(보기), 오른쪽 칸은 '이 순간 댓글 보기', 입력칸은 '이 순간에 댓글 남기기'(쓰기)
+   if(say){say.placeholder=tree.mine?T('commentOnThisMoment'):T('comment');say.ariaLabel=tree.mine?T('commentOnThisMoment'):T('comment')}
    say.readOnly=!Store.nick;
    $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
    $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!own;if(!$('momentMenu').hidden)$('momentMenu').hidden=true
@@ -363,7 +368,7 @@ const TreePage=(()=>{
    $('seePrev').disabled=$('seeNext').disabled=n<2;
    if(!atBox.hidden)atBox.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===at)));
    $('seeLike').textContent=T('heart2')+(m.likes?' '+m.likes:'');$('seeLike').setAttribute('aria-pressed',!!m.liked);
-   $('seeTalk').textContent=T('comment')+(said?' '+said:'');$('seeTalk').setAttribute('aria-pressed',side==='talk');
+   $('seeTalk').textContent=T('comment')+(said?' '+said:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(said?' '+said:'');$('seeTalk').setAttribute('aria-pressed',side==='talk');
    $('seeLoop').setAttribute('aria-pressed',String(auto));$('seeMix').setAttribute('aria-pressed',String(shuffled));paintOrder(m,n);$('treePage').classList.toggle('folded',noteFolded()&&strip==='memo');
    $('seeOut').hidden=!m.out;$('seeOut').href='https://www.youtube.com/watch?v='+m.id;
    $('seeCount').textContent=tree.mix?T('momentsN',n):cleanOn()?T('itemsN',n):LT.count(n);
@@ -500,7 +505,7 @@ const TreePage=(()=>{
      if(!tree||now().momentKey!==moment)return;
      const m=now();
      rows=got;if(got.length<100)m.comments=got.length;Band.fill(rows);
-     $('seeTalk').textContent=T('comment')+(m.comments?' '+m.comments:'');if(side==='talk')drawSide()
+     $('seeTalk').textContent=T('comment')+(m.comments?' '+m.comments:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(m.comments?' '+m.comments:'');if(side==='talk')drawSide()
    }catch{}
  }
  function pick(i,play=true,chain=false){
@@ -609,7 +614,8 @@ const TreePage=(()=>{
    const rows=Object.entries(SHAPES).map(([id,s])=>{
      const b=LT.button('',s.name,()=>wear(id));b.setAttribute('aria-pressed',String(id===shapeOf(displaySkin())&&side!=='talk'));return b
    });
-   const talk=LT.button('talk',T('talkThisMomentShort'),showTalk);talk.setAttribute('aria-pressed',String(side==='talk'));
+   const here=now()&&now().comments||0;
+   const talk=LT.button('talk',T('talkSeeMoment')+(here?' '+here:''),showTalk);talk.setAttribute('aria-pressed',String(side==='talk'));
    box.replaceChildren(...($('seeTalk').hidden||!spot()?rows:[talk,...rows]));
    box.hidden=false;placeShapeMenu()
  }

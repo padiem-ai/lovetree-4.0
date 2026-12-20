@@ -149,7 +149,7 @@ async function homeTreeCard(ref, claim, viewer, read, ownMap) {
 
 async function reconstruct(body, viewer, read, loadTrees = null) {
   const raw = body.screen_context, refs = body.screen_refs;
-  const locale = body.locale === 'en' || body.locale === 'ja' ? body.locale : 'ko';
+  const locale = ['en', 'ja', 'es', 'pt', 'th'].includes(body.locale) ? body.locale : 'ko';
   const isMap = raw?.screen === 'map';
   const isHome = raw?.screen === 'home';
   const types = isMap ? ['tree', 'section'] : allowedTypes(raw?.screen, raw?.view);

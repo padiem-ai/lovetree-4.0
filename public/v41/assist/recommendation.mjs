@@ -83,6 +83,27 @@ export function recommendationText(evidence = {}, locale = 'ko') {
     if (mood) return `最近追加した${mood}の雰囲気に似たステージを追加してみてください。`;
     return '最近好きだったステージの別のファンカムや、新しく見た動画を追加してみてください。';
   }
+  if (locale === 'es') {
+    if (artistsText && tagsText) return `Prueba a añadir otra actuación de ${artistsText}. Un momento con tu etiqueta ${tagsText} o con el ánimo ${mood || 'favorito'} que añadiste hace poco también encaja muy bien.`;
+    if (artistsText) return `Prueba a añadir otra actuación de ${artistsText}, o un clip con un ánimo parecido al de hace poco.`;
+    if (tagsText) return `Un momento con tu etiqueta ${tagsText} quedaría muy bien en tu árbol.`;
+    if (mood) return `Prueba a añadir otro momento con el ánimo ${mood} que disfrutaste hace poco.`;
+    return 'Prueba a añadir otro fancam de una actuación que te guste o un video que viste hace poco.';
+  }
+  if (locale === 'pt') {
+    if (artistsText && tagsText) return `Experimente adicionar outra apresentação de ${artistsText}. Um momento com a sua tag ${tagsText} ou com o clima ${mood || 'favorito'} que você adicionou por último também combina muito.`;
+    if (artistsText) return `Experimente adicionar outra apresentação de ${artistsText}, ou um clipe com um clima parecido com o de antes.`;
+    if (tagsText) return `Um momento com a sua tag ${tagsText} cairia muito bem na sua árvore.`;
+    if (mood) return `Experimente adicionar outro momento com o clima ${mood} que você curtiu por último.`;
+    return 'Experimente adicionar outro fancam de uma apresentação que você ama ou um vídeo que viu por último.';
+  }
+  if (locale === 'th') {
+    if (artistsText && tagsText) return `ลองเพิ่มอีกเวทีของ ${artistsText} ดูสิ โมเมนต์ที่ติดแท็ก ${tagsText} หรืออารมณ์ ${mood || 'ที่ชอบ'} ที่เพิ่งเพิ่มไว้ก็เข้ากันมาก`;
+    if (artistsText) return `ลองเพิ่มอีกเวทีของ ${artistsText} หรือคลิปที่มีอารมณ์คล้ายกับที่เพิ่งดูไป`;
+    if (tagsText) return `ลองเพิ่มโมเมนต์ที่ติดแท็ก ${tagsText} จะเข้ากับทรีของคุณมาก`;
+    if (mood) return `ลองเพิ่มอีกโมเมนต์ในอารมณ์ ${mood} ที่คุณชอบไปก่อนหน้านี้`;
+    return 'ลองเพิ่มแฟนแคมจากเวทีที่คุณชอบ หรือวิดีโอที่เพิ่งดูไปอีกสักอัน';
+  }
   if (artistsText && tagsText) return `${artistsText}의 다른 무대를 담아 보세요. 내 트리에 많은 ${tagsText} 태그나 최근 담은 ${mood || '좋아하는'} 분위기의 순간도 잘 어울려요.`;
   if (artistsText) return `${artistsText}의 다른 무대나 최근에 본 영상을 담아 보세요.`;
   if (tagsText) return `내 트리에 많은 ${tagsText} 태그와 이어지는 무대를 담아 보세요.`;
@@ -91,7 +112,7 @@ export function recommendationText(evidence = {}, locale = 'ko') {
 }
 
 export function recommendationTextForContext(ctx, locale = null) {
-  const ctxLang = ctx?.locale === 'en' || ctx?.locale === 'ja' ? ctx.locale : getLang();
+  const ctxLang = ['en', 'ja', 'es', 'pt', 'th'].includes(ctx?.locale) ? ctx.locale : getLang();
   const lang = locale || ctxLang;
-  return recommendationText(recommendationEvidence(ctx), lang === 'ja' ? 'ja' : lang === 'en' ? 'en' : 'ko');
+  return recommendationText(recommendationEvidence(ctx), lang === 'ja' ? 'ja' : lang === 'en' ? 'en' : lang === 'es' ? 'es' : lang === 'pt' ? 'pt' : lang === 'th' ? 'th' : 'ko');
 }

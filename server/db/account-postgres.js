@@ -35,6 +35,13 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   // #3021: 발견 게시물과 그 반응 — 계정 키(subject_id)가 있으므로 탈퇴 때 함께 지운다(반응을 먼저 지운다).
   { table: 'lovetree_v5_discovery_reactions', where: 'subject_id = $2' },
   { table: 'lovetree_v5_discoveries', where: 'subject_id = $2' },
+  // #3021 5번(세계 첫눈): 반응한 사람 나라 공개 동의 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
+  { table: 'lovetree_v5_country_consents', where: 'subject_id = $2' },
+  // #3021 6번(취향 월드컵 작품): 참여 기록을 먼저 지우고, 만든 월드컵을 지운다(자식→부모).
+  { table: 'lovetree_v5_cup_plays', where: 'subject_id = $2' },
+  { table: 'lovetree_v5_cups', where: 'subject_id = $2' },
+  // #3021 7번(닮은 러비 매칭): 매칭 참여 동의와 고른 트리 목록 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
+  { table: 'lovetree_v5_match_prefs', where: 'subject_id = $2' },
   // #1426: remove both followers and followees before their public handles and shares.
   { table: 'lovetree_community_follows', where: 'follower_subject_id = $2 OR followee_subject_id = $2' },
   {
