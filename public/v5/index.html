@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="/v5/style.css"><link rel="stylesheet" href="/v5/tree.css"><link rel="stylesheet" href="/v5/reel.css"><link rel="stylesheet" href="/v5/compose/range.css"><link rel="stylesheet" href="/v5/compose/compose.css">
 <link rel="stylesheet" href="/v5/limone76.css">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+<script src="/v5/brand.js"></script>
 </head>
 <body class="site" data-mode="idle">
 
@@ -15,9 +16,10 @@
 
 <!-- 로그인 홈 -->
 <div id="myhome" hidden>
-  <header id="homeTop"><a class="logo" href="/v5/door" data-do="door"><img src="/v5/limone/assets/mark.svg" alt="">LoveTree</a>
-    <nav id="menu" aria-label="메뉴"><button data-do="top" class="now">홈</button><button data-do="browse">둘러보기</button><button data-do="games">놀이</button><button data-do="add" class="add">+ 담기</button><button data-do="space">나의 공간</button><button data-do="me">내 러비</button></nav>
-    <span class="grow"></span><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button class="round" data-do="light"></button><button class="line small" id="homeLogin" data-do="login">로그인</button></header>
+  <!-- 머리줄: 어느 화면에서나 같은 자리. 로고 그림은 brand.js 가 일곱 친구 중 하나로 바꾼다 -->
+  <header id="homeTop"><div class="logo"><button id="brandToggle" type="button" aria-controls="brandChoices" aria-expanded="false"><img src="/v5/limone/assets/mark.svg" alt=""></button><a href="/v5/" data-do="top">LoveTree</a></div>
+    <nav id="menu" aria-label="메뉴"><button data-do="top"><i></i><span data-t="home">홈</span></button><button data-do="browse"><i></i><span data-t="menuBrowse">순간</span></button><button data-do="trees"><i></i><span data-t="trees">트리</span></button><button data-do="games"><i></i><span data-t="plays">놀이</span></button><button data-do="lovees"><i></i><span data-t="menuLovees">러비</span></button><button data-do="add" class="add"><i></i><span data-t="save">담기</span></button><button data-do="space"><i></i><span data-t="menuSpace">나의 공간</span></button></nav>
+    <a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button class="round" data-do="light" data-tl="light"></button><button class="line small" id="homeLogin" data-do="login" data-t="logIn">로그인</button><button class="round" id="meGo" data-do="me" data-tl="menuMe" data-tt="menuMe"></button></header>
   <main id="flow">
     <section id="empty" hidden><img src="/v5/lemon/wave.png" alt=""><form class="paste"><input type="text" inputmode="url" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크 붙여넣기" autocomplete="off" autocapitalize="off" spellcheck="false"></form></section>
     <section id="resume" hidden>

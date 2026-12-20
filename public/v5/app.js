@@ -12,7 +12,20 @@ Object.assign(iconPaths,{
  sun:'<path d="M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
  moon:'<path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/>'
 });
+// 머리줄 메뉴의 그림(2판과 같은 열쇠: 집 · 눈 · 나무 · 놀이 · 사람 · 더하기 · 잎)
+Object.assign(iconPaths,{
+ tree:'<path d="M12 21v-7M12 14c-3.3 0-6-2.3-6-5.3C6 5.6 8.7 3 12 3s6 2.6 6 5.7c0 3-2.7 5.3-6 5.3ZM8.5 21h7"/>',
+ home:'<path d="M4 11.5 12 4.5l8 7V20h-5.5v-5h-5v5H4Z"/>',
+ eyes:'<path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 1 0 0-17M15.5 8.5l-2 5-5 2 2-5Z"/>',
+ game:'<path d="M7.5 7.5h9a5 5 0 0 1 4.8 6.2l-.6 2.5a2.3 2.3 0 0 1-4 .9L15 15H9l-1.7 2.1a2.3 2.3 0 0 1-4-.9l-.6-2.5A5 5 0 0 1 7.5 7.5ZM8 9.8v3M6.5 11.3h3M15.5 10.5v.1M17.5 12.5v.1"/>',
+ leaf:'<path d="M12 21v-9M12 14C6 14 4 10 4 5c5 0 8 3 8 9ZM12 11c0-5 3-7 8-7 0 5-3 8-8 8"/>',
+ more:'<path d="M12 5v14M5 12h14"/>',
+ people:'<path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7M2.5 20c.5-3.8 3.1-6 6.5-6s6 2.2 6.5 6M16 4.3a3.3 3.3 0 0 1 0 6.4M18 14.3c2 .8 3.2 2.8 3.5 5.7"/>'
+});
 const LEMONS=['wave','heart','sleep','laugh','glasses','phones'];
+// 머리줄 계정 단추(#meGo)의 작은 얼굴: 레몬 이름 → limone/assets 의 친구 파일 이름
+const FACE_FILE={wave:'remi',heart:'rosie',sleep:'luna',laugh:'pangi',glasses:'lime',phones:'moni',rewind:'tori'};
+const faceSmall=id=>'/v5/limone/assets/'+(FACE_FILE[id]||'remi')+'_'+(devicePixelRatio>1.2?96:64)+'.png';
 const LT=(()=>{
  const el=(tag,cls,text)=>makeNode(tag,cls,text);
  const button=(cls,text,act,label)=>{const b=el('button',cls,text);b.type='button';b.onclick=act;if(label)b.ariaLabel=label;return b};
@@ -85,6 +98,12 @@ const LT=(()=>{
  const open=()=>['/door','/room','/tree','/new','/result','/moments'].includes(route());      // 가입하지 않고 보는 곳
  function go(path,opt){history.pushState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  function swap(path,opt){history.replaceState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
+ // 머리줄 계정 단추의 얼굴을 내 레몬으로 바꾼다(로그인했을 때만 보인다)
+ function meFace(){
+   const b=$('meGo');if(!b)return;const k=Store.nick?Store.me.characterId:'';if(b.dataset.k===k)return;b.dataset.k=k;
+   if(!k){b.replaceChildren();return}
+   const img=el('img');img.src=faceSmall(k);img.alt='';b.replaceChildren(img)
+ }
  function show(opt={}){
    const playView=route()==='/result'&&!!new URLSearchParams(location.search).get('play');   // #2896: 다른 기기의 서버 기록으로 연 결과 화면
    if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&here()!=='/'||route()==='/mix'&&!Store.trees.length)
@@ -98,6 +117,7 @@ const LT=(()=>{
    if(now!=='reel')Reel.drop();
    if(now!=='tree')TreePage.drop();
    News.look();
+   meFace();
    if(door){Door.draw();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
    Door.drop();
    if(now==='home')Home.draw();else if(now==='space')Space.draw(opt.land);else if(now==='reel')Reel.draw(opt.range);else TreePage.open(here(),opt)
@@ -179,6 +199,7 @@ const LT=(()=>{
  };
  function me(){
    quiet();$('meName').textContent=Store.nick;$('mePic').src=lemon(Store.me.characterId);
+   meFace();
    $('meLemons').replaceChildren(...LEMONS.map(k=>{
      const b=button('','',async()=>{try{await Store.lemon(k);me();show()}catch{toast('다시 시도해 주세요')}},k),img=el('img');
      img.src=lemon(k);img.alt='';b.append(img);b.setAttribute('aria-pressed',k===Store.me.characterId);return b
@@ -192,9 +213,15 @@ const LT=(()=>{
    input.oninput=()=>{if(parseVideo(input.value))add()};
    f.onsubmit=e=>{e.preventDefault();add()}
  });
+ // 아직 v5 에 옮기지 않은 화면(트리 목록 · 러비 목록)으로 가는 메뉴는 '준비 중'으로 알린다. 열쇠 comingSoon 은 이 묶음에서 새로 정한 것.
+ const soon=()=>toast(typeof T==='function'?T('comingSoon'):'준비 중이에요');
  const acts={light:()=>light(),login,me,add:()=>Composer.open(),top:()=>here()==='/'?Home.top():go('/'),
    door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>here()==='/door'?Door.go('friends'):go('/door',{part:'friends'}),
-   browse:()=>{if(route()!=='/moments')go('/moments')},space:()=>{if(route()!=='/space')go('/space')}};
+   browse:()=>{if(route()!=='/moments')go('/moments')},space:()=>{if(route()!=='/space')go('/space')},
+   trees:soon,lovees:soon};
+ // 2판 머리줄: 메뉴 단추의 첫 칸(i)에 그림을 넣는다(집 · 눈 · 나무 · 놀이 · 사람 · 더하기 · 잎)
+ const MENU_ICON={top:'home',browse:'eyes',trees:'tree',games:'game',lovees:'people',add:'more',space:'leaf'};
+ document.querySelectorAll('#menu button').forEach(b=>{const i=b.querySelector('i');if(i&&MENU_ICON[b.dataset.do])i.innerHTML=icon(MENU_ICON[b.dataset.do])});
  document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();acts[b.dataset.do]()}));
  document.addEventListener('keydown',e=>{
    if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
@@ -217,7 +244,7 @@ const LT=(()=>{
      if(!id)toast('링크를 열 수 없어요');
      history.replaceState(null,'',at(id?'/tree?g='+id:'/'))
    }
-   show()
+   show();document.documentElement.classList.add('up')
  }
  // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
  const to41=()=>{

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" stroke-linecap="round" stroke-linejoin="round">
+  <rect width="640" height="360" fill="#F4F4F6"/>
+  <rect id="slot1" x="47" y="44" width="170" height="128" rx="14" fill="#E4E4E9" stroke="#C9C9D1" stroke-width="6"/>
+  <rect id="slot2" x="235" y="44" width="170" height="128" rx="14" fill="#E4E4E9" stroke="#C9C9D1" stroke-width="6"/>
+  <rect id="slot3" x="423" y="44" width="170" height="128" rx="14" fill="#E4E4E9" stroke="#C9C9D1" stroke-width="6"/>
+  <rect id="slot4" x="47" y="190" width="170" height="128" rx="14" fill="#E4E4E9" stroke="#C9C9D1" stroke-width="6"/>
+  <rect id="slot5" x="235" y="190" width="170" height="128" rx="14" fill="#E4E4E9" stroke="#C9C9D1" stroke-width="6"/>
+  <rect id="slot6" x="423" y="190" width="170" height="128" rx="14" fill="#E4E4E9" stroke="#E2AB00" stroke-width="10"/>
+</svg>

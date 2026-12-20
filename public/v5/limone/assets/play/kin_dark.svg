@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" stroke-linecap="round" stroke-linejoin="round">
+  <rect width="640" height="360" fill="#15151A"/>
+  <defs><clipPath id="kinLeft"><circle cx="244" cy="180" r="123"/></clipPath><clipPath id="kinRight"><circle cx="396" cy="180" r="123"/></clipPath></defs>
+  <g clip-path="url(#kinLeft)"><rect id="slot1" x="121" y="57" width="246" height="246" rx="14" fill="#2A2A31"/></g>
+  <g clip-path="url(#kinRight)"><rect id="slot2" x="273" y="57" width="246" height="246" rx="14" fill="#2A2A31"/></g>
+  <circle cx="244" cy="180" r="123" fill="none" stroke="#8B8B95" stroke-width="9"/>
+  <circle cx="396" cy="180" r="123" fill="none" stroke="#8B8B95" stroke-width="9"/>
+  <g clip-path="url(#kinLeft)"><circle cx="396" cy="180" r="123" fill="#FFD93D"/></g>
+</svg>
