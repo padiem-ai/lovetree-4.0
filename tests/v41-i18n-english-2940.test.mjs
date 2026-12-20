@@ -721,3 +721,88 @@ test('#790 일본어 첫 화면: 단추·읽기 이름·예시 카드 제목이 
   }
   assert.deepEqual(failures, [], '일본어 첫 화면에 남은 한글:\n' + failures.join('\n'));
 });
+
+// #3022: 4.1에서 러브트리 5로 가는 링크는 지금 화면 언어를 주소(?lang=)로 이어 간다. 주소로만 고른 말도 저장값 없이 이어진다.
+test('#3022 4.1→v5 링크: 지금 화면 언어를 ?lang로 붙이고 주소로만 고른 말도 이어 간다', { skip, timeout: 180000 }, async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [lang, locale, expect] of [['ja', 'en-US', '/v5/?lang=ja'], ['ko', 'en-US', '/v5/?lang=ko'], ['en', 'ko-KR', '/v5/?lang=en']]) {
+      const tree = { ...fixtureTree(), title: 'Lang tree', subject: 'Notes' };
+      const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen: 'home', lang, locale, width: 1280, height: 900, tree, returning: true });
+      try {
+        await page.waitForFunction(() => !!document.getElementById('account-v5'), null, { timeout: 15000 });
+        const got = await page.evaluate(() => ({
+          href: document.getElementById('account-v5').getAttribute('href'),
+          all: [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href') || '').filter(h => /^\/v5(\/|$|\?)/.test(h)),
+          stored: (() => { try { return localStorage.getItem('lt41.lang'); } catch { return null; } })()
+        }));
+        assert.equal(got.href, expect, lang + '/' + locale + ' 계정 메뉴 v5 링크에 화면 언어');
+        assert.ok(got.all.length > 0 && got.all.every(h => h === expect), lang + ' 모든 v5 링크에 같은 ?lang: ' + JSON.stringify(got.all));
+        assert.equal(got.stored, null, lang + ' 주소로만 고른 말은 기기에 저장하지 않는다');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+// #3022: 390 일본어 서재 프레임 가로 넘침 0, 지도 12px 미만 글자 0.
+test('#3022 ja 390 서재 가로 넘침 0·지도 12px 미만 글자 0', { skip, timeout: 180000 }, async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const tree = { ...fixtureTree(), title: 'TWICEの瞬間', subject: 'TWICE' };
+    const shelfRun = await openShellState(browser, base, { kind: 'member', screen: 'shelf', lang: 'ja', locale: 'ja-JP', width: 390, height: 844, touch: true, tree, returning: true });
+    try {
+      const { page } = shelfRun;
+      const shelf = await page.locator('#view').evaluate((view) => {
+        const d = view.contentDocument, w = view.contentWindow;
+        const controls = d.querySelector('.shelf-controls'), count = controls.querySelector('.count');
+        const cs = w.getComputedStyle(count);
+        return {
+          docOverflow: d.documentElement.scrollWidth - d.documentElement.clientWidth,
+          controlsOverflow: controls.scrollWidth - controls.clientWidth,
+          countOverflow: count.scrollWidth - count.clientWidth,
+          count: count.textContent.trim(),
+          countHeight: Math.round(count.getBoundingClientRect().height),
+          countWhiteSpace: cs.whiteSpace,
+          display: w.getComputedStyle(controls).display
+        };
+      });
+      assert.equal(shelf.docOverflow, 0, '390 일본어 서재 프레임 가로 넘침 ' + JSON.stringify(shelf));
+      assert.ok(shelf.controlsOverflow <= 0, '서재 도구 줄 안쪽 넘침 없음 ' + JSON.stringify(shelf));
+      assert.ok(shelf.countOverflow <= 0, '일본어 트리 수 칸 안쪽 넘침 없음(줄바꿈) ' + JSON.stringify(shelf));
+      assert.equal(shelf.countWhiteSpace, 'normal', '넘치는 트리 수는 칸 안에서 줄을 바꾼다');
+      assert.match(shelf.count, /ツリー/, '일본어 트리 수 문구');
+    } finally { await shelfRun.ctx.close(); }
+
+    const mapRun = await openShellState(browser, base, { kind: 'member', screen: 'map', lang: 'ja', locale: 'ja-JP', width: 390, height: 844, touch: true, tree: { ...tree, moments: tree.moments.map((m, i) => ({ ...m, keywords: i === 0 ? ['가수:TWICE'] : [] })) }, returning: true });
+    try {
+      const { page } = mapRun;
+      let frame = null;
+      for (let i = 0; i < 100 && !frame; i++) { frame = page.frames().find(f => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(150); }
+      assert.ok(frame, '지도 프레임이 있다');
+      await frame.waitForFunction(() => document.querySelectorAll('.detail-block span').length > 0, null, { timeout: 15000 }).catch(() => {});
+      const small = await frame.evaluate(() => {
+        const visible = (el) => {
+          const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+          if (r.width <= 0 || r.height <= 0 || cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') return false;
+          for (let p = el.parentElement; p; p = p.parentElement) { const s = getComputedStyle(p); if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return false; }
+          return true;
+        };
+        return [...document.querySelectorAll('body *')].filter(el => visible(el) && [...el.childNodes].some(n => n.nodeType === 3 && (n.textContent || '').trim()))
+          .map(el => ({ tag: el.tagName, cls: String(el.className).slice(0, 40), text: [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ').slice(0, 40), fs: parseFloat(getComputedStyle(el).fontSize) }))
+          .filter(item => item.fs < 12);
+      });
+      assert.deepEqual(small, [], '390 지도 12px 미만 글자');
+    } finally { await mapRun.ctx.close(); }
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+

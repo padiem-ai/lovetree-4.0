@@ -155,7 +155,7 @@ test('#2960 겹침 0: 1440·1377·1280·768·390 첫 화면에서 도우미 판�
         });
         if (width >= 1280) assert.equal(before.visible, true, width + ' 첫 화면 맨 아래 바닥 줄');
         assert.equal(before.homeV5, false, width + ' 떠 있던 러브트리 5 미리 보기 단추 없음');
-        assert.equal(before.accountV5, '/v5/', width + ' 계정 메뉴에 같은 /v5/ 링크');
+        assert.equal(before.accountV5, '/v5/?lang=ko', width + ' 계정 메뉴에 지금 화면 언어를 붙인 /v5/ 링크');
         assert.ok(before.accountV5Label.length > 0, width + ' 계정 메뉴 링크 이름');
 
         await page.locator('#assist-toggle').click();
@@ -318,6 +318,44 @@ test('#2961 새 트리 요청: 첫 화면에서 확인 카드(이름·공개 여
       await page.locator('#assist-panel .lt-assist-log').getByText(ko['assist.tree.created'].replace('{name}', '겨울 트리')).waitFor({ timeout: 10000 });
       assert.ok(record.puts.length >= 1, '가짜 서버가 저장을 받았다');
     } finally { await run.context.close(); }
+  });
+});
+
+test('#3022 새 트리 요청(ja·es·pt·th): 모델 답에 tool_call이 없어도 질문 낱말로 확인 카드를 띄운다', { skip: SKIP, timeout: 180000 }, async (t) => {
+  await withBrowser(t, async (browser, base) => {
+    const cases = [
+      ['ja', '新しいツリーを作って', '新しいツリーを作成します。確認カードから名前と公開範囲を設定してください。'],
+      ['es', 'Crea un árbol nuevo', 'Voy a crear un árbol nuevo.'],
+      ['pt', 'Criar uma árvore nova', 'Vou criar uma árvore nova.'],
+      ['th', 'สร้างต้นไม้ใหม่', 'จะสร้างต้นไม้ใหม่ให้ค่ะ']
+    ];
+    for (const [lang, question, answer] of cases) {
+      const run = await openAssist(browser, base, { width: 1440, height: 900, theme: 'night', answers: {} });
+      try {
+        const { page } = run;
+        await toHome(page);
+        await page.route('**/api/community/me/public-trees', r => r.fulfill({ json: { ok: true, trees: [] } }));
+        await page.route('**/api/ai-assist/status', r => r.fulfill({ json: { ok: true, enabled: true, findEnabled: false, reviewEnabled: false, screenContextEnabled: true, toolExecutionEnabled: true } }));
+        let asked = null;
+        await page.route('**/api/ai-assist/ask', r => {
+          asked = r.request().postDataJSON();
+          const sse = 'event: progress\ndata: {"stage":"accepted"}\n\n' +
+            'event: delta\ndata: ' + JSON.stringify({ delta: answer }) + '\n\n' +
+            'event: complete\ndata: ' + JSON.stringify({ status: 'ok', profile_version: 'lovetree.assist.v1', tools_supported: true, tool_call: null }) + '\n\n';
+          return r.fulfill({ contentType: 'text/event-stream', headers: { 'x-lt-assist-tools': '1' }, body: sse });
+        });
+        await page.locator('#assist-toggle').click();
+        await page.locator('#assist-panel:not([hidden])').waitFor({ timeout: 10000 });
+        const input = page.locator('#assist-panel textarea');
+        await input.fill(question);
+        await input.press('Enter');
+        const card = page.locator('#assist-panel .lt-assist-tool[data-tool="create_tree"]');
+        await card.waitFor({ timeout: 10000 });
+        assert.ok(asked?.tool_names?.includes('create_tree'), lang + ' 도구가 선언된다');
+        assert.match(await card.innerText(), /트리 이름|名前|nombre|nome|ชื่อ/, lang + ' 확인 카드에 이름 칸');
+        assert.equal(await page.locator('#assist-panel .lt-assist-tool[data-tool="create_tree"] input[type=text]').count(), 1, lang + ' 이름 입력 칸 하나');
+      } finally { await run.context.close(); }
+    }
   });
 });
 
