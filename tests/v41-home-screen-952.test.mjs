@@ -1472,7 +1472,7 @@ test('#1442 title wait 400ms and slow 5s, owned empty has no example cards', {sk
      assert.equal(ink.eyebrow,'처음 시작해요');assert.equal(ink.description,'첫 순간을 남겨 보세요.');
      assert.ok(ink.color);assert.ok(ink.animation.every(state=>state==='finished'||state==='idle'));
      console.log('#1442 TREE0_TEXT',width,theme,JSON.stringify(ink));
-     const zero=await center(frame);assert.equal(zero.allCards,0);assert.equal(zero.exampleCards,0);assert.equal(zero.buttons.length,2);assert.deepEqual(zero.buttons,['첫 순간 추가','예시 둘러보기']);await snap('tree0');
+     const zero=await center(frame);assert.equal(zero.allCards,0);assert.equal(zero.exampleCards,0);assert.equal(zero.buttons.length,2);assert.deepEqual(zero.buttons,['첫 순간 추가','러브트리 추천 둘러보기']);await snap('tree0');
     await page.goto(base+'/1442-guest.html',{waitUntil:'domcontentloaded'});
     frame=await (await page.$('iframe')).contentFrame();
     await frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.center h1')?.textContent==='좋아하는 순간부터.',null,{timeout:15000});
