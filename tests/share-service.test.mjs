@@ -49,11 +49,11 @@ function densePublicTree() {
  return {...tree,coverMomentId:ids[0],moments};
 }
 
-async function setup(documentState=state,admin=null,{visibilityRepo=null,discoverRepo=null,communityRepo=null,rateLimiter=null,now=()=>Date.now(),handleRepo=null}={}){
+async function setup(documentState=state,admin=null,{visibilityRepo=null,discoverRepo=null,communityRepo=null,rateLimiter=null,now=()=>Date.now(),handleRepo=null,followRepo=null}={}){
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  await workspace.write(principal('alice'),{state:documentState,expectedRevision:0,clientKey:'seed',});
  const shareRepo=createMemoryShareRepo();let n=0;
- const service=createShareService({shareRepo,workspaceRepo,visibilityRepo,discoverRepo,communityRepo,productId:PRODUCT,admin,makeId:()=>String(++n).padStart(24,'s'),rateLimiter,now,handleRepo});
+ const service=createShareService({shareRepo,workspaceRepo,visibilityRepo,discoverRepo,communityRepo,productId:PRODUCT,admin,makeId:()=>String(++n).padStart(24,'s'),rateLimiter,now,handleRepo,followRepo});
  const authenticate=async request=>principal(request.headers?.account||'alice');
  return {workspace,workspaceRepo,shareRepo,visibilityRepo,discoverRepo,communityRepo,service,handle:createShareHandler({authenticate,service,productId:PRODUCT})};
 }
@@ -153,6 +153,28 @@ test('공개 공유 상세는 owner.handle만 담고 이메일·내부 id를 내
  assert.deepEqual(visit.body.visit.owner,{handle:'gardener-4821'});
  const body=JSON.stringify({read:read.body,visit:visit.body});
  for(const secret of ['alice','@','example.test'])assert.equal(body.includes(secret),false,secret);
+});
+
+test('#3001 공개 공유 읽기·방문의 주인 정보에 팔로워 수가 함께 나오고 내부 식별자는 나가지 않는다',async()=>{
+ const handleRepo={get:async({subjectId})=>subjectId==='alice'?{handle:'gardener-4821'}:null};
+ const calls=[];
+ const followRepo={followers:async input=>{calls.push(input);return [
+  {subjectId:'fan-internal-1',handle:'fan_one',createdAt:CLOCK},
+  {subjectId:'fan-internal-2',handle:'fan_two',createdAt:CLOCK}
+ ];}};
+ const {handle}=await setup(state,null,{handleRepo,followRepo});
+ const input={treeId:first.id,entryMomentId:first.moments[0].id,view:'book'};
+ const preview=await request(handle,'POST','/api/shares/preview',input,'alice');
+ const made=await request(handle,'POST','/api/shares',{...input,previewToken:preview.body.preview.previewToken},'alice');
+ const read=await request(handle,'GET','/api/public/shares/'+made.body.share.id);
+ assert.equal(read.status,200);
+ assert.deepEqual(read.body.share.owner,{handle:'gardener-4821',followerCount:2});
+ const visit=await request(handle,'GET','/api/public/visits/'+made.body.share.id);
+ assert.equal(visit.status,200);
+ assert.deepEqual(visit.body.visit.owner,{handle:'gardener-4821',followerCount:2});
+ const body=JSON.stringify({read:read.body,visit:visit.body});
+ for(const secret of ['fan-internal-1','fan-internal-2','subjectId','fan_one','fan_two'])assert.equal(body.includes(secret),false,secret+' 노출 금지');
+ assert.ok(calls.length>=2&&calls.every(call=>call.followeeSubjectId==='alice'));
 });
 
 test('공유 미리보기·만들기 횟수 제한은 행을 늘리지 않고 창이 지나면 다시 허용한다',async()=>{

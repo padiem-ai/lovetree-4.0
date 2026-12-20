@@ -873,3 +873,150 @@ test('#3000 트리 전용 값: 기기에만 있던 값을 처음 로그인 때 �
   assert.equal(updated.moments.ccccccccccc.memo, '바뀐 메모');
   assert.equal(updated.moments.ccccccccccc.start, 10);
 });
+
+// #3000 묶음 D: 러브트리 5 사람 모으기(lovetree_v5_collects)·빠졌다(lovetree_v5_falls)·러비 목록.
+// 주인만 쓰고(비로그인 401 · 남의 출처 403), 공개 목록은 공개 아이디만 내보내며 차단(양쪽)·제재·비공개를 뺀다.
+test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러비 목록·수집가는 공개 아이디만 · 차단·제재·비공개를 뺀다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public', handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
+  t.after(() => server.close());
+  const stamp = '2026-12-20T00:00:00.000Z';
+  const treeDoc = (id, title) => ({
+    version: 1, prefs: {}, trees: [{
+      id, subject: '나', title, createdAt: stamp, updatedAt: stamp, coverMomentId: id + '-m1', openView: undefined, coverDesign: '', inbox: false,
+      moments: [
+        { id: id + '-m1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '에스파 카리나 무대', note: '한마디', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null },
+        { id: id + '-m2', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '리센느 원이 직캠', note: '두번째', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: id + '-m1' }
+      ]
+    }]
+  });
+  for (const [subjectId, id] of [['subject-a', 'treeA'], ['subject-b', 'treeB'], ['subject-c', 'treeC']]) {
+    const saved = await server.repo.commit({ productId: 'lovetree', subjectId, doc: treeDoc(id, '공개 트리 ' + id), expectedRevision: 0, clientKey: 'seed-' + id, requestHash: 'h-' + id });
+    assert.equal(saved.status, 'saved');
+  }
+  const SHARE_A = 'share' + 'A'.repeat(20), SHARE_B = 'share' + 'B'.repeat(20), SHARE_C = 'share' + 'C'.repeat(20);
+  await server.publish({ subjectId: 'subject-a', treeId: 'treeA', shareId: SHARE_A });
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeB', shareId: SHARE_B });
+  await server.publish({ subjectId: 'subject-c', treeId: 'treeC', shareId: SHARE_C });
+  // 팔로우: tester_b 가 tester_a 를, tester_c 가 tester_a 를 따른다(총계 2).
+  server.followRepo.seed({ productId: 'lovetree', followerSubjectId: 'subject-b', followeeSubjectId: 'subject-a' });
+  server.followRepo.seed({ productId: 'lovetree', followerSubjectId: 'subject-c', followeeSubjectId: 'subject-a' });
+
+  const a = await boot(server.origin);
+  await a.login();
+  assert.equal((await a.call('current'))?.name, 'tester_a', '로그인한 나')
+  const send = async (who, path, method, body, headers = {}) => {
+    const init = { method, headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers } };
+    if (body !== undefined) init.body = JSON.stringify(body);
+    const res = await who.context.fetch(path, init);
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+  const guest = await boot(server.origin);
+
+  // 1) 러비 목록: 공개 트리가 있는 회원만(공개 아이디 있는 계정만), 팔로워 총계·트리 수를 센 그대로.
+  const list = await send(guest, '/api/v5/lovees', 'GET');
+  assert.equal(list.status, 200);
+  const byHandle = new Map(list.json.lovees.map((x) => [x.handle, x]));
+  assert.deepEqual([...byHandle.keys()].sort(), ['tester_a', 'tester_b', 'tester_c'], '공개 트리가 있는 회원만 나온다');
+  assert.deepEqual(byHandle.get('tester_a'), { handle: 'tester_a', followers: 2, trees: 1 }, '팔로워 총계 2 · 트리 1');
+  assert.equal(byHandle.get('tester_b').followers, 0);
+  assert.deepEqual(await a.call('lovees'), list.json.lovees.map((x) => ({ who: x.handle, followers: x.followers, trees: x.trees })), 'server-api 도 같은 모양으로 받는다');
+  // 공개 트리를 내리면(비공개) 러비 목록에서 빠진다.
+  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-c', treeId: 'treeC', visibility: 'private' });
+  const afterPrivate = await send(guest, '/api/v5/lovees', 'GET');
+  assert.deepEqual(afterPrivate.json.lovees.map((x) => x.handle).sort(), ['tester_a', 'tester_b'], '비공개로 내린 트리의 주인은 빠진다');
+  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-c', treeId: 'treeC', visibility: 'public' });
+
+  // 2) 모으기: 비로그인 401 · 남의 출처 403 · 주인은 되고, 사람 이름표는 정해진 것만.
+  assert.equal((await send(guest, '/api/v5/collects', 'PUT', { person: 'karina', on: true })).status, 401, '비로그인 쓰기 401');
+  assert.equal((await send(a, '/api/v5/collects', 'PUT', { person: 'karina', on: true }, { origin: 'https://evil.example' })).status, 403, '허용되지 않은 출처 403');
+  assert.equal((await send(a, '/api/v5/collects', 'PUT', { person: 'karina', on: true }, { origin: server.origin })).status, 200);
+  assert.equal((await send(a, '/api/v5/collects', 'PUT', { person: 'nobody', on: true }, { origin: server.origin })).status, 404, '없는 사람 404');
+  assert.equal((await send(a, '/api/v5/collects', 'PUT', { person: 'BAD NAME', on: true }, { origin: server.origin })).status, 400, '잘못된 이름 400');
+  assert.deepEqual(await a.call('collects'), ['karina'], '내가 모으는 사람 목록');
+  assert.deepEqual(await guest.call('collects'), [], '비로그인은 빈 목록');
+  assert.deepEqual((await send(a, '/api/v5/collects', 'PUT', { person: 'karina', on: false }, { origin: server.origin })).json.people, [], '모으기 끄기');
+  assert.deepEqual((await send(a, '/api/v5/collects', 'PUT', { person: 'karina', on: true }, { origin: server.origin })).json.people, ['karina']);
+  // 다른 두 사람도 카리나를 모은다(수집가 목록 시험).
+  await server.peopleService.setCollect({ subjectId: 'subject-b', body: { person: 'karina', on: true } });
+  await server.peopleService.setCollect({ subjectId: 'subject-c', body: { person: 'karina', on: true } });
+
+  // 3) 사람 화면: 수집가는 공개 아이디만 · 내가 모으는지 · 오늘 빠졌다 수.
+  const karina = (await send(guest, '/api/v5/people?person=karina', 'GET')).json;
+  assert.deepEqual(karina.collectors.map((c) => c.handle).sort(), ['tester_a', 'tester_b', 'tester_c'], '수집가 3명(공개 아이디만)');
+  assert.equal(karina.on, false, '비로그인은 모으는 중이 아니다');
+  assert.equal(karina.fallsToday, 0);
+  assert.deepEqual(Object.keys(karina.collectors[0]), ['handle'], '응답에는 공개 아이디만 싣는다');
+  assert.equal((await send(guest, '/api/v5/people?person=nobody', 'GET')).status, 404);
+  assert.equal((await send(guest, '/api/v5/people?person=' + encodeURIComponent('카리나'), 'GET')).status, 400);
+  assert.equal((await a.call('person', { person: 'karina' })).on, true, '로그인한 나는 모으는 중');
+
+  // 차단(양쪽): tester_a 가 tester_b 를 막으면 tester_a 화면의 수집가에서 tester_b 가 빠지고, tester_b 화면에서도 tester_a 가 빠진다.
+  await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-b' });
+  assert.deepEqual((await a.call('person', { person: 'karina' })).collectors.map((c) => c.who).sort(), ['tester_a', 'tester_c'], '막은 사람은 수집가 목록에서 빠진다');
+  const b = await boot(server.origin);
+  await b.login('subject-b');
+  assert.equal((await b.call('current'))?.name, 'tester_b');
+  assert.deepEqual((await b.call('person', { person: 'karina' })).collectors.map((c) => c.who).sort(), ['tester_b', 'tester_c'], '막힌 쪽에서도 상대가 빠진다(양쪽)');
+  await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-b' });
+
+  // 제재: 정지된 회원은 수집가 목록과 러비 목록에서 빠진다.
+  await server.communityRepo.applySanction({ productId: 'lovetree', subjectId: 'subject-b', kind: 'suspend', reason: '시험', endsAt: new Date(Date.now() + 86400000).toISOString(), actorSubjectId: 'admin', at: stamp });
+  assert.deepEqual((await a.call('person', { person: 'karina' })).collectors.map((c) => c.who).sort(), ['tester_a', 'tester_c'], '제재 중인 회원의 수집가 줄은 빠진다');
+  assert.deepEqual((await send(guest, '/api/v5/lovees', 'GET')).json.lovees.map((x) => x.handle).sort(), ['tester_a', 'tester_c'], '제재 중인 회원은 러비 목록에서도 빠진다');
+
+  // 4) 빠졌다: 비로그인 401 · 하루 한 번 · 사람별 합계만 공개.
+  assert.equal((await send(guest, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin })).status, 401, '비로그인 빠졌다 401');
+  const first = await send(a, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin });
+  assert.deepEqual([first.status, first.json.n, first.json.created], [200, 1, true]);
+  const again = await send(a, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin });
+  assert.deepEqual([again.json.n, again.json.created], [1, false], '같은 날 두 번째는 세지 않는다');
+  const twice = (await send(b, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin })).json;
+  assert.deepEqual([twice.n, twice.created], [2, true], '다른 사람이 누르면 하나 더');
+  const today = await send(guest, '/api/v5/falls', 'GET');
+  assert.deepEqual(today.json.rows, [{ personId: 'karina', n: 2 }], '오늘 합계만 공개');
+  assert.deepEqual(await guest.call('crushes'), [{ person: 'karina', n: 2 }]);
+  assert.equal((await send(a, '/api/v5/falls', 'POST', { person: 'nobody' }, { origin: server.origin })).status, 404);
+  // 서버에 남는 것은 공개 아이디뿐 — 표에는 계정 번호만 있고 응답 어디에도 이메일·내부 이름이 없다.
+  const raw = JSON.stringify([list.json, karina, today.json]);
+  assert.ok(!raw.includes('subject-'), '응답에 내부 계정 번호가 없다');
+});
+
+// #3000 묶음 D: 서버 시작 경로(server/index.js)가 5 서비스를 모두 정의한 뒤에 듣는다.
+// 번들만 설치한 배포 판에서 v5PeopleService 가 정의 전에 쓰여 ReferenceError 로 죽던 자리를 잡는다(가짜 pg 로 DB 없이 띄운다).
+test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을 주고 5 사람 경로가 이어져 있다', { timeout: 90000 }, async (t) => {
+  const { spawn } = await import('node:child_process');
+  const net = await import('node:net');
+  const port = await new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => { const free = probe.address().port; probe.close(() => resolve(free)); });
+  });
+  const child = spawn(process.execPath, [
+    '--import', './tests/helpers/pg-stub.mjs',
+    './server/index.js'
+  ], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), LOVETREE_PRODUCT_ID: 'lovetree', LOVETREE_DATABASE_URL: 'postgres://stub:stub@127.0.0.1:1/stub' },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let out = '';
+  child.stdout.on('data', (chunk) => { out += chunk; });
+  child.stderr.on('data', (chunk) => { out += chunk; });
+  t.after(() => { if (child.exitCode === null) { try { child.kill('SIGTERM'); } catch {} } });
+  let res = null;
+  for (let i = 0; i < 100 && child.exitCode === null; i += 1) {
+    try { res = await fetch(`http://127.0.0.1:${port}/healthz`); if (res.ok) break; } catch {}
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  assert.ok(res && res.status === 200, '서버가 떴다: ' + out.slice(-600));
+  assert.deepEqual(await res.json(), { ok: true, db: true, status: 'ok' });
+  // 5 사람 경로가 핸들러 표에 이어져 실제로 답한다(정의를 빠뜨리면 여기서 404 로 드러난다).
+  const lovees = await fetch(`http://127.0.0.1:${port}/api/v5/lovees`);
+  assert.equal(lovees.status, 200);
+  assert.deepEqual(await lovees.json(), { lovees: [] });
+  const gone = await fetch(`http://127.0.0.1:${port}/api/v5/people?person=nobody`);
+  assert.equal(gone.status, 404, '없는 사람은 404 로 답한다(경로가 살아 있다)');
+  child.kill('SIGTERM');
+  await new Promise((resolve) => child.once('exit', resolve));
+  assert.ok(!/ReferenceError/.test(out), '시작 중 정의 오류 없음: ' + out.slice(-600));
+});

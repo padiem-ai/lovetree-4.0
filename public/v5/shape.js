@@ -32,24 +32,24 @@ const Grove={
    const {g,last}=host.grove,box=LT.el('div','groves');
    box.hidden=!last;
    const step=d=>()=>{host.grove.g+=d;host.again()};
-   const a=LT.button('','‹',step(-1),'앞 그루'),b=LT.button('','›',step(1),'다음 그루');
-   a.disabled=g===0;b.disabled=g===last;box.append(a,LT.el('b','',(g+1)+'번째 그루'),b);return box
+   const a=LT.button('','‹',step(-1),T('previousTree2')),b=LT.button('','›',step(1),T('nextTree2'));
+   a.disabled=g===0;b.disabled=g===last;box.append(a,LT.el('b','',T('nthGrove',g+1)),b);return box
  }
 };
 
 // 서른 칸: 끌어서 순서를 바꾼다(폰은 길게 눌러서). 그루를 넘기는 단추에 놓으면 그 그루로 간다.
-SHAPES.cells={name:'서른 칸',draw(host,tree,o){
+SHAPES.cells={name:T('thirtyCells'),draw(host,tree,o){
  if(host.lifting)return;
  const {g,from,items}=Grove.at(host,tree,o),grid=LT.el('div','cells');
  grid.append(...Array.from({length:30},(_,i)=>{
    const item=items[i],k=from+i;
    if(item){
-     const b=LT.button('cell','',()=>o.onPick(k),item.label||'순간 '+(k+1)),img=LT.pic(LT.el('img'),{id:item.id,thumb:true});
+     const b=LT.button('cell','',()=>o.onPick(k),item.label||T('momentsN',k+1)),img=LT.pic(LT.el('img'),{id:item.id,thumb:true});
      img.alt='';b.append(img);b.dataset.pick=k;b.setAttribute('aria-pressed',k===o.selected);
      if(item.memo){const s=LT.el('em','slip');s.dataset.slip=item.momentKey;s.title=item.memo;b.append(s)}
      return b
    }
-   return i===items.length&&o.onAdd?LT.button('cell next','+',o.onAdd,'더 담기'):LT.el('span','cell')
+   return i===items.length&&o.onAdd?LT.button('cell next','+',o.onAdd,T('saveMore')):LT.el('span','cell')
  }));
  const turn=Grove.turn(host);host.replaceChildren(grid,turn);
  if(o.onOrder)lift(host,grid,turn,tree,o,g)

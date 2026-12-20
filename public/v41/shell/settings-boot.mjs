@@ -421,14 +421,17 @@ async function openPublicRoute(route){
  const share=visiting?answer.visit:answer.share,meta=visiting?answer.visit:answer;
  const handle=publicOwnerHandle(share.owner);
  const exploreUrl=handle?ownerExploreUrl(handle):'';
+ // #3001: 공개 아이디·팔로워 수·봇 표시를 머리줄 주인 정보에 함께 싣는다.
+ const followerCount=Number.isSafeInteger(share.owner?.followerCount)&&share.owner.followerCount>=0?share.owner.followerCount:undefined;
+ const ownerFields={...(followerCount!==undefined?{followerCount}:{}),...(meta.aiTester===true?{aiTester:true}:{})};
  const shelfVisit=visiting&&(views.includes(route.view)?route.view:share.view)==='shelf';
- let publicOwner=handle?{handle,exploreUrl}:null;
+ let publicOwner=handle?{handle,exploreUrl,...ownerFields}:null;
  // #2081: 서재의 안내 줄이 확정된 뒤 프레임을 열어 도구와 본문을 다시 밀지 않는다.
  if(shelfVisit&&handle){
    const result=await publicOwnerApi.discover({owner:handle,limit:1}).catch(()=>null);
    if(generation!==deps.loadGeneration||location.hash!==requestedHash)return;
    const count=result?.owner?.treeCount;
-   if(result?.ok&&result.owner?.handle===handle&&Number.isSafeInteger(count)&&count>=0)publicOwner={handle,treeCount:count,exploreUrl};
+   if(result?.ok&&result.owner?.handle===handle&&Number.isSafeInteger(count)&&count>=0)publicOwner={handle,treeCount:count,exploreUrl,...ownerFields};
  }
  shellHeader?.setPublicOwner?.(publicOwner);
  document.body.toggleAttribute('data-public-ai-tester',meta.aiTester===true);
@@ -449,7 +452,7 @@ async function openPublicRoute(route){
  if(handle&&!shelfVisit)void publicOwnerApi.discover({owner:handle,limit:1}).then(result=>{
    if(generation!==deps.loadGeneration||deps.source!=='share'||!result.ok||result.owner?.handle!==handle)return;
    const treeCount=result.owner.treeCount;
-   if(Number.isSafeInteger(treeCount)&&treeCount>=0)shellHeader?.setPublicOwner?.({handle,treeCount,exploreUrl});
+   if(Number.isSafeInteger(treeCount)&&treeCount>=0)shellHeader?.setPublicOwner?.({handle,treeCount,exploreUrl,...ownerFields});
  });
  // 기존 공개 읽기 API만 사용한다. 별도로 계정 화면을 불러오지 않고 로그인 표시만 확인한다. 확인이 끝나면 머리줄 '확인 중'도 푼다.
  if(visiting||!deps.member?.snapshot().owned)checkVisitorAccount(generation);

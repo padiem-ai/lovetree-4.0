@@ -88,8 +88,8 @@ const Planting=(()=>{
    const s=roots(el,Math.min(10,tree.moments.length),!quick);if(!quick)lights(el,s);
    if(Store.nick){
      work=save();work.catch(()=>{});
-     const go=LT.button('yes big','나의 공간으로',async()=>{go.disabled=true;try{land(await work)}catch{LT.toast('다시 시도해 주세요');shut()}});setActs(go)
-   }else setActs(LT.button('yes big','가입하고 심기',()=>LT.join({tree,planted:true,run:save})),LT.button('plain','나중에',shut));
+     const go=LT.button('yes big',T('toMySpace'),async()=>{go.disabled=true;try{land(await work)}catch{LT.toast(T('pleaseTryAgain'));shut()}});setActs(go)
+   }else setActs(LT.button('yes big',T('signUpAndPlant'),()=>LT.join({tree,planted:true,run:save})),LT.button('plain',T('later'),shut));
    timer=setTimeout(()=>{box.classList.add('rooted');acts.firstElementChild?.focus({preventScroll:true})},quick?75:2060)
  }
  // 뿌리 내린 나무가 그대로 나의 공간의 첫 카드로 날아가 앉는다(1260ms 포물선).

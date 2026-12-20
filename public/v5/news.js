@@ -5,15 +5,14 @@ const News=(()=>{
  const bell=$('bell'),pop=$('bellPop'),watchers=new Set();
  let list=[],last=0,had=0;
  bell.insertAdjacentHTML('afterbegin',icon('bell'));
- const the=name=>name.endsWith('트리')?'’를':'’ 트리를';
  const what={
-   comment:n=>n.who+'님이 ‘'+(n.line||n.title)+'’에 댓글을 남겼어요',
-   like:n=>n.who+'님이 ‘'+(n.line||n.title)+'’에 마음을 남겼어요',
-   take:n=>n.who+'님이 ‘'+n.title+the(n.title)+' 심었어요',
-   more:n=>n.who+'님이 ‘'+n.title+the(n.title)+' 받고 하나 더 담았어요',
-   follow:n=>n.who+'님이 나를 팔로우해요',
-   reply:n=>n.who+'님이 내 댓글에 답글을 남겼어요',
-   dare:n=>(n.who?n.who+'님이':'친구가')+' ‘'+n.title+'’ 도전을 끝냈어요'
+   comment:n=>T('newsComment',{who:n.who,x:n.line||n.title}),
+   like:n=>T('newsLike',{who:n.who,x:n.line||n.title}),
+   take:n=>T('newsTake',{who:n.who,x:n.title}),
+   more:n=>T('newsMore',{who:n.who,x:n.title}),
+   follow:n=>T('newsFollow',{who:n.who}),
+   reply:n=>T('newsReply',{who:n.who}),
+   dare:n=>n.who?T('newsDare',{who:n.who,x:n.title}):T('newsDareFriend',{x:n.title})
  };
  // 하루 한 번: 오늘 온 소식은 목록에서 '새 소식' 굵게 표시하지 않는다.
  const daily=()=>readLocal('news')==='daily';
@@ -23,7 +22,7 @@ const News=(()=>{
  function paint(){
    const n=unread;if(n>had&&!bell.hidden)bell.firstElementChild.animate([0,-16,13,-7,0].map(d=>({transform:'rotate('+d+'deg)'})),{duration:700,easing:'ease-in-out'});had=n;
    bell.hidden=!Store.nick;$('bellCount').hidden=!n;$('bellCount').textContent=n>99?'99+':n;
-   bell.ariaLabel='알림'+(n?' '+n:'');Door.news(n);
+   bell.ariaLabel=T('alerts')+(n?' '+n:'');Door.news(n);
    if(!pop.hidden)draw();
    watchers.forEach(f=>f(list))
  }
@@ -42,21 +41,21 @@ const News=(()=>{
  }
  async function read(ids=null){
    list=list.map(n=>!ids||ids.includes(n.id)?{...n,read:true}:n);paint();
-   try{await account.read(ids);const n=await account.newsUnread();unread=Number(n)||0;paint()}catch{LT.toast('다시 시도해 주세요')}
+   try{await account.read(ids);const n=await account.newsUnread();unread=Number(n)||0;paint()}catch{LT.toast(T('pleaseTryAgain'))}
  }
  function draw(){
-   const head=LT.el('header');head.append(LT.el('h3','','알림'));
-   if(list.some(n=>!n.read))head.append(LT.button('plain','모두 읽음',()=>read()));
+   const head=LT.el('header');head.append(LT.el('h3','',T('alerts')));
+   if(list.some(n=>!n.read))head.append(LT.button('plain',T('readAll'),()=>read()));
    const rows=list.map(n=>{
      const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{pop.hidden=true;read([n.id]);if(n.kind==='follow'){Reel.person(n.who);return}LT.go('/tree?t='+n.treeKey,{at:n.momentKey||0});if(n.momentKey)TreePage.twinkle()});
      const t=LT.el('span');t.append(LT.el('b','',what[n.kind](n)),LT.el('small','',LT.ago(n.at)));
      const img=n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});img.alt='';b.append(img,t);return b
    });
    const foot=LT.el('footer');
-   for(const [v,text] of [['now','바로'],['daily','하루 한 번']]){
+   for(const [v,text] of [['now',T('rightAway')],['daily',T('onceADay')]]){
      const b=LT.button('',text,()=>{storeLocal('news',v);paint()});b.setAttribute('aria-pressed',daily()===(v==='daily'));foot.append(b)
    }
-   pop.replaceChildren(head,...(rows.length?rows:[LT.el('p','','아직 소식이 없어요')]),foot)
+   pop.replaceChildren(head,...(rows.length?rows:[LT.el('p','',T('noNewsYet'))]),foot)
  }
  // from: 누른 종(홈의 종 또는 대문의 종)
  let anchor=null;

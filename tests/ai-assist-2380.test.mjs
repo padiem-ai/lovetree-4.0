@@ -1489,6 +1489,18 @@ test('#2530 이름으로 고른 언어는 코드로 저장되고, 같은 코드�
   assert.deepEqual([japanese.body.target_lang, japanese.body.cached], ['ja', false], '언어별로 저장본이 갈린다');
 });
 
+test('#3000 번역 대상 언어 pt: 포르투갈어 코드를 받고, 같은 코드는 저장본을 다시 쓴다', async () => {
+  const w = await translateWorld({ b14: fakeB14({ mode: 'resolve' }) });
+  const first = await w.ask('bob', 'comment', 'cmt1', { target_lang: 'pt' });
+  assert.equal(first.status, 200);
+  assert.deepEqual([first.body.target_lang, first.body.cached], ['pt', false], 'pt 는 서버가 받는 대상 언어다');
+  const again = await w.ask('bob', 'comment', 'cmt1', { target_lang: 'pt' });
+  assert.equal(again.body.cached, true, '같은 pt 번역은 저장본을 읽는다');
+  assert.equal(w.b14.state.calls, 1, 'B14 를 다시 부르지 않는다');
+  const korean = await w.ask('bob', 'comment', 'cmt1', { target_lang: 'ko' });
+  assert.deepEqual([korean.status, korean.body.target_lang], [200, 'ko'], '다른 언어는 그대로 받는다');
+});
+
 test('#2530 모르는 이름은 400 translation_unknown_language이고 횟수도 세지 않는다', async () => {
   const w = await translateWorld({ b14: fakeB14({ mode: 'resolve' }) });
   const bad = await w.ask('bob', 'comment', 'cmt1', { target_lang: '해적 말투' });
