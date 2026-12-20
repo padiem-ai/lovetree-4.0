@@ -185,10 +185,16 @@ test('#2961 새 트리 의도: create_tree 도구가 있으면 모델이 화면�
   assert.equal(offer.grade, 2, '미리보기·확인 두 단계');
   assert.equal(offer.valid(), true);
   assert.ok(!f.texts().includes('assist.tool.missing'), '단추가 없다는 안내로 끝나지 않는다');
-  for (const text of ['트리 만들고 싶어', '새 트리', 'new tree', 'I want to create a tree']) {
+  for (const text of ['트리 만들고 싶어', '새 트리', 'new tree', 'I want to create a tree',
+    '新しいツリーを作って', '新規ツリーを作成したい', 'ツリーを作成してください', 'ツリー作りたい', 'ツリーを新しく始めたい',
+    'Crea un árbol nuevo', 'Quiero hacer un árbol nuevo', 'crear un árbol',
+    'Criar uma árvore nova', 'quero fazer uma árvore nova', 'nova árvore',
+    'สร้างต้นไม้ใหม่', 'อยากสร้างต้นไม้ใหม่', 'ช่วยสร้างทรีใหม่หน่อย']) {
     assert.deepEqual(intentCall(f.sent[0].tool_names.map(name => ({ name })), text), { name: 'create_tree', arguments: {} }, text);
   }
-  assert.equal(intentCall([{ name: 'create_tree' }], '트리 정리해 줘'), null, '만들기와 무관한 말은 새 트리로 고르지 않는다');
+  for (const text of ['트리 정리해 줘', 'このツリーのタグを整理して', 'このツリーを整理して', 'arregla este árbol', 'organizar as tags', 'จัดระเบียบแท็ก']) {
+    assert.equal(intentCall([{ name: 'create_tree' }], text), null, '만들기와 무관한 말은 새 트리로 고르지 않는다: ' + text);
+  }
 });
 
 test('#2961 빈 새 트리: 기존 도메인 검증(순간 0개 트리)을 통과해 기존 workspace 저장 API로 저장할 수 있다', async () => {
@@ -318,4 +324,22 @@ test('#2989 정리와 무관한 질문은 지금처럼 정리 도구를 부르�
   }
   assert.equal(f.calls.filter(call => call.url.includes('tree-tidy')).length, 0);
   assert.equal(f.store.list().some(message => message.kind === 'card'), false);
+});
+
+// #2985: 영어 도우미 정리 제안 카드의 태그 칩은 원문('가수:BLACKPINK') 대신 화면 언어 이름표(Artist · BLACKPINK)로 보인다.
+test('#2985 정리 제안 카드 태그 이름표: 화면 언어의 종류 이름(Artist · BLACKPINK)으로 그린다', async () => {
+  const { setLang, t: translate } = await import('../public/v41/i18n/index.mjs');
+  const feature = createTidyFeature({ t: translate });
+  const ctx = { treeId: 'tree-A', momentOf: (treeId, id) => treeId === 'tree-A' && id === 'one' ? { id: 'one', title: 'Moment', keywords: [] } : null };
+  const outcome = { status: 'ok', data: { proposals: [{ moment_id: 'one', tags: ['가수:BLACKPINK'] }], considered: 1, remaining: 0 } };
+  try {
+    setLang('en');
+    const card = feature.card(outcome, ctx, 1);
+    const picker = card.messages[0].createSurface.components.find(c => c.component === 'ChoicePicker');
+    assert.deepEqual(picker.options, [{ label: 'Artist · BLACKPINK', value: '가수:BLACKPINK' }], '보이는 이름표만 바꾸고 저장 값은 원문 그대로다');
+    setLang('ko');
+    const ko = feature.card(outcome, ctx, 2);
+    const koPicker = ko.messages[0].createSurface.components.find(c => c.component === 'ChoicePicker');
+    assert.equal(koPicker.options[0].label, '가수 · BLACKPINK');
+  } finally { setLang('ko'); }
 });

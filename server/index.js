@@ -21,6 +21,19 @@ import { createV5PeopleRepo } from './db/v5-people-postgres.js';
 import { createV5PeopleService, createV5PeopleHandler } from './v5-people-service.js';
 import { createV5TreeExtrasRepo } from './db/v5-tree-extras-postgres.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from './v5-tree-extras-service.js';
+import { createV5PlayCountsRepo } from './db/v5-play-counts-postgres.js';
+import { createV5RoomsRepo } from './db/v5-rooms-postgres.js';
+import { createV5DiscoveriesRepo } from './db/v5-discoveries-postgres.js';
+import { createV5DiscoveryService, createV5DiscoveryHandler } from './v5-discovery-service.js';
+import { createV5CupsRepo } from './db/v5-cups-postgres.js';
+import { createV5CupService, createV5CupHandler } from './v5-cup-service.js';
+import { createV5ConsentsRepo } from './db/v5-consents-postgres.js';
+import { createV5ConsentService, createV5ConsentHandler } from './v5-consent-service.js';
+import { createV5ShareStateRepo } from './db/v5-share-state-postgres.js';
+import {
+  createV5PlayCountService, createV5PlayCountHandler, createV5RoomService, createV5RoomHandler
+} from './v5-play-social-service.js';
+import { createV5ShareStateService, createV5ShareStateHandler } from './v5-share-state-service.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
 import { createStageVoteRepo } from './db/stage-votes-postgres.js';
 import { createSameMomentRepo } from './db/same-moment-postgres.js';
@@ -194,11 +207,13 @@ const requestLimitRetentionTimer = setInterval(() => {
   void shareRepo.prunePreviews().catch(() => {});
   // #2884 ①단계: 안 심은 놀이 기록(30일 지난 것)도 같은 주기로 정리한다.
   void v5PlayService.prune().catch(() => {});
+  // #3000 묶음 E: 7일 넘게 만료된 2인 방도 같은 주기로 정리한다.
+  void v5RoomService.prune().catch(() => {});
 }, 15 * 60 * 1000);
 requestLimitRetentionTimer.unref?.();
 // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록(5 전용 표 lovetree_v5_plays). 안 심은 판 30일 정리·계정당 100개는 서비스가 맡는다.
 const v5PlaysRepo = createV5PlaysRepo(pool);
-const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID });
+const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID });
 void v5PlayService.prune().catch(() => {});
 // #3000 묶음 D: 5 전용 사람 모으기·빠졌다 표(lovetree_v5_collects·lovetree_v5_falls). 쓰기는 주인만, 읽기는 공개 규칙으로 거른다.
 const v5PeopleRepo = createV5PeopleRepo(pool);
@@ -209,6 +224,32 @@ const v5PeopleService = createV5PeopleService({
 const v5TreeExtrasRepo = createV5TreeExtrasRepo(pool);
 const v5TreeExtrasService = createV5TreeExtrasService({
   repo: v5TreeExtrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID
+});
+// #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태(5 전용 표 세 개).
+const v5PlayCountsRepo = createV5PlayCountsRepo(pool);
+const v5PlayCountService = createV5PlayCountService({ repo: v5PlayCountsRepo, productId: LOVETREE_PRODUCT_ID });
+const v5RoomsRepo = createV5RoomsRepo(pool);
+const v5RoomService = createV5RoomService({ repo: v5RoomsRepo, communityRepo, productId: LOVETREE_PRODUCT_ID });
+void v5RoomService.prune().catch(() => {});
+const v5ShareStateRepo = createV5ShareStateRepo(pool);
+const v5ShareStateService = createV5ShareStateService({
+  repo: v5ShareStateRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID
+});
+// #3021: 5 전용 발견 게시물·반응(표 lovetree_v5_discoveries·lovetree_v5_discovery_reactions). 쓰기는 올린 사람만, 읽기는 4.x 공개 규칙.
+// 5번(세계 첫눈): 대상 나라·반했어 시점·반응한 사람 나라 공개 동의(표 lovetree_v5_country_consents).
+const v5ConsentsRepo = createV5ConsentsRepo(pool);
+const v5DiscoveriesRepo = createV5DiscoveriesRepo(pool);
+const v5DiscoveryService = createV5DiscoveryService({
+  repo: v5DiscoveriesRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, consentRepo: v5ConsentsRepo, productId: LOVETREE_PRODUCT_ID
+});
+// #3021 6번(취향 월드컵 작품): 5 전용 표(lovetree_v5_cups·lovetree_v5_cup_plays). 쓰기는 만든 사람만, 읽기는 4.x 공개 규칙.
+const v5CupsRepo = createV5CupsRepo(pool);
+const v5CupService = createV5CupService({
+  repo: v5CupsRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID
+});
+// #3021 5·7번: 계정별 동의(나라 공개·닮은 러비 매칭 참여와 고른 트리). 저장·읽기만 — 매칭 계산 API 는 없다.
+const v5ConsentService = createV5ConsentService({
+  repo: v5ConsentsRepo, workspaceRepo: repo, visibilityRepo, productId: LOVETREE_PRODUCT_ID
 });
 const videoAutoTagsRepo = createVideoAutoTagsRepo(pool);
 // #2407 2단계: 날짜별 사용량 합계만 쌓는다(개인 단위 기록 없음). 세기 실패는 화면·기능에 영향을 주지 않는다.
@@ -424,6 +465,30 @@ const v5TreeExtrasHandler = createV5TreeExtrasHandler({
   authenticate: guardedAuthenticate, service: v5TreeExtrasService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
+const v5PlayCountHandler = createV5PlayCountHandler({
+  authenticate: guardedAuthenticate, service: v5PlayCountService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
+const v5RoomHandler = createV5RoomHandler({
+  authenticate: guardedAuthenticate, service: v5RoomService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
+const v5ShareStateHandler = createV5ShareStateHandler({
+  authenticate: guardedAuthenticate, service: v5ShareStateService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
+const v5DiscoveryHandler = createV5DiscoveryHandler({
+  authenticate: guardedAuthenticate, service: v5DiscoveryService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
+const v5CupHandler = createV5CupHandler({
+  authenticate: guardedAuthenticate, service: v5CupService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
+const v5ConsentHandler = createV5ConsentHandler({
+  authenticate: guardedAuthenticate, service: v5ConsentService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
 // 고객 의견 창구 (#540). 로그인·로그아웃 모두 받는다 — 그래서 인증 경계는 guardedAuthenticate를 그대로 쓰되,
 // 핸들러가 401을 '로그아웃'으로 받아들인다.
 const feedbackRepo = createFeedbackRepo(pool);
@@ -621,6 +686,12 @@ const handlers = {
   v5Play: (request) => v5PlayHandler(request),
   v5People: (request) => v5PeopleHandler(request),
   v5Extras: (request) => v5TreeExtrasHandler(request),
+  v5Count: (request) => v5PlayCountHandler(request),
+  v5Room: (request) => v5RoomHandler(request),
+  v5ShareState: (request) => v5ShareStateHandler(request),
+  v5Discovery: (request) => v5DiscoveryHandler(request),
+  v5Cup: (request) => v5CupHandler(request),
+  v5Consent: (request) => v5ConsentHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
   adminTier: (request) => adminTierHandler(request),

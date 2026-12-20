@@ -1,5 +1,6 @@
 import {settleHomeTitleHint} from '../home-title-state.mjs';
-import { t, onLangChange } from '../i18n/index.mjs';
+import { t, onLangChange, getLang } from '../i18n/index.mjs';
+import { paintV5Links } from '../v5-link.mjs';
 import { MSG } from '../frame-messages.mjs';
 import { loginUrlWithTheme, themeTone } from '../header-state.mjs';
 // 설정·계정 창 중 부팅 몫 — 적용된 설정(고급 기능)·머리줄·계정 메뉴·공개 주소를 맡는다(#1924 59번 3차).
@@ -126,7 +127,8 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   }
   if(newsCount){const n=myNewsMount?.lastCount?.()||0;newsCount.hidden=!(n>0);if(n>0)newsCount.textContent=String(n);}
  }
- try{onLangChange(()=>{paintAccountDots();applyAdvanced();});}catch{}
+ paintV5Links(document,getLang());
+ try{onLangChange(()=>{paintAccountDots();paintV5Links(document,getLang());applyAdvanced();});}catch{}
  function onReplyCount(count){
   dotState.replies=count>0;
   for(const badge of document.querySelectorAll('[data-lt-reply-count]')){
@@ -456,7 +458,7 @@ async function openPublicRoute(route){
  });
  // 기존 공개 읽기 API만 사용한다. 별도로 계정 화면을 불러오지 않고 로그인 표시만 확인한다. 확인이 끝나면 머리줄 '확인 중'도 푼다.
  if(visiting||!deps.member?.snapshot().owned)checkVisitorAccount(generation);
- notify('공개된 트리를 감상하는 화면이에요. 감상만 할 수 있어요.'+(meta.aiTester?' AI 명예회원이 만든 트리예요.':'')+(meta.omittedPrivateMedia?' 올린 사진 '+meta.omittedPrivateMedia+'장은 나만 볼 수 있어요.':''),{visitorIntro:true});
+ notify([t('visit.intro'),meta.aiTester?t('visit.introAi'):'',meta.omittedPrivateMedia?t('visit.introPrivateMedia',{count:meta.omittedPrivateMedia}):''].filter(Boolean).join(' '),{visitorIntro:true});
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
  // 2026-11-23: 로그아웃 서재 탭도 로그인으로 즉시 이동시키지 않고 빈 상태에서 로그인 단추를 안내한다.

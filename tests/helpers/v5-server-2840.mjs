@@ -25,6 +25,19 @@ import { createMemoryV5PeopleRepo } from '../../server/testing/memory-v5-people-
 import { createV5PeopleService, createV5PeopleHandler } from '../../server/v5-people-service.js';
 import { createMemoryV5TreeExtrasRepo } from '../../server/testing/memory-v5-tree-extras-repo.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from '../../server/v5-tree-extras-service.js';
+import { createMemoryV5PlayCountsRepo } from '../../server/testing/memory-v5-play-counts-repo.js';
+import { createMemoryV5RoomsRepo } from '../../server/testing/memory-v5-rooms-repo.js';
+import { createMemoryV5ShareStateRepo } from '../../server/testing/memory-v5-share-state-repo.js';
+import {
+  createV5PlayCountService, createV5PlayCountHandler, createV5RoomService, createV5RoomHandler
+} from '../../server/v5-play-social-service.js';
+import { createV5ShareStateService, createV5ShareStateHandler } from '../../server/v5-share-state-service.js';
+import { createMemoryV5DiscoveriesRepo } from '../../server/testing/memory-v5-discoveries-repo.js';
+import { createV5DiscoveryService, createV5DiscoveryHandler } from '../../server/v5-discovery-service.js';
+import { createMemoryV5CupsRepo } from '../../server/testing/memory-v5-cups-repo.js';
+import { createV5CupService, createV5CupHandler } from '../../server/v5-cup-service.js';
+import { createMemoryV5ConsentsRepo } from '../../server/testing/memory-v5-consents-repo.js';
+import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-consent-service.js';
 
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
@@ -51,11 +64,12 @@ async function listenSafe(server) {
   throw new Error('no free port in safe range');
 }
 
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date() } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
-  const playService = createV5PlayService({ repo: playRepo, workspaceRepo: repo, productId: PRODUCT });
+  // #3021: 공개 범위(listPublic)용 저장소 의존은 아래(communityRepo·handleRepo·admin)에서 채운다.
+  let playServiceRef = null;
   // #3000 묶음 C: 5 전용 트리 값(메모리 저장소) — 지운 트리의 값도 onCommit 훅에서 정리한다.
   const extrasRepo = createMemoryV5TreeExtrasRepo();
   let extrasService = null;
@@ -78,20 +92,47 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   };
   // #2953: 시험이 역할(ai_customer 등)을 정해 줄 수 있다 — 기본은 역할 없음.
   const admin = { roleFor: async ({ subjectId } = {}) => roles[subjectId] || null };
-  const rateLimiter = createRateLimiter();
+  // 주입한 시계가 있으면 한도 창도 그 시계로 센다 — 자정·10초 경계에서 시험이 흔들리지 않게.
+  const rateLimiter = createRateLimiter({ now: () => { const value = now(); return value instanceof Date ? value.getTime() : Number(value); } });
   let idSeq = 0;
   const makeId = () => String(++idSeq).padStart(24, 'v');
   const communityRepo = createMemoryCommunityRepo({ roleFor: admin.roleFor, isPrivateTree: visibilityRepo.isPrivate });
+  const playService = createV5PlayService({ repo: playRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
+  playServiceRef = playService;
   const followRepo = createMemoryFollowRepo({ communityRepo, handleRepo, now: () => new Date().toISOString() });
   const v5TreeExtrasService = createV5TreeExtrasService({
     repo: extrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: PRODUCT
   });
   extrasService = v5TreeExtrasService;
+  // #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태(메모리 저장소).
+  const playCountRepo = createMemoryV5PlayCountsRepo({ now });
+  const playCountService = createV5PlayCountService({ repo: playCountRepo, productId: PRODUCT, now });
+  const roomRepo = createMemoryV5RoomsRepo({ now });
+  const roomService = createV5RoomService({ repo: roomRepo, communityRepo, productId: PRODUCT, now });
+  const shareStateRepo = createMemoryV5ShareStateRepo({ now });
+  const shareStateService = createV5ShareStateService({
+    repo: shareStateRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: PRODUCT
+  });
   let origin = '';
   const v5TreeExtrasHandler = createV5TreeExtrasHandler({
     authenticate, service: v5TreeExtrasService, productId: PRODUCT, rateLimiter,
     allowedOrigins: candidate => !!origin && candidate === origin
   });
+  const allowedOrigins = candidate => !!origin && candidate === origin;
+  const v5PlayCountHandler = createV5PlayCountHandler({ authenticate, service: playCountService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  const v5RoomHandler = createV5RoomHandler({ authenticate, service: roomService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  const v5ShareStateHandler = createV5ShareStateHandler({ authenticate, service: shareStateService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  // #3021: 발견 게시물·반응(메모리 저장소) + 계정별 동의(나라 공개·닮은 러비 매칭).
+  const consentsRepo = createMemoryV5ConsentsRepo({ now });
+  const consentService = createV5ConsentService({ repo: consentsRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT });
+  const consentHandler = createV5ConsentHandler({ authenticate, service: consentService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  const discoveriesRepo = createMemoryV5DiscoveriesRepo({ now });
+  const discoveryService = createV5DiscoveryService({ repo: discoveriesRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, consentRepo: consentsRepo, productId: PRODUCT });
+  const discoveryHandler = createV5DiscoveryHandler({ authenticate, service: discoveryService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  // #3021 6번(취향 월드컵 작품): 월드컵·참여 기록(메모리 저장소).
+  const cupRepo = createMemoryV5CupsRepo({ now });
+  const cupService = createV5CupService({ repo: cupRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
+  const cupHandler = createV5CupHandler({ authenticate, service: cupService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo });
   const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter });
   const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
@@ -138,13 +179,26 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       if (path === '/api/community/people') return people ? send(res, 200, { items: people, nextCursor: null, counts: { people: people.length } }) : send(res, 404, { error: { code: 'not_found' } });
       const share = /^\/api\/public\/shares\/([A-Za-z0-9_-]{20,64})$/.exec(path);
       if (share && shares[share[1]]) return send(res, 200, shares[share[1]]);
+      // #3000 묶음 F: 화면에서 방금 만든 공유(POST /api/shares)도 4.1 공개 읽기와 같은 규칙으로 답한다 —
+      //  취소된 공유 410 · 나만 보기 403 · 없는 공유 404. (고정 자료 shares 는 위에서 먼저 답한다.)
+      if (share) {
+        const row = await shareRepo.load({ productId: PRODUCT, shareId: share[1] });
+        if (!row) return send(res, 404, { error: { code: 'share_not_found' } });
+        if (row.status !== 'active') return send(res, 410, { error: { code: 'share_revoked' } });
+        const seen = await visibilityRepo.get({ productId: PRODUCT, subjectId: row.subjectId, treeId: row.treeId });
+        if (seen?.visibility !== 'public') return send(res, 403, { error: { code: 'tree_private' } });
+        const ws = await workspace(row.subjectId);
+        const tree = ws?.doc?.trees?.find((t) => t.id === row.treeId);
+        if (!tree) return send(res, 404, { error: { code: 'tree_not_found' } });
+        return send(res, 200, { share: { shareId: row.shareId, treeId: row.treeId, view: row.view, status: row.status, owner: { handle: handles[row.subjectId] || '' } }, tree });
+      }
       if (path.startsWith('/api/')) {
         const chunks = []; for await (const chunk of req) chunks.push(chunk);
         const body = Buffer.concat(chunks).toString('utf8');
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       const file = V5_PAGES.test(path) || path === '/v5/' ? '/v5/index.html' : path.endsWith('/') ? path + 'index.html' : path;
@@ -173,5 +227,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     communityRepo.seedShares(seeded);
     return { shareId: id, treeId, subjectId };
   };
-  return { origin, calls, rateLimiter, repo, playRepo, playService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService, workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
+  return { origin, calls, rateLimiter, repo, playRepo, playService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
+    playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
+    discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService,
+    workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }

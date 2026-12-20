@@ -96,12 +96,13 @@ test('#2840 2 연결: 5 에서 심은 트리가 4.1 형식으로 저장되고, �
   assert.equal(mine.mine, true);
   assert.deepEqual(mine.moments.map((m) => [m.momentKey, m.start, m.hit, m.end, m.shape]), [['aaaaaaaaaaa', 3, 4.5, 9, '하트'], ['bbbbbbbbbbb', 10.25, 11.75, 20.5, '하트']]);
 
-  // 다른 기기(이 기기 값이 없는 곳)에서는 4.x 값만으로도 열린다.
+  // 다른 기기에서도 열린다. #3000 묶음 C부터는 트리 전용 값이 서버 표(lovetree_v5_tree_extras)에 있어
+  //  다른 기기에도 소수점 구간·멈춤 지점이 그대로 보인다(예전에는 이 기기에만 있어 4.x 값 3·10 으로 보였다).
   const other = await boot(server.origin);
   await other.login();
   await other.call('current');
   const [seen] = await other.call('list');
-  assert.deepEqual(seen.moments.map((m) => [m.start, m.hit, m.end]), [[3, 3, 9], [10, 10, 21]]);
+  assert.deepEqual(seen.moments.map((m) => [m.start, m.hit, m.end]), [[3, 4.5, 9], [10.25, 11.75, 20.5]]);
 });
 
 test('#2840 2 연결: 4.1 에서 만든 트리에 5 가 순간을 더해도 4.1 만의 값(가지·감정·유튜브 아닌 순간)은 그대로 남는다', async (t) => {
@@ -304,7 +305,7 @@ test('#2884 ① 혼자 놀이 기록: 로그인해야 저장되고, 같은 clien
   const first = await post(a, play);
   assert.equal(first.status, 201);
   const saved = (await first.json()).play;
-  assert.deepEqual(Object.keys(saved).sort(), ['big', 'createdAt', 'custom', 'game', 'mode', 'playId', 'result', 'score', 'treeId', 'turns', 'version']);
+  assert.deepEqual(Object.keys(saved).sort(), ['big', 'createdAt', 'custom', 'game', 'mode', 'playId', 'result', 'score', 'treeId', 'turns', 'version', 'visibility']);
   assert.match(saved.playId, /^[A-Za-z0-9_-]{16}$/);
   assert.deepEqual([saved.game, saved.version, saved.mode, saved.result, saved.score, saved.big, saved.custom, saved.treeId, saved.turns.length], ['laugh', 1, '중계', '끝까지 참았다!', null, null, false, null, 2]);
 
@@ -399,8 +400,9 @@ test('#2896 심기 전 판 읽기: 내 목록에는 clientKey 가 실리고, 같
 
 // #2884 ①: 서비스 규칙(메모리 저장소) — 안 심은 판은 계정당 최근 100개만 남기고, 30일 지난 안 심은 판만 정리한다.
 test('#2884 ① 보관 규칙: 안 심은 판은 계정당 100개 상한, 30일 정리는 안 심은 판만, 방 전용 3판은 놀이 목록 밖', async () => {
-  assert.equal(V5_SOLO_GAMES.length, 22);
+  assert.equal(V5_SOLO_GAMES.length, 29);
   for (const room of ['duo', 'duel', 'talk']) assert.equal(V5_SOLO_GAMES.includes(room), false, room + ' 는 방 전용이다');
+  for (const fresh of ['past', 'person', 'whothis', 'first', 'faces', 'cup', 'kin']) assert.equal(V5_SOLO_GAMES.includes(fresh), true, fresh + ' 는 2판 새 혼자 놀이');
   let clock = Date.parse('2026-12-01T00:00:00.000Z');
   const repo = createMemoryV5PlaysRepo({ now: () => new Date(clock) });
   const service = createV5PlayService({ repo, productId: 'lovetree' });
@@ -819,6 +821,9 @@ test('#3000 트리 전용 값: 기기에만 있던 값을 처음 로그인 때 �
   const guest = await boot(server.origin);
   const one = await a.call('save', { tree: { name: '서버 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
   const two = await a.call('save', { tree: { name: '기기 트리', skin: 'mind', moments: [moment('ccccccccccc')] } });
+  // 이 시험의 전제를 새 저장 길에 맞춘다: 심기(save)가 전용 값 줄을 함께 남기므로, tree2 는 그 줄을 지워
+  //  '아직 기기에만 값이 있는 옛 기기' 상태로 만든다(tree1 줄은 남긴다 — 서버가 먼저 가진 쪽).
+  await server.extrasRepo.deleteForMissingTrees({ productId: 'lovetree', subjectId: 'subject-a', treeIds: [one.key] });
   const save = async (treeId, part) => JSON.parse(JSON.stringify(await a.api.saveTreeExtras(treeId, part)));
   const read = async (who, q) => JSON.parse(JSON.stringify(await who.api.readTreeExtras(q)));
 
@@ -872,6 +877,128 @@ test('#3000 트리 전용 값: 기기에만 있던 값을 처음 로그인 때 �
   assert.equal(updated.genre, 'music');
   assert.equal(updated.moments.ccccccccccc.memo, '바뀐 메모');
   assert.equal(updated.moments.ccccccccccc.start, 10);
+});
+
+test('#3000 놀이 표 확장: 2판 새 놀이 7종의 값이 저장·조회되고 기존 모양은 그대로다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' }); t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const post = (body) => a.context.fetch('/api/v5/plays', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const base = { game: 'cup', version: 1, mode: '혼자', result: '우승!', turns: [] };
+  for (const game of ['past', 'person', 'whothis', 'first', 'faces', 'cup', 'kin']) assert.equal((await post({ ...base, clientKey: 'k-new-' + game, game })).status, 201, game);
+  const full = await post({ ...base, clientKey: 'k-full', made: true, genre: 'romance', who: '카리나', say: '  이 장면  ', data: { order: [0, 1, 2], wins: [2, 1], n: 3 }, versus: 'win', sourceShareId: SHARE, sourceKind: 'dare' });
+  assert.equal(full.status, 201);
+  const saved = (await full.json()).play;
+  assert.deepEqual([saved.made, saved.genre, saved.who, saved.say, saved.versus, saved.sourceShareId, saved.sourceKind], [true, 'romance', '카리나', '이 장면', 'win', SHARE, 'dare']);
+  assert.deepEqual(saved.data, { order: [0, 1, 2], wins: [2, 1], n: 3 });
+  const legacy = server.playRepo.all().find((r) => r.clientKey === 'k-new-past');
+  assert.deepEqual([legacy.made, legacy.genre, legacy.who, legacy.say, legacy.versus, legacy.sourceShareId, legacy.sourceKind, legacy.data], [false, '', '', '', '', null, '', {}]);
+  const listed = (await a.context.fetch('/api/v5/plays').then((r) => r.json())).plays.find((p) => p.playId === saved.playId);
+  assert.deepEqual([listed.made, listed.data], [true, { order: [0, 1, 2], wins: [2, 1], n: 3 }]);
+  const api = JSON.parse(JSON.stringify(await a.api.savePlayFull({ clientKey: 'k-api', game: 'kin', version: 1, mode: '혼자', result: '끝!', turns: [], made: true, data: { met: '2024-01-01', with: ['카리나'] }, genre: 'music' })));
+  assert.deepEqual([api.id, api.made, api.genre, api.data.met], ['kin', true, 'music', '2024-01-01']);
+  server.rateLimiter.hits.clear();
+  assert.equal((await post({ ...base, clientKey: 'k-big', data: { quiz: '가'.repeat(20001) } })).status, 413);
+  assert.equal((await post({ ...base, clientKey: 'k-bad', data: { secret: 1 } })).status, 400);
+  assert.equal((await post({ ...base, clientKey: 'k-kind', sourceKind: 'other' })).status, 400);
+  assert.equal((await post({ ...base, clientKey: 'k-trunc', genre: '가'.repeat(30), who: '나'.repeat(30), say: '다'.repeat(130), versus: '라'.repeat(70) })).status, 201);
+  const trunc = server.playRepo.all().find((r) => r.clientKey === 'k-trunc');
+  assert.deepEqual([trunc.genre.length, trunc.who.length, trunc.say.length, trunc.versus.length], [24, 24, 120, 60]);
+});
+
+test('#3000 놀이 수: 같은 사람·같은 놀이·같은 날 한 번만 세고 공개 합계만 보여 준다', async (t) => {
+  let clock = new Date('2026-12-20T09:00:00.000Z');
+  const server = await startV5Server({ root: ROOT + 'public', now: () => clock }); t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const guest = await boot(server.origin);
+  const post = (who, body) => who.context.fetch('/api/v5/play-counts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const raw = (who, body) => fetch(new URL('/api/v5/play-counts', server.origin), { method: 'POST', headers: { 'content-type': 'application/json', cookie: [...who.jar].map(([k, v]) => `${k}=${v}`).join('; ') }, body: JSON.stringify(body) });
+  let res = await guest.context.fetch('/api/v5/play-counts');
+  assert.equal(res.status, 200); assert.deepEqual(await res.json(), { games: [], today: '2026-12-20' });
+  assert.equal((await guest.context.fetch('/api/v5/play-counts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"game":"cup"}' })).status, 401);
+  assert.equal((await raw(a, { game: 'cup' })).status, 403);
+  res = await post(a, { game: 'cup', shareId: SHARE });
+  assert.equal(res.status, 201); assert.deepEqual(await res.json(), { counted: true, duplicate: false, game: 'cup' });
+  res = await post(a, { game: 'cup' });
+  assert.equal(res.status, 200); assert.deepEqual(await res.json(), { counted: false, duplicate: true, game: 'cup' });
+  assert.equal(server.playCountRepo.all().length, 1, '같은 사람·놀이·날은 한 줄');
+  assert.equal((await post(b, { game: 'cup' })).status, 201); assert.equal((await post(a, { game: 'duo' })).status, 201);
+  const pub = await (await guest.context.fetch('/api/v5/play-counts')).json();
+  assert.deepEqual(pub, { games: [{ game: 'cup', total: 2, today: 2 }, { game: 'duo', total: 1, today: 1 }], today: '2026-12-20' });
+  assert.equal(JSON.stringify(pub).includes('subject-a'), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(await a.api.countPlay('cup'))), { counted: false, duplicate: true, game: 'cup' });
+  assert.deepEqual(JSON.parse(JSON.stringify(await a.api.playCounts({ game: 'cup' }))), { games: [{ game: 'cup', total: 2, today: 2 }], today: '2026-12-20' });
+  clock = new Date('2026-12-21T09:00:00.000Z');
+  assert.equal((await post(a, { game: 'cup' })).status, 201);
+  assert.deepEqual((await (await guest.context.fetch('/api/v5/play-counts?game=cup')).json()).games, [{ game: 'cup', total: 3, today: 1 }]);
+  assert.equal((await post(a, { game: 'nope' })).status, 400); assert.equal((await post(a, { game: 'cup', visitor: 'subject-x' })).status, 400);
+  assert.equal((await post(a, { game: 'cup', shareId: 'bad' })).status, 400);
+  server.rateLimiter.hits.clear();
+  let last = 0; for (let i = 0; i < 11; i += 1) last = (await post(a, { game: 'cup' })).status;
+  assert.equal(last, 429, '쓰기 한도');
+});
+
+test('#3000 2인 방: 긴 난수 코드·만료·상한·차례·차단 거절을 서버가 지킨다', async (t) => {
+  let clock = new Date('2026-12-20T09:00:00.000Z');
+  const server = await startV5Server({ root: ROOT + 'public', now: () => clock }); t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const c = await boot(server.origin); await c.login('subject-c'); await c.call('current');
+  const guest = await boot(server.origin);
+  const post = (who, body) => who.context.fetch('/api/v5/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const raw = (who, body) => fetch(new URL('/api/v5/rooms', server.origin), { method: 'POST', headers: { 'content-type': 'application/json', cookie: [...who.jar].map(([k, v]) => `${k}=${v}`).join('; ') }, body: JSON.stringify(body) });
+  assert.equal((await guest.context.fetch('/api/v5/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"game":"duo"}' })).status, 401);
+  assert.equal((await raw(a, { game: 'duo' })).status, 403);
+  assert.equal((await post(a, { action: 'create', game: 'laugh' })).status, 400);
+  assert.equal((await post(a, { action: 'create', game: 'duo', visitor: 'x' })).status, 400);
+  assert.equal((await post(a, { action: 'join', key: 'short' })).status, 400);
+  assert.equal((await post(a, { action: 'join', key: 'x'.repeat(24) })).status, 404);
+  let res = await post(a, { game: 'duo' }); assert.equal(res.status, 200);
+  let room = (await res.json()).room;
+  assert.match(room.key, /^[A-Za-z0-9_-]{24,64}$/);
+  assert.deepEqual([room.game, room.role, room.paired, room.rev, room.done, room.turns.length, room.expiresAt], ['duo', 0, false, 0, false, 0, '2026-12-21T09:00:00.000Z']);
+  assert.equal(JSON.stringify(room).includes('subject-a'), false, '계정 번호는 응답에 없다');
+  assert.equal((await post(b, { key: room.key })).status, 200);
+  const bView = (await (await post(b, { key: room.key })).json()).room; assert.deepEqual([bView.role, bView.paired], [1, true]); assert.equal((await post(c, { key: room.key })).status, 403, '이미 두 사람이 있는 방');
+  const item = { id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '한마디', memo: '비밀 메모', ticks: [{ t: 1 }], momentKey: 'mk-1' };
+  assert.equal((await post(b, { key: room.key, rev: 0, turn: { item, label: '첫 차례' } })).status, 409, '호스트 차례에 게스트는 못 보낸다');
+  res = await post(a, { key: room.key, rev: 0, turn: { item, label: '첫 차례' } }); assert.equal(res.status, 200);
+  room = (await res.json()).room;
+  assert.equal(room.rev, 1); assert.equal(room.turns[0].label, '첫 차례');
+  assert.equal('memo' in room.turns[0].item, false, '메모는 방에 저장·전달하지 않는다'); assert.equal('ticks' in room.turns[0].item, false);
+  assert.equal((await post(a, { key: room.key, rev: 0, turn: { end: true } })).status, 409); assert.equal((await post(c, { key: room.key, rev: 1, turn: { end: true } })).status, 403);
+  assert.equal((await post(b, { key: room.key, rev: 1, turn: { item: { ...item, id: 'dQw4w9WgXcQ', start: 9, hit: 2, end: 10 } } })).status, 400);
+  res = await post(b, { key: room.key, rev: 1, turn: { item: { ...item, start: 1, hit: 2, end: 5, note: '둘째' }, label: '둘째 차례' } }); assert.equal(res.status, 200); room = (await res.json()).room;
+  assert.equal(room.rev, 2);
+  const plain = { id: 'abcdefghijk', start: 0, hit: 1, end: 2, whole: false, out: false };
+  assert.equal((await post(a, { key: room.key, rev: 2, turn: { item: plain } })).status, 200);
+  assert.equal((await post(b, { key: room.key, rev: 3, turn: { item: plain } })).status, 200);
+  assert.equal((await post(a, { key: room.key, rev: 4, turn: { item: plain } })).status, 200);
+  res = await post(b, { key: room.key, rev: 5, turn: { end: true, label: '끝' } }); assert.equal(res.status, 200); room = (await res.json()).room;
+  assert.deepEqual([room.rev, room.done, room.turns.length], [6, true, 6]);
+  assert.equal((await post(a, { key: room.key, rev: 6, turn: { end: true } })).status, 409, '끝난 방');
+  // 나가기·닫힌 방·참가자만
+  let r2 = (await (await post(a, { game: 'duel' })).json()).room;
+  assert.equal((await post(b, { key: r2.key, leave: true })).status, 403, '참가자가 아닌 사람은 못 나간다');
+  assert.equal((await post(a, { key: r2.key, leave: true })).status, 200); assert.equal((await post(b, { key: r2.key })).status, 410, '닫힌 방');
+  r2 = (await (await post(a, { game: 'duel' })).json()).room;
+  assert.equal((await post(b, { key: r2.key })).status, 200); assert.equal((await post(c, { key: r2.key, leave: true })).status, 403); assert.equal((await post(a, { key: r2.key, leave: true })).status, 200);
+  // 차단(양방향): 막힌 사이는 같은 방에 못 들어간다.
+  await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  const blocked = (await (await post(b, { game: 'talk' })).json()).room;
+  assert.equal((await post(a, { key: blocked.key })).status, 403);
+  await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' }); assert.equal((await post(a, { key: blocked.key })).status, 200);
+  // 호스트당 활성 방 5개 상한.
+  for (let i = 0; i < 5; i += 1) assert.equal((await post(c, { game: 'duo' })).status, 200);
+  assert.equal((await post(c, { game: 'duo' })).status, 409, '상한');
+  // 만료: 24시간 뒤 410, 7일 넘은 방만 정리.
+  const timed = (await (await post(b, { game: 'duel' })).json()).room;
+  clock = new Date(clock.getTime() + 24 * 60 * 60 * 1000 + 1);
+  res = await post(a, { key: timed.key }); assert.equal(res.status, 410); assert.equal((await res.json()).error.code, 'room_expired');
+  assert.equal(await server.roomService.prune(), 0, '7일 전 만료된 방만 정리한다'); clock = new Date(clock.getTime() + 7 * 24 * 60 * 60 * 1000 + 1);
+  assert.ok(await server.roomService.prune() >= 1);
+  const apiRoom = JSON.parse(JSON.stringify(await a.api.room({ game: 'duo' }))); assert.match(apiRoom.key, /^[A-Za-z0-9_-]{24,64}$/);
+  const apiJoin = JSON.parse(JSON.stringify(await b.api.room({ key: apiRoom.key }))); assert.equal(apiJoin.role, 1);
 });
 
 // #3000 묶음 D: 러브트리 5 사람 모으기(lovetree_v5_collects)·빠졌다(lovetree_v5_falls)·러비 목록.
@@ -983,7 +1110,7 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
 
 // #3000 묶음 D: 서버 시작 경로(server/index.js)가 5 서비스를 모두 정의한 뒤에 듣는다.
 // 번들만 설치한 배포 판에서 v5PeopleService 가 정의 전에 쓰여 ReferenceError 로 죽던 자리를 잡는다(가짜 pg 로 DB 없이 띄운다).
-test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을 주고 5 사람 경로가 이어져 있다', { timeout: 90000 }, async (t) => {
+test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을 주고 5 사람·놀이 수 경로가 이어져 있다', { timeout: 90000 }, async (t) => {
   const { spawn } = await import('node:child_process');
   const net = await import('node:net');
   const port = await new Promise((resolve, reject) => {
@@ -1016,7 +1143,158 @@ test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을
   assert.deepEqual(await lovees.json(), { lovees: [] });
   const gone = await fetch(`http://127.0.0.1:${port}/api/v5/people?person=nobody`);
   assert.equal(gone.status, 404, '없는 사람은 404 로 답한다(경로가 살아 있다)');
+  // 5 놀이 수 경로도 핸들러 표에 이어져 실제로 답한다(정의를 빠뜨리면 여기서 404 로 드러난다).
+  const counts = await fetch(`http://127.0.0.1:${port}/api/v5/play-counts`);
+  assert.equal(counts.status, 200, '놀이 수 경로가 살아 있다: ' + out.slice(-600));
+  assert.ok(Array.isArray((await counts.json()).games), '놀이 수 응답 모양');
+  // #3021: 발견 게시물 경로도 핸들러 표에 이어져 실제로 답한다(비공개만 있으니 빈 목록).
+  const discoveries = await fetch(`http://127.0.0.1:${port}/api/v5/discoveries`);
+  assert.equal(discoveries.status, 200, '발견 경로가 살아 있다: ' + out.slice(-600));
+  assert.deepEqual(await discoveries.json(), { discoveries: [] });
+  // #3021 5번: 세계 첫눈 지도용 공개 집계 경로도 살아 있다.
+  const countries = await fetch(`http://127.0.0.1:${port}/api/v5/discoveries/countries`);
+  assert.equal(countries.status, 200, '나라 집계 경로가 살아 있다: ' + out.slice(-600));
+  assert.deepEqual(await countries.json(), { countries: [], total: 0 });
+  // #3021 6번(취향 월드컵): 월드컵 목록 경로가 살아 있다.
+  const cups = await fetch(`http://127.0.0.1:${port}/api/v5/cups`);
+  assert.equal(cups.status, 200, '월드컵 경로가 살아 있다: ' + out.slice(-600));
+  assert.deepEqual(await cups.json(), { cups: [] });
+  // #3021 5·7번: 계정별 동의 경로는 로그인 없으면 401 로 답한다(경로가 없으면 404).
+  const consent = await fetch(`http://127.0.0.1:${port}/api/v5/country-consent`);
+  assert.equal(consent.status, 401, '나라 공개 동의 경로가 살아 있다: ' + out.slice(-600));
+  const match = await fetch(`http://127.0.0.1:${port}/api/v5/match-prefs`);
+  assert.equal(match.status, 401, '매칭 동의 경로가 살아 있다: ' + out.slice(-600));
   child.kill('SIGTERM');
   await new Promise((resolve) => child.once('exit', resolve));
   assert.ok(!/ReferenceError/.test(out), '시작 중 정의 오류 없음: ' + out.slice(-600));
+});
+
+// #3021: 샘플 층(sample-api.js)은 로컬 정적 확인용이다. 운영 주소에서는 서버가 답하지 않아도 샘플 자료를 쓰지 않는다.
+test('#3021 account 층 고르기: 운영 주소에서는 서버가 답하지 않아도 샘플이 아니라 서버 층만 쓴다', async () => {
+  const loadAccount = async (location) => {
+    const context = vm.createContext({
+      console, JSON, Object, Promise, String, Error,
+      location,
+      ServerApi: { probe: async () => false, mode: () => 'none', call: async (m) => 'server:' + m },
+      SampleApi: { call: async (m) => 'sample:' + m }
+    });
+    vm.runInContext(await readFile(ROOT + 'public/v5/account.js', 'utf8'), context, { filename: 'account.js' });
+    return vm.runInContext('account', context);
+  };
+  // 운영 주소(https://lovetree.padiem.net/v5/): 서버가 답하지 않아도 서버 층만.
+  const prod = await loadAccount({ pathname: '/v5/', search: '', hostname: 'lovetree.padiem.net', protocol: 'https:', assign() {} });
+  assert.equal(prod.sampleLayer(), false, '운영 주소는 샘플 층을 쓰지 않는다');
+  assert.equal(prod.server(), true, '운영 주소는 서버 층이다');
+  assert.deepEqual(await prod.list(), 'server:list', '프로브가 실패해도 샘플로 떨어지지 않는다');
+  // 로컬 정적 확인(127.0.0.1·localhost·file): 서버가 없으면 샘플 층.
+  for (const location of [
+    { pathname: '/v5/', search: '', hostname: '127.0.0.1', protocol: 'http:', assign() {} },
+    { pathname: '/v5/', search: '', hostname: 'localhost', protocol: 'http:', assign() {} },
+    { pathname: '/v5/index.html', search: '', hostname: '', protocol: 'file:', assign() {} }
+  ]) {
+    const local = await loadAccount(location);
+    assert.equal(local.sampleLayer(), true, '로컬 정적 확인 자리: ' + location.hostname);
+    assert.equal(local.server(), false, '로컬 정적 확인은 서버 층이 아니다: ' + location.hostname);
+    assert.deepEqual(await local.list(), 'sample:list', '로컬 정적 확인은 샘플 층을 쓴다');
+  }
+});
+
+test('#3000 묶음 C 쪽지 서버 연결: 메모·줄별 시각(ticks)이 트리 전용 값 표에 남고, 공개 읽기는 memoOpen 일 때만 메모를 준다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const guest = await boot(server.origin);
+  const one = await a.call('save', { tree: { name: '쪽지 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa'), moment('bbbbbbbbbbb', 10, 20)] } });
+  // 쪽지 두 줄 + 줄별 시각: change 가 트리 전용 값(lovetree_v5_tree_extras)으로 올라간다.
+  await a.call('change', { treeKey: one.key, momentKey: 'aaaaaaaaaaa', change: { memo: '첫 줄\n둘째 줄', ticks: [{ line: 0, t: 2.5 }, { line: 1, t: 7 }] } });
+  const mine = await a.api.readTreeExtras({ treeId: one.key });
+  assert.equal(mine.moments.aaaaaaaaaaa.memo, '첫 줄\n둘째 줄');
+  assert.deepEqual([...mine.moments.aaaaaaaaaaa.ticks].map((x) => [x.line, x.t]), [[0, 2.5], [1, 7]]);
+  // 공개 읽기: memoOpen 이 아니면 메모·ticks 가 빠진다(서버 규칙).
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: one.key });
+  const hidden = await guest.api.readTreeExtras({ shareId });
+  assert.equal(hidden.moments.aaaaaaaaaaa?.memo, undefined, '공개 전에는 메모가 오지 않는다');
+  // 주인이 메모를 공개하면 공개 읽기에도 메모가 온다.
+  await a.api.saveTreeExtras(one.key, { memoOpen: true });
+  const shown = await guest.api.readTreeExtras({ shareId });
+  assert.equal(shown.memoOpen, true);
+  assert.equal(shown.moments.aaaaaaaaaaa.memo, '첫 줄\n둘째 줄');
+  assert.deepEqual([...shown.moments.aaaaaaaaaaa.ticks].map((x) => [x.line, x.t]), [[0, 2.5], [1, 7]]);
+  // 기념일 · 머무는 순간 · 장르도 같은 표에 남는다.
+  await a.api.saveTreeExtras(one.key, { anniversaryDate: '2026-12-01', stayMomentKey: 'bbbbbbbbbbb', genre: 'night' });
+  const got = await a.api.readTreeExtras({ treeId: one.key });
+  assert.deepEqual([got.anniversaryDate, got.stayMomentKey, got.genre], ['2026-12-01', 'bbbbbbbbbbb', 'night']);
+});
+
+test('#3000 묶음 C 보기 허용 목록: 길(path)이 서버에 저장되어 다른 기기에도 남고, 허용 밖 모양은 400 이다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const one = await a.call('save', { tree: { name: '길 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
+  // 보기 바꾸기: 길(path) — 12-20 에 서버 허용 목록(V5_TREE_SKINS)에 들어갔다.
+  await a.call('look', { treeKey: one.key, skin: 'path' });
+  const mine = await a.api.readTreeExtras({ treeId: one.key });
+  assert.equal(mine.skin, 'path', '서버 표에 path 가 저장된다');
+  // 다른 기기(기기 캐시 없음)에도 서버 값으로 보인다.
+  const b = await boot(server.origin); await b.login(); await b.call('current');
+  const [seen] = await b.call('list');
+  assert.equal(seen.skin, 'path', '다른 기기의 목록에도 길(path)이 보인다');
+  const opened = await b.call('tree', { treeKey: one.key });
+  assert.equal(opened.skin, 'path', '다른 기기에서 연 트리도 길(path)이다');
+  // 허용 밖 값은 400 이고 기존 값은 그대로다.
+  await assert.rejects(() => a.api.saveTreeExtras(one.key, { skin: 'neon' }), (error) => String(error.message) === '400');
+  assert.equal((await a.api.readTreeExtras({ treeId: one.key })).skin, 'path', '거절된 뒤에도 path 그대로');
+
+});
+
+test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 공유 주소로 되며, bare 면 메모성 값이 빠지고 취소·비공개·남의 변경은 막힌다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const guest = await boot(server.origin);
+  const one = await a.call('save', { tree: { name: '축하 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
+  const shareId = await a.api.shareTree(one.key);
+  assert.match(shareId, /^[\w-]{20,64}$/, '4.1 공유 행의 shareId 를 그대로 쓴다');
+  const saved = await a.api.saveShareState(shareId, {
+    form: 'heart', n: 30, days: 5, template: 'mind', skin: 'mind', bare: true, at: 'aaaaaaaaaaa',
+    looks: { memoView: 'letter', fold: { aaaaaaaaaaa: 'o' }, pins: { x: { m: 'mind', x: 1, y: 2 } }, whys: ['까닭'], board: { words: [{ text: '비밀 글', x: 1, y: 2 }], ties: [{ a: 'aaaaaaaaaaa', b: 'aaaaaaaaaaa', why: '비밀 까닭' }], paper: 1 } }
+  });
+  assert.deepEqual([saved.form, saved.n, saved.days, saved.bare], ['heart', 30, 5, true]);
+  // bare(메모 빼고 공유)면 메모성 값(보드 글·실 까닭·접기·핀)이 저장되지 않는다.
+  const looks = saved.looks;
+  assert.equal(looks.memoView, 'letter', '메모와 상관없는 모양 값은 남는다');
+  assert.equal('fold' in looks, false, '접기 빠짐');
+  assert.equal('pins' in looks, false, '핀 빠짐');
+  assert.equal('whys' in looks, false, '까닭 빠짐');
+  assert.deepEqual(looks.board.words, [], '보드 글 빠짐');
+  assert.equal(looks.board.ties[0].why, '', '실 까닭 빠짐');
+  assert.equal(looks.board.paper, 1);
+  // 다른 사람·로그인 전이 바꾸려 하면 막힌다(403 / 401).
+  await assert.rejects(() => b.api.saveShareState(shareId, { form: 'star', n: 1, days: 1 }), (error) => String(error.message) === '403');
+  await assert.rejects(() => guest.api.saveShareState(shareId, { form: 'star', n: 1, days: 1 }), (error) => ['401', '403'].includes(String(error.message)));
+  // 공개 읽기(게스트·다른 회원): 축하 상태가 보인다.
+  const seen = await guest.api.shareState(shareId);
+  assert.deepEqual([seen.form, seen.n, seen.days, seen.bare], ['heart', 30, 5, true]);
+  assert.equal((await b.api.shareState(shareId)).form, 'heart');
+  // 허용 밖 값은 400.
+  await assert.rejects(() => a.api.saveShareState(shareId, { form: 'heart', n: 0, days: 1 }), (error) => String(error.message) === '400');
+  await assert.rejects(() => a.api.saveShareState(shareId, { form: 'heart', n: 30 }), (error) => String(error.message) === '400');
+  await assert.rejects(() => a.api.saveShareState(shareId, { form: 'diamond', n: 1, days: 1 }), (error) => String(error.message) === '400');
+  // 주인이 바꾸면 같은 공유 주소가 새 값으로 보인다(만들기·바꾸기 같은 길).
+  const changed = await a.api.saveShareState(shareId, { form: 'star', n: 100, days: 13, template: 'mind', skin: 'mind', bare: false, looks: { fold: { a: 'o' } } });
+  assert.deepEqual([changed.form, changed.n, changed.days, 'fold' in changed.looks], ['star', 100, 13, true]);
+  // 비공개로 바꾸면 공유 상태를 볼 수 없다.
+  await a.call('open', { treeKey: one.key, on: false });
+  await assert.rejects(() => guest.api.shareState(shareId), (error) => ['403', '404'].includes(String(error.message)));
+  await a.call('open', { treeKey: one.key, on: true });
+  assert.equal((await guest.api.shareState(shareId)).form, 'star', '다시 공개하면 같은 주소로 보인다');
+  // 주인이 공유를 취소하면 410 이고, 취소된 공유는 주인도 바꿀 수 없다(409).
+  const sid2 = await a.api.shareTree(one.key);
+  await a.api.saveShareState(sid2, { form: 'tree', n: 30, days: 2, template: 'mind', skin: 'mind', bare: true, looks: {} });
+  assert.equal((await guest.api.shareState(sid2)).form, 'tree');
+  await a.api.revokeShare(sid2);
+  await assert.rejects(() => guest.api.shareState(sid2), (error) => String(error.message) === '410');
+  await assert.rejects(() => a.api.saveShareState(sid2, { form: 'star', n: 1, days: 1 }), (error) => String(error.message) === '409');
+  await assert.rejects(() => guest.call('tree', { treeKey: sid2 }), (error) => ['404', '410'].includes(String(error.message)));
 });

@@ -273,7 +273,7 @@ test('도구 묶음: 모든 등록을 한 번씩 연결하고 각 화면에서 3
   const declared = new Set();
   for (const screen of ['home', 'explore', 'shelf', 'tree', 'board', 'book', 'map', 'moment', 'settings']) {
     const tools = toolsFor({ ...shot, screen }, { owned: true, writable: true });
-    assert.ok(tools.length > 0 && tools.length <= 33);
+    assert.ok(tools.length > 0 && tools.length <= 32);
     assert.ok(tools.some(t => t.name === 'open_screen'));
     for (const tool of tools) {
       declared.add(tool.name);

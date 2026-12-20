@@ -91,6 +91,16 @@ install -m 0644 "$source_root/public/v41/i18n/en.mjs" "$app/public/v41/i18n/en.m
 if [[ -f "$source_root/public/v41/i18n/ja.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/i18n/ja.mjs" "$app/public/v41/i18n/ja.mjs"
 fi
+# #790: 스페인어·포르투갈어·태국어 사전도 뒤에 더한 파일이다 — 있을 때만 넣는다.
+if [[ -f "$source_root/public/v41/i18n/es.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/i18n/es.mjs" "$app/public/v41/i18n/es.mjs"
+fi
+if [[ -f "$source_root/public/v41/i18n/pt.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/i18n/pt.mjs" "$app/public/v41/i18n/pt.mjs"
+fi
+if [[ -f "$source_root/public/v41/i18n/th.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/i18n/th.mjs" "$app/public/v41/i18n/th.mjs"
+fi
 install -m 0644 "$source_root/public/v41/tags.mjs" "$app/public/v41/tags.mjs"
 # 서버 SQL이 최소 순간 수 한 벌(public/v41/first-tree-guide.mjs)을 읽으므로 함께 복사한다.
 install -m 0644 "$source_root/public/v41/first-tree-guide.mjs" "$app/public/v41/first-tree-guide.mjs"
@@ -157,6 +167,10 @@ install -m 0644 "$source_root/public/v41/youtube-id.mjs" "$app/public/v41/youtub
 # 말로 찾기·낱말 검색의 결과 종류 판정 한 벌(#2985) — server/ai-assist-json.js가 읽는다.
 if [[ -f "$source_root/public/v41/find-kind.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/find-kind.mjs" "$app/public/v41/find-kind.mjs"
+fi
+# 제목 표시 한 벌(#2995)이 읽는 기본 제목 문구 — book-usability.mjs가 정적 import 한다.
+if [[ -f "$source_root/public/v41/i18n/generated-moment-title.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/i18n/generated-moment-title.mjs" "$app/public/v41/i18n/generated-moment-title.mjs"
 fi
 if [[ -f "$source_root/public/v41/youtube-id.js" ]]; then
   install -m 0644 "$source_root/public/v41/youtube-id.js" "$app/public/v41/youtube-id.js"

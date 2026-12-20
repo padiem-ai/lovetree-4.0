@@ -63,11 +63,80 @@ const ServerApi=(()=>{
  function setExtras(v){try{localStorage.setItem(extraKey(),JSON.stringify(v))}catch{}}
  function lemon(){try{const v=localStorage.getItem('lt5.lemon');return LEMONS.includes(v)?v:LEMONS[0]}catch{return LEMONS[0]}}
 
+ // ---------- #3000 묶음 C: 트리 전용 값(표 lovetree_v5_tree_extras)과 주고받기 ----------
+ // 기기 캐시(extras())는 그대로 두고, 서버가 답하면 서버 값으로 캐시를 채운다(서버 우선). 쓰기는 보낸 뒤 서버에도 알린다.
+ let pulled=new Set(),pulling=new Map();
+ function serverExtrasOf(e){
+  if(!e||typeof e!=='object')return null;
+  const out={};
+  if(typeof e.kind==='string'&&e.kind)out.kind=e.kind;
+  // 서버가 받는 모양 이름만 보낸다(서버 V5_TREE_SKINS 와 같은 목록 — 'path'(길)도 12-20 에 들어갔다).
+  const SKIN_OK=['love','bloom','vine','list','mind','index','cells','board','calendar','lp','book','shelf','statue','wall','path','play','shorts'];
+  if(typeof e.skin==='string'&&(e.skin===''||SKIN_OK.includes(e.skin)))out.skin=e.skin;
+  if(typeof e.genre==='string')out.genre=e.genre;
+  if(typeof e.memoOpen==='boolean')out.memoOpen=e.memoOpen;
+  if(typeof e.memoTake==='boolean')out.memoTake=e.memoTake;
+  if('anniversaryDate' in e)out.anniversaryDate=e.anniversaryDate||null;
+  const stay=typeof e.stayMomentKey==='string'?e.stayMomentKey:(typeof e.stay==='string'?e.stay:'');
+  if(stay)out.stayMomentKey=stay;
+  if(e.play&&typeof e.play==='object'&&!Array.isArray(e.play))out.play=e.play;
+  if(e.looks&&typeof e.looks==='object'&&!Array.isArray(e.looks))out.looks=e.looks;
+  if(Array.isArray(e.loose)){const loose=e.loose.map(x=>({memoKey:String(x?.memoKey||''),text:String(x?.text||''),from:String(x?.from||'')})).filter(x=>x.text);if(loose.length)out.loose=loose}
+  if(e.moments&&typeof e.moments==='object'&&!Array.isArray(e.moments)){
+   const ms={};
+   for(const [k,m] of Object.entries(e.moments)){
+    if(!m||typeof m!=='object'||Array.isArray(m))continue;
+    const row={};for(const f of ['start','hit','end','whole','out','memo','ticks','shape','vertical','people','year','at'])if(m[f]!==undefined)row[f]=m[f];
+    if(Object.keys(row).length)ms[k]=row
+   }
+   if(Object.keys(ms).length)out.moments=ms
+  }
+  return Object.keys(out).length?out:null
+ }
+ function fromServerExtras(x,local){
+  const base=local&&typeof local==='object'?{...local}:{};
+  if(!x)return base;
+  if(x.kind)base.kind=x.kind;
+  if(typeof x.skin==='string'&&x.skin)base.skin=x.skin;
+  base.genre=x.genre||'';base.memoOpen=x.memoOpen===true;base.memoTake=x.memoTake===true;
+  if('anniversaryDate' in x)base.anniversaryDate=x.anniversaryDate||null;
+  base.stayMomentKey=x.stayMomentKey||'';if(base.stayMomentKey)base.stay=base.stayMomentKey;
+  if('looks' in x)base.looks=x.looks&&typeof x.looks==='object'?x.looks:{};
+  if('loose' in x)base.loose=Array.isArray(x.loose)?x.loose:[];
+  if(x.play)base.play=x.play;
+  if(x.moments&&typeof x.moments==='object'){base.moments={...(base.moments||{})};for(const [k,m] of Object.entries(x.moments))if(m&&typeof m==='object')base.moments[k]={...(base.moments[k]||{}),...m}}
+  return base
+ }
+ // 내 트리들의 서버 값을 읽어 기기 캐시에 반영한다. 실패하면 기기 값 그대로.
+ async function pullExtras(ids){
+  const todo=ids.filter(id=>id&&!pulled.has(id)&&!pulling.has(id));if(!todo.length)return;
+  const all=extras();let touched=false;
+  await Promise.all(todo.map(async id=>{
+   const job=(async()=>{try{const got=await http('/api/v5/tree-extras?treeId='+encodeURIComponent(id));return got&&got.extras?got.extras:null}catch{return null}})();
+   pulling.set(id,job);const got=await job;pulling.delete(id);
+   if(got){all.trees[id]=fromServerExtras(got,all.trees[id]);touched=true;pulled.add(id)}
+  }));
+  if(touched)setExtras(all)
+ }
+ async function pushExtras(treeId,data){
+  const body=serverExtrasOf(data);if(!body)return null;
+  try{const got=await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:String(treeId),extras:body}});return got?.extras??null}catch{return null}
+ }
+ // 워크스페이스를 읽을 때마다: 처음 로그인 때 기기 값을 한 번 올리고(import), 아직 안 읽은 트리의 서버 값을 캐시로 채운다.
+ let importingFor='';
+ async function syncExtras(){
+  if(!doc||!me)return;
+  if(importingFor!==doc.subject){importingFor=doc.subject;try{await importLocalExtras()}catch{}}
+  await pullExtras((doc.trees||[]).map(t=>t.id))
+ }
+
  // ---------- 워크스페이스 ----------
  async function domainReady(){domain??=await import('/v41/domain.mjs');return domain}
  async function load(){
   const got=await http('/api/workspace?features=bound-writes,delta-writes');
   doc={revision:got.revision,subject:got.subject,trees:Array.isArray(got.state?.trees)?got.state.trees:[]};
+  shares=null;                // 공개 주소 목록도 새로 읽는다
+  await syncExtras();
   return doc;
  }
  async function ready(){if(!me)throw fail(401);return doc||load()}
@@ -147,7 +216,9 @@ const ServerApi=(()=>{
   else{start=s??0;end=en!==null&&en>start?en:start+60;hit=start}
   return {momentKey:m.id,id,start,hit,end,whole,out:!!e.out,note:cut(m.note,160),memo:cut(e.memo,160),
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url)),
-   videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked};
+   videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
+   // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
+   ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{})};
  }
  function toV5(tree,ex={}){
   const em=ex.moments||{};
@@ -157,6 +228,12 @@ const ServerApi=(()=>{
   if(ex.looks)out.looks=ex.looks;
   if(ex.play)out.play=ex.play;
   if(ex.open)out.open=true;
+  // #3000 묶음 C: 트리 전용 칸
+  if(ex.genre)out.genre=ex.genre;
+  if(ex.memoOpen)out.memoOpen=true;
+  if(ex.memoTake)out.memoTake=true;
+  if(ex.anniversaryDate)out.anniversaryDate=ex.anniversaryDate;
+  if(ex.stayMomentKey)out.stayMomentKey=ex.stayMomentKey;
   return out;
  }
  const sameOrder=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
@@ -202,11 +279,23 @@ const ServerApi=(()=>{
  }
  function extrasOf(v5){
   const moments={};
-  for(const m of v5.moments)moments[m.momentKey]={start:m.start,hit:m.hit,end:m.end,whole:!!m.whole,out:!!m.out,shape:m.shape||'',vertical:!!m.vertical,memo:m.memo||'',liked:!!m.liked};
+  for(const m of v5.moments){
+   const row={start:m.start,hit:m.hit,end:m.end,whole:!!m.whole,out:!!m.out,shape:m.shape||'',vertical:!!m.vertical,memo:m.memo||'',liked:!!m.liked};
+   if(Array.isArray(m.ticks)&&m.ticks.length)row.ticks=m.ticks;
+   if(Array.isArray(m.people)&&m.people.length)row.people=m.people;
+   if(Number.isInteger(m.year))row.year=m.year;
+   if(Number.isFinite(m.at))row.at=m.at;
+   moments[m.momentKey]=row
+  }
   const out={kind:v5.kind||'basic',skin:v5.skin||'mind',loose:v5.loose||[],moments};
   if(v5.looks)out.looks=v5.looks;
   if(v5.play)out.play=v5.play;
   if(v5.open)out.open=true;
+  if(v5.genre)out.genre=v5.genre;
+  if(v5.memoOpen)out.memoOpen=true;
+  if(v5.memoTake)out.memoTake=true;
+  if(v5.anniversaryDate)out.anniversaryDate=v5.anniversaryDate;
+  if(v5.stayMomentKey)out.stayMomentKey=v5.stayMomentKey;
   return out;
  }
  // #2950: 나만 보기 트리에는 공개 주소가 없어 4.1 반응 저장소에 넣을 수 없다 — 내 마음은 기기 값(extras.liked)으로 읽는다.
@@ -246,8 +335,23 @@ const ServerApi=(()=>{
     throw e;
    }
    const all=extras();Object.assign(all.trees,kept);setExtras(all);
+   // #3000 묶음 C: 바뀐 트리의 전용 값을 서버 표에도 보낸다(실패해도 기기 값은 남는다). 새로 심은 트리도 보낸다.
+   for(const [key,data] of Object.entries(kept)){const body=serverExtrasOf(data);if(body)pendingExtras.set(key,body)}
+   await flushExtras()
   }
   return answer;
+ }
+ // 보낸 전용 값을 서버에 알린다(잇달아 고치면 마지막 것만).
+ const pendingExtras=new Map();let flushingExtras=null;
+ async function flushExtras(){
+  if(flushingExtras)return flushingExtras;
+  flushingExtras=(async()=>{
+   while(pendingExtras.size){
+    const [key,body]=pendingExtras.entries().next().value;pendingExtras.delete(key);
+    try{await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:String(key),extras:body}})}catch{}
+   }
+  })().finally(()=>{flushingExtras=null});
+  return flushingExtras
  }
  async function mineList(){
   await load();
@@ -269,6 +373,19 @@ const ServerApi=(()=>{
   const got=await http('/api/public/shares/'+encodeURIComponent(key));
   const v=got?.tree&&toV5(got.tree,{});
   if(!v)throw fail(404);
+  // #3000 묶음 C: 남의 공개 트리도 shareId 로 전용 값(모양 · 배경 · 공개한 메모)을 읽는다. 서버가 memoOpen 이 아니면 메모를 빼고 준다.
+  try{
+   const got2=await http('/api/v5/tree-extras?shareId='+encodeURIComponent(key)),ex=got2&&got2.extras;
+   if(ex){
+    if(ex.skin)v.skin=ex.skin;
+    if(ex.genre)v.genre=ex.genre;
+    v.memoOpen=ex.memoOpen===true;v.memoTake=ex.memoTake===true;
+    if(ex.anniversaryDate)v.anniversaryDate=ex.anniversaryDate;
+    if(ex.looks&&typeof ex.looks==='object')v.looks={...(v.looks||{}),...ex.looks};
+    if(ex.moments&&typeof ex.moments==='object')v.moments=v.moments.map(m=>{const x=ex.moments[m.momentKey];if(!x)return m;
+     return {...m,...(typeof x.memo==='string'?{memo:cut(x.memo,160)}:{}),...(Array.isArray(x.ticks)?{ticks:x.ticks}:{}),...(Number.isFinite(x.at)?{at:x.at}:{})}})
+   }
+  }catch{}
   return withStats(decorate(key,v,false,got.share?.owner?.handle||''),key);
  }
  async function browse(){
@@ -518,10 +635,8 @@ const ServerApi=(()=>{
    const clean=deviceExtrasForServer(one,treeMoments.get(treeId));
    if(clean)trees[treeId]=clean;
   }
-  if(!Object.keys(trees).length){
-   if(subject){try{localStorage.setItem(flag,'1')}catch{}}
-   return {...empty,done:true};
-  }
+  // 기기에 올릴 값이 없으면 '올렸다' 표시를 남기지 않는다 — 나중에 생긴 기기 값도 처음 한 번은 올라가게.
+  if(!Object.keys(trees).length)return {...empty,done:true};
   const got=await http('/api/v5/tree-extras/import',{method:'POST',body:{trees}});
   if(subject){try{localStorage.setItem(flag,'1')}catch{}}
   return {imported:Array.isArray(got?.imported)?got.imported:[],skipped:Array.isArray(got?.skipped)?got.skipped:[],
@@ -655,7 +770,219 @@ const ServerApi=(()=>{
    throw error;
   }
  }
+ // #3000 묶음 E·F: 아래는 새 함수만 더한다 — 기존 call·savePlay·plays 등은 그대로 둔다.
+// 2판 새 놀이 7종의 확장 값(made·genre·who·say·data·versus·sourceShareId·sourceKind)까지 저장한다.
+ async function savePlayFull(p){
+  await ready();
+  const body={clientKey:String(p.clientKey||''),game:String(p.game||''),version:Number.isInteger(p.version)?p.version:1,
+   mode:typeof p.mode==='string'?p.mode:'',result:String(p.result||''),score:Number.isInteger(p.score)?p.score:null,
+   big:Number.isInteger(p.big)?p.big:null,custom:p.custom===true,turns:Array.isArray(p.turns)?p.turns:[]};
+  if(p.treeId)body.treeId=String(p.treeId);
+  if(p.made===true)body.made=true;
+  if(typeof p.genre==='string'&&p.genre)body.genre=p.genre;
+  if(typeof p.who==='string'&&p.who)body.who=p.who;
+  if(typeof p.say==='string'&&p.say)body.say=p.say;
+  if(p.data&&typeof p.data==='object'&&!Array.isArray(p.data)&&Object.keys(p.data).length)body.data=p.data;
+  if(typeof p.versus==='string'&&p.versus)body.versus=p.versus;
+  if(typeof p.sourceShareId==='string'&&p.sourceShareId)body.sourceShareId=p.sourceShareId;
+  if(typeof p.sourceKind==='string'&&p.sourceKind)body.sourceKind=p.sourceKind;
+  const got=await http('/api/v5/plays',{method:'POST',body});
+  const row=got?.play;
+  if(!row)return null;
+  return {...playOf(row),
+   ...(row.made===true?{made:true}:{}),...(row.genre?{genre:row.genre}:{}),...(row.who?{who:row.who}:{}),
+   ...(row.say?{say:row.say}:{}),...(row.data&&Object.keys(row.data).length?{data:row.data}:{}),
+   ...(row.versus?{versus:row.versus}:{}),...(row.sourceShareId?{sourceShareId:row.sourceShareId}:{}),
+   ...(row.sourceKind?{sourceKind:row.sourceKind}:{})};
+ }
+ // 놀이 수: 공개 합계 읽기·오늘 한 번 세기(같은 사람·같은 놀이·같은 날은 서버가 한 줄만 남긴다).
+ async function playCounts(q={}){
+  const game=q&&q.game?String(q.game):'';
+  const got=await http('/api/v5/play-counts'+(game?'?game='+encodeURIComponent(game):''));
+  return {games:Array.isArray(got?.games)?got.games:[],today:String(got?.today||'')};
+ }
+ async function countPlay(game,shareId=''){
+  await ready();
+  const body={game:String(game||'')};
+  if(shareId)body.shareId=String(shareId);
+  return await http('/api/v5/play-counts',{method:'POST',body});
+ }
+ // 2인 방: 만들기({game})·들어가기({key})·차례({key,rev,turn})·나가기({key,leave:true}). visitor 자기신고는 보내지 않는다.
+ async function room(fields={}){
+  await ready();
+  const src=fields&&typeof fields==='object'&&!Array.isArray(fields)?fields:{};
+  const body={};
+  if(src.key){body.key=String(src.key);if(src.leave===true)body.action='leave';else if(src.turn!==undefined)body.action='turn';else body.action='join'}
+  else{body.action='create';body.game=String(src.game||'')}
+  if(src.rev!==undefined)body.rev=Number(src.rev);
+  if(src.turn!==undefined)body.turn=src.turn;
+  const got=await http('/api/v5/rooms',{method:'POST',body});
+  return got?.room??got;
+ }
+ // 축하 공유 상태: 주인 쓰기(PUT)·공개 읽기(GET, 4.x 공개 규칙).
+ async function shareState(shareId){
+  const got=await http('/api/v5/share-state?shareId='+encodeURIComponent(String(shareId??'')));
+  return got?.shareState??null;
+ }
+ async function saveShareState(shareId,state){
+  await ready();
+  const src=state&&typeof state==='object'&&!Array.isArray(state)?state:{};
+  const got=await http('/api/v5/share-state',{method:'PUT',body:{shareId:String(shareId??''),state:src}});
+  return got?.shareState??null;
+ }
+ // #3000 묶음 F: 공유 행 하나 — 4.1 공유 주소(shareId)를 그대로 쓴다. 공개 상태를 켜고, 살아 있는 공유가 없을 때만 새로 만든다.
+ async function shareTree(treeKey){
+  await ready();
+  const tree=doc.trees.find(t=>t.id===treeKey);
+  if(!tree)throw fail(404);
+  const id=encodeURIComponent(tree.id);
+  await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'public'}});
+  shares=null;
+  let shareId=await shareFor(tree.id);
+  if(!shareId){
+   const view='book';
+   const {preview}=await http('/api/shares/preview',{method:'POST',body:{treeId:tree.id,view}});
+   const got=await http('/api/shares',{method:'POST',body:{treeId:tree.id,view,previewToken:String(preview?.previewToken||'')}});
+   shareId=String(got?.share?.id||'');
+   shares=null;
+  }
+  if(!shareId)throw fail(500);
+  const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:true};setExtras(all);
+  return shareId
+ }
+ // 주인이 공유를 취소한다(4.1 공유 취소와 같은 길). 취소한 공유 주소는 볼 수 없다.
+ async function revokeShare(shareId){
+  await ready();
+  await http('/api/shares/'+encodeURIComponent(String(shareId||'')),{method:'DELETE'});
+  shares=null;
+  return true
+ }
+ // ---------- 5 발견 게시물·세계 첫눈(#3021 3·5번): 5 전용 표 lovetree_v5_discoveries ----------
+ // 공개 목록(기본) 또는 내 목록(scope:'mine'). 응답 항목은 서버 모양 그대로 돌려준다.
+ async function discoveries(q={}){
+  const mine=q?.scope==='mine';
+  if(mine)await ready();
+  const params=new URLSearchParams();
+  if(mine)params.set('scope','mine');
+  if(q?.limit)params.set('limit',String(q.limit));
+  const query=params.toString();
+  const got=await http('/api/v5/discoveries'+(query?'?'+query:''));
+  return Array.isArray(got?.discoveries)?got.discoveries:[];
+ }
+ async function discovery(id){
+  const got=await http('/api/v5/discoveries/'+encodeURIComponent(String(id??'')));
+  return got?.discovery??null;
+ }
+ // 만들기(번호 없음)·고치기(discoveryId 있음). source:'moment'(treeId·momentId) 또는 'link'(videoId·start·end).
+ // targetCountry 는 올린 사람이 고르는 대상의 나라(두 글자 나라 코드, 빈칸 가능) — 위치로 추측하지 않는다.
+ async function saveDiscovery(p={}){
+  await ready();
+  const src=p&&typeof p==='object'&&!Array.isArray(p)?p:{};
+  const body={};
+  for(const key of ['source','treeId','momentId','videoId','url','start','end','title','subjectName','subjectType','reason','visibility','targetCountry'])if(src[key]!==undefined)body[key]=src[key];
+  const id=src.discoveryId?String(src.discoveryId):'';
+  const got=await http('/api/v5/discoveries'+(id?'/'+encodeURIComponent(id):''),{method:id?'PUT':'POST',body});
+  return got?.discovery??null;
+ }
+ async function removeDiscovery(id){
+  await ready();
+  return await http('/api/v5/discoveries/'+encodeURIComponent(String(id??'')),{method:'DELETE'});
+ }
+ // 반응: kind 'fell'(나도 빠졌어)·'saved'(저장), on 기본 켬. sec 는 '반했어' 시점(초, 선택).
+ // 반응한 사람의 나라는 본인 공개 동의(saveCountryConsent)가 있을 때만 서버가 저장한다.
+ async function reactDiscovery(id,p={}){
+  await ready();
+  const src=p&&typeof p==='object'&&!Array.isArray(p)?p:{};
+  const body={kind:String(src.kind||''),on:src.on!==false};
+  if(src.sec!==undefined&&src.sec!==null)body.sec=src.sec;
+  return await http('/api/v5/discoveries/'+encodeURIComponent(String(id??''))+'/reactions',{method:'POST',body});
+ }
+ // 세계 첫눈 지도용 공개 집계: 공개 게시물만, 나라별 수(빈 나라는 빠진다).
+ async function discoveryCountries(){
+  const got=await http('/api/v5/discoveries/countries');
+  return {countries:Array.isArray(got?.countries)?got.countries:[],total:Number(got?.total)||0};
+ }
+ // ---------- 5 취향 월드컵 작품(#3021 6번): 5 전용 표 lovetree_v5_cups · lovetree_v5_cup_plays ----------
+ async function cups(q={}){
+  const mine=q?.scope==='mine';
+  if(mine)await ready();
+  const params=new URLSearchParams();
+  if(mine)params.set('scope','mine');
+  if(q?.limit)params.set('limit',String(q.limit));
+  const query=params.toString();
+  const got=await http('/api/v5/cups'+(query?'?'+query:''));
+  return Array.isArray(got?.cups)?got.cups:[];
+ }
+ async function cup(id){
+  const got=await http('/api/v5/cups/'+encodeURIComponent(String(id??'')));
+  return got?.cup??null;
+ }
+ // 만들기(번호 없음)·고치기(cupId 있음). 후보는 4~64개, 각 후보는 순간 참조(moment) 또는 링크+구간(link).
+ async function saveCup(p={}){
+  await ready();
+  const src=p&&typeof p==='object'&&!Array.isArray(p)?p:{};
+  const body={};
+  for(const key of ['title','topic','field','candidates','visibility','recommended'])if(src[key]!==undefined)body[key]=src[key];
+  const id=src.cupId?String(src.cupId):'';
+  const got=await http('/api/v5/cups'+(id?'/'+encodeURIComponent(id):''),{method:id?'PUT':'POST',body});
+  return got?.cup??null;
+ }
+ async function removeCup(id){
+  await ready();
+  return await http('/api/v5/cups/'+encodeURIComponent(String(id??'')),{method:'DELETE'});
+ }
+ // 참여 기록: 우승(후보 열쇠)·선택 경로(열쇠 목록). 월드컵 원본 대진은 바뀌지 않는다.
+ async function playCup(id,p={}){
+  await ready();
+  const src=p&&typeof p==='object'&&!Array.isArray(p)?p:{};
+  const body={winner:String(src.winner||'')};
+  if(Array.isArray(src.path))body.path=src.path.map(x=>String(x));
+  return await http('/api/v5/cups/'+encodeURIComponent(String(id??''))+'/plays',{method:'POST',body});
+ }
+ // ---------- 5 계정별 동의(#3021 5·7번): 나라 공개·닮은 러비 매칭 참여(기본 꺼짐) ----------
+ async function countryConsent(){
+  await ready();
+  const got=await http('/api/v5/country-consent');
+  return got?.on===true;
+ }
+ async function saveCountryConsent(on){
+  await ready();
+  const got=await http('/api/v5/country-consent',{method:'PUT',body:{on:on===true}});
+  return got?.on===true;
+ }
+ // 닮은 러비 매칭: 참여 동의와 매칭에 쓸 내 공개 트리 번호 목록. 계산·결과는 아직 없다.
+ async function matchPrefs(){
+  await ready();
+  const got=await http('/api/v5/match-prefs');
+  return {matchOn:got?.matchOn===true,treeIds:Array.isArray(got?.treeIds)?got.treeIds.filter(x=>typeof x==='string'):[]};
+ }
+ async function saveMatchPrefs(p={}){
+  await ready();
+  const src=p&&typeof p==='object'&&!Array.isArray(p)?p:{};
+  const body={};
+  if(src.matchOn!==undefined)body.matchOn=src.matchOn===true;
+  if(src.treeIds!==undefined)body.treeIds=Array.isArray(src.treeIds)?src.treeIds.map(String):src.treeIds;
+  const got=await http('/api/v5/match-prefs',{method:'PUT',body});
+  return {matchOn:got?.matchOn===true,treeIds:Array.isArray(got?.treeIds)?got.treeIds.filter(x=>typeof x==='string'):[]};
+ }
  // 로그인하고 돌아왔을 때, 떠나기 전 자리(이 탭에 적어 둔 것)를 한 번만 돌려준다.
  function back(){try{const v=sessionStorage.getItem(NEXT_KEY);sessionStorage.removeItem(NEXT_KEY);return v&&v.startsWith('/v5/')?v:''}catch{return ''}}
- return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras});
+ // 트리 전용 값: 내 트리는 treeId, 남의 공개 트리는 shareId. 쓰기는 주인만(로그인).
+ async function readExtras(q={}){
+  if(typeof q.shareId==='string'&&q.shareId)return readTreeExtras({shareId:q.shareId});
+  await ready();await syncExtras();return (extras().trees[String(q.treeId??'')])||null
+ }
+ async function saveExtras(treeId,part){
+  await ready();
+  const all=extras(),id=String(treeId??''),cur=all.trees[id]||{};
+  const next={...cur,...(part&&typeof part==='object'?part:{})};
+  if(part&&part.moments&&typeof part.moments==='object')next.moments={...(cur.moments||{}),...part.moments};
+  all.trees[id]=next;setExtras(all);pulled.add(id);
+  await pushExtras(id,serverExtrasOf(part)||serverExtrasOf(next));
+  return next
+ }
+ return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
+  savePlayFull,playCounts,countPlay,room,shareState,saveShareState,shareTree,revokeShare,
+  discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
+  cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs});
 })();

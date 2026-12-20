@@ -139,7 +139,7 @@ export function youtubeRangeEmbedUrl(videoId, start, end, lang = '') {
   if (Number.isSafeInteger(end) && end > s) params.push(`end=${end}`);
   params.push('rel=0');
   // #2548: 재생기 글자(보기·공유 등)는 화면 언어를 따른다 — 언어를 넘긴 길에서만 hl을 붙인다(옛 주소 그대로가 기본).
-  if (lang === 'ko' || lang === 'en' || lang === 'ja') params.push(`hl=${lang}`);
+  if (lang === 'ko' || lang === 'en' || lang === 'ja' || lang === 'es' || lang === 'pt' || lang === 'th') params.push(`hl=${lang}`);
   return `https://www.youtube.com/embed/${encodeURIComponent(id)}?${params.join('&')}`;
 }
 
@@ -388,6 +388,13 @@ function optionalText(value, name, max) {
   if (typeof value !== 'string' || value.length > max) throw new Error(`${name}을(를) 1~${max}자로 적어 주세요.`);
   return value.trim();
 }
+// #2995: 빈 제목 칸을 잘못 문자열로 바꾼 'undefined'·'null'은 제목이 아니다(저장·불러오기·표시 공통).
+const MISSING_TITLE_LITERAL = /^(undefined|null)$/i;
+const isMissingTitleLiteral = value => typeof value === 'string' && MISSING_TITLE_LITERAL.test(value.trim());
+function optionalTitleText(value, name, max) {
+  const title = optionalText(value, name, max);
+  return isMissingTitleLiteral(title) ? '' : title;
+}
 // #2682: 값이 없을 때 문자열 'undefined'·'null'로 잘못 저장된 길 제목은 빈 제목으로 받는다(앞뒤 공백·대소문자 무시). 화면은 빈 제목을 '이름 없는 길 n'으로 보인다.
 function pathTitleText(value) {
   const title = optionalText(value, '길 제목', 100);
@@ -513,6 +520,8 @@ function normalizeStoredMediaMetadata(value) {
     const item = value[key];
     if (item === undefined || item === null) continue;
     if (typeof item !== 'string' || item.length > max) throw new Error('미디어 정보의 글자 수와 형식을 확인해 주세요.');
+    // #2995: 이미 잘못 저장된 'undefined'·'null' 제목·채널은 없는 값으로 읽는다.
+    if ((key === 'title' || key === 'channel') && isMissingTitleLiteral(item)) continue;
     out[key] = item;
   }
   return {...out, ...normalizeVerticalMedia(value)};
@@ -520,8 +529,8 @@ function normalizeStoredMediaMetadata(value) {
 function normalizeMediaMetadata(value, url) {
   if (value === undefined || value === null) return null;
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('미디어 정보를 확인해 주세요.');
-  const title = optionalText(value.title, '미디어 제목', 240);
-  const channel = optionalText(value.channel, '미디어 채널', 160);
+  const title = optionalTitleText(value.title, '미디어 제목', 240);
+  const channel = optionalTitleText(value.channel, '미디어 채널', 160);
   // 저장은 주소의 공개 가능 여부를 판단하지 않는다. 공개 응답에서만 거른다.
   const images = {};
   for (const key of ['thumbnail', 'thumbnailUrl', 'poster', 'image', 'authorName']) {
@@ -556,12 +565,13 @@ export function safeUrl(value = '', formatError = (_reason, message) => message)
   return url.href;
 }
 export function suggestMomentTitle({ title = '', note = '', url = '', mediaMetadata = null } = {}, formatGenerated = title => title) {
-  const explicit = optionalText(title, '순간 제목', 80);
+  const explicit = optionalTitleText(title, '순간 제목', 80);
   if (explicit) return explicit;
   // #344(2026-11-10 대표 요청): 미리보기 때 서버 oEmbed 프록시가 받아 둔 영상 제목을 자동 제목으로 쓴다(80자 자르기).
   // 우선순위: 사용자 입력 > 영상 제목 > 마음 한마디 첫 줄 > 기존 도메인 규칙. oEmbed를 못 받으면(빈 값) 기존 규칙으로 물러난다.
   // src/domain.js(서버가 쓰는 같은 규칙)와 이 규칙이 같은지 tests/v41-video-title.test.mjs가 확인한다.
-  const videoTitle = typeof mediaMetadata?.title === 'string' ? mediaMetadata.title.trim() : '';
+  const rawVideoTitle = typeof mediaMetadata?.title === 'string' ? mediaMetadata.title.trim() : '';
+  const videoTitle = isMissingTitleLiteral(rawVideoTitle) ? '' : rawVideoTitle;
   if (videoTitle) return shortened(videoTitle, 80);
   const memo = optionalText(note, '마음 한마디', 500);
   if (memo) return shortened(memo.split(/\r?\n/)[0] || memo);
@@ -991,7 +1001,8 @@ export function quickAdd(state, input, clock = new Date().toISOString()) {
   // #1316: 주소의 시작 초는 기존 자동 채움 함수로 읽어 일반 추가와 같은 규칙으로 저장한다.
   const url = input?.url || '';
   const fromUrl = fillStartFromUrl(url, '');
-  const source = { url, mediaMetadata: input?.mediaMetadata, ...normalizeMomentSource(input), ...(fromUrl === null ? {} : { startSeconds: fromUrl }) };
+  // #2985: 화면이 화면 언어로 정한 기본 제목(input.title)을 빠른 추가도 그대로 저장한다.
+  const source = { title: input?.title, url, mediaMetadata: input?.mediaMetadata, ...normalizeMomentSource(input), ...(fromUrl === null ? {} : { startSeconds: fromUrl }) };
   const moment = { ...validateMomentInput(source), id: newId(), parentId: null, relation: '', links: [], createdAt: clock };
   const trees = state.trees;
   // #638(고른 트리 우선, CTO 결정 2026-11-15): 지금 고른 트리(input.treeId)에 담는다. 예전(#327)에는

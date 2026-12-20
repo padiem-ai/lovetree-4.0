@@ -18,7 +18,7 @@ root.innerHTML=`<div class="land">
    <button class="chip" id="draftBack" hidden></button></div>
   <button class="circle" id="motion"></button>
   <button class="down" data-go="trees" aria-label="${esc(T('seeTheTrees'))}">${icon('down')}</button></section>
- <section id="trees" class="paper"><div class="poster"><h2 lang="en">EVERY<br>MOMENT<br>MOVES<span>.</span></h2><span class="sticker" aria-hidden="true">${lemon(1)}</span></div>
+ <section id="trees" class="paper"><div class="poster"><h2 class="pick">${esc(T('lovetreePick'))}<span>.</span></h2><span class="sticker" aria-hidden="true">${lemon(1)}</span></div>
   <div class="shelf"><div class="shelfTop"><span class="look2"><button aria-pressed="true">${esc(T('trees'))}</button><button id="toMoments">${esc(T('moments'))}</button></span><h3>${esc(T('someonesTree'))}</h3><div class="arrows"><button class="circle" aria-label="${esc(T('previousTree'))}" data-slide="-1">${icon('left')}</button><button class="circle" aria-label="${esc(T('nextTree'))}" data-slide="1">${icon('right')}</button></div></div><div id="piles"></div></div></section>
  <section id="moment" class="dark"><div class="stage"><div id="feature">
    <h2>${esc(T('saveTheMomentsThatMoved'))}<br>${esc(T('andTheyConnectInto'))} <em>${esc(T('aStoryOfYourOwn'))}</em>${['ko','ja'].includes(Lang.now)?esc(T('sign')):''}<span>.</span></h2>
@@ -117,7 +117,7 @@ $('.logo').onclick=e=>{e.preventDefault();go('hello')};
 
 // ---------- 누군가의 트리 ----------
 const stack=t=>{const n=t.moments.length;return '<span class="stack">'+[2,1,0].map(i=>photo(t.moments[i%n],true)).join('')+'</span>'};
-$('#piles').innerHTML=trees.map((t,i)=>'<button data-tree="'+i+'" class="pile">'+stack(t)+'<b>'+esc(t.name)+'</b><small>'+esc(LT.list(t.who,T('treeCount',t.moments.length)))+'</small></button>').join('');
+$('#piles').innerHTML=trees.map((t,i)=>'<button data-tree="'+i+'" class="pile" data-example="1">'+stack(t)+'<b>'+esc(t.name)+'</b><small>'+esc(LT.list(t.who,T('treeCount',t.moments.length)))+'</small></button>').join('');
 $('#toMoments').onclick=()=>LT.go('/moments');
 $$('[data-tree]').forEach(b=>b.onclick=()=>openTree(+b.dataset.tree));
 $$('[data-slide]').forEach(b=>b.onclick=()=>$('#piles').scrollBy({left:+b.dataset.slide*$('#piles').clientWidth*.79,behavior:'smooth'}));
@@ -151,13 +151,19 @@ document.addEventListener('visibilitychange',()=>document.hidden?rest():wake());
 
 // ---------- 놀이 ----------
 const kinds=[['전체',T('all')],['함께',T('catWith')],['도전',T('catDare')],['이야기',T('catStory')],['쇼츠',T('shorts')]];
-const kind=k=>['suga','v','jimin','six'].includes(k)?'쇼츠':['talk','duo','duel','counter','relay','meet','yeotalk'].includes(k)?'함께':['then','jk','san','back','binge','yeo','deny','gather'].includes(k)?'이야기':'도전';
+// #3000 묶음 E: 2판 새 놀이 — kin 은 함께, past·person 은 이야기, first·faces·cup·whothis 는 도전(기본).
+const kind=k=>['suga','v','jimin','six'].includes(k)?'쇼츠':['talk','duo','duel','counter','relay','meet','yeotalk','kin'].includes(k)?'함께':['then','jk','san','back','binge','yeo','deny','gather','past','person'].includes(k)?'이야기':'도전';
+// 놀이 수(공개 합계): 놀이 상자 카드에 "N명이 해 봤어요"를 작게 적는다.
+let played={},shown=[];
 function filter(id='전체'){
+ shown=id;
  $('#filters').innerHTML=kinds.map(([k,label])=>'<button class="chip" data-kind="'+k+'" aria-pressed="'+(id===k)+'">'+label+'</button>').join('');
  $$('#filters button').forEach(b=>b.onclick=()=>filter(b.dataset.kind));
- $('#choices').innerHTML=[...catalog.values()].filter(g=>id==='전체'||kind(g.id)===id).map(g=>'<button class="choice" style="--c:'+g.color+'" data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+esc(titleOf(g))+'</b><small>'+esc(descOf(g))+'</small></button>').join('');
+ $('#choices').innerHTML=[...catalog.values()].filter(g=>id==='전체'||kind(g.id)===id).map(g=>'<button class="choice" style="--c:'+g.color+'" data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+esc(titleOf(g))+'</b><small>'+esc(descOf(g))+'</small>'+(played[g.id]?'<small class="played">'+esc(T('playedN',{n:played[g.id]}))+'</small>':'')+'</button>').join('');
  $$('#choices button').forEach(b=>b.onclick=()=>Arcade.open(b.dataset.game))
 }
+function loadPlayed(){Promise.resolve(typeof account==='object'&&account.playCounts?account.playCounts():null).then(got=>{const next={};for(const row of (got&&got.games)||[])if(row&&row.game)next[row.game]=row.total;played=next;if(!host.hidden)filter(shown) }).catch(()=>{})}
+loadPlayed();
 root.querySelector('[data-to41]').onclick=e=>{e.preventDefault();location.assign(LT.to41())};
 $$('[data-add-moment]').forEach(b=>b.onclick=()=>Composer.open());
 $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
@@ -180,6 +186,7 @@ globalThis.Door={go,rest,wake,
  news(n){const b=$('#bell');b.hidden=!Store.nick;b.lastChild.hidden=!n;b.lastChild.textContent=n>99?'99+':n},
  show(id,tab){if(tab)filter(tab);requestAnimationFrame(()=>$('#'+id).scrollIntoView({block:'start'}))},
  draw(){
+   loadPlayed();
    const t=Store.draft();$('#draftBack').hidden=!t;if(t)$('#draftBack').textContent=T('savedMoments')+' '+t.moments.length+' ›';
    $('#account').textContent=Store.nick?T('menuSpace'):T('logIn');cards.forEach(place);dress();if(!$('#growing').firstChild)reel(0,0,false);wake()
  }};

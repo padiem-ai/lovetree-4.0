@@ -1206,6 +1206,45 @@ CREATE INDEX IF NOT EXISTS lovetree_v5_plays_unplanted_idx
 COMMENT ON TABLE lovetree_v5_plays IS
   'LoveTree 5 solo play results (#2884). Owner-only. Never store real names or contact details.';
 
+-- #3000 묶음 E·F: 2판 새 놀이 7종이 저장하는 값(마이그레이션 v5-plays-share-v2-261220과 같은 내용).
+-- 기존 줄은 기본값 그대로 남는다. data 상한 API 20,000바이트·표 CHECK 24,000바이트.
+ALTER TABLE lovetree_v5_plays ADD COLUMN IF NOT EXISTS made boolean NOT NULL DEFAULT false;
+ALTER TABLE lovetree_v5_plays ADD COLUMN IF NOT EXISTS genre text NOT NULL DEFAULT '';
+ALTER TABLE lovetree_v5_plays ADD COLUMN IF NOT EXISTS who text NOT NULL DEFAULT '';
+ALTER TABLE lovetree_v5_plays ADD COLUMN IF NOT EXISTS say text NOT NULL DEFAULT '';
+ALTER TABLE lovetree_v5_plays ADD COLUMN IF NOT EXISTS data jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE lovetree_v5_plays ADD COLUMN IF NOT EXISTS versus text NOT NULL DEFAULT '';
+ALTER TABLE lovetree_v5_plays ADD COLUMN IF NOT EXISTS source_share_id text;
+ALTER TABLE lovetree_v5_plays ADD COLUMN IF NOT EXISTS source_kind text NOT NULL DEFAULT '';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_plays_genre_len' AND conrelid = 'lovetree_v5_plays'::regclass) THEN
+    ALTER TABLE lovetree_v5_plays ADD CONSTRAINT lovetree_v5_plays_genre_len CHECK (char_length(genre) <= 24);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_plays_who_len' AND conrelid = 'lovetree_v5_plays'::regclass) THEN
+    ALTER TABLE lovetree_v5_plays ADD CONSTRAINT lovetree_v5_plays_who_len CHECK (char_length(who) <= 24);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_plays_say_len' AND conrelid = 'lovetree_v5_plays'::regclass) THEN
+    ALTER TABLE lovetree_v5_plays ADD CONSTRAINT lovetree_v5_plays_say_len CHECK (char_length(say) <= 120);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_plays_versus_len' AND conrelid = 'lovetree_v5_plays'::regclass) THEN
+    ALTER TABLE lovetree_v5_plays ADD CONSTRAINT lovetree_v5_plays_versus_len CHECK (char_length(versus) <= 60);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_plays_data_shape' AND conrelid = 'lovetree_v5_plays'::regclass) THEN
+    ALTER TABLE lovetree_v5_plays ADD CONSTRAINT lovetree_v5_plays_data_shape
+      CHECK (jsonb_typeof(data) = 'object' AND octet_length(data::text) <= 24000);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_plays_source_share_len' AND conrelid = 'lovetree_v5_plays'::regclass) THEN
+    ALTER TABLE lovetree_v5_plays ADD CONSTRAINT lovetree_v5_plays_source_share_len
+      CHECK (source_share_id IS NULL OR source_share_id ~ '^[A-Za-z0-9_-]{20,64}$');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_plays_source_kind_check' AND conrelid = 'lovetree_v5_plays'::regclass) THEN
+    ALTER TABLE lovetree_v5_plays ADD CONSTRAINT lovetree_v5_plays_source_kind_check
+      CHECK (source_kind IN ('', 'play', 'dare', 'made'));
+  END IF;
+END
+$$;
+
 -- #3000 묶음 C: 러브트리 5(/v5/) 트리 전용 값 표(마이그레이션 v5-tree-extras-261220과 같은 내용). 5 전용 — 4.1 은 읽지 않는다.
 -- 실명·연락처는 넣지 않는다. 주인(subject_id)만 쓰고, 공개 읽기는 4.x 공개 규칙으로 거른다.
 -- 트리별 표가 없으므로 (product_id, subject_id) → lovetree_workspaces 외래키(ON DELETE CASCADE)로 계정·작업공간 삭제 때 함께 지운다.
@@ -1230,7 +1269,7 @@ CREATE TABLE IF NOT EXISTS lovetree_v5_tree_extras (
   CONSTRAINT lovetree_v5_tree_extras_tree_len CHECK (tree_id ~ '^[A-Za-z0-9_-]{1,80}$'),
   CONSTRAINT lovetree_v5_tree_extras_skin_check CHECK (
     skin IN ('', 'love', 'bloom', 'vine', 'list', 'mind', 'index', 'cells', 'board',
-             'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'play', 'shorts')
+             'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'path', 'play', 'shorts')
   ),
   CONSTRAINT lovetree_v5_tree_extras_genre_check CHECK (
     genre IN ('', 'night', 'romance', 'thriller', 'comedy', 'fantasy', 'music')
@@ -1246,6 +1285,97 @@ CREATE TABLE IF NOT EXISTS lovetree_v5_tree_extras (
 );
 COMMENT ON TABLE lovetree_v5_tree_extras IS
   'LoveTree 5 per-tree extras (#3000). Owner-only writes; public reads follow 4.x share rules. Never store real names or contact details.';
+
+-- #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태(마이그레이션 v5-plays-share-v2-261220과 같은 내용).
+-- 5 전용 표다. 계정 삭제 때 subject_id 기준으로 지운다(ACCOUNT_USER_TABLES).
+CREATE TABLE IF NOT EXISTS lovetree_v5_play_counts (
+  product_id text NOT NULL,
+  game_id text NOT NULL,
+  day date NOT NULL,
+  subject_id text NOT NULL,
+  share_id text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, game_id, day, subject_id),
+  CONSTRAINT lovetree_v5_play_counts_game CHECK (game_id ~ '^[a-z0-9-]{1,24}$'),
+  CONSTRAINT lovetree_v5_play_counts_share_len CHECK (share_id = '' OR share_id ~ '^[A-Za-z0-9_-]{20,64}$')
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_play_counts_subject_idx
+  ON lovetree_v5_play_counts (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_play_counts IS
+  'LoveTree 5 play counts (#3000). One row per (game, UTC day, player) — repeat plays do not inflate totals. Public reads return totals only.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_rooms (
+  product_id text NOT NULL,
+  room_key text NOT NULL,
+  game_id text NOT NULL,
+  host_subject_id text NOT NULL,
+  guest_subject_id text,
+  turn integer NOT NULL DEFAULT 0,
+  data jsonb NOT NULL DEFAULT '{"turns":[],"done":false}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  closed_at timestamptz,
+  PRIMARY KEY (product_id, room_key),
+  CONSTRAINT lovetree_v5_rooms_key_len CHECK (room_key ~ '^[A-Za-z0-9_-]{20,64}$'),
+  CONSTRAINT lovetree_v5_rooms_game_check CHECK (game_id IN ('duo', 'duel', 'talk')),
+  CONSTRAINT lovetree_v5_rooms_turn_range CHECK (turn BETWEEN 0 AND 6),
+  CONSTRAINT lovetree_v5_rooms_guest_diff CHECK (guest_subject_id IS NULL OR guest_subject_id <> host_subject_id),
+  CONSTRAINT lovetree_v5_rooms_data_shape CHECK (jsonb_typeof(data) = 'object' AND octet_length(data::text) <= 65536),
+  CONSTRAINT lovetree_v5_rooms_expiry CHECK (expires_at > created_at),
+  CONSTRAINT lovetree_v5_rooms_host_len CHECK (char_length(host_subject_id) BETWEEN 1 AND 128),
+  CONSTRAINT lovetree_v5_rooms_guest_len CHECK (guest_subject_id IS NULL OR char_length(guest_subject_id) BETWEEN 1 AND 128)
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_rooms_host_active_idx
+  ON lovetree_v5_rooms (product_id, host_subject_id, expires_at) WHERE closed_at IS NULL;
+CREATE INDEX IF NOT EXISTS lovetree_v5_rooms_guest_idx
+  ON lovetree_v5_rooms (product_id, guest_subject_id) WHERE guest_subject_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS lovetree_v5_rooms_expiry_idx
+  ON lovetree_v5_rooms (expires_at);
+COMMENT ON TABLE lovetree_v5_rooms IS
+  'LoveTree 5 two-player rooms (#3000). Server-generated 24-char keys, 24h expiry, max 5 active rooms per host, no memo fields.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_share_state (
+  product_id text NOT NULL,
+  share_id text NOT NULL,
+  subject_id text NOT NULL,
+  form text NOT NULL DEFAULT '',
+  n integer,
+  days integer,
+  template text NOT NULL DEFAULT '',
+  skin text NOT NULL DEFAULT '',
+  play boolean NOT NULL DEFAULT false,
+  bare boolean NOT NULL DEFAULT false,
+  play_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+  state jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, share_id),
+  CONSTRAINT lovetree_v5_share_state_share_fk
+    FOREIGN KEY (product_id, share_id)
+    REFERENCES lovetree_shares (product_id, share_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_share_state_share_len CHECK (share_id ~ '^[A-Za-z0-9_-]{20,64}$'),
+  CONSTRAINT lovetree_v5_share_state_subject_len CHECK (char_length(subject_id) BETWEEN 1 AND 128),
+  CONSTRAINT lovetree_v5_share_state_form_check CHECK (form IN ('', 'heart', 'star', 'tree')),
+  CONSTRAINT lovetree_v5_share_state_n_range CHECK (n IS NULL OR n BETWEEN 1 AND 1000),
+  CONSTRAINT lovetree_v5_share_state_days_range CHECK (days IS NULL OR days BETWEEN 1 AND 99999),
+  CONSTRAINT lovetree_v5_share_state_celebration CHECK (
+    (form = '' AND n IS NULL AND days IS NULL)
+    OR (form <> '' AND n IS NOT NULL AND days IS NOT NULL)
+  ),
+  CONSTRAINT lovetree_v5_share_state_template_len CHECK (template ~ '^([a-z0-9_-]{1,20})?$'),
+  CONSTRAINT lovetree_v5_share_state_skin_len CHECK (skin ~ '^([a-z0-9_-]{1,20})?$'),
+  CONSTRAINT lovetree_v5_share_state_play_shape CHECK (
+    jsonb_typeof(play_json) = 'object' AND octet_length(play_json::text) <= 24000
+  ),
+  CONSTRAINT lovetree_v5_share_state_state_shape CHECK (
+    jsonb_typeof(state) = 'object' AND octet_length(state::text) <= 131072
+  )
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_share_state_subject_idx
+  ON lovetree_v5_share_state (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_share_state IS
+  'LoveTree 5 celebration/play share state (#3000). Linked to lovetree_shares; owner-only writes; public reads follow 4.x share rules.';
 
 -- #3000 묶음 D: 러브트리 5(/v5/) 사람 모으기·빠졌다 표 둘(마이그레이션 v5-people-261220 과 같은 내용). 5 전용 — 4.1 은 읽지 않는다.
 -- 5 전용 표다 — 4.1 은 이 표를 읽지 않는다. 실명·연락처는 넣지 않는다. 로그인한 주인(subject_id)만 쓰고,
@@ -1286,3 +1416,197 @@ CREATE INDEX IF NOT EXISTS lovetree_v5_falls_day_idx
   ON lovetree_v5_falls (product_id, day, person_id);
 COMMENT ON TABLE lovetree_v5_falls IS
   'LoveTree 5 daily fell-for counts (#3000). One per account, person and day. Public reads are counts only (no identities). Never store real names or contact details.';
+
+
+-- #3021: 놀이 공개 범위 + 발견 게시물·반응(마이그레이션 v5-discovery-261221과 같은 내용).
+ALTER TABLE lovetree_v5_plays ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'private';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_plays_visibility_check' AND conrelid = 'lovetree_v5_plays'::regclass) THEN
+    ALTER TABLE lovetree_v5_plays ADD CONSTRAINT lovetree_v5_plays_visibility_check CHECK (visibility IN ('private', 'link', 'public'));
+  END IF;
+END
+$$;
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_discoveries (
+  product_id text NOT NULL,
+  discovery_id text NOT NULL,
+  subject_id text NOT NULL,
+  source text NOT NULL,
+  tree_id text NOT NULL DEFAULT '',
+  moment_id text NOT NULL DEFAULT '',
+  video_id text NOT NULL DEFAULT '',
+  start_sec integer NOT NULL DEFAULT 0,
+  end_sec integer NOT NULL DEFAULT 0,
+  title text NOT NULL,
+  subject_name text NOT NULL DEFAULT '',
+  subject_type text NOT NULL DEFAULT 'etc',
+  reason text NOT NULL DEFAULT '',
+  visibility text NOT NULL DEFAULT 'private',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, discovery_id),
+  CONSTRAINT lovetree_v5_discoveries_id_len CHECK (discovery_id ~ '^[A-Za-z0-9_-]{16,40}$'),
+  CONSTRAINT lovetree_v5_discoveries_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_discoveries_source_check CHECK (source IN ('moment', 'link')),
+  CONSTRAINT lovetree_v5_discoveries_visibility_check CHECK (visibility IN ('private', 'link', 'public')),
+  CONSTRAINT lovetree_v5_discoveries_type_check CHECK (subject_type IN ('person', 'ai', 'study', 'music', 'game', 'etc')),
+  CONSTRAINT lovetree_v5_discoveries_title_len CHECK (char_length(title) BETWEEN 1 AND 80),
+  CONSTRAINT lovetree_v5_discoveries_name_len CHECK (char_length(subject_name) <= 24),
+  CONSTRAINT lovetree_v5_discoveries_reason_len CHECK (char_length(reason) <= 200),
+  CONSTRAINT lovetree_v5_discoveries_video_len CHECK (video_id = '' OR video_id ~ '^[A-Za-z0-9_-]{6,20}$'),
+  CONSTRAINT lovetree_v5_discoveries_video_required CHECK (source <> 'link' OR video_id <> ''),
+  CONSTRAINT lovetree_v5_discoveries_ref_shape CHECK (source <> 'moment' OR (tree_id <> '' AND moment_id <> '')),
+  CONSTRAINT lovetree_v5_discoveries_tree_len CHECK (tree_id = '' OR char_length(tree_id) BETWEEN 1 AND 80),
+  CONSTRAINT lovetree_v5_discoveries_moment_len CHECK (moment_id = '' OR char_length(moment_id) BETWEEN 1 AND 120),
+  CONSTRAINT lovetree_v5_discoveries_range CHECK (start_sec >= 0 AND end_sec >= start_sec AND end_sec <= 43200)
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_discoveries_public_idx
+  ON lovetree_v5_discoveries (product_id, visibility, created_at DESC);
+CREATE INDEX IF NOT EXISTS lovetree_v5_discoveries_owner_idx
+  ON lovetree_v5_discoveries (product_id, subject_id, created_at DESC);
+COMMENT ON TABLE lovetree_v5_discoveries IS
+  'LoveTree 5 discovery posts (#3021). Owner-only writes; public reads follow 4.x share rules. Never store real names or contact details.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_discovery_reactions (
+  product_id text NOT NULL,
+  discovery_id text NOT NULL,
+  subject_id text NOT NULL,
+  kind text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, discovery_id, subject_id, kind),
+  CONSTRAINT lovetree_v5_discovery_reactions_kind_check CHECK (kind IN ('fell', 'saved')),
+  CONSTRAINT lovetree_v5_discovery_reactions_discovery_fk
+    FOREIGN KEY (product_id, discovery_id)
+    REFERENCES lovetree_v5_discoveries (product_id, discovery_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_discovery_reactions_subject_idx
+  ON lovetree_v5_discovery_reactions (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_discovery_reactions IS
+  'LoveTree 5 discovery reactions (#3021). One row per account, post and kind (fell/saved). Public reads return counts only.';
+
+-- #3021 5번(세계 첫눈): 대상 나라·반했어 시점·반응한 사람 나라 공개 동의(마이그레이션 v5-first-sight-261221 과 같은 내용).
+ALTER TABLE lovetree_v5_discoveries ADD COLUMN IF NOT EXISTS target_country text NOT NULL DEFAULT '';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_discoveries_country_check' AND conrelid = 'lovetree_v5_discoveries'::regclass) THEN
+    ALTER TABLE lovetree_v5_discoveries ADD CONSTRAINT lovetree_v5_discoveries_country_check
+      CHECK (target_country = '' OR target_country ~ '^[a-z]{2}$');
+  END IF;
+END
+$$;
+
+ALTER TABLE lovetree_v5_discovery_reactions ADD COLUMN IF NOT EXISTS sec integer;
+ALTER TABLE lovetree_v5_discovery_reactions ADD COLUMN IF NOT EXISTS country text NOT NULL DEFAULT '';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_discovery_reactions_sec_range' AND conrelid = 'lovetree_v5_discovery_reactions'::regclass) THEN
+    ALTER TABLE lovetree_v5_discovery_reactions ADD CONSTRAINT lovetree_v5_discovery_reactions_sec_range
+      CHECK (sec IS NULL OR sec BETWEEN 0 AND 43200);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_v5_discovery_reactions_country_check' AND conrelid = 'lovetree_v5_discovery_reactions'::regclass) THEN
+    ALTER TABLE lovetree_v5_discovery_reactions ADD CONSTRAINT lovetree_v5_discovery_reactions_country_check
+      CHECK (country = '' OR country ~ '^[a-z]{2}$');
+  END IF;
+END
+$$;
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_country_consents (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  country_public boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id),
+  CONSTRAINT lovetree_v5_country_consents_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE
+);
+COMMENT ON TABLE lovetree_v5_country_consents IS
+  'LoveTree 5 country public consent (#3021 world first sight). Off by default; reactor country is stored only when on. Never derive country from location.';
+
+-- #3021 6번(취향 월드컵 작품): 월드컵 표와 참여 기록 표(마이그레이션 v5-cups-261221 과 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_v5_cups (
+  product_id text NOT NULL,
+  cup_id text NOT NULL,
+  subject_id text NOT NULL,
+  title text NOT NULL,
+  topic text NOT NULL DEFAULT '',
+  field text NOT NULL DEFAULT 'all',
+  candidates jsonb NOT NULL DEFAULT '[]'::jsonb,
+  visibility text NOT NULL DEFAULT 'private',
+  recommended boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, cup_id),
+  CONSTRAINT lovetree_v5_cups_id_len CHECK (cup_id ~ '^[A-Za-z0-9_-]{16,40}$'),
+  CONSTRAINT lovetree_v5_cups_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_cups_field_check CHECK (field IN ('all', 'person', 'music', 'work', 'game', 'learn', 'life', 'etc')),
+  CONSTRAINT lovetree_v5_cups_visibility_check CHECK (visibility IN ('private', 'link', 'public')),
+  CONSTRAINT lovetree_v5_cups_title_len CHECK (char_length(title) BETWEEN 1 AND 80),
+  CONSTRAINT lovetree_v5_cups_topic_len CHECK (char_length(topic) <= 80),
+  CONSTRAINT lovetree_v5_cups_candidates_shape CHECK (
+    jsonb_typeof(candidates) = 'array' AND jsonb_array_length(candidates) BETWEEN 4 AND 64
+  )
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_cups_public_idx
+  ON lovetree_v5_cups (product_id, visibility, created_at DESC);
+CREATE INDEX IF NOT EXISTS lovetree_v5_cups_owner_idx
+  ON lovetree_v5_cups (product_id, subject_id, created_at DESC);
+COMMENT ON TABLE lovetree_v5_cups IS
+  'LoveTree 5 taste world cup works (#3021). Owner-only writes; public reads follow 4.x share rules. recommended is an operator-only label. Never store real names or contact details.';
+
+CREATE TABLE IF NOT EXISTS lovetree_v5_cup_plays (
+  product_id text NOT NULL,
+  cup_id text NOT NULL,
+  subject_id text NOT NULL,
+  winner text NOT NULL,
+  path jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, cup_id, subject_id),
+  CONSTRAINT lovetree_v5_cup_plays_cup_fk
+    FOREIGN KEY (product_id, cup_id)
+    REFERENCES lovetree_v5_cups (product_id, cup_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_cup_plays_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_cup_plays_winner_len CHECK (winner ~ '^c[0-9]{1,2}$'),
+  CONSTRAINT lovetree_v5_cup_plays_path_shape CHECK (
+    jsonb_typeof(path) = 'array' AND jsonb_array_length(path) <= 128
+  )
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_cup_plays_cup_idx
+  ON lovetree_v5_cup_plays (product_id, cup_id);
+CREATE INDEX IF NOT EXISTS lovetree_v5_cup_plays_subject_idx
+  ON lovetree_v5_cup_plays (product_id, subject_id);
+COMMENT ON TABLE lovetree_v5_cup_plays IS
+  'LoveTree 5 taste world cup plays (#3021). One row per account and cup; stores winner key and choice path only. Counts are real rows only.';
+
+-- #3021 7번(닮은 러비 매칭): 매칭 참여 동의와 고른 트리 목록(마이그레이션 v5-match-261221 과 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_v5_match_prefs (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  match_on boolean NOT NULL DEFAULT false,
+  tree_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id),
+  CONSTRAINT lovetree_v5_match_prefs_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_match_prefs_trees_shape CHECK (
+    jsonb_typeof(tree_ids) = 'array' AND jsonb_array_length(tree_ids) <= 50
+  )
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_match_prefs_on_idx
+  ON lovetree_v5_match_prefs (product_id) WHERE match_on;
+COMMENT ON TABLE lovetree_v5_match_prefs IS
+  'LoveTree 5 similar-lovey matching consent (#3021). Off by default; stores public tree ids only, never memo. No matching calculation here.';

@@ -53,6 +53,8 @@
 #band span{position:absolute;left:0;height:34px;line-height:32px;padding:0 14px;border:1.5px solid transparent;border-radius:999px;background:color-mix(in srgb,var(--ink) 9%,transparent);white-space:nowrap;font-size:17px;font-weight:640;will-change:transform}
 #band .mine{border-color:var(--lemon)}[data-theme=light] #band .mine{border-color:#d9a300}
 #band .rest{display:flex;align-items:center;gap:8px;height:46px;padding:0 10px;overflow:hidden}#band .rest span{position:static;flex:none}
+/* #3029: 멈춰 있을 때 띠 아래에 한 줄 안내 — 재생하면 댓글이 재생 시각에 맞춰 흘러간다 */
+#band .hint{position:absolute;left:12px;right:12px;bottom:8px;font-style:normal;font-size:12.5px;font-weight:640;line-height:1.3;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #paperSlot{display:flex;min-height:46px}#paperSlot>*{flex:1;padding:11px 18px;font-size:18px;line-height:24px}
 #paperSlot .noPaper{color:var(--soft);border-radius:14px;background:var(--card)}
 #say{display:flex;align-items:center;gap:9px;margin-top:9px}
@@ -120,9 +122,11 @@
 #atMenu button:hover,#atMenu button[aria-pressed=true]{background:var(--lemon);color:#24211b}
 
 /* ---------- 크게 보기: 넓은 모양 옆에 재생기가 그대로 있다 ---------- */
-#treePage.big{grid-template:52px minmax(0,1fr)/minmax(0,1fr) clamp(356px,29vw,600px);height:auto;overflow:hidden}
-.big #seeTree{grid-area:2/1;padding:8px 10px 10px}.big #see{grid-area:2/2;width:100%;align-self:center}
-.big :is(#treeDays,#treeWho,#treeAgain,#treeDare,#treeSend,#treeOpen,#seeSays,#seeTalk,#nameGo){display:none}
+/* #2952-1: 크게 보기에서도 왼쪽 영상 · 오른쪽 모양 차례는 그대로 두고, 모양이 그 자리에서 커진다 */
+#treePage.big{grid-template:52px minmax(0,1fr)/minmax(0,1fr) minmax(0,1.12fr);height:auto;overflow:hidden}
+.big #seeTree{grid-area:2/2;padding:8px 10px 10px;min-height:0}.big #see{grid-area:2/1;width:100%;min-width:0;align-self:center}
+/* #2952-1: 크게 보기에서도 [마음]·[댓글] 단추와 댓글 입력칸을 그대로 둔다 */
+.big :is(#treeDays,#treeWho,#treeAgain,#treeDare,#treeSend,#treeOpen,#seeSays,#nameGo){display:none}
 .big #seeFoot{flex-wrap:wrap}.big #seeWords{order:-1;flex:1 0 100%}.big #seeActs{margin-left:auto}
 .big .cells{max-width:1500px;margin:auto}
 
@@ -183,7 +187,7 @@
  :is(#treeOutcome,#treeAgain,#treeDare){order:6}#treeOutcome{font-size:14px;padding:8px 12px;flex:1 1 0;min-width:0;text-align:center}#treeTop:has(#treeOutcome:empty) .grow{display:none}
  #treeAgainNote{order:7;flex:0 0 100%;margin:0;font-size:12.5px;line-height:1.25;white-space:normal;padding:0 2px}
  #treePage.big{display:flex;flex-direction:column}.big #see{flex:none;width:auto;align-self:stretch}.big #seeTree{flex:1;min-height:0;margin-top:6px;margin-bottom:0}.big #treeShape{height:auto;flex:1}
- .big :is(#strip,#say,#seeActs){display:none}.big #seeFoot{display:flex;flex-wrap:nowrap;margin-top:2px}.big #seeWords{order:0;flex:1}.big #seeTop{order:0}
+ .big #strip{display:none}.big #seeFoot{display:flex;flex-wrap:wrap;margin-top:2px}.big #seeWords{order:0;flex:1}.big #seeTop{order:0}
  /* 폰의 서랍은 아래에서 올라오는 판: 손잡이 → 반 → 끝까지 */
  #memoTray{position:fixed;top:auto;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));width:auto;height:47px;border-radius:18px 18px 0 0;box-shadow:0 -10px 26px #0004;transition:height .3s cubic-bezier(.2,.8,.2,1);pointer-events:auto}.guest #memoTray{bottom:0}
  #memoTray.sliding{transition:none}
@@ -311,3 +315,103 @@
 #treeOpen:not([hidden]){display:inline-grid;place-items:center}
 #treeOpen>span{grid-area:1/1}
 #seeLike .n{display:inline-block;min-width:1ch;margin-left:.3em;font-weight:inherit;text-align:left}
+
+/* ================= #3000 묶음 C: 2판 트리 화면 · 보기 15종 · 쪽지 · 44px ================= */
+/* #2952-2: 영상 → 조작 줄 → 띠 → 입력칸(HTML 차례). 띠 높이가 바뀌어도 조작 단추는 제자리 */
+#see{display:flex;flex-direction:column}
+#see>*{flex:none}
+#see>#seg{margin-top:6px}
+/* #2952-3: 쪽지 띠와 흐르는 댓글 띠 높이를 같게 고정 */
+#band,#paperSlot{height:clamp(60px,calc(100dvh - 710px),136px);min-height:60px;overflow:hidden}
+#paperSlot{display:flex;align-items:stretch;gap:6px;background:var(--card);border-radius:14px;padding:4px 6px}
+#paperSlot .noPaper{border-radius:14px;padding:11px 18px;font-size:18px;line-height:24px;flex:1;color:var(--soft)}
+/* 앞 규칙(#paperSlot>*{flex:1;padding:11px 18px})을 쪽지 판 구조에 맞게 되돌린다 */
+#paperSlot>#memoBar{flex:none!important;padding:2px!important;font-size:inherit!important;line-height:inherit!important}
+#paperSlot>.notesWrap{flex:1!important;padding:0!important;font-size:inherit!important;line-height:inherit!important}
+/* 쪽지(메모) 세 모양 · 줄별 시각 · 접기 */
+#paperSlot #memoBar{display:flex;flex:none;flex-direction:row;align-items:center;gap:2px;padding:2px;border-radius:12px;background:color-mix(in srgb,var(--ink) 7%,transparent);align-self:center}
+#paperSlot #memoBar button{min-width:44px;min-height:44px;padding:0 8px;border-radius:10px;font-size:13px;font-weight:700;color:var(--soft);white-space:nowrap}
+#paperSlot #memoBar button[aria-pressed=true]{background:var(--lemon);color:var(--on)}
+#paperSlot .notesWrap{display:flex;flex:1;min-width:0;gap:6px;align-items:stretch}
+#paperSlot .notes{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:4px 10px;background:var(--paper);color:var(--inkp);border-radius:3px 3px 12px 3px;overflow:hidden}
+#paperSlot .notes.sub{background:transparent;color:var(--ink);border-radius:10px;border:1.5px dashed color-mix(in srgb,var(--ink) 26%,transparent)}
+#paperSlot .notes.stick{background:#fff7b0;box-shadow:0 6px 14px #2f220a2e}
+#paperSlot .notes ol{list-style:none;flex:1;min-height:0;margin:0;padding:0;display:grid;align-content:start;gap:1px;overflow:hidden}
+#paperSlot .notes li{display:flex;gap:8px;align-items:center;font-size:16px;font-weight:640;line-height:1.3;white-space:nowrap;overflow:hidden}
+#paperSlot .notes li.now{font-weight:820}
+#paperSlot .notes li .tick{flex:none;min-width:44px;min-height:44px;padding:0 6px;border-radius:8px;font-size:13px;font-weight:760;font-variant-numeric:tabular-nums;color:#7b6b34;background:color-mix(in srgb,#7b6b34 12%,transparent);display:grid;place-items:center}
+#paperSlot .notes li .txt{overflow:hidden;text-overflow:ellipsis}
+#paperSlot .notes li .said{flex:none;font-size:12.5px;font-weight:760;color:#8a5a2b}
+#paperSlot .notes li.none-row{display:block;color:var(--soft);font-size:16px}
+#paperSlot .notes li.none-row .txt{display:block}
+#paperSlot .notes.three ol li:nth-child(n+4),#paperSlot .notes.folded ol li:nth-child(n+3){display:none}
+#noteForm{display:flex;align-items:center;gap:6px;flex:none;min-width:0;margin-top:2px}
+#noteForm input{flex:1;min-width:0;height:44px;border-radius:12px;padding:0 12px;font-size:15.5px;border:1.5px solid color-mix(in srgb,#7b6b34 30%,transparent);background:#fffdf2;color:var(--inkp)}
+#noteForm .at{flex:none;min-width:48px;text-align:center;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;color:#7b6b34}
+#noteForm button{flex:none;min-width:44px;min-height:44px;border-radius:12px;padding:0 12px;background:var(--lemon);color:var(--on);font-weight:780;font-size:14px}
+/* 접으면 쪽지가 접히고 그만큼 영상이 커진다(영상 칸이 넓어져 16:9 그대로 커진다) */
+#treePage.folded #paperSlot .notes{display:none}
+#treePage.folded #paperSlot{background:none;padding:0;height:auto;min-height:0}
+#treePage.folded #memoBar{align-self:flex-start}
+#treePage.folded{grid-template-columns:minmax(0,1fr) minmax(0,min(30vw,340px))}
+#treePage.folded #see{width:100%}
+/* #2952-4: 이어 보기(반복) · 섞어 보기(셔플) 아이콘 단추 */
+#seeLoop,#seeMix{width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%}
+#seeLoop .icon,#seeMix .icon{width:19px;height:19px}
+#seeLoop[aria-pressed=true],#seeMix[aria-pressed=true]{background:var(--lemon);color:var(--on);border-color:transparent}
+/* 보기 바꾸기 15종 메뉴 — 쪽지 입력칸(z 41)보다 위 */
+#shapeMenu{z-index:60;grid-template-columns:repeat(3,1fr)}
+#momentMenu{z-index:60}
+#shapeMenu .talk{grid-column:1/-1}
+#shapeMenu button{min-height:48px}
+/* 순서 단추 · 필름 띠 */
+#seeOrder{flex:none;min-width:44px;min-height:44px}
+#film .shot{min-width:44px}
+/* 수정목록 ①: 보드 도구 줄(내 트리만) — 남의 트리에는 도구 없음 */
+.board .variant.tools{left:10px;right:auto;top:10px;justify-content:flex-start;flex-wrap:wrap;gap:3px;padding:4px;width:fit-content;max-width:calc(100% - 20px);display:flex}
+.board .tools button{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 10px!important;border-radius:12px;font-size:13px;font-weight:720;letter-spacing:-.03em;white-space:nowrap;color:#2b2613}
+.board .tools button svg{flex:none;width:15px;height:15px}
+.board .tools button[aria-pressed=true]{background:var(--lemon)}
+/* #2929: 트리 화면 · 보기 메뉴 · 쪽지 누름 칸 모두 44px 이상 */
+#treePage :is(button,a.line,a.to41,[role=button],input[type=date]){min-height:44px}
+:is(#seePrev,#seeNext,.groves button,.groveDot):not(#seeAt){min-width:44px;min-height:44px}
+.groveDot{width:44px;height:44px}
+#treeTop :is(button,a){min-height:44px}
+#treeTop #nameGo,#treeBack{min-width:44px}
+#seeView button,#seeTurn #seeAt{min-width:44px;min-height:44px}
+#seeActs :is(.line,.round){min-height:44px;min-width:44px}
+#seeActs .line{padding:0 14px}
+#seeAuto{display:none}
+#say .swap button,#say input,#say .yes{min-height:44px}
+#say .swap button{min-width:44px}
+#atMenu button{min-height:44px}
+#shapeMenu button{min-height:44px}
+.talks .plain,.talks .xlate{min-height:44px;min-width:44px}
+#trayTab{min-height:47px}
+.tnote .from{min-height:44px}
+/* 기념일 설정(달력 세 번째 자리) */
+.calAnniv{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:999px;background:#fffefa;border:1.5px dashed #b9a98e;color:#6b5b41;font-size:13.5px;font-weight:720}
+.calAnniv input{min-height:44px;border:0;background:none;font:inherit;color:inherit}
+.calWhen{display:block;margin-top:-4px;font-size:12.5px;font-weight:700;color:#a38b74}
+.calAnnivIn{min-width:110px;font-size:12.5px;font-weight:660;color:#6b5b41}
+@media(max-width:760px){
+ #band,#paperSlot{height:clamp(64px,calc(100dvh - 620px),150px);min-height:64px}
+ #paperSlot{padding:3px 4px;gap:4px}
+ #paperSlot #memoBar{flex-direction:column;padding:2px;align-self:center}
+ #paperSlot #memoBar button{font-size:12px;padding:0 6px}
+ #paperSlot .notes li{font-size:15px}
+ #seeLoop,#seeMix{width:44px;height:44px}
+ .big :is(#seeLoop,#seeMix){display:inline-grid}
+ /* 폰의 크게 보기에서도 [마음]·[댓글] 단추와 댓글 입력칸을 숨기지 않는다(#2952-1) */
+ .big :is(#seeLike,#seeTalk){display:inline-flex!important}
+ .big #seeFoot{flex-wrap:wrap}
+ #treePage.folded{grid-template-columns:minmax(0,1fr)}
+ #treePage.folded #see{width:auto}
+ /* #3029: 폰에서 쪽지를 접으면 막대를 한 줄로 두어 쪽지 칸을 줄이고(150→48), 남는 자리를 보기(트리 모양)가 받는다(225→324) */
+ #treePage.folded #paperSlot #memoBar{flex-direction:row;justify-content:center;align-self:center;padding:2px 4px;gap:4px}
+ #treePage.folded:not(.big) #treeShape{height:clamp(225px,calc(100dvh - 520px),440px)}
+ .guest #treePage.folded:not(.big) #treeShape{height:clamp(220px,calc(100dvh - 483px),420px)}
+}
+/* #3029: 안내 줄이 있는 동안 댓글 줄은 조금 낮춰 겹치지 않게 한다(낮은 화면의 띠 60px에서도) */
+#band .rest:has(+.hint){height:38px}
+#band.none:after{align-items:flex-start;padding-top:9px}

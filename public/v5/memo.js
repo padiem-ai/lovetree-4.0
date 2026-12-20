@@ -150,7 +150,73 @@ const Memo=(()=>{
  // 서른 칸의 종이 자국도 같은 방법으로 잡는다.
  $('treeShape').addEventListener('pointerdown',e=>{const s=e.target.closest?.('.cell .slip');if(s)grab(e,{from:s.dataset.slip,text:s.title,node:s})},true);
  $('treeShape').addEventListener('click',e=>{if(e.target.closest?.('.cell .slip')){e.stopPropagation();e.preventDefault()}},true);
- return {paper,tray,grab,write,shut:()=>show(false),get carrying(){return carrying},get busy(){return carrying||!!writer}}
+ // ---------- #3000 묶음 C: 쪽지(2판 notes.js 의 세 모양) ----------
+ //   포스트잇(stick) · 편지지(letter) · 자막(sub). 한 줄 = 그 초에 남긴 한마디(ticks: [{line, t}]).
+ //   3줄까지 보이고 접으면 쪽지가 접히며 영상이 커진다. 남의 트리는 공개한 메모만 보이고 쓰지 못한다.
+ const NOTE_STYLES=['stick','letter','sub'],NOTE_KEYS={stick:'memoStick',letter:'memoLetter',sub:'memoSub'};
+ const noteRows=m=>{const ticks=Array.isArray(m.ticks)?m.ticks:[],by=new Map(ticks.map(k=>[k.line,k]));return String(m.memo||'').split('\n').map((text,i)=>({i,text:text.trim(),t:by.has(i)?by.get(i).t:null,who:by.get(i)?.who||''})).filter(r=>r.text)};
+ const stampOf=t=>{const v=Math.max(0,Math.floor(Number(t)||0));return Math.floor(v/60)+':'+String(v%60).padStart(2,'0')};
+ // opt: {tree, m, canWrite, time(), onView(v), onFold(v), onAdd(text, t), onSeek(t), onAnniv()}
+ function panel(opt){
+  const {tree,m}=opt,view=NOTE_STYLES.includes(tree.looks?.memoView)?tree.looks.memoView:'letter';
+  const folded=tree.looks?.memoFold==='off',rows=noteRows(m),w=!!opt.canWrite;
+  const box=LT.el('div','notes '+view+(folded?' folded':rows.length>3?' three':''));
+  box.dataset.noteView=view;
+  // 세 모양 고르기 + 접기(접으면 영상이 커진다)
+  const bar=LT.el('div','');bar.id='memoBar';
+  NOTE_STYLES.forEach(v=>{
+   const b=LT.button('',T(NOTE_KEYS[v]),()=>opt.onView(v),T(NOTE_KEYS[v]));
+   b.type='button';b.dataset.noteStyle=v;b.setAttribute('aria-pressed',String(view===v));bar.append(b)
+  });
+  const fold=LT.button('memoFold',T(folded?'showMore':'close'),()=>opt.onFold(folded?'three':'off'),T(folded?'showMore':'close'));
+  fold.type='button';fold.dataset.folded=String(folded);fold.setAttribute('aria-pressed',String(folded));bar.append(fold);
+  // 줄: 초 단추(누르면 그 장면으로) + 한마디
+  let lines=LT.el('ol','');
+  if(rows.length){
+   lines.append(...rows.slice(0,folded?1:3).map(r=>{
+    const li=LT.el('li');li.dataset.line=String(r.i);
+    const tick=r.t!=null
+     ?Object.assign(LT.button('tick',stampOf(r.t),()=>opt.onSeek&&opt.onSeek(r.t),T('playFrom',stampOf(r.t))),{type:'button'})
+     :LT.el('span','tick','·');
+    li.append(tick,LT.el('span','txt',r.text));if(r.who)li.append(LT.el('span','said',r.who));return li
+   }))
+  }else{const li=LT.el('li','none-row');li.append(LT.el('span','txt',T('noNotesYet')));lines.append(li)}
+  if(rows.length>3&&!folded){const more=LT.el('li','none-row');more.append(LT.el('span','txt','+'+(rows.length-3)));lines.append(more)}
+  box.append(lines);
+  if(w){
+   const form=LT.el('form','');form.id='noteForm';
+   const at=LT.el('span','at',stampOf(opt.time?opt.time():m.start||0)),input=LT.el('input');
+   input.maxLength=200;input.autocomplete='off';input.spellcheck=false;input.placeholder=T('leaveAWord');input.ariaLabel=T('leaveAWord');
+   const send=LT.el('button','',T('post2'));send.type='submit';
+   let frozen=null;
+   input.addEventListener('input',()=>{if(input.value.trim()){if(frozen==null)frozen=opt.time?opt.time():0}else frozen=null;at.textContent=stampOf(frozen??(opt.time?opt.time():0))});
+   input.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!e.isComposing){e.stopPropagation();input.value='';frozen=null;input.blur()}});
+   box._tick=()=>{const t=frozen??(opt.time?opt.time():0);if(!input.value.trim())at.textContent=stampOf(t)};
+   // 쓰던 줄을 지금 남긴다 — 모양 메뉴 · 모양 바꾸기가 부르면 저장을 기다린 뒤 바뀐다(수정목록 ②).
+   input._commit=async()=>{
+    const text=input.value.replace(/\s+/g,' ').trim();if(!text||!m)return false;
+    const t=frozen??(opt.time?opt.time():0);
+    if(await opt.onAdd(text,t)){input.value='';frozen=null;at.textContent=stampOf(opt.time?opt.time():t);return true}
+    return false
+   };
+   form.onsubmit=e=>{e.preventDefault();input._commit()};
+   form.append(at,input,send);box.append(form)
+  }
+  return wrap(box,bar);
+ }
+ function wrap(box,bar){const w=LT.el('div','notesWrap');w.append(bar,box);w._tick=box._tick;return w}
+ // 그 순간의 메모를 바꿔 저장한다(자리 옮기기·떼기와 같은 길). ticks 는 [{line, t}] 모양 그대로.
+ async function put(tree,m,text,ticks){
+  const t=TreePage.tree;if(!t)return false;
+  const clean=String(text||'').slice(0,2000);
+  const part={memo:clean,ticks:Array.isArray(ticks)?ticks:[]};
+  if(t.mix){try{await account.change(TreePage.spot(m.momentKey),m.momentKey,part);return true}catch{LT.toast(T('pleaseTryAgain'));return false}}
+  if(!t.mine){LT.toast(T('commentsOnlyPublic'));return false}
+  if(!t.key){m.memo=clean;m.ticks=part.ticks;Store.edit(t,d=>{const x=d.moments.find(y=>y.momentKey===m.momentKey);if(x){x.memo=clean;x.ticks=part.ticks}});return true}
+  try{await account.change(t.key,m.momentKey,part);m.memo=clean;m.ticks=part.ticks;Store.load().catch(()=>{});return true}
+  catch{LT.toast(T('pleaseTryAgain'));return false}
+ }
+ return {paper,tray,grab,write,put,panel,noteRows,shut:()=>show(false),get carrying(){return carrying},get busy(){return carrying||!!writer}}
 })();
 
 // 지도에 붙여 둔 메모. 마인드맵 · 러브트리는 가운데(하트)에서 잰 자리, 보드는 판의 백분율.
