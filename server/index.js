@@ -194,17 +194,17 @@ const requestLimitRetentionTimer = setInterval(() => {
   void shareRepo.prunePreviews().catch(() => {});
   // #2884 ①단계: 안 심은 놀이 기록(30일 지난 것)도 같은 주기로 정리한다.
   void v5PlayService.prune().catch(() => {});
-// #3000 묶음 D: 5 전용 사람 모으기·빠졌다 표(lovetree_v5_collects·lovetree_v5_falls). 쓰기는 주인만, 읽기는 공개 규칙으로 거른다.
-const v5PeopleRepo = createV5PeopleRepo(pool);
-const v5PeopleService = createV5PeopleService({
-  repo: v5PeopleRepo, followRepo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID
-});
 }, 15 * 60 * 1000);
 requestLimitRetentionTimer.unref?.();
 // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록(5 전용 표 lovetree_v5_plays). 안 심은 판 30일 정리·계정당 100개는 서비스가 맡는다.
 const v5PlaysRepo = createV5PlaysRepo(pool);
 const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID });
 void v5PlayService.prune().catch(() => {});
+// #3000 묶음 D: 5 전용 사람 모으기·빠졌다 표(lovetree_v5_collects·lovetree_v5_falls). 쓰기는 주인만, 읽기는 공개 규칙으로 거른다.
+const v5PeopleRepo = createV5PeopleRepo(pool);
+const v5PeopleService = createV5PeopleService({
+  repo: v5PeopleRepo, followRepo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID
+});
 // #3000 묶음 C: 5 전용 트리 값 표(lovetree_v5_tree_extras). 읽기는 4.x 공개 규칙, 쓰기는 주인만.
 const v5TreeExtrasRepo = createV5TreeExtrasRepo(pool);
 const v5TreeExtrasService = createV5TreeExtrasService({

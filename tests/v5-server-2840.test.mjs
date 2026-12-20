@@ -980,3 +980,43 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
   const raw = JSON.stringify([list.json, karina, today.json]);
   assert.ok(!raw.includes('subject-'), '응답에 내부 계정 번호가 없다');
 });
+
+// #3000 묶음 D: 서버 시작 경로(server/index.js)가 5 서비스를 모두 정의한 뒤에 듣는다.
+// 번들만 설치한 배포 판에서 v5PeopleService 가 정의 전에 쓰여 ReferenceError 로 죽던 자리를 잡는다(가짜 pg 로 DB 없이 띄운다).
+test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을 주고 5 사람 경로가 이어져 있다', { timeout: 90000 }, async (t) => {
+  const { spawn } = await import('node:child_process');
+  const net = await import('node:net');
+  const port = await new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => { const free = probe.address().port; probe.close(() => resolve(free)); });
+  });
+  const child = spawn(process.execPath, [
+    '--import', './tests/helpers/pg-stub.mjs',
+    './server/index.js'
+  ], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), LOVETREE_PRODUCT_ID: 'lovetree', LOVETREE_DATABASE_URL: 'postgres://stub:stub@127.0.0.1:1/stub' },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let out = '';
+  child.stdout.on('data', (chunk) => { out += chunk; });
+  child.stderr.on('data', (chunk) => { out += chunk; });
+  t.after(() => { if (child.exitCode === null) { try { child.kill('SIGTERM'); } catch {} } });
+  let res = null;
+  for (let i = 0; i < 100 && child.exitCode === null; i += 1) {
+    try { res = await fetch(`http://127.0.0.1:${port}/healthz`); if (res.ok) break; } catch {}
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  assert.ok(res && res.status === 200, '서버가 떴다: ' + out.slice(-600));
+  assert.deepEqual(await res.json(), { ok: true, db: true, status: 'ok' });
+  // 5 사람 경로가 핸들러 표에 이어져 실제로 답한다(정의를 빠뜨리면 여기서 404 로 드러난다).
+  const lovees = await fetch(`http://127.0.0.1:${port}/api/v5/lovees`);
+  assert.equal(lovees.status, 200);
+  assert.deepEqual(await lovees.json(), { lovees: [] });
+  const gone = await fetch(`http://127.0.0.1:${port}/api/v5/people?person=nobody`);
+  assert.equal(gone.status, 404, '없는 사람은 404 로 답한다(경로가 살아 있다)');
+  child.kill('SIGTERM');
+  await new Promise((resolve) => child.once('exit', resolve));
+  assert.ok(!/ReferenceError/.test(out), '시작 중 정의 오류 없음: ' + out.slice(-600));
+});
