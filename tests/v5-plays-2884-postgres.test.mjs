@@ -284,6 +284,8 @@ test('#3000 트리 전용 값 skin 확장 마이그레이션: path 를 두 번 �
   const pool = await createPool(url, { max: 1 });
   const client = await pool.connect();
   const schema = 'v5skinpath_' + randomUUID().replaceAll('-', '');
+  const notices = [];
+  client.on('notice', (n) => notices.push(String((n && n.message) || n)));
   try {
     await client.query('BEGIN');
     await client.query(`CREATE SCHEMA ${schema}`);
@@ -292,13 +294,17 @@ test('#3000 트리 전용 값 skin 확장 마이그레이션: path 를 두 번 �
     await client.query("INSERT INTO lovetree_workspaces (product_id, subject_id) VALUES ('t', 'alice')");
     await client.query(await readFile(EXTRAS_MIGRATION, 'utf8'));
     const pathUp = await readFile(EXTRAS_PATH_MIGRATION, 'utf8'), pathDown = await readFile(EXTRAS_PATH_ROLLBACK, 'utf8');
-    const skinDef = async () => (await client.query(
+    // 제약 정의 글을 실패 메시지에 그대로 남긴다(무엇이 걸렸는지 로그만 보고 알 수 있게).
+    const skinDef = async () => String((await client.query(
       `SELECT pg_get_constraintdef(c.oid) AS def FROM pg_constraint c
-        WHERE c.conrelid = 'lovetree_v5_tree_extras'::regclass AND c.conname = 'lovetree_v5_tree_extras_skin_check'`)).rows[0].def;
-    assert.ok(!/path/.test(await skinDef()), '처음에는 path 가 없다');
+        WHERE c.conrelid = 'lovetree_v5_tree_extras'::regclass AND c.conname = 'lovetree_v5_tree_extras_skin_check'`)).rows[0]?.def || '');
+    const noticeText = () => ' / NOTICE: ' + (notices.join(' | ') || '(없음)');
+    const def0 = await skinDef();
+    assert.ok(!def0.includes('path'), '처음에는 path 가 없다 — ' + def0);
     await client.query(pathUp);
     await client.query(pathUp);
-    assert.ok(/path/.test(await skinDef()), 'path 가 허용 목록에 들어간다');
+    const defUp = await skinDef();
+    assert.ok(defUp.includes('path'), 'path 가 허용 목록에 들어간다 — ' + defUp + noticeText());
     const put = (treeId, skin) => client.query(
       "INSERT INTO lovetree_v5_tree_extras (product_id, subject_id, tree_id, skin) VALUES ('t', 'alice', $1, $2)", [treeId, skin]);
     await put('tree-path', 'path');
@@ -310,13 +316,17 @@ test('#3000 트리 전용 값 skin 확장 마이그레이션: path 를 두 번 �
     // 행을 치우면 되돌려지고, 다시 적용하면 path 가 돌아온다.
     await client.query("DELETE FROM lovetree_v5_tree_extras WHERE tree_id = 'tree-path'");
     await client.query(pathDown);
-    assert.ok(!/path/.test(await skinDef()), '되돌리면 path 가 빠진다');
+    const defDown = await skinDef();
+    assert.ok(!defDown.includes('path'), '되돌리면 path 가 빠진다 — ' + defDown + noticeText());
     await assert.rejects(() => put('tree-path2', 'path'), (error) => error.code === '23514');
     await client.query(pathUp);
+    const defAgain = await skinDef();
+    assert.ok(defAgain.includes('path'), '다시 적용하면 path 가 돌아온다 — ' + defAgain + noticeText());
     await put('tree-path3', 'path');
     assert.equal((await client.query("SELECT count(*)::int AS n FROM lovetree_v5_tree_extras WHERE skin = 'path'")).rows[0].n, 1);
   } finally {
     await client.query('ROLLBACK').catch(() => {});
+    client.removeAllListeners('notice');
     client.release();
     await pool.end();
   }
