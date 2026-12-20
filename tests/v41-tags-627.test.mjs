@@ -1241,3 +1241,22 @@ test('#2988b 괄호·따옴표 안 낱말 종류, 멤버 이름, 해시태그 �
   assert.deepEqual(proposals('BTS 음악중심'), ['artist:BTS', 'stage:음악중심']);
   assert.deepEqual(proposals('BTS KGMA'), ['artist:BTS', 'stage:KGMA']);
 });
+
+// #2988 남은 오답: 멤버·가수 사람 이름은 Song으로, 그룹 멤버 이름은 Artist로 권하지 않는다.
+test('#2988c 사람 이름은 노래로, 그룹 멤버는 가수로 권하지 않는다(LISA·HARUNA)', () => {
+  const proposals = (title, knownTags = []) => suggestTagsFromTitle(title, { knownTags }).proposals.map((p) => `${p.kindId || 'plain'}:${p.value}`);
+  for (const title of ['BLACKPINK LISA 4K 직캠', 'LISA Official MV', 'LISA (리사) - ROCKSTAR']) {
+    assert.ok(!proposals(title).includes('song:LISA'), title + ': LISA를 노래로 권하지 않는다 ' + JSON.stringify(proposals(title)));
+  }
+  for (const title of ['HARUNA Official MV', 'HARUNA 4K 직캠', '하루나 (HARUNA) - ZAP', '[4K] 하루나 (HARUNA) 직캠', 'HARUNA (하루나) - ZAP']) {
+    const got = proposals(title);
+    assert.ok(!got.includes('song:HARUNA'), title + ': HARUNA를 노래로 권하지 않는다 ' + JSON.stringify(got));
+    assert.ok(!got.includes('artist:HARUNA'), title + ': HARUNA를 가수로 권하지 않는다 ' + JSON.stringify(got));
+  }
+  assert.ok(proposals('BLACKPINK LISA 4K 직캠').includes('member:LISA'), '그룹 문맥의 LISA는 멤버 종류로 남는다');
+  assert.deepEqual(proposals('하루나 (HARUNA) - ZAP'), ['member:HARUNA', 'song:ZAP'], '멤버 이름은 Member 종류이고 곡명(ZAP)은 그대로다');
+  assert.deepEqual(proposals('BTS Official MV'), ['artist:BTS'], '가수 이름도 노래로 권하지 않는다');
+  // 정상 가수·곡명 제안은 그대로다.
+  assert.deepEqual(proposals('BTS Dynamite Official MV'), ['artist:BTS', 'song:Dynamite']);
+  assert.deepEqual(proposals('BLACKPINK (블랙핑크) \'How You Like That\''), ['artist:BLACKPINK', 'song:How You Like That']);
+});

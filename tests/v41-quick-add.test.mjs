@@ -1181,3 +1181,12 @@ test('#2553 아이폰 사파리 판정: 사파리에서만, 설치 뒤·다른 �
   assert.equal(isIosSafari('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36', false), false, '안드로이드는 아니다');
   assert.equal(isIosSafari('', false), false);
 });
+
+// #2985: 빠른 추가(quickAdd)가 화면이 정한 화면 언어 기본 제목(input.title)을 버리지 않는다.
+test('#2985 빠른 추가 도메인: input.title이 있으면 자동 제목 대신 그 제목으로 저장한다', () => {
+  const result = quickAdd({ version: 1, trees: [], prefs: {} }, { url: 'https://www.youtube.com/watch?v=uniqueVid01', title: 'YouTube video' });
+  const saved = result.state.trees[0].moments[0];
+  assert.equal(saved.title, 'YouTube video');
+  const korean = quickAdd({ version: 1, trees: [], prefs: {} }, { url: 'https://www.youtube.com/watch?v=uniqueVid02' });
+  assert.equal(korean.state.trees[0].moments[0].title, '유튜브 영상', '제목을 안 주면 기존 기본 제목 그대로다');
+});

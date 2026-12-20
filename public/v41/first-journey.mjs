@@ -25,6 +25,12 @@ export const JOURNEY_EMOTIONS = EMOTIONS;
 const LIMIT = {subject: 60, note: 500, reason: 500, nextReason: 100, nextNote: 500};
 const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
 const trimmed = value => (typeof value === 'string' ? value.trim() : '');
+// #2995: 예전 첫 여정 화면이 빈 제목 칸을 String(undefined)로 읽어 'undefined'를 저장하던 것을 막는다.
+const MISSING_TITLE = /^(undefined|null)$/i;
+const draftTitle = (value, max) => {
+  const title = text(typeof value === 'string' ? value.trim() : '', max);
+  return MISSING_TITLE.test(title) ? '' : title;
+};
 const journeyUrl = value => safeUrl(value, reason => t(`journey.linkError.${reason}`));
 // #547 한 벌(local-date.mjs): 새벽(KST 0~9시)에 여정을 쓰면 toISOString UTC 절단이 어제 날짜를 줬다.
 const isoDay = clock => localDateOnly(clock);
@@ -58,6 +64,8 @@ export function emptyJourneyDraft({subject = '', clock = new Date()} = {}) {
     nextUrl: '',
     nextReason: '',
     nextNote: '',
+    mediaTitle: '',
+    nextMediaTitle: '',
     skipped: false,
     savedTreeId: '',
     savedMomentId: '',
@@ -78,8 +86,8 @@ export function normalizeJourneyDraft(value = {}, {clock = new Date()} = {}) {
   draft.nextUrl = text(trimmed(source.nextUrl), 2048);
   draft.nextReason = text(source.nextReason, LIMIT.nextReason);
   draft.nextNote = text(source.nextNote, LIMIT.nextNote);
-  draft.mediaTitle = text(source.mediaTitle, 80);
-  draft.nextMediaTitle = text(source.nextMediaTitle, 80);
+  draft.mediaTitle = draftTitle(source.mediaTitle, 80);
+  draft.nextMediaTitle = draftTitle(source.nextMediaTitle, 80);
   draft.skipped = source.skipped === true;
   draft.savedTreeId = text(trimmed(source.savedTreeId), 80);
   draft.savedMomentId = text(trimmed(source.savedMomentId), 80);

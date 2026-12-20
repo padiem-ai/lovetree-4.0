@@ -2,7 +2,8 @@
 // 새 기능(#2520 import_sort·#2521 트리 점검·#2530 번역 언어·ask)은 registerFeature 한 번으로 붙인다 — 판·작은 대화창·엔진은 건드리지 않는다.
 import { A2UI_VERSION, BASIC_CATALOG_ID } from './a2ui-model.mjs';
 import { findVideosBySpeech } from '../ai-assist.mjs';
-import { normalizeTags } from '../tags.mjs';
+import { normalizeTags, parseTag } from '../tags.mjs';
+import { chipText } from '../tag-model.mjs';
 import { TREE_BLURB_LIMITS } from '../domain.mjs';
 import { VIDEO_ID_RE } from '../youtube-id.mjs';
 import { formatVideoDuration } from '../youtube-search.mjs';
@@ -10,6 +11,11 @@ import { formatVideoDuration } from '../youtube-search.mjs';
 export const ASSIST_WAIT_MS = 70_000; // 창구 예산 60초 + 여유. 이 안에 못 받으면 timeout 안내 한 줄.
 export const BLURB_FIELD = Object.freeze({ tree_intro: 'intro', book_opening: 'bookOpening', share_line: 'shareLine' });
 export const BLURB_ORDER = Object.freeze(['tree_intro', 'book_opening', 'share_line']);
+// #2985: 정리 제안 카드의 태그 칩은 저장 원문('가수:BLACKPINK') 대신 화면 언어 이름표(Artist · BLACKPINK)로 보인다.
+export function tidyTagLabel(raw) {
+  const parsed = parseTag(raw);
+  return parsed ? chipText(parsed) : String(raw ?? '');
+}
 
 const SCREEN_OF = Object.freeze({
   'track61-tree.html': 'tree', 'track58-pinboard.html': 'board', 'track59-sketchbook.html': 'book',
@@ -81,7 +87,7 @@ export function createTidyFeature({ t }) {
         comp('saveNote', 'Text', { variant: 'caption', text: t('assist.tidy.saveNote') }),
         ...when(outcome.data?.remaining > 0, [comp('rest', 'Text', { variant: 'caption', text: t('assist.tidy.rest', { count: outcome.data.remaining }) })]),
         ...proposals.flatMap((p, i) => [
-          comp('pick_' + i, 'ChoicePicker', { label: p.title, variant: 'multipleSelection', displayStyle: 'chips', options: p.tags.map((tag) => ({ label: tag, value: tag })), value: { '@path': '/picked/' + i } }),
+          comp('pick_' + i, 'ChoicePicker', { label: p.title, variant: 'multipleSelection', displayStyle: 'chips', options: p.tags.map((tag) => ({ label: tidyTagLabel(tag), value: tag })), value: { '@path': '/picked/' + i } }),
           comp('card_' + i, 'Card', { child: 'pick_' + i })
         ]),
         comp('list', 'Column', { children: ['head', 'saveNote', ...(outcome.data?.remaining > 0 ? ['rest'] : []), ...proposals.map((_, i) => 'card_' + i), 'actions'] }),
