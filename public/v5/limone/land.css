@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-:host{font-family:'Pretendard Variable',Pretendard,Arial,sans-serif;--lemon:#ffe143;--black:#0d0e10;--paper:#faf9f3;letter-spacing:-.035em;word-break:keep-all;color:#fff;background:var(--black);scroll-behavior:smooth;scrollbar-width:thin;--pad:clamp(22px,4.6vw,110px)}
+:host{font-family:'Pretendard Variable',Pretendard,Arial,sans-serif;--lemon:var(--brand,#ffe04d);--black:#0d0e10;--paper:#faf9f3;letter-spacing:-.035em;word-break:var(--wrap,keep-all);color:#fff;background:var(--black);scroll-behavior:smooth;scrollbar-width:thin;--pad:clamp(22px,4.6vw,110px)}
 body,h1,h2,h3,p,figure{margin:0}
 .land{--ink:#fbfbf6;--muted:#c0c0c0;--line:#ffffff24;--surface:#ffffff0e}
 a,button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}button,a{border:0;text-decoration:none;cursor:pointer;padding:0;background:none;-webkit-tap-highlight-color:transparent}button:focus-visible,a:focus-visible{outline:3px solid #70a0ff;outline-offset:3px}button{transition:background .24s,transform .24s,color .24s,border-color .24s}button:active{transform:scale(.97)}
@@ -42,7 +42,9 @@ header.light{background:linear-gradient(to bottom,#faf9f3ef,transparent)}#progre
 @keyframes drift{to{translate:8px 25px;rotate:6deg}}
 .intro{text-align:center;word-spacing:.025em;max-width:96vw}
 #family{display:flex;gap:clamp(0px,.45vw,10px);align-items:center;justify-content:center;margin:0 auto clamp(14px,2.3vh,30px)}
-.lemon{display:block;aspect-ratio:1;width:100%;background-image:url(/v5/limone/assets/limone.png);background-repeat:no-repeat;background-size:300% 200%;background-position:var(--x) var(--y);pointer-events:none}
+.lemon{display:block;aspect-ratio:1;width:100%;background-image:url(/v5/limone/assets/limone.webp);background-repeat:no-repeat;background-size:300% 200%;background-position:var(--x) var(--y);pointer-events:none}
+.lemon.rewind{background:center/contain no-repeat url(/v5/lemon/rewind.png)}
+[hidden]{display:none!important}
 .buddy{position:relative;width:clamp(66px,min(7.8vw,12vh),140px)}
 .buddy .lemon{animation:hop 3s ease-in-out var(--d) infinite;transform-origin:50% 88%;transition:scale .25s,rotate .25s;filter:drop-shadow(0 7px 8px #0002)}
 @keyframes hop{0%,45%,100%{transform:translateY(0)}68%{transform:translateY(-7%) rotate(-4deg)}}

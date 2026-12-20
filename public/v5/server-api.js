@@ -452,6 +452,81 @@ const ServerApi=(()=>{
   for(const t of rows)if(t&&!t.play&&byTree.has(t.key))t.play=byTree.get(t.key);
   return rows;
  }
+ // ---------- 5 트리 전용 값(#3000 묶음 C): 서버 표 lovetree_v5_tree_extras ----------
+ // 내 트리는 ?treeId=, 공개 트리는 ?shareId= 로 읽는다. 쓰기는 주인(로그인)만.
+ async function readTreeExtras(q={}){
+  const shareId=typeof q.shareId==='string'?q.shareId:'';
+  if(shareId){
+   const got=await http('/api/v5/tree-extras?shareId='+encodeURIComponent(shareId));
+   return got?.extras??null;
+  }
+  await ready();
+  const treeId=typeof q.treeId==='string'?q.treeId:String(q.treeId??'');
+  const got=await http('/api/v5/tree-extras?treeId='+encodeURIComponent(treeId));
+  return got?.extras??null;
+ }
+ // 보낸 칸만 바뀌는 부분 저장. 순간 값(moments)은 키별로 합쳐지고 null 이면 지운다.
+ async function saveTreeExtras(treeId,part){
+  await ready();
+  const extras=part&&typeof part==='object'&&!Array.isArray(part)?part:{};
+  const got=await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:String(treeId??''),extras}});
+  return got?.extras??null;
+ }
+ // 기기에만 있던 5 전용 값을 서버로 옮길 모양으로 다듬는다(열림 상태 open 과 내 마음 liked 는 기기 전용이라 뺀다).
+ function deviceExtrasForServer(one,treeMomentIds){
+  if(!one||typeof one!=='object'||Array.isArray(one))return null;
+  const out={};
+  if(typeof one.kind==='string'&&one.kind)out.kind=one.kind;
+  if(typeof one.skin==='string'&&one.skin)out.skin=one.skin;
+  if(typeof one.genre==='string'&&one.genre)out.genre=one.genre;
+  if(typeof one.memoOpen==='boolean')out.memoOpen=one.memoOpen;
+  if(typeof one.memoTake==='boolean')out.memoTake=one.memoTake;
+  if(typeof one.anniversaryDate==='string'||one.anniversaryDate===null)out.anniversaryDate=one.anniversaryDate;
+  const stay=typeof one.stayMomentKey==='string'?one.stayMomentKey:(typeof one.stay==='string'?one.stay:'');
+  if(stay&&(!treeMomentIds||treeMomentIds.has(stay)))out.stayMomentKey=stay;
+  if(one.play&&typeof one.play==='object'&&!Array.isArray(one.play))out.play=one.play;
+  if(one.looks&&typeof one.looks==='object'&&!Array.isArray(one.looks))out.looks=one.looks;
+  if(Array.isArray(one.loose)&&one.loose.length){
+   const loose=one.loose.map(x=>({memoKey:String(x?.memoKey||''),text:String(x?.text||''),from:String(x?.from||'')})).filter(x=>x.text);
+   if(loose.length)out.loose=loose;
+  }
+  if(one.moments&&typeof one.moments==='object'&&!Array.isArray(one.moments)){
+   const ms={};
+   for(const [k,m] of Object.entries(one.moments)){
+    if(!m||typeof m!=='object'||Array.isArray(m))continue;
+    if(treeMomentIds&&!treeMomentIds.has(k))continue;
+    const row={};
+    for(const f of ['start','hit','end','whole','out','memo','ticks','shape','vertical','people','year','at'])if(m[f]!==undefined)row[f]=m[f];
+    if(Object.keys(row).length)ms[k]=row;
+   }
+   if(Object.keys(ms).length)out.moments=ms;
+  }
+  return Object.keys(out).length?out:null;
+ }
+ // 처음 로그인 때 한 번만: 기기에만 있던 값을 서버로 올린다. 서버 값이 있으면 서버가 이긴다(서버 값 유지).
+ async function importLocalExtras(){
+  const empty={imported:[],skipped:[],ignored:[],invalid:[],done:false};
+  if(!me)return empty;
+  await ready();
+  const subject=doc?.subject||'';
+  const flag='lt5.extrasImported.'+subject;
+  let done=false;try{done=!!subject&&localStorage.getItem(flag)==='1'}catch{}
+  if(done)return {...empty,done:true};
+  const local=extras(),trees={};
+  const treeMoments=new Map((doc?.trees||[]).map(t=>[t.id,new Set((t.moments||[]).map(m=>m&&m.id).filter(Boolean))]));
+  for(const [treeId,one] of Object.entries(local?.trees||{})){
+   const clean=deviceExtrasForServer(one,treeMoments.get(treeId));
+   if(clean)trees[treeId]=clean;
+  }
+  if(!Object.keys(trees).length){
+   if(subject){try{localStorage.setItem(flag,'1')}catch{}}
+   return {...empty,done:true};
+  }
+  const got=await http('/api/v5/tree-extras/import',{method:'POST',body:{trees}});
+  if(subject){try{localStorage.setItem(flag,'1')}catch{}}
+  return {imported:Array.isArray(got?.imported)?got.imported:[],skipped:Array.isArray(got?.skipped)?got.skipped:[],
+   ignored:Array.isArray(got?.ignored)?got.ignored:[],invalid:Array.isArray(got?.invalid)?got.invalid:[],done:true};
+ }
  // ---------- 새 소식 · 가져가기 (4.1 과 같은 길) ----------
  // 내 소식: 4.1 '내 소식' 목록(GET /api/community/my-news)을 5 소식 모양으로 옮긴다.
  //  · 4.1 과 같이 목록을 부르는 순간 서버가 '여기까지 읽음'을 남긴다 — 그래서 온 줄은 모두 읽음이다.
@@ -546,5 +621,5 @@ const ServerApi=(()=>{
  }
  // 로그인하고 돌아왔을 때, 떠나기 전 자리(이 탭에 적어 둔 것)를 한 번만 돌려준다.
  function back(){try{const v=sessionStorage.getItem(NEXT_KEY);sessionStorage.removeItem(NEXT_KEY);return v&&v.startsWith('/v5/')?v:''}catch{return ''}}
- return Object.freeze({call,probe,back,mode:()=>mode});
+ return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras});
 })();

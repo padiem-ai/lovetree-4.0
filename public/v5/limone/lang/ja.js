@@ -1188,5 +1188,6 @@ globalThis.LANG={
  "flipCard":"カードをめくる ↻",
  "myMomentsFine":"私の瞬間",
  "artistMore":"歌手 {n}",
+ "comingSoon":"準備中です",
  "continueWithMail":"メールで続ける"
 };

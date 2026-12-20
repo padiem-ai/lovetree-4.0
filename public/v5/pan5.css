@@ -1,0 +1,626 @@
+/* 4판 보충(지시서 95-5 ~ 95-8): 강조색 · 로고 캐릭터 · 오늘 빠진 사람 · 메모(편지지 · 붙이기 · 자막) · 책 모양 · 퍼가기 */
+
+/* ---------- 강조색(95-5 · 95-8) ----------
+   색은 --brand 하나다(brand.js 가 그날의 친구 색을 넣는다). --lemon · --accent 는 모두 이것을 읽는다.
+   색은 단추 · 강조 글씨 · 재생바에만 쓰고 바탕은 칠하지 않는다: 노랑이 아닌 날에는 엷은 바탕색(--wash)도 무채색으로 둔다. */
+html:not([data-brand=wave]){--wash:#ffffff0d}
+html[data-theme=light]:not([data-brand=wave]){--wash:#0000000a}
+.logo img{transform:rotate(-8deg)}
+
+/* ---------- 나의 공간 > 내 친구 ---------- */
+#brandPick{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:1180px;margin:28px auto 8px;padding:0 0 12px}
+#brandPick b{font-size:15px;margin-right:6px}
+#brandPick button{height:44px;min-width:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font:650 14px/1 inherit;cursor:pointer;display:inline-grid;place-items:center}
+#brandPick button:has(img){padding:0;width:44px}
+#brandPick img{width:30px;height:30px;rotate:-8deg}
+#brandPick button[aria-pressed=true]{border-color:var(--c,var(--ink));box-shadow:0 0 0 2px var(--c,var(--ink)) inset}
+@media(max-width:760px){#brandPick{padding:0 16px 12px;gap:6px}#brandPick b{width:100%}}
+
+/* ---------- 홈: 큰 배너 자리와 "오늘 빠진 사람" ---------- */
+#heroSlot{width:100%;max-width:1180px;margin-inline:auto;flex:none}
+#heroSlot:empty{display:none}
+#flow.v5 #heroSlot #todayHero{margin-top:0}
+#fellBody{display:flex;align-items:center;gap:14px;min-width:0}
+#fellBody .fellNow{flex:none}
+#fellBody .fellPic{display:block;width:142px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;padding:0;border:0;background:var(--card);cursor:pointer}
+#fellBody .fellPic img{width:100%;height:100%;object-fit:cover;display:block}
+#fellBody .fellDots{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0;align-items:flex-start}
+#fellBody .fellDots::-webkit-scrollbar{display:none}
+#fellBody .faceDot{flex:none}
+#fellBody .fellNext{flex:none;height:44px;white-space:nowrap}
+@media(max-width:760px){#fellBody{gap:10px}#fellBody .fellPic{width:112px}#fellBody .fellNext{padding-inline:14px}}
+
+/* ---------- 내 메모(notes.js): 편지지 · 붙이기 · 자막 ---------- 깔끔하게 모드에서 쓴다. 밝은 종이 + 어두운 글씨(남의 댓글은 어두운 알약 · 흐르는 띠). */
+#letter{--pp:#fbf5e2;--pi:#27241c;--pl:#e4dabb;--ps:#6b644f;display:flex;flex-direction:column;flex:none;min-height:0;max-height:min(40dvh,310px);margin:0 0 10px;border-radius:12px;background:var(--pp);color:var(--pi);font-size:15px;overflow:hidden}
+#letter[hidden],#letter.away,#treePage:is(.held,.big,.scened) #letter,html.memoBig #letter,html.memoBig #memoQuick{display:none}
+#letter .ltHead{display:flex;align-items:center;gap:6px;padding:8px 8px 6px;flex:none;flex-wrap:wrap}
+#letter .ltViews{display:inline-flex;padding:3px;gap:0;border-radius:999px;background:#27241c14;border:0;height:auto}
+#letter .ltViews button{height:30px;min-width:0;padding:0 12px;border:0;border-radius:999px;background:none;color:#4a4536;font:650 13.5px/1 inherit;cursor:pointer;box-shadow:none}
+#letter .ltViews button[aria-pressed=true]{background:var(--pi);color:var(--pp)}
+#letter .ltTools{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+#letter .ltTools button{height:30px;padding:0 10px;border-radius:999px;border:1px solid #27241c40;background:none;color:var(--pi);font:650 13px/1 inherit;cursor:pointer;display:inline-flex;align-items:center;white-space:nowrap}
+#letter .ltTools button[aria-pressed=true]{background:var(--pi);color:var(--pp);border-color:transparent}
+#letter .ltTools .ltBig{width:30px;padding:0;justify-content:center}
+#letter .ltTools .ltShare{background:var(--brand,#ffe04d);border-color:transparent;color:#191a11;font-weight:750}
+#letter .ltBy{margin:0;padding:0 14px 6px;display:flex;gap:10px;align-items:center;font:600 13px/1.3 inherit;color:var(--ps)}
+#letter .ltBy[hidden]{display:none}
+#letter .ltBy button{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#letter .ltRows{list-style:none;margin:0;padding:0 8px 4px;overflow-y:auto;flex:1;min-height:0;scrollbar-width:thin}
+#letter .ltRows[hidden]{display:none}
+#letter .ltRows li{display:flex;align-items:flex-start;gap:8px;padding:7px 6px;border-top:1px solid var(--pl);border-radius:6px;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+#letter .ltRows li.now{background:color-mix(in srgb,var(--brand,#ffe04d) 50%,#fffbe6);border-top-color:transparent}
+#letter .ltTime{flex:none;min-width:46px;height:26px;padding:0 6px;border:0;border-radius:6px;background:#27241c14;color:var(--pi);font:700 13px/26px inherit;font-variant-numeric:tabular-nums;cursor:pointer}
+#letter li.now .ltTime{background:var(--pi);color:var(--pp)}
+#letter .ltText{flex:1;min-width:0;padding-top:2px;font:520 15px/1.45 inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+#letter .ltWrite{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 10px;border-top:1px dashed #d6cba6;flex:none}
+#letter .ltWrite[hidden]{display:none}
+#letter .ltNow,#memoQuick b{flex:none;min-width:44px;text-align:center;font:700 13.5px/1 inherit;font-variant-numeric:tabular-nums;color:var(--ps,#6b644f)}
+#letter .ltWrite input,#memoQuick input{flex:1;min-width:0;height:40px;padding:0 2px;border:0;border-bottom:1.5px solid #cfc4a0;border-radius:0;background:transparent;color:#27241c;font:520 15px/1 inherit;outline:none;box-shadow:none}
+#letter .ltWrite input::placeholder,#memoQuick input::placeholder{color:#8f876d}
+#letter .ltWrite input:focus,#memoQuick input:focus{border-bottom-color:#27241c}
+#letter .ltSend{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:var(--pi);color:var(--pp);display:grid;place-items:center;cursor:pointer;padding:0}
+#letter .ltSend[hidden],#letter .ltNow[hidden]{display:none}
+#letter.read .ltWrite input{border-bottom-style:dashed}
+/* 옛 메모 종이와 쪽지 그림은 새 메모가 대신한다 */
+#treePage.noted #paperSlot,#treePage.noted #seeNote{display:none!important}
+/* [메모] 단추(컴퓨터) · 재생바 아래의 작은 종이 칸 */
+#seeMemo{display:none}
+@media(min-width:761px){[data-look=clean] #seeMemo:not([hidden]){display:inline-flex;align-items:center;gap:6px}}
+#treePage.noted #seg{position:relative}
+#memoQuick{position:absolute;top:calc(100% + 6px);left:0;z-index:8;display:flex;align-items:center;gap:8px;width:min(340px,100%);padding:8px 12px 8px 10px;background:#fbf5e2;color:#27241c;border-radius:3px 12px 12px 12px;box-shadow:0 10px 28px #0008}
+#memoQuick[hidden]{display:none}
+/* 재생바의 메모 표시: 작은 종이 모양(쿵 순간의 점과 다르다). 붙이기에서는 테이프와 같은 형광색 */
+#segTrack .memoDot:before{width:7px;height:10px;border-radius:1px;background:var(--tc,#fbf5e2);box-shadow:none;clip-path:polygon(0 0,60% 0,100% 34%,100% 100%,0 100%)}
+/* 폰: 영상 아래의 두 칸 [메모 n] [댓글 n] */
+#memoTabs{display:none}
+@media(max-width:760px){
+ [data-look=clean] #treePage.noted #memoTabs:not([hidden]){display:flex;gap:0;margin:6px 0 0;border-bottom:1px solid var(--rule)}
+ #memoTabs button{flex:1;height:44px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:var(--soft);font:650 15px/1 inherit;cursor:pointer;border-radius:0}
+ #memoTabs button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--ink)}
+ [data-look=clean] #treePage.noted #seeActs #seeTalk{display:none}
+ #letter{max-height:none;margin:8px 0 0;font-size:15px}
+ #letter .ltRows{max-height:178px;flex:none}
+ #letter .ltViews button,#letter .ltTools button{font-size:14px;height:34px}
+ #letter .ltTime,#letter .ltNow,#memoQuick b{font-size:14px}
+ #letter .ltWrite input{font-size:16px;height:44px}
+ #letter .ltSend{width:44px;height:44px}
+}
+/* 붙이기: 메모지와 형광 인덱스 테이프. 재생기 위에는 얹지 않고 재생기 바로 옆(폰은 바로 아래)에 붙는다 */
+#treePage.noted #see{position:relative}
+#tapeRail{position:absolute;z-index:6;width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding-top:46px;pointer-events:none}
+#tapeRail[hidden],#subLine[hidden]{display:none}
+#tapeRail>*{pointer-events:auto}
+#tapeRail .tape{flex:none;height:22px;min-width:40px;padding:0 6px 0 5px;border:0;border-radius:0 3px 3px 0;background:var(--tc);color:#1c1a12;font:800 11.5px/22px inherit;font-variant-numeric:tabular-nums;box-shadow:1px 1px 3px #0006;cursor:pointer;white-space:nowrap}
+/* 메모지: 재생기 오른쪽 위 모서리 바로 옆(메모 칸 안의 정해진 자리)에 붙는다. 자리 높이는 늘 같아 아래가 움직이지 않는다 */
+#letter .ltSlot{flex:none;height:116px;display:grid;place-items:center;padding:6px 16px 4px}
+#letter .ltSlot[hidden]{display:none}
+#letter .stNote{position:relative;width:min(250px,100%);min-height:64px;padding:15px 12px 10px;background:#fffdf2;color:#27241c;border-radius:2px;box-shadow:0 5px 14px #0000002e;cursor:pointer;transform-origin:12% 0;rotate:-1.2deg;touch-action:none;-webkit-user-select:none;user-select:none}
+#letter .stNote:before{content:"";position:absolute;top:-7px;left:50%;width:58px;height:15px;translate:-50% 0;rotate:-3deg;background:color-mix(in srgb,var(--tc) 62%,#ffffff);opacity:.86}
+#letter .stNote i{display:block;font:700 12.5px/1 inherit;font-style:normal;color:#8a826a;font-variant-numeric:tabular-nums}
+#letter .stNote p{margin:4px 0 0;font:620 15px/1.38 inherit;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#letter .stNote.peel{animation:notePeel .25s ease-in forwards}
+@keyframes notePeel{35%{transform:perspective(320px) rotateX(22deg) rotate(-4deg)}to{transform:perspective(320px) rotateX(34deg) rotate(-10deg) translate(10px,-22px) scale(.92);opacity:0}}
+/* 테이프가 붙을 자리: 붙이기에서는 재생기를 20px 좁혀 오른쪽 가장자리 밖에 테이프가 들어간다 */
+@media(min-width:761px){[data-look=clean] #treePage[data-memo=stick]:not(.held):not(.big):not(.scened) #seeStage{width:calc(100% - 20px)}}
+@media(max-width:760px){
+ #tapeRail{position:relative;width:auto;flex-direction:row;justify-content:flex-end;align-items:flex-start;gap:4px;height:26px;padding:0 8px}
+ #tapeRail .tape{border-radius:0 0 3px 3px;font-size:13px;min-width:44px;height:24px;line-height:24px;text-align:center}
+ #letter .stNote i{font-size:13px}
+}
+/* 메모를 쓰는 동안에는 흐르는 댓글을 잠깐 가린다(쓰는 칸과 겹치지 않게) */
+#treePage:has(#memoQuick:not([hidden])) #band{visibility:hidden}
+/* 자막: 영상 바로 아래의 검은 줄(재생기 위가 아니다). 줄 높이는 늘 같아 아래가 움직이지 않는다 */
+#subLine{min-height:50px;display:grid;place-items:center;padding:6px 16px;background:#000;border-radius:0 0 10px 10px}
+#subLine p{margin:0;color:#fff;font:650 17px/1.35 inherit;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+[data-look=clean] #treePage[data-memo=sub] #seeStage{border-bottom-left-radius:0;border-bottom-right-radius:0}
+@media(max-width:760px){#subLine{border-radius:0;margin:0;min-height:52px}#subLine p{font-size:16px}}
+/* 퍼온 트리: 이름 아래 한 줄 */
+#tookLine{margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:600 14px/1.3 inherit;color:var(--soft)}
+#tookLine[hidden]{display:none}
+#tookLine b{font:750 12.5px/1 inherit;padding:4px 7px;border:1px solid var(--line);border-radius:6px;color:var(--ink)}
+#tookLine button{background:none;border:0;padding:0;color:var(--ink);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#treePage:has(#tookLine:not([hidden])) #treeFrom{display:none}
+@media(max-width:760px){#tookLine{padding:0 16px;margin:6px 0}#tookLine b{font-size:13px}}
+/* 퍼가기 창 */
+dialog.takeAsk{border:0;border-radius:18px;background:var(--sheet);color:var(--ink);padding:22px 20px 20px;width:min(380px,calc(100vw - 32px));box-shadow:0 20px 60px #000a}
+dialog.takeAsk::backdrop{background:#0009}
+dialog.takeAsk h2{margin:0 0 16px;font:760 19px/1.3 inherit;letter-spacing:-.03em}
+dialog.takeAsk .line{width:100%;height:48px;justify-content:center;margin-bottom:10px;font-size:15.5px}
+dialog.takeAsk .line[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:transparent}
+dialog.takeAsk .yes{height:52px;font-size:17px}
+dialog.takeAsk .tkList{display:flex;flex-direction:column;gap:8px;max-height:min(46dvh,340px);overflow:auto;margin-bottom:4px}
+dialog.takeAsk .tkList button{display:flex;align-items:center;gap:12px;width:100%;padding:8px;border:0;border-radius:12px;background:var(--surface);color:var(--ink);font:650 15.5px/1.3 inherit;text-align:left;cursor:pointer}
+dialog.takeAsk .tkList img{width:78px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;flex:none;background:var(--card)}
+dialog.takeAsk .tkList .tkNew{justify-content:center;height:52px;background:none;border:1.5px dashed var(--line)}
+#letter.shut :is(.ltRows,.ltWrite,.ltViews,.ltTools){display:none}#letter.shut .ltHead{display:none}
+#letter .ltFold{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;padding:10px 0 6px;color:var(--pi);font:700 14.5px/1.2 inherit;cursor:pointer;text-decoration:none!important}
+#letter .ltFold:after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;rotate:45deg;margin:-4px 0 0 4px}
+#letter .ltFold[aria-expanded=true]:after{rotate:225deg;margin-top:4px}
+/* 컴퓨터: 자막 모양에서는 자막 줄이 흐르는 댓글 띠의 자리를 쓴다(화면 높이가 그대로) */
+@media(min-width:761px){[data-look=clean] #treePage[data-memo=sub] #band{display:none}#subLine{min-height:46px;margin-bottom:0}}
+/* 옛 [댓글 | 메모] 바꿈 단추는 새 메모 칸이 대신한다. 폰에서는 댓글 칸을 편 때에만 댓글 쓰는 줄이 보인다 */
+#treePage.noted #say>.swap{display:none}
+@media(max-width:760px){[data-look=clean] #treePage.noted:not(.talking) #say{display:none}}
+/* 목록이 아닌 모양에서는 모양이 넓게 보이게 메모 줄을 줄인다. 책에서는 메모가 책의 왼쪽 면에 있어 줄을 접는다 */
+@media(min-width:761px){#treePage:not(:has(#treeShape[data-shape=list])) #letter .ltRows{max-height:86px}#treePage:has(#treeShape[data-shape=book]) #letter .ltRows{display:none}}
+
+/* ---------- 길(감정 길) 보기 ---------- */
+#treeShape[data-shape=path]{overflow:hidden}
+.pathView{display:flex;flex-direction:column;gap:10px;height:100%;min-height:0;padding:4px 0 8px}
+.pathTrack{display:flex;align-items:flex-start;overflow-x:auto;padding:2px 6px 8px;scrollbar-width:thin;flex:none;touch-action:pan-x}
+.pathDot{position:relative;flex:none;width:88px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0 3px;color:var(--ink);cursor:pointer;text-align:center;font:inherit}
+.pathDot:before{content:"";position:absolute;left:0;right:0;top:24px;border-top:2px solid var(--rule)}
+.pathDot:first-child:before{left:50%}.pathDot:last-child:before{right:50%}
+.pathDot i{position:relative;z-index:1;display:grid;place-items:center;height:50px}
+.pathDot i:before{content:"";width:var(--d);height:var(--d);border-radius:50%;background:color-mix(in srgb,var(--soft) 62%,var(--bg))}
+.pathDot[aria-pressed=true] i:before{background:var(--lemon)}
+.pathDot.now i:before{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--ink)}
+.pathDot b{width:100%;word-break:break-all;font:650 13.5px/1.3 inherit;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;height:54px;white-space:normal}
+.pathDot small{font:500 13px/1 inherit;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pathRest{flex:none;width:104px;height:50px;position:relative;font-style:normal}
+.pathRest:before{content:"";position:absolute;left:0;right:0;top:24px;border-top:2px dashed var(--line)}
+.pathRest span{position:absolute;left:0;right:0;top:34px;text-align:center;font:600 13px/1 inherit;color:var(--soft);white-space:nowrap}
+.pathDay{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 8px;overflow-y:auto;min-height:0;align-content:start;scrollbar-width:thin}
+.pathPic{padding:0;border:0;background:#000;border-radius:8px;overflow:hidden;aspect-ratio:16/9;cursor:pointer}
+.pathPic img{width:100%;height:100%;object-fit:cover;display:block}
+.pathPic.gone img{opacity:.35}
+.pathPic[aria-pressed=true]{outline:2px solid var(--lemon);outline-offset:2px}
+.pathFoot{display:flex;gap:8px;justify-content:center;padding:0 8px;flex:none}
+.pathFoot:empty{display:none}
+.pathFoot .line,.pathFoot .yes{height:40px;padding:0 16px;font-size:14.5px}
+@media(max-width:760px){#treeShape[data-shape=path]{height:auto;min-height:300px}.pathView{height:auto}.pathDay{overflow:visible}.pathDot b,.pathDot small,.pathRest span{font-size:13px}}
+#letter .ltHead[hidden]{display:none}#letter.bare .ltWrite{border-top:0}
+#treePage:has(#treeShape[data-shape=path]) #seeGroves{display:none!important}
+
+/* ---------- "그날" 도장 ---------- 썸네일 위가 아니라 글 자리에 찍는다 */
+.dayStamp{flex:none;display:inline-grid;place-items:center;align-content:center;gap:2px;width:62px;height:62px;border:2px solid #e5484d;border-radius:50%;color:#e5484d;rotate:-12deg;font-style:normal;text-align:center;box-shadow:inset 0 0 0 2px var(--bg),inset 0 0 0 3px #e5484d66;-webkit-user-select:none;user-select:none}
+.dayStamp[hidden]{display:none}
+.dayStamp b{font:800 13px/1 inherit;letter-spacing:.02em}
+.dayStamp span{font:700 13px/1 inherit;font-variant-numeric:tabular-nums;letter-spacing:-.06em}
+.dayStamp.thud{animation:stampThud .3s cubic-bezier(.2,1.6,.4,1)}
+@keyframes stampThud{from{scale:1.9;opacity:0}60%{scale:.94;opacity:1}to{scale:1}}
+#letter{position:relative}#letter #dayStamp{position:absolute;top:3px;right:8px;pointer-events:auto;--bg:#fbf5e2}
+#letter:has(#dayStamp:not([hidden])) .ltHead{padding-right:78px;min-height:68px;align-content:center}#letter:has(#dayStamp:not([hidden])) .ltTools{margin-left:0}
+#letter.shut #dayStamp,#letter.bare #dayStamp{display:none}
+.vCard.stamped{position:relative}.vCard.stamped .dayStamp{position:absolute;right:0;bottom:-4px}
+.vCard.stamped strong,.vCard.stamped small{padding-right:66px}
+#againBody{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:780px}
+#againRow{margin-bottom:22px}
+@media(max-width:760px){#againBody{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#againBody>:nth-child(3){display:none}}
+
+/* ---------- 메모만으로: 편지지 · 일기장 · 낭독 ---------- */
+dialog.memoPages{--hand:Pretendard,system-ui,sans-serif;border:0;border-radius:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:#0d0d0f;color:#fff;display:none;flex-direction:column;align-items:stretch;text-align:left;overflow:hidden;box-shadow:none}
+dialog.memoPages[open]{display:flex}
+dialog.memoPages::backdrop{background:#000}
+dialog.memoPages>header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
+dialog.memoPages>header .swap button{font-size:14.5px;height:36px;padding:0 14px}
+dialog.memoPages>header .round{width:44px;height:44px;flex:none}
+.mpBody{flex:1;min-height:0;overflow:auto;display:flex;justify-content:center;padding:8px 16px 28px}
+.memoPages[data-kind=read] .mpBody{padding:0;overflow:hidden}
+.mpLetter,.mpDiary{--lh:38px;align-self:flex-start;width:min(640px,100%);min-height:calc(var(--lh)*12);padding:calc(var(--lh) + 4px) 34px var(--lh);border-radius:6px;background:#fbf5e2 repeating-linear-gradient(#0000 0 calc(var(--lh) - 1px),#e2d7b6 calc(var(--lh) - 1px) var(--lh));background-position:0 6px;color:#27241c;font-family:var(--hand);box-shadow:0 20px 50px #0008}
+.mpLetter p{margin:0;font:500 18px/var(--lh) var(--hand);letter-spacing:.01em;overflow-wrap:anywhere}
+.mpLetter .mpTo{font-weight:700;margin-bottom:var(--lh)}
+.mpLetter .mpFrom{text-align:right;margin-top:var(--lh);color:#5d5645}
+.mpDiary{width:min(920px,100%);columns:2;column-gap:44px;column-rule:1px solid #e2d7b6}
+.mpDiary p{margin:0;display:flex;gap:12px;break-inside:avoid;font:500 16.5px/var(--lh) var(--hand)}
+.mpDiary time{flex:none;width:70px;color:#8a826a;font-variant-numeric:tabular-nums;font-size:14px}
+.mpDiary span{min-width:0;overflow-wrap:anywhere}
+.mpRead{position:relative;flex:1;width:100%;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px 24px 110px;overflow:hidden;background:#000;text-align:center}
+.mpRead img{position:absolute;inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(22px) brightness(.34);pointer-events:none}
+.mpRead small{position:relative;font:600 14px/1 inherit;color:#ffffffa6;font-variant-numeric:tabular-nums}
+.mpRead p{position:relative;margin:0;max-width:min(880px,92vw);font:700 clamp(26px,4.6vw,54px)/1.32 var(--hand);letter-spacing:-.03em;overflow-wrap:anywhere;color:#fff}
+.mpRead p.in{animation:readLine 2.6s ease both}
+.mpRead p.held{animation:none}
+@keyframes readLine{from{opacity:0;translate:0 10px}14%{opacity:1;translate:0 0}86%{opacity:1}to{opacity:0}}
+.mpRead .mpPause{position:absolute;left:50%;bottom:34px;translate:-50% 0;width:56px;height:56px;font-size:18px;background:#ffffff1f;color:#fff;border:0}
+@media(max-width:760px){.mpDiary{columns:1}.mpLetter,.mpDiary{padding-inline:20px}.mpLetter p{font-size:17px}.mpDiary p{font-size:16px}}
+
+/* ---------- 대사: 메모 칸의 [대사] · 잘알고사 "대사" 판 ---------- */
+#letter .ltSaid{flex:none;height:36px;padding:0 11px;border-radius:999px;border:1px solid #27241c38;background:none;color:#27241c;font:650 13.5px/1 inherit;cursor:pointer;white-space:nowrap}
+#letter .ltSaid[hidden]{display:none}
+#letter .ltSaid[aria-pressed=true]{background:#27241c;color:#fbf5e2;border-color:#27241c}
+#letter .ltWhoPick{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-top:1px dashed #27241c2e}
+#letter .ltWhoPick[hidden]{display:none}
+#letter .ltWhoPick b{font:700 13.5px/1 inherit;margin-right:4px;color:#27241c}
+#letter .ltWhoPick button{height:32px;padding:0 12px;border-radius:999px;border:1px solid #27241c38;background:none;color:#27241c;font:600 13.5px/1 inherit;cursor:pointer}
+#letter .ltWhoPick button[aria-pressed=true]{background:#27241c;color:#fbf5e2}
+#letter .ltWhoPick input{flex:1;min-width:84px;height:32px;padding:0 2px;border:0;border-bottom:1px solid #27241c55;border-radius:0;background:none;color:#27241c;font:500 14px/1 inherit;outline:0}
+#letter .ltWhoTag{flex:none;align-self:center;margin-left:6px;padding:2px 8px;border-radius:999px;background:#27241c14;color:#4a4536;font:650 13px/1.4 inherit;font-style:normal;white-space:nowrap}
+dialog.lineQuiz{width:min(560px,94vw);padding:18px 22px 24px;text-align:center}dialog.lineQuiz[open]{display:block}.lqBody{display:block;width:100%}
+.lineQuiz>header{display:flex;align-items:center;gap:10px;margin-bottom:10px;font:650 14px/1 inherit;color:var(--soft)}
+.lineQuiz>header b{margin-left:auto;font-variant-numeric:tabular-nums}
+.lineQuiz>header .round{width:40px;height:40px;flex:none}
+.lineQuiz blockquote{margin:10px 0 6px;font:750 clamp(22px,4.6vw,30px)/1.36 inherit;letter-spacing:-.02em;overflow-wrap:anywhere}
+.lineQuiz .lqAsk{margin:0 0 14px;font:600 15px/1.4 inherit;color:var(--soft)}
+.lqOpts{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+.lqOpts button{height:52px;padding:0 10px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:650 16px/1 inherit;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lqOpts button.right{background:var(--lemon);color:#111;border-color:transparent;opacity:1}
+.lqOpts button.wrong{text-decoration:line-through;opacity:.5}
+.lqFoot{display:flex;gap:8px;margin-top:12px;height:48px}
+.lqFoot[hidden]{display:flex;visibility:hidden}
+.lqFoot button{flex:1;height:48px}
+.lqFilm{position:relative;margin-top:12px;aspect-ratio:16/9;width:100%;border-radius:14px;overflow:hidden;background:#000}
+.lqFilm[hidden]{display:none}
+.lqFilm iframe,.lqFilm>div{width:100%;height:100%;display:block;border:0}
+.lqFilm.out{aspect-ratio:auto;background:none;display:grid;place-items:center;padding:6px 0}
+.lqScore{margin:26px 0 22px;font:800 44px/1 inherit;font-variant-numeric:tabular-nums}
+@media(max-width:480px){dialog.lineQuiz{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:24px 24px 0 0;padding:16px 0 22px}.lineQuiz>header,.lineQuiz blockquote,.lineQuiz .lqAsk,.lqOpts,.lqFoot,.lqScore{margin-inline:16px}.lqFilm{border-radius:0}.lineQuiz .yes.wide{width:calc(100% - 32px)}}
+#howAgain{display:block;margin:14px 0 6px}
+
+/* ---------- LP [크게 보기](95-10): 원본 39_LP커버플로우 의 vinyl-mode · video-modal 숫자를 옮김 ---------- */
+#lpFull{display:none}
+#treePage.lpFull #lpFull{display:block;position:fixed;inset:0;z-index:9000;overflow:hidden;background:#0b0b0e;color:#f3f3f5;touch-action:none;-webkit-user-select:none;user-select:none}
+html.lpOn{overflow:hidden}html.lpOn #homeTop{display:none!important}
+.lpBack{position:absolute;inset:0;pointer-events:none}
+.lpBack img{position:absolute;inset:-12%;width:124%;height:124%;object-fit:cover;filter:blur(48px) brightness(.36) saturate(1.15)}
+.lpBack:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,#0000,#0b0b0e 82%)}
+.lpHead{position:absolute;z-index:10;left:50%;top:8.8%;transform:translateX(-50%);width:min(760px,88vw);text-align:center;transition:opacity .3s,transform .45s;pointer-events:none}
+.lpHead.changing{opacity:0;transform:translate(-50%,-12px)}
+.lpHead small{display:block;font:700 14px/1 inherit;letter-spacing:.02em;color:#ffffffa6;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lpHead h1{margin:0;font:760 clamp(24px,3.3vw,44px)/1.1 inherit;letter-spacing:-.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lpDiscWrap{position:absolute;left:50%;top:53%;width:min(690px,66vw,62vh);aspect-ratio:1;margin:0;translate:-50% -50%;transition:transform .78s cubic-bezier(.2,.76,.18,1),opacity .52s;will-change:transform,opacity}
+.lpDiscWrap>*{position:absolute;border-radius:50%}
+.lpDisc{inset:0;background:repeating-radial-gradient(circle,#111 0 1.6px,#1d1d1f 1.6px 3.4px);box-shadow:0 46px 60px -18px #000c}
+.lpGroove{inset:0;pointer-events:none;background:conic-gradient(from 205deg,#fff0 0 8%,#ffffff57 13%,#ffffff0a 23%,#fff0 31% 62%,#ffffff33 70%,#fff0 78%);mix-blend-mode:screen;opacity:.85;-webkit-mask:radial-gradient(circle,#0000 0 29.5%,#000 30%);mask:radial-gradient(circle,#0000 0 29.5%,#000 30%);animation:lpSpin 5.6s linear infinite;animation-play-state:paused}
+#lpFull.spin .lpGroove{animation-play-state:running}
+@keyframes lpSpin{to{transform:rotate(360deg)}}
+.lpEdge{inset:-2px;border:2px solid #ffffff17;box-shadow:inset 0 -12px 20px #ffffff09;pointer-events:none}
+.lpLabel{left:22%;top:22%;width:56%;height:56%;padding:0;border:0;background:#000;box-shadow:0 0 0 4px #111,0 0 0 6px #ffffff14;cursor:pointer}
+.lpCtl{position:absolute;z-index:15;left:50%;bottom:6.2%;transform:translateX(-50%);display:flex;align-items:center;gap:16px}
+.lpCtl button{border:0;background:#ffffff24;color:#fff;width:44px;height:44px;border-radius:50%;font:700 13px/1 inherit;display:grid;place-items:center;cursor:pointer;transition:.2s}
+.lpCtl button:hover{background:#ffffff4d}
+.lpCtl .lpMain{width:56px;height:56px;background:#fff;color:#111;font-size:17px}
+.lpDots{position:absolute;z-index:14;left:50%;bottom:2.7%;transform:translateX(-50%);display:flex;gap:6px}
+.lpDots[hidden]{display:none}
+.lpDots button{width:5px;height:5px;padding:0;border:0;border-radius:50%;background:#ffffff3d;transition:.25s;cursor:pointer}
+.lpDots button.active{width:18px;border-radius:4px;background:var(--lemon)}
+.lpCount{position:absolute;z-index:10;left:33px;bottom:27px;font:500 14px/1 inherit;letter-spacing:.08em;color:#ffffff8c;font-variant-numeric:tabular-nums}
+.lpCount strong{font-size:18px;color:#fff;font-weight:500;margin-right:5px}
+.lpClose{position:absolute;z-index:16;right:20px;top:18px;height:44px;padding:0 18px;border:0;border-radius:22px;background:#ffffff24;color:#fff;font:650 15px/1 inherit;cursor:pointer}
+.lpCard{position:absolute;z-index:30;inset:0;display:grid;place-items:center;padding:25px;background:#0b0b0ecc;backdrop-filter:blur(15px)}
+.lpCard[hidden]{display:none}
+.lpCard>*{grid-area:1/1}
+.lpFrame{width:min(880px,94vw);aspect-ratio:16/9;border-radius:14px;background:#151212;translate:0 -30px}
+.lpFoot{width:min(880px,94vw);align-self:center;translate:0 calc(min(880px,94vw)*9/32 + 6px);display:flex;align-items:center;justify-content:space-between;gap:17px;padding:0 4px;pointer-events:none}
+.lpFoot small{display:block;font:700 13px/1 inherit;color:var(--lemon)}
+.lpFoot strong{display:block;margin-top:5px;font:700 16px/1.25 inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70vw}
+.lpFoot .lpShut{pointer-events:auto;flex:none;width:44px;height:44px;border:0;border-radius:50%;background:#ffffff24;color:#fff;font-size:20px;cursor:pointer}
+#lpFull.tall .lpFrame{width:auto;height:min(78vh,150vw);aspect-ratio:9/16}
+/* 재생기 하나를 라벨 자리(동그랗게) · 영상 카드 자리로 옮겨 놓는다. 재생기 위에는 아무것도 얹지 않는다. */
+#treePage.lpFull #seeStage{position:fixed!important;z-index:9001;left:var(--lx)!important;top:var(--ly)!important;width:var(--lw)!important;height:var(--lh)!important;max-width:none!important;max-height:none!important;min-height:0!important;margin:0!important;aspect-ratio:auto!important;border-radius:50%;overflow:hidden;pointer-events:none;background:#000;transition:transform .78s cubic-bezier(.2,.76,.18,1),opacity .52s}
+#treePage.lpFull:not(.lpVideo) #seeStage>*{position:absolute!important;left:50%!important;top:50%!important;width:calc(var(--lh)*16/9)!important;height:var(--lh)!important;max-width:none!important;translate:-50% -50%;border-radius:0!important}
+#treePage.lpFull:not(.lpVideo):has(#lpFull.tall) #seeStage>*{width:var(--lw)!important;height:calc(var(--lw)*16/9)!important}
+#treePage.lpFull.lpVideo #seeStage{z-index:9031;border-radius:14px;pointer-events:auto}
+#treePage.lpFull.lpVideo #seeStage>*{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
+#treePage.lpFull #seeStage iframe{width:100%!important;height:100%!important}
+#treePage.lpOutUp .lpDiscWrap,#treePage.lpOutUp #seeStage{transform:translateY(-115vh) rotate(-16deg) scale(.9);opacity:0}
+#treePage.lpOutDown .lpDiscWrap,#treePage.lpOutDown #seeStage{transform:translateY(115vh) rotate(16deg) scale(.9);opacity:0}
+#treePage.lpInBottom .lpDiscWrap,#treePage.lpInBottom #seeStage{transition:none!important;transform:translateY(110vh) rotate(13deg) scale(.93);opacity:0}
+#treePage.lpInTop .lpDiscWrap,#treePage.lpInTop #seeStage{transition:none!important;transform:translateY(-110vh) rotate(-13deg) scale(.93);opacity:0}
+@media(max-width:700px){.lpHead{top:9%;width:92vw}.lpHead h1{font-size:24px}.lpDiscWrap{width:min(92vw,58vh);top:50%}.lpLabel{left:19%;top:19%;width:62%;height:62%}.lpGroove{-webkit-mask:radial-gradient(circle,#0000 0 32.5%,#000 33%);mask:radial-gradient(circle,#0000 0 32.5%,#000 33%)}.lpCard{padding:0}.lpFrame{width:100vw;border-radius:0}.lpFoot{width:100vw;padding:0 16px;translate:0 calc(100vw*9/32 + 6px)}#treePage.lpFull.lpVideo #seeStage{border-radius:0}.lpCount{left:17px;bottom:calc(7% + 14px)}.lpCtl{bottom:7%}.lpDots{display:none}.lpClose{right:12px;top:12px}}
+
+/* 폰: [더 하기] · [댓글] 을 연 동안에는 단추가 하나 더 나와(이 순간 지우기) 줄이 화면 밖으로 나갔다 → 그동안만 두 줄로 접는다 */
+@media(max-width:760px){#treePage.more #seeActs{flex-wrap:wrap;row-gap:6px;max-width:100%}}
+
+/* 알림 수: 12px → 13px(폰 글자 13px 이상) */
+#bellCount{font-size:13px;min-width:20px;height:20px;line-height:20px}
+
+/* 눕힌 폰(가로 · 낮은 화면): 두 칸으로 나누면 영상이 356px 로 작아졌다 → 한 칸으로 쌓고 영상이 보이는 높이를 채운다(메뉴 64 + 제목 줄 50 을 뺀 만큼). 크게 보기 · 모양 크게는 그대로 */
+@media(orientation:landscape) and (max-height:550px) and (min-width:761px){
+[data-look=clean] #treePage:not(.big):not(.held){display:block}
+[data-look=clean] #treePage:not(.big):not(.held) #see{width:min(100%,calc((100dvh - 122px)*16/9))!important;min-width:356px;margin:0 auto}
+[data-look=clean] #treePage:not(.big):not(.held) #seeTree{margin-top:10px}
+[data-look=clean] #treePage:not(.big):not(.held) #seeFoot{flex-wrap:wrap;row-gap:6px}
+[data-look=clean] #treePage:not(.big):not(.held) #seeWords{order:-1;flex:1 0 100%}
+[data-look=clean] #treePage:not(.big):not(.held) #seeActs{flex-wrap:wrap;row-gap:6px;justify-content:flex-end;min-width:0;flex:1}
+}
+
+/* ---------- 95-12: 3판의 템플릿 캐릭터 카드 줄(파스텔 바탕 + 친구 + 아래 이름). 놀이 영상 카드 줄 바로 아래. 3판 people.css 의 .rail.tplRows 규칙 그대로 ---------- */
+#flow .lane .rail.tplPals,#flow.v5 .lane .rail.tplPals{display:grid;grid-template-rows:repeat(2,auto);grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - 64px)/5);gap:18px 16px}
+[data-look=clean] #laneTplPals{display:none}
+@media(max-width:760px){#flow .lane .rail.tplPals,#flow.v5 .lane .rail.tplPals{grid-auto-columns:calc((100% - 24px)/2.5);gap:14px 12px}}
+
+/* ================= 5판 · 지시서 95-13 ================= */
+/* 2. [전체 보기] ↔ [✕] */
+#seeBig.shutX{min-width:40px;justify-content:center;font-size:17px;font-weight:800}#seeBig.shutX:before{display:none!important}
+/* 4. 같은 글은 한 번만 */
+#segText,#seeSays{display:none!important}
+html:not([data-look=clean]) #seeActs #seeTalk,html:not([data-look=clean]) #treePage #seeNote{display:none!important}
+#memoTray.none{display:none!important}
+#band.none{visibility:hidden}
+/* 4. 메모 칸 한 줄: [편지지 ▾] 한마디 남기기 [✎]. ▾ 를 누르면 그 줄이 붙이기 · 편지지 · 자막 · 메모 공개 · 크게 쓰기 · 대사 로 바뀐다(위아래로 펼치지 않는다) */
+#letter{position:relative}
+#letter .ltWrite .ltHead{flex:1;min-width:0;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;padding:0;min-height:0!important;overflow-x:auto;scrollbar-width:none}
+#letter .ltWrite .ltHead[hidden]{display:none}
+#letter .ltWrite .ltHead>*{flex:none;flex-wrap:nowrap}
+#letter .ltWrite .ltHead .ltTools{margin-left:0}
+#letter .ltWrite:has(.ltHead:not([hidden]))>input,#letter .ltWrite:has(.ltHead:not([hidden]))>.ltSend{display:none}
+#letter .ltTools .ltBig{width:auto;padding:0 10px;gap:6px}
+#letter .ltPick{flex:none;height:40px;padding:0 13px;border-radius:999px;border:1px solid #27241c38;background:none;color:#27241c;font:700 14px/1 inherit;cursor:pointer;white-space:nowrap}
+#letter .ltPick[hidden]{display:none}
+#letter .ltWrite .ltNow{display:none!important}
+#letter .ltWrite input[hidden]{display:none}
+#letter .ltWrite>.swap{flex:none}
+#letter:has(#dayStamp:not([hidden])) .ltRows{padding-right:78px}
+/* 귀엽게: [메모] 탭이면 영상 아래에 메모 칸. 컴퓨터에서는 탭과 한 줄, 편지지는 지금 줄 하나만 보이고 굴려서 더 본다 */
+#treePage.noted2 #paperSlot{display:none!important}
+#treePage.noted2 #say:not(:has(.swap)){display:none}
+#treePage.noted2 #letter{margin-top:6px}
+@media(min-width:761px){#treePage.noted2 #letter{min-height:94px;justify-content:flex-end}#treePage.noted2 #letter .ltRows{max-height:44px!important;flex:none}#treePage.noted2 #letter .ltWrite{padding:4px 8px}#treePage.noted2 #letter .ltSlot{height:44px;padding:0 12px}}
+#treePage.noted2 #tapeRail:not([hidden]){position:relative;left:auto;top:auto;width:auto;height:26px;flex-direction:row;justify-content:flex-end;align-items:flex-start;gap:4px;padding:0 8px}
+#treePage.noted2 #tapeRail .tape{border-radius:0 0 3px 3px;font-size:13px;min-width:44px;height:24px;line-height:24px;text-align:center}
+/* 6. 홈 "놀이" 한 줄(A안): 파스텔 바탕 + 썸네일 + 구석의 작은 친구. 옆으로 넘긴다 */
+#laneTplPals{display:none!important}
+#flow.v5 .lane .rail.tplRows.tplMixRail{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:auto;grid-auto-columns:calc((100% - 4*var(--gap,16px) - 8px)/5);gap:var(--gap,16px);overflow-x:auto;overflow-y:hidden;padding:16px 8px 4px 0;margin-top:-12px;scrollbar-width:none;scroll-snap-type:x proximity}
+.tplMix{scroll-snap-align:start}
+.tplMix .tplBox{display:block;position:relative;background:var(--c);border-radius:14px;padding:10px 10px 0}
+.tplMix .tplBox .vPic,.tplMix .tplBox .vPic img,.tplMix .tplBox .vPic svg{border-radius:9px 9px 0 0!important}
+.tplMix .tplPal{position:absolute;right:-6px;top:-14px;width:46px;height:46px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 3px #0004)}
+@media(max-width:760px){#flow.v5 .lane .rail.tplRows.tplMixRail{grid-auto-columns:44vw;gap:12px}.tplMix .tplBox{padding:8px 8px 0}.tplMix .tplPal{width:40px;height:40px;top:-12px;right:-4px}}
+[data-look=clean] .tplMix .tplBox{background:none;padding:0}[data-look=clean] .tplMix .tplPal{display:none}
+#treePage #seeCount:disabled{display:none!important}
+
+/* 6판: 폰 트리 화면의 [원본 보기] — 단추 줄(#seeActs) 바로 아래 오른쪽에 한 줄로(다른 단추를 가리지 않게) */
+@media(max-width:760px){
+ #treePage #seeActs #seeOut{left:auto;right:0;top:calc(100% + 6px);bottom:auto;height:34px;padding-inline:14px}
+}
+
+/* ---------- 6판(그림 1-A): [전체 보기] — 모양이 화면 가득, 영상은 오른쪽 위 작은 창, 댓글 · 메모는 왼쪽 아래 [💬][✎] ---------- */
+#treePage.wide{display:block!important;position:fixed;inset:64px 0 0;z-index:30;padding:0!important;background:var(--bg,#111114);overflow:hidden}
+#treePage.wide #treeTop{position:absolute;left:16px;top:10px;right:auto;z-index:3;height:auto!important;min-height:0!important;padding:0!important;background:none}
+#treePage.wide #treeTop>:not(#treeBack):not(#treeName){display:none!important}
+#treePage.wide #seeTree{position:absolute!important;inset:0!important;margin:0!important;padding:8px 12px 12px!important;border-radius:0!important;width:auto!important;height:auto!important;display:flex;flex-direction:column}
+#treePage.wide #seeTop{padding-left:240px}
+#treePage.wide #treeShape{flex:1;min-height:0;height:auto!important}
+#treePage.wide #treeShape[hidden]{display:block!important}
+#treePage.wide #seeMore,#treePage.wide #film{display:none!important}
+#treePage.wide #see{position:fixed!important;right:20px;top:120px;left:auto;width:min(340px,30vw)!important;max-height:calc(100dvh - 140px);z-index:35;margin:0!important;padding:0!important;border-radius:14px;overflow:hidden auto!important;background:#0d0d10;box-shadow:0 18px 50px #000a;display:flex;flex-direction:column;grid-area:auto!important}
+#treePage.wide #see>:not(#seeStage):not(#strip):not(#say):not(#letter){display:none!important}
+#treePage.wide.wMemo #letter:not([hidden]){display:flex!important;margin:6px 8px 8px;max-height:40dvh}
+#treePage.wide:not(.wMemo) #letter{display:none!important}
+#treePage.wide.wMemo #say:has(.swap){display:none!important}
+#treePage.wide #letter .swap{display:none!important}
+#treePage.wide #seeStage{width:100%!important;height:auto!important;aspect-ratio:16/9;max-height:none!important}
+#treePage.wide.upright #seeStage,#treePage.wide #seeStage.tall{aspect-ratio:9/16;max-height:42dvh!important}
+#treePage.wide #strip{margin:0!important;padding:4px 8px}
+#treePage.wide:not(.wTalk):not(.wMemo) #say{display:none!important}
+#treePage.wide #say{margin:0!important;padding:6px 8px 8px}
+#treePage.wide #say .swap{display:none}
+#treePage.wide #sidePanel{display:block!important;height:auto!important;min-height:140px;position:fixed!important;left:16px;bottom:72px;width:min(380px,calc(100vw - 32px));max-height:52dvh;overflow:auto;z-index:36;border-radius:14px;background:#17171d;box-shadow:0 18px 50px #000a;padding:10px}
+#treePage.wide:not(.wTalk) #sidePanel{display:none!important}
+.wideBar{position:fixed;left:16px;bottom:16px;z-index:37;display:flex;gap:8px}
+.wideBar[hidden]{display:none}
+.wideBar .round{width:46px;height:46px;font-size:19px;background:#22222a;color:#fff;border:1px solid #ffffff2a;box-shadow:0 8px 20px #0007}
+#treePage.wTalk .wideBar .wTalk,#treePage.wMemo .wideBar .wMemo{background:var(--brand,#ffe04d);color:#111}
+@media(max-width:760px){
+ #treePage.wide{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px))}
+ #treePage.wide #seeTop{padding-left:0;padding-top:40px}
+ #treePage.wide #see{right:8px;top:auto;bottom:calc(140px + env(safe-area-inset-bottom,0px));width:40vw!important;max-height:calc(100dvh - 260px)}
+ #treePage.wide.upright #seeStage,#treePage.wide #seeStage.tall{max-height:30dvh!important}
+ #treePage.wide.wTalk #see,#treePage.wide.wMemo #see{top:112px;bottom:auto;left:8px;right:8px;width:auto!important}
+ #treePage.wide:is(.wTalk,.wMemo) #seeStage{max-height:22dvh!important;aspect-ratio:auto;height:22dvh!important}
+ #treePage.wide #sidePanel{left:8px;right:8px;width:auto;bottom:calc(132px + env(safe-area-inset-bottom,0px));max-height:40dvh}
+ .wideBar{left:8px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+}
+@media(max-width:760px){
+ #treePage.wide.wTalk #say{display:flex!important}
+ #treePage.wide.wTalk #strip{display:block!important}
+ #treePage.wide.wMemo #strip{display:block!important}
+ #treePage.wide.wTalk #see,#treePage.wide.wMemo #see{top:148px}
+}
+
+/* ---------- 6판(95-14 1): 전체 보기 · 전체 지도에서 순간을 누르면 가운데 큰 창 ---------- */
+#treePage.wide #see{visibility:hidden!important;pointer-events:none!important}
+#treePage.wide:is(.wTalk,.wMemo) #see{visibility:visible!important;pointer-events:auto!important;left:50%!important;right:auto!important;top:auto!important;bottom:20px!important;transform:translateX(-50%);width:min(560px,calc(100vw - 32px))!important}
+#treePage.wide #seeStage{height:0!important;min-height:0!important;max-height:0!important;aspect-ratio:auto!important;overflow:hidden;padding:0!important;border:0!important}
+.bigPop{position:fixed;inset:0;z-index:300;display:grid;place-items:center}
+.bigPop[hidden]{display:none}
+.bpDim{position:absolute;inset:0;background:#000000c4;backdrop-filter:blur(3px)}
+.bpBox{position:relative;width:min(1040px,calc(100vw - 96px));background:#0b0b0e;border-radius:18px;box-shadow:0 30px 80px #000a;overflow:visible}
+.bpBox.tall{width:min(430px,calc((100dvh - 150px)*9/16))}
+.bpSlot{position:relative;width:100%;aspect-ratio:16/9;border-radius:18px 18px 0 0;overflow:hidden;background:#000}
+.bpBox.tall .bpSlot{aspect-ratio:9/16}
+.bpSlot>*{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
+.bpWords{display:flex;align-items:center;gap:10px;padding:10px 16px 12px;color:#f3f3f3}
+.bpWords b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.bpWords small{opacity:.7;font-variant-numeric:tabular-nums}
+.bpX{position:absolute;right:-14px;top:-14px;z-index:2;width:40px;height:40px;border-radius:50%;background:#fff;color:#111;font-size:18px;box-shadow:0 4px 14px #0006}
+html.popOn #resume{visibility:hidden}
+@media(max-width:760px){
+ .bpBox{width:calc(100vw - 20px)}
+ .bpBox.tall{width:min(calc(100vw - 40px),calc((100dvh - 190px)*9/16))}
+ .bpX{right:4px;top:-48px}
+ #treePage.wide:is(.wTalk,.wMemo) #see{bottom:calc(76px + env(safe-area-inset-bottom,0px))!important;top:auto!important;left:50%!important;right:auto!important;width:calc(100vw - 16px)!important}
+}
+
+/* ---------- 6판(95-14 3): 이어 쓰기 — 순간마다의 메모가 한 장에 이어진다. 누르면 그 순간으로 ---------- */
+.mpFlow{--lh:38px;align-self:flex-start;width:min(680px,100%);min-height:calc(var(--lh)*12);padding:calc(var(--lh) + 4px) 34px var(--lh);border-radius:6px;background:#fbf5e2 repeating-linear-gradient(#0000 0 calc(var(--lh) - 1px),#e2d7b6 calc(var(--lh) - 1px) var(--lh));background-position:0 6px;color:#27241c;font-family:var(--hand);box-shadow:0 20px 50px #0008}
+.mpFlow>p{margin:0;font:500 18px/var(--lh) var(--hand)}
+.mpFlow .mpTo{font-weight:700;margin-bottom:var(--lh)}
+.mpFlow .mpFrom{text-align:right;margin-top:var(--lh);color:#5d5645}
+.mpPiece{display:block;width:calc(100% + 20px);margin:0 -10px;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;text-align:left;cursor:pointer;font:500 18px/var(--lh) var(--hand)}
+.mpPiece:hover,.mpPiece:focus-visible{background:#f3e7bf99;outline:0}
+.mpPiece small{display:inline-block;margin-right:10px;padding:0 8px;height:24px;line-height:24px;border-radius:999px;background:#27241c12;color:#7b735b;font:700 12.5px/24px Pretendard,system-ui,sans-serif;vertical-align:2px;font-variant-numeric:tabular-nums}
+.mpPiece span{overflow-wrap:anywhere}
+.mpPiece span+span::before{content:" "}
+/* 4: 낭독 넘기기 */
+.mpRead{touch-action:pan-y;user-select:none}
+.mpRead :is(.mpPrev,.mpNext){position:absolute;top:50%;translate:0 -50%;width:56px;height:56px;font-size:30px;line-height:1;background:#ffffff1a;color:#fff;border:0;z-index:2}
+.mpRead .mpPrev{left:24px}.mpRead .mpNext{right:24px}
+.mpRead :is(.mpPrev,.mpNext):disabled{opacity:.25}
+.mpRead .mpCount{position:absolute;left:50%;bottom:100px;translate:-50% 0;font:600 13px/1 inherit;color:#ffffff8c;font-variant-numeric:tabular-nums}
+@media(max-width:760px){.mpFlow{padding-inline:18px}.mpPiece{font-size:17px}.mpRead :is(.mpPrev,.mpNext){width:44px;height:44px;font-size:24px}.mpRead .mpPrev{left:8px}.mpRead .mpNext{right:8px}.mpRead p{padding-inline:44px}}
+
+/* ---------- 6판(95-14 5): 길 — 맨 앞 "처음 빠진 날", 순간마다 담은 날짜 ---------- */
+.pathStart{position:relative;flex:none;width:96px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:0 3px;color:var(--ink);text-align:center}
+.pathStart:after{content:"";position:absolute;left:50%;right:0;top:24px;border-top:2px dashed var(--rule)}
+.pathStart i{position:relative;z-index:1;display:grid;place-items:center;width:34px;height:34px;margin:8px 0;border-radius:50%;background:#ff5f86;color:#fff;font-style:normal;font-size:16px;box-shadow:0 0 0 3px var(--bg)}
+.pathStart b{font:750 13.5px/1.3 inherit;color:#ff5f86}
+.pathStart small{font:600 13px/1 inherit;color:var(--soft);font-variant-numeric:tabular-nums}
+.pathStart+.pathDot:before{left:0}
+.pathPic{position:relative}
+.pathWhen{position:absolute;left:6px;bottom:6px;padding:3px 7px;border-radius:999px;background:#000000b3;color:#fff;font:650 11.5px/1 inherit;font-variant-numeric:tabular-nums;pointer-events:none}
+
+/* 6판 5차(98번 5): 놀이 끝 화면의 [+ 내 걸로 만들기] 는 머리줄 단추 맨 앞 */
+#treeMake.playMine{order:-5}
+/* 7차(100번 1-3): 가운데 큰 창 양옆 ‹ › */
+.bpGo{position:absolute;top:50%;translate:0 -50%;z-index:2;width:54px;height:54px;border-radius:50%;background:#ffffffe8;color:#111;font-size:30px;box-shadow:0 6px 20px #0006}
+.bpPrev{left:max(12px,calc(50vw - min(520px,50vw - 48px) - 76px))}.bpNext{right:max(12px,calc(50vw - min(520px,50vw - 48px) - 76px))}.bpGo:disabled{opacity:.3}
+@media(max-width:760px){.bpGo{top:auto;bottom:calc(50% - 50vw*9/16 - 70px);translate:none;width:46px;height:46px;font-size:26px}.bpPrev{left:calc(50vw - 60px)}.bpNext{right:calc(50vw - 60px)}}
+/* 7차(100번 1-4): LP 영상 크게 볼 때 양옆 ‹ › */
+.lpCard>.lpStep{position:absolute;top:50%;translate:0 -50%;z-index:3;width:54px;height:54px;border-radius:50%;background:#ffffffe8;color:#111;font-size:30px;box-shadow:0 6px 20px #0006}
+.lpCard>.lpStep[data-step="-1"]{left:max(10px,calc(50vw - 440px - 74px))}.lpCard>.lpStep[data-step="1"]{right:max(10px,calc(50vw - 440px - 74px))}
+@media(max-width:760px){.lpCard>.lpStep{width:42px;height:42px;font-size:24px;top:auto;bottom:18%;translate:none}}
+/* 로고의 친구 선택 */
+#homeTop .logo>a{font:inherit;letter-spacing:inherit;color:inherit;text-decoration:none}
+#brandToggle{position:relative;display:grid;place-items:center;border-radius:50%;flex:none}
+#brandToggle::after{content:"";position:absolute;inset:-6px -3px -6px -6px;border-radius:50%}
+#brandChoices:not([hidden]){position:fixed;z-index:20;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(332px,calc(100vw - 20px));max-height:calc(100dvh - 84px);overflow:auto;gap:5px;padding:10px;background:var(--sheet);color:var(--ink);border:1px solid var(--line);border-radius:22px;box-shadow:0 14px 48px #0004,0 3px 10px #0001;letter-spacing:-.025em}
+#brandChoices button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:76px;font-size:13px;font-weight:680;border:1px solid transparent;border-radius:15px}
+#brandChoices button:hover{background:var(--surface)}
+#brandChoices button[aria-pressed=true]{background:color-mix(in srgb,var(--brand) 14%,transparent);border-color:var(--brand)}
+#brandChoices button img,#brandChoices button svg{width:39px;height:39px;transform:none;rotate:none;transition:transform .18s}
+#brandChoices button svg{padding:6px}
+#brandChoices button:hover img{transform:translateY(-2px) rotate(6deg)}
+#brandToggle:focus-visible,#brandChoices button:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+@media(prefers-reduced-motion:reduce){#brandChoices button img{transition:none}}
+/* 상단 담기도 친구 색을 따른다. 폰 하단은 기존 아이콘 색을 유지한다. */
+@media(min-width:761px){
+ #homeTop #menu .add{background:var(--brand);box-shadow:inset 0 1px 0 #fff4}
+ #homeTop #menu .add:hover{background:color-mix(in srgb,var(--brand) 82%,white)}
+}
+/* 로고를 눌러도 된다는 표시 */
+#brandToggle::before{content:"";position:absolute;z-index:1;right:-2px;bottom:0;width:12px;height:12px;background:var(--brand);border:2px solid var(--bg);border-radius:50%;box-sizing:content-box;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5' fill='none' stroke='%23151518' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E")}
+#brandToggle[aria-expanded=true]::before{transform:rotate(180deg)}
+#brandHint{position:absolute;left:max(20px,2.4vw);top:calc(100% + 4px);color:#17171b;background:var(--brand);font-size:13px;line-height:1.25;font-weight:760;letter-spacing:-.02em;padding:9px 14px;border-radius:13px;box-shadow:0 4px 20px #0003;z-index:18}
+#brandHint::before{content:"";position:absolute;top:-5px;left:12px;width:12px;height:12px;border-radius:2px;background:inherit;transform:rotate(45deg)}
+@media(max-width:760px){#brandHint{left:12px}#brandToggle::before{right:-3px;bottom:-2px}}
+#homeTop:has(#brandChoices:not([hidden])){z-index:24}
+#homeTop:has(#brandHint){z-index:19}
+#homeTop #brandHint{pointer-events:auto}
+body:has(#flow[hidden]) #brandHint,body:has(#myhome[hidden]) #brandHint{display:none}
+/* 트리 카드의 작성자와 동작은 한 줄, 감정과 집계는 다음 줄 */
+div.cover{min-width:0}
+div.cover .coverFoot{flex-wrap:nowrap;gap:6px;min-width:0}
+.coverFoot .by{min-width:0;max-width:100%;flex:1 1 auto;text-align:left;justify-content:flex-start}
+.coverFoot .by .face,.coverFoot .star{flex:none}
+.coverFoot .by span{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coverInfo{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;min-height:25px;margin-top:3px;line-height:1.35}
+.coverInfo .feel{font-style:normal;font-weight:690;font-size:12.5px;padding:3px 9px;border-radius:14px;color:var(--accent,var(--lemon));background:var(--wash,var(--surface));white-space:nowrap;flex:none}
+.coverInfo small{word-break:keep-all}
+@media(max-width:760px){
+ div.cover .coverFoot{gap:3px}
+ div.cover .coverFoot .by{font-size:13px;gap:4px}
+ div.cover .coverFoot .face{width:20px;height:20px}
+ div.cover .coverFoot .star{width:26px;height:30px}
+ div.cover .coverFoot .cardFollow{font-size:12px;height:25px;padding:0 7px}
+ div.cover .coverInfo small{font-size:12px}
+}
+@media(max-width:360px){div.cover .coverFoot .by .face:has(+span){display:none}}
+/* 홈에서 직접 고르는 보관함 */
+#flow.v5 #homeMode{display:flex;align-items:center;gap:4px;margin:0 auto 14px;padding:10px 0 0}
+#homeMode button{font-size:15px;color:var(--soft);padding:9px 16px;border-radius:20px;font-weight:680}
+#homeMode button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#flow.v5.personal>:not(#homeMode):not(#personalVideos){display:none!important}
+#flow.v5.personal #homeMode,#flow.v5 #personalVideos{max-width:930px}
+#personalVideos{padding-bottom:52px}
+.libraryAdd{display:grid;gap:14px;padding:21px;background:var(--card);border:1px solid var(--line);border-radius:20px;margin-bottom:28px}
+.libraryAdd:focus-within{border-color:var(--brand)}
+.libraryAdd input,.libraryAdd textarea,.reviewSearch input{background:none;border:0;outline:none;padding:0;width:100%;font-size:16px;letter-spacing:-.02em;color:var(--ink);box-shadow:none}
+.libraryAdd input{font-size:20px;font-weight:630;line-height:1.5}
+.libraryAdd textarea{resize:vertical;line-height:1.55;padding:12px;background:var(--surface);border-radius:12px}
+.libraryActions,.libraryTools,.reviewSearch{display:flex;align-items:center;gap:10px}
+.libraryActions .line,.librarySave,.libraryTools .line{padding:0 18px;height:42px;border-radius:22px;font-weight:700;font-size:15px;flex:none}
+.librarySave{color:#171719;background:var(--brand)}
+.libraryNote{margin-right:auto;font-size:15px;color:var(--soft);font-weight:640}
+.libraryNote[aria-expanded=true]{color:var(--ink)}
+.reviewSearch{border:1px solid var(--line);padding:0 16px;border-radius:23px;min-width:0;flex:1;height:44px;gap:2px}
+.reviewSearch:focus-within{border-color:var(--brand)}
+.libraryTools .line[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.libraryCount{color:var(--soft);font-size:14px;margin:18px 0 9px}
+.libraryGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px}
+.libraryItem{display:flex;gap:14px;align-items:center;min-width:0;text-align:left;padding:12px 0;white-space:normal;border-top:1px solid var(--line)}
+.libraryItem img{width:34%;aspect-ratio:16/9;object-fit:cover;background:var(--surface);border-radius:12px}
+.libraryCopy{min-width:0;display:grid;gap:4px}
+.libraryCopy small,.libraryCopy strong{font-size:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.libraryCopy small{font-size:13px;color:var(--soft)}
+.libraryExcerpt{padding-left:9px;border-left:2px solid var(--brand);font-size:14px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;line-height:1.45}
+@media(max-width:760px){
+ #flow.v5 #homeMode{padding-top:8px;margin-bottom:10px}
+ #homeMode button{font-size:14px;padding:7px 13px}
+ .libraryGrid{grid-template-columns:minmax(0,1fr)}
+ .libraryAdd{padding:16px;margin-bottom:20px}
+ .libraryAdd input{font-size:17px}
+ .libraryActions .line,.librarySave,.libraryTools .line{padding:0 12px;font-size:14px}
+ .libraryNote{font-size:14px}
+ .libraryActions{gap:6px}
+ .libraryItem{gap:10px}
+}
+#flow.v5 #homeMode{justify-content:center}
+#homeTop #brandHint{z-index:18}
+@media(max-width:560px){#homeTop #brandHint{font-size:11px;padding:7px 9px;left:8px}}
+/* 세 목록의 바깥 여백과 첫 줄은 공통. 놀이의 장르 칩은 놀이 화면에만 둔다. */
+:is(#moments,#plays,#browse[data-now=trees]){
+ --listing-pad:max(22px,2.4vw);--bar-h:40px;--list-gap:20px;
+ padding-inline:var(--listing-pad);scrollbar-gutter:stable
+}
+#plays>#plBody,#plays>#plChips{max-width:none;margin-inline:0}
+#browse[data-now=trees] #brTop>.cats{display:none}
+#moments #mmChips,#browse[data-now=trees] #brTop,#plays #plChips{
+ box-sizing:border-box;min-height:0;margin:0;padding:16px 0 20px;gap:8px;align-items:center
+}
+#browse[data-now=trees] #brTools,#moments #mmChips{
+ display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;margin:0;gap:8px;overflow:visible
+}
+:is(#moments,#browse[data-now=trees]) .mmBarTop{
+ display:grid;grid-template-columns:auto minmax(130px,300px) 112px var(--bar-h);
+ min-width:0;gap:9px;align-items:center;justify-content:start
+}
+:is(#moments,#browse[data-now=trees]) .mmBarTop>*{order:0;height:var(--bar-h);margin:0;box-sizing:border-box}
+:is(#moments,#browse[data-now=trees]) .mmBarTop .mmSort{padding:3px;display:flex;align-items:center;gap:0}
+:is(#moments,#browse[data-now=trees]) .mmBarTop .mmSort button{
+ height:calc(var(--bar-h) - 6px);font-size:15px;font-weight:680;line-height:1;padding:0 15px;flex:none
+}
+:is(#moments,#browse[data-now=trees]) .mmFind{border-radius:22px;width:100%}
+:is(#moments,#browse[data-now=trees]) .mmMore{display:grid;place-items:center;width:var(--bar-h);font-size:20px;line-height:1}
+.mmBarTop .barAction{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:14px;font-weight:740;border-radius:24px;color:var(--ink);background:var(--surface);border:1px solid var(--line)}
+.mmBarTop .randomReel,.mmBarTop .treeFav[aria-pressed=true]{color:#18181a;background:var(--brand);border-color:transparent}
+.mmBarTop .barAction::before{content:"";width:16px;height:16px;background:currentColor;mask:center / contain no-repeat}
+.mmBarTop .randomReel::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' d='M3 6h1c7 0 7 12 14 12h3m-3-3 3 3-3 3M3 18h1c3 0 4-2 5-3.5m5-5C16 6 17 6 21 6m-3-3 3 3-3 3'/%3E%3C/svg%3E")}
+.mmBarTop .treeFav::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' d='m12 2 3 6.5 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1Z'/%3E%3C/svg%3E")}
+#mmGrid,#browse[data-now=trees] #brBody.cover{
+ display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:24px var(--list-gap);align-items:start;
+ padding-top:0;margin:0;min-width:0
+}
+#mmGrid .mCard{width:100%;min-width:0}
+#mmGrid .mCard .vPic{aspect-ratio:16/9;border-radius:16px}
+#mmGrid .mCard strong,#mmGrid .mCard small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%}
+#mmGrid .mCard strong{font-size:17px;letter-spacing:-.04em}
+#plays #plChips button{height:var(--bar-h);font-size:15px;border-radius:22px}
+#plays #plBody>.lane:first-child{margin-top:0}
+#rlGrid{font-size:15px;letter-spacing:-.02em;font-weight:730;padding:8px 7px;border-radius:16px;flex:none}
+#rlGrid:hover{background:var(--surface)}
+#rlRange{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){
+ :is(#moments,#plays,#browse[data-now=trees]){--listing-pad:16px;--bar-h:38px;--list-gap:12px;scrollbar-gutter:auto;scrollbar-width:none}
+ #moments #mmChips,#browse[data-now=trees] #brTop,#plays #plChips{padding:10px 0 16px}
+ :is(#moments,#browse[data-now=trees]) .mmBarTop{grid-template-columns:minmax(0,1fr) 102px var(--bar-h);gap:8px}
+ :is(#moments,#browse[data-now=trees]) .mmBarTop .mmSort{grid-column:1/-1;width:100%}
+ :is(#moments,#browse[data-now=trees]) .mmBarTop .mmSort button{font-size:14px;flex:1;padding:0 4px}
+ #mmGrid,#browse[data-now=trees] #brBody.cover{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:18px}
+ #mmGrid .mCard strong{font-size:15px}
+ #rlGrid{font-size:14px;padding-inline:4px}
+ #rlRange{max-width:90px}
+ #plays #plChips button{font-size:14px}
+}
+@media(min-width:1600px){:is(#moments,#plays,#browse[data-now=trees]){top:76px}}
+/* 목록으로 돌아가는 단추와 재생 옵션을 같은 줄에 놓는다. */
+@media(max-width:760px){
+ #reel #rlTop{display:flex;grid-area:3/1/4/-1;align-items:center;justify-content:space-between;padding:8px 12px 0;gap:5px;flex-wrap:nowrap}
+ #reel #rlTools{padding:0;min-width:0;gap:4px}
+ #reel #rlTools .line{font-size:13px;padding:0 9px}
+ #reel #rlGrid{flex:none;padding-inline:4px}
+ #reel #rlCard{width:100%;height:100%;min-height:0}
+}
+@media(max-width:355px){#reel #rlTools .line{font-size:12px;padding:0 6px}}
+#rlDone:not([hidden]) #rlGrid{display:block}

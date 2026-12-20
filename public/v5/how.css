@@ -1,0 +1,35 @@
+/* 처음 한 번 사용법(how.js). 원본: 20261213_영상으로대화하기_시연/v2.css 의 .hfg · .hring · .hdim · hwtap · hwring · hwbd */
+.hw{position:fixed;inset:0;z-index:9000;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;color:inherit;overflow:visible;pointer-events:none;--red:#ff3b30;--fs:64px}
+.hw::backdrop{background:none}.hw:focus{outline:0}
+.hw>*{position:absolute}
+.hwdim{inset:0;background:#08090b;opacity:0;transition:opacity .16s}.hw.spot .hwdim{opacity:.6}
+.hwfg{left:0;top:0;width:var(--fs);height:calc(var(--fs)*54/44);opacity:0;transition:transform .55s cubic-bezier(.3,.7,.3,1),opacity .2s}.hwfg.on{opacity:1}
+.hwfg svg{display:block;width:100%;height:100%;overflow:visible;transform-origin:36% 8%}.hwfg.flip svg{scale:1 -1}
+.hwfg path{fill:var(--red);stroke:#fff;stroke-width:6px;stroke-linejoin:round;paint-order:stroke;vector-effect:non-scaling-stroke}
+.hwfg.hold svg{transform:scale(.84)}.hwfg.tap svg{animation:hwtap .45s ease-out}
+.hwring{display:none;left:0;top:0;width:16px;height:16px;border:3px solid var(--red);border-radius:50%;transform:translate(-50%,-50%);opacity:0;--rd:80px}.hwring.rg{display:block;animation:hwring .6s ease-out}
+@keyframes hwtap{0%{transform:scale(1)}35%{transform:scale(.7)}72%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes hwring{0%{opacity:1;width:14px;height:14px;border-width:7px}70%{opacity:.95}100%{opacity:0;width:var(--rd);height:var(--rd);border-width:4px}}
+.hwcap{left:50%;top:10px;translate:-50% 0;display:flex;align-items:center;gap:.5em;height:46px;margin:0;padding:0 20px;border-radius:24px;background:#191a11;color:#fff;font-size:21px;font-weight:800;letter-spacing:-.03em;white-space:nowrap;box-shadow:0 0 0 1.5px #fff2}.hwcap[hidden]{display:none}
+.hwcap.low{top:auto;bottom:76px}.hwcap .n{display:inline-grid;place-items:center;flex:none;width:1.45em;height:1.45em;border-radius:50%;background:var(--lemon);color:#191a11;font-variant-numeric:tabular-nums;line-height:1}.hwcap .n:empty{display:none}
+.hwcap.in>*{animation:hwrise .25s ease-out}@keyframes hwrise{from{transform:translateY(.7rem);opacity:0}to{transform:none;opacity:1}}
+.hwskip{right:12px;top:12px;height:38px;padding:0 15px;border-radius:19px;background:#191a11;color:#fff;font-size:14.5px;font-weight:720;letter-spacing:-.03em;pointer-events:auto;box-shadow:0 0 0 1.5px #fff3;cursor:pointer}
+.hwsw{animation:hwbd var(--sw,1000ms) ease-out}@keyframes hwbd{0%,100%{box-shadow:0 0 0 0 #ffc93c,inset 0 0 0 0 #ffc93c}20%,62%{box-shadow:0 0 0 .75rem #ffc93c,inset 0 0 0 .5rem #ffc93c}}
+@media(max-width:760px){.hw{--fs:52px}.hwcap{height:42px;padding:0 16px;font-size:18px}.hwskip{right:8px;top:8px}}
+@media(prefers-reduced-motion:reduce){.hwfg{transition:opacity .2s}}
+
+/* 처음 한 번 짚어 주기(4판 · 95-9): 화면을 막지 않는 손가락 + 한 단어 말풍선. 맨 위 층(popover)에 떠서 창 위에서도 보인다. */
+.hwTip{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;color:inherit;overflow:visible;pointer-events:none;--red:#ff3b30;--fs:50px;opacity:0;transition:opacity .18s}
+.hwTip.on{opacity:1}
+.hwTip>*{position:absolute;left:0;top:0}
+.hwSay{display:flex;align-items:center;gap:7px;height:34px;margin:0;padding:0 14px 0 7px;border-radius:17px;background:#fff;color:#16170f;font:800 15px/1 inherit;letter-spacing:-.03em;white-space:nowrap;box-shadow:0 6px 22px #0006,0 0 0 1px #0002}
+.hwSay img{width:24px;height:24px;flex:none;object-fit:contain}
+.hwSay:not(:has(img)){padding-left:14px}
+.hwDots{left:16px!important;top:74px!important;display:flex;gap:6px;padding:7px 9px;border-radius:12px;background:#191a11;box-shadow:0 0 0 1.5px #fff3}
+.hwDots[hidden],.hwTip .hwskip[hidden]{display:none}
+.hwDots i{width:8px;height:8px;border-radius:50%;background:#fff4}.hwDots i.on{background:#fff}.hwDots i.did{background:var(--lemon)}
+.hwTip .hwskip{left:auto;right:16px;top:68px}
+.hwTip:not(.on) .hwskip{pointer-events:none}
+.hwTip .hwfg{transition:transform .45s cubic-bezier(.3,.7,.3,1),opacity .2s}
+@media(max-width:760px){.hwTip{--fs:44px}.hwDots{top:auto!important;bottom:calc(78px + env(safe-area-inset-bottom));left:12px!important}.hwTip .hwskip{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));right:8px}}
+@media(prefers-reduced-motion:reduce){.hwTip .hwfg{display:none}}

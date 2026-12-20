@@ -1188,5 +1188,6 @@ globalThis.LANG={
  "flipCard":"Virar o cartão ↻",
  "myMomentsFine":"Meu momento",
  "artistMore":"Artistas {n}",
+ "comingSoon":"Em breve",
  "continueWithMail":"Continuar com e-mail"
 };

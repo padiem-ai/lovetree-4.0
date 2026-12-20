@@ -17,6 +17,8 @@ import { createFollowRepo } from './db/follows-postgres.js';
 import { createPeopleProfileRepo } from './db/people-profiles-postgres.js';
 import { createV5PlaysRepo } from './db/v5-plays-postgres.js';
 import { createV5PlayService, createV5PlayHandler } from './v5-play-service.js';
+import { createV5TreeExtrasRepo } from './db/v5-tree-extras-postgres.js';
+import { createV5TreeExtrasService, createV5TreeExtrasHandler } from './v5-tree-extras-service.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
 import { createStageVoteRepo } from './db/stage-votes-postgres.js';
 import { createSameMomentRepo } from './db/same-moment-postgres.js';
@@ -196,6 +198,11 @@ requestLimitRetentionTimer.unref?.();
 const v5PlaysRepo = createV5PlaysRepo(pool);
 const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID });
 void v5PlayService.prune().catch(() => {});
+// #3000 묶음 C: 5 전용 트리 값 표(lovetree_v5_tree_extras). 읽기는 4.x 공개 규칙, 쓰기는 주인만.
+const v5TreeExtrasRepo = createV5TreeExtrasRepo(pool);
+const v5TreeExtrasService = createV5TreeExtrasService({
+  repo: v5TreeExtrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID
+});
 const videoAutoTagsRepo = createVideoAutoTagsRepo(pool);
 // #2407 2단계: 날짜별 사용량 합계만 쌓는다(개인 단위 기록 없음). 세기 실패는 화면·기능에 영향을 주지 않는다.
 const usageDailyRepo = createUsageDailyRepo(pool);
@@ -269,7 +276,7 @@ const translationService = createTextTranslationService({
   }
 });
 // #2975: 저장 응답 전에는 공유 숨김(필요하면 무대 색인 숨김)만 하고 나머지 정리는 응답 뒤 계정별 차례 줄로 미룬다.
-const workspaceAfterCommit = createWorkspaceAfterCommit({ translationService, v5PlayService, shareService });
+const workspaceAfterCommit = createWorkspaceAfterCommit({ translationService, v5PlayService, v5TreeExtrasService, shareService });
 const service = createWorkspaceService({
   repo,
   productId: LOVETREE_PRODUCT_ID,
@@ -400,6 +407,10 @@ const communityHandler = createMyNewsHandler({
 // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록 — 로그인한 본인 것만 읽고 쓴다(/api/v5/plays 하나).
 const v5PlayHandler = createV5PlayHandler({
   authenticate: guardedAuthenticate, service: v5PlayService, productId: LOVETREE_PRODUCT_ID, rateLimiter
+});
+const v5TreeExtrasHandler = createV5TreeExtrasHandler({
+  authenticate: guardedAuthenticate, service: v5TreeExtrasService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
 // 고객 의견 창구 (#540). 로그인·로그아웃 모두 받는다 — 그래서 인증 경계는 guardedAuthenticate를 그대로 쓰되,
 // 핸들러가 401을 '로그아웃'으로 받아들인다.
@@ -596,6 +607,7 @@ const handlers = {
   // #2407 3단계: 검색 세기는 커뮤니티 핸들러의 onUsage 한곳에서 맡는다(래퍼 중복 계측 없음).
   community: (request) => communityHandler(request),
   v5Play: (request) => v5PlayHandler(request),
+  v5Extras: (request) => v5TreeExtrasHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
   adminTier: (request) => adminTierHandler(request),

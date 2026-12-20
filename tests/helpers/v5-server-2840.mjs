@@ -21,6 +21,8 @@ import { createRateLimiter } from '../../server/rate-limit.js';
 import { handlerForPath } from '../../server/route-handler.mjs';
 import { createMemoryV5PlaysRepo } from '../../server/testing/memory-v5-play-repo.js';
 import { createV5PlayService, createV5PlayHandler } from '../../server/v5-play-service.js';
+import { createMemoryV5TreeExtrasRepo } from '../../server/testing/memory-v5-tree-extras-repo.js';
+import { createV5TreeExtrasService, createV5TreeExtrasHandler } from '../../server/v5-tree-extras-service.js';
 
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
@@ -52,7 +54,13 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
   const playService = createV5PlayService({ repo: playRepo, workspaceRepo: repo, productId: PRODUCT });
-  const service = createWorkspaceService({ repo, productId: PRODUCT, onCommit: async ({ subjectId, doc }) => { await playService.afterWorkspaceCommit({ subjectId, doc }); } });
+  // #3000 묶음 C: 5 전용 트리 값(메모리 저장소) — 지운 트리의 값도 onCommit 훅에서 정리한다.
+  const extrasRepo = createMemoryV5TreeExtrasRepo();
+  let extrasService = null;
+  const service = createWorkspaceService({ repo, productId: PRODUCT, onCommit: async ({ subjectId, doc }) => {
+    await playService.afterWorkspaceCommit({ subjectId, doc });
+    if (extrasService) await extrasService.afterWorkspaceCommit({ subjectId, doc });
+  } });
   const cookieOf = (req) => /(?:^|;\s*)lt5test=([\w-]+)/.exec(req.headers.cookie || '')?.[1] || '';
   const authenticate = async (request) => { const subjectId = cookieOf({ headers: request.headers || {} }); return subjectId ? { productId: PRODUCT, subjectId } : null; };
   const api = createApiHandler({ authenticate, service, productId: PRODUCT });
@@ -73,6 +81,15 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const makeId = () => String(++idSeq).padStart(24, 'v');
   const communityRepo = createMemoryCommunityRepo({ roleFor: admin.roleFor, isPrivateTree: visibilityRepo.isPrivate });
   const followRepo = createMemoryFollowRepo({ communityRepo, handleRepo, now: () => new Date().toISOString() });
+  const v5TreeExtrasService = createV5TreeExtrasService({
+    repo: extrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: PRODUCT
+  });
+  extrasService = v5TreeExtrasService;
+  let origin = '';
+  const v5TreeExtrasHandler = createV5TreeExtrasHandler({
+    authenticate, service: v5TreeExtrasService, productId: PRODUCT, rateLimiter,
+    allowedOrigins: candidate => !!origin && candidate === origin
+  });
   const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo });
   const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter });
   const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
@@ -121,7 +138,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       const file = V5_PAGES.test(path) || path === '/v5/' ? '/v5/index.html' : path.endsWith('/') ? path + 'index.html' : path;
@@ -132,7 +149,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     } catch { if (!res.headersSent) send(res, 404, { error: { code: 'not_found' } }); }
   });
   await listenSafe(server);
-  const origin = `http://127.0.0.1:${server.address().port}`;
+  origin = `http://127.0.0.1:${server.address().port}`;
   const workspace = async (subjectId) => (await repo.documents({ productId: PRODUCT })).find((row) => row.subjectId === subjectId) || null;
   const seeded = [];
   // 트리 하나를 4.1 처럼 공개한다(공유 행 + 공개 상태 + 둘러보기 소개). 댓글·마음은 공개 트리의 공개 주소로만 오간다.
@@ -150,5 +167,5 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     communityRepo.seedShares(seeded);
     return { shareId: id, treeId, subjectId };
   };
-  return { origin, calls, repo, playRepo, playService, workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
+  return { origin, calls, rateLimiter, repo, playRepo, playService, extrasRepo, extrasService: v5TreeExtrasService, workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }

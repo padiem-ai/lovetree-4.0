@@ -1,8 +1,8 @@
 /* LoveTree by Limone · 76. style.css, tree.css, compose 폴더의 CSS 다음에 연결 */
 :root{
  --bg:#101015;--ink:#fcfaf5;--soft:#b0afbb;--rule:#32323c;--card:#1c1c23;
- --sheet:#22212b;--surface:#ffffff0b;--line:#ffffff1e;--lemon:#ffe04d;--pink:#ff91b1;
- --paper:#ffed9b;--ring:#ffffff12;--accent:#ffe04d;--wash:#ffe04d13;
+ --sheet:#22212b;--surface:#ffffff0b;--line:#ffffff1e;--lemon:var(--brand,#ffe04d);--pink:#ff91b1;
+ --paper:#ffed9b;--ring:#ffffff12;--accent:var(--brand,#ffe04d);--wash:color-mix(in srgb,var(--lemon) 7%,transparent);
  --shade:0 18px 56px -26px #04040b96;--glow:#ab8dff11;--tint:#25222e;
  --mint:#b1e8d1;--rose:#ff9fb4;--meadow:#d5eaa9
 }
@@ -47,8 +47,8 @@
 #urlBox{border-radius:16px;padding:0 14px;gap:9px;border:1px solid var(--line);background:var(--bg)}
 #urlBox input{font-size:16px}
 #urlBox .icon{color:#f86177}
-#tap{background:radial-gradient(ellipse at 40% 22%,#fff38b,#ffdb3f 76%);box-shadow:inset 0 -6px 0 #cd820d36,0 0 0 7px #f9d23618,0 0 0 16px #f9d23609}
-#scene #tap:enabled{box-shadow:0 0 0 7px #f9d23615,0 0 0 15px #f9d2360b,0 8px 32px #ffd74725,inset 0 -4px #e7ad2752}
+#tap{background:radial-gradient(ellipse at 40% 22%,#fff38b,#ffdb3f 76%);box-shadow:inset 0 -5px 0 #cd820d36}
+#scene #tap:enabled{box-shadow:0 0 0 5px #f9d23615,0 8px 26px #ffd74725,inset 0 -4px #e7ad2752}
 #two{gap:30px}#scene #whole{border-color:var(--line);background:var(--surface)}
 #cut{position:relative}
 #cutText{font-size:clamp(16px,1.25vw,21px);font-weight:735;color:var(--ink);line-height:46px;letter-spacing:-.023em}
@@ -194,6 +194,16 @@
 @media(max-width:760px){
  #myhome:not(.guest) #treePage:not(.big) #seeTop{order:-2}
  #myhome:not(.guest) #treePage:not(.big) #seeMore{order:-1;padding:1px 0 8px}
+}
+
+/* 합본의 트리 화면에 맞춘 치수(2판): 머리글과 구간 줄이 넓어진 만큼 영상 칸의 폭을 다시 잰다 */
+@media(min-width:761px){#see{width:min(58vw,calc((100dvh - 372px)*16/9))}#treePage.held{grid-template-rows:74px minmax(0,1fr)}}
+@media(min-width:1600px){#see{width:min(58vw,calc((100dvh - 424px)*16/9))}}
+@media(orientation:landscape) and (max-height:550px){#see{width:min(54vw,calc((100dvh - 40px)*16/9))}}
+@media(max-width:760px){
+ /* 그루 점과 [순서] 가 함께 있는 좁은 줄: 크게 보기는 그림만 */
+ #seeTop:has(#seeGroves:not([hidden])):has(#seeOrder:not([hidden])) #seeBig{font-size:0;width:34px;padding:0;display:grid;place-items:center}#seeTop:has(#seeGroves:not([hidden])):has(#seeOrder:not([hidden])) #seeBig:before{display:block;width:17px;height:17px;margin:0}
+ #seeTop:has(#seeGroves:not([hidden])):has(#seeOrder:not([hidden])) .groveDot{width:16px}
 }
 /* 러브트리 5: 4.1로 돌아가는 작은 링크 */
 #homeTop .to41{margin-left:auto}

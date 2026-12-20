@@ -1188,5 +1188,6 @@ globalThis.LANG={
  "flipCard":"카드 뒤집기 ↻",
  "myMomentsFine":"나의 순간",
  "artistMore":"가수 {n}",
+ "comingSoon":"준비 중이에요",
  "continueWithMail":"이메일로 계속"
 };

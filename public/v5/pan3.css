@@ -1,0 +1,70 @@
+/* 합본 3판에서 더한 것: 홈의 친구 상자 줄 · 친구 소개 창 · 이어 보기 · 새 순간의 점 · 카테고리 화면 · 러비 얼굴. (움직임 원본은 각 js 머리말에) */
+[hidden]:is(#friendRow,#resume,#laneFresh,#makeMine),#flow>.cats[hidden]{display:none!important}
+/* 친구 일곱 상자: 1366 에서는 한 줄, 폰에서는 옆으로 민다. 멤버 이름표는 두지 않는다 */
+#friendRow{display:flex;gap:clamp(8px,1.3vw,22px);justify-content:space-between;margin:18px 0 6px;padding:6px 0 2px}
+#friendRow .chestLine{flex:1 1 0;max-width:156px}
+/* 친구 소개 창 */
+#friendInfo{width:min(870px,94vw);max-height:92dvh;padding:0;border:0;border-radius:26px;background:#fffdf6;color:#25242b;overflow:hidden auto}
+#friendInfo::backdrop{background:#0a0b0dcc}
+.fiTop{display:flex;align-items:center;gap:6px;height:58px;padding:0 12px 0 14px}.fiTop b{font-size:20px;font-weight:820;letter-spacing:-.05em;min-width:5.2em;text-align:center}
+.fiTop button{width:40px;height:40px;border-radius:50%;font-size:24px;line-height:1;color:inherit;background:#25242b12}.fiTop button:hover{background:#25242b22}.fiTop .fiShut{margin-left:auto}
+.fiLay{display:flex;min-height:0}
+.fiPortrait{flex:none;width:36%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:26px 18px;margin:0 0 18px 18px;border-radius:22px}
+.fiPortrait img{width:min(78%,230px);aspect-ratio:1;object-fit:contain}.fiPortrait b{font-size:22px;font-weight:850;letter-spacing:-.05em}
+.fiStory{flex:1;min-width:0;padding:14px 28px 26px 30px}
+.fiStory h2{margin:6px 0 12px;font-size:clamp(24px,2.4vw,36px);font-weight:820;letter-spacing:-.06em;line-height:1.2;word-break:keep-all}
+.fiStory p{margin:0 0 18px;font-size:17px;line-height:1.55;word-break:keep-all;color:#25242bcc}
+.fiGames{display:flex;flex-wrap:wrap;gap:8px}.fiGames button{height:36px;padding:0 14px;border-radius:18px;font-size:14px;font-weight:700;color:#25242b;background:#25242b12;white-space:nowrap}.fiGames button:hover{background:var(--lemon)}
+.fiGames .blank{font-style:normal;border:1.5px dashed currentColor;border-radius:.4em;padding:0 .22em;margin-right:.14em}
+.fiLinks{margin-top:20px}.fiLinks .yes{height:44px;padding:0 20px;font-size:15.5px}
+.fiCard{display:block;width:calc(100% - 36px);margin:0 18px 18px;border-radius:16px;cursor:pointer}.fiCard[hidden]{display:none}
+@media(max-width:610px){.fiLay{flex-direction:column}.fiPortrait{width:auto;flex-direction:row;justify-content:flex-start;gap:14px;margin:0 14px;padding:12px 18px}.fiPortrait img{width:auto;height:140px}.fiStory{padding:16px 20px 22px}.fiStory p{font-size:16px}}
+/* 이어 보기: 재생기 옆(폰은 아래)에 그 트리의 이름 · 한마디 · 단추 · 순간 줄 */
+#resume{padding-top:14px}#resume #nowTree{order:-1;color:var(--soft);font-size:15px;margin:0}#resume #nowThumbs{margin-top:18px}
+#stage{background-size:cover;background-position:center}
+@media(max-width:760px){#resume{padding-top:0}#resume #nowLine{padding-right:0}}
+/* 새 순간의 작은 점 */
+.momentCard{position:relative}.newDot{position:absolute;right:-4px;top:-4px;width:12px;height:12px;border-radius:50%;background:#ff4d6d;box-shadow:0 0 0 3px var(--bg)}
+#makeMine{display:flex;margin:22px auto 8px;height:52px;padding:0 30px;font-size:17px}
+/* 카테고리 화면: 템플릿 한 줄(맨 앞은 친구와 입버릇) → [트리][순간] · [인기][최신] */
+#brBody.cat{display:block}
+#browse .rail.catTpl{display:flex;gap:16px;margin:0;padding:8px 0 10px;align-items:flex-start}
+.catTpl .tplCard2{flex:none;width:clamp(168px,16.5vw,236px)}
+.catHi{flex:none;width:clamp(168px,16.5vw,236px);aspect-ratio:16/9;display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:13px;background:var(--c,#ffeb97);color:var(--i,#2b2613);text-align:left;white-space:normal;scroll-snap-align:start}
+.catHi img{flex:none;width:clamp(48px,4.4vw,64px);height:clamp(48px,4.4vw,64px);object-fit:contain}.catHi span{min-width:0}
+.catHi b{display:block;font-size:clamp(15px,1.25vw,18.5px);font-weight:820;letter-spacing:-.055em;line-height:1.24;word-break:keep-all}.catHi small{display:block;margin-top:4px;font-size:13px;font-weight:700;opacity:.72}
+.catBar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;border-bottom:1px solid var(--rule);margin:14px 0 16px}.catBar .lvTabs{border:0;margin:0}.catBar .swap{margin:0 0 6px}
+.catPacks{display:flex;gap:8px;margin:0 0 16px}.catPacks button{height:34px;padding:0 14px;border-radius:17px;font-size:14px;font-weight:700;color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)}.catPacks [aria-pressed=true]{background:var(--lemon);color:var(--on,#191a11)}
+#brBody.cat .finds.catShots{padding-top:0}.catShot .when{display:block;margin-top:8px;font-style:normal;font-size:13.5px;font-weight:720;font-variant-numeric:tabular-nums;color:var(--soft)}.catShot b{margin-top:2px}
+.catHold{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:12px;padding:34px 0 40px}.catHold img{width:96px;height:96px;object-fit:contain}.catHold .yes{height:48px;padding:0 24px;font-size:16px}
+@media(max-width:760px){#browse .rail.catTpl{gap:12px}.catTpl .tplCard2,.catHi{width:156px}.catHi{padding:0 10px;gap:8px}.catBar{margin:10px 0 12px}}
+/* 러비 얼굴: 사진이 없으면 이름 첫 글자 동그라미 */
+.initial{display:inline-grid;place-items:center;flex:none;border-radius:50%;color:#2b2613;font-weight:820;letter-spacing:0;line-height:1;user-select:none}
+.loveeHead .initial{width:52px;height:52px;font-size:23px}.loveeHead .photo{object-fit:cover}
+.lvTop>.initial{width:104px;height:104px;margin-top:-52px;font-size:44px;box-shadow:0 0 0 8px var(--bg)}.lvTop>.photo{object-fit:cover;padding:0;box-shadow:0 0 0 8px var(--bg)}
+@media(max-width:760px){.lvTop>.initial{width:76px;height:76px;margin-top:-38px;font-size:32px;box-shadow:0 0 0 6px var(--bg)}#friendRow{overflow-x:auto;scrollbar-width:none;justify-content:flex-start;margin:14px -16px 4px;padding:6px 16px 2px}#friendRow .chestLine{flex:none;width:96px}}
+/* 둘의 영상방 사용법(howroom.js): 화면 전체를 쓰는 창 */
+#howRoom{border-radius:0;outline:0;box-shadow:none;position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#060607;overflow:hidden}
+#howRoom::backdrop{background:#060607}.h2host{width:100%;height:100%}
+/* 담기 창 머리의 단계 점 넷(템플릿을 내 걸로 만드는 동안) */
+.makeDots{display:flex;gap:10px;list-style:none;margin:0 auto;padding:0;counter-reset:s;min-width:0}
+.makeDots li{counter-increment:s;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;color:var(--soft);white-space:nowrap}
+.makeDots li:before{content:counter(s);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,var(--ink) 14%,transparent);font-size:12.5px;font-weight:800}
+.makeDots li[aria-current]{color:var(--ink)}.makeDots li[aria-current]:before{background:var(--lemon);color:#191a11}.makeDots li.did:before{background:var(--ink);color:var(--bg)}
+@media(max-width:760px){.makeDots{gap:6px}.makeDots li{font-size:0;gap:0}.makeDots li[aria-current]{font-size:13px;gap:5px}}
+/* 가입 화면(처음 한 번): 사진 · 좋아하는 사람 · 성별 · 나이대 */
+#joinMore{display:grid;gap:10px;margin:2px 0 4px;text-align:left}#joinMore[hidden]{display:none}
+#jmPhoto{display:flex;align-items:center;gap:12px;cursor:pointer;font-size:15px}#jmPhoto b{font-weight:700}
+#jmFace{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#ffeb97 center/cover;color:#2b2613;font-size:24px;font-weight:820}
+.jmHead{font-size:14.5px;font-weight:700}
+#jmPeople{display:flex;flex-wrap:wrap;gap:6px;max-height:108px;overflow-y:auto}
+#jmPeople button{height:34px;padding:0 12px;border-radius:17px;font-size:14px;font-weight:650;color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)}#jmPeople [aria-pressed=true]{background:var(--lemon);color:#191a11}
+#jmPriv{display:grid;grid-template-columns:1fr 1fr;gap:8px}#jmPriv select{height:44px;min-width:0}#jmPriv small{grid-column:1/-1;font-size:13px;color:var(--soft)}
+#mePhoto{cursor:pointer;font-size:14px;text-decoration:underline;text-underline-offset:3px}#mePic.photo{width:94px;border-radius:50%;object-fit:cover}
+
+/* 가위 편집 창: 화면을 다 쓴다(안쪽 모양은 cut.css) */
+#cutEdit{border-radius:0;outline:0;box-shadow:none;position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#101310;color:#f5f6ed;overflow:hidden}
+#cutEdit::backdrop{background:#101310}
+#cutEdit .cutHost{display:block;width:100%;height:100%}
+#seeScissor .icon{width:20px;height:20px;flex:none}
+html[data-look=clean] #seeScissor{display:inline-flex;align-items:center;gap:6px}

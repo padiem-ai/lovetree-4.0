@@ -139,6 +139,9 @@ const ALLOWED = new Map([
   ['/api/community/me/profile', new Set(['GET','PUT'])],
   // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록 — 로그인한 본인 것만 읽고(GET) 쓴다(POST).
   ['/api/v5/plays', new Set(['GET', 'POST'])],
+  // #3000 묶음 C: 러브트리 5 트리 전용 값 — 내 트리 읽기·쓰기(GET·PUT)와 공개 읽기(GET), 기기 값 첫 이전(POST).
+  ['/api/v5/tree-extras', new Set(['GET', 'PUT'])],
+  ['/api/v5/tree-extras/import', new Set(['POST'])],
   ['/api/community/me/moments', new Set(['GET'])],
   // #1865 3단계: 내 트리의 공개 주소(로그인 전용 읽기).
   ['/api/community/me/public-trees', new Set(['GET'])],
