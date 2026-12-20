@@ -39,6 +39,8 @@ const EXPECTED = new Map([
   ['/api/youtube/playlist-export/status', 'youtubePlaylistExport'], ['/api/youtube/playlist-export/start', 'youtubePlaylistExport'], ['/api/youtube/playlist-export/exchange', 'youtubePlaylistExport'], ['/api/youtube/playlist-export/run', 'youtubePlaylistExport'], ['/api/youtube/playlist-export/cancel', 'youtubePlaylistExport'], ['/api/tiktok/oembed', 'tiktok'], ['/api/vimeo/oembed', 'vimeo'], ['/api/scout/draft', 'scout'], ['/api/video-auto-tags', 'videoAutoTags'], ['/api/ai-assist', 'assist'], ['/api/ai-assist/status', 'assist'], ['/api/ai-assist/tree-tidy', 'assistJson'], ['/api/ai-assist/intro', 'assistJson'], ['/api/text-translations', 'translate'], ['/api/text-translations/status', 'translate'],   ['/api/notices', 'notice'], ['/api/notices/active', 'notice'], ['/api/admin/notices', 'notice'], ['/api/admin/session', 'storage'], ['/api/admin/roles', 'storage'],
   // #3000 묶음 C: 러브트리 5 트리 전용 값(읽기·쓰기·기기 값 첫 이전).
   ['/api/v5/tree-extras', 'v5Extras'], ['/api/v5/tree-extras/import', 'v5Extras'],
+  // #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태.
+  ['/api/v5/play-counts', 'v5Count'], ['/api/v5/rooms', 'v5Room'], ['/api/v5/share-state', 'v5ShareState'],
 
   ['/api/ai-assist/ask', 'assist'], ['/api/ai-assist/import-sort', 'assistJson'], ['/api/ai-assist/find', 'assistJson'], ['/api/ai-assist/tree-review', 'assistJson'], ['/api/ai-assist/more-videos', 'moreVideos'],
   ['/api/admin/customers', 'adminCustomers'], ['/api/admin/customers/views', 'adminCustomers'], ['/api/admin/customers/ai-reactions', 'adminCustomers'],

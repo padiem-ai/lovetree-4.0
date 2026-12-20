@@ -12,16 +12,23 @@ import { readStoredDocument } from './workspace-service.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS } from './rate-limit.js';
 
-// 1판 /v5/ 놀이 25판 가운데 혼자·내 순간·단계·멈춰 봐·퀴즈 등 22판(방 전용 duo·duel·talk 제외).
+// /v5/ 놀이 32판 가운데 혼자·내 순간·단계·멈춰 봐·퀴즈 등 29판(방 전용 duo·duel·talk 제외).
+// #3000 묶음 E: 2판 새 놀이 7종(past·person·whothis·first·faces·cup·kin)을 더했다.
 // 2판에서 놀이가 늘면 이 목록과 시험만 고친다 — 표에는 놀이 번호 CHECK 를 두지 않는다.
 export const V5_SOLO_GAMES = Object.freeze([
   'laugh', 'woni', 'men', 'counter', 'meet', 'yeotalk', 'then', 'relay', 'jk', 'san', 'back',
-  'gather', 'one', 'yeo', 'suga', 'v', 'jimin', 'six', 'stop', 'plant', 'deny', 'binge'
+  'gather', 'one', 'yeo', 'suga', 'v', 'jimin', 'six', 'stop', 'plant', 'deny', 'binge',
+  'past', 'person', 'whothis', 'first', 'faces', 'cup', 'kin'
 ]);
 export const V5_PLAY_LIMITS = Object.freeze({
   result: 60, mode: 8, turns: 60, turnsBytes: 8000, big: 99, choice: 60, note: 44, label: 20,
+  genre: 24, who: 24, say: 120, versus: 60, dataBytes: 20000, bodyBytes: 64 * 1024,
   unplantedDays: 30, unplantedKeep: 100, listDefault: 20, listMax: 50
 });
+const PLAY_SOURCE_KINDS = Object.freeze(['', 'play', 'dare', 'made']);
+// 2판 새 놀이 7종이 data 에 담는 값: v(quiz)·first/faces(lands·n·top·most·mine·of)·cup(order·wins)·kin(met·with).
+const PLAY_DATA_KEYS = Object.freeze(['quiz', 'lands', 'n', 'top', 'most', 'mine', 'of', 'order', 'wins', 'met', 'with']);
+const SHARE_ID_SHAPE = /^[A-Za-z0-9_-]{20,64}$/;
 const KEY_SHAPE = /^[\x21-\x7e]{1,64}$/;
 const TREE_SHAPE = /^[A-Za-z0-9_-]{1,80}$/;
 const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
@@ -35,6 +42,36 @@ function tidy(value, most) {
 }
 
 const invalidPlay = () => new ApiError(400, 'invalid_play', '놀이 기록을 확인해 주세요.');
+const playTooLarge = () => new ApiError(413, 'play_too_large', '놀이 기록이 너무 커요.');
+const isPlainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+
+function checkPlayDataValue(value, depth = 0) {
+  if (depth > 8) throw invalidPlay();
+  if (Array.isArray(value)) {
+    if (value.length > 1000) throw invalidPlay();
+    for (const item of value) checkPlayDataValue(item, depth + 1);
+    return;
+  }
+  if (isPlainObject(value)) {
+    for (const [key, item] of Object.entries(value)) {
+      if (key === '__proto__' || key === 'prototype' || key === 'constructor') throw invalidPlay();
+      checkPlayDataValue(item, depth + 1);
+    }
+    return;
+  }
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
+  if (typeof value === 'number' && Number.isFinite(value)) return;
+  throw invalidPlay();
+}
+
+function cleanPlayData(value) {
+  if (value === undefined || value === null) return {};
+  if (!isPlainObject(value)) throw invalidPlay();
+  for (const key of Object.keys(value)) if (!PLAY_DATA_KEYS.includes(key)) throw invalidPlay();
+  checkPlayDataValue(value);
+  if (Buffer.byteLength(JSON.stringify(value), 'utf8') > V5_PLAY_LIMITS.dataBytes) throw playTooLarge();
+  return JSON.parse(JSON.stringify(value));
+}
 
 function cleanTurns(value) {
   if (value === undefined || value === null) return [];
@@ -82,7 +119,32 @@ export function cleanPlayInput(body) {
     if (!Number.isInteger(body.big) || body.big < 0 || body.big > V5_PLAY_LIMITS.big) throw invalidPlay();
     big = body.big;
   }
-  return { clientKey, treeId, game: body.game, version, mode, result, score, big, custom: body.custom === true, turns: cleanTurns(body.turns) };
+  // #3000 묶음 E: 2판 새 놀이 7종이 저장하는 값. 보내지 않으면 기존 줄과 같은 기본값이다.
+  if (body.made !== undefined && typeof body.made !== 'boolean') throw invalidPlay();
+  for (const key of ['genre', 'who', 'say', 'versus']) {
+    if (body[key] !== undefined && typeof body[key] !== 'string') throw invalidPlay();
+  }
+  let sourceShareId = null;
+  if (body.sourceShareId !== undefined && body.sourceShareId !== null && body.sourceShareId !== '') {
+    if (typeof body.sourceShareId !== 'string' || !SHARE_ID_SHAPE.test(body.sourceShareId)) throw invalidPlay();
+    sourceShareId = body.sourceShareId;
+  }
+  let sourceKind = '';
+  if (body.sourceKind !== undefined) {
+    if (typeof body.sourceKind !== 'string' || !PLAY_SOURCE_KINDS.includes(body.sourceKind)) throw invalidPlay();
+    sourceKind = body.sourceKind;
+  }
+  return {
+    clientKey, treeId, game: body.game, version, mode, result, score, big, custom: body.custom === true, turns: cleanTurns(body.turns),
+    made: body.made === true,
+    genre: tidy(body.genre, V5_PLAY_LIMITS.genre),
+    who: tidy(body.who, V5_PLAY_LIMITS.who),
+    say: tidy(body.say, V5_PLAY_LIMITS.say),
+    data: cleanPlayData(body.data),
+    versus: tidy(body.versus, V5_PLAY_LIMITS.versus),
+    sourceShareId,
+    sourceKind
+  };
 }
 
 function listLimit(value) {
@@ -142,7 +204,9 @@ function jsonBody(request) {
   if (!String(request?.headers?.['content-type'] || '').toLowerCase().startsWith('application/json')) {
     throw new ApiError(415, 'unsupported_media_type', 'JSON 요청만 사용할 수 있어요.');
   }
-  try { return JSON.parse(typeof request.body === 'string' ? request.body : String(request.body || '')); }
+  const raw = typeof request.body === 'string' ? request.body : String(request.body || '');
+  if (Buffer.byteLength(raw, 'utf8') > V5_PLAY_LIMITS.bodyBytes) throw playTooLarge();
+  try { return JSON.parse(raw); }
   catch { throw new ApiError(400, 'invalid_json', '요청 형식을 읽을 수 없어요.'); }
 }
 

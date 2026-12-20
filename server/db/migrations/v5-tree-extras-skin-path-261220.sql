@@ -5,20 +5,23 @@
 -- 운영 DB 적용은 대표 승인 뒤 별도로 한다.
 DO $$
 BEGIN
-  IF to_regclass('public.lovetree_v5_tree_extras') IS NULL THEN
+  -- 표 이름은 search_path 로 찾는다(운영은 public, 시험은 임시 스키마에서 돈다).
+  IF to_regclass('lovetree_v5_tree_extras') IS NULL THEN
     RAISE NOTICE 'lovetree_v5_tree_extras 테이블 없음 — 건너뜀';
     RETURN;
   END IF;
 
+  -- 이미 'path' 가 들어 있는지: 제약 정의 글(따옴표 모양이 PostgreSQL 판마다 달라도 걸리게 낱말로 본다).
+  -- 제약이 아예 없으면(손으로 지운 표) 이 기회에 만든다.
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
-     WHERE conrelid = 'public.lovetree_v5_tree_extras'::regclass
+     WHERE conrelid = 'lovetree_v5_tree_extras'::regclass
        AND conname = 'lovetree_v5_tree_extras_skin_check'
-       AND pg_get_constraintdef(oid) LIKE '%''path''%'
+       AND pg_get_constraintdef(oid) LIKE '%path%'
   ) THEN
-    ALTER TABLE public.lovetree_v5_tree_extras
+    ALTER TABLE lovetree_v5_tree_extras
       DROP CONSTRAINT IF EXISTS lovetree_v5_tree_extras_skin_check;
-    ALTER TABLE public.lovetree_v5_tree_extras
+    ALTER TABLE lovetree_v5_tree_extras
       ADD CONSTRAINT lovetree_v5_tree_extras_skin_check CHECK (
         skin IN ('', 'love', 'bloom', 'vine', 'list', 'mind', 'index', 'cells', 'board',
                  'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'path', 'play', 'shorts')

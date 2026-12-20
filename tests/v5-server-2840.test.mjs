@@ -400,8 +400,9 @@ test('#2896 심기 전 판 읽기: 내 목록에는 clientKey 가 실리고, 같
 
 // #2884 ①: 서비스 규칙(메모리 저장소) — 안 심은 판은 계정당 최근 100개만 남기고, 30일 지난 안 심은 판만 정리한다.
 test('#2884 ① 보관 규칙: 안 심은 판은 계정당 100개 상한, 30일 정리는 안 심은 판만, 방 전용 3판은 놀이 목록 밖', async () => {
-  assert.equal(V5_SOLO_GAMES.length, 22);
+  assert.equal(V5_SOLO_GAMES.length, 29);
   for (const room of ['duo', 'duel', 'talk']) assert.equal(V5_SOLO_GAMES.includes(room), false, room + ' 는 방 전용이다');
+  for (const fresh of ['past', 'person', 'whothis', 'first', 'faces', 'cup', 'kin']) assert.equal(V5_SOLO_GAMES.includes(fresh), true, fresh + ' 는 2판 새 혼자 놀이');
   let clock = Date.parse('2026-12-01T00:00:00.000Z');
   const repo = createMemoryV5PlaysRepo({ now: () => new Date(clock) });
   const service = createV5PlayService({ repo, productId: 'lovetree' });
@@ -878,6 +879,128 @@ test('#3000 트리 전용 값: 기기에만 있던 값을 처음 로그인 때 �
   assert.equal(updated.moments.ccccccccccc.start, 10);
 });
 
+test('#3000 놀이 표 확장: 2판 새 놀이 7종의 값이 저장·조회되고 기존 모양은 그대로다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' }); t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const post = (body) => a.context.fetch('/api/v5/plays', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const base = { game: 'cup', version: 1, mode: '혼자', result: '우승!', turns: [] };
+  for (const game of ['past', 'person', 'whothis', 'first', 'faces', 'cup', 'kin']) assert.equal((await post({ ...base, clientKey: 'k-new-' + game, game })).status, 201, game);
+  const full = await post({ ...base, clientKey: 'k-full', made: true, genre: 'romance', who: '카리나', say: '  이 장면  ', data: { order: [0, 1, 2], wins: [2, 1], n: 3 }, versus: 'win', sourceShareId: SHARE, sourceKind: 'dare' });
+  assert.equal(full.status, 201);
+  const saved = (await full.json()).play;
+  assert.deepEqual([saved.made, saved.genre, saved.who, saved.say, saved.versus, saved.sourceShareId, saved.sourceKind], [true, 'romance', '카리나', '이 장면', 'win', SHARE, 'dare']);
+  assert.deepEqual(saved.data, { order: [0, 1, 2], wins: [2, 1], n: 3 });
+  const legacy = server.playRepo.all().find((r) => r.clientKey === 'k-new-past');
+  assert.deepEqual([legacy.made, legacy.genre, legacy.who, legacy.say, legacy.versus, legacy.sourceShareId, legacy.sourceKind, legacy.data], [false, '', '', '', '', null, '', {}]);
+  const listed = (await a.context.fetch('/api/v5/plays').then((r) => r.json())).plays.find((p) => p.playId === saved.playId);
+  assert.deepEqual([listed.made, listed.data], [true, { order: [0, 1, 2], wins: [2, 1], n: 3 }]);
+  const api = JSON.parse(JSON.stringify(await a.api.savePlayFull({ clientKey: 'k-api', game: 'kin', version: 1, mode: '혼자', result: '끝!', turns: [], made: true, data: { met: '2024-01-01', with: ['카리나'] }, genre: 'music' })));
+  assert.deepEqual([api.id, api.made, api.genre, api.data.met], ['kin', true, 'music', '2024-01-01']);
+  server.rateLimiter.hits.clear();
+  assert.equal((await post({ ...base, clientKey: 'k-big', data: { quiz: '가'.repeat(20001) } })).status, 413);
+  assert.equal((await post({ ...base, clientKey: 'k-bad', data: { secret: 1 } })).status, 400);
+  assert.equal((await post({ ...base, clientKey: 'k-kind', sourceKind: 'other' })).status, 400);
+  assert.equal((await post({ ...base, clientKey: 'k-trunc', genre: '가'.repeat(30), who: '나'.repeat(30), say: '다'.repeat(130), versus: '라'.repeat(70) })).status, 201);
+  const trunc = server.playRepo.all().find((r) => r.clientKey === 'k-trunc');
+  assert.deepEqual([trunc.genre.length, trunc.who.length, trunc.say.length, trunc.versus.length], [24, 24, 120, 60]);
+});
+
+test('#3000 놀이 수: 같은 사람·같은 놀이·같은 날 한 번만 세고 공개 합계만 보여 준다', async (t) => {
+  let clock = new Date('2026-12-20T09:00:00.000Z');
+  const server = await startV5Server({ root: ROOT + 'public', now: () => clock }); t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const guest = await boot(server.origin);
+  const post = (who, body) => who.context.fetch('/api/v5/play-counts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const raw = (who, body) => fetch(new URL('/api/v5/play-counts', server.origin), { method: 'POST', headers: { 'content-type': 'application/json', cookie: [...who.jar].map(([k, v]) => `${k}=${v}`).join('; ') }, body: JSON.stringify(body) });
+  let res = await guest.context.fetch('/api/v5/play-counts');
+  assert.equal(res.status, 200); assert.deepEqual(await res.json(), { games: [], today: '2026-12-20' });
+  assert.equal((await guest.context.fetch('/api/v5/play-counts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"game":"cup"}' })).status, 401);
+  assert.equal((await raw(a, { game: 'cup' })).status, 403);
+  res = await post(a, { game: 'cup', shareId: SHARE });
+  assert.equal(res.status, 201); assert.deepEqual(await res.json(), { counted: true, duplicate: false, game: 'cup' });
+  res = await post(a, { game: 'cup' });
+  assert.equal(res.status, 200); assert.deepEqual(await res.json(), { counted: false, duplicate: true, game: 'cup' });
+  assert.equal(server.playCountRepo.all().length, 1, '같은 사람·놀이·날은 한 줄');
+  assert.equal((await post(b, { game: 'cup' })).status, 201); assert.equal((await post(a, { game: 'duo' })).status, 201);
+  const pub = await (await guest.context.fetch('/api/v5/play-counts')).json();
+  assert.deepEqual(pub, { games: [{ game: 'cup', total: 2, today: 2 }, { game: 'duo', total: 1, today: 1 }], today: '2026-12-20' });
+  assert.equal(JSON.stringify(pub).includes('subject-a'), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(await a.api.countPlay('cup'))), { counted: false, duplicate: true, game: 'cup' });
+  assert.deepEqual(JSON.parse(JSON.stringify(await a.api.playCounts({ game: 'cup' }))), { games: [{ game: 'cup', total: 2, today: 2 }], today: '2026-12-20' });
+  clock = new Date('2026-12-21T09:00:00.000Z');
+  assert.equal((await post(a, { game: 'cup' })).status, 201);
+  assert.deepEqual((await (await guest.context.fetch('/api/v5/play-counts?game=cup')).json()).games, [{ game: 'cup', total: 3, today: 1 }]);
+  assert.equal((await post(a, { game: 'nope' })).status, 400); assert.equal((await post(a, { game: 'cup', visitor: 'subject-x' })).status, 400);
+  assert.equal((await post(a, { game: 'cup', shareId: 'bad' })).status, 400);
+  server.rateLimiter.hits.clear();
+  let last = 0; for (let i = 0; i < 11; i += 1) last = (await post(a, { game: 'cup' })).status;
+  assert.equal(last, 429, '쓰기 한도');
+});
+
+test('#3000 2인 방: 긴 난수 코드·만료·상한·차례·차단 거절을 서버가 지킨다', async (t) => {
+  let clock = new Date('2026-12-20T09:00:00.000Z');
+  const server = await startV5Server({ root: ROOT + 'public', now: () => clock }); t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const c = await boot(server.origin); await c.login('subject-c'); await c.call('current');
+  const guest = await boot(server.origin);
+  const post = (who, body) => who.context.fetch('/api/v5/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const raw = (who, body) => fetch(new URL('/api/v5/rooms', server.origin), { method: 'POST', headers: { 'content-type': 'application/json', cookie: [...who.jar].map(([k, v]) => `${k}=${v}`).join('; ') }, body: JSON.stringify(body) });
+  assert.equal((await guest.context.fetch('/api/v5/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"game":"duo"}' })).status, 401);
+  assert.equal((await raw(a, { game: 'duo' })).status, 403);
+  assert.equal((await post(a, { action: 'create', game: 'laugh' })).status, 400);
+  assert.equal((await post(a, { action: 'create', game: 'duo', visitor: 'x' })).status, 400);
+  assert.equal((await post(a, { action: 'join', key: 'short' })).status, 400);
+  assert.equal((await post(a, { action: 'join', key: 'x'.repeat(24) })).status, 404);
+  let res = await post(a, { game: 'duo' }); assert.equal(res.status, 200);
+  let room = (await res.json()).room;
+  assert.match(room.key, /^[A-Za-z0-9_-]{24,64}$/);
+  assert.deepEqual([room.game, room.role, room.paired, room.rev, room.done, room.turns.length, room.expiresAt], ['duo', 0, false, 0, false, 0, '2026-12-21T09:00:00.000Z']);
+  assert.equal(JSON.stringify(room).includes('subject-a'), false, '계정 번호는 응답에 없다');
+  assert.equal((await post(b, { key: room.key })).status, 200);
+  const bView = (await (await post(b, { key: room.key })).json()).room; assert.deepEqual([bView.role, bView.paired], [1, true]); assert.equal((await post(c, { key: room.key })).status, 403, '이미 두 사람이 있는 방');
+  const item = { id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '한마디', memo: '비밀 메모', ticks: [{ t: 1 }], momentKey: 'mk-1' };
+  assert.equal((await post(b, { key: room.key, rev: 0, turn: { item, label: '첫 차례' } })).status, 409, '호스트 차례에 게스트는 못 보낸다');
+  res = await post(a, { key: room.key, rev: 0, turn: { item, label: '첫 차례' } }); assert.equal(res.status, 200);
+  room = (await res.json()).room;
+  assert.equal(room.rev, 1); assert.equal(room.turns[0].label, '첫 차례');
+  assert.equal('memo' in room.turns[0].item, false, '메모는 방에 저장·전달하지 않는다'); assert.equal('ticks' in room.turns[0].item, false);
+  assert.equal((await post(a, { key: room.key, rev: 0, turn: { end: true } })).status, 409); assert.equal((await post(c, { key: room.key, rev: 1, turn: { end: true } })).status, 403);
+  assert.equal((await post(b, { key: room.key, rev: 1, turn: { item: { ...item, id: 'dQw4w9WgXcQ', start: 9, hit: 2, end: 10 } } })).status, 400);
+  res = await post(b, { key: room.key, rev: 1, turn: { item: { ...item, start: 1, hit: 2, end: 5, note: '둘째' }, label: '둘째 차례' } }); assert.equal(res.status, 200); room = (await res.json()).room;
+  assert.equal(room.rev, 2);
+  const plain = { id: 'abcdefghijk', start: 0, hit: 1, end: 2, whole: false, out: false };
+  assert.equal((await post(a, { key: room.key, rev: 2, turn: { item: plain } })).status, 200);
+  assert.equal((await post(b, { key: room.key, rev: 3, turn: { item: plain } })).status, 200);
+  assert.equal((await post(a, { key: room.key, rev: 4, turn: { item: plain } })).status, 200);
+  res = await post(b, { key: room.key, rev: 5, turn: { end: true, label: '끝' } }); assert.equal(res.status, 200); room = (await res.json()).room;
+  assert.deepEqual([room.rev, room.done, room.turns.length], [6, true, 6]);
+  assert.equal((await post(a, { key: room.key, rev: 6, turn: { end: true } })).status, 409, '끝난 방');
+  // 나가기·닫힌 방·참가자만
+  let r2 = (await (await post(a, { game: 'duel' })).json()).room;
+  assert.equal((await post(b, { key: r2.key, leave: true })).status, 403, '참가자가 아닌 사람은 못 나간다');
+  assert.equal((await post(a, { key: r2.key, leave: true })).status, 200); assert.equal((await post(b, { key: r2.key })).status, 410, '닫힌 방');
+  r2 = (await (await post(a, { game: 'duel' })).json()).room;
+  assert.equal((await post(b, { key: r2.key })).status, 200); assert.equal((await post(c, { key: r2.key, leave: true })).status, 403); assert.equal((await post(a, { key: r2.key, leave: true })).status, 200);
+  // 차단(양방향): 막힌 사이는 같은 방에 못 들어간다.
+  await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  const blocked = (await (await post(b, { game: 'talk' })).json()).room;
+  assert.equal((await post(a, { key: blocked.key })).status, 403);
+  await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' }); assert.equal((await post(a, { key: blocked.key })).status, 200);
+  // 호스트당 활성 방 5개 상한.
+  for (let i = 0; i < 5; i += 1) assert.equal((await post(c, { game: 'duo' })).status, 200);
+  assert.equal((await post(c, { game: 'duo' })).status, 409, '상한');
+  // 만료: 24시간 뒤 410, 7일 넘은 방만 정리.
+  const timed = (await (await post(b, { game: 'duel' })).json()).room;
+  clock = new Date(clock.getTime() + 24 * 60 * 60 * 1000 + 1);
+  res = await post(a, { key: timed.key }); assert.equal(res.status, 410); assert.equal((await res.json()).error.code, 'room_expired');
+  assert.equal(await server.roomService.prune(), 0, '7일 전 만료된 방만 정리한다'); clock = new Date(clock.getTime() + 7 * 24 * 60 * 60 * 1000 + 1);
+  assert.ok(await server.roomService.prune() >= 1);
+  const apiRoom = JSON.parse(JSON.stringify(await a.api.room({ game: 'duo' }))); assert.match(apiRoom.key, /^[A-Za-z0-9_-]{24,64}$/);
+  const apiJoin = JSON.parse(JSON.stringify(await b.api.room({ key: apiRoom.key }))); assert.equal(apiJoin.role, 1);
+});
+
 // #3000 묶음 D: 러브트리 5 사람 모으기(lovetree_v5_collects)·빠졌다(lovetree_v5_falls)·러비 목록.
 // 주인만 쓰고(비로그인 401 · 남의 출처 403), 공개 목록은 공개 아이디만 내보내며 차단(양쪽)·제재·비공개를 뺀다.
 test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러비 목록·수집가는 공개 아이디만 · 차단·제재·비공개를 뺀다', async (t) => {
@@ -987,7 +1110,7 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
 
 // #3000 묶음 D: 서버 시작 경로(server/index.js)가 5 서비스를 모두 정의한 뒤에 듣는다.
 // 번들만 설치한 배포 판에서 v5PeopleService 가 정의 전에 쓰여 ReferenceError 로 죽던 자리를 잡는다(가짜 pg 로 DB 없이 띄운다).
-test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을 주고 5 사람 경로가 이어져 있다', { timeout: 90000 }, async (t) => {
+test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을 주고 5 사람·놀이 수 경로가 이어져 있다', { timeout: 90000 }, async (t) => {
   const { spawn } = await import('node:child_process');
   const net = await import('node:net');
   const port = await new Promise((resolve, reject) => {
@@ -1020,6 +1143,10 @@ test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을
   assert.deepEqual(await lovees.json(), { lovees: [] });
   const gone = await fetch(`http://127.0.0.1:${port}/api/v5/people?person=nobody`);
   assert.equal(gone.status, 404, '없는 사람은 404 로 답한다(경로가 살아 있다)');
+  // 5 놀이 수 경로도 핸들러 표에 이어져 실제로 답한다(정의를 빠뜨리면 여기서 404 로 드러난다).
+  const counts = await fetch(`http://127.0.0.1:${port}/api/v5/play-counts`);
+  assert.equal(counts.status, 200, '놀이 수 경로가 살아 있다: ' + out.slice(-600));
+  assert.ok(Array.isArray((await counts.json()).games), '놀이 수 응답 모양');
   child.kill('SIGTERM');
   await new Promise((resolve) => child.once('exit', resolve));
   assert.ok(!/ReferenceError/.test(out), '시작 중 정의 오류 없음: ' + out.slice(-600));

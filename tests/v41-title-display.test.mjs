@@ -2,7 +2,7 @@ import { momentDisplayTitle } from '../public/v41/book-usability.mjs';
 import { isAutoTitle } from '../public/v41/auto-title.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TITLE_DISPLAYS, normalizeTitleDisplay, userTitleText, titleView, formatDisplayDate } from '../public/v41/book-usability.mjs';
+import { TITLE_DISPLAYS, normalizeTitleDisplay, userTitleText, titleView, formatDisplayDate, mediaSourceText, isUserTitle, videoTitle } from '../public/v41/book-usability.mjs';
 
 // #347 후속: 제목 보기 표(3설정 × 내 제목 있음/없음/자동 × 영상 제목 있음/없음)와 날짜 표기 한 벌.
 const moment = (title, video) => ({ title, mediaMetadata: video ? { title: video } : null });
@@ -78,4 +78,25 @@ test('4. 날짜 표기: 화면에는 "2026. 11. 10" 한 가지', () => {
   // 강도 증명: 저장 형식 그대로 노출하지 않고, 월/일을 0으로 채운다.
   assert.notEqual(formatDisplayDate('2026-1-5'), '2026-1-5');
   assert.notEqual(formatDisplayDate('2026-01-05'), formatDisplayDate('2026-02-05'));
+});
+
+// #2995: 이미 'undefined'·'null'로 저장된 제목은 사용자 제목·영상 제목으로 읽지 않고 화면 언어 기본 제목으로 보여 준다.
+test('#2995 잘못 저장된 undefined 제목은 화면에서 기본 제목으로 보인다', async () => {
+  const { setLang } = await import('../public/v41/i18n/index.mjs');
+  const bad = { title: 'undefined', mediaMetadata: { title: 'undefined' }, url: 'https://www.youtube.com/watch?v=WphuadfDC5w' };
+  assert.equal(isUserTitle('undefined'), false);
+  assert.equal(isUserTitle('null'), false);
+  assert.equal(userTitleText(bad), '');
+  assert.equal(videoTitle(bad), '');
+  assert.equal(momentDisplayTitle(bad), '유튜브 영상');
+  try {
+    setLang('en');
+    assert.equal(momentDisplayTitle(bad), 'YouTube video', '영어 화면에서는 기본 제목도 영어다');
+    assert.equal(titleView(bad, 'video').main, 'YouTube video');
+  } finally {
+    setLang('ko');
+  }
+  assert.equal(momentDisplayTitle({ title: 'null', note: '', mediaMetadata: null, url: 'https://example.com/a' }), 'example.com에서 간직한 순간');
+  assert.equal(mediaSourceText({ title: 'undefined', channel: 'BLACKPINK' }), '');
+  assert.equal(mediaSourceText({ title: '실제 제목', channel: 'undefined' }), '실제 제목');
 });

@@ -228,7 +228,7 @@ test('도구 카드: 1440·390 밤·정원에서 링크 입력은 로컬만, 취
         await askTool(page, '링크로 새 순간을 담고 싶어');
         await page.getByText('이렇게 할까요?', { exact: true }).waitFor({ timeout: 7000 });
         assert.ok(sent[0].tool_names?.includes('add_moment'), '첫 질문의 도구 선언');
-        assert.ok(sent[0].tool_names.length <= 33);
+        assert.ok(sent[0].tool_names.length <= 32);
         if (!shared) assert.equal(sent[0].screen_context.items.length, 0);
         const card = page.locator('#assist-panel [data-tool="add_moment"]');
         await card.waitFor({ timeout: 5000 });
@@ -384,7 +384,7 @@ test('지도: 390×740과 1440×900에서 도우미 입구가 바로 보이고 �
         assert.equal(first.screen, 'map');
         assert.equal(first.items[0].title, workspace.state.trees[0].title);
         assert.equal(first.items[0].type, 'tree');
-        assert.ok(sent[0].tool_names.length > 0 && sent[0].tool_names.length <= 33);
+        assert.ok(sent[0].tool_names.length > 0 && sent[0].tool_names.length <= 32);
         assert.doesNotMatch(JSON.stringify(sent[0]), /첫 소절|처음 들은 목소리|momentId|createdAt|trial-subject/);
         if (width === 1440) {
           assert.deepEqual(first.items.map(c => [c.type, c.title, c.count]), [

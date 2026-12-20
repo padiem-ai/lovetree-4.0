@@ -332,3 +332,53 @@ test('#2995 첫 여정: 저장 뒤 도착한 영상 제목은 저장된 순간(0
     assert.equal(h.page.state.draft[sample.field], '늦게 온 실제 제목', '화면 미리보기 제목도 실제 제목이 된다');
   }
 });
+
+// #2995: 새 첫 여정(임시 보관값 없음)에서도 제목 칸이 없어 'undefined'를 읽지 않고, 제목을 기다렸다 저장·늦게 채운다.
+test('#2995 첫 여정 빈 초안: 제목을 기다리고, 늦게 온 제목은 "undefined"가 아닌 실제 제목으로 채운다', async () => {
+  const titles = deferredTitleFetch();
+  const firstUrl = 'https://www.youtube.com/watch?v=AzksjbxGa-g';
+  const nextUrl = 'https://www.youtube.com/watch?v=WphuadfDC5w';
+  const h = pageHarness({embedded: true, hash: '#journey/00', titleWaitMs: 10, fetchImpl: titles.fetchImpl});
+  h.formFields.subject.value = '그날의 무대';
+  h.formFields.url.value = firstUrl;
+  h.submit();
+  assert.equal(h.page.state.step, 1);
+  h.submit();
+  assert.equal(h.page.state.step, 2);
+  h.formFields.note.value = '첫 마음';
+  h.submit();
+  assert.equal(h.page.state.titleWaiting, true, '첫 영상 제목을 기다린다');
+  await sleep(5);
+  assert.ok(titles.calls.length >= 1);
+  titles.title(titles.calls[0], '첫 번째 실제 제목');
+  await sleep(25);
+  const firstSave = h.calls.posted.find((m) => m.type === 'lt41-journey-save');
+  assert.ok(firstSave);
+  assert.equal(firstSave.draft.mediaTitle, '첫 번째 실제 제목');
+  h.send({type: 'lt41-journey-result', ok: true, treeId: 'tree-1', firstMomentId: 'm1', momentId: 'm1', connected: false});
+  h.submit();
+  assert.equal(h.page.state.step, 3);
+
+  h.formFields.nextUrl.value = nextUrl;
+  h.formFields.nextReason.value = '이어서 봤어요';
+  for (const fn of h.formFields.nextUrl.listeners.input || []) fn();
+  h.submit();
+  assert.equal(h.page.state.titleWaiting, true, '둘째 영상 제목을 기다리는 동안 제목 받는 중 상태다');
+  assert.equal(h.elements.primary.textContent, '제목 받는 중…');
+  const savesBeforeWait = h.calls.posted.filter((m) => m.type === 'lt41-journey-save').length;
+  assert.equal(savesBeforeWait, 1, '제목을 기다리는 동안에는 둘째 저장을 보내지 않는다');
+  await sleep(25);
+  const saves = h.calls.posted.filter((m) => m.type === 'lt41-journey-save');
+  assert.equal(saves.length, 2, '기다린 뒤 저장한다');
+  assert.equal(saves[1].draft.nextMediaTitle || '', '', '저장 시점에는 제목이 비어 있다');
+  assert.doesNotMatch(JSON.stringify(saves[1].draft), /"undefined"/i, "초안에 'undefined'가 없다");
+  h.send({type: 'lt41-journey-result', ok: true, treeId: 'tree-1', firstMomentId: 'm1', momentId: 'm2', connected: true});
+  assert.equal(h.calls.posted.some((m) => m.type === 'lt41-journey-title'), false, '제목이 오기 전에는 채움을 알리지 않는다');
+  titles.title(titles.calls[titles.calls.length - 1], '둘째 실제 제목');
+  await sleep(25);
+  const fill = h.calls.posted.find((m) => m.type === 'lt41-journey-title');
+  assert.ok(fill, '늦게 온 제목을 저장된 순간에 채워 달라고 알린다');
+  assert.equal(fill.mediaMetadata.title, '둘째 실제 제목');
+  assert.notEqual(fill.mediaMetadata.title, 'undefined', "'undefined'를 제목으로 보내지 않는다");
+  assert.ok(h.calls.posted.every((m) => m.type !== 'lt41-journey-title' || m.mediaMetadata?.title !== 'undefined'));
+});
