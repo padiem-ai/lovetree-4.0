@@ -28,6 +28,10 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_v5_falls', where: 'subject_id = $2' },
   // #3000 묶음 C: 러브트리 5 트리 전용 값 — 워크스페이스보다 먼저 지운다(외래키 CASCADE 도 함께 걸려 있다).
   { table: 'lovetree_v5_tree_extras', where: 'subject_id = $2' },
+  // #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
+  { table: 'lovetree_v5_play_counts', where: 'subject_id = $2' },
+  { table: 'lovetree_v5_rooms', where: 'host_subject_id = $2 OR guest_subject_id = $2' },
+  { table: 'lovetree_v5_share_state', where: 'subject_id = $2' },
   // #1426: remove both followers and followees before their public handles and shares.
   { table: 'lovetree_community_follows', where: 'follower_subject_id = $2 OR followee_subject_id = $2' },
   {
