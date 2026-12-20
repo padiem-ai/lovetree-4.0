@@ -62,8 +62,8 @@ test('샘플 층: 순간 구간이 맞지 않으면 400 이고 아무것도 남�
   assert.deepEqual([...(await call('list'))], []);
 });
 
-// ---------- #3000 다섯 언어(ko·en·ja·es·pt) ----------
-const LANGS5 = ['ko', 'en', 'ja', 'es', 'pt'];
+// ---------- #3000 여섯 언어(ko·en·ja·es·pt·th) ----------
+const LANGS5 = ['ko', 'en', 'ja', 'es', 'pt', 'th'];
 async function langDict(code) {
   const src = await readFile(new URL('v5/limone/lang/' + code + '.js', root), 'utf8');
   const box = {};
@@ -127,6 +127,8 @@ test('#3000 T(): 값 넣기 · 하나/여러 · 조사 · 없는 열쇠', async 
   assert.equal(run('ja', "T('minutesAgo',3)"), '3分前');
   assert.equal(run('es', "T('minutesAgo',3)"), 'hace 3 min');
   assert.equal(run('pt', "T('minutesAgo',3)"), 'há 3 min');
+  assert.equal(run('th', "T('minutesAgo',3)"), '3 นาทีที่แล้ว');
+  assert.equal(run('th', "T('heartsN',3)"), 'กดใจ 3', '태국어는 조사 없이 값만 넣는다');
   assert.equal(run('en', "T('momentCount',1)"), '1 moment');
   assert.equal(run('en', "T('momentCount',3)"), '3 moments');
   assert.equal(run('ko', "T('friendHere',{x:'사람'})"), '사람은 여기');
