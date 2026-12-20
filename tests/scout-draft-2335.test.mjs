@@ -965,6 +965,25 @@ test('#2988 스카우트 후보는 제목 조각·일반 낱말을 빼고 잘 �
     { key: '가수:ILLIT', type: '가수', label: 'ILLIT' }
   ], 'HOT MUSIC 방송 ILLIT', '');
   assert.deepEqual(site.map((c) => c.key), ['가수:ILLIT']);
-  // 후보 규칙이 바뀌었으므로 기준판을 tags-3으로 올려 기존 자동 태그 행을 다음 밤 배치에서 다시 만들게 한다.
-  assert.equal(SCOUT_CATALOG_VERSION, 'tags-3');
+  // 후보 규칙이 바뀌었으므로 기준판을 tags-4로 올려 기존 자동 태그 행을 다음 밤 배치에서 다시 만들게 한다.
+  assert.equal(SCOUT_CATALOG_VERSION, 'tags-4');
+  // #2988 다시 열림: 운영 오답 다섯·약한 오답(일반 무대 낱말·소문자 해시태그) → 가수·노래·무대 오답 0, 정상 예는 그대로.
+  for (const title of [
+    'BTS 작은 것들을 위한 시 (Boy With Luv) MV',
+    "BTS World Tour 'Arirang' Tokyo Day 1",
+    "BTS CONCERT '2.0 + NORMAL'",
+    '스키즈 직캠 조회수 1등은? #shorts…현진',
+    '[#최애직캠] Stray Kids FELIX…',
+    '#straykids #shorts',
+    'BTS 월드투어 투어 콘서트 무대 직캠'
+  ]) {
+    const list = scoutTagCandidateList({ title, channel: '', knownTags: [] });
+    const bad = list.filter((c) => (c.type === '가수' && /^(Boy With Luv|straykids|투어|콘서트|무대|직캠)$/i.test(c.label))
+      || (c.type === '노래' && /^(Arirang|2\.0 \+ NORMAL|shorts…현진|현진|최애직캠|FELIX)$/i.test(c.label))
+      || (c.type === '무대' && /^(투어|월드투어|콘서트|무대|직캠)$/i.test(c.label)));
+    assert.deepEqual(bad, [], title + ': ' + JSON.stringify(list));
+  }
+  assert.deepEqual(scoutTagCandidateList({ title: '#straykids #shorts', channel: '', knownTags: [] }).map((c) => c.key), ['가수:Stray Kids']);
+  assert.deepEqual(scoutTagCandidateList({ title: 'BTS Dynamite Official MV', channel: '', knownTags: [] }).map((c) => c.key), ['가수:BTS', '노래:Dynamite']);
+  assert.deepEqual(scoutTagCandidateList({ title: 'BTS KGMA', channel: '', knownTags: [] }).map((c) => c.key), ['가수:BTS', '무대:KGMA']);
 });

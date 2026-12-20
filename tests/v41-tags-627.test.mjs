@@ -132,7 +132,8 @@ const TITLES = [
   ['투바투 \'가면무도회\' Dance Practice', ['song:가면무도회']],
   ['뉴진스 \'How Sweet\' Performance Video', ['song:How Sweet']],
   ['잇지 \'마.피.아. In the morning\' 직캠 4K', ['song:마.피.아. In the morning']],
-  ['콘서트 20241115 세븐틴 - 아낄없이', ['song:아낄없이', 'stage:콘서트'], '무대 태그에는 날짜를 붙이지 않는다(2차 규칙)'],
+  // #2988: '콘서트' 같은 일반 낱말은 무대 후보가 아니다 — 날짜를 떼고 노래만 남긴다.
+  ['콘서트 20241115 세븐틴 - 아낄없이', ['song:아낄없이'], '무대 태그에는 날짜를 붙이지 않고 일반 낱말은 무대로 내지 않는다'],
   ['세븐틴 호시 직캠 \'아낄없이\' 991299', ['song:아낄없이'], '달·날이 실제 범위가 아닌 6자리는 날짜로 읽지 않는다'],
   // 임시 폴더에 남긴 캡처 자료에서 온 실제 제목 3개:
   ['[쇼챔 MIX직캠] RESCENE(리센느) - With | Show Champion | EP.618', ['artist:RESCENE', 'stage:쇼챔피언'], '영문(한글) 꼬꼬에서 가수를 영문으로 하나만, 파이프 섞인 덩어리는 노래로 제안하지 않는다'],
@@ -657,7 +658,7 @@ test('suggestForMoments — 한꺼번에 제안: 트리에서 이미 쓴 태그(
   ];
   const result = suggestForMoments(tree);
   const a1 = result.find((r) => r.momentId === 'a1');
-  assert.deepEqual(a1.suggestions, ['노래:With', '가수:RESCENE', '무대:콘서트'], '제목 규칙만으로 못 찾는 With는 재사용으로, 앞에 온다');
+  assert.deepEqual(a1.suggestions, ['노래:With', '가수:RESCENE'], '제목 규칙만으로 못 찾는 With는 재사용으로, 앞에 온다(일반 낱말 콘서트는 무대로 내지 않는다)');
   const a2 = result.find((r) => r.momentId === 'a2');
   assert.deepEqual(a2.suggestions, ['가수:RESCENE', '무대:인기가요'], '재사용(가수)이 먼저, 제목 규칙(무대)이 뒤에 온다');
 });
@@ -1203,4 +1204,40 @@ test('#2988 제목 조각·방송 이름·일반 낱말은 가수·노래 후보
 
   // 이미 계정에 있는 꼬리표와 맞으면 모르는 이름도 재사용으로 제안한다.
   assert.deepEqual(proposals('BOOMPALA MUSIC GLOBAL', ['가수:BOOMPALA']).filter((s) => s.startsWith('artist:')), ['artist:BOOMPALA']);
+});
+
+// #2988 다시 열림: 12-20 운영 회차(의견 #125) 오답 다섯·약한 오답 다섯 → 오답 0, 정상 예는 그대로.
+test('#2988b 괄호·따옴표 안 낱말 종류, 멤버 이름, 해시태그 코너·소문자 가수, 일반 무대 낱말', () => {
+  const proposals = (title, knownTags = []) => suggestTagsFromTitle(title, { knownTags }).proposals.map((p) => `${p.kindId || 'plain'}:${p.value}`);
+  const wrong = (list) => list.filter((s) => /^(artist|song|member):/.test(s));
+  const stages = (list) => list.filter((s) => s.startsWith('stage:'));
+
+  // 확실한 오답 다섯 — 가수·노래·멤버로 내지 않는다.
+  assert.deepEqual(wrong(proposals('BTS 작은 것들을 위한 시 (Boy With Luv) MV')), ['artist:BTS', 'song:작은 것들을 위한 시'], '괄호 안 영문은 곡명 표기라 가수가 아니다');
+  assert.deepEqual(wrong(proposals("BTS World Tour 'Arirang' Tokyo Day 1")), ['artist:BTS'], '투어 뒤 따옴표는 공연 이름이라 노래가 아니다');
+  assert.deepEqual(wrong(proposals("BTS CONCERT '2.0 + NORMAL'")), ['artist:BTS'], '콘서트 뒤 따옴표는 공연 이름이라 노래가 아니다');
+  assert.deepEqual(wrong(proposals('스키즈 직캠 조회수 1등은? #shorts…현진')), [], '#shorts 뒤 글자를 삼키지 않고 멤버 이름(현진)을 노래로 내지 않는다');
+  assert.deepEqual(wrong(proposals('[#최애직캠] Stray Kids FELIX…')), ['artist:Stray Kids'], '해시태그 코너 이름(최애직캠)과 멤버 이름(FELIX)을 노래로 내지 않는다');
+
+  // 약한 오답 다섯 — 소문자 해시태그 가수는 알려진 표기로 맞추고, 일반 낱말은 무대 후보가 아니다.
+  assert.deepEqual(proposals('#straykids #shorts'), ['artist:Stray Kids'], '소문자 해시태그 가수는 Stray Kids로 맞춘다');
+  for (const [title, stage] of [
+    ["BTS World Tour 'Arirang' Tokyo Day 1", '투어'],
+    ['BTS 월드투어 직캠', '월드투어'],
+    ["BTS CONCERT '2.0 + NORMAL'", '콘서트'],
+    ['BTS 콘서트 직캠', '콘서트'],
+    ['BTS 무대 직캠', '무대'],
+    ['BTS 직캠', '직캠']
+  ]) {
+    assert.deepEqual(stages(proposals(title)), [], `${stage} 같은 일반 낱말은 무대로 내지 않는다: ${title}`);
+  }
+
+  // 정상 예 — 그대로 남는다.
+  assert.deepEqual(proposals('BTS Dynamite Official MV'), ['artist:BTS', 'song:Dynamite']);
+  assert.deepEqual(proposals('BTS 봄날'), ['artist:BTS', 'song:봄날']);
+  assert.deepEqual(proposals('TWS This & That Official MV'), ['artist:TWS', 'song:This & That'], '곡명 안의 &를 끊지 않는다');
+  assert.deepEqual(proposals("TWS 'This & That'"), ['artist:TWS', 'song:This & That']);
+  assert.deepEqual(proposals("Stray Kids (스트레이 키즈) '특' M/V"), ['artist:Stray Kids', 'song:특']);
+  assert.deepEqual(proposals('BTS 음악중심'), ['artist:BTS', 'stage:음악중심']);
+  assert.deepEqual(proposals('BTS KGMA'), ['artist:BTS', 'stage:KGMA']);
 });

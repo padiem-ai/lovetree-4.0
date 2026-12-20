@@ -15,9 +15,9 @@ export { requestGenericScoutDraft } from './scout-draft-generic.js';
 // #823: 창구는 이제 최대 40초까지 기다릴 수 있어 서버 대기를 45초로 맞춘다(한 곳에서만 정한다).
 export const SCOUT_TIMEOUT_MS = 45000;
 export const SCOUT_MAX_CANDIDATES = 50;
-// #2988: 후보 규칙(제목 조각·방송 이름·일반 낱말을 가수·노래로 제안하지 않고, 여러 낱말 가수는 통째로)이 바뀌어
+// #2988 다시 열림: 해시태그 코너 이름·일반 무대 낱말·공연 뒤 따옴표를 후보 규칙에서 거르는 판이 바뀌어
 // 기존 자동 태그 행(잘못 붙은 후보 포함)을 다음 밤 배치에서 다시 만들도록 판을 올린다.
-export const SCOUT_CATALOG_VERSION = 'tags-3';
+export const SCOUT_CATALOG_VERSION = 'tags-4';
 const CANDIDATE_KINDS = new Set(['artist', 'song', 'stage']);
 const KIND_LABEL = { artist: '가수', song: '노래', stage: '무대' };
 // #823: 창구(B14) 계약 — type은 singer·song·stage, key는 영문·숫자만 받는다. 한글 type·key는 422로 거절된다.
