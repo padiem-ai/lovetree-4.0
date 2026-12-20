@@ -11,6 +11,8 @@ const SITE={trees:[],plays:[['deny','glasses'],['binge','sleep'],['laugh','laugh
 const asTree=t=>({
  key:t.key||'',title:t.name,name:t.who||'',who:Math.max(0,LEMONS.indexOf(t.characterId)),skin:t.skin||'mind',
  characterId:t.characterId||LEMONS[0],loose:t.loose||[],firstSavedAt:t.firstSavedAt||null,looks:t.looks||{},big:t.play?.big??null,
- items:t.moments.map(m=>({id:m.id,momentKey:m.momentKey,start:m.start,hit:m.hit,end:m.end,whole:!!m.whole,note:m.note,memo:m.memo||'',
-   pic:'yt:'+m.id,label:LT.line(m),videoTitle:m.videoTitle||'',comments:m.comments||0,likes:m.likes||0}))
+ // #3000 묶음 C: 2판 보기들이 쓰는 트리 전용 값(장르 · 기념일 · 메모 공개 · 머무는 순간)
+ genre:t.genre||'',anniversaryDate:t.anniversaryDate||null,memoOpen:!!t.memoOpen,memoTake:!!t.memoTake,stayMomentKey:t.stayMomentKey||'',
+ items:t.moments.map(m=>({id:m.id,momentKey:m.momentKey,start:m.start,hit:m.hit,end:m.end,whole:!!m.whole,note:m.note,memo:m.memo||'',ticks:m.ticks||[],
+   pic:'yt:'+m.id,label:LT.line(m),videoTitle:m.videoTitle||'',comments:m.comments||0,likes:m.likes||0,vertical:!!m.vertical,at:m.at||0,out:!!m.out}))
 });
