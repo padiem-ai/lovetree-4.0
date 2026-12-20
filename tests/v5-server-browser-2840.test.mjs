@@ -1882,6 +1882,12 @@ test('#3000 묶음 C 쪽지: 재생 중 메모 세 모양·줄별 시각·접으
   await guest1.close();
   // 주인이 메모 공개 → 남의 트리에서 보인다
   await a.p.evaluate(async (key) => { await account.saveTreeExtras(key, { memoOpen: true }); }, key);
+  // 저장이 실제로 서버에 남았는지 먼저 본다 — 저장이 거절(429 등)됐는데 조용히 지나가면 아래 '공개한 메모는 보인다'가 원인을 가린다.
+  const openedSave = await a.p.evaluate(async (key) => {
+    const res = await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key), { credentials: 'same-origin', headers: { accept: 'application/json' } });
+    return res.ok ? (await res.json())?.extras?.memoOpen === true : false;
+  }, key);
+  assert.equal(openedSave, true, '메모 공개 저장이 서버에 남았다');
   const guest2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
   const g2 = await guest2.newPage(); g2.on('pageerror', (e) => gerr.push(String(e)));
   await g2.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(shareId), { waitUntil: 'load' });
