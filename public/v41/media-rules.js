@@ -27,6 +27,17 @@ const TIKTOK_VIDEO_RE = /\/video\/(\d{19})(?:[/?#]|$)/;
 const VIMEO_HOSTS = new Set(['vimeo.com', 'www.vimeo.com', 'player.vimeo.com']);
 const VIMEO_ID_RE = /^\d{1,15}$/;
 const MAX_URL_LENGTH = 2048;
+// #2985: 화면 문구는 사전(media.*)을 따른다. 사전이 없으면 지금의 한국어 문구 그대로다.
+function tr(key, fallback, vars) {
+  try {
+    const api = globalThis.LT41_I18N || globalThis.window?.parent?.LT41_I18N;
+    const value = api?.t?.(key, vars);
+    if (typeof value === 'string' && value && value !== key) return value;
+  } catch {}
+  let text = fallback;
+  if (vars) for (const [name, val] of Object.entries(vars)) text = text.split('{' + name + '}').join(String(val ?? ''));
+  return text;
+}
 
 /** '83' · '1:23' · '1:02:03' · '1h2m3s' · 한국어 단위까지 → 초. 0 이하·형식 외는 null. */
 function parseTimeToSeconds(value = '') {
@@ -119,9 +130,9 @@ function parseMomentLink(value = '') {
   if (!original) return { kind: 'none', original: '', label: '', openUrl: '' };
 
   let parsed = null;
-  try { parsed = new URL(original); } catch { return { kind: 'invalid', original, label: '링크 형태를 알아듣지 못했어요.', openUrl: '' }; }
+  try { parsed = new URL(original); } catch { return { kind: 'invalid', original, label: tr('media.linkBadShape', '링크 형태를 알아듣지 못했어요.'), openUrl: '' }; }
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || original.length > MAX_URL_LENGTH) {
-    return { kind: 'invalid', original, label: 'http 또는 https 링크만 사용할 수 있어요.', openUrl: '' };
+    return { kind: 'invalid', original, label: tr('media.linkScheme', 'http 또는 https 링크만 사용할 수 있어요.'), openUrl: '' };
   }
 
   if (YOUTUBE_HOSTS.has(parsed.hostname)) {
@@ -134,8 +145,8 @@ function parseMomentLink(value = '') {
       return {
         kind: 'youtube', original, videoId, startSeconds, vertical,
         openUrl,
-        label: startSeconds ? `YouTube 링크 · 시작 ${formatStart(startSeconds)}` : 'YouTube 링크',
-        actionLabel: 'YouTube에서 열기',
+        label: startSeconds ? tr('media.youtubeLinkStart', `YouTube 링크 · 시작 ${formatStart(startSeconds)}`, { time: formatStart(startSeconds) }) : tr('media.youtubeLink', 'YouTube 링크'),
+        actionLabel: tr('media.openYouTube', 'YouTube에서 열기'),
         sourceLabel: 'YouTube ↗'
       };
     }
@@ -151,14 +162,14 @@ function parseMomentLink(value = '') {
     return {
       kind: 'tiktok', original, videoId: tiktokId, startSeconds, vertical: true,
       openUrl: `https://www.tiktok.com/@${user}/video/${tiktokId}`,
-      label: startSeconds ? `TikTok 링크 · 시작 ${formatStart(startSeconds)}` : 'TikTok 링크',
-      actionLabel: 'TikTok에서 열기',
+      label: startSeconds ? tr('media.tiktokLinkStart', `TikTok 링크 · 시작 ${formatStart(startSeconds)}`, { time: formatStart(startSeconds) }) : tr('media.tiktokLink', 'TikTok 링크'),
+      actionLabel: tr('media.openTikTok', 'TikTok에서 열기'),
       sourceLabel: 'TikTok ↗'
     };
   }
 
   if (TIKTOK_SHORT_HOSTS.has(parsed.hostname)) {
-    return { kind: 'tiktok', original, videoId: '', startSeconds: null, vertical: true, openUrl: parsed.href, label: 'TikTok 링크', actionLabel: 'TikTok에서 열기', sourceLabel: 'TikTok ↗' };
+    return { kind: 'tiktok', original, videoId: '', startSeconds: null, vertical: true, openUrl: parsed.href, label: tr('media.tiktokLink', 'TikTok 링크'), actionLabel: tr('media.openTikTok', 'TikTok에서 열기'), sourceLabel: 'TikTok ↗' };
   }
 
   // #791 2단계: 비메오 주소는 번호를 바로 얻는다. 가로 영상이라 유튜브 가로 칸과 같은 모양으로 그린다.
@@ -171,13 +182,13 @@ function parseMomentLink(value = '') {
     return {
       kind: 'vimeo', original, videoId: vimeoId, startSeconds, vertical: false,
       openUrl: `https://vimeo.com/${vimeoId}${unlistedHash ? `/${unlistedHash}` : ''}${startSeconds ? `#t=${startSeconds}s` : ''}`,
-      label: startSeconds ? `Vimeo 링크 · 시작 ${formatStart(startSeconds)}` : 'Vimeo 링크',
-      actionLabel: 'Vimeo에서 열기',
+      label: startSeconds ? tr('media.vimeoLinkStart', `Vimeo 링크 · 시작 ${formatStart(startSeconds)}`, { time: formatStart(startSeconds) }) : tr('media.vimeoLink', 'Vimeo 링크'),
+      actionLabel: tr('media.openVimeo', 'Vimeo에서 열기'),
       sourceLabel: 'Vimeo ↗'
     };
   }
 
-  return { kind: 'link', original, openUrl: parsed.href, label: parsed.hostname.replace(/^www\./, ''), actionLabel: '원본 링크 열기' };
+  return { kind: 'link', original, openUrl: parsed.href, label: parsed.hostname.replace(/^www\./, ''), actionLabel: tr('media.openOriginal', '원본 링크 열기') };
 }
 
 /** 저장된 값을 알아듣지 못할 때의 안내. 원본은 지우지 않는다는 점을 먼저 말한다. */
@@ -190,8 +201,8 @@ const UNRECOGNIZED_NOTE = '저장된 링크의 형태를 알아볼 수 없어요
 function mediaLinkView(value = '') {
   const info = parseMomentLink(value);
   if (info.kind === 'none') return null;
-  if (info.kind === 'invalid') return { kind: 'invalid', href: '', text: UNRECOGNIZED_NOTE };
-  const start = info.kind === 'youtube' && info.startSeconds ? ` · 시작 ${formatStart(info.startSeconds)}` : '';
+  if (info.kind === 'invalid') return { kind: 'invalid', href: '', text: tr('media.unrecognizedNote', UNRECOGNIZED_NOTE) };
+  const start = info.kind === 'youtube' && info.startSeconds ? ' · ' + tr('media.startAt', '시작 {time}', { time: formatStart(info.startSeconds) }) : '';
   return { kind: info.kind, href: info.openUrl, text: info.actionLabel + start };
 }
 
@@ -199,11 +210,11 @@ function mediaLinkView(value = '') {
 function describeLinkForField(value = '') {
   const info = parseMomentLink(value);
   if (info.kind === 'none') return { tone: 'idle', text: '' };
-  if (info.kind === 'invalid') return { tone: 'warn', text: `${info.label} 저장하려고 지우지는 않아요.` };
-  if (info.kind === 'youtube') return { tone: 'ok', text: info.startSeconds ? `YouTube 링크로 저장해요 · 시작 ${formatStart(info.startSeconds)}` : 'YouTube 링크로 저장해요' };
-  if (info.kind === 'tiktok') return { tone: 'ok', text: info.startSeconds ? `TikTok 링크로 저장해요 · 시작 ${formatStart(info.startSeconds)}` : 'TikTok 링크로 저장해요' };
-  if (info.kind === 'vimeo') return { tone: 'ok', text: info.startSeconds ? `Vimeo 링크로 저장해요 · 시작 ${formatStart(info.startSeconds)}` : 'Vimeo 링크로 저장해요' };
-  return { tone: 'ok', text: `일반 링크로 저장해요 · ${info.label}` };
+  if (info.kind === 'invalid') return { tone: 'warn', text: tr('media.invalidSaveWarning', `${info.label} 저장하려고 지우지는 않아요.`, { label: info.label }) };
+  if (info.kind === 'youtube') return { tone: 'ok', text: info.startSeconds ? tr('media.saveYouTubeStart', `YouTube 링크로 저장해요 · 시작 ${formatStart(info.startSeconds)}`, { time: formatStart(info.startSeconds) }) : tr('media.saveYouTube', 'YouTube 링크로 저장해요') };
+  if (info.kind === 'tiktok') return { tone: 'ok', text: info.startSeconds ? tr('media.saveTikTokStart', `TikTok 링크로 저장해요 · 시작 ${formatStart(info.startSeconds)}`, { time: formatStart(info.startSeconds) }) : tr('media.saveTikTok', 'TikTok 링크로 저장해요') };
+  if (info.kind === 'vimeo') return { tone: 'ok', text: info.startSeconds ? tr('media.saveVimeoStart', `Vimeo 링크로 저장해요 · 시작 ${formatStart(info.startSeconds)}`, { time: formatStart(info.startSeconds) }) : tr('media.saveVimeo', 'Vimeo 링크로 저장해요') };
+  return { tone: 'ok', text: tr('media.saveGeneric', `일반 링크로 저장해요 · ${info.label}`, { label: info.label }) };
 }
 globalThis.LTMediaRules = {
   MAX_START_SECONDS,

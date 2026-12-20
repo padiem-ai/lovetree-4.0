@@ -11,7 +11,7 @@ import {shareDemoWanted} from "../quick-add.mjs";
 import {createMessages, lastShelfTreeId} from "./messages.mjs";
 import {createTagSave} from "./tag-save.mjs";
 import {paintLoginLinks,paintThemeControls,applyTheme as applyThemeFor,toggleTheme as toggleThemeFor} from "./theme.mjs";
-import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback, ADD_TITLE_LABEL, VIDEO_UNAVAILABLE_TEXT} from "../thumb-fallback.mjs";
+import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback} from "../thumb-fallback.mjs";
 import {isVisitMode} from "../visit-mode.mjs";
 import {firstTreeGuideState, readSnoozedUntil, readFirstTreeGuideNotified, markFirstTreeGuideNotified, firstTreeNoticeDue} from "../first-tree-guide.mjs";
 import {t} from '../i18n/index.mjs';
@@ -381,8 +381,6 @@ shellQuick.openWrite({});};
       thumbCandidatesOf:moment=>thumbnailCandidates(moment,{autoLoad:true}),
       fallbackCardOf:moment=>fallbackCardData(moment,{writable:!!ctx.member?.snapshot().writable}),
       emotionToneOf,
-      addTitleLabel:ADD_TITLE_LABEL,
-      unavailableLabel:VIDEO_UNAVAILABLE_TEXT,
       momentTitle:moment=>{const main=titleView(moment,(0,ctx.titleDisplayValue)()).main;return main||withoutAutoTitle(moment).title;},
       // #1439: '이미 있음'을 그래도 넣을지 묻는 창 — 쉬운 추가의 같은 영상 안내 창(#876)을 같이 쓴다.
       sameMoment:shellVideoDup,

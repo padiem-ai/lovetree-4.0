@@ -327,6 +327,10 @@ test('#2957 단위: 결과 카드의 짧은 표시(무대·직캠·쇼츠·클�
   assert.equal(findItemKind({ title: '봄날 짧은 영상', channel: '공식', durationSeconds: 120 }), 'clip', '3분 이하 짧은 클립');
   assert.equal(findItemKind({ title: 'BTS 봄날 공식 MV', channel: 'HYBE LABELS', durationSeconds: 280 }), '', '보통 영상은 표시 없음');
   assert.equal(findItemKind({ title: 'BTS 봄날 공식 영상', channel: 'HYBE LABELS', isShorts: true }), 'shorts', '/shorts/ 주소');
+  // #2985: 'FOCUSED CAMERA'·'focus cam'·'fan cam'처럼 띄어 쓴 표기도 직캠이다.
+  for (const title of ['FOCUSED CAMERA', 'BTS 봄날 직캠', 'BTS 봄날 Fancam', 'BTS focus cam 4K', 'BTS FAN CAM']) {
+    assert.equal(findItemKind({ title, channel: 'Official', durationSeconds: 240 }), 'fancam', title);
+  }
   assert.equal(isShortFindItem({ kind: 'shorts' }), true);
   assert.equal(isShortFindItem({ kind: 'clip' }), true);
   assert.equal(isShortFindItem({ kind: 'fancam', durationSeconds: 210 }), false);

@@ -756,7 +756,7 @@ export function createQuickAdd(deps) {
     // #2931: 저장 확인이 끝나기 전에 제목이 도착했으면, 뒤에 그려질 담은 안내도 실제 제목을 쓰게 한다.
     if (pendingSave && pendingSave.result?.treeId === pending.treeId && pendingSave.result?.momentId === pending.momentId) {
       pendingSave.titleInput = { ...pendingSave.titleInput, url: pending.url, mediaMetadata: { ...pendingSave.titleInput?.mediaMetadata, title } };
-      pendingSave.savedTitle = savedTitleFor(pendingSave.titleInput);
+      pendingSave.savedTitle = savedTitleFor(pendingSave.titleInput, displayGeneratedMomentTitle);
       pendingSave.titleNeeded = false;
     }
     refreshSavedNoticeAfterTitle(pending, title);
@@ -1070,7 +1070,15 @@ export function createQuickAdd(deps) {
       }
     }
     const realTreeId = quickTreeId === INBOX_PLACE ? '' : quickTreeId;
-    const input = { url, ...(realTreeId ? { treeId: realTreeId } : {}), ...(targetParent ? { parentId: targetParent } : {}), ...quickMediaTitle(url) };
+    const mediaInput = quickMediaTitle(url);
+    const input = { url, ...(realTreeId ? { treeId: realTreeId } : {}), ...(targetParent ? { parentId: targetParent } : {}), ...mediaInput };
+    // #2985: 제목을 받지 못한 영상의 기본 저장 제목은 화면 언어로 남긴다(한국어 기본 제목은 도메인 규칙 그대로 두어 기존 저장 모양을 바꾸지 않는다).
+    if (parsed.status === 'ok' && !mediaInput.mediaMetadata?.title) {
+      const generated = fallbackTitle(url);
+      let defaultTitle = '';
+      try { defaultTitle = suggestMomentTitle({url}) || ''; } catch { defaultTitle = ''; }
+      if (generated && generated !== defaultTitle) input.title = generated;
+    }
     let result = null;
     // #978: 저장은 동기화 끝에 화면을 다시 그리며 열린 창을 닫으려 한다(choose → show → closePanels). 지금
     // 담는 중인 창은 '아직 안 넣은 것'이 아니므로 물음 없이 열어 둔다 — 저장이 끝나면 바로 푼다.
@@ -1094,7 +1102,7 @@ export function createQuickAdd(deps) {
   }
   function startPending(member, url, parsed, input, result, extra = {}) {
     const titleInput = { url, mediaMetadata: input.mediaMetadata };
-    const savedTitle = savedTitleFor(titleInput);
+    const savedTitle = savedTitleFor(titleInput, displayGeneratedMomentTitle);
     // #791: 틱톡·비메오 제목을 못 받았으면 담은 뒤 안내에 고치기 안내를 붙인다.
     // #2931: 유튜브는 저장 뒤 제목이 도착할 수 있으므로 끝내 못 받았을 때만(markPendingTitleFailed) 붙인다.
     const titleNeeded = parsed.status === 'ok' && (parsed.kind === 'tiktok' || parsed.kind === 'vimeo') && !input.mediaMetadata?.title;
@@ -1121,7 +1129,14 @@ export function createQuickAdd(deps) {
       $('quick-new-tree-name')?.focus?.();
       return false;
     }
-    const input = { ...quickMediaTitle(url), url, relation: '', subject: name };
+    const mediaInput = quickMediaTitle(url);
+    const input = { ...mediaInput, url, relation: '', subject: name };
+    if (parsed.status === 'ok' && !mediaInput.mediaMetadata?.title) {
+      const generated = fallbackTitle(url);
+      let defaultTitle = '';
+      try { defaultTitle = suggestMomentTitle({url}) || ''; } catch { defaultTitle = ''; }
+      if (generated && generated !== defaultTitle) input.title = generated;
+    }
     const makePublic = $('quick-new-tree-public')?.checked === true;
     let result = null;
     let held = false;

@@ -278,11 +278,11 @@ test('#2711 공유 창을 닫으면 늦은 목록이나 확인 응답이 트리�
 test('공유 창 화면에는 발견이라는 말이 없고, 단계·이유·공개 상태 틀이 있다', () => {
   assert.equal(shareHtml.includes('발견'), false, '발견 글자 0건');
   assert.match(shareHtml, /<ol id="share-steps"[^>]*aria-label="공유 단계"/);
-  assert.match(shareHtml, /<li data-step="1" data-state="current">보여 줄 것 고르기<\/li>/);
-  assert.match(shareHtml, /<li data-step="2" data-state="todo">미리보기<\/li>/);
-  assert.match(shareHtml, /<li data-step="3" data-state="todo">링크 만들기<\/li>/);
-  assert.match(shareHtml, /<p id="share-create-reason"[^>]*hidden>먼저 미리보기를 확인해 주세요\.<\/p>/);
-  assert.match(shareHtml, /<a id="share-open" class="share-open" target="_blank" rel="noopener" hidden>열어 보기<\/a>/);
+  assert.match(shareHtml, /<li data-step="1" data-state="current"[^>]*>보여 줄 것 고르기<\/li>/);
+  assert.match(shareHtml, /<li data-step="2" data-state="todo"[^>]*>미리보기<\/li>/);
+  assert.match(shareHtml, /<li data-step="3" data-state="todo"[^>]*>링크 만들기<\/li>/);
+  assert.match(shareHtml, /<p id="share-create-reason"[^>]*hidden[^>]*>먼저 미리보기를 확인해 주세요\.<\/p>/);
+  assert.match(shareHtml, /<a id="share-open" class="share-open" target="_blank" rel="noopener" hidden[^>]*>열어 보기<\/a>/);
   assert.match(shareHtml, /<p id="share-copy-note" role="status"><\/p>/);
   assert.match(shareHtml, /공개 여부/);
   assert.match(shareHtml, /둘러보기 소개/);
@@ -292,7 +292,7 @@ test('공유 창 화면에는 발견이라는 말이 없고, 단계·이유·공
   assert.match(shareHtml, /둘러보기 소개는 기본 꺼짐/);
   assert.equal(shareHtml.includes('링크 공유와 완전 비공개도'), false, '뜻 불명 문장은 삭제');
   assert.equal(shareHtml.includes('둘러보기에도 올리기'), false, '스위치 문구는 정리됐다');
-  assert.match(shareHtml, /<details class="share-scope-more"><summary>자세히<\/summary>/);
+  assert.match(shareHtml, /<details class="share-scope-more"><summary[^>]*>자세히<\/summary>/);
   // 공개되는 범위(261117 고객 의견): 공개 응답(서버 projectSharedTree)에 트리 제목·순간(메모·날짜·감정·링크)이
   // 그대로 담기고 /api/media/ 업로드 파일의 url은 빈 값으로 빠진다 — 그 사실대로 적었는지 글자로 고정한다.
   assert.match(shareHtml, /지금 트리 하나의 제목과 순간\(메모·날짜·감정·링크\)이 그대로 보여요/);
