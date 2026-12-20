@@ -103,6 +103,23 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
     account: Object.freeze([{limit:120,windowMs:60_000}]),
     ip: Object.freeze([{limit:120,windowMs:60_000}])
   }),
+  // #3021 6번(취향 월드컵 작품): 월드컵 쓰기(만들기·고치기·지우기·참여, 계정당 10초 10번·분 30번).
+  v5CupWrite: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+  }),
+  // #3021 6번: 월드컵 공개 읽기(계정·IP 모두 분 120번).
+  v5CupRead: Object.freeze({
+    account: Object.freeze([{limit:120,windowMs:60_000}]),
+    ip: Object.freeze([{limit:120,windowMs:60_000}])
+  }),
+  // #3021 5·7번: 계정별 동의(나라 공개·닮은 러비 매칭 참여) 쓰기 — 계정당 10초 10번·분 30번.
+  v5ConsentWrite: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+  }),
+  // #3021 5·7번: 계정별 동의 읽기 — 계정당 분 120번.
+  v5ConsentRead: Object.freeze({
+    account: Object.freeze([{limit:120,windowMs:60_000}])
+  }),
   // 보안 점검 2026-12-18: 본인 것만 바꾸는 쓰기 — 화면에서 몇 번 누르기는 넉넉히 지나간다.
   selfWrite: Object.freeze({
     account: Object.freeze([{limit:30,windowMs:10_000},{limit:120,windowMs:60_000}])
