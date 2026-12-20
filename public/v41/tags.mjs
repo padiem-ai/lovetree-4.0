@@ -112,9 +112,7 @@ const STAGE_LABELS = [
   { label: 'CDTV', alias: ['cdtv', 'cdtv live live'] },
   // KGMA(코리아 그랜드 뮤직 어워드) — 실제 제목에서 시상식 이름이 가수 후보로 잡혔다(2026-12-05 수집).
   { label: 'KGMA', alias: ['kgma', 'korea grand music awards'] },
-  { label: '콘서트', alias: ['콘서트', 'concert'] },
-  { label: '팬미팅', alias: ['팬미팅', 'fan meeting', 'fanmeeting'] },
-  { label: '투어', alias: ['월드투어', 'world tour'] },
+  // #2988: '투어'·'콘서트'·'팬미팅' 같은 일반 낱말은 무대 이름이 아니다 — 구체 이름(음악중심·KGMA 등)만 무대로 낸다.
 ];
 
 const STAGE_LABEL_KEYS = new Set(STAGE_LABELS.flatMap((s) => [s.label, ...s.alias].map((a) => tagKey(a))));
@@ -180,7 +178,8 @@ const GENERIC_SONG_WORDS = new Set([
   'music', 'global', 'log', 'vlog', 'hot', 'live', 'stage', 'show', 'broadcast', 'song',
   'video', 'mv', 'm/v', 'official', 'shorts', 'challenge', 'kpop', 'k-pop', 'pop', 'cover',
   'concert', 'performance', 'practice', 'dance', 'choreography', 'fancam', 'fan cam', 'cam',
-  '방송', '음악', '무대', '공연', '라이브', '영상', '프로그램', '하이라이트', '모음', '직캠', '팬캠', '쇼츠'
+  '방송', '음악', '무대', '공연', '라이브', '영상', '프로그램', '하이라이트', '모음', '직캠', '팬캠', '쇼츠',
+  '투어', '월드투어', 'tour', 'world tour', '팬미팅', 'fanmeeting', 'fan meeting'
 ]);
 const NON_SONG_FOLDED = new Set([...HASHTAG_GENERIC, ...KOREAN_NON_SONG, ...SONG_TAIL_GENERIC, ...GENERIC_SONG_WORDS].map((w) => tagKey(w)));
 const isGenericSongName = (value) => {
@@ -188,6 +187,8 @@ const isGenericSongName = (value) => {
   if (!s) return true;
   const key = tagKey(s);
   if (NON_SONG_FOLDED.has(key)) return true;
+  // #2988: 해시태그 코너 이름([#최애직캠]·#shorts 등)은 노래 이름이 아니다.
+  if (/(?:직캠|팬캠|원픽캠|fancam|fan\s*cam|shorts|쇼츠)/i.test(s)) return true;
   if (STAGE_LABEL_KEYS.has(key) || stageOfToken(s)) return true;
   return false;
 };
@@ -199,7 +200,8 @@ const isGenericSongName = (value) => {
 function hashtagSongValue(t, skipKeys, titleArtistKeys = new Set()) {
   const text = String(t ?? '');
   const plainFolded = ' ' + tagKey(text.replace(/#[^\s#]+/g, ' ')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
-  const tags = [...text.matchAll(/#([^\s#]+)/g)]
+  // #2988: 해시태그는 낱말 글자만 본다 — '…'·문장부호 뒤 글자까지 해시태그 이름으로 삼키지 않는다('#shorts…현진' → 'shorts').
+  const tags = [...text.matchAll(/#([\p{L}\p{N}_/'’&-]+)/gu)]
     .map((m) => {
       const value = cleanText(m[1]).replace(/^[^A-Za-z0-9가-힣]+/, '').replace(/[^A-Za-z0-9가-힣&'’-]+$/, '');
       return { value, folded: tagKey(value), index: m.index, end: m.index + m[0].length };
@@ -424,11 +426,13 @@ function isWholeNameToken(t, i, end) {
   if (after && /[가-힣]/.test(after)) return false;
   return true;
 }
-function knownArtistPhrase(tokens, s, e) {
+function knownArtistPhrase(tokens, s, e, t = '') {
   const phrase = tokens.slice(s, e + 1).map((tk) => tk.w).join(' ');
   const info = KNOWN_ARTIST_ALIASES.get(tagKey(phrase));
   if (!info) return '';
   if (info.upperOnly && !/^[A-Z0-9&'’-]+(?:\s+[A-Z0-9&'’-]+)*$/.test(phrase)) return '';
+  // #2988: 해시태그 가수(#straykids)는 알려진 가수 이름 표기로 맞춘다(Stray Kids).
+  if (t && t.charAt(tokens[s].i - 1) === '#') return info.canonical;
   return phrase;
 }
 // 여러 낱말 가수 이름(LE SSERAFIM·Stray Kids·NewJeans)을 토큰 사이 공백만 둔 한 덩어리로 찾는다.
@@ -440,7 +444,7 @@ function knownArtistsFromWords(t, tokens, inParens, chunks) {
     if (!usable[k]) continue;
     const phrase3 = k + 2 < tokens.length && usable[k + 1] && usable[k + 2]
       && /^\s*$/.test(t.slice(tokens[k].end, tokens[k + 1].i)) && /^\s*$/.test(t.slice(tokens[k + 1].end, tokens[k + 2].i))
-      ? knownArtistPhrase(tokens, k, k + 2) : '';
+      ? knownArtistPhrase(tokens, k, k + 2, t) : '';
     if (phrase3) {
       out.push(phrase3);
       for (let j = k; j < k + 3; j++) consumed.add(tokens[j]);
@@ -448,7 +452,7 @@ function knownArtistsFromWords(t, tokens, inParens, chunks) {
       continue;
     }
     if (k + 1 < tokens.length && usable[k + 1] && /^\s*$/.test(t.slice(tokens[k].end, tokens[k + 1].i))) {
-      const phrase2 = knownArtistPhrase(tokens, k, k + 1);
+      const phrase2 = knownArtistPhrase(tokens, k, k + 1, t);
       if (phrase2) {
         out.push(phrase2);
         consumed.add(tokens[k]); consumed.add(tokens[k + 1]);
@@ -456,7 +460,7 @@ function knownArtistsFromWords(t, tokens, inParens, chunks) {
         continue;
       }
     }
-    const phrase1 = knownArtistPhrase(tokens, k, k);
+    const phrase1 = knownArtistPhrase(tokens, k, k, t);
     if (phrase1) { out.push(phrase1); consumed.add(tokens[k]); }
   }
   return { out, consumed };
@@ -491,7 +495,7 @@ function capsRunBefore(t, at) {
 // 한글 괄호 앞에 대문자 이음이 붙으면 낱말 수가 꼬꼬 안 한글 낱말 수와 같을 때만(두 낱말까지) 첫 낱말을
 // 가수로 고른다('RESCENE ZENA (리센느 제나)' → RESCENE — ZENA는 membersFromParens가 멤버로 찾는다).
 // 수가 다르면 어디까지가 그룹 이름인지 알 수 없어 제안하지 않는다(틀린 제안보다 안 하는 게 낫다).
-function artistFromParens(t) {
+function artistFromParens(t, original = t) {
   const out = [];
   const chunks = dashChunks(t);
   for (const m of t.matchAll(/\(([^()]*)\)/g)) {
@@ -510,6 +514,10 @@ function artistFromParens(t) {
       // '한글(영문)'. 다만 괄호 바로 앞 한국어가 직캠 표시로 끝나면('라이즈 직캠 (RIIZE Choreography)')
       // 괄호는 찍은 곳(채널) 크레딧이다 — 가수로 읽지 않는다(틀린 제안보다 안 하는 게 낫다).
       const lastKo = (t.slice(0, m.index).match(/[가-힣]+/g) || []).slice(-1)[0] ?? '';
+      // #2988: 괄호가 곡명의 영문 표기이고 바로 뒤에 'MV' 같은 꼬리가 붙으면 가수 이름이 아니다
+      // ('BTS 작은 것들을 위한 시 (Boy With Luv) MV'의 Boy With Luv는 곡명).
+      // 따옴표 곡명은 blankQuoted로 빈칸이 된 rest가 아니라 원래 제목으로 본다('뉴진스 (NewJeans) ‘Super Shy’ Official MV').
+      if (followsSongTail(original, m.index + m[0].length)) continue;
       if (!/(?:직캠|팬캠)$/.test(lastKo)) name = latinOf(inner);
     }
     if (!name || looksLikeCamCredit(name) || stageOfToken(name) || hasYearSuffix(name)) continue;
@@ -656,7 +664,7 @@ function findArtists(t) {
   const out = [];
   const seen = new Set();
   const add = (name) => { const k = tagKey(name); if (k && !seen.has(k)) { seen.add(k); out.push(name); } };
-  for (const name of artistFromParens(rest)) add(name);
+  for (const name of artistFromParens(rest, t)) add(name);
   const parens = [...rest.matchAll(/\([^()]*\)/g)].map((m) => [m.index, m.index + m[0].length]);
   for (const name of artistFromWords(rest, parens, t)) add(name);
   for (const name of artistFromQuotedRun(t)) add(name); // 'STRAY KIDS "특"' 모양 — 원본 제목에서 본다
@@ -711,9 +719,16 @@ function isRejectedSong(value) {
   return false;
 }
 
+// #2988: Tour·Concert·콘서트·투어 같은 공연 낱말 바로 뒤의 따옴표는 노래가 아니라 공연(무대) 이름이다.
+const PERFORMANCE_BEFORE_QUOTE = /(?:\b(?:world\s+)?tour|\bconcert|\bfan\s*meeting|fanmeeting|투어|콘서트|공연|팬미팅|팬콘)\s*$/i;
+const isPerformanceQuote = (t, span) => PERFORMANCE_BEFORE_QUOTE.test(String(t ?? '').slice(0, span.index));
+
 function findSong(t) {
   // 1) 따옴표 묶음이 노래 제목이다(공식 뮤직비디오·직캠 모두 이 모양을 쓴다) — 따옴표는 믿는다.
-  const q = quotedSpans(t)[0];
+  // 다만 공연 낱말 바로 뒤의 따옴표는 공연 이름이라 노래로 보지 않고, 그런 따옴표뿐이면 다른 규칙으로도 노래를 만들지 않는다.
+  const quotes = quotedSpans(t);
+  const q = quotes.find((span) => !isPerformanceQuote(t, span));
+  if (quotes.length && !q) return null;
   if (q) {
     let value = stripEditParens(cleanText(q.inner).replace(NOISE, '').replace(CAM_MARKS, '').trim())
       .replace(/[\p{Extended_Pictographic}\uFE0F\s]+$/gu, '');
@@ -756,8 +771,13 @@ function findSong(t) {
     // 첫 글자만 대문자인 영문 곡명(Dynamite·How Sweet)은 뒤쪽 낱말 이음까지 곡명으로 본다.
     const parts = before.split(/\s+/).filter(Boolean);
     const titleWords = [];
-    for (let i = parts.length - 1; i >= 0 && /^[A-Z][a-z][A-Za-z0-9'’-]*$/.test(parts[i]); i -= 1) titleWords.unshift(parts[i]);
-    if (titleWords.length && titleWords.length <= 3) {
+    for (let i = parts.length - 1; i >= 0 && titleWords.length < 5; i -= 1) {
+      if (/^[A-Z][a-z][A-Za-z0-9'’-]*$/.test(parts[i])) { titleWords.unshift(parts[i]); continue; }
+      // #2988: 곡명 안의 '&'는 그대로 두고 앞뒤 대문자 낱말을 함께 읽는다('This & That').
+      if (parts[i] === '&' && titleWords.length && /^[A-Z][a-z]/.test(parts[i - 1] || '')) { titleWords.unshift(parts[i]); continue; }
+      break;
+    }
+    if (titleWords.length && titleWords.length <= 5 && titleWords[0] !== '&') {
       const titleSong = stripSongTailGeneric(titleWords.join(' '));
       return isRejectedSong(titleSong) ? null : titleSong;
     }
