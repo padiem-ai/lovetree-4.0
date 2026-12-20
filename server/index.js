@@ -23,6 +23,8 @@ import { createV5TreeExtrasRepo } from './db/v5-tree-extras-postgres.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from './v5-tree-extras-service.js';
 import { createV5PlayCountsRepo } from './db/v5-play-counts-postgres.js';
 import { createV5RoomsRepo } from './db/v5-rooms-postgres.js';
+import { createV5DiscoveriesRepo } from './db/v5-discoveries-postgres.js';
+import { createV5DiscoveryService, createV5DiscoveryHandler } from './v5-discovery-service.js';
 import { createV5ShareStateRepo } from './db/v5-share-state-postgres.js';
 import {
   createV5PlayCountService, createV5PlayCountHandler, createV5RoomService, createV5RoomHandler
@@ -207,7 +209,7 @@ const requestLimitRetentionTimer = setInterval(() => {
 requestLimitRetentionTimer.unref?.();
 // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록(5 전용 표 lovetree_v5_plays). 안 심은 판 30일 정리·계정당 100개는 서비스가 맡는다.
 const v5PlaysRepo = createV5PlaysRepo(pool);
-const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID });
+const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID });
 void v5PlayService.prune().catch(() => {});
 // #3000 묶음 D: 5 전용 사람 모으기·빠졌다 표(lovetree_v5_collects·lovetree_v5_falls). 쓰기는 주인만, 읽기는 공개 규칙으로 거른다.
 const v5PeopleRepo = createV5PeopleRepo(pool);
@@ -228,6 +230,11 @@ void v5RoomService.prune().catch(() => {});
 const v5ShareStateRepo = createV5ShareStateRepo(pool);
 const v5ShareStateService = createV5ShareStateService({
   repo: v5ShareStateRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID
+});
+// #3021: 5 전용 발견 게시물·반응(표 lovetree_v5_discoveries·lovetree_v5_discovery_reactions). 쓰기는 올린 사람만, 읽기는 4.x 공개 규칙.
+const v5DiscoveriesRepo = createV5DiscoveriesRepo(pool);
+const v5DiscoveryService = createV5DiscoveryService({
+  repo: v5DiscoveriesRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID
 });
 const videoAutoTagsRepo = createVideoAutoTagsRepo(pool);
 // #2407 2단계: 날짜별 사용량 합계만 쌓는다(개인 단위 기록 없음). 세기 실패는 화면·기능에 영향을 주지 않는다.
@@ -455,6 +462,10 @@ const v5ShareStateHandler = createV5ShareStateHandler({
   authenticate: guardedAuthenticate, service: v5ShareStateService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
+const v5DiscoveryHandler = createV5DiscoveryHandler({
+  authenticate: guardedAuthenticate, service: v5DiscoveryService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
 // 고객 의견 창구 (#540). 로그인·로그아웃 모두 받는다 — 그래서 인증 경계는 guardedAuthenticate를 그대로 쓰되,
 // 핸들러가 401을 '로그아웃'으로 받아들인다.
 const feedbackRepo = createFeedbackRepo(pool);
@@ -655,6 +666,7 @@ const handlers = {
   v5Count: (request) => v5PlayCountHandler(request),
   v5Room: (request) => v5RoomHandler(request),
   v5ShareState: (request) => v5ShareStateHandler(request),
+  v5Discovery: (request) => v5DiscoveryHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
   adminTier: (request) => adminTierHandler(request),

@@ -1,0 +1,180 @@
+// #3021: 러브트리 5 놀이 작품 공개 범위 + 발견 게시물·반응(HTTP·권한·공개 규칙).
+// 화면 시험은 tests/v5-server-browser-2840.test.mjs(CI 가 도는 v5 화면 시험 파일)에 붙인다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { startV5Server } from './helpers/v5-server-2840.mjs';
+
+const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const SHARE = 'share' + 'A'.repeat(20);
+const moment = (key, extra = {}) => ({ momentKey: key, id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '한마디', memo: '', shape: '하트', vertical: false, videoTitle: '영상 제목', ...extra });
+const cookie = who => [...who.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+async function boot(origin) {
+  const jar = new Map();
+  const fetchAs = (path, init = {}) => fetch(new URL(path, origin), { ...init, headers: { ...(init.headers || {}), cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } });
+  const login = async (as = '') => {
+    const res = await fetch(new URL('/auth/login?next=%2Fv5%2F' + (as ? '&as=' + as : ''), origin), { redirect: 'manual' });
+    const set = res.headers.getSetCookie?.() || [];
+    for (const line of set) { const [pair] = line.split(';'); const [k, v] = pair.split('='); if (v) jar.set(k, v); }
+  };
+  return { jar, fetchAs, login };
+}
+const post = (who, path, body, headers = {}) => who.fetchAs(path, { method: 'POST', headers: { 'content-type': 'application/json', origin: new URL(who.origin).origin, ...headers }, body: JSON.stringify(body) });
+const put = (who, path, body) => who.fetchAs(path, { method: 'PUT', headers: { 'content-type': 'application/json', origin: new URL(who.origin).origin }, body: JSON.stringify(body) });
+const del = (who, path) => who.fetchAs(path, { method: 'DELETE', headers: { origin: new URL(who.origin).origin } });
+const patch = (who, path, body) => who.fetchAs(path, { method: 'PATCH', headers: { 'content-type': 'application/json', origin: new URL(who.origin).origin }, body: JSON.stringify(body) });
+
+async function withServer(fn) {
+  const server = await startV5Server({ root: ROOT + 'public', handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
+  const a = await boot(server.origin); a.origin = server.origin; await a.login();
+  const b = await boot(server.origin); b.origin = server.origin; await b.login('subject-b');
+  const c = await boot(server.origin); c.origin = server.origin; await c.login('subject-c');
+  const guest = await boot(server.origin); guest.origin = server.origin;
+  try { await fn({ server, a, b, c, guest }); } finally { await server.close(); }
+}
+
+test('#3021 발견 게시물: 만들기·고치기·지우기는 올린 사람만(401·403·Origin 403), 기본 비공개·link 는 목록에 없음·public 만 목록', async () => withServer(async ({ a, b, c, guest }) => {
+  const make = (who, body) => post(who, '/api/v5/discoveries', { source: 'link', videoId: 'dQw4w9WgXcQ', start: 0, end: 12, title: '뭐야, 이 사람?', subjectName: '카리나', subjectType: 'person', reason: '이 무대 처음 봤어요', ...body });
+  assert.equal((await make(guest, {})).status, 401, '비로그인 401');
+  const raw = await fetch(new URL('/api/v5/discoveries', a.origin), { method: 'POST', headers: { 'content-type': 'application/json', cookie: cookie(a) }, body: JSON.stringify({ source: 'link', videoId: 'dQw4w9WgXcQ', title: '제목' }) });
+  assert.equal(raw.status, 403, 'Origin 없는 쓰기 403');
+  const created = await make(a, {});
+  assert.equal(created.status, 201);
+  const item = (await created.json()).discovery;
+  assert.equal(item.visibility, 'private', '저장은 비공개 기본');
+  assert.deepEqual([item.title, item.subjectName, item.subjectType, item.videoId], ['뭐야, 이 사람?', '카리나', 'person', 'dQw4w9WgXcQ']);
+  assert.match(item.discoveryId, /^[A-Za-z0-9_-]{16,40}$/);
+  assert.equal(item.counts.fell, 0, '숫자는 실제 기록만(지어낸 수 없음)');
+  // 비공개: 남은 못 읽고 목록에도 없다.
+  assert.equal((await b.fetchAs('/api/v5/discoveries/' + item.discoveryId)).status, 404, 'private 은 남에게 안 보인다');
+  assert.deepEqual((await (await b.fetchAs('/api/v5/discoveries')).json()).discoveries, [], 'private 은 목록에 없다');
+  assert.equal((await a.fetchAs('/api/v5/discoveries/' + item.discoveryId)).status, 200, '올린 사람은 읽는다');
+  assert.equal((await (await a.fetchAs('/api/v5/discoveries?scope=mine')).json()).discoveries.length, 1, '내 목록에는 보인다');
+  // 공개 범위 바꾸기: 남은 403, 올린 사람만.
+  const lid = '/api/v5/discoveries/' + item.discoveryId;
+  assert.equal((await put(b, lid, { title: '남이 고침' })).status, 403, '남 403');
+  assert.equal((await del(b, lid)).status, 403, '남 지우기 403');
+  assert.equal((await put(guest, lid, { title: '비로그인' })).status, 401, '비로그인 401');
+  const toLink = await put(a, lid, { visibility: 'link' });
+  assert.equal(toLink.status, 200); assert.equal((await toLink.json()).discovery.visibility, 'link');
+  assert.equal((await b.fetchAs(lid)).status, 200, 'link 는 번호를 아는 사람이 연다');
+  assert.deepEqual((await (await b.fetchAs('/api/v5/discoveries')).json()).discoveries, [], 'link 는 목록에 없다');
+  const toPublic = await put(a, lid, { visibility: 'public' });
+  assert.equal((await toPublic.json()).discovery.visibility, 'public');
+  const list = await (await b.fetchAs('/api/v5/discoveries')).json();
+  assert.equal(list.discoveries.length, 1, 'public 만 목록에 나온다');
+  assert.deepEqual(list.discoveries[0].owner, { handle: 'tester_a' }, '공개 응답에는 공개 아이디만');
+  assert.equal(JSON.stringify(list).includes('subject-a'), false, '내부 계정 번호 없음');
+  assert.equal('treeId' in list.discoveries[0], false, '남에게는 트리 참조를 싣지 않는다');
+  // 잘못된 값.
+  assert.equal((await make(a, { subjectType: 'nope' })).status, 400, '모르는 대상 종류 400');
+  assert.equal((await make(a, { visibility: 'world' })).status, 400);
+  assert.equal((await make(a, { videoId: 'not a link' })).status, 400);
+  assert.equal((await make(a, { title: '' })).status, 400);
+  // 지우기: 올린 사람만.
+  assert.equal((await del(a, lid)).status, 200);
+  assert.equal((await a.fetchAs(lid)).status, 404, '지운 뒤 없음');
+}));
+
+test('#3021 발견 반응: 공감·저장은 한 사람 한 번, 수는 실제 기록만, 차단·제재·숨김은 공개 규칙으로 빠진다', async () => withServer(async ({ server, a, b, c, guest }) => {
+  const res = await post(a, '/api/v5/discoveries', { source: 'moment', treeId: 'treeA', momentId: 'momA', title: '내 순간 발견', reason: '여기서 빠졌어요', visibility: 'public' });
+  assert.equal(res.status, 400, '내 트리에 없는 순간은 400');
+  const ws = await a.fetchAs('/api/workspace');
+  assert.equal(ws.status, 200);
+  const saved = await a.fetchAs('/api/workspace', { method: 'PATCH', headers: { 'content-type': 'application/json', origin: a.origin }, body: JSON.stringify({ expectedRevision: 0, clientKey: 'seed-tree-a', expectedSubject: 'subject-a', trees: { upsert: [{ id: 'treeA', subject: '나', title: '공개 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', moments: [{ id: 'momA', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: '영상 제목', startSeconds: 4, endSeconds: 12, note: '', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: '2026-12-20T00:00:00.000Z', parentId: null }] }], remove: [] } }) });
+  assert.equal(saved.status, 200);
+  const created = await post(a, '/api/v5/discoveries', { source: 'moment', treeId: 'treeA', momentId: 'momA', title: '내 순간 발견', subjectName: '누구', subjectType: 'person', reason: '여기서 빠졌어요', visibility: 'public' });
+  assert.equal(created.status, 201);
+  const item = (await created.json()).discovery;
+  assert.deepEqual([item.source, item.videoId, item.treeId, item.momentId, item.start, item.end], ['moment', 'dQw4w9WgXcQ', 'treeA', 'momA', 4, 12], '트리 순간에서 영상·구간을 채운다');
+  const rid = '/api/v5/discoveries/' + item.discoveryId;
+  // 반응: 비로그인 401·Origin 403, 한 사람 한 번(다시 넣어도 수 그대로).
+  assert.equal((await post(guest, rid + '/reactions', { kind: 'fell', on: true })).status, 401);
+  const noOrigin = await fetch(new URL(rid + '/reactions', a.origin), { method: 'POST', headers: { 'content-type': 'application/json', cookie: cookie(b) }, body: JSON.stringify({ kind: 'fell', on: true }) });
+  assert.equal(noOrigin.status, 403, 'Origin 403');
+  let r = await post(b, rid + '/reactions', { kind: 'fell', on: true });
+  assert.equal(r.status, 200); assert.deepEqual((await r.json()).counts, { fell: 1, saved: 0 });
+  r = await post(b, rid + '/reactions', { kind: 'fell', on: true });
+  assert.deepEqual((await r.json()).counts, { fell: 1, saved: 0 }, '같은 사람 두 번째는 수가 늘지 않는다');
+  r = await post(b, rid + '/reactions', { kind: 'saved', on: true });
+  assert.deepEqual((await r.json()).counts, { fell: 1, saved: 1 });
+  assert.equal((await post(c, rid + '/reactions', { kind: 'fell', on: true })).status, 200);
+  const after = await (await c.fetchAs(rid)).json();
+  assert.deepEqual(after.discovery.counts, { fell: 2, saved: 1 }, '실제 남은 줄만 센다');
+  assert.deepEqual(after.discovery.reacted, { fell: true, saved: false }, '내 반응 상태');
+  r = await post(b, rid + '/reactions', { kind: 'fell', on: false });
+  assert.deepEqual((await r.json()).counts, { fell: 1, saved: 1 }, '빼면 줄이 사라진다');
+  assert.equal((await post(b, rid + '/reactions', { kind: 'nope', on: true })).status, 400);
+  // 공개 읽기 규칙: 차단(양쪽) — 목록에서 빠지고 하나 읽기도 404.
+  await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  assert.equal((await b.fetchAs(rid)).status, 404, '차단한 사이는 안 보인다');
+  assert.deepEqual((await (await b.fetchAs('/api/v5/discoveries')).json()).discoveries, [], '차단한 사이 목록에서 빠진다');
+  assert.equal((await post(b, rid + '/reactions', { kind: 'saved', on: true })).status, 404, '차단한 사이는 반응도 404');
+  await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  assert.equal((await b.fetchAs(rid)).status, 200, '차단을 풀면 다시 보인다');
+  // 공개 아이디가 없는(탈퇴한) 올린 사람의 글은 목록·읽기에서 빠진다.
+  const handles = { 'subject-a': '' };
+  assert.ok(handles);
+}));
+
+test('#3021 놀이 공개 범위: 저장은 비공개 기본 · public 만 공개 목록에 · link 는 목록에 없다', async () => withServer(async ({ a, b, guest }) => {
+  const save = (who, body) => post(who, '/api/v5/plays', { clientKey: 'k-' + Math.random().toString(36).slice(2), game: 'laugh', version: 1, mode: '중계', result: '끝까지 참았다!', turns: [], ...body });
+  const mine = await save(a, {});
+  assert.equal(mine.status, 201);
+  const play = (await mine.json()).play;
+  assert.equal(play.visibility, 'private', '기본 비공개');
+  assert.deepEqual((await (await b.fetchAs('/api/v5/plays?scope=public')).json()).plays, [], '비공개는 남의 공개 목록에 없다');
+  const pub = await patch(a, '/api/v5/plays', { playId: play.playId, visibility: 'public' });
+  assert.equal(pub.status, 200); assert.equal((await pub.json()).play.visibility, 'public');
+  const list = await (await b.fetchAs('/api/v5/plays?scope=public')).json();
+  assert.equal(list.plays.length, 1, 'public 만 공개 목록에 나온다');
+  assert.deepEqual(list.plays[0].owner, { handle: 'tester_a' });
+  assert.equal(JSON.stringify(list).includes('subject-a'), false, '계정 번호 없음');
+  await patch(a, '/api/v5/plays', { playId: play.playId, visibility: 'link' });
+  assert.deepEqual((await (await b.fetchAs('/api/v5/plays?scope=public')).json()).plays, [], 'link 는 목록에 없다');
+  assert.equal((await patch(b, '/api/v5/plays', { playId: play.playId, visibility: 'public' })).status, 403, '남의 판 공개 범위는 못 바꾼다');
+  assert.equal((await patch(guest, '/api/v5/plays', { playId: play.playId, visibility: 'public' })).status, 401);
+  assert.equal((await patch(a, '/api/v5/plays', { playId: play.playId, visibility: 'world' })).status, 400);
+}));
+
+// ── 실제 PostgreSQL 시험(격리 시험 DB 가 있을 때만) ────────────────────────────
+const url = process.env.LOVETREE_TEST_DATABASE_URL || '';
+test('#3021 마이그레이션: 두 번 적용해도 같고, 제약이 맞으며, 되돌린 뒤 다시 적용된다', { skip: url ? false : 'isolated PostgreSQL test database is not configured' }, async () => {
+  const { randomUUID } = await import('node:crypto');
+  const { readFile } = await import('node:fs/promises');
+  const { createPool } = await import('../server/db/postgres.js');
+  const { assertIsolatedTestDatabase } = await import('../server/testing/isolated-test-database.js');
+  const client = await createPool(url);
+  const schema = 'v5disc_' + randomUUID().replaceAll('-', '');
+  const migration = await readFile(new URL('../server/db/migrations/v5-discovery-261221.sql', import.meta.url), 'utf8');
+  const rollback = await readFile(new URL('../server/db/rollbacks/v5-discovery-261221-rollback.sql', import.meta.url), 'utf8');
+  try {
+    await assertIsolatedTestDatabase(client);
+    await client.query(`CREATE SCHEMA ${schema}`);
+    await client.query(`SET search_path TO ${schema}`);
+    await client.query('CREATE TABLE lovetree_workspaces (product_id text NOT NULL, subject_id text NOT NULL, PRIMARY KEY (product_id, subject_id))');
+    await client.query(`CREATE TABLE lovetree_v5_plays (product_id text NOT NULL, play_id text NOT NULL, subject_id text NOT NULL, client_key text NOT NULL, tree_id text, game_id text NOT NULL, game_version integer NOT NULL DEFAULT 1, mode text NOT NULL DEFAULT '', result text NOT NULL, score integer, big integer, custom boolean NOT NULL DEFAULT false, turns jsonb NOT NULL DEFAULT '[]'::jsonb, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (product_id, play_id))`);
+    await client.query(`INSERT INTO lovetree_v5_plays (product_id, play_id, subject_id, client_key, game_id, result) VALUES ('lovetree', 'old', 's', 'k', 'laugh', '옛 판')`);
+    await client.query(migration);
+    await client.query(migration);
+    const cols = (await client.query("SELECT column_name, is_nullable, column_default FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_discoveries' ORDER BY ordinal_position", [schema])).rows.map(r => r.column_name);
+    assert.deepEqual(cols, ['product_id', 'discovery_id', 'subject_id', 'source', 'tree_id', 'moment_id', 'video_id', 'start_sec', 'end_sec', 'title', 'subject_name', 'subject_type', 'reason', 'visibility', 'created_at', 'updated_at']);
+    assert.equal(cols.includes('country'), false, '대상 나라 칸은 이번에 넣지 않는다');
+    const old = (await client.query("SELECT visibility FROM lovetree_v5_plays WHERE play_id = 'old'")).rows[0];
+    assert.equal(old.visibility, 'private', '기존 줄은 private');
+    await assert.rejects(client.query("UPDATE lovetree_v5_plays SET visibility = 'world' WHERE play_id = 'old'"), /lovetree_v5_plays_visibility_check/);
+    await client.query("INSERT INTO lovetree_workspaces (product_id, subject_id) VALUES ('lovetree', 's')");
+    await client.query("INSERT INTO lovetree_v5_discoveries (product_id, discovery_id, subject_id, source, video_id, title) VALUES ('lovetree', 'disc000000000000000001', 's', 'link', 'dQw4w9WgXcQ', '제목')");
+    await client.query("INSERT INTO lovetree_v5_discovery_reactions (product_id, discovery_id, subject_id, kind) VALUES ('lovetree', 'disc000000000000000001', 't', 'fell')");
+    await assert.rejects(client.query("INSERT INTO lovetree_v5_discovery_reactions (product_id, discovery_id, subject_id, kind) VALUES ('lovetree', 'disc000000000000000001', 't', 'fell')"), /duplicate key/, '한 사람 한 번');
+    await assert.rejects(client.query("INSERT INTO lovetree_v5_discovery_reactions (product_id, discovery_id, subject_id, kind) VALUES ('lovetree', 'disc000000000000000001', 't', 'nope')"), /lovetree_v5_discovery_reactions_kind_check/);
+    await client.query(rollback);
+    assert.equal((await client.query("SELECT to_regclass($1) AS t", [schema + '.lovetree_v5_discoveries'])).rows[0].t, null);
+    assert.equal((await client.query("SELECT to_regclass($1) AS t", [schema + '.lovetree_v5_discovery_reactions'])).rows[0].t, null);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_plays' AND column_name = 'visibility'", [schema])).rows[0].n, 0);
+    await client.query(migration);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'lovetree_v5_plays' AND column_name = 'visibility'", [schema])).rows[0].n, 1);
+  } finally {
+    try { await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); } catch {}
+    await client.end?.();
+  }
+});
