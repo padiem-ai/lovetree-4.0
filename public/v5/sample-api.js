@@ -54,8 +54,26 @@ const SampleApi=(()=>{
   // 순간 번호: 샘플이 만든 11자와, 2 연결에서 4.x 순간 아이디(80자까지)를 함께 받는다.
   if(!(typeof key==='string'&&/^[\w-]{1,80}$/.test(key))||used.has(key))key=token(8);
   used.add(key);
-  return {momentKey:key,id:m.id,start,hit,end,whole,out,note:tidy(m.note,160),memo:tidyMemo(m.memo),shape:tidy(m.shape,8),
+  const memo=tidyMemo(m.memo),note=tidy(m.note,160);
+  const outRow={momentKey:key,id:m.id,start,hit,end,whole,out,note,memo,shape:tidy(m.shape,8),
    vertical:m.vertical===true,videoTitle:tidy(m.videoTitle,64)};
+  // #3000 묶음 C: 쪽지 줄별 시각(ticks) · 담은 날(at) · 사람 · 연도 — 서버 표(lovetree_v5_tree_extras)와 같은 모양.
+  const ticks=cleanTicks(m.ticks,memo);if(ticks.length)outRow.ticks=ticks;
+  if(Number.isFinite(m.at)&&m.at>1500000000000)outRow.at=Math.round(m.at/1000)*1000;
+  if(Array.isArray(m.people))outRow.people=m.people.filter(x=>typeof x==='string').slice(0,6).map(x=>tidy(x,24)).filter(Boolean);
+  if(Number.isInteger(m.year)&&m.year>=1900&&m.year<=2100)outRow.year=m.year;
+  return outRow;
+ }
+ function cleanTicks(rows,memo){
+  if(!Array.isArray(rows)||!rows.length||rows.length>60)return [];
+  const most=String(memo||'').split('\n').length,used=new Set(),out=[];
+  for(const x of rows){
+   if(!x||typeof x!=='object')continue;
+   if(!Number.isInteger(x.line)||x.line<0||x.line>=most||used.has(x.line))continue;
+   if(typeof x.t!=='number'||!Number.isFinite(x.t)||x.t<0||x.t>360000)continue;
+   used.add(x.line);out.push({line:x.line,t:Math.round(x.t*10)/10});
+  }
+  return out.sort((a,b)=>a.line-b.line);
  }
  function cleanMoments(rows,old=[]){
   if(!Array.isArray(rows)||!(1<=rows.length&&rows.length<=MOST-old.length))throw bad();
@@ -128,6 +146,19 @@ const SampleApi=(()=>{
    return {key};
   },
   dared(db,name,p){dare(db,p.treeKey,name,p.visitor);return true},
+  // #3000 묶음 E: 놀이 수 — 같은 날 같은 사람·같은 놀이는 한 줄만 센다(서버 표의 기본키와 같은 규칙).
+  playCounts(db,name,p){
+   const day=new Date().toISOString().slice(0,10),rows=db.playCounts||[],game=tidy(p&&p.game,24);
+   const names=[...new Set(rows.filter(r=>!game||r.game===game).map(r=>r.game))].sort();
+   return {games:names.map(g=>({game:g,total:rows.filter(r=>r.game===g).length,today:rows.filter(r=>r.game===g&&r.day===day).length})),today:day};
+  },
+  countPlay(db,name,p){
+   if(!name)throw new Stop(401);
+   const game=tidy(p&&p.game,24);if(!game)throw bad();
+   const day=new Date().toISOString().slice(0,10),rows=db.playCounts||[];
+   if(rows.some(r=>r.name===name&&r.game===game&&r.day===day))return {counted:false,duplicate:true,game};
+   db.playCounts=[...rows,{name,game,day}];return {counted:true,duplicate:false,game};
+  },
   take(db,name,p){
    // 남의 트리를 내 공간에 심는다. 이미 심었으면 그 트리를 돌려준다.
    if(!name)throw new Stop(401);
@@ -152,7 +183,7 @@ const SampleApi=(()=>{
   change(db,name,p){
    const [key,tree]=myTree(db,name,p);
    const m=find(tree,p.momentKey),change=p.change;
-   if(!change||typeof change!=='object'||Array.isArray(change)||!Object.keys(change).every(k=>['note','memo','start','hit','end','shape'].includes(k)))throw bad();
+   if(!change||typeof change!=='object'||Array.isArray(change)||!Object.keys(change).every(k=>['note','memo','start','hit','end','shape','ticks','people','year','at'].includes(k)))throw bad();
    Object.assign(m,cleanMoment({...m,...change},new Set()));
    put(db,key,tree);
    return true;

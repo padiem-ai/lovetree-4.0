@@ -10,9 +10,26 @@ const account=(()=>{
    if(await ServerApi.probe())return ServerApi;
    return previewHost?SampleApi:ServerApi
  }
+
+ async function engine(){
+   if(!api)api=await layer();
+   return api
+ }
  async function call(method,data={}){
-   api??=await layer();
-   return api.call(method,data)
+   const a=await engine();
+   return a.call(method,data)
+ }
+ // #3000 묶음 E: 서버 층(server-api.js)에 함수가 있으면 그것을, 없으면(미리 보기) 샘플 층의 같은 이름 길을 부른다.
+ async function via(fn,method,data){
+   const a=await engine();
+   return a===ServerApi&&typeof ServerApi[fn]==='function'?ServerApi[fn](data):a.call(method,data)
+ }
+ // 놀이 수 세기: 서버 층은 같은 날 같은 사람을 한 번만 센다(표의 기본키).
+ async function countPlayNow(game,shareId=''){
+   const a=await engine();
+   if(a===ServerApi&&typeof ServerApi.countPlay==='function')return ServerApi.countPlay(game,shareId);
+   try{return await a.call('countPlay',{game:String(game||''),shareId:String(shareId||'')})}catch{return {counted:false,duplicate:false,game:String(game||'')}}
+
  }
  return Object.freeze({
    // 샘플 층을 써도 되는 자리인가(로컬 정적 확인용) — 시험이 확인한다.
@@ -60,9 +77,16 @@ const account=(()=>{
    translateComment:(id,shareId)=>call('translate',{id,shareId}),
    // 놀이: 도전 한 판을 끝냈다 / 둘이 하는 방
    dared:(treeKey,visitor)=>call('dared',{treeKey,visitor}),
-   room:fields=>call('room',fields),
+   // #3000 묶음 E: 2인 방 — 만들기·들어가기·차례·나가기(서버 층은 visitor 자기신고를 보내지 않는다).
+   room:fields=>via('room','room',fields),
    // 혼자 놀이 기록(#2884 ①): 끝난 판 요약을 남긴다 / 내 판 목록(다른 기기에서도 보이게)
    savePlay:play=>call('savePlay',play),
+   // #3000 묶음 E: 2판 새 놀이 7종의 확장 값(made·genre·who·say·data·versus·source)까지 남긴다.
+   savePlayFull:async play=>{const a=await engine();return a===ServerApi&&typeof ServerApi.savePlayFull==='function'?ServerApi.savePlayFull(play):a.call('savePlay',play)},
+   // 놀이 수: 공개 합계 읽기 · 오늘 한 번 세기(같은 날 같은 사람은 서버가 한 번만 센다).
+   playCounts:async q=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.playCounts==='function')return ServerApi.playCounts(q||{});try{return await a.call('playCounts',q||{})}catch{return {games:[],today:''}}},
+   countPlay:countPlayNow,
+   played:(game,shareId='')=>countPlayNow(game,shareId),
    plays:q=>call('plays',q),
    // 둘러보기: {trees, shelf(대문 트리의 수), follows}. 트리는 주인이 공개한 것만 나온다.
    browse:()=>call('browse'),
@@ -79,6 +103,10 @@ const account=(()=>{
    // 알림: 4.1 처럼 news() 를 부르면(목록을 열면) 서버가 읽음으로 남긴다. newsUnread() 는 안 읽은 수만 센다.
    news:()=>call('news'),
    newsUnread:()=>call('newsUnread'),
-   read:(ids=null)=>call('read',{ids})
+   read:(ids=null)=>call('read',{ids}),
+   // #3000 묶음 C: 트리 전용 값(서버 표 lovetree_v5_tree_extras). 서버가 없는 곳(샘플 층)에서는 null 을 돌려준다.
+   treeExtras:(treeId)=>ServerApi.mode()==='server'?ServerApi.readExtras({treeId}):Promise.resolve(null),
+   saveTreeExtras:(treeId,part)=>ServerApi.mode()==='server'?ServerApi.saveExtras(treeId,part):Promise.resolve(null),
+   importExtras:()=>ServerApi.mode()==='server'?ServerApi.importLocalExtras():Promise.resolve(null)
  })
 })();

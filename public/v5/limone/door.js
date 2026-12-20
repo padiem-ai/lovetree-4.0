@@ -151,13 +151,19 @@ document.addEventListener('visibilitychange',()=>document.hidden?rest():wake());
 
 // ---------- 놀이 ----------
 const kinds=[['전체',T('all')],['함께',T('catWith')],['도전',T('catDare')],['이야기',T('catStory')],['쇼츠',T('shorts')]];
-const kind=k=>['suga','v','jimin','six'].includes(k)?'쇼츠':['talk','duo','duel','counter','relay','meet','yeotalk'].includes(k)?'함께':['then','jk','san','back','binge','yeo','deny','gather'].includes(k)?'이야기':'도전';
+// #3000 묶음 E: 2판 새 놀이 — kin 은 함께, past·person 은 이야기, first·faces·cup·whothis 는 도전(기본).
+const kind=k=>['suga','v','jimin','six'].includes(k)?'쇼츠':['talk','duo','duel','counter','relay','meet','yeotalk','kin'].includes(k)?'함께':['then','jk','san','back','binge','yeo','deny','gather','past','person'].includes(k)?'이야기':'도전';
+// 놀이 수(공개 합계): 놀이 상자 카드에 "N명이 해 봤어요"를 작게 적는다.
+let played={},shown=[];
 function filter(id='전체'){
+ shown=id;
  $('#filters').innerHTML=kinds.map(([k,label])=>'<button class="chip" data-kind="'+k+'" aria-pressed="'+(id===k)+'">'+label+'</button>').join('');
  $$('#filters button').forEach(b=>b.onclick=()=>filter(b.dataset.kind));
- $('#choices').innerHTML=[...catalog.values()].filter(g=>id==='전체'||kind(g.id)===id).map(g=>'<button class="choice" style="--c:'+g.color+'" data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+esc(titleOf(g))+'</b><small>'+esc(descOf(g))+'</small></button>').join('');
+ $('#choices').innerHTML=[...catalog.values()].filter(g=>id==='전체'||kind(g.id)===id).map(g=>'<button class="choice" style="--c:'+g.color+'" data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+esc(titleOf(g))+'</b><small>'+esc(descOf(g))+'</small>'+(played[g.id]?'<small class="played">'+esc(T('playedN',{n:played[g.id]}))+'</small>':'')+'</button>').join('');
  $$('#choices button').forEach(b=>b.onclick=()=>Arcade.open(b.dataset.game))
 }
+function loadPlayed(){Promise.resolve(typeof account==='object'&&account.playCounts?account.playCounts():null).then(got=>{const next={};for(const row of (got&&got.games)||[])if(row&&row.game)next[row.game]=row.total;played=next;if(!host.hidden)filter(shown) }).catch(()=>{})}
+loadPlayed();
 root.querySelector('[data-to41]').onclick=e=>{e.preventDefault();location.assign(LT.to41())};
 $$('[data-add-moment]').forEach(b=>b.onclick=()=>Composer.open());
 $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
@@ -180,6 +186,7 @@ globalThis.Door={go,rest,wake,
  news(n){const b=$('#bell');b.hidden=!Store.nick;b.lastChild.hidden=!n;b.lastChild.textContent=n>99?'99+':n},
  show(id,tab){if(tab)filter(tab);requestAnimationFrame(()=>$('#'+id).scrollIntoView({block:'start'}))},
  draw(){
+   loadPlayed();
    const t=Store.draft();$('#draftBack').hidden=!t;if(t)$('#draftBack').textContent=T('savedMoments')+' '+t.moments.length+' ›';
    $('#account').textContent=Store.nick?T('menuSpace'):T('logIn');cards.forEach(place);dress();if(!$('#growing').firstChild)reel(0,0,false);wake()
  }};
