@@ -67,7 +67,7 @@ export function draw(host,tree,o){
  const jacket=vol.querySelector('.jacket');
  if(jacket){
   const back=jacket.querySelector('.inner');back.innerHTML=clean(host.left(selected));let q=0,slid=false;
-  const open=v=>{q=v;jacket.style.transform='translateZ('+Math.sin(Math.PI*v)*28+'px) rotateY('+-180*v+'deg)';vol.style.translate=-25*(1-v)+'% 0'};open(0);
+  const open=v=>{q=v;jacket.style.transform='translateZ('+Math.sin(Math.PI*v)*28+'px) rotateY('+-180*v+'deg)';vol.style.translate=-25*(1-v)+'% 0';/* #3029: 표지가 젖혀진 뒤에야 안쪽 면·오른쪽 장을 보인다 */vol.classList.toggle('opening',v>.004);jacket.classList.toggle('turned',v>.004)};open(0);
   const finish=go=>run(q,go?1:0,go?980*(1-q*.5):720,open,()=>{if(!go){o.hold(false);return}tree.opened=true;vol.classList.remove('closed');vol.style.translate='';jacket.remove();o.hold(false)},ease.soft);
   jacket.onpointerdown=e=>{
    if(e.button)return;const x0=e.clientX;slid=false;e.stopPropagation();
