@@ -1190,6 +1190,7 @@ globalThis.LANG={
  "artistMore":"가수 {n}",
  "comingSoon":"준비 중이에요",
  "continueWithMail":"이메일로 계속",
+ "lovetreePick":"러브트리 추천",
  "cardHeartsN":"마음 {n}",
  "searchLoveesEmpty":"찾는 러비가 없어요",
  "noLoveesYet":"아직 러비가 없어요",

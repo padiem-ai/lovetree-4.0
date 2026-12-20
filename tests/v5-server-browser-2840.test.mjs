@@ -1683,3 +1683,54 @@ test('#3000 트리·러비·사람 화면: 메뉴가 진짜 화면으로 가고 
     await dev.ctx.close();
   }
 });
+
+// #3021: 운영(서버 연결) 화면에는 샘플 자료가 실제처럼 섞이지 않고, 예시에는 '러브트리 추천' 표시가 붙는다.
+test('#3021 서버 연결 화면: 홈 놀이 줄과 순간 예시에 러브트리 추천 표시가 붙고 예시에게는 팔로우 단추가 없다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1280 });
+  const { p } = dev;
+  // 내 트리 하나 — 홈 줄이 뜨게 한다.
+  await p.evaluate(() => account.save({ name: 'Sample Tree', skin: 'mind', moments: [
+    { momentKey: 'pick-moment-01', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: 'first one', memo: '', shape: '하트', vertical: false, videoTitle: '' }
+  ] }));
+  await dev.go('/v5/');
+  await p.waitForFunction(() => typeof Home === 'object' && !document.getElementById('myhome').hidden && !document.getElementById('lanePlay').hidden, null, { timeout: 20000 });
+  const playLane = await p.evaluate(() => ({
+    head: document.querySelector('#lanePlay h2')?.textContent?.trim() || '',
+    cards: [...document.querySelectorAll('#lanePlay .plays button')].map((b) => b.ariaLabel || '')
+  }));
+  assert.equal(playLane.head, '러브트리 추천', '홈 놀이 줄 머리글이 러브트리 추천 표시다');
+  assert.equal(playLane.cards.length, 5, '놀이 다섯이 있다');
+  assert.ok(playLane.cards.every((label) => label.includes('러브트리 추천')), '놀이 단추마다 읽기 이름에 러브트리 추천이 있다: ' + JSON.stringify(playLane.cards));
+  // 순간(둘러보기): 공개된 순간이 없을 때만 예시가 나오고, 예시에는 표시가 붙는다.
+  await dev.go('/v5/moments');
+  await p.waitForFunction(() => typeof Reel === 'object' && Reel.list.length > 0, null, { timeout: 20000 });
+  const example = await p.evaluate(() => ({
+    example: document.getElementById('rlCard').dataset.example === '1',
+    who: document.getElementById('rlPerson').textContent.trim(),
+    shelf: Reel.list.map((x) => !!x.t.shelf).every(Boolean)
+  }));
+  assert.equal(example.example, true, '예시 순간에 표시가 붙는다');
+  assert.equal(example.who, '러브트리 추천', '사람 이름 자리에 러브트리 추천을 보여 준다');
+  await p.locator('#rlWho').click();
+  await p.waitForFunction(() => document.getElementById('rlPanel').hidden === false, null, { timeout: 10000 });
+  const whoPanel = await p.evaluate(() => ({ title: document.querySelector('#rlPanel h3')?.textContent?.trim() || '', text: document.getElementById('rlPanel').textContent }));
+  assert.equal(whoPanel.title, '러브트리 추천', '사람 판 제목도 러브트리 추천이다');
+  assert.ok(!whoPanel.text.includes('이 사람 팔로우'), '예시에게는 팔로우 단추가 없다');
+  assert.deepEqual(dev.errors, []);
+  await dev.ctx.close();
+  // 공개 순간이 있는 서버에서는 [전체]에 예시가 섞이지 않고, 실제 순간에는 예시 표시가 없다.
+  const live = await startV5Server({ root: SITE, moments: [{ id: 'pick-moment-99', videoId: VIDEO, shareId: 'share' + 'P'.repeat(20), treeTitle: '공개 트리', title: '첫 영상', note: '좋아', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }] });
+  t.after(() => live.close());
+  const dev2 = await device(browser, live.origin, { width: 1280, as: 'subject-b' });
+  await dev2.go('/v5/moments');
+  await dev2.p.waitForFunction(() => typeof Reel === 'object' && Reel.list.length > 0, null, { timeout: 20000 });
+  const real = await dev2.p.evaluate(() => ({ shelf: Reel.list.some((x) => !!x.t.shelf), example: document.getElementById('rlCard').dataset.example === '1', who: document.getElementById('rlPerson').textContent.trim() }));
+  assert.equal(real.shelf, false, '실제 공개 순간이 있으면 예시는 [전체]에 섞이지 않는다');
+  assert.equal(real.example, false, '실제 순간에는 예시 표시가 없다');
+  assert.notEqual(real.who, '러브트리 추천', '실제 순간에는 추천 표시가 없다');
+  assert.deepEqual(dev2.errors, []);
+  await dev2.ctx.close();
+});

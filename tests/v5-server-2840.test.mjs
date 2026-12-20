@@ -1147,3 +1147,33 @@ test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을
   await new Promise((resolve) => child.once('exit', resolve));
   assert.ok(!/ReferenceError/.test(out), '시작 중 정의 오류 없음: ' + out.slice(-600));
 });
+
+// #3021: 샘플 층(sample-api.js)은 로컬 정적 확인용이다. 운영 주소에서는 서버가 답하지 않아도 샘플 자료를 쓰지 않는다.
+test('#3021 account 층 고르기: 운영 주소에서는 서버가 답하지 않아도 샘플이 아니라 서버 층만 쓴다', async () => {
+  const loadAccount = async (location) => {
+    const context = vm.createContext({
+      console, JSON, Object, Promise, String, Error,
+      location,
+      ServerApi: { probe: async () => false, mode: () => 'none', call: async (m) => 'server:' + m },
+      SampleApi: { call: async (m) => 'sample:' + m }
+    });
+    vm.runInContext(await readFile(ROOT + 'public/v5/account.js', 'utf8'), context, { filename: 'account.js' });
+    return vm.runInContext('account', context);
+  };
+  // 운영 주소(https://lovetree.padiem.net/v5/): 서버가 답하지 않아도 서버 층만.
+  const prod = await loadAccount({ pathname: '/v5/', search: '', hostname: 'lovetree.padiem.net', protocol: 'https:', assign() {} });
+  assert.equal(prod.sampleLayer(), false, '운영 주소는 샘플 층을 쓰지 않는다');
+  assert.equal(prod.server(), true, '운영 주소는 서버 층이다');
+  assert.deepEqual(await prod.list(), 'server:list', '프로브가 실패해도 샘플로 떨어지지 않는다');
+  // 로컬 정적 확인(127.0.0.1·localhost·file): 서버가 없으면 샘플 층.
+  for (const location of [
+    { pathname: '/v5/', search: '', hostname: '127.0.0.1', protocol: 'http:', assign() {} },
+    { pathname: '/v5/', search: '', hostname: 'localhost', protocol: 'http:', assign() {} },
+    { pathname: '/v5/index.html', search: '', hostname: '', protocol: 'file:', assign() {} }
+  ]) {
+    const local = await loadAccount(location);
+    assert.equal(local.sampleLayer(), true, '로컬 정적 확인 자리: ' + location.hostname);
+    assert.equal(local.server(), false, '로컬 정적 확인은 서버 층이 아니다: ' + location.hostname);
+    assert.deepEqual(await local.list(), 'sample:list', '로컬 정적 확인은 샘플 층을 쓴다');
+  }
+});
