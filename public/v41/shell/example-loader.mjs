@@ -1,17 +1,21 @@
 // 예시 기록의 지연 불러오기.
 import { getLang, t } from '../i18n/index.mjs';
 
-// #2805: 예시 자료(example.mjs)는 우리가 넣은 데모 글이라 화면 언어가 en이면 영어 값(titleEn·whyNextEn·memoEn)을 쓴다.
+// #2805: 예시 자료(example.mjs)는 우리가 넣은 데모 글이라 화면 언어가 en이면 영어 값(titleEn·whyNextEn·memoEn)을,
+// ja면 일본어 값(titleJa·whyNextJa·memoJa)을 쓴다(없으면 영어, 그다음 한국어).
 // 회원 기록에는 이런 칸이 없으므로 회원이 쓴 제목·메모는 옮기지 않는다. 원본 모듈 값은 건드리지 않고 새 객체로 만든다.
 function localizedDemo(tree){
-  if(!tree||getLang()!=='en')return tree;
-  const momentOf=m=>({...m,title:m.titleEn||m.title,memo:m.memo?((m.memoEn||m.memo)):m.memo,whyNext:m.whyNextEn||m.whyNext,emotion:m.emotion?t(m.emotion):m.emotion});
-  const demoData=tree.demoData?{...tree.demoData,title:tree.demoData.titleEn||tree.demoData.title,moments:(tree.demoData.moments||[]).map(momentOf)}:tree.demoData;
+  const lang=getLang();
+  if(!tree||lang==='ko')return tree;
+  const ja=lang==='ja';
+  const pick=(j,e,k)=>ja?(j||e||k):(e||k);
+  const momentOf=m=>({...m,title:pick(m.titleJa,m.titleEn,m.title),memo:m.memo?pick(m.memoJa,m.memoEn,m.memo):m.memo,whyNext:pick(m.whyNextJa,m.whyNextEn,m.whyNext),emotion:m.emotion?t(m.emotion):m.emotion});
+  const demoData=tree.demoData?{...tree.demoData,title:pick(tree.demoData.titleJa,tree.demoData.titleEn,tree.demoData.title),moments:(tree.demoData.moments||[]).map(momentOf)}:tree.demoData;
   return {
     ...tree,
-    title:tree.titleEn||tree.title,
-    moments:(tree.moments||[]).map(m=>({...momentOf(m),note:m.noteEn||m.note})),
-    edges:(tree.edges||[]).map(e=>({...e,reason:e.reasonEn||e.reason})),
+    title:pick(tree.titleJa,tree.titleEn,tree.title),
+    moments:(tree.moments||[]).map(m=>({...momentOf(m),note:pick(m.noteJa,m.noteEn,m.note)})),
+    edges:(tree.edges||[]).map(e=>({...e,reason:pick(e.reasonJa,e.reasonEn,e.reason)})),
     demoData
   };
 }

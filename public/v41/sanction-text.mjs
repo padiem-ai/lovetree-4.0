@@ -15,7 +15,7 @@ export function sanctionDate(value, lang = getLang()) {
   const at = Date.parse(String(value || ''));
   if (!Number.isFinite(at)) return '';
   try {
-    return new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'ko-KR', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(at));
+    return new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : lang === 'ja' ? 'ja-JP' : 'ko-KR', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(at));
   } catch {
     return new Date(at).toISOString().slice(0, 16).replace('T', ' ');
   }
