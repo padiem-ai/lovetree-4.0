@@ -42,7 +42,7 @@ export function sourceLabel(item) {
   if (!item || typeof item !== 'object') return '';
   if (item.source === 'ai_tester') {
     const name = String(item.tester ?? '').trim();
-    if (getLang() === 'en') return t('news.aiTester');
+    if (getLang() !== 'ko') return t('news.aiTester');
     return name ? t('news.testerName', { name }) : t('news.aiTester');
   }
   if (item.source === 'user') return t('news.userOpinion');
@@ -111,8 +111,12 @@ function countsOf(entry) {
 }
 
 // #2940: 원문은 한국어, 영어 화면에는 항목마다 붙인 영어 문구(textEn)를 쓴다.
+// #790: 일본어 화면에는 textJa, 없으면 textEn을 쓴다.
 function itemText(item) {
-  const value = getLang() === 'en' && typeof item?.textEn === 'string' && item.textEn.trim() ? item.textEn : item?.text;
+  const lang = getLang();
+  const pick = (key) => (typeof item?.[key] === 'string' && item[key].trim() ? item[key] : '');
+  const value = lang === 'ja' ? (pick('textJa') || pick('textEn') || item?.text)
+    : lang === 'en' ? (pick('textEn') || item?.text) : item?.text;
   return String(value || '').trim();
 }
 
@@ -215,12 +219,14 @@ export function erasModel(list) {
 export function renderEras(list) {
   const rows = erasModel(list);
   if (!rows.length) return '';
-  const en = getLang() === 'en';
+  const lang = getLang();
+  const pick = (era, jaKey, enKey, plain) => (lang === 'ja' && era[jaKey]) ? era[jaKey]
+    : (lang === 'ja' || lang === 'en') && era[enKey] ? era[enKey] : plain;
   return rows.map((era, i) => `<li class="eras-card"${i === rows.length - 1 ? ' data-current="true"' : ''}>
       <span class="eras-mark" aria-hidden="true">${esc(era.mark)}</span>
-      <p class="eras-name">${esc(en && era.nameEn ? era.nameEn : era.name)}</p>
-      <p class="eras-when">${esc(en && era.whenEn ? era.whenEn : (era.when || ''))}</p>
-      <p class="eras-line">${esc(en && era.lineEn ? era.lineEn : (era.line || ''))}</p>
+      <p class="eras-name">${esc(pick(era, 'nameJa', 'nameEn', era.name))}</p>
+      <p class="eras-when">${esc(pick(era, 'whenJa', 'whenEn', era.when || ''))}</p>
+      <p class="eras-line">${esc(pick(era, 'lineJa', 'lineEn', era.line || ''))}</p>
     </li>`).join('');
 }
 

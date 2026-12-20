@@ -135,7 +135,8 @@ export function createYoutubeSearch(deps = {}) {
     setFindRetry(false);
     if (findResults) { findResults.replaceChildren(); findResults.hidden = true; }
     if (findButton) findButton.disabled = true;
-    const locale = String(doc.documentElement?.lang || '').toLowerCase().startsWith('en') ? 'en' : 'ko';
+    const pageLang = String(doc.documentElement?.lang || '').toLowerCase().split('-')[0];
+    const locale = pageLang === 'en' || pageLang === 'ja' ? pageLang : 'ko';
     let answer;
     try {
       answer = await findVideosBySpeech({ query, locale, tree_id: findCtx.tree_id }, { fetchImpl, onSlow: () => { if (my === findToken) setFindStatus(t('assist.find.stillSearching')); } });

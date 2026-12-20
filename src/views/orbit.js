@@ -25,10 +25,12 @@ import {safeZoneOf, zoneOverlapArea} from '../../public/v41/orbit-safe-zone.mjs'
 import '../../public/v41/toast-timer.js';
 
 // #2801: 데모 자료(orbit-samples.json)는 우리가 넣은 글이라 화면 언어에 맞춰 제목·한마디를 옮긴다.
+// #790: ja는 일본어 값(titleJa·whyNextJa·memoJa), 없으면 영어, 그다음 한국어를 쓴다.
 // 회원 순간에는 titleEn 같은 칸이 없으므로 회원이 쓴 제목·글은 옮기지 않는다.
-const demoTitle = c => (getLang() === 'en' && c?.titleEn) ? c.titleEn : c?.title;
-const demoNote = c => (getLang() === 'en' && (c?.memoEn || c?.whyNextEn)) ? (c.memoEn || c.whyNextEn) : (c?.memo || c?.whyNext);
-const demoWhy = c => (getLang() === 'en' && c?.whyNextEn) ? c.whyNextEn : c?.whyNext;
+const demoPick = (ja, en, ko) => getLang() === 'ja' ? (ja || en || ko) : getLang() === 'en' ? (en || ko) : ko;
+const demoTitle = c => demoPick(c?.titleJa, c?.titleEn, c?.title);
+const demoNote = c => demoPick(c?.memoJa || c?.whyNextJa, c?.memoEn || c?.whyNextEn, c?.memo || c?.whyNext);
+const demoWhy = c => demoPick(c?.whyNextJa, c?.whyNextEn, c?.whyNext);
 export const ORBIT_EXAMPLE = {
   id: 'orbit-example', title: t('home.demoTitle'), subject: t('home.demoSubject'), updatedAt: '2026-01-01',
   moments: samples.map((c,i) => ({id:c.id, title:demoTitle(c), titleEn:c.titleEn||'', note:demoNote(c), emotion:c.emotion, date:c.date.replaceAll('.','-'), parentId:i?samples[i-1].id:null, relation:i?demoWhy(samples[i-1]):'', image:c.image, poster:c.type==='video', nextIds:[c.next,c.branch].filter(Boolean), createdAt:`2026-01-01T00:00:${String(i).padStart(2,'0')}Z`}))
