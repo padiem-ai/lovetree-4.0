@@ -66,6 +66,15 @@ export function setLang(value) { return api.setLang(value); }
 export function onLangChange(fn) { return api.onLangChange(fn); }
 export function t(key, vars) { return api.t(key, vars); }
 // #790: 날짜·숫자 형식(Intl)에 넘기는 로케일. 사전에 없는 언어는 ko로 돌아간다.
+// #790: 설정에서 화면 언어를 고른다. 기기에 저장하고(lt41.lang) v5 고르기(lt72.lang)도 함께 맞춰 두 판의 말이 같게 둔다.
+export function setDisplayLang(value) {
+  const next = api.setLang(value);
+  try { globalThis.sessionStorage?.removeItem(api.QUERY_KEY || 'lt41.lang.query'); } catch {}
+  try { globalThis.localStorage?.setItem('lt72.lang', next); } catch {}
+  try { globalThis.sessionStorage?.removeItem('lt72.lang'); } catch {}
+  try { if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = next; } catch {}
+  return next;
+}
 export function intlLocale(value = api.getLang()) {
   const lang = api.normalize(value);
   if (lang === 'en') return 'en-US';

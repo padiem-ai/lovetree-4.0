@@ -226,7 +226,8 @@ test('#2985 영어 화면 주요 곳: 공유 창·태그 요약줄·추가·도�
       try {
         const rows = await frame.evaluate(HANGUL_FN, '');
         const label = frame === page.mainFrame() ? 'shell ' : (frame.url().split('/').pop() || 'frame') + ' ';
-        for (const row of rows) out.push(label + row);
+        // #790: 화면 언어 고르기 단추의 '한국어' 는 언어 이름을 그 나라 글자로 둔 것이라 한글로 세지 않는다.
+        for (const row of rows) { if (/ :: 한국어$/.test(row)) continue; out.push(label + row); }
       } catch { /* 닫히는 프레임 */ }
     }
     return out;
@@ -461,7 +462,9 @@ test('#2985 영어 화면 주요 곳: 공유 창·태그 요약줄·추가·도�
 
 // #790 日本語(ja) 화면 — ?lang=ja로 열었을 때 사용자 자료 밖에 한글(가-힣)이 남지 않는지 본다.
 // 화면: 첫 화면·서재·책·보드·지도·트리·공유 창·쉬운/자세한 추가·도우미·설정·둘러보기·방문.
-const JA_USER_TEXT = ['Spring Day', 'Notes', 'First moment', 'Second moment', 'Third moment', 'Fourth moment', 'a note', 'another note', 'tester'];
+// #790: 화면 언어 고르기 단추는 각 나라 이름을 그 나라 글자로 보여 준다(사전의 translation.langKo 처럼 언어 이름은 원래 글자를 지킨다).
+// 그래서 사용자 자료가 아닌 이 이름 하나만 한글 검사에서 뺀다.
+const JA_USER_TEXT = ['Spring Day', 'Notes', 'First moment', 'Second moment', 'Third moment', 'Fourth moment', 'a note', 'another note', 'tester', '한국어'];
 
 function jaRomanTree() {
   const base = fixtureTree();

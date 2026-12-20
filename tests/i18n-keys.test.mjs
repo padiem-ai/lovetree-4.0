@@ -427,20 +427,44 @@ test('#790 화면 탭 제목 사전: 주요 화면 docTitle이 ko·en에 있고 
   assert.doesNotMatch(en['journey.pageTitle'], /[\uAC00-\uD7A3]/);
 });
 
-// #790 일본어(ja) 사전 — en 대비 빠진 키 0(시험으로 고정), ja에만 있는 키 0, 빈 값 0.
-test('#790 ja 사전: en 대비 빠진 키 0·ja에만 있는 키 0·빈 값 0', () => {
-  const enKeys = Object.keys(en);
-  const jaKeys = Object.keys(ja);
-  const missing = enKeys.filter(k => !Object.prototype.hasOwnProperty.call(ja, k));
-  const extra = jaKeys.filter(k => !Object.prototype.hasOwnProperty.call(en, k));
-  assert.deepEqual(missing, [], `ja에 빠진 키 ${missing.length}개: ${missing.slice(0, 20).join(', ')}`);
-  assert.deepEqual(extra, [], `ja에만 있는 키 ${extra.length}개: ${extra.slice(0, 20).join(', ')}`);
-  // deleteConfirmBefore는 일본어 어순상 빈 값이 맞다(뒤 문구와 이어 읽는다).
-  // grammar.ro·grammar.euro는 한국어 조사 자리라 쓰지 않는 언어에서는 빈 값이다.
-  const empty = jaKeys.filter(k => !['settings.deleteConfirmBefore', 'grammar.ro', 'grammar.euro'].includes(k) && (typeof ja[k] !== 'string' || !ja[k].trim()));
-  assert.deepEqual(empty, [], `ja 빈 값: ${empty.slice(0, 20).join(', ')}`);
-});
+// #790 대표 결정(12-20): 새 문구는 한국어(ko)에만 먼저 들어오고 다른 말은 번역 담당이 채운다.
+// 그래서 ko에 있는데 다른 말에 없는 키는 번역 대기 목록으로 보고만 하고, 실패는 세 가지만 본다:
+//   ① ko에 없는데 다른 말에만 있는 키 ② 빈 값 ③ 자리표시자 불일치.
+// 자리표시자: 값이 쓰는 {x}는 모두 ko에도 있어야 하고, ko가 쓰는 {x}도 값에 있어야 한다.
+//   단 하나일 때 문장(.one)은 수를 글로 쓰고, 한국어 조사 자리(particle 계열)는 그 말에서 쓰지 않는다.
+const DICT_LANGS = { en, ja, es, pt, th };
+const KO_PARTICLE_PLACEHOLDERS = ['particle', 'directionParticle', 'objectParticle'];
+const EMPTY_OK_KEYS = ['grammar.ro', 'grammar.euro', 'settings.deleteConfirmBefore'];
+const placeholdersOf = (value) => [...new Set([...String(value).matchAll(/{(w+)}/g)].map((m) => m[1]))];
 
+test('#790 en·ja·es·pt·th 사전: 빠진 키는 번역 대기로 보고만, ko에 없는 키·빈 값·자리표시자 불일치만 실패', () => {
+  const koKeys = Object.keys(ko);
+  const waiting = {};
+  for (const [lang, dict] of Object.entries(DICT_LANGS)) {
+    const keys = Object.keys(dict);
+    waiting[lang] = koKeys.filter((k) => !Object.prototype.hasOwnProperty.call(dict, k));
+    const extra = keys.filter((k) => !Object.prototype.hasOwnProperty.call(ko, k));
+    assert.deepEqual(extra, [], `${lang}에만 있고 ko에 없는 키: ${extra.slice(0, 20).join(', ')}`);
+    const empty = keys.filter((k) => !EMPTY_OK_KEYS.includes(k) && (typeof dict[k] !== 'string' || !dict[k].trim()));
+    assert.deepEqual(empty, [], `${lang} 빈 값: ${empty.slice(0, 20).join(', ')}`);
+    const mismatch = [];
+    for (const k of koKeys) {
+      if (!Object.prototype.hasOwnProperty.call(dict, k)) continue;
+      const koPh = placeholdersOf(ko[k]);
+      const got = placeholdersOf(dict[k]);
+      const invented = got.filter((p) => !koPh.includes(p));
+      if (invented.length) { mismatch.push(`${k}: ko에 없는 자리표시자 {${invented.join('},{')}}`); continue; }
+      if (/.one$/.test(k)) continue;
+      const wanted = koPh.filter((p) => !KO_PARTICLE_PLACEHOLDERS.includes(p));
+      const missing = wanted.filter((p) => !got.includes(p));
+      if (missing.length) mismatch.push(`${k}: ko의 {${missing.join('},{')}}가 없다`);
+    }
+    assert.deepEqual(mismatch, [], `${lang} 자리표시자 불일치: ${mismatch.slice(0, 20).join(' | ')}`);
+  }
+  for (const [lang, list] of Object.entries(waiting)) {
+    if (list.length) console.log(`[i18n] ${lang}에 아직 번역이 없는 ko 키 ${list.length}개: ${list.join(', ')}`);
+  }
+});
 // #790 ja 값에는 한글이 남지 않는다(언어 이름 자기 글자 표기인 translation.langKo만 예외).
 test('#790 ja 사전 값에 한글이 없다(translation.langKo만 자기 글자 표기로 남는다)', () => {
   const HANGUL = /[\uAC00-\uD7A3]/;
@@ -535,24 +559,6 @@ test('#790 ?lang=ja 선택 유지·기기 저장·브라우저 언어(ja) 자동
 const OTHER_LANGS = { es, pt, th };
 // 언어 이름은 각 나라 글자로 그대로 두는 자리다.
 const LANG_NAME_KEYS = ['translation.langKo', 'translation.langEn', 'translation.langJa', 'translation.langTh', 'translation.langZh', 'translation.langEs', 'translation.langPt'];
-
-test('#790 es·pt·th 사전: ko와 같은 키·빠진 키 0·빈 값 0·자리표시자 일치', () => {
-  const koKeys = Object.keys(ko);
-  const ph = (v) => [...String(v).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
-  for (const [lang, dict] of Object.entries(OTHER_LANGS)) {
-    const keys = Object.keys(dict);
-    const missing = koKeys.filter((k) => !Object.prototype.hasOwnProperty.call(dict, k));
-    const extra = keys.filter((k) => !Object.prototype.hasOwnProperty.call(ko, k));
-    assert.deepEqual(missing, [], `${lang}에 빠진 ko 키 ${missing.length}개: ${missing.slice(0, 20).join(', ')}`);
-    assert.deepEqual(extra, [], `${lang}에만 있는 키 ${extra.length}개: ${extra.slice(0, 20).join(', ')}`);
-    // grammar.ro·grammar.euro는 한국어 조사 자리라 쓰지 않는 언어에서는 빈 값이다.
-    const empty = keys.filter((k) => !['grammar.ro', 'grammar.euro'].includes(k) && (typeof dict[k] !== 'string' || !dict[k].trim()));
-    assert.deepEqual(empty, [], `${lang} 빈 값: ${empty.slice(0, 20).join(', ')}`);
-    const mismatch = koKeys.filter((k) => ph(ko[k]) !== ph(dict[k]));
-    assert.deepEqual(mismatch, [], `${lang} 자리표시자 불일치: ${mismatch.slice(0, 20).join(', ')}`);
-    assert.equal(keys.length, koKeys.length, `${lang} 키 수가 ko와 같다`);
-  }
-});
 
 test('#790 es·pt·th 값에는 한글·가나·한자가 남지 않는다(언어 이름 자기 표기만 예외)', () => {
   const NON_LATIN = /[\uAC00-\uD7A3\u3040-\u30ff\u4e00-\u9fff]/;

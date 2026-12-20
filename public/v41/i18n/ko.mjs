@@ -3436,4 +3436,5 @@ export default {
   'assist.toolDesc.create_tree': '새 트리를 만듭니다. 트리 이름과 공개 여부를 확인 카드에서 묻고 만들기 단추로 저장합니다.',
   'media.linkFallback': '링크',
   'media.thumbFailedAria': '썸네일을 불러오지 못했어요',
+'settings.displayLang': "화면 언어",
 };
