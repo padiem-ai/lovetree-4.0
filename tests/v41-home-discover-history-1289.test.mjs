@@ -149,3 +149,28 @@ test('#1478 줄 후보는 순간 최소 수 이상 트리뿐 — 1개 이하·�
  assert.deepEqual(newlyReachedTrees(null,{}),[]);
  assert.deepEqual(newlyReachedTrees(null,{a:1,b:2}).map(row=>row.treeId),['b']);
 });
+
+// #2990: 서재의 '둘러보기에 보임' 표시(LT41_DISCOVER)는 지금 둘러보기 목록에 실제로 나오는 트리만 담는다.
+test('#2990 서재 표시는 listed 가 참인 트리만 담는다 — 소개를 켜도 목록에 없으면 그리지 않는다', async () => {
+  const trees = [{id:'tree1',title:'보이는 트리',moments:[{},{},{}]},{id:'tree2',title:'안 보이는 트리',moments:[{},{},{}]}];
+  const answers = {tree1:{ok:true,discover:true,listed:true},tree2:{ok:true,discover:true,listed:false}};
+  const ctx = {
+    $: () => null, source:'server', model:{trees},
+    shareApi:{
+      getTreeDiscover: async treeId => answers[treeId],
+      list: async () => ({ok:true, shares: trees.map(tree => ({treeId: tree.id, status:'active'})), nextCursor:null}),
+      getTreeVisibility: async () => ({ok:true, visibility:'public'}),
+      setTreeDiscover: async (treeId, discover) => ({ok:true, discover, listed: treeId === 'tree1'})
+    }
+  };
+  createDiscoverRuntime(ctx).mount();
+  await ctx.loadDiscoverForTrees();
+  assert.deepEqual(globalThis.LT41_DISCOVER, {tree1:true}, '지금 둘러보기에 나오는 트리만 서재 표시를 그린다');
+  assert.equal(ctx.discoverOf('tree2'), true, '소개 값 자체는 켜진 상태 그대로다(공유 판 스위치가 본다)');
+  const intro = await ctx.introduceTree('tree2');
+  assert.equal(intro.ok, true);
+  assert.deepEqual(globalThis.LT41_DISCOVER, {tree1:true}, '켠 뒤에도 목록에 없으면 서재 표시는 그대로다');
+  const introListed = await ctx.introduceTree('tree1');
+  assert.equal(introListed.ok, true);
+  assert.deepEqual(globalThis.LT41_DISCOVER, {tree1:true});
+});

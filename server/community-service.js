@@ -538,6 +538,24 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    totalsCache={at,value};
    return value;
   },
+  // #2990: 이 트리가 지금 둘러보기 목록에 실제로 나오는지 — 목록(discover)과 같은 후보 조회·역할 거름·요약 검증을 그대로 쓴다.
+  // 서재의 '둘러보기에 보임' 표시는 이 값이 참일 때만 그린다(소개를 켜 두어도 공개 전·순간 부족·운영 숨김·시험 계정이면 빠진다).
+  async discoverListed({subjectId,treeId}={}){
+   if(typeof subjectId!=='string'||!subjectId||typeof treeId!=='string'||!treeId)return false;
+   // #678 후속·#1071: 목록과 같은 주인 거름(시험 계정·역할 모름)을 먼저 본다.
+   if(await hiddenOwnerLookup()(subjectId))return false;
+   const scope={productId,viewerSubjectId:null,limit:1000,ownerSubjectId:subjectId,followOnly:false,countryCode:''};
+   const candidates=typeof communityRepo.listDiscoverableSummaries==='function'
+    ? await communityRepo.listDiscoverableSummaries(scope)
+    : (await communityRepo.listDiscoverable(scope)).map(share=>({share,saveCount:share.saveCount}));
+   const share=candidates.find(entry=>entry?.share?.treeId===treeId)?.share;
+   if(!share)return false;
+   // 문서를 읽어 요약을 만들 수 있어야 목록의 카드가 된다(깨진 문서·격리 트리는 빠진다).
+   const docScanCache=new Map(),revisions=new Map();
+   await primeDiscoverDocuments([share],docScanCache,revisions);
+   const summary=await readDiscoverSummary(share,docScanCache,{view:null,includeSearch:false,deferCard:true,hiddenMomentIds:await hiddenByTreeFor([share])},revisions);
+   return !!summary;
+  },
   // #1426: only the signed-in follower sees this relationship. No follower counts.
   // #2840: a follow appears in the followee's my-news as a follow line (public handle only) and goes away on unfollow.
   async followHandle(subjectId,publicHandle){

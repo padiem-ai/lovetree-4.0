@@ -362,7 +362,7 @@ export function createSharePanel(deps) {
     $('share-reel-copy').dataset.url = reelUrl;
     // #2729: 생성 응답의 실제 상태를 그대로 반영한다. 링크 생성이 두 설정을 바꾸지는 않는다.
     void paintShareVisibility(answer.visibility);
-    void paintShareDiscover(answer.discover);
+    void paintShareDiscover(answer.discover, typeof answer.listed === 'boolean' ? answer.listed : null);
     $('share-created').hidden = false;
     paintShareLineCopy();
     $('share-copy-note').textContent = '';
@@ -392,17 +392,20 @@ export function createSharePanel(deps) {
     } catch { $('share-feedback').textContent = shareCopyFailure(); }
   };
   // 공개 여부·둘러보기 소개: 설정과 같은 두 칸 선택(44px). 상태 글 줄은 없다.
-  async function paintShareDiscover(current = null) {
+  async function paintShareDiscover(current = null, currentListed = null) {
     const paintId = ++shareDiscoverPaintId;
     const treeId = window.LT41?.tree?.id;
     if (!treeId) return;
-    const discover = typeof current === 'boolean' ? current
-      : await shareApi.getTreeDiscover(treeId).then(a => a.ok ? a.discover === true : null).catch(() => null);
+    let discover = typeof current === 'boolean' ? current : null, listed = typeof currentListed === 'boolean' ? currentListed : undefined;
+    if (discover === null) {
+      const answer = await shareApi.getTreeDiscover(treeId).then(a => (a?.ok ? a : null)).catch(() => null);
+      if (answer) { discover = answer.discover === true; listed = typeof answer.listed === 'boolean' ? answer.listed : discover; }
+    }
     if (discover === null || paintId !== shareDiscoverPaintId) return;
     const off = $('share-disc-off'), on = $('share-disc-on');
     if (off) off.setAttribute('aria-checked', String(discover === false));
     if (on) on.setAttribute('aria-checked', String(discover === true));
-    deps.rememberDiscover?.(treeId, discover);
+    deps.rememberDiscover?.(treeId, discover, listed);
   }
   const discOff = $('share-disc-off'); if (discOff) discOff.onclick = async () => { await setDiscover(false); };
   const discOn = $('share-disc-on'); if (discOn) discOn.onclick = async () => { await setDiscover(true); };
@@ -413,6 +416,8 @@ export function createSharePanel(deps) {
     $('share-feedback').textContent = answer.ok
       ? (next ? t('share.feedback.discoverOn') : t('share.feedback.discoverOff'))
       : (answer.message || t('share.feedback.discoverFailed'));
+    // #2990: 공유 주소 없이 소개를 켜면 서버가 링크를 만들어 준다 — 만들어진 주소가 바로 보이게 목록을 다시 읽는다.
+    if (answer.ok) { forgetOwnPublicTrees(); void loadShareList(); }
     void paintShareDiscover();
   }
   async function paintShareVisibility(current = null) {

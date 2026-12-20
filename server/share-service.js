@@ -132,7 +132,7 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null, onVisibilityPublic = null }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null, onVisibilityPublic = null, exploreListed = null }) {
   // #2249: 담긴 횟수에 AI 고객 몫을 셀지 정하는 판정(주인의 AI 반응 받기 설정). 설정 읽기는 다른 서비스와 나눠 쓴다.
   const aiGuard = createAiReactionGuard({
     reader: aiReactionSettings || createAiReactionSettingsReader({ communityRepo, productId, now }),
@@ -344,7 +344,29 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     if (!doc.trees.some(tree => tree.id === treeId)) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
     return doc;
   }
-  return {
+  // #2990: 공개 트리의 '둘러보기 소개'를 켤 때 살아 있는 공유 주소가 없으면 서버가 기본값(처음 열 보기 'book',
+  // 첫 순간)으로 공유 주소를 만든다 — 둘러보기 카드는 공유 주소가 있어야 열리고, 목록도 공유 행에서 뽑는다.
+  // 링크 만들기와 같은 길(projection → create)을 그대로 쓴다. 순간이 없어 공유할 것이 없으면 만들지 않는다.
+  async function ensureDiscoverShare(subjectId, treeId) {
+    if (await treeVisibility(subjectId, treeId) !== 'public') return null;
+    const active = await shareRepo.list({ productId, subjectId, activeOnly: true });
+    if (active.some(row => row.treeId === treeId && row.status === 'active')) return null;
+    let preview;
+    try { preview = await projection(subjectId, { treeId }); }
+    catch (error) { if (error instanceof ApiError && error.code === 'share_empty') return null; throw error; }
+    const made = await service.create(subjectId, { treeId, previewToken: preview.previewToken });
+    return made?.share?.id || null;
+  }
+  // #2990: 지금 이 트리가 둘러보기 목록에 실제로 나오는지. 서재의 '둘러보기에 보임' 표시는 이 값이 참일 때만 그린다.
+  // 소개를 꺼 두었거나 나만 보기이면 목록 조회 없이 바로 거짓이다.
+  async function exploreListedNow(subjectId, treeId) {
+    if ((await treeDiscover(subjectId, treeId)).discover !== true) return false;
+    if (await treeVisibility(subjectId, treeId) !== 'public') return false;
+    if (typeof exploreListed !== 'function') return false;
+    try { return await exploreListed({ subjectId, treeId }) === true; }
+    catch { return false; }
+  }
+  const service = {
     projection,
     async create(subjectId, input, { clientIp = null } = {}) {
       await rateRequest(rateLimiter, {
@@ -379,6 +401,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       return { share: shareSummary(outcome.share), treeId: preview.tree.id,
         visibility: await treeVisibility(subjectId, preview.tree.id),
         discover: (await treeDiscover(subjectId, preview.tree.id)).discover,
+        listed: await exploreListedNow(subjectId, preview.tree.id),
         preview: { ...preview, previewToken: input.previewToken } };
     },
     async list(subjectId) {
@@ -585,6 +608,12 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       await ownTree(subjectId, treeId);
       const previousVisibility = await treeVisibility(subjectId, treeId);
       if (visibilityRepo) await visibilityRepo.set({ productId, subjectId, treeId, visibility });
+      // #2990: 소개를 먼저 켜 둔 트리를 나중에 공개로 바꾼 경우 — 공유 주소가 없으면 그때도 서버가 링크를 만든다.
+      // 링크 만들기가 한도(429)에 걸려도 공개 전환 자체는 그대로 끝난다 — 그때는 소개를 다시 켜면 링크가 생긴다.
+      if (visibility === 'public' && (await treeDiscover(subjectId, treeId)).discover === true) {
+        try { await ensureDiscoverShare(subjectId, treeId); }
+        catch (error) { if (!(error instanceof ApiError)) throw error; }
+      }
       // #2407 2단계: 비공개에서 공개로 바뀐 것만 공개 전환으로 센다.
       if (visibility === 'public' && previousVisibility !== 'public' && onVisibilityPublic) {
         try { onVisibilityPublic(); } catch { /* 세기 실패는 무시한다 */ }
@@ -611,22 +640,28 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         hiddenMomentCount: hiddenStatus?.hiddenMomentCount || 0 };
     },
     // 둘러보기 소개 켜기·끄기(2026-11-16 대표 결정). 본인 트리만, 무료다.
-    // 응답에 지금 상태를 돌려준다 — 화면은 응답값으로 스위치를 세운다.
+    // 응답에 지금 상태를 돌려준다 — 화면은 응답값으로 스위치를 세운다. listed(#2990)는 지금 둘러보기 목록에
+    // 실제로 나오는지다 — 소개를 켜 두어도 공개 전·순간 부족·운영 숨김이면 거짓이라 서재 표시를 그리지 않는다.
     async getTreeDiscover(subjectId, treeId) {
       await ownTree(subjectId, treeId);
-      return { treeId, discover: (await treeDiscover(subjectId, treeId)).discover };
+      return { treeId, discover: (await treeDiscover(subjectId, treeId)).discover, listed: await exploreListedNow(subjectId, treeId) };
     },
     async setTreeDiscover(subjectId, treeId, discover) {
       await rateRequest(rateLimiter, { productId, scope: 'self-write', subjectId, ...REQUEST_RATE_LIMITS.selfWrite });
       if (typeof discover !== 'boolean') throw new ApiError(400, 'discover_invalid', '소개 설정 값을 확인해 주세요.');
       await ownTree(subjectId, treeId);
-      if (discover) await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
+      if (discover) {
+        await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
+        // #2990: 공유 주소 없이 소개만 켜면 둘러보기 목록(공유 행 기준)에 오르지 못한다 — 공개 트리면 서버가 링크를 만든다.
+        await ensureDiscoverShare(subjectId, treeId);
+      }
       if (discoverRepo) await discoverRepo.set({ productId, subjectId, treeId, discover });
       await refreshDiscover(subjectId, treeId);
       await refreshStages(subjectId);
-      return { treeId, discover };
+      return { treeId, discover, listed: await exploreListedNow(subjectId, treeId) };
     }
   };
+  return service;
 }
 
 export function createShareHandler({ authenticate, service, workspace, productId, visitProxyTrusted = () => false, proxyProofTrusted = () => false }) {

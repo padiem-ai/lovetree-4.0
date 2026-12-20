@@ -244,7 +244,9 @@ const shareService = createShareService({
   rateLimiter,
   videoAutoTagsRepo,
   autoModeration,
-  onVisibilityPublic: () => usageCounter.record('visibility_public')
+  onVisibilityPublic: () => usageCounter.record('visibility_public'),
+  // #2990: 서재의 '둘러보기에 보임' 표시는 둘러보기 목록(communityService.discover)과 같은 판정으로만 그린다.
+  exploreListed: input => communityService.discoverListed(input)
 });
 // #2441: 사용자 글 AI 번역 — 스위치 기본 꺼짐(꺼져 있으면 503 translate_off). 공개 글만, 요청에 글쓴이 정보를 넣지 않는다.
 // 새 표(lovetree_text_*)는 대표 승인 뒤 운영 DB에 반영된다 — 그 전에는 켜지 않는다.

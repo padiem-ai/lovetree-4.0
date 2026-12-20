@@ -45,7 +45,9 @@ async function setup({ roles = {}, stageIndex = null, handleRepo = null, rateLim
   const pendingShowSync = createMemoryShareShowPendingRepo();
   const shareService = createShareService({
     shareRepo, workspaceRepo, visibilityRepo, discoverRepo, stageIndex, pendingShowSync, productId: PRODUCT,
-    makeId: () => String(++n).padStart(24, 'a'), rateLimiter
+    makeId: () => String(++n).padStart(24, 'a'), rateLimiter,
+    // #2990: 서재의 '둘러보기에 보임' 표시가 쓰는 listed 를 둘러보기 목록과 같은 판정으로 계산한다.
+    exploreListed: input => communityService.discoverListed(input)
   });
   const workspace = createWorkspaceService({
     repo: workspaceRepo, productId: PRODUCT,
@@ -207,7 +209,8 @@ test('무대 소속 갱신이 실패해도 저장·공개·회수·운영 숨김
   }
   await h.workspace.write(owner, { state: { version: 1, trees: [] }, expectedRevision: 1, clientKey: 'tree-gone' });
   await h.waitForShowSync();
-  assert.deepEqual(calls, Array(9).fill(owner), '저장은 응답 전 색인 재조정 1회와 보임 반영 뒤 색인 재조정 1회를 쓴다(공유 생성·공개 전환·소개 켜기도 한 번씩 쓴다)');
+  // #2990: 소개를 먼저 켜 둔 트리를 공개로 바꿀 때 서버가 공유 주소를 함께 만들므로 색인 재조정이 그만큼(1회) 늘었다.
+  assert.deepEqual(calls, Array(10).fill(owner), '저장은 응답 전 색인 재조정 1회와 보임 반영 뒤 색인 재조정 1회를 쓴다(공유 생성·공개 전환·소개 켜기·공개 전환 때 만든 공유도 한 번씩 쓴다)');
   assert.equal(logger.mock.callCount(), calls.length);
   assert.ok(logger.mock.calls.every(call => call.arguments.length === 1 && !call.arguments[0].includes('test failure')));
 });
@@ -236,18 +239,18 @@ test('둘러보기 소개는 기본 꺼짐 — 켜면 나오고 끄면 빠진다
   // 기본값 확인: GET 은 꺼짐을 돌려준다.
   const before = await h.request(h.shareHandle, 'GET', `/api/trees/${tree.id}/discover`, null, 'alice');
   assert.equal(before.status, 200);
-  assert.deepEqual(before.body, { treeId: tree.id, discover: false }, '새 트리의 소개는 기본 꺼짐이다');
+  assert.deepEqual(before.body, { treeId: tree.id, discover: false, listed: false }, '새 트리의 소개는 기본 꺼짐이다');
   assert.deepEqual((await h.browse()).items, [], '꺼져 있으면 둘러보기 목록에 없다');
   // 켜기: 응답에 지금 상태를 돌려준다.
   const on = await h.discoverOn(tree);
   assert.equal(on.status, 200);
-  assert.deepEqual(on.body, { treeId: tree.id, discover: true }, '켜기 응답에 지금 상태가 있다');
+  assert.deepEqual(on.body, { treeId: tree.id, discover: true, listed: true }, '켜기 응답에 지금 상태가 있다');
   const items = (await h.browse()).items;
   assert.equal(items.length, 1, '켜면 둘러보기 목록에 나온다');
   assert.equal(items[0].momentCount, 3);
   // 끄기: 다시 빠진다.
   const off = await h.request(h.shareHandle, 'PUT', `/api/trees/${tree.id}/discover`, { discover: false }, 'alice');
-  assert.deepEqual(off.body, { treeId: tree.id, discover: false }, '끄기 응답에 지금 상태가 있다');
+  assert.deepEqual(off.body, { treeId: tree.id, discover: false, listed: false }, '끄기 응답에 지금 상태가 있다');
   assert.deepEqual((await h.browse()).items, [], '끄면 둘러보기 목록에서 빠진다');
   // 공유 상태 응답에도 소개 여부가 들어간다 — 화면이 스위치 값을 여기서 본다.
   await h.discoverOn(tree);
@@ -667,4 +670,101 @@ test('보안 점검 2026-12-18: 트리 공개·소개·공유 소개·취소 쓰
   assert.ok(Number(blockedRevoke.headers['retry-after']) >= 1);
   const bobShare = await h.shareRepo.create({ productId: PRODUCT, subjectId: 'bob', shareId: 'revoke-bob-own-share'.padEnd(24, 'r'), treeId: bob.tree.id, entryMomentId: bob.tree.moments[0].id, view: 'book' });
   assert.equal((await h.request(h.shareHandle, 'DELETE', `/api/shares/${bobShare.shareId}`, null, 'bob')).status, 200, '다른 계정은 섞이지 않는다');
+});
+
+// #2990: 공유 주소 없이 '둘러보기 소개'만 켠 새 공개 트리 — 서버가 공유 주소를 만들어 둘러보기에 실제로 나오게 한다.
+test('#2990 공유 주소 없는 새 공개 트리에서 소개를 켜면 서버가 링크를 만들어 둘러보기·내 공개 트리에 나온다', async () => {
+  const h = await setup();
+  const tree = treeWithMoments(3);
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-2990' });
+  await h.waitForShowSync();
+  // 쉬운 추가·첫 여정과 같은 길: 공개로만 바꾸고 공유 주소는 만들지 않는다.
+  await h.shareService.setTreeVisibility('alice', tree.id, 'public');
+  assert.deepEqual(await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' }), [], '공개로만 바꾼 새 트리에는 공유 주소가 없다');
+  const before = await h.request(h.communityHandle, 'GET', '/api/community/me/public-trees', null, 'alice');
+  assert.deepEqual(before.body.trees, [], '공유 주소가 없으면 내 공개 트리 목록에도 없다');
+  const on = await h.discoverOn(tree);
+  assert.equal(on.status, 200);
+  assert.equal(on.body.discover, true, '소개가 저장된다');
+  const rows = (await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' })).filter(row => row.status === 'active');
+  assert.equal(rows.length, 1, '서버가 공유 주소를 하나 만든다');
+  assert.equal(rows[0].treeId, tree.id);
+  assert.equal(rows[0].view, 'book', '처음 열 보기는 기본값 책');
+  assert.equal(rows[0].entryMomentId, tree.moments[0].id, '처음 보여 줄 순간은 첫 순간');
+  assert.equal(rows[0].origin, 'owner', '주인이 만든 링크와 같은 종류라 공유 판 목록에도 보인다');
+  const after = await h.request(h.communityHandle, 'GET', '/api/community/me/public-trees', null, 'alice');
+  assert.deepEqual(after.body.trees, [{ treeId: tree.id, shareId: rows[0].shareId, url: '/t/' + rows[0].shareId }], '내 공개 트리 목록에 나온다');
+  const items = (await h.browse()).items;
+  assert.equal(items.length, 1, '둘러보기 카드가 나온다');
+  assert.equal(items[0].shareId, rows[0].shareId, '카드는 만들어진 공유 주소로 열린다');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${rows[0].shareId}`)).status, 200, '카드의 링크가 열린다');
+  const state = await h.request(h.shareHandle, 'GET', `/api/trees/${tree.id}/discover`, null, 'alice');
+  assert.equal(state.body.listed, true, '서재 표시가 쓰는 값도 참이다');
+  // 소개를 꺼도 링크는 남고 목록에서만 빠진다.
+  const off = await h.request(h.shareHandle, 'PUT', `/api/trees/${tree.id}/discover`, { discover: false }, 'alice');
+  assert.deepEqual(off.body, { treeId: tree.id, discover: false, listed: false });
+  assert.deepEqual((await h.browse()).items, [], '끄면 둘러보기에서 빠진다');
+  assert.equal((await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' })).filter(row => row.status === 'active').length, 1, '링크는 그대로 남는다');
+});
+
+test('#2990 나만 보기 트리는 소개를 켜도 공유 주소를 만들지 않고 둘러보기에도 나오지 않는다', async () => {
+  const h = await setup();
+  const tree = treeWithMoments(3);
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-2990-private' });
+  await h.waitForShowSync();
+  const on = await h.discoverOn(tree);
+  assert.equal(on.status, 200);
+  assert.deepEqual(on.body, { treeId: tree.id, discover: true, listed: false }, '소개는 저장되지만 지금 나오지는 않는다');
+  assert.deepEqual(await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' }), [], '나만 보기 트리에는 공유 주소를 만들지 않는다');
+  assert.deepEqual((await h.browse()).items, [], '둘러보기에 나오지 않는다');
+  // 소개를 켜 둔 채 공개로 바꾸면 그때 링크를 만들어 실제로 나오게 한다.
+  const made = await h.shareService.setTreeVisibility('alice', tree.id, 'public');
+  assert.equal(made.visibility, 'public');
+  const rows = (await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' })).filter(row => row.status === 'active');
+  assert.equal(rows.length, 1, '공개로 바꿀 때 공유 주소를 만든다');
+  assert.equal((await h.browse()).items.length, 1, '그때부터 둘러보기에 나온다');
+  const state = await h.request(h.shareHandle, 'GET', `/api/trees/${tree.id}/discover`, null, 'alice');
+  assert.equal(state.body.listed, true, '서재 표시도 참이 된다');
+});
+
+test('#2990 이미 공유 주소가 있는 트리는 소개를 켜도 링크를 새로 만들지 않는다', async () => {
+  const h = await setup();
+  const tree = treeWithMoments(3);
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-2990-existing' });
+  await h.waitForShowSync();
+  const shareId = await ownerShareId(h, tree);
+  await h.browse(); // 둘러보기 목록이 보는 공유 행을 메모리 모형에도 반영한다(운영은 같은 DB다).
+  const on = await h.discoverOn(tree);
+  assert.deepEqual(on.body, { treeId: tree.id, discover: true, listed: true });
+  const rows = (await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' })).filter(row => row.status === 'active');
+  assert.deepEqual(rows.map(row => row.shareId), [shareId], '기존 링크 하나 그대로다');
+  const items = (await h.browse()).items;
+  assert.equal(items.length, 1);
+  assert.equal(items[0].shareId, shareId, '둘러보기 카드도 기존 링크다');
+});
+
+// #2990: 소개를 켜 두어도 둘러보기 목록에 실제로 나오지 않으면 listed 는 거짓 — 서재가 '둘러보기에 보임'을 그리지 않는다.
+test('#2990 순간이 모자라거나 시험 계정이면 소개를 켜도 listed 는 거짓이다', async () => {
+  const h = await setup();
+  const thin = treeWithMoments(1);
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [thin] }, expectedRevision: 0, clientKey: 'seed-2990-thin' });
+  await h.waitForShowSync();
+  await h.shareService.setTreeVisibility('alice', thin.id, 'public');
+  const on = await h.discoverOn(thin);
+  assert.deepEqual(on.body, { treeId: thin.id, discover: true, listed: false }, '순간 1개는 둘러보기 최소 수에 못 미친다');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/trees/${thin.id}/discover`, null, 'alice')).body.listed, false, '서재 표시도 거짓이다');
+  const grown = addMoment(thin, { subject: '윤슬', title: '두 번째 순간', note: '기록', emotion: '위로', date: '2026-11-02', url: '' }, thin.moments[0].id, CLOCK);
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [grown] }, expectedRevision: 1, clientKey: 'seed-2990-thin-2' });
+  await h.waitForShowSync();
+  assert.equal((await h.browse()).items.length, 1, '순간이 2개가 되면 둘러보기에 나온다');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/trees/${thin.id}/discover`, null, 'alice')).body.listed, true, '그때 서재 표시가 켜진다');
+
+  const t = await setup({ roles: { alice: ROLE_TESTER } });
+  const testerTree = treeWithMoments(3);
+  await t.workspace.write(principal('alice'), { state: { version: 1, trees: [testerTree] }, expectedRevision: 0, clientKey: 'seed-2990-tester' });
+  await t.waitForShowSync();
+  await t.shareService.setTreeVisibility('alice', testerTree.id, 'public');
+  const testerOn = await t.discoverOn(testerTree);
+  assert.deepEqual(testerOn.body, { treeId: testerTree.id, discover: true, listed: false }, '시험 계정 트리는 켜도 목록에 나오지 않는다');
+  assert.deepEqual((await t.browse()).items, [], '둘러보기 목록에도 없다');
 });
