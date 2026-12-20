@@ -78,7 +78,10 @@ test('#1924 57번 팔로우 목록·확인·풀기 SQL은 실제 스키마에서
   await pool.query(`INSERT INTO lovetree_account_handles(product_id,subject_id,handle,source) VALUES ($1,'bot-friend','friend_bot','chosen')`,[productId]);
   await pool.query(`INSERT INTO lovetree_product_roles(product_id,subject_id,role) VALUES ($1,'bot-friend','ai_customer')`,[productId]);
   assert.deepEqual(await repo.follow({productId,followerSubjectId:'viewer',followeeSubjectId:'bot-friend',bot:true}),{createdAt:(await pool.query(`SELECT created_at FROM lovetree_community_follows WHERE product_id=$1 AND follower_subject_id='viewer' AND followee_subject_id='bot-friend'`,[productId])).rows[0].created_at.toISOString()});
-  assert.deepEqual((await repo.followers({productId,followeeSubjectId:'bot-friend'})).map(row=>row.handle),['friend_bot']);
+  // 팔로워 목록은 '따르는 사람'의 공개 아이디다(봇의 팔로워는 봇을 따르는 사람). 공개 아이디가 없으면 목록에서 빠진다 — 메모리 저장소와 같은 규칙.
+  assert.deepEqual((await repo.followers({productId,followeeSubjectId:'bot-friend'})).map(row=>row.handle),[],'공개 아이디가 없는 팔로워는 빠진다');
+  await pool.query(`INSERT INTO lovetree_account_handles(product_id,subject_id,handle,source) VALUES ($1,'viewer','viewer_fan','chosen')`,[productId]);
+  assert.deepEqual((await repo.followers({productId,followeeSubjectId:'bot-friend'})).map(row=>row.handle),['viewer_fan'],'봇을 따르는 사람의 공개 아이디가 보인다');
  }finally{
   await pool.end();
  }
