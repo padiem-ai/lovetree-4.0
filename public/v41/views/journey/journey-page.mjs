@@ -373,7 +373,10 @@ export function createJourneyPage(env = {}) {
   }
   function titleForField(field, url) {
     if (titleFieldValue(field) !== url) return '';
-    return String(field === 'nextUrl' ? state.draft.nextMediaTitle : state.draft.mediaTitle).trim();
+    const value = field === 'nextUrl' ? state.draft.nextMediaTitle : state.draft.mediaTitle;
+    const title = typeof value === 'string' ? value.trim() : '';
+    // #2995: 초안에 제목 칸이 없던 시절 undefined를 String()으로 읽어 'undefined' 제목을 저장하던 자리다.
+    return /^(undefined|null)$/i.test(title) ? '' : title;
   }
   // #2995: 저장 뒤 제목이 도착하면 그 순간을 자동 제목에서 실제 제목으로 채워 달라고 셸에 알린다.
   function fillSavedTitle(field, url, title) {
