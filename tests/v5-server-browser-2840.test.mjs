@@ -1223,7 +1223,7 @@ test('#2995 화면: 옮기기 판의 트리 목록이 늦게 와도 결국 표�
 });
 
 // #3000 A-1: 2판 머리줄(로고 친구 7명 랜덤 · 메뉴 홈·순간·트리·놀이·러비·담기·나의 공간)로 바꾸면서도
-// 우리 4.1 단추(#2959)와 로그인/계정(4.x 공통 로그인)은 그대로 둔다. 아직 없는 화면(트리·러비 목록)으로 가는 메뉴는 '준비 중'.
+// 우리 4.1 단추(#2959)와 로그인/계정(4.x 공통 로그인)은 그대로 둔다. 메뉴는 저마다 제 화면으로 간다.
 test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단추·로그인을 지키고, 그림 404 0 · 겹침 0 · 누름 44px(1366·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await chromium.launch({ headless: true });
@@ -1325,11 +1325,11 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     assert.equal(await dev.p.evaluate(() => document.getElementById('me').open), true, width + ': 계정 단추가 내 러비 창을 연다');
     await dev.p.evaluate(() => document.getElementById('me').close());
 
-    // 아직 없는 화면(트리·러비 목록)은 '준비 중', 지금 있는 화면은 그 화면으로
+    // 메뉴는 저마다 제 화면으로 간다(트리 목록·러비 목록은 묶음 B·D 에서 이어졌다)
     await dev.p.locator('#menu [data-do=trees]').click();
-    assert.equal(await dev.p.evaluate(() => document.getElementById('toast').textContent), '준비 중이에요', width + ': 트리 목록은 준비 중');
+    await dev.p.waitForFunction(() => location.pathname === '/v5/trees' && !document.getElementById('treesPage').hidden, null, { timeout: 20000 });
     await dev.p.locator('#menu [data-do=lovees]').click();
-    assert.equal(await dev.p.evaluate(() => document.getElementById('toast').textContent), '준비 중이에요', width + ': 러비 목록은 준비 중');
+    await dev.p.waitForFunction(() => location.pathname === '/v5/lovees' && !document.getElementById('loveesPage').hidden, null, { timeout: 20000 });
     await dev.p.locator('#menu [data-do=browse]').click();
     await dev.p.waitForFunction(() => location.pathname === '/v5/moments' && !document.getElementById('reel').hidden, null, { timeout: 20000 });
     await dev.p.locator('#menu [data-do=top]').click();
@@ -1377,4 +1377,170 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     await ctx.close();
   }
   assert.deepEqual([...new Set(broken)], [], '그림 404 없음');
+});
+
+// #3000 묶음 B·D: 트리 목록(/v5/trees) · 러비 목록(/v5/lovees) · 사람 화면(/v5/p/<이름>).
+// 머리줄 메뉴가 진짜 화면으로 가고, 겹침 0 · 가로 넘침 0 · 누름 44px · 4.1 단추 그대로 · 모으기/빠졌다가 서버에 남는다.
+test('#3000 트리·러비·사람 화면: 메뉴가 진짜 화면으로 가고 겹침 0 · 넘침 0 · 누름 44px · 4.1 단추 · 모으기와 빠졌다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const SHARE_A = 'share' + 'A'.repeat(20), SHARE_B = 'share' + 'B'.repeat(20);
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' },
+    moments: [
+      { id: 'm1', videoId: VIDEO, shareId: SHARE_A, treeTitle: '내 공개 트리', title: '에스파 카리나 무대', note: '내 한마디', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_a' } },
+      { id: 'm2', videoId: VIDEO, shareId: SHARE_B, treeTitle: '남의 공개 트리', title: '리센느 원이 직캠', note: '좋아', startSeconds: 6, endSeconds: 14, owner: { handle: 'tester_b' } }
+    ]
+  });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+
+  // 공개 트리 둘(러비 목록 = 공개 트리가 있는 회원): tester_a 와 tester_b.
+  const stamp = '2026-12-20T00:00:00.000Z';
+  const seed = async (subjectId, id, title) => {
+    const saved = await server.repo.commit({ productId: 'lovetree', subjectId, doc: { version: 1, prefs: {}, trees: [{ id, subject: '나', title, createdAt: stamp, updatedAt: stamp, coverMomentId: id + '-m1', moments: [{ id: id + '-m1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '에스파 카리나 무대', note: '한마디', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null }, { id: id + '-m2', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '리센느 원이 직캠', note: '두번째', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: id + '-m1' }] }] }, expectedRevision: 0, clientKey: 'seed-' + id, requestHash: 'h-' + id });
+    assert.equal(saved.status, 'saved');
+  };
+  await seed('subject-a', 'treeA', '내 공개 트리');
+  await seed('subject-b', 'treeB', '남의 공개 트리');
+  await server.publish({ subjectId: 'subject-a', treeId: 'treeA', shareId: SHARE_A });
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeB', shareId: SHARE_B });
+  // tester_b 가 카리나를 모으고 tester_a 를 팔로우한다(수집가 목록·팔로워 총계 시험).
+  await server.peopleService.setCollect({ subjectId: 'subject-b', body: { person: 'karina', on: true } });
+  server.followRepo.seed({ productId: 'lovetree', followerSubjectId: 'subject-b', followeeSubjectId: 'subject-a' });
+
+  // 누름 영역: 단추 네모 + ::after 로 넓힌 칸(우리 v5 는 작은 알약 단추의 누름 칸을 ::after 로 넓힌다).
+  const measure = (p, scope) => p.evaluate((where) => {
+    const hit = (el) => {
+      const r = el.getBoundingClientRect();
+      let l = r.left, tp = r.top, rr = r.right, b = r.bottom;
+      for (const pseudo of ['::before', '::after']) {
+        const a = getComputedStyle(el, pseudo);
+        if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+        const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
+        const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
+        if (!isNaN(L)) l = Math.min(l, r.left + L);
+        if (!isNaN(R)) rr = Math.max(rr, r.right - R);
+        if (!isNaN(T)) tp = Math.min(tp, r.top + T);
+        if (!isNaN(B)) b = Math.max(b, r.bottom - B);
+      }
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: rr - l, h: b - tp };
+    };
+    const root = document.querySelector(where);
+    const els = [...root.querySelectorAll('button, a')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden]'));
+    const boxes = els.map((e) => ({ id: e.id || e.dataset.do || e.textContent.trim().slice(0, 10), ...hit(e) }));
+    const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    const overlaps = [];
+    for (let i = 0; i < boxes.length; i += 1) for (let j = i + 1; j < boxes.length; j += 1) {
+      const a = area(boxes[i], boxes[j]);
+      if (a > 1) overlaps.push(boxes[i].id + ' / ' + boxes[j].id);
+    }
+    return {
+      count: boxes.length, overlaps,
+      tight: boxes.filter((b) => b.w < 43.5 || b.h < 43.5).map((b) => b.id + ' ' + b.w.toFixed(0) + 'x' + b.h.toFixed(0)),
+      overflow: document.documentElement.scrollWidth - innerWidth,
+      to41: !!root.querySelector('a[data-to41]'),
+      links: [...root.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')),
+      hidden: !!root.hidden
+    };
+  }, scope);
+
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p, go, errors } = dev;
+    // 1) 트리 목록: 머리줄 '트리' 메뉴 → /v5/trees
+    await go('/v5/');
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && !document.getElementById('flow').hidden, null, { timeout: 20000 });
+    await p.locator('#menu [data-do=trees]').click();
+    await p.waitForFunction(() => location.pathname === '/v5/trees' && !document.getElementById('treesPage').hidden, null, { timeout: 20000 });
+    await p.waitForFunction(() => document.querySelectorAll('#trBody .cover').length >= 2, null, { timeout: 20000 });
+    const trees = await p.evaluate(() => ({
+      cards: [...document.querySelectorAll('#trBody .cover strong')].map((s) => s.textContent),
+      sorts: [...document.querySelectorAll('#trSort .swap button')].map((b) => b.textContent),
+      follows: [...document.querySelectorAll('#trBody .cardFollow')].map((b) => b.dataset.who),
+      mineHasFollow: !!document.querySelector('#trBody .cover .coverFoot .cardFollow[data-who="tester_a"]'),
+      now: document.querySelector('#menu [data-do=trees]').classList.contains('now')
+    }));
+    assert.deepEqual(trees.sorts, ['인기', '새로', '다시 피어난'], width + ': 트리 목록 정렬 칩 3개');
+    assert.ok(trees.cards.includes('내 공개 트리') && trees.cards.includes('남의 공개 트리'), width + ': 공개 트리 카드 ' + JSON.stringify(trees.cards));
+    assert.equal(trees.mineHasFollow, false, width + ': 내 카드에는 팔로우 단추가 없다');
+    assert.ok(trees.follows.includes('tester_b'), width + ': 남의 카드에는 팔로우 단추');
+    assert.equal(trees.now, true, width + ': 메뉴 트리에 지금 표시');
+    const mTrees = await measure(p, '#treesPage');
+    assert.equal(mTrees.overflow <= 1, true, width + ': 트리 목록 가로 넘침 0');
+    assert.deepEqual(mTrees.overlaps, [], width + ': 트리 목록 겹침 0');
+    assert.deepEqual(mTrees.tight, [], width + ': 트리 목록 누름 44px');
+    assert.equal(mTrees.to41, true, width + ': 트리 목록 4.1 단추');
+    assert.ok(mTrees.links.every((h) => h.startsWith('/v5/') || h.startsWith('/v41/')), width + ': 트리 목록 링크 ' + JSON.stringify(mTrees.links));
+    // 팔로우: 남의 카드 단추를 누르면 서버(4.x 팔로우)에 남는다
+    if (width === 1366) {
+      await p.locator('#trBody .cardFollow[data-who="tester_b"]').click();
+      await p.waitForFunction(() => document.querySelector('#trBody .cardFollow[data-who="tester_b"]').getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
+      const followed = await p.evaluate(async () => (await fetch('/api/community/me/follows').then((r) => r.json())).items.map((x) => x.handle));
+      assert.ok(followed.includes('tester_b'), '팔로우가 4.x 팔로우 표에 남는다: ' + JSON.stringify(followed));
+    }
+
+    // 2) 러비 목록: 머리줄 '러비' 메뉴 → /v5/lovees
+    await p.locator('#menu [data-do=lovees]').click();
+    await p.waitForFunction(() => location.pathname === '/v5/lovees' && !document.getElementById('loveesPage').hidden, null, { timeout: 20000 });
+    await p.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCard2').length >= 2, null, { timeout: 20000 });
+    const lovees = await p.evaluate(() => ({
+      names: [...document.querySelectorAll('#lvBody .loveeHead b')].map((b) => b.textContent),
+      counts: [...document.querySelectorAll('#lvBody .loveeHead small')].map((s) => s.textContent),
+      sorts: [...document.querySelectorAll('#lvSort .swap button')].map((b) => b.textContent),
+      ranked: document.getElementById('lvBody').classList.contains('lvRank'),
+      rows: [...document.querySelectorAll('#lvBody .lvRow em')].map((e) => e.textContent)
+    }));
+    assert.ok(lovees.names.includes('tester_a') && lovees.names.includes('tester_b'), width + ': 러비 카드 ' + JSON.stringify(lovees.names));
+    assert.deepEqual(lovees.sorts, ['팔로워 많은 순', '새로 온 순', '팔로우 중'], width + ': 러비 정렬 칩 3개');
+    assert.equal(lovees.ranked, true, width + ': 팔로워 순은 순위 줄');
+    assert.deepEqual(lovees.rows.slice(0, 2), ['1', '2'], width + ': 순위 숫자');
+    assert.ok(lovees.counts.some((t) => t.includes('팔로워 1')), width + ': 팔로워 총계 공개 ' + JSON.stringify(lovees.counts));
+    const mLovees = await measure(p, '#loveesPage');
+    assert.equal(mLovees.overflow <= 1, true, width + ': 러비 목록 가로 넘침 0');
+    assert.deepEqual(mLovees.overlaps, [], width + ': 러비 목록 겹침 0');
+    assert.deepEqual(mLovees.tight, [], width + ': 러비 목록 누름 44px');
+    assert.equal(mLovees.to41, true, width + ': 러비 목록 4.1 단추');
+
+    // 3) 사람 화면: 주소로 연다(/v5/p/karina)
+    await go('/v5/p/karina');
+    await p.waitForFunction(() => !document.getElementById('personPage').hidden && document.getElementById('pnName').textContent === '에스파 카리나', null, { timeout: 20000 });
+    await p.waitForFunction(() => document.querySelectorAll('#pnRail .momentCard').length >= 1, null, { timeout: 20000 });
+    await p.waitForFunction(() => document.getElementById('pnCollect').getAttribute('aria-pressed') !== null, null, { timeout: 20000 });
+    const before = await p.evaluate(() => ({ on: document.getElementById('pnCollect').getAttribute('aria-pressed'), collectors: [...document.querySelectorAll('#pnLovees .pnLovee b')].map((b) => b.textContent), moments: document.querySelectorAll('#pnRail .momentCard').length }));
+    assert.equal(before.on, width === 1366 ? 'false' : 'true', width + ': 모으기 상태(1366 처음엔 꺼짐, 390 은 앞에서 켠 그대로)');
+    assert.deepEqual(before.collectors, width === 1366 ? ['tester_b'] : ['tester_a', 'tester_b'], width + ': 수집가 목록(공개 아이디만) ' + JSON.stringify(before.collectors));
+    assert.ok(before.moments >= 1, width + ': 이 사람이 나오는 순간 ' + before.moments);
+    if (width === 1366) {
+      await p.locator('#pnCollect').click();
+      await p.waitForFunction(() => document.getElementById('pnCollect').getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
+      assert.deepEqual(await p.evaluate(() => account.collects()), ['karina'], '모으기가 서버에 남는다');
+      await p.locator('#pnFall').click();
+      await p.waitForFunction(() => document.getElementById('pnFalls').textContent === '오늘 빠진 사람 1', null, { timeout: 10000 });
+      await p.reload({ waitUntil: 'load' });
+      await p.waitForFunction(() => document.getElementById('pnName').textContent === '에스파 카리나' && document.getElementById('pnCollect').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+      const saved = await p.evaluate(async () => ({ people: await account.collects(), falls: await account.crushes() }));
+      assert.deepEqual(saved.people, ['karina'], '새로고침 뒤에도 모으는 중');
+      assert.deepEqual(saved.falls, [{ person: 'karina', n: 1 }], '빠졌다 합계 1');
+    }
+    const mPerson = await measure(p, '#personPage');
+    assert.equal(mPerson.overflow <= 1, true, width + ': 사람 화면 가로 넘침 0');
+    assert.deepEqual(mPerson.overlaps, [], width + ': 사람 화면 겹침 0');
+    assert.deepEqual(mPerson.tight, [], width + ': 사람 화면 누름 44px');
+    assert.equal(mPerson.to41, true, width + ': 사람 화면 4.1 단추');
+    assert.deepEqual(errors, [], width + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+
+  // 차단한 사람은 사람 화면 수집가 목록에서 빠진다(양쪽).
+  {
+    const dev = await device(browser, server.origin, { width: 1366 });
+    await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-b' });
+    await dev.go('/v5/p/karina');
+    await dev.p.waitForFunction(() => document.getElementById('pnName').textContent === '에스파 카리나' && !document.getElementById('personPage').hidden, null, { timeout: 20000 });
+    await dev.p.waitForFunction(() => document.getElementById('pnCollect').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+    const blocked = await dev.p.evaluate(() => ({ collectors: [...document.querySelectorAll('#pnLovees .pnLovee b')].map((b) => b.textContent), hidden: document.getElementById('pnLovees').hidden }));
+    assert.deepEqual(blocked, { collectors: ['tester_a'], hidden: false }, '차단한 사람(tester_b)은 수집가 목록에서 빠지고 나만 남는다');
+    await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-b' });
+    await dev.ctx.close();
+  }
 });

@@ -90,12 +90,13 @@ const LT=(()=>{
    }))
  }
 
- function quiet(){Door.rest();TreePage.rest();Reel.rest()}
+ function quiet(){Door.rest();TreePage.rest();Reel.rest();Places.drop()}
  // 화면: 홈 '/'(들어오지 않았으면 대문), 대문 '/door', 나의 공간 '/space', 트리 '/tree?t=번호'(받은 링크는 ?g=), 심기 전 '/new', 방금 끝낸 놀이 '/result', 랜덤 '/mix', 둘이 하는 방 '/room?k='
  const BASE='/v5',route=()=>location.pathname.replace(/^\/v5(?=\/|$)/,'')||'/',at=p=>p.startsWith('/')?BASE+p:p;   // 러브트리 5는 /v5/ 아래에서 돈다
- const place=()=>({'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'reel'})[route()]||'home';
+ const place=()=>{const r=route();if(r.startsWith('/p/'))return 'person';
+   return {'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'reel','/trees':'trees','/lovees':'lovees'}[r]||'home'};
  const here=()=>route()+location.search;
- const open=()=>['/door','/room','/tree','/new','/result','/moments'].includes(route());      // 가입하지 않고 보는 곳
+ const open=()=>['/door','/room','/tree','/new','/result','/moments','/trees','/lovees'].includes(route())||route().startsWith('/p/');      // 가입하지 않고 보는 곳
  function go(path,opt){history.pushState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  function swap(path,opt){history.replaceState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  // 머리줄 계정 단추의 얼굴을 내 레몬으로 바꾼다(로그인했을 때만 보인다)
@@ -112,15 +113,19 @@ const LT=(()=>{
    document.title='LoveTree';
    $('door').hidden=!door;$('myhome').hidden=door;$('myhome').classList.toggle('guest',!Store.nick);
    $('flow').hidden=now!=='home';$('space').hidden=now!=='space';$('treePage').hidden=now!=='tree';$('reel').hidden=now!=='reel';
+   $('treesPage').hidden=now!=='trees';$('loveesPage').hidden=now!=='lovees';$('personPage').hidden=now!=='person';
    $('menu').querySelector('[data-do=top]').classList.toggle('now',now==='home');
    $('menu').querySelector('[data-do=space]').classList.toggle('now',now==='space');$('menu').querySelector('[data-do=browse]').classList.toggle('now',now==='reel');
+   $('menu').querySelector('[data-do=trees]').classList.toggle('now',now==='trees');$('menu').querySelector('[data-do=lovees]').classList.toggle('now',now==='lovees'||now==='person');
    if(now!=='reel')Reel.drop();
    if(now!=='tree')TreePage.drop();
    News.look();
    meFace();
    if(door){Door.draw();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
    Door.drop();
-   if(now==='home')Home.draw();else if(now==='space')Space.draw(opt.land);else if(now==='reel')Reel.draw(opt.range);else TreePage.open(here(),opt)
+   if(now==='home')Home.draw();else if(now==='space')Space.draw(opt.land);else if(now==='reel')Reel.draw(opt.range);
+   else if(now==='trees')Places.trees();else if(now==='lovees')Places.lovees();else if(now==='person')Places.person(decodeURIComponent(route().slice(3)));
+   else TreePage.open(here(),opt)
  }
  // 담기 창은 기록 한 칸을 차지한다. 닫으면 그 칸을 거두고, 다른 화면으로 가면 그 칸을 바꾼다.
  let after=null;
@@ -213,12 +218,10 @@ const LT=(()=>{
    input.oninput=()=>{if(parseVideo(input.value))add()};
    f.onsubmit=e=>{e.preventDefault();add()}
  });
- // 아직 v5 에 옮기지 않은 화면(트리 목록 · 러비 목록)으로 가는 메뉴는 '준비 중'으로 알린다. 열쇠 comingSoon 은 이 묶음에서 새로 정한 것.
- const soon=()=>toast(typeof T==='function'?T('comingSoon'):'준비 중이에요');
  const acts={light:()=>light(),login,me,add:()=>Composer.open(),top:()=>here()==='/'?Home.top():go('/'),
    door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>here()==='/door'?Door.go('friends'):go('/door',{part:'friends'}),
    browse:()=>{if(route()!=='/moments')go('/moments')},space:()=>{if(route()!=='/space')go('/space')},
-   trees:soon,lovees:soon};
+   trees:()=>{if(route()!=='/trees')go('/trees')},lovees:()=>{if(route()!=='/lovees')go('/lovees')}};
  // 2판 머리줄: 메뉴 단추의 첫 칸(i)에 그림을 넣는다(집 · 눈 · 나무 · 놀이 · 사람 · 더하기 · 잎)
  const MENU_ICON={top:'home',browse:'eyes',trees:'tree',games:'game',lovees:'people',add:'more',space:'leaf'};
  document.querySelectorAll('#menu button').forEach(b=>{const i=b.querySelector('i');if(i&&MENU_ICON[b.dataset.do])i.innerHTML=icon(MENU_ICON[b.dataset.do])});
@@ -229,7 +232,7 @@ const LT=(()=>{
  });
 
  async function begin(){
-   paintLight();document.querySelectorAll('.plays').forEach(plays);
+   Places.mount();paintLight();document.querySelectorAll('.plays').forEach(plays);
    if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
    try{await Store.load()}catch{toast('내 공간을 열 수 없어요')}
    // 2 연결: 4.x 로그인에서 돌아왔다. 떠나기 전 자리로 가고, 담아 둔 초안이 있으면 함께 심는다.

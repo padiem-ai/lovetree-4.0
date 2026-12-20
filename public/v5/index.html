@@ -4,7 +4,7 @@
 <title>LoveTree</title><link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
 <link rel="stylesheet" href="/v5/style.css"><link rel="stylesheet" href="/v5/tree.css"><link rel="stylesheet" href="/v5/reel.css"><link rel="stylesheet" href="/v5/compose/range.css"><link rel="stylesheet" href="/v5/compose/compose.css">
-<link rel="stylesheet" href="/v5/limone76.css">
+<link rel="stylesheet" href="/v5/limone76.css"><link rel="stylesheet" href="/v5/browse.css">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <script src="/v5/brand.js"></script>
 </head>
@@ -71,6 +71,26 @@
       <div id="memoTray" hidden><button id="trayTab" aria-label="떼어 둔 메모" aria-expanded="false"><i></i><b id="trayCount"></b></button><div id="trayList"></div></div>
     </aside>
   </main>
+  <!-- 트리 목록(people.js): 주소 /trees -->
+  <main id="treesPage" hidden>
+    <header id="trTop"><h1 data-t="trees">트리</h1><span id="trSort"></span><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a></header>
+    <div id="trBody" class="cardGrid"></div>
+  </main>
+  <!-- 러비 목록(people.js): 주소 /lovees -->
+  <main id="loveesPage" hidden>
+    <header id="lvTop"><h1 data-t="lovees">러비</h1><span id="lvSort"></span><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a></header>
+    <div id="lvBody"></div>
+  </main>
+  <!-- 사람 화면(people.js): 주소 /p/<이름> -->
+  <main id="personPage" hidden>
+    <header id="pnTop"><button class="round" id="pnBack" aria-label="뒤로">‹</button><h1 id="pnName"></h1><button class="small yes" id="pnCollect" data-t="collectPerson">이 사람 모으기</button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a></header>
+    <div id="pnActs"><button class="line small" id="pnFall" data-t="fellFor">빠졌어</button><span id="pnFalls" role="status"></span></div>
+    <p class="brNone" id="pnEmpty" hidden>아직 이 사람이 나오는 순간이 없어요.</p>
+    <section class="lane" id="pnMoments"><header><h2 data-t="moments">순간</h2></header><div class="rail" id="pnRail"></div></section>
+    <section class="lane" id="pnWith" hidden><header><h2 data-t="seenTogether">같이 나온 사람</h2></header><div class="rail"></div></section>
+    <section class="lane" id="pnTrees" hidden><header><h2 data-t="treesWithThem">이 사람이 담긴 트리</h2></header><div class="rail"></div></section>
+    <section class="lane" id="pnLovees" hidden><header><h2 data-t="loveesCollecting">이 사람을 모으는 러비</h2></header><div class="rail"></div></section>
+  </main>
   <div id="shapeMenu" hidden></div>
   <div id="momentMenu" hidden></div>
 </div>
@@ -124,7 +144,7 @@
 
 <script src="/v5/site.js"></script><script src="/v5/sample-api.js"></script><script src="/v5/server-api.js"></script><script src="/v5/account.js"></script>
 <script src="/v5/compose/art.js"></script><script src="/v5/compose/base.js"></script><script src="/v5/compose/glue.js"></script><script src="/v5/store.js"></script><script src="/v5/compose/deck.js"></script><script src="/v5/compose/compose.js"></script><script src="/v5/compose/range.js"></script>
-<script src="/v5/app.js"></script><script src="/v5/player.js"></script><script src="/v5/home.js"></script><script src="/v5/plant.js"></script><script src="/v5/space.js"></script><script src="/v5/shape.js"></script><script src="/v5/tree.js"></script><script src="/v5/memo.js"></script><script src="/v5/reel.js"></script><script src="/v5/tilt.js"></script><script src="/v5/news.js"></script><script src="/v5/connect.js"></script>
+<script src="/v5/app.js"></script><script src="/v5/player.js"></script><script src="/v5/home.js"></script><script src="/v5/plant.js"></script><script src="/v5/space.js"></script><script src="/v5/shape.js"></script><script src="/v5/tree.js"></script><script src="/v5/memo.js"></script><script src="/v5/reel.js"></script><script src="/v5/people.js"></script><script src="/v5/tilt.js"></script><script src="/v5/news.js"></script><script src="/v5/connect.js"></script>
 <script type="module" src="/v5/limone/main.js"></script>
 </body></html>
 

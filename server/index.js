@@ -17,6 +17,8 @@ import { createFollowRepo } from './db/follows-postgres.js';
 import { createPeopleProfileRepo } from './db/people-profiles-postgres.js';
 import { createV5PlaysRepo } from './db/v5-plays-postgres.js';
 import { createV5PlayService, createV5PlayHandler } from './v5-play-service.js';
+import { createV5PeopleRepo } from './db/v5-people-postgres.js';
+import { createV5PeopleService, createV5PeopleHandler } from './v5-people-service.js';
 import { createV5TreeExtrasRepo } from './db/v5-tree-extras-postgres.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from './v5-tree-extras-service.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
@@ -198,6 +200,11 @@ requestLimitRetentionTimer.unref?.();
 const v5PlaysRepo = createV5PlaysRepo(pool);
 const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID });
 void v5PlayService.prune().catch(() => {});
+// #3000 묶음 D: 5 전용 사람 모으기·빠졌다 표(lovetree_v5_collects·lovetree_v5_falls). 쓰기는 주인만, 읽기는 공개 규칙으로 거른다.
+const v5PeopleRepo = createV5PeopleRepo(pool);
+const v5PeopleService = createV5PeopleService({
+  repo: v5PeopleRepo, followRepo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID
+});
 // #3000 묶음 C: 5 전용 트리 값 표(lovetree_v5_tree_extras). 읽기는 4.x 공개 규칙, 쓰기는 주인만.
 const v5TreeExtrasRepo = createV5TreeExtrasRepo(pool);
 const v5TreeExtrasService = createV5TreeExtrasService({
@@ -408,6 +415,10 @@ const communityHandler = createMyNewsHandler({
 const v5PlayHandler = createV5PlayHandler({
   authenticate: guardedAuthenticate, service: v5PlayService, productId: LOVETREE_PRODUCT_ID, rateLimiter
 });
+const v5PeopleHandler = createV5PeopleHandler({
+  authenticate: guardedAuthenticate, service: v5PeopleService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
 const v5TreeExtrasHandler = createV5TreeExtrasHandler({
   authenticate: guardedAuthenticate, service: v5TreeExtrasService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
@@ -607,6 +618,7 @@ const handlers = {
   // #2407 3단계: 검색 세기는 커뮤니티 핸들러의 onUsage 한곳에서 맡는다(래퍼 중복 계측 없음).
   community: (request) => communityHandler(request),
   v5Play: (request) => v5PlayHandler(request),
+  v5People: (request) => v5PeopleHandler(request),
   v5Extras: (request) => v5TreeExtrasHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
