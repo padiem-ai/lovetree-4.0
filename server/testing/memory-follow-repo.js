@@ -53,6 +53,19 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
         return { createdAt };
       });
     },
+    // #3000 묶음 D: 공개 팔로워 총계 — 사람별로 몇 명이 따르는지(차단한 쌍은 빼고).
+    async countsByFollowee({ productId }) {
+      const out = new Map();
+      for (const [scope, rows] of byFollower) {
+        const [pid, follower] = JSON.parse(scope);
+        if (pid !== productId) continue;
+        for (const followee of rows.keys()) {
+          if (await blocked(productId, follower, followee)) continue;
+          out.set(followee, (out.get(followee) || 0) + 1);
+        }
+      }
+      return out;
+    },
     unfollow({ productId, followerSubjectId, followeeSubjectId }) {
       return write(() => {
         rowsFor(productId, followerSubjectId)?.delete(followeeSubjectId);

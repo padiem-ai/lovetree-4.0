@@ -50,6 +50,13 @@ export function createFollowRepo(pool){
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}
    finally{client.release();}
   },
+  // #3000 묶음 D: 공개 팔로워 총계(대표 결정 12-20 — 4.1 도 팔로워 수를 공개한다). 계정 번호가 아니라 사람별 수만 돌려준다.
+  async countsByFollowee({productId}){
+   const {rows}=await pool.query(`SELECT followee_subject_id, count(*)::int AS n FROM lovetree_community_follows
+     WHERE product_id=$1 AND NOT ${blockedPairSql('product_id', 'follower_subject_id', 'followee_subject_id')}
+     GROUP BY followee_subject_id`,[productId]);
+   const out=new Map();for(const row of rows)out.set(row.followee_subject_id,Number(row.n)||0);return out;
+  },
   async unfollow({productId,followerSubjectId,followeeSubjectId}){
    await pool.query(`DELETE FROM lovetree_community_follows
      WHERE product_id=$1 AND follower_subject_id=$2 AND followee_subject_id=$3`,[productId,followerSubjectId,followeeSubjectId]);

@@ -27,6 +27,8 @@ const EXPECTED = new Map([
   ['/api/community/me/profile', 'community'],
   // #2884 ①단계: 러브트리 5 혼자 놀이 기록은 5 전용 핸들러가 받는다.
   ['/api/v5/plays', 'v5Play'],
+  // #3000 묶음 D: 러브트리 5 사람 모으기·빠졌다·러비 목록.
+  ['/api/v5/lovees', 'v5People'], ['/api/v5/people', 'v5People'], ['/api/v5/collects', 'v5People'], ['/api/v5/falls', 'v5People'],
   ['/api/community/my-news', 'community'], ['/api/community/my-news/unread-count', 'community'], ['/api/community/my-news/tree-counts', 'community'],
   ['/api/public/tag-moments', 'community'], ['/api/public/moments', 'community'], ['/api/public/youtube-thumb/abcdefghijk', 'community'],
   ['/api/feedback', 'feedback'], ['/api/ops-feedback/ingest', 'feedback'], ['/api/board', 'feedback'], ['/api/board/mine', 'feedback'],

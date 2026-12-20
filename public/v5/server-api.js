@@ -527,6 +527,36 @@ const ServerApi=(()=>{
   return {imported:Array.isArray(got?.imported)?got.imported:[],skipped:Array.isArray(got?.skipped)?got.skipped:[],
    ignored:Array.isArray(got?.ignored)?got.ignored:[],invalid:Array.isArray(got?.invalid)?got.invalid:[],done:true};
  }
+ // ---------- 5 사람: 러비 목록 · 사람 화면 · 모으기 · 빠졌다 (#3000 묶음 D, 5 전용 경로) ----------
+ // 공개 읽기는 로그인 없이도 된다. 쓰기(모으기·빠졌다)는 로그인한 본인만 — 4.1 팔로우와 다른 표를 쓴다.
+ async function loveesList(){
+  const got=await http('/api/v5/lovees');
+  return (Array.isArray(got?.lovees)?got.lovees:[]).map(r=>({who:String(r?.handle||''),followers:Number(r?.followers)||0,trees:Number(r?.trees)||0})).filter(r=>r.who);
+ }
+ async function personPage(p){
+  const got=await http('/api/v5/people?person='+encodeURIComponent(String(p?.person??'')));
+  return {person:String(got?.person||''),on:got?.on===true,fallsToday:Number(got?.fallsToday)||0,
+   collectors:(Array.isArray(got?.collectors)?got.collectors:[]).map(c=>({who:typeof c?.handle==='string'?c.handle:''})).filter(c=>c.who)};
+ }
+ async function collectSet(p){
+  await ready();
+  const got=await http('/api/v5/collects',{method:'PUT',body:{person:String(p?.person??''),on:p?.on===true}});
+  return {person:String(got?.person||''),on:got?.on===true,people:Array.isArray(got?.people)?got.people:[]};
+ }
+ async function collectList(){
+  if(!me)return [];
+  const got=await http('/api/v5/collects');
+  return Array.isArray(got?.people)?got.people:[];
+ }
+ async function fellAdd(p){
+  await ready();
+  const got=await http('/api/v5/falls',{method:'POST',body:{person:String(p?.person??'')}});
+  return {person:String(got?.person||''),n:Number(got?.n)||0,created:got?.created===true};
+ }
+ async function fellToday(){
+  const got=await http('/api/v5/falls');
+  return (Array.isArray(got?.rows)?got.rows:[]).map(r=>({person:String(r?.personId||''),n:Number(r?.n)||0})).filter(r=>r.person&&r.n>0);
+ }
  // ---------- 새 소식 · 가져가기 (4.1 과 같은 길) ----------
  // 내 소식: 4.1 '내 소식' 목록(GET /api/community/my-news)을 5 소식 모양으로 옮긴다.
  //  · 4.1 과 같이 목록을 부르는 순간 서버가 '여기까지 읽음'을 남긴다 — 그래서 온 줄은 모두 읽음이다.
@@ -610,6 +640,12 @@ const ServerApi=(()=>{
    if(method==='news')return await news();
    if(method==='newsUnread')return await newsUnread();
    if(method==='take')return await take(p);
+  if(method==='lovees')return await loveesList();
+  if(method==='person')return await personPage(p);
+  if(method==='collect')return await collectSet(p);
+  if(method==='collects')return await collectList();
+  if(method==='crush')return await fellAdd(p);
+  if(method==='crushes')return await fellToday();
    // 4.1 은 목록을 여는 순간 읽음이다(줄별 읽음 쓰기가 없다) — 5 쪽 목록 표시만 바꾼다.
    if(method==='read')return true;
    // 놀이·방은 4.1 서버에 저장 자리가 없다 — 5 기기 안에만 둔다.
