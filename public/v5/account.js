@@ -1,10 +1,18 @@
 // 러브트리 5 (2 연결): 이 주소 뒤에 4.x 서버가 있으면 서버 층(server-api.js)이 답하고 — 로그인·세션은 4.x 그대로,
-// 트리는 4.1 과 같은 워크스페이스에 4.1 형식으로 — 서버가 없는 곳(미리 보기·원본 비교)에서는 샘플 층(sample-api.js)이 답한다.
+// 트리는 4.1 과 같은 워크스페이스에 4.1 형식으로 — 서버가 없는 곳(로컬 정적 미리 보기)에서만 샘플 층(sample-api.js)이 답한다.
+// #3021: 운영(서버 연결 상태)에서는 서버가 답하지 않아도 샘플 자료를 내지 않는다 — 샘플 층은 로컬 정적 확인용이다.
 'use strict';
 const account=(()=>{
  let api=null;
+ // 로컬 정적 확인(파일 열기·localhost·127.0.0.1)일 때만 샘플 층을 허용한다.
+ const previewHost=(()=>{try{const h=String(location.hostname||'');return location.protocol==='file:'||h===''||h==='localhost'||h==='127.0.0.1'||h==='::1'||h==='[::1]'}catch{return false}})();
+ async function layer(){
+   if(await ServerApi.probe())return ServerApi;
+   return previewHost?SampleApi:ServerApi
+ }
+
  async function engine(){
-   api??=await ServerApi.probe()?ServerApi:SampleApi;
+   if(!api)api=await layer();
    return api
  }
  async function call(method,data={}){
@@ -21,10 +29,13 @@ const account=(()=>{
    const a=await engine();
    if(a===ServerApi&&typeof ServerApi.countPlay==='function')return ServerApi.countPlay(game,shareId);
    try{return await a.call('countPlay',{game:String(game||''),shareId:String(shareId||'')})}catch{return {counted:false,duplicate:false,game:String(game||'')}}
+
  }
  return Object.freeze({
-   // 4.x 서버에 붙어 있으면 참. 로그인은 별명 대신 4.x 로그인 화면으로 간다.
-   server:()=>ServerApi.mode()==='server',
+   // 샘플 층을 써도 되는 자리인가(로컬 정적 확인용) — 시험이 확인한다.
+   sampleLayer:()=>previewHost,
+   // 4.x 서버에 붙어 있으면 참(운영 주소에서는 서버가 답하지 않아도 참 — 샘플로 떨어지지 않는다). 로그인은 별명 대신 4.x 로그인 화면으로 간다.
+   server:()=>!previewHost||api===ServerApi||ServerApi.mode()==='server',
    // 로그인하고 돌아왔을 때 떠나기 전 자리(한 번만)
    back:()=>ServerApi.back(),
    // 사람: {name, characterId(레몬 친구)} 또는 null

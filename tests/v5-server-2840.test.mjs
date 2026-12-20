@@ -1152,6 +1152,36 @@ test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을
   assert.ok(!/ReferenceError/.test(out), '시작 중 정의 오류 없음: ' + out.slice(-600));
 });
 
+// #3021: 샘플 층(sample-api.js)은 로컬 정적 확인용이다. 운영 주소에서는 서버가 답하지 않아도 샘플 자료를 쓰지 않는다.
+test('#3021 account 층 고르기: 운영 주소에서는 서버가 답하지 않아도 샘플이 아니라 서버 층만 쓴다', async () => {
+  const loadAccount = async (location) => {
+    const context = vm.createContext({
+      console, JSON, Object, Promise, String, Error,
+      location,
+      ServerApi: { probe: async () => false, mode: () => 'none', call: async (m) => 'server:' + m },
+      SampleApi: { call: async (m) => 'sample:' + m }
+    });
+    vm.runInContext(await readFile(ROOT + 'public/v5/account.js', 'utf8'), context, { filename: 'account.js' });
+    return vm.runInContext('account', context);
+  };
+  // 운영 주소(https://lovetree.padiem.net/v5/): 서버가 답하지 않아도 서버 층만.
+  const prod = await loadAccount({ pathname: '/v5/', search: '', hostname: 'lovetree.padiem.net', protocol: 'https:', assign() {} });
+  assert.equal(prod.sampleLayer(), false, '운영 주소는 샘플 층을 쓰지 않는다');
+  assert.equal(prod.server(), true, '운영 주소는 서버 층이다');
+  assert.deepEqual(await prod.list(), 'server:list', '프로브가 실패해도 샘플로 떨어지지 않는다');
+  // 로컬 정적 확인(127.0.0.1·localhost·file): 서버가 없으면 샘플 층.
+  for (const location of [
+    { pathname: '/v5/', search: '', hostname: '127.0.0.1', protocol: 'http:', assign() {} },
+    { pathname: '/v5/', search: '', hostname: 'localhost', protocol: 'http:', assign() {} },
+    { pathname: '/v5/index.html', search: '', hostname: '', protocol: 'file:', assign() {} }
+  ]) {
+    const local = await loadAccount(location);
+    assert.equal(local.sampleLayer(), true, '로컬 정적 확인 자리: ' + location.hostname);
+    assert.equal(local.server(), false, '로컬 정적 확인은 서버 층이 아니다: ' + location.hostname);
+    assert.deepEqual(await local.list(), 'sample:list', '로컬 정적 확인은 샘플 층을 쓴다');
+  }
+});
+
 test('#3000 묶음 C 쪽지 서버 연결: 메모·줄별 시각(ticks)이 트리 전용 값 표에 남고, 공개 읽기는 memoOpen 일 때만 메모를 준다', async (t) => {
   const server = await startV5Server({ root: ROOT + 'public' });
   t.after(() => server.close());
@@ -1197,6 +1227,7 @@ test('#3000 묶음 C 보기 허용 목록: 길(path)이 서버에 저장되어 �
   // 허용 밖 값은 400 이고 기존 값은 그대로다.
   await assert.rejects(() => a.api.saveTreeExtras(one.key, { skin: 'neon' }), (error) => String(error.message) === '400');
   assert.equal((await a.api.readTreeExtras({ treeId: one.key })).skin, 'path', '거절된 뒤에도 path 그대로');
+
 });
 
 test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 공유 주소로 되며, bare 면 메모성 값이 빠지고 취소·비공개·남의 변경은 막힌다', async (t) => {

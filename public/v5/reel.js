@@ -28,7 +28,8 @@ const Reel=(()=>{
  const isMine=x=>x.t.mine,followed=x=>follows.some(f=>f.who===x.t.owner);
  const tests={all:()=>true,follow:followed,tree:x=>x.t.key===range.key,who:x=>x.t.owner===range.key,artist:x=>range.key.includes(x.t.artist)&&!!x.t.artist};
  function pour(stay=null){
-   list=all.filter(x=>!x.out&&!(real&&x.t.shelf&&range.kind==='all')&&tests[range.kind](x));
+   // #3021: 예시는 [전체]에서 실제 공개 순간이 하나도 없을 때만 보인다. 사람·팔로우 보기에는 예시를 섞지 않는다.
+   list=all.filter(x=>!x.out&&!(x.t.shelf&&(real?range.kind==='all':range.kind==='who'||range.kind==='follow'))&&tests[range.kind](x));
    if(range.kind==='tree')list.sort((a,b)=>a.t.moments.indexOf(a.m)-b.t.moments.indexOf(b.m));
    at=Math.max(0,stay?list.indexOf(stay):0)
  }
@@ -42,7 +43,9 @@ const Reel=(()=>{
    if(!x){film.drop();done();return}
    const {m,t}=x,line=LT.line(m);
    card.classList.toggle('tall',!!m.vertical);page.style.setProperty('--wash','url("https://i.ytimg.com/vi/'+m.id+'/mqdefault.jpg")');
-   $('rlFace').src=LT.lemon(t.characterId);$('rlPerson').textContent=t.person;$('rlTree').textContent=t.name;$('rlLine').textContent=line===t.name?'':line;
+   // #3021: 대문의 예시 트리(레몬 친구)는 실제 회원이 아니다 — 사람 이름 자리에 '러브트리 추천' 표시를 단다.
+   const pick=!!t.shelf;card.classList.toggle('example',pick);card.dataset.example=pick?'1':'';
+   $('rlFace').src=LT.lemon(t.characterId);$('rlPerson').textContent=pick?T('lovetreePick'):t.person;$('rlTree').textContent=t.name;$('rlLine').textContent=line===t.name?'':line;
    act('like',m.likes||'',T('heart2'),m.liked);act('talk',m.comments||'',T('comment'),open==='talk');act('add','',T('save'),open==='add');act('tree','',T('trees'));act('share','',T('share'));act('sound','',loud?T('mute'):T('soundOn'));
    $('rlUp').disabled=at===0
  }
@@ -122,8 +125,9 @@ const Reel=(()=>{
  function who(){
    const x=now(),{t}=x,on=followed(x),list2=LT.el('div','rows');
    list2.append(row(T('visitThisTree'),visit),row(T('onlyThisTree'),()=>wear({kind:'tree',key:t.key},x)),row(T('onlyThisPerson'),()=>wear({kind:'who',key:t.owner,label:t.person},x)));
-   if(!isMine(x))list2.append(row(on?T('following'):T('followThisPerson'),()=>follow(t.owner,!on),'',on?'on':'bright'));
-   slide('who',t.person,list2)
+   // #3021: 예시 트리의 레몬 친구는 실제 회원이 아니므로 팔로우 단추를 두지 않는다.
+   if(!isMine(x)&&!t.shelf)list2.append(row(on?T('following'):T('followThisPerson'),()=>follow(t.owner,!on),'',on?'on':'bright'));
+   slide('who',t.shelf?T('lovetreePick'):t.person,list2)
  }
  function info(){
    const {m,t,clip}=now(),dl=LT.el('div','facts'),a=LT.el('a','line',T('original'));a.href='https://www.youtube.com/watch?v='+m.id+'&t='+Math.floor(m.start)+'s';a.target='_blank';a.rel='noopener noreferrer';

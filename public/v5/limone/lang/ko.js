@@ -1191,6 +1191,7 @@ globalThis.LANG={
  "artistMore":"가수 {n}",
  "comingSoon":"준비 중이에요",
  "continueWithMail":"이메일로 계속",
+ "lovetreePick":"러브트리 추천",
  "guidePlayTap":"단추를 눌러 이어서 해요",
  "guidePlayFlow":"끝나면 결과가 트리로 이어져요",
  "guidePlayAgain":"? 단추로 이 안내를 다시 볼 수 있어요",

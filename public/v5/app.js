@@ -86,7 +86,7 @@ const LT=(()=>{
    host.replaceChildren(...SITE.plays.map(([id,k])=>{
      const b=el('button','play '+k),img=el('img');
      img.src=lemon(k);img.alt='';b.append(img,el('strong','',Arcade.name(id)));
-     b.onclick=()=>Arcade.open(id);return b
+     b.onclick=()=>Arcade.open(id);b.ariaLabel=T('lovetreePick')+' · '+Arcade.name(id);return b
    }))
  }
 
