@@ -1051,3 +1051,23 @@ test('#3000 묶음 C 쪽지 서버 연결: 메모·줄별 시각(ticks)이 트�
   const got = await a.api.readTreeExtras({ treeId: one.key });
   assert.deepEqual([got.anniversaryDate, got.stayMomentKey, got.genre], ['2026-12-01', 'bbbbbbbbbbb', 'night']);
 });
+
+test('#3000 묶음 C 보기 허용 목록: 길(path)이 서버에 저장되어 다른 기기에도 남고, 허용 밖 모양은 400 이다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const one = await a.call('save', { tree: { name: '길 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
+  // 보기 바꾸기: 길(path) — 12-20 에 서버 허용 목록(V5_TREE_SKINS)에 들어갔다.
+  await a.call('look', { treeKey: one.key, skin: 'path' });
+  const mine = await a.api.readTreeExtras({ treeId: one.key });
+  assert.equal(mine.skin, 'path', '서버 표에 path 가 저장된다');
+  // 다른 기기(기기 캐시 없음)에도 서버 값으로 보인다.
+  const b = await boot(server.origin); await b.login(); await b.call('current');
+  const [seen] = await b.call('list');
+  assert.equal(seen.skin, 'path', '다른 기기의 목록에도 길(path)이 보인다');
+  const opened = await b.call('tree', { treeKey: one.key });
+  assert.equal(opened.skin, 'path', '다른 기기에서 연 트리도 길(path)이다');
+  // 허용 밖 값은 400 이고 기존 값은 그대로다.
+  await assert.rejects(() => a.api.saveTreeExtras(one.key, { skin: 'neon' }), (error) => String(error.message) === '400');
+  assert.equal((await a.api.readTreeExtras({ treeId: one.key })).skin, 'path', '거절된 뒤에도 path 그대로');
+});

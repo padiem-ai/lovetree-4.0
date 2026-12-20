@@ -70,8 +70,8 @@ const ServerApi=(()=>{
   if(!e||typeof e!=='object')return null;
   const out={};
   if(typeof e.kind==='string'&&e.kind)out.kind=e.kind;
-  // 서버가 받는 모양 이름만 보낸다(지금 서버 목록에 'path' 는 없다 — 이 기기 trial 로만 남는다).
-  const SKIN_OK=['love','bloom','vine','list','mind','index','cells','board','calendar','lp','book','shelf','statue','wall','play','shorts'];
+  // 서버가 받는 모양 이름만 보낸다(서버 V5_TREE_SKINS 와 같은 목록 — 'path'(길)도 12-20 에 들어갔다).
+  const SKIN_OK=['love','bloom','vine','list','mind','index','cells','board','calendar','lp','book','shelf','statue','wall','path','play','shorts'];
   if(typeof e.skin==='string'&&(e.skin===''||SKIN_OK.includes(e.skin)))out.skin=e.skin;
   if(typeof e.genre==='string')out.genre=e.genre;
   if(typeof e.memoOpen==='boolean')out.memoOpen=e.memoOpen;
