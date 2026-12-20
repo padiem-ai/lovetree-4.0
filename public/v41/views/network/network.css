@@ -436,7 +436,10 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
 .lt-screen-toolbar #mapFlyBtn:enabled:is(:hover,:focus-visible){
   background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink);border-color:var(--lt-role-hover-border);
 }
-.lt-screen-toolbar .lt-toolbar-tools #mapFlyBtn{flex:none;width:145px;z-index:1}
+.lt-screen-toolbar .lt-toolbar-tools #mapFlyBtn{flex:none;width:auto;z-index:1}
+/* #3016: 날아가며 보기와 스타일 화살표는 한 덩어리(한 도구)다 — 도구 사이 간격은 다른 화면과 같은 8px 그대로. */
+#mapFlyDrop{display:inline-flex;align-items:center;flex:none}
+#mapFlyDrop>#mapFlyBtn{border-top-right-radius:0;border-bottom-right-radius:0}
 /* #3016: 스타일 고르기 단추도 다른 지도 도구와 같은 역할 색 토큰을 쓴다(밤·정원 대비 4.5 이상). */
 .lt-screen-toolbar #mapFlyStyleBtn{
   gap:5px;white-space:nowrap;
@@ -445,9 +448,7 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
 .lt-screen-toolbar #mapFlyStyleBtn:enabled:is(:hover,:focus-visible){
   background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink);border-color:var(--lt-role-hover-border);
 }
-.lt-screen-toolbar .lt-toolbar-tools #mapFlyStyleBtn{flex:none;width:44px;z-index:1}
-/* #3016: 지도 도구 줄은 단추가 하나 늘어 1440에서도 도우미 입구와 함께 줄에 들어오게 간격을 6px로 둔다. */
-html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-tools{gap:6px}
+.lt-screen-toolbar .lt-toolbar-tools #mapFlyStyleBtn{flex:none;width:44px;min-width:44px;padding:0;margin-left:-1px;z-index:1;font-size:13px;border-top-left-radius:0;border-bottom-left-radius:0}
 .map-flight{
   position:absolute;z-index:36;left:var(--fly-left);bottom:var(--fly-bottom);
   width:var(--fly-width);max-height:var(--fly-height);overflow:auto;
