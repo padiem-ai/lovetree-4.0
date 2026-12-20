@@ -2,7 +2,7 @@
 // 내 트리와 초안. 저장은 account.js 로만 나가고, 심기 전의 초안과 받은 링크만 이 브라우저에 둔다.
 const Store=(()=>{
  const NAME='내 트리';
- let me=null,trees=[],serverPlays=[];
+ let me=null,trees=[],serverPlays=[],loadSeq=0;
  // #2896: 서버에 남은 내 놀이 기록. treeId 가 없는 줄(아직 안 심은 판)은 홈의 '아직 안 심은 놀이'에 쓴다.
  async function refreshPlays(){
    if(!me){serverPlays=[];return serverPlays}
@@ -11,8 +11,12 @@ const Store=(()=>{
    return serverPlays
  }
  async function load(){
-   me=await account.current();
-   trees=me?await account.list():[];
+   // #2995: 늦게 끝난 옛 불러오기가 새 목록을 빈 목록으로 덮어쓰지 않는다.
+   const mark=++loadSeq;
+   const who=await account.current();
+   const list=who?await account.list():[];
+   if(mark!==loadSeq)return trees;
+   me=who;trees=list;
    await refreshPlays();
    if(me&&pendingPlay())void retryPlay()
  }

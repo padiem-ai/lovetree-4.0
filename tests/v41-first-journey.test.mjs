@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {localDateOnly} from '../public/v41/local-date.mjs';
+import {createTree, addMoment, cacheMomentMediaMetadata} from '../public/v41/domain.mjs';
 import {
   JOURNEY_STEPS, JOURNEY_LAST_STEP, JOURNEY_STORAGE_KEY,
   emptyJourneyDraft, normalizeJourneyDraft, journeyDraftHasContent,
@@ -195,3 +196,21 @@ test('첫 여정 화면은 --lt-* 토큰만 쓰고 새 hex·단어 중간 줄바
 
 // 셸 연결(새 트리 → 첫 여정, 저장·기억책 열기·뒤로가기)은 2026-11-09에
 // 소스 글자에서 함수 직접 호출로 옮겼다 → tests/v41-journey-flow.test.mjs
+
+// #2995: 첫 여정 저장 계획의 제목이 비면 자동 제목 '유튜브 영상'으로 떨어지고,
+// 저장 뒤 도착한 제목은 backfillTitles가 쓰는 cacheMomentMediaMetadata로 실제 제목이 된다.
+test('#2995 저장 계획: 제목이 비면 자동 제목으로 저장되고, 늦게 온 제목은 저장된 순간을 실제 제목으로 바꾼다', () => {
+  const plan = journeySavePlan(draft({reason: '', note: '', nextReason: '이어서 봤어요', mediaTitle: '', nextMediaTitle: ''}));
+  const tree = createTree(plan.first);
+  const firstId = tree.moments[0].id;
+  const withSecond = addMoment(tree, plan.second, firstId);
+  const second = withSecond.moments.find((m) => m.id !== firstId);
+  assert.equal(second.title, '유튜브 영상', '제목을 못 받으면 기존 자동 제목 규칙으로 저장된다');
+  const filled = cacheMomentMediaMetadata(withSecond, second.id, plan.second.url, {title: '늦게 온 실제 제목'});
+  const fixed = filled.moments.find((m) => m.id === second.id);
+  assert.equal(fixed.title, '늦게 온 실제 제목', '늦게 온 제목이 저장된 순간의 제목을 바꾼다');
+  assert.equal(fixed.mediaMetadata?.title, '늦게 온 실제 제목');
+
+  const titled = journeySavePlan(draft({mediaTitle: '', nextMediaTitle: '먼저 받은 제목'}));
+  assert.deepEqual(titled.second.mediaMetadata, {title: '먼저 받은 제목'}, '제목을 먼저 받았으면 저장 계획에 들어간다');
+});

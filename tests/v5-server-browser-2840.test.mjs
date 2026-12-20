@@ -1166,3 +1166,58 @@ test('#2972 화면: 흐르는 댓글을 끄면 띠가 숨고, 보기 바꾸기�
   assert.ok(nextMs > 0 && nextMs <= 1500, '다음 순간으로 넘긴 뒤 새 흐르는 댓글이 첫 진입처럼 빨리 나온다: ' + nextMs + 'ms');
   assert.deepEqual(a.errors, []);
 });
+
+// #2995: 옮기기 판은 목록이 늦게 와도 '불러오는 중'을 보이고, 실패하면 '다시 시도' 뒤 결국 목록을 보여 옮길 수 있다.
+test('#2995 화면: 옮기기 판의 트리 목록이 늦게 와도 결국 표시되고 옮기기가 되며, 실패하면 다시 시도가 나온다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  let mode = 'ok';
+  const server = await startV5Server({
+    root: SITE,
+    delay: (path) => path === '/api/workspace' && mode === 'slow' ? 1200 : 0,
+    fail: (path) => path === '/api/workspace' && mode === 'fail' ? 503 : 0
+  });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 1280 });
+  const keys = await a.p.evaluate(async () => {
+    const one = (p, n) => ({ momentKey: p + '-moment-000' + n, id: 'dQw4w9WgXcQ', start: n * 10, hit: n * 10 + 1, end: n * 10 + 5, whole: false, out: false, note: p + ' 순간 ' + n, memo: '', shape: '하트', vertical: false, videoTitle: '영상' });
+    const t1 = await account.save({ name: '옮김 출발', skin: 'mind', moments: [one('mv', 1), one('mv', 2)] });
+    const t2 = await account.save({ name: '옮김 도착', skin: 'mind', moments: [one('to', 1)] });
+    return { t1: t1.key, t2: t2.key };
+  });
+  await a.go('/v5/tree?t=' + keys.t1);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 2', null, { timeout: 20000 });
+
+  // 늦게 오는 목록: 0.9초 시점에도 제목만 있는 빈 판이 아니라 '불러오는 중'이 보인다.
+  mode = 'slow';
+  await a.p.locator('#seeMenu').click();
+  await a.p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
+  await a.p.waitForFunction(() => document.getElementById('momentMenu').textContent.includes('불러오는 중'), null, { timeout: 20000 });
+  await a.p.waitForTimeout(900);
+  const early = await a.p.evaluate(() => ({ text: document.getElementById('momentMenu').textContent, buttons: [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent) }));
+  assert.ok(early.text.includes('어느 트리로 옮길까요?') && early.text.includes('불러오는 중'), '0.9초에도 불러오는 중 안내가 보인다: ' + early.text);
+  assert.equal(early.buttons.includes('옮김 도착'), false, '목록이 아직 오지 않았으면 트리를 그리지 않는다');
+  await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '옮김 도착'), null, { timeout: 20000 });
+  const ready = await a.p.evaluate(() => ({ text: document.getElementById('momentMenu').textContent, buttons: [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent) }));
+  assert.ok(!ready.text.includes('불러오는 중'), '목록이 오면 안내가 사라진다');
+  assert.deepEqual(ready.buttons, ['옮김 도착', '← 돌아가기'], '나만 보기 트리도 목록에 나온다');
+
+  // 실패하면 다시 시도: 서버가 한 번 거절하면 '다시 시도'를 보여 주고, 다시 누르면 목록이 나와 옮긴다.
+  await a.p.locator('#momentMenu button', { hasText: '← 돌아가기' }).click();
+  await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '다른 트리로 옮기기'), null, { timeout: 20000 });
+  mode = 'fail';
+  await a.p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
+  await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '다시 시도'), null, { timeout: 20000 });
+  const failed = await a.p.evaluate(() => document.getElementById('momentMenu').textContent);
+  assert.ok(failed.includes('목록을 불러오지 못했어요') && failed.includes('다시 시도'), '실패 안내와 다시 시도: ' + failed);
+  assert.ok(server.calls.some((c) => c.path === '/api/workspace' && c.failed), '서버 거절을 거쳤다');
+  mode = 'ok';
+  await a.p.locator('#momentMenu button', { hasText: '다시 시도' }).click();
+  await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '옮김 도착'), null, { timeout: 20000 });
+  await a.p.locator('#momentMenu button', { hasText: '옮김 도착' }).click();
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 1 && document.getElementById('seeAt').textContent === '1 / 1', null, { timeout: 20000 });
+  const doc = (await server.workspace('subject-a')).doc;
+  const src = doc.trees.find((x) => x.id === keys.t1), dst = doc.trees.find((x) => x.id === keys.t2);
+  assert.deepEqual([src.moments.length, dst.moments.length], [1, 2], '목록이 늦게 와도 옮기기가 된다');
+  assert.ok(dst.moments.some((m) => m.id === 'mv-moment-0001') && !src.moments.some((m) => m.id === 'mv-moment-0001'), '옮긴 순간이 도착 트리에만 남는다');
+  assert.deepEqual(a.errors, []);
+});

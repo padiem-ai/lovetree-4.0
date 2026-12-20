@@ -267,25 +267,41 @@ const TreePage=(()=>{
  }
  function momentMenu(){
    const box=$('momentMenu');
-   if(!box.hidden){box.hidden=true;return}
+   if(!box.hidden){box.hidden=true;box.dataset.mode='';chooserRun++;return}
    if(!ownTree())return;
+   chooserRun++;box.dataset.mode='moment';
    box.replaceChildren(LT.el('b','menuHead','이 순간'));
-   box.append(LT.button('menuItem','다른 트리로 옮기기',()=>{box.hidden=true;treeChooser()}));
-   if(tree.moments.length>1)box.append(LT.button('menuItem','지우기',()=>{box.hidden=true;cutMoment()}));
+   box.append(LT.button('menuItem','다른 트리로 옮기기',()=>{box.dataset.mode='';treeChooser()}));
+   if(tree.moments.length>1)box.append(LT.button('menuItem','지우기',()=>{box.hidden=true;box.dataset.mode='';cutMoment()}));
    placeMenu()
  }
- async function treeChooser(){
-   const box=$('momentMenu'),t=tree,key=now().momentKey;
+ // #2995: 옮기기 판은 목록을 불러오는 동안 '불러오는 중', 실패하면 '다시 시도'를 보여 준다.
+ let chooserRun=0;
+ function renderChooser(box,t,key,run,state){
+   if(run!==chooserRun||box.hidden||box.dataset.mode!=='chooser'||!tree||tree.key!==t.key||now().momentKey!==key)return false;
    box.replaceChildren(LT.el('b','menuHead','어느 트리로 옮길까요?'));
+   if(state==='loading')box.append(LT.el('span','menuNote','불러오는 중…'));
+   else if(state==='failed'){
+     box.append(LT.el('span','menuNote','목록을 불러오지 못했어요'));
+     box.append(LT.button('menuItem retry','다시 시도',()=>{void treeChooser()}));
+   }else{
+     if(t.moments.length<2)box.append(LT.el('span','menuNote','마지막 순간이에요 — 옮기면 이 트리는 사라져요'));
+     const others=Store.trees.filter(x=>x.key&&x.key!==t.key);
+     if(!others.length)box.append(LT.el('span','menuNote','옮길 다른 트리가 없어요'));
+     others.slice(0,12).forEach(x=>box.append(LT.button('menuItem',x.name,()=>{box.hidden=true;box.dataset.mode='';moveTo(x)})));
+   }
+   box.append(LT.button('menuItem back','← 돌아가기',()=>{box.hidden=true;box.dataset.mode='';momentMenu()}));
    placeMenu();
-   try{await Store.load()}catch{}
-   if(!tree||tree.key!==t.key||now().momentKey!==key){box.hidden=true;return}
-   if(t.moments.length<2)box.append(LT.el('span','menuNote','마지막 순간이에요 — 옮기면 이 트리는 사라져요'));
-   const others=Store.trees.filter(x=>x.key&&x.key!==t.key);
-   if(!others.length)box.append(LT.el('span','menuNote','옮길 다른 트리가 없어요'));
-   others.slice(0,12).forEach(x=>box.append(LT.button('menuItem',x.name,()=>{box.hidden=true;moveTo(x)})));
-   box.append(LT.button('menuItem back','← 돌아가기',()=>{box.hidden=true;momentMenu()}));
-   placeMenu()
+   return true;
+ }
+ async function treeChooser(){
+   const box=$('momentMenu');if(!box||!tree)return;
+   const t=tree,key=now().momentKey,run=++chooserRun;
+   box.hidden=false;box.dataset.mode='chooser';
+   renderChooser(box,t,key,run,'loading');
+   let failed=false;
+   try{await Store.load();if(!Store.nick)failed=true}catch{failed=true}
+   renderChooser(box,t,key,run,failed?'failed':'ready');
  }
  // 옮기기: 4.1 순간 옮기기와 같은 서버 길(account.move). 옮긴 뒤 번호를 다시 그리고, 되돌리기를 안내한다.
  async function moveTo(target){

@@ -3066,6 +3066,7 @@ export default {
   'journey.restoreRestart': '새로 시작',
   'journey.saveError': '저장하지 못했어요. 다시 시도해 주세요.',
   'journey.saving': '저장하고 있어요…',
+  'journey.titleWaiting': '제목 받는 중…',
   'journey.skip': '나중에 잇기',
   'journey.stepsAria': '첫 여정 단계',
   'journey.subjectHelp': '트리 이름이 됩니다. 예: 그날의 무대, 우리가 좋아한 노래',

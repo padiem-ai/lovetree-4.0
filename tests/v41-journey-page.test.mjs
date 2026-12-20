@@ -23,7 +23,7 @@ function field(name, value = '') {
   return el;
 }
 
-function pageHarness({hash = '', search = '', embedded = false, stored = null, parentElement = 'frame'} = {}) {
+function pageHarness({hash = '', search = '', embedded = false, stored = null, parentElement = 'frame', titleWaitMs = undefined, fetchImpl = null} = {}) {
   const storage = draftStorage(stored ? {'lovetree.v41.first-journey': JSON.stringify(stored)} : {});
   const elements = {};
   const created = [];
@@ -87,7 +87,8 @@ function pageHarness({hash = '', search = '', embedded = false, stored = null, p
     localStorage: storage,
     listeners: {},
     addEventListener(type, fn) { (win.listeners[type] ||= []).push(fn); },
-    LTMedia: undefined
+    LTMedia: undefined,
+    fetch: fetchImpl || undefined
   });
   const calls = {
     posted: [], assigned: [], pushed: [], replaced: [], scrolled: 0,
@@ -104,7 +105,7 @@ function pageHarness({hash = '', search = '', embedded = false, stored = null, p
     replaceState: (state, _title, url) => { calls.replaced.push({state, url}); }
   };
 
-  const page = createJourneyPage({window: win, document: doc, location, history});
+  const page = createJourneyPage({window: win, document: doc, location, history, ...(titleWaitMs === undefined ? {} : {titleWaitMs})});
   return {page, doc, win, location, history, storage, calls, elements, formFields, steps, created,
     click: (el) => el.onclick?.(), submit: () => { (form.listeners.submit || []).forEach((fn) => fn({preventDefault() {}})); },
     send: (data) => (win.listeners.message || []).forEach((fn) => fn({origin: location.origin, source: win.parent, data})),
@@ -276,4 +277,58 @@ test('#2973 미리보기: 01·02 제목이 각각 다르고 02는 다음 순간 
     .filter((c) => typeof c.className === 'string' && c.className.includes('moment-card'))
     .map((card) => card.children.find((c) => c.tag === 'strong')?.textContent);
   assert.deepEqual(titles, ['첫 번째 영상 제목', '두 번째 영상 제목'], '02 다음 순간 제목이 01과 같지 않다');
+});
+
+// #2995: 첫 여정에서 영상 제목이 늦게 와도 저장 전에 잠깐 기다려 실제 제목으로 저장하고,
+// 끝내 늦게 오면 저장된 순간에 채워 달라고 셸에 알린다.
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function deferredTitleFetch() {
+  const calls = [];
+  const fetchImpl = (url) => new Promise((resolve) => calls.push({ url, resolve, done: false }));
+  const title = (entry, value) => { entry.done = true; entry.resolve({ ok: true, status: 200, json: async () => ({ title: value, authorName: '', thumbnailUrl: '' }) }); };
+  const titleAll = (value) => { for (const entry of calls) if (!entry.done) title(entry, value); };
+  return { fetchImpl, calls, title, titleAll };
+}
+
+test('#2995 첫 여정: 제목이 늦게 와도 저장 전에 기다렸다가 실제 제목으로 저장한다', async () => {
+  const titles = deferredTitleFetch();
+  const nextUrl = 'https://www.youtube.com/watch?v=WphuadfDC5w';
+  const stored = {subject: '그날의 무대', url: 'https://www.youtube.com/watch?v=AzksjbxGa-g', savedTreeId: 'tree-1', savedMomentId: 'moment-1', step: 3, nextUrl, nextReason: '이어서 봤어요'};
+  const h = pageHarness({embedded: true, search: '?step=3', hash: '#journey/03', stored, titleWaitMs: 500, fetchImpl: titles.fetchImpl});
+  h.submit();
+  assert.equal(h.page.state.titleWaiting, true, '제목을 기다리는 중');
+  assert.equal(h.elements.primary.textContent, '제목 받는 중…');
+  assert.equal(h.calls.posted.filter((m) => m.type === 'lt41-journey-save').length, 0, '제목을 기다리는 동안에는 저장하지 않는다');
+  await sleep(10);
+  assert.equal(titles.calls.length, 1, '제목을 한 번 요청한다');
+  titles.title(titles.calls[0], '두 번째 실제 제목');
+  await sleep(20);
+  const save = h.calls.posted.find((m) => m.type === 'lt41-journey-save');
+  assert.ok(save, '제목이 오면 저장한다');
+  assert.equal(save.draft.nextMediaTitle, '두 번째 실제 제목');
+  assert.equal(save.draft.mediaTitle, '', '첫 순간 제목은 건드리지 않는다');
+});
+
+test('#2995 첫 여정: 저장 뒤 도착한 영상 제목은 저장된 순간(01·03)에 채워 달라고 알린다', async () => {
+  for (const sample of [
+    {field: 'mediaTitle', step: 2, stored: {subject: '그날의 무대', url: 'https://www.youtube.com/watch?v=AzksjbxGa-g', step: 2}, url: 'https://www.youtube.com/watch?v=AzksjbxGa-g', result: {ok: true, treeId: 'tree-1', firstMomentId: 'moment-1', momentId: 'moment-1', connected: false}, momentId: 'moment-1'},
+    {field: 'nextMediaTitle', step: 3, stored: {subject: '그날의 무대', url: 'https://www.youtube.com/watch?v=AzksjbxGa-g', savedTreeId: 'tree-1', savedMomentId: 'moment-1', step: 3, nextUrl: 'https://www.youtube.com/watch?v=WphuadfDC5w', nextReason: '이어서 봤어요'}, url: 'https://www.youtube.com/watch?v=WphuadfDC5w', result: {ok: true, treeId: 'tree-1', firstMomentId: 'moment-1', momentId: 'moment-2', connected: true}, momentId: 'moment-2'}
+  ]) {
+    const titles = deferredTitleFetch();
+    const h = pageHarness({embedded: true, search: '?step=' + sample.step, hash: '#journey/0' + sample.step, stored: sample.stored, titleWaitMs: 10, fetchImpl: titles.fetchImpl});
+    h.submit();
+    await sleep(30);
+    const save = h.calls.posted.find((m) => m.type === 'lt41-journey-save');
+    assert.ok(save, '기다린 뒤 제목 없이 저장한다');
+    assert.equal(save.draft[sample.field] || '', '', '저장 시점에는 제목이 없다');
+    assert.equal(h.calls.posted.some((m) => m.type === 'lt41-journey-title'), false, '저장 전에는 채움을 알리지 않는다');
+    h.send({type: 'lt41-journey-result', ...sample.result});
+    assert.ok(titles.calls.length >= 1, '저장 뒤에도 제목 요청이 살아 있다');
+    titles.titleAll('늦게 온 실제 제목');
+    await sleep(20);
+    const fill = h.calls.posted.find((m) => m.type === 'lt41-journey-title');
+    assert.ok(fill, '늦게 온 제목을 채워 달라고 알린다: ' + sample.field);
+    assert.deepEqual({treeId: fill.treeId, momentId: fill.momentId, url: fill.url, title: fill.mediaMetadata.title}, {treeId: 'tree-1', momentId: sample.momentId, url: sample.url, title: '늦게 온 실제 제목'});
+    assert.equal(h.page.state.draft[sample.field], '늦게 온 실제 제목', '화면 미리보기 제목도 실제 제목이 된다');
+  }
 });

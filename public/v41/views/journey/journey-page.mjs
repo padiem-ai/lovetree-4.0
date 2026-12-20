@@ -45,10 +45,16 @@ export function createJourneyPage(env = {}) {
     step: 0,
     phase: 'form',
     pending: false,
+    titleWaiting: false,
     completed: false,
     saved: {treeId: '', momentId: ''},
   };
   let ready = false;
+  // #2995: 영상 제목 요청은 저장 전에 잠깐 기다리고, 늦게 오면 저장 뒤 채운다.
+  const titleWaitMs = Number.isFinite(env.titleWaitMs) ? Math.max(0, Math.min(2000, env.titleWaitMs)) : 2000;
+  const pendingTitles = new Map();   // field -> {url, promise}
+  const savedTitles = new Map();     // field -> {treeId, momentId, url, needsFill, sent}
+  let sentDraft = null;
 
   const SAMPLE = {
     subject: '그날의 무대',
@@ -145,8 +151,8 @@ export function createJourneyPage(env = {}) {
 
   function renderActions() {
     const primary = $('primary');
-    primary.textContent = state.pending ? t('journey.saving') : primaryLabel();
-    primary.disabled = state.pending;
+    primary.textContent = state.titleWaiting ? t('journey.titleWaiting') : state.pending ? t('journey.saving') : primaryLabel();
+    primary.disabled = state.pending || state.titleWaiting;
     $('skip').hidden = !(state.step === 3 && state.phase === 'form');
     const canGoBack = state.step > 0 && state.phase === 'form' && !state.saved.treeId;
     $('back').hidden = !canGoBack;
@@ -362,18 +368,67 @@ export function createJourneyPage(env = {}) {
     confirmMarkup($('url-preview'), state.draft.url.trim(), journeyPreviewTitle(state.draft));
     confirmMarkup($('next-preview'), state.draft.nextUrl.trim(), journeyNextPreviewTitle(state.draft));
   }
+  function titleFieldValue(field) {
+    return field === 'nextUrl' ? state.draft.nextUrl : state.draft.url;
+  }
+  function titleForField(field, url) {
+    if (titleFieldValue(field) !== url) return '';
+    return String(field === 'nextUrl' ? state.draft.nextMediaTitle : state.draft.mediaTitle).trim();
+  }
+  // #2995: 저장 뒤 제목이 도착하면 그 순간을 자동 제목에서 실제 제목으로 채워 달라고 셸에 알린다.
+  function fillSavedTitle(field, url, title) {
+    const saved = savedTitles.get(field);
+    if (!saved || !saved.needsFill || saved.sent || saved.url !== url) return;
+    const text = String(title || '').trim();
+    if (!text) return;
+    saved.sent = true;
+    post({type: MSG.journeyTitle, treeId: saved.treeId, momentId: saved.momentId, url: saved.url, mediaMetadata: {title: text}});
+  }
   // oEmbed 영상 제목이 오면 자동 제목으로 쓴다. 못 받으면 빈 값으로 두고 안내 문구를 띄우지 않는다.
-  async function fillVideoTitle(field) {
-    const url = field === 'nextUrl' ? state.draft.nextUrl : state.draft.url;
+  function fillVideoTitle(field) {
+    const url = titleFieldValue(field);
     const id = youtubeIdFrom ? youtubeIdFrom(url) : null;
-    if (!id || typeof window.fetch !== 'function') return;
-    try {
-      const title = await fetchVideoTitle(id, (...args) => window.fetch(...args));
-      if (!title) return;
-      if (field === 'nextUrl') { if (state.draft.nextUrl === url) state.draft.nextMediaTitle = title; }
-      else if (state.draft.url === url) state.draft.mediaTitle = title;
-      persistDraft(); renderMedia(); renderGrow();
-    } catch {}
+    if (!id || typeof window.fetch !== 'function') return null;
+    const existing = pendingTitles.get(field);
+    if (existing && existing.url === url) return existing.promise;
+    const entry = {url, promise: null};
+    entry.promise = (async () => {
+      try {
+        const title = await fetchVideoTitle(id, (...args) => window.fetch(...args));
+        if (!title) return '';
+        if (titleFieldValue(field) === url) {
+          if (field === 'nextUrl') state.draft.nextMediaTitle = title;
+          else state.draft.mediaTitle = title;
+          persistDraft(); renderMedia(); renderGrow();
+        }
+        fillSavedTitle(field, url, title);
+        return title;
+      } catch { return ''; }
+      finally { if (pendingTitles.get(field) === entry) pendingTitles.delete(field); }
+    })();
+    pendingTitles.set(field, entry);
+    return entry.promise;
+  }
+  function needsTitleWait(field) {
+    const url = titleFieldValue(field);
+    if (!youtubeIdFrom || !youtubeIdFrom(url) || typeof window.fetch !== 'function') return false;
+    return titleForField(field, url) === '';
+  }
+  // 저장 전에 제목 요청을 잠깐(최대 titleWaitMs) 기다린다. 늦게 오면 저장 뒤 채움 길로 이어진다.
+  function waitForTitle(field) {
+    const running = fillVideoTitle(field);
+    if (!running || titleWaitMs <= 0) return Promise.resolve('');
+    return new Promise(resolve => {
+      const timer = setTimeout(() => resolve(''), titleWaitMs);
+      running.then(title => { clearTimeout(timer); resolve(title || ''); }, () => { clearTimeout(timer); resolve(''); });
+    });
+  }
+  function armSavedTitle(field) {
+    const saved = savedTitles.get(field);
+    if (!saved || !saved.needsFill || saved.sent) return;
+    const title = titleForField(field, saved.url);
+    if (title) { fillSavedTitle(field, saved.url, title); return; }
+    if (titleFieldValue(field) === saved.url) void fillVideoTitle(field);
   }
 
   for (const field of ['subject', 'url', 'note', 'date', 'reason', 'nextUrl', 'nextReason']) {
@@ -396,23 +451,48 @@ export function createJourneyPage(env = {}) {
 
   function applyResult(result) {
     state.pending = false;
+    state.titleWaiting = false;
     if (!result?.ok) {
+      sentDraft = null;
       setError(result?.message || t('journey.saveError'));
       renderActions();
       return false;
     }
-    state.saved = {treeId: result.treeId || state.saved.treeId, momentId: result.firstMomentId || state.saved.momentId};
+    const draft = sentDraft || snapshotDraft();
+    const treeId = result.treeId || state.saved.treeId;
+    const firstId = result.firstMomentId || state.saved.firstMomentId || state.saved.momentId;
+    const secondId = result.connected ? (result.momentId || state.saved.secondMomentId || '') : (state.saved.secondMomentId || '');
+    state.saved = {treeId, momentId: firstId, firstMomentId: firstId, secondMomentId: secondId};
+    if (firstId && (!savedTitles.has('url') || savedTitles.get('url').momentId !== firstId)) {
+      savedTitles.set('url', {treeId, momentId: firstId, url: draft.url, needsFill: !String(draft.mediaTitle || '').trim() && !!youtubeIdFrom?.(draft.url), sent: false});
+    }
+    if (result.connected && result.momentId && result.momentId !== firstId) {
+      const old = savedTitles.get('nextUrl');
+      if (!old || old.momentId !== result.momentId) {
+        savedTitles.set('nextUrl', {treeId, momentId: result.momentId, url: draft.nextUrl, needsFill: !String(draft.nextMediaTitle || '').trim() && !!youtubeIdFrom?.(draft.nextUrl), sent: false});
+      }
+    }
+    sentDraft = null;
     persistDraft();
+    armSavedTitle('url');
+    armSavedTitle('nextUrl');
     return true;
+  }
+
+  function sendSave() {
+    const draft = snapshotDraft();
+    sentDraft = draft;
+    post({type: MSG.journeySave, draft});
   }
 
   function requestSave() {
     if (state.pending) return;
     state.pending = true;
+    state.titleWaiting = false;
     setError('');
-    renderActions();
-    const draft = snapshotDraft();
     if (!embedded) {
+      renderActions();
+      const draft = snapshotDraft();
       setTimeout(() => {
         const treeId = state.saved.treeId || 'preview-tree';
         const momentId = state.saved.momentId || 'preview-moment';
@@ -432,7 +512,22 @@ export function createJourneyPage(env = {}) {
       }, 0);
       return;
     }
-    post({type: MSG.journeySave, draft});
+    // #2995: 저장 대상 영상의 제목이 아직 없으면 제목 요청을 잠깐 기다린다.
+    const fields = state.step === 2 ? ['url'] : state.step === 3 ? ['nextUrl'] : [];
+    const waiting = fields.filter(needsTitleWait);
+    if (waiting.length) {
+      state.titleWaiting = true;
+      renderActions();
+      void Promise.all(waiting.map(waitForTitle)).then(() => {
+        state.titleWaiting = false;
+        if (!state.pending) return;
+        renderActions();
+        sendSave();
+      });
+      return;
+    }
+    renderActions();
+    sendSave();
   }
 
   window.addEventListener('message', event => {

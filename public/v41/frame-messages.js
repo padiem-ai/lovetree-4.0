@@ -47,6 +47,8 @@
     // 성공하면 트리와 순간 식별값 및 연결 여부, 실패하면 안내 글을 보낸다.
     journeyResult: fromShell('lt41-journey-result', 'ok, treeId?, firstMomentId?, momentId?, connected?, message?'),
     journeySave: fromView('lt41-journey-save', 'draft'),
+    // #2995: 저장 뒤 늦게 받은 영상 제목으로 저장된 순간의 자동 제목·영상 정보를 채운다.
+    journeyTitle: fromView('lt41-journey-title', 'treeId, momentId, url, mediaMetadata'),
     journeyStep: fromView('lt41-journey-step', 'step'),
     manageTree: fromView('lt41-manage-tree', 'treeId'),
     // #1096: 지도 '잇기' — 점을 끌어 옮기기(reparent)·관련 연결 잇기(link)·끊기(unlink)를 셸이 기존 저장 길로 한 번 저장한다. 되돌리기도 같은 길의 반대 일이다.
