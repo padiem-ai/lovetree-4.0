@@ -6,7 +6,7 @@ import {headerBadge, cleanupAvailable} from "../inbox-model.mjs";
 import {createTreeMenu} from "./tree-menu.mjs";
 import {readTry, clearTry, retryLastTry, hasTryNames} from "../try-flags.mjs";
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
-import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback, ADD_TITLE_LABEL, VIDEO_UNAVAILABLE_TEXT} from "../thumb-fallback.mjs";
+import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback} from "../thumb-fallback.mjs";
 import { t } from "../i18n/index.mjs";
 
 const phoneMenuQuery='(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)';

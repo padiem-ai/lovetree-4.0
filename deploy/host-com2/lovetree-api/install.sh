@@ -150,6 +150,10 @@ if [[ -f "$source_root/public/v41/tree-name.js" ]]; then
   install -m 0644 "$source_root/public/v41/tree-name.js" "$app/public/v41/tree-name.js"
 fi
 install -m 0644 "$source_root/public/v41/youtube-id.mjs" "$app/public/v41/youtube-id.mjs"
+# 말로 찾기·낱말 검색의 결과 종류 판정 한 벌(#2985) — server/ai-assist-json.js가 읽는다.
+if [[ -f "$source_root/public/v41/find-kind.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/find-kind.mjs" "$app/public/v41/find-kind.mjs"
+fi
 if [[ -f "$source_root/public/v41/youtube-id.js" ]]; then
   install -m 0644 "$source_root/public/v41/youtube-id.js" "$app/public/v41/youtube-id.js"
 fi

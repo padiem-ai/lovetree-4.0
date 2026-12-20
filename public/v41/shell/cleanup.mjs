@@ -2,7 +2,7 @@
 // 저장은 기존 member.apply 한 길이다 — 새 트리는 'treeFromMoments', 옮기기·복사하기는 'organizeMoments'(#1439),
 // 그 되돌리기는 'undoOrganize'. 같은 순간 판정은 quick-intake 한 벌(#876·#1439), 안내 시간은 공통 타이머(#1273).
 import {cleanupBody, movePickerBody} from '../panel-templates/cleanup.mjs';
-import {applyStaticLang} from '../i18n/index.mjs';
+import {applyStaticLang, t} from '../i18n/index.mjs';
 import { cleanupState, cleanupTargets, cleanupAvailable, moveAvailable, isInboxTree, pickerLabel, movedNotice, organizedNotice, cleanupIntro } from '../inbox-model.mjs';
 import { duplicatesByTree, sameMomentNoun } from '../quick-intake.mjs';
 import { recentVideoFallbackMarkup, isVideoMoment } from '../thumb-fallback.mjs';
@@ -22,8 +22,8 @@ export function createCleanup(deps) {
   const thumbCandidatesOf = deps.thumbCandidatesOf || null;
   const fallbackCardOf = deps.fallbackCardOf || null;
   const emotionToneOf = deps.emotionToneOf || (() => 1);
-  const addTitleLabel = deps.addTitleLabel || '제목 달기';
-  const unavailableLabel = deps.unavailableLabel || '영상을 볼 수 없어요';
+  const addTitleLabel = deps.addTitleLabel || t('media.addTitle');
+  const unavailableLabel = deps.unavailableLabel || t('media.videoUnavailable');
   let fromTreeId = '';
   // #1439: '이미 있음'을 물어볼 창(#876 같은 영상 안내 창을 같이 쓴다). 없으면 묻지 않고 넣는다(막지 않는다).
   const sameMoment = deps.sameMoment || null;

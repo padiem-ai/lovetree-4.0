@@ -54,7 +54,9 @@ export function toolCard(offer, { h, t, close, finish }) {
     box.append(h('p', { text: label(call.arguments.topic) }));
     return box;
   }
-  const title = h('strong', { text: tool.description });
+  const descKey = 'assist.toolDesc.' + tool.name;
+  const descText = t(descKey);
+  const title = h('strong', { text: descText && descText !== descKey ? descText : tool.description });
   const subject = h('p', { text: target.title || '' });
   const note = h('p', { class: 'lt-assist-tool-note', role: 'status' });
   const actions = h('div', { class: 'lt-assist-tool-actions' });
