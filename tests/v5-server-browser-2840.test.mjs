@@ -2429,3 +2429,41 @@ test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 �
     await dev.ctx.close();
   }
 });
+
+// #3022: v5 메뉴 읽기 이름은 고른 말의 사전 열쇠(menu)를 쓰고, 대문의 영문 장식·지어낸 한글 샘플 문장은 빼며 예시에는 러브트리 추천 표시를 단다.
+test('#3022 대문: 메뉴 읽기 이름이 일본어이고 예시는 러브트리 추천 표시이며 영문 장식·지어낸 한글 문장이 없다(390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { p, errors, go } = await page(browser, server.origin, { width: 390, theme: 'light', lang: 'ja' });
+  await go('/v5/door');
+  await p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#piles .pile'), null, { timeout: 20000 });
+  const got = await p.evaluate(() => {
+    const root = document.getElementById('door').shadowRoot;
+    const nav = document.getElementById('menu');
+    const poster = root.querySelector('.poster h2.pick');
+    const piles = [...root.querySelectorAll('#piles .pile')];
+    const text = root.textContent;
+    return {
+      navLabel: nav.getAttribute('aria-label'),
+      navKey: nav.getAttribute('data-tl'),
+      pick: poster?.textContent.trim(),
+      expected: globalThis.T('lovetreePick'),
+      hasEnglish: /EVERY\s*MOMENT\s*MOVES/i.test(text),
+      sampleNotes: ['주유소에서 눈이 마주친 순간', '다시 한 번 보고 싶어서', '결국 다섯 명 이름을 외웠다'].filter(s => text.includes(s)),
+      piles: piles.length,
+      examples: piles.filter(el => el.dataset.example === '1').length,
+      hangulPileTitles: piles.map(el => el.querySelector('b')?.textContent || '').filter(s => /[가-힣]/.test(s))
+    };
+  });
+  assert.equal(got.navKey, 'menu', '메뉴 읽기 이름은 사전 열쇠');
+  assert.equal(got.navLabel, 'メニュー', '일본어 메뉴 읽기 이름');
+  assert.ok(got.expected && got.expected !== 'lovetreePick', '러브트리 추천 열쇠가 사전에 있다');
+  assert.equal(got.pick, got.expected + '.', '대문 표시 문구');
+  assert.equal(got.hasEnglish, false, '영문 장식 문장 없음');
+  assert.deepEqual(got.sampleNotes, [], '지어낸 한글 샘플 문장 없음');
+  assert.ok(got.piles > 0 && got.examples === got.piles, '대문 예시 트리 모두 예시 표시');
+  assert.deepEqual(got.hangulPileTitles, [], '일본어 대문 예시 트리 이름에 한글 없음');
+  assert.deepEqual(errors, [], '화면 오류 없음');
+});
+

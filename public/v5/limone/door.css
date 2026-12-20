@@ -83,6 +83,8 @@ main{display:block}
 .night #trees,#styles,.night #friends{background:#101015}
 .land.light #styles{background:#fffaf1}
 .poster h2{font-weight:900;letter-spacing:-.08em;line-height:.813}
+/* #3022: 영문 장식 문장 대신 예시 표시 */
+.poster h2.pick{font-size:clamp(34px,6vw,88px);line-height:1.08;letter-spacing:-.055em}
 .poster .sticker{filter:drop-shadow(0 12px 8px #75445222)}
 #piles .stack small{background:#fa719a;border:3px solid white;box-shadow:0 4px 12px #a32f572b}
 .pile b{font-weight:760}

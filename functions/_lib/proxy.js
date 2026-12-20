@@ -70,6 +70,11 @@ const ADMIN_CUSTOMER_ITEM = /^\/api\/admin\/customers\/sub_[A-Za-z0-9_-]{1,128}$
 // #2528: 운영센터 '등급 정하기' — 읽기(GET), 정하기(PUT). 관리자만 서버가 허용한다.
 const ADMIN_CUSTOMER_TIER = /^\/api\/admin\/customers\/sub_[A-Za-z0-9_-]{1,128}\/tier$/;
 const ADMIN_CUSTOMER_MEDIA = /^\/api\/admin\/customers\/sub_[A-Za-z0-9_-]{1,128}\/media\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(?:png|jpg|gif|webp|mp4|webm)$/;
+// #3021: 러브트리 5 발견 게시물 하나·반응, 취향 월드컵 하나·참여 기록(번호는 16~40자 영문·숫자·밑줄·빼기).
+const V5_DISCOVERY_ITEM = /^\/api\/v5\/discoveries\/[A-Za-z0-9_-]{16,40}$/;
+const V5_DISCOVERY_REACTIONS = /^\/api\/v5\/discoveries\/[A-Za-z0-9_-]{16,40}\/reactions$/;
+const V5_CUP_ITEM = /^\/api\/v5\/cups\/[A-Za-z0-9_-]{16,40}$/;
+const V5_CUP_PLAYS = /^\/api\/v5\/cups\/[A-Za-z0-9_-]{16,40}\/plays$/;
 const NOTICE_RECEIPT = /^\/api\/notices\/[A-Za-z0-9_-]{1,128}\/(seen|dismiss|click)$/;
 const ADMIN_NOTICE_ITEM = /^\/api\/admin\/notices\/[A-Za-z0-9_-]{1,128}(\/(live|end|preview))?$/;
 function noticeMethods(path) {
@@ -151,6 +156,14 @@ const ALLOWED = new Map([
   ['/api/v5/play-counts', new Set(['GET', 'POST'])],
   ['/api/v5/rooms', new Set(['POST'])],
   ['/api/v5/share-state', new Set(['GET', 'PUT'])],
+  // #3021: 러브트리 5 발견 게시물·반응 — 공개 읽기·내 목록(GET), 올리기(POST), 지도용 나라 집계(GET). 항목·반응 경로는 아래 정규식.
+  ['/api/v5/discoveries', new Set(['GET', 'POST'])],
+  ['/api/v5/discoveries/countries', new Set(['GET'])],
+  // #3021 6번(취향 월드컵 작품): 목록(GET), 만들기(POST). 항목·참여 기록 경로는 아래 정규식.
+  ['/api/v5/cups', new Set(['GET', 'POST'])],
+  // #3021 5·7번: 계정별 동의 — 나라 공개 동의와 닮은 러비 매칭 참여 동의(본인 것만).
+  ['/api/v5/country-consent', new Set(['GET', 'PUT'])],
+  ['/api/v5/match-prefs', new Set(['GET', 'PUT'])],
   ['/api/community/me/moments', new Set(['GET'])],
   // #1865 3단계: 내 트리의 공개 주소(로그인 전용 읽기).
   ['/api/community/me/public-trees', new Set(['GET'])],
@@ -389,6 +402,10 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       || (ADMIN_CUSTOMER_ITEM.test(incoming.pathname) ? new Set(['GET']) : null)
       || (ADMIN_CUSTOMER_MEDIA.test(incoming.pathname) ? new Set(['GET']) : null)
       || (ADMIN_CUSTOMER_TIER.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
+      || (V5_DISCOVERY_REACTIONS.test(incoming.pathname) ? new Set(['POST']) : null)
+      || (V5_DISCOVERY_ITEM.test(incoming.pathname) ? new Set(['GET','PUT','PATCH','DELETE']) : null)
+      || (V5_CUP_PLAYS.test(incoming.pathname) ? new Set(['POST']) : null)
+      || (V5_CUP_ITEM.test(incoming.pathname) ? new Set(['GET','PUT','PATCH','DELETE']) : null)
       || noticeMethods(incoming.pathname)
       || communityMethods(incoming.pathname);
     if (!methods) return jsonError(404, 'not_proxied', '이 경로는 서버로 넘기지 않아요.');

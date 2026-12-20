@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { scanText } from './helpers/contrast-scan.mjs';
+import ko from '../public/v41/i18n/ko.mjs';
+import ja from '../public/v41/i18n/ja.mjs';
 
 const REQUIRE = process.env.LT_1765_REQUIRE === '1';
 let chromium, skip = false;
@@ -191,6 +193,35 @@ test('#1765 둘러보기로 나오면 감상 중 안내 줄이 사라지고 방�
   } finally {
     await browser.close();
   }
+});
+
+// #3022: 방문 첫 토스트·AI 명예회원 안내·방문 중 저장 막힘 안내가 코드에 박힌 한국어가 아니라 언어 사전(ko 열쇠)을 쓴다.
+test('#3022 방문 첫 토스트·AI 명예회원 안내·저장 막힘 안내는 언어 사전 문구를 쓴다(ja·ko)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(skip);
+  for (const key of ['visit.intro', 'visit.introAi', 'visit.introPrivateMedia', 'visit.readOnly']) assert.ok(ko[key], 'ko 열쇠 ' + key);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot(browser, 390, 844, { aiTester: true });
+    try {
+      await h.page.goto(`${h.base}/v41/?lang=ja#visit/${VISIT_ID}/book`, { waitUntil: 'domcontentloaded' });
+      await h.page.waitForFunction(() => {
+        const t = document.getElementById('toast');
+        return !!t && !t.hidden && t.hasAttribute('data-visitor-intro') && window.LT41?.visitReadOnly === true;
+      }, null, { timeout: 25000 });
+      const intro = await h.page.evaluate(() => document.getElementById('toast').textContent.replace(/\s+/g, ' ').trim());
+      assert.equal(intro, [ja['visit.intro'] || ko['visit.intro'], ja['visit.introAi'] || ko['visit.introAi']].join(' '), '일본어 방문 첫 토스트는 사전 문구(일본어가 아직 없으면 ko 대체)');
+      assert.doesNotMatch(intro, /undefined|null|NaN/, '토스트에 빈 값 없음');
+      const blocked = await h.page.evaluate(async () => {
+        const { guardVisitWrite } = await import('/v41/api.mjs');
+        return guardVisitWrite('/api/workspace', { method: 'PUT' });
+      });
+      assert.equal(blocked?.code, 'visit_read_only', '방문 중 저장은 막힌다');
+      assert.equal(blocked?.message, ja['visit.readOnly'] || ko['visit.readOnly'], '저장 막힘 안내는 사전 문구');
+    } finally {
+      await h.ctx.close();
+      await new Promise((ok) => h.server.close(ok));
+    }
+  } finally { await browser.close(); }
 });
 
 // #2130: 방문 문패의 'AI 명예회원' 낱말 — 누르거나 초점을 주면 뜻을 한 줄로 보인다(title 속성만 쓰지 않는다).

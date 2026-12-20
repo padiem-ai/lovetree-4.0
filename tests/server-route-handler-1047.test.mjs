@@ -41,6 +41,9 @@ const EXPECTED = new Map([
   ['/api/v5/tree-extras', 'v5Extras'], ['/api/v5/tree-extras/import', 'v5Extras'],
   // #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태.
   ['/api/v5/play-counts', 'v5Count'], ['/api/v5/rooms', 'v5Room'], ['/api/v5/share-state', 'v5ShareState'],
+  // #3021: 러브트리 5 발견 게시물·나라 집계, 취향 월드컵 작품, 계정별 동의(나라 공개·닮은 러비 매칭).
+  ['/api/v5/discoveries', 'v5Discovery'], ['/api/v5/discoveries/countries', 'v5Discovery'], ['/api/v5/cups', 'v5Cup'],
+  ['/api/v5/country-consent', 'v5Consent'], ['/api/v5/match-prefs', 'v5Consent'],
 
   ['/api/ai-assist/ask', 'assist'], ['/api/ai-assist/import-sort', 'assistJson'], ['/api/ai-assist/find', 'assistJson'], ['/api/ai-assist/tree-review', 'assistJson'], ['/api/ai-assist/more-videos', 'moreVideos'],
   ['/api/admin/customers', 'adminCustomers'], ['/api/admin/customers/views', 'adminCustomers'], ['/api/admin/customers/ai-reactions', 'adminCustomers'],
@@ -56,6 +59,11 @@ test('프록시 허용 경로 전체가 기대한 핸들러로 간다(빠진 경
   assert.equal(handlerForPath('/api/public/moments'), 'community', '공개 순간 조회는 커뮤니티 핸들러로');
  assert.equal(handlerForPath('/api/public/visits/' + 'v'.repeat(24)), 'share', '방문 공개 조회는 공유 핸들러로');
  assert.equal(handlerForPath('/api/public/people/tree_keeper'), 'community', '#1443 개인 페이지 공개 조회는 커뮤니티 핸들러로');
+ // #3021: 발견 게시물 하나·반응과 취향 월드컵 하나·참여 기록도 각 핸들러로 간다.
+ assert.equal(handlerForPath('/api/v5/discoveries/' + 'd'.repeat(24)), 'v5Discovery');
+ assert.equal(handlerForPath('/api/v5/discoveries/' + 'd'.repeat(24) + '/reactions'), 'v5Discovery');
+ assert.equal(handlerForPath('/api/v5/cups/' + 'c'.repeat(24)), 'v5Cup');
+ assert.equal(handlerForPath('/api/v5/cups/' + 'c'.repeat(24) + '/plays'), 'v5Cup');
 });
 
 test('#1548 후속 서버 /auth/*는 모든 메서드·하위 경로에서 같은 410을 돌려준다', () => {

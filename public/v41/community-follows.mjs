@@ -98,7 +98,7 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin,isChec
    record.eligible=true;record.resolved=true;
   }).finally(()=>{record.reading=false;if(records.get(handle)===record)paint(record);});
  }
- function bind(button,handle,{treeCount,label,followingLabel,confirmUnfollow=false,notice,allowNoTrees=false}){
+ function bind(button,handle,{treeCount,label,followingLabel,confirmUnfollow=false,notice,allowNoTrees=false,onChange=null}){
   refreshViewer();
   detach(button);
   if(!handle)return;
@@ -111,7 +111,7 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin,isChec
    if(treeCount<=0)record.eligible=false;
   }else if(treeCount===undefined)record.allowNoTrees=allowNoTrees;
   record.buttons.add(button);
-  bindings.set(button,{record,label,followingLabel});
+  bindings.set(button,{record,label,followingLabel,onChange});
   button.onclick=async()=>{
    if(pending||record.pending||!record.eligible||records.get(handle)!==record)return;
    const loginHost=button.closest('.moments-owner-menu,[data-login-host]');
@@ -131,6 +131,8 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin,isChec
     }
     record.following=answer.following===true;
     emit('follow');
+    // #3022: 사람 페이지처럼 팔로워 수·목록을 함께 보여 주는 화면이 저장 직후 다시 읽을 수 있게 알린다.
+    try{onChange?.({handle,following:record.following});}catch{}
    }finally{record.pending=false;paint(record);}
   };
   paint(record);

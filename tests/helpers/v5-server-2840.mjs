@@ -32,6 +32,12 @@ import {
   createV5PlayCountService, createV5PlayCountHandler, createV5RoomService, createV5RoomHandler
 } from '../../server/v5-play-social-service.js';
 import { createV5ShareStateService, createV5ShareStateHandler } from '../../server/v5-share-state-service.js';
+import { createMemoryV5DiscoveriesRepo } from '../../server/testing/memory-v5-discoveries-repo.js';
+import { createV5DiscoveryService, createV5DiscoveryHandler } from '../../server/v5-discovery-service.js';
+import { createMemoryV5CupsRepo } from '../../server/testing/memory-v5-cups-repo.js';
+import { createV5CupService, createV5CupHandler } from '../../server/v5-cup-service.js';
+import { createMemoryV5ConsentsRepo } from '../../server/testing/memory-v5-consents-repo.js';
+import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-consent-service.js';
 
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
@@ -62,7 +68,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
-  const playService = createV5PlayService({ repo: playRepo, workspaceRepo: repo, productId: PRODUCT });
+  // #3021: 공개 범위(listPublic)용 저장소 의존은 아래(communityRepo·handleRepo·admin)에서 채운다.
+  let playServiceRef = null;
   // #3000 묶음 C: 5 전용 트리 값(메모리 저장소) — 지운 트리의 값도 onCommit 훅에서 정리한다.
   const extrasRepo = createMemoryV5TreeExtrasRepo();
   let extrasService = null;
@@ -90,6 +97,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   let idSeq = 0;
   const makeId = () => String(++idSeq).padStart(24, 'v');
   const communityRepo = createMemoryCommunityRepo({ roleFor: admin.roleFor, isPrivateTree: visibilityRepo.isPrivate });
+  const playService = createV5PlayService({ repo: playRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
+  playServiceRef = playService;
   const followRepo = createMemoryFollowRepo({ communityRepo, handleRepo, now: () => new Date().toISOString() });
   const v5TreeExtrasService = createV5TreeExtrasService({
     repo: extrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: PRODUCT
@@ -113,6 +122,17 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const v5PlayCountHandler = createV5PlayCountHandler({ authenticate, service: playCountService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const v5RoomHandler = createV5RoomHandler({ authenticate, service: roomService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const v5ShareStateHandler = createV5ShareStateHandler({ authenticate, service: shareStateService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  // #3021: 발견 게시물·반응(메모리 저장소) + 계정별 동의(나라 공개·닮은 러비 매칭).
+  const consentsRepo = createMemoryV5ConsentsRepo({ now });
+  const consentService = createV5ConsentService({ repo: consentsRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT });
+  const consentHandler = createV5ConsentHandler({ authenticate, service: consentService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  const discoveriesRepo = createMemoryV5DiscoveriesRepo({ now });
+  const discoveryService = createV5DiscoveryService({ repo: discoveriesRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, consentRepo: consentsRepo, productId: PRODUCT });
+  const discoveryHandler = createV5DiscoveryHandler({ authenticate, service: discoveryService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  // #3021 6번(취향 월드컵 작품): 월드컵·참여 기록(메모리 저장소).
+  const cupRepo = createMemoryV5CupsRepo({ now });
+  const cupService = createV5CupService({ repo: cupRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
+  const cupHandler = createV5CupHandler({ authenticate, service: cupService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo });
   const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter });
   const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
@@ -178,7 +198,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       const file = V5_PAGES.test(path) || path === '/v5/' ? '/v5/index.html' : path.endsWith('/') ? path + 'index.html' : path;
@@ -209,5 +229,6 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   };
   return { origin, calls, rateLimiter, repo, playRepo, playService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
     playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
+    discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }

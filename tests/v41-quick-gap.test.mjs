@@ -381,7 +381,7 @@ test('#2948 새로고침 직후 사람 페이지: 로그인 확인 중 팔로우
   let releaseWorkspace = null;
   const workspaceGate = new Promise((resolve) => { releaseWorkspace = resolve; });
   const calls = [];
-  let followed = false;
+  let followed = false, followerCount = 0, followers = [];
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', locale: 'ko-KR' });
   try {
     await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
@@ -403,7 +403,7 @@ test('#2948 새로고침 직후 사람 페이지: 로그인 확인 중 팔로우
       if (path === '/api/account') return json({ ok: true, subject: 'me-2948' });
       if (path === '/api/account/handle') return json({ ok: true, handle: 'me-2948' });
       if (path === '/api/public/people/gardener-7174') return json({
-        person: { handle: 'gardener-7174', treeCount: 1, lastMomentDate: '2026-12-01', momentCount: 1 },
+        person: { handle: 'gardener-7174', treeCount: 1, followerCount, followers, lastMomentDate: '2026-12-01', momentCount: 1 },
         trees: [{ shareId: 'share29480000000000000001', title: '정원사 트리', subject: '정원', momentCount: 1, view: 'book', lastMomentDate: '2026-12-01', cover: { thumbnailUrl: '', type: '', vertical: false } }],
         moments: [{ shareId: 'share29480000000000000001', momentId: 'm1', title: '첫 순간', treeTitle: '정원사 트리', date: '2026-12-01', thumbnail: '', vertical: false }]
       });
@@ -412,8 +412,8 @@ test('#2948 새로고침 직후 사람 페이지: 로그인 확인 중 팔로우
       if (path === '/api/community/people') return json({ ok: true, items: [], nextCursor: null, counts: { people: 0 } });
       if (path === '/api/community/me/follows') return json({ ok: true, items: followed ? [{ handle: 'gardener-7174' }] : [] });
       if (path === '/api/community/follows/gardener-7174') {
-        if (method === 'PUT') { followed = true; return json({ ok: true, following: true }); }
-        if (method === 'DELETE') { followed = false; return json({ ok: true, following: false }); }
+        if (method === 'PUT') { followed = true; followerCount = 1; followers = ['me-2948']; return json({ ok: true, following: true }); }
+        if (method === 'DELETE') { followed = false; followerCount = 0; followers = []; return json({ ok: true, following: false }); }
         return json({ ok: true, following: followed });
       }
       if (path.startsWith('/api/')) return json({ ok: true, items: [] });
@@ -448,6 +448,20 @@ test('#2948 새로고침 직후 사람 페이지: 로그인 확인 중 팔로우
     await page.waitForFunction(() => document.querySelector('#person-page .person-follow')?.textContent.includes('팔로우 중'), null, { timeout: 10000 });
     assert.equal(calls.includes('PUT /api/community/follows/gardener-7174'), true, '팔로우 요청이 나간다');
     assert.equal(await page.locator('.lt-login-prompt').count(), 0, '로그인하면 이 기능을 사용할 수 있어요 안내가 뜨지 않는다');
+    // #3022: 새로고침 없이 팔로워 수와 목록 칩이 바로 바뀐다.
+    await page.waitForFunction(() => /팔로워 1명/.test(document.querySelector('#person-page .person-summary')?.textContent || '')
+      && document.querySelectorAll('#person-page .person-follower-link').length === 1, null, { timeout: 10000 });
+    assert.match(await dialog.locator('.person-summary').innerText(), /팔로워 1명/, '팔로우 직후 머리 줄 팔로워 수');
+    assert.deepEqual(await dialog.locator('.person-follower-link').allInnerTexts(), ['@me-2948'], '팔로우 직후 팔로워 목록 칩');
+    // 이어서 해제해도 수·목록이 바로 돌아온다.
+    await follow.click();
+    await page.waitForSelector('#lt-confirm[open]', { timeout: 5000 });
+    await page.locator('#lt-confirm-ok').click();
+    await page.waitForFunction(() => document.querySelector('#person-page .person-follow')?.textContent.trim() === '팔로우'
+      && /팔로워 0명/.test(document.querySelector('#person-page .person-summary')?.textContent || '')
+      && document.querySelectorAll('#person-page .person-follower-link').length === 0, null, { timeout: 10000 });
+    assert.match(await dialog.locator('.person-summary').innerText(), /팔로워 0명/, '해제 직후 머리 줄 팔로워 수');
+    assert.equal(await dialog.locator('.person-follower-link').count(), 0, '해제 직후 팔로워 목록 칩 0개');
     assert.deepEqual(errors, [], '화면 오류 없음');
   } finally {
     await ctx.close();
