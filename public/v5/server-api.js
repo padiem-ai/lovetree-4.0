@@ -857,6 +857,114 @@ const ServerApi=(()=>{
   shares=null;
   return true
  }
+ // ---------- 5 발견 게시물·세계 첫눈(#3021 3·5번): 5 전용 표 lovetree_v5_discoveries ----------
+ // 공개 목록(기본) 또는 내 목록(scope:'mine'). 응답 항목은 서버 모양 그대로 돌려준다.
+ async function discoveries(q={}){
+  const mine=q?.scope==='mine';
+  if(mine)await ready();
+  const params=new URLSearchParams();
+  if(mine)params.set('scope','mine');
+  if(q?.limit)params.set('limit',String(q.limit));
+  const query=params.toString();
+  const got=await http('/api/v5/discoveries'+(query?'?'+query:''));
+  return Array.isArray(got?.discoveries)?got.discoveries:[];
+ }
+ async function discovery(id){
+  const got=await http('/api/v5/discoveries/'+encodeURIComponent(String(id??'')));
+  return got?.discovery??null;
+ }
+ // 만들기(번호 없음)·고치기(discoveryId 있음). source:'moment'(treeId·momentId) 또는 'link'(videoId·start·end).
+ // targetCountry 는 올린 사람이 고르는 대상의 나라(두 글자 나라 코드, 빈칸 가능) — 위치로 추측하지 않는다.
+ async function saveDiscovery(p={}){
+  await ready();
+  const src=p&&typeof p==='object'&&!Array.isArray(p)?p:{};
+  const body={};
+  for(const key of ['source','treeId','momentId','videoId','url','start','end','title','subjectName','subjectType','reason','visibility','targetCountry'])if(src[key]!==undefined)body[key]=src[key];
+  const id=src.discoveryId?String(src.discoveryId):'';
+  const got=await http('/api/v5/discoveries'+(id?'/'+encodeURIComponent(id):''),{method:id?'PUT':'POST',body});
+  return got?.discovery??null;
+ }
+ async function removeDiscovery(id){
+  await ready();
+  return await http('/api/v5/discoveries/'+encodeURIComponent(String(id??'')),{method:'DELETE'});
+ }
+ // 반응: kind 'fell'(나도 빠졌어)·'saved'(저장), on 기본 켬. sec 는 '반했어' 시점(초, 선택).
+ // 반응한 사람의 나라는 본인 공개 동의(saveCountryConsent)가 있을 때만 서버가 저장한다.
+ async function reactDiscovery(id,p={}){
+  await ready();
+  const src=p&&typeof p==='object'&&!Array.isArray(p)?p:{};
+  const body={kind:String(src.kind||''),on:src.on!==false};
+  if(src.sec!==undefined&&src.sec!==null)body.sec=src.sec;
+  return await http('/api/v5/discoveries/'+encodeURIComponent(String(id??''))+'/reactions',{method:'POST',body});
+ }
+ // 세계 첫눈 지도용 공개 집계: 공개 게시물만, 나라별 수(빈 나라는 빠진다).
+ async function discoveryCountries(){
+  const got=await http('/api/v5/discoveries/countries');
+  return {countries:Array.isArray(got?.countries)?got.countries:[],total:Number(got?.total)||0};
+ }
+ // ---------- 5 취향 월드컵 작품(#3021 6번): 5 전용 표 lovetree_v5_cups · lovetree_v5_cup_plays ----------
+ async function cups(q={}){
+  const mine=q?.scope==='mine';
+  if(mine)await ready();
+  const params=new URLSearchParams();
+  if(mine)params.set('scope','mine');
+  if(q?.limit)params.set('limit',String(q.limit));
+  const query=params.toString();
+  const got=await http('/api/v5/cups'+(query?'?'+query:''));
+  return Array.isArray(got?.cups)?got.cups:[];
+ }
+ async function cup(id){
+  const got=await http('/api/v5/cups/'+encodeURIComponent(String(id??'')));
+  return got?.cup??null;
+ }
+ // 만들기(번호 없음)·고치기(cupId 있음). 후보는 4~64개, 각 후보는 순간 참조(moment) 또는 링크+구간(link).
+ async function saveCup(p={}){
+  await ready();
+  const src=p&&typeof p==='object'&&!Array.isArray(p)?p:{};
+  const body={};
+  for(const key of ['title','topic','field','candidates','visibility','recommended'])if(src[key]!==undefined)body[key]=src[key];
+  const id=src.cupId?String(src.cupId):'';
+  const got=await http('/api/v5/cups'+(id?'/'+encodeURIComponent(id):''),{method:id?'PUT':'POST',body});
+  return got?.cup??null;
+ }
+ async function removeCup(id){
+  await ready();
+  return await http('/api/v5/cups/'+encodeURIComponent(String(id??'')),{method:'DELETE'});
+ }
+ // 참여 기록: 우승(후보 열쇠)·선택 경로(열쇠 목록). 월드컵 원본 대진은 바뀌지 않는다.
+ async function playCup(id,p={}){
+  await ready();
+  const src=p&&typeof p==='object'&&!Array.isArray(p)?p:{};
+  const body={winner:String(src.winner||'')};
+  if(Array.isArray(src.path))body.path=src.path.map(x=>String(x));
+  return await http('/api/v5/cups/'+encodeURIComponent(String(id??''))+'/plays',{method:'POST',body});
+ }
+ // ---------- 5 계정별 동의(#3021 5·7번): 나라 공개·닮은 러비 매칭 참여(기본 꺼짐) ----------
+ async function countryConsent(){
+  await ready();
+  const got=await http('/api/v5/country-consent');
+  return got?.on===true;
+ }
+ async function saveCountryConsent(on){
+  await ready();
+  const got=await http('/api/v5/country-consent',{method:'PUT',body:{on:on===true}});
+  return got?.on===true;
+ }
+ // 닮은 러비 매칭: 참여 동의와 매칭에 쓸 내 공개 트리 번호 목록. 계산·결과는 아직 없다.
+ async function matchPrefs(){
+  await ready();
+  const got=await http('/api/v5/match-prefs');
+  return {matchOn:got?.matchOn===true,treeIds:Array.isArray(got?.treeIds)?got.treeIds.filter(x=>typeof x==='string'):[]};
+ }
+ async function saveMatchPrefs(p={}){
+  await ready();
+  const src=p&&typeof p==='object'&&!Array.isArray(p)?p:{};
+  const body={};
+  if(src.matchOn!==undefined)body.matchOn=src.matchOn===true;
+  if(src.treeIds!==undefined)body.treeIds=Array.isArray(src.treeIds)?src.treeIds.map(String):src.treeIds;
+  const got=await http('/api/v5/match-prefs',{method:'PUT',body});
+  return {matchOn:got?.matchOn===true,treeIds:Array.isArray(got?.treeIds)?got.treeIds.filter(x=>typeof x==='string'):[]};
+ }
  // 로그인하고 돌아왔을 때, 떠나기 전 자리(이 탭에 적어 둔 것)를 한 번만 돌려준다.
  function back(){try{const v=sessionStorage.getItem(NEXT_KEY);sessionStorage.removeItem(NEXT_KEY);return v&&v.startsWith('/v5/')?v:''}catch{return ''}}
  // 트리 전용 값: 내 트리는 treeId, 남의 공개 트리는 shareId. 쓰기는 주인만(로그인).
@@ -889,5 +997,7 @@ const ServerApi=(()=>{
  async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
  return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
   savePlayFull,playCounts,countPlay,room,shareState,saveShareState,shareTree,revokeShare,
-  discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle});
+discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
+  discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
+  cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs});
 })();

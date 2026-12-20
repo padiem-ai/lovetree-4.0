@@ -47,7 +47,7 @@ globalThis.LANG={
  "friendHere":"{x|은|는} 여기",
  "meFriendN":"나 × 친구 · {n}개의 순간",
  "roundOf":"{n}강",
- "myWorld":"내 초 {a} · 세계 최다 {b}",
+ "myWorld":"내 초 {a} · 지금까지 {b}번 해 봤어요",
  "worldTop":"세계 최다 · {n}명",
  "sameTypes":"우리 이상형 {n}개 겹침",
  "myType":"내 이상형 · {x}",
@@ -556,7 +556,7 @@ globalThis.LANG={
  "on":"켬",
  "off":"끔",
  "commentOnThisTree":"이 트리에 댓글",
- "commentOnThisMoment":"이 순간에 댓글",
+ "commentOnThisMoment":"이 순간에 댓글 남기기",
  "wholeTree2":"이 트리 전체",
  "thisVideo":"이 영상",
  "thisTree":"이 트리",
@@ -1208,10 +1208,13 @@ globalThis.LANG={
  "personNotFound":"사람을 찾을 수 없어요",
  "personNoMoments":"아직 이 사람이 나오는 순간이 없어요.",
  "fellNow":"빠졌어요",
+ "lovetreePick":"러브트리 추천",
  "shareRevoke":"공유 취소",
  "shareRevoked":"이 공유는 취소됐어요",
- "shareRevokedNote":"주인이 공유를 취소했거나 나만 보기로 바꿨어요."
-,
+ "shareRevokedNote":"주인이 공유를 취소했거나 나만 보기로 바꿨어요.",
+ "flowComments":"댓글 흘려보내기",
+ "flowHint":"재생하면 이 순간에 남긴 댓글이 재생 시각에 맞춰 흘러가요",
+ "talkSeeMoment":"이 순간 댓글 보기",
  "discoverPost":"발견으로 올리기",
  "discoverBrowse":"다른 발견 보기",
  "discoverTitle":"제목",
@@ -1241,4 +1244,5 @@ globalThis.LANG={
  "discoverPickReason":"처음 본 순간을 기억하고 싶어요",
  "discoverOwner":"올린 러비",
  "discoverCountsN":"나도 빠졌어 {a} · 저장 {b}"
+
 };

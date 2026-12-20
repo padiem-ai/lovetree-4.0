@@ -1134,7 +1134,7 @@ test('#2972 화면: 흐르는 댓글을 끄면 띠가 숨고, 보기 바꾸기�
     const m = document.getElementById('shapeMenu'), r = m.getBoundingClientRect();
     return { first: m.querySelector('.talk')?.textContent, names: [...m.querySelectorAll('button')].slice(1).map((b) => b.textContent), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5 };
   });
-  assert.equal(menu.first, '이 순간 댓글', '보기 바꾸기 메뉴 첫 줄은 이 순간 댓글');
+  assert.equal(menu.first, '이 순간 댓글 보기', '보기 바꾸기 메뉴 첫 줄은 이 순간 댓글 보기(#3029 이름)');
   // #3000 묶음 C: 2판 보기 15종(나무·꽃 나무·밤 덩굴·재생목록·마인드맵·회전 카드·서른 칸·보드·달력·LP·그림책·서재·기억조각상·영상 벽·길)
   assert.deepEqual(menu.names, ['나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'], '2판 보기 15종이 그대로 있다');
   assert.equal(menu.inside, true, '390: 메뉴가 화면 안에 뜬다');
@@ -1498,7 +1498,8 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     const p = await ctx.newPage();
     watch(p);
     await p.goto(server.origin + '/v5/', { waitUntil: 'load' });
-    await p.waitForFunction(() => document.getElementById('door').shadowRoot?.querySelector('a.to41'), null, { timeout: 20000 });
+    // #3021: 대문 그림자 속 단추는 대문 스크립트가 뜨자마자 생긴다 — 앱이 화면을 고른 뒤(up)에 잰다.
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('door').shadowRoot?.querySelector('a.to41'), null, { timeout: 20000 });
     const door = await p.evaluate(() => { const s = document.getElementById('door').shadowRoot; return { door: !document.getElementById('door').hidden, myhome: document.getElementById('myhome').hidden, nick: Store.nick, to41: s.querySelector('a.to41').textContent, label: s.querySelector('a.to41').getAttribute('aria-label') }; });
     assert.deepEqual(door, { door: true, myhome: true, nick: '', to41: '러브트리 4.1', label: LABEL }, '게스트는 대문을 보고 대문 머리줄의 4.1 단추도 그대로');
     await ctx.close();
@@ -1736,8 +1737,7 @@ test('#3021 서버 연결 화면: 홈 놀이 줄과 순간 예시에 러브트�
   await dev2.ctx.close();
 });
 
-// ================= #3000 묶음 C: 2판 트리 화면 · 보기 15종 · 쪽지(#2815 v5 쪽) · 수정목록 ①·②·⑤·⑥ · 누름 칸 44px(#2929) ==========
-// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
+// ================= #3000 묶음 C: 2판 트리 화면 · 보기 15종 · 쪽지(#2815 v5 쪽) · 수정목록 ①·②·⑤·⑥ · 누름 칸 44px(#2929) ===// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
 const MOMENTS = [
   { momentKey: 'c4-moment-00001', id: VIDEO, start: 1, hit: 2, end: 5, whole: false, out: false, note: '첫 순간', memo: '', shape: '하트', vertical: false, videoTitle: '첫 영상' },
   { momentKey: 'c4-moment-00002', id: VIDEO, start: 6, hit: 7, end: 9, whole: false, out: false, note: '둘째 순간', memo: '', shape: '하트', vertical: false, videoTitle: '둘째 영상' },
@@ -1828,9 +1828,10 @@ test('#3000 묶음 C 쪽지: 재생 중 메모 세 모양·줄별 시각·접으
     await a.p.locator('#noteForm button[type=submit]').click();
     await a.p.waitForTimeout(350);
   }
-  const written = await a.p.evaluate(() => ({ shown: [...document.querySelectorAll('#paperSlot .notes li')].map((li) => li.querySelector('.txt')?.textContent).filter(Boolean), ticks: TreePage.now.ticks, memo: TreePage.now.memo }));
+  const written = await a.p.evaluate(() => ({ shown: [...document.querySelectorAll('#paperSlot .notes li:not(.none-row)')].map((li) => li.querySelector('.txt')?.textContent).filter(Boolean), more: document.querySelector('#paperSlot .notes li.none-row .txt')?.textContent || '', ticks: TreePage.now.ticks, memo: TreePage.now.memo }));
   assert.deepEqual(written.shown.slice(0, 3), ['첫 줄 쪽지', '둘째 줄 쪽지', '셋째 줄 쪽지'], '3줄까지 보이고');
   assert.equal(written.shown.length, 3, '넷째 줄은 접혀 있다(+줄 수만 보인다)');
+  assert.equal(written.more, '+1', '접힌 줄 수는 +N 글자로 보인다(#3029) — ' + written.more);
   assert.equal(written.ticks.length, 4, '줄마다 시각(ticks)이 남는다');
   assert.ok(written.ticks.every((x) => Number.isInteger(x.line) && typeof x.t === 'number'), 'ticks 모양 {line, t}');
   // 세 모양 바꾸기
@@ -2526,3 +2527,193 @@ test('#3021 발견 화면: 놀이에서 올리기(공개 범위·공개 아이�
   assert.deepEqual(c.errors, [], '화면 오류 0');
   await a.ctx.close(); await c.ctx.close();
 });
+
+// #3029: 회차에서 나온 고침(2~6) — 390 쪽지 접기·결과 쪽지 줄·댓글 자리 셋 이름·보기 4종 겹침/누름 칸·'세계 최다' 이름표.
+// 보기 4종의 글자 겹침과 누름 칸은 그림자 뿌리 안까지 본다(화면 시험의 tightOn 은 빛 문서만 본다).
+const V4 = ['회전 카드', '달력', '그림책', '기억조각상'];
+function shapeAudit() {
+  const host = document.getElementById('treeShape'), box = host.querySelector('.limeBox'), root = box && box.shadowRoot, scope = root || host;
+  const hr = host.getBoundingClientRect();
+  const hit = (el) => {
+    const r = el.getBoundingClientRect(); let l = r.left, tp = r.top, rr = r.right, b = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const a = getComputedStyle(el, ps); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+      const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
+      const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
+      if (!isNaN(L)) l = Math.min(l, r.left + L); if (!isNaN(R)) rr = Math.max(rr, r.right - R);
+      if (!isNaN(T)) tp = Math.min(tp, r.top + T); if (!isNaN(B)) b = Math.max(b, r.bottom - B);
+    }
+    return { w: rr - l, h: b - tp };
+  };
+  const vis = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'; };
+  const all = [...scope.querySelectorAll('*')].filter((e) => e.tagName !== 'STYLE' && vis(e));
+  const texts = all.filter((e) => { let t = ''; for (const n of e.childNodes) if (n.nodeType === 3) t += n.textContent; return t.trim().length > 0; });
+  const overlaps = [];
+  for (let i = 0; i < texts.length; i += 1) for (let j = i + 1; j < texts.length; j += 1) {
+    const a = texts[i], b = texts[j]; if (a.contains(b) || b.contains(a)) continue;
+    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+    if (ox > 2 && oy > 2) overlaps.push((a.textContent || '').trim().slice(0, 12) + ' × ' + (b.textContent || '').trim().slice(0, 12) + ' ' + Math.round(ox) + '×' + Math.round(oy));
+  }
+  const small = all.filter((e) => e.tagName === 'BUTTON' || e.tagName === 'A' || e.getAttribute('role') === 'button').map((e) => ({ n: (e.innerText || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 12), ...hit(e) })).filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.n + ' ' + x.w.toFixed(1) + '×' + x.h.toFixed(1));
+  const clipped = texts.filter((e) => { const r = e.getBoundingClientRect(); return r.right > hr.right + 2 || r.left < hr.left - 2 || r.bottom > hr.bottom + 2 || r.top < hr.top - 2; }).length;
+  return { overlaps, small, clipped, shape: host.dataset.shape || '' };
+}
+
+test('#3029 고침: 390 쪽지 접기·결과 쪽지 줄·댓글 자리 셋 이름과 안내·보기 4종 겹침 0·누름 44·세계 최다 이름표', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+
+  for (const width of [390, 1366]) {
+    const dev = await device(browser, server.origin, { width });
+    const key = await saveTree(dev, { memo: '첫 메모' });
+    await openTree(dev, key);
+    // (2) 쪽지 '닫기'(접기): 쪽지 칸이 줄고 보기 칸이 커진다 — 1366 은 영상 폭이 넓어지고, 390 은 가로 꽉이라 보기 칸이 커진다.
+    await dev.p.locator('#say [data-strip=memo]').click();
+    await dev.p.waitForTimeout(300);
+    const box = () => dev.p.evaluate(() => { const r = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return { top: b.top, h: b.height, w: b.width }; }; return { folded: document.getElementById('treePage').classList.contains('folded'), paper: r('paperSlot'), shape: r('treeShape'), stage: r('seeStage') }; });
+    const fold0 = await box();
+    await dev.p.locator('.memoFold').click();
+    await dev.p.waitForTimeout(400);
+    const fold1 = await box();
+    assert.equal(fold1.folded, true, width + ': 쪽지 접힘');
+    assert.ok(fold1.paper.h <= 60, width + ': 접으면 쪽지 칸이 한 줄로 줄어든다 ' + fold0.paper.h.toFixed(0) + ' → ' + fold1.paper.h.toFixed(0));
+    assert.ok(fold1.paper.h < fold0.paper.h - 60, width + ': 쪽지 칸이 커지지 않고 줄어든다 ' + fold0.paper.h.toFixed(0) + ' → ' + fold1.paper.h.toFixed(0));
+    if (width === 390) {
+      assert.ok(fold1.stage.w === fold0.stage.w && fold1.stage.h === fold0.stage.h, width + ': 폰은 영상이 이미 가로 꽉(390×219)이라 그대로');
+      assert.ok(fold1.shape.h > fold0.shape.h + 60, width + ': 남는 자리를 보기 칸이 받는다 ' + fold0.shape.h.toFixed(0) + ' → ' + fold1.shape.h.toFixed(0));
+      assert.ok(fold1.shape.top < fold0.shape.top - 60, width + ': 보기 칸이 위로 당겨진다 ' + fold0.shape.top.toFixed(0) + ' → ' + fold1.shape.top.toFixed(0));
+    } else {
+      assert.ok(fold1.stage.w > fold0.stage.w + 40, width + ': 넓은 화면은 영상이 넓어진다 ' + fold0.stage.w.toFixed(0) + ' → ' + fold1.stage.w.toFixed(0));
+    }
+    await dev.p.locator('.memoFold').click();
+    await dev.p.waitForTimeout(400);
+    // 띠를 다시 '댓글 흘려보내기'로 두고 본다(메모 띠일 때는 #band 가 숨어 있다).
+    await dev.p.locator('#say [data-strip=flow]').click();
+    await dev.p.waitForTimeout(300);
+    // (4) 댓글 자리 셋: 보기(띠) · 보기(목록) · 쓰기(입력칸) 이름이 다르고, 멈춰 있을 때 띠가 무엇인지 한 줄로 알려 준다.
+    const labels = await dev.p.evaluate(() => ({
+      strip: document.getElementById('say').querySelector('[data-strip=flow]').textContent.trim(),
+      memo: document.getElementById('say').querySelector('[data-strip=memo]').textContent.trim(),
+      ph: document.getElementById('sayText').placeholder, aria: document.getElementById('sayText').getAttribute('aria-label'),
+      talk: document.getElementById('seeTalk').ariaLabel,
+      hint: document.getElementById('band').querySelector('.hint')?.textContent || '',
+      bandShown: !document.getElementById('band').hidden,
+    }));
+    assert.equal(labels.bandShown, true, width + ': 흐르는 댓글 띠가 보인다');
+    assert.deepEqual([labels.strip, labels.memo], ['댓글 흘려보내기', '메모'], width + ': 띠 단추 이름');
+    assert.deepEqual([labels.ph, labels.aria], ['이 순간에 댓글 남기기', '이 순간에 댓글 남기기'], width + ': 입력칸은 쓰기 이름');
+    assert.match(labels.talk, /^이 순간 댓글 보기/, width + ': 재생 줄 댓글 단추 읽기 이름');
+    assert.equal(labels.hint, '재생하면 이 순간에 남긴 댓글이 재생 시각에 맞춰 흘러가요', width + ': 흐르는 댓글 띠 안내');
+    await dev.p.locator('#seeShape').click();
+    await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+    const talkMenu = await dev.p.evaluate(() => document.querySelector('#shapeMenu .talk')?.textContent || '');
+    assert.match(talkMenu, /^이 순간 댓글 보기/, width + ': 보기 바꾸기 안 댓글 이름 ' + talkMenu);
+    await dev.p.locator('#seeShape').click();
+    // 재생이 시작되면 안내는 사라지고 댓글이 흐른다(띠 시계를 재생으로 바꿔 확인).
+    const played = await dev.p.evaluate(async () => {
+      Band.clear(); const t0 = performance.now(); Band.watch(() => ({ on: true, t: (performance.now() - t0) / 1000, len: 21 })); Band.fill([{ id: 'h1', text: '댓글 하나', mine: false }]);
+      await new Promise((r) => setTimeout(r, 1200));
+      return { hint: document.querySelectorAll('#band .hint').length, flying: document.getElementById('band').textContent.includes('댓글 하나') };
+    });
+    assert.deepEqual(played, { hint: 0, flying: true }, width + ': 재생 중에는 안내가 사라지고 댓글이 흐른다');
+    // (5) 보기 4종: 글자 겹침 0 · 누름 칸 44px 이상 · 잘린 글자 0
+    for (const name of V4) {
+      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await dev.p.locator('#seeShape').click();
+      await dev.p.waitForTimeout(200);
+      await dev.p.locator('#shapeMenu button', { hasText: name }).first().click();
+      await dev.p.waitForTimeout(500);
+      await dev.p.evaluate(() => { const tp = document.getElementById('treePage'); tp.scrollTop = tp.scrollHeight; });
+      await dev.p.waitForTimeout(150);
+      const a = await dev.p.evaluate(shapeAudit);
+      assert.deepEqual(a.overlaps, [], width + ' ' + name + ': 글자 겹침 0');
+      assert.deepEqual(a.small, [], width + ' ' + name + ': 누름 칸 44px 미만 0');
+      assert.equal(a.clipped, 0, width + ' ' + name + ': 보기 칸 밖으로 잘린 글자 0');
+      if (name === '그림책') {
+        // 표지를 열면 책갈피 숫자·한 장 넘기기가 나온다 — 그때도 겹침 0·누름 44px
+        await dev.p.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.jacket')?.click());
+        await dev.p.waitForTimeout(1500);
+        const openBook = await dev.p.evaluate(shapeAudit);
+        assert.deepEqual(openBook.overlaps, [], width + ' 그림책(펼침): 글자 겹침 0');
+        assert.deepEqual(openBook.small, [], width + ' 그림책(펼침): 누름 칸 44px 미만 0');
+      }
+    }
+    assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+
+  // (3) 놀이 결과 화면(/v5/result) 쪽지 줄: 글자로 [object …] 가 보이지 않고, 메모가 없으면 '아직 메모가 없어요'.
+  const r = await device(browser, server.origin, { width: 390 });
+  await r.p.evaluate(async () => {
+    const m = { momentKey: 'plMom30290001', id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '빠졌어', memo: '', shape: '하트', vertical: false, videoTitle: '영상', home: { key: 'resultHome0001' } };
+    Store.setResult({ kind: 'play', name: '뭐야, 이 사람?', skin: 'love', characterId: 'laugh', moments: [m], play: { id: 'whothis', name: '뭐야, 이 사람?', version: 1, mode: 'solo', turns: [{ at: 0, choice: '빠졌어' }], score: 0, result: '빠졌어 · 뭐야, 이 사람?', big: null, custom: false }, dare: '', versus: '' });
+    await Store.saveResult();
+    LT.swap('/result');
+  });
+  await r.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  // 결과 트리는 심기 전이라 띠 단추가 숨겨져 있다 — 단추를 눌러 쪽지 판을 직접 그린다(페르소나 회차가 본 자리).
+  await r.p.evaluate(() => document.querySelector('#say [data-strip=memo]').click());
+  await r.p.waitForTimeout(350);
+  const res = await r.p.evaluate(() => ({ row: document.querySelector('#paperSlot .notes li.none-row')?.textContent || '', obj: document.getElementById('paperSlot').textContent.includes('[object') || document.getElementById('paperSlot').innerHTML.includes('[object') }));
+  assert.equal(res.obj, false, '결과 화면 쪽지 줄에 [object …] 글자 0');
+  assert.equal(res.row, '아직 메모가 없어요', '메모가 없으면 그 자리에 안내가 보인다 — ' + res.row);
+  assert.deepEqual(r.errors, [], '결과 화면 오류 0');
+  await r.ctx.close();
+
+  // (6) '세계 최다 1' — 무엇의 수인지 이름표: '세계 첫눈'을 한 번 하고 홈 '아직 안 심은 놀이' 카드 글자를 본다.
+  const f = await device(browser, server.origin, { width: 390 });
+  await f.p.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await f.p.evaluate(() => { Arcade.shut(); Arcade.open('first'); });
+  await f.p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('[data-a="0"]'), null, { timeout: 15000 });
+  await f.p.waitForTimeout(600); await skipTour(f.p);
+  await f.p.locator('#arcade').locator('[data-a="0"]').first().click();
+  await f.p.waitForFunction(() => location.pathname === '/v5/result', null, { timeout: 15000 });
+  await f.go('/v5/');
+  await f.p.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await f.p.waitForFunction(() => /세계 첫눈/.test(document.getElementById('laneUnplanted')?.textContent || ''), null, { timeout: 15000 });
+  const card = await f.p.evaluate(() => [...document.getElementById('laneUnplanted').querySelectorAll('.unplantedCard, button')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()).find((s) => s.includes('세계 첫눈')) || '');
+  assert.doesNotMatch(card, /세계 최다/, '세계 최다라는 이름표가 사라진다 — ' + card);
+  assert.match(card, /내 초 \d:\d\d · 지금까지 \d+번 해 봤어요/, '무엇의 수인지(지금까지 해 본 횟수) 이름표가 보인다 — ' + card);
+  assert.deepEqual(f.errors, [], '홈 화면 오류 0');
+  await f.ctx.close();
+});
+
+// #3022: v5 메뉴 읽기 이름은 고른 말의 사전 열쇠(menu)를 쓰고, 대문의 영문 장식·지어낸 한글 샘플 문장은 빼며 예시에는 러브트리 추천 표시를 단다.
+test('#3022 대문: 메뉴 읽기 이름이 일본어이고 예시는 러브트리 추천 표시이며 영문 장식·지어낸 한글 문장이 없다(390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { p, errors, go } = await page(browser, server.origin, { width: 390, theme: 'light', lang: 'ja' });
+  await go('/v5/door');
+  await p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#piles .pile'), null, { timeout: 20000 });
+  const got = await p.evaluate(() => {
+    const root = document.getElementById('door').shadowRoot;
+    const nav = document.getElementById('menu');
+    const poster = root.querySelector('.poster h2.pick');
+    const piles = [...root.querySelectorAll('#piles .pile')];
+    const text = root.textContent;
+    return {
+      navLabel: nav.getAttribute('aria-label'),
+      navKey: nav.getAttribute('data-tl'),
+      pick: poster?.textContent.trim(),
+      expected: globalThis.T('lovetreePick'),
+      hasEnglish: /EVERY\s*MOMENT\s*MOVES/i.test(text),
+      sampleNotes: ['주유소에서 눈이 마주친 순간', '다시 한 번 보고 싶어서', '결국 다섯 명 이름을 외웠다'].filter(s => text.includes(s)),
+      piles: piles.length,
+      examples: piles.filter(el => el.dataset.example === '1').length,
+      hangulPileTitles: piles.map(el => el.querySelector('b')?.textContent || '').filter(s => /[가-힣]/.test(s))
+    };
+  });
+  assert.equal(got.navKey, 'menu', '메뉴 읽기 이름은 사전 열쇠');
+  assert.equal(got.navLabel, 'メニュー', '일본어 메뉴 읽기 이름');
+  assert.ok(got.expected && got.expected !== 'lovetreePick', '러브트리 추천 열쇠가 사전에 있다');
+  assert.equal(got.pick, got.expected + '.', '대문 표시 문구');
+  assert.equal(got.hasEnglish, false, '영문 장식 문장 없음');
+  assert.deepEqual(got.sampleNotes, [], '지어낸 한글 샘플 문장 없음');
+  assert.ok(got.piles > 0 && got.examples === got.piles, '대문 예시 트리 모두 예시 표시');
+  assert.deepEqual(got.hangulPileTitles, [], '일본어 대문 예시 트리 이름에 한글 없음');
+  assert.deepEqual(errors, [], '화면 오류 없음');
+});
+
+

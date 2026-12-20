@@ -9,7 +9,7 @@ import {openDialog} from './dialog-host.mjs';
 import {personHandle,personHash} from './person-route.mjs';
 import {STATE_TEXT,failedText,paintStateNotice} from './state-notice.mjs';
 import {sanctionAppealStateText,sanctionLineCanAppeal,sanctionNewsText} from './sanction-text.mjs';
-import {t,getLang,onLangChange} from './i18n/index.mjs';
+import {t,getLang,onLangChange,intlLocale} from './i18n/index.mjs';
 import {memoryDayMoment} from './domain.mjs';
 import {localDateOnly} from './local-date.mjs';
 
@@ -52,9 +52,12 @@ export function newsDayLabel(day, currentYear = new Date().getFullYear()) {
   const date = Number(match[3]);
   if (month < 1 || month > 12 || date < 1 || date > 31) return '';
   const lang = getLang();
-  if (lang === 'en' || lang === 'ja') {
-    const label = new Date(year, month - 1, date).toLocaleDateString(lang === 'ja' ? 'ja-JP' : 'en-US', { month: 'short', day: 'numeric' });
-    return year === currentYear ? label : (lang === 'ja' ? `${year}年${label}` : `${year} ${label}`);
+  if (lang !== 'ko') {
+    const label = new Date(year, month - 1, date).toLocaleDateString(intlLocale(lang), { month: 'short', day: 'numeric' });
+    if (year === currentYear) return label;
+    if (lang === 'ja') return `${year}年${label}`;
+    if (lang === 'ko') return `${year}년 ${label}`;
+    return new Date(year, month - 1, date).toLocaleDateString(intlLocale(lang), { year: 'numeric', month: 'short', day: 'numeric' });
   }
   const label = `${month}월 ${date}일`;
   return year === currentYear ? label : `${year}년 ${label}`;

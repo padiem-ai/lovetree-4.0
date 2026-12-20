@@ -180,8 +180,8 @@ const Memo=(()=>{
      :LT.el('span','tick','·');
     li.append(tick,LT.el('span','txt',r.text));if(r.who)li.append(LT.el('span','said',r.who));return li
    }))
-  }else lines.append(LT.el('li','none-row',LT.el('span','txt',T('noNotesYet'))));
-  if(rows.length>3&&!folded)lines.append(LT.el('li','none-row',LT.el('span','txt','+'+(rows.length-3))));
+  }else{const li=LT.el('li','none-row');li.append(LT.el('span','txt',T('noNotesYet')));lines.append(li)}
+  if(rows.length>3&&!folded){const more=LT.el('li','none-row');more.append(LT.el('span','txt','+'+(rows.length-3)));lines.append(more)}
   box.append(lines);
   if(w){
    const form=LT.el('form','');form.id='noteForm';

@@ -4,6 +4,7 @@ import {detectScriptLanguage,offersTranslation,offersTranslationForTarget,hangul
 import {guardVisitWrite} from '../public/v41/api.mjs';
 import {setVisitMode} from '../public/v41/visit-mode.mjs';
 import {setLang} from '../public/v41/i18n/index.mjs';
+import ko from '../public/v41/i18n/ko.mjs';
 test('community client uses fixed same-origin routes and idempotency headers',async()=>{
  const calls=[],fetchImpl=async(url,init={})=>{calls.push({url,init});return new Response(JSON.stringify(url.includes('/comments')?{comments:[]}:{items:[],stats:{},report:{}}),{headers:{'content-type':'application/json'}});},api=createCommunityApi({fetchImpl});
  await api.discover({q:'윤슬',artist:'ILLIT',owner:'fan_123',limit:12});await api.favorite('s'.repeat(24),true);await api.react('s'.repeat(24),false);await api.comments('s'.repeat(24));await api.comment('s'.repeat(24),'hello');await api.report('s'.repeat(24),'check');await api.block('s'.repeat(24));
@@ -708,7 +709,9 @@ test('#2441 api: 번역 요청은 글 번호·종류·언어만 싣고, 방문(�
  setVisitMode(true);
  try{
   assert.equal(guardVisitWrite('/api/text-translations',{method:'POST'}),null,'방문 중에도 번역은 보낸다');
-  assert.equal(guardVisitWrite('/api/workspace',{method:'PUT'})?.code,'visit_read_only','다른 쓰기는 그대로 막힌다');
+  const blocked=guardVisitWrite('/api/workspace',{method:'PUT'});
+  assert.equal(blocked?.code,'visit_read_only','다른 쓰기는 그대로 막힌다');
+  assert.equal(blocked?.message,ko['visit.readOnly'],'#3022: 방문 중 저장 막힘 안내는 ko 열쇠 문구다');
  }finally{setVisitMode(false);}
  assert.equal(attachTextTranslation({api:{},textNode:{},source}),null,'번역 메서드가 없는 api에는 아무것도 붙이지 않는다');
 });
@@ -757,7 +760,8 @@ test('#2530 언어 고르기 목록: 목록에서 고르면 저장되고 그 언
   assert.equal(menu.hidden,false,'▾를 누르면 목록이 열린다');
   const ja=menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='ja');
   assert.ok(ja,'자주 쓰는 언어에 일본어가 있다');
-  assert.equal(menu.children.filter(n=>n.className==='lt-translate-menu-item').length,6);
+  // #790: 포르투갈어를 더해 고르는 언어가 일곱이다.
+  assert.equal(menu.children.filter(n=>n.className==='lt-translate-menu-item').length,7);
   await ja.click();
   await tick();
   assert.equal(storage.getItem('lt41.translationLang'),'ja','손님은 이 기기에 저장한다');

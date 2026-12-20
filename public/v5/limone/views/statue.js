@@ -19,7 +19,7 @@ export function draw(host,tree,o){mount(host,tree,o,'statue',({rows,start,select
  }
  function render(){
   if(!pos)return;const {W,R,cx,cy,step,space}=pos;measure();
-  stops.forEach((s,i)=>{const a=Math.PI/2+(phase-i)*pos.step,d=Math.abs(i-phase),vis=clamp(1-d*.18,0,1);s.style.transform='translate3d('+(cx+R*Math.cos(a))+'px,'+(cy+R*Math.sin(a))+'px,0) translate(-50%,-12px)';s.style.opacity=vis;s.style.visibility=vis?'visible':'hidden';s.classList.toggle('active',d<.24)});
+  stops.forEach((s,i)=>{const a=Math.PI/2+(phase-i)*pos.step,d=Math.abs(i-phase),vis=clamp(1-d*.18,0,1);s.style.transform='translate3d('+(cx+R*Math.cos(a))+'px,'+(cy+R*Math.sin(a))+'px,0) translate(-50%,-12px)';s.style.opacity=vis;s.style.visibility=vis&&d<1.5?'visible':'hidden';/* #3029: 무대 밖으로 벗어난 이름표(겹침·잘림)는 숨긴다 */s.classList.toggle('active',d<.24)});
   scenes.forEach((el,i)=>{const d=i-phase,ad=Math.abs(d);el.style.transform='translate3d('+(d*pos.space)+'px,0,0) scale('+clamp(1-ad*.035,.925,1)+')';el.style.opacity=clamp(1-ad*.48,.12,1);el.style.zIndex=String(10-Math.round(ad*2));el.classList.toggle('active',ad<.24);el.classList.toggle('far',ad>2.6);el.setAttribute('aria-pressed',i===o.selected-start)});
   lands.forEach((t,i)=>t.style.transform='translate3d('+(-(phase*W*speeds[i]%(W*1.2)))+'px,0,0)')
  }

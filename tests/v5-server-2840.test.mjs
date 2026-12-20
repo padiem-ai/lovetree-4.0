@@ -1151,6 +1151,19 @@ test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을
   const discoveries = await fetch(`http://127.0.0.1:${port}/api/v5/discoveries`);
   assert.equal(discoveries.status, 200, '발견 경로가 살아 있다: ' + out.slice(-600));
   assert.deepEqual(await discoveries.json(), { discoveries: [] });
+  // #3021 5번: 세계 첫눈 지도용 공개 집계 경로도 살아 있다.
+  const countries = await fetch(`http://127.0.0.1:${port}/api/v5/discoveries/countries`);
+  assert.equal(countries.status, 200, '나라 집계 경로가 살아 있다: ' + out.slice(-600));
+  assert.deepEqual(await countries.json(), { countries: [], total: 0 });
+  // #3021 6번(취향 월드컵): 월드컵 목록 경로가 살아 있다.
+  const cups = await fetch(`http://127.0.0.1:${port}/api/v5/cups`);
+  assert.equal(cups.status, 200, '월드컵 경로가 살아 있다: ' + out.slice(-600));
+  assert.deepEqual(await cups.json(), { cups: [] });
+  // #3021 5·7번: 계정별 동의 경로는 로그인 없으면 401 로 답한다(경로가 없으면 404).
+  const consent = await fetch(`http://127.0.0.1:${port}/api/v5/country-consent`);
+  assert.equal(consent.status, 401, '나라 공개 동의 경로가 살아 있다: ' + out.slice(-600));
+  const match = await fetch(`http://127.0.0.1:${port}/api/v5/match-prefs`);
+  assert.equal(match.status, 401, '매칭 동의 경로가 살아 있다: ' + out.slice(-600));
   child.kill('SIGTERM');
   await new Promise((resolve) => child.once('exit', resolve));
   assert.ok(!/ReferenceError/.test(out), '시작 중 정의 오류 없음: ' + out.slice(-600));

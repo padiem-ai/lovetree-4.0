@@ -18,7 +18,7 @@ root.innerHTML=`<div class="land">
    <button class="chip" id="draftBack" hidden></button></div>
   <button class="circle" id="motion"></button>
   <button class="down" data-go="trees" aria-label="${esc(T('seeTheTrees'))}">${icon('down')}</button></section>
- <section id="trees" class="paper"><div class="poster"><h2 lang="en">EVERY<br>MOMENT<br>MOVES<span>.</span></h2><span class="sticker" aria-hidden="true">${lemon(1)}</span></div>
+ <section id="trees" class="paper"><div class="poster"><h2 class="pick">${esc(T('lovetreePick'))}<span>.</span></h2><span class="sticker" aria-hidden="true">${lemon(1)}</span></div>
   <div class="shelf"><div class="shelfTop"><span class="look2"><button aria-pressed="true">${esc(T('trees'))}</button><button id="toMoments">${esc(T('moments'))}</button></span><h3>${esc(T('someonesTree'))}</h3><div class="arrows"><button class="circle" aria-label="${esc(T('previousTree'))}" data-slide="-1">${icon('left')}</button><button class="circle" aria-label="${esc(T('nextTree'))}" data-slide="1">${icon('right')}</button></div></div><div id="piles"></div></div></section>
  <section id="moment" class="dark"><div class="stage"><div id="feature">
    <h2>${esc(T('saveTheMomentsThatMoved'))}<br>${esc(T('andTheyConnectInto'))} <em>${esc(T('aStoryOfYourOwn'))}</em>${['ko','ja'].includes(Lang.now)?esc(T('sign')):''}<span>.</span></h2>
@@ -117,7 +117,7 @@ $('.logo').onclick=e=>{e.preventDefault();go('hello')};
 
 // ---------- 누군가의 트리 ----------
 const stack=t=>{const n=t.moments.length;return '<span class="stack">'+[2,1,0].map(i=>photo(t.moments[i%n],true)).join('')+'</span>'};
-$('#piles').innerHTML=trees.map((t,i)=>'<button data-tree="'+i+'" class="pile">'+stack(t)+'<b>'+esc(t.name)+'</b><small>'+esc(LT.list(t.who,T('treeCount',t.moments.length)))+'</small></button>').join('');
+$('#piles').innerHTML=trees.map((t,i)=>'<button data-tree="'+i+'" class="pile" data-example="1">'+stack(t)+'<b>'+esc(t.name)+'</b><small>'+esc(LT.list(t.who,T('treeCount',t.moments.length)))+'</small></button>').join('');
 $('#toMoments').onclick=()=>LT.go('/moments');
 $$('[data-tree]').forEach(b=>b.onclick=()=>openTree(+b.dataset.tree));
 $$('[data-slide]').forEach(b=>b.onclick=()=>$('#piles').scrollBy({left:+b.dataset.slide*$('#piles').clientWidth*.79,behavior:'smooth'}));

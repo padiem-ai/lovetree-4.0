@@ -453,3 +453,51 @@ test('#2079 낮은 가로 화면의 세로 카드와 마지막 숫자 줄',{time
   }
  }finally{await closeAll(()=>closeServer(server));}
 });
+
+// #3029: 로그인한 계정 첫 화면이 백지가 아니다 — 안쪽 문서(#view)의 그림자 뿌리(#orbit)에 요소·글자가 있고 최근 카드가 그려진다.
+// (페르소나 회차가 안쪽 문서 body.innerText 만 읽어 0으로 보고 '빈 문서'로 적었던 자리를 숫자로 막는다.)
+test('#3029 로그인 첫 화면: 390·1366 모두 안쪽 iframe 그림자 뿌리에 요소·글자가 있고 최근 카드가 보인다',{timeout:180000,skip:process.env.LT_1284_REQUIRE!=='1'?'브라우저 화면 전용 시험은 별도 화면 검사에서 실행':false},async()=>{
+ const {closeAll,closeServer}=await import('./helpers/close-all.mjs');
+ const server=await serve();globalThis._lt1284port=server.address().port;
+ try{
+  for(const width of [390,1366]){
+   const {context,page}=await open({width,theme:'night',scene:scenarios[0],member:true});
+   try{
+    const got=await page.evaluate(()=>{
+     const f=document.querySelector('#view'),d=f.contentDocument,orbit=d.querySelector('#orbit'),root=orbit?.shadowRoot;
+     const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>2&&r.height>2&&s.visibility!=='hidden'&&s.display!=='none'&&s.opacity!=='0'};
+     const all=root?[...root.querySelectorAll('*')].filter(e=>e.tagName!=='STYLE'&&vis(e)):[];
+     const texts=all.filter(e=>[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()));
+     const fr=f.getBoundingClientRect();
+     return {member:document.body.dataset.member,frame:[Math.round(fr.width),Math.round(fr.height)],els:all.length,texts:texts.length,sample:texts.slice(0,4).map(e=>e.textContent.replace(/\s+/g,' ').trim().slice(0,16)),card:!!root?.querySelector('.recent-card')};
+    });
+    assert.equal(got.member,'in',width+' 로그인 상태');
+    assert.ok(got.frame[0]===width&&got.frame[1]>300,width+' 첫 화면 iframe 크기 '+JSON.stringify(got.frame));
+    assert.ok(got.els>0,width+' 안쪽 iframe 그림자 뿌리 요소 > 0 ('+got.els+')');
+    assert.ok(got.texts>0,width+' 안쪽 iframe 글자 > 0 ('+got.texts+') '+JSON.stringify(got.sample));
+    assert.equal(got.card,true,width+' 최근 카드가 그려진다');
+    console.log('#3029 FIRST '+width+' '+JSON.stringify(got));
+   }finally{await closeAll(()=>context.close());}
+  }
+ }finally{await closeAll(()=>closeServer(server));}
+});
+
+// #3029: 첫 화면 예시 표시를 '러브트리 추천'으로 — ko 문구와 빈 기록 화면 단추 글자.
+test('#3029 첫 화면 예시 표시는 러브트리 추천(ko 문구·빈 기록 단추 글자)',{timeout:120000,skip:process.env.LT_1284_REQUIRE!=='1'?'브라우저 화면 전용 시험은 별도 화면 검사에서 실행':false},async()=>{
+ const {default:ko}=await import('../public/v41/i18n/ko.mjs');
+ assert.equal(ko['home.demoSubject'],'러브트리 추천','예시 카드 주제 표시');
+ assert.equal(ko['index.headingExample'],'러브트리 추천 순간','예시 목록 머리글');
+ assert.equal(ko['home.exampleBrowse'],'러브트리 추천 둘러보기','빈 화면 둘러보기 단추');
+ assert.equal(ko['home.exampleView'],'러브트리 추천 순간 감상','첫 화면 예시 감상 단추');
+ assert.match(ko['empty.treeNoneBody'],/지금 보이는 카드는 러브트리 추천이에요/,'빈 기록 안내 한 줄');
+ const {closeAll,closeServer}=await import('./helpers/close-all.mjs');
+ const server=await serve();globalThis._lt1284port=server.address().port;
+ try{
+  const {context,page}=await open({width:390,theme:'night',scene:scenarios[0],member:false});
+  try{
+   const got=await page.evaluate(()=>({sample:document.getElementById('empty-sample')?.textContent.trim()||'',body:document.getElementById('empty')?.innerText||''}));
+   assert.equal(got.sample,'러브트리 추천 둘러보기','빈 화면 단추 글자가 첫 화면 문구와 같다');
+   assert.doesNotMatch(got.sample,/^예시 /,'옛 예시 문구가 남지 않는다');
+  }finally{await closeAll(()=>context.close());}
+ }finally{await closeAll(()=>closeServer(server));}
+});

@@ -1,7 +1,10 @@
 // #3021 — 러브트리 5(/v5/) 발견 게시물 '뭐야, 이 사람? / 뭐야, 이거?'(표 lovetree_v5_discoveries)의 규칙과 핸들러.
 // · 게시물 하나 = 트리 순간 참조(source='moment') 또는 영상 링크+구간(source='link').
 //   칸: 제목·대상 이름(빈칸 가능)·대상 종류(person|ai|study|music|game|etc)·추천 이유·올린 사람(subject_id)·공개 범위(private|link|public)·만든 때.
-//   대상 나라 칸은 5번(세계 첫눈) 단계에서 더한다 — 여기서는 넣지 않는다.
+// · 5번(세계 첫눈): 대상 나라(target_country — ISO 3166-1 alpha-2 소문자 두 글자, 빈칸 가능, 올린 사람이 고르는 선택 입력).
+//   이용자 위치로 추측하지 않는다. 반응한 사람의 나라는 본인 공개 동의(lovetree_v5_country_consents)가 있을 때만 저장하고
+//   동의가 없으면 빈칸으로 두며 응답에도 싣지 않는다. '반했어'(fell) 시점은 반응 줄의 sec 칸에 남긴다.
+//   지도용 공개 집계(GET /api/v5/discoveries/countries)는 공개 게시물만, 나라별 수(빈 나라는 빼고 채워 넣지 않는다).
 // · 쓰기(만들기·고치기·지우기·반응)는 로그인+Origin+한도. 고치기·지우기는 올린 사람만(남 403). 기본은 비공개(private).
 // · 읽기: 공개('public') 목록만 목록에 나오고 'link' 는 링크(번호)로만 연다. 4.x 공개 규칙 그대로 —
 //   공개 아이디가 있는 회원만·차단(양쪽)·그만 보기·제재·시험 계정은 빠진다. 응답에는 공개 아이디(handle)만 싣는다.
@@ -10,6 +13,7 @@
 import { randomBytes } from 'node:crypto';
 import { ApiError } from './errors.js';
 import { readStoredDocument } from './workspace-service.js';
+import { normalizeCountry } from '../public/v41/domain.mjs';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 import { ROLE_TESTER, ROLE_UNKNOWN, isAiTesterRole } from './admin-roles.js';
@@ -46,6 +50,22 @@ export function youtubeIdOf(value) {
 }
 
 const invalid = (message = '발견을 확인해 주세요.') => new ApiError(400, 'invalid_discovery', message);
+// 대상 나라: ISO 3166-1 alpha-2 두 글자(소문자로 맞춰 저장 — 4.x owner_country_code 와 같은 규격). 빈칸은 고르지 않은 것.
+export function cleanTargetCountry(value) {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') throw invalid('대상 나라를 확인해 주세요.');
+  const raw = value.trim();
+  if (!raw) return '';
+  const code = normalizeCountry(raw.toLowerCase());
+  if (!code) throw invalid('대상 나라는 두 글자 나라 코드예요.');
+  return code;
+}
+function cleanFellSec(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0 || n > V5_DISCOVERY_LIMITS.endMax) throw invalid('반했어 시점을 확인해 주세요.');
+  return Math.round(n);
+}
 const unavailable = () => new ApiError(503, 'v5_discoveries_unavailable', '발견을 잠시 저장할 수 없어요.');
 const notFound = () => new ApiError(404, 'discovery_not_found', '발견을 찾을 수 없어요.');
 const forbidden = () => new ApiError(403, 'discovery_forbidden', '올린 사람만 할 수 있어요.');
@@ -75,7 +95,8 @@ export function cleanDiscoveryFields(body, base = null) {
   const reason = tidy(body.reason === undefined && base ? base.reason : body.reason, V5_DISCOVERY_LIMITS.reason);
   const subjectType = cleanSubjectType(body.subjectType === undefined ? (base ? base.subjectType : 'etc') : body.subjectType);
   const visibility = cleanVisibility(body.visibility, base ? base.visibility : 'private');
-  return { title, subjectName, subjectType, reason, visibility };
+  const targetCountry = cleanTargetCountry(body.targetCountry === undefined ? (base ? base.targetCountry : '') : body.targetCountry);
+  return { title, subjectName, subjectType, reason, visibility, targetCountry };
 }
 
 function publicItem(row, { handle, counts, reacted, mine }) {
@@ -90,6 +111,7 @@ function publicItem(row, { handle, counts, reacted, mine }) {
     subjectType: row.subjectType,
     reason: row.reason,
     visibility: row.visibility,
+    targetCountry: row.targetCountry || '',
     owner: { handle: handle || '' },
     counts: { fell: counts?.fell || 0, saved: counts?.saved || 0 },
     reacted: { fell: reacted?.fell === true, saved: reacted?.saved === true },
@@ -108,9 +130,22 @@ function ownItem(row, { counts, reacted }) {
 
 export function createV5DiscoveryService({
   repo, workspaceRepo = null, communityRepo = null, handleRepo = null, admin = null, productId,
-  makeId = () => randomBytes(16).toString('base64url'), now = () => new Date()
+  consentRepo = null, makeId = () => randomBytes(16).toString('base64url'), now = () => new Date()
 } = {}) {
   if (!repo) throw new Error('v5 discoveries repo is required');
+
+  // 반응한 사람의 나라 — 본인 공개 동의가 있을 때만 저장한다. 동의 칸이 없으면(저장소 미주입·표 없음) 저장하지 않는다.
+  async function countryPublic(subjectId) {
+    if (!consentRepo?.countryPublicFor) return false;
+    try { return (await consentRepo.countryPublicFor({ productId, subjectId })) === true; } catch { return false; }
+  }
+  async function ownCountry(subjectId) {
+    if (!workspaceRepo?.load) return '';
+    try {
+      const stored = await workspaceRepo.load({ productId, subjectId });
+      return normalizeCountry(readStoredDocument(stored?.doc)?.state?.prefs?.country);
+    } catch { return ''; }
+  }
 
   // 차단은 양쪽 다 본다: 내가 막은 사람도, 나를 막은 사람도 목록에서 빠진다.
   async function blockedWith(viewerSubjectId, subjectId) {
@@ -278,18 +313,24 @@ export function createV5DiscoveryService({
       return { removed: true };
     },
     // 반응 넣기·빼기: 한 사람 한 번. 볼 수 있는 게시물에만. 자기 글에도 남길 수 있지만 알림은 없다(서비스 밖 소식 규칙이 actor=owner 를 뺀다).
+    // 시점(sec)은 선택 — '반했어' 시점(초)을 반응 줄에 남긴다. 나라는 본인 공개 동의가 있을 때만 저장한다.
     async react({ subjectId, discoveryId, body }) {
       if (typeof discoveryId !== 'string' || !DISCOVERY_ID.test(discoveryId)) throw notFound();
       if (!isPlainObject(body)) throw invalid();
       const kind = body.kind;
       if (typeof kind !== 'string' || !V5_DISCOVERY_REACTIONS.includes(kind)) throw invalid('반응을 확인해 주세요.');
       const on = body.on !== false;
+      const sec = on ? cleanFellSec(body.sec) : null;
       const row = await repo.find({ productId, discoveryId });
       const access = await readable(row, subjectId);
       if (!row || !access) throw notFound();
-      const result = on
-        ? await repo.addReaction({ productId, discoveryId, subjectId, kind })
-        : await repo.removeReaction({ productId, discoveryId, subjectId, kind });
+      let result;
+      if (on) {
+        const country = kind === 'fell' && await countryPublic(subjectId) ? await ownCountry(subjectId) : '';
+        result = await repo.addReaction({ productId, discoveryId, subjectId, kind, sec, country });
+      } else {
+        result = await repo.removeReaction({ productId, discoveryId, subjectId, kind });
+      }
       if (result.missing) throw unavailable();
       // #3021: 반응하면 올린 사람에게 소식 한 줄 — 기존 4.x 내 소식(NEWS_SOURCES·메모리 대응)이 이 기록을 읽는다. 자기 글·같은 사람 한 번은 소식 규칙이 뺀다.
       try {
@@ -299,7 +340,30 @@ export function createV5DiscoveryService({
       const ids = [discoveryId];
       const counts = await repo.reactionCounts({ productId, discoveryIds: ids });
       const reacted = await repo.reactionState({ productId, discoveryIds: ids, subjectId });
-      return { discoveryId, counts: { fell: counts.get(discoveryId)?.fell || 0, saved: counts.get(discoveryId)?.saved || 0 }, reacted: { fell: reacted.get(discoveryId)?.fell === true, saved: reacted.get(discoveryId)?.saved === true } };
+      return {
+        discoveryId,
+        counts: { fell: counts.get(discoveryId)?.fell || 0, saved: counts.get(discoveryId)?.saved || 0 },
+        reacted: { fell: reacted.get(discoveryId)?.fell === true, saved: reacted.get(discoveryId)?.saved === true },
+        sec
+      };
+    },
+    // 지도용 공개 집계(5번 세계 첫눈): 공개 게시물만, 나라별 수. 빈 나라는 빼고 채워 넣지 않는다. 수는 실제 공개 게시물 수.
+    async countries({ viewerSubjectId = null } = {}) {
+      const rows = typeof repo.countryRows === 'function' ? await repo.countryRows({ productId, limit: 1000 }) : [];
+      const ownerOk = new Map();
+      const counts = new Map();
+      for (const row of rows) {
+        const country = normalizeCountry(row?.targetCountry || '');
+        if (!country) continue;
+        const subjectId = row?.subjectId;
+        if (typeof subjectId !== 'string' || !subjectId) continue;
+        if (!ownerOk.has(subjectId)) ownerOk.set(subjectId, (await visibleOwner(subjectId, viewerSubjectId)) !== '');
+        if (!ownerOk.get(subjectId)) continue;
+        counts.set(country, (counts.get(country) || 0) + 1);
+      }
+      const countries = [...counts.entries()].map(([code, count]) => ({ code, count }))
+        .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+      return { countries, total: countries.reduce((sum, item) => sum + item.count, 0) };
     }
   };
 }
@@ -340,6 +404,14 @@ export function createV5DiscoveryHandler({
     const path = String(request?.path || '');
     const method = String(request?.method || 'GET').toUpperCase();
     if (path !== '/api/v5/discoveries' && !path.startsWith('/api/v5/discoveries/')) return null;
+
+    // 5번 세계 첫눈: 지도용 공개 집계(공개 게시물만, 나라별 수). 'countries' 는 게시물 번호가 아니라 이 길이다.
+    if (path === '/api/v5/discoveries/countries') {
+      if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      const who = await principal(request, false);
+      await rateRequest(rateLimiter, { productId, scope: 'v5DiscoveryRead', subjectId: who?.subjectId ?? null, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5DiscoveryRead });
+      return { status: 200, body: await service.countries({ viewerSubjectId: who?.subjectId ?? null }), headers: NO_STORE };
+    }
 
     if (path === '/api/v5/discoveries') {
       if (method === 'GET') {

@@ -208,7 +208,7 @@ function assistScriptLocale(text) {
 // 창구가 질문과 같은 언어로 답하게 둔다.
 export function assistAskLocale(raw) {
   const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  return value === 'ko' || value === 'en' || value === 'ja' ? value : '';
+  return value === 'ko' || value === 'en' || value === 'ja' || value === 'es' || value === 'pt' || value === 'th' ? value : '';
 }
 
 export function assistReplyLocale(messages, country) {
