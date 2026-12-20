@@ -301,7 +301,7 @@ export function buildReviewRequest({ subjectId, tree, locale = 'ko', userHashSec
     body: {
       mode: 'tree_review',
       user_hash: assistUserHash(subjectId, userHashSecret),
-      locale: locale === 'en' ? 'en' : 'ko',
+      locale: locale === 'en' || locale === 'ja' ? locale : 'ko',
       review: {
         tree: { id: String(tree.id), name: clip(tree.title || tree.subject, 200) || '트리' },
         branches,
@@ -485,7 +485,7 @@ export function buildFindRequest({ subjectId, query = '', locale = 'ko', tree = 
     user_hash: assistUserHash(subjectId, userHashSecret),
     find: {
       query: clip(query, FIND_QUERY_MAX),
-      locale: locale === 'en' ? 'en' : 'ko',
+      locale: locale === 'en' || locale === 'ja' ? locale : 'ko',
       context,
       exclude_video_ids: (Array.isArray(excludeVideoIds) ? excludeVideoIds : []).slice(0, FIND_EXCLUDE_LIMIT),
       limits: { max_results: FIND_MAX_RESULTS }
@@ -744,7 +744,7 @@ export function findExampleArtist(trees) {
 export function findClarifyExample(trees, locale = 'ko') {
   const artist = findExampleArtist(trees);
   if (!artist) return { artist: '', example: '' };
-  return { artist, example: locale === 'en' ? `${artist} concert fancam` : `${artist} 콘서트 직캠` };
+  return { artist, example: locale === 'en' ? `${artist} concert fancam` : locale === 'ja' ? `${artist} のコンサート ファンカム` : `${artist} 콘서트 직캠` };
 }
 
 /** 말로 찾기 문장에서 일반 검색에 보낼 낱말 — 끝의 부탁 말('영상 찾아 줘' 같은)만 떼어 낸다. */
@@ -1066,7 +1066,7 @@ export function createAssistJsonHandler({
       if (lane === 'find') {
         if (!isFindEnabled()) { log({ lane: 'find', result: 'find_unavailable', reason: 'off' }); return reply(503, { error: { code: 'find_unavailable', message: '지금은 말로 찾을 수 없어요. 주소를 붙여 넣어 주세요.' } }); }
         const query = clip(body?.query, FIND_QUERY_MAX);
-        const locale = body?.locale === 'en' ? 'en' : 'ko';
+        const locale = body?.locale === 'en' || body?.locale === 'ja' ? body.locale : 'ko';
         const findTreeId = typeof body?.tree_id === 'string' ? body.tree_id : '';
         const findMomentId = typeof body?.moment_id === 'string' ? body.moment_id : '';
         if ((findTreeId && !ID_RE.test(findTreeId)) || (findMomentId && !ID_RE.test(findMomentId))) throw new ApiError(400, 'find_invalid_request', '찾을 내용을 확인해 주세요.');

@@ -122,6 +122,12 @@ async function withShell(tree, { width, height, theme, deferred = false, cached 
       localStorage.setItem('lovetree.v41.workspace-cache:' + payload.subject, JSON.stringify({ version: 1, subject: payload.subject, state: payload.state }));
     }, initial);
     await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+    // #1109: 오늘 날짜가 시험 순간의 한 달·1년 전과 겹치면 '다시 만난 순간' 카드가 최근 순간 카드를 대신한다 —
+    // 이 시험은 최근 순간 카드가 서버 기록으로 갱신되는지 보므로 그 카드는 오늘 닫은 상태로 둔다(시험 기대는 그대로).
+    await ctx.addInitScript(() => {
+      const d = new Date(), pad = n => String(n).padStart(2, '0');
+      try { localStorage.setItem('lt41.memoryDayDismissed', d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())); } catch {}
+    });
     await ctx.addInitScript(() => {
       const proto = HTMLDialogElement.prototype;
       window.__nativeDialogMethods = {showModal: proto.showModal, show: proto.show, close: proto.close};

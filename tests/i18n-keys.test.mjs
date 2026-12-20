@@ -10,6 +10,7 @@ const HANGUL = /[\uAC00-\uD7A3]/;
 
 import ko from '../public/v41/i18n/ko.mjs';
 import en from '../public/v41/i18n/en.mjs';
+import ja from '../public/v41/i18n/ja.mjs';
 import '../public/v41/i18n/core.js';
 import {accountPresentation, treePickerText, themeButtonLabel} from '../public/v41/header-state.mjs';
 import {STATE_TEXT, failedText, emptyText} from '../public/v41/state-notice.mjs';
@@ -421,4 +422,107 @@ test('#790 화면 탭 제목 사전: 주요 화면 docTitle이 ko·en에 있고 
   }
   assert.match(ko['journey.pageTitle'], /[\uAC00-\uD7A3]/);
   assert.doesNotMatch(en['journey.pageTitle'], /[\uAC00-\uD7A3]/);
+});
+
+// #790 일본어(ja) 사전 — en 대비 빠진 키 0(시험으로 고정), ja에만 있는 키 0, 빈 값 0.
+test('#790 ja 사전: en 대비 빠진 키 0·ja에만 있는 키 0·빈 값 0', () => {
+  const enKeys = Object.keys(en);
+  const jaKeys = Object.keys(ja);
+  const missing = enKeys.filter(k => !Object.prototype.hasOwnProperty.call(ja, k));
+  const extra = jaKeys.filter(k => !Object.prototype.hasOwnProperty.call(en, k));
+  assert.deepEqual(missing, [], `ja에 빠진 키 ${missing.length}개: ${missing.slice(0, 20).join(', ')}`);
+  assert.deepEqual(extra, [], `ja에만 있는 키 ${extra.length}개: ${extra.slice(0, 20).join(', ')}`);
+  // deleteConfirmBefore는 일본어 어순상 빈 값이 맞다(뒤 문구와 이어 읽는다).
+  const empty = jaKeys.filter(k => k !== 'settings.deleteConfirmBefore' && (typeof ja[k] !== 'string' || !ja[k].trim()));
+  assert.deepEqual(empty, [], `ja 빈 값: ${empty.slice(0, 20).join(', ')}`);
+});
+
+// #790 ja 값에는 한글이 남지 않는다(언어 이름 자기 글자 표기인 translation.langKo만 예외).
+test('#790 ja 사전 값에 한글이 없다(translation.langKo만 자기 글자 표기로 남는다)', () => {
+  const HANGUL = /[\uAC00-\uD7A3]/;
+  const hangul = Object.keys(ja).filter(k => k !== 'translation.langKo' && HANGUL.test(String(ja[k])));
+  assert.deepEqual(hangul, [], `ja에 한글이 남은 키: ${hangul.slice(0, 20).join(', ')}`);
+  assert.equal(ja['translation.langKo'], '한국어', '언어 이름은 각 나라 글자로 그대로 둔다');
+});
+
+test('#790 ja 화면 탭 제목·자리표시·복수형: 주요 화면 docTitle이 있고 한글이 없다', () => {
+  const screens = ['home', 'shelf', 'tree', 'board', 'book', 'map', 'graph', 'explore', 'visit', 'settings'];
+  for (const screen of screens) {
+    const key = screen + '.docTitle';
+    assert.equal(typeof ja[key], 'string', `ja ${key}`);
+    assert.doesNotMatch(ja[key], /[\uAC00-\uD7A3]/, `ja ${key}에 한글이 없다: ${ja[key]}`);
+    assert.notEqual(ja[key], ko[key], `${key} ja·ko 제목이 다르다`);
+  }
+  assert.doesNotMatch(ja['journey.pageTitle'], /[\uAC00-\uD7A3]/);
+});
+
+test('ja t() 동작: 일본어 문구·변수 치환·복수형(other)·없는 키는 ko 대체', () => {
+  core.register('ko', ko);
+  core.register('en', en);
+  core.register('ja', ja);
+  core.setLang('ja');
+  try {
+    assert.equal(core.t('home.docTitle'), 'LoveTree 4.1 · ホーム');
+    assert.equal(core.t('tag.kindArtist'), 'アーティスト');
+    assert.equal(core.t('book.docTitle'), 'LoveTree 4.1 · 本');
+    assert.equal(core.t('tag.kindSong'), '曲');
+    assert.equal(core.t('journey.stepSubject'), '好きな対象');
+    assert.equal(core.t('header.treeMetaCount', { count: 1 }), '瞬間 1個');
+    assert.equal(core.t('header.treeMetaCount', { count: 40 }), '瞬間 40個');
+    assert.equal(core.t('trash.treeConfirm', { title: '春', count: 3 }), '「春」とその 3個の瞬間を最近削除した項目へ移しますか？');
+    assert.equal(core.t('tree.path.untitled', { n: 2 }), '無題の道 2');
+    assert.equal(core.t('없는.키.xyz'), '없는.키.xyz', '사전에 없는 키는 키 자체를 돌려준다');
+    assert.equal(core.normalize('JA'), 'ja');
+    assert.equal(core.normalize('ja-JP'), 'ja');
+    assert.equal(core.SUPPORTED.includes('ja'), true, '지원 언어 목록에 ja가 있다');
+  } finally {
+    core.setLang('ko');
+  }
+});
+
+test('#790 ?lang=ja 선택 유지·기기 저장·브라우저 언어(ja) 자동 선택', () => {
+  core.register('ko', ko);
+  core.register('en', en);
+  core.register('ja', ja);
+  const makeStore = (init) => {
+    const map = new Map(Object.entries(init));
+    return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+  };
+  const prevLocal = globalThis.localStorage;
+  const prevSession = globalThis.sessionStorage;
+  const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const local = makeStore({});
+  const session = makeStore({});
+  globalThis.localStorage = local;
+  globalThis.sessionStorage = session;
+  try {
+    // 주소 언어는 세션에만 남고 저장 언어는 그대로다(?lang=ja).
+    session.setItem(core.QUERY_KEY, 'ja');
+    assert.equal(core.readStored(), 'ja', '세션 주소 언어 ja가 저장 언어보다 먼저 읽힌다');
+    assert.equal(local.getItem('lt41.lang'), null, '주소 언어는 기기에 저장하지 않는다');
+    session.removeItem(core.QUERY_KEY);
+    // 고른 언어는 기기에 저장되고 다시 읽힌다.
+    assert.equal(core.writeStored(local, 'ja'), true);
+    assert.equal(core.readStored(local), 'ja', '저장한 ja가 유지된다');
+    assert.equal(core.readStored(), 'ja');
+    // 저장이 없고 ?lang=도 없으면 일본어 브라우저에서 자동으로 ja.
+    local.removeItem('lt41.lang');
+    Object.defineProperty(globalThis, 'navigator', { value: { language: 'ja-JP', languages: ['ja-JP', 'en-US'] }, configurable: true, writable: true });
+    assert.equal(core.readStored(), 'ja', '일본어 브라우저는 자동으로 ja를 고른다');
+    // 고른 언어(ko 저장)는 브라우저 언어보다 우선한다.
+    local.setItem('lt41.lang', 'ko');
+    assert.equal(core.readStored(), 'ko', '저장한 언어가 브라우저 언어보다 우선한다');
+    // 영어 브라우저는 기존처럼 기본 ko다(자동 선택은 ja만).
+    local.removeItem('lt41.lang');
+    Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US', languages: ['en-US'] }, configurable: true, writable: true });
+    assert.equal(core.readStored(), 'ko', '영어 브라우저는 기본 ko를 유지한다');
+  } finally {
+    globalThis.localStorage = prevLocal;
+    globalThis.sessionStorage = prevSession;
+    if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav);
+    core.setLang('ko');
+    core.register('ko', ko);
+    core.register('en', en);
+    core.register('ja', ja);
+  }
 });

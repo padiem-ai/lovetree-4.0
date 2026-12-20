@@ -139,7 +139,7 @@ export function youtubeRangeEmbedUrl(videoId, start, end, lang = '') {
   if (Number.isSafeInteger(end) && end > s) params.push(`end=${end}`);
   params.push('rel=0');
   // #2548: 재생기 글자(보기·공유 등)는 화면 언어를 따른다 — 언어를 넘긴 길에서만 hl을 붙인다(옛 주소 그대로가 기본).
-  if (lang === 'ko' || lang === 'en') params.push(`hl=${lang}`);
+  if (lang === 'ko' || lang === 'en' || lang === 'ja') params.push(`hl=${lang}`);
   return `https://www.youtube.com/embed/${encodeURIComponent(id)}?${params.join('&')}`;
 }
 

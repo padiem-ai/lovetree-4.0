@@ -5,8 +5,8 @@
   if (root.LT41_I18N) return;
   var STORAGE_KEY = 'lt41.lang';
   var DEFAULT_LANG = 'ko';
-  var SUPPORTED = Object.freeze(['ko', 'en']);
-  var dictionaries = { ko: Object.freeze({}), en: Object.freeze({}) };
+  var SUPPORTED = Object.freeze(['ko', 'en', 'ja']);
+  var dictionaries = { ko: Object.freeze({}), en: Object.freeze({}), ja: Object.freeze({}) };
   var listeners = [];
   var pluralCache = {};
   var currentCache = null;
@@ -25,6 +25,17 @@
       return v ? normalize(v) : '';
     } catch (e) { return ''; }
   }
+  // #790: 저장·주소 선택이 없을 때만 브라우저 언어를 본다(일본어 브라우저면 ja). 고른 언어는 늘 우선이다.
+  function browserLang() {
+    try {
+      var nav = typeof navigator !== 'undefined' ? navigator : null;
+      var list = nav && Array.isArray(nav.languages) && nav.languages.length ? nav.languages : (nav && nav.language ? [nav.language] : []);
+      for (var i = 0; i < list.length; i++) {
+        if (String(list[i] || '').trim().toLowerCase().split('-')[0] === 'ja') return 'ja';
+      }
+    } catch (e) {}
+    return '';
+  }
   function readStored(storage) {
     try {
       if (!storage) {
@@ -32,7 +43,13 @@
         if (q) return q;
       }
       var s = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-      return s ? normalize(s.getItem(STORAGE_KEY)) : DEFAULT_LANG;
+      var saved = s ? s.getItem(STORAGE_KEY) : null;
+      if (saved) return normalize(saved);
+      if (!storage) {
+        var auto = browserLang();
+        if (auto) return auto;
+      }
+      return DEFAULT_LANG;
     } catch (e) { return DEFAULT_LANG; }
   }
   function writeStored(storage, value) {

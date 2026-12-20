@@ -34,12 +34,12 @@ function rangeEmbedUrl(videoId, start, end, lang = '') {
   if (Number.isSafeInteger(end) && end > s) params.push(`end=${end}`);
   params.push('autoplay=1', 'rel=0');
   // #2548: 크게 보기 재생기 글자는 화면 언어를 따른다(hl).
-  if (lang === 'ko' || lang === 'en') params.push(`hl=${lang}`);
+  if (lang === 'ko' || lang === 'en' || lang === 'ja') params.push(`hl=${lang}`);
   return `https://www.youtube.com/embed/${encodeURIComponent(id)}?${params.join('&')}`;
 }
 // #2548: 화면 언어(ko/en)만 재생기에 넘긴다 — 사전이 없으면 빈 값(옛 주소 그대로).
 function embedLang() {
-  try { const l = globalThis.LT41_I18N?.getLang?.(); return (l === 'ko' || l === 'en') ? l : ''; } catch { return ''; }
+  try { const l = globalThis.LT41_I18N?.getLang?.(); return (l === 'ko' || l === 'en' || l === 'ja') ? l : ''; } catch { return ''; }
 }
 // 화면 글은 사전(media.*)을 따른다. 사전이 아직 없을 때(시험·이른 호출)는 한국어 문구 그대로 물러난다.
 function mt(key, ko, params) {

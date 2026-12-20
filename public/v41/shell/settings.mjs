@@ -428,7 +428,7 @@ $('handle-form')?.addEventListener('submit',async event=>{
   suggestions.hidden=false;
  }
  if(answer?.status===429&&answer.nextChangeAt&&next){
-  next.textContent=t('settings.handleNextChange',{when:new Date(answer.nextChangeAt).toLocaleString(getLang()==='en'?'en-US':'ko-KR',{dateStyle:'medium',timeStyle:'short'})});
+  next.textContent=t('settings.handleNextChange',{when:new Date(answer.nextChangeAt).toLocaleString(getLang()==='en'?'en-US':getLang()==='ja'?'ja-JP':'ko-KR',{dateStyle:'medium',timeStyle:'short'})});
   next.hidden=false;
  }
 });
@@ -471,7 +471,7 @@ function focusSettingsSection(section=''){
  queueMicrotask(()=>{const target=$( {data:'settings-data-title',profile:'account-settings-profile',handle:'account-settings-handle',screen:'account-settings-screen',records:'account-settings-records',account:'account-settings-account'}[section]||'');if(target){target.scrollIntoView({block:'start'});target.focus({preventScroll:true});}});
 }
 const ACCOUNT_DELETE_PHRASE='탈퇴합니다';
-const accountDeletePhrase=()=>getLang()==='en'?'DELETE MY ACCOUNT':ACCOUNT_DELETE_PHRASE;
+const accountDeletePhrase=()=>getLang()==='en'?'DELETE MY ACCOUNT':getLang()==='ja'?'退会します':ACCOUNT_DELETE_PHRASE;
 let accountExpected=null;
 function accountConfirmMatches(){
  const typed=$('account-confirm').value.trim();
