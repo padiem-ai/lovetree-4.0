@@ -830,6 +830,33 @@ const ServerApi=(()=>{
   const got=await http('/api/v5/share-state',{method:'PUT',body:{shareId:String(shareId??''),state:src}});
   return got?.shareState??null;
  }
+ // #3000 묶음 F: 공유 행 하나 — 4.1 공유 주소(shareId)를 그대로 쓴다. 공개 상태를 켜고, 살아 있는 공유가 없을 때만 새로 만든다.
+ async function shareTree(treeKey){
+  await ready();
+  const tree=doc.trees.find(t=>t.id===treeKey);
+  if(!tree)throw fail(404);
+  const id=encodeURIComponent(tree.id);
+  await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'public'}});
+  shares=null;
+  let shareId=await shareFor(tree.id);
+  if(!shareId){
+   const view='book';
+   const {preview}=await http('/api/shares/preview',{method:'POST',body:{treeId:tree.id,view}});
+   const got=await http('/api/shares',{method:'POST',body:{treeId:tree.id,view,previewToken:String(preview?.previewToken||'')}});
+   shareId=String(got?.share?.id||'');
+   shares=null;
+  }
+  if(!shareId)throw fail(500);
+  const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:true};setExtras(all);
+  return shareId
+ }
+ // 주인이 공유를 취소한다(4.1 공유 취소와 같은 길). 취소한 공유 주소는 볼 수 없다.
+ async function revokeShare(shareId){
+  await ready();
+  await http('/api/shares/'+encodeURIComponent(String(shareId||'')),{method:'DELETE'});
+  shares=null;
+  return true
+ }
  // 로그인하고 돌아왔을 때, 떠나기 전 자리(이 탭에 적어 둔 것)를 한 번만 돌려준다.
  function back(){try{const v=sessionStorage.getItem(NEXT_KEY);sessionStorage.removeItem(NEXT_KEY);return v&&v.startsWith('/v5/')?v:''}catch{return ''}}
  // 트리 전용 값: 내 트리는 treeId, 남의 공개 트리는 shareId. 쓰기는 주인만(로그인).
@@ -847,5 +874,5 @@ const ServerApi=(()=>{
   return next
  }
  return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
-  savePlayFull,playCounts,countPlay,room,shareState,saveShareState});
+  savePlayFull,playCounts,countPlay,room,shareState,saveShareState,shareTree,revokeShare});
 })();

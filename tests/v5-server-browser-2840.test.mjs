@@ -2090,7 +2090,7 @@ test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가
   // 3) 놀이 수: 같은 날 같은 사람은 한 번만 센다(서버가 막는다)
   await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
   await A.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-  await A.p.waitForFunction(() => typeof Arcade === 'object', null, { timeout: 20000 });
+  await A.p.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   for (let n = 0; n < 2; n += 1) {
     await A.p.evaluate(() => { Arcade.shut(); Arcade.open('first'); });
     await A.p.waitForTimeout(600); await skipTour(A.p);
@@ -2098,7 +2098,7 @@ test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가
     await A.p.waitForFunction(() => location.pathname === '/v5/result', null, { timeout: 15000 });
     await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
   await A.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-    await A.p.waitForFunction(() => typeof Arcade === 'object', null, { timeout: 20000 });
+    await A.p.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   }
   const counts = await A.p.evaluate(() => account.playCounts({ game: 'first' }));
   assert.deepEqual(counts.games, [{ game: 'first', total: 1, today: 1 }], '같은 날 두 번 해도 한 번만 센다');
@@ -2138,7 +2138,7 @@ test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가
   await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
   await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
   await A.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-  await A.p.waitForFunction(() => typeof Arcade === 'object', null, { timeout: 20000 });
+  await A.p.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   await A.p.evaluate(() => { Arcade.open('duel'); });
   await A.p.waitForFunction(() => /\/v5\/room\?k=/.test(location.pathname + location.search), null, { timeout: 15000 });
   await A.p.waitForTimeout(400); await skipTour(A.p);
@@ -2158,7 +2158,7 @@ test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가
   const gp = await G.newPage(); const gerr = []; gp.on('pageerror', (e) => gerr.push(String(e)));
   await G.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
   await gp.goto(server.origin + '/v5/door', { waitUntil: 'load' });
-  await gp.waitForFunction(() => typeof Arcade === 'object', null, { timeout: 20000 });
+  await gp.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   await gp.evaluate(() => Arcade.open('duo'));
   await gp.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#goLogin'), null, { timeout: 10000 });
   assert.equal(await gp.evaluate(() => Store.nick), '', '게스트는 로그인 전');
@@ -2166,4 +2166,213 @@ test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가
   assert.deepEqual(gerr, [], '게스트 화면 오류 0');
   await G.close();
   await A.ctx.close(); await B.ctx.close();
+});
+
+// ================= #3000 묶음 F: 깔끔하게 · 감정의 길/축하 · 공유 ==========
+// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
+const F_MOMENTS = (VIDEO) => Array.from({ length: 31 }, (_, i) => ({
+  momentKey: 'f-moment-' + String(i).padStart(4, '0'), id: VIDEO, start: i + 1, hit: i + 2, end: i + 4,
+  whole: false, out: false, note: '순간 ' + (i + 1), memo: i === 0 ? '첫 메모' : '', shape: '하트', vertical: false, videoTitle: '영상 ' + (i + 1)
+}));
+async function fOpenTree(dev, key) {
+  await dev.go('/v5/tree?t=' + encodeURIComponent(key));
+  await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await dev.p.waitForTimeout(300);
+}
+async function fGuest(browser, origin, width, url) {
+  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390, locale: 'ko-KR' });
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(url, { waitUntil: 'load' });
+  return { ctx, p, errors };
+}
+
+test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 공유 → 게스트가 공유 주소로 보기 → 남의 변경 403 · 비공개·취소 안내 · 깔끔하게 (1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    await dev.ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const k = await dev.p.evaluate(async (VIDEO) => {
+      const moments = Array.from({ length: 31 }, (_, i) => ({ momentKey: 'f-moment-' + String(i).padStart(4, '0'), id: VIDEO, start: i + 1, hit: i + 2, end: i + 4, whole: false, out: false, note: '순간 ' + (i + 1), memo: i === 0 ? '첫 메모' : '', shape: '하트', vertical: false, videoTitle: '영상 ' + (i + 1) }));
+      return (await account.save({ name: '축하 트리', skin: 'mind', moments })).key;
+    }, VIDEO);
+    await fOpenTree(dev, k);
+
+    // 1) 감정의 길: 순간 수 단추(#seeCount)를 누르면 네 단계 축하가 열린다.
+    const count = await dev.p.evaluate(() => { const b = document.getElementById('seeCount'); const r = b.getBoundingClientRect(); return { tag: b.tagName, disabled: b.disabled, text: b.textContent, w: r.width, h: r.height }; });
+    assert.deepEqual([count.tag, count.disabled, count.text], ['BUTTON', false, '순간 31'], width + ': 순간 수 단추');
+    assert.ok(count.w >= 43.6 && count.h >= 43.6, width + ': 순간 수 단추 44px ' + count.w.toFixed(0) + 'x' + count.h.toFixed(0));
+    await dev.p.locator('#seeCount').click();
+    await dev.p.waitForFunction(() => document.getElementById('cheer').open, null, { timeout: 8000 });
+    await dev.p.waitForTimeout(300);
+    const cheer = await dev.p.evaluate(() => ({
+      steps: [...document.querySelectorAll('#cheerSteps button')].map((b) => ({ text: b.textContent, disabled: b.disabled, h: b.getBoundingClientRect().height })),
+      send: document.getElementById('cheerSend').textContent, sendH: document.getElementById('cheerSend').getBoundingClientRect().height,
+      closeH: document.querySelector('#cheer .x').getBoundingClientRect().height, overflow: document.documentElement.scrollWidth - innerWidth
+    }));
+    assert.deepEqual(cheer.steps.map((s) => s.text), ['처음 순간', '마음이 자람', '이어짐', '꽃핌'], width + ': 감정의 길 네 단계');
+    assert.deepEqual(cheer.steps.map((s) => s.disabled), [false, false, false, false], width + ': 31개를 채워 네 단계가 모두 열린다');
+    assert.ok(cheer.steps.every((s) => s.h >= 43.6), width + ': 단계 단추 44px');
+    assert.ok(cheer.sendH >= 43.6 && cheer.closeH >= 43.6, width + ': 축하 단추·닫기 44px');
+    assert.equal(cheer.send, '모양으로 보내기', width + ': 서른 개를 채운 내 트리는 모양으로 보낸다');
+    assert.ok(cheer.overflow <= 1, width + ': 축하 화면 가로 넘침 0');
+    await dev.p.locator('#cheerSteps button').nth(2).click();
+    await dev.p.waitForTimeout(200);
+    assert.equal(await dev.p.evaluate(() => document.getElementById('cheerLine').textContent), '이어짐', width + ': 단계를 누르면 그 단계가 선다');
+
+    // 2) 공유 창: 축하 모양 고르기·미리보기·주소 복사
+    await dev.p.locator('#cheerSend').click();
+    await dev.p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy'), null, { timeout: 20000 });
+    const share = await dev.p.evaluate(() => {
+      const box = document.getElementById('share');
+      const btns = [...box.querySelectorAll('button')].filter((b) => b.getClientRects().length && !b.hidden);
+      return {
+        name: document.getElementById('shareName').textContent, pic: (document.getElementById('sharePic').src || '').slice(0, 22),
+        forms: [...document.querySelectorAll('#formPick button')].map((b) => ({ v: b.value, p: b.getAttribute('aria-pressed'), h: b.getBoundingClientRect().height })),
+        tight: btns.filter((b) => { const r = b.getBoundingClientRect(); return r.width < 43.6 || r.height < 43.6; }).map((b) => b.dataset.share || b.value || b.className),
+        url: Share.url, overflow: document.documentElement.scrollWidth - innerWidth
+      };
+    });
+    assert.match(share.name, /^30개 · \d+일 만에$/, width + ': 축하 공유 이름');
+    assert.ok(share.pic.startsWith('data:image/'), width + ': 미리보기 그림');
+    assert.deepEqual(share.forms.map((f) => f.v), ['heart', 'star', 'tree'], width + ': 축하 모양 셋(하트·별·나무)');
+    assert.deepEqual(share.forms.map((f) => f.p), ['true', 'false', 'false'], width + ': 축하에서 고른 모양이 골라져 있다');
+    assert.deepEqual(share.tight, [], width + ': 공유 창 누름 칸 44px');
+    assert.ok(share.overflow <= 1, width + ': 공유 창 가로 넘침 0');
+    assert.match(share.url, /\/v5\/tree\?t=[\w-]{20,64}$/, width + ': 4.1 공유 주소(shareId)를 그대로 쓴다');
+    // 모양 바꾸기: 별 → 같은 공유 주소에 새 상태가 저장된다.
+    await dev.p.locator('#formPick button[value=star]').click();
+    await dev.p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.querySelector('#formPick button[value=star]').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+    const url = await dev.p.evaluate(() => Share.url);
+    assert.equal(url, share.url, width + ': 모양을 바꿔도 같은 공유 주소');
+    const sid = url.split('t=')[1];
+    const row = server.shareStateRepo.all().find((r) => r.shareId === sid);
+    assert.deepEqual([row.form, row.n, row.days, row.bare], ['star', 30, 1, true], width + ': 서버 표 lovetree_v5_share_state 에 축하 상태');
+    assert.equal('fold' in row.looks || 'pins' in row.looks, false, width + ': bare 공유는 메모성 값이 저장되지 않는다');
+    // 주소 복사
+    await dev.p.locator('#share [data-share=link]').click();
+    await dev.p.waitForTimeout(350);
+    assert.equal(await dev.p.evaluate(() => document.getElementById('toast').textContent), '링크를 복사했어요', width + ': 주소 복사');
+    const clip = await dev.p.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+    if (clip) assert.equal(clip, url, width + ': 클립보드에 공유 주소');
+    await dev.p.evaluate(() => { const d = document.getElementById('share'); if (d.open) d.close(); });
+
+    // 3) 게스트(로그인 없음, 새 브라우저 문맥)가 공유 주소로 본다.
+    const guest = await fGuest(browser, server.origin, width, url);
+    await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+    await guest.p.waitForFunction(() => document.getElementById('cheer').open && document.getElementById('cheer').classList.contains('got'), null, { timeout: 10000 });
+    await guest.p.waitForTimeout(400);
+    const got = await guest.p.evaluate(() => {
+      const text = document.body.innerText;
+      return { mine: TreePage.tree.mine, line: document.getElementById('cheerLine').textContent, bad: /undefined|\bnull\b|NaN/.test(text), overflow: document.documentElement.scrollWidth - innerWidth, sendHidden: getComputedStyle(document.getElementById('cheerSend')).display === 'none', stepsHidden: getComputedStyle(document.getElementById('cheerSteps')).display === 'none' };
+    });
+    assert.equal(got.mine, false, width + ': 남의 공유');
+    assert.equal(got.line, '30개 · 1일 만에', width + ': 받은 축하 글');
+    assert.equal(got.bad, false, width + ': 화면 글자에 undefined·null 없음');
+    assert.ok(got.overflow <= 1, width + ': 받은 축하 가로 넘침 0');
+    assert.equal(got.sendHidden, true, width + ': 받은 축하에는 보내기 단추 없음');
+    assert.equal(got.stepsHidden, true, width + ': 받은 축하에는 단계 단추 없음');
+    // 모양 위의 점을 누르면 그 순간이 나온다.
+    const box = await guest.p.locator('#cheerSky').boundingBox();
+    let picked = false;
+    for (let fy = 0.16; fy <= 0.84 && !picked; fy += 0.07) for (let fx = 0.16; fx <= 0.84 && !picked; fx += 0.07) {
+      await guest.p.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+      await guest.p.waitForTimeout(90);
+      if (await guest.p.evaluate(() => !document.getElementById('cheer').open)) picked = true;
+    }
+    assert.equal(picked, true, width + ': 점을 누르면 축하가 닫히고 그 순간으로 간다');
+    const after = await guest.p.evaluate(() => ({ at: TreePage.at, line: document.getElementById('seeLine').textContent }));
+    assert.ok(after.at >= 0 && after.at < 31, width + ': 고른 점의 순간으로 옮겼다');
+    assert.ok(after.line && !/undefined|null|NaN/.test(after.line), width + ': 그 순간 글 ' + after.line);
+    // 남이 바꾸려 하면 403 (로그인 전 게스트는 401)
+    const tamperGuest = await guest.p.evaluate((sid) => account.saveShareState(sid, { form: 'heart', n: 1, days: 1 }).then(() => '', (e) => String(e.message)), sid);
+    assert.ok(['401', '403'].includes(tamperGuest), width + ': 로그인 전 변경 막힘 ' + tamperGuest);
+    assert.deepEqual(guest.errors, [], width + ': 게스트 화면 오류 0');
+    await guest.ctx.close();
+    const other = await device(browser, server.origin, { width, as: 'subject-b' });
+    const tamper = await other.p.evaluate((sid) => account.saveShareState(sid, { form: 'heart', n: 1, days: 1 }).then(() => '', (e) => String(e.message)), sid);
+    assert.equal(tamper, '403', width + ': 남이 바꾸려 하면 403');
+    await other.ctx.close();
+
+    // 4) 비공개 트리 공유는 안 보인다: 주인이 나만 보기로 바꾸면 안내가 뜬다.
+    await dev.p.evaluate(() => { const c = document.getElementById('cheer'); if (c.open) c.close(); });
+    // 공유를 만들면 서버는 이미 공개다 — 화면 단추가 '모두에게 공개'인 상태로 맞춘 뒤 한 번 눌러 '나만 보기'로 바꾼다.
+    if (await dev.p.evaluate(() => document.getElementById('treeOpen').textContent === '나만 보기')) {
+      await dev.p.locator('#treeOpen').click();
+      await dev.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개', null, { timeout: 10000 });
+      await dev.p.waitForTimeout(400);
+    }
+    await dev.p.locator('#treeOpen').click();
+    await dev.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '나만 보기', null, { timeout: 10000 });
+    assert.equal(await dev.p.evaluate(() => document.getElementById('treeOpen').textContent), '나만 보기', width + ': 나만 보기로 바꿨다');
+    const secretGuest = await fGuest(browser, server.origin, width, url);
+    await secretGuest.p.waitForFunction(() => document.getElementById('shareDead').open, null, { timeout: 20000 });
+    const secretState = await secretGuest.p.evaluate((sid) => account.shareState(sid).then((v) => 'seen:' + (v && v.form), (e) => String(e.message)), sid);
+    assert.ok(['403', '404'].includes(secretState), width + ': 비공개 공유 상태는 게스트에게 안 보인다 ' + secretState);
+    const dead = await secretGuest.p.evaluate(() => ({ title: document.querySelector('#shareDead b').textContent, path: location.pathname, h: document.getElementById('shareDeadGo').getBoundingClientRect().height }));
+    assert.equal(dead.title, '이 공유는 취소됐어요', width + ': 비공개 공유 안내');
+    assert.equal(dead.path, '/v5/', width + ': 안내와 함께 홈으로');
+    assert.ok(dead.h >= 43.6, width + ': 안내 단추 44px');
+    assert.deepEqual(secretGuest.errors, [], width + ': 비공개 안내 화면 오류 0');
+    await secretGuest.ctx.close();
+    await dev.p.locator('#treeOpen').click();
+    await dev.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개', null, { timeout: 10000 });
+    assert.equal(await dev.p.evaluate(() => document.getElementById('treeOpen').textContent), '모두에게 공개', width + ': 다시 공개로 바꿨다');
+
+    // 5) 주인이 공유를 취소하면 받는 사람에게 안내가 뜬다.
+    await fOpenTree(dev, k);
+    await dev.p.locator('#treeSend').click();
+    await dev.p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy'), null, { timeout: 20000 });
+    const url2 = await dev.p.evaluate(() => Share.url);
+    assert.match(url2, /\/v5\/tree\?t=[\w-]{20,64}$/, width + ': 다시 연 공유 창에도 주소');
+    await dev.p.locator('#share [data-share=more]').click();
+    await dev.p.locator('#share [data-share=revoke]').click();
+    await dev.p.waitForFunction(() => !document.getElementById('share').open, null, { timeout: 10000 });
+    assert.equal(await dev.p.evaluate(() => document.getElementById('toast').textContent), '이 공유는 취소됐어요', width + ': 공유 취소 안내');
+    const goneGuest = await fGuest(browser, server.origin, width, url2);
+    await goneGuest.p.waitForFunction(() => document.getElementById('shareDead').open, null, { timeout: 20000 });
+    assert.equal(await goneGuest.p.evaluate(() => document.querySelector('#shareDead b').textContent), '이 공유는 취소됐어요', width + ': 취소된 공유 안내');
+    assert.deepEqual(goneGuest.errors, [], width + ': 취소 안내 화면 오류 0');
+    await goneGuest.ctx.close();
+
+    // 6) 깔끔하게: 나의 공간에서 바꾼다.
+    await dev.go('/v5/space');
+    await dev.p.waitForFunction(() => !document.getElementById('space').hidden, null, { timeout: 20000 });
+    await dev.p.waitForTimeout(300);
+    const sw = await dev.p.evaluate(() => [...document.querySelectorAll('#space [data-look-swap] button')].map((b) => ({ v: b.value, t: b.textContent, p: b.getAttribute('aria-pressed'), h: b.getBoundingClientRect().height })));
+    assert.deepEqual(sw.map((x) => x.t), ['귀엽게', '깔끔하게'], width + ': 나의 공간에 귀엽게·깔끔하게');
+    assert.deepEqual(sw.map((x) => x.p), ['true', 'false'], width + ': 기본은 귀엽게');
+    assert.ok(sw.every((x) => x.h >= 43.6), width + ': 보기 바꾸기 단추 44px');
+    await dev.p.locator('#space [data-look-swap] button[value=clean]').click();
+    await dev.p.waitForFunction(() => document.documentElement.dataset.look === 'clean', null, { timeout: 5000 });
+    assert.equal(await dev.p.evaluate(() => localStorage.getItem('lt72.look')), 'clean', width + ': 고른 보기가 기기에 남는다');
+    await fOpenTree(dev, k);
+    const clean = await dev.p.evaluate(() => ({ look: document.documentElement.dataset.look, shape: document.getElementById('treeShape').dataset.shape, count: document.getElementById('seeCount').textContent, disabled: document.getElementById('seeCount').disabled, seeBg: getComputedStyle(document.getElementById('seeTree')).backgroundColor, overflow: document.documentElement.scrollWidth - innerWidth }));
+    assert.equal(clean.look, 'clean', width + ': 깔끔하게');
+    assert.equal(clean.disabled, true, width + ': 깔끔하게에서는 감정의 길 단추를 쉰다');
+    assert.equal(clean.count, '31개', width + ': 깔끔하게의 순간 수');
+    assert.ok(['rgba(0, 0, 0, 0)', 'transparent'].includes(clean.seeBg), width + ': 깔끔하게 겉모양(모양 칸 바탕 없음) ' + clean.seeBg);
+    assert.ok(clean.overflow <= 1, width + ': 깔끔하게 가로 넘침 0');
+    const want = await dev.p.evaluate(() => (typeof SHAPES !== 'undefined' && SHAPES.list) ? 'list' : TreePage.tree.skin);
+    assert.equal(clean.shape, want, width + ': 깔끔하게는 재생목록(보기 없으면 저장한 보기)으로 연다');
+    // 깔끔하게에서 모양을 고르면 화면만 바뀌고 저장한 모양은 그대로다.
+    await dev.p.locator('#seeShape').click();
+    await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+    await dev.p.locator('#shapeMenu button', { hasText: '보드' }).click();
+    await dev.p.waitForTimeout(400);
+    const afterShape = await dev.p.evaluate(() => ({ shape: document.getElementById('treeShape').dataset.shape, skin: TreePage.tree.skin }));
+    assert.equal(afterShape.shape, 'board', width + ': 깔끔하게에서 고른 보기');
+    assert.equal(afterShape.skin, 'mind', width + ': 깔끔하게의 보기 고르기는 저장한 모양을 바꾸지 않는다');
+    // 되돌리기: 귀엽게
+    await dev.go('/v5/space');
+    await dev.p.waitForFunction(() => !document.getElementById('space').hidden, null, { timeout: 20000 });
+    await dev.p.locator('#space [data-look-swap] button[value=cute]').click();
+    await dev.p.waitForTimeout(300);
+    assert.equal(await dev.p.evaluate(() => document.documentElement.dataset.look), 'cute', width + ': 귀엽게로 되돌림');
+    await fOpenTree(dev, k);
+    assert.equal(await dev.p.evaluate(() => document.getElementById('treeShape').dataset.shape), 'mind', width + ': 귀엽게는 저장한 보기 그대로');
+    assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
 });

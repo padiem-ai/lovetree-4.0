@@ -90,7 +90,8 @@ const LT=(()=>{
    }))
  }
 
- function quiet(){Door.rest();TreePage.rest();Reel.rest();Places.drop()}
+ // #3000 묶음 F: 대문 모듈(door.js)이 아직 다 실리기 전에 놀이 창을 열어도 멈추지 않게 Door 를 가려서 부른다.
+ function quiet(){if(globalThis.Door)Door.rest();TreePage.rest();Reel.rest();Places.drop()}
  // 화면: 홈 '/'(들어오지 않았으면 대문), 대문 '/door', 나의 공간 '/space', 트리 '/tree?t=번호'(받은 링크는 ?g=), 심기 전 '/new', 방금 끝낸 놀이 '/result', 랜덤 '/mix', 둘이 하는 방 '/room?k='
  const BASE='/v5',route=()=>location.pathname.replace(/^\/v5(?=\/|$)/,'')||'/',at=p=>p.startsWith('/')?BASE+p:p;   // 러브트리 5는 /v5/ 아래에서 돈다
  const place=()=>{const r=route();if(r.startsWith('/p/'))return 'person';

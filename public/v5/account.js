@@ -93,6 +93,11 @@ const account=(()=>{
    news:()=>call('news'),
    newsUnread:()=>call('newsUnread'),
    read:(ids=null)=>call('read',{ids}),
+   // #3000 묶음 F: 축하 공유 상태(LOVETREE 5 공유 행 하나에 얹는다) · 공유 만들기/취소. 서버가 없으면(샘플 층) null.
+   shareState:async shareId=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareState(shareId):null},
+   saveShareState:async(shareId,state)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveShareState(shareId,state):null},
+   shareTree:async treeKey=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareTree(treeKey):''},
+   revokeShare:async shareId=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.revokeShare(shareId):false},
    // #3000 묶음 C: 트리 전용 값(서버 표 lovetree_v5_tree_extras). 서버가 없는 곳(샘플 층)에서는 null 을 돌려준다.
    treeExtras:(treeId)=>ServerApi.mode()==='server'?ServerApi.readExtras({treeId}):Promise.resolve(null),
    saveTreeExtras:(treeId,part)=>ServerApi.mode()==='server'?ServerApi.saveExtras(treeId,part):Promise.resolve(null),
