@@ -47,7 +47,7 @@ async function listenSafe(server) {
   throw new Error('no free port in safe range');
 }
 
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {} } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
@@ -88,6 +88,11 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     const path = url.pathname;
     const subject = cookieOf(req);
     try {
+      // #2995: 지연·실패를 흉내 내는 시험 문 — 기본값은 둘 다 없다.
+      const failStatus = typeof fail === 'function' ? Number(fail(path, req.method)) || 0 : 0;
+      if (failStatus) { calls.push({ path, method: req.method, failed: true }); return send(res, failStatus, { error: { code: 'test_failure' } }); }
+      const waitMs = typeof delay === 'function' ? Number(delay(path, req.method)) || 0 : 0;
+      if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
       if (path === '/auth/login') {
         const next = url.searchParams.get('next') || '/v41/';
         // 시험 편의: ?as=subject-b 로 다른 사람의 쿠키를 세운다(기본은 loginAs).

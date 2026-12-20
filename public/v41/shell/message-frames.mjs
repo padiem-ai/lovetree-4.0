@@ -168,6 +168,7 @@ export function watchFrameMessages(deps, openSharePanel) {
     if (data?.type === MSG.theme) { applyTheme(); paintThemeControls(); }
     if (data?.type === MSG.journeyStep) { journey.noteJourneyStep(data.step); return; }
     if (data?.type === MSG.journeySave) { if (getSource() === 'share') return; journey.saveFirstJourney(data.draft); return; }
+    if (data?.type === MSG.journeyTitle) { if (getSource() === 'share') return; journey.fillJourneyTitle(data); return; }
     if (data?.type === MSG.journeyOpenBook) { journey.openJourneyBook(data); return; }
     if (data?.type === MSG.journeyClose) { journey.closeFirstJourney(); return; }
     if (data?.type === MSG.mediaMetadata && getSource() === 'server' && getMember()?.snapshot().owned) {

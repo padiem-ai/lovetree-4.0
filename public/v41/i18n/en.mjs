@@ -3066,6 +3066,7 @@ export default {
   'journey.restoreRestart': 'Start over',
   'journey.saveError': 'Could not save. Please try again.',
   'journey.saving': 'Saving…',
+  'journey.titleWaiting': 'Getting title…',
   'journey.skip': 'Connect later',
   'journey.stepsAria': 'First journey steps',
   'journey.subjectHelp': 'This becomes your tree name. For example: The performance that night, or The song we loved.',

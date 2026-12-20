@@ -378,3 +378,23 @@ test('여정 화면과 셸이 주고받는 메시지: 단계 알림은 주소 �
     assert.equal(j.calls.historyPush.at(-1), '#journey/03');
   } finally { j.restore(); }
 });
+
+// #2995: 첫 여정 저장 뒤 늦게 도착한 영상 제목은 기존 backfillTitles 길로 저장된 순간의 자동 제목을 실제 제목으로 바꾼다.
+test('#2995 첫 여정 셸: 늦게 온 영상 제목을 backfillTitles로 저장된 순간에 채운다', () => {
+  const h = harness({current: 'first-journey.html'});
+  try {
+    const filled = h.journey.fillJourneyTitle({treeId: 'tree-1', momentId: 'moment-2', url: 'https://www.youtube.com/watch?v=WphuadfDC5w', mediaMetadata: {title: '늦게 온 실제 제목'}});
+    assert.equal(filled, true);
+    const call = h.calls.applied.at(-1);
+    assert.equal(call.mode, 'backfillTitles');
+    assert.deepEqual(call.payload, {items: [{treeId: 'tree-1', momentId: 'moment-2', url: 'https://www.youtube.com/watch?v=WphuadfDC5w', mediaMetadata: {title: '늦게 온 실제 제목'}}]});
+    assert.equal(h.journey.fillJourneyTitle({treeId: 'tree-1', momentId: 'moment-2', url: 'https://www.youtube.com/watch?v=WphuadfDC5w', mediaMetadata: {title: '  '}}), false, '빈 제목은 넘기지 않는다');
+    assert.equal(h.calls.applied.length, 1);
+  } finally { h.restore(); }
+
+  const shared = harness({current: 'first-journey.html', source: 'share'});
+  try {
+    assert.equal(shared.journey.fillJourneyTitle({treeId: 'tree-1', momentId: 'moment-2', url: 'https://www.youtube.com/watch?v=WphuadfDC5w', mediaMetadata: {title: '제목'}}), false, '둘러보기 자료에는 저장하지 않는다');
+    assert.equal(shared.calls.applied.length, 0);
+  } finally { shared.restore(); }
+});
