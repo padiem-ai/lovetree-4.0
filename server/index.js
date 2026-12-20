@@ -241,6 +241,7 @@ const shareService = createShareService({
   productId: LOVETREE_PRODUCT_ID,
   admin,
   handleRepo,
+  followRepo,
   rateLimiter,
   videoAutoTagsRepo,
   autoModeration,

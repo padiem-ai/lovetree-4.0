@@ -1,4 +1,5 @@
 import { FOLLOW_DAILY_LIMIT, FOLLOW_LIMIT, FOLLOW_LIST_MAX } from '../db/follows-postgres.js';
+import { ROLE_AI_CUSTOMER } from '../admin-roles.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -31,7 +32,7 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
 
   return {
     seed,
-    follow({ productId, followerSubjectId, followeeSubjectId, unlimited = false, followBack = false }) {
+    follow({ productId, followerSubjectId, followeeSubjectId, unlimited = false, followBack = false, bot = false }) {
       return write(async () => {
         if (await blocked(productId, followerSubjectId, followeeSubjectId)) return { blocked: true };
         const rows = rowsFor(productId, followerSubjectId);
@@ -47,7 +48,16 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
         const shares = await communityRepo.listDiscoverable({ productId, ownerSubjectId: followeeSubjectId, limit: 1 });
         if (await blocked(productId, followerSubjectId, followeeSubjectId)) return { blocked: true };
         // #2904: 상대가 먼저 나를 따랐으면(맞팔로우) 공개 트리가 없어도 이어진다.
-        if (shares.length === 0 && !followBack) return { unavailable: true };
+        // #3001: 봇(ai_customer)은 공개 아이디가 있으면 공개 트리가 없어도 팔로우를 받는다.
+        let botOpen = false;
+        if (shares.length === 0 && !followBack && bot) {
+          try {
+            botOpen = await communityRepo.roleFor?.({ productId, subjectId: followeeSubjectId }) === ROLE_AI_CUSTOMER
+              && !communityRepo.isPublicSuspendedOwner?.(productId, followeeSubjectId)
+              && !communityRepo.isPendingDeletion?.(productId, followeeSubjectId);
+          } catch { botOpen = false; }
+        }
+        if (shares.length === 0 && !followBack && !botOpen) return { unavailable: true };
         const createdAt = now();
         seed({ productId, followerSubjectId, followeeSubjectId, createdAt });
         return { createdAt };
@@ -69,6 +79,28 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
         if (handle && !await blocked(productId, followerSubjectId, followeeSubjectId)) items.push({ handle, createdAt });
       }
       return items.sort((a, b) => compareText(b.createdAt, a.createdAt) || compareText(a.handle, b.handle)).slice(0, FOLLOW_LIST_MAX);
+    },
+    async followers({ productId, followeeSubjectId, viewerSubjectId = null, limit = FOLLOW_LIST_MAX }) {
+      const found = [];
+      for (const [scope, targets] of byFollower) {
+        let product = '', followerSubjectId = '';
+        try { [product, followerSubjectId] = JSON.parse(scope); } catch { continue; }
+        if (product !== productId || !targets.has(followeeSubjectId)) continue;
+        if (await blocked(productId, followerSubjectId, followeeSubjectId)) continue;
+        if (viewerSubjectId && await blocked(productId, viewerSubjectId, followerSubjectId)) continue;
+        if (communityRepo?.isPublicSuspendedOwner?.(productId, followerSubjectId)) continue;
+        if (communityRepo?.isPendingDeletion?.(productId, followerSubjectId)) continue;
+        found.push({ subjectId: followerSubjectId, createdAt: targets.get(followeeSubjectId) });
+      }
+      if (!found.length || typeof handleRepo?.handlesFor !== 'function') return [];
+      const handles = await handleRepo.handlesFor({ productId, subjectIds: found.map(row => row.subjectId) });
+      const items = [];
+      for (const row of found) {
+        const handle = handles?.get?.(row.subjectId)?.handle;
+        if (handle) items.push({ subjectId: row.subjectId, handle, createdAt: row.createdAt });
+      }
+      const take = Math.max(1, Math.min(FOLLOW_LIST_MAX, Math.trunc(Number(limit)) || FOLLOW_LIST_MAX));
+      return items.sort((a, b) => compareText(b.createdAt, a.createdAt) || compareText(a.handle, b.handle)).slice(0, take);
     },
     async isFollowing({ productId, followerSubjectId, followeeSubjectId }) {
       return !!rowsFor(productId, followerSubjectId)?.has(followeeSubjectId)

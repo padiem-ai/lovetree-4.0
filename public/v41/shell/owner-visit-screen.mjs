@@ -23,9 +23,9 @@ function restoreStorage(snapshot){
 }
 
 export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCurrent,setSource,setActiveShareId,setHandled,flowNavigation,personScreen,applyTheme,setPublicOwner}){
- let handle='',active=false,entryHash='',fromApp=false,token=0,snapshot=null,currentShareId='',entryScroll=null,entryHistoryLength=0;
- function paintBand(){document.body.classList.add('owner-visit-screen');setPublicOwner?.({handle});}
- function hideBand(){document.body.classList.remove('owner-visit-screen');setPublicOwner?.(null);}
+ let handle='',active=false,entryHash='',fromApp=false,token=0,snapshot=null,currentShareId='',entryScroll=null,entryHistoryLength=0,ownerSummary={};
+ function paintBand(){document.body.classList.add('owner-visit-screen');setPublicOwner?.({handle,...ownerSummary});}
+ function hideBand(){document.body.classList.remove('owner-visit-screen');ownerSummary={};setPublicOwner?.(null);}
  document.addEventListener('lt41-owner-visit-exit',event=>{if(active){event.preventDefault();void leave();}});
  async function leave(){
   token+=1;
@@ -55,6 +55,12 @@ export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCu
   if(my!==token||location.hash!==hash)return;
   if(!body?.tree?.moments?.length){missing();return;}
   const metadata=body.visit,view=Object.hasOwn(VISIT_FILES,requestedView)?requestedView:metadata.view;
+  // #3001: 방문 머리줄에 팔로워 수(공개)와 봇 표시를 싣는다.
+  const ownerInfo=metadata.owner;
+  if(ownerInfo&&typeof ownerInfo.handle==='string'){
+   if(Number.isSafeInteger(ownerInfo.followerCount)&&ownerInfo.followerCount>=0)ownerSummary={...ownerSummary,followerCount:ownerInfo.followerCount};
+   if(metadata.aiTester===true)ownerSummary={...ownerSummary,aiTester:true};
+  }
   const theme=metadata.prefs?.theme==='garden'?'garden':'night';
   setVisitMode(true);setVisitPrefs({...metadata.prefs,theme});setVisitTheme(theme);
   currentShareId=metadata.shareId;setActiveShareId(currentShareId);
@@ -83,7 +89,7 @@ export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCu
    // 보기만 옮길 때는 지금 보고 있는 트리를 그대로 두고 화면만 바꾼다(서재에서 다른 트리를 고르면 openShare로 간다).
    return openShare(currentShareId,view);
   }
-  handle=owner;
+  handle=owner;ownerSummary={};
   if(!active){playVisitDoor('enter');entryHash=!initial?location.hash:'#u/'+owner;fromApp=!initial;entryScroll=fromApp?$('person-page')?.scrollTop??null:null;entryHistoryLength=history.length;active=true;snapshot=captureVisitStorage();}
   const my=++token,hash=location.hash;
   document.body.classList.add('owner-visit-screen');

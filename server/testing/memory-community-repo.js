@@ -30,7 +30,7 @@ const newsLineId = (event) => event.kind === 'follow'
   : [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
- const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],appeals=[],aiReactionPrefs=new Map(),followNews=new Map();
+ const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],appeals=[],aiReactionPrefs=new Map(),followNews=new Map(),pendingDeletions=new Set();
  const isBlockedPair=(productId,first,second)=>!!first&&(blocks.has(key(productId,first,second))||blocks.has(key(productId,second,first)));
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
@@ -114,6 +114,10 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  const self={};
  return {
   queryCount:0,
+  roleFor:roleFor?async ({productId,subjectId})=>roleFor({productId,subjectId}):null,
+  isPublicSuspendedOwner:(productId,subjectId)=>isPublicSuspendedOwner(productId,subjectId),
+  isPendingDeletion:(productId,subjectId)=>pendingDeletions.has(key(productId,subjectId)),
+  setPendingDeletion({productId,subjectId,pending=true}){const value=key(productId,subjectId);if(pending)pendingDeletions.add(value);else pendingDeletions.delete(value);},
   async listDiscoverable({productId,viewerSubjectId,ownerSubjectId=null,followOnly=false,countryCode=''}){this.queryCount+=1;const out=[];for await(const row of candidates.call(this,productId,viewerSubjectId,false,ownerSubjectId,followOnly))if(!countryCode||row.ownerCountryCode===countryCode)out.push(copy(row));return out;},
   async listDiscoverableSummaries({productId,viewerSubjectId,limit=240,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null,followOnly=false,countryCode=''}){
    this.queryCount+=1;
@@ -603,9 +607,11 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(parent&&!parent.parentId)await push({...base,kind:'reply'});
   }
   // #2840: 나를 팔로우한 사람마다 한 줄 — 차단·시험 계정·정지 회원은 기존 소식과 같은 경계로 거른다.
+  // #3001: 봇(ai_customer)에게는 팔로우 알림을 보내지 않는다.
+  const followeeIsBot=await role(subjectId)===ROLE_AI_CUSTOMER;
   for(const [value,at] of followNews){
    const [p,follower,followee]=value.split('\0');
-   if(p!==productId||followee!==subjectId||follower===subjectId)continue;
+   if(p!==productId||followee!==subjectId||follower===subjectId||followeeIsBot)continue;
    if(isBlockedPair(productId,subjectId,follower)||isPublicSuspendedOwner(productId,follower))continue;
    const actorRole=await role(follower);
    if(actorRole===ROLE_TESTER)continue;
