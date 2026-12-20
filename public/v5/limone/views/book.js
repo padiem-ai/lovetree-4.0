@@ -7,8 +7,8 @@ export function draw(host,tree,o){
  const sample=!!host.closest('#samples'),closed=!tree.opened&&!sample;
  mount(host,tree,o,'book',({items,selected,tile,mascot,rows,start,n})=>{
  host.left=i=>mascot+'<strong>'+esc(items[i].note||tree.title)+'</strong><small>— '+(i+1)+' —</small>';
- host.right=i=>tile(i,'',true)+(n>1?'<button class="turn">한 장 넘기기 →</button>':'');
- return '<div class="volume'+(closed?' closed':'')+'"><div class="left">'+host.left(selected)+'</div><div class="right">'+host.right(selected)+'</div><section class="sheet" hidden></section>'+(closed?'<button class="jacket" aria-label="책 펼치기"><span class="outer">'+mascot+'<b>'+esc(tree.title)+'</b></span><span class="inner"></span></button>':'')+'</div><div class="books">'+rows.map((_,i)=>'<button data-pick="'+(start+i)+'" aria-pressed="'+(start+i===selected)+'" style="--h:'+(i*49%360)+'">'+(start+i+1)+'</button>').join('')+'</div><i class="lens" hidden></i>'
+ host.right=i=>tile(i,'',true)+(n>1?'<button class="turn">'+esc(T('turnThePage'))+'</button>':'');
+ return '<div class="volume'+(closed?' closed':'')+'"><div class="left">'+host.left(selected)+'</div><div class="right">'+host.right(selected)+'</div><section class="sheet" hidden></section>'+(closed?'<button class="jacket" aria-label="'+esc(T('openTheBook'))+'"><span class="outer">'+mascot+'<b>'+esc(tree.title)+'</b></span><span class="inner"></span></button>':'')+'</div><div class="books">'+rows.map((_,i)=>'<button data-pick="'+(start+i)+'" aria-pressed="'+(start+i===selected)+'" style="--h:'+(i*49%360)+'">'+(start+i+1)+'</button>').join('')+'</div><i class="lens" hidden></i>'
 },({move,selected,n,items})=>{
  const vol=host.querySelector('.volume'),L=vol.querySelector('.left'),R=vol.querySelector('.right'),sheet=vol.querySelector('.sheet'),quick=matchMedia('(prefers-reduced-motion:reduce)').matches;
  let at=selected,dir=0,to=0,p=0,moved=false,next=0,fast=false,strips=[],wide=0;

@@ -19,7 +19,7 @@ const Memo=(()=>{
  };
  async function act(rule,a,b){
    const t=TreePage.tree,mixKey=t.mix&&TreePage.spot(a);
-   if(t.mix)try{await account.change(mixKey,a,{memo:b});await Store.load()}catch{LT.toast('다시 시도해 주세요')}
+   if(t.mix)try{await account.change(mixKey,a,{memo:b});await Store.load()}catch{LT.toast(T('pleaseTryAgain'))}
    else await TreePage.change(key=>rule==='memo'?account.change(key,a,{memo:b}):account[rule](key,a,b),d=>{d.loose??=[];rules[rule](d,a,b)});
    await TreePage.refresh()
  }
@@ -78,7 +78,7 @@ const Memo=(()=>{
  function write({from='',loose='',text='',node}){
    if(writer||!from&&!loose)return;
    const r=node.getBoundingClientRect(),room=$('treeShape').getBoundingClientRect(),in2=r.left>=room.left-2&&r.right<=room.right+2&&r.top>=room.top-2&&r.bottom<=room.bottom+60,sheet=LT.el('div','paper writer'),input=LT.el('textarea');
-   writer=sheet;input.value=text;input.maxLength=160;input.rows=1;input.placeholder='메모';input.ariaLabel='메모';sheet.append(input);document.body.append(sheet);
+   writer=sheet;input.value=text;input.maxLength=160;input.rows=1;input.placeholder=T('note');input.ariaLabel=T('note');sheet.append(input);document.body.append(sheet);
    const from0=in2?room.left+6:10,to0=in2?room.right-6:innerWidth-10,w=Math.min(to0-from0,Math.max(240,r.width));
    sheet.style.cssText='width:'+w+'px;left:'+clamp(r.left,from0,to0-w)+'px;top:'+clamp(r.top,10,innerHeight-150)+'px';
    const grow=()=>{input.style.height='0';input.style.height=Math.min(150,input.scrollHeight)+'px'};
@@ -96,12 +96,12 @@ const Memo=(()=>{
  // 영상 아래의 종이: 지금 보는 순간의 메모
  function paper(m,can){
    const text=m.memo||'';
-   if(!can&&!text)return LT.el('p','noPaper','아직 메모가 없어요');
-   const b=LT.el('div','paper'+(text?'':' blank')),p=LT.el('p','',text||'메모'),key=m.momentKey,now=fold(key);
+   if(!can&&!text)return LT.el('p','noPaper',T('noNotesYet'));
+   const b=LT.el('div','paper'+(text?'':' blank')),p=LT.el('p','',text||T('note')),key=m.momentKey,now=fold(key);
    b.append(p);b.dataset.fold=now;if(can)hand(b,{from:key,text});
    if(text){
      // 접힌 귀퉁이: 접힘 → 펼침 → (세 줄을 넘으면) 전부 → 접힘
-     const ear=LT.button('ear','',()=>setFold(key,now==='x'?'':now==='o'?b.dataset.more?'x':'':'o'),now?'접기':'펴기');ear.dataset.own='';
+     const ear=LT.button('ear','',()=>setFold(key,now==='x'?'':now==='o'?b.dataset.more?'x':'':'o'),now?T('fold'):T('unfold'));ear.dataset.own='';
      b.append(ear);requestAnimationFrame(()=>{const long=p.scrollHeight>p.clientHeight+2;if(now==='o'&&long)b.dataset.more='1';ear.hidden=!now&&!long})
    }
    return b
@@ -135,12 +135,12 @@ const Memo=(()=>{
    const all=tree.mine&&!tree.mix&&tree.loose||[],pins=tree.looks?.pins||{},list=all.filter(x=>pins[x.memoKey]?.m!==$('treeShape').dataset.shape);
    if(box.hidden!==!list.length){box.hidden=!list.length;if(!list.length)show(false)}
    page.classList.toggle('traying',!!list.length);
-   $('trayCount').textContent=list.length;tab.ariaLabel='떼어 둔 메모 '+list.length;
+   $('trayCount').textContent=list.length;tab.ariaLabel=T('tornN',list.length);
    listBox.replaceChildren(...list.map(x=>{
      const m=at(tree,x.from),b=LT.el('article','tnote');
      if(m){
        // 어느 순간의 메모인지: 그림을 누르면 그 순간을 튼다.
-       const head=LT.button('from','',()=>{if(phone())show(0);TreePage.play(m.momentKey)},LT.line(m)+' 재생'),img=LT.pic(LT.el('img'),m);head.dataset.own='';
+       const head=LT.button('from','',()=>{if(phone())show(0);TreePage.play(m.momentKey)},T('playX',{x:LT.line(m)})),img=LT.pic(LT.el('img'),m);head.dataset.own='';
        img.alt='';head.append(img,LT.el('span','',m.note||m.videoTitle||''));b.append(head)
      }
      b.append(LT.el('p','',x.text));return hand(b,{loose:x.memoKey,text:x.text})

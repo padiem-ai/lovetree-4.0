@@ -54,18 +54,18 @@ const LT=(()=>{
  const line=m=>m.note.trim()||m.memo||m.videoTitle||'';
  const time=m=>m.whole?'':cutTime(m.start)+' ~ '+cutTime(m.end);
  // 30개가 한 그루. 31번째는 2번째 그루의 첫째.
- const count=n=>'순간 '+n+(n<=30?' / 30':'');
- const talks=n=>n?'댓글 '+n:'';
+ const count=n=>T('treeCount',n)+(n<=30?' / 30':'');
+ const talks=n=>n?T('commentsN',n):'';
  const join2=(...a)=>a.filter(Boolean).join(' · ');
  // 첫 순간을 심은 날이 1일째
  function days(first){
    if(!first)return '';
    const day=t=>{const d=new Date(t);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5};
-   return '좋아한 지 '+(day(Date.now())-day(first)+1)+'일째'
+   return T('dayN',day(Date.now())-day(first)+1)
  }
  function ago(t){
    const m=Math.floor((Date.now()-t)/6e4);
-   return m<1?'방금':m<60?m+'분 전':m<1440?Math.floor(m/60)+'시간 전':Math.floor(m/1440)+'일 전'
+   return m<1?T('justNow'):m<60?T('minutesAgo',m):m<1440?T('hoursAgo',Math.floor(m/60)):m<1440*31?T('daysAgo',Math.floor(m/1440)):m<1440*365?T('monthsAgo',Math.floor(m/1440/30)):T('yearsAgo',Math.floor(m/1440/365))
  }
 
  let toastTimer=0;
@@ -76,7 +76,7 @@ const LT=(()=>{
    clearTimeout(toastTimer);toastTimer=setTimeout(()=>{try{t.hidePopover()}catch{}},act?6000:2300)
  }
  const isLight=()=>document.documentElement.dataset.theme==='light';
- function paintLight(){document.querySelectorAll('[data-do=light]').forEach(b=>{b.innerHTML=icon(isLight()?'moon':'sun');b.ariaLabel=b.title=isLight()?'어둡게':'밝게'})}
+ function paintLight(){document.querySelectorAll('[data-do=light]').forEach(b=>{b.innerHTML=icon(isLight()?'moon':'sun');b.ariaLabel=b.title=isLight()?T('dark'):T('light')})}
  function light(to=isLight()?'dark':'light'){
    document.documentElement.dataset.theme=to;storeLocal('theme',to);paintLight()
  }
@@ -143,8 +143,8 @@ const LT=(()=>{
    const opt=after||{};after=null;show(opt)
  });
  async function copy(url){
-   try{await navigator.clipboard.writeText(url);toast('링크를 복사했어요')}
-   catch{toast('링크를 복사하지 못했어요')}
+   try{await navigator.clipboard.writeText(url);toast(T('linkCopied'))}
+   catch{toast(T('couldntCopyTheLink'))}
  }
  // [보내기]: 어디서 눌러도 트리 페이지 주소
  const treeLink=key=>location.origin+BASE+'/tree?t='+key;
@@ -157,7 +157,7 @@ const LT=(()=>{
    const d=$('join'),tree=next?.tree;
    d.classList.toggle('low',!!next?.planted);$('sprout').hidden=!tree||!!next?.planted;$('joinLemon').src=lemon(tree?'heart':'wave');
    if(tree)d.querySelector('.stack').replaceWith(stack(tree.moments.slice().reverse()));
-   $('joinName').textContent=tree?'내 공간에 심기':'로그인';$('nickGo').textContent=tree?'심기':'들어가기';$('joinLemon').hidden=!!next?.planted;
+   $('joinName').textContent=tree?T('plantInMySpace'):T('logIn');$('nickGo').textContent=tree?T('plant'):T('enter');$('joinLemon').hidden=!!next?.planted;
    d.dataset.step='who';if(!d.open)d.showModal()
  }
  // 2 연결: 4.x 서버에 붙어 있으면 별명 대신 4.x 로그인으로 간다(구글·이메일 고르기는 그 화면에서). 담아 둔 초안은 돌아와서 심는다.
@@ -179,7 +179,7 @@ const LT=(()=>{
      $('join').close();
      if(job?.planted){Planting.land(spot);return}
      if(spot)swap(spot.path,{at:spot.at});else show()
-   }catch{toast('다시 시도해 주세요')}
+   }catch{toast(T('pleaseTryAgain'))}
    finally{busy=false;$('nickGo').disabled=false}
  };
  const login=()=>join();
@@ -200,13 +200,13 @@ const LT=(()=>{
  });
  $('join').addEventListener('close',()=>setTimeout(()=>{if(!$('join').open&&!$('door').hidden)Door.wake()},60));
  $('leave').onclick=async()=>{
-   try{await Store.leave();$('me').close();swap('/')}catch{toast('다시 시도해 주세요')}
+   try{await Store.leave();$('me').close();swap('/')}catch{toast(T('pleaseTryAgain'))}
  };
  function me(){
    quiet();$('meName').textContent=Store.nick;$('mePic').src=lemon(Store.me.characterId);
    meFace();
    $('meLemons').replaceChildren(...LEMONS.map(k=>{
-     const b=button('','',async()=>{try{await Store.lemon(k);me();show()}catch{toast('다시 시도해 주세요')}},k),img=el('img');
+     const b=button('','',async()=>{try{await Store.lemon(k);me();show()}catch{toast(T('pleaseTryAgain'))}},k),img=el('img');
      img.src=lemon(k);img.alt='';b.append(img);b.setAttribute('aria-pressed',k===Store.me.characterId);return b
    }));
    if(!$('me').open)$('me').showModal()
@@ -234,26 +234,30 @@ const LT=(()=>{
  async function begin(){
    Places.mount();paintLight();document.querySelectorAll('.plays').forEach(plays);
    if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
-   try{await Store.load()}catch{toast('내 공간을 열 수 없어요')}
+   try{await Store.load()}catch{toast(T('cantOpenYourSpace'))}
    // 2 연결: 4.x 로그인에서 돌아왔다. 떠나기 전 자리로 가고, 담아 둔 초안이 있으면 함께 심는다.
    const back=account.back();
    if(back&&Store.nick){
      history.replaceState(null,'',back);
-     if(Store.draft())try{const s=await Store.plantDraft();swap(s.path,{at:s.at});return}catch{toast('다시 시도해 주세요')}
+     if(Store.draft())try{const s=await Store.plantDraft();swap(s.path,{at:s.at});return}catch{toast(T('pleaseTryAgain'))}
    }
    const raw=location.hash.replace(/=+$/,'');
    if(raw){
      const id=Store.give(raw);
-     if(!id)toast('링크를 열 수 없어요');
+     if(!id)toast(T('cantOpenThisLink'));
      history.replaceState(null,'',at(id?'/tree?g='+id:'/'))
    }
    show();document.documentElement.classList.add('up')
  }
  // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
+ // #3000: 4.1 로 갈 때 지금 언어를 주소에 붙인다(?lang=). 4.1 이 아는 말(ko·en·ja)일 때만 붙인다.
  const to41=()=>{
-   const t=typeof TreePage==='object'&&TreePage?TreePage.tree:null;
-   if(t&&t.key)return t.mine?'/v41/?account=1#my/tree?tree='+encodeURIComponent(t.key):'/v41/#visit/'+encodeURIComponent(t.key)+'/book';
-   return '/v41/'
+   const t=typeof TreePage==='object'&&TreePage?TreePage.tree:null,q=[];
+   if(t&&t.key&&t.mine)q.push('account=1');
+   if(Lang.now!=='ko'&&['ko','en','ja'].includes(Lang.now))q.push('lang='+Lang.now);
+   const head='/v41/'+(q.length?'?'+q.join('&'):'');
+   if(t&&t.key)return t.mine?head+'#my/tree?tree='+encodeURIComponent(t.key):head+'#visit/'+encodeURIComponent(t.key)+'/book';
+   return head
  };
  document.addEventListener('click',e=>{const a=e.target&&e.target.closest?e.target.closest('a[data-to41]'):null;if(!a)return;e.preventDefault();location.assign(to41())});
  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});

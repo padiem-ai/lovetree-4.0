@@ -54,7 +54,7 @@ const ServerApi=(()=>{
  async function person(){
   let handle='';
   try{handle=(await http('/api/account/handle'))?.handle||''}catch{}
-  return {name:handle||'나',characterId:lemon()};
+  return {name:handle||T('me'),characterId:lemon()};
  }
 
  // ---------- 이 기기에만 두는 5 전용 값 ----------
@@ -153,7 +153,7 @@ const ServerApi=(()=>{
   const em=ex.moments||{};
   const moments=walk(tree.moments||[]).map(m=>toV5Moment(m,em[m.id])).filter(Boolean);
   if(!moments.length)return null;
-  const out={name:cut(tree.title||tree.subject,64)||'내 트리',kind:ex.kind||'basic',skin:ex.skin||'mind',firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
+  const out={name:cut(tree.title||tree.subject,64)||T('myTree'),kind:ex.kind||'basic',skin:ex.skin||'mind',firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
   if(ex.looks)out.looks=ex.looks;
   if(ex.play)out.play=ex.play;
   if(ex.open)out.open=true;
@@ -194,7 +194,7 @@ const ServerApi=(()=>{
   const root=all.find(m=>m.parentId===null)||all[0];
   root.parentId=null;
   for(const m of all)if(m!==root&&m.parentId===null)m.parentId=root.id;
-  const title=cut(v5.name,100)||'내 트리';
+  const title=cut(v5.name,100)||T('myTree');
   const tree=old?{...old}:{id:'',subject:cut(title,60),openView:undefined,coverMomentId:'',coverDesign:'',inbox:false,createdAt:clock};
   Object.assign(tree,{title,moments:all,updatedAt:clock});
   if(!all.some(m=>m.id===tree.coverMomentId))tree.coverMomentId='';
@@ -281,7 +281,7 @@ const ServerApi=(()=>{
     if(typeof it?.videoId!=='string'||!/^[\w-]{11}$/.test(it.videoId)||!SHARE.test(it.shareId||''))continue;
     const s=Number.isInteger(it.startSeconds)?it.startSeconds:null,en=Number.isInteger(it.endSeconds)?it.endSeconds:null;
     const whole=s===null&&en===null,start=whole?0:s??0,end=whole?0:(en!==null&&en>start?en:start+60);
-    if(!trees.has(it.shareId))trees.set(it.shareId,{key:it.shareId,name:cut(it.treeTitle,64)||'러브트리',kind:'basic',skin:'mind',who:it.owner?.handle||'',mine:false,characterId:LEMONS[0],loose:[],moments:[]});
+    if(!trees.has(it.shareId))trees.set(it.shareId,{key:it.shareId,name:cut(it.treeTitle,64)||T('lovetree'),kind:'basic',skin:'mind',who:it.owner?.handle||'',mine:false,characterId:LEMONS[0],loose:[],moments:[]});
     const tree=trees.get(it.shareId);
     if(!tree.moments.some(m=>m.momentKey===String(it.id)))tree.moments.push({momentKey:String(it.id),id:it.videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false});
    }
@@ -348,7 +348,7 @@ const ServerApi=(()=>{
   const rows=(Array.isArray(got?.comments)?got.comments:[]).filter(c=>c&&!c.deleted)
    .slice().sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
   // #2953: 4.1 댓글 머리줄(역할 표시 · 공개 아이디 · 주인 칩)과 번역 단추가 쓰는 값을 그대로 넘긴다.
-  return rows.map(c=>({id:c.id,who:c.authorHandle||(c.mine?(me?.name||'나'):String(c.authorLabel||'').replace(/^@/,'')),text:typeof c.body==='string'?c.body:'',mine:!!c.mine,
+  return rows.map(c=>({id:c.id,who:c.authorHandle||(c.mine?(me?.name||T('me')):String(c.authorLabel||'').replace(/^@/,'')),text:typeof c.body==='string'?c.body:'',mine:!!c.mine,
    authorHandle:c.authorHandle||'',authorLabel:c.authorLabel||'',aiTester:c.aiTester===true,isOwner:c.isOwner===true,createdAt:c.createdAt||'',shareId}));
  }
  async function comment(p){
@@ -419,7 +419,7 @@ const ServerApi=(()=>{
  }
  async function translate(p){
   await ready();
-  return await http('/api/text-translations',{method:'POST',body:{source_kind:'comment',source_id:String(p.id||''),share_id:String(p.shareId||''),target_lang:'ko'}});
+  return await http('/api/text-translations',{method:'POST',body:{source_kind:'comment',source_id:String(p.id||''),share_id:String(p.shareId||''),target_lang:(typeof Lang==='object'&&Lang.now)||'ko'}});
  }
  // ---------- 5 놀이 기록(#2884 ①): 5 전용 표(lovetree_v5_plays) ----------
  // 서버가 준 판 한 줄을 5 화면이 쓰는 play 모양으로 바꾼다(기기 저장 extras 의 play 와 같은 칸).
@@ -569,14 +569,14 @@ const ServerApi=(()=>{
   for(const line of Array.isArray(got?.lines)?got.lines:[]){
    const kind={heart:'like',favorite:'take',comment:'comment',reply:'reply'}[line?.kind];
    if(!kind)continue; // 제재(sanction) 등 5 소식 자리에 없는 종류는 4.1 화면에서 본다
-   const who=Array.isArray(line.actorHandles)&&line.actorHandles[0]?String(line.actorHandles[0]):'어떤 분';
+   const who=Array.isArray(line.actorHandles)&&line.actorHandles[0]?String(line.actorHandles[0]):T('someoneAlt');
    const at=Date.parse(line.lastAt)||Date.now();
    if(kind==='reply'){
     out.push({id:String(line.id),kind,who,at,read:true,treeKey:SHARE.test(line.shareId||'')?line.shareId:'',momentKey:line.momentId||'',title:'',line:cut(line.lastBody,64),video:''});
     continue;
    }
    const own=trees.get(line.treeId)||null;
-   const title=cut(own?.title||own?.subject,64)||'내 트리';
+   const title=cut(own?.title||own?.subject,64)||T('myTree');
    const m=own&&line.momentId?(own.moments||[]).find(x=>x.id===line.momentId)||null:null;
    out.push({id:String(line.id),kind,who,at,read:true,treeKey:own?own.id:'',momentKey:line.momentId||'',title,
     line:cut(m?.note||m?.title,64)||'',video:(own&&videoOf(m||(own.moments||[])[0]||{}))||''});

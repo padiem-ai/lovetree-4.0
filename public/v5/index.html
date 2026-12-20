@@ -6,7 +6,17 @@
 <link rel="stylesheet" href="/v5/style.css"><link rel="stylesheet" href="/v5/tree.css"><link rel="stylesheet" href="/v5/reel.css"><link rel="stylesheet" href="/v5/compose/range.css"><link rel="stylesheet" href="/v5/compose/compose.css">
 <link rel="stylesheet" href="/v5/limone76.css"><link rel="stylesheet" href="/v5/browse.css">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+<script>(()=>{ // #3000 언어: 주소 ?lang= → 이 탭 세션 → 고른 것(v5 저장 → 4.1 저장) → 브라우저 → 한국어.
+  const five=['ko','en','ja','es','pt'],known=v=>{v=String(v||'').slice(0,2).toLowerCase();return five.includes(v)?v:''},ask=known(new URLSearchParams(location.search).get('lang'));let on='';
+  try{if(ask)sessionStorage.setItem('lt72.lang',ask);on=ask||known(sessionStorage.getItem('lt72.lang'))||known(localStorage.getItem('lt72.lang'))||known(localStorage.getItem('lt41.lang'))}catch{on=ask}
+  on=on||(navigator.languages||[navigator.language]).map(known).find(Boolean)||'ko';document.documentElement.lang=on==='pt'?'pt-BR':on;
+  // 고른 언어에 아직 없는 문구는 en → ko 순으로 대신 쓴다(새 문구는 먼저 한국어에만 들어온다). 그 글은 LT_LANG_FALLBACK 에 남긴다.
+  const one=k=>"<script src='/v5/limone/lang/"+k+".js'><\/script><script>__ltLang['"+k+"']=globalThis.LANG<\/script>";
+  document.write("<script>globalThis.__ltLang={}<\/script>"+one(on)+(on==='en'?'':one('en'))+(on==='ko'?'':one('ko'))+
+    "<script>(()=>{const m=globalThis.__ltLang;globalThis.LANG=m['"+on+"'];globalThis.LT_LANG_FALLBACK={en:m.en||m['"+on+"'],ko:m.ko||m['"+on+"']};try{delete globalThis.__ltLang}catch{}})()<\/script>")
+})()</script>
 <script src="/v5/brand.js"></script>
+
 </head>
 <body class="site" data-mode="idle">
 
@@ -19,56 +29,56 @@
   <!-- 머리줄: 어느 화면에서나 같은 자리. 로고 그림은 brand.js 가 일곱 친구 중 하나로 바꾼다 -->
   <header id="homeTop"><div class="logo"><button id="brandToggle" type="button" aria-controls="brandChoices" aria-expanded="false"><img src="/v5/limone/assets/mark.svg" alt=""></button><a href="/v5/" data-do="top">LoveTree</a></div>
     <nav id="menu" aria-label="메뉴"><button data-do="top"><i></i><span data-t="home">홈</span></button><button data-do="browse"><i></i><span data-t="menuBrowse">순간</span></button><button data-do="trees"><i></i><span data-t="trees">트리</span></button><button data-do="games"><i></i><span data-t="plays">놀이</span></button><button data-do="lovees"><i></i><span data-t="menuLovees">러비</span></button><button data-do="add" class="add"><i></i><span data-t="save">담기</span></button><button data-do="space"><i></i><span data-t="menuSpace">나의 공간</span></button></nav>
-    <a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button class="round" data-do="light" data-tl="light"></button><button class="line small" id="homeLogin" data-do="login" data-t="logIn">로그인</button><button class="round" id="meGo" data-do="me" data-tl="menuMe" data-tt="menuMe"></button></header>
+    <button id="langGo" class="round" data-lang-go data-tl="language" aria-haspopup="true" aria-controls="langPop"></button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button class="round" data-do="light" data-tl="light"></button><button class="line small" id="homeLogin" data-do="login" data-t="logIn">로그인</button><button class="round" id="meGo" data-do="me" data-tl="menuMe" data-tt="menuMe"></button></header>
   <main id="flow">
-    <section id="empty" hidden><img src="/v5/lemon/wave.png" alt=""><form class="paste"><input type="text" inputmode="url" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크 붙여넣기" autocomplete="off" autocapitalize="off" spellcheck="false"></form></section>
+    <section id="empty" hidden><img src="/v5/lemon/wave.png" alt=""><form class="paste"><input type="text" inputmode="url" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크 붙여넣기" data-tp="pasteAYoutubeLink" data-tl="pasteAYoutubeLink" autocomplete="off" autocapitalize="off" spellcheck="false"></form></section>
     <section id="resume" hidden>
-      <div id="stage"><button id="still" aria-label="이어 보기"><img alt=""></button></div>
+      <div id="stage"><button id="still" aria-label="이어 보기" data-tl="keepWatching"><img alt=""></button></div>
       <div id="now"><img class="friend" src="/v5/lemon/wave.png" alt="">
         <h1 id="nowLine"></h1><p id="nowMemo"></p><p id="nowTree"></p>
         <div id="nowThumbs"></div>
-        <div id="nowActs"><button class="yes" id="playNow">이어 보기</button><button class="line" id="sendThis">보내기</button></div>
+        <div id="nowActs"><button class="yes" id="playNow" data-t="keepWatching">이어 보기</button><button class="line" id="sendThis" data-t="send">보내기</button></div>
       </div>
     </section>
-    <section class="lane" id="laneUnplanted" hidden><header><h2>아직 안 심은 놀이</h2></header><div class="rail"></div></section>
-    <section class="lane" id="laneTrees" hidden><header><h2>내 트리</h2></header><div class="rail"></div></section>
-    <section class="lane" id="laneRecent" hidden><header><h2>최근 담은 순간</h2></header><div class="rail"></div></section>
-    <section class="lane" id="laneGot" hidden><header><h2>친구가 보낸 트리</h2></header><div class="rail"></div></section>
+    <section class="lane" id="laneUnplanted" hidden><header><h2 data-t="laneUnplanted">아직 안 심은 놀이</h2></header><div class="rail"></div></section>
+    <section class="lane" id="laneTrees" hidden><header><h2 data-t="myTree">내 트리</h2></header><div class="rail"></div></section>
+    <section class="lane" id="laneRecent" hidden><header><h2 data-t="recentlySaved">최근 담은 순간</h2></header><div class="rail"></div></section>
+    <section class="lane" id="laneGot" hidden><header><h2 data-t="treesFromFriends">친구가 보낸 트리</h2></header><div class="rail"></div></section>
     <section class="lane" id="lanePlay" hidden><div class="plays"></div></section>
   </main>
-  <main id="space" hidden><header><h1>나의 공간</h1><span class="head-acts"><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a><button class="yes" id="mixGo" hidden>랜덤으로 이어 보기</button></span></header><div id="mates" hidden></div><div id="plots"></div></main>
+  <main id="space" hidden><header><h1 data-t="menuSpace">나의 공간</h1><span class="head-acts"><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a><button class="yes" id="mixGo" hidden data-t="shuffleAll">랜덤으로 이어 보기</button></span></header><div id="mates" hidden></div><div id="plots"></div></main>
   <!-- 둘러보기의 순간(reel.js) -->
   <main id="reel" hidden><div id="rlCard">
-    <header id="rlTop"><span class="swap"><button id="rlTrees">트리</button><button aria-pressed="true">순간</button></span><span class="grow"></span><button class="line" id="rlEnd"></button><button class="line" id="rlInfo">순간 정보</button><button class="line" id="rlRange"></button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a></header>
+    <header id="rlTop"><span class="swap"><button id="rlTrees" data-t="trees">트리</button><button aria-pressed="true" data-t="moments">순간</button></span><span class="grow"></span><button class="line" id="rlEnd"></button><button class="line" id="rlInfo" data-t="info">순간 정보</button><button class="line" id="rlRange"></button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></header>
     <div id="rlStage"><div id="rlSlot"></div><div id="rlBar"><i></i></div></div>
     <div id="rlFoot"><button id="rlWho"><img id="rlFace" alt=""><span><b id="rlPerson"></b><small id="rlTree"></small></span></button><h2 id="rlLine"></h2></div>
     <div id="rlActs"><button id="rl_like"></button><button id="rl_talk"></button><button id="rl_add"></button><button id="rl_tree"></button><button id="rl_share"></button><button id="rl_sound"></button></div>
     <div id="rlDone" hidden></div><section id="rlPanel" hidden></section></div>
-    <div id="rlSteps"><button id="rlUp" aria-label="앞 순간"></button><button id="rlDown" aria-label="다음 순간"></button></div></main>
+    <div id="rlSteps"><button id="rlUp" aria-label="앞 순간" data-tl="previousMoment"></button><button id="rlDown" aria-label="다음 순간" data-tl="nextMoment"></button></div></main>
   <main id="treePage" hidden>
-    <header id="treeTop"><button id="treeBack" aria-label="뒤로">‹</button><h1 id="treeName"></h1><button id="nameGo" aria-label="이름 바꾸기" title="이름 바꾸기" hidden></button><input id="nameEdit" maxlength="64" aria-label="트리 이름" autocomplete="off" hidden>
+    <header id="treeTop"><button id="treeBack" aria-label="뒤로" data-tl="goBack">‹</button><h1 id="treeName"></h1><button id="nameGo" aria-label="이름 바꾸기" title="이름 바꾸기" data-tl="rename" data-tt="rename" hidden></button><input id="nameEdit" maxlength="64" aria-label="트리 이름" data-tl="treeName" autocomplete="off" hidden>
       <span id="treeDays"></span><span id="treeWho"></span><span id="treeOutcome"></span><span class="grow"></span>
-      <button class="line small" id="treeAgain" hidden>이 놀이 다시 하기</button><span id="treeAgainNote" hidden>새 기록으로 따로 남아요</span><button class="line small" id="treeDare" hidden>도전 보내기</button>
-      <button class="line small" id="treeOpen" hidden></button><button class="line small" id="treeSend">보내기</button><button class="yes small" id="treePlant" hidden>내 공간에 심기</button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기">러브트리 4.1</a></header>
+      <button class="line small" id="treeAgain" hidden data-t="replayThisPlay">이 놀이 다시 하기</button><span id="treeAgainNote" hidden data-t="playAgainNote">새 기록으로 따로 남아요</span><button class="line small" id="treeDare" hidden data-t="sendDare">도전 보내기</button>
+      <button class="line small" id="treeOpen" hidden></button><button class="line small" id="treeSend" data-t="send">보내기</button><button class="yes small" id="treePlant" hidden data-t="plantInMySpace">내 공간에 심기</button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></header>
     <section id="see">
-      <div id="seeStage"><button id="seeStill" aria-label="재생"><img alt=""></button><div id="seeSlot"></div>
-        <div id="seeView" role="group" aria-label="영상 보기 (Video view)"><button id="seeViewNormal" aria-label="보통 보기 (Normal)" aria-pressed="true" title="보통 보기 (Normal)">보통</button><button id="seeViewWide" aria-label="넓게 보기 (Wide)" aria-pressed="false" title="넓게 보기 (Wide)">넓게</button><button id="seeViewSolo" aria-label="영상만 보기 (Video only)" aria-pressed="false" title="영상만 보기 (Video only)">영상만</button><button id="seeFs" aria-label="전체 화면 (Fullscreen)" aria-pressed="false" title="전체 화면 (Fullscreen)">⛶</button></div></div>
+      <div id="seeStage"><button id="seeStill" aria-label="재생" data-tl="play2"><img alt=""></button><div id="seeSlot"></div>
+        <div id="seeView" role="group" aria-label="영상 보기 (Video view)" data-tl="vViewGroup"><button id="seeViewNormal" aria-label="보통 보기 (Normal)" data-tl="vNormalLabel" aria-pressed="true" title="보통 보기 (Normal)" data-tt="vNormalLabel" data-t="viewNormal">보통</button><button id="seeViewWide" aria-label="넓게 보기 (Wide)" data-tl="vWideLabel" aria-pressed="false" title="넓게 보기 (Wide)" data-tt="vWideLabel" data-t="viewWide">넓게</button><button id="seeViewSolo" aria-label="영상만 보기 (Video only)" data-tl="vSoloLabel" aria-pressed="false" title="영상만 보기 (Video only)" data-tt="vSoloLabel" data-t="viewSolo">영상만</button><button id="seeFs" aria-label="전체 화면 (Fullscreen)" data-tl="vFullLabel" aria-pressed="false" title="전체 화면 (Fullscreen)" data-tt="vFullLabel">⛶</button></div></div>
       <div id="seg"><div id="segTrack"></div><span id="segText"></span></div>
-      <div id="strip"><div id="band" role="log" aria-label="흐르는 댓글"></div><div id="paperSlot" hidden></div></div>
-      <form id="say"><span class="swap"><button type="button" data-strip="memo">메모</button><button type="button" data-strip="flow">흐르는 댓글</button></span><input id="sayText" maxlength="1000" placeholder="댓글" aria-label="댓글" autocomplete="off"><button class="yes small">달기</button></form>
-      <div id="seeFoot"><span id="seeTurn"><button id="seePrev" aria-label="이전 순간">‹</button><button id="seeAt" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="atMenu" title="번호로 가기"></button><button id="seeNext" aria-label="다음 순간">›</button></span>
+      <div id="strip"><div id="band" role="log" aria-label="흐르는 댓글" data-tl="liveComments"></div><div id="paperSlot" hidden></div></div>
+      <form id="say"><span class="swap"><button type="button" data-strip="memo" data-t="note">메모</button><button type="button" data-strip="flow" data-t="liveComments">흐르는 댓글</button></span><input id="sayText" maxlength="1000" placeholder="댓글" aria-label="댓글" data-tp="comment" data-tl="comment" autocomplete="off"><button class="yes small" data-t="post2">달기</button></form>
+      <div id="seeFoot"><span id="seeTurn"><button id="seePrev" aria-label="이전 순간" data-tl="previousMoment2">‹</button><button id="seeAt" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="atMenu" title="번호로 가기" data-tt="goToNumber"></button><button id="seeNext" aria-label="다음 순간" data-tl="nextMoment">›</button></span>
         <div id="seeWords"><h2 id="seeLine"></h2><p id="seeSub"></p></div>
-        <span id="seeActs"><a class="line" id="seeOut" target="_blank" rel="noopener noreferrer" hidden>유튜브에서 보기</a><button class="line" id="seeLike"></button><button class="line" id="seeTalk"></button><button class="line" id="seeAuto"></button><button class="line" id="seeSound" hidden>소리 켜기</button><button class="round" id="seeMenu" aria-label="더 보기" title="더 보기" hidden>⋯</button></span></div>
-      <div id="atMenu" role="dialog" aria-label="순간 번호 고르기" hidden></div>
+        <span id="seeActs"><a class="line" id="seeOut" target="_blank" rel="noopener noreferrer" hidden data-t="watchOnYoutube">유튜브에서 보기</a><button class="line" id="seeLike"></button><button class="line" id="seeTalk"></button><button class="line" id="seeAuto"></button><button class="line" id="seeSound" hidden data-t="soundOn">소리 켜기</button><button class="round" id="seeMenu" aria-label="더 보기" title="더 보기" data-tl="showMore" data-tt="showMore" hidden>⋯</button></span></div>
+      <div id="atMenu" role="dialog" aria-label="순간 번호 고르기" data-tl="pickMomentNumber" hidden></div>
     </section>
     <aside id="seeTree">
-      <header id="seeTop"><b id="seeCount"></b><span id="seeSays"></span><button class="line" id="seeShape">보기 바꾸기</button><button class="line" id="seeBig">크게 보기</button></header>
+      <header id="seeTop"><b id="seeCount"></b><span id="seeSays"></span><button class="line" id="seeShape" data-t="shapeSwitch">보기 바꾸기</button><button class="line" id="seeBig" data-t="bigger">크게 보기</button></header>
       <!-- 트리 모양 자리(작은 판): shape.js 의 drawShape 가 채운다 -->
       <div id="treeShape"></div>
       <div id="sidePanel" hidden></div>
-      <footer id="seeMore"><button class="yes small" id="seeAdd"></button><button class="line" id="treeOwn" hidden>내 순간으로 놀기</button></footer>
+      <footer id="seeMore"><button class="yes small" id="seeAdd"></button><button class="line" id="treeOwn" hidden data-t="playOwnMoment">내 순간으로 놀기</button></footer>
       <!-- 떼어 둔 메모: 오른쪽에서 나오는 서랍(폰은 아래에서 올라오는 판) -->
-      <div id="memoTray" hidden><button id="trayTab" aria-label="떼어 둔 메모" aria-expanded="false"><i></i><b id="trayCount"></b></button><div id="trayList"></div></div>
+      <div id="memoTray" hidden><button id="trayTab" aria-label="떼어 둔 메모" data-tl="looseNotes" aria-expanded="false"><i></i><b id="trayCount"></b></button><div id="trayList"></div></div>
     </aside>
   </main>
   <!-- 트리 목록(people.js): 주소 /trees -->
@@ -99,29 +109,29 @@
 <div id="composer" hidden>
   <div id="composerTop"><span class="logo"><img src="/v5/limone/assets/mark.svg" alt="">LoveTree</span>
     <strong id="existingName" hidden></strong>
-    <input id="person" maxlength="16" aria-label="트리 이름" autocomplete="off" list="treeNames"><datalist id="treeNames"></datalist>
-    <button id="close" data-icon="close" title="닫기" aria-label="닫기"></button></div>
+    <input id="person" maxlength="16" aria-label="트리 이름" data-tl="treeName" autocomplete="off" list="treeNames"><datalist id="treeNames"></datalist>
+    <button id="close" data-icon="close" title="닫기" aria-label="닫기" data-tt="close" data-tl="close"></button></div>
   <div id="scene">
     <div id="screen"><div id="cover" hidden><img id="photo" alt=""></div><div class="slot" id="first"></div><div class="slot" id="second"></div></div>
     <div id="writer">
       <div id="inputs">
         <div class="videoSource">
-          <label id="urlBox"><i data-icon="youtube"></i><input id="address" aria-describedby="videoError" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크"></label>
-          <p id="videoError" role="status" hidden><span id="videoWhy"></span><a id="original" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">원본 보기</a></p>
-          <a id="findVideo" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><i data-icon="youtube"></i><span>유튜브에서 찾기</span></a>
+          <label id="urlBox"><i data-icon="youtube"></i><input id="address" aria-describedby="videoError" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크" data-tp="pasteAYoutubeLink" data-tl="youtubeLink"></label>
+          <p id="videoError" role="status" hidden><span id="videoWhy"></span><a id="original" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-t="original">원본 보기</a></p>
+          <a id="findVideo" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><i data-icon="youtube"></i><span data-t="findOnYoutube">유튜브에서 찾기</span></a>
         </div>
-        <div id="two"><button class="bright" id="tap" disabled>여기</button><button id="whole" disabled>통째로 담기</button></div>
+        <div id="two"><button class="bright" id="tap" disabled data-t="here">여기</button><button id="whole" disabled data-t="saveWhole">통째로 담기</button></div>
       </div>
       <div id="detail" hidden>
         <div id="cut" hidden><output id="cutText" for="startHandle endHandle"></output>
           <div id="railRow"><div id="track"><div id="trackBase"><i id="kept"></i><i id="hitMark" aria-hidden="true"></i></div>
-            <button type="button" class="grip" id="startHandle" role="slider" aria-label="시작"></button>
-            <button type="button" class="grip" id="endHandle" role="slider" aria-label="끝"></button></div>
-            <button id="endNow" disabled>끝</button></div></div>
+            <button type="button" class="grip" id="startHandle" role="slider" aria-label="시작" data-tl="segStart"></button>
+            <button type="button" class="grip" id="endHandle" role="slider" aria-label="끝" data-tl="segEnd"></button></div>
+            <button id="endNow" disabled data-t="segEnd">끝</button></div></div>
         <div id="pick"></div>
-        <textarea id="sentence" class="text" maxlength="44" placeholder="한마디" aria-label="한마디" rows="2"></textarea>
-        <input id="memo" maxlength="160" placeholder="메모" aria-label="메모" autocomplete="off">
-        <div id="buttons"><button class="circle" id="undo" data-icon="replay" title="다시 고르기" aria-label="다시 고르기"></button><button id="save" class="bright pill">담기</button></div>
+        <textarea id="sentence" class="text" maxlength="44" placeholder="한마디" aria-label="한마디" data-tp="yourLine" data-tl="yourLine" rows="2"></textarea>
+        <input id="memo" maxlength="160" placeholder="메모" aria-label="메모" data-tp="note" data-tl="note" autocomplete="off">
+        <div id="buttons"><button class="circle" id="undo" data-icon="replay" title="다시 고르기" aria-label="다시 고르기" data-tt="pickAgain" data-tl="pickAgain"></button><button id="save" class="bright pill" data-t="save">담기</button></div>
       </div>
       <div id="stackRow" hidden><div id="stacked"></div><button class="bright" id="done"></button></div>
     </div>
@@ -129,20 +139,21 @@
   <i id="punch" hidden></i><i id="pause" hidden></i>
 </div>
 
-<dialog id="join" data-step="who"><button class="x" data-shut aria-label="닫기"></button>
+<dialog id="join" data-step="who"><button class="x" data-shut aria-label="닫기" data-tl="close"></button>
   <div id="sprout"><div class="stack"></div><svg viewBox="0 0 240 84" fill="none" aria-hidden="true"><path pathLength="1" d="M120 0V30"/><path pathLength="1" d="M120 26C118 46 84 48 60 74"/><path pathLength="1" d="M120 28C120 50 104 60 98 82"/><path pathLength="1" d="M120 28C120 50 136 60 142 82"/><path pathLength="1" d="M120 26C122 46 156 48 180 74"/></svg></div>
   <img id="joinLemon" src="/v5/lemon/wave.png" alt="">
   <strong id="joinName"></strong>
-  <div class="step who"><button class="google wide" data-who>구글로 계속</button><button class="line wide" data-who>이메일로 계속</button></div>
-  <form class="step nick"><input id="nickName" maxlength="20" placeholder="별명" aria-label="별명" autocomplete="off"><button class="yes wide" id="nickGo"></button></form></dialog>
+  <div class="step who"><button class="google wide" data-who data-t="continueWithGoogle">구글로 계속</button><button class="line wide" data-who data-t="continueWithMail">이메일로 계속</button></div>
+  <form class="step nick"><input id="nickName" maxlength="20" placeholder="별명" aria-label="별명" data-tp="nickname" data-tl="nickname" autocomplete="off"><button class="yes wide" id="nickGo"></button></form></dialog>
 
-<dialog id="me"><button class="x" data-shut aria-label="닫기"></button><img id="mePic" alt=""><strong id="meName"></strong><div id="meLemons"></div><button class="line wide" id="leave">나가기</button></dialog>
+<dialog id="me"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><img id="mePic" alt=""><strong id="meName"></strong><div id="meLemons"></div><button class="line wide" id="leave" data-t="logOut">나가기</button></dialog>
 <!-- 심기(plant.js): 나무가 옮겨 다니는 자리 -->
 <div id="planting" hidden><div id="carrier"></div><div id="plantActs"></div></div>
 <div id="bellPop" hidden></div>
 <div id="toast" popover="manual" role="status"></div>
+<div id="langPop" popover></div>
 
-<script src="/v5/site.js"></script><script src="/v5/sample-api.js"></script><script src="/v5/server-api.js"></script><script src="/v5/account.js"></script>
+<script src="/v5/lang.js"></script><script src="/v5/site.js"></script><script src="/v5/sample-api.js"></script><script src="/v5/server-api.js"></script><script src="/v5/account.js"></script>
 <script src="/v5/compose/art.js"></script><script src="/v5/compose/base.js"></script><script src="/v5/compose/glue.js"></script><script src="/v5/store.js"></script><script src="/v5/compose/deck.js"></script><script src="/v5/compose/compose.js"></script><script src="/v5/compose/range.js"></script>
 <script src="/v5/app.js"></script><script src="/v5/player.js"></script><script src="/v5/home.js"></script><script src="/v5/plant.js"></script><script src="/v5/space.js"></script><script src="/v5/shape.js"></script><script src="/v5/tree.js"></script><script src="/v5/memo.js"></script><script src="/v5/reel.js"></script><script src="/v5/people.js"></script><script src="/v5/tilt.js"></script><script src="/v5/news.js"></script><script src="/v5/connect.js"></script>
 <script type="module" src="/v5/limone/main.js"></script>

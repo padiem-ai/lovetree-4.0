@@ -46,7 +46,7 @@ const Composer=(()=>{
    stack=kept?kept.moments.slice():[];
    history.pushState({inside:true,compose:true},'',location.href);
    $('composer').hidden=false;setMode('write');deck.remove();
-   $('person').value=target.name||'';$('person').placeholder=fresh?Store.freeName():'내 트리';
+   $('person').value=target.name||'';$('person').placeholder=fresh?Store.freeName():T('myTree');
    $('treeNames').replaceChildren(...(fresh?[]:Store.trees.filter(t=>t.kind==='basic')).map(t=>Object.assign(makeNode('option'),{value:t.name})));
    if(copy)wipe();
    $('address').value='';$('screen').classList.add('blank');$('cover').hidden=true;tell('');videos();watch();layout();
@@ -76,26 +76,26 @@ const Composer=(()=>{
    for(const m of [...(base?.moments||[]),...stack])seen.set(m.id,m);
    choices.replaceChildren(...[...seen.values()].reverse().slice(0,12).map(m=>{
      const b=makeNode('button'),img=LT.pic(makeNode('img'),m);
-     b.type='button';img.alt='';b.append(img);b.ariaLabel=m.videoTitle||m.note||'영상';
+     b.type='button';img.alt='';b.append(img);b.ariaLabel=m.videoTitle||m.note||T('video');
      b.onclick=()=>{$('address').value=link(m);load()};return b
    }));
    choices.hidden=!seen.size
  }
  const link=m=>(m.vertical?'https://www.youtube.com/shorts/':'https://youtu.be/')+m.id;
  function paint(){
-   const named=give?'순간 하나':copy?base.name:target.key?Store.trees.find(t=>t.key===target.key)?.name:'';
+   const named=give?T('leavesOne'):copy?base.name:target.key?Store.trees.find(t=>t.key===target.key)?.name:'';
    $('existingName').hidden=!named;$('existingName').textContent=named||'';$('person').hidden=!!named;
    $('stackRow').hidden=!stack.length||!$('detail').hidden;
    $('stacked').replaceChildren(...stack.map((m,i)=>{
      const b=makeNode('button'),img=LT.pic(makeNode('img'),m);
-     img.alt='';b.append(img);b.ariaLabel=(LT.line(m)||'순간 '+(i+1))+' 고치기';b.onclick=()=>edit(i);return b
+     img.alt='';b.append(img);b.ariaLabel=T('editX',{x:LT.line(m)||T('momentsN',i+1)});b.onclick=()=>edit(i);return b
    }));
    $('stacked').scrollLeft=$('stacked').scrollWidth;
-   $('done').textContent=(copy?'완성':'트리로')+' '+stack.length
+   $('done').textContent=(copy?T('done'):T('toTree'))+' '+stack.length
  }
  function tell(kind){
    $('videoError').hidden=!kind;
-   $('videoWhy').textContent=kind==='out'?'여기서는 재생이 막힌 영상이에요':'볼 수 없는 영상이에요';
+   $('videoWhy').textContent=kind==='out'?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable');
    $('original').hidden=kind!=='out';if(film)$('original').href='https://www.youtube.com/watch?v='+film.id;
    if(kind)$('address').setAttribute('aria-invalid','true');else $('address').removeAttribute('aria-invalid')
  }
@@ -169,7 +169,7 @@ const Composer=(()=>{
  }
  async function keep(m){
    if(saving)return false;
-   if(editing<0&&(base?.moments.length||0)+stack.length>=MOST){LT.toast('이 트리는 가득 찼어요');return false}
+   if(editing<0&&(base?.moments.length||0)+stack.length>=MOST){LT.toast(T('thisTreeIsFull'));return false}
    saving=true;
    try{
      if(editing>=0){
@@ -185,27 +185,27 @@ const Composer=(()=>{
        if(!copy){
          const name=$('person').value.trim();
          if(Store.nick)target={key:await Store.put({...target,name},[m])};
-         else{const d=Store.draft();Store.setDraft({skin:'mind',...d,name:name||'내 트리',moments:[...(d?.moments||[]),m]})}
+         else{const d=Store.draft();Store.setDraft({skin:'mind',...d,name:name||T('myTree'),moments:[...(d?.moments||[]),m]})}
        }
        stack.push(m)
      }
      return true
    }catch(err){
-     if(String(err.message)==='401')LT.toast('다시 로그인해 주세요');else LT.toast('다시 시도해 주세요');
+     if(String(err.message)==='401')LT.toast(T('pleaseLogInAgain'));else LT.toast(T('pleaseTryAgain'));
      return false
    }finally{saving=false}
  }
  // 통째로: 바로 북마크. 영상은 그대로 흐른다.
  async function bookmark(){
    if(!film||saving)return;
-   if([...(base?.moments||[]),...stack].some(m=>m.whole&&m.id===film.id)){LT.toast('이미 담았어요');return}
+   if([...(base?.moments||[]),...stack].some(m=>m.whole&&m.id===film.id)){LT.toast(T('alreadySaved'));return}
    const end=!film.out&&finiteVideo(deck)?hundredth(deck.duration):0;
    const made={id:film.id,vertical:film.vertical,start:0,hit:0,end,whole:true,out:!!film.out,note:'',memo:'',shape:glyphs[0],videoTitle:film.out?film.videoTitle:title()};
    $('whole').disabled=true;
    const ok=await keep(made);
    if(!on)return;
    paint();if(film?.out)$('whole').disabled=false;
-   if(ok)LT.toast('담았어요')
+   if(ok)LT.toast(T('saved'))
  }
  async function save(){
    if(!draft||$('detail').hidden||saving)return;
@@ -238,7 +238,7 @@ const Composer=(()=>{
      try{
        if(target.key)await Store.put(target,stack);
        else Store.edit(base,d=>{d.moments=[...d.moments,...stack]})
-     }catch{LT.toast('다시 시도해 주세요');return}finally{saving=false}
+     }catch{LT.toast(T('pleaseTryAgain'));return}finally{saving=false}
    }
    LT.leave(target.key?'/tree?t='+target.key:base?.made?'/result':'/new',{at:stack.at(-1).momentKey})
  }

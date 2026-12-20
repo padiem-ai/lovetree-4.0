@@ -8,7 +8,7 @@ import {draw as calendar} from './views/calendar.js';
 import {draw as book} from './views/book.js';
 import {draw as wall} from './views/wall.js';
 export const views={love,mind,index,board,lp,calendar,book,wall};
-export const NAMES={mind:'마인드맵',love:'러브트리',index:'회전 인덱스',board:'기억보드',lp:'LP',calendar:'달력',book:'책',wall:'영상 벽'};
+export const NAMES={mind:T('mindMap'),love:T('lovetree'),index:T('shapeIndex'),board:T('shapeBoard'),lp:'LP',calendar:T('calendar'),book:T('book'),wall:T('videoWall')};
 // 여러 파일을 주면 적은 차례대로 이어 붙여 한 장으로 만든다(큰 CSS를 역할별로 나눠도 겹침 순서는 그대로).
 export async function sheet(...urls){const s=new CSSStyleSheet();s.replaceSync((await Promise.all(urls.map(async url=>(await fetch(url)).text()))).join('\n'));return s}
 export const look=await sheet('/v5/limone/shape.css'),motion=await sheet('/v5/limone/motion.css');
