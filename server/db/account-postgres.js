@@ -32,6 +32,9 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_v5_play_counts', where: 'subject_id = $2' },
   { table: 'lovetree_v5_rooms', where: 'host_subject_id = $2 OR guest_subject_id = $2' },
   { table: 'lovetree_v5_share_state', where: 'subject_id = $2' },
+  // #3021: 발견 게시물과 그 반응 — 계정 키(subject_id)가 있으므로 탈퇴 때 함께 지운다(반응을 먼저 지운다).
+  { table: 'lovetree_v5_discovery_reactions', where: 'subject_id = $2' },
+  { table: 'lovetree_v5_discoveries', where: 'subject_id = $2' },
   // #1426: remove both followers and followees before their public handles and shares.
   { table: 'lovetree_community_follows', where: 'follower_subject_id = $2 OR followee_subject_id = $2' },
   {

@@ -26,6 +26,8 @@ export const V5_PLAY_LIMITS = Object.freeze({
   unplantedDays: 30, unplantedKeep: 100, listDefault: 20, listMax: 50
 });
 const PLAY_SOURCE_KINDS = Object.freeze(['', 'play', 'dare', 'made']);
+// #3021: 놀이 작품 공개 범위 — 저장은 비공개(private) 기본. 공개(public)만 목록·순위·검색·매칭·지도에 나오고 link 는 링크로만.
+export const V5_PLAY_VISIBILITIES = Object.freeze(['private', 'link', 'public']);
 // 2판 새 놀이 7종이 data 에 담는 값: v(quiz)·first/faces(lands·n·top·most·mine·of)·cup(order·wins)·kin(met·with).
 const PLAY_DATA_KEYS = Object.freeze(['quiz', 'lands', 'n', 'top', 'most', 'mine', 'of', 'order', 'wins', 'met', 'with']);
 const SHARE_ID_SHAPE = /^[A-Za-z0-9_-]{20,64}$/;
@@ -134,8 +136,13 @@ export function cleanPlayInput(body) {
     if (typeof body.sourceKind !== 'string' || !PLAY_SOURCE_KINDS.includes(body.sourceKind)) throw invalidPlay();
     sourceKind = body.sourceKind;
   }
+  let visibility = 'private';
+  if (body.visibility !== undefined && body.visibility !== null) {
+    if (typeof body.visibility !== 'string' || !V5_PLAY_VISIBILITIES.includes(body.visibility)) throw invalidPlay();
+    visibility = body.visibility;
+  }
   return {
-    clientKey, treeId, game: body.game, version, mode, result, score, big, custom: body.custom === true, turns: cleanTurns(body.turns),
+    clientKey, treeId, game: body.game, version, mode, result, score, big, custom: body.custom === true, turns: cleanTurns(body.turns), visibility,
     made: body.made === true,
     genre: tidy(body.genre, V5_PLAY_LIMITS.genre),
     who: tidy(body.who, V5_PLAY_LIMITS.who),
@@ -160,7 +167,29 @@ function treeFilter(value) {
   return value;
 }
 
-export function createV5PlayService({ repo, productId, workspaceRepo = null, makeId = () => randomBytes(12).toString('base64url') }) {
+export function createV5PlayService({ repo, productId, workspaceRepo = null, communityRepo = null, handleRepo = null, admin = null, makeId = () => randomBytes(12).toString('base64url') }) {
+  // #3021: 공개 읽기 4.x 규칙 — 공개 아이디가 있고 차단(양쪽)·그만 보기·제재·시험 계정이 아닌 올린 사람만 보인다.
+  async function publicOwner(subjectId, viewerSubjectId) {
+    if (!handleRepo?.handlesFor) return '';
+    let handle = '';
+    try { handle = String((await handleRepo.handlesFor({ productId, subjectIds: [subjectId] }))?.get?.(subjectId)?.handle || ''); } catch { handle = ''; }
+    if (!handle) return '';
+    if (communityRepo?.isBlocked && viewerSubjectId && viewerSubjectId !== subjectId) {
+      try {
+        if (await communityRepo.isBlocked({ productId, blockerSubjectId: viewerSubjectId, blockedSubjectId: subjectId })) return '';
+        if (await communityRepo.isBlocked({ productId, blockerSubjectId: subjectId, blockedSubjectId: viewerSubjectId })) return '';
+      } catch {}
+    }
+    if (communityRepo?.currentSanction) { try { if (await communityRepo.currentSanction({ productId, subjectId })) return ''; } catch {} }
+    if (communityRepo?.listViewerHides && viewerSubjectId) {
+      try {
+        const rows = await communityRepo.listViewerHides({ productId, subjectId: viewerSubjectId });
+        if ((Array.isArray(rows) ? rows : []).some(row => row && row.kind === 'owner' && String(row.itemId || '') === subjectId)) return '';
+      } catch {}
+    }
+    if (admin?.roleFor) { try { const role = await admin.roleFor({ productId, subjectId }); if (role === 'tester' || role === 'ai_customer' || role === 'unknown') return ''; } catch {} }
+    return handle;
+  }
   return {
     async save({ subjectId, body }) {
       const input = cleanPlayInput(body);
@@ -173,6 +202,31 @@ export function createV5PlayService({ repo, productId, workspaceRepo = null, mak
     async list({ subjectId, treeId, limit }) {
       const plays = await repo.list({ productId, subjectId, treeId: treeFilter(treeId), limit: listLimit(limit) });
       return { plays };
+    },
+    // #3021: 공개 범위 바꾸기 — 올린 사람만(없으면 404, 남의 판이면 403).
+    async setVisibility({ subjectId, playId, visibility }) {
+      if (typeof playId !== 'string' || !playId) throw new ApiError(404, 'play_not_found', '놀이 기록을 찾을 수 없어요.');
+      if (typeof visibility !== 'string' || !V5_PLAY_VISIBILITIES.includes(visibility)) throw new ApiError(400, 'invalid_request', '공개 범위를 확인해 주세요.');
+      const mine = await repo.list({ productId, subjectId, treeId: null, limit: V5_PLAY_LIMITS.listMax });
+      if (!mine.some(row => row.playId === playId)) throw new ApiError(403, 'play_forbidden', '내 놀이 기록만 바꿀 수 있어요.');
+      const saved = await repo.setVisibility({ productId, subjectId, playId, visibility });
+      if (saved.missing) throw new ApiError(503, 'v5_plays_unavailable', '놀이 기록을 잠시 저장할 수 없어요.');
+      if (!saved.play) throw new ApiError(404, 'play_not_found', '놀이 기록을 찾을 수 없어요.');
+      return { play: saved.play };
+    },
+    // #3021: 공개('public') 판만 최신순. 4.x 공개 규칙을 통과한 올린 사람 것만 — 공개 아이디만 싣는다.
+    async listPublic({ viewerSubjectId = null, limit } = {}) {
+      const take = listLimit(limit);
+      const candidates = await repo.listPublic({ productId, limit: V5_PLAY_LIMITS.listMax });
+      const out = [];
+      for (const row of candidates) {
+        const handle = await publicOwner(row.subjectId, viewerSubjectId);
+        if (!handle) continue;
+        const { subjectId: _owner, ...play } = row;
+        out.push({ ...play, owner: { handle }, mine: viewerSubjectId === row.subjectId });
+        if (out.length >= take) break;
+      }
+      return { plays: out };
     },
     // 30일 지난 안 심은 판 정리(15분 타이머가 부른다).
     async prune() {
@@ -224,6 +278,15 @@ export function createV5PlayHandler({ authenticate, service, productId, rateLimi
     const path = String(request?.path || '');
     const method = request?.method || 'GET';
     if (path !== '/api/v5/plays') return null;
+    // #3021: 공개 목록(scope=public)은 로그인 없이도 읽는다(4.x 공개 규칙). 나머지는 로그인한 본인 것만.
+    const publicScope = String(request?.query?.get?.('scope') ?? '') === 'public';
+    if (method === 'GET' && publicScope) {
+      let viewer = null;
+      try { viewer = await principal(request); } catch { viewer = null; }
+      await rateRequest(rateLimiter, { productId, scope: 'v5PlayRead', subjectId: viewer?.subjectId ?? null, ...REQUEST_RATE_LIMITS.v5PlayRead });
+      const body = await service.listPublic({ viewerSubjectId: viewer?.subjectId ?? null, limit: request?.query?.get?.('limit') ?? null });
+      return { status: 200, body, headers: NO_STORE };
+    }
     const who = await principal(request);
     if (method === 'POST') {
       await rateRequest(rateLimiter, { productId, scope: 'v5PlaySave', subjectId: who.subjectId, ...REQUEST_RATE_LIMITS.v5PlaySave });
@@ -239,6 +302,13 @@ export function createV5PlayHandler({ authenticate, service, productId, rateLimi
         limit: query?.get?.('limit') ?? null
       });
       return { status: 200, body: { plays }, headers: NO_STORE };
+    }
+    // #3021: 공개 범위 바꾸기 — 올린 사람만(로그인·JSON).
+    if (method === 'PATCH' || method === 'PUT') {
+      await rateRequest(rateLimiter, { productId, scope: 'v5PlaySave', subjectId: who.subjectId, ...REQUEST_RATE_LIMITS.v5PlaySave });
+      const body = jsonBody(request);
+      const out = await service.setVisibility({ subjectId: who.subjectId, playId: String(body?.playId ?? ''), visibility: body?.visibility });
+      return { status: 200, body: out, headers: NO_STORE };
     }
     throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
   }
