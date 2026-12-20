@@ -761,16 +761,22 @@ test('#3022 ja 390 서재 가로 넘침 0·지도 12px 미만 글자 0', { skip,
       const { page } = shelfRun;
       const shelf = await page.locator('#view').evaluate((view) => {
         const d = view.contentDocument, w = view.contentWindow;
-        const cs = w.getComputedStyle(d.querySelector('.shelf-controls'));
+        const controls = d.querySelector('.shelf-controls'), count = controls.querySelector('.count');
+        const cs = w.getComputedStyle(count);
         return {
           docOverflow: d.documentElement.scrollWidth - d.documentElement.clientWidth,
-          controlsOverflow: d.querySelector('.shelf-controls').scrollWidth - d.querySelector('.shelf-controls').clientWidth,
-          count: d.querySelector('.shelf-controls .count')?.textContent.trim(),
-          display: cs.display
+          controlsOverflow: controls.scrollWidth - controls.clientWidth,
+          countOverflow: count.scrollWidth - count.clientWidth,
+          count: count.textContent.trim(),
+          countHeight: Math.round(count.getBoundingClientRect().height),
+          countWhiteSpace: cs.whiteSpace,
+          display: w.getComputedStyle(controls).display
         };
       });
       assert.equal(shelf.docOverflow, 0, '390 일본어 서재 프레임 가로 넘침 ' + JSON.stringify(shelf));
       assert.ok(shelf.controlsOverflow <= 0, '서재 도구 줄 안쪽 넘침 없음 ' + JSON.stringify(shelf));
+      assert.ok(shelf.countOverflow <= 0, '일본어 트리 수 칸 안쪽 넘침 없음(줄바꿈) ' + JSON.stringify(shelf));
+      assert.equal(shelf.countWhiteSpace, 'normal', '넘치는 트리 수는 칸 안에서 줄을 바꾼다');
       assert.match(shelf.count, /ツリー/, '일본어 트리 수 문구');
     } finally { await shelfRun.ctx.close(); }
 

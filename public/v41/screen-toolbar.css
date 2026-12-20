@@ -223,13 +223,13 @@ html[data-v41-screen] body .lt-continue:is(#playAllBtn,#cinemaBtn,#mapPlayBtn):i
      필터·책 열기 고르기를 둘째 줄에 두는 오늘의 배치를 어느 글꼴에서나 같게 잡는 값이다. */
   html[data-v41-screen=shelf] .shelf-controls .search{flex:1 1 230px;min-width:0;max-width:none}
   html[data-v41-screen=shelf] .shelf-controls .search input{box-sizing:border-box;width:100%;padding-right:16px}
-  html[data-v41-screen=shelf] .shelf-controls .count{flex:0 0 auto;min-height:0;white-space:nowrap}
+  /* #3022: 일본어 '1本のツリー'처럼 폭이 넘치는 트리 수는 칸 안에서 줄을 바꾼다 — 검색칸 폭은 그대로 지킨다. */
+  html[data-v41-screen=shelf] .shelf-controls .count{flex:0 0 auto;min-height:0;white-space:normal;line-height:1.2;overflow-wrap:anywhere}
   /* #2017: 이 줄에서 검색칸이 남는 폭을 채우므로, 트리 수 안내 폭이 글꼴을 따라 바뀌면 검색칸 폭도 같이 바뀐다(실측 5.34px).
      em은 글자 크기(12px)만 따르고 글꼴 모양을 따르지 않으므로 4.4em은 어느 글꼴에서나 같은 52.8px이다. 글자는 왼쪽에 두어
      안내가 검색칸에 붙어 보이는 오늘의 모습은 그대로고 남는 폭만 오른쪽 빈자리로 간다.
      값은 대체 글꼴로 그린 '트리 12개'(51px)까지 들어가면서, 검색칸이 390에서 안내 문구(119px)를 다 보여 줄 만큼(#1249) 남는 폭이다. */
-  /* #3022: 일본어 '1本のツリー'(65px)까지 들어가게 5.8em으로 넓힌다 — 4.4em(52.8px)이면 오른쪽으로 넘쳐 390 화면이 4px 밀렸다. */
-  html[data-v41-screen=shelf] .shelf-controls .count{width:5.8em}
+  html[data-v41-screen=shelf] .shelf-controls .count{width:4.4em}
 }
 
 /* #1249: 배치 초기화도 공통 줄 높이와 묶음 안에 유지한다. */
