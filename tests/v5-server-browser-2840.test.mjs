@@ -1135,13 +1135,14 @@ test('#2972 화면: 흐르는 댓글을 끄면 띠가 숨고, 보기 바꾸기�
     return { first: m.querySelector('.talk')?.textContent, names: [...m.querySelectorAll('button')].slice(1).map((b) => b.textContent), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5 };
   });
   assert.equal(menu.first, '이 순간 댓글', '보기 바꾸기 메뉴 첫 줄은 이 순간 댓글');
-  assert.equal(menu.names.length, 9, '트리 모양 아홉 가지가 그대로 있다');
+  // #3000 묶음 C: 2판 보기 15종(나무·꽃 나무·밤 덩굴·재생목록·마인드맵·회전 카드·서른 칸·보드·달력·LP·그림책·서재·기억조각상·영상 벽·길)
+  assert.deepEqual(menu.names, ['나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'], '2판 보기 15종이 그대로 있다');
   assert.equal(menu.inside, true, '390: 메뉴가 화면 안에 뜬다');
   await a.p.locator('#shapeMenu .talk').click();
   await a.p.waitForFunction(() => { const p = document.getElementById('sidePanel'); return !p.hidden && document.getElementById('treeShape').hidden && p.textContent.includes('이 순간 댓글'); }, null, { timeout: 10000 });
   assert.equal(await a.p.evaluate(() => document.getElementById('shapeMenu').hidden), true, '고르면 메뉴가 닫힌다');
   await a.p.locator('#seeShape').click();
-  await a.p.locator('#shapeMenu button', { hasText: '기억보드' }).click();
+  await a.p.locator('#shapeMenu button', { hasText: '보드' }).click();
   await a.p.waitForFunction(() => { const s = document.getElementById('treeShape'); return !s.hidden && s.dataset.shape === 'board' && document.getElementById('sidePanel').hidden; }, null, { timeout: 10000 });
   assert.equal(await a.p.evaluate(() => TreePage.tree.skin), 'board', '모양을 고르면 오른쪽 칸이 트리 모양으로 돌아오고 그 모양이 된다');
 
@@ -1684,6 +1685,489 @@ test('#3000 트리·러비·사람 화면: 메뉴가 진짜 화면으로 가고 
   }
 });
 
+// ================= #3000 묶음 C: 2판 트리 화면 · 보기 15종 · 쪽지(#2815 v5 쪽) · 수정목록 ①·②·⑤·⑥ · 누름 칸 44px(#2929) ==========
+// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
+const MOMENTS = [
+  { momentKey: 'c4-moment-00001', id: VIDEO, start: 1, hit: 2, end: 5, whole: false, out: false, note: '첫 순간', memo: '', shape: '하트', vertical: false, videoTitle: '첫 영상' },
+  { momentKey: 'c4-moment-00002', id: VIDEO, start: 6, hit: 7, end: 9, whole: false, out: false, note: '둘째 순간', memo: '', shape: '하트', vertical: false, videoTitle: '둘째 영상' },
+  { momentKey: 'c4-moment-00003', id: VIDEO, start: 11, hit: 12, end: 15, whole: false, out: false, note: '셋째 순간', memo: '', shape: '하트', vertical: false, videoTitle: '셋째 영상' }
+];
+async function saveTree(dev, extra = {}) {
+  return dev.p.evaluate(async ({ MOMENTS, extra }) => (await account.save({ name: extra.name || '2판 트리', skin: extra.skin || 'mind', moments: MOMENTS.map((m) => ({ ...m, ...(extra.memo ? { memo: extra.memo, ticks: extra.ticks || [] } : {}) })) })).key, { MOMENTS, extra });
+}
+async function openTree(dev, key) {
+  await dev.go('/v5/tree?t=' + encodeURIComponent(key));
+  await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await dev.p.waitForTimeout(250);
+}
+// 보이는 누름 칸: 네모 + ::after 로 넓힌 칸. 44×44 미만을 찾는다.
+const tightOn = (p) => p.evaluate(() => {
+  const hit = (el) => {
+    const r = el.getBoundingClientRect(); let l = r.left, t = r.top, rr = r.right, b = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const a = getComputedStyle(el, ps); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+      const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
+      const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
+      if (!isNaN(L)) l = Math.min(l, r.left + L); if (!isNaN(R)) rr = Math.max(rr, r.right - R);
+      if (!isNaN(T)) t = Math.min(t, r.top + T); if (!isNaN(B)) b = Math.max(b, r.bottom - B);
+    }
+    return { w: rr - l, h: b - t };
+  };
+  const vis = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none';
+  return [...document.getElementById('treePage').querySelectorAll('button, a, input, [role=button]')]
+    .filter((e) => vis(e) && !e.closest('[hidden]') && e.type !== 'date')
+    .map((e) => ({ id: e.id || e.dataset.noteStyle || e.dataset.strip || e.dataset.tool || (e.className || '').slice(0, 14) + ':' + e.textContent.trim().slice(0, 5), ...hit(e) }))
+    .filter((b) => b.w < 43.6 || b.h < 43.6).map((b) => b.id + ' ' + b.w.toFixed(1) + 'x' + b.h.toFixed(1));
+});
+
+test('#3000 묶음 C 화면: 보기 15종(2판)이 열리고 · 넘침 0 · 누름 칸 44px · 모양 메뉴가 쪽지 입력 위에서 눌린다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const NAMES15 = ['나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'];
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const key = await saveTree(dev);
+    await openTree(dev, key);
+    await dev.p.locator('#say [data-strip=memo]').click();
+    await dev.p.waitForTimeout(250);
+    assert.deepEqual(await tightOn(dev.p), [], width + ': 트리 화면 누름 칸 44px 미만 0');
+    assert.ok((await dev.p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1, width + ': 가로 넘침 0');
+    await dev.p.locator('#seeShape').click();
+    await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+    const menu = await dev.p.evaluate(() => {
+      const box = document.getElementById('shapeMenu'), r = box.getBoundingClientRect();
+      const items = [...box.querySelectorAll('button')].map((b) => { const q = b.getBoundingClientRect(); const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return { text: b.textContent, cls: b.className, w: q.width, h: q.height, hit: hit === b || b.contains(hit) }; });
+      return { items, inside: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 };
+    });
+    assert.deepEqual(menu.items.filter((x) => x.cls.includes('talk')).length, 1, width + ': 이 순간 댓글 칸 하나');
+    assert.deepEqual(menu.items.filter((x) => !x.cls.includes('talk')).map((x) => x.text), NAMES15, width + ': 2판 보기 15종 이름과 차례');
+    assert.deepEqual(menu.items.filter((x) => !x.hit).map((x) => x.text), [], width + ': 메뉴 15개 모두 누를 수 있다(입력칸에 가리지 않는다)');
+    assert.deepEqual(menu.items.filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.text), [], width + ': 메뉴 누름 칸 44px 이상');
+    assert.equal(menu.inside, true, width + ': 메뉴가 화면 안');
+    for (let i = 0; i < menu.items.length; i += 1) {
+      if (menu.items[i].cls.includes('talk')) continue;
+      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await dev.p.locator('#seeShape').click();
+      await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+      await dev.p.locator('#shapeMenu button').nth(i).click();
+      await dev.p.waitForTimeout(220);
+      const got = await dev.p.evaluate(() => ({ shape: document.getElementById('treeShape').dataset.shape, html: document.getElementById('treeShape').innerHTML.length, overflow: document.documentElement.scrollWidth - innerWidth }));
+      assert.ok(got.html > 60, width + ': ' + menu.items[i].text + ' 가 열린다');
+      assert.ok(got.overflow <= 1, width + ': ' + menu.items[i].text + ' 가로 넘침 ' + got.overflow);
+      if (menu.items[i].text === '길') assert.equal(got.shape, 'path', width + ': 길은 #treeShape 안에 그린다');
+    }
+    assert.deepEqual(dev.errors, [], width + ': 보기 15종 화면 오류 0');
+    await dev.ctx.close();
+  }
+});
+
+test('#3000 묶음 C 쪽지: 재생 중 메모 세 모양·줄별 시각·접으면 영상이 커지고, 새로고침·다른 기기에도 남으며 남의 트리는 공개한 메모만 보인다', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 1366 });
+  const key = await saveTree(a);
+  await openTree(a, key);
+  await a.p.locator('#say [data-strip=memo]').click();
+  await a.p.waitForTimeout(250);
+  const bar = await a.p.evaluate(() => [...document.querySelectorAll('#memoBar [data-note-style]')].map((b) => b.textContent));
+  assert.deepEqual(bar, ['붙이기', '편지지', '자막'], '쪽지 세 모양(2판 notes)');
+  for (const text of ['첫 줄 쪽지', '둘째 줄 쪽지', '셋째 줄 쪽지', '넷째 줄 쪽지']) {
+    await a.p.locator('#noteForm input').fill(text);
+    await a.p.locator('#noteForm button[type=submit]').click();
+    await a.p.waitForTimeout(350);
+  }
+  const written = await a.p.evaluate(() => ({ shown: [...document.querySelectorAll('#paperSlot .notes li')].map((li) => li.querySelector('.txt')?.textContent).filter(Boolean), ticks: TreePage.now.ticks, memo: TreePage.now.memo }));
+  assert.deepEqual(written.shown.slice(0, 3), ['첫 줄 쪽지', '둘째 줄 쪽지', '셋째 줄 쪽지'], '3줄까지 보이고');
+  assert.equal(written.shown.length, 3, '넷째 줄은 접혀 있다(+줄 수만 보인다)');
+  assert.equal(written.ticks.length, 4, '줄마다 시각(ticks)이 남는다');
+  assert.ok(written.ticks.every((x) => Number.isInteger(x.line) && typeof x.t === 'number'), 'ticks 모양 {line, t}');
+  // 세 모양 바꾸기
+  await a.p.locator('#memoBar [data-note-style=stick]').click();
+  await a.p.waitForTimeout(300);
+  assert.equal(await a.p.evaluate(() => document.querySelector('#paperSlot .notes').dataset.noteView), 'stick', '포스트잇 모양');
+  // 접으면 영상이 커진다
+  const before = await a.p.evaluate(() => document.getElementById('seeStage').getBoundingClientRect().height);
+  await a.p.locator('.memoFold').click();
+  await a.p.waitForTimeout(350);
+  const after = await a.p.evaluate(() => ({ h: document.getElementById('seeStage').getBoundingClientRect().height, folded: document.getElementById('treePage').classList.contains('folded') }));
+  assert.equal(after.folded, true, '접힘');
+  assert.ok(after.h > before + 8, '접으면 영상이 커진다 ' + before.toFixed(0) + ' → ' + after.h.toFixed(0));
+  await a.p.locator('.memoFold').click();
+  await a.p.waitForTimeout(650);
+  assert.equal(await a.p.evaluate(() => document.getElementById('treePage').classList.contains('folded')), false, '다시 펴면 접힘이 풀린다');
+  // 새로고침 → 남는다
+  await openTree(a, key);
+  await a.p.locator('#say [data-strip=memo]').click();
+  await a.p.waitForTimeout(300);
+  const again = await a.p.evaluate(() => ({ memo: TreePage.tree.moments[0].memo, ticks: TreePage.tree.moments[0].ticks.length, view: TreePage.tree.looks?.memoView }));
+  assert.deepEqual(again, { memo: '첫 줄 쪽지\n둘째 줄 쪽지\n셋째 줄 쪽지\n넷째 줄 쪽지', ticks: 4, view: 'stick' }, '새로고침에도 남는다');
+  // 다른 기기(새 브라우저 문맥)
+  const b = await device(browser, server.origin, { width: 1366 });
+  await openTree(b, key);
+  await b.p.locator('#say [data-strip=memo]').click();
+  await b.p.waitForTimeout(300);
+  const seen = await b.p.evaluate(() => ({ memo: TreePage.tree.moments[0].memo, ticks: TreePage.tree.moments[0].ticks.length, view: TreePage.tree.looks?.memoView }));
+  assert.deepEqual(seen, again, '다른 기기에도 그대로');
+  // 남의 트리: 공개(memoOpen) 전에는 메모가 안 보이고, 공개하면 공개한 메모만 보이며 쓰지 못한다.
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  const guest1 = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  const g1 = await guest1.newPage(); const gerr = []; g1.on('pageerror', (e) => gerr.push(String(e)));
+  await g1.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(shareId), { waitUntil: 'load' });
+  await g1.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await g1.waitForTimeout(400);
+  await g1.locator('#say [data-strip=memo]').click();
+  await g1.waitForTimeout(250);
+  const hidden = await g1.evaluate(() => ({ memo: TreePage.tree.moments[0].memo || '', notes: document.querySelectorAll('#paperSlot .notes li .txt').length, form: !!document.getElementById('noteForm'), mine: TreePage.tree.mine }));
+  assert.equal(hidden.mine, false, '남의 트리');
+  assert.equal(hidden.memo, '', '공개 전에는 메모가 오지 않는다(서버가 memoOpen 이 아니면 뺀다)');
+  assert.equal(hidden.form, false, '남의 트리에는 쪽지 쓰는 칸이 없다');
+  await guest1.close();
+  // 주인이 메모 공개 → 남의 트리에서 보인다
+  await a.p.evaluate(async (key) => { await account.saveTreeExtras(key, { memoOpen: true }); }, key);
+  const guest2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  const g2 = await guest2.newPage(); g2.on('pageerror', (e) => gerr.push(String(e)));
+  await g2.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(shareId), { waitUntil: 'load' });
+  await g2.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await g2.waitForTimeout(400);
+  await g2.locator('#say [data-strip=memo]').click();
+  await g2.waitForTimeout(250);
+  const shown = await g2.evaluate(() => ({ memo: TreePage.tree.moments[0].memo, form: !!document.getElementById('noteForm'), lines: [...document.querySelectorAll('#paperSlot .notes li .txt')].map((x) => x.textContent).filter(Boolean) }));
+  assert.match(shown.memo, /첫 줄 쪽지/, '공개한 메모는 보인다');
+  assert.deepEqual(shown.lines.slice(0, 3), ['첫 줄 쪽지', '둘째 줄 쪽지', '셋째 줄 쪽지'], '남의 트리에도 공개 메모 3줄');
+  assert.equal(shown.form, false, '남의 트리에는 쪽지 쓰는 칸이 없다');
+  assert.deepEqual(gerr, [], '남의 트리 화면 오류 0');
+  await guest2.close();
+  assert.deepEqual(a.errors, [], '화면 오류 0');
+  await a.ctx.close();
+});
+
+test('#3000 묶음 C 수정목록: ① 보드 도구(첫 방문에도 눌림·남의 트리엔 없음) ② 쪽지 입력 중 모양 메뉴·열린 책 유지 ⑤ 달력 기념일 ⑥ 서재 표지·메모·재생 단추 하나', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const key = await saveTree(dev, { memo: '첫 순간의 메모', skin: 'shelf' });
+  await dev.p.evaluate(async (key) => { await account.saveTreeExtras(key, { anniversaryDate: '2026-12-01' }); }, key);
+  await openTree(dev, key);
+
+  // ① 보드: 첫 방문 안내가 도구를 막지 않고, 도구 여섯이 이 보드 안에서만 동작한다.
+  await dev.p.locator('#seeShape').click();
+  await dev.p.locator('#shapeMenu button', { hasText: '보드' }).click();
+  await dev.p.waitForTimeout(350);
+  // 보드 그림은 #treeShape 안 그림자(shadow) 안에 그려진다 — 그림자까지 찾는 작은 도우미.
+  await dev.p.evaluate(() => { window.__inShape = (sel) => { const host = document.getElementById('treeShape'), roots = [host]; const box = host.querySelector('.limeBox'); if (box?.shadowRoot) roots.push(box.shadowRoot); const out = []; for (const r of roots) out.push(...r.querySelectorAll(sel)); return out; }; });
+  const tools = await dev.p.evaluate(() => window.__inShape('[data-tool]').map((b) => b.textContent.trim()));
+  assert.deepEqual(tools, ['메모지', '글', '바탕', '핀', '실', '자리대로 차례'], '보드 도구 여섯');
+  assert.equal(await dev.p.evaluate(() => !!document.querySelector('dialog.hw[open]')), false, '첫 방문 안내가 화면을 막지 않는다');
+  const wordsBefore = await dev.p.evaluate(() => window.__inShape('.word').length);
+  await dev.p.evaluate(() => window.__inShape('[data-tool=memo]')[0].click());
+  await dev.p.waitForTimeout(250);
+  const wordsAfter = await dev.p.evaluate(() => ({ n: window.__inShape('.word').length, editing: window.__inShape('.word.editing').length, url: location.pathname + location.search }));
+  assert.equal(wordsAfter.n, wordsBefore + 1, '메모지 도구가 글을 하나 붙인다');
+  assert.equal(wordsAfter.editing, 1, '그 자리에서 쓸 수 있다');
+  assert.equal(wordsAfter.url, '/v5/tree?t=' + key, '도구를 눌러도 다른 화면으로 넘어가지 않는다');
+  await dev.p.keyboard.type('보드 글');
+  await dev.p.locator('#seeTop').click();
+  await dev.p.waitForTimeout(500);
+
+  // ② 쪽지 입력 중 모양 메뉴가 가리지 않는다 + 입력값이 저장된다
+  await dev.p.locator('#seeShape').click();
+  await dev.p.locator('#shapeMenu button', { hasText: '서재' }).click();
+  await dev.p.waitForTimeout(400);
+  // 서재: 책을 연다(가운데 책 → 그림책/열기 단추)
+  await dev.p.locator('#treeShape .book-slot.is-selected').click();
+  await dev.p.waitForTimeout(500);
+  assert.equal(await dev.p.evaluate(() => !!window.__inShape('.shelfOpen')[0]), true, '서재에서 책이 펼쳐진다');
+  // 점 둘째를 고르고
+  await dev.p.locator('#treeShape .svDot').nth(1).click();
+  await dev.p.waitForTimeout(300);
+  const selNo = await dev.p.evaluate(() => window.__inShape('.svNo')[0]?.textContent);
+  assert.match(selNo || '', /02 \/ 03/, '고른 점이 카드에 보인다');
+  // 쪽지 쓰는 칸에 입력 중 → 모양 메뉴 열기
+  await dev.p.locator('#say [data-strip=memo]').click();
+  await dev.p.waitForTimeout(250);
+  await dev.p.locator('#noteForm input').fill('메뉴를 열어도 남을 글');
+  await dev.p.locator('#seeShape').click();
+  await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+  const hits = await dev.p.evaluate(() => [...document.querySelectorAll('#shapeMenu button')].map((b) => { const q = b.getBoundingClientRect(); return document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) === b || b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); }));
+  assert.ok(hits.every(Boolean), '쪽지 입력 중에도 모양 메뉴가 앞에 떠 눌린다');
+  // 다른 모양으로 갔다가 다시 서재로
+  await dev.p.locator('#shapeMenu button', { hasText: '마인드맵' }).click();
+  await dev.p.waitForTimeout(400);
+  const savedMemo = await dev.p.evaluate(() => TreePage.now.memo);
+  assert.match(savedMemo || '', /메뉴를 열어도 남을 글/, '모양을 바꾸기 전에 입력값이 저장된다');
+  await dev.p.locator('#seeShape').click();
+  await dev.p.locator('#shapeMenu button', { hasText: '서재' }).click();
+  await dev.p.waitForTimeout(500);
+  const backShelf = await dev.p.evaluate(() => ({ open: !!window.__inShape('.shelfOpen')[0], no: window.__inShape('.svNo')[0]?.textContent || '' }));
+  assert.equal(backShelf.open, true, '서재로 돌아오면 열어 둔 책이 그대로 펼쳐져 있다');
+
+  // ⑥ 서재: 따뜻한 색 표지(회색·흑백 아님) · 카드에 메모 · 재생 단추 하나
+  const shelf = await dev.p.evaluate(() => {
+    const pic = window.__inShape('.svCover .cover-pic')[0];
+    const coverEl = window.__inShape('.svCover')[0];
+    return { filter: pic ? getComputedStyle(pic).filter : '', cover: coverEl ? getComputedStyle(coverEl).getPropertyValue('--cover').trim() : getComputedStyle(coverEl || document.body).getPropertyValue('--cover').trim(), hasGo: !!window.__inShape('.svGo')[0], hasPic: !!window.__inShape('.svPic')[0], memoShown: (window.__inShape('.svMemo')[0]?.textContent || '') };
+  });
+  assert.ok(!/grayscale/.test(shelf.filter), '표지 그림에 흑백(graycale) 필터가 없다: ' + shelf.filter);
+  assert.notEqual(shelf.cover, '#47474f', '회색 표지(#47474f)가 아니다: ' + shelf.cover);
+  assert.equal(shelf.hasGo, false, '2판의 [이 순간 보기](.svGo) 중복 단추가 없다');
+  assert.equal(shelf.hasPic, true, '재생은 썸네일(.svPic) 한 곳');
+  // 첫 순간에는 메모가 있다 → 점 첫째를 눌러 메모가 카드에 보이는지
+  await dev.p.locator('#treeShape .svDot').nth(0).click();
+  await dev.p.waitForTimeout(300);
+  const memoCard = await dev.p.evaluate(() => window.__inShape('.svMemo')[0]?.textContent || '');
+  assert.equal(memoCard, '첫 순간의 메모\n메뉴를 열어도 남을 글', '카드에 순간의 메모가 함께 보인다(앞서 남긴 두 줄)');
+
+  // ⑤ 달력: 순서 단추가 없고, 없던 날짜를 오늘로 지어내지 않으며, 기념일 설정이 된다
+  await dev.p.locator('#seeShape').click();
+  await dev.p.locator('#shapeMenu button', { hasText: '달력' }).click();
+  await dev.p.waitForTimeout(450);
+  assert.equal(await dev.p.locator('#seeOrder').isVisible(), false, '달력에는 [순서] 단추가 없다');
+  const cal = await dev.p.evaluate(() => ({ day: window.__inShape('.leafday b')[0]?.textContent || '', anniv: !!window.__inShape('.calAnnivIn')[0] }));
+  assert.match(cal.day, /좋아한 지 \d+일째/, '기념일(2026-12-01)부터 며칠째인지 보여 준다');
+  assert.equal(cal.anniv, true, '기념일을 고칠 수 있다');
+  // 기념일 지우면 지어내지 않고 [기념일 설정]
+  await dev.p.evaluate(() => TreePage.setAnniversary(null));
+  await dev.p.waitForTimeout(300);
+  const noAnn = await dev.p.evaluate(() => ({ text: window.__inShape('.leafday b')[0]?.textContent || '', input: !!window.__inShape('.calAnnivIn')[0] }));
+  assert.match(noAnn.text, /기념일 설정/, '기념일이 없으면 [기념일 설정]을 보여 준다');
+  assert.equal(noAnn.input, true, '날짜 고르는 칸');
+  // 날짜를 정하면 기념일로 저장된다
+  await dev.p.locator('#treeShape .calAnnivIn').fill('2026-12-10');
+  await dev.p.locator('#treeShape .calAnnivIn').dispatchEvent('change');
+  await dev.p.waitForTimeout(400);
+  const savedAnn = await dev.p.evaluate(() => TreePage.tree.anniversaryDate);
+  assert.equal(savedAnn, '2026-12-10', '고른 날짜가 anniversary_date 로 저장된다');
+
+  // ① 남의 트리: 보기 도구가 없다
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  const guest = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  const g = await guest.newPage(); const gerr = []; g.on('pageerror', (e) => gerr.push(String(e)));
+  await g.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(shareId), { waitUntil: 'load' });
+  await g.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await g.waitForTimeout(300);
+  await g.locator('#seeShape').click();
+  await g.locator('#shapeMenu button', { hasText: '보드' }).click();
+  await g.waitForTimeout(400);
+  assert.equal(await g.evaluate(() => { const host = document.getElementById('treeShape'), box = host.querySelector('.limeBox'), root = box?.shadowRoot; return [...host.querySelectorAll('[data-tool]'), ...(root ? root.querySelectorAll('[data-tool]') : [])].length; }), 0, '남의 트리에는 보드 도구가 없다(담기용 도구만 — 편집 도구 없음)');
+  await g.locator('#seeShape').click();
+  await g.locator('#shapeMenu button', { hasText: '달력' }).click();
+  await g.waitForTimeout(350);
+  assert.equal(await g.locator('#seeOrder').isVisible(), false, '남의 트리 달력에도 순서 단추 없음');
+  assert.deepEqual(gerr, [], '남의 트리 화면 오류 0');
+  await guest.close();
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
+  await dev.ctx.close();
+});
+
+test('#3000 묶음 C #2952 배치: 영상 → 조작 줄 → 띠 → 입력칸 차례, 두 띠 높이가 같고, 이어 보기·섞어 보기가 아이콘 단추이며 크게 보기에도 [마음]·[댓글]·입력칸이 남는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const key = await saveTree(dev);
+    await openTree(dev, key);
+    const order = await dev.p.evaluate(() => {
+      const ids = ['seeStage', 'seg', 'seeFoot', 'strip', 'say'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return { id, top: r.top, bottom: r.bottom }; });
+      return { inDom: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'seeFoot', 'strip', 'say'].includes(x)), monotonic: ids.every((x, i) => i === 0 || x.top >= ids[i - 1].bottom - 1) };
+    });
+    assert.deepEqual(order.inDom, ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], width + ': 영상 → 조작 줄 → 띠 → 입력칸 차례');
+    assert.equal(order.monotonic, true, width + ': 겹치지 않고 차례로 선다');
+    // 두 띠 높이가 같다(흐르는 댓글 ↔ 메모) — 같은 화면에서 차례로 재어 같은 높이인지 본다.
+    const hBand = await dev.p.evaluate(() => document.getElementById('band').getBoundingClientRect().height);
+    await dev.p.locator('#say [data-strip=memo]').click();
+    await dev.p.waitForTimeout(250);
+    const hPaper = await dev.p.evaluate(() => document.getElementById('paperSlot').getBoundingClientRect().height);
+    assert.ok(hBand > 20 && Math.abs(hBand - hPaper) < 2, width + ': 메모 띠와 흐르는 댓글 띠 높이가 같다 ' + hBand.toFixed(1) + ' / ' + hPaper.toFixed(1));
+    // 이어 보기 · 섞어 보기: 아이콘 단추 두 개, 글자 단추 없음
+    const btns = await dev.p.evaluate(() => ({ loop: !!document.querySelector('#seeLoop svg'), mix: !!document.querySelector('#seeMix svg'), auto: !!document.getElementById('seeAuto'), label: [document.getElementById('seeLoop').ariaLabel, document.getElementById('seeMix').ariaLabel], loopPressed: document.getElementById('seeLoop').getAttribute('aria-pressed') }));
+    assert.deepEqual([btns.loop, btns.mix, btns.auto], [true, true, false], width + ': 이어 보기 · 섞어 보기 아이콘 단추');
+    assert.deepEqual(btns.label, ['반복', '섞기'], width + ': 읽기 이름');
+    await dev.p.locator('#seeMix').click();
+    assert.equal(await dev.p.evaluate(() => document.getElementById('seeMix').getAttribute('aria-pressed')), 'true', width + ': 섞어 보기 켜짐');
+    await dev.p.locator('#seeLoop').click();
+    assert.equal(await dev.p.evaluate(() => document.getElementById('seeLoop').getAttribute('aria-pressed')), 'false', width + ': 이어 보기 끔');
+    // 크게 보기: [마음]·[댓글]·댓글 입력칸이 남고, 왼쪽 영상 · 오른쪽 모양 차례가 그대로
+    const beforeSides = await dev.p.evaluate(() => ({ see: document.getElementById('see').getBoundingClientRect().left, tree: document.getElementById('seeTree').getBoundingClientRect().left }));
+    await dev.p.locator('#seeBig').click();
+    await dev.p.waitForTimeout(450);
+    const big = await dev.p.evaluate(() => {
+      const vis = (id) => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 10; };
+      return { like: vis('seeLike'), talk: vis('seeTalk'), say: vis('say'), see: document.getElementById('see').getBoundingClientRect().left, tree: document.getElementById('seeTree').getBoundingClientRect().left, overflow: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.deepEqual([big.like, big.talk, big.say], [true, true, true], width + ': 크게 보기에도 [마음]·[댓글]·입력칸');
+    assert.ok(big.see < big.tree || width === 390, width + ': 크게 보기에서도 왼쪽 영상 · 오른쪽 모양');
+    assert.ok(big.overflow <= 1, width + ': 크게 보기 가로 넘침 0');
+    assert.equal(beforeSides.see <= beforeSides.tree, width === 390 ? true : true);
+    assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+});
+
+// #3000 묶음 E 화면: 2판 새 놀이 7종·놀이별 안내(수정목록 ④)·도전·2인 방(만료·닫힘·남·차단 안내)을 헤드리스로 본다.
+const PLAY7 = ['whothis', 'first', 'faces', 'cup', 'kin', 'past', 'person'];
+const arcade = (p, fn) => p.evaluate(fn);
+async function playMe(browser, origin, as, width = 1366) {
+  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
+  const p = await ctx.newPage(); const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(origin + '/auth/login?next=%2Fv5%2F&as=' + as, { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+  return { ctx, p, errors };
+}
+const skipTour = async (p) => { const b = p.locator('#arcade').locator('.gtour .gskip'); if (await b.count()) await b.first().click({ timeout: 3000 }).catch(() => {}); };
+// 놀이 창 안의 글자·누름 칸·넘침을 숫자로 잰다(그림자 뿌리 안).
+const arcadeAudit = (p) => p.evaluate(() => {
+  const root = document.getElementById('arcade').shadowRoot, modal = root.querySelector('#modal'), panel = root.querySelector('#panel');
+  if (!modal || !modal.open || !panel) return { open: false };
+  const text = panel.textContent || '';
+  const hit = (el) => {
+    const r = el.getBoundingClientRect(); let l = r.left, tp = r.top, rr = r.right, b = r.bottom;
+    for (const pseudo of ['::before', '::after']) {
+      const a = getComputedStyle(el, pseudo); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+      const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
+      const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
+      if (!isNaN(L)) l = Math.min(l, r.left + L); if (!isNaN(R)) rr = Math.max(rr, r.right - R);
+      if (!isNaN(T)) tp = Math.min(tp, r.top + T); if (!isNaN(B)) b = Math.max(b, r.bottom - B);
+    }
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: rr - l, h: b - tp };
+  };
+  const buttons = [...panel.querySelectorAll('button, a')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden]')).map((e) => ({ name: (e.id || e.dataset.a || e.dataset.pick || e.textContent.trim().slice(0, 8)), ...hit(e) }));
+  const small = buttons.filter((b) => b.w < 43.5 || b.h < 43.5).map((b) => b.name + ' ' + Math.round(b.w) + 'x' + Math.round(b.h));
+  const mr = modal.getBoundingClientRect();
+  const outside = buttons.filter((b) => b.left < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 400).length;
+  return { open: true, title: root.querySelector('#dialogTitle')?.textContent || '', text, bad: /undefined|\bnull\b|NaN/.test(text), small, outside, overflow: document.documentElement.scrollWidth - innerWidth, modal: { left: Math.round(mr.left), right: Math.round(mr.right), w: Math.round(mr.width) }, tour: !!root.querySelector('.gtour') };
+});
+
+test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가 한 번만 뜨며 ? 로 다시 보이고, 결과·놀이 수·2인 방이 서버에 남는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  let clock = new Date('2026-12-20T09:00:00.000Z');
+  const server = await startV5Server({ root: SITE, now: () => clock, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+
+  const A = await playMe(browser, server.origin, 'subject-a');
+  // 1) 일곱 놀이: 열림 · 놀이별 안내 한 번 · 오류 0 · 글자 undefined/null 0 · 누름 44px · 넘침 0
+  for (const id of PLAY7) {
+    await A.p.evaluate((g) => { Arcade.shut(); Arcade.open(g); }, id);
+    await A.p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 10000 });
+    await A.p.waitForTimeout(650);
+    const first = await arcadeAudit(A.p);
+    assert.equal(first.open, true, id + ': 놀이 창이 열린다');
+    assert.equal(first.tour, true, id + ': 처음 열 때 놀이별 안내가 뜬다');
+    assert.ok(first.title.length > 1 && !first.bad, id + ': 제목이 있고 undefined·null 이 없다 — ' + first.title);
+    assert.equal(first.bad, false, id + ': 화면 글자에 undefined·null·NaN 이 없다');
+    assert.ok(first.overflow <= 1, id + ': 가로 넘침 0 (' + first.overflow + ')');
+    assert.deepEqual(first.small, [], id + ': 누름 칸 44px 미만 0');
+    await skipTour(A.p);
+    await A.p.waitForFunction(() => !document.getElementById('arcade')?.shadowRoot?.querySelector('.gtour'), null, { timeout: 5000 });
+    await A.p.evaluate(() => { Arcade.shut(); });
+    await A.p.evaluate((g) => Arcade.open(g), id);
+    await A.p.waitForTimeout(700);
+    const again = await arcadeAudit(A.p);
+    assert.equal(again.tour, false, id + ': 이미 본 놀이는 다시 안내를 띄우지 않는다');
+    await A.p.locator('#arcade').locator('.howTo').first().click();
+    await A.p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('.gtour'), null, { timeout: 5000 });
+    await skipTour(A.p);
+    await A.p.evaluate(() => { Arcade.shut(); });
+  }
+  assert.deepEqual(A.errors, [], '놀이 7종 오류 0');
+
+  // 2) 결과 저장 → 새로고침 유지 · 서버에 확장 값까지 남는다
+  await A.p.evaluate(() => { Arcade.shut(); Arcade.open('past'); });
+  await A.p.waitForTimeout(600); await skipTour(A.p);
+  for (let i = 0; i < 3; i += 1) { await A.p.locator('#arcade').locator('[data-a="0"]').first().click(); await A.p.waitForTimeout(200); }
+  await A.p.waitForFunction(() => location.pathname === '/v5/result' && !!Store.result(), null, { timeout: 15000 });
+  const saved = await A.p.evaluate(async () => ({ result: Store.result()?.play?.result || '', rows: (await account.plays({})).map((x) => ({ game: x.game, made: x.made, result: x.result })) }));
+  assert.ok(/년을 거슬러/.test(saved.result), '결과 문장이 나온다 — ' + saved.result);
+  assert.deepEqual(saved.rows.filter((r) => r.game === 'past').map((r) => [r.made, r.result]), [[true, saved.result]], '서버에 made·결과가 남는다');
+  await A.p.reload({ waitUntil: 'load' });
+  await A.p.waitForFunction(() => !document.getElementById('treePage').hidden && !!Store.result(), null, { timeout: 20000 });
+  assert.equal(await A.p.evaluate(() => Store.result()?.play?.result || ''), saved.result, '새로고침 뒤에도 결과가 남는다');
+
+  // 3) 놀이 수: 같은 날 같은 사람은 한 번만 센다(서버가 막는다)
+  await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await A.p.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  for (let n = 0; n < 2; n += 1) {
+    await A.p.evaluate(() => { Arcade.shut(); Arcade.open('first'); });
+    await A.p.waitForTimeout(600); await skipTour(A.p);
+    await A.p.locator('#arcade').locator('[data-a="0"]').first().click();
+    await A.p.waitForFunction(() => location.pathname === '/v5/result', null, { timeout: 15000 });
+    await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+    await A.p.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  }
+  const counts = await A.p.evaluate(() => account.playCounts({ game: 'first' }));
+  assert.deepEqual(counts.games, [{ game: 'first', total: 1, today: 1 }], '같은 날 두 번 해도 한 번만 센다');
+  assert.deepEqual(await A.p.evaluate(() => account.playCounts()), (await A.p.evaluate(() => account.playCounts())), '공개 합계를 읽는다');
+
+  // 4) 2인 방: 만들기 → 다른 문맥 들어가기 → 차례 넘기기 → 나가기 · 거절 안내(만료·남·차단)
+  const B = await playMe(browser, server.origin, 'subject-b', 390);
+  await A.p.evaluate(() => { Arcade.shut(); Arcade.open('duo'); });
+  await A.p.waitForFunction(() => /\/v5\/room\?k=/.test(location.pathname + location.search), null, { timeout: 15000 });
+  await A.p.waitForTimeout(500); await skipTour(A.p);
+  const key = await A.p.evaluate(() => new URLSearchParams(location.search).get('k'));
+  assert.match(key, /^[A-Za-z0-9_-]{24,64}$/, '방 코드는 서버가 만든 긴 난수');
+  await B.p.goto(server.origin + '/v5/room?k=' + key, { waitUntil: 'load' });
+  await B.p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#paired')?.textContent === '둘 다 들어왔어요', null, { timeout: 15000 });
+  await skipTour(B.p);
+  await A.p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#send'), null, { timeout: 15000 });
+  await A.p.locator('#arcade').locator('#send').click();
+  await A.p.waitForFunction(() => /1 \/ 6/.test(document.getElementById('arcade')?.shadowRoot?.querySelector('.roundMeta span')?.textContent || ''), null, { timeout: 15000 });
+  await B.p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#send') && /1 \/ 6/.test(document.getElementById('arcade').shadowRoot.querySelector('.roundMeta span').textContent), null, { timeout: 15000 });
+  await B.p.locator('#arcade').locator('#send').click();
+  await B.p.waitForFunction(() => /2 \/ 6/.test(document.getElementById('arcade')?.shadowRoot?.querySelector('.roundMeta span')?.textContent || ''), null, { timeout: 15000 });
+  assert.deepEqual(B.errors, [], '390 방 화면 오류 0');
+  const room390 = await arcadeAudit(B.p);
+  assert.deepEqual(room390.small, [], '390 방 화면 누름 44px');
+  assert.ok(room390.overflow <= 1, '390 방 화면 가로 넘침 0');
+  // 나가기: 서버에 방이 닫히고 창이 닫힌다
+  await A.p.locator('#arcade').locator('#leaveRoom').click();
+  await A.p.waitForFunction(() => !Arcade.on, null, { timeout: 10000 });
+  assert.equal(await A.p.evaluate(() => Arcade.on), false, '나가면 놀이 창이 닫힌다');
+  // 남는 사람(B) 입장: 이미 두 사람이 있는 방
+  const C = await playMe(browser, server.origin, 'subject-c');
+  await C.p.goto(server.origin + '/v5/room?k=' + key, { waitUntil: 'load' });
+  await C.p.waitForFunction(() => /이미 두 사람|차단한 사이|방 시간|닫힌 방|방을 찾을 수/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });
+  assert.match(await C.p.evaluate(() => document.getElementById('toast').textContent), /이미 두 사람이 있는 방이에요|닫힌 방이에요|방 시간이 끝났어요|방을 찾을 수 없어요/, '세 번째 사람은 거절 안내를 본다');
+  await C.ctx.close();
+  // 차단한 사이: 같은 방에 못 들어간다
+  await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await A.p.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await A.p.evaluate(() => { Arcade.open('duel'); });
+  await A.p.waitForFunction(() => /\/v5\/room\?k=/.test(location.pathname + location.search), null, { timeout: 15000 });
+  await A.p.waitForTimeout(400); await skipTour(A.p);
+  const key2 = await A.p.evaluate(() => new URLSearchParams(location.search).get('k'));
+  await B.p.goto(server.origin + '/v5/room?k=' + key2, { waitUntil: 'load' });
+  await B.p.waitForFunction(() => /차단한 사이/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });
+  assert.equal(await B.p.evaluate(() => document.getElementById('toast').textContent), '차단한 사이는 같은 방에 들어갈 수 없어요', '차단한 사이는 거절 안내');
+  await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  // 만료: 24시간 뒤에는 방 시간이 끝났다고 알린다
+  clock = new Date(clock.getTime() + 25 * 60 * 60 * 1000);
+  await B.p.goto(server.origin + '/v5/room?k=' + key2, { waitUntil: 'load' });
+  await B.p.waitForFunction(() => /방 시간이 끝났어요/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });
+  assert.equal(await B.p.evaluate(() => document.getElementById('toast').textContent), '방 시간이 끝났어요', '만료된 방은 시간이 끝났다고 알린다');
+
+  // 5) 게스트: 방은 로그인 안내를 띄운다
+  const G = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+  const gp = await G.newPage(); const gerr = []; gp.on('pageerror', (e) => gerr.push(String(e)));
+  await G.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
+  await gp.goto(server.origin + '/v5/door', { waitUntil: 'load' });
+  await gp.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await gp.evaluate(() => Arcade.open('duo'));
+  await gp.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#goLogin'), null, { timeout: 10000 });
+  assert.equal(await gp.evaluate(() => Store.nick), '', '게스트는 로그인 전');
+  assert.match(await gp.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#panel').textContent), /로그인하면 저장하고 함께 놀 수 있어요/, '게스트에게 방은 로그인 안내');
+  assert.deepEqual(gerr, [], '게스트 화면 오류 0');
+  await G.close();
+  await A.ctx.close(); await B.ctx.close();
+});
+
 // ================= #3000 묶음 F: 깔끔하게 · 감정의 길/축하 · 공유 ==========
 // (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
 const F_MOMENTS = (VIDEO) => Array.from({ length: 31 }, (_, i) => ({
@@ -1891,166 +2375,4 @@ test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 �
     assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
     await dev.ctx.close();
   }
-});
-
-// #3000 묶음 E 화면: 2판 새 놀이 7종·놀이별 안내(수정목록 ④)·도전·2인 방(만료·닫힘·남·차단 안내)을 헤드리스로 본다.
-const PLAY7 = ['whothis', 'first', 'faces', 'cup', 'kin', 'past', 'person'];
-const arcade = (p, fn) => p.evaluate(fn);
-async function playMe(browser, origin, as, width = 1366) {
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
-  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
-  const p = await ctx.newPage(); const errors = [];
-  p.on('pageerror', (e) => errors.push(String(e)));
-  await p.goto(origin + '/auth/login?next=%2Fv5%2F&as=' + as, { waitUntil: 'load' });
-  await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
-  return { ctx, p, errors };
-}
-const skipTour = async (p) => { const b = p.locator('#arcade').locator('.gtour .gskip'); if (await b.count()) await b.first().click({ timeout: 3000 }).catch(() => {}); };
-// 놀이 창 안의 글자·누름 칸·넘침을 숫자로 잰다(그림자 뿌리 안).
-const arcadeAudit = (p) => p.evaluate(() => {
-  const root = document.getElementById('arcade').shadowRoot, modal = root.querySelector('#modal'), panel = root.querySelector('#panel');
-  if (!modal || !modal.open || !panel) return { open: false };
-  const text = panel.textContent || '';
-  const hit = (el) => {
-    const r = el.getBoundingClientRect(); let l = r.left, tp = r.top, rr = r.right, b = r.bottom;
-    for (const pseudo of ['::before', '::after']) {
-      const a = getComputedStyle(el, pseudo); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
-      const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
-      const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
-      if (!isNaN(L)) l = Math.min(l, r.left + L); if (!isNaN(R)) rr = Math.max(rr, r.right - R);
-      if (!isNaN(T)) tp = Math.min(tp, r.top + T); if (!isNaN(B)) b = Math.max(b, r.bottom - B);
-    }
-    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: rr - l, h: b - tp };
-  };
-  const buttons = [...panel.querySelectorAll('button, a')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden]')).map((e) => ({ name: (e.id || e.dataset.a || e.dataset.pick || e.textContent.trim().slice(0, 8)), ...hit(e) }));
-  const small = buttons.filter((b) => b.w < 43.5 || b.h < 43.5).map((b) => b.name + ' ' + Math.round(b.w) + 'x' + Math.round(b.h));
-  const mr = modal.getBoundingClientRect();
-  const outside = buttons.filter((b) => b.left < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 400).length;
-  return { open: true, title: root.querySelector('#dialogTitle')?.textContent || '', text, bad: /undefined|\bnull\b|NaN/.test(text), small, outside, overflow: document.documentElement.scrollWidth - innerWidth, modal: { left: Math.round(mr.left), right: Math.round(mr.right), w: Math.round(mr.width) }, tour: !!root.querySelector('.gtour') };
-});
-
-test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가 한 번만 뜨며 ? 로 다시 보이고, 결과·놀이 수·2인 방이 서버에 남는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
-  let clock = new Date('2026-12-20T09:00:00.000Z');
-  const server = await startV5Server({ root: SITE, now: () => clock, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
-  const browser = await chromium.launch({ headless: true });
-  t.after(async () => { await browser.close(); await server.close(); });
-
-  const A = await playMe(browser, server.origin, 'subject-a');
-  // 1) 일곱 놀이: 열림 · 놀이별 안내 한 번 · 오류 0 · 글자 undefined/null 0 · 누름 44px · 넘침 0
-  for (const id of PLAY7) {
-    await A.p.evaluate((g) => { Arcade.shut(); Arcade.open(g); }, id);
-    await A.p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 10000 });
-    await A.p.waitForTimeout(650);
-    const first = await arcadeAudit(A.p);
-    assert.equal(first.open, true, id + ': 놀이 창이 열린다');
-    assert.equal(first.tour, true, id + ': 처음 열 때 놀이별 안내가 뜬다');
-    assert.ok(first.title.length > 1 && !first.bad, id + ': 제목이 있고 undefined·null 이 없다 — ' + first.title);
-    assert.equal(first.bad, false, id + ': 화면 글자에 undefined·null·NaN 이 없다');
-    assert.ok(first.overflow <= 1, id + ': 가로 넘침 0 (' + first.overflow + ')');
-    assert.deepEqual(first.small, [], id + ': 누름 칸 44px 미만 0');
-    await skipTour(A.p);
-    await A.p.waitForFunction(() => !document.getElementById('arcade')?.shadowRoot?.querySelector('.gtour'), null, { timeout: 5000 });
-    await A.p.evaluate(() => { Arcade.shut(); });
-    await A.p.evaluate((g) => Arcade.open(g), id);
-    await A.p.waitForTimeout(700);
-    const again = await arcadeAudit(A.p);
-    assert.equal(again.tour, false, id + ': 이미 본 놀이는 다시 안내를 띄우지 않는다');
-    await A.p.locator('#arcade').locator('.howTo').first().click();
-    await A.p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('.gtour'), null, { timeout: 5000 });
-    await skipTour(A.p);
-    await A.p.evaluate(() => { Arcade.shut(); });
-  }
-  assert.deepEqual(A.errors, [], '놀이 7종 오류 0');
-
-  // 2) 결과 저장 → 새로고침 유지 · 서버에 확장 값까지 남는다
-  await A.p.evaluate(() => { Arcade.shut(); Arcade.open('past'); });
-  await A.p.waitForTimeout(600); await skipTour(A.p);
-  for (let i = 0; i < 3; i += 1) { await A.p.locator('#arcade').locator('[data-a="0"]').first().click(); await A.p.waitForTimeout(200); }
-  await A.p.waitForFunction(() => location.pathname === '/v5/result' && !!Store.result(), null, { timeout: 15000 });
-  const saved = await A.p.evaluate(async () => ({ result: Store.result()?.play?.result || '', rows: (await account.plays({})).map((x) => ({ game: x.game, made: x.made, result: x.result })) }));
-  assert.ok(/년을 거슬러/.test(saved.result), '결과 문장이 나온다 — ' + saved.result);
-  assert.deepEqual(saved.rows.filter((r) => r.game === 'past').map((r) => [r.made, r.result]), [[true, saved.result]], '서버에 made·결과가 남는다');
-  await A.p.reload({ waitUntil: 'load' });
-  await A.p.waitForFunction(() => !document.getElementById('treePage').hidden && !!Store.result(), null, { timeout: 20000 });
-  assert.equal(await A.p.evaluate(() => Store.result()?.play?.result || ''), saved.result, '새로고침 뒤에도 결과가 남는다');
-
-  // 3) 놀이 수: 같은 날 같은 사람은 한 번만 센다(서버가 막는다)
-  await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
-  await A.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-  await A.p.waitForFunction(() => typeof Arcade === 'object', null, { timeout: 20000 });
-  for (let n = 0; n < 2; n += 1) {
-    await A.p.evaluate(() => { Arcade.shut(); Arcade.open('first'); });
-    await A.p.waitForTimeout(600); await skipTour(A.p);
-    await A.p.locator('#arcade').locator('[data-a="0"]').first().click();
-    await A.p.waitForFunction(() => location.pathname === '/v5/result', null, { timeout: 15000 });
-    await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
-  await A.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-    await A.p.waitForFunction(() => typeof Arcade === 'object', null, { timeout: 20000 });
-  }
-  const counts = await A.p.evaluate(() => account.playCounts({ game: 'first' }));
-  assert.deepEqual(counts.games, [{ game: 'first', total: 1, today: 1 }], '같은 날 두 번 해도 한 번만 센다');
-  assert.deepEqual(await A.p.evaluate(() => account.playCounts()), (await A.p.evaluate(() => account.playCounts())), '공개 합계를 읽는다');
-
-  // 4) 2인 방: 만들기 → 다른 문맥 들어가기 → 차례 넘기기 → 나가기 · 거절 안내(만료·남·차단)
-  const B = await playMe(browser, server.origin, 'subject-b', 390);
-  await A.p.evaluate(() => { Arcade.shut(); Arcade.open('duo'); });
-  await A.p.waitForFunction(() => /\/v5\/room\?k=/.test(location.pathname + location.search), null, { timeout: 15000 });
-  await A.p.waitForTimeout(500); await skipTour(A.p);
-  const key = await A.p.evaluate(() => new URLSearchParams(location.search).get('k'));
-  assert.match(key, /^[A-Za-z0-9_-]{24,64}$/, '방 코드는 서버가 만든 긴 난수');
-  await B.p.goto(server.origin + '/v5/room?k=' + key, { waitUntil: 'load' });
-  await B.p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#paired')?.textContent === '둘 다 들어왔어요', null, { timeout: 15000 });
-  await skipTour(B.p);
-  await A.p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#send'), null, { timeout: 15000 });
-  await A.p.locator('#arcade').locator('#send').click();
-  await A.p.waitForFunction(() => /1 \/ 6/.test(document.getElementById('arcade')?.shadowRoot?.querySelector('.roundMeta span')?.textContent || ''), null, { timeout: 15000 });
-  await B.p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#send') && /1 \/ 6/.test(document.getElementById('arcade').shadowRoot.querySelector('.roundMeta span').textContent), null, { timeout: 15000 });
-  await B.p.locator('#arcade').locator('#send').click();
-  await B.p.waitForFunction(() => /2 \/ 6/.test(document.getElementById('arcade')?.shadowRoot?.querySelector('.roundMeta span')?.textContent || ''), null, { timeout: 15000 });
-  assert.deepEqual(B.errors, [], '390 방 화면 오류 0');
-  const room390 = await arcadeAudit(B.p);
-  assert.deepEqual(room390.small, [], '390 방 화면 누름 44px');
-  assert.ok(room390.overflow <= 1, '390 방 화면 가로 넘침 0');
-  // 나가기: 서버에 방이 닫히고 창이 닫힌다
-  await A.p.locator('#arcade').locator('#leaveRoom').click();
-  await A.p.waitForFunction(() => !Arcade.on, null, { timeout: 10000 });
-  assert.equal(await A.p.evaluate(() => Arcade.on), false, '나가면 놀이 창이 닫힌다');
-  // 남는 사람(B) 입장: 이미 두 사람이 있는 방
-  const C = await playMe(browser, server.origin, 'subject-c');
-  await C.p.goto(server.origin + '/v5/room?k=' + key, { waitUntil: 'load' });
-  await C.p.waitForFunction(() => /이미 두 사람|차단한 사이|방 시간|닫힌 방|방을 찾을 수/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });
-  assert.match(await C.p.evaluate(() => document.getElementById('toast').textContent), /이미 두 사람이 있는 방이에요|닫힌 방이에요|방 시간이 끝났어요|방을 찾을 수 없어요/, '세 번째 사람은 거절 안내를 본다');
-  await C.ctx.close();
-  // 차단한 사이: 같은 방에 못 들어간다
-  await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
-  await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
-  await A.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-  await A.p.waitForFunction(() => typeof Arcade === 'object', null, { timeout: 20000 });
-  await A.p.evaluate(() => { Arcade.open('duel'); });
-  await A.p.waitForFunction(() => /\/v5\/room\?k=/.test(location.pathname + location.search), null, { timeout: 15000 });
-  await A.p.waitForTimeout(400); await skipTour(A.p);
-  const key2 = await A.p.evaluate(() => new URLSearchParams(location.search).get('k'));
-  await B.p.goto(server.origin + '/v5/room?k=' + key2, { waitUntil: 'load' });
-  await B.p.waitForFunction(() => /차단한 사이/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });
-  assert.equal(await B.p.evaluate(() => document.getElementById('toast').textContent), '차단한 사이는 같은 방에 들어갈 수 없어요', '차단한 사이는 거절 안내');
-  await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
-  // 만료: 24시간 뒤에는 방 시간이 끝났다고 알린다
-  clock = new Date(clock.getTime() + 25 * 60 * 60 * 1000);
-  await B.p.goto(server.origin + '/v5/room?k=' + key2, { waitUntil: 'load' });
-  await B.p.waitForFunction(() => /방 시간이 끝났어요/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });
-  assert.equal(await B.p.evaluate(() => document.getElementById('toast').textContent), '방 시간이 끝났어요', '만료된 방은 시간이 끝났다고 알린다');
-
-  // 5) 게스트: 방은 로그인 안내를 띄운다
-  const G = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
-  const gp = await G.newPage(); const gerr = []; gp.on('pageerror', (e) => gerr.push(String(e)));
-  await G.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
-  await gp.goto(server.origin + '/v5/door', { waitUntil: 'load' });
-  await gp.waitForFunction(() => typeof Arcade === 'object', null, { timeout: 20000 });
-  await gp.evaluate(() => Arcade.open('duo'));
-  await gp.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#goLogin'), null, { timeout: 10000 });
-  assert.equal(await gp.evaluate(() => Store.nick), '', '게스트는 로그인 전');
-  assert.match(await gp.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#panel').textContent), /로그인하면 저장하고 함께 놀 수 있어요/, '게스트에게 방은 로그인 안내');
-  assert.deepEqual(gerr, [], '게스트 화면 오류 0');
-  await G.close();
-  await A.ctx.close(); await B.ctx.close();
 });

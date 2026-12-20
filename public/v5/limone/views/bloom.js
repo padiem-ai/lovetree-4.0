@@ -1,0 +1,67 @@
+import {mount,pan,zoom} from './common.js';
+// #3000 묶음 C: 2판(6판 그림 4)의 새 나무 모양 둘.
+//   bloom = 꽃 나무: 줄기 살구 · 잎 연두 · 꽃 분홍(가운데 노랑). 순간이 하나 담길 때마다 꽃이 하나 더 핀다.
+//   vine  = 밤 덩굴(밤샘 드라마): 밤하늘 · 달 · 파란 덩굴 · 노란 별 · 둥근 네모 사진.
+//   배경 · 색은 모양 안 왼쪽 위 칩으로 고른다(지금 나무의 라임 · 해 · 꽃 칩과 같은 자리 · 같은 저장).
+const BLOOM=[['bloomSpring',{bg:'radial-gradient(ellipse at 50% 30%,#fff8ec,#fde4dc)',stem:'#f2b38f',leaf:'#8fd18a',ring:'#ffe0c2',ink:'#4a3329'}],
+ ['bloomDusk',{bg:'radial-gradient(ellipse at 50% 30%,#3a2731,#1f151b)',stem:'#f2b38f',leaf:'#8fd18a',ring:'#ffe0c2',ink:'#fff3ea'}],
+ ['bloomSky',{bg:'radial-gradient(ellipse at 50% 30%,#f3fbff,#d5ebf7)',stem:'#e7a27f',leaf:'#7cc98b',ring:'#fff4e2',ink:'#2d3a45'}]];
+const VINE=[['vineNight',{bg:'radial-gradient(ellipse at 50% 20%,#1d2950,#0d1326 72%)',stem:'#8aa4ff',leaf:'#6f8cff',ring:'#c9d4ff',star:'#ffe6a3',moon:'#ffe6a3',ink:'#eef2ff'}],
+ ['vineDawn',{bg:'radial-gradient(ellipse at 50% 20%,#3b2c63,#181433 72%)',stem:'#b9a2ff',leaf:'#9c86f5',ring:'#e4dbff',star:'#ffd9a8',moon:'#ffe1b8',ink:'#f4efff'}],
+ ['vineDeep',{bg:'radial-gradient(ellipse at 50% 20%,#0f2a33,#071216 72%)',stem:'#6fd3c6',leaf:'#3fb3a4',ring:'#bff2ea',star:'#fff1b0',moon:'#fff1b0',ink:'#e8fffb'}]];
+// 참여트리의 꽃(2판 orchard.js blossom 그대로)
+function blossom(x,y,r,rot=0,index=0){
+ const shades=[['#ffacbf','#f4628c'],['#ffe2d4','#ff9f9d'],['#fff3e4','#ffbac9']][index%3];
+ let petals='';
+ for(let i=0;i<5;i++)petals+='<g transform="rotate('+i*72+')"><path fill="'+shades[0]+'" d="M0 1 C-13-5-9-25 0-17 C9-25 13-5 0 1"/><path fill="'+shades[1]+'" d="M0 0 Q-7-4-3-12 L0-8 3-12 Q7-4 0 0"/></g>';
+ return '<g class="bl" style="--d:'+(index*.05).toFixed(2)+'s" transform="translate('+x.toFixed(1)+' '+y.toFixed(1)+') rotate('+rot+') scale('+(r/20).toFixed(3)+')">'+petals+'<circle r="4.3" fill="#ffe0a2"/><circle r="2.1" fill="#ffb15b"/></g>'
+}
+const leaf=(x,y,a,c,s=1)=>'<ellipse class="lf" cx="0" cy="0" rx="'+(15*s).toFixed(1)+'" ry="'+(6.5*s).toFixed(1)+'" fill="'+c+'" transform="translate('+x.toFixed(1)+' '+y.toFixed(1)+') rotate('+a.toFixed(0)+')"/>';
+const star=(x,y,r,c)=>'<path class="st" fill="'+c+'" transform="translate('+x.toFixed(1)+' '+y.toFixed(1)+') scale('+(r/10).toFixed(2)+')" d="M0-10 3-3 10 0 3 3 0 10-3 3-10 0-3-3Z"/>';
+// 자리: 지금 나무(loveDraw)와 같은 셈(층 · 칸)이라 순간 수가 같으면 같은 자리에 놓인다.
+function spots(k){
+ const out=[];
+ for(let i=0;i<k;i++){
+  const cols=k<=3?k:k<=6?3:k<=12?4:k<=20?5:6,r=Math.floor(i/cols),num=Math.min(cols,k-r*cols),layers=Math.ceil(k/cols);
+  out.push({x:520+(i%cols-(num-1)/2)*Math.min(305,850/Math.max(1,num-1))+(r%2?20:-12),y:(layers===1?300:layers===2?176+r*280:126+r*(441/(layers-1)))+(i%2?26:-8)})
+ }
+ return out
+}
+function make(kind){
+ const LIST=kind==='vine'?VINE:BLOOM,key=kind+'Tone';
+ return function draw(host,t,o){
+  mount(host,t,o,kind,({rows,start,mascot,plus,tree,tile})=>{
+   const count=rows.length,extra=!!plus&&count<30,k=count+Number(extra),size=k>13?92:k>7?126:150,at=Math.min(LIST.length-1,Math.max(0,+(tree[key]??0)||0)),c=LIST[at][1],cx=520,cy=700,ps=spots(k);
+   let back='',ink='',nodes='';
+   if(kind==='bloom'){
+    back='<path class="trunk" d="M520 812C516 760 512 730 520 '+cy+'" stroke="'+c.stem+'" stroke-width="30" fill="none" stroke-linecap="round"/>';
+    ps.forEach((p,i)=>{
+     const mx=(cx+p.x)/2+(p.x<cx?-30:30),my=(cy+p.y)/2+40;
+     ink+='<path class="br" d="M'+cx+' '+cy+'Q'+mx.toFixed(0)+' '+my.toFixed(0)+' '+p.x.toFixed(0)+' '+p.y.toFixed(0)+'" stroke="'+c.stem+'" stroke-width="'+(k>13?7:9)+'" fill="none" stroke-linecap="round" style="--d:'+(i*.02).toFixed(2)+'s"/>';
+     const q=u=>({x:(1-u)*(1-u)*cx+2*(1-u)*u*mx+u*u*p.x,y:(1-u)*(1-u)*cy+2*(1-u)*u*my+u*u*p.y});
+     const a=q(.42),bb=q(.66);ink+=leaf(a.x,a.y,i%2?-35:35,c.leaf,k>13?.8:1)+leaf(bb.x,bb.y,i%2?40:-40,c.leaf,k>13?.7:.9)
+    });
+    ps.slice(0,count).forEach((p,i)=>{const s=size/2+10,ang=(i%2?-.7:.7)+(i%3)*.25;ink+=blossom(p.x+Math.cos(ang)*s*(p.x<cx?-1:1),p.y+s*.55+Math.sin(ang)*8,k>13?24:32,i*23,i)});
+   }else{
+    for(let i=0;i<26;i++){const x=(i*397)%1040,y=(i*211)%820;back+='<circle cx="'+x+'" cy="'+y+'" r="'+(i%4?1.4:2.2)+'" fill="#fff" opacity="'+(i%3?.45:.8)+'"/>'}
+    back+='<g transform="translate(905 110)"><circle r="44" fill="none" stroke="'+c.ring+'" stroke-width="2" opacity=".6"/><path d="M14-26a30 30 0 1 0 0 52a24 24 0 1 1 0-52" fill="'+c.moon+'"/></g>';
+    const cols=k<=3?k:k<=6?3:k<=12?4:k<=20?5:6,rowsN=Math.ceil(k/cols),order=[];
+    for(let r=rowsN-1,f=0;r>=0;r--,f++){const row=ps.map((p,i)=>({...p,i})).filter(p=>Math.floor(p.i/cols)===r).sort((a,b)=>a.x-b.x);order.push(...(f%2?row.reverse():row))}
+    let d='M520 812',prev={x:520,y:812};
+    for(const p of order){const up=Math.abs(p.y-prev.y)>60,mx=up?(prev.x+p.x)/2+(p.x<520?-90:90):(prev.x+p.x)/2,my=up?(prev.y+p.y)/2:(prev.y+p.y)/2+(p.i%2?-46:46);d+='Q'+mx.toFixed(0)+' '+my.toFixed(0)+' '+p.x.toFixed(0)+' '+p.y.toFixed(0);prev=p}
+    ink+='<path class="br vn" d="'+d+'" stroke="'+c.stem+'" stroke-width="'+(k>13?4:5)+'" fill="none" stroke-linecap="round"/>';
+    order.forEach((p,j)=>{ink+=leaf(p.x+(j%2?-size*.55:size*.55),p.y+size*.38,j%2?-40:40,c.leaf,.9)});
+    ps.slice(0,count).forEach((p,i)=>{if(i%2===0)ink+=star(p.x+(i%4?-1:1)*(size*.62),p.y-size*.42,k>13?6:8,c.star)});
+   }
+   ps.forEach((p,i)=>{nodes+='<div class="twig" style="left:'+p.x.toFixed(0)+'px;top:'+p.y.toFixed(0)+'px;width:'+size+'px;--delay:'+(i*.024).toFixed(3)+'s">'+(i===count?plus:tile(start+i))+'</div>'});
+   const style='--bgx:'+c.bg+';--ring:'+c.ring+';--ink:'+c.ink;
+   return '<div class="field tone'+at+'" style="'+style+'"><svg viewBox="0 0 1040 840" aria-hidden="true">'+back+ink+'</svg>'+nodes+'<div class="resident">'+mascot+'</div></div>'+zoom+
+    '<div class="variant">'+LIST.map(([n],i)=>'<button data-tone="'+i+'" aria-pressed="'+(i===at)+'">'+T(n)+'</button>').join('')+'</div>'
+  },ctx=>{
+   pan(ctx);
+   host.querySelector('.canvas').style.background=host.querySelector('.field').style.getPropertyValue('--bgx');
+   host.querySelectorAll('[data-tone]').forEach(b=>b.onclick=()=>{t[key]=+b.dataset.tone;ctx.onLook({[key]:t[key]});draw(host,t,o);host.classList.add('calm')})
+  })
+ }
+}
+export const bloom=make('bloom'),vine=make('vine');
