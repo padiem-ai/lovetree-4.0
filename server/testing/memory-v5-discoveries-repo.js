@@ -7,7 +7,8 @@ export function createMemoryV5DiscoveriesRepo({ now = () => new Date() } = {}) {
   const publicRow = row => ({
     discoveryId: row.discoveryId, subjectId: row.subjectId, source: row.source, treeId: row.treeId, momentId: row.momentId,
     videoId: row.videoId, start: row.start, end: row.end, title: row.title, subjectName: row.subjectName,
-    subjectType: row.subjectType, reason: row.reason, visibility: row.visibility, createdAt: row.createdAt, updatedAt: row.updatedAt
+    subjectType: row.subjectType, reason: row.reason, visibility: row.visibility, targetCountry: row.targetCountry || '',
+    createdAt: row.createdAt, updatedAt: row.updatedAt
   });
   const sorted = list => [...list].sort((a, b) => (a.createdAt === b.createdAt ? (a.discoveryId < b.discoveryId ? 1 : -1) : (a.createdAt < b.createdAt ? 1 : -1)));
   return {
@@ -49,11 +50,23 @@ export function createMemoryV5DiscoveriesRepo({ now = () => new Date() } = {}) {
       for (const row of rows.values()) if (row.productId === productId && row.subjectId === subjectId) n += 1;
       return n;
     },
-    async addReaction({ productId, discoveryId, subjectId, kind }) {
+    // 반응 한 사람 한 번. 다시 넣으면 시점(sec)과 나라를 그 값으로 맞춘다(나라 동의를 끄면 빈칸이 된다).
+    async addReaction({ productId, discoveryId, subjectId, kind, sec = null, country = '' }) {
       const key = rKey(productId, discoveryId, subjectId, kind);
-      if (reactions.has(key)) return { created: false };
-      reactions.set(key, { productId, discoveryId, subjectId, kind, createdAt: new Date(now()).toISOString() });
-      return { created: true };
+      const had = reactions.has(key);
+      const before = had ? reactions.get(key) : null;
+      reactions.set(key, {
+        productId, discoveryId, subjectId, kind,
+        sec: sec === null || sec === undefined ? null : sec,
+        country: country || '',
+        createdAt: before?.createdAt || new Date(now()).toISOString()
+      });
+      return { created: !had };
+    },
+    // 지도용 집계: 공개 게시물의 대상 나라만(서비스가 올린 사람 공개 규칙을 한 번 더 거른다).
+    async countryRows({ productId, limit = 1000 }) {
+      return sorted([...rows.values()].filter(row => row.productId === productId && row.visibility === 'public'))
+        .slice(0, limit).map(row => ({ subjectId: row.subjectId, targetCountry: row.targetCountry || '' }));
     },
     async removeReaction({ productId, discoveryId, subjectId, kind }) {
       return { removed: reactions.delete(rKey(productId, discoveryId, subjectId, kind)) };
