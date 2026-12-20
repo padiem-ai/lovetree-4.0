@@ -1497,7 +1497,8 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     const p = await ctx.newPage();
     watch(p);
     await p.goto(server.origin + '/v5/', { waitUntil: 'load' });
-    await p.waitForFunction(() => document.getElementById('door').shadowRoot?.querySelector('a.to41'), null, { timeout: 20000 });
+    // #3021: 대문 그림자 속 단추는 대문 스크립트가 뜨자마자 생긴다 — 앱이 화면을 고른 뒤(up)에 잰다.
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('door').shadowRoot?.querySelector('a.to41'), null, { timeout: 20000 });
     const door = await p.evaluate(() => { const s = document.getElementById('door').shadowRoot; return { door: !document.getElementById('door').hidden, myhome: document.getElementById('myhome').hidden, nick: Store.nick, to41: s.querySelector('a.to41').textContent, label: s.querySelector('a.to41').getAttribute('aria-label') }; });
     assert.deepEqual(door, { door: true, myhome: true, nick: '', to41: '러브트리 4.1', label: LABEL }, '게스트는 대문을 보고 대문 머리줄의 4.1 단추도 그대로');
     await ctx.close();

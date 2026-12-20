@@ -766,8 +766,18 @@ test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창
   const failures = [], overflow = [], lineGaps = [];
   const scan = async (page, tag, extra = []) => {
     for (const row of leftRows(tag, await jaCollect(page, [...JA_USER_TEXT, ...extra]))) failures.push(`${tag}: ${row}`);
-    const o = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    if (o > 1) overflow.push(`${tag}: ${o}px`);
+    // 넘침이 나면 어느 요소가 화면 밖으로 나갔는지 함께 적는다(다음 CI 실행에서 원인을 바로 본다).
+    const o = await page.evaluate(() => {
+      const over = document.documentElement.scrollWidth - window.innerWidth;
+      if (over <= 1) return { over, els: [] };
+      const els = [];
+      for (const el of document.querySelectorAll('body *')) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.right > innerWidth + 0.5) els.push(`${el.tagName}${el.id ? '#' + el.id : ''}.${String(el.className || '').slice(0, 20)} right=${Math.round(r.right)} w=${Math.round(r.width)} "${(el.textContent || '').trim().slice(0, 24)}"`);
+      }
+      return { over, els: els.slice(0, 6) };
+    });
+    if (o.over > 1) overflow.push(`${tag}: ${o.over}px ${o.els.join(' | ')}`);
   };
   try {
     for (const lang of ['es', 'pt', 'th']) {
