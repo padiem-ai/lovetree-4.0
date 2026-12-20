@@ -11,6 +11,9 @@ const HANGUL = /[\uAC00-\uD7A3]/;
 import ko from '../public/v41/i18n/ko.mjs';
 import en from '../public/v41/i18n/en.mjs';
 import ja from '../public/v41/i18n/ja.mjs';
+import es from '../public/v41/i18n/es.mjs';
+import pt from '../public/v41/i18n/pt.mjs';
+import th from '../public/v41/i18n/th.mjs';
 import '../public/v41/i18n/core.js';
 import {accountPresentation, treePickerText, themeButtonLabel} from '../public/v41/header-state.mjs';
 import {STATE_TEXT, failedText, emptyText} from '../public/v41/state-notice.mjs';
@@ -433,7 +436,8 @@ test('#790 ja 사전: en 대비 빠진 키 0·ja에만 있는 키 0·빈 값 0',
   assert.deepEqual(missing, [], `ja에 빠진 키 ${missing.length}개: ${missing.slice(0, 20).join(', ')}`);
   assert.deepEqual(extra, [], `ja에만 있는 키 ${extra.length}개: ${extra.slice(0, 20).join(', ')}`);
   // deleteConfirmBefore는 일본어 어순상 빈 값이 맞다(뒤 문구와 이어 읽는다).
-  const empty = jaKeys.filter(k => k !== 'settings.deleteConfirmBefore' && (typeof ja[k] !== 'string' || !ja[k].trim()));
+  // grammar.ro·grammar.euro는 한국어 조사 자리라 쓰지 않는 언어에서는 빈 값이다.
+  const empty = jaKeys.filter(k => !['settings.deleteConfirmBefore', 'grammar.ro', 'grammar.euro'].includes(k) && (typeof ja[k] !== 'string' || !ja[k].trim()));
   assert.deepEqual(empty, [], `ja 빈 값: ${empty.slice(0, 20).join(', ')}`);
 });
 
@@ -524,5 +528,114 @@ test('#790 ?lang=ja 선택 유지·기기 저장·브라우저 언어(ja) 자동
     core.register('ko', ko);
     core.register('en', en);
     core.register('ja', ja);
+  }
+});
+
+// ---------- #790 스페인어·포르투갈어·태국어(es·pt·th) ----------
+const OTHER_LANGS = { es, pt, th };
+// 언어 이름은 각 나라 글자로 그대로 두는 자리다.
+const LANG_NAME_KEYS = ['translation.langKo', 'translation.langEn', 'translation.langJa', 'translation.langTh', 'translation.langZh', 'translation.langEs', 'translation.langPt'];
+
+test('#790 es·pt·th 사전: ko와 같은 키·빠진 키 0·빈 값 0·자리표시자 일치', () => {
+  const koKeys = Object.keys(ko);
+  const ph = (v) => [...String(v).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+  for (const [lang, dict] of Object.entries(OTHER_LANGS)) {
+    const keys = Object.keys(dict);
+    const missing = koKeys.filter((k) => !Object.prototype.hasOwnProperty.call(dict, k));
+    const extra = keys.filter((k) => !Object.prototype.hasOwnProperty.call(ko, k));
+    assert.deepEqual(missing, [], `${lang}에 빠진 ko 키 ${missing.length}개: ${missing.slice(0, 20).join(', ')}`);
+    assert.deepEqual(extra, [], `${lang}에만 있는 키 ${extra.length}개: ${extra.slice(0, 20).join(', ')}`);
+    // grammar.ro·grammar.euro는 한국어 조사 자리라 쓰지 않는 언어에서는 빈 값이다.
+    const empty = keys.filter((k) => !['grammar.ro', 'grammar.euro'].includes(k) && (typeof dict[k] !== 'string' || !dict[k].trim()));
+    assert.deepEqual(empty, [], `${lang} 빈 값: ${empty.slice(0, 20).join(', ')}`);
+    const mismatch = koKeys.filter((k) => ph(ko[k]) !== ph(dict[k]));
+    assert.deepEqual(mismatch, [], `${lang} 자리표시자 불일치: ${mismatch.slice(0, 20).join(', ')}`);
+    assert.equal(keys.length, koKeys.length, `${lang} 키 수가 ko와 같다`);
+  }
+});
+
+test('#790 es·pt·th 값에는 한글·가나·한자가 남지 않는다(언어 이름 자기 표기만 예외)', () => {
+  const NON_LATIN = /[\uAC00-\uD7A3\u3040-\u30ff\u4e00-\u9fff]/;
+  for (const [lang, dict] of Object.entries(OTHER_LANGS)) {
+    const bad = Object.keys(dict).filter((k) => !LANG_NAME_KEYS.includes(k) && NON_LATIN.test(String(dict[k])));
+    assert.deepEqual(bad, [], `${lang}에 다른 글자: ${bad.slice(0, 20).join(', ')}`);
+  }
+  assert.match(th['common.login'], /[\u0e00-\u0e7f]/, '태국어 값에는 태국 글자가 있다');
+  assert.match(es['common.login'], /[A-Za-z\u00c0-\u024f]/, '스페인어 값에는 라틴 글자가 있다');
+  assert.match(pt['common.login'], /[A-Za-z\u00c0-\u024f]/, '포르투갈어 값에는 라틴 글자가 있다');
+  assert.equal(es['translation.langPt'], 'Português', '번역 대상 언어 이름이 있다');
+});
+
+test('#790 es·pt·th t() 동작·언어 정규화·지원 언어 목록·화면 탭 제목', () => {
+  core.register('ko', ko);
+  core.register('en', en);
+  core.register('ja', ja);
+  core.register('es', es);
+  core.register('pt', pt);
+  core.register('th', th);
+  try {
+    assert.deepEqual([...core.SUPPORTED].sort(), ['en', 'es', 'ja', 'ko', 'pt', 'th'], '지원 언어 목록에 여섯 언어');
+    for (const [lang, dict] of Object.entries(OTHER_LANGS)) {
+      core.setLang(lang);
+      assert.equal(core.t('common.login'), dict['common.login'], `${lang} 문구`);
+      assert.equal(core.t('tree.momentCount', { done: 1, total: 3 }), dict['tree.momentCount'].replace('{done}', '1').replace('{total}', '3'), `${lang} 변수 치환`);
+      for (const screen of ['home', 'shelf', 'tree', 'board', 'book', 'map', 'graph', 'explore', 'visit', 'settings']) {
+        const key = screen + '.docTitle';
+        assert.equal(typeof dict[key], 'string', `${lang} ${key}`);
+        assert.doesNotMatch(dict[key], /[\uAC00-\uD7A3]/, `${lang} ${key}에 한글이 없다`);
+        assert.notEqual(dict[key], ko[key], `${lang} ${key}가 ko와 다르다`);
+      }
+    }
+    assert.equal(core.normalize('ES'), 'es');
+    assert.equal(core.normalize('pt-BR'), 'pt');
+    assert.equal(core.normalize('th-TH'), 'th');
+  } finally {
+    core.setLang('ko');
+  }
+});
+
+test('#790 ?lang=es·pt·th 선택 유지·기기 저장·브라우저 언어 자동 선택', () => {
+  core.register('ko', ko);
+  core.register('en', en);
+  core.register('ja', ja);
+  core.register('es', es);
+  core.register('pt', pt);
+  core.register('th', th);
+  const makeStore = (init) => {
+    const map = new Map(Object.entries(init));
+    return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+  };
+  const prevLocal = globalThis.localStorage;
+  const prevSession = globalThis.sessionStorage;
+  const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const local = makeStore({});
+  const session = makeStore({});
+  globalThis.localStorage = local;
+  globalThis.sessionStorage = session;
+  try {
+    for (const [lang, nav] of [['es', 'es-ES'], ['pt', 'pt-BR'], ['th', 'th-TH']]) {
+      session.setItem(core.QUERY_KEY, lang);
+      assert.equal(core.readStored(), lang, `세션 주소 언어 ${lang}가 저장 언어보다 먼저 읽힌다`);
+      assert.equal(local.getItem('lt41.lang'), null, '주소 언어는 기기에 저장하지 않는다');
+      session.removeItem(core.QUERY_KEY);
+      assert.equal(core.writeStored(local, lang), true);
+      assert.equal(core.readStored(local), lang, `저장한 ${lang}가 유지된다`);
+      // 저장이 없으면 그 나라 브라우저 언어에서 자동으로 고른다.
+      local.removeItem('lt41.lang');
+      Object.defineProperty(globalThis, 'navigator', { value: { language: nav, languages: [nav, 'en-US'] }, configurable: true, writable: true });
+      assert.equal(core.readStored(), lang, `${nav} 브라우저는 자동으로 ${lang}를 고른다`);
+      // 고른 언어(ko 저장)는 브라우저 언어보다 우선한다.
+      local.setItem('lt41.lang', 'ko');
+      assert.equal(core.readStored(), 'ko', '저장한 언어가 브라우저 언어보다 우선한다');
+      local.removeItem('lt41.lang');
+    }
+    // 영어 브라우저는 기존처럼 기본 ko다(영어는 자동 선택하지 않는다).
+    Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US', languages: ['en-US'] }, configurable: true, writable: true });
+    assert.equal(core.readStored(), 'ko', '영어 브라우저는 기본 ko를 유지한다');
+  } finally {
+    globalThis.localStorage = prevLocal;
+    globalThis.sessionStorage = prevSession;
+    if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav);
+    core.setLang('ko');
   }
 });

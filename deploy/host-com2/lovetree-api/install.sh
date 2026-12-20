@@ -91,6 +91,16 @@ install -m 0644 "$source_root/public/v41/i18n/en.mjs" "$app/public/v41/i18n/en.m
 if [[ -f "$source_root/public/v41/i18n/ja.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/i18n/ja.mjs" "$app/public/v41/i18n/ja.mjs"
 fi
+# #790: 스페인어·포르투갈어·태국어 사전도 뒤에 더한 파일이다 — 있을 때만 넣는다.
+if [[ -f "$source_root/public/v41/i18n/es.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/i18n/es.mjs" "$app/public/v41/i18n/es.mjs"
+fi
+if [[ -f "$source_root/public/v41/i18n/pt.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/i18n/pt.mjs" "$app/public/v41/i18n/pt.mjs"
+fi
+if [[ -f "$source_root/public/v41/i18n/th.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/i18n/th.mjs" "$app/public/v41/i18n/th.mjs"
+fi
 install -m 0644 "$source_root/public/v41/tags.mjs" "$app/public/v41/tags.mjs"
 # 서버 SQL이 최소 순간 수 한 벌(public/v41/first-tree-guide.mjs)을 읽으므로 함께 복사한다.
 install -m 0644 "$source_root/public/v41/first-tree-guide.mjs" "$app/public/v41/first-tree-guide.mjs"

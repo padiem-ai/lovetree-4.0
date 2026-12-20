@@ -17,10 +17,11 @@
 /* #790 일본어 화면: 글꼴 토큰 자체를 일본어 우선으로 바꿔 본문·단추·입력칸·제목까지 일본어 글리프가 있는 시스템 글꼴을 먼저 쓴다(Pretendard에는 가나·한자가 없다). */
 :lang(ja){--lt-ui:'Hiragino Sans','Yu Gothic','Noto Sans JP','Noto Sans KR',system-ui,sans-serif;--lt-font-display:'Hiragino Sans','Yu Gothic','Noto Sans JP',system-ui,sans-serif;--lt-reading:'Hiragino Mincho ProN','Yu Mincho','Noto Serif JP',serif;--lt-font-ja:'Hiragino Sans','Yu Gothic','Noto Sans JP','Noto Sans KR',system-ui,sans-serif;font-family:var(--lt-font-ja)}
 :lang(zh){font-family:var(--lt-font-zh)}
-/* #790 태국어 화면: 위아래에 붙는 모음·성조 기호가 잘리지 않게 태국어 글꼴을 본문·단추·입력칸의 기본 토큰으로 올리고 줄 높이를 넓힌다. */
-:lang(th){--lt-ui:'Noto Sans Thai','Leelawadee UI','Leelawadee','Tahoma',system-ui,sans-serif;--lt-font-display:var(--lt-font-th);font-family:var(--lt-font-th);line-height:1.7}
-:lang(th) button,:lang(th) input,:lang(th) select,:lang(th) textarea,:lang(th) summary{line-height:1.7}
-:lang(th) .hero h1,:lang(th) .card h3,:lang(th) .cover-title,:lang(th) .book-title,:lang(th) .moment-title h3{line-height:1.5}
+/* #790 태국어 화면: 위아래에 붙는 모음·성조 기호가 잘리지 않게 태국어 글꼴을 본문·단추·입력칸의 기본 토큰으로 올리고 줄 높이를 넓힌다.
+   화면 언어가 태국어일 때만(html:lang(th)) 넓힌다 — 한국어 화면 안의 태국어 조각(lang="th")은 목록 줄 높이를 그대로 둔다. */
+html:lang(th){--lt-ui:'Noto Sans Thai','Leelawadee UI','Leelawadee','Tahoma',system-ui,sans-serif;--lt-font-display:var(--lt-font-th);font-family:var(--lt-font-th);line-height:1.7}
+html:lang(th) button,html:lang(th) input,html:lang(th) select,html:lang(th) textarea,html:lang(th) summary{line-height:1.7}
+html:lang(th) .hero h1,html:lang(th) .card h3,html:lang(th) .cover-title,html:lang(th) .book-title,html:lang(th) .moment-title h3{line-height:1.5}
 /* 4.1 공통 색·모양 토큰 (대표 결정 2026-11-05: 첫 화면 SRC064가 디자인 원본). 값은 SRC064 원본에서 그대로 뽑았다.
    새 UI의 색·모서리는 이 토큰만 쓴다. 원본 화면의 :root 색은 이 파일의 화면별 덮어쓰기로만 바꾼다. 새 hex를 흩뿌리지 않는다. */
 :root{

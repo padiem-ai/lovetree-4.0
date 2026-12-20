@@ -721,3 +721,71 @@ test('#790 일본어 첫 화면: 단추·읽기 이름·예시 카드 제목이 
   }
   assert.deepEqual(failures, [], '일본어 첫 화면에 남은 한글:\n' + failures.join('\n'));
 });
+
+// ---------- #790 스페인어·포르투갈어·태국어(es·pt·th) 화면 ----------
+// 사전에서 화면 제목·읽기 이름을 가져와 비교한다(번역이 바뀌어도 시험이 따라간다).
+import esDict from '../public/v41/i18n/es.mjs';
+import ptDict from '../public/v41/i18n/pt.mjs';
+import thDict from '../public/v41/i18n/th.mjs';
+const OTHER_DICTS = { es: esDict, pt: ptDict, th: thDict };
+
+test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창·첫 화면에 한글이 없고 가로 넘침이 없다 (1280·390)', { skip, timeout: 480000 }, async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const failures = [], overflow = [], lineGaps = [];
+  const scan = async (page, tag, extra = []) => {
+    for (const row of await jaCollect(page, [...JA_USER_TEXT, ...extra])) failures.push(`${tag}: ${row}`);
+    const o = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (o > 1) overflow.push(`${tag}: ${o}px`);
+  };
+  try {
+    for (const lang of ['es', 'pt', 'th']) {
+      for (const width of [390, 1280]) {
+        const height = width === 390 ? 844 : 900;
+        const tree = jaRomanTree();
+        for (const screen of ['shelf', 'tree']) {
+          const h = await openShellState(browser, base, { kind: 'member', screen, lang, width, height, tree, returning: true });
+          try {
+            assert.equal(await h.page.evaluate(() => document.documentElement.lang), lang, `${lang} ${width} ${screen}: 문서 언어 ${lang}`);
+            assert.equal(await h.page.title(), OTHER_DICTS[lang][screen + '.docTitle'], `${lang} ${width} ${screen}: 탭 제목이 ${lang} 사전 문구다`);
+            await h.page.waitForTimeout(1200);
+            await scan(h.page, `${lang} ${width} ${screen}`);
+            // 태국어: 태국어 화면의 줄 높이가 글자 크기의 1.5배 이상이라 위아래 모음·성조가 자리한다.
+            if (lang === 'th' && screen === 'shelf') {
+              const ratio = await h.page.evaluate(() => {
+                const cs = getComputedStyle(document.body);
+                return parseFloat(cs.lineHeight) / parseFloat(cs.fontSize);
+              });
+              if (!(ratio >= 1.5)) lineGaps.push(`${lang} ${width} ${screen}: 줄 높이 비 ${ratio.toFixed(2)}`);
+            }
+          } finally { await h.ctx.close(); }
+        }
+        // 공유 창
+        {
+          const h = await openShellState(browser, base, { kind: 'member', screen: 'tree', lang, width, height, tree, returning: true });
+          try {
+            await h.page.locator('#share-menu').evaluate((b) => b.click());
+            await h.page.locator('#share-panel[open]').waitFor({ timeout: 10000 });
+            await h.page.waitForTimeout(700);
+            await scan(h.page, `${lang} ${width} share panel`);
+          } finally { await h.ctx.close(); }
+        }
+        // 첫 화면(손님)
+        {
+          const h = await openShellState(browser, base, { kind: 'guest', lang, width, height, returning: true });
+          try {
+            await h.page.waitForTimeout(1500);
+            await scan(h.page, `${lang} ${width} home`, [OTHER_DICTS[lang]['home.docTitle']]);
+          } finally { await h.ctx.close(); }
+        }
+      }
+    }
+  } finally {
+    await browser?.close().catch(() => {});
+    await new Promise((resolve) => server.close(resolve));
+  }
+  assert.deepEqual(lineGaps, [], '태국어 줄 높이:\n' + lineGaps.join('\n'));
+  assert.deepEqual(overflow, [], '가로 넘침:\n' + overflow.join('\n'));
+  assert.deepEqual(failures, [], 'es·pt·th 화면에 남은 한글:\n' + failures.join('\n'));
+});
