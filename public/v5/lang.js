@@ -8,9 +8,13 @@ function josa(word,a,b){
   return end&&!(end===8&&b==='\ub85c')?a:b
 }
 // 고른 언어에 없는 열쇠는 en → ko 순으로 대신 쓴다(새 문구는 한국어에만 먼저 들어온다). 그 두 사전은 index.html 이 LT_LANG_FALLBACK 에 남긴다.
+// #3000: 대신 쓴 글은 LT_LANG_FALLBACK_USED 에 적어 둔다 — 시험이 '번역을 기다리는 글'과 '코드에 박힌 한글'을 가른다.
+function fallbackUsed(text){
+  try{const u=globalThis.LT_LANG_FALLBACK_USED||(globalThis.LT_LANG_FALLBACK_USED=[]);if(u.indexOf(text)<0)u.push(text)}catch{}
+}
 function pickText(key){
   let s=LANG[key];
-  if(s===undefined||s===''){const f=globalThis.LT_LANG_FALLBACK;if(f){s=(f.en&&f.en[key])||(f.ko&&f.ko[key])}}
+  if(s===undefined||s===''){const f=globalThis.LT_LANG_FALLBACK;if(f){s=(f.en&&f.en[key])||(f.ko&&f.ko[key]);if(s!==undefined&&s!=='')fallbackUsed(s)}}
   return s
 }
 function T(key,v){
@@ -22,7 +26,7 @@ function T(key,v){
 // #3000: 4.1(lt41.lang)과 v5(lt72.lang)의 언어 고르기를 잇는다.
 // 같은 사람이 4.1에서 English 를 골랐으면 v5 도 English, v5 에서 고르면 4.1 도 바뀐다(4.1 이 아는 말일 때만 쓴다).
 const Lang=(()=>{
-  const CODES=['ko','en','ja','es','pt'],LT41_CODES=['ko','en','ja'];
+  const CODES=['ko','en','ja','es','pt','th'],LT41_CODES=['ko','en','ja','es','pt','th'];
   const V5_KEY='lt72.lang',V41_KEY='lt41.lang';
   const html=document.documentElement,now=html.lang.slice(0,2),pop=document.getElementById('langPop');
   let shut=-1e9;   // 닫은 직후 250ms 안에는 다시 열지 않는다(처음에는 늘 열린다)

@@ -1156,3 +1156,23 @@ test('#2931 제목: 끝내 못 받으면 임시 제목으로 저장하고 재시
     assert.ok(calls >= 4, '미리보기와 저장 뒤 재시도를 모두 거친다: ' + calls);
   } finally { h.restore(); }
 });
+
+// #2985: ?lang=en 쉬운 추가에서 oEmbed 404 영상의 기본 저장 제목은 미리보기와 같이 화면 언어여야 한다.
+test('#2985 쉬운 추가: 영어 화면에서 oEmbed 404 영상은 기본 제목을 화면 언어로 담는다', async () => {
+  const { setLang } = await import('../public/v41/i18n/index.mjs');
+  const before = t('quickAdd.previewYouTube');
+  setLang('en');
+  const h = harness({ fetchImpl: async () => ({ ok: false, status: 404 }) });
+  try {
+    h.els['write-panel'].open = true;
+    h.els['quick-url'].value = URL_OK;
+    for (const fn of h.els['quick-url'].listeners?.input || []) fn();
+    assert.equal(previewParts(h.els).title.textContent, 'YouTube video', '미리보기 제목은 화면 언어다');
+    h.api.submitQuick({ preventDefault() {} });
+    const saved = h.calls.apply[0];
+    assert.equal(saved?.[0], 'quickAdd');
+    assert.equal(saved?.[1]?.title, 'YouTube video', '저장 제목도 미리보기와 같은 화면 언어다');
+    assert.notEqual(saved?.[1]?.title, '유튜브 영상');
+  } finally { h.restore(); setLang('ko'); }
+  assert.notEqual(before, '');
+});

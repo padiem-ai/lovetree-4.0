@@ -69,20 +69,20 @@ const Places=(()=>{
   if(who2(t)&&who2(t)!==Store.nick)foot.append(followBtn(who2(t)));
   d.append(foot);
   const likes=likesOf(t),says=saysOf(t);
-  if(likes||says){const info=LT.el('div','coverInfo');if(likes)info.append(LT.el('small','','마음 '+likes));if(says)info.append(LT.el('small','','댓글 '+says));d.append(info)}
+  if(likes||says){const info=LT.el('div','coverInfo');if(likes)info.append(LT.el('small','',T('cardHeartsN',likes)));if(says)info.append(LT.el('small','',LT.talks(says)));d.append(info)}
   return d
  }
  // 팔로우 단추: 로그인 안 했으면 로그인으로, 했으면 4.x 팔로우와 같은 길(account.follow)
  function followBtn(who){
   const b=LT.button('cardFollow','');b.dataset.who=who;
-  const paint=()=>{const on=follows.has(who);b.textContent=on?'팔로우 중':'팔로우';b.setAttribute('aria-pressed',on?'true':'false');b.className='cardFollow '+(on?'line':'yes')};
+  const paint=()=>{const on=follows.has(who);b.textContent=on?T('following'):T('follow');b.setAttribute('aria-pressed',on?'true':'false');b.className='cardFollow '+(on?'line':'yes')};
   paint();
   b.onclick=async e=>{e.stopPropagation();
    if(!Store.nick){LT.join({run:async()=>{await account.follow(who,true);return null}});return}
    const on=!follows.has(who);
    try{await account.follow(who,on);on?follows.add(who):follows.delete(who);
-    document.querySelectorAll('.cardFollow').forEach(x=>{if(x.dataset.who!==who)return;const on2=follows.has(who);x.textContent=on2?'팔로우 중':'팔로우';x.setAttribute('aria-pressed',on2?'true':'false');x.className='cardFollow '+(on2?'line':'yes')});
-   }catch{LT.toast('다시 시도해 주세요')}
+    document.querySelectorAll('.cardFollow').forEach(x=>{if(x.dataset.who!==who)return;const on2=follows.has(who);x.textContent=on2?T('following'):T('follow');x.setAttribute('aria-pressed',on2?'true':'false');x.className='cardFollow '+(on2?'line':'yes')});
+   }catch{LT.toast(T('pleaseTryAgain'))}
   };
   return b
  }
@@ -104,13 +104,13 @@ const Places=(()=>{
  }
  function drawTrees(){
   const mark=++turn,$sort=document.getElementById('trSort'),body=document.getElementById('trBody');
-  $sort.replaceChildren(swap([['hot','인기'],['new','새로'],['again','다시 피어난']],sort,k=>{sort=k;drawTrees()}));
+  $sort.replaceChildren(swap([['hot',T('popular')],['new',T('sortNew')],['again',T('sortAgain')]],sort,k=>{sort=k;drawTrees()}));
   const rows=pickTrees();
-  if(!rows.length){body.replaceChildren(LT.el('p','brNone','아직 공개한 트리가 없어요.'));return}
+  if(!rows.length){body.replaceChildren(LT.el('p','brNone',T('noPublicTreesYet')));return}
   body.replaceChildren(...rows.map((t,i)=>card(t,i)));
  }
  async function treesPage(){
-  const mark=++turn;await catalog();if(mark!==turn)return;drawTrees();[...document.querySelectorAll('#trSort .swap button')].forEach(b=>b.setAttribute('aria-pressed',b.textContent===(sort==='hot'?'인기':sort==='new'?'새로':'다시 피어난')))
+  const mark=++turn;await catalog();if(mark!==turn)return;drawTrees();[...document.querySelectorAll('#trSort .swap button')].forEach(b=>b.setAttribute('aria-pressed',b.textContent===(sort==='hot'?T('popular'):sort==='new'?T('sortNew'):T('sortAgain'))))
  }
  // ---------- 러비 목록 ----------
  async function loveesPage(){
@@ -123,14 +123,14 @@ const Places=(()=>{
   const score=x=>x.fans+x.ts.reduce((n,t)=>n+likesOf(t),0);
   const draw=()=>{
    const list=all.filter(x=>lvSort!=='mine'||follows.has(x.who)).sort((a,b)=>lvSort==='new'?b.since-a.since:score(b)-score(a)||b.fans-a.fans||b.trees-a.trees);
-   $sort.replaceChildren(swap([['followers','팔로워 많은 순'],['new','새로 온 순'],['mine','팔로우 중']],lvSort,k=>{lvSort=k;draw()}));
+   $sort.replaceChildren(swap([['followers',T('byFollowers')],['new',T('newcomers')],['mine',T('following')]],lvSort,k=>{lvSort=k;draw()}));
    body.classList.toggle('lvRank',lvSort==='followers');
-   if(!list.length){body.replaceChildren(LT.el('p','brNone',all.length?'찾는 러비가 없어요.':'아직 러비가 없어요.'));return}
+   if(!list.length){body.replaceChildren(LT.el('p','brNone',all.length?T('searchLoveesEmpty'):T('noLoveesYet')));return}
    const nodes=list.map((x,i)=>{
     const d=LT.el('div','loveeCard2');
     const b=LT.button('loveeHead','',()=>LT.toast(People.name(x.who)||x.who));
     const t=LT.el('span'),av=LT.el('i','avatar',(x.who[0]||'?').toUpperCase());
-    t.append(LT.el('b','',x.who),LT.el('small','',LT.list('팔로워 '+x.fans,'트리 '+x.trees)));
+    t.append(LT.el('b','',x.who),LT.el('small','',LT.list(T('followersN',x.fans),T('treesN',x.trees))));
     b.append(av,t);d.append(b);
     const c=LT.el('div','loveeCovers');
     c.append(...x.ts.slice(0,3).map(tr=>{const k=LT.button('','',()=>LT.go('/tree?t='+encodeURIComponent(tr.key)),tr.name);const img=LT.pic(LT.el('img'),(tr.moments.find(m=>!m.out)||tr.moments[0]));img.alt='';k.append(img);return k}));
@@ -149,8 +149,8 @@ const Places=(()=>{
   const info=await account.person(personId).catch(()=>({on:false,fallsToday:0,collectors:[]}));
   personInfo=info;personOn=info.on===true;
   const btn=document.getElementById('pnCollect');
-  btn.textContent=personOn?'모으는 중':'이 사람 모으기';btn.className='small '+(personOn?'line':'yes');btn.setAttribute('aria-pressed',personOn?'true':'false');
-  document.getElementById('pnFalls').textContent='오늘 빠진 사람 '+info.fallsToday;
+  btn.textContent=personOn?T('collecting'):T('collectPerson');btn.className='small '+(personOn?'line':'yes');btn.setAttribute('aria-pressed',personOn?'true':'false');
+  document.getElementById('pnFalls').textContent=T('fellToday')+' '+info.fallsToday;
   const box=document.getElementById('pnLovees'),rail=box.querySelector('.rail');
   const rows=(info.collectors||[]).map(c=>c.who).filter(Boolean);
   box.hidden=!rows.length;
@@ -159,7 +159,7 @@ const Places=(()=>{
  }
  async function personPage(id){
   const mark=++turn;personId=String(id||'').toLowerCase();
-  if(!People.has(personId)){LT.toast('사람을 찾을 수 없어요');LT.swap('/lovees');return}
+  if(!People.has(personId)){LT.toast(T('personNotFound'));LT.swap('/lovees');return}
   document.getElementById('pnName').textContent=People.name(personId);document.title=People.name(personId)+' · LoveTree';
   document.getElementById('pnFalls').textContent='';
   await catalog();if(mark!==turn)return;
@@ -169,7 +169,7 @@ const Places=(()=>{
   const rail=document.getElementById('pnRail');
   rail.replaceChildren(...list.slice(0,30).map(x=>{
    const b=LT.button('momentCard','',()=>x.t?LT.go('/tree?t='+encodeURIComponent(x.t.key),{at:x.m.momentKey,play:true}):null,LT.line(x.m)||x.t?.name||'');
-   const img=LT.pic(LT.el('img'),x.m);img.alt='';b.append(img,LT.el('strong','',LT.line(x.m)||x.m.videoTitle||'순간'),LT.el('span','',x.t?.name||''));
+   const img=LT.pic(LT.el('img'),x.m);img.alt='';b.append(img,LT.el('strong','',LT.line(x.m)||x.m.videoTitle||T('moments')),LT.el('span','',x.t?.name||''));
    return b
   }));
   // 같이 나온 사람
@@ -187,11 +187,11 @@ const Places=(()=>{
  }
  async function onCollect(){
   if(!Store.nick){LT.join({run:async()=>{await account.collect(personId,true);return null}});return}
-  try{await account.collect(personId,!personOn);await refreshPerson()}catch{LT.toast('다시 시도해 주세요')}
+  try{await account.collect(personId,!personOn);await refreshPerson()}catch{LT.toast(T('pleaseTryAgain'))}
  }
  async function onFall(){
   if(!Store.nick){LT.join({run:async()=>{await account.crush(personId);return null}});return}
-  try{await account.crush(personId);await refreshPerson();LT.toast('빠졌어요')}catch{LT.toast('다시 시도해 주세요')}
+  try{await account.crush(personId);await refreshPerson();LT.toast(T('fellNow'))}catch{LT.toast(T('pleaseTryAgain'))}
  }
  function mount(){
   const back=document.getElementById('pnBack');if(back)back.onclick=()=>history.state?.inside?history.back():LT.go('/lovees');
