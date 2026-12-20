@@ -1270,6 +1270,19 @@ test('#3000 다섯 언어 화면: ?lang=en·ja·es·pt 로 홈·트리·놀이 �
     await dev.go('/v5/');
     await p.waitForFunction(() => typeof Home === 'object' && !document.getElementById('myhome').hidden && document.querySelectorAll('#laneTrees .treeCard').length > 0, null, { timeout: 20000 });
     left[lang + ':home'] = await hangulWords(p);
+    // 대체 순서(ko 에만 있는 새 문구): 고른 말과 en 에서 열쇠를 잠시 지우면 ko 문구가 나오고, 열쇠 이름은 나오지 않는다.
+    const fb = await p.evaluate(() => {
+      const f = globalThis.LT_LANG_FALLBACK || {}, main = globalThis.LANG || {};
+      if (!f.en || !f.ko) return { wired: false };
+      const key = 'menuSpace', a = main[key], b = f.en[key];
+      delete main[key]; delete f.en[key];
+      const got = T(key);
+      main[key] = a; f.en[key] = b;
+      return { wired: true, got, ko: f.ko[key], en: b };
+    });
+    assert.equal(fb.wired, true, lang + ': 대체 사전(en·ko)을 함께 싣는다');
+    assert.equal(fb.got, fb.ko, lang + ': 고른 말에 없으면 ko 문구가 보인다');
+    assert.ok(fb.got && fb.got !== 'menuSpace' && fb.got !== fb.en, lang + ': 화면에 열쇠 이름이 그대로 나오지 않는다');
     // 트리 화면
     await dev.go('/v5/tree?t=' + encodeURIComponent(saved.key));
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === 'Sample Tree', null, { timeout: 20000 });

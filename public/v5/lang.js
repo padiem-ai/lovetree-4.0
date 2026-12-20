@@ -7,8 +7,14 @@ function josa(word,a,b){
   const end=i>=0xac00&&i<=0xd7a3?(i-0xac00)%28:{0:21,1:8,3:16,6:1,7:8,8:8}[c]||0;
   return end&&!(end===8&&b==='\ub85c')?a:b
 }
+// 고른 언어에 없는 열쇠는 en → ko 순으로 대신 쓴다(새 문구는 한국어에만 먼저 들어온다). 그 두 사전은 index.html 이 LT_LANG_FALLBACK 에 남긴다.
+function pickText(key){
+  let s=LANG[key];
+  if(s===undefined||s===''){const f=globalThis.LT_LANG_FALLBACK;if(f){s=(f.en&&f.en[key])||(f.ko&&f.ko[key])}}
+  return s
+}
 function T(key,v){
-  let s=LANG[key];if(s===undefined)return key;
+  let s=pickText(key);if(s===undefined||s==='')return key;
   const has=v&&typeof v==='object'?v:{n:v,x:v};
   if(s.includes(' || '))s=s.split(' || ')[+has.n===1?0:1];
   return s.replace(/\{(\w+)(?:([|#])([^|}]*)\|([^}]*))?\}/g,(_,k,kind,a,b)=>(kind==='#'?'':has[k]??'')+(kind?josa(has[k],a,b):''))
