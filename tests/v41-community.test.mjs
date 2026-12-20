@@ -760,7 +760,8 @@ test('#2530 언어 고르기 목록: 목록에서 고르면 저장되고 그 언
   assert.equal(menu.hidden,false,'▾를 누르면 목록이 열린다');
   const ja=menu.children.find(n=>n.attrs?.get('data-translation-lang-code')==='ja');
   assert.ok(ja,'자주 쓰는 언어에 일본어가 있다');
-  assert.equal(menu.children.filter(n=>n.className==='lt-translate-menu-item').length,6);
+  // #790: 포르투갈어를 더해 고르는 언어가 일곱이다.
+  assert.equal(menu.children.filter(n=>n.className==='lt-translate-menu-item').length,7);
   await ja.click();
   await tick();
   assert.equal(storage.getItem('lt41.translationLang'),'ja','손님은 이 기기에 저장한다');
