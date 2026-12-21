@@ -25,7 +25,7 @@ const workspace = {revision: 1, state: {version: 1, trees: [tree], prefs: {}}, s
 
 // 밤 테마 책 화면을 열고 fn(frame)의 결과를 돌려준 뒤 컨텍스트를 닫는다.
 async function withBook(browser, base, width, fn) {
-  const context = await browser.newContext({viewport: {width, height: width === 390 ? 844 : 900}, colorScheme: 'dark', reducedMotion: 'reduce'});
+  const context = await browser.newContext({ locale: 'ko-KR',viewport: {width, height: width === 390 ? 844 : 900}, colorScheme: 'dark', reducedMotion: 'reduce'});
   try {
     await context.addInitScript(v => { try { localStorage.setItem('lt41.theme', v); localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} }, 'night');
     await context.route('**/*', route => {

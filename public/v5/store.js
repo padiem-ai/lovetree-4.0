@@ -3,6 +3,8 @@
 const Store=(()=>{
  const NAME=T('myTree');
  let me=null,trees=[],serverPlays=[],loadSeq=0;
+ // #3034 5): 첫 불러오기가 끝났는지 — 대문에서 바로 놀이를 눌러도 로그인 여부를 먼저 기다린다.
+ let loadedOnce=false;const loadWaiters=[];
  // #2896: 서버에 남은 내 놀이 기록. treeId 가 없는 줄(아직 안 심은 판)은 홈의 '아직 안 심은 놀이'에 쓴다.
  async function refreshPlays(){
    if(!me){serverPlays=[];return serverPlays}
@@ -11,15 +13,19 @@ const Store=(()=>{
    return serverPlays
  }
  async function load(){
-   // #2995: 늦게 끝난 옛 불러오기가 새 목록을 빈 목록으로 덮어쓰지 않는다.
-   const mark=++loadSeq;
-   const who=await account.current();
-   const list=who?await account.list():[];
-   if(mark!==loadSeq)return trees;
-   me=who;trees=list;
-   await refreshPlays();
-   if(me&&pendingPlay())void retryPlay()
+   try{
+     // #2995: 늦게 끝난 옛 불러오기가 새 목록을 빈 목록으로 덮어쓰지 않는다.
+     const mark=++loadSeq;
+     const who=await account.current();
+     const list=who?await account.list():[];
+     if(mark!==loadSeq)return trees;
+     me=who;trees=list;
+     await refreshPlays();
+     if(me&&pendingPlay())void retryPlay()
+   }finally{loadedOnce=true;loadWaiters.splice(0).forEach(r=>r())}
  }
+ // #3034 5): 첫 불러오기가 끝나면 풀린다(이미 끝났으면 바로).
+ const ready=()=>loadedOnce?Promise.resolve():new Promise(r=>loadWaiters.push(r));
  async function enter(name){
    me=await account.enter(name);
    const loose=gotAll()[''];
@@ -169,6 +175,6 @@ const Store=(()=>{
    return all.length?{kind:'mix',mix:true,mine:true,key:'',name:T('shuffleAll'),who:'',skin:'mind',characterId:me.characterId,moments:all,loose:[]}:null
  }
  const total=t=>t.moments.reduce((n,m)=>n+(m.comments||0),0);
- return {load,enter,leave,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,refreshPlays,unplanted,playResult,
+ return {load,ready,enter,leave,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,refreshPlays,unplanted,playResult,
    get nick(){return me?.name||''},get me(){return me},get trees(){return trees}}
 })();

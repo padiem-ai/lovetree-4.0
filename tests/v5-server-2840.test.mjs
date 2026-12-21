@@ -958,8 +958,14 @@ test('#3000 2인 방: 긴 난수 코드·만료·상한·차례·차단 거절�
   assert.match(room.key, /^[A-Za-z0-9_-]{24,64}$/);
   assert.deepEqual([room.game, room.role, room.paired, room.rev, room.done, room.turns.length, room.expiresAt], ['duo', 0, false, 0, false, 0, '2026-12-21T09:00:00.000Z']);
   assert.equal(JSON.stringify(room).includes('subject-a'), false, '계정 번호는 응답에 없다');
+  // #3034 4): 로그인 전에도 방 상태만 본다 — 방 내용 없이 open·full·closed·expired.
+  const peek = (key) => guest.context.fetch('/api/v5/rooms?key=' + encodeURIComponent(key));
+  let pk = await peek(room.key); assert.equal(pk.status, 200); assert.deepEqual(await pk.json(), { room: { state: 'open' } }, '혼자인 방은 열림');
+  assert.equal((await peek('short')).status, 400); assert.equal((await peek('x'.repeat(24))).status, 404);
   assert.equal((await post(b, { key: room.key })).status, 200);
   const bView = (await (await post(b, { key: room.key })).json()).room; assert.deepEqual([bView.role, bView.paired], [1, true]); assert.equal((await post(c, { key: room.key })).status, 403, '이미 두 사람이 있는 방');
+  pk = await peek(room.key); assert.equal(pk.status, 200); assert.deepEqual(await pk.json(), { room: { state: 'full' } }, '두 사람이 차면 찬 방');
+  assert.equal(JSON.stringify(await (await peek(room.key)).json()).includes('subject-a'), false, '방 상태에는 계정·내용이 없다');
   const item = { id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '한마디', memo: '비밀 메모', ticks: [{ t: 1 }], momentKey: 'mk-1' };
   assert.equal((await post(b, { key: room.key, rev: 0, turn: { item, label: '첫 차례' } })).status, 409, '호스트 차례에 게스트는 못 보낸다');
   res = await post(a, { key: room.key, rev: 0, turn: { item, label: '첫 차례' } }); assert.equal(res.status, 200);
@@ -981,6 +987,7 @@ test('#3000 2인 방: 긴 난수 코드·만료·상한·차례·차단 거절�
   let r2 = (await (await post(a, { game: 'duel' })).json()).room;
   assert.equal((await post(b, { key: r2.key, leave: true })).status, 403, '참가자가 아닌 사람은 못 나간다');
   assert.equal((await post(a, { key: r2.key, leave: true })).status, 200); assert.equal((await post(b, { key: r2.key })).status, 410, '닫힌 방');
+  assert.deepEqual(await (await peek(r2.key)).json(), { room: { state: 'closed' } }, '나간 방은 닫힘');
   r2 = (await (await post(a, { game: 'duel' })).json()).room;
   assert.equal((await post(b, { key: r2.key })).status, 200); assert.equal((await post(c, { key: r2.key, leave: true })).status, 403); assert.equal((await post(a, { key: r2.key, leave: true })).status, 200);
   // 차단(양방향): 막힌 사이는 같은 방에 못 들어간다.
@@ -995,6 +1002,7 @@ test('#3000 2인 방: 긴 난수 코드·만료·상한·차례·차단 거절�
   const timed = (await (await post(b, { game: 'duel' })).json()).room;
   clock = new Date(clock.getTime() + 24 * 60 * 60 * 1000 + 1);
   res = await post(a, { key: timed.key }); assert.equal(res.status, 410); assert.equal((await res.json()).error.code, 'room_expired');
+  assert.deepEqual(await (await peek(timed.key)).json(), { room: { state: 'expired' } }, '시간이 끝난 방은 만료');
   assert.equal(await server.roomService.prune(), 0, '7일 전 만료된 방만 정리한다'); clock = new Date(clock.getTime() + 7 * 24 * 60 * 60 * 1000 + 1);
   assert.ok(await server.roomService.prune() >= 1);
   const apiRoom = JSON.parse(JSON.stringify(await a.api.room({ game: 'duo' }))); assert.match(apiRoom.key, /^[A-Za-z0-9_-]{24,64}$/);

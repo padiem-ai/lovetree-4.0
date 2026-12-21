@@ -50,7 +50,7 @@ test('833-1: 단추 줄은 영상 칸 아래 한 줄이고 영상과 겹치지 �
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: 'ko-KR' });
     await page.goto(base + '/v41/youtube-id.mjs');
     const r = await page.evaluate(async () => {
       const m = await import('/v41/yt-expand.mjs');
@@ -95,7 +95,7 @@ test('833-2: 크게 보기 → 전체 화면에서 단추는 ✕ 닫기, Esc로 
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: 'ko-KR' });
     await page.goto(base + '/v41/youtube-id.mjs');
     const mounted = await page.evaluate(async () => {
       const m = await import('/v41/yt-expand.mjs');
@@ -154,7 +154,7 @@ test('833-3: 전체 화면이 안 되면 덮는 창으로 물러난다(lightbox 
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: 'ko-KR' });
     await page.goto(base + '/v41/youtube-id.mjs');
     const r = await page.evaluate(async () => {
       const m = await import('/v41/yt-expand.mjs');
@@ -180,7 +180,7 @@ test('833-4: 크게 본 동안 뒤로가기는 크게 보기를 닫는 일로 �
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: 'ko-KR' });
     await page.goto(base + '/v41/youtube-id.mjs');
     await page.evaluate(async () => {
       const m = await import('/v41/yt-expand.mjs');

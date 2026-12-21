@@ -83,7 +83,7 @@ test('#548 기준선: 설정·순간 추가 창(390·1440)에서 12px 미만 글
   const offenders = [];
   try {
     for (const width of [390, 1440]) {
-      const context = await browser.newContext({ viewport: { width, height: width === 390 ? 852 : 900 }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 852 : 900 }, reducedMotion: 'reduce' });
       await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       const page = await context.newPage();
       // 설정 창(셸 모달)과 순간 추가 창도 같은 기준선을 적용한다.

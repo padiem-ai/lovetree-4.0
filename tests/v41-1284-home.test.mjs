@@ -37,7 +37,7 @@ async function open({width,height=width===390?844:900,theme,scene,member=true,fu
  const inbox=fullCounts?{...createTree({subject:'모아둔 순간',title:'정리할 순간',note:'시험 자료',emotion:'설렘',date:'2026-11-22',url:''},'2026-11-22T11:00:00.000Z'),inbox:true}:null;
  const data=JSON.stringify({revision:1,state:{version:1,trees:inbox?[tree,inbox]:[tree],prefs:{}},subject:'시험 계정',writeSubjectBound:true,savedAt:'2026-11-24T11:00:00.000Z'});
  const context=await chromium.launch({headless:true,args:['--disable-gpu']});
- const page=await context.newPage({viewport:{width,height},hasTouch:touch,reducedMotion:'reduce'});
+ const page=await context.newPage({locale:'ko-KR',viewport:{width,height},hasTouch:touch,reducedMotion:'reduce'});
  if(fullCounts)await page.route('**/*',route=>{const u=new URL(route.request().url());return u.hostname==='127.0.0.1'?route.continue():route.abort();});
  await page.route('**/api/**',route=>route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
  await page.route('**/api/workspace**',route=>route.fulfill({status:fullCounts&&!member?401:200,contentType:'application/json',body:fullCounts&&!member?'{"ok":false,"error":{"code":"not_logged_in"}}':data}));

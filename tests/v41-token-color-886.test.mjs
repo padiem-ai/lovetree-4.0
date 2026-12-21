@@ -21,7 +21,7 @@ test('#886 계산된 단추 색이 전역 토큰과 같다', { skip: REQUIRE ? f
   const browser = await chromium.launch({ headless: true });
   try {
     for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width: 800, height: 600 } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 800, height: 600 } });
       try {
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         const page = await ctx.newPage();

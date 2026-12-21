@@ -77,7 +77,7 @@ function serve() {
 
 // 책을 열고 첫 쪽이 그려질 때까지 기다린다. API 요청은 apiState 에 센다.
 async function openBook(browser, server, width, height, apiRoute, data = tree(), theme = 'night') {
-  const ctx = await browser.newContext({ viewport: { width, height } });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height } });
   await ctx.addInitScript(theme => localStorage.setItem('lt41.theme', theme), theme);
   await ctx.addInitScript((t) => { window.__TREE__ = t; }, data);
   // 첫 쪽이 처음 그려진 시각을 프레임 안에서 남긴다(바깥 시각과 같은 시계).

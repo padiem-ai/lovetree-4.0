@@ -185,7 +185,7 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
     const output=process.env.LT_DISCOVER_2270_CAPTURES;
     if(output)await mkdir(output,{recursive:true});
     for(const [width,height] of dimensions)for(const theme of ['night','garden']){
-      const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+      const context=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
       try{
         await blockRemote(context,world.origin);
         await context.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),theme);
@@ -235,7 +235,7 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
         // #2318 카드 미리보기 순환 — 트리 보기에서만, 단계 순서와 건너뜀 규칙을 실측으로 확인한다.
         // (reducedMotion 맥락에서는 돌지 않으므로 일반 맥락에서 잰다.)
         {
-          const cycleContext=await browser.newContext({viewport:{width,height}});
+          const cycleContext=await browser.newContext({ locale: 'ko-KR',viewport:{width,height}});
           try{
             const external=[];
             await cycleContext.route('**/*',route=>{
@@ -283,7 +283,7 @@ test('#2270 둘러보기의 카드 보기·자료·방문·기억·자리와 첫
         }
       }finally{await context.close();}
     }
-    const member=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+    const member=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},reducedMotion:'reduce'});
     try{
       await blockRemote(member,world.origin);
       await member.addCookies([world.cookie('visitor')]);
@@ -321,7 +321,7 @@ test('#2543 PC: 돌려 보기를 켜야 돌고 호버로는 넘어가지 않는�
   let browser;
   try{
     browser=await chromium.launch({headless:true});
-    const ctx=await browser.newContext({viewport:{width:1440,height:900}});
+    const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900}});
     try{
       await blockRemote(ctx,world.origin);
       await ctx.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),'night');
@@ -365,7 +365,7 @@ test('#2543 휴대폰: 탭으로는 넘어가지 않고 바로 연다', {
   let browser;
   try{
     browser=await chromium.launch({headless:true});
-    const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     try{
       await blockRemote(ctx,world.origin);
       await ctx.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),'night');
@@ -402,7 +402,7 @@ test('#2543 지도: 저장 자리가 없어도 자동으로 잇는다', {
   let browser;
   try{
     browser=await chromium.launch({headless:true});
-    const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+    const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
     try{
       await blockRemote(ctx,world.origin);
       await ctx.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),'night');
@@ -438,7 +438,7 @@ test('#2494 빈 목록·오류에서도 로딩 겹침이 풀린다', {
     const openExplore=(page)=>page.evaluate(()=>{location.hash='#explore';});
     // 응답이 빠르면 겹침이 켜지기 전에 꺼질 수 있다 — 켜진 뒤 안착을 기다리는 대신 잠시 두고 꺼짐만 본다.
     for(const width of [390,1440]){
-      const context=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+      const context=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
       try{
         await blockRemote(context,world.origin);
         await context.addCookies([world.cookie('owner')]);
@@ -459,7 +459,7 @@ test('#2494 빈 목록·오류에서도 로딩 겹침이 풀린다', {
       }finally{await context.close();}
     }
     { // 오류 응답: 뼈대 대신 실패 안내가 보이고 뼈대는 사라진다.
-      const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+      const context=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},reducedMotion:'reduce'});
       try{
         await blockRemote(context,world.origin);
         await context.addCookies([world.cookie('owner')]);

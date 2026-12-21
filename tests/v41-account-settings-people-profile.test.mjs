@@ -35,7 +35,7 @@ const CHOICES = [
 async function boot(browser, { width, theme, profile, save }) {
   const server = await serve({});
   const base = 'http://127.0.0.1:' + server.address().port;
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
   await ctx.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
   const calls = [];
   await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -183,7 +183,7 @@ test('#2824 D 설정 내 프로필: 로그아웃 상태에서는 칸이 숨고 �
   const browser = await chromium.launch();
   const server = await serve({});
   const base = 'http://127.0.0.1:' + server.address().port;
-  const guest = await browser.newPage();
+  const guest = await browser.newPage({ locale: 'ko-KR' });
   const asked = [];
   try {
     await guest.route('**/api/**', route => { asked.push(new URL(route.request().url()).pathname); return route.fulfill({ status: 401, json: { error: { code: 'unauthenticated' } } }); });

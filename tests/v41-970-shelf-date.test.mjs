@@ -41,7 +41,7 @@ async function withShelfSession(fn) {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark', reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, colorScheme: 'dark', reducedMotion: 'reduce' });
   let trees = books(20), view = 'carousel', frame = null;
   const errors = [];
   try {
@@ -103,7 +103,7 @@ async function withShelf(trees, { width, height, view, discover = null }, fn) {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
-  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'dark', reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, colorScheme: 'dark', reducedMotion: 'reduce' });
   let prefs = view ? { shelfView: view } : {}; let resolveSave; const saved = new Promise((r) => { resolveSave = r; });
   if (view) await ctx.addInitScript((v) => { try { localStorage.setItem('lt41.shelfView', v); } catch {} }, view);
   try {
@@ -576,7 +576,7 @@ async function coverThumbRun(t, off) {
       const tag = (off ? '시험 보기 끔 ' : '기본 ') + width + '·' + theme;
       let state = { version: 1, trees: [video, plain], prefs: { theme, shelfView: 'shelf' } }, revision = 1;
       const writes = [], thumbs = [];
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(([theme, off]) => { try { localStorage.setItem('lt41.theme', theme); localStorage.setItem('lt41.shelfView', 'shelf'); localStorage.setItem('lt41.tips.firstTree', '1'); if (off && window === window.top && new URL(location.href).searchParams.get('try') === 'off') localStorage.setItem('lt41.try', '["cover-thumb"]'); } catch {} }, [theme, off]);
         // 화면 안 자리 이동을 모든 문서에서 모은다(입력 직후의 이동은 빼는 CLS 규칙 그대로).

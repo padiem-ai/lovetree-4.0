@@ -8,7 +8,7 @@ export async function audit657Ops({ page, context, take, base, width, height, th
     // (#2351 3단계: 처리할 일에 이의 신청 대기 카드가 넷째로 더해져 3→4장)
     // 모든 카드가 같은 누름 모양(role·tabindex·44px 이상)이고, 탭이 있는 카드는 그 탭을 조건으로 열며
     // 탭이 없는 카드는 내역을 펼친다(다시 누르면 접힘). 관리자 세션은 가짜 API(응답 모형)로 만든다.
-    const ctxAdm = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    const ctxAdm = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
     await ctxAdm.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
     await ctxAdm.route('**://i.ytimg.com/**', THUMB);
     await ctxAdm.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));

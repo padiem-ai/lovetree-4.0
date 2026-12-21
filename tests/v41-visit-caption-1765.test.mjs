@@ -43,12 +43,13 @@ const exploreCard = {
   createdAt: TIME, lastActivityAt: TIME, stats
 };
 
-async function boot(browser, width, height, { tree = visitTree, theme = 'night', owner, ownerTrees = 0, signedIn = false, aiTester = false, thumb = THUMB } = {}) {
+async function boot(browser, width, height, { tree = visitTree, theme = 'night', lang = '', owner, ownerTrees = 0, signedIn = false, aiTester = false, thumb = THUMB } = {}) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   const writes = [];
   await ctx.addInitScript(value => localStorage.setItem('lt41.theme', value), theme);
+  if (lang) await ctx.addInitScript(value => { try { localStorage.setItem('lt41.lang', value); } catch {} }, lang);
   await ctx.route('**/*', (route) => {
     const u = new URL(route.request().url());
     if (u.origin !== base) {
@@ -189,6 +190,159 @@ test('#1765 둘러보기로 나오면 감상 중 안내 줄이 사라지고 방�
         await h.ctx.close();
         await new Promise((ok) => h.server.close(ok));
       }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+// #3043: 누름 칸의 기하 사각형 — 보이는 사각형에 ::before/::after 누름 확장(inset·width·translate)을 합친 범위.
+function geomHits(selectors) {
+  const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+  const boxOf = (e) => {
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    const bl = px(s.borderLeftWidth), bt = px(s.borderTopWidth), br = px(s.borderRightWidth), bb = px(s.borderBottomWidth);
+    const pL = r.left + bl, pR = r.right - br, pT = r.top + bt, pB = r.bottom - bb;
+    let L = r.left, T = r.top, R = r.right, B = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const cs = getComputedStyle(e, ps);
+      if (cs.content === 'none' || cs.content === 'normal' || cs.position !== 'absolute') continue;
+      const w = cs.width === 'auto' ? null : px(cs.width), h = cs.height === 'auto' ? null : px(cs.height);
+      let l, rr, t, b;
+      if (cs.left !== 'auto') l = pL + px(cs.left); else if (cs.right !== 'auto' && w !== null) l = pR - px(cs.right) - w; else l = pL;
+      if (cs.right !== 'auto') rr = pR - px(cs.right); else if (cs.left !== 'auto' && w !== null) rr = pL + px(cs.left) + w; else rr = pR;
+      if (cs.top !== 'auto') t = pT + px(cs.top); else if (cs.bottom !== 'auto' && h !== null) t = pB - px(cs.bottom) - h; else t = pT;
+      if (cs.bottom !== 'auto') b = pB - px(cs.bottom); else if (cs.top !== 'auto' && h !== null) b = pT + px(cs.top) + h; else b = pB;
+      if (cs.transform && cs.transform !== 'none') {
+        const m = /matrix\(([^)]+)\)/.exec(cs.transform);
+        if (m) { const n = m[1].split(',').map(Number); l += n[4] || 0; rr += n[4] || 0; t += n[5] || 0; b += n[5] || 0; }
+      }
+      if (rr > l && b > t) { L = Math.min(L, l); T = Math.min(T, t); R = Math.max(R, rr); B = Math.max(B, b); }
+    }
+    return { vis: [r.left, r.top, r.width, r.height], hit: [L, T, R - L, B - T] };
+  };
+  const round = (a) => a.map((v) => Math.round(v * 10) / 10);
+  return selectors.flatMap((sel) => [...document.querySelectorAll(sel)])
+    .filter((e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; })
+    .map((e) => { const b = boxOf(e); return { id: e.id || (e.textContent || '').trim().slice(0, 12), vis: round(b.vis), hit: round(b.hit) }; });
+}
+const hitOverlap = (a, b) => {
+  const w = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
+  const h = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+  return w > 1 && h > 1 ? [Math.round(w * 10) / 10, Math.round(h * 10) / 10] : null;
+};
+
+// #3043: 방문 안 트리 도구 줄 — 보이는 높이 36px은 그대로 두고 누름 칸이 44px 이상이며 서로(그리고 왼쪽 트리 이름표와) 겹치지 않는다.
+test('#3043 방문 트리 도구 줄: 단추 누름 칸이 44px 이상이고 이웃과 겹치지 않는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1366, 900], [390, 844]]) {
+      const h = await boot(browser, width, height, { signedIn: true });
+      try {
+        await h.page.goto(`${h.base}/v41/#visit/${VISIT_ID}/tree`, { waitUntil: 'domcontentloaded' });
+        await h.page.waitForFunction(() => window.LT41?.visitReadOnly === true && window.LT41?.tree?.id === 't1', null, { timeout: 25000 });
+        await h.page.waitForFunction(() => {
+          const f = document.getElementById('view');
+          try { return !!f?.contentDocument?.querySelector('.lt-screen-toolbar .lt-toolbar-tools'); } catch { return false; }
+        }, null, { timeout: 25000 });
+        const frame = await (await h.page.$('#view')).contentFrame();
+        const boxes = await frame.evaluate(geomHits, ['.lt-toolbar-tools > button', '.lt-toolbar-left .lt-toolbar-tree-label, .lt-toolbar-left .lt-toolbar-tree-choice']);
+        const tools = boxes.filter((b) => !/도우미 시험 트리|BTS 시험 트리/.test(b.id) && b.vis[3] <= 45);
+        const label = boxes.find((b) => /시험 트리/.test(b.id));
+        const buttons = tools.filter((b) => b !== label);
+        assert.ok(buttons.length >= 6, width + ': 트리 도구 줄 단추가 있다 ' + JSON.stringify(boxes.map((b) => [b.id, b.vis[2], b.vis[3]])));
+        for (const b of buttons) {
+          assert.ok(Math.abs(b.vis[3] - 36) <= 1, width + ' ' + b.id + ': 보이는 높이 36px 그대로 ' + JSON.stringify(b.vis));
+          assert.ok(b.hit[2] >= 43.5 && b.hit[3] >= 43.5, width + ' ' + b.id + ': 누름 칸 44px 이상 ' + JSON.stringify(b.hit));
+          assert.ok(b.hit[0] >= -0.5 && b.hit[1] >= -0.5 && b.hit[0] + b.hit[2] <= width + 1, width + ' ' + b.id + ': 누름 칸이 화면 안 ' + JSON.stringify(b.hit));
+        }
+        for (let i = 0; i < buttons.length; i += 1) for (let j = i + 1; j < buttons.length; j += 1) {
+          assert.equal(hitOverlap(buttons[i].hit, buttons[j].hit), null, width + ': ' + buttons[i].id + ' × ' + buttons[j].id + ' 누름 칸이 겹치지 않는다');
+        }
+        if (label) for (const b of buttons) assert.equal(hitOverlap(label.hit, b.hit), null, width + ': 왼쪽 이름표 × ' + b.id + ' 누름 칸이 겹치지 않는다');
+        const overflow = await frame.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        assert.ok(overflow <= 1, width + ': 도구 줄 가로 넘침 없음 (' + overflow + ')');
+      } finally {
+        await h.ctx.close();
+        await new Promise((ok) => h.server.close(ok));
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+// #3043: 방문 화면(#visit/<공유>/tree 와 댓글 판)은 저장 언어(lt41.lang)를 따른다 — 방문 중 저장 읽기 차단이 언어 키까지 막아
+// lt41.lang=en 인데도 한국어로 떨어졌다. i18n 고르기 함수(readStored)가 그대로 읽게 두고, 다른 기기 설정은 계속 막힌다.
+test('#3043 방문 화면 언어: lt41.lang=en을 저장하면 방문 화면(댓글 판 포함) UI에 한국어가 없고, 저장값이 없으면 기본 ko다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  // 화면에 보이는 한국어 글 가운데 사용자 글(트리 이름·순간 제목·메모)을 걷어 낸 나머지 = UI 글.
+  const UI_HANGUL = () => {
+    const HANGUL = /[가-힣]/;
+    const USER = ['BTS 시험 트리', 'BTS', '첫 순간 메모', '첫 순간', '둘째 순간'];
+    const strip = (t) => USER.reduce((s, u) => s.split(u).join(' '), t);
+    // 화면에 실제로 보이는 글만 센다: 크기가 있고, 맨 위에 덮인 다른 층(#view 프레임 등)에 가리지 않은 것.
+    const visible = (e) => {
+      const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+      if (!(r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none')) return false;
+      const x = Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1), y = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1);
+      const top = document.elementFromPoint(x, y);
+      return !!top && (top === e || e.contains(top) || top.contains(e));
+    };
+    const texts = [...document.querySelectorAll('button, a, h1, h2, h3, p, span, strong, em, small, label, summary, legend, [role=status], [role=alert], [role=tab]')]
+      .filter(visible).map((e) => (e.innerText || e.getAttribute('aria-label') || '').replace(/s+/g, ' ').trim()).filter(Boolean);
+    const out = [...new Set(texts.map(strip).filter((t) => HANGUL.test(t)))];
+    return { uiHangul: out.slice(0, 20), uiHangulCount: out.length };
+  };
+  try {
+    const h = await boot(browser, 1366, 900, { lang: 'en', signedIn: true });
+    try {
+      await h.page.goto(`${h.base}/v41/#visit/${VISIT_ID}/tree`, { waitUntil: 'domcontentloaded' });
+      await h.page.waitForFunction(() => window.LT41?.visitReadOnly === true && window.LT41?.tree?.id === 't1'
+        && document.querySelector('#visit-tree-save-actions button') && document.querySelector('#lt-visitor-social'), null, { timeout: 25000 });
+      await visitWindowReady(h.page);
+      const head = await h.page.evaluate(() => ({
+        getLang: window.LT41_I18N?.getLang?.(),
+        docLang: document.documentElement.lang,
+        fallback: (window.LT41_I18N_FALLBACK_USED || []).length,
+        saveButtons: [...document.querySelectorAll('#visit-tree-save-actions button')].map((b) => b.textContent.trim()),
+        blockedOtherSetting: localStorage.getItem('lt41.theme')
+      }));
+      assert.equal(head.getLang, 'en', '저장 언어 en을 방문 화면이 따른다: ' + JSON.stringify(head));
+      assert.equal(head.docLang, 'en', '문서 lang도 en');
+      assert.ok(head.saveButtons.includes('Save whole tree') && head.saveButtons.includes('Save one moment'), '방문 담기 단추가 영어: ' + JSON.stringify(head.saveButtons));
+      assert.equal(head.fallback, 0, '영어로 낸 글 중 ko로 떨어진 글 0');
+      assert.equal(head.blockedOtherSetting, null, '언어 밖 기기 설정(테마)은 방문 중 계속 막힌다');
+      const shell = await h.page.evaluate(UI_HANGUL);
+      assert.deepEqual(shell.uiHangul, [], '방문 화면 UI(셸)에 한국어 0: ' + JSON.stringify(shell.uiHangul));
+      // 댓글 판을 연다 — 방문 댓글·반응 판도 같은 언어다.
+      await h.page.click('#lt-visitor-social');
+      await h.page.waitForFunction(() => document.querySelector('#community-preview')?.open === true, null, { timeout: 10000 });
+      await h.page.waitForTimeout(600);
+      const panel = await h.page.evaluate(UI_HANGUL);
+      assert.deepEqual(panel.uiHangul, [], '방문 댓글 판 UI에 한국어 0: ' + JSON.stringify(panel.uiHangul));
+      await h.page.locator('#community-preview .community-preview-close').click().catch(() => {});
+      // 트리 화면(안쪽 프레임) 도구 줄 글자도 영어다.
+      const frame = await (await h.page.$('#view')).contentFrame();
+      const frameUi = await frame.evaluate(UI_HANGUL);
+      assert.deepEqual(frameUi.uiHangul, [], '방문 트리 안쪽 화면 UI에 한국어 0: ' + JSON.stringify(frameUi.uiHangul));
+    } finally {
+      await h.ctx.close();
+      await new Promise((ok) => h.server.close(ok));
+    }
+    // 저장값이 없으면 기존처럼 기본 ko다.
+    const d = await boot(browser, 1366, 900, { signedIn: true });
+    try {
+      await d.page.goto(`${d.base}/v41/#visit/${VISIT_ID}/tree`, { waitUntil: 'domcontentloaded' });
+      await d.page.waitForFunction(() => window.LT41?.visitReadOnly === true && document.querySelector('#visit-tree-save-actions button'), null, { timeout: 25000 });
+      await visitWindowReady(d.page);
+      assert.equal(await d.page.evaluate(() => window.LT41_I18N?.getLang?.()), 'ko', '저장 언어가 없으면 기본 ko');
+      assert.equal(await d.page.evaluate(() => [...document.querySelectorAll('#visit-tree-save-actions button')].map((b) => b.textContent.trim()).includes('트리째 담기')), true, '한국어 방문 담기 단추');
+    } finally {
+      await d.ctx.close();
+      await new Promise((ok) => d.server.close(ok));
     }
   } finally {
     await browser.close();
@@ -1260,7 +1414,7 @@ const visitTree2347 = {
 async function boot2347(browser, width, height, { theme = 'night', signedIn = true } = {}) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   const calls = [];
   let hearted = false;
   let hearts = 5;

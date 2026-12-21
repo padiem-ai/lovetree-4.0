@@ -140,7 +140,7 @@ test('#2251 설계도 입구 판정: 내 트리(서버·쓰기 가능)에서만 
 });
 
 async function openWorkspacePage(browser, base, workspace, { width, height }) {
-  const ctx = await browser.newContext({
+  const ctx = await browser.newContext({ locale: 'ko-KR',
     viewport: { width, height }, reducedMotion: 'reduce',
     hasTouch: width <= 780, isMobile: width <= 780, acceptDownloads: true
   });
@@ -218,7 +218,7 @@ test('#2251 설계도 화면: 390×740·1440×900에서 CSV·JSON 내려받고 �
     }
     // ── 남의 화면(예시 자료): 단추 자체가 없다 ──
     {
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', acceptDownloads: true });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', acceptDownloads: true });
       try {
         const page = await ctx.newPage();
         await page.route('**/api/**', (r) => r.abort());
@@ -263,7 +263,7 @@ const SHOT = async (page, name) => {
 const jsonBody = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 async function openPlaylistExportContext(browser, base, { width, height, lang = 'ko', enabled = true, run, exchange } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
   await ctx.addInitScript(() => {
     try { localStorage.setItem('lt41.theme', 'night'); } catch {}
     window.__ltOpened = [];
@@ -457,7 +457,7 @@ test('#2251 3B 화면: 스위치 꺼짐·영어·남의 화면에는 입구가 �
     }
     // 남의 화면(예시 자료): 입구 자체가 없다.
     {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
       try {
         const page = await ctx.newPage();
         await page.route('**/api/**', (r) => r.abort());
@@ -469,7 +469,7 @@ test('#2251 3B 화면: 스위치 꺼짐·영어·남의 화면에는 입구가 �
     }
     // 콜백 페이지: 주소의 code·state·error 를 연 창으로 넘기고 스스로 닫힌다.
     {
-      const ctx = await browser.newContext({ viewport: { width: 640, height: 480 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 640, height: 480 }, reducedMotion: 'reduce' });
       try {
         const page = await ctx.newPage();
         await page.goto(base + '/v41/yt-export-callback.html', { waitUntil: 'load', timeout: 30000 });

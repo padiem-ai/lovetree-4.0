@@ -50,7 +50,7 @@ test('#1918 5번: 트리 0개 회원이 #explore/moments 로 바로 들어와도
   const browser = await chromium.launch({ headless: true });
   try {
     // newbie 계정은 트리가 없다(가입 당일). ?account=1 로 들어와 주소를 바로 연다 — 예전에는 셸 세우기가 예외로 멈췄다.
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
     try {
       await ctx.addCookies([{ name: 'lt_fake', value: 'newbie', url: world.origin }]);
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
@@ -83,7 +83,7 @@ test('#1918 1967: 댓글·반응 단추를 창 모듈이 붙기 전에 눌러도
   const world = await startVisitWorld();
   const browser = await chromium.launch({ headless: true });
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     try {
       await ctx.addCookies([{ name: 'lt_fake', value: 'visitor', url: world.origin }]);
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.headerAuthHint.v1', 'in'); } catch {} });
@@ -119,7 +119,7 @@ test('#1918 15번(댓글): 댓글 55개는 첫 쪽 50개 뒤에 이전 댓글 �
       const made = await world.ctl.call('POST', '/api/community/shares/' + world.shareId + '/comments', { account: writers[i % 3], body: { body: '댓글 ' + i } });
       assert.equal(made.status, 201, '댓글 ' + i + ' ' + JSON.stringify(made.body).slice(0, 160));
     }
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     try {
       await ctx.addCookies([{ name: 'lt_fake', value: 'visitor', url: world.origin }]);
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.headerAuthHint.v1', 'in'); } catch {} });
@@ -159,7 +159,7 @@ test('#1918 3번(화면): 가입 7일 미만 회원이 담으면 담았다는 �
   const world = await startVisitWorld();
   const browser = await chromium.launch({ headless: true });
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     try {
       // newbie 계정은 가입 당일이다 — 담기는 저장되고, 순위에는 던진 때 기준으로 세지 않는다는 안내가 뜬다.
       await ctx.addCookies([{ name: 'lt_fake', value: 'newbie', url: world.origin }]);
@@ -196,7 +196,7 @@ test('#2978 방문 책 댓글 50개 뒤 하나 더 남기면 머리줄 댓글 �
       const made = await world.ctl.call('POST', '/api/community/shares/' + world.shareId + '/comments', { account: writers[i % 3], body: { body: '댓글 ' + i } });
       assert.equal(made.status, 201, '댓글 ' + i + ' ' + JSON.stringify(made.body).slice(0, 160));
     }
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     try {
       await ctx.addCookies([world.cookie('visitor')]);
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.headerAuthHint.v1', 'in'); } catch {} });
@@ -231,7 +231,7 @@ test('#2235: 트리/순간 전환은 두 칸 한 묶음이고 고른 칸만 채�
   try {
     for (const theme of ['night', 'garden']) {
       for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
-        const ctx = await browser.newContext({ viewport });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport });
         try {
           await ctx.addCookies([{ name: 'lt_fake', value: 'visitor', url: world.origin }]);
           await ctx.addInitScript(theme => { try { localStorage.setItem('lt41.theme', theme); } catch {} }, theme);

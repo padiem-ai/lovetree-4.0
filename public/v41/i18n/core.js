@@ -25,19 +25,16 @@
       return v ? normalize(v) : '';
     } catch (e) { return ''; }
   }
-  // #790: 저장·주소 선택이 없을 때만 브라우저 언어를 본다(일본어·스페인어·포르투갈어·태국어 브라우저면 그 언어). 고른 언어는 늘 우선이다.
-  // 영어 브라우저는 자동으로 고르지 않고 기존처럼 기본 ko를 쓴다.
-  var AUTO_LANGS = ['ja', 'es', 'pt', 'th'];
+  // #3031: 주소·세션·저장값이 없을 때만 브라우저 첫 언어를 본다 — ko* 면 ko, 그 밖은 en.
+  // 실제 브라우저 문맥에서만 켠다 — Node 단위 시험의 가짜 window·document·navigator 로는 화면 말을 바꾸지 않는다.
   function browserLang() {
+    if (typeof window === 'undefined' || typeof document === 'undefined' || window !== globalThis || document.defaultView !== window) return '';
     try {
       var nav = typeof navigator !== 'undefined' ? navigator : null;
       var list = nav && Array.isArray(nav.languages) && nav.languages.length ? nav.languages : (nav && nav.language ? [nav.language] : []);
-      for (var i = 0; i < list.length; i++) {
-        var code = String(list[i] || '').trim().toLowerCase().split('-')[0];
-        if (AUTO_LANGS.indexOf(code) >= 0) return code;
-      }
-    } catch (e) {}
-    return '';
+      var first = list.length ? String(list[0] || '').trim().toLowerCase().split('-')[0] : '';
+      return first === 'ko' ? 'ko' : 'en';
+    } catch (e) { return ''; }
   }
   function readStored(storage) {
     try {

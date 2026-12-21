@@ -57,7 +57,7 @@ const TREES = [
 ];
 
 async function openHost(browser, url) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   const problems = [];
   const page = await context.newPage();
   page.on('pageerror', (e) => problems.push('pageerror: ' + String(e).slice(0, 300)));

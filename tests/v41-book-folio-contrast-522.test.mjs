@@ -69,7 +69,7 @@ test('#522 책 좌우 페이지 번호: 종이 위에서 4.5:1 이상(실제 그
     const failures = [];
     for (const width of [1440, 1024]) {
       for (const theme of ['night', 'garden']) {
-        const ctx = await browser.newContext({ viewport: { width, height: width === 1024 ? 768 : 900 } });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 1024 ? 768 : 900 } });
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         const page = await ctx.newPage();
         await page.goto(`${base}/v41/#book`, { waitUntil: 'load' });

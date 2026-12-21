@@ -145,7 +145,7 @@ test('#1985 1440·밤: 새로 고친 뒤 되살린 충돌 — 띠가 보이면 �
   const h = await serve1985({ subject: 'usr_1985_reload' });
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const { p2 } = await conflictPair(h, context);
     await p2.reload({ waitUntil: 'load' });
     await waitBand(p2, '다른 곳에서 기록이 바뀌었어요');
@@ -162,7 +162,7 @@ test('#1985 1440·밤: 탭을 닫았다 다시 연 뒤 충돌 띠가 뜨면 머�
   const h = await serve1985({ subject: 'usr_1985_reopen' });
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const { p2 } = await conflictPair(h, context);
     const p3 = await reopenTab(context, p2, h.base);
     await waitBand(p3, '따로 보관해 둘게요');
@@ -180,7 +180,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     const h = await serve1985({ subject: `usr_1985_login_${width}` });
     const browser = await chromium.launch({ headless: true });
     try {
-      const context = await browser.newContext({ viewport: { width, height } });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height } });
       await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       const p = await openTab(context, h.base);
       await waitSynced(p);
@@ -206,7 +206,7 @@ test('#1985 1440·밤: 로그인 안내가 기기 보관에 실패하면 "새로
   const h = await serve1985({ subject: 'usr_1985_nokeep' });
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     // 이 탭의 임시 저장소에 보관 요청 쓰기만 실패하게 한다(보관 실패 상황).
     await context.addInitScript(() => {
       const original = Storage.prototype.setItem;
@@ -232,7 +232,7 @@ test('#1985 1440·밤: 로그인 안내가 기기 보관에 성공했을 때는 
   const h = await serve1985({ subject: 'usr_1985_keep' });
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const p = await openTab(context, h.base);
     await waitSynced(p);
     h.ctrl.putMode = '401';
@@ -251,7 +251,7 @@ for (const mode of ['413', '429', '400', '500', 'drop']) {
     const h = await serve1985({ subject: `usr_1985_${mode}` });
     const browser = await chromium.launch({ headless: true });
     try {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
       await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       const p = await openTab(context, h.base);
       await waitSynced(p);
@@ -277,7 +277,7 @@ for (const hash of ['', '#my/shelf', '#my/tree', '#my/board', '#my/network']) {
     const h = await serve1985({ subject: 'usr_1985_hash' });
     const browser = await chromium.launch({ headless: true });
     try {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
       await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       const { p2 } = await conflictPair(h, context, hash);
       await p2.reload({ waitUntil: 'load' });

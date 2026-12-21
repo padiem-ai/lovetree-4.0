@@ -80,7 +80,7 @@ test('#611 B: 목록 5개, 버전 화면, 묶음 접기, 안 본 최신 먼저, 
   const browser = await chromium.launch({headless: true});
   try {
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({viewport: {width, height}, reducedMotion: 'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width, height}, reducedMotion: 'reduce'});
       try {
         await ctx.addInitScript(({t, latest}) => {
           try {
@@ -132,7 +132,7 @@ test('#611 B: 목록 5개, 버전 화면, 묶음 접기, 안 본 최신 먼저, 
         await page.waitForTimeout(400);
         assert.ok(await page.locator('.updates-version-card').count() >= 1);
         // 안 본 최신 버전: seen 없던 새 맥락
-        const ctx2 = await browser.newContext({viewport: {width, height}, reducedMotion: 'reduce'});
+        const ctx2 = await browser.newContext({ locale: 'ko-KR',viewport: {width, height}, reducedMotion: 'reduce'});
         try {
           await ctx2.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); localStorage.removeItem('lt41.updatesSeen'); } catch {} }, theme);
           const page2 = await ctx2.newPage();

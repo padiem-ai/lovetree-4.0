@@ -7,10 +7,10 @@
 <link rel="stylesheet" href="/v5/limone76.css"><link rel="stylesheet" href="/v5/browse.css"><link rel="stylesheet" href="/v5/clean.css"><link rel="stylesheet" href="/v5/share.css"><link rel="stylesheet" href="/v5/limone/path.css"><link rel="stylesheet" href="/v5/hero.css"><link rel="stylesheet" href="/v5/guest-hero.css"><link rel="stylesheet" href="/v5/cup-ui.css">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <script>try{if(localStorage.getItem('lt72.look')==='clean')document.documentElement.dataset.look='clean'}catch{}</script>
-<script>(()=>{ // #3000 언어: 주소 ?lang= → 이 탭 세션 → 고른 것(v5 저장 → 4.1 저장) → 브라우저 → 한국어.
+<script>(()=>{ // #3000·#3031 언어: 주소 ?lang= → 이 탭 세션 → 고른 것(v5 저장 → 4.1 저장) → 브라우저(ko* 면 ko, 그 밖은 en).
   const five=['ko','en','ja','es','pt','th'],known=v=>{v=String(v||'').slice(0,2).toLowerCase();return five.includes(v)?v:''},ask=known(new URLSearchParams(location.search).get('lang'));let on='';
   try{if(ask)sessionStorage.setItem('lt72.lang',ask);on=ask||known(sessionStorage.getItem('lt72.lang'))||known(localStorage.getItem('lt72.lang'))||known(localStorage.getItem('lt41.lang'))}catch{on=ask}
-  on=on||(navigator.languages||[navigator.language]).map(known).find(Boolean)||'ko';document.documentElement.lang=on==='pt'?'pt-BR':on;
+  on=on||((String((navigator.languages&&navigator.languages[0])||navigator.language||'').slice(0,2).toLowerCase()==='ko')?'ko':'en');document.documentElement.lang=on==='pt'?'pt-BR':on;
   // 고른 언어에 아직 없는 문구는 en → ko 순으로 대신 쓴다(새 문구는 먼저 한국어에만 들어온다). 그 글은 LT_LANG_FALLBACK 에 남긴다.
   const one=k=>"<script src='/v5/limone/lang/"+k+".js'><\/script><script>__ltLang['"+k+"']=globalThis.LANG<\/script>";
   document.write("<script>globalThis.__ltLang={}<\/script>"+one(on)+(on==='en'?'':one('en'))+(on==='ko'?'':one('ko'))+
@@ -161,7 +161,8 @@
   <div class="step who"><button class="google wide" data-who data-t="continueWithGoogle">구글로 계속</button><button class="line wide" data-who data-t="continueWithMail">이메일로 계속</button></div>
   <form class="step nick"><input id="nickName" maxlength="20" placeholder="별명" aria-label="별명" data-tp="nickname" data-tl="nickname" autocomplete="off"><button class="yes wide" id="nickGo"></button></form></dialog>
 
-<dialog id="me"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><img id="mePic" alt=""><strong id="meName"></strong><div id="meLemons"></div><button class="line wide" id="leave" data-t="logOut">나가기</button></dialog>
+<dialog id="me"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><img id="mePic" alt=""><strong id="meName"></strong><div id="meLemons"></div><section id="meSettings" aria-labelledby="meSettingsTitle"></section><button class="line wide" id="leave" data-t="logOut">나가기</button></dialog>
+<dialog id="ask"><button class="x" data-shut aria-label="닫기" data-tl="close"></button><strong id="askTitle" hidden></strong><p id="askText"></p><div class="askActs"><button type="button" class="line" id="askNo"></button><button type="button" class="yes" id="askYes"></button></div></dialog>
 <!-- 심기(plant.js): 나무가 옮겨 다니는 자리 -->
 <div id="planting" hidden><div id="carrier"></div><div id="plantActs"></div></div>
 <div id="bellPop" hidden></div>

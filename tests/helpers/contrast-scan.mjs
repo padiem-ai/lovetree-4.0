@@ -33,7 +33,7 @@ const json = (route, body) => route.fulfill({ status: 200, contentType: 'applica
 /** 로그인한 회원 화면(가짜 자료). origin 은 시험 서버 주소. */
 export async function bootMember(browser, origin, { theme = 'night', width = 1440, height = width === 390 ? 844 : 900, chain = false, fixture = null } = {}) {
   const mobile = width <= 780;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: mobile, isMobile: mobile, deviceScaleFactor: 1 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: mobile, isMobile: mobile, deviceScaleFactor: 1 });
   await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); localStorage.setItem('lt41.updatesSeen', '4.1.99'); } catch {} }, theme);
   const trees = fixture?.trees ?? sampleTrees({ chain });
   const cards = fixture?.cards ?? COMMUNITY_CARDS;

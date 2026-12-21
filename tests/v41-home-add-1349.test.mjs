@@ -41,7 +41,7 @@ test('#1349 가운데 순간 추가: 390·1440 × 밤·정원 × 로그인·방�
         const caseName=(member?'로그인':'방문자')+' '+width+' '+theme+' '+input;
         if(process.env.LT_HOME_1349_CASE && caseName!==process.env.LT_HOME_1349_CASE)continue;
         await t.test(caseName,async()=>{
-          const context=await browser.newContext({viewport:{width,height:width===390?844:900},hasTouch:input==='touch',isMobile:input==='touch',reducedMotion:'reduce'});
+          const context=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},hasTouch:input==='touch',isMobile:input==='touch',reducedMotion:'reduce'});
           try {
             await context.addInitScript(theme=>localStorage.setItem('lt41.theme',theme),theme);
             await context.route('**/*',async route=>{
@@ -139,7 +139,7 @@ test('#1514 첫 화면 상세·트리·그래프가 날짜 설정 변경을 즉�
    ['tree','/date-tree.html','#treeDetailNote','2026-11-10'],
    ['graph','/date-graph.html','#detailCard .d-date','2026-11-10']
   ]){
-   const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
    await ctx.addInitScript(()=>{try{localStorage.setItem('lt41.theme','night')}catch{}});
    const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e.message||e)));
    await page.goto(base+path,{waitUntil:'load'});
@@ -251,7 +251,7 @@ test('#1514 궤도·첫 화면·책·지도·그래프 조작의 실제 누름 �
  const browser=await chromium.launch({headless:true});
  try{
   for(const width of [390,1440])for(const theme of ['night','garden']){
-   const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce',hasTouch:true,isMobile:true});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce',hasTouch:true,isMobile:true});
    await ctx.addInitScript(t=>{try{localStorage.setItem('lt41.theme',t);localStorage.removeItem('lt41.boardTheme')}catch{}},theme);
    const page=await ctx.newPage();
    await page.goto(base+'/touch-home.html',{waitUntil:'load'});
@@ -265,7 +265,7 @@ test('#1514 궤도·첫 화면·책·지도·그래프 조작의 실제 누름 �
    assertHit(await hitMeasurement(frame,'#mediaTreeChipHome',44),`${width}/${theme} 첫 화면 트리 칩`);
    await ctx.close();
 
-   const bookCtx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+   const bookCtx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
    await bookCtx.addInitScript(t=>{try{localStorage.setItem('lt41.theme',t)}catch{}},theme);
    const bookPage=await bookCtx.newPage();await bookPage.goto(base+'/touch-book.html',{waitUntil:'load'});
    const book=bookPage.frameLocator('#screen');
@@ -276,7 +276,7 @@ test('#1514 궤도·첫 화면·책·지도·그래프 조작의 실제 누름 �
    assertHit(await hitMeasurement(book,'#detailSide .close',44),`${width}/${theme} 책 상세 닫기`);
    await bookCtx.close();
 
-   const mapCtx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+   const mapCtx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
    await mapCtx.addInitScript(t=>{try{localStorage.setItem('lt41.theme',t);localStorage.removeItem('lt41.boardTheme')}catch{}},theme);
    const mapPage=await mapCtx.newPage();await mapPage.goto(base+'/touch-map.html',{waitUntil:'load'});
    const map=mapPage.frameLocator('#screen');
@@ -301,7 +301,7 @@ test('#1514 궤도·첫 화면·책·지도·그래프 조작의 실제 누름 �
    if(width===1440)assertHit(await hitMeasurement(map,'#viewNet',36),`${width}/${theme} 지도 필터`);
    await mapCtx.close();
 
-   const graphCtx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+   const graphCtx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
    await graphCtx.addInitScript(t=>{try{localStorage.setItem('lt41.theme',t)}catch{}},theme);
    const graphPage=await graphCtx.newPage();await graphPage.goto(base+'/touch-graph.html',{waitUntil:'load'});
    const graph=graphPage.frameLocator('#screen');
@@ -351,7 +351,7 @@ test('#1540 첫 화면 상세·지도·트리·그래프가 제목 표시 설정
    ['tree','/title-tree.html','#treeDetailTitle','내 첫 제목','영상 제목'],
    ['graph','/title-graph.html','#detailCard h2','내 첫 제목','영상 제목']
   ]){
-   const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
    await ctx.addInitScript(()=>{try{localStorage.setItem('lt41.theme','night')}catch{}});
    const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e.message||e)));
    await page.goto(base+path,{waitUntil:'load'});
@@ -410,7 +410,7 @@ test('#1600 넓은 보드·지도 상세 닫기: 움직임 줄이기에서 첫 �
  const browser=await chromium.launch({headless:true});
  try{
   for(const width of [1440,2560])for(const theme of ['night','garden'])for(const screen of ['map','board']){
-   const ctx=await browser.newContext({viewport:{width,height:width===1440?900:1440},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===1440?900:1440},reducedMotion:'reduce'});
    try{
     await ctx.addInitScript(t=>{try{localStorage.setItem('lt41.theme',t);localStorage.removeItem('lt41.boardTheme')}catch{}},theme);
     await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.abort();if(u.pathname.startsWith('/api/'))return r.fulfill({status:200,json:{ok:true,items:[]}});return r.continue()});

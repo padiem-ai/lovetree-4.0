@@ -24,7 +24,7 @@ const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true});
 const results=[];
 async function newPage(viewport,theme,one){
- const context=await browser.newContext({viewport: {width:viewport[0],height:viewport[1]},colorScheme:'dark',reducedMotion:'reduce'});
+ const context=await browser.newContext({ locale: 'ko-KR',viewport: {width:viewport[0],height:viewport[1]},colorScheme:'dark',reducedMotion:'reduce'});
  await context.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.tips.firstTree','1');},theme);
  let puts=0;
  await context.route('**://i.ytimg.com/**',route=>route.fulfill({status:200,contentType:'image/png',body:tiny}));

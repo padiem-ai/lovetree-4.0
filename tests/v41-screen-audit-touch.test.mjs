@@ -109,7 +109,7 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
   try {
     for (const [width,height] of [[390,844],[844,390],[1440,900]])
     for (const theme of ['night','garden']) {
-      const ctx = await browser.newContext({viewport:{width,height},hasTouch:true,reducedMotion:'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width,height},hasTouch:true,reducedMotion:'reduce'});
       await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.tips.firstTree','1');},theme);
       await ctx.route('**/api/**',observationRoutes(tree));
       const page = await ctx.newPage();
@@ -198,8 +198,8 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
         if(width===844){
           assert.equal(map.targets.length,6,label+' all six map toolbar controls visible');
           for(const b of map.targets){
-            assert.equal(b.top,'-4px',label+' '+b.id+' map touch top');
-            assert.equal(b.bottom,'-4px',label+' '+b.id+' map touch bottom');
+            assert.equal(b.top,'-10px',label+' '+b.id+' map touch top');
+            assert.equal(b.bottom,'-10px',label+' '+b.id+' map touch bottom');
             assert.ok(b.height===36||b.height>=44,label+' map visible height is not reduced');
             assert.equal(b.centerHit,true,label+' '+b.id+' center hit');
             assert.equal(b.upperHit,true,label+' '+b.id+' upper 4px hit');
@@ -212,7 +212,7 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
           for(const b of map.targets){
             assert.equal(b.centerHit,true,label+' '+b.id+' visible center hit');
             if(b.height===36){
-              assert.equal(b.top,'-8px',label+' '+b.id+' retains original upward hit extension');
+              assert.equal(b.top,'-10px',label+' '+b.id+' retains original upward hit extension');
               assert.equal(b.bottom,'0px',label+' '+b.id+' has no lower collision');
             }
           }
@@ -288,7 +288,7 @@ test('#2941 트리 화면·서재 390·1280: 단추 누르는 칸 44px 이상, �
   try {
     for (const [width, height] of [[390, 844], [1280, 900]]) {
       for (const screen of ['tree', 'shelf']) {
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
         try {
           await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} });
           await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));

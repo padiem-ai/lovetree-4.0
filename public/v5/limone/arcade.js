@@ -6,7 +6,7 @@ import './games/face.js';
 import {show,line,bang} from './games/show.js';
 import ids from './games/list.js';
 import Guide from './guide.js';
-import {landName,landOptions} from './world.js';
+import {landName,countryOptionsHtml,paintCountrySelect} from './world.js';
 export const catalog=new Map();
 for(const {default:g} of await Promise.all(ids.map(id=>import('./games/'+id+'/index.js'))))catalog.set(g.id,g);
 export const land=await sheet('/v5/limone/land.css','/v5/limone/land-play.css','/v5/limone/land-tree.css');
@@ -75,8 +75,6 @@ const CAP={whothis:3,cup:16,past:8,person:8,kin:8,first:1};
 const NEW7=['past','person','whothis','first','faces','cup','kin'];
 const yearNow=()=>new Date().getFullYear();
 const yearOf=m=>m.year||+(String(m.videoTitle||'').match(/(?<!\d)(19[3-9]\d|20\d\d)(?!\d)/g)||[]).find(y=>+y<=yearNow())||0;
-const myLand=()=>readLocal('land')||'';
-const setLand=c=>storeLocal('land',c);
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 // '뭐야, 이 사람?' 의 구간은 3초에서 8초.
 const brief=m=>{const hit=m.hit||m.start||0,long=(m.end||0)-(m.start||0);if(!m.whole&&long>=3&&long<=8)return m;const start=m.whole||long>8?Math.max(m.whole?0:m.start,hit-4):m.start;return {...m,whole:false,start,hit:Math.max(start,hit),end:start+(long>8||m.whole?8:3)}};
@@ -325,16 +323,25 @@ function discoveryHandle(then){
 }
 function discoveryPublish(m){
  if(!m||!m.id)return LT.toast(T('pleaseTryAgain'));
- const form={title:(m.note||'').slice(0,80)||T('whoIsThis'),subjectName:'',subjectType:'etc',reason:'',visibility:'private'};
+ // #3021 5번: 대상의 나라(targetCountry)는 올리는 사람이 고르는 선택 입력이다. 위치로 미리 채우지 않고 늘 빈칸에서 시작한다.
+ const form={title:(m.note||'').slice(0,80)||T('whoIsThis'),subjectName:'',subjectType:'etc',reason:'',visibility:'private',targetCountry:''};
  const draw=()=>{now=null;
-  pop('<h2 id="dialogTitle">'+esc(T('discoverPost'))+'</h2><div class="discForm"><label>'+esc(T('discoverTitle'))+'<input id="discTitle" maxlength="80" value="'+esc(form.title)+'"></label><label>'+esc(T('discoverSubjectName'))+'<input id="discName" maxlength="24" value="'+esc(form.subjectName)+'"></label><label>'+esc(T('discoverSubjectType'))+'<select id="discType">'+DISC_TYPES.map(k=>'<option value="'+k+'"'+(form.subjectType===k?' selected':'')+'>'+esc(discTypeText(k))+'</option>').join('')+'</select></label><label>'+esc(T('discoverReason'))+'<textarea id="discReason" maxlength="200" rows="2">'+esc(form.reason)+'</textarea></label><fieldset class="discVis"><legend>'+esc(T('discoverVisibility'))+'</legend>'+[['private','discoverPrivate'],['link','discoverLink'],['public','discoverPublic']].map(([k,t])=>'<label><input type="radio" name="discVis" value="'+k+'"'+(form.visibility===k?' checked':'')+'> '+esc(T(t))+'</label>').join('')+'</fieldset></div><div class="answers"><button id="discSubmit" class="main">'+esc(T('discoverSubmit'))+'</button><button id="discCancel">'+esc(T('close'))+'</button></div>','round');
-  const read=()=>{form.title=$('#discTitle').value.trim()||T('whoIsThis');form.subjectName=$('#discName').value.trim();form.subjectType=$('#discType').value;form.reason=$('#discReason').value.trim();const on=$$('.discVis input').find(x=>x.checked);form.visibility=on?on.value:'private'};
+  pop('<h2 id="dialogTitle">'+esc(T('discoverPost'))+'</h2><div class="discForm"><label>'+esc(T('discoverTitle'))+'<input id="discTitle" maxlength="80" value="'+esc(form.title)+'"></label><label>'+esc(T('discoverSubjectName'))+'<input id="discName" maxlength="24" value="'+esc(form.subjectName)+'"></label><label>'+esc(T('discoverSubjectType'))+'<select id="discType">'+DISC_TYPES.map(k=>'<option value="'+k+'"'+(form.subjectType===k?' selected':'')+'>'+esc(discTypeText(k))+'</option>').join('')+'</select></label><div class="discCountry"><label>'+esc(T('discoverTargetCountry'))+'<input id="discCountrySearch" type="search" maxlength="40" placeholder="'+esc(T('discoverSearchCountry'))+'" aria-label="'+esc(T('discoverSearchCountry'))+'" autocomplete="off" autocapitalize="off" spellcheck="false"></label><select id="discCountry" aria-label="'+esc(T('discoverTargetCountry'))+'">'+countryOptionsHtml(form.targetCountry)+'</select><small class="discHint">'+esc(T('discoverCountryHint'))+'</small><small id="discCountryEmpty" class="discHint" hidden>'+esc(T('discoverNoCountryHit'))+'</small></div><label>'+esc(T('discoverReason'))+'<textarea id="discReason" maxlength="200" rows="2">'+esc(form.reason)+'</textarea></label><fieldset class="discVis"><legend>'+esc(T('discoverVisibility'))+'</legend>'+[['private','discoverPrivate'],['link','discoverLink'],['public','discoverPublic']].map(([k,t])=>'<label><input type="radio" name="discVis" value="'+k+'"'+(form.visibility===k?' checked':'')+'> '+esc(T(t))+'</label>').join('')+'</fieldset></div><p class="discErr" id="discErr" role="alert" hidden></p><div class="answers"><button id="discSubmit" class="main">'+esc(T('discoverSubmit'))+'</button><button id="discCancel">'+esc(T('close'))+'</button></div>','round');
+  const cSearch=$('#discCountrySearch'),cSel=$('#discCountry'),cEmpty=$('#discCountryEmpty');
+  const paint=()=>{const got=paintCountrySelect(cSel,form.targetCountry,cSearch.value);cEmpty.hidden=!(got.query&&got.count===0)};
+  paint();
+  cSearch.oninput=paint;
+  cSel.onchange=()=>{form.targetCountry=cSel.value||'';paint()};
+  const read=()=>{form.title=$('#discTitle').value.trim()||T('whoIsThis');form.subjectName=$('#discName').value.trim();form.subjectType=$('#discType').value;form.reason=$('#discReason').value.trim();form.targetCountry=cSel.value||'';const on=$$('.discVis input').find(x=>x.checked);form.visibility=on?on.value:'private'};
+
+
   const submit=async(skipHandle=false)=>{read();
+   const err=$('#discErr');if(err){err.hidden=true;err.textContent=''}
    try{
     if(form.visibility==='public'&&!skipHandle){const info=await account.handleInfo();if(!info||!info.handle){discoveryHandle(()=>{draw();submit(true)});return}}
-    const saved=await account.discoverCreate({source:'link',videoId:m.id,start:Math.max(0,m.start||0),end:Math.max(m.start||0,m.end||0),title:form.title,subjectName:form.subjectName,subjectType:form.subjectType,reason:form.reason,visibility:form.visibility});
+    const saved=await account.discoverCreate({source:'link',videoId:m.id,start:Math.max(0,m.start||0),end:Math.max(m.start||0,m.end||0),title:form.title,subjectName:form.subjectName,subjectType:form.subjectType,reason:form.reason,visibility:form.visibility,targetCountry:form.targetCountry});
     LT.toast(T('discoverPosted'));discoveryView(saved);
-   }catch(e){LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}
+   }catch(e){const msg=e&&String(e.message||'')==='401'?T('logIn'):T('discoverSaveFailed');if(err){err.textContent=msg;err.hidden=false}LT.toast(msg)}
   };
   $('#discCancel').onclick=()=>shut();
   $('#discSubmit').onclick=()=>submit();
@@ -356,8 +363,10 @@ function discoveryView(item){
  now=null;
  const draw=()=>{
   const c=item.counts||{fell:0,saved:0},me=item.reacted||{fell:false,saved:false},who=item.owner&&item.owner.handle||'';
+  const tc=typeof item.targetCountry==='string'&&/^[a-z]{2}$/i.test(item.targetCountry)?item.targetCountry.toLowerCase():'';
   pop('<h2 id="dialogTitle">'+esc(item.title||'')+'</h2>'+(item.pick?'<p class="discPick">'+esc(T('lovetreePick'))+'</p>':'')
    +'<div class="discBody">'+(item.subjectName?'<p class="discWho"><b>'+esc(item.subjectName)+'</b> <small>'+esc(discTypeText(item.subjectType))+'</small></p>':'')
+   +(tc?'<p class="discCountryLine" data-country="'+esc(tc)+'">'+esc(T('discoverCountryLine',{x:landName(tc)}))+'</p>':'')
    +(item.reason?'<p>'+esc(item.reason)+'</p>':'')
    +(who?'<p class="discOwner">'+esc(T('discoverOwner'))+' @'+esc(who)+'</p>':'')
    +'<p class="discCounts">'+esc(T('discoverCountsN',{a:Number(c.fell||0),b:Number(c.saved||0)}))+'</p></div>'
@@ -371,12 +380,15 @@ function discoveryView(item){
  draw();
 }
 // 세계 첫눈 — 같은 영상에서 반한 그 초. 누른 때를 놀이 수로 세고, 내 초를 결과로 남긴다.
+// #3021 5번: 여기서 바로 발견으로 올리고(대상의 나라 고르기), 나라별 얼굴 지도도 연다.
 function firstPlay(r){
  if(!r.rows.length)return LT.toast(T('noSavedMoments'));
  const m={...r.rows[0]};r.rows=[m];r.data={lands:[],n:1,top:''};now=r;
  now=r;
- round(title(r.g,'1 / 1')+'<div class="steps"><i class="now"></i></div>',m,'<h3>'+esc(m.note||T('atTheSecondYouFell'))+'</h3><div class="answers"><button data-a="0" class="fell">'+esc(T('iFell2'))+'</button></div>');
- bindGuide(r.id);$('.answers').classList.add('here');autoGuide(r.id,r);
+ round(title(r.g,'1 / 1')+'<div class="steps"><i class="now"></i></div>',m,'<h3>'+esc(m.note||T('atTheSecondYouFell'))+'</h3><div class="answers"><button data-a="0" class="fell">'+esc(T('iFell2'))+'</button><button data-a="1">'+esc(T('discoverPost'))+'</button><button data-a="2">'+esc(T('faceMapByCountry'))+'</button></div>');
+ bindGuide(r.id);autoGuide(r.id,r);
+ $('[data-a="1"]').onclick=()=>discoveryPublish(m);
+ $('[data-a="2"]').onclick=()=>{const g=catalog.get('faces');if(g)facesPlay({...r,g,id:'faces',incoming:null,own:null,custom:false,rows:[]})};
  $('[data-a="0"]').onclick=async()=>{
   const t=film?.ready&&film.time>0?film.time:null;
   const at=t!=null&&t>=m.start-.5?Math.min(m.end,Math.max(m.start,t)):m.hit;
@@ -387,28 +399,33 @@ function firstPlay(r){
   finish({...r,rows:[own]},T('myWorld',{a:stamp(at),b:String(total)}),0);
  };
 }
-// 나라별 얼굴 지도 — 내가 건 얼굴을 나라별로 센다(서버에 남은 내 판의 data.lands).
+// 나라별 얼굴 지도 — 공개 발견 게시물의 대상 나라 집계(서버 /api/v5/discoveries/countries)만 보여 준다.
+// 빈 나라는 채워 넣지 않고, 나라를 누르면 그 나라의 공개 발견 목록을 연다.
 async function facesPlay(r){
- now=r;let lands=[];
- try{const list=await account.plays({limit:50});const last=list.find(p=>p&&p.game==='faces'&&p.data&&Array.isArray(p.data.lands));if(last)lands=last.data.lands}catch{}
- const mine=r.rows[0]||null;
- const drawMap=()=>{now=r;
-  pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2>'+'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+'<p class="faceSay">'+esc(lands.length?'':T('noOneHasPinnedHere'))+'</p>'+(lands.length?'<div class="landMap">'+lands.map(([c,k])=>'<span class="chip"><b>'+esc(landName(c))+'</b> '+esc(T('playedN',{n:k}))+'</span>').join('')+'</div>':'')+
-   '<div class="answers">'+(mine?'<button class="main" data-mine>'+esc(T('pinAFaceISaved'))+'</button>':'')+'<button data-add>'+esc(T('saveMyMoment'))+'</button></div>','round');
-  const bm=$('[data-mine]');if(bm)bm.onclick=()=>one();
-  $('[data-add]').onclick=()=>Composer.open();
+ now=r;modal.style.setProperty('--tone',r.g.color);
+ const draw=async()=>{
+  now=r;let map={countries:[],total:0};
+  try{map=await account.discoveryCountries()}catch{}
+  const countries=(Array.isArray(map.countries)?map.countries:[]).filter(c=>c&&/^[a-z]{2}$/i.test(String(c.code||''))&&Number(c.count)>0);
+  pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'
+   +(countries.length?'<p class="faceSay">'+esc(T('discoverMapHint'))+'</p><div class="landMap">'+countries.map(c=>'<button class="chip landBtn" data-country="'+esc(String(c.code).toLowerCase())+'"><b>'+esc(landName(c.code))+'</b> '+esc(T('discoverCountryCount',{n:Number(c.count)}))+'</button>').join('')+'</div>':'<p class="faceSay">'+esc(T('noOneHasPinnedHere'))+'</p>')
+   +'<div class="answers"><button id="faceMapRefresh">'+esc(T('map'))+'</button></div>','round');
   bindGuide(r.id);autoGuide(r.id,r);
+  const refresh=$('#faceMapRefresh');if(refresh)refresh.onclick=()=>draw();
+  $$('.landBtn').forEach(b=>b.onclick=()=>countryList(b.dataset.country));
  };
- const one=()=>{if(!mine)return drawMap();now=r;r.rows=[mine];r.data={lands:[],mine:myLand(),of:''};
-  round(title(r.g,'1 / 1')+'<div class="steps"><i class="now"></i></div>',mine,'<h3>'+esc(mine.note||'')+'</h3><div class="landsPick">'+landOptions(myLand())+'</div><div class="answers"><button data-a="0">'+esc(T('map'))+'</button><button data-a="1" class="main">'+esc(T('pinForEveryoneToSee'))+'</button></div>');
+ const countryList=async code=>{
+  if(!/^[a-z]{2}$/.test(String(code||'')))return draw();
+  let list=[];try{list=await account.discoverList({country:code})}catch{}
+  const rows=(Array.isArray(list)?list:[]).filter(it=>it&&it.discoveryId);
+  pop('<h2 id="dialogTitle">'+esc(T('discoverInCountry',{x:landName(code)}))+'</h2><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'
+   +(rows.length?'<div class="discRows">'+rows.map(it=>'<button class="discRow" data-disc="'+esc(it.discoveryId)+'"><b>'+esc(it.title||'')+'</b><small>'+esc([it.subjectName,it.owner&&it.owner.handle?'@'+it.owner.handle:''].filter(Boolean).join(' · '))+'</small></button>').join('')+'</div>':'<p class="faceSay">'+esc(T('discoverCountryEmpty'))+'</p>')
+   +'<div class="answers"><button id="faceMapBack">'+esc(T('discoverBackToMap'))+'</button></div>','round');
   bindGuide(r.id);
-  const sel=$('.landsPick select');if(sel)sel.onchange=e=>{setLand(e.target.value);r.data.mine=e.target.value};
-  $('[data-a="0"]').onclick=()=>drawMap();
-  $('[data-a="1"]').onclick=()=>{const code=myLand()||(sel&&sel.value)||'';if(!code){sel?.focus();return LT.toast(T('pickACountry'))}
-   r.data={lands:[[code,(Number((lands.find(x=>x[0]===code)||[,'0'])[1])||0)+1]],mine:code,of:''};
-   finish({...r,rows:[mine]},T('pinnedOnTheMap'),0)};
+  $$('[data-disc]').forEach(b=>b.onclick=()=>{const it=rows.find(x=>x.discoveryId===b.dataset.disc);if(it)discoveryView(it)});
+  const back=$('#faceMapBack');if(back)back.onclick=()=>draw();
  };
- if(mine)one();else drawMap();
+ await draw();
 }
 // 세계 이상형 월드컵 — 둘씩 붙여 고른다. 고른 차례를 data(order·wins)로 남긴다.
 function cupPlay(r){
@@ -469,26 +486,15 @@ function personPlay(r){
  };
  step();
 }
-// 취향 닮은 러비 찾기 — 내 순간에서 멈춘 초를 맞히면 겹친 순간으로 센다.
+// 취향 닮은 러비 찾기 — 매칭 계산은 아직 없다. 지어낸 샘플 매칭(내 판을 겹쳐 보여 주는 것)은 운영에서 끈다.
+// #3021 7번: '준비 중' 안내와 동의 설정(계정 설정)으로 가는 길만 둔다.
 function kinPlay(r){
- let rows=(r.rows||[]).slice(0,6);
- if(!rows.length){
-  now=r;const own=(Store.trees||[]).filter(t=>Array.isArray(t.moments)&&t.moments.some(m=>!m.out));
-  pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2>'+'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+'<p class="faceSay">'+esc(T('youNeedAPublicTree'))+'</p>'+(own.length?'<div class="notes">'+own.slice(0,6).map(t=>'<button data-tree="'+esc(t.key)+'">'+lemon(r.g.characterId)+'<b>'+esc(t.name)+'</b></button>').join('')+'</div>':'')+'<div class="answers"><button class="main" data-add>'+esc(T('saveMyMoment'))+'</button></div>','round');
-  $$('[data-tree]').forEach(b=>b.onclick=()=>{const t=own.find(x=>x.key===b.dataset.tree);if(t)play(t.moments.filter(m=>!m.out).slice(0,6).map(m=>({...m,hit:m.hit??m.start,momentKey:newKey()})))});
-  $('[data-add]').onclick=()=>Composer.open();
-  bindGuide(r.id);autoGuide(r.id,r);return;
- }
- play(rows);
- function play(list){r.rows=list;r.data={met:new Array(list.length).fill(0),with:''};let i=0;const n=list.length;
-  const step=()=>{const m=list[i];now=r;
-   round(title(r.g,(i+1)+' / '+n)+'<div class="steps">'+list.map((_,k)=>'<i class="'+(k===i?'now':k<i?'passed':'')+'"></i>').join('')+'</div>',m,
-    '<h3>'+esc(m.note||'')+'</h3><div class="answers"><button data-a="0" class="main">'+esc(T('here'))+'</button></div>');
-   bindGuide(r.id);$('.answers').classList.add('here');autoGuide(r.id,r);
-   $('[data-a="0"]').onclick=()=>{const t=film?.ready&&film.time>0?film.time:m.hit;const met=Math.abs(t-m.hit)<=3?1:0;r.data.met[i]=met;LT.toast(met?T('match'):T('itWas',{x:stamp(m.hit)}));
-    if(i<n-1){i+=1;setTimeout(step,260)}else{const sum=r.data.met.filter(Boolean).length;finish(r,T('overlapScore',{a:sum,b:n}),0)}};
-  };step();
- }
+ now=r;modal.style.setProperty('--tone',r.g.color);
+ pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'
+  +'<p class="faceSay kinSoon">'+esc(T('kinComingSoon'))+'</p><p class="kinHint">'+esc(T('kinConsentHint'))+'</p>'
+  +'<div class="answers"><button class="main" id="kinConsentGo">'+esc(T('kinGoConsent'))+'</button></div>','round');
+ bindGuide(r.id);autoGuide(r.id,r);
+ $('#kinConsentGo').onclick=()=>{shut();if(typeof LT.me==='function')LT.me({focus:'match'})};
 }
 
 // ---------- 멈춰 봐 ----------
@@ -512,19 +518,41 @@ function halting(r,m){
 // ---------- 둘이서 ----------
 const call=(fields)=>account.room({...fields,visitor:visitor()});
 // #3000 묶음 E: 방은 로그인한 참가자만 — 게스트에게는 로그인 안내를 띄운다.
-function loginGate(id=null){
- pop('<h2 id="dialogTitle">'+esc(T('logIn'))+'</h2><p class="faceSay">'+esc(T('loginToPlay'))+'</p><div class="answers"><button class="main" id="goLogin">'+esc(T('logIn'))+'</button><button id="noLogin">'+esc(T('close'))+'</button></div>');
+function loginGate(id=null,extra=''){
+ // #3034 4): 찬 방 주소를 로그아웃으로 열면 로그인 안내와 함께 방이 찼다는 말을 보여 준다.
+ const note=esc(T('loginToPlay'))+(extra?'<br>'+esc(extra):'');
+ pop('<h2 id="dialogTitle">'+esc(extra?T('roomFullTitle'):T('logIn'))+'</h2><p class="faceSay">'+note+'</p><div class="answers"><button class="main" id="goLogin">'+esc(T('logIn'))+'</button><button id="noLogin">'+esc(T('close'))+'</button></div>');
  $('#goLogin').onclick=()=>{shut();LT.login()};
  $('#noLogin').onclick=leave;
- if(id)autoGuide(id,{custom:false,incoming:null});
+ if(id&&!extra)autoGuide(id,{custom:false,incoming:null});
+}
+// #3034 1)·4): 방이 닫혔거나 찼을 때 새로고침 없이 바로 안내하고 홈으로 보낸다.
+function roomNotice(title,note=''){
+ pop('<h2 id="dialogTitle">'+esc(title)+'</h2>'+(note?'<p class="faceSay">'+esc(note)+'</p>':'')+'<div class="answers"><button class="main" id="roomHome">'+esc(T('toHome'))+'</button></div>');
+ $('#roomHome').onclick=()=>{shut();LT.swap('/')};
 }
 async function two(g,key=''){
- if(!Store.nick)return loginGate(g?.id||null);
+ // #3034 5): 저장 불러오기가 끝나기 전에 눌러도 로그인 여부를 먼저 기다린다(로그인한 사람에게 로그인 안내가 뜨지 않게).
+ if(!Store.nick){await Store.ready();if(!Store.nick){
+   if(key){
+     const state=await account.roomPeek(key);
+     if(state==='full')return loginGate(g?.id||null,T('roomFull'));
+     if(state==='closed')return roomNotice(T('roomClosed'));
+     if(state==='expired')return roomNotice(T('roomExpired'));
+   }
+   return loginGate(g?.id||null);
+ }}
  if(!key){raise('round')}
  const mark=++scene;let room;
  // 같은 브라우저에서 초대 링크를 열면 친구 자리로 앉는다.
  if(key&&readJson('rooms',[]).includes(key)&&!sessionStorage.getItem('lt72.host.'+key)&&!sessionStorage.getItem('lt72.guest'))sessionStorage.setItem('lt72.guest',crypto.randomUUID());
- try{room=await call({key,game:g?.id})}catch(e){LT.toast(roomSay(e)||T('cantOpenTheRoom'));if(history.state?.arcade)leave();else LT.swap('/');return}
+ try{room=await call({key,game:g?.id})}catch(e){
+   const said=roomSay(e)||T('cantOpenTheRoom');
+   LT.toast(said);
+   if(said===T('roomFull'))return roomNotice(T('roomFullTitle'),T('roomFull'));
+   if(key&&!history.state?.arcade)return roomNotice(said);
+   if(history.state?.arcade)leave();else LT.swap('/');return
+ }
  if(mark!==scene)return;
  if(!key){sessionStorage.setItem('lt72.host.'+room.key,'1');storeLocal('rooms',JSON.stringify([room.key,...readJson('rooms',[])].slice(0,60)))}
  const spec=g||catalog.get(room.game);if(!spec)return LT.swap('/');
@@ -560,7 +588,17 @@ async function two(g,key=''){
    }
    poll=setInterval(async()=>{
      if(busy||hush||document.hidden)return;
-     const u=await call({key:v.key}).catch(()=>null);if(!u||scene!==token||busy||hush)return;
+     let u=null,code='';
+     try{u=await call({key:v.key})}catch(e){code=String(e?.code||'')}
+     if(scene!==token||busy||hush)return;
+     if(!u){
+       // #3034 1): 상대가 나가 방이 닫히면 새로고침 없이 바로 안내한다.
+       if(['room_closed','room_expired','room_not_found','room_forbidden','room_blocked'].includes(code)){
+         if((code==='room_closed'||code==='room_expired')&&v.paired)return roomNotice(T('roomFriendLeft'),T(code==='room_expired'?'roomExpired':'roomClosed'));
+         return roomNotice(roomSay({code})||T('roomClosed'));
+       }
+       return;
+     }
      if(u.rev!==v.rev)refresh(u);
      else if(v.paired!==u.paired){v.paired=u.paired;$('#paired').textContent=T('youreBothIn')}
    },900)

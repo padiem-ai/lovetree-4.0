@@ -110,7 +110,7 @@ test('#1825 순간 300개 작업공간에서 지도 전환의 첫 그림이 3초
   try {
     browser = await chromium.launch({ headless: true });
     for (const mode of ['network', 'tag', 'time']) {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
       try {
         await context.addInitScript(view => localStorage.setItem('lt41.network.view', view), mode);
         await context.route('**/*', request => {
@@ -360,7 +360,7 @@ test('#1378 지도 영상: 상세와 크게 보기 390·1440 × 밤·정원', {s
   const browser=await chromium.launch({headless:true});
   try{
     for(const width of [390,1440]) for(const theme of ['night','garden']){
-      const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
       const stub=lt41Stub(shape,'m01');delete stub.tree.demoData;stub.source='server';stub.writable=true;stub.owned=true;
       await ctx.addInitScript(({stub,theme})=>{
         localStorage.setItem('lt41.theme',theme);
@@ -424,7 +424,7 @@ test('#1378 지도 영상: 임베드 차단 시 iframe 제거와 원본 링크',
   shape.moments[0].url=url;
   const server=await serve(),base='http://127.0.0.1:'+server.address().port;
   const browser=await chromium.launch({headless:true});
-  const ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},reducedMotion:'reduce'});
   try{
     const stub=lt41Stub(shape,'m01');delete stub.tree.demoData;stub.source='server';stub.writable=true;
     await ctx.addInitScript(s=>{localStorage.setItem('lt41.theme','garden');localStorage.setItem('lt41.boardTheme','paper');window.LT41=s;},stub);
@@ -455,7 +455,7 @@ test('#1298 지도 영상 크게 보기 뒤로 가기: 창 닫힘·iframe 0·상
   const browser = await chromium.launch({ headless: true });
   try {
     for (const width of [390, 1440]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'no-preference' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'no-preference' });
       try {
         await ctx.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         await ctx.route('**/api/account**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"email":"measure@example.invalid","subject":"시험계정"}' }));
