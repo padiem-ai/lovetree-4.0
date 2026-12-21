@@ -336,8 +336,16 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     }, 0) + gap * Math.max(0, items.length - 1);
     return used <= group.clientWidth + 1;
   };
+  const fillToolTitles = () => {
+    for (const el of bar.querySelectorAll('.lt-toolbar-tools > button, .lt-toolbar-tools > a, .lt-toolbar-menu > button, .lt-toolbar-menu > a')) {
+      if (el.title) continue;
+      const label = String(el.textContent || '').trim();
+      if (label) el.title = label;
+    }
+  };
   reflow = () => {
     align();
+    fillToolTitles();
     const menuWasOpen = !menu.hidden;
     const rootWasStashed = stashed.includes(rootBtnEl);
     for (const el of stashed) if (el.parentElement === menu) group.append(el);
