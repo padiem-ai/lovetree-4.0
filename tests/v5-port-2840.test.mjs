@@ -39,23 +39,45 @@ test('#3063 M0 배포 규칙: /v51/ 미리 보기도 /v5/ 와 같은 방식으�
   assert.equal(routes.include.some((p) => p.startsWith('/v51')), false, '/v51/ 도 함수 없이 정적 파일로만 간다');
 });
 
-test('#3063 M0 껍데기: public/v51/ 에는 index.html 하나만 두고, 공용 파일은 모두 /v5/ 절대 경로로 부른다', async () => {
-  assert.deepEqual(await readdir(new URL('v51/', root)), ['index.html'], '복사본은 index.html 하나뿐이다');
+test('#3063 M0 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것을 부르며, /v51/ 쪽이 부르는 파일·화면 칸·상대 경로 import 가 모두 있다', async () => {
+  // 1) 금지 목록: 서버 연결·로그인·재생기·사전·그림·글꼴·그림 조각은 /v5/ 한 벌만 둔다(갈라진 파일 목록은 레인마다 늘어 따로 적지 않는다).
+  const BANNED = ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js', 'limone/lang', 'lemon', 'limone/assets', 'fonts', 'limone/views/kit.js'];
+  const v51Files = (await readdir(new URL('v51/', root), { recursive: true })).map((p) => String(p).replace(/\\/g, '/'));
+  for (const name of BANNED) {
+    assert.equal(v51Files.some((p) => p === name || p.startsWith(name + '/')), false, name + ' 는 /v51/ 에 두지 않는다(/v5/ 것을 부른다)');
+  }
+  // 2) 쪽이 부르는 파일: /v5/ 또는 /v51/ 에 실제로 있고, 공용 파일은 /v5/ 것이다.
   const v51 = await readFile(new URL('v51/index.html', root), 'utf8');
   const v5 = await readFile(new URL('v5/index.html', root), 'utf8');
   assert.ok(v51.startsWith('<!doctype html>'));
-  assert.equal(v51.replace(/<!-- #3063 M0:[\s\S]*?-->/, '').trim(), v5.trim(), '껍데기는 /v5/index.html 과 같은 셸이다(표시 주석 하나만 다르다)');
   const refs = [...v51.matchAll(/(?:src|href)="(\/[^"#?]+)"/g)].map((m) => m[1]).filter((p) => p.includes('.'));
   assert.ok(refs.length >= 20, '쪽이 부르는 파일 수: ' + refs.length);
   for (const ref of refs) {
-    assert.ok(ref.startsWith('/v5/') || ref.startsWith('/fonts/') || ref === '/favicon.ico', '공용 파일은 /v5/ 절대 경로: ' + ref);
+    assert.ok(ref.startsWith('/v5/') || ref.startsWith('/v51/') || ref.startsWith('/fonts/') || ref === '/favicon.ico', '/v5/ · /v51/ · 글꼴만 부른다: ' + ref);
     await access(new URL('.' + ref, root));
   }
-  for (const name of ['server-api.js', 'account.js', 'player.js', 'lang.js', 'app.js', 'limone/main.js', 'style.css']) {
+  for (const name of ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js', 'app.js', 'style.css']) {
     assert.ok(refs.includes('/v5/' + name), '/v5/' + name + ' 를 /v5/ 절대 경로로 부른다');
   }
   assert.ok(v51.includes('/v5/limone/lang/'), 'limone/lang/* 사전도 /v5/ 절대 경로로 부른다');
   assert.equal(v51.includes('/v51/limone/lang/'), false, '사전 복사본을 부르지 않는다');
+  // 3) /v5/index.html 의 화면 칸(id)이 빠지지 않았다. 일부러 뺀 칸이 생기면 이유와 함께 OMITTED 에 적는다(지금은 없음).
+  const OMITTED = {};
+  const ids = (html) => new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const v51Ids = ids(v51);
+  assert.deepEqual([...ids(v5)].filter((id) => !v51Ids.has(id) && !(id in OMITTED)), [], '/v5/ 화면 칸이 /v51/ 에도 있다');
+  // 4) /v51/ 의 모듈이 쓰는 상대 경로 import 가 /v51/ 에서 404 나지 않는다(없는 파일을 상대 경로로 부르지 않는다).
+  const misses = [];
+  for (const rel of v51Files.filter((p) => /\.m?js$/.test(p))) {
+    const code = await readFile(new URL('v51/' + rel, root), 'utf8');
+    for (const m of code.matchAll(/(?:^|[;\n])\s*import\s+(?:[^'"\n;]*?\s+from\s+)?['"]([^'"]+)['"]/g)) {
+      const spec = m[1];
+      if (!spec.startsWith('.') && !spec.startsWith('/')) continue;
+      const target = new URL(spec, 'http://x/v51/' + rel).pathname;
+      try { await access(new URL('.' + target, root)); } catch { misses.push(rel + ' → ' + spec); }
+    }
+  }
+  assert.deepEqual(misses, [], '/v51/ 상대·절대 경로 import 가 모두 있다');
 });
 
 async function sampleApi() {
