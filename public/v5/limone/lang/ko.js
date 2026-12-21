@@ -1333,5 +1333,17 @@ globalThis.LANG={
  "cupOwner":"만든 러비",
  "cupPlayClip":"이 구간 재생",
  "cupNotFound":"월드컵을 찾을 수 없어요",
- "cupIntroCount":"후보 {n}개"
+ "cupIntroCount":"후보 {n}개",
+ "cupEdit":"고치기",
+ "cupDelete":"지우기",
+ "cupDeleteAsk":"이 월드컵을 지울까요? 지운 월드컵은 되돌릴 수 없어요.",
+ "cupDeleted":"월드컵을 지웠어요",
+ "cupVisChange":"공개 범위 바꾸기",
+ "cupVisChanged":"공개 범위를 바꿨어요",
+ "cupUpdated":"월드컵을 고쳤어요",
+ "cupAiBadge":"AI",
+ "cupLinkNameLabel":"영상 이름 (선택)",
+ "cupLinkNamePlaceholder":"비워 두면 영상 제목으로 채워요",
+ "cupCancel":"취소",
+ "discoverExampleOnly":"예시라 반응할 수 없어요"
 };
