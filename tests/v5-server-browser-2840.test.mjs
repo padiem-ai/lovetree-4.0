@@ -3362,6 +3362,33 @@ test('#3021 6번 취향 월드컵 화면: 만들기(4~64개·공개 아이디 �
   assert.deepEqual(F.errors, [], '아이디 왕복 화면 오류 0');
   await E.ctx.close();
   assert.deepEqual(E.errors, [], 'AI 화면 오류 0');
+  // #3044 태국어 대진 390 넘침: 글꼴 없는 곳에서 글자가 넓게 그려지는 상태를 흉내 내고, 긴 이름이 버튼·패널 밖으로 넘치지 않는다.
+  const wideCupId = await B.p.evaluate(async () => (await account.cupCreate({ title: '긴 이름 월드컵', topic: '주제', field: 'music', visibility: 'public',
+    candidates: [0, 1, 2, 3].map((i) => ({ kind: 'link', videoId: 'dQw4w9WgXcQ', name: 'วิดีโอ dQw4w9WgXcQ ที่ยาวมาก', start: i, end: i + 1 })) })).cupId);
+  await B.p.evaluate((id) => CupUi.openPlay(id), wideCupId);
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox #cupStart'), null, { timeout: 10000 });
+  await B.p.evaluate(() => { const s = document.createElement('style'); s.id = 'cupWideFont'; s.textContent = '#cupBox, #cupBox *{font-family:monospace;letter-spacing:.18em;word-spacing:.25em}'; document.head.append(s); });
+  await B.p.locator('#cupBox').locator('#cupStart').click();
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox [data-pick="0"]'), null, { timeout: 10000 });
+  const wideFit = () => B.p.evaluate(() => {
+    const d = document.getElementById('cupBox'), body = d.querySelector('#cupBody');
+    const vis = (el) => el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden';
+    const clipped = [...d.querySelectorAll('button')].filter(vis).filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.id || String(b.className).slice(0, 18));
+    return { doc: document.documentElement.scrollWidth - innerWidth, panel: body ? body.scrollWidth - body.clientWidth : 0, clipped };
+  });
+  const wideMatch = await wideFit();
+  assert.deepEqual(wideMatch, { doc: 0, panel: 0, clipped: [] }, '넓은 글꼴에서도 390 대진 화면 넘침·잘림 0');
+  assert.deepEqual(await B.p.locator('#cupBox').locator('.cupPlayClip, .cupPick').evaluateAll((els) => els.map((e) => e.scrollWidth <= e.clientWidth + 1)), [true, true, true, true], '대진 버튼 글자가 칸 안에 줄바꿈된다');
+  for (let i = 0; i < 3; i += 1) {
+    await B.p.locator('#cupBox').locator('[data-pick="0"]').click();
+    await B.p.waitForTimeout(120);
+  }
+  await B.p.waitForFunction(() => !!document.querySelector('#cupAgain'), null, { timeout: 10000 });
+  const wideResult = await wideFit();
+  assert.deepEqual(wideResult, { doc: 0, panel: 0, clipped: [] }, '넓은 글꼴에서도 390 결과 화면 넘침·잘림 0');
+  await B.p.evaluate(() => document.getElementById('cupWideFont')?.remove());
+  await B.p.locator('#cupBox').locator('#cupCloseX').click();
+  await B.p.evaluate(async (id) => { try { await account.cupRemove(id); } catch {} }, wideCupId);
   assert.deepEqual(A.errors, [], 'A 화면 오류 0'); assert.deepEqual(B.errors, [], 'B 화면 오류 0'); assert.deepEqual(C.errors, [], 'C 화면 오류 0'); assert.deepEqual(D.errors, [], 'D 화면 오류 0');
   await A.ctx.close(); await B.ctx.close(); await C.ctx.close(); await D.ctx.close();
 });
