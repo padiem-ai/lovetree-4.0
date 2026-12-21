@@ -863,11 +863,12 @@ async function relay(screenContextEnabled, readPublicTree, body, loadTrees = nul
   const productId = 'lovetree-4-0', subjectId = 'trial-visitor';
   const requests = [];
   const handler = createAiAssistHandler({
-    enabled: true, productId, screenContextEnabled, readPublicTree, loadTrees, assistUrl: 'fixture', assistKey: 'fixture',
+    enabled: true, productId, screenContextEnabled, readPublicTree, loadTrees,
+    askGenericUrl: 'https://generic.test', askGenericKey: 'fixture',
     authenticate: async () => ({ productId, subjectId }), unlimited: { userTier: async () => 'plus' },
     fetchImpl: async (_, init) => {
       requests.push(JSON.parse(init.body));
-      return new Response('event: complete\ndata: {"status":"ok"}\n\n');
+      return new Response('event: complete\ndata: {"status":"ok"}\n\n', { headers: { 'content-type': 'text/event-stream' } });
     }
   });
   const status = await handler({ method: 'GET', path: ASSIST_STATUS_PATH });
@@ -876,7 +877,8 @@ async function relay(screenContextEnabled, readPublicTree, body, loadTrees = nul
   assert.equal(result.status, 200);
   await new Response(result.stream).text();
   assert.equal(requests.length, 1);
-  return requests[0];
+  // #2880: 일반 창구 대화 요청은 system·messages 로 나뉜다 — 모델 문맥(messages[0].content)을 펴서 돌려준다.
+  return { ...JSON.parse(requests[0].messages[0].content), _body: requests[0] };
 }
 
 test('#2709 기본 꺼짐: 상태와 옛 요청 동일, 새 칸·임의 profile 무시', async () => {
@@ -886,7 +888,8 @@ test('#2709 기본 꺼짐: 상태와 옛 요청 동일, 새 칸·임의 profile 
   assert.deepEqual(disabled, old);
   assert.deepEqual(disabled.item, body.item);
   assert.deepEqual(disabled.history, body.history);
-  assert.deepEqual(Object.keys(old).sort(), ['history', 'item', 'mode', 'question', 'user_hash', 'user_tier']);
+  assert.deepEqual(Object.keys(old).filter(k => k !== '_body').sort(), ['history', 'item', 'mode', 'question']);
+  assert.deepEqual(Object.keys(old._body).sort(), ['first_content_ms', 'messages', 'reasoning_effort', 'stream', 'system', 'user_hash', 'user_tier']);
 });
 
 test('#2709 서버: 철회·차단·조작된 공개 주장, 옛 item·history, 표지 개수와 별칭 재검증', async () => {
@@ -905,12 +908,15 @@ test('#2709 서버: 철회·차단·조작된 공개 주장, 옛 item·history, 
     ] }, screen_refs: [1, 2].map(i => ({ type: 'tree', id: `t${i}`, shareId: share(i), public: true }))
   };
   const result = await relay(true, read, body);
-  assert.equal(result.profile, 'lovetree.assist');
+  assert.match(result._body.system, /화면 자료\(screen_context\)/, '화면 문맥 지시문');
+  assert.equal(result.mode, 'ask');
   assert.deepEqual(seen, [1, 2].map(i => [share(i), 'trial-visitor']));
   assert.deepEqual(result.screen_context, { screen: 'explore', view: 'trees.tree', total: 1, filters: [], truncated: false, items: [
     { type: 'tree', id: 't1', title: '달빛', tags: ['설렘'], count: 1 }
   ] });
-  assert.doesNotMatch(JSON.stringify(result), /public-test|trial-visitor|메모|숨은별|비밀|screen_refs|selected_id|조작|검색 원문/);
+  const modelContext = { ...result };
+  delete modelContext._body;
+  assert.doesNotMatch(JSON.stringify(modelContext), /public-test|trial-visitor|메모|숨은별|비밀|screen_refs|selected_id|조작|검색 원문/);
   const failed = await relay(true, async () => { throw new Error('조회 실패'); }, body);
   assert.equal(failed.screen_context, undefined);
   assert.deepEqual(failed.history, []);
@@ -976,7 +982,7 @@ test('#2709 서명한 문답만 이어지고 기록 변조·공개 철회·다�
   let subjectId = 'viewer1', open = true;
   const productId = 'lovetree-4-0';
   const handler = createAiAssistHandler({ productId, authenticate: async () => ({ productId, subjectId }),
-    enabled: true, screenContextEnabled: true, assistUrl: 'fixture', assistKey: 'fixture',
+    enabled: true, screenContextEnabled: true, askGenericUrl: 'https://generic.test', askGenericKey: 'fixture',
     readPublicTree: async () => open ? { tree: { title: '달빛', moments: [{ id: 'moment-1', title: '새벽' }] } } : null,
     fetchImpl: async (_, init) => {
       sent.push(JSON.parse(init.body));
@@ -985,8 +991,9 @@ test('#2709 서명한 문답만 이어지고 기록 변조·공개 철회·다�
         c.enqueue(bytes.slice(0, 31));
         c.enqueue(bytes.slice(31));
         c.close();
-      } }));
+      } }), { headers: { 'content-type': 'text/event-stream' } });
     } });
+  const inner = () => JSON.parse(sent.at(-1).messages[0].content);
   const post = async (_, init) => {
     const result = await handler({ method: 'POST', path: ASSIST_ASK_PATH, body: init.body });
     return new Response(result.stream, { status: result.status });
@@ -999,17 +1006,17 @@ test('#2709 서명한 문답만 이어지고 기록 변조·공개 철회·다�
   const history = [{ role: 'user', content: question }, { role: 'assistant', content: '달빛' }];
   const next = { question: '다시', history, history_proof: result.historyProof };
   await ask(next);
-  assert.deepEqual(sent.at(-1).history, history);
-  assert.deepEqual(sent.at(-1).item, { type: 'moment', id: 'm1', title: '새벽', text: '' });
+  assert.deepEqual(inner().history, history);
+  assert.deepEqual(inner().item, { type: 'moment', id: 'm1', title: '새벽', text: '' });
   await ask({ ...next, history: [history[0], { role: 'assistant', content: '댓글' }] });
-  assert.deepEqual(sent.at(-1).history, []);
+  assert.deepEqual(inner().history, []);
   subjectId = 'viewer2';
   await ask(next);
-  assert.deepEqual(sent.at(-1).history, []);
+  assert.deepEqual(inner().history, []);
   subjectId = 'viewer1';
   open = false;
   await ask(next);
-  assert.deepEqual(sent.at(-1).history, []);
+  assert.deepEqual(inner().history, []);
   assert.doesNotMatch(JSON.stringify(sent), /history_proof|public-test|moment-1|댓글/);
   assert.doesNotMatch(JSON.stringify(sent.at(-1)), /달빛|새벽/);
 });
@@ -1040,7 +1047,7 @@ test('#2709 B14 400: 등급 호환 전후로 원인 칸만 남기며 값·본문
   const productId = 'lovetree-4-0';
   for (const mode of ['plain', 'tier', 'retry']) {
     const logs = [], sent = [];
-    const handler = createAiAssistHandler({ enabled: true, productId, assistUrl: 'fixture', assistKey: 'fixture',
+    const handler = createAiAssistHandler({ enabled: true, productId, askGenericUrl: 'https://generic.test', askGenericKey: 'fixture',
       authenticate: async () => ({ productId, subjectId: 'new-member' }), log: row => logs.push(row),
       unlimited: mode === 'plain' ? null : { userTier: async () => 'free' },
       fetchImpl: async (_, { body }) => {
@@ -1083,7 +1090,7 @@ test('#2731 순간 0개: 화면 문맥 스위치와 무관하게 item 없이 질
   const result = await relay(true, null, sent[1]);
   assert.equal('item' in result, false);
   assert.equal(result.screen_context.items[0].title, '계정·개인정보');
-  assert.equal(result.profile, 'lovetree.assist');
+  assert.match(result._body.system, /화면 자료\(screen_context\)/, '화면 문맥 지시문');
   assert.equal('item' in await relay(true, null, { question: '질문', item: { title: '   ' } }), false);
 });
 

@@ -90,6 +90,15 @@ const account=(()=>{
    countPlay:countPlayNow,
    played:(game,shareId='')=>countPlayNow(game,shareId),
    plays:q=>call('plays',q),
+   // #3021: 발견 게시물 '뭐야, 이 사람? / 뭐야, 이거?' — 서버 층이 있을 때만. 없으면 빈 목록·null.
+   discoverList:async q=>{const a=await engine();return a===ServerApi&&typeof ServerApi.discoverList==='function'?ServerApi.discoverList(q||{}):[]},
+   discoverRead:async id=>{const a=await engine();return a===ServerApi&&typeof ServerApi.discoverRead==='function'?ServerApi.discoverRead(id):null},
+   discoverCreate:async p=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.discoverCreate(p)},
+   discoverUpdate:async(id,p)=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.discoverUpdate(id,p)},
+   discoverRemove:async id=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.discoverRemove(id)},
+   discoverReact:async(id,kind,on)=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.discoverReact(id,kind,on)},
+   handleInfo:async()=>{const a=await engine();return a===ServerApi&&typeof ServerApi.handleInfo==='function'?ServerApi.handleInfo():null},
+   setHandle:async v=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.setHandle(v)},
    // 둘러보기: {trees, shelf(대문 트리의 수), follows}. 트리는 주인이 공개한 것만 나온다.
    browse:()=>call('browse'),
    // #3000 묶음 D: 러비 목록 · 사람 화면 · 사람 모으기 · 빠졌다(5 전용 경로, 공개 읽기는 로그인 없이도)

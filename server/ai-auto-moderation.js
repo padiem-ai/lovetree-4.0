@@ -6,7 +6,7 @@ import { isHiddenShare } from './hidden-share.js';
 import { hiddenMomentIds } from './hidden-moments.js';
 import { refreshStageIndex } from './stage-index-refresh.js';
 import { createGenericModerationJudge } from './ai-moderation-generic.js';
-import { runWithGenericFallback, shouldFallbackGeneric } from './generic-endpoint.js';
+import { logGenericFailure } from './generic-endpoint.js';
 
 export const AI_MODERATION_ACTOR = 'ai-auto-moderation';
 export const AI_MODERATION_ACTOR_LABEL = 'AI 자동';
@@ -121,13 +121,10 @@ export function readAiModerationSettings(env = {}) {
   const daily = Number(env.LT_AI_MODERATION_DAILY_LIMIT);
   const timeout = Number(env.LT_AI_MODERATION_TIMEOUT_MS);
   return {
-    genericEnabled: String(env.LT_MODERATION_GENERIC_ENABLED || '').trim() === '1',
     genericUrl: String(env.LT_MODERATION_GENERIC_URL || '').trim(),
     genericKey: String(env.LT_MODERATION_GENERIC_KEY || '').trim(),
     enabled: env.LT_AI_MODERATION_ENABLED === '1',
     autoHide: env.LT_AI_MODERATION_AUTO_HIDE === '1',
-    url: typeof env.LT_AI_MODERATION_URL === 'string' ? env.LT_AI_MODERATION_URL : '',
-    key: typeof env.LT_AI_MODERATION_KEY === 'string' ? env.LT_AI_MODERATION_KEY : '',
     dailyLimit: Number.isInteger(daily) && daily >= 1 && daily <= 10_000 ? daily : AI_MODERATION_DAILY_LIMIT,
     timeoutMs: Number.isInteger(timeout) && timeout >= 1_000 && timeout <= 45_000 ? timeout : AI_MODERATION_TIMEOUT_MS
   };
@@ -213,32 +210,6 @@ export function sanitizeAiModerationDecision(raw, targetId) {
 }
 
 /** B14 전용 HTTP 판단기. 창구가 없으면 unavailable이며 네트워크·시간 초과도 숨기지 않는다. */
-export function createHttpModerationJudge({ url = '', key = '', timeoutMs = AI_MODERATION_TIMEOUT_MS, fetchImpl = (...args) => fetch(...args) } = {}) {
-  return async payload => {
-    if (!url || !key) return { status: 'unavailable' };
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
-    timer.unref?.();
-    try {
-      const response = await fetchImpl(url, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-padiem-app-id': 'lovetree',
-          'x-padiem-app-key': String(key)
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-        redirect: 'error'
-      });
-      if (response?.status === 429) return { status: 'limited' };
-      if (!response?.ok) return { status: 'unavailable' };
-      return await response.json();
-    } catch { return { status: 'unavailable' }; }
-    finally { clearTimeout(timer); }
-  };
-}
-
 export function aiModerationDayRange(at) {
   const ms = at instanceof Date ? at.getTime() : typeof at === 'number' ? at : Date.parse(String(at ?? ''));
   const stamp = Number.isFinite(ms) ? ms : Date.now();
@@ -246,28 +217,24 @@ export function aiModerationDayRange(at) {
   return { dayStart: new Date(start).toISOString(), dayEnd: new Date(start + DAY_MS).toISOString() };
 }
 
-/** 일반 창구 판단기와 옛 길 판단기를 만들고, 일반 창구 5xx·연결 실패·시간 초과만 옛 길로 한 번 되돌리는 판단기를 돌려준다. */
-export function createModerationJudgeWithFallback({ judge = null, url = '', key = '', genericEnabled = false, genericUrl = '', genericKey = '', productId = '', userHashSecret = '', genericTimeoutMs, timeoutMs = AI_MODERATION_TIMEOUT_MS, fetchImpl, onFailure = null } = {}) {
-  const legacyJudge = createHttpModerationJudge({ url, key, timeoutMs, fetchImpl });
+/** 일반 창구 판단기 하나를 돌려준다. 주입한 judge 가 있으면 그것을 쓴다. #2880: 옛 B14 판단기(createHttpModerationJudge)와 되돌림은 걷어 냈다. */
+export function createModerationJudge({ judge = null, genericUrl = '', genericKey = '', productId = '', userHashSecret = '', genericTimeoutMs, timeoutMs = AI_MODERATION_TIMEOUT_MS, fetchImpl, onFailure = null } = {}) {
   if (judge) return judge;
-  const genericJudge = genericEnabled
-    ? createGenericModerationJudge({ url: genericUrl, key: genericKey, productId, userHashSecret, timeoutMs: genericTimeoutMs ?? timeoutMs, fetchImpl })
-    : null;
-  if (!genericJudge) return legacyJudge;
-  const reportFailure = (reason) => { try { onFailure?.(reason); } catch { /* 무시 */ } };
-  return payload => runWithGenericFallback({
-    feature: 'moderation',
-    generic: async () => {
-      const result = await genericJudge(payload);
-      if (result?.status === 'unavailable') reportFailure(result.reason || 'unavailable');
-      return result;
-    },
-    fallback: () => legacyJudge(payload),
-    fallbackAvailable: Boolean(url && key),
-    classify: ({ value }) => value?.status === 'unavailable'
-      ? { fallback: shouldFallbackGeneric(value.reason), reason: value.reason || 'unavailable' }
-      : { fallback: false }
+  const genericJudge = createGenericModerationJudge({
+    url: genericUrl, key: genericKey, productId, userHashSecret,
+    timeoutMs: genericTimeoutMs ?? timeoutMs, fetchImpl
   });
+  const reportFailure = (reason) => { try { onFailure?.(reason); } catch { /* 무시 */ } };
+  return async (payload) => {
+    const result = await genericJudge(payload);
+    if (result?.status === 'unavailable') {
+      const reason = result.reason || 'unavailable';
+      reportFailure(reason);
+      // #2880: 옛 길 되돌림이 없어졌으니 일반 창구 실패만 한 줄로 남긴다.
+      if (['timeout', 'unreachable', 'config'].includes(reason) || /^http_5\d\d$/.test(reason)) logGenericFailure({ feature: 'moderation', reason });
+    }
+    return result;
+  };
 }
 
 export function createAutoModerator({
@@ -281,9 +248,6 @@ export function createAutoModerator({
   enabled = false,
   autoHide = false,
   judge = null,
-  url = '',
-  key = '',
-  genericEnabled = false,
   genericUrl = '',
   genericKey = '',
   userHashSecret = '',
@@ -297,8 +261,8 @@ export function createAutoModerator({
   // #2407 3단계: 검토 호출·꺼짐·한도 개수만 넘긴다(글 본문·해시는 넘기지 않는다). 실패해도 검토를 막지 않는다.
   onUsage = null
 } = {}) {
-  const decide = createModerationJudgeWithFallback({
-    judge, url, key, genericEnabled, genericUrl, genericKey, productId, userHashSecret, genericTimeoutMs, timeoutMs, fetchImpl
+  const decide = createModerationJudge({
+    judge, genericUrl, genericKey, productId, userHashSecret, genericTimeoutMs, timeoutMs, fetchImpl
   });
   const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
   const queue = [];

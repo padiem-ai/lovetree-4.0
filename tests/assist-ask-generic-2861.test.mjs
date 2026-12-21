@@ -1,5 +1,6 @@
 // #2861 (Chat #9938): 도우미 대화(ask)를 B14 lovetree_assistant 대신 일반 창구 스트리밍(POST /v1/tasks/generic, stream:true)으로 보낸다.
-// - 스위치(askGenericEnabled)를 켜면 지시문·화면 문맥·도구 선언은 러브트리 서버가 만들고, 모델 호출만 일반 창구로 간다.
+// - 일반 창구 설정(주소·앱 키)이 있으면 지시문·화면 문맥·도구 선언은 러브트리 서버가 만들고, 모델 호출만 일반 창구로 간다.
+// - #2880: 옛 B14 길·스위치는 걷어 냈다 — 창구가 실패하면 화면의 실패 안내로 끝난다.
 // - 가짜 일반 창구가 조각을 하나씩 보내면 화면까지 하나씩 닿아야 한다(서버 → Node HTTP → Pages 프록시 → 화면 읽기).
 // - 글 없이 tool_call만 온 답은 예전처럼 확인 카드(#2862)로 이어진다.
 // - 스위치를 끄면 예전 길(B14 창구, 같은 요청 모양) 그대로다.
@@ -71,9 +72,9 @@ function genericWindow({ pieces = [], gates = [], end = {}, calls }) {
 function handlerOptions(upstream, patch = {}) {
   return {
     enabled: true, productId, screenContextEnabled: true, toolExecutionEnabled: true,
-    assistUrl: B14_URL, assistKey: 'fixture', authenticate: async () => ({ productId, subjectId: 'fixture' }),
+    authenticate: async () => ({ productId, subjectId: 'fixture' }),
     readPublicTree: async () => ({ tree: { moments: cards.map(m => ({ id: m.momentId, title: m.title })) } }),
-    askGenericEnabled: true, askGenericUrl: GENERIC_URL, askGenericKey: 'fixture',
+    askGenericUrl: GENERIC_URL, askGenericKey: 'fixture',
     fetchImpl: upstream,
     ...patch
   };
@@ -206,15 +207,6 @@ test('#2902 자유 질문 문맥: 일반 창구와 옛 길 요청 모두 트리�
   assert.ok(genericContext.screen_context.items.some(i => i.type === 'moment' && i.tags.includes('가수:에이') && i.tags.includes('노래:봄날')));
   assert.match(genericCalls[0].body.system, /트리 항목의 count는 공개된 순간 수/);
 
-  const legacyCalls = [];
-  const legacy = await callHandler(async (url, init) => {
-    legacyCalls.push({ url: String(url), body: JSON.parse(init.body) });
-    return new Response('event: delta\ndata: {"delta":"옛 길 답"}\n\nevent: complete\ndata: {"status":"ok"}\n\n',
-      { headers: { 'content-type': 'text/event-stream' } });
-  }, body, { readPublicTree, askGenericEnabled: false });
-  assert.equal(legacy.response.status, 200);
-  assert.equal(legacyCalls[0].url, B14_URL);
-  assert.deepEqual(legacyCalls[0].body.screen_context, genericContext.screen_context, '옛 길과 새 길이 같은 화면 문맥을 받는다');
 });
 
 test('#2912 첫 화면 문맥: 일반 창구와 옛 길 요청 모두 내 트리 목록(이름·순간 수·공개 여부)을 싣고 비공개 내용은 뺀다', async () => {
@@ -263,17 +255,6 @@ test('#2912 첫 화면 문맥: 일반 창구와 옛 길 요청 모두 내 트리
   assert.match(genericCalls[0].body.system, /첫 화면에서 확인할 수 없는 내용은 한두 줄/);
   assert.doesNotMatch(genericCalls[0].body.system, /비공개 트리/);
 
-  const legacyCalls = [];
-  const legacy = await callHandler(async (url, init) => {
-    legacyCalls.push({ url: String(url), body: JSON.parse(init.body) });
-    return new Response('event: delta\ndata: {"delta":"옛 길 답"}\n\nevent: complete\ndata: {"status":"ok"}\n\n',
-      { headers: { 'content-type': 'text/event-stream' } });
-  }, body, { readPublicTree, loadTrees, askGenericEnabled: false });
-  assert.equal(legacy.response.status, 200);
-  assert.equal(legacyCalls[0].url, B14_URL);
-  assert.equal(legacyCalls[0].body.profile, 'lovetree.assist');
-  assert.deepEqual(legacyCalls[0].body.screen_context.items, expected, '옛 길 문맥도 같은 트리 목록');
-  assert.doesNotMatch(JSON.stringify(legacyCalls[0].body), /숨긴 순간|비밀:태그|비밀 메모|secret-m1/);
 
   // 공개 여부는 클라이언트 주장이 아니라 서버의 현재 공개 사본으로 다시 정한다.
   const stale = buildScreen({ screen: 'home', cards: [{ type: 'tree', treeId: publicTree.id, title: publicTree.title, count: 3 }] });
@@ -313,22 +294,15 @@ test('#2902 트리 전체 문맥: 일반 창구·옛 길 요청 모두 공개 �
   );
   assert.equal(generic.response.status, 200);
   const genericContext = JSON.parse(genericCalls[0].body.messages[0].content).screen_context;
-  const legacyCalls = [];
-  const legacy = await callHandler(async (url, init) => {
-    legacyCalls.push({ url: String(url), body: JSON.parse(init.body) });
-    return new Response('event: delta\ndata: {"delta":"옛 길 답"}\n\nevent: complete\ndata: {"status":"ok"}\n\n',
-      { headers: { 'content-type': 'text/event-stream' } });
-  }, body, { readPublicTree, askGenericEnabled: false });
-  assert.equal(legacy.response.status, 200);
-  assert.equal(legacyCalls[0].url, B14_URL);
-  for (const [label, context] of [['일반 창구', genericContext], ['옛 길', legacyCalls[0].body.screen_context]]) {
+  {
+    const context = genericContext;
     const treeItem = context.items.find((item) => item.type === 'tree');
     const moments = context.items.filter((item) => item.type === 'moment');
-    assert.equal(treeItem.count, 15, label + ' 전체 공개 순간 15');
-    assert.equal(moments.length, 15, label + ' 순간 항목 15');
-    assert.equal(moments.filter((item) => item.tags.includes('가수:BTS')).length, 5, label + ' 가수:BTS 태그 5');
-    for (const title of tagged) assert.ok(moments.some((item) => item.title === title), label + ' 제목 포함: ' + title);
-    assert.equal(context.truncated, false, label + ' 잘림 없음');
+    assert.equal(treeItem.count, 15, '전체 공개 순간 15');
+    assert.equal(moments.length, 15, '순간 항목 15');
+    assert.equal(moments.filter((item) => item.tags.includes('가수:BTS')).length, 5, '가수:BTS 태그 5');
+    for (const title of tagged) assert.ok(moments.some((item) => item.title === title), '제목 포함: ' + title);
+    assert.equal(context.truncated, false, '잘림 없음');
   }
   assert.match(genericCalls[0].body.system, /공개 순간 항목 전부/);
   assert.match(genericCalls[0].body.system, /태그/);
@@ -408,18 +382,6 @@ test('#2932 첫 화면 합계·추천 문맥: 가짜 계정(트리 4·순간 27)
   assert.match(genericSystem, /화면이 그 답 아래에 '순간 추가' 단추를 붙입니다/);
   assert.equal((genericCalls[0].body.tools || []).some((tool) => tool.function?.name === 'open_write'), false, '추천 질문에는 열기 도구를 선언하지 않는다');
 
-  const legacyCalls = [];
-  const legacy = await callHandler(async (url, init) => {
-    legacyCalls.push({ url: String(url), body: JSON.parse(init.body) });
-    return new Response('event: delta\ndata: {"delta":"옛 길 답"}\n\nevent: complete\ndata: {"status":"ok"}\n\n',
-      { headers: { 'content-type': 'text/event-stream' } });
-  }, body, { readPublicTree, loadTrees, askGenericEnabled: false });
-  assert.equal(legacy.response.status, 200);
-  assert.equal(legacyCalls[0].url, B14_URL);
-  assert.deepEqual(legacyCalls[0].body.screen_context.totals, { treeCount: 4, momentCount: 27, publicTreeCount: 2 }, '옛 길 문맥도 같은 합계');
-  assert.deepEqual(legacyCalls[0].body.screen_context.recommendation, genericContext.recommendation, '옛 길도 같은 추천 근거');
-  assert.equal((legacyCalls[0].body.tools || []).some((tool) => tool.name === 'open_write'), false, '옛 길도 추천 질문에는 열기 도구를 선언하지 않는다');
-  assert.ok(!JSON.stringify(legacyCalls[0].body).includes('가수:비밀가수'));
 
   const en = askInstruction({ screen_context: { screen: 'home', totals: { treeCount: 4, momentCount: 27, publicTreeCount: 2 } }, locale: 'en' });
   assert.match(en, /Home totals: 4 trees, 27 moments, 2 public trees\./);
@@ -491,26 +453,22 @@ test('#2861 일반 창구: 글 없이 tool_call만 온 답은 화면에서 확�
   assert.equal(offer.valid(), true);
 });
 
-test('#2861 스위치 끔: 일반 창구 설정이 있어도 예전 길(B14 창구, 같은 요청 모양) 그대로', async () => {
+// #2880: 옛 B14 길·스위치가 없어졌다 — 일반 창구 설정이 없거나 주소 규칙에 맞지 않으면 대화는 켜지지 않는다(503).
+test('#2880 일반 창구 설정이 없으면 대화는 켜지지 않는다(옛 길 없음)', async () => {
   const calls = [];
-  const b14 = async (url, init) => {
+  const upstream = async (url, init) => {
     calls.push({ url: String(url), body: JSON.parse(init.body) });
-    return new Response(event('delta', { delta: '예전 길' }) + event('complete', { status: 'ok', profile_version: ASK_PROFILE_VERSION }),
+    return new Response(event('delta', { delta: '일반 창구 답' }) + event('complete', { status: 'ok' }),
       { headers: { 'content-type': 'text/event-stream' } });
   };
   const wire = buildScreen({ screen: 'tree', cards });
   const body = { question: '여기서 뭘 할 수 있어?', ...wire, tool_names: ['edit_moment'] };
-  for (const patch of [{ askGenericEnabled: false }, { askGenericUrl: 'http://example.com' }, { askGenericKey: '' }]) {
+  for (const patch of [{ askGenericUrl: 'http://example.com' }, { askGenericKey: '' }, { enabled: false }]) {
     calls.length = 0;
-    const { response, text } = await callHandler(b14, body, patch);
-    assert.equal(response.status, 200);
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, B14_URL);
-    assert.equal(calls[0].body.mode, 'ask');
-    assert.equal(calls[0].body.profile, 'lovetree.assist');
-    assert.equal(calls[0].body.stream, undefined);
-    assert.equal(calls[0].body.system, undefined);
-    assert.match(text, /예전 길/);
+    const { response } = await callHandler(upstream, body, patch);
+    assert.equal(response.status, 503, JSON.stringify(patch));
+    assert.equal(response.body.error.code, 'assist_off');
+    assert.equal(calls.length, 0, '창구를 부르지 않는다');
   }
 });
 
@@ -756,68 +714,77 @@ test('#2977 일반 창구 중간 이벤트: 첫 글자 전에도 progress(accept
 });
 
 // #2895: 대화 스트리밍은 첫 글자 전 5xx·연결 실패·시간 초과만 옛 길로 한 번 되돌린다.
-test('#2895 도우미 대화: 첫 글자 전 5xx·시간 초과는 옛 길로 한 번, 4xx·옛 길 없음·첫 글자 뒤 실패는 되돌리지 않는다', async () => {
+// #2880: 옛 길 되돌림이 없어졌다 — 창구 실패는 화면의 실패 안내로 끝나고, 기록은 [lovetree-ai-generic-failure] 한 줄만 남는다.
+test('#2880 도우미 대화: 창구 5xx·시간 초과·첫 글자 전 끊김은 옛 길 없이 실패 안내(502·504·unavailable)로 끝난다', async () => {
   const genericEndpoint = GENERIC_URL + '/v1/tasks/generic';
-  const oldAnswer = () => new Response(event('delta', { delta: '예전 길 답' }) + event('complete', { status: 'ok', profile_version: ASK_PROFILE_VERSION }),
-    { headers: { 'content-type': 'text/event-stream' } });
+  const logs = [];
   const run = async (mode, patch = {}) => {
     const calls = [];
     const fetchImpl = async (url, init) => {
       calls.push(String(url));
-      if (String(url) === genericEndpoint) {
-        if (mode === 'timeout') {
-          // ask 타이머는 unref 라서 시험 이벤트 고리가 살아 있게 잠깐 붙잡아 둔다.
-          setTimeout(() => {}, 300);
-          return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
-        }
-        if (mode === 'stream-after-text') {
-          const encoder = new TextEncoder();
-          const body = new ReadableStream({
-            start(controller) {
-              controller.enqueue(encoder.encode(event('delta', { delta: '{"text":"부분 답"}' })));
-              controller.close();
-            }
-          });
-          return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
-        }
-        if (mode === 'stream-before-text') {
-          const encoder = new TextEncoder();
-          const body = new ReadableStream({
-            start(controller) {
-              controller.enqueue(encoder.encode(event('start', { rank: 1 })));
-              controller.close();
-            }
-          });
-          return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
-        }
-        return new Response(JSON.stringify({ error: { code: 'test' } }), { status: Number(mode), headers: { 'content-type': 'application/json' } });
+      if (mode === 'timeout') {
+        // ask 타이머는 unref 라서 시험 이벤트 고리가 살아 있게 잠깐 붙잡아 둔다.
+        setTimeout(() => {}, 300);
+        return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
       }
-      return oldAnswer();
+      if (mode === 'stream-after-text') {
+        const encoder = new TextEncoder();
+        const body = new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(event('delta', { delta: '{"text":"부분 답"}' })));
+            controller.close();
+          }
+        });
+        return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+      }
+      if (mode === 'stream-before-text') {
+        const encoder = new TextEncoder();
+        const body = new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(event('start', { rank: 1 })));
+            controller.close();
+          }
+        });
+        return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+      }
+      return new Response(JSON.stringify({ error: { code: 'test' } }), { status: Number(mode), headers: { 'content-type': 'application/json' } });
     };
     const { response, text } = await callHandler(fetchImpl, { question: '안녕' }, { screenContextEnabled: false, askTimeoutMs: 30, ...patch });
     return { response, text, calls };
   };
-  for (const [mode, fallsBack] of [['500', true], ['502', true], ['timeout', true], ['stream-before-text', true], ['400', false], ['422', false]]) {
-    const { response, text, calls } = await run(mode);
-    assert.equal(calls.filter((url) => url === genericEndpoint).length, 1, mode + ': 일반 창구 한 번');
-    assert.equal(calls.filter((url) => url === B14_URL).length, fallsBack ? 1 : 0, mode + ': 되돌림 여부');
-    if (fallsBack) {
-      assert.equal(response.status, 200, mode);
-      assert.match(text, /예전 길 답/, mode);
-    } else {
-      assert.equal(response.status, mode === '400' ? 400 : 502, mode);
+  const originalWarn = console.warn;
+  console.warn = (...args) => { logs.push(args); };
+  try {
+    for (const [mode, expectedStatus] of [['500', 502], ['502', 502], ['timeout', 504], ['400', 400], ['422', 502]]) {
+      const { response, calls } = await run(mode);
+      assert.equal(calls.length, 1, mode + ': 일반 창구 한 번뿐(옛 길 없음)');
+      assert.equal(calls[0], genericEndpoint, mode);
+      assert.equal(response.status, expectedStatus, mode);
+      assert.match(response.body.error.code, /^assist_/, mode);
     }
+    // 첫 글자 전에 끊기면 옛 길로 가지 않고 화면이 알던 모양(unavailable complete)으로 닫는다.
+    const beforeText = await run('stream-before-text');
+    assert.equal(beforeText.calls.length, 1, '첫 글자 전 끊김도 옛 길을 부르지 않는다');
+    assert.equal(beforeText.response.status, 200);
+    assert.match(beforeText.text, /"status":"unavailable"/);
+    // 첫 글자가 나간 뒤 끊김은 받은 데까지 partial로 닫는다.
+    const afterText = await run('stream-after-text');
+    assert.equal(afterText.calls.length, 1);
+    assert.equal(afterText.response.status, 200);
+    assert.match(afterText.text, /부분 답/);
+  } finally {
+    console.warn = originalWarn;
   }
-  // 첫 글자가 나간 뒤에는 옛 길로 되돌리지 않고 받은 데까지 partial로 닫는다.
-  const afterText = await run('stream-after-text');
-  assert.equal(afterText.calls.filter((url) => url === B14_URL).length, 0, '첫 글자 뒤 실패는 되돌리지 않는다');
-  assert.equal(afterText.calls.length, 1);
-  assert.equal(afterText.response.status, 200);
-  assert.match(afterText.text, /부분 답/);
-  // 옛 길 설정이 없으면 일반 창구 실패를 그대로 돌려준다.
-  const noOld = await run('502', { assistUrl: '', assistKey: '' });
-  assert.equal(noOld.calls.length, 1, '옛 길 설정이 없으면 일반 창구만 부른다');
-  assert.equal(noOld.response.status, 502);
+  // #2970 기록을 한 곳으로 모았다: 되돌림 기록([lovetree-ai-fallback])은 남지 않고 창구 실패 한 줄만 남는다.
+  assert.equal(logs.some((args) => String(args[0]).includes('[lovetree-ai-fallback]')), false, '옛 되돌림 기록 없음');
+  const failureLines = logs.filter((args) => String(args[0]).includes('[lovetree-ai-generic-failure]'));
+  assert.ok(failureLines.length >= 1, '창구 실패 기록이 남는다');
+  for (const args of failureLines) {
+    const record = JSON.parse(String(args[1]));
+    assert.equal(record.feature, 'assist_ask');
+    assert.ok(typeof record.reason === 'string' && record.reason.length > 0);
+    assert.equal(JSON.stringify(record).includes('generic.test'), false, '주소는 남기지 않는다');
+  }
 });
 
 // #2983: JSON 길(정리·제안)이 창구의 진행 이벤트를 버리고 내용만 모으게 바뀌어도,

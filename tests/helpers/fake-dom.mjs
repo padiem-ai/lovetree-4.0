@@ -215,6 +215,7 @@ export function fakeDocument() {
     const el = fakeEl({
       tagName: String(tag).toUpperCase(), children: [], parentNode: null, value: '', checked: false, disabled: false, open: false, className: '',
       append(...kids) { for (const kid of kids) { if (kid && typeof kid === 'object') kid.parentNode = el; el.children.push(kid); } },
+      prepend(...kids) { for (const kid of kids.reverse()) { if (kid && typeof kid === 'object') kid.parentNode = el; el.children.unshift(kid); } },
       replaceChildren(...kids) { el.children = []; el.append(...kids); },
       click() { el.dispatch('click', { target: el, preventDefault() {}, stopPropagation() {} }); },
       showModal() { el.open = true; },

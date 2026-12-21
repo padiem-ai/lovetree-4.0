@@ -1,4 +1,4 @@
-// #2380: AI 상담 화면 쪽 한 벌 — 서버 길(/api/ai-assist)만 부르고 SSE를 읽는다.
+// #2380: AI 도우미 화면 쪽 한 벌 — 서버 길(/api/ai-assist/ask 등)만 부르고 SSE를 읽는다.
 // 글자 조각은 오는 대로 호출자(onText)에 넘긴다. ': ping' 주석 줄은 무시한다.
 // 완료 이벤트(status·proposals)가 오면 그 값을 돌려준다. 대화 본문은 서버에 저장하지 않는다(화면 기억만).
 import { VIDEO_ID_RE, safeYoutubeThumb } from './youtube-id.mjs';
@@ -238,7 +238,8 @@ export async function streamAiAssist({ payload, signal: callerSignal = null, onT
   let text = '';
   let done = null;
   try {
-    const res = await fetchImpl(ask ? '/api/ai-assist/ask' : '/api/ai-assist', {
+    // #2880: 옛 상담 길(/api/ai-assist)은 걷어 냈다 — 도우미 서버 길은 대화(/api/ai-assist/ask) 하나뿐이다.
+    const res = await fetchImpl('/api/ai-assist/ask', {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       body: JSON.stringify(payload),

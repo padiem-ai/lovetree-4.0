@@ -220,18 +220,21 @@ test('#2592 B14 user_tier가 PADIEM 값을 따르고 번역 한도도 같은 값
     const service = createTextTranslationService({
       repo, shareRepo, communityRepo, workspaceRepo, visibilityRepo, productId: PRODUCT, admin, unlimited: resolver,
       gateway: {
-        enabled: true, url: 'https://translate.example/api/pilot', key: 'test-key', userHashSecret: 'proxy-secret-for-test',
+        // #2880: 번역 창구는 일반 창구 하나뿐이다 — 봉투(text=안쪽 JSON)로 답한다.
+        genericUrl: 'https://translate.example/api/pilot', genericKey: 'test-key', userHashSecret: 'proxy-secret-for-test',
         fetchImpl: async (url, init) => {
-          payloads.push(JSON.parse(init.body));
-          return Response.json({ status: 'ok', translated_text: '[ko] ' + JSON.parse(init.body).source_text, detected_lang: 'en' });
+          const body = JSON.parse(init.body);
+          payloads.push(body);
+          const inner = JSON.parse(body.messages[0].content);
+          return Response.json({ status: 'ok', text: JSON.stringify({ translated_text: '[ko] ' + inner.source_text, detected_lang: 'en', target_lang: 'ko' }) });
         }
       },
       now: () => Date.parse(CLOCK), log: () => {}
     });
     const out = await service.translate({ subjectId: SUB, kind: 'comment', sourceId: 'cmt1', shareId: SHARE, targetLang: 'ko' });
     assert.equal(out.status, 'ok');
-    assert.equal(payloads.length, 1, 'B14를 한 번 불렀다');
-    assert.equal(payloads[0].user_tier, 'plus', '번역 B14 값도 PADIEM 등급이다');
+    assert.equal(payloads.length, 1, '일반 창구를 한 번 불렀다');
+    assert.equal(payloads[0].user_tier, 'plus', '번역 일반 창구 값도 PADIEM 등급이다');
   } finally { await fake.close(); }
 });
 

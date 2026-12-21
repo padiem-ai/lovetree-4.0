@@ -109,3 +109,14 @@ dialog.round{overflow-x:clip}
 .round #sound,.round .original{min-height:44px;padding-block:8px}
 #maker{min-width:44px}
 .round .chip{min-height:44px}
+
+/* #3021: 발견 게시물 올리기·보기 */
+.discForm{display:grid;gap:10px;margin:10px 0}
+.discForm label{display:grid;gap:5px;font-size:13px;font-weight:650}
+.discForm input,.discForm select,.discForm textarea{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit}
+.discVis{display:flex;flex-wrap:wrap;gap:12px;border:0;padding:0;margin:0}
+.discVis legend{padding:0;font-size:13px;font-weight:650}
+.discVis label{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:13px}
+.discBody p{margin:6px 0;font-size:15px}
+.discPick{display:inline-block;padding:4px 10px;border-radius:999px;background:var(--tone);color:#191a11;font-size:12px;font-weight:700}
+.discOwner,.discCounts{color:var(--muted)}

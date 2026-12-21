@@ -47,7 +47,10 @@ function fakeUpstream(answer) {
     state.bodies.push(JSON.parse(init.body));
     const result = typeof answer === 'function' ? await answer(state.bodies[state.calls - 1]) : answer;
     if (result instanceof Error) throw result;
-    return new Response(result?.raw ?? JSON.stringify(result?.json ?? { status: 'unavailable' }), { status: result?.status ?? 200, headers: { 'content-type': 'application/json' } });
+    // #2880: 옛 B14 창구 답(json)을 일반 창구 봉투(text=JSON)로 감싸 같은 검사를 그대로 거치게 한다.
+    const raw = result?.raw ?? JSON.stringify(result?.json ?? { status: 'unavailable' });
+    const envelope = result?.envelope === true ? raw : JSON.stringify({ status: 'ok', text: raw, attempt_id: 41 });
+    return new Response(envelope, { status: result?.status ?? 200, headers: { 'content-type': 'application/json' } });
   };
   return { state, fetchImpl };
 }
@@ -57,8 +60,9 @@ function reviewWorld({ answer, reviewEnabled = true, enabled = true, trees = [re
   const usage = [], logs = [], loads = [];
   const handler = createAssistJsonHandler({
     authenticate: async () => { if (!authenticateAs) throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.'); return { productId: PRODUCT, subjectId: authenticateAs }; },
-    productId: PRODUCT, assistUrl: URL, assistKey: '시험키', enabled, reviewEnabled, userHashSecret: '비밀',
-    fetchImpl: upstream.fetchImpl, timeoutMs: 5000, readMapTree, rateLimiter,
+    productId: PRODUCT, genericUrl: 'https://generic.example', genericKey: 'fixture', genericTimeoutMs: 5000,
+    reviewEnabled, userHashSecret: '비밀',
+    fetchImpl: upstream.fetchImpl, readMapTree, rateLimiter,
     loadTrees: async ({ subjectId }) => { loads.push(subjectId); return subjectId === SUBJECT ? trees : []; },
     onUsage: (metric) => usage.push(metric), log: (record) => logs.push(record)
   });
@@ -100,10 +104,12 @@ test('#2521 2단계 A 서버: 켜지면 요청 모양(내 트리만·가지·순
   const w = reviewWorld({ answer: mixedAnswer });
   const res = await w.ask({ tree_id: 'rt-own' });
   assert.equal(w.upstream.state.calls, 1);
-  const sent = w.upstream.state.bodies[0];
-  assert.deepEqual(Object.keys(sent).sort(), ['locale', 'mode', 'review', 'user_hash']);
-  assert.equal(sent.mode, 'tree_review');
-  assert.equal(sent.locale, 'ko', 'locale은 mode·user_hash와 같은 최상위 자리(Chat 계약)');
+  // #2880: 일반 창구 본문은 봉투(system·messages·response_schema…)이고 모델 문맥은 messages[0].content(JSON)다.
+  const envelope = w.upstream.state.bodies[0];
+  assert.deepEqual(Object.keys(envelope).sort(), ['first_content_ms', 'messages', 'reasoning_effort', 'response_schema', 'system', 'user_hash']);
+  const sent = JSON.parse(envelope.messages[0].content);
+  assert.deepEqual(Object.keys(sent).sort(), ['locale', 'review'], 'mode·user_hash 는 봉투로 뺀다');
+  assert.equal(sent.locale, 'ko', 'locale은 review 밖 최상위 자리(계약 그대로)');
   assert.equal('locale' in sent.review, false, 'review 안에는 locale이 없다');
   assert.deepEqual(sent.review.tree, { id: 'rt-own', name: '봄날 모음 트리' });
   assert.deepEqual(sent.review.branches.map((b) => b.id), ['brA', 'brB'], '가지 목록(시작 순간 아래 가지들)');
@@ -165,14 +171,14 @@ test('#2521 화면 언어를 요청에 담고 창구의 해당 언어 reason을 
   try {
     setLang('en');
     const out = await feature.request(ctx, { fetchImpl: send });
-    assert.equal(w.upstream.state.bodies[0].locale, 'en');
+    assert.equal(JSON.parse(w.upstream.state.bodies[0].messages[0].content).locale, 'en');
     assert.equal(out.data.findings[0].reason, reason);
     assert.ok(JSON.stringify(feature.card(out, ctx, 1).messages).includes(reason));
     setLang('ko');
     await feature.request(ctx, { fetchImpl: send });
-    assert.equal(w.upstream.state.bodies[1].locale, 'ko');
+    assert.equal(JSON.parse(w.upstream.state.bodies[1].messages[0].content).locale, 'ko');
     await w.ask({ tree_id: 'rt-own', locale: 'fr' });
-    assert.equal(w.upstream.state.bodies[2].locale, 'ko');
+    assert.equal(JSON.parse(w.upstream.state.bodies[2].messages[0].content).locale, 'ko');
   } finally { setLang('ko'); }
 });
 
@@ -357,7 +363,7 @@ test('#2521 서버 기록에는 모드·상태·reason·버린 개수만 남고 
 test('#2521 2단계 A 상태: 스위치(reviewEnabled)가 상태 읽기에 실린다', async () => {
   const mk = (reviewEnabled) => createAiAssistHandler({
     authenticate: async () => ({ productId: PRODUCT, subjectId: SUBJECT }), productId: PRODUCT,
-    assistUrl: URL, assistKey: '시험키', enabled: true, reviewEnabled
+    enabled: true, askGenericUrl: 'https://generic.example', askGenericKey: 'fixture', reviewEnabled
   });
   const on = await mk(true)({ path: ASSIST_STATUS_PATH, method: 'GET' });
   assert.equal(on.body.reviewEnabled, true);
@@ -594,11 +600,11 @@ test('#2622 지도: 공개 사본과 소유권이 모두 맞아야 점검하고 
   const response = await w.ask(body);
   assert.equal(response.status, 200);
   assert.deepEqual(response.body.findings[1].moment_ids, ['a1', 'b2']);
-  const sent = w.upstream.state.bodies[0];
+  const envelope = w.upstream.state.bodies[0];
+  const sent = JSON.parse(envelope.messages[0].content);
   assert.deepEqual(sent.review, buildReviewRequest({ tree: { ...view, id: tree.id } }).body.review);
-  assert.deepEqual(Object.keys(sent).sort(), ['locale', 'mode', 'review', 'user_hash']);
-  assert.equal(sent.mode, 'tree_review');
-  assert.doesNotMatch(JSON.stringify(sent), /비밀 메모|public-test|share_id|check_only/);
+  assert.deepEqual(Object.keys(sent).sort(), ['locale', 'review']);
+  assert.doesNotMatch(JSON.stringify(envelope), /비밀 메모|public-test|share_id|check_only/);
   body.map.check_only = true;
   assert.deepEqual((await w.ask(body)).body, { status: 'ok', map_ready: true });
   current = null;

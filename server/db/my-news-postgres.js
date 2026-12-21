@@ -58,7 +58,14 @@ const NEWS_SOURCES = `
          ''::text AS moment_id, NULL::text AS body, f.created_at, ${AI_ROLE_EXISTS('f', 'follower_subject_id')} AS is_ai,
          NULL::text AS reply_to, f.followee_subject_id AS followee_id
     FROM lovetree_community_follows f
-   WHERE f.product_id = $1`;
+   WHERE f.product_id = $1
+  UNION ALL
+  SELECT ''::text AS share_id, r.subject_id AS actor, 'discovery'::text AS kind, 'discovery'::text AS target_kind,
+         ''::text AS moment_id, NULL::text AS body, r.created_at, ${AI_ROLE_EXISTS('r')} AS is_ai,
+         NULL::text AS reply_to, d.subject_id AS followee_id
+    FROM lovetree_v5_discovery_reactions r
+    JOIN lovetree_v5_discoveries d ON d.product_id = r.product_id AND d.discovery_id = r.discovery_id
+   WHERE r.product_id = $1 AND r.kind = 'fell'`;
 const NEWS_FILTER_BASE = `
   LEFT JOIN lovetree_shares s ON s.product_id = $1 AND s.share_id = n.share_id
  WHERE n.actor <> $2
@@ -68,6 +75,8 @@ const NEWS_FILTER_BASE = `
    AND (
      -- #2840: 팔로우 줄은 공유 행이 없다 — 내(팔로우 받은 사람)가 대상이고, 끊으면 행이 사라진다.
      (n.kind = 'follow' AND n.target_kind = 'member' AND n.share_id = '' AND n.moment_id = '' AND n.followee_id = $2)
+     -- #3021: 발견 게시물에 남긴 '나도 빠졌어'(fell) 한 줄 — 올린 사람(discovery 의 subject_id)에게만.
+     OR (n.kind = 'discovery' AND n.target_kind = 'discovery' AND n.share_id = '' AND n.moment_id = '' AND n.followee_id = $2)
      OR (n.kind <> 'follow' AND s.share_id IS NOT NULL AND ${visibleSocialShareSql('n.actor')}
        AND (
          (s.subject_id = $2 AND n.kind <> 'reply'

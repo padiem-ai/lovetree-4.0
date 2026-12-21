@@ -2711,6 +2711,7 @@ export default {
   'news.kindFavorite': '담기',
   'news.kindSanction': '활동 제한',
   'news.kindFollow': '새 팔로워',
+  'news.kindDiscovery': '발견에 반응했어요',
   'news.aiCount': 'AI 명예회원 {count}',
   'news.myTree': '내 트리',
   'news.discoverLine': '\'{name}\'에 순간이 3개 모였어요. 둘러보기에 소개할 수 있어요.',

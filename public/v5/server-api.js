@@ -1001,8 +1001,23 @@ const ServerApi=(()=>{
   await pushExtras(id,serverExtrasOf(part)||serverExtrasOf(next),{quiet:false});
   return next
  }
+ // #3021: 발견 게시물 '뭐야, 이 사람? / 뭐야, 이거?' — 공개 목록·내 목록·읽기·올리기·고치기·지우기·반응.
+ async function discoverList(q={}){
+  const query=q&&q.mine?'?scope=mine':(q&&q.limit?'?limit='+encodeURIComponent(q.limit):'');
+  const got=await http('/api/v5/discoveries'+query);
+  return Array.isArray(got?.discoveries)?got.discoveries:[]
+ }
+ async function discoverRead(id){return (await http('/api/v5/discoveries/'+encodeURIComponent(String(id??''))))?.discovery??null}
+ async function discoverCreate(p){await ready();return (await http('/api/v5/discoveries',{method:'POST',body:p}))?.discovery??null}
+ async function discoverUpdate(id,p){await ready();return (await http('/api/v5/discoveries/'+encodeURIComponent(String(id??'')),{method:'PUT',body:p}))?.discovery??null}
+ async function discoverRemove(id){await ready();return await http('/api/v5/discoveries/'+encodeURIComponent(String(id??'')),{method:'DELETE'})}
+ async function discoverReact(id,kind,on){await ready();return await http('/api/v5/discoveries/'+encodeURIComponent(String(id??''))+'/reactions',{method:'POST',body:{kind:String(kind??''),on:on!==false}})}
+ // 4.x 공개 아이디 — 공개 글이 처음 올라갈 때 없으면 같은 길(PUT /api/account/handle)로 만든다.
+ async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
+ async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
  return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
+discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs});
 })();
