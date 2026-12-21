@@ -227,8 +227,10 @@ const TreePage=(()=>{
    const versus=tree.versus||p?.versus;
    $('treeOutcome').textContent=p?.result?versus?T('friendVsMe',{a:versus,b:p.result}):p.result:'';
    $('treeSend').hidden=!tree.key;$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?T('public'):T('onlyMe');$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
-   $('treeAgain').hidden=$('treeDare').hidden=!Limone.canReplay(p);$('treeDare').hidden||=!tree.key;
-   $('treeAgainNote').hidden=$('treeAgain').hidden;   // #2896: 다시 하기는 새 기록으로 따로 남는다는 안내
+   $('treeAgain').hidden=!Limone.canReplay(p);$('treeAgain').textContent=T(mine?'replayThisPlay':'darePlay');
+   // #3034 2)·3): 도전 보내기 단추는 주인에게만(링크는 공유 번호). 공유 번호로 연 놀이 트리는 '이 놀이로 도전하기'.
+   $('treeDare').hidden=!Limone.canReplay(p)||!tree.key||!tree.mine;
+   $('treeAgainNote').hidden=$('treeAgain').hidden||!tree.mine;   // #2896: 다시 하기는 새 기록으로 따로 남는다는 안내
    $('treeOwn').hidden=!own||!!p||!tree.moments.some(m=>!m.out);
    $('say').hidden=!live;$('seeLike').hidden=$('seeTalk').hidden=!live;
    // #2952-5 · #3029: 댓글 자리 셋을 이름으로 가른다 — 띠는 '댓글 흘려보내기'(보기), 오른쪽 칸은 '이 순간 댓글 보기', 입력칸은 '이 순간에 댓글 남기기'(쓰기)
@@ -708,8 +710,9 @@ const TreePage=(()=>{
  // 둘러보기에 보이기. 링크를 받은 사람은 어느 쪽이든 열 수 있다.
  $('treeOpen').onclick=async()=>{const t=tree,on=!t.open;try{await account.open(t.key,on);t.open=on;if(tree===t)frame();LT.toast(on?T('itShowsInExplore'):T('onlyYouCanSeeThis'))}catch{LT.toast(T('pleaseTryAgain'))}};
  $('treeOwn').onclick=()=>Arcade.own(tree);
- $('treeAgain').onclick=()=>{screen.pause();Limone.replay(tree)};
- $('treeDare').onclick=()=>LT.copy(Limone.playLink(tree.key));
+ $('treeAgain').onclick=()=>{screen.pause();if(tree.mine)Limone.replay(tree);else Limone.dare(tree)};
+ // #3034 2): 도전 링크는 공유 번호로 — 공유가 아직 없으면 먼저 만든다(4.1 공유를 확보하는 같은 길).
+ $('treeDare').onclick=async()=>{if(!tree)return;try{const sid=await account.shareTree(tree.key);if(!sid)throw new Error('no_share');LT.copy(Limone.playLink(sid))}catch{LT.toast(T('pleaseTryAgain'))}};
  // 이 순간을 카드와 함께 반짝인다(알림에서 왔을 때).
  const twinkle=()=>setTimeout(()=>{
    const card=$('treeShape').querySelector('[data-pick][aria-pressed=true]')||$('treeShape').lime?.el.querySelector('[data-pick][aria-pressed=true]');

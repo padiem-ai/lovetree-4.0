@@ -16,7 +16,7 @@ import { createDiscoverProjectionRepo } from './db/discover-projection-postgres.
 import { createFollowRepo } from './db/follows-postgres.js';
 import { createPeopleProfileRepo } from './db/people-profiles-postgres.js';
 import { createV5PlaysRepo } from './db/v5-plays-postgres.js';
-import { createV5PlayService, createV5PlayHandler } from './v5-play-service.js';
+import { createV5PlayService, createV5PlayHandler, projectSharePlay } from './v5-play-service.js';
 import { createV5PeopleRepo } from './db/v5-people-postgres.js';
 import { createV5PeopleService, createV5PeopleHandler } from './v5-people-service.js';
 import { createV5TreeExtrasRepo } from './db/v5-tree-extras-postgres.js';
@@ -302,7 +302,14 @@ const shareService = createShareService({
   autoModeration,
   onVisibilityPublic: () => usageCounter.record('visibility_public'),
   // #2990: 서재의 '둘러보기에 보임' 표시는 둘러보기 목록(communityService.discover)과 같은 판정으로만 그린다.
-  exploreListed: input => communityService.discoverListed(input)
+  exploreListed: input => communityService.discoverListed(input),
+  // #3034 3): 공유 주소로 여는 트리에 붙은 놀이 결과 — 놀이 공개 범위가 public·link 일 때만 싣는다.
+  playForShare: async (subjectId, treeId) => {
+    try {
+      const rows = await v5PlaysRepo.list({ productId: LOVETREE_PRODUCT_ID, subjectId, treeId, limit: 1 });
+      return projectSharePlay(rows[0]);
+    } catch { return null; }
+  }
 });
 // #2441: 사용자 글 AI 번역 — 스위치 기본 꺼짐(꺼져 있으면 503 translate_off). 공개 글만, 요청에 글쓴이 정보를 넣지 않는다.
 // 새 표(lovetree_text_*)는 대표 승인 뒤 운영 DB에 반영된다 — 그 전에는 켜지 않는다.

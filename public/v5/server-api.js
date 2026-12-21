@@ -376,6 +376,8 @@ const ServerApi=(()=>{
   const got=await http('/api/public/shares/'+encodeURIComponent(key));
   const v=got?.tree&&toV5(got.tree,{});
   if(!v)throw fail(404);
+  // #3034 3): 공유된 트리에 붙은 놀이(공개 범위 public·link 일 때만 서버가 싣는다) — 결과 문구와 도전에 쓴다.
+  if(got?.play)v.play=playOf(got.play);
   // #3000 묶음 C: 남의 공개 트리도 shareId 로 전용 값(모양 · 배경 · 공개한 메모)을 읽는다. 서버가 memoOpen 이 아니면 메모를 빼고 준다.
   try{
    const got2=await http('/api/v5/tree-extras?shareId='+encodeURIComponent(key)),ex=got2&&got2.extras;
@@ -810,6 +812,10 @@ const ServerApi=(()=>{
   if(shareId)body.shareId=String(shareId);
   return await http('/api/v5/play-counts',{method:'POST',body});
  }
+ // #3034 4): 로그인 전에 방 상태만 본다(open·full·closed·expired). 방 내용은 오지 않는다.
+ async function roomPeek(key){
+  try{const got=await http('/api/v5/rooms?key='+encodeURIComponent(String(key||'')));return got?.room?.state||''}catch{return ''}
+ }
  // 2인 방: 만들기({game})·들어가기({key})·차례({key,rev,turn})·나가기({key,leave:true}). visitor 자기신고는 보내지 않는다.
  async function room(fields={}){
   await ready();
@@ -985,7 +991,7 @@ const ServerApi=(()=>{
   return next
  }
  return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
-  savePlayFull,playCounts,countPlay,room,shareState,saveShareState,shareTree,revokeShare,
+  savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,revokeShare,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs});
 })();

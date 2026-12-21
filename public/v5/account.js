@@ -79,6 +79,8 @@ const account=(()=>{
    dared:(treeKey,visitor)=>call('dared',{treeKey,visitor}),
    // #3000 묶음 E: 2인 방 — 만들기·들어가기·차례·나가기(서버 층은 visitor 자기신고를 보내지 않는다).
    room:fields=>via('room','room',fields),
+   // #3034 4): 로그인 전에 방 상태만 묻는다(open·full·closed·expired).
+   roomPeek:async key=>{const a=await engine();return a===ServerApi&&typeof ServerApi.roomPeek==='function'?ServerApi.roomPeek(key):''},
    // 혼자 놀이 기록(#2884 ①): 끝난 판 요약을 남긴다 / 내 판 목록(다른 기기에서도 보이게)
    savePlay:play=>call('savePlay',play),
    // #3000 묶음 E: 2판 새 놀이 7종의 확장 값(made·genre·who·say·data·versus·source)까지 남긴다.

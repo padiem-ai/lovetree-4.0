@@ -443,19 +443,41 @@ function halting(r,m){
 // ---------- 둘이서 ----------
 const call=(fields)=>account.room({...fields,visitor:visitor()});
 // #3000 묶음 E: 방은 로그인한 참가자만 — 게스트에게는 로그인 안내를 띄운다.
-function loginGate(id=null){
- pop('<h2 id="dialogTitle">'+esc(T('logIn'))+'</h2><p class="faceSay">'+esc(T('loginToPlay'))+'</p><div class="answers"><button class="main" id="goLogin">'+esc(T('logIn'))+'</button><button id="noLogin">'+esc(T('close'))+'</button></div>');
+function loginGate(id=null,extra=''){
+ // #3034 4): 찬 방 주소를 로그아웃으로 열면 로그인 안내와 함께 방이 찼다는 말을 보여 준다.
+ const note=esc(T('loginToPlay'))+(extra?'<br>'+esc(extra):'');
+ pop('<h2 id="dialogTitle">'+esc(extra?T('roomFullTitle'):T('logIn'))+'</h2><p class="faceSay">'+note+'</p><div class="answers"><button class="main" id="goLogin">'+esc(T('logIn'))+'</button><button id="noLogin">'+esc(T('close'))+'</button></div>');
  $('#goLogin').onclick=()=>{shut();LT.login()};
  $('#noLogin').onclick=leave;
- if(id)autoGuide(id,{custom:false,incoming:null});
+ if(id&&!extra)autoGuide(id,{custom:false,incoming:null});
+}
+// #3034 1)·4): 방이 닫혔거나 찼을 때 새로고침 없이 바로 안내하고 홈으로 보낸다.
+function roomNotice(title,note=''){
+ pop('<h2 id="dialogTitle">'+esc(title)+'</h2>'+(note?'<p class="faceSay">'+esc(note)+'</p>':'')+'<div class="answers"><button class="main" id="roomHome">'+esc(T('toHome'))+'</button></div>');
+ $('#roomHome').onclick=()=>{shut();LT.swap('/')};
 }
 async function two(g,key=''){
- if(!Store.nick)return loginGate(g?.id||null);
+ // #3034 5): 저장 불러오기가 끝나기 전에 눌러도 로그인 여부를 먼저 기다린다(로그인한 사람에게 로그인 안내가 뜨지 않게).
+ if(!Store.nick){await Store.ready();if(!Store.nick){
+   if(key){
+     const state=await account.roomPeek(key);
+     if(state==='full')return loginGate(g?.id||null,T('roomFull'));
+     if(state==='closed')return roomNotice(T('roomClosed'));
+     if(state==='expired')return roomNotice(T('roomExpired'));
+   }
+   return loginGate(g?.id||null);
+ }}
  if(!key){raise('round')}
  const mark=++scene;let room;
  // 같은 브라우저에서 초대 링크를 열면 친구 자리로 앉는다.
  if(key&&readJson('rooms',[]).includes(key)&&!sessionStorage.getItem('lt72.host.'+key)&&!sessionStorage.getItem('lt72.guest'))sessionStorage.setItem('lt72.guest',crypto.randomUUID());
- try{room=await call({key,game:g?.id})}catch(e){LT.toast(roomSay(e)||T('cantOpenTheRoom'));if(history.state?.arcade)leave();else LT.swap('/');return}
+ try{room=await call({key,game:g?.id})}catch(e){
+   const said=roomSay(e)||T('cantOpenTheRoom');
+   LT.toast(said);
+   if(said===T('roomFull'))return roomNotice(T('roomFullTitle'),T('roomFull'));
+   if(key&&!history.state?.arcade)return roomNotice(said);
+   if(history.state?.arcade)leave();else LT.swap('/');return
+ }
  if(mark!==scene)return;
  if(!key){sessionStorage.setItem('lt72.host.'+room.key,'1');storeLocal('rooms',JSON.stringify([room.key,...readJson('rooms',[])].slice(0,60)))}
  const spec=g||catalog.get(room.game);if(!spec)return LT.swap('/');
@@ -491,7 +513,17 @@ async function two(g,key=''){
    }
    poll=setInterval(async()=>{
      if(busy||hush||document.hidden)return;
-     const u=await call({key:v.key}).catch(()=>null);if(!u||scene!==token||busy||hush)return;
+     let u=null,code='';
+     try{u=await call({key:v.key})}catch(e){code=String(e?.code||'')}
+     if(scene!==token||busy||hush)return;
+     if(!u){
+       // #3034 1): 상대가 나가 방이 닫히면 새로고침 없이 바로 안내한다.
+       if(['room_closed','room_expired','room_not_found','room_forbidden','room_blocked'].includes(code)){
+         if((code==='room_closed'||code==='room_expired')&&v.paired)return roomNotice(T('roomFriendLeft'),T(code==='room_expired'?'roomExpired':'roomClosed'));
+         return roomNotice(roomSay({code})||T('roomClosed'));
+       }
+       return;
+     }
      if(u.rev!==v.rev)refresh(u);
      else if(v.paired!==u.paired){v.paired=u.paired;$('#paired').textContent=T('youreBothIn')}
    },900)

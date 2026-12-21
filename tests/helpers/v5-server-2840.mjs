@@ -20,7 +20,7 @@ import { createMyNewsHandler, createMyNewsService } from '../../server/my-news-s
 import { createRateLimiter } from '../../server/rate-limit.js';
 import { handlerForPath } from '../../server/route-handler.mjs';
 import { createMemoryV5PlaysRepo } from '../../server/testing/memory-v5-play-repo.js';
-import { createV5PlayService, createV5PlayHandler } from '../../server/v5-play-service.js';
+import { createV5PlayService, createV5PlayHandler, projectSharePlay } from '../../server/v5-play-service.js';
 import { createMemoryV5PeopleRepo } from '../../server/testing/memory-v5-people-repo.js';
 import { createV5PeopleService, createV5PeopleHandler } from '../../server/v5-people-service.js';
 import { createMemoryV5TreeExtrasRepo } from '../../server/testing/memory-v5-tree-extras-repo.js';
@@ -133,7 +133,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const cupRepo = createMemoryV5CupsRepo({ now });
   const cupService = createV5CupService({ repo: cupRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
   const cupHandler = createV5CupHandler({ authenticate, service: cupService, productId: PRODUCT, rateLimiter, allowedOrigins });
-  const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo });
+  const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo, playForShare: async (subjectId, treeId) => { try { const rows = await playRepo.list({ productId: PRODUCT, subjectId, treeId, limit: 1 }); return projectSharePlay(rows[0]); } catch { return null; } } });
   const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter });
   const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
   // 내 소식 → 순간 → 트리 커뮤니티 순서의 처리기 사슬(운영 server/index.js 와 같은 차례).
@@ -190,7 +190,9 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         const ws = await workspace(row.subjectId);
         const tree = ws?.doc?.trees?.find((t) => t.id === row.treeId);
         if (!tree) return send(res, 404, { error: { code: 'tree_not_found' } });
-        return send(res, 200, { share: { shareId: row.shareId, treeId: row.treeId, view: row.view, status: row.status, owner: { handle: handles[row.subjectId] || '' } }, tree });
+        // #3034 3): 운영 server/index.js(shareService.read)와 같이 놀이 공개 범위 public·link 일 때만 놀이 요약을 싣는다.
+        const play = projectSharePlay((await playRepo.list({ productId: PRODUCT, subjectId: row.subjectId, treeId: row.treeId, limit: 1 }))[0]);
+        return send(res, 200, { share: { shareId: row.shareId, treeId: row.treeId, view: row.view, status: row.status, owner: { handle: handles[row.subjectId] || '' } }, tree, ...(play ? { play } : {}) });
       }
       if (path.startsWith('/api/')) {
         const chunks = []; for await (const chunk of req) chunks.push(chunk);
@@ -227,7 +229,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     communityRepo.seedShares(seeded);
     return { shareId: id, treeId, subjectId };
   };
-  return { origin, calls, rateLimiter, repo, playRepo, playService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
+  return { origin, calls, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
     playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
     discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
