@@ -60,8 +60,9 @@ export async function openStage2(browser, base, { width = 1440, height = 900, th
 // window.__ytStall(영상 id 목록, 재생기를 받기 전에 정한다)에 든 영상은 재생이 시작되지 않고 버퍼링(상태 3)에 머문다 — 시작되지 않는 영상.
 export function installFakeYouTube() {
   const reg = window.__yt = { players: [], loads: [], stall: new Set(window.__ytStall || []), last() { return this.players[this.players.length - 1]; } };
-  // #3044 후속: 재생 오류 조건 — window.__ytFail = true | '*' | [영상 번호] 이면 그 영상을 만들거나 부를 때 onError(기본 150)를 보낸다.
-  const failing = (id) => { const f = window.__ytFail; return f === true || f === '*' || (Array.isArray(f) && f.indexOf(id) >= 0); };
+  // #3044 후속: 재생 오류 조건 — window.__ytFail 이 true | '*' 이면 모든 영상을, 영상 번호 목록(배열·Set)이면 그 영상만 만들거나 부를 때 onError 로 거절한다(#3047 의 installFakeYouTube 와 같은 이름·같은 뜻).
+  // 오류 코드는 window.__ytFailCode(기본 150 — 임베드 거절).
+  const failing = (id) => { const f = window.__ytFail; if (f === true || f === '*') return true; if (Array.isArray(f)) return f.indexOf(id) >= 0; if (f && typeof f.has === 'function') return f.has(id); return false; };
   class Player {
     constructor(el, opts) {
       this.opts = opts; this.video = opts.videoId; this.state = -1; this.offset = Number(opts.playerVars?.start) || 0; this.t0 = 0;
