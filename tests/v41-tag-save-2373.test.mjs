@@ -43,7 +43,7 @@ const server = createServer(async (req, res) => {
 });
 
 async function openBoard(browser, base, tree, { width, height }) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await context.addInitScript(treeId => {
     localStorage.setItem('lt41.tips.firstTree', '1');
     localStorage.setItem('lt41.discoverAsked', JSON.stringify([treeId]));

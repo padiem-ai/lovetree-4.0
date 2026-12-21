@@ -66,7 +66,7 @@ test('#996 빠른 재전환(0·100·300·500ms) 뒤 보이는 무대는 빈 화�
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       for (const delay of [0, 100, 300, 500]) {
         for (const flow of ['logo', 'view']) {
-          const page = await browser.newPage({ viewport: { width, height } });
+          const page = await browser.newPage({ locale: 'ko-KR', viewport: { width, height } });
           page.on('pageerror', e => errors.push(String(e)));
           const label = `${width}px·${delay}ms·${flow === 'logo' ? '서재→로고→첫 화면' : '서재→책'}`;
           try {
@@ -113,7 +113,7 @@ test('#1365 서재↔책 전환은 빈 프레임·가장자리 틈·머리줄 �
   const workspace = { revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: 'book-transition-test', writeSubjectBound: true, savedAt: '2026-11-29T00:00:00.000Z' };
   try {
     for (const [width, height] of [[390, 844], [844, 390], [1440, 900], [2560, 1440]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await ctx.addInitScript(value => localStorage.setItem('lt41.theme', value), theme);
       await ctx.route('**/*', async route => {
         const url = new URL(route.request().url());
@@ -217,7 +217,7 @@ test('#1365 서재↔지도·책↔지도 전환은 빈 프레임·가장자리 
   const errors = [];
   try {
     for (const [width, height] of [[390, 844], [844, 390], [1440, 900], [2560, 1440]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(value => localStorage.setItem('lt41.theme', value), theme);
         await ctx.route('**/*', async route => {
@@ -340,7 +340,7 @@ test('#1365 서재·책·지도↔트리 전환은 빈 프레임·가장자리 �
   const errors = [];
   try {
     for (const [width, height] of [[390, 844], [844, 390], [1440, 900], [2560, 1440]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(value => localStorage.setItem('lt41.theme', value), theme);
         await ctx.route('**/*', async route => {
@@ -474,7 +474,7 @@ test('#1365 서재·책·지도·트리↔보드 전환은 빈 프레임·가장
   const errors = [];
   try {
     for (const [width, height] of [[390, 844], [844, 390], [1440, 900], [2560, 1440]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(value => localStorage.setItem('lt41.theme', value), theme);
         await ctx.route('**/*', async route => {

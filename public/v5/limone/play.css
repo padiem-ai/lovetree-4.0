@@ -132,6 +132,7 @@ dialog.round{overflow-x:clip}
 .discRow b{font-size:15px;font-weight:750;overflow-wrap:anywhere}
 .discRow small{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .landBtn{min-height:44px;gap:6px}
+.discErr{margin:0 0 8px;color:var(--warn);font-size:13px;font-weight:650;line-height:1.45}
 .kinHint{font-size:14px;color:var(--muted);line-height:1.5;margin:6px 0 8px}
 
 /* #3021 6번: 세계 이상형 월드컵 화면에서 만든 월드컵 목록·만들기로 가는 단추. */

@@ -152,7 +152,7 @@ const frameOf = async (page) => {
 
 const openHome = async (browser, base, { width, height, member, reducedMotion = 'no-preference', theme = null }) => {
   const mobile = width <= 650;
-  const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile, reducedMotion });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, isMobile: mobile, hasTouch: mobile, reducedMotion });
   const page = await context.newPage();
   await addCiFont(page);
   if (theme) await page.addInitScript((t) => localStorage.setItem('lt41.theme', t), theme);
@@ -464,7 +464,7 @@ s('#942 모든 자리 lg 카드도 가운데를 침범하지 않는다(390·1440
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [w, h] of [[390, 844], [1440, 900], [1920, 1080]]) {
-      const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
       await ctx.addInitScript(() => { globalThis.__LT_FORCE_LG__ = true; });
       const page = await ctx.newPage();
       await addCiFont(page);

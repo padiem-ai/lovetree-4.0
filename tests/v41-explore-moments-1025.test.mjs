@@ -52,7 +52,7 @@ async function step(page, panel, width, delta) {
 async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, viewerHide = null, trees = null, treePages = null, legacyInfo = null, fakeClock = false }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
   await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   if (viewerHide) await ctx.addInitScript(value => localStorage.setItem('lt41.viewerHide', JSON.stringify(value)), viewerHide);
   if (legacyInfo !== null) await ctx.addInitScript(value => localStorage.setItem('lt41.momentInfoOpen', value), legacyInfo);
@@ -811,7 +811,7 @@ function exploreTree(n) {
 async function bootExploreTab(browser, { width, height, theme }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
   await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
   await ctx.route('**/api/community/shares**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [EXPLORE_CARD(0), EXPLORE_CARD(1), EXPLORE_CARD(2)], totalVisible: 3, nextCursor: '', groups: [], groupsAll: [] }) }));
@@ -1132,7 +1132,7 @@ test('#1322 트리 카드 표지 높이 차 1px 이하와 영상 배경(390·144
       const server = await serve();
       try {
         const base = `http://127.0.0.1:${server.address().port}`;
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         await ctx.route('**/api/community/shares**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: cards, totalVisible: cards.length, nextCursor: '', groups: [], groupsAll: [] }) }));
@@ -1188,7 +1188,7 @@ test('#1330 휴대폰 상단·카드 다듬기 — 캡슐 없음, 검색·정렬
       const server = await serve();
       try {
         const base = `http://127.0.0.1:${server.address().port}`;
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         await ctx.route('**/api/community/shares**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: cards, totalVisible: 3, nextCursor: '', groups: [], groupsAll: [] }) }));
@@ -1233,7 +1233,7 @@ test('빈 인기 무대는 줄을 접고 도구 줄 아래 간격을 줄인다(3
       const server = await serve();
       try {
         const base = `http://127.0.0.1:${server.address().port}`;
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         await ctx.route('**/api/community/shares**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [share], totalVisible: 1, nextCursor: '', groups: [], groupsAll: [] }) }));
@@ -1271,7 +1271,7 @@ test('#1338 인기 무대 오류·2초 지연에도 트리 카드를 1초 안에
    const server=await serve();
    try{
     const base='http://127.0.0.1:'+server.address().port;
-    const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+    const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
     try{
      await ctx.addInitScript(t=>{try{localStorage.setItem('lt41.theme',t)}catch{}},theme);
      // #1380: 시간은 페이지 안의 같은 시계로 잰다 — 카드 요청 시작(Resource Timing)부터 카드가 문서에 들어간 순간까지.
@@ -1355,7 +1355,7 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·즐겨찾기 단추 
  for(const [width,height] of [[390,844],[1440,900]])for(const theme of ['night','garden']){
   const server=await serve();
   try{
-   const base='http://127.0.0.1:'+server.address().port,ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const base='http://127.0.0.1:'+server.address().port,ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    try{
     await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
     const body=JSON.stringify({ok:true,items:[card(1,true),card(2,false)],totalVisible:2,nextCursor:'',
@@ -1489,7 +1489,7 @@ const REL_CONTRAST = (a, b) => (Math.max(REL_LUM(a), REL_LUM(b)) + 0.05) / (Math
 async function bootScope(browser, { width, height, theme, member, controls = {}, scopeMemory = null, initialHash = '#explore/moments' }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await ctx.addInitScript(({ theme, memory }) => {
     try {
       localStorage.setItem('lt41.theme', theme);
@@ -2303,7 +2303,7 @@ test('#1843 공개 감상 주인 소개와 쇼츠 주인 메뉴에서 재생 위
   browser=await chromium.launch({headless:true,args:['--lt-owner-intro-1843']});
   for(const width of [390,1440])for(const theme of ['night','garden']){
    const height=width===390?844:900,member=theme==='garden';
-   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',isMobile:width===390,hasTouch:width===390});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce',isMobile:width===390,hasTouch:width===390});
    try{
     await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
     await ctx.route('**/*',route=>{
@@ -2434,7 +2434,7 @@ test('#1426 주인 단추와 둘러보기 팔로우 범위의 로그인·공개 
  const rows=fixtures.map((item,i)=>({...items[i],owner:item.owner,treeTitle:item.title,startSeconds:null,endSeconds:null}));
  async function open(config,member,run){
   const [width,height,theme]=config;
-  const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',isMobile:width===390,hasTouch:width===390});
+  const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce',isMobile:width===390,hasTouch:width===390});
   const followed=new Set(),writes=[];
   let deny=false;
   try{
@@ -2666,7 +2666,7 @@ test('#1963 보는 범위 칩: 회원·손님 CLS 0.01 이하, 결과 목록 시
   const browser = await chromium.launch({ headless: true });
   const starts = new Map();
   const open = async ({ width, height, theme, member, slow }) => {
-    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
     await ctx.addInitScript((themeId) => {
       try { localStorage.setItem('lt41.theme', themeId); } catch {}
       window.__shift1963 = [];

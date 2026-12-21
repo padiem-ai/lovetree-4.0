@@ -174,7 +174,7 @@ test('970 실행: 로그인·가입 화면은 서로 오가고, 빈 칸 제출�
   try {
     for (const theme of ['night', 'garden']) {
       for (const width of [1440, 390]) {
-        const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
         const urls = [];
         const page = await ctx.newPage();
         page.on('request', (r) => urls.push(r.url()));

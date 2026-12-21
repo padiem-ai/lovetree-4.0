@@ -110,3 +110,46 @@ test('#3000 축하 공유 상태: 주인만 쓰고 공개 읽기는 4.x 공개 �
   await assert.rejects(noWorkspace.readPublic({ shareId: goneShare }), (e) => e.status === 404 && e.code === 'tree_not_found');
   await assert.rejects(noWorkspace.write({ subjectId: 'subject-gone', body: { shareId: goneShare, state: full } }), (e) => e.status === 404 && e.code === 'tree_not_found');
 });
+
+// #3034 3): 공유 주소(GET /api/public/shares/<id>)에 붙은 놀이 결과 — 놀이 공개 범위가 public·link 일 때만 싣고 private 이면 뺀다.
+// 다른 사람이 연 공유 트리에서 도전하면 source_kind=dare · source_share_id · versus 가 저장된다.
+test('#3034 공유 주소의 놀이 결과: public·link 일 때만 싣고 private 이면 빼며, 도전 기록에 source_kind·source_share_id·versus 가 남는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public', handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' } }); t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const guest = await boot(server.origin);
+  const { key } = await a.call('save', { tree: { name: '추억 역주행', moments: [moment('aaaaaaaaaaa')] } });
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  const postPlay = (who, body) => who.context.fetch('/api/v5/plays', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const setPlay = (who, playId, visibility) => who.context.fetch('/api/v5/plays', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playId, visibility }) });
+  const readShare = async () => { const r = await guest.context.fetch('/api/public/shares/' + shareId); assert.equal(r.status, 200); return r.json(); };
+  // 1) 심은 판(private 기본)은 공유 응답에 없다.
+  let res = await postPlay(a, { clientKey: 'v5play-share-1', treeId: key, game: 'past', version: 1, mode: 'solo', result: '30년을 거슬러 여기서 빠졌다' });
+  assert.equal(res.status, 201);
+  const play = (await res.json()).play;
+  assert.equal(play.visibility, 'private');
+  let pub = await readShare();
+  assert.equal('play' in pub, false, 'private 놀이는 공개 투영에 없다');
+  assert.equal('play' in (await server.shareService.read(shareId, {})), false, '서비스 공개 읽기에도 없다');
+  // 2) link 로 바꾸면 결과·종류가 실린다.
+  assert.equal((await setPlay(a, play.playId, 'link')).status, 200);
+  pub = await readShare();
+  assert.deepEqual(pub.play, { game: 'past', version: 1, mode: 'solo', result: '30년을 거슬러 여기서 빠졌다' });
+  assert.deepEqual((await server.shareService.read(shareId, {})).play, { game: 'past', version: 1, mode: 'solo', result: '30년을 거슬러 여기서 빠졌다' }, '운영 공유 읽기(shareService.read)에도 실린다');
+  assert.equal(JSON.stringify(pub).includes('subject-a'), false, '공개 투영에 계정 번호는 없다');
+  // 3) public 도 실린다.
+  assert.equal((await setPlay(a, play.playId, 'public')).status, 200);
+  pub = await readShare(); assert.equal(pub.play.game, 'past');
+  // 4) 도전 저장: source_kind=dare · source_share_id · versus
+  res = await postPlay(b, { clientKey: 'v5play-share-2', game: 'past', version: 1, mode: 'solo', result: '10년이면 충분해', versus: pub.play.result, sourceKind: 'dare', sourceShareId: shareId });
+  assert.equal(res.status, 201);
+  const dared = (await res.json()).play;
+  assert.deepEqual([dared.sourceKind, dared.sourceShareId, dared.versus], ['dare', shareId, '30년을 거슬러 여기서 빠졌다']);
+  // 5) 공개 규칙은 그대로: 비공개 트리가 되면 공유 읽기가 막힌다.
+  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, visibility: 'private' });
+  assert.equal((await guest.context.fetch('/api/public/shares/' + shareId)).status, 403);
+  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, visibility: 'public' });
+  // 6) private 로 되돌리면 다시 빠진다.
+  assert.equal((await setPlay(a, play.playId, 'private')).status, 200);
+  pub = await readShare(); assert.equal('play' in pub, false);
+});

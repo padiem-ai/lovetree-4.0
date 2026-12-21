@@ -11,10 +11,17 @@ export function createMemoryV5DiscoveriesRepo({ now = () => new Date() } = {}) {
     createdAt: row.createdAt, updatedAt: row.updatedAt
   });
   const sorted = list => [...list].sort((a, b) => (a.createdAt === b.createdAt ? (a.discoveryId < b.discoveryId ? 1 : -1) : (a.createdAt < b.createdAt ? 1 : -1)));
+  // #3043: 실제 표의 구간 칸(start_sec·end_sec)은 integer 다 — 소수를 넣으면 PostgreSQL 이 22P02 로 거절한다. 대역도 같은 규칙을 지킨다.
+  const wholeSeconds = value => {
+    const n = Number(value ?? 0);
+    if (!Number.isInteger(n)) { const error = new Error('invalid input syntax for type integer: "' + value + '"'); error.code = '22P02'; throw error; }
+    return n;
+  };
   return {
     async create({ productId, discovery }) {
       const key = idOf(productId, discovery.discoveryId);
       if (rows.has(key)) return { created: false, missing: false, discovery: publicRow(rows.get(key)) };
+      wholeSeconds(discovery.start); wholeSeconds(discovery.end);
       const stamp = new Date(now()).toISOString();
       const row = { ...copy(discovery), productId, createdAt: stamp, updatedAt: stamp };
       rows.set(key, row);
@@ -27,6 +34,7 @@ export function createMemoryV5DiscoveriesRepo({ now = () => new Date() } = {}) {
     async update({ productId, discoveryId, patch }) {
       const row = rows.get(idOf(productId, discoveryId));
       if (!row) return { missing: false, discovery: null };
+      wholeSeconds(patch.start); wholeSeconds(patch.end);
       Object.assign(row, copy(patch), { updatedAt: new Date(now()).toISOString() });
       return { missing: false, discovery: publicRow(row) };
     },

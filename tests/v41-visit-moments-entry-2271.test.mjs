@@ -34,7 +34,7 @@ test('#2271 방문 머리줄 순간으로 보기 입구를 누르면 그 트리 
   try {
     browser = await chromium.launch({headless: true});
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({viewport: {width, height}, reducedMotion: 'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width, height}, reducedMotion: 'reduce'});
       try {
         await ctx.route('**/*', route => {
           const url = new URL(route.request().url());
@@ -122,7 +122,7 @@ test('공개 영상 두 쪽의 제목이 쪽 안에 들어가고 휴대폰 글 �
   try {
     browser = await chromium.launch({ headless: true });
     for (const [width, height, view, theme] of [[1440, 900, 'double', 'night'], [1440, 900, 'double', 'garden'], [390, 844, 'single', 'garden']]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await ctx.addCookies([world.cookie('visitor')]);
         await ctx.addInitScript(([theme, view]) => {
@@ -191,7 +191,7 @@ test('#2948 방문 책 머리줄 팔로우: 로그인한 방문자는 팔로우�
   try {
     browser = await chromium.launch({headless: true});
     for (const signedIn of [true, false]) {
-      const ctx = await browser.newContext({viewport: {width: 1280, height: 900}, reducedMotion: 'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width: 1280, height: 900}, reducedMotion: 'reduce'});
       try {
         if (signedIn) await ctx.addCookies([world.cookie('visitor')]);
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });

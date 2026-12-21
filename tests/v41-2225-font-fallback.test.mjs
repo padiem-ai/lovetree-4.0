@@ -101,7 +101,7 @@ test('#2225 웹 글꼴이 1200ms 늦게 붙어도 첫 화면이 흔들리지 않
   try {
     const base = 'http://127.0.0.1:' + server.address().port;
     for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
-      const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
       const page = await context.newPage();
       try {
         await page.addInitScript(t => { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.video-consent', '1'); localStorage.setItem('lt41.homeFirstGuide.261213', '1'); }, theme);

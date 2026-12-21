@@ -23,7 +23,7 @@ for(const failure of [false,true]) test(`#1700 실제 트리 관리: 사진 표�
   const origin='http://127.0.0.1:'+server.address().port;
   const browser=await chromium.launch({headless:true});
   t.after(async()=>{await closeAll(()=>browser.close(),()=>closeServer(server));});
-  const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],writes=[],uploads=[];
   let state={version:1,trees:[createTree({subject:'사진 표지 점검',title:'사진 표지 점검',note:'',emotion:'설렘',date:'2026-11-29',url:''},'2026-11-29T00:00:00Z')],prefs:{theme:'night'}},revision=1;
   // #2022: 기본은 올리기 꺼짐이다. 이 시험은 사진 표지를 올려 만드는 길을 보므로 켬 플래그를 준다.

@@ -55,7 +55,7 @@ function serve(root) {
 
 // 보드는 셸이 넘겨주는 예시 트리(parent.LT41)로 그린다 — 로그아웃 셸(/v41/#board)째 열고 보드 프레임 안에서 잰다.
 async function openBoard(browser, base, { plate, appTheme, viewport = { width: 1440, height: 900 }, share = false }) {
-  const ctx = await browser.newContext({ viewport });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport });
   // #853부터 기본 판은 사용자 테마를 따른다(밤 테마면 밤 판). 이 시험의 대상은 '직접 고른 판 값'이므로
   // 종이도 저장해 두어 기본값 바뀜과 무관하게 같은 것을 검사한다.
   await ctx.addInitScript(([p, t]) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.boardTheme', p === 'night' ? 'night' : 'paper'); } catch {} }, [plate, appTheme]);

@@ -106,7 +106,7 @@ test('실행: 접근성 세 규칙(image-alt·button-name·label) 위반은 0이
 
   try {
     // 1) 로그아웃 예시 — 첫 화면·서재·책·보드·지도 + 의견 보내기 창
-    const out = await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
+    const out = await browser.newContext({ locale: 'ko-KR',viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
     const pageOut = await out.newPage();
     for (const screen of [['home', ''], ['shelf', '#shelf'], ['book', '#book'], ['board', '#board'], ['network', '#network']]) {
       await pageOut.goto(`${base}/v41/${screen[1]}`, {waitUntil: 'load'}).catch(() => {});
@@ -122,7 +122,7 @@ test('실행: 접근성 세 규칙(image-alt·button-name·label) 위반은 0이
     await out.close();
 
     // 2) 모의 로그인 — 보드(크게 보기·추가 창·공용 편집 창) + 설정 프로필(표시 이름 칸)
-    const inw = await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
+    const inw = await browser.newContext({ locale: 'ko-KR',viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
     const tree = treeA17();
     await inw.route('**/api/**', (route) => route.fulfill({status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}'}));
     await inw.route('**/api/workspace*', (route) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({revision: 1, state: {version: 1, trees: [tree]}, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-20T09:00:00.000Z'})}));

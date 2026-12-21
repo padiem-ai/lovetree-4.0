@@ -18,7 +18,7 @@ function fakeTree(){
  return tree;
 }
 async function createHarness(browser,base,width){
- const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+ const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
  const testTree=fakeTree();
  const workspace={revision:1,state:{version:1,trees:[testTree],prefs:{}},subject:'시험계정',writeSubjectBound:true,savedAt:'2026-11-20T00:00:00.000Z'};
  await ctx.route('**/*',route=>{

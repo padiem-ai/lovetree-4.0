@@ -578,7 +578,7 @@ async function routeTreeWorkspace(page, count, title, shape) {
 }
 
 async function openShellTree(browser, base, width, theme = 'night', count = 6, shape = 'chain') {
-  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : width === 844 ? 390 : 900 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : width === 844 ? 390 : 900 }, reducedMotion: 'reduce' });
   await context.addInitScript(theme => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', theme); }, theme);
   const page = await context.newPage();
   await routeTreeWorkspace(page, count, undefined, shape);
@@ -1144,7 +1144,7 @@ test('#1762 썸네일 없는 순간 칸은 종류 아이콘과 제목, 읽기 �
   try {
     for (const width of [390, 844, 1440]) {
       const height = width === 390 ? 844 : width === 844 ? 390 : 900;
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await context.addInitScript(() => { try { localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} });
       const moments = Array.from({ length: 4 }, (_, i) => ({
         id: 'm' + (i + 1), parentId: i ? 'm' + i : null, relation: i ? '이어짐' : '',
@@ -1245,7 +1245,7 @@ test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 �
     browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[390, 844], [844, 390], [1440, 900], [2560, 1440]]) {
       for (const path of ['own', 'visit']) await t.test(`${path} ${width}×${height}`, async () => {
-        const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         try {
           const { page, frame } = await openTreePanelFixture(context, base, path, path === 'own' ? 'night' : 'garden');
           const stage = frame.locator('#stage');
@@ -1390,7 +1390,7 @@ test('#2648 날짜 표기를 두 번 받아도 카드를 다시 그리지 않고
     }, value);
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       const label = width + '×' + height;
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         const { page, frame } = await openTreePanelFixture(context, base, 'own', 'night');
         // 셸이 뜰 때 보내는 두 번째 알림(1.6초 뒤)이 먼저 지나간 뒤에 잰다.
@@ -1435,7 +1435,7 @@ test('#1763 짧은 순간 판은 머리를 고정한 채 마지막 기록까지 
     browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[844, 390], [740, 360]]) {
       for (const path of ['own', 'visit']) for (const theme of ['night', 'garden']) await t.test(`${path} ${width}×${height} ${theme}`, async () => {
-        const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         try {
           const { page, frame } = await openTreePanelFixture(context, base, path, theme, note);
           await frame.locator('#cards [data-id="m1"]').click();
@@ -1505,7 +1505,7 @@ test('#1805 트리 카드와 순간 판은 첫 썸네일이 404면 다음 후보
   try {
     browser = await chromium.launch({ headless: true });
     for (const thumbnails of ['first-missing', 'all-missing']) {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
       try {
         const requests = new Set();
         context.on('request', request => {

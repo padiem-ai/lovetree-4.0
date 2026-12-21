@@ -132,7 +132,7 @@ export async function verifyFirstShelfLoading(chromium) {
   const holdShelf = new Promise(resolve => { release = resolve; });
   try {
     browser = await chromium.launch({headless:true});
-    const ctx = await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',serviceWorkers:'block'});
+    const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},reducedMotion:'reduce',serviceWorkers:'block'});
     await mock(ctx, base, Promise.resolve(), {}, {observePage:() => localStorage.setItem('lt41.theme','garden')});
     const source = '**/v41/views/shelf/shelf.js';
     await ctx.route(source, async route => { await holdShelf; await route.continue().catch(() => {}); });
@@ -202,7 +202,7 @@ export async function verifyViewReady(chromium,t) {
   const go = (page, screen) => page.evaluate(h=>{location.hash=h},hash(screen));
   try {
     for (const screen of screens) await t.test(screen, async () => {
-      const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+      const context=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},serviceWorkers:'block'});
       let release;
       const gate=new Promise(resolve=>{release=resolve});
       let openPublic, publicRequested;
@@ -279,7 +279,7 @@ export async function verifyViewReady(chromium,t) {
         await check(page,screen,0,priorToken);
       } finally {openPublic();release();await context.close();}
 
-      const fresh=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
+      const fresh=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},serviceWorkers:'block'});
       try {
         await mock(fresh,base,Promise.resolve(),{requested:()=>{},wait:Promise.resolve()});
         const direct=await fresh.newPage();
@@ -378,7 +378,7 @@ export async function verifyBookBoardRace(chromium, t) {
   try {
     for (const width of [390,1440]) for (const owner of [false,true]) {
       await t.test(width+'px '+(owner?'주인':'공유 방문자'), async () => {
-        const context = await browser.newContext({viewport:{width,height:width===390?844:900},serviceWorkers:'block'});
+        const context = await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},serviceWorkers:'block'});
         try {
           await mock(context,base,Promise.resolve(),{requested:()=>{},wait:Promise.resolve()},{
             observePage:deferBookBoardMessages, owner

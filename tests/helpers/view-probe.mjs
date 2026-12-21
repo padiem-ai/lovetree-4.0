@@ -80,7 +80,7 @@ export async function checkFrameViews({ browser, origin, assert, screen, hash, f
   const shown = (source) => [...document.querySelectorAll('iframe')].some((frame) => { try { return !frame.hidden && new RegExp(source).test(frame.contentWindow.location.href); } catch { return false; } });
   for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) for (const probe of [false, true]) {
     const label = `${screen} ${width} ${theme} ${probe ? '가짜 보기' : '기본 보기'}`;
-    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
     try {
       await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch { /* 저장소 없는 문서 */ } }, theme);
       if (probe) await ctx.addInitScript({ content: probeInitScript(screen) });

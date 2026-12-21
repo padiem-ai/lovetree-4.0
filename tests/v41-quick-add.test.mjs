@@ -252,7 +252,7 @@ test('952 실행: 쉬운 추가 창은 처음에 담기가 막혀 있고, 안내
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium952.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
     // 나중에 등록한 규칙이 이긴다 — 우선 전체 api 를 막고, 내 기록(workspace)만 진짜 모양으로 답한다.
     await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -304,7 +304,7 @@ test('#1858 넓은 화면 쉬운 추가: 빈 미리보기 낮춤·입력~담기 
       await t.test(width + 'x' + height + ' ' + theme, async () => {
         const server = await serve({});
         const base = 'http://127.0.0.1:' + server.address().port;
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         try {
           await ctx.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
           await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -381,7 +381,7 @@ test('788 실행: 공유 주소로 담기 창이 열리고, 주소가 없으면 
   try {
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
       // 1) 로그인한 상태 — text에 주소가 있어도 창에 채워진다.
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36' });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       await ctx.route('**/api/**', (route) => {
         const u = new URL(route.request().url());
@@ -405,7 +405,7 @@ test('788 실행: 공유 주소로 담기 창이 열리고, 주소가 없으면 
     }
     // 2) 주소가 없는 공유 — 빈 창과 안내.
     for (const [width, theme] of [[390, 'night'], [1440, 'garden']]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36' });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       await ctx.route('**/api/**', (route) => {
         const u = new URL(route.request().url());
@@ -431,7 +431,7 @@ test('788 실행: 공유 주소로 담기 창이 열리고, 주소가 없으면 
     }
     // 3) 로그인 전 — 로그인 뒤 같은 링크로 이어 열린다(가짜 흐름: 401 확정 후 서명된 상태로 다시 연다).
     {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36' });
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       let signedIn = false;
       await ctx.route('**/api/**', (route) => {
@@ -467,7 +467,7 @@ test('788 실행: 공유로 받은 주소 창은 정원 테마에서도 주소�
   const browser = await chromium952.launch();
   const SHARED = 'https://youtu.be/jNQXAC9IVRw';
   try {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'garden'); } catch {} });
     await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
@@ -1041,7 +1041,7 @@ test('952/1001 최종 실행: 쉬운 추가 뒤 자동 제목 보정 — 같은 
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium952.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     let rev = 1, stored = JSON.parse(JSON.stringify(tree));
     const puts = [];
     let releaseOld = null;

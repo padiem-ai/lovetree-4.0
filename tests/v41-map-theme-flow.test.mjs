@@ -36,7 +36,7 @@ async function serve() {
 }
 
 async function openMap(browser, base, { width, appTheme, plate = 'paper' }) {
-  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 852 : 900 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 852 : 900 }, reducedMotion: 'reduce' });
   await context.addInitScript(({ appTheme, plate }) => {
     if (window.top === window && !localStorage.getItem('map-flow-initialized')) {
       localStorage.setItem('map-flow-initialized', '1');
@@ -502,7 +502,7 @@ for (const appTheme of ['night', 'garden']) {
     const base = 'http://127.0.0.1:' + server.address().port;
     const browser = await chromium.launch({ headless: true });
     try {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.momentInfoOpen', '0'); } catch {} }, appTheme);
         const page = await context.newPage();
@@ -551,7 +551,7 @@ for (const appTheme of ['night', 'garden']) {
     const base = 'http://127.0.0.1:' + server.address().port;
     const browser = await chromium.launch({ headless: true });
     try {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.momentInfoOpen', '0'); } catch {} }, appTheme);
         const page = await context.newPage();
@@ -599,7 +599,7 @@ test('#2165 시간 순: 점 중심에서 20px 위를 눌러도 그 순간이 열
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     try {
       const page = await context.newPage();
       await page.goto(base + '/__map-host.html', { waitUntil: 'load' });
@@ -661,7 +661,7 @@ test('#2165 재생 단추 이름 통일과 남긴 마음 이름표(방문은 남
     const base = 'http://127.0.0.1:' + server.address().port;
     const browser = await chromium.launch({ headless: true });
     try {
-      const context = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width > 600 ? 900 : 844 }, reducedMotion: 'reduce' });
       try {
         const page = await context.newPage();
         await page.goto(base + '/__map-host.html', { waitUntil: 'load' });

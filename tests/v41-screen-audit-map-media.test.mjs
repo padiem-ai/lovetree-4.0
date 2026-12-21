@@ -21,7 +21,7 @@ test('#1489 도구 줄: 다섯 화면 위끝 차 0px·누름 44px 이상·긴 �
   const workspace = { revision: 1, state: { version: 1, trees: [make(LONG), make('봄날의 기억'), make('짧은 이름')], prefs: {} }, subject: 'qa-fake', writeSubjectBound: true, savedAt: '2026-11-23T00:00:00.000Z' };
   try {
     for (const width of [1440, 844, 390]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.discoverAsked', JSON.stringify(['x'])); } catch {} }, theme);
       await ctx.route('**/api/**', async (route) => {
         const p = new URL(route.request().url()).pathname;
@@ -184,7 +184,7 @@ test('#2047 도구 줄: 글꼴이 늦게 와도 서재·트리·책·지도의 �
   };
   try {
     for (const [width, theme] of [[1440, 'night'], [1440, 'garden'], [390, 'garden']]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       let releaseFonts = () => {};
       let fontsHeld = Promise.resolve();
       try {
@@ -264,7 +264,7 @@ test('#1084 세로 영상 첫 화면의 미디어 칸에는 회색 여백이 없
   const browser = await chromium.launch({headless: true});
   try {
     for (const theme of ['garden', 'night']) for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({viewport: {width, height: width === 390 ? 844 : 900}, reducedMotion: 'reduce', deviceScaleFactor: 1});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width, height: width === 390 ? 844 : 900}, reducedMotion: 'reduce', deviceScaleFactor: 1});
       try {
         await ctx.addInitScript(t => {
           localStorage.setItem('lt41.theme', t);
@@ -498,7 +498,7 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
   try {
     browser = await chromium.launch({ headless: true });
     for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 } });
       await ctx.addInitScript(({ theme, id }) => {
         localStorage.setItem('lt41.theme', theme);
         try { } catch {}

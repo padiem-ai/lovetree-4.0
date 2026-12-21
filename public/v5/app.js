@@ -193,6 +193,18 @@ const LT=(()=>{
  // 남의 트리를 내 공간에 심는다.
  const take=(tree,from=$('treeShape'))=>Planting.start(tree,()=>Store.take(tree),from);
 
+ // #3034: 확인 창 하나 — 확인이면 true, 취소·닫기면 false.
+ let askResolve=null;
+ function ask(message,{title='',okLabel='',cancelLabel=''}={}){
+   const d=$('ask');
+   $('askTitle').textContent=title;$('askTitle').hidden=!title;$('askText').textContent=message;
+   $('askYes').textContent=okLabel||T('ok2');$('askNo').textContent=cancelLabel||T('close');
+   d.onclose=()=>{if(askResolve){const r=askResolve;askResolve=null;r(false)}};
+   $('askNo').onclick=()=>{if(askResolve){const r=askResolve;askResolve=null;r(false)}d.close()};
+   $('askYes').onclick=()=>{if(askResolve){const r=askResolve;askResolve=null;r(true)}d.close()};
+   if(d.open)d.close();
+   return new Promise(res=>{askResolve=res;d.showModal()})
+ }
  document.querySelectorAll('[data-shut]').forEach(b=>{b.innerHTML=icon('close');b.onclick=()=>b.closest('dialog').close()});
  // 바깥을 눌러 닫기: 누르기와 떼기가 모두 바깥일 때만. 글을 끌어 고르다 바깥에서 놓아도 닫히지 않는다.
  document.querySelectorAll('dialog').forEach(d=>{
@@ -336,16 +348,16 @@ const LT=(()=>{
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
  }
  // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
- // #3000: 4.1 로 갈 때 지금 언어를 주소에 붙인다(?lang=). 4.1 이 아는 말(ko·en·ja)일 때만 붙인다.
+ // #3000·#3031: 4.1 로 갈 때 지금 화면 언어를 늘 주소에 붙인다(?lang=, 한국어 포함).
  const to41=()=>{
    const t=typeof TreePage==='object'&&TreePage?TreePage.tree:null,q=[];
    if(t&&t.key&&t.mine)q.push('account=1');
-   if(Lang.now!=='ko'&&['ko','en','ja'].includes(Lang.now))q.push('lang='+Lang.now);
-   const head='/v41/'+(q.length?'?'+q.join('&'):'');
+   q.push('lang='+Lang.now);
+   const head='/v41/?'+q.join('&');
    if(t&&t.key)return t.mine?head+'#my/tree?tree='+encodeURIComponent(t.key):head+'#visit/'+encodeURIComponent(t.key)+'/book';
    return head
  };
  document.addEventListener('click',e=>{const a=e.target&&e.target.closest?e.target.closest('a[data-to41]'):null;if(!a)return;e.preventDefault();location.assign(to41())});
  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});
- return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,me}
+ return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,me,ask}
 })();
