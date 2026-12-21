@@ -45,7 +45,14 @@ export function createStageLoading(deps) {
     if (immediate || deps.isMotionOff?.()) el.classList.add('is-still');
     if (immediate) { el.classList.add('is-on'); return; }
     const owner = generation;
-    requestAnimationFrame(() => { if (active && owner === generation) el.classList.add('is-on'); });
+    // #1026 흔들림: 내용이 준비된 뒤에 안내가 켜지지 않게, 켜는 프레임에서 준비를 다시 본다.
+    // 확인(43줄)과 이 프레임 사이에 내용이 도착하면 안내가 내용보다 늦게 보였다.
+    requestAnimationFrame(() => {
+      if (!active || owner !== generation) return;
+      if (failureShowing()) return;
+      if (contentReady()) { ready(); return; }
+      el.classList.add('is-on');
+    });
   }
   function showSlow() {
     if (!active || !text || !retry) return;

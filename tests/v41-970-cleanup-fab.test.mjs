@@ -937,7 +937,9 @@ test('#2135 이름 바꾼 inbox: 분류 이름은 모아둔 순간, 트리를 �
         assert.ok(frame, `${theme} ${viewName}: 화면 프레임이 열린다`);
         // #1249로 책·보드의 옛 트리 메뉴는 숨겨졌지만 같은 숫자 꼬리표 계산(book-extra treeCountText·tree-title countText)을 그대로 쓴다.
         // 숨긴 단추를 프로그램으로 눌러 그 계산 결과를 읽는다.
-        await frame.waitForFunction((selector) => !!document.querySelector(selector), trigger, { timeout: 10000 });
+        // #2135 흔들림: 단추는 정적 HTML에 있고 클릭 처리기는 미룬 모듈(book-extra.js·tree-title.mjs)이 붙인다.
+        // 문서가 다 뜨기 전에 누르면 처리기가 아직 없어 메뉴가 열리지 않는다 — 문서 준비(complete)를 기다린 뒤 누른다.
+        await frame.waitForFunction((selector) => document.readyState === 'complete' && !!document.querySelector(selector), trigger, { timeout: 30000 });
         await frame.evaluate((selector) => document.querySelector(selector)?.click(), trigger);
         const menu = frame.locator('#treeMenuPanel');
         await menu.locator('.tree-item[aria-checked="true"] .tree-count').waitFor({ state: 'attached', timeout: 5000 });

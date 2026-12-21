@@ -822,7 +822,7 @@ const v5PathMatches = (workflow, files) => v5WorkflowPaths(workflow)
 test('v5만 바꾼 변경은 4.1 화면 잡 0개, 4.1만 바꾼 변경은 v5 서버 연결 잡 0개다', () => {
   const v5Only = [
     'public/v5/app.js', 'public/v5/limone/lang/ko.js', 'public/v5/limone/play.css',
-    'tests/v5-server-browser-2840.test.mjs', 'tests/helpers/v5-server-2840.mjs'
+    'tests/v5-server-browser-2840.test.mjs', 'tests/v5-server-browser-2840-lang-door.test.mjs', 'tests/helpers/v5-server-2840.mjs'
   ];
   assert.equal(pickJobs(v5Only), 'none', 'v5만 바꾸면 4.1 화면 잡 0개');
   assert.equal(pickScreens(v5Only), 'none');
@@ -860,7 +860,7 @@ test('공용 파일이 바뀌면 4.1 화면 잡과 v5 서버 연결 잡이 모�
 });
 
 test('v5만 바꾼 PR도 4.1 필수 미리보기 검사(모음 잡)는 통과로 끝난다', () => {
-  const v5Only = ['public/v5/app.js', 'public/v5/limone/lang/ko.js', 'tests/v5-server-browser-2840.test.mjs'];
+  const v5Only = ['public/v5/app.js', 'public/v5/limone/lang/ko.js', 'tests/v5-server-browser-2840.test.mjs', 'tests/v5-server-browser-2840-lang-door.test.mjs'];
   assert.equal(pickJobs(v5Only), 'none');
   const deployed = { result: 'success', outputs: { previewUrl: 'https://candidate.lovetree-4-0.pages.dev', postdeploy: 'success' } };
   const gate = (previewRequired, deploy) => ({

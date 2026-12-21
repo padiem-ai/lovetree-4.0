@@ -687,6 +687,31 @@ test('#3021 5·7번 화면: 대상 나라 저장·빈칸·위치 추측 없음, 
     assert.ok(got.innerOverflow <= 1, label + ': 판 안 가로 넘침 0 (' + got.innerOverflow + ')');
     assert.equal(got.bad, false, label + ': undefined·null·NaN 없음');
   };
+  // #3061: 지도 첫 방문 안내의 건너뛰기와 닫기 X가 겹치지 않고, 각 가운데가 자기 자신을 잡고 44px 이상이다.
+  const guideFit = async (page, label) => {
+    await page.waitForFunction(() => { const r = document.getElementById('arcade')?.shadowRoot; const s = r?.querySelector('.gtour .gskip'); return !!s && s.getClientRects().length > 0; }, null, { timeout: 4000 });
+    const got = await page.evaluate(() => {
+      const root = document.getElementById('arcade')?.shadowRoot;
+      const exit = root?.querySelector('#panel>.exit');
+      const skip = root?.querySelector('.gtour .gskip');
+      if (!exit || !skip) return { active: false };
+      const box = (el) => {
+        const r = el.getBoundingClientRect();
+        const cx = Math.round(r.left + r.width / 2), cy = Math.round(r.top + r.height / 2);
+        const hit = root.elementFromPoint(cx, cy);
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height, self: hit === el || el.contains(hit), hit: hit ? (hit.id || hit.className || hit.tagName) : '' };
+      };
+      const a = box(exit), b = box(skip);
+      const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left), oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      return { active: true, exit: a, skip: b, overlap: ox > 0.5 && oy > 0.5 };
+    });
+    assert.equal(got.active, true, label + ' 지도 첫 방문 안내가 보인다');
+    assert.equal(got.overlap, false, label + ' 건너뛰기와 닫기 X가 겹치지 않는다 ' + JSON.stringify([got.exit, got.skip]));
+    for (const [name, b] of [['닫기', got.exit], ['건너뛰기', got.skip]]) {
+      assert.ok(b.w >= 43.5 && b.h >= 43.5, label + ' ' + name + ' 44px 이상 ' + Math.round(b.w) + 'x' + Math.round(b.h));
+      assert.equal(b.self, true, label + ' ' + name + ' 가운데가 자기 자신을 잡는다 -> ' + b.hit);
+    }
+  };
 
   // 1) 뭐야, 이 사람? 에서 올리기: 대상의 나라 칸은 빈칸에서 시작하고 위치를 묻지 않는다(브라우저 위치는 일본으로 두었다).
   await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
@@ -741,7 +766,9 @@ test('#3021 5·7번 화면: 대상 나라 저장·빈칸·위치 추측 없음, 
   await p.evaluate(() => { Arcade.shut(); Arcade.open('faces'); });
   await arcadeOpen();
   await p.locator('#arcade').locator('.landBtn').first().waitFor({ timeout: 10000 });
-  await p.waitForTimeout(400); await skipTour(p);
+  await p.waitForTimeout(500);
+  await guideFit(p, '1366');
+  await skipTour(p);
   const map = await p.evaluate(() => {
     const r = document.getElementById('arcade').shadowRoot;
     const btns = [...r.querySelectorAll('.landBtn')];
@@ -892,7 +919,9 @@ test('#3021 5·7번 화면: 대상 나라 저장·빈칸·위치 추측 없음, 
   await q.evaluate(() => { Arcade.shut(); Arcade.open('faces'); });
   await bArcade();
   await q.locator('#arcade').locator('.landBtn').first().waitFor({ timeout: 10000 });
-  await q.waitForTimeout(400); await skipTour(q);
+  await q.waitForTimeout(500);
+  await guideFit(q, '390');
+  await skipTour(q);
   await auditB('arcade', '390 얼굴 지도');
   await q.locator('#arcade').locator('.landBtn[data-country="jp"]').click();
   await q.locator('#arcade').locator('.discRow').first().waitFor({ timeout: 10000 });

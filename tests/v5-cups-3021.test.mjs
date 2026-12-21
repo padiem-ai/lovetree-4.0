@@ -224,10 +224,10 @@ test('#3045 공개 규칙: AI 고객 월드컵·발견은 목록·로그아웃 �
     assert.equal((await guest.fetchAs('/api/v5/cups/' + testerCup.cupId)).status, 404, '시험 계정 월드컵 404');
     assert.equal((await guest.fetchAs('/api/v5/cups/' + badCup.cupId)).status, 404, '역할 모름 월드컵 404');
     // 발견 게시물도 같은 규칙.
-    const makeDisc = (who, title) => post(who, '/api/v5/discoveries', { source: 'link', videoId: 'dQw4w9WgXcQ', start: 0, end: 12, title, visibility: 'public' });
-    const aiDisc = (await (await makeDisc(ai, 'AI 발견')).json()).discovery;
-    const testerDisc = (await (await makeDisc(tester, '시험 발견')).json()).discovery;
-    const badDisc = (await (await makeDisc(bad, '모름 발견')).json()).discovery;
+    const makeDisc = (who, title, extra = {}) => post(who, '/api/v5/discoveries', { source: 'link', videoId: 'dQw4w9WgXcQ', start: 0, end: 12, title, visibility: 'public', ...extra });
+    const aiDisc = (await (await makeDisc(ai, 'AI 발견', { targetCountry: 'jp' })).json()).discovery;
+    const testerDisc = (await (await makeDisc(tester, '시험 발견', { targetCountry: 'jp' })).json()).discovery;
+    const badDisc = (await (await makeDisc(bad, '모름 발견', { targetCountry: 'jp' })).json()).discovery;
     const viewDisc = (await (await makeDisc(viewer, '보통 발견')).json()).discovery;
     const discList = await (await guest.fetchAs('/api/v5/discoveries')).json();
     assert.deepEqual(discList.discoveries.map(x => x.title).sort(), ['AI 발견', '보통 발견'], 'AI 고객 발견은 보이고 시험 계정·모름은 빠진다');
@@ -238,6 +238,12 @@ test('#3045 공개 규칙: AI 고객 월드컵·발견은 목록·로그아웃 �
     assert.equal((await (await guest.fetchAs('/api/v5/discoveries/' + aiDisc.discoveryId)).json()).discovery.aiTester, true);
     assert.equal((await guest.fetchAs('/api/v5/discoveries/' + testerDisc.discoveryId)).status, 404, '시험 계정 발견 404');
     assert.equal((await guest.fetchAs('/api/v5/discoveries/' + badDisc.discoveryId)).status, 404, '역할 모름 발견 404');
+    // #3061 2): 다른 계정이 AI 고객 글 번호를 읽고, 나라 지도 집계에도 AI 고객 공개 글만 보인다.
+    const viewerRead = await viewer.fetchAs('/api/v5/discoveries/' + aiDisc.discoveryId);
+    assert.equal(viewerRead.status, 200, '다른 회원도 AI 고객 발견을 읽는다');
+    const viewerItem = (await viewerRead.json()).discovery;
+    assert.equal(viewerItem.aiTester, true); assert.equal(viewerItem.targetCountry, 'jp');
+    assert.deepEqual(await (await guest.fetchAs('/api/v5/discoveries/countries')).json(), { countries: [{ code: 'jp', count: 1 }], total: 1 }, '나라 지도 집계도 AI 고객 공개 글은 세고 시험 계정·모름은 뺀다');
   } finally { await server.close(); }
 });
 
