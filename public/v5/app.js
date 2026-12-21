@@ -187,11 +187,17 @@ const LT=(()=>{
  };
  const login=()=>join();
  // 초안이나 놀이 결과를 심는다. 가입이 끼어도 같은 순간으로 간다.
+ const plantSave=async tree=>(await (tree.made?Store.plantResult(tree):Store.plantDraft())).path.split('t=')[1];
  function plant(tree){
-   Planting.start(tree,async()=>(await (tree.made?Store.plantResult(tree):Store.plantDraft())).path.split('t=')[1],$('treeShape'))
+   // #3050: 손님이 심기를 누르면 바로 로그인 창을 띄운다.
+   if(!Store.nick)return join({tree,planted:true,run:()=>plantSave(tree)});
+   Planting.start(tree,()=>plantSave(tree),$('treeShape'))
  }
  // 남의 트리를 내 공간에 심는다.
- const take=(tree,from=$('treeShape'))=>Planting.start(tree,()=>Store.take(tree),from);
+ const take=(tree,from=$('treeShape'))=>{
+   if(!Store.nick)return join({tree,planted:true,run:()=>Store.take(tree)});
+   return Planting.start(tree,()=>Store.take(tree),from)
+ };
 
  // #3034: 확인 창 하나 — 확인이면 true, 취소·닫기면 false.
  let askResolve=null;
