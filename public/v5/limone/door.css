@@ -127,6 +127,12 @@ main{display:block}
  /* #3045: 좁은 머리줄은 좌우 여백을 19→10px 로 줄여(14px 확보) 누름 칸을 넓혀도 단추들이 서로 닿지 않게 한다. */
  #mast{height:66px;padding-inline:10px}#mast nav{gap:8px}.logo{font-size:23px;gap:4px}.logo img{height:30px;width:30px}
  #account{margin-left:0;height:36px;font-size:14px;padding:0 16px}
+ /* #3073: 좁은 대문 머리줄 — 여섯 말과 글꼴 폭이 달라져도(넓은 대체 글끔) 넘침·겹침 0. 로고는 그림만 남겨 44px 누름 칸을 두고(홈 머리줄 #3055 와 같은 규칙), 로고와 메뉴 사이에 고정 틈을 두어 펼친 누름 칸이 로고 쪽으로 넘지 않게 한다. */
+ #mast{gap:10px}
+ #mast .logo{font-size:0;gap:0;min-width:44px;min-height:44px;justify-content:center}
+ #mast nav{gap:8px}
+ #mast .to41{padding:0 8px}
+ #account{font-size:13px;padding:0 10px}
  .land .sky figure:nth-child(n){border-radius:16px;padding:3px}
  .sky figure button,.sky figure .frame{border-radius:13px}
  .intro{--size:11.4vw}
@@ -163,12 +169,12 @@ main{display:block}
 @media(max-width:600px){#mast #langGo,#mast [data-lang-go]{gap:0;width:35px;min-width:0;height:35px;padding:0}#mast [data-lang-go] .langName{display:none}}
 /* #3073: 아주 좁은 머리줄(380px 이하)은 자리가 모자라 오른쪽 계정 단추가 밖으로 넘쳤다(360px). 여백·간격을 줄이고 두 동그라미 단추를 33px 로 하고 ::after 를 7px 넓혀 누름 칸 45px 을 지킨다. */
 @media(max-width:380px){
- #mast{padding-inline:8px}
- #mast nav{gap:6px}
- #mast .logo{font-size:20px;gap:4px}
+ #mast{gap:8px;padding-inline:4px}
+ #mast nav{gap:7px}
  #mast nav .circle,#mast [data-lang-go]{width:33px;height:33px}
  #mast nav .circle::after{inset:-7px}
- #mast .to41{padding:0 8px}
+ #mast .to41{padding:0 6px}
+ #account{padding:0 6px}
 }
 /* #3063 M0: 대문 머리줄 판 고르기 — 넓은 화면 알약 셋. 좁은 대문 머리줄은 이미 꽉 차서(#3045) 대문에서는 넓은 화면에만 둔다. */
 #mast .verSwitch{display:inline-flex;align-items:center;gap:6px;flex:none}

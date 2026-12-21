@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -540,6 +540,36 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     const guest = await p.evaluate(() => ({ myhome: !document.getElementById('myhome').hidden, login: getComputedStyle(document.getElementById('homeLogin')).display, meGo: getComputedStyle(document.getElementById('meGo')).display, menu: getComputedStyle(document.getElementById('menu')).display }));
     assert.deepEqual(guest, { myhome: true, login: 'block', meGo: 'none', menu: 'flex' }, '게스트 머리줄: 로그인 단추 보임 · 계정 단추 숨김 · 메뉴 그대로');
     await ctx.close();
+  }
+  // #3073: 대문 머리줄 — 여섯 말 × 360·390 에서 보통 글꼴과 넓은 대체 글꼴(글꼴 없는 기기) 모두 넘침 0·걸림/작음/겹침 0.
+  // 로고는 그림만 남기고(누름 칸 44px) 로고와 메뉴 사이에 고정 틈을 둔 뒤로, 글꼴 폭이 달라져도 누름 칸이 서로 넘지 않는다.
+  for (const lang of LANGS5) {
+    for (const width of [360, 390]) {
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: 844 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
+      await ctx.addInitScript((l) => { try { localStorage.setItem('lt72.lang', l); localStorage.setItem('lt41.lang', l); } catch {} }, lang);
+      const p = await ctx.newPage();
+      watch(p);
+      try {
+        await p.goto(server.origin + '/v5/door', { waitUntil: 'load' });
+        await p.waitForFunction(() => typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 25000 });
+        await p.waitForTimeout(300);
+        for (const mode of ['normal', 'wide']) {
+          if (mode === 'wide') {
+            await p.evaluate(() => { const st = document.createElement('style'); st.id = 'mastWide'; st.textContent = '#mast, #mast *{font-family:monospace !important;letter-spacing:.18em;word-spacing:.2em}'; document.getElementById('door').shadowRoot.append(st); });
+            await p.waitForTimeout(180);
+          }
+          const m = await p.evaluate(() => {
+            const r = document.getElementById('door').shadowRoot, mast = r.getElementById('mast'), lg = r.querySelector('.logo').getBoundingClientRect();
+            return { over: mast.scrollWidth - mast.clientWidth, doc: document.documentElement.scrollWidth - innerWidth, logoW: Math.round(lg.width), logoH: Math.round(lg.height) };
+          });
+          const a = await p.evaluate(auditHitOwners, { within: '#mast' });
+          const tag = lang + '/' + width + '/' + mode;
+          assert.ok(m.over <= 1 && m.doc <= 1, tag + ': 대문 머리줄 가로 넘침 0 (' + m.over + '/' + m.doc + ')');
+          assert.ok(m.logoW >= 44 && m.logoH >= 44, tag + ': 로고 누름 칸 44px 이상 ' + m.logoW + 'x' + m.logoH);
+          assert.deepEqual([a.misses, a.small, a.overlaps], [[], [], []], tag + ': 대문 머리줄 누름 칸 걸림·작음·겹침 0 — ' + JSON.stringify([a.misses, a.small, a.overlaps]));
+        }
+      } finally { await ctx.close(); }
+    }
   }
   assert.deepEqual([...new Set(broken)], [], '그림 404 없음');
 });
