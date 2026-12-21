@@ -26,14 +26,14 @@ export function createSharePanel(deps) {
     return {treeId: window.LT41?.tree.id || '', entryMomentId: $('share-moment').value, view: $('share-view').value};
   }
   function shareFailure(answer) {
-    return answer.status === 401 ? '로그인이 필요해요.' : answer.code === 'timeout' ? '서버 응답 시간이 초과됐어요.' : answer.message || '공유 요청을 처리하지 못했어요.';
+    return answer.status === 401 ? t('share.feedback.login') : answer.code === 'timeout' ? t('share.feedback.timeout') : answer.message || t('share.feedback.generic');
   }
   // #369: 단계를 눈에 보이게 — ① 보여 줄 것 고르기 ② 미리보기 ③ 링크 만들기.
   // 지금 단계와 다음에 할 일을 #share-steps·#share-next에 그린다.
   const SHARE_STAGES = {
-    choose: {current: 1, next: '보여 줄 순간과 처음 열 보기를 고른 뒤, 공개 내용을 미리 봐 주세요.'},
-    ready: {current: 3, next: '미리보기를 확인했어요. 이 내용으로 링크를 만들어 주세요.'},
-    done: {current: 0, next: '링크를 복사하거나 열어 보세요. 새 링크는 다시 미리 본 뒤 만들 수 있어요.'}
+    choose: {current: 1, next: t('share.nextChoose')},
+    ready: {current: 3, next: t('share.nextReady')},
+    done: {current: 0, next: t('share.nextDone')}
   };
   function paintShareSteps(stage) {
     const stageInfo = SHARE_STAGES[stage] || SHARE_STAGES.choose;
@@ -107,13 +107,13 @@ export function createSharePanel(deps) {
   $('share-current-copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText($('share-current-copy').dataset.url || '');
-      $('share-feedback').textContent = '공유 주소를 복사했어요.';
+      $('share-feedback').textContent = t('share.feedback.copied');
     } catch { $('share-feedback').textContent = shareCopyFailure(); }
   };
   $('share-current-reel-copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText($('share-current-reel-copy').dataset.url || '');
-      $('share-feedback').textContent = '릴 주소를 복사했어요.';
+      $('share-feedback').textContent = t('share.feedback.reelCopied');
     } catch { $('share-feedback').textContent = shareCopyFailure(); }
   };
   $('share-start-new').onclick = () => {
@@ -130,7 +130,7 @@ export function createSharePanel(deps) {
     paintShareActive(selected);
     if (!selected.length) {
       const p = document.createElement('p');
-      p.textContent = shareNextCursor ? '이 트리의 공유 주소를 더 확인해 주세요.' : '아직 만든 공유 주소가 없어요. 둘러보기 소개는 기본 꺼짐이에요.';
+      p.textContent = shareNextCursor ? t('share.listMoreHint') : t('share.listEmpty');
       host.append(p);
       if (!shareNextCursor) return;
     }
@@ -142,7 +142,7 @@ export function createSharePanel(deps) {
       const details = document.createElement('details');
       details.className = 'share-past';
       const summary = document.createElement('summary');
-      summary.textContent = `지난 주소 ${past.length}개`;
+      summary.textContent = t('share.pastCount', {count: past.length});
       details.append(summary);
       for (const item of past) details.append(sharePastRow(item));
       host.append(details);
@@ -151,7 +151,7 @@ export function createSharePanel(deps) {
       const more = document.createElement('button');
       more.type = 'button';
       more.className = 'share-more';
-      more.textContent = '더 보기';
+      more.textContent = t('share.more');
       more.onclick = async () => {
         more.disabled = true;
         try { await loadShareList(shareNextCursor); }
@@ -162,14 +162,15 @@ export function createSharePanel(deps) {
   }
   function shareLabel(item) {
     // 예전에는 toLocaleDateString('ko-KR')이라 세 표기(점·줄표·한글) 어디에도 맞지 않았다.
-    return (item.view === 'board' ? '보드' : item.view === 'network' ? '지도' : '책') + ' · ' + formatDisplayDate(item.createdAt, getDateStyle()) + '에 만든 주소';
+    const view = item.view === 'board' ? t('share.viewBoard') : item.view === 'network' ? t('share.viewNetwork') : t('share.viewBook');
+    return t('share.createdOn', {view, date: formatDisplayDate(item.createdAt, getDateStyle())});
   }
   function shareRow(item) {
     const row = document.createElement('div');
     row.className = 'share-item';
     const text = document.createElement('div'), strong = document.createElement('strong'), small = document.createElement('small');
-    strong.textContent = '공유 중';
-    small.textContent = shareLabel(item) + ' · 담긴 횟수 ' + (Number(item.saveCount) || 0);
+    strong.textContent = t('share.itemActive');
+    small.textContent = t('share.itemMeta', {label: shareLabel(item), count: Number(item.saveCount) || 0});
     const address = document.createElement('span');
     address.className = 'share-row-address';
     address.textContent = shareUrlFor(item.id, item.view);
@@ -181,25 +182,28 @@ export function createSharePanel(deps) {
         actions.className = 'share-item-actions';
         const copy = document.createElement('button');
         copy.type = 'button';
-        copy.textContent = '복사';
+        copy.textContent = t('share.copy');
         copy.onclick = async () => {
           try {
             await navigator.clipboard.writeText(shareUrlFor(item.id, item.view));
-            $('share-feedback').textContent = '공유 주소를 복사했어요.';
+            $('share-feedback').textContent = t('share.feedback.copied');
           } catch {
             $('share-feedback').textContent = shareCopyFailure();
           }
         };
         const revoke = document.createElement('button');
         revoke.type = 'button';
-        revoke.textContent = '공유 취소';
+        revoke.textContent = t('share.revoke');
         revoke.onclick = async () => {
-          if (!(await askAppConfirm('이 공유 주소를 지금 회수할까요? 둘러보기에 올렸다면 목록에서도 즉시 내려갑니다.'))) return;
+          if (!(await askAppConfirm(t('share.revokeConfirm')))) return;
           revoke.disabled = true;
           const answer = await shareApi.revoke(item.id);
           if (!answer.ok) { $('share-feedback').textContent = shareFailure(answer); revoke.disabled = false; return; }
           forgetOwnPublicTrees();
-          $('share-feedback').textContent = '공유를 취소했어요. 새 요청은 즉시 차단됩니다.';
+          // #2990: 마지막 링크를 취소하면 서버가 둘러보기 소개도 끈다 — 그 사실을 한 줄로 알리고 스위치·서재 표시를 맞춘다.
+          const discoverStopped = answer.discoverStopped === true;
+          $('share-feedback').textContent = discoverStopped ? t('share.feedback.revokedDiscoverOff') : t('share.feedback.revoked');
+          if (discoverStopped) void paintShareDiscover();
           if ($('share-url').dataset.shareId === item.id) { $('share-created').hidden = true; }
           // 이어 불러온 오래된 주소도 화면에 남기고 '지난 주소'로 이동시킨다.
           shareRowsCache = shareRowsCache.map(row => row.id === item.id ? {...row,status:'revoked'} : row);
@@ -214,8 +218,8 @@ export function createSharePanel(deps) {
     const row = document.createElement('div');
     row.className = 'share-item share-revoked';
     const text = document.createElement('div'), strong = document.createElement('strong'), small = document.createElement('small');
-    strong.textContent = '공유 취소됨';
-    small.textContent = shareLabel(item) + ' · 담긴 횟수 ' + (Number(item.saveCount) || 0);
+    strong.textContent = t('share.itemRevoked');
+    small.textContent = t('share.itemMeta', {label: shareLabel(item), count: Number(item.saveCount) || 0});
     text.append(strong, small);
     row.append(text);
     return row;
@@ -254,22 +258,22 @@ export function createSharePanel(deps) {
     sharePreviewKey = ''; sharePreviewToken = '';
     $('share-create').disabled = true;
     $('share-preview-result').hidden = true;
-    $('share-feedback').textContent = '선택이 바뀌었어요. 공개 내용을 다시 미리 봐 주세요.';
+    $('share-feedback').textContent = t('share.feedback.selectionChanged');
     paintShareSteps('choose');
   }
   async function openSharePanel() {
     if (getSource() !== 'server' || !getMember()?.snapshot().owned || !window.LT41) {
-      notify('내 서버 기록에서 공유할 트리를 먼저 열어 주세요.'); return;
+      notify(t('share.notify.needServerTree')); return;
     }
     if (getMember().snapshot().dirty) {
-      notify('서버 저장이 끝난 뒤 공유 내용을 확인해 주세요.'); return;
+      notify(t('share.notify.waitSave')); return;
     }
     const loadingStyle = loadShareStyle();
     if (loadingStyle) {
       const openStartedAt = Date.now();
       const hash = location.hash;
       try { await loadingStyle; }
-      catch { notify('공유 창 모양을 불러오지 못했어요. 다시 열어 주세요.'); return; }
+      catch { notify(t('share.notify.styleFailed')); return; }
       // 불러오는 동안 Escape를 눌렀으면 이 열기를 취소한다(닫으려던 누름이 사라져 뒤늦게 열리는 것 방지).
       // 여는 신호가 닿기 직전(300ms 안)의 누름도 같은 취소로 본다. 그보다 이른 누름은 이미 다른 것을 닫은 것이므로 새 열기를 막지 않는다.
       if (location.hash !== hash || getSource() !== 'server' || !getMember()?.snapshot().owned ||
@@ -324,13 +328,13 @@ export function createSharePanel(deps) {
   $('share-preview').onclick = async () => {
     const button = $('share-preview'), payload = sharePayload();
     button.disabled = true;
-    $('share-feedback').textContent = '서버에서 공개 범위를 확인하고 있어요.';
+    $('share-feedback').textContent = t('share.feedback.checkingScope');
     const answer = await shareApi.preview(payload);
     button.disabled = false;
     if (!answer.ok) { $('share-feedback').textContent = shareFailure(answer); return; }
     sharePreviewKey = JSON.stringify(payload);
     sharePreviewToken = answer.preview.previewToken;
-    $('share-preview-summary').textContent = `“${displayTreeTitle(answer.preview.tree.title)}”의 ${answer.preview.tree.moments.length}개 순간을 공개합니다.${answer.preview.omittedPrivateMedia && uploadsEnabled() ? ' 비공개 업로드 ' + answer.preview.omittedPrivateMedia + '개는 제외됩니다.' : ''}`;
+    $('share-preview-summary').textContent = t('share.previewSummary', {title: displayTreeTitle(answer.preview.tree.title), count: answer.preview.tree.moments.length}) + (answer.preview.omittedPrivateMedia && uploadsEnabled() ? t('share.previewOmitted', {count: answer.preview.omittedPrivateMedia}) : '');
     $('share-preview-moments').replaceChildren();
     for (const moment of answer.preview.tree.moments) {
       const li = document.createElement('li');
@@ -339,7 +343,7 @@ export function createSharePanel(deps) {
     }
     $('share-preview-result').hidden = false;
     $('share-create').disabled = false;
-    $('share-feedback').textContent = '미리보기를 확인한 뒤 링크를 만들 수 있어요.';
+    $('share-feedback').textContent = t('share.feedback.previewDone');
     paintShareSteps('ready');
   };
   $('share-create').onclick = async () => {
@@ -347,7 +351,7 @@ export function createSharePanel(deps) {
     if (sharePreviewKey !== JSON.stringify(payload)) { invalidateSharePreview(); return; }
     const button = $('share-create');
     button.disabled = true;
-    $('share-feedback').textContent = '공유 주소를 만들고 있어요.';
+    $('share-feedback').textContent = t('share.feedback.creating');
     const answer = await shareApi.create({...payload, previewToken: sharePreviewToken});
     if (!answer.ok) { $('share-feedback').textContent = shareFailure(answer); button.disabled = false; return; }
     forgetOwnPublicTrees();
@@ -361,11 +365,11 @@ export function createSharePanel(deps) {
     $('share-reel-copy').dataset.url = reelUrl;
     // #2729: 생성 응답의 실제 상태를 그대로 반영한다. 링크 생성이 두 설정을 바꾸지는 않는다.
     void paintShareVisibility(answer.visibility);
-    void paintShareDiscover(answer.discover);
+    void paintShareDiscover(answer.discover, typeof answer.listed === 'boolean' ? answer.listed : null, typeof answer.pending === 'boolean' ? answer.pending : null);
     $('share-created').hidden = false;
     paintShareLineCopy();
     $('share-copy-note').textContent = '';
-    $('share-feedback').textContent = '새 공유 주소를 만들었어요. 공개 상태와 둘러보기 설정은 그대로이며, 전에 보낸 주소도 쓸 수 있어요.';
+    $('share-feedback').textContent = t('share.feedback.created');
     sharePreviewKey = ''; sharePreviewToken = '';
     shareNewMode = false;
     paintShareSteps('done');
@@ -375,43 +379,54 @@ export function createSharePanel(deps) {
     const input = $('share-url');
     try {
       await navigator.clipboard.writeText(input.value);
-      $('share-copy-note').textContent = '복사했어요.';
-      $('share-feedback').textContent = '공유 주소를 복사했어요.';
+      $('share-copy-note').textContent = t('share.feedback.copyDone');
+      $('share-feedback').textContent = t('share.feedback.copied');
     } catch {
       input.select();
       $('share-copy-note').textContent = '';
-      $('share-feedback').textContent = '주소를 선택했어요. 복사해 주세요.';
+      $('share-feedback').textContent = t('share.feedback.copySelected');
     }
   };
   $('share-reel-copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText($('share-reel-copy').dataset.url || '');
-      $('share-copy-note').textContent = '릴 주소를 복사했어요.';
-      $('share-feedback').textContent = '릴 주소를 복사했어요.';
+      $('share-copy-note').textContent = t('share.feedback.reelCopied');
+      $('share-feedback').textContent = t('share.feedback.reelCopied');
     } catch { $('share-feedback').textContent = shareCopyFailure(); }
   };
   // 공개 여부·둘러보기 소개: 설정과 같은 두 칸 선택(44px). 상태 글 줄은 없다.
-  async function paintShareDiscover(current = null) {
+  async function paintShareDiscover(current = null, currentListed = null, currentPending = null) {
     const paintId = ++shareDiscoverPaintId;
     const treeId = window.LT41?.tree?.id;
     if (!treeId) return;
-    const discover = typeof current === 'boolean' ? current
-      : await shareApi.getTreeDiscover(treeId).then(a => a.ok ? a.discover === true : null).catch(() => null);
+    let discover = typeof current === 'boolean' ? current : null;
+    let listed = typeof currentListed === 'boolean' ? currentListed : undefined;
+    let pending = typeof currentPending === 'boolean' ? currentPending : undefined;
+    if (discover === null) {
+      const answer = await shareApi.getTreeDiscover(treeId).then(a => (a?.ok ? a : null)).catch(() => null);
+      if (answer) {
+        discover = answer.discover === true;
+        listed = typeof answer.listed === 'boolean' ? answer.listed : discover;
+        pending = answer.pending === true;
+      }
+    }
     if (discover === null || paintId !== shareDiscoverPaintId) return;
     const off = $('share-disc-off'), on = $('share-disc-on');
     if (off) off.setAttribute('aria-checked', String(discover === false));
     if (on) on.setAttribute('aria-checked', String(discover === true));
-    deps.rememberDiscover?.(treeId, discover);
+    deps.rememberDiscover?.(treeId, discover, listed, pending);
   }
   const discOff = $('share-disc-off'); if (discOff) discOff.onclick = async () => { await setDiscover(false); };
   const discOn = $('share-disc-on'); if (discOn) discOn.onclick = async () => { await setDiscover(true); };
   async function setDiscover(next) {
     const treeId = window.LT41?.tree?.id;
-    if (!treeId) { $('share-feedback').textContent = '공개 상태를 바꿀 트리를 먼저 열어 주세요.'; return; }
+    if (!treeId) { $('share-feedback').textContent = t('share.feedback.needTreeForVisibility'); return; }
     const answer = await shareApi.setTreeDiscover(treeId, next);
     $('share-feedback').textContent = answer.ok
-      ? (next ? '둘러보기에 소개했어요.' : '둘러보기 소개를 껐어요. 링크를 받은 사람만 볼 수 있어요.')
-      : (answer.message || '둘러보기 설정을 바꾸지 못했어요.');
+      ? (next ? t('share.feedback.discoverOn') : t('share.feedback.discoverOff'))
+      : (answer.message || t('share.feedback.discoverFailed'));
+    // #2990: 공유 주소 없이 소개를 켜면 서버가 링크를 만들어 준다 — 만들어진 주소가 바로 보이게 목록을 다시 읽는다.
+    if (answer.ok) { forgetOwnPublicTrees(); void loadShareList(); }
     void paintShareDiscover();
   }
   async function paintShareVisibility(current = null) {
@@ -430,12 +445,12 @@ export function createSharePanel(deps) {
   const visPriv = $('share-vis-private'); if (visPriv) visPriv.onclick = async () => { await setVis('private'); };
   async function setVis(next) {
     const treeId = window.LT41?.tree?.id;
-    if (!treeId) { $('share-feedback').textContent = '공개 상태를 바꿀 트리를 먼저 열어 주세요.'; return; }
+    if (!treeId) { $('share-feedback').textContent = t('share.feedback.needTreeForVisibility'); return; }
     const answer = await shareApi.setTreeVisibility(treeId, next);
     if (answer.ok) forgetOwnPublicTrees();
     $('share-feedback').textContent = answer.ok
-      ? (next === 'private' ? '이 트리를 나만 보기로 바꿨어요.' : '이 트리를 공개로 바꿨어요.')
-      : (answer.message || '공개 상태를 바꾸지 못했어요.');
+      ? (next === 'private' ? t('share.feedback.visibilityPrivate') : t('share.feedback.visibilityPublic'))
+      : (answer.message || t('share.feedback.visibilityFailed'));
     void paintShareVisibility();
   }
 

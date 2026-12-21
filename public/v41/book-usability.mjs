@@ -1,15 +1,34 @@
 import { MSG } from './frame-messages.mjs';
 import {displayTreeTitle} from './tree-name.mjs';
 import {normalizeDateStyle} from './domain.mjs';
-import {AUTO_TITLE} from './auto-title.mjs';
+import {AUTO_TITLE, autoTitleFor} from './auto-title.mjs';
 import {normalizeTheme} from './header-state.mjs';
+import {getLang,intlLocale} from './i18n/index.mjs';
+import {displayGeneratedMomentTitle} from './i18n/generated-moment-title.mjs';
 // 기억책 사용성 규칙(2026-11-08 대표 피드백 1~9). 화면(iframe)과 셸이 같은 규칙을 쓰고,
 // 시험은 이 파일을 직접 불러 확인한다. 데이터는 읽기만 하고 바꾸지 않는다(표시 단계에서만 거른다).
 
-/** 사용자가 직접 쓴 제목인지. 자동 제목·빈 값이면 false. */
+// #790: 긴 날짜 표기 — 화면 언어로 쓴다(ko '3월 5일', ja '3月5日', 그 밖은 Intl).
+function longDateLabel(date) {
+  const lang = getLang();
+  if (lang === 'ja') return `${date.getMonth() + 1}月${date.getDate()}日`;
+  if (lang !== 'ko') {
+    try { return new Intl.DateTimeFormat(intlLocale(lang), { month: 'long', day: 'numeric' }).format(date); } catch { /* 아래 ko 표기로 */ }
+  }
+  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+}
+
+// #2995: 빈 제목 칸이 'undefined'·'null' 문자열로 저장된 것은 사용자 제목이 아니다.
+const MISSING_TITLE_LITERAL = /^(undefined|null)$/i;
+const isMissingTitleLiteral = value => MISSING_TITLE_LITERAL.test(String(value ?? '').trim());
+// #2995: 서버 검증을 거쳐 기본 제목('유튜브 영상' 등)으로 바뀐 제목도 화면 언어의 기본 제목으로 그린다.
+// 도메인 자동 제목('youtu.be에서 간직한 순간')은 기존처럼 화면에서 거른다.
+const GENERATED_MEDIA_TITLE = /^(?:유튜브 영상|YouTube video|비메오 영상|Vimeo video|틱톡 영상|TikTok video)$/i;
+
+/** 사용자가 직접 쓴 제목인지. 자동 제목·빈 값·잘못 저장된 'undefined'면 false. */
 export function isUserTitle(title) {
   const value = String(title ?? '').trim();
-  if (!value) return false;
+  if (!value || isMissingTitleLiteral(value)) return false;
   return !AUTO_TITLE.test(value);
 }
 
@@ -24,10 +43,11 @@ export function readTitleDisplay(context) {
   return normalizeTitleDisplay(context?.prefs?.titleDisplay ?? context?.titleDisplay);
 }
 
-/** 영상 제목(작은 글씨용). 받기 전에는 빈 값. */
+/** 영상 제목(작은 글씨용). 받기 전에는 빈 값. #2995: 잘못 저장된 'undefined'·'null'은 빈 값. */
 export function videoTitle(moment = {}) {
   const meta = moment.mediaMetadata || {};
-  return typeof meta.title === 'string' ? meta.title.trim() : '';
+  const title = typeof meta.title === 'string' ? meta.title.trim() : '';
+  return isMissingTitleLiteral(title) ? '' : title;
 }
 
 /** 내가 쓴 제목만. 빈 값·도메인 자동 제목·#344가 채운 영상 제목과 같은 값은 '없음'.
@@ -50,9 +70,24 @@ export function titleView(moment = {}, setting = 'both') {
   const mode = normalizeTitleDisplay(setting);
   const mine = userTitleText(moment);
   const video = videoTitle(moment);
-  const main = mode === 'video' ? (video || mine) : (mine || video);
+  const rawTitle = String(moment.title ?? '').trim();
+  const rawVideo = typeof moment.mediaMetadata?.title === 'string' ? moment.mediaMetadata.title.trim() : '';
+  const broken = isMissingTitleLiteral(rawTitle) || isMissingTitleLiteral(rawVideo);
+  const generated = !mine && !video && (broken || GENERATED_MEDIA_TITLE.test(rawTitle)) ? generatedTitleForUrl(moment.url) : '';
+  const main = (mode === 'video' ? (video || mine) : (mine || video)) || generated;
   const sub = mode === 'both' && mine && video ? video : '';
   return { setting: mode, main, sub, mine, video, note: String(moment.note ?? '').trim() };
+}
+
+// #2995: 제목을 못 받았거나 'undefined'로 잘못 저장된 순간은 화면 언어의 기본 제목으로 보여 준다(저장값은 건드리지 않는다).
+function generatedTitleForUrl(value) {
+  try {
+    const url = new URL(String(value ?? '').trim());
+    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    if (/\.(?:png|jpe?g|gif|webp)$/i.test(url.pathname)) return displayGeneratedMomentTitle('', 'photo');
+    if (/\.(?:mp4|webm)$/i.test(url.pathname)) return displayGeneratedMomentTitle('', 'video');
+    return displayGeneratedMomentTitle(autoTitleFor(url.href), 'link', url.hostname.replace(/^www\./, ''));
+  } catch { return ''; }
 }
 
 /** 화면에 쓸 짧은 제목 한 줄. 자동 제목('<도메인>에서 간직한 순간')은 거르고, 남는 제목이 없으면
@@ -70,14 +105,14 @@ export function formatDisplayDate(value, style) {
   if (matched) {
     const y = matched[1], m = matched[2].padStart(2, '0'), d = matched[3].padStart(2, '0');
     if (chosen === 'dash') return `${y}-${m}-${d}`;
-    if (chosen === 'long') return `${Number(matched[2])}월 ${Number(matched[3])}일`;
+    if (chosen === 'long') return longDateLabel(new Date(Number(matched[1]), Number(matched[2]) - 1, Number(matched[3])));
     return `${y}. ${m}. ${d}`;
   }
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return raw;
   const y = date.getFullYear(), m = String(date.getMonth() + 1).padStart(2, '0'), d = String(date.getDate()).padStart(2, '0');
   if (chosen === 'dash') return `${y}-${m}-${d}`;
-  if (chosen === 'long') return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  if (chosen === 'long') return longDateLabel(date);
   return `${y}. ${m}. ${d}`;
 }
 
@@ -136,9 +171,11 @@ export function titleParts(moment = {}) {
  * 화면은 그때 원본 링크(YouTube ↗)만 보여 준다.
  */
 export function mediaSourceText(mediaMetadata = {}) {
-  const title = typeof mediaMetadata?.title === 'string' ? mediaMetadata.title.trim() : '';
+  const rawTitle = typeof mediaMetadata?.title === 'string' ? mediaMetadata.title.trim() : '';
+  const title = isMissingTitleLiteral(rawTitle) ? '' : rawTitle;
   if (!title) return '';
-  const channel = typeof mediaMetadata?.channel === 'string' ? mediaMetadata.channel.trim() : '';
+  const rawChannel = typeof mediaMetadata?.channel === 'string' ? mediaMetadata.channel.trim() : '';
+  const channel = isMissingTitleLiteral(rawChannel) ? '' : rawChannel;
   return channel ? `${title} · ${channel}` : title;
 }
 
@@ -154,7 +191,7 @@ export function embedUrl(videoId, startSeconds = 0, lang = '') {
   const seconds = Number(startSeconds);
   const t = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
   // #2548: 재생기 글자는 화면 언어를 따른다 — 언어를 넘긴 길에서만 hl을 붙인다(옛 주소 그대로가 기본).
-  const hl = (lang === 'ko' || lang === 'en') ? `&hl=${lang}` : '';
+  const hl = (lang === 'ko' || lang === 'en' || lang === 'ja' || lang === 'es' || lang === 'pt' || lang === 'th') ? `&hl=${lang}` : '';
   return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0${t ? `&start=${t}` : ''}${hl}`;
 }
 

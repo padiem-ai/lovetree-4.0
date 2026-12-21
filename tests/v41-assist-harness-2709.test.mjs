@@ -166,12 +166,13 @@ test('#2709 옛 응답 호환: tool_call 필드 없는 응답과 next_action만 
   assert.equal(invalidPartial.nextAction, null, '부분 답의 옛 제안은 실행하지 않는다');
 });
 
-test('#2709 ask 답 언어: 클라이언트가 화면 언어를 싣고 서버는 ko|en만 넘긴다', async () => {
+test('#2709 ask 답 언어: 클라이언트가 화면 언어를 싣고 서버는 ko|en|ja만 넘긴다', async () => {
   const { createAiAssistHandler, ASSIST_ASK_PATH, assistAskLocale } = await import('../server/ai-assist.js');
   assert.equal(assistAskLocale('ko'), 'ko');
   assert.equal(assistAskLocale('en'), 'en');
   assert.equal(assistAskLocale(' EN '), 'en');
-  assert.equal(assistAskLocale('ja'), '');
+  assert.equal(assistAskLocale('ja'), 'ja');
+  assert.equal(assistAskLocale(' JA '), 'ja');
   assert.equal(assistAskLocale(''), '');
   assert.equal(assistAskLocale(undefined), '');
   const sent = [];
@@ -193,8 +194,9 @@ test('#2709 ask 답 언어: 클라이언트가 화면 언어를 싣고 서버는
   };
   assert.equal((await ask({ question: '이 화면 뭐야?', locale: 'ko' })).locale, 'ko');
   assert.equal((await ask({ question: '이 화면 뭐야?', locale: 'en' })).locale, 'en');
+  assert.equal((await ask({ question: 'この画面は？', locale: 'ja' })).locale, 'ja');
   const missing = await ask({ question: 'What is on this screen?', locale: 'fr' });
-  assert.equal('locale' in missing, false, 'ko|en이 아니면 보내지 않고 창구가 질문 언어로 답한다');
+  assert.equal('locale' in missing, false, 'ko|en|ja가 아니면 보내지 않고 창구가 질문 언어로 답한다');
   const absent = await ask({ question: 'What is on this screen?' });
   assert.equal('locale' in absent, false, '화면 언어 값이 없으면 비워 둔다');
 });

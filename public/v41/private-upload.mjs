@@ -98,10 +98,9 @@ export function mountPrivateUpload({form,assets,getSubject,getState,onChange,onU
  // 표시 이름: 내부 번호 대신 올릴 때 원래 파일 이름, 없으면 종류·날짜.
  function assetLabel(asset){
   if(asset?.label)return String(asset.label);
-  const kind=asset?.mime?.startsWith('image/')?'사진':'영상';
-  const date=asset?.createdAt?new Date(asset.createdAt):null;
-  if(date&&!Number.isNaN(date.getTime()))return kind+' · '+(date.getMonth()+1)+'월 '+date.getDate()+'일';
-  return kind;
+  const kind=t(asset?.mime?.startsWith('image/')?'media.kindPhoto':'media.kindVideo');
+  const shown=asset?.createdAt?formatDisplayDate(asset.createdAt,'long'):'';
+  return shown?kind+' · '+shown:kind;
  }
  function usingMoments(asset){return (getState()?.trees||[]).flatMap(t=>t.moments).filter(m=>assetName(m.url)===asset.name);}
  // #1097: 목록은 4열 격자(파일 이름 · 쓰는 순간 수)다. 파일을 누르면 아래에 쓰는 순간과 지우기·첨부가 보인다.

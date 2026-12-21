@@ -39,6 +39,8 @@ const workspace = (trees) => ({ revision: 1, state: { version: 1, trees, prefs: 
 const HANGUL_FN = (userText = []) => {
   const out = [];
   const seen = new Set();
+  // #790(12-20 규칙): 사전 열쇠로 찾았지만 고른 말·en 에 없어 ko 로 대신 보인 글(LT41_I18N_FALLBACK_USED)은 번역 대기로 보고 실패로 보지 않는다.
+  const usedFallback = new Set((globalThis.LT41_I18N_FALLBACK_USED || []).map((x) => String(x || '').replace(/s+/g, ' ').trim()));
   const visible = (el) => {
     if (!el) return false;
     try { if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true })) return false; } catch { /* 무시 */ }
@@ -54,6 +56,7 @@ const HANGUL_FN = (userText = []) => {
     const key = kind + '|' + value;
     if (seen.has(key)) return;
     seen.add(key);
+    if (usedFallback.has(value)) return;
     let path = el.tagName.toLowerCase();
     if (el.id) path += '#' + el.id;
     else if (typeof el.className === 'string' && el.className.trim()) path += '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.');
@@ -363,7 +366,7 @@ const phaseTwoScreens = {
     const notice = await page.locator('#quick-preview .quick-saved-status').innerText();
     const savedTitle = await page.locator('#quick-preview .quick-preview-title').innerText();
     assert.equal(await page.locator('#quick-preview .quick-saved-view').innerText(), 'View in tree', '결과 카드에 트리에서 보기 링크');
-    assert.equal(ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === 'https://example.test/photo.jpg')?.title, '사진으로 남긴 순간');
+    assert.equal(ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === 'https://example.test/photo.jpg')?.title, 'Moment saved as a photo');
     await page.locator('#write-panel [data-close="write-panel"]').click();
     await page.evaluate(() => {
       const dataTransfer = new DataTransfer();
@@ -373,7 +376,7 @@ const phaseTwoScreens = {
     await page.locator('#quick-saved-refine').waitFor();
     await check('떠 있는 저장 안내');
     assert.equal(ws.state.trees.find(tree => tree.id === 'inbox')?.title, '모아둔 순간');
-    assert.equal(ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === 'https://example.test/second-photo.jpg')?.title, '사진으로 남긴 순간');
+    assert.equal(ws.state.trees.flatMap(tree => tree.moments).find(moment => moment.url === 'https://example.test/second-photo.jpg')?.title, 'Moment saved as a photo');
     assert.equal(notice, '✓ Saved to Collected moments', '#2945: 실제로 담긴 트리 이름');
     assert.equal(savedTitle, 'Moment saved as a photo', '결과 카드에 순간 제목');
   }

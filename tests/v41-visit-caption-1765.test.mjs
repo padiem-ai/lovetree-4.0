@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { scanText } from './helpers/contrast-scan.mjs';
+import ko from '../public/v41/i18n/ko.mjs';
+import ja from '../public/v41/i18n/ja.mjs';
 
 const REQUIRE = process.env.LT_1765_REQUIRE === '1';
 let chromium, skip = false;
@@ -191,6 +193,35 @@ test('#1765 둘러보기로 나오면 감상 중 안내 줄이 사라지고 방�
   } finally {
     await browser.close();
   }
+});
+
+// #3022: 방문 첫 토스트·AI 명예회원 안내·방문 중 저장 막힘 안내가 코드에 박힌 한국어가 아니라 언어 사전(ko 열쇠)을 쓴다.
+test('#3022 방문 첫 토스트·AI 명예회원 안내·저장 막힘 안내는 언어 사전 문구를 쓴다(ja·ko)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(skip);
+  for (const key of ['visit.intro', 'visit.introAi', 'visit.introPrivateMedia', 'visit.readOnly']) assert.ok(ko[key], 'ko 열쇠 ' + key);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot(browser, 390, 844, { aiTester: true });
+    try {
+      await h.page.goto(`${h.base}/v41/?lang=ja#visit/${VISIT_ID}/book`, { waitUntil: 'domcontentloaded' });
+      await h.page.waitForFunction(() => {
+        const t = document.getElementById('toast');
+        return !!t && !t.hidden && t.hasAttribute('data-visitor-intro') && window.LT41?.visitReadOnly === true;
+      }, null, { timeout: 25000 });
+      const intro = await h.page.evaluate(() => document.getElementById('toast').textContent.replace(/\s+/g, ' ').trim());
+      assert.equal(intro, [ja['visit.intro'] || ko['visit.intro'], ja['visit.introAi'] || ko['visit.introAi']].join(' '), '일본어 방문 첫 토스트는 사전 문구(일본어가 아직 없으면 ko 대체)');
+      assert.doesNotMatch(intro, /undefined|null|NaN/, '토스트에 빈 값 없음');
+      const blocked = await h.page.evaluate(async () => {
+        const { guardVisitWrite } = await import('/v41/api.mjs');
+        return guardVisitWrite('/api/workspace', { method: 'PUT' });
+      });
+      assert.equal(blocked?.code, 'visit_read_only', '방문 중 저장은 막힌다');
+      assert.equal(blocked?.message, ja['visit.readOnly'] || ko['visit.readOnly'], '저장 막힘 안내는 사전 문구');
+    } finally {
+      await h.ctx.close();
+      await new Promise((ok) => h.server.close(ok));
+    }
+  } finally { await browser.close(); }
 });
 
 // #2130: 방문 문패의 'AI 명예회원' 낱말 — 누르거나 초점을 주면 뜻을 한 줄로 보인다(title 속성만 쓰지 않는다).
@@ -960,7 +991,7 @@ test('#1443 방문 화면: 트리 카드에 그림이 보이고, 주인 줄이 �
   const tree = { ...visitTree, moments: [video('m1', '첫 영상', null, 'dQw4w9WgXcQ'), video('m2', '둘째 영상', 'm1', 'aaaaaaaaaa2'), moment('m3', '글만 남긴 순간', 'm2')], edges: [] };
   try {
     for (const [width, height, theme, ownerTrees] of [[1440, 900, 'night', 1], [390, 844, 'garden', 1], [390, 844, 'night', 3]]) {
-      const h = await boot(browser, width, height, { tree, theme, owner: { handle: 'test_garden' }, ownerTrees });
+      const h = await boot(browser, width, height, { tree, theme, owner: { handle: 'test_garden', followerCount: 3 }, ownerTrees });
       const key = width + ' ' + theme + ' 공개 트리 ' + ownerTrees + '개';
       try {
         await h.page.goto(h.base + '/v41/#visit/' + VISIT_ID + '/tree', { waitUntil: 'domcontentloaded' });
@@ -979,7 +1010,7 @@ test('#1443 방문 화면: 트리 카드에 그림이 보이고, 주인 줄이 �
           return { height: caption.getBoundingClientRect().height, width: caption.getBoundingClientRect().width, bottom: caption.getBoundingClientRect().bottom, text: caption.innerText, title: box(':scope > span'), owner: box('.visitor-owner'), summary: caption.querySelector('.visitor-owner-summary')?.textContent || '', summaryBox: box('.visitor-owner-summary'),
             follow: box('.visitor-owner-follow'), social: box('#lt-visitor-social'), note: box('.visitor-owner-note'), link: box('.visitor-owner-link'), overflow: caption.scrollWidth - caption.clientWidth };
         });
-        assert.equal(band.summary, '@test_garden · 공개 트리 ' + ownerTrees + '개', key + ' 주인 줄 글은 그대로다');
+        assert.equal(band.summary, '@test_garden · 팔로워 3명 · 공개 트리 ' + ownerTrees + '개', key + ' 주인 줄 글: 팔로워 수와 공개 트리 수');
         assert.ok(band.follow.height >= 44 && band.social.height >= 44, key + ' 팔로우·댓글·반응 누름 44px');
         assert.ok(band.title.bottom <= band.social.bottom + 1 && band.title.top >= band.social.top - 1 && band.title.right <= band.social.left, key + ' 제목과 댓글·반응이 같은 줄에 겹치지 않고 놓인다');
         assert.ok(band.overflow <= 1, key + ' 띠가 가로로 넘치지 않는다');

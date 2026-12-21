@@ -8,6 +8,8 @@ import { ASSIST_GENERIC_TIMEOUT_MS, requestGenericAssistJson } from './ai-assist
 import { logGenericFailure } from './generic-endpoint.js';
 import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { YOUTUBE_VIDEO_ID, createYoutubeOembedClient, youtubeVideoId } from './youtube-oembed.js';
+import { FIND_SHORT_CLIP_SECONDS, FIND_CLIP_MAX_SECONDS, findItemKind } from '../public/v41/find-kind.mjs';
+export { FIND_SHORT_CLIP_SECONDS, FIND_CLIP_MAX_SECONDS, findItemKind };
 
 // #2501 AI 도우미 2단계: 트리 정리(tree_tidy)·소개글(intro). 브라우저 → 러브트리 서버 → 일반 창구(POST /v1/tasks/generic).
 // #2880: 옛 B14 전용 창구 길(lovetree_assistant, callJsonLane·callFindLane)과 되돌림은 걷어 냈다 — 창구가 실패하면 지금의 실패 안내로 끝난다.
@@ -295,7 +297,7 @@ export function buildReviewRequest({ subjectId, tree, locale = 'ko', userHashSec
     body: {
       mode: 'tree_review',
       user_hash: assistUserHash(subjectId, userHashSecret),
-      locale: locale === 'en' ? 'en' : 'ko',
+      locale: ['en', 'ja', 'es', 'pt', 'th'].includes(locale) ? locale : 'ko',
       review: {
         tree: { id: String(tree.id), name: clip(tree.title || tree.subject, 200) || '트리' },
         branches,
@@ -479,7 +481,7 @@ export function buildFindRequest({ subjectId, query = '', locale = 'ko', tree = 
     user_hash: assistUserHash(subjectId, userHashSecret),
     find: {
       query: clip(query, FIND_QUERY_MAX),
-      locale: locale === 'en' ? 'en' : 'ko',
+      locale: ['en', 'ja', 'es', 'pt', 'th'].includes(locale) ? locale : 'ko',
       context,
       exclude_video_ids: (Array.isArray(excludeVideoIds) ? excludeVideoIds : []).slice(0, FIND_EXCLUDE_LIMIT),
       limits: { max_results: FIND_MAX_RESULTS }
@@ -738,7 +740,7 @@ export function findExampleArtist(trees) {
 export function findClarifyExample(trees, locale = 'ko') {
   const artist = findExampleArtist(trees);
   if (!artist) return { artist: '', example: '' };
-  return { artist, example: locale === 'en' ? `${artist} concert fancam` : `${artist} 콘서트 직캠` };
+  return { artist, example: locale === 'en' ? `${artist} concert fancam` : locale === 'ja' ? `${artist} のコンサート ファンカム` : `${artist} 콘서트 직캠` };
 }
 
 /** 말로 찾기 문장에서 일반 검색에 보낼 낱말 — 끝의 부탁 말('영상 찾아 줘' 같은)만 떼어 낸다. */
@@ -754,29 +756,6 @@ export function buildFindSearchQuery({ query = '', tree = null, moment = null } 
   const momentTitle = clip(strip(moment?.title), 200);
   if (momentTitle) return momentTitle;
   return clip(tree?.title || tree?.subject || '', 200);
-}
-
-// #2957: 말로 찾기 결과 카드의 짧은 표시 — 제목·채널·길이로 무엇인지 가른다(화면은 이 값을 i18n 이름으로 보여 준다).
-//  shorts: 쇼츠 표시(#shorts·Shorts·쇼츠)가 있거나 60초 이하 · fancam: 직캠·팬캠 표시 · stage: 무대·음악방송·라이브·콘서트 표시
-//  clip: 위에 해당하지 않는 3분 이하 영상 · '': 보통 영상(표시 없음)
-export const FIND_SHORT_CLIP_SECONDS = 60;
-export const FIND_CLIP_MAX_SECONDS = 180;
-const FIND_SHORTS_TEXT = /(?:#\s*shorts?\b|\bshorts?\b|쇼츠|숏츠)/i;
-const FIND_FANCAM_TEXT = /(?:직캠|팬캠|facecam|fancam|focus\s*cam)/i;
-const FIND_STAGE_TEXT = /(?:무대|\bstage\b|음악방송|뮤직뱅크|인기가요|엠카운트다운|음악중심|컴백|라이브|\blive\b|페스티벌|festival|performance)/i;
-const FIND_CONCERT_TEXT = /(?:concert|콘서트|공연)/i;
-export function findItemKind(item = {}) {
-  const title = String(item?.title ?? '');
-  const channel = String(item?.channel ?? item?.channelTitle ?? '');
-  const text = title + ' ' + channel;
-  const duration = Number.isFinite(item?.durationSeconds) && item.durationSeconds > 0 ? Math.round(item.durationSeconds) : 0;
-  if (item?.isShorts === true || (duration > 0 && duration <= FIND_SHORT_CLIP_SECONDS) || FIND_SHORTS_TEXT.test(text)) return 'shorts';
-  if (FIND_FANCAM_TEXT.test(text)) return 'fancam';
-  if (FIND_STAGE_TEXT.test(text)) return 'stage';
-  // 길이를 알면 3분 이하는 '짧은 클립' — 제목에 콘서트 같은 말만 있어도 무대라 하지 않는다.
-  if (duration > 0 && duration <= FIND_CLIP_MAX_SECONDS) return 'clip';
-  if (FIND_CONCERT_TEXT.test(text)) return 'stage';
-  return '';
 }
 
 /** 무대·직캠처럼 긴 영상을 찾는 요청에서 뒤로 밀 항목(쇼츠·짧은 클립)인가. */
@@ -940,7 +919,7 @@ export function createAssistJsonHandler({
       if (lane === 'find') {
         if (!isFindEnabled()) { log({ lane: 'find', result: 'find_unavailable', reason: 'off' }); return reply(503, { error: { code: 'find_unavailable', message: '지금은 말로 찾을 수 없어요. 주소를 붙여 넣어 주세요.' } }); }
         const query = clip(body?.query, FIND_QUERY_MAX);
-        const locale = body?.locale === 'en' ? 'en' : 'ko';
+        const locale = ['en', 'ja', 'es', 'pt', 'th'].includes(body?.locale) ? body.locale : 'ko';
         const findTreeId = typeof body?.tree_id === 'string' ? body.tree_id : '';
         const findMomentId = typeof body?.moment_id === 'string' ? body.moment_id : '';
         if ((findTreeId && !ID_RE.test(findTreeId)) || (findMomentId && !ID_RE.test(findMomentId))) throw new ApiError(400, 'find_invalid_request', '찾을 내용을 확인해 주세요.');
@@ -1198,6 +1177,12 @@ export function createAssistJsonHandler({
       if (answer.status === 'unavailable' || !normalized.proposals.length) {
         // reason(#2646): 창구가 unavailable로 답했는지(upstream_unavailable), 제안 칸 모양이 아닌지(shape), 검사 뒤 제안이 0개인지(empty)를 가른다.
         const reason = answer.status === 'unavailable' ? 'upstream_unavailable' : !Array.isArray(lane === 'tree_tidy' ? answer.tag_proposals : answer.blurb_proposals) ? 'shape' : 'empty';
+        // #2983: tree_tidy 는 정상 답(배열)인데 검사 뒤 붙일 태그가 하나도 없으면 실패가 아니라 정리할 곳 없음(nothing)으로 알린다.
+        //        창구 실패(unavailable)·모양 깨짐(shape)은 지금처럼 unavailable 로 남긴다. 기록·장부는 tree_review 빈 결과와 같다.
+        if (lane === 'tree_tidy' && reason === 'empty') {
+          emit(metrics.unavailable); log({ lane, result: 'unavailable', reason, ms: now() - started, moments: built.considered, dropped: normalized.droppedByReason });
+          return reply(200, { status: 'nothing', proposals: [], considered: built.considered, remaining: built.remaining ?? 0 });
+        }
         // #2646: 버린 이유별 개수는 개수만 남긴다(태그 원문·순간 id 값 없음). tree_review의 dropped와 같은 자리다.
         emit(metrics.unavailable); log({ lane, result: 'unavailable', reason, ms: now() - started, moments: built.considered, ...(lane === 'tree_tidy' ? { dropped: normalized.droppedByReason } : {}) }); return reply(200, { status: 'unavailable', proposals: [] });
       }

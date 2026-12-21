@@ -92,7 +92,7 @@ function readBody(request) {
 
 export function assistAskLocale(raw) {
   const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  return value === 'ko' || value === 'en' ? value : '';
+  return value === 'ko' || value === 'en' || value === 'ja' || value === 'es' || value === 'pt' || value === 'th' ? value : '';
 }
 
 async function readLimitedText(body, maxBytes) {

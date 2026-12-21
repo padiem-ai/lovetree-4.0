@@ -53,11 +53,12 @@
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 /* ---------- 이 사이트에 끼우면서 더한 것 ---------- */
-:host{display:block;position:absolute;inset:0;--lemon:#ffe143;font:520 16px/1.35 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:-.035em;word-break:keep-all}
+:host{display:block;position:absolute;inset:0;--lemon:var(--brand,#ffe04d);font:520 16px/1.35 'Pretendard Variable',Pretendard,sans-serif;letter-spacing:-.035em;word-break:var(--wrap,keep-all)}
 *{box-sizing:border-box}button,input,textarea{border:0;padding:0;font:inherit;letter-spacing:inherit;color:inherit;background:none}button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:3px solid #70a0ff;outline-offset:2px}i svg{display:block;width:18px;height:18px}
 .frame{position:relative;display:block;overflow:hidden;width:100%;height:100%;background:#302e2e}.frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.lemon{display:block;aspect-ratio:1;width:100%;background:url(/v5/limone/assets/limone.png) var(--x) var(--y)/300% 200% no-repeat}
+.lemon{display:block;aspect-ratio:1;width:100%;background:url(/v5/limone/assets/limone.webp) var(--x) var(--y)/300% 200% no-repeat}
+.lemon.rewind{background:center/contain no-repeat url(/v5/lemon/rewind.png)}
 .shape{height:100%}.shape .canvas,.full.shape .canvas{height:100%;min-height:0;border-radius:inherit}
 .full .canvas{border-radius:20px}
 .variant:empty{display:none}
@@ -128,3 +129,22 @@
 .book .canvas{background:radial-gradient(ellipse at 48% 8%,#f7eadc,#dcbda5)}
 .wall .canvas{background:radial-gradient(ellipse at 52% 12%,#47435b,#191720)}
 .wall .node{background:linear-gradient(155deg,#ffffffc9,#ffffff25);box-shadow:0 9px 26px #14101e59}
+
+/* #3000 묶음 C: 2판의 꽃 나무(bloom) · 밤 덩굴(vine) */
+/* ---------- 6판(그림 4): 꽃 나무(bloom) · 밤 덩굴(vine) ---------- */
+:is(.bloom,.vine) .canvas{touch-action:none;cursor:grab}
+:is(.bloom,.vine) .field svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+:is(.bloom,.vine) .field .br{stroke-dasharray:1600;stroke-dashoffset:1600;animation:grow 1s var(--d,0s) ease-out forwards}
+:is(.bloom,.vine) .field .bl{transform-box:fill-box;transform-origin:center;animation:bloom .5s calc(.4s + var(--d,0s)) both}
+.calm:is(.bloom,.vine) .field :is(.br,.bl),.calm :is(.bloom,.vine) .field :is(.br,.bl){animation:none;stroke-dashoffset:0}
+@keyframes grow{to{stroke-dashoffset:0}}
+:is(.bloom,.vine) .twig .node{width:100%;aspect-ratio:1.1;border-radius:50%;border:6px solid var(--ring);padding:4px;background:var(--ring);box-shadow:0 10px 22px #0003}
+.vine .twig .node{border-radius:22%;aspect-ratio:1.6;border-width:3px}
+:is(.bloom,.vine) .twig .node[aria-pressed=true]{outline:4px solid #ffd84d;outline-offset:3px}
+:is(.bloom,.vine) .twig .node u{font-size:21px;min-width:38px;height:33px}
+.bloom .variant,.vine .variant,.bloom .zoom,.vine .zoom{background:#fffef4f0;box-shadow:0 4px 12px #39271e12}
+.vine .variant,.vine .zoom{background:#1d2547ee;color:#eef2ff}
+.vine .variant button[aria-pressed=true]{background:#eef2ff;color:#121a33}
+:is(.bloom,.vine) .field svg{stroke:none}
+:is(.bloom,.vine) .field :is(.bl,.st) path,:is(.bloom,.vine) .field path.st{stroke:none;stroke-dasharray:none;animation:none}
+.bloom .field .trunk{stroke-width:30;stroke-dasharray:none;animation:none}

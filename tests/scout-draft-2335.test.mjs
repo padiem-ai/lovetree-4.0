@@ -485,3 +485,89 @@ test('#2450 AI의 새 가수 말은 자동 태그가 아니라 새 태그 제안
   assert.deepEqual(out.tags, [], '후보 밖 가수 태그는 확정하지 않는다');
   assert.deepEqual(out.new_tag_suggestions, ['JELLO']);
 });
+
+
+test('보안 점검 2026-12-18: 스카우트 초안은 로그인 계정 기준 분당 10회로 제한한다', async () => {
+  const limiter = createRateLimiter({ now: () => 1000 });
+  let subject = 'user-1';
+  let upstream = 0;
+  const handler = createScoutDraftHandler({
+    authenticate: async () => ({ productId: 'lovetree', subjectId: subject }),
+    productId: 'lovetree', genericUrl: 'https://draft.example/', genericKey: 'k', userHashSecret: 'secret', rateLimiter: limiter,
+    fetchImpl: async () => { upstream += 1; return { ok: true, status: 200, async text() { return JSON.stringify({ status: 'ok', text: JSON.stringify({ title: '제목', tags: [], new_tag_suggestions: [], emotions: [] }) }); } }; }
+  });
+  for (let i = 0; i < 10; i += 1) assert.equal((await handler(req(VIDEO))).status, 200);
+  const blocked = await handler(req(VIDEO));
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, 'rate_limited');
+  assert.ok(Number(blocked.headers['retry-after']) > 0);
+  assert.equal(upstream, 10, '한도가 넘은 요청은 창구를 부르지 않는다');
+  subject = 'user-2';
+  assert.equal((await handler(req(VIDEO))).status, 200, '다른 사람 한도와 섞이지 않는다');
+});
+
+// #2988: 서버 후보 생성(scout-draft)도 화면과 같은 규칙을 쓴다 — 제목 조각·방송 이름·일반 낱말 금지, 여러 낱말 가수는 통째로.
+test('#2988 스카우트 후보는 제목 조각·일반 낱말을 빼고 잘 알려진 가수는 통째로 한 후보로 낸다', () => {
+  const wrong = (list) => list.filter((c) => c.type === '가수' || c.type === '노래');
+  for (const title of [
+    '@MCOUNTDOWN_2026.9.17',
+    'HOT 뮤직뱅크',
+    'HOT 방송',
+    '미국에서 망치를 든 이유 | FIM-LOG',
+    'FIM-LOG',
+    'BOOMPALA MUSIC GLOBAL',
+    'MUSIC GLOBAL LOG HOT LIVE STAGE 방송'
+  ]) {
+    const out = wrong(scoutTagCandidateList({ title, channel: '', knownTags: [] }));
+    assert.deepEqual(out, [], title + ': ' + JSON.stringify(out));
+  }
+  const stage = scoutTagCandidateList({ title: '@MCOUNTDOWN_2026.9.17', channel: '', knownTags: [] });
+  assert.deepEqual(stage.map((c) => c.key), ['무대:엠카운트다운']);
+
+  for (const [title, artist] of [
+    ['LE SSERAFIM (르세라핌) \'EASY\' 직캠', 'LE SSERAFIM'],
+    ['ILLIT (아일릿) \'Magnetic\'', 'ILLIT'],
+    ['aespa (에스파) \'Supernova\'', 'aespa'],
+    ['Stray Kids (스트레이 키즈) \'특\' M/V', 'Stray Kids']
+  ]) {
+    const out = scoutTagCandidateList({ title, channel: '', knownTags: [] });
+    const artists = out.filter((c) => c.type === '가수').map((c) => c.label);
+    assert.deepEqual(artists, [artist], title + ': ' + JSON.stringify(out));
+    assert.ok(!out.some((c) => c.type === '가수' && /^(LE|SSERAFIM|Stray|Kids)$/.test(c.label)), '가수 이름을 조각내지 않는다: ' + JSON.stringify(out));
+  }
+  // 사이트 태그에 잘못 들어간 일반 낱말도 후보로 다시 보내지 않는다.
+  const site = siteTagCandidatesFromRows([
+    { key: '가수:MUSIC', type: '가수', label: 'MUSIC' },
+    { key: '가수:HOT', type: '가수', label: 'HOT' },
+    { key: '노래:방송', type: '노래', label: '방송' },
+    { key: '가수:ILLIT', type: '가수', label: 'ILLIT' }
+  ], 'HOT MUSIC 방송 ILLIT', '');
+  assert.deepEqual(site.map((c) => c.key), ['가수:ILLIT']);
+  // 후보 규칙이 바뀌었으므로 기준판을 tags-5로 올려 기존 자동 태그 행을 다음 밤 배치에서 다시 만들게 한다.
+  assert.equal(SCOUT_CATALOG_VERSION, 'tags-5');
+  // #2988 다시 열림: 운영 오답 다섯·약한 오답(일반 무대 낱말·소문자 해시태그) → 가수·노래·무대 오답 0, 정상 예는 그대로.
+  for (const title of [
+    'BTS 작은 것들을 위한 시 (Boy With Luv) MV',
+    "BTS World Tour 'Arirang' Tokyo Day 1",
+    "BTS CONCERT '2.0 + NORMAL'",
+    '스키즈 직캠 조회수 1등은? #shorts…현진',
+    '[#최애직캠] Stray Kids FELIX…',
+    '#straykids #shorts',
+    'BTS 월드투어 투어 콘서트 무대 직캠'
+  ]) {
+    const list = scoutTagCandidateList({ title, channel: '', knownTags: [] });
+    const bad = list.filter((c) => (c.type === '가수' && /^(Boy With Luv|straykids|투어|콘서트|무대|직캠)$/i.test(c.label))
+      || (c.type === '노래' && /^(Arirang|2\.0 \+ NORMAL|shorts…현진|현진|최애직캠|FELIX)$/i.test(c.label))
+      || (c.type === '무대' && /^(투어|월드투어|콘서트|무대|직캠)$/i.test(c.label)));
+    assert.deepEqual(bad, [], title + ': ' + JSON.stringify(list));
+  }
+  assert.deepEqual(scoutTagCandidateList({ title: '#straykids #shorts', channel: '', knownTags: [] }).map((c) => c.key), ['가수:Stray Kids']);
+  assert.deepEqual(scoutTagCandidateList({ title: 'BTS Dynamite Official MV', channel: '', knownTags: [] }).map((c) => c.key), ['가수:BTS', '노래:Dynamite']);
+  assert.deepEqual(scoutTagCandidateList({ title: 'BTS KGMA', channel: '', knownTags: [] }).map((c) => c.key), ['가수:BTS', '무대:KGMA']);
+  // #2988 남은 오답: 사람 이름은 노래로, 그룹 멤버는 가수로 후보에 넣지 않는다 — 기준판 tags-5로 밤 배치 재생성.
+  for (const title of ['BLACKPINK LISA 4K 직캠', 'LISA Official MV', 'HARUNA Official MV', '하루나 (HARUNA) - ZAP', '[4K] 하루나 (HARUNA) 직캠']) {
+    const out = scoutTagCandidateList({ title, channel: '', knownTags: [] });
+    assert.equal(out.some((c) => (c.type === '가수' || c.type === '노래') && /^(LISA|HARUNA)$/i.test(c.label)), false, title + ': ' + JSON.stringify(out));
+  }
+  assert.equal(SCOUT_CATALOG_VERSION, 'tags-5');
+});

@@ -21,6 +21,7 @@ const { streamAiAssist } = await import('../public/v41/ai-assist.mjs');
 const { createAssistEngine } = await import('../public/v41/assist/assist-engine.mjs');
 const { createAssistStore } = await import('../public/v41/assist/assist-store.mjs');
 const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
+const { toolsFor } = await import('../public/v41/assist/tool-catalog.mjs');
 
 const productId = 'lovetree-4-0';
 const shareId = 'public-test-000000000001';
@@ -815,4 +816,90 @@ test('#2983 진행 이벤트가 섞인 스트림에서 도우미 대화는 진�
   assert.deepEqual(stages, ['accepted', 'model_started', 'tool_selected:create_tree']);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].body.stream, true, '대화 요청은 지금처럼 stream:true 로 보낸다');
+});
+
+// #2989: 자유 입력의 정리·태그 요청은 tree_tidy 도구 설명과 지시문(ko·en, 일반 창구·옛 길)으로 잇는다.
+test('#2989 지시문·도구 설명: 정리·태그 요청은 tree_tidy 도구를 바로 부르게 한다(ko·en, 일반 창구·옛 길)', () => {
+  const declared = toolsFor({ screen: 'tree', items: [] }, { owned: true, writable: true });
+  const tidy = declared.find(tool => tool.name === 'tree_tidy');
+  assert.ok(tidy, 'tree 화면에서 tree_tidy 도구가 선언된다');
+  assert.match(tidy.description, /태그 없는 순간/);
+  assert.deepEqual(tidy.parameters, { type: 'object', properties: {}, required: [], additionalProperties: false });
+  assert.equal(toolsFor({ screen: 'tree', items: [] }, { owned: true, writable: false }).some(tool => tool.name === 'tree_tidy'), false, '읽기 전용에는 선언하지 않는다');
+  const tools = [{ name: 'tree_tidy' }];
+  const ko = askInstruction({ screen_context: { screen: 'tree' }, locale: 'ko', tools });
+  assert.match(ko, /"이 트리 정리해 줘".*tree_tidy 도구를 바로 호출하세요/);
+  assert.match(ko, /약속 문장만 남기지 말고/);
+  const en = askInstruction({ screen_context: { screen: 'tree' }, locale: 'en', tools });
+  assert.match(en, /tidy this tree/);
+  assert.match(en, /call the tree_tidy tool right away/);
+  assert.match(en, /instead of writing only a promise/);
+  const oldKo = askInstruction({ question: '이 트리 정리해 줘', locale: 'ko', tools });
+  assert.match(oldKo, /tree_tidy 도구를 바로 호출하세요/);
+  assert.match(oldKo, /약속 문장만 남기지 말고/);
+  const oldEn = askInstruction({ question: 'tidy this tree', locale: 'en', tools });
+  assert.match(oldEn, /call the tree_tidy tool right away/);
+  assert.match(oldEn, /instead of replying with only a promise/);
+  assert.match(askInstruction({ screen_context: { screen: 'tree' }, locale: 'ko' }), /약속 문장만 남기지 말고/);
+  assert.match(askInstruction({ question: 'hello', locale: 'en' }), /instead of replying with only a promise/);
+});
+
+test('#2989 일반 창구: tree_tidy 도구 선언이 요청에 실리고 지시문에 정리 규칙이 들어간다', async () => {
+  const calls = [];
+  const wire = buildScreen({ screen: 'tree', cards });
+  const body = { question: '이 트리 정리해 줘', ...wire, tool_names: ['tree_tidy'] };
+  const { response } = await callHandler(genericWindow({ pieces: ['{"text":"정리해 드릴게요.","proposals":{},"next_action":null}'], calls }), body);
+  assert.equal(response.status, 200);
+  const declared = calls[0].body.tools.find(tool => tool.function.name === 'tree_tidy');
+  assert.ok(declared, 'tree_tidy 도구가 선언된다');
+  assert.match(declared.function.description, /태그 없는 순간/);
+  assert.deepEqual(declared.function.parameters, { type: 'object', properties: {}, required: [], additionalProperties: false });
+  assert.match(calls[0].body.system, /tree_tidy 도구를 바로 호출하세요/);
+});
+
+// #2989: 트리 화면 문맥과 도구 선언을 함께 보내도 창구 상한(32개) 안이라 ask 요청이 400으로 거절되지 않는다.
+test('#2989 트리·지도 화면: 도구 선언이 32개 이하라 문맥을 붙인 ask가 400이 아니다', async () => {
+  const tree = {
+    id: 'tree-source', title: '달빛 트리',
+    moments: Array.from({ length: 8 }, (_, i) => ({
+      id: 'm' + i, title: '무대 ' + (i + 1), emotion: '설렘',
+      keywords: i < 3 ? ['가수:BLACKPINK', '노래:Dynamite'] : []
+    }))
+  };
+  const treeCards = [
+    { type: 'tree', treeId: tree.id, title: tree.title, count: tree.moments.length },
+    ...tree.moments.map((m, i) => ({ type: 'moment', treeId: tree.id, momentId: m.id, title: m.title, selected: i === 0, tags: m.keywords }))
+  ];
+  const wire = buildScreen({ screen: 'tree', cards: treeCards }, new Map([[tree.id, shareId]]));
+  assert.equal(wire.screen_context.screen, 'tree');
+  assert.ok(wire.screen_context.items.some(item => item.tags.includes('가수:BLACKPINK')));
+  const declared = toolsFor(wire.screen_context, { owned: true, writable: true });
+  assert.ok(declared.length > 0 && declared.length <= 32, '선언은 창구 상한 32개 이하: ' + declared.length);
+  assert.deepEqual(declared.map(tool => tool.name).slice(0, 2), ['edit_moment', 'move_moment']);
+  assert.ok(declared.some(tool => tool.name === 'tree_tidy'), '정리 도구가 남아 있다');
+  assert.ok(declared.some(tool => tool.name === 'create_tree'), '새 트리 도구가 남아 있다');
+  assert.ok(toolsFor({ screen: 'map', items: [] }, { owned: true, writable: true }).length <= 32, '지도 화면도 32개 이하');
+  const toolNames = declared.map(tool => tool.name);
+
+  for (const question of ['tidy this tree', 'make a new tree']) {
+    const calls = [];
+    const stream = genericWindow({ pieces: ['{"text":"알겠어요.","proposals":{},"next_action":null}'], calls });
+    const upstream = async (url, init) => {
+      const sent = JSON.parse(init.body);
+      // 실제 창구 계약과 같은 검사: 도구 선언이 32개를 넘으면 400.
+      if (Array.isArray(sent.tools) && sent.tools.length > 32) {
+        return Response.json({ error: { code: 'generic_request_invalid', details: [{ field: 'tools', reason: 'too_many' }] } }, { status: 400 });
+      }
+      return stream(url, init);
+    };
+    const { response, text } = await callHandler(upstream, { question, ...wire, tool_names: toolNames }, { readPublicTree: async () => ({ tree }) });
+    assert.equal(response.status, 200, question + ': ' + text);
+    assert.equal(calls.length, 1);
+    const sentTools = calls[0].body.tools || [];
+    assert.ok(sentTools.length > 0 && sentTools.length <= 32, question + ': 창구로 간 도구 ' + sentTools.length);
+    assert.ok(sentTools.some(tool => tool.function.name === 'tree_tidy'));
+    assert.ok(sentTools.some(tool => tool.function.name === 'create_tree'));
+    const context = JSON.parse(calls[0].body.messages[0].content);
+    assert.equal(context.screen_context.screen, 'tree');
+  }
 });

@@ -1433,7 +1433,7 @@ test('#2530 설정 번역 언어: 직접 쓴 이름이 저장되고 다시 열�
     await trigger.click();
     await menu.waitFor({ state: 'visible', timeout: 10000 });
     const itemTexts = await menu.locator(':scope > .lt-translate-menu-item').evaluateAll((items) => items.map((i) => i.textContent.trim()));
-    assert.deepEqual(itemTexts, ['한국어', 'English', '日本語', 'ไทย', '中文', 'Español', '다른 언어 직접 쓰기…'], '자주 쓰는 언어 여섯과 직접 쓰기가 맨 아래에 있다');
+    assert.deepEqual(itemTexts, ['한국어', 'English', '日本語', 'ไทย', '中文', 'Español', 'Português', '다른 언어 직접 쓰기…'], '자주 쓰는 언어 일곱과 직접 쓰기가 맨 아래에 있다');
     const itemSizes = await menu.locator(':scope > .lt-translate-menu-item').evaluateAll((items) => items.map((i) => getComputedStyle(i).fontSize));
     assert.equal(new Set(itemSizes).size, 1, `태국어를 포함한 목록 이름의 글자 크기가 같다: ${itemSizes.join(', ')}`);
     const menuBox = await menu.boundingBox();
@@ -1666,4 +1666,31 @@ test('탈퇴 확인 입력칸은 기본 모양이 아니라 테마 입력칸 토
     } finally { await ctx.close().catch(() => {}); await new Promise(resolve => server.close(resolve)); }
   }
   await browser.close();
+});
+
+// #790: 설정 화면 맨 앞의 화면 언어 고르기 — 여섯 언어를 각 나라 글자로 보여 주고, 고르면 기기(lt41.lang)와
+// v5 고르기(lt72.lang)에 함께 저장되고 화면이 그 언어로 다시 열린다. 머리줄은 건드리지 않는다.
+test('#790 설정 화면 언어 고르기: 여섯 언어가 각 나라 글자로 보이고 고르면 저장·즉시 반영·v5 잇기', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page } = await boot952(browser);
+  try {
+    await openSettings952(page);
+    const box = page.locator('#settings-display-lang-choices');
+    await box.waitFor({ state: 'visible', timeout: 10000 });
+    const rows = await box.locator('> button').evaluateAll((items) => items.map((b) => ({ text: b.textContent.trim(), lang: b.lang, checked: b.getAttribute('aria-checked') })));
+    assert.deepEqual(rows.map((r) => r.text), ['한국어', 'English', '日本語', 'Español', 'Português', 'ไทย'], '여섯 언어를 각 나라 글자로 보여 준다');
+    assert.deepEqual(rows.map((r) => r.lang), ['ko', 'en', 'ja', 'es', 'pt', 'th'], '단추마다 그 나라 언어 코드');
+    assert.equal(rows.find((r) => r.checked === 'true')?.lang, 'ko', '지금 화면 언어에 표시가 있다');
+    const label = await page.locator('#settings-display-lang-label').textContent();
+    assert.equal(label.trim(), '화면 언어', '줄 이름이 한국어로 보인다');
+    await box.locator('button[lang="ja"]').click();
+    await page.waitForFunction(() => document.documentElement.lang === 'ja' && !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    assert.deepEqual(await page.evaluate(() => [localStorage.getItem('lt41.lang'), localStorage.getItem('lt72.lang')]), ['ja', 'ja'], '고르면 lt41.lang 과 v5 고르기(lt72.lang)에 함께 저장한다');
+    await openSettings952(page);
+    assert.equal((await page.locator('#settings-display-lang-label').textContent()).trim(), '画面の言語', '다시 열면 설정 문구도 고른 언어다');
+    assert.equal(await page.locator('#settings-display-lang-choices button[lang="ja"]').getAttribute('aria-checked'), 'true', '고른 언어에 표시가 옮겨간다');
+    await page.locator('#settings-display-lang-choices button[lang="th"]').click();
+    await page.waitForFunction(() => document.documentElement.lang === 'th' && !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    assert.deepEqual(await page.evaluate(() => [localStorage.getItem('lt41.lang'), localStorage.getItem('lt72.lang')]), ['th', 'th'], '태국어도 같게 저장한다');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });

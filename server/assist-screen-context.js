@@ -7,6 +7,7 @@ import { parseTag } from '../public/v41/tags.mjs';
 import { displayTreeTitle } from '../public/v41/tree-name.mjs';
 import ko from '../public/v41/i18n/ko.mjs';
 import en from '../public/v41/i18n/en.mjs';
+import ja from '../public/v41/i18n/ja.mjs';
 import { ApiError } from './errors.js';
 
 // 한 질문에서 같은 공유를 여러 번 읽지 않는다. 조작한 참조로 무제한 조회도 못 한다.
@@ -65,7 +66,7 @@ function verifiedCard(ref, claim, trees, screen, locale = 'ko') {
   if (type === 'section' || type === 'entry') {
     if (!Object.hasOwn(menuLabels[type], code)) return null;
     const key = menuLabels[type][code];
-    const title = [ko[key], en[key]].find(label => label === claim?.title);
+    const title = [ko[key], en[key], ja[key]].find(label => label === claim?.title);
     return title ? { type, code, title } : null;
   }
   const tree = trees.get(shareId);
@@ -148,7 +149,7 @@ async function homeTreeCard(ref, claim, viewer, read, ownMap) {
 
 async function reconstruct(body, viewer, read, loadTrees = null) {
   const raw = body.screen_context, refs = body.screen_refs;
-  const locale = body.locale === 'en' ? 'en' : 'ko';
+  const locale = ['en', 'ja', 'es', 'pt', 'th'].includes(body.locale) ? body.locale : 'ko';
   const isMap = raw?.screen === 'map';
   const isHome = raw?.screen === 'home';
   const types = isMap ? ['tree', 'section'] : allowedTypes(raw?.screen, raw?.view);
@@ -208,7 +209,7 @@ async function reconstruct(body, viewer, read, loadTrees = null) {
   const full = totalTree?.moments?.filter(m => m && !privateCard(m)).length;
   const shot = { screen: raw.screen, view: raw.view, filters: raw.filters, cards };
   if (needsTreeTotal && Number.isSafeInteger(full)) shot.total = Math.max(cards.length, full);
-  const { screen_context: context } = buildScreen(shot);
+  const { screen_context: context } = buildScreen(shot, undefined, locale);
   if (needsTreeTotal && !Number.isSafeInteger(full)) {
     context.total = seen.size;
     delete context.view;
@@ -221,6 +222,7 @@ async function reconstruct(body, viewer, read, loadTrees = null) {
 }
 
 function declareTools(payload, names) {
+  // #2989: 창구 계약 상한은 32개다. 33개 선언을 그대로 보내면 창구가 400으로 거절한다.
   if (!Array.isArray(names) || !names.length || names.length > 32 || new Set(names).size !== names.length) return;
   // #2932: 첫 화면 추천 질문에서는 열기 도구(open_write)를 선언하지 않는다 — 글로 추천만 쓰게 하고 단추는 화면이 붙인다.
   const recommendationAsk = payload.screen_context?.screen === 'home' && isRecommendationQuestion(payload.question);
@@ -250,7 +252,7 @@ function cleanDraftText(value) {
 const DRAFT_LABELS = { quickadd: 'assist.entry.quickTitle', translate: 'translation.askTitle' };
 function draftTitle(screen, claim) {
   const key = DRAFT_LABELS[screen];
-  const titles = [ko[key], en[key]].filter(Boolean);
+  const titles = [ko[key], en[key], ja[key]].filter(Boolean);
   return titles.includes(claim?.title) ? claim.title : (ko[key] || '');
 }
 

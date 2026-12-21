@@ -1,7 +1,7 @@
 // #2566+#2626 1: 찾아서 추가 검색칸 — 낱말 검색과 후보 카드.
 // 후보를 누르면 주소 칸에 그 영상 주소가 들어가고 미리보기→담기 흐름으로 그대로 이어진다(setQuickValue 경유).
 import { t } from '../i18n/index.mjs';
-import { formatVideoDuration, searchYoutubeVideos } from '../youtube-search.mjs';
+import { searchYoutubeVideos } from '../youtube-search.mjs';
 import { fetchAiAssistStatus, findVideosBySpeech, findResultSubText } from '../ai-assist.mjs';
 
 export function createYoutubeSearch(deps = {}) {
@@ -75,8 +75,8 @@ export function createYoutubeSearch(deps = {}) {
     title.textContent = item.title || item.url;
     const sub = doc.createElement('span');
     sub.className = 'quick-search-sub';
-    const duration = formatVideoDuration(item.durationSeconds);
-    sub.textContent = [item.channelTitle, duration].filter(Boolean).join(' · ');
+    // #2985: 낱말 검색 결과도 설명 찾기와 같은 이름표(무대·직캠·쇼츠·클립) · 길이 · 채널을 쓴다.
+    sub.textContent = findResultSubText(item, t);
     meta.append(title, sub);
     card.append(meta);
     card.addEventListener('click', () => { deps.onPick?.(item.url, item); });
@@ -135,7 +135,8 @@ export function createYoutubeSearch(deps = {}) {
     setFindRetry(false);
     if (findResults) { findResults.replaceChildren(); findResults.hidden = true; }
     if (findButton) findButton.disabled = true;
-    const locale = String(doc.documentElement?.lang || '').toLowerCase().startsWith('en') ? 'en' : 'ko';
+    const pageLang = String(doc.documentElement?.lang || '').toLowerCase().split('-')[0];
+    const locale = ['en', 'ja', 'es', 'pt', 'th'].includes(pageLang) ? pageLang : 'ko';
     let answer;
     try {
       answer = await findVideosBySpeech({ query, locale, tree_id: findCtx.tree_id }, { fetchImpl, onSlow: () => { if (my === findToken) setFindStatus(t('assist.find.stillSearching')); } });

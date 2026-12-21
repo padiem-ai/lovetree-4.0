@@ -99,7 +99,7 @@ async function withShelfSession(fn) {
   }
 }
 
-async function withShelf(trees, { width, height, view }, fn) {
+async function withShelf(trees, { width, height, view, discover = null }, fn) {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
@@ -109,6 +109,12 @@ async function withShelf(trees, { width, height, view }, fn) {
   try {
     await ctx.route('**://i.ytimg.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') }));
     await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+    // #2990: 서재의 소개 표시가 쓰는 트리별 discover 응답(기본은 번호 없음·소개 꺼짐).
+    if (discover) await ctx.route('**/api/trees/*/discover*', (route) => {
+      const treeId = decodeURIComponent(new URL(route.request().url()).pathname.split('/')[3] || '');
+      const answer = discover[treeId] || { ok: true, treeId, discover: false, listed: false, pending: false };
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) });
+    });
     await ctx.route('**/api/workspace**', (route) => {
       if (route.request().method() === 'PUT') { try { const body = route.request().postDataJSON(); const next = body?.state?.prefs || body?.prefs; if (next) prefs = { ...prefs, ...next }; } catch {} route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"revision":2}' }); resolveSave?.(); return; }
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees, prefs }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-20T09:00:00.000Z' }) });
@@ -689,3 +695,61 @@ async function coverThumbRun(t, off) {
 }
 test('#2017 기본 썸네일 표지·반사·색 표지·표지 고르기 저장(390·1440 × 밤·정원)', { timeout: 300000 }, (t) => coverThumbRun(t, false));
 test('#2017 시험 보기 끔 이후에도 기본 표지와 표지 고르기가 유지된다(390·1440 × 밤·정원)', { timeout: 300000 }, (t) => coverThumbRun(t, true));
+
+// #2990: 소개를 켜 두어도 순간이 모자라 아직 둘러보기에 못 오른 트리는 서재에 '아직 안 보임'을,
+// 실제로 목록에 나온 트리는 '둘러보기에 보임'을 그린다. 아직 안 보임은 누르는 단추가 아니다.
+test('#2990 서재 표시 — 소개를 켰지만 순간이 모자란 트리는 아직 안 보임이다', async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
+  const trees = books(2);
+  const [pendingTree, listedTree] = trees;
+  const discover = {
+    [pendingTree.id]: { ok: true, treeId: pendingTree.id, discover: true, listed: false, pending: true },
+    [listedTree.id]: { ok: true, treeId: listedTree.id, discover: true, listed: true, pending: false }
+  };
+  for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await withShelf(trees, { width, height, view: 'shelf', discover }, async ({ page, frame, errors }) => {
+      await frame.locator('#shelfRail[data-lt-discover-batch="done"]').waitFor({ timeout: 9000 }).catch(() => {});
+      await frame.waitForTimeout(400);
+      const marks = await frame.evaluate(() => {
+        const visibleText = el => {
+          const full = el.querySelector('.mark-full'), short = el.querySelector('.mark-short');
+          const fullShown = full && getComputedStyle(full).display !== 'none';
+          const shortShown = short && getComputedStyle(short).display !== 'none';
+          return ((fullShown ? full.textContent : '') + (shortShown ? short.textContent : '') + (!fullShown && !shortShown ? el.textContent : '')).trim();
+        };
+        const overlaps = (a, b) => !!a && !!b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        return [...document.querySelectorAll('#shelfRail .book-card')].map(card => {
+          const pending = card.querySelector('.book-discover-mark.is-pending, .book-discover-inline.is-pending');
+          const shown = card.querySelector('.book-discover-mark:not(.is-pending), .book-discover-inline:not(.is-pending), .book-discover');
+          const mark = pending || shown;
+          const r = mark?.getBoundingClientRect(), c = card.getBoundingClientRect();
+          const t = card.querySelector('.book-card-meta-title')?.getBoundingClientRect();
+          return {
+            title: card.querySelector('.book-card-meta-title')?.textContent || '',
+            pending: !!pending, shown: !!shown, buttons: card.querySelectorAll('.book-discover').length,
+            tag: mark?.tagName || '', text: mark ? visibleText(mark) : '', aria: mark?.getAttribute('aria-label') || '',
+            visible: !!(r && r.width > 0 && r.height > 0 && r.left >= c.left - 1 && r.right <= c.right + 1 && r.top >= c.top - 1 && r.bottom <= c.bottom + 1),
+            titleOverlap: overlaps(r, t),
+            font: mark ? parseFloat(getComputedStyle(mark).fontSize) : 0
+          };
+        });
+      });
+      const pending = marks.find(m => m.pending), shown = marks.find(m => m.shown);
+      assert.ok(pending, width + ': 아직 안 보임 표시가 있다');
+      assert.ok(shown, width + ': 둘러보기에 보임 표시가 있다');
+      assert.equal(marks.filter(m => m.pending).length, 1, width + ': 아직 안 보임은 한 권에만');
+      assert.equal(marks.filter(m => m.shown).length, 1, width + ': 보임도 한 권에만');
+      assert.ok(pending.title.includes(pendingTree.title), width + ': 아직 안 보임은 소개만 켠 트리에 붙는다: ' + pending.title);
+      assert.ok(shown.title.includes(listedTree.title), width + ': 보임은 목록에 나온 트리에 붙는다: ' + shown.title);
+      assert.equal(pending.tag, 'SPAN', width + ': 아직 안 보임은 누르는 단추가 아니다');
+      assert.equal(pending.buttons, 0, width + ': 아직 안 보임에는 누르는 단추가 겹치지 않는다');
+      assert.match(pending.text, /아직/, width + ': 보이는 글자: ' + pending.text);
+      assert.ok(pending.aria.includes(pendingTree.title), width + ': 읽기 이름에 트리 이름: ' + pending.aria);
+      assert.ok(pending.aria.includes('순간 2개부터'), width + ': 읽기 이름에 순간 최소 수: ' + pending.aria);
+      assert.equal(pending.visible, true, width + ': 아직 안 보임 표시가 카드 안에 보인다');
+      assert.equal(pending.titleOverlap, false, width + ': 아직 안 보임 표시가 제목과 겹치지 않는다');
+      assert.ok(pending.font >= 13, width + ': 글자 13px 이상: ' + pending.font);
+      assert.deepEqual(errors, [], `${width}: 페이지 오류 없음`);
+    });
+  }
+});

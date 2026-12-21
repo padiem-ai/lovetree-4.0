@@ -9,7 +9,7 @@ import {openDialog} from './dialog-host.mjs';
 import {personHandle,personHash} from './person-route.mjs';
 import {STATE_TEXT,failedText,paintStateNotice} from './state-notice.mjs';
 import {sanctionAppealStateText,sanctionLineCanAppeal,sanctionNewsText} from './sanction-text.mjs';
-import {t,getLang,onLangChange} from './i18n/index.mjs';
+import {t,getLang,onLangChange,intlLocale} from './i18n/index.mjs';
 import {memoryDayMoment} from './domain.mjs';
 import {localDateOnly} from './local-date.mjs';
 
@@ -51,9 +51,13 @@ export function newsDayLabel(day, currentYear = new Date().getFullYear()) {
   const month = Number(match[2]);
   const date = Number(match[3]);
   if (month < 1 || month > 12 || date < 1 || date > 31) return '';
-  if (getLang() === 'en') {
-    const enLabel = new Date(year, month - 1, date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return year === currentYear ? enLabel : `${year} ${enLabel}`;
+  const lang = getLang();
+  if (lang !== 'ko') {
+    const label = new Date(year, month - 1, date).toLocaleDateString(intlLocale(lang), { month: 'short', day: 'numeric' });
+    if (year === currentYear) return label;
+    if (lang === 'ja') return `${year}年${label}`;
+    if (lang === 'ko') return `${year}년 ${label}`;
+    return new Date(year, month - 1, date).toLocaleDateString(intlLocale(lang), { year: 'numeric', month: 'short', day: 'numeric' });
   }
   const label = `${month}월 ${date}일`;
   return year === currentYear ? label : `${year}년 ${label}`;
@@ -284,11 +288,11 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
         const failureHtml = renderMyNews([], { trees: getTrees() || [], local: shownLocal, memoryNow: filteredMemoryNow() });
         list.innerHTML = failureHtml.includes('my-news-empty') ? '' : failureHtml;
         if (error) {
-          error.textContent = getLang() === 'en' ? t('news.notReady') : MY_NEWS_NOT_READY_TEXT;
+          error.textContent = getLang() !== 'ko' ? t('news.notReady') : MY_NEWS_NOT_READY_TEXT;
           error.hidden = false;
           // 화면에서는 글 한 줄이 아니라 무엇이 안 됐는지와 '다시 시도'를 함께 보인다(가짜 DOM에는 replaceChildren가 없어 위의 글만 남는다).
           if (typeof error.replaceChildren === 'function') {
-            if (getLang() === 'en') {
+            if (getLang() !== 'ko') {
               paintStateNotice(error, { kind: 'failed', title: t('news.notReadyTitle'), detail: t('news.failedDetail'), actions: [{ label: t('news.retry'), primary: true, onClick: () => { void load(); } }] });
             } else {
               const message = failedText('내 소식');

@@ -5,7 +5,7 @@
 // 안의 계정별 차례 줄로 미루고, 실패하면 한 줄 기록하고 그 계정의 다음 저장 때 다시 시도한다.
 import { createAfterCommitQueue } from './after-commit-queue.js';
 
-export function createWorkspaceAfterCommit({ translationService, v5PlayService, shareService, log } = {}) {
+export function createWorkspaceAfterCommit({ translationService, v5PlayService, v5TreeExtrasService = null, shareService, log } = {}) {
   const queue = createAfterCommitQueue(log ? { log } : {});
 
   async function onCommit({ subjectId, changedTreeIds = null, removedTreeIds = [] } = {}) {
@@ -30,6 +30,14 @@ export function createWorkspaceAfterCommit({ translationService, v5PlayService, 
           catch (error) { if (error?.code !== '42P01') throw error; }
         }
       },
+      // #3000 묶음 C: 지운 트리의 5 전용 값 줄을 정리한다(서비스가 주입된 서버에서만 — 기존 시험 호출은 그대로).
+      ...(v5TreeExtrasService ? [{
+        feature: 'v5-tree-extras-cleanup',
+        run: async () => {
+          try { await v5TreeExtrasService.afterWorkspaceCommit({ subjectId, doc: { partial: true } }); }
+          catch (error) { if (error?.code !== '42P01') throw error; }
+        }
+      }] : []),
       {
         feature: 'share-sync',
         run: () => shareService.syncVisibleAfterCommit(subjectId, changedTreeIds)

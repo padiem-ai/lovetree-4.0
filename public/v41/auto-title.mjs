@@ -2,7 +2,7 @@
 // domain·book-usability·title-backfill이 함께 불러 써도 순환 import이 생기지 않는다(#694와 같은 '한 벌' 취지).
 
 /** 자동 생성 제목: "<도메인>에서 간직한 순간" (예: "youtu.be에서 간직한 순간"). 정확히 일치할 때만 자동으로 본다. */
-export const AUTO_TITLE = /^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d{1,5})?에서 간직한 순간|유튜브 영상|비메오 영상|틱톡 영상)$/i;
+export const AUTO_TITLE = /^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d{1,5})?에서 간직한 순간|Moment from (?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d{1,5})?|유튜브 영상|YouTube video|비메오 영상|Vimeo video|틱톡 영상|TikTok video)$/i;
 
 /** 자동 생성 제목인지 — 정확히 일치할 때만 true(사람이 쓴 한글 제목은 false). */
 export function isAutoTitle(title) {

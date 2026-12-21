@@ -9,6 +9,8 @@ export function handlerForPath(path) {
  if (p.startsWith('/api/media')) return 'media';
  // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록 — 5 전용 표(lovetree_v5_plays). 4.1 경로를 받지 않는다.
  if (p === '/api/v5/plays') return 'v5Play';
+ // #3000 묶음 D: 러브트리 5 사람 모으기·빠졌다·러비 목록 — 5 전용 표·집계(4.1 경로를 받지 않는다).
+ if (p === '/api/v5/lovees' || p === '/api/v5/people' || p === '/api/v5/collects' || p === '/api/v5/falls') return 'v5People';
  if (p.startsWith('/api/shares') || p.startsWith('/api/public/shares/') || p.startsWith('/api/public/visits/') || p.startsWith('/api/visits/') || p.startsWith('/api/trees/')) return 'share';
  // 공개 읽기는 로그인 없이도 커뮤니티 핸들러로 — tag-moments(#627)와 moments(#1025)와 같은 길.
  if (p.startsWith('/api/community/') || p === '/api/public/tag-moments' || p === '/api/public/moments' || p.startsWith('/api/public/people/') || p.startsWith('/api/public/youtube-thumb/')) return 'community';
@@ -31,5 +33,17 @@ export function handlerForPath(path) {
   if (p === '/api/ai-assist/more-videos') return 'moreVideos';
   // #2441: 사용자 글 AI 번역(공개 글 한정, 기본 꺼짐) — 켜져 있는지 읽기(GET)와 번역 요청(POST).
   if (p === '/api/text-translations' || p === '/api/text-translations/status') return 'translate';
+  // #3000 묶음 C: 러브트리 5 트리 전용 값 — 읽기(GET treeId·shareId)·쓰기(PUT)·기기 값 첫 이전(POST import).
+  if (p === '/api/v5/tree-extras' || p === '/api/v5/tree-extras/import') return 'v5Extras';
+  // #3000 묶음 E·F: 놀이 수(GET 공개·POST 기록)·2인 방(POST)·축하 공유 상태(GET 공개·PUT 주인).
+  // #3021: 러브트리 5 발견 게시물(뭐야, 이 사람?·뭐야, 이거?)과 반응 — 5 전용 표(4.1 경로를 받지 않는다).
+ if (p === '/api/v5/discoveries' || p.startsWith('/api/v5/discoveries/')) return 'v5Discovery';
+ // #3021 6번(취향 월드컵 작품): 5 전용 표(lovetree_v5_cups·lovetree_v5_cup_plays) — 월드컵과 참여 기록.
+ if (p === '/api/v5/cups' || p.startsWith('/api/v5/cups/')) return 'v5Cup';
+ // #3021 5·7번: 계정별 동의 — 나라 공개 동의와 닮은 러비 매칭 참여 동의(5 전용 표).
+ if (p === '/api/v5/country-consent' || p === '/api/v5/match-prefs') return 'v5Consent';
+ if (p === '/api/v5/play-counts') return 'v5Count';
+  if (p === '/api/v5/rooms') return 'v5Room';
+  if (p === '/api/v5/share-state') return 'v5ShareState';
  return 'storage';
 }

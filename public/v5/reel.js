@@ -6,7 +6,7 @@ const Reel=(()=>{
   leaf:'<path d="M12 21v-9M12 14C6 14 4 10 4 5c5 0 8 3 8 9ZM12 11c0-5 3-7 8-7 0 5-3 8-8 8"/>',share:'<path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v6h14v-6"/>',more:'<path d="M12 5v14M5 12h14"/>',
   loud:'<path d="M4 10v4h4l5 4V6L8 10ZM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>',hush:'<path d="M4 10v4h4l5 4V6L8 10ZM17 9.500l5 5m0-5-5 5"/>',up:'<path d="M6 15l6-6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',out:'<path d="M9 5h10v10M19 5 6 18"/>'
  });
- const names=['레미','로지','루나','팡이','라임','모니'],page=$('reel'),card=$('rlCard'),panel=$('rlPanel');
+ const names=[T('remi'),T('rosie'),T('luna'),T('pangi'),T('lime'),T('moni')],page=$('reel'),card=$('rlCard'),panel=$('rlPanel');
  let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',locked=0;
  const now=()=>list[at],lemonKey=t=>'lemon:'+t.characterId;
  const film=makePlayer($('rlSlot'),{quiet:()=>!loud,state(){},
@@ -28,22 +28,25 @@ const Reel=(()=>{
  const isMine=x=>x.t.mine,followed=x=>follows.some(f=>f.who===x.t.owner);
  const tests={all:()=>true,follow:followed,tree:x=>x.t.key===range.key,who:x=>x.t.owner===range.key,artist:x=>range.key.includes(x.t.artist)&&!!x.t.artist};
  function pour(stay=null){
-   list=all.filter(x=>!x.out&&!(real&&x.t.shelf&&range.kind==='all')&&tests[range.kind](x));
+   // #3021: 예시는 [전체]에서 실제 공개 순간이 하나도 없을 때만 보인다. 사람·팔로우 보기에는 예시를 섞지 않는다.
+   list=all.filter(x=>!x.out&&!(x.t.shelf&&(real?range.kind==='all':range.kind==='who'||range.kind==='follow'))&&tests[range.kind](x));
    if(range.kind==='tree')list.sort((a,b)=>a.t.moments.indexOf(a.m)-b.t.moments.indexOf(b.m));
    at=Math.max(0,stay?list.indexOf(stay):0)
  }
  function wear(r,stay=null){range=r;pour(stay);shut();if(stay&&list[at]===stay)paint();else show(0)}
 
  // ---------- 화면 ----------
- const labels=()=>({all:'전체',follow:'팔로우한 러비',tree:'이 트리만',who:range.label,artist:range.key?.length===1?range.key[0]:'가수 '+range.key?.length})[range.kind];
+ const labels=()=>({all:T('all'),follow:T('loveesIFollow'),tree:T('thisTreeOnly'),who:range.label,artist:range.key?.length===1?range.key[0]:T('artistMore',range.key?.length)})[range.kind];
  const act=(k,text,label,on=false)=>{const b=$('rl_'+k);b.innerHTML=icon({like:'heart',talk:'talk',add:'more',tree:'leaf',share:'share',sound:loud?'loud':'hush'}[k]);b.append(LT.el('small','',text));b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',on)};
  function paint(){
-   const x=now();$('rlEnd').textContent='끝나면: '+(again?'반복':'다음');$('rlRange').textContent=labels();$('rlDone').hidden=!!x;card.classList.toggle('empty',!x);
+   const x=now();$('rlEnd').textContent=T('afterX',{x:again?T('repeat'):T('next2')});$('rlRange').textContent=labels();$('rlDone').hidden=!!x;card.classList.toggle('empty',!x);
    if(!x){film.drop();done();return}
    const {m,t}=x,line=LT.line(m);
    card.classList.toggle('tall',!!m.vertical);page.style.setProperty('--wash','url("https://i.ytimg.com/vi/'+m.id+'/mqdefault.jpg")');
-   $('rlFace').src=LT.lemon(t.characterId);$('rlPerson').textContent=t.person;$('rlTree').textContent=t.name;$('rlLine').textContent=line===t.name?'':line;
-   act('like',m.likes||'','마음',m.liked);act('talk',m.comments||'','댓글',open==='talk');act('add','','담기',open==='add');act('tree','','트리');act('share','','공유');act('sound','',loud?'소리 끄기':'소리 켜기');
+   // #3021: 대문의 예시 트리(레몬 친구)는 실제 회원이 아니다 — 사람 이름 자리에 '러브트리 추천' 표시를 단다.
+   const pick=!!t.shelf;card.classList.toggle('example',pick);card.dataset.example=pick?'1':'';
+   $('rlFace').src=LT.lemon(t.characterId);$('rlPerson').textContent=pick?T('lovetreePick'):t.person;$('rlTree').textContent=t.name;$('rlLine').textContent=line===t.name?'':line;
+   act('like',m.likes||'',T('heart2'),m.liked);act('talk',m.comments||'',T('comment'),open==='talk');act('add','',T('save'),open==='add');act('tree','',T('trees'));act('share','',T('share'));act('sound','',loud?T('mute'):T('soundOn'));
    $('rlUp').disabled=at===0
  }
  function show(i,way=0){
@@ -65,8 +68,8 @@ const Reel=(()=>{
  }
  function done(){
    const box=$('rlDone'),follow=range.kind==='follow',img=LT.el('img');img.src=LT.lemon('wave');img.alt='';
-   box.replaceChildren(img,LT.el('strong','',follow&&!follows.length?'아직 팔로우한 러비가 없어요':follow?'팔로우한 러비의 순간을 모두 봤어요':'모두 봤어요'),LT.button('yes','전체 보기',()=>wear({kind:'all'})));
-   if(list.length)box.append(LT.button('plain','처음부터',()=>show(0)))
+   box.replaceChildren(img,LT.el('strong','',follow&&!follows.length?T('youDontFollowAnyLovees'):follow?T('youveSeenAllTheirMoments'):T('youveSeenItAll')),LT.button('yes',T('seeAll'),()=>wear({kind:'all'})));
+   if(list.length)box.append(LT.button('plain',T('fromTheStart2'),()=>show(0)))
  }
 
  // ---------- 아래에서 올라오는 판: 영상은 가리지 않고 계속 보인다 ----------
@@ -74,7 +77,7 @@ const Reel=(()=>{
  const paintActs=()=>{for(const k of ['talk','add'])$('rl_'+k).setAttribute('aria-pressed',open===k)};
  function slide(kind,title,...nodes){
    if(open===kind){shut();return false}
-   open=kind;const head=LT.el('header');head.append(LT.el('h3','',title),LT.button('plain','닫기',shut));panel.replaceChildren(head,...nodes);
+   open=kind;const head=LT.el('header');head.append(LT.el('h3','',title),LT.button('plain',T('close'),shut));panel.replaceChildren(head,...nodes);
    card.classList.add('talking');panel.hidden=false;fit();paintActs();
    if(!reduced())panel.animate([{transform:'translateY(100%)'},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});return true
  }
@@ -83,13 +86,13 @@ const Reel=(()=>{
  const row=(text,f,small='',cls='')=>{const b=LT.button('row '+cls,'',f);b.append(LT.el('b','',text));if(small)b.append(LT.el('small','',small));return b};
  async function talk(){
    const x=now(),ul=LT.el('ul','talks'),form=LT.el('form','line2'),input=LT.el('input');
-   input.id='rlSay';input.maxLength=1000;input.placeholder='댓글';input.ariaLabel='댓글';input.autocomplete='off';input.readOnly=!Store.nick;input.onclick=()=>{if(!Store.nick)enter()};
-   form.append(input,LT.el('button','yes small','달기'));if(!slide('talk','댓글',ul,form))return;
+   input.id='rlSay';input.maxLength=1000;input.placeholder=T('comment');input.ariaLabel=T('comment');input.autocomplete='off';input.readOnly=!Store.nick;input.onclick=()=>{if(!Store.nick)enter()};
+   form.append(input,LT.el('button','yes small',T('post2')));if(!slide('talk',T('comment'),ul,form))return;
    const draw=rows=>{
-     ul.replaceChildren(...rows.slice().reverse().map(r=>{const li=LT.el('li');li.append(LT.el('b','',r.who),LT.el('p','',r.text));if(r.mine)li.append(LT.button('plain','지우기',async()=>{await account.uncomment(r.id);draw(await read())}));return li}));
-     if(!rows.length)ul.append(LT.el('li','nothing','아직 댓글이 없어요'));x.m.comments=rows.length;act('talk',rows.length||'','댓글',true)
+     ul.replaceChildren(...rows.slice().reverse().map(r=>{const li=LT.el('li');li.append(LT.el('b','',r.who),LT.el('p','',r.text));if(r.mine)li.append(LT.button('plain',T('delete'),async()=>{await account.uncomment(r.id);draw(await read())}));return li}));
+     if(!rows.length)ul.append(LT.el('li','nothing',T('noCommentsYet')));x.m.comments=rows.length;act('talk',rows.length||'',T('comment'),true)
    },read=()=>account.comments(x.t.key,x.m.momentKey);
-   form.onsubmit=async e=>{e.preventDefault();if(!Store.nick){enter();return}const text=input.value.trim();if(!text)return;input.value='';try{await account.comment(x.t.key,x.m.momentKey,text);draw(await read())}catch{LT.toast('다시 시도해 주세요')}};
+   form.onsubmit=async e=>{e.preventDefault();if(!Store.nick){enter();return}const text=input.value.trim();if(!text)return;input.value='';try{await account.comment(x.t.key,x.m.momentKey,text);draw(await read())}catch{LT.toast(T('pleaseTryAgain'))}};
    try{draw(await read())}catch{}
  }
  const spotTree=(t,moments)=>({...t,moments,draft:false,mine:false});
@@ -114,40 +117,41 @@ const Reel=(()=>{
    const {m,t}=now(),swap=LT.el('span','swap'),box=LT.el('div','rows');let whole=false;
    const moments=()=>whole?t.moments.filter(x=>!x.out):[m];
    const draw=()=>{
-     swap.replaceChildren(...[['이 순간',false],['트리째',true]].map(([text,v])=>{const b=LT.button('',text,()=>{whole=v;draw()});b.setAttribute('aria-pressed',whole===v);return b}));
-     box.replaceChildren(row('+ 새 트리',()=>whole&&!t.shelf&&!t.mine?(shut(),film.pause(),LT.take(t,$('rlSlot'))):plant(t,moments(),null,whole),'','bright'),...Store.trees.map(x=>row(x.name,()=>plant(t,moments(),x,whole),LT.count(x.moments.length))))
+     swap.replaceChildren(...[[T('thisMoment'),false],[T('wholeTree'),true]].map(([text,v])=>{const b=LT.button('',text,()=>{whole=v;draw()});b.setAttribute('aria-pressed',whole===v);return b}));
+     box.replaceChildren(row(T('newTreePlus'),()=>whole&&!t.shelf&&!t.mine?(shut(),film.pause(),LT.take(t,$('rlSlot'))):plant(t,moments(),null,whole),'','bright'),...Store.trees.map(x=>row(x.name,()=>plant(t,moments(),x,whole),LT.count(x.moments.length))))
    };
-   draw();slide('add','담기',swap,box)
+   draw();slide('add',T('save'),swap,box)
  }
  function who(){
    const x=now(),{t}=x,on=followed(x),list2=LT.el('div','rows');
-   list2.append(row('이 트리 방문하기',visit),row('이 트리 순간만 보기',()=>wear({kind:'tree',key:t.key},x)),row('이 사람 순간만 보기',()=>wear({kind:'who',key:t.owner,label:t.person},x)));
-   if(!isMine(x))list2.append(row(on?'팔로우 중':'이 사람 팔로우',()=>follow(t.owner,!on),'',on?'on':'bright'));
-   slide('who',t.person,list2)
+   list2.append(row(T('visitThisTree'),visit),row(T('onlyThisTree'),()=>wear({kind:'tree',key:t.key},x)),row(T('onlyThisPerson'),()=>wear({kind:'who',key:t.owner,label:t.person},x)));
+   // #3021: 예시 트리의 레몬 친구는 실제 회원이 아니므로 팔로우 단추를 두지 않는다.
+   if(!isMine(x)&&!t.shelf)list2.append(row(on?T('following'):T('followThisPerson'),()=>follow(t.owner,!on),'',on?'on':'bright'));
+   slide('who',t.shelf?T('lovetreePick'):t.person,list2)
  }
  function info(){
-   const {m,t,clip}=now(),dl=LT.el('div','facts'),a=LT.el('a','line','원본 보기');a.href='https://www.youtube.com/watch?v='+m.id+'&t='+Math.floor(m.start)+'s';a.target='_blank';a.rel='noopener noreferrer';
-   dl.append(LT.el('p','',m.videoTitle||LT.line(m)),LT.el('p','soft',LT.list(LT.time(clip),t.artist,t.name)));dl.append(a);slide('info','순간 정보',dl)
+   const {m,t,clip}=now(),dl=LT.el('div','facts'),a=LT.el('a','line',T('original'));a.href='https://www.youtube.com/watch?v='+m.id+'&t='+Math.floor(m.start)+'s';a.target='_blank';a.rel='noopener noreferrer';
+   dl.append(LT.el('p','',m.videoTitle||LT.line(m)),LT.el('p','soft',LT.list(LT.time(clip),t.artist,t.name)));dl.append(a);slide('info',T('info'),dl)
  }
  function ranges(){
    const x=now(),box=LT.el('div','rows'),chips=LT.el('div','chips'),picked=new Set(range.kind==='artist'?range.key:[]);
    const mark=(b,on)=>{if(on)b.classList.add('on');return b};
-   box.append(mark(row('전체',()=>wear({kind:'all'},x)),range.kind==='all'),mark(row('팔로우한 러비',()=>wear({kind:'follow'})),range.kind==='follow'));
-   if(x)box.append(mark(row('이 트리만',()=>wear({kind:'tree',key:x.t.key},x),x.t.name),range.kind==='tree'));
+   box.append(mark(row(T('all'),()=>wear({kind:'all'},x)),range.kind==='all'),mark(row(T('loveesIFollow'),()=>wear({kind:'follow'})),range.kind==='follow'));
+   if(x)box.append(mark(row(T('thisTreeOnly'),()=>wear({kind:'tree',key:x.t.key},x),x.t.name),range.kind==='tree'));
    const artists=[...new Set(trees.map(t=>t.artist).filter(Boolean))];
-   chips.append(LT.el('small','','가수 더하기'),...artists.map(a=>{const b=LT.button('chip',a,()=>{picked.has(a)?picked.delete(a):picked.add(a);wear(picked.size?{kind:'artist',key:[...picked]}:{kind:'all'},picked.has(x?.t.artist)?x:null)});b.setAttribute('aria-pressed',picked.has(a));return b}));
-   slide('range','보는 범위',box,chips)
+   chips.append(LT.el('small','',T('addArtists')),...artists.map(a=>{const b=LT.button('chip',a,()=>{picked.has(a)?picked.delete(a):picked.add(a);wear(picked.size?{kind:'artist',key:[...picked]}:{kind:'all'},picked.has(x?.t.artist)?x:null)});b.setAttribute('aria-pressed',picked.has(a));return b}));
+   slide('range',T('whatToWatch'),box,chips)
  }
  const visit=()=>{const {m,t}=now();LT.go(t.shelf?'/tree?g='+t.key:'/tree?t='+t.key,{at:m.momentKey,play:true})};
  // 들어온 뒤에는 보던 순간으로 돌아와 하려던 일을 잇는다.
  const enter=(then=()=>{})=>LT.join({run:async()=>{await then();return null}});
  async function follow(owner,on){
-   if(!Store.nick){enter(async()=>{follows=await account.follow(owner,true);LT.toast('팔로우했어요')});return}
-   try{follows=await account.follow(owner,on);shut();LT.toast(on?'팔로우했어요':'팔로우를 끊었어요');if(range.kind==='follow'&&!on){pour(now());paint()}}catch{LT.toast('다시 시도해 주세요')}
+   if(!Store.nick){enter(async()=>{follows=await account.follow(owner,true);LT.toast(T('followed'))});return}
+   try{follows=await account.follow(owner,on);shut();LT.toast(on?T('followed'):T('unfollowed'));if(range.kind==='follow'&&!on){pour(now());paint()}}catch{LT.toast(T('pleaseTryAgain'))}
  }
  async function like(){
    if(!Store.nick){enter();return}
-   const x=now(),on=!x.m.liked;try{x.m.likes=(await account.like(x.t.key,x.m.momentKey,on)).likes;x.m.liked=on;act('like',x.m.likes||'','마음',on);if(on)$('rl_like').firstElementChild.animate([{scale:1},{scale:1.5},{scale:1}],{duration:340})}catch{LT.toast('다시 시도해 주세요')}
+   const x=now(),on=!x.m.liked;try{x.m.likes=(await account.like(x.t.key,x.m.momentKey,on)).likes;x.m.liked=on;act('like',x.m.likes||'',T('heart2'),on);if(on)$('rl_like').firstElementChild.animate([{scale:1},{scale:1.5},{scale:1}],{duration:340})}catch{LT.toast(T('pleaseTryAgain'))}
  }
  $('rl_like').onclick=like;$('rl_talk').onclick=talk;$('rl_add').onclick=add;$('rl_tree').onclick=visit;$('rlWho').onclick=who;$('rlInfo').onclick=info;$('rlRange').onclick=ranges;
  $('rl_share').onclick=()=>{const {m,t}=now();LT.copy(location.origin+'/v5/tree?'+(t.shelf?'g=':'t=')+t.key+'&m='+m.momentKey)};
@@ -176,7 +180,7 @@ const Reel=(()=>{
  return {
    async draw(to=null){
      const mark=++turn,keep=list.length&&!to?now():null;loud=loud&&!!navigator.userActivation?.hasBeenActive;
-     try{await load()}catch{LT.toast('다시 시도해 주세요');return}
+     try{await load()}catch{LT.toast(T('pleaseTryAgain'));return}
      if(mark!==turn||page.hidden)return;
      if(to)range=to;else if(!keep)range={kind:'all'};
      pour();if(keep){const i=list.findIndex(x=>x.m.momentKey===keep.m.momentKey);if(i>=0){if(range.kind==='all'){const [x]=list.splice(i,1);list.unshift(x);at=0}else at=i}}

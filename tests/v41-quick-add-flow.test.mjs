@@ -851,9 +851,9 @@ test('#2566 검색: 낱말을 넣으면 후보 카드가 뜨고, 누르면 주�
     assert.equal(firstCard.dataset.videoId, 'abc12345678');
     const meta = firstCard.children.find((node) => node.className === 'quick-search-meta');
     assert.equal(meta.children[0].textContent, '아이유 무대 영상');
-    assert.equal(meta.children[1].textContent, '아이유 공식 · 3:25');
+    assert.equal(meta.children[1].textContent, '무대 · 3:25 · 아이유 공식');
     const secondMeta = parts.results.children[1].children[0].children.find((node) => node.className === 'quick-search-meta');
-    assert.equal(secondMeta.children[1].textContent, '팬 채널 · 1:02:05');
+    assert.equal(secondMeta.children[1].textContent, '무대 · 1:02:05 · 팬 채널');
     // 카드를 누르면 주소 칸이 채워지고 미리보기 흐름으로 이어진다.
     firstCard.listeners.click[0]();
     assert.equal(h.els['quick-url'].value, 'https://www.youtube.com/watch?v=abc12345678');
@@ -922,6 +922,7 @@ test('#2566 검색 응답 정리: 나쁜 id·딴 호스트 썸네일은 빼고 �
   assert.equal(answer.ok, true);
   assert.equal(answer.items.length, 2, '나쁜 id 하나만 빠진다');
   assert.equal(answer.items[0].title, '좋은 영상');
+  assert.equal(answer.items[0].kind, 'clip', '#2985: 낱말 검색 결과에도 종류(무대·직캠·쇼츠·클립)가 실린다');
   assert.equal(answer.items[0].url, 'https://www.youtube.com/watch?v=abc12345678');
   assert.equal(answer.items[1].thumbnailUrl, '', '딴 호스트 썸네일은 비운다');
   assert.equal(answer.items[1].durationSeconds, null, '길이가 이상하면 모르는 것으로 둔다');
@@ -1154,4 +1155,24 @@ test('#2931 제목: 끝내 못 받으면 임시 제목으로 저장하고 재시
     assert.equal(h.calls.apply.length, 1, '끝내 못 받으면 채움 저장은 더 나가지 않는다');
     assert.ok(calls >= 4, '미리보기와 저장 뒤 재시도를 모두 거친다: ' + calls);
   } finally { h.restore(); }
+});
+
+// #2985: ?lang=en 쉬운 추가에서 oEmbed 404 영상의 기본 저장 제목은 미리보기와 같이 화면 언어여야 한다.
+test('#2985 쉬운 추가: 영어 화면에서 oEmbed 404 영상은 기본 제목을 화면 언어로 담는다', async () => {
+  const { setLang } = await import('../public/v41/i18n/index.mjs');
+  const before = t('quickAdd.previewYouTube');
+  setLang('en');
+  const h = harness({ fetchImpl: async () => ({ ok: false, status: 404 }) });
+  try {
+    h.els['write-panel'].open = true;
+    h.els['quick-url'].value = URL_OK;
+    for (const fn of h.els['quick-url'].listeners?.input || []) fn();
+    assert.equal(previewParts(h.els).title.textContent, 'YouTube video', '미리보기 제목은 화면 언어다');
+    h.api.submitQuick({ preventDefault() {} });
+    const saved = h.calls.apply[0];
+    assert.equal(saved?.[0], 'quickAdd');
+    assert.equal(saved?.[1]?.title, 'YouTube video', '저장 제목도 미리보기와 같은 화면 언어다');
+    assert.notEqual(saved?.[1]?.title, '유튜브 영상');
+  } finally { h.restore(); setLang('ko'); }
+  assert.notEqual(before, '');
 });

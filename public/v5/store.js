@@ -1,8 +1,8 @@
 'use strict';
 // 내 트리와 초안. 저장은 account.js 로만 나가고, 심기 전의 초안과 받은 링크만 이 브라우저에 둔다.
 const Store=(()=>{
- const NAME='내 트리';
- let me=null,trees=[],serverPlays=[];
+ const NAME=T('myTree');
+ let me=null,trees=[],serverPlays=[],loadSeq=0;
  // #2896: 서버에 남은 내 놀이 기록. treeId 가 없는 줄(아직 안 심은 판)은 홈의 '아직 안 심은 놀이'에 쓴다.
  async function refreshPlays(){
    if(!me){serverPlays=[];return serverPlays}
@@ -11,8 +11,12 @@ const Store=(()=>{
    return serverPlays
  }
  async function load(){
-   me=await account.current();
-   trees=me?await account.list():[];
+   // #2995: 늦게 끝난 옛 불러오기가 새 목록을 빈 목록으로 덮어쓰지 않는다.
+   const mark=++loadSeq;
+   const who=await account.current();
+   const list=who?await account.list():[];
+   if(mark!==loadSeq)return trees;
+   me=who;trees=list;
    await refreshPlays();
    if(me&&pendingPlay())void retryPlay()
  }
@@ -37,7 +41,7 @@ const Store=(()=>{
    const v=readJson('result',null);
    return v?.play&&v.moments?.length?{loose:[],looks:{},...v,draft:true,made:true,mine:true,key:'',who:''}:null
  }
- const setResult=v=>storeLocal('result',v?JSON.stringify({kind:'play',name:v.name,skin:v.skin,characterId:v.characterId,moments:v.moments.map(({momentKey,id,start,hit,end,whole,out,note,memo,shape,vertical,videoTitle})=>({momentKey,id,start,hit,end,whole:!!whole,out:!!out,note:note||'',memo:memo||'',shape:glyphs.includes(shape)?shape:glyphs[0],vertical:!!vertical,videoTitle:videoTitle||''})),looks:v.looks,loose:v.loose,play:v.play,dare:v.dare,versus:v.versus,clientKey:v.clientKey||newPlayKey(),createdAt:v.createdAt||new Date().toISOString()}):null);
+ const setResult=v=>storeLocal('result',v?JSON.stringify({kind:'play',name:v.name,skin:v.skin,characterId:v.characterId,moments:v.moments.map(({momentKey,id,start,hit,end,whole,out,note,memo,shape,vertical,videoTitle})=>({momentKey,id,start,hit,end,whole:!!whole,out:!!out,note:note||'',memo:memo||'',shape:glyphs.includes(shape)?shape:glyphs[0],vertical:!!vertical,videoTitle:videoTitle||''})),looks:v.looks,loose:v.loose,play:v.play,dare:v.dare,versus:v.versus,sourceShareId:v.sourceShareId||'',sourceKind:v.sourceKind||'',clientKey:v.clientKey||newPlayKey(),createdAt:v.createdAt||new Date().toISOString()}):null);
  // 심기 전의 트리(초안 · 놀이 결과)를 고친다.
  function edit(tree,change){const v=tree.made?result():draft();change(v);if(tree.made)setResult(v);else setDraft(v)}
 
@@ -48,21 +52,32 @@ const Store=(()=>{
  const pendingPlay=()=>readJson('pendingPlay',null);
  const setPendingPlay=v=>storeLocal('pendingPlay',v?JSON.stringify(v):null);
  // 결과 초안(result) + 트리 번호 → 서버에 보낼 판 기록.
- const playRecord=(d,treeId)=>({clientKey:d.clientKey||'',treeId:treeId||null,game:d.play?.id||'',version:Number.isInteger(d.play?.version)?d.play.version:1,
-   mode:d.play?.mode||'',result:d.play?.result||'',score:Number.isInteger(d.play?.score)?d.play.score:null,
-   big:Number.isInteger(d.play?.big)?d.play.big:null,custom:!!d.play?.custom,turns:Array.isArray(d.play?.turns)?d.play.turns:[]});
+ // #3000 묶음 E: 2판 새 놀이 7종의 확장 값(made·genre·who·say·data·versus·source)을 함께 보낸다.
+ const playRecord=(d,treeId)=>{const p=d.play||{};
+   const rec={clientKey:d.clientKey||'',treeId:treeId||null,game:p.id||'',version:Number.isInteger(p.version)?p.version:1,
+   mode:p.mode||'',result:p.result||'',score:Number.isInteger(p.score)?p.score:null,
+   big:Number.isInteger(p.big)?p.big:null,custom:!!p.custom,turns:Array.isArray(p.turns)?p.turns:[]};
+   if(p.made===true)rec.made=true;
+   if(typeof p.genre==='string'&&p.genre)rec.genre=p.genre;
+   if(typeof p.who==='string'&&p.who)rec.who=p.who;
+   if(typeof p.say==='string'&&p.say)rec.say=p.say;
+   if(p.data&&typeof p.data==='object'&&!Array.isArray(p.data)&&Object.keys(p.data).length)rec.data=p.data;
+   if(typeof p.versus==='string'&&p.versus)rec.versus=p.versus;
+   if(typeof d.sourceShareId==='string'&&d.sourceShareId)rec.sourceShareId=d.sourceShareId;
+   if(typeof d.sourceKind==='string'&&d.sourceKind)rec.sourceKind=d.sourceKind;
+   return rec};
  // 로그인했을 때만 보낸다. 실패하면 pendingPlay 에 두고(기기 저장은 그대로 남음) 다음에 다시 보낸다.
  async function keepPlay(d,treeId){
    if(!me||!d?.play?.id)return false;
    const rec=playRecord(d,treeId);
-   try{const saved=await account.savePlay(rec);const p=pendingPlay();if(p&&p.clientKey===rec.clientKey)setPendingPlay(null);return !!saved}
+   try{const saved=await account.savePlayFull(rec);const p=pendingPlay();if(p&&p.clientKey===rec.clientKey)setPendingPlay(null);return !!saved}
    catch{setPendingPlay(rec);return false}
  }
  // 방금 끝낸 판(arcade.finish)을 서버에 남긴다. 트리 번호는 심을 때 붙는다(plantResult).
  const saveResult=()=>keepPlay(result(),null);
  async function retryPlay(){
    const p=pendingPlay();if(!p||!me)return false;
-   try{await account.savePlay(p);setPendingPlay(null);return true}catch{return false}
+   try{await account.savePlayFull(p);setPendingPlay(null);return true}catch{return false}
  }
  // #2896: 홈의 '아직 안 심은 놀이' 목록 — 이 기기의 결과 초안 하나 + 서버에 남은 안 심은 판(다른 기기 것 포함).
  // #2917: 언제 한 판인지 — 이 기기 초안에도 시각을 남기고, 옛 초안은 같은 clientKey 의 서버 기록 시각을 빌린다.
@@ -151,7 +166,7 @@ const Store=(()=>{
  function mix(){
    const all=trees.flatMap(t=>t.moments.map(m=>({...m,home:{key:t.key,name:t.name}})));
    for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
-   return all.length?{kind:'mix',mix:true,mine:true,key:'',name:'랜덤으로 이어 보기',who:'',skin:'mind',characterId:me.characterId,moments:all,loose:[]}:null
+   return all.length?{kind:'mix',mix:true,mine:true,key:'',name:T('shuffleAll'),who:'',skin:'mind',characterId:me.characterId,moments:all,loose:[]}:null
  }
  const total=t=>t.moments.reduce((n,m)=>n+(m.comments||0),0);
  return {load,enter,leave,lemon,draft,setDraft,result,setResult,edit,freeName,put,plantDraft,plantResult,take,got,give,given,mix,total,saveResult,retryPlay,refreshPlays,unplanted,playResult,

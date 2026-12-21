@@ -2,7 +2,7 @@
 import {viewerHideBody} from '../panel-templates/record-lists.mjs';
 import {createViewerHide,ensureViewerHideMember} from '../community-viewer-hide.mjs';
 import {createCommunityApi} from '../community-api.mjs';
-import {t,getLang,onLangChange} from '../i18n/index.mjs';
+import {t,getLang,onLangChange,intlLocale} from '../i18n/index.mjs';
 const KIND_KEYS={tree:'settings.hideKindTree',moment:'settings.hideKindMoment',owner:'settings.hideKindOwner'};
 const kindLabel=kind=>t(KIND_KEYS[kind]||'settings.hideKindFallback');
 export function mountViewerHideSettings({$,notify}={}){
@@ -14,7 +14,7 @@ export function mountViewerHideSettings({$,notify}={}){
  const broadcast=()=>{try{window.dispatchEvent(new Event('lt41:viewer-hide'));}catch{}};
  const whenOf=at=>{
   if(!Number.isFinite(at))return '';
-  try{return new Date(at).toLocaleDateString(getLang()==='en'?'en-US':'ko-KR',{month:'long',day:'numeric'});}catch{return '';}
+  try{return new Date(at).toLocaleDateString(intlLocale(getLang()),{month:'long',day:'numeric'});}catch{return '';}
  };
  const labelOf=row=>`${kindLabel(row.kind)} · ${row.title||t('settings.hideUntitled')}${row.kind==='owner'?' (@'+row.id+')':''}`;
  function paint(){

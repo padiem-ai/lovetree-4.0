@@ -90,6 +90,24 @@ export function offersTranslation(text, screenLang) {
     if (kind === 'latin') return foreignScriptMixedIn(text).koPresent;
     return true;
   }
+  // #790: 画面が日本語のときは日本語の文を隠し、韓国語・その他の文にだけ翻訳ボタンを出す。
+  if (screenLang === 'ja') {
+    if (kind === 'ja') return false;
+    if (kind === 'mixed') return foreignScriptMixedIn(text).koPresent;
+    return true;
+  }
+  // #790: 스페인어·포르투갈어 화면은 라틴 글을 그 언어인지 다른 말인지 알 수 없어 영어 화면과 같은 규칙으로 숨긴다.
+  if (screenLang === 'es' || screenLang === 'pt') {
+    if (kind === 'mixed') { const { jaMixed, koPresent } = foreignScriptMixedIn(text); return jaMixed || koPresent; }
+    if (kind === 'latin') return foreignScriptMixedIn(text).koPresent;
+    return true;
+  }
+  // #790: 태국어 화면은 태국어 글을 숨기고, 한국어·일본어·그 밖의 글에만 번역 단추를 보인다.
+  if (screenLang === 'th') {
+    if (kind === 'th') return false;
+    if (kind === 'mixed') return foreignScriptMixedIn(text).koPresent;
+    return true;
+  }
   return false;
 }
 
@@ -134,7 +152,8 @@ export const TRANSLATION_LANG_PRESETS = Object.freeze([
   { code: 'ja', key: 'translation.langJa' },
   { code: 'th', key: 'translation.langTh' },
   { code: 'zh', key: 'translation.langZh' },
-  { code: 'es', key: 'translation.langEs' }
+  { code: 'es', key: 'translation.langEs' },
+  { code: 'pt', key: 'translation.langPt' }
 ]);
 const TRANSLATION_LANG_KEY = 'translationLang';
 let translationMemberSource = () => null;

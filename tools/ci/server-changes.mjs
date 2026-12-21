@@ -10,8 +10,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // (시험 tests/ci-server-changes.test.mjs가 어긋나면 실패한다). server/ 와 deploy/host-com2/lovetree-api/ 는 접두사로 따로 본다.
 export const INSTALL_FILES = new Set([
   'src/domain.js', 'src/moment-range.js', 'src/stage-key.js',
-  'public/v41/domain.mjs', 'public/v41/local-date.mjs', 'public/v41/local-date.js', 'public/v41/auto-title.mjs', 'public/v41/account-email-format.mjs',
-  'public/v41/i18n/index.mjs', 'public/v41/i18n/core.js', 'public/v41/i18n/ko.mjs', 'public/v41/i18n/en.mjs',
+  'public/v41/domain.mjs', 'public/v41/local-date.mjs', 'public/v41/local-date.js', 'public/v41/auto-title.mjs', 'public/v41/find-kind.mjs', 'public/v41/account-email-format.mjs',
+  'public/v41/i18n/index.mjs', 'public/v41/i18n/core.js', 'public/v41/i18n/ko.mjs', 'public/v41/i18n/en.mjs', 'public/v41/i18n/ja.mjs', 'public/v41/i18n/es.mjs', 'public/v41/i18n/pt.mjs', 'public/v41/i18n/th.mjs', 'public/v41/i18n/generated-moment-title.mjs',
   'public/v41/tags.mjs', 'public/v41/video-auto-tags.mjs', 'public/v41/theme-registry.js', 'public/v41/tree-open-view.mjs', 'public/v41/community-moments-order.mjs', 'public/v41/public-thumbnail.mjs', 'public/v41/youtube-id.mjs', 'public/v41/youtube-id.js', 'public/v41/first-tree-guide.mjs', 'public/v41/assist/screen-context.mjs', 'public/v41/tree-name.mjs', 'public/v41/tree-name.js',
   'public/v41/trash-records.mjs', 'public/v41/assist/tool-catalog.mjs', 'public/v41/assist/tool-entry.mjs', 'public/v41/assist/tool-frames.mjs',
   'public/v41/assist/tool-navigation.mjs', 'public/v41/assist/tool-open-explore.mjs', 'public/v41/assist/tool-open-read.mjs',

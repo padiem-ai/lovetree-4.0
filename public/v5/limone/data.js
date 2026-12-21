@@ -7,7 +7,10 @@ const titles={"N6f8-4qqYxg":"[주간아.zip] 난 이제 더이상 양날개가 �
 export const moments=a=>a.map(m=>({...m,momentKey:newKey(),note:m.note||'',memo:'',whole:false,out:false,shape:glyphs.includes(m.shape)?m.shape:glyphs[0],vertical:!!m.vertical,videoTitle:titles[m.id]||''}));
 export {boards};
 export const buddies=[['레미','#ffeb97'],['로지','#ffd4d7'],['루나','#e3dbff'],['팡이','#ffdbad'],['라임','#ddefa1'],['모니','#bfece7']];
+export const buddyName=i=>T(['remi','rosie','luna','pangi','lime','moni'][i]||'remi');
 // 대문의 트리: [순간 묶음, 이름, 누구, 레몬 친구]
 const picks=[['cortis','입덕까지 딱 10초','CORTIS',0],['deny','그래 인정. 30년 늦었다','레오나르도 디카프리오',1],['woni','웃는 순간 끝났다','리센느 원이',1],['binge','이 장면 때문에 밤샜다','재혼 황후',2],
  ['yeo','어제까지 이름도 몰랐는데','에이티즈 여상',4],['laugh','웃으면 짐','방탄소년단',3],['counter','이거 이길 수 있어?','라이즈 원빈',4],['suga','슈가가 지는 순간','슈가',3],['men','세계 미남, 어디까지 버텨?','',5],['v','뷔잘알 능력시험','뷔',4],['gather','똑같은 데서 멈춤','에스파 카리나',5]];
-SITE.trees=picks.map(([id,name,who,c])=>({name,who,kind:'basic',skin:'mind',characterId:LEMONS[c],moments:moments(boards[id]).map((m,i)=>({...m,momentKey:'s-'+(id+'0000000').slice(0,7)+String(i).padStart(2,'0')}))}));
+// #3000: 대문에 서는 예시 트리의 이름과 주인 이름도 사전 열쇠로 보여 준다(없는 것은 그대로).
+const TREE_TEXT={cortis:['n10SecondsToFall',''],deny:['fineIm30YearsLate','leonardoDicaprio'],woni:['oneSmileAndItWas','resceneWoni'],binge:['thisSceneKeptMeUp','theRemarriedEmpress'],yeo:['iDidntKnowHisName','ateezYeosang'],laugh:['laughAndYouLose','bts'],counter:['canYouBeatThis','riizeWonbin'],suga:['timesSugaLost','suga'],men:['worldsHandsomeHowLongCan',''],v:['howWellDoYouKnow','v'],gather:['allStoppedAtTheSame','aespaKarina']};
+SITE.trees=picks.map(([id,name,who,c])=>({name:TREE_TEXT[id]&&TREE_TEXT[id][0]?T(TREE_TEXT[id][0]):name,who:TREE_TEXT[id]&&TREE_TEXT[id][1]?T(TREE_TEXT[id][1]):who,kind:'basic',skin:'mind',characterId:LEMONS[c],moments:moments(boards[id]).map((m,i)=>({...m,note:'',momentKey:'s-'+(id+'0000000').slice(0,7)+String(i).padStart(2,'0')}))}));

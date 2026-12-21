@@ -34,12 +34,12 @@ function rangeEmbedUrl(videoId, start, end, lang = '') {
   if (Number.isSafeInteger(end) && end > s) params.push(`end=${end}`);
   params.push('autoplay=1', 'rel=0');
   // #2548: 크게 보기 재생기 글자는 화면 언어를 따른다(hl).
-  if (lang === 'ko' || lang === 'en') params.push(`hl=${lang}`);
+  if (lang === 'ko' || lang === 'en' || lang === 'ja' || lang === 'es' || lang === 'pt' || lang === 'th') params.push(`hl=${lang}`);
   return `https://www.youtube.com/embed/${encodeURIComponent(id)}?${params.join('&')}`;
 }
 // #2548: 화면 언어(ko/en)만 재생기에 넘긴다 — 사전이 없으면 빈 값(옛 주소 그대로).
 function embedLang() {
-  try { const l = globalThis.LT41_I18N?.getLang?.(); return (l === 'ko' || l === 'en') ? l : ''; } catch { return ''; }
+  try { const l = globalThis.LT41_I18N?.getLang?.(); return (l === 'ko' || l === 'en' || l === 'ja' || l === 'es' || l === 'pt' || l === 'th') ? l : ''; } catch { return ''; }
 }
 // 화면 글은 사전(media.*)을 따른다. 사전이 아직 없을 때(시험·이른 호출)는 한국어 문구 그대로 물러난다.
 function mt(key, ko, params) {
@@ -543,13 +543,13 @@ function refreshPrivateAsset(name,restored){
 // #393 2: 크게 보기 — 지금 문서(책·보드 등)를 어둡게 깔고 영상을 화면 가운데 크게 연다.
 // 세로 영상은 화면 높이 가득, 가로는 폭 가득. 바깥 클릭·Esc·닫기 단추로 복귀하고,
 // 닫으면 iframe/video 를 치워 재생도 멈춘다. 유튜브 자체 전체 화면은 iframe allowFullscreen 그대로.
-let lightbox=null,lightboxOpener=null,lightboxBlob=null,lightboxErrorListener=null,lightboxStep=null,lightboxPlayerCleanup=null,lightboxMarkerCleanup=null,lightboxMarkerBar=null;
+let lightbox=null,lightboxOpener=null,lightboxBlob=null,lightboxErrorListener=null,lightboxStep=null,lightboxPlayerCleanup=null,lightboxMarkerCleanup=null,lightboxMarkerBar=null,lightboxNoteBox=null;
 function closeLightbox(replacing=false){
  if(!lightbox)return;
  const node=lightbox;lightbox=null;
  document.removeEventListener('keydown',lightboxKey,true);
  lightboxStep=null;
- lightboxMarkerCleanup?.();lightboxMarkerCleanup=null;lightboxMarkerBar=null;
+ lightboxMarkerCleanup?.();lightboxMarkerCleanup=null;lightboxMarkerBar=null;lightboxNoteBox=null;
  lightboxPlayerCleanup?.();lightboxPlayerCleanup=null;
  if(lightboxErrorListener){window.removeEventListener('message',lightboxErrorListener);lightboxErrorListener=null}
  if(lightboxBlob){URL.revokeObjectURL(lightboxBlob);lightboxBlob=null}
@@ -602,7 +602,175 @@ function hasViewerMomentsForVideo(url,m){
   return moments.some(moment=>yt(moment?.url||moment?.externalUrl||'',{allowThumbnail:false})===id);
  }catch{return false}
 }
-// #2814: 크게 보기(원본 전체 재생)에서도 재생바 아래 줄에 이 영상의 순간 구간을 둔다.
+// #2815: 원본 전체 재생 중 지금 재생 시점이 담은 순간 구간에 들어가면 그 순간의 마음 한마디를 쪽지로 보여 준다.
+const NOTE_BOX_SHAPES=['postit','lined','letter'];
+const NOTE_BOX_SHAPE_LABELS={postit:['noteBox.shape.postit','포스트잇'],lined:['noteBox.shape.lined','줄 메모장'],letter:['noteBox.shape.letter','편지지']};
+const NOTE_BOX_DEFAULT_SHAPE='lined';
+const NOTE_BOX_SHAPE_KEY='lt41.noteBox.shape';
+const NOTE_BOX_OFF_KEY='lt41.noteBox.off';
+function noteBoxI18n(){try{return globalThis.LT41_I18N||window.parent?.LT41_I18N||null}catch{return null}}
+function readNoteBoxSettings(){
+ const settings={shape:NOTE_BOX_DEFAULT_SHAPE,off:false};
+ try{const store=globalThis.localStorage||null;if(!store)return settings;const shape=store.getItem(NOTE_BOX_SHAPE_KEY);if(NOTE_BOX_SHAPES.includes(shape))settings.shape=shape;settings.off=store.getItem(NOTE_BOX_OFF_KEY)==='1';}catch{}
+ return settings;
+}
+function writeNoteBoxSetting(key,value){
+ try{const store=globalThis.localStorage||null;if(!store)return;if(value===null)store.removeItem(key);else store.setItem(key,value);}catch{}
+}
+function createLightboxNoteBox(overlay,mod,segments){
+ const doc=overlay.ownerDocument||document;
+ const saved=readNoteBoxSettings();
+ const state={shape:saved.shape,off:saved.off,folded:false,expanded:false,menuOpen:false,time:null,active:null,activeKey:''};
+ let panel=null,reopen=null,textEl=null,moreEl=null,resizeAttached=false,langUnsub=null,destroyed=false;
+ const L=(key,ko)=>mt(key,ko);
+ const shapeLabel=id=>{const v=NOTE_BOX_SHAPE_LABELS[id]||NOTE_BOX_SHAPE_LABELS[NOTE_BOX_DEFAULT_SHAPE];return L(v[0],v[1]);};
+ const segmentKey=seg=>seg?[seg.id,seg.start,seg.end,seg.title,seg.note,seg.emotion].join('\u0001'):'';
+ const subtitleOf=seg=>{const raw=String(seg?.emotion??'').trim();return raw?mt(raw,raw):'';};
+ function measureMore(){
+  if(!textEl||!moreEl)return;
+  if(state.expanded){moreEl.hidden=false;return;}
+  moreEl.hidden=!(textEl.scrollHeight>textEl.clientHeight+1);
+ }
+ function attachResize(){if(resizeAttached)return;try{globalThis.addEventListener?.('resize',measureMore);resizeAttached=true}catch{}}
+ function detachResize(){if(!resizeAttached)return;try{globalThis.removeEventListener?.('resize',measureMore);resizeAttached=false}catch{}}
+ function dropPanel(){
+  detachResize();
+  if(panel){panel.remove();panel=null;textEl=null;moreEl=null;}
+ }
+ function ensureReopen(){
+  if(reopen)return reopen;
+  reopen=doc.createElement('button');
+  reopen.type='button';reopen.className='lt-note-reopen';reopen.dataset.ltNoteReopen='1';reopen.hidden=true;
+  reopen.addEventListener('click',()=>{
+   if(destroyed)return;
+   if(state.off){state.off=false;writeNoteBoxSetting(NOTE_BOX_OFF_KEY,null);render();panel?.querySelector('.lt-note-fold')?.focus?.({preventScroll:true});return;}
+   state.folded=false;state.menuOpen=false;render();panel?.querySelector('.lt-note-fold')?.focus?.({preventScroll:true});
+  });
+  overlay.append(reopen);
+  return reopen;
+ }
+ function buildPanel(){
+  const aside=doc.createElement('aside');
+  aside.className='lt-note-box';aside.dataset.ltNote='1';aside.dataset.shape=state.shape;
+  aside.setAttribute('role','note');aside.setAttribute('aria-label',L('noteBox.aria','재생 중인 순간의 쪽지'));
+  const head=doc.createElement('div');head.className='lt-note-head';
+  const label=doc.createElement('span');label.className='lt-note-label';label.textContent=L('noteBox.label','쪽지');
+  const actions=doc.createElement('div');actions.className='lt-note-actions';
+  const shapeBtn=doc.createElement('button');shapeBtn.type='button';shapeBtn.className='lt-note-shape-btn';
+  shapeBtn.setAttribute('aria-haspopup','true');shapeBtn.setAttribute('aria-expanded',String(state.menuOpen));shapeBtn.setAttribute('aria-label',L('noteBox.shapeAria','쪽지 모양 바꾸기'));
+  shapeBtn.textContent=L('noteBox.changeShape','모양 바꾸기');
+  const foldBtn=doc.createElement('button');foldBtn.type='button';foldBtn.className='lt-note-fold';foldBtn.setAttribute('aria-label',L('noteBox.foldAria','쪽지 접기'));foldBtn.textContent=L('noteBox.fold','접기');
+  const offBtn=doc.createElement('button');offBtn.type='button';offBtn.className='lt-note-off';offBtn.setAttribute('aria-label',L('noteBox.offAria','쪽지 끄기'));offBtn.textContent=L('noteBox.off','끄기');
+  actions.append(shapeBtn,foldBtn,offBtn);head.append(label,actions);
+  const shapes=doc.createElement('div');shapes.className='lt-note-shapes';shapes.setAttribute('role','group');shapes.setAttribute('aria-label',L('noteBox.shapesAria','쪽지 모양 고르기'));shapes.hidden=!state.menuOpen;
+  for(const id of NOTE_BOX_SHAPES){
+   const button=doc.createElement('button');button.type='button';button.className='lt-note-shape';button.dataset.noteShape=id;
+   button.textContent=shapeLabel(id);button.setAttribute('aria-pressed',String(state.shape===id));
+   button.addEventListener('click',()=>{
+    if(destroyed)return;
+    state.shape=id;writeNoteBoxSetting(NOTE_BOX_SHAPE_KEY,id);state.menuOpen=false;
+    if(panel){panel.dataset.shape=id;shapes.hidden=true;shapeBtn.setAttribute('aria-expanded','false');for(const node of panel.querySelectorAll('.lt-note-shape'))node.setAttribute('aria-pressed',String(node.dataset.noteShape===id));}
+    shapeBtn.focus?.({preventScroll:true});
+   });
+   shapes.append(button);
+  }
+  const body=doc.createElement('div');body.className='lt-note-body';
+  const seg=state.active;
+  const emotion=subtitleOf(seg);
+  if(emotion){
+   const p=doc.createElement('p');p.className='lt-note-emotion';
+   const dot=doc.createElement('span');dot.className='lt-note-emotion-dot';dot.setAttribute('aria-hidden','true');
+   const text=doc.createElement('span');text.className='lt-note-emotion-text';text.textContent=emotion;
+   p.append(dot,text);body.append(p);
+  }
+  const title=doc.createElement('h3');title.className='lt-note-title';title.textContent=String(seg?.title??'').trim()||L('markers.untitled','제목 없는 순간');body.append(title);
+  const noteText=String(seg?.note??'').trim();
+  if(noteText){
+   const p=doc.createElement('p');p.className='lt-note-text'+(state.expanded?' is-expanded':'');p.textContent=noteText;
+   const foot=doc.createElement('div');foot.className='lt-note-foot';
+   const more=doc.createElement('button');more.type='button';more.className='lt-note-more';more.hidden=true;
+   more.setAttribute('aria-expanded',String(state.expanded));more.textContent=state.expanded?L('noteBox.less','줄이기'):L('noteBox.more','펼치기');
+   more.addEventListener('click',()=>{
+    if(destroyed)return;
+    state.expanded=!state.expanded;
+    p.classList.toggle('is-expanded',state.expanded);
+    more.setAttribute('aria-expanded',String(state.expanded));more.textContent=state.expanded?L('noteBox.less','줄이기'):L('noteBox.more','펼치기');
+    measureMore();
+   });
+   foot.append(more);body.append(p,foot);textEl=p;moreEl=more;
+  }
+  aside.append(head,shapes,body);
+  shapeBtn.addEventListener('click',()=>{if(destroyed)return;state.menuOpen=!state.menuOpen;shapes.hidden=!state.menuOpen;shapeBtn.setAttribute('aria-expanded',String(state.menuOpen));});
+  foldBtn.addEventListener('click',()=>{
+   if(destroyed)return;
+   state.folded=true;state.menuOpen=false;
+   const hadFocus=!!panel?.contains(doc.activeElement);
+   render();
+   if(hadFocus)try{reopen?.focus({preventScroll:true})}catch{}
+  });
+  offBtn.addEventListener('click',()=>{
+   if(destroyed)return;
+   state.off=true;state.menuOpen=false;writeNoteBoxSetting(NOTE_BOX_OFF_KEY,'1');
+   const hadFocus=!!panel?.contains(doc.activeElement);
+   render();
+   if(hadFocus)try{reopen?.focus({preventScroll:true})}catch{}
+  });
+  overlay.append(aside);panel=aside;
+  attachResize();measureMore();
+ }
+ function render(){
+  if(destroyed)return;
+  const button=ensureReopen();
+  const active=state.active;
+  if(!active){dropPanel();button.hidden=true;overlay.classList.remove('has-note','has-note-folded');return;}
+  if(state.off){
+   dropPanel();button.hidden=false;button.textContent=L('noteBox.on','켜기');button.setAttribute('aria-label',L('noteBox.onAria','쪽지 켜기'));button.dataset.ltNoteAction='on';
+   overlay.classList.remove('has-note');overlay.classList.add('has-note-folded');return;
+  }
+  if(state.folded){
+   dropPanel();button.hidden=false;button.textContent=L('noteBox.unfold','펼치기');button.setAttribute('aria-label',L('noteBox.unfoldAria','쪽지 펼치기'));button.dataset.ltNoteAction='unfold';
+   overlay.classList.remove('has-note');overlay.classList.add('has-note-folded');return;
+  }
+  button.hidden=true;
+  overlay.classList.remove('has-note-folded');overlay.classList.add('has-note');
+  if(!panel)buildPanel();
+ }
+ function subscribeLang(){
+  if(langUnsub)return;
+  const core=noteBoxI18n();
+  if(core&&typeof core.onLangChange==='function')try{langUnsub=core.onLangChange(()=>{if(destroyed)return;if(panel){dropPanel();render();}else render();});}catch{langUnsub=null;}
+ }
+ function setTime(seconds){
+  if(destroyed)return;
+  const next=Number(seconds);
+  state.time=Number.isFinite(next)&&next>=0?next:null;
+  const seg=state.time===null?null:(typeof mod?.activeSegmentAt==='function'?mod.activeSegmentAt(segments,state.time):null);
+  const key=segmentKey(seg);
+  if(key===state.activeKey)return;
+  state.active=seg;state.activeKey=key;state.expanded=false;state.menuOpen=false;
+  dropPanel();
+  if(seg){subscribeLang();render();}
+  else render();
+ }
+ function destroy(){
+  if(destroyed)return;
+  destroyed=true;
+  try{langUnsub?.()}catch{}
+  langUnsub=null;
+  dropPanel();
+  try{reopen?.remove()}catch{}
+  reopen=null;
+  overlay.classList.remove('has-note','has-note-folded');
+ }
+ return {setTime,destroy};
+}
+function setLightboxMarkerTime(seconds){
+ const time=Number(seconds);
+ if(!Number.isFinite(time)||time<0)return;
+ if(lightboxMarkerBar)lightboxMarkerBar.setCurrentTime(time);
+ if(lightboxNoteBox)lightboxNoteBox.setTime(time);
+}
+// #2814: 크게 보기(원본 전체 재생)에서도 재생바 아래 줄에 이 영상의 순간 구간을 둔다. #2815: 같은 재생 시점으로 쪽지를 맞춘다.
 function attachLightboxMarkers(overlay,stage,markerLoading,player){
  if(!markerLoading)return;
  void markerLoading.then(loaded=>{
@@ -619,13 +787,15 @@ function attachLightboxMarkers(overlay,stage,markerLoading,player){
   const seek=segment=>{
    if(bridge)bridge.seekAndPlay(segment.start);
    else if(player?.session){player.session.seekTo(segment.start);player.session.play?.();}
-   if(bar)bar.setCurrentTime(segment.start);
+   setLightboxMarkerTime(segment.start);
   };
   bar=mod.createMomentMarkerBar(host,{segments,onSeek:seek,currentTime:0});
-  if(player?.kind==='youtube')bridge=mod.youtubeMarkerBridge(player.frame,{origin:player.origin,onTime:time=>bar?.setCurrentTime(time),win:window});
-  else if(player?.kind==='video')bridge=mod.videoMarkerBridge(player.video,{onTime:time=>bar?.setCurrentTime(time),win:window});
+  const noteBox=createLightboxNoteBox(overlay,mod,segments);
+  lightboxNoteBox=noteBox;
+  if(player?.kind==='youtube')bridge=mod.youtubeMarkerBridge(player.frame,{origin:player.origin,onTime:setLightboxMarkerTime,win:window});
+  else if(player?.kind==='video')bridge=mod.videoMarkerBridge(player.video,{onTime:setLightboxMarkerTime,win:window});
   lightboxMarkerBar=bar;
-  lightboxMarkerCleanup=()=>{bridge?.cleanup();bar?.destroy();host.remove();overlay.classList.remove('has-markers');if(lightboxMarkerBar===bar)lightboxMarkerBar=null;};
+  lightboxMarkerCleanup=()=>{bridge?.cleanup();bar?.destroy();noteBox.destroy();host.remove();overlay.classList.remove('has-markers','has-note','has-note-folded');if(lightboxMarkerBar===bar)lightboxMarkerBar=null;if(lightboxNoteBox===noteBox)lightboxNoteBox=null;};
  });
 }
 
@@ -701,7 +871,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null,thumbnai
    link.textContent=mt('media.watchTikTok', 'TikTok에서 보기');
    stage.replaceChildren(note,link);
   };
-  const tiktokSession=tiktok.bindTiktokFrame(frame,{start:lightboxStart,end:lightboxEnd,onTime:now=>{if(lightboxMarkerBar&&Number.isFinite(Number(now)))lightboxMarkerBar.setCurrentTime(Number(now))},onError:failTiktok});
+  const tiktokSession=tiktok.bindTiktokFrame(frame,{start:lightboxStart,end:lightboxEnd,onTime:now=>setLightboxMarkerTime(now),onError:failTiktok});
   const previousCleanup=lightboxPlayerCleanup;
   lightboxPlayerCleanup=()=>{tiktokSession.destroy();previousCleanup?.();};
   attachLightboxMarkers(overlay,stage,markerLoading,{kind:'session',session:tiktokSession,frame});
@@ -735,7 +905,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null,thumbnai
     panel.append(poster,message);stage.replaceChildren(panel);
    }else stage.replaceChildren(note,link);
   };
-  const vimeoSession=vimeo.bindVimeoFrame(frame,{startSeconds:lightboxStart,endSeconds:lightboxEnd,autoplay:true,onTime:now=>{if(lightboxMarkerBar&&Number.isFinite(Number(now)))lightboxMarkerBar.setCurrentTime(Number(now))},onError:failVimeo});
+  const vimeoSession=vimeo.bindVimeoFrame(frame,{startSeconds:lightboxStart,endSeconds:lightboxEnd,autoplay:true,onTime:now=>setLightboxMarkerTime(now),onError:failVimeo});
   const previousCleanup=lightboxPlayerCleanup;
   lightboxPlayerCleanup=()=>{vimeoSession.destroy();previousCleanup?.();};
   attachLightboxMarkers(overlay,stage,markerLoading,{kind:'session',session:vimeoSession,frame});

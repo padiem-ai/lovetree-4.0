@@ -23,6 +23,25 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_people_profiles', where: 'subject_id = $2' },
   // #2884 ①단계: 러브트리 5 혼자 놀이 기록 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
   { table: 'lovetree_v5_plays', where: 'subject_id = $2' },
+  // #3000 묶음 D: 러브트리 5 사람 모으기·빠졌다 — 계정 키(subject_id)가 있으므로 탈퇴 때 함께 지운다.
+  { table: 'lovetree_v5_collects', where: 'subject_id = $2' },
+  { table: 'lovetree_v5_falls', where: 'subject_id = $2' },
+  // #3000 묶음 C: 러브트리 5 트리 전용 값 — 워크스페이스보다 먼저 지운다(외래키 CASCADE 도 함께 걸려 있다).
+  { table: 'lovetree_v5_tree_extras', where: 'subject_id = $2' },
+  // #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
+  { table: 'lovetree_v5_play_counts', where: 'subject_id = $2' },
+  { table: 'lovetree_v5_rooms', where: 'host_subject_id = $2 OR guest_subject_id = $2' },
+  { table: 'lovetree_v5_share_state', where: 'subject_id = $2' },
+  // #3021: 발견 게시물과 그 반응 — 계정 키(subject_id)가 있으므로 탈퇴 때 함께 지운다(반응을 먼저 지운다).
+  { table: 'lovetree_v5_discovery_reactions', where: 'subject_id = $2' },
+  { table: 'lovetree_v5_discoveries', where: 'subject_id = $2' },
+  // #3021 5번(세계 첫눈): 반응한 사람 나라 공개 동의 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
+  { table: 'lovetree_v5_country_consents', where: 'subject_id = $2' },
+  // #3021 6번(취향 월드컵 작품): 참여 기록을 먼저 지우고, 만든 월드컵을 지운다(자식→부모).
+  { table: 'lovetree_v5_cup_plays', where: 'subject_id = $2' },
+  { table: 'lovetree_v5_cups', where: 'subject_id = $2' },
+  // #3021 7번(닮은 러비 매칭): 매칭 참여 동의와 고른 트리 목록 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
+  { table: 'lovetree_v5_match_prefs', where: 'subject_id = $2' },
   // #1426: remove both followers and followees before their public handles and shares.
   { table: 'lovetree_community_follows', where: 'follower_subject_id = $2 OR followee_subject_id = $2' },
   {

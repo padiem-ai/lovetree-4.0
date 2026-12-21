@@ -449,6 +449,18 @@ test('일반 창구: 이름으로 쓴 대상 언어도 코드로 저장된다', 
   assert.deepEqual([res.body.target_lang, res.body.target_lang_name, res.body.translated_text], ['es', '스페인어', '[es] Comment number 1 says hello']);
 });
 
+test('#3000 번역 대상 언어 pt: 포르투갈어 코드를 받고, 같은 코드는 저장본을 다시 쓴다', async () => {
+  const w = await translateWorld({ genericEnabled: true, genericB14: fakeGenericB14({ mode: 'resolve' }) });
+  const first = await w.ask('bob', 'comment', 'cmt1', { target_lang: 'pt' });
+  assert.equal(first.status, 200);
+  assert.deepEqual([first.body.target_lang, first.body.cached], ['pt', false], 'pt 는 서버가 받는 대상 언어다');
+  const again = await w.ask('bob', 'comment', 'cmt1', { target_lang: 'pt' });
+  assert.equal(again.body.cached, true, '같은 pt 번역은 저장본을 읽는다');
+  assert.equal(w.genericB14.state.calls, 1, '일반 창구를 다시 부르지 않는다');
+  const korean = await w.ask('bob', 'comment', 'cmt1', { target_lang: 'ko' });
+  assert.deepEqual([korean.status, korean.body.target_lang], [200, 'ko'], '다른 언어는 그대로 받는다');
+});
+
 // ───────────────────────── #2501 AI 도우미 2단계: 트리 정리·소개글(JSON 모드) ─────────────────────────
 import { createAssistJsonHandler, buildTidyRequest, buildReviewRequest, buildIntroRequest, pickIntroMoments, topVocabulary, normalizeTidyAnswer, TIDY_PATH, INTRO_PATH, IMPORT_PATH, REVIEW_PATH, TIDY_MOMENT_LIMIT, INTRO_MOMENT_LIMIT, BLURB_LIMITS } from '../server/ai-assist-json.js';
 

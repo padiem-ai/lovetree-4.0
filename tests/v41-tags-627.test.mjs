@@ -132,7 +132,8 @@ const TITLES = [
   ['투바투 \'가면무도회\' Dance Practice', ['song:가면무도회']],
   ['뉴진스 \'How Sweet\' Performance Video', ['song:How Sweet']],
   ['잇지 \'마.피.아. In the morning\' 직캠 4K', ['song:마.피.아. In the morning']],
-  ['콘서트 20241115 세븐틴 - 아낄없이', ['song:아낄없이', 'stage:콘서트'], '무대 태그에는 날짜를 붙이지 않는다(2차 규칙)'],
+  // #2988: '콘서트' 같은 일반 낱말은 무대 후보가 아니다 — 날짜를 떼고 노래만 남긴다.
+  ['콘서트 20241115 세븐틴 - 아낄없이', ['song:아낄없이'], '무대 태그에는 날짜를 붙이지 않고 일반 낱말은 무대로 내지 않는다'],
   ['세븐틴 호시 직캠 \'아낄없이\' 991299', ['song:아낄없이'], '달·날이 실제 범위가 아닌 6자리는 날짜로 읽지 않는다'],
   // 임시 폴더에 남긴 캡처 자료에서 온 실제 제목 3개:
   ['[쇼챔 MIX직캠] RESCENE(리센느) - With | Show Champion | EP.618', ['artist:RESCENE', 'stage:쇼챔피언'], '영문(한글) 꼬꼬에서 가수를 영문으로 하나만, 파이프 섞인 덩어리는 노래로 제안하지 않는다'],
@@ -155,7 +156,8 @@ const TITLES = [
   ["[MPD직캠] 라이즈 직캠 8K 'Do your dance' (RIIZE FanCam) | @MCOUNTDOWN_2026.6.18", ['song:Do your dance', 'stage:엠카운트다운'], '직캠 크레딧 괄호는 채널 표시라 가수로 권하지 않는다(지금처럼)'],
   ["[K-Choreo 8K] 라이즈 직캠 'Bag Bad Back' (RIIZE Choreography) @250523", ['song:Bag Bad Back'], '무용 채널 크레딧은 가수도 무대도 아니다'],
   ["【2026 MMA】RIIZE (라이즈) 'Insomnia + Overdrive + Do your dance' 4K Fancam 직캠 | 멜론 …", ['artist:RIIZE', 'song:Insomnia + Overdrive + Do your dance(너무 길다)', 'stage:멜론뮤직어워드'], '앞머리 시상식 표시와 뒤 직캠 표시가 섞여도 가수·무대를 가른다'],
-  ['Billlie 빌리 Haruna 하루나 260712 Shorts14', [], '숫자로 끝나는 편집 표시(Shorts14)를 가수로 권하지 않는다'],
+  // #2988: Billlie는 잘 알려진 가수 목록에 있어 가수로 남고, 숫자로 끝나는 편집 표시(Shorts14)는 여전히 가수가 아니다.
+  ['Billlie 빌리 Haruna 하루나 260712 Shorts14', ['artist:Billlie'], '숫자로 끝나는 편집 표시(Shorts14)를 가수로 권하지 않는다'],
   ['[쇼챔직캠 4K] Billlie HARUNA (빌리 하루나) - ZAP | Show Champion | EP.597 | 260513', ['artist:Billlie', 'member:HARUNA', 'stage:쇼챔피언'], '붙임표 뒤 구분선 앞 곡명(ZAP)을 가수로 권하지 않는다'],
   ["[입덕직캠] 빌리 하루나 직캠 4K 'ZAP' (Billlie HARUNA FanCam) | @MCOUNTDOWN_2026.5.14", ['song:ZAP', 'stage:엠카운트다운'], '가수 이름이 직캠 크레딧 괄호 안에만 있으면 권하지 않는다'],
   ['[캐치캠 4K] H1-KEY YEL ‘Unbelievable’ (하이키 옐 직캠) l SHOW K-POP l 261116', ['artist:H1-KEY', 'member:YEL', 'song:Unbelievable'], '따옴표 곡명 앞 두 낱말은 그룹·멤버로 가른다(가수 이름을 둘로 합치지 않는다)'],
@@ -170,7 +172,8 @@ const TITLES = [
   ["'아름다움' #미야오 #안나", ['song:아름다움'], '한글 가수 이름만 있는 제목은 지어내지 않는다(사전이 없다)'],
   // 같은 75개를 다시 돌려 곡·무대 제안이 비거나 틀린 자리를 고친 2차(2026-12-05).
   ['무대를 이리 잘했냐며 반응 터진 멜뮤 아일릿 잇츠미', ['stage:멜론뮤직어워드'], "줄임말 '멜뮤'도 멜론뮤직어워드로 읽는다(한글 가수 이름은 사전이 없어 가수로 권하지 않는다)"],
-  ['[미리보는 쇼챔직캠] 하나가 돼 EUNOIA💙 청순 그 자체 하루나😍 #Billlie #EUNOIA', ['artist:EUNOIA', 'stage:쇼챔피언'], "'쇼챔직캠'처럼 붙여 쓴 방송 이름도 무대로 읽는다(해시태그의 앨범 이름 EUNOIA는 남은 한계)"],
+  // #2988: 확실성 없는 EUNOIA를 가수로 권하지 않고 잘 알려진 Billlie를 가수로, 해시태그 EUNOIA를 노래 후보로 읽는다.
+  ['[미리보는 쇼챔직캠] 하나가 돼 EUNOIA💙 청순 그 자체 하루나😍 #Billlie #EUNOIA', ['artist:Billlie', 'song:EUNOIA', 'stage:쇼챔피언'], "'쇼챔직캠'처럼 붙여 쓴 방송 이름도 무대로 읽는다"],
   ["tripleS(트리플에스) LOVElution ‘Girls' Capitalism’ Official Dance Ver.", ['artist:tripleS', "song:Girls' Capitalism"], "따옴표 안 어퍼스트로피(Girls')에서 곡명을 자르지 않는다"],
   ['Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)', ['song:Never Gonna Give You Up(너무 길다)'], '곡명 뒤 편집용 괄호((Official Video)·(4K Remaster))를 곡명에서 벗긴다'],
   ['[1981] Bread & Butter (ブレッド&バター) - Bread & Butter Party (Full Album)', ['song:Bread & Butter Party'], "'(Full Album)' 같은 편집 괄호를 벗겨 24자 안의 곡명으로 만든다"],
@@ -304,9 +307,9 @@ test('직캠 문맥의 두 낱말 이음: 가수가 확실할 때만 다음 낱�
   // 가수가 재사용으로 확실하면('[직캠] RESCENE ZENA') ZENA는 멤버다.
   const known = suggestTagsFromTitle('[직캠] RESCENE ZENA - Focus', { knownTags: ['가수:RESCENE'] });
   assert.deepEqual(brief(known), ['artist:RESCENE', 'member:ZENA', 'song:Focus'], '재사용이 가수를 확정하고, 이어지는 이름은 멤버다');
-  // 가수가 확실하지 않으면(재사용 없음·꼬꼬 짝 없음) 제안하지 않는다 — 그룹 이름이 두 낱말일 수도 있어(STRAY KIDS).
+  // #2988: 잘 알려진 가수 RESCENE은 확실한 가수 후보라서 직캠 문맥의 다음 낱말 ZENA를 멤버로 제안한다.
   const unknown = suggestTagsFromTitle('[직캠] RESCENE ZENA - Focus');
-  assert.deepEqual(brief(unknown), ['song:Focus'], '확신이 없으면 제안하지 않는다(틀린 제안보다 안 하는 게 낫다)');
+  assert.deepEqual(brief(unknown), ['artist:RESCENE', 'member:ZENA', 'song:Focus'], '잘 알려진 가수 목록으로 가수가 확실하면 멤버까지 제안한다');
   // 세 낱말 이음(STRAY KIDS FELIX)은 가수가 확실해도 어디까지가 그룹 이름인지 알 수 없다.
   const three = suggestTagsFromTitle('STRAY KIDS FELIX 직캠 - Focus', { knownTags: ['가수:STRAY KIDS'] });
   assert.ok(!brief(three).some((s) => s.startsWith('member:')), '세 낱말 이음은 멤버로 추측하지 않는다');
@@ -317,9 +320,9 @@ test('재사용 종류가 이긴다: 멤버:ZENA를 쓴 적 있으면 같은 값
   assert.deepEqual(brief(reused), ['member:ZENA', 'artist:RESCENE', 'stage:쇼챔피언'], '재사용 멤버가 제목 규칙의 가수 제안보다 앞선다');
 });
 
-test('여러 단어 대문자 그룹명: 따옴표 노래 제목이 없는 모양은 여전히 제안하지 않는다', () => {
-  assert.deepEqual(brief(suggestTagsFromTitle('STRAY KIDS 직캠 - Focus')), ['song:Focus'], '따옴표 노래 제목 없이는 가수도 제안하지 않는다(지금처럼)');
-  assert.deepEqual(brief(suggestTagsFromTitle('STRAY KIDS - Focus')), ['song:Focus']);
+test('여러 단어 대문자 그룹명: 잘 알려진 여러 낱말 가수 이름은 따옴표 노래 제목 없이도 통째로 제안한다(#2988)', () => {
+  assert.deepEqual(brief(suggestTagsFromTitle('STRAY KIDS 직캠 - Focus')), ['artist:STRAY KIDS', 'song:Focus'], '잘 알려진 여러 낱말 가수 이름은 통째로 한 후보로 제안한다');
+  assert.deepEqual(brief(suggestTagsFromTitle('STRAY KIDS - Focus')), ['artist:STRAY KIDS', 'song:Focus']);
 });
 
 test('제목 해석의 한계(문서화한 대로) — 멤버 사전이 없으면 멤버를 추측하지 않는다', () => {
@@ -655,7 +658,7 @@ test('suggestForMoments — 한꺼번에 제안: 트리에서 이미 쓴 태그(
   ];
   const result = suggestForMoments(tree);
   const a1 = result.find((r) => r.momentId === 'a1');
-  assert.deepEqual(a1.suggestions, ['노래:With', '가수:RESCENE', '무대:콘서트'], '제목 규칙만으로 못 찾는 With는 재사용으로, 앞에 온다');
+  assert.deepEqual(a1.suggestions, ['노래:With', '가수:RESCENE'], '제목 규칙만으로 못 찾는 With는 재사용으로, 앞에 온다(일반 낱말 콘서트는 무대로 내지 않는다)');
   const a2 = result.find((r) => r.momentId === 'a2');
   assert.deepEqual(a2.suggestions, ['가수:RESCENE', '무대:인기가요'], '재사용(가수)이 먼저, 제목 규칙(무대)이 뒤에 온다');
 });
@@ -1126,7 +1129,7 @@ test('가수·곡명 구분: 대문자 한 단어·한글 곡명·괄호 병기�
     ['방탄소년단 FIRE Official MV', ['song:FIRE']],
     ['BTS (방탄소년단) FIRE M/V', ['artist:BTS', 'song:FIRE']],
     ['BTS (방탄소년단) FIRE Official Music Video', ['artist:BTS', 'song:FIRE']],
-    ['BTS FIRE Official MV', ['song:FIRE']],
+    ['BTS FIRE Official MV', ['artist:BTS', 'song:FIRE']],
     ['뉴진스 (NewJeans) How Sweet Official MV', ['artist:NewJeans', 'song:How Sweet']],
     ['TWICE "CHEER UP" M/V', ['artist:TWICE', 'song:CHEER UP']],
     ['BTS (방탄소년단) "피 땀 눈물 (Blood Sweat & Tears)" Official MV', ['artist:BTS', 'song:피 땀 눈물']],
@@ -1157,4 +1160,103 @@ test('방송·음악 프로그램 이름은 가수가 아니라 무대다(2026-1
   assert.deepEqual(brief(suggestTagsFromTitle('BTS (방탄소년단) FIRE Official MV')), ['artist:BTS', 'song:FIRE']);
   assert.deepEqual(brief(suggestTagsFromTitle('RIIZE Choreography 직캠')), ['artist:RIIZE'], '채널 표시(Choreography)는 가수가 아니다');
   assert.equal(isChannelLikeArtist('RIIZE Choreography'), true);
+});
+
+// #2988: 영상 제목 조각을 가수·노래로 제안하지 않는다 — 운영 회차(의견 #122) 오답 다섯 개와 경계 읽기.
+test('#2988 제목 조각·방송 이름·일반 낱말은 가수·노래 후보가 아니고 여러 낱말 가수는 통째로 하나다', () => {
+  const proposals = (title, knownTags = []) => suggestTagsFromTitle(title, { knownTags }).proposals.map((p) => `${p.kindId || 'plain'}:${p.value}`);
+  const wrong = (list) => list.filter((s) => s.startsWith('artist:') || s.startsWith('song:') || s.startsWith('member:'));
+
+  // 이슈 재현 제목 다섯 개 — 오답 0.
+  assert.deepEqual(wrong(proposals('@MCOUNTDOWN_2026.9.17')), [], 'MCOUN·MCOUNTDOW 조각을 만들지 않는다');
+  assert.deepEqual(proposals('@MCOUNTDOWN_2026.9.17'), ['stage:엠카운트다운']);
+  assert.deepEqual(wrong(proposals('HOT 뮤직뱅크')), [], 'HOT·방송을 가수·노래로 제안하지 않는다');
+  assert.deepEqual(proposals('HOT 뮤직뱅크'), ['stage:뮤직뱅크']);
+  assert.deepEqual(wrong(proposals('미국에서 망치를 든 이유 | FIM-LOG')), [], 'FIM-·LOG 조각을 만들지 않는다');
+  assert.deepEqual(wrong(proposals('BOOMPALA MUSIC GLOBAL')), [], '모르는 대문자 낱말과 일반 낱말(MUSIC·GLOBAL)은 가수가 아니다');
+  assert.deepEqual(wrong(proposals('LE SSERAFIM (르세라핌) \'EASY\' 직캠')), ['artist:LE SSERAFIM', 'song:EASY'], 'LE·SSERAFIM 조각과 Member · SSERAFIM을 만들지 않는다');
+
+  // 낱말 중간을 자르지 않는다 — 하이픈·@·_·숫자 날짜 경계.
+  assert.deepEqual(wrong(proposals('LE_SSERAFIM \'EASY\'')), ['song:EASY'], '밑줄로 이은 이름을 LE·SSERAFIM 조각으로 자르지 않는다');
+  assert.deepEqual(wrong(proposals('MCOUNTDOW')), [], '잘린 대문자 조각은 가수가 아니다');
+  assert.deepEqual(wrong(proposals('2026.9.17')), [], '날짜 숫자는 가수·노래가 아니다');
+
+  // 방송 프로그램 이름은 무대로 읽고, 일반 낱말은 가수·노래 후보에서 뺀다.
+  for (const [title, stage] of [
+    ['M COUNTDOWN', '엠카운트다운'], ['Music Bank', '뮤직뱅크'], ['인기가요', '인기가요'],
+    ['쇼챔피언', '쇼챔피언'], ['음악중심', '음악중심'], ['더쇼', '더쇼']
+  ]) {
+    assert.deepEqual(wrong(proposals(title)), [], title);
+    assert.ok(proposals(title).includes(`stage:${stage}`), title + ': ' + JSON.stringify(proposals(title)));
+  }
+  assert.deepEqual(wrong(proposals('MUSIC GLOBAL LOG HOT LIVE STAGE 방송')), [], '일반 낱말만으로 가수·노래를 만들지 않는다');
+  assert.deepEqual(wrong(proposals('#MUSIC #GLOBAL #LOG #HOT #LIVE #STAGE #방송')), [], '일반 해시태그는 노래가 아니다');
+
+  // 맞는 제안은 그대로 — 잘 알려진 가수는 통째로 한 후보, 여러 낱말 이름은 조각 멤버를 만들지 않는다.
+  assert.deepEqual(proposals('LE SSERAFIM (르세라핌) \'EASY\''), ['artist:LE SSERAFIM', 'song:EASY']);
+  assert.deepEqual(proposals('ILLIT (아일릿) \'Magnetic\''), ['artist:ILLIT', 'song:Magnetic']);
+  assert.deepEqual(proposals('aespa (에스파) \'Supernova\''), ['artist:aespa', 'song:Supernova']);
+  assert.deepEqual(proposals('르세라핌(LE SSERAFIM) \'EASY\''), ['artist:LE SSERAFIM', 'song:EASY']);
+  assert.deepEqual(proposals('Stray Kids (스트레이 키즈) \'특\' M/V'), ['artist:Stray Kids', 'song:특']);
+  const stylized = proposals('LE SSERAFIM (르세라핌) \'EASY\' 직캠');
+  assert.equal(stylized.filter((s) => s.startsWith('artist:')).length, 1, 'LE·SSERAFIM을 따로 내지 않는다');
+  assert.equal(stylized.some((s) => s.includes('SSERAFIM') && s.startsWith('member:')), false, 'Member · SSERAFIM을 내지 않는다');
+
+  // 이미 계정에 있는 꼬리표와 맞으면 모르는 이름도 재사용으로 제안한다.
+  assert.deepEqual(proposals('BOOMPALA MUSIC GLOBAL', ['가수:BOOMPALA']).filter((s) => s.startsWith('artist:')), ['artist:BOOMPALA']);
+});
+
+// #2988 다시 열림: 12-20 운영 회차(의견 #125) 오답 다섯·약한 오답 다섯 → 오답 0, 정상 예는 그대로.
+test('#2988b 괄호·따옴표 안 낱말 종류, 멤버 이름, 해시태그 코너·소문자 가수, 일반 무대 낱말', () => {
+  const proposals = (title, knownTags = []) => suggestTagsFromTitle(title, { knownTags }).proposals.map((p) => `${p.kindId || 'plain'}:${p.value}`);
+  const wrong = (list) => list.filter((s) => /^(artist|song|member):/.test(s));
+  const stages = (list) => list.filter((s) => s.startsWith('stage:'));
+
+  // 확실한 오답 다섯 — 가수·노래·멤버로 내지 않는다.
+  assert.deepEqual(wrong(proposals('BTS 작은 것들을 위한 시 (Boy With Luv) MV')), ['artist:BTS', 'song:작은 것들을 위한 시'], '괄호 안 영문은 곡명 표기라 가수가 아니다');
+  assert.deepEqual(wrong(proposals("BTS World Tour 'Arirang' Tokyo Day 1")), ['artist:BTS'], '투어 뒤 따옴표는 공연 이름이라 노래가 아니다');
+  assert.deepEqual(wrong(proposals("BTS CONCERT '2.0 + NORMAL'")), ['artist:BTS'], '콘서트 뒤 따옴표는 공연 이름이라 노래가 아니다');
+  assert.deepEqual(wrong(proposals('스키즈 직캠 조회수 1등은? #shorts…현진')), [], '#shorts 뒤 글자를 삼키지 않고 멤버 이름(현진)을 노래로 내지 않는다');
+  assert.deepEqual(wrong(proposals('[#최애직캠] Stray Kids FELIX…')), ['artist:Stray Kids'], '해시태그 코너 이름(최애직캠)과 멤버 이름(FELIX)을 노래로 내지 않는다');
+
+  // 약한 오답 다섯 — 소문자 해시태그 가수는 알려진 표기로 맞추고, 일반 낱말은 무대 후보가 아니다.
+  assert.deepEqual(proposals('#straykids #shorts'), ['artist:Stray Kids'], '소문자 해시태그 가수는 Stray Kids로 맞춘다');
+  for (const [title, stage] of [
+    ["BTS World Tour 'Arirang' Tokyo Day 1", '투어'],
+    ['BTS 월드투어 직캠', '월드투어'],
+    ["BTS CONCERT '2.0 + NORMAL'", '콘서트'],
+    ['BTS 콘서트 직캠', '콘서트'],
+    ['BTS 무대 직캠', '무대'],
+    ['BTS 직캠', '직캠']
+  ]) {
+    assert.deepEqual(stages(proposals(title)), [], `${stage} 같은 일반 낱말은 무대로 내지 않는다: ${title}`);
+  }
+
+  // 정상 예 — 그대로 남는다.
+  assert.deepEqual(proposals('BTS Dynamite Official MV'), ['artist:BTS', 'song:Dynamite']);
+  assert.deepEqual(proposals('BTS 봄날'), ['artist:BTS', 'song:봄날']);
+  assert.deepEqual(proposals('TWS This & That Official MV'), ['artist:TWS', 'song:This & That'], '곡명 안의 &를 끊지 않는다');
+  assert.deepEqual(proposals("TWS 'This & That'"), ['artist:TWS', 'song:This & That']);
+  assert.deepEqual(proposals("Stray Kids (스트레이 키즈) '특' M/V"), ['artist:Stray Kids', 'song:특']);
+  assert.deepEqual(proposals('BTS 음악중심'), ['artist:BTS', 'stage:음악중심']);
+  assert.deepEqual(proposals('BTS KGMA'), ['artist:BTS', 'stage:KGMA']);
+});
+
+// #2988 남은 오답: 멤버·가수 사람 이름은 Song으로, 그룹 멤버 이름은 Artist로 권하지 않는다.
+test('#2988c 사람 이름은 노래로, 그룹 멤버는 가수로 권하지 않는다(LISA·HARUNA)', () => {
+  const proposals = (title, knownTags = []) => suggestTagsFromTitle(title, { knownTags }).proposals.map((p) => `${p.kindId || 'plain'}:${p.value}`);
+  for (const title of ['BLACKPINK LISA 4K 직캠', 'LISA Official MV', 'LISA (리사) - ROCKSTAR']) {
+    assert.ok(!proposals(title).includes('song:LISA'), title + ': LISA를 노래로 권하지 않는다 ' + JSON.stringify(proposals(title)));
+  }
+  for (const title of ['HARUNA Official MV', 'HARUNA 4K 직캠', '하루나 (HARUNA) - ZAP', '[4K] 하루나 (HARUNA) 직캠', 'HARUNA (하루나) - ZAP']) {
+    const got = proposals(title);
+    assert.ok(!got.includes('song:HARUNA'), title + ': HARUNA를 노래로 권하지 않는다 ' + JSON.stringify(got));
+    assert.ok(!got.includes('artist:HARUNA'), title + ': HARUNA를 가수로 권하지 않는다 ' + JSON.stringify(got));
+  }
+  assert.ok(proposals('BLACKPINK LISA 4K 직캠').includes('member:LISA'), '그룹 문맥의 LISA는 멤버 종류로 남는다');
+  assert.deepEqual(proposals('하루나 (HARUNA) - ZAP'), ['member:HARUNA', 'song:ZAP'], '멤버 이름은 Member 종류이고 곡명(ZAP)은 그대로다');
+  assert.deepEqual(proposals('BTS Official MV'), ['artist:BTS'], '가수 이름도 노래로 권하지 않는다');
+  // 정상 가수·곡명 제안은 그대로다.
+  assert.deepEqual(proposals('BTS Dynamite Official MV'), ['artist:BTS', 'song:Dynamite']);
+  assert.deepEqual(proposals('BLACKPINK (블랙핑크) \'How You Like That\''), ['artist:BLACKPINK', 'song:How You Like That']);
 });

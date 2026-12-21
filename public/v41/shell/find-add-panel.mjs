@@ -1,7 +1,7 @@
 // #2626 1: 찾아서 추가에서 고른 영상의 작은 미리보기와 행동 자리.
 // 검색 결과는 shell/youtube-search.mjs가, 트리 선택·담기·저장은 shell/quick-add.mjs가 그대로 맡는다.
 import {t} from '../i18n/index.mjs';
-import {formatVideoDuration} from '../youtube-search.mjs';
+import {findResultSubText} from '../ai-assist.mjs';
 
 export function createFindAddPanel({document: doc = globalThis.document, host, onOtherResults} = {}) {
   if (!host?.append || !doc?.createElement) return null;
@@ -52,7 +52,7 @@ export function createFindAddPanel({document: doc = globalThis.document, host, o
       pickedUrl.textContent = url;
       pickedUrl.hidden = !url;
       title.textContent = item.title || url;
-      sub.textContent = [item.channelTitle || item.channel || '', formatVideoDuration(item.durationSeconds)].filter(Boolean).join(' · ');
+      sub.textContent = findResultSubText(item, t);
       const src = String(item.thumbnailUrl || item.thumbnail || '');
       if (src) { image.src = src; image.hidden = false; } else { image.hidden = true; image.removeAttribute('src'); }
       root.hidden = false;

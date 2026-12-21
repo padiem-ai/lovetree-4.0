@@ -99,7 +99,7 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
     trashMoment: 'assist.toolName.trash_moment', openWrite: 'assist.toolName.open_write',
     openScreen: 'assist.toolName.open_screen', openFirstJourney: 'assist.toolName.open_first_journey',
     openTreePanel: 'assist.toolName.open_tree_panel', openGuide: 'assist.toolName.open_guide',
-    openFeedback: 'assist.toolName.open_feedback'
+    openFeedback: 'assist.toolName.open_feedback', treeTidy: 'assist.toolName.tree_tidy'
   };
   function stepLabel(step) {
     if (step?.key === 'screen') return t('assist.steps.screen');
@@ -269,7 +269,8 @@ export function createAssistUi({ document = globalThis.document, store, engine, 
   async function runFindSpeech(query, { addUser = true } = {}) {
     if (findBusy) return false;
     const ctx = getContext() || {};
-    const locale = String(document.documentElement?.lang || '').toLowerCase().startsWith('en') ? 'en' : 'ko';
+    const pageLang = String(document.documentElement?.lang || '').toLowerCase().split('-')[0];
+    const locale = ['en', 'ja', 'es', 'pt', 'th'].includes(pageLang) ? pageLang : 'ko';
     const payload = { query: String(query || '').trim().slice(0, 300), locale };
     if (ctx.treeId) payload.tree_id = ctx.treeId;
     if (momentId) payload.moment_id = momentId;

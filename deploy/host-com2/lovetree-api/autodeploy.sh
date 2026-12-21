@@ -210,7 +210,8 @@ fi
 has_api=0
 for file in "${changed[@]}"; do
   case "$file" in
-    server/*|src/domain.js|src/moment-range.js|src/stage-key.js|public/v41/domain.mjs|public/v41/local-date.mjs|public/v41/local-date.js|public/v41/auto-title.mjs|public/v41/account-email-format.mjs|public/v41/i18n/index.mjs|public/v41/i18n/core.js|public/v41/i18n/ko.mjs|public/v41/i18n/en.mjs|public/v41/tags.mjs|public/v41/video-auto-tags.mjs|public/v41/theme-registry.js|public/v41/tree-open-view.mjs|public/v41/community-moments-order.mjs|public/v41/public-thumbnail.mjs|public/v41/youtube-id.mjs|public/v41/youtube-id.js|public/v41/first-tree-guide.mjs|public/v41/assist/screen-context.mjs|public/v41/tree-name.mjs|public/v41/tree-name.js|package.json|package-lock.json|\
+
+    server/*|src/domain.js|src/moment-range.js|src/stage-key.js|public/v41/domain.mjs|public/v41/local-date.mjs|public/v41/local-date.js|public/v41/auto-title.mjs|public/v41/find-kind.mjs|public/v41/account-email-format.mjs|public/v41/i18n/generated-moment-title.mjs|public/v41/i18n/index.mjs|public/v41/i18n/core.js|public/v41/i18n/ko.mjs|public/v41/i18n/en.mjs|public/v41/i18n/ja.mjs|public/v41/i18n/es.mjs|public/v41/i18n/pt.mjs|public/v41/i18n/th.mjs|public/v41/tags.mjs|public/v41/video-auto-tags.mjs|public/v41/theme-registry.js|public/v41/tree-open-view.mjs|public/v41/community-moments-order.mjs|public/v41/public-thumbnail.mjs|public/v41/youtube-id.mjs|public/v41/youtube-id.js|public/v41/first-tree-guide.mjs|public/v41/assist/screen-context.mjs|public/v41/tree-name.mjs|public/v41/tree-name.js|package.json|package-lock.json|\
     public/v41/trash-records.mjs|public/v41/assist/tool-catalog.mjs|public/v41/assist/tool-entry.mjs|public/v41/assist/tool-frames.mjs|\
     public/v41/assist/tool-navigation.mjs|public/v41/assist/tool-open-explore.mjs|public/v41/assist/tool-open-read.mjs|\
     public/v41/assist/tool-open.mjs|public/v41/assist/tool-policy.mjs|\

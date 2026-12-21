@@ -71,7 +71,7 @@ export async function findVideosBySpeech(payload = {}, { fetchImpl = (...args) =
     .filter(id => typeof id === 'string' && VIDEO_ID_RE.test(id)))].slice(0, 50);
   const body = {
     query: typeof payload.query === 'string' ? payload.query.slice(0, 300) : '',
-    locale: payload.locale === 'en' ? 'en' : 'ko',
+    locale: ['en', 'ja', 'es', 'pt', 'th'].includes(payload.locale) ? payload.locale : 'ko',
     ...(payload.tree_id ? { tree_id: String(payload.tree_id) } : {}),
     ...(payload.moment_id ? { moment_id: String(payload.moment_id) } : {}),
     ...(exclude.length ? { exclude_video_ids: exclude } : {})

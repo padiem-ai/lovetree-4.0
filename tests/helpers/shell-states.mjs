@@ -22,7 +22,7 @@ export function fixtureTree() {
 /** 상태 하나를 새 브라우저 맥락에서 연다. kind: member(로그인)·guest(로그아웃)·share(공개 감상 손님).
  * workspaceWrites: 쓰기가 필요한 호출자가 주입하는 (state, options) => { handle } 팩터리.
  */
-export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', lang = 'ko', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, shareDenied = false, emptyAccount = false, uploads = false, returning = false, newsCounts = null, publicTreeIds = null, workspaceWrites = false } = {}) {
+export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', lang = 'ko', locale = 'ko-KR', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, shareDenied = false, emptyAccount = false, uploads = false, returning = false, newsCounts = null, publicTreeIds = null, workspaceWrites = false } = {}) {
   const memberState = {version:1,trees:emptyAccount?[]:[tree,...extraTrees],prefs};
   if (workspaceWrites !== false && typeof workspaceWrites !== 'function') {
     throw new TypeError('workspaceWrites에는 작업공간 쓰기 팩터리를 넘겨 주세요.');
@@ -30,7 +30,7 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
   const workspace = workspaceWrites && kind === 'member'
     ? await workspaceWrites({...memberState,prefs:{theme,...prefs}},{subjectId:'shell-states-member',now:Date.now})
     : null;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR', timezoneId: 'Asia/Seoul', hasTouch: touch, isMobile: touch });
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale, timezoneId: 'Asia/Seoul', hasTouch: touch, isMobile: touch });
   // #2022: 기본은 올리기 꺼짐이다. uploads 를 켠 시험만 보관 파일 입구가 있던 때의 화면을 본다(그 시험에만 켠다).
   if (uploads) await ctx.addInitScript(() => { globalThis.LT41_UPLOADS_ENABLED = true; });
   await ctx.addInitScript(([t, ids, notice, back]) => {

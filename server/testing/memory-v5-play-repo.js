@@ -4,10 +4,24 @@ export function createMemoryV5PlaysRepo({ now = () => new Date() } = {}) {
   const rows = [];
   let seq = 0;
   const copy = value => JSON.parse(JSON.stringify(value ?? null));
-  const publicPlay = row => ({
-    playId: row.playId, treeId: row.treeId, game: row.game, version: row.version, mode: row.mode,
-    result: row.result, score: row.score, big: row.big, custom: row.custom, turns: copy(row.turns), createdAt: row.createdAt
-  });
+  const publicPlay = row => {
+    const play = {
+      playId: row.playId, treeId: row.treeId, game: row.game, version: row.version, mode: row.mode,
+      result: row.result, score: row.score, big: row.big, custom: row.custom, turns: copy(row.turns), createdAt: row.createdAt
+    };
+    // #3000 묶음 E: 새 칸은 값이 있을 때만 싣는다 — 기존 줄·기존 놀이의 응답 모양을 그대로 둔다.
+    if (row.made === true) play.made = true;
+    if (row.genre) play.genre = row.genre;
+    if (row.who) play.who = row.who;
+    if (row.say) play.say = row.say;
+    if (row.data && typeof row.data === 'object' && Object.keys(row.data).length) play.data = copy(row.data);
+    if (row.versus) play.versus = row.versus;
+    if (row.sourceShareId) play.sourceShareId = row.sourceShareId;
+    if (row.sourceKind) play.sourceKind = row.sourceKind;
+    // #3021: 공개 범위는 늘 싣는다(기본 private — 기존 줄도 private).
+    play.visibility = row.visibility === 'link' || row.visibility === 'public' ? row.visibility : 'private';
+    return play;
+  };
   const newestFirst = (a, b) => b.createdAt.localeCompare(a.createdAt) || b.seq - a.seq;
   return {
     async save({ productId, subjectId, play }) {
@@ -22,6 +36,10 @@ export function createMemoryV5PlaysRepo({ now = () => new Date() } = {}) {
         game: play.game, version: play.version, mode: play.mode || '', result: play.result,
         score: play.score ?? null, big: play.big ?? null, custom: play.custom === true,
         turns: copy(Array.isArray(play.turns) ? play.turns : []),
+        made: play.made === true, genre: play.genre || '', who: play.who || '', say: play.say || '',
+        data: copy(play.data && typeof play.data === 'object' && !Array.isArray(play.data) ? play.data : {}),
+        versus: play.versus || '', sourceShareId: play.sourceShareId ?? null, sourceKind: play.sourceKind || '',
+        visibility: play.visibility === 'link' || play.visibility === 'public' ? play.visibility : 'private',
         createdAt: new Date(now()).toISOString()
       };
       rows.push(row);
@@ -68,6 +86,17 @@ export function createMemoryV5PlaysRepo({ now = () => new Date() } = {}) {
         }
       }
       return removed;
+    },
+    // #3021: 공개 범위 바꾸기(올린 사람만 — 서비스가 먼저 확인).
+    async setVisibility({ productId, subjectId, playId, visibility }) {
+      const row = rows.find(item => item.productId === productId && item.subjectId === subjectId && item.playId === playId);
+      if (!row) return { missing: false, play: null };
+      row.visibility = visibility === 'link' || visibility === 'public' ? visibility : 'private';
+      return { missing: false, play: publicPlay(row) };
+    },
+    // 공개('public') 판만 최신순 — 서비스가 4.x 공개 규칙으로 올린 사람을 한 번 더 거른다.
+    async listPublic({ productId, limit = 30 }) {
+      return rows.filter(row => row.productId === productId && row.visibility === 'public').sort(newestFirst).slice(0, limit).map(row => ({ ...publicPlay(row), subjectId: row.subjectId }));
     },
     // 시험용: 전체 줄 복사본과 마지막으로 넣은 행(시각 조정용).
     all: () => rows.map(row => ({ ...row, turns: copy(row.turns) })),

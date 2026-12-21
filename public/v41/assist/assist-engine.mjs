@@ -1,7 +1,7 @@
 // #2501: 도우미 엔진 — 질문과 제안 요청을 한 번에 하나씩 보내고 글과 카드를 대화에 남긴다.
 // 판과 작은 대화창은 이 엔진·이 기록 하나를 같이 쓴다. 저장은 사용자가 카드의 '한 번에 저장'을 눌렀을 때만 일어난다.
 import { askConversation } from './ask-conversation.mjs';
-import { claimsTool } from './tool-policy.mjs';
+import { claimsTool, isTidyRequest } from './tool-policy.mjs';
 import { A2UI_VERSION } from './a2ui-model.mjs';
 import { ASSIST_WAIT_MS, BLURB_FIELD, BLURB_ORDER, screenOf } from './assist-features.mjs';
 import { streamAiAssist } from '../ai-assist.mjs';
@@ -20,7 +20,7 @@ const STEP_TOOL_NAMES = Object.freeze({
   create_tree: 'createTree', add_moment: 'addMoment', edit_moment: 'editMoment', move_moment: 'moveMoment',
   link_moments: 'linkMoments', create_path: 'createPath', trash_moment: 'trashMoment',
   open_write: 'openWrite', open_screen: 'openScreen', open_first_journey: 'openFirstJourney',
-  open_tree_panel: 'openTreePanel', open_guide: 'openGuide', open_feedback: 'openFeedback'
+  open_tree_panel: 'openTreePanel', open_guide: 'openGuide', open_feedback: 'openFeedback', tree_tidy: 'treeTidy'
 });
 const stepTool = (name) => STEP_TOOL_NAMES[String(name || '')] || '';
 
@@ -119,6 +119,8 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     if (status === 'nothing') {
       // 점검할 순간은 있었는데 고칠 곳을 찾지 못한 경우(considered>0)는 순간이 없는 경우와 가른다.
       if (feature.id === 'tree_review' && Number(data?.considered) > 0) return t('assist.nothing.reviewEmpty');
+      // #2983: 정리할 순간은 있었는데(considered>0) 검사 뒤 붙일 태그를 찾지 못한 경우는 순간이 없는 경우와 가른다.
+      if (feature.id === 'tree_tidy' && Number(data?.considered) > 0) return t('assist.nothing.tidyEmpty');
       return t('assist.nothing.' + (feature.id === 'intro' ? 'intro' : feature.id === 'tree_review' ? 'review' : feature.id === 'more_videos' ? 'more' : 'tidy'));
     }
     if (AI_FAILURE_STATUSES.has(status)) return t('assist.error.aiUnavailable');
@@ -137,14 +139,14 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     store.update(pending.id, { kind: 'card', featureId, state: 'open', partial, ...(doneSec === undefined ? {} : { doneSec }), payload: card.payload, surface: { id: card.surfaceId, messages: card.messages, model: structuredCloneSafe(a2ui.model(card.surfaceId)) } });
   }
 
-  async function run(featureId, contextOverride = {}) {
+  async function run(featureId, contextOverride = {}, { fromAsk = false } = {}) {
     const feature = registry.get(featureId);
     if (!feature || running) return false;
     const ctx = { ...getContext(), ...(contextOverride || {}) };
     const availability = feature.available(ctx);
     if (!availability.ok) return false;
     dismissTool();
-    store.add({ role: 'user', kind: 'text', text: feature.userText() });
+    if (!fromAsk) store.add({ role: 'user', kind: 'text', text: feature.userText() });
     const pending = store.add({ role: 'assistant', kind: 'pending', featureId });
     const finishProgress = startProgress(pending, 'proposal', 'reviewing');
     const controller = new AbortController();
@@ -268,22 +270,34 @@ export function createAssistEngine({ store, registry, a2ui, getContext, t, waitM
     }
     store.remove(pending.id);
     const answered = !!outcome.text?.trim();
+    // #2989: 자유 입력이 정리·태그 붙이기 뜻이거나 모델이 tree_tidy 도구를 부르면 추천 단추와 같은 정리 카드로 바로 잇는다.
+    const tidyFeature = registry?.get?.('tree_tidy');
+    const tidyWanted = outcome.status === 'ok' && (outcome.toolCall?.name === 'tree_tidy' || isTidyRequest(question));
+    const tidyReady = tidyWanted && !!tidyFeature && tidyFeature.available?.(current)?.ok === true;
     // #2932: 첫 화면 추천 질문은 도구 카드만 띄우지 않고, 먼저 글로 추천을 남긴 뒤 화면이 '순간 추가' 단추를 붙인다.
     // 모델이 도구만 고르고 글을 비우면 문맥의 가수·태그·최근 근거로 화면이 짧은 추천 글을 채운다.
-    const recommendationAsk = isHomeRecommendationQuestion(ctx, question);
+    const recommendationAsk = !tidyReady && isHomeRecommendationQuestion(ctx, question);
     const recommendationToolOnly = recommendationAsk && outcome.status === 'ok' && !answered && !!outcome.toolCall;
     const recommendationReply = recommendationAsk && outcome.status === 'ok' && (answered || recommendationToolOnly);
     const fallbackText = recommendationReply && !answered ? recommendationTextForContext(current) : '';
     // #2862: 글 없이 도구 호출만 온 완료도 확인 카드로 이어 간다(예전에는 '답을 받을 수 없어요'로 끝났다).
-    const toolOnly = !answered && outcome.status === 'ok' && !!outcome.toolCall && !recommendationReply;
-    if (!answered && !toolOnly && !recommendationReply) {
+    const toolOnly = !answered && outcome.status === 'ok' && !!outcome.toolCall && !recommendationReply && outcome.toolCall.name !== 'tree_tidy';
+    if (!answered && !toolOnly && !recommendationReply && !tidyReady) {
       emit();
       return { status: 'unavailable', partial: !!streamedText.trim() };
     }
     store.add({ role: 'user', kind: 'text', text: question, featureId: 'ask' });
-    const replyText = answered ? outcome.text : recommendationReply ? fallbackText : t('assist.tool.offer');
+    const replyText = answered ? outcome.text : recommendationReply ? fallbackText : toolOnly ? t('assist.tool.offer') : '';
     if (replyText) progressSteps = addProgressStep(progressSteps, 'writing');
-    const reply = store.add({ role: 'assistant', kind: 'text', text: replyText, featureId: 'ask', doneSec, steps: progressSteps, ...(recommendationReply ? { recommendation: true } : {}) });
+    const reply = replyText || !tidyReady
+      ? store.add({ role: 'assistant', kind: 'text', text: replyText, featureId: 'ask', doneSec, steps: progressSteps, ...(recommendationReply ? { recommendation: true } : {}) })
+      : null;
+    if (tidyReady) {
+      turn.remember(outcome);
+      await run('tree_tidy', {}, { fromAsk: true });
+      emit();
+      return { status: 'ok', nextAction: null };
+    }
     if (recommendationReply) {
       // 추천 질문에는 옛 도구 확인 카드 대신 화면이 '순간 추가' 단추를 직접 붙인다.
     } else if (toolOnly) {

@@ -6,13 +6,24 @@ import {photo,esc} from './kit.js';
 const ROWS=14;
 export function draw(host,tree,o){mount(host,tree,o,'calendar',({tile,selected,mascot,n,items,can})=>{
  const day=v=>{const d=new Date(v);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())};
- const since=tree.firstSavedAt&&Math.floor((day(Date.now())-day(tree.firstSavedAt))/86400000)+1;
- const leaf=(i,k)=>{const m=items[i];return '<div class="leafday '+k+'"><b>'+(since>0?'좋아한 지 '+since+'일째':'첫 순간을 담은 날')+'</b>'+tile(i,'',o.mode==='full')+(m.memo||can?'<em class="slip write'+(m.memo?'':' blank')+'" data-slip="'+m.momentKey+'">'+esc(m.memo||'메모')+'</em>':'')+'</div>'};
+ // 수정목록 ⑤: 기념일(anniversaryDate)이 있으면 그날부터 '좋아한 지 N일째'(첫날이 1일째), 없으면 지어내지 않고 '기념일 설정'을 보여 준다.
+ //   날짜 없는 순간(at 없음)은 오늘로 대신하지 않는다 — 그 줄에 날짜를 적지 않는다.
+ const ann=tree.anniversaryDate&&/^\d{4}-\d{2}-\d{2}$/.test(tree.anniversaryDate)?day(new Date(tree.anniversaryDate+'T00:00:00')):0;
+ const since=ann?Math.max(1,Math.floor((day(Date.now())-ann)/86400000)+1):0;
+ const when=m=>m&&m.at?esc(new Date(m.at).toLocaleDateString(document.documentElement.lang||undefined,{year:'numeric',month:'long',day:'numeric'})):'';
+ // 기념일: 있으면 '좋아한 지 N일째', 없으면 '기념일 설정'. 어느 쪽이든 날짜를 고칠 수 있다.
+ const leaf=(i,k)=>{const m=items[i];const head='<b class="calHead">'+(since>0?esc(T('dayN',since)):esc(T('anniversarySetting')))+'</b>'+(k==='top'?'<input type="date" class="calAnnivIn" aria-label="'+esc(T('anniversarySetting'))+'" value="'+esc(tree.anniversaryDate||'')+'">':'');return '<div class="leafday '+k+'">'+head+(when(m)?'<small class="calWhen">'+when(m)+'</small>':'')+tile(i,'',o.mode==='full')+(m.memo||can?'<em class="slip write'+(m.memo?'':' blank')+'" data-slip="'+m.momentKey+'">'+esc(m.memo||T('note'))+'</em>':'')+'</div>'};
  const torn=(tree.torn||[]).map(k=>items.find(m=>m.momentKey===k)).filter(Boolean);
- return '<div class="pad">'+(n>1?leaf((selected+1)%n,'under'):'')+leaf(selected,'top')+'<div class="mesh" hidden></div><div class="threads" hidden>'+'<i></i>'.repeat(11)+'</div><div class="rings"><i></i><i></i></div><div class="stuck">'+mascot+'</div></div><button class="torn-pile'+(torn.length?'':' none')+'" aria-label="뜯은 장 '+torn.length+'">'+torn.slice(-3).map((m,i)=>'<i style="--k:'+i+'">'+photo(m)+'</i>').join('')+'<b>'+(torn.length||'')+'</b></button>'+(n>1?'<button class="tear">한 장 뜯기 ↗</button>':'')
+ return '<div class="pad">'+(n>1?leaf((selected+1)%n,'under'):'')+leaf(selected,'top')+'<div class="mesh" hidden></div><div class="threads" hidden>'+'<i></i>'.repeat(11)+'</div><div class="rings"><i></i><i></i></div><div class="stuck">'+mascot+'</div></div><button class="torn-pile'+(torn.length?'':' none')+'" aria-label="'+esc(T('tornPages',torn.length))+'">'+torn.slice(-3).map((m,i)=>'<i style="--k:'+i+'">'+photo(m)+'</i>').join('')+'<b>'+(torn.length||'')+'</b></button>'+(n>1?'<button class="tear">'+esc(T('tearAPage'))+'</button>':'')
 },({move,selected,n,items,can,onLook})=>{
  const top=host.querySelector('.top'),mesh=host.querySelector('.mesh'),threads=host.querySelector('.threads'),quick=matchMedia('(prefers-reduced-motion:reduce)').matches;let moved=false,busy=false,p=0;
  const keep=list=>{tree.torn=list;if(can)onLook({torn:list})};
+ // 기념일 고르기: 날짜를 정하면 트리 전용 값(anniversary_date)에 저장한다.
+ host.querySelectorAll('.calAnnivIn').forEach(inp=>{
+  inp.addEventListener('pointerdown',e=>e.stopPropagation());
+  inp.addEventListener('click',e=>e.stopPropagation());
+  inp.addEventListener('change',()=>{const v=inp.value;if(v&&typeof o.onAnniversary==='function')o.onAnniversary(v)})
+ });
  function lift(){
   if(!mesh.hidden)return;
   const type=getComputedStyle(top),font=getComputedStyle(top.querySelector('b')).fontSize;

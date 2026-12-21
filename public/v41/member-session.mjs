@@ -5,7 +5,9 @@ import {phase} from './perf-phase.mjs';
 import {buildOpenPreview} from './workspace-preview.mjs';
 import {readTheme,THEME_KEY} from './header-state.mjs';
 import {isVisitMode} from './visit-mode.mjs';
-import {EMPTY_STATE,validateState,normalizePrefs,createTree,editTree,editTreeBlurbs,editMapLayout,addMoment,editMoment,reparentMoment,removeMoment,undoMomentDelete,linkMoments,unlinkMoments,cacheMomentMediaMetadata,quickAdd,moveMoment,treeFromMoments,organizeMoments,undoOrganize,MAX_TREES,newId,updatePrefs,createPath,removePath,normalizeMemoryNotes} from './domain.mjs';
+import {t} from './i18n/index.mjs';
+import {EMPTY_STATE,validateState,normalizePrefs,createTree,editTree,editTreeBlurbs,editMapLayout,editFlyStyle,addMoment,editMoment,reparentMoment,removeMoment,undoMomentDelete,linkMoments,unlinkMoments,cacheMomentMediaMetadata,quickAdd,moveMoment,treeFromMoments,organizeMoments,undoOrganize,MAX_TREES,newId,updatePrefs,createPath,removePath,normalizeMemoryNotes} from './domain.mjs';
+
 // Reuses 4.0 persistence, retries and revision conflicts; demo/file records cannot enter this session.
 function sessionDraftStorage(){try{return globalThis.sessionStorage||null;}catch{return null;}}
 function sessionCacheStorage(){try{return globalThis.localStorage||null;}catch{return null;}}
@@ -196,7 +198,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
  globalThis.addEventListener?.('focus', quietCheck);
  function apply(action,input={},selection={},metaHint){
    // #1443 2단계: 방문 읽기 전용 신호 하나 — 화면 입구를 지나친 저장도 여기서 멈춘다.
-   if(isVisitMode())throw Error('방문 중에는 기록을 저장할 수 없어요.');
+   if(isVisitMode())throw Error(t('visit.readOnly'));
    const snap=sync.snapshot();if(!active||!snap.owned||!bound||mismatch||snap.trashPending||['checking','login','conflict'].includes(sync.status().phase))throw Error('먼저 내 기록을 불러오고 저장 연결을 확인해 주세요.');
    // 계정 표시 설정(#347 후속): 나무 없이도 저장한다. 서버에는 상태 전체가 PUT된다.
    if(action==='setPrefs'){
@@ -288,6 +290,8 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
     else if(action==='editTreeBlurbs')next=editTreeBlurbs(tree,input);
     // #2622: 지도 배치(보기별 자리)를 트리 작업 공간 문서에 저장한다. input.layout이 없으면 자동 배치로 되돌린다.
     else if(action==='editMapLayout')next=editMapLayout(tree,input);
+    // #3016: 지도 날아가며 보기 스타일(지도 날기·시간 줄)을 트리 문서에 저장한다.
+    else if(action==='editFlyStyle')next=editFlyStyle(tree,input);
     else if(action==='edit')next=editMoment(tree,momentId,input);
     else if(action==='cacheMediaMetadata'){next=cacheMomentMediaMetadata(tree,momentId,input.url,input.mediaMetadata);if(next===tree)return {treeId,momentId,changed:false};}
     else if(action==='reparent')next=reparentMoment(tree,momentId,input.targetId,input.relation);
@@ -308,7 +312,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    // #1001 (a): 호출부가 metaHint를 주면 그 길로(한마디 저장={moment:true}) — 화면을 다시 띄우지 않아 답이 살아있는 문서에 도착한다.
    // #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)도 모델 전용 — 책·지도가
    // lt41-moments-saved 알림을 받아 지금 펼침면·선택·열린 판을 그대로 다시 그린다(재적재 0). 트리 삭제·옮기기·새 트리는 그대로 재적재.
-   const modelOnly=metaHint??(action==='editTree'||action==='editTreeBlurbs'||action==='editMapLayout'?{tree:true}:(action==='edit'||action==='delete'||action==='reparent'||action==='link'||action==='unlink'||action==='cacheMediaMetadata'?{moment:true}:undefined));
+   const modelOnly=metaHint??(action==='editTree'||action==='editTreeBlurbs'||action==='editMapLayout'||action==='editFlyStyle'?{tree:true}:(action==='edit'||action==='delete'||action==='reparent'||action==='link'||action==='unlink'||action==='cacheMediaMetadata'?{moment:true}:undefined));
    onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return pathId?{treeId,momentId,pathId}:{treeId,momentId};
  }
  function hasMoment(treeId,momentId){

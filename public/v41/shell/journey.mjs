@@ -128,6 +128,19 @@ export function createJourney(deps) {
     deps.syncTips?.();
   }
 
+  // #2995: 첫 여정 저장 뒤 늦게 도착한 영상 제목을 저장된 순간에 채운다(자동 제목 교정은 domain cacheMomentMediaMetadata 규칙).
+  function fillJourneyTitle({treeId, momentId, url, mediaMetadata} = {}) {
+    if (getSource() !== 'server' || !getMember()?.snapshot().owned || !getMember().snapshot().writable) return false;
+    const title = typeof mediaMetadata?.title === 'string' ? mediaMetadata.title.trim() : '';
+    if (!treeId || !momentId || !url || !title) return false;
+    try {
+      getMember().apply('backfillTitles', {items: [{treeId, momentId, url, mediaMetadata: {title}}]});
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function saveFirstJourney(draft) {
     if (getSource() !== 'server' || !getMember()?.snapshot().owned) {
       journeyReply({type: MSG.journeyResult, ok: false, message: t('journey.loginToSave')}); return;
@@ -190,6 +203,7 @@ export function createJourney(deps) {
     finishJourney,
     openFirstJourney,
     saveFirstJourney,
+    fillJourneyTitle,
     openJourneyBook,
     closeFirstJourney,
     saved: () => journeySaved

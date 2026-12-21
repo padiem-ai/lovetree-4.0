@@ -1,0 +1,124 @@
+/* "뭐야, 이 사람?" 띠 · 사람 화면 · 홈 아래(템플릿 두 줄 · 모양 갤러리) · 러비 카드 — people.js · home.js · browse.js */
+.whoBand{display:grid;grid-template-columns:auto;grid-template-areas:"head" "stage" "acts";justify-content:center;column-gap:28px;row-gap:10px;padding:12px 0 4px}
+.whoBand:has(.whoTop:not([hidden])){grid-template-columns:auto minmax(0,230px);grid-template-areas:"head head" "stage top" "acts top"}
+.whoBand[hidden]{display:none}
+.whoBand header{grid-area:head;display:flex;align-items:center;gap:12px;min-height:40px}
+.whoBand h2{font-size:27px;font-weight:820;letter-spacing:-.055em;flex:1}
+.whoBand #whoSend{height:36px;padding:0 16px;border-radius:19px;font-size:15px;font-weight:700;white-space:nowrap}
+.whoStage{grid-area:stage;position:relative;height:clamp(220px,calc(100dvh - 420px),430px);aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#26292a}
+.whoSlot{position:absolute;inset:0;background:center/cover no-repeat}.whoSlot>img{width:100%;height:100%;object-fit:cover;display:block}
+.whoActs{grid-area:acts;display:flex;gap:10px}
+.whoActs button{height:48px;min-width:148px;padding:0 26px;font-size:18px;font-weight:760;border-radius:26px;white-space:nowrap}
+.whoTop{grid-area:top;align-self:start}.whoTop[hidden]{display:none}
+.whoTop b{display:block;font-size:15px;font-weight:720;color:var(--soft);margin:4px 0 12px}
+.whoTop div{display:flex;flex-wrap:wrap;gap:12px}
+.whoFace{display:grid;justify-items:center;gap:4px;width:64px;flex:none}
+.whoFace img{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#26292a;display:block}
+.whoFace small{font-size:13.5px;font-weight:720;color:var(--soft)}
+#whoHome:empty,#whoBrowse:empty,#whoClean:empty{display:none}
+#door>.whoBand{padding:0}#door>.whoBand .whoStage{height:clamp(220px,calc(100dvh - 340px),520px)}
+/* 순간 탭: 탭 줄의 오른쪽에 얇은 줄 */
+#reel>.cats{grid-row:1}#reel>.swap{grid-row:2;grid-column:1}#reel>#rlCard{grid-row:3;grid-column:1}
+#whoStrip{grid-row:2;grid-column:1;justify-self:end;position:relative;z-index:1;display:flex;align-items:center;gap:10px;margin:8px max(26px,3vw) 0;min-width:0;max-width:calc(100% - 360px)}#whoStrip[hidden]{display:none}
+#whoStrip b{font-size:16px;font-weight:780;white-space:nowrap;letter-spacing:-.045em}
+.whoRow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;min-width:0}.whoRow::-webkit-scrollbar{display:none}
+#whoStrip .whoFace,#whoStrip .whoFace img{width:34px;height:34px}
+#whoStrip>.line{height:34px;padding:0 14px;border-radius:18px;font-size:14px;font-weight:700;white-space:nowrap}
+/* 홈: 카테고리 줄 · 템플릿 두 줄 · 모양 갤러리 */
+#flow>.cats{margin-top:10px}
+#flow #empty{height:auto;flex-direction:row;justify-content:flex-start;gap:14px;padding:20px 0 0}#flow #empty img{height:54px;animation:none}#flow #empty form{flex:1;max-width:620px}
+.rail.tplRows{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:calc((100% - 64px)/5);gap:18px 16px}
+.tplCard2{text-align:left;scroll-snap-align:start;min-width:0;white-space:normal}
+.tplCard2 .tplPic{display:block;position:relative;aspect-ratio:16/9;overflow:hidden;background:var(--c);transition:transform .2s}.tplCard2 .tplPic img{position:absolute;left:50%;top:50%;translate:-50% -50%;height:78%!important;width:auto!important}.tplCard2:hover .tplPic{transform:translateY(-3px)}
+.tplCard2 strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:9px;min-height:2.56em;font-size:16px;font-weight:720;line-height:1.28;letter-spacing:-.045em}
+.tplCard2 .blank{font-style:normal;border:1.5px dashed currentColor;border-radius:.4em;padding:0 .22em;margin-right:.14em}
+#shapeGrid{display:block;margin-top:4px}
+/* 사람 화면 */
+#personPage{position:absolute;inset:64px 0 0;overflow-y:auto;overflow-x:hidden;padding:0 max(22px,2.4vw) 30px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}#personPage[hidden]{display:none}
+#pnTop{display:flex;align-items:center;gap:12px;min-height:62px;padding-top:4px}
+#pnName{font-size:30px;font-weight:840;letter-spacing:-.055em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pnCollect{height:40px;padding:0 18px;border-radius:22px;font-size:16px;font-weight:740;white-space:nowrap;flex:none}
+#pnHero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(20px,2.6vw,48px);align-items:center}#pnHero[hidden]{display:none}
+#pnStage{position:relative;height:clamp(220px,calc(100dvh - 430px),460px);aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#26292a}#pnSlot{position:absolute;inset:0;background:center/cover no-repeat}
+#pnLine{font-size:28px;font-weight:800;letter-spacing:-.05em;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#pnFrom{color:var(--soft);font-size:17px;margin-top:8px}
+#pnActs{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}#pnActs button{height:46px;padding:0 22px;border-radius:24px;font-size:17px;font-weight:740;white-space:nowrap}
+#personPage .lane header .swap{margin-right:8px}
+.pnCard{flex:none;width:clamp(150px,14.2vw,264px);display:grid;gap:8px;align-content:start;scroll-snap-align:start}.pnCard .momentCard{width:100%}
+.pnCard>.line{justify-self:start;height:34px;padding:0 14px;border-radius:18px;font-size:14.5px;font-weight:700;white-space:nowrap}
+.pnCard.on img{outline:3px solid var(--lemon);outline-offset:2px}
+.pnFace{flex:none;display:grid;justify-items:center;align-content:start;gap:8px;width:104px}.pnFace img{width:84px;height:84px;border-radius:50%;object-fit:cover;background:#26292a}.pnFace span{font-size:14.5px;font-weight:700;text-align:center;line-height:1.25;white-space:normal}
+.pnLovee{flex:none;display:flex;align-items:center;gap:10px;padding:10px 18px 10px 10px;border-radius:18px;background:var(--card);text-align:left}.pnLovee .face{width:44px;height:44px}.pnLovee b{display:block;font-size:16px;font-weight:740}.pnLovee small{color:var(--soft);font-size:13.5px}
+/* 러비: 사람 카드 */
+#brBody.lovees{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.loveeCard2{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:20px;background:var(--card);min-width:0;text-align:left;white-space:normal}
+.loveeHead{display:flex;align-items:center;gap:12px;text-align:left;padding:0;min-width:0}
+.loveeHead .face{width:52px;height:52px;border-radius:50%;flex:none}.loveeHead span{min-width:0}
+.loveeHead b{display:block;font-size:18px;font-weight:780;letter-spacing:-.04em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.loveeHead small{color:var(--soft);font-size:14.5px}
+.loveeWord{font-size:15.5px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.loveeTags{display:flex;gap:6px;overflow:hidden}.loveeTags button{flex:none;height:28px;padding:0 10px;border-radius:8px;font-size:13.5px;font-weight:680;background:color-mix(in srgb,var(--ink) 9%,transparent);white-space:nowrap}
+.loveeCovers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.loveeCovers button{padding:0;min-width:0}.loveeCovers img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#26292a;display:block}
+.loveeFollow2{margin-top:auto;height:42px;border-radius:22px;font-size:16px;font-weight:740;width:100%}
+.loveeFind{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:22px;background:var(--card);border:1px solid var(--rule);width:300px}.loveeFind input{flex:1;min-width:0;height:100%;font-size:15.5px;outline:0;background:none;color:inherit;border:0}.loveeFind i{display:grid;width:18px;color:var(--soft)}.loveeFind svg{width:18px;height:18px}.loveeFind:focus-within{border-color:var(--lemon)}
+/* 나의 공간: 모으는 사람 */
+#pals{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 10px 22px}#pals[hidden]{display:none}#pals b{font-size:16px;font-weight:720;color:var(--soft);margin-right:4px}
+.pal{display:flex;align-items:center;gap:8px;border-radius:26px;background:var(--card);padding:4px 14px 4px 4px;font-size:16px;font-weight:680}.pal img{width:36px;height:36px;border-radius:50%;object-fit:cover}
+/* 찾기: 사람 */
+.findFolk{display:flex;flex-wrap:wrap;gap:12px;grid-column:1/-1}
+@media(max-width:760px){
+ .whoBand,.whoBand:has(.whoTop:not([hidden])){display:block;padding:6px 0 2px}
+ .whoBand header{min-height:38px;margin-bottom:6px}.whoBand h2{font-size:21px}.whoBand #whoSend{height:34px;padding:0 13px;font-size:14px}
+ .whoStage,#door>.whoBand .whoStage{height:auto;margin:0 -16px;border-radius:0}#door>.whoBand .whoStage{margin:0}#door>.whoBand header{padding:0 16px}#door>.whoBand .whoActs,#door>.whoBand .whoTop{margin-inline:16px}
+ .whoActs{margin-top:10px}.whoActs button{flex:1;min-width:0;padding:0 10px;font-size:17px}
+ .whoTop{margin-top:12px}.whoTop b{margin:0 0 8px;font-size:14px}.whoTop div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.whoFace,.whoFace img{width:52px}.whoFace img{height:52px}
+ #whoStrip{margin:8px 16px 0;max-width:calc(100% - 236px);gap:6px}#whoStrip b{font-size:13.5px}#whoStrip>.line{display:none}#whoStrip .whoFace,#whoStrip .whoFace img{width:28px;height:28px}
+ .rail.tplRows{grid-auto-columns:calc((100% - 24px)/2.5);gap:14px 12px}.tplCard2 strong{font-size:14px;margin-top:7px}
+ #flow #empty img{height:44px}
+ #brBody.lovees{grid-template-columns:minmax(0,1fr);gap:12px}.loveeFind{width:auto;flex:1 0 100%}
+ #personPage{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px));padding:0 16px 18px;scrollbar-width:none}
+ #pnTop{min-height:52px;gap:8px}#pnName{font-size:22px;flex:1}#pnCollect{height:38px;padding:0 14px;font-size:14.5px}
+ #pnHero{display:block}#pnStage{height:auto;margin:0 -16px;border-radius:0}
+ #pnLine{font-size:20px;margin-top:12px;-webkit-line-clamp:2}#pnFrom{font-size:14.5px;margin-top:4px}#pnActs{margin-top:12px;gap:8px}#pnActs button{height:44px;padding:0 15px;font-size:15.5px}
+ .pnCard{width:152px}.pnFace{width:88px}.pnFace img{width:72px;height:72px}
+}
+/* 3판: 오늘 많이 빠진 사람은 얼굴 아래에 이름 */
+.whoTop .whoFace{width:78px;align-content:start}.whoTop .whoFace span{font-size:13.5px;font-weight:700;line-height:1.22;text-align:center;white-space:normal;word-break:keep-all}
+@media(max-width:760px){
+ .whoTop .whoFace{width:72px}.whoTop .whoFace img{width:52px}.whoTop .whoFace span{font-size:12.5px}
+ /* 순간 탭: 얼굴 줄은 제 줄에 두고 옆으로 민다. [친구에게 보내기] 는 늘 화면 안에 */
+ #reel{grid-template-rows:auto auto auto minmax(0,1fr)}#reel>#rlCard{grid-row:4}
+ #whoStrip{grid-row:3;justify-self:stretch;max-width:none;margin:6px 16px 0;gap:8px}#whoStrip .whoRow{flex:1}#whoStrip>.line{display:inline-flex;align-items:center;flex:none;height:32px;padding:0 12px;font-size:13.5px}
+}
+
+/* ---------- 6판 6차(99번 1-2): [러비] 화면 — 팔로우 중 줄(나 + 팔로우한 러비) · 리모네 친구 얼굴 ---------- */
+.loveeFollowing{grid-column:1/-1;min-width:0}
+.loveeFollowing h2{font-size:18px;font-weight:780;letter-spacing:-.04em;margin:0 0 10px}
+.lfRail{display:flex;gap:18px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:thin}
+.lfDot{flex:none;display:grid;justify-items:center;gap:6px;width:72px;padding:0;text-align:center}
+.lfDot .face{width:60px;height:60px;border-radius:50%;object-fit:cover;font-size:24px}
+.lfDot span{max-width:72px;font-size:13px;font-weight:680;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lfMe .face{box-shadow:0 0 0 2px var(--lemon,#ffe04d)}
+.face.lemonFace{object-fit:contain;background:color-mix(in srgb,var(--ink) 8%,transparent);padding:4px}
+.loveeHead .face.lemonFace{width:52px;height:52px}
+/* 6차(99번 1-3): 러비 순위 — 1 · 2 · 3 은 큰 숫자 */
+#brBody.lvRank{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 22px;align-items:start}
+.lvRow{position:relative;display:flex;align-items:flex-end;gap:6px;min-width:0}
+.lvRow>em{flex:none;font:900 34px/1 'Pretendard Variable',Pretendard,sans-serif;font-style:normal;letter-spacing:-.06em;color:var(--soft);min-width:40px;text-align:right;align-self:flex-start;padding-top:14px}
+.lvRow.lvTop>em{font-size:96px;line-height:.82;color:var(--ink);-webkit-text-stroke:0;min-width:64px;align-self:flex-end;padding:0 0 8px}
+.lvRow>.loveeCard2{flex:1;min-width:0}
+#brBody.lvRank .brMore{grid-column:1/-1}
+@media(max-width:760px){#brBody.lvRank{grid-template-columns:minmax(0,1fr);gap:12px}.lvRow.lvTop>em{font-size:72px;min-width:52px}.lvRow>em{font-size:26px;min-width:32px}}
+/* 6차(99번 1-4): 찾기 결과의 러비 칸 */
+.finds.lvFinds{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.finds.lvFinds>h2{grid-column:1/-1}
+#brBody.lvRank{align-items:stretch}.lvRow{align-items:stretch}.lvRow>.loveeCard2{height:100%;box-sizing:border-box}.lvRow>.loveeCard2>.loveeFollow2{margin-top:auto}
+/* 7차(오너): [팔로워 많은 순] = 러비 순위(1 · 2 · 3 큰 숫자). 팔로우 줄은 한 줄을 다 쓴다 */
+#brBody.lvRank>.loveeFollowing{grid-column:1/-1}
+/* 7차(100번 4-3): 트리 카드의 작은 [팔로우] */
+.cardFollow{flex:none;height:26px;padding:0 10px;border-radius:13px;font-size:12.5px;font-weight:700;background:var(--lemon);color:#17181a;margin-left:auto}
+.cardFollow[aria-pressed=true]{background:none;color:var(--soft);box-shadow:inset 0 0 0 1px var(--rule)}
+.coverFoot .cardFollow+.star{margin-left:0}
+/* 7차(100번 4-1): [트리] 화면 맨 위 줄 */
+#brTools:has(.mmBarTop){display:grid;gap:8px;flex:1}
+#brTools .mmBarTop{justify-content:flex-start}
+#brTools .trPane .swap button,#brTools .trPane .line.small{height:32px;padding:0 12px;font-size:14px}

@@ -3,16 +3,30 @@ import {esc,icon} from './kit.js';
 // 기억보드. 움직임의 원본: 58_리빙메모리_핀보드 (bindCardV11 · pathDLive · startConnect · animateNewThread)
 // 카드는 아무 데나 잡고 옮기고, 실이 출렁이며 따라온다. 핀에서 핀으로 끌면 실이 이어지고 그 자리에 까닭을 적는다.
 // 핀을 누르면 핀 일곱과 카드 여섯을 고른다. 빈 곳을 누르면 바로 글을 쓴다. 모두 트리에 남는다.
-const papers=['#eee4d0','#d2a878','#f7f5ee','#f6dade','#2c303c','#d5e9dd'],paperNames=['모래','코르크','흰 종이','분홍','밤','민트'];
-const pins=['#ff7184','#58b08f','#ff9f43','#f0507f','#ffcb2e','#6b8bee','#ae83dc'],pinNames=['둥근 핀','보석','꽃','하트','별','자석','원반'],kindNames=['사진','포스트잇','메모지','둥근 카드','필름','표'];
+const papers=['#eee4d0','#d2a878','#f7f5ee','#f6dade','#2c303c','#d5e9dd'],paperNames=[T('sand'),T('cork'),T('whitePaper'),T('pink'),T('night'),T('mint')];
+const pins=['#ff7184','#58b08f','#ff9f43','#f0507f','#ffcb2e','#6b8bee','#ae83dc'],pinNames=[T('roundPin'),T('gem'),T('flower'),T('heartForm'),T('starForm'),T('magnet'),T('disc')],kindNames=[T('photo'),T('stickyNote'),T('notePaper'),T('roundCard'),T('film'),T('ticket')];
 const still=matchMedia('(prefers-reduced-motion:reduce)');
 const note='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v10l-6 6H4ZM14 20v-6h6"/></svg>';
+// #3000 묶음 C · 수정목록 ①: 보드 도구 여섯(메모지 · 글 · 바탕 · 핀 · 실 · 자리대로 차례).
+//   내 트리에서만 보이고, 첫 방문 안내(튜토리얼)가 도구 클릭을 막지 않는다. 남의 트리에는 도구를 두지 않는다(담기 도구만 — 여기서는 도구 없음).
+const toolArt={paper:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h5"/></svg>',pin:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M12 13v7"/></svg>',yarn:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 17c4-8 12-2 16-10"/></svg>',tidy:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h16"/></svg>'};
+const yarnCols=['#ff7184','#e8688d','#d9a520','#fffdf5','#2b2622'];
 export function draw(host,tree,o){
  const had=tree.board||{},save={spots:{...had.spots},words:(had.words||[]).map(w=>({...w})),pins:{...had.pins},kinds:{...had.kinds},ties:(had.ties||[]).map(t=>({...t})),cut:[...(had.cut||[])],paper:had.paper||0};
- mount(host,tree,o,'board',({rows,start,mascot,tile,plus,can})=>'<div class="pinboard"><svg class="ties"></svg><div class="card stay"><div class="stuck">'+mascot+'</div></div>'+rows.map((m,i)=>'<div class="card" data-key="'+m.momentKey+'">'+tile(start+i)+(can?'<button class="pin" aria-label="핀과 카드 고르기"></button>':'<i class="pin"></i>')+'</div>').join('')+(plus?'<div class="card stay">'+plus+'</div>':'')+'</div>'+(can?'<div class="variant">'+papers.map((c,i)=>'<button class="paper-dot" data-paper="'+i+'" style="background:'+c+'" aria-label="'+paperNames[i]+'" aria-pressed="'+(i===save.paper)+'"></button>').join('')+'<button class="pen" data-write="0" aria-label="보드에 글쓰기" title="보드에 글쓰기">'+icon('pen')+'</button><button class="pen" data-write="1" aria-label="메모지 붙이기" title="메모지 붙이기">'+note+'</button></div>':''),
+ mount(host,tree,o,'board',({rows,start,mascot,tile,plus,can})=>'<div class="pinboard"><svg class="ties"></svg><div class="card stay"><div class="stuck">'+mascot+'</div></div>'+rows.map((m,i)=>'<div class="card" data-key="'+m.momentKey+'">'+tile(start+i)+(can?'<button class="pin" aria-label="'+esc(T('pickPinAndCard'))+'"></button>':'<i class="pin"></i>')+'</div>').join('')+(plus?'<div class="card stay">'+plus+'</div>':'')+'</div>'+(can?'<div class="variant tools">'+'<button type="button" data-tool="memo">'+note+'<span>'+esc(T('boardMemo'))+'</span></button><button type="button" data-tool="text">'+icon('pen')+'<span>'+esc(T('boardText'))+'</span></button><button type="button" data-tool="paper">'+toolArt.paper+'<span>'+esc(T('boardPaper'))+'</span></button><button type="button" data-tool="pin">'+toolArt.pin+'<span>'+esc(T('boardPin'))+'</span></button><button type="button" data-tool="yarn">'+toolArt.yarn+'<span>'+esc(T('boardYarn'))+'</span></button><i class="gap"></i><button type="button" data-tool="order">'+toolArt.tidy+'<span>'+esc(T('orderBySpot'))+'</span></button></div>':'<div class="variant" hidden></div>'),
  ({can,onLook,rows,items,selected})=>{
   const board=host.querySelector('.pinboard'),cards=[...board.querySelectorAll('.card')],els=new Map(cards.filter(c=>c.dataset.key).map(c=>[c.dataset.key,c])),svg=board.querySelector('.ties'),sample=!!host.closest('#samples');
   const keep=()=>{tree.board=save;if(can)onLook({board:save})};
+  // 도구: 메모지 · 글 · 바탕 · 핀 · 실 · 자리대로 차례(모두 이 보드 안에서만 — 다른 화면으로 넘기지 않는다).
+  const tools={
+   memo(){add(50,50,1)},
+   text(){add(50,50,0)},
+   paper(){save.paper=((save.paper||0)+1)%papers.length;host.querySelectorAll('[data-paper]').forEach(x=>x.ariaPressed=+x.dataset.paper===save.paper);tint();keep()},
+   pin(){const first=[...els.values()][0];if(first)fit(first.dataset.key,first)},
+   yarn(){save.yarn=((save.yarn||0)+1)%yarnCols.length;keep();tie()},
+   order(){save.spots={};lay();keep()}
+  };
+  host.querySelectorAll('[data-tool]').forEach(b=>{b.onpointerdown=e=>e.stopPropagation();b.onclick=e=>{e.stopPropagation();const f=tools[b.dataset.tool];if(can&&f)f()}});
   let top=Math.max(1,...Object.values(save.spots).map(s=>s[2]||0),...save.words.map(w=>w.z||0)),moved=false,drag='';
   const spot=(el,x,y,z)=>{el.style.left=x+'%';el.style.top=y+'%';el.style.zIndex=z||0};
   const tint=()=>{board.style.backgroundColor=papers[save.paper];board.classList.toggle('dim',save.paper===4)};tint();
@@ -52,7 +66,7 @@ export function draw(host,tree,o){
    svg.replaceChildren();for(const at of lines.values())at.say?.remove();lines.clear();const here=items[selected]?.momentKey;
    for(const t of list()){
     const g=document.createElementNS(NS,'g');g.setAttribute('class','tie'+(t.a===here||t.b===here?' near':''));
-    for(const c of ['shade','yarn','core',...can||t.why?['hit']:[]]){const p=document.createElementNS(NS,'path');p.setAttribute('class',c);if(c==='yarn')p.style.stroke=t.auto?'#e8688d':pins[(save.pins[t.a]||0)%7];g.append(p)}
+    for(const c of ['shade','yarn','core',...can||t.why?['hit']:[]]){const p=document.createElementNS(NS,'path');p.setAttribute('class',c);if(c==='yarn')p.style.stroke=t.auto?'#e8688d':(save.yarn?yarnCols[save.yarn]:pins[(save.pins[t.a]||0)%7]);g.append(p)}
     svg.append(g);const at={g,say:null};lines.set(t,at);g.onpointerdown=e=>{e.stopPropagation();tell(t)};
     if(t.why&&(t.a===here||t.b===here))tag(t)
    }
@@ -70,7 +84,7 @@ export function draw(host,tree,o){
    const at=lines.get(t),el=tag(t);
    if(!can){clearTimeout(at.gone);at.gone=setTimeout(()=>{if(lines.get(t)===at&&!at.g.matches('.near')){el.remove();at.say=null}},5200);return}
    if(el.isContentEditable)return;
-   const cut=document.createElement('button');cut.className='cut';cut.textContent='끊기';el.after(cut);cut.style.cssText='left:'+el.style.left+';top:calc('+el.style.top+' + 30px)';
+   const cut=document.createElement('button');cut.className='cut';cut.textContent=T('cut');el.after(cut);cut.style.cssText='left:'+el.style.left+';top:calc('+el.style.top+' + 30px)';
    cut.onpointerdown=e=>{e.stopPropagation();e.preventDefault();cut.remove();el.onblur=null;o.hold(false);if(t.auto)save.cut.push(pair(t));else save.ties=save.ties.filter(x=>x!==t);keep();tie()};
    type(el,text=>{cut.remove();let now=t;if(t.auto){if(text){now={a:t.a,b:t.b,why:text};save.ties.push(now)}}else t.why=text;keep();tie()})
   }
@@ -149,7 +163,6 @@ export function draw(host,tree,o){
    box.onclick=e=>{const p=e.target.closest('button');if(!p)return;if(p.dataset.p!==undefined)save.pins[k]=+p.dataset.p;else save.kinds[k]=+p.dataset.k;dress(k);mark();tie();aim(k);keep()}
   }
   host.querySelectorAll('[data-paper]').forEach(b=>b.onclick=()=>{save.paper=+b.dataset.paper;host.querySelectorAll('[data-paper]').forEach(x=>x.ariaPressed=x===b);tint();keep()});
-  host.querySelectorAll('[data-write]').forEach(b=>b.onclick=()=>add(50,50,+b.dataset.write));
 
   lay();tie();host._ro=new ResizeObserver(lay);host._ro.observe(board);
   if(!sample&&!still.matches){let last=0;const run=now=>{if(!board.isConnected)return;if(now-last>30&&!document.hidden&&lines.size&&board.offsetWidth){last=now;swing(now)}requestAnimationFrame(run)};requestAnimationFrame(run)}

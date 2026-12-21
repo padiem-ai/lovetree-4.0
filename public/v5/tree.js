@@ -36,8 +36,10 @@ const Band=(()=>{
  // #2953: 흐르는 댓글에도 4.1 처럼 역할 표시와 공개 아이디를 붙인다(예: 'AI 명예회원 · …', '@아이디 · …').
  const plate=c=>(c.label?c.label+' · ':'')+c.text;
  function rest(){
-   sweep();if(!list.length)return;
-   const row=LT.el('div','rest');row.append(...list.slice(-12).reverse().map(c=>LT.el('span',c.mine?'mine':'',plate(c))));box.append(row)
+   sweep();
+   if(list.length){const row=LT.el('div','rest');row.append(...list.slice(-12).reverse().map(c=>LT.el('span',c.mine?'mine':'',plate(c))));box.append(row)}
+   // #3029: 멈춰 있을 때는 이 띠가 무엇인지 한 줄로 알려 준다(재생하면 사라지고 댓글이 흐른다).
+   box.append(LT.el('em','hint',T('flowHint')))
  }
  function fly(c,lane,now){
    const s=LT.el('span',c.mine?'mine':'',plate(c)),H=box.clientHeight,lanes=Math.max(1,Math.floor(H/40)),W=box.clientWidth;
@@ -77,15 +79,15 @@ const Band=(()=>{
 let commentHead=null,offersTranslation=null,commentHeadLoad=null;
 function loadCommentHead(){
   if(commentHead)return Promise.resolve(commentHead);
-  commentHeadLoad??=import('/v41/i18n/index.mjs').then(()=>{try{const i=globalThis.LT41_I18N;if(i&&i.getLang&&i.getLang()!=='ko')i.setLang('ko',false)}catch{};return Promise.all([import('/v41/community-comment-head.mjs'),import('/v41/text-translation.mjs')])})
+  commentHeadLoad??=import('/v41/i18n/index.mjs').then(()=>{try{const i=globalThis.LT41_I18N,want=['ko','en','ja'].includes(Lang.now)?Lang.now:'en';if(i&&i.getLang&&i.getLang()!==want)i.setLang(want,false)}catch{};return Promise.all([import('/v41/community-comment-head.mjs'),import('/v41/text-translation.mjs')])})
     .then(([a,b])=>{commentHead=a.commentHead;offersTranslation=b.offersTranslation;return commentHead}).catch(()=>null);
   return commentHeadLoad
 }
 // 흐르는 댓글의 이름표 — 4.1 과 같은 규칙: AI 명예회원(aiTester) · 나(내 댓글) · @공개아이디
 function whoLabel(r){
   const id=r.authorHandle?'@'+r.authorHandle:(r.who?'@'+r.who:'');
-  if(r.aiTester)return 'AI 명예회원'+(id?' '+id:'');
-  if(r.mine)return '나';
+  if(r.aiTester)return T('aiHonorMember')+(id?' '+id:'');
+  if(r.mine)return T('me');
   return id
 }
 let xlateOn=null,xlatePending=false;
@@ -100,11 +102,18 @@ async function translationOn(){
 // 크게 보기는 같은 화면의 다른 자리 잡기다: 모양이 넓어지고 재생기는 그 옆에서 끊기지 않고 이어진다.
 const TreePage=(()=>{
  const say=$('sayText');
+ // #3029: 띠 단추는 무엇을 하는지 이름으로 보이게 바꿔 단다(아래 띠 = 댓글을 흘려보내는 보기).
+ const flowBtn=$('say').querySelector('[data-strip=flow]');
+ if(flowBtn){flowBtn.dataset.t='flowComments';flowBtn.textContent=T('flowComments')}
  let src='',tree=null,at=0,rows=[],turn=0,busy=false,wants=false,side='',big=false,trial='',jump=0,jumped=0,hush=false;
- let strip=readLocal('strip')==='memo'?'memo':'flow',auto=readLocal('auto')!=='0';
+ let strip=readLocal('strip')==='memo'?'memo':'flow',auto=readLocal('auto')!=='0',shuffled=readLocal('shuffle')==='1',deal=null,filmOn=false;
  const savedView=readLocal('treeView');
  let view=savedView==='wide'||savedView==='solo'?savedView:'normal',beforeSolo=view==='wide'?'wide':'normal',fs=false;
  const narrow=()=>innerWidth<=760;
+ // #3000 묶음 F: 깔끔하게면 화면에 보여 줄 보기만 바꾼다(저장한 모양은 그대로) · 깔끔하게에서는 축하·공유 모양 보내기를 쉰다.
+ const cleanOn=()=>typeof Clean!=='undefined'&&Clean.on();
+ const displaySkin=()=>trial||(cleanOn()&&typeof Clean!=='undefined'?Clean.skin(tree):tree.skin);
+ let readErr=null;
  const atBox=$('atMenu');
  let turned=false;
  const now=()=>tree.moments[at];
@@ -114,12 +123,12 @@ const TreePage=(()=>{
  const screen=makePlayer($('seeSlot'),{
    quiet:()=>hush,
    state(){$('seeStill').hidden=screen.on;$('treeShape').classList.toggle('playing',screen.on);$('treeShape').classList.toggle('spin',screen.playing());$('seeSound').hidden=!hush||!screen.on;if(!screen.on)drawSeg(0,0)},
-   tick(t,d){drawSeg(t,d);const m=now(),end=m.end>0?m.end:d;$('treeShape').style.setProperty('--groove',clamp((t-m.start)/Math.max(1,end-m.start),0,1).toFixed(3))},
+   tick(t,d){drawSeg(t,d);const m=now(),end=m.end>0?m.end:d;stripTick?.();$('treeShape').style.setProperty('--groove',clamp((t-m.start)/Math.max(1,end-m.start),0,1).toFixed(3))},
    // 댓글을 쓰는 동안에는 다음 순간으로 넘기지 않는다.
    end(){if(auto&&!writing())ahead();else screen.pause()},
    fail(code){
      screen.drop();now().out=true;paint();
-     LT.toast(code===101||code===150?'여기서는 재생이 막힌 영상이에요':'볼 수 없는 영상이에요');pass()
+     LT.toast(code===101||code===150?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable'));pass()
    }
  });
  Band.watch(()=>{
@@ -132,6 +141,8 @@ const TreePage=(()=>{
  });
  function ahead(){
    const n=tree.moments.length;
+   // #2952-4: 섞어 보기(셔플) — 다음 순간을 무작위로 고른다(지금 것만 피한다).
+   if(shuffled&&n>1){let i=at;for(let k=0;k<8&&i===at;k++)i=Math.floor(Math.random()*n);return pick(i,true,true)}
    if(at+1<n)pick(at+1,true,true);else if(n>1)pick(0,true,true);else screen.pause()
  }
  // 막힌 영상은 잠깐 보여 주고 지나간다. 모두 막혔으면 한 바퀴만 돈다.
@@ -150,7 +161,7 @@ const TreePage=(()=>{
      track.replaceChildren(...(d?[
        ...tree.moments.filter(x=>x.id===m.id&&x!==m&&!x.whole).map(x=>part(x.start,Math.min(x.end,d),'mate')),
        part(m.start,m.end>0?Math.min(m.end,d):d,'sel'),LT.el('i','head')]:[]));
-     $('segText').textContent=LT.list(LT.time(m)||'통째로',d?'전체 '+cutTime(Math.floor(d)):'')
+     $('segText').textContent=LT.list(LT.time(m)||T('whole'),d?T('wholeLen',{t:cutTime(Math.floor(d))}):'')
    }
    if(d)track.lastChild.style.left=clamp(t/d,0,1)*100+'%'
  }
@@ -162,7 +173,7 @@ const TreePage=(()=>{
  // 저장한 뒤에는 화면의 트리를 새로 읽는다. 보던 순간은 번호로 찾는다.
  async function read(next,same){
    const q=new URLSearchParams(next.split('?')[1]||''),key=q.get('t');
-   if(key)try{return await account.tree(key)}catch{return null}
+   if(key){readErr=null;try{return await account.tree(key)}catch(e){readErr=e;return null}}
    if(q.get('g'))return Store.given(q.get('g'));
    if(next==='/new')return Store.draft();
    if(next==='/result'||next.startsWith('/result?')){const playId=q.get('play');return playId?await Store.playResult(playId):Store.result()}
@@ -174,15 +185,32 @@ const TreePage=(()=>{
  async function open(next,{at:to,play=false,mute=false,wear:look=''}={}){
    const mark=++turn,same=next===src&&!!tree,found=await read(next,same);
    if(mark!==turn)return;
-   if(!found?.moments.length){LT.toast('트리를 열 수 없어요');LT.swap('/');return}
+   if(!found?.moments.length){
+    // #3000 묶음 F: 공유가 취소(410)·비공개(403)·없음(404)이면 일반 안내 대신 '취소된 공유' 안내를 보여 준다.
+    const k0=new URLSearchParams(next.split('?')[1]||'').get('t')||'';
+    if(k0&&/^[A-Za-z0-9_-]{20,64}$/.test(k0)&&['403','404','410'].includes(String(readErr&&readErr.message||''))){
+     if(typeof Share!=='undefined')Share.notice(T('shareRevoked'),T('shareRevokedNote'));
+     if(location.pathname!=='/v5/')LT.swap('/');
+     return
+    }
+    LT.toast(T('cantOpenThisTree'));LT.swap('/');return
+   }
    const stay=same?now().momentKey:'';
-   if(!same){side='';trial=look;hush=mute}
+   if(!same){side='';trial=look;hush=mute;filmOn=false}
    src=next;tree=found;naming(false);frame();setBig(!!history.state?.big);applyView();suggestLandscape();
    const mark2=same?'':new URLSearchParams(next.split('?')[1]).get('m'),goal=typeof to==='string'?index(to):typeof to==='number'?to:mark2?index(mark2):-1;
    if(same&&goal<0){at=Math.max(0,index(stay));paint();talks()}
    else pick(clamp(goal,0,tree.moments.length-1),play);
    if(wants&&Store.nick)say.focus({preventScroll:true});
    wants=false;if(!same)Limone.dared(tree)
+   // #3000 묶음 F: 내 트리는 감정의 길 표시(30·100·300)를 살피고, 남의 공유 주소로 열었으면 공유 상태(축하 모양)를 읽는다.
+   if(!same){
+    if(typeof Cheer!=='undefined')Cheer.check(tree);
+    const k1=new URLSearchParams(next.split('?')[1]||'').get('t')||'';
+    if(tree.mine===false&&k1&&/^[A-Za-z0-9_-]{20,64}$/.test(k1)&&typeof Share!=='undefined'){
+     void Share.view(tree,k1,i=>{const j=index(tree.moments[i].momentKey);if(j>=0)choose(j)}).catch(()=>null)
+    }
+   }
  }
  async function refresh(){
    const mark=++turn,stay=now().momentKey;await flush();const found=await read(src,true);
@@ -197,21 +225,23 @@ const TreePage=(()=>{
    document.title=tree.name;$('treeName').textContent=tree.name;$('nameGo').hidden=!own;
    $('treeDays').textContent=LT.days(tree.firstSavedAt);$('treeWho').textContent=mine?'':tree.who;
    const versus=tree.versus||p?.versus;
-   $('treeOutcome').textContent=p?.result?versus?'친구 '+versus+' / 나 '+p.result:p.result:'';
-   $('treeSend').hidden=!tree.key;$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?'모두에게 공개':'나만 보기';$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
+   $('treeOutcome').textContent=p?.result?versus?T('friendVsMe',{a:versus,b:p.result}):p.result:'';
+   $('treeSend').hidden=!tree.key;$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?T('public'):T('onlyMe');$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
    $('treeAgain').hidden=$('treeDare').hidden=!Limone.canReplay(p);$('treeDare').hidden||=!tree.key;
    $('treeAgainNote').hidden=$('treeAgain').hidden;   // #2896: 다시 하기는 새 기록으로 따로 남는다는 안내
    $('treeOwn').hidden=!own||!!p||!tree.moments.some(m=>!m.out);
    $('say').hidden=!live;$('seeLike').hidden=$('seeTalk').hidden=!live;
+   // #2952-5 · #3029: 댓글 자리 셋을 이름으로 가른다 — 띠는 '댓글 흘려보내기'(보기), 오른쪽 칸은 '이 순간 댓글 보기', 입력칸은 '이 순간에 댓글 남기기'(쓰기)
+   if(say){say.placeholder=tree.mine?T('commentOnThisMoment'):T('comment');say.ariaLabel=tree.mine?T('commentOnThisMoment'):T('comment')}
    say.readOnly=!Store.nick;
-   $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?'+ 더 담기':'내 공간에 심기';
+   $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
    $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!own;if(!$('momentMenu').hidden)$('momentMenu').hidden=true
  }
- const ways=mode=>({at,pick:i=>choose(i),add:canAdd()?add:null,order:canAdd()?order:null,look:canAdd()?look:null,mode});
+ const ways=mode=>({at,pick:i=>choose(i),add:canAdd()?add:null,order:canAdd()?order:null,look:canAdd()?look:null,anniversary:canAdd()?setAnniversary:null,mode});
  // 심은 트리는 서버에, 심기 전이면 이 브라우저에 고친다.
  async function change(send,local){
    try{if(tree.key){await send(tree.key);Store.load().catch(()=>{})}else Store.edit(tree,local);return true}
-   catch{LT.toast('다시 시도해 주세요');await refresh();return false}
+   catch{LT.toast(T('pleaseTryAgain'));await refresh();return false}
  }
  // 서른 칸에서 바꾼 순서: 모양 · 이어 보기 · 그루가 모두 이 순서를 따른다.
  function order(keys){
@@ -227,8 +257,9 @@ const TreePage=(()=>{
  async function flush(){
    const t=owed;if(!t)return;
    owed=null;clearTimeout(later);
-   if(t.key)try{await account.looks(t.key,t.looks);Store.load().catch(()=>{})}catch{LT.toast('다시 시도해 주세요')}
-   else Store.edit(t,d=>{d.looks=t.looks})
+   if(t.mine&&t.key)try{await account.looks(t.key,t.looks);Store.load().catch(()=>{})}catch{LT.toast(T('pleaseTryAgain'))}
+   else if(!t.key)Store.edit(t,d=>{d.looks=t.looks}
+   )
  }
  // 이름 바꾸기
  const nameBox=$('nameEdit');
@@ -251,7 +282,7 @@ const TreePage=(()=>{
    const m=now(),spot=at,t=tree;
    if(t.moments.length<2||!await change(key=>account.remove(key,m.momentKey),d=>{d.moments=d.moments.filter(x=>x.momentKey!==m.momentKey)}))return;
    const on=screen.playing();t.moments.splice(spot,1);frame();pick(Math.min(spot,t.moments.length-1),on);
-   LT.toast('순간을 지웠어요',['되돌리기',async()=>{
+   LT.toast(T('momentDeleted'),[T('undo'),async()=>{
      if(tree!==t)return;
      const {home,comments,likes,liked,...plain}=m;
      if(!await change(key=>account.restore(key,plain,spot),d=>{d.moments.splice(spot,0,m)}))return;
@@ -267,44 +298,60 @@ const TreePage=(()=>{
  }
  function momentMenu(){
    const box=$('momentMenu');
-   if(!box.hidden){box.hidden=true;return}
+   if(!box.hidden){box.hidden=true;box.dataset.mode='';chooserRun++;return}
    if(!ownTree())return;
-   box.replaceChildren(LT.el('b','menuHead','이 순간'));
-   box.append(LT.button('menuItem','다른 트리로 옮기기',()=>{box.hidden=true;treeChooser()}));
-   if(tree.moments.length>1)box.append(LT.button('menuItem','지우기',()=>{box.hidden=true;cutMoment()}));
+   chooserRun++;box.dataset.mode='moment';
+   box.replaceChildren(LT.el('b','menuHead',T('thisMoment')));
+   box.append(LT.button('menuItem',T('moveToOtherTree'),()=>{box.dataset.mode='';treeChooser()}));
+   if(tree.moments.length>1)box.append(LT.button('menuItem',T('delete'),()=>{box.hidden=true;box.dataset.mode='';cutMoment()}));
    placeMenu()
  }
- async function treeChooser(){
-   const box=$('momentMenu'),t=tree,key=now().momentKey;
-   box.replaceChildren(LT.el('b','menuHead','어느 트리로 옮길까요?'));
+ // #2995: 옮기기 판은 목록을 불러오는 동안 '불러오는 중', 실패하면 '다시 시도'를 보여 준다.
+ let chooserRun=0;
+ function renderChooser(box,t,key,run,state){
+   if(run!==chooserRun||box.hidden||box.dataset.mode!=='chooser'||!tree||tree.key!==t.key||now().momentKey!==key)return false;
+   box.replaceChildren(LT.el('b','menuHead',T('chooseTreeToMove')));
+   if(state==='loading')box.append(LT.el('span','menuNote',T('loadingDots')));
+   else if(state==='failed'){
+     box.append(LT.el('span','menuNote',T('cantLoadList')));
+     box.append(LT.button('menuItem retry',T('tryAgain'),()=>{void treeChooser()}));
+   }else{
+     if(t.moments.length<2)box.append(LT.el('span','menuNote',T('lastMomentMoveWarns')));
+     const others=Store.trees.filter(x=>x.key&&x.key!==t.key);
+     if(!others.length)box.append(LT.el('span','menuNote',T('noOtherTreeToMove')));
+     others.slice(0,12).forEach(x=>box.append(LT.button('menuItem',x.name,()=>{box.hidden=true;box.dataset.mode='';moveTo(x)})));
+   }
+   box.append(LT.button('menuItem back',T('goBackArrow'),()=>{box.hidden=true;box.dataset.mode='';momentMenu()}));
    placeMenu();
-   try{await Store.load()}catch{}
-   if(!tree||tree.key!==t.key||now().momentKey!==key){box.hidden=true;return}
-   if(t.moments.length<2)box.append(LT.el('span','menuNote','마지막 순간이에요 — 옮기면 이 트리는 사라져요'));
-   const others=Store.trees.filter(x=>x.key&&x.key!==t.key);
-   if(!others.length)box.append(LT.el('span','menuNote','옮길 다른 트리가 없어요'));
-   others.slice(0,12).forEach(x=>box.append(LT.button('menuItem',x.name,()=>{box.hidden=true;moveTo(x)})));
-   box.append(LT.button('menuItem back','← 돌아가기',()=>{box.hidden=true;momentMenu()}));
-   placeMenu()
+   return true;
+ }
+ async function treeChooser(){
+   const box=$('momentMenu');if(!box||!tree)return;
+   const t=tree,key=now().momentKey,run=++chooserRun;
+   box.hidden=false;box.dataset.mode='chooser';
+   renderChooser(box,t,key,run,'loading');
+   let failed=false;
+   try{await Store.load();if(!Store.nick)failed=true}catch{failed=true}
+   renderChooser(box,t,key,run,failed?'failed':'ready');
  }
  // 옮기기: 4.1 순간 옮기기와 같은 서버 길(account.move). 옮긴 뒤 번호를 다시 그리고, 되돌리기를 안내한다.
  async function moveTo(target){
    const m=now(),spot=at,t=tree,from=t.key,wasOn=screen.playing();
    if(!from||!target?.key)return;
    try{await account.move(from,m.momentKey,target.key)}
-   catch{LT.toast('옮기지 못했어요. 다시 시도해 주세요');return}
+   catch{LT.toast(T('moveFailed'));return}
    Store.load().catch(()=>{});
    if(t.moments.length<2){   // 원래 트리가 비면 4.1 규칙대로 사라진다 — 옮긴 트리로 따라간다.
      LT.go('/tree?t='+encodeURIComponent(target.key));
-     LT.toast('「'+target.name+'」로 옮겼어요');
+     LT.toast(T('movedToX',{x:target.name}));
      return
    }
    t.moments.splice(spot,1);frame();pick(Math.min(spot,t.moments.length-1),wasOn);
-   LT.toast('「'+target.name+'」로 옮겼어요',['되돌리기',async()=>{
+   LT.toast(T('movedToX',{x:target.name}),[T('undo'),async()=>{
      if(tree!==t||t.moments.some(x=>x.momentKey===m.momentKey))return;
      // #2978: 되돌리기는 옮겼던 자리(spot)로 돌려놓는다 — 서버 옮기기는 맨 끝에 붙이므로 이어서 원래 차례로 다시 세운다.
      const keys=t.moments.map(x=>x.momentKey),back=Math.max(0,Math.min(spot,keys.length));
-     try{await account.move(target.key,m.momentKey,from)}catch{LT.toast('되돌리지 못했어요');return}
+     try{await account.move(target.key,m.momentKey,from)}catch{LT.toast(T('couldntUndo'));return}
      try{await account.order(from,[...keys.slice(0,back),m.momentKey,...keys.slice(back)])}catch{}
      Store.load().catch(()=>{});
      t.moments.splice(back,0,m);frame();pick(back,false)
@@ -315,30 +362,88 @@ const TreePage=(()=>{
    const m=now(),n=tree.moments.length,live=!!spot(m),said=m.comments||0;
    LT.pic($('seeStill').firstElementChild,m,true);
    const line=LT.line(m);
-   $('seeLine').textContent=line||'순간 '+(at+1);
+   $('seeLine').textContent=line||T('momentsN',at+1);
    $('seeSub').textContent=LT.list(tree.mix?m.home.name:'',m.videoTitle!==line?m.videoTitle:'');
-   $('seeAt').textContent=(at+1)+' / '+n;$('seeAt').ariaLabel=(at+1)+' / '+n+' — 번호로 가기';
+   $('seeAt').textContent=(at+1)+' / '+n;$('seeAt').ariaLabel=T('atPosition',{a:at+1,b:n});
    $('seePrev').disabled=$('seeNext').disabled=n<2;
    if(!atBox.hidden)atBox.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===at)));
-   $('seeLike').textContent='마음'+(m.likes?' '+m.likes:'');$('seeLike').setAttribute('aria-pressed',!!m.liked);
-   $('seeTalk').textContent='댓글'+(said?' '+said:'');$('seeTalk').setAttribute('aria-pressed',side==='talk');
-   $('seeAuto').replaceChildren(LT.el('span','long','자동으로 '),'이어 보기 '+(auto?'켬':'끔'));$('seeAuto').setAttribute('aria-pressed',auto);
+   $('seeLike').textContent=T('heart2')+(m.likes?' '+m.likes:'');$('seeLike').setAttribute('aria-pressed',!!m.liked);
+   $('seeTalk').textContent=T('comment')+(said?' '+said:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(said?' '+said:'');$('seeTalk').setAttribute('aria-pressed',side==='talk');
+   $('seeLoop').setAttribute('aria-pressed',String(auto));$('seeMix').setAttribute('aria-pressed',String(shuffled));paintOrder(m,n);$('treePage').classList.toggle('folded',noteFolded()&&strip==='memo');
    $('seeOut').hidden=!m.out;$('seeOut').href='https://www.youtube.com/watch?v='+m.id;
-   $('seeCount').textContent=tree.mix?'순간 '+n:LT.count(n);$('seeSound').hidden=!hush||!screen.on;
+   $('seeCount').textContent=tree.mix?T('momentsN',n):cleanOn()?T('itemsN',n):LT.count(n);
+   $('seeCount').disabled=!tree.mine||!!tree.mix||cleanOn()||tree.draft;
+   $('seeSound').hidden=!hush||!screen.on;
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
    $('segTrack').dataset.k='';if(!screen.on)drawSeg(0,0);
    drawStrip();drawSide();shape()
  }
  function shape(){
-   if(!Memo.carrying)drawShape($('treeShape'),asTree({...tree,skin:trial||tree.skin}),ways(big?'full':'small'));
-   Memo.tray(tree)
+   if(!Memo.carrying)drawShape($('treeShape'),asTree({...tree,skin:displaySkin()}),ways(big?'full':'small'));
+   Memo.tray(tree);paintOrder(now(),tree.moments.length)
  }
- // 영상 아래 띠: 메모 또는 흐르는 댓글
+ // #3000: 2판 '순서' — 7차처럼 끌어서 바꾸는 모양(마인드맵 · 나무 · 서른 칸 · 보드 · 재생목록 · 그림책 · 서재)과 달력에는 두지 않는다(수정목록 ⑤).
+ const SELF_ORDER=['mind','love','cells','board','list','book','shelf','calendar'];
+ const skinNow=()=>shapeOf(trial||tree?.skin||'love');
+ const orderable=()=>!!tree&&canAdd()&&!side&&tree.moments.length>1&&!SELF_ORDER.includes(skinNow());
+ function paintOrder(m,n){
+  $('seeOrder').hidden=!orderable();
+  $('seeOrder').setAttribute('aria-pressed',String(filmOn));
+  const box=$('film'),show=filmOn&&orderable();
+  box.hidden=!show;if(!show){box.replaceChildren();return}
+  const row=LT.el('div','reelRow');
+  row.append(...tree.moments.map((x,i)=>{
+   const b=LT.button('shot','',()=>{if(!Memo.carrying)pick(i)},LT.line(x)||T('momentNo',i+1));
+   const img=LT.pic(LT.el('img'),{...x,thumb:true});img.alt='';b.append(img,LT.el('u','',String(i+1)));b.dataset.i=String(i);b.setAttribute('aria-pressed',String(i===at));return b
+  }));
+  box.replaceChildren(row);row.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'center'})
+ }
+ $('seeOrder').onclick=()=>{filmOn=!filmOn;paint()};
+ // 막대를 누르면 두 자리가 바뀐다(순서는 모양 · 이어 보기 · 그루가 모두 따른다).
+ $('film').addEventListener('click',e=>{
+  const shot=e.target.closest('.shot');if(!shot||!tree)return;
+  if(e.altKey||e.shiftKey){const i=+shot.dataset.i;if(i<=0)return;const keys=tree.moments.map(x=>x.momentKey);[keys[i-1],keys[i]]=[keys[i],keys[i-1]];order(keys);filmOn=true;paint()}
+  else pick(+shot.dataset.i)
+ });
+ // 영상 아래 띠: 쪽지(메모) 또는 흐르는 댓글
+ let stripTick=null;
+ const noteViewOf=t=>['stick','letter','sub'].includes(t.looks?.memoView)?t.looks.memoView:'letter';
+ const noteFolded=()=>tree?.looks?.memoFold==='off';
+ // 남의 트리는 공개한 메모만 보이고 쓰지 못한다(서버도 memoOpen 이 아니면 메모를 빼고 준다).
+ const noteCanWrite=()=>!!tree&&!tree.mix&&(tree.mine||!tree.key);
  function drawStrip(){
    const flow=strip==='flow'&&!!spot();
    $('band').hidden=!flow;$('paperSlot').hidden=flow;
    $('say').querySelectorAll('[data-strip]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.strip===strip));
-   if(!flow)$('paperSlot').replaceChildren(Memo.paper(now(),can().edit))
+   $('treePage').classList.toggle('folded',noteFolded()&&!flow);
+   stripTick=null;
+   if(flow||!tree)return;
+   const m=now();
+   const wrap=Memo.panel({tree,m,canWrite:noteCanWrite(),time:()=>screen.on?screen.time:null,
+     onView:v=>{look({memoView:v});paint()},
+     onFold:v=>{look({memoFold:v});paint()},
+     onSeek:t=>{if(screen.on&&t>m.start&&t<(m.end||1e9)+.5)screen.seek(t)},
+     onAdd:(text,t)=>noteAdd(text,t)});
+   stripTick=wrap?wrap._tick:null;
+   $('paperSlot').replaceChildren(wrap)
+ }
+ // 쪽지에 한 줄 더하기(지금 초에 남긴다). 줄마다 초를 ticks 에 적는다.
+ async function noteAdd(text,t){
+   if(!tree)return false;const m=now(),old=String(m.memo||'').replace(/\s+$/,'');
+   const line=old?old.split('\n').length:0,memo=(old?old+'\n':'')+text;
+   if(memo.length>2000){LT.toast(T('memoIsFull'));return false}
+   const ticks=[...(Array.isArray(m.ticks)?m.ticks:[]).filter(k=>k.line<line),{line,t:Math.max(0,Math.round(Number(t)*10)/10)}];
+   const ok=await Memo.put(tree,m,memo,ticks);
+   if(ok)paint();
+   return !!ok
+ }
+ // 기념일(수정목록 ⑤): 달력의 '좋아한 지 N일째' 기준 날. 없으면 트리 전용 값에 저장한다.
+ async function setAnniversary(date){
+   if(!tree||!canAdd())return;
+   const v=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?date:null;
+   const t=tree;t.anniversaryDate=v;paint();
+   if(t.key)await account.saveTreeExtras(t.key,{anniversaryDate:v}).catch(()=>null);
+   else Store.edit(t,d=>{d.anniversaryDate=v})
  }
  // #2953: 댓글 머리줄 — 4.1 commentHead(역할 표시·공개 아이디·주인 칩)를 그대로 쓴다. v5 에는 4.1 사람 페이지가 없어 링크는 글자만 남긴다.
  function commentHeadFor(r){
@@ -354,19 +459,19 @@ const TreePage=(()=>{
  // ok:true 는 4.1 화면 쪽 래퍼가 붙이던 값이라 서버 본문에는 없다. 실패하면 단추를 없애지 않고 '번역하지 못했어요 · 다시'로 남긴다.
  function translateButton(r,p){
    let badge=null;
-   const b=LT.button('xlate','번역 보기',async()=>{
-     if(b.dataset.on==='1'){delete b.dataset.on;b.textContent='번역 보기';p.textContent=r.text;if(badge){badge.remove();badge=null}return}
-     b.disabled=true;b.textContent='번역하고 있어요…';
-     const retry=msg=>{b.disabled=false;b.textContent='번역하지 못했어요 · 다시';if(msg)LT.toast(msg)};
+   const b=LT.button('xlate',T('translateView'),async()=>{
+     if(b.dataset.on==='1'){delete b.dataset.on;b.textContent=T('translateView');p.textContent=r.text;if(badge){badge.remove();badge=null}return}
+     b.disabled=true;b.textContent=T('translating');
+     const retry=msg=>{b.disabled=false;b.textContent=T('translateFailed');if(msg)LT.toast(msg)};
      try{
        const got=await account.translateComment(r.id,r.shareId);
        if(got&&(got.status==='ok'||got.ok===true)&&typeof got.translated_text==='string'&&got.translated_text){
-         b.disabled=false;b.dataset.on='1';b.textContent='원문 보기';
+         b.disabled=false;b.dataset.on='1';b.textContent=T('seeOriginal');
          p.textContent=got.translated_text;
-         badge=LT.el('span','xlateBadge','AI 번역');p.before(badge)
+         badge=LT.el('span','xlateBadge',T('aiTranslation'));p.before(badge)
        }else retry()
      }catch(e){
-       retry(String(e?.code||'')==='translation_limit'?'오늘 번역 횟수를 다 썼어요':'')
+       retry(String(e?.code||'')==='translation_limit'?T('translationLimitToday'):'')
      }
    });
    b.type='button';
@@ -377,17 +482,17 @@ const TreePage=(()=>{
    if(!spot())side='';
    $('treeShape').hidden=!!side;$('sidePanel').hidden=!side;$('seeMore').hidden=!!side;
    if(!side)return;
-   const head=LT.el('header'),shut=LT.button('plain','닫기',()=>{side='';paint()});
-   head.append(LT.el('h3','','이 순간 '+(LT.talks(rows.length)||'댓글')),shut);
+   const head=LT.el('header'),shut=LT.button('plain',T('close'),()=>{side='';paint()});
+   head.append(LT.el('h3','',T('talkThisMoment',{x:LT.talks(rows.length)||T('comment')})),shut);
    if(side==='talk'&&xlateOn===null&&!xlatePending)void translationOn().then(()=>{if(xlateOn&&side==='talk'&&tree)drawSide()});
    const list=LT.el('ul','talks');
    list.append(...rows.slice().reverse().map(r=>{
      const li=LT.el('li');li.append(commentHeadFor(r));
      const p=LT.el('p','',r.text);li.append(p);
-     if(side==='talk'&&xlateOn===true&&!r.mine&&r.id&&r.shareId&&offersTranslation?.(r.text,'ko'))li.append(translateButton(r,p));
-     if(r.mine)li.append(LT.button('plain','지우기',()=>erase(r.id)));return li
+     if(side==='talk'&&xlateOn===true&&!r.mine&&r.id&&r.shareId&&offersTranslation?.(r.text,Lang.now))li.append(translateButton(r,p));
+     if(r.mine)li.append(LT.button('plain',T('delete'),()=>erase(r.id)));return li
    }));
-   if(!rows.length)list.append(LT.el('li','nothing','아직 댓글이 없어요'));
+   if(!rows.length)list.append(LT.el('li','nothing',T('noCommentsYet')));
    $('sidePanel').replaceChildren(head,list)
  }
  async function talks(){
@@ -400,7 +505,7 @@ const TreePage=(()=>{
      if(!tree||now().momentKey!==moment)return;
      const m=now();
      rows=got;if(got.length<100)m.comments=got.length;Band.fill(rows);
-     $('seeTalk').textContent='댓글'+(m.comments?' '+m.comments:'');if(side==='talk')drawSide()
+     $('seeTalk').textContent=T('comment')+(m.comments?' '+m.comments:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(m.comments?' '+m.comments:'');if(side==='talk')drawSide()
    }catch{}
  }
  function pick(i,play=true,chain=false){
@@ -418,7 +523,7 @@ const TreePage=(()=>{
  function paintAt(){
    if(!tree)return;
    atBox.replaceChildren(...tree.moments.map((m,i)=>{
-     const b=LT.button('',String(i+1),()=>{toggleAt(false);pick(i)},'순간 '+(i+1)+' (Moment '+(i+1)+')'+(LT.line(m)?' — '+LT.line(m):''));
+     const b=LT.button('',String(i+1),()=>{toggleAt(false);pick(i)},T('momentNo',i+1)+(LT.line(m)?' — '+LT.line(m):''));
      b.setAttribute('aria-pressed',String(i===at));return b
    }))
  }
@@ -434,9 +539,9 @@ const TreePage=(()=>{
    $('seeViewNormal').setAttribute('aria-pressed',String(view==='normal'));
    $('seeViewWide').setAttribute('aria-pressed',String(view==='wide'));
    $('seeViewSolo').setAttribute('aria-pressed',String(solo));
-   $('seeViewSolo').title=solo?'다시 누르면 원래대로 (Back)':'영상만 보기 (Video only)';
-   $('seeViewSolo').ariaLabel=solo?'영상만 보기 — 다시 누르면 원래대로 (Video only — back)':'영상만 보기 (Video only)';
-   $('seeFs').setAttribute('aria-pressed',String(fs));$('seeFs').ariaLabel=fs?'전체 화면 나가기 (Exit fullscreen)':'전체 화면 (Fullscreen)';$('seeFs').title=fs?'전체 화면 나가기 (Esc)':'전체 화면 (Fullscreen)'
+   $('seeViewSolo').title=solo?T('vSoloBack'):T('vSoloLabel');
+   $('seeViewSolo').ariaLabel=solo?T('vSoloBackLabel'):T('vSoloLabel');
+   $('seeFs').setAttribute('aria-pressed',String(fs));$('seeFs').ariaLabel=fs?T('vFullExit'):T('vFullLabel');$('seeFs').title=fs?T('vFullExitEsc'):T('vFullLabel')
  }
  function applyView(){
    const page=$('treePage'),wide=view==='wide'&&!narrow();
@@ -449,7 +554,7 @@ const TreePage=(()=>{
      view='solo'
    }else if(v==='normal')view='normal';
    else if(v==='wide')view=beforeSolo='wide';
-   if(view==='solo'&&big){big=false;$('treePage').classList.remove('big');$('seeBig').textContent='크게 보기'}
+   if(view==='solo'&&big){big=false;$('treePage').classList.remove('big');$('seeBig').textContent=T('bigger')}
    storeLocal('treeView',view);applyView()
  }
  function setFs(on){
@@ -469,7 +574,7 @@ const TreePage=(()=>{
  // 폰을 가로로 돌리면 전체 화면을 한 번 제안한다(#2955).
  function suggestLandscape(){
    if(turned||fs||!tree||!(innerWidth>innerHeight&&innerHeight<=550&&innerWidth<=900))return;
-   turned=true;LT.toast('가로로 볼 때는 전체 화면이 좋아요',['전체 화면',toggleFs])
+   turned=true;LT.toast(T('landscapeFull'),[T('fullscreen'),toggleFs])
  }
  function exitFs(){
    const see=$('see');
@@ -479,7 +584,7 @@ const TreePage=(()=>{
 
  // 크게 보기: 넓은 모양과 그 안의 재생기. 재생기는 옮겨 심지 않으므로 보던 자리에서 그대로 이어진다.
  function setBig(v){
-   big=v;$('treePage').classList.toggle('big',v);$('seeBig').textContent=v?'작게 보기':'크게 보기';
+   big=v;$('treePage').classList.toggle('big',v);$('seeBig').textContent=v?T('smaller2'):T('bigger');
    if(v){side='';$('treePage').scrollTop=0}
  }
  function toggleBig(){
@@ -505,21 +610,32 @@ const TreePage=(()=>{
  function menu(){
    const box=$('shapeMenu');
    if(!box.hidden){box.hidden=true;return}
+   commitNote();
    const rows=Object.entries(SHAPES).map(([id,s])=>{
-     const b=LT.button('',s.name,()=>wear(id));b.setAttribute('aria-pressed',String(id===shapeOf(trial||tree.skin)&&side!=='talk'));return b
+     const b=LT.button('',s.name,()=>wear(id));b.setAttribute('aria-pressed',String(id===shapeOf(displaySkin())&&side!=='talk'));return b
    });
-   const talk=LT.button('talk','이 순간 댓글',showTalk);talk.setAttribute('aria-pressed',String(side==='talk'));
+   const here=now()&&now().comments||0;
+   const talk=LT.button('talk',T('talkSeeMoment')+(here?' '+here:''),showTalk);talk.setAttribute('aria-pressed',String(side==='talk'));
    box.replaceChildren(...($('seeTalk').hidden||!spot()?rows:[talk,...rows]));
    box.hidden=false;placeShapeMenu()
  }
+ // 쓰던 쪽지를 먼저 남긴다(모양 메뉴 · 모양 바꾸기가 입력값을 잃지 않게 — 수정목록 ②). 저장을 기다린 뒤 바뀐다.
+ async function commitNote(){
+   // 아직 안 남긴 쪽지 입력이 있으면 먼저 남긴다(초점이 단추로 옮겨 갔어도 값이 있으면).
+   const inp=$('paperSlot').querySelector('#noteForm input');
+   if(inp&&inp.value.trim()&&typeof inp._commit==='function')await inp._commit();
+   else{const a=document.activeElement;if(a?.closest?.('.paper.writer'))a.blur()}
+ }
  // 모양은 누르는 즉시 바뀌고, 저장은 뒤따른다.
  async function wear(id){
+   await commitNote();
    const t=tree,was=t.skin;$('shapeMenu').hidden=true;side='';
+   if(cleanOn()&&typeof Clean!=='undefined'){Clean.keep(t,id);paint();return}
    if(!t.draft&&!(t.mine&&t.key)){trial=id;paint();return}
    trial='';t.skin=id;paint();
    if(t.draft){Store.edit(t,d=>{d.skin=id});return}
    try{await account.look(t.key,id);await Store.load()}
-   catch{t.skin=was;if(tree===t)paint();LT.toast('다시 시도해 주세요')}
+   catch{t.skin=was;if(tree===t)paint();LT.toast(T('pleaseTryAgain'))}
  }
  $('seeShape').onclick=()=>menu();
  document.addEventListener('pointerdown',e=>{
@@ -542,23 +658,24 @@ const TreePage=(()=>{
      const {id}=await account.comment(key,m.momentKey,text);
      m.comments=(m.comments||0)+1;
      if(tree&&now()===m){say.value='';const r={id,who:Store.nick,text,mine:true};rows.push(r);Band.add(r);strip='flow';paint()}
-   }catch(e){LT.toast(String(e&&e.message||'')==='404'?'댓글은 모두에게 공개한 트리에서 달 수 있어요':'다시 시도해 주세요')}finally{busy=false}
+   }catch(e){LT.toast(String(e&&e.message||'')==='404'?T('commentsOnlyPublic'):T('pleaseTryAgain'))}finally{busy=false}
  };
  async function erase(id){
    const m=now();
    try{
      await account.uncomment(id);m.comments=Math.max(0,(m.comments||1)-1);
      if(tree&&now()===m){rows=rows.filter(r=>r.id!==id);Band.cut(id);paint()}
-   }catch{LT.toast('다시 시도해 주세요')}
+   }catch{LT.toast(T('pleaseTryAgain'))}
  }
  $('seeLike').onclick=async()=>{
    if(!Store.nick){LT.login();return}
    const m=now();
    try{const on=!m.liked;m.likes=(await account.like(spot(m),m.momentKey,on)).likes;m.liked=on;paint()}
-   catch{LT.toast('다시 시도해 주세요')}
+   catch{LT.toast(T('pleaseTryAgain'))}
  };
  $('seeTalk').onclick=()=>{side=side==='talk'?'':'talk';paint();if(side){void loadCommentHead().then(()=>{if(side==='talk'&&tree)drawSide()});if(innerWidth<innerHeight)$('sidePanel').scrollIntoView({block:'nearest'})}};
- $('seeAuto').onclick=()=>{auto=!auto;storeLocal('auto',auto?'1':'0');if(!auto)clearTimeout(jump);paint()};
+ $('seeLoop').onclick=()=>{auto=!auto;storeLocal('auto',auto?'1':'0');if(!auto)clearTimeout(jump);paint()};
+ $('seeMix').onclick=()=>{shuffled=!shuffled;storeLocal('shuffle',shuffled?'1':'0');deal=null;paint()};
  // #2972: 켜진 칸을 다시 누르면 끈다(흐르는 댓글 ↔ 메모). 고른 값은 이 기기에 기억한다.
  $('say').querySelectorAll('[data-strip]').forEach(b=>b.onclick=()=>{
    const pick=b.dataset.strip;strip=pick===strip?(pick==='flow'?'memo':'flow'):pick;
@@ -584,9 +701,12 @@ const TreePage=(()=>{
   }
   if(history.state?.inside)history.back();else LT.go(Store.nick?'/space':'/')
  };
- $('treeSend').onclick=()=>LT.send(tree.key);$('treePlant').onclick=()=>LT.plant(tree);
+ // #3000 묶음 F: [보내기]는 공유 창(축하 모양 고르기·미리보기·주소 복사). 공유 창이 없으면 예전처럼 주소만 복사한다.
+ $('treeSend').onclick=()=>{if(!tree)return;if(typeof Share!=='undefined')Share.open(tree,{skin:displaySkin(),at:now().momentKey});else LT.send(tree.key)};
+ $('seeCount').onclick=()=>{if(!tree||!tree.mine||tree.mix||cleanOn()||tree.draft)return;if(typeof Cheer!=='undefined')Cheer.open(tree)};
+ $('treePlant').onclick=()=>LT.plant(tree);
  // 둘러보기에 보이기. 링크를 받은 사람은 어느 쪽이든 열 수 있다.
- $('treeOpen').onclick=async()=>{const t=tree,on=!t.open;try{await account.open(t.key,on);t.open=on;if(tree===t)frame();LT.toast(on?'둘러보기에 보여요':'나만 봐요')}catch{LT.toast('다시 시도해 주세요')}};
+ $('treeOpen').onclick=async()=>{const t=tree,on=!t.open;try{await account.open(t.key,on);t.open=on;if(tree===t)frame();LT.toast(on?T('itShowsInExplore'):T('onlyYouCanSeeThis'))}catch{LT.toast(T('pleaseTryAgain'))}};
  $('treeOwn').onclick=()=>Arcade.own(tree);
  $('treeAgain').onclick=()=>{screen.pause();Limone.replay(tree)};
  $('treeDare').onclick=()=>LT.copy(Limone.playLink(tree.key));
@@ -597,10 +717,10 @@ const TreePage=(()=>{
  },700);
  return {open,refresh,can,change,look,twinkle,play:key=>{const i=index(key);if(i>=0)pick(i)},repaint:()=>{if(tree)paint()},
    rest:()=>screen.pause(),
-   drop(){++turn;flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';setBig(false);toggleAt(false);exitFs();clearTimeout(jump);screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true},
+   drop(){++turn;flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';setBig(false);toggleAt(false);exitFs();clearTimeout(jump);screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true},
    escape(){if(!$('momentMenu').hidden)$('momentMenu').hidden=true;else if(!$('shapeMenu').hidden)$('shapeMenu').hidden=true;else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(big)toggleBig()},
    find:key=>tree?.moments.find(m=>m.momentKey===key)||null,
-   spot:key=>{const m=tree?.moments.find(x=>x.momentKey===key);return m?spot(m):''},
+   spot:key=>{const m=tree?.moments.find(x=>x.momentKey===key);return m?spot(m):''},seek:t=>{if(screen.on)screen.seek(Math.max(0,t))},setAnniversary,get time(){return screen.time},
    get tree(){return tree},get at(){return at},get now(){return tree?now():null},get playing(){return screen.playing()}}
 })();
 void loadCommentHead();

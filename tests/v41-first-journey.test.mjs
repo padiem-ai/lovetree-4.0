@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {localDateOnly} from '../public/v41/local-date.mjs';
+import {createTree, addMoment, cacheMomentMediaMetadata, validateMomentInput, validateState} from '../public/v41/domain.mjs';
 import {
   JOURNEY_STEPS, JOURNEY_LAST_STEP, JOURNEY_STORAGE_KEY,
   emptyJourneyDraft, normalizeJourneyDraft, journeyDraftHasContent,
@@ -195,3 +196,54 @@ test('첫 여정 화면은 --lt-* 토큰만 쓰고 새 hex·단어 중간 줄바
 
 // 셸 연결(새 트리 → 첫 여정, 저장·기억책 열기·뒤로가기)은 2026-11-09에
 // 소스 글자에서 함수 직접 호출로 옮겼다 → tests/v41-journey-flow.test.mjs
+
+// #2995: 첫 여정 저장 계획의 제목이 비면 자동 제목 '유튜브 영상'으로 떨어지고,
+// 저장 뒤 도착한 제목은 backfillTitles가 쓰는 cacheMomentMediaMetadata로 실제 제목이 된다.
+test('#2995 저장 계획: 제목이 비면 자동 제목으로 저장되고, 늦게 온 제목은 저장된 순간을 실제 제목으로 바꾼다', () => {
+  const plan = journeySavePlan(draft({reason: '', note: '', nextReason: '이어서 봤어요', mediaTitle: '', nextMediaTitle: ''}));
+  const tree = createTree(plan.first);
+  const firstId = tree.moments[0].id;
+  const withSecond = addMoment(tree, plan.second, firstId);
+  const second = withSecond.moments.find((m) => m.id !== firstId);
+  assert.equal(second.title, '유튜브 영상', '제목을 못 받으면 기존 자동 제목 규칙으로 저장된다');
+  const filled = cacheMomentMediaMetadata(withSecond, second.id, plan.second.url, {title: '늦게 온 실제 제목'});
+  const fixed = filled.moments.find((m) => m.id === second.id);
+  assert.equal(fixed.title, '늦게 온 실제 제목', '늦게 온 제목이 저장된 순간의 제목을 바꾼다');
+  assert.equal(fixed.mediaMetadata?.title, '늦게 온 실제 제목');
+
+  const titled = journeySavePlan(draft({mediaTitle: '', nextMediaTitle: '먼저 받은 제목'}));
+  assert.deepEqual(titled.second.mediaMetadata, {title: '먼저 받은 제목'}, '제목을 먼저 받았으면 저장 계획에 들어간다');
+});
+
+// #2995: 빈 초안의 제목 칸은 처음부터 빈 문자열이고, 'undefined'·'null' 문자열은 제목으로 저장·불러오지 않는다.
+test('#2995 빈 초안 제목 칸과 "undefined" 제목 저장 차단(도메인 검증 포함)', () => {
+  const fresh = emptyJourneyDraft();
+  assert.equal(fresh.mediaTitle, '', '첫 영상 제목 칸이 처음부터 빈 문자열이다');
+  assert.equal(fresh.nextMediaTitle, '', '다음 영상 제목 칸이 처음부터 빈 문자열이다');
+  const dirty = normalizeJourneyDraft({
+    subject: '그날의 무대',
+    url: 'https://www.youtube.com/watch?v=nqofkzQD19E',
+    nextUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    reason: '', note: '', nextReason: '이어서 봤어요',
+    mediaTitle: 'undefined', nextMediaTitle: 'null'
+  });
+  assert.equal(dirty.mediaTitle, '', "'undefined' 제목은 빈 값으로 되돌린다");
+  assert.equal(dirty.nextMediaTitle, '', "'null' 제목은 빈 값으로 되돌린다");
+  const plan = journeySavePlan(dirty);
+  assert.equal(plan.first.mediaMetadata, undefined, "'undefined'는 mediaMetadata.title로 실리지 않는다");
+  assert.equal(plan.second.mediaMetadata, undefined, "둘째 순간에도 'undefined' 제목이 실리지 않는다");
+  const firstTree = createTree(plan.first);
+  const tree = addMoment(firstTree, plan.second, firstTree.moments[0].id);
+  assert.deepEqual(tree.moments.map((m) => m.title), ['유튜브 영상', '유튜브 영상'], '제목이 없으면 기본 자동 제목으로 저장된다');
+
+  const checked = validateMomentInput({ url: 'https://www.youtube.com/watch?v=WphuadfDC5w', title: 'undefined', mediaMetadata: { title: 'undefined' } });
+  assert.equal(checked.title, '유튜브 영상', "새 입력의 'undefined' 제목은 기본 제목으로 떨어진다");
+  assert.equal('mediaMetadata' in checked, false, "빈 'undefined' 미디어 제목은 저장되지 않는다");
+
+  const stored = createTree({ subject: '그날의 무대', url: 'https://www.youtube.com/watch?v=AzksjbxGa-g' });
+  stored.moments[0] = { ...stored.moments[0], title: 'undefined', mediaMetadata: { title: 'undefined' } };
+  const loaded = validateState({ version: 1, trees: [stored], prefs: {} });
+  assert.equal(loaded.trees[0].moments[0].title, '유튜브 영상', "이미 'undefined'로 저장된 제목은 기본 제목으로 읽힌다");
+  assert.notEqual(loaded.trees[0].moments[0].mediaMetadata?.title, 'undefined', '저장된 미디어 제목에서도 undefined를 걸러 낸다');
+  assert.doesNotMatch(JSON.stringify(loaded.trees[0].moments[0]), /"title":"undefined"/i);
+});

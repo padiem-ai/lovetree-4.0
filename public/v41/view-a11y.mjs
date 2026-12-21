@@ -275,6 +275,15 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
     else if (!event.shiftKey && (at < 0 || at === list.length - 1)) { event.preventDefault(); list[0].focus(); }
   };
   doc.addEventListener('keydown', tabHandler, true);
+  // #2985: 전체 덮개가 비동기로 내용을 바꾸는 사이 초점이 밖으로 밀리면 덮개 안으로 다시 데려온다.
+  if (fullSelector) {
+    doc.addEventListener('focusin', event => {
+      const current = top();
+      if (!current || !isFull(current.el) || current.el.contains(event.target)) return;
+      const list = focusables(current.el);
+      (list[0] || current.el).focus?.({ preventScroll: true });
+    }, true);
+  }
   // 2026-11-08 #202 후속: 상세 패널은 Esc로도 닫는다. 닫기는 화면의 기존 닫기 버튼과 같은 경로를 타서
   // updateDialogs가 연 곳으로 포커스를 되돌리게 한다. 위에 다른 대화상자가 있으면 건드리지 않는다.
   // #428: 트리 제목 메뉴(tree-title.mjs)가 열려 있으면 그쪽이 맨 위 겹이다 — 등록 순서에 의존하지 않고

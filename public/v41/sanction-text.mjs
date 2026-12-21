@@ -1,6 +1,6 @@
 // #2351 3단계: 회원 제재 문구 한 벌 — 내 소식 줄(my-news.mjs)과 제재 안내 창(sanction-notice.mjs)이 같이 쓴다.
 // 문구는 사전(t)으로만 만든다. 서버는 종류·끝 시각·사유만 주고, 한국어 한 줄(lastBody)은 옛 화면용으로만 남는다.
-import { t, getLang } from './i18n/index.mjs';
+import { t, getLang, intlLocale } from './i18n/index.mjs';
 
 export const SANCTION_KINDS = Object.freeze(['warn', 'restrict_write', 'suspend', 'suspend_permanent', 'force_withdraw']);
 // 안내 화면만 보이는 단계 — 정지·영구 정지·강제 탈퇴. 쓰기 제한은 닫을 수 있는 안내 창, 경고는 내 소식 줄만.
@@ -15,7 +15,7 @@ export function sanctionDate(value, lang = getLang()) {
   const at = Date.parse(String(value || ''));
   if (!Number.isFinite(at)) return '';
   try {
-    return new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'ko-KR', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(at));
+    return new Intl.DateTimeFormat(intlLocale(lang), { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(at));
   } catch {
     return new Date(at).toISOString().slice(0, 16).replace('T', ' ');
   }

@@ -1,6 +1,7 @@
 import {workspaceSkeletonOk} from './workspace-guard.mjs';
 import {isVisitMode} from './visit-mode.mjs';
 import { setUnlimited } from './unlimited-state.mjs';
+import { t } from './i18n/index.mjs';
 // #1924: 서버(30초)·프록시(35초)보다 늦게 끊는다. 미디어는 70초.
 export const DEFAULT_REQUEST_TIMEOUT_MS = 40_000;
 export const DEFAULT_LONG_REQUEST_TIMEOUT_MS = 70_000;
@@ -48,7 +49,7 @@ export function guardVisitWrite(path, init = {}) {
   if (['PUT','DELETE'].includes(method)&&/^\/api\/community\/follows\/[A-Za-z0-9_-]{3,20}$/.test(path)
       &&globalThis.LT41?.visitReadOnly&&/^(?:#visit\/[A-Za-z0-9_-]{20,64}\/|#u\/)/.test(globalThis.location?.hash||'')) return null;
   try { console.warn('[LT41] 방문은 읽기 전용이에요. 저장 요청을 보내지 않았어요.', {method, path}); } catch {}
-  return {ok:false, status:403, code:'visit_read_only', message:'방문 중에는 기록을 저장할 수 없어요.'};
+  return {ok:false, status:403, code:'visit_read_only', message:t('visit.readOnly')};
 }
 
 // 회원 셸 startMember() 전에는 갱신 쿠키가 없어 401을 그대로 돌려준다.

@@ -22,9 +22,9 @@ const Home=(()=>{
 
  function card(t){
    const wrap=LT.el('div','twig'),b=LT.button('treeCard','',()=>open(t,0));
-   b.append(LT.stack(t.moments.slice().reverse()),LT.el('strong','',t.name),LT.el('span','',LT.list('순간 '+t.moments.length,LT.talks(Store.total(t)))));
+   b.append(LT.stack(t.moments.slice().reverse()),LT.el('strong','',t.name),LT.el('span','',LT.list(T('treeCount',t.moments.length),LT.talks(Store.total(t)))));
    wrap.append(b);
-   if(t.mine)wrap.append(LT.button('branch','+',()=>Composer.open({tree:t}),t.name+'에 더 담기'));
+   if(t.mine)wrap.append(LT.button('branch','+',()=>Composer.open({tree:t}),T('addToX',{x:t.name})));
    return wrap
  }
  function lane(id,nodes){
@@ -37,10 +37,11 @@ const Home=(()=>{
   const d=new Date(t),n=new Date(now),pad=x=>String(x).padStart(2,'0'),hm=pad(d.getHours())+':'+pad(d.getMinutes()),tail=precise?':'+pad(d.getSeconds()):'';
   const day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();
   const diff=Math.round((day(n)-day(d))/864e5);
-  if(!precise&&now-t<60e3&&now-t>-3600e3)return '방금';
-  if(diff===0)return '오늘 '+hm+tail;
-  if(diff===1)return '어제 '+hm+tail;
-  return (d.getMonth()+1)+'월 '+d.getDate()+'일 '+hm+tail;
+  if(!precise&&now-t<60e3&&now-t>-3600e3)return T('justNow');
+  if(diff===0)return T('todayAt',{t:hm+tail});
+  if(diff===1)return T('yesterdayAt',{t:hm+tail});
+  let date='';try{date=new Intl.DateTimeFormat(Lang.now==='pt'?'pt-BR':Lang.now,{month:'long',day:'numeric'}).format(d)}catch{date=(d.getMonth()+1)+'/'+d.getDate()}
+  return T('dateAt',{x:date,t:hm+tail});
  }
  // #2896·#2917: 아직 안 심은 놀이 — 누르면 그 결과 화면(이 기기 초안 또는 서버 기록으로 되살린 결과)이 열린다.
  // 카드가 같은 놀이 두 판도 구분되도록 언제 한 판인지와 결과를 함께 보여 준다.
@@ -48,7 +49,7 @@ const Home=(()=>{
   const open=()=>LT.go(p.local?'/result':'/result?play='+encodeURIComponent(p.playId),{from:'home'});
   const b=LT.button('unplantedCard','',open);
   const art=LT.el('span','art'),img=LT.el('img');img.src=LT.lemon(p.characterId);img.alt='';art.append(img);
-  b.append(art,LT.el('strong','',p.name),LT.el('span','sub',p.result||'아직 안 심음'),LT.el('span','when',LT.list(when,'아직 안 심음')));
+  b.append(art,LT.el('strong','',p.name),LT.el('span','sub',p.result||T('notPlantedYet')),LT.el('span','when',LT.list(when,T('notPlantedYet'))));
   return b
  }
  let playsSeq=0;
@@ -62,7 +63,7 @@ const Home=(()=>{
    const rail=s.querySelector('.rail'),head=s.querySelector('header');
    if(!rail)return;
    const turn=LT.el('span','turns');
-   for(const [text,name,d] of [['‹','앞으로',-1],['›','뒤로',1]])
+   for(const [text,name,d] of [['‹',T('back'),-1],['›',T('next'),1]])
      turn.append(LT.button('',text,()=>rail.scrollBy({left:d*rail.clientWidth*.8,behavior:'smooth'}),name));
    head.append(turn);
    const fit=()=>{turn.hidden=rail.scrollWidth<=rail.clientWidth+4};
@@ -81,9 +82,17 @@ const Home=(()=>{
    pending();
    // 다른 기기에서 끝낸 판도 서버 기록에서 다시 읽어 이 줄에 채운다(이 기기 초안은 바로 위에서 이미 그렸다).
    if(Store.nick&&Store.refreshPlays){const mark=++playsSeq;Store.refreshPlays().then(()=>{if(mark===playsSeq&&!$('myhome').hidden&&!flow.hidden)pending()})}
-   $('lanePlay').hidden=!own.length&&!got.length;
+   // #3000 묶음 B 나머지: 로그인 안 한 첫 화면은 게스트 홈 — hero 와 러브트리 추천 놀이 줄을 함께 보여 준다. 로그인 홈은 그대로다.
+   const guest=!Store.nick;
+   if(guest){
+    if(typeof Hero!=='undefined')Hero.place($('heroSlot'));else $('heroSlot').hidden=true;
+    $('lanePlay').hidden=!(typeof SITE!=='undefined'&&SITE.plays&&SITE.plays.length);
+   }else{
+    if(typeof Hero!=='undefined')Hero.clear();
+    $('lanePlay').hidden=!own.length&&!got.length;
+   }
    tree=own[0]||null;at=tree?tree.moments.length-1:0;
-   $('resume').hidden=!tree;$('empty').hidden=!!tree;flow.scrollTop=0;
+   $('resume').hidden=!tree;$('empty').hidden=guest||!!tree;flow.scrollTop=0;
    if(tree)paint()
  }
  return {draw,playedAt,top(){flow.scrollTo({top:0,behavior:'smooth'});if(!$('empty').hidden)$('empty').querySelector('input').focus()}}

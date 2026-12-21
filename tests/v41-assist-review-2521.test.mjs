@@ -542,6 +542,31 @@ test('#2521 전부 버려진 점검 답은 실패가 아니라 빈 결과 안내
   assert.match(noMoments.text, /아직 순간이 없어서 점검할 수 없어요/, '순간이 없는 경우는 종전 안내');
 });
 
+test('#2983 정리할 태그를 찾지 못한 tree_tidy nothing 답은 AI 오류가 아니라 빈 결과 안내', async () => {
+  const { createTidyFeature } = await import('../public/v41/assist/assist-features.mjs');
+  const { createAssistEngine } = await import('../public/v41/assist/assist-engine.mjs');
+  const { createAssistStore } = await import('../public/v41/assist/assist-store.mjs');
+  const { createFeatureRegistry } = await import('../public/v41/assist/assist-features.mjs');
+  const { ctx } = clientCtx();
+  const runWith = async (request) => {
+    const feature = { ...createTidyFeature({ t }), request };
+    const store = createAssistStore({});
+    const engine = createAssistEngine({ store, registry: createFeatureRegistry([feature]), a2ui: { process() {}, has: () => false, remove() {} }, getContext: () => ctx, t });
+    assert.equal(await engine.run('tree_tidy'), true);
+    return store.list().at(-1);
+  };
+  const empty = await runWith(async () => ({ status: 'nothing', data: { status: 'nothing', proposals: [], considered: 6, remaining: 0 } }));
+  assert.equal(empty.text, ko['assist.nothing.tidyEmpty'], '정리할 순간은 있었는데 태그를 못 찾음');
+  assert.match(empty.text, /정리할 태그를 찾지 못했어요/);
+  assert.equal(empty.retryFeature, undefined, 'AI 오류가 아니라 재시도 안내가 없다');
+  assert.equal(en['assist.nothing.tidyEmpty'], 'Couldn’t find any tags to tidy right now.');
+  const noMoments = await runWith(async () => ({ status: 'nothing', data: { status: 'nothing', proposals: [], considered: 0, remaining: 0 } }));
+  assert.equal(noMoments.text, ko['assist.nothing.tidy'], '태그 없는 순간이 없는 경우는 종전 안내');
+  const failed = await runWith(async () => ({ status: 'unavailable', data: { status: 'unavailable', proposals: [] } }));
+  assert.equal(failed.text, ko['assist.error.aiUnavailable'], '창구 실패는 지금처럼 AI 오류 안내');
+  assert.equal(failed.retryFeature, 'tree_tidy');
+});
+
 test('#2622 지도: 공개 사본과 소유권이 모두 맞아야 점검하고 확인 때는 다시 점검을 청구하지 않는다', async () => {
   const tree = reviewTree();
   const shareId = 'public-test-000000000001';

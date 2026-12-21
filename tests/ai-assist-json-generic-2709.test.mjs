@@ -285,6 +285,102 @@ test('#2709 일반 창구 답이 모양을 어기면 지금처럼 unavailable로
   }
 });
 
+// #2983: 정상 배열인데 검사 뒤 붙일 태그가 0개면 unavailable 이 아니라 nothing(정리할 곳 없음)이고, 창구 실패·모양 깨짐은 그대로 unavailable.
+test('#2983 도우미 정리: 검사 뒤 제안 0개는 nothing, 창구 unavailable·모양 깨짐은 unavailable 그대로', async () => {
+  const empty = world({ answer: envelope({ status: 'ok', tag_proposals: [] }) });
+  const res = await empty.call(TIDY_PATH, { tree_id: 'tree-own' });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, { status: 'nothing', proposals: [], considered: 1, remaining: 0 }, '정리할 순간은 있었고 검사 뒤 0개');
+  assert.deepEqual(empty.usage, ['assist_tree_tidy_unavailable']);
+  assert.deepEqual([empty.logs[0].result, empty.logs[0].reason, empty.logs[0].dropped], ['unavailable', 'empty', {}]);
+  const dropped = world({ answer: envelope({ status: 'ok', tag_proposals: [{ moment_id: 'ghost', tags: ['노래:봄날'] }] }) });
+  const gone = await dropped.call(TIDY_PATH, { tree_id: 'tree-own' });
+  assert.deepEqual(gone.body, { status: 'nothing', proposals: [], considered: 1, remaining: 0 });
+  assert.deepEqual(dropped.logs[0].dropped, { unknown_id: 1 }, '버린 이유별 개수는 그대로 남는다');
+  for (const bad of [{ status: 'unavailable', tag_proposals: [] }, { status: 'ok', tag_proposals: 'nope' }, { status: 'ok' }]) {
+    const w = world({ answer: envelope(bad) });
+    const out = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
+    assert.deepEqual(out.body, { status: 'unavailable', proposals: [] }, JSON.stringify(bad));
+    assert.deepEqual(w.usage, ['assist_tree_tidy_unavailable']);
+  }
+});
+
+test('#2983 assist_json 시험 스크립트: 실제 같은 순간 6개와 가짜 일반 창구로 ok, nothing·버린 이유는 실패로 표시', async () => {
+  const { createServer } = await import('node:http');
+  const { spawn } = await import('node:child_process');
+  const { join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const ROOT = fileURLToPath(new URL('..', import.meta.url));
+  let mode = 'ok';
+  let sent = [];
+    const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+  const server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      let body = {};
+      try { body = JSON.parse(raw || '{}'); } catch { body = {}; }
+      let content = {};
+      try { content = JSON.parse(body?.messages?.[0]?.content || '{}'); } catch { content = {}; }
+      // #2880: 도우미 대화도 같은 일반 창구 주소를 쓰므로 정리 요청(tidy.moments)만 잡는다.
+      if (Array.isArray(content?.tidy?.moments)) sent = content.tidy.moments;
+      const ids = sent.map((moment) => moment.id);
+      const inside = mode === 'ok'
+        ? { status: 'ok', tag_proposals: ids.slice(0, 3).map((id) => ({ moment_id: id, tags: ['가수:시험', '노래:시험'] })) }
+        : mode === 'nothing'
+          ? { status: 'ok', tag_proposals: [] }
+          : { status: 'ok', tag_proposals: [{ moment_id: 'not-sent', tags: ['가수:시험'] }] };
+      const text = JSON.stringify(inside);
+      const half = Math.floor(text.length / 2);
+      res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+      res.end([
+                ': ping\n\n',
+        event('start', { rank: 1 }), event('first_content', { rank: 1, elapsed_ms: 5 }), event('tool_call', { tool_call: { name: 'lookup' } }),
+        event('delta', { delta: text.slice(0, half) }), event('delta', { delta: text.slice(half) }),
+        event('complete', { status: 'ok', rank: 1, elapsed_ms: 9, attempt_id: 'fixture' })
+      ].join(''));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const run = () => new Promise((resolve) => {
+    const out = spawn(process.execPath, [join(ROOT, 'scripts', 'generic-smoke.mjs')], {
+      env: {
+        ...process.env, LOVETREE_PRODUCT_ID: 'lovetree-smoke', LOVETREE_PROXY_SECRET: 'smoke-secret',
+        LT_ASSIST_JSON_GENERIC_ENABLED: '1', LT_ASSIST_JSON_GENERIC_URL: base, LT_ASSIST_JSON_GENERIC_KEY: 'smoke-generic-key'
+      },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    let stdout = '';
+    let stderr = '';
+    out.stdout.on('data', (chunk) => { stdout += chunk; });
+    out.stderr.on('data', (chunk) => { stderr += chunk; });
+    out.on('close', (code) => {
+      const rows = String(stdout || '').split(String.fromCharCode(10)).map((line) => line.trimEnd()).filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
+      resolve({ status: code, stderr, row: rows.find((row) => row.feature === 'assist_json') });
+    });
+  });
+  try {
+    const good = await run();
+    assert.equal(good.row?.ok, true, JSON.stringify(good));
+    assert.equal(good.row?.reason, undefined);
+    assert.equal(good.row?.dropped, undefined, '성공 줄에는 dropped 를 붙이지 않는다');
+    assert.ok(sent.length >= 5 && sent.length <= 7, '시험 트리 순간 5~7개: ' + sent.length);
+    assert.ok(sent.every((moment) => Array.isArray(moment.tags) && moment.tags.length === 0), '태그 없는 순간들');
+    assert.ok(sent.some((moment) => /aespa - Supernova|ILLIT - Magnetic/.test(moment.title)), '가수·곡 이름이 든 제목');
+    mode = 'nothing';
+    const nothing = await run();
+    assert.deepEqual([nothing.row?.ok, nothing.row?.reason], [false, 'nothing'], JSON.stringify(nothing.row));
+    assert.deepEqual(nothing.row?.dropped, {}, '버린 제안이 없으면 빈 객체');
+    mode = 'invalid';
+    const bad = await run();
+    assert.deepEqual([bad.row?.ok, bad.row?.reason], [false, 'nothing'], JSON.stringify(bad.row));
+    assert.deepEqual(bad.row?.dropped, { unknown_id: 1 }, '한 줄에 버린 이유별 개수');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('#2709 일반 창구 봉투의 text 가 JSON 이 아니거나 없으면 502 assist_invalid_response', async () => {
   for (const body of [
     { status: 'ok', text: 'not json' },

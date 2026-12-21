@@ -144,7 +144,7 @@ export function createWorkspaceRuntime(ctx){
    // #463(2026-11-13): 트리 0개(로그인)는 처음 온 사람용 한 줄로. 예전 문구는 다시 온 사람용이었고
    // ("예시를 둘러보거나..."), 떠 있는 카드가 예시라는 것도 모호했다.
    (0,ctx.$)('empty').querySelector('p').textContent=owned
-     ? said('empty.treeNoneBody','좋아하는 영상 주소 하나면 시작돼요. 지금 보이는 카드는 예시예요.')
+     ? said('empty.treeNoneBody','좋아하는 영상 주소 하나면 시작돼요. 지금 보이는 카드는 러브트리 추천이에요.')
      : said('empty.sampleBody','예시를 둘러보거나 로그인한 계정의 기록을 불러오세요.');
    (0,ctx.$)('empty-sample').hidden=false;(0,ctx.$)('empty-records').hidden=false;
    // #463: 로그인(트리 0개)에서는 ＋ 첫 트리 만들기가 주 버튼, 예시 둘러보기는 보조.

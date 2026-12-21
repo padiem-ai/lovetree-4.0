@@ -9,7 +9,8 @@ globalThis.window = globalThis;
 
 const { createAssistEngine } = await import('../public/v41/assist/assist-engine.mjs');
 const { createAssistStore } = await import('../public/v41/assist/assist-store.mjs');
-const { intentCall, claimsTool } = await import('../public/v41/assist/tool-policy.mjs');
+const { createTidyFeature } = await import('../public/v41/assist/assist-features.mjs');
+const { intentCall, claimsTool, isTidyRequest } = await import('../public/v41/assist/tool-policy.mjs');
 
 const addCall = { name: 'add_moment', arguments: { target: 'current_tree' } };
 const complete = extra => 'event: complete\ndata: ' + JSON.stringify({ status: 'ok', rank: 1, tools_supported: true,
@@ -184,10 +185,16 @@ test('#2961 새 트리 의도: create_tree 도구가 있으면 모델이 화면�
   assert.equal(offer.grade, 2, '미리보기·확인 두 단계');
   assert.equal(offer.valid(), true);
   assert.ok(!f.texts().includes('assist.tool.missing'), '단추가 없다는 안내로 끝나지 않는다');
-  for (const text of ['트리 만들고 싶어', '새 트리', 'new tree', 'I want to create a tree']) {
+  for (const text of ['트리 만들고 싶어', '새 트리', 'new tree', 'I want to create a tree',
+    '新しいツリーを作って', '新規ツリーを作成したい', 'ツリーを作成してください', 'ツリー作りたい', 'ツリーを新しく始めたい',
+    'Crea un árbol nuevo', 'Quiero hacer un árbol nuevo', 'crear un árbol',
+    'Criar uma árvore nova', 'quero fazer uma árvore nova', 'nova árvore',
+    'สร้างต้นไม้ใหม่', 'อยากสร้างต้นไม้ใหม่', 'ช่วยสร้างทรีใหม่หน่อย']) {
     assert.deepEqual(intentCall(f.sent[0].tool_names.map(name => ({ name })), text), { name: 'create_tree', arguments: {} }, text);
   }
-  assert.equal(intentCall([{ name: 'create_tree' }], '트리 정리해 줘'), null, '만들기와 무관한 말은 새 트리로 고르지 않는다');
+  for (const text of ['트리 정리해 줘', 'このツリーのタグを整理して', 'このツリーを整理して', 'arregla este árbol', 'organizar as tags', 'จัดระเบียบแท็ก']) {
+    assert.equal(intentCall([{ name: 'create_tree' }], text), null, '만들기와 무관한 말은 새 트리로 고르지 않는다: ' + text);
+  }
 });
 
 test('#2961 빈 새 트리: 기존 도메인 검증(순간 0개 트리)을 통과해 기존 workspace 저장 API로 저장할 수 있다', async () => {
@@ -228,4 +235,111 @@ test('#2862·#2871 단추 말하기 판정: 화면에 단추·열린 도구가 �
   for (const text of ['이 트리는 순간 9개가 있어요.', '링크를 붙여 넣으면 순간이 됩니다.', '사람이 확인 단추를 누를 때만 반영돼요.', '확인 버튼을 누르면 저장됩니다.', 'Nothing gets saved unless you press a confirm button yourself.', 'This tree has nine moments.', '', null]) {
     assert.equal(claimsTool(text), false, String(text));
   }
+});
+
+// #2989: 자유 입력의 정리·태그 붙이기 요청은 추천 단추와 같은 tree_tidy 도구(태그 제안 카드)로 잇는다.
+test('#2989 정리·태그 의도 판정: ko·en 정리 요청만 고르고 무관한 질문·거절 말은 고르지 않는다', () => {
+  const ask = ['이 트리 정리해 줘', '태그 붙여 줘', '순간들 정리', '태그 없는 순간 채워 줘', '태그 좀 달아 줘',
+    'tidy this tree', 'clean up tags', 'add tags', 'fill in tags for untagged moments', 'organize this tree'];
+  for (const text of ask) assert.equal(isTidyRequest(text), true, text);
+  for (const text of ['이 트리에 순간 몇 개 있어?', '태그가 뭐야?', '이 순간 제목 바꿔 줘', '이걸 좀 정리해 줘', '정리하지 마', "don't tidy this tree", 'how many tags are there?', '',
+    '모아둔 순간을 정리하는 게 좋겠네', '순간들을 정리하면 좋겠다', '태그를 붙여야겠다']) {
+    assert.equal(isTidyRequest(text), false, text);
+  }
+  const all = [{ name: 'tree_tidy' }, { name: 'create_tree' }];
+  assert.deepEqual(intentCall(all, '이 트리 정리해 줘'), { name: 'tree_tidy', arguments: {} });
+  assert.deepEqual(intentCall(all, 'add tags'), { name: 'tree_tidy', arguments: {} });
+  assert.equal(intentCall([{ name: 'create_tree' }], '이 트리 정리해 줘'), null, '선언하지 않은 도구는 고르지 않는다');
+});
+
+function tidyWorld({ questionAnswer, treeTidy }) {
+  const ctx = { screenContextEnabled: true, toolExecutionEnabled: true, toolHost: { member: {} },
+    subject: 'fixture', revision: 2, treeId: 'tree-A', treeTitle: '내 트리', owned: true, writable: true,
+    momentOf: (treeId, id) => treeId === 'tree-A' && id === 'one' ? { id: 'one', title: '무대', keywords: [] } : null,
+    readScreen: () => ({ screen: 'tree', cards: [{ type: 'moment', treeId: 'tree-A', momentId: 'one', title: '무대', selected: false }] }),
+    publicShares: async () => new Map(), confirmTools: async () => true };
+  const store = createAssistStore({ subject: ctx.subject });
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const body = init?.body ? JSON.parse(init.body) : null;
+    calls.push({ url: String(url), body });
+    if (String(url).includes('tree-tidy')) {
+      return new Response(JSON.stringify(treeTidy), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response(questionAnswer, { headers: { 'x-lt-assist-tools': '1' } });
+  };
+  const feature = createTidyFeature({ t: id => id });
+  const registry = { get: id => (id === 'tree_tidy' ? feature : null), list: () => [feature] };
+  const engine = createAssistEngine({ getContext: () => ctx, store, registry, t: id => id, fetchImpl,
+    a2ui: { process() {}, has: () => false, remove() {}, model: () => ({}) } });
+  return { engine, store, calls };
+}
+
+test('#2989 자유 입력 정리 요청: 빈 약속 답만 와도 tree_tidy 를 불러 제안 카드가 뜬다', async () => {
+  const promiseReply = delta("I'm ready to help you tidy up this tree. Let's review and organize the moments together.") + complete({});
+  const proposals = { status: 'ok', proposals: [{ moment_id: 'one', tags: ['가수:시험'] }], considered: 1, remaining: 0 };
+  for (const question of ['이 트리 정리해 줘', '태그 붙여 줘', '순간들 정리', 'tidy this tree', 'clean up tags', 'add tags']) {
+    const f = tidyWorld({ questionAnswer: promiseReply, treeTidy: proposals });
+    assert.equal((await f.engine.ask(question)).status, 'ok', question);
+    assert.ok(f.calls[0].body.tool_names.includes('tree_tidy'), question + ': tree_tidy 도구가 선언된다');
+    const tidy = f.calls.find(call => call.url.includes('/api/ai-assist/tree-tidy'));
+    assert.ok(tidy, question + ': 정리 도구를 부른다');
+    assert.equal(tidy.body.tree_id, 'tree-A');
+    const card = f.store.list().find(message => message.kind === 'card' && message.featureId === 'tree_tidy');
+    assert.ok(card && card.state === 'open', question + ': 제안 카드가 열린다');
+    assert.equal(card.payload.proposals[0].momentId, 'one');
+  }
+});
+
+test('#2989 모델이 tree_tidy 도구를 부르면 글 없이도 정리 제안 카드로 잇는다', async () => {
+  const f = tidyWorld({
+    questionAnswer: delta('정리해 드릴게요.') + complete({ tool_call: { name: 'tree_tidy', arguments: {} } }),
+    treeTidy: { status: 'ok', proposals: [{ moment_id: 'one', tags: ['가수:시험'] }], considered: 1, remaining: 0 }
+  });
+  assert.equal((await f.engine.ask('이것 좀 봐 줘')).status, 'ok');
+  assert.ok(f.calls.some(call => call.url.includes('/api/ai-assist/tree-tidy')));
+  assert.ok(f.store.list().some(message => message.kind === 'card' && message.featureId === 'tree_tidy'));
+});
+
+test('#2989 정리할 태그가 없으면 지금은 정리할 태그를 찾지 못했어요 안내가 뜬다', async () => {
+  const f = tidyWorld({
+    questionAnswer: delta('트리를 정리해 드릴게요.') + complete({}),
+    treeTidy: { status: 'nothing', proposals: [], considered: 5, remaining: 0 }
+  });
+  assert.equal((await f.engine.ask('이 트리 정리해 줘')).status, 'ok');
+  const notice = f.store.list().filter(message => message.role === 'assistant').at(-1);
+  assert.equal(notice.kind, 'text');
+  assert.equal(notice.state, 'notice');
+  assert.equal(notice.text, 'assist.nothing.tidyEmpty');
+  assert.ok(f.store.list().some(message => message.text === '트리를 정리해 드릴게요.'), '앞선 답은 그대로 남는다');
+});
+
+test('#2989 정리와 무관한 질문은 지금처럼 정리 도구를 부르지 않는다', async () => {
+  const f = tidyWorld({
+    questionAnswer: delta('이 트리에는 순간이 9개 있어요.') + complete({}),
+    treeTidy: { status: 'ok', proposals: [{ moment_id: 'one', tags: ['가수:시험'] }], considered: 1, remaining: 0 }
+  });
+  for (const question of ['이 트리에 순간 몇 개 있어?', '태그가 뭐야?']) {
+    assert.equal((await f.engine.ask(question)).status, 'ok');
+  }
+  assert.equal(f.calls.filter(call => call.url.includes('tree-tidy')).length, 0);
+  assert.equal(f.store.list().some(message => message.kind === 'card'), false);
+});
+
+// #2985: 영어 도우미 정리 제안 카드의 태그 칩은 원문('가수:BLACKPINK') 대신 화면 언어 이름표(Artist · BLACKPINK)로 보인다.
+test('#2985 정리 제안 카드 태그 이름표: 화면 언어의 종류 이름(Artist · BLACKPINK)으로 그린다', async () => {
+  const { setLang, t: translate } = await import('../public/v41/i18n/index.mjs');
+  const feature = createTidyFeature({ t: translate });
+  const ctx = { treeId: 'tree-A', momentOf: (treeId, id) => treeId === 'tree-A' && id === 'one' ? { id: 'one', title: 'Moment', keywords: [] } : null };
+  const outcome = { status: 'ok', data: { proposals: [{ moment_id: 'one', tags: ['가수:BLACKPINK'] }], considered: 1, remaining: 0 } };
+  try {
+    setLang('en');
+    const card = feature.card(outcome, ctx, 1);
+    const picker = card.messages[0].createSurface.components.find(c => c.component === 'ChoicePicker');
+    assert.deepEqual(picker.options, [{ label: 'Artist · BLACKPINK', value: '가수:BLACKPINK' }], '보이는 이름표만 바꾸고 저장 값은 원문 그대로다');
+    setLang('ko');
+    const ko = feature.card(outcome, ctx, 2);
+    const koPicker = ko.messages[0].createSurface.components.find(c => c.component === 'ChoicePicker');
+    assert.equal(koPicker.options[0].label, '가수 · BLACKPINK');
+  } finally { setLang('ko'); }
 });

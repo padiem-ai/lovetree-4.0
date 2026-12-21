@@ -6,10 +6,11 @@
 //   onOrder(순간 번호들) = 새 순서로, onLook({이름:값}) = 이 모양에 남길 것(보드의 자리와 글 …). 남의 트리에는 둘 다 없다
 //   mode = 'small'(영상 옆) / 'full'(크게 보기)
 // 칸의 크기가 바뀌면 이 파일이 draw 를 다시 부른다. host 의 안쪽은 모양이 마음대로 채운다.
-const SHAPES={mind:null,love:null,index:null,board:null,lp:null,calendar:null,book:null,wall:null,cells:null}; // 보기 바꾸기에 보이는 차례
-const shapeOf=id=>SHAPES[id]?id:'mind';
-function drawShape(host,tree,{at,pick,add,order=null,look=null,mode='small'}){
- const id=shapeOf(tree.skin),again=()=>{if(host.clientWidth&&host.clientHeight)SHAPES[id].draw(host,tree,{selected:at,onPick:pick,onAdd:add,onOrder:order,onLook:look,mode})};
+// #3000 묶음 C: 2판 보기 15가지. [모양 바꾸기] 에 보이는 차례도 이 차례다.
+const SHAPES={love:null,bloom:null,vine:null,list:null,mind:null,index:null,cells:null,board:null,calendar:null,lp:null,book:null,shelf:null,statue:null,wall:null,path:null};
+const shapeOf=id=>SHAPES[id]?id:'love';
+function drawShape(host,tree,{at,pick,add,order=null,look=null,mode='small',memo=null,tear=null,feel=null,full=null,grow=null,moving=null,seat=null,ask=null,anniversary=null}){
+ const id=shapeOf(tree.skin),again=()=>{if(host.clientWidth&&host.clientHeight)SHAPES[id].draw(host,tree,{selected:at,onPick:pick,onAdd:add,onOrder:order,onLook:look,mode,onMemo:memo,onTear:tear,onFeel:feel,onFull:full,onGrow:grow,onMove:moving,onSeat:seat,ask,onAnniversary:anniversary})};
  if(host.dataset.shape!==id){host.replaceChildren();host.className='shape';host.dataset.shape=id}
  host.again=again;
  if(!host.watch){
@@ -32,24 +33,24 @@ const Grove={
    const {g,last}=host.grove,box=LT.el('div','groves');
    box.hidden=!last;
    const step=d=>()=>{host.grove.g+=d;host.again()};
-   const a=LT.button('','‹',step(-1),'앞 그루'),b=LT.button('','›',step(1),'다음 그루');
-   a.disabled=g===0;b.disabled=g===last;box.append(a,LT.el('b','',(g+1)+'번째 그루'),b);return box
+   const a=LT.button('','‹',step(-1),T('previousTree2')),b=LT.button('','›',step(1),T('nextTree2'));
+   a.disabled=g===0;b.disabled=g===last;box.append(a,LT.el('b','',T('nthGrove',g+1)),b);return box
  }
 };
 
 // 서른 칸: 끌어서 순서를 바꾼다(폰은 길게 눌러서). 그루를 넘기는 단추에 놓으면 그 그루로 간다.
-SHAPES.cells={name:'서른 칸',draw(host,tree,o){
+SHAPES.cells={name:T('thirtyCells'),draw(host,tree,o){
  if(host.lifting)return;
  const {g,from,items}=Grove.at(host,tree,o),grid=LT.el('div','cells');
  grid.append(...Array.from({length:30},(_,i)=>{
    const item=items[i],k=from+i;
    if(item){
-     const b=LT.button('cell','',()=>o.onPick(k),item.label||'순간 '+(k+1)),img=LT.pic(LT.el('img'),{id:item.id,thumb:true});
+     const b=LT.button('cell','',()=>o.onPick(k),item.label||T('momentsN',k+1)),img=LT.pic(LT.el('img'),{id:item.id,thumb:true});
      img.alt='';b.append(img);b.dataset.pick=k;b.setAttribute('aria-pressed',k===o.selected);
      if(item.memo){const s=LT.el('em','slip');s.dataset.slip=item.momentKey;s.title=item.memo;b.append(s)}
      return b
    }
-   return i===items.length&&o.onAdd?LT.button('cell next','+',o.onAdd,'더 담기'):LT.el('span','cell')
+   return i===items.length&&o.onAdd?LT.button('cell next','+',o.onAdd,T('saveMore')):LT.el('span','cell')
  }));
  const turn=Grove.turn(host);host.replaceChildren(grid,turn);
  if(o.onOrder)lift(host,grid,turn,tree,o,g)

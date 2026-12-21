@@ -16,6 +16,7 @@ import {isHiddenShare} from './hidden-share.js';
 import {hiddenMomentIds,hiddenMomentIdsForTrees} from './hidden-moments.js';
 import {SANCTION_KINDS,SANCTION_DEFAULT_DAYS,APPEAL_BODY_MAX,ADMIN_READ_KEY_HEADER,assertCanWrite,assertNotWeaker,effectiveSanction,emailHashOf} from './member-sanctions.js';
 import {FOLLOW_DAILY_LIMIT,FOLLOW_LIMIT} from './db/follows-postgres.js';
+import {publicFollowers} from './public-followers.js';
 import {PEOPLE_PAGE,PEOPLE_PAGE_MAX,groupPeople,mixPeople,ownerRunPage} from './people-mix.js';
 import {PROFILE_WRITE_LIMIT,publicBio,readBio,readRepresentativeTreeId} from './people-profile.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
@@ -217,7 +218,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  }
  // #1071: 역할 조회 실패를 '역할 없음'과 구분한 '모름'으로 받는다. 주인당 한 번만 묻고,
  // 모름이면 공개 거름에서 닫고 기록을 한 줄 남긴다(목록·다른 팬 보기·세로 순간이 같은 규칙).
- async function listedRole(subjectId,cache){
+ async function listedRole(subjectId,cache=new Map()){
   if(cache.has(subjectId))return cache.get(subjectId);
   // 동시에 여러 트리를 그려도 같은 주인 조회는 한 번만 시작한다.
   const pending=(async()=>{
@@ -538,8 +539,27 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    totalsCache={at,value};
    return value;
   },
-  // #1426: only the signed-in follower sees this relationship. No follower counts.
+  // #2990: 이 트리가 지금 둘러보기 목록에 실제로 나오는지 — 목록(discover)과 같은 후보 조회·역할 거름·요약 검증을 그대로 쓴다.
+  // 서재의 '둘러보기에 보임' 표시는 이 값이 참일 때만 그린다(소개를 켜 두어도 공개 전·순간 부족·운영 숨김·시험 계정이면 빠진다).
+  async discoverListed({subjectId,treeId}={}){
+   if(typeof subjectId!=='string'||!subjectId||typeof treeId!=='string'||!treeId)return false;
+   // #678 후속·#1071: 목록과 같은 주인 거름(시험 계정·역할 모름)을 먼저 본다.
+   if(await hiddenOwnerLookup()(subjectId))return false;
+   const scope={productId,viewerSubjectId:null,limit:1000,ownerSubjectId:subjectId,followOnly:false,countryCode:''};
+   const candidates=typeof communityRepo.listDiscoverableSummaries==='function'
+    ? await communityRepo.listDiscoverableSummaries(scope)
+    : (await communityRepo.listDiscoverable(scope)).map(share=>({share,saveCount:share.saveCount}));
+   const share=candidates.find(entry=>entry?.share?.treeId===treeId)?.share;
+   if(!share)return false;
+   // 문서를 읽어 요약을 만들 수 있어야 목록의 카드가 된다(깨진 문서·격리 트리는 빠진다).
+   const docScanCache=new Map(),revisions=new Map();
+   await primeDiscoverDocuments([share],docScanCache,revisions);
+   const summary=await readDiscoverSummary(share,docScanCache,{view:null,includeSearch:false,deferCard:true,hiddenMomentIds:await hiddenByTreeFor([share])},revisions);
+   return !!summary;
+  },
+  // #3001(#1426 변경): 팔로워 수·목록은 공개 아이디만 내보낸다. 차단(양쪽)·숨김·제재·탈퇴·역할 모름은 거른다.
   // #2840: a follow appears in the followee's my-news as a follow line (public handle only) and goes away on unfollow.
+  // #3001: 봇(ai_customer)은 공개 트리가 없어도 공개 아이디가 있으면 팔로우를 받는다 — 맞팔로우·알림은 만들지 않는다.
   async followHandle(subjectId,publicHandle){
    await rate(subjectId,'quiet-follow-write',20);
    if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');
@@ -550,14 +570,17 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
    // The same discoverability and role checks used by the public tree explorer.
    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId:subjectId,ownerSubjectId:followeeSubjectId,limit:1});
+   const followeeRole=admin?await listedRole(followeeSubjectId):null;
+   const bot=isAiTesterRole(followeeRole);
+   const hidden=followeeRole===ROLE_TESTER||followeeRole===ROLE_UNKNOWN;
    // #2904: 이 사람이 먼저 나를 팔로우했으면(맞팔로우) 공개 트리가 없어도 팔로우를 받는다 — 새 팔로워 줄에서 온 사람과 이어질 수 있게.
-   // 반대 방향이 없으면 지금처럼 공개 트리가 있는 사람만 따른다.
-   const followBack=!shares.length&&await followRepo.isFollowing({productId,followerSubjectId:followeeSubjectId,followeeSubjectId:subjectId}).catch(()=>false);
-   if((!shares.length&&!followBack)||await hiddenOwnerLookup()(followeeSubjectId))
+   // 반대 방향이 없으면 지금처럼 공개 트리가 있는 사람만 따른다. 봇은 맞팔로우를 만들지 않는다(#3001).
+   const followBack=!bot&&!shares.length&&await followRepo.isFollowing({productId,followerSubjectId:followeeSubjectId,followeeSubjectId:subjectId}).catch(()=>false);
+   if((!shares.length&&!followBack&&!bot)||hidden)
     throw new ApiError(404,'follow_target_not_public','둘러볼 수 있는 공개 트리가 없어요.');
    // #2528: 팔로우 수 한도는 무제한 회원(관리자·AI 고객·베타 표시)을 건너뛴다. 쓰기 속도 제한(rate)은 모두에게 그대로다.
    const open=unlimited?await unlimited.isUnlimited(subjectId).catch(()=>false):false;
-   const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId,unlimited:open,followBack});
+   const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId,unlimited:open,followBack,bot});
    if(result.blocked)throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
    if(result.limitReached)throw new ApiError(429,'follow_limit_reached',`팔로우는 ${FOLLOW_LIMIT}명까지만 할 수 있어요.`);
    // #2824 결정 6: 최근 24시간에 새로 팔로우한 수가 상한이면 내일 다시 하게 안내한다.
@@ -1705,22 +1728,37 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const profile=await readProfile(ownerSubjectId);
   person.bio=publicBio(profile);
   person.representativeShareId=await chosenShareId(ownerSubjectId,profile,new Set(cards.map(card=>card.shareId)));
+  await attachPersonFollowers(person,ownerSubjectId,viewerSubjectId);
   return {person,trees,candidates};
+ }
+ // #3001: 팔로워 수·공개 아이디 목록 — 공개 규칙은 public-followers 한 벌이 정한다.
+ async function attachPersonFollowers(person,ownerSubjectId,viewerSubjectId){
+  const info=await publicFollowers({productId,followRepo,communityRepo,admin,followeeSubjectId:ownerSubjectId,viewerSubjectId});
+  if(info){person.followerCount=info.count;person.followers=info.handles;}
+  return person;
  }
  // #2904: 공개 트리 0개인 사람. 보는 사람과 팔로우로 이어졌을 때만(내가 팔로우함·상대가 나를 팔로우함·나 자신)
  // 아이디와 공개 한마디만 준다. 차단·시험 계정·역할 모름은 지금처럼 404다(공개 정보만 내보낸다).
+ // #3001: 봇(ai_customer)은 공개 트리가 없어도 누구나 프로필·팔로워 수를 보고 팔로우할 수 있다.
  async function personWithoutTrees({handle,ownerSubjectId,viewerSubjectId}){
-  if(!viewerSubjectId)throw personNotFound();
-  if(viewerSubjectId!==ownerSubjectId){
-   if(!followRepo)throw personNotFound();
-   const read=async(followerSubjectId,followeeSubjectId)=>followRepo.isFollowing({productId,followerSubjectId,followeeSubjectId}).catch(()=>false);
-   const related=await read(viewerSubjectId,ownerSubjectId)||await read(ownerSubjectId,viewerSubjectId);
-   if(!related)throw personNotFound();
-   if(await hiddenOwnerLookup()(ownerSubjectId))throw personNotFound();
+  const ownerRole=admin?await listedRole(ownerSubjectId):null;
+  if(ownerRole===ROLE_TESTER||ownerRole===ROLE_UNKNOWN)throw personNotFound();
+  const bot=isAiTesterRole(ownerRole);
+  if(bot){
+   if(viewerSubjectId&&viewerSubjectId!==ownerSubjectId&&await communityRepo.isBlocked({productId,blockerSubjectId:viewerSubjectId,blockedSubjectId:ownerSubjectId}))throw personNotFound();
+  }else{
+   if(!viewerSubjectId)throw personNotFound();
+   if(viewerSubjectId!==ownerSubjectId){
+    if(!followRepo)throw personNotFound();
+    const read=async(followerSubjectId,followeeSubjectId)=>followRepo.isFollowing({productId,followerSubjectId,followeeSubjectId}).catch(()=>false);
+    const related=await read(viewerSubjectId,ownerSubjectId)||await read(ownerSubjectId,viewerSubjectId);
+    if(!related)throw personNotFound();
+   }
   }
   const profile=await readProfile(ownerSubjectId);
   const person={handle,treeCount:0,lastMomentDate:'',momentCount:0,bio:publicBio(profile),representativeShareId:null};
-  if(admin){try{if(isAiTesterRole(await listedRole(ownerSubjectId)))person.aiTester=true;}catch{}}
+  if(bot)person.aiTester=true;
+  await attachPersonFollowers(person,ownerSubjectId,viewerSubjectId);
   return {person,trees:[],candidates:[]};
  }
  // 개인 페이지 순간은 새 표 없이 공개 사본에서 (만든 때, 날짜, 아이디) 순서로 놓고, 마지막으로 준 순간 뒤부터 이어 준다.

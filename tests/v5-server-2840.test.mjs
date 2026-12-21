@@ -10,6 +10,11 @@ import { startV5Server } from './helpers/v5-server-2840.mjs';
 import { validateState, createTree } from '../public/v41/domain.mjs';
 import { createMemoryV5PlaysRepo } from '../server/testing/memory-v5-play-repo.js';
 import { createV5PlayService, V5_SOLO_GAMES } from '../server/v5-play-service.js';
+import { createMemoryV5TreeExtrasRepo } from '../server/testing/memory-v5-tree-extras-repo.js';
+import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
+import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
+import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
+import { createV5TreeExtrasService, V5_TREE_EXTRAS_LIMITS } from '../server/v5-tree-extras-service.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PUBLIC = pathToFileURL(ROOT + 'public').href;
@@ -29,7 +34,11 @@ async function boot(origin) {
     localStorage: store(), sessionStorage: store(),
     location: { pathname: '/v5/space', search: '', assign: (u) => assigned.push(u) },
     fetch: async (url, init = {}) => {
-      const res = await fetch(new URL(url, origin), { ...init, redirect: 'manual', headers: { ...(init.headers || {}), cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } });
+      const method = String(init.method || 'GET').toUpperCase();
+      const headers = { ...(init.headers || {}) };
+      // 브라우저처럼 같은 출처 쓰기에는 Origin 이 붙는다(서버 CSRF 검사 통과용).
+      if (!['GET', 'HEAD'].includes(method) && !headers.origin && !headers.Origin) headers.origin = origin;
+      const res = await fetch(new URL(url, origin), { ...init, redirect: 'manual', headers: { ...headers, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } });
       for (const line of res.headers.getSetCookie()) { const [pair] = line.split(';'); const [k, v] = pair.split('='); if (v) jar.set(k, v); else jar.delete(k); }
       return res;
     }
@@ -87,12 +96,13 @@ test('#2840 2 연결: 5 에서 심은 트리가 4.1 형식으로 저장되고, �
   assert.equal(mine.mine, true);
   assert.deepEqual(mine.moments.map((m) => [m.momentKey, m.start, m.hit, m.end, m.shape]), [['aaaaaaaaaaa', 3, 4.5, 9, '하트'], ['bbbbbbbbbbb', 10.25, 11.75, 20.5, '하트']]);
 
-  // 다른 기기(이 기기 값이 없는 곳)에서는 4.x 값만으로도 열린다.
+  // 다른 기기에서도 열린다. #3000 묶음 C부터는 트리 전용 값이 서버 표(lovetree_v5_tree_extras)에 있어
+  //  다른 기기에도 소수점 구간·멈춤 지점이 그대로 보인다(예전에는 이 기기에만 있어 4.x 값 3·10 으로 보였다).
   const other = await boot(server.origin);
   await other.login();
   await other.call('current');
   const [seen] = await other.call('list');
-  assert.deepEqual(seen.moments.map((m) => [m.start, m.hit, m.end]), [[3, 3, 9], [10, 10, 21]]);
+  assert.deepEqual(seen.moments.map((m) => [m.start, m.hit, m.end]), [[3, 4.5, 9], [10.25, 11.75, 20.5]]);
 });
 
 test('#2840 2 연결: 4.1 에서 만든 트리에 5 가 순간을 더해도 4.1 만의 값(가지·감정·유튜브 아닌 순간)은 그대로 남는다', async (t) => {
@@ -295,7 +305,7 @@ test('#2884 ① 혼자 놀이 기록: 로그인해야 저장되고, 같은 clien
   const first = await post(a, play);
   assert.equal(first.status, 201);
   const saved = (await first.json()).play;
-  assert.deepEqual(Object.keys(saved).sort(), ['big', 'createdAt', 'custom', 'game', 'mode', 'playId', 'result', 'score', 'treeId', 'turns', 'version']);
+  assert.deepEqual(Object.keys(saved).sort(), ['big', 'createdAt', 'custom', 'game', 'mode', 'playId', 'result', 'score', 'treeId', 'turns', 'version', 'visibility']);
   assert.match(saved.playId, /^[A-Za-z0-9_-]{16}$/);
   assert.deepEqual([saved.game, saved.version, saved.mode, saved.result, saved.score, saved.big, saved.custom, saved.treeId, saved.turns.length], ['laugh', 1, '중계', '끝까지 참았다!', null, null, false, null, 2]);
 
@@ -390,8 +400,9 @@ test('#2896 심기 전 판 읽기: 내 목록에는 clientKey 가 실리고, 같
 
 // #2884 ①: 서비스 규칙(메모리 저장소) — 안 심은 판은 계정당 최근 100개만 남기고, 30일 지난 안 심은 판만 정리한다.
 test('#2884 ① 보관 규칙: 안 심은 판은 계정당 100개 상한, 30일 정리는 안 심은 판만, 방 전용 3판은 놀이 목록 밖', async () => {
-  assert.equal(V5_SOLO_GAMES.length, 22);
+  assert.equal(V5_SOLO_GAMES.length, 29);
   for (const room of ['duo', 'duel', 'talk']) assert.equal(V5_SOLO_GAMES.includes(room), false, room + ' 는 방 전용이다');
+  for (const fresh of ['past', 'person', 'whothis', 'first', 'faces', 'cup', 'kin']) assert.equal(V5_SOLO_GAMES.includes(fresh), true, fresh + ' 는 2판 새 혼자 놀이');
   let clock = Date.parse('2026-12-01T00:00:00.000Z');
   const repo = createMemoryV5PlaysRepo({ now: () => new Date(clock) });
   const service = createV5PlayService({ repo, productId: 'lovetree' });
@@ -540,4 +551,762 @@ test('#2840 가져가기 연결: 남의 공개 트리를 트리째·순간 하�
   assert.deepEqual(list.map((x) => [x.name, x.moments.length]).sort(), [['내 트리', 2], ['봄 노래', 1], ['봄 노래', 2]].sort());
   assert.equal(await b2.call('tree', { treeKey: whole.key }).then((x) => x.mine), true);
   assert.deepEqual((await b2.call('tree', { treeKey: target })).moments.map((m) => m.note), ['한마디', '한마디']);
+});
+
+// #3000 묶음 C: 5 전용 트리 값 표(lovetree_v5_tree_extras) — 주인만 쓰기, 읽기·검증·크기 상한.
+test('#3000 트리 전용 값: 주인만 쓰고(비로그인 401·남 403·Origin 403), 읽기와 부분 저장·허용 값·크기 상한을 지킨다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const guest = await boot(server.origin);
+  const saved = await a.call('save', { tree: { name: '값 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa'), moment('bbbbbbbbbbb')] } });
+  const key = saved.key;
+  const put = (who, extras, headers = {}) => who.context.fetch('/api/v5/tree-extras', {
+    method: 'PUT', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ treeId: key, extras })
+  });
+  const read = (who) => who.context.fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key));
+
+  // 비로그인: 읽기·쓰기 모두 401. 남: 읽기·쓰기 모두 403.
+  assert.equal((await guest.context.fetch('/api/v5/tree-extras?treeId=' + key)).status, 401);
+  assert.equal((await put(guest, { skin: 'board' })).status, 401);
+  assert.equal((await read(b)).status, 403);
+  assert.equal((await put(b, { skin: 'board' })).status, 403);
+
+  // Origin 검사: 다른 출처·없는 요청 모두 403.
+  assert.equal((await put(a, { skin: 'board' }, { origin: 'https://evil.test' })).status, 403);
+  const rawPut = await fetch(server.origin + '/api/v5/tree-extras', {
+    method: 'PUT', headers: { cookie: 'lt5test=subject-a', 'content-type': 'application/json' },
+    body: JSON.stringify({ treeId: key, extras: { skin: 'board' } })
+  });
+  assert.equal(rawPut.status, 403);
+  assert.equal((await rawPut.json()).error.code, 'origin_forbidden');
+
+  // 주인 저장(전체 값).
+  const full = {
+    skin: 'board', kind: 'play', genre: 'night', memoOpen: true, memoTake: true, anniversaryDate: '2026-11-21', stayMomentKey: 'aaaaaaaaaaa',
+    play: { name: '놀이 이름', id: 'laugh', version: 1, mode: '중계' },
+    looks: { gauge: 'heart', memoView: 'stick', board: { paper: 1, words: ['비밀 메모'], ties: [{ id: 't1', why: '실 까닭' }] } },
+    loose: [{ memoKey: 'loose0000001', text: '떼어 둔 메모', from: 'aaaaaaaaaaa' }],
+    moments: {
+      aaaaaaaaaaa: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '첫 줄\n둘째 줄', ticks: [{ line: 0, t: 3.5, who: '카리나' }], shape: '하트', vertical: false, people: ['카리나'], year: 2026, at: 1766000000000 },
+      bbbbbbbbbbb: { start: 10, hit: 11, end: 20, whole: false, out: true, memo: '', shape: '별', vertical: true }
+    }
+  };
+  const first = await put(a, full);
+  assert.equal(first.status, 200);
+  const firstBody = await first.json();
+  assert.equal(firstBody.owner, true);
+  assert.deepEqual(Object.keys(firstBody.extras).sort(), ['anniversaryDate', 'genre', 'kind', 'looks', 'loose', 'memoOpen', 'memoTake', 'moments', 'play', 'skin', 'stayMomentKey', 'treeId', 'updatedAt']);
+  assert.deepEqual([firstBody.extras.skin, firstBody.extras.genre, firstBody.extras.kind, firstBody.extras.memoOpen, firstBody.extras.memoTake, firstBody.extras.anniversaryDate, firstBody.extras.stayMomentKey],
+    ['board', 'night', 'play', true, true, '2026-11-21', 'aaaaaaaaaaa']);
+  assert.equal(firstBody.extras.play.name, '놀이 이름');
+  assert.deepEqual(firstBody.extras.moments.aaaaaaaaaaa.ticks, [{ line: 0, t: 3.5, who: '카리나' }]);
+  assert.deepEqual(firstBody.extras.moments.aaaaaaaaaaa.people, ['카리나']);
+  assert.equal(firstBody.extras.moments.bbbbbbbbbbb.out, true);
+  assert.equal(typeof firstBody.extras.updatedAt, 'string');
+  const reread = await read(a);
+  assert.equal(reread.status, 200);
+  assert.deepEqual((await reread.json()).extras, firstBody.extras, '다시 읽어도 같은 값');
+
+  // 부분 저장: 보낸 칸만 바뀌고 순간 값은 합쳐진다. null 은 그 순간 값을 지운다.
+  const partial = await put(a, { skin: 'book', memoTake: false, moments: { aaaaaaaaaaa: { memo: '새 메모' }, bbbbbbbbbbb: null } });
+  assert.equal(partial.status, 200);
+  const p = (await partial.json()).extras;
+  assert.equal(p.skin, 'book');
+  assert.equal(p.genre, 'night');
+  assert.equal(p.memoOpen, true);
+  assert.equal(p.memoTake, false);
+  assert.equal(p.moments.bbbbbbbbbbb, undefined, 'null 로 보낸 순간 값은 지운다');
+  assert.equal(p.moments.aaaaaaaaaaa.memo, '새 메모');
+  assert.equal(p.moments.aaaaaaaaaaa.start, 3, '보내지 않은 순간 값은 남는다');
+  assert.deepEqual(p.moments.aaaaaaaaaaa.ticks, [{ line: 0, t: 3.5, who: '카리나' }], '새 메모 첫 줄에도 표시가 남는다');
+  assert.equal(p.loose.length, 1);
+
+  // 허용 값 목록·모양 검사.
+  const bad = async (extras, status = 400) => {
+    server.rateLimiter.hits.clear(); // 한 시험에서 검증 오류를 연달아 보내느라 쓰기 한도에 걸리지 않게 한다.
+    const res = await put(a, extras);
+    assert.equal(res.status, status, JSON.stringify(extras).slice(0, 100));
+    return (await res.json()).error.code;
+  };
+  assert.equal(await bad({ skin: 'neon' }), 'invalid_extras');
+  assert.equal(await bad({ genre: 'pop' }), 'invalid_extras');
+  assert.equal(await bad({ anniversaryDate: '2026-02-30' }), 'invalid_extras');
+  assert.equal(await bad({ anniversaryDate: '1899-12-31' }), 'invalid_extras');
+  assert.equal(await bad({ stayMomentKey: 'zzzzzzzzzzz' }), 'invalid_extras');
+  assert.equal(await bad({ moments: { zzzzzzzzzzz: { memo: '없는 순간' } } }), 'invalid_extras');
+  assert.equal(await bad({ moments: { aaaaaaaaaaa: { shape: '음표' } } }), 'invalid_extras');
+  assert.equal(await bad({ moments: { aaaaaaaaaaa: { ticks: [{ line: 0, t: '빠름' }] } } }), 'invalid_extras');
+  assert.equal(await bad({ surprise: true }), 'invalid_extras');
+  assert.equal(await bad({ looks: { big: 'a'.repeat(V5_TREE_EXTRAS_LIMITS.looksChars) } }, 413), 'tree_extras_too_large');
+  assert.equal(await bad({ play: { name: '큰 놀이', data: 'a'.repeat(V5_TREE_EXTRAS_LIMITS.playChars) } }, 413), 'tree_extras_too_large');
+  // 칸별 상한 안이어도 합친 extra 가 512KiB 를 넘으면 거절한다.
+  const huge = {
+    looks: { big: 'a'.repeat(V5_TREE_EXTRAS_LIMITS.looksChars - 20) },
+    loose: Array.from({ length: V5_TREE_EXTRAS_LIMITS.looseItems }, (_, i) => ({ memoKey: 'los' + String(i).padStart(8, '0'), text: 'a'.repeat(2000) }))
+  };
+  assert.equal(await bad(huge, 413), 'tree_extras_too_large');
+
+  // 메모 공개를 끄면 퍼가기 동의도 꺼진다.
+  const coerced = await put(a, { memoOpen: false, memoTake: true });
+  assert.equal(coerced.status, 200);
+  const c = (await coerced.json()).extras;
+  assert.deepEqual([c.memoOpen, c.memoTake], [false, false]);
+
+  // 요청 모양·방법 검사.
+  assert.equal((await a.context.fetch('/api/v5/tree-extras?treeId=' + key + '&shareId=' + SHARE)).status, 400);
+  assert.equal((await a.context.fetch('/api/v5/tree-extras')).status, 400);
+  assert.equal((await a.context.fetch('/api/v5/tree-extras', { method: 'DELETE' })).status, 405);
+  const wrongType = await a.context.fetch('/api/v5/tree-extras', { method: 'PUT', headers: { 'content-type': 'text/plain' }, body: '{}' });
+  assert.equal(wrongType.status, 415);
+  const missingExtras = await a.context.fetch('/api/v5/tree-extras', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ treeId: key }) });
+  assert.equal(missingExtras.status, 400);
+});
+
+// #3000 묶음 C: 공개 읽기는 4.x 공개 규칙(비공개·숨김·제재·차단·탈퇴 막힘)과 메모 기본 비공개를 지킨다.
+test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메모 기본 비공개·퍼가기 동의를 지킨다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const guest = await boot(server.origin);
+  const saved = await a.call('save', { tree: { name: '공개 값 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa'), moment('bbbbbbbbbbb')] } });
+  const key = saved.key;
+  const put = (extras) => a.context.fetch('/api/v5/tree-extras', {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ treeId: key, extras })
+  });
+  const write = await put({
+    skin: 'board', genre: 'night', memoOpen: false, memoTake: true, anniversaryDate: '2026-11-21', stayMomentKey: 'aaaaaaaaaaa',
+    play: { name: '공개 놀이', id: 'laugh' },
+    looks: { gauge: 'heart', fold: { aaaaaaaaaaa: true }, pins: ['aaaaaaaaaaa'], whys: ['까닭'], board: { words: ['보드 글'], ties: [{ id: 't1', why: '실 까닭' }] } },
+    loose: [{ memoKey: 'loose0000001', text: '떼어 둔 메모', from: 'aaaaaaaaaaa' }],
+    moments: {
+      aaaaaaaaaaa: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '비밀 메모', ticks: [{ line: 0, t: 3.5, who: '카리나' }], shape: '하트', vertical: false, people: ['카리나'], year: 2026 },
+      bbbbbbbbbbb: { start: 10, hit: 11, end: 20, whole: false, out: true, memo: '둘째 메모', shape: '별' }
+    }
+  });
+  assert.equal(write.status, 200);
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  const getShare = (who) => who.context.fetch('/api/v5/tree-extras?shareId=' + encodeURIComponent(shareId));
+  const getOwn = () => a.context.fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key));
+
+  // 손님·로그인한 남 모두 같은 공개 투영. 메모는 기본 비공개, loose·stay 는 빠진다.
+  const guestRes = await getShare(guest);
+  assert.equal(guestRes.status, 200);
+  const guestBody = await guestRes.json();
+  assert.equal(guestBody.owner, false);
+  const pub = guestBody.extras;
+  assert.deepEqual([pub.skin, pub.genre, pub.memoOpen, pub.memoTake, pub.anniversaryDate], ['board', 'night', false, false, '2026-11-21']);
+  assert.equal('loose' in pub, false);
+  assert.equal('stayMomentKey' in pub, false);
+  assert.equal('fold' in pub.looks, false);
+  assert.equal('pins' in pub.looks, false);
+  assert.equal('whys' in pub.looks, false);
+  assert.deepEqual(pub.looks.board.words, []);
+  assert.equal(pub.looks.board.ties[0].why, '');
+  assert.equal(pub.looks.gauge, 'heart');
+  assert.deepEqual(Object.keys(pub.moments).sort(), ['aaaaaaaaaaa', 'bbbbbbbbbbb']);
+  for (const m of Object.values(pub.moments)) {
+    assert.equal('memo' in m, false);
+    assert.equal('ticks' in m, false);
+  }
+  assert.equal(pub.moments.aaaaaaaaaaa.shape, '하트');
+  assert.deepEqual(pub.moments.aaaaaaaaaaa.people, ['카리나']);
+  assert.equal(pub.moments.aaaaaaaaaaa.year, 2026);
+  assert.equal(pub.moments.bbbbbbbbbbb.shape, '별');
+  assert.deepEqual((await (await getShare(b)).json()).extras, pub, '로그인한 남도 같은 공개 투영');
+  // 주인은 내 트리 번호로 전체 값을 읽는다.
+  const own = (await (await getOwn()).json()).extras;
+  assert.equal(own.loose[0].text, '떼어 둔 메모');
+  assert.equal(own.stayMomentKey, 'aaaaaaaaaaa');
+  assert.equal(own.moments.aaaaaaaaaaa.memo, '비밀 메모');
+
+  // 비공개 트리: 공개 주소는 403, 주인 읽기는 그대로.
+  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, visibility: 'private' });
+  let res = await getShare(guest);
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error.code, 'share_private');
+  assert.equal((await getOwn()).status, 200);
+  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, visibility: 'public' });
+
+  // 메모 공개 + 퍼가기 허용을 켜면 그때만 메모·ticks·보드 글이 보이고 loose·stay 는 여전히 빠진다.
+  assert.equal((await put({ memoOpen: true, memoTake: true })).status, 200);
+  const opened = (await (await getShare(guest)).json()).extras;
+  assert.deepEqual([opened.memoOpen, opened.memoTake], [true, true]);
+  assert.equal(opened.moments.aaaaaaaaaaa.memo, '비밀 메모');
+  assert.deepEqual(opened.moments.aaaaaaaaaaa.ticks, [{ line: 0, t: 3.5, who: '카리나' }]);
+  assert.equal(opened.moments.bbbbbbbbbbb.memo, '둘째 메모');
+  assert.deepEqual(opened.looks.board.words, ['보드 글']);
+  assert.equal(opened.looks.board.ties[0].why, '실 까닭');
+  assert.equal('loose' in opened, false);
+  assert.equal('stayMomentKey' in opened, false);
+
+  // 관리자가 숨긴 순간은 공개 읽기에서 빠지고 주인 읽기에는 남는다.
+  await server.communityRepo.setMomentHidden({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, momentId: 'aaaaaaaaaaa', hidden: true, actorSubjectId: 'subject-admin' });
+  const hidden = (await (await getShare(guest)).json()).extras;
+  assert.deepEqual(Object.keys(hidden.moments), ['bbbbbbbbbbb']);
+  assert.ok((await (await getOwn()).json()).extras.moments.aaaaaaaaaaa);
+  await server.communityRepo.setMomentHidden({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, momentId: 'aaaaaaaaaaa', hidden: false, actorSubjectId: 'subject-admin' });
+
+  // 차단: b 가 a 를 차단하면 b 의 공개 읽기는 403, 손님은 그대로 200.
+  await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  res = await getShare(b);
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error.code, 'tree_extras_blocked');
+  assert.equal((await getShare(guest)).status, 200);
+  await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+
+  // 운영이 숨긴 공유: 공개 읽기는 404, 주인 내 트리 읽기는 그대로.
+  await server.communityRepo.setShareHidden({ productId: 'lovetree', shareId, hidden: true, actorSubjectId: 'subject-admin' });
+  res = await getShare(guest);
+  assert.equal(res.status, 404);
+  assert.equal((await res.json()).error.code, 'share_not_found');
+  assert.equal((await getOwn()).status, 200);
+  await server.communityRepo.setShareHidden({ productId: 'lovetree', shareId, hidden: false, actorSubjectId: 'subject-admin' });
+  assert.equal((await getShare(guest)).status, 200);
+
+  // 제재(정지) 중인 주인: 공개 읽기는 404 로 막힌다.
+  await server.communityRepo.applySanction({ productId: 'lovetree', subjectId: 'subject-a', kind: 'suspend', reason: 'test', endsAt: new Date(Date.now() + 86400000).toISOString(), actorSubjectId: 'subject-admin' });
+  res = await getShare(guest);
+  assert.equal(res.status, 404);
+  assert.equal((await res.json()).error.code, 'share_not_found');
+
+  // 탈퇴·삭제(작업공간 없음): 공유 행이 남아 있어도 404 tree_not_found.
+  const shareRepo = createMemoryShareRepo();
+  const goneShare = 't'.repeat(24);
+  await shareRepo.create({ productId: 'lovetree', shareId: goneShare, subjectId: 'subject-gone', treeId: 'tree-gone', entryMomentId: 'aaaaaaaaaaa', view: 'book', momentCount: 2 });
+  const visibilityRepo = createMemoryTreeVisibilityRepo();
+  await visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-gone', treeId: 'tree-gone', visibility: 'public' });
+  const noWorkspace = createV5TreeExtrasService({
+    repo: createMemoryV5TreeExtrasRepo(), workspaceRepo: { load: async () => null }, shareRepo, visibilityRepo,
+    communityRepo: createMemoryCommunityRepo(), productId: 'lovetree'
+  });
+  await assert.rejects(noWorkspace.readPublic({ shareId: goneShare }), (error) => error.status === 404 && error.code === 'tree_not_found');
+});
+
+// #3000 묶음 C: 트리를 지우면 그 트리의 5 전용 값도 함께 지워진다.
+test('#3000 트리 전용 값: 트리를 지우면 그 트리 값이 함께 지워지고 남은 트리 값은 그대로다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const keep = await a.call('save', { tree: { name: '남는 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
+  const gone = await a.call('save', { tree: { name: '지울 트리', skin: 'mind', moments: [moment('bbbbbbbbbbb')] } });
+  const put = (key, extras) => a.context.fetch('/api/v5/tree-extras', {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ treeId: key, extras })
+  });
+  assert.equal((await put(keep.key, { skin: 'book', moments: { aaaaaaaaaaa: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '남는 메모', shape: '하트' } } })).status, 200);
+  assert.equal((await put(gone.key, { skin: 'board', moments: { bbbbbbbbbbb: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '지울 메모', shape: '별' } } })).status, 200);
+  assert.equal(server.extrasRepo.all().filter((row) => row.subjectId === 'subject-a').length, 2);
+
+  const ws = await a.context.fetch('/api/workspace?features=bound-writes,delta-writes').then((r) => r.json());
+  const patch = await a.context.fetch('/api/workspace', {
+    method: 'PATCH', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ expectedRevision: ws.revision, clientKey: 'v5-rm-extras-1', expectedSubject: ws.subject, trees: { upsert: [], remove: [gone.key] } })
+  });
+  assert.equal(patch.status, 200);
+  const rows = server.extrasRepo.all().filter((row) => row.subjectId === 'subject-a');
+  assert.deepEqual(rows.map((row) => row.treeId), [keep.key], '지운 트리의 줄만 사라진다');
+  assert.equal((await a.context.fetch('/api/v5/tree-extras?treeId=' + gone.key)).status, 403);
+  const kept = await (await a.context.fetch('/api/v5/tree-extras?treeId=' + keep.key)).json();
+  assert.equal(kept.extras.skin, 'book');
+  assert.equal(kept.extras.moments.aaaaaaaaaaa.memo, '남는 메모');
+});
+
+// #3000 묶음 C: server-api.js 의 읽기·쓰기·기기 값 첫 이전 함수. 서버 값이 있으면 서버가 이긴다.
+test('#3000 트리 전용 값: 기기에만 있던 값을 처음 로그인 때 한 번 올리고 서버 값이 있으면 서버가 이긴다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const guest = await boot(server.origin);
+  const one = await a.call('save', { tree: { name: '서버 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
+  const two = await a.call('save', { tree: { name: '기기 트리', skin: 'mind', moments: [moment('ccccccccccc')] } });
+  // 이 시험의 전제를 새 저장 길에 맞춘다: 심기(save)가 전용 값 줄을 함께 남기므로, tree2 는 그 줄을 지워
+  //  '아직 기기에만 값이 있는 옛 기기' 상태로 만든다(tree1 줄은 남긴다 — 서버가 먼저 가진 쪽).
+  await server.extrasRepo.deleteForMissingTrees({ productId: 'lovetree', subjectId: 'subject-a', treeIds: [one.key] });
+  const save = async (treeId, part) => JSON.parse(JSON.stringify(await a.api.saveTreeExtras(treeId, part)));
+  const read = async (who, q) => JSON.parse(JSON.stringify(await who.api.readTreeExtras(q)));
+
+  // 서버에 먼저 저장된 값(tree1) + 기기에만 있던 값(tree2, 없는 트리).
+  const savedOne = await save(one.key, { skin: 'book', kind: 'basic', memoOpen: false, moments: { aaaaaaaaaaa: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '서버 메모', shape: '하트' } } });
+  assert.equal(savedOne.skin, 'book');
+  a.context.localStorage.setItem('lt5.extra.subject-a', JSON.stringify({ trees: {
+    [one.key]: { skin: 'board', kind: 'basic', memoOpen: true, open: true, loose: [{ memoKey: 'loose0000001', text: '로컬 메모' }], moments: { aaaaaaaaaaa: { start: 3, hit: 4.5, end: 9, whole: false, out: false, memo: '로컬 메모', shape: '별', liked: true } } },
+    [two.key]: { kind: 'play', skin: 'play', genre: 'music', stay: 'ccccccccccc', anniversaryDate: '2026-11-21', play: { name: '기기 놀이', id: 'laugh' }, looks: { gauge: 'book' }, loose: [{ memoKey: 'loose0000002', text: '기기에서 떼어 둔 메모' }], moments: { ccccccccccc: { start: 10, hit: 11, end: 20, whole: false, out: false, memo: '둘째 기기 메모', shape: '별', liked: true } } },
+    unknownTreeId000000000000: { skin: 'board' }
+  } }));
+  const imported = JSON.parse(JSON.stringify(await a.api.importLocalExtras()));
+  assert.deepEqual(imported.imported, [two.key]);
+  assert.deepEqual(imported.skipped, [one.key]);
+  assert.deepEqual(imported.ignored, ['unknownTreeId000000000000']);
+  assert.deepEqual(imported.invalid, []);
+  assert.equal(imported.done, true);
+  assert.equal(a.context.localStorage.getItem('lt5.extrasImported.subject-a'), '1');
+
+  // 서버가 이긴다: tree1 은 서버 값 그대로.
+  const oneAfter = await read(a, { treeId: one.key });
+  assert.equal(oneAfter.skin, 'book');
+  assert.equal(oneAfter.moments.aaaaaaaaaaa.memo, '서버 메모');
+  assert.equal(oneAfter.moments.aaaaaaaaaaa.shape, '하트');
+  // 기기에만 있던 tree2 는 올라갔다(내 마음 liked 는 기기 전용이라 빠진다).
+  const twoAfter = await read(a, { treeId: two.key });
+  assert.deepEqual([twoAfter.skin, twoAfter.kind, twoAfter.genre, twoAfter.stayMomentKey, twoAfter.anniversaryDate], ['play', 'play', 'music', 'ccccccccccc', '2026-11-21']);
+  assert.equal(twoAfter.play.name, '기기 놀이');
+  assert.equal(twoAfter.looks.gauge, 'book');
+  assert.deepEqual(twoAfter.loose.map((item) => item.text), ['기기에서 떼어 둔 메모']);
+  assert.equal(twoAfter.moments.ccccccccccc.memo, '둘째 기기 메모');
+  assert.equal(twoAfter.moments.ccccccccccc.shape, '별');
+  assert.equal('liked' in twoAfter.moments.ccccccccccc, false);
+
+  // 두 번째 로그인에서는 다시 올리지 않는다(서버 요청 없음).
+  const callsBefore = server.calls.length;
+  const again = JSON.parse(JSON.stringify(await a.api.importLocalExtras()));
+  assert.equal(again.done, true);
+  assert.deepEqual(again.imported, []);
+  assert.equal(server.calls.length, callsBefore);
+
+  // 공개 읽기 함수와 부분 쓰기 함수도 같은 길로 동작한다.
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: two.key });
+  const pub = await read(guest, { shareId });
+  assert.equal(pub.skin, 'play');
+  assert.equal('loose' in pub, false);
+  assert.equal('stayMomentKey' in pub, false);
+  const updated = await save(two.key, { skin: 'shelf', moments: { ccccccccccc: { memo: '바뀐 메모' } } });
+  assert.equal(updated.skin, 'shelf');
+  assert.equal(updated.kind, 'play');
+  assert.equal(updated.genre, 'music');
+  assert.equal(updated.moments.ccccccccccc.memo, '바뀐 메모');
+  assert.equal(updated.moments.ccccccccccc.start, 10);
+});
+
+test('#3000 놀이 표 확장: 2판 새 놀이 7종의 값이 저장·조회되고 기존 모양은 그대로다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' }); t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const post = (body) => a.context.fetch('/api/v5/plays', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const base = { game: 'cup', version: 1, mode: '혼자', result: '우승!', turns: [] };
+  for (const game of ['past', 'person', 'whothis', 'first', 'faces', 'cup', 'kin']) assert.equal((await post({ ...base, clientKey: 'k-new-' + game, game })).status, 201, game);
+  const full = await post({ ...base, clientKey: 'k-full', made: true, genre: 'romance', who: '카리나', say: '  이 장면  ', data: { order: [0, 1, 2], wins: [2, 1], n: 3 }, versus: 'win', sourceShareId: SHARE, sourceKind: 'dare' });
+  assert.equal(full.status, 201);
+  const saved = (await full.json()).play;
+  assert.deepEqual([saved.made, saved.genre, saved.who, saved.say, saved.versus, saved.sourceShareId, saved.sourceKind], [true, 'romance', '카리나', '이 장면', 'win', SHARE, 'dare']);
+  assert.deepEqual(saved.data, { order: [0, 1, 2], wins: [2, 1], n: 3 });
+  const legacy = server.playRepo.all().find((r) => r.clientKey === 'k-new-past');
+  assert.deepEqual([legacy.made, legacy.genre, legacy.who, legacy.say, legacy.versus, legacy.sourceShareId, legacy.sourceKind, legacy.data], [false, '', '', '', '', null, '', {}]);
+  const listed = (await a.context.fetch('/api/v5/plays').then((r) => r.json())).plays.find((p) => p.playId === saved.playId);
+  assert.deepEqual([listed.made, listed.data], [true, { order: [0, 1, 2], wins: [2, 1], n: 3 }]);
+  const api = JSON.parse(JSON.stringify(await a.api.savePlayFull({ clientKey: 'k-api', game: 'kin', version: 1, mode: '혼자', result: '끝!', turns: [], made: true, data: { met: '2024-01-01', with: ['카리나'] }, genre: 'music' })));
+  assert.deepEqual([api.id, api.made, api.genre, api.data.met], ['kin', true, 'music', '2024-01-01']);
+  server.rateLimiter.hits.clear();
+  assert.equal((await post({ ...base, clientKey: 'k-big', data: { quiz: '가'.repeat(20001) } })).status, 413);
+  assert.equal((await post({ ...base, clientKey: 'k-bad', data: { secret: 1 } })).status, 400);
+  assert.equal((await post({ ...base, clientKey: 'k-kind', sourceKind: 'other' })).status, 400);
+  assert.equal((await post({ ...base, clientKey: 'k-trunc', genre: '가'.repeat(30), who: '나'.repeat(30), say: '다'.repeat(130), versus: '라'.repeat(70) })).status, 201);
+  const trunc = server.playRepo.all().find((r) => r.clientKey === 'k-trunc');
+  assert.deepEqual([trunc.genre.length, trunc.who.length, trunc.say.length, trunc.versus.length], [24, 24, 120, 60]);
+});
+
+test('#3000 놀이 수: 같은 사람·같은 놀이·같은 날 한 번만 세고 공개 합계만 보여 준다', async (t) => {
+  let clock = new Date('2026-12-20T09:00:00.000Z');
+  const server = await startV5Server({ root: ROOT + 'public', now: () => clock }); t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const guest = await boot(server.origin);
+  const post = (who, body) => who.context.fetch('/api/v5/play-counts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const raw = (who, body) => fetch(new URL('/api/v5/play-counts', server.origin), { method: 'POST', headers: { 'content-type': 'application/json', cookie: [...who.jar].map(([k, v]) => `${k}=${v}`).join('; ') }, body: JSON.stringify(body) });
+  let res = await guest.context.fetch('/api/v5/play-counts');
+  assert.equal(res.status, 200); assert.deepEqual(await res.json(), { games: [], today: '2026-12-20' });
+  assert.equal((await guest.context.fetch('/api/v5/play-counts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"game":"cup"}' })).status, 401);
+  assert.equal((await raw(a, { game: 'cup' })).status, 403);
+  res = await post(a, { game: 'cup', shareId: SHARE });
+  assert.equal(res.status, 201); assert.deepEqual(await res.json(), { counted: true, duplicate: false, game: 'cup' });
+  res = await post(a, { game: 'cup' });
+  assert.equal(res.status, 200); assert.deepEqual(await res.json(), { counted: false, duplicate: true, game: 'cup' });
+  assert.equal(server.playCountRepo.all().length, 1, '같은 사람·놀이·날은 한 줄');
+  assert.equal((await post(b, { game: 'cup' })).status, 201); assert.equal((await post(a, { game: 'duo' })).status, 201);
+  const pub = await (await guest.context.fetch('/api/v5/play-counts')).json();
+  assert.deepEqual(pub, { games: [{ game: 'cup', total: 2, today: 2 }, { game: 'duo', total: 1, today: 1 }], today: '2026-12-20' });
+  assert.equal(JSON.stringify(pub).includes('subject-a'), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(await a.api.countPlay('cup'))), { counted: false, duplicate: true, game: 'cup' });
+  assert.deepEqual(JSON.parse(JSON.stringify(await a.api.playCounts({ game: 'cup' }))), { games: [{ game: 'cup', total: 2, today: 2 }], today: '2026-12-20' });
+  clock = new Date('2026-12-21T09:00:00.000Z');
+  assert.equal((await post(a, { game: 'cup' })).status, 201);
+  assert.deepEqual((await (await guest.context.fetch('/api/v5/play-counts?game=cup')).json()).games, [{ game: 'cup', total: 3, today: 1 }]);
+  assert.equal((await post(a, { game: 'nope' })).status, 400); assert.equal((await post(a, { game: 'cup', visitor: 'subject-x' })).status, 400);
+  assert.equal((await post(a, { game: 'cup', shareId: 'bad' })).status, 400);
+  server.rateLimiter.hits.clear();
+  let last = 0; for (let i = 0; i < 11; i += 1) last = (await post(a, { game: 'cup' })).status;
+  assert.equal(last, 429, '쓰기 한도');
+});
+
+test('#3000 2인 방: 긴 난수 코드·만료·상한·차례·차단 거절을 서버가 지킨다', async (t) => {
+  let clock = new Date('2026-12-20T09:00:00.000Z');
+  const server = await startV5Server({ root: ROOT + 'public', now: () => clock }); t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const c = await boot(server.origin); await c.login('subject-c'); await c.call('current');
+  const guest = await boot(server.origin);
+  const post = (who, body) => who.context.fetch('/api/v5/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const raw = (who, body) => fetch(new URL('/api/v5/rooms', server.origin), { method: 'POST', headers: { 'content-type': 'application/json', cookie: [...who.jar].map(([k, v]) => `${k}=${v}`).join('; ') }, body: JSON.stringify(body) });
+  assert.equal((await guest.context.fetch('/api/v5/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"game":"duo"}' })).status, 401);
+  assert.equal((await raw(a, { game: 'duo' })).status, 403);
+  assert.equal((await post(a, { action: 'create', game: 'laugh' })).status, 400);
+  assert.equal((await post(a, { action: 'create', game: 'duo', visitor: 'x' })).status, 400);
+  assert.equal((await post(a, { action: 'join', key: 'short' })).status, 400);
+  assert.equal((await post(a, { action: 'join', key: 'x'.repeat(24) })).status, 404);
+  let res = await post(a, { game: 'duo' }); assert.equal(res.status, 200);
+  let room = (await res.json()).room;
+  assert.match(room.key, /^[A-Za-z0-9_-]{24,64}$/);
+  assert.deepEqual([room.game, room.role, room.paired, room.rev, room.done, room.turns.length, room.expiresAt], ['duo', 0, false, 0, false, 0, '2026-12-21T09:00:00.000Z']);
+  assert.equal(JSON.stringify(room).includes('subject-a'), false, '계정 번호는 응답에 없다');
+  assert.equal((await post(b, { key: room.key })).status, 200);
+  const bView = (await (await post(b, { key: room.key })).json()).room; assert.deepEqual([bView.role, bView.paired], [1, true]); assert.equal((await post(c, { key: room.key })).status, 403, '이미 두 사람이 있는 방');
+  const item = { id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '한마디', memo: '비밀 메모', ticks: [{ t: 1 }], momentKey: 'mk-1' };
+  assert.equal((await post(b, { key: room.key, rev: 0, turn: { item, label: '첫 차례' } })).status, 409, '호스트 차례에 게스트는 못 보낸다');
+  res = await post(a, { key: room.key, rev: 0, turn: { item, label: '첫 차례' } }); assert.equal(res.status, 200);
+  room = (await res.json()).room;
+  assert.equal(room.rev, 1); assert.equal(room.turns[0].label, '첫 차례');
+  assert.equal('memo' in room.turns[0].item, false, '메모는 방에 저장·전달하지 않는다'); assert.equal('ticks' in room.turns[0].item, false);
+  assert.equal((await post(a, { key: room.key, rev: 0, turn: { end: true } })).status, 409); assert.equal((await post(c, { key: room.key, rev: 1, turn: { end: true } })).status, 403);
+  assert.equal((await post(b, { key: room.key, rev: 1, turn: { item: { ...item, id: 'dQw4w9WgXcQ', start: 9, hit: 2, end: 10 } } })).status, 400);
+  res = await post(b, { key: room.key, rev: 1, turn: { item: { ...item, start: 1, hit: 2, end: 5, note: '둘째' }, label: '둘째 차례' } }); assert.equal(res.status, 200); room = (await res.json()).room;
+  assert.equal(room.rev, 2);
+  const plain = { id: 'abcdefghijk', start: 0, hit: 1, end: 2, whole: false, out: false };
+  assert.equal((await post(a, { key: room.key, rev: 2, turn: { item: plain } })).status, 200);
+  assert.equal((await post(b, { key: room.key, rev: 3, turn: { item: plain } })).status, 200);
+  assert.equal((await post(a, { key: room.key, rev: 4, turn: { item: plain } })).status, 200);
+  res = await post(b, { key: room.key, rev: 5, turn: { end: true, label: '끝' } }); assert.equal(res.status, 200); room = (await res.json()).room;
+  assert.deepEqual([room.rev, room.done, room.turns.length], [6, true, 6]);
+  assert.equal((await post(a, { key: room.key, rev: 6, turn: { end: true } })).status, 409, '끝난 방');
+  // 나가기·닫힌 방·참가자만
+  let r2 = (await (await post(a, { game: 'duel' })).json()).room;
+  assert.equal((await post(b, { key: r2.key, leave: true })).status, 403, '참가자가 아닌 사람은 못 나간다');
+  assert.equal((await post(a, { key: r2.key, leave: true })).status, 200); assert.equal((await post(b, { key: r2.key })).status, 410, '닫힌 방');
+  r2 = (await (await post(a, { game: 'duel' })).json()).room;
+  assert.equal((await post(b, { key: r2.key })).status, 200); assert.equal((await post(c, { key: r2.key, leave: true })).status, 403); assert.equal((await post(a, { key: r2.key, leave: true })).status, 200);
+  // 차단(양방향): 막힌 사이는 같은 방에 못 들어간다.
+  await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
+  const blocked = (await (await post(b, { game: 'talk' })).json()).room;
+  assert.equal((await post(a, { key: blocked.key })).status, 403);
+  await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' }); assert.equal((await post(a, { key: blocked.key })).status, 200);
+  // 호스트당 활성 방 5개 상한.
+  for (let i = 0; i < 5; i += 1) assert.equal((await post(c, { game: 'duo' })).status, 200);
+  assert.equal((await post(c, { game: 'duo' })).status, 409, '상한');
+  // 만료: 24시간 뒤 410, 7일 넘은 방만 정리.
+  const timed = (await (await post(b, { game: 'duel' })).json()).room;
+  clock = new Date(clock.getTime() + 24 * 60 * 60 * 1000 + 1);
+  res = await post(a, { key: timed.key }); assert.equal(res.status, 410); assert.equal((await res.json()).error.code, 'room_expired');
+  assert.equal(await server.roomService.prune(), 0, '7일 전 만료된 방만 정리한다'); clock = new Date(clock.getTime() + 7 * 24 * 60 * 60 * 1000 + 1);
+  assert.ok(await server.roomService.prune() >= 1);
+  const apiRoom = JSON.parse(JSON.stringify(await a.api.room({ game: 'duo' }))); assert.match(apiRoom.key, /^[A-Za-z0-9_-]{24,64}$/);
+  const apiJoin = JSON.parse(JSON.stringify(await b.api.room({ key: apiRoom.key }))); assert.equal(apiJoin.role, 1);
+});
+
+// #3000 묶음 D: 러브트리 5 사람 모으기(lovetree_v5_collects)·빠졌다(lovetree_v5_falls)·러비 목록.
+// 주인만 쓰고(비로그인 401 · 남의 출처 403), 공개 목록은 공개 아이디만 내보내며 차단(양쪽)·제재·비공개를 뺀다.
+test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러비 목록·수집가는 공개 아이디만 · 차단·제재·비공개를 뺀다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public', handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
+  t.after(() => server.close());
+  const stamp = '2026-12-20T00:00:00.000Z';
+  const treeDoc = (id, title) => ({
+    version: 1, prefs: {}, trees: [{
+      id, subject: '나', title, createdAt: stamp, updatedAt: stamp, coverMomentId: id + '-m1', openView: undefined, coverDesign: '', inbox: false,
+      moments: [
+        { id: id + '-m1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '에스파 카리나 무대', note: '한마디', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null },
+        { id: id + '-m2', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '리센느 원이 직캠', note: '두번째', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: id + '-m1' }
+      ]
+    }]
+  });
+  for (const [subjectId, id] of [['subject-a', 'treeA'], ['subject-b', 'treeB'], ['subject-c', 'treeC']]) {
+    const saved = await server.repo.commit({ productId: 'lovetree', subjectId, doc: treeDoc(id, '공개 트리 ' + id), expectedRevision: 0, clientKey: 'seed-' + id, requestHash: 'h-' + id });
+    assert.equal(saved.status, 'saved');
+  }
+  const SHARE_A = 'share' + 'A'.repeat(20), SHARE_B = 'share' + 'B'.repeat(20), SHARE_C = 'share' + 'C'.repeat(20);
+  await server.publish({ subjectId: 'subject-a', treeId: 'treeA', shareId: SHARE_A });
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeB', shareId: SHARE_B });
+  await server.publish({ subjectId: 'subject-c', treeId: 'treeC', shareId: SHARE_C });
+  // 팔로우: tester_b 가 tester_a 를, tester_c 가 tester_a 를 따른다(총계 2).
+  server.followRepo.seed({ productId: 'lovetree', followerSubjectId: 'subject-b', followeeSubjectId: 'subject-a' });
+  server.followRepo.seed({ productId: 'lovetree', followerSubjectId: 'subject-c', followeeSubjectId: 'subject-a' });
+
+  const a = await boot(server.origin);
+  await a.login();
+  assert.equal((await a.call('current'))?.name, 'tester_a', '로그인한 나')
+  const send = async (who, path, method, body, headers = {}) => {
+    const init = { method, headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers } };
+    if (body !== undefined) init.body = JSON.stringify(body);
+    const res = await who.context.fetch(path, init);
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+  const guest = await boot(server.origin);
+
+  // 1) 러비 목록: 공개 트리가 있는 회원만(공개 아이디 있는 계정만), 팔로워 총계·트리 수를 센 그대로.
+  const list = await send(guest, '/api/v5/lovees', 'GET');
+  assert.equal(list.status, 200);
+  const byHandle = new Map(list.json.lovees.map((x) => [x.handle, x]));
+  assert.deepEqual([...byHandle.keys()].sort(), ['tester_a', 'tester_b', 'tester_c'], '공개 트리가 있는 회원만 나온다');
+  assert.deepEqual(byHandle.get('tester_a'), { handle: 'tester_a', followers: 2, trees: 1 }, '팔로워 총계 2 · 트리 1');
+  assert.equal(byHandle.get('tester_b').followers, 0);
+  assert.deepEqual(await a.call('lovees'), list.json.lovees.map((x) => ({ who: x.handle, followers: x.followers, trees: x.trees })), 'server-api 도 같은 모양으로 받는다');
+  // 공개 트리를 내리면(비공개) 러비 목록에서 빠진다.
+  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-c', treeId: 'treeC', visibility: 'private' });
+  const afterPrivate = await send(guest, '/api/v5/lovees', 'GET');
+  assert.deepEqual(afterPrivate.json.lovees.map((x) => x.handle).sort(), ['tester_a', 'tester_b'], '비공개로 내린 트리의 주인은 빠진다');
+  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-c', treeId: 'treeC', visibility: 'public' });
+
+  // 2) 모으기: 비로그인 401 · 남의 출처 403 · 주인은 되고, 사람 이름표는 정해진 것만.
+  assert.equal((await send(guest, '/api/v5/collects', 'PUT', { person: 'karina', on: true })).status, 401, '비로그인 쓰기 401');
+  assert.equal((await send(a, '/api/v5/collects', 'PUT', { person: 'karina', on: true }, { origin: 'https://evil.example' })).status, 403, '허용되지 않은 출처 403');
+  assert.equal((await send(a, '/api/v5/collects', 'PUT', { person: 'karina', on: true }, { origin: server.origin })).status, 200);
+  assert.equal((await send(a, '/api/v5/collects', 'PUT', { person: 'nobody', on: true }, { origin: server.origin })).status, 404, '없는 사람 404');
+  assert.equal((await send(a, '/api/v5/collects', 'PUT', { person: 'BAD NAME', on: true }, { origin: server.origin })).status, 400, '잘못된 이름 400');
+  assert.deepEqual(await a.call('collects'), ['karina'], '내가 모으는 사람 목록');
+  assert.deepEqual(await guest.call('collects'), [], '비로그인은 빈 목록');
+  assert.deepEqual((await send(a, '/api/v5/collects', 'PUT', { person: 'karina', on: false }, { origin: server.origin })).json.people, [], '모으기 끄기');
+  assert.deepEqual((await send(a, '/api/v5/collects', 'PUT', { person: 'karina', on: true }, { origin: server.origin })).json.people, ['karina']);
+  // 다른 두 사람도 카리나를 모은다(수집가 목록 시험).
+  await server.peopleService.setCollect({ subjectId: 'subject-b', body: { person: 'karina', on: true } });
+  await server.peopleService.setCollect({ subjectId: 'subject-c', body: { person: 'karina', on: true } });
+
+  // 3) 사람 화면: 수집가는 공개 아이디만 · 내가 모으는지 · 오늘 빠졌다 수.
+  const karina = (await send(guest, '/api/v5/people?person=karina', 'GET')).json;
+  assert.deepEqual(karina.collectors.map((c) => c.handle).sort(), ['tester_a', 'tester_b', 'tester_c'], '수집가 3명(공개 아이디만)');
+  assert.equal(karina.on, false, '비로그인은 모으는 중이 아니다');
+  assert.equal(karina.fallsToday, 0);
+  assert.deepEqual(Object.keys(karina.collectors[0]), ['handle'], '응답에는 공개 아이디만 싣는다');
+  assert.equal((await send(guest, '/api/v5/people?person=nobody', 'GET')).status, 404);
+  assert.equal((await send(guest, '/api/v5/people?person=' + encodeURIComponent('카리나'), 'GET')).status, 400);
+  assert.equal((await a.call('person', { person: 'karina' })).on, true, '로그인한 나는 모으는 중');
+
+  // 차단(양쪽): tester_a 가 tester_b 를 막으면 tester_a 화면의 수집가에서 tester_b 가 빠지고, tester_b 화면에서도 tester_a 가 빠진다.
+  await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-b' });
+  assert.deepEqual((await a.call('person', { person: 'karina' })).collectors.map((c) => c.who).sort(), ['tester_a', 'tester_c'], '막은 사람은 수집가 목록에서 빠진다');
+  const b = await boot(server.origin);
+  await b.login('subject-b');
+  assert.equal((await b.call('current'))?.name, 'tester_b');
+  assert.deepEqual((await b.call('person', { person: 'karina' })).collectors.map((c) => c.who).sort(), ['tester_b', 'tester_c'], '막힌 쪽에서도 상대가 빠진다(양쪽)');
+  await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-b' });
+
+  // 제재: 정지된 회원은 수집가 목록과 러비 목록에서 빠진다.
+  await server.communityRepo.applySanction({ productId: 'lovetree', subjectId: 'subject-b', kind: 'suspend', reason: '시험', endsAt: new Date(Date.now() + 86400000).toISOString(), actorSubjectId: 'admin', at: stamp });
+  assert.deepEqual((await a.call('person', { person: 'karina' })).collectors.map((c) => c.who).sort(), ['tester_a', 'tester_c'], '제재 중인 회원의 수집가 줄은 빠진다');
+  assert.deepEqual((await send(guest, '/api/v5/lovees', 'GET')).json.lovees.map((x) => x.handle).sort(), ['tester_a', 'tester_c'], '제재 중인 회원은 러비 목록에서도 빠진다');
+
+  // 4) 빠졌다: 비로그인 401 · 하루 한 번 · 사람별 합계만 공개.
+  assert.equal((await send(guest, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin })).status, 401, '비로그인 빠졌다 401');
+  const first = await send(a, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin });
+  assert.deepEqual([first.status, first.json.n, first.json.created], [200, 1, true]);
+  const again = await send(a, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin });
+  assert.deepEqual([again.json.n, again.json.created], [1, false], '같은 날 두 번째는 세지 않는다');
+  const twice = (await send(b, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin })).json;
+  assert.deepEqual([twice.n, twice.created], [2, true], '다른 사람이 누르면 하나 더');
+  const today = await send(guest, '/api/v5/falls', 'GET');
+  assert.deepEqual(today.json.rows, [{ personId: 'karina', n: 2 }], '오늘 합계만 공개');
+  assert.deepEqual(await guest.call('crushes'), [{ person: 'karina', n: 2 }]);
+  assert.equal((await send(a, '/api/v5/falls', 'POST', { person: 'nobody' }, { origin: server.origin })).status, 404);
+  // 서버에 남는 것은 공개 아이디뿐 — 표에는 계정 번호만 있고 응답 어디에도 이메일·내부 이름이 없다.
+  const raw = JSON.stringify([list.json, karina, today.json]);
+  assert.ok(!raw.includes('subject-'), '응답에 내부 계정 번호가 없다');
+});
+
+// #3000 묶음 D: 서버 시작 경로(server/index.js)가 5 서비스를 모두 정의한 뒤에 듣는다.
+// 번들만 설치한 배포 판에서 v5PeopleService 가 정의 전에 쓰여 ReferenceError 로 죽던 자리를 잡는다(가짜 pg 로 DB 없이 띄운다).
+test('#3000 서버 시작: server/index.js 가 DB 없이 떠서 /healthz 200 을 주고 5 사람·놀이 수 경로가 이어져 있다', { timeout: 90000 }, async (t) => {
+  const { spawn } = await import('node:child_process');
+  const net = await import('node:net');
+  const port = await new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => { const free = probe.address().port; probe.close(() => resolve(free)); });
+  });
+  const child = spawn(process.execPath, [
+    '--import', './tests/helpers/pg-stub.mjs',
+    './server/index.js'
+  ], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), LOVETREE_PRODUCT_ID: 'lovetree', LOVETREE_DATABASE_URL: 'postgres://stub:stub@127.0.0.1:1/stub' },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let out = '';
+  child.stdout.on('data', (chunk) => { out += chunk; });
+  child.stderr.on('data', (chunk) => { out += chunk; });
+  t.after(() => { if (child.exitCode === null) { try { child.kill('SIGTERM'); } catch {} } });
+  let res = null;
+  for (let i = 0; i < 100 && child.exitCode === null; i += 1) {
+    try { res = await fetch(`http://127.0.0.1:${port}/healthz`); if (res.ok) break; } catch {}
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  assert.ok(res && res.status === 200, '서버가 떴다: ' + out.slice(-600));
+  assert.deepEqual(await res.json(), { ok: true, db: true, status: 'ok' });
+  // 5 사람 경로가 핸들러 표에 이어져 실제로 답한다(정의를 빠뜨리면 여기서 404 로 드러난다).
+  const lovees = await fetch(`http://127.0.0.1:${port}/api/v5/lovees`);
+  assert.equal(lovees.status, 200);
+  assert.deepEqual(await lovees.json(), { lovees: [] });
+  const gone = await fetch(`http://127.0.0.1:${port}/api/v5/people?person=nobody`);
+  assert.equal(gone.status, 404, '없는 사람은 404 로 답한다(경로가 살아 있다)');
+  // 5 놀이 수 경로도 핸들러 표에 이어져 실제로 답한다(정의를 빠뜨리면 여기서 404 로 드러난다).
+  const counts = await fetch(`http://127.0.0.1:${port}/api/v5/play-counts`);
+  assert.equal(counts.status, 200, '놀이 수 경로가 살아 있다: ' + out.slice(-600));
+  assert.ok(Array.isArray((await counts.json()).games), '놀이 수 응답 모양');
+  // #3021: 발견 게시물 경로도 핸들러 표에 이어져 실제로 답한다(비공개만 있으니 빈 목록).
+  const discoveries = await fetch(`http://127.0.0.1:${port}/api/v5/discoveries`);
+  assert.equal(discoveries.status, 200, '발견 경로가 살아 있다: ' + out.slice(-600));
+  assert.deepEqual(await discoveries.json(), { discoveries: [] });
+  // #3021 5번: 세계 첫눈 지도용 공개 집계 경로도 살아 있다.
+  const countries = await fetch(`http://127.0.0.1:${port}/api/v5/discoveries/countries`);
+  assert.equal(countries.status, 200, '나라 집계 경로가 살아 있다: ' + out.slice(-600));
+  assert.deepEqual(await countries.json(), { countries: [], total: 0 });
+  // #3021 6번(취향 월드컵): 월드컵 목록 경로가 살아 있다.
+  const cups = await fetch(`http://127.0.0.1:${port}/api/v5/cups`);
+  assert.equal(cups.status, 200, '월드컵 경로가 살아 있다: ' + out.slice(-600));
+  assert.deepEqual(await cups.json(), { cups: [] });
+  // #3021 5·7번: 계정별 동의 경로는 로그인 없으면 401 로 답한다(경로가 없으면 404).
+  const consent = await fetch(`http://127.0.0.1:${port}/api/v5/country-consent`);
+  assert.equal(consent.status, 401, '나라 공개 동의 경로가 살아 있다: ' + out.slice(-600));
+  const match = await fetch(`http://127.0.0.1:${port}/api/v5/match-prefs`);
+  assert.equal(match.status, 401, '매칭 동의 경로가 살아 있다: ' + out.slice(-600));
+  child.kill('SIGTERM');
+  await new Promise((resolve) => child.once('exit', resolve));
+  assert.ok(!/ReferenceError/.test(out), '시작 중 정의 오류 없음: ' + out.slice(-600));
+});
+
+// #3021: 샘플 층(sample-api.js)은 로컬 정적 확인용이다. 운영 주소에서는 서버가 답하지 않아도 샘플 자료를 쓰지 않는다.
+test('#3021 account 층 고르기: 운영 주소에서는 서버가 답하지 않아도 샘플이 아니라 서버 층만 쓴다', async () => {
+  const loadAccount = async (location) => {
+    const context = vm.createContext({
+      console, JSON, Object, Promise, String, Error,
+      location,
+      ServerApi: { probe: async () => false, mode: () => 'none', call: async (m) => 'server:' + m },
+      SampleApi: { call: async (m) => 'sample:' + m }
+    });
+    vm.runInContext(await readFile(ROOT + 'public/v5/account.js', 'utf8'), context, { filename: 'account.js' });
+    return vm.runInContext('account', context);
+  };
+  // 운영 주소(https://lovetree.padiem.net/v5/): 서버가 답하지 않아도 서버 층만.
+  const prod = await loadAccount({ pathname: '/v5/', search: '', hostname: 'lovetree.padiem.net', protocol: 'https:', assign() {} });
+  assert.equal(prod.sampleLayer(), false, '운영 주소는 샘플 층을 쓰지 않는다');
+  assert.equal(prod.server(), true, '운영 주소는 서버 층이다');
+  assert.deepEqual(await prod.list(), 'server:list', '프로브가 실패해도 샘플로 떨어지지 않는다');
+  // 로컬 정적 확인(127.0.0.1·localhost·file): 서버가 없으면 샘플 층.
+  for (const location of [
+    { pathname: '/v5/', search: '', hostname: '127.0.0.1', protocol: 'http:', assign() {} },
+    { pathname: '/v5/', search: '', hostname: 'localhost', protocol: 'http:', assign() {} },
+    { pathname: '/v5/index.html', search: '', hostname: '', protocol: 'file:', assign() {} }
+  ]) {
+    const local = await loadAccount(location);
+    assert.equal(local.sampleLayer(), true, '로컬 정적 확인 자리: ' + location.hostname);
+    assert.equal(local.server(), false, '로컬 정적 확인은 서버 층이 아니다: ' + location.hostname);
+    assert.deepEqual(await local.list(), 'sample:list', '로컬 정적 확인은 샘플 층을 쓴다');
+  }
+});
+
+test('#3000 묶음 C 쪽지 서버 연결: 메모·줄별 시각(ticks)이 트리 전용 값 표에 남고, 공개 읽기는 memoOpen 일 때만 메모를 준다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const guest = await boot(server.origin);
+  const one = await a.call('save', { tree: { name: '쪽지 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa'), moment('bbbbbbbbbbb', 10, 20)] } });
+  // 쪽지 두 줄 + 줄별 시각: change 가 트리 전용 값(lovetree_v5_tree_extras)으로 올라간다.
+  await a.call('change', { treeKey: one.key, momentKey: 'aaaaaaaaaaa', change: { memo: '첫 줄\n둘째 줄', ticks: [{ line: 0, t: 2.5 }, { line: 1, t: 7 }] } });
+  const mine = await a.api.readTreeExtras({ treeId: one.key });
+  assert.equal(mine.moments.aaaaaaaaaaa.memo, '첫 줄\n둘째 줄');
+  assert.deepEqual([...mine.moments.aaaaaaaaaaa.ticks].map((x) => [x.line, x.t]), [[0, 2.5], [1, 7]]);
+  // 공개 읽기: memoOpen 이 아니면 메모·ticks 가 빠진다(서버 규칙).
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: one.key });
+  const hidden = await guest.api.readTreeExtras({ shareId });
+  assert.equal(hidden.moments.aaaaaaaaaaa?.memo, undefined, '공개 전에는 메모가 오지 않는다');
+  // 주인이 메모를 공개하면 공개 읽기에도 메모가 온다.
+  await a.api.saveTreeExtras(one.key, { memoOpen: true });
+  const shown = await guest.api.readTreeExtras({ shareId });
+  assert.equal(shown.memoOpen, true);
+  assert.equal(shown.moments.aaaaaaaaaaa.memo, '첫 줄\n둘째 줄');
+  assert.deepEqual([...shown.moments.aaaaaaaaaaa.ticks].map((x) => [x.line, x.t]), [[0, 2.5], [1, 7]]);
+  // 기념일 · 머무는 순간 · 장르도 같은 표에 남는다.
+  await a.api.saveTreeExtras(one.key, { anniversaryDate: '2026-12-01', stayMomentKey: 'bbbbbbbbbbb', genre: 'night' });
+  const got = await a.api.readTreeExtras({ treeId: one.key });
+  assert.deepEqual([got.anniversaryDate, got.stayMomentKey, got.genre], ['2026-12-01', 'bbbbbbbbbbb', 'night']);
+});
+
+test('#3000 묶음 C 보기 허용 목록: 길(path)이 서버에 저장되어 다른 기기에도 남고, 허용 밖 모양은 400 이다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const one = await a.call('save', { tree: { name: '길 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
+  // 보기 바꾸기: 길(path) — 12-20 에 서버 허용 목록(V5_TREE_SKINS)에 들어갔다.
+  await a.call('look', { treeKey: one.key, skin: 'path' });
+  const mine = await a.api.readTreeExtras({ treeId: one.key });
+  assert.equal(mine.skin, 'path', '서버 표에 path 가 저장된다');
+  // 다른 기기(기기 캐시 없음)에도 서버 값으로 보인다.
+  const b = await boot(server.origin); await b.login(); await b.call('current');
+  const [seen] = await b.call('list');
+  assert.equal(seen.skin, 'path', '다른 기기의 목록에도 길(path)이 보인다');
+  const opened = await b.call('tree', { treeKey: one.key });
+  assert.equal(opened.skin, 'path', '다른 기기에서 연 트리도 길(path)이다');
+  // 허용 밖 값은 400 이고 기존 값은 그대로다.
+  await assert.rejects(() => a.api.saveTreeExtras(one.key, { skin: 'neon' }), (error) => String(error.message) === '400');
+  assert.equal((await a.api.readTreeExtras({ treeId: one.key })).skin, 'path', '거절된 뒤에도 path 그대로');
+
+});
+
+// #3000 묶음 B: 화면이 쓰는 기기 우선 저장(saveExtras)은 서버가 거절하면 조용히 삼키지 않고 알린다.
+// (쪽지 공개처럼 사용자가 누른 저장이 429 등으로 거절됐는데 성공한 줄 알고 지나가면 안 된다.)
+test('#3000 묶음 B 저장 실패: 기기 우선 저장은 서버가 거절하면 기기 값을 남기고 오류를 올린다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public', fail: (path, method) => path === '/api/v5/tree-extras' && method === 'PUT' ? 503 : 0 });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const one = await a.call('save', { tree: { name: '실패 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
+  await assert.rejects(() => a.api.saveExtras(one.key, { memoOpen: true }), (error) => String(error.message) === '503', '서버 거절을 조용히 넘기지 않는다');
+  const local = await a.api.readExtras({ treeId: one.key });
+  assert.equal(local?.memoOpen, true, '기기 값은 남는다');
+});
+
+test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 공유 주소로 되며, bare 면 메모성 값이 빠지고 취소·비공개·남의 변경은 막힌다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const guest = await boot(server.origin);
+  const one = await a.call('save', { tree: { name: '축하 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
+  const shareId = await a.api.shareTree(one.key);
+  assert.match(shareId, /^[\w-]{20,64}$/, '4.1 공유 행의 shareId 를 그대로 쓴다');
+  const saved = await a.api.saveShareState(shareId, {
+    form: 'heart', n: 30, days: 5, template: 'mind', skin: 'mind', bare: true, at: 'aaaaaaaaaaa',
+    looks: { memoView: 'letter', fold: { aaaaaaaaaaa: 'o' }, pins: { x: { m: 'mind', x: 1, y: 2 } }, whys: ['까닭'], board: { words: [{ text: '비밀 글', x: 1, y: 2 }], ties: [{ a: 'aaaaaaaaaaa', b: 'aaaaaaaaaaa', why: '비밀 까닭' }], paper: 1 } }
+  });
+  assert.deepEqual([saved.form, saved.n, saved.days, saved.bare], ['heart', 30, 5, true]);
+  // bare(메모 빼고 공유)면 메모성 값(보드 글·실 까닭·접기·핀)이 저장되지 않는다.
+  const looks = saved.looks;
+  assert.equal(looks.memoView, 'letter', '메모와 상관없는 모양 값은 남는다');
+  assert.equal('fold' in looks, false, '접기 빠짐');
+  assert.equal('pins' in looks, false, '핀 빠짐');
+  assert.equal('whys' in looks, false, '까닭 빠짐');
+  assert.deepEqual(looks.board.words, [], '보드 글 빠짐');
+  assert.equal(looks.board.ties[0].why, '', '실 까닭 빠짐');
+  assert.equal(looks.board.paper, 1);
+  // 다른 사람·로그인 전이 바꾸려 하면 막힌다(403 / 401).
+  await assert.rejects(() => b.api.saveShareState(shareId, { form: 'star', n: 1, days: 1 }), (error) => String(error.message) === '403');
+  await assert.rejects(() => guest.api.saveShareState(shareId, { form: 'star', n: 1, days: 1 }), (error) => ['401', '403'].includes(String(error.message)));
+  // 공개 읽기(게스트·다른 회원): 축하 상태가 보인다.
+  const seen = await guest.api.shareState(shareId);
+  assert.deepEqual([seen.form, seen.n, seen.days, seen.bare], ['heart', 30, 5, true]);
+  assert.equal((await b.api.shareState(shareId)).form, 'heart');
+  // 허용 밖 값은 400.
+  await assert.rejects(() => a.api.saveShareState(shareId, { form: 'heart', n: 0, days: 1 }), (error) => String(error.message) === '400');
+  await assert.rejects(() => a.api.saveShareState(shareId, { form: 'heart', n: 30 }), (error) => String(error.message) === '400');
+  await assert.rejects(() => a.api.saveShareState(shareId, { form: 'diamond', n: 1, days: 1 }), (error) => String(error.message) === '400');
+  // 주인이 바꾸면 같은 공유 주소가 새 값으로 보인다(만들기·바꾸기 같은 길).
+  const changed = await a.api.saveShareState(shareId, { form: 'star', n: 100, days: 13, template: 'mind', skin: 'mind', bare: false, looks: { fold: { a: 'o' } } });
+  assert.deepEqual([changed.form, changed.n, changed.days, 'fold' in changed.looks], ['star', 100, 13, true]);
+  // 비공개로 바꾸면 공유 상태를 볼 수 없다.
+  await a.call('open', { treeKey: one.key, on: false });
+  await assert.rejects(() => guest.api.shareState(shareId), (error) => ['403', '404'].includes(String(error.message)));
+  await a.call('open', { treeKey: one.key, on: true });
+  assert.equal((await guest.api.shareState(shareId)).form, 'star', '다시 공개하면 같은 주소로 보인다');
+  // 주인이 공유를 취소하면 410 이고, 취소된 공유는 주인도 바꿀 수 없다(409).
+  const sid2 = await a.api.shareTree(one.key);
+  await a.api.saveShareState(sid2, { form: 'tree', n: 30, days: 2, template: 'mind', skin: 'mind', bare: true, looks: {} });
+  assert.equal((await guest.api.shareState(sid2)).form, 'tree');
+  await a.api.revokeShare(sid2);
+  await assert.rejects(() => guest.api.shareState(sid2), (error) => String(error.message) === '410');
+  await assert.rejects(() => a.api.saveShareState(sid2, { form: 'star', n: 1, days: 1 }), (error) => String(error.message) === '409');
+  await assert.rejects(() => guest.call('tree', { treeKey: sid2 }), (error) => ['404', '410'].includes(String(error.message)));
 });
