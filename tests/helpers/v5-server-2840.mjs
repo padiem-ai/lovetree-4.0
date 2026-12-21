@@ -551,6 +551,26 @@ export const cupLangAudit = (p) => p.evaluate(() => {
   };
 });
 
+// #3045 언어 점검(화면 감사): 문서·판 가로 넘침, 단추 글자 잘림, undefined/null/NaN.
+// host: 'arcade' = 놀이 그림자 뿌리(#panel) · 'me' = 동의 설정 창(#me) · null = 문서 전체.
+export const langSurfaceAudit = (p, host = null) => p.evaluate((host) => {
+  const root = host === 'arcade' ? (document.getElementById('arcade')?.shadowRoot || null) : host === 'me' ? document.getElementById('me') : null;
+  const box = host === 'arcade' ? (root?.querySelector('#panel') || root) : (root || document.body);
+  if (!box) return { ready: false };
+  const vis = (el) => el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden';
+  const clipped = [...box.querySelectorAll('button')].filter(vis)
+    .filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)
+    .map((b) => (b.id || String(b.className).slice(0, 16)) + ' "' + (b.textContent || '').trim().slice(0, 20) + '" ' + b.scrollWidth + '>' + b.clientWidth);
+  const text = box.textContent || '';
+  return {
+    ready: true,
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    bodyOverflow: box.scrollWidth - box.clientWidth,
+    clipped,
+    bad: /undefined|\bnull\b|NaN/.test(text)
+  };
+}, host);
+
 export const cupAudit = (p) => p.evaluate(() => {
   const d = document.getElementById('cupBox');
   if (!d || !d.open) return { open: false };
