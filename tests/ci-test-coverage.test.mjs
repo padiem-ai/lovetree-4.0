@@ -240,7 +240,8 @@ test('#1923 실제 워크플로: 책 시험 11개가 빠져 있던 구멍이 막
 const PATH_GATED = [
   ['board-overlay-1365.yml', 'tests/v41-board-overlay-1365.test.mjs', 'public/v41/**'],
   ['visit-caption-1765.yml', 'tests/v41-visit-caption-1765.test.mjs', 'public/v41/**'],
-  ['v5-server-2840.yml', 'tests/v5-server-browser-2840.test.mjs', 'public/v5/**']
+  ['v5-server-2840.yml', 'tests/v5-server-browser-2840.test.mjs', 'public/v5/**'],
+  ['v5-server-2840.yml', 'tests/v5-server-browser-2840-lang-door.test.mjs', 'public/v5/**']
 ];
 const pathsOf = text => {
   const lines = text.replace(/\r\n/g, '\n').split('\n');

@@ -542,7 +542,8 @@ async function two(g,key=''){
  if(!Store.nick){await Store.ready();if(!Store.nick){
    if(key){
      const state=await account.roomPeek(key);
-     if(state==='full')return loginGate(g?.id||null,T('roomFull'));
+     // #3061: 두 사람이 찬 방이면 로그인 안내 대신 '방이 찼어요'와 홈으로를 먼저 보여 준다.
+     if(state==='full')return roomNotice(T('roomFullTitle'),T('roomFull'));
      if(state==='closed')return roomNotice(T('roomClosed'));
      if(state==='expired')return roomNotice(T('roomExpired'));
      return loginGate(g?.id||null);

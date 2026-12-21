@@ -143,7 +143,8 @@ const ALLOWED = new Map([
   // #2824 C: 내 프로필(한마디·대표 트리) — 본인 것만 읽고 저장한다.
   ['/api/community/me/profile', new Set(['GET','PUT'])],
   // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록 — 로그인한 본인 것만 읽고(GET) 쓴다(POST).
-  ['/api/v5/plays', new Set(['GET', 'POST'])],
+  // #3061: 도전 보내기 '공개로 바꾸기'가 놀이 공개 범위를 PATCH로 바꾼다(서버도 PATCH를 받는다).
+  ['/api/v5/plays', new Set(['GET', 'POST', 'PATCH'])],
   // #3000 묶음 D: 러브트리 5 사람 모으기·빠졌다·러비 목록 — 공개 읽기(GET), 내 모으기(GET·PUT), 빠졌다(GET·POST).
   ['/api/v5/lovees', new Set(['GET'])],
   ['/api/v5/people', new Set(['GET'])],
@@ -154,7 +155,8 @@ const ALLOWED = new Map([
   ['/api/v5/tree-extras/import', new Set(['POST'])],
   // #3000 묶음 E·F: 놀이 수(공개 읽기·기록), 2인 방(만들기·들어가기·차례·나가기), 축하 공유 상태(공개 읽기·주인 쓰기).
   ['/api/v5/play-counts', new Set(['GET', 'POST'])],
-  ['/api/v5/rooms', new Set(['POST'])],
+  // #3061: 로그인 전에도 방이 찼는지 상태만 읽는다(GET) · 만들기·입장·차례·나가기(POST).
+  ['/api/v5/rooms', new Set(['GET', 'POST'])],
   ['/api/v5/share-state', new Set(['GET', 'PUT'])],
   // #3021: 러브트리 5 발견 게시물·반응 — 공개 읽기·내 목록(GET), 올리기(POST), 지도용 나라 집계(GET). 항목·반응 경로는 아래 정규식.
   ['/api/v5/discoveries', new Set(['GET', 'POST'])],

@@ -599,6 +599,7 @@ globalThis.LANG={
  "nickname":"ニックネーム",
  "myLoveeSpace":"マイラビー空間",
  "logOut":"ログアウト",
+ "logout":"ログアウト",
  "send":"送る",
  "notesWillShowToo":"メモも表示されます",
  "share2":"シェアする",

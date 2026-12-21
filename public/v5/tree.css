@@ -85,6 +85,8 @@
 #seeMore{display:flex;justify-content:center;padding-top:6px}#seeMore{gap:8px}#seeMore:not(:has(>:not([hidden]))){display:none}#seeMore .line{height:42px;font-size:16px}#seeMore .yes{height:42px}
 #sidePanel{flex:1;min-height:0;height:0;display:flex;flex-direction:column}
 #sidePanel header{display:flex;align-items:center;justify-content:space-between;padding-left:6px;height:44px;flex:none}
+/* #3045: 댓글 판 머리의 '닫기'(.plain 기본 높이 48px)가 머리줄(44px) 밖으로 2px 넘쳐 아래 목록 첫 줄을 덮었다 — 머리줄 높이에 맞춰 44px로 둔다. */
+#sidePanel header .plain{height:44px;min-height:44px;flex:none}
 .talks{list-style:none;margin:0;padding:0 6px;overflow-y:auto;flex:1;min-height:0;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
 .talks li{position:relative;padding:10px 64px 10px 0;border-bottom:1px solid var(--rule)}.talks li.nothing{border:0;color:var(--soft);padding:26px 0;text-align:center}
 .talks b{font-size:14px;color:var(--soft);font-weight:680}.talks p{font-size:17px;font-weight:600;overflow-wrap:anywhere}
@@ -99,7 +101,8 @@
 .next{font-size:26px;line-height:1;color:var(--soft);display:grid;place-items:center}.next:hover{background:var(--lemon);border-color:var(--lemon);color:var(--on)}
 .groves{position:absolute;left:50%;bottom:0;translate:-50% 0;gap:8px}.groves b{font-weight:740;min-width:92px;text-align:center}.groves button{width:34px;height:34px;font-size:21px}
 .groves button:disabled,#seePrev:disabled,#seeNext:disabled{opacity:.3}
-.cells{position:absolute;inset:0;display:grid;grid-template:repeat(6,minmax(0,1fr))/repeat(5,minmax(0,1fr));gap:clamp(5px,.6vw,12px);padding:4px}
+/* #3045: 보기 칸이 낮은 화면(390)에서 6줄이 225px 에 다 안 들어가 칸 단추(최소 44px)가 아래 줄을 덮었다 — 줄 높이를 최소 44px 로 두고 판 안에서 세로로 굴린다(넓은 화면은 그대로). */
+.cells{position:absolute;inset:0;display:grid;grid-template:repeat(6,minmax(44px,1fr))/repeat(5,minmax(0,1fr));gap:clamp(5px,.6vw,12px);padding:4px;overflow-y:auto;overscroll-behavior:contain}
 .shape:has(>.groves:not([hidden])) .cells{bottom:40px}
 .cell{position:relative;border-radius:10px;border:1.5px dashed color-mix(in srgb,var(--ink) 28%,transparent);display:grid;place-items:center;overflow:hidden;min-width:0;min-height:0}
 .cell:has(img){border:0}.cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -211,6 +214,8 @@
 #momentMenu .menuItem{display:flex;align-items:center;min-height:44px;padding:0 12px;border-radius:11px;background:var(--surface);font-size:15px;font-weight:660;text-align:left;overflow:hidden;text-overflow:ellipsis}
 #momentMenu .menuItem:hover{background:var(--line)}
 #momentMenu .menuItem.back{background:none;color:var(--soft)}
+/* #3045: 좁은 화면에서 머리줄이 두 줄로 접힐 때 윗줄 단추와 아랫줄 러브트리 4.1 단추의 누름 칸(위 9px 확장)이 겹치지 않게 줄 사이를 11px 로. */
+/* #3045: 좁은 화면 두 줄 머리줄에서 러브트리 4.1 단추의 위쪽 누름 확장(9px)이 윗줄 단추와 2px 겹쳤다 — 위 확장을 5px 로 줄여 이웃과 1px 여유를 둔다. */
 @media(max-width:760px){#treeTop .to41{margin-left:auto}}
 /* ---------- 전체 화면 (#2955): 브라우저 전체 화면, 안 되면 화면 가득 ---------- */
 #see.fs{position:fixed;inset:0;z-index:70;width:100vw;max-width:none;min-width:0;height:100dvh;margin:0;padding:12px 16px;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow-y:auto}
@@ -387,6 +392,9 @@
 #atMenu button{min-height:44px}
 #shapeMenu button{min-height:44px}
 .talks .plain,.talks .xlate{min-height:44px;min-width:44px}
+/* #3045: 트리 머리줄의 러브트리 4.1 단추는 바로 아래 영상 단추(#seeStill)에 닿아 있었다 — 누름 칸 44px은 그대로 두고 아래 확장을 4px로 줄여 위로(10px) 옮긴다(3px 틈). */
+#treeTop .to41::after{top:-10px;bottom:-4px}
+@media(max-width:760px){#treeTop .to41::after{top:-6px}}
 #trayTab{min-height:47px}
 .tnote .from{min-height:44px}
 /* 기념일 설정(달력 세 번째 자리) */
@@ -397,7 +405,8 @@
 @media(max-width:760px){
  #band,#paperSlot{height:clamp(64px,calc(100dvh - 620px),150px);min-height:64px}
  #paperSlot{padding:3px 4px;gap:4px}
- #paperSlot #memoBar{flex-direction:column;padding:2px;align-self:center}
+ /* #3045: 쪽지 막대를 세로 한 줄로 두면 4×44px=186px 이 쪽지 칸(150px)보다 높아 위아래로 21px 넘쳐 영상 단추 줄과 트리 머리줄을 덮었다 — 넘치면 두 줄로 접히게 한다(쪽지 칸 안에 들어옴). */
+ #paperSlot #memoBar{flex-direction:column;flex-wrap:wrap;justify-content:center;max-height:100%;padding:2px;align-self:center}
  #paperSlot #memoBar button{font-size:12px;padding:0 6px}
  #paperSlot .notes li{font-size:15px}
  #seeLoop,#seeMix{width:44px;height:44px}

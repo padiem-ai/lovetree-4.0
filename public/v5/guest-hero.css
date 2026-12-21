@@ -12,6 +12,7 @@
 #todayHero .heroDoor{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;text-decoration:underline;text-underline-offset:3px}
 #todayHero .heroBtns{gap:8px 12px}
 #todayHero .heroDots{padding-block:8px}
+/* #3045: 막대 4px + 위아래 20px = 44px 누름 칸(bar 모양은 그대로). */
 #todayHero .heroDots button::after{inset:-20px -2px}
 @media(max-width:760px){
  #heroSlot{margin-top:14px}
