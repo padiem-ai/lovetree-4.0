@@ -1907,10 +1907,15 @@ test('1366 주요 화면: 이름 없는 조작 요소 0 · 대화 상자 Esc 닫
   };
   const scanUnnamed = async (page, label) => {
     for (const frame of page.frames()) {
-      if (!frame.url().startsWith(world.origin)) continue;
-      let list = [];
-      try {
-        list = await frame.evaluate(() => {
+      if (frame.isDetached() || !frame.url().startsWith(world.origin)) continue;
+      let list = null, lastError = null;
+      // 화면 전환 중인 프레임은 평가 도중 문서가 바뀔 수 있다(Execution context was destroyed).
+      // 그때는 곧바로 실패로 세지 않고 그 프레임이 새 문서에 자리를 잡을 때까지 잠시 기다려 다시 잰다.
+      for (let attempt = 0; attempt < 5 && list === null; attempt++) {
+        if (frame.isDetached()) break;
+        try {
+          await frame.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {});
+          list = await frame.evaluate(() => {
           const interactive = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="combobox"], [role="searchbox"], [role="option"]';
           const blocked = (el) => {
             for (let node = el; node; node = node.parentElement || node.getRootNode?.().host || null) {
@@ -1967,8 +1972,16 @@ test('1366 주요 화면: 이름 없는 조작 요소 0 · 대화 상자 Esc 닫
           walk(document);
           return found;
         });
-      } catch (error) {
-        findings.push(`${label} [scan-error] ${error.message}`);
+        } catch (error) {
+          lastError = error;
+          const message = String(error?.message || error);
+          if (!/Execution context was destroyed|because of a navigation|Cannot find context|detached/i.test(message)) break;
+          await page.waitForTimeout(150);
+        }
+      }
+      if (list === null) {
+        if (!frame.isDetached()) findings.push(`${label} [scan-error] ${lastError?.message || lastError || 'frame scan failed'}`);
+        continue;
       }
       for (const item of list) findings.push(`${label} [unnamed] ${item}`);
     }
