@@ -1104,6 +1104,9 @@ test('#3060 A-1 손님 잠금: 순간·트리·러비·사람 화면은 로그�
       const home = await p.evaluate(() => ({ nick: Store.nick, hero: !document.getElementById('todayHero').hidden, pick: document.querySelector('#todayHero .pick').textContent, path: location.pathname }));
       if (home.nick !== '') fails.push([width, 'guest-home-nick', home.nick]);
       if (!home.hero || home.pick !== '러브트리 추천') fails.push([width, 'guest-home-hero', home]);
+      // #3071: 불러오기 실패 안내는 손님 첫 화면에 잘못 뜨지 않는다(정상일 때는 숨어 있다).
+      const failBox = await p.evaluate(() => ({ hidden: document.getElementById('loadFail')?.hidden !== false, shown: !!document.getElementById('loadFail') && document.getElementById('loadFail').getClientRects().length > 0 }));
+      if (!failBox.hidden || failBox.shown) fails.push([width, 'guest-loadfail', failBox]);
       // 손님 요청: 남의 목록을 부르지 않는다 — /api/v5/lovees · /api/v5/plays?scope=public · /api/v5/discoveries · /api/v5/cups 를 부른 적이 없다.
       const called = server.calls.filter((c) => /^\/api\/v5\/(lovees|plays|discoveries|cups)$/.test(c.path));
       if (called.length) fails.push([width, 'guest-home-requests', called.map((c) => c.path)]);
