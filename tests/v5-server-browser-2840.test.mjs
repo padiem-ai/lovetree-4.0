@@ -2581,6 +2581,97 @@ test('#3029 고침: 390 쪽지 접기·결과 쪽지 줄·댓글 자리 셋 이�
   await f.ctx.close();
 });
 
+// #3029 후속: 보기 나머지 — 15종 모두 1366·390 에서 누름 칸 44px 이상 · 글자 겹침 0 · 잘림 0 · 가로 넘침 0 · 화면 오류 0.
+// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일에 붙인다.)
+const V15 = ['나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'];
+// 보기 칸(그림자 뿌리 안)을 잰다. 누름 칸은 ::before·::after 로 넓힌 몫까지 보되, 판이 변형(scale·rotate)으로 줄어든 만큼을 곱해 화면 기준으로 잰다.
+function shapeAudit15(sel) {
+  const host = document.getElementById('treeShape'), box = host.querySelector('.limeBox'), root = box && box.shadowRoot, base = root || host, scope = (sel && base.querySelector(sel)) || base;
+  const hr = host.getBoundingClientRect();
+  const rectOf = (el) => {
+    const r = el.getBoundingClientRect(), zx = el.offsetWidth ? r.width / el.offsetWidth : 1, zy = el.offsetHeight ? r.height / el.offsetHeight : 1;
+    let l = r.left, tp = r.top, rr = r.right, b = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const a = getComputedStyle(el, ps); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+      const px = (v) => (v === 'auto' || v === '' ? NaN : parseFloat(v));
+      const L = px(a.left), R = px(a.right), T = px(a.top), B = px(a.bottom);
+      if (!isNaN(L)) l = Math.min(l, r.left + L * zx); if (!isNaN(R)) rr = Math.max(rr, r.right - R * zx);
+      if (!isNaN(T)) tp = Math.min(tp, r.top + T * zy); if (!isNaN(B)) b = Math.max(b, r.bottom - B * zy);
+    }
+    return { w: rr - l, h: b - tp };
+  };
+  const vis = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'; };
+  const all = [...scope.querySelectorAll('*')].filter((e) => e.tagName !== 'STYLE' && vis(e));
+  const texts = all.filter((e) => { let t = ''; for (const n of e.childNodes) if (n.nodeType === 3) t += n.textContent; return t.trim().length > 0; });
+  const overlaps = [];
+  for (let i = 0; i < texts.length; i += 1) for (let j = i + 1; j < texts.length; j += 1) {
+    const a = texts[i], b = texts[j]; if (a.contains(b) || b.contains(a)) continue;
+    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+    if (ox > 2 && oy > 2) overlaps.push((a.textContent || '').trim().slice(0, 12) + ' × ' + (b.textContent || '').trim().slice(0, 12) + ' ' + Math.round(ox) + '×' + Math.round(oy));
+  }
+  const small = all.filter((e) => e.tagName === 'BUTTON' || e.tagName === 'A' || e.tagName === 'INPUT' || e.getAttribute('role') === 'button')
+    .map((e) => ({ n: (e.innerText || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 12), ...rectOf(e) }))
+    .filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.n + ' ' + x.w.toFixed(1) + '×' + x.h.toFixed(1));
+  // 보기 칸 밖으로 나간 글자. 끌어 옮기는 넓은 판(.field·.endless)과 스크롤 상자 안의 글자는 사용자가 끌어 볼 수 있으므로 빼고 센다.
+  const inSurface = (e) => { for (let n = e; n && n !== scope; n = n.parentElement) { if (n.classList && (n.classList.contains('field') || n.classList.contains('endless'))) return true; const s = getComputedStyle(n); if (/(auto|scroll)/.test(s.overflowX) || /(auto|scroll)/.test(s.overflowY)) return true; } return false; };
+  const clipped = texts.filter((e) => { if (inSurface(e)) return false; const r = e.getBoundingClientRect(); return r.right > hr.right + 2 || r.left < hr.left - 2 || r.bottom > hr.bottom + 2 || r.top < hr.top - 2; }).map((e) => (e.textContent || '').trim().slice(0, 14));
+  return { overlaps, small, clipped: clipped.length, clippedSample: clipped.slice(0, 4), overflow: document.documentElement.scrollWidth - innerWidth };
+}
+
+test('#3029 후속 보기 15종: 1366·390 모두 누름 칸 44px 이상·글자 겹침 0·잘림 0·가로 넘침 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    // 순간 일곱(메모 둘 · 담은 날 일곱) — 길은 날짜로 나뉘고, 보드는 메모가 붙고, LP·회전 카드는 일곱 장이 된다.
+    const key = await dev.p.evaluate(async () => (await account.save({ name: '보기 15종', skin: 'mind', moments: Array.from({ length: 7 }, (_, i) => ({
+      momentKey: 'v15-moment-0000' + (i + 1), id: 'dQw4w9WgXcQ', start: 1 + i * 2, hit: 2 + i * 2, end: 5 + i * 2, whole: false, out: false,
+      note: '순간 ' + (i + 1), memo: i % 3 === 1 ? '메모 ' + (i + 1) : '', shape: '하트', vertical: false, videoTitle: '영상 ' + (i + 1), at: Date.UTC(2026, 10, 1 + i * 4)
+    })) })).key);
+    await openTree(dev, key);
+    for (const name of V15) {
+      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await dev.p.locator('#seeShape').click();
+      await dev.p.waitForTimeout(120);
+      await dev.p.locator('#shapeMenu button', { hasText: name }).first().click();
+      await dev.p.waitForTimeout(250);
+      // 첫 그리기의 들머리 움직임을 끈다(같은 모양을 한 번 더 그리면 calm 이 붙는다) — 모양 사이 대기를 줄인다.
+      await dev.p.evaluate(() => document.getElementById('treeShape').again?.());
+      await dev.p.waitForTimeout(350);
+      await dev.p.evaluate(() => { const tp = document.getElementById('treePage'); tp.scrollTop = tp.scrollHeight; });
+      await dev.p.waitForTimeout(150);
+      const a = await dev.p.evaluate(shapeAudit15);
+      assert.deepEqual(a.overlaps, [], width + ' ' + name + ': 글자 겹침 0');
+      assert.deepEqual(a.small, [], width + ' ' + name + ': 누름 칸 44px 미만 0');
+      assert.equal(a.clipped, 0, width + ' ' + name + ': 보기 칸 밖으로 잘린 글자 0 — ' + a.clippedSample.join(' | '));
+      assert.equal(a.overflow, 0, width + ' ' + name + ': 가로 넘침 0');
+      if (name === '그림책') {
+        // 표지를 열면 책갈피 숫자·한 장 넘기기가 나온다 — 그때도 겹침 0·누름 44px·잘림 0
+        await dev.p.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.jacket')?.click());
+        await dev.p.waitForTimeout(1500);
+        const openBook = await dev.p.evaluate(shapeAudit15);
+        assert.deepEqual(openBook.overlaps, [], width + ' 그림책(펼침): 글자 겹침 0');
+        assert.deepEqual(openBook.small, [], width + ' 그림책(펼침): 누름 칸 44px 미만 0');
+        assert.equal(openBook.clipped, 0, width + ' 그림책(펼침): 잘린 글자 0 — ' + openBook.clippedSample.join(' | '));
+      }
+      if (name === '서재') {
+        // 책을 펼치면 점 단추·영상 카드가 나온다 — 그 안에서도 겹침 0·누름 44px·잘림 0
+        await dev.p.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.shelfOpenBtn')?.click());
+        await dev.p.waitForTimeout(900);
+        const openShelf = await dev.p.evaluate(shapeAudit15, '.shelfOpen');
+        assert.deepEqual(openShelf.overlaps, [], width + ' 서재(펼침): 글자 겹침 0');
+        assert.deepEqual(openShelf.small, [], width + ' 서재(펼침): 누름 칸 44px 미만 0');
+        assert.equal(openShelf.clipped, 0, width + ' 서재(펼침): 잘린 글자 0 — ' + openShelf.clippedSample.join(' | '));
+        await dev.p.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.sb-back')?.click());
+        await dev.p.waitForTimeout(350);
+      }
+    }
+    assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+});
+
 // #3022: v5 메뉴 읽기 이름은 고른 말의 사전 열쇠(menu)를 쓰고, 대문의 영문 장식·지어낸 한글 샘플 문장은 빼며 예시에는 러브트리 추천 표시를 단다.
 test('#3022 대문: 메뉴 읽기 이름이 일본어이고 예시는 러브트리 추천 표시이며 영문 장식·지어낸 한글 문장이 없다(390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });

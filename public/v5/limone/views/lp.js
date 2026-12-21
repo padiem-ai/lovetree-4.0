@@ -14,7 +14,17 @@ export function draw(host,tree,o){
    disc.animate([{translate:'0 200%'},{translate:'0 0'}],{duration:790,delay:200,easing:'cubic-bezier(.18,.78,.18,1)',fill:'backwards'}).onfinish=()=>box.classList.remove('change')
   }
   let pos=goal,raf=0,moved=false;
-  const paint=()=>covers.forEach((el,i)=>{const d=i-pos,a=Math.abs(d);el.style.visibility=a>6.5?'hidden':'';el.style.transform='translateX('+(d*62+Math.sign(d)*Math.min(1,a)*14)+'%) translateZ('+-Math.min(6,a)*.4*el.offsetWidth+'px) rotateY('+-Math.max(-2,Math.min(2,d))*31+'deg) scale('+(1-Math.min(6,a)*.05)+')';el.style.zIndex=90-Math.round(a*9);el.style.opacity=a>4.5?Math.max(0,6-a):1});
+  const paint=()=>covers.forEach((el,i)=>{
+   const d=i-pos,a=Math.abs(d),w=el.offsetWidth||1,shrink=1-Math.min(6,a)*.05,turn=Math.min(2,a)*31*Math.PI/180,flat=Math.cos(turn)*shrink;
+   // #3029 후속: 좁은 칸에서는 표지가 겹쳐 너무 작아진다 — 앞 세 장만 두고 칸 사이를 44px 이상 벌려 누름 칸을 지킨다.
+   const narrow=w<64,pitch=Math.max(w*.62,narrow?44:0),lean=w*.14,seen=a<(narrow?2.4:6.5),shift=narrow?-pitch*Math.min(Math.max(r-1,0),2)/2:0;
+   el.style.visibility=seen?'':'hidden';
+   el.style.transform='translateX('+(shift+d*pitch+Math.sign(d)*Math.min(1,a)*lean)+'px) translateZ('+-Math.min(6,a)*.4*w+'px) rotateY('+-Math.max(-2,Math.min(2,d))*31+'deg) scale('+shrink+')';
+   el.style.zIndex=90-Math.round(a*9);el.style.opacity=a>4.5?Math.max(0,6-a):1;
+   // 돌아선 만큼(cos) · 줄어든 만큼(scale) 작게 그려지는 몫까지 넓혀, 보이는 표지의 누름 칸이 44px 이상이 되게 한다.
+   const needW=46/Math.max(.2,flat),needH=46/Math.max(.2,shrink);
+   el.style.setProperty('--hitw',needW>w?Math.ceil(needW)+'px':'0px');el.style.setProperty('--hith',needH>w?Math.ceil(needH)+'px':'0px');
+  });
   function slide(to,ms=420){const from=pos,t0=performance.now();cancelAnimationFrame(raf);const step=now=>{if(!row.isConnected)return;const t=Math.min(1,(now-t0)/(quick?1:ms));pos=from+(to-from)*(1-(1-t)**4);paint();if(t<1)raf=requestAnimationFrame(step);else{o.hold(false,true);if(to!==goal)move(start+to)}};raf=requestAnimationFrame(step)}
   if(was!==undefined&&was!==selected&&was>=start&&was<start+r){pos=was-start;paint();slide(goal,600)}else paint();
   host._ro=new ResizeObserver(paint);host._ro.observe(row);
