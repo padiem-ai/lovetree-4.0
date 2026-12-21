@@ -23,6 +23,7 @@ export const INSTALL_FILES = new Set([
   'public/v41/thumb-fallback.mjs', 'public/v41/views/shelf/shelf-model.mjs', 'public/v41/visit-mode.mjs',
   'tools/admin-role.mjs', 'tools/env-file.mjs', 'tools/ops-reply.mjs',
   'tools/relink-opinion-author.mjs', 'tools/persona-key.mjs', 'tools/accounts-recent.mjs', 'tools/ops-notify.mjs',
+  'scripts/generic-smoke.mjs',
   'package.json', 'package-lock.json'
 ]);
 
