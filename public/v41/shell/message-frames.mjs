@@ -6,6 +6,7 @@ import {visitSelectionRoute} from '../selection-location.mjs';
 import {memberPrefs} from '../member-session.mjs';
 import { handleMapConnect } from './map-connect.mjs';
 import { handleMapLayout } from './map-layout-save.mjs';
+import { handleMapFlyStyle } from './map-fly-style-save.mjs';
 
 // 261118 대표 지적 2차 5: 서재 화면이 알려 준 '마지막에 본 트리'(가운데 책의 트리).
 // 서재 화면에서 콕·보드·지도 탭을 누르면 이 트리로 열린다(shell.mjs의 data-view 눌림에서 쓴다).
@@ -165,6 +166,7 @@ export function watchFrameMessages(deps, openSharePanel) {
     if (data?.type === MSG.mapConnect) { handleMapConnect({ data, event, frame, deps }); return; }
     // #2622: 지도 배치 저장 — 도우미가 옮긴 자리를 트리 작업 공간 문서에 담는다(보드 '내 배치'와 같은 길, 새 표 없음).
     if (data?.type === MSG.mapLayout) { handleMapLayout({ data, event, frame, deps }); return; }
+    if (data?.type === MSG.mapFlyStyle) { handleMapFlyStyle({ data, event, frame, deps }); return; }
     if (data?.type === MSG.theme) { applyTheme(); paintThemeControls(); }
     if (data?.type === MSG.journeyStep) { journey.noteJourneyStep(data.step); return; }
     if (data?.type === MSG.journeySave) { if (getSource() === 'share') return; journey.saveFirstJourney(data.draft); return; }
