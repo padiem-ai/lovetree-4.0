@@ -73,15 +73,16 @@ const Places=(()=>{
   return d
  }
  // 팔로우 단추: 로그인 안 했으면 로그인으로, 했으면 4.x 팔로우와 같은 길(account.follow)
- function followBtn(who){
-  const b=LT.button('cardFollow','');b.dataset.who=who;
-  const paint=()=>{const on=follows.has(who);b.textContent=on?T('following'):T('follow');b.setAttribute('aria-pressed',on?'true':'false');b.className='cardFollow '+(on?'line':'yes')};
-  paint();
+ // #3060 A-4: 작게(small) = 러비 목록 카드의 이름 옆 단추 — 보이는 높이 28px·누름 칸 44px, 팔로잉이면 회색(people.css 아니라 browse.css 의 .smallFollow)
+ function followBtn(who,small=false){
+  const b=LT.button('','');b.dataset.who=who;
+  const paint=(el,on)=>{el.textContent=on?T('following'):T('follow');el.setAttribute('aria-pressed',on?'true':'false');el.className=small?'cardFollow smallFollow':'cardFollow '+(on?'line':'yes')};
+  paint(b,follows.has(who));
   b.onclick=async e=>{e.stopPropagation();
    if(!Store.nick){LT.join({run:async()=>{await account.follow(who,true);return null}});return}
    const on=!follows.has(who);
    try{await account.follow(who,on);on?follows.add(who):follows.delete(who);
-    document.querySelectorAll('.cardFollow').forEach(x=>{if(x.dataset.who!==who)return;const on2=follows.has(who);x.textContent=on2?T('following'):T('follow');x.setAttribute('aria-pressed',on2?'true':'false');x.className='cardFollow '+(on2?'line':'yes')});
+    document.querySelectorAll('.cardFollow').forEach(x=>{if(x.dataset.who===who)paint(x,follows.has(who))});
    }catch{LT.toast(T('pleaseTryAgain'))}
   };
   return b
@@ -124,19 +125,21 @@ const Places=(()=>{
   const draw=()=>{
    const list=all.filter(x=>lvSort!=='mine'||follows.has(x.who)).sort((a,b)=>lvSort==='new'?b.since-a.since:score(b)-score(a)||b.fans-a.fans||b.trees-a.trees);
    $sort.replaceChildren(swap([['followers',T('byFollowers')],['new',T('newcomers')],['mine',T('following')]],lvSort,k=>{lvSort=k;draw()}));
-   body.classList.toggle('lvRank',lvSort==='followers');
+   body.classList.remove('lvRank');
    if(!list.length){body.replaceChildren(LT.el('p','brNone',all.length?T('searchLoveesEmpty'):T('noLoveesYet')));return}
-   const nodes=list.map((x,i)=>{
+   // #3060 A-4: 러비 목록의 큰 순위 숫자는 뺀다(정렬은 그대로 팔로워 순). [팔로우]는 이름 옆 작은 단추.
+   const nodes=list.map(x=>{
     const d=LT.el('div','loveeCard2');
     const b=LT.button('loveeHead','',()=>LT.toast(People.name(x.who)||x.who));
     const t=LT.el('span'),av=LT.el('i','avatar',(x.who[0]||'?').toUpperCase());
     t.append(LT.el('b','',x.who),LT.el('small','',LT.list(T('followersN',x.fans),T('treesN',x.trees))));
-    b.append(av,t);d.append(b);
+    b.append(av,t);
+    const top=LT.el('div','loveeTop');top.append(b);
+    if(x.who&&x.who!==Store.nick)top.append(followBtn(x.who,true));
+    d.append(top);
     const c=LT.el('div','loveeCovers');
     c.append(...x.ts.slice(0,3).map(tr=>{const k=LT.button('','',()=>LT.go('/tree?t='+encodeURIComponent(tr.key)),tr.name);const img=LT.pic(LT.el('img'),(tr.moments.find(m=>!m.out)||tr.moments[0]));img.alt='';k.append(img);return k}));
     if(x.ts.length)d.append(c);
-    if(x.who&&x.who!==Store.nick)d.append(followBtn(x.who));
-    if(lvSort==='followers'){const w=LT.el('div','lvRow'+(i<3?' lvTop':''));w.append(LT.el('em','',String(i+1)),d);return w}
     return d
    });
    body.replaceChildren(...nodes);

@@ -803,7 +803,7 @@ test('#3021 5·7번 화면: 대상 나라 저장·빈칸·위치 추측 없음, 
   const bDisc = await server.discoveryService.create({ subjectId: 'subject-b', body: { source: 'link', videoId: 'padiem00009', start: 0, end: 5, title: '비의 발견', subjectType: 'person', visibility: 'public', targetCountry: 'jp' } });
   const rid = bDisc.discovery.discoveryId;
   const openSettings = async () => {
-    await p.evaluate(() => { Arcade.shut(); document.querySelector('[data-do=me]').click(); });
+    await p.evaluate(() => { Arcade.shut(); document.querySelector('[data-do=me]').click(); document.getElementById('quickMe').click(); });
     await p.locator('#me[open]').waitFor({ timeout: 10000 });
     await p.locator('#meMatchSettings').waitFor({ timeout: 15000 });
   };
@@ -934,7 +934,7 @@ test('#3021 5·7번 화면: 대상 나라 저장·빈칸·위치 추측 없음, 
     const k = (await account.save({ name: '삼구공구 나무', skin: 'mind', moments: [{ momentKey: 'cm390-m1', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: '삼구공구', memo: '', shape: '하트', vertical: false, videoTitle: '' }] })).key;
     await account.open(k, true);
   });
-  await q.evaluate(() => { Arcade.shut(); document.querySelector('[data-do=me]').click(); });
+  await q.evaluate(() => { Arcade.shut(); document.querySelector('[data-do=me]').click(); document.getElementById('quickMe').click(); });
   await q.locator('#meMatchSettings').waitFor({ timeout: 15000 });
   await q.waitForFunction(() => document.querySelectorAll('#meMatchSettings .meTreeRow').length === 1, null, { timeout: 15000 });
   await auditB('me', '390 계정 설정');
