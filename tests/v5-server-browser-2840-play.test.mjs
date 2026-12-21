@@ -551,14 +551,37 @@ test('#3034 화면: 상대가 나가면 남은 사람에 3초 안 안내 · 도�
   await G.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
   const gp = await G.newPage(); const gerr = []; gp.on('pageerror', (e) => gerr.push(String(e)));
   await gp.goto(server.origin + '/v5/room?k=' + key2, { waitUntil: 'load' });
-  await gp.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#goLogin'), null, { timeout: 15000 });
-  const gPanel = await gp.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#panel').textContent);
-  assert.match(gPanel, /로그인하면 저장하고 함께 놀 수 있어요/, '로그아웃이면 로그인 안내와 함께');
-  assert.match(gPanel, /방이 찼어요/); assert.match(gPanel, /이미 두 사람이 있는 방이에요/);
+  // #3061: 두 사람이 찬 방이면 로그아웃 문맥에도 로그인 안내 대신 '방이 찼어요'와 홈으로를 먼저 보여 준다.
+  await gp.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#dialogTitle')?.textContent === '방이 찼어요', null, { timeout: 15000 });
+  const gState = await gp.evaluate(() => { const r = document.getElementById('arcade').shadowRoot; return { title: r.querySelector('#dialogTitle')?.textContent || '', text: (r.querySelector('#panel')?.textContent || '').replace(/\s+/g, ' '), home: !!r.querySelector('#roomHome'), goLogin: !!r.querySelector('#goLogin') }; });
+  assert.equal(gState.title, '방이 찼어요');
+  assert.match(gState.text, /이미 두 사람이 있는 방이에요/);
+  assert.equal(gState.goLogin, false, '찬 방에는 로그인 안내 단추 대신');
+  assert.equal(/로그인하면 저장하고 함께 놀 수 있어요/.test(gState.text), false, '찬 방에는 로그인 안내 대신');
+  assert.equal(gState.home, true, '홈으로 단추');
+  await gp.locator('#arcade').locator('#roomHome').click();
+  await gp.waitForFunction(() => !Arcade.on && location.pathname === '/v5/', null, { timeout: 10000 });
   assert.deepEqual(gerr, [], '게스트 화면 오류 0');
   await G.close();
   await A.p.locator('#arcade').locator('#leaveRoom').click();
   await A.p.waitForFunction(() => !Arcade.on, null, { timeout: 10000 });
+
+  // #3061: 영어 화면의 2인 방(duel) 카드 이름이 번역 키(theMomentHeSmiles·fingerHeart·theMomentOurEyesMet·andOneMore)로 보인다.
+  const EN = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'en-US' });
+  await EN.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'en'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
+  const ep = await EN.newPage(); const eerr = []; ep.on('pageerror', (e) => eerr.push(String(e)));
+  await ep.goto(server.origin + '/auth/login?next=%2Fv5%2F&as=subject-a', { waitUntil: 'load' });
+  await ep.waitForFunction(() => typeof Store === 'object' && !!Store.nick && typeof Arcade === 'object', null, { timeout: 20000 });
+  await ep.evaluate(() => { Arcade.shut(); Arcade.open('duel'); });
+  await ep.waitForFunction(() => /\/v5\/room\?k=/.test(location.pathname + location.search), null, { timeout: 15000 });
+  await ep.waitForTimeout(600); await skipTour(ep); await ep.waitForTimeout(300);
+  const enRoom = await ep.evaluate(() => (document.getElementById('arcade')?.shadowRoot?.querySelector('#panel')?.textContent || '').replace(/\s+/g, ' '));
+  for (const label of ['The moment he smiles', 'Finger heart', 'The moment our eyes met', 'And one more']) assert.ok(enRoom.includes(label), '영어 방 카드 이름: ' + label + ' / ' + enRoom.slice(0, 180));
+  assert.equal(/웃는 순간|손가락 하트|눈 마주친 순간|받고 하나 더/.test(enRoom), false, '영어 방 카드 이름에 한국어 없음');
+  assert.deepEqual(eerr, [], '영어 방 화면 오류 0');
+  await ep.locator('#arcade').locator('#leaveRoom').click();
+  await ep.waitForFunction(() => !Arcade.on, null, { timeout: 10000 });
+  await EN.close();
 
   // 2)·3) 도전: A가 past 한 판 → 심기 → '도전 보내기' 링크는 공유 번호 → B가 공유로 열어 도전 → 결과에 versus
   await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
@@ -608,6 +631,15 @@ test('#3034 화면: 상대가 나가면 남은 사람에 3초 안 안내 · 도�
   await A.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개', null, { timeout: 10000 });
   const made = await A.p.evaluate(async () => { const rows = await account.plays({ treeId: TreePage.tree.key }); return { share: await account.treeShare(TreePage.tree.key), visibility: rows[0]?.visibility || '' }; });
   assert.deepEqual([made.share, made.visibility], [shareId, 'link'], '공개로 바꾸기 뒤 공유 생성·놀이 결과 link');
+  // #3061: 받는 쪽이 도전 링크(&play=1)를 열면 결과·도전하기를 거치지 않고 바로 그 놀이가 열린다.
+  await B.p.goto(dareLink, { waitUntil: 'load' });
+  await B.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 20000 });
+  await skipTour(B.p);
+  await B.p.locator('#arcade').locator('[data-a="0"]').first().waitFor({ timeout: 10000 });
+  assert.equal(await B.p.evaluate(() => Arcade.on === true), true, '도전 링크 &play=1 이 놀이를 바로 연다');
+  await B.p.evaluate(() => Arcade.shut());
+  await B.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await B.p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && typeof Arcade === 'object', null, { timeout: 20000 });
   // 이미 공개(공유 있음)면 확인 창 없이 같은 링크를 복사한다.
   await A.p.evaluate(async () => { try { await navigator.clipboard.writeText(''); } catch {} });
   await A.p.locator('#treeDare').click();

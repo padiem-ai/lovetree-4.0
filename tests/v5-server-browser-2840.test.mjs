@@ -1,10 +1,10 @@
-// #2840 (2 연결) 러브트리 5 화면 시험 — 셸·홈·언어·대문 주제.
+// #2840 (2 연결) 러브트리 5 화면 시험 — 셸·홈 주제.
 // 공통 준비(서버·화면 열기·공용 도움 함수)는 tests/helpers/v5-server-2840.mjs 에 있다.
 // 원래 tests/v5-server-browser-2840.test.mjs 한 파일이던 시험을 CI 파일 시간 초과를 막기 위해 주제별로 옮겼다(시험 내용·기대값은 그대로).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -12,8 +12,6 @@ try {
   ({ chromium } = await import('playwright'));
   if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #2840 화면 시험을 건너뜀';
 } catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
-
-// 화면 시험 기본값: 문맥마다 유튜브 대역을 건다 — 실제 유튜브를 부르지 않아 로컬과 CI 가 같은 조건이 된다(CI 의 127.0.0.1 출처에서는 유튜브가 임베드를 거절한다).
 const launchBrowser = () => launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
 
 test('#2840 2 연결 화면: 4.x 로그인으로 들어가 링크를 담으면 4.1 이 읽는 같은 트리가 생기고, 로그아웃하면 나간다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
@@ -364,99 +362,6 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
   }
 });
 
-test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀이 입구·대문에 코드에 박힌 한글이 남지 않는다(사전 대체 ko 문구는 번역 대기로 보고)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
-  const browser = await launchBrowser();
-  t.after(async () => { await browser.close(); await server.close(); });
-  const left = {}, pendingAll = {};
-  for (const lang of LANGS5.filter((l) => l !== 'ko')) {
-    const dev = await langPage(browser, server.origin, lang);
-    const { p } = dev;
-    const saved = await p.evaluate(() => account.save({ name: 'Sample Tree', skin: 'mind', moments: [
-      { momentKey: 'lang-moment-01', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: 'first one', memo: '', shape: '하트', vertical: false, videoTitle: '' },
-      { momentKey: 'lang-moment-02', id: 'dQw4w9WgXcQ', start: 6, hit: 7, end: 9, whole: false, out: false, note: 'second one', memo: '', shape: '하트', vertical: false, videoTitle: '' }
-    ] }));
-    assert.equal(await p.evaluate(() => document.documentElement.lang), lang === 'pt' ? 'pt-BR' : lang, lang + ': ?lang= 이 문서 언어를 정한다');
-    // 홈
-    await dev.go('/v5/');
-    await p.waitForFunction(() => typeof Home === 'object' && !document.getElementById('myhome').hidden && document.querySelectorAll('#laneTrees .treeCard').length > 0, null, { timeout: 20000 });
-    { const r = await hangulLeft(p); left[lang + ':home'] = r.left; pendingAll[lang + ':home'] = r.pending; }
-    // 대체 순서(ko 에만 있는 새 문구): 고른 말과 en 에서 열쇠를 잠시 지우면 ko 문구가 나오고, 열쇠 이름은 나오지 않는다.
-    const fb = await p.evaluate(() => {
-      const f = globalThis.LT_LANG_FALLBACK || {}, main = globalThis.LANG || {};
-      if (!f.en || !f.ko) return { wired: false };
-      const key = 'menuSpace', a = main[key], b = f.en[key];
-      delete main[key]; delete f.en[key];
-      const got = T(key);
-      main[key] = a; f.en[key] = b;
-      return { wired: true, got, ko: f.ko[key], en: b };
-    });
-    assert.equal(fb.wired, true, lang + ': 대체 사전(en·ko)을 함께 싣는다');
-    assert.equal(fb.got, fb.ko, lang + ': 고른 말에 없으면 ko 문구가 보인다');
-    assert.ok(fb.got && fb.got !== 'menuSpace' && fb.got !== fb.en, lang + ': 화면에 열쇠 이름이 그대로 나오지 않는다');
-    // 트리 화면
-    await dev.go('/v5/tree?t=' + encodeURIComponent(saved.key));
-    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === 'Sample Tree', null, { timeout: 20000 });
-    { const r = await hangulLeft(p); left[lang + ':tree'] = r.left; pendingAll[lang + ':tree'] = r.pending; }
-    // 대문(그림자 안)
-    await dev.go('/v5/door');
-    await p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#piles .pile'), null, { timeout: 20000 });
-    { const r = await hangulLeft(p); left[lang + ':door'] = r.left; pendingAll[lang + ':door'] = r.pending; }
-    // 놀이 입구(놀이 상자)
-    await p.evaluate(() => Arcade.guide(0));
-    await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] [data-game]'), null, { timeout: 20000 });
-    { const r = await hangulLeft(p); left[lang + ':plays'] = r.left; pendingAll[lang + ':plays'] = r.pending; }
-    assert.deepEqual(dev.errors, [], lang + ': 화면 오류 없음');
-    await dev.ctx.close();
-  }
-  // 사전에 아직 없어 ko 로 대신 보이는 글은 번역 대기 목록으로 남긴다(실패로 보지 않는다).
-  const pendingWords = [...new Set(Object.values(pendingAll).flat())];
-  if (pendingWords.length) console.log('[v5 i18n] 번역 대기(ko 대체 표시) ' + pendingWords.length + '개: ' + pendingWords.join(', '));
-  assert.deepEqual(Object.fromEntries(Object.entries(left).filter(([, words]) => words.length)), {}, '언어별 코드에 박힌 한글');
-});
-
-test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르고, v5 에서 고르면 4.1 저장값도 바뀌며, 4.1 링크는 ?lang 을 단다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
-  const browser = await launchBrowser();
-  t.after(async () => { await browser.close(); await server.close(); });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
-  // 4.1 에서 English 를 골라 둔 사람(lt41.lang=en), 브라우저는 한국어.
-  await ctx.addInitScript(() => { try { if (!localStorage.getItem('lt41.lang')) localStorage.setItem('lt41.lang', 'en'); } catch {} });
-  const p = await ctx.newPage();
-  const errors = [];
-  p.on('pageerror', (e) => errors.push(String(e)));
-  await p.goto(server.origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' });
-  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-  assert.equal(await p.evaluate(() => document.documentElement.lang), 'en', '4.1 에서 고른 English 를 v5 가 따른다');
-  assert.equal(await p.evaluate(() => document.querySelector('#menu button').textContent), 'Home', '홈 머리줄이 영어');
-  assert.equal(await p.evaluate(() => document.querySelector('#homeTop a[data-to41]').getAttribute('href')), '/v41/?lang=en', '4.1 단추가 지금 언어를 주소에 단다');
-  // v5 에서 日本語를 고르면: v5 저장(lt72.lang)과 4.1 저장(lt41.lang)이 함께 바뀌고 화면이 다시 열린다.
-  await p.evaluate(() => { const b = (document.getElementById('myhome').hidden ? document.getElementById('door').shadowRoot : document).querySelector('[data-lang-go]'); b.click(); });
-  await p.waitForFunction(() => document.getElementById('langPop').matches(':popover-open'), null, { timeout: 10000 });
-  const rows = await p.evaluate(() => [...document.querySelectorAll('#langPop button')].map((b) => b.getAttribute('lang')));
-  assert.deepEqual(rows, LANGS5, '언어 고르기 판에 여섯 언어');
-  await p.evaluate(() => document.querySelector('#langPop button[lang=ja]').click());
-  await p.waitForFunction(() => document.documentElement.lang === 'ja' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
-  assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt72.lang'), localStorage.getItem('lt41.lang')]), ['ja', 'ja'], 'v5 와 4.1 저장값이 함께 바뀐다');
-  assert.equal(await p.evaluate(() => document.querySelector('#homeTop a[data-to41]').getAttribute('href')), '/v41/?lang=ja', '바꾼 언어가 4.1 링크에 붙는다');
-  // #790: 4.1 도 이제 태국어·포르투갈어를 안다 — 고르면 4.1 저장값과 4.1 링크 주소에도 붙는다.
-  for (const code of ['th', 'pt']) {
-    await p.evaluate(() => localStorage.setItem('lt41.lang', 'ja'));
-    await p.evaluate(() => { const b = (document.getElementById('myhome').hidden ? document.getElementById('door').shadowRoot : document).querySelector('[data-lang-go]'); b.click(); });
-    await p.waitForFunction(() => document.getElementById('langPop').matches(':popover-open'), null, { timeout: 10000 });
-    await p.evaluate((c) => document.querySelector('#langPop button[lang=' + c + ']').click(), code);
-    const want = code === 'pt' ? 'pt-BR' : code;
-    await p.waitForFunction((w) => document.documentElement.lang === w && typeof Store === 'object' && Store.nick === 'tester_a', want, { timeout: 20000 });
-    assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt72.lang'), localStorage.getItem('lt41.lang'), document.querySelector('#homeTop a[data-to41]').getAttribute('href')]), [code, code, '/v41/?lang=' + code], code + ' 는 4.1 저장값과 주소에도 붙는다');
-  }
-  // 번역 보기는 화면 언어로 번역을 청한다 — pt 도 서버가 받는 대상 언어다(4.1 은 pt 를 모르므로 ko 로 두지 않는다).
-  const asked = [];
-  await p.route('**/api/text-translations', (route) => { asked.push(route.request().postDataJSON().target_lang); return route.fulfill({ json: { status: 'ok', source_language: 'ko', target_lang: 'pt', translated_text: 'olá', detected_lang: 'ko' } }); });
-  await p.evaluate(() => account.translateComment('cmt-lang-0001', 'share-lang-0000000001'));
-  assert.deepEqual(asked, ['pt'], '화면 언어 pt 로 번역을 청한다');
-  assert.deepEqual(errors, []);
-  await ctx.close();
-});
 
 // #3000 A-1: 2판 머리줄(로고 친구 7명 랜덤 · 메뉴 홈·순간·트리·놀이·러비·담기·나의 공간)로 바꾸면서도
 // 우리 4.1 단추(#2959)와 로그인/계정(4.x 공통 로그인)은 그대로 둔다. 메뉴는 저마다 제 화면으로 간다.
@@ -584,8 +489,6 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     // 홈 그림은 모두 실제로 받아진다
     await dev.go('/v5/');
     await dev.p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
-    // 그림은 화면에 붙은 뒤에 받아지기 시작한다 — 다 받아질 때까지(최대 8초) 기다린 뒤 빈 그림이 없는지 본다.
-    await dev.p.waitForFunction(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src')).every((i) => i.complete), null, { timeout: 8000 });
     const empty = await dev.p.evaluate(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src') && !(i.naturalWidth > 0)).map((i) => i.getAttribute('src')));
     assert.deepEqual(empty, [], width + ': 그림이 비어 있지 않다');
     assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
@@ -845,206 +748,6 @@ test('#3021 서버 연결 화면: 홈 놀이 줄과 순간 예시에 러브트�
   await dev2.ctx.close();
 });
 
-test('#3000 묶음 B 게스트 홈 hero: 로그인 안 한 첫 화면 · ?font=a·b 글자 크기 · 실제 놀이 예시에 러브트리 추천 표시 · 44px · 대문 가는 길 · 로그인하면 기존 홈 (1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
-  const browser = await launchBrowser();
-  t.after(async () => { await browser.close(); await server.close(); });
-  for (const width of [1366, 390]) {
-    // 기본(주소에 font 없음) = 2판 기본값 b: 1366 50.54px/320 · 390 29.25px/320
-    const g = await heroGuest(browser, server.origin, width, '/v5/');
-    const b0 = await heroHead(g.p);
-    assert.equal(b0.fontB, true, width + ': 기본은 글꼴 판 b');
-    assert.ok(Math.abs(b0.size - (width === 1366 ? 50.54 : 29.25)) < 1, width + ': font b 큰 제목 ' + b0.size.toFixed(2) + 'px');
-    assert.equal(b0.weight, 320, width + ': font b 제목 굵기 320');
-    assert.equal(b0.pick, '러브트리 추천', width + ': 예시에 러브트리 추천 표시');
-    assert.equal(b0.door, '대문 구경하기', width + ': 대문으로 가는 길');
-    assert.ok(b0.primary.includes('바로 해 보기'), width + ': 바로 해 보기 단추');
-    assert.equal(b0.digits, false, width + ': hero 에 지어낸 숫자 없음 — ' + b0.text);
-    assert.equal(b0.dots.length, 5, width + ': 장 다섯');
-    assert.equal(b0.dots[0].sel, 'true', width + ': 첫 장이 골라져 있다');
-    assert.deepEqual(b0.tight, [], width + ': hero 누름 칸 44px 미만 0');
-    assert.ok(b0.overflow <= 1, width + ': 가로 넘침 0');
-    if (b0.nextTop != null) assert.ok(b0.nextTop >= b0.heroBottom - 1, width + ': hero 와 아래 줄이 겹치지 않는다 ' + b0.heroBottom.toFixed(0) + ' / ' + b0.nextTop.toFixed(0));
-    // 예시 자료는 실제 것: 장 이름·순간이 Arcade.examples(놀이 판 data.js)와 같다.
-    assert.ok(Array.isArray(b0.examples) && b0.examples.length >= 5, width + ': 실제 놀이 예시가 있다');
-    const titles = b0.examples.map((x) => x.title);
-    assert.ok(b0.dots.every((d) => titles.includes(d.label)), width + ': 장마다 실제 놀이 이름');
-    // 놀이 목록 줄: 실제 SITE.plays 다섯 + 러브트리 추천 머리글
-    assert.equal(b0.lanePlayHead, '러브트리 추천', width + ': 놀이 목록 줄 머리글');
-    assert.equal(b0.plays.length, 5, width + ': 실제 놀이 목록 다섯');
-    // 장을 바꾸면 제목이 바뀐다. [바로 해 보기] 로 그 놀이가 열린다.
-    await g.p.locator('#todayHero .heroDots button').nth(1).click();
-    await g.p.waitForTimeout(250);
-    const b1 = await heroHead(g.p);
-    assert.equal(b1.dots[1].sel, 'true', width + ': 둘째 장이 골라져 있다');
-    assert.equal(b1.kicker, b1.dots[1].label, width + ': 둘째 장 이름');
-    assert.notEqual(b1.h1, b0.h1, width + ': 장을 바꾸면 제목이 바뀐다');
-    await g.p.locator('#todayHero .primary').click();
-    await g.p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open]'), null, { timeout: 15000 });
-    const opened = await g.p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#dialogTitle')?.textContent || '');
-    assert.equal(opened, b1.dots[1].label, width + ': 바로 해 보기로 그 놀이가 열린다');
-    await g.p.evaluate(() => Arcade.shut());
-    await g.p.waitForTimeout(200);
-    // 대문 가는 길: hero 의 [대문 구경하기] → 대문, 다시 '/' → hero
-    await g.p.locator('#todayHero .heroDoor').click();
-    await g.p.waitForFunction(() => location.pathname === '/v5/door' && !document.getElementById('door').hidden, null, { timeout: 10000 });
-    assert.deepEqual(await g.p.evaluate(() => ({ path: location.pathname, door: !document.getElementById('door').hidden, myhome: !document.getElementById('myhome').hidden })), { path: '/v5/door', door: true, myhome: false }, width + ': hero 에서 대문으로 간다');
-    await g.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
-    await g.p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim() && !document.getElementById('heroSlot').hidden; }, null, { timeout: 25000 });
-    assert.deepEqual(g.errors, [], width + ': hero 화면 오류 0');
-    await g.ctx.close();
-    // ?font=a = 2판 a: 1366 75.13px/700 · 390 44px/700
-    const ga = await heroGuest(browser, server.origin, width, '/v5/?font=a');
-    const fa = await heroHead(ga.p);
-    assert.equal(fa.fontB, false, width + ': ?font=a 는 글꼴 판 a');
-    assert.ok(Math.abs(fa.size - (width === 1366 ? 75.13 : 44)) < 1.2, width + ': font a 큰 제목 ' + fa.size.toFixed(2) + 'px');
-    assert.equal(fa.weight, 700, width + ': font a 제목 굵기 700');
-    assert.ok([], width + ': font a 누름 칸 이상 없음');
-    assert.deepEqual(fa.tight, [], width + ': font a 누름 칸 44px 미만 0');
-    assert.equal(fa.fontB === false && fa.h1.length > 0, true, width + ': font a 제목 글');
-    assert.deepEqual(ga.errors, [], width + ': font a 화면 오류 0');
-    await ga.ctx.close();
-    // ?font=b 도 기본과 같다
-    const gb = await heroGuest(browser, server.origin, width, '/v5/?font=b');
-    const fb = await heroHead(gb.p);
-    assert.equal(fb.fontB, true, width + ': ?font=b 는 글꼴 판 b');
-    assert.ok(Math.abs(fb.size - (width === 1366 ? 50.54 : 29.25)) < 1, width + ': font b 큰 제목 ' + fb.size.toFixed(2) + 'px');
-    assert.deepEqual(gb.errors, [], width + ': font b 화면 오류 0');
-    await gb.ctx.close();
-    // 로그인하면 홈은 지금 그대로(hero 없음)
-    const me = await device(browser, server.origin, { width });
-    await me.go('/v5/');
-    await me.p.waitForFunction(() => document.documentElement.classList.contains('up') && !document.getElementById('flow').hidden, null, { timeout: 20000 });
-    await me.p.waitForTimeout(300);
-    const home = await me.p.evaluate(() => ({ myhome: !document.getElementById('myhome').hidden, door: !document.getElementById('door').hidden, heroSlot: document.getElementById('heroSlot').hidden, hero: document.querySelector('#todayHero')?.hidden ?? true, flow: !document.getElementById('flow').hidden, empty: !document.getElementById('empty').hidden }));
-    assert.deepEqual(home, { myhome: true, door: false, heroSlot: true, hero: true, flow: true, empty: true }, width + ': 로그인 홈은 hero 없이 그대로');
-    assert.deepEqual(me.errors, [], width + ': 로그인 홈 화면 오류 0');
-    await me.ctx.close();
-  }
-});
-
-// #3022: v5 메뉴 읽기 이름은 고른 말의 사전 열쇠(menu)를 쓰고, 대문의 영문 장식·지어낸 한글 샘플 문장은 빼며 예시에는 러브트리 추천 표시를 단다.
-
-test('#3022 대문: 메뉴 읽기 이름이 일본어이고 예시는 러브트리 추천 표시이며 영문 장식·지어낸 한글 문장이 없다(390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
-  const browser = await launchBrowser();
-  t.after(async () => { await browser.close(); await server.close(); });
-  const { p, errors, go } = await page(browser, server.origin, { width: 390, theme: 'light', lang: 'ja' });
-  await go('/v5/door');
-  await p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#piles .pile'), null, { timeout: 20000 });
-  const got = await p.evaluate(() => {
-    const root = document.getElementById('door').shadowRoot;
-    const nav = document.getElementById('menu');
-    const poster = root.querySelector('.poster h2.pick');
-    const piles = [...root.querySelectorAll('#piles .pile')];
-    const text = root.textContent;
-    return {
-      navLabel: nav.getAttribute('aria-label'),
-      navKey: nav.getAttribute('data-tl'),
-      pick: poster?.textContent.trim(),
-      expected: globalThis.T('lovetreePick'),
-      hasEnglish: /EVERY\s*MOMENT\s*MOVES/i.test(text),
-      sampleNotes: ['주유소에서 눈이 마주친 순간', '다시 한 번 보고 싶어서', '결국 다섯 명 이름을 외웠다'].filter(s => text.includes(s)),
-      piles: piles.length,
-      examples: piles.filter(el => el.dataset.example === '1').length,
-      hangulPileTitles: piles.map(el => el.querySelector('b')?.textContent || '').filter(s => /[가-힣]/.test(s))
-    };
-  });
-  assert.equal(got.navKey, 'menu', '메뉴 읽기 이름은 사전 열쇠');
-  assert.equal(got.navLabel, 'メニュー', '일본어 메뉴 읽기 이름');
-  assert.ok(got.expected && got.expected !== 'lovetreePick', '러브트리 추천 열쇠가 사전에 있다');
-  assert.equal(got.pick, got.expected + '.', '대문 표시 문구');
-  assert.equal(got.hasEnglish, false, '영문 장식 문장 없음');
-  assert.deepEqual(got.sampleNotes, [], '지어낸 한글 샘플 문장 없음');
-  assert.ok(got.piles > 0 && got.examples === got.piles, '대문 예시 트리 모두 예시 표시');
-  assert.deepEqual(got.hangulPileTitles, [], '일본어 대문 예시 트리 이름에 한글 없음');
-  assert.deepEqual(errors, [], '화면 오류 없음');
-});
-
-// #3031: v5 처음 방문 언어 — ko-KR 이면 ko, 그 밖(en-US·ja-JP·th-TH)은 en. ?lang=ja·저장 ja 는 일본어 유지.
-// 4.1 단추는 지금 화면 언어 ?lang 을 늘 달고, 실제 누름 칸이 44px 이상이다(1280·1366·390).
-test('#3031 v5 처음 방문 언어·러브트리 4.1 단추 ?lang·44px', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
-  const browser = await launchBrowser();
-  t.after(async () => { await browser.close(); await server.close(); });
-  const openV5 = async ({ locale, width = 1280, query = '', store = null }) => {
-    const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, locale, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
-    if (store) await ctx.addInitScript(({ k, v }) => { try { localStorage.setItem(k, v); } catch {} }, store);
-    const p = await ctx.newPage();
-    const errors = [];
-    p.on('pageerror', (e) => errors.push(String(e)));
-    await p.goto(server.origin + '/v5/' + query, { waitUntil: 'load' });
-    await p.waitForFunction(() => {
-      if (typeof LT !== 'object') return false;
-      const home = document.querySelector('#homeTop a[data-to41]');
-      if (home && home.getClientRects().length && home.getBoundingClientRect().width > 0) return true;
-      const door = document.getElementById('door')?.shadowRoot?.querySelector('a.to41');
-      return !!door && door.getClientRects().length > 0 && door.getBoundingClientRect().width > 0;
-    }, null, { timeout: 20000 });
-    return { ctx, p, errors };
-  };
-  const readV5 = (p) => p.evaluate(() => {
-    const shown = (a) => !!a && a.getClientRects().length > 0 && a.getBoundingClientRect().width > 0;
-    const a = shown(document.querySelector('#homeTop a[data-to41]')) ? document.querySelector('#homeTop a[data-to41]')
-      : document.getElementById('door')?.shadowRoot?.querySelector('a.to41');
-    const r = a.getBoundingClientRect();
-    return {
-      lang: document.documentElement.lang, text: a.textContent.trim(), href: a.getAttribute('href'),
-      where: a.closest ? (a.closest('#door') ? 'door' : 'homeTop') : 'doorShadow',
-      w: r.width, h: r.height, right: r.right,
-      stored: (() => { try { return localStorage.getItem('lt72.lang'); } catch { return null; } })(),
-      overflow: document.documentElement.scrollWidth - innerWidth
-    };
-  });
-  try {
-    const TEXT = { ko: '러브트리 4.1', en: 'LoveTree 4.1', ja: 'ラブツリー 4.1' };
-    // 브라우저 첫 언어만 있을 때(저장값·주소 없음)
-    for (const [locale, want] of [['ko-KR', 'ko'], ['en-US', 'en'], ['ja-JP', 'en'], ['th-TH', 'en']]) {
-      for (const width of [1280, 1366, 390]) {
-        const { ctx, p, errors } = await openV5({ locale, width });
-        try {
-          const got = await readV5(p);
-          const tag = `${locale}/${width}`;
-          assert.equal(got.lang, want, tag + ' 처음 방문 문서 언어');
-          assert.equal(got.href, '/v41/?lang=' + want, tag + ' 4.1 단추 주소');
-          assert.equal(got.text, TEXT[want], tag + ' 4.1 단추 글자(지금 언어)');
-          assert.ok(got.w >= 44 && got.h >= 44, tag + ' 4.1 단추 누름 칸 44px 이상 ' + JSON.stringify({ w: got.w, h: got.h }));
-          assert.ok(got.right <= width + 1, tag + ' 4.1 단추 화면 안');
-          assert.ok(got.overflow <= 0, tag + ' 가로 넘침 ' + got.overflow);
-          assert.equal(got.stored, null, tag + ' 브라우저 자동 선택은 저장하지 않는다');
-          assert.deepEqual(errors, [], tag + ' 화면 오류 없음');
-        } finally { await ctx.close(); }
-      }
-    }
-    // ?lang=ja — en-US 브라우저에서도 일본어, 기기 저장 없음
-    {
-      const { ctx, p } = await openV5({ locale: 'en-US', query: '?lang=ja' });
-      try {
-        const got = await readV5(p);
-        assert.equal(got.lang, 'ja', '?lang=ja v5 문서 언어');
-        assert.equal(got.href, '/v41/?lang=ja', '?lang=ja v5 4.1 단추 주소');
-        assert.equal(got.text, 'ラブツリー 4.1', '?lang=ja v5 4.1 단추 글자');
-        assert.equal(got.stored, null, '?lang=ja 는 v5 기기 저장값(lt72.lang)을 만들지 않는다');
-        assert.ok(got.w >= 44 && got.h >= 44, '?lang=ja v5 4.1 단추 44px 이상');
-      } finally { await ctx.close(); }
-    }
-    // 저장값 ja — ko-KR·en-US 브라우저에서도 일본어 유지(lt72.lang·lt41.lang 둘 다)
-    for (const [key, locale] of [['lt72.lang', 'ko-KR'], ['lt41.lang', 'en-US']]) {
-      const { ctx, p } = await openV5({ locale, store: { k: key, v: 'ja' } });
-      try {
-        const got = await readV5(p);
-        assert.equal(got.lang, 'ja', key + ' 저장 ja v5 문서 언어');
-        assert.equal(got.href, '/v41/?lang=ja', key + ' 저장 ja v5 4.1 단추 주소');
-        assert.equal(got.text, 'ラブツリー 4.1', key + ' 저장 ja v5 4.1 단추 글자');
-        assert.ok(got.w >= 44 && got.h >= 44, key + ' 저장 ja v5 4.1 단추 44px 이상');
-      } finally { await ctx.close(); }
-    }
-  } finally {
-    await browser.close();
-    await server.close();
-  }
-});
-
 // #3043: 누름 칸의 기하 사각형 — 보이는 사각형에 ::before/::after 누름 확장(inset·width·translate)을 합친 범위.
 function geomHitsV5(selectors) {
   const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
@@ -1082,29 +785,55 @@ const hitOverlapV5 = (a, b) => {
   return w > 1 && h > 1 ? [Math.round(w * 10) / 10, Math.round(h * 10) / 10] : null;
 };
 
-// #3043 v5 홈 '친구 고르기'(로고 옆 얼굴 단추 #brandToggle) — 보이는 크기(28×28)는 그대로 두고
-// 누름 칸이 44×44 이상이며, 바로 옆 'LoveTree' 로고 링크의 누름 칸을 덮지 않는다(덮으면 링크 왼쪽이 안 눌린다).
-test('#3043 v5 홈 친구 고르기: 누름 칸이 44px 이상이고 옆 LoveTree 로고 링크와 겹치지 않는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+// #3043·#3055 v5 홈 '친구 고르기'(로고 옆 얼굴 단추 #brandToggle) — 보이는 크기(28×28)는 그대로 두고
+// 누름 칸이 44×44 이상이다. 480px 이하(#3055)에서는 로고 글자 링크가 숨고 오른쪽 이웃은 KO 단추라
+// 그 누름 칸과 겹치지 않으며, 넓은 화면에서는 바로 옆 'LoveTree' 로고 링크의 누름 칸을 덮지 않는다.
+test('#3043 v5 홈 친구 고르기: 누름 칸 44px 이상·로고 링크/오른쪽 KO 단추와 겹침 0(1366·480·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: {} });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
-  for (const [width, height] of [[1366, 900], [390, 844]]) {
-    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width === 390, hasTouch: width === 390 });
+  for (const [width, height] of [[1366, 900], [480, 844], [390, 844]]) {
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width <= 480, hasTouch: width <= 480 });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
     const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
     try {
       await p.goto(server.origin + '/v5/', { waitUntil: 'domcontentloaded' });
       await p.waitForFunction(() => { const b = document.getElementById('brandToggle'); const r = b?.getBoundingClientRect(); return r && r.width > 0 && !!document.querySelector('#homeTop .logo > a'); }, null, { timeout: 25000 });
-      const boxes = await p.evaluate(geomHitsV5, ['#brandToggle', '#homeTop .logo > a', '#brandHint']);
+      const boxes = await p.evaluate(geomHitsV5, ['#brandToggle', '#homeTop .logo > a', '#brandHint', '#langGo']);
       const toggle = boxes.find((b) => b.id === 'brandToggle');
-      const link = boxes.find((b) => b.id === 'LoveTree');
-      assert.ok(toggle && link, width + ': 친구 고르기 단추와 로고 링크가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
-      const design = width === 390 ? 28 : 34;
+      assert.ok(toggle, width + ': 친구 고르기 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+      const design = width <= 480 ? 28 : 34;
       assert.ok(Math.abs(toggle.vis[2] - design) <= 1 && Math.abs(toggle.vis[3] - design) <= 1, width + ': 보이는 크기 ' + design + '×' + design + ' 그대로 ' + JSON.stringify(toggle.vis));
       assert.ok(toggle.hit[2] >= 43.5 && toggle.hit[3] >= 43.5, width + ': 친구 고르기 누름 칸 44×44 이상 ' + JSON.stringify(toggle.hit));
       assert.ok(toggle.hit[0] >= -0.5 && toggle.hit[1] >= -0.5, width + ': 누름 칸이 화면 밖으로 나가지 않는다 ' + JSON.stringify(toggle.hit));
-      assert.equal(hitOverlapV5(toggle.hit, link.hit), null, width + ': 친구 고르기 누름 칸이 옆 LoveTree 링크 누름 칸과 겹치지 않는다');
-      assert.ok(link.hit[2] >= link.vis[2] - 1, width + ': LoveTree 링크 누름 폭이 보이는 폭보다 줄지 않는다 ' + JSON.stringify([link.vis, link.hit]));
+      const linkShown = await p.evaluate(() => {
+        const a = document.querySelector('#homeTop .logo > a');
+        if (!a) return false;
+        const s = getComputedStyle(a), r = a.getBoundingClientRect();
+        return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      });
+      if (width <= 480) {
+        assert.equal(linkShown, false, width + ': 480px 이하에서는 LoveTree 로고 글자 링크가 숨는다');
+        assert.equal(boxes.find((b) => b.id === 'LoveTree'), undefined, width + ': 숨은 로고 링크는 누름 칸 계산에 없다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        const ko = boxes.find((b) => b.id === 'langGo');
+        assert.ok(ko, width + ': 오른쪽 이웃 KO 언어 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        assert.equal(await p.evaluate(() => document.getElementById('langGo')?.textContent.trim()), 'KO', width + ': 오른쪽 이웃은 KO 언어 단추');
+        assert.equal(hitOverlapV5(toggle.hit, ko.hit), null, width + ': 친구 고르기 누름 칸이 오른쪽 KO 단추 누름 칸과 겹치지 않는다 ' + JSON.stringify([toggle.hit, ko.hit]));
+        assert.ok(ko.hit[0] >= toggle.hit[0] + toggle.hit[2] - 0.5, width + ': KO 단추는 친구 고르기 누름 칸 오른쪽에 있다 ' + JSON.stringify([toggle.hit, ko.hit]));
+        const center = await p.evaluate(() => {
+          const b = document.getElementById('brandToggle');
+          const r = b.getBoundingClientRect();
+          const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { self: !!el && (el === b || b.contains(el)), id: el ? (el.id || el.tagName) : null };
+        });
+        assert.equal(center.self, true, width + ': 친구 고르기 가운데 elementFromPoint가 자기 자신 ' + JSON.stringify(center));
+      } else {
+        const link = boxes.find((b) => b.id === 'LoveTree');
+        assert.equal(linkShown, true, width + ': 넓은 화면에서는 LoveTree 로고 글자 링크가 보인다');
+        assert.ok(link, width + ': 친구 고르기 단추와 로고 링크가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        assert.equal(hitOverlapV5(toggle.hit, link.hit), null, width + ': 친구 고르기 누름 칸이 옆 LoveTree 링크 누름 칸과 겹치지 않는다');
+        assert.ok(link.hit[2] >= link.vis[2] - 1, width + ': LoveTree 링크 누름 폭이 보이는 폭보다 줄지 않는다 ' + JSON.stringify([link.vis, link.hit]));
+      }
       for (const b of boxes) if (b.id === 'brandHint') assert.equal(hitOverlapV5(toggle.hit, b.hit), null, width + ': 친구 고르기 누름 칸이 안내 말풍선과 겹치지 않는다');
       const overflow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(overflow <= 1, width + ': 가로 넘침 없음 (' + overflow + ')');
@@ -1113,6 +842,103 @@ test('#3043 v5 홈 친구 고르기: 누름 칸이 44px 이상이고 옆 LoveTre
       await ctx.close();
     }
   }
+});
+
+// #3055 v5 앱 머리줄(#homeTop)이 좁은 화면(360·390)에서 화면 밖으로 넘지 않는지 —
+// 항목마다 보이는 상자·누름 칸(::before/::after 확장 포함)을 재고, 화면 안·44px 이상·가운데와 누름 칸 가장자리 안쪽을
+// elementFromPoint 로 찍어 그 항목(또는 그 안)이 잡히는지, 이웃 누름 칸과 겹치지 않는지, 글자가 상자 안에 들어오는지 본다.
+function headerAuditPage({ forceBell }) {
+  const top = document.getElementById('homeTop');
+  if (forceBell) document.getElementById('bell').hidden = false;
+  const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+  const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const items = [];
+  const push = (el, id) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    if (cs.display === 'none' || cs.visibility === 'hidden' || el.hidden || r.width < 1 || r.height < 1) return;
+    if (cs.position === 'fixed' || cs.position === 'absolute') return;
+    items.push({ el, id, label: clean(el.getAttribute('aria-label') || el.textContent || '').slice(0, 14), r });
+  };
+  for (const el of top.children) {
+    if (el.tagName === 'NAV') continue;
+    if (el.classList.contains('logo')) { for (const c of el.children) push(c, 'logo>' + (c.id || c.tagName.toLowerCase())); }
+    else push(el, el.id || el.className || el.tagName.toLowerCase());
+  }
+  const hitOf = (el, r) => {
+    const s = getComputedStyle(el);
+    const bl = px(s.borderLeftWidth), bt = px(s.borderTopWidth), br = px(s.borderRightWidth), bb = px(s.borderBottomWidth);
+    const pL = r.left + bl, pT = r.top + bt, pw = r.width - bl - br, ph = r.height - bt - bb;
+    let L = r.left, T = r.top, R = r.right, B = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const cs = getComputedStyle(el, ps);
+      if (!cs || cs.content === 'none' || cs.content === 'normal' || cs.display === 'none') continue;
+      if (cs.position !== 'absolute' || cs.pointerEvents === 'none') continue;
+      const w = px(cs.width), h = px(cs.height);
+      if (!(w > 0 && h > 0)) continue;
+      const lf = cs.left === 'auto' ? null : px(cs.left), rt = cs.right === 'auto' ? null : px(cs.right);
+      const tp = cs.top === 'auto' ? null : px(cs.top), bt2 = cs.bottom === 'auto' ? null : px(cs.bottom);
+      const l = lf !== null ? pL + lf : (rt !== null ? pL + pw - rt - w : pL);
+      const t = tp !== null ? pT + tp : (bt2 !== null ? pT + ph - bt2 - h : pT);
+      if (w >= r.width * 0.75 && h >= r.height * 0.5) { L = Math.min(L, l); T = Math.min(T, t); R = Math.max(R, l + w); B = Math.max(B, t + h); }
+    }
+    return [L, T, R - L, B - T];
+  };
+  const rows = items.map((it) => {
+    const hit = hitOf(it.el, it.r);
+    const near = Math.min(1.5, hit[2] / 4, hit[3] / 4);
+    const pts = [[it.r.left + it.r.width / 2, it.r.top + it.r.height / 2], [hit[0] + hit[2] / 2, hit[1] + near], [hit[0] + hit[2] / 2, hit[1] + hit[3] - near], [hit[0] + near, hit[1] + hit[3] / 2], [hit[0] + hit[2] - near, hit[1] + hit[3] / 2]];
+    const miss = pts.filter(([x, y]) => { const t = document.elementFromPoint(x, y); return !t || !(t === it.el || it.el.contains(t)); }).length;
+    return { id: it.id, label: it.label, rect: [it.r.left, it.r.top, it.r.width, it.r.height].map((v) => Math.round(v * 10) / 10), hit: hit.map((v) => Math.round(v * 10) / 10), miss, textClipped: clean(it.el.textContent).length > 0 && it.el.scrollWidth > it.el.clientWidth + 1 };
+  });
+  const overlaps = [];
+  for (let i = 0; i < rows.length; i += 1) for (let j = i + 1; j < rows.length; j += 1) {
+    const a = rows[i].hit, b = rows[j].hit;
+    const ox = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
+    const oy = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+    if (ox > 0.75 && oy > 0.75) overlaps.push(rows[i].id + ' x ' + rows[j].id + ' ' + Math.round(ox * 10) / 10 + 'x' + Math.round(oy * 10) / 10);
+  }
+  return {
+    width: innerWidth, scrollW: top.scrollWidth, clientW: top.clientWidth,
+    rows, overlaps,
+    outside: rows.filter((r) => r.rect[0] < -0.5 || r.rect[0] + r.rect[2] > innerWidth + 0.5).map((r) => r.id + ' ' + r.rect.join('/')),
+    hitOutside: rows.filter((r) => r.hit[0] < -0.5 || r.hit[0] + r.hit[2] > innerWidth + 0.5).map((r) => r.id + ' ' + r.hit.join('/')),
+    small: rows.filter((r) => r.hit[2] < 43.5 || r.hit[3] < 43.5).map((r) => r.id + ' ' + r.hit[2] + 'x' + r.hit[3]),
+    misses: rows.filter((r) => r.miss).map((r) => r.id + ' ' + r.miss),
+    clipped: rows.filter((r) => r.textClipped).map((r) => r.id)
+  };
+}
+
+test('#3055 v5 앱 머리줄 360·390: 로그인·손님·밤·정원 모두 항목이 화면 안에 있고 44px·주인·겹침 0·글자 잘림 0', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const fails = [];
+  let checked = 0;
+  for (const width of [360, 390]) for (const theme of ['dark', 'light']) for (const state of ['guest', 'login']) {
+    const tag = width + '-' + theme + '-' + state;
+    const { ctx, p, errors, go } = await page(browser, server.origin, { width, theme, lang: 'ko' });
+    if (state === 'guest') {
+      await go('/v5/');
+      await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    } else {
+      await go('/auth/login?next=%2Fv5%2F');
+      await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+      await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    }
+    await p.waitForTimeout(600);
+    const a = await p.evaluate(headerAuditPage, { forceBell: state === 'login' });
+    checked += 1;
+    if (a.rows.length < 5) fails.push([tag, 'count', a.rows.length]);
+    if (a.scrollW > a.clientW) fails.push([tag, 'headerOverflow', a.scrollW - a.clientW]);
+    for (const k of ['outside', 'hitOutside', 'small', 'misses', 'clipped', 'overlaps']) if (a[k].length) fails.push([tag, k, a[k]]);
+    if (state === 'guest' && !a.rows.some((r) => r.id === 'homeLogin')) fails.push([tag, 'homeLogin-missing']);
+    if (state === 'login' && !a.rows.some((r) => r.id === 'bell')) fails.push([tag, 'bell-missing']);
+    if (errors.length) fails.push([tag, 'errors', errors.slice(0, 2)]);
+    await ctx.close();
+  }
+  assert.equal(checked, 8, '360·390 x 밤·정원 x 손님·로그인');
+  assert.deepEqual(fails, [], '머리줄 걸림: ' + JSON.stringify(fails));
 });
 
 // #3050: 로그인 → 로그아웃: 계정 창의 '로그아웃' 단추, 서버 길(POST /auth/logout), 저장값 정리, 손님 화면 복귀, 다시 로그인.
@@ -1194,8 +1020,6 @@ test('#3050 로그인·로그아웃: 로그아웃 단추·저장값 정리·손�
   }
 });
 
-// #3044 후속: 영상 재생 실패(유튜브가 임베드를 거절: onError 150) 조건에서 대문 예시 휴대폰과 순간 릴.
-// 유튜브 IFrame API 대역(tests/helpers/v5-server-2840.mjs)이 onError 를 보내게 해 로컬에서도 CI 와 같은 조건을 만든다.
 test('#3044 후속 영상 재생 실패 조건(대문·둘러보기 릴): 예시 휴대폰과 순간 릴 재생이 거절돼도 페이지 오류 0 이고 화면이 남는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
   const browser = await launchBrowser();

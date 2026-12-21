@@ -6,15 +6,33 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     # #2840 (2 연결): 러브트리 5(/v5/)가 4.x 로그인·워크스페이스에 붙어 도는지 headless Chromium 으로 본다.
     # 시험은 빌드 없이 public/ 을 띄우고, 워크스페이스는 server/ 의 진짜 코드를 메모리 저장소 위에 올려 쓴다
-    # (tests/helpers/v5-server-2840.mjs). 이 시험이 읽는 파일이 바뀐 PR에서만 돈다. 시험 파일이 새 보조 파일을
-    # 들여오면 여기에도 더한다(tests/ci-test-coverage.test.mjs 가 빠진 경로를 잡는다).
-    # 이 파일만 고친 PR은 돌지 않으니 수동 실행(workflow_dispatch)으로 확인한다.
+    # (tests/helpers/v5-server-2840.mjs). 러브트리 5 화면·시험 파일과 공용 파일이 바뀐 PR에서만 돈다.
+    # 시험 파일이 새 보조 파일을 들여오면 여기에도 더한다(tests/ci-test-coverage.test.mjs 가 빠진 경로를 잡는다).
+    # 4.1 화면 파일만 바뀐 PR에서는 돌지 않는다. 워크플로 자체가 바뀌어도 돌고, 수동 실행(workflow_dispatch)으로도 확인한다.
     paths:
-      - 'public/**'
+      - '.github/workflows/**'
+      - 'public/v5/**'
+      # 러브트리 5 시험이 들여오는 4.1 공용 도우미 — 이 파일들이 바뀌면 5 시험도 돈다.
+      - 'public/v41/auto-title.mjs'
+      - 'public/v41/community-moments-order.mjs'
+      - 'public/v41/domain.mjs'
+      - 'public/v41/first-tree-guide.mjs'
+      - 'public/v41/i18n/**'
+      - 'public/v41/local-date.js'
+      - 'public/v41/local-date.mjs'
+      - 'public/v41/public-thumbnail.mjs'
+      - 'public/v41/tags.mjs'
+      - 'public/v41/theme-registry.js'
+      - 'public/v41/trash-records.mjs'
+      - 'public/v41/tree-open-view.mjs'
+      - 'public/v41/video-auto-tags.mjs'
+      - 'public/v41/youtube-id.js'
+      - 'public/v41/youtube-id.mjs'
       - 'server/**'
       - 'src/*.js'
       - 'functions/_lib/**'
       - 'tests/v5-server-browser-2840.test.mjs'
+      - 'tests/v5-server-browser-2840-lang-door.test.mjs'
       - 'tests/v5-server-browser-2840-tree.test.mjs'
       - 'tests/v5-server-browser-2840-view.test.mjs'
       - 'tests/v5-server-browser-2840-play.test.mjs'
@@ -26,7 +44,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -71,7 +89,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840.test.mjs tests/v5-server-browser-2840-tree.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840.test.mjs tests/v5-server-browser-2840-tree.test.mjs tests/v5-server-browser-2840-lang-door.test.mjs
           echo "러브트리 5 서버 연결 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-b:

@@ -250,6 +250,33 @@ test('#1815 보유 저장: 작업공간 PATCH는 PUT과 같은 자리로 업스�
   assert.equal(fetcher.calls[0].url, `${UPSTREAM}/api/workspace`);
 });
 
+test('#3061 v5 놀이 공개 범위 PATCH와 방 상태 GET을 프록시가 넘기고, 밖의 메서드는 막는다', async () => {
+  const allowed = [
+    ['/api/v5/plays', 'GET', null],
+    ['/api/v5/plays', 'POST', '{}'],
+    ['/api/v5/plays', 'PATCH', '{"playId":"p1","visibility":"link"}'],
+    ['/api/v5/rooms?key=' + 'a'.repeat(24), 'GET', null],
+    ['/api/v5/rooms', 'POST', '{"game":"duel"}']
+  ];
+  for (const [path, method, body] of allowed) {
+    const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    const init = body === null ? { method } : { method, headers: { 'content-type': 'application/json' }, body };
+    const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example' + path, init);
+    assert.equal(response.status, 200, method + ' ' + path);
+    assert.equal(fetcher.calls.length, 1, method + ' ' + path);
+    assert.equal(fetcher.calls[0].method, method);
+    assert.equal(fetcher.calls[0].url, UPSTREAM + path);
+    if (body !== null) assert.equal(fetcher.calls[0].body, body);
+  }
+  for (const [path, method] of [['/api/v5/plays', 'PUT'], ['/api/v5/plays', 'DELETE'], ['/api/v5/rooms', 'PUT'], ['/api/v5/rooms', 'DELETE']]) {
+    const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example' + path, { method });
+    assert.equal(response.status, 405, method + ' ' + path);
+    assert.equal((await response.json()).error.code, 'method_not_allowed');
+    assert.equal(fetcher.calls.length, 0);
+  }
+});
+
 test('계정 탈퇴 POST는 원본 Origin과 JSON 본문을 업스트림으로 전달한다', async () => {
   const fetcher = recorder(new Response('{"deleted":true}', { headers: { 'content-type': 'application/json' } }));
   const origin = 'https://lovetree.padiem.net';

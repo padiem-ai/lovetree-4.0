@@ -74,6 +74,13 @@ test('문서만 바뀌면 아무 잡도 안 고른다', () => {
   assert.deepEqual(buildScreenPlan(['docs/HANDOFF.md'], baseline), { all: false, entries: [] });
 });
 
+test('v5만 바뀐 변경은 4.1 화면 계획이 0개다', () => {
+  assert.deepEqual(buildScreenPlan(['public/v5/app.js', 'public/v5/limone/lang/ko.js', 'tests/v5-server-browser-2840.test.mjs', 'tests/v5-server-browser-2840-lang-door.test.mjs'], baseline), { all: false, entries: [] });
+  const mixed = buildScreenPlan(['public/v5/app.js', 'public/v41/views/board/board.js'], baseline);
+  assert.equal(mixed.all, false);
+  assert.ok(mixed.entries.some(entry => entry.job === 'screen-board'), '4.1 보드 파일이 섞이면 보드 잡은 돈다');
+});
+
 test('tools/ci가 바뀌면 전부 돌린다', () => {
   const plan = buildScreenPlan(['tools/ci/screen-plan.mjs'], baseline);
   assert.equal(plan.all, true);

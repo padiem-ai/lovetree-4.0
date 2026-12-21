@@ -15,7 +15,7 @@ import { createMemoryTranslationRepo } from '../server/testing/memory-translatio
 import { createRateLimiter } from '../server/rate-limit.js';
 import { TRANSLATION_TIER_LIMITS, createUnlimitedResolver } from '../server/member-tier.js';
 import { createUserTierSupport } from '../server/b14-user-tier.js';
-import { createTextTranslationHandler, createTextTranslationService, genericTranslateEndpoint, kstDay, normalizeTargetLangInput, requestGenericTranslation, secondsUntilKstMidnight, sourceHashOf, TRANSLATE_SYSTEM_INSTRUCTION, TRANSLATOR_VERSION } from '../server/text-translation.js';
+import { createTextTranslationHandler, createTextTranslationService, genericTranslateEndpoint, kstDay, normalizeTargetLangInput, requestGenericTranslation, secondsUntilKstMidnight, sourceHashOf, TRANSLATE_SYSTEM_INSTRUCTION, TRANSLATOR_VERSION, TRANSLATE_GENERIC_FIRST_CONTENT_MS } from '../server/text-translation.js';
 
 const PRODUCT = 'lovetree-4-0';
 const SUBJECT = 'sub_assist2380aa11';
@@ -377,7 +377,8 @@ test('일반 창구 번역: 성공하면 저장되고 지시문·형식·시도 
   const inner = JSON.parse(payload.messages[0].content);
   assert.deepEqual(Object.keys(inner).sort(), ['content_type', 'source_text', 'target_lang']);
   assert.deepEqual(payload.response_schema.required, ['translated_text', 'detected_lang']);
-  assert.equal(payload.first_content_ms, 30000);
+  assert.equal(payload.first_content_ms, TRANSLATE_GENERIC_FIRST_CONTENT_MS);
+  assert.equal(payload.first_content_ms, 12_000, '첫 글자 대기 12초(#3057)');
   assert.match(payload.user_hash, /^[0-9a-f]{32,128}$/);
   assert.equal(w.genericB14.state.headers[0]['x-padiem-app-id'], 'lovetree');
   assert.equal(w.genericB14.state.headers[0]['x-padiem-app-key'], 'generic-test-key');

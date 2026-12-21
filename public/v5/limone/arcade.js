@@ -370,7 +370,7 @@ function discoveryView(item){
    +(item.reason?'<p>'+esc(item.reason)+'</p>':'')
    +(who||item.aiTester===true?'<p class="discOwner">'+(who?esc(T('discoverOwner'))+' @'+esc(who):'')+(item.aiTester===true?' <em class="discAi">'+esc(T('discoverTypeAi'))+'</em>':'')+'</p>':'')
    +'<p class="discCounts">'+esc(T('discoverCountsN',{a:Number(c.fell||0),b:Number(c.saved||0)}))+'</p></div>'
-   +'<div class="answers"><button id="discFell" aria-pressed="'+me.fell+'">'+esc(T('discoverFell'))+' '+Number(c.fell||0)+'</button><button id="discSaved" aria-pressed="'+me.saved+'">'+esc(T('discoverSaved'))+' '+Number(c.saved||0)+'</button><button id="discNext" class="main">'+esc(T('discoverNext'))+'</button><button id="discClose">'+esc(T('close'))+'</button></div>','round');
+   +'<div class="answers discActs"><button id="discFell" aria-pressed="'+me.fell+'">'+esc(T('discoverFell'))+' '+Number(c.fell||0)+'</button><button id="discSaved" aria-pressed="'+me.saved+'">'+esc(T('discoverSaved'))+' '+Number(c.saved||0)+'</button><button id="discNext" class="main">'+esc(T('discoverNext'))+'</button><button id="discClose">'+esc(T('close'))+'</button></div>','round');
   const react=async kind=>{if(item.pick||!item.discoveryId){LT.toast(T('discoverExampleOnly'));return}try{const out=await account.discoverReact(item.discoveryId,kind,!me[kind]);item.counts=out.counts||item.counts;item.reacted=out.reacted||item.reacted;draw()}catch(e){LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}};
   $('#discFell').onclick=()=>react('fell');
   $('#discSaved').onclick=()=>react('saved');
@@ -542,7 +542,8 @@ async function two(g,key=''){
  if(!Store.nick){await Store.ready();if(!Store.nick){
    if(key){
      const state=await account.roomPeek(key);
-     if(state==='full')return loginGate(g?.id||null,T('roomFull'));
+     // #3061: 두 사람이 찬 방이면 로그인 안내 대신 '방이 찼어요'와 홈으로를 먼저 보여 준다.
+     if(state==='full')return roomNotice(T('roomFullTitle'),T('roomFull'));
      if(state==='closed')return roomNotice(T('roomClosed'));
      if(state==='expired')return roomNotice(T('roomExpired'));
      return loginGate(g?.id||null);
