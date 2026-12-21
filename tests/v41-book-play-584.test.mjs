@@ -12,8 +12,45 @@ import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './hel
 //  (5·6) 머리줄: 1장|2장 한 묶음, 돋보기 아이콘+금색, 말풍선 설명, '여기까지 온 길'→'이어진 순간'.
 // 크롬이 없는 곳에서는 실행 시험을 건너뛴다 — 이유를 남긴다.
 import {waitForShownScreen} from './helpers/visible-frame.mjs';
-// #3044 후속: 이어 보기 재생 오류 시험 — 유튜브 재생기 대역(공식 IFrame API 와 같은 이름만 흔내 낸다).
-import {FAKE_YT_SOURCE, FAKE_YT_EMBED_HTML} from './helpers/youtube-fake.mjs';
+// #3044 후속: 이어 보기 재생 오류 시험용 유튜브 재생기 대역 — 공식 IFrame API 와 같은 이름만 흉내 낸다.
+// window.__yt.fail = true | '*' | [영상 번호...] 이면 onError({data: window.__yt.failCode || 150}) 를 보낸다.
+const FAKE_YT_PLAYER = function () {
+  const reg = window.__yt = window.__yt || {};
+  reg.players = reg.players || [];
+  const failing = (id) => { const f = reg.fail; return f === true || f === '*' || (Array.isArray(f) && f.indexOf(id) >= 0); };
+  class Player {
+    constructor(el, opts) {
+      this.opts = opts || {}; const pv = this.opts.playerVars || {};
+      this.video = this.opts.videoId || ''; this.state = -1; this.offset = Number(pv.start) || 0; this.t0 = 0;
+      const iframe = document.createElement('iframe'); iframe.src = 'about:blank';
+      try { if (el && el.replaceWith) { if (el.id) iframe.id = el.id; el.replaceWith(iframe); } } catch (e) {}
+      this.iframe = iframe; reg.players.push(this);
+      const failNow = failing(this.video);
+      setTimeout(() => {
+        this.opts.events.onReady({ target: this });
+        if (failNow) setTimeout(() => this.opts.events.onError({ data: Number(reg.failCode) || 150, target: this }), 0);
+      }, 0);
+    }
+    _set(s) { this.state = s; this.opts.events.onStateChange({ data: s, target: this }); }
+    playVideo() { if (failing(this.video) || this.state === 1) return; this.t0 = Date.now(); this._set(1); }
+    pauseVideo() { if (this.state === 1) { this.offset = this.getCurrentTime(); this._set(2); } }
+    loadVideoById(a) {
+      this.video = (a && a.videoId) || this.video; this.offset = Number(a && a.startSeconds) || 0;
+      if (failing(this.video)) { this.state = -1; setTimeout(() => this.opts.events.onError({ data: Number(reg.failCode) || 150, target: this }), 0); return; }
+      this.t0 = Date.now(); this._set(1);
+    }
+    getIframe() { return this.iframe; }
+    getPlayerState() { return this.state; }
+    getCurrentTime() { return this.state === 1 ? this.offset + (Date.now() - this.t0) / 1000 : this.offset; }
+    getDuration() { return 60; }
+    mute() {} unMute() {} seekTo(sec) { this.offset = Number(sec) || 0; this.t0 = Date.now(); }
+    destroy() { try { this.iframe.remove(); } catch (e) {} }
+  }
+  window.YT = { Player };
+  setTimeout(() => { try { if (window.onYouTubeIframeAPIReady) window.onYouTubeIframeAPIReady(); } catch (e) {} }, 0);
+};
+const FAKE_YT_SOURCE = '(' + FAKE_YT_PLAYER.toString() + ')();';
+const FAKE_YT_EMBED_HTML = '<!doctype html><title>YouTube</title>';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectYoutubeIframe, countYoutubeAutoplay } from './helpers/youtube-embed-audit.mjs';
@@ -1790,7 +1827,7 @@ test('792 실행: #1468 재생기를 불러오지 못해도 이어 보기의 이
 
 
 // #3044 후속: 유튜브가 재생을 거절(onError 150)하면 그 순간을 건너뛰고 안내한 뒤 다음 순간으로 넘어간다 — 페이지 예외 0, 이전·다음·닫기 동작.
-test('#3044 후속 이어 보기 재생 오류 — 첫 순간이 거절돼도 건너뛰고 다음 순간을 이어서 재생한다(1440)', { skip, timeout: 180000 }, async () => {
+test('792 재생 오류: #3044 후속 — 첫 순간이 거절돼도 건너뛰고 다음 순간을 이어서 재생한다(1440)', { skip, timeout: 180000 }, async () => {
   const browser = await chromium.launch();
   try {
     const yt = [
