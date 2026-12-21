@@ -711,8 +711,25 @@ const TreePage=(()=>{
  $('treeOpen').onclick=async()=>{const t=tree,on=!t.open;try{await account.open(t.key,on);t.open=on;if(tree===t)frame();LT.toast(on?T('itShowsInExplore'):T('onlyYouCanSeeThis'))}catch{LT.toast(T('pleaseTryAgain'))}};
  $('treeOwn').onclick=()=>Arcade.own(tree);
  $('treeAgain').onclick=()=>{screen.pause();if(tree.mine)Limone.replay(tree);else Limone.dare(tree)};
- // #3034 2): 도전 링크는 공유 번호로 — 공유가 아직 없으면 먼저 만든다(4.1 공유를 확보하는 같은 길).
- $('treeDare').onclick=async()=>{if(!tree)return;try{const sid=await account.shareTree(tree.key);if(!sid)throw new Error('no_share');LT.copy(Limone.playLink(sid))}catch{LT.toast(T('pleaseTryAgain'))}};
+ // #3034 2): 도전 링크는 공유 번호로. 이미 공개(공유 있음)와 놀이 공개면 그대로 복사하고,
+ // 비공개 트리·비공개 놀이 결과는 한 번의 확인 창(4.1 공유 만들기의 확인과 같은 방식)을 거쳐 공개로 바꾼 뒤 링크를 만든다.
+ $('treeDare').onclick=async()=>{
+   if(!tree)return;const t=tree;
+   try{
+     let rows=[];try{rows=await account.plays({treeId:t.key})}catch{}
+     const playRow=Array.isArray(rows)?rows.find(r=>r&&r.treeId===t.key)||null:null;
+     const playPrivate=!!(playRow&&playRow.visibility==='private');
+     const existing=await account.treeShare(t.key).catch(()=> '');
+     if(t.open&&existing&&!playPrivate){LT.copy(Limone.playLink(existing));return}
+     const ok=await LT.ask(T(playPrivate?'darePublicAskPlay':'darePublicAsk'),{okLabel:T('dareMakePublic'),cancelLabel:T('cancel')});
+     if(!ok)return;
+     const sid=await account.shareTree(t.key);
+     if(!sid)throw new Error('no_share');
+     if(playPrivate&&playRow)await account.setPlayVisibility(playRow.playId,'link');
+     if(tree===t){t.open=true;frame()}
+     LT.copy(Limone.playLink(sid));
+   }catch{LT.toast(T('pleaseTryAgain'))}
+ };
  // 이 순간을 카드와 함께 반짝인다(알림에서 왔을 때).
  const twinkle=()=>setTimeout(()=>{
    const card=$('treeShape').querySelector('[data-pick][aria-pressed=true]')||$('treeShape').lime?.el.querySelector('[data-pick][aria-pressed=true]');

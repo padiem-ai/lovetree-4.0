@@ -859,6 +859,17 @@ const ServerApi=(()=>{
   const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:true};setExtras(all);
   return shareId
  }
+ // #3034: 이미 있는 내 트리의 공유 번호만 읽는다(공유를 만들거나 공개로 바꾸지 않는다).
+ async function shareOf(treeKey){
+  if(typeof treeKey!=='string'||!treeKey)return '';
+  return (await shareFor(treeKey))||''
+ }
+ // #3034: 내 놀이 기록의 공개 범위 바꾸기(public·link·private). 도전 링크 확인에서 놀이 결과를 link 로 올릴 때 쓴다.
+ async function savePlayVisibility(playId,visibility){
+  await ready();
+  const got=await http('/api/v5/plays',{method:'PATCH',body:{playId:String(playId||''),visibility:String(visibility||'')}});
+  return got?.play||null
+ }
  // 주인이 공유를 취소한다(4.1 공유 취소와 같은 길). 취소한 공유 주소는 볼 수 없다.
  async function revokeShare(shareId){
   await ready();
@@ -991,7 +1002,7 @@ const ServerApi=(()=>{
   return next
  }
  return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
-  savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,revokeShare,
+  savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs});
 })();

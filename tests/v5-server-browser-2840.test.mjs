@@ -2850,14 +2850,45 @@ test('#3034 화면: 상대가 나가면 남은 사람에 3초 안 안내 · 도�
   await A.p.goto(server.origin + '/v5/tree?t=' + treeKey, { waitUntil: 'load' });
   await A.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
   await A.p.waitForTimeout(1200);
+  const readClip = async () => { for (let i = 0; i < 25; i += 1) { await A.p.waitForTimeout(300); const t = await A.p.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch { return ''; } }); if (t) return t; } return ''; };
+  // 비공개 트리에서 도전 보내기 → 한 번의 확인 창(트리 공개 + 놀이 결과 link) → 취소하면 아무것도 바뀌지 않는다.
   await A.p.locator('#treeDare').click();
-  let dareLink = '';
-  for (let i = 0; i < 25 && !dareLink; i += 1) { await A.p.waitForTimeout(300); dareLink = await A.p.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch { return ''; } }); }
+  await A.p.waitForFunction(() => document.getElementById('ask')?.open, null, { timeout: 10000 });
+  const askInfo = await A.p.evaluate(() => ({ title: document.getElementById('askTitle').textContent, text: document.getElementById('askText').textContent, ok: document.getElementById('askYes').textContent, no: document.getElementById('askNo').textContent }));
+  assert.match(askInfo.text, /도전하려면 이 트리를 공개로 바꿔야 해요/, '확인 창 안내');
+  assert.match(askInfo.text, /놀이 결과도/, '놀이 결과 공개도 같은 확인에서 함께 묻는다');
+  assert.deepEqual([askInfo.ok, askInfo.no], ['공개로 바꾸기', '취소'], '확인 창 단추');
+  await A.p.locator('#askNo').click();
+  await A.p.waitForFunction(() => !document.getElementById('ask')?.open, null, { timeout: 5000 });
+  const unchanged = await A.p.evaluate(async () => {
+    const rows = await account.plays({ treeId: TreePage.tree.key }); const share = await account.treeShare(TreePage.tree.key);
+    return { open: document.getElementById('treeOpen').textContent, visibility: rows[0]?.visibility || '', share, copy: await fetch('/api/trees/' + encodeURIComponent(TreePage.tree.key) + '/visibility').then((r) => r.json()).then((j) => j.visibility).catch(() => '') };
+  });
+  assert.deepEqual([unchanged.open, unchanged.visibility, unchanged.share, unchanged.copy], ['나만 보기', 'private', '', 'private'], '취소하면 트리·놀이 공개 상태 그대로, 공유 0');
+  // 다시 눌러 [공개로 바꾸기] → 트리 공개·공유 생성·놀이 결과 link·링크=공유 번호
+  await A.p.evaluate(async () => { try { await navigator.clipboard.writeText(''); } catch {} });
+  await A.p.locator('#treeDare').click();
+  await A.p.waitForFunction(() => document.getElementById('ask')?.open, null, { timeout: 10000 });
+  await A.p.locator('#askYes').click();
+  const dareLink = await readClip();
   const shareId = (() => { try { return new URL(dareLink).searchParams.get('t') || ''; } catch { return ''; } })();
   assert.match(shareId, /^[A-Za-z0-9_-]{20,64}$/, '도전 링크의 t 는 공유 번호');
   assert.notEqual(shareId, treeKey, '도전 링크가 트리 번호가 아니다');
   assert.equal(dareLink.includes('play=1'), true, '도전 링크 모양');
-  // B가 공유 주소 열기(놀이는 아직 private) → 결과·도전 단추 없음
+  await A.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개', null, { timeout: 10000 });
+  const made = await A.p.evaluate(async () => { const rows = await account.plays({ treeId: TreePage.tree.key }); return { share: await account.treeShare(TreePage.tree.key), visibility: rows[0]?.visibility || '' }; });
+  assert.deepEqual([made.share, made.visibility], [shareId, 'link'], '공개로 바꾸기 뒤 공유 생성·놀이 결과 link');
+  // 이미 공개(공유 있음)면 확인 창 없이 같은 링크를 복사한다.
+  await A.p.evaluate(async () => { try { await navigator.clipboard.writeText(''); } catch {} });
+  await A.p.locator('#treeDare').click();
+  const copyAgain = await readClip();
+  assert.equal(await A.p.evaluate(() => document.getElementById('ask')?.open === true), false, '이미 공개면 확인 창이 뜨지 않는다');
+  assert.equal(copyAgain, dareLink, '이미 공개면 같은 도전 링크를 바로 복사');
+  // 공개 투영 확인용: 놀이를 private 으로 되돌린 뒤 B가 공유 주소 열기 → 결과·도전 단추 없음
+  await A.p.evaluate(async () => {
+    const rows = await account.plays({ treeId: TreePage.tree.key });
+    await fetch('/api/v5/plays', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playId: rows[0].playId, visibility: 'private' }) });
+  });
   await B.p.goto(server.origin + '/v5/tree?t=' + shareId, { waitUntil: 'load' });
   await B.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && typeof Store === 'object', null, { timeout: 20000 });
   await B.p.waitForTimeout(1500);

@@ -282,3 +282,5 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 /* 좁은 창(761 ~ 900px): 머리줄 단추 사이를 좁혀 오른쪽 단추가 잘리지 않게 */
 @media(min-width:761px) and (max-width:900px){#menu{gap:2px}#menu button{padding:0 11px}#menu .add{margin:0 2px}}
 @media(min-width:761px) and (max-width:840px){#homeTop .logo{font-size:0;gap:0}#homeTop .logo>a{display:none}}
+
+#ask p{max-width:90%;line-height:1.55;opacity:.86;word-break:var(--wrap,keep-all)}#ask .askActs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:10px}#ask .askActs button{min-height:44px}
