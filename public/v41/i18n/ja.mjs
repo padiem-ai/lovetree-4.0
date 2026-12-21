@@ -300,6 +300,7 @@ export default {
   'account.home': 'ホーム',
   'account.v5Preview': '新しいLoveTree 5をプレビュー',
   'shell.v5Preview': 'LoveTree 5をプレビュー',
+  'shell.v5Go': 'ラブツリー 5',
   'account.logout': 'ログアウト',
   'account.tierFree': '無料',
   'account.tierPlus': 'プラス',
@@ -3435,5 +3436,7 @@ export default {
   "map.tlAria": "タイムライン表示",
   "map.tlWhole": "タイムライン全体",
   "map.tlFocus": "いまを見る",
-  "map.tlControlsAria": "タイムラインの移動操作"
+  "map.tlControlsAria": "タイムラインの移動操作",
+  // #3031·#3028: 러브트리 5 단추·발견 소식 이름표
+  "news.kindDiscovery": "発見への反応"
 };

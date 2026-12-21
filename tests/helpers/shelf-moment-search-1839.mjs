@@ -75,7 +75,7 @@ test('#1839 1단계 내 순간 찾기 — 서재 입구·결과 카드·책으�
   if (CAPTURE) await mkdir(CAPTURE, { recursive: true });
   try {
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
       try {
         await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
         await installRoutes(ctx, origin, fixture());
@@ -191,7 +191,7 @@ test('#1839 1단계 로그아웃이면 내 순간 찾기 입구가 없다', { sk
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   try {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     try {
       await ctx.route('**/api/workspace', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false,"error":{"code":"not_logged_in"}}' }));
       await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[],"shares":[]}' }));

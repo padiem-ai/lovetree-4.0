@@ -3430,5 +3430,8 @@ export default {
   "map.tlAria": "มุมมองไทม์ไลน์",
   "map.tlWhole": "ทั้งไทม์ไลน์",
   "map.tlFocus": "ดูตอนนี้",
-  "map.tlControlsAria": "ปุ่มควบคุมการเลื่อนไทม์ไลน์"
+  "map.tlControlsAria": "ปุ่มควบคุมการเลื่อนไทม์ไลน์",
+  // #3031·#3028: 러브트리 5 단추·발견 소식 이름표
+  "shell.v5Go": "LoveTree 5",
+  "news.kindDiscovery": "ตอบรับสิ่งที่ค้นพบ"
 };

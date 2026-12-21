@@ -23,7 +23,7 @@ export function stage2Workspace(count = 12, { patch = {}, paths } = {}) {
 // workspaceOptions: { patch: { m3: {...} }, paths } — 순간·길을 바꿔 시험 자료를 만든다. save: 저장(PUT)을 받아 문서에 반영한다(다시 불러올 수 있다). clock: 가짜 시계.
 // 유튜브 재생기(IFrame API)는 가짜로 대신한다(installFakeYouTube) — 영상 시각은 가짜 시계를 따른다.
 export async function openStage2(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', count = 12, touch = false, visit = false, workspaceOptions = {}, save = false, clock = false, store = null } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: motion, hasTouch: touch });
   await context.addInitScript(t => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', t); }, theme);
   const workspace = store?.workspace || stage2Workspace(count, workspaceOptions);
   const saved = store || { workspace, puts: [] };

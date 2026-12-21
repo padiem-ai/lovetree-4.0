@@ -145,7 +145,7 @@ async function serve() {
 }
 
 async function openMap(browser, base, { width, theme }) {
-  const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.removeItem('lt41.boardTheme'); } catch {} }, theme);
   const page = await context.newPage();
   await page.goto(`${base}/v41/#network`, { waitUntil: 'load' });
@@ -224,7 +224,7 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
   try {
     browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[1440, 900], [390, 844], [375, 812], [360, 780]]) {
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.removeItem('lt41.boardTheme'); } catch {} });
       const page = await context.newPage();
       await page.goto(`${base}/map-host-3.html`, { waitUntil: 'load' });
@@ -405,7 +405,7 @@ test('#951 ③④ 점 자리 썸네일(있음·깨짐·없음) + 이름표 말�
   try {
     browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[375, 812], [1440, 900]]) {
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.removeItem('lt41.boardTheme'); } catch {} });
       const page = await context.newPage(), errors = [];
       page.on('pageerror', (e) => errors.push(String(e.message || e)));
@@ -507,7 +507,7 @@ test('#951 ⑤ 서재에서 들어온 지도: ← 서재 단추 1개 + 묶음 �
     browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[360, 780], [390, 844], [1440, 900]]) {
       for (const n of [3, 8]) {
-        const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.removeItem('lt41.boardTheme'); } catch {} });
         const page = await context.newPage(), errors = [];
         page.on('pageerror', (e) => errors.push(String(e.message || e)));
@@ -617,7 +617,7 @@ test('#951 ⑤ 지도 상세 판: 보드와 같은 틀(제목·사진·마음·�
     for (const [width, height] of [[360, 780], [390, 844], [1440, 900]]) {
       for (const n of [3, 8]) {
         for (const theme of ['night', 'garden']) {
-          const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+          const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
           await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.removeItem('lt41.boardTheme'); } catch {} }, theme);
           const page = await context.newPage(), errors = [];
           page.on('pageerror', (e) => errors.push(String(e.message || e)));
@@ -1224,7 +1224,7 @@ test('#1939 3 태그 없음 안내 카드: 앱 밤·정원 × 지도 판 밤·�
     // 지도 판(밤/종이)은 앱 테마와 따로 고를 수 있다. 앱 밤+종이 판에서 카드가 어두운 덩어리로 얹혀 뒤 지도 선 대비를 깎았다(지도 실제 대비 시험).
     for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) for (const plate of ['night', 'paper']) {
       const tag = `${width}·앱${theme}·판${plate}`;
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t.theme); localStorage.setItem('lt41.boardTheme', t.plate); localStorage.setItem('lt41.network.view', 'tag'); } catch {} }, { theme, plate });
       const page = await context.newPage(), errors = [];
       page.on('pageerror', (e) => errors.push(String(e.message || e)));
@@ -1281,7 +1281,7 @@ test('#1939 27 지도 시작 이름표는 낱말 가운데서 줄을 바꾸지 �
     browser = await chromium.launch({ headless: true });
     const allowed = new Set([...LABEL_1939_TITLE.split(/\s+/), '여기서', '시작', '·']);
     for (const [width, height] of [[390, 844], [360, 780], [1440, 900]]) {
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.removeItem('lt41.boardTheme'); localStorage.setItem('lt41.network.view', 'network'); } catch {} });
       await context.addInitScript(() => {
         window.__drawn = new Set();
@@ -1389,7 +1389,7 @@ test('#2290 지도 이름표: 거리 8px 이내·겹침 없음·안내 판 겹�
     let pressChecked = false;
     for (const n of [12, 60]) for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
       const key = `${n}개·${width}·${theme}`;
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await context.addInitScript((t) => {
           if (location.pathname.includes('track56') || location.pathname === '/') { try { localStorage.setItem('lt41.theme', t.theme); localStorage.setItem('lt41.boardTheme', t.board); } catch {} }

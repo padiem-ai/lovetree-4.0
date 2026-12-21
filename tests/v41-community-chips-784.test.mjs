@@ -230,7 +230,7 @@ testOrSkip('#784 화면: 가수 목록의 항목 높이 ≥44px / 즐겨찾기 �
   await listenOnSafePort(server);
   const port = server.address().port;
   const browser = await chromium.launch();
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: 'ko-KR' });
   try {
     await page.route('**/api/community/shares*', (route) => route.fulfill({
       contentType: 'application/json',
@@ -322,7 +322,7 @@ testOrSkip('#792 ⑤ 화면: 인기 무대 줄(3표 미만 제외)과 미리보�
   await listenOnSafePort(server);
   const port = server.address().port;
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
   const json = (body) => ({ contentType: 'application/json', body: JSON.stringify(body) });
   try {
     await page.route('**/api/**', (route) => {
@@ -452,7 +452,7 @@ testOrSkip('#1098 1단계: 판 아래에 최근 댓글 3개·댓글 모두 보�
   await listenOnSafePort(server);
   const port = server.address().port;
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
   const json = (body) => ({ contentType: 'application/json', body: JSON.stringify(body) });
   const comments = [...COUNTS_COMMENTS];
   try {
@@ -546,7 +546,7 @@ testOrSkip('#1098 1단계: ♡는 크게 하나 — 빠르게 누르면 공감 �
   await listenOnSafePort(server);
   const port = server.address().port;
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
   const json = (body) => ({ contentType: 'application/json', body: JSON.stringify(body) });
   let reactionBody = '';
   try {
@@ -633,7 +633,7 @@ testOrSkip('#1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간�
   let reactionCalls = [], commentCalls = 0, listCalls = 0, singleStatsCalls = 0, limitReaction = false;
   try {
     browser = await chromium.launch({ headless: true });
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await page.route('**/api/**', (route) => {
       const url = new URL(route.request().url()).pathname;
       const method = route.request().method();
@@ -817,7 +817,7 @@ testOrSkip('#1781 화면: 로그아웃 쓰기 입구는 요청 0건으로 같은
   await listenOnSafePort(server);
   const port = server.address().port;
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
   const json = (body) => ({ contentType: 'application/json', body: JSON.stringify(body) });
   const writes = [];
   page.on('request', request => {

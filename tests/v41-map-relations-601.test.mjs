@@ -249,7 +249,7 @@ test('1001b 실행: 지도 순간 변경(고치기·연결·삭제) — 재적�
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     let rev = 1, stored = JSON.parse(JSON.stringify(tree));
     const puts = [];
     await ctx.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -707,7 +707,7 @@ test('#1096 ⑤ 방문·공유·예시 같은 읽기 전용 화면에는 잇기 
       '읽기만 되는 서버 기록': { source: 'server', writable: false, owned: false, visitReadOnly: false, expect: false }
     };
     for (const [name, ctxFlags] of Object.entries(hosts)) for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
       const lt41 = { source: ctxFlags.source, writable: ctxFlags.writable, owned: ctxFlags.owned, visitReadOnly: ctxFlags.visitReadOnly, momentId: 'm1', prefs: {}, tree, trees: [] };
       await page.route('**/__host__.html', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>읽기 호스트</title></head><body data-member="in"><script>window.LT41=' + JSON.stringify(lt41) + ';</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe></body></html>' }));
@@ -1235,7 +1235,7 @@ test('#2786 ⑤ 남의 트리·공유·로그아웃 예시에서는 길게 눌�
       assert.equal(await frame.evaluate(() => document.getElementById('mapMoveHint').textContent), '', `${name}: 옮기는 법 안내 없음`);
     };
     for (const [name, flags] of Object.entries(hosts)) for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
       const lt41 = { ...flags, momentId: 'm1', prefs: {}, tree, trees: [] };
       await page.route('**/__host__.html', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>읽기 호스트</title></head><body data-member="in"><script>window.LT41=' + JSON.stringify(lt41) + ';</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe></body></html>' }));
@@ -1248,7 +1248,7 @@ test('#2786 ⑤ 남의 트리·공유·로그아웃 예시에서는 길게 눌�
       await ctx.close();
     }
     // 로그아웃 예시(실제 셸).
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     await ctx.route('**/api/**', r => r.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false}' }));
     const page = await ctx.newPage();
     await page.goto(base + '/v41/#network', { waitUntil: 'load' });

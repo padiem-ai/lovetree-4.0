@@ -5,7 +5,7 @@ export async function audit657Account({ page, context, take, base, width, height
     if (auditSelected('home', 'board', 'book', 'map', 'shell')) {
     // #666 2번: 계정 메뉴가 열린 자리에서 첫 트리 안내가 메뉴를 덮지 않는다(한 번에 하나만).
     // 안내가 뜨고 메뉴가 열리면 안내를 잠시 접고, 메뉴를 닫으면 다시 뜨는 것까지 확인한다.
-    const ctx5 = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    const ctx5 = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
     await ctx5.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
     await ctx5.route('**://i.ytimg.com/**', THUMB);
     await ctx5.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -317,7 +317,7 @@ export async function audit657Account({ page, context, take, base, width, height
     // 1440은 예전에도 말풍선·알림이 다른 모서리라 기하학적으로 겹치지 않아 390에서만 잰다.
     // 새 문맥으로 띄운다(저장된 보기·선택이 없어야 첫 진입 흐름이 재현된다).
     if (width === 390) {
-      const ctxNotice = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctxNotice = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await ctxNotice.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       await ctxNotice.route('**://i.ytimg.com/**', THUMB);
       await ctxNotice.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));

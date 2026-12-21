@@ -56,7 +56,7 @@ function fixture({ rel = true } = {}) {
 }
 
 async function openOwnBook(browser, base, { width = 1440, height = 900, theme = 'night', view = 'double', rel = true } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height } });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height } });
   await ctx.addInitScript(([t, v]) => {
     try {
       localStorage.setItem('lt41.theme', t);
@@ -165,7 +165,7 @@ test('#2227 2장: 두 쪽의 내용 아래 끝이 같은 기준선에 맞고, �
       } finally { await s.ctx.close(); }
     }
     // 손님 책(예시) — 읽기 전용: 메모가 없는 쪽의 이야기 칸은 비워 둔다(적기 안내 없음).
-    const guestCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const guestCtx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await guestCtx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41-book-view', 'double'); } catch {} });
     const guestPage = await guestCtx.newPage();
     await guestPage.goto(base + '/v41/#book', { waitUntil: 'load' });

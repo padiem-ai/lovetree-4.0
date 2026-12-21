@@ -20,7 +20,7 @@ function fixture(n){
  }]}};
 }
 async function setup(browser,base,{width=390,height=844,theme='garden',count=40}={}){
- const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+ const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
  await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.tips.firstTree','1')},theme);
  await ctx.route('**/api/workspace*',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture(count))}));
  await ctx.route('**/*',route=>{

@@ -139,7 +139,7 @@ test('#2710 첫 동기화 전 서재 다음 트리를 누르면 마지막 화면
   const server = await serve({});
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   let release, requested;
   const held = new Promise(resolve => { release = resolve; });
   const requestedWorkspace = new Promise(resolve => { requested = resolve; });
@@ -195,7 +195,7 @@ test('#2710 첫 동기화가 10초 넘으면 새로고침 대신 실패와 다�
   const server = await serve({});
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   let release, requested, oldSettled, reads = 0;
   const oldFinished = new Promise(resolve => { oldSettled = resolve; });
   const held = new Promise(resolve => { release = resolve; });

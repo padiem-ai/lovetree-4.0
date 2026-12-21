@@ -78,7 +78,7 @@ s('#586 첫 화면 문서는 src/styles.css 를 읽지 않고 --ui 토큰만 인
 s('#586 유휴 4초 동안 z-index 쓰기가 프레임마다 일어나지 않는다', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await page.goto(`${lib.base}/v41/`, { waitUntil: 'domcontentloaded' });
     const frame = await frameOf(page);
@@ -110,7 +110,7 @@ s('#586 유휴 4초 동안 z-index 쓰기가 프레임마다 일어나지 않는
 s('#586 pointermove를 여러 번 보내도 화면 중심을 매번 다시 재지 않는다', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await page.goto(`${lib.base}/v41/`, { waitUntil: 'domcontentloaded' });
     const frame = await frameOf(page);
@@ -135,7 +135,7 @@ s('#586 pointermove를 여러 번 보내도 화면 중심을 매번 다시 재�
 s('#586 글꼴 토큰이 그대로다(styles.css 제거의 부작용 없음)', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await page.goto(`${lib.base}/v41/`, { waitUntil: 'domcontentloaded' });
     const frame = await frameOf(page);

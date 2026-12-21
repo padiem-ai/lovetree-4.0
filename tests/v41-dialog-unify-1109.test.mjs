@@ -77,7 +77,7 @@ test('#1541 앱 확인 창은 취소 초점·초점 단추 Enter·Esc 취소·�
   const server = await serve({'/__confirm1541.html': '<!doctype html><meta charset="utf-8"><button id="confirm-opener">열기</button><script src="/v41/confirm-dialog.js"></script>'});
   const browser = await chromium.launch({headless: true});
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: 'ko-KR' });
     await page.goto(`http://127.0.0.1:${server.address().port}/__confirm1541.html`);
     await page.evaluate(() => document.getElementById('confirm-opener').focus());
     await page.evaluate(() => { window.__confirmAnswer = LT41Confirm.ask('Enter 확인'); });
@@ -110,7 +110,7 @@ async function withShell(tree, { width, height, theme, deferred = false, cached 
   const server = await serve({}, {port:Number(process.env.LT_TEST_PORT)||0});
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   const initial = JSON.parse(workspace(tree));
   initial.subject = 'test-1109';
   let release;
@@ -395,7 +395,7 @@ test('#1109 회원 기록 확인 중과 읽기 실패에도 빈 화면 탐색을
  const states=['empty','delayed','offline','login'];
  try {
   for(const [width,height] of [[1440,900],[390,844]])for(const state of states){
-   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    let release,requested;
    const gate=new Promise(resolve=>{release=resolve});
    const started=new Promise(resolve=>{requested=resolve});
@@ -477,7 +477,7 @@ test('#1231 로그아웃 서재·책·보드·지도 빈 상태와 화면별 로
  if(dest)mkdirSync(dest,{recursive:true});
  try {
   for(const [width,height] of [[1440,900],[390,844]]){
-   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    try {
     await ctx.addInitScript(()=>localStorage.setItem('lt41.theme','night'));
     await ctx.route('**/api/**',r=>r.fulfill({status:401,json:{ok:false,code:'unauthenticated'}}));

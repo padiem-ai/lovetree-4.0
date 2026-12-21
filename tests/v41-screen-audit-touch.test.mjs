@@ -109,7 +109,7 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
   try {
     for (const [width,height] of [[390,844],[844,390],[1440,900]])
     for (const theme of ['night','garden']) {
-      const ctx = await browser.newContext({viewport:{width,height},hasTouch:true,reducedMotion:'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width,height},hasTouch:true,reducedMotion:'reduce'});
       await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.tips.firstTree','1');},theme);
       await ctx.route('**/api/**',observationRoutes(tree));
       const page = await ctx.newPage();
@@ -288,7 +288,7 @@ test('#2941 트리 화면·서재 390·1280: 단추 누르는 칸 44px 이상, �
   try {
     for (const [width, height] of [[390, 844], [1280, 900]]) {
       for (const screen of ['tree', 'shelf']) {
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
         try {
           await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} });
           await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));

@@ -83,7 +83,7 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
   const failures = [];
   try {
     for (const width of [390, 1440]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 } });
       const page = await ctx.newPage();
       // 보드
       await page.goto(`${origin}/v41/?lang=en#board`, { waitUntil: 'load', timeout: 60000 });

@@ -176,7 +176,7 @@ test('#547 실제 브라우저(Asia/Seoul·America/Los_Angeles): 그 기기의 �
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [timezoneId, iso, expected] of BROWSER_CASES) {
-      const ctx = await browser.newContext({ timezoneId, viewport: { width: 800, height: 600 } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', timezoneId, viewport: { width: 800, height: 600 } });
       const page = await ctx.newPage();
       // 화면 파일을 열지 않고 모듈만 불러 확인한다(로그인·자료 없이 시간대만 본다).
       await page.goto(`${base}/v41/`, { waitUntil: 'domcontentloaded' });

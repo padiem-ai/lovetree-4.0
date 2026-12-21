@@ -53,7 +53,7 @@ function fitProbe() {
 }
 
 async function openTree(browser, base, { width, height, theme, count, shape, title }) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await context.addInitScript(t => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', t); }, theme);
   const page = await context.newPage();
   const workspace = treeWorkspace(count, shape, title);

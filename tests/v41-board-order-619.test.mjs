@@ -132,7 +132,7 @@ const hostHTMLWithSaveReplies = (tree, { saveOk = true } = {}) =>
 const YT_THUMB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="1600" height="1200" fill="#8a7a92"/><path d="M700 350 L700 850 L1050 600 Z" fill="#fff"/></svg>';
 
 async function openHost(browser, url, { width, height, touch = false, theme = '' }) {
-  const context = await browser.newContext({
+  const context = await browser.newContext({ locale: 'ko-KR',
     viewport: { width, height },
     reducedMotion: 'reduce',
     ...(touch ? { hasTouch: true, isMobile: true } : {})

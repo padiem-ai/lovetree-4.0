@@ -23,7 +23,7 @@ test('#1917 46 3번: 답글·상태 바꾸기가 실패하면 쉬운 말로 알�
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     await context.route(u => u.pathname === '/api/admin/session', r => r.fulfill(json(200, { ok: true, authenticated: true, admin: true })));
     await context.route(u => u.pathname === '/api/admin/feedback/o1', r => r.request().method() === 'GET'
       ? r.fulfill(json(200, { ok: true, feedback: POST }))
@@ -56,7 +56,7 @@ test('#1917 46 1번: 시험 계정(tester)은 운영센터 목록을 읽지 않�
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     let listCalls = 0;
     await context.route(u => u.pathname === '/api/admin/session', r => r.fulfill(json(200, { ok: true, authenticated: true, admin: false, role: 'tester' })));
     await context.route(u => u.pathname === '/api/admin/feedback', r => { listCalls += 1; return r.fulfill(json(403, { error: { code: 'admin_forbidden', message: '관리자만 볼 수 있어요.' } })); });
@@ -78,7 +78,7 @@ test('#1917 46 2번: 고객 글 목록은 다음 쪽까지 이어서 받아 뒤�
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     const cursors = [];
     await context.route(u => u.pathname === '/api/admin/session', r => r.fulfill(json(200, { ok: true, authenticated: true, admin: true })));
     await context.route(u => u.pathname === '/api/admin/feedback', r => {
@@ -163,7 +163,7 @@ test('#1917 46 1번: 운영센터 사용 일지 탭은 글쓴이 종류를 줄�
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     await context.route(u => u.pathname === '/api/admin/session', r => r.fulfill(json(200, { ok: true, authenticated: true, admin: true })));
     await context.route(u => u.pathname === '/api/admin/feedback', r => r.fulfill(json(200, { ok: true, feedback: [
       JOURNAL('j1', '일반 회원 일지', null),
@@ -193,7 +193,7 @@ test('#1917 46 2번: 운영센터 개요의 사용 일지 카드도 다음 쪽�
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     const cursors = [];
     await context.route(u => u.pathname === '/api/admin/session', r => r.fulfill(json(200, { ok: true, authenticated: true, admin: true })));
     await context.route(u => u.pathname === '/api/admin/journals', r => {

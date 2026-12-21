@@ -111,7 +111,7 @@ test.before(async () => { server952 = await serve({ '/host-media-952': MEDIA_HOS
 test.after(() => new Promise((ok) => server952.close(ok)));
 
 async function mediaPage952(browser) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   const outside = (u) => { try { return /(^|\.)?(ytimg\.com|youtube\.com|youtube-nocookie\.com|googlevideo\.com)$/.test(new URL(u).hostname); } catch { return false; } };
   await page.route(outside, (route) => route.abort());
@@ -292,7 +292,7 @@ const MARKER_HOST = `<!doctype html><html lang="ko" data-v41-screen="book" data-
 let markerBase = '';
 
 async function markerPage(browser, { width = 1280, height = 900, theme = 'night', lang = 'ko' } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
   const external = /^https?:\/\/(?:[^/]+\.)?(?:youtube\.com|youtube-nocookie\.com|ytimg\.com|googlevideo\.com)(?::\d+)?\//;
   await page.route(url => external.test(String(url)), route => {

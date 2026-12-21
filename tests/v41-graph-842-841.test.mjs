@@ -37,7 +37,7 @@ test('#842·#841 v3 — 실제 셸의 태그 정리 판 연결과 저장 뒤 묶
   const browser = await chromium.launch({ headless: true });
   let ctx;
   try {
-    ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark', reducedMotion: 'reduce' });
+    ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, colorScheme: 'dark', reducedMotion: 'reduce' });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
     await ctx.route('**://i.ytimg.com/**', THUMB);
     await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -126,7 +126,7 @@ test('#1057 점에 초점을 두고 Enter·Space — 묶음·순간 상세가 �
   const browser = await chromium.launch({ headless: true });
   let ctx;
   try {
-    ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
     await ctx.route('**://i.ytimg.com/**', THUMB);
     await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -237,7 +237,7 @@ test('1689 실행: 360·390 밤·정원에서는 상세를 열어도 안내와 �
  const problems=[],states=[];
  try{
  for(const theme of ['night','garden'])for(const width of [360,390,1440]){
-  const ctx=await browser.newContext({viewport:{width,height:width===1440?900:844},reducedMotion:'reduce'});
+  const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===1440?900:844},reducedMotion:'reduce'});
   try{
    await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.updatesSeen','4.1.17');},theme);
    await ctx.route('**/api/**',route=>route.fulfill({status:200,json:{ok:true,items:[]}}));
@@ -297,7 +297,7 @@ test('#1921 53: 태그 저장 뒤 그래프 점이 제 묶음 고리에 남는�
   const browser = await chromium.launch({ headless: true });
   try {
     for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(({ tree, theme }) => { try { localStorage.setItem('lt41.theme', theme); } catch {} window.LT41 = { tree, source: 'server' }; }, { tree, theme });
         const page = await ctx.newPage(), errors = [];

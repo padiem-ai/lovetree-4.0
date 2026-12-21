@@ -6,7 +6,7 @@ export async function audit657Graph({ page, context, take, base, width, height, 
     // #627 PR3: 그래프 보기 — 지금은 주소(#my/graph)로만 열리는 화면이라 호스트가 LT41을 직접 넘긴다
     // (share-host와 같은 틀, 실제 트리 = 셸이 넘기는 순간들과 같은 모양). 허브 이름 상자 겹침 0·
     // 가로 넘침 0·고리 썸네일 동그라미 보임을 수치로 단정한다.
-    const ctx7 = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    const ctx7 = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
     await ctx7.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
     await ctx7.route('**://i.ytimg.com/**', THUMB);
     await ctx7.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -212,7 +212,7 @@ export async function audit657Graph({ page, context, take, base, width, height, 
     }
     if (auditSelected('map', 'shell')) {
     // 주소로 열리는지(#my/graph) — 셸이 그래프 보기를 화면 파일로 띄우는지 단정한다(메뉴 단추는 없다).
-    const ctx8 = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    const ctx8 = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
     await ctx8.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
     await ctx8.route('**://i.ytimg.com/**', THUMB);
     await ctx8.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));

@@ -22,7 +22,7 @@ try {
 browser=await chromium.launch({headless:true,args:['--disable-gpu']});
 for(const width of [1440,390,1024,700,701])for(const theme of ['night','garden']) await t.test(width+' '+theme, async()=>{
 const narrow=width<=700||width===1024;
-const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},hasTouch:width===390||width===1024,isMobile:width===390,reducedMotion:'reduce'});
+const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},hasTouch:width===390||width===1024,isMobile:width===390,reducedMotion:'reduce'});
 const state={version:1,trees:[box,other,third],prefs:{}};
 await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);},theme);
 await ctx.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
@@ -171,7 +171,7 @@ test('#1527 목록으로 옮기기와 카드로 옮기기(설정의 순간 정�
   const state={version:1,trees:[source,empty,duplicate],prefs:{}};
   try{
     for(const view of ['classic','cards'])await t.test(view,async()=>{
-      const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
       await ctx.addInitScript(v=>localStorage.setItem('lt41.cleanupView',v),view);
       await ctx.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
       await ctx.route('**/api/**',r=>r.fulfill({status:200,json:{ok:true,items:[]}}));

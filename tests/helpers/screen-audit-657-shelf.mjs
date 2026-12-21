@@ -4,7 +4,7 @@ import { COMMUNITY_CARDS, MINE_POSTS, THUMB, clickToolbarTreeChoice, firstTree, 
 export async function audit657Shelf({ page, context, take, base, width, height, theme, rows, browser, frameOf, auditSelected }) {
     if (auditSelected('home', 'shell', 'explore/settings', 'shelf')) {
     // 둘러보기 → 의견 보내기 창 — 새로 뜬 셸에서(지도 잔상 상태에 좌우되지 않게)
-    const ctx4 = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    const ctx4 = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
     // #2174: 처음 온 손님에게는 새 소식 카드를 띄우지 않는다 — 이 상태는 카드·링크 줄·＋ 단추가 함께 뜨는 자리를 재야 하므로 다시 온 손님으로 연다.
     await ctx4.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.homeFirstGuide.261213', '1'); } catch {} }, theme);
     await ctx4.route('**://i.ytimg.com/**', THUMB);
@@ -116,7 +116,7 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
     await page4.waitForFunction(() => /^#explore/.test(location.hash) && window.LT41?.visitReadOnly !== true, null, { timeout: 8000 });
     // 하은 1회차(261116,#728 후속): 새벽(KST 0~9시, UTC 전날)에 담은 순간의 둘러보기 카드 날짜가
     // UTC 절단('2026. 11. 15')으로 나왔다 — Asia/Seoul 시간대 문맥에서 한국 날짜로 보이는지 수치로 단정한다.
-    const ctxDate = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', timezoneId: 'Asia/Seoul' });
+    const ctxDate = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', timezoneId: 'Asia/Seoul' });
     await ctxDate.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
     await ctxDate.route('**://i.ytimg.com/**', THUMB);
     await ctxDate.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -181,7 +181,7 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
     };
     const closeNews = (pageAsk) => pageAsk.evaluate(() => document.getElementById('my-news-panel')?.close());
     const newsFlow = async (answer) => {
-      const ctxAsk = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctxAsk = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await ctxAsk.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       await ctxAsk.addInitScript(watchToasts);
       await ctxAsk.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -348,7 +348,7 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
     await yesAsk.ctxAsk.close();
     // 백필 계정(이미 3개·소개 켜짐) — 소개 줄이 생기지 않는다.
     {
-      const ctxBack = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctxBack = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await ctxBack.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       await ctxBack.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
       await newsRoutes(ctxBack);
@@ -376,7 +376,7 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
     // 접힘·오류 0이 기본, [직접 붙이기]로 한 줄 펼침(44px 같은 높이·예시 placeholder·개발 용어 없음),
     // 빈 값으로 붙이면 오류 한 줄, 'ILLIT'을 붙이면 방금 담은 순간에 '가수:ILLIT' 저장(#742와 같은 순간 id).
     {
-      const ctxTag = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctxTag = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await ctxTag.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       await ctxTag.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
       await ctxTag.route('**://i.ytimg.com/**', THUMB);

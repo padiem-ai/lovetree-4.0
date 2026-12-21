@@ -37,7 +37,7 @@ export async function openConnectMap(chromium, { tree, width = 1440, height = 90
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width, height: height || (width === 390 ? 844 : 900) }, reducedMotion });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: height || (width === 390 ? 844 : 900) }, reducedMotion });
   await ctx.addInitScript(([t, view]) => { try { localStorage.setItem('lt41.theme', t); if (view) localStorage.setItem('lt41.network.view', view); } catch {} }, [theme, mapView || '']);
   const rec = { puts: [], navs: [], base, rev: 1, stored: JSON.parse(JSON.stringify(tree)), errors: [] };
   await ctx.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));

@@ -26,7 +26,7 @@ const CARD = (i) => ({
 async function openShell(browser, { width, height = 900, init } = {}) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   if (init) await ctx.addInitScript(init);
   await ctx.route('**/*', async (route) => {
     const url = new URL(route.request().url());

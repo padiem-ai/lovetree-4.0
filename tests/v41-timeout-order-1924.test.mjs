@@ -121,7 +121,7 @@ test('Refs #1924: 서버 504가 프록시와 화면보다 먼저 끝나고 다�
     const frontPort = await listen(front);
     frontListening = true;
     browser = await chromium.launch({headless:true});
-    const page = await browser.newPage({viewport:{width:390,height:844}});
+    const page = await browser.newPage({ locale: 'ko-KR',viewport:{width:390,height:844}});
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
     page.on('console', msg => { if (msg.type() === 'error') pageErrors.push(msg.text()); });

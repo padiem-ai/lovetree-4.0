@@ -112,7 +112,7 @@ test.after(() => new Promise((ok) => server.close(ok)));
 test('611 실행: 새 소식은 로그아웃 상태에서도 보이고, 알림 카드는 한 번만 뜬다', { skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
@@ -189,7 +189,7 @@ test('611 실행: 새 소식은 로그아웃 상태에서도 보이고, 알림 �
 test('611 실행: 390에서도 작은 카드와 새 소식 창이 보인다', { skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
     await page.goto(`${base}/host611`, { waitUntil: 'load' });
     const card = page.locator('#updates-card');
@@ -212,7 +212,7 @@ test('611 실행: 390에서도 작은 카드와 새 소식 창이 보인다', { 
 test('611 실행: 새 소식 창은 맨 위에서 열리고 세 길로 닫힌다(390)', { skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
@@ -267,7 +267,7 @@ test('261116 실행: 4.1.2·4.1.1이 4.1.3 아래에 보이고, 걸어온 길은
   try {
     for (const theme of ['night', 'garden']) {
       for (const width of [1440, 390]) {
-        const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 } });
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e.message || e)));
@@ -363,7 +363,7 @@ test('261117 실행: 이름표와 출처 집계 줄이 1440·390 × 밤·정원�
   try {
     for (const theme of ['night', 'garden']) {
       for (const width of [1440, 390]) {
-        const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 } });
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e.message || e)));
@@ -426,7 +426,7 @@ test('최신 실행: 이전 판을 본 사람에게 새 점과 최신 판이 나
   const browser = await chromium.launch({ headless:true });
   try {
     for (const theme of ['night','garden']) for (const [width,height] of [[390,844],[1440,900]]) {
-      const ctx = await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
       try {
         await ctx.addInitScript((seen) => {
           localStorage.setItem('lt41.updatesSeen',seen);

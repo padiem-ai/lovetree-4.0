@@ -20,7 +20,7 @@ try {
 } catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
 
 async function page(browser, origin, { width = 1440, theme = 'dark', lang = 'ko' } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
   // #3000: 화면이 다섯 언어로 바뀌어, 기존 시험은 한국어 화면으로 고정한다(브라우저 기본 말이 영어라도).
   await ctx.addInitScript(({ theme, lang }) => { try { localStorage.setItem('lt72.theme', theme); localStorage.setItem('lt72.lang', lang); } catch {} }, { theme, lang });
   const p = await ctx.newPage();
@@ -203,7 +203,7 @@ test('#2884 ① 화면: 끝난 놀이 기록이 서버에 남아 다른 기기�
 
   // 기기 2: 빈 저장소의 새 문맥으로 같은 계정에 들어가 그 트리를 연다 — 1280·390 두 폭에서 확인.
   for (const width of [1280, 390]) {
-    const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
     // #3000: 다섯 언어 화면 — 기존 시험은 한국어로 고정한다.
     await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
     const p = await ctx.newPage();
@@ -305,7 +305,7 @@ test('#2840 새 소식·가져가기 화면: 종의 안 읽은 수가 4.1 소식
 
 // 새 기기처럼 빈 저장소에서 4.x 로그인으로 /v5/ 에 들어간다(#2896·#2897·#2898 화면 시험).
 async function device(browser, origin, { width = 1280, as = 'subject-a' } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
     // #3000: 다섯 언어 화면 — 기존 시험은 한국어로 고정한다.
     await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
   const p = await ctx.newPage();
@@ -859,44 +859,44 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
     await dev.go('/v5/');
     await dev.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && !document.getElementById('myhome').hidden, null, { timeout: 20000 });
     const home = await boxOf(dev.p, '#homeTop a[data-to41]');
-    assert.deepEqual([home.text, home.href, home.label], ['러브트리 4.1', '/v41/', LABEL], width + ': 홈 머리줄 단추');
-    assert.ok(home.w >= 44 && home.h >= 30 && home.left >= 0 && home.right <= width + 1, width + ': 홈 단추가 화면 안 ' + JSON.stringify(home));
-    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/', width + ': 트리가 없으면 4.1 첫 화면');
+    assert.deepEqual([home.text, home.href, home.label], ['러브트리 4.1', '/v41/?lang=ko', LABEL], width + ': 홈 머리줄 단추');
+    assert.ok(home.w >= 44 && home.h >= 44 && home.left >= 0 && home.right <= width + 1, width + ': 홈 단추 44px 이상·화면 안 ' + JSON.stringify(home));
+    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?lang=ko', width + ': 트리가 없으면 4.1 첫 화면');
     assert.equal(await dev.p.evaluate(() => document.querySelector('#homeTop .old')), null, width + ': 예전 화면으로 단추는 없다');
     // 나의 공간
     await dev.p.evaluate(() => LT.go('/space'));
     await dev.p.waitForFunction(() => location.pathname === '/v5/space' && !document.getElementById('space').hidden, null, { timeout: 20000 });
     const space = await boxOf(dev.p, '#space a[data-to41]');
-    assert.ok(space && space.text === '러브트리 4.1' && space.right <= width + 1 && space.w >= 44 && space.h >= 30, width + ': 나의 공간 머리줄 ' + JSON.stringify(space));
+    assert.ok(space && space.text === '러브트리 4.1' && space.right <= width + 1 && space.w >= 44 && space.h >= 44, width + ': 나의 공간 머리줄 ' + JSON.stringify(space));
     // 둘러보기
     await dev.p.evaluate(() => LT.go('/moments'));
     await dev.p.waitForFunction(() => location.pathname === '/v5/moments' && !document.getElementById('reel').hidden, null, { timeout: 20000 });
     const reel = await boxOf(dev.p, '#rlTop a[data-to41]');
-    assert.ok(reel && reel.text === '러브트리 4.1' && reel.right <= width + 1 && reel.w >= 44 && reel.h >= 30, width + ': 둘러보기 머리줄 ' + JSON.stringify(reel));
+    assert.ok(reel && reel.text === '러브트리 4.1' && reel.right <= width + 1 && reel.w >= 44 && reel.h >= 44, width + ': 둘러보기 머리줄 ' + JSON.stringify(reel));
     // 내 트리 — 같은 트리 4.1 주소
     await dev.go('/v5/tree?t=' + key);
     await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === '사일 하나', null, { timeout: 20000 });
     const tree = await boxOf(dev.p, '#treeTop a[data-to41]');
-    assert.ok(tree && tree.text === '러브트리 4.1' && tree.label === LABEL && tree.right <= width + 1 && tree.w >= 44 && tree.h >= 30, width + ': 트리 머리줄 ' + JSON.stringify(tree));
-    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?account=1#my/tree?tree=' + key, width + ': 보던 내 트리의 4.1 주소');
+    assert.ok(tree && tree.text === '러브트리 4.1' && tree.label === LABEL && tree.right <= width + 1 && tree.w >= 44 && tree.h >= 44, width + ': 트리 머리줄 ' + JSON.stringify(tree));
+    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?account=1&lang=ko#my/tree?tree=' + key, width + ': 보던 내 트리의 4.1 주소');
     assert.ok(await dev.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, width + ': 가로 넘침 0');
     // 남의 공개 트리 — 4.1 방문 책 주소
     await dev.go('/v5/tree?t=' + SHARE_B);
     await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.mine === false, null, { timeout: 20000 });
-    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/#visit/' + SHARE_B + '/book', width + ': 보던 공개 트리의 4.1 방문 주소');
+    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?lang=ko#visit/' + SHARE_B + '/book', width + ': 보던 공개 트리의 4.1 방문 주소');
     // 대문(door, 그림자 안) — 같은 자리·같은 모양
     await dev.go('/v5/door');
     await dev.p.waitForFunction(() => { const a = document.getElementById('door').shadowRoot?.querySelector('a.to41'); return !!a && a.getClientRects().length > 0 && a.getBoundingClientRect().width > 0; }, null, { timeout: 20000 });
     const door = await dev.p.evaluate(() => { const a = document.getElementById('door').shadowRoot.querySelector('a.to41'); const r = a.getBoundingClientRect(); return { text: a.textContent, label: a.getAttribute('aria-label'), w: r.width, h: r.height, right: r.right, vis: !!a.getClientRects().length }; });
     assert.deepEqual([door.text, door.label, door.vis], ['러브트리 4.1', LABEL, true], width + ': 대문 머리줄 단추');
-    assert.ok(door.w >= 44 && door.h >= 30 && door.right <= width + 1, width + ': 대문 단추가 화면 안 ' + JSON.stringify(door));
+    assert.ok(door.w >= 44 && door.h >= 44 && door.right <= width + 1, width + ': 대문 단추 44px 이상·화면 안 ' + JSON.stringify(door));
     assert.deepEqual(dev.errors, []);
     if (width === 1280) {
       // 누르면 4.1 의 같은 트리로 간다(주소로 확인).
       await dev.go('/v5/tree?t=' + key);
       await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
       await dev.p.locator('#treeTop a[data-to41]').click();
-      await dev.p.waitForFunction((k) => location.pathname === '/v41/' && location.hash === '#my/tree?tree=' + k && new URLSearchParams(location.search).get('account') === '1', key, { timeout: 20000 });
+      await dev.p.waitForFunction((k) => location.pathname === '/v41/' && location.hash === '#my/tree?tree=' + k && new URLSearchParams(location.search).get('account') === '1' && new URLSearchParams(location.search).get('lang') === 'ko', key, { timeout: 20000 });
     }
     await dev.ctx.close();
   }
@@ -1435,9 +1435,9 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
 
     // #2959 4.1 단추 그대로
     const to41 = await dev.p.evaluate(() => { const a = document.querySelector('#homeTop a[data-to41]'); const r = a.getBoundingClientRect(); return { text: a.textContent, href: a.getAttribute('href'), label: a.getAttribute('aria-label'), right: r.right }; });
-    assert.deepEqual([to41.text, to41.href, to41.label], ['러브트리 4.1', '/v41/', LABEL], width + ': 4.1 단추 그대로');
+    assert.deepEqual([to41.text, to41.href, to41.label], ['러브트리 4.1', '/v41/?lang=ko', LABEL], width + ': 4.1 단추 그대로');
     assert.ok(to41.right <= width + 1, width + ': 4.1 단추가 화면 안');
-    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/', width + ': 4.1 주소');
+    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?lang=ko', width + ': 4.1 주소');
 
     // 로고 친구 7명 랜덤 + 고르기
     const brand = await dev.p.evaluate(() => ({ id: Brand.now, ids: Brand.ids, src: document.querySelector('#homeTop .logo img').src.slice(0, 30), css: getComputedStyle(document.documentElement).getPropertyValue('--brand').trim(), toggle: !!document.getElementById('brandToggle') }));
@@ -1495,7 +1495,7 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
 
   // 로그인하지 않았을 때: 대문을 보고 그 머리줄의 4.1 단추도 그대로(별명 로그인은 옮기지 않는다)
   {
-    const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
     // #3000: 다섯 언어 화면 — 기존 시험은 한국어로 고정한다.
     await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
     const p = await ctx.newPage();
@@ -1515,7 +1515,7 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
   }
   // 게스트로 순간 화면을 열면 머리줄이 보이고 로그인 단추가 뜬다
   {
-    const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
     // #3000: 다섯 언어 화면 — 기존 시험은 한국어로 고정한다.
     await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
     const p = await ctx.newPage();
@@ -2078,7 +2078,7 @@ test('#3000 묶음 C #2952 배치: 영상 → 조작 줄 → 띠 → 입력칸 �
 const PLAY7 = ['whothis', 'first', 'faces', 'cup', 'kin', 'past', 'person'];
 const arcade = (p, fn) => p.evaluate(fn);
 async function playMe(browser, origin, as, width = 1366) {
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
   await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
   const p = await ctx.newPage(); const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
@@ -2222,7 +2222,7 @@ test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가
   assert.equal(await B.p.evaluate(() => document.getElementById('toast').textContent), '방 시간이 끝났어요', '만료된 방은 시간이 끝났다고 알린다');
 
   // 5) 게스트: 방은 로그인 안내를 띄운다
-  const G = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+  const G = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
   const gp = await G.newPage(); const gerr = []; gp.on('pageerror', (e) => gerr.push(String(e)));
   await G.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
   await gp.goto(server.origin + '/v5/door', { waitUntil: 'load' });
@@ -2943,7 +2943,270 @@ test('#3022 대문: 메뉴 읽기 이름이 일본어이고 예시는 러브트�
   assert.deepEqual(errors, [], '화면 오류 없음');
 });
 
+// #3031: v5 처음 방문 언어 — ko-KR 이면 ko, 그 밖(en-US·ja-JP·th-TH)은 en. ?lang=ja·저장 ja 는 일본어 유지.
+// 4.1 단추는 지금 화면 언어 ?lang 을 늘 달고, 실제 누름 칸이 44px 이상이다(1280·1366·390).
+test('#3031 v5 처음 방문 언어·러브트리 4.1 단추 ?lang·44px', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const openV5 = async ({ locale, width = 1280, query = '', store = null }) => {
+    const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, locale, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+    if (store) await ctx.addInitScript(({ k, v }) => { try { localStorage.setItem(k, v); } catch {} }, store);
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(String(e)));
+    await p.goto(server.origin + '/v5/' + query, { waitUntil: 'load' });
+    await p.waitForFunction(() => {
+      if (typeof LT !== 'object') return false;
+      const home = document.querySelector('#homeTop a[data-to41]');
+      if (home && home.getClientRects().length && home.getBoundingClientRect().width > 0) return true;
+      const door = document.getElementById('door')?.shadowRoot?.querySelector('a.to41');
+      return !!door && door.getClientRects().length > 0 && door.getBoundingClientRect().width > 0;
+    }, null, { timeout: 20000 });
+    return { ctx, p, errors };
+  };
+  const readV5 = (p) => p.evaluate(() => {
+    const shown = (a) => !!a && a.getClientRects().length > 0 && a.getBoundingClientRect().width > 0;
+    const a = shown(document.querySelector('#homeTop a[data-to41]')) ? document.querySelector('#homeTop a[data-to41]')
+      : document.getElementById('door')?.shadowRoot?.querySelector('a.to41');
+    const r = a.getBoundingClientRect();
+    return {
+      lang: document.documentElement.lang, text: a.textContent.trim(), href: a.getAttribute('href'),
+      where: a.closest ? (a.closest('#door') ? 'door' : 'homeTop') : 'doorShadow',
+      w: r.width, h: r.height, right: r.right,
+      stored: (() => { try { return localStorage.getItem('lt72.lang'); } catch { return null; } })(),
+      overflow: document.documentElement.scrollWidth - innerWidth
+    };
+  });
+  try {
+    const TEXT = { ko: '러브트리 4.1', en: 'LoveTree 4.1', ja: 'ラブツリー 4.1' };
+    // 브라우저 첫 언어만 있을 때(저장값·주소 없음)
+    for (const [locale, want] of [['ko-KR', 'ko'], ['en-US', 'en'], ['ja-JP', 'en'], ['th-TH', 'en']]) {
+      for (const width of [1280, 1366, 390]) {
+        const { ctx, p, errors } = await openV5({ locale, width });
+        try {
+          const got = await readV5(p);
+          const tag = `${locale}/${width}`;
+          assert.equal(got.lang, want, tag + ' 처음 방문 문서 언어');
+          assert.equal(got.href, '/v41/?lang=' + want, tag + ' 4.1 단추 주소');
+          assert.equal(got.text, TEXT[want], tag + ' 4.1 단추 글자(지금 언어)');
+          assert.ok(got.w >= 44 && got.h >= 44, tag + ' 4.1 단추 누름 칸 44px 이상 ' + JSON.stringify({ w: got.w, h: got.h }));
+          assert.ok(got.right <= width + 1, tag + ' 4.1 단추 화면 안');
+          assert.ok(got.overflow <= 0, tag + ' 가로 넘침 ' + got.overflow);
+          assert.equal(got.stored, null, tag + ' 브라우저 자동 선택은 저장하지 않는다');
+          assert.deepEqual(errors, [], tag + ' 화면 오류 없음');
+        } finally { await ctx.close(); }
+      }
+    }
+    // ?lang=ja — en-US 브라우저에서도 일본어, 기기 저장 없음
+    {
+      const { ctx, p } = await openV5({ locale: 'en-US', query: '?lang=ja' });
+      try {
+        const got = await readV5(p);
+        assert.equal(got.lang, 'ja', '?lang=ja v5 문서 언어');
+        assert.equal(got.href, '/v41/?lang=ja', '?lang=ja v5 4.1 단추 주소');
+        assert.equal(got.text, 'ラブツリー 4.1', '?lang=ja v5 4.1 단추 글자');
+        assert.equal(got.stored, null, '?lang=ja 는 v5 기기 저장값(lt72.lang)을 만들지 않는다');
+        assert.ok(got.w >= 44 && got.h >= 44, '?lang=ja v5 4.1 단추 44px 이상');
+      } finally { await ctx.close(); }
+    }
+    // 저장값 ja — ko-KR·en-US 브라우저에서도 일본어 유지(lt72.lang·lt41.lang 둘 다)
+    for (const [key, locale] of [['lt72.lang', 'ko-KR'], ['lt41.lang', 'en-US']]) {
+      const { ctx, p } = await openV5({ locale, store: { k: key, v: 'ja' } });
+      try {
+        const got = await readV5(p);
+        assert.equal(got.lang, 'ja', key + ' 저장 ja v5 문서 언어');
+        assert.equal(got.href, '/v41/?lang=ja', key + ' 저장 ja v5 4.1 단추 주소');
+        assert.equal(got.text, 'ラブツリー 4.1', key + ' 저장 ja v5 4.1 단추 글자');
+        assert.ok(got.w >= 44 && got.h >= 44, key + ' 저장 ja v5 4.1 단추 44px 이상');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
 
+// #3034: 2인 방 나가기 안내(새로고침 없이) · 도전 링크는 공유 번호 · 공유 트리에 결과·도전하기·versus · 세 번째 사람 '방이 찼어요' · 대문 첫 클릭 로그인 안내 없음.
+test('#3034 화면: 상대가 나가면 남은 사람에 3초 안 안내 · 도전 링크는 공유 번호 · 공유로 연 트리에 결과·도전하기·versus · 세 번째 사람 방이 찼어요 · 대문 첫 클릭 로그인 안내 없음(390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const A = await playMe(browser, server.origin, 'subject-a', 390);
+  const B = await playMe(browser, server.origin, 'subject-b', 390);
+  await A.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: server.origin }).catch(() => {});
+
+  // 5) 대문에서 저장 불러오기가 늦어도 로그인 상태면 로그인 안내 없이 방을 연다.
+  await A.p.route('**/api/account', async (route) => {
+    if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 900));
+    await route.continue();
+  });
+  await A.p.goto(server.origin + '/v5/door', { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof Door === 'object', null, { timeout: 20000 });
+  await A.p.evaluate(() => {
+    window.__loginShown = false;
+    const host = document.getElementById('arcade').shadowRoot;
+    new MutationObserver(() => { if (host.querySelector('#goLogin')) window.__loginShown = true; }).observe(host, { subtree: true, childList: true });
+    const r = document.getElementById('door').shadowRoot;
+    [...r.querySelectorAll('#choices button')].find((b) => b.dataset.game === 'duo').click();
+  });
+  await A.p.waitForFunction(() => /\/v5\/room\?k=/.test(location.pathname + location.search), null, { timeout: 15000 });
+  await A.p.waitForTimeout(400); await skipTour(A.p);
+  assert.equal(await A.p.evaluate(() => window.__loginShown), false, '로그인 상태면 대문 첫 클릭에 로그인 안내가 뜨지 않는다');
+  await A.p.unroute('**/api/account');
+  const key = await A.p.evaluate(() => new URLSearchParams(location.search).get('k'));
+
+  // 1) B 들어가기 → A 나가기 → B 화면에 3초 안 '상대가 나갔어요' + 홈으로
+  await B.p.goto(server.origin + '/v5/room?k=' + key, { waitUntil: 'load' });
+  await B.p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#paired')?.textContent === '둘 다 들어왔어요', null, { timeout: 15000 });
+  await skipTour(B.p);
+  await A.p.locator('#arcade').locator('#leaveRoom').click();
+  await A.p.waitForFunction(() => !Arcade.on, null, { timeout: 10000 });
+  const t0 = Date.now();
+  await B.p.waitForFunction(() => /상대가 나갔어요/.test(document.getElementById('arcade')?.shadowRoot?.querySelector('#dialogTitle')?.textContent || ''), null, { timeout: 3000 });
+  assert.ok(Date.now() - t0 < 3000, '나가기 뒤 3초 안에 남은 사람이 안내를 본다');
+  const gone = await B.p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot; return { title: r.querySelector('#dialogTitle')?.textContent || '', text: r.querySelector('#panel')?.textContent || '', home: !!r.querySelector('#roomHome') }; });
+  assert.equal(gone.title, '상대가 나갔어요');
+  assert.match(gone.text, /닫힌 방이에요/);
+  assert.equal(gone.home, true, '홈으로 가는 단추');
+  await B.p.locator('#arcade').locator('#roomHome').click();
+  await B.p.waitForFunction(() => !Arcade.on && location.pathname === '/v5/', null, { timeout: 10000 });
+  assert.deepEqual(B.errors, [], 'B 화면 오류 0');
+
+  // 4) 세 번째 사람: A 방 만들고 B 들어간 뒤 C(로그인)·G(로그아웃)가 같은 주소를 연다.
+  await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && typeof Arcade === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await A.p.evaluate(() => Arcade.open('duo'));
+  await A.p.waitForFunction(() => /\/v5\/room\?k=/.test(location.pathname + location.search), null, { timeout: 15000 });
+  await A.p.waitForTimeout(400); await skipTour(A.p);
+  const key2 = await A.p.evaluate(() => new URLSearchParams(location.search).get('k'));
+  await B.p.goto(server.origin + '/v5/room?k=' + key2, { waitUntil: 'load' });
+  await B.p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#paired')?.textContent === '둘 다 들어왔어요', null, { timeout: 15000 });
+  await skipTour(B.p);
+  const C = await playMe(browser, server.origin, 'subject-c', 390);
+  await C.p.goto(server.origin + '/v5/room?k=' + key2, { waitUntil: 'load' });
+  await C.p.waitForFunction(() => /방이 찼어요/.test(document.getElementById('arcade')?.shadowRoot?.querySelector('#dialogTitle')?.textContent || ''), null, { timeout: 15000 });
+  const cText = await C.p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#panel').textContent);
+  assert.match(cText, /방이 찼어요/); assert.match(cText, /이미 두 사람이 있는 방이에요/);
+  await C.p.locator('#arcade').locator('#roomHome').click();
+  await C.p.waitForFunction(() => !Arcade.on && location.pathname === '/v5/', null, { timeout: 10000 });
+  assert.deepEqual(C.errors, [], 'C 화면 오류 0');
+  await C.ctx.close();
+  const G = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  await G.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
+  const gp = await G.newPage(); const gerr = []; gp.on('pageerror', (e) => gerr.push(String(e)));
+  await gp.goto(server.origin + '/v5/room?k=' + key2, { waitUntil: 'load' });
+  await gp.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#goLogin'), null, { timeout: 15000 });
+  const gPanel = await gp.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#panel').textContent);
+  assert.match(gPanel, /로그인하면 저장하고 함께 놀 수 있어요/, '로그아웃이면 로그인 안내와 함께');
+  assert.match(gPanel, /방이 찼어요/); assert.match(gPanel, /이미 두 사람이 있는 방이에요/);
+  assert.deepEqual(gerr, [], '게스트 화면 오류 0');
+  await G.close();
+  await A.p.locator('#arcade').locator('#leaveRoom').click();
+  await A.p.waitForFunction(() => !Arcade.on, null, { timeout: 10000 });
+
+  // 2)·3) 도전: A가 past 한 판 → 심기 → '도전 보내기' 링크는 공유 번호 → B가 공유로 열어 도전 → 결과에 versus
+  await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && typeof Arcade === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await A.p.evaluate(() => { Arcade.shut(); Arcade.open('past'); });
+  await A.p.waitForTimeout(700); await skipTour(A.p);
+  for (let i = 0; i < 3; i += 1) { const b = A.p.locator('#arcade').locator('[data-a="0"]'); if (!(await b.count())) break; await b.first().click(); await A.p.waitForTimeout(300); }
+  await A.p.waitForFunction(() => location.pathname === '/v5/result', null, { timeout: 20000 });
+  await A.p.waitForTimeout(1200);
+  const resultText = await A.p.evaluate(() => document.getElementById('treeOutcome').textContent);
+  assert.ok(resultText.length > 0, 'A 결과 문구');
+  await A.p.locator('#treePlant').click();
+  await A.p.waitForSelector('#plantActs button', { timeout: 15000 });
+  await A.p.waitForTimeout(2300);
+  await A.p.locator('#plantActs button').first().click();
+  await A.p.waitForFunction(() => location.pathname === '/v5/space', null, { timeout: 20000 });
+  await A.p.waitForTimeout(1200);
+  const treeKey = await A.p.evaluate(() => document.querySelector('#plots .plot').dataset.key);
+  await A.p.goto(server.origin + '/v5/tree?t=' + treeKey, { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+  await A.p.waitForTimeout(1200);
+  const readClip = async () => { for (let i = 0; i < 25; i += 1) { await A.p.waitForTimeout(300); const t = await A.p.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch { return ''; } }); if (t) return t; } return ''; };
+  // 비공개 트리에서 도전 보내기 → 한 번의 확인 창(트리 공개 + 놀이 결과 link) → 취소하면 아무것도 바뀌지 않는다.
+  await A.p.locator('#treeDare').click();
+  await A.p.waitForFunction(() => document.getElementById('ask')?.open, null, { timeout: 10000 });
+  const askInfo = await A.p.evaluate(() => ({ title: document.getElementById('askTitle').textContent, text: document.getElementById('askText').textContent, ok: document.getElementById('askYes').textContent, no: document.getElementById('askNo').textContent }));
+  assert.match(askInfo.text, /도전하려면 이 트리를 공개로 바꿔야 해요/, '확인 창 안내');
+  assert.match(askInfo.text, /놀이 결과도/, '놀이 결과 공개도 같은 확인에서 함께 묻는다');
+  assert.deepEqual([askInfo.ok, askInfo.no], ['공개로 바꾸기', '취소'], '확인 창 단추');
+  await A.p.locator('#askNo').click();
+  await A.p.waitForFunction(() => !document.getElementById('ask')?.open, null, { timeout: 5000 });
+  const unchanged = await A.p.evaluate(async () => {
+    const rows = await account.plays({ treeId: TreePage.tree.key }); const share = await account.treeShare(TreePage.tree.key);
+    return { open: document.getElementById('treeOpen').textContent, visibility: rows[0]?.visibility || '', share, copy: await fetch('/api/trees/' + encodeURIComponent(TreePage.tree.key) + '/visibility').then((r) => r.json()).then((j) => j.visibility).catch(() => '') };
+  });
+  assert.deepEqual([unchanged.open, unchanged.visibility, unchanged.share, unchanged.copy], ['나만 보기', 'private', '', 'private'], '취소하면 트리·놀이 공개 상태 그대로, 공유 0');
+  // 다시 눌러 [공개로 바꾸기] → 트리 공개·공유 생성·놀이 결과 link·링크=공유 번호
+  await A.p.evaluate(async () => { try { await navigator.clipboard.writeText(''); } catch {} });
+  await A.p.locator('#treeDare').click();
+  await A.p.waitForFunction(() => document.getElementById('ask')?.open, null, { timeout: 10000 });
+  await A.p.locator('#askYes').click();
+  const dareLink = await readClip();
+  const shareId = (() => { try { return new URL(dareLink).searchParams.get('t') || ''; } catch { return ''; } })();
+  assert.match(shareId, /^[A-Za-z0-9_-]{20,64}$/, '도전 링크의 t 는 공유 번호');
+  assert.notEqual(shareId, treeKey, '도전 링크가 트리 번호가 아니다');
+  assert.equal(dareLink.includes('play=1'), true, '도전 링크 모양');
+  await A.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개', null, { timeout: 10000 });
+  const made = await A.p.evaluate(async () => { const rows = await account.plays({ treeId: TreePage.tree.key }); return { share: await account.treeShare(TreePage.tree.key), visibility: rows[0]?.visibility || '' }; });
+  assert.deepEqual([made.share, made.visibility], [shareId, 'link'], '공개로 바꾸기 뒤 공유 생성·놀이 결과 link');
+  // 이미 공개(공유 있음)면 확인 창 없이 같은 링크를 복사한다.
+  await A.p.evaluate(async () => { try { await navigator.clipboard.writeText(''); } catch {} });
+  await A.p.locator('#treeDare').click();
+  const copyAgain = await readClip();
+  assert.equal(await A.p.evaluate(() => document.getElementById('ask')?.open === true), false, '이미 공개면 확인 창이 뜨지 않는다');
+  assert.equal(copyAgain, dareLink, '이미 공개면 같은 도전 링크를 바로 복사');
+  // 공개 투영 확인용: 놀이를 private 으로 되돌린 뒤 B가 공유 주소 열기 → 결과·도전 단추 없음
+  await A.p.evaluate(async () => {
+    const rows = await account.plays({ treeId: TreePage.tree.key });
+    await fetch('/api/v5/plays', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playId: rows[0].playId, visibility: 'private' }) });
+  });
+  await B.p.goto(server.origin + '/v5/tree?t=' + shareId, { waitUntil: 'load' });
+  await B.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && typeof Store === 'object', null, { timeout: 20000 });
+  await B.p.waitForTimeout(1500);
+  let view = await B.p.evaluate(() => ({ outcome: document.getElementById('treeOutcome').textContent, again: document.getElementById('treeAgain').hidden === false, dare: document.getElementById('treeDare').hidden === false }));
+  assert.equal(view.outcome, '', 'private 놀이는 결과가 공개 투영에 없다');
+  assert.equal(view.again, false, 'private 놀이는 도전 단추가 없다');
+  // A가 놀이를 public 으로 바꾼다(서버 PATCH).
+  const changed = await A.p.evaluate(async () => {
+    const rows = await account.plays({ limit: 50 }); const row = rows.find((p) => p.treeId);
+    const r = await fetch('/api/v5/plays', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playId: row.playId, visibility: 'public' }) });
+    return r.status;
+  });
+  assert.equal(changed, 200, '놀이 공개 범위를 public 으로');
+  // B 새로 열기 → 주인 결과 문구 + '이 놀이로 도전하기'
+  await B.p.reload({ waitUntil: 'load' });
+  await B.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && typeof Store === 'object', null, { timeout: 20000 });
+  await B.p.waitForTimeout(1500);
+  view = await B.p.evaluate(() => ({ outcome: document.getElementById('treeOutcome').textContent, again: !document.getElementById('treeAgain').hidden, againText: document.getElementById('treeAgain').textContent, dare: !document.getElementById('treeDare').hidden }));
+  assert.equal(view.outcome, resultText, '공유 트리에 주인 결과가 보인다');
+  assert.equal(view.again, true, '도전 단추가 보인다');
+  assert.equal(view.againText, '이 놀이로 도전하기');
+  assert.equal(view.dare, false, '남에게는 도전 보내기 단추가 없다');
+  // B 도전 → 결과에 상대 결과(versus)
+  await B.p.locator('#treeAgain').click();
+  await B.p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 15000 });
+  await skipTour(B.p);
+  for (let i = 0; i < 3; i += 1) { const b = B.p.locator('#arcade').locator('[data-a="0"]'); if (!(await b.count())) break; await b.first().click(); await B.p.waitForTimeout(300); }
+  await B.p.waitForFunction(() => location.pathname === '/v5/result', null, { timeout: 20000 });
+  await B.p.waitForTimeout(1800);
+  const versus = await B.p.evaluate(() => document.getElementById('treeOutcome').textContent);
+  assert.match(versus, /친구/, '결과 화면에 상대 결과 표시(versus)');
+  assert.ok(versus.includes(resultText), '주인 결과가 함께 보인다');
+  let saved = null;
+  for (let i = 0; i < 12 && !(saved && saved.sourceKind === 'dare'); i += 1) {
+    await B.p.waitForTimeout(300);
+    saved = await B.p.evaluate(async () => { const rows = await account.plays({ limit: 5 }); return rows[0] || null; });
+  }
+  assert.ok(saved, '도전 판이 서버에 저장된다');
+  assert.deepEqual([saved.sourceKind, saved.sourceShareId, saved.versus], ['dare', shareId, resultText], 'source_kind=dare · source_share_id · versus');
+  assert.deepEqual(A.errors, [], 'A 화면 오류 0');
+  assert.deepEqual(B.errors, [], 'B 화면 오류 0');
+  await A.ctx.close(); await B.ctx.close();
+});
 
 // #3021 6번: 취향 월드컵 작품 화면 — 만들기(4~64개·공개 아이디 왕복)·하기(대진·우승·기록)·목록(분야별·내 것·러브트리 추천)·공개 범위.
 const cupAudit = (p) => p.evaluate(() => {
@@ -3162,6 +3425,7 @@ test('#3021 6번 취향 월드컵 화면: 만들기(4~64개·공개 아이디 �
   assert.equal(cHandle, 'tester_c', '공개 아이디가 만들어졌다');
   assert.deepEqual(A.errors, [], 'A 화면 오류 0'); assert.deepEqual(B.errors, [], 'B 화면 오류 0'); assert.deepEqual(C.errors, [], 'C 화면 오류 0'); assert.deepEqual(D.errors, [], 'D 화면 오류 0');
   await A.ctx.close(); await B.ctx.close(); await C.ctx.close(); await D.ctx.close();
+
 });
 
 // #3044 후속: 영상 재생 실패(유튜브가 임베드를 거절: onError 150) 조건에서 v5 재생기 화면 모두 페이지 오류 0·멈춤 없음·안내.
