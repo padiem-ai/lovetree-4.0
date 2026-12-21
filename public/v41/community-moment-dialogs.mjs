@@ -71,7 +71,7 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
  const commentsNotice=el('p','moments-comments-notice');commentsNotice.setAttribute('role','status');commentsNotice.hidden=true;
  const commentsList=el('div','moments-comments-list');
  const commentsForm=el('form','community-comment-form');const commentsInput=el('textarea','');const commentsSubmit=el('button','community-mini',t('explore.momentCommentSubmit'));
- commentsInput.maxLength=1000;commentsInput.required=true;commentsInput.placeholder=t('explore.momentCommentPlaceholder');commentsSubmit.type='submit';
+ commentsInput.maxLength=1000;commentsInput.required=true;commentsInput.placeholder=t('explore.momentCommentPlaceholder');commentsInput.setAttribute('aria-label',t('explore.momentCommentInputAria'));commentsSubmit.type='submit';
   commentsForm.append(commentsInput,commentsSubmit);commentsInput.addEventListener('focus',()=>requireLogin?.());
   commentsDialog.append(commentsTitle,commentsClose,commentsNotice,commentsList,commentsForm);
  panel.append(commentsDialog);
@@ -106,7 +106,7 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
  // 답글 쓰기 칸 — 그 댓글 바로 아래에 열린다(권한·길이·횟수·로그인 안내는 보통 댓글과 같은 길).
  const paintCommentForm=(comment)=>{
   const form=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini',t('explore.replySubmit'));
-  input.maxLength=1000;input.required=true;input.placeholder=t('explore.replyPlaceholder');submit.type='submit';
+  input.maxLength=1000;input.required=true;input.placeholder=t('explore.replyPlaceholder');input.setAttribute('aria-label',t('explore.replyInputAria'));submit.type='submit';
   form.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());
   form.onsubmit=async event=>{
    event.preventDefault();submit.disabled=true;

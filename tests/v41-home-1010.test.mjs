@@ -297,7 +297,7 @@ test('#1010 390 본문 링크 — 바닥에는 없고 공통 메뉴에 있으며
 // 빈손 통과 방지: 각 카드를 한 바퀴 중 바닥 자리를 가장 많이 겹치는 위상에 놓고 잰다(궤도 경로가 실제로 자리를 지나는지 단정).
 const SAMPLE1018 = () => {
   const root = document.getElementById('orbit')?.shadowRoot;
-  const all = root ? [...root.querySelectorAll('button.card')] : [];
+  const all = root ? [...root.querySelectorAll('.card')] : [];
   // #1086: 숨은 버튼의 이전 좌표가 아니라 실제 그림판의 투영 모서리를 읽는다.
   const hook = window.__LT_ORBIT_TEST__, poses = hook.poses(), rasters = hook.rasterStats();
   const origin = root.querySelector('.app').getBoundingClientRect();
@@ -335,7 +335,7 @@ test('#1018 떠다니는 카드는 바닥 링크 줄·새 소식 카드 자리�
     for (const theme of ['night', 'garden']) for (const width of [1440, 1920]) {
       const h = await boot1010(browser, { width, theme, motion: true, returning: true });
       try {
-        await h.frame.waitForFunction(() => { const r = document.getElementById('orbit')?.shadowRoot; return r && window.__LT_ORBIT_TEST__?.canvasReady() && [...r.querySelectorAll('button.card')].some(c => !c.classList.contains('off') && getComputedStyle(c).display !== 'none'); }, null, { timeout: 20000 });
+        await h.frame.waitForFunction(() => { const r = document.getElementById('orbit')?.shadowRoot; return r && window.__LT_ORBIT_TEST__?.canvasReady() && [...r.querySelectorAll('.card')].some(c => !c.classList.contains('off') && getComputedStyle(c).display !== 'none'); }, null, { timeout: 20000 });
         // 새 소식 카드는 안내 줄 큐(#353)를 탄다 — 토스트가 먼저 떠 있으면 카드 글자가 차 있어도
         // 큐가 풀릴 때까지 숨겨진다. 궤도 준비 시각부터 재지 않고 카드 글자 → 보이는 순서로 기다린다.
         // #2549(12-11 실측): 글자(20초)·보임(15초) 고정 마감이 무거운 실행기에서 글자가 차기 전에 끊겼다.
@@ -352,7 +352,7 @@ test('#1018 떠다니는 카드는 바닥 링크 줄·새 소식 카드 자리�
         await h.page.waitForTimeout(1200);
         const crossed = await h.frame.evaluate(() => {
           const root = document.getElementById('orbit').shadowRoot;
-          const cards = [...root.querySelectorAll('button.card')].filter(c => !c.classList.contains('off') && getComputedStyle(c).display !== 'none');
+          const cards = [...root.querySelectorAll('.card')].filter(c => !c.classList.contains('off') && getComputedStyle(c).display !== 'none');
           const shell = parent.document;
           const fr = frameElement?.getBoundingClientRect(); const ox = fr?.left || 0, oy = fr?.top || 0;
           const zoneOf = el => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width > 0 ? { l: r.left - ox - 12, t: r.top - oy - 12, r: r.right - ox + 12, b: r.bottom - oy + 12 } : null; };

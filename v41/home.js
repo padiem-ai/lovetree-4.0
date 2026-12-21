@@ -170,7 +170,7 @@ const shadow=document.getElementById('orbit').shadowRoot;
 const viewerStyle=document.createElement('style');
 viewerStyle.textContent=`#mediaViewerHome .mediaVisual iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--lt-stage)}#mediaViewerHome .mediaVisual .videoPlay{z-index:3}#mediaViewerHome .mediaVisual.lt-home-youtube-playing iframe{z-index:2;top:64px;height:calc(100% - 64px);min-height:200px}`;
 shadow.append(viewerStyle);
-const viewer=document.createElement('div');viewer.className='mediaViewer';viewer.id='mediaViewerHome';viewer.setAttribute('aria-hidden','true');
+const viewer=document.createElement('div');viewer.className='mediaViewer';viewer.id='mediaViewerHome';viewer.setAttribute('aria-hidden','true');viewer.inert=true;
 viewer.innerHTML=`<div class="mediaShell" role="dialog" aria-modal="true" aria-labelledby="mediaTitleHome"><button class="mediaClose" id="mediaCloseHome" aria-label="${t('home.viewerClose')}">×</button><div class="mediaVisual" id="mediaVisualHome"><img id="mediaImageHome" alt="" src="" hidden><button class="videoPlay" id="mediaPlayHome" aria-label="${t('home.viewerPlay')}">▶</button><div class="mediaMemo" id="mediaMemoHome" hidden><span class="mediaMemoLetter" id="mediaMemoBodyHome"></span><span class="mediaMemoTree" id="mediaMemoDateHome"></span></div></div><div class="mediaInfo"><div class="mediaKicker" id="mediaKickerHome" hidden>${t('label.type.moment')}</div><div class="mediaTreeRow"><button type="button" class="media-tree-chip" id="mediaTreeChipHome"><span class="media-tree-cover" id="mediaTreeCoverHome" aria-hidden="true"></span><span class="media-tree-name" id="mediaTreeNameHome"></span></button><div class="mediaMeta" id="mediaMetaHome"></div></div><h3 id="mediaTitleHome"></h3><p class="mediaBody" id="mediaBodyHome" hidden></p><div class="mediaWhy" hidden><b>${t('home.whyNext')}</b><p id="mediaWhyHome"></p></div><section class="media-connected-section" hidden><h4>${t('home.connected')}</h4><div class="media-connected" id="mediaConnectedHome"></div></section></section></div><section class="media-picks-section" id="mediaSameSongSectionHome" hidden><h4></h4><div class="media-picks" id="mediaSameSongHome"></div></section><section class="media-picks-section media-new-stage" id="mediaNewStageSectionHome" hidden aria-label="${t('home.newStageAria')}"><button type="button" class="media-new-stage-find" id="mediaNewStageFindHome"></button><p class="media-new-stage-status" id="mediaNewStageStatusHome" role="status" hidden></p><div class="media-picks media-new-stage-list" id="mediaNewStageHome" hidden></div></section><section class="media-picks-section" id="mediaPicksSectionHome" hidden><h4>${t('home.picksTitle')}</h4><div class="media-picks" id="mediaPicksHome"></div></section><div class="mediaActions"><button class="primary" id="mediaBookHome">${t('tree.panel.book')}</button><button type="button" id="mediaBoardHome">${t('tree.panel.boardAria')}</button><button type="button" id="mediaNetworkHome">${t('tree.panel.mapAria')}</button><button type="button" id="mediaEditHome" hidden>✎ ${t('moment.detail.edit')}</button><a id="mediaExternalHome" href="#" target="_blank" rel="noopener noreferrer" hidden></a><div class="mediaMoreWrap"><button type="button" id="mediaMoreHome" aria-haspopup="menu" aria-expanded="false" aria-label="${t('moment.detail.more')}">⋯</button><div class="mediaMoreMenu" id="mediaMoreMenuHome" role="menu" hidden></div></div></div></div>`;
 shadow.append(viewer);
 const vEl=id=>shadow.querySelector('#'+id);
@@ -326,7 +326,7 @@ function closeHomeViewer(){
  if(!viewer.classList.contains('open'))return;
  cancelAnimationFrame(viewerFocusFrame);viewerFocusFrame=0;
  closeMoreMenu();viewerSequence++;viewerSignal.abort();viewer.querySelector('iframe')?.remove();vEl('mediaVisualHome').classList.remove('lt-home-youtube-playing');
- viewer.classList.remove('open');viewer.setAttribute('aria-hidden','true');viewerMoment=null;
+ viewer.classList.remove('open');viewer.setAttribute('aria-hidden','true');viewer.inert=true;viewerMoment=null;
  homeHistory.dismiss('viewer');
  try{parent.postMessage({type:MSG.viewer,open:false},location.origin)}catch{}
  vEl('mediaImageHome').hidden=true;vEl('mediaMemoHome').hidden=true;
@@ -548,7 +548,7 @@ function openHomeViewer(moment,opener=null){
  const opening=!viewer.classList.contains('open');if(opening){viewerFocusObserver?.disconnect();clearTimeout(viewerFocusTimer);viewerOpener=opener||shadow.querySelector('.recent-open')||shadow.querySelector('.recent-card')||document.activeElement;}
  paintHomeViewer(moment);
  if(!opening)return;
- viewer.classList.add('open');viewer.setAttribute('aria-hidden','false');homeHistory.open('viewer',closeHomeViewer);
+ viewer.inert=false;viewer.classList.add('open');viewer.setAttribute('aria-hidden','false');homeHistory.open('viewer',closeHomeViewer);
  try{parent.postMessage({type:MSG.viewer,open:true},location.origin)}catch{}
  vEl('mediaCloseHome').focus();
 }

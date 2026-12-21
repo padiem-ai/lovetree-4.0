@@ -138,7 +138,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
   // 답글 쓰기 칸 — 그 댓글 바로 아래에 열린다(권한·길이·횟수·로그인 안내는 보통 댓글과 같은 길).
   const commentFormFor=(comment)=>{
    const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini',t('explore.replySubmit'));
-   input.maxLength=1000;input.required=true;input.placeholder=t('explore.replyPlaceholder');submit.type='submit';
+   input.maxLength=1000;input.required=true;input.placeholder=t('explore.replyPlaceholder');input.setAttribute('aria-label',t('explore.replyInputAria'));submit.type='submit';
    write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());
    write.onsubmit=async event=>{
     event.preventDefault();submit.disabled=true;
@@ -161,7 +161,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
    commentRows=answer.comments;paintComments(commentRows);state.comments=commentRows.filter(comment=>!comment.deleted).length;paintToggle(!box.hidden);notifyStats();box.dataset.loaded='1';return true;
   };
   const write=el('form','community-comment-form');const input=el('textarea','');const submit=el('button','community-mini',t('explore.momentCommentSubmit'));
-  input.maxLength=1000;input.required=true;input.placeholder=t('explore.momentCommentPlaceholder');submit.type='submit';
+  input.maxLength=1000;input.required=true;input.placeholder=t('explore.momentCommentPlaceholder');input.setAttribute('aria-label',t('explore.momentCommentInputAria'));submit.type='submit';
   write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());
   box.append(commentHost,write); // 댓글 그릇과 쓰기 칸을 펼침 묶음 안에 붙인다 — 이 줄이 없으면 토글이 열려도 목록이 빈 채로 남는다
   write.onsubmit=async event=>{
