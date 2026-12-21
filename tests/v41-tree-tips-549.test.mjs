@@ -120,7 +120,7 @@ test.after(() => new Promise((ok) => server.close(ok)));
 test('#549+#845 순간 추가 창을 열면 안내 판이 숨고, 닫으면 다시 보인다(봇음 미기록)', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWithFirstTree(page);
@@ -150,7 +150,7 @@ test('#549+#845 순간 추가 창을 열면 안내 판이 숨고, 닫으면 다�
 test('#845 2단계 뒤로가기는 창을 닫는다(주소 그대로·초점은 연 단추로)', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     const cdp = await page.context().newCDPSession(page);
@@ -188,7 +188,7 @@ test('#845 2단계 뒤로가기는 창을 닫는다(주소 그대로·초점은 
 test('#845 2단계 안내 판 초점: 직접 뜨면 닫기 단추, 창 닫힘 뒤 자동 표시는 연 단추 유지·Tab 진입', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWithFirstTree(page);
@@ -212,7 +212,7 @@ test('#845 2단계 안내 판 초점: 직접 뜨면 닫기 단추, 창 닫힘 �
 test('#845 2단계 더러운 창은 뒤로가기로 닫을 때 한 번 묻는다(✕·Esc와 같은 판정)', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWithFirstTree(page);
@@ -243,7 +243,7 @@ test('#845 2단계 더러운 창은 뒤로가기로 닫을 때 한 번 묻는다
 test('#845 내 의견 창을 열면 안내 판이 숨고, 닫으면 다시 보인다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWithFirstTree(page);
@@ -271,7 +271,7 @@ test('#845 내 의견 창을 열면 안내 판이 숨고, 닫으면 다시 보�
 test('#549 알겠어요를 누르면 다시 보여 주지 않는다(기억)', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await openWithFirstTree(page);
     await page.click('#tree-tips-close');
     const closed = await page.evaluate(() => {
@@ -288,7 +288,7 @@ test('#549 알겠어요를 누르면 다시 보여 주지 않는다(기억)', { 
 test('#619-5 트리가 2 개·순간이 26 개여도 첫 트리 안내는 뜨지 않는다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await openWithTwoTrees26(page);
     const tips = await page.$('#tree-tips');
     const hidden = await page.evaluate((el) => el && el.hidden === true, tips);
@@ -308,7 +308,7 @@ test('#619-5 트리가 2 개·순간이 26 개여도 첫 트리 안내는 뜨지
 test('#933 새 트리 만들기 화면에서는 첫 트리 안내 판이 뜨지 않고, 만든 뒤 화면에서는 다시 뜬다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await openWithFirstTree(page);
     // 트리 고르기 → '+ 새 트리'
     await clickToolbarTreeChoice(page);
@@ -359,7 +359,7 @@ test('#933 새 트리 만들기 화면에서는 첫 트리 안내 판이 뜨지 
 test('#845 3단계 잠깐 판은 위에 겹친다 — 순간 추가 위에 내 보관 파일 고르기', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     // #2022: 기본은 올리기 꺼짐이다. 이 시험은 보관 파일 고르기 입구가 있던 때의 겹침 규칙을 본다.
@@ -390,7 +390,7 @@ test('#845 3단계 잠깐 판은 위에 겹친다 — 순간 추가 위에 내 �
 test('#845 3단계 큰 창 위에 큰 창을 열면 앞 창을 닫고 연다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWithFirstTree(page);
@@ -416,7 +416,7 @@ test('#845 3단계 앞 창을 닫기로 확인한 뒤에만 새 큰 창을 연�
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
-      const page = await browser.newPage({ viewport: { width, height } });
+      const page = await browser.newPage({ locale: 'ko-KR', viewport: { width, height } });
       try {
         const errors = [];
         const nativeDialogs = [];
@@ -467,7 +467,7 @@ test('#845 3단계 앞 창을 닫기로 확인한 뒤에만 새 큰 창을 연�
 test('#2120 트리 관리 닫기에 동의한 뒤에 새 트리 화면으로 간다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await openWithFirstTree(page);
     await clickToolbarTreeChoice(page);
     await page.locator('#tree-popover [data-tree-action="manage"]').click({ timeout: 10000 });
@@ -561,7 +561,7 @@ async function answerCloseConfirmIfAny(page) {
 test('#876 같은 트리 같은 영상: 안내 창이 열리고 [그래도 담기]로 담는다(주소 모양이 달라도)', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWith(page, WORKSPACE_DUP);
@@ -585,7 +585,7 @@ test('#876 같은 트리 같은 영상: 안내 창이 열리고 [그래도 담�
 test('#876 자세한 추가도 같은 영상 확인 창을 열고 건너뛰기는 담지 않는다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await openWith(page, WORKSPACE_DUP);
     await page.click('#write-menu');
     await page.waitForFunction(() => document.getElementById('write-panel').open, null, { timeout: 10000 });
@@ -603,7 +603,7 @@ test('#876 자세한 추가도 같은 영상 확인 창을 열고 건너뛰기�
 test('#876 같은 트리 같은 영상: [그 순간 보기]는 담지 않고 이미 담은 순간을 열어 준다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWith(page, WORKSPACE_DUP);
@@ -629,7 +629,7 @@ test('#876 같은 트리 같은 영상: [그 순간 보기]는 담지 않고 이
 test('#876 구간이 다르면 다른 장면이라 안내 없이 담는다(규칙 2)', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     // 이미 담은 순간의 구간은 90초 — 30초부터의 장면은 다른 장면이다.
@@ -647,7 +647,7 @@ test('#876 구간이 다르면 다른 장면이라 안내 없이 담는다(규�
 test('#876 다른 트리에 같은 영상: 막지 않고 담은 뒤 한 줄 알린다(규칙 3)', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWith(page, WORKSPACE_DUP_TWO_TREES);
@@ -670,7 +670,7 @@ test('#876 다른 트리에 같은 영상: 막지 않고 담은 뒤 한 줄 알�
 test('#876 안내 창도 #845 창 규칙을 탄다 — Esc·뒤로가기로 닫히면 아무것도 담지 않는다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWith(page, WORKSPACE_DUP);
@@ -702,7 +702,7 @@ test('#876 안내 창도 #845 창 규칙을 탄다 — Esc·뒤로가기로 닫�
 test('#37 태그 칩: 확정 뒤 안내가 도드라지고, 다시 눌러 빼면 되돌리기 알림이 뜬다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWith(page, WORKSPACE_DUP);
@@ -749,7 +749,7 @@ test('#37 태그 칩: 확정 뒤 안내가 도드라지고, 다시 눌러 빼면
 test('#1439 쉬운 추가 같은 순간 확인: 제목과 [건너뛰기]는 담지 않고 닫는다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWith(page, WORKSPACE_DUP);
@@ -778,7 +778,7 @@ test('#1439 쉬운 추가 같은 순간 확인: 제목과 [건너뛰기]는 담�
 test('#1439 쉬운 추가: 같은 영상이라도 시작 초가 다르면 묻지 않고 담는다', { skip: REQUIRE ? false : skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWith(page, WORKSPACE_DUP);

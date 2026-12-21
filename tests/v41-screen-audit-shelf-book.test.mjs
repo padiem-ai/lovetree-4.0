@@ -601,8 +601,8 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
       if(r.pixelContrast)assert.ok(r.pixelContrast.every(c=>c.ratio!==null&&c.ratio>=4.5),JSON.stringify(r.pixelContrast));
       const top=r.outer<.01?'':'\n움직임 큰 순 (0~5초, 최대 8개):\n'+(outerTop.get([r.owner,r.width,r.theme,r.i].join('|'))||[]).map(e=>`  ${e.value} @${e.time}ms ${e.nodes.join(' | ')||'(소스 없음)'}`).join('\n')||'  (움직임 없음)';
       assert.ok(r.outer<.01&&r.inner<.01,JSON.stringify({owner:r.owner,width:r.width,theme:r.theme,i:r.i,outer:r.outer,inner:r.inner,innerSources:r.innerSources||[]})+top);
-      // #2283: 바깥 로고 칸은 폭 101px로 고정되고, 아래 링크 줄은 방문 서재에서도 높이 44px여야 한다(글꼴 교체 때 밀리지 않게).
-      if(r.outerBoxes?.brand)assert.equal(r.outerBoxes.brand[2],101,'로고 칸 폭 '+JSON.stringify(r.outerBoxes));
+      // #2283·#3031: 바깥 로고 칸은 넓은 화면 101px, 좁은 화면 50px로 고정되고, 아래 링크 줄은 방문 서재에서도 높이 44px여야 한다(글꼴 교체 때 밀리지 않게).
+      if(r.outerBoxes?.brand)assert.equal(r.outerBoxes.brand[2],r.width===1440?101:50,'로고 칸 폭 '+JSON.stringify(r.outerBoxes));
       if(r.owner==='visit'&&r.outerBoxes?.links&&r.outerBoxes.links[2]>0)assert.equal(r.outerBoxes.links[3],44,'방문 서재 아래 링크 줄 높이 '+JSON.stringify(r.outerBoxes));
       assert.deepEqual(r.errors,[]);
     }

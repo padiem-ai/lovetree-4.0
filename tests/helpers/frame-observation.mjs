@@ -303,7 +303,7 @@ export async function observeFrameMatrix({ browser, base, outputDir, shard = '',
 
 export async function compareScreenshotBuffers(browser, before, after) {
   if (before.equals(after)) return { changedPixels: 0, maxChannelDelta: 0, width: 0, height: 0 };
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: 'ko-KR' });
   try {
     return await page.evaluate(async ({ left, right }) => {
       const decode = async encoded => { const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0)); const blob = new Blob([bytes], { type: 'image/png' }); const bitmap = await createImageBitmap(blob); const canvas = new OffscreenCanvas(bitmap.width, bitmap.height); const ctx = canvas.getContext('2d'); ctx.drawImage(bitmap, 0, 0); const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data; bitmap.close(); return { data, width: canvas.width, height: canvas.height }; };

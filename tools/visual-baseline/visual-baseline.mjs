@@ -362,7 +362,7 @@ async function compare(argv) {
   // 의존성 없이 비교한다: 두 PNG를 브라우저 캔버스에 올려 픽셀을 직접 센다.
   const chromium = await loadChromium();
   const browser = await launch(chromium);
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: 'ko-KR' });
   const threshold = Number(options.threshold);
   const thresholdFor = (name, note) => (/\["?크기 다름|after 없음/.test(note) ? threshold : SCENE_THRESHOLDS[name.split('-')[0]] ?? threshold);
   const rows = [];

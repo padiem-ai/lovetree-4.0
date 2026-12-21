@@ -183,7 +183,7 @@ test('#2824 D 설정 내 프로필: 로그아웃 상태에서는 칸이 숨고 �
   const browser = await chromium.launch();
   const server = await serve({});
   const base = 'http://127.0.0.1:' + server.address().port;
-  const guest = await browser.newPage();
+  const guest = await browser.newPage({ locale: 'ko-KR' });
   const asked = [];
   try {
     await guest.route('**/api/**', route => { asked.push(new URL(route.request().url()).pathname); return route.fulfill({ status: 401, json: { error: { code: 'unauthenticated' } } }); });

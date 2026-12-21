@@ -316,7 +316,7 @@ test('#1359 넓은 보드와 지도, 최근 순간 및 휴대폰 회귀', {skip:
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({headless:true});
   async function open(screen, width, height, theme, n, baseline = false) {
-    const page = await browser.newPage({viewport:{width,height},reducedMotion:'reduce',deviceScaleFactor:1});
+    const page = await browser.newPage({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce',deviceScaleFactor:1});
     await page.route('**/*', route => {
       const url = route.request().url();
       if (!url.startsWith(base)) return route.abort();
@@ -529,7 +529,7 @@ test('#1919 1440×900 밤: 내 트리 한눈에 판이 보드 카드를 덮지 �
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({headless:true});
   try {
-    const page = await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce',deviceScaleFactor:1});
+    const page = await browser.newPage({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce',deviceScaleFactor:1});
     try {
       await page.route('**/*', route => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
       await page.addInitScript(({tree}) => {
@@ -566,7 +566,7 @@ for (const appTheme of ['night', 'garden']) {
     const base = 'http://127.0.0.1:' + server.address().port;
     const browser = await chromium.launch({headless: true});
     try {
-      const page = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce', deviceScaleFactor: 1});
+      const page = await browser.newPage({ locale: 'ko-KR',viewport: {width: 1440, height: 900}, reducedMotion: 'reduce', deviceScaleFactor: 1});
       try {
         await page.route('**/*', route => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
         await page.addInitScript(({tree, theme, saved}) => {
@@ -604,7 +604,7 @@ for (const appTheme of ['night', 'garden']) {
     const base = 'http://127.0.0.1:' + server.address().port;
     const browser = await chromium.launch({headless: true});
     try {
-      const page = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce', deviceScaleFactor: 1});
+      const page = await browser.newPage({ locale: 'ko-KR',viewport: {width: 1440, height: 900}, reducedMotion: 'reduce', deviceScaleFactor: 1});
       try {
         await page.route('**/*', route => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
         await page.addInitScript(({tree, theme, saved}) => {

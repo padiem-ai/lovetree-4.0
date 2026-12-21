@@ -87,7 +87,7 @@ test('설정 저장 안내: 로그인하면 계정에, 로그아웃하면 기기
     await openSettings952(page);
     assert.equal(await page.getAttribute('#settings-motion', 'aria-checked'), 'true');
 
-    const guest = await browser.newPage();
+    const guest = await browser.newPage({ locale: 'ko-KR' });
     let guestWrites = 0;
     await guest.route('**/api/**', route => {
       if (route.request().method() === 'PUT') guestWrites += 1;
@@ -1119,7 +1119,7 @@ test('팔로우 목록: 로그아웃 상태에서는 칸이 보이지 않는다'
   const browser = await chromium952.launch();
   const server = await serve({});
   const base = 'http://127.0.0.1:' + server.address().port;
-  const guest = await browser.newPage();
+  const guest = await browser.newPage({ locale: 'ko-KR' });
   try {
     await guest.route('**/api/**', route => route.fulfill({ status: 401, json: { error: { code: 'unauthenticated' } } }));
     await guest.goto(base + '/v41/');

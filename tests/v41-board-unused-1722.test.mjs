@@ -42,7 +42,7 @@ async function withBoard(t,fn,width) {
   const server = await serve();
   const browser = await chromium.launch({headless:true});
   t.after(async()=>{await browser.close();await new Promise(resolve=>server.close(resolve));});
-  const page = await browser.newPage({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+  const page = await browser.newPage({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
   await page.goto('http://127.0.0.1:'+server.address().port+'/fixture');
   const frame = page.frames().find(f=>f!==page.mainFrame()&&f.url().includes('track58-pinboard'));
   assert.ok(frame,'board iframe');

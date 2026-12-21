@@ -475,7 +475,7 @@ test('584 실행: 크게 보기 창의 iframe은 strict-origin-when-cross-origin
 test('584 실행: 그 자리 재생 iframe도 strict-origin-when-cross-origin이다(media-preview 경로)', { skip }, async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 900, height: 700 } });
     await page.route(/ytimg\.com|youtube\.com|youtube-nocookie\.com|googlevideo\.com/, (route) => route.abort());
     // 같은 오리진의 어미 페이지에서 LTMedia.markup → 그 자리 재생까지 잰다(가져오기가 절대경로 /v41/…라 about:blank 에서는 안 된다).
     await page.goto(`${base}/host-media`, { waitUntil: 'load' });
@@ -1359,7 +1359,7 @@ test('#1288 휴대폰에서는 올림·초점 말풍선을 끄고 돌아오면 �
 test('#1288 실제 브라우저: 되돌아온 화면(pageshow persisted)과 창 초점에서 남은 올림 말풍선을 감춘다', { skip }, async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: 'ko-KR' });
     await page.setContent('<!doctype html><html><body><div class="lt-tip-bubble">설명</div></body></html>');
     await page.addScriptTag({ path: path.join(ROOT, 'v41', 'hover-tip.js') });
     await page.evaluate(() => window.LTHoverTip.mountHoverTipGuard(document));

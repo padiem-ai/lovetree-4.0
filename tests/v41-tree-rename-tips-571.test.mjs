@@ -87,7 +87,7 @@ test('#571 안내 첫 항목이 이름 바꾸기 안내로 바뀌고, [이름 �
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWithFirstTree(page);
@@ -133,7 +133,7 @@ test('#571 바꾼 이름이 트리 목록에도 보이고, 알겠어요를 누�
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await openWithFirstTree(page);
     await page.click('#tree-tips-rename');
     await page.waitForFunction(() => document.getElementById('tree-manager').open, null, { timeout: 10000 });
@@ -176,7 +176,7 @@ test('970 실행: 표지 — 제목 보임·안 잘림(390·1440), 고르면 반
   const browser = await chromium.launch();
   try {
     for (const [w, h] of [[1440, 900], [390, 844]]) {
-      const page = await browser.newPage({ viewport: { width: w, height: h } });
+      const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: w, height: h } });
       const errors = [];
       page.on('pageerror', (e) => errors.push(String(e.message || e)));
       // 가짜 작업장: PUT으로 받은 트리를 그대로 보관한다 — 다시 열어도 저장한 표지가 보여야 한다.
@@ -340,7 +340,7 @@ test('984 실행: 표지 — 저장 직후 서재·열린 책 반영, 실패하�
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       // ① 저장 성공 → 서재 책장 표지가 새로고침 없이 바로 새 값.
       {
-        const page = await browser.newPage({ viewport: { width: w, height: h } });
+        const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: w, height: h } });
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e.message || e)));
         const storedTree = { tree: JSON.parse(JSON.stringify(COVER_TREE)) };
@@ -365,7 +365,7 @@ test('984 실행: 표지 — 저장 직후 서재·열린 책 반영, 실패하�
       // ② 실제 책 화면 — '바로 펼치기'로 진입한 뒤 저장 직후 책 표지와
       // 한 번 뒤로 간 서재 표지가 새 값으로 바뀌는지 검사한다.
       {
-        const page = await browser.newPage({ viewport: { width: w, height: h } });
+        const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: w, height: h } });
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e.message || e)));
         const storedTree = { tree: { ...JSON.parse(JSON.stringify(COVER_TREE)), coverMode: 'design', coverDesign: 'texture-3' } };
@@ -418,7 +418,7 @@ test('984 실행: 표지 — 저장 직후 서재·열린 책 반영, 실패하�
       }
       // ③ 저장 실패(가짜 500) → 원래 표지 그대로 + 기존 저장 안내 떠. 새로고침 없음.
       {
-        const page = await browser.newPage({ viewport: { width: w, height: h } });
+        const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: w, height: h } });
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e.message || e)));
         const storedTree = { tree: JSON.parse(JSON.stringify(COVER_TREE)) };
@@ -460,7 +460,7 @@ test('984 이름 바꾸기 실행: 트리 관리에서 이름 저장 → 서재 
   const browser = await chromium.launch();
   try {
     for (const [w, h] of [[1440, 900], [390, 844]]) {
-      const page = await browser.newPage({ viewport: { width: w, height: h } });
+      const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: w, height: h } });
       const errors = [];
       page.on('pageerror', (e) => errors.push(String(e.message || e)));
       const storedTree = { tree: JSON.parse(JSON.stringify(COVER_TREE)) };

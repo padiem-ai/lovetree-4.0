@@ -66,7 +66,7 @@ test('#996 빠른 재전환(0·100·300·500ms) 뒤 보이는 무대는 빈 화�
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       for (const delay of [0, 100, 300, 500]) {
         for (const flow of ['logo', 'view']) {
-          const page = await browser.newPage({ viewport: { width, height } });
+          const page = await browser.newPage({ locale: 'ko-KR', viewport: { width, height } });
           page.on('pageerror', e => errors.push(String(e)));
           const label = `${width}px·${delay}ms·${flow === 'logo' ? '서재→로고→첫 화면' : '서재→책'}`;
           try {

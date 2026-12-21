@@ -2285,13 +2285,13 @@ body.lt-book-lightbox-open #stage>#view{inset:0;width:100%;height:100%;padding:0
  /* 좁은 머리줄: 빈 .main-nav 자리를 없애고(방문·둘러보기 머리줄은 그대로 둔다) 5 단추가 들어갈 자리를 만든다. */
  html:not([data-lt-visit-shelf-entry]) body:not(.lt-header-visitor) .app-header>.main-nav{display:none}
  /* #3031: 390 고정 자리(☰ 16·테마 266·로그인 318)를 지키려면 여백 32+간격 8×5+☰44+✦44+☀44+로그인56 = 260을 빼고
-    로고와 5 단추 두 칸에 130px만 남는다. 로고는 12px 'LoveTree'(~52px)로 줄여 좌우 여백 없이 두고(버전 표기는 접는다),
-    5 단추는 눌림 글자 13px 기준을 지키면서 좌우 여백을 2px로 줄여 가장 넓은 일본어(~74px)까지 합 126px로 들어간다.
+    로고와 5 단추 두 칸에 130px만 남는다. 로고는 12px 'LoveTree'(~49px)를 50px 고정 칸에 넣고(버전 표기는 접는다),
+    5 단추는 눌림 글자 13px 기준을 지키면서 좌우 여백을 1px로 줄여 가장 넓은 일본어(~78px)까지 합 128px로 들어간다.
     버전 표기를 접은 로고는 .brand-word(12px)만 남아 시험의 'LoveTree4.1' 글자는 그대로다. */
- html[lang] .app-header .brand{flex:0 0 auto;width:auto;min-width:44px}
+ html[lang] .app-header .brand{flex:0 0 50px;width:50px}
  html .app-header .brand small{display:none}
  /* 로고 글자는 언어와 상관없이 같은 라틴 글꼴(Pretendard)로 둔다 — 일본어 브라우저 글꼴(넓은 유고딕 등)로 바뀌면 두 칸 합이 넘친다. */
- html .app-header .brand>span{font-family:'Pretendard Variable',Pretendard,'Noto Sans KR',system-ui,sans-serif;font-size:12px;letter-spacing:-.03em}
+ html .app-header .brand>span{font-family:'Pretendard Variable',Pretendard,'LT UI Metric Fallback KR','LT UI Metric Fallback Noto','LT UI Metric Fallback Apple','Noto Sans KR',system-ui,sans-serif;font-size:12px;letter-spacing:-.03em}
  /* 정원 로고는 명조(Gowun Batang) 그대로 두고 자간만 좁힌다. */
  html[data-lt-theme=garden] .app-header .brand>span{font-family:'Gowun Batang',var(--lt-reading);font-size:12px;letter-spacing:-.03em}
  .app-header>#header-v5{padding:0 1px;font-size:13px;letter-spacing:-.03em}

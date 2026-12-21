@@ -148,7 +148,7 @@ const serverHost = server => `http://127.0.0.1:${server.address().port}`;
 test('내 소식 화면 — 점(0이면 숨김)·창 열기·읽음 뒤 점 지움·실패 안내·키보드·Esc·접근성 이름', { skip }, async (t) => {
   const server = await serve();
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1280, height: 900 } });
   t.after(async () => { await browser.close(); await new Promise((ok) => server.close(ok)); });
   await page.goto(`${serverHost(server)}/host1098`);
   await page.waitForFunction(() => window.__host?.mount);

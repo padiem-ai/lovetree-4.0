@@ -300,7 +300,7 @@ test('휴대폰 책: 초기화 순서와 관계없이 이어 보기는 아래 �
     </script></body></html>` });
   const browser = await chromium.launch({ headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
     await page.goto('http://127.0.0.1:' + server.address().port + '/book-toolbar-order.html', { waitUntil: 'load' });
     await page.locator('.lt-screen-toolbar').waitFor();
     const check = async () => {

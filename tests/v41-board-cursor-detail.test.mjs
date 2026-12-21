@@ -1066,7 +1066,7 @@ test('#1538 실제 보드에서 초기 배열 참조와 세 QA 스냅샷을 유�
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await page.goto(base + '/__board-wiring-1538.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => {
       const frame = document.getElementById('board-frame')?.contentWindow;

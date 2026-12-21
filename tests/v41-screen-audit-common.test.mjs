@@ -179,7 +179,7 @@ test('#2190 가려짐 판정: 덮인 글자는 잡고 pointer-events:none 글자
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: 'ko-KR' });
     await page.goto(base + '/__covered.html', { waitUntil: 'load' });
     const covered = await page.evaluate(AUDIT_FN, {});
     assert.deepEqual(covered.covered.map((c) => `${c.el}←${c.by}`), ['p#under←div#over'], `덮인 글자는 가려짐으로 잡는다: ${JSON.stringify(covered.covered)}`);

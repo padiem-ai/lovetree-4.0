@@ -971,7 +971,7 @@ test('방문자 공용 화면: 1440·390 책·보드·지도, 옛 공유 주소,
       }
     }
     assert.ok(visitorBookBuffer,'비교용 방문자 책 캡처가 만들어졌다');
-    const comparison=await browser.newPage({viewport:{width:2880,height:900}});
+    const comparison=await browser.newPage({ locale: 'ko-KR',viewport:{width:2880,height:900}});
     await comparison.setContent('<style>body{margin:0;display:flex}img{width:1440px;height:900px;object-fit:contain}</style>'+
       '<img alt="내 책" src="data:image/png;base64,'+ownerBuffer.toString('base64')+'">'+
       '<img alt="방문자 책" src="data:image/png;base64,'+visitorBookBuffer.toString('base64')+'">');

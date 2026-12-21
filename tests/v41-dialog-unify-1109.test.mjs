@@ -77,7 +77,7 @@ test('#1541 앱 확인 창은 취소 초점·초점 단추 Enter·Esc 취소·�
   const server = await serve({'/__confirm1541.html': '<!doctype html><meta charset="utf-8"><button id="confirm-opener">열기</button><script src="/v41/confirm-dialog.js"></script>'});
   const browser = await chromium.launch({headless: true});
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: 'ko-KR' });
     await page.goto(`http://127.0.0.1:${server.address().port}/__confirm1541.html`);
     await page.evaluate(() => document.getElementById('confirm-opener').focus());
     await page.evaluate(() => { window.__confirmAnswer = LT41Confirm.ask('Enter 확인'); });

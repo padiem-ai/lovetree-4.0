@@ -719,7 +719,7 @@ test('계정 메뉴: 운영은 설정으로 이동·로그아웃 구분선·기�
     browser = await menuChromium.launch({ headless: true,
       ...(process.env.LT_MENU_BROWSER_EXE ? { executablePath: process.env.LT_MENU_BROWSER_EXE } : {}) });
     for (const theme of ['night', 'garden']) {
-      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
       await page.goto(`http://127.0.0.1:${port}/v41/`, { waitUntil: 'load' });
       await page.waitForTimeout(500);
       // #2175: 계정 메뉴 모양은 창을 열 때 늦게 붙는다(account-menu.css). 이 시험은 흐름 밖에서 창을
