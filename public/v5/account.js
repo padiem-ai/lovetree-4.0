@@ -31,6 +31,11 @@ const account=(()=>{
    try{return await a.call('countPlay',{game:String(game||''),shareId:String(shareId||'')})}catch{return {counted:false,duplicate:false,game:String(game||'')}}
 
  }
+ // #3021 5·7번: 미리 보기(샘플 층)에서는 기기에만 남기고, 서버 층에서는 서버가 답한다.
+ const PREVIEW_SETTINGS='lt5.preview.settings';
+ const previewState=()=>{try{const v=JSON.parse(localStorage.getItem(PREVIEW_SETTINGS)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}};
+ const previewSave=patch=>{const next={...previewState(),...patch};try{localStorage.setItem(PREVIEW_SETTINGS,JSON.stringify(next))}catch{}return next};
+ const previewTreeIds=v=>Array.isArray(v.treeIds)?v.treeIds.filter(x=>typeof x==='string'):[];
  return Object.freeze({
    // 샘플 층을 써도 되는 자리인가(로컬 정적 확인용) — 시험이 확인한다.
    sampleLayer:()=>previewHost,
@@ -95,6 +100,18 @@ const account=(()=>{
    discoverUpdate:async(id,p)=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.discoverUpdate(id,p)},
    discoverRemove:async id=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.discoverRemove(id)},
    discoverReact:async(id,kind,on)=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.discoverReact(id,kind,on)},
+   // #3021 5번: 세계 첫눈 지도 — 공개 게시물의 대상 나라 집계(빈 나라는 채우지 않는다). 미리 보기에서는 빈 지도.
+   discoveryCountries:async()=>{const a=await engine();return a===ServerApi&&typeof ServerApi.discoveryCountries==='function'?ServerApi.discoveryCountries():{countries:[],total:0}},
+   // #3021 5번: 반응할 때 내 나라 보이기(기본 꺼짐)와 내 나라 고르기.
+   countryConsent:async()=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.countryConsent==='function')return ServerApi.countryConsent();return previewState().countryOn===true},
+   saveCountryConsent:async on=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.saveCountryConsent==='function')return ServerApi.saveCountryConsent(on);previewSave({countryOn:on===true});return on===true},
+   myCountry:async()=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.myCountry==='function')return ServerApi.myCountry();const c=String(previewState().country||'').toLowerCase();return /^[a-z]{2}$/.test(c)?c:''},
+   saveMyCountry:async code=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.saveMyCountry==='function')return ServerApi.saveMyCountry(code);const raw=String(code??'').trim().toLowerCase(),c=/^[a-z]{2}$/.test(raw)?raw:'';previewSave({country:c});return c},
+   // #3021 7번: 취향 닮은 러비 매칭 참여(기본 꺼짐)와 매칭에 쓸 내 공개 트리 고르기(최대 50).
+   matchPrefs:async()=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.matchPrefs==='function')return ServerApi.matchPrefs();const v=previewState();return {matchOn:v.matchOn===true,treeIds:previewTreeIds(v)}},
+   saveMatchPrefs:async(p={})=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.saveMatchPrefs==='function')return ServerApi.saveMatchPrefs(p);const cur=previewState(),next={matchOn:p&&p.matchOn!==undefined?p.matchOn===true:cur.matchOn===true,treeIds:p&&p.treeIds!==undefined?(Array.isArray(p.treeIds)?p.treeIds.map(String).slice(0,50):[]):previewTreeIds(cur)};previewSave(next);return {matchOn:next.matchOn,treeIds:next.treeIds}},
+   matchTrees:async()=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.matchTrees==='function')return ServerApi.matchTrees();const rows=typeof Store==='object'&&Array.isArray(Store.trees)?Store.trees:[];
+     return rows.map(t=>({id:t.key,name:t.name,open:t.open===true})).sort((x,y)=>Number(y.open)-Number(x.open)||x.name.localeCompare(y.name))},
    handleInfo:async()=>{const a=await engine();return a===ServerApi&&typeof ServerApi.handleInfo==='function'?ServerApi.handleInfo():null},
    setHandle:async v=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.setHandle(v)},
    // 둘러보기: {trees, shelf(대문 트리의 수), follows}. 트리는 주인이 공개한 것만 나온다.

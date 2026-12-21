@@ -120,3 +120,14 @@ dialog.round{overflow-x:clip}
 .discBody p{margin:6px 0;font-size:15px}
 .discPick{display:inline-block;padding:4px 10px;border-radius:999px;background:var(--tone);color:#191a11;font-size:12px;font-weight:700}
 .discOwner,.discCounts{color:var(--muted)}
+/* #3021 5번: 대상의 나라 고르기·검색, 나라별 공개 발견 목록, 닮은 러비 준비 중 안내 */
+.discCountry{display:grid;gap:5px;min-width:0}
+.discCountry input,.discCountry select{width:100%;min-width:0}
+.discHint{font-size:12px;font-weight:600;color:var(--muted);line-height:1.4}
+.discCountryLine{color:var(--muted);font-weight:650}
+.discRows{display:grid;gap:8px;margin:10px 0}
+.discRow{display:grid;gap:4px;justify-items:start;min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);text-align:left;white-space:normal}
+.discRow b{font-size:15px;font-weight:750;overflow-wrap:anywhere}
+.discRow small{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.landBtn{min-height:44px;gap:6px}
+.kinHint{font-size:14px;color:var(--muted);line-height:1.5;margin:6px 0 8px}
