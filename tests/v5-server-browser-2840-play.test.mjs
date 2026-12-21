@@ -488,7 +488,7 @@ test('#3034 화면: 상대가 나가면 남은 사람에 3초 안 안내 · 도�
   const B = await playMe(browser, server.origin, 'subject-b', 390);
   await A.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: server.origin }).catch(() => {});
 
-  // 5) 대문에서 저장 불러오기가 늦어도 로그인 상태면 로그인 안내 없이 방을 연다.
+  // 5) 대문에서 저장 불러오기가 늦어도 로그인 상태면 로그인 안내 없이 방을 연다. (메뉴의 둘이서 놀이 러비톡)
   await A.p.route('**/api/account', async (route) => {
     if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 900));
     await route.continue();
@@ -500,7 +500,8 @@ test('#3034 화면: 상대가 나가면 남은 사람에 3초 안 안내 · 도�
     const host = document.getElementById('arcade').shadowRoot;
     new MutationObserver(() => { if (host.querySelector('#goLogin')) window.__loginShown = true; }).observe(host, { subtree: true, childList: true });
     const r = document.getElementById('door').shadowRoot;
-    [...r.querySelectorAll('#choices button')].find((b) => b.dataset.game === 'duo').click();
+    // #3060 A-2: 놀이 메뉴에는 열두 놀이만 보인다 — 둘이서 놀이는 러비톡(talk)이 메뉴에 있다.
+    [...r.querySelectorAll('#choices button')].find((b) => b.dataset.game === 'talk').click();
   });
   await A.p.waitForFunction(() => /\/v5\/room\?k=/.test(location.pathname + location.search), null, { timeout: 15000 });
   await A.p.waitForTimeout(400); await skipTour(A.p);
@@ -800,7 +801,7 @@ test('#3050 로그인 창 둘째 단추 대비·누름 칸(놀이 로그인 창�
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         return { ...__m3050(btn, root), count: root.querySelectorAll('#choices button.choice').length, cls: btn.className };
       });
-      assert.equal(card.count, 32, tag + ': 놀이 메뉴 개수 그대로 32');
+      assert.equal(card.count, 12, tag + ': 놀이 메뉴 열두 놀이(#3060 A-2)');
       assert.equal(card.cls, 'choice', tag + ': 놀이 카드 모양 클래스 그대로');
       assert.ok(card.w >= 44 && card.h >= 44, tag + ': 놀이 카드 누름 칸 44px 이상 ' + card.w.toFixed(1) + 'x' + card.h.toFixed(1));
       assert.equal(card.hit, true, tag + ': 놀이 카드 가운데 elementFromPoint 자기 자신(카드 안) ' + card.hitTag);
@@ -822,7 +823,9 @@ test('#3050 손님 놀이: 놀이 카드 3개를 로그인 창 없이 끝까지 
   for (const id of ['talk', 'duo', 'duel']) {
     await go('/v5/door');
     await p.waitForFunction(() => typeof Store === 'object' && typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
-    await p.waitForFunction((id) => !!document.getElementById('door')?.shadowRoot?.querySelector('#choices button.choice[data-game="' + id + '"]'), id, { timeout: 10000 });
+    if (id === 'talk') {
+      await p.waitForFunction((id) => !!document.getElementById('door')?.shadowRoot?.querySelector('#choices button.choice[data-game="' + id + '"]'), id, { timeout: 10000 });
+    }
     await p.evaluate(() => {
       const root = document.getElementById('arcade').shadowRoot;
       window.__loginSeen3050 = false;
@@ -830,7 +833,11 @@ test('#3050 손님 놀이: 놀이 카드 3개를 로그인 창 없이 끝까지 
       new MutationObserver(check).observe(root, { childList: true, subtree: true });
       new MutationObserver(check).observe(document.getElementById('join'), { attributes: true, attributeFilter: ['open'] });
     });
-    await p.evaluate((id) => { const root = document.getElementById('door').shadowRoot; root.querySelector('#choices button.choice[data-game="' + id + '"]').click(); }, id);
+    // #3060 A-2: duo·duel 은 메뉴에서 숨은 열여덟에 든다(옛 트리·공유 링크로는 그대로 열린다) — 메뉴 카드 대신 바로 열어 손님 판을 본다.
+    await p.evaluate((id) => {
+      if (id === 'talk') document.getElementById('door').shadowRoot.querySelector('#choices button.choice[data-game="talk"]').click();
+      else Arcade.open(id);
+    }, id);
     await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] #dialogTitle'), null, { timeout: 15000 });
     const opened = await p.evaluate(() => { const root = document.getElementById('arcade').shadowRoot; return { nick: Store.nick, title: root.querySelector('#dialogTitle')?.textContent || '', answers: root.querySelectorAll('#panel [data-answer]').length, gate: !!root.querySelector('#goLogin'), join: document.getElementById('join').open, text: root.querySelector('#panel')?.textContent || '' }; });
     assert.equal(opened.nick, '', id + ': 손님');
