@@ -193,6 +193,18 @@ const LT=(()=>{
  // 남의 트리를 내 공간에 심는다.
  const take=(tree,from=$('treeShape'))=>Planting.start(tree,()=>Store.take(tree),from);
 
+ // #3034: 확인 창 하나 — 확인이면 true, 취소·닫기면 false.
+ let askResolve=null;
+ function ask(message,{title='',okLabel='',cancelLabel=''}={}){
+   const d=$('ask');
+   $('askTitle').textContent=title;$('askTitle').hidden=!title;$('askText').textContent=message;
+   $('askYes').textContent=okLabel||T('ok2');$('askNo').textContent=cancelLabel||T('close');
+   d.onclose=()=>{if(askResolve){const r=askResolve;askResolve=null;r(false)}};
+   $('askNo').onclick=()=>{if(askResolve){const r=askResolve;askResolve=null;r(false)}d.close()};
+   $('askYes').onclick=()=>{if(askResolve){const r=askResolve;askResolve=null;r(true)}d.close()};
+   if(d.open)d.close();
+   return new Promise(res=>{askResolve=res;d.showModal()})
+ }
  document.querySelectorAll('[data-shut]').forEach(b=>{b.innerHTML=icon('close');b.onclick=()=>b.closest('dialog').close()});
  // 바깥을 눌러 닫기: 누르기와 떼기가 모두 바깥일 때만. 글을 끌어 고르다 바깥에서 놓아도 닫히지 않는다.
  document.querySelectorAll('dialog').forEach(d=>{
@@ -266,5 +278,5 @@ const LT=(()=>{
  };
  document.addEventListener('click',e=>{const a=e.target&&e.target.closest?e.target.closest('a[data-to41]'):null;if(!a)return;e.preventDefault();location.assign(to41())});
  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});
- return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here}
+ return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,ask}
 })();

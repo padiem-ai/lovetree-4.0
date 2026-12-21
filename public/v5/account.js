@@ -79,6 +79,8 @@ const account=(()=>{
    dared:(treeKey,visitor)=>call('dared',{treeKey,visitor}),
    // #3000 묶음 E: 2인 방 — 만들기·들어가기·차례·나가기(서버 층은 visitor 자기신고를 보내지 않는다).
    room:fields=>via('room','room',fields),
+   // #3034 4): 로그인 전에 방 상태만 묻는다(open·full·closed·expired).
+   roomPeek:async key=>{const a=await engine();return a===ServerApi&&typeof ServerApi.roomPeek==='function'?ServerApi.roomPeek(key):''},
    // 혼자 놀이 기록(#2884 ①): 끝난 판 요약을 남긴다 / 내 판 목록(다른 기기에서도 보이게)
    savePlay:play=>call('savePlay',play),
    // #3000 묶음 E: 2판 새 놀이 7종의 확장 값(made·genre·who·say·data·versus·source)까지 남긴다.
@@ -124,6 +126,9 @@ const account=(()=>{
    shareState:async shareId=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareState(shareId):null},
    saveShareState:async(shareId,state)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveShareState(shareId,state):null},
    shareTree:async treeKey=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareTree(treeKey):''},
+   // #3034: 이미 있는 공유 번호만 읽기(만들지 않음) · 놀이 공개 범위 바꾸기.
+   treeShare:async treeKey=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareOf(treeKey):''},
+   setPlayVisibility:async(playId,visibility)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.savePlayVisibility(playId,visibility):null},
    revokeShare:async shareId=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.revokeShare(shareId):false},
    // #3000 묶음 C: 트리 전용 값(서버 표 lovetree_v5_tree_extras). 서버가 없는 곳(샘플 층)에서는 null 을 돌려준다.
    treeExtras:(treeId)=>ServerApi.mode()==='server'?ServerApi.readExtras({treeId}):Promise.resolve(null),

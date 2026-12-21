@@ -29,6 +29,8 @@ const Limone=(()=>{
    playLink:key=>LT.treeLink(key)+'&play=1',           // [도전 보내기]: 같은 놀이 판
    canReplay:p=>!!p&&(games.has(p.name)||!!Arcade.idOf(p)),
    replay(tree){const p=tree.play;if(games.has(p.name))games.get(p.name)(p,tree.key);else Arcade.again(tree)},
+   // #3034 3): 공유 주소로 남이 연 놀이 트리에서 [이 놀이로 도전하기] — 같은 놀이를 상대 결과(versus)와 함께 시작한다.
+   dare(tree){const p=tree?.play;if(!p)return;if(games.has(p.name))games.get(p.name)(p,tree.key);else Arcade.dare(tree)},
    // 도전 링크(&play=1)로 열었을 때: 바로 그 판을 연다.
    dared(tree){
      if(!tree.play||new URLSearchParams(location.search).get('play')!=='1')return;

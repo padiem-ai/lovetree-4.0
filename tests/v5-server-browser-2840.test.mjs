@@ -2941,6 +2941,186 @@ test('#3022 대문: 메뉴 읽기 이름이 일본어이고 예시는 러브트�
 });
 
 
+// #3034: 2인 방 나가기 안내(새로고침 없이) · 도전 링크는 공유 번호 · 공유 트리에 결과·도전하기·versus · 세 번째 사람 '방이 찼어요' · 대문 첫 클릭 로그인 안내 없음.
+test('#3034 화면: 상대가 나가면 남은 사람에 3초 안 안내 · 도전 링크는 공유 번호 · 공유로 연 트리에 결과·도전하기·versus · 세 번째 사람 방이 찼어요 · 대문 첫 클릭 로그인 안내 없음(390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const A = await playMe(browser, server.origin, 'subject-a', 390);
+  const B = await playMe(browser, server.origin, 'subject-b', 390);
+  await A.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: server.origin }).catch(() => {});
+
+  // 5) 대문에서 저장 불러오기가 늦어도 로그인 상태면 로그인 안내 없이 방을 연다.
+  await A.p.route('**/api/account', async (route) => {
+    if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 900));
+    await route.continue();
+  });
+  await A.p.goto(server.origin + '/v5/door', { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof Door === 'object', null, { timeout: 20000 });
+  await A.p.evaluate(() => {
+    window.__loginShown = false;
+    const host = document.getElementById('arcade').shadowRoot;
+    new MutationObserver(() => { if (host.querySelector('#goLogin')) window.__loginShown = true; }).observe(host, { subtree: true, childList: true });
+    const r = document.getElementById('door').shadowRoot;
+    [...r.querySelectorAll('#choices button')].find((b) => b.dataset.game === 'duo').click();
+  });
+  await A.p.waitForFunction(() => /\/v5\/room\?k=/.test(location.pathname + location.search), null, { timeout: 15000 });
+  await A.p.waitForTimeout(400); await skipTour(A.p);
+  assert.equal(await A.p.evaluate(() => window.__loginShown), false, '로그인 상태면 대문 첫 클릭에 로그인 안내가 뜨지 않는다');
+  await A.p.unroute('**/api/account');
+  const key = await A.p.evaluate(() => new URLSearchParams(location.search).get('k'));
+
+  // 1) B 들어가기 → A 나가기 → B 화면에 3초 안 '상대가 나갔어요' + 홈으로
+  await B.p.goto(server.origin + '/v5/room?k=' + key, { waitUntil: 'load' });
+  await B.p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#paired')?.textContent === '둘 다 들어왔어요', null, { timeout: 15000 });
+  await skipTour(B.p);
+  await A.p.locator('#arcade').locator('#leaveRoom').click();
+  await A.p.waitForFunction(() => !Arcade.on, null, { timeout: 10000 });
+  const t0 = Date.now();
+  await B.p.waitForFunction(() => /상대가 나갔어요/.test(document.getElementById('arcade')?.shadowRoot?.querySelector('#dialogTitle')?.textContent || ''), null, { timeout: 3000 });
+  assert.ok(Date.now() - t0 < 3000, '나가기 뒤 3초 안에 남은 사람이 안내를 본다');
+  const gone = await B.p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot; return { title: r.querySelector('#dialogTitle')?.textContent || '', text: r.querySelector('#panel')?.textContent || '', home: !!r.querySelector('#roomHome') }; });
+  assert.equal(gone.title, '상대가 나갔어요');
+  assert.match(gone.text, /닫힌 방이에요/);
+  assert.equal(gone.home, true, '홈으로 가는 단추');
+  await B.p.locator('#arcade').locator('#roomHome').click();
+  await B.p.waitForFunction(() => !Arcade.on && location.pathname === '/v5/', null, { timeout: 10000 });
+  assert.deepEqual(B.errors, [], 'B 화면 오류 0');
+
+  // 4) 세 번째 사람: A 방 만들고 B 들어간 뒤 C(로그인)·G(로그아웃)가 같은 주소를 연다.
+  await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && typeof Arcade === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await A.p.evaluate(() => Arcade.open('duo'));
+  await A.p.waitForFunction(() => /\/v5\/room\?k=/.test(location.pathname + location.search), null, { timeout: 15000 });
+  await A.p.waitForTimeout(400); await skipTour(A.p);
+  const key2 = await A.p.evaluate(() => new URLSearchParams(location.search).get('k'));
+  await B.p.goto(server.origin + '/v5/room?k=' + key2, { waitUntil: 'load' });
+  await B.p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#paired')?.textContent === '둘 다 들어왔어요', null, { timeout: 15000 });
+  await skipTour(B.p);
+  const C = await playMe(browser, server.origin, 'subject-c', 390);
+  await C.p.goto(server.origin + '/v5/room?k=' + key2, { waitUntil: 'load' });
+  await C.p.waitForFunction(() => /방이 찼어요/.test(document.getElementById('arcade')?.shadowRoot?.querySelector('#dialogTitle')?.textContent || ''), null, { timeout: 15000 });
+  const cText = await C.p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#panel').textContent);
+  assert.match(cText, /방이 찼어요/); assert.match(cText, /이미 두 사람이 있는 방이에요/);
+  await C.p.locator('#arcade').locator('#roomHome').click();
+  await C.p.waitForFunction(() => !Arcade.on && location.pathname === '/v5/', null, { timeout: 10000 });
+  assert.deepEqual(C.errors, [], 'C 화면 오류 0');
+  await C.ctx.close();
+  const G = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  await G.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
+  const gp = await G.newPage(); const gerr = []; gp.on('pageerror', (e) => gerr.push(String(e)));
+  await gp.goto(server.origin + '/v5/room?k=' + key2, { waitUntil: 'load' });
+  await gp.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#goLogin'), null, { timeout: 15000 });
+  const gPanel = await gp.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#panel').textContent);
+  assert.match(gPanel, /로그인하면 저장하고 함께 놀 수 있어요/, '로그아웃이면 로그인 안내와 함께');
+  assert.match(gPanel, /방이 찼어요/); assert.match(gPanel, /이미 두 사람이 있는 방이에요/);
+  assert.deepEqual(gerr, [], '게스트 화면 오류 0');
+  await G.close();
+  await A.p.locator('#arcade').locator('#leaveRoom').click();
+  await A.p.waitForFunction(() => !Arcade.on, null, { timeout: 10000 });
+
+  // 2)·3) 도전: A가 past 한 판 → 심기 → '도전 보내기' 링크는 공유 번호 → B가 공유로 열어 도전 → 결과에 versus
+  await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && typeof Arcade === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await A.p.evaluate(() => { Arcade.shut(); Arcade.open('past'); });
+  await A.p.waitForTimeout(700); await skipTour(A.p);
+  for (let i = 0; i < 3; i += 1) { const b = A.p.locator('#arcade').locator('[data-a="0"]'); if (!(await b.count())) break; await b.first().click(); await A.p.waitForTimeout(300); }
+  await A.p.waitForFunction(() => location.pathname === '/v5/result', null, { timeout: 20000 });
+  await A.p.waitForTimeout(1200);
+  const resultText = await A.p.evaluate(() => document.getElementById('treeOutcome').textContent);
+  assert.ok(resultText.length > 0, 'A 결과 문구');
+  await A.p.locator('#treePlant').click();
+  await A.p.waitForSelector('#plantActs button', { timeout: 15000 });
+  await A.p.waitForTimeout(2300);
+  await A.p.locator('#plantActs button').first().click();
+  await A.p.waitForFunction(() => location.pathname === '/v5/space', null, { timeout: 20000 });
+  await A.p.waitForTimeout(1200);
+  const treeKey = await A.p.evaluate(() => document.querySelector('#plots .plot').dataset.key);
+  await A.p.goto(server.origin + '/v5/tree?t=' + treeKey, { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+  await A.p.waitForTimeout(1200);
+  const readClip = async () => { for (let i = 0; i < 25; i += 1) { await A.p.waitForTimeout(300); const t = await A.p.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch { return ''; } }); if (t) return t; } return ''; };
+  // 비공개 트리에서 도전 보내기 → 한 번의 확인 창(트리 공개 + 놀이 결과 link) → 취소하면 아무것도 바뀌지 않는다.
+  await A.p.locator('#treeDare').click();
+  await A.p.waitForFunction(() => document.getElementById('ask')?.open, null, { timeout: 10000 });
+  const askInfo = await A.p.evaluate(() => ({ title: document.getElementById('askTitle').textContent, text: document.getElementById('askText').textContent, ok: document.getElementById('askYes').textContent, no: document.getElementById('askNo').textContent }));
+  assert.match(askInfo.text, /도전하려면 이 트리를 공개로 바꿔야 해요/, '확인 창 안내');
+  assert.match(askInfo.text, /놀이 결과도/, '놀이 결과 공개도 같은 확인에서 함께 묻는다');
+  assert.deepEqual([askInfo.ok, askInfo.no], ['공개로 바꾸기', '취소'], '확인 창 단추');
+  await A.p.locator('#askNo').click();
+  await A.p.waitForFunction(() => !document.getElementById('ask')?.open, null, { timeout: 5000 });
+  const unchanged = await A.p.evaluate(async () => {
+    const rows = await account.plays({ treeId: TreePage.tree.key }); const share = await account.treeShare(TreePage.tree.key);
+    return { open: document.getElementById('treeOpen').textContent, visibility: rows[0]?.visibility || '', share, copy: await fetch('/api/trees/' + encodeURIComponent(TreePage.tree.key) + '/visibility').then((r) => r.json()).then((j) => j.visibility).catch(() => '') };
+  });
+  assert.deepEqual([unchanged.open, unchanged.visibility, unchanged.share, unchanged.copy], ['나만 보기', 'private', '', 'private'], '취소하면 트리·놀이 공개 상태 그대로, 공유 0');
+  // 다시 눌러 [공개로 바꾸기] → 트리 공개·공유 생성·놀이 결과 link·링크=공유 번호
+  await A.p.evaluate(async () => { try { await navigator.clipboard.writeText(''); } catch {} });
+  await A.p.locator('#treeDare').click();
+  await A.p.waitForFunction(() => document.getElementById('ask')?.open, null, { timeout: 10000 });
+  await A.p.locator('#askYes').click();
+  const dareLink = await readClip();
+  const shareId = (() => { try { return new URL(dareLink).searchParams.get('t') || ''; } catch { return ''; } })();
+  assert.match(shareId, /^[A-Za-z0-9_-]{20,64}$/, '도전 링크의 t 는 공유 번호');
+  assert.notEqual(shareId, treeKey, '도전 링크가 트리 번호가 아니다');
+  assert.equal(dareLink.includes('play=1'), true, '도전 링크 모양');
+  await A.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개', null, { timeout: 10000 });
+  const made = await A.p.evaluate(async () => { const rows = await account.plays({ treeId: TreePage.tree.key }); return { share: await account.treeShare(TreePage.tree.key), visibility: rows[0]?.visibility || '' }; });
+  assert.deepEqual([made.share, made.visibility], [shareId, 'link'], '공개로 바꾸기 뒤 공유 생성·놀이 결과 link');
+  // 이미 공개(공유 있음)면 확인 창 없이 같은 링크를 복사한다.
+  await A.p.evaluate(async () => { try { await navigator.clipboard.writeText(''); } catch {} });
+  await A.p.locator('#treeDare').click();
+  const copyAgain = await readClip();
+  assert.equal(await A.p.evaluate(() => document.getElementById('ask')?.open === true), false, '이미 공개면 확인 창이 뜨지 않는다');
+  assert.equal(copyAgain, dareLink, '이미 공개면 같은 도전 링크를 바로 복사');
+  // 공개 투영 확인용: 놀이를 private 으로 되돌린 뒤 B가 공유 주소 열기 → 결과·도전 단추 없음
+  await A.p.evaluate(async () => {
+    const rows = await account.plays({ treeId: TreePage.tree.key });
+    await fetch('/api/v5/plays', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playId: rows[0].playId, visibility: 'private' }) });
+  });
+  await B.p.goto(server.origin + '/v5/tree?t=' + shareId, { waitUntil: 'load' });
+  await B.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && typeof Store === 'object', null, { timeout: 20000 });
+  await B.p.waitForTimeout(1500);
+  let view = await B.p.evaluate(() => ({ outcome: document.getElementById('treeOutcome').textContent, again: document.getElementById('treeAgain').hidden === false, dare: document.getElementById('treeDare').hidden === false }));
+  assert.equal(view.outcome, '', 'private 놀이는 결과가 공개 투영에 없다');
+  assert.equal(view.again, false, 'private 놀이는 도전 단추가 없다');
+  // A가 놀이를 public 으로 바꾼다(서버 PATCH).
+  const changed = await A.p.evaluate(async () => {
+    const rows = await account.plays({ limit: 50 }); const row = rows.find((p) => p.treeId);
+    const r = await fetch('/api/v5/plays', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playId: row.playId, visibility: 'public' }) });
+    return r.status;
+  });
+  assert.equal(changed, 200, '놀이 공개 범위를 public 으로');
+  // B 새로 열기 → 주인 결과 문구 + '이 놀이로 도전하기'
+  await B.p.reload({ waitUntil: 'load' });
+  await B.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && typeof Store === 'object', null, { timeout: 20000 });
+  await B.p.waitForTimeout(1500);
+  view = await B.p.evaluate(() => ({ outcome: document.getElementById('treeOutcome').textContent, again: !document.getElementById('treeAgain').hidden, againText: document.getElementById('treeAgain').textContent, dare: !document.getElementById('treeDare').hidden }));
+  assert.equal(view.outcome, resultText, '공유 트리에 주인 결과가 보인다');
+  assert.equal(view.again, true, '도전 단추가 보인다');
+  assert.equal(view.againText, '이 놀이로 도전하기');
+  assert.equal(view.dare, false, '남에게는 도전 보내기 단추가 없다');
+  // B 도전 → 결과에 상대 결과(versus)
+  await B.p.locator('#treeAgain').click();
+  await B.p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 15000 });
+  await skipTour(B.p);
+  for (let i = 0; i < 3; i += 1) { const b = B.p.locator('#arcade').locator('[data-a="0"]'); if (!(await b.count())) break; await b.first().click(); await B.p.waitForTimeout(300); }
+  await B.p.waitForFunction(() => location.pathname === '/v5/result', null, { timeout: 20000 });
+  await B.p.waitForTimeout(1800);
+  const versus = await B.p.evaluate(() => document.getElementById('treeOutcome').textContent);
+  assert.match(versus, /친구/, '결과 화면에 상대 결과 표시(versus)');
+  assert.ok(versus.includes(resultText), '주인 결과가 함께 보인다');
+  let saved = null;
+  for (let i = 0; i < 12 && !(saved && saved.sourceKind === 'dare'); i += 1) {
+    await B.p.waitForTimeout(300);
+    saved = await B.p.evaluate(async () => { const rows = await account.plays({ limit: 5 }); return rows[0] || null; });
+  }
+  assert.ok(saved, '도전 판이 서버에 저장된다');
+  assert.deepEqual([saved.sourceKind, saved.sourceShareId, saved.versus], ['dare', shareId, resultText], 'source_kind=dare · source_share_id · versus');
+  assert.deepEqual(A.errors, [], 'A 화면 오류 0');
+  assert.deepEqual(B.errors, [], 'B 화면 오류 0');
+  await A.ctx.close(); await B.ctx.close();
+});
 
 // #3021 6번: 취향 월드컵 작품 화면 — 만들기(4~64개·공개 아이디 왕복)·하기(대진·우승·기록)·목록(분야별·내 것·러브트리 추천)·공개 범위.
 const cupAudit = (p) => p.evaluate(() => {
@@ -3159,4 +3339,5 @@ test('#3021 6번 취향 월드컵 화면: 만들기(4~64개·공개 아이디 �
   assert.equal(cHandle, 'tester_c', '공개 아이디가 만들어졌다');
   assert.deepEqual(A.errors, [], 'A 화면 오류 0'); assert.deepEqual(B.errors, [], 'B 화면 오류 0'); assert.deepEqual(C.errors, [], 'C 화면 오류 0'); assert.deepEqual(D.errors, [], 'D 화면 오류 0');
   await A.ctx.close(); await B.ctx.close(); await C.ctx.close(); await D.ctx.close();
+
 });

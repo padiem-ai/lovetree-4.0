@@ -154,6 +154,19 @@ export function cleanPlayInput(body) {
   };
 }
 
+// #3034 3): 공유 주소로 남이 여는 트리에 싣는 놀이 요약. 놀이 공개 범위가 public·link 일 때만 싣고 private 이면 null.
+// 결과 문구·도전(versus)에 필요한 최소 칸만 내린다(순간·메모·차례 기록은 싣지 않는다).
+export function projectSharePlay(row) {
+  if (!row) return null;
+  const visibility = row.visibility === 'link' || row.visibility === 'public' ? row.visibility : 'private';
+  if (visibility === 'private') return null;
+  const play = { game: row.game, version: row.version, mode: row.mode || '', result: row.result || '' };
+  if (row.score !== null && row.score !== undefined) play.score = row.score;
+  if (row.big !== null && row.big !== undefined) play.big = row.big;
+  if (row.custom === true) play.custom = true;
+  return play;
+}
+
 function listLimit(value) {
   const bad = () => new ApiError(400, 'invalid_request', '요청을 확인해 주세요.');
   if (value === undefined || value === null || value === '') return V5_PLAY_LIMITS.listDefault;
