@@ -756,6 +756,51 @@ test('#2815 원본 크게 보기 쪽지: 구간 안/밖·제목·감정·마음 
       await closeMarkerLightbox(page);
     } finally { await ctx.close(); }
 
+    // #3039 3): 1366에서 쪽지를 접으면 한 열로 남아 영상이 커진다(쪽지 없을 때만큼). 접은 채로도 끄기 단추에 닿는다.
+    {
+      const { ctx: foldCtx, page: foldPage } = await markerPage(browser, { width: 1366, height: 900, theme: 'night' });
+      try {
+        await setMarkerMoments(foldPage, NOTE_OWN_MOMENTS);
+        await foldPage.evaluate(url => window.LTMedia.openLightbox(url, '영상'), MARKER_YT_URL);
+        await foldPage.waitForSelector('.lt-lightbox.has-markers .lt-moment-marker');
+        await sendPlayerTime(foldPage, 5);
+        await foldPage.waitForFunction(() => !document.querySelector('.lt-note-box'));
+        const plainW = await foldPage.evaluate(() => document.querySelector('.lt-lightbox iframe, .lt-lightbox video').getBoundingClientRect().width);
+        await sendPlayerTime(foldPage, 15);
+        await foldPage.waitForSelector('.lt-lightbox.has-note .lt-note-box');
+        const wide = await foldPage.evaluate(() => document.querySelector('.lt-lightbox iframe, .lt-lightbox video').getBoundingClientRect().width);
+        await foldPage.locator('.lt-note-fold').click();
+        await foldPage.waitForFunction(() => !document.querySelector('.lt-note-box') && document.querySelector('.lt-lightbox')?.classList.contains('has-note-folded'));
+        const folded = await foldPage.evaluate(() => {
+          const media = document.querySelector('.lt-lightbox iframe, .lt-lightbox video').getBoundingClientRect();
+          const overlay = document.querySelector('.lt-lightbox');
+          const reopen = document.querySelector('.lt-note-reopen'), off = document.querySelector('.lt-note-fold-off');
+          const r1 = reopen?.getBoundingClientRect(), r2 = off?.getBoundingClientRect();
+          const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+          return {
+            media: [Math.round(media.width), Math.round(media.height)],
+            cols: getComputedStyle(overlay).gridTemplateColumns.split(' ').length,
+            reopen: reopen ? { text: reopen.textContent, w: Math.round(r1.width), h: Math.round(r1.height), hidden: reopen.hidden } : null,
+            off: off ? { text: off.textContent, w: Math.round(r2.width), h: Math.round(r2.height), hidden: off.hidden } : null,
+            overlap: reopen && off && !off.hidden ? overlap(r1, r2) : 0
+          };
+        });
+        assert.equal(folded.cols, 1, '1366 접힘: 격자는 한 열');
+        assert.ok(folded.media[0] > wide + 100, '1366 접힘: 영상이 접기 전보다 넓어진다 (' + Math.round(wide) + ' → ' + folded.media[0] + ')');
+        assert.ok(folded.media[0] >= plainW - 4, '1366 접힘: 쪽지 없을 때 영상 폭(' + Math.round(plainW) + ')에 가깝다');
+        assert.equal(folded.reopen?.text, '펼치기'); assert.ok(folded.reopen?.w >= 44 && folded.reopen?.h >= 44, '펼치기 44px 이상');
+        assert.equal(folded.off?.hidden, false, '접은 상태에서도 끄기 단추가 보인다');
+        assert.equal(folded.off?.text, '끄기'); assert.ok(folded.off?.w >= 44 && folded.off?.h >= 44, '끄기 44px 이상');
+        assert.equal(folded.overlap, 0, '펼치기·끄기 겹침 0');
+        await foldPage.locator('.lt-note-fold-off').click();
+        await foldPage.waitForFunction(() => localStorage.getItem('lt41.noteBox.off') === '1' && !document.querySelector('.lt-note-box'));
+        const offNow = await foldPage.evaluate(() => { const re = document.querySelector('.lt-note-reopen'), off = document.querySelector('.lt-note-fold-off'); return { text: re?.textContent, offHidden: off?.hidden, stored: localStorage.getItem('lt41.noteBox.off'), text2: document.querySelector('.lt-lightbox')?.innerText || '' }; });
+        assert.equal(offNow.text, '켜기', '접은 채 끄면 켜기로 바뀐다'); assert.equal(offNow.offHidden, true, '끈 상태에서는 끄기 단추를 숨긴다'); assert.equal(offNow.stored, '1');
+        assert.doesNotMatch(offNow.text2, /첫째 줄 마음/);
+        await closeMarkerLightbox(foldPage);
+      } finally { await foldCtx.close(); }
+    }
+
     const { ctx: pubCtx, page: pubPage } = await markerPage(browser, { width: 1280, height: 900, theme: 'night' });
     try {
       await setMarkerMoments(pubPage, NOTE_PUBLIC_MOMENTS, { source: 'share' });

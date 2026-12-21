@@ -994,3 +994,156 @@ test('#3016 시간 줄: 날짜 순 카드 줄·날짜 없음 처리·키/밀기/
     await server.close();
   }
 });
+
+// ---- #3039: 지도 시간 줄 카드 배치·스타일 저장 뒤 비행 유지·도구 줄 누름 칸 ----
+const railAudit = page => page.evaluate(() => {
+  const rail = document.querySelector('.map-tl-rail').getBoundingClientRect();
+  const items = [...document.querySelectorAll('#mapTlLine .map-tl-item')].map(li => {
+    const card = li.querySelector('.map-tl-card').getBoundingClientRect();
+    const after = getComputedStyle(li, '::after');
+    const box = li.getBoundingClientRect();
+    return { up: li.classList.contains('up'), down: li.classList.contains('down'), top: card.top, bottom: card.bottom, liTop: box.top, liBottom: box.bottom, afterH: parseFloat(after.height) || 0, afterTop: after.top, afterBottom: after.bottom };
+  });
+  return { rail: { top: rail.top, bottom: rail.bottom }, items };
+});
+test('#3039 시간 줄 카드 배치: 위 카드는 선 위, 아래 카드는 선 아래로 완전히 떨어지고 기둥이 카드와 선을 잇는다(1366·390)', {
+  skip: noBrowser, timeout: 90000
+}, async () => {
+  const server = await serveFlightMap(process.env.LT_MAP_FLY_ROOT);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [1366, 390]) {
+      const run = await openFlightMap(browser, server, { width, theme: 'night', tree: timelineTree(), reducedMotion: 'reduce', hasTouch: width === 390 });
+      try {
+        const { page } = run;
+        await revealFlyButton(page);
+        await pickTimeline(page);
+        const geo = await railAudit(page);
+        assert.ok(geo.items.length >= 4, width + ': 카드가 여럿 그려진다');
+        assert.ok(geo.items.some(i => i.up) && geo.items.some(i => i.down), width + ': 위·아래 카드가 번갈아 있다');
+        for (const [i, item] of geo.items.entries()) {
+          const tag = width + ' 카드 ' + (i + 1) + (item.up ? ' (위)' : ' (아래)');
+          const crosses = item.bottom > geo.rail.top + 0.5 && item.top < geo.rail.bottom - 0.5;
+          assert.equal(crosses, false, tag + ': 선을 가로지르지 않는다 (카드 ' + Math.round(item.top) + '~' + Math.round(item.bottom) + ', 선 ' + Math.round(geo.rail.top) + '~' + Math.round(geo.rail.bottom) + ')');
+          if (item.up) {
+            const gap = geo.rail.top - item.bottom;
+            assert.ok(item.bottom <= geo.rail.top, tag + ': 위 카드가 선 위에 완전히 있다');
+            assert.ok(gap >= 0 && gap <= item.afterH + 2, tag + ': 기둥(::after)이 카드와 선 사이를 잇는다 (틈 ' + gap.toFixed(1) + ', 기둥 ' + item.afterH + ')');
+          } else {
+            const gap = item.top - geo.rail.bottom;
+            assert.ok(item.top >= geo.rail.bottom, tag + ': 아래 카드가 선 아래에 완전히 있다');
+            assert.ok(gap >= 0 && gap <= item.afterH + 2, tag + ': 기둥(::after)이 선과 카드를 잇는다 (틈 ' + gap.toFixed(1) + ', 기둥 ' + item.afterH + ')');
+          }
+        }
+        assert.deepEqual(run.errors, [], width + ': 화면 오류 0');
+        await page.locator('#mapTlEnd').click();
+        await page.locator('#mapTimeline').waitFor({ state: 'hidden', timeout: 5000 });
+      } finally {
+        await run.context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
+
+test('#3039 스타일 고른 뒤 저장 응답(treesSaved)이 와도 보던 비행이 3초 뒤에도 열려 있다(지도 날기·시간 줄, 1366)', {
+  skip: noBrowser, timeout: 90000
+}, async () => {
+  const server = await serveFlightMap(process.env.LT_MAP_FLY_ROOT);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const run = await openFlightMap(browser, server, { width: 1366, theme: 'night', tree: timelineTree() });
+    try {
+      const { page } = run;
+      await revealFlyButton(page);
+      const postSaved = style => page.evaluate(style => {
+        window.LT41.tree = { ...window.LT41.tree, flyStyle: style };
+        window.postMessage({ type: 'lt41-trees-saved' }, location.origin);
+      }, style);
+      // 시간 줄: ▾ 에서 고르고 저장 응답이 온 뒤에도 3초 넘게 열려 있다.
+      await pickTimeline(page);
+      await page.waitForTimeout(300);
+      await postSaved('timeline');
+      await page.waitForTimeout(3000);
+      assert.equal(await page.locator('#mapTimeline').isVisible(), true, '시간 줄: 저장 응답 뒤 3초에도 비행이 열려 있다');
+      assert.equal(await page.locator('#mapTlPause').textContent(), '멈춤', '시간 줄: 멈춤 상태 그대로');
+      await page.locator('#mapTlEnd').click();
+      await page.locator('#mapTimeline').waitFor({ state: 'hidden', timeout: 5000 });
+      // 지도 날기: ▾ 에서 고르고 저장 응답이 온 뒤에도 3초 넘게 열려 있다.
+      await page.locator('#mapFlyStyleBtn').click();
+      await page.locator('#mapFlyStyleMenu [data-fly-style="map"]').click();
+      await page.waitForFunction(() => !document.getElementById('mapFlight').hidden, null, { timeout: 5000 });
+      await page.locator('#mapFlyPause').click();
+      assert.equal(await page.locator('#mapFlyPause').textContent(), '계속', '지도 날기: 잠시 멈춤');
+      await page.waitForTimeout(300);
+      await postSaved('map');
+      await page.waitForTimeout(3000);
+      assert.equal(await page.locator('#mapFlight').isVisible(), true, '지도 날기: 저장 응답 뒤 3초에도 비행이 열려 있다');
+      assert.equal(await page.locator('#mapFlyPause').textContent(), '계속', '지도 날기: 멈춘 상태 그대로');
+      await page.locator('#mapFlyEnd').click();
+      await page.locator('#mapFlight').waitFor({ state: 'hidden', timeout: 5000 });
+      assert.deepEqual(run.errors, [], '화면 오류 0');
+    } finally {
+      await run.context.close();
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
+
+test('#3039 지도 도구 줄 단추: 보이는 높이 36 그대로 누름 칸은 44px 이상(1366·390·844×390)', {
+  skip: noBrowser, timeout: 90000
+}, async () => {
+  const server = await serveFlightMap(process.env.LT_MAP_FLY_ROOT);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1366, 900], [390, 844], [844, 390]]) {
+      const run = await openFlightMap(browser, server, { width, height, theme: 'night', tree: flightTree({ count: 4 }), reducedMotion: 'reduce', hasTouch: width !== 1366 });
+      try {
+        const { page } = run;
+        await revealFlyButton(page);
+        const rows = await page.evaluate(() => {
+          const bar = document.querySelector('.lt-screen-toolbar');
+          const vis = el => el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden';
+          const px = v => (/^-?\d/.test(String(v)) ? parseFloat(v) : 0);
+          return [...bar.querySelectorAll('button')].filter(vis).filter(el => !el.closest('.lt-toolbar-menu')).map(el => {
+            const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+            const bt = parseFloat(cs.borderTopWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
+            const bl = parseFloat(cs.borderLeftWidth) || 0, br = parseFloat(cs.borderRightWidth) || 0;
+            let topEdge = 0, bottomEdge = r.height, leftEdge = 0, rightEdge = r.width;
+            for (const k of ['::before', '::after']) {
+              const a = getComputedStyle(el, k);
+              if (a.content === 'none' || a.content === 'normal' || a.position !== 'absolute' || a.pointerEvents === 'none') continue;
+              topEdge = Math.min(topEdge, bt + px(a.top));
+              bottomEdge = Math.max(bottomEdge, r.height - bb - px(a.bottom));
+              leftEdge = Math.min(leftEdge, bl + px(a.left));
+              rightEdge = Math.max(rightEdge, r.width - br - px(a.right));
+            }
+            const x = r.left + r.width / 2;
+            const probeY = r.top - 3;
+            const hitTop = el.contains(document.elementFromPoint(x, probeY));
+            const extended = topEdge < 0 || bottomEdge > r.height;
+            return { id: el.id || String(el.className).slice(0, 18), visualH: Math.round(r.height), hitW: Math.round((rightEdge - leftEdge) * 10) / 10, hitH: Math.round((bottomEdge - topEdge) * 10) / 10, extended, hitTop };
+          });
+        });
+        assert.ok(rows.length >= 4, width + ': 도구 줄 단추가 보인다');
+        for (const row of rows) {
+          const label = width + '×' + height + ' ' + row.id + ' (보임 ' + row.visualH + ', 누름 ' + row.hitW + '×' + row.hitH + ')';
+          assert.ok(row.hitW >= 44, label + ': 누름 너비 44px 이상');
+          assert.ok(row.hitH >= 44, label + ': 누름 높이 44px 이상');
+          if (row.extended) assert.equal(row.hitTop, true, label + ': 보이는 위쪽 바깥 3px도 그 단추가 잡힌다');
+          if (!row.id.startsWith('lt-toolbar-tree')) assert.ok(row.visualH <= 38, label + ': 보이는 높이는 36 그대로');
+        }
+        assert.deepEqual(run.errors, [], width + '×' + height + ': 화면 오류 0');
+      } finally {
+        await run.context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
