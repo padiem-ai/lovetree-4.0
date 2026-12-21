@@ -1,5 +1,5 @@
 // #2861: 도우미 부분 답(delta)은 러브트리 구간(서버 중계 → Node HTTP → Pages 프록시 → 화면 읽기)에서 모이지 않아야 한다.
-// 가짜 창구(B14)는 첫 조각을 보낸 뒤, 화면이 그 조각을 받았다는 신호가 올 때까지 다음 조각을 보내지 않는다.
+// 가짜 일반 창구는 첫 조각을 보낸 뒤, 화면이 그 조각을 받았다는 신호가 올 때까지 다음 조각을 보내지 않는다.
 // 어느 구간이든 조각을 모았다가 끝에 한 번에 넘기면 신호가 오지 않아 감시 시간이 지나고 시험이 실패한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,11 +32,12 @@ function gatedUpstream(gates, sent) {
     sent.push(JSON.parse(init.body));
     const body = new ReadableStream({
       async start(controller) {
-        controller.enqueue(encoder.encode(event('progress', { stage: 'accepted' })));
-        controller.enqueue(encoder.encode(event('progress', { stage: 'model_started' })));
-        controller.enqueue(encoder.encode(event('delta', { delta: '첫 조각 ' })));
+        // #2880: 일반 창구 스트림 — start·first_content 뒤에 답 JSON 조각이 delta 로 온다.
+        controller.enqueue(encoder.encode(event('start', { rank: 1 })));
+        controller.enqueue(encoder.encode(event('first_content', { rank: 1, elapsed_ms: 5 })));
+        controller.enqueue(encoder.encode(event('delta', { delta: '{"text":"첫 조각 ' })));
         await gates[0].opened;
-        controller.enqueue(encoder.encode(event('delta', { delta: '둘째 조각' })));
+        controller.enqueue(encoder.encode(event('delta', { delta: '둘째 조각","proposals":{},"next_action":null}' })));
         await gates[1].opened;
         controller.enqueue(encoder.encode(event('complete', {
           status: 'ok', profile_version: 'lovetree.assist.v1', tools_supported: true, tool_call: null
@@ -52,7 +53,7 @@ function gatedUpstream(gates, sent) {
 async function chain(t, upstream) {
   const handler = createAiAssistHandler({
     enabled: true, productId, screenContextEnabled: true, toolExecutionEnabled: true,
-    assistUrl: 'fixture', assistKey: 'fixture', authenticate: async () => ({ productId, subjectId: 'fixture' }),
+    askGenericUrl: 'https://generic.test', askGenericKey: 'fixture', authenticate: async () => ({ productId, subjectId: 'fixture' }),
     readPublicTree: async () => ({ tree: { moments: cards.map(m => ({ id: m.momentId, title: m.title })) } }),
     fetchImpl: upstream
   });
@@ -100,7 +101,7 @@ test('#2861 화면 질문(도구 선언·확인값 붙이기 포함): 창구가 
   dog.stop();
   assert.equal(dog.fired, false, '조각이 중간에 모여 화면이 창구 완료 전에 첫 조각을 받지 못했다');
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].profile, 'lovetree.assist', '화면 문맥 경로(확인값 붙이기)를 거쳤다');
+  assert.match(sent[0].system, /도구 선언의 이름은 edit_moment/, '화면 문맥·도구 지시문을 거쳤다');
   assert.ok(Array.isArray(sent[0].tools) && sent[0].tools.length > 0, '도구 선언 경로를 거쳤다');
   assert.deepEqual(order, ['progress:accepted', 'progress:model_started', 'text:첫 조각 ', 'text:둘째 조각']);
   assert.equal(result.status, 'ok');
