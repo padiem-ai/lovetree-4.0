@@ -2585,7 +2585,7 @@ const hitOverlapV5 = (a, b) => {
 // 누름 칸이 44×44 이상이며, 바로 옆 'LoveTree' 로고 링크의 누름 칸을 덮지 않는다(덮으면 링크 왼쪽이 안 눌린다).
 test('#3043 v5 홈 친구 고르기: 누름 칸이 44px 이상이고 옆 LoveTree 로고 링크와 겹치지 않는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: {} });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   for (const [width, height] of [[1366, 900], [390, 844]]) {
     const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width === 390, hasTouch: width === 390 });
@@ -2617,7 +2617,7 @@ test('#3043 v5 홈 친구 고르기: 누름 칸이 44px 이상이고 옆 LoveTre
 // #3043 발견 올리기 실패: 서버가 실패(500)하면 폼 안에 안내가 뜨고 적은 값·폼이 그대로 남는다 — 다시 누르면 올라간다(소수 구간은 서버가 정수 초로 담는다).
 test('#3043 발견 올리기 실패: 폼 안 안내(ko 문구)가 뜨고 적은 값이 남으며, 다시 누르면 올라간다(1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
   await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
@@ -3065,7 +3065,7 @@ test('#3022 대문: 메뉴 읽기 이름이 일본어이고 예시는 러브트�
 // 4.1 단추는 지금 화면 언어 ?lang 을 늘 달고, 실제 누름 칸이 44px 이상이다(1280·1366·390).
 test('#3031 v5 처음 방문 언어·러브트리 4.1 단추 ?lang·44px', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const openV5 = async ({ locale, width = 1280, query = '', store = null }) => {
     const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, locale, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
@@ -3148,7 +3148,7 @@ test('#3031 v5 처음 방문 언어·러브트리 4.1 단추 ?lang·44px', { ski
 // #3034: 2인 방 나가기 안내(새로고침 없이) · 도전 링크는 공유 번호 · 공유 트리에 결과·도전하기·versus · 세 번째 사람 '방이 찼어요' · 대문 첫 클릭 로그인 안내 없음.
 test('#3034 화면: 상대가 나가면 남은 사람에 3초 안 안내 · 도전 링크는 공유 번호 · 공유로 연 트리에 결과·도전하기·versus · 세 번째 사람 방이 찼어요 · 대문 첫 클릭 로그인 안내 없음(390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const A = await playMe(browser, server.origin, 'subject-a', 390);
   const B = await playMe(browser, server.origin, 'subject-b', 390);
