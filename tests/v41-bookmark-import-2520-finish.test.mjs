@@ -292,6 +292,10 @@ test('#2520 방식2 개수만 정해 나눠 담기: 트리당 50개로 200개+50
       await shot(page, `count-done-${width}-night.png`);
       await continueRemaining(page);
       await page.waitForFunction(() => document.querySelectorAll('.bmi-group-card').length === 1, null, { timeout: 15000 });
+      await page.waitForFunction(() => {
+        const lines = [...document.querySelectorAll('.bmi-branch-lines li')].map((el) => el.textContent);
+        return lines.length > 0 && lines.every((text) => !text.includes('채널 확인 중'));
+      }, null, { timeout: 60000 });
       assert.deepEqual(await groupCards(page), [{ name: '가져온 북마크', count: '50개', branches: ['가져온 북마크 · 50개'] }]);
       await page.locator('.bmi-save').click();
       await waitDone(page, '✓ 50개를 1개 트리에 담았어요');
@@ -307,41 +311,23 @@ test('#2520 방식2 개수만 정해 나눠 담기: 트리당 50개로 200개+50
   } finally { await browser.close(); server.close(); }
 });
 
-test('#2520 방식3 AI 분류해 여러 트리: 전체 250개 안으로 200개+50개를 담고 가지 모양이 맞는다(1440·390 밤)', { skip: browserSkip(), timeout: 900000 }, async () => {
+test('#2880 import_sort 입구 없음: 규칙 묶음으로 네 트리에 나눠 250개를 담고 가지 모양이 맞는다(1440·390 밤)', { skip: browserSkip(), timeout: 900000 }, async () => {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [width, height] of SIZES) {
       const { ctx, page, seen, errors } = await openContext(browser, { width, height });
-      let calls = 0, keyTotal = 0;
-      await ctx.route('**/api/ai-assist/import-sort', async (route) => {
-        calls += 1;
-        const items = JSON.parse(route.request().postData() || '{}').items || [];
-        keyTotal += items.length;
-        const byTree = new Map();
-        for (const item of items) {
-          const folder = item.folder || '폴더 없음';
-          const num = Number((String(item.title).match(/(\d+)/) || [])[1] || 0);
-          const channel = item.channel || (num % 2 ? '시험 채널 갑' : '시험 채널 을');
-          if (!byTree.has(folder)) byTree.set(folder, { name: folder, branches: [] });
-          const tree = byTree.get(folder);
-          let branch = tree.branches.find((b) => b.name === channel);
-          if (!branch) { branch = { name: channel, keys: [] }; tree.branches.push(branch); }
-          branch.keys.push(item.key);
-        }
-        return route.fulfill({ json: {
-          status: 'ok', tag_suggestions: { v0: ['시험 태그'] }, trees: [...byTree.values()],
-        } });
-      });
+      let calls = 0;
+      await ctx.route('**/api/ai-assist/import-sort', route => { calls += 1; return route.fulfill({ status: 503, json: { error: { code: 'assist_off', message: 'AI 도우미는 지금 켜져 있지 않아요.' } } }); });
       await openBookmark(page, origin);
       await page.check('.bmi-mode [data-mode=folder]');
       await page.waitForFunction(() => document.querySelectorAll('.bmi-group-card').length === 4, null, { timeout: 15000 });
       assert.deepEqual((await groupCards(page)).map((c) => c.name), FOLDERS.map((f) => f.name), '규칙 묶음은 폴더별 트리');
-      await page.getByRole('button', { name: 'AI로 분류하고 태그 제안 받기' }).click();
-      await page.waitForFunction(() => document.querySelector('.bmi-mode .bmi-status')?.textContent.includes('AI 분류 기준으로 트리당 63개'), null, { timeout: 60000 });
-      assert.equal(calls, 3, '250개를 100개씩 세 번 보낸다');
-      assert.equal(keyTotal, 250, 'AI 안은 고른 200개가 아니라 전체 250개 기준');
+      // #2880: import_sort(북마크 가져오기 정리) 입구가 없다 — AI 분류 단추·안내 자리 없이 규칙 묶음만 쓴다.
+      assert.equal(await page.getByRole('button', { name: 'AI로 분류하고 태그 제안 받기' }).count(), 0, 'AI 분류 단추가 없다');
+      assert.equal(await page.locator('.bmi-mode .bmi-status').count(), 0, 'AI 분류 안내 자리가 없다');
+      assert.equal(calls, 0, 'import_sort를 부르지 않는다');
       const expectedRound1 = [
         { name: FOLDERS[0].name, count: '63개', branches: parityCounts(1, 63) },
         { name: FOLDERS[1].name, count: '63개', branches: parityCounts(64, 126) },
@@ -353,8 +339,12 @@ test('#2520 방식3 AI 분류해 여러 트리: 전체 250개 안으로 200개+5
         return cards.length === want.length && cards.every((card, i) =>
           card.querySelector('.bmi-group-count')?.textContent === want[i].count);
       }, expectedRound1, { timeout: 15000 });
-      assert.deepEqual(await groupCards(page), expectedRound1, 'AI 미리보기 트리·가지·순간 수');
-      assert.ok(await page.locator('.bmi-tags').count() >= 1, '태그 제안이 미리보기에 붙는다');
+      await page.waitForFunction(() => {
+        const lines = [...document.querySelectorAll('.bmi-branch-lines li')].map((el) => el.textContent);
+        return lines.length > 0 && lines.every((text) => !text.includes('채널 확인 중'));
+      }, null, { timeout: 60000 });
+      assert.deepEqual(await groupCards(page), expectedRound1, '규칙 미리보기 트리·가지·순간 수');
+      assert.equal(await page.locator('.bmi-tags').count(), 0, 'AI 태그 제안 줄이 없다');
       await scrollTo(page, '.bmi-groups-editor');
       await shot(page, `folder-ai-preview-${width}-night.png`);
       assert.equal(seen.puts.length, 0, '저장 전에는 서버에 쓰지 않는다');
@@ -372,14 +362,18 @@ test('#2520 방식3 AI 분류해 여러 트리: 전체 250개 안으로 200개+5
       await continueRemaining(page);
       await page.waitForFunction(() => document.querySelectorAll('.bmi-group-card').length === 1, null, { timeout: 15000 });
       assert.deepEqual(await groupCards(page), [
-        { name: FOLDERS[3].name, count: '50개', branches: parityCounts(201, 250) },
-      ], '남은 50개는 마지막 폴더 트리 몫');
+        { name: FOLDERS[3].name, count: '50개', branches: ['채널 확인 중 · 50개'] },
+      ], '남은 50개는 마지막 폴더 트리 몫(제목 조회 상한 뒤라 채널 확인 중)');
       await page.locator('.bmi-save').click();
       await waitDone(page, '✓ 50개를 1개 트리에 담았어요');
       trees = await ltTrees(page);
       assert.equal(trees.length, 5, '남은 50개는 같은 폴더 트리에 잇는다');
       assert.deepEqual(trees.slice(1).map((tree) => tree.moments.length), [63, 63, 62, 62]);
-      assertBranchChains(trees[4], [...parityTitles(189, 200), ...parityTitles(201, 250)], `${FOLDERS[3].name} 전체`);
+      const expectedTitles = [...parityTitles(189, 200), ...Array.from({ length: 50 }, (_, i) => `시험 영상 ${201 + i}`)];
+      assert.deepEqual(trees[4].moments.map((m) => m.title), expectedTitles, '가지 차례: 갑·을 다음 채널 확인 중 가지');
+      const restMoments = trees[4].moments.slice(12);
+      assert.equal(restMoments[0].parentId, trees[4].moments[0].id, '채널 확인 중 가지 첫 순간은 트리 뿌리에 잇는다');
+      for (let i = 1; i < restMoments.length; i += 1) assert.equal(restMoments[i].parentId, restMoments[i - 1].id, '남은 50개는 한 사슬로 잇는다');
       assertAllFreshOnce(trees);
       await closeAndShotShelf(page, `folder-ai-shelf-${width}-night.png`);
       assert.deepEqual(errors, [], '화면 오류 없음');
@@ -388,7 +382,7 @@ test('#2520 방식3 AI 분류해 여러 트리: 전체 250개 안으로 200개+5
   } finally { await browser.close(); server.close(); }
 });
 
-test('#2520 AI 실패 대체: 규칙 묶음(폴더→트리·채널→가지)으로 골라 담는다(1440·390 밤)', { skip: browserSkip(), timeout: 900000 }, async () => {
+test('#2880 import_sort 입구 없음: 규칙 묶음(폴더→트리·채널→가지)으로 골라 담는다(1440·390 밤)', { skip: browserSkip(), timeout: 900000 }, async () => {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
@@ -398,16 +392,17 @@ test('#2520 AI 실패 대체: 규칙 묶음(폴더→트리·채널→가지)으
       let calls = 0;
       await ctx.route('**/api/ai-assist/import-sort', async (route) => {
         calls += 1;
-        return route.fulfill({ status: 500, json: { error: { code: 'unavailable' } } });
+        return route.fulfill({ status: 503, json: { error: { code: 'assist_off' } } });
       });
       await openBookmark(page, origin);
       await page.check('.bmi-mode [data-mode=folder]');
       await page.waitForFunction(() => document.querySelectorAll('.bmi-group-card').length === 4, null, { timeout: 15000 });
       assert.deepEqual((await groupCards(page)).map((c) => c.name), FOLDERS.map((f) => f.name));
-      await page.getByRole('button', { name: 'AI로 분류하고 태그 제안 받기' }).click();
-      await page.waitForFunction(() => document.querySelector('.bmi-mode .bmi-status')?.textContent.includes('AI를 쓸 수 없어'), null, { timeout: 30000 });
-      assert.equal(calls, 1);
-      assert.deepEqual((await groupCards(page)).map((c) => c.name), FOLDERS.map((f) => f.name), '실패 뒤에도 규칙 묶음이 남는다');
+      // #2880: import_sort 입구가 없으니 누를 단추도, 부르는 요청도 없다 — 규칙 묶음이 그대로 남는다.
+      assert.equal(await page.getByRole('button', { name: 'AI로 분류하고 태그 제안 받기' }).count(), 0, 'AI 분류 단추가 없다');
+      assert.equal(await page.locator('.bmi-mode .bmi-status').count(), 0, 'AI 분류 안내 자리가 없다');
+      assert.equal(calls, 0, 'import_sort를 부르지 않는다');
+      assert.deepEqual((await groupCards(page)).map((c) => c.name), FOLDERS.map((f) => f.name), '규칙 묶음이 그대로 남는다');
       // 전체 고르기 칸은 200개 상한 때문에 일부만 고른 상태라 눌러도 풀리지 않는다 — 폴더 칸을 하나씩 푼다.
       await page.evaluate(() => {
         const boxes = [...document.querySelectorAll('#bookmark-import-panel .bmi-group .bmi-group-head input')];

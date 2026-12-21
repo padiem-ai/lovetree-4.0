@@ -697,3 +697,40 @@ test('#2880 번역: 옛 길 없이 일반 창구 하나뿐이고, 창구 실패�
   }
   assert.equal(lines.some((args) => String(args[0]).includes('[lovetree-ai-fallback]')), false, '옛 되돌림 기록 없음');
 });
+
+// #2880: 옛 B14 전용 창구 함수·환경 이름이 코드(주석 제외)에 남지 않았는지 저장소를 훑는다.
+test('#2880 옛 B14 창구 함수·환경 이름이 코드에 남지 않는다', async () => {
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const { join, relative } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const files = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      const st = statSync(full);
+      if (st.isDirectory()) walk(full);
+      else if (/\.(?:m?js|cjs|html)$/.test(name)) files.push(full);
+    }
+  };
+  for (const dir of ['server', 'public/v41', 'functions', 'scripts']) walk(join(root, dir));
+  const strip = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const banned = [
+    'requestB14Translation', 'translateEndpoint', 'TRANSLATE_TASK_PATH', 'TRANSLATE_TIMEOUT_MS', 'TRANSLATE_MAX_RESPONSE_BYTES',
+    'requestScoutDraftWithFallback', 'describeScoutFailure', 'logScoutFailure', 'SCOUT_TIMEOUT_MS',
+    'createHttpModerationJudge', 'createModerationJudgeWithFallback', 'callJsonLane', 'callFindLane', 'b14Usable', 'genericFallbackDecision',
+    'askLegacy', 'capturePayload', 'progressiveAskSource', 'prefetchAskFirstText', 'replayStream', 'inspectGenericSseBlock',
+    'buildAssistPayload', 'assistTreeSummaries', 'assistReplyLocale', 'rejectsScreenName', 'assistStreamThrough', 'ASSIST_PATH', 'ASSIST_TIMEOUT_MS',
+    'runWithGenericFallback', 'logGenericFallback', 'shouldFallbackGeneric', 'httpGenericFallback', 'lovetree-ai-fallback', 'askGenericEnabled',
+    'LT_AI_TRANSLATE_ENABLED', 'LT_AI_TRANSLATE_URL', 'LT_AI_TRANSLATE_KEY', 'LT_AI_DRAFT_URL', 'LT_AI_DRAFT_KEY',
+    'LT_AI_MODERATION_URL', 'LT_AI_MODERATION_KEY', 'LT_AI_ASSIST_URL', 'LT_AI_ASSIST_KEY', 'LT_AI_ASSIST_LOCALE',
+    'LT_TRANSLATE_GENERIC_ENABLED', 'LT_SCOUT_DRAFT_GENERIC_ENABLED', 'LT_MODERATION_GENERIC_ENABLED',
+    'LT_ASSIST_JSON_GENERIC_ENABLED', 'LT_ASSIST_ASK_GENERIC_ENABLED'
+  ];
+  const hits = [];
+  for (const file of files) {
+    const code = strip(readFileSync(file, 'utf8'));
+    for (const word of banned) if (new RegExp('\\b' + word + '\\b').test(code)) hits.push(relative(root, file).replace(/\\/g, '/') + ':' + word);
+  }
+  assert.deepEqual(hits, [], '옛 B14 전용 함수·환경 이름이 남아 있다');
+});

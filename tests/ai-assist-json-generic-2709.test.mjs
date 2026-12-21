@@ -111,6 +111,8 @@ test('#2880 import_sort 는 옛 B14 모드뿐이었다 — 옛 길을 걷어 낸
   assert.equal(w.calls.length, 0, '창구를 부르지 않는다');
   assert.equal(res.status, 503);
   assert.equal(res.body.error.code, 'assist_off');
+  assert.deepEqual(w.logs.at(-1), { lane: 'import_sort', result: 'assist_off', reason: 'retired', len: 1 }, 'retired 한 줄만 남긴다');
+  assert.deepEqual(w.usage, [], '사용량도 세지 않는다');
 });
 
 // ── 2. 켜짐: 네 모드 요청 모양 ────────────────────────────────────────────────

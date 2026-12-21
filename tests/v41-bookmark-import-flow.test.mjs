@@ -968,3 +968,27 @@ test('#2528 재생목록: 일반 회원은 200개에서 멈추고 서버가 무�
     } finally { setUnlimited(false); }
   }
 });
+
+// #2880: 4.1 도우미 판 안의 북마크 가져오기 카드(embedded)에는 import_sort(북마크 가져오기 정리) 입구가 없다.
+test('#2880 도우미 판 북마크 가져오기에는 import_sort 입구(AI 분류 단추·안내)가 없다', async () => {
+  const doc = fakeDocument();
+  let opened = 0;
+  const api = createBookmarkImport({
+    document: doc,
+    $: (id) => doc.getElementById(id),
+    getMember: () => ({ snapshot: () => ({ owned: true, writable: true, subject: 'sub_test', dirty: false }) }),
+    getSource: () => 'server',
+    notify() {}, openLoginStart() {}, resumeMember() {}, openSettingsData() {}, onModalShown() {},
+    ensureStyle() {}, isFinePointer: () => true, listTrees: () => [], dateStyle: () => 'dot', titleGapMs: 0,
+    currentTreeId: () => '', quickTargetPreference: () => null, holdPanel() {}, refreshScreen() {}, openBook() {},
+    pause: () => Promise.resolve(), syncPollMs: 1, syncWaitMs: 50, window: { addEventListener() {} },
+    fetchImpl: async () => ({ ok: false }),
+    openAssistant: async () => { opened += 1; return { closePanel() {} }; },
+  });
+  assert.equal(await api.open(), true);
+  assert.equal(opened, 1, '도우미 판 카드로 열린다');
+  const nodes = fakeFind(api.refs.dialog, () => true);
+  assert.equal(nodes.some((n) => n.tagName === 'BUTTON' && /AI로 분류|AI에 개수|AI로 다시/.test(String(n.textContent))), false, 'AI 분류 단추가 없다');
+  assert.equal(nodes.some((n) => /외부 AI 모델 공급처|AI 분류 기준/.test(String(n.textContent))), false, 'AI 정리 안내 글이 없다');
+  assert.equal(nodes.some((n) => String(n.className).split(' ').includes('bmi-tags')), false, 'AI 태그 제안 줄이 없다');
+});
