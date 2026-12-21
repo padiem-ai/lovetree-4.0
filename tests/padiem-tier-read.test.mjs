@@ -247,3 +247,15 @@ test('#2592 운영센터 등급 카드에 출처(PADIEM / 러브트리 기록)�
   assert.equal(detail.tierSource, 'padiem', '상세 모델이 출처를 카드까지 잇는다');
   assert.equal(tierCardModel(detail).sourceText, 'PADIEM');
 });
+
+test('#3067 PADIEM 창구가 응답도 거절도 없이 멈춰도 등급 읽기는 기한 안에 null 로 끝난다', async () => {
+  const reader = createPadiemTierReader({ url: 'https://tier.example/api/ops/member-tier', key: 'test-key', timeoutMs: 30, fetchImpl: () => new Promise(() => {}) });
+  const started = Date.now();
+  const first = await reader.tierFor('sub_hang');
+  const elapsed = Date.now() - started;
+  assert.equal(first, null, '멈춘 창구는 값 없음으로 닫는다');
+  assert.ok(elapsed < 1500, `기한(30ms + 여유 500ms) 안에 끝난다 — ${elapsed}ms`);
+  // 멈춘 약속을 붙잡고 있지 않으므로 다음 요청도 다시 시도한다(여전히 멈춰 있으면 다시 기한 안에 null).
+  const second = await reader.tierFor('sub_hang');
+  assert.equal(second, null);
+});

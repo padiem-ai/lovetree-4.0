@@ -871,3 +871,37 @@ test('#3050 손님 놀이: 놀이 카드 3개를 로그인 창 없이 끝까지 
   assert.deepEqual(errors, [], '손님 놀이 화면 오류 0');
   await ctx.close();
 });
+
+test('#3067 놀이 결과: 제목은 화면 언어(입덕 부정기→In denial/En negación), 예문은 ko 사전 열쇠로 읽는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const playDeny = async (lang) => {
+    const dev = await langPage(browser, server.origin, lang);
+    const { p } = dev;
+    await p.evaluate(() => Arcade.open('deny'));
+    await p.waitForFunction(() => { const m = document.querySelector('#arcade')?.shadowRoot?.querySelector('#modal'); return !!(m && m.open); }, null, { timeout: 20000 });
+    // 'Lo admito / I admit it' 쪽을 누르면 한 판이 끝난다(음수 아니면 바로 결과).
+    await p.evaluate(() => { document.getElementById('arcade').shadowRoot.querySelector('[data-answer="1"]')?.click(); });
+    await p.waitForFunction(() => location.pathname === '/v5/result' && typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('treePage').hidden, null, { timeout: 20000 });
+    const st = await p.evaluate(() => ({
+      name: document.getElementById('treeName').textContent,
+      title: document.title,
+      notes: (TreePage.tree?.moments || []).map((m) => m.note),
+      fallback: [...(globalThis.LT_LANG_FALLBACK_USED || [])]
+    }));
+    await dev.ctx.close();
+    return st;
+  };
+  const en = await playDeny('en');
+  assert.equal(en.name, 'In denial', '영어 화면에서는 결과 제목도 영어다');
+  assert.equal(en.title, 'In denial');
+  assert.equal(en.notes.length >= 1, true, '결과 트리에 예문 순간이 있다');
+  assert.ok(en.fallback.includes('옛날 배우잖아'), '예문이 코드에 박힌 글자가 아니라 사전 열쇠(ko 대체)로 읽힌다: ' + JSON.stringify(en.fallback.slice(0, 8)));
+  const es = await playDeny('es');
+  assert.equal(es.name, 'En negación', '스페인어 화면에서는 En negación');
+  const ko = await playDeny('ko');
+  assert.equal(ko.name, '입덕 부정기', '한국어 화면은 그대로');
+  assert.ok(ko.notes.includes('옛날 배우잖아'), '한국어 화면의 예문은 사전 문구 그대로: ' + JSON.stringify(ko.notes));
+  assert.equal(ko.fallback.includes('옛날 배우잖아'), false, '한국어 화면에서는 대체 글(번역 대기)이 아니다');
+});

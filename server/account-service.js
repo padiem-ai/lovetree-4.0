@@ -52,7 +52,21 @@ export const DELETE_PENDING_RETENTION_DAYS = 30;
 export const REJOIN_REPEAT_THRESHOLD = 3;
 
 // emailHashSecret: 재가입 막기 이메일 해시(HMAC)의 서버 비밀값(#2351 3단계 대표 결정 12-10 — LOVETREE_PROXY_SECRET 재사용).
+// #3067: 한 읽기가 응답하지 않아도 정해진 기한 안에 기본값으로 끝낸다(늦게 온 결과·거절은 조용히 버린다).
+export function boundedRead(run, ms, fallback) {
+  const limit = Number.isFinite(ms) && ms > 0 ? ms : 700;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (value) => { if (done) return; done = true; clearTimeout(timer); resolve(value); };
+    const timer = setTimeout(() => finish(fallback), limit);
+    Promise.resolve().then(run).then(finish, () => finish(fallback));
+  });
+}
+
 export function createAccountService({ repo, productId, admin = null, mediaStore = null, now = () => new Date(), emailHashSecret = '', tierFor = null, unlimited = null }) {
+  // #3067: 계정 소개가 곁가지 읽기 때문에 멈추지 않게 하는 기한(밀리초). 저장소가 정상이면 늘 이보다 훨씬 빨리 끝난다.
+  const DESCRIBE_STEP_TIMEOUT_MS = 700;
+  const DESCRIBE_TIER_TIMEOUT_MS = 2500;
   if (!repo || typeof repo.deleteAll !== 'function' || typeof repo.isDeleted !== 'function') throw new Error('account repo가 필요합니다.');
 
   function principalOf(verified) {
@@ -137,25 +151,37 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
     principalOf,
 
     async describe(verified) {
-      const principal = await principalEmail(verified);
+      // #3067: 계정 소개는 화면이 로그인 직후 늘 부르는 곁가지 묶음이다. 한 읽기(이메일 행·역할·등급·PADIEM 창구)가
+      // 응답하지 않아도 /api/account 가 멈추면 Pages 앞단이 502(계약 밖 응답)로 바꾸고 화면이 빈 채 남는다.
+      // 그래서 각 읽기에 기한을 두고, 지나면 '없음/무료'로 닫아 언제나 JSON 으로 끝나게 한다(무제한이 되지 않는 쪽).
+      const principal = (await boundedRead(() => principalEmail(verified), DESCRIBE_STEP_TIMEOUT_MS, null)) || principalOf(verified);
       const expected = confirmation(principal);
-      const role = admin ? await admin.roleFor(principal) : null;
-      const pending = await readPending(principal);
+      const role = admin ? await boundedRead(() => admin.roleFor(principal), DESCRIBE_STEP_TIMEOUT_MS, null) : null;
+      const pending = await boundedRead(() => readPending(principal), DESCRIBE_STEP_TIMEOUT_MS, null);
+      const fallbackTier = async () => {
+        try {
+          const row = typeof tierFor === 'function'
+            ? await boundedRead(() => tierFor({ productId, subjectId: principal.subjectId }), DESCRIBE_STEP_TIMEOUT_MS, null)
+            : null;
+          return entitlementFor({ role, tier: row?.tier ?? null, expiresAt: row?.expiresAt ?? null }).tier;
+        } catch { return entitlementFor({ role }).tier; }
+      };
       // #2542·#2528: 등급 배지용 값 — 회원 등급 판정(member-tier)으로 읽는다(베타·AI 고객·시험 계정은 max, 관리자 역할은 admin). 등급 행을 못 읽으면 무료로 본다(배지가 거짓말하지 않게).
       // #2592: 등급 읽기 도구(unlimited)가 있으면 같은 판정(역할 → PADIEM → 러브트리 기록)을 쓴다.
       let tier = 'free';
-      try {
-        if (unlimited && typeof unlimited.describeTier === 'function') {
-          tier = (await unlimited.describeTier(principal.subjectId))?.tier ?? 'free';
-        } else {
-          const row = typeof tierFor === 'function' ? await tierFor({ productId, subjectId: principal.subjectId }) : null;
-          tier = entitlementFor({ role, tier: row?.tier ?? null, expiresAt: row?.expiresAt ?? null }).tier;
-        }
-      } catch {
-        try {
-          const row = typeof tierFor === 'function' ? await tierFor({ productId, subjectId: principal.subjectId }) : null;
-          tier = entitlementFor({ role, tier: row?.tier ?? null, expiresAt: row?.expiresAt ?? null }).tier;
-        } catch { tier = entitlementFor({ role }).tier; }
+      let unlimitedFlag = isUnlimited({ role });
+      if (unlimited) {
+        const hasDescribe = typeof unlimited.describeTier === 'function';
+        const hasFlag = typeof unlimited.isUnlimited === 'function';
+        // 두 읽기는 같은 PADIEM 창구를 함께 기다리므로 나란히 보낸다(창구가 느려도 기한은 한 번만).
+        const [info, flag] = await Promise.all([
+          hasDescribe ? boundedRead(() => unlimited.describeTier(principal.subjectId), DESCRIBE_TIER_TIMEOUT_MS, null) : Promise.resolve(null),
+          hasFlag ? boundedRead(() => unlimited.isUnlimited(principal.subjectId), DESCRIBE_TIER_TIMEOUT_MS, null) : Promise.resolve(null)
+        ]);
+        tier = (info && typeof info.tier === 'string' && info.tier) ? info.tier : await fallbackTier();
+        unlimitedFlag = hasFlag ? flag === true : isUnlimited({ role });
+      } else {
+        tier = await fallbackTier();
       }
       // 확인 방식만 알려 준다. subject 같은 내부 식별자는 응답에 넣지 않는다.
       return {
@@ -165,8 +191,8 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
         admin: role === 'admin',
         tier,
         // #2528: 화면은 이 값만 따른다(관리자·AI 고객·베타 표시 회원은 한도를 보이지 않고 막지 않는다).
-        unlimited: unlimited ? await unlimited.isUnlimited(principal.subjectId).catch(() => false) : isUnlimited({ role }),
-        deleted: await repo.isDeleted({ productId, subjectHash: subjectHash(principal.subjectId) }),
+        unlimited: unlimitedFlag,
+        deleted: await boundedRead(() => repo.isDeleted({ productId, subjectHash: subjectHash(principal.subjectId) }), DESCRIBE_STEP_TIMEOUT_MS, false),
         ...(pending ? { pendingDeletion: true, pendingRequestedAt: pending.requestedAt } : {})
       };
     },

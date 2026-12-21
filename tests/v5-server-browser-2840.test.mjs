@@ -1018,3 +1018,70 @@ test('#3050 로그인·로그아웃: 로그아웃 단추·저장값 정리·손�
     }
   }
 });
+
+test('#3067 새 계정으로 로그인해도 v5 홈 본문이 있다 — 트리 0개 빈 홈 안내와 빈 화면 아님', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  // subject-b 는 트리가 0개인 새 계정이다(새 가입 계정과 같은 상태: 트리·순간 0).
+  const { p, errors } = await device(browser, server.origin, { as: 'subject-b' });
+  await p.waitForFunction(() => document.documentElement.classList.contains('up') && !document.getElementById('myhome').hidden, null, { timeout: 20000 });
+  const st = await p.evaluate(() => ({
+    nick: Store.nick,
+    trees: (Store.trees || []).length,
+    failHidden: document.getElementById('loadFail')?.hidden !== false,
+    emptyShown: !document.getElementById('empty').hidden,
+    paste: document.querySelector('#empty .paste input')?.getAttribute('placeholder') || '',
+    text: (document.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+    bodyLen: (document.body.innerText || '').trim().length
+  }));
+  assert.equal(st.nick, 'tester_b');
+  assert.equal(st.trees, 0, '새 계정은 트리 0개');
+  assert.equal(st.failHidden, true, '정상일 때는 실패 안내가 숨어 있다');
+  assert.equal(st.emptyShown, true, '트리 0개 첫 화면 안내가 보인다');
+  assert.ok(st.bodyLen > 20, `빈 화면이 아니다 — 본문 ${st.bodyLen}자: ${st.text}`);
+  assert.deepEqual(errors, [], '오류 0');
+});
+
+test('#3067 /api/account 가 502 로 실패하면 v5 는 빈 화면 대신 다시 시도·로그인 안내를 보여 준다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, fail: (path) => (path === '/api/account' ? 502 : 0) });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { p, errors } = await page(browser, server.origin);
+  await p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await p.waitForFunction(() => {
+    const box = document.getElementById('loadFail');
+    return !!box && box.hidden === false && document.documentElement.classList.contains('up');
+  }, null, { timeout: 20000 });
+  const st = await p.evaluate(() => {
+    const box = document.getElementById('loadFail');
+    const retry = document.getElementById('loadFailRetry');
+    const login = document.getElementById('loadFailLogin');
+    const vis = (el) => !!el && el.getClientRects().length > 0;
+    return {
+      hidden: box.hidden,
+      title: box.querySelector('h1')?.textContent || '',
+      body: box.querySelector('p')?.textContent || '',
+      retryText: retry?.textContent || '', retryVisible: vis(retry),
+      loginText: login?.textContent || '', loginVisible: vis(login), loginHref: login?.getAttribute('href') || '',
+      bodyLen: (document.body.innerText || '').trim().length,
+      apiCalls: window.__calls || 0
+    };
+  });
+  assert.equal(st.hidden, false);
+  assert.match(st.title, /불러오지 못했어요/);
+  assert.ok(st.body.length > 10, '안내 문장이 있다');
+  assert.equal(st.retryVisible, true, '다시 시도 단추가 보인다');
+  assert.match(st.retryText, /다시 시도/);
+  assert.equal(st.loginVisible, true, '로그인 안내가 보인다');
+  assert.match(st.loginText, /로그인/);
+  assert.match(st.loginHref, /^\/auth\/login\?next=/, '로그인 화면으로 가는 길');
+  assert.ok(st.bodyLen > 20, `빈 화면이 아니다 — 본문 ${st.bodyLen}자`);
+  // 다시 시도를 누르면 페이지를 다시 연다(서버가 살아나면 그대로 홈이 뜬다).
+  const beforeUrl = p.url();
+  await Promise.all([p.waitForLoadState('load'), p.locator('#loadFailRetry').click()]);
+  assert.ok(p.url().startsWith(server.origin + '/v5/'), '다시 시도는 이 화면을 다시 연다: ' + beforeUrl.slice(0, 60));
+  // 홈(#door/#myhome)은 숨겨진 채 안내만 앞에 선다.
+  assert.equal(await p.evaluate(() => document.getElementById('loadFail')?.hidden === false || document.getElementById('myhome')?.hidden !== false), true);
+  assert.deepEqual(errors, [], '오류 0');
+});
