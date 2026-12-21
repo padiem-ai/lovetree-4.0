@@ -1054,7 +1054,7 @@ test('#2380: AI 상담 SSE는 모으지 않고 그대로 넘기고 스트림 헤
   });
   const fetcher = async () => new Response(upstreamBody, { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' } });
   const proxy = createProxy({ fetcher });
-  const res = await onRequest(proxy, 'https://lovetree.example/api/ai-assist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  const res = await onRequest(proxy, 'https://lovetree.example/api/ai-assist/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type') || '', /text\/event-stream/);
   assert.equal(res.headers.get('cache-control'), 'no-cache, no-transform');
@@ -1076,7 +1076,7 @@ test('#2380: AI 상담 SSE는 모으지 않고 그대로 넘기고 스트림 헤
   assert.equal(statusRes.status, 200);
   assert.deepEqual(await statusRes.json(), { ok: true, enabled: true });
   const blocked = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
-  assert.equal((await onRequest(createProxy({ fetcher: blocked }), 'https://lovetree.example/api/ai-assist', { method: 'GET' })).status, 405);
+  assert.equal((await onRequest(createProxy({ fetcher: blocked }), 'https://lovetree.example/api/ai-assist/ask', { method: 'GET' })).status, 405);
   assert.equal(blocked.calls.length, 0);
 });
 

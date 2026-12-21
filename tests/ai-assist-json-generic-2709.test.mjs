@@ -48,7 +48,7 @@ const otherTree = () => ({ id: 'tree-other', title: '남의 트리', moments: [m
 
 const envelope = (value) => ({ status: 'ok', text: JSON.stringify(value), attempt_id: 41 });
 
-function world({ genericEnabled = true, legacy = true, answer, mode = 'ok', trees = [ownTree(), otherTree()], findEnabled = true, reviewEnabled = true, unlimited = null, userTierSupport = null } = {}) {
+function world({ genericUrl = GENERIC_URL, genericKey = GENERIC_KEY, answer, mode = 'ok', trees = [ownTree(), otherTree()], findEnabled = true, reviewEnabled = true, unlimited = null, userTierSupport = null } = {}) {
   const calls = [];
   const usage = [];
   const logs = [];
@@ -63,14 +63,10 @@ function world({ genericEnabled = true, legacy = true, answer, mode = 'ok', tree
   const handler = createAssistJsonHandler({
     authenticate: auth,
     productId: PRODUCT,
-    assistUrl: legacy ? B14_URL : '',
-    assistKey: legacy ? '시험키-b14' : '',
-    enabled: legacy,
     findEnabled,
     reviewEnabled,
-    genericEnabled,
-    genericUrl: GENERIC_URL,
-    genericKey: GENERIC_KEY,
+    genericUrl,
+    genericKey,
     genericTimeoutMs: 50,
     userHashSecret: SECRET,
     fetchImpl,
@@ -87,17 +83,15 @@ function world({ genericEnabled = true, legacy = true, answer, mode = 'ok', tree
 
 const tidyAnswer = { status: 'ok', tag_proposals: [{ moment_id: 'm1', tags: ['노래:봄날', '가수:에이'] }] };
 
-// ── 1. 스위치 꺼짐: 지금 경로 그대로 ─────────────────────────────────────────
-test('#2709 스위치가 꺼져 있으면 네 모드 모두 지금 B14 전용 창구로 가고 본문이 바뀌지 않는다', async () => {
-  const w = world({ genericEnabled: false, answer: JSON.stringify(tidyAnswer) });
-  const res = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
-  assert.equal(w.calls.length, 1);
-  assert.equal(w.calls[0].url, B14_URL, '일반 창구로 가지 않는다');
-  assert.equal(w.calls[0].payload.mode, 'tree_tidy', '지금 B14 본문(mode·user_hash) 그대로');
-  assert.ok(w.calls[0].payload.tidy);
-  assert.match(w.calls[0].payload.user_hash, /^[0-9a-f]{64}$/);
-  assert.equal(res.status, 200, JSON.stringify(res.body));
-  assert.deepEqual(res.body.proposals, [{ moment_id: 'm1', tags: ['노래:봄날', '가수:에이'] }]);
+// ── 1. #2880: 옛 B14 길·스위치가 없어졌다 — 일반 창구 설정(주소·앱 키)이 없으면 JSON 모드는 꺼진다 ───────────────
+test('#2880 일반 창구 설정이 없으면 JSON 모드는 꺼지고 창구를 부르지 않는다(옛 길 없음)', async () => {
+  for (const patch of [{ genericUrl: '' }, { genericKey: '' }]) {
+    const w = world({ ...patch, answer: envelope(tidyAnswer) });
+    const res = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
+    assert.equal(w.calls.length, 0, '창구를 부르지 않는다');
+    assert.equal(res.status, 503, JSON.stringify(patch));
+    assert.equal(res.body.error.code, 'assist_off');
+  }
 });
 
 test('#2709 스위치가 켜져 있어도 find·tree_review 스위치가 꺼져 있으면 지금처럼 막는다', async () => {
@@ -111,11 +105,14 @@ test('#2709 스위치가 켜져 있어도 find·tree_review 스위치가 꺼져 
   assert.equal(off.calls.length, 0, '창구도 부르지 않는다');
 });
 
-test('#2709 스위치가 켜져 있어도 import_sort 는 이 경로를 타지 않는다', async () => {
+test('#2880 import_sort 는 옛 B14 모드뿐이었다 — 옛 길을 걷어 낸 뒤에는 켜지 않고 창구를 부르지 않는다', async () => {
   const w = world({ answer: envelope({ status: 'ok', trees: [], tag_suggestions: [] }) });
-  await w.call(IMPORT_PATH, { items: [{ key: 'v0', title: '영상 하나' }] });
-  assert.equal(w.calls[0].url, B14_URL, 'import_sort 는 지금 그대로');
-  assert.equal(w.calls[0].payload.mode, 'import_sort');
+  const res = await w.call(IMPORT_PATH, { items: [{ key: 'v0', title: '영상 하나' }] });
+  assert.equal(w.calls.length, 0, '창구를 부르지 않는다');
+  assert.equal(res.status, 503);
+  assert.equal(res.body.error.code, 'assist_off');
+  assert.deepEqual(w.logs.at(-1), { lane: 'import_sort', result: 'assist_off', reason: 'retired', len: 1 }, 'retired 한 줄만 남긴다');
+  assert.deepEqual(w.usage, [], '사용량도 세지 않는다');
 });
 
 // ── 2. 켜짐: 네 모드 요청 모양 ────────────────────────────────────────────────
@@ -218,7 +215,7 @@ test('#2709 reasoning_effort·first_content_ms 는 환경값으로 바꾸고, �
   const w = world({ answer: envelope(tidyAnswer) });
   const handler = createAssistJsonHandler({
     authenticate: auth, productId: PRODUCT, assistUrl: B14_URL, assistKey: 'b14', enabled: true,
-    genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY,
+    genericUrl: GENERIC_URL, genericKey: GENERIC_KEY,
     genericReasoningEffort: 'medium', genericFirstContentMs: '15000',
     userHashSecret: SECRET, fetchImpl: async (url, init) => { w.calls.push({ url: String(url), payload: JSON.parse(init.body) }); return new Response(JSON.stringify(envelope(tidyAnswer)), { status: 200 }); },
     loadTrees: async () => [ownTree()], log: () => {}
@@ -242,7 +239,7 @@ test('#2709 일반 창구가 user_tier 를 모르는 필드라며 400 하면 필
   const support = { shouldSend: () => true, markUnsupported: () => { support.unsupported = true; }, markSupported: () => {} };
   const handler = createAssistJsonHandler({
     authenticate: auth, productId: PRODUCT, assistUrl: B14_URL, assistKey: 'b14', enabled: true,
-    genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY, userHashSecret: SECRET,
+    genericUrl: GENERIC_URL, genericKey: GENERIC_KEY, userHashSecret: SECRET,
     unlimited: { userTier: async () => 'max' }, tierSupport: support, loadTrees: async () => [ownTree()], log: () => {},
     fetchImpl: async (url, init) => {
       const payload = JSON.parse(init.body);
@@ -327,7 +324,8 @@ test('#2983 assist_json 시험 스크립트: 실제 같은 순간 6개와 가짜
       try { body = JSON.parse(raw || '{}'); } catch { body = {}; }
       let content = {};
       try { content = JSON.parse(body?.messages?.[0]?.content || '{}'); } catch { content = {}; }
-      sent = Array.isArray(content?.tidy?.moments) ? content.tidy.moments : [];
+      // #2880: 도우미 대화도 같은 일반 창구 주소를 쓰므로 정리 요청(tidy.moments)만 잡는다.
+      if (Array.isArray(content?.tidy?.moments)) sent = content.tidy.moments;
       const ids = sent.map((moment) => moment.id);
       const inside = mode === 'ok'
         ? { status: 'ok', tag_proposals: ids.slice(0, 3).map((id) => ({ moment_id: id, tags: ['가수:시험', '노래:시험'] })) }
@@ -407,8 +405,8 @@ test('#2709 일반 창구 봉투의 text 가 JSON 이 아니거나 없으면 502
 
 test('#2709 일반 창구의 400·422·500 은 502로, 시간 초과는 504로 알리고 다시 보내지 않는다', async () => {
   for (const [mode, code, status] of [[400, 'assist_request_invalid', 502], [422, 'assist_invalid_response', 502], [500, 'assist_unreachable', 502], [502, 'assist_unreachable', 502], ['timeout', 'assist_timeout', 504]]) {
-    // 옛 길 설정이 없을 때는 일반 창구 실패가 그대로 온다(5xx/timeout 되돌림은 아래 별도 시험).
-    const w = world({ mode, answer: envelope(tidyAnswer), legacy: false });
+    // #2880: 옛 길 되돌림이 없어졌으니 일반 창구 실패가 그대로 화면 실패 안내로 온다.
+    const w = world({ mode, answer: envelope(tidyAnswer) });
     const res = await w.call(TIDY_PATH, { tree_id: 'tree-own' });
     assert.equal(w.calls.length, 1, `${String(mode)}: 한 번만 보낸다`);
     assert.equal(res.status, status, `${String(mode)}: ${JSON.stringify(res.body)}`);
@@ -429,16 +427,16 @@ test('#2709 한도(429 또는 봉투 status limited)는 지금처럼 200 status 
 });
 
 test('#2709 find 가 일반 창구에서 실패하면 지금처럼 503 find_unavailable, 400 이면 400 find_invalid_request', async () => {
-  const timeoutWorld = world({ mode: 'timeout', answer: null, legacy: false });
+  const timeoutWorld = world({ mode: 'timeout', answer: null });
   const timeoutRes = await timeoutWorld.call(FIND_PATH, { query: '봄날' });
   assert.equal(timeoutWorld.calls.length, 1);
   assert.equal(timeoutRes.status, 503);
   assert.equal(timeoutRes.body.error.code, 'find_unavailable');
-  const badWorld = world({ mode: 400, answer: null, legacy: false });
+  const badWorld = world({ mode: 400, answer: null });
   const badRes = await badWorld.call(FIND_PATH, { query: '봄날' });
   assert.equal(badRes.status, 400);
   assert.equal(badRes.body.error.code, 'find_invalid_request');
-  const limitedWorld = world({ mode: 429, answer: null, legacy: false });
+  const limitedWorld = world({ mode: 429, answer: null });
   const limitedRes = await limitedWorld.call(FIND_PATH, { query: '봄날' });
   assert.equal(limitedRes.status, 503);
   assert.equal(limitedRes.body.error.code, 'find_unavailable');
@@ -447,8 +445,8 @@ test('#2709 find 가 일반 창구에서 실패하면 지금처럼 503 find_unav
 test('#2709 로그인하지 않으면 두 경로 모두 401 이고 창구를 부르지 않는다', async () => {
   const w = world({ answer: envelope(tidyAnswer) });
   const handler = createAssistJsonHandler({
-    authenticate: noAuth, productId: PRODUCT, assistUrl: B14_URL, assistKey: 'b14', enabled: true,
-    genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY, userHashSecret: SECRET,
+    authenticate: noAuth, productId: PRODUCT,
+    genericUrl: GENERIC_URL, genericKey: GENERIC_KEY, userHashSecret: SECRET,
     fetchImpl: async () => { w.calls.push({}); return new Response('{}', { status: 200 }); },
     loadTrees: async () => [ownTree()], log: () => {}
   });
@@ -616,43 +614,41 @@ test('#2887 네 모드 요청 본문은 긴 한국어 자료가 가득해도 64K
   }
 });
 
-// #2895: 일반 창구 5xx·시간 초과는 옛 길 설정이 있을 때만 그 요청을 옛 길로 한 번 되돌린다.
-test('#2895 도우미 JSON: 5xx·시간 초과는 옛 길로 한 번, 4xx·옛 길 없음은 되돌리지 않는다', async () => {
+// #2880: 옛 길 되돌림이 없어졌다 — 창구 5xx·시간 초과는 화면의 실패 안내로 끝나고, 기록은 [lovetree-ai-generic-failure] 한 줄만 남는다.
+test('#2880 도우미 JSON: 창구 5xx·시간 초과는 옛 길 없이 실패 안내로 끝나고 창구 실패 한 줄만 남는다', async () => {
   const genericUrl = GENERIC_URL + ASSIST_GENERIC_TASK_PATH;
-  const run = async (mode, { legacy = true } = {}) => {
+  const run = async (mode) => {
     const calls = [];
-    const fetchImpl = async (url, init) => {
-      calls.push(String(url));
-      if (String(url) === genericUrl) {
+    const warnLines = [];
+    const originalWarn = console.warn;
+    console.warn = (...args) => { warnLines.push(args); };
+    try {
+      const fetchImpl = async (url, init) => {
+        calls.push(String(url));
         if (mode === 'timeout') return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
         return new Response('upstream error', { status: Number(mode) });
-      }
-      return new Response(JSON.stringify(tidyAnswer), { status: 200, headers: { 'content-type': 'application/json' } });
-    };
-    const handler = createAssistJsonHandler({
-      authenticate: auth, productId: PRODUCT,
-      assistUrl: legacy ? B14_URL : '', assistKey: legacy ? 'b14-key' : '', enabled: legacy,
-      genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY, genericTimeoutMs: 20,
-      userHashSecret: SECRET, fetchImpl, timeoutMs: 1000, loadTrees: async () => [ownTree()], log: () => {}
-    });
-    return { res: await handler({ path: TIDY_PATH, method: 'POST', body: JSON.stringify({ tree_id: 'tree-own' }) }), calls };
+      };
+      const handler = createAssistJsonHandler({
+        authenticate: auth, productId: PRODUCT,
+        genericUrl: GENERIC_URL, genericKey: GENERIC_KEY, genericTimeoutMs: 20,
+        userHashSecret: SECRET, fetchImpl, loadTrees: async () => [ownTree()], log: () => {}
+      });
+      const res = await handler({ path: TIDY_PATH, method: 'POST', body: JSON.stringify({ tree_id: 'tree-own' }) });
+      return { res, calls, warnLines };
+    } finally { console.warn = originalWarn; }
   };
-  for (const [mode, fallsBack] of [['500', true], ['502', true], ['timeout', true], ['400', false], ['422', false]]) {
-    const { res, calls } = await run(mode);
-    assert.equal(calls.filter((url) => url === genericUrl).length, 1, mode + ': 일반 창구 한 번');
-    assert.equal(calls.filter((url) => url === B14_URL).length, fallsBack ? 1 : 0, mode + ': 되돌림 여부');
-    if (fallsBack) {
-      assert.equal(res.status, 200, mode);
-      assert.deepEqual(res.body.proposals, tidyAnswer.tag_proposals, mode);
-    } else {
-      assert.equal(res.status, 502, mode);
-      assert.equal(res.body.error.code, mode === '400' ? 'assist_request_invalid' : 'assist_invalid_response', mode);
-    }
+  for (const [mode, status, code] of [['500', 502, 'assist_unreachable'], ['502', 502, 'assist_unreachable'], ['timeout', 504, 'assist_timeout'], ['400', 502, 'assist_request_invalid'], ['422', 502, 'assist_invalid_response']]) {
+    const { res, calls, warnLines } = await run(mode);
+    assert.deepEqual(calls, [genericUrl], mode + ': 일반 창구 한 번뿐(옛 길 없음)');
+    assert.equal(res.status, status, mode);
+    assert.equal(res.body.error.code, code, mode);
+    const failure = warnLines.filter((args) => String(args[0]).includes('[lovetree-ai-generic-failure]'));
+    assert.equal(failure.length, 1, mode + ': 창구 실패 한 줄');
+    const record = JSON.parse(String(failure[0][1]));
+    assert.equal(record.feature, 'assist_json');
+    assert.equal(JSON.stringify(record).includes('generic.example'), false, '주소는 남기지 않는다');
+    assert.equal(warnLines.some((args) => String(args[0]).includes('[lovetree-ai-fallback]')), false, '옛 되돌림 기록 없음');
   }
-  const noOld = await run('502', { legacy: false });
-  assert.equal(noOld.calls.length, 1, '옛 길 설정이 없으면 일반 창구만 부른다');
-  assert.equal(noOld.res.status, 502);
-  assert.equal(noOld.res.body.error.code, 'assist_unreachable');
 });
 
 // #2983: 일반 창구가 JSON 모드에도 진행 이벤트(start·first_content·tool_call…)를 첫 내용 전에 흘리고
@@ -691,7 +687,7 @@ test('#2983 도우미 정리: 창구가 진행 이벤트 뒤에 내용을 스트
   const windowLike = streamWindow(tidyAnswer);
   const handler = createAssistJsonHandler({
     authenticate: auth, productId: PRODUCT,
-    genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY,
+    genericUrl: GENERIC_URL, genericKey: GENERIC_KEY,
     genericTimeoutMs: 500, userHashSecret: SECRET, fetchImpl: windowLike.fetchImpl,
     timeoutMs: 2000, loadTrees: async () => [ownTree()], log: () => {}
   });
@@ -706,7 +702,7 @@ test('#2983 도우미 JSON: 본문이 스트림인데 내용이 없거나 한도
   const run = async (windowLike, lanePath = TIDY_PATH, laneBody = { tree_id: 'tree-own' }) => {
     const handler = createAssistJsonHandler({
       authenticate: auth, productId: PRODUCT,
-      genericEnabled: true, genericUrl: GENERIC_URL, genericKey: GENERIC_KEY,
+      genericUrl: GENERIC_URL, genericKey: GENERIC_KEY,
       genericTimeoutMs: 500, userHashSecret: SECRET, fetchImpl: windowLike.fetchImpl,
       timeoutMs: 2000, loadTrees: async () => [ownTree()], log: () => {}
     });

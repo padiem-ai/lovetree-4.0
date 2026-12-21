@@ -24,7 +24,6 @@ import { latestMomentId, MAX_MOMENTS, MAX_TREES } from '../domain.mjs';
 import { INTAKE_TITLE_WAIT_MS } from '../quick-intake.mjs';
 import {openDialog} from '../dialog-host.mjs';
 import { isUnlimitedMember } from '../unlimited-state.mjs';
-import { sortBookmarks, pickedGroups } from '../bookmark-sort.mjs';
 
 export const BOOKMARK_PANEL_ID = 'bookmark-import-panel';
 
@@ -103,9 +102,8 @@ export function noVideoText({ playlistCount = 0, channelCount = 0 } = {}) {
 
 export function createBookmarkImport(deps = {}) {
   const embedded = !!deps.openAssistant;
-  let assistant, sorting, plan, owner;
+  let assistant, owner;
   const savedTargets = new Map();
-  const stopSort = () => { sorting?.abort(); sorting = null; };
   const doc = deps.document || globalThis.document;
   const $ = deps.$ || ((id) => doc.getElementById(id));
   const isFinePointer = deps.isFinePointer || (() => globalThis.matchMedia?.('(pointer:fine)').matches === true);
@@ -270,11 +268,7 @@ export function createBookmarkImport(deps = {}) {
     refs.pick.textContent = t('bookmark.file');
     refs.pasteLabel.textContent = t('bookmark.paste');
     refs.pasteRead.textContent = t('bookmark.read');
-    refs.sortStatus = make('p', { role: 'status', class: 'bmi-status' });
-    refs.sort = make('button', { type: 'button', class: 'lt-a2ui-button' });
-    refs.sort.addEventListener('click', requestSort);
-    refs.ai = make('div', { hidden: true }, make('p', { text: t('bookmark.disclosure') }), refs.sort);
-    refs.modeSection.append(refs.ai, refs.sortStatus);
+    // #2880: import_sort(북마크 가져오기 정리)는 옛 B14 모드뿐이라 꺼졌다 — 화면 입구(AI 분류·다시 나누기 단추)를 두지 않는다.
     refs.scroll.prepend(make('h2', { id: 'bookmark-import-title', text: t('bookmark.importTitle') }));
     dialog.replaceChildren(refs.scroll, refs.foot);
     for (const button of [refs.retry, refs.more, refs.finish]) button.classList.add('lt-a2ui-button');
@@ -350,22 +344,13 @@ export function createBookmarkImport(deps = {}) {
     refs.count.textContent = pickedCountText(state.picked.size, maxPick);
     paintLimit('');
     refs.save.textContent = embedded ? t('bookmark.confirm', { count: state.picked.size }) : saveLabel(state.picked.size);
-    refs.save.disabled = state.picked.size === 0 || !!sorting;
-    if (embedded) refs.sort.disabled = refs.save.disabled;
+    refs.save.disabled = state.picked.size === 0;
     refs.footError.textContent = '';
     renderGroupsEditor();
   }
 
   // #2520: 고른 영상들로 지금 방식의 묶음을 만들고 미리보기에서 고친 것(이름·합치기)을 반영한다.
   function currentGroups() {
-    if (state.mode === 'folder' && plan) {
-      const groups = pickedGroups(applyGroupEdits(plan, state.groupEdits), state.picked);
-      for (const tree of groups.trees) {
-        const saved = savedTargets.get(tree.key);
-        if (saved?.name === tree.name && listTrees().some(item => item.id === saved.treeId)) tree.target = saved;
-      }
-      return groups;
-    }
     const videos = (state.result?.videos || []).filter((video) => state.picked.has(video.id));
     const built = buildBookmarkGroups(videos, {
       mode: state.mode,
@@ -374,29 +359,13 @@ export function createBookmarkImport(deps = {}) {
       channelOf: (video) => state.channelById.get(video.videoId) || '',
       channelPendingLabel: t('bookmark.channelPending'),
     });
-    return applyGroupEdits(built, state.groupEdits);
-  }
-  async function requestSort() {
-    if (sorting || state.view !== 'preview' || !state.picked.size || owner !== deps.getMember().snapshot().subject) return;
-    const controller = sorting = new AbortController();
-    refs.sortStatus.textContent = t('bookmark.sorting');
-    refs.sort.disabled = refs.save.disabled = true;
-    const videos = state.result.videos.filter(video => !state.existing.has(video.id));
-    const result = await sortBookmarks(videos, {
-      titleOf: video => titles.title(video.videoId) || video.title,
-      channelOf: video => state.channelById.get(video.videoId), fetchImpl, signal: controller.signal
-    });
-    if (sorting !== controller) return;
-    sorting = null;
-    plan = result;
-    savedTargets.clear();
-    if (plan) state.perTree = plan.perTree;
-    state.groupEdits = { renames: {}, merges: [] };
-    refs.sortStatus.textContent = !plan ? t('bookmark.fallback') : [t('bookmark.suggest', { count: plan.perTree }),
-      plan.repaired !== null ? t('bookmark.repaired', { count: plan.repaired }) : ''].filter(Boolean).join('\n');
-    renderModeSection();
-    syncPicks();
-    refs.sortStatus.scrollIntoView?.({ block: 'start' });
+    const groups = applyGroupEdits(built, state.groupEdits);
+    // 이어 담기: 같은 폴더 묶음이면 앞서 만든 트리에 잇는다.
+    if (state.mode === 'folder') for (const tree of groups.trees) {
+      const saved = savedTargets.get(tree.key);
+      if (saved?.name === tree.name && listTrees().some(item => item.id === saved.treeId)) tree.target = saved;
+    }
+    return groups;
   }
   function renderModeSection() {
     refs.modeTitle.textContent = t('bookmark.modeTitle');
@@ -405,9 +374,6 @@ export function createBookmarkImport(deps = {}) {
     refs.modeFolderLabel.textContent = t('bookmark.modeFolder');
     if (embedded) {
       refs.modeFolderLabel.textContent = t('bookmark.classify');
-      refs.ai.hidden = state.mode === 'single';
-      refs.sort.disabled = !!sorting || !state.picked.size;
-      refs.sort.textContent = t(state.mode === 'count' ? 'bookmark.recommend' : plan ? 'bookmark.regroup' : 'bookmark.sort');
     }
     refs.perTreeLabel.textContent = t('bookmark.perTreeLabel');
     refs.perTreeInput.setAttribute?.('aria-label', t('bookmark.perTreeLabel'));
@@ -456,16 +422,12 @@ export function createBookmarkImport(deps = {}) {
       const card = make('div', { class: 'bmi-group-card' },
         make('div', { class: 'bmi-group-card-head' }, ...headChildren),
         make('ul', { class: 'bmi-branch-lines' }, ...tree.branches.map((branch) => make('li', { text: t('bookmark.branchLine', { name: branch.name, count: branch.keys.length }) }))));
-      if (state.mode === 'folder' && plan) for (const key of keys) {
-        const tags = plan.tags.get(key);
-        if (tags?.length) card.append(make('p', { class: 'bmi-tags', text: `${rows.get(key)?.title.textContent} · #${tags.join(' #')}` }));
-      }
       return card;
     }));
   }
   // 채널명이 늦게 도착하면 묶음 미리보기를 다시 그린다(이름을 고치는 중이면 건드리지 않는다).
   function maybeRenderGroupsEditor() {
-    if (!plan && state.mode === 'folder' && state.view === 'preview' && !state.groupEditing) renderGroupsEditor();
+    if (state.mode === 'folder' && state.view === 'preview' && !state.groupEditing) renderGroupsEditor();
   }
   // 상한 안내: 방금 더 고르지 못했으면 그 까닭을, 아니면 새 영상이 상한보다 많을 때의 안내를 보여 준다.
   function paintLimit(refused) {
@@ -649,7 +611,7 @@ export function createBookmarkImport(deps = {}) {
       onProgress: paintProgress,
       pause,
     });
-    if (plan && state.mode === 'folder') outcome.trees.forEach((tree, i) => {
+    if (state.mode === 'folder') outcome.trees.forEach((tree, i) => {
       if (tree.treeId && groupsNow.trees[i].key) savedTargets.set(groupsNow.trees[i].key, tree);
     });
     await finishSave({ ...outcome, multi: true });
@@ -659,7 +621,7 @@ export function createBookmarkImport(deps = {}) {
   function startSave() {
     if (state.view !== 'preview' || !state.result) return null;
     if (embedded) {
-      if (sorting || !ensureWritable() || owner !== deps.getMember().snapshot().subject || state.picked.size > maxPick) return null;
+      if (!ensureWritable() || owner !== deps.getMember().snapshot().subject || state.picked.size > maxPick) return null;
       state.existing = existingVideoTrees(state.result.videos, listTrees(), treeName);
       for (const id of state.existing.keys()) state.picked.delete(id);
       if (!state.picked.size) { renderList(); render(); return null; }
@@ -799,10 +761,8 @@ export function createBookmarkImport(deps = {}) {
   }
 
   function showStart() {
-    stopSort();
-    plan = null;
     savedTargets.clear();
-    if (embedded) { refs.sortStatus.textContent = ''; refs.paste.value = ''; }
+    if (embedded) refs.paste.value = '';
     state.view = 'start';
     state.result = null;
     state.existing = new Map();
@@ -830,11 +790,10 @@ export function createBookmarkImport(deps = {}) {
         initialContent: { type: 'screen', id: 'bookmark-import', title: t('bookmark.importTitle'), text: t('bookmark.guide') },
         card: { element: dialog, busy: () => state.view === 'saving',
           context: () => state.view === 'preview'
-            ? [refs.summary.textContent, refs.count.textContent, t('bookmark.editHelp'),
-              plan && state.mode === 'folder' ? currentGroups().trees.map(tree => `${tree.name}: ${tree.branches.map(b => b.name).join(', ')}`).join('\n') : ''].join('\n')
+            ? [refs.summary.textContent, refs.count.textContent, t('bookmark.editHelp')].join('\n')
             : t('bookmark.guide'),
           onClose: () => {
-          stopSort(); titles.stop(); dialog.open = false; dialog.removeAttribute('open'); deps.holdPanel?.(BOOKMARK_PANEL_ID, false);
+          titles.stop(); dialog.open = false; dialog.removeAttribute('open'); deps.holdPanel?.(BOOKMARK_PANEL_ID, false);
         } }
       });
       if (!assistant) return false;
@@ -887,11 +846,7 @@ export function createBookmarkImport(deps = {}) {
   for (const radio of [refs.modeSingle, refs.modeCount, refs.modeFolder]) {
     radio.addEventListener('change', () => {
       if (!radio.checked) return;
-      if (embedded) {
-        stopSort();
-        refs.sortStatus.textContent = '';
-        refs.save.disabled = !state.picked.size;
-      }
+      if (embedded) refs.save.disabled = !state.picked.size;
       state.mode = radio.getAttribute('data-mode') || radio.value;
       state.groupEdits = { renames: {}, merges: [] };
       refs.footError.textContent = '';

@@ -62,11 +62,13 @@ async function world(gateway, options = {}) {
   return { moderator, comment, communityRepo };
 }
 
-test('일반 판단 설정은 명시적으로 켠 경우만 사용한다', () => {
+test('#2880 일반 판단 설정은 일반 창구 주소·앱 키만 읽는다(옛 전용 창구 설정·스위치 없음)', () => {
   const defaults = moderation.readAiModerationSettings({});
-  assert.equal(defaults.genericEnabled, false);
-  const settings = moderation.readAiModerationSettings({ LT_MODERATION_GENERIC_ENABLED: '1', LT_MODERATION_GENERIC_URL: 'https://generic.example', LT_MODERATION_GENERIC_KEY: 'test-key' });
-  assert.equal(settings.genericEnabled, true);
+  assert.equal(defaults.genericUrl, '');
+  assert.equal(defaults.genericKey, '');
+  assert.equal('url' in defaults, false, '옛 전용 창구 주소 칸 없음');
+  assert.equal('genericEnabled' in defaults, false, '스위치 없음');
+  const settings = moderation.readAiModerationSettings({ LT_MODERATION_GENERIC_URL: 'https://generic.example', LT_MODERATION_GENERIC_KEY: 'test-key' });
   assert.equal(settings.genericUrl, 'https://generic.example');
   assert.equal(settings.genericKey, 'test-key');
 });
@@ -108,12 +110,9 @@ test('오류와 시간 초과는 숨김이나 통과 없이 사람 확인 대기
   }
 });
 
-test('일반 스위치를 끄면 전용 창구를 그대로 사용한다', async () => {
-  const gateway = fakeGateway('ok');
-  const w = await world(gateway, { genericEnabled: false });
-  assert.equal(gateway.calls.length, 1);
-  assert.equal(gateway.calls[0].url, 'https://legacy.example/legacy');
-  assert.equal((await w.communityRepo.getComment({ productId, commentId: w.comment.id })).status, 'visible');
+test('#2880 옛 전용 판단기(createHttpModerationJudge)는 걷어 냈다 — 내보내지 않는다', () => {
+  assert.equal('createHttpModerationJudge' in moderation, false);
+  assert.equal('createModerationJudgeWithFallback' in moderation, false);
 });
 
 test('일반 창구가 켜진 상태에서 설정이 빠지면 전용 창구로도 보내지 않고 사람 확인을 기다린다', async () => {
@@ -264,6 +263,43 @@ for (const genericEnabled of [false, true]) {
 }
 
 
+test('#2880 커뮤니티 검토: 창구 5xx·시간 초과·4xx 는 옛 길 없이 사람 확인 대기로 남고 창구 실패 한 줄만 남는다', async () => {
+  const judgeGateway = (mode) => {
+    const calls = [];
+    const fetchImpl = async (url, init) => {
+      calls.push(String(url));
+      if (String(url).includes('/v1/tasks/generic')) {
+        if (mode === 'timeout') return new Promise(() => {});
+        return Response.json({ error: { code: 'test' } }, { status: Number(mode) });
+      }
+      return Response.json({ status: 'ok', decision: { verdict: 'hide', category: 'spam', confidence: 0.99 } });
+    };
+    return { calls, fetchImpl };
+  };
+  const originalWarn = console.warn;
+  for (const [mode, logsFailure] of [['500', true], ['502', true], ['timeout', true], ['400', false], ['422', false]]) {
+    const gateway = judgeGateway(mode);
+    const lines = [];
+    console.warn = (...args) => { lines.push(args); };
+    let w;
+    try {
+      w = await world(gateway, { genericTimeoutMs: 20, timeoutMs: 2000 });
+    } finally { console.warn = originalWarn; }
+    assert.equal(gateway.calls.length, 1, mode + ': 일반 창구 한 번뿐(옛 길 없음)');
+    assert.equal(gateway.calls[0].includes('/v1/tasks/generic'), true, mode);
+    assert.equal((await w.communityRepo.getComment({ productId, commentId: w.comment.id })).status, 'visible', mode);
+    assert.equal((await w.moderator.listReviews()).find((row) => row.targetId === w.comment.id)?.state, 'review', mode);
+    const failureLines = lines.filter((args) => String(args[0]).includes('[lovetree-ai-generic-failure]'));
+    assert.equal(failureLines.length, logsFailure ? 1 : 0, mode + ': 창구 실패 한 줄');
+    if (logsFailure) {
+      const record = JSON.parse(String(failureLines[0][1]));
+      assert.equal(record.feature, 'moderation');
+      assert.equal(record.reason, mode === 'timeout' ? 'timeout' : 'http_' + mode);
+    }
+    assert.equal(lines.some((args) => String(args[0]).includes('[lovetree-ai-fallback]')), false, '옛 되돌림 기록 없음');
+  }
+});
+
 test('판단 중 운영자가 부모 트리를 숨기면 늦은 결과로 댓글까지 숨기지 않는다', async () => {
   const gateway = heldDecision();
   const w = await world(gateway, { genericTimeoutMs: 2000, onPending: async ({ communityRepo }) => {
@@ -306,34 +342,3 @@ for (const [name, changeVisibility] of [
     assert.equal((await w.moderator.listReviews()).find(row => row.targetId === w.comment.id)?.state, 'review');
   });
 }
-
-// #2895: 일반 창구 5xx·시간 초과는 옛 길 설정이 있을 때만 그 판단을 옛 길로 한 번 되돌린다.
-test('#2895 커뮤니티 검토: 5xx·시간 초과는 옛 길로 한 번, 4xx·옛 길 없음은 되돌리지 않는다', async () => {
-  const legacyUrl = 'https://legacy.example/legacy';
-  const judgeGateway = (mode) => {
-    const calls = [];
-    const fetchImpl = async (url, init) => {
-      calls.push(String(url));
-      const payload = JSON.parse(init.body);
-      if (String(url).includes('/v1/tasks/generic')) {
-        if (mode === 'timeout') return new Promise(() => {});
-        return Response.json({ error: { code: 'test' } }, { status: Number(mode) });
-      }
-      return Response.json({ status: 'ok', decision: { target_id: payload.target.target_id, verdict: 'hide', category: 'spam', confidence: 0.99 } });
-    };
-    return { calls, fetchImpl };
-  };
-  for (const [mode, fallsBack] of [['500', true], ['502', true], ['timeout', true], ['400', false], ['422', false]]) {
-    const gateway = judgeGateway(mode);
-    const w = await world(gateway, { genericTimeoutMs: 20, timeoutMs: 2000 });
-    assert.equal(gateway.calls.filter((url) => url === legacyUrl).length, fallsBack ? 1 : 0, mode + ': 되돌림 여부');
-    assert.equal(gateway.calls.length, fallsBack ? 2 : 1, mode);
-    assert.equal((await w.communityRepo.getComment({ productId, commentId: w.comment.id })).status, fallsBack ? 'hidden' : 'visible', mode);
-    if (!fallsBack) assert.equal((await w.moderator.listReviews()).find((row) => row.targetId === w.comment.id)?.state, 'review', mode);
-  }
-  const noOldGateway = judgeGateway('502');
-  const noOld = await world(noOldGateway, { url: '', key: '', genericTimeoutMs: 20 });
-  assert.equal(noOldGateway.calls.length, 1, '옛 길 설정이 없으면 일반 창구만 부른다');
-  assert.equal((await noOld.communityRepo.getComment({ productId, commentId: noOld.comment.id })).status, 'visible');
-  assert.equal((await noOld.moderator.listReviews()).find((row) => row.targetId === noOld.comment.id)?.state, 'review');
-});

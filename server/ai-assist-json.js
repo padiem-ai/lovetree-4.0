@@ -1,17 +1,18 @@
 import { ApiError } from './errors.js';
 import { privateCard } from '../public/v41/assist/screen-context.mjs';
-import { createUserTierSupport, rejectsUserTier } from './b14-user-tier.js';
+import { createUserTierSupport } from './b14-user-tier.js';
 import { parsePrincipal } from './principal.js';
 import { logServerError } from './error-log.js';
 import { ASSIST_PANEL_RATE_PER_MINUTE, assistPanelRateKey, assistUserHash } from './ai-assist.js';
 import { ASSIST_GENERIC_TIMEOUT_MS, requestGenericAssistJson } from './ai-assist-json-generic.js';
-import { runWithGenericFallback } from './generic-endpoint.js';
+import { logGenericFailure } from './generic-endpoint.js';
 import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { YOUTUBE_VIDEO_ID, createYoutubeOembedClient, youtubeVideoId } from './youtube-oembed.js';
 import { FIND_SHORT_CLIP_SECONDS, FIND_CLIP_MAX_SECONDS, findItemKind } from '../public/v41/find-kind.mjs';
 export { FIND_SHORT_CLIP_SECONDS, FIND_CLIP_MAX_SECONDS, findItemKind };
 
-// #2501 AI 도우미 2단계: 트리 정리(tree_tidy)·소개글(intro). 브라우저 → 러브트리 서버 → 공용 AI 창구(B14, lovetree_assistant).
+// #2501 AI 도우미 2단계: 트리 정리(tree_tidy)·소개글(intro). 브라우저 → 러브트리 서버 → 일반 창구(POST /v1/tasks/generic).
+// #2880: 옛 B14 전용 창구 길(lovetree_assistant, callJsonLane·callFindLane)과 되돌림은 걷어 냈다 — 창구가 실패하면 지금의 실패 안내로 끝난다.
 // 브라우저는 tree_id만 보낸다. 순간 목록은 서버가 로그인한 본인의 작업 공간 문서에서 골라 보낸다(다른 사람 자료는 읽지 않는다).
 // 두 창구 모드는 스트림이 아닌 JSON 한 번으로 답한다. 이 파일은 제안만 만들고 저장하지 않는다 — 저장은 늘 사용자가 확인한 뒤 화면이 한다.
 // 대화·순간 글은 서버에 저장하지 않고 로그에도 남기지 않는다(로그에는 모드·상태·개수·밀리초만).
@@ -30,8 +31,6 @@ export const REVIEW_REASON_MAX = 120;
 export const REVIEW_FINDINGS_LIMIT = 20;
 export const REVIEW_PROPOSALS_LIMIT = 40;
 export const REVIEW_KINDS = Object.freeze(['mixed_branch', 'scattered_moments', 'tag_mismatch']);
-// #2502: 말로 찾기 — 창구 예산 25초(넘으면 partial). 우리 쪽 호출은 그보다 조금 길게 기다린다.
-export const FIND_LANE_BUDGET_MS = 30_000;
 // #2903: 말로 찾기는 일반 검색(YouTube Data)을 먼저/함께 써서 빠르게 답한다.
 //  · FIND_TOTAL_BUDGET_MS: 검색·창구 대기·확인을 합친 이 답의 전체 상한. 넘으면 그때까지 얻은 것만 돌려준다.
 //  · FIND_SEARCH_BUDGET_MS: 일반 검색만 따로 기다리는 상한.
@@ -44,9 +43,6 @@ export const FIND_MAX_RESULTS = 8;
 export const FIND_EXCLUDE_LIMIT = 50;
 export const FIND_WHY_MAX = 80;
 export const FIND_RATE_PER_MINUTE = REQUEST_RATE_LIMITS.aiAssistFind.account[0].limit;
-// 창구의 서버 시간 예산이 60초다(Chat 계약). 이 호출은 그보다 조금 길게 기다려 창구의 답(unavailable 포함)을 받는다.
-export const JSON_LANE_BUDGET_MS = 62_000;
-export const JSON_LANE_RESPONSE_MAX_BYTES = 64 * 1024;
 // Chat 계약 상한(release 554). 넘는 것은 보내기 전에 서버가 고르거나 자른다.
 export const TIDY_MOMENT_LIMIT = 40;
 export const TIDY_TITLE_MAX = 100;
@@ -827,94 +823,6 @@ class LaneError extends Error {
   constructor(code, status, fields = [], reason = '') { super(code); this.code = code; this.httpStatus = status; this.fields = fields; this.reason = reason; }
 }
 
-/** 창구 호출 — 요청 모양과 응답 검사를 이 함수 한 곳에 둔다(user_tier 같은 필드를 더할 때도 payload 쪽 한 곳). */
-export async function callJsonLane({ url, key, body, fetchImpl = (...args) => fetch(...args), timeoutMs = JSON_LANE_BUDGET_MS, tierSupport }) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
-  let response;
-  let raw;
-  try {
-    const send = payload => fetchImpl(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-padiem-app-id': 'lovetree', 'x-padiem-app-key': String(key) },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-      redirect: 'error'
-    });
-    response = await send(body);
-    raw = await response.text();
-    if (tierSupport && body.user_tier && rejectsUserTier(response.status, raw)) {
-      tierSupport.markUnsupported();
-      const { user_tier, ...legacy } = body;
-      response = await send(legacy);
-      raw = await response.text();
-    }
-  } catch {
-    throw new LaneError(controller.signal.aborted ? 'assist_timeout' : 'assist_unreachable', controller.signal.aborted ? 504 : 502, [], controller.signal.aborted ? 'timeout' : 'unreachable');
-  } finally {
-    clearTimeout(timer);
-  }
-  if (response.status === 400) {
-    // 어느 칸이 왜 틀렸는지만 남긴다(글 내용은 남기지 않는다).
-    let fields = [];
-    try {
-      const details = JSON.parse(raw)?.error?.details;
-      fields = (Array.isArray(details) ? details : []).slice(0, 5).map((d) => String(d?.field ?? '').replace(/[^\w.\[\]-]/g, '').slice(0, 60) + ':' + String(d?.reason ?? '').replace(/[^\w.-]/g, '').slice(0, 40));
-    } catch { /* 무시 */ }
-    throw new LaneError('assist_request_invalid', 502, fields, 'upstream_400');
-  }
-  if (!response.ok) throw new LaneError('assist_unreachable', 502, [], `upstream_${response.status}`);
-  if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > JSON_LANE_RESPONSE_MAX_BYTES) throw new LaneError('assist_invalid_response', 502, [], 'shape');
-  let data;
-  try { data = JSON.parse(raw); } catch { throw new LaneError('assist_invalid_response', 502, [], 'shape'); }
-  if (!data || typeof data !== 'object' || !['ok', 'partial', 'unavailable', 'limited'].includes(data.status)) throw new LaneError('assist_invalid_response', 502, [], 'shape');
-  return data;
-}
-
-/** find 창구 호출 — 계약 답(ok·results·partial)만 받는다. 글 내용은 로그에 남기지 않는다. */
-export async function callFindLane({ url, key, body, fetchImpl = (...args) => fetch(...args), timeoutMs = FIND_LANE_BUDGET_MS, tierSupport } = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => { try { controller.abort(); } catch { /* 무시 */ } }, Math.max(1, timeoutMs));
-  let response;
-  let raw;
-  try {
-    const send = (payload) => fetchImpl(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-padiem-app-id': 'lovetree', 'x-padiem-app-key': String(key) },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-      redirect: 'error'
-    });
-    response = await send(body);
-    raw = await response.text();
-    if (tierSupport && body.user_tier && rejectsUserTier(response.status, raw)) {
-      tierSupport.markUnsupported();
-      const { user_tier, ...legacy } = body;
-      response = await send(legacy);
-      raw = await response.text();
-    }
-  } catch {
-    throw new LaneError('find_unavailable', 503);
-  } finally {
-    clearTimeout(timer);
-  }
-  if (response.status === 400) {
-    let code = '';
-    try { code = String(JSON.parse(raw)?.error ?? ''); } catch { code = ''; }
-    if (code === 'find_invalid_request') throw new LaneError('find_invalid_request', 400);
-    throw new LaneError('find_unavailable', 503);
-  }
-  if (!response.ok) throw new LaneError('find_unavailable', 503);
-  if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > JSON_LANE_RESPONSE_MAX_BYTES) throw new LaneError('find_unavailable', 503);
-  let data;
-  try { data = JSON.parse(raw); } catch { throw new LaneError('find_unavailable', 503); }
-  if (!data || typeof data !== 'object' || data.ok !== true) {
-    if (data?.error === 'find_invalid_request') throw new LaneError('find_invalid_request', 400);
-    throw new LaneError('find_unavailable', 503);
-  }
-  return { results: Array.isArray(data.results) ? data.results : [], partial: data.partial === true };
-}
-
 const FAILURE_MESSAGES = Object.freeze({
   assist_unreachable: '지금은 제안을 만들 수 없어요.',
   assist_invalid_response: '지금은 제안을 만들 수 없어요.',
@@ -939,25 +847,23 @@ async function publicMapReview(tree, map, viewer, readMapTree) {
 
 export function createAssistJsonHandler({
   unlimited, tierSupport = createUserTierSupport(),
-  authenticate, productId, assistUrl = '', assistKey = '', enabled = false, loadTrees, userHashSecret = '',
+  authenticate, productId, loadTrees, userHashSecret = '',
   // #2502: 말로 찾기는 별도 스위치(LT_ASSIST_FIND_ENABLED)가 켜졌을 때만 열린다. 기본 꺼짐.
-  findEnabled = false, findTimeoutMs = FIND_LANE_BUDGET_MS, oembedClient = null,
+  findEnabled = false, oembedClient = null,
   // #2903: 일반 검색(YouTube Data searchVideos)을 말로 찾기에 함께 쓴다. 없으면 예전처럼 창구 답만 받는다.
   // findTotalBudgetMs 이 답 전체의 상한, findSearchBudgetMs 는 검색만 기다리는 상한, findLaneGraceMs 는 검색 결과가 있을 때 창구를 더 기다리는 시간.
   youtubeClient = null, findTotalBudgetMs = FIND_TOTAL_BUDGET_MS, findSearchBudgetMs = FIND_SEARCH_BUDGET_MS, findLaneGraceMs = FIND_LANE_GRACE_MS,
   // #2521 2단계 A: 분류 점검은 별도 스위치(LT_ASSIST_REVIEW_ENABLED)가 켜졌을 때만 열린다. 기본 꺼짐.
   reviewEnabled = false, readMapTree = null,
-  // #2709: 네 JSON 모드를 일반 창구(POST /v1/tasks/generic)로 보내는 스위치(LT_ASSIST_JSON_GENERIC_ENABLED) — 기본 꺼짐이며
-  // 꺼져 있으면 지금 B14 전용 모드 경로가 그대로 돈다. reasoning_effort·first_content_ms 는 러브트리가 정해 보낸다.
-  genericEnabled = false, genericUrl = '', genericKey = '', genericReasoningEffort = '', genericFirstContentMs = '',
+  // #2709: 네 JSON 모드를 일반 창구(POST /v1/tasks/generic)로 보낸다. reasoning_effort·first_content_ms 는 러브트리가 정해 보낸다.
+  // #2880: 스위치(LT_ASSIST_JSON_GENERIC_ENABLED)는 없앴다 — 일반 창구 설정(주소·앱 키)이 있으면 이 길 하나뿐이다.
+  genericUrl = '', genericKey = '', genericReasoningEffort = '', genericFirstContentMs = '',
   genericTimeoutMs = ASSIST_GENERIC_TIMEOUT_MS,
-  fetchImpl = (...args) => fetch(...args), timeoutMs = JSON_LANE_BUDGET_MS, rateLimiter = null, onUsage = null,
+  fetchImpl = (...args) => fetch(...args), rateLimiter = null, onUsage = null,
   log = (record) => console.warn('[lovetree-assist-json]', JSON.stringify(record)), now = () => Date.now()
 } = {}) {
-  // #2709: 일반 창구로 갈 때는 일반 창구 주소·키만 있으면 되고, B14 전용 창구 설정은 필요 없다(선례 #2745·#2760·#2764와 같다).
-  const genericUsable = () => genericEnabled === true && Boolean(genericUrl) && Boolean(genericKey);
-  const b14Usable = () => enabled === true && Boolean(assistUrl) && Boolean(assistKey);
-  const isEnabled = () => b14Usable() || genericUsable();
+  const genericUsable = () => Boolean(genericUrl) && Boolean(genericKey);
+  const isEnabled = () => genericUsable();
   const isFindEnabled = () => findEnabled === true && isEnabled();
   const isReviewEnabled = () => reviewEnabled === true && isEnabled();
 
@@ -976,54 +882,20 @@ export function createAssistJsonHandler({
     lane: genericLane, url: genericUrl, key: genericKey, payload, fetchImpl,
     timeoutMs: genericTimeoutMs, reasoningEffort: genericReasoningEffort, firstContentMs: genericFirstContentMs, tierSupport
   });
-  // 일반 창구 실패를 옛 길로 되돌릴지: 5xx·연결 실패·시간 초과만. 4xx·한도·모양 오류·요청 오류는 되돌리지 않는다.
-  const genericFallbackDecision = (result) => {
-    if (!result || result.kind === 'ok') return { fallback: false };
-    if (result.kind === 'timeout') return { fallback: true, reason: 'timeout' };
-    if (result.kind !== 'unavailable') return { fallback: false, reason: result.kind };
-    const reason = result.reason || 'unavailable';
-    if (reason === 'unreachable') return { fallback: true, reason: 'unreachable' };
-    const match = /^upstream_(\d{3})$/.exec(reason);
-    if (match) {
-      const status = Number(match[1]);
-      return { fallback: status >= 500 && status <= 599, reason: `http_${status}` };
-    }
-    return { fallback: false, reason };
-  };
-  // tree_tidy·intro·tree_review: callJsonLane 과 같은 답 모양과 같은 실패 코드를 쓴다.
+  // tree_tidy·intro·tree_review: 일반 창구 답 하나만 받는다. 한도는 부르는 쪽의 limited 처리(200·status limited)로 전달한다.
   const callModeLane = async (modeLane, payload) => {
-    if (!genericUsable()) return callJsonLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs, tierSupport });
-    const settled = await runWithGenericFallback({
-      feature: 'assist_json',
-      generic: () => genericRequest(modeLane, payload),
-      fallback: async () => ({ kind: 'ok', answer: await callJsonLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs, tierSupport }) }),
-      fallbackAvailable: b14Usable(),
-      classify: ({ value }) => genericFallbackDecision(value)
-    });
+    const settled = await genericRequest(modeLane, payload);
     if (settled.kind === 'ok') return settled.answer;
-    // 한도는 부르는 쪽의 limited 처리(200·status limited)로 그대로 전달한다.
     if (settled.kind === 'limited') return { status: 'limited' };
+    // #2880: 옛 길 되돌림이 없어졌으니 일반 창구 실패만 한 줄로 남긴다.
+    logGenericFailure({ feature: 'assist_json', reason: settled.reason || settled.kind });
     throw genericFailure(settled);
   };
-  // find: callFindLane 과 같은 오류 코드(400 find_invalid_request·503 find_unavailable)를 쓴다.
+  // find: 일반 창구 답 하나만 받는다(400 find_invalid_request·503 find_unavailable).
   const callFindMode = async (payload) => {
-    if (!genericUsable()) return callFindLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs: findTimeoutMs, tierSupport });
-    const settled = await runWithGenericFallback({
-      feature: 'assist_json',
-      generic: async () => {
-        const result = await genericRequest('find', payload);
-        return result.kind === 'ok'
-          ? { kind: 'ok', answer: { results: result.answer.results, partial: result.answer.partial === true } }
-          : result;
-      },
-      fallback: async () => {
-        const answer = await callFindLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs: findTimeoutMs, tierSupport });
-        return { kind: 'ok', answer: { results: answer.results, partial: answer.partial === true } };
-      },
-      fallbackAvailable: b14Usable(),
-      classify: ({ value }) => genericFallbackDecision(value)
-    });
-    if (settled.kind === 'ok') return settled.answer;
+    const settled = await genericRequest('find', payload);
+    if (settled.kind === 'ok') return { results: settled.answer.results, partial: settled.answer.partial === true };
+    logGenericFailure({ feature: 'assist_json', reason: settled.reason || settled.kind });
     if (settled.kind === 'invalid_request') throw new LaneError('find_invalid_request', 400);
     throw new LaneError('find_unavailable', 503);
   };
@@ -1039,29 +911,10 @@ export function createAssistJsonHandler({
       let body;
       try { body = JSON.parse(typeof req?.body === 'string' && req.body ? req.body : '{}'); } catch { throw new ApiError(400, 'invalid_body', '요청 형식을 확인해 주세요.'); }
       if (lane === 'import_sort') {
-        const items = body?.items;
-        if (!Array.isArray(items) || !items.length || items.length > 100 || items.some((item, i) => item?.key !== `v${i}` || !clip(item.title, 200))) {
-          throw new ApiError(400, 'invalid_items', '영상 목록을 확인해 주세요.');
-        }
-        await rateLimiter?.rate(assistPanelRateKey(productId, principal.subjectId), JSON_LANE_RATE_PER_MINUTE);
-        const payload = {
-          mode: lane, user_hash: assistUserHash(principal.subjectId, userHashSecret),
-          import: {
-            items: items.map(({ key, title, channel, folder }) => ({ key, title: clip(title, 200),
-              channel: clip(channel, 80) || undefined, folder: clip(folder, 80) || undefined })),
-            existing_trees: [], instruction: '가수나 주제별 트리, 노래나 연도별 가지와 영상별 태그를 제안해 주세요.'
-          }
-        };
-        if (unlimited && tierSupport.shouldSend()) {
-          try { payload.user_tier = await unlimited.userTier(principal.subjectId); } catch { payload.user_tier = 'free'; }
-        }
-        try {
-          const { status, trees, tag_suggestions, repaired } = await callJsonLane({ url: assistUrl, key: assistKey, body: payload, fetchImpl, timeoutMs, tierSupport });
-          return reply(200, { status, trees, tag_suggestions, repaired });
-        } catch (error) {
-          if (error instanceof LaneError) { log({ lane, result: error.code, reason: error.reason || 'unreachable' }); return reply(error.httpStatus, { status: 'unavailable' }); }
-          throw error;
-        }
+        // #2880: 북마크 가져오기 정리는 옛 B14 lovetree_assistant 의 import_sort 모드만 있었다 — 일반 창구 모드가 없어
+        // 옛 길을 걷어 낸 뒤에는 켜지 않는다(화면은 지금처럼 '정리 제안을 만들지 못했어요'로 끝난다). 새 모드는 별도 제품 결정.
+        log({ lane: 'import_sort', result: 'assist_off', reason: 'retired', len: Array.isArray(body?.items) ? body.items.length : 0 });
+        return reply(503, { error: { code: 'assist_off', message: 'AI 도우미는 지금 켜져 있지 않아요.' } });
       }
       if (lane === 'find') {
         if (!isFindEnabled()) { log({ lane: 'find', result: 'find_unavailable', reason: 'off' }); return reply(503, { error: { code: 'find_unavailable', message: '지금은 말로 찾을 수 없어요. 주소를 붙여 넣어 주세요.' } }); }

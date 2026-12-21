@@ -112,6 +112,13 @@ const account=(()=>{
    saveMatchPrefs:async(p={})=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.saveMatchPrefs==='function')return ServerApi.saveMatchPrefs(p);const cur=previewState(),next={matchOn:p&&p.matchOn!==undefined?p.matchOn===true:cur.matchOn===true,treeIds:p&&p.treeIds!==undefined?(Array.isArray(p.treeIds)?p.treeIds.map(String).slice(0,50):[]):previewTreeIds(cur)};previewSave(next);return {matchOn:next.matchOn,treeIds:next.treeIds}},
    matchTrees:async()=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.matchTrees==='function')return ServerApi.matchTrees();const rows=typeof Store==='object'&&Array.isArray(Store.trees)?Store.trees:[];
      return rows.map(t=>({id:t.key,name:t.name,open:t.open===true})).sort((x,y)=>Number(y.open)-Number(x.open)||x.name.localeCompare(y.name))},
+   // #3021 6번: 취향 월드컵 — 공개·내 목록, 하나 읽기, 만들기·고치기·지우기, 참여 기록. 서버 층이 있을 때만.
+   cupList:async q=>{const a=await engine();return a===ServerApi&&typeof ServerApi.cups==='function'?ServerApi.cups(q||{}):[]},
+   cupRead:async id=>{const a=await engine();return a===ServerApi&&typeof ServerApi.cup==='function'?ServerApi.cup(id):null},
+   cupCreate:async p=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.saveCup(p)},
+   cupUpdate:async(id,p)=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.saveCup({...p,cupId:id})},
+   cupRemove:async id=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.removeCup(id)},
+   cupPlay:async(id,p)=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.playCup(id,p)},
    handleInfo:async()=>{const a=await engine();return a===ServerApi&&typeof ServerApi.handleInfo==='function'?ServerApi.handleInfo():null},
    setHandle:async v=>{const a=await engine();if(a!==ServerApi)throw Error('404');return ServerApi.setHandle(v)},
    // 둘러보기: {trees, shelf(대문 트리의 수), follows}. 트리는 주인이 공개한 것만 나온다.

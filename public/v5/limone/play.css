@@ -133,3 +133,9 @@ dialog.round{overflow-x:clip}
 .discRow small{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .landBtn{min-height:44px;gap:6px}
 .kinHint{font-size:14px;color:var(--muted);line-height:1.5;margin:6px 0 8px}
+
+/* #3021 6번: 세계 이상형 월드컵 화면에서 만든 월드컵 목록·만들기로 가는 단추. */
+.cupLinks{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}
+.cupLinks button{box-sizing:border-box;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.cupLinks button:hover{border-color:var(--lemon)}
+.cupLinks button:focus-visible{outline:2px solid var(--lemon);outline-offset:2px}

@@ -200,11 +200,14 @@ export function createV5CupService({
   }
 
   return {
-    async listPublic({ viewerSubjectId = null, limit = V5_CUP_LIMITS.list } = {}) {
+    async listPublic({ viewerSubjectId = null, limit = V5_CUP_LIMITS.list, field = null } = {}) {
       const take = Math.min(Math.max(1, Number(limit) || V5_CUP_LIMITS.list), V5_CUP_LIMITS.list);
+      // #3021 6번: 분야별 목록 — field 를 주면 그 분야 월드컵만 고른다(값 목록 밖은 400).
+      const wanted = field === null || field === undefined || field === '' ? null : cleanCupField(field);
       const candidates = await repo.listByVisibility({ productId, visibility: 'public', limit: V5_CUP_LIMITS.list * 3 });
       const visible = [];
       for (const row of candidates) {
+        if (wanted && row.field !== wanted) continue;
         const handle = await visibleOwner(row.subjectId, viewerSubjectId);
         if (handle) visible.push({ row, handle });
         if (visible.length >= take) break;
@@ -337,7 +340,8 @@ export function createV5CupHandler({
           return { status: 200, body: await service.listMine({ subjectId: who.subjectId }), headers: NO_STORE };
         }
         const limit = Number(query(request, 'limit')) || undefined;
-        return { status: 200, body: await service.listPublic({ viewerSubjectId: who?.subjectId ?? null, limit }), headers: NO_STORE };
+        // #3021 6번: 분야별 공개 목록(field=music 등). 비우면 전체.
+        return { status: 200, body: await service.listPublic({ viewerSubjectId: who?.subjectId ?? null, limit, field: query(request, 'field') || null }), headers: NO_STORE };
       }
       if (method === 'POST') {
         const who = await principal(request, true);

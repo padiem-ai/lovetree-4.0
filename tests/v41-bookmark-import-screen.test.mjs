@@ -50,18 +50,14 @@ test('#2520 전체 201개를 100개씩 나눠 보내고 보정·태그를 원래
   assert.deepEqual(plan.trees[0].branches[0].keys, videos.map(v => v.id));
 });
 
-test('#2520 도우미에서 한도 뒤 규칙 묶음, 분류·고치기·확인 저장', { skip: skip || !REQUIRE }, async () => {
+test('#2520 도우미에서 규칙 묶음·이름 고치기·확인 저장(import_sort 입구 없음)', { skip: skip || !REQUIRE }, async () => {
   const server = await serve();
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [width, height] of SIZES) for (const theme of THEMES) {
       const { ctx, page, seen, errors } = await openContext(browser, { width, height, theme, trees: fixtureTrees() });
       let calls = 0;
-      await ctx.route('**/api/ai-assist/import-sort', route => route.fulfill({ json: ++calls === 1 ? { status: 'limited' } : {
-        status: 'partial', repaired: { deduplicated: 1 }, tag_suggestions: { v0: ['공연'] }, trees: [
-          { name: '라이브', branches: [{ name: '봄 무대', keys: ['v0'] }, { name: '여름 무대', keys: ['v1'] }] },
-          { name: '인터뷰', branches: [{ name: '비하인드', keys: ['v2'] }] }
-        ] } }));
+      await ctx.route('**/api/ai-assist/import-sort', route => { calls += 1; return route.fulfill({ status: 503, json: { error: { code: 'assist_off', message: 'AI 도우미는 지금 켜져 있지 않아요.' } } }); });
       const shot = async name => {
         await measure(page, '#bookmark-import-panel', `${name}/${width}/${theme}`);
         if (SHOT) await page.screenshot({ path: path.join(SHOT, `${name}-${width}-${theme}.png`) });
@@ -78,19 +74,21 @@ test('#2520 도우미에서 한도 뒤 규칙 묶음, 분류·고치기·확인 
       await page.check('.bmi-mode [data-mode=folder]');
       await shot('3-choice');
       assert.equal(calls, 0);
-      const sort = page.getByRole('button', { name: 'AI로 분류하고 태그 제안 받기' });
-      await sort.click();
-      await page.getByText(/AI를 쓸 수 없어/).waitFor();
-      assert.equal(await page.locator('.bmi-group-name').first().inputValue(), '북마크바');
-      await sort.click();
-      await page.getByText(/1건을 보정/).waitFor();
+      // #2880: import_sort(북마크 가져오기 정리) 입구가 없다 — AI 분류 단추·안내 자리를 두지 않고 규칙 묶음만 남는다.
+      assert.equal(await page.getByRole('button', { name: 'AI로 분류하고 태그 제안 받기' }).count(), 0, 'AI 분류 단추가 없다');
+      assert.equal(await page.getByRole('button', { name: 'AI에 개수 제안 받기' }).count(), 0, 'AI 개수 제안 단추가 없다');
+      assert.equal(await page.locator('.bmi-mode .bmi-status').count(), 0, 'AI 분류 안내 자리가 없다');
+      await page.waitForFunction(() => document.querySelectorAll('.bmi-group-card').length === 3, null, { timeout: 15000 });
+      const names = await page.locator('.bmi-group-name').evaluateAll((els) => els.map((el) => el.value));
+      assert.deepEqual(names, ['북마크바', '북마크바 › 직캠 모음', '폴더 없음'], '규칙 묶음은 폴더별 트리');
       await page.locator('.bmi-group-name').first().fill('라이브 모음');
       await shot('4-preview');
       assert.equal(seen.puts.length, 0);
       await page.click('.bmi-save');
       await page.waitForSelector('.bmi-done-title');
-      assert.match(await page.locator('.bmi-done-title').textContent(), /3개를 2개 트리에/);
-      assert.equal(seen.puts.at(-1).state.trees.find(tree => tree.title === '라이브 모음').moments.length, 2);
+      assert.match(await page.locator('.bmi-done-title').textContent(), /3개를 3개 트리에/);
+      assert.equal(seen.puts.at(-1).state.trees.find(tree => tree.title === '라이브 모음').moments.length, 1);
+      assert.equal(calls, 0, 'import_sort를 부르지 않는다');
       await shot('5-done');
       assert.deepEqual(errors, []);
       await ctx.close();

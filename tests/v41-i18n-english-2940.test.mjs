@@ -819,15 +819,29 @@ test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
-  const failures = [], overflow = [], lineGaps = [];
+  const failures = [], overflow = [], lineGaps = [], wideLogin = [];
   const scan = async (page, tag, extra = []) => {
     for (const row of leftRows(tag, await jaCollect(page, [...JA_USER_TEXT, ...extra]))) failures.push(`${tag}: ${row}`);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    if (over > 1) {
-      const detail = await overflowDetail(page, over);
-      // #3026: 태국어 첫 화면(손님 home) 가로 넘침만 CI에서만 나고 원인 요소를 못 찾아 보고만 한다. 나머지(es·pt, th 다른 화면)는 실패로 둔다.
-      if (/^th [0-9]+ home$/.test(tag)) console.log(`[i18n] #3026 보고만: ${tag}: ${detail}`);
-      else overflow.push(`${tag}: ${detail}`);
+    if (over > 1) overflow.push(`${tag}: ${await overflowDetail(page, over)}`);
+    // #3026: 태국어 글꼴이 없는 CI 처럼 로그인 낱말이 고정 폭(72·56px)보다 넓어져도(글자 하나가 글자 크기만 한 대체 글자) 문서가 가로로 밀리면 안 된다.
+    // CI 기록: 390 에서 글자 폭 134px(13px×10.3), 1280 에서 150px(14px×10.7)일 때 문서가 +23px 넘쳤고 원인은 #account-entry 의 글자 상자였다.
+    if (/^th [0-9]+ home$/.test(tag)) {
+      const wide = await page.evaluate(() => {
+        const a = document.getElementById('account-entry');
+        if (!a) return null;
+        const range = document.createRange(); range.selectNodeContents(a);
+        const w0 = range.getBoundingClientRect().width;
+        const target = parseFloat(getComputedStyle(a).fontSize) * 10.5;
+        const gaps = Math.max(1, a.textContent.length - 1);
+        const prev = a.style.letterSpacing;
+        a.style.letterSpacing = Math.max(0, (target - w0) / gaps) + 'px';
+        void a.offsetWidth;
+        const after = document.documentElement.scrollWidth - window.innerWidth;
+        a.style.letterSpacing = prev;
+        return { after, w0: Math.round(w0), target: Math.round(target) };
+      });
+      if (wide && wide.after > 1) wideLogin.push(`${tag}: 로그인 글자 ${wide.target}px(기본 ${wide.w0}px)일 때 가로 넘침 ${wide.after}px`);
     }
   };
   try {
@@ -877,6 +891,7 @@ test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창
     await new Promise((resolve) => server.close(resolve));
   }
   assert.deepEqual(lineGaps, [], '태국어 줄 높이:\n' + lineGaps.join('\n'));
+  assert.deepEqual(wideLogin, [], '넓은 로그인 글자에서 가로 넘침:\n' + wideLogin.join('\n'));
   assert.deepEqual(overflow, [], '가로 넘침:\n' + overflow.join('\n'));
   reportFallback();
   assert.deepEqual(failures, [], 'es·pt·th 화면에 남은 한글:\n' + failures.join('\n'));
