@@ -66,7 +66,7 @@ async function listenSafe(server) {
   throw new Error('no free port in safe range');
 }
 
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date() } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
@@ -93,7 +93,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     subjectForHandle: async ({ handle }) => handleToSubject.get(String(handle || '').toLowerCase()) || null
   };
   // #2953: 시험이 역할(ai_customer 등)을 정해 줄 수 있다 — 기본은 역할 없음.
-  const admin = { roleFor: async ({ subjectId } = {}) => roles[subjectId] || null };
+  // #3045: 역할 저장소를 못 읽은 자리(모름)를 흉내 내려면 roles[subjectId]='__error__'로 둔다.
+  const admin = { roleFor: async ({ subjectId } = {}) => { const v = roles[subjectId]; if (v === '__error__') throw new Error('role read failed'); return v || null; } };
   // 주입한 시계가 있으면 한도 창도 그 시계로 센다 — 자정·10초 경계에서 시험이 흔들리지 않게.
   const rateLimiter = createRateLimiter({ now: () => { const value = now(); return value instanceof Date ? value.getTime() : Number(value); } });
   let idSeq = 0;
@@ -133,7 +134,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const discoveryHandler = createV5DiscoveryHandler({ authenticate, service: discoveryService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3021 6번(취향 월드컵 작품): 월드컵·참여 기록(메모리 저장소).
   const cupRepo = createMemoryV5CupsRepo({ now });
-  const cupService = createV5CupService({ repo: cupRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
+  const cupService = createV5CupService({ repo: cupRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT, oembed });
   const cupHandler = createV5CupHandler({ authenticate, service: cupService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo, playForShare: async (subjectId, treeId) => { try { const rows = await playRepo.list({ productId: PRODUCT, subjectId, treeId, limit: 1 }); return projectSharePlay(rows[0]); } catch { return null; } } });
   const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter });

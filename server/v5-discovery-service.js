@@ -106,7 +106,7 @@ export function cleanDiscoveryFields(body, base = null) {
   return { title, subjectName, subjectType, reason, visibility, targetCountry };
 }
 
-function publicItem(row, { handle, counts, reacted, mine }) {
+function publicItem(row, { handle, counts, reacted, mine, ai }) {
   return {
     discoveryId: row.discoveryId,
     source: row.source,
@@ -120,6 +120,7 @@ function publicItem(row, { handle, counts, reacted, mine }) {
     visibility: row.visibility,
     targetCountry: row.targetCountry || '',
     owner: { handle: handle || '' },
+    ...(ai === true ? { aiTester: true } : {}),
     counts: { fell: counts?.fell || 0, saved: counts?.saved || 0 },
     reacted: { fell: reacted?.fell === true, saved: reacted?.saved === true },
     mine: mine === true,
@@ -171,35 +172,37 @@ export function createV5DiscoveryService({
       return (Array.isArray(rows) ? rows : []).some(row => row && row.kind === 'owner' && String(row.itemId || '') === subjectId);
     } catch { return false; }
   }
-  async function testerRole(subjectId) {
-    if (!admin?.roleFor) return false;
-    try {
-      const role = await admin.roleFor({ productId, subjectId });
-      return role === ROLE_TESTER || role === ROLE_UNKNOWN || isAiTesterRole(role);
-    } catch { return false; }
+  // #3045: 4.1 둘러보기(listedRole)와 같은 규칙 — 역할을 못 읽으면 '모름'으로 닫고, 시험 계정(tester)·모름만 빼고 AI 고객은 'AI' 표시와 함께 보인다.
+  async function roleOf(subjectId) {
+    if (!admin?.roleFor) return null;
+    let role;
+    try { role = await admin.roleFor({ productId, subjectId }, { unknownOnFailure: true }); } catch { role = ROLE_UNKNOWN; }
+    return role === undefined ? ROLE_UNKNOWN : role;
   }
   async function handleOf(subjectId) {
     if (!handleRepo?.handlesFor) return '';
     try { return String((await handleRepo.handlesFor({ productId, subjectIds: [subjectId] }))?.get?.(subjectId)?.handle || ''); } catch { return ''; }
   }
-  // 공개 읽기 규칙(4.x): 공개 아이디가 있고, 차단(양쪽)·그만 보기·제재·시험 계정이 아닌 올린 사람만 보인다.
+  // 공개 읽기 규칙(4.x 둘러보기와 같게): 공개 아이디가 있고, 차단(양쪽)·그만 보기·제재·시험 계정(tester)·역할 모름이 아닌 올린 사람만 보인다.
+  // #3045: AI 고객(ai_customer)은 빼지 않고 'AI' 표시 비트(ai)와 함께 보인다(4.1 둘러보기의 AI 명예회원 규칙과 같음).
   async function visibleOwner(subjectId, viewerSubjectId) {
     const handle = await handleOf(subjectId);
-    if (!handle) return '';
-    if (await blockedWith(viewerSubjectId, subjectId)) return '';
-    if (await hiddenByViewer(viewerSubjectId, subjectId)) return '';
-    if (await sanctioned(subjectId)) return '';
-    if (await testerRole(subjectId)) return '';
-    return handle;
+    if (!handle) return null;
+    if (await blockedWith(viewerSubjectId, subjectId)) return null;
+    if (await hiddenByViewer(viewerSubjectId, subjectId)) return null;
+    if (await sanctioned(subjectId)) return null;
+    const role = await roleOf(subjectId);
+    if (role === ROLE_TESTER || role === ROLE_UNKNOWN) return null;
+    return { handle, ai: isAiTesterRole(role) };
   }
 
   // 한 게시물을 볼 수 있는지: 올린 사람이면 언제든, 남은 public 또는 link(번호를 아는 사람)만 — 그리고 올린 사람이 공개 규칙을 통과해야 한다.
   async function readable(row, viewerSubjectId) {
     if (!row) return null;
-    if (viewerSubjectId && viewerSubjectId === row.subjectId) return { owner: true, handle: await handleOf(row.subjectId) };
+    if (viewerSubjectId && viewerSubjectId === row.subjectId) return { owner: true, handle: await handleOf(row.subjectId), ai: false };
     if (row.visibility === 'private') return null;
-    const handle = await visibleOwner(row.subjectId, viewerSubjectId);
-    return handle ? { owner: false, handle } : null;
+    const owner = await visibleOwner(row.subjectId, viewerSubjectId);
+    return owner ? { owner: false, handle: owner.handle, ai: owner.ai } : null;
   }
 
   // 트리 순간 참조를 확인한다 — 내 트리(내 워크스페이스 문서)의 순간이어야 하고, 영상 순간이어야 한다.
@@ -252,17 +255,17 @@ export function createV5DiscoveryService({
       const candidates = want ? pool.filter(row => normalizeCountry(row?.targetCountry || '') === want) : pool;
       const visible = [];
       for (const row of candidates) {
-        const handle = await visibleOwner(row.subjectId, viewerSubjectId);
-        if (handle) visible.push({ row, handle });
+        const owner = await visibleOwner(row.subjectId, viewerSubjectId);
+        if (owner) visible.push({ row, handle: owner.handle, ai: owner.ai });
         if (visible.length >= take) break;
       }
       const ids = visible.map(item => item.row.discoveryId);
       const counts = await repo.reactionCounts({ productId, discoveryIds: ids });
       const reacted = await repo.reactionState({ productId, discoveryIds: ids, subjectId: viewerSubjectId });
       return {
-        discoveries: visible.map(({ row, handle }) => publicItem(row, {
+        discoveries: visible.map(({ row, handle, ai }) => publicItem(row, {
           handle, counts: counts.get(row.discoveryId), reacted: reacted.get(row.discoveryId),
-          mine: viewerSubjectId === row.subjectId
+          mine: viewerSubjectId === row.subjectId, ai
         }))
       };
     },
@@ -285,7 +288,7 @@ export function createV5DiscoveryService({
       const reacted = await repo.reactionState({ productId, discoveryIds: ids, subjectId: viewerSubjectId });
       const base = access.owner
         ? ownItem(row, { counts: counts.get(row.discoveryId), reacted: reacted.get(row.discoveryId) })
-        : publicItem(row, { handle: access.handle, counts: counts.get(row.discoveryId), reacted: reacted.get(row.discoveryId), mine: false });
+        : publicItem(row, { handle: access.handle, counts: counts.get(row.discoveryId), reacted: reacted.get(row.discoveryId), mine: false, ai: access.ai });
       return { discovery: base };
     },
     async create({ subjectId, body }) {
@@ -367,7 +370,7 @@ export function createV5DiscoveryService({
         if (!country) continue;
         const subjectId = row?.subjectId;
         if (typeof subjectId !== 'string' || !subjectId) continue;
-        if (!ownerOk.has(subjectId)) ownerOk.set(subjectId, (await visibleOwner(subjectId, viewerSubjectId)) !== '');
+        if (!ownerOk.has(subjectId)) ownerOk.set(subjectId, !!(await visibleOwner(subjectId, viewerSubjectId)));
         if (!ownerOk.get(subjectId)) continue;
         counts.set(country, (counts.get(country) || 0) + 1);
       }
