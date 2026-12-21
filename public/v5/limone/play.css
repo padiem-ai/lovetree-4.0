@@ -56,7 +56,7 @@ dialog.round{overflow-x:clip}
 #panel .exit{background:var(--surface);border:1px solid var(--line)}
 .round .guide .lemon{width:64px;filter:drop-shadow(0 8px 8px #2317381d)}
 .round .answers button{border-radius:21px;font-weight:735}
-.night .answers button:last-child{color:#242026;background:var(--tone)}
+.night .answers button:last-child{color:#242026;background:var(--tone,#ffe04d)}
 .light .answers button:last-child{background:#242228;color:#fffefa}
 .round .steps i{height:6px}.round .steps .now{background:#ffc234}
 .round .steps .passed{background:#ff8ba8}
