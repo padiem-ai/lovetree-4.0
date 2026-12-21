@@ -1,0 +1,90 @@
+/* #3021 6번: 취향 월드컵 화면(만들기·하기·목록). 색·모서리는 v5 공통 토큰만 쓴다. */
+dialog.cupBox{width:min(720px,96vw);max-height:94dvh;box-sizing:border-box;padding:18px 16px 14px;text-align:left;align-items:stretch;gap:10px;overflow:hidden;background:var(--sheet);color:var(--ink)}
+.cupBox[open]{display:flex;flex-direction:column}
+.cupX{position:absolute;top:8px;right:8px;z-index:2;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--ink);font-size:18px;line-height:1}
+.cupHead{display:flex;flex-direction:column;gap:8px;padding-right:46px;min-width:0}
+.cupHead h2{margin:0;font-size:20px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.cupBody{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0;overflow:auto;padding-right:2px}
+.cupBtn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:650 14px/1.2 inherit;white-space:nowrap;cursor:pointer}
+.cupBtn:hover{border-color:var(--lemon)}
+.cupBtn:focus-visible{outline:2px solid var(--lemon);outline-offset:2px}
+.cupBtn.main{background:var(--lemon);color:var(--on);border-color:var(--lemon)}
+.cupBtn.ghost{background:transparent}
+.cupBtn:disabled{opacity:.5;cursor:default}
+.cupFoot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:2px}
+.cupSeg{display:flex;flex-wrap:wrap;gap:6px}
+.cupSeg button{box-sizing:border-box;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:650 13px/1.2 inherit;cursor:pointer}
+.cupSeg button[aria-pressed=true]{border-color:var(--lemon);color:var(--lemon)}
+.cupFields{display:flex;flex-wrap:wrap;gap:6px}
+.cupFieldChip{box-sizing:border-box;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:600 13px/1.2 inherit;cursor:pointer}
+.cupFieldChip[aria-pressed=true]{border-color:var(--lemon);color:var(--lemon)}
+.cupNote{margin:0;font-size:13px;line-height:1.5;color:var(--soft)}
+.cupErr{margin:0;font-size:13px;line-height:1.5;color:var(--warn);min-height:1.2em}
+.cupEmpty{margin:6px 0;padding:14px;border:1px dashed var(--line);border-radius:14px;font-size:13px;color:var(--soft);text-align:center}
+.cupList{display:grid;gap:8px}
+.cupCardRow{display:flex;gap:8px;align-items:stretch;min-width:0}
+.cupCard{flex:1 1 auto;min-width:0;min-height:44px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:inherit;text-align:left;cursor:pointer}
+.cupCard:hover{border-color:var(--lemon)}
+.cupCard:focus-visible{outline:2px solid var(--lemon);outline-offset:2px}
+.cupCardTop{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
+.cupCardTop b{font-size:15px;font-weight:750;line-height:1.3;overflow-wrap:anywhere}
+.cupRec{font-style:normal;flex:none;font-size:12px;font-weight:700;line-height:1.2;padding:4px 8px;border-radius:999px;background:var(--lemon);color:var(--on)}
+.cupTopic{font-size:13px;line-height:1.4;color:var(--ink);opacity:.9;overflow-wrap:anywhere}
+.cupMeta{margin:0;font-size:12px;line-height:1.45;color:var(--soft);overflow-wrap:anywhere}
+.cupCopyBtn{flex:none;box-sizing:border-box;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:600 12px/1.2 inherit;cursor:pointer}
+.cupCopyBtn:hover{border-color:var(--lemon)}
+.cupBadges{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cupFieldTag{flex:none;padding:4px 8px;border:1px solid var(--line);border-radius:999px;font-size:12px;line-height:1.2}
+.cupTopicBig{margin:0;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.cupOwner{margin:0;font-size:12px;color:var(--soft);overflow-wrap:anywhere}
+.cupForm{display:grid;gap:10px;min-width:0}
+.cupForm>label{display:grid;gap:5px;font-size:13px;font-weight:650;min-width:0}
+.cupForm input,.cupForm select{box-sizing:border-box;min-height:44px;width:100%;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit}
+.cupVis{display:flex;flex-wrap:wrap;gap:6px 12px;border:0;padding:0;margin:0;min-width:0}
+.cupVis legend{padding:0;font-size:13px;font-weight:650}
+.cupVis label{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:13px}
+.cupVis input{width:auto;min-height:0}
+.cupCandHead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;min-width:0}
+.cupCandHead b{font-size:13px}
+.cupPicker{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:14px;max-height:240px;overflow:auto}
+.cupPicker h3{margin:0;font-size:14px}
+.cupTreeBlock{display:grid;gap:4px;min-width:0}
+.cupTreeBlock>b{font-size:13px;overflow-wrap:anywhere}
+.cupPickRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;box-sizing:border-box;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.cupPickRow span{min-width:0;overflow-wrap:anywhere}
+.cupPickRow small{flex:none;font-size:12px;color:var(--soft)}
+.cupPickRow[aria-pressed=true]{border-color:var(--lemon);color:var(--lemon)}
+.cupLinkRow{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;min-width:0}
+.cupLinkRow>input{flex:1 1 180px;min-width:0}
+.cupLinkRow label{display:grid;gap:4px;font-size:12px;font-weight:600;flex:1 1 80px;min-width:0}
+.cupCands{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cupCandRow{display:flex;align-items:center;gap:8px;min-width:0;padding:4px 6px 4px 8px;border:1px solid var(--line);border-radius:12px}
+.cupCandNo{flex:none;width:20px;font-size:12px;color:var(--soft);text-align:center;font-variant-numeric:tabular-nums}
+.cupCandText{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cupCandText b{font-size:13px;font-weight:650;overflow-wrap:anywhere}
+.cupCandText small{font-size:12px;color:var(--soft);overflow-wrap:anywhere}
+.cupCandX{flex:none;box-sizing:border-box;min-width:44px;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);font:600 12px/1.2 inherit;cursor:pointer}
+.cupCandEmpty{font-size:13px;color:var(--soft);padding:8px 2px}
+.cupRound{margin:0;font-size:13px;color:var(--soft)}
+.cupScreen{position:relative;width:100%;aspect-ratio:16/9;max-height:40dvh;border-radius:12px;overflow:hidden;background:#000}
+.cupScreen:not(.on){display:none}
+.cupFilm{position:absolute;inset:0}
+.cupFilm>div{position:absolute;inset:0}
+.cupFilm iframe{position:absolute;inset:0;display:block;width:100%;height:100%;border:0}
+.cupRange{font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums;min-height:1.2em}
+.cupPlayRow{display:flex;gap:6px;min-width:0}
+.cupPlayClip{flex:1 1 0;min-width:0;padding:0 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.cupPair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:stretch;min-width:0}
+.cupPick{box-sizing:border-box;min-height:96px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 8px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:inherit;font:inherit;text-align:center;cursor:pointer}
+.cupPick:hover{border-color:var(--lemon)}
+.cupPick:focus-visible{outline:2px solid var(--lemon);outline-offset:2px}
+.cupPick b{font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.cupPick small{font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
+.cupVs{align-self:center;font-size:13px;font-weight:800;color:var(--soft)}
+.cupWinnerName{margin:8px 0 0;font-size:22px;font-weight:800;line-height:1.3;text-align:center;overflow-wrap:anywhere}
+@media(max-width:480px){
+ .cupBox{padding:16px 12px 12px}
+ .cupFoot{justify-content:stretch}
+ .cupFoot .cupBtn{flex:1 1 auto}
+ .cupPlayClip{font-size:11px}
+}

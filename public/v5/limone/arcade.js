@@ -420,8 +420,12 @@ function cupPlay(r){
  const name=i=>rows[i].note||rows[i].videoTitle||stamp(rows[i].hit||rows[i].start);
  const match=()=>{now=r;const two=[round_[pair*2],round_[pair*2+1]];
   round(title(r.g,round_.length===2?T('final'):T('roundOf',{n:round_.length})+' '+(pair+1)+' / '+round_.length/2),rows[two[0]],
-   '<div class="answers cupAns"><button data-pick="0">'+photo(rows[two[0]])+'<b>'+esc(name(two[0]))+'</b></button><em>VS</em><button data-pick="1">'+photo(rows[two[1]])+'<b>'+esc(name(two[1]))+'</b></button></div>');
+   '<div class="answers cupAns"><button data-pick="0">'+photo(rows[two[0]])+'<b>'+esc(name(two[0]))+'</b></button><em>VS</em><button data-pick="1">'+photo(rows[two[1]])+'<b>'+esc(name(two[1]))+'</b></button></div>'
+   // #3021 6번: 사람들이 만든 월드컵으로 가는 길 — 목록·만들기.
+   +'<div class="cupLinks"><button type="button" id="cupOpenList">'+esc(T('cupBrowseTitle'))+'</button><button type="button" id="cupOpenMake">'+esc(T('cupCreate'))+'</button></div>');
   bindGuide(r.id);autoGuide(r.id,r);$$('[data-pick]').forEach(b=>b.onclick=()=>win(two[+b.dataset.pick]));
+  if($('#cupOpenList'))$('#cupOpenList').onclick=()=>{if(typeof CupUi!=='undefined')CupUi.openList()};
+  if($('#cupOpenMake'))$('#cupOpenMake').onclick=()=>{if(typeof CupUi!=='undefined')CupUi.openCreate()};
  };
  function win(i){(r.data.wins[lv]??=[]).push(i);pair+=1;
   if(pair*2>=round_.length){round_=r.data.wins[lv];lv+=1;pair=0;if(round_.length<2)return done()}
