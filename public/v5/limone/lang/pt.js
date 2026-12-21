@@ -599,6 +599,7 @@ globalThis.LANG={
  "nickname":"Apelido",
  "myLoveeSpace":"Meu espaço Lovee",
  "logOut":"Sair",
+ "logout":"Encerrar sessão",
  "send":"Enviar",
  "notesWillShowToo":"As notas também aparecem",
  "share2":"Compartilhar",
