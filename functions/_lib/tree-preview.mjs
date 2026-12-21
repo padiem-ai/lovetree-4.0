@@ -26,6 +26,65 @@ const VIEWS = new Set(['book', 'board', 'network']);
 const CANCELED_TITLE = '공유가 취소되었어요';
 const CANCELED_DESCRIPTION = '이 공유 주소는 더 이상 열리지 않아요. 러브트리에서 좋아하는 순간을 모아 새 공유 주소를 만들 수 있어요.';
 
+// #3067: 링크 미리보기 카드 문구는 요청 언어(?lang → Accept-Language → 없으면 en)를 따른다.
+// 화면(4.1·5)의 사전과 별개로 Pages 함수가 혼자 조립하므로 여섯 말 표를 이 파일에 둔다.
+const PREVIEW_LANGS = ['ko', 'en', 'ja', 'es', 'pt', 'th'];
+const PREVIEW_TEXT = {
+  ko: {
+    site: '러브트리', tagline: '좋아하는 순간을 모아 두는 곳', locale: 'ko_KR', htmlLang: 'ko',
+    moments: (n) => `순간 ${n}개`, subject: (s) => `좋아하는 대상 ${s}`, ai: 'AI 명예회원',
+    open: '러브트리에서 열기', canceledTitle: CANCELED_TITLE, canceledDesc: CANCELED_DESCRIPTION
+  },
+  en: {
+    site: 'LoveTree', tagline: 'A place to gather your favorite moments', locale: 'en_US', htmlLang: 'en',
+    moments: (n) => (n === 1 ? '1 moment' : `${n} moments`), subject: (s) => `Favorite subject ${s}`, ai: 'AI honorary member',
+    open: 'Open in LoveTree', canceledTitle: 'This share link was canceled',
+    canceledDesc: 'This share link no longer opens. Gather your favorite moments on LoveTree and create a new share link.'
+  },
+  ja: {
+    site: 'LoveTree', tagline: '好きな瞬間を集めておく場所', locale: 'ja_JP', htmlLang: 'ja',
+    moments: (n) => `瞬間 ${n}個`, subject: (s) => `好きな対象 ${s}`, ai: 'AI名誉会員',
+    open: 'LoveTreeで開く', canceledTitle: '共有が取り消されました',
+    canceledDesc: 'この共有リンクはもう開けません。LoveTreeで好きな瞬間を集めて新しい共有リンクを作れます。'
+  },
+  es: {
+    site: 'LoveTree', tagline: 'Un lugar para guardar tus momentos favoritos', locale: 'es_ES', htmlLang: 'es',
+    moments: (n) => (n === 1 ? '1 momento' : `${n} momentos`), subject: (s) => `Artista favorito ${s}`, ai: 'Miembro honorario de IA',
+    open: 'Abrir en LoveTree', canceledTitle: 'Este enlace para compartir fue cancelado',
+    canceledDesc: 'Este enlace para compartir ya no se abre. En LoveTree puedes reunir tus momentos favoritos y crear un enlace nuevo.'
+  },
+  pt: {
+    site: 'LoveTree', tagline: 'Um lugar para guardar seus momentos favoritos', locale: 'pt_BR', htmlLang: 'pt-BR',
+    moments: (n) => (n === 1 ? '1 momento' : `${n} momentos`), subject: (s) => `Artista favorito ${s}`, ai: 'Membro honorário de IA',
+    open: 'Abrir no LoveTree', canceledTitle: 'Este link de compartilhamento foi cancelado',
+    canceledDesc: 'Este link de compartilhamento não abre mais. No LoveTree você pode reunir seus momentos favoritos e criar um novo link.'
+  },
+  th: {
+    site: 'LoveTree', tagline: 'ที่สำหรับเก็บช่วงเวลาที่คุณชอบ', locale: 'th_TH', htmlLang: 'th',
+    moments: (n) => `${n} โมเมนต์`, subject: (s) => `สิ่งที่ชอบ ${s}`, ai: 'สมาชิกกิตติมศักดิ์ AI',
+    open: 'เปิดใน LoveTree', canceledTitle: 'ลิงก์แชร์นี้ถูกยกเลิกแล้ว',
+    canceledDesc: 'ลิงก์แชร์นี้เปิดไม่ได้อีกแล้ว คุณสามารถรวมช่วงเวลาที่ชอบใน LoveTree และสร้างลิงก์แชร์ใหม่ได้'
+  }
+};
+const previewCode = (value) => {
+  const code = String(value ?? '').trim().toLowerCase().slice(0, 2);
+  return PREVIEW_LANGS.includes(code) ? code : '';
+};
+// 요청 언어: 주소의 ?lang → Accept-Language(앞에서부터 처음 아는 말) → 없으면 en.
+export function previewLang(request, url) {
+  const asked = previewCode(url?.searchParams?.get?.('lang'));
+  if (asked) return asked;
+  const header = String(request?.headers?.get?.('accept-language') || '');
+  for (const part of header.split(',')) {
+    const code = previewCode(part.split(';')[0]);
+    if (code) return code;
+  }
+  return 'en';
+}
+export function previewText(lang) {
+  return PREVIEW_TEXT[previewCode(lang) || 'en'] || PREVIEW_TEXT.en;
+}
+
 // 유튜브 영상 id 판정은 한 벌(public/v41/youtube-id.mjs)을 쓴다 — 예전엔 thumb-fallback.mjs 의
 // youtubeIdFrom 과 같은 규칙의 복사본을 함수 묶음을 작게 유지하려고 여기 뒀는데, 작은 한 벌 모듈을
 // 가져오는 쪽이 묶음도 작게 유지한다. 같은 판정은 tests/pages-search-preview.test.mjs 가 확인한다.
@@ -47,7 +106,8 @@ export function cardImageFor(moment) {
 
 // 서버 공개 공유 읽기(200 본문 {share, tree})에서 카드 내용을 뽑는다.
 // 첫 순간은 공유가 처음 열리는 순간(entryMomentId)이 기준 — 둘러보기 카드(community-service card())와 같은 순서다.
-export function shareCardFromRead(read) {
+export function shareCardFromRead(read, lang = 'en') {
+  const text = previewText(lang);
   const tree = read && typeof read === 'object' ? read.tree || {} : {};
   const share = read && typeof read === 'object' ? read.share || {} : {};
   const moments = Array.isArray(tree.moments) ? tree.moments.filter(Boolean) : [];
@@ -55,13 +115,16 @@ export function shareCardFromRead(read) {
     || moments.find((moment) => moment.parentId === null)
     || moments[0]
     || null;
-  const title = oneLine(tree.title, 80) || SITE_TITLE;
+  const title = oneLine(tree.title, 80) || text.site;
   const subject = oneLine(tree.subject, 40);
-  const base = `순간 ${moments.length}개${subject ? ` · 좋아하는 대상 ${subject}` : ''}`;
+  // #3067: 설명·사이트 이름·지역 표시도 요청 언어로 만든다(전에는 한국어로 박혀 있었다).
+  const parts = [text.moments(moments.length)];
+  if (subject) parts.push(text.subject(subject));
   const firstTitle = entry ? oneLine(entry.title, 60) : '';
+  if (firstTitle) parts.push(`“${firstTitle}”`);
   // #611 3번: AI 명예회원 기록은 미리보기 카드 문구에도 'AI 명예회원'으로 알린다(계정 정보는 여전히 넣지 않는다).
-  const aiNote = read && typeof read === 'object' && read.aiTester === true ? ' · AI 명예회원' : '';
-  const description = oneLine(firstTitle ? `${base} · “${firstTitle}”${aiNote}` : `${base}${aiNote}`, 160);
+  if (read && typeof read === 'object' && read.aiTester === true) parts.push(text.ai);
+  const description = oneLine(parts.join(' · '), 160);
   const image = cardImageFor(entry) || CARD_IMAGE_URL;
   return { title, description, image, view: VIEWS.has(share.view) ? share.view : 'book' };
 }
@@ -76,12 +139,13 @@ function shareRedirectJs(shareId, view, reel = false) {
 }
 
 // 봇에게 줄 HTML. og:url·canonical 은 운영 주소 기준(#541)으로 고정한다.
-export function cardHtml({ titleTag, title, description, image, canonical, appHref, redirectJs, noindex = false, defaultImage = false }) {
+export function cardHtml({ titleTag, title, description, image, canonical, appHref, redirectJs, noindex = false, defaultImage = false, lang = 'ko' }) {
+  const text = previewText(lang);
   const robots = noindex ? '\n<meta name="robots" content="noindex">' : '';
   // 크기 표시는 기본 카드 그림(1200×630)에만 붙인다. YouTube 썸네일은 480×360 이라 크기를 적지 않는다.
   const dimensions = defaultImage ? '\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">' : '';
   return `<!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="${escapeHtml(text.htmlLang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(titleTag)}</title>
 <meta name="description" content="${escapeHtml(description)}">${robots}
 <link rel="canonical" href="${escapeHtml(canonical)}">
@@ -90,14 +154,14 @@ export function cardHtml({ titleTag, title, description, image, canonical, appHr
 <meta property="og:type" content="website">
 <meta property="og:url" content="${escapeHtml(canonical)}">
 <meta property="og:image" content="${escapeHtml(image)}">${dimensions}
-<meta property="og:site_name" content="러브트리">
-<meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="${escapeHtml(text.site)}">
+<meta property="og:locale" content="${escapeHtml(text.locale)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(description)}">
 <meta name="twitter:image" content="${escapeHtml(image)}">
 </head><body>
-<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p><p><a rel="nofollow" href="${escapeHtml(appHref)}">러브트리에서 열기</a></p></main>
+<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p><p><a rel="nofollow" href="${escapeHtml(appHref)}">${escapeHtml(text.open)}</a></p></main>
 <script>${redirectJs}</script>
 </body></html>`;
 }
@@ -157,16 +221,20 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
     const shareId = url.pathname.replace(/^\/t\/?/, '');
     const reel = url.searchParams.get('reel') === '1';
     const bot = isBotUserAgent(request.headers.get('user-agent') || '');
+    // #3067: 카드 문구·og:site_name·og:locale 는 요청 언어를 따른다(?lang → Accept-Language → 없으면 en).
+    const lang = previewLang(request, url);
+    const text = previewText(lang);
     const canceled = () => respondHtml(request, cardHtml({
-      titleTag: `${CANCELED_TITLE} · 러브트리`,
-      title: CANCELED_TITLE,
-      description: CANCELED_DESCRIPTION,
+      titleTag: `${text.canceledTitle} · ${text.site}`,
+      title: text.canceledTitle,
+      description: text.canceledDesc,
       image: CARD_IMAGE_URL,
       defaultImage: true,
       canonical: `https://${PRODUCTION_HOST}${url.pathname}`,
       appHref: appHomeUrl(url),
       redirectJs: homeRedirectJs(),
-      noindex: true
+      noindex: true,
+      lang
     }), { cache: 'no-store' });
 
     // 주소 형식이 밖이면 서버까지 가지 않는다 — 취소 카드와 같은 취급.
@@ -177,15 +245,16 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
     const origin = upstreamOrigin(env);
     if (!origin) {
       const html = cardHtml({
-        titleTag: `${SITE_TITLE} · 좋아하는 순간을 모아 두는 곳`,
-        title: SITE_TITLE,
-        description: SITE_TAGLINE,
+        titleTag: `${text.site} · ${text.tagline}`,
+        title: text.site,
+        description: text.tagline,
         image: CARD_IMAGE_URL,
         defaultImage: true,
         canonical: `https://${PRODUCTION_HOST}${url.pathname}`,
         appHref: appShareUrl(url, shareId, 'book', reel),
         redirectJs: shareRedirectJs(shareId, 'book', reel),
-        noindex: true
+        noindex: true,
+        lang
       });
       return bot ? respondHtml(request, html, { cache: 'no-store' }) : respondRedirect(request, appShareUrl(url, shareId, 'book', reel));
     }
@@ -201,11 +270,11 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
     }
 
     if (read) {
-      const card = shareCardFromRead(read);
+      const card = shareCardFromRead(read, lang);
       const canonical = `https://${PRODUCTION_HOST}/t/${shareId}`;
       if (bot) {
         const html = cardHtml({
-          titleTag: `${card.title} · 러브트리`,
+          titleTag: `${card.title} · ${text.site}`,
           title: card.title,
           description: card.description,
           image: card.image,
@@ -214,7 +283,8 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
           appHref: appShareUrl(url, shareId, card.view, reel),
           redirectJs: shareRedirectJs(shareId, card.view, reel),
           // 검색을 열기 전에는 공유 카드도 noindex(링크 미리보기는 그대로 보인다).
-          noindex: searchOpen !== true
+          noindex: searchOpen !== true,
+          lang
         });
         return respondHtml(request, html);
       }
@@ -225,15 +295,16 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
     }
     // 서버에 닿지 못했거나 예상 밖 응답 — 중립 기본 카드(noindex)를 주고, 사람은 공유 주소로 보낸다.
     const html = cardHtml({
-      titleTag: `${SITE_TITLE} · 좋아하는 순간을 모아 두는 곳`,
-      title: SITE_TITLE,
-      description: SITE_TAGLINE,
+      titleTag: `${text.site} · ${text.tagline}`,
+      title: text.site,
+      description: text.tagline,
       image: CARD_IMAGE_URL,
       defaultImage: true,
       canonical: `https://${PRODUCTION_HOST}/t/${shareId}`,
       appHref: appShareUrl(url, shareId, 'book', reel),
       redirectJs: shareRedirectJs(shareId, 'book', reel),
-      noindex: true
+      noindex: true,
+      lang
     });
     return bot ? respondHtml(request, html, { cache: 'no-store' }) : respondRedirect(request, appShareUrl(url, shareId, 'book', reel));
   };

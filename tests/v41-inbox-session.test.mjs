@@ -136,3 +136,17 @@ test('#1439 서버 저장 경계: copiedFrom을 PUT→GET 왕복에 유지하고
   const shared = projectSharedTree(read.state, target.id).tree;
   assert.equal(shared.moments.some(m => 'copiedFrom' in m), false, '공개 사본에는 원본 표시를 싣지 않는다');
 });
+
+test('#3067 member.apply quickAdd 는 지금 화면 언어로 첫 트리 이름을 붙인다', async () => {
+  const { setLang } = await import('../public/v41/i18n/index.mjs');
+  const before = globalThis.LT41_I18N?.getLang?.() || 'ko';
+  try {
+    setLang('es');
+    const { session } = fakeSession({ version: 1, trees: [] });
+    await session.start();
+    session.apply('quickAdd', { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+    const inbox = session.state().trees.find(t => t.inbox === true);
+    assert.equal(inbox.title, 'Momentos guardados', '화면 언어(스페인어)로 첫 트리 이름을 저장한다');
+    session.dispose();
+  } finally { setLang(before); }
+});

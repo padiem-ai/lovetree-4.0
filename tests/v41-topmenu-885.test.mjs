@@ -1211,6 +1211,12 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
             const write = document.getElementById('write-menu');
             write.hidden = auth !== '로그인';
             await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            // #3056: 실제 머리줄처럼 상태별로 로그인 단추와 동그라미의 hidden을 맞춘다 — 확인 중은 첫 그림의 기본 모습(단추·동그라미 hidden)을 둔다.
+            const login = document.getElementById('account-entry');
+            const avatar = document.getElementById('account-avatar');
+            login.hidden = auth === '로그인';
+            avatar.hidden = auth !== '로그인';
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
             const themeButton = document.getElementById('theme-toggle').getBoundingClientRect();
             const slot = document.querySelector('.header-actions > .account-slot').getBoundingClientRect();
             const more = document.getElementById('mobile-more').getBoundingClientRect();
@@ -1250,6 +1256,8 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
           root.dataset.ltAuthPhase = 'pending';
           delete root.dataset.ltAuthHint;
           write.hidden = false;
+          document.getElementById('account-entry').hidden = false;
+          document.getElementById('account-avatar').hidden = true;
           await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
           const gap = () => {
             const a = document.getElementById('theme-toggle').getBoundingClientRect();
@@ -1285,6 +1293,8 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
           root.dataset.ltAuthPhase = 'pending';
           root.dataset.ltAuthHint = 'in';
           write.hidden = true;
+          document.getElementById('account-entry').hidden = false;
+          document.getElementById('account-avatar').hidden = true;
           await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
           let total = 0;
           const observer = new PerformanceObserver(list => {

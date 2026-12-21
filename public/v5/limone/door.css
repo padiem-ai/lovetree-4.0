@@ -110,14 +110,19 @@ main{display:block}
 #bigAdd b{font-size:clamp(23px,2.35vw,36px)}
 #filters .chip{font-size:15px;border-color:transparent;background:var(--surface);position:relative}#filters .chip::after{content:"";position:absolute;inset:-6px 0}
 #filters .chip[aria-pressed=true]{background:var(--ink)}
-/* #3045: 넓은 화면에서 놀이 카드 줄이 오른쪽 장 안내 점 줄(고정, 44px) 아래까지 뻗어 겹쳤다 — 카드 줄 최대 폭을 줄여 점 줄 왼쪽에서 끝나게 한다. */
-#choices{max-width:1240px;overflow-x:auto;overflow-y:hidden;grid-template-columns:none;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:calc((100% - 4 * var(--g))/4.65);--g:16px;gap:var(--g);scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#978ba5aa transparent;padding:12px 3px 19px}
-#choices .choice{position:relative;scroll-snap-align:start;border-radius:26px;gap:4px;padding:13px 5px 19px;background:radial-gradient(ellipse at 50% 9%,#fffc,transparent 68%),var(--c);box-shadow:inset 0 0 0 1px #190c1b09}
+/* #3060 A-2·A-3(혜림 확정 1차): 놀이 메뉴는 여섯 분류 칩(두 줄로 접히면 칩 누름 칸이 서로 닿지 않게 줄 사이를 띄운다)과 열두 장 한 판—컴퓨터 4칸·폰 2칸. */
+#filters{gap:14px 6px}
+/* #3045: 넓은 화면에서 놀이 카드 판이 오른쪽 장 안내 점 줄(고정, 44px) 아래까지 뻗어 겹쳤다 — 판 최대 폭을 줄여 점 줄 왼쪽에서 끝나게 한다. */
+#choices{max-width:1240px;overflow:visible;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:12px 3px 19px}
+#choices .choiceWrap{position:relative;min-width:0}
+#choices .choice{position:relative;width:100%;border-radius:26px;gap:4px;padding:13px 5px 19px;background:radial-gradient(ellipse at 50% 9%,#fffc,transparent 68%),var(--c);box-shadow:inset 0 0 0 1px #190c1b09}
 #choices .choice .lemon{width:clamp(80px,8.2vw,136px)}
 #choices .choice b{font-size:clamp(16px,1.42vw,23px);margin-top:6px}
 #choices .choice small{font-size:14px}
+/* 놀이 카드 오른쪽 위 작은 흰 동그라미 +(보이는 28px, 누름 칸 44px) = 내 영상으로 만들기 */
+#choices .makePlus{position:absolute;right:8px;top:8px;z-index:3;width:28px;height:28px;padding:0;display:grid;place-items:center;border-radius:50%;border:1px solid #8888;background:#fff;color:#111;font-size:18px;line-height:1}
+#choices .makePlus::after{content:"";position:absolute;inset:-9px}
 #styles{padding-top:95px;gap:34px}
-@media(max-width:940px){#choices{grid-auto-columns:30%;--g:12px}}
 @media(max-width:600px){
  /* #3045: 좁은 머리줄은 좌우 여백을 19→10px 로 줄여(14px 확보) 누름 칸을 넓혀도 단추들이 서로 닿지 않게 한다. */
  #mast{height:66px;padding-inline:10px}#mast nav{gap:8px}.logo{font-size:23px;gap:4px}.logo img{height:30px;width:30px}
@@ -134,10 +139,10 @@ main{display:block}
  #first .primary{min-width:78px;padding:0 14px;height:46px;font-size:16px;gap:4px}
  #first .primary:before{width:17px;height:17px}
  #friends{gap:21px;padding-block:78px 42px}#friends .choose h2{font-size:9vw}
- #choices{grid-auto-columns:44%;--g:10px}#choices .choice{border-radius:19px;padding:14px 6px}
+ #choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#choices .choice{border-radius:19px;padding:14px 6px}
  #choices .choice small{font-size:12px}#choices .choice b{font-size:16px}
  #bigAdd{padding:12px;border-radius:21px;gap:5px}#bigAdd div{width:88%}
- #filters .chip{font-size:14px;padding:7px 10px}
+ #filters{gap:13px 4px}#filters .chip{font-size:14px;padding:7px 10px}
  #motion,.down{width:37px;height:37px;bottom:22px}
 }
 @media(prefers-reduced-motion:reduce){.land .intro:after{animation:none!important}}

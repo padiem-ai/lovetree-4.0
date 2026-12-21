@@ -28,6 +28,13 @@ img{display:block}
 #langGo{font-size:13px;font-weight:750;letter-spacing:-.02em}
 #langPop{position:fixed;inset:auto;margin:0;padding:8px;border:1px solid var(--rule);border-radius:16px;background:var(--sheet);color:var(--ink);min-width:170px}#langPop:popover-open{display:grid;gap:2px}
 #langPop button{height:44px;padding:0 14px;border-radius:10px;text-align:left;font-size:16px;font-weight:620}#langPop button:hover,#langPop [aria-pressed=true]{background:var(--surface)}
+/* #3060 A-6: 프로필(#meGo)을 누르면 뜨는 [내 러비] · [나가기] 두 칸 메뉴. 7판 모양에서 바탕·테두리만 v5 테마 색을 쓴다 */
+#quickOut{position:fixed;z-index:30;top:64px;right:max(12px,2.4vw);display:grid;gap:4px;min-width:136px;padding:6px;border:1px solid var(--rule);border-radius:16px;background:var(--sheet);box-shadow:0 12px 28px #0004}
+#quickOut button{height:44px;padding:0 16px;border-radius:12px;font-size:15px;font-weight:700;text-align:left}
+#quickMe{background:#fff;color:#15160f;box-shadow:inset 0 0 0 1px #8888}
+#quickOutGo{background:#24211b;color:#fff}
+@media(max-width:760px){#quickOut{top:56px;right:16px}}
+@media(min-width:1600px){#quickOut{top:76px}}
 .google{background:#fff;color:#15160f;border:1px solid #d9d6c9}
 .small{height:42px;font-size:15px;padding:0 20px}.wide{width:100%}img.nopic{background:#26292a}
 button:active{filter:brightness(.9)}
@@ -325,3 +332,13 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 }
 
 #ask p{max-width:90%;line-height:1.55;opacity:.86;word-break:var(--wrap,keep-all)}#ask .askActs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:10px}#ask .askActs button{min-height:44px}
+
+/* #3067: 서버가 /api/account 에 답하지 못할 때 빈 화면 대신 다시 시도·로그인 안내를 보여 준다 */
+#loadFail{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink);text-align:center}
+#loadFail .loadFailCard{width:100%;max-width:340px;display:grid;gap:14px;justify-items:center}
+#loadFail h1{font-size:20px;line-height:1.35;font-weight:800}
+#loadFail p{font-size:14px;line-height:1.6;color:var(--soft);word-break:keep-all}
+#loadFail .loadFailActs{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:4px}
+#loadFail button,#loadFail a{min-height:44px;padding:0 20px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;font-weight:710;font-size:15px;text-decoration:none}
+#loadFail button{background:var(--lemon);color:var(--on)}
+#loadFail a{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
