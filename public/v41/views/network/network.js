@@ -459,6 +459,7 @@
   const flight = createLT56Flight({
     $, state, byId, edges, readBounds, fitTransform, scheduleDraw, autoTitleOf, openViewer, dateText,
     groupsOf: () => TAG_GROUPS,
+    styleOf: () => currentFlyStyle(),
     prepare() {
       const detailWasOpen = $('detail').classList.contains('open');
       overview(false);
@@ -468,6 +469,80 @@
     }
   });
   flight.sync();
+  // #3016: 지도 '날아가며 보기' 스타일 — 지금의 지도 날기(기본값)와 새 시간 줄.
+  //   내 트리(서버 기록)면 트리 문서(tree.flyStyle)에 기억하고, 방문·공유·예시는 이 기기에만 기억한다(새 표 없음).
+  //   저장소 열쇠는 lt41. 접두어를 피해 방문 화면의 저장소 보호에 막히지 않게 한다.
+  const FLY_STYLE_KEY = id => 'mapFly.style:' + id;
+  let flyStyleSeq = 0;
+  function localFlyStyle() {
+    try {
+      const v = localStorage.getItem('lt41' + FLY_STYLE_KEY(LTDEMO.treeId));
+      return v === 'timeline' || v === 'map' ? v : '';
+    } catch { return ''; }
+  }
+  function currentFlyStyle() {
+    if (LTDEMO.flyStyle === 'timeline' || LTDEMO.flyStyle === 'map') return LTDEMO.flyStyle;
+    return localFlyStyle() || 'map';
+  }
+  function paintFlyStyleMenu() {
+    const v = currentFlyStyle();
+    document.querySelectorAll('#mapFlyStyleMenu [data-fly-style]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.flyStyle === v)));
+  }
+  function rememberFlyStyle(style) {
+    const next = style === 'timeline' ? 'timeline' : 'map';
+    try { localStorage.setItem('lt41' + FLY_STYLE_KEY(LTDEMO.treeId), next); } catch {}
+    if (LTDEMO.source !== 'server' || LTDEMO.readOnly || LTDEMO.visitReadOnly || !canEditLayout()) return;
+    try {
+      const MSG = globalThis.LT41_MSG;
+      if (!MSG?.mapFlyStyle) return;
+      const message = { type: MSG.mapFlyStyle, requestId: ++flyStyleSeq, treeId: LTDEMO.treeId, style: next };
+      if (globalThis.LT41_postViewMessage) globalThis.LT41_postViewMessage(message);
+      else parent.postMessage(message, location.origin);
+    } catch {}
+  }
+  paintFlyStyleMenu();
+  addEventListener('message', event => {
+    if (!globalThis.LT41_isShellMessage?.(event)) return;
+    const data = event.data;
+    if (data?.type !== globalThis.LT41_MSG?.mapFlyStyleSaved) return;
+    if (data.ok === true) {
+      LTDEMO.flyStyle = data.style === 'timeline' ? 'timeline' : 'map';
+      paintFlyStyleMenu();
+    }
+  });
+  (function () {
+    const btn = document.getElementById('mapFlyStyleBtn'), menu = document.getElementById('mapFlyStyleMenu');
+    if (!btn || !menu) return;
+    btn.onclick = () => {
+      const open = menu.hidden;
+      menu.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) paintFlyStyleMenu();
+    };
+    document.addEventListener('click', e => {
+      if (menu.hidden) return;
+      if (e.target.closest?.('#mapFlyStyleBtn') || e.target.closest?.('#mapFlyStyleMenu')) return;
+      menu.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !menu.hidden) {
+        menu.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+        btn.focus();
+      }
+    });
+    menu.addEventListener('click', e => {
+      const item = e.target.closest?.('.lt-bg-item');
+      if (!item) return;
+      menu.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+      const style = item.dataset.flyStyle === 'timeline' ? 'timeline' : 'map';
+      rememberFlyStyle(style);
+      paintFlyStyleMenu();
+      flight.start($('mapFlyBtn'), style);
+    });
+  })();
   function cancelPlayback(resetMode) {
     flight.cancel();
     playback.cancelPlayback(resetMode);

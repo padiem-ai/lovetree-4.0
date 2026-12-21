@@ -68,7 +68,11 @@
       first:m.parentId===null,next:outgoing[0]?.to||null,branch:outgoing[1]?.to||null,
       parentId:m.parentId,relation:m.relation||'',startSeconds:m.startSeconds,endSeconds:m.endSeconds,
       x:m.x,y:m.y,rot:m.rot,pinStyle:m.pinStyle,cardStyle:m.cardStyle,color:m.color,keywords:m.keywords||[],createdAt:m.createdAt,importedFrom:m.importedFrom,
-      ...(m.visibility === 'private' ? { visibility: 'private' } : {}), ...(m.public === false ? { public: false } : {}), ...(m.private === true ? { private: true } : {})};
+      ...(m.visibility === 'private' ? { visibility: 'private' } : {}), ...(m.public === false ? { public: false } : {}), ...(m.private === true ? { private: true } : {}),
+      // #3016: 숨긴 순간·공개 트리의 비공개 마음 한마디 표식을 화면까지 그대로 넘긴다(시간 줄이 거른다).
+      ...(m.hidden === true ? { hidden: true } : {}), ...(m.hiddenMoment === true ? { hiddenMoment: true } : {}),
+      ...(m.notePublic === false ? { notePublic: false } : {}), ...(m.memoPublic === false ? { memoPublic: false } : {}),
+      ...(m.noteVisibility === 'private' ? { noteVisibility: 'private' } : {}), ...(m.memoVisibility === 'private' ? { memoVisibility: 'private' } : {})};
     });
   }
   // #1871: 화면 모델(순간 변환)에 걸린 시간을 구간 기록으로 남긴다.
@@ -92,7 +96,7 @@
   // #464(2026-11-13): 예시(demoData)도 읽기 전용이다 — 고칠 수 없는 화면이다. 예전에는 source==='share'만
   // 보아 예시 책에 "이 순간에 남기고 싶은 마음을 적어 보세요…"와 "✎ 고치기"가 보였다(CTO 지적).
   const readOnly = context.source === 'share' || context.source === 'example' || !!demo;
-  window.LTDEMO = {dataVersion:0,title:tree.title,treeId:tree.id,paths:tree.paths||[],mapLayout:tree.mapLayout||null,source:context.source,writable:context.source==='server'&&!!context.writable,moments,edges:tree.edges,example:!!demo,readOnly,visitReadOnly:!!context.visitReadOnly,prefs:context.prefs||{titleDisplay:'both'},
+  window.LTDEMO = {dataVersion:0,title:tree.title,treeId:tree.id,paths:tree.paths||[],mapLayout:tree.mapLayout||null,flyStyle:tree.flyStyle==='timeline'?'timeline':tree.flyStyle==='map'?'map':'',source:context.source,writable:context.source==='server'&&!!context.writable,moments,edges:tree.edges,example:!!demo,readOnly,visitReadOnly:!!context.visitReadOnly,prefs:context.prefs||{titleDisplay:'both'},
     get:()=>context.momentId,
     select:(id,boardState={})=>{
       if (!moments.some(moment => moment.id === id)) return;
@@ -101,5 +105,5 @@
     },
     // #1001 (3): 셸이 모델만 갱신한 뒤(lt41-moments-saved) 화면이 부모 LT41.tree에서 순간·연결을 다시 읽는다.
     // moments 배열은 제자리에서 바꿔, 이미 이 배열을 든 화면(book.js SPREADS 재구축 등)이 같은 참조로 새 값을 본다.
-    refresh:()=>{const fresh=parent.LT41?.tree;if(!fresh||fresh.id!==tree.id)return false;const next=projectMoments(fresh,context);moments.length=0;for(const m of next)moments.push(m);window.LTDEMO.dataVersion++;window.LTDEMO.edges=fresh.edges;window.LTDEMO.paths=fresh.paths||[];window.LTDEMO.mapLayout=fresh.mapLayout||null;window.LTDEMO.title=fresh.title;window.LTDEMO.writable=parent.LT41?.source==='server'&&!!parent.LT41.writable;window.LTDEMO.readOnly=parent.LT41?.source==='share'||parent.LT41?.source==='example'||!!demo;window.LTDEMO.visitReadOnly=!!parent.LT41?.visitReadOnly;globalThis.LT41_VISIT_READ_ONLY=window.LTDEMO.visitReadOnly;syncVisitStorage();window.LTDEMO.prefs=parent.LT41?.prefs||{titleDisplay:'both'};return true;}};
+    refresh:()=>{const fresh=parent.LT41?.tree;if(!fresh||fresh.id!==tree.id)return false;const next=projectMoments(fresh,context);moments.length=0;for(const m of next)moments.push(m);window.LTDEMO.dataVersion++;window.LTDEMO.edges=fresh.edges;window.LTDEMO.paths=fresh.paths||[];window.LTDEMO.mapLayout=fresh.mapLayout||null;window.LTDEMO.flyStyle=fresh.flyStyle==='timeline'?'timeline':fresh.flyStyle==='map'?'map':'';window.LTDEMO.title=fresh.title;window.LTDEMO.writable=parent.LT41?.source==='server'&&!!parent.LT41.writable;window.LTDEMO.readOnly=parent.LT41?.source==='share'||parent.LT41?.source==='example'||!!demo;window.LTDEMO.visitReadOnly=!!parent.LT41?.visitReadOnly;globalThis.LT41_VISIT_READ_ONLY=window.LTDEMO.visitReadOnly;syncVisitStorage();window.LTDEMO.prefs=parent.LT41?.prefs||{titleDisplay:'both'};return true;}};
 })();
