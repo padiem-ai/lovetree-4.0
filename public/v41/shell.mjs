@@ -5,6 +5,7 @@ import {createNoticeRuntime} from "./shell/notice-runtime.mjs";
 import {createLoginPromptRuntime} from "./shell/login-prompt-runtime.mjs";
 import {createViewPreferences} from "./shell/view-preferences.mjs";
 import {createNavigationMenu} from "./shell/navigation-menu.mjs";
+import {createGuestLanguage} from "./shell/guest-language.mjs";
 import {createSessionState} from "./shell/session-state.mjs";
 import {createNotices} from "./notices.mjs";
 import {createWritingRuntime} from "./shell/writing-runtime.mjs";
@@ -36,6 +37,7 @@ const modules=[
   createLoginPromptRuntime(ctx),
   createViewPreferences(ctx),
   createNavigationMenu(ctx),
+  createGuestLanguage(ctx),
   createSessionState(ctx),
   createNotices(ctx),
   createWritingRuntime(ctx),

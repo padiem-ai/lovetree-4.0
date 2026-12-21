@@ -1758,3 +1758,69 @@ test('#3039 4번 설정 화면 언어: 주소 ?lang=ko 뒤 English·日本語·�
     assert.equal(back.label, '화면 언어');
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
+
+// #3075: 4.1 첫 화면 손님 언어 고르기 — 설정 화면과 같은 여섯 언어 목록·같은 저장(lt41.lang·lt72.lang)을 쓰고,
+// 넓은 화면은 머리줄 단추(#guest-lang), 좁은 화면(390·360)은 ☰ 메뉴 안에서 고른다. 머리줄 넘침 0.
+test('#3075 4.1 손님 첫 화면 언어 고르기: 넓은 화면 머리줄·390·360 ☰ 메뉴에서 여섯 언어를 고르고 저장한다', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const mockApi = (ctx) => ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+  const labels = ['한국어', 'English', '日本語', 'Español', 'Português', 'ไทย'];
+  const codes = ['ko', 'en', 'ja', 'es', 'pt', 'th'];
+  try {
+    // 1) 넓은 화면(1366): 머리줄 언어 단추 → 여섯 언어 판 → 포르투갈어 고르기 → 저장·다시 열어도 유지
+    const wide = await browser.newContext({ locale: 'en-US', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+    await mockApi(wide);
+    const p = await wide.newPage();
+    await p.goto(`${base}/v41/#home`, { waitUntil: 'load' });
+    await p.waitForFunction(() => document.documentElement.lang && !!document.getElementById('guest-lang'), null, { timeout: 15000 });
+    const before = await p.evaluate(() => {
+      const b = document.getElementById('guest-lang'); const r = b.getBoundingClientRect();
+      return { lang: document.documentElement.lang, text: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height), display: getComputedStyle(b).display, aria: b.getAttribute('aria-label'), overflow: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.equal(before.lang, 'en', '저장값이 없으면 기존 #3031 규칙(ko* 만 ko, 그 밖은 en)을 따른다');
+    assert.ok(before.display === 'flex' || before.display === 'inline-flex', '넓은 화면 손님 머리줄에 언어 단추가 보인다 — ' + before.display);
+    assert.ok(before.w >= 44 && before.h >= 44, `머리줄 언어 단추 누름 칸 44×44 이상 (${before.w}×${before.h})`);
+    assert.equal(before.text, 'EN', '지금 언어 코드를 보여 준다');
+    assert.ok(before.aria && before.overflow <= 1, '손님 1366 머리줄 넘침 0 (' + before.overflow + ')');
+    await p.locator('#guest-lang').click();
+    await p.waitForFunction(() => !document.getElementById('guest-lang-panel').hidden, null, { timeout: 5000 });
+    const panel = await p.locator('#guest-lang-choices [data-display-lang]').evaluateAll((items) => items.map((b) => ({ text: b.textContent.trim(), code: b.dataset.displayLang, checked: b.getAttribute('aria-checked'), h: Math.round(b.getBoundingClientRect().height) })));
+    assert.deepEqual(panel.map((x) => x.text), labels, '설정 화면과 같은 여섯 언어를 각 나라 글자로 보여 준다');
+    assert.deepEqual(panel.map((x) => x.code), codes, '언어 코드 차례도 설정과 같다');
+    assert.equal(panel.find((x) => x.checked === 'true')?.code, 'en', '지금 언어에 표시가 있다');
+    assert.ok(panel.every((x) => x.h >= 44), '언어 단추 누름 칸 44px 이상');
+    await p.locator('#guest-lang-choices [data-display-lang="pt"]').click();
+    await p.waitForFunction(() => document.documentElement.lang === 'pt' && !!document.getElementById('guest-lang'), null, { timeout: 20000 });
+    assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt41.lang'), localStorage.getItem('lt72.lang')]), ['pt', 'pt'], '고르면 설정과 같은 두 저장값에 남는다');
+    assert.equal(await p.evaluate(() => document.getElementById('guest-lang').textContent.trim()), 'PT', '머리줄 단추가 고른 언어를 보인다');
+    await p.reload({ waitUntil: 'load' });
+    await p.waitForFunction(() => document.documentElement.lang === 'pt' && !!document.getElementById('guest-lang'), null, { timeout: 15000 });
+    assert.equal(await p.evaluate(() => document.documentElement.lang), 'pt', '다시 열어도 고른 언어가 남는다');
+    await wide.close();
+    // 2) 390·360: 머리줄 단추는 숨고 ☰ 메뉴 안에서 고른다. 가로 넘침 0.
+    for (const width of [390, 360]) {
+      const narrow = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 800 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+      await mockApi(narrow);
+      const q = await narrow.newPage();
+      await q.goto(`${base}/v41/#home`, { waitUntil: 'load' });
+      await q.waitForFunction(() => document.documentElement.lang && !!document.getElementById('mobile-more'), null, { timeout: 15000 });
+      const head = await q.evaluate(() => ({ lang: document.documentElement.lang, guestDisplay: getComputedStyle(document.getElementById('guest-lang')).display, overflow: document.documentElement.scrollWidth - innerWidth, h: Math.round(document.querySelector('.app-header').getBoundingClientRect().height) }));
+      assert.equal(head.lang, 'ko', width + ': ko-KR 손님은 한국어');
+      assert.equal(head.guestDisplay, 'none', width + ': 좁은 화면 머리줄 언어 단추는 숨긴다');
+      assert.ok(head.overflow <= 1, width + ': 머리줄 가로 넘침 0 (' + head.overflow + ')');
+      await q.locator('#mobile-more').click();
+      await q.waitForFunction(() => !document.getElementById('header-overflow').hidden, null, { timeout: 5000 });
+      const menu = await q.locator('#header-overflow [data-display-lang]').evaluateAll((items) => items.map((b) => ({ text: b.textContent.trim(), code: b.dataset.displayLang, checked: b.getAttribute('aria-checked'), role: b.getAttribute('role') })));
+      assert.deepEqual(menu.map((x) => x.text), labels, width + ': ☰ 메뉴에 여섯 언어가 있다');
+      assert.deepEqual(menu.map((x) => x.code), codes, width + ': ☰ 메뉴 언어 코드');
+      assert.equal(menu.find((x) => x.checked === 'true')?.code, 'ko', width + ': 지금 언어에 표시');
+      assert.ok(menu.every((x) => x.role === 'menuitemradio'), width + ': ☰ 메뉴 언어는 menuitemradio');
+      await q.locator('#header-overflow [data-display-lang="es"]').click();
+      await q.waitForFunction(() => document.documentElement.lang === 'es' && !!document.getElementById('mobile-more'), null, { timeout: 20000 });
+      assert.deepEqual(await q.evaluate(() => [localStorage.getItem('lt41.lang'), localStorage.getItem('lt72.lang'), document.documentElement.scrollWidth - innerWidth]), ['es', 'es', 0], width + ': 스페인어로 저장되고 넘침 0');
+      await narrow.close();
+    }
+  } finally { await browser.close(); await new Promise((resolve) => server.close(resolve)); }
+});

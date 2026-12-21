@@ -951,3 +951,73 @@ test('#3067 놀이 결과: 제목은 화면 언어(입덕 부정기→In denial/
   assert.ok(ko.notes.includes('옛날 배우잖아'), '한국어 화면의 예문은 사전 문구 그대로: ' + JSON.stringify(ko.notes));
   assert.equal(ko.fallback.includes('옛날 배우잖아'), false, '한국어 화면에서는 대체 글(번역 대기)이 아니다');
 });
+
+// #3075: 릴·놀이·담기 창 재생기 — 유튜브 재생기는 Tab 순서에서 빠지고, 재생·멈춤은 우리 단추로 다루며,
+// 마우스로 재생기를 눌러도 다음 Tab 은 우리 화면으로 돌아온다.
+test('#3075 릴·놀이·담기 창 재생기: 유튜브 재생기는 Tab 순서에서 빠지고 우리 재생 단추로 돌아온다(1366)', { skip: REQUIRE ? false : skip, timeout: 150000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await playMe(browser, server.origin, 'subject-a', 1366);
+  const { p } = dev;
+  await p.evaluate(() => account.save({ name: 'Play Focus', skin: 'mind', moments: [
+    { momentKey: 'pf-m-1', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: 'first', memo: '', shape: '하트', vertical: false, videoTitle: '' }
+  ] }));
+  const deep = () => p.evaluate(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a?.id || a?.tagName || ''; });
+  // 1) 릴
+  await p.goto(server.origin + '/v5/moments', { waitUntil: 'load' });
+  await p.waitForFunction(() => { const r = document.getElementById('reel'); return r && !r.hidden && !!document.querySelector('#rlSlot iframe'); }, null, { timeout: 20000 });
+  await p.waitForTimeout(300);
+  const reel = await p.evaluate(() => ({ tab: document.querySelector('#rlSlot iframe').getAttribute('tabindex'), label: document.getElementById('rl_play').getAttribute('aria-label'), pressed: document.getElementById('rl_play').getAttribute('aria-pressed') }));
+  assert.equal(reel.tab, '-1', '릴: 재생기는 Tab 순서에서 뺀다');
+  assert.equal(reel.pressed, 'true', '릴: 재생 단추가 재생 중을 보인다');
+  await p.locator('#rl_play').click();
+  await p.waitForFunction(() => document.getElementById('rl_play').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
+  await p.locator('#rl_play').click();
+  await p.waitForFunction(() => document.getElementById('rl_play').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+  const rb = await p.locator('#rlSlot iframe').boundingBox();
+  await p.mouse.click(rb.x + rb.width / 2, rb.y + rb.height / 2);
+  await p.waitForFunction(() => document.activeElement?.id === 'rl_play', null, { timeout: 5000 });
+  await p.evaluate(() => document.getElementById('rl_play').focus());
+  const rseq = [];
+  for (let i = 0; i < 8; i += 1) { await p.keyboard.press('Tab'); rseq.push(await p.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || '')); }
+  assert.ok(!rseq.includes('IFRAME'), '릴: Tab이 재생기 안으로 들어가지 않는다 — ' + JSON.stringify(rseq));
+  // 2) 놀이
+  await p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('first'); });
+  await p.waitForTimeout(800);
+  await p.evaluate(() => { const s = document.getElementById('arcade').shadowRoot.querySelector('.gtour .gskip'); if (s) s.click(); });
+  await p.waitForTimeout(600);
+  const arc = await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot; return { tab: r.querySelector('.screen iframe')?.getAttribute('tabindex'), pressed: r.querySelector('#filmPlay')?.getAttribute('aria-pressed'), exit: !!r.querySelector('.exit') }; });
+  assert.equal(arc.tab, '-1', '놀이: 재생기는 Tab 순서에서 뺀다');
+  assert.equal(arc.pressed, 'true', '놀이: 재생 단추가 재생 중을 보인다');
+  assert.ok(arc.exit, '놀이: 닫기 단추가 있다');
+  await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#filmPlay').click());
+  await p.waitForFunction(() => document.getElementById('arcade').shadowRoot.querySelector('#filmPlay').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
+  await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#filmPlay').click());
+  await p.waitForFunction(() => document.getElementById('arcade').shadowRoot.querySelector('#filmPlay').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+  const ab = await p.evaluate(() => { const f = document.getElementById('arcade').shadowRoot.querySelector('.screen iframe'); const r = f.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await p.mouse.click(ab.x, ab.y);
+  await p.waitForFunction(() => document.getElementById('arcade').shadowRoot.activeElement?.id === 'filmPlay', null, { timeout: 5000 });
+  await p.keyboard.press('Tab');
+  assert.notEqual(await deep(), 'IFRAME', '놀이: 마우스로 재생기를 누른 뒤 Tab이 재생기 안에 머물지 않는다');
+  // 3) 담기 창(작은 창)
+  await p.evaluate(() => Arcade.shut());
+  await p.evaluate((id) => Composer.open({ url: 'https://www.youtube.com/watch?v=' + id }), VIDEO);
+  await p.waitForFunction(() => !document.getElementById('composer').hidden && !!document.querySelector('#screen iframe') && !document.getElementById('composePlay').hidden, null, { timeout: 15000 });
+  await p.waitForTimeout(600);
+  const cmp = await p.evaluate(() => ({ tab: document.querySelector('#screen iframe').getAttribute('tabindex'), pressed: document.getElementById('composePlay').getAttribute('aria-pressed'), exit: !!document.getElementById('close') }));
+  assert.equal(cmp.tab, '-1', '담기 창: 재생기는 Tab 순서에서 뺀다');
+  assert.equal(cmp.pressed, 'true', '담기 창: 재생 단추가 재생 중을 보인다');
+  assert.ok(cmp.exit, '담기 창: 닫기 단추가 있다');
+  await p.locator('#composePlay').click();
+  await p.waitForFunction(() => document.getElementById('composePlay').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
+  const cb = await p.locator('#screen iframe').first().boundingBox();
+  await p.mouse.click(cb.x + cb.width / 2, cb.y + cb.height / 2);
+  await p.waitForFunction(() => document.activeElement?.id === 'composePlay', null, { timeout: 5000 });
+  await p.keyboard.press('Tab');
+  assert.notEqual(await deep(), 'IFRAME', '담기 창: 마우스로 재생기를 누른 뒤 Tab이 재생기 안에 머물지 않는다');
+  assert.deepEqual(dev.errors, [], '릴·놀이·담기 창 재생기 시험 페이지 오류 0');
+  await dev.ctx.close();
+});

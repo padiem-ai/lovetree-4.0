@@ -7,7 +7,8 @@ import {createTreeMenu} from "./tree-menu.mjs";
 import {readTry, clearTry, retryLastTry, hasTryNames} from "../try-flags.mjs";
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
 import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback} from "../thumb-fallback.mjs";
-import { t } from "../i18n/index.mjs";
+import { t,getLang } from "../i18n/index.mjs";
+import {DISPLAY_LANGS,chooseDisplayLang} from "../display-lang-choices.mjs";
 
 const phoneMenuQuery='(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)';
 const moreTrigger='#mobile-more, .moments-menu-button';
@@ -175,7 +176,15 @@ export function createNavigationMenu(ctx){
     for(const link of document.querySelectorAll('.home-links a.feedback-link'))addCopy(link);
      if(owned&&!phone)add(t('account.logout'),()=>$('account-logout').click());
      }
+    // #3075: 손님은 좁은 화면(머리줄 언어 단추가 숨는 폭)에서도 ☰ 메뉴로 여섯 언어 중 하나를 고를 수 있다.
+    if(!owned){
+     section=group(t('settings.displayLang'),'lt-fold-lang');
+     for(const[code,label]of DISPLAY_LANGS){
+      const item=add(label,()=>chooseDisplayLang(code));
+      item.setAttribute('role','menuitemradio');item.lang=code;item.dataset.displayLang=code;item.setAttribute('aria-checked',String(code===getLang()));
+     }
     }
+   }
    Object.defineProperties(ctx,{
     closeMore:{value:closeMore},
     treeMomentThumb:{get:()=>treeMomentThumb,set:value=>{treeMomentThumb=value;}},

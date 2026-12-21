@@ -4,7 +4,7 @@
 #composerTop #person{flex:0 1 260px;height:40px;border-radius:22px;padding:0 18px;font-size:17px;font-weight:680;background:var(--card);outline:0;border:1.5px solid transparent}#composerTop #person:focus{border-color:var(--lemon)}[data-theme=light] #composerTop #person:focus{border-color:var(--ink)}
 #composerTop #person::placeholder{color:var(--ink);opacity:1}#composerTop #person:focus::placeholder{color:var(--soft)}
 #composerTop #existingName{flex:0 1 auto;width:auto;font-size:18px;font-weight:760;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#composerTop #close{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;color:var(--soft)}#composerTop #close:hover{color:var(--ink)}
+#composerTop #close{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;color:var(--soft)}#composerTop #close:hover{color:var(--ink)}#composerTop #composePlay{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;color:var(--soft)}#composerTop #composePlay:hover{color:var(--ink)}#composerTop #composePlay[hidden]{display:none}#composerTop:has(#composePlay:not([hidden])) #close{margin-left:0}
 #photo{width:100%;height:100%;object-fit:cover}
 #scene{position:relative;height:calc(100dvh - 56px);overflow:hidden}
 #screen,#writer,#cover,.slot{position:absolute}

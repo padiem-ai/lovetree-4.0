@@ -1370,5 +1370,9 @@ globalThis.LANG={
  "denyExample2":"영화가 좋은 거지",
  "denyExample3":"지금 몇 살이지",
  "denyExample4":"한 번만 더",
- "denyExample5":"그래 인정. 30년 늦었다"
+ "denyExample5":"그래 인정. 30년 늦었다",
+ "likeNotAllowed":"지금은 이 순간에 마음을 누를 수 없어요",
+ "likeNotFound":"이 순간을 찾을 수 없어요. 새로고침한 뒤 다시 눌러 주세요",
+ "likeTooFast":"잠시 뒤에 다시 눌러 주세요",
+ "likeFailed":"마음을 남기지 못했어요. 다시 시도해 주세요"
 };

@@ -35,6 +35,7 @@ function pop(content,style=''){
 }
 const still=m=>'<a href="https://www.youtube.com/watch?v='+m.id+'&amp;t='+Math.floor(m.start)+'s" target="_blank" rel="noopener noreferrer" aria-label="'+T('original')+'">'+photo(m,true)+'</a>';
 // 장면: 위아래의 글만 바꾸고 재생기는 그대로 둔다.
+function updateFilmPlay(){const b=$('#filmPlay');if(!b)return;const on=!!film&&film.playing();const label=on?T('pause'):T('play2');b.textContent=label;b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',String(on))}
 function round(before,m,after){
  clearInterval(poll);++scene;hook=null;$('.span')?.remove();if($('.screen'))$('.screen').style.boxShadow='';
  if(!$('.flow')){
@@ -45,15 +46,17 @@ function round(before,m,after){
  $('.before').innerHTML=before;$('.after').innerHTML=after;$('.film').hidden=!m;$('.flow').classList.toggle('alone',!m);
  raise('round');
  if(!m){film?.drop();film=null;shown='';return}
- $('.spread').innerHTML='<span>'+stamp(m.start)+' – '+stamp(m.end)+'</span><button class="chip" id="sound"></button>'+origin(m);
+ // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤도 우리 단추(#filmPlay)로 다룬다(닫기는 exit, 영상 수단은 그대로).
+ $('.spread').innerHTML='<span>'+stamp(m.start)+' – '+stamp(m.end)+'</span><button class="chip" id="filmPlay"></button><button class="chip" id="sound"></button>'+origin(m);
+ const fp=$('#filmPlay');fp.onclick=()=>{if(!film)return;if(film.playing())film.pause();else film.resume();updateFilmPlay()};updateFilmPlay();
  const b=$('#sound'),say=()=>{b.textContent=sound?T('mute'):T('soundOn')};say();
  b.onclick=()=>{sound=!sound;film?.sound(sound);say()};
  if(shown===m.momentKey&&film)return;
  shown=m.momentKey;
  const slot=$('.screen');
- film??=makePlayer(slot,{quiet:()=>!sound,state(){},tick(t){const c=film?.clip;if(c&&hook?.tick)hook.tick((t-c.start)/(c.end-c.start),t)},end(){film?.pause();hook?.end?.()},
-   fail(){const m=film.clip;film.drop();film=null;slot.innerHTML=still(m);shown='';if(hook?.end)setTimeout(()=>hook?.end?.(),2200)}});
- film.play(m)
+ film??=makePlayer(slot,{quiet:()=>!sound,focusBack:()=>$('#filmPlay')||$('.exit'),state(){updateFilmPlay()},tick(t){updateFilmPlay();const c=film?.clip;if(c&&hook?.tick)hook.tick((t-c.start)/(c.end-c.start),t)},end(){film?.pause();hook?.end?.()},
+   fail(){const m=film.clip;film.drop();film=null;slot.innerHTML=still(m);shown='';updateFilmPlay();if(hook?.end)setTimeout(()=>hook?.end?.(),2200)}});
+ film.play(m);updateFilmPlay()
 }
 // 창을 닫는다. 주소로 바로 들어온 방이면 대문으로 간다.
 function leave(){if(history.state?.root)LT.swap('/');else history.back()}

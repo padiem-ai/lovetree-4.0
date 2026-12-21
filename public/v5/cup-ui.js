@@ -417,7 +417,7 @@ const CupUi=(()=>{
    const slot=document.createElement('div');slot.className='cupFilm';
    screenEl.replaceChildren(slot);screenEl.classList.add('on');
    if(typeof makePlayer!=='function')return;
-   const player=makePlayer(slot,{quiet:()=>true,state(){},tick(){},end(){},fail(){if(film===player)showCupWarn(idx)}});
+   const player=makePlayer(slot,{quiet:()=>true,focusBack:()=>bodyEl?.querySelector('#cupDone')||bodyEl?.querySelector('#cupCloseX')||null,state(){},tick(){},end(){},fail(){if(film===player)showCupWarn(idx)}});
    film=player;
    player.play({id:c.videoId,start:Number(c.start)||0,end:Number(c.end)||0});
   }catch{}
