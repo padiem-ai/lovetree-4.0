@@ -75,12 +75,13 @@
 .landing{outline:5px solid #fa699b!important;outline-offset:3px}
 :is(.held,.canvas:active){cursor:grabbing}
 /* 기억보드 */
-.pinboard{position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 28px,#9e806221 28px 29px);touch-action:none;transition:background-color .3s;cursor:default}
+/* #3045: 실(svg .ties)은 장식이라 누름을 통과시킨다 — 카드 위에 걸친 실이 카드 누름을 가로채고 있었다. */
+.pinboard{position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 28px,#9e806221 28px 29px);touch-action:none;transition:background-color .3s;cursor:default}.pinboard .ties,.pinboard .ties *{pointer-events:none}
 .can .pinboard{cursor:text}
 .pinboard .card{position:absolute;width:var(--w);translate:-50% -50%;rotate:var(--r);display:grid;place-items:center}.pinboard .card:not(.stay){cursor:grab}
 .pinboard .node{width:100%;border-radius:4px;padding:4% 4% 9%;cursor:inherit}.pinboard .card .stuck{position:static;width:min(70%,104px)}.pinboard .card .bud{width:46%;min-width:44px}
 .pinboard .card.held{rotate:0deg;scale:1.07}.pinboard .card.held .node{box-shadow:0 24px 34px #2a180c55}
-.pin{position:absolute;top:max(-9px,-9%);left:50%;translate:-50% 0;width:clamp(9px,13%,18px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff9 0 14%,transparent 30%),var(--pin);box-shadow:2px 5px 6px #2c150d5c;z-index:3}button.pin:after{content:"";position:absolute;inset:-8px}
+.pin{position:absolute;top:max(-9px,-9%);left:50%;translate:-50% 0;width:clamp(9px,13%,18px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff9 0 14%,transparent 30%),var(--pin);box-shadow:2px 5px 6px #2c150d5c;z-index:3}
 .word{position:absolute;translate:-50% -50%;margin:0;padding:4px 8px;max-width:46%;min-width:22px;font-size:clamp(16px,3.4cqw,34px);font-weight:780;letter-spacing:-.05em;line-height:1.15;color:#3c2f26;white-space:pre-wrap;cursor:grab;border-radius:8px}.dim .word{color:#fff6e0}
 .word.editing{outline:2.5px dashed #fa699b;min-width:74px;min-height:1.6em;background:#fff9;cursor:text;user-select:text}.dim .word.editing{background:#0006}
 .paper-dot{width:24px;height:24px;padding:0!important;border-radius:50%;box-shadow:inset 0 0 0 1.5px #0003}.variant .paper-dot[aria-pressed=true]{outline:3px solid #292923;outline-offset:1px}.pen{display:grid;place-items:center;padding:5px 9px!important}
@@ -103,7 +104,8 @@
 .wall .canvas{perspective:1100px}.endless{position:absolute;left:50%;top:50%;transform-style:preserve-3d}
 .wall .node{position:absolute;left:0;top:0;width:var(--w);aspect-ratio:1.64;border-radius:24px;padding:9px;background:linear-gradient(135deg,#f5f6fb,#9496a6);will-change:transform}
 .volume .node .slip{top:auto;bottom:-13px;left:-5%}
-@container(max-width:400px){.small .zoom{display:none}.small .variant{left:8px;top:8px;padding:3px}.small .variant button{padding:5px 9px}.small .paper-dot{width:19px;height:19px}}
+/* #3045: 좁은 판에서 떠 있는 변형 고르개 판: 칩 누름 칸(46px)이 판 밖으로 6px 삐져나와 바로 아래 카드의 보이는 부분을 가로챘다 — 판 안쪽 여백을 위아래 10px 로 늘려 누름 칸이 판 안에 머물게 한다(판 높이 33→47px, 칩 글자 크기·모양은 그대로). */
+@container(max-width:400px){.small .zoom{display:none}.small .variant{left:8px;top:0;padding:10px 3px}.small .variant button{padding:5px 9px}.small .paper-dot{width:19px;height:19px}}
 /* LIMONE 76 · 트리 그림 */
 .mind.shape .canvas{background:radial-gradient(ellipse at 50% 48%,var(--map-mid,#fffcf5),transparent 57%),radial-gradient(var(--map-dot,#8e82af30) .95px,transparent 1.25px) center/19px 19px,var(--map-base,#f3f0ff)}
 .mind .canvas:before{content:"";position:absolute;inset:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20300%20260%22%3E%3Cpath%20fill%3D%22%23ffd94d%22%20d%3D%22M47%2029q1%207%207%208-6%201-7%208-1-7-7-8%206-1%207-8M249%20177q1%205%205%206-4%201-5%206-1-5-5-6%204-1%205-6%22%2F%3E%3Cpath%20fill%3D%22%23ff87af%22%20d%3D%22M227%2044q1%206%205%207-4%201-5%207-1-6-5-7%204-1%205-7M67%20192q1%205%205%206-4%201-5%206-1-5-5-6%204-1%205-6%22%2F%3E%3Cg%20fill%3D%22%239e88f4%22%3E%3Ccircle%20cx%3D%2263%22%20cy%3D%2222%22%20r%3D%221.7%22%2F%3E%3Ccircle%20cx%3D%22213%22%20cy%3D%2266%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%2242%22%20cy%3D%22200%22%20r%3D%222.2%22%2F%3E%3Ccircle%20cx%3D%22268%22%20cy%3D%22158%22%20r%3D%222%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center/contain no-repeat;opacity:.8}

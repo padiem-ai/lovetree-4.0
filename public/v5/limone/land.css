@@ -21,7 +21,8 @@ nav #mode{margin-right:-15px}
 .pill:hover{transform:translateY(-2px)}.pill.primary:hover{background:#ffed81}
 .actions{gap:11px;justify-content:center;flex-wrap:wrap}
 #progress{position:fixed;right:1.4vw;top:50%;transform:translateY(-50%);z-index:5;color:var(--ink)}
-#progress button{display:grid;place-items:center;width:24px;height:24px}
+/* #3045: 장 안내 점 단추는 점(::before 6px)만 보이므로 단추 상자를 24→44px 로 늘려 누름 칸을 44×44로 맞춘다(점 모양 그대로, 점 간격 24→44px). */
+#progress button{display:grid;place-items:center;width:44px;height:44px}
 #progress button:before{content:"";width:6px;height:6px;border-radius:10px;background:currentColor;opacity:.28;transition:height .2s}
 #progress button[aria-current=true]:before{height:17px;opacity:1}
 section{display:flex;position:relative;isolation:isolate;align-items:center;justify-content:center;flex-direction:column;min-height:min(100svh,1080px);padding:92px var(--pad) 60px;overflow:hidden;color:var(--ink)}
@@ -68,7 +69,8 @@ h1 span,.copy span,.poster span{color:var(--lemon)}
 .shelf{width:100%;max-width:1600px}
 .shelfTop{padding:0 .4vw;margin:auto}
 h3{font-size:clamp(19px,1.6vw,30px);letter-spacing:-.05em}
-.arrows{gap:7px}.arrows .circle{width:34px;height:34px}
+/* #3045: 앞/뒤 화살표(34×34)는 보이는 크기 그대로 두고 누름 칸만 44×44로 — 단추 사이 간격을 7px→10px 로 벌려 좌우 5px 확장이 겹치지 않게 한다. */
+.arrows{gap:10px}.arrows .circle{width:34px;height:34px;position:relative}.arrows .circle::after{content:"";position:absolute;inset:-6px}
 #piles{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 5 * var(--gap))/6);--gap:clamp(18px,2.2vw,46px);gap:var(--gap);padding:36px .65vw 8px;overflow:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .pile{text-align:left;scroll-snap-align:start;min-width:0;padding:0 3px}
 .stack{position:relative;isolation:isolate;display:block;width:95%;margin:0 auto 18px;aspect-ratio:1/1.04}
@@ -107,7 +109,9 @@ h3{font-size:clamp(19px,1.6vw,30px);letter-spacing:-.05em}
 .f-top{margin-bottom:18px;gap:15px}
 .f-top>strong{font-size:19px}
 .f-top .arrows>small{font-size:14px;margin-right:8px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+/* #3045: '원본 보기'(34px)는 보이는 크기 그대로 두고 누름 높이만 위아래 5px씩 넓혀 44px로. */
 .origin{color:white;border-radius:22px;position:absolute;top:5%;right:4%;font-weight:600;font-size:14px;display:flex;align-items:center;gap:4px;background:#0009;padding:9px 14px}
+.origin::after{content:"";position:absolute;inset:-5px 0}
 .origin:hover{background:#000}
 #friends{padding-block:115px 124px;gap:clamp(38px,7vh,108px)}
 .choose{text-align:center}

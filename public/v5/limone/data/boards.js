@@ -174,9 +174,10 @@ const scripts={
 
 const tuples={"jk":[["p0nPyE-dv9Q",56,63,56,"이 눈빛 법적으로 괜찮은 거야?"],["Z3x9i7njCCo",78,84,78,"심장 빠질 뻔 (빠짐)"],["TxcjtVPqDTs",63,70,63,"잠깐, 이 아기 토끼가 그 사람이라고?"],["bV9Svms-LYY",67,73,67,"연습실 바닥 닳겠다… 황금막내 예약 완료"],["Q2ddFsSwqLQ",3,9,3,"멋있다는 말 취소… 아니 취소 안 해 ㅋㅋㅋ"]],"san":[["6hdU3fVJafg",79.6,107.1,79.6,"산타산… 올해 선물은 이걸로 충분합니다"],["xsEHc0xSdOY",75,81,75,"숨 쉬는 법 까먹음"],["Fn5Oyi4aZiw",144.3,151,144.3,"같은 사람 맞아요? 세월이 일을 했네"],["9ZbJeycf4-k",0.5,43.4,0.5,"우산즈는 오늘도 평화롭지 않다"],["M_SykJ4ns78",0.6,10.6,0.6,"그 옷… 본인 선택이었다고요? 패션 철학 존중합니다 (존중 못 함)"]],"stop":[["bJ7Ni0Skdyk",50,76,66,"이 웃음 때문에 백 번 돌려 봤어"]],"meet":[["9ngVGRJNVzs",117,123,118.5,"나 이걸로 입덕함"],["7E6Fmoh_oTw",43.5,50,44.5,"나는 이 무대부터 봤어"],["DfPy8twWgXg",124,130.5,128,"이건 하루에 세 번 봄"],["d8I8d844s4g",36.5,41.5,38.5,"이건 매일 봐"],["ikEFlDQkLGY",55,63.5,60,"근데 제일 좋은 건 여기"]],"then":[["cnhel_I3UcI",54,62,54,"심장이 먼저 알았어"],["cnhel_I3UcI",84.8,90.6,84.8,"아무 말 없이 이것만 봤어"],["cnhel_I3UcI",57.5,62,57.5,"이제는 보기만 해도 웃음이 나"]],"relay":[["XyF4L_h7Yp0",58,61.6,58,"내가 먼저 걸어 둘게"],["xwO84ghtvXU",58,61.6,58,"그럼 나는 이 순간"],["7E6Fmoh_oTw",58,61.6,58,"이것도 빠지면 섭섭해"],["5SP8NYp7oJ0",58,61.6,58,"귀여운 건 내가 맡을게"],["butDFq_MMMI",58,61.6,58,"여기서 울컥했어"],["TvKBOA-MmRM",58,61.6,58,"자, 받아"]]};
 tuples.one=[['cnhel_I3UcI',53.8,59.6,57.7,'원희'],['9ngVGRJNVzs',26,33,27.7,'카리나'],['vS_4CTgA1QY',41.6,49.6,44.3,'대군부인']];
-tuples.counter=[['vBSV9jQi034',257.8,262.8,258.8,'웃는 순간'],['2QyBhTb0a6c',235,240.8,239,'손가락 하트'],['Af5kii_Iq_E',203,208,205,'눈 마주친 순간'],['n3iGzEURcMY',192.4,197.6,194,'받고 하나 더']];
-tuples.yeotalk=[['EQt2ZmVr6GM',65,71,68,'이 사람 알아?'],['z_5ynR5i0jk',152,157,156,'여상! 이 표정 봐'],['Hh1QBf0OGwo',89,94,92,'우리 둘 다 여기에서 멈췄네']];
-tuples.cortis=[['e2OpbOv_JiQ',16,28,20,'주유소에서 눈이 마주친 순간.'],['U6BDbXIah-Y',56,68,60,'다시 한 번 보고 싶어서.'],['WXS-o57VJ5w',56,68,60,'결국 다섯 명 이름을 외웠다.']];
+// #3061: 2인 방(duel·talk·duo) 카드 이름도 화면 언어를 따른다(한국어를 데이터에 박지 않는다).
+tuples.counter=[['vBSV9jQi034',257.8,262.8,258.8,T('theMomentHeSmiles')],['2QyBhTb0a6c',235,240.8,239,T('fingerHeart')],['Af5kii_Iq_E',203,208,205,T('theMomentOurEyesMet')],['n3iGzEURcMY',192.4,197.6,194,T('andOneMore')]];
+tuples.yeotalk=[['EQt2ZmVr6GM',65,71,68,T('doYouKnowHim')],['z_5ynR5i0jk',152,157,156,T('yeosangLookAtThatFace')],['Hh1QBf0OGwo',89,94,92,T('weBothStoppedRightHere')]];
+tuples.cortis=[['e2OpbOv_JiQ',16,28,20,T('ourEyesMetAtThe')],['U6BDbXIah-Y',56,68,60,T('iWantedToSeeIt')],['WXS-o57VJ5w',56,68,60,T('iEndedUpLearningAll')]];
 tuples.deny=scripts.deny.rows;tuples.binge=scripts.binge.rows;
 const b={};
 for(const [k,a]of Object.entries(tuples))b[k]=a.map(([id,start,end,hit,note])=>({id,start,end,hit,note}));

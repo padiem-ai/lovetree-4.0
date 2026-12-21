@@ -200,16 +200,42 @@ test('#2368 새 무대 찾기: 로그인 안 한 사람과 내 순간이 아닌 
   const server = await serve({});
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({headless: true});
+  // #2368 흔들림: 셸은 기록을 받은 뒤 첫 화면을 한 번 더 띄운다(기록이 오기 전에 그린 판을 버리고 새 판으로 바꿔 단다).
+  // 그 전 문서에서 누르면 누른 창이 곧 갈아 끼워져 자세히 창이 열리지 않는다. 문서가 갈리는 중에 누르면
+  // 누름 자체가 사라진다(누를 요소를 찾는 사이 문서가 바뀜).
+  // 기다리는 것은 '지금 보이는 첫 화면에서 자세히 창이 열린 상태'다 — 셸이 그 첫 화면을 그렸다고 남기는
+  // 표식(lt41-view-ready)의 문서 번호를 함께 보고, 누른 뒤 그 번호가 바뀌었으면(문서가 갈렸으면) 새 문서에서 다시 누른다.
   const openFirstCard = async (page, frame) => {
-    await frame.locator('#orbit').evaluate(() => {
-      const root = document.getElementById('orbit').shadowRoot;
-      const surface = [...root.querySelectorAll('.card:not(.off) .surface')].find(el => el.getClientRects().length);
-      surface?.click();
-    }).catch(() => {});
-    await page.waitForFunction(() => {
+    const deadline = Date.now() + 15000;
+    const viewerOpen = () => {
       const doc = document.querySelector('#view')?.contentDocument;
       return !!doc?.getElementById('orbit')?.shadowRoot?.querySelector('#mediaViewerHome.open');
-    }, null, {timeout: 15000});
+    };
+    const readyDocId = () => performance.getEntriesByName('lt41-view-ready').at(-1)?.detail?.documentId || '';
+    for (;;) {
+      await page.waitForFunction(() => {
+        const doc = document.querySelector('#view')?.contentDocument;
+        const root = doc?.getElementById('orbit')?.shadowRoot;
+        return !!root && [...root.querySelectorAll('.card:not(.off) .surface')].some(el => el.getClientRects().length);
+      }, null, {timeout: 15000});
+      const mark = await page.evaluate(readyDocId);
+      if (await page.evaluate(viewerOpen)) {
+        if (await page.evaluate(readyDocId) === mark) return;
+        continue;
+      }
+      const clicked = await frame.locator('#orbit').evaluate(() => {
+        const root = document.getElementById('orbit')?.shadowRoot;
+        const surface = root ? [...root.querySelectorAll('.card:not(.off) .surface')].find(el => el.getClientRects().length) : null;
+        if (!surface) return false;
+        surface.click();
+        return true;
+      }).catch(() => false);
+      const opened = await page.waitForFunction(viewerOpen, null, {timeout: clicked ? 1500 : 300}).then(() => true).catch(() => false);
+      if (opened && await page.evaluate(readyDocId) === mark) return;
+      if (Date.now() > deadline) {
+        throw new Error('첫 카드를 눌렀는데 자세히 창이 열리지 않았다(누름=' + clicked + ', 열림=' + opened + ')');
+      }
+    }
   };
   const sectionHidden = async frame => frame.locator('#mediaNewStageSectionHome').evaluate(sec => {
     const button = sec.querySelector('#mediaNewStageFindHome');
