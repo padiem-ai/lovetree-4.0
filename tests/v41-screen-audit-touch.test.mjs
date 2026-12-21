@@ -198,8 +198,8 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
         if(width===844){
           assert.equal(map.targets.length,6,label+' all six map toolbar controls visible');
           for(const b of map.targets){
-            assert.equal(b.top,'-4px',label+' '+b.id+' map touch top');
-            assert.equal(b.bottom,'-4px',label+' '+b.id+' map touch bottom');
+            assert.equal(b.top,'-10px',label+' '+b.id+' map touch top');
+            assert.equal(b.bottom,'-10px',label+' '+b.id+' map touch bottom');
             assert.ok(b.height===36||b.height>=44,label+' map visible height is not reduced');
             assert.equal(b.centerHit,true,label+' '+b.id+' center hit');
             assert.equal(b.upperHit,true,label+' '+b.id+' upper 4px hit');
@@ -212,7 +212,7 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
           for(const b of map.targets){
             assert.equal(b.centerHit,true,label+' '+b.id+' visible center hit');
             if(b.height===36){
-              assert.equal(b.top,'-8px',label+' '+b.id+' retains original upward hit extension');
+              assert.equal(b.top,'-10px',label+' '+b.id+' retains original upward hit extension');
               assert.equal(b.bottom,'0px',label+' '+b.id+' has no lower collision');
             }
           }

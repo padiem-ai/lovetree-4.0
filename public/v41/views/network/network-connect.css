@@ -38,7 +38,7 @@
 .lt-screen-toolbar .lt-toolbar-tools #mapConnectBtn{flex:none;min-width:64px;z-index:1}
 html[data-v41-screen=network] #mapConnectBtn{position:relative}
 /* #3039 5): 보이는 높이 36 그대로, 테두리 안쪽 34 + 위 10 = 누름 칸 44px. */
-html[data-v41-screen=network] #mapConnectBtn::after{content:"";position:absolute;inset:-10px 0;pointer-events:auto}
+html[data-v41-screen=network] #mapConnectBtn::after{content:"";position:absolute;inset:-10px 0 0;pointer-events:auto}
 @media (min-width:641px) and (max-width:1000px) and (orientation:landscape){html[data-v41-screen=network] #mapConnectBtn::after{inset:-10px 0}}
 .lt-screen-toolbar #mapConnectBtn[hidden]{display:none}
 #stage.is-connecting{cursor:crosshair}

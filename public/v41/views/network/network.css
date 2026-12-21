@@ -402,10 +402,10 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
 }
 /* #3039 5): 보기·맞춤 단추는 어느 폭에서든(좁은 화면의 도구 메뉴 안 포함) 누름 높이 44px 이상 — 테두리 안쪽 34 + 위 10 = 44. */
 html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#fullscreenBtn,#netBgBtn,#mapPlayBtn,#mapFlyBtn,#mapFlyStyleBtn,#mapConnectBtn,#mapLayoutReset){position:relative}
-html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#fullscreenBtn,#netBgBtn,#mapPlayBtn,#mapFlyBtn,#mapFlyStyleBtn,#mapConnectBtn,#mapLayoutReset)::after{content:"";position:absolute;inset:-10px 0;pointer-events:auto}
+html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#fullscreenBtn,#netBgBtn,#mapPlayBtn,#mapFlyBtn,#mapFlyStyleBtn,#mapConnectBtn,#mapLayoutReset)::after{content:"";position:absolute;inset:-10px 0 0;pointer-events:auto}
 
 /* #1694: 좁은 화면에서 이어 보기 단추가 도구 메뉴로 옮겨져도 누름 높이 보장. */
-@media(max-width:640px){html[data-v41-screen=network] #mapPlayBtn{position:relative}html[data-v41-screen=network] #mapPlayBtn::after{content:"";position:absolute;inset:-10px 0;pointer-events:auto}html[data-v41-screen=network] #mapFlyBtn{position:relative}html[data-v41-screen=network] #mapFlyBtn::after{content:"";position:absolute;inset:-10px 0;pointer-events:auto}html[data-v41-screen=network] #mapFlyStyleBtn{position:relative}html[data-v41-screen=network] #mapFlyStyleBtn::after{content:"";position:absolute;inset:-10px 0;pointer-events:auto}html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-more::after{inset:-5px -5px}}
+@media(max-width:640px){html[data-v41-screen=network] #mapPlayBtn{position:relative}html[data-v41-screen=network] #mapPlayBtn::after{content:"";position:absolute;inset:-10px 0 0;pointer-events:auto}html[data-v41-screen=network] #mapFlyBtn{position:relative}html[data-v41-screen=network] #mapFlyBtn::after{content:"";position:absolute;inset:-10px 0 0;pointer-events:auto}html[data-v41-screen=network] #mapFlyStyleBtn{position:relative}html[data-v41-screen=network] #mapFlyStyleBtn::after{content:"";position:absolute;inset:-10px 0 0;pointer-events:auto}html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-more::after{inset:-5px -5px}}
 /* #1694: only the short landscape map toolbar has free space above and below. */
 @media (min-width:641px) and (max-width:1000px) and (orientation:landscape){
  html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#fullscreenBtn,#netBgBtn,#mapPlayBtn,#mapFlyBtn,#mapFlyStyleBtn,#mapConnectBtn,#mapLayoutReset)::after{inset:-10px 0}
@@ -583,5 +583,5 @@ html[data-lt-theme=garden][data-v41-screen=network]:not([data-lt-board-theme=nig
 
 /* #3039 5): 지도 도구 줄의 공유·⋯ 단추도 누름 칸 44px 이상(보이는 높이 36은 그대로).
    공유는 위 -10px(테두리 안쪽 34 + 10 = 44), ⋯는 위아래·양옆 -5px(34 + 10 = 44). */
-html[data-v41-screen=network] .lt-screen-toolbar .lt-share-direct::after{inset:-10px 0}
+html[data-v41-screen=network] .lt-screen-toolbar .lt-share-direct::after{inset:-10px 0 0}
 html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-more::after{inset:-5px -5px}
