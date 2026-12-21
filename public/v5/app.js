@@ -93,7 +93,9 @@ const LT=(()=>{
  // #3000 묶음 F: 대문 모듈(door.js)이 아직 다 실리기 전에 놀이 창을 열어도 멈추지 않게 Door 를 가려서 부른다.
  function quiet(){if(globalThis.Door)Door.rest();TreePage.rest();Reel.rest();Places.drop()}
  // 화면: 홈 '/'(들어오지 않았으면 대문), 대문 '/door', 나의 공간 '/space', 트리 '/tree?t=번호'(받은 링크는 ?g=), 심기 전 '/new', 방금 끝낸 놀이 '/result', 랜덤 '/mix', 둘이 하는 방 '/room?k='
- const BASE='/v5',route=()=>location.pathname.replace(/^\/v5(?=\/|$)/,'')||'/',at=p=>p.startsWith('/')?BASE+p:p;   // 러브트리 5는 /v5/ 아래에서 돈다
+ // #3063 M0: 5(/v5/)와 5.1 미리 보기(/v51/)가 같은 코드를 쓴다 — 지금 주소에 맞춰 밑주소를 고른다.
+ const base=()=>location.pathname==='/v51'||location.pathname.startsWith('/v51/')?'/v51':'/v5';
+ const route=()=>location.pathname.replace(/^\/(?:v5|v51)(?=\/|$)/,'')||'/',at=p=>p.startsWith('/')?base()+p:p;
  const place=()=>{const r=route();if(r.startsWith('/p/'))return 'person';
    return {'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'reel','/trees':'trees','/lovees':'lovees'}[r]||'home'};
  const here=()=>route()+location.search;
@@ -122,12 +124,13 @@ const LT=(()=>{
  }
  function show(opt={}){
    shutQuick();
+   if(typeof Ver==='object'&&Ver&&Ver.sync)Ver.sync();   // #3063 M0: 주소가 바뀐 뒤 현재 판 표시를 맞춘다
    const playView=route()==='/result'&&!!new URLSearchParams(location.search).get('play');   // #2896: 다른 기기의 서버 기록으로 연 결과 화면
    // #3060 A-1: 손님이 잠긴 곳으로 오면(주소로 바로 열어도) 첫 화면에 두고 로그인 창을 띄운다.
    if(locked()){history.replaceState(null,'',BASE+'/');setTimeout(()=>join(),0)}
    // #3000 묶음 B 나머지: 게스트 홈('/')에서는 주소의 ?font=a|b 를 지우지 않는다(route 로만 판단).
    if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&route()!=='/'||route()==='/mix'&&!Store.trees.length)
-     history.replaceState(null,'',BASE+'/');
+     history.replaceState(null,'',base()+'/');
    // #3000 묶음 B 나머지: 로그인 안 한 첫 화면('/')은 게스트 홈(hero)이다 — 대문은 '/door' 로 따로 연다.
    const now=place(),door=now==='door'||!Store.nick&&now!=='tree'&&now!=='reel'&&now!=='home';
    document.title='LoveTree';
@@ -167,7 +170,7 @@ const LT=(()=>{
    catch{toast(T('couldntCopyTheLink'))}
  }
  // [보내기]: 어디서 눌러도 트리 페이지 주소
- const treeLink=key=>location.origin+BASE+'/tree?t='+key;
+ const treeLink=key=>location.origin+base()+'/tree?t='+key;
  const send=key=>copy(treeLink(key));
 
  // 가입: who(구글 · 이메일) → nick(별명). job.run 은 들어온 뒤에 할 일이고, 갈 곳 {path, at} 을 돌려준다.
@@ -402,5 +405,7 @@ const LT=(()=>{
  };
  document.addEventListener('click',e=>{const a=e.target&&e.target.closest?e.target.closest('a[data-to41]'):null;if(!a)return;e.preventDefault();location.assign(to41())});
  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});
+ // #3063 M0: 앱 머리줄(#homeTop)의 4.1 단추 옆에 판 고르기(4.1 · 5 · 5.1)를 붙인다.
+ if(typeof Ver==='object'&&Ver&&document.getElementById('homeTop'))Ver.mount(document.getElementById('homeTop'));
  return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,me,ask}
 })();

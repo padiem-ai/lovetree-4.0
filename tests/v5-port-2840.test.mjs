@@ -2,7 +2,7 @@
 // /api/ 대신 답하는 샘플 층이 실행본 서버와 같은 약속(성공은 JSON, 실패는 Error(상태 번호))을 지킨다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, access } from 'node:fs/promises';
+import { readFile, access, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
@@ -25,6 +25,37 @@ test('/v5/index.html 이 부르는 파일은 모두 public 안에 있다', async
   const refs = [...html.matchAll(/(?:src|href)="(\/[^"#?]+)"/g)].map((m) => m[1]).filter((p) => p.includes('.'));
   assert.ok(refs.length >= 20, '쪽이 부르는 파일 수: ' + refs.length);
   for (const ref of refs) await access(new URL('.' + ref, root));
+});
+
+test('#3063 M0 배포 규칙: /v51/ 미리 보기도 /v5/ 와 같은 방식으로 한 쪽에 모으고 검색에서 뺀다', async () => {
+  const rules = (await readFile(new URL('_redirects', root), 'utf8')).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
+  for (const page of [...PAGES, 'trees', 'lovees']) {
+    assert.ok(rules.some(([from, to, code]) => from === '/v51/' + page && to === '/v51/' && code === '200'), '/v51/' + page + ' 다시 쓰기');
+  }
+  assert.ok(rules.some(([from, to, code]) => from === '/v51/p/*' && to === '/v51/' && code === '200'), '/v51/p/* 다시 쓰기');
+  const headers = await readFile(new URL('_headers', root), 'utf8');
+  assert.match(headers, /^\/v51\/\*\n\s+X-Robots-Tag: noindex$/m, '/v51/ 도 검색에 올리지 않는다');
+  const routes = JSON.parse(await readFile(new URL('_routes.json', root), 'utf8'));
+  assert.equal(routes.include.some((p) => p.startsWith('/v51')), false, '/v51/ 도 함수 없이 정적 파일로만 간다');
+});
+
+test('#3063 M0 껍데기: public/v51/ 에는 index.html 하나만 두고, 공용 파일은 모두 /v5/ 절대 경로로 부른다', async () => {
+  assert.deepEqual(await readdir(new URL('v51/', root)), ['index.html'], '복사본은 index.html 하나뿐이다');
+  const v51 = await readFile(new URL('v51/index.html', root), 'utf8');
+  const v5 = await readFile(new URL('v5/index.html', root), 'utf8');
+  assert.ok(v51.startsWith('<!doctype html>'));
+  assert.equal(v51.replace(/<!-- #3063 M0:[\s\S]*?-->/, '').trim(), v5.trim(), '껍데기는 /v5/index.html 과 같은 셸이다(표시 주석 하나만 다르다)');
+  const refs = [...v51.matchAll(/(?:src|href)="(\/[^"#?]+)"/g)].map((m) => m[1]).filter((p) => p.includes('.'));
+  assert.ok(refs.length >= 20, '쪽이 부르는 파일 수: ' + refs.length);
+  for (const ref of refs) {
+    assert.ok(ref.startsWith('/v5/') || ref.startsWith('/fonts/') || ref === '/favicon.ico', '공용 파일은 /v5/ 절대 경로: ' + ref);
+    await access(new URL('.' + ref, root));
+  }
+  for (const name of ['server-api.js', 'account.js', 'player.js', 'lang.js', 'app.js', 'limone/main.js', 'style.css']) {
+    assert.ok(refs.includes('/v5/' + name), '/v5/' + name + ' 를 /v5/ 절대 경로로 부른다');
+  }
+  assert.ok(v51.includes('/v5/limone/lang/'), 'limone/lang/* 사전도 /v5/ 절대 경로로 부른다');
+  assert.equal(v51.includes('/v51/limone/lang/'), false, '사전 복사본을 부르지 않는다');
 });
 
 async function sampleApi() {

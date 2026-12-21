@@ -6,8 +6,9 @@ import {views,NAMES,sheet,look,motion} from './shapes.js';
 import {catalog,land,stamp,origin,Arcade,MENU,menuName,descOf} from './arcade.js';
 const host=document.getElementById('door'),root=host.attachShadow({mode:'open'});
 root.adoptedStyleSheets=[look,land,motion,await sheet('/v5/limone/door.css')];
+const home=(location.pathname==='/v51'||location.pathname.startsWith('/v51/'))?'/v51/':'/v5/';   // #3063 M0: 5.1 미리 보기에서는 대문 로고도 /v51/
 root.innerHTML=`<div class="land">
-<header id="mast"><a href="/v5/" class="logo"><img src="/v5/limone/assets/mark.svg" width="32" height="32" alt="">LoveTree</a>
+<header id="mast"><a href="${home}" class="logo"><img src="/v5/limone/assets/mark.svg" width="32" height="32" alt="">LoveTree</a>
  <nav><button data-go="trees">${T('explore')}</button><button data-go="friends">${T('make')}</button>
  <button class="circle" data-lang-go data-tl="language" aria-haspopup="true"></button><a class="to41" data-to41 href="/v41/" aria-label="${esc(T('to41goLabel'))}">${esc(T('to41go'))}</a><button class="circle" id="mode"></button><button class="circle" id="bell" aria-label="${esc(T('alerts'))}" hidden></button><button class="pill small" id="account"></button></nav></header>
 <aside id="progress" aria-label="${esc(T('goToScene'))}"></aside>
@@ -34,6 +35,8 @@ root.innerHTML=`<div class="land">
   <footer><span>LoveTree <small>by Limone</small></span><button data-go="hello">${esc(T('backToTop'))} ${icon('up')}</button></footer></section>
 </main></div>`;
 const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
+// #3063 M0: 대문 머리줄에도 판 고르기(4.1 · 5 · 5.1)를 4.1 단추 옆에 붙인다.
+if(typeof Ver==='object'&&Ver)Ver.mount(root);
 const world=root.firstElementChild,sections=$$('section'),trees=SITE.trees;
 const tree=(t,skin)=>({...asTree(t),skin,characterId:LEMONS.indexOf(t.characterId)});
 
