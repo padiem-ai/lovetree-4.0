@@ -103,6 +103,9 @@ export function validNext(value) {
 // 공용 로그인은 night|garden만 받는다. 그 외 값·없음·중복은 붙이지 않고 공용 쪽 기본(night)을 따른다.
 const LOGIN_THEMES = ['night', 'garden'];
 const validTheme = values => values.length === 1 && LOGIN_THEMES.includes(values[0]) ? values[0] : '';
+// #3073: 공용 로그인 화면 말. 정해진 여섯 말이면서 정확히 하나일 때만 넘긴다(그 밖의 값·여러 개는 버린다).
+const LOGIN_LANGS = ['ko', 'en', 'ja', 'es', 'pt', 'th'];
+const validLang = values => values.length === 1 && LOGIN_LANGS.includes(values[0]) ? values[0] : '';
 function callbackFor(request, env) {
   const configured = env.LOVETREE_AUTH_CALLBACK_URI || CALLBACKS.find(value => new URL(value).origin === new URL(request.url).origin);
   const url = new URL(configured);
@@ -167,6 +170,8 @@ export function createSharedPagesAuth({ fetcher = fetch, now = () => Math.floor(
         for (const [k,v] of Object.entries({ client_id: CLIENT, redirect_uri: callback, state, code_challenge: challenge, code_challenge_method: 'S256' })) target.searchParams.set(k,v);
         const theme = validTheme(url.searchParams.getAll('lt_theme'));
         if (theme) target.searchParams.set('lt_theme', theme);
+        const lang = validLang(url.searchParams.getAll('lang'));
+        if (lang) target.searchParams.set('lang', lang);
         const sealed = await seal(env, { state, verifier, next, callback, exp: current + 600 });
         return new Response(null, { status: 302, headers: { location: target.href, 'cache-control': 'no-store', 'set-cookie': `lovetree_auth_state=${sealed}; Path=/auth; Max-Age=600; ${attrs}` } });
       }

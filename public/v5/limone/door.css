@@ -157,4 +157,16 @@ main{display:block}
 @media(max-width:600px){#mast .to41{font-size:12px;padding:0 10px;height:44px}#mast .to41::after{top:0;bottom:0}}
 
 /* #3000: 대문 머리줄의 언어 고르기 단추 */
-#mast #langGo,#mast [data-lang-go]{font-size:12px;font-weight:760;letter-spacing:-.02em}
+/* #3073: 지구본 그림 + 지금 언어 이름(자기 말로) 알약 단추. 좀은 머리줄(600px 이하)은 지구본만(35px 동그라미, ::after 로 누름 칸 46px). */
+#mast #langGo,#mast [data-lang-go]{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;min-width:44px;height:38px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:760;letter-spacing:-.02em;white-space:nowrap}
+#mast [data-lang-go] .langGlobe{width:17px;height:17px;flex:none}
+@media(max-width:600px){#mast #langGo,#mast [data-lang-go]{gap:0;width:35px;min-width:0;height:35px;padding:0}#mast [data-lang-go] .langName{display:none}}
+/* #3073: 아주 좁은 머리줄(380px 이하)은 자리가 모자라 오른쪽 계정 단추가 밖으로 넘쳤다(360px). 여백·간격을 줄이고 두 동그라미 단추를 33px 로 하고 ::after 를 7px 넓혀 누름 칸 45px 을 지킨다. */
+@media(max-width:380px){
+ #mast{padding-inline:8px}
+ #mast nav{gap:6px}
+ #mast .logo{font-size:20px;gap:4px}
+ #mast nav .circle,#mast [data-lang-go]{width:33px;height:33px}
+ #mast nav .circle::after{inset:-7px}
+ #mast .to41{padding:0 8px}
+}

@@ -25,7 +25,11 @@ img{display:block}
 .to41{position:relative;display:inline-flex;align-items:center;height:44px;min-height:44px;padding:0 13px;border-radius:99px;border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:680;color:var(--ink);text-decoration:none;white-space:nowrap;flex:none}.to41::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0}.to41:hover{background:var(--line)}
 @media(max-width:760px){.to41{height:44px;padding:0 10px;font-size:12px}.to41::after{top:0;bottom:0}}
 /* #3000: 언어 고르기 단추와 판(2판 lang.js·style.css 그대로) */
-#langGo{font-size:13px;font-weight:750;letter-spacing:-.02em}
+/* #3073: 지구본 그림 + 지금 언어 이름(자기 말로)으로 된 알약 단추. 좀은 머리줄(600px 이하)은 자리가 없어 지구본만 두고 읽기 이름에 언어를 적는다. */
+#homeTop #langGo,#langGo{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;min-width:44px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:750;letter-spacing:-.02em;white-space:nowrap}
+#homeTop #langGo .langGlobe{width:18px;height:18px;flex:none}
+#homeTop #langGo .langName{line-height:1}
+@media(max-width:600px){#homeTop #langGo{width:44px;padding:0}#homeTop #langGo .langName{display:none}}
 #langPop{position:fixed;inset:auto;margin:0;padding:8px;border:1px solid var(--rule);border-radius:16px;background:var(--sheet);color:var(--ink);min-width:170px}#langPop:popover-open{display:grid;gap:2px}
 #langPop button{height:44px;padding:0 14px;border-radius:10px;text-align:left;font-size:16px;font-weight:620}#langPop button:hover,#langPop [aria-pressed=true]{background:var(--surface)}
 /* #3060 A-6: 프로필(#meGo)을 누르면 뜨는 [내 러비] · [나가기] 두 칸 메뉴. 7판 모양에서 바탕·테두리만 v5 테마 색을 쓴다 */
@@ -323,7 +327,7 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 /* 좁은 창(761 ~ 900px): 머리줄 단추 사이를 좁혀 오른쪽 단추가 잘리지 않게 */
 @media(min-width:761px) and (max-width:900px){#menu{gap:2px}#menu button{padding:0 11px}#menu .add{margin:0 2px}}
 @media(min-width:761px) and (max-width:840px){#homeTop .logo{font-size:0;gap:0}#homeTop .logo>a{display:none}}
-/* #3055: 좁은 화면(480px 이하) 머리줄 — 로고는 그림만 두고 좌우 여백 16→12px·항목 간격 10→8px 로 줄여 로고·KO·러브트리 4.1·알림·테마·계정/로그인이 모두 화면 안에 들어오게 한다(보이는 크기와 44px 누름 칸은 그대로, 로그인 단추는 줄어들지 않게 flex:none). */
+/* #3055: 좁은 화면(480px 이하) 머리줄 — 로고는 그림만 두고 좌우 여백 16→12px·항목 간격 10→8px 로 줄여 로고·언어(지구본)·러브트리 4.1·알림·테마·계정/로그인이 모두 화면 안에 들어오게 한다(보이는 크기와 44px 누름 칸은 그대로, 로그인 단추는 줄어들지 않게 flex:none). */
 @media(max-width:480px){
  #homeTop{padding:0 12px;gap:8px}
  #homeTop .logo{font-size:0;gap:0}

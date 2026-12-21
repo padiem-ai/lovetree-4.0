@@ -854,7 +854,9 @@ test('#3043 v5 홈 친구 고르기: 누름 칸 44px 이상·로고 링크/오�
         assert.equal(boxes.find((b) => b.id === 'LoveTree'), undefined, width + ': 숨은 로고 링크는 누름 칸 계산에 없다 ' + JSON.stringify(boxes.map((b) => b.id)));
         const ko = boxes.find((b) => b.id === 'langGo');
         assert.ok(ko, width + ': 오른쪽 이웃 KO 언어 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
-        assert.equal(await p.evaluate(() => document.getElementById('langGo')?.textContent.trim()), 'KO', width + ': 오른쪽 이웃은 KO 언어 단추');
+        // #3073: 언어 단추는 지구본 그림 + 읽기 이름(언어 · 한국어), 좀은 머리줄은 이름 글자를 숨긴다.
+        const langBtn = await p.evaluate(() => { const b = document.getElementById('langGo'); return { globe: !!b?.querySelector('svg.langGlobe'), aria: b?.getAttribute('aria-label') || '', name: b?.querySelector('.langName')?.textContent || '' }; });
+        assert.deepEqual(langBtn, { globe: true, aria: '언어 · 한국어', name: '한국어' }, width + ': 오른쪽 이웃은 언어 단추(지구본 그림·읽기 이름)');
         assert.equal(hitOverlapV5(toggle.hit, ko.hit), null, width + ': 친구 고르기 누름 칸이 오른쪽 KO 단추 누름 칸과 겹치지 않는다 ' + JSON.stringify([toggle.hit, ko.hit]));
         assert.ok(ko.hit[0] >= toggle.hit[0] + toggle.hit[2] - 0.5, width + ': KO 단추는 친구 고르기 누름 칸 오른쪽에 있다 ' + JSON.stringify([toggle.hit, ko.hit]));
         const center = await p.evaluate(() => {

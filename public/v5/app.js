@@ -357,7 +357,8 @@ const LT=(()=>{
    box.querySelector('h1').textContent=T('loadFailedTitle');
    box.querySelector('p').textContent=T('loadFailedBody');
    const retry=box.querySelector('#loadFailRetry');retry.textContent=T('loadFailedRetry');retry.onclick=()=>location.reload();
-   const login=box.querySelector('#loadFailLogin');login.textContent=T('loadFailedLogin');login.href='/auth/login?next='+encodeURIComponent('/v5/?lang='+Lang.now);
+   const login=box.querySelector('#loadFailLogin');login.textContent=T('loadFailedLogin');// #3073: 로그인 주소에도 지금 화면 언어를 붙인다(next 안의 ?lang 과 같은 값).
+   login.href='/auth/login?next='+encodeURIComponent('/v5/?lang='+Lang.now)+'&lang='+encodeURIComponent(Lang.now);
    $('door').hidden=true;$('myhome').hidden=true;
    box.hidden=false;document.documentElement.classList.add('up');
  }

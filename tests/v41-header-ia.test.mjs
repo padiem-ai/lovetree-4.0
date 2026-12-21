@@ -133,7 +133,7 @@ test('자주색 단추는 한 화면에 하나 — 신규는 아래 첫 자리, 
 
 test('로그아웃 첫 버튼의 로그인 주소는 4.1 첫 화면으로 돌아온다', () => {
   assert.equal(HOME_LOGIN_NEXT, '/v41/');
-  assert.equal(homeStartLoginUrl(), '/auth/login?next=%2Fv41%2F');
+  assert.equal(homeStartLoginUrl(), '/auth/login?next=%2Fv41%2F&lang=ko');
   const url = new URL(homeStartLoginUrl(), 'https://lovetree-4-0.pages.dev');
   assert.equal(url.pathname, '/auth/login');
   assert.equal(url.searchParams.get('next'), '/v41/', '공용 인증이 받는 로컬 경로 형식이어야 한다');
