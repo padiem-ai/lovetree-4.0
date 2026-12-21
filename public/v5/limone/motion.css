@@ -18,7 +18,7 @@
 .cut{position:absolute;translate:-50% -50%;z-index:8003;padding:5px 13px;border-radius:15px;background:#2b2420;color:#fff;font-size:13px;font-weight:700}
 .pinboard .card{transition:rotate .2s,scale .2s}.pinboard .card.held .node{box-shadow:0 26px 38px #2a180c59}.card.settle,.word.settle{animation:settle .42s cubic-bezier(.2,.8,.3,1)}@keyframes settle{0%{scale:1.07}55%{scale:.975}to{scale:1}}
 .pinboard .card.aim{scale:1.06}.card.aim .pin{scale:1.6}.tying .pin{scale:1.25}
-.pin{transition:scale .18s;touch-action:none;width:clamp(12px,14%,21px)}button.pin{cursor:crosshair}button.pin:after{inset:-11px!important}
+.pin{transition:scale .18s;touch-action:none;width:clamp(12px,14%,21px)}button.pin{cursor:crosshair}button.pin:after{inset:-22px -16px -10px!important}
 .pin.p1{border-radius:22%;rotate:45deg;background:linear-gradient(135deg,#fff9 0 30%,transparent 31%),var(--pin)}
 .pin.p2{border-radius:0;box-shadow:none;background:none}.pin.p3,.pin.p4{border-radius:0;box-shadow:none;background:none}
 .pin:is(.p2,.p3,.p4):before{content:"";position:absolute;inset:-14%;background:var(--pin);clip-path:polygon(50% 0,62% 28%,92% 18%,74% 48%,100% 60%,69% 67%,76% 100%,50% 78%,24% 100%,31% 67%,0 60%,26% 48%,8% 18%,38% 28%)}
@@ -103,7 +103,7 @@
 .svMemo{margin:6px 0 0;font-size:14.5px;line-height:1.45;font-weight:600;color:#e2e0ea;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere;white-space:pre-line}
 /* 서재를 연 책 위에 놓는 [그림책] 단추(자리만 잡아 둔 것) */
 .shelfFoot{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;z-index:12;pointer-events:none}
-.shelfFoot button{pointer-events:auto;height:34px;padding:0 14px;border-radius:999px;background:#ffffffd0;color:#24232a;font-size:13.5px;font-weight:700;box-shadow:0 4px 12px #0003}
+.shelfFoot button{pointer-events:auto;height:44px;padding:0 14px;border-radius:999px;background:#ffffffd0;color:#24232a;font-size:13.5px;font-weight:700;box-shadow:0 4px 12px #0003}
 /* 기억조각상 점: 누르는 칸 44px 이상(#2929) */
 .statue .stop{min-width:44px;min-height:44px;justify-content:center}
 .shelfOpen .sb-back{min-height:44px;padding:0 18px}
@@ -142,3 +142,60 @@
 /* 그림책: 책갈피 숫자·한 장 넘기기 누름 칸 44px 이상 */
 .book .books button{min-width:44px}
 .book .turn{min-height:44px}
+
+/* #3029 후속: 보기 15종의 작은 단추 — 보이는 크기는 두고 누름 칸만 44px 이상으로 넓힌다 */
+/* 빛깔 칩 · 확대/맞춤: 칩 사이를 벌려 넓힌 누름 칸이 서로 겹치지 않게 한다 */
+.zoom{gap:18px}
+.variant{gap:18px}
+.zoom button,.variant button{position:relative}
+.zoom button:before,.variant button:before{content:"";position:absolute;inset:min(0px,calc((44px - 100%) / -2));border-radius:inherit}
+/* 나무 · 꽃 나무 · 밤 덩굴 · 마인드맵: 순간 카드와 + — 판이 줄어드는 만큼 같이 작아지므로 화면 기준 44px 을 판의 --z 로 나눠 넓힌다 */
+.field .twig>:is(.node,.bud){position:relative}
+.field .twig>:is(.node,.bud):before{content:"";position:absolute;inset:min(0px,calc((44px / var(--z,.6) - 100%) / -2));border-radius:inherit}
+/* 순간 카드 아래 메모 종이는 숫자표 아래로 — 숫자표와 겹치지 않게 */
+.field .twig>.node>.slip{top:calc(100% + 31px)}
+/* 보드: 카드 누름 칸 44px(보이는 카드는 그대로) */
+.pinboard .card .node:before{content:"";position:absolute;inset:min(0px,calc((44px - 100%) / -2));border-radius:inherit}
+/* 깔끔하게에서도 이 누름 칸들은 남긴다(clean-shape.css 가 .node:before·:after 를 숨긴다) */
+:host(.clean) :is(.field .twig>.node,.field .twig>.bud,.lp .cover .node,.pinboard .card .node):before{display:block!important}
+/* 보드 도구 줄(내 트리만): 그림자 안에는 바깥 tree.css 규칙이 닿지 않으므로 여기에 둔다 */
+.board .variant.tools{left:10px;top:10px;right:auto;gap:6px;padding:4px;justify-content:flex-start;flex-wrap:wrap;width:fit-content;max-width:calc(100% - 20px)}
+.board .variant.tools button{display:inline-flex;align-items:center;gap:4px;min-width:44px;min-height:44px;padding:0 7px;border-radius:12px;font-size:12.5px;font-weight:720;white-space:nowrap}
+.board .variant.tools button svg{flex:none;width:15px;height:15px}
+/* LP: 앨범 표지마다 누름 칸을 화면 기준 44px 로 넓힌다(lp.js 가 돌아선 각도·줄어든 만큼 키운 --hitw·--hith 를 넣는다) */
+.lp .cover .node:before{content:"";position:absolute;inset:min(0px,calc((var(--hith,0px) - 100%) / -2)) min(0px,calc((var(--hitw,0px) - 100%) / -2));border-radius:8px}
+/* 서재: [그림책] 은 판째 줄여 보여 글자가 6px 로 작아진다 — 화면 기준 44px 로 되돌린다 */
+.shelfFoot button{height:44px;transform:scale(calc(1 / var(--sh,1)));transform-origin:50% 100%}
+/* 서재를 연 책: 점 단추(보이는 크기는 두고 ::after 로 누름 칸 44px — 점 줄 넘침에 잘리지 않게 위아래 여백도 8px) */
+.svDots{gap:16px;padding:8px 2px}
+.svDots::before{top:22px}
+.svDot:after{content:"";position:absolute;inset:-8px;border-radius:50%}
+/* 달력: 기념일 날짜 칸(누름 칸 44px · 그림자 안이라 tree.css 규칙이 닿지 않는다) · 길: [더 보기] 44px */
+.calendar .calAnnivIn{min-width:110px;min-height:44px;font-size:12.5px;font-weight:660;color:#6b5b41}
+.pathFoot .line,.pathFoot .yes{height:44px}
+/* LP: 앨범 표지 숫자표는 앞 표지에만 — 뒤 표지 숫자가 칸 밖으로 잘리고, 메모가 붙은 표지에서는 메모와 겹친다 */
+.lp .cover .node:not([aria-pressed=true]) u,.lp .cover .node:has(.slip) u{display:none}
+/* 보드: 메모 종이는 카드 아래 가운데 · 카드 너비 안 — 긴 메모가 보기 칸 밖으로 잘리지 않게 */
+.pinboard .card .slip{left:50%;translate:-50% 0;max-width:100%}
+@container(max-width:420px){
+ /* 서재를 연 책: 좁은 칸에서는 영상 옆에 제목을 둬 제목 줄이 칸 아래로 잘리지 않게 */
+ .shelfOpen .svCard{flex-direction:row;align-items:center}
+ .shelfOpen .svPic,.shelfOpen .svPic.tall{width:54%;height:auto}
+}
+@container(max-width:400px){
+ /* LP: 앨범 표지 번호표·메모 종이는 좁은 칸에서 잘리므로 감춘다(메모는 쪽지 판에 그대로 보인다) */
+ .lp .cover .node u,.lp .cover .slip{display:none}
+ /* 달력: 좁은 칸에서 기념일 칸·날짜·사진·메모가 다 들어가게 줄인다 */
+ .calendar .pad{margin-top:0}
+ .calendar .leafday{padding:2.5% 4% 1%;gap:3px;border-top-width:12px}
+ .calendar .leafday .node{width:84%;aspect-ratio:2.7}
+ .calendar .leafday>.slip{font-size:13px;padding:4px 12px 5px}
+ .calendar .tear{z-index:4}
+ /* 보드 도구 줄: 좁은 칸에서는 그림만 남겨 44px 한 줄로(글자는 읽기 이름으로 남긴다) */
+ .board .variant.tools{gap:4px;padding:3px}
+ .board .variant.tools button{padding:0 4px;font-size:12px}
+ .board .variant.tools button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ /* 보드: 메모 종이는 카드 바로 아래로 — 다음 줄 카드와 겹치지 않게. 메모가 붙은 카드는 숫자표 대신 메모를 보인다 */
+ .pinboard .card .slip{top:calc(100% + 5px);font-size:12px;padding:3px 8px 4px}
+ .pinboard .card:has(.slip) u{display:none}
+}
