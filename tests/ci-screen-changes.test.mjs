@@ -802,3 +802,74 @@ test('#2025 잡을 하나라도 고르면 화면 검사기 범위(screens)는 �
   assert.equal(classify(['server/http.js']).screens, 'all');
   assert.equal(classify(['server/index.js']).screens, 'none');
 });
+
+// ---- 4.1 화면 잡과 러브트리 5 서버 연결 잡을 바뀐 파일로 가른다 ----
+const v5WorkflowPaths = workflow => {
+  const lines = workflow.replace(/\r\n/g, '\n').split('\n');
+  const start = lines.findIndex(line => /^    paths:\s*$/.test(line));
+  const found = [];
+  for (let i = start + 1; start >= 0 && i < lines.length && /^\s+(-|#)/.test(lines[i]); i++) {
+    const match = lines[i].match(/^\s+-\s+'([^']+)'/);
+    if (match) found.push(match[1]);
+  }
+  return found;
+};
+const v5PathGlob = pattern => new RegExp('^' + pattern.replace(/[.+^$(){}|[\]\\]/g, '\\$&')
+  .replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*') + '$');
+const v5PathMatches = (workflow, files) => v5WorkflowPaths(workflow)
+  .some(pattern => files.some(file => v5PathGlob(pattern).test(file)));
+
+test('v5만 바꾼 변경은 4.1 화면 잡 0개, 4.1만 바꾼 변경은 v5 서버 연결 잡 0개다', () => {
+  const v5Only = [
+    'public/v5/app.js', 'public/v5/limone/lang/ko.js', 'public/v5/limone/play.css',
+    'tests/v5-server-browser-2840.test.mjs', 'tests/helpers/v5-server-2840.mjs'
+  ];
+  assert.equal(pickJobs(v5Only), 'none', 'v5만 바꾸면 4.1 화면 잡 0개');
+  assert.equal(pickScreens(v5Only), 'none');
+  assert.equal(classify(v5Only).changed, false);
+  assert.equal(mapPicked(['public/v5/app.js']), false);
+  assert.equal(requiresPreview(['public/v5/app.js']), true, 'v5 공개 파일은 미리보기 배포 검사를 돌린다');
+  const v5 = readFileSync(new URL('../.github/workflows/v5-server-2840.yml', import.meta.url), 'utf8');
+  const board = readFileSync(new URL('../.github/workflows/board-overlay-1365.yml', import.meta.url), 'utf8');
+  const visit = readFileSync(new URL('../.github/workflows/visit-caption-1765.yml', import.meta.url), 'utf8');
+  assert.equal(v5PathMatches(v5, ['public/v41/views/board/board.js', 'public/v41/shell.css', 'tests/v41-board-overlay-1365.test.mjs']), false, '4.1만 바꾸면 v5 서버 연결 잡 0개');
+  assert.equal(v5PathMatches(v5, v5Only), true, 'v5 파일이 바뀌면 v5 서버 연결 잡이 돈다');
+  assert.equal(v5PathMatches(v5, ['public/v5/limone/lang/ko.js']), true, 'v5 사전만 바뀌어도 v5 서버 연결 잡이 돈다');
+  assert.equal(v5PathMatches(board, v5Only), false, 'v5만 바꾸면 보드 덮개 잡 0개');
+  assert.equal(v5PathMatches(visit, v5Only), false, 'v5만 바꾸면 방문 안내 잡 0개');
+  assert.equal(v5PathMatches(board, ['public/v41/views/track58-pinboard.html']), true, '4.1 보드 파일이 바뀌면 보드 덮개 잡이 돈다');
+  assert.equal(v5PathMatches(visit, ['public/v41/i18n/ko.mjs']), true, '4.1 방문 파일이 바뀌면 방문 안내 잡이 돈다');
+  const mixed = pickJobs([...v5Only, 'public/v41/views/board/board.js']);
+  assert.ok(mixed !== 'all' && mixed !== 'none' && mixed.split(',').includes('screen-board'), 'v5와 4.1이 섞이면 4.1 쪽 바뀐 파일이 고른 잡만 돈다: ' + mixed);
+});
+
+test('공용 파일이 바뀌면 4.1 화면 잡과 v5 서버 연결 잡이 모두 돈다', () => {
+  for (const file of ['package.json', 'package-lock.json', '.github/workflows/preview-check.yml', 'tests/helpers/screen-audit.mjs']) {
+    assert.equal(pickJobs([file]), 'all', file + ' → 4.1 화면 잡 전부');
+  }
+  const v5 = readFileSync(new URL('../.github/workflows/v5-server-2840.yml', import.meta.url), 'utf8');
+  for (const file of ['package.json', 'package-lock.json', 'server/index.js', 'server/v5-cup-service.js', 'tests/helpers/v5-server-2840.mjs', '.github/workflows/preview-check.yml', 'public/v41/domain.mjs']) {
+    assert.equal(v5PathMatches(v5, [file]), true, file + ' → v5 서버 연결 잡 전부');
+  }
+  for (const [name, publicFile] of [['board-overlay-1365.yml', 'public/v41/views/track58-pinboard.html'], ['visit-caption-1765.yml', 'public/v41/i18n/ko.mjs']]) {
+    const workflow = readFileSync(new URL('../.github/workflows/' + name, import.meta.url), 'utf8');
+    for (const file of ['package.json', 'package-lock.json', 'server/index.js', '.github/workflows/preview-check.yml', publicFile]) {
+      assert.equal(v5PathMatches(workflow, [file]), true, name + ': ' + file);
+    }
+  }
+});
+
+test('v5만 바꾼 PR도 4.1 필수 미리보기 검사(모음 잡)는 통과로 끝난다', () => {
+  const v5Only = ['public/v5/app.js', 'public/v5/limone/lang/ko.js', 'tests/v5-server-browser-2840.test.mjs'];
+  assert.equal(pickJobs(v5Only), 'none');
+  const deployed = { result: 'success', outputs: { previewUrl: 'https://candidate.lovetree-4-0.pages.dev', postdeploy: 'success' } };
+  const gate = (previewRequired, deploy) => ({
+    'screen-changes': { result: 'success', outputs: { changed: 'false', jobs: 'none', preview_required: String(previewRequired), mode: 'pr' } },
+    deploy,
+    ...Object.fromEntries(ALL_JOBS.map(job => [job, { result: 'skipped' }]))
+  });
+  const pr = { readyPr: true, eventName: 'pull_request' };
+  assert.equal(aggregate(gate(true, deployed), pr).ok, true, '배포 검사가 필요한 v5 변경도 미리보기 모음 잡 통과');
+  assert.equal(aggregate(gate(false, { result: 'skipped' }), pr).ok, true, 'v5 시험만 바꾼 경우 배포 검사 건너뜀도 미리보기 모음 잡 통과');
+  assert.equal(aggregate(gate(true, { result: 'failure' }), pr).ok, false, '배포 검사가 실패하면 모음 잡도 실패');
+});
