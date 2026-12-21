@@ -457,8 +457,18 @@ const ServerApi=(()=>{
   return new Promise(()=>{});
  }
  async function leave(){
-  await fetch('/auth/logout',{method:'POST',credentials:'same-origin'}).catch(()=>{});
-  me=null;doc=null;shares=null;return null;
+  // #3050: 4.1 로그아웃과 같은 서버 길(POST /auth/logout)로 나가고, 로그인 표시·캐시를 비운다.
+  const subject=doc?.subject||'';
+  await fetch('/auth/logout',{method:'POST',credentials:'same-origin',headers:{accept:'application/json'}}).catch(()=>{});
+  me=null;doc=null;shares=null;
+  try{
+   localStorage.removeItem('lovetree.v41.login-subject');
+   for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith('lovetree.v41.workspace-cache:'))localStorage.removeItem(k)}
+   if(subject){localStorage.removeItem('lt5.extra.'+subject);localStorage.removeItem('lt5.extrasImported.'+subject)}
+   localStorage.removeItem('lt72.pendingPlay');
+  }catch{}
+  try{sessionStorage.removeItem(NEXT_KEY)}catch{}
+  return null;
  }
 
  // ---------- 댓글 · 마음 · 팔로우 (4.1 과 같은 공개 경로) ----------
