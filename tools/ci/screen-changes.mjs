@@ -216,9 +216,9 @@ function analyze(changedFiles, jobTests, root) {
     if (ALWAYS_ALL.some(pattern => pattern.test(f))) return { all: true, areas, tests };
     // 보관한 4.0은 운영 화면·화면 시험 대상이 아니다.
     if (f.startsWith('legacy-4.0/')) continue;
-    // 러브트리 5 화면·사전·도우미는 5 서버 연결 워크플로 몫이다 — 4.1 화면 잡을 일으키지 않는다.
+    // 러브트리 5 화면·사전·도우미와 5.1 미리 보기 껍데기(public/v51/)는 5 서버 연결 워크플로 몫이다 — 4.1 화면 잡을 일으키지 않는다.
     // 5 와 4.1 이 함께 쓰는 공용 파일은 위의 공용 규칙(ALWAYS_ALL·SHARED_SCREEN_SOURCES·시험 도우미 의존)이 따로 고른다.
-    if (f.startsWith('public/v5/')) continue;
+    if (f.startsWith('public/v5/') || f.startsWith('public/v51/')) continue;
     const sourceOwners = SCREEN_SOURCE_OWNERS[f];
     if (sourceOwners) { sourceOwners.forEach(area => areas.add(area)); continue; }
     // 공용 셸과 프레임 메시지는 어느 화면에서든 호출하므로 전체를 고른다.

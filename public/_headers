@@ -6,3 +6,5 @@
   Cache-Control: no-cache
 /v5/*
   X-Robots-Tag: noindex
+/v51/*
+  X-Robots-Tag: noindex

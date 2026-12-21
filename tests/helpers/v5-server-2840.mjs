@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, sep } from 'node:path';
 import { createApiHandler } from '../../server/http.js';
 import { createWorkspaceService } from '../../server/workspace-service.js';
 import { createMemoryWorkspaceRepo } from '../../server/testing/memory-workspace-repo.js';
@@ -43,7 +43,8 @@ import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-
 
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
-const V5_PAGES = /^\/v5\/(door|space|tree|new|result|room|mix|moments|trees|lovees)\/?$|^\/v5\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
+// #3063 M0: 5.1 미리 보기(/v51/)도 /v5/ 와 같은 쪽(index.html)과 화면 주소 규칙을 쓴다.
+const V5_PAGES = /^\/(?:v5|v51)\/(door|space|tree|new|result|room|mix|moments|trees|lovees)\/?$|^\/(?:v5|v51)\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
 // 시험 서버 주소는 Chromium 이 막는 포트(6000·6665~6669·10080 등)를 피해 연다 — Windows 동적 포트가 그 사이에 걸리면 ERR_UNSAFE_PORT 가 난다.
 const SAFE_PORT_MIN = 41000;
 const SAFE_PORT_MAX = 49999;
@@ -215,9 +216,15 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
-      const file = V5_PAGES.test(path) || path === '/v5/' ? '/v5/index.html' : path.endsWith('/') ? path + 'index.html' : path;
+      // #3063 M0: 정적 경로는 먼저 풀어 본 뒤 '..'·NUL·루트 밖을 막는다(경로 이탈 403).
+      let decoded;
+      try { decoded = decodeURIComponent(path); } catch { return send(res, 400, {}); }
+      if (decoded.includes('\0') || decoded.split(/[\\/]/).includes('..')) return send(res, 403, {});
+      const page = V5_PAGES.test(decoded) || decoded === '/v5/' || decoded === '/v5' || decoded === '/v51/' || decoded === '/v51';
+      const file = page ? (decoded === '/v51' || decoded.startsWith('/v51/') ? '/v51/index.html' : '/v5/index.html') : decoded.endsWith('/') ? decoded + 'index.html' : decoded;
       const full = normalize(join(root, file));
-      if (!full.startsWith(normalize(root))) return send(res, 403, {});
+      const baseDir = normalize(root);
+      if (full !== baseDir && !full.startsWith(baseDir.endsWith(sep) ? baseDir : baseDir + sep)) return send(res, 403, {});
       const data = await readFile(full);
       res.writeHead(200, { 'content-type': TYPES[extname(full)] || 'application/octet-stream' }); res.end(data);
     } catch { if (!res.headersSent) send(res, 404, { error: { code: 'not_found' } }); }

@@ -829,6 +829,12 @@ test('v5만 바꾼 변경은 4.1 화면 잡 0개, 4.1만 바꾼 변경은 v5 서
   assert.equal(classify(v5Only).changed, false);
   assert.equal(mapPicked(['public/v5/app.js']), false);
   assert.equal(requiresPreview(['public/v5/app.js']), true, 'v5 공개 파일은 미리보기 배포 검사를 돌린다');
+  // #3063 M0: 5.1 미리 보기 껍데기(public/v51/)도 v5 와 같이 4.1 화면 잡을 일으키지 않는다.
+  assert.equal(pickJobs(['public/v51/index.html']), 'none', 'public/v51/ 만 바꾸면 4.1 화면 잡 0개');
+  assert.equal(pickScreens(['public/v51/index.html']), 'none');
+  assert.equal(classify(['public/v51/index.html']).changed, false);
+  assert.equal(requiresPreview(['public/v51/index.html']), true, 'public/v51/ 도 미리보기 배포 검사는 돌린다');
+  assert.equal(pickJobs(['public/v51/index.html', 'public/v5/app.js']), 'none', 'v51·v5 만 바꾸면 4.1 화면 잡 0개');
   const v5 = readFileSync(new URL('../.github/workflows/v5-server-2840.yml', import.meta.url), 'utf8');
   const board = readFileSync(new URL('../.github/workflows/board-overlay-1365.yml', import.meta.url), 'utf8');
   const visit = readFileSync(new URL('../.github/workflows/visit-caption-1765.yml', import.meta.url), 'utf8');

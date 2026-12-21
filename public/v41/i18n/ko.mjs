@@ -302,6 +302,7 @@ export default {
   'account.todayJournal': '오늘 사용 일지',
   'account.home': '첫 화면으로',
   'account.v5Preview': '새 러브트리 5 미리 보기',
+  'account.v51Preview': '러브트리 5.1 미리 보기',
   'shell.v5Preview': '러브트리 5 미리 보기',
   'shell.v5Go': '러브트리 5',
   'account.logout': '로그아웃',
