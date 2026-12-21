@@ -1214,5 +1214,6 @@ globalThis.LANG={
  "shareRevokedNote":"주인이 공유를 취소했거나 나만 보기로 바꿨어요.",
  "flowComments":"댓글 흘려보내기",
  "flowHint":"재생하면 이 순간에 남긴 댓글이 재생 시각에 맞춰 흘러가요",
- "talkSeeMoment":"이 순간 댓글 보기"
+ "talkSeeMoment":"이 순간 댓글 보기",
+ "heroDoor":"대문 구경하기"
 };

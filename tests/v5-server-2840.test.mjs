@@ -1247,6 +1247,18 @@ test('#3000 묶음 C 보기 허용 목록: 길(path)이 서버에 저장되어 �
 
 });
 
+// #3000 묶음 B: 화면이 쓰는 기기 우선 저장(saveExtras)은 서버가 거절하면 조용히 삼키지 않고 알린다.
+// (쪽지 공개처럼 사용자가 누른 저장이 429 등으로 거절됐는데 성공한 줄 알고 지나가면 안 된다.)
+test('#3000 묶음 B 저장 실패: 기기 우선 저장은 서버가 거절하면 기기 값을 남기고 오류를 올린다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public', fail: (path, method) => path === '/api/v5/tree-extras' && method === 'PUT' ? 503 : 0 });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const one = await a.call('save', { tree: { name: '실패 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } });
+  await assert.rejects(() => a.api.saveExtras(one.key, { memoOpen: true }), (error) => String(error.message) === '503', '서버 거절을 조용히 넘기지 않는다');
+  const local = await a.api.readExtras({ treeId: one.key });
+  assert.equal(local?.memoOpen, true, '기기 값은 남는다');
+});
+
 test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 공유 주소로 되며, bare 면 메모성 값이 빠지고 취소·비공개·남의 변경은 막힌다', async (t) => {
   const server = await startV5Server({ root: ROOT + 'public' });
   t.after(() => server.close());
