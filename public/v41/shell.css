@@ -1842,7 +1842,8 @@ body.lt-book-lightbox-open #lt-visitor-caption{visibility:hidden}
    글꼴이 늦게 오는 느린 연결(리눅스 대체 글꼴)에서 첫 그림 뒤 화면 탭이 30px 넘게 밀렸다. 칸 사이 간격(--lt-head-*)과 보이는 모양은 그대로다.
    '책' 탭은 #1488의 누름 크기(최소 44px)와 같은 44px로 둔다. */
 @media(min-width:781px){
- .app-header .brand{flex:0 0 auto;width:auto;min-width:101px}
+ /* #3056 보완: 로고 칸은 글꼴과 상관없이 같은 폭을 쓴다 — 늦게 오는 글꼴에서 로고가 101↔108.45px로 흔들려 탐색 줄이 밀리지 않게 두 글꼴 모두 들어가는 109px 고정. */
+ .app-header .brand{flex:0 0 109px;width:109px}
  /* #3056: 화면 탭도 말마다 글자 폭이 달라 고정 45px 칸에서는 긴 말(es·pt 'Biblioteca'·'Tablero')이 칸 밖으로 뻗었다 — 내용만큼 넓히고 최소 45px를 지킨다. */
  .app-header .tree-frame .tree-views>button[data-view]{width:auto;min-width:45px;padding-inline:10px}
  .app-header .tree-frame .tree-views>button[data-view="track59-sketchbook.html"]{min-width:44px}
@@ -2289,7 +2290,7 @@ body.lt-book-lightbox-open #stage>#view{inset:0;width:100%;height:100%;padding:0
     로고와 5 단추 두 칸에 130px만 남는다. 로고는 12px 'LoveTree'(~49px)를 50px 고정 칸에 넣고(버전 표기는 접는다),
     5 단추는 눌림 글자 13px 기준을 지키면서 좌우 여백을 1px로 줄여 가장 넓은 일본어(~78px)까지 합 128px로 들어간다.
     버전 표기를 접은 로고는 .brand-word(12px)만 남아 시험의 'LoveTree4.1' 글자는 그대로다. */
- html[lang] .app-header .brand{flex:0 0 auto;width:auto;min-width:50px}
+ html[lang] .app-header .brand{flex:0 0 50px;width:50px}
  html .app-header .brand small{display:none}
  /* 로고 글자는 언어와 상관없이 같은 라틴 글꼴(Pretendard)로 둔다 — 일본어 브라우저 글꼴(넓은 유고딕 등)로 바뀌면 두 칸 합이 넘친다. */
  html .app-header .brand>span{font-family:'Pretendard Variable',Pretendard,'LT UI Metric Fallback KR','LT UI Metric Fallback Noto','LT UI Metric Fallback Apple','Noto Sans KR',system-ui,sans-serif;font-size:12px;letter-spacing:-.03em}
@@ -2308,7 +2309,7 @@ body.lt-book-lightbox-open #stage>#view{inset:0;width:100%;height:100%;padding:0
 /* #3031: 781~1199px 중간 너비 — 5 단추가 들어가면서 머리줄 한 줄이 넘치지 않게 로고·5 단추를 좁은 화면과 같은 모양으로 줄인다.
    로고 56px(버전 표기 접음)·5 단추 좌우 6px. 화면 탭·둘러보기·도우미 칸은 topmenu.css·assist.css의 같은 폭 규칙이 맡는다. */
 @media(min-width:781px) and (max-width:1199px){
- html[lang] .app-header .brand{flex:0 0 auto;width:auto;min-width:56px}
+ html[lang] .app-header .brand{flex:0 0 56px;width:56px}
  html[lang] .app-header .brand small{display:none}
  html[lang] .app-header .brand>span{font-family:'Pretendard Variable',Pretendard,'Noto Sans KR',system-ui,sans-serif;font-size:12px;letter-spacing:-.03em}
  html[lang][data-lt-theme=garden] .app-header .brand>span{font-family:'Gowun Batang',var(--lt-reading);font-size:12px;letter-spacing:-.03em}
