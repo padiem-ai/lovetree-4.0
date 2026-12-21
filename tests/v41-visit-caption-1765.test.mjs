@@ -46,7 +46,7 @@ const exploreCard = {
 async function boot(browser, width, height, { tree = visitTree, theme = 'night', owner, ownerTrees = 0, signedIn = false, aiTester = false, thumb = THUMB } = {}) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   const writes = [];
   await ctx.addInitScript(value => localStorage.setItem('lt41.theme', value), theme);
   await ctx.route('**/*', (route) => {
@@ -1260,7 +1260,7 @@ const visitTree2347 = {
 async function boot2347(browser, width, height, { theme = 'night', signedIn = true } = {}) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   const calls = [];
   let hearted = false;
   let hearts = 5;

@@ -41,7 +41,7 @@ for(const width of [1440,390])test(`최근 삭제 사진·영상 복원과 영�
  const oldPhoto=Promise.withResolvers(), releaseOldPhoto=Promise.withResolvers(), oldPhotoFinished=Promise.withResolvers();
  t.after(()=>releaseOldPhoto.resolve());
  browser=await chromium.launch({headless:true});
- const page=await browser.newPage({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+ const page=await browser.newPage({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
  await page.addInitScript(()=>{
   window.LT41_UPLOADS_ENABLED=true;
   localStorage.setItem('lt41.tips.firstTree','1');
@@ -201,7 +201,7 @@ test(`캐시에 남은 삭제 사진이 다른 순간에서 보이지 않는다 
   const handler=createMediaHandler({authenticate:async()=>principal,productId:principal.productId,store,publicOrigin:base});
   const photoGets=[];
   browser=await chromium.launch({headless:true});
-  const page=await browser.newPage({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+  const page=await browser.newPage({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
   await page.addInitScript(()=>{
    window.LT41_UPLOADS_ENABLED=true;
    localStorage.setItem('lt41.tips.firstTree','1');

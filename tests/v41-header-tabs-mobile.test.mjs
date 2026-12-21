@@ -32,7 +32,7 @@ test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 �
   let browser;
   try {
     browser = await chromium952.launch({ headless: true });
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
     await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
@@ -105,7 +105,7 @@ test('#1942 32번 1440: 머리줄과 계정 메뉴에 같은 탭을 보이지 �
   try {
     browser = await chromium952.launch({ headless: true });
     for (const member of [true, false]) {
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
         await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -185,7 +185,7 @@ test('#1029 트리 이름 2·8·20자 × 1440·390 × 정원·밤: 단추 폭·�
       for (const theme of ['garden', 'night']) {
         for (const len of [2, 8, 20]) {
           const name = '가'.repeat(len);
-          const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+          const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: 900 }, reducedMotion: 'reduce' });
           await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
           await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
           await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree1029(name)] }, subject: '시험 계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
@@ -301,7 +301,7 @@ test('#2078 7번 시험 보기 토글: 메뉴에 늘 있고 상태를 문구로 
   const browser = await chromium952.launch();
   try {
     for (const [width, height] of [[390, 844], [1440, 900]]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
         await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -358,7 +358,7 @@ test('#2117 시험 보기 토글: 저장이 없는 새 브라우저에서도 켜
   const browser = await chromium952.launch();
   try {
     for (const [width, height] of [[390, 844], [1440, 900]]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         // 저장이 없는 새 브라우저: 테마만 심고 lt41.try·lt41.try.last 는 심지 않는다.
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
@@ -416,7 +416,7 @@ test('#2078 7번 시험 보기 토글: 꺼져 있어도 메뉴에 줄이 있다(
   const browser = await chromium952.launch();
   try {
     for (const [width, height] of [[390, 844], [1440, 900]]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
         await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -470,7 +470,7 @@ test('#1443 흔적 없는 첫 그림: 로그인 표식이 있는 회원은 내 �
     for (const { who, hash, width, theme, stored } of cases) {
       const member = who === '회원';
       const key = [who, hash, width, theme, stored ? '흔적 ' + stored : '흔적 없음'].join(' ');
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : width === 844 ? 390 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : width === 844 ? 390 : 900 }, reducedMotion: 'reduce' });
       try {
         if (member) await ctx.addInitScript(() => {
           const own = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
@@ -557,7 +557,7 @@ test('#2501 방문 주소에서는 ✦가 나타나지 않고, 손님 홈으로 
     const visit = { ok: true, visit: { shareId: SHARE_ID, view: 'shelf', entryMomentId: tree.moments[0].id, prefs: {} }, tree, shelf: [] };
     for (const [width, height] of [[390, 844], [844, 390]]) {
       for (const [hash, endpoint] of [[`#visit/${SHARE_ID}/shelf`, `/api/public/visits/${SHARE_ID}`], ['#u/qa_owner/shelf', '/api/public/people/qa_owner/visit']]) {
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         try {
           const reply = Promise.withResolvers();
           await ctx.route('**/api/**', r => r.fulfill({ status: ['/api/account', '/api/workspace'].includes(new URL(r.request().url()).pathname) ? 401 : 200, json: { ok: false, items: [] } }));

@@ -54,4 +54,5 @@ test('실제 브라우저 대신 실행 인자를 가로채 headless 값을 확�
     await result.close();
   }
   assert.deepEqual(calls.map((entry) => entry.headless), [true, true, false]);
+  assert.deepEqual(calls.map((entry) => entry.locale), ['ko-KR', 'ko-KR', 'ko-KR'], '기본 문맥 locale ko-KR');
 });

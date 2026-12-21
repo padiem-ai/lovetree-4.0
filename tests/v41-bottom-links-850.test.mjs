@@ -64,7 +64,7 @@ test('#850 하단 링크와 지도·그래프 하단 요소 겹침 0(1440·390)'
   const results = [];
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') }));
       await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -622,7 +622,7 @@ test('#1761 공통 아래 줄: 네 링크 간격·왼쪽 여백이 위쪽 내용
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height } });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       const page = await ctx.newPage();
       await page.goto(base + '/v41/', { waitUntil: 'load' });

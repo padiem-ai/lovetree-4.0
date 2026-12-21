@@ -159,7 +159,7 @@ test('970 실행: 모아둔 순간 — 목록·누르면 맞는 상세·닫으�
   try {
     const {box, other} = inboxFixture();
     for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({viewport: {width, height: width === 390 ? 844 : 900}, reducedMotion: 'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width, height: width === 390 ? 844 : 900}, reducedMotion: 'reduce'});
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       // 재현용: LT_970_CPU_RATE=4 또는 6일 때만 CPU 제한과 준비 시점 기록을 켠다.
       const rate = Number(process.env.LT_970_CPU_RATE || 0);

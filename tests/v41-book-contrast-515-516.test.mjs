@@ -63,7 +63,7 @@ async function measure(page, frame, selector) {
 }
 
 async function openBook(browser, base, width, theme) {
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : width === 1024 ? 768 : 900 } });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : width === 1024 ? 768 : 900 } });
   await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   const page = await ctx.newPage();
   const errors = [];

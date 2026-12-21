@@ -230,7 +230,7 @@ function workspaceOf(tree) {
 }
 
 async function openWorkspacePage(browser, base, workspace, { width, height, trial }) {
-  const ctx = await browser.newContext({
+  const ctx = await browser.newContext({ locale: 'ko-KR',
     viewport: { width, height }, reducedMotion: 'reduce',
     hasTouch: width <= 780, isMobile: width <= 780, acceptDownloads: true
   });
@@ -279,7 +279,7 @@ test('#2251 결산 시험판 화면: 스위치 꺼짐이면 입구 없음 · 켜
 
     // ── 남의 화면(로그아웃·예시): 스위치가 켜져 있어도 입구가 없다 ──
     {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
       try {
         const page = await ctx.newPage();
         await page.route('**/api/**', (route) => route.abort());

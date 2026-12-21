@@ -1322,7 +1322,7 @@ test('#1437 delayed member response does not paint guest title, corrects stale h
  ];
  try{
   for(const width of [1440,390])for(const scenario of testCases){
-   const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
    try{
     await ctx.addInitScript(hint=>{
      if(hint){try{localStorage.setItem('lt41.homeTitleHasMoments.v1','1')}catch{}}
@@ -1390,7 +1390,7 @@ test('#1437 pending center is text-free until confirmed response and reserves st
  const tree=tree952({subject:'시험 순간',count:3});
  try{
   for(const width of [1440,390])for(const asMember of [true,false]){
-   const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
    try{
     await ctx.route('**/*',route=>{
      const u=new URL(route.request().url());if(u.origin!==base)return route.abort();
@@ -1440,7 +1440,7 @@ test('#1442 title wait 400ms and slow 5s, owned empty has no example cards', {sk
  const tree=tree952({subject:'시험 순간',count:3});
  try{
   for(const width of [1440,390])for(const theme of ['night','garden']){
-   const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
    try{
     await ctx.addInitScript(themeName=>{try{localStorage.setItem('lt41.theme',themeName)}catch{}},theme);
     await ctx.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==base)return route.abort();if(u.pathname.startsWith('/api/'))return route.fulfill({status:200,json:{ok:true,items:[]}});return route.continue();});
@@ -1514,7 +1514,7 @@ test('#1442 title wait 400ms and slow 5s, owned empty has no example cards', {sk
 async function boot1487(browser, { width, hash, workspace, hold = false }) {
   const server = await serve({}, {port:Number(process.env.LT_TEST_PORT)||0});
   const base = 'http://127.0.0.1:' + server.address().port;
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
   await ctx.addInitScript(() => {
     try { localStorage.setItem('lt41.updatesSeen', '999.0.0'); localStorage.setItem('lt41.tips.firstTree', '1'); } catch {}
     // 확인 중(data-lt-auth-phase=pending)에 손님 안내가 한 번이라도 보였는지 기록한다.
@@ -1770,7 +1770,7 @@ test('#1535 deployment chunk recovery is bounded and shared by the home frame', 
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     for (const mode of ['once','always','frame','late']) {
-      const ctx = await browser.newContext();
+      const ctx = await browser.newContext({ locale: 'ko-KR' });
       let docs=0, bad=0;
       try {
         await ctx.route('**/*', async r => {
@@ -2086,7 +2086,7 @@ test('#1844 방문자가 둘러보기에서 서재·트리·보드·책·지도�
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
       const server = await serve({}, { port: 0 });
       const base = `http://127.0.0.1:${server.address().port}`;
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width === 390, isMobile: width === 390 });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width === 390, isMobile: width === 390 });
       await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       // 로그아웃 방문자의 실제 응답(운영 /api/account 401)과 같은 모양으로 둔다.
       await ctx.route('**/*', route => {
@@ -2775,7 +2775,7 @@ const IPHONE_UA_2372 = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) A
 async function boot2372(browser, { width, theme, trees, userAgent = '', snoozeUntil = null }) {
   const server = await serve({}, { port: Number(process.env.LT_TEST_PORT) || 0 });
   const base = 'http://127.0.0.1:' + server.address().port;
-  const ctx = await browser.newContext({
+  const ctx = await browser.newContext({ locale: 'ko-KR',
     viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce',
     ...(userAgent ? { userAgent } : {}),
   });

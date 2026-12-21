@@ -666,6 +666,7 @@ export function createAuthChecks(sessionLoggedIn) {
         channel: BROWSER_CHANNEL,
         headless: true,
         viewport: { width: 1440, height: 900 },
+        locale: 'ko-KR',
         args: ['--disable-blink-features=AutomationControlled', '--no-first-run', '--no-default-browser-check']
       });
     } catch (error) {

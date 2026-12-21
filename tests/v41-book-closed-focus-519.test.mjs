@@ -49,7 +49,7 @@ test('#519 책의 닫힌 창은 초점을 받지 않고, 열면 받고 닫으면
   try {
     browser = await chromium.launch({ headless: true });
     for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1024, height: 768 } });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       const page = await ctx.newPage();
       const errors = [];
@@ -101,7 +101,7 @@ test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 �
   try {
     browser = await chromium.launch({ headless: true, args: ['--lt-rare-ac-2049'] });
     for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 } });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       let tree = createTree({ subject: '초점 점검', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
       tree.title = '초점 책';
@@ -226,7 +226,7 @@ test('#2049 책 상세 닫기 뒤 늦게 다시 그려도 같은 카드에 초�
   try {
     browser = await chromium.launch({ headless: true, args: ['--lt-rare-ac-2049'] });
     for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(t => { localStorage.setItem('lt41.theme', t); }, theme);
         let tree = createTree({ subject: '초점', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
@@ -279,7 +279,7 @@ test('#1712 후속 재생기 영역과 상세 판의 원본 링크도 단추와 
   try {
     browser = await chromium.launch({ headless: true });
     for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 } });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       let tree = createTree({ subject: '초점 점검', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
       tree.title = '초점 책';
@@ -378,7 +378,7 @@ test('#1712 후속: 재생 창 열고 닫기를 반복해도 재생기 초점 �
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, 'night');
     let tree = createTree({ subject: '초점 점검', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
     tree.title = '초점 책';
@@ -451,7 +451,7 @@ test('#1757 순간 목차는 바깥 클릭·Esc로 닫히고 초점이 연 단�
   try {
     for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
       const tag = `${width}x${height}/${theme}`;
-      const ctx = await browser.newContext({ viewport: { width, height } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height } });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       const page = await ctx.newPage();
       await page.goto(`${base}/v41/#book`, { waitUntil: 'load' });
@@ -531,7 +531,7 @@ test('#1785 재생 창의 재생기 안에서 Tab으로 나오면 닫기 단추�
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
     let tree = createTree({ subject: '재생 초점', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
     tree.title = '재생 초점 책';
@@ -624,7 +624,7 @@ test('#1924 순간 3000개 책에서 모든 장을 넘기고 두 목차는 보�
   let browser, ctx;
   try {
     browser = await chromium.launch({ headless: true });
-    ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
     await ctx.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.hostname === 'i.ytimg.com') return route.fulfill({ contentType: 'image/png', body: thumbnail });

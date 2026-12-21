@@ -4,7 +4,7 @@ import { COMMUNITY_CARDS, MINE_POSTS, THUMB, clickToolbarTreeChoice, firstTree, 
 export async function audit657Book({ page, context, take, base, width, height, theme, rows, browser, frameOf, auditSelected }) {
     if (auditSelected('book')) {
     // 책(공유 링크) — 첫 장부터 마지막 장까지 넘기며 매 장 검사
-    const ctx2 = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    const ctx2 = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
     await ctx2.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
     await ctx2.route('**://i.ytimg.com/**', THUMB);
     await ctx2.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));

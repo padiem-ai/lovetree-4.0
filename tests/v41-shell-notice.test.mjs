@@ -155,7 +155,7 @@ test('952 실행: 부팅 뒤 첫 순간 안내는 기록 0개 계정에만 뜬�
       [[tree952(1)], null],
       [[], '반가워요. 첫 순간을 남겨 보세요.']
     ]) {
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
       await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
@@ -221,7 +221,7 @@ test('#952: 늦은 새 소식·회원 응답에서도 부팅 완료 안내는 �
     ]) {
       const { name, trees, status, delay, cpu } = scenario;
       const expected = trees.length ? null : '반가워요. 첫 순간을 남겨 보세요.';
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         // #2174: 손님 첫 방문에는 새 소식 카드가 뜨지 않는다(첫 방문 안내가 대신 뜬다). 아래 시험은 카드를 기대하므로
         // 로그인하지 않은 손님(401·503)은 이미 와 본 손님으로 시작한다. 기대 문구·판정은 그대로다.
@@ -300,7 +300,7 @@ test('#2174 손님 첫 방문: 카드 없이 안내, 닫고 다시 오면 카드
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium952n.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     try {
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -343,7 +343,7 @@ test('#2624 로그인: 트리 없으면 안내가 닫기 전까지 보이고 트
   const browser = await chromium952n.launch();
   try {
     for (const trees of [[], [tree952(1)]]) {
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
         await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -402,7 +402,7 @@ test('1076 실행: 첫 순간 안내는 첫 진입 1번, 화면 이동 0번, 계
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium952n.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     await ctx.addInitScript(() => {
       try { localStorage.setItem('lt41.theme', 'garden'); } catch {}
       window.__toastShows = 0;
@@ -458,7 +458,7 @@ test('1320 실행: 로그인·로그아웃 × 390·1440 × 첫 화면·둘러보
   const browser = await chromium952n.launch();
   try {
     for (const width of [390, 1440]) for (const signed of [true, false]) for (const hash of ['#home', '#explore', '#my/shelf']) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 } });
       await ctx.addInitScript(() => {
         window.__toastTexts = [];
         const rec = () => { const t = document.getElementById('toast'); if (t && !t.hidden && t.textContent) window.__toastTexts.push(t.textContent); };
@@ -481,7 +481,7 @@ test('1320 실행: 로그인·로그아웃 × 390·1440 × 첫 화면·둘러보
     }
     // 기록 0개 새 계정은 첫 순간 안내가 한 번 남는다.
     {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
       await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
       await ctx.route('**/api/workspace*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [] }, subject: '검사기계정', writeSubjectBound: true }) }));
       const page = await ctx.newPage();
@@ -504,7 +504,7 @@ test('1320 실행: 로그인·로그아웃 × 390·1440 × 첫 화면·둘러보
     }
     // #1942(#1940 남은 것): 읽기 실패(503)는 첫 화면 실패 카드 하나로 알린다 — 알림 줄에는 같은 말이 뜨지 않는다(기대값 바꿈).
     {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
       await ctx.addInitScript(() => {
         window.__offlineNotices = [];
         const rec = () => { const t = document.getElementById('toast'); if (t && !t.hidden && t.textContent) window.__offlineNotices.push(t.textContent); };

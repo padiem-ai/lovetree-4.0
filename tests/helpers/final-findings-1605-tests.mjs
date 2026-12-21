@@ -28,7 +28,7 @@ const fixture={revision:1,subject:'test-1605',writeSubjectBound:true,
   }))
  }]}};
 async function readyPage(browser,base,width,height,theme){
- const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+ const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
  await ctx.addInitScript(t=>{
   localStorage.setItem('lt41.theme',t);
   localStorage.setItem('lt41.tips.firstTree','1');

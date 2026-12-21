@@ -80,7 +80,7 @@ addEventListener('message', (e) => {
 const YT_THUMB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="1600" height="1200" fill="#8a7a92"/><path d="M700 350 L700 850 L1050 600 Z" fill="#fff"/></svg>';
 
 async function openHost(browser, url, { width, height } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await context.route('**/i.ytimg.com/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: YT_THUMB_SVG }));
   const problems = [];
   const page = await context.newPage();
@@ -455,7 +455,7 @@ test('#1026 동작: 그림 지연 도착에도 카드 top 변화 0, 보드 CLS 0
   const server = await serve({ '/__host-1026.html': hostHTML(tree) });
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await browserChromium.launch();
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   await context.addInitScript(() => {
     window.__shift1026 = [];
     try {
@@ -532,7 +532,7 @@ test('#1026 느린 조건: 뒤 스타일시트가 첫 그림 뒤에 붙어도 �
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       for (const theme of ['night', 'garden']) {
-        const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         try {
           await context.addInitScript((themeId) => {
             try { localStorage.setItem('lt41.theme', themeId); } catch {}
@@ -594,7 +594,7 @@ test('#2047 글꼴이 늦게 와도 보드 머리줄 단추 폭·자리가 그�
   const browser = await browserChromium.launch();
   try {
     for (const theme of ['night', 'garden']) {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       let releaseFonts = () => {};
       const fontsHeld = new Promise((ok) => { releaseFonts = ok; });
       try {
@@ -693,7 +693,7 @@ test('#1249 390에서 모든 카드가 판 안에 있음: 밝은·밤, 스크롤
   const browser = await chromium.launch();
   try {
     for (const theme of ['garden','night']) {
-      const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'});
       try {
         await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
         await ctx.route('**/*',r=>{
@@ -1309,7 +1309,7 @@ test('#2047 휴대폰 보드: 도구 줄 모듈이 늦게 돌아도 머리줄이
   };
   try {
     for (const width of [360, 390, 430, 480, 520, 600, 700]) {
-      const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: 844 }, reducedMotion: 'reduce' });
       try {
         await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
         let released = false;

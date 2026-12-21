@@ -106,7 +106,7 @@ test('#1026 5화면×로그인여부×1440·390×보통·느림 + #1395 첫 화�
  const observed=[];
  try{
  for(const {screen,hash,speeds,homeTail} of cases)for(const speed of speeds)for(const width of [1440,390])for(const auth of ['out','in']){
-  const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+  const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
   try{
    await ctx.addInitScript(()=>{
     window.__firstHeaderFrames=[];window.__firstHeaderShifts=[];

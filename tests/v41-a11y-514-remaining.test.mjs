@@ -51,7 +51,7 @@ function serve() {
 
 async function openScreen(browser, base, { width, theme, screen }) {
   const mobile = width === 390;
-  const context = await browser.newContext({ viewport: { width, height: mobile ? 852 : 900 }, isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: mobile ? 852 : 900 }, isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce' });
   await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   const page = await context.newPage();
   await page.goto(`${base}/v41/${screen.hash}`, { waitUntil: 'load' });

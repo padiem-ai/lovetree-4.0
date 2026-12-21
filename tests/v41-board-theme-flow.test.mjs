@@ -55,7 +55,7 @@ addEventListener('message',e=>{if(e.data&&e.data.type==='lt41-board-theme-choice
 <iframe src="/v41/views/${view}" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
 
 async function openFrame(browser, url, re, initScript = null) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   if (initScript) await context.addInitScript(initScript);
   const problems = [];
   const page = await context.newPage();
@@ -185,7 +185,7 @@ window.LT41 = { source: 'server', writable: true, owned: true, momentId: 'm1', p
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       const label = width + '×' + height;
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         const page = await context.newPage();
         await page.goto(`http://127.0.0.1:${server.address().port}/2653-host.html`, { waitUntil: 'domcontentloaded' });
@@ -242,7 +242,7 @@ window.LT41 = { source: 'server', writable: true, owned: true, momentId: 'm1', p
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [i, [label]] of cases.entries()) {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         const page = await context.newPage();
         await page.goto(`http://127.0.0.1:${server.address().port}/2656-host-${i}.html`, { waitUntil: 'domcontentloaded' });

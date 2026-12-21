@@ -631,7 +631,7 @@ test('의견 창 수치: 1440·390 밤·정원에서 창이 화면 안에 들어
   try {
     for (const theme of ['night', 'garden']) {
       for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
-        const context = await browser.newContext({viewport, deviceScaleFactor: 1});
+        const context = await browser.newContext({ locale: 'ko-KR',viewport, deviceScaleFactor: 1});
         const page = await context.newPage();
         await page.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
         await page.route('**/api/**', route => route.fulfill({status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}'}));

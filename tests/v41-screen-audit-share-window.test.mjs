@@ -27,7 +27,7 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
   try {
     browser=await chromium.launch({headless:true});
     for (const theme of ['night','garden']) for (const [width,height] of sizes) {
-      const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
       try {
         await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
         await ctx.route('**/*',route=>{
@@ -150,7 +150,7 @@ test('#1942 9번 값 고르기의 고른 것은 진주 채움 알약(설정·트
   const LOOK = (sel) => { const e = document.querySelector(sel); if (!e) return null; const s = getComputedStyle(e), r = e.getBoundingClientRect(); const span = e.querySelector('span'); const lines = span ? Math.round(span.getBoundingClientRect().height / parseFloat(getComputedStyle(span).lineHeight)) : 1; return { bg: s.backgroundColor, color: s.color, border: s.borderTopColor, radius: parseFloat(s.borderTopLeftRadius), h: Math.round(r.height), lines }; };
   try {
     for (const theme of ['night', 'garden']) for (const [width, height] of [[1440, 900], [390, 844]]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript((t) => localStorage.setItem('lt41.theme', t), theme);
         await ctx.route('**/*', (route) => {
@@ -238,7 +238,7 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
     browser=await chromium.launch({headless:true,args:['--lt-share-2140']});
     const base='http://127.0.0.1:'+server.address().port;
     for (const [width,theme] of [[1440,'night'],[390,'garden'],[1440,'garden'],[390,'night']]) {
-      const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:theme==='night'?'dark':'light',reducedMotion:'reduce'});
+      const context=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},colorScheme:theme==='night'?'dark':'light',reducedMotion:'reduce'});
       let active=true;
       const themedData={...data,state:{...data.state,prefs:{theme}}};
       try {

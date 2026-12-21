@@ -20,7 +20,7 @@ export async function checkThemeSaveRace() {
     for(const mode of ['delay','failure','offline','remote','guest']){
       const guest=mode==='guest';
       let state={version:1,trees:structuredClone(trees),prefs:{theme:'night',shelfView:'carousel',titleDisplay:'both'}},revision=2,puts=0,completed=0;
-      const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+      const context=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},reducedMotion:'reduce'});
       await context.addInitScript(isGuest=>{
         if(window!==window.top)return;
         try {

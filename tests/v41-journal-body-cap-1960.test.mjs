@@ -90,7 +90,7 @@ test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단'
     });
     const port = server.address().port;
     browser = await chromium.launch({headless: true});
-    const page = await browser.newPage({viewport: {width: 390, height: 844}, deviceScaleFactor: 1});
+    const page = await browser.newPage({ locale: 'ko-KR',viewport: {width: 390, height: 844}, deviceScaleFactor: 1});
     await page.goto('http://127.0.0.1:' + port + '/', {waitUntil: 'domcontentloaded'});
     await page.waitForFunction(() => window.__ready === true);
     await page.evaluate(() => window.__board.openJournal());

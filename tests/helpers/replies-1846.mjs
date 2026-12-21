@@ -27,7 +27,7 @@ test('#1846 2단계 답글 — 트리·판 순간·쇼츠 댓글 창에서 열�
  if(CAPTURE)await mkdir(CAPTURE,{recursive:true});
  try{
   for(const [width,height] of [[390,844],[1440,900]])for(const theme of ['night','garden']){
-   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',hasTouch:width<=780,isMobile:width<=780});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce',hasTouch:width<=780,isMobile:width<=780});
    try{
     await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.headerAuthHint.v1','in');},theme);
     const state=replyState();

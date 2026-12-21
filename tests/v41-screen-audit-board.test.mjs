@@ -19,7 +19,7 @@ test('#987 보드 첫 줄과 모바일 셸 겹침·현재 표시', { skip: REQUI
   };
   async function withPage(width, height, theme, count, run) {
     const trees = [makeTree(count, '좋아하는 무대의 길고 긴 순간들'), makeTree(3, '여름'), makeTree(3, '함께 부른 노래')];
-    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
     try {
       await ctx.addInitScript(t => localStorage.setItem('lt41.theme', t), theme);
       await ctx.route('**/*', route => {
@@ -173,7 +173,7 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
     for (const [condition, delay, shareDelay] of [['느림', 2000, 2000], ['빠름', 0, 0], ['다시 시도', 0, 11500]]) {
       let intercepted = 0;
       let shareRequests = 0;
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         await ctx.route('**/*', async route => {
           const url = new URL(route.request().url());
@@ -331,7 +331,7 @@ test('두 칸 전환: 책/목록·선반/회전·보드 같은 크기와 모서�
  const browser=await chromium.launch({headless:true});
  try{
  for(const width of [1440,390])for(const theme of ['night','garden']){
-  const ctx=await browser.newContext({viewport:{width,height:width===390?844:900}});
+  const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900}});
   await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
   try{
    const configs=[
@@ -379,7 +379,7 @@ test('화면 전환 단추 중복 0: 서재·책·보드 1440·390 밤·정원',
  const workspace={revision:1,state:{version:1,trees:[firstTree],prefs:{}},subject:'시험계정',writeSubjectBound:true,savedAt:'2026-11-23T00:00:00.000Z'};
  try{
   for(const [width,height] of [[1440,900],[390,844]])for(const theme of ['night','garden'])for(const screen of ['shelf','book','board']){
-   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.tips.firstTree','1')},theme);
    await ctx.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
    await ctx.route('**/api/workspace**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(workspace)}));
@@ -451,7 +451,7 @@ test('#1026 서재·책·보드 390 첫 진입 CLS 0.01 이하', { skip: REQUIRE
   const browser = await chromium.launch({ headless: true });
   const base = 'http://127.0.0.1:' + server.address().port;
   try {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await context.addInitScript(() => {
       window.__firstLoadShifts1026 = [];
       try {

@@ -109,7 +109,7 @@ async function step(page, panel, width, delta) {
 async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, init = null, fake = false, list = null, paged = false, tree = null, member = false, serverHides = null, delayTrees = false }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
   await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   const sideCalls = [];
   const clearCalls = () => { sideCalls.length = 0; };
@@ -1407,7 +1407,7 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
 
   async function open(width, height, theme, member, run) {
     memberHides = [];
-    const ctx = await browser.newContext({viewport:{width,height},reducedMotion:'reduce',hasTouch:width===390,isMobile:width===390});
+    const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce',hasTouch:width===390,isMobile:width===390});
     try {
       await ctx.addInitScript(value => {localStorage.setItem('lt41.theme',value);localStorage.setItem('lt41.tips.firstTree','1');},theme);
       await ctx.route('**/*', route => {
@@ -1711,7 +1711,7 @@ const LIST_1918 = Array.from({ length: 12 }, (_, i) => item1918(i + 1));
 async function boot1918(browser, { width = 390, height = 844, list = LIST_1918, member = false, trees = null, viaHome = false, scope = null, my = null, tree = null, reactDelay = 0, sameMoment = null, publicTrees = null } = {}) {
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
   await ctx.addInitScript(scope => { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.momentInfoOpen', '0'); if (scope) localStorage.setItem('lt41.momentScope', JSON.stringify(scope)); }, scope);
   const calls = { react: [], comments: [] };
   const ownTrees = trees || [createTree({ subject: '시험 기록', title: '내 트리', date: '2026-11-20' })];
@@ -2102,7 +2102,7 @@ test('#1963 쇼츠 390 손님·회원: 첫 그림 뒤 영상 판 이동 0, 영�
   try {
     for (const { theme, member, slow } of cases) {
       const key = `390 ${theme} ${member ? '회원' : '손님'}${slow ? ' 느림(CPU 4배·로그인 응답 450ms)' : ''}`;
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript((themeId) => {
           try { localStorage.setItem('lt41.theme', themeId); } catch {}

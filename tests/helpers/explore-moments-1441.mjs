@@ -47,7 +47,7 @@ function serve(){
 async function open(browser,width,theme,{member=false}={}){
   // #1918 40번: 회원의 그만 보기 목록은 서버가 원본이다 — 이 시험 서버도 쓰기를 기억해 새로고침 뒤 같은 목록을 준다.
   const serverHides=new Map();
- const context=await browser.newContext({viewport:{width,height:width===360?800:width===390?844:width===844?390:900},reducedMotion:'reduce',hasTouch:width<=390,isMobile:width<=390});
+ const context=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===360?800:width===390?844:width===844?390:900},reducedMotion:'reduce',hasTouch:width<=390,isMobile:width<=390});
  await context.addInitScript(({theme,member})=>{try{localStorage.setItem('lt41.theme',theme);if(member)localStorage.setItem('lt41.tips.firstTree','1');}catch{}},{theme,member});
  await context.route('**/*',route=>{
   const u=new URL(route.request().url());

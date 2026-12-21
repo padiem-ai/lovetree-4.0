@@ -3430,5 +3430,8 @@ export default {
   "map.tlAria": "Vista de línea de tiempo",
   "map.tlWhole": "Toda la línea",
   "map.tlFocus": "Ver ahora",
-  "map.tlControlsAria": "Controles para moverse por la línea de tiempo"
+  "map.tlControlsAria": "Controles para moverse por la línea de tiempo",
+  // #3031·#3028: 러브트리 5 단추·발견 소식 이름표
+  "shell.v5Go": "LoveTree 5",
+  "news.kindDiscovery": "Reacción al descubrimiento"
 };

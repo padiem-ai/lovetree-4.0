@@ -140,7 +140,7 @@ export async function compareOrbit({main,current,headed=false,out,only,variants=
   }
   browser=await chromium.launch(headed?{channel:'chrome',headless:false,ignoreDefaultArgs:['--disable-gpu'],args:['--start-maximized',...backgroundFlags,'--disable-features=CalculateNativeWinOcclusion']}:{headless:true});
   if(headed){
-   const p=await browser.newPage();
+   const p=await browser.newPage({ locale: 'ko-KR' });
    try{
     await p.goto('chrome://gpu');
     const line=await p.waitForFunction(()=>{function scan(root){let text=root.innerText||root.textContent||'';for(const e of root.querySelectorAll('*'))if(e.shadowRoot)text+='\n'+scan(e.shadowRoot);return text;}return scan(document).match(/Compositing\s*:\s*Hardware accelerated/i)?.[0]||false;},null,{timeout:15000}).then(x=>x.jsonValue());

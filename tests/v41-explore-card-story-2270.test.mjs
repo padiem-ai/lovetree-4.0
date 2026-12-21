@@ -41,7 +41,7 @@ test('#2270 카드 이야기는 두 줄 높이에 맞고 말줄임과 대비 4.5
   try {
     browser = await chromium.launch({headless: true});
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({viewport: {width, height}, reducedMotion: 'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width, height}, reducedMotion: 'reduce'});
       try {
         await ctx.route('**/*', route => {
           const url = new URL(route.request().url());

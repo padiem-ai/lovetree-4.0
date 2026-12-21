@@ -26,9 +26,17 @@ export function mountStageInsets(stage) {
       if (r.width && r.top < theme.bottom && r.bottom > theme.top) rightGroupLeft = Math.min(rightGroupLeft, r.left);
     }
     const end = rightGroupLeft - 8;
-    const brandRight = header.querySelector('.brand')?.getBoundingClientRect().right || 0;
+    // #3031: 로고 오른쪽에 새 머리줄 단추(러브트리 5)와 방문 머리줄의 둘러보기가 들어오므로
+    // 새 소식 '보기'는 머리줄 오른쪽 묶음 왼쪽의 남는 자리가 아니라 머리줄의 보이는 왼쪽 항목 모두를 피한다.
+    let leftLimit = header.querySelector('.brand')?.getBoundingClientRect().right || 0;
+    for (const el of header.children) {
+      if (el === headerActions) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || el.hidden) continue;
+      if (r.top < theme.bottom && r.bottom > theme.top) leftLimit = Math.max(leftLimit, r.right);
+    }
     const inset = (win.innerWidth - end) + 'px';
-    const below = end - news.offsetWidth < brandRight + 4;
+    const below = end - news.offsetWidth < leftLimit + 4;
     if (news.style.getPropertyValue('--lt-news-compact-right') !== inset) news.style.setProperty('--lt-news-compact-right', inset);
     news.toggleAttribute('data-lt-news-below', below);
   }
