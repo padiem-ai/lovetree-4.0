@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
+import { installFakeYouTube } from './helpers/tree-2237.mjs';
 
 let chromium, skip = false;
 try {
@@ -541,6 +542,32 @@ test('#3021 6번 취향 월드컵 화면: 만들기(4~64개·공개 아이디 �
   await B.p.evaluate(() => document.getElementById('cupWideFont')?.remove());
   await B.p.locator('#cupBox').locator('#cupCloseX').click();
   await B.p.evaluate(async (id) => { try { await account.cupRemove(id); } catch {} }, wideCupId);
+  // 유튜브가 영상 넣기를 거절하면(재생기 onError) 그 후보 칸에 '여기서는 재생이 막힌 영상이에요' 안내가 뜨고, 대진은 그대로 고를 수 있다.
+  await B.ctx.route('**/iframe_api', (route) => route.fulfill({ contentType: 'text/javascript', body: 'window.__ytFail=["dQw4w9WgXcQ"];(' + installFakeYouTube.toString() + ')();' }));
+  await B.p.reload({ waitUntil: 'load' });
+  await B.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_b' && typeof CupUi === 'object', null, { timeout: 20000 });
+  const failCupId = await B.p.evaluate(async () => (await account.cupCreate({ title: '재생 실패 월드컵', field: 'music', visibility: 'private',
+    candidates: [0, 1, 2, 3].map((i) => ({ kind: 'link', videoId: 'dQw4w9WgXcQ', name: '막힌 영상 ' + (i + 1), start: i, end: i + 1 })) })).cupId);
+  await B.p.evaluate((id) => CupUi.openPlay(id), failCupId);
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox #cupStart'), null, { timeout: 10000 });
+  await B.p.locator('#cupBox').locator('#cupStart').click();
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox [data-pick="0"]'), null, { timeout: 10000 });
+  await B.p.waitForFunction(() => { const w = document.querySelector('#cupBox [data-warn="0"]'); return !!w && !w.hidden && w.textContent.trim() === '여기서는 재생이 막힌 영상이에요'; }, null, { timeout: 10000 });
+  const failWarn = await B.p.evaluate(() => {
+    const w0 = document.querySelector('#cupBox [data-warn="0"]'), w1 = document.querySelector('#cupBox [data-warn="1"]');
+    return { text: w0.textContent.trim(), w0Hidden: w0.hidden, w1Hidden: w1.hidden, picks: document.querySelectorAll('#cupBox [data-pick]').length };
+  });
+  assert.deepEqual([failWarn.text, failWarn.w0Hidden, failWarn.w1Hidden, failWarn.picks], ['여기서는 재생이 막힌 영상이에요', false, true, 2], '재생 실패 안내는 그 후보 칸에만 보이고 고르기 칸 둘은 그대로');
+  await B.p.locator('#cupBox').locator('[data-pick="1"]').click();
+  await B.p.waitForFunction(() => (document.querySelector('#cupBox .cupRound')?.textContent || '').includes('2 / 2'), null, { timeout: 10000 });
+  assert.equal(await B.p.locator('#cupBox').locator('[data-pick]').count(), 2, '재생 실패 뒤에도 다음 대진을 고를 수 있다');
+  await B.p.locator('#cupBox').locator('[data-pick="0"]').click();
+  await B.p.waitForFunction(() => (document.querySelector('#cupBox .cupRound')?.textContent || '').includes('결승'), null, { timeout: 10000 });
+  await B.p.locator('#cupBox').locator('[data-pick="0"]').click();
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox #cupAgain'), null, { timeout: 10000 });
+  assert.deepEqual(B.errors, [], '재생 실패 안내 화면 오류 0');
+  await B.p.locator('#cupBox').locator('#cupCloseX').click();
+  await B.p.evaluate(async (id) => { try { await account.cupRemove(id); } catch {} }, failCupId);
   assert.deepEqual(A.errors, [], 'A 화면 오류 0'); assert.deepEqual(B.errors, [], 'B 화면 오류 0'); assert.deepEqual(C.errors, [], 'C 화면 오류 0'); assert.deepEqual(D.errors, [], 'D 화면 오류 0');
   await A.ctx.close(); await B.ctx.close(); await C.ctx.close(); await D.ctx.close();
 });

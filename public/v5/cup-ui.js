@@ -388,18 +388,27 @@ const CupUi=(()=>{
    +'<button type="button" class="cupBtn cupPlayClip" data-play="0" aria-label="'+h(T('cupPlayClip'))+' '+h(candLabel(a))+'">▶ '+h(candLabel(a))+'</button>'
    +'<button type="button" class="cupBtn cupPlayClip" data-play="1" aria-label="'+h(T('cupPlayClip'))+' '+h(candLabel(b))+'">▶ '+h(candLabel(b))+'</button></div>'
    +'<div class="cupPair">'
-   +'<button type="button" class="cupPick" data-pick="0"><b>'+h(candLabel(a))+'</b><small>'+h(rangeText(a))+'</small></button>'
+   +'<button type="button" class="cupPick" data-pick="0"><b>'+h(candLabel(a))+'</b><small>'+h(rangeText(a))+'</small><em class="cupPickWarn" data-warn="0" hidden></em></button>'
    +'<em class="cupVs">VS</em>'
-   +'<button type="button" class="cupPick" data-pick="1"><b>'+h(candLabel(b))+'</b><small>'+h(rangeText(b))+'</small></button></div>');
+   +'<button type="button" class="cupPick" data-pick="1"><b>'+h(candLabel(b))+'</b><small>'+h(rangeText(b))+'</small><em class="cupPickWarn" data-warn="1" hidden></em></button></div>');
   bodyEl.querySelectorAll('[data-pick]').forEach(btn=>btn.onclick=()=>{
    const win=Number(btn.dataset.pick)===0?k0:k1;
    state.play.path.push(win);state.play.winners.push(win);state.play.idx++;
    stopFilm();advanceMatch();
   });
-  bodyEl.querySelectorAll('[data-play]').forEach(btn=>btn.onclick=()=>playClip(Number(btn.dataset.play)===1?b:a));
-  playClip(a);
+  bodyEl.querySelectorAll('[data-play]').forEach(btn=>btn.onclick=()=>{
+   const idx=Number(btn.dataset.play)===1?1:0;
+   playClip(idx===1?b:a,idx);
+  });
+  playClip(a,0);
  }
- function playClip(c){
+ function showCupWarn(idx){
+  const el=bodyEl&&bodyEl.querySelector('[data-warn="'+idx+'"]');
+  if(!el)return;
+  el.textContent=T('thisVideoCantPlayHere');
+  el.hidden=false;
+ }
+ function playClip(c,idx=0){
   if(!c)return;
   const screenEl=bodyEl.querySelector('#cupScreen');if(!screenEl)return;
   const rangeEl=bodyEl.querySelector('#cupRange');if(rangeEl)rangeEl.textContent=rangeText(c);
@@ -408,9 +417,9 @@ const CupUi=(()=>{
    const slot=document.createElement('div');slot.className='cupFilm';
    screenEl.replaceChildren(slot);screenEl.classList.add('on');
    if(typeof makePlayer!=='function')return;
-   // #3044 CI: 유튜브 재생기가 오류(임베드 거절 등)를 보낼 때 받을 곳이 없으면 페이지 오류가 난다 — 실패를 받아만 두고 재생기 틀의 자체 안내를 보여 준다.
-   film=makePlayer(slot,{quiet:()=>true,state(){},tick(){},end(){},fail(){}});
-   film.play({id:c.videoId,start:Number(c.start)||0,end:Number(c.end)||0});
+   const player=makePlayer(slot,{quiet:()=>true,state(){},tick(){},end(){},fail(){if(film===player)showCupWarn(idx)}});
+   film=player;
+   player.play({id:c.videoId,start:Number(c.start)||0,end:Number(c.end)||0});
   }catch{}
  }
  async function finishPlay(winnerKey){
