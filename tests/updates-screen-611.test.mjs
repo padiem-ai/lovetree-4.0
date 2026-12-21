@@ -105,6 +105,42 @@ async function measureRatios(page, selectors) {
   }, selectors);
 }
 
+/** #3043: 누름 칸의 기하 사각형 — 보이는 사각형에 ::before/::after 누름 확장(inset·width·translate)을 합친 범위. */
+function geomHits(selectors) {
+  const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+  const boxOf = (e) => {
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    const bl = px(s.borderLeftWidth), bt = px(s.borderTopWidth), br = px(s.borderRightWidth), bb = px(s.borderBottomWidth);
+    const pL = r.left + bl, pR = r.right - br, pT = r.top + bt, pB = r.bottom - bb;
+    let L = r.left, T = r.top, R = r.right, B = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const cs = getComputedStyle(e, ps);
+      if (cs.content === 'none' || cs.content === 'normal' || cs.position !== 'absolute') continue;
+      const w = cs.width === 'auto' ? null : px(cs.width), h = cs.height === 'auto' ? null : px(cs.height);
+      let l, rr, t, b;
+      if (cs.left !== 'auto') l = pL + px(cs.left); else if (cs.right !== 'auto' && w !== null) l = pR - px(cs.right) - w; else l = pL;
+      if (cs.right !== 'auto') rr = pR - px(cs.right); else if (cs.left !== 'auto' && w !== null) rr = pL + px(cs.left) + w; else rr = pR;
+      if (cs.top !== 'auto') t = pT + px(cs.top); else if (cs.bottom !== 'auto' && h !== null) t = pB - px(cs.bottom) - h; else t = pT;
+      if (cs.bottom !== 'auto') b = pB - px(cs.bottom); else if (cs.top !== 'auto' && h !== null) b = pT + px(cs.top) + h; else b = pB;
+      if (cs.transform && cs.transform !== 'none') {
+        const m = /matrix(([^)]+))/.exec(cs.transform);
+        if (m) { const n = m[1].split(',').map(Number); l += n[4] || 0; rr += n[4] || 0; t += n[5] || 0; b += n[5] || 0; }
+      }
+      if (rr > l && b > t) { L = Math.min(L, l); T = Math.min(T, t); R = Math.max(R, rr); B = Math.max(B, b); }
+    }
+    return { vis: [r.left, r.top, r.width, r.height], hit: [L, T, R - L, B - T] };
+  };
+  const round = (a) => a.map((v) => Math.round(v * 10) / 10);
+  return selectors.flatMap((sel) => [...document.querySelectorAll(sel)])
+    .filter((e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; })
+    .map((e) => { const b = boxOf(e); return { id: e.id || '', vis: round(b.vis), hit: round(b.hit) }; });
+}
+const hitOverlap = (a, b) => {
+  const w = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
+  const h = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+  return w > 1 && h > 1 ? [Math.round(w * 10) / 10, Math.round(h * 10) / 10] : null;
+};
+
 let server, base;
 test.before(async () => { server = await serve(); base = `http://127.0.0.1:${server.address().port}`; });
 test.after(() => new Promise((ok) => server.close(ok)));
@@ -201,6 +237,33 @@ test('611 실행: 390에서도 작은 카드와 새 소식 창이 보인다', { 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 0, '가로 넘침이 없다');
     await ctx.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+// #3043: 새 소식 띠의 '보기'·'닫기' — 보이는 크기(390은 높이 38px, 넓은 화면은 44px)는 그대로 두고
+// 누를 수 있는 칸은 44px 이상이며 두 단추의 누름 칸이 서로 겹치지 않는다.
+test('3043 실행: 새 소식 띠 보기·닫기 누름 칸이 44px 이상이고 서로 겹치지 않는다(1440·390)', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const ctx = await browser.newContext({ viewport: { width, height } });
+      const page = await ctx.newPage();
+      await page.goto(`${base}/host611`, { waitUntil: 'load' });
+      await page.locator('#updates-card').waitFor({ state: 'visible', timeout: 8000 });
+      const boxes = await page.evaluate(geomHits, ['#updates-view', '#updates-dismiss']);
+      assert.deepEqual(boxes.map((b) => b.id), ['updates-view', 'updates-dismiss'], width + ': 두 단추가 보인다');
+      for (const b of boxes) {
+        assert.ok(b.vis[3] <= 44.01, width + ' ' + b.id + ': 보이는 높이는 그대로(늘리지 않음) ' + JSON.stringify(b.vis));
+        assert.ok(b.hit[2] >= 43.5 && b.hit[3] >= 43.5, width + ' ' + b.id + ': 누름 칸 44px 이상 ' + JSON.stringify(b.hit));
+        assert.ok(b.hit[0] >= 0 && b.hit[1] >= 0 && b.hit[0] + b.hit[2] <= width + 1 && b.hit[1] + b.hit[3] <= height + 1, width + ' ' + b.id + ': 누름 칸이 화면 안 ' + JSON.stringify(b.hit));
+      }
+      assert.equal(hitOverlap(boxes[0].hit, boxes[1].hit), null, width + ': 보기와 닫기의 누름 칸이 겹치지 않는다');
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(overflow <= 0, width + ': 가로 넘침 없음');
+      await ctx.close();
+    }
   } finally {
     await browser.close();
   }

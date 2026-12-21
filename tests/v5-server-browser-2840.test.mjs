@@ -1039,3 +1039,73 @@ test('#3031 v5 처음 방문 언어·러브트리 4.1 단추 ?lang·44px', { ski
     await server.close();
   }
 });
+
+// #3043: 누름 칸의 기하 사각형 — 보이는 사각형에 ::before/::after 누름 확장(inset·width·translate)을 합친 범위.
+function geomHitsV5(selectors) {
+  const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+  const boxOf = (e) => {
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    const bl = px(s.borderLeftWidth), bt = px(s.borderTopWidth), br = px(s.borderRightWidth), bb = px(s.borderBottomWidth);
+    const pL = r.left + bl, pR = r.right - br, pT = r.top + bt, pB = r.bottom - bb;
+    let L = r.left, T = r.top, R = r.right, B = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const cs = getComputedStyle(e, ps);
+      if (cs.content === 'none' || cs.content === 'normal' || cs.position !== 'absolute') continue;
+      const w = cs.width === 'auto' ? null : px(cs.width), h = cs.height === 'auto' ? null : px(cs.height);
+      let l, rr, t, b;
+      if (cs.left !== 'auto') l = pL + px(cs.left); else if (cs.right !== 'auto' && w !== null) l = pR - px(cs.right) - w; else l = pL;
+      if (cs.right !== 'auto') rr = pR - px(cs.right); else if (cs.left !== 'auto' && w !== null) rr = pL + px(cs.left) + w; else rr = pR;
+      if (cs.top !== 'auto') t = pT + px(cs.top); else if (cs.bottom !== 'auto' && h !== null) t = pB - px(cs.bottom) - h; else t = pT;
+      if (cs.bottom !== 'auto') b = pB - px(cs.bottom); else if (cs.top !== 'auto' && h !== null) b = pT + px(cs.top) + h; else b = pB;
+      // 50%·translate(-50%) 로 가운데 맞춘 누름 칸(좌우 절반 이동).
+      if (cs.transform && cs.transform !== 'none') {
+        const m = /matrix\(([^)]+)\)/.exec(cs.transform);
+        if (m) { const n = m[1].split(',').map(Number); l += n[4] || 0; rr += n[4] || 0; t += n[5] || 0; b += n[5] || 0; }
+      }
+      if (rr > l && b > t) { L = Math.min(L, l); T = Math.min(T, t); R = Math.max(R, rr); B = Math.max(B, b); }
+    }
+    return { vis: [r.left, r.top, r.width, r.height], hit: [L, T, R - L, B - T] };
+  };
+  const round = (a) => a.map((v) => Math.round(v * 10) / 10);
+  return selectors.flatMap((sel) => [...document.querySelectorAll(sel)])
+    .filter((e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; })
+    .map((e) => { const b = boxOf(e); return { id: e.id || (e.textContent || '').trim().slice(0, 12), vis: round(b.vis), hit: round(b.hit) }; });
+}
+const hitOverlapV5 = (a, b) => {
+  const w = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
+  const h = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+  return w > 1 && h > 1 ? [Math.round(w * 10) / 10, Math.round(h * 10) / 10] : null;
+};
+
+// #3043 v5 홈 '친구 고르기'(로고 옆 얼굴 단추 #brandToggle) — 보이는 크기(28×28)는 그대로 두고
+// 누름 칸이 44×44 이상이며, 바로 옆 'LoveTree' 로고 링크의 누름 칸을 덮지 않는다(덮으면 링크 왼쪽이 안 눌린다).
+test('#3043 v5 홈 친구 고르기: 누름 칸이 44px 이상이고 옆 LoveTree 로고 링크와 겹치지 않는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: {} });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const [width, height] of [[1366, 900], [390, 844]]) {
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width === 390, hasTouch: width === 390 });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
+    const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+    try {
+      await p.goto(server.origin + '/v5/', { waitUntil: 'domcontentloaded' });
+      await p.waitForFunction(() => { const b = document.getElementById('brandToggle'); const r = b?.getBoundingClientRect(); return r && r.width > 0 && !!document.querySelector('#homeTop .logo > a'); }, null, { timeout: 25000 });
+      const boxes = await p.evaluate(geomHitsV5, ['#brandToggle', '#homeTop .logo > a', '#brandHint']);
+      const toggle = boxes.find((b) => b.id === 'brandToggle');
+      const link = boxes.find((b) => b.id === 'LoveTree');
+      assert.ok(toggle && link, width + ': 친구 고르기 단추와 로고 링크가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+      const design = width === 390 ? 28 : 34;
+      assert.ok(Math.abs(toggle.vis[2] - design) <= 1 && Math.abs(toggle.vis[3] - design) <= 1, width + ': 보이는 크기 ' + design + '×' + design + ' 그대로 ' + JSON.stringify(toggle.vis));
+      assert.ok(toggle.hit[2] >= 43.5 && toggle.hit[3] >= 43.5, width + ': 친구 고르기 누름 칸 44×44 이상 ' + JSON.stringify(toggle.hit));
+      assert.ok(toggle.hit[0] >= -0.5 && toggle.hit[1] >= -0.5, width + ': 누름 칸이 화면 밖으로 나가지 않는다 ' + JSON.stringify(toggle.hit));
+      assert.equal(hitOverlapV5(toggle.hit, link.hit), null, width + ': 친구 고르기 누름 칸이 옆 LoveTree 링크 누름 칸과 겹치지 않는다');
+      assert.ok(link.hit[2] >= link.vis[2] - 1, width + ': LoveTree 링크 누름 폭이 보이는 폭보다 줄지 않는다 ' + JSON.stringify([link.vis, link.hit]));
+      for (const b of boxes) if (b.id === 'brandHint') assert.equal(hitOverlapV5(toggle.hit, b.hit), null, width + ': 친구 고르기 누름 칸이 안내 말풍선과 겹치지 않는다');
+      const overflow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(overflow <= 1, width + ': 가로 넘침 없음 (' + overflow + ')');
+      assert.deepEqual(errors, [], width + ': 화면 오류 0');
+    } finally {
+      await ctx.close();
+    }
+  }
+});

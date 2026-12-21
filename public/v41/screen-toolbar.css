@@ -62,6 +62,8 @@ html[data-v41-screen=network] .lt-toolbar-meta{min-width:0}
 @media(max-width:600px){
   html[data-v41-screen=tree] .lt-toolbar-tools{gap:4px}
   html[data-v41-screen=tree] .lt-toolbar-tools>button{padding-inline:8px}
+  /* #3043: 좁은 트리 줄의 '공유'는 보이는 폭이 40px라 위쪽 8px만 넓힌 누름 칸이 40px였다. 좌우 3px씩 더 넓혀 46px로 맞춘다(오른쪽 '뿌리로' 누름 칸과 1px 틈). */
+  html[data-v41-screen=tree] .lt-toolbar-tools .lt-share-direct::after{inset:-8px -3px 0}
 }
 .lt-toolbar-tools .view-toggle,.lt-toolbar-tools .boardModeSwitch,.lt-toolbar-tools .bgDrop{display:inline-flex;align-items:center;flex:none}
 .lt-toolbar-tools .view-toggle{border:1px solid var(--lt-role-line);border-radius:var(--lt-r-pill);overflow:hidden}

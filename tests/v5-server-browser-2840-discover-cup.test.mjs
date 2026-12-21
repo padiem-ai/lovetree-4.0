@@ -313,3 +313,52 @@ test('#3021 6번 취향 월드컵 화면: 만들기(4~64개·공개 아이디 �
   await A.ctx.close(); await B.ctx.close(); await C.ctx.close(); await D.ctx.close();
 
 });
+
+// #3043 발견 올리기 실패: 서버가 실패(500)하면 폼 안에 안내가 뜨고 적은 값·폼이 그대로 남는다 — 다시 누르면 올라간다(소수 구간은 서버가 정수 초로 담는다).
+test('#3043 발견 올리기 실패: 폼 안 안내(ko 문구)가 뜨고 적은 값이 남으며, 다시 누르면 올라간다(1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+  let posts = 0; const bodies = [];
+  await p.route('**/api/v5/discoveries', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    posts += 1; bodies.push(route.request().postDataJSON());
+    if (posts === 1) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal_error', message: '서버에서 처리하지 못했어요.' } }) });
+    return route.continue();
+  });
+  await p.goto(server.origin + '/auth/login?next=%2Fv5%2F&as=subject-a', { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+  const skipTour = async () => { const b = p.locator('#arcade').locator('.gtour .gskip'); if (await b.count()) await b.first().click({ timeout: 3000 }).catch(() => {}); };
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+  await p.waitForTimeout(650); await skipTour();
+  await p.locator('#arcade').locator('.askPlay').click();
+  await p.locator('#arcade').locator('[data-a="3"]').click();
+  await p.locator('#arcade').locator('#discTitle').fill('실패해도 남는 발견');
+  await p.locator('#arcade').locator('#discName').fill('카리나');
+  await p.locator('#arcade').locator('#discReason').fill('이유도 남는다');
+  await p.locator('#arcade').locator('.discVis input[value="link"]').check();
+  await p.locator('#arcade').locator('#discSubmit').click();
+  // 실패 안내가 폼 안에 보인다.
+  await p.locator('#arcade').locator('#discErr').waitFor({ state: 'visible', timeout: 8000 });
+  assert.equal(await p.locator('#arcade').locator('#discErr').textContent(), '발견을 올리지 못했어요. 내용을 확인하고 다시 시도해 주세요.', '실패 안내 문구(ko 사전)');
+  // 폼과 적은 값이 그대로 남는다.
+  assert.deepEqual(await p.locator('#arcade').locator('#panel').evaluate((el) => [el.querySelector('#discTitle').value, el.querySelector('#discName').value, el.querySelector('#discReason').value, el.querySelector('.discVis input:checked')?.value]), ['실패해도 남는 발견', '카리나', '이유도 남는다', 'link'], '실패 뒤에도 적은 값·폼 그대로');
+  assert.equal(await p.locator('#arcade').locator('#discSubmit').count(), 1, '올리기 단추(폼) 그대로');
+  // 다시 누르면 올라가고 다음 화면에는 안내가 없다.
+  await p.locator('#arcade').locator('#discSubmit').click();
+  await p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  const mine = await p.evaluate(() => account.discoverList({ mine: true }));
+  assert.deepEqual([mine.length, mine[0].title, mine[0].visibility], [1, '실패해도 남는 발견', 'link'], '다시 누르면 올라간다');
+  assert.equal(await p.locator('#arcade').locator('#discErr').count(), 0, '다음 화면에는 실패 안내가 없다');
+  assert.equal(posts, 2, '올리기 요청 두 번(실패 뒤 다시)');
+  // 화면이 보낸 구간(start·end)이 소수여도 저장된 값은 정수 초(표 칸 integer).
+  const sent = bodies[1];
+  assert.ok(Number.isFinite(sent.start) && Number.isFinite(sent.end), '구간을 보낸다: ' + JSON.stringify([sent.start, sent.end]));
+  assert.ok(Number.isInteger(mine[0].start) && Number.isInteger(mine[0].end), '저장된 구간은 정수 초: ' + JSON.stringify([mine[0].start, mine[0].end]));
+  assert.ok(mine[0].start <= sent.start && mine[0].end >= sent.end, '저장 구간이 보낸 구간을 자르지 않는다: ' + JSON.stringify([sent.start, sent.end, mine[0].start, mine[0].end]));
+  assert.deepEqual(errors, [], '화면 오류 0');
+  await ctx.close();
+});
