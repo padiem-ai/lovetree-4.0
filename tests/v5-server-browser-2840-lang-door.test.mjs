@@ -296,7 +296,7 @@ async function hitAuditScreens(browser, server, width, themes) {
     }
     if (g.errors.length) fails.push([tag + ' guest-errors', g.errors.slice(0, 3)]);
     await g.ctx.close();
-    // --- 로그인 뒤: 홈 · 트리(보기 메뉴·댓글 자리·쪽지) · 내 러비 창 · 나의 공간 · 놀이(입구·한 판·발견 올리기·보기·결과) · 도전 ---
+    // --- 로그인 뒤: 홈 · 트리(보기 메뉴·댓글 자리·쪽지) · 프로필 두 칸 메뉴 · 내 러비 창 · 나의 공간 · 놀이(입구·한 판·발견 올리기·보기·결과) · 도전 ---
     const { ctx, p, errors, go } = await page(browser, server.origin, { width, theme, lang: 'ko' });
     await go('/auth/login?next=%2Fv5%2F');
     await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
@@ -325,7 +325,18 @@ async function hitAuditScreens(browser, server, width, themes) {
     await run(p, tag + ' memo', { within: '#paperSlot' });
     await p.locator('#say [data-strip=flow]').click();
     await p.waitForTimeout(200);
+    // #3060 A-6: 프로필 → [내 러비] · [나가기] 두 칸 메뉴 → 계정 창
     await p.locator('#meGo').click();
+    await p.waitForFunction(() => !document.getElementById('quickOut').hidden, null, { timeout: 5000 });
+    await p.waitForTimeout(200);
+    await run(p, tag + ' quick-menu', { within: '#quickOut' });
+    const qmenu = await p.evaluate(() => [...document.querySelectorAll('#quickOut button')].map((b) => b.textContent));
+    if (!(qmenu.length === 2 && qmenu[0] === '내 러비' && qmenu[1] === '나가기')) fails.push([tag + ' quick-menu-text', qmenu]);
+    await p.keyboard.press('Escape');
+    if (!(await p.evaluate(() => document.getElementById('quickOut').hidden))) fails.push([tag + ' quick-menu-esc', 'still open']);
+    await p.locator('#meGo').click();
+    await p.waitForFunction(() => !document.getElementById('quickOut').hidden, null, { timeout: 5000 });
+    await p.locator('#quickMe').click();
     await p.waitForFunction(() => document.getElementById('me').open, null, { timeout: 5000 });
     await p.waitForTimeout(300);
     await run(p, tag + ' me-dialog');
@@ -397,7 +408,7 @@ test('#3045 누름 칸 주인 390: 홈·대문·트리·댓글·쪽지·러비 �
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); await server.close(); });
   const out = await hitAuditScreens(browser, server, 390, ['dark', 'light']);
-  assert.equal(out.rows.length, 38, '화면 19곳 × 두 테마');
+  assert.equal(out.rows.length, 40, '화면 20곳 × 두 테마');
   assert.deepEqual(out.fails, [], '390 누름 칸 주인: 걸림 0 — ' + JSON.stringify(out.fails));
 });
 
@@ -406,6 +417,6 @@ test('#3045 누름 칸 주인 1366: 홈·대문·트리·댓글·쪽지·러비 
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); await server.close(); });
   const out = await hitAuditScreens(browser, server, 1366, ['dark', 'light']);
-  assert.equal(out.rows.length, 38, '화면 19곳 × 두 테마');
+  assert.equal(out.rows.length, 40, '화면 20곳 × 두 테마');
   assert.deepEqual(out.fails, [], '1366 누름 칸 주인: 걸림 0 — ' + JSON.stringify(out.fails));
 });

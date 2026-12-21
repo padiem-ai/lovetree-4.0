@@ -172,6 +172,18 @@ test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가
     const first = await arcadeAudit(A.p);
     assert.equal(first.open, true, id + ': 놀이 창이 열린다');
     assert.equal(first.tour, true, id + ': 처음 열 때 놀이별 안내가 뜬다');
+    // #3060 A-5: 빨간 손가락 안내는 모든 화면에서 끈다 — 글 말풍선·건너뛰기는 그대로
+    const finger = await A.p.evaluate(() => {
+      const r = document.getElementById('arcade').shadowRoot;
+      const gfg = r.querySelector('.gtour .gfg'), cap = r.querySelector('.gtour .gcap'), skip = r.querySelector('.gtour .gskip');
+      const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && Number(getComputedStyle(e).opacity) > 0;
+      return { finger: vis(gfg), display: gfg ? getComputedStyle(gfg).display : '', fill: gfg?.querySelector('svg') ? getComputedStyle(gfg.querySelector('svg')).fill : '', cap: vis(cap), skip: vis(skip) };
+    });
+    assert.equal(finger.finger, false, id + ': 빨간 손가락 안내는 꺼짐 (' + finger.display + ')');
+    assert.equal(finger.display, 'none', id + ': 빨간 손가락 display none');
+    assert.equal(finger.fill, 'rgb(255, 59, 48)', id + ': 꺼진 것이 빨간 손가락이 맞다');
+    assert.equal(finger.cap, true, id + ': 글 말풍선은 그대로');
+    assert.equal(finger.skip, true, id + ': 건너뛰기 단추는 그대로');
     assert.ok(first.title.length > 1 && !first.bad, id + ': 제목이 있고 undefined·null 이 없다 — ' + first.title);
     assert.equal(first.bad, false, id + ': 화면 글자에 undefined·null·NaN 이 없다');
     assert.ok(first.overflow <= 1, id + ': 가로 넘침 0 (' + first.overflow + ')');

@@ -106,7 +106,16 @@ const LT=(()=>{
    if(!k){b.replaceChildren();return}
    const img=el('img');img.src=faceSmall(k);img.alt='';b.replaceChildren(img)
  }
+ // #3060 A-6: 프로필(#meGo)을 누르면 [내 러비] · [나가기] 두 칸 메뉴가 뜬다.
+ const shutQuick=()=>{const q=$('quickOut');if(q&&!q.hidden)q.hidden=true;const g=$('meGo');if(g)g.setAttribute('aria-expanded','false')};
+ function quickMenu(){
+   const q=$('quickOut');if(!Store.nick||!q)return me();
+   if(!q.hidden){shutQuick();return}
+   $('quickMe').textContent=T('menuMe');$('quickOutGo').textContent=T('logOut');
+   q.hidden=false;$('meGo').setAttribute('aria-expanded','true');
+ }
  function show(opt={}){
+   shutQuick();
    const playView=route()==='/result'&&!!new URLSearchParams(location.search).get('play');   // #2896: 다른 기기의 서버 기록으로 연 결과 화면
    // #3000 묶음 B 나머지: 게스트 홈('/')에서는 주소의 ?font=a|b 를 지우지 않는다(route 로만 판단).
    if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&route()!=='/'||route()==='/mix'&&!Store.trees.length)
@@ -304,7 +313,7 @@ const LT=(()=>{
   if(opt&&opt.focus==='match'){mWrap.scrollIntoView({block:'nearest'});mInp.focus({preventScroll:true})}
  }
  function me(opt={}){
-   quiet();$('meName').textContent=Store.nick;$('mePic').src=lemon(Store.me.characterId);
+   shutQuick();quiet();$('meName').textContent=Store.nick;$('mePic').src=lemon(Store.me.characterId);
    meFace();
    $('meLemons').replaceChildren(...LEMONS.map(k=>{
      const b=button('','',async()=>{try{await Store.lemon(k);me();show()}catch{toast(T('pleaseTryAgain'))}},k),img=el('img');
@@ -320,7 +329,7 @@ const LT=(()=>{
    input.oninput=()=>{if(parseVideo(input.value))add()};
    f.onsubmit=e=>{e.preventDefault();add()}
  });
- const acts={light:()=>light(),login,me,add:()=>Composer.open(),top:()=>here()==='/'?Home.top():go('/'),
+ const acts={light:()=>light(),login,me:quickMenu,add:()=>Composer.open(),top:()=>here()==='/'?Home.top():go('/'),
    door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>here()==='/door'?Door.go('friends'):go('/door',{part:'friends'}),
    browse:()=>{if(route()!=='/moments')go('/moments')},space:()=>{if(route()!=='/space')go('/space')},
    trees:()=>{if(route()!=='/trees')go('/trees')},lovees:()=>{if(route()!=='/lovees')go('/lovees')}};
@@ -328,8 +337,13 @@ const LT=(()=>{
  const MENU_ICON={top:'home',browse:'eyes',trees:'tree',games:'game',lovees:'people',add:'more',space:'leaf'};
  document.querySelectorAll('#menu button').forEach(b=>{const i=b.querySelector('i');if(i&&MENU_ICON[b.dataset.do])i.innerHTML=icon(MENU_ICON[b.dataset.do])});
  document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();acts[b.dataset.do]()}));
+ // #3060 A-6: 두 칸 메뉴 — [내 러비]는 원래 계정 창을 열고, [나가기]는 로그아웃한다. 밖을 누르면 닫는다.
+ $('quickMe').onclick=()=>me();
+ $('quickOutGo').onclick=async()=>{shutQuick();try{await Store.leave();swap('/')}catch{toast(T('pleaseTryAgain'))}};
+ document.addEventListener('click',e=>{const q=$('quickOut');if(!q||q.hidden)return;const t=e.target;if(!q.contains(t)&&!$('meGo').contains(t))shutQuick()});
  document.addEventListener('keydown',e=>{
    if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
+   const q=$('quickOut');if(q&&!q.hidden){shutQuick();return}
    if(Planting.on)Planting.shut();else if(Composer.on){if(!Composer.step())leave()}else if(!Arcade.on)TreePage.escape()
  });
 
