@@ -1263,12 +1263,29 @@ async function langPage(browser, origin, lang) {
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
   return { ctx, p, errors, go: (path) => p.goto(origin + path, { waitUntil: 'load' }) };
 }
+// #3041 취향 월드컵 화면 언어 점검: 문서·패널 가로 넘침, 단추 글자 잘림, undefined/null/NaN.
+const cupLangAudit = (p) => p.evaluate(() => {
+  const d = document.getElementById('cupBox');
+  if (!d || !d.open) return { open: false };
+  const vis = (el) => el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden';
+  const clipped = [...d.querySelectorAll('button')].filter(vis)
+    .filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)
+    .map((b) => (b.id || String(b.className).slice(0, 16)) + ' "' + (b.textContent || '').trim().slice(0, 20) + '" ' + b.scrollWidth + '>' + b.clientWidth);
+  const body = d.querySelector('#cupBody');
+  return {
+    open: true,
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    bodyOverflow: body ? body.scrollWidth - body.clientWidth : 0,
+    clipped,
+    bad: /undefined|\bnull\b|NaN/.test(d.textContent || '')
+  };
+});
 
-test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀이 입구·대문에 코드에 박힌 한글이 남지 않는다(사전 대체 ko 문구는 번역 대기로 보고)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀이 입구·대문·취향 월드컵에 코드에 박힌 한글이 남지 않는다(사전 대체 ko 문구는 번역 대기로 보고)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); await server.close(); });
-  const left = {}, pendingAll = {};
+  const left = {}, pendingAll = {}, cupBad = [], cupOver = [], cupClip = [];
   for (const lang of LANGS5.filter((l) => l !== 'ko')) {
     const dev = await langPage(browser, server.origin, lang);
     const { p } = dev;
@@ -1306,6 +1323,64 @@ test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀�
     await p.evaluate(() => Arcade.guide(0));
     await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] [data-game]'), null, { timeout: 20000 });
     { const r = await hangulLeft(p); left[lang + ':plays'] = r.left; pendingAll[lang + ':plays'] = r.pending; }
+    // 취향 월드컵(#3041): 목록·만들기·하기·결과 화면 — 언어별 넘침 0·단추 글자 잘림 0·빈 값 없음(390·1366).
+    const cupId = await p.evaluate(async () => {
+      const c = await account.cupCreate({ title: 'Sample Cup', topic: 'pick one', field: 'music', visibility: 'public',
+        candidates: [0, 1, 2, 3].map((i) => ({ kind: 'link', videoId: 'dQw4w9WgXcQ', start: i * 4, end: i * 4 + 4 })) });
+      return c.cupId;
+    });
+    await dev.go('/v5/');
+    await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && typeof CupUi === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    const cupCheck = async (tag) => {
+      const a = await cupLangAudit(p);
+      if (!a.open) cupBad.push(`${tag}: 월드컵 창이 열리지 않음`);
+      else {
+        if (a.overflow > 1 || a.bodyOverflow > 1) cupOver.push(`${tag}: 문서 ${a.overflow} 패널 ${a.bodyOverflow}`);
+        for (const row of a.clipped) cupClip.push(`${tag}: ${row}`);
+        if (a.bad) cupBad.push(`${tag}: undefined/null/NaN`);
+      }
+      const r = await hangulLeft(p);
+      left[tag] = r.left; pendingAll[tag] = r.pending;
+    };
+    for (const width of [390, 1366]) {
+      await p.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const at = (name) => `${lang}:cup-${name}-${width}`;
+      // 목록
+      await p.evaluate(() => CupUi.openList({ tab: 'public' }));
+      await p.waitForFunction(() => document.getElementById('cupBox')?.open === true && document.querySelectorAll('#cupBox [data-cup]').length >= 1, null, { timeout: 15000 });
+      await p.waitForTimeout(250);
+      await cupCheck(at('list'));
+      // 만들기 양식 + 내 트리 순간 고르기
+      await p.evaluate(() => CupUi.openCreate());
+      await p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupTitle'), null, { timeout: 10000 });
+      await p.waitForTimeout(250);
+      await cupCheck(at('create'));
+      await p.locator('#cupBox').locator('#cupTogglePicker').click();
+      await p.waitForFunction(() => document.querySelectorAll('#cupBox .cupPickRow').length >= 1, null, { timeout: 10000 });
+      await p.waitForTimeout(200);
+      await cupCheck(at('picker'));
+      await p.locator('#cupBox').locator('#cupCloseX').click();
+      await p.waitForFunction(() => !document.getElementById('cupBox')?.open, null, { timeout: 5000 });
+      // 하기: 소개 → 4강 두 판 → 결승 → 결과
+      await p.evaluate((id) => CupUi.openPlay(id), cupId);
+      await p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupStart'), null, { timeout: 10000 });
+      await p.waitForTimeout(200);
+      await cupCheck(at('intro'));
+      await p.locator('#cupBox').locator('#cupStart').click();
+      await p.waitForFunction(() => !!document.querySelector('#cupBox [data-pick="0"]'), null, { timeout: 10000 });
+      await p.waitForTimeout(200);
+      await cupCheck(at('match'));
+      await p.locator('#cupBox').locator('[data-pick="0"]').click();
+      await p.waitForFunction(() => (document.querySelector('#cupBox .cupRound')?.textContent || '').includes('2 / 2'), null, { timeout: 10000 });
+      await p.locator('#cupBox').locator('[data-pick="1"]').click();
+      await p.waitForFunction(() => { const t = document.querySelector('#cupBox .cupRound')?.textContent || ''; return !!t && !t.includes('2 / 2') && !!document.querySelector('#cupBox [data-pick="0"]'); }, null, { timeout: 10000 });
+      await p.locator('#cupBox').locator('[data-pick="0"]').click();
+      await p.waitForFunction(() => !!document.querySelector('#cupBox #cupAgain'), null, { timeout: 10000 });
+      await p.waitForTimeout(250);
+      await cupCheck(at('result'));
+      await p.locator('#cupBox').locator('#cupCloseX').click();
+      await p.waitForFunction(() => !document.getElementById('cupBox')?.open, null, { timeout: 5000 });
+    }
     assert.deepEqual(dev.errors, [], lang + ': 화면 오류 없음');
     await dev.ctx.close();
   }
@@ -1313,6 +1388,10 @@ test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀�
   const pendingWords = [...new Set(Object.values(pendingAll).flat())];
   if (pendingWords.length) console.log('[v5 i18n] 번역 대기(ko 대체 표시) ' + pendingWords.length + '개: ' + pendingWords.join(', '));
   assert.deepEqual(Object.fromEntries(Object.entries(left).filter(([, words]) => words.length)), {}, '언어별 코드에 박힌 한글');
+  assert.deepEqual(Object.entries(pendingAll).filter(([tag, words]) => tag.includes(':cup-') && words.length), [], '월드컵 화면 번역 대기');
+  assert.deepEqual(cupBad, [], '월드컵 화면 빈 값:\n' + cupBad.join('\n'));
+  assert.deepEqual(cupOver, [], '월드컵 화면 가로 넘침:\n' + cupOver.join('\n'));
+  assert.deepEqual(cupClip, [], '월드컵 단추 글자 잘림:\n' + cupClip.join('\n'));
 });
 
 test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르고, v5 에서 고르면 4.1 저장값도 바뀌며, 4.1 링크는 ?lang 을 단다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
