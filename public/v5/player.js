@@ -15,11 +15,11 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false})=>{
  function drop(){
    ++turn;ready=false;clip=null;loaded='';
    try{player?.destroy?.()}catch{}
-   player=null;slot.replaceChildren();state()
+   player=null;slot.replaceChildren();state?.()
  }
  async function play(m){
    const making=clip&&!ready;makePlayer.last=me;
-   clip=m;state();
+   clip=m;state?.();
    if(ready){load();return}
    if(making)return;
    const mark=++turn,spot=LT.el('div');slot.replaceChildren(spot);
@@ -27,11 +27,10 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false})=>{
    player=new YT.Player(spot,{host:'https://www.youtube-nocookie.com',width:'100%',height:'100%',videoId:m.id,
      playerVars:{origin:location.origin,playsinline:1,controls:1,rel:0,start:Math.floor(m.start),mute:quiet()?1:0},
      events:{onReady:()=>{if(mark===turn){ready=true;loaded=m.id;load()}},
-       onStateChange:e=>{if(mark!==turn)return;state();if(e.data===0&&clip&&last>0)finish()},
-       // fail 을 안 넘긴 곳도 있어 조용히 넘어간다(안 그러면 페이지 오류가 난다).
+       onStateChange:e=>{if(mark!==turn)return;state?.();if(e.data===0&&clip&&last>0)finish()},
        onError:e=>{if(mark===turn)fail?.(e.data)}}})
  }
- function finish(){if(!over){over=true;end()}}
+ function finish(){if(!over){over=true;end?.()}}
  setInterval(()=>{
    if(!clip||!ready)return;
    const t=player.getCurrentTime()||0,s=now();
@@ -41,7 +40,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false})=>{
      if(here&&t>=clip.end&&t-last<1.5)finish()
    }
    if(s===1&&(last>0||Math.abs(t-clip.start)<2||performance.now()-since>2500))last=t;
-   if(last>0)tick(t,player.getDuration()||0)
+   if(last>0)tick?.(t,player.getDuration()||0)
  },120);
  const me={play,drop,playing,get time(){return ready?player.getCurrentTime():0},get state(){return now()},length:()=>ready?player.getDuration()||0:0,
    // 막대를 눌러 옮긴다. 구간 밖으로 가면 끝에서 멈추지 않고 자유롭게 본다.
