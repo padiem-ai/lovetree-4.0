@@ -552,7 +552,7 @@ html[data-v41-screen] :is(#boardControls,.toolbar,.topbar,.top-actions) :is(butt
   white-space:normal;line-height:1.15;height:auto;min-height:36px;display:inline-flex;align-items:center;justify-content:center;text-align:center;overflow-wrap:anywhere;
 }
 /* 넓은 대체 글자에서 '⋯' 메뉴가 화면 밖으로 넓어지지 않게: 메뉴 폭을 화면 안으로 묶고 안쪽 도구(보기 전환 등)는 줄을 바꾼다. */
-.lt-toolbar-menu{box-sizing:border-box;left:auto;right:max(10px,var(--lt-toolbar-pad,24px));max-width:calc(100vw - 20px);overflow-x:hidden}
+.lt-toolbar-menu{box-sizing:border-box;left:auto;right:max(10px,var(--lt-toolbar-pad,24px));max-width:calc(100vw - 20px)}
 .lt-toolbar-menu > :is(button,a){max-width:100%;white-space:normal;overflow-wrap:anywhere}
 html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-menu .view-switch{flex-wrap:wrap;max-width:100%;height:auto}
 html[data-v41-screen=network] .lt-screen-toolbar .lt-toolbar-menu .view-switch .pill{flex:1 1 auto;min-height:36px;height:auto;white-space:normal;line-height:1.15;text-align:center}
