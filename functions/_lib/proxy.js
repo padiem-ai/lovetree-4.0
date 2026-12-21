@@ -482,9 +482,11 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       // 정적 호스트 폴백(HTML)이나 계약 밖 형식은 성공이 아니다.
       const type = String(upstream.headers.get('content-type') || '').toLowerCase();
       const stageVoteDeleted = upstream.status === 204 && request.method === 'DELETE' && STAGE_VOTE.test(incoming.pathname);
+      // #3067: 조건부 읽기(GET·HEAD)의 304 Not Modified 는 본문이 없는 것이 정상이다(머리말에 content-type 이 없거나 빠질 수 있다). 계약 위반으로 막지 않고 그대로 넘긴다.
+      const notModified = upstream.status === 304 && (request.method === 'GET' || request.method === 'HEAD');
       const mediaBinary = (MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname)) && request.method === 'GET' && upstream.ok && /^(?:image\/(?:png|jpeg|gif|webp)|video\/(?:mp4|webm))(?:;|$)/.test(type);
       const invalid = type.includes('text/html')
-        || (incoming.pathname.startsWith('/api/') && !stageVoteDeleted && !(type.includes('application/json') || (media && mediaBinary) || (assistChat && type.includes('text/event-stream'))));
+        || (incoming.pathname.startsWith('/api/') && !stageVoteDeleted && !notModified && !(type.includes('application/json') || (media && mediaBinary) || (assistChat && type.includes('text/event-stream'))));
       if (invalid) {
         await upstream.body?.cancel().catch(() => {});
         return jsonError(502, 'upstream_invalid_response', type.includes('text/html')

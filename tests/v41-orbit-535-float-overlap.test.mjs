@@ -371,7 +371,7 @@ s('#535 끄는 동안만 레이어를 승격하고, 손을 떼면 관성으로 �
 });
 
 // #942: 운영 실측(14초≈10°, 위아래만 움직이는 카드, 정지 2장, 50ms마다 10~23px 튀는 카드)을 수치로 되잡는다.
-// 홈 iframe의 #orbit shadowRoot 안 button.card 중심을 50ms마다 기록한다 — 눈이 아니라 좌표로 판정.
+// 홈 iframe의 #orbit shadowRoot 안 .card 중심을 50ms마다 기록한다 — 눈이 아니라 좌표로 판정.
 // 한 바퀴 시간은 카드마다 같은 애니메이션(currentTime/duration)에서 읽고, 방향·정지·튐·클릭 영향은 중심 좌표로 본다.
 // 50ms 표본이 늦게 오면 이동 거리를 실제 간격으로 나눠 튐으로 오인하지 않는다.
 s('#942 궤도는 한 방향으로 60~120초에 한 바퀴, 정지·튐 0, 클릭 전후 이동 패턴 변화 0', async () => {
@@ -382,10 +382,10 @@ s('#942 궤도는 한 방향으로 60~120초에 한 바퀴, 정지·튐 0, 클�
     await page.waitForTimeout(4000);
     const measured = await frame.evaluate(async () => {
       const root = document.querySelector('main#orbit').shadowRoot;
-      const cards = [...root.querySelectorAll('button.card')].filter((c) => getComputedStyle(c).display !== 'none');
+      const cards = [...root.querySelectorAll('.card')].filter((c) => getComputedStyle(c).display !== 'none');
       // 부유(lt-float)는 #535이 따로 재는 움직임 — 클릭으로 생기는 궤도 움직임만 보려고 표본 동안 멈춘다.
       const hook=globalThis.__LT_ORBIT_TEST__;hook.pauseFloat();
-      const indexes=cards.map(c=>[...root.querySelectorAll('button.card')].indexOf(c));
+      const indexes=cards.map(c=>[...root.querySelectorAll('.card')].indexOf(c));
       const cx = innerWidth / 2, cy = innerHeight / 2;
       const series = cards.map(() => []);
       // 표본 시각은 애니메이션 시계(currentTime)로 찍는다 — setInterval 이 늦게 오면 벽시계 간격이

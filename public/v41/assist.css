@@ -40,14 +40,16 @@ html:is([data-lt-auth-phase=pending],[data-lt-auth-phase=ready])[data-lt-auth-hi
  html:not([data-lt-visit-head]) .app-header{gap:4px 6px;padding-inline:8px}
  html:not([data-lt-visit-head]) .app-header .brand small{display:none}
  html:not([data-lt-visit-head]) .app-header .header-actions{gap:8px}
- html:not([data-lt-visit-head]) .app-header .header-actions>.account-slot{width:44px;flex-basis:44px}
- html:not([data-lt-visit-head]) .app-header .account-slot>#account-entry{width:44px;min-width:44px;padding:0 4px}
+ /* #3056: 360px 이하에서도 손님 로그인 단추는 글자 폭만큼 넓힌다(최소 44px) — 고정 44px 에서는 ja·es·th 글자가 단추 밖으로 넘쳤다. */
+ html:not([data-lt-visit-head]) .app-header .header-actions>.account-slot{width:auto;min-width:44px;flex-basis:auto;flex:0 0 auto}
+ html:not([data-lt-visit-head]) .app-header .account-slot>#account-entry{width:auto;min-width:44px;padding:0 6px}
 }
 .lt-assist-toggle{gap:6px;min-width:44px}
 .lt-assist-toggle[aria-expanded=true]{border-color:var(--lt-gold-line);background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
 @media(max-width:1020px){.header-actions>#assist-toggle .lt-assist-toggle-label{display:none}.header-actions>#assist-toggle{padding-inline:0;width:44px}}
 /* #2593: 넓은 화면 단추 폭을 고정한다. 격자 첫 칸(auto)은 단추 폭으로 정해지는데, 웹 글꼴(Pretendard)이 첫 그림 뒤에 오면 글자 폭이 바뀌어 첫 칸이 줄거나 늘어 옆 메뉴와 오른쪽 묶음이 밀렸다(home 1440 느림 로그인에서 10.8px). 폭을 고정하면 글꼴·언어와 무관하게 첫 그림부터 같은 자리다. 영어는 'Assistant'가 더 길어 여유 있게 잡는다. */
-@media(min-width:1021px){.header-actions>#assist-toggle{width:96px}html[lang=en] .header-actions>#assist-toggle{width:118px}}
+/* #3056: 도우미 단추도 말마다 글자 폭이 다르다(ja·アシスタント 등) — 고정 96px 대신 내용만큼 넓히고 최소 96px(영어 118px)를 지킨다. */
+@media(min-width:1021px){.header-actions>#assist-toggle{width:auto;min-width:96px}html[lang=en] .header-actions>#assist-toggle{min-width:118px}}
 
 /* 트리 메뉴 입구(내 트리에서만): 맨 아래 '서재·내 모든 순간' 줄과 같은 모양 */
 .tree-assist-links{display:flex;align-items:center;justify-content:center;gap:4px}

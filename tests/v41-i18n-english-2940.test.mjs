@@ -1140,3 +1140,132 @@ test('#3031 4.1 주요 화면 모두 러브트리 5 단추: 지금 언어 주소
   }
 });
 
+
+// #3056: 4.1 머리줄 항목을 360·390 × 여섯 말(ko·en·ja·es·pt·th) × 로그인·손님으로 재어 화면 안·글자 잘림 0·44px·누름 칸 주인·겹침 0 을 본다.
+// 글꼴이 없는 기기의 넓은 대체 글자(monospace + 자간 .18em)로도 같은 검사를 한 번 더 한다. 머리줄의 애용 단추 'LoveTree 5'는 대표가 정한 것이라 그대로 남긴다.
+const HEAD_MEASURE = function measureHeader() {
+  const header = document.querySelector('.app-header');
+  const vw = document.documentElement.clientWidth;
+  const vis = (el) => {
+    if (!el) return false;
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05 && r.width > 0 && r.height > 0;
+  };
+  // 글자 사각형(보이는 텍스트 노드의 Range)을 모아 단추 상자와 비교한다 — ::before 로 넓힌 누름 칸은 글자가 아니다.
+  const textRect = (el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let node, l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || !node.nodeValue.trim()) continue;
+      const p = node.parentElement;
+      if (!p || !vis(p) || p.closest('[hidden]')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        l = Math.min(l, rect.left); r = Math.max(r, rect.right); t = Math.min(t, rect.top); b = Math.max(b, rect.bottom);
+      }
+    }
+    return Number.isFinite(l) ? { l, r, t, b } : null;
+  };
+  const items = [];
+  for (const el of header.querySelectorAll('button, a, [role="button"], select, input')) {
+    if (!vis(el) || el.closest('[hidden]')) continue;
+    const rect = el.getBoundingClientRect(), cs = getComputedStyle(el), tr = textRect(el);
+    const clippedByOverflow = ['hidden', 'clip'].includes(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+    const spill = tr ? (tr.l < rect.left - 1 || tr.r > rect.right + 1 || tr.t < rect.top - 2 || tr.b > rect.bottom + 2) : false;
+    const cx = Math.min(Math.max(rect.left + rect.width / 2, 0), vw - 1), cy = rect.top + rect.height / 2;
+    const hit = document.elementFromPoint(cx, cy);
+    const owns = hit === el || el.contains(hit) || (hit && hit.contains(el));
+    items.push({
+      id: el.id || (String(el.className).match(/[a-z0-9-]+/i) || [''])[0],
+      text: (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 22) || el.getAttribute('aria-label') || '',
+      l: Math.round(rect.left * 10) / 10, r: Math.round(rect.right * 10) / 10, t: Math.round(rect.top * 10) / 10, b: Math.round(rect.bottom * 10) / 10,
+      w: Math.round(rect.width * 10) / 10, h: Math.round(rect.height * 10) / 10,
+      out: rect.left < -0.5 || rect.right > vw + 0.5 || rect.top < -0.5,
+      clip: clippedByOverflow || spill,
+      small: rect.width < 44 - 0.5 || rect.height < 44 - 0.5,
+      owner: owns,
+      hit: owns ? '' : (hit ? (hit.id || String(hit.className).slice(0, 20) || hit.tagName) : 'none')
+    });
+  }
+  const overlaps = [];
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+    const a = items[i], b = items[j];
+    if ((a.id === 'account-entry' && b.id === 'account-avatar') || (a.id === 'account-avatar' && b.id === 'account-entry')) continue;
+    if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.6 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.6) overlaps.push(a.id + '~' + b.id);
+  }
+  return { vw, docOverflow: document.documentElement.scrollWidth - innerWidth, items, overlaps };
+};
+
+async function openHeadOnly(browser, base, { width, height, kind, lang, theme }) {
+  const LOCALE = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', es: 'es-ES', pt: 'pt-BR', th: 'th-TH' };
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: LOCALE[lang], hasTouch: width <= 430, isMobile: width <= 430 });
+  await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.homeFirstGuide.261213', '1'); } catch {} }, theme);
+  await ctx.route('**/api/**', (r) => {
+    const u = new URL(r.request().url());
+    const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (u.pathname === '/api/account') return kind === 'member' ? json(200, { ok: true, subject: 'head-3056', email: 'head3056@example.test' }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
+    if (u.pathname === '/api/workspace') return kind === 'member' ? json(200, { ok: true, revision: 1, state: { version: 1, trees: [], prefs: { theme } }, subject: 'head-3056', writeSubjectBound: true, savedAt: '2026-11-20T00:00:00.000Z' }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
+    if (u.pathname.startsWith('/api/youtube/oembed')) return json(200, { title: 'video', author_name: 'channel', thumbnail_url: 'https://i.ytimg.com/vi/x/hqdefault.jpg', width: 480, height: 270 });
+    return json(200, { ok: true, items: [], shares: [], trees: [] });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const query = (kind === 'member' ? 'account=1&' : '') + 'lang=' + lang;
+  await page.goto(base + '/v41/?' + query + '#home', { waitUntil: 'load' });
+  await page.waitForFunction((kind) => {
+    const v5 = document.querySelector('#header-v5');
+    if (!v5 || !/[?&]lang=/.test(v5.getAttribute('href') || '')) return false;
+    if (kind === 'member') return document.body.dataset.member === 'in' && !!document.querySelector('#account-avatar');
+    const entry = document.querySelector('#account-entry');
+    return !!entry && getComputedStyle(entry).display !== 'none' && entry.getClientRects().length > 0;
+  }, kind, { timeout: 20000 });
+  await page.evaluate(() => document.fonts?.ready).catch(() => {});
+  await page.waitForTimeout(100);
+  return { ctx, page, errors };
+}
+
+test('#3056 4.1 머리줄 항목: 360·390 × 여섯 말 × 로그인·손님 — 화면 안·글자 잘림 0·44px·누름 칸 주인·겹침 0(넓은 글꼴 포함)', { skip, timeout: 150000 }, async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const failures = [];
+  const rows = [];
+  try {
+    for (const width of [360, 390]) for (const lang of ['ko', 'en', 'ja', 'es', 'pt', 'th']) for (const kind of ['guest', 'member']) {
+      // 밤·정원 두 테마를 고루 본다: 가로 폭과 말에 따라 번갈아 고른다.
+      const theme = (['ko', 'en', 'ja', 'es', 'pt', 'th'].indexOf(lang) + (width === 390 ? 1 : 0)) % 2 ? 'garden' : 'night';
+      const tag = `${width}/${lang}/${kind}/${theme}`;
+      const { ctx, page, errors } = await openHeadOnly(browser, base, { width, height: width === 390 ? 844 : 800, kind, lang, theme });
+      try {
+        for (const mode of ['normal', 'wide']) {
+          if (mode === 'wide') {
+            await page.evaluate(() => { const s = document.createElement('style'); s.id = 'headWide3056'; s.textContent = '.app-header, .app-header *{font-family:monospace !important;letter-spacing:.18em;word-spacing:.2em}'; document.head.append(s); });
+            await page.waitForTimeout(60);
+          }
+          const got = await page.evaluate(HEAD_MEASURE);
+          const mtag = mode === 'wide' ? tag + '/wide' : tag;
+          rows.push({ mtag, items: got.items.length });
+          if (!got.items.some((it) => it.id === 'header-v5')) failures.push(`${mtag}: LoveTree 5 단추가 안 보임`);
+          if (got.docOverflow > 0) failures.push(`${mtag}: 문서 가로 넘침 ${got.docOverflow}`);
+          if (got.overlaps.length) failures.push(`${mtag}: 겹침 ${got.overlaps.join(',')}`);
+          for (const it of got.items) {
+            if (it.out) failures.push(`${mtag}: ${it.id}(${it.text}) 화면 밖 l=${it.l} r=${it.r}`);
+            if (it.clip) failures.push(`${mtag}: ${it.id}(${it.text}) 글자 잘림·넘침`);
+            if (it.small) failures.push(`${mtag}: ${it.id}(${it.text}) 44px 미만 ${it.w}x${it.h}`);
+            if (!it.owner) failures.push(`${mtag}: ${it.id}(${it.text}) 누름 칸 주인=${it.hit}`);
+          }
+          if (mode === 'wide') await page.evaluate(() => document.getElementById('headWide3056')?.remove());
+        }
+        if (errors.length) failures.push(`${tag}: 화면 오류 ${errors.join(' | ')}`);
+      } finally { await ctx.close(); }
+    }
+    assert.deepEqual(failures, [], '4.1 머리줄 항목 문제:\n' + failures.join('\n'));
+    assert.equal(rows.length, 48, '360·390 × 여섯 말 × 로그인·손님 × 보통·넓은 글꼴 48번을 쟀다');
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

@@ -178,7 +178,9 @@ tuples.one=[['cnhel_I3UcI',53.8,59.6,57.7,'원희'],['9ngVGRJNVzs',26,33,27.7,'�
 tuples.counter=[['vBSV9jQi034',257.8,262.8,258.8,T('theMomentHeSmiles')],['2QyBhTb0a6c',235,240.8,239,T('fingerHeart')],['Af5kii_Iq_E',203,208,205,T('theMomentOurEyesMet')],['n3iGzEURcMY',192.4,197.6,194,T('andOneMore')]];
 tuples.yeotalk=[['EQt2ZmVr6GM',65,71,68,T('doYouKnowHim')],['z_5ynR5i0jk',152,157,156,T('yeosangLookAtThatFace')],['Hh1QBf0OGwo',89,94,92,T('weBothStoppedRightHere')]];
 tuples.cortis=[['e2OpbOv_JiQ',16,28,20,T('ourEyesMetAtThe')],['U6BDbXIah-Y',56,68,60,T('iWantedToSeeIt')],['WXS-o57VJ5w',56,68,60,T('iEndedUpLearningAll')]];
-tuples.deny=scripts.deny.rows;tuples.binge=scripts.binge.rows;
+// #3067: '입덕 부정기' 예문도 사전 열쇠로 읽는다(화면 언어를 따른다 — 다른 말은 번역 묶음이 채운다).
+const denyNote=(i)=>[T('denyExample1'),T('denyExample2'),T('denyExample3'),T('denyExample4'),T('denyExample5')][i];
+tuples.deny=scripts.deny.rows.map(([id,start,end,hit],i)=>[id,start,end,hit,denyNote(i)]);tuples.binge=scripts.binge.rows;
 const b={};
 for(const [k,a]of Object.entries(tuples))b[k]=a.map(([id,start,end,hit,note])=>({id,start,end,hit,note}));
 for(const [k,s]of Object.entries(LT_SETS))b[k]=s.moms.map(m=>({id:m.v,start:m.s,end:m.e,hit:(m.s+m.e)/2,country:m.c?.ko,who:m.n?.ko,note:m.t?.ko||m.y?.ko||''}));

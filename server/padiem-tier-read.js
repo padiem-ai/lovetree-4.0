@@ -98,7 +98,22 @@ export function createPadiemTierReader({
         pending = fetchTier(accountId).finally(() => { inflight.delete(accountId); });
         inflight.set(accountId, pending);
       }
-      return pending;
+      // #3067: 바깥 창구가 응답도 거절도 없이 멈춘 채 남아도, 이 읽기는 기한 안에 반드시 끝난다.
+      // (기한이 지나면 멈춘 약속을 붙잡고 있지 않도록 inflight 에서도 지운다 — 다음 요청은 새로 시도한다.)
+      const guardMs = (Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : PADIEM_TIER_READ_TIMEOUT_MS) + 500;
+      return new Promise((resolve) => {
+        let done = false;
+        const timer = setTimeout(() => {
+          if (done) return; done = true;
+          inflight.delete(accountId);
+          resolve(staleOf(accountId));
+        }, guardMs);
+        pending.then((value) => {
+          if (done) return; done = true; clearTimeout(timer); resolve(value);
+        }, () => {
+          if (done) return; done = true; clearTimeout(timer); resolve(staleOf(accountId));
+        });
+      });
     },
     clearCache() { cache.clear(); }
   };

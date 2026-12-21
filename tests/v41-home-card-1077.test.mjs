@@ -18,7 +18,7 @@ const THUMB = (route) => route.fulfill({ status: 200, contentType: 'image/png', 
 // 카드 사각형(이미지 꾸밈 배율 제거)과 바닥 구역, 교차 면적을 한 문장으로 둔다(1018 판정과 같은 계산).
 const SAMPLE = () => {
   const root = document.getElementById('orbit')?.shadowRoot;
-  const all = root ? [...root.querySelectorAll('button.card')] : [];
+  const all = root ? [...root.querySelectorAll('.card')] : [];
   // #1086: 숨은 단추의 위치 대신 실제 그림판의 원근 좌표와 투명도를 읽는다.
   const hook = window.__LT_ORBIT_TEST__, poses = hook.poses(), rasters = hook.rasterStats(), ribbon = document.getElementById('orbit').dataset.ltLayout === 'ribbon';
   const origin = root.querySelector('.app').getBoundingClientRect();
@@ -74,17 +74,17 @@ test('#1077 390 로그아웃 첫 화면의 떠다니는 카드는 새 소식 알
         let frame = null;
         for (const f of page.frames()) {
           if (f === page.mainFrame()) continue;
-          const ok = await f.evaluate(() => document.documentElement.getBoundingClientRect().width > 0 && !!document.getElementById('orbit')?.shadowRoot?.querySelector('button.card')).catch(() => false);
+          const ok = await f.evaluate(() => document.documentElement.getBoundingClientRect().width > 0 && !!document.getElementById('orbit')?.shadowRoot?.querySelector('.card')).catch(() => false);
           if (ok) { frame = f; break; }
         }
         assert.ok(frame, `${theme}: 첫 화면 프레임을 찾는다`);
-        await frame.waitForFunction(() => { const r = document.getElementById('orbit')?.shadowRoot; return r && window.__LT_ORBIT_TEST__?.canvasReady() && [...r.querySelectorAll('button.card')].some((c) => !c.classList.contains('off')); }, null, { timeout: 15000 });
+        await frame.waitForFunction(() => { const r = document.getElementById('orbit')?.shadowRoot; return r && window.__LT_ORBIT_TEST__?.canvasReady() && [...r.querySelectorAll('.card')].some((c) => !c.classList.contains('off')); }, null, { timeout: 15000 });
 
         assert.equal(await page.locator('.home-links').isVisible(),false,theme+' 바닥 링크가 접힌다');
         // 빈손 통과 금지: 카드를 바닥 구역을 가장 많이 지나는 위상에 놓아 경로 자체가 겹치는지 확인한다.
         const crossed = await frame.evaluate(() => {
           const root = document.getElementById('orbit').shadowRoot;
-          const all = [...root.querySelectorAll('button.card')];
+          const all = [...root.querySelectorAll('.card')];
           const zones = [parent.document.querySelector('.home-links'), parent.document.getElementById('updates-card')].map((el) => {
             if (!el?.getClientRects().length) return null; const r = el.getBoundingClientRect(); const fr = frameElement.getBoundingClientRect();
             return { l: r.left - fr.left - 12, t: r.top - fr.top - 12, r: r.right - fr.left + 12, b: r.bottom - fr.top + 12 };

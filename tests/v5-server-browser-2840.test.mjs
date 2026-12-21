@@ -49,8 +49,9 @@ test('#2840 2 연결 화면: 4.x 로그인으로 들어가 링크를 담으면 4
   const ws = await p.evaluate(async () => (await fetch('/api/workspace?features=bound-writes').then((r) => r.json())).state.trees.map((x) => x.id));
   assert.deepEqual(ws, [saved.id]);
 
-  // 로그아웃: 4.x 로그아웃을 부르고 대문으로 간다.
+  // 로그아웃: 4.x 로그아웃을 부르고 대문으로 간다. (#3060 A-6: 프로필 → [내 러비] · [나가기] 두 칸 메뉴 → 계정 창의 로그아웃)
   await p.evaluate(() => document.querySelector('[data-do=me]').click());
+  await p.locator('#quickMe').click();
   await p.locator('#leave').click();
   await p.waitForFunction(() => Store.nick === '', null, { timeout: 20000 });
   assert.ok(server.calls.some((c) => c.path === '/auth/logout'));
@@ -462,8 +463,18 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     // 로그인 상태: 계정 단추에 내 얼굴, 로그인 단추는 숨김
     const account = await dev.p.evaluate(() => ({ meGo: getComputedStyle(document.getElementById('meGo')).display, img: !!document.querySelector('#meGo img'), login: getComputedStyle(document.getElementById('homeLogin')).display }));
     assert.deepEqual(account, { meGo: 'grid', img: true, login: 'none' }, width + ': 로그인 상태 머리줄');
-    await dev.p.evaluate(() => document.querySelector('[data-do=me]').click());
-    assert.equal(await dev.p.evaluate(() => document.getElementById('me').open), true, width + ': 계정 단추가 내 러비 창을 연다');
+    // #3060 A-6: 프로필(#meGo, 내 캐릭터)을 누르면 [내 러비] · [나가기] 두 칸 메뉴(모양·44px·밤·정원은 아래 #3050 시험과 누름 칸 주인 시험이 잰다)
+    await dev.p.locator('#meGo').click();
+    const quick = await dev.p.evaluate(() => ({ open: !document.getElementById('quickOut').hidden, texts: [...document.querySelectorAll('#quickOut button')].map((b) => b.textContent), dialog: document.getElementById('me').open, expanded: document.getElementById('meGo').getAttribute('aria-expanded') }));
+    assert.deepEqual(quick, { open: true, texts: ['내 러비', '나가기'], dialog: false, expanded: 'true' }, width + ': 프로필을 누르면 두 칸 메뉴가 먼저 뜬다');
+    await dev.p.locator('#meGo').click();
+    assert.equal(await dev.p.evaluate(() => document.getElementById('quickOut').hidden), true, width + ': 프로필을 다시 누르면 메뉴가 닫힌다');
+    await dev.p.locator('#meGo').click();
+    await dev.p.locator('#flow').click({ position: { x: 8, y: 8 } });
+    assert.equal(await dev.p.evaluate(() => document.getElementById('quickOut').hidden), true, width + ': 밖을 누르면 메뉴가 닫힌다');
+    await dev.p.locator('#meGo').click();
+    await dev.p.locator('#quickMe').click();
+    assert.equal(await dev.p.evaluate(() => document.getElementById('me').open && document.getElementById('quickOut').hidden), true, width + ': [내 러비]가 계정 창을 연다');
     await dev.p.evaluate(() => document.getElementById('me').close());
 
     // 메뉴는 저마다 제 화면으로 간다(트리 목록·러비 목록은 묶음 B·D 에서 이어졌다)
@@ -637,18 +648,45 @@ test('#3000 트리·러비·사람 화면: 메뉴가 진짜 화면으로 가고 
     await p.locator('#menu [data-do=lovees]').click();
     await p.waitForFunction(() => location.pathname === '/v5/lovees' && !document.getElementById('loveesPage').hidden, null, { timeout: 20000 });
     await p.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCard2').length >= 2, null, { timeout: 20000 });
-    const lovees = await p.evaluate(() => ({
-      names: [...document.querySelectorAll('#lvBody .loveeHead b')].map((b) => b.textContent),
-      counts: [...document.querySelectorAll('#lvBody .loveeHead small')].map((s) => s.textContent),
-      sorts: [...document.querySelectorAll('#lvSort .swap button')].map((b) => b.textContent),
-      ranked: document.getElementById('lvBody').classList.contains('lvRank'),
-      rows: [...document.querySelectorAll('#lvBody .lvRow em')].map((e) => e.textContent)
-    }));
+    const lovees = await p.evaluate(() => {
+      const card = [...document.querySelectorAll('#lvBody .loveeCard2')].find((d) => d.querySelector('.loveeHead b')?.textContent === 'tester_b');
+      const head = card?.querySelector('.loveeHead'), f = card?.querySelector('.cardFollow');
+      const cs = f ? getComputedStyle(f) : null, r = f ? f.getBoundingClientRect() : null, hr = head ? head.getBoundingClientRect() : null;
+      const a = f ? getComputedStyle(f, '::after') : null;
+      const hit = a && a.content !== 'none' && a.position === 'absolute' ? { top: r.top + parseFloat(a.top), bottom: r.bottom - parseFloat(a.bottom), left: r.left + parseFloat(a.left), right: r.right - parseFloat(a.right) } : null;
+      return {
+        names: [...document.querySelectorAll('#lvBody .loveeHead b')].map((b) => b.textContent),
+        counts: [...document.querySelectorAll('#lvBody .loveeHead small')].map((s) => s.textContent),
+        sorts: [...document.querySelectorAll('#lvSort .swap button')].map((b) => b.textContent),
+        ranked: document.getElementById('lvBody').classList.contains('lvRank'),
+        rows: document.querySelectorAll('#lvBody .lvRow, #lvBody .lvRow em').length,
+        follow: f ? { text: f.textContent, pressed: f.getAttribute('aria-pressed'), h: r.height, w: r.width, bg: cs.backgroundColor, color: cs.color,
+          hitW: hit ? hit.right - hit.left : r.width, hitH: hit ? hit.bottom - hit.top : r.height,
+          beside: !!hr && r.left >= hr.right - 1 && Math.abs((r.top + r.bottom) / 2 - (hr.top + hr.bottom) / 2) < 12 } : null
+      };
+    });
     assert.ok(lovees.names.includes('tester_a') && lovees.names.includes('tester_b'), width + ': 러비 카드 ' + JSON.stringify(lovees.names));
     assert.deepEqual(lovees.sorts, ['팔로워 많은 순', '새로 온 순', '팔로우 중'], width + ': 러비 정렬 칩 3개');
-    assert.equal(lovees.ranked, true, width + ': 팔로워 순은 순위 줄');
-    assert.deepEqual(lovees.rows.slice(0, 2), ['1', '2'], width + ': 순위 숫자');
+    // #3060 A-4: 큰 순위 숫자를 빼고, [팔로우]는 이름 옆 28px 단추 · 누름 칸 44px · 팔로잉이면 회색
+    assert.equal(lovees.ranked, false, width + ': 러비 목록에 순위 줄 없음');
+    assert.equal(lovees.rows, 0, width + ': 러비 목록의 큰 순위 숫자 0');
+    assert.ok(lovees.follow, width + ': 남의 러비 카드에 팔로우 단추');
+    assert.equal(lovees.follow.text, '팔로우 중', width + ': 팔로잉 글자');
+    assert.equal(lovees.follow.pressed, 'true', width + ': 팔로잉 상태');
+    assert.ok(Math.abs(lovees.follow.h - 28) <= 0.6, width + ': 팔로우 보이는 높이 28px (' + lovees.follow.h + ')');
+    assert.ok(lovees.follow.hitW >= 43.5 && lovees.follow.hitH >= 43.5, width + ': 팔로우 누름 칸 44px (' + lovees.follow.hitW.toFixed(0) + 'x' + lovees.follow.hitH.toFixed(0) + ')');
+    assert.equal(lovees.follow.beside, true, width + ': 팔로우는 이름 줄 오른쪽 옆');
     assert.ok(lovees.counts.some((t) => t.includes('팔로워 1')), width + ': 팔로워 총계 공개 ' + JSON.stringify(lovees.counts));
+    if (width === 390) {
+      // 팔로우를 끄고 다시 켜기: 끈 쪽은 흰 바탕·검은 글, 켠 쪽은 회색
+      await p.locator('#lvBody .cardFollow.smallFollow').first().click();
+      await p.waitForFunction(() => { const b = document.querySelector('#lvBody .cardFollow.smallFollow'); return b && b.getAttribute('aria-pressed') === 'false' && b.textContent === '팔로우'; }, null, { timeout: 10000 });
+      const off = await p.evaluate(() => { const b = document.querySelector('#lvBody .cardFollow.smallFollow'), cs = getComputedStyle(b); return { bg: cs.backgroundColor, color: cs.color, h: b.getBoundingClientRect().height }; });
+      assert.equal(off.bg, 'rgb(255, 255, 255)', '팔로우 끈 단추는 흰 바탕');
+      assert.ok(Math.abs(off.h - 28) <= 0.6, '팔로우 끈 단추도 높이 28px');
+      await p.locator('#lvBody .cardFollow.smallFollow').first().click();
+      await p.waitForFunction(() => { const b = document.querySelector('#lvBody .cardFollow.smallFollow'); return b && b.getAttribute('aria-pressed') === 'true' && b.textContent === '팔로우 중'; }, null, { timeout: 10000 });
+    }
     const mLovees = await measure(p, '#loveesPage');
     assert.equal(mLovees.overflow <= 1, true, width + ': 러비 목록 가로 넘침 0');
     assert.deepEqual(mLovees.overlaps, [], width + ': 러비 목록 겹침 0');
@@ -970,7 +1008,25 @@ test('#3050 로그인·로그아웃: 로그아웃 단추·저장값 정리·손�
       });
       assert.equal(logins(), login0 + 1, tag + ': 먼저 로그인');
       await p.locator('#meGo').click();
-      await p.waitForFunction(() => document.getElementById('me')?.open === true, null, { timeout: 5000 });
+      await p.waitForFunction(() => !document.getElementById('quickOut').hidden, null, { timeout: 5000 });
+      // #3060 A-6: 두 칸 메뉴 — [내 러비] · [나가기], 44px, 화면 안, 넘침 0 (밤·정원)
+      const quick = await p.evaluate(() => {
+        const box = document.getElementById('quickOut');
+        const one = (el) => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return { text: el.textContent, w: r.width, h: r.height, left: r.left, right: r.right, opacity: cs.opacity, visibility: cs.visibility }; };
+        const r = box.getBoundingClientRect();
+        return { open: !box.hidden, me: document.getElementById('me').open, btns: [one(document.getElementById('quickMe')), one(document.getElementById('quickOutGo'))], box: { left: r.left, right: r.right }, overflow: document.documentElement.scrollWidth - innerWidth };
+      });
+      assert.equal(quick.open, true, tag + ': 프로필을 누르면 두 칸 메뉴');
+      assert.equal(quick.me, false, tag + ': 메뉴가 먼저 뜬다');
+      assert.deepEqual(quick.btns.map((b) => b.text), ['내 러비', '나가기'], tag + ': 두 칸 메뉴 글자');
+      for (const b of quick.btns) {
+        assert.ok(b.w >= 44 && b.h >= 44, tag + ': 두 칸 메뉴 누름 칸 44px ' + b.text + ' ' + b.w.toFixed(0) + 'x' + b.h.toFixed(0));
+        assert.ok(b.left >= -1 && b.right <= width + 1, tag + ': 두 칸 메뉴가 화면 안 ' + b.text);
+        assert.equal(b.opacity, '1', tag + ': 두 칸 메뉴 보임 ' + b.text); assert.equal(b.visibility, 'visible', tag + ': 두 칸 메뉴 보임 ' + b.text);
+      }
+      assert.ok(quick.box.left >= -1 && quick.box.right <= width + 1 && quick.overflow <= 1, tag + ': 두 칸 메뉴 넘침 0');
+      await p.locator('#quickMe').click();
+      await p.waitForFunction(() => document.getElementById('me')?.open === true && document.getElementById('quickOut').hidden === true, null, { timeout: 5000 });
       const leave = await p.evaluate(() => {
         const el = document.getElementById('leave'), dialog = document.getElementById('me');
         el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1016,6 +1072,14 @@ test('#3050 로그인·로그아웃: 로그아웃 단추·저장값 정리·손�
       await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
       assert.equal(await p.evaluate(() => location.pathname), '/v5/', tag + ': 다시 로그인해 홈으로');
       assert.equal(logins(), loginBefore + 1, tag + ': 다시 로그인 서버 길');
+      // [나가기]: 두 칸 메뉴의 [나가기]로 바로 로그아웃한다(#3060 A-6)
+      await p.locator('#meGo').click();
+      await p.waitForFunction(() => !document.getElementById('quickOut').hidden && document.getElementById('quickOutGo').textContent === '나가기', null, { timeout: 5000 });
+      await p.locator('#quickOutGo').click();
+      await p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+      await p.waitForFunction(() => location.pathname === '/v5/' && getComputedStyle(document.getElementById('homeLogin')).display !== 'none' && document.getElementById('quickOut').hidden, null, { timeout: 10000 });
+      assert.equal(logouts(), logout0 + 2, tag + ': 두 칸 메뉴 [나가기]도 POST /auth/logout');
+      assert.equal(await p.evaluate(() => fetch('/api/account').then((r) => r.status)), 401, tag + ': [나가기] 뒤 서버 로그인도 끝');
       assert.deepEqual(errors, [], tag + ': 오류 0');
       await ctx.close();
     }
@@ -1048,4 +1112,71 @@ test('#3044 후속 영상 재생 실패 조건(대문·둘러보기 릴): 예시
   await p.waitForTimeout(400);
   assert.deepEqual(dev.errors, [], '대문·릴: 재생 실패 조건 페이지 오류 0');
   await dev.ctx.close();
+});
+
+test('#3067 새 계정으로 로그인해도 v5 홈 본문이 있다 — 트리 0개 빈 홈 안내와 빈 화면 아님', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  // subject-b 는 트리가 0개인 새 계정이다(새 가입 계정과 같은 상태: 트리·순간 0).
+  const { p, errors } = await device(browser, server.origin, { as: 'subject-b' });
+  await p.waitForFunction(() => document.documentElement.classList.contains('up') && !document.getElementById('myhome').hidden, null, { timeout: 20000 });
+  const st = await p.evaluate(() => ({
+    nick: Store.nick,
+    trees: (Store.trees || []).length,
+    failHidden: document.getElementById('loadFail')?.hidden !== false,
+    emptyShown: !document.getElementById('empty').hidden,
+    paste: document.querySelector('#empty .paste input')?.getAttribute('placeholder') || '',
+    text: (document.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+    bodyLen: (document.body.innerText || '').trim().length
+  }));
+  assert.equal(st.nick, 'tester_b');
+  assert.equal(st.trees, 0, '새 계정은 트리 0개');
+  assert.equal(st.failHidden, true, '정상일 때는 실패 안내가 숨어 있다');
+  assert.equal(st.emptyShown, true, '트리 0개 첫 화면 안내가 보인다');
+  assert.ok(st.bodyLen > 20, `빈 화면이 아니다 — 본문 ${st.bodyLen}자: ${st.text}`);
+  assert.deepEqual(errors, [], '오류 0');
+});
+
+test('#3067 /api/account 가 502 로 실패하면 v5 는 빈 화면 대신 다시 시도·로그인 안내를 보여 준다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, fail: (path) => (path === '/api/account' ? 502 : 0) });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { p, errors } = await page(browser, server.origin);
+  await p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await p.waitForFunction(() => {
+    const box = document.getElementById('loadFail');
+    return !!box && box.hidden === false && document.documentElement.classList.contains('up');
+  }, null, { timeout: 20000 });
+  const st = await p.evaluate(() => {
+    const box = document.getElementById('loadFail');
+    const retry = document.getElementById('loadFailRetry');
+    const login = document.getElementById('loadFailLogin');
+    const vis = (el) => !!el && el.getClientRects().length > 0;
+    return {
+      hidden: box.hidden,
+      title: box.querySelector('h1')?.textContent || '',
+      body: box.querySelector('p')?.textContent || '',
+      retryText: retry?.textContent || '', retryVisible: vis(retry),
+      loginText: login?.textContent || '', loginVisible: vis(login), loginHref: login?.getAttribute('href') || '',
+      bodyLen: (document.body.innerText || '').trim().length,
+      apiCalls: window.__calls || 0
+    };
+  });
+  assert.equal(st.hidden, false);
+  assert.match(st.title, /불러오지 못했어요/);
+  assert.ok(st.body.length > 10, '안내 문장이 있다');
+  assert.equal(st.retryVisible, true, '다시 시도 단추가 보인다');
+  assert.match(st.retryText, /다시 시도/);
+  assert.equal(st.loginVisible, true, '로그인 안내가 보인다');
+  assert.match(st.loginText, /로그인/);
+  assert.match(st.loginHref, /^\/auth\/login\?next=/, '로그인 화면으로 가는 길');
+  assert.ok(st.bodyLen > 20, `빈 화면이 아니다 — 본문 ${st.bodyLen}자`);
+  // 다시 시도를 누르면 페이지를 다시 연다(서버가 살아나면 그대로 홈이 뜬다).
+  const beforeUrl = p.url();
+  await Promise.all([p.waitForLoadState('load'), p.locator('#loadFailRetry').click()]);
+  assert.ok(p.url().startsWith(server.origin + '/v5/'), '다시 시도는 이 화면을 다시 연다: ' + beforeUrl.slice(0, 60));
+  // 홈(#door/#myhome)은 숨겨진 채 안내만 앞에 선다.
+  assert.equal(await p.evaluate(() => document.getElementById('loadFail')?.hidden === false || document.getElementById('myhome')?.hidden !== false), true);
+  assert.deepEqual(errors, [], '오류 0');
 });

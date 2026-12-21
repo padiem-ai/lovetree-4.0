@@ -144,3 +144,34 @@ test('#2528 resolver: 역할과 등급을 읽어 판정하고, 읽기 실패는 
   assert.equal(await createUnlimitedResolver({ productId: 'lovetree', now: at }).isUnlimited('sub_x'), false, '저장소가 없으면 일반 회원이다');
   assert.throws(() => createUnlimitedResolver({}), /제품 ID/);
 });
+
+test('#3067 저장소·PADIEM 창구가 응답하지 않아도 등급 읽기는 기한 안에 닫힌다', async () => {
+  const never = () => new Promise(() => {});
+  const resolver = createUnlimitedResolver({
+    admin: { roleFor: never },
+    tierRepo: { tierFor: never },
+    padiemTierReader: { tierFor: never },
+    productId: 'lovetree', now: at,
+    lookupTimeoutMs: 40, padiemTimeoutMs: 50
+  });
+  const started = Date.now();
+  const tier = await resolver.describeTier('sub_x');
+  assert.equal(tier.tier, 'free');
+  assert.equal(tier.tierSource, 'lovetree');
+  assert.equal(tier.padiemReason, null);
+  assert.equal(await resolver.isUnlimited('sub_x'), false, '멈춘 읽기는 무제한이 되지 않는다');
+  assert.equal(await resolver.userTier('sub_x'), 'free');
+  const ent = await resolver.entitlement('sub_x');
+  assert.equal(ent.unlimited, false);
+  assert.equal(ent.tier, 'free');
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 2000, `기한 안에 끝나야 한다 — ${elapsed}ms`);
+  // 역할 읽기만 늦어도(나머지는 정상) 기한 뒤 곧바로 정상 값을 읽는다.
+  const slowAdmin = createUnlimitedResolver({
+    admin: { roleFor: () => new Promise((resolve) => setTimeout(() => resolve('admin'), 200)) },
+    tierRepo: { tierFor: async () => null },
+    productId: 'lovetree', now: at, lookupTimeoutMs: 30
+  });
+  const quick = await slowAdmin.describeTier('sub_y');
+  assert.equal(quick.tier, 'free', '역할이 기한 안에 안 오면 역할 없음으로 닫는다');
+});
