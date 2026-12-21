@@ -399,7 +399,7 @@ function firstPlay(r){
 // 나라별 얼굴 지도 — 공개 발견 게시물의 대상 나라 집계(서버 /api/v5/discoveries/countries)만 보여 준다.
 // 빈 나라는 채워 넣지 않고, 나라를 누르면 그 나라의 공개 발견 목록을 연다.
 async function facesPlay(r){
- now=r;
+ now=r;modal.style.setProperty('--tone',r.g.color);
  const draw=async()=>{
   now=r;let map={countries:[],total:0};
   try{map=await account.discoveryCountries()}catch{}
@@ -482,7 +482,7 @@ function personPlay(r){
 // 취향 닮은 러비 찾기 — 매칭 계산은 아직 없다. 지어낸 샘플 매칭(내 판을 겹쳐 보여 주는 것)은 운영에서 끈다.
 // #3021 7번: '준비 중' 안내와 동의 설정(계정 설정)으로 가는 길만 둔다.
 function kinPlay(r){
- now=r;
+ now=r;modal.style.setProperty('--tone',r.g.color);
  pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'
   +'<p class="faceSay kinSoon">'+esc(T('kinComingSoon'))+'</p><p class="kinHint">'+esc(T('kinConsentHint'))+'</p>'
   +'<div class="answers"><button class="main" id="kinConsentGo">'+esc(T('kinGoConsent'))+'</button></div>','round');
