@@ -3,7 +3,9 @@
 // 로그인은 쿠키 하나로 흉내 낸다(/auth/login → 쿠키를 세우고 next 로 돌려보냄, /auth/logout → 지움).
 // 공개 순간·사람 목록·공개 링크는 시험이 넘긴 고정 자료로 답한다(서버가 이미 비공개를 걸러 준 결과라는 가정).
 import { createServer } from 'node:http';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { extname, join, normalize } from 'node:path';
 import { createApiHandler } from '../../server/http.js';
 import { createWorkspaceService } from '../../server/workspace-service.js';
@@ -244,3 +246,305 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }
+
+
+export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+
+// 빌드한 것이 있으면 배포와 같은 dist 로, 없으면 public 으로 돈다(/v5/ 는 어느 쪽이든 같은 파일이다).
+export const SITE = existsSync(ROOT + 'dist/v5/index.html') ? ROOT + 'dist' : ROOT + 'public';
+
+export const VIDEO = 'dQw4w9WgXcQ';
+
+export const REQUIRE = process.env.LT_2840_REQUIRE === '1';
+
+export async function page(browser, origin, { width = 1440, theme = 'dark', lang = 'ko' } = {}) {
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+  // #3000: 화면이 다섯 언어로 바뀌어, 기존 시험은 한국어 화면으로 고정한다(브라우저 기본 말이 영어라도).
+  await ctx.addInitScript(({ theme, lang }) => { try { localStorage.setItem('lt72.theme', theme); localStorage.setItem('lt72.lang', lang); } catch {} }, { theme, lang });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  return { ctx, p, errors, go: (path) => p.goto(origin + path, { waitUntil: 'load' }) };
+}
+
+export const nick = (p) => p.evaluate(() => Store.nick);
+
+// 새 기기처럼 빈 저장소에서 4.x 로그인으로 /v5/ 에 들어간다(#2896·#2897·#2898 화면 시험).
+export async function device(browser, origin, { width = 1280, as = 'subject-a' } = {}) {
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+    // #3000: 다섯 언어 화면 — 기존 시험은 한국어로 고정한다.
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(origin + '/auth/login?next=%2Fv5%2F' + (as === 'subject-b' ? '&as=subject-b' : ''), { waitUntil: 'load' });
+  await p.waitForFunction((want) => typeof Store === 'object' && Store.nick === want, as === 'subject-b' ? 'tester_b' : 'tester_a', { timeout: 20000 });
+  return { ctx, p, errors, go: (path) => p.goto(origin + path, { waitUntil: 'load' }) };
+}
+
+// ---------- #3000 다섯 언어와 4.1 언어 고르기 잇기 ----------
+export const LANGS5 = ['ko', 'en', 'ja', 'es', 'pt', 'th'];
+
+// #3000: 화면의 한글을 두 가지로 가른다.
+//   · left    — 열쇠 없이 코드에 박혀 나온 한글(시험이 실패로 본다)
+//   · pending — 사전 열쇠로 찾았지만 고른 말·en 에 없어 ko 로 대신 보인 글(번역 대기, 보고만)
+// lang.js T() 가 대신 쓴 글을 LT_LANG_FALLBACK_USED 에 남긴다. 그 글과 같은 글 노드는 번역 대기로 센다.
+export async function hangulLeft(p) {
+  return p.evaluate(() => {
+    const nodes = [];
+    const visit = (n) => {
+      if (n.nodeType === 3) { nodes.push(String(n.nodeValue || '')); return; }
+      if (n.nodeType !== 1) return;
+      if (n.shadowRoot) visit(n.shadowRoot);
+      for (const c of n.childNodes) visit(c);
+    };
+    visit(document.body);
+    const used = new Set((globalThis.LT_LANG_FALLBACK_USED || []).map((x) => String(x).trim()));
+    const left = [], pending = [];
+    for (const raw of nodes) {
+      const text = raw.trim();
+      if (!/[가-힣]/.test(text)) continue;
+      (used.has(text) ? pending : left).push(...(text.match(/[가-힣]+/g) || []));
+    }
+    return { left: [...new Set(left)], pending: [...new Set(pending)] };
+  });
+}
+
+export async function langPage(browser, origin, lang) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(origin + '/auth/login?next=%2Fv5%2F%3Flang%3D' + lang, { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  return { ctx, p, errors, go: (path) => p.goto(origin + path, { waitUntil: 'load' }) };
+}
+
+// ================= #3000 묶음 C: 2판 트리 화면 · 보기 15종 · 쪽지(#2815 v5 쪽) · 수정목록 ①·②·⑤·⑥ · 누름 칸 44px(#2929) ==========
+// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
+export const MOMENTS = [
+  { momentKey: 'c4-moment-00001', id: VIDEO, start: 1, hit: 2, end: 5, whole: false, out: false, note: '첫 순간', memo: '', shape: '하트', vertical: false, videoTitle: '첫 영상' },
+  { momentKey: 'c4-moment-00002', id: VIDEO, start: 6, hit: 7, end: 9, whole: false, out: false, note: '둘째 순간', memo: '', shape: '하트', vertical: false, videoTitle: '둘째 영상' },
+  { momentKey: 'c4-moment-00003', id: VIDEO, start: 11, hit: 12, end: 15, whole: false, out: false, note: '셋째 순간', memo: '', shape: '하트', vertical: false, videoTitle: '셋째 영상' }
+];
+
+export async function saveTree(dev, extra = {}) {
+  return dev.p.evaluate(async ({ MOMENTS, extra }) => (await account.save({ name: extra.name || '2판 트리', skin: extra.skin || 'mind', moments: MOMENTS.map((m) => ({ ...m, ...(extra.memo ? { memo: extra.memo, ticks: extra.ticks || [] } : {}) })) })).key, { MOMENTS, extra });
+}
+
+export async function openTree(dev, key) {
+  await dev.go('/v5/tree?t=' + encodeURIComponent(key));
+  await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await dev.p.waitForTimeout(250);
+}
+
+// 보이는 누름 칸: 네모 + ::after 로 넓힌 칸. 44×44 미만을 찾는다.
+export const tightOn = (p) => p.evaluate(() => {
+  const hit = (el) => {
+    const r = el.getBoundingClientRect(); let l = r.left, t = r.top, rr = r.right, b = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const a = getComputedStyle(el, ps); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+      const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
+      const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
+      if (!isNaN(L)) l = Math.min(l, r.left + L); if (!isNaN(R)) rr = Math.max(rr, r.right - R);
+      if (!isNaN(T)) t = Math.min(t, r.top + T); if (!isNaN(B)) b = Math.max(b, r.bottom - B);
+    }
+    return { w: rr - l, h: b - t };
+  };
+  const vis = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none';
+  return [...document.getElementById('treePage').querySelectorAll('button, a, input, [role=button]')]
+    .filter((e) => vis(e) && !e.closest('[hidden]') && e.type !== 'date')
+    .map((e) => ({ id: e.id || e.dataset.noteStyle || e.dataset.strip || e.dataset.tool || (e.className || '').slice(0, 14) + ':' + e.textContent.trim().slice(0, 5), ...hit(e) }))
+    .filter((b) => b.w < 43.6 || b.h < 43.6).map((b) => b.id + ' ' + b.w.toFixed(1) + 'x' + b.h.toFixed(1));
+});
+
+// #3000 묶음 E 화면: 2판 새 놀이 7종·놀이별 안내(수정목록 ④)·도전·2인 방(만료·닫힘·남·차단 안내)을 헤드리스로 본다.
+export const PLAY7 = ['whothis', 'first', 'faces', 'cup', 'kin', 'past', 'person'];
+
+export const arcade = (p, fn) => p.evaluate(fn);
+
+export async function playMe(browser, origin, as, width = 1366) {
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
+  const p = await ctx.newPage(); const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(origin + '/auth/login?next=%2Fv5%2F&as=' + as, { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+  return { ctx, p, errors };
+}
+
+export const skipTour = async (p) => { const b = p.locator('#arcade').locator('.gtour .gskip'); if (await b.count()) await b.first().click({ timeout: 3000 }).catch(() => {}); };
+
+// 놀이 창 안의 글자·누름 칸·넘침을 숫자로 잰다(그림자 뿌리 안).
+export const arcadeAudit = (p) => p.evaluate(() => {
+  const root = document.getElementById('arcade').shadowRoot, modal = root.querySelector('#modal'), panel = root.querySelector('#panel');
+  if (!modal || !modal.open || !panel) return { open: false };
+  const text = panel.textContent || '';
+  const hit = (el) => {
+    const r = el.getBoundingClientRect(); let l = r.left, tp = r.top, rr = r.right, b = r.bottom;
+    for (const pseudo of ['::before', '::after']) {
+      const a = getComputedStyle(el, pseudo); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+      const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
+      const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
+      if (!isNaN(L)) l = Math.min(l, r.left + L); if (!isNaN(R)) rr = Math.max(rr, r.right - R);
+      if (!isNaN(T)) tp = Math.min(tp, r.top + T); if (!isNaN(B)) b = Math.max(b, r.bottom - B);
+    }
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: rr - l, h: b - tp };
+  };
+  const buttons = [...panel.querySelectorAll('button, a')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden]')).map((e) => ({ name: (e.id || e.dataset.a || e.dataset.pick || e.textContent.trim().slice(0, 8)), ...hit(e) }));
+  const small = buttons.filter((b) => b.w < 43.5 || b.h < 43.5).map((b) => b.name + ' ' + Math.round(b.w) + 'x' + Math.round(b.h));
+  const mr = modal.getBoundingClientRect();
+  const outside = buttons.filter((b) => b.left < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 400).length;
+  return { open: true, title: root.querySelector('#dialogTitle')?.textContent || '', text, bad: /undefined|\bnull\b|NaN/.test(text), small, outside, overflow: document.documentElement.scrollWidth - innerWidth, modal: { left: Math.round(mr.left), right: Math.round(mr.right), w: Math.round(mr.width) }, tour: !!root.querySelector('.gtour') };
+});
+
+// ================= #3000 묶음 F: 깔끔하게 · 감정의 길/축하 · 공유 ==========
+// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
+export const F_MOMENTS = (VIDEO) => Array.from({ length: 31 }, (_, i) => ({
+  momentKey: 'f-moment-' + String(i).padStart(4, '0'), id: VIDEO, start: i + 1, hit: i + 2, end: i + 4,
+  whole: false, out: false, note: '순간 ' + (i + 1), memo: i === 0 ? '첫 메모' : '', shape: '하트', vertical: false, videoTitle: '영상 ' + (i + 1)
+}));
+
+export async function fOpenTree(dev, key) {
+  await dev.go('/v5/tree?t=' + encodeURIComponent(key));
+  await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await dev.p.waitForTimeout(300);
+}
+
+export async function fGuest(browser, origin, width, url) {
+  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390, locale: 'ko-KR' });
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(url, { waitUntil: 'load' });
+  return { ctx, p, errors };
+}
+
+// ================= #3000 묶음 B 나머지: 게스트 홈 hero =================
+// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
+export async function heroGuest(browser, origin, width, path = '/v5/') {
+  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390, locale: 'ko-KR' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(origin + path, { waitUntil: 'load' });
+  await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim().length > 0 && !document.getElementById('heroSlot').hidden && !document.getElementById('todayHero').hidden; }, null, { timeout: 25000 });
+  await p.waitForTimeout(250);
+  return { ctx, p, errors };
+}
+
+export const heroHead = (p) => p.evaluate(() => {
+  const hero = document.getElementById('todayHero'), h = hero.querySelector('h1'), cs = getComputedStyle(h);
+  const hit = (el) => {
+    const r = el.getBoundingClientRect(); let l = r.left, t = r.top, rt = r.right, b = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const a = getComputedStyle(el, ps); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+      const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
+      const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
+      if (!isNaN(L)) l = Math.min(l, r.left + L); if (!isNaN(R)) rt = Math.max(rt, r.right - R);
+      if (!isNaN(T)) t = Math.min(t, r.top + T); if (!isNaN(B)) b = Math.max(b, r.bottom - B);
+    }
+    return { w: rt - l, h: b - t };
+  };
+  const btns = [...hero.querySelectorAll('button, a')].filter((e) => e.getClientRects().length && !e.hidden);
+  return {
+    fontB: hero.classList.contains('fontB'), h1: h.textContent.trim(), size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight),
+    kicker: hero.querySelector('.kicker span').textContent, pick: hero.querySelector('.pick').textContent,
+    primary: hero.querySelector('.primary').textContent, door: hero.querySelector('.heroDoor').textContent,
+    dots: [...hero.querySelectorAll('.heroDots button')].map((d) => ({ sel: d.getAttribute('aria-selected'), label: d.ariaLabel })),
+    tight: btns.map((e) => ({ cls: e.className || 'dot', ...hit(e) })).filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.cls + ' ' + x.w.toFixed(0) + 'x' + x.h.toFixed(0)),
+    overflow: document.documentElement.scrollWidth - innerWidth, text: hero.innerText.replace(/\s+/g, ' ').trim(),
+    digits: /[0-9]/.test(hero.innerText), heroBottom: hero.getBoundingClientRect().bottom,
+    nextTop: (() => { const n = document.getElementById('lanePlay'); return n && !n.hidden ? n.getBoundingClientRect().top : null; })(),
+    lanePlayHead: document.querySelector('#lanePlay h2')?.textContent || '', plays: [...document.querySelectorAll('#lanePlay .plays button')].map((b) => b.textContent.trim()),
+    examples: typeof Arcade === 'object' && typeof Arcade.examples === 'function' ? Arcade.examples().map((x) => ({ id: x.id, title: x.title, clip: x.clip.id })) : null
+  };
+});
+
+// #3022: v5 메뉴 읽기 이름은 고른 말의 사전 열쇠(menu)를 쓰고, 대문의 영문 장식·지어낸 한글 샘플 문장은 빼며 예시에는 러브트리 추천 표시를 단다.
+// #3029: 회차에서 나온 고침(2~6) — 390 쪽지 접기·결과 쪽지 줄·댓글 자리 셋 이름·보기 4종 겹침/누름 칸·'세계 최다' 이름표.
+// 보기 4종의 글자 겹침과 누름 칸은 그림자 뿌리 안까지 본다(화면 시험의 tightOn 은 빛 문서만 본다).
+export const V4 = ['회전 카드', '달력', '그림책', '기억조각상'];
+
+export function shapeAudit() {
+  const host = document.getElementById('treeShape'), box = host.querySelector('.limeBox'), root = box && box.shadowRoot, scope = root || host;
+  const hr = host.getBoundingClientRect();
+  const hit = (el) => {
+    const r = el.getBoundingClientRect(); let l = r.left, tp = r.top, rr = r.right, b = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const a = getComputedStyle(el, ps); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+      const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
+      const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
+      if (!isNaN(L)) l = Math.min(l, r.left + L); if (!isNaN(R)) rr = Math.max(rr, r.right - R);
+      if (!isNaN(T)) tp = Math.min(tp, r.top + T); if (!isNaN(B)) b = Math.max(b, r.bottom - B);
+    }
+    return { w: rr - l, h: b - tp };
+  };
+  const vis = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'; };
+  const all = [...scope.querySelectorAll('*')].filter((e) => e.tagName !== 'STYLE' && vis(e));
+  const texts = all.filter((e) => { let t = ''; for (const n of e.childNodes) if (n.nodeType === 3) t += n.textContent; return t.trim().length > 0; });
+  const overlaps = [];
+  for (let i = 0; i < texts.length; i += 1) for (let j = i + 1; j < texts.length; j += 1) {
+    const a = texts[i], b = texts[j]; if (a.contains(b) || b.contains(a)) continue;
+    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+    if (ox > 2 && oy > 2) overlaps.push((a.textContent || '').trim().slice(0, 12) + ' × ' + (b.textContent || '').trim().slice(0, 12) + ' ' + Math.round(ox) + '×' + Math.round(oy));
+  }
+  const small = all.filter((e) => e.tagName === 'BUTTON' || e.tagName === 'A' || e.getAttribute('role') === 'button').map((e) => ({ n: (e.innerText || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 12), ...hit(e) })).filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.n + ' ' + x.w.toFixed(1) + '×' + x.h.toFixed(1));
+  const clipped = texts.filter((e) => { const r = e.getBoundingClientRect(); return r.right > hr.right + 2 || r.left < hr.left - 2 || r.bottom > hr.bottom + 2 || r.top < hr.top - 2; }).length;
+  return { overlaps, small, clipped, shape: host.dataset.shape || '' };
+}
+
+// #3029 후속: 보기 나머지 — 15종 모두 1366·390 에서 누름 칸 44px 이상 · 글자 겹침 0 · 잘림 0 · 가로 넘침 0 · 화면 오류 0.
+// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일에 붙인다.)
+export const V15 = ['나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'];
+
+// 보기 칸(그림자 뿌리 안)을 잰다. 누름 칸은 ::before·::after 로 넓힌 몫까지 보되, 판이 변형(scale·rotate)으로 줄어든 만큼을 곱해 화면 기준으로 잰다.
+export function shapeAudit15(sel) {
+  const host = document.getElementById('treeShape'), box = host.querySelector('.limeBox'), root = box && box.shadowRoot, base = root || host, scope = (sel && base.querySelector(sel)) || base;
+  const hr = host.getBoundingClientRect();
+  const rectOf = (el) => {
+    const r = el.getBoundingClientRect(), zx = el.offsetWidth ? r.width / el.offsetWidth : 1, zy = el.offsetHeight ? r.height / el.offsetHeight : 1;
+    let l = r.left, tp = r.top, rr = r.right, b = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const a = getComputedStyle(el, ps); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+      const px = (v) => (v === 'auto' || v === '' ? NaN : parseFloat(v));
+      const L = px(a.left), R = px(a.right), T = px(a.top), B = px(a.bottom);
+      if (!isNaN(L)) l = Math.min(l, r.left + L * zx); if (!isNaN(R)) rr = Math.max(rr, r.right - R * zx);
+      if (!isNaN(T)) tp = Math.min(tp, r.top + T * zy); if (!isNaN(B)) b = Math.max(b, r.bottom - B * zy);
+    }
+    return { w: rr - l, h: b - tp };
+  };
+  const vis = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'; };
+  const all = [...scope.querySelectorAll('*')].filter((e) => e.tagName !== 'STYLE' && vis(e));
+  const texts = all.filter((e) => { let t = ''; for (const n of e.childNodes) if (n.nodeType === 3) t += n.textContent; return t.trim().length > 0; });
+  const overlaps = [];
+  for (let i = 0; i < texts.length; i += 1) for (let j = i + 1; j < texts.length; j += 1) {
+    const a = texts[i], b = texts[j]; if (a.contains(b) || b.contains(a)) continue;
+    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+    if (ox > 2 && oy > 2) overlaps.push((a.textContent || '').trim().slice(0, 12) + ' × ' + (b.textContent || '').trim().slice(0, 12) + ' ' + Math.round(ox) + '×' + Math.round(oy));
+  }
+  const small = all.filter((e) => e.tagName === 'BUTTON' || e.tagName === 'A' || e.tagName === 'INPUT' || e.getAttribute('role') === 'button')
+    .map((e) => ({ n: (e.innerText || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 12), ...rectOf(e) }))
+    .filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.n + ' ' + x.w.toFixed(1) + '×' + x.h.toFixed(1));
+  // 보기 칸 밖으로 나간 글자. 끌어 옮기는 넓은 판(.field·.endless)과 스크롤 상자 안의 글자는 사용자가 끌어 볼 수 있으므로 빼고 센다.
+  const inSurface = (e) => { for (let n = e; n && n !== scope; n = n.parentElement) { if (n.classList && (n.classList.contains('field') || n.classList.contains('endless'))) return true; const s = getComputedStyle(n); if (/(auto|scroll)/.test(s.overflowX) || /(auto|scroll)/.test(s.overflowY)) return true; } return false; };
+  const clipped = texts.filter((e) => { if (inSurface(e)) return false; const r = e.getBoundingClientRect(); return r.right > hr.right + 2 || r.left < hr.left - 2 || r.bottom > hr.bottom + 2 || r.top < hr.top - 2; }).map((e) => (e.textContent || '').trim().slice(0, 14));
+  return { overlaps, small, clipped: clipped.length, clippedSample: clipped.slice(0, 4), overflow: document.documentElement.scrollWidth - innerWidth };
+}
+
+// #3021 6번: 취향 월드컵 작품 화면 — 만들기(4~64개·공개 아이디 왕복)·하기(대진·우승·기록)·목록(분야별·내 것·러브트리 추천)·공개 범위.
+export const cupAudit = (p) => p.evaluate(() => {
+  const d = document.getElementById('cupBox');
+  if (!d || !d.open) return { open: false };
+  const vis = (el) => el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden';
+  const btns = [...d.querySelectorAll('button')].filter(vis).map((b) => { const r = b.getBoundingClientRect(); return { id: b.id || String(b.className).slice(0, 18), w: Math.round(r.width), h: Math.round(r.height) }; });
+  const small = btns.filter((b) => b.w < 43.5 || b.h < 43.5).map((b) => b.id + ' ' + b.w + 'x' + b.h);
+  const rect = d.getBoundingClientRect();
+  const body = d.querySelector('#cupBody');
+  return {
+    open: true, small,
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    bodyOverflow: body ? body.scrollWidth - body.clientWidth : 0,
+    inside: rect.left >= -1 && rect.right <= innerWidth + 1 && rect.top >= -1 && rect.bottom <= innerHeight + 1,
+    bad: /undefined|\bnull\b|NaN/.test(d.textContent || '')
+  };
+});

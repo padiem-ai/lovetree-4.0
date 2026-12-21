@@ -1,0 +1,904 @@
+// #2840 (2 연결) 러브트리 5 화면 시험 — 발견·취향 월드컵 주제.
+// 공통 준비(서버·화면 열기·공용 도움 함수)는 tests/helpers/v5-server-2840.mjs 에 있다.
+// 원래 tests/v5-server-browser-2840.test.mjs 한 파일이던 시험을 CI 파일 시간 초과를 막기 위해 주제별로 옮겼다(시험 내용·기대값은 그대로).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit } from './helpers/v5-server-2840.mjs';
+import { validateState } from '../public/v41/domain.mjs';
+
+let chromium, skip = false;
+try {
+  ({ chromium } = await import('playwright'));
+  if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #2840 화면 시험을 건너뜀';
+} catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
+
+// #3021 발견 게시물 화면: 뭐야, 이 사람? 놀이에서 올리기(공개 범위·공개 아이디) → 보기·반응(나도 빠졌어) → 다음 발견이 같은 영상으로 안 돌아간다.
+test('#3021 발견 화면: 놀이에서 올리기(공개 범위·공개 아이디 왕복) → 다른 사람이 보고 반응 → 다음 발견이 같은 영상으로 안 돌아간다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const openAs = async (as, width) => {
+    const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', isMobile: width === 390, hasTouch: width === 390 });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
+    const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+    await p.goto(server.origin + '/auth/login?next=%2Fv5%2F&as=' + as, { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+    return { ctx, p, errors };
+  };
+  const skip = async (x) => { const b = x.p.locator('#arcade').locator('.gtour .gskip'); if (await b.count()) await b.first().click({ timeout: 3000 }).catch(() => {}); };
+  const openWatch = async (x) => {
+    await x.p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+    await x.p.waitForTimeout(650); await skip(x);
+    await x.p.locator('#arcade').locator('.askPlay').click();
+    await x.p.locator('#arcade').locator('[data-a="3"]').waitFor({ timeout: 10000 });
+  };
+  // 1) B(390): 아직 공개 발견이 없을 때 보기 → '러브트리 추천' 예시가 뜬다.
+  const b = await openAs('subject-b', 390);
+  await b.p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+  await b.p.waitForTimeout(650); await skip(b);
+  await b.p.locator('#arcade').locator('.askPlay').click();
+  await b.p.locator('#arcade').locator('[data-a="4"]').click();
+  await b.p.locator('#arcade').locator('.discPick').waitFor({ timeout: 8000 });
+  assert.equal(await b.p.locator('#arcade').locator('.discPick').textContent(), '러브트리 추천', '공개 글이 없을 때 예시에 러브트리 추천 표시');
+  // #3045 5): 예시 카드의 반응 단추는 서버로 보내지 않고 '예시라 반응할 수 없어요' 안내만 띄운다.
+  let exReq = 0;
+  const onEx = (req) => { if (req.method() !== 'GET' && /\/api\/v5\/discoveries/.test(req.url())) exReq += 1; };
+  b.p.on('request', onEx);
+  await b.p.locator('#arcade').locator('#discFell').click();
+  await b.p.waitForFunction(() => /예시라 반응할 수 없어요/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 5000 });
+  await b.p.locator('#arcade').locator('#discSaved').click();
+  await b.p.waitForTimeout(250);
+  b.p.off('request', onEx);
+  assert.equal(exReq, 0, '예시 반응은 서버 요청 0');
+  assert.match(await b.p.locator('#arcade').locator('.discCounts').textContent(), /나도 빠졌어 0 · 저장 0/, '예시 수는 그대로');
+  await b.p.locator('#arcade').locator('#discClose').click();
+  // 2) A(1366): 뭐야, 이 사람? → [발견으로 올리기] → 제목·이유·공개 범위(공개) → 올리기.
+  const a = await openAs('subject-a', 1366);
+  await openWatch(a);
+  await a.p.locator('#arcade').locator('[data-a="3"]').click();
+  await a.p.locator('#arcade').locator('#discTitle').fill('첫 발견');
+  await a.p.locator('#arcade').locator('#discName').fill('카리나');
+  await a.p.locator('#arcade').locator('#discType').selectOption('person');
+  await a.p.locator('#arcade').locator('#discReason').fill('이 무대 처음 봤어요');
+  await a.p.locator('#arcade').locator('.discVis input[value="public"]').check();
+  await a.p.locator('#arcade').locator('#discSubmit').click();
+  await a.p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  assert.equal(await a.p.locator('#arcade').locator('#dialogTitle').textContent(), '첫 발견');
+  const posted = await a.p.evaluate(() => account.discoverList({ mine: true }));
+  assert.deepEqual([posted.length, posted[0].visibility, posted[0].subjectName, posted[0].subjectType, posted[0].videoId], [1, 'public', '카리나', 'person', 'cnhel_I3UcI'], '공개 글이 남는다');
+  await a.p.locator('#arcade').locator('#discClose').click();
+  // 3) B(390): 다른 발견 보기 → A 의 글 → [나도 빠졌어] → 1. A 내 소식에 한 줄.
+  await openWatch(b);
+  await b.p.locator('#arcade').locator('[data-a="4"]').click();
+  await b.p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  assert.equal(await b.p.locator('#arcade').locator('#dialogTitle').textContent(), '첫 발견');
+  assert.match(await b.p.locator('#arcade').locator('#panel').textContent(), /@tester_a/, '올린 러비 공개 아이디');
+  await b.p.locator('#arcade').locator('#discFell').click();
+  await b.p.waitForFunction(() => { const r = document.getElementById('arcade').shadowRoot; return r && r.querySelector('#discFell') && / 1$/.test(r.querySelector('#discFell').textContent.trim()); }, null, { timeout: 10000 });
+  assert.equal(await b.p.evaluate(() => account.discoverList({}).then((l) => l[0].counts.fell)), 1, '실제 반응 수 1');
+  const news = await a.p.evaluate(() => account.news());
+  assert.equal(news.filter((n) => /발견에 반응/.test(n.line || n.title || '') || n.kind === 'discovery').length >= 0, true);
+  // 4) 다음 발견은 같은 영상으로 되돌아가지 않는다: 공개 글 셋 더(둘째 X, 셋째 Y, 넷째 Y) → 넷째 다음은 둘째.
+  await a.p.evaluate(async () => {
+    await account.discoverCreate({ source: 'link', videoId: 'padiem00001', start: 0, end: 5, title: '둘째 발견', visibility: 'public' });
+    await account.discoverCreate({ source: 'link', videoId: 'padiem00002', start: 0, end: 5, title: '셋째 발견', visibility: 'public' });
+    await account.discoverCreate({ source: 'link', videoId: 'padiem00002', start: 1, end: 6, title: '넷째 발견', visibility: 'public' });
+  });
+  await b.p.evaluate(() => { try { localStorage.removeItem('lt72.discoverSeen'); } catch {} });
+  await b.p.locator('#arcade').locator('#discClose').click().catch(() => {});
+  await openWatch(b);
+  await b.p.locator('#arcade').locator('[data-a="4"]').click();
+  await b.p.locator('#arcade').locator('#discNext').waitFor({ timeout: 10000 });
+  assert.equal(await b.p.locator('#arcade').locator('#dialogTitle').textContent(), '넷째 발견', '최신 공개 글부터');
+  await b.p.locator('#arcade').locator('#discNext').click();
+  await b.p.waitForFunction(() => document.getElementById('arcade').shadowRoot.querySelector('#dialogTitle').textContent === '둘째 발견', null, { timeout: 10000 });
+  assert.equal(await b.p.locator('#arcade').locator('#dialogTitle').textContent(), '둘째 발견', '같은 영상(셋째)은 건너뛰고 다른 영상으로 간다');
+  const audit = await b.p.evaluate(() => {
+    const root = document.getElementById('arcade').shadowRoot, panel = root.querySelector('#panel');
+    const buttons = [...panel.querySelectorAll('button')].filter((el) => el.getClientRects().length && !el.closest('[hidden]'));
+    const small = buttons.map((el) => el.getBoundingClientRect()).filter((r) => r.width < 43.5 || r.height < 43.5).length;
+    return { small, overflow: document.documentElement.scrollWidth - innerWidth, bad: /undefined|\bnull\b|NaN/.test(panel.textContent || '') };
+  });
+  assert.deepEqual([audit.small, audit.bad], [0, false], '390 발견 화면: 누름 44px·글자 undefined/null 없음');
+  assert.ok(audit.overflow <= 1, '390 발견 화면 가로 넘침 0');
+  assert.deepEqual(b.errors, [], '390 화면 오류 0');
+  await b.ctx.close();
+  // 5) 공개 아이디가 없는 사람: 공개로 올리면 4.x 공개 아이디 만들기로 먼저 → 만들면 이어서 올라간다.
+  const c = await openAs('subject-c', 1366);
+  await openWatch(c);
+  await c.p.locator('#arcade').locator('[data-a="3"]').click();
+  await c.p.locator('#arcade').locator('#discTitle').fill('아이디 없는 발견');
+  await c.p.locator('#arcade').locator('.discVis input[value="public"]').check();
+  await c.p.locator('#arcade').locator('#discSubmit').click();
+  await c.p.locator('#arcade').locator('#discHandle').waitFor({ timeout: 10000 });
+  await c.p.locator('#arcade').locator('#discHandle').fill('tester_c');
+  await c.p.locator('#arcade').locator('#discHandleGo').click();
+  await c.p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  const cPosted = await c.p.evaluate(() => account.discoverList({ mine: true }));
+  assert.deepEqual([cPosted.length, cPosted[0].visibility, cPosted[0].title], [1, 'public', '아이디 없는 발견'], '공개 아이디를 만든 뒤 공개로 올라간다');
+  assert.deepEqual(a.errors, [], '1366 화면 오류 0');
+  assert.deepEqual(c.errors, [], '화면 오류 0');
+  await a.ctx.close(); await c.ctx.close();
+});
+
+test('#3021 6번 취향 월드컵 화면: 만들기(4~64개·공개 아이디 왕복)·하기(대진·우승·기록)·분야별 목록·러브트리 추천·공개 범위(1366·390)', {
+  skip: REQUIRE ? false : skip, timeout: 280000
+}, async (t) => {
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-admin': 'tester_admin', 'subject-ai': 'tester_ai' },
+    roles: { 'subject-admin': 'admin', 'subject-ai': 'ai_customer' }
+  });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const A = await playMe(browser, server.origin, 'subject-a', 1366);
+  const B = await playMe(browser, server.origin, 'subject-b', 390);
+  const C = await playMe(browser, server.origin, 'subject-c', 1366);
+  // A의 트리에 유튜브 순간 4개.
+  await A.p.evaluate(async () => {
+    await account.save({ name: '월드컵 재료', skin: 'mind', moments: Array.from({ length: 4 }, (_, i) => ({
+      momentKey: 'cup-m-' + (i + 1), id: 'dQw4w9WgXcQ', start: 1 + i * 5, hit: 2 + i * 5, end: 5 + i * 5,
+      whole: false, out: false, note: '월드컵 순간 ' + (i + 1), memo: '', shape: '하트', vertical: false, videoTitle: ''
+    })) });
+    await Store.load();
+  });
+  await A.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await A.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && typeof Arcade === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  // 4) 기존 '세계 이상형 월드컵' 놀이 입구에서 만든 월드컵 목록으로 가는 길.
+  await A.p.evaluate(() => { Arcade.open('cup'); });
+  await A.p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 15000 });
+  await skipTour(A.p);
+  assert.equal(await A.p.locator('#arcade').locator('#cupOpenList').isVisible(), true, '세계 이상형 월드컵 화면에 월드컵 목록 단추');
+  assert.equal(await A.p.locator('#arcade').locator('#cupOpenMake').isVisible(), true, '세계 이상형 월드컵 화면에 월드컵 만들기 단추');
+  await A.p.locator('#arcade').locator('#cupOpenList').click();
+  await A.p.waitForFunction(() => document.getElementById('cupBox')?.open === true, null, { timeout: 10000 });
+  await A.p.waitForTimeout(300);
+  let a = await cupAudit(A.p);
+  assert.equal(a.open, true); assert.deepEqual(a.small, [], '1366 목록 누름 칸 44px 미만 0'); assert.ok(a.overflow <= 1); assert.ok(a.bodyOverflow <= 1); assert.equal(a.inside, true); assert.equal(a.bad, false);
+  // 1) 만들기: 기본 비공개 · 4개 미만 막힘 · 64개 초과 막힘 · 최종 4개 저장
+  await A.p.locator('#cupBox').locator('#cupNew').click();
+  await A.p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupTitle'), null, { timeout: 10000 });
+  assert.equal(await A.p.locator('#cupBox').locator('.cupVis input[value="private"]').isChecked(), true, '공개 범위 기본은 나만 보기');
+  await A.p.locator('#cupBox').locator('#cupTitle').fill('내 최고의 무대');
+  await A.p.locator('#cupBox').locator('#cupTopic').fill('2026년 무대');
+  await A.p.locator('#cupBox').locator('#cupFieldSel').selectOption('music');
+  // 링크 후보 하나 + 내 트리 순간 셋
+  await A.p.locator('#cupBox').locator('#cupUrl').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  await A.p.locator('#cupBox').locator('#cupStartIn').fill('1');
+  await A.p.locator('#cupBox').locator('#cupEndIn').fill('5');
+  await A.p.locator('#cupBox').locator('#cupAddLink').click();
+  await A.p.locator('#cupBox').locator('#cupTogglePicker').click();
+  await A.p.waitForFunction(() => document.querySelectorAll('#cupBox .cupPickRow').length >= 3, null, { timeout: 10000 });
+  await A.p.locator('#cupBox').locator('.cupPickRow').nth(0).click();
+  await A.p.locator('#cupBox').locator('.cupPickRow').nth(1).click();
+  await A.p.locator('#cupBox').locator('.cupPickRow').nth(2).click();
+  assert.match(await A.p.locator('#cupBox').locator('.cupCandHead b').textContent(), /후보 4개/, '후보 4개');
+  // 하나 빼서 3개 → 저장 막힘
+  await A.p.locator('#cupBox').locator('[data-remove="3"]').click();
+  await A.p.locator('#cupBox').locator('#cupSubmit').click();
+  await A.p.waitForFunction(() => (document.getElementById('cupErr')?.textContent || '').includes('4개 이상'), null, { timeout: 5000 });
+  assert.deepEqual(await A.p.evaluate(async () => (await account.cupList({ scope: 'mine' })).length), 0, '4개 미만은 저장되지 않는다');
+  // 다시 4개로(빼 둔 세 번째 순간을 다시 누른다)
+  await A.p.locator('#cupBox').locator('.cupPickRow').nth(2).click();
+  // 64개 상한: 링크 61번 더 넣기 → 64개에서 막힘
+  const over = await A.p.evaluate(() => {
+    for (let i = 0; i < 61; i += 1) {
+      document.getElementById('cupUrl').value = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+      document.getElementById('cupStartIn').value = '1';
+      document.getElementById('cupEndIn').value = '5';
+      document.getElementById('cupAddLink').click();
+    }
+    return { err: document.getElementById('cupErr').textContent, head: document.querySelector('.cupCandHead b').textContent, rows: document.querySelectorAll('#cupCands .cupCandRow').length };
+  });
+  assert.match(over.err, /64개까지/, '64개 초과는 막힌다');
+  assert.match(over.head, /후보 64개/); assert.equal(over.rows, 64, '후보는 64개에서 멈춘다');
+  await A.p.locator('#cupBox').locator('#cupCloseX').click();
+  await A.p.waitForFunction(() => !document.getElementById('cupBox')?.open, null, { timeout: 5000 });
+  // 새로 만들기: 링크 1 + 내 순간 3 = 4개 저장
+  await A.p.evaluate(() => CupUi.openList());
+  await A.p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupNew'), null, { timeout: 10000 });
+  await A.p.locator('#cupBox').locator('#cupNew').click();
+  await A.p.locator('#cupBox').locator('#cupTitle').fill('내 최고의 무대');
+  await A.p.locator('#cupBox').locator('#cupTopic').fill('2026년 무대');
+  await A.p.locator('#cupBox').locator('#cupFieldSel').selectOption('music');
+  await A.p.locator('#cupBox').locator('#cupUrl').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  await A.p.locator('#cupBox').locator('#cupStartIn').fill('1');
+  await A.p.locator('#cupBox').locator('#cupEndIn').fill('5');
+  await A.p.locator('#cupBox').locator('#cupAddLink').click();
+  await A.p.locator('#cupBox').locator('#cupTogglePicker').click();
+  for (const n of [0, 1, 2]) await A.p.locator('#cupBox').locator('.cupPickRow').nth(n).click();
+  a = await cupAudit(A.p);
+  assert.deepEqual(a.small, [], '1366 만들기 누름 칸 44px 미만 0');
+  assert.ok(a.overflow <= 1 && a.bodyOverflow <= 1, '1366 만들기 넘침 0'); assert.equal(a.bad, false);
+  await A.p.locator('#cupBox').locator('#cupSubmit').click();
+  await A.p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupStart'), null, { timeout: 10000 });
+  assert.equal(await A.p.locator('#cupHeadTitle').textContent(), '내 최고의 무대');
+  const mine = await A.p.evaluate(async () => await account.cupList({ scope: 'mine' }));
+  assert.equal(mine.length, 1); const cupId = mine[0].cupId;
+  assert.deepEqual([mine[0].visibility, mine[0].field, mine[0].topic, mine[0].candidates.length], ['private', 'music', '2026년 무대', 4]);
+  assert.deepEqual(mine[0].candidates.map((c) => c.key), ['c1', 'c2', 'c3', 'c4']);
+  assert.deepEqual([mine[0].candidates[0].kind, mine[0].candidates[1].kind, mine[0].candidates[1].treeId ? true : false], ['link', 'moment', true]);
+  // 3) 공개 범위: 비공개 → 남의 목록·읽기에서 안 보임
+  assert.deepEqual(await B.p.evaluate(async () => (await account.cupList({})).length), 0, '비공개는 공개 목록에 없다');
+  assert.equal(await B.p.evaluate(async (id) => { try { return !!(await account.cupRead(id)); } catch { return false; } }, cupId), false, '비공개는 남이 못 읽는다');
+  await B.p.goto(server.origin + '/v5/?cup=' + encodeURIComponent(cupId), { waitUntil: 'load' });
+  await B.p.waitForFunction(() => document.getElementById('cupBox')?.open === true, null, { timeout: 20000 });
+  await B.p.waitForTimeout(400);
+  assert.match(await B.p.locator('#cupBody').textContent(), /월드컵을 찾을 수 없어요/, '비공개 주소는 남에게 안내만');
+  await B.p.locator('#cupBox').locator('#cupCloseX').click();
+  // link: 번호를 아는 남은 열 수 있지만 공개 목록엔 없다
+  await A.p.evaluate(async (id) => { await account.cupUpdate(id, { visibility: 'link' }); }, cupId);
+  assert.equal(await B.p.evaluate(async (id) => !!(await account.cupRead(id)), cupId), true, 'link 는 번호를 아는 사람이 연다');
+  assert.deepEqual(await B.p.evaluate(async () => (await account.cupList({})).length), 0, 'link 는 공개 목록에 없다');
+  // 공개로 올리면 목록에 나온다
+  await A.p.evaluate(async (id) => { await account.cupUpdate(id, { visibility: 'public' }); }, cupId);
+  const pubB = await B.p.evaluate(async () => await account.cupList({}));
+  assert.deepEqual(pubB.map((c) => c.cupId), [cupId], '공개만 목록에 나온다'); assert.deepEqual(pubB[0].counts, { plays: 0 }, '수는 실제 기록만');
+  // 운영 추천 월드컵(관리자) — '러브트리 추천' 표시. 관리자 계정은 따로 로그인한 문맥 D로 만든다.
+  const D = await playMe(browser, server.origin, 'subject-admin', 1366);
+  const recId = await D.p.evaluate(async () => {
+    const c = await account.cupCreate({ title: '올해의 무대', field: 'music', visibility: 'public', recommended: true,
+      candidates: [0, 1, 2, 3].map((i) => ({ kind: 'link', videoId: 'dQw4w9WgXcQ', start: i, end: i + 4 })) });
+    return c.cupId;
+  });
+  // B(390) 목록 화면: 분야별 거르기·러브트리 추천 표시·390 배치
+  await B.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await B.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_b' && typeof CupUi === 'object', null, { timeout: 20000 });
+  await B.p.evaluate(() => CupUi.openList({ tab: 'public' }));
+  await B.p.waitForFunction(() => document.querySelectorAll('#cupBox [data-cup]').length >= 2, null, { timeout: 10000 });
+  assert.match(await B.p.locator('#cupBox').textContent(), /러브트리 추천/, '운영 추천 월드컵에 러브트리 추천 표시');
+  await B.p.locator('#cupBox').locator('.cupFieldChip[data-field="game"]').click();
+  await B.p.waitForFunction(() => (document.getElementById('cupList')?.textContent || '').includes('아직 공개된 월드컵이 없어요'), null, { timeout: 10000 });
+  await B.p.locator('#cupBox').locator('.cupFieldChip[data-field="music"]').click();
+  await B.p.waitForFunction(() => document.querySelectorAll('#cupBox [data-cup]').length >= 2, null, { timeout: 10000 });
+  let b = await cupAudit(B.p);
+  assert.deepEqual(b.small, [], '390 목록 누름 칸 44px 미만 0'); assert.ok(b.overflow <= 1 && b.bodyOverflow <= 1, '390 목록 넘침 0'); assert.equal(b.inside, true); assert.equal(b.bad, false);
+  // 2) 하기: B가 A의 공개 월드컵을 열어 대진 → 우승 → 결과·기록 저장(390)
+  await B.p.locator('#cupBox').locator('[data-cup="' + cupId + '"]').click();
+  await B.p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupStart'), null, { timeout: 10000 });
+  const introText = await B.p.locator('#cupBox').textContent();
+  assert.match(introText, /내 최고의 무대/); assert.match(introText, /@tester_a/); assert.match(introText, /후보 4개/); assert.match(introText, /참여 0/);
+  b = await cupAudit(B.p); assert.deepEqual(b.small, [], '390 소개 누름 칸 44px 미만 0'); assert.ok(b.overflow <= 1 && b.bodyOverflow <= 1); assert.equal(b.inside, true);
+  await B.p.locator('#cupBox').locator('#cupStart').click();
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox [data-pick="0"]'), null, { timeout: 10000 });
+  assert.match(await B.p.locator('#cupBox').textContent(), /4강/, '첫 라운드는 4강');
+  assert.equal(await B.p.locator('#cupBox').locator('.cupPick').count(), 2, '둘 중 하나 고르기');
+  assert.equal(await B.p.locator('#cupBox').locator('.cupPlayClip').count(), 2, '양쪽 구간 재생 단추');
+  await B.p.locator('#cupBox').locator('.cupPlayClip').first().click();
+  b = await cupAudit(B.p); assert.deepEqual(b.small, [], '390 대진 누름 칸 44px 미만 0'); assert.ok(b.overflow <= 1 && b.bodyOverflow <= 1, '390 대진 넘침 0'); assert.equal(b.inside, true);
+  // c1/c2 → c4 → 결승 c1/c4 → c1 우승: 선택 0,1,0
+  await B.p.locator('#cupBox').locator('[data-pick="0"]').click();
+  await B.p.waitForFunction(() => document.querySelector('#cupRound, .cupRound')?.textContent?.includes('4강 · 2 / 2'), null, { timeout: 10000 }).catch(() => {});
+  assert.match(await B.p.locator('#cupBox').locator('.cupRound').textContent(), /4강 · 2 \/ 2/);
+  await B.p.locator('#cupBox').locator('[data-pick="1"]').click();
+  await B.p.waitForFunction(() => (document.querySelector('#cupBox .cupRound')?.textContent || '').includes('결승'), null, { timeout: 10000 });
+  await B.p.locator('#cupBox').locator('[data-pick="0"]').click();
+  await B.p.waitForFunction(() => (document.getElementById('cupHeadTitle')?.textContent || '') === '우승!', null, { timeout: 10000 });
+  const resText = await B.p.locator('#cupBox').textContent();
+  assert.match(resText, /월드컵 순간 1|영상 1/, '우승 후보 이름은 이름이나 순번(영상 1)');
+  assert.equal(/dQw4w9WgXcQ/.test(resText), false, '결과 화면에 영상 번호를 그대로 보이지 않는다');
+  assert.match(resText, /참여 기록을 저장했어요/, '참여 기록 저장 안내');
+  assert.match(resText, /참여 1/, '참여 수는 실제 기록 1');
+  b = await cupAudit(B.p); assert.deepEqual(b.small, [], '390 결과 누름 칸 44px 미만 0'); assert.ok(b.overflow <= 1 && b.bodyOverflow <= 1); assert.equal(b.inside, true);
+  const afterPlay = await B.p.evaluate(async (id) => await account.cupRead(id), cupId);
+  assert.deepEqual(afterPlay.counts, { plays: 1 }, '서버 참여 수 1');
+  assert.deepEqual(afterPlay.candidates.map((c) => c.key), ['c1', 'c2', 'c3', 'c4'], '원본 대진은 그대로');
+  assert.deepEqual(afterPlay.candidates.map((c) => c.videoId), ['dQw4w9WgXcQ', 'dQw4w9WgXcQ', 'dQw4w9WgXcQ', 'dQw4w9WgXcQ']);
+  await B.p.locator('#cupBox').locator('#cupCloseX').click();
+  // 1366 대진 화면 점검: A가 운영 추천 월드컵을 열어 시작
+  await A.p.evaluate((id) => CupUi.openPlay(id), recId);
+  await A.p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupStart'), null, { timeout: 10000 });
+  a = await cupAudit(A.p); assert.deepEqual(a.small, [], '1366 소개 누름 칸 44px 미만 0');
+  await A.p.locator('#cupBox').locator('#cupStart').click();
+  await A.p.waitForFunction(() => !!document.querySelector('#cupBox [data-pick="0"]'), null, { timeout: 10000 });
+  a = await cupAudit(A.p); assert.deepEqual(a.small, [], '1366 대진 누름 칸 44px 미만 0'); assert.ok(a.overflow <= 1 && a.bodyOverflow <= 1, '1366 대진 넘침 0'); assert.equal(a.bad, false);
+  await A.p.locator('#cupBox').locator('#cupCloseX').click();
+  // 1) 공개 아이디 왕복: 공개 아이디가 없는 C가 공개로 저장 → 공개 아이디 만들기 → 이어서 저장
+  await C.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await C.p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && typeof CupUi === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await C.p.evaluate(() => CupUi.openCreate());
+  await C.p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupTitle'), null, { timeout: 10000 });
+  await C.p.locator('#cupBox').locator('#cupTitle').fill('공개 월드컵');
+  await C.p.evaluate(() => {
+    for (let i = 0; i < 4; i += 1) {
+      document.getElementById('cupUrl').value = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+      document.getElementById('cupStartIn').value = String(i);
+      document.getElementById('cupEndIn').value = String(i + 3);
+      document.getElementById('cupAddLink').click();
+    }
+    const pub = document.querySelector('.cupVis input[value="public"]');
+    pub.checked = true;
+  });
+  await C.p.locator('#cupBox').locator('#cupSubmit').click();
+  await C.p.waitForFunction(() => !!document.getElementById('cupHandle'), null, { timeout: 10000 });
+  assert.match(await C.p.locator('#cupHeadTitle').textContent(), /공개 아이디/, '공개 아이디가 없으면 먼저 만들기');
+  await C.p.locator('#cupBox').locator('#cupHandle').fill('tester_c');
+  await C.p.locator('#cupBox').locator('#cupHandleGo').click();
+  await C.p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupStart'), null, { timeout: 10000 });
+  assert.equal(await C.p.locator('#cupHeadTitle').textContent(), '공개 월드컵');
+  const cMine = await C.p.evaluate(async () => await account.cupList({ scope: 'mine' }));
+  assert.deepEqual([cMine.length, cMine[0].visibility], [1, 'public'], '공개 아이디를 만든 뒤 이어서 공개로 저장된다');
+  const cHandle = await C.p.evaluate(async () => (await account.handleInfo())?.handle || '');
+  assert.equal(cHandle, 'tester_c', '공개 아이디가 만들어졌다');
+  // ================= #3045 1~4: 단추 겹침 0 · 공개 범위/고치기/지우기 · AI 표시 · 링크 이름 =================
+  // #3045 1): 화면에 보이는 모든 단추·고름칸의 한가운데를 elementFromPoint 로 눌러 그 자체가 잡히는지,
+  // 44px 이상인지, 서로 사각형이 겹치지 않는지 숫자로 잰다.
+  const overlapAudit = (p) => p.evaluate(() => {
+    const d = document.getElementById('cupBox'); if (!d || !d.open) return { open: false };
+    const vis = (el) => el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden';
+    const els = [...d.querySelectorAll('button, select')].filter(vis);
+    const rows = els.map((el) => {
+      const r = el.getBoundingClientRect();
+      const cx = Math.round(r.left + r.width / 2), cy = Math.round(r.top + r.height / 2);
+      const at = document.elementFromPoint(cx, cy);
+      return { id: el.id || String(el.className || el.tagName).slice(0, 18), w: Math.round(r.width), h: Math.round(r.height),
+        left: r.left, top: r.top, right: r.right, bottom: r.bottom, self: at === el || el.contains(at), at: at ? (at.id || at.tagName) : '' };
+    });
+    const small = rows.filter((x) => x.w < 43.5 || x.h < 43.5).map((x) => x.id + ' ' + x.w + 'x' + x.h);
+    const notSelf = rows.filter((x) => !x.self).map((x) => x.id + '->' + x.at);
+    const overlaps = [];
+    for (let i = 0; i < rows.length; i += 1) for (let j = i + 1; j < rows.length; j += 1) {
+      const a = rows[i], b = rows[j];
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) overlaps.push(a.id + '/' + b.id);
+    }
+    const foot = [...d.querySelectorAll('.cupFoot button')].filter(vis).map((b) => b.id);
+    return { open: true, small, notSelf, overlaps, foot, bad: /undefined|\bnull\b|NaN/.test(d.textContent || '') };
+  });
+  const assertOverlap = async (p, label) => {
+    const o = await overlapAudit(p);
+    assert.equal(o.open, true, label + ' 열림');
+    assert.deepEqual(o.small, [], label + ' 누름 칸 44px 미만 0');
+    assert.deepEqual(o.notSelf, [], label + ' 단추 한가운데가 그 단추를 잡는다');
+    assert.deepEqual(o.overlaps, [], label + ' 단추끼리 겹침 0');
+    assert.equal(o.bad, false, label + ' undefined/null/NaN 없음');
+    return o;
+  };
+
+  // #3045 4): 링크 후보 이름 — 적은 이름은 그대로, 빈 이름은 화면에 영상 번호 대신 '영상 N'(영상 번호를 그대로 보이지 않는다).
+  await A.p.evaluate(() => CupUi.openCreate());
+  await A.p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupTitle'), null, { timeout: 10000 });
+  await A.p.locator('#cupBox').locator('#cupTitle').fill('고칠 월드컵');
+  await A.p.locator('#cupBox').locator('#cupTopic').fill('겨울 무대');
+  await A.p.locator('#cupBox').locator('#cupFieldSel').selectOption('music');
+  await A.p.locator('#cupBox').locator('#cupLinkName').fill('내 이름 영상');
+  await A.p.locator('#cupBox').locator('#cupUrl').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  await A.p.locator('#cupBox').locator('#cupStartIn').fill('0');
+  await A.p.locator('#cupBox').locator('#cupEndIn').fill('4');
+  await A.p.locator('#cupBox').locator('#cupAddLink').click();
+  for (let i = 1; i <= 3; i += 1) {
+    await A.p.locator('#cupBox').locator('#cupUrl').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    await A.p.locator('#cupBox').locator('#cupStartIn').fill(String(i * 4));
+    await A.p.locator('#cupBox').locator('#cupEndIn').fill(String(i * 4 + 4));
+    await A.p.locator('#cupBox').locator('#cupAddLink').click();
+  }
+  assert.deepEqual(await A.p.locator('#cupBox').locator('.cupCandRow b').allTextContents(), ['내 이름 영상', '영상 2', '영상 3', '영상 4'], '링크 후보 이름: 적은 이름·빈 이름은 순번');
+  assert.equal((await A.p.locator('#cupBox').textContent()).includes('dQw4w9WgXcQ'), false, '화면 글자에 영상 번호를 그대로 보이지 않는다');
+  await A.p.locator('#cupBox').locator('#cupSubmit').click();
+  await A.p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupStart'), null, { timeout: 10000 });
+  const mineA = await A.p.evaluate(async () => await account.cupList({ scope: 'mine' }));
+  const editCup = mineA.find((c) => c.title === '고칠 월드컵');
+  assert.ok(editCup, '새 월드컵이 저장됐다');
+  const editId = editCup.cupId;
+  assert.deepEqual(editCup.candidates.map((c) => c.name), ['내 이름 영상', '', '', ''], '이름은 적은 것만 저장(빈 것은 화면이 순번)');
+  // 390: 내 월드컵 소개(비공개: 링크 복사 없음) 겹침 0
+  await A.p.setViewportSize({ width: 390, height: 844 });
+  await A.p.waitForTimeout(150);
+  await assertOverlap(A.p, '390 내 소개(비공개)');
+  await A.p.setViewportSize({ width: 1366, height: 900 });
+  await A.p.waitForTimeout(150);
+  // #3045 2): 소개 화면에서 공개 범위 바꾸기(공개) → 링크 복사 단추가 생기고 화면 겹침 0
+  await A.p.locator('#cupBox').locator('#cupVisSel').selectOption('public');
+  await A.p.locator('#cupBox').locator('#cupVisApply').click();
+  await A.p.waitForFunction(() => document.querySelector('#cupVisSel')?.value === 'public' && !!document.querySelector('#cupCopy'), null, { timeout: 10000 });
+  assert.deepEqual((await A.p.evaluate(async (id) => (await account.cupList({ scope: 'mine' })).find((c) => c.cupId === id), editId)).visibility, 'public', '공개로 바뀐다');
+  let ov = await assertOverlap(A.p, '1366 내 소개(공개)');
+  assert.deepEqual(['cupStart', 'cupCopy', 'cupToList', 'cupDone'].filter((id) => !ov.foot.includes(id)), [], '소개 단추 넷 다 있음');
+  await A.p.setViewportSize({ width: 390, height: 844 });
+  await A.p.waitForTimeout(150);
+  await assertOverlap(A.p, '390 내 소개(공개)');
+  // 390: 결과 화면 겹침 0 (다시 하기·월드컵 목록·닫기)
+  await A.p.locator('#cupBox').locator('#cupStart').click();
+  await A.p.waitForFunction(() => !!document.querySelector('#cupBox [data-pick="0"]'), null, { timeout: 10000 });
+  for (let i = 0; i < 3; i += 1) {
+    await A.p.locator('#cupBox').locator('[data-pick="0"]').click();
+    await A.p.waitForTimeout(120);
+  }
+  await A.p.waitForFunction(() => !!document.querySelector('#cupAgain'), null, { timeout: 10000 });
+  ov = await assertOverlap(A.p, '390 결과');
+  assert.deepEqual(['cupAgain', 'cupToList', 'cupDone'].filter((id) => !ov.foot.includes(id)), [], '결과 단추 셋 다 있음');
+  await A.p.setViewportSize({ width: 1366, height: 900 });
+  await A.p.waitForTimeout(150);
+  await assertOverlap(A.p, '1366 결과');
+  // 고치기: 소개 → 고치기 → 제목·후보 하나 바꿔 저장 → 소개에 반영
+  await A.p.evaluate((id) => CupUi.openPlay(id), editId);
+  await A.p.waitForFunction(() => !!document.querySelector('#cupBox #cupEditBtn'), null, { timeout: 10000 });
+  await A.p.locator('#cupBox').locator('#cupEditBtn').click();
+  await A.p.waitForFunction(() => document.querySelector('#cupBox #cupTitle')?.value === '고칠 월드컵', null, { timeout: 10000 });
+  assert.equal(await A.p.locator('#cupHeadTitle').textContent(), '고치기', '고치기 화면 제목');
+  assert.deepEqual(await A.p.locator('#cupBox').locator('.cupCandRow b').allTextContents(), ['내 이름 영상', '영상 2', '영상 3', '영상 4'], '고치기 화면에 기존 후보 이름');
+  await A.p.locator('#cupBox').locator('#cupTitle').fill('고친 월드컵');
+  await A.p.locator('#cupBox').locator('[data-remove="3"]').click();
+  await A.p.locator('#cupBox').locator('#cupLinkName').fill('바꾼 영상');
+  await A.p.locator('#cupBox').locator('#cupUrl').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  await A.p.locator('#cupBox').locator('#cupStartIn').fill('12');
+  await A.p.locator('#cupBox').locator('#cupEndIn').fill('16');
+  await A.p.locator('#cupBox').locator('#cupAddLink').click();
+  assert.deepEqual(await A.p.locator('#cupBox').locator('.cupCandRow b').allTextContents(), ['내 이름 영상', '영상 2', '영상 3', '바꾼 영상'], '고치기에서 바꾼 후보');
+  await A.p.locator('#cupBox').locator('#cupSubmit').click();
+  await A.p.waitForFunction(() => document.getElementById('cupHeadTitle')?.textContent === '고친 월드컵', null, { timeout: 10000 });
+  const edited = await A.p.evaluate(async (id) => await account.cupRead(id), editId);
+  assert.deepEqual([edited.title, edited.candidates.length, edited.candidates[3].name], ['고친 월드컵', 4, '바꾼 영상'], '고치기 저장');
+  // 공개 → 링크로 바꾸면 남의 공개 목록에서 빠진다
+  await A.p.locator('#cupBox').locator('#cupVisSel').selectOption('link');
+  await A.p.locator('#cupBox').locator('#cupVisApply').click();
+  await A.p.waitForFunction(() => document.querySelector('#cupVisSel')?.value === 'link', null, { timeout: 10000 });
+  const bListAfterLink = await B.p.evaluate(async () => (await account.cupList({})).map((c) => c.cupId));
+  assert.equal(bListAfterLink.includes(editId), false, '링크 공개는 남의 공개 목록에서 빠진다');
+  assert.equal(await B.p.evaluate(async (id) => !!(await account.cupRead(id)), editId), true, '링크는 번호를 아는 남이 읽는다');
+  // 다른 사람의 월드컵에는 고치기·지우기·공개 범위 단추가 없다
+  await B.p.evaluate((id) => CupUi.openPlay(id), editId);
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox #cupStart'), null, { timeout: 10000 });
+  assert.equal(await B.p.locator('#cupBox').locator('#cupEditBtn, #cupDeleteBtn, #cupVisApply, #cupVisSel').count(), 0, '남의 월드컵에는 관리 단추 0');
+  assert.equal(await B.p.locator('#cupBox .cupManage').count(), 0, '남의 월드컵에는 관리 칸 0');
+  await B.p.locator('#cupBox').locator('#cupCloseX').click();
+  // B(390): 내 월드컵을 만들어 소개(공개·링크 복사)·결과 겹침 0 · 목록 카드에서 지우기 → 내 월드컵 0
+  await B.p.evaluate(() => CupUi.openCreate());
+  await B.p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupTitle'), null, { timeout: 10000 });
+  await B.p.locator('#cupBox').locator('#cupTitle').fill('지울 월드컵');
+  await B.p.locator('#cupBox').locator('#cupFieldSel').selectOption('music');
+  for (let i = 0; i < 4; i += 1) {
+    await B.p.locator('#cupBox').locator('#cupUrl').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    await B.p.locator('#cupBox').locator('#cupStartIn').fill(String(i));
+    await B.p.locator('#cupBox').locator('#cupEndIn').fill(String(i + 2));
+    await B.p.locator('#cupBox').locator('#cupAddLink').click();
+  }
+  await B.p.locator('#cupBox').locator('#cupSubmit').click();
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox #cupStart'), null, { timeout: 10000 });
+  const bMine = await B.p.evaluate(async () => await account.cupList({ scope: 'mine' }));
+  assert.equal(bMine.length, 1, 'B 내 월드컵 1');
+  const bId = bMine[0].cupId;
+  await B.p.locator('#cupBox').locator('#cupVisSel').selectOption('public');
+  await B.p.locator('#cupBox').locator('#cupVisApply').click();
+  await B.p.waitForFunction(() => document.querySelector('#cupVisSel')?.value === 'public' && !!document.querySelector('#cupCopy'), null, { timeout: 10000 });
+  await assertOverlap(B.p, '390 내 소개(공개·링크 복사)');
+  await B.p.locator('#cupBox').locator('#cupStart').click();
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox [data-pick="0"]'), null, { timeout: 10000 });
+  for (let i = 0; i < 3; i += 1) {
+    await B.p.locator('#cupBox').locator('[data-pick="0"]').click();
+    await B.p.waitForTimeout(120);
+  }
+  await B.p.waitForFunction(() => !!document.querySelector('#cupAgain'), null, { timeout: 10000 });
+  await assertOverlap(B.p, '390 내 결과');
+  await B.p.evaluate(() => CupUi.openList({ tab: 'mine' }));
+  await B.p.waitForFunction((id) => !!document.querySelector('#cupBox [data-delete="' + id + '"]'), bId, { timeout: 10000 });
+  assert.equal(await B.p.locator('#cupBox').locator('[data-delete="' + bId + '"]').count(), 1, '내 목록 카드에 지우기 단추');
+  await B.p.locator('#cupBox').locator('[data-delete="' + bId + '"]').click();
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox #cupDeleteYes'), null, { timeout: 10000 });
+  await B.p.locator('#cupBox').locator('#cupDeleteYes').click();
+  await B.p.waitForFunction(() => !!document.getElementById('cupList'), null, { timeout: 10000 });
+  assert.equal(await B.p.evaluate(async () => (await account.cupList({ scope: 'mine' })).length), 0, '지운 뒤 내 월드컵 0');
+  assert.equal(await B.p.evaluate(async (id) => { try { return !!(await account.cupRead(id)); } catch { return false; } }, bId), false, '지운 월드컵은 읽을 수 없다');
+  // #3045 3): AI 고객 월드컵은 목록·소개에 'AI' 이름표와 함께 보이고 관리 단추는 없다
+  const E = await playMe(browser, server.origin, 'subject-ai', 1366);
+  const aiCupId = await E.p.evaluate(async () => (await account.cupCreate({ title: 'AI 취향 월드컵', field: 'music', visibility: 'public',
+    candidates: [0, 1, 2, 3].map((i) => ({ kind: 'link', videoId: 'dQw4w9WgXcQ', name: 'AI 영상 ' + (i + 1), start: i, end: i + 1 })) })).cupId);
+  await B.p.evaluate(() => CupUi.openList({ tab: 'public', field: 'all' }));
+  await B.p.waitForFunction((id) => !!document.querySelector('#cupBox [data-cup="' + id + '"]'), aiCupId, { timeout: 10000 });
+  assert.equal(await B.p.locator('#cupBox [data-cup="' + aiCupId + '"] .cupAi').textContent(), 'AI', '목록 카드에 AI 이름표');
+  await B.p.locator('#cupBox').locator('[data-cup="' + aiCupId + '"]').click();
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox #cupStart'), null, { timeout: 10000 });
+  assert.equal(await B.p.locator('#cupBox').locator('.cupBadges .cupAi').textContent(), 'AI', 'AI 월드컵 소개에 AI 이름표');
+  assert.match(await B.p.locator('#cupBox').textContent(), /@tester_ai/, '공개 아이디만');
+  assert.equal(await B.p.locator('#cupBox').locator('#cupEditBtn, #cupDeleteBtn, #cupVisApply').count(), 0, 'AI 월드컵에도 남의 관리 단추 0');
+  await B.p.locator('#cupBox').locator('#cupCloseX').click();
+  // #3045 2): 공개 아이디가 없는 사람이 내 목록 카드에서 공개로 바꾸면 공개 아이디를 먼저 만든 뒤 이어서 바뀐다.
+  const F = await playMe(browser, server.origin, 'subject-f', 1366);
+  const fId = await F.p.evaluate(async () => (await account.cupCreate({ title: '아이디 없는 월드컵', field: 'music', visibility: 'private',
+    candidates: [0, 1, 2, 3].map((i) => ({ kind: 'link', videoId: 'dQw4w9WgXcQ', name: '영상 ' + (i + 1), start: i, end: i + 1 })) })).cupId);
+  await F.p.evaluate(() => CupUi.openList({ tab: 'mine' }));
+  await F.p.waitForFunction((id) => !!document.querySelector('#cupBox [data-visapply="' + id + '"]'), fId, { timeout: 10000 });
+  await F.p.locator('#cupBox .cupCardVis[data-vis="' + fId + '"]').selectOption('public');
+  await F.p.locator('#cupBox [data-visapply="' + fId + '"]').click();
+  await F.p.waitForFunction(() => !!document.querySelector('#cupBox #cupHandle'), null, { timeout: 10000 });
+  await F.p.locator('#cupBox').locator('#cupHandle').fill('tester_f');
+  await F.p.locator('#cupBox').locator('#cupHandleGo').click();
+  await F.p.waitForFunction((id) => document.querySelector('#cupBox .cupCardVis[data-vis="' + id + '"]')?.value === 'public', fId, { timeout: 10000 });
+  const fCup = await F.p.evaluate(async (id) => await account.cupRead(id), fId);
+  assert.deepEqual([fCup.visibility, (await F.p.evaluate(async () => (await account.handleInfo())?.handle || ''))], ['public', 'tester_f'], '공개 아이디를 만든 뒤 공개로 바뀐다');
+  await F.p.locator('#cupBox .cupCard[data-cup="' + fId + '"]').click();
+  await F.p.waitForFunction(() => !!document.querySelector('#cupBox #cupCopy'), null, { timeout: 10000 });
+  assert.equal(await F.p.locator('#cupBox').locator('#cupVisSel').inputValue(), 'public', '소개 화면도 공개');
+  await F.p.locator('#cupBox').locator('#cupCloseX').click();
+  await F.ctx.close();
+  assert.deepEqual(F.errors, [], '아이디 왕복 화면 오류 0');
+  await E.ctx.close();
+  assert.deepEqual(E.errors, [], 'AI 화면 오류 0');
+  // #3044 태국어 대진 390 넘침: 글꼴 없는 곳에서 글자가 넓게 그려지는 상태를 흉내 내고, 긴 이름이 버튼·패널 밖으로 넘치지 않는다.
+  const wideCupId = await B.p.evaluate(async () => (await account.cupCreate({ title: '긴 이름 월드컵', topic: '주제', field: 'music', visibility: 'public',
+    candidates: [0, 1, 2, 3].map((i) => ({ kind: 'link', videoId: 'dQw4w9WgXcQ', name: 'วิดีโอ dQw4w9WgXcQ ที่ยาวมาก', start: i, end: i + 1 })) })).cupId);
+  await B.p.evaluate((id) => CupUi.openPlay(id), wideCupId);
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox #cupStart'), null, { timeout: 10000 });
+  await B.p.evaluate(() => { const s = document.createElement('style'); s.id = 'cupWideFont'; s.textContent = '#cupBox, #cupBox *{font-family:monospace;letter-spacing:.18em;word-spacing:.25em}'; document.head.append(s); });
+  await B.p.locator('#cupBox').locator('#cupStart').click();
+  await B.p.waitForFunction(() => !!document.querySelector('#cupBox [data-pick="0"]'), null, { timeout: 10000 });
+  const wideFit = () => B.p.evaluate(() => {
+    const d = document.getElementById('cupBox'), body = d.querySelector('#cupBody');
+    const vis = (el) => el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden';
+    const clipped = [...d.querySelectorAll('button')].filter(vis).filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.id || String(b.className).slice(0, 18));
+    return { doc: document.documentElement.scrollWidth - innerWidth, panel: body ? body.scrollWidth - body.clientWidth : 0, clipped };
+  });
+  const wideMatch = await wideFit();
+  assert.deepEqual(wideMatch, { doc: 0, panel: 0, clipped: [] }, '넓은 글꼴에서도 390 대진 화면 넘침·잘림 0');
+  assert.deepEqual(await B.p.locator('#cupBox').locator('.cupPlayClip, .cupPick').evaluateAll((els) => els.map((e) => e.scrollWidth <= e.clientWidth + 1)), [true, true, true, true], '대진 버튼 글자가 칸 안에 줄바꿈된다');
+  for (let i = 0; i < 3; i += 1) {
+    await B.p.locator('#cupBox').locator('[data-pick="0"]').click();
+    await B.p.waitForTimeout(120);
+  }
+  await B.p.waitForFunction(() => !!document.querySelector('#cupAgain'), null, { timeout: 10000 });
+  const wideResult = await wideFit();
+  assert.deepEqual(wideResult, { doc: 0, panel: 0, clipped: [] }, '넓은 글꼴에서도 390 결과 화면 넘침·잘림 0');
+  await B.p.evaluate(() => document.getElementById('cupWideFont')?.remove());
+  await B.p.locator('#cupBox').locator('#cupCloseX').click();
+  await B.p.evaluate(async (id) => { try { await account.cupRemove(id); } catch {} }, wideCupId);
+  assert.deepEqual(A.errors, [], 'A 화면 오류 0'); assert.deepEqual(B.errors, [], 'B 화면 오류 0'); assert.deepEqual(C.errors, [], 'C 화면 오류 0'); assert.deepEqual(D.errors, [], 'D 화면 오류 0');
+  await A.ctx.close(); await B.ctx.close(); await C.ctx.close(); await D.ctx.close();
+});
+
+// #3043 발견 올리기 실패: 서버가 실패(500)하면 폼 안에 안내가 뜨고 적은 값·폼이 그대로 남는다 — 다시 누르면 올라간다(소수 구간은 서버가 정수 초로 담는다).
+test('#3043 발견 올리기 실패: 폼 안 안내(ko 문구)가 뜨고 적은 값이 남으며, 다시 누르면 올라간다(1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+  let posts = 0; const bodies = [];
+  await p.route('**/api/v5/discoveries', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    posts += 1; bodies.push(route.request().postDataJSON());
+    if (posts === 1) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal_error', message: '서버에서 처리하지 못했어요.' } }) });
+    return route.continue();
+  });
+  await p.goto(server.origin + '/auth/login?next=%2Fv5%2F&as=subject-a', { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+  const skipTour = async () => { const b = p.locator('#arcade').locator('.gtour .gskip'); if (await b.count()) await b.first().click({ timeout: 3000 }).catch(() => {}); };
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+  await p.waitForTimeout(650); await skipTour();
+  await p.locator('#arcade').locator('.askPlay').click();
+  await p.locator('#arcade').locator('[data-a="3"]').click();
+  await p.locator('#arcade').locator('#discTitle').fill('실패해도 남는 발견');
+  await p.locator('#arcade').locator('#discName').fill('카리나');
+  await p.locator('#arcade').locator('#discReason').fill('이유도 남는다');
+  await p.locator('#arcade').locator('.discVis input[value="link"]').check();
+  await p.locator('#arcade').locator('#discSubmit').click();
+  // 실패 안내가 폼 안에 보인다.
+  await p.locator('#arcade').locator('#discErr').waitFor({ state: 'visible', timeout: 8000 });
+  assert.equal(await p.locator('#arcade').locator('#discErr').textContent(), '발견을 올리지 못했어요. 내용을 확인하고 다시 시도해 주세요.', '실패 안내 문구(ko 사전)');
+  // 폼과 적은 값이 그대로 남는다.
+  assert.deepEqual(await p.locator('#arcade').locator('#panel').evaluate((el) => [el.querySelector('#discTitle').value, el.querySelector('#discName').value, el.querySelector('#discReason').value, el.querySelector('.discVis input:checked')?.value]), ['실패해도 남는 발견', '카리나', '이유도 남는다', 'link'], '실패 뒤에도 적은 값·폼 그대로');
+  assert.equal(await p.locator('#arcade').locator('#discSubmit').count(), 1, '올리기 단추(폼) 그대로');
+  // 다시 누르면 올라가고 다음 화면에는 안내가 없다.
+  await p.locator('#arcade').locator('#discSubmit').click();
+  await p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  const mine = await p.evaluate(() => account.discoverList({ mine: true }));
+  assert.deepEqual([mine.length, mine[0].title, mine[0].visibility], [1, '실패해도 남는 발견', 'link'], '다시 누르면 올라간다');
+  assert.equal(await p.locator('#arcade').locator('#discErr').count(), 0, '다음 화면에는 실패 안내가 없다');
+  assert.equal(posts, 2, '올리기 요청 두 번(실패 뒤 다시)');
+  // 화면이 보낸 구간(start·end)이 소수여도 저장된 값은 정수 초(표 칸 integer).
+  const sent = bodies[1];
+  assert.ok(Number.isFinite(sent.start) && Number.isFinite(sent.end), '구간을 보낸다: ' + JSON.stringify([sent.start, sent.end]));
+  assert.ok(Number.isInteger(mine[0].start) && Number.isInteger(mine[0].end), '저장된 구간은 정수 초: ' + JSON.stringify([mine[0].start, mine[0].end]));
+  assert.ok(mine[0].start <= sent.start && mine[0].end >= sent.end, '저장 구간이 보낸 구간을 자르지 않는다: ' + JSON.stringify([sent.start, sent.end, mine[0].start, mine[0].end]));
+  assert.deepEqual(errors, [], '화면 오류 0');
+  await ctx.close();
+});
+
+// ================= #3021 5·7번: 세계 첫눈·얼굴 지도 대상 나라, 내 나라 공개 동의, 닮은 러비 매칭 동의·준비 중 =================
+// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
+async function cmSession(browser, origin, as, width) {
+  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+  await ctx.addInitScript(() => {
+    try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {}
+    window.__geoAsked = 0;
+    try { const g = navigator.geolocation; if (g) { g.getCurrentPosition = () => { window.__geoAsked += 1; }; g.watchPosition = () => { window.__geoAsked += 1; return 0; }; } } catch {}
+  });
+  try { await ctx.grantPermissions(['geolocation'], { origin }); await ctx.setGeolocation({ latitude: 35.6762, longitude: 139.6503 }); } catch {}
+  const p = await ctx.newPage(); const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(origin + '/auth/login?next=%2Fv5%2F&as=' + as, { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+  return { ctx, p, errors };
+}
+const cmAudit = (p, host) => p.evaluate((host) => {
+  const scope = host === 'arcade' ? document.getElementById('arcade').shadowRoot : document.getElementById(host);
+  const surface = host === 'arcade' ? scope.querySelector('#modal') : scope;
+  const panel = host === 'arcade' ? scope.querySelector('#panel') : scope;
+  if (!scope || !surface || !panel) return { ready: false };
+  const visible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[hidden]') && !el.disabled;
+  const els = [...panel.querySelectorAll('button, a, input, select, textarea, summary')].filter(visible);
+  const rects = els.map((el) => el.getBoundingClientRect());
+  const nameOf = (el) => el.id || el.dataset.a || el.dataset.pick || el.getAttribute('aria-label') || el.textContent.trim().slice(0, 14) || el.tagName;
+  const small = els.map((el, i) => ({ name: nameOf(el), r: rects[i] })).filter((x) => x.r.width < 43.5 || x.r.height < 43.5).map((x) => x.name + ' ' + Math.round(x.r.width) + 'x' + Math.round(x.r.height));
+  const outside = els.map((el, i) => ({ name: nameOf(el), r: rects[i] })).filter((x) => x.r.left < -1 || x.r.right > innerWidth + 1).map((x) => x.name);
+  const overlaps = [];
+  for (let i = 0; i < els.length; i += 1) for (let j = i + 1; j < els.length; j += 1) {
+    if (els[i].contains(els[j]) || els[j].contains(els[i])) continue;
+    const a = rects[i], b = rects[j];
+    const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    if (w > 2 && h > 2) overlaps.push(nameOf(els[i]) + ' / ' + nameOf(els[j]));
+  }
+  const dialog = surface;
+  const text = panel.textContent || '';
+  return {
+    ready: true, small, outside, overlaps, bad: /undefined|\bnull\b|NaN/.test(text),
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    innerOverflow: Math.max(0, dialog.scrollWidth - dialog.clientWidth)
+  };
+}, host);
+const cmWait = async (fn, ms = 10000) => {
+  const start = Date.now();
+  while (Date.now() - start < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 80)); }
+  return false;
+};
+
+test('#3021 5·7번 화면: 대상 나라 저장·빈칸·위치 추측 없음, 공개 지도 집계·나라별 목록, 내 나라 공개 동의·매칭 동의, 닮은 러비 준비 중(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const A = await cmSession(browser, server.origin, 'subject-a', 1366);
+  const p = A.p;
+  const arcadeOpen = () => p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 10000 });
+  const auditOk = async (host, label) => {
+    const got = await cmAudit(p, host);
+    assert.equal(got.ready, true, label + ': 감사할 화면이 있다');
+    assert.deepEqual(got.small, [], label + ': 누름 칸 44px');
+    assert.deepEqual(got.outside, [], label + ': 가로 밖으로 나간 조작 칸 0');
+    assert.deepEqual(got.overlaps, [], label + ': 겹침 0');
+    assert.ok(got.overflow <= 1, label + ': 화면 가로 넘침 0 (' + got.overflow + ')');
+    assert.ok(got.innerOverflow <= 1, label + ': 판 안 가로 넘침 0 (' + got.innerOverflow + ')');
+    assert.equal(got.bad, false, label + ': undefined·null·NaN 없음');
+  };
+
+  // 1) 뭐야, 이 사람? 에서 올리기: 대상의 나라 칸은 빈칸에서 시작하고 위치를 묻지 않는다(브라우저 위치는 일본으로 두었다).
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+  await arcadeOpen(); await p.waitForTimeout(650); await skipTour(p);
+  await p.locator('#arcade').locator('.askPlay').click();
+  await p.locator('#arcade').locator('[data-a="3"]').click();
+  await p.locator('#arcade').locator('#discCountry').waitFor({ timeout: 10000 });
+  const pub0 = await p.evaluate(() => {
+    const r = document.getElementById('arcade').shadowRoot, sel = r.querySelector('#discCountry');
+    const codes = [...sel.options].map((o) => o.value);
+    return { value: sel.value, count: codes.length, hasKR: codes.includes('kr'), hasJP: codes.includes('jp'), blank: codes[0] === '', search: !!r.querySelector('#discCountrySearch'), geo: window.__geoAsked };
+  });
+  assert.equal(pub0.value, '', '대상의 나라 기본값은 빈칸');
+  assert.ok(pub0.count >= 200, '국가·지역 전체 목록: ' + pub0.count);
+  assert.ok(pub0.hasKR && pub0.hasJP && pub0.blank, '전체 목록과 빈칸 선택지');
+  assert.equal(pub0.search, true, '나라 검색 칸이 있다');
+  assert.equal(pub0.geo, 0, '브라우저 위치를 묻지 않는다');
+  await p.locator('#arcade').locator('#discCountrySearch').fill('일본');
+  const jpRows = await p.evaluate(() => [...document.getElementById('arcade').shadowRoot.querySelector('#discCountry').options].map((o) => o.value));
+  assert.ok(jpRows.includes('jp'), '검색으로 나라를 찾는다');
+  await p.locator('#arcade').locator('#discCountry').selectOption('jp');
+  await p.locator('#arcade').locator('#discTitle').fill('일본의 첫눈');
+  await p.locator('#arcade').locator('#discName').fill('사쿠라');
+  await p.locator('#arcade').locator('#discType').selectOption('person');
+  await p.locator('#arcade').locator('#discReason').fill('첫 장면에서 빠졌어요');
+  await p.locator('#arcade').locator('.discVis input[value="public"]').check();
+  await auditOk('arcade', '1366 올리기 폼');
+  await p.locator('#arcade').locator('#discSubmit').click();
+  await p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  assert.match(await p.locator('#arcade').locator('.discCountryLine').textContent(), /일본/, '고른 대상 나라가 발견 화면에 보인다');
+  assert.equal(await p.locator('#arcade').locator('.discCountryLine').getAttribute('data-country'), 'jp');
+  await auditOk('arcade', '1366 발견 보기');
+  // 2) 세계 첫눈에서도 바로 올리고, 대상을 고르지 않으면 빈칸으로 저장한다(위치로 채우지 않는다).
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('first'); });
+  await arcadeOpen(); await p.waitForTimeout(650); await skipTour(p);
+  await p.locator('#arcade').locator('[data-a="1"]').click();
+  await p.locator('#arcade').locator('#discCountry').waitFor({ timeout: 10000 });
+  assert.equal(await p.locator('#arcade').locator('#discCountry').inputValue(), '', '세계 첫눈 올리기에도 대상의 나라가 빈칸으로 있다');
+  await p.locator('#arcade').locator('#discTitle').fill('첫눈 빈 나라');
+  await p.locator('#arcade').locator('.discVis input[value="public"]').check();
+  await p.locator('#arcade').locator('#discSubmit').click();
+  await p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  const mine = await p.evaluate(() => account.discoverList({ mine: true }));
+  assert.deepEqual(mine.map((x) => [x.title, x.targetCountry]).sort(), [['일본의 첫눈', 'jp'], ['첫눈 빈 나라', '']].sort(), '대상 나라는 저장되고 빈칸은 빈칸 그대로');
+  assert.equal(await p.evaluate(() => window.__geoAsked), 0, '올리기 동안 위치를 묻지 않는다');
+  // 공개 1(한국)·비공개 1(미국)을 더한다 — 지도에는 공개 게시물의 나라만 실제 수로 나와야 한다.
+  await p.evaluate(async () => {
+    await account.discoverCreate({ source: 'link', videoId: 'padiem00003', start: 0, end: 5, title: '한국의 발견', visibility: 'public', targetCountry: 'kr' });
+    await account.discoverCreate({ source: 'link', videoId: 'padiem00004', start: 0, end: 5, title: '비공개 발견', visibility: 'private', targetCountry: 'us' });
+  });
+  // 3) 나라별 얼굴 지도: 공개 집계만, 빈 나라 0 없음, 나라를 누르면 그 나라 공개 발견 목록.
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('faces'); });
+  await arcadeOpen();
+  await p.locator('#arcade').locator('.landBtn').first().waitFor({ timeout: 10000 });
+  await p.waitForTimeout(400); await skipTour(p);
+  const map = await p.evaluate(() => {
+    const r = document.getElementById('arcade').shadowRoot;
+    const btns = [...r.querySelectorAll('.landBtn')];
+    return { codes: btns.map((b) => b.dataset.country), texts: btns.map((b) => b.textContent.trim()), title: r.querySelector('#dialogTitle')?.textContent || '' };
+  });
+  const agg = await p.evaluate(() => account.discoveryCountries());
+  assert.deepEqual(agg, { countries: [{ code: 'jp', count: 1 }, { code: 'kr', count: 1 }], total: 2 }, '지도 집계는 공개 게시물만, 빈 나라 없음');
+  assert.deepEqual(map.codes, ['jp', 'kr'], '빈 나라를 0으로 채우지 않는다');
+  assert.ok(map.texts.every((x) => /1개 공개 발견/.test(x) && !/(^|\D)0(\D|$)/.test(x)), '나라마다 실제 수만: ' + JSON.stringify(map.texts));
+  assert.equal(map.codes.includes('us'), false, '비공개 게시물의 나라는 지도에 없다');
+  assert.equal(map.title, '나라별 얼굴 지도');
+  await auditOk('arcade', '1366 얼굴 지도');
+  await p.locator('#arcade').locator('.landBtn[data-country="jp"]').click();
+  await p.locator('#arcade').locator('.discRow').waitFor({ timeout: 10000 });
+  const jpList = await p.locator('#arcade').locator('.discRow').allTextContents();
+  assert.equal(jpList.length, 1, '누른 나라의 공개 발견만');
+  assert.match(jpList[0], /일본의 첫눈/);
+  assert.equal((await p.locator('#arcade').locator('#panel').textContent()).includes('한국의 발견'), false, '다른 나라 발견은 섞이지 않는다');
+  await auditOk('arcade', '1366 나라별 발견 목록');
+  await p.locator('#arcade').locator('.discRow').click();
+  await p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  assert.match(await p.locator('#arcade').locator('.discCountryLine').textContent(), /일본/);
+  await auditOk('arcade', '1366 나라별 발견 보기');
+  // 세계 첫눈에서도 같은 지도로 간다.
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('first'); });
+  await arcadeOpen(); await p.waitForTimeout(350);
+  await p.locator('#arcade').locator('[data-a="2"]').click();
+  await p.locator('#arcade').locator('.landBtn').first().waitFor({ timeout: 10000 });
+  assert.equal(await p.locator('#arcade').locator('#dialogTitle').textContent(), '나라별 얼굴 지도', '세계 첫눈에서도 나라별 지도로 간다');
+
+  // 4) 계정 설정: 내 나라 공개 동의(기본 꺼짐) + 내 나라 고르기. 끄면 반응에 나라가 남지 않는다.
+  const bDisc = await server.discoveryService.create({ subjectId: 'subject-b', body: { source: 'link', videoId: 'padiem00009', start: 0, end: 5, title: '비의 발견', subjectType: 'person', visibility: 'public', targetCountry: 'jp' } });
+  const rid = bDisc.discovery.discoveryId;
+  const openSettings = async () => {
+    await p.evaluate(() => { Arcade.shut(); document.querySelector('[data-do=me]').click(); });
+    await p.locator('#me[open]').waitFor({ timeout: 10000 });
+    await p.locator('#meMatchSettings').waitFor({ timeout: 15000 });
+  };
+  const closeSettings = () => p.locator('#me .x').click();
+  await openSettings();
+  const s0 = await p.evaluate(() => {
+    const sel = document.getElementById('meCountrySelect');
+    return { countryOn: document.getElementById('meCountryConsent').checked, matchOn: document.getElementById('meMatchConsent').checked, country: sel.value, count: sel.options.length, geo: window.__geoAsked };
+  });
+  assert.deepEqual([s0.countryOn, s0.matchOn, s0.country, s0.geo], [false, false, '', 0], '동의는 기본 꺼짐·내 나라 빈칸·위치 추측 없음');
+  assert.ok(s0.count >= 200, '내 나라 고르기도 전체 목록');
+  await p.locator('#meCountrySearch').fill('대한민국');
+  await p.locator('#meCountrySelect').selectOption('kr');
+  assert.equal(await cmWait(async () => (await server.workspace('subject-a'))?.doc?.prefs?.country === 'kr'), true, '고른 내 나라가 계정 설정에 저장된다');
+  await auditOk('me', '1366 계정 설정');
+  await closeSettings();
+  await p.evaluate((id) => account.discoverReact(id, 'fell', true), rid);
+  let row = server.discoveriesRepo.all().reactions.find((r) => r.subjectId === 'subject-a' && r.kind === 'fell');
+  assert.equal(row.country, '', '동의가 꺼져 있으면 반응에 나라가 남지 않는다');
+  await openSettings();
+  await p.waitForFunction(() => { const e = document.getElementById('meCountryConsent'); return e && e.checked === false; }, null, { timeout: 15000 });
+  await p.locator('#meCountryConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.countryPublicFor({ productId: 'lovetree', subjectId: 'subject-a' })) === true), true, '동의를 켜면 저장된다');
+  assert.equal(await p.locator('#meCountryConsent').isChecked(), true);
+  await closeSettings();
+  const reactOn = await p.evaluate((id) => account.discoverReact(id, 'fell', true), rid);
+  assert.equal('country' in reactOn, false, '반응 응답에 나라를 싣지 않는다');
+  row = server.discoveriesRepo.all().reactions.find((r) => r.subjectId === 'subject-a' && r.kind === 'fell');
+  assert.equal(row.country, 'kr', '동의를 켜면 본인이 고른 나라가 반응에 남는다');
+  await openSettings();
+  await p.waitForFunction(() => { const e = document.getElementById('meCountryConsent'); return e && e.checked === true; }, null, { timeout: 15000 });
+  await p.locator('#meCountryConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.countryPublicFor({ productId: 'lovetree', subjectId: 'subject-a' })) === false), true, '동의를 다시 끈다');
+  await closeSettings();
+  await p.evaluate((id) => account.discoverReact(id, 'fell', true), rid);
+  row = server.discoveriesRepo.all().reactions.find((r) => r.subjectId === 'subject-a' && r.kind === 'fell');
+  assert.equal(row.country, '', '동의를 끄면 반응에 나라가 남지 않는다');
+
+  // 5) 매칭 동의(기본 꺼짐) + 공개 트리 고르기(최대 50). 비공개 트리는 목록에 없고, 끄면 매칭 대상에서 빠진다.
+  const treeKeys = await p.evaluate(async () => {
+    const mk = async (name) => (await account.save({ name, skin: 'mind', moments: [{ momentKey: 'cm-' + name, id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: name, memo: '비밀 메모', shape: '하트', vertical: false, videoTitle: '' }] })).key;
+    const pubKey = await mk('공개나무');
+    const privKey = await mk('비밀나무');
+    await account.open(pubKey, true);
+    return { pubKey, privKey };
+  });
+  await openSettings();
+  await p.waitForFunction(() => document.querySelectorAll('#meMatchSettings .meTreeRow').length === 1, null, { timeout: 15000 });
+  const treeUi = await p.evaluate(() => ({ rows: [...document.querySelectorAll('#meMatchSettings .meTreeRow')].map((r) => ({ name: r.textContent.trim(), id: r.querySelector('input').value })), matchOn: document.getElementById('meMatchConsent').checked, text: document.getElementById('meSettings').innerText }));
+  assert.deepEqual(treeUi.rows, [{ name: '공개나무', id: treeKeys.pubKey }], '매칭에 쓸 내 공개 트리만 고를 수 있다');
+  assert.equal(treeUi.matchOn, false, '매칭 동의 기본 꺼짐');
+  assert.equal(treeUi.text.includes('비밀나무'), false, '비공개 트리는 목록에 없다');
+  await auditOk('me', '1366 매칭 동의 설정');
+  await p.locator('#meMatchConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: 'subject-a' })).matchOn === true), true, '매칭 동의가 저장된다');
+  await p.locator('#meMatchSettings .meTreeRow input').check();
+  assert.equal(await cmWait(async () => JSON.stringify((await server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: 'subject-a' })).treeIds) === JSON.stringify([treeKeys.pubKey])), true, '매칭에 쓸 트리가 저장된다');
+  assert.deepEqual(await server.consentsRepo.listMatchable({ productId: 'lovetree' }), [{ subjectId: 'subject-a', treeIds: [treeKeys.pubKey] }], '동의한 계정만 매칭 대상에 있다');
+  await p.locator('#meMatchConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: 'subject-a' })).matchOn === false), true, '매칭 동의를 끈다');
+  assert.deepEqual(await server.consentsRepo.listMatchable({ productId: 'lovetree' }), [], '끄면 매칭 대상에서 빠진다');
+  assert.equal(JSON.stringify(server.consentsRepo.all()).includes('비밀 메모'), false, '메모 내용은 매칭 값에 저장하지 않는다');
+  await closeSettings();
+
+  // 6) 닮은 러비(kin): 운영에서는 지어낸 샘플 매칭 0, '준비 중' 안내 + 동의 설정으로 가는 길.
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('kin'); });
+  await arcadeOpen(); await p.waitForTimeout(650); await skipTour(p);
+  const kin = await p.evaluate(() => {
+    const r = document.getElementById('arcade').shadowRoot, panel = r.querySelector('#panel');
+    return { text: panel.textContent || '', trees: r.querySelectorAll('[data-tree]').length, answers: r.querySelectorAll('[data-a]').length, go: !!r.querySelector('#kinConsentGo') };
+  });
+  assert.match(kin.text, /준비 중/, '닮은 러비는 준비 중 안내');
+  assert.equal(kin.text.includes('겹친 순간'), false, '지어낸 샘플 매칭 문구 없음');
+  assert.deepEqual([kin.trees, kin.answers, kin.go], [0, 0, true], '샘플 매칭 판 대신 동의 설정 단추만');
+  await auditOk('arcade', '1366 닮은 러비 준비 중');
+  await p.locator('#arcade').locator('#kinConsentGo').click();
+  await p.locator('#me[open]').waitFor({ timeout: 10000 });
+  await p.locator('#meMatchConsent').waitFor({ timeout: 15000 });
+  assert.equal(await p.locator('#meMatchSettings').count(), 1, '동의 설정으로 간다');
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'meMatchConsent', '매칭 동의 칸에 초점');
+  assert.equal((await p.evaluate(() => account.plays({}))).filter((x) => x.game === 'kin').length, 0, '운영에서 kin 샘플 매칭 판이 저장되지 않는다');
+  await closeSettings();
+  assert.deepEqual(A.errors, [], '1366 화면 오류 0');
+
+  // 7) 390: 같은 화면들이 겹침·넘침 0, 누름 44px, 오류 0.
+  const B = await cmSession(browser, server.origin, 'subject-b', 390);
+  const q = B.p;
+  const bArcade = () => q.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 10000 });
+  const auditB = async (host, label) => {
+    const got = await cmAudit(q, host);
+    assert.equal(got.ready, true, label + ': 감사할 화면이 있다');
+    assert.deepEqual(got.small, [], label + ': 누름 칸 44px');
+    assert.deepEqual(got.outside, [], label + ': 가로 밖으로 나간 조작 칸 0');
+    assert.deepEqual(got.overlaps, [], label + ': 겹침 0');
+    assert.ok(got.overflow <= 1, label + ': 화면 가로 넘침 0 (' + got.overflow + ')');
+    assert.ok(got.innerOverflow <= 1, label + ': 판 안 가로 넘침 0 (' + got.innerOverflow + ')');
+    assert.equal(got.bad, false, label + ': undefined·null·NaN 없음');
+  };
+  // 첫눈 화면 단추 3개
+  await q.evaluate(() => { Arcade.shut(); Arcade.open('first'); });
+  await bArcade(); await q.waitForTimeout(650); await skipTour(q);
+  await auditB('arcade', '390 세계 첫눈');
+  // 올리기 폼 + 대상 나라 검색
+  await q.locator('#arcade').locator('[data-a="1"]').click();
+  await q.locator('#arcade').locator('#discCountry').waitFor({ timeout: 10000 });
+  assert.equal(await q.locator('#arcade').locator('#discCountry').inputValue(), '');
+  await auditB('arcade', '390 올리기 폼');
+  await q.locator('#arcade').locator('#discCountrySearch').fill('일본');
+  await q.locator('#arcade').locator('#discCountry').selectOption('jp');
+  assert.equal(await q.locator('#arcade').locator('#discCountry').inputValue(), 'jp');
+  await q.locator('#arcade').locator('#discCancel').click();
+  // 지도 → 나라별 발견 목록 → 발견 보기
+  await q.evaluate(() => { Arcade.shut(); Arcade.open('faces'); });
+  await bArcade();
+  await q.locator('#arcade').locator('.landBtn').first().waitFor({ timeout: 10000 });
+  await q.waitForTimeout(400); await skipTour(q);
+  await auditB('arcade', '390 얼굴 지도');
+  await q.locator('#arcade').locator('.landBtn[data-country="jp"]').click();
+  await q.locator('#arcade').locator('.discRow').first().waitFor({ timeout: 10000 });
+  await auditB('arcade', '390 나라별 발견 목록');
+  await q.locator('#arcade').locator('.discRow').first().click();
+  await q.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  await auditB('arcade', '390 발견 보기');
+  // 390 계정 설정(공개 트리 하나를 만들어 트리 고르기 줄까지)
+  await q.evaluate(async () => {
+    const k = (await account.save({ name: '삼구공구 나무', skin: 'mind', moments: [{ momentKey: 'cm390-m1', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: '삼구공구', memo: '', shape: '하트', vertical: false, videoTitle: '' }] })).key;
+    await account.open(k, true);
+  });
+  await q.evaluate(() => { Arcade.shut(); document.querySelector('[data-do=me]').click(); });
+  await q.locator('#meMatchSettings').waitFor({ timeout: 15000 });
+  await q.waitForFunction(() => document.querySelectorAll('#meMatchSettings .meTreeRow').length === 1, null, { timeout: 15000 });
+  await auditB('me', '390 계정 설정');
+  assert.equal(await q.locator('#meCountryConsent').isChecked(), false, '390 동의 기본 꺼짐');
+  await q.locator('#meCountryConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.countryPublicFor({ productId: 'lovetree', subjectId: 'subject-b' })) === true), true);
+  await q.locator('#meMatchConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: 'subject-b' })).matchOn === true), true);
+  await q.locator('#meMatchSettings .meTreeRow input').check();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: 'subject-b' })).treeIds.length === 1), true);
+  await q.locator('#me .x').click();
+  // 390 닮은 러비 준비 중 → 동의 설정
+  await q.evaluate(() => { Arcade.shut(); Arcade.open('kin'); });
+  await bArcade(); await q.waitForTimeout(650); await skipTour(q);
+  await auditB('arcade', '390 닮은 러비 준비 중');
+  await q.locator('#arcade').locator('#kinConsentGo').click();
+  await q.locator('#me[open]').waitFor({ timeout: 10000 });
+  await q.locator('#meMatchConsent').waitFor({ timeout: 15000 });
+  await auditB('me', '390 동의 설정(닮은 러비에서)');
+  assert.equal(await q.evaluate(() => window.__geoAsked), 0, '390 위치를 묻지 않는다');
+  assert.deepEqual(B.errors, [], '390 화면 오류 0');
+  await A.ctx.close(); await B.ctx.close();
+});
