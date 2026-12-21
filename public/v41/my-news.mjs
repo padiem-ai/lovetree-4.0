@@ -16,7 +16,7 @@ import {localDateOnly} from './local-date.mjs';
 /** 종류 이름표 — 줄 머리에 붙는다('♡ 5'·'댓글 2'·'담기 3'). 모르는 종류는 빈 값(그 줄은 그리지 않는다). */
 export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', reply: '새 답글', favorite: '담기', sanction: '활동 제한', follow: '새 팔로워' };
 
-const KIND_KEYS = { comment: 'news.kindComment', reply: 'news.kindReply', favorite: 'news.kindFavorite', sanction: 'news.kindSanction', follow: 'news.kindFollow' };
+const KIND_KEYS = { comment: 'news.kindComment', reply: 'news.kindReply', favorite: 'news.kindFavorite', sanction: 'news.kindSanction', follow: 'news.kindFollow', discovery: 'news.kindDiscovery' };
 
 export function newsLineLabel(line) {
   const kind = String(line?.kind || '');

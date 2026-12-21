@@ -332,6 +332,11 @@ export function createV5DiscoveryService({
         result = await repo.removeReaction({ productId, discoveryId, subjectId, kind });
       }
       if (result.missing) throw unavailable();
+      // #3021: 반응하면 올린 사람에게 소식 한 줄 — 기존 4.x 내 소식(NEWS_SOURCES·메모리 대응)이 이 기록을 읽는다. 자기 글·같은 사람 한 번은 소식 규칙이 뺀다.
+      try {
+        if (on && kind === 'fell' && communityRepo?.noteDiscoveryNews) communityRepo.noteDiscoveryNews({ productId, actor: subjectId, owner: row.subjectId, discoveryId, kind, createdAt: new Date(now()).toISOString() });
+        if (!on && communityRepo?.removeDiscoveryNews) communityRepo.removeDiscoveryNews({ productId, actor: subjectId, discoveryId });
+      } catch {}
       const ids = [discoveryId];
       const counts = await repo.reactionCounts({ productId, discoveryIds: ids });
       const reacted = await repo.reactionState({ productId, discoveryIds: ids, subjectId });
