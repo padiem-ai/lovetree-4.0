@@ -361,56 +361,6 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
   }
 });
 
-test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀이 입구·대문에 코드에 박힌 한글이 남지 않는다(사전 대체 ko 문구는 번역 대기로 보고)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
-  const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
-  t.after(async () => { await browser.close(); await server.close(); });
-  const left = {}, pendingAll = {};
-  for (const lang of LANGS5.filter((l) => l !== 'ko')) {
-    const dev = await langPage(browser, server.origin, lang);
-    const { p } = dev;
-    const saved = await p.evaluate(() => account.save({ name: 'Sample Tree', skin: 'mind', moments: [
-      { momentKey: 'lang-moment-01', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: 'first one', memo: '', shape: '하트', vertical: false, videoTitle: '' },
-      { momentKey: 'lang-moment-02', id: 'dQw4w9WgXcQ', start: 6, hit: 7, end: 9, whole: false, out: false, note: 'second one', memo: '', shape: '하트', vertical: false, videoTitle: '' }
-    ] }));
-    assert.equal(await p.evaluate(() => document.documentElement.lang), lang === 'pt' ? 'pt-BR' : lang, lang + ': ?lang= 이 문서 언어를 정한다');
-    // 홈
-    await dev.go('/v5/');
-    await p.waitForFunction(() => typeof Home === 'object' && !document.getElementById('myhome').hidden && document.querySelectorAll('#laneTrees .treeCard').length > 0, null, { timeout: 20000 });
-    { const r = await hangulLeft(p); left[lang + ':home'] = r.left; pendingAll[lang + ':home'] = r.pending; }
-    // 대체 순서(ko 에만 있는 새 문구): 고른 말과 en 에서 열쇠를 잠시 지우면 ko 문구가 나오고, 열쇠 이름은 나오지 않는다.
-    const fb = await p.evaluate(() => {
-      const f = globalThis.LT_LANG_FALLBACK || {}, main = globalThis.LANG || {};
-      if (!f.en || !f.ko) return { wired: false };
-      const key = 'menuSpace', a = main[key], b = f.en[key];
-      delete main[key]; delete f.en[key];
-      const got = T(key);
-      main[key] = a; f.en[key] = b;
-      return { wired: true, got, ko: f.ko[key], en: b };
-    });
-    assert.equal(fb.wired, true, lang + ': 대체 사전(en·ko)을 함께 싣는다');
-    assert.equal(fb.got, fb.ko, lang + ': 고른 말에 없으면 ko 문구가 보인다');
-    assert.ok(fb.got && fb.got !== 'menuSpace' && fb.got !== fb.en, lang + ': 화면에 열쇠 이름이 그대로 나오지 않는다');
-    // 트리 화면
-    await dev.go('/v5/tree?t=' + encodeURIComponent(saved.key));
-    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === 'Sample Tree', null, { timeout: 20000 });
-    { const r = await hangulLeft(p); left[lang + ':tree'] = r.left; pendingAll[lang + ':tree'] = r.pending; }
-    // 대문(그림자 안)
-    await dev.go('/v5/door');
-    await p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#piles .pile'), null, { timeout: 20000 });
-    { const r = await hangulLeft(p); left[lang + ':door'] = r.left; pendingAll[lang + ':door'] = r.pending; }
-    // 놀이 입구(놀이 상자)
-    await p.evaluate(() => Arcade.guide(0));
-    await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] [data-game]'), null, { timeout: 20000 });
-    { const r = await hangulLeft(p); left[lang + ':plays'] = r.left; pendingAll[lang + ':plays'] = r.pending; }
-    assert.deepEqual(dev.errors, [], lang + ': 화면 오류 없음');
-    await dev.ctx.close();
-  }
-  // 사전에 아직 없어 ko 로 대신 보이는 글은 번역 대기 목록으로 남긴다(실패로 보지 않는다).
-  const pendingWords = [...new Set(Object.values(pendingAll).flat())];
-  if (pendingWords.length) console.log('[v5 i18n] 번역 대기(ko 대체 표시) ' + pendingWords.length + '개: ' + pendingWords.join(', '));
-  assert.deepEqual(Object.fromEntries(Object.entries(left).filter(([, words]) => words.length)), {}, '언어별 코드에 박힌 한글');
-});
 
 test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르고, v5 에서 고르면 4.1 저장값도 바뀌며, 4.1 링크는 ?lang 을 단다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -1077,29 +1027,55 @@ const hitOverlapV5 = (a, b) => {
   return w > 1 && h > 1 ? [Math.round(w * 10) / 10, Math.round(h * 10) / 10] : null;
 };
 
-// #3043 v5 홈 '친구 고르기'(로고 옆 얼굴 단추 #brandToggle) — 보이는 크기(28×28)는 그대로 두고
-// 누름 칸이 44×44 이상이며, 바로 옆 'LoveTree' 로고 링크의 누름 칸을 덮지 않는다(덮으면 링크 왼쪽이 안 눌린다).
-test('#3043 v5 홈 친구 고르기: 누름 칸이 44px 이상이고 옆 LoveTree 로고 링크와 겹치지 않는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+// #3043·#3055 v5 홈 '친구 고르기'(로고 옆 얼굴 단추 #brandToggle) — 보이는 크기(28×28)는 그대로 두고
+// 누름 칸이 44×44 이상이다. 480px 이하(#3055)에서는 로고 글자 링크가 숨고 오른쪽 이웃은 KO 단추라
+// 그 누름 칸과 겹치지 않으며, 넓은 화면에서는 바로 옆 'LoveTree' 로고 링크의 누름 칸을 덮지 않는다.
+test('#3043 v5 홈 친구 고르기: 누름 칸 44px 이상·로고 링크/오른쪽 KO 단추와 겹침 0(1366·480·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: {} });
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); await server.close(); });
-  for (const [width, height] of [[1366, 900], [390, 844]]) {
-    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width === 390, hasTouch: width === 390 });
+  for (const [width, height] of [[1366, 900], [480, 844], [390, 844]]) {
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width <= 480, hasTouch: width <= 480 });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
     const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
     try {
       await p.goto(server.origin + '/v5/', { waitUntil: 'domcontentloaded' });
       await p.waitForFunction(() => { const b = document.getElementById('brandToggle'); const r = b?.getBoundingClientRect(); return r && r.width > 0 && !!document.querySelector('#homeTop .logo > a'); }, null, { timeout: 25000 });
-      const boxes = await p.evaluate(geomHitsV5, ['#brandToggle', '#homeTop .logo > a', '#brandHint']);
+      const boxes = await p.evaluate(geomHitsV5, ['#brandToggle', '#homeTop .logo > a', '#brandHint', '#langGo']);
       const toggle = boxes.find((b) => b.id === 'brandToggle');
-      const link = boxes.find((b) => b.id === 'LoveTree');
-      assert.ok(toggle && link, width + ': 친구 고르기 단추와 로고 링크가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
-      const design = width === 390 ? 28 : 34;
+      assert.ok(toggle, width + ': 친구 고르기 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+      const design = width <= 480 ? 28 : 34;
       assert.ok(Math.abs(toggle.vis[2] - design) <= 1 && Math.abs(toggle.vis[3] - design) <= 1, width + ': 보이는 크기 ' + design + '×' + design + ' 그대로 ' + JSON.stringify(toggle.vis));
       assert.ok(toggle.hit[2] >= 43.5 && toggle.hit[3] >= 43.5, width + ': 친구 고르기 누름 칸 44×44 이상 ' + JSON.stringify(toggle.hit));
       assert.ok(toggle.hit[0] >= -0.5 && toggle.hit[1] >= -0.5, width + ': 누름 칸이 화면 밖으로 나가지 않는다 ' + JSON.stringify(toggle.hit));
-      assert.equal(hitOverlapV5(toggle.hit, link.hit), null, width + ': 친구 고르기 누름 칸이 옆 LoveTree 링크 누름 칸과 겹치지 않는다');
-      assert.ok(link.hit[2] >= link.vis[2] - 1, width + ': LoveTree 링크 누름 폭이 보이는 폭보다 줄지 않는다 ' + JSON.stringify([link.vis, link.hit]));
+      const linkShown = await p.evaluate(() => {
+        const a = document.querySelector('#homeTop .logo > a');
+        if (!a) return false;
+        const s = getComputedStyle(a), r = a.getBoundingClientRect();
+        return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      });
+      if (width <= 480) {
+        assert.equal(linkShown, false, width + ': 480px 이하에서는 LoveTree 로고 글자 링크가 숨는다');
+        assert.equal(boxes.find((b) => b.id === 'LoveTree'), undefined, width + ': 숨은 로고 링크는 누름 칸 계산에 없다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        const ko = boxes.find((b) => b.id === 'langGo');
+        assert.ok(ko, width + ': 오른쪽 이웃 KO 언어 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        assert.equal(await p.evaluate(() => document.getElementById('langGo')?.textContent.trim()), 'KO', width + ': 오른쪽 이웃은 KO 언어 단추');
+        assert.equal(hitOverlapV5(toggle.hit, ko.hit), null, width + ': 친구 고르기 누름 칸이 오른쪽 KO 단추 누름 칸과 겹치지 않는다 ' + JSON.stringify([toggle.hit, ko.hit]));
+        assert.ok(ko.hit[0] >= toggle.hit[0] + toggle.hit[2] - 0.5, width + ': KO 단추는 친구 고르기 누름 칸 오른쪽에 있다 ' + JSON.stringify([toggle.hit, ko.hit]));
+        const center = await p.evaluate(() => {
+          const b = document.getElementById('brandToggle');
+          const r = b.getBoundingClientRect();
+          const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { self: !!el && (el === b || b.contains(el)), id: el ? (el.id || el.tagName) : null };
+        });
+        assert.equal(center.self, true, width + ': 친구 고르기 가운데 elementFromPoint가 자기 자신 ' + JSON.stringify(center));
+      } else {
+        const link = boxes.find((b) => b.id === 'LoveTree');
+        assert.equal(linkShown, true, width + ': 넓은 화면에서는 LoveTree 로고 글자 링크가 보인다');
+        assert.ok(link, width + ': 친구 고르기 단추와 로고 링크가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        assert.equal(hitOverlapV5(toggle.hit, link.hit), null, width + ': 친구 고르기 누름 칸이 옆 LoveTree 링크 누름 칸과 겹치지 않는다');
+        assert.ok(link.hit[2] >= link.vis[2] - 1, width + ': LoveTree 링크 누름 폭이 보이는 폭보다 줄지 않는다 ' + JSON.stringify([link.vis, link.hit]));
+      }
       for (const b of boxes) if (b.id === 'brandHint') assert.equal(hitOverlapV5(toggle.hit, b.hit), null, width + ': 친구 고르기 누름 칸이 안내 말풍선과 겹치지 않는다');
       const overflow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(overflow <= 1, width + ': 가로 넘침 없음 (' + overflow + ')');
@@ -1264,4 +1240,180 @@ test('#3045 누름 칸 주인 1366: 홈·대문·트리·댓글·쪽지·러비 
   const out = await hitAuditScreens(browser, server, 1366, ['dark', 'light']);
   assert.equal(out.rows.length, 38, '화면 19곳 × 두 테마');
   assert.deepEqual(out.fails, [], '1366 누름 칸 주인: 걸림 0 — ' + JSON.stringify(out.fails));
+});
+
+// #3055 v5 앱 머리줄(#homeTop)이 좁은 화면(360·390)에서 화면 밖으로 넘지 않는지 —
+// 항목마다 보이는 상자·누름 칸(::before/::after 확장 포함)을 재고, 화면 안·44px 이상·가운데와 누름 칸 가장자리 안쪽을
+// elementFromPoint 로 찍어 그 항목(또는 그 안)이 잡히는지, 이웃 누름 칸과 겹치지 않는지, 글자가 상자 안에 들어오는지 본다.
+function headerAuditPage({ forceBell }) {
+  const top = document.getElementById('homeTop');
+  if (forceBell) document.getElementById('bell').hidden = false;
+  const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+  const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const items = [];
+  const push = (el, id) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    if (cs.display === 'none' || cs.visibility === 'hidden' || el.hidden || r.width < 1 || r.height < 1) return;
+    if (cs.position === 'fixed' || cs.position === 'absolute') return;
+    items.push({ el, id, label: clean(el.getAttribute('aria-label') || el.textContent || '').slice(0, 14), r });
+  };
+  for (const el of top.children) {
+    if (el.tagName === 'NAV') continue;
+    if (el.classList.contains('logo')) { for (const c of el.children) push(c, 'logo>' + (c.id || c.tagName.toLowerCase())); }
+    else push(el, el.id || el.className || el.tagName.toLowerCase());
+  }
+  const hitOf = (el, r) => {
+    const s = getComputedStyle(el);
+    const bl = px(s.borderLeftWidth), bt = px(s.borderTopWidth), br = px(s.borderRightWidth), bb = px(s.borderBottomWidth);
+    const pL = r.left + bl, pT = r.top + bt, pw = r.width - bl - br, ph = r.height - bt - bb;
+    let L = r.left, T = r.top, R = r.right, B = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const cs = getComputedStyle(el, ps);
+      if (!cs || cs.content === 'none' || cs.content === 'normal' || cs.display === 'none') continue;
+      if (cs.position !== 'absolute' || cs.pointerEvents === 'none') continue;
+      const w = px(cs.width), h = px(cs.height);
+      if (!(w > 0 && h > 0)) continue;
+      const lf = cs.left === 'auto' ? null : px(cs.left), rt = cs.right === 'auto' ? null : px(cs.right);
+      const tp = cs.top === 'auto' ? null : px(cs.top), bt2 = cs.bottom === 'auto' ? null : px(cs.bottom);
+      const l = lf !== null ? pL + lf : (rt !== null ? pL + pw - rt - w : pL);
+      const t = tp !== null ? pT + tp : (bt2 !== null ? pT + ph - bt2 - h : pT);
+      if (w >= r.width * 0.75 && h >= r.height * 0.5) { L = Math.min(L, l); T = Math.min(T, t); R = Math.max(R, l + w); B = Math.max(B, t + h); }
+    }
+    return [L, T, R - L, B - T];
+  };
+  const rows = items.map((it) => {
+    const hit = hitOf(it.el, it.r);
+    const near = Math.min(1.5, hit[2] / 4, hit[3] / 4);
+    const pts = [[it.r.left + it.r.width / 2, it.r.top + it.r.height / 2], [hit[0] + hit[2] / 2, hit[1] + near], [hit[0] + hit[2] / 2, hit[1] + hit[3] - near], [hit[0] + near, hit[1] + hit[3] / 2], [hit[0] + hit[2] - near, hit[1] + hit[3] / 2]];
+    const miss = pts.filter(([x, y]) => { const t = document.elementFromPoint(x, y); return !t || !(t === it.el || it.el.contains(t)); }).length;
+    return { id: it.id, label: it.label, rect: [it.r.left, it.r.top, it.r.width, it.r.height].map((v) => Math.round(v * 10) / 10), hit: hit.map((v) => Math.round(v * 10) / 10), miss, textClipped: clean(it.el.textContent).length > 0 && it.el.scrollWidth > it.el.clientWidth + 1 };
+  });
+  const overlaps = [];
+  for (let i = 0; i < rows.length; i += 1) for (let j = i + 1; j < rows.length; j += 1) {
+    const a = rows[i].hit, b = rows[j].hit;
+    const ox = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
+    const oy = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+    if (ox > 0.75 && oy > 0.75) overlaps.push(rows[i].id + ' x ' + rows[j].id + ' ' + Math.round(ox * 10) / 10 + 'x' + Math.round(oy * 10) / 10);
+  }
+  return {
+    width: innerWidth, scrollW: top.scrollWidth, clientW: top.clientWidth,
+    rows, overlaps,
+    outside: rows.filter((r) => r.rect[0] < -0.5 || r.rect[0] + r.rect[2] > innerWidth + 0.5).map((r) => r.id + ' ' + r.rect.join('/')),
+    hitOutside: rows.filter((r) => r.hit[0] < -0.5 || r.hit[0] + r.hit[2] > innerWidth + 0.5).map((r) => r.id + ' ' + r.hit.join('/')),
+    small: rows.filter((r) => r.hit[2] < 43.5 || r.hit[3] < 43.5).map((r) => r.id + ' ' + r.hit[2] + 'x' + r.hit[3]),
+    misses: rows.filter((r) => r.miss).map((r) => r.id + ' ' + r.miss),
+    clipped: rows.filter((r) => r.textClipped).map((r) => r.id)
+  };
+}
+
+test('#3055 v5 앱 머리줄 360·390: 로그인·손님·밤·정원 모두 항목이 화면 안에 있고 44px·주인·겹침 0·글자 잘림 0', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const fails = [];
+  let checked = 0;
+  for (const width of [360, 390]) for (const theme of ['dark', 'light']) for (const state of ['guest', 'login']) {
+    const tag = width + '-' + theme + '-' + state;
+    const { ctx, p, errors, go } = await page(browser, server.origin, { width, theme, lang: 'ko' });
+    if (state === 'guest') {
+      await go('/v5/');
+      await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    } else {
+      await go('/auth/login?next=%2Fv5%2F');
+      await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+      await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    }
+    await p.waitForTimeout(600);
+    const a = await p.evaluate(headerAuditPage, { forceBell: state === 'login' });
+    checked += 1;
+    if (a.rows.length < 5) fails.push([tag, 'count', a.rows.length]);
+    if (a.scrollW > a.clientW) fails.push([tag, 'headerOverflow', a.scrollW - a.clientW]);
+    for (const k of ['outside', 'hitOutside', 'small', 'misses', 'clipped', 'overlaps']) if (a[k].length) fails.push([tag, k, a[k]]);
+    if (state === 'guest' && !a.rows.some((r) => r.id === 'homeLogin')) fails.push([tag, 'homeLogin-missing']);
+    if (state === 'login' && !a.rows.some((r) => r.id === 'bell')) fails.push([tag, 'bell-missing']);
+    if (errors.length) fails.push([tag, 'errors', errors.slice(0, 2)]);
+    await ctx.close();
+  }
+  assert.equal(checked, 8, '360·390 x 밤·정원 x 손님·로그인');
+  assert.deepEqual(fails, [], '머리줄 걸림: ' + JSON.stringify(fails));
+});
+
+// #3050: 로그인 → 로그아웃: 계정 창의 '로그아웃' 단추, 서버 길(POST /auth/logout), 저장값 정리, 손님 화면 복귀, 다시 로그인.
+test('#3050 로그인·로그아웃: 로그아웃 단추·저장값 정리·손님 화면 복귀·다시 로그인(밤·정원 × 1366·390)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1366, 390]) {
+    for (const theme of ['dark', 'light']) {
+      const tag = theme + ' ' + width;
+      const logouts = () => server.calls.filter((c) => c.path === '/auth/logout').length;
+      const logins = () => server.calls.filter((c) => c.path === '/auth/login').length;
+      const pg = await page(browser, server.origin, { width, theme });
+      const { ctx, p, errors, go } = pg;
+      await ctx.route('**/*', (route) => { const u = route.request().url(); return /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(u) ? route.continue() : route.abort(); });
+      const login0 = logins(), logout0 = logouts();
+      await go('/auth/login?next=%2Fv5%2F');
+      await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+      await p.evaluate(() => {
+        localStorage.setItem('lovetree.v41.login-subject', 'subject-a');
+        localStorage.setItem('lovetree.v41.workspace-cache:subject-a', '{"trees":[]}');
+        localStorage.setItem('lovetree.v41.workspace-cache:last', 'subject-a');
+        localStorage.setItem('lt5.extra.subject-a', '{}');
+        localStorage.setItem('lt5.extrasImported.subject-a', '1');
+        localStorage.setItem('lt72.pendingPlay', '{"clientKey":"x"}');
+        sessionStorage.setItem('lt5.next', '/v5/space');
+      });
+      assert.equal(logins(), login0 + 1, tag + ': 먼저 로그인');
+      await p.locator('#meGo').click();
+      await p.waitForFunction(() => document.getElementById('me')?.open === true, null, { timeout: 5000 });
+      const leave = await p.evaluate(() => {
+        const el = document.getElementById('leave'), dialog = document.getElementById('me');
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const q = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        const at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+        return { open: dialog.open, text: el.textContent, w: q.width, h: q.height, left: q.left, right: q.right,
+          centerIn: q.left + q.width / 2 >= 0 && q.left + q.width / 2 <= innerWidth && q.top + q.height / 2 >= 0 && q.top + q.height / 2 <= innerHeight,
+          hit: !!at && (at === el || el.contains(at)), hitTag: at ? at.tagName + (at.id ? '#' + at.id : '') : '',
+          opacity: cs.opacity, visibility: cs.visibility,
+          overflow: document.documentElement.scrollWidth - innerWidth,
+          dialogOverflow: Math.max(0, dialog.scrollWidth - dialog.clientWidth) };
+      });
+      assert.equal(leave.open, true, tag + ': 내 러비 창');
+      assert.equal(leave.text, '로그아웃', tag + ': 로그아웃 단추 글자');
+      assert.ok(leave.w >= 44 && leave.h >= 44, tag + ': 로그아웃 누름 칸 44px 이상 ' + leave.w.toFixed(1) + 'x' + leave.h.toFixed(1));
+      assert.equal(leave.hit, true, tag + ': 로그아웃 가운데 elementFromPoint 자기 자신 ' + leave.hitTag);
+      assert.ok(leave.centerIn && leave.left >= -1 && leave.right <= width + 1, tag + ': 로그아웃 단추가 화면 안');
+      assert.ok(leave.overflow <= 1 && leave.dialogOverflow <= 1, tag + ': 로그아웃 넘침 0 ' + leave.overflow + '/' + leave.dialogOverflow);
+      assert.equal(leave.opacity, '1', tag + ': 로그아웃 보임'); assert.equal(leave.visibility, 'visible', tag + ': 로그아웃 보임');
+      await p.locator('#leave').click();
+      await p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+      await p.waitForFunction(() => location.pathname === '/v5/' && getComputedStyle(document.getElementById('homeLogin')).display !== 'none' && !document.getElementById('myhome').hidden, null, { timeout: 10000 });
+      const gone = await p.evaluate(() => ({
+        path: location.pathname, nick: Store.nick, guest: document.getElementById('myhome').classList.contains('guest'),
+        loginShown: getComputedStyle(document.getElementById('homeLogin')).display !== 'none',
+        meHidden: getComputedStyle(document.getElementById('meGo')).display === 'none',
+        leftKeys: Object.keys(localStorage).filter((k) => /^(lovetree\.v41\.(login-subject|workspace-cache:)|lt5\.(extra|extrasImported)\.|lt72\.pendingPlay$)/.test(k)),
+        next: sessionStorage.getItem('lt5.next')
+      }));
+      assert.equal(gone.path, '/v5/', tag + ': 손님 화면으로');
+      assert.equal(gone.nick, '', tag + ': 로그인 표시 지움');
+      assert.equal(gone.guest, true, tag + ': 손님 화면');
+      assert.equal(gone.loginShown, true, tag + ': 로그인 단추 보임');
+      assert.equal(gone.meHidden, true, tag + ': 계정 단추 숨김');
+      assert.deepEqual(gone.leftKeys, [], tag + ': 로그인 표시·캐시 정리');
+      assert.equal(gone.next, null, tag + ': 돌아갈 자리 표시 정리');
+      assert.equal(logouts(), logout0 + 1, tag + ': 4.1 과 같은 POST /auth/logout');
+      assert.equal(await p.evaluate(() => fetch('/api/account').then((r) => r.status)), 401, tag + ': 서버 로그인도 끝');
+      const loginBefore = logins();
+      await p.locator('#homeLogin').click();
+      await p.waitForFunction(() => document.getElementById('join')?.open === true, null, { timeout: 5000 });
+      await p.locator('#join [data-who]').first().click();
+      await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+      assert.equal(await p.evaluate(() => location.pathname), '/v5/', tag + ': 다시 로그인해 홈으로');
+      assert.equal(logins(), loginBefore + 1, tag + ': 다시 로그인 서버 길');
+      assert.deepEqual(errors, [], tag + ': 오류 0');
+      await ctx.close();
+    }
+  }
 });

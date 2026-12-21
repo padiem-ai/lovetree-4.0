@@ -1,9 +1,11 @@
 // 이슈 947 뒤 사줄: 화면 바뀜 판정. preview-check.yml의 화면 잡들이 실제로 실행하는 시험 파일과
 // 그 파일이 import하는 시험 helpers가 바뀌었을 때만 '화면 바뀜'이다. 화면 시험 목록은 워크플로
 // 파일에서 자동으로 뽑는다(손으로 따로 적지 않는다 — 워크플로와 판정이 어긋나지 않게).
-// 나머지 규칙: public/**·src/views/**·v41·vite 설정·package·index.html·이 워크플로 자체와
+// 나머지 규칙: public/v41/**·src/views/**·v41·vite 설정·package·index.html·이 워크플로 자체와
 // 화면 잡이 쓰는 도구(screen-changes·postdeploy·visual-baseline·v41-*)는 화면. 문서·서버·함수·
 // 일반 tools·배포 등은 화면 밖, 목록에 없는 tests/ 파일도 화면 잡이 실행하지 않으므로 화면 밖.
+// 러브트리 5 화면·사전·도우미(public/v5/**)도 4.1 화면 잡의 바뀜이 아니다 — 5 서버 연결 워크플로가 따로 고른다.
+// 두 화면이 함께 쓰는 공용 파일(package·.github·tools/ci·v41 공용 셸·시험 도우미)은 위의 공용 규칙이 고른다.
 // 그 외 애매한 파일은 무조건 화면 바뀜이다.
 //
 // #2025: 고르기를 좁혔다. 손으로 적은 목록이 아니라 '화면 잡의 시험이 실제로 불러 쓰거나 읽는 파일'을
@@ -214,6 +216,9 @@ function analyze(changedFiles, jobTests, root) {
     if (ALWAYS_ALL.some(pattern => pattern.test(f))) return { all: true, areas, tests };
     // 보관한 4.0은 운영 화면·화면 시험 대상이 아니다.
     if (f.startsWith('legacy-4.0/')) continue;
+    // 러브트리 5 화면·사전·도우미는 5 서버 연결 워크플로 몫이다 — 4.1 화면 잡을 일으키지 않는다.
+    // 5 와 4.1 이 함께 쓰는 공용 파일은 위의 공용 규칙(ALWAYS_ALL·SHARED_SCREEN_SOURCES·시험 도우미 의존)이 따로 고른다.
+    if (f.startsWith('public/v5/')) continue;
     const sourceOwners = SCREEN_SOURCE_OWNERS[f];
     if (sourceOwners) { sourceOwners.forEach(area => areas.add(area)); continue; }
     // 공용 셸과 프레임 메시지는 어느 화면에서든 호출하므로 전체를 고른다.

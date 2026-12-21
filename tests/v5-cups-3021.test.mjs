@@ -117,7 +117,8 @@ test('#3021 6번 취향 월드컵 후보: 내 트리 순간 참조는 만든 사
   // 남의 공개 읽기에는 트리·순간 참조가 없고 영상·구간만 온다.
   const seen = await (await b.fetchAs('/api/v5/cups/' + cup.cupId)).json();
   assert.equal(seen.cup.candidates.length, 4);
-  assert.deepEqual(Object.keys(seen.cup.candidates[0]).sort(), ['end', 'key', 'start', 'videoId'], '남에게는 영상·구간만');
+  assert.deepEqual(Object.keys(seen.cup.candidates[0]).sort(), ['end', 'key', 'name', 'start', 'videoId'], '남에게는 영상·구간·이름만');
+  assert.equal(seen.cup.candidates[0].name, '영상 제목', '순간 이름도 함께 간다');
   assert.equal(JSON.stringify(seen).includes('treeA'), false, '남에게 트리 번호를 싣지 않는다');
   assert.equal(JSON.stringify(seen).includes('momA'), false, '남에게 순간 번호를 싣지 않는다');
   // 게스트도 읽는다(공개).
@@ -184,6 +185,100 @@ test('#3021 6번 취향 월드컵 공개 규칙: 차단한 사이는 목록·읽
     // 추천을 내리기(운영).
     const off = await put(a, cid, { recommended: false });
     assert.equal((await off.json()).cup.recommended, false);
+  } finally { await server.close(); }
+});
+
+// #3045 3): 4.1 둘러보기와 같은 공개 규칙 — AI 고객이 만든 월드컵·발견 게시물은 'AI' 표시(aiTester)와 함께 보이고,
+// 시험 계정(tester)·역할 모름(저장소 오류)은 목록·읽기에서 빠진다.
+test('#3045 공개 규칙: AI 고객 월드컵·발견은 목록·로그아웃 읽기·참여에 보이고 aiTester 를 세우며, 시험 계정·역할 모름은 빠진다', async () => {
+  const server = await startV5Server({
+    root: ROOT + 'public',
+    handles: { 'subject-ai': 'ai_one', 'subject-tester': 'test_one', 'subject-bad': 'bad_one', 'subject-viewer': 'view_one' },
+    roles: { 'subject-ai': 'ai_customer', 'subject-tester': 'tester', 'subject-bad': '__error__' }
+  });
+  const bootAs = async (as) => { const w = await boot(server.origin); w.origin = server.origin; if (as) await w.login(as); return w; };
+  const ai = await bootAs('subject-ai');
+  const tester = await bootAs('subject-tester');
+  const bad = await bootAs('subject-bad');
+  const viewer = await bootAs('subject-viewer');
+  const guest = await bootAs('');
+  try {
+    const makeCup = (who, title) => post(who, '/api/v5/cups', { title, visibility: 'public', candidates: fourLinks() });
+    const aiCup = (await (await makeCup(ai, 'AI 월드컵')).json()).cup;
+    const testerCup = (await (await makeCup(tester, '시험 월드컵')).json()).cup;
+    const badCup = (await (await makeCup(bad, '모름 월드컵')).json()).cup;
+    const viewCup = (await (await makeCup(viewer, '보통 월드컵')).json()).cup;
+    // 로그아웃 목록: AI·보통만 보인다.
+    const guestList = await (await guest.fetchAs('/api/v5/cups')).json();
+    assert.deepEqual(guestList.cups.map(x => x.title).sort(), ['AI 월드컵', '보통 월드컵'], 'AI 고객은 목록에 보이고 시험 계정·모름은 빠진다');
+    const aiItem = guestList.cups.find(x => x.cupId === aiCup.cupId);
+    assert.equal(aiItem.aiTester, true, 'AI 고객 월드컵에 AI 표시 비트');
+    assert.equal(aiItem.owner.handle, 'ai_one', '공개 아이디만');
+    assert.equal(guestList.cups.find(x => x.cupId === viewCup.cupId).aiTester, undefined, '보통 회원에는 AI 표시 없음');
+    assert.deepEqual([testerCup.cupId, badCup.cupId].filter(id => guestList.cups.some(x => x.cupId === id)), [], '시험 계정·모름 월드컵은 목록에 없다');
+    // 로그아웃 읽기: AI 월드컵 200 + AI 표시, 시험 계정·모름 404.
+    const guestRead = await guest.fetchAs('/api/v5/cups/' + aiCup.cupId);
+    assert.equal(guestRead.status, 200, '로그아웃도 AI 월드컵을 읽는다');
+    assert.equal((await guestRead.json()).cup.aiTester, true, '읽기에도 AI 표시');
+    assert.equal((await viewer.fetchAs('/api/v5/cups/' + aiCup.cupId)).status, 200, '다른 회원도 읽는다');
+    assert.equal((await guest.fetchAs('/api/v5/cups/' + testerCup.cupId)).status, 404, '시험 계정 월드컵 404');
+    assert.equal((await guest.fetchAs('/api/v5/cups/' + badCup.cupId)).status, 404, '역할 모름 월드컵 404');
+    // 발견 게시물도 같은 규칙.
+    const makeDisc = (who, title) => post(who, '/api/v5/discoveries', { source: 'link', videoId: 'dQw4w9WgXcQ', start: 0, end: 12, title, visibility: 'public' });
+    const aiDisc = (await (await makeDisc(ai, 'AI 발견')).json()).discovery;
+    const testerDisc = (await (await makeDisc(tester, '시험 발견')).json()).discovery;
+    const badDisc = (await (await makeDisc(bad, '모름 발견')).json()).discovery;
+    const viewDisc = (await (await makeDisc(viewer, '보통 발견')).json()).discovery;
+    const discList = await (await guest.fetchAs('/api/v5/discoveries')).json();
+    assert.deepEqual(discList.discoveries.map(x => x.title).sort(), ['AI 발견', '보통 발견'], 'AI 고객 발견은 보이고 시험 계정·모름은 빠진다');
+    const aiD = discList.discoveries.find(x => x.discoveryId === aiDisc.discoveryId);
+    assert.equal(aiD.aiTester, true); assert.equal(aiD.owner.handle, 'ai_one');
+    assert.equal(discList.discoveries.find(x => x.discoveryId === viewDisc.discoveryId).aiTester, undefined);
+    assert.equal((await guest.fetchAs('/api/v5/discoveries/' + aiDisc.discoveryId)).status, 200, '로그아웃도 AI 발견을 읽는다');
+    assert.equal((await (await guest.fetchAs('/api/v5/discoveries/' + aiDisc.discoveryId)).json()).discovery.aiTester, true);
+    assert.equal((await guest.fetchAs('/api/v5/discoveries/' + testerDisc.discoveryId)).status, 404, '시험 계정 발견 404');
+    assert.equal((await guest.fetchAs('/api/v5/discoveries/' + badDisc.discoveryId)).status, 404, '역할 모름 발견 404');
+  } finally { await server.close(); }
+});
+
+// #3045 4): 링크 후보 이름 — 적어 보내면 그 이름, 비우면 서버의 YouTube oEmbed로 영상 제목, 못 채우면 빈 이름(화면이 '영상 N').
+test('#3045 링크 후보 이름: 적은 이름은 그대로, 빈 이름은 oEmbed 제목으로 채우고 실패하면 빈 이름으로 두며 공개 읽기에도 이름이 간다', async () => {
+  const calls = [];
+  const oembed = { metadata: async (videoId) => { calls.push(videoId); if (videoId === 'dQw4w9WgXcQ') return { title: '채워진 영상 제목' }; throw new Error('oembed fail'); } };
+  const server = await startV5Server({ root: ROOT + 'public', handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, oembed });
+  const a = await boot(server.origin); a.origin = server.origin; await a.login();
+  const b = await boot(server.origin); b.origin = server.origin; await b.login('subject-b');
+  try {
+    const body = {
+      title: '이름 채우기', visibility: 'public',
+      candidates: [
+        { kind: 'link', videoId: 'dQw4w9WgXcQ', name: '내가 붙인 이름', start: 0, end: 4 },
+        { kind: 'link', videoId: 'dQw4w9WgXcQ', start: 4, end: 8 },
+        { kind: 'link', videoId: 'aaaaaaaaaaa', start: 8, end: 12 },
+        { kind: 'link', videoId: 'bbbbbbbbbbb', name: '  ', start: 12, end: 16 }
+      ]
+    };
+    const made = await post(a, '/api/v5/cups', body);
+    assert.equal(made.status, 201);
+    const cup = (await made.json()).cup;
+    assert.deepEqual(cup.candidates.map(x => x.name), ['내가 붙인 이름', '채워진 영상 제목', '', ''], '적은 이름·oEmbed 제목·못 채운 빈 이름');
+    assert.deepEqual(calls.filter(x => x === 'dQw4w9WgXcQ').length, 1, '이름을 적은 후보에는 oEmbed를 부르지 않는다');
+    assert.equal(calls.includes('aaaaaaaaaaa') && calls.includes('bbbbbbbbbbb'), true, '빈 이름 후보에만 oEmbed');
+    // 남의 공개 읽기에도 이름이 간다(영상 번호는 그대로 — 재생에 필요).
+    const seen = (await (await b.fetchAs('/api/v5/cups/' + cup.cupId)).json()).cup;
+    assert.deepEqual(seen.candidates.map(x => x.name), ['내가 붙인 이름', '채워진 영상 제목', '', '']);
+    // 고치기에서 이름을 바꾸면 저장되고, 비우면 다시 oEmbed로 채운다.
+    calls.length = 0;
+    const fixed = await put(a, '/api/v5/cups/' + cup.cupId, { candidates: [
+      { kind: 'link', videoId: 'dQw4w9WgXcQ', name: '고친 이름', start: 0, end: 4 },
+      { kind: 'link', videoId: 'dQw4w9WgXcQ', start: 4, end: 8 },
+      { kind: 'link', videoId: 'aaaaaaaaaaa', name: '실패해도 적은 이름', start: 8, end: 12 },
+      { kind: 'link', videoId: 'bbbbbbbbbbb', name: '넷째', start: 12, end: 16 }
+    ] });
+    assert.equal(fixed.status, 200);
+    const fixedCup = (await fixed.json()).cup;
+    assert.deepEqual(fixedCup.candidates.map(x => x.name), ['고친 이름', '채워진 영상 제목', '실패해도 적은 이름', '넷째']);
+    assert.deepEqual(calls, ['dQw4w9WgXcQ'], '비운 이름만 oEmbed로 채운다');
   } finally { await server.close(); }
 });
 

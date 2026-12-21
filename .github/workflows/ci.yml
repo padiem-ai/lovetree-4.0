@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # 필수 검사 이름은 잡 이름(check)과 행렬 값으로 정해진다 — "check (ubuntu-latest)" 그대로다.
   check:

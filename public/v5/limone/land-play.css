@@ -65,6 +65,8 @@ dialog::backdrop{background:#07090bc9;backdrop-filter:blur(13px)}
 .round h3{font-size:20px;letter-spacing:-.04em;margin:12px 0}
 .answers{margin-top:16px;justify-content:center;gap:8px;flex-wrap:wrap}.answers button{flex:1;min-width:90px;background:var(--surface);border:1px solid var(--line);border-radius:32px;padding:15px 12px;font-weight:730;font-size:16px}
 .answers button:last-child,.answers button:hover{background:var(--ink);color:var(--paperInk)}
+/* #3045: 발견 보기 답 줄 — 긴 말(es·pt 등)에서 단추 글자가 잘리지 않게 내용만큼 넓히고 넘치면 줄을 바꾼다. */
+.answers.discActs button{flex:1 1 auto}
 .steps{display:flex;gap:5px;margin:16px 0 12px}.steps i{background:#ada8a835;height:6px;flex:1;border-radius:10px}.steps .passed{background:#ee8ba2}.steps .now{background:#ffbe26}
 .round .screen{aspect-ratio:1.79}.round .screen .frame img{object-fit:contain}
 .bubbles{padding:5px 0;display:flex;gap:6px;align-items:flex-start;flex-flow:column;max-height:145px;overflow:auto}

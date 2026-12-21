@@ -2,6 +2,8 @@ import { sanitizeScoutDraft, toB14TagCandidates } from './scout-draft.js';
 import { genericTaskEndpoint } from './generic-endpoint.js';
 
 export const SCOUT_GENERIC_TIMEOUT_MS = 60_000;
+// #3057: 첫 글자 대기 30초 → 12초(전체 제한 60초). 숫자를 본문에 박지 않고 이 상수 하나를 쓴다.
+export const SCOUT_GENERIC_FIRST_CONTENT_MS = 12_000;
 export const SCOUT_GENERIC_MAX_BYTES = 64 * 1024;
 export const SCOUT_GENERIC_SYSTEM = 'Return only a JSON object with title, tags, new_tag_suggestions and emotions. No explanation before or after the JSON. Example: {"title":"...","tags":[{"key":"...","confidence":"high"}],"new_tag_suggestions":["..."],"emotions":["..."]}. Each tag has key and confidence (high, medium or low). Use only supplied tag keys. Suggest at most three new tags and at most two supplied emotions. Draft only.';
 export const SCOUT_GENERIC_SCHEMA = {
@@ -68,7 +70,7 @@ export async function requestGenericScoutDraft({ url, key, userHash, timeoutMs =
   const { wire, byWireKey } = toB14TagCandidates(originals);
   const context = { video: { title: text(payload.video?.title, 200), channel: text(payload.video?.channel, 200) },
     tag_candidates: wire, emotion_choices: Array.isArray(payload.emotion_choices) ? payload.emotion_choices.slice(0, 50).map(v => text(v, 200)) : [], locale: text(payload.locale, 16) || 'ko' };
-  const body = { system: SCOUT_GENERIC_SYSTEM, messages: [{ role: 'user', content: '' }], response_schema: SCOUT_GENERIC_SCHEMA, first_content_ms: 30_000, user_hash: userHash };
+  const body = { system: SCOUT_GENERIC_SYSTEM, messages: [{ role: 'user', content: '' }], response_schema: SCOUT_GENERIC_SCHEMA, first_content_ms: SCOUT_GENERIC_FIRST_CONTENT_MS, user_hash: userHash };
   const encoded = () => { body.messages[0].content = JSON.stringify(context); return JSON.stringify(body); };
   let serialized = encoded();
   while (Buffer.byteLength(serialized, 'utf8') > SCOUT_GENERIC_MAX_BYTES && context.tag_candidates.length) {

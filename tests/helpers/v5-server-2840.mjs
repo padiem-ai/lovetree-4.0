@@ -66,7 +66,7 @@ async function listenSafe(server) {
   throw new Error('no free port in safe range');
 }
 
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date() } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
@@ -93,7 +93,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     subjectForHandle: async ({ handle }) => handleToSubject.get(String(handle || '').toLowerCase()) || null
   };
   // #2953: 시험이 역할(ai_customer 등)을 정해 줄 수 있다 — 기본은 역할 없음.
-  const admin = { roleFor: async ({ subjectId } = {}) => roles[subjectId] || null };
+  // #3045: 역할 저장소를 못 읽은 자리(모름)를 흉내 내려면 roles[subjectId]='__error__'로 둔다.
+  const admin = { roleFor: async ({ subjectId } = {}) => { const v = roles[subjectId]; if (v === '__error__') throw new Error('role read failed'); return v || null; } };
   // 주입한 시계가 있으면 한도 창도 그 시계로 센다 — 자정·10초 경계에서 시험이 흔들리지 않게.
   const rateLimiter = createRateLimiter({ now: () => { const value = now(); return value instanceof Date ? value.getTime() : Number(value); } });
   let idSeq = 0;
@@ -133,7 +134,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const discoveryHandler = createV5DiscoveryHandler({ authenticate, service: discoveryService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3021 6번(취향 월드컵 작품): 월드컵·참여 기록(메모리 저장소).
   const cupRepo = createMemoryV5CupsRepo({ now });
-  const cupService = createV5CupService({ repo: cupRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
+  const cupService = createV5CupService({ repo: cupRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT, oembed });
   const cupHandler = createV5CupHandler({ authenticate, service: cupService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo, playForShare: async (subjectId, treeId) => { try { const rows = await playRepo.list({ productId: PRODUCT, subjectId, treeId, limit: 1 }); return projectSharePlay(rows[0]); } catch { return null; } } });
   const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter });
@@ -531,6 +532,60 @@ export function shapeAudit15(sel) {
 }
 
 // #3021 6번: 취향 월드컵 작품 화면 — 만들기(4~64개·공개 아이디 왕복)·하기(대진·우승·기록)·목록(분야별·내 것·러브트리 추천)·공개 범위.
+
+// #3041 취향 월드컵 화면 언어 점검: 문서·패널 가로 넘침, 단추 글자 잘림, undefined/null/NaN.
+export const cupLangAudit = (p) => p.evaluate(() => {
+  const d = document.getElementById('cupBox');
+  if (!d || !d.open) return { open: false };
+  const vis = (el) => el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden';
+  const clipped = [...d.querySelectorAll('button')].filter(vis)
+    .filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)
+    .map((b) => (b.id || String(b.className).slice(0, 16)) + ' "' + (b.textContent || '').trim().slice(0, 20) + '" ' + b.scrollWidth + '>' + b.clientWidth);
+  const body = d.querySelector('#cupBody');
+  return {
+    open: true,
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    bodyOverflow: body ? body.scrollWidth - body.clientWidth : 0,
+    clipped,
+    bad: /undefined|\bnull\b|NaN/.test(d.textContent || '')
+  };
+});
+
+// #3045 언어 점검(화면 감사): 문서·판 가로 넘침, 단추 글자 잘림, undefined/null/NaN.
+// host: 'arcade' = 놀이 그림자 뿌리(#panel) · 'me' = 동의 설정 창(#me) · null = 문서 전체.
+export const langSurfaceAudit = (p, host = null) => p.evaluate((host) => {
+  const root = host === 'arcade' ? (document.getElementById('arcade')?.shadowRoot || null) : host === 'me' ? document.getElementById('me') : null;
+  const box = host === 'arcade' ? (root?.querySelector('#panel') || root) : (root || document.body);
+  if (!box) return { ready: false };
+  const vis = (el) => el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden';
+  const clipped = [...box.querySelectorAll('button')].filter(vis)
+    .filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)
+    .map((b) => (b.id || String(b.className).slice(0, 16)) + ' "' + (b.textContent || '').trim().slice(0, 20) + '" ' + b.scrollWidth + '>' + b.clientWidth);
+  const text = box.textContent || '';
+  return {
+    ready: true,
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    bodyOverflow: box.scrollWidth - box.clientWidth,
+    clipped,
+    bad: /undefined|\bnull\b|NaN/.test(text)
+  };
+}, host);
+
+// #3045 언어 점검: 글꼴이 없는 기기 흉내 — 넓은 대체 글자(monospace + 자간·낱말 간격)를 잠시 씌운다.
+// host: 'arcade' = 놀이 그림자 뿌리 · 'me' = 동의 설정 창(#me) · 기본 = #cupBox.
+export const wideFont = (p, host, on) => p.evaluate(({ host, on }) => {
+  const where = host === 'arcade' ? document.getElementById('arcade')?.shadowRoot : document.head;
+  if (!where) return false;
+  for (const old of where.querySelectorAll('style.ltWideFont')) old.remove();
+  if (!on) return true;
+  const scope = host === 'arcade' ? '*' : host === 'me' ? '#me, #me *' : '#cupBox, #cupBox *';
+  const st = document.createElement('style');
+  st.className = 'ltWideFont';
+  st.textContent = scope + '{font-family:monospace !important;letter-spacing:.26em;word-spacing:.3em}';
+  where.append(st);
+  return true;
+}, { host, on });
+
 export const cupAudit = (p) => p.evaluate(() => {
   const d = document.getElementById('cupBox');
   if (!d || !d.open) return { open: false };
