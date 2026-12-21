@@ -914,6 +914,39 @@ async function scenarioReadonly(browser, base, [width, height, theme]) {
   } finally { await context.close(); }
 }
 
+// #3044 후속 — 유튜브가 재생을 거절(onError 150)하면 그 칸을 건너뛰고 안내를 남기며 다음 순간으로 이어진다(멈추지 않는다).
+async function scenarioError(browser, base, [width, height, theme]) {
+  const { page, frame, context } = await openStage2(browser, base, { width, height, theme, motion: 'reduce', save: true, workspaceOptions: { patch: { m3: { type: 'link', url: 'https://example.com/clip' } } } });
+  const label = width + ' ' + theme + ' 재생 오류: ';
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e.message || e)));
+  try {
+    await pinPath(frame, 'm8', { title: '오류 길', reflection: '다시 봐도 설레요', emotion: '벅참' });
+    await frame.evaluate((v) => { window.__ytFail = [v]; window.__ytFailCode = 150; }, S2_VIDEOS[0]); // m1 영상만 거절된다
+    await frame.locator('#treePathPlay').click();
+    await frame.locator('#treePlay:not([hidden])').waitFor();
+    await frame.waitForFunction(() => window.__yt?.last()?.state === 1 && window.__yt.loads.length === 2, null, { timeout: 8000 });
+    const state = await frame.evaluate(() => ({
+      loads: window.__yt.loads.map(l => l.video),
+      notice: { hidden: document.getElementById('treePlayNotice').hidden, text: document.getElementById('treePlayNotice').textContent },
+      skipped: [...document.querySelectorAll('#treePlayList .ts-play-row')].map((r, i) => r.classList.contains('is-skipped') ? i : -1).filter(i => i >= 0),
+      flag: document.querySelector('#treePlayList .ts-play-row:nth-child(3) .ts-play-flag')?.textContent || ''
+    }));
+    assert.deepEqual(state.loads, [S2_VIDEOS[0], S2_VIDEOS[1]], label + '거절된 m1을 지나 m2로 간다');
+    assert.equal(await playIndex(frame), 1, label + '지금 재생 중인 칸은 m2');
+    assert.equal(await playingCard(frame), 'm2', label + '무대 카드도 m2');
+    assert.equal(state.notice.hidden, false, label + '안내가 보인다');
+    assert.match(state.notice.text, /^이 칸은 여기서 재생할 수 없어요/, label + '안내 문구: ' + state.notice.text);
+    assert.deepEqual(state.skipped, [0, 2], label + '건너뛴 칸 표시: 거절된 m1(0)과 재생 못 하는 m3(2) ' + JSON.stringify(state));
+    assert.equal(state.flag, '재생할 수 없어요', label + '재생 못 하는 칸 깃발');
+    // 다음 단추는 그대로 동작한다 — m3(재생 못 하는 칸)을 건너뛰고 m4로 간다.
+    await frame.locator('#treePlayNext').click();
+    assert.deepEqual([await playIndex(frame), await playingCard(frame)], [3, 'm4'], label + '다음 단추로 이어진다');
+    await frame.locator('#treePlayClose').click();
+    await frame.locator('#treePlay').waitFor({ state: 'hidden' });
+    assert.deepEqual(errors, [], label + '페이지 예외 없음');
+  } finally { await context.close(); }
+}
+
 for (const [name, scenario, args] of [
   ['고정·풀기 — 끌기는 선택이 아니고, 고정하면 바깥을 눌러도 유지되며, 길 막대 ×·Esc로만 풀린다', scenarioPin, []],
   ['길 재생 — 순서·칸 자리·재생기 위에 아무것도 없음·빛과 따라가기·Esc 순서', scenarioPlay, []],
@@ -932,6 +965,14 @@ for (const [name, scenario, args] of [
     for (const combo of PATH_COMBOS) await t.test(combo[0] + ' ' + combo[2], () => scenario(browser, base, combo, ...args));
   });
 }
+test('#3044 후속 길 재생 오류 — 유튜브가 재생을 거절해도 그 칸을 건너뛰고 안내하며 다음으로 이어진다', { skip: REQUIRE ? false : 'LT_2237_REQUIRE=1 일 때 실행', timeout: 300000 }, async (t) => {
+  if (!existsSync(chromium.executablePath())) assert.fail('Playwright Chromium 없음');
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); server.close(); });
+  await scenarioError(browser, base, PATH_COMBOS[0]);
+});
 test('#2237 단계 3 길 재생 — 움직임 허용이면 빛이 흐르는 애니메이션이 있다(1440 밤)', { skip: REQUIRE ? false : 'LT_2237_REQUIRE=1 일 때 실행', timeout: 300000 }, async (t) => {
   if (!existsSync(chromium.executablePath())) assert.fail('Playwright Chromium 없음');
   const server = await serve();
