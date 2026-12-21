@@ -46,7 +46,7 @@ async function waitForPlayerFrame(page, timeout = 15000) {
 }
 
 async function openPage(browser, width) {
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
   await page.route('**/api/tiktok/oembed*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ videoId: VIDEO_ID, title: '영상', authorName: '올린 사람', thumbnailUrl: '' }) }));
   await page.route('https://www.tiktok.com/player/v1/**', route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: FAKE_PLAYER }));
@@ -163,7 +163,7 @@ test('#791 유튜브 상세 재생 아래 줄에는 YouTube 단추가 한 개 �
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });
   try {
-    const ctx = await browser.newContext({ viewport: { width: 900, height: 700 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 900, height: 700 }, reducedMotion: 'reduce' });
     const page = await ctx.newPage();
     await page.route(/ytimg\.com|youtube\.com|youtube-nocookie\.com|googlevideo\.com/, (route) => route.abort());
     await page.goto(base + '/host-tiktok-791', { waitUntil: 'load' });

@@ -78,7 +78,7 @@ const YT_THUMB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" heigh
 const GRAY_THUMB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90"><rect width="120" height="90" fill="#bcbcc0"/></svg>';
 
 async function openHost(browser, url, { width, height, grayOardefault = false } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await context.route('**/i.ytimg.com/**', (route) => {
     const u = route.request().url();
     return route.fulfill({ contentType: 'image/svg+xml', body: grayOardefault && u.includes('oardefault') ? GRAY_THUMB_SVG : YT_THUMB_SVG });

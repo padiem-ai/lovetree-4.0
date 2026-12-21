@@ -4,7 +4,7 @@ import { COMMUNITY_CARDS, MINE_POSTS, THUMB, clickToolbarTreeChoice, firstTree, 
 export async function audit657Shell({ page, context, take, base, width, height, theme, rows, browser, frameOf, auditSelected }) {
     if (auditSelected('board', 'map', 'shell')) {
     // 셸 화면 — 보드 → 지도 → 둘러보기(한 번 뜬 셸에서 주소와 패널만 바꿔 본다)
-    const ctx3 = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    const ctx3 = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
     await ctx3.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
     await ctx3.route('**://i.ytimg.com/**', THUMB);
     await ctx3.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));

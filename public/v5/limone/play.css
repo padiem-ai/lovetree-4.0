@@ -117,9 +117,23 @@ dialog.round{overflow-x:clip}
 .discVis{display:flex;flex-wrap:wrap;gap:12px;border:0;padding:0;margin:0}
 .discVis legend{padding:0;font-size:13px;font-weight:650}
 .discVis label{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:13px}
+.discVis input{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:44px;margin:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);cursor:pointer}
+.discVis input:checked{border-color:var(--lemon);background:radial-gradient(circle,var(--lemon) 0 34%,transparent 36%)}
 .discBody p{margin:6px 0;font-size:15px}
 .discPick{display:inline-block;padding:4px 10px;border-radius:999px;background:var(--tone);color:#191a11;font-size:12px;font-weight:700}
 .discOwner,.discCounts{color:var(--muted)}
+/* #3021 5번: 대상의 나라 고르기·검색, 나라별 공개 발견 목록, 닮은 러비 준비 중 안내 */
+.discCountry{display:grid;gap:5px;min-width:0}
+.discCountry input,.discCountry select{width:100%;min-width:0}
+.discHint{font-size:12px;font-weight:600;color:var(--muted);line-height:1.4}
+.discCountryLine{color:var(--muted);font-weight:650}
+.discRows{display:grid;gap:8px;margin:10px 0}
+.discRow{display:grid;gap:4px;justify-items:start;min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);text-align:left;white-space:normal}
+.discRow b{font-size:15px;font-weight:750;overflow-wrap:anywhere}
+.discRow small{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.landBtn{min-height:44px;gap:6px}
+.discErr{margin:0 0 8px;color:var(--warn);font-size:13px;font-weight:650;line-height:1.45}
+.kinHint{font-size:14px;color:var(--muted);line-height:1.5;margin:6px 0 8px}
 
 /* #3021 6번: 세계 이상형 월드컵 화면에서 만든 월드컵 목록·만들기로 가는 단추. */
 .cupLinks{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}

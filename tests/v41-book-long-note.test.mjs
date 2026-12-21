@@ -74,7 +74,7 @@ test('#295 화면: 넘친 페이지만 그 안에서 세로로 넘겨 보고, �
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1024, height: 768 } });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message || e)));
@@ -391,7 +391,7 @@ test('#1871 책 첫 열기 미리보기: 미리보기 동안 쓰기가 나가지
       const label = viewport.width + '×' + viewport.height;
       preview.requests.length = 0;
       preview.hold();
-      const ctx = await browser.newContext({viewport, reducedMotion: 'reduce', serviceWorkers: 'block'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport, reducedMotion: 'reduce', serviceWorkers: 'block'});
       try {
         const page = await ctx.newPage();
         const errors = [];
@@ -469,7 +469,7 @@ test('#1942 책 제목: 띄어쓰기 없는 긴 낱말도 칸 안에서 줄을 �
   const rows = [];
   try {
     for (const [width, height] of [[1440, 900], [390, 844], [360, 640], [500, 700]]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
         await ctx.route('**/*', (route) => {

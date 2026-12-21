@@ -22,7 +22,7 @@ function tree(n) {
 }
 
 async function openShelf(browser, origin, width = 1440, count = 1, prefs = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 } });
   await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#333"/></svg>' }));
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
   const state = { version: 1, trees: Array.from({ length: count }, (_, i) => tree(i + 1)), prefs };

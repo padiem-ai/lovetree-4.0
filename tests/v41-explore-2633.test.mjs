@@ -34,7 +34,7 @@ const CARD = (i, extra = {}) => ({
 async function openExplore(browser, width) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height: width <= 780 ? 844 : 900 }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width <= 780 ? 844 : 900 }, reducedMotion: 'reduce' });
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
   await ctx.route('**/api/community/regions**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, countries: [{ code: 'kr', count: 2 }, { code: 'us', count: 1 }], totalTrees: 3 }) }));
   await ctx.route('**/api/community/shares**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [CARD(0), CARD(1)], totalVisible: 2, nextCursor: '', groups: [], groupsAll: [] }) }));
@@ -533,7 +533,7 @@ test('첫 목록이 10초 넘게 지연되면 주소를 유지하고 실패와 �
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   let release;
   const held = new Promise(resolve => { release = resolve; });
   try {

@@ -28,7 +28,7 @@ const groups={
  explore:{title:'.community-card-title',description:'.community-card-moment',meta:'.community-card-date',badge:'.community-cover-badge',owner:'.community-card-owner'}
 };
 async function guestTree(browser,base,{theme,width,height}){
- const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',deviceScaleFactor:1});
+ const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce',deviceScaleFactor:1});
  try{
   await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.tips.firstTree','1');},theme);
   const tree=fixture().trees[0];tree.id='readability-visit';tree.inbox=false;tree.moments=tree.moments.slice(0,3);

@@ -89,7 +89,7 @@ async function deployServer() {
 
 // ---------------------------------------------------------------- 화면 도우미
 async function open(browser, h, hash = '#my/home', viewport = { width: 1440, height: 900 }) {
-  const context = await browser.newContext({ viewport });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport });
   const page = await context.newPage();
   const dialogs = [], errors = [];
   page.on('dialog', dialog => { dialogs.push(dialog.type()); dialog.accept().catch(() => {}); });

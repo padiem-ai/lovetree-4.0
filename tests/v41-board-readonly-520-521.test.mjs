@@ -50,7 +50,7 @@ function serve() {
 }
 
 async function openSampleBoard(browser, base, { width, theme, plate }) {
-  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 852 : 900 }, isMobile: width === 390, hasTouch: width === 390, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 852 : 900 }, isMobile: width === 390, hasTouch: width === 390, reducedMotion: 'reduce' });
   await context.addInitScript(([t, p]) => { try { localStorage.setItem('lt41.theme', t); if (p === 'night') localStorage.setItem('lt41.boardTheme', 'night'); else localStorage.removeItem('lt41.boardTheme'); } catch {} }, [theme, plate]);
   const page = await context.newPage();
   await page.goto(`${base}/v41/#board`, { waitUntil: 'load' });
@@ -138,7 +138,7 @@ function shareTree1919() {
     edges: moments.slice(1).map((m, i) => ({ id: 'e' + (i + 1), kind: 'parent', from: moments[i].id, to: m.id, reason: '이어서' })) };
 }
 async function openShareBoard1919(browser, base, { width, height, touch }) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', ...(touch ? { isMobile: true, hasTouch: true } : {}) });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', ...(touch ? { isMobile: true, hasTouch: true } : {}) });
   await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.tips.bookStory', '1'); } catch {} });
   await context.route('**/*', (route) => {
     const u = new URL(route.request().url());
@@ -218,7 +218,7 @@ test('#1919 9번: 주인 보드가 지금 쓸 수 없을 때 카드를 끌면 �
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     // 기존 호스트(쓰기 가능)를 그대로 두고, 이 시험만 서버 쓰기가 막힌 주인 보드를 낸다.
     await context.route('**/__lt-board-host-1919.html', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: HOST_HTML.replace("writable:true", "writable:false") }));
     const page = await context.newPage();

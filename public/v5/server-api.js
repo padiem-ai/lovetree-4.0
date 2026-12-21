@@ -137,7 +137,8 @@ const ServerApi=(()=>{
  async function domainReady(){domain??=await import('/v41/domain.mjs');return domain}
  async function load(){
   const got=await http('/api/workspace?features=bound-writes,delta-writes');
-  doc={revision:got.revision,subject:got.subject,trees:Array.isArray(got.state?.trees)?got.state.trees:[]};
+  doc={revision:got.revision,subject:got.subject,trees:Array.isArray(got.state?.trees)?got.state.trees:[],
+   prefs:got.state?.prefs&&typeof got.state.prefs==='object'&&!Array.isArray(got.state.prefs)?got.state.prefs:{}};
   shares=null;                // 공개 주소 목록도 새로 읽는다
   await syncExtras();
   return doc;
@@ -376,6 +377,8 @@ const ServerApi=(()=>{
   const got=await http('/api/public/shares/'+encodeURIComponent(key));
   const v=got?.tree&&toV5(got.tree,{});
   if(!v)throw fail(404);
+  // #3034 3): 공유된 트리에 붙은 놀이(공개 범위 public·link 일 때만 서버가 싣는다) — 결과 문구와 도전에 쓴다.
+  if(got?.play)v.play=playOf(got.play);
   // #3000 묶음 C: 남의 공개 트리도 shareId 로 전용 값(모양 · 배경 · 공개한 메모)을 읽는다. 서버가 memoOpen 이 아니면 메모를 빼고 준다.
   try{
    const got2=await http('/api/v5/tree-extras?shareId='+encodeURIComponent(key)),ex=got2&&got2.extras;
@@ -810,6 +813,10 @@ const ServerApi=(()=>{
   if(shareId)body.shareId=String(shareId);
   return await http('/api/v5/play-counts',{method:'POST',body});
  }
+ // #3034 4): 로그인 전에 방 상태만 본다(open·full·closed·expired). 방 내용은 오지 않는다.
+ async function roomPeek(key){
+  try{const got=await http('/api/v5/rooms?key='+encodeURIComponent(String(key||'')));return got?.room?.state||''}catch{return ''}
+ }
  // 2인 방: 만들기({game})·들어가기({key})·차례({key,rev,turn})·나가기({key,leave:true}). visitor 자기신고는 보내지 않는다.
  async function room(fields={}){
   await ready();
@@ -853,6 +860,17 @@ const ServerApi=(()=>{
   const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:true};setExtras(all);
   return shareId
  }
+ // #3034: 이미 있는 내 트리의 공유 번호만 읽는다(공유를 만들거나 공개로 바꾸지 않는다).
+ async function shareOf(treeKey){
+  if(typeof treeKey!=='string'||!treeKey)return '';
+  return (await shareFor(treeKey))||''
+ }
+ // #3034: 내 놀이 기록의 공개 범위 바꾸기(public·link·private). 도전 링크 확인에서 놀이 결과를 link 로 올릴 때 쓴다.
+ async function savePlayVisibility(playId,visibility){
+  await ready();
+  const got=await http('/api/v5/plays',{method:'PATCH',body:{playId:String(playId||''),visibility:String(visibility||'')}});
+  return got?.play||null
+ }
  // 주인이 공유를 취소한다(4.1 공유 취소와 같은 길). 취소한 공유 주소는 볼 수 없다.
  async function revokeShare(shareId){
   await ready();
@@ -867,6 +885,7 @@ const ServerApi=(()=>{
   if(mine)await ready();
   const params=new URLSearchParams();
   if(mine)params.set('scope','mine');
+  if(!mine&&q?.country)params.set('country',String(q.country));
   if(q?.limit)params.set('limit',String(q.limit));
   const query=params.toString();
   const got=await http('/api/v5/discoveries'+(query?'?'+query:''));
@@ -986,10 +1005,44 @@ const ServerApi=(()=>{
   await pushExtras(id,serverExtrasOf(part)||serverExtrasOf(next),{quiet:false});
   return next
  }
+ // #3021 5번: 내 나라(계정 설정 prefs.country) 읽기·저장. 위치로는 절대 짐작하지 않고 사용자가 고른 값만 둔다.
+ async function myCountry(){
+  await ready();
+  const code=String(doc?.prefs?.country||'').toLowerCase();
+  return /^[a-z]{2}$/.test(code)?code:'';
+ }
+ async function saveMyCountry(code){
+  await ready();
+  const raw=String(code??'').trim().toLowerCase();
+  const clean=/^[a-z]{2}$/.test(raw)?raw:'';
+  const send=async()=>{
+   const prefs={...(doc?.prefs||{})};
+   if(clean)prefs.country=clean;else delete prefs.country;
+   const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert:[],remove:[]},prefs}});
+   doc.revision=got.revision;doc.prefs=prefs;
+   return clean;
+  };
+  try{return await send()}catch(e){if(e.status===409&&e.code==='revision_conflict'){await load();return await send()}throw e}
+ }
+ // #3021 7번: 매칭에 쓸 내 트리 목록 — 서버 공개 상태(visibility)를 기준으로 공개한 트리만 open:true 로 알려 준다.
+ async function matchTrees(){
+  await ready();
+  const rows=await Promise.all((doc?.trees||[]).map(async t=>{
+   let open=false;
+   try{open=(await http('/api/trees/'+encodeURIComponent(t.id)+'/visibility'))?.visibility==='public'}catch{}
+   return {id:t.id,name:cut(t.title||t.subject,64)||T('myTree'),open};
+  }));
+  return rows.sort((a,b)=>Number(b.open)-Number(a.open)||a.name.localeCompare(b.name));
+ }
  // #3021: 발견 게시물 '뭐야, 이 사람? / 뭐야, 이거?' — 공개 목록·내 목록·읽기·올리기·고치기·지우기·반응.
+ // q.country(두 글자 코드)를 주면 그 대상 나라의 공개 발견만 받는다.
  async function discoverList(q={}){
-  const query=q&&q.mine?'?scope=mine':(q&&q.limit?'?limit='+encodeURIComponent(q.limit):'');
-  const got=await http('/api/v5/discoveries'+query);
+  const mine=!!(q&&q.mine);
+  const params=new URLSearchParams();
+  if(mine)params.set('scope','mine');
+  else{if(q&&q.country)params.set('country',String(q.country));if(q&&q.limit)params.set('limit',String(q.limit))}
+  const query=params.toString();
+  const got=await http('/api/v5/discoveries'+(query?'?'+query:''));
   return Array.isArray(got?.discoveries)?got.discoveries:[]
  }
  async function discoverRead(id){return (await http('/api/v5/discoveries/'+encodeURIComponent(String(id??''))))?.discovery??null}
@@ -1001,8 +1054,9 @@ const ServerApi=(()=>{
  async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
  async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
  return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
-  savePlayFull,playCounts,countPlay,room,shareState,saveShareState,shareTree,revokeShare,
+  savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
-  cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs});
+  cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,
+  myCountry,saveMyCountry,matchTrees});
 })();

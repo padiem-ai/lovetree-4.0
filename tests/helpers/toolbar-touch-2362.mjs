@@ -91,7 +91,7 @@ test('2362 도구 줄 누름 영역 — 보이는 36px 유지, 누름 44px 이�
   const tree = observationTree();
   try {
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} }, theme);
       await ctx.route('**/api/**', observationRoutes(tree));
       const page = await ctx.newPage();
@@ -193,7 +193,7 @@ test('#2718 휴대폰에 표시되는 도구·알약·정렬·배너의 실제 �
   try {
     browser=await chromium.launch({headless:true});
     for (const height of [740, 844]) for (const [theme, lang] of [['night', 'ko'], ['garden', 'ko'], ['night', 'en']]) {
-      const ctx=await browser.newContext({viewport:{width:390,height},reducedMotion:'reduce',hasTouch:true,isMobile:true});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height},reducedMotion:'reduce',hasTouch:true,isMobile:true});
       try {
         await ctx.addInitScript(t => {
           localStorage.setItem('lt41.theme', t);

@@ -114,7 +114,7 @@ test('#2567 입구: 설정 단추(44px·✦+부탁하기)가 창을 닫지 않�
 
 test('#2567 손님: 부품 단추를 눌러도 판은 열리지 않고 로그인 안내만 뜬다', { skip: SKIP, timeout: 120000 }, async (t) => {
   await withBrowser(t, async (browser, base) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, hasTouch: true });
     let calls = 0;
     await context.route('**/*', (route) => {
       const url = new URL(route.request().url());

@@ -82,7 +82,7 @@ const cardState = (page) => page.evaluate(() => {
 const overlaps = (a, b) => !!(a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom);
 
 async function openBookWithCard(browser, theme, width, height) {
-  const ctx = await browser.newContext({ viewport: { width, height } });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height } });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message || e)));

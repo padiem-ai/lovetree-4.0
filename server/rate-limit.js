@@ -79,6 +79,10 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5Room: Object.freeze({
     account: Object.freeze([{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}])
   }),
+  // #3034 4): 방 상태 보기(로그인 전, IP 기준) — 분 120번.
+  v5RoomPeek: Object.freeze({
+    ip: Object.freeze([{limit:30,windowMs:10_000},{limit:120,windowMs:60_000}])
+  }),
   // #3000 묶음 F: 축하 공유 상태 — 주인 쓰기·공개 읽기.
   v5ShareStateSave: Object.freeze({
     account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])

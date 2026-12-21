@@ -163,7 +163,7 @@ if (!browserSkip && (DIST_HOME || REQUIRE)) {
       browser = await chromium.launch({ headless: true, ...launchOptions });
       const errors = [];
       const open = async () => {
-        const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+        const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
         page.on('pageerror', e => errors.push(String(e)));
         await page.goto(`http://127.0.0.1:${port}/v41/`, { waitUntil: 'load' });
         await page.waitForTimeout(800);

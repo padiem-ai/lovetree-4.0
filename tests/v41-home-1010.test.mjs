@@ -58,7 +58,7 @@ function treeMix1010({ subject, count }) {
 async function boot1010(browser, { width = 1440, member = true, mix = false, theme = '', motion = false, returning = false } = {}) {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : width === 1920 ? 1080 : 900 }, reducedMotion: motion ? 'no-preference' : 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : width === 1920 ? 1080 : 900 }, reducedMotion: motion ? 'no-preference' : 'reduce' });
   if (returning) await ctx.addInitScript(() => {
     try { localStorage.setItem('lt41.homeFirstGuide.261205', '1'); } catch {}
   });
@@ -108,7 +108,7 @@ test('#2649 새 소식이 먼저 와도 늦게 확인된 회원에게만 카드�
   const browser = await chromium1010.launch({ headless: true });
   try {
     for (const member of [true, false]) await t.test(member ? '기존 회원' : '첫 방문', async () => {
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       let releaseWorkspace;
       const workspaceGate = new Promise(resolve => { releaseWorkspace = resolve; });
       try {
@@ -403,7 +403,7 @@ test('기존 사용자 첫 화면·책·보드·지도·서재 — example.mjs �
   const browser = await chromium1010.launch({ headless: true });
   try {
     for (const hash of ['', '#my/book', '#my/board', '#my/network', '#my/shelf']) {
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       const trees = [treeMix1010({ subject: '좋아하는 순간들', count: 6 })];
       const workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-20T00:00:00.000Z' };
       const requested = [];
@@ -581,7 +581,7 @@ function guideTree2372(count) {
 async function bootGuide2372(browser, { width, height, theme }) {
   const server = await serve({}, { port: Number(process.env.LT_TEST_PORT) || 0 });
   const base = 'http://127.0.0.1:' + server.address().port;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await ctx.addInitScript((th) => {
     try {
       localStorage.setItem('lt41.theme', th);

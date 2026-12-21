@@ -70,7 +70,7 @@ test('#2614 댓글 판 순간 목록은 트리의 모든 순간을 보여 주고
   let browser;
   try {
     browser = await chromium.launch({headless: true});
-    const ctx = await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
+    const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
     try {
       await ctx.addCookies([world.cookie('visitor')]);
       // 자동 넘김 끔 — 재생 실패·끝 신호가 순서를 흔들지 않게 한다.
@@ -119,7 +119,7 @@ test('#2614 휴대폰 순간 재생기가 트리 범위를 비우지 않고 불�
   let browser;
   try {
     browser = await chromium.launch({headless: true});
-    const ctx = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, reducedMotion: 'reduce'});
+    const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, reducedMotion: 'reduce'});
     try {
       // 주인 본인이 휴대폰으로 자기 트리를 여는 길(시연에서 빈 범위가 나온 조건).
       await ctx.addCookies([world.cookie('owner')]);
@@ -155,7 +155,7 @@ test('#2614 번역이 진행되는 동안 자동 넘김은 멈추고 번역이 �
   let browser;
   try {
     browser = await chromium.launch({headless: true});
-    const ctx = await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
+    const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
     try {
       await ctx.addCookies([world.cookie('visitor')]);
       await ctx.route('**/*', async route => {

@@ -86,7 +86,7 @@ const hostHTML = (tree) => `<!doctype html><html lang="ko"><head><meta charset="
 const YT_THUMB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="1600" height="1200" fill="#8a7a92"/><path d="M700 350 L700 850 L1050 600 Z" fill="#fff"/></svg>';
 
 async function openHost(browser, url, { width, height } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await context.route('**/i.ytimg.com/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: YT_THUMB_SVG }));
   const problems = [];
   const page = await context.newPage();
@@ -306,7 +306,7 @@ const MEDIA_TREE = {
 
 // openHost와 같은 모양이되 그림 응답을 시험이 정한다(성공=가짜 SVG, 실패=404). 사진(/api/media)도 같은 규칙.
 async function openMediaHost(browser, url, { width, height, fail = false }) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   const answer = (route) => fail
     ? route.fulfill({ status: 404, contentType: 'text/plain', body: 'gone' })
     : route.fulfill({ contentType: 'image/svg+xml', body: YT_THUMB_SVG });
@@ -615,7 +615,7 @@ test('#1298 보드 영상 크게 보기 뒤로 가기: 창 닫힘·iframe 0·스
   const browser = await chromium.launch({ headless: true });
   try {
     for (const width of [390, 1440]) {
-      const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'no-preference' });
+      const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'no-preference' });
       try {
         await context.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         await context.route('**/api/account**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"email":"measure@example.invalid","subject":"시험계정"}' }));

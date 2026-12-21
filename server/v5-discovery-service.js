@@ -86,6 +86,13 @@ function cleanSeconds(value, name) {
   if (!Number.isFinite(n) || n < 0 || n > V5_DISCOVERY_LIMITS.endMax) throw invalid(name + ' 구간을 확인해 주세요.');
   return Math.round(n * 100) / 100;
 }
+// #3043: 표의 구간 칸(start_sec·end_sec)은 정수 초(integer)다. 놀이 화면은 영상 시각을 소수 초로 보내므로(53.7~61.7)
+// 저장 전에 시작은 내림·끝은 올림해 구간을 자르지 않고 정수 초로 담는다(53.7~61.7 → 53~62). 정수로 오면 그대로다.
+export function wholeSecondsRange(source) {
+  const start = Math.max(0, Math.floor(Number(source.start) || 0));
+  const end = Math.max(start, Math.ceil(Number(source.end) || 0));
+  return { ...source, start, end };
+}
 // 제목·대상·이유·공개 범위·대상 종류 — 만들기와 고치기가 같은 규칙을 쓴다.
 export function cleanDiscoveryFields(body, base = null) {
   if (!isPlainObject(body)) throw invalid();
@@ -237,9 +244,12 @@ export function createV5DiscoveryService({
 
   return {
     // 공개 목록: 'public' 만, 4.x 공개 규칙을 통과한 올린 사람의 것만. 최신순.
-    async listPublic({ viewerSubjectId = null, limit = V5_DISCOVERY_LIMITS.list } = {}) {
+    // #3021 5번: country(두 글자 나라 코드)를 주면 그 대상 나라의 공개 발견만 고른다(빈칸·틀린 값은 400).
+    async listPublic({ viewerSubjectId = null, limit = V5_DISCOVERY_LIMITS.list, country = null } = {}) {
       const take = Math.min(Math.max(1, Number(limit) || V5_DISCOVERY_LIMITS.list), V5_DISCOVERY_LIMITS.list);
-      const candidates = await repo.listByVisibility({ productId, visibility: 'public', limit: V5_DISCOVERY_LIMITS.list * 3 });
+      const want = typeof country === 'string' && country.trim() ? cleanTargetCountry(country) : '';
+      const pool = await repo.listByVisibility({ productId, visibility: 'public', limit: want ? V5_DISCOVERY_LIMITS.mine * 10 : V5_DISCOVERY_LIMITS.list * 3 });
+      const candidates = want ? pool.filter(row => normalizeCountry(row?.targetCountry || '') === want) : pool;
       const visible = [];
       for (const row of candidates) {
         const handle = await visibleOwner(row.subjectId, viewerSubjectId);
@@ -285,7 +295,7 @@ export function createV5DiscoveryService({
       if (count >= V5_DISCOVERY_LIMITS.perAccount) throw tooMany();
       const discoveryId = makeId();
       if (typeof discoveryId !== 'string' || !DISCOVERY_ID.test(discoveryId)) throw unavailable();
-      const saved = await repo.create({ productId, discovery: { discoveryId, subjectId, ...source, ...fields } });
+      const saved = await repo.create({ productId, discovery: { discoveryId, subjectId, ...wholeSecondsRange(source), ...fields } });
       if (saved.missing) throw unavailable();
       const row = saved.discovery;
       return { discovery: ownItem(row, { counts: { fell: 0, saved: 0 }, reacted: { fell: false, saved: false } }) };
@@ -297,7 +307,7 @@ export function createV5DiscoveryService({
       if (row.subjectId !== subjectId) throw forbidden();
       const fields = cleanDiscoveryFields(body, row);
       const source = await sourceOf(subjectId, body, row);
-      const saved = await repo.update({ productId, discoveryId, patch: { ...source, ...fields } });
+      const saved = await repo.update({ productId, discoveryId, patch: { ...wholeSecondsRange(source), ...fields } });
       if (saved.missing) throw unavailable();
       if (!saved.discovery) throw notFound();
       const counts = await repo.reactionCounts({ productId, discoveryIds: [discoveryId] });
@@ -422,7 +432,8 @@ export function createV5DiscoveryHandler({
           return { status: 200, body: await service.listMine({ subjectId: who.subjectId }), headers: NO_STORE };
         }
         const limit = Number(query(request, 'limit')) || undefined;
-        return { status: 200, body: await service.listPublic({ viewerSubjectId: who?.subjectId ?? null, limit }), headers: NO_STORE };
+        const country = query(request, 'country');
+        return { status: 200, body: await service.listPublic({ viewerSubjectId: who?.subjectId ?? null, limit, ...(country ? { country } : {}) }), headers: NO_STORE };
       }
       if (method === 'POST') {
         const who = await principal(request, true);

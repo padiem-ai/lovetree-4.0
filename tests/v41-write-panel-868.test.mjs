@@ -25,7 +25,7 @@ function fixtureTree() {
 }
 
 async function openWrite(browser, origin, width, height) {
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
   await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: IMG }));
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -97,7 +97,7 @@ test('#868 순간 추가 창 미리보기·연결 이유 숫자 확인', { skip:
 // #1939 27: 휴대폰 순간 고치기 창 아래 줄. 단추 다섯(삭제·되돌리기·취소·저장하기)이 한 줄에 안 들어가 두 줄로 꺾이면
 // '저장하기'만 둘째 줄 왼쪽에 작게 남았다. 한 줄에 들어가면 그대로고, 혼자 둘째 줄로 내려가면 그 줄 폭을 채운다.
 async function openEdit(browser, origin, width, height, theme) {
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: IMG }));
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -155,7 +155,7 @@ test('순간 추가 창 배경은 뒤 화면을 비치지 않는다(밤 1440·39
   try {
     for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'night'], [1440, 900, 'garden']]) {
       const tag = `${width}·${theme}`;
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: IMG }));
       await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));

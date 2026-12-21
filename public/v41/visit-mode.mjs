@@ -16,10 +16,12 @@ function syncVisitStorageGuard(next) {
   const proto = Storage.prototype;
   const originals = Object.fromEntries(['getItem','setItem','removeItem','clear'].map(name => [name,Object.getOwnPropertyDescriptor(proto,name)]));
   const blocked = key => /^(lt41\.|lovetree\.v41\.)/.test(String(key));
+  // #3043: 화면 말은 이 기기의 저장 언어(lt41.lang)와 주소 ?lang 세션값(lt41.lang.query)을 그대로 읽어 i18n 고르기 함수(readStored)가 정하게 둔다 — 방문 중에 이 둘까지 막아 저장 언어 en이 ko로 떨어졌다.
+  const languageKey = key => /^lt41\.lang(\.query)?$/.test(String(key));
   Object.defineProperties(proto, {
     // #1443 2단계: 방문 중에는 내 기기 설정·작업 공간 저장본을 읽지 않는다(값은 그대로 두고 null로 본다).
     getItem: {...originals.getItem, value:function(key) {
-      if (!blocked(key)) return originals.getItem.value.apply(this, arguments);
+      if (!blocked(key) || languageKey(key)) return originals.getItem.value.apply(this, arguments);
       return null;
     }},
     setItem: {...originals.setItem, value:function(key, value) {

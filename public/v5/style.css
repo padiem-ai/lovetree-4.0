@@ -22,9 +22,8 @@ img{display:block}
 .line{background:var(--surface);border:1px solid var(--line)}.line:hover{background:var(--line)}
 .plain{padding:0 12px;font-weight:640;font-size:15px;color:var(--soft)}.plain:hover{color:var(--ink)}
 /* #2959: 4.1로 가는 알약 단추 — v5 모든 화면 머리줄 같은 자리·같은 모양 */
-.to41{position:relative;display:inline-flex;align-items:center;height:34px;padding:0 13px;border-radius:99px;border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:680;color:var(--ink);text-decoration:none;white-space:nowrap;flex:none}/* #3045: 보이는 크기(34px)는 그대로 두고 누름 칸만 위아래 6px씩 넓혀 44px로 맞춘다(패딩 상자 32 + 12 = 44). */
-.to41::after{content:"";position:absolute;left:0;right:0;top:-6px;bottom:-6px}.to41:hover{background:var(--line)}
-@media(max-width:760px){.to41{height:32px;padding:0 10px;font-size:12px}/* #3045: 좁은 화면 32px 단추는 패딩 상자 30px — 위로 8px·아래로 6px 넓혀 누름 높이 44px, 아래로는 더 나가지 않는다. */.to41::after{top:-8px;bottom:-6px}}
+.to41{position:relative;display:inline-flex;align-items:center;height:44px;min-height:44px;padding:0 13px;border-radius:99px;border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:680;color:var(--ink);text-decoration:none;white-space:nowrap;flex:none}.to41::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0}.to41:hover{background:var(--line)}
+@media(max-width:760px){.to41{height:44px;padding:0 10px;font-size:12px}.to41::after{top:0;bottom:0}}
 /* #3000: 언어 고르기 단추와 판(2판 lang.js·style.css 그대로) */
 #langGo{font-size:13px;font-weight:750;letter-spacing:-.02em}
 #langPop{position:fixed;inset:auto;margin:0;padding:8px;border:1px solid var(--rule);border-radius:16px;background:var(--sheet);color:var(--ink);min-width:170px}#langPop:popover-open{display:grid;gap:2px}
@@ -34,7 +33,7 @@ img{display:block}
 button:active{filter:brightness(.9)}
 /* 로고의 친구 고르기 (2판 pan5.css 의 '로고의 친구 선택' 부분) */
 #brandToggle{position:relative;display:grid;place-items:center;border-radius:50%;flex:none}
-/* #3045: 누름 칸 44px은 그대로 두고 오른쪽 8px 확장만 4px로 줄여 바로 옆 'LoveTree' 로고 링크(4px 왼쪽)를 덮지 않게 한다 — 왼쪽을 12px로 더 넓혀 28+12+4=44px. */
+/* #3043: 누름 칸 44px은 그대로 두고 오른쪽 8px 확장만 4px로 줄여 바로 옆 'LoveTree' 로고 링크(4px 왼쪽)를 덮지 않게 한다 — 왼쪽을 12px로 더 넓혀 28+12+4=44px. */
 #brandToggle::after{content:"";position:absolute;inset:-8px -4px -8px -12px;border-radius:50%}
 #brandChoices:not([hidden]){position:fixed;z-index:20;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(332px,calc(100vw - 20px));max-height:calc(100dvh - 84px);overflow:auto;gap:5px;padding:10px;background:var(--sheet);color:var(--ink);border:1px solid var(--line);border-radius:22px;box-shadow:0 14px 48px #0004,0 3px 10px #0001;letter-spacing:-.025em}
 #brandChoices button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:76px;font-size:13px;font-weight:680;border:1px solid transparent;border-radius:15px}
@@ -201,9 +200,34 @@ dialog>strong{font-size:25px;font-weight:820;letter-spacing:-.055em;line-height:
 #nickName{height:54px;border-radius:17px;border:1.5px solid color-mix(in srgb,var(--ink) 26%,transparent);text-align:center;font-size:20px;font-weight:700;outline:0;width:100%}
 #nickName:focus{border-color:var(--lemon)}[data-theme=light] #nickName:focus{border-color:var(--ink)}
 #me .line{margin-top:10px}
+#me>*{flex-shrink:0}
 #meLemons{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;width:100%}
 #meLemons button{padding:6px;border-radius:16px;border:2px solid transparent}#meLemons button[aria-pressed=true]{border-color:var(--lemon)}[data-theme=light] #meLemons button[aria-pressed=true]{border-color:var(--ink)}
 #meLemons img{width:100%;height:auto}
+#me .x{width:44px;height:44px}
+/* #3021 5·7번: 계정 설정의 동의 칸(내 나라 공개·닮은 러비 매칭 참여) */
+#meSettings{display:grid;gap:14px;width:100%;margin-top:4px;padding-top:14px;border-top:1px solid var(--line);text-align:left}
+#meSettings h3{margin:0;font-size:16px;font-weight:800;letter-spacing:-.03em}
+.meSetting{display:grid;gap:8px;min-width:0}
+.meCheck{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;font-weight:700;line-height:1.35;cursor:pointer}
+.meCheck input{appearance:none;-webkit-appearance:none;flex:none;width:48px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--surface);position:relative;cursor:pointer}
+.meCheck input::after{content:"";position:absolute;left:6px;top:5px;width:32px;height:32px;border-radius:50%;background:var(--soft);transition:left .18s,background .18s}
+.meCheck input:checked{background:var(--lemon);border-color:transparent}
+.meCheck input:checked::after{left:10px;background:var(--on)}
+.meCheck input:disabled{opacity:.5;cursor:default}
+.meHint{margin:0;color:var(--soft);font-size:13px;font-weight:560;line-height:1.45;overflow-wrap:anywhere}
+.meField{display:grid;gap:6px;min-width:0}
+.meFieldLabel{font-size:13px;font-weight:650}
+.meField input,.meField select{width:100%;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px}
+.meTrees{display:grid;gap:6px;min-width:0;margin:0;padding:0;border:0}
+.meTrees legend{padding:0;font-size:13px;font-weight:650}
+.meTreeList{display:grid;gap:4px;max-height:216px;overflow-y:auto;overflow-x:hidden;padding-right:2px}
+.meTreeRow{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:620;line-height:1.35;cursor:pointer}
+.meTreeRow input{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:44px;margin:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);position:relative;cursor:pointer}
+.meTreeRow input:checked{background:var(--lemon);border-color:transparent}
+.meTreeRow input:checked::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:var(--on);font-size:20px;font-weight:900;line-height:1}
+.meTreeName{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){.meCheck input{width:46px}}
 #toast button{margin-left:14px;font-weight:800;color:#b07a00}[data-theme=light] #toast button{color:var(--lemon)}
 #toast.slim{padding:7px 18px;font-size:15px}#toast{position:fixed;inset:auto auto 92px 50%;translate:-50%;margin:0;border:0;border-radius:30px;padding:13px 23px;background:var(--ink);color:var(--bg);font-weight:680;font-size:16px;white-space:nowrap}
 
@@ -292,3 +316,5 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 /* 좁은 창(761 ~ 900px): 머리줄 단추 사이를 좁혀 오른쪽 단추가 잘리지 않게 */
 @media(min-width:761px) and (max-width:900px){#menu{gap:2px}#menu button{padding:0 11px}#menu .add{margin:0 2px}}
 @media(min-width:761px) and (max-width:840px){#homeTop .logo{font-size:0;gap:0}#homeTop .logo>a{display:none}}
+
+#ask p{max-width:90%;line-height:1.55;opacity:.86;word-break:var(--wrap,keep-all)}#ask .askActs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:10px}#ask .askActs button{min-height:44px}

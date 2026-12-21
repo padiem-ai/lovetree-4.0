@@ -148,7 +148,7 @@ const serverHost = server => `http://127.0.0.1:${server.address().port}`;
 test('내 소식 화면 — 점(0이면 숨김)·창 열기·읽음 뒤 점 지움·실패 안내·키보드·Esc·접근성 이름', { skip }, async (t) => {
   const server = await serve();
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1280, height: 900 } });
   t.after(async () => { await browser.close(); await new Promise((ok) => server.close(ok)); });
   await page.goto(`${serverHost(server)}/host1098`);
   await page.waitForFunction(() => window.__host?.mount);
@@ -360,7 +360,7 @@ test('방문 쓰기 ①~⑤ — 메모리 저장소와 세 구분된 세션으�
  const base=`http://127.0.0.1:${server.address().port}`;
  const browser=await chromium.launch();
  const contextFor=async who=>{
-  const context=await browser.newContext({viewport:{width:1280,height:900}});
+  const context=await browser.newContext({ locale: 'ko-KR',viewport:{width:1280,height:900}});
   await context.addCookies([{name:'lt_test_account',value:who,url:base}]);
   return context;
  };
@@ -459,7 +459,7 @@ test('#1846 새 답글: 내 소식 점과 목록이 390·1440 밤·정원에서 
  try{
   browser=await chromium.launch({headless:true});
   for(const [width,height] of [[390,844],[1440,900]])for(const theme of ['night','garden']){
-   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',hasTouch:width===390,isMobile:width===390});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce',hasTouch:width===390,isMobile:width===390});
    try{
     const page=await ctx.newPage();
     await page.goto(serverHost(server)+'/host1098');
@@ -502,7 +502,7 @@ test('#2840 팔로우 줄: 1280·390 한/영 문구와 사람 페이지(#u/<아�
     browser = await chromium.launch({ headless: true });
     const shotDir = process.env.LT_2840_SHOT_DIR;
     for (const [width, height] of [[1280, 900], [390, 844]]) for (const lang of ['ko', 'en']) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', ...(width === 390 ? { hasTouch: true, isMobile: true } : {}) });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', ...(width === 390 ? { hasTouch: true, isMobile: true } : {}) });
       try {
         const page = await ctx.newPage();
         await page.goto(serverHost(server) + '/host2840?lang=' + lang);

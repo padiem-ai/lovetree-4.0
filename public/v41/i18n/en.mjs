@@ -302,6 +302,7 @@ export default {
   'account.home': 'Home',
   'account.v5Preview': 'Preview the new LoveTree 5',
   'shell.v5Preview': 'Preview LoveTree 5',
+  'shell.v5Go': 'LoveTree 5',
   'account.logout': 'Log out',
   'account.tierFree': 'Free',
   'account.tierPlus': 'Plus',
@@ -3454,5 +3455,7 @@ export default {
   "map.tlAria": "Timeline view",
   "map.tlWhole": "Whole timeline",
   "map.tlFocus": "Focus now",
-  "map.tlControlsAria": "Timeline movement controls"
+  "map.tlControlsAria": "Timeline movement controls",
+  // #3031·#3028: 러브트리 5 단추·발견 소식 이름표
+  "news.kindDiscovery": "Discovery reactions"
 };

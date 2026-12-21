@@ -146,7 +146,7 @@ test('#1026 첫 화면은 문서와 카드 영역 모두 처음부터 기기 테
   const browser = await chromium952t.launch();
   try {
     for (const theme of ['garden','night']) {
-      const ctx = await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
       await ctx.addInitScript((value) => {
         try { localStorage.setItem('lt41.theme',value); } catch {}
         window.__firstThemeSamples=[];
@@ -191,7 +191,7 @@ test('952 실행: 밤이 기본이고 정원 저장은 다음 부팅에 유지�
       { stored: 'garden', want: 'garden', gowun: true, stage: 'rgb(247, 240, 232)' }
     ];
     for (const c of cases) {
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       const urls = [];
       if (c.stored) await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, c.stored);
       await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -267,7 +267,7 @@ test('셸과 각 화면 iframe의 테마가 같고 테마 전환은 프레임을
   tree = addMoment(tree,{title:'첫 순간',note:'고정 기록',emotion:'설렘',date:'2026-11-18',url:''},tree.moments[0].id,'2026-11-18T00:01:00Z');
   try {
     for (const initial of ['night','garden']) {
-      const ctx = await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
       await ctx.addInitScript((value)=>{
         try { localStorage.setItem('lt41.theme',value); } catch {}
         window.__themeFrameLoads={};
@@ -373,7 +373,7 @@ test('#1558 guest theme stays local without workspace writes', {skip:skip952t||u
   const server=await serve({});
   const browser=await chromium952t.launch({headless:true});
   try {
-    const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+    const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
     let puts=0;
     await ctx.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
     await ctx.route('**/api/workspace*',r=>{
@@ -411,7 +411,7 @@ test('#1598 로그인 후 기기 테마만 바뀌어도 서재·트리·책·보
   const screens=[['shelf','track32-bookshelf'],['tree','track61-tree'],['book','track59-sketchbook'],['board','track58-pinboard'],['network','track56-network']];
   try{
     for(const [accountTheme,deviceTheme] of [['night','garden'],['garden','night']]){
-      const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+      const context=await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},reducedMotion:'reduce'});
       const state={version:1,trees,prefs:{theme:accountTheme,shelfView:'carousel',titleDisplay:'both'}};
       await context.addInitScript((mirror)=>{
         if(window!==window.top)return;

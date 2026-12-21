@@ -24,7 +24,7 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
  if(capture)await mkdir(capture,{recursive:true});
  try {
   for(const [width,height] of [[390,844],[844,390],[1440,900]])for(const theme of ['night','garden']){
-   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    const queries=[];
    try{
     await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
@@ -127,7 +127,7 @@ test('#1779 짧은 가로 화면에서 둘러보기 첫 카드 줄이 처음부�
  const base='http://127.0.0.1:'+server.address().port;
  try{
   for(const [width,height] of [[844,390],[740,360]])for(const theme of ['night','garden']){
-   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    try{
     await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
     await ctx.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
@@ -177,7 +177,7 @@ test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·�
  const own=[makeCard(1,'공개 A','fan_123'),makeCard(2,'공개 B','fan_123')],other=makeCard(3,'다른 주인','other_456');
  try{
   for(const [width,height] of [[390,844],[1440,900]])for(const theme of ['night','garden']){
-   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    try{
     await ctx.addInitScript(()=>localStorage.setItem('lt41.myArtists',JSON.stringify(['GroupA'])));
     await ctx.addInitScript(value=>localStorage.setItem('lt41.theme',value),theme);
@@ -258,7 +258,7 @@ test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·�
  const browser=await chromium.launch({headless:true});
  try{
   for(const [width,height] of [[390,844],[1440,900]])for(const theme of ['night','garden']){
-   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height},reducedMotion:'reduce'});
    try{
     await ctx.addCookies([world.cookie('owner')]);
     await ctx.addInitScript(value=>localStorage.setItem('lt41.theme',value),theme);
@@ -362,7 +362,7 @@ test('#2235 밤 트리 카드 정보 영역은 어두운 면, 정원은 크림 �
  const base='http://127.0.0.1:'+server.address().port;
  try {
   for(const width of [390,1440])for(const theme of ['night','garden']){
-   const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
+   const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:900},reducedMotion:'reduce'});
    try{
     await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
     await ctx.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));

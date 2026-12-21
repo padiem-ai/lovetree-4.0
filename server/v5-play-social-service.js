@@ -293,6 +293,17 @@ export function createV5RoomService({
       }
       return { room: roomView(updated.room, role) };
     },
+    // #3034 4): 로그인 전에 방 상태만 본다 — 방 내용은 내리지 않고 open·full·closed·expired 만 알린다.
+    async peek({ key: rawKey }) {
+      const key = cleanKey(rawKey);
+      const room = await loaded(key);
+      const atMs = now().getTime();
+      let state = 'open';
+      if (room.closedAt) state = 'closed';
+      else if (Date.parse(room.expiresAt) <= atMs) state = 'expired';
+      else if (room.guestSubjectId) state = 'full';
+      return { room: { state } };
+    },
     // 7일 넘게 만료된 방 정리(15분 타이머가 부른다).
     async prune() {
       return repo.pruneExpired({ before: new Date(now().getTime() - V5_ROOM_LIMITS.pruneAfterMs).toISOString() });
@@ -398,6 +409,14 @@ export function createV5RoomHandler({
     const path = String(request?.path || '');
     if (path !== '/api/v5/rooms') return null;
     const method = String(request?.method || 'GET').toUpperCase();
+    // #3034 4): 방 상태 보기(GET ?key=)는 로그인 전에도 된다 — 방 내용 없이 찼는지만.
+    if (method === 'GET') {
+      await rateRequest(rateLimiter, {
+        productId, scope: 'v5RoomPeek', clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5RoomPeek
+      });
+      const out = await service.peek({ key: request?.query?.get?.('key') ?? '' });
+      return { status: 200, body: out, headers: NO_STORE };
+    }
     if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
     const who = await principal(request);
     requireOrigin(request);

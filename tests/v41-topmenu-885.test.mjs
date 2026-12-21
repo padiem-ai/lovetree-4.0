@@ -284,7 +284,7 @@ test('상단 메뉴: 같은 글자 크기·테두리 0·세로선 0·현재 탭 
   try {
     for (const width of [1440, 390]) {
       for (const theme of ['night', 'garden']) {
-        const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#333"/></svg>' }));
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -417,7 +417,7 @@ test("서재에서 트리를 고르면 서재가 그대로 남고 트리만 바�
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 } });
     await ctx.route("**/api/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"items":[]}' }));
     // #2134: 고른 트리의 열 화면(openView)이 '책'이어도 서재를 보던 중에는 서재에 남는다.
     const two = [tree(1), {...tree(2), openView:'book'}];
@@ -453,7 +453,7 @@ test('#2134 화면을 둔 채 트리 바꾸기: 같은 화면 유지(1440·390 �
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
       await t.test(width + ' ' + theme, async () => {
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         // B의 열 화면은 기본값('트리') — 옛 구조에서는 어느 화면에서 바꿔도 트리 화면으로 밀려났다.
@@ -499,7 +499,7 @@ test('#2134 펼친 책 머리줄 트리 고르기: 44px·대비 4.5:1(밤·정�
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
       await t.test(width + ' ' + theme, async () => {
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         const two = [tree(1), tree(2)];
@@ -570,7 +570,7 @@ test('상단 메뉴 261119: 트리 단추 폭·⌄ 자리·목록 규칙·메뉴
   const longTree = { ...createTree({ subject: '긴 이름', title: '긴 이름', note: '', emotion: '설렘', date: '2026-11-18', url: '' }, '2026-11-18T00:00:00Z'), title: '아주 아주 긴 이름을 가진 트리 — 스물두 글자를 넘기는 제목' };
   try {
     for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
       const state = { version: 1, trees: [tree(1), tree(2), longTree], prefs: {} };
@@ -726,7 +726,7 @@ test('970 실행: 트리 드롭다운은 Esc·바깥 누르기로 닫히고, 키
   const browser = await chromium.launch({ headless: true });
   try {
     for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
       await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#333"/></svg>' }));
       await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -814,7 +814,7 @@ test('1028 실행: 트리 목록만 스크롤하고 동작 칸은 고정이며 �
   const browser = await chromium.launch({ headless: true });
   const numbers = [];
   async function openMenu(width, height, theme, count) {
-    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
     await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
     await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     const trees = Array.from({ length: count }, (_, i) => tree(i + 1));
@@ -967,7 +967,7 @@ test('2234 트리 고르기 창: 짧으면 내용 높이, 길면 화면 안에�
     for (const [width, height] of [[390, 844], [1440, 900]]) {
       for (const theme of ['night', 'garden']) {
         for (const count of [2, 12]) {
-          const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+          const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
           await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
           await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
           const trees = Array.from({ length: count }, (_, i) => tree(i + 1));
@@ -1021,7 +1021,7 @@ test('#1246 모든 화면의 순간 추가만 장미색·둘러보기 테두리'
   const browser=await chromium.launch({headless:true});
   try{
     for(const width of [1440,390])for(const theme of ['night','garden']){
-      const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+      const ctx=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
       try{
         await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.tips.firstTree','1')},theme);
         const state={version:1,trees:[tree(1),tree(2)],prefs:{}};
@@ -1110,7 +1110,7 @@ test('#1367 4번: 트리 고르기 목록은 바깥 누름·안쪽 화면 누름
   const browser = await chromium.launch({ headless: true });
   try {
     for (const width of [1440, 390]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#333"/></svg>' }));
       await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -1191,7 +1191,7 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
   const measurements = [];
   try {
     for (const width of [390, 844, 1440]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({
+      const ctx = await browser.newContext({ locale: 'ko-KR',
         viewport: { width, height: width === 390 ? 844 : width === 844 ? 390 : 900 },
         reducedMotion: 'reduce'
       });

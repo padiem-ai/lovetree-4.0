@@ -193,6 +193,18 @@ const LT=(()=>{
  // 남의 트리를 내 공간에 심는다.
  const take=(tree,from=$('treeShape'))=>Planting.start(tree,()=>Store.take(tree),from);
 
+ // #3034: 확인 창 하나 — 확인이면 true, 취소·닫기면 false.
+ let askResolve=null;
+ function ask(message,{title='',okLabel='',cancelLabel=''}={}){
+   const d=$('ask');
+   $('askTitle').textContent=title;$('askTitle').hidden=!title;$('askText').textContent=message;
+   $('askYes').textContent=okLabel||T('ok2');$('askNo').textContent=cancelLabel||T('close');
+   d.onclose=()=>{if(askResolve){const r=askResolve;askResolve=null;r(false)}};
+   $('askNo').onclick=()=>{if(askResolve){const r=askResolve;askResolve=null;r(false)}d.close()};
+   $('askYes').onclick=()=>{if(askResolve){const r=askResolve;askResolve=null;r(true)}d.close()};
+   if(d.open)d.close();
+   return new Promise(res=>{askResolve=res;d.showModal()})
+ }
  document.querySelectorAll('[data-shut]').forEach(b=>{b.innerHTML=icon('close');b.onclick=()=>b.closest('dialog').close()});
  // 바깥을 눌러 닫기: 누르기와 떼기가 모두 바깥일 때만. 글을 끌어 고르다 바깥에서 놓아도 닫히지 않는다.
  document.querySelectorAll('dialog').forEach(d=>{
@@ -205,13 +217,94 @@ const LT=(()=>{
  $('leave').onclick=async()=>{
    try{await Store.leave();$('me').close();swap('/')}catch{toast(T('pleaseTryAgain'))}
  };
- function me(){
+ // #3021 5·7번: 계정 설정의 동의 칸 — 반응할 때 내 나라 보이기(기본 꺼짐)·내 나라 고르기,
+ // 취향 닮은 러비 찾기 참여(기본 꺼짐)·매칭에 쓸 내 공개 트리 고르기(최대 50).
+ let meSettingsJob=0;
+ async function paintMeSettings(opt={}){
+  const box=$('meSettings');if(!box)return;
+  const job=++meSettingsJob;
+  box.replaceChildren();
+  if(!Store.nick)return;
+  let lib,consent=false,prefs={matchOn:false,treeIds:[]},country='',trees=[];
+  try{
+   lib=await import('/v5/limone/world.js');
+   const got=await Promise.all([account.countryConsent(),account.matchPrefs(),account.myCountry(),account.matchTrees()]);
+   consent=got[0]===true;prefs=got[1]&&typeof got[1]==='object'?got[1]:prefs;country=String(got[2]||'').toLowerCase();trees=Array.isArray(got[3])?got[3]:[];
+  }catch{if(job===meSettingsJob&&box.isConnected)box.textContent=T('pleaseTryAgain');return}
+  if(job!==meSettingsJob||!box.isConnected)return;
+  const head=el('h3','','');head.id='meSettingsTitle';head.textContent=T('settingsConsent');box.append(head);
+  // 내 나라 공개 동의(기본 꺼짐) + 내 나라 고르기(검색 가능, 고른 값은 계정 설정 prefs.country 에 저장)
+  const cWrap=el('div','meSetting');
+  const cLab=el('label','meCheck');
+  const cInp=el('input');cInp.type='checkbox';cInp.id='meCountryConsent';cInp.checked=consent===true;
+  cLab.append(cInp,el('span','',T('countryConsentLabel')));
+  const cHint=el('p','meHint',T('countryConsentHint'));
+  const field=el('div','meField');
+  const fLabel=el('label','meFieldLabel',T('myCountry'));fLabel.htmlFor='meCountrySelect';
+  const search=el('input','meSearch');search.type='search';search.id='meCountrySearch';search.placeholder=T('discoverSearchCountry');search.setAttribute('aria-label',T('discoverSearchCountry'));search.autocomplete='off';search.autocapitalize='off';search.spellcheck=false;
+  const select=el('select');select.id='meCountrySelect';select.setAttribute('aria-label',T('myCountry'));
+  const empty=el('p','meHint',T('discoverNoCountryHit'));empty.id='meCountryEmpty';
+  const paintCountry=()=>{const got=lib.paintCountrySelect(select,country,search.value);empty.hidden=!(got.query&&got.count===0);select.disabled=false};
+  paintCountry();
+  search.oninput=paintCountry;
+  select.onchange=async()=>{
+   const want=select.value||'',before=country;country=want;select.disabled=true;
+   try{const saved=await account.saveMyCountry(want);country=String(saved||'').toLowerCase();toast(T('countryChanged'));paintCountry()}
+   catch{country=before;toast(T('pleaseTryAgain'));paintCountry()}
+  };
+  field.append(fLabel,search,select,empty);
+  cInp.onchange=async()=>{const want=cInp.checked;cInp.disabled=true;try{const on=await account.saveCountryConsent(want);cInp.checked=on===true;toast(T('settingsSaved'))}catch{cInp.checked=!want;toast(T('pleaseTryAgain'))}finally{cInp.disabled=false}};
+  cWrap.append(cLab,cHint,field);
+  box.append(cWrap);
+  // 취향 닮은 러비 찾기 참여 동의(기본 꺼짐) + 매칭에 쓸 내 공개 트리(최대 50)
+  const mWrap=el('div','meSetting');mWrap.id='meMatchSettings';
+  const mLab=el('label','meCheck');
+  const mInp=el('input');mInp.type='checkbox';mInp.id='meMatchConsent';mInp.checked=prefs.matchOn===true;
+  mLab.append(mInp,el('span','',T('matchConsentLabel')));
+  const mHint=el('p','meHint',T('matchConsentHint'));
+  const fs=el('fieldset','meTrees');fs.append(el('legend','',T('matchTreesLabel')));
+  const openTrees=trees.filter(t=>t&&t.open===true&&typeof t.id==='string');
+  let chosen=(Array.isArray(prefs.treeIds)?prefs.treeIds:[]).filter(id=>openTrees.some(t=>t.id===id));
+  const boxes=[];
+  const syncTrees=()=>{boxes.forEach(b=>{b.checked=chosen.includes(b.value)})};
+  if(!openTrees.length)fs.append(el('p','meHint',T('matchNoPublicTrees')));
+  else{
+   const list=el('div','meTreeList');
+   for(const t of openTrees){
+    const row=el('label','meTreeRow');
+    const cb=el('input');cb.type='checkbox';cb.value=t.id;cb.checked=chosen.includes(t.id);
+    boxes.push(cb);
+    cb.onchange=async()=>{
+     const want=[...list.querySelectorAll('input:checked')].map(x=>x.value);
+     if(want.length>50){cb.checked=false;toast(T('matchTreeLimit'));return}
+     const before=[...chosen];chosen=want;
+     try{const got=await account.saveMatchPrefs({treeIds:want});chosen=(Array.isArray(got.treeIds)?got.treeIds:[]).filter(id=>openTrees.some(t=>t.id===id));toast(T('settingsSaved'))}
+     catch{chosen=before;toast(T('pleaseTryAgain'))}
+     syncTrees();
+    };
+    row.append(cb,el('span','meTreeName',String(t.name||t.id)));
+    list.append(row);
+   }
+   fs.append(list);
+  }
+  mInp.onchange=async()=>{
+   const want=mInp.checked;mInp.disabled=true;
+   try{const got=await account.saveMatchPrefs({matchOn:want,treeIds:chosen});mInp.checked=got.matchOn===true;toast(T('settingsSaved'))}
+   catch{mInp.checked=!want;toast(T('pleaseTryAgain'))}
+   finally{mInp.disabled=false}
+  };
+  mWrap.append(mLab,mHint,fs);
+  box.append(mWrap);
+  if(opt&&opt.focus==='match'){mWrap.scrollIntoView({block:'nearest'});mInp.focus({preventScroll:true})}
+ }
+ function me(opt={}){
    quiet();$('meName').textContent=Store.nick;$('mePic').src=lemon(Store.me.characterId);
    meFace();
    $('meLemons').replaceChildren(...LEMONS.map(k=>{
      const b=button('','',async()=>{try{await Store.lemon(k);me();show()}catch{toast(T('pleaseTryAgain'))}},k),img=el('img');
      img.src=lemon(k);img.alt='';b.append(img);b.setAttribute('aria-pressed',k===Store.me.characterId);return b
    }));
+   void paintMeSettings(opt);
    if(!$('me').open)$('me').showModal()
  }
  // 링크 칸: 붙이면 바로 담기 창
@@ -255,16 +348,16 @@ const LT=(()=>{
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
  }
  // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
- // #3000: 4.1 로 갈 때 지금 언어를 주소에 붙인다(?lang=). 4.1 이 아는 말(ko·en·ja)일 때만 붙인다.
+ // #3000·#3031: 4.1 로 갈 때 지금 화면 언어를 늘 주소에 붙인다(?lang=, 한국어 포함).
  const to41=()=>{
    const t=typeof TreePage==='object'&&TreePage?TreePage.tree:null,q=[];
    if(t&&t.key&&t.mine)q.push('account=1');
-   if(Lang.now!=='ko'&&['ko','en','ja'].includes(Lang.now))q.push('lang='+Lang.now);
-   const head='/v41/'+(q.length?'?'+q.join('&'):'');
+   q.push('lang='+Lang.now);
+   const head='/v41/?'+q.join('&');
    if(t&&t.key)return t.mine?head+'#my/tree?tree='+encodeURIComponent(t.key):head+'#visit/'+encodeURIComponent(t.key)+'/book';
    return head
  };
  document.addEventListener('click',e=>{const a=e.target&&e.target.closest?e.target.closest('a[data-to41]'):null;if(!a)return;e.preventDefault();location.assign(to41())});
  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});
- return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here}
+ return {el,button,pic,stack,lemon,line,time,count,talks,list:join2,days,ago,toast,light,join,login,plant,take,show,go,swap,leave,quiet,copy,send,treeLink,to41,begin,here,me,ask}
 })();
