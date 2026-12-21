@@ -12,6 +12,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: commit-hygiene-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   hygiene:
     name: PR 제목·본문·커밋 메시지에 도구 이름·꼬리말·한자가 없다
