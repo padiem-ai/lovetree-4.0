@@ -1077,29 +1077,55 @@ const hitOverlapV5 = (a, b) => {
   return w > 1 && h > 1 ? [Math.round(w * 10) / 10, Math.round(h * 10) / 10] : null;
 };
 
-// #3043 v5 홈 '친구 고르기'(로고 옆 얼굴 단추 #brandToggle) — 보이는 크기(28×28)는 그대로 두고
-// 누름 칸이 44×44 이상이며, 바로 옆 'LoveTree' 로고 링크의 누름 칸을 덮지 않는다(덮으면 링크 왼쪽이 안 눌린다).
-test('#3043 v5 홈 친구 고르기: 누름 칸이 44px 이상이고 옆 LoveTree 로고 링크와 겹치지 않는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+// #3043·#3055 v5 홈 '친구 고르기'(로고 옆 얼굴 단추 #brandToggle) — 보이는 크기(28×28)는 그대로 두고
+// 누름 칸이 44×44 이상이다. 480px 이하(#3055)에서는 로고 글자 링크가 숨고 오른쪽 이웃은 KO 단추라
+// 그 누름 칸과 겹치지 않으며, 넓은 화면에서는 바로 옆 'LoveTree' 로고 링크의 누름 칸을 덮지 않는다.
+test('#3043 v5 홈 친구 고르기: 누름 칸 44px 이상·로고 링크/오른쪽 KO 단추와 겹침 0(1366·480·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: {} });
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); await server.close(); });
-  for (const [width, height] of [[1366, 900], [390, 844]]) {
-    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width === 390, hasTouch: width === 390 });
+  for (const [width, height] of [[1366, 900], [480, 844], [390, 844]]) {
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width <= 480, hasTouch: width <= 480 });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
     const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
     try {
       await p.goto(server.origin + '/v5/', { waitUntil: 'domcontentloaded' });
       await p.waitForFunction(() => { const b = document.getElementById('brandToggle'); const r = b?.getBoundingClientRect(); return r && r.width > 0 && !!document.querySelector('#homeTop .logo > a'); }, null, { timeout: 25000 });
-      const boxes = await p.evaluate(geomHitsV5, ['#brandToggle', '#homeTop .logo > a', '#brandHint']);
+      const boxes = await p.evaluate(geomHitsV5, ['#brandToggle', '#homeTop .logo > a', '#brandHint', '#langGo']);
       const toggle = boxes.find((b) => b.id === 'brandToggle');
-      const link = boxes.find((b) => b.id === 'LoveTree');
-      assert.ok(toggle && link, width + ': 친구 고르기 단추와 로고 링크가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
-      const design = width === 390 ? 28 : 34;
+      assert.ok(toggle, width + ': 친구 고르기 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+      const design = width <= 480 ? 28 : 34;
       assert.ok(Math.abs(toggle.vis[2] - design) <= 1 && Math.abs(toggle.vis[3] - design) <= 1, width + ': 보이는 크기 ' + design + '×' + design + ' 그대로 ' + JSON.stringify(toggle.vis));
       assert.ok(toggle.hit[2] >= 43.5 && toggle.hit[3] >= 43.5, width + ': 친구 고르기 누름 칸 44×44 이상 ' + JSON.stringify(toggle.hit));
       assert.ok(toggle.hit[0] >= -0.5 && toggle.hit[1] >= -0.5, width + ': 누름 칸이 화면 밖으로 나가지 않는다 ' + JSON.stringify(toggle.hit));
-      assert.equal(hitOverlapV5(toggle.hit, link.hit), null, width + ': 친구 고르기 누름 칸이 옆 LoveTree 링크 누름 칸과 겹치지 않는다');
-      assert.ok(link.hit[2] >= link.vis[2] - 1, width + ': LoveTree 링크 누름 폭이 보이는 폭보다 줄지 않는다 ' + JSON.stringify([link.vis, link.hit]));
+      const linkShown = await p.evaluate(() => {
+        const a = document.querySelector('#homeTop .logo > a');
+        if (!a) return false;
+        const s = getComputedStyle(a), r = a.getBoundingClientRect();
+        return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      });
+      if (width <= 480) {
+        assert.equal(linkShown, false, width + ': 480px 이하에서는 LoveTree 로고 글자 링크가 숨는다');
+        assert.equal(boxes.find((b) => b.id === 'LoveTree'), undefined, width + ': 숨은 로고 링크는 누름 칸 계산에 없다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        const ko = boxes.find((b) => b.id === 'langGo');
+        assert.ok(ko, width + ': 오른쪽 이웃 KO 언어 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        assert.equal(await p.evaluate(() => document.getElementById('langGo')?.textContent.trim()), 'KO', width + ': 오른쪽 이웃은 KO 언어 단추');
+        assert.equal(hitOverlapV5(toggle.hit, ko.hit), null, width + ': 친구 고르기 누름 칸이 오른쪽 KO 단추 누름 칸과 겹치지 않는다 ' + JSON.stringify([toggle.hit, ko.hit]));
+        assert.ok(ko.hit[0] >= toggle.hit[0] + toggle.hit[2] - 0.5, width + ': KO 단추는 친구 고르기 누름 칸 오른쪽에 있다 ' + JSON.stringify([toggle.hit, ko.hit]));
+        const center = await p.evaluate(() => {
+          const b = document.getElementById('brandToggle');
+          const r = b.getBoundingClientRect();
+          const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { self: !!el && (el === b || b.contains(el)), id: el ? (el.id || el.tagName) : null };
+        });
+        assert.equal(center.self, true, width + ': 친구 고르기 가운데 elementFromPoint가 자기 자신 ' + JSON.stringify(center));
+      } else {
+        const link = boxes.find((b) => b.id === 'LoveTree');
+        assert.equal(linkShown, true, width + ': 넓은 화면에서는 LoveTree 로고 글자 링크가 보인다');
+        assert.ok(link, width + ': 친구 고르기 단추와 로고 링크가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        assert.equal(hitOverlapV5(toggle.hit, link.hit), null, width + ': 친구 고르기 누름 칸이 옆 LoveTree 링크 누름 칸과 겹치지 않는다');
+        assert.ok(link.hit[2] >= link.vis[2] - 1, width + ': LoveTree 링크 누름 폭이 보이는 폭보다 줄지 않는다 ' + JSON.stringify([link.vis, link.hit]));
+      }
       for (const b of boxes) if (b.id === 'brandHint') assert.equal(hitOverlapV5(toggle.hit, b.hit), null, width + ': 친구 고르기 누름 칸이 안내 말풍선과 겹치지 않는다');
       const overflow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(overflow <= 1, width + ': 가로 넘침 없음 (' + overflow + ')');
