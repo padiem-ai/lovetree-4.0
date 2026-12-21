@@ -420,3 +420,108 @@ test('#3045 누름 칸 주인 1366: 홈·대문·트리·댓글·쪽지·러비 
   assert.equal(out.rows.length, 40, '화면 20곳 × 두 테마');
   assert.deepEqual(out.fails, [], '1366 누름 칸 주인: 걸림 0 — ' + JSON.stringify(out.fails));
 });
+
+// #3060 A-2·A-3(혜림 확정 1차): 놀이 메뉴는 열두 놀이만 — 분류 여섯(입덕 순간·명장면·웃참·덕력 테스트·다시 피어난 순간·같이 하기),
+// 카드 제목만 새 이름. 12장을 한 판에(컴퓨터 네 칸·폰 두 칸), 카드 오른쪽 위 ＋(보이는 28px·누름 칸 44px)는 내 영상으로 만들기이고
+// 손님은 그때만 로그인 창이 뜬다. 카드를 누르면 손님도 바로 그 놀이를 한다(놀이 안 제목은 그대로).
+test('#3060 A-2·A-3 놀이 메뉴 열두 놀이·여섯 분류·한 판(1366 넷·390 둘)·카드 ＋: 손님은 로그인 창·카드 누르면 바로 놀이', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const MENU = ['whothis', 'first', 'cup', 'kin', 'binge', 'yeo', 'laugh', 'v', 'past', 'talk', 'stop', 'relay'];
+  const NAMES = ['뭐야, 이 사람?', '세계 첫눈', '세계 이상형 월드컵', '취향 닮은 러비 찾기', '어느새 밤샘', '빠져든 하루', '어디까지 버텨?', '영상 퀴즈', '추억 역주행', '러비톡', '어디서 멈출래?', '함께 키우는 트리'];
+  const CHIPS = ['전체', '입덕 순간', '명장면', '웃참', '덕력 테스트', '다시 피어난 순간', '같이 하기'];
+  const openDoor = async (p) => {
+    await p.waitForFunction(() => typeof Door === 'object' && typeof Arcade === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#choices .choice'), null, { timeout: 15000 });
+  };
+  for (const width of [1366, 390]) {
+    const tag = width + '';
+    const { ctx, p, errors, go } = await page(browser, server.origin, { width, theme: 'light', lang: 'ko' });
+    await go('/v5/door');
+    await openDoor(p);
+    const got = await p.evaluate(() => {
+      const r = document.getElementById('door').shadowRoot;
+      const box = r.getElementById('choices');
+      const cards = [...box.querySelectorAll('.choice')];
+      return {
+        ids: cards.map((b) => b.dataset.game),
+        names: cards.map((b) => b.querySelector('b').textContent),
+        plus: cards.map((b) => { const q = b.parentElement.querySelector('.makePlus'); const rc = q.getBoundingClientRect(); return { aria: q.getAttribute('aria-label'), text: q.textContent, w: Math.round(rc.width), h: Math.round(rc.height) }; }),
+        chips: [...r.querySelectorAll('#filters button')].map((b) => b.textContent),
+        cols: getComputedStyle(box).gridTemplateColumns.split(' ').length,
+        scrollX: box.scrollWidth - box.clientWidth,
+        docX: document.documentElement.scrollWidth - innerWidth,
+        lists: r.querySelectorAll('#friends .look2, #friends .pile, #friends .vCard').length
+      };
+    });
+    assert.deepEqual(got.ids, MENU, tag + ': 놀이 메뉴는 열두 놀이만(#3060 A-2)');
+    assert.deepEqual(got.names, NAMES, tag + ': 메뉴 카드 제목만 새 이름');
+    assert.deepEqual(got.chips, CHIPS, tag + ': 분류 칩은 전체 + 여섯');
+    assert.equal(got.cols, width === 390 ? 2 : 4, tag + ': 놀이 한 판 ' + (width === 390 ? '두 칸' : '네 칸') + ' (' + got.cols + ')');
+    assert.ok(got.scrollX <= 1, tag + ': 놀이 판 가로 스크롤 0 (' + got.scrollX + ')');
+    assert.ok(got.docX <= 1, tag + ': 대문 가로 넘침 0 (' + got.docX + ')');
+    assert.equal(got.lists, 0, tag + ': 분류 화면에 [트리|순간] 영상 목록 없음');
+    assert.equal(got.plus.length, 12, tag + ': 놀이 카드마다 ＋ 하나');
+    for (const q of got.plus) {
+      assert.equal(q.aria, '내 영상으로 만들기', tag + ': ＋ 읽기 이름');
+      assert.equal(q.text, '+', tag + ': ＋ 글자');
+      assert.ok(q.w >= 27 && q.w <= 29 && q.h >= 27 && q.h <= 29, tag + ': ＋ 보이는 크기 28 (' + q.w + 'x' + q.h + ')');
+    }
+    // 누름 칸: ＋ 44px, 걸림·겹침·넘침 0
+    await p.evaluate(() => { document.getElementById('door').shadowRoot.getElementById('friends').scrollIntoView({ block: 'start', behavior: 'instant' }); });
+    await p.waitForTimeout(400);
+    const audit = await p.evaluate(auditHitOwners, {});
+    const plusRows = audit.rows.filter((x) => /내 영상으로 만들기/.test(x.name));
+    assert.ok(plusRows.length >= (width === 390 ? 4 : 12), tag + ': ＋ 누름 칸 검사 줄 ' + plusRows.length);
+    for (const x of plusRows) assert.ok(x.hitW >= 43.5 && x.hitH >= 43.5, tag + ': ＋ 누름 칸 44px 이상 ' + x.hitW + 'x' + x.hitH);
+    assert.deepEqual([audit.misses, audit.small, audit.overlaps], [[], [], []], tag + ': 누름 칸 걸림·작음·겹침 0 — ' + JSON.stringify([audit.misses.length, audit.small.length, audit.overlaps.length]));
+    assert.ok(audit.overflowX <= 1, tag + ': 대문 가로 넘침 0 (' + audit.overflowX + ')');
+    // 분류 화면: 명장면 → 두 장만
+    await p.evaluate(() => { document.getElementById('door').shadowRoot.querySelector('#filters .chip[data-kind="scene"]').click(); });
+    const scene = await p.evaluate(() => { const r = document.getElementById('door').shadowRoot; return [...r.querySelectorAll('#choices .choice b')].map((b) => b.textContent); });
+    assert.deepEqual(scene, ['어느새 밤샘', '빠져든 하루'], tag + ': 분류 화면에는 그 분류 놀이만');
+    // 손님: 카드를 누르면 바로 그 놀이(놀이 안 제목은 그대로), ＋를 누르면 로그인 창
+    await p.evaluate(() => { document.getElementById('door').shadowRoot.querySelector('#filters .chip[data-kind="전체"]').click(); });
+    await p.evaluate(() => { document.getElementById('door').shadowRoot.querySelector('#choices .choice[data-game="laugh"]').click(); });
+    await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] #dialogTitle'), null, { timeout: 15000 });
+    const carded = await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot; return { title: r.querySelector('#dialogTitle')?.textContent || '', join: document.getElementById('join').open, gate: !!r.querySelector('#goLogin') }; });
+    assert.equal(carded.title, '웃으면 짐', tag + ': 카드를 누르면 바로 그 놀이(놀이 안 제목은 그대로)');
+    assert.equal(carded.join, false, tag + ': 카드 누르기엔 로그인 창 0');
+    assert.equal(carded.gate, false, tag + ': 카드 누르기엔 로그인 안내 0');
+    await p.evaluate(() => Arcade.shut());
+    await p.waitForTimeout(250);
+    await p.evaluate(() => { document.getElementById('door').shadowRoot.querySelector('#choices .makePlus[data-make="laugh"]').click(); });
+    await p.waitForFunction(() => document.getElementById('join')?.open === true, null, { timeout: 10000 });
+    const plusLogin = await p.evaluate(() => ({ step: document.getElementById('join').dataset.step, name: document.getElementById('joinName').textContent, arcade: !!document.getElementById('arcade').shadowRoot.querySelector('#modal[open]') }));
+    assert.equal(plusLogin.name, '로그인', tag + ': 손님이 ＋를 누르면 로그인 창');
+    assert.equal(plusLogin.step, 'who', tag + ': 로그인 창 고르기 단계');
+    assert.equal(plusLogin.arcade, false, tag + ': ＋를 누르면 놀이는 열리지 않는다');
+    assert.deepEqual(errors, [], tag + ': 대문 놀이 화면 오류 0');
+    await ctx.close();
+  }
+  // 로그인한 사람: ＋ → 내 영상으로 만들기 창 → 내 트리를 고르면 그 놀이를 내 순간으로 한다
+  {
+    const { ctx, p, errors, go } = await page(browser, server.origin, { width: 1366, theme: 'dark', lang: 'ko' });
+    await go('/auth/login?next=%2Fv5%2Fdoor');
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+    await p.evaluate(async (M) => { await account.save({ name: '내 첫 트리', skin: 'mind', moments: M }); await Store.load(); }, MOMENTS);
+    await go('/v5/door');
+    await openDoor(p);
+    await p.evaluate(() => { document.getElementById('door').shadowRoot.querySelector('#choices .makePlus[data-make="laugh"]').click(); });
+    await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] [data-own-tree]'), null, { timeout: 10000 });
+    const pick = await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot; return { title: r.querySelector('#dialogTitle')?.textContent || '', rows: [...r.querySelectorAll('[data-own-tree]')].map((b) => b.textContent), fresh: r.querySelector('[data-fresh]')?.textContent || '' }; });
+    assert.equal(pick.title, '내 영상으로 만들기', '로그인한 사람이 ＋를 누르면 내 영상으로 만들기 창');
+    assert.deepEqual(pick.rows, ['내 첫 트리'], '내 트리 고르기');
+    assert.equal(pick.fresh, '새로 담기', '새로 담기 줄');
+    await p.evaluate(() => { document.getElementById('arcade').shadowRoot.querySelector('[data-own-tree]').click(); });
+    await p.waitForFunction(() => { const r = document.getElementById('arcade').shadowRoot; const t = r.querySelector('#dialogTitle')?.textContent || ''; return !!t && t !== '내 영상으로 만들기' && r.querySelectorAll('#panel [data-answer]').length > 0; }, null, { timeout: 15000 });
+    const own = await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot; return { title: r.querySelector('#dialogTitle')?.textContent || '', maker: r.querySelector('#maker')?.textContent || '', gate: !!r.querySelector('#goLogin'), text: r.querySelector('#panel')?.textContent || '' }; });
+    assert.equal(own.title, '웃으면 짐', '내 트리를 고르면 그 놀이를 내 순간으로 시작한다');
+    assert.equal(own.maker, '내 순간', '내 순간으로 하는 판 표시');
+    assert.equal(own.gate, false, '로그인 안내 0');
+    assert.ok(!/undefined|\bnull\b|NaN/.test(own.text), '글자 이상 없음');
+    assert.deepEqual(errors, [], '로그인한 사람 대문 놀이 화면 오류 0');
+    await ctx.close();
+  }
+});
