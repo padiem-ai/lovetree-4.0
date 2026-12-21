@@ -3445,5 +3445,14 @@ export default {
   "visit.intro": "You are viewing a shared tree. Viewing only.",
   "visit.introAi": "This tree was made by an honorary AI member.",
   "visit.introPrivateMedia": "Only the owner can see the {count} uploaded photos.",
-  "visit.readOnly": "You cannot save records while visiting."
+  "visit.readOnly": "You cannot save records while visiting.",
+  // #790 번역 묶음 2: 지도 날아가며 보기 스타일과 시간 줄(#3020)
+  "map.flyStyle": "Style",
+  "map.flyStyleAria": "Fly-through view style",
+  "map.flyStyleMap": "Fly over the map",
+  "map.flyStyleTimeline": "Timeline",
+  "map.tlAria": "Timeline view",
+  "map.tlWhole": "Whole timeline",
+  "map.tlFocus": "Focus now",
+  "map.tlControlsAria": "Timeline movement controls"
 };

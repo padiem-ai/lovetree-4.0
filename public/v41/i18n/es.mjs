@@ -3421,5 +3421,14 @@ export default {
   "visit.intro": "Esta es la pantalla para ver un árbol compartido. Solo puedes verlo.",
   "visit.introAi": "Este árbol lo hizo un miembro honorario de IA.",
   "visit.introPrivateMedia": "Solo el dueño puede ver las {count} fotos subidas.",
-  "visit.readOnly": "Durante la visita no se pueden guardar registros."
+  "visit.readOnly": "Durante la visita no se pueden guardar registros.",
+  // #790 번역 묶음 2: 지도 날아가며 보기 스타일과 시간 줄(#3020)
+  "map.flyStyle": "Estilo",
+  "map.flyStyleAria": "Estilo de la vista volando",
+  "map.flyStyleMap": "Volar por el mapa",
+  "map.flyStyleTimeline": "Línea de tiempo",
+  "map.tlAria": "Vista de línea de tiempo",
+  "map.tlWhole": "Toda la línea",
+  "map.tlFocus": "Ver ahora",
+  "map.tlControlsAria": "Controles para moverse por la línea de tiempo"
 };

@@ -3426,5 +3426,14 @@ export default {
   "visit.intro": "公開されたツリーを鑑賞する画面です。鑑賞だけできます。",
   "visit.introAi": "AI名誉会員が作ったツリーです。",
   "visit.introPrivateMedia": "アップロードされた写真{count}枚は本人だけが見られます。",
-  "visit.readOnly": "訪問中は記録を保存できません。"
+  "visit.readOnly": "訪問中は記録を保存できません。",
+  // #790 번역 묶음 2: 지도 날아가며 보기 스타일과 시간 줄(#3020)
+  "map.flyStyle": "スタイル",
+  "map.flyStyleAria": "飛びながら見る画面のスタイル",
+  "map.flyStyleMap": "マップを飛ぶ",
+  "map.flyStyleTimeline": "タイムライン",
+  "map.tlAria": "タイムライン表示",
+  "map.tlWhole": "タイムライン全体",
+  "map.tlFocus": "いまを見る",
+  "map.tlControlsAria": "タイムラインの移動操作"
 };
