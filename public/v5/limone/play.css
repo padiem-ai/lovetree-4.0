@@ -96,7 +96,8 @@ dialog.round{overflow-x:clip}
 .landsPick{margin:10px 0}
 .landsPick select{width:100%;min-height:44px;padding:0 12px;border-radius:14px;background:var(--surface);color:var(--ink);border:1px solid var(--line);font-size:15px}
 .landMap{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
-.landMap .chip{min-height:44px}
+/* #3044 후속: 나라 지도 칸 — 글꼴이 없는 기기(넓은 대체 글자)에서도 칸이 판 밖으로 넘치지 않게 줄바꿈·말줄임을 허용한다. */
+.landMap .chip{min-height:44px;max-width:100%;min-width:0;flex:0 1 auto;flex-wrap:wrap;justify-content:center;gap:2px 6px;white-space:normal;line-height:1.3;overflow-wrap:anywhere;word-break:break-word}
 .faceSay{color:var(--muted);font-size:15px;font-weight:650;margin:8px 0}
 @media(max-width:600px){.gtour .gcap{font-size:14px;max-width:calc(100% - 118px)}.answers.cupAns em{display:none}}
 @media(prefers-reduced-motion:reduce){.gtour .gfg{transition:none}.gtour .gcap.in>*{animation:none}}

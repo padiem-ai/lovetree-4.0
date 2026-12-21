@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { installFakeYouTube } from './helpers/tree-2237.mjs';
 
@@ -999,13 +999,21 @@ test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀�
     };
     // #3045: 발견 올리기·나라 지도·내 러비 설정·월드컵 관리 화면 — 넘침 0·단추 글자 잘림 0·빈 값 없음·코드에 박힌 한글 0.
     const faceCheck = async (host, tag) => {
-      const a = await langSurfaceAudit(p, host);
-      if (!a.ready) auditBad.push(`${tag}: 감사할 화면이 없음`);
-      else {
-        if (a.overflow > 1 || a.bodyOverflow > 1) auditOver.push(`${tag}: 문서 ${a.overflow} 패널 ${a.bodyOverflow}`);
-        for (const row of a.clipped) auditClip.push(`${tag}: ${row}`);
-        if (a.bad) auditBad.push(`${tag}: undefined/null/NaN`);
-      }
+      const auditOne = async (t) => {
+        const a = await langSurfaceAudit(p, host);
+        if (!a.ready) auditBad.push(`${t}: 감사할 화면이 없음`);
+        else {
+          if (a.overflow > 1 || a.bodyOverflow > 1) auditOver.push(`${t}: 문서 ${a.overflow} 패널 ${a.bodyOverflow}`);
+          for (const row of a.clipped) auditClip.push(`${t}: ${row}`);
+          if (a.bad) auditBad.push(`${t}: undefined/null/NaN`);
+        }
+      };
+      await auditOne(tag);
+      // 글꼴이 없는 기기(넓은 대체 글자)에서도 넘침·잘림 0 인지 같은 화면을 다시 잰다.
+      await wideFont(p, host, true);
+      await p.waitForTimeout(40);
+      await auditOne(tag + '-wide');
+      await wideFont(p, host, false);
       const r = await hangulLeft(p);
       left[tag] = r.left; pendingAll[tag] = r.pending;
     };

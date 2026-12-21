@@ -571,6 +571,21 @@ export const langSurfaceAudit = (p, host = null) => p.evaluate((host) => {
   };
 }, host);
 
+// #3045 언어 점검: 글꼴이 없는 기기 흉내 — 넓은 대체 글자(monospace + 자간·낱말 간격)를 잠시 씌운다.
+// host: 'arcade' = 놀이 그림자 뿌리 · 'me' = 동의 설정 창(#me) · 기본 = #cupBox.
+export const wideFont = (p, host, on) => p.evaluate(({ host, on }) => {
+  const where = host === 'arcade' ? document.getElementById('arcade')?.shadowRoot : document.head;
+  if (!where) return false;
+  for (const old of where.querySelectorAll('style.ltWideFont')) old.remove();
+  if (!on) return true;
+  const scope = host === 'arcade' ? '*' : host === 'me' ? '#me, #me *' : '#cupBox, #cupBox *';
+  const st = document.createElement('style');
+  st.className = 'ltWideFont';
+  st.textContent = scope + '{font-family:monospace !important;letter-spacing:.26em;word-spacing:.3em}';
+  where.append(st);
+  return true;
+}, { host, on });
+
 export const cupAudit = (p) => p.evaluate(() => {
   const d = document.getElementById('cupBox');
   if (!d || !d.open) return { open: false };
