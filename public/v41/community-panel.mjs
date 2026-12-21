@@ -234,10 +234,10 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    sortOptions[i].classList.toggle('is-active',i===sortActive);
   });
   setChipLabel(sortButton,(sortItems.find(([value])=>value===sortSelect.value)||sortItems[0])[1]);
-  sortButton.setAttribute('aria-activedescendant',sortOptions[sortActive]?.id||'');
+  if(!sortMenu.hidden)sortMenu.setAttribute('aria-activedescendant',sortOptions[sortActive]?.id||'');
  };
- const closeSort=()=>{sortMenu.hidden=true;sortButton.setAttribute('aria-expanded','false');sortButton.removeAttribute('aria-activedescendant');};
- const openSort=()=>{sortActive=Math.max(0,sortItems.findIndex(([v])=>v===sortSelect.value));paintSort();sortMenu.hidden=false;sortButton.setAttribute('aria-expanded','true');pinMenu(sortMenu,sortButton,168);};
+ const closeSort=()=>{sortMenu.hidden=true;sortButton.setAttribute('aria-expanded','false');sortMenu.removeAttribute('aria-activedescendant');};
+ const openSort=()=>{sortActive=Math.max(0,sortItems.findIndex(([v])=>v===sortSelect.value));paintSort();sortMenu.hidden=false;sortButton.setAttribute('aria-expanded','true');sortMenu.setAttribute('aria-activedescendant',sortOptions[sortActive]?.id||'');pinMenu(sortMenu,sortButton,168);};
  function chooseSort(value){
   const changed=sortSelect.value!==value;sortSelect.value=value;paintSort();closeSort();sortButton.focus();
   if(changed)sortSelect.onchange?.();
@@ -680,7 +680,7 @@ if(heading)heading.textContent=Math.max(visibleCommentCount,Number(item.stats?.c
    // 답글 쓰기 칸 — 그 댓글 바로 아래에 열린다. 권한·길이·횟수·로그인 안내는 보통 댓글과 같은 길을 쓴다.
    const formFor=(comment)=>{
     const form=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini',t('explore.replySubmit'));
-    input.maxLength=1000;input.required=true;input.placeholder=t('explore.replyPlaceholder');submit.type='submit';
+    input.maxLength=1000;input.required=true;input.placeholder=t('explore.replyPlaceholder');input.setAttribute('aria-label',t('explore.replyInputAria'));submit.type='submit';
     form.append(input,submit);
     input.addEventListener('focus',()=>requireLogin?.());
     form.onsubmit=async event=>{
@@ -700,7 +700,7 @@ if(heading)heading.textContent=Math.max(visibleCommentCount,Number(item.stats?.c
    if(!state.expanded&&threads.length>3){const more=el('button','community-mini',t('explore.allComments'));more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
 // #1918 15번: 서버가 더 있다고 하면 이전 댓글을 이어 받는 단추를 둔다(상한으로 막지 않는다).
 if(state.nextBefore){const older=el('button','community-mini',state.moreBusy?t('explore.commentsMoreLoading'):t('explore.commentsOlder'));older.type='button';older.disabled=!!state.moreBusy;older.onclick=()=>loadOlder();rows.append(older);}
-   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini',t('explore.treeCommentSubmit'));input.maxLength=1000;input.required=true;input.placeholder=t('explore.treeCommentPlaceholder');submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;nearNote(write,commentMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted',t('explore.commentLoginRetained')),login=el('a','community-link',t('explore.loginNewWindow'));login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item,1);};host.replaceChildren(rows,write);
+   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini',t('explore.treeCommentSubmit'));input.maxLength=1000;input.required=true;input.placeholder=t('explore.treeCommentPlaceholder');input.setAttribute('aria-label',t('explore.treeCommentInputAria'));submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;nearNote(write,commentMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted',t('explore.commentLoginRetained')),login=el('a','community-link',t('explore.loginNewWindow'));login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item,1);};host.replaceChildren(rows,write);
   };
   // 이전 댓글 묶음을 이어 받는다(받은 것과 겹치는 댓글은 한 번만 보인다).
 const loadOlder=async()=>{
@@ -734,7 +734,7 @@ if(Array.isArray(state.list)){draw();return;}
   if(row.dataset.editing==='1')return;row.dataset.editing='1';
   const original=comment.body||'';const head=row.querySelector('small'),body=row.querySelector('p'),tools=row.querySelector('.community-comment-tools');
   row.replaceChildren();
-  const form=el('form','community-comment-edit'),input=el('textarea','',original);input.maxLength=1000;input.required=true;input.value=original;
+  const form=el('form','community-comment-edit'),input=el('textarea','',original);input.maxLength=1000;input.required=true;input.value=original;input.setAttribute('aria-label',t('explore.commentEditInputAria'));
   const save=el('button','community-mini',t('explore.commentSave'));save.type='submit';
   const cancel=el('button','community-link',t('explore.commentCancel'));cancel.type='button';
   form.append(input,save,cancel);
