@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { startV5Server } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
+import { launchBrowserWithYouTubeFake } from './helpers/youtube-fake.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 // 빌드한 것이 있으면 배포와 같은 dist 로, 없으면 public 으로 돈다(/v5/ 는 어느 쪽이든 같은 파일이다).
@@ -31,7 +32,7 @@ const nick = (p) => p.evaluate(() => Store.nick);
 
 test('#2840 2 연결 화면: 4.x 로그인으로 들어가 링크를 담으면 4.1 이 읽는 같은 트리가 생기고, 로그아웃하면 나간다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const { p, errors, go } = await page(browser, server.origin);
 
@@ -76,7 +77,7 @@ test('#2840 2 연결 화면: 4.x 로그인으로 들어가 링크를 담으면 4
 test('#2840 2 연결 화면: 둘러보기에는 서버가 준 공개 순간만 나오고, 내 비공개 트리 이름은 보이지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const SHARE = 'shareAAAAAAAAAAAAAAAAAAAA1';
   const server = await startV5Server({ root: SITE, moments: [{ id: 'm1', videoId: VIDEO, shareId: SHARE, treeTitle: '공개 트리', title: '첫 영상', note: '좋아', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }] });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const { p, errors, go } = await page(browser, server.origin, { width: 390, theme: 'light' });
   await go('/auth/login?next=%2Fv5%2F');
@@ -94,7 +95,7 @@ test('#2840 2 연결 화면: 둘러보기에는 서버가 준 공개 순간만 �
 // #2840 2-2 반응 연결: 화면의 기존 자리(마음·댓글 단추, 흐르는 댓글, 팔로우한 러비)가 4.1 서버와 오간다.
 test('#2840 반응 연결 화면: 마음·댓글이 4.1 과 오가고 팔로우 목록이 새로고침 뒤에도 화면에 남는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const { p, errors, go } = await page(browser, server.origin);
   await go('/v5/');
@@ -171,7 +172,7 @@ test('#2840 반응 연결 화면: 마음·댓글이 4.1 과 오가고 팔로우 
 // #2884 ① 화면: 로그인한 채로 놀이를 끝내면 판 요약이 서버에 남고, 다른 기기(빈 저장소)에서 그 트리를 열면 결과와 [이 놀이 다시 하기]가 보인다.
 test('#2884 ① 화면: 끝난 놀이 기록이 서버에 남아 다른 기기의 트리 화면에 결과·다시 하기가 보인다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
 
   // 기기 1(1280): 로그인 → 놀이 결과를 세우고(arcade.finish 가 하는 일 그대로) 서버에 남긴 뒤 트리로 심는다.
@@ -237,7 +238,7 @@ test('#2884 ① 화면: 끝난 놀이 기록이 서버에 남아 다른 기기�
 // #2840 2-3 화면: 새 소식 종(안 읽은 수 · 열면 읽음)과 가져가기(남의 공개 트리 → 내 공간에 심기)가 4.1 서버와 오간다.
 test('#2840 새 소식·가져가기 화면: 종의 안 읽은 수가 4.1 소식과 같고 열면 읽음이 되며, 남의 공개 트리를 화면에서 담아 새로고침 뒤에도 남는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const { p, errors, go } = await page(browser, server.origin);
   const other = await page(browser, server.origin);
@@ -318,7 +319,7 @@ async function device(browser, origin, { width = 1280, as = 'subject-a' } = {}) 
 // #2896: 끝낸 놀이 결과가 홈 '아직 안 심은 놀이'에 남고, 다른 기기에서도 서버 기록으로 같은 결과를 열어 심는다.
 test('#2896 화면: 끝낸 놀이가 홈의 아직 안 심은 놀이에 남고, 다른 기기에서 서버 기록으로 열어 심는다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
 
   // 기기 1(1280): 놀이를 끝낸 직후처럼 결과 초안을 세우고 서버에도 남긴다(심기 전).
@@ -400,7 +401,7 @@ test('#2896 화면: 끝낸 놀이가 홈의 아직 안 심은 놀이에 남고, 
 // #2917: 같은 놀이 두 판 카드는 언제 한 판인지(방금·오늘 시각·어제)로 서로 구분되고, 결과 화면 뒤로가기는 홈 카드→홈, 놀이 목록→목록으로 간다.
 test('#2917 화면: 같은 놀이 두 판 카드 글자가 서로 다르고, 결과 뒤로가기가 홈 카드→홈·놀이 목록→목록으로 간다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const a = await device(browser, server.origin, { width: 1280 });
 
@@ -497,7 +498,7 @@ test('#2917 화면: 같은 놀이 두 판 카드 글자가 서로 다르고, 결
 // #2897: v5 트리 화면이 서버의 공개·둘러보기 값을 그대로 읽고, 바꾸면 서버(4.1 과 같은 자리)에 저장된다.
 test('#2897 화면: 트리 화면이 서버 공개·둘러보기 상태를 그대로 읽고, 바꾸면 서버와 4.1 값이 같이 바뀐다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const a = await device(browser, server.origin, { width: 1280 });
   const key = await a.p.evaluate(async () => (await account.save({ name: '공개 상태 트리', skin: 'mind', moments: [
@@ -549,7 +550,7 @@ test('#2898 화면: v5 댓글 입력이 1000자까지 허용하고 60자를 넘�
   const SHARE_B = 'share' + 'B'.repeat(20);
   const shareA = 'share' + 'A'.repeat(20);
   const server = await startV5Server({ root: SITE, moments: [{ id: 'b-moment-0001', videoId: 'dQw4w9WgXcQ', shareId: SHARE_B, treeTitle: '공개 트리', title: '첫 영상', note: '좋아', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }] });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   // B 트리(4.1 형식)를 저장하고 공개한다 — 둘러보기 댓글 대상.
   const bCookie = { cookie: 'lt5test=subject-b', 'content-type': 'application/json' };
@@ -602,7 +603,7 @@ test('#2898 화면: v5 댓글 입력이 1000자까지 허용하고 60자를 넘�
 // #2926: 결과 화면의 뒤로 ‹ · [이 놀이 다시 하기] · [내 공간에 심기] 누르는 칸이 44×44 이상이고 서로 겹치지 않는다(1280·390).
 test('#2926 화면: 결과 화면 세 단추의 누르는 칸이 44×44 이상이고 겹침 0(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [1280, 390]) {
     const dev = await device(browser, server.origin, { width });
@@ -649,7 +650,7 @@ test('#2926 화면: 결과 화면 세 단추의 누르는 칸이 44×44 이상�
 // #2950: 나만 보기(비공개) 트리에서는 공개 주소(shareId)가 없어 4.1 반응 저장소에 마음을 넣을 수 없다 — 내 기기에 '내 마음'으로 저장한다.
 test('#2950 화면: 나만 보기 트리에서 누른 마음이 저장되고 새로고침에도 남는다(실패 안내 없음)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const a = await device(browser, server.origin, { width: 1280 });
   const key = await a.p.evaluate(async () => (await account.save({ name: '음악', skin: 'mind', moments: [
@@ -679,7 +680,7 @@ test('#2950 화면: 나만 보기 트리에서 누른 마음이 저장되고 새
 test('#2953 화면: 댓글에 역할 표시·공개 아이디가 보이고, 화면 언어와 다른 댓글에만 번역 보기가 붙는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const SHARE = 'share' + 'C'.repeat(20);
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' }, roles: { 'subject-b': 'ai_customer' } });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const a = await device(browser, server.origin, { width: 1280 });
   const key = await a.p.evaluate(async () => (await account.save({ name: '댓글 역할 트리', skin: 'mind', moments: [
@@ -748,7 +749,7 @@ test('#2953 화면: 댓글에 역할 표시·공개 아이디가 보이고, 화�
 // #2954: 아래 줄 휴지통 자리를 '⋯'(더 보기)로 바꾸고 안에 '다른 트리로 옮기기'·'지우기'. 옮기기는 4.1 순간 옮기기와 같은 서버 길(워크스페이스 PATCH).
 test('#2954 화면: ⋯ 안의 다른 트리로 옮기기·지우기가 4.1 워크스페이스에 그대로 저장되고, 남의 트리에는 보이지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const a = await device(browser, server.origin, { width: 1280 });
   const keys = await a.p.evaluate(async () => {
@@ -847,7 +848,7 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
   const SHARE_B = 'share' + 'W'.repeat(20);
   const stamp = '2026-12-18T00:00:00.000Z';
   const server = await startV5Server({ root: SITE, shares: { [SHARE_B]: { tree: { title: 'B 공개 트리', createdAt: stamp, moments: [{ id: 'b-m-1', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: '순간', startSeconds: 2, endSeconds: 8, createdAt: stamp }] }, share: { owner: { handle: 'tester_b' } } } } });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const LABEL = '러브트리 4.1 화면으로 가기';
   const boxOf = (p, sel) => p.evaluate((src) => { const a = document.querySelector(src); if (!a) return null; const r = a.getBoundingClientRect(); return { text: a.textContent, href: a.getAttribute('href'), label: a.getAttribute('aria-label'), w: r.width, h: r.height, left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }, sel);
@@ -904,7 +905,7 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
 // #2951 · #2955: 순간 끝↔처음 넘기기·번호 판·첫 흐르는 댓글 1초 안/반복, 영상 보기 세 가지와 전체 화면(1280·390).
 test('#2951·#2955 화면: 끝↔처음 넘기기·번호로 가기·첫 흐르는 댓글 1초 안·보기 전환 뒤 폭과 겹침 0(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const VIDEO = 'dQw4w9WgXcQ';
   const moments = Array.from({ length: 4 }, (_, i) => ({ momentKey: 'view-moment-000' + (i + 1), id: VIDEO, start: i * 10, hit: i * 10 + 1, end: i * 10 + 8, whole: false, out: false, note: '순간 ' + (i + 1), memo: '', shape: '하트', vertical: false, videoTitle: '영상' }));
@@ -1101,7 +1102,7 @@ test('#2951·#2955 화면: 끝↔처음 넘기기·번호로 가기·첫 흐르�
 // #2972: 흐르는 댓글 단추 끄기(aria-pressed·띠 숨김·기기 기억), 보기 바꾸기(오른쪽 칸 이 순간 댓글 ↔ 트리 모양), 다음 순간 뒤 흐르는 댓글 시작.
 test('#2972 화면: 흐르는 댓글을 끄면 띠가 숨고, 보기 바꾸기로 이 순간 댓글↔트리 모양이 바뀌며, 다음 순간에도 댓글이 곧 나온다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const a = await device(browser, server.origin, { width: 390 });
   const key = await a.p.evaluate(async () => (await account.save({ name: '보기 트리', skin: 'mind', moments: [
@@ -1181,7 +1182,7 @@ test('#2995 화면: 옮기기 판의 트리 목록이 늦게 와도 결국 표�
     delay: (path) => path === '/api/workspace' && mode === 'slow' ? 1200 : 0,
     fail: (path) => path === '/api/workspace' && mode === 'fail' ? 503 : 0
   });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const a = await device(browser, server.origin, { width: 1280 });
   const keys = await a.p.evaluate(async () => {
@@ -1266,7 +1267,7 @@ async function langPage(browser, origin, lang) {
 
 test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀이 입구·대문에 코드에 박힌 한글이 남지 않는다(사전 대체 ko 문구는 번역 대기로 보고)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const left = {}, pendingAll = {};
   for (const lang of LANGS5.filter((l) => l !== 'ko')) {
@@ -1317,7 +1318,7 @@ test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀�
 
 test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르고, v5 에서 고르면 4.1 저장값도 바뀌며, 4.1 링크는 ?lang 을 단다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
   // 4.1 에서 English 를 골라 둔 사람(lt41.lang=en), 브라우저는 한국어.
@@ -1362,7 +1363,7 @@ test('#3000 언어 잇기: 4.1 에서 고른 언어(lt41.lang)를 v5 가 따르�
 // 우리 4.1 단추(#2959)와 로그인/계정(4.x 공통 로그인)은 그대로 둔다. 메뉴는 저마다 제 화면으로 간다.
 test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단추·로그인을 지키고, 그림 404 0 · 겹침 0 · 누름 44px(1366·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const LABEL = '러브트리 4.1 화면으로 가기';
   const MENU = ['홈', '순간', '트리', '놀이', '러비', '담기', '나의 공간'];
@@ -1484,6 +1485,8 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     // 홈 그림은 모두 실제로 받아진다
     await dev.go('/v5/');
     await dev.p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    // 그림은 화면에 붙은 뒤에 받아지기 시작한다 — 다 받아질 때까지(최대 8초) 기다린 뒤 빈 그림이 없는지 본다.
+    await dev.p.waitForFunction(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src')).every((i) => i.complete), null, { timeout: 8000 });
     const empty = await dev.p.evaluate(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src') && !(i.naturalWidth > 0)).map((i) => i.getAttribute('src')));
     assert.deepEqual(empty, [], width + ': 그림이 비어 있지 않다');
     assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
@@ -1538,7 +1541,7 @@ test('#3000 트리·러비·사람 화면: 메뉴가 진짜 화면으로 가고 
       { id: 'm2', videoId: VIDEO, shareId: SHARE_B, treeTitle: '남의 공개 트리', title: '리센느 원이 직캠', note: '좋아', startSeconds: 6, endSeconds: 14, owner: { handle: 'tester_b' } }
     ]
   });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
 
   // 공개 트리 둘(러비 목록 = 공개 트리가 있는 회원): tester_a 와 tester_b.
@@ -1695,7 +1698,7 @@ test('#3000 트리·러비·사람 화면: 메뉴가 진짜 화면으로 가고 
 // #3021: 운영(서버 연결) 화면에는 샘플 자료가 실제처럼 섞이지 않고, 예시에는 '러브트리 추천' 표시가 붙는다.
 test('#3021 서버 연결 화면: 홈 놀이 줄과 순간 예시에 러브트리 추천 표시가 붙고 예시에게는 팔로우 단추가 없다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const dev = await device(browser, server.origin, { width: 1280 });
   const { p } = dev;
@@ -1780,7 +1783,7 @@ const tightOn = (p) => p.evaluate(() => {
 
 test('#3000 묶음 C 화면: 보기 15종(2판)이 열리고 · 넘침 0 · 누름 칸 44px · 모양 메뉴가 쪽지 입력 위에서 눌린다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const NAMES15 = ['나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'];
   for (const width of [1366, 390]) {
@@ -1821,7 +1824,7 @@ test('#3000 묶음 C 화면: 보기 15종(2판)이 열리고 · 넘침 0 · 누�
 
 test('#3000 묶음 C 쪽지: 재생 중 메모 세 모양·줄별 시각·접으면 영상이 커지고, 새로고침·다른 기기에도 남으며 남의 트리는 공개한 메모만 보인다', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const a = await device(browser, server.origin, { width: 1366 });
   const key = await saveTree(a);
@@ -1909,7 +1912,7 @@ test('#3000 묶음 C 쪽지: 재생 중 메모 세 모양·줄별 시각·접으
 
 test('#3000 묶음 C 수정목록: ① 보드 도구(첫 방문에도 눌림·남의 트리엔 없음) ② 쪽지 입력 중 모양 메뉴·열린 책 유지 ⑤ 달력 기념일 ⑥ 서재 표지·메모·재생 단추 하나', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const dev = await device(browser, server.origin, { width: 1366 });
   const key = await saveTree(dev, { memo: '첫 순간의 메모', skin: 'shelf' });
@@ -2028,7 +2031,7 @@ test('#3000 묶음 C 수정목록: ① 보드 도구(첫 방문에도 눌림·�
 
 test('#3000 묶음 C #2952 배치: 영상 → 조작 줄 → 띠 → 입력칸 차례, 두 띠 높이가 같고, 이어 보기·섞어 보기가 아이콘 단추이며 크게 보기에도 [마음]·[댓글]·입력칸이 남는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [1366, 390]) {
     const dev = await device(browser, server.origin, { width });
@@ -2110,7 +2113,7 @@ const arcadeAudit = (p) => p.evaluate(() => {
 test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가 한 번만 뜨며 ? 로 다시 보이고, 결과·놀이 수·2인 방이 서버에 남는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   let clock = new Date('2026-12-20T09:00:00.000Z');
   const server = await startV5Server({ root: SITE, now: () => clock, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
 
   const A = await playMe(browser, server.origin, 'subject-a');
@@ -2254,7 +2257,7 @@ async function fGuest(browser, origin, width, url) {
 
 test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 공유 → 게스트가 공유 주소로 보기 → 남의 변경 403 · 비공개·취소 안내 · 깔끔하게 (1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [1366, 390]) {
     const dev = await device(browser, server.origin, { width });
@@ -2446,7 +2449,7 @@ test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 �
 // #3021 발견 게시물 화면: 뭐야, 이 사람? 놀이에서 올리기(공개 범위·공개 아이디) → 보기·반응(나도 빠졌어) → 다음 발견이 같은 영상으로 안 돌아간다.
 test('#3021 발견 화면: 놀이에서 올리기(공개 범위·공개 아이디 왕복) → 다른 사람이 보고 반응 → 다음 발견이 같은 영상으로 안 돌아간다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' } });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const openAs = async (as, width) => {
     const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', isMobile: width === 390, hasTouch: width === 390 });
@@ -2583,7 +2586,7 @@ const heroHead = (p) => p.evaluate(() => {
 
 test('#3000 묶음 B 게스트 홈 hero: 로그인 안 한 첫 화면 · ?font=a·b 글자 크기 · 실제 놀이 예시에 러브트리 추천 표시 · 44px · 대문 가는 길 · 로그인하면 기존 홈 (1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [1366, 390]) {
     // 기본(주소에 font 없음) = 2판 기본값 b: 1366 50.54px/320 · 390 29.25px/320
@@ -2694,7 +2697,7 @@ function shapeAudit() {
 
 test('#3029 고침: 390 쪽지 접기·결과 쪽지 줄·댓글 자리 셋 이름과 안내·보기 4종 겹침 0·누름 44·세계 최다 이름표', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
 
   for (const width of [390, 1366]) {
@@ -2851,7 +2854,7 @@ function shapeAudit15(sel) {
 
 test('#3029 후속 보기 15종: 1366·390 모두 누름 칸 44px 이상·글자 겹침 0·잘림 0·가로 넘침 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [1366, 390]) {
     const dev = await device(browser, server.origin, { width });
@@ -2906,7 +2909,7 @@ test('#3029 후속 보기 15종: 1366·390 모두 누름 칸 44px 이상·글자
 
 test('#3022 대문: 메뉴 읽기 이름이 일본어이고 예시는 러브트리 추천 표시이며 영문 장식·지어낸 한글 문장이 없다(390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const { p, errors, go } = await page(browser, server.origin, { width: 390, theme: 'light', lang: 'ja' });
   await go('/v5/door');
@@ -2967,7 +2970,7 @@ test('#3021 6번 취향 월드컵 화면: 만들기(4~64개·공개 아이디 �
     handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-admin': 'tester_admin' },
     roles: { 'subject-admin': 'admin' }
   });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
   t.after(async () => { await browser.close(); await server.close(); });
   const A = await playMe(browser, server.origin, 'subject-a', 1366);
   const B = await playMe(browser, server.origin, 'subject-b', 390);
@@ -3159,4 +3162,88 @@ test('#3021 6번 취향 월드컵 화면: 만들기(4~64개·공개 아이디 �
   assert.equal(cHandle, 'tester_c', '공개 아이디가 만들어졌다');
   assert.deepEqual(A.errors, [], 'A 화면 오류 0'); assert.deepEqual(B.errors, [], 'B 화면 오류 0'); assert.deepEqual(C.errors, [], 'C 화면 오류 0'); assert.deepEqual(D.errors, [], 'D 화면 오류 0');
   await A.ctx.close(); await B.ctx.close(); await C.ctx.close(); await D.ctx.close();
+});
+
+// #3044 후속: 영상 재생 실패(유튜브가 임베드를 거절: onError 150) 조건에서 v5 재생기 화면 모두 페이지 오류 0·멈춤 없음·안내.
+// 유튜브 IFrame API 대역(tests/helpers/youtube-fake.mjs)이 onError 를 보내게 해 로컬에서도 CI 와 같은 조건을 만든다.
+test('영상 재생 실패 조건: 유튜브가 임베드를 거절해도 v5 재생기 화면 모두 페이지 오류 0·다음/닫기 동작·안내', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
+  const browser = await launchBrowserWithYouTubeFake(chromium);
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await playMe(browser, server.origin, 'subject-a', 1366);
+  const { p } = dev;
+  const armFail = () => p.evaluate(() => { const yt = (window.__yt = window.__yt || {}); yt.fail = true; yt.failCode = 150; });
+  const saved = await p.evaluate(() => account.save({ name: 'Fail Tree', skin: 'mind', moments: [
+    { momentKey: 'fail-m-1', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: 'first', memo: '', shape: '하트', vertical: false, videoTitle: '' },
+    { momentKey: 'fail-m-2', id: 'dQw4w9WgXcQ', start: 6, hit: 7, end: 9, whole: false, out: false, note: 'second', memo: '', shape: '하트', vertical: false, videoTitle: '' }
+  ] }));
+  const cupId = await p.evaluate(async () => {
+    const c = await account.cupCreate({ title: 'Fail Cup', field: 'music', visibility: 'public',
+      candidates: [0, 1, 2, 3].map((i) => ({ kind: 'link', videoId: 'dQw4w9WgXcQ', start: i * 4, end: i * 4 + 4 })) });
+    return c.cupId;
+  });
+
+  // 1) 트리 화면: 순간을 틀면 재생 오류 → 안내 문구 + 잠시 뒤 다음 순간으로 넘어간다(멈추지 않는다).
+  await p.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(saved.key), { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await armFail();
+  await p.waitForTimeout(300);
+  await p.evaluate(() => document.getElementById('seeStill').click());
+  await p.waitForFunction(() => /여기서는 재생이 막힌 영상이에요|볼 수 없는 영상이에요/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 8000 });
+  assert.match(await p.evaluate(() => document.getElementById('toast').textContent), /여기서는 재생이 막힌 영상이에요/, '트리: 재생 실패 안내 문구');
+  await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 8000 });
+  assert.equal(await p.evaluate(() => TreePage.at), 1, '트리: 막힌 순간은 안내 뒤 다음 순간으로 넘어간다');
+  await p.locator('#seePrev').click();
+  await p.waitForFunction(() => TreePage.at === 0, null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => TreePage.at), 0, '트리: 이전/다음 단추는 그대로 동작한다');
+
+  // 2) 취향 월드컵 대진: 구간을 자동 재생하다 거절돼도 페이지 오류 0, 고르기·결과까지 이어진다.
+  await p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof CupUi === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await armFail();
+  await p.evaluate((id) => CupUi.openPlay(id), cupId);
+  await p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupStart'), null, { timeout: 10000 });
+  await p.locator('#cupBox').locator('#cupStart').click();
+  await p.waitForFunction(() => !!document.querySelector('#cupBox [data-pick="0"]'), null, { timeout: 10000 });
+  await p.waitForTimeout(500);
+  await p.locator('#cupBox').locator('[data-pick="0"]').click();
+  await p.waitForFunction(() => (document.querySelector('#cupBox .cupRound')?.textContent || '').includes('2 / 2'), null, { timeout: 10000 });
+  await p.locator('#cupBox').locator('[data-pick="1"]').click();
+  await p.waitForFunction(() => { const t = document.querySelector('#cupBox .cupRound')?.textContent || ''; return !!t && !t.includes('2 / 2') && !!document.querySelector('#cupBox [data-pick="0"]'); }, null, { timeout: 10000 });
+  await p.locator('#cupBox').locator('[data-pick="0"]').click();
+  await p.waitForFunction(() => !!document.querySelector('#cupBox #cupAgain'), null, { timeout: 10000 });
+  assert.equal(await p.locator('#cupBox').locator('#cupAgain').isVisible(), true, '월드컵: 재생 실패 뒤에도 고르기·결과가 이어진다');
+  await p.locator('#cupBox').locator('#cupCloseX').click();
+  await p.waitForFunction(() => !document.getElementById('cupBox')?.open, null, { timeout: 5000 });
+
+  // 3) 놀이(뭐야, 이 사람?): 대진 영상이 거절돼도 멈추지 않고 안내·다음 단추가 동작한다.
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+  await skipTour(p);
+  await p.locator('#arcade').locator('.askPlay').click();
+  await p.locator('#arcade').locator('[data-a="3"]').waitFor({ timeout: 10000 });
+  await p.waitForTimeout(700);
+  await p.locator('#arcade').locator('[data-a="3"]').click();
+  await p.locator('#arcade').locator('#discTitle').waitFor({ timeout: 10000 });
+  assert.equal(await p.locator('#arcade').locator('#discTitle').isVisible(), true, '놀이: 재생이 막혀도 다음 화면으로 이어진다');
+  await p.locator('#arcade').locator('#discCancel').click();
+  await p.evaluate(() => Arcade.shut());
+
+  // 4) 대문(예시 휴대폰 재생): 거절돼도 페이지 오류 0, 화면은 그대로.
+  await p.goto(server.origin + '/v5/door', { waitUntil: 'load' });
+  await p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#piles .pile'), null, { timeout: 20000 });
+  await armFail();
+  await p.waitForTimeout(1500);
+  assert.equal(await p.evaluate(() => !!document.getElementById('door').shadowRoot.querySelector('#piles .pile')), true, '대문: 재생이 막혀도 예시 자리가 남는다');
+
+  // 5) 감상(순간 릴): 거절된 영상은 건너뛰고 다음으로 간다(멈추지 않는다).
+  await p.goto(server.origin + '/v5/moments', { waitUntil: 'load' });
+  await p.waitForFunction(() => document.getElementById('reel') && !document.getElementById('reel').hidden, null, { timeout: 20000 });
+  await armFail();
+  await p.waitForTimeout(1500);
+  assert.equal(await p.evaluate(() => !document.getElementById('reel').hidden), true, '감상: 재생이 막혀도 화면이 남는다');
+  await p.locator('#rlDown').click();
+  await p.waitForTimeout(400);
+
+  assert.deepEqual(dev.errors, [], '재생 실패 조건 페이지 오류 0');
+  await dev.ctx.close();
 });

@@ -60,6 +60,8 @@ export async function openStage2(browser, base, { width = 1440, height = 900, th
 // window.__ytStall(영상 id 목록, 재생기를 받기 전에 정한다)에 든 영상은 재생이 시작되지 않고 버퍼링(상태 3)에 머문다 — 시작되지 않는 영상.
 export function installFakeYouTube() {
   const reg = window.__yt = { players: [], loads: [], stall: new Set(window.__ytStall || []), last() { return this.players[this.players.length - 1]; } };
+  // #3044 후속: 재생 오류 조건 — window.__ytFail = true | '*' | [영상 번호] 이면 그 영상을 만들거나 부를 때 onError(기본 150)를 보낸다.
+  const failing = (id) => { const f = window.__ytFail; return f === true || f === '*' || (Array.isArray(f) && f.indexOf(id) >= 0); };
   class Player {
     constructor(el, opts) {
       this.opts = opts; this.video = opts.videoId; this.state = -1; this.offset = Number(opts.playerVars?.start) || 0; this.t0 = 0;
@@ -68,14 +70,28 @@ export function installFakeYouTube() {
       el.replaceWith(iframe); this.iframe = iframe;
       reg.players.push(this);
       reg.loads.push({ video: opts.videoId, start: this.offset, end: opts.playerVars?.end ?? null });
-      setTimeout(() => opts.events.onReady({ target: this }), 0);
+      const failNow = failing(opts.videoId);
+      setTimeout(() => {
+        opts.events.onReady({ target: this });
+        if (failNow) setTimeout(() => opts.events.onError?.({ data: Number(window.__ytFailCode) || 150, target: this }), 0);
+      }, 0);
     }
     _set(state) { this.state = state; this.opts.events.onStateChange({ data: state, target: this }); }
-    playVideo() { if (this.state === 1) return; if (reg.stall.has(this.video)) { this._set(3); return; } this.t0 = Date.now(); this._set(1); }
+    playVideo() { if (this.state === 1) return; if (failing(this.video)) return; if (reg.stall.has(this.video)) { this._set(3); return; } this.t0 = Date.now(); this._set(1); }
     pauseVideo() { if (this.state !== 1) return; this.offset = this.getCurrentTime(); this._set(2); }
+    mute() {}
+    unMute() {}
+    seekTo(sec) { this.offset = Number(sec) || 0; this.t0 = Date.now(); }
+    getDuration() { return 60; }
     getPlayerState() { return this.state; }
     getCurrentTime() { return this.state === 1 ? this.offset + (Date.now() - this.t0) / 1000 : this.offset; }
-    loadVideoById(arg) { this.offset = arg.startSeconds || 0; this.video = arg.videoId; this.iframe.dataset.video = arg.videoId; reg.loads.push({ video: arg.videoId, start: this.offset, end: arg.endSeconds ?? null }); if (reg.stall.has(arg.videoId)) { this._set(3); return; } this.t0 = Date.now(); this._set(1); }
+    loadVideoById(arg) {
+      this.offset = arg.startSeconds || 0; this.video = arg.videoId; this.iframe.dataset.video = arg.videoId;
+      reg.loads.push({ video: arg.videoId, start: this.offset, end: arg.endSeconds ?? null });
+      if (failing(arg.videoId)) { this.state = -1; setTimeout(() => this.opts.events.onError?.({ data: Number(window.__ytFailCode) || 150, target: this }), 0); return; }
+      if (reg.stall.has(arg.videoId)) { this._set(3); return; }
+      this.t0 = Date.now(); this._set(1);
+    }
     getIframe() { return this.iframe; }
     emitEnded() { this._set(0); }
     destroy() { this.iframe.remove(); }

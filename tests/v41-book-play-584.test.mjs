@@ -12,6 +12,8 @@ import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './hel
 //  (5·6) 머리줄: 1장|2장 한 묶음, 돋보기 아이콘+금색, 말풍선 설명, '여기까지 온 길'→'이어진 순간'.
 // 크롬이 없는 곳에서는 실행 시험을 건너뛴다 — 이유를 남긴다.
 import {waitForShownScreen} from './helpers/visible-frame.mjs';
+// #3044 후속: 이어 보기 재생 오류 시험 — 유튜브 재생기 대역(공식 IFrame API 와 같은 이름만 흔내 낸다).
+import {FAKE_YT_SOURCE, FAKE_YT_EMBED_HTML} from './helpers/youtube-fake.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectYoutubeIframe, countYoutubeAutoplay } from './helpers/youtube-embed-audit.mjs';
@@ -1764,7 +1766,8 @@ test('792 실행: #1468 재생기를 불러오지 못해도 이어 보기의 이
         assert.equal(second.title, '순간 2', `${run.width}: 순간 제목도 바뀐다`);
         assert.equal(second.covers, 1, `${run.width}: 다음 순간의 표지 한 장`);
         // 이전: 첫 순간으로 돌아온다.
-        await click('pbPrev');
+        await frame.waitForTimeout(700);
+      await click('pbPrev');
         assert.match((await read()).meta, / · 1 \/ 26$/, `${run.width}: 이전 순간으로 돌아온다`);
         // 마지막 순간(칩으로 간다): 다음은 잠기고 '다 봤어요'가 아니다 — 아무것도 재생하지 않았다.
         await frame.evaluate(() => document.querySelector('#pbChips .playback-chip:last-child').click());
@@ -1785,6 +1788,57 @@ test('792 실행: #1468 재생기를 불러오지 못해도 이어 보기의 이
   }
 });
 
+
+// #3044 후속: 유튜브가 재생을 거절(onError 150)하면 그 순간을 건너뛰고 안내한 뒤 다음 순간으로 넘어간다 — 페이지 예외 0, 이전·다음·닫기 동작.
+test('#3044 후속 이어 보기 재생 오류 — 첫 순간이 거절돼도 건너뛰고 다음 순간을 이어서 재생한다(1440)', { skip, timeout: 180000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const yt = [
+      ['**/www.youtube.com/iframe_api*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: FAKE_YT_SOURCE })],
+      ['**/www.youtube.com/embed/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: FAKE_YT_EMBED_HTML })]
+    ];
+    const { ctx, frame, errors } = await openBook(browser, 1440, 900, yt);
+    try {
+      // 첫 순간(h0000000001)만 임베드가 거절된다 — 대역 재생기가 onError 150 을 보낸다.
+      await frame.evaluate(() => { window.__yt = window.__yt || {}; window.__yt.fail = ['h0000000001']; window.__yt.failCode = 150; });
+      const read = () => frame.evaluate(() => ({
+        open: document.getElementById('playback').classList.contains('open'),
+        meta: document.getElementById('pbMeta').textContent,
+        status: document.getElementById('pbStatus').textContent,
+        players: (window.__yt && window.__yt.players || []).length,
+        playerIsFrame: document.getElementById('pbPlayer')?.tagName === 'IFRAME',
+        firstChipOff: document.querySelector('#pbChips .playback-chip')?.classList.contains('is-unavailable') === true,
+        firstChipAria: document.querySelector('#pbChips .playback-chip')?.getAttribute('aria-disabled')
+      }));
+      const click = (id) => frame.evaluate((x) => document.getElementById(x).click(), id);
+      await click('playAllBtn');
+      await frame.waitForFunction(() => document.getElementById('playback').classList.contains('open'), null, { timeout: 20000 });
+      // 거절을 받으면 안내를 남기고, 잠시 뒤 다음 순간(2 / 26)으로 넘어간다.
+      await frame.waitForFunction(() => document.getElementById('pbStatus').textContent === '볼 수 없는 순간을 건너뛰었어요. 다음 순간으로 넘어갈게요.', null, { timeout: 10000 });
+      await frame.waitForFunction(() => / · 2 \/ 26$/.test(document.getElementById('pbMeta').textContent), null, { timeout: 10000 });
+      await frame.waitForFunction(() => document.getElementById('pbStatus').textContent === '지금 구간 재생 중이에요.', null, { timeout: 10000 });
+      const after = await read();
+      assert.equal(after.open, true, '이어 보기 창은 남는다');
+      assert.match(after.meta, / · 2 \/ 26$/, '다음 순간(2 / 26)으로 넘어간다: ' + after.meta);
+      assert.equal(after.players, 1, '재생기는 하나(대역)');
+      assert.equal(after.playerIsFrame, true, '재생기 틀이 무대에 있다');
+      assert.deepEqual([after.firstChipOff, after.firstChipAria], [true, 'true'], '거절된 첫 순간은 칩에서도 못 보는 순간으로 남는다');
+      // 이전·다음·닫기 단추는 그대로 동작한다(잇단 누름을 막는 0.55초가 지난 뒤 누른다).
+      await frame.waitForTimeout(700);
+      await click('pbNext');
+      await frame.waitForFunction(() => / · 3 \/ 26$/.test(document.getElementById('pbMeta').textContent), null, { timeout: 10000 });
+      await click('pbPrev');
+      await frame.waitForFunction(() => / · 2 \/ 26$/.test(document.getElementById('pbMeta').textContent), null, { timeout: 10000 });
+      await click('pbClose');
+      await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 10000 });
+      assert.deepEqual(errors, [], '페이지 예외 없음');
+    } finally {
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
 
 // #1632: 썸네일 위에는 조작부를 두지 않고 아래 줄에서 키보드로 재생한다.
 test('#1632 영상 재생은 썸네일 아래 44px 조작 줄에만 있다(1440·390 × 밤·정원)', {
