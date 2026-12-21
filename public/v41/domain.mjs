@@ -762,6 +762,18 @@ export function normalizeMapLayout(value, momentIds = null) {
   }
   return Object.keys(out).length ? { views: out } : null;
 }
+// #3016: 지도 '날아가며 보기' 스타일 — map(지도 날기, 기본값) · timeline(시간 줄). 트리 문서의 flyStyle 칸에 담는다(새 표 없음).
+export const FLY_STYLES = Object.freeze(['map', 'timeline']);
+export function normalizeFlyStyle(value) {
+  return value === 'timeline' ? 'timeline' : value === 'map' ? 'map' : '';
+}
+export function editFlyStyle(tree, input, clock = new Date().toISOString()) {
+  const next = normalizeFlyStyle(input?.style);
+  if (!next) throw new Error('날아가며 보기 스타일을 확인해 주세요.');
+  const current = normalizeFlyStyle(tree.flyStyle) || 'map';
+  if (current === next) return tree;
+  return { ...tree, flyStyle: next, updatedAt: clock };
+}
 // 지도 배치를 바꾸거나(자리를 담아) 지운다(layout 없음 → 자동 배치). 바뀐 것이 없으면 같은 트리를 돌려준다.
 export function editMapLayout(tree, input, clock = new Date().toISOString()) {
   const next = normalizeMapLayout(input?.layout, new Set((tree.moments || []).map(moment => moment.id)));
@@ -1365,6 +1377,9 @@ export function validateState(value) {
     // #2622: 지도 배치 — 지운 순간의 자리는 여기서 함께 정리된다(남은 순간 id만 통과).
     const mapLayout = normalizeMapLayout(tree.mapLayout, new Set(moments.map(moment => moment.id)));
     if (mapLayout) out.mapLayout = mapLayout;
+    // #3016: 지도 '날아가며 보기' 스타일(고른 적 있을 때만 남긴다 — 없으면 기본 지도 날기).
+    const flyStyle = normalizeFlyStyle(tree.flyStyle);
+    if (flyStyle) out.flyStyle = flyStyle;
     const provenance = tree.visitSource;
     if (provenance && typeof provenance === 'object' && typeof provenance.shareId === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(provenance.shareId)) {
       const handle = typeof provenance.handle === 'string' && /^[A-Za-z0-9_]{3,20}$/.test(provenance.handle) ? provenance.handle : '';

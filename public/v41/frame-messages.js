@@ -57,6 +57,9 @@
     // #2622: 지도에서 옮긴 자리(보기별 비율 좌표)를 트리 작업 공간 문서에 저장한다. layout이 null이면 자동 배치로 되돌린다.
     mapLayout: fromView('lt41-map-layout', 'requestId, treeId, layout'),
     mapLayoutSaved: fromShell('lt41-map-layout-saved', 'requestId, ok, layout?, error?'),
+    // #3016: 지도 '날아가며 보기' 스타일(지도 날기·시간 줄)을 트리 문서에 저장한다(새 표 없음).
+    mapFlyStyle: fromView('lt41-map-fly-style', 'requestId, treeId, style'),
+    mapFlyStyleSaved: fromShell('lt41-map-fly-style-saved', 'requestId, ok, style?, error?'),
     // #2017: 표지 고르기 창을 연다(서재 ⋯ '표지 바꾸기' · 책 ⋯ '이 순간을 표지로'). momentId가 있으면 그 순간을 표지로 고른 채 연다.
     coverPick: fromView('lt41-cover-pick', 'treeId, momentId?'),
     mediaMetadata: fromView('lt41-media-metadata', 'momentId, url, mediaMetadata'),

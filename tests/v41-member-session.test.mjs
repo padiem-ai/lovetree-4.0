@@ -668,3 +668,17 @@ test('#2622 지도 배치: editMapLayout은 트리 문서에 자리를 담아 �
   session.apply('editMapLayout',{layout:{views:{network:{points:{zzz:[0.1,0.2]},hubs:{}}}}},{treeId:first.treeId});
   assert.equal(session.state().trees[0].mapLayout,undefined,'없는 순간의 자리는 담지 않는다');
 });
+
+test('#3016 지도 날아가며 보기 스타일: editFlyStyle은 트리 문서 flyStyle 칸에 담아 저장하고, 고르지 않은 값은 거절한다',async()=>{
+  const {session,writes}=setup();
+  await session.start();
+  const first=session.apply('new',fields);
+  session.apply('editFlyStyle',{style:'timeline'},{treeId:first.treeId});
+  assert.equal(session.state().trees[0].flyStyle,'timeline');
+  assert.equal(session.snapshot().dirty,true,'서버 저장을 기다린다');
+  await session.act('retry');
+  assert.equal(writes.at(-1).state.trees[0].flyStyle,'timeline','같은 작업 공간 문서로 저장된다');
+  session.apply('editFlyStyle',{style:'map'},{treeId:first.treeId});
+  assert.equal(session.state().trees[0].flyStyle,'map','지도 날기로 되돌릴 수 있다');
+  assert.throws(()=>session.apply('editFlyStyle',{style:'other'},{treeId:first.treeId}),/스타일/);
+});

@@ -1243,6 +1243,6 @@ globalThis.LANG={
  "discoverPickTitle":"루키의 첫 무대",
  "discoverPickReason":"처음 본 순간을 기억하고 싶어요",
  "discoverOwner":"올린 러비",
- "discoverCountsN":"나도 빠졌어 {a} · 저장 {b}"
-
+ "discoverCountsN":"나도 빠졌어 {a} · 저장 {b}",
+ "heroDoor":"대문 구경하기"
 };

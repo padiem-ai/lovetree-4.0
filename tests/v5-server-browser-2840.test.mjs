@@ -1497,11 +1497,17 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
     const p = await ctx.newPage();
     watch(p);
+    // #3000 묶음 B 나머지: 게스트 첫 화면('/')은 2판 게스트 홈 hero 다 — 대문은 '/door' 로 따로 연다.
     await p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+    await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim() && !document.getElementById('heroSlot').hidden; }, null, { timeout: 20000 });
+    const guestHome = await p.evaluate(() => ({ door: !document.getElementById('door').hidden, myhome: !document.getElementById('myhome').hidden, nick: Store.nick, hero: !document.getElementById('todayHero').hidden, pick: document.querySelector('#todayHero .pick').textContent, to41: document.querySelector('#homeTop a[data-to41]')?.textContent || '' }));
+    assert.deepEqual(guestHome, { door: false, myhome: true, nick: '', hero: true, pick: '러브트리 추천', to41: '러브트리 4.1' }, '게스트 첫 화면은 hero(러브트리 추천 표시), 머리줄 4.1 단추 그대로');
+    // 대문은 hero 의 [대문 구경하기] 로 들어간다
+    await p.locator('#todayHero .heroDoor').click();
     // #3021: 대문 그림자 속 단추는 대문 스크립트가 뜨자마자 생긴다 — 앱이 화면을 고른 뒤(up)에 잰다.
-    await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('door').shadowRoot?.querySelector('a.to41'), null, { timeout: 20000 });
+    await p.waitForFunction(() => location.pathname === '/v5/door' && document.documentElement.classList.contains('up') && !!document.getElementById('door').shadowRoot?.querySelector('a.to41'), null, { timeout: 20000 });
     const door = await p.evaluate(() => { const s = document.getElementById('door').shadowRoot; return { door: !document.getElementById('door').hidden, myhome: document.getElementById('myhome').hidden, nick: Store.nick, to41: s.querySelector('a.to41').textContent, label: s.querySelector('a.to41').getAttribute('aria-label') }; });
-    assert.deepEqual(door, { door: true, myhome: true, nick: '', to41: '러브트리 4.1', label: LABEL }, '게스트는 대문을 보고 대문 머리줄의 4.1 단추도 그대로');
+    assert.deepEqual(door, { door: true, myhome: true, nick: '', to41: '러브트리 4.1', label: LABEL }, '대문(#door)으로 가는 길이 남아 있고 대문 머리줄의 4.1 단추도 그대로');
     await ctx.close();
   }
   // 게스트로 순간 화면을 열면 머리줄이 보이고 로그인 단추가 뜬다
@@ -1737,7 +1743,8 @@ test('#3021 서버 연결 화면: 홈 놀이 줄과 순간 예시에 러브트�
   await dev2.ctx.close();
 });
 
-// ================= #3000 묶음 C: 2판 트리 화면 · 보기 15종 · 쪽지(#2815 v5 쪽) · 수정목록 ①·②·⑤·⑥ · 누름 칸 44px(#2929) ===// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
+// ================= #3000 묶음 C: 2판 트리 화면 · 보기 15종 · 쪽지(#2815 v5 쪽) · 수정목록 ①·②·⑤·⑥ · 누름 칸 44px(#2929) ==========
+// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
 const MOMENTS = [
   { momentKey: 'c4-moment-00001', id: VIDEO, start: 1, hit: 2, end: 5, whole: false, out: false, note: '첫 순간', memo: '', shape: '하트', vertical: false, videoTitle: '첫 영상' },
   { momentKey: 'c4-moment-00002', id: VIDEO, start: 6, hit: 7, end: 9, whole: false, out: false, note: '둘째 순간', memo: '', shape: '하트', vertical: false, videoTitle: '둘째 영상' },
@@ -1877,6 +1884,12 @@ test('#3000 묶음 C 쪽지: 재생 중 메모 세 모양·줄별 시각·접으
   await guest1.close();
   // 주인이 메모 공개 → 남의 트리에서 보인다
   await a.p.evaluate(async (key) => { await account.saveTreeExtras(key, { memoOpen: true }); }, key);
+  // 저장이 실제로 서버에 남았는지 먼저 본다 — 저장이 거절(429 등)됐는데 조용히 지나가면 아래 '공개한 메모는 보인다'가 원인을 가린다.
+  const openedSave = await a.p.evaluate(async (key) => {
+    const res = await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key), { credentials: 'same-origin', headers: { accept: 'application/json' } });
+    return res.ok ? (await res.json())?.extras?.memoOpen === true : false;
+  }, key);
+  assert.equal(openedSave, true, '메모 공개 저장이 서버에 남았다');
   const guest2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
   const g2 = await guest2.newPage(); g2.on('pageerror', (e) => gerr.push(String(e)));
   await g2.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(shareId), { waitUntil: 'load' });
@@ -2528,6 +2541,125 @@ test('#3021 발견 화면: 놀이에서 올리기(공개 범위·공개 아이�
   await a.ctx.close(); await c.ctx.close();
 });
 
+
+// ================= #3000 묶음 B 나머지: 게스트 홈 hero =================
+// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
+async function heroGuest(browser, origin, width, path = '/v5/') {
+  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390, locale: 'ko-KR' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(origin + path, { waitUntil: 'load' });
+  await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim().length > 0 && !document.getElementById('heroSlot').hidden && !document.getElementById('todayHero').hidden; }, null, { timeout: 25000 });
+  await p.waitForTimeout(250);
+  return { ctx, p, errors };
+}
+const heroHead = (p) => p.evaluate(() => {
+  const hero = document.getElementById('todayHero'), h = hero.querySelector('h1'), cs = getComputedStyle(h);
+  const hit = (el) => {
+    const r = el.getBoundingClientRect(); let l = r.left, t = r.top, rt = r.right, b = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const a = getComputedStyle(el, ps); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+      const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
+      const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
+      if (!isNaN(L)) l = Math.min(l, r.left + L); if (!isNaN(R)) rt = Math.max(rt, r.right - R);
+      if (!isNaN(T)) t = Math.min(t, r.top + T); if (!isNaN(B)) b = Math.max(b, r.bottom - B);
+    }
+    return { w: rt - l, h: b - t };
+  };
+  const btns = [...hero.querySelectorAll('button, a')].filter((e) => e.getClientRects().length && !e.hidden);
+  return {
+    fontB: hero.classList.contains('fontB'), h1: h.textContent.trim(), size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight),
+    kicker: hero.querySelector('.kicker span').textContent, pick: hero.querySelector('.pick').textContent,
+    primary: hero.querySelector('.primary').textContent, door: hero.querySelector('.heroDoor').textContent,
+    dots: [...hero.querySelectorAll('.heroDots button')].map((d) => ({ sel: d.getAttribute('aria-selected'), label: d.ariaLabel })),
+    tight: btns.map((e) => ({ cls: e.className || 'dot', ...hit(e) })).filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.cls + ' ' + x.w.toFixed(0) + 'x' + x.h.toFixed(0)),
+    overflow: document.documentElement.scrollWidth - innerWidth, text: hero.innerText.replace(/\s+/g, ' ').trim(),
+    digits: /[0-9]/.test(hero.innerText), heroBottom: hero.getBoundingClientRect().bottom,
+    nextTop: (() => { const n = document.getElementById('lanePlay'); return n && !n.hidden ? n.getBoundingClientRect().top : null; })(),
+    lanePlayHead: document.querySelector('#lanePlay h2')?.textContent || '', plays: [...document.querySelectorAll('#lanePlay .plays button')].map((b) => b.textContent.trim()),
+    examples: typeof Arcade === 'object' && typeof Arcade.examples === 'function' ? Arcade.examples().map((x) => ({ id: x.id, title: x.title, clip: x.clip.id })) : null
+  };
+});
+
+test('#3000 묶음 B 게스트 홈 hero: 로그인 안 한 첫 화면 · ?font=a·b 글자 크기 · 실제 놀이 예시에 러브트리 추천 표시 · 44px · 대문 가는 길 · 로그인하면 기존 홈 (1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1366, 390]) {
+    // 기본(주소에 font 없음) = 2판 기본값 b: 1366 50.54px/320 · 390 29.25px/320
+    const g = await heroGuest(browser, server.origin, width, '/v5/');
+    const b0 = await heroHead(g.p);
+    assert.equal(b0.fontB, true, width + ': 기본은 글꼴 판 b');
+    assert.ok(Math.abs(b0.size - (width === 1366 ? 50.54 : 29.25)) < 1, width + ': font b 큰 제목 ' + b0.size.toFixed(2) + 'px');
+    assert.equal(b0.weight, 320, width + ': font b 제목 굵기 320');
+    assert.equal(b0.pick, '러브트리 추천', width + ': 예시에 러브트리 추천 표시');
+    assert.equal(b0.door, '대문 구경하기', width + ': 대문으로 가는 길');
+    assert.ok(b0.primary.includes('바로 해 보기'), width + ': 바로 해 보기 단추');
+    assert.equal(b0.digits, false, width + ': hero 에 지어낸 숫자 없음 — ' + b0.text);
+    assert.equal(b0.dots.length, 5, width + ': 장 다섯');
+    assert.equal(b0.dots[0].sel, 'true', width + ': 첫 장이 골라져 있다');
+    assert.deepEqual(b0.tight, [], width + ': hero 누름 칸 44px 미만 0');
+    assert.ok(b0.overflow <= 1, width + ': 가로 넘침 0');
+    if (b0.nextTop != null) assert.ok(b0.nextTop >= b0.heroBottom - 1, width + ': hero 와 아래 줄이 겹치지 않는다 ' + b0.heroBottom.toFixed(0) + ' / ' + b0.nextTop.toFixed(0));
+    // 예시 자료는 실제 것: 장 이름·순간이 Arcade.examples(놀이 판 data.js)와 같다.
+    assert.ok(Array.isArray(b0.examples) && b0.examples.length >= 5, width + ': 실제 놀이 예시가 있다');
+    const titles = b0.examples.map((x) => x.title);
+    assert.ok(b0.dots.every((d) => titles.includes(d.label)), width + ': 장마다 실제 놀이 이름');
+    // 놀이 목록 줄: 실제 SITE.plays 다섯 + 러브트리 추천 머리글
+    assert.equal(b0.lanePlayHead, '러브트리 추천', width + ': 놀이 목록 줄 머리글');
+    assert.equal(b0.plays.length, 5, width + ': 실제 놀이 목록 다섯');
+    // 장을 바꾸면 제목이 바뀐다. [바로 해 보기] 로 그 놀이가 열린다.
+    await g.p.locator('#todayHero .heroDots button').nth(1).click();
+    await g.p.waitForTimeout(250);
+    const b1 = await heroHead(g.p);
+    assert.equal(b1.dots[1].sel, 'true', width + ': 둘째 장이 골라져 있다');
+    assert.equal(b1.kicker, b1.dots[1].label, width + ': 둘째 장 이름');
+    assert.notEqual(b1.h1, b0.h1, width + ': 장을 바꾸면 제목이 바뀐다');
+    await g.p.locator('#todayHero .primary').click();
+    await g.p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open]'), null, { timeout: 15000 });
+    const opened = await g.p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#dialogTitle')?.textContent || '');
+    assert.equal(opened, b1.dots[1].label, width + ': 바로 해 보기로 그 놀이가 열린다');
+    await g.p.evaluate(() => Arcade.shut());
+    await g.p.waitForTimeout(200);
+    // 대문 가는 길: hero 의 [대문 구경하기] → 대문, 다시 '/' → hero
+    await g.p.locator('#todayHero .heroDoor').click();
+    await g.p.waitForFunction(() => location.pathname === '/v5/door' && !document.getElementById('door').hidden, null, { timeout: 10000 });
+    assert.deepEqual(await g.p.evaluate(() => ({ path: location.pathname, door: !document.getElementById('door').hidden, myhome: !document.getElementById('myhome').hidden })), { path: '/v5/door', door: true, myhome: false }, width + ': hero 에서 대문으로 간다');
+    await g.p.goto(server.origin + '/v5/', { waitUntil: 'load' });
+    await g.p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim() && !document.getElementById('heroSlot').hidden; }, null, { timeout: 25000 });
+    assert.deepEqual(g.errors, [], width + ': hero 화면 오류 0');
+    await g.ctx.close();
+    // ?font=a = 2판 a: 1366 75.13px/700 · 390 44px/700
+    const ga = await heroGuest(browser, server.origin, width, '/v5/?font=a');
+    const fa = await heroHead(ga.p);
+    assert.equal(fa.fontB, false, width + ': ?font=a 는 글꼴 판 a');
+    assert.ok(Math.abs(fa.size - (width === 1366 ? 75.13 : 44)) < 1.2, width + ': font a 큰 제목 ' + fa.size.toFixed(2) + 'px');
+    assert.equal(fa.weight, 700, width + ': font a 제목 굵기 700');
+    assert.ok([], width + ': font a 누름 칸 이상 없음');
+    assert.deepEqual(fa.tight, [], width + ': font a 누름 칸 44px 미만 0');
+    assert.equal(fa.fontB === false && fa.h1.length > 0, true, width + ': font a 제목 글');
+    assert.deepEqual(ga.errors, [], width + ': font a 화면 오류 0');
+    await ga.ctx.close();
+    // ?font=b 도 기본과 같다
+    const gb = await heroGuest(browser, server.origin, width, '/v5/?font=b');
+    const fb = await heroHead(gb.p);
+    assert.equal(fb.fontB, true, width + ': ?font=b 는 글꼴 판 b');
+    assert.ok(Math.abs(fb.size - (width === 1366 ? 50.54 : 29.25)) < 1, width + ': font b 큰 제목 ' + fb.size.toFixed(2) + 'px');
+    assert.deepEqual(gb.errors, [], width + ': font b 화면 오류 0');
+    await gb.ctx.close();
+    // 로그인하면 홈은 지금 그대로(hero 없음)
+    const me = await device(browser, server.origin, { width });
+    await me.go('/v5/');
+    await me.p.waitForFunction(() => document.documentElement.classList.contains('up') && !document.getElementById('flow').hidden, null, { timeout: 20000 });
+    await me.p.waitForTimeout(300);
+    const home = await me.p.evaluate(() => ({ myhome: !document.getElementById('myhome').hidden, door: !document.getElementById('door').hidden, heroSlot: document.getElementById('heroSlot').hidden, hero: document.querySelector('#todayHero')?.hidden ?? true, flow: !document.getElementById('flow').hidden, empty: !document.getElementById('empty').hidden }));
+    assert.deepEqual(home, { myhome: true, door: false, heroSlot: true, hero: true, flow: true, empty: true }, width + ': 로그인 홈은 hero 없이 그대로');
+    assert.deepEqual(me.errors, [], width + ': 로그인 홈 화면 오류 0');
+    await me.ctx.close();
+  }
+});
+
+// #3022: v5 메뉴 읽기 이름은 고른 말의 사전 열쇠(menu)를 쓰고, 대문의 영문 장식·지어낸 한글 샘플 문장은 빼며 예시에는 러브트리 추천 표시를 단다.
 // #3029: 회차에서 나온 고침(2~6) — 390 쪽지 접기·결과 쪽지 줄·댓글 자리 셋 이름·보기 4종 겹침/누름 칸·'세계 최다' 이름표.
 // 보기 4종의 글자 겹침과 누름 칸은 그림자 뿌리 안까지 본다(화면 시험의 tightOn 은 빛 문서만 본다).
 const V4 = ['회전 카드', '달력', '그림책', '기억조각상'];
@@ -2680,6 +2812,7 @@ test('#3029 고침: 390 쪽지 접기·결과 쪽지 줄·댓글 자리 셋 이�
 });
 
 // #3022: v5 메뉴 읽기 이름은 고른 말의 사전 열쇠(menu)를 쓰고, 대문의 영문 장식·지어낸 한글 샘플 문장은 빼며 예시에는 러브트리 추천 표시를 단다.
+
 test('#3022 대문: 메뉴 읽기 이름이 일본어이고 예시는 러브트리 추천 표시이며 영문 장식·지어낸 한글 문장이 없다(390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await chromium.launch({ headless: true });

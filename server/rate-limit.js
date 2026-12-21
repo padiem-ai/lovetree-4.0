@@ -56,9 +56,11 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5PlayRead: Object.freeze({
     account: Object.freeze([{limit:120,windowMs:60_000}])
   }),
-  // #3000 묶음 C: 러브트리 5 트리 전용 값 저장·가져오기(계정당 10초 10번·분 30번).
+  // #3000 묶음 C: 러브트리 5 트리 전용 값 저장·가져오기.
+  // #3000 묶음 B: 쪽지 한 줄 저장·보기 모양·접기·기기 첫 값 올리기가 모두 이 한도 하나를 함께 쓴다 —
+  // 짧은 순간에 열 번을 넘기기 쉬워(쪽지 네 줄 + 보기 셋 + 올리기 하나 + 공개 켜기) 계정당 10초 20번·분 60번으로 둔다.
   v5ExtrasSave: Object.freeze({
-    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+    account: Object.freeze([{limit:20,windowMs:10_000},{limit:60,windowMs:60_000}])
   }),
   // #3000 묶음 C: 트리 전용 값 읽기(로그인 계정·공개 읽기 모두 분 120번).
   v5ExtrasRead: Object.freeze({

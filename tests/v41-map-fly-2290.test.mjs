@@ -747,3 +747,250 @@ test('#2240 2단계: 390에서 판이 도착 썸네일·이어진 선과 겹치�
     await server.close();
   }
 });
+
+// ---- #3016: 날아가며 보기 스타일 고르기(지도 날기·시간 줄)와 새 "시간 줄" 스타일 ----
+// 날짜 순서(Jan 1 → Jan 2 → Jan 3)와 저장 순서(m1 → m2 → m3)가 다르고,
+// 날짜 없는 순간 둘·숨긴 순간·비공개 마음 한마디가 섞인 나무.
+const TIMELINE_ORDER = ['u1', 'u2', 'm2', 'm3', 'm1', 'p1'];
+function timelineTree() {
+  const tree = flightTree({ count: 3 });
+  const extra = [
+    { id: 'u1', title: '날짜 없는 첫 순간', date: '', emotion: '', note: '날짜 없는 메모', parentId: 'm1', url: 'https://www.youtube.com/watch?v=padiem00011' },
+    { id: 'u2', title: '날짜 없는 둘째 순간', date: '', emotion: '', note: '', parentId: null, url: 'https://www.youtube.com/watch?v=padiem00012' },
+    { id: 'h1', title: '숨긴 순간', date: '2025-01-01', emotion: '', note: '숨긴 글', hidden: true, parentId: 'm1', url: 'https://www.youtube.com/watch?v=padiem00013' },
+    { id: 'p1', title: '비공개 글 순간', date: '2026-02-01', emotion: '', note: '비공개 마음', notePublic: false, parentId: 'm1', url: 'https://www.youtube.com/watch?v=padiem00014' }
+  ];
+  tree.moments.push(...extra);
+  tree.edges = tree.moments.filter(m => m.parentId).map(m => ({ from: m.parentId, to: m.id, kind: 'parent' }));
+  return tree;
+}
+async function pickTimeline(page) {
+  const styleBtn = page.locator('#mapFlyStyleBtn');
+  if (!(await styleBtn.isVisible())) await page.locator('.lt-toolbar-more').click();
+  await styleBtn.click();
+  await page.locator('#mapFlyStyleMenu').waitFor({ state: 'visible' });
+  await page.locator('#mapFlyStyleMenu [data-fly-style="timeline"]').click();
+  await page.locator('#mapTimeline').waitFor({ state: 'visible', timeout: 5000 });
+  await page.waitForTimeout(120);
+}
+const auditTimeline = page => page.evaluate(() => {
+  const tl = document.getElementById('mapTimeline'), items = [...document.querySelectorAll('#mapTlLine .map-tl-item')];
+  const vis = el => !el.hidden && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[hidden]');
+  const rects = [...tl.querySelectorAll('button')].filter(vis).map(el => ({ el, r: el.getBoundingClientRect() }));
+  const small = rects.filter(x => x.r.width < 43.5 || x.r.height < 43.5).map(x => (x.el.id || x.el.className) + ' ' + Math.round(x.r.width) + 'x' + Math.round(x.r.height));
+  const overlaps = [];
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+    const a = rects[i], b = rects[j];
+    if (a.el.closest('.map-tl-item') && a.el.closest('.map-tl-item') === b.el.closest('.map-tl-item')) continue;
+    const w = Math.max(0, Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left)), h = Math.max(0, Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top));
+    if (w * h > 1) overlaps.push((a.el.id || a.el.className) + ' / ' + (b.el.id || b.el.className));
+  }
+  const stage = document.getElementById('mapTlStage').getBoundingClientRect(), now = tl.querySelector('.map-tl-item.now'), nowCard = now?.querySelector('.map-tl-card')?.getBoundingClientRect();
+  const part = sel => items.map(li => { const e = li.querySelector(sel); return { text: e.textContent, hidden: e.hidden }; });
+  return {
+    visible: !tl.hidden, order: items.map(li => li.dataset.id), years: part('.map-tl-year'), dates: part('.map-tl-date'), notes: part('.map-tl-note'),
+    names: items.map(li => li.querySelector('.map-tl-name').textContent), nowIndex: items.indexOf(now),
+    nowYear: { text: document.getElementById('mapTlYear').textContent, hidden: document.getElementById('mapTlYear').hidden },
+    nowTitle: document.getElementById('mapTlTitle').textContent, small, overlaps,
+    overflow: document.documentElement.scrollWidth - innerWidth, bad: /undefined|null|NaN/.test(tl.textContent || ''),
+    centered: !!nowCard && Math.abs(nowCard.left + nowCard.width / 2 - (stage.left + stage.width / 2)) <= 2,
+    transition: getComputedStyle(document.getElementById('mapTlLine')).transitionDuration
+  };
+});
+test('#3016 시간 줄: 날짜 순 카드 줄·날짜 없음 처리·키/밀기/줄 전체/▶ 감상, 스타일 기억과 공개 트리 숨김(1280·390 × 밤·정원)', {
+  skip: noBrowser, timeout: 180000
+}, async () => {
+  const server = await serveFlightMap(process.env.LT_MAP_FLY_ROOT);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, theme] of [[1280, 'night'], [1280, 'garden'], [390, 'night'], [390, 'garden']]) {
+      const label = width + ' ' + theme;
+      const run = await openFlightMap(browser, server, { width, theme, tree: timelineTree(), reducedMotion: 'reduce', hasTouch: width === 390 });
+      try {
+        const { page } = run;
+        await revealFlyButton(page);
+        await pickTimeline(page);
+        const a = await auditTimeline(page);
+        assert.equal(a.visible, true, label + ': 시간 줄 판이 뜬다');
+        assert.deepEqual(a.order, TIMELINE_ORDER, label + ': 날짜 순, 날짜 없음·같은 날짜는 저장된 순서, 숨긴 순간은 빠진다');
+        assert.deepEqual(a.years.slice(0, 2).map(y => [y.text, y.hidden]), [['', true], ['', true]], label + ': 날짜 없는 순간은 연도를 지어내지 않는다');
+        assert.deepEqual(a.years.slice(2).map(y => y.text), ['2026', '2026', '2026', '2026'], label + ': 저장된 해를 크게 보여 준다');
+        assert.deepEqual(a.dates.slice(0, 2).map(d => [d.text, d.hidden]), [['', true], ['', true]], label + ': 날짜 없는 순간은 날짜 글자를 비운다');
+        assert.ok(a.dates.slice(2).every(d => !d.hidden && /\d/.test(d.text)), label + ': 날짜가 있는 순간은 날짜 글자가 보인다');
+        assert.deepEqual([a.notes[5].text, a.notes[5].hidden], ['', true], label + ': 비공개 마음 한마디는 안 나온다');
+        assert.equal(a.notes[0].text, '날짜 없는 메모', label + ': 마음 한마디가 있으면 첫 줄 설명으로 보인다');
+        assert.equal(a.nowIndex, 0, label + ': 첫 카드가 지금 카드');
+        assert.deepEqual([a.nowYear.text, a.nowYear.hidden], ['', true], label + ': 날짜 없는 카드는 왼쪽 위 연도도 비운다');
+        assert.equal(a.nowTitle, '날짜 없는 첫 순간');
+        assert.equal(a.centered, true, label + ': 지금 카드가 줄 가운데로 온다');
+        assert.deepEqual(a.small, [], label + ': 누름 칸 44px 미만 0');
+        assert.deepEqual(a.overlaps, [], label + ': 단추끼리 겹침 0');
+        assert.ok(a.overflow <= 1, label + ': 가로 넘침 0 (' + a.overflow + ')');
+        assert.equal(a.bad, false, label + ': 화면 글자에 undefined·null·NaN 0');
+        assert.ok(parseFloat(a.transition) < 0.01, label + ': 움직임 줄이기면 미끄러짐 없이 바로 이동 (' + a.transition + ')');
+        // → 키: 다음 카드(날짜 없는 둘째) → 다음: 2026 첫 카드(연도가 뜬다)
+        await page.locator('#mapTlPause').click();
+        await page.keyboard.press('ArrowRight');
+        await page.waitForTimeout(80);
+        assert.equal((await auditTimeline(page)).nowTitle, '날짜 없는 둘째 순간', label + ': → 키로 다음 카드');
+        await page.keyboard.press('ArrowRight');
+        await page.waitForTimeout(80);
+        const third = await auditTimeline(page);
+        assert.deepEqual([third.nowYear.text, third.nowYear.hidden], ['2026', false], label + ': 연도가 있는 카드에서는 왼쪽 위에 연도가 뜬다');
+        assert.equal(third.nowTitle, '곡이 끝나고 나눈 인사', label + ': 왼쪽 위 지금 위치(연도 · 제목)');
+        await page.keyboard.press('ArrowLeft');
+        await page.waitForTimeout(80);
+        assert.equal((await auditTimeline(page)).nowTitle, '날짜 없는 둘째 순간', label + ': ← 키로 이전 카드');
+        // 줄 전체로 줄어들어 보기
+        await page.locator('#mapTlWhole').click();
+        await page.waitForTimeout(100);
+        const whole = await page.evaluate(() => ({
+          cls: document.getElementById('mapTimeline').classList.contains('whole'),
+          pressed: document.getElementById('mapTlWhole').getAttribute('aria-pressed'),
+          transform: document.getElementById('mapTlLine').style.transform,
+          overflow: document.documentElement.scrollWidth - innerWidth,
+          playHidden: [...document.querySelectorAll('#mapTlLine .map-tl-play')].every(b => b.hidden)
+        }));
+        assert.equal(whole.cls, true, label + ': 줄 전체로 줄어든다');
+        assert.equal(whole.pressed, 'true');
+        assert.match(whole.transform, /scale\(0\.\d+\)/, label + ': 줄 전체가 판 안에 들어오게 줄어든다');
+        assert.ok(whole.overflow <= 1, label + ': 줄 전체에서도 가로 넘침 0');
+        assert.equal(whole.playHidden, true, label + ': 줄 전체에서는 카드 ▶ 를 숨긴다');
+        await page.locator('#mapTlWhole').click();
+        await page.waitForTimeout(100);
+        // 카드 ▶ → 감상 열림(저절로 재생하지 않음)
+        const playBtn = page.locator('#mapTlLine .map-tl-play:not([hidden])');
+        assert.equal(await playBtn.count(), 1, label + ': 지금 카드에만 ▶ 가 보인다');
+        await playBtn.click();
+        await page.locator('#ltViewer.open').waitFor({ state: 'visible', timeout: 5000 });
+        assert.equal(await page.locator('#mapTlPause').textContent(), '계속', label + ': 감상을 열면 멈춘 상태');
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(150);
+        // Esc로 전체 보기 끝내기
+        await page.locator('#mapTlEnd').click();
+        await page.locator('#mapTimeline').waitFor({ state: 'hidden', timeout: 5000 });
+        assert.deepEqual(run.errors, [], label + ': 화면 오류 0');
+      } finally {
+        await run.context.close();
+      }
+    }
+    // 390 손가락: 좌우로 밀어 넘긴다.
+    {
+      const run = await openFlightMap(browser, server, { width: 390, theme: 'night', tree: timelineTree(), reducedMotion: 'reduce', hasTouch: true });
+      try {
+        const { page } = run;
+        await revealFlyButton(page);
+        await pickTimeline(page);
+        await page.locator('#mapTlPause').click();
+        const swipe = dx => page.evaluate(dx => {
+          const target = document.getElementById('mapTimeline');
+          const init = (cx, cy) => ({ pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: cx, clientY: cy, bubbles: true, cancelable: true });
+          target.dispatchEvent(new PointerEvent('pointerdown', init(300, 400)));
+          target.dispatchEvent(new PointerEvent('pointerup', init(300 + dx, 406)));
+        }, dx);
+        await swipe(-140);
+        await page.waitForTimeout(80);
+        assert.equal((await auditTimeline(page)).nowTitle, '날짜 없는 둘째 순간', '390: 왼쪽으로 밀면 다음 카드');
+        await swipe(140);
+        await page.waitForTimeout(80);
+        assert.equal((await auditTimeline(page)).nowTitle, '날짜 없는 첫 순간', '390: 오른쪽으로 밀면 이전 카드');
+        await swipe(20);
+        await page.waitForTimeout(80);
+        assert.equal((await auditTimeline(page)).nowIndex, 0, '390: 짧게 밀면 넘기지 않는다');
+        await page.keyboard.press('Escape');
+        await page.locator('#mapTimeline').waitFor({ state: 'hidden', timeout: 5000 });
+        assert.deepEqual(run.errors, []);
+      } finally {
+        await run.context.close();
+      }
+    }
+    // 기본값은 지금의 지도 날기 그대로 — 스타일을 고르지 않은 트리에서 날아가며 보기를 누르면 지도가 날아간다.
+    {
+      const run = await openFlightMap(browser, server, { width: 1280, theme: 'night', tree: timelineTree() });
+      try {
+        const { page } = run;
+        const launch = await revealFlyButton(page);
+        assert.match(await launch.textContent(), /날아가며 보기/);
+        await launch.click();
+        await page.waitForFunction(() => document.getElementById('mapFlight').dataset.phase === 'scene' || document.getElementById('mapFlight').dataset.phase === 'moving');
+        assert.equal(await page.locator('#mapTimeline').isVisible(), false, '고르지 않았으면 시간 줄 판은 안 뜬다');
+        assert.equal(await page.locator('#mapFlight').isVisible(), true, '기본값은 지금의 지도 날기');
+        await page.locator('#mapFlyEnd').click();
+        await page.locator('#mapFlight').waitFor({ state: 'hidden', timeout: 10000 });
+        assert.deepEqual(run.errors, []);
+      } finally {
+        await run.context.close();
+      }
+    }
+    // 스타일 기억(새로고침 뒤) + 셸 저장 메시지(트리 문서 flyStyle)
+    {
+      const run = await openFlightMap(browser, server, {
+        width: 1280, theme: 'night', tree: timelineTree(),
+        beforeOpen: () => {
+          window.__sent = [];
+          window.addEventListener('message', event => {
+            if (event.data && event.data.type === 'lt41-map-fly-style') window.__sent.push(event.data);
+          });
+        }
+      });
+      try {
+        const { page } = run;
+        await revealFlyButton(page);
+        await pickTimeline(page);
+        await page.waitForTimeout(80);
+        const sent = await page.evaluate(() => window.__sent.filter(m => m.type === 'lt41-map-fly-style').map(m => ({ treeId: m.treeId, style: m.style })));
+        assert.deepEqual(sent.at(-1), { treeId: 'flight-test', style: 'timeline' }, '고른 스타일을 셸에 보내 트리 문서에 담는다');
+        // 셸이 저장을 확인하면 화면 상태에도 남는다.
+        await page.evaluate(() => window.postMessage({ type: 'lt41-map-fly-style-saved', requestId: 1, ok: true, style: 'timeline' }, location.origin));
+        await page.waitForTimeout(80);
+        assert.equal(await page.evaluate(() => window.LTDEMO.flyStyle), 'timeline');
+        await page.locator('#mapTlEnd').click();
+        await page.locator('#mapTimeline').waitFor({ state: 'hidden', timeout: 5000 });
+        await page.reload();
+        await page.waitForFunction(() => window.__lt?.dots().length > 0);
+        await revealFlyButton(page);
+        await page.locator('#mapFlyBtn').click();
+        await page.locator('#mapTimeline').waitFor({ state: 'visible', timeout: 5000 });
+        assert.equal(await page.locator('#mapTimeline').isVisible(), true, '새로고침 뒤에도 고른 스타일(시간 줄)로 연다');
+        const checked = await page.evaluate(async () => { const b = document.getElementById('mapFlyStyleBtn'); if (!b.offsetParent) document.querySelector('.lt-toolbar-more').click(); b.click(); return document.querySelector('#mapFlyStyleMenu [data-fly-style="timeline"]').getAttribute('aria-checked'); });
+        assert.equal(checked, 'true', '스타일 메뉴에도 고른 스타일이 표시된다');
+        assert.deepEqual(run.errors, []);
+      } finally {
+        await run.context.close();
+      }
+    }
+    // 남의 공개 트리(방문·공유): 숨긴 순간·비공개 글은 안 나오고, 스타일은 이 기기에만 기억한다.
+    {
+      const run = await openFlightMap(browser, server, {
+        width: 1280, theme: 'garden', tree: timelineTree(),
+        beforeOpen: () => {
+          window.LT41 = { ...window.LT41, source: 'share', writable: false, readOnly: true, visitReadOnly: true };
+        }
+      });
+      try {
+        const { page } = run;
+        await revealFlyButton(page);
+        await pickTimeline(page);
+        const a = await auditTimeline(page);
+        assert.equal(a.order.includes('h1'), false, '남의 공개 트리: 숨긴 순간은 안 나온다');
+        assert.equal(a.order.includes('p1'), true, '남의 공개 트리: 보이는 순간은 나온다');
+        assert.deepEqual([a.names.some(n => n.includes('숨긴 순간')), a.notes.some(n => n.text.includes('비공개 마음'))], [false, false], '숨긴 순간·비공개 글은 화면에 없다');
+        assert.equal(await page.evaluate(() => window.__sent === undefined), true);
+        await page.locator('#mapTlEnd').click();
+        await page.locator('#mapTimeline').waitFor({ state: 'hidden', timeout: 5000 });
+        await page.reload();
+        await page.waitForFunction(() => window.__lt?.dots().length > 0);
+        await revealFlyButton(page);
+        await page.locator('#mapFlyBtn').click();
+        await page.locator('#mapTimeline').waitFor({ state: 'visible', timeout: 5000 });
+        assert.equal(await page.locator('#mapTimeline').isVisible(), true, '남의 트리에서도 고른 스타일을 이 기기에 기억한다');
+        assert.deepEqual(run.errors, []);
+      } finally {
+        await run.context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
