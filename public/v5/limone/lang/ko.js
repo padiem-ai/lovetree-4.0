@@ -1233,6 +1233,7 @@ globalThis.LANG={
  "discoverPublic":"공개",
  "discoverSubmit":"올리기",
  "discoverPosted":"발견을 올렸어요",
+ "discoverSaveFailed":"발견을 올리지 못했어요. 내용을 확인하고 다시 시도해 주세요.",
  "discoverNeedHandle":"공개로 올리려면 공개 아이디가 필요해요",
  "discoverMakeHandle":"공개 아이디 만들기",
  "discoverHandlePlaceholder":"영문 소문자·숫자·밑줄 3~20자",

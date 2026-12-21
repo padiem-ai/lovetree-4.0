@@ -2542,6 +2542,125 @@ test('#3021 발견 화면: 놀이에서 올리기(공개 범위·공개 아이�
 });
 
 
+// #3043: 누름 칸의 기하 사각형 — 보이는 사각형에 ::before/::after 누름 확장(inset·width·translate)을 합친 범위.
+function geomHitsV5(selectors) {
+  const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+  const boxOf = (e) => {
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    const bl = px(s.borderLeftWidth), bt = px(s.borderTopWidth), br = px(s.borderRightWidth), bb = px(s.borderBottomWidth);
+    const pL = r.left + bl, pR = r.right - br, pT = r.top + bt, pB = r.bottom - bb;
+    let L = r.left, T = r.top, R = r.right, B = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const cs = getComputedStyle(e, ps);
+      if (cs.content === 'none' || cs.content === 'normal' || cs.position !== 'absolute') continue;
+      const w = cs.width === 'auto' ? null : px(cs.width), h = cs.height === 'auto' ? null : px(cs.height);
+      let l, rr, t, b;
+      if (cs.left !== 'auto') l = pL + px(cs.left); else if (cs.right !== 'auto' && w !== null) l = pR - px(cs.right) - w; else l = pL;
+      if (cs.right !== 'auto') rr = pR - px(cs.right); else if (cs.left !== 'auto' && w !== null) rr = pL + px(cs.left) + w; else rr = pR;
+      if (cs.top !== 'auto') t = pT + px(cs.top); else if (cs.bottom !== 'auto' && h !== null) t = pB - px(cs.bottom) - h; else t = pT;
+      if (cs.bottom !== 'auto') b = pB - px(cs.bottom); else if (cs.top !== 'auto' && h !== null) b = pT + px(cs.top) + h; else b = pB;
+      // 50%·translate(-50%) 로 가운데 맞춘 누름 칸(좌우 절반 이동).
+      if (cs.transform && cs.transform !== 'none') {
+        const m = /matrix\(([^)]+)\)/.exec(cs.transform);
+        if (m) { const n = m[1].split(',').map(Number); l += n[4] || 0; rr += n[4] || 0; t += n[5] || 0; b += n[5] || 0; }
+      }
+      if (rr > l && b > t) { L = Math.min(L, l); T = Math.min(T, t); R = Math.max(R, rr); B = Math.max(B, b); }
+    }
+    return { vis: [r.left, r.top, r.width, r.height], hit: [L, T, R - L, B - T] };
+  };
+  const round = (a) => a.map((v) => Math.round(v * 10) / 10);
+  return selectors.flatMap((sel) => [...document.querySelectorAll(sel)])
+    .filter((e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; })
+    .map((e) => { const b = boxOf(e); return { id: e.id || (e.textContent || '').trim().slice(0, 12), vis: round(b.vis), hit: round(b.hit) }; });
+}
+const hitOverlapV5 = (a, b) => {
+  const w = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
+  const h = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+  return w > 1 && h > 1 ? [Math.round(w * 10) / 10, Math.round(h * 10) / 10] : null;
+};
+
+// #3043 v5 홈 '친구 고르기'(로고 옆 얼굴 단추 #brandToggle) — 보이는 크기(28×28)는 그대로 두고
+// 누름 칸이 44×44 이상이며, 바로 옆 'LoveTree' 로고 링크의 누름 칸을 덮지 않는다(덮으면 링크 왼쪽이 안 눌린다).
+test('#3043 v5 홈 친구 고르기: 누름 칸이 44px 이상이고 옆 LoveTree 로고 링크와 겹치지 않는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: {} });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const [width, height] of [[1366, 900], [390, 844]]) {
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width === 390, hasTouch: width === 390 });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
+    const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+    try {
+      await p.goto(server.origin + '/v5/', { waitUntil: 'domcontentloaded' });
+      await p.waitForFunction(() => { const b = document.getElementById('brandToggle'); const r = b?.getBoundingClientRect(); return r && r.width > 0 && !!document.querySelector('#homeTop .logo > a'); }, null, { timeout: 25000 });
+      const boxes = await p.evaluate(geomHitsV5, ['#brandToggle', '#homeTop .logo > a', '#brandHint']);
+      const toggle = boxes.find((b) => b.id === 'brandToggle');
+      const link = boxes.find((b) => b.id === 'LoveTree');
+      assert.ok(toggle && link, width + ': 친구 고르기 단추와 로고 링크가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+      const design = width === 390 ? 28 : 34;
+      assert.ok(Math.abs(toggle.vis[2] - design) <= 1 && Math.abs(toggle.vis[3] - design) <= 1, width + ': 보이는 크기 ' + design + '×' + design + ' 그대로 ' + JSON.stringify(toggle.vis));
+      assert.ok(toggle.hit[2] >= 43.5 && toggle.hit[3] >= 43.5, width + ': 친구 고르기 누름 칸 44×44 이상 ' + JSON.stringify(toggle.hit));
+      assert.ok(toggle.hit[0] >= -0.5 && toggle.hit[1] >= -0.5, width + ': 누름 칸이 화면 밖으로 나가지 않는다 ' + JSON.stringify(toggle.hit));
+      assert.equal(hitOverlapV5(toggle.hit, link.hit), null, width + ': 친구 고르기 누름 칸이 옆 LoveTree 링크 누름 칸과 겹치지 않는다');
+      assert.ok(link.hit[2] >= link.vis[2] - 1, width + ': LoveTree 링크 누름 폭이 보이는 폭보다 줄지 않는다 ' + JSON.stringify([link.vis, link.hit]));
+      for (const b of boxes) if (b.id === 'brandHint') assert.equal(hitOverlapV5(toggle.hit, b.hit), null, width + ': 친구 고르기 누름 칸이 안내 말풍선과 겹치지 않는다');
+      const overflow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(overflow <= 1, width + ': 가로 넘침 없음 (' + overflow + ')');
+      assert.deepEqual(errors, [], width + ': 화면 오류 0');
+    } finally {
+      await ctx.close();
+    }
+  }
+});
+
+// #3043 발견 올리기 실패: 서버가 실패(500)하면 폼 안에 안내가 뜨고 적은 값·폼이 그대로 남는다 — 다시 누르면 올라간다(소수 구간은 서버가 정수 초로 담는다).
+test('#3043 발견 올리기 실패: 폼 안 안내(ko 문구)가 뜨고 적은 값이 남으며, 다시 누르면 올라간다(1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+  let posts = 0; const bodies = [];
+  await p.route('**/api/v5/discoveries', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    posts += 1; bodies.push(route.request().postDataJSON());
+    if (posts === 1) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal_error', message: '서버에서 처리하지 못했어요.' } }) });
+    return route.continue();
+  });
+  await p.goto(server.origin + '/auth/login?next=%2Fv5%2F&as=subject-a', { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+  const skipTour = async () => { const b = p.locator('#arcade').locator('.gtour .gskip'); if (await b.count()) await b.first().click({ timeout: 3000 }).catch(() => {}); };
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+  await p.waitForTimeout(650); await skipTour();
+  await p.locator('#arcade').locator('.askPlay').click();
+  await p.locator('#arcade').locator('[data-a="3"]').click();
+  await p.locator('#arcade').locator('#discTitle').fill('실패해도 남는 발견');
+  await p.locator('#arcade').locator('#discName').fill('카리나');
+  await p.locator('#arcade').locator('#discReason').fill('이유도 남는다');
+  await p.locator('#arcade').locator('.discVis input[value="link"]').check();
+  await p.locator('#arcade').locator('#discSubmit').click();
+  // 실패 안내가 폼 안에 보인다.
+  await p.locator('#arcade').locator('#discErr').waitFor({ state: 'visible', timeout: 8000 });
+  assert.equal(await p.locator('#arcade').locator('#discErr').textContent(), '발견을 올리지 못했어요. 내용을 확인하고 다시 시도해 주세요.', '실패 안내 문구(ko 사전)');
+  // 폼과 적은 값이 그대로 남는다.
+  assert.deepEqual(await p.locator('#arcade').locator('#panel').evaluate((el) => [el.querySelector('#discTitle').value, el.querySelector('#discName').value, el.querySelector('#discReason').value, el.querySelector('.discVis input:checked')?.value]), ['실패해도 남는 발견', '카리나', '이유도 남는다', 'link'], '실패 뒤에도 적은 값·폼 그대로');
+  assert.equal(await p.locator('#arcade').locator('#discSubmit').count(), 1, '올리기 단추(폼) 그대로');
+  // 다시 누르면 올라가고 다음 화면에는 안내가 없다.
+  await p.locator('#arcade').locator('#discSubmit').click();
+  await p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  const mine = await p.evaluate(() => account.discoverList({ mine: true }));
+  assert.deepEqual([mine.length, mine[0].title, mine[0].visibility], [1, '실패해도 남는 발견', 'link'], '다시 누르면 올라간다');
+  assert.equal(await p.locator('#arcade').locator('#discErr').count(), 0, '다음 화면에는 실패 안내가 없다');
+  assert.equal(posts, 2, '올리기 요청 두 번(실패 뒤 다시)');
+  // 화면이 보낸 구간(start·end)이 소수여도 저장된 값은 정수 초(표 칸 integer).
+  const sent = bodies[1];
+  assert.ok(Number.isFinite(sent.start) && Number.isFinite(sent.end), '구간을 보낸다: ' + JSON.stringify([sent.start, sent.end]));
+  assert.ok(Number.isInteger(mine[0].start) && Number.isInteger(mine[0].end), '저장된 구간은 정수 초: ' + JSON.stringify([mine[0].start, mine[0].end]));
+  assert.ok(mine[0].start <= sent.start && mine[0].end >= sent.end, '저장 구간이 보낸 구간을 자르지 않는다: ' + JSON.stringify([sent.start, sent.end, mine[0].start, mine[0].end]));
+  assert.deepEqual(errors, [], '화면 오류 0');
+  await ctx.close();
+});
+
 // ================= #3000 묶음 B 나머지: 게스트 홈 hero =================
 // (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
 async function heroGuest(browser, origin, width, path = '/v5/') {
