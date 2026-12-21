@@ -608,7 +608,16 @@ function paintDisplayLang(){
  if(!box.children.length){
   for(const[code,label]of DISPLAY_LANGS){
    const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');b.lang=code;b.dataset.displayLang=code;b.textContent=label;
-   b.onclick=()=>{if(getLang()===code)return;setDisplayLang(code);location.reload();};
+   b.onclick=()=>{
+    // #3039 4번: 주소 ?lang=·세션 언어가 남아 있으면 화면은 이미 그 언어라 눌러도 저장값이 안 바뀐다 — 늘 저장값을 맞추고 다시 연다.
+    let settled=false;
+    try{
+     const query=new URLSearchParams(location.search).has('lang')||!!sessionStorage.getItem('lt41.lang.query');
+     settled=!query&&getLang()===code&&localStorage.getItem('lt41.lang')===code&&localStorage.getItem('lt72.lang')===code;
+    }catch{}
+    if(settled)return;
+    setDisplayLang(code);location.reload();
+   };
    box.append(b);
   }
  }

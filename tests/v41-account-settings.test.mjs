@@ -1694,3 +1694,67 @@ test('#790 설정 화면 언어 고르기: 여섯 언어가 각 나라 글자로
     assert.deepEqual(await page.evaluate(() => [localStorage.getItem('lt41.lang'), localStorage.getItem('lt72.lang')]), ['th', 'th'], '태국어도 같게 저장한다');
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
+
+// #3039 4번: 주소 ?lang=ko 로 들어와 화면이 한국어로 고정돼도, 설정에서 English·日本語·한국어를 고르면
+// 셸·프레임 lang과 화면 말이 바로 바뀌고 lt41.lang·lt72.lang 이 함께 같은 값이 된다(새로고침 포함).
+test('#3039 4번 설정 화면 언어: 주소 ?lang=ko 뒤 English·日本語·한국어를 고르면 셸·프레임 lang과 두 저장값이 함께 바뀐다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+  await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+  await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${base}/v41/?account=1&lang=ko`, { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    const state = () => page.evaluate(() => {
+      const frame = document.querySelector('#view');
+      return {
+        search: location.search,
+        shellLang: document.documentElement.lang,
+        frameLang: frame?.contentDocument?.documentElement?.lang || '',
+        frameI18n: frame?.contentWindow?.LT41_I18N?.getLang?.() || '',
+        frameTitle: frame?.contentDocument?.title || '',
+        stored: [localStorage.getItem('lt41.lang'), localStorage.getItem('lt72.lang')],
+        query: sessionStorage.getItem('lt41.lang.query'),
+        label: document.getElementById('settings-display-lang-label')?.textContent?.trim() || '',
+      };
+    });
+    for (const [code, title, label] of [['en', 'Lovetree 4.1 · Home', 'Screen language'], ['ja', 'LoveTree 4.1 · ホーム', '画面の言語'], ['ko', '러브트리 4.1 · 첫 화면', '화면 언어']]) {
+      await openSettings952(page);
+      await page.locator(`#settings-display-lang-choices button[lang="${code}"]`).click();
+      await page.waitForFunction(([want, wantTitle]) => document.documentElement.lang === want && !!window.LT41?.trees?.length
+        && document.querySelector('#view')?.contentDocument?.documentElement?.lang === want
+        && document.querySelector('#view')?.contentWindow?.LT41_I18N?.getLang?.() === want
+        && document.querySelector('#view')?.contentDocument?.title === wantTitle, [code, title], { timeout: 20000 });
+      const seen = await state();
+      assert.equal(seen.search, '?account=1', code + ': 주소에서 lang을 뺀다');
+      assert.deepEqual(seen.stored, [code, code], code + ': lt41.lang·lt72.lang 둘 다 같은 값');
+      assert.equal(seen.query, null, code + ': 세션 주소 언어가 남지 않는다');
+      assert.equal(seen.shellLang, code, code + ': 셸 documentElement.lang');
+      assert.equal(seen.frameLang, code, code + ': 프레임 documentElement.lang');
+      assert.equal(seen.frameI18n, code, code + ': 프레임 언어');
+      assert.equal(seen.frameTitle, title, code + ': 프레임 화면 제목');
+      assert.equal(seen.label, label, code + ': 설정 문구도 고른 언어');
+    }
+    // 화면은 주소 ?lang=ko 때문에 이미 ko인데 저장값은 ja인 상태에서 한국어를 눌러도 두 저장값이 ko로 맞춰진다.
+    await page.evaluate(() => { localStorage.setItem('lt41.lang', 'ja'); localStorage.setItem('lt72.lang', 'ja'); });
+    await page.goto(`${base}/v41/?account=1&lang=ko`, { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    assert.equal((await state()).shellLang, 'ko');
+    await openSettings952(page);
+    await page.locator('#settings-display-lang-choices button[lang="ko"]').click();
+    await page.waitForFunction(() => document.documentElement.lang === 'ko' && location.search === '?account=1' && !!window.LT41?.trees?.length
+      && document.querySelector('#view')?.contentWindow?.LT41_I18N?.getLang?.() === 'ko'
+      && document.querySelector('#view')?.contentDocument?.documentElement?.lang === 'ko'
+      && document.querySelector('#view')?.contentDocument?.title === '러브트리 4.1 · 첫 화면', null, { timeout: 20000 });
+    const back = await state();
+    assert.deepEqual(back.stored, ['ko', 'ko'], '한국어를 누르면 저장값 둘 다 ko로 돌아온다');
+    assert.equal(back.shellLang, 'ko');
+    assert.equal(back.frameLang, 'ko');
+    assert.equal(back.frameI18n, 'ko');
+    assert.equal(back.frameTitle, '러브트리 4.1 · 첫 화면');
+    assert.equal(back.label, '화면 언어');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});

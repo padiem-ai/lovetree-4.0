@@ -253,6 +253,48 @@ test('#2535 A3: 주소 언어가 세션에만 남아 저장 언어보다 먼저 
   }
 });
 
+// #3039 4번: 설정에서 고른 언어는 주소 ?lang=·세션 언어를 지우고 lt41.lang·lt72.lang 을 함께 저장한다.
+test('#3039 4번 setDisplayLang: 주소 ?lang=·세션 언어를 지우고 lt41.lang·lt72.lang 을 함께 저장한다', async () => {
+  const { setDisplayLang } = await import('../public/v41/i18n/index.mjs');
+  const makeStore = (init) => {
+    const map = new Map(Object.entries(init));
+    return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+  };
+  const prevLocal = globalThis.localStorage;
+  const prevSession = globalThis.sessionStorage;
+  const prevLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const prevHistory = Object.getOwnPropertyDescriptor(globalThis, 'history');
+  const prevDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const local = makeStore({ 'lt41.lang': 'ko' });
+  const session = makeStore({ 'lt41.lang.query': 'ko', 'lt72.lang': 'ko' });
+  const history = { state: null, last: '', replaceState(_state, _title, url) { history.last = url; } };
+  const docEl = { lang: 'ko' };
+  globalThis.localStorage = local;
+  globalThis.sessionStorage = session;
+  Object.defineProperty(globalThis, 'location', { value: { href: 'https://lovetree.test/v41/?account=1&lang=ko#shelf', search: '?account=1&lang=ko' }, configurable: true, writable: true });
+  Object.defineProperty(globalThis, 'history', { value: history, configurable: true, writable: true });
+  Object.defineProperty(globalThis, 'document', { value: { documentElement: docEl }, configurable: true, writable: true });
+  try {
+    assert.equal(setDisplayLang('en'), 'en');
+    assert.deepEqual([local.getItem('lt41.lang'), local.getItem('lt72.lang')], ['en', 'en'], '두 저장값이 함께 en이 된다');
+    assert.equal(session.getItem('lt41.lang.query'), null, '세션 주소 언어를 지운다');
+    assert.equal(session.getItem('lt72.lang'), null, 'v5 세션 언어도 지운다');
+    assert.equal(history.last, '/v41/?account=1#shelf', '주소에서 lang만 빼고 다른 값·해시는 유지한다');
+    assert.equal(docEl.lang, 'en', '문서 lang도 바로 바뀐다');
+    assert.equal(globalThis.LT41_I18N.getLang(), 'en', '런타임 언어도 en이다');
+    assert.equal(setDisplayLang('ko'), 'ko');
+    assert.deepEqual([local.getItem('lt41.lang'), local.getItem('lt72.lang')], ['ko', 'ko'], '한국어로 되돌리면 둘 다 ko다');
+    assert.equal(globalThis.LT41_I18N.getLang(), 'ko');
+  } finally {
+    globalThis.localStorage = prevLocal;
+    globalThis.sessionStorage = prevSession;
+    if (prevLocation) Object.defineProperty(globalThis, 'location', prevLocation); else delete globalThis.location;
+    if (prevHistory) Object.defineProperty(globalThis, 'history', prevHistory); else delete globalThis.history;
+    if (prevDocument) Object.defineProperty(globalThis, 'document', prevDocument); else delete globalThis.document;
+    core.setLang('ko');
+  }
+});
+
 test('공용 파일 문구: 상태 화면·첫 여정·테마 이름이 언어를 따르고 한국어는 그대로다', () => {
   core.register('ko', ko);
   core.register('en', en);
