@@ -1,0 +1,1001 @@
+// #2840 (2 연결) 러브트리 5 화면 시험 — 트리·댓글·마음·쪽지·보기 C 주제.
+// 공통 준비(서버·화면 열기·공용 도움 함수)는 tests/helpers/v5-server-2840.mjs 에 있다.
+// 원래 tests/v5-server-browser-2840.test.mjs 한 파일이던 시험을 CI 파일 시간 초과를 막기 위해 주제별로 옮겼다(시험 내용·기대값은 그대로).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit } from './helpers/v5-server-2840.mjs';
+import { validateState } from '../public/v41/domain.mjs';
+
+let chromium, skip = false;
+try {
+  ({ chromium } = await import('playwright'));
+  if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #2840 화면 시험을 건너뜀';
+} catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
+
+// #2884 ① 화면: 로그인한 채로 놀이를 끝내면 판 요약이 서버에 남고, 다른 기기(빈 저장소)에서 그 트리를 열면 결과와 [이 놀이 다시 하기]가 보인다.
+test('#2884 ① 화면: 끝난 놀이 기록이 서버에 남아 다른 기기의 트리 화면에 결과·다시 하기가 보인다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+
+  // 기기 1(1280): 로그인 → 놀이 결과를 세우고(arcade.finish 가 하는 일 그대로) 서버에 남긴 뒤 트리로 심는다.
+  const first = await page(browser, server.origin, { width: 1280 });
+  await first.go('/v5/');
+  await first.p.waitForFunction(() => typeof Store === 'object' && account.server() === true, null, { timeout: 20000 });
+  await first.p.evaluate(() => LT.login());
+  await first.p.locator('#join [data-who]').first().click();
+  await first.p.waitForURL(/\/v5\/$/);
+  await first.p.waitForFunction(() => Store.nick === 'tester_a', null, { timeout: 20000 });
+  const made = await first.p.evaluate(async () => {
+    const m = { momentKey: 'plMom0000001', id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '웃긴 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' };
+    Store.setResult({ kind: 'play', name: '웃으면 짐', skin: 'love', characterId: 'laugh', moments: [m],
+      play: { id: 'laugh', name: '웃으면 짐', version: 1, mode: '중계', turns: [{ at: 0, choice: '참았다' }], score: 0, result: '끝까지 참았다!', big: null, custom: false }, dare: '', versus: '' });
+    await Store.saveResult();
+    const before = await account.plays({});
+    const planted = await Store.plantResult();
+    const after = await account.plays({});
+    return { path: planted.path, before, after };
+  });
+  assert.equal(made.before.length, 1, '끝난 직후 서버에 판이 남았다');
+  assert.equal(made.before[0].treeId, null, '심기 전에는 트리 번호가 없다');
+  assert.equal(made.after.length, 1, '심어도 한 줄(같은 clientKey)');
+  const treeKey = made.path.split('t=')[1];
+  assert.equal(made.after[0].treeId, treeKey, '심으면 그 트리 번호가 붙는다');
+  assert.equal(server.playRepo.all().filter((r) => r.subjectId === 'subject-a').length, 1);
+  assert.deepEqual(server.calls.filter((c) => c.path === '/api/v5/plays' && c.method === 'POST').length, 2, '끝남 1번 + 심기 1번');
+
+  // 기기 2: 빈 저장소의 새 문맥으로 같은 계정에 들어가 그 트리를 연다 — 1280·390 두 폭에서 확인.
+  for (const width of [1280, 390]) {
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+    // #3000: 다섯 언어 화면 — 기존 시험은 한국어로 고정한다.
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(String(e)));
+    await p.goto(server.origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+    await p.goto(server.origin + '/v5/tree?t=' + treeKey, { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeOutcome').textContent === '끝까지 참았다!' && !document.getElementById('treeAgain').hidden, null, { timeout: 20000 });
+    const state = await p.evaluate(() => {
+      const r = document.getElementById('treeOutcome').getBoundingClientRect();
+      return {
+        outcome: document.getElementById('treeOutcome').textContent,
+        again: !document.getElementById('treeAgain').hidden,
+        againText: document.getElementById('treeAgain').textContent,
+        play: TreePage.tree.play && { id: TreePage.tree.play.id, result: TreePage.tree.play.result, turns: TreePage.tree.play.turns.length, custom: !!TreePage.tree.play.custom },
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        box: { left: r.left, right: r.right, width: r.width, height: r.height }
+      };
+    });
+    assert.equal(state.outcome, '끝까지 참았다!', width + ': 다른 기기에서도 결과 문장이 보인다');
+    assert.equal(state.again, true, width + ': [이 놀이 다시 하기]가 보인다');
+    assert.equal(state.againText, '이 놀이 다시 하기');
+    assert.deepEqual(state.play, { id: 'laugh', result: '끝까지 참았다!', turns: 1, custom: false });
+    assert.ok(state.overflow <= 1, width + ': 가로 넘침 ' + state.overflow + 'px');
+    assert.ok(state.box.width > 0 && state.box.height > 0 && state.box.left >= 0 && state.box.right <= width + 1, width + ': 결과 줄이 화면 안에 있다');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+// #2897: v5 트리 화면이 서버의 공개·둘러보기 값을 그대로 읽고, 바꾸면 서버(4.1 과 같은 자리)에 저장된다.
+test('#2897 화면: 트리 화면이 서버 공개·둘러보기 상태를 그대로 읽고, 바꾸면 서버와 4.1 값이 같이 바뀐다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 1280 });
+  const key = await a.p.evaluate(async () => (await account.save({ name: '공개 상태 트리', skin: 'mind', moments: [
+    { momentKey: 'pub-moment-0001', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: '첫 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' },
+    { momentKey: 'pub-moment-0002', id: 'dQw4w9WgXcQ', start: 10, hit: 11, end: 15, whole: false, out: false, note: '둘째 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }
+  ] })).key);
+  const readBtn = (p) => p.evaluate(() => ({ open: TreePage.tree.open, text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), overflow: document.documentElement.scrollWidth - innerWidth }));
+  const state = async () => (await fetch(`${server.origin}/api/trees/${key}/visibility`, { headers: { cookie: 'lt5test=subject-a' } })).json();
+  const activeShares = async () => (await (await fetch(server.origin + '/api/shares', { headers: { cookie: 'lt5test=subject-a' } })).json()).shares.filter((s) => s.treeId === key && s.status === 'active').length;
+
+  // 새 트리는 나만 보기(서버 private) → v5 도 '나만 보기'.
+  await a.go('/v5/tree?t=' + key);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === '공개 상태 트리', null, { timeout: 20000 });
+  assert.equal((await readBtn(a.p)).text, '나만 보기');
+  assert.equal((await readBtn(a.p)).pressed, 'false');
+  assert.equal((await state()).visibility, 'private');
+
+  // 켜기 → 서버 public·discover true·공유 링크 생김, 화면 '모두에게 공개'.
+  await a.p.locator('#treeOpen').click();
+  await a.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개' && document.getElementById('treeOpen').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+  assert.deepEqual([(await state()).visibility, (await state()).discover], ['public', true]);
+  assert.equal(await activeShares(), 1, '공개 링크가 생겼다');
+  await a.p.reload({ waitUntil: 'load' });
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeOpen').textContent === '모두에게 공개' && document.getElementById('treeOpen').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+
+  // 끄기 → 서버 private·discover false(4.1 이 읽는 같은 값).
+  await a.p.locator('#treeOpen').click();
+  await a.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '나만 보기' && document.getElementById('treeOpen').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
+  assert.deepEqual([(await state()).visibility, (await state()).discover], ['private', false]);
+
+  // 4.1 에서 공개+둘러보기 소개를 켜 둔 상태(서버 값) → 새 기기(빈 저장소) 390 에서도 처음부터 '모두에게 공개'.
+  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, visibility: 'public' });
+  await server.discoverRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, discover: true });
+  const b = await device(browser, server.origin, { width: 390 });
+  await b.go('/v5/tree?t=' + key);
+  await b.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === '공개 상태 트리', null, { timeout: 20000 });
+  const b390 = await readBtn(b.p);
+  assert.deepEqual([b390.text, b390.pressed], ['모두에게 공개', 'true'], '390: 4.1 공개 트리를 서버 값 그대로');
+  assert.ok(b390.overflow <= 1, '390 가로 넘침 ' + b390.overflow);
+  // 390 에서 끄면 서버도 private·discover false.
+  await b.p.locator('#treeOpen').click();
+  await b.p.waitForFunction(() => document.getElementById('treeOpen').textContent === '나만 보기', null, { timeout: 20000 });
+  assert.deepEqual([(await state()).visibility, (await state()).discover], ['private', false]);
+  assert.deepEqual(a.errors.concat(b.errors), []);
+});
+
+// #2898: v5 댓글 입력이 서버·4.1 과 같은 1000자까지 열리고, 60자를 넘는 댓글이 그대로 저장된다(트리·둘러보기).
+test('#2898 화면: v5 댓글 입력이 1000자까지 허용하고 60자를 넘는 댓글이 서버에 그대로 남는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const SHARE_B = 'share' + 'B'.repeat(20);
+  const shareA = 'share' + 'A'.repeat(20);
+  const server = await startV5Server({ root: SITE, moments: [{ id: 'b-moment-0001', videoId: 'dQw4w9WgXcQ', shareId: SHARE_B, treeTitle: '공개 트리', title: '첫 영상', note: '좋아', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }] });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  // B 트리(4.1 형식)를 저장하고 공개한다 — 둘러보기 댓글 대상.
+  const bCookie = { cookie: 'lt5test=subject-b', 'content-type': 'application/json' };
+  const wsB = await (await fetch(server.origin + '/api/workspace?features=bound-writes', { headers: bCookie })).json();
+  const stamp = '2026-12-18T00:00:00.000Z';
+  const bTree = { id: crypto.randomUUID(), subject: 'B 트리', title: 'B 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments: [
+    { id: 'b-moment-0001', parentId: null, title: '순간 1', note: '좋아', emotion: '', date: '2026-12-18', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', relation: '', links: [], createdAt: stamp, startSeconds: 4, endSeconds: 12 },
+    { id: 'b-moment-0002', parentId: 'b-moment-0001', title: '순간 2', note: '', emotion: '', date: '2026-12-18', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', relation: '', links: [], createdAt: stamp }
+  ] };
+  assert.equal((await fetch(server.origin + '/api/workspace', { method: 'PUT', headers: bCookie, body: JSON.stringify({ state: { version: 1, trees: [bTree], prefs: {} }, expectedRevision: wsB.revision, clientKey: 'seed-b-2898', expectedSubject: wsB.subject }) })).status, 200);
+  await server.publish({ subjectId: 'subject-b', treeId: bTree.id, shareId: SHARE_B });
+
+  const a = await device(browser, server.origin, { width: 1280 });
+  const keyA = await a.p.evaluate(async () => (await account.save({ name: '댓글 트리', skin: 'mind', moments: [
+    { momentKey: 'a-moment-0001', id: 'dQw4w9WgXcQ', start: 3, hit: 4, end: 9, whole: false, out: false, note: '댓글 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }
+  ] })).key);
+  await server.publish({ subjectId: 'subject-a', treeId: keyA, shareId: shareA });
+
+  // 트리 댓글: 1000자까지 열리고 60자를 넘는 글이 그대로 저장된다.
+  await a.go('/v5/tree?t=' + keyA);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음' && !document.getElementById('seeLike').hidden, null, { timeout: 20000 });
+  assert.equal(await a.p.evaluate(() => document.getElementById('sayText').maxLength), 1000, '트리 댓글 입력 1000자');
+  const longTree = 'This is a much longer English comment that easily goes past the old sixty character limit, so I can finish my whole thought on LoveTree 5 without being cut off.';
+  assert.ok(longTree.length > 60 && longTree.length <= 1000);
+  await a.p.locator('#sayText').fill(longTree);
+  assert.equal(await a.p.inputValue('#sayText'), longTree, '60자를 넘겨도 입력칸이 자르지 않는다');
+  await a.p.locator('#say button.yes').click();
+  await a.p.waitForFunction(() => document.getElementById('seeTalk').textContent === '댓글 1', null, { timeout: 20000 });
+  const savedTree = (await (await fetch(`${server.origin}/api/community/shares/${shareA}/moments/a-moment-0001/comments`)).json()).comments;
+  assert.deepEqual(savedTree.map((c) => c.body), [longTree], '트리 댓글이 60자를 넘어 그대로 저장됐다');
+
+  // 둘러보기 댓글: 입력칸도 1000자, 긴 댓글이 그대로 저장된다.
+  await a.go('/v5/moments');
+  await a.p.waitForFunction((want) => typeof Reel === 'object' && Reel.list && Reel.list.length > 0 && Reel.now && Reel.now.t && Reel.now.t.key === want, SHARE_B, { timeout: 20000 });
+  await a.p.locator('#rl_talk').click();
+  await a.p.waitForFunction(() => !!document.getElementById('rlSay'), null, { timeout: 20000 });
+  assert.equal(await a.p.evaluate(() => document.getElementById('rlSay').maxLength), 1000, '둘러보기 댓글 입력 1000자');
+  const longReel = 'Love this stage so much — the camera work, the expressions, and the ending pose are all amazing. Saving this one for later!';
+  assert.ok(longReel.length > 60 && longReel.length <= 1000);
+  await a.p.fill('#rlSay', longReel);
+  assert.equal(await a.p.inputValue('#rlSay'), longReel, '60자를 넘겨도 입력칸이 자르지 않는다');
+  await a.p.locator('#rlPanel form button').click();
+  await a.p.waitForFunction((text) => document.getElementById('rlPanel')?.textContent.includes(text), longReel, { timeout: 20000 });
+  const savedReel = (await (await fetch(`${server.origin}/api/community/shares/${SHARE_B}/moments/b-moment-0001/comments`)).json()).comments;
+  assert.ok(savedReel.some((c) => c.body === longReel), '둘러보기 댓글도 60자를 넘어 그대로 저장됐다');
+  assert.ok(await a.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, '가로 넘침 없음');
+  assert.deepEqual(a.errors, []);
+});
+
+// #2950: 나만 보기(비공개) 트리에서는 공개 주소(shareId)가 없어 4.1 반응 저장소에 마음을 넣을 수 없다 — 내 기기에 '내 마음'으로 저장한다.
+test('#2950 화면: 나만 보기 트리에서 누른 마음이 저장되고 새로고침에도 남는다(실패 안내 없음)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 1280 });
+  const key = await a.p.evaluate(async () => (await account.save({ name: '음악', skin: 'mind', moments: [
+    { momentKey: 'private-moment-01', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: '첫 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }
+  ] })).key);
+  const pub = await (await fetch(server.origin + '/api/community/me/public-trees', { headers: { cookie: 'lt5test=subject-a' } })).json();
+  assert.deepEqual(pub.trees, [], '나만 보기 트리에는 공개 주소가 없다');
+  const likeState = () => a.p.evaluate(() => ({ text: document.getElementById('seeLike').textContent, pressed: document.getElementById('seeLike').getAttribute('aria-pressed'), toast: document.getElementById('toast').textContent }));
+
+  await a.go('/v5/tree?t=' + key);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음' && !document.getElementById('seeLike').hidden, null, { timeout: 20000 });
+  assert.equal(await a.p.evaluate(() => TreePage.tree.open), false, '나만 보기 트리');
+  await a.p.locator('#seeLike').click();
+  await a.p.waitForFunction(() => document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+  assert.ok(!(await likeState()).toast.includes('다시 시도'), '실패 안내가 뜨지 않는다');
+  await a.p.reload({ waitUntil: 'load' });
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음 1' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+  await a.p.locator('#seeLike').click();
+  await a.p.waitForFunction(() => document.getElementById('seeLike').textContent === '마음' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
+  await a.p.reload({ waitUntil: 'load' });
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').textContent === '마음' && document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 20000 });
+  assert.deepEqual(await likeState().then((s) => [s.text, s.pressed]), ['마음', 'false'], '다시 누르면 꺼지고 새로고침에도 꺼져 있다');
+  assert.deepEqual(a.errors, []);
+});
+
+// #2953: 댓글 역할 표시(4.1 댓글 머리줄 모듈 재사용)·공개 아이디, 화면 언어와 다른 댓글에만 '번역 보기'(4.1 과 같은 서버 번역 창구).
+test('#2953 화면: 댓글에 역할 표시·공개 아이디가 보이고, 화면 언어와 다른 댓글에만 번역 보기가 붙는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const SHARE = 'share' + 'C'.repeat(20);
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' }, roles: { 'subject-b': 'ai_customer' } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 1280 });
+  const key = await a.p.evaluate(async () => (await account.save({ name: '댓글 역할 트리', skin: 'mind', moments: [
+    { momentKey: 'talk-moment-0001', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: '첫 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }
+  ] })).key);
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
+  const post = (who, body) => fetch(`${server.origin}/api/community/shares/${SHARE}/moments/talk-moment-0001/comments`, { method: 'POST', headers: { cookie: 'lt5test=' + who, 'content-type': 'application/json', 'idempotency-key': 'k-' + who + '-' + body.length }, body: JSON.stringify({ body }) });
+  assert.equal((await post('subject-b', 'This stage is amazing, thank you all so much!')).status, 201);
+  assert.equal((await post('subject-c', '무대 진짜 멋져요, 직캠 최고예요!')).status, 201);
+  const listed = (await (await fetch(`${server.origin}/api/community/shares/${SHARE}/moments/talk-moment-0001/comments`)).json()).comments;
+  const englishId = listed.find((c) => c.body.startsWith('This stage')).id;
+
+  const translateCalls = [];
+  await a.p.route('**/api/text-translations/status', (route) => route.fulfill({ json: { ok: true, enabled: true } }));
+  // #2972: 서버 번역 본문은 {status:'ok', translated_text, …} 이고 ok:true 는 없다 — 실제 응답 모양 그대로 흉내 낸다.
+  // 첫 요청은 실패(창구 오류)로 돌려 단추가 사라지지 않고 '다시'로 남는지 보고, 두 번째에 번역문을 준다.
+  let translateTry = 0;
+  await a.p.route('**/api/text-translations', (route) => {
+    translateCalls.push(route.request().postDataJSON());
+    if (++translateTry === 1) return route.fulfill({ status: 502, json: { error: { code: 'translate_unavailable', message: '지금은 번역할 수 없어요.' } } });
+    return route.fulfill({ json: { status: 'ok', source_language: 'en', target_lang: 'ko', target_lang_name: '', translated_text: '이 무대 정말 멋져요, 모두 고마워요!', cached: false, label: 'AI' } });
+  });
+
+  await a.go('/v5/tree?t=' + key);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeTalk').textContent === '댓글 2', null, { timeout: 20000 });
+  // #2951·#2965 뒤 흐르는 댓글은 시각에 맞춰 띠에 나타난다 — 띠에 실제로 나온 뒤에 읽는다.
+  await a.p.waitForFunction(() => {
+    const t = document.getElementById('band').innerText.replace(/\s+/g, ' ');
+    return t.includes('AI 명예회원 @tester_b · This stage is amazing') && t.includes('@tester_c · 무대 진짜 멋져요');
+  }, null, { timeout: 20000 }).catch(() => {});
+  const band = await a.p.evaluate(() => document.getElementById('band').innerText.replace(/\s+/g, ' '));
+  assert.ok(band.includes('AI 명예회원 @tester_b · This stage is amazing'), '흐르는 댓글에 AI 명예회원·공개 아이디 표시: ' + band);
+  assert.ok(band.includes('@tester_c · 무대 진짜 멋져요'), '흐르는 댓글에 공개 아이디: ' + band);
+  await a.p.locator('#seeTalk').click();
+  await a.p.waitForFunction(() => { const p = document.getElementById('sidePanel'); return !p.hidden && p.textContent.includes('This stage is amazing') && p.textContent.includes('무대 진짜 멋져요') && !!p.querySelector('.talks small'); }, null, { timeout: 20000 });
+  await a.p.waitForFunction(() => document.querySelectorAll('#sidePanel .talks .xlate').length === 1, null, { timeout: 20000 });
+  const side = await a.p.evaluate(() => ({
+    text: document.getElementById('sidePanel').innerText.replace(/\s+/g, ' '),
+    aiBadges: [...document.querySelectorAll('#sidePanel .talks small .community-ai')].map((b) => b.textContent),
+    links: document.querySelectorAll('#sidePanel .talks a').length,
+    translate: [...document.querySelectorAll('#sidePanel .talks .xlate')].map((b) => b.textContent)
+  }));
+  assert.deepEqual(side.aiBadges, ['AI 명예회원'], 'AI 고객 댓글에만 AI 명예회원 배지');
+  assert.ok(side.text.includes('@tester_b') && side.text.includes('@tester_c'), '공개 아이디가 보인다: ' + side.text);
+  assert.equal(side.links, 0, 'v5 에는 4.1 사람 페이지가 없어 링크는 글자만 남긴다');
+  assert.deepEqual(side.translate, ['번역 보기'], '영어 댓글 1개에만 번역 보기');
+
+  await a.p.locator('#sidePanel .talks .xlate').click();
+  await a.p.waitForFunction(() => document.querySelector('#sidePanel .talks .xlate')?.textContent === '번역하지 못했어요 · 다시', null, { timeout: 20000 });
+  assert.equal(await a.p.locator('#sidePanel .talks .xlate').count(), 1, '실패해도 번역 단추가 사라지지 않고 다시 안내로 남는다');
+  await a.p.locator('#sidePanel .talks .xlate').click();
+  await a.p.waitForFunction(() => document.getElementById('sidePanel').textContent.includes('이 무대 정말 멋져요, 모두 고마워요!'), null, { timeout: 20000 });
+  const translated = await a.p.evaluate(() => ({
+    btn: document.querySelector('#sidePanel .talks .xlate')?.textContent, badge: document.querySelector('#sidePanel .talks .xlateBadge')?.textContent,
+    orig: document.getElementById('sidePanel').textContent.includes('This stage is amazing')
+  }));
+  assert.deepEqual(translated, { btn: '원문 보기', badge: 'AI 번역', orig: false }, '번역문으로 바뀌고 AI 번역 표시가 붙는다');
+  assert.deepEqual(translateCalls.map((b) => [b.source_kind, b.source_id, b.share_id, b.target_lang]), [['comment', englishId, SHARE, 'ko'], ['comment', englishId, SHARE, 'ko']], '4.1 과 같은 번역 요청');
+  await a.p.locator('#sidePanel .talks .xlate').click();
+  await a.p.waitForFunction(() => document.getElementById('sidePanel').textContent.includes('This stage is amazing'), null, { timeout: 20000 });
+  assert.equal(await a.p.locator('#sidePanel .talks .xlate').innerText(), '번역 보기', '다시 누르면 원문');
+  assert.ok(await a.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, '가로 넘침 없음');
+  assert.deepEqual(a.errors, []);
+});
+
+// #2954: 아래 줄 휴지통 자리를 '⋯'(더 보기)로 바꾸고 안에 '다른 트리로 옮기기'·'지우기'. 옮기기는 4.1 순간 옮기기와 같은 서버 길(워크스페이스 PATCH).
+test('#2954 화면: ⋯ 안의 다른 트리로 옮기기·지우기가 4.1 워크스페이스에 그대로 저장되고, 남의 트리에는 보이지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 1280 });
+  const keys = await a.p.evaluate(async () => {
+    const one = (p, n) => ({ momentKey: p + '-moment-000' + n, id: 'dQw4w9WgXcQ', start: n * 10, hit: n * 10 + 1, end: n * 10 + 5, whole: false, out: false, note: p + ' 순간 ' + n, memo: '', shape: '하트', vertical: false, videoTitle: '영상' });
+    const t1 = await account.save({ name: '옮김 원래 트리', skin: 'mind', moments: [one('mv', 1), one('mv', 2)] });
+    const t2 = await account.save({ name: '옮김 받는 트리', skin: 'mind', moments: [one('to', 1)] });
+    return { t1: t1.key, t2: t2.key };
+  });
+  const serverTrees = async () => (await server.workspace('subject-a')).doc;
+  const at = () => a.p.evaluate(() => ({ at: document.getElementById('seeAt').textContent, n: TreePage.tree ? TreePage.tree.moments.length : -1 }));
+
+  await a.go('/v5/tree?t=' + keys.t1);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 2', null, { timeout: 20000 });
+  assert.equal(await a.p.evaluate(() => !!document.getElementById('seeCut')), false, '휴지통 자리가 없다');
+  assert.equal(await a.p.locator('#seeMenu').isVisible(), true, '⋯ 단추가 보인다');
+  assert.equal(await a.p.locator('#seeMenu').innerText(), '⋯');
+  await a.p.locator('#seeMenu').click();
+  await a.p.waitForFunction(() => !document.getElementById('momentMenu').hidden, null, { timeout: 20000 });
+  assert.deepEqual(await a.p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['다른 트리로 옮기기', '지우기'], '⋯ 메뉴');
+  await a.p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
+  await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '옮김 받는 트리'), null, { timeout: 20000 });
+  assert.deepEqual(await a.p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['옮김 받는 트리', '← 돌아가기'], '내 다른 트리만 고를 수 있다');
+  await a.p.locator('#momentMenu button', { hasText: '옮김 받는 트리' }).click();
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 1 && document.getElementById('seeAt').textContent === '1 / 1', null, { timeout: 20000 });
+  let doc = await serverTrees();
+  assert.doesNotThrow(() => validateState(doc), '4.1 검사를 통과한다');
+  let src = doc.trees.find((x) => x.id === keys.t1), dst = doc.trees.find((x) => x.id === keys.t2);
+  assert.deepEqual([src.moments.length, dst.moments.length], [1, 2], '원래 트리 2→1, 받는 트리 1→2');
+  assert.ok(dst.moments.some((m) => m.id === 'mv-moment-0001') && !src.moments.some((m) => m.id === 'mv-moment-0001'), '옮긴 순간은 받는 트리에만 있다');
+  assert.ok(server.calls.some((c) => c.path === '/api/workspace' && c.method === 'PATCH'), '4.1 워크스페이스 저장 길(PATCH)을 썼다');
+  const said = await a.p.evaluate(() => document.getElementById('toast').textContent);
+  assert.ok(said.includes('옮겼어요') && said.includes('되돌리기'), '되돌리기 안내: ' + said);
+  await a.p.locator('#toast button').click();
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 2 && document.getElementById('seeAt').textContent === '1 / 2', null, { timeout: 20000 });
+  doc = await serverTrees();
+  assert.deepEqual([doc.trees.find((x) => x.id === keys.t1).moments.length, doc.trees.find((x) => x.id === keys.t2).moments.length], [2, 1], '되돌리면 원래대로');
+  await a.p.reload({ waitUntil: 'load' });
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 2', null, { timeout: 20000 });
+  // 지우기는 지금처럼(⋯ 안) — 되돌리면 같은 자리·같은 번호
+  await a.p.locator('#seeMenu').click();
+  await a.p.locator('#momentMenu button', { hasText: '지우기' }).click();
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 1, null, { timeout: 20000 });
+  await a.p.locator('#toast button').click();
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 2, null, { timeout: 20000 });
+  // 남의 공개 트리에는 ⋯ 메뉴가 없다
+  const SHARE_B = 'share' + 'M'.repeat(20);
+  const bCookie = { cookie: 'lt5test=subject-b', 'content-type': 'application/json' };
+  const wsB = await (await fetch(server.origin + '/api/workspace?features=bound-writes', { headers: bCookie })).json();
+  const stamp = '2026-12-18T00:00:00.000Z';
+  const bTree = { id: crypto.randomUUID(), subject: 'B 트리', title: 'B 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments: [{ id: 'b-moment-0001', parentId: null, title: '순간 1', note: '', emotion: '', date: '2026-12-18', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', relation: '', links: [], createdAt: stamp }] };
+  assert.equal((await fetch(server.origin + '/api/workspace', { method: 'PUT', headers: bCookie, body: JSON.stringify({ state: { version: 1, trees: [bTree], prefs: {} }, expectedRevision: wsB.revision, clientKey: 'seed-b-2954', expectedSubject: wsB.subject }) })).status, 200);
+  await server.publish({ subjectId: 'subject-b', treeId: bTree.id, shareId: SHARE_B });
+  await a.go('/v5/tree?t=' + SHARE_B);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.mine === false && document.getElementById('treeName').textContent === 'B 트리', null, { timeout: 20000 });
+  assert.equal(await a.p.locator('#seeMenu').isVisible(), false, '남의 트리에는 ⋯ 메뉴가 없다');
+  // 390 에서도 ⋯ 메뉴가 화면 안에 뜬다
+  const b = await device(browser, server.origin, { width: 390 });
+  await b.go('/v5/tree?t=' + keys.t1);
+  await b.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeMenu') && !document.getElementById('seeMenu').hidden, null, { timeout: 20000 });
+  assert.equal(await b.p.locator('#seeMenu').isVisible(), true, '390 에서도 ⋯ 단추가 보인다');
+  await b.p.locator('#seeMenu').click();
+  await b.p.waitForFunction(() => !document.getElementById('momentMenu').hidden, null, { timeout: 20000 });
+  const menu390 = await b.p.evaluate(() => { const r = document.getElementById('momentMenu').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, overflow: document.documentElement.scrollWidth - innerWidth, items: [...document.querySelectorAll('#momentMenu button')].map((x) => x.textContent) }; });
+  assert.ok(menu390.left >= 0 && menu390.right <= 391 && menu390.top >= 0 && menu390.bottom <= 845, '390 메뉴가 화면 안 ' + JSON.stringify(menu390));
+  assert.ok(menu390.w >= 180 && menu390.overflow <= 1, '390 가로 넘침 ' + menu390.overflow);
+  assert.deepEqual(menu390.items, ['다른 트리로 옮기기', '지우기']);
+  // #2978: 세 순간 중 가운데를 옮겼다 되돌리면 원래 자리(가운데)로 돌아온다 — 맨 끝이 아니다.
+  const undoKeys = await a.p.evaluate(async () => {
+    const one = (p, n) => ({ momentKey: p + '-moment-000' + n, id: 'dQw4w9WgXcQ', start: n * 10, hit: n * 10 + 1, end: n * 10 + 5, whole: false, out: false, note: p + ' 순간 ' + n, memo: '', shape: '하트', vertical: false, videoTitle: '영상' });
+    const t1 = await account.save({ name: '되돌림 원래 트리', skin: 'mind', moments: [one('undo', 1), one('undo', 2), one('undo', 3)] });
+    const t2 = await account.save({ name: '되돌림 받는 트리', skin: 'mind', moments: [one('undone', 1)] });
+    return { t1: t1.key, t2: t2.key };
+  });
+  await a.go('/v5/tree?t=' + undoKeys.t1);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 3', null, { timeout: 20000 });
+  await a.p.locator('#seeNext').click();
+  await a.p.waitForFunction(() => document.getElementById('seeAt').textContent === '2 / 3', null, { timeout: 20000 });
+  await a.p.locator('#seeMenu').click();
+  await a.p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
+  await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '되돌림 받는 트리'), null, { timeout: 20000 });
+  await a.p.locator('#momentMenu button', { hasText: '되돌림 받는 트리' }).click();
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 2, null, { timeout: 20000 });
+  await a.p.locator('#toast button').click();
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 3 && document.getElementById('seeAt').textContent === '2 / 3', null, { timeout: 20000 });
+  const want = ['undo-moment-0001', 'undo-moment-0002', 'undo-moment-0003'];
+  assert.deepEqual(await a.p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), want, '되돌린 화면 순서가 원래대로');
+  assert.deepEqual((await serverTrees()).trees.find((x) => x.id === undoKeys.t1).moments.map((m) => m.id), want, '되돌린 서버 순서가 원래대로(맨 끝이 아니다)');
+  await a.p.reload({ waitUntil: 'load' });
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 3', null, { timeout: 20000 });
+  assert.deepEqual(await a.p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), want, '새로고침 뒤에도 원래대로');
+  assert.deepEqual(a.errors.concat(b.errors), []);
+});
+
+// #2951 · #2955: 순간 끝↔처음 넘기기·번호 판·첫 흐르는 댓글 1초 안/반복, 영상 보기 세 가지와 전체 화면(1280·390).
+test('#2951·#2955 화면: 끝↔처음 넘기기·번호로 가기·첫 흐르는 댓글 1초 안·보기 전환 뒤 폭과 겹침 0(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const VIDEO = 'dQw4w9WgXcQ';
+  const moments = Array.from({ length: 4 }, (_, i) => ({ momentKey: 'view-moment-000' + (i + 1), id: VIDEO, start: i * 10, hit: i * 10 + 1, end: i * 10 + 8, whole: false, out: false, note: '순간 ' + (i + 1), memo: '', shape: '하트', vertical: false, videoTitle: '영상' }));
+  const first = await device(browser, server.origin, { width: 1280 });
+  const key = await first.p.evaluate(async (ms) => (await account.save({ name: '보기 트리', skin: 'mind', moments: ms })).key, moments);
+  const shareId = 'share' + 'V'.repeat(20);
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
+  const commented = await fetch(`${server.origin}/api/community/shares/${shareId}/moments/view-moment-0001/comments`, { method: 'POST', headers: { cookie: 'lt5test=subject-b', 'content-type': 'application/json', 'idempotency-key': 'view-comment-1' }, body: JSON.stringify({ body: '첫 댓글' }) });
+  assert.equal(commented.status, 201, '흐르는 댓글 시험용 댓글');
+  const waitTree = (p) => p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 4', null, { timeout: 20000 });
+  const measure = (p) => p.evaluate(() => {
+    const box = (id) => {
+      const el = document.getElementById(id), r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height, visible: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' };
+    };
+    const ids = ['seeStage', 'see', 'seeTree', 'seg', 'band', 'say', 'seeFoot', 'seeViewNormal', 'seeViewWide', 'seeViewSolo', 'seeFs'];
+    const boxes = Object.fromEntries(ids.map((id) => [id, box(id)]));
+    const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    const btns = ['seeViewNormal', 'seeViewWide', 'seeViewSolo', 'seeFs'].map((id) => ({ id, ...boxes[id] })).filter((b) => b.visible);
+    const pairs = {};
+    let overlap = 0;
+    for (let i = 0; i < btns.length; i++) for (let j = i + 1; j < btns.length; j++) {
+      const a = area(btns[i], btns[j]); pairs[btns[i].id + '/' + btns[j].id] = a; overlap += a;
+    }
+    return {
+      boxes, btns: btns.map((b) => b.id), pairs, overlap, inside: btns.every((b) => b.left >= boxes.seeStage.left - .5 && b.right <= boxes.seeStage.right + .5 && b.top >= boxes.seeStage.top - .5 && b.bottom <= boxes.seeStage.bottom + .5),
+      seeTreeGap: area(boxes.see, boxes.seeTree), overflow: document.documentElement.scrollWidth - innerWidth,
+      cls: document.getElementById('treePage').className, storage: localStorage.getItem('lt72.treeView'),
+      fs: document.getElementById('see').classList.contains('fs'), full: document.fullscreenElement === document.getElementById('see'), vw: innerWidth, vh: innerHeight
+    };
+  });
+  const assertButtons = (got, width, label) => {
+    assert.equal(got.overlap, 0, width + ' ' + label + ' 단추 겹침 0: ' + JSON.stringify(got.pairs));
+    assert.equal(got.inside, true, width + ' ' + label + ' 단추가 영상 칸 안에 있다');
+    assert.ok(got.overflow <= 1, width + ' ' + label + ' 가로 넘침 ' + got.overflow);
+    for (const id of got.btns) {
+      const b = got.boxes[id];
+      assert.ok(b.width >= 44 && b.height >= 44, width + ' ' + label + ' ' + id + ' 누르는 칸 ' + b.width.toFixed(1) + '×' + b.height.toFixed(1));
+    }
+  };
+
+  for (const width of [1280, 390]) {
+    const dev = width === 1280 ? first : await device(browser, server.origin, { width });
+    await dev.go('/v5/tree?t=' + key);
+    await waitTree(dev.p);
+    const at = () => dev.p.locator('#seeAt').textContent();
+    assert.equal(await at(), '1 / 4', width + ': 처음');
+    await dev.p.locator('#seePrev').click();
+    assert.equal(await at(), '4 / 4', width + ': 처음에서 ‹ → 마지막');
+    await dev.p.locator('#seeNext').click();
+    assert.equal(await at(), '1 / 4', width + ': 마지막에서 › → 처음');
+    await dev.p.locator('#seePrev').click();
+    assert.equal(await dev.p.locator('#seePrev').isDisabled(), false, width + ': ‹는 끝에서도 켜져 있다');
+    assert.equal(await dev.p.locator('#seeNext').isDisabled(), false, width + ': ›는 끝에서도 켜져 있다');
+    // 번호로 바로 가기
+    await dev.p.locator('#seeAt').click();
+    await dev.p.waitForFunction(() => { const m = document.getElementById('atMenu'); return !m.hidden && m.querySelectorAll('button').length === 4; }, null, { timeout: 5000 });
+    const menu = await dev.p.evaluate(() => {
+      const m = document.getElementById('atMenu'), r = m.getBoundingClientRect();
+      return { w: r.width, h: r.height, left: r.left, right: r.right, overflow: document.documentElement.scrollWidth - innerWidth, buttons: [...m.querySelectorAll('button')].map((b) => { const x = b.getBoundingClientRect(); return { text: b.textContent, w: x.width, h: x.height }; }) };
+    });
+    assert.ok(menu.right <= width + .5 && menu.left >= -.5, width + ': 번호 판이 화면 안에 있다');
+    assert.ok(menu.overflow <= 1, width + ': 번호 판 가로 넘침 ' + menu.overflow);
+    assert.ok(menu.buttons.every((b) => b.w >= 44 && b.h >= 44), width + ': 번호 단추 44×44 이상');
+    await dev.p.locator('#atMenu button').nth(2).click();
+    assert.equal(await at(), '3 / 4', width + ': 번호 3으로 바로 이동');
+    assert.equal(await dev.p.locator('#atMenu').isHidden(), true, width + ': 고르면 번호 판이 닫힌다');
+    await dev.p.locator('#seeAt').click();
+    await dev.p.locator('#atMenu button').nth(0).click();
+    assert.equal(await at(), '1 / 4', width + ': 번호 1로 돌아온다');
+
+    if (width === 1280) {
+      // #2951: 시험용 Band 시계로 바꾸기 전에 페이지가 읽어 둔 댓글(talks→Band.fill)이 늦게 덮어쓰지 않도록,
+      // 새로 연 화면의 실제 댓글이 띠에 놓일 때까지 기다린다. 늦게 덮어쓰면 띠 글자가 '이름 · 첫 댓글' 로 바뀌어
+      // 아래 관찰자가 찾는 '첫 댓글' 을 못 보고 99999ms 가 된다.
+      await dev.p.reload({ waitUntil: 'load' });
+      await waitTree(dev.p);
+      await dev.p.waitForFunction(() => document.getElementById('band')?.textContent.includes('첫 댓글'), null, { timeout: 20000 });
+      // 첫 흐르는 댓글은 재생 1초 안에 나온다(#2951).
+      const firstMs = await dev.p.evaluate(() => new Promise((resolve) => {
+        Band.clear();
+        const box = document.getElementById('band'), t0 = performance.now();
+        let done = false;
+        const obs = new MutationObserver(() => {
+          if (done) return;
+          if ([...box.querySelectorAll('span')].some((s) => s.textContent === '첫 댓글')) { done = true; obs.disconnect(); resolve(performance.now() - t0); }
+        });
+        obs.observe(box, { childList: true });
+        Band.watch(() => ({ on: true, t: (performance.now() - t0) / 1000, len: 21 }));
+        Band.fill([{ id: 'fc1', text: '첫 댓글', mine: false }]);
+        setTimeout(() => { if (!done) { obs.disconnect(); resolve(99999); } }, 2500);
+      }));
+      assert.ok(firstMs <= 1000, '첫 흐르는 댓글이 재생 1초 안에 나온다: ' + Math.round(firstMs) + 'ms');
+      // 적은 댓글은 일정 간격으로 돌며 반복한다(21초 영상에 1개).
+      const repeat = await dev.p.evaluate(async () => {
+        Band.clear();
+        window.__bandT = 0;
+        Band.watch(() => ({ on: true, t: window.__bandT, len: 21 }));
+        Band.fill([{ id: 'rp1', text: '반복 댓글', mine: false }]);
+        const box = document.getElementById('band'), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const count = () => [...box.querySelectorAll('span')].filter((s) => s.textContent === '반복 댓글').length;
+        const counts = [];
+        for (const t of [0.7, 4.7, 8.7]) { window.__bandT = t; await sleep(180); counts.push(count()); }
+        return counts;
+      });
+      assert.deepEqual(repeat, [1, 2, 3], '적은 댓글은 일정 간격으로 반복: ' + JSON.stringify(repeat));
+      await dev.p.reload({ waitUntil: 'load' });
+      await waitTree(dev.p);
+    }
+
+    // 보기: 보통(기본)
+    const normal = await measure(dev.p);
+    assert.equal(normal.cls.includes('solo'), false, width + ': 처음은 보통');
+    assertButtons(normal, width, '보통');
+    assert.ok(normal.boxes.seeTree.visible && normal.boxes.seeTree.width > 0, width + ': 보통에서 오른쪽 칸 보임');
+    assert.equal(normal.seeTreeGap, 0, width + ': 영상 칸과 오른쪽 칸이 겹치지 않는다');
+    if (width === 390) {
+      assert.deepEqual(normal.btns.sort(), ['seeFs', 'seeViewSolo'], '390은 영상만·전체 화면 둘만 보인다');
+    }
+    if (width !== 390) {
+      assert.deepEqual(normal.btns.sort(), ['seeFs', 'seeViewNormal', 'seeViewSolo', 'seeViewWide'], '1280은 보통·넓게·영상만·전체 화면');
+      // 넓게: 좌우 순서 그대로, 영상 칸 넓게·오른쪽 칸 좁게
+      await dev.p.locator('#seeViewWide').click();
+      const wide = await measure(dev.p);
+      assert.ok(wide.cls.includes('wide'), '1280: 넓게 클래스');
+      assertButtons(wide, width, '넓게');
+      assert.ok(wide.boxes.seeStage.width > normal.boxes.seeStage.width + 20, '1280: 넓게 영상 칸이 넓다 ' + normal.boxes.seeStage.width + '→' + wide.boxes.seeStage.width);
+      assert.ok(wide.boxes.seeTree.width < normal.boxes.seeTree.width - 20, '1280: 넓게 오른쪽 칸이 좁다 ' + normal.boxes.seeTree.width + '→' + wide.boxes.seeTree.width);
+      assert.ok(wide.boxes.see.right <= wide.boxes.seeTree.left + .5 && wide.boxes.see.left < wide.boxes.seeTree.left, '1280: 좌우 순서 그대로');
+      assert.equal(wide.seeTreeGap, 0, '1280: 넓게에서 두 칸이 겹치지 않는다');
+      assert.equal(wide.storage, 'wide', '1280: 고른 보기를 기기에 기억');
+      // 기기에 기억: 다시 열어도 넓게
+      await dev.p.reload({ waitUntil: 'load' });
+      await waitTree(dev.p);
+      const reopened = await measure(dev.p);
+      assert.ok(reopened.cls.includes('wide') && Math.abs(reopened.boxes.seeStage.width - wide.boxes.seeStage.width) <= 1, '1280: 다시 열어도 넓게');
+      // 영상만: 오른쪽 칸 접고 영상 칸·아래 띠·입력칸·조작 줄이 넓어짐, 다시 누르면 원래(넓게)대로
+      await dev.p.locator('#seeViewSolo').click();
+      const solo = await measure(dev.p);
+      assert.ok(solo.cls.includes('solo'), '1280: 영상만 클래스');
+      assertButtons(solo, width, '영상만');
+      assert.equal(solo.boxes.seeTree.visible, false, '1280: 영상만은 오른쪽 칸을 접는다');
+      assert.ok(solo.boxes.seeStage.width > wide.boxes.seeStage.width + 20, '1280: 영상만 영상 칸이 넓다 ' + wide.boxes.seeStage.width + '→' + solo.boxes.seeStage.width);
+      for (const id of ['band', 'say', 'seeFoot']) assert.ok(solo.boxes[id].width > normal.boxes[id].width + 20, '1280: 영상만 ' + id + ' 도 넓어짐 ' + normal.boxes[id].width + '→' + solo.boxes[id].width);
+      assert.ok(Math.abs(solo.boxes.band.width - solo.boxes.seeStage.width) <= 1.5, '1280: 영상만 아래 띠가 영상 칸 폭 전체');
+      assert.ok(Math.abs(solo.boxes.say.width - solo.boxes.seeStage.width) <= 1.5, '1280: 영상만 입력칸이 영상 칸 폭 전체');
+      assert.ok(Math.abs(solo.boxes.seeFoot.width - solo.boxes.seeStage.width) <= 1.5, '1280: 영상만 조작 줄이 영상 칸 폭 전체');
+      await dev.p.locator('#seeViewSolo').click();
+      const backWide = await measure(dev.p);
+      assert.ok(backWide.cls.includes('wide') && !backWide.cls.includes('solo') && backWide.boxes.seeTree.visible, '1280: 영상만 다시 누르면 넓게로 돌아온다');
+      assert.ok(Math.abs(backWide.boxes.seeStage.width - wide.boxes.seeStage.width) <= 1, '1280: 돌아온 영상 칸 폭');
+      await dev.p.locator('#seeViewNormal').click();
+      const backNormal = await measure(dev.p);
+      assert.ok(!backNormal.cls.includes('wide') && Math.abs(backNormal.boxes.seeStage.width - normal.boxes.seeStage.width) <= 1, '1280: 보통으로 돌아온다');
+    }
+    if (width === 390) {
+      // 390: 영상만은 오른쪽 칸을 접고 다시 누르면 원래대로
+      const beforeTree = normal.boxes.seeTree.visible;
+      await dev.p.locator('#seeViewSolo').click();
+      const solo = await measure(dev.p);
+      assert.ok(solo.cls.includes('solo'), '390: 영상만 클래스');
+      assertButtons(solo, width, '영상만');
+      assert.equal(solo.boxes.seeTree.visible, false, '390: 영상만은 오른쪽 칸을 접는다');
+      assert.ok(Math.abs(solo.boxes.seeStage.width - normal.boxes.seeStage.width) <= 1, '390: 영상만 영상 칸 폭 유지');
+      assert.equal(solo.storage, 'solo', '390: 고른 보기를 기기에 기억');
+      await dev.p.locator('#seeViewSolo').click();
+      const back = await measure(dev.p);
+      assert.equal(back.boxes.seeTree.visible, beforeTree, '390: 영상만 다시 누르면 원래대로');
+      assert.ok(!back.cls.includes('solo'), '390: 영상만 해제');
+      assert.equal(back.storage, 'normal', '390: 보통을 기기에 기억');
+    }
+
+    // 전체 화면: 브라우저 전체 화면(안 되면 화면 가득) · 영상 아래 띠 보임 · 다시 누르면 나옴
+    await dev.p.locator('#seeFs').click();
+    await dev.p.waitForFunction(() => {
+      const s = document.getElementById('see'), r = s.getBoundingClientRect();
+      return s.classList.contains('fs') && r.left <= 1 && r.top <= 1 && r.width >= innerWidth - 1 && r.height >= innerHeight - 1;
+    }, null, { timeout: 5000 });
+    const full = await measure(dev.p);
+    assert.equal(full.fs, true, width + ': 전체 화면 클래스');
+    assert.ok(full.boxes.seeStage.visible && full.boxes.band.visible, width + ': 전체 화면에도 영상과 흐르는 댓글 띠가 보인다');
+    assert.ok(full.boxes.band.top >= full.boxes.seeStage.bottom - .5 && full.boxes.seeFoot.bottom <= full.vh + 1 && full.boxes.band.bottom <= full.vh + 1, width + ': 전체 화면 띠가 영상 아래에 있고 화면 안에 있다');
+    assertButtons(full, width, '전체 화면');
+    await dev.p.locator('#seeFs').click();
+    await dev.p.waitForFunction(() => { const s = document.getElementById('see'); return !s.classList.contains('fs') && !document.fullscreenElement; }, null, { timeout: 5000 });
+    const exited = await measure(dev.p);
+    assert.equal(exited.fs, false, width + ': 전체 화면 나옴');
+    assert.ok(exited.boxes.seeTree.visible && exited.boxes.seeStage.width <= width, width + ': 전체 화면을 나오면 원래 배치');
+    assert.deepEqual(dev.errors, []);
+    if (width === 390) await dev.ctx.close();
+  }
+});
+
+// #2972: 흐르는 댓글 단추 끄기(aria-pressed·띠 숨김·기기 기억), 보기 바꾸기(오른쪽 칸 이 순간 댓글 ↔ 트리 모양), 다음 순간 뒤 흐르는 댓글 시작.
+test('#2972 화면: 흐르는 댓글을 끄면 띠가 숨고, 보기 바꾸기로 이 순간 댓글↔트리 모양이 바뀌며, 다음 순간에도 댓글이 곧 나온다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 390 });
+  const key = await a.p.evaluate(async () => (await account.save({ name: '보기 트리', skin: 'mind', moments: [
+    { momentKey: 'pick-moment-0001', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 8, whole: false, out: false, note: '첫 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' },
+    { momentKey: 'pick-moment-0002', id: 'dQw4w9WgXcQ', start: 10, hit: 11, end: 18, whole: false, out: false, note: '둘째 순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상' }
+  ] })).key);
+  const waitTree = () => a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 2', null, { timeout: 20000 });
+  const strip = () => a.p.evaluate(() => ({
+    flow: document.querySelector('#say [data-strip=flow]').getAttribute('aria-pressed'),
+    memo: document.querySelector('#say [data-strip=memo]').getAttribute('aria-pressed'),
+    band: document.getElementById('band').hidden, paper: document.getElementById('paperSlot').hidden,
+    saved: localStorage.getItem('lt72.strip')
+  }));
+  await a.go('/v5/tree?t=' + key);
+  await waitTree();
+  assert.deepEqual(await strip(), { flow: 'true', memo: 'false', band: false, paper: true, saved: null }, '처음에는 흐르는 댓글 띠가 보인다');
+  await a.p.locator('#say [data-strip=flow]').click();
+  await a.p.waitForFunction(() => document.getElementById('band').hidden && document.querySelector('#say [data-strip=flow]').getAttribute('aria-pressed') === 'false', null, { timeout: 10000 });
+  assert.deepEqual(await strip(), { flow: 'false', memo: 'true', band: true, paper: false, saved: 'memo' }, '다시 누르면 꺼지고 띠가 숨는다(기기에 기억)');
+  await a.p.reload({ waitUntil: 'load' });
+  await waitTree();
+  assert.deepEqual(await strip(), { flow: 'false', memo: 'true', band: true, paper: false, saved: 'memo' }, '다시 열어도 꺼짐이 남는다');
+  await a.p.locator('#say [data-strip=flow]').click();
+  await a.p.waitForFunction(() => !document.getElementById('band').hidden && document.querySelector('#say [data-strip=flow]').getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
+
+  // 보기 바꾸기: 이 순간 댓글 ↔ 트리 모양
+  await a.p.locator('#seeShape').click();
+  await a.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden && !!document.querySelector('#shapeMenu .talk'), null, { timeout: 10000 });
+  const menu = await a.p.evaluate(() => {
+    const m = document.getElementById('shapeMenu'), r = m.getBoundingClientRect();
+    return { first: m.querySelector('.talk')?.textContent, names: [...m.querySelectorAll('button')].slice(1).map((b) => b.textContent), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5 };
+  });
+  assert.equal(menu.first, '이 순간 댓글 보기', '보기 바꾸기 메뉴 첫 줄은 이 순간 댓글 보기(#3029 이름)');
+  // #3000 묶음 C: 2판 보기 15종(나무·꽃 나무·밤 덩굴·재생목록·마인드맵·회전 카드·서른 칸·보드·달력·LP·그림책·서재·기억조각상·영상 벽·길)
+  assert.deepEqual(menu.names, ['나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'], '2판 보기 15종이 그대로 있다');
+  assert.equal(menu.inside, true, '390: 메뉴가 화면 안에 뜬다');
+  await a.p.locator('#shapeMenu .talk').click();
+  await a.p.waitForFunction(() => { const p = document.getElementById('sidePanel'); return !p.hidden && document.getElementById('treeShape').hidden && p.textContent.includes('이 순간 댓글'); }, null, { timeout: 10000 });
+  assert.equal(await a.p.evaluate(() => document.getElementById('shapeMenu').hidden), true, '고르면 메뉴가 닫힌다');
+  await a.p.locator('#seeShape').click();
+  await a.p.locator('#shapeMenu button', { hasText: '보드' }).click();
+  await a.p.waitForFunction(() => { const s = document.getElementById('treeShape'); return !s.hidden && s.dataset.shape === 'board' && document.getElementById('sidePanel').hidden; }, null, { timeout: 10000 });
+  assert.equal(await a.p.evaluate(() => TreePage.tree.skin), 'board', '모양을 고르면 오른쪽 칸이 트리 모양으로 돌아오고 그 모양이 된다');
+
+  // 다음 순간으로 넘긴 뒤에도 새 흐르는 댓글이 곧 나온다 — 옮긴 직후 재생기가 앞 순간의 시각을 잠깐 돌려주는 상태를 흉내 낸다.
+  const nextMs = await a.p.evaluate(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const box = document.getElementById('band'), seen = () => [...box.querySelectorAll('span')].map((s) => s.textContent);
+    const rows = (name) => [{ id: name + '1', text: name + ' 댓글 하나', mine: false }];
+    Band.clear();
+    let clk = { on: true, t: 5, len: 8 };
+    Band.watch(() => clk);
+    Band.fill(rows('앞'));
+    await sleep(700);
+    Band.clear();
+    clk = { on: true, t: 15, len: 8 };
+    Band.fill(rows('다음'));
+    const t0 = performance.now();
+    let first = -1;
+    for (let i = 0; i < 20 && first < 0; i++) {
+      await sleep(100);
+      const el = performance.now() - t0;
+      if (el > 300) clk.t = (el - 300) / 1000;
+      if (seen().some((x) => x.includes('다음 댓글'))) first = el;
+    }
+    return Math.round(first);
+  });
+  assert.ok(nextMs > 0 && nextMs <= 1500, '다음 순간으로 넘긴 뒤 새 흐르는 댓글이 첫 진입처럼 빨리 나온다: ' + nextMs + 'ms');
+  assert.deepEqual(a.errors, []);
+});
+
+// #2995: 옮기기 판은 목록이 늦게 와도 '불러오는 중'을 보이고, 실패하면 '다시 시도' 뒤 결국 목록을 보여 옮길 수 있다.
+test('#2995 화면: 옮기기 판의 트리 목록이 늦게 와도 결국 표시되고 옮기기가 되며, 실패하면 다시 시도가 나온다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  let mode = 'ok';
+  const server = await startV5Server({
+    root: SITE,
+    delay: (path) => path === '/api/workspace' && mode === 'slow' ? 1200 : 0,
+    fail: (path) => path === '/api/workspace' && mode === 'fail' ? 503 : 0
+  });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 1280 });
+  const keys = await a.p.evaluate(async () => {
+    const one = (p, n) => ({ momentKey: p + '-moment-000' + n, id: 'dQw4w9WgXcQ', start: n * 10, hit: n * 10 + 1, end: n * 10 + 5, whole: false, out: false, note: p + ' 순간 ' + n, memo: '', shape: '하트', vertical: false, videoTitle: '영상' });
+    const t1 = await account.save({ name: '옮김 출발', skin: 'mind', moments: [one('mv', 1), one('mv', 2)] });
+    const t2 = await account.save({ name: '옮김 도착', skin: 'mind', moments: [one('to', 1)] });
+    return { t1: t1.key, t2: t2.key };
+  });
+  await a.go('/v5/tree?t=' + keys.t1);
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 2', null, { timeout: 20000 });
+
+  // 늦게 오는 목록: 0.9초 시점에도 제목만 있는 빈 판이 아니라 '불러오는 중'이 보인다.
+  mode = 'slow';
+  await a.p.locator('#seeMenu').click();
+  await a.p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
+  await a.p.waitForFunction(() => document.getElementById('momentMenu').textContent.includes('불러오는 중'), null, { timeout: 20000 });
+  await a.p.waitForTimeout(900);
+  const early = await a.p.evaluate(() => ({ text: document.getElementById('momentMenu').textContent, buttons: [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent) }));
+  assert.ok(early.text.includes('어느 트리로 옮길까요?') && early.text.includes('불러오는 중'), '0.9초에도 불러오는 중 안내가 보인다: ' + early.text);
+  assert.equal(early.buttons.includes('옮김 도착'), false, '목록이 아직 오지 않았으면 트리를 그리지 않는다');
+  await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '옮김 도착'), null, { timeout: 20000 });
+  const ready = await a.p.evaluate(() => ({ text: document.getElementById('momentMenu').textContent, buttons: [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent) }));
+  assert.ok(!ready.text.includes('불러오는 중'), '목록이 오면 안내가 사라진다');
+  assert.deepEqual(ready.buttons, ['옮김 도착', '← 돌아가기'], '나만 보기 트리도 목록에 나온다');
+
+  // 실패하면 다시 시도: 서버가 한 번 거절하면 '다시 시도'를 보여 주고, 다시 누르면 목록이 나와 옮긴다.
+  await a.p.locator('#momentMenu button', { hasText: '← 돌아가기' }).click();
+  await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '다른 트리로 옮기기'), null, { timeout: 20000 });
+  mode = 'fail';
+  await a.p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
+  await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '다시 시도'), null, { timeout: 20000 });
+  const failed = await a.p.evaluate(() => document.getElementById('momentMenu').textContent);
+  assert.ok(failed.includes('목록을 불러오지 못했어요') && failed.includes('다시 시도'), '실패 안내와 다시 시도: ' + failed);
+  assert.ok(server.calls.some((c) => c.path === '/api/workspace' && c.failed), '서버 거절을 거쳤다');
+  mode = 'ok';
+  await a.p.locator('#momentMenu button', { hasText: '다시 시도' }).click();
+  await a.p.waitForFunction(() => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === '옮김 도착'), null, { timeout: 20000 });
+  await a.p.locator('#momentMenu button', { hasText: '옮김 도착' }).click();
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 1 && document.getElementById('seeAt').textContent === '1 / 1', null, { timeout: 20000 });
+  const doc = (await server.workspace('subject-a')).doc;
+  const src = doc.trees.find((x) => x.id === keys.t1), dst = doc.trees.find((x) => x.id === keys.t2);
+  assert.deepEqual([src.moments.length, dst.moments.length], [1, 2], '목록이 늦게 와도 옮기기가 된다');
+  assert.ok(dst.moments.some((m) => m.id === 'mv-moment-0001') && !src.moments.some((m) => m.id === 'mv-moment-0001'), '옮긴 순간이 도착 트리에만 남는다');
+  assert.deepEqual(a.errors, []);
+});
+
+test('#3000 묶음 C 화면: 보기 15종(2판)이 열리고 · 넘침 0 · 누름 칸 44px · 모양 메뉴가 쪽지 입력 위에서 눌린다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const NAMES15 = ['나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'];
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const key = await saveTree(dev);
+    await openTree(dev, key);
+    await dev.p.locator('#say [data-strip=memo]').click();
+    await dev.p.waitForTimeout(250);
+    assert.deepEqual(await tightOn(dev.p), [], width + ': 트리 화면 누름 칸 44px 미만 0');
+    assert.ok((await dev.p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1, width + ': 가로 넘침 0');
+    await dev.p.locator('#seeShape').click();
+    await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+    const menu = await dev.p.evaluate(() => {
+      const box = document.getElementById('shapeMenu'), r = box.getBoundingClientRect();
+      const items = [...box.querySelectorAll('button')].map((b) => { const q = b.getBoundingClientRect(); const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return { text: b.textContent, cls: b.className, w: q.width, h: q.height, hit: hit === b || b.contains(hit) }; });
+      return { items, inside: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 };
+    });
+    assert.deepEqual(menu.items.filter((x) => x.cls.includes('talk')).length, 1, width + ': 이 순간 댓글 칸 하나');
+    assert.deepEqual(menu.items.filter((x) => !x.cls.includes('talk')).map((x) => x.text), NAMES15, width + ': 2판 보기 15종 이름과 차례');
+    assert.deepEqual(menu.items.filter((x) => !x.hit).map((x) => x.text), [], width + ': 메뉴 15개 모두 누를 수 있다(입력칸에 가리지 않는다)');
+    assert.deepEqual(menu.items.filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.text), [], width + ': 메뉴 누름 칸 44px 이상');
+    assert.equal(menu.inside, true, width + ': 메뉴가 화면 안');
+    for (let i = 0; i < menu.items.length; i += 1) {
+      if (menu.items[i].cls.includes('talk')) continue;
+      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await dev.p.locator('#seeShape').click();
+      await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+      await dev.p.locator('#shapeMenu button').nth(i).click();
+      await dev.p.waitForTimeout(220);
+      const got = await dev.p.evaluate(() => ({ shape: document.getElementById('treeShape').dataset.shape, html: document.getElementById('treeShape').innerHTML.length, overflow: document.documentElement.scrollWidth - innerWidth }));
+      assert.ok(got.html > 60, width + ': ' + menu.items[i].text + ' 가 열린다');
+      assert.ok(got.overflow <= 1, width + ': ' + menu.items[i].text + ' 가로 넘침 ' + got.overflow);
+      if (menu.items[i].text === '길') assert.equal(got.shape, 'path', width + ': 길은 #treeShape 안에 그린다');
+    }
+    assert.deepEqual(dev.errors, [], width + ': 보기 15종 화면 오류 0');
+    await dev.ctx.close();
+  }
+});
+
+test('#3000 묶음 C 쪽지: 재생 중 메모 세 모양·줄별 시각·접으면 영상이 커지고, 새로고침·다른 기기에도 남으며 남의 트리는 공개한 메모만 보인다', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 1366 });
+  const key = await saveTree(a);
+  await openTree(a, key);
+  await a.p.locator('#say [data-strip=memo]').click();
+  await a.p.waitForTimeout(250);
+  const bar = await a.p.evaluate(() => [...document.querySelectorAll('#memoBar [data-note-style]')].map((b) => b.textContent));
+  assert.deepEqual(bar, ['붙이기', '편지지', '자막'], '쪽지 세 모양(2판 notes)');
+  for (const text of ['첫 줄 쪽지', '둘째 줄 쪽지', '셋째 줄 쪽지', '넷째 줄 쪽지']) {
+    await a.p.locator('#noteForm input').fill(text);
+    await a.p.locator('#noteForm button[type=submit]').click();
+    await a.p.waitForTimeout(350);
+  }
+  const written = await a.p.evaluate(() => ({ shown: [...document.querySelectorAll('#paperSlot .notes li:not(.none-row)')].map((li) => li.querySelector('.txt')?.textContent).filter(Boolean), more: document.querySelector('#paperSlot .notes li.none-row .txt')?.textContent || '', ticks: TreePage.now.ticks, memo: TreePage.now.memo }));
+  assert.deepEqual(written.shown.slice(0, 3), ['첫 줄 쪽지', '둘째 줄 쪽지', '셋째 줄 쪽지'], '3줄까지 보이고');
+  assert.equal(written.shown.length, 3, '넷째 줄은 접혀 있다(+줄 수만 보인다)');
+  assert.equal(written.more, '+1', '접힌 줄 수는 +N 글자로 보인다(#3029) — ' + written.more);
+  assert.equal(written.ticks.length, 4, '줄마다 시각(ticks)이 남는다');
+  assert.ok(written.ticks.every((x) => Number.isInteger(x.line) && typeof x.t === 'number'), 'ticks 모양 {line, t}');
+  // 세 모양 바꾸기
+  await a.p.locator('#memoBar [data-note-style=stick]').click();
+  await a.p.waitForTimeout(300);
+  assert.equal(await a.p.evaluate(() => document.querySelector('#paperSlot .notes').dataset.noteView), 'stick', '포스트잇 모양');
+  // 접으면 영상이 커진다
+  const before = await a.p.evaluate(() => document.getElementById('seeStage').getBoundingClientRect().height);
+  await a.p.locator('.memoFold').click();
+  await a.p.waitForTimeout(350);
+  const after = await a.p.evaluate(() => ({ h: document.getElementById('seeStage').getBoundingClientRect().height, folded: document.getElementById('treePage').classList.contains('folded') }));
+  assert.equal(after.folded, true, '접힘');
+  assert.ok(after.h > before + 8, '접으면 영상이 커진다 ' + before.toFixed(0) + ' → ' + after.h.toFixed(0));
+  await a.p.locator('.memoFold').click();
+  await a.p.waitForTimeout(650);
+  assert.equal(await a.p.evaluate(() => document.getElementById('treePage').classList.contains('folded')), false, '다시 펴면 접힘이 풀린다');
+  // 새로고침 → 남는다
+  await openTree(a, key);
+  await a.p.locator('#say [data-strip=memo]').click();
+  await a.p.waitForTimeout(300);
+  const again = await a.p.evaluate(() => ({ memo: TreePage.tree.moments[0].memo, ticks: TreePage.tree.moments[0].ticks.length, view: TreePage.tree.looks?.memoView }));
+  assert.deepEqual(again, { memo: '첫 줄 쪽지\n둘째 줄 쪽지\n셋째 줄 쪽지\n넷째 줄 쪽지', ticks: 4, view: 'stick' }, '새로고침에도 남는다');
+  // 다른 기기(새 브라우저 문맥)
+  const b = await device(browser, server.origin, { width: 1366 });
+  await openTree(b, key);
+  await b.p.locator('#say [data-strip=memo]').click();
+  await b.p.waitForTimeout(300);
+  const seen = await b.p.evaluate(() => ({ memo: TreePage.tree.moments[0].memo, ticks: TreePage.tree.moments[0].ticks.length, view: TreePage.tree.looks?.memoView }));
+  assert.deepEqual(seen, again, '다른 기기에도 그대로');
+  // 남의 트리: 공개(memoOpen) 전에는 메모가 안 보이고, 공개하면 공개한 메모만 보이며 쓰지 못한다.
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  const guest1 = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  const g1 = await guest1.newPage(); const gerr = []; g1.on('pageerror', (e) => gerr.push(String(e)));
+  await g1.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(shareId), { waitUntil: 'load' });
+  await g1.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await g1.waitForTimeout(400);
+  await g1.locator('#say [data-strip=memo]').click();
+  await g1.waitForTimeout(250);
+  const hidden = await g1.evaluate(() => ({ memo: TreePage.tree.moments[0].memo || '', notes: document.querySelectorAll('#paperSlot .notes li .txt').length, form: !!document.getElementById('noteForm'), mine: TreePage.tree.mine }));
+  assert.equal(hidden.mine, false, '남의 트리');
+  assert.equal(hidden.memo, '', '공개 전에는 메모가 오지 않는다(서버가 memoOpen 이 아니면 뺀다)');
+  assert.equal(hidden.form, false, '남의 트리에는 쪽지 쓰는 칸이 없다');
+  await guest1.close();
+  // 주인이 메모 공개 → 남의 트리에서 보인다
+  await a.p.evaluate(async (key) => { await account.saveTreeExtras(key, { memoOpen: true }); }, key);
+  // 저장이 실제로 서버에 남았는지 먼저 본다 — 저장이 거절(429 등)됐는데 조용히 지나가면 아래 '공개한 메모는 보인다'가 원인을 가린다.
+  const openedSave = await a.p.evaluate(async (key) => {
+    const res = await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key), { credentials: 'same-origin', headers: { accept: 'application/json' } });
+    return res.ok ? (await res.json())?.extras?.memoOpen === true : false;
+  }, key);
+  assert.equal(openedSave, true, '메모 공개 저장이 서버에 남았다');
+  const guest2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  const g2 = await guest2.newPage(); g2.on('pageerror', (e) => gerr.push(String(e)));
+  await g2.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(shareId), { waitUntil: 'load' });
+  await g2.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await g2.waitForTimeout(400);
+  await g2.locator('#say [data-strip=memo]').click();
+  await g2.waitForTimeout(250);
+  const shown = await g2.evaluate(() => ({ memo: TreePage.tree.moments[0].memo, form: !!document.getElementById('noteForm'), lines: [...document.querySelectorAll('#paperSlot .notes li .txt')].map((x) => x.textContent).filter(Boolean) }));
+  assert.match(shown.memo, /첫 줄 쪽지/, '공개한 메모는 보인다');
+  assert.deepEqual(shown.lines.slice(0, 3), ['첫 줄 쪽지', '둘째 줄 쪽지', '셋째 줄 쪽지'], '남의 트리에도 공개 메모 3줄');
+  assert.equal(shown.form, false, '남의 트리에는 쪽지 쓰는 칸이 없다');
+  assert.deepEqual(gerr, [], '남의 트리 화면 오류 0');
+  await guest2.close();
+  assert.deepEqual(a.errors, [], '화면 오류 0');
+  await a.ctx.close();
+});
+
+test('#3000 묶음 C 수정목록: ① 보드 도구(첫 방문에도 눌림·남의 트리엔 없음) ② 쪽지 입력 중 모양 메뉴·열린 책 유지 ⑤ 달력 기념일 ⑥ 서재 표지·메모·재생 단추 하나', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const key = await saveTree(dev, { memo: '첫 순간의 메모', skin: 'shelf' });
+  await dev.p.evaluate(async (key) => { await account.saveTreeExtras(key, { anniversaryDate: '2026-12-01' }); }, key);
+  await openTree(dev, key);
+
+  // ① 보드: 첫 방문 안내가 도구를 막지 않고, 도구 여섯이 이 보드 안에서만 동작한다.
+  await dev.p.locator('#seeShape').click();
+  await dev.p.locator('#shapeMenu button', { hasText: '보드' }).click();
+  await dev.p.waitForTimeout(350);
+  // 보드 그림은 #treeShape 안 그림자(shadow) 안에 그려진다 — 그림자까지 찾는 작은 도우미.
+  await dev.p.evaluate(() => { window.__inShape = (sel) => { const host = document.getElementById('treeShape'), roots = [host]; const box = host.querySelector('.limeBox'); if (box?.shadowRoot) roots.push(box.shadowRoot); const out = []; for (const r of roots) out.push(...r.querySelectorAll(sel)); return out; }; });
+  const tools = await dev.p.evaluate(() => window.__inShape('[data-tool]').map((b) => b.textContent.trim()));
+  assert.deepEqual(tools, ['메모지', '글', '바탕', '핀', '실', '자리대로 차례'], '보드 도구 여섯');
+  assert.equal(await dev.p.evaluate(() => !!document.querySelector('dialog.hw[open]')), false, '첫 방문 안내가 화면을 막지 않는다');
+  const wordsBefore = await dev.p.evaluate(() => window.__inShape('.word').length);
+  await dev.p.evaluate(() => window.__inShape('[data-tool=memo]')[0].click());
+  await dev.p.waitForTimeout(250);
+  const wordsAfter = await dev.p.evaluate(() => ({ n: window.__inShape('.word').length, editing: window.__inShape('.word.editing').length, url: location.pathname + location.search }));
+  assert.equal(wordsAfter.n, wordsBefore + 1, '메모지 도구가 글을 하나 붙인다');
+  assert.equal(wordsAfter.editing, 1, '그 자리에서 쓸 수 있다');
+  assert.equal(wordsAfter.url, '/v5/tree?t=' + key, '도구를 눌러도 다른 화면으로 넘어가지 않는다');
+  await dev.p.keyboard.type('보드 글');
+  await dev.p.locator('#seeTop').click();
+  await dev.p.waitForTimeout(500);
+
+  // ② 쪽지 입력 중 모양 메뉴가 가리지 않는다 + 입력값이 저장된다
+  await dev.p.locator('#seeShape').click();
+  await dev.p.locator('#shapeMenu button', { hasText: '서재' }).click();
+  await dev.p.waitForTimeout(400);
+  // 서재: 책을 연다(가운데 책 → 그림책/열기 단추)
+  await dev.p.locator('#treeShape .book-slot.is-selected').click();
+  await dev.p.waitForTimeout(500);
+  assert.equal(await dev.p.evaluate(() => !!window.__inShape('.shelfOpen')[0]), true, '서재에서 책이 펼쳐진다');
+  // 점 둘째를 고르고
+  await dev.p.locator('#treeShape .svDot').nth(1).click();
+  await dev.p.waitForTimeout(300);
+  const selNo = await dev.p.evaluate(() => window.__inShape('.svNo')[0]?.textContent);
+  assert.match(selNo || '', /02 \/ 03/, '고른 점이 카드에 보인다');
+  // 쪽지 쓰는 칸에 입력 중 → 모양 메뉴 열기
+  await dev.p.locator('#say [data-strip=memo]').click();
+  await dev.p.waitForTimeout(250);
+  await dev.p.locator('#noteForm input').fill('메뉴를 열어도 남을 글');
+  await dev.p.locator('#seeShape').click();
+  await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+  const hits = await dev.p.evaluate(() => [...document.querySelectorAll('#shapeMenu button')].map((b) => { const q = b.getBoundingClientRect(); return document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) === b || b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); }));
+  assert.ok(hits.every(Boolean), '쪽지 입력 중에도 모양 메뉴가 앞에 떠 눌린다');
+  // 다른 모양으로 갔다가 다시 서재로
+  await dev.p.locator('#shapeMenu button', { hasText: '마인드맵' }).click();
+  await dev.p.waitForTimeout(400);
+  const savedMemo = await dev.p.evaluate(() => TreePage.now.memo);
+  assert.match(savedMemo || '', /메뉴를 열어도 남을 글/, '모양을 바꾸기 전에 입력값이 저장된다');
+  await dev.p.locator('#seeShape').click();
+  await dev.p.locator('#shapeMenu button', { hasText: '서재' }).click();
+  await dev.p.waitForTimeout(500);
+  const backShelf = await dev.p.evaluate(() => ({ open: !!window.__inShape('.shelfOpen')[0], no: window.__inShape('.svNo')[0]?.textContent || '' }));
+  assert.equal(backShelf.open, true, '서재로 돌아오면 열어 둔 책이 그대로 펼쳐져 있다');
+
+  // ⑥ 서재: 따뜻한 색 표지(회색·흑백 아님) · 카드에 메모 · 재생 단추 하나
+  const shelf = await dev.p.evaluate(() => {
+    const pic = window.__inShape('.svCover .cover-pic')[0];
+    const coverEl = window.__inShape('.svCover')[0];
+    return { filter: pic ? getComputedStyle(pic).filter : '', cover: coverEl ? getComputedStyle(coverEl).getPropertyValue('--cover').trim() : getComputedStyle(coverEl || document.body).getPropertyValue('--cover').trim(), hasGo: !!window.__inShape('.svGo')[0], hasPic: !!window.__inShape('.svPic')[0], memoShown: (window.__inShape('.svMemo')[0]?.textContent || '') };
+  });
+  assert.ok(!/grayscale/.test(shelf.filter), '표지 그림에 흑백(graycale) 필터가 없다: ' + shelf.filter);
+  assert.notEqual(shelf.cover, '#47474f', '회색 표지(#47474f)가 아니다: ' + shelf.cover);
+  assert.equal(shelf.hasGo, false, '2판의 [이 순간 보기](.svGo) 중복 단추가 없다');
+  assert.equal(shelf.hasPic, true, '재생은 썸네일(.svPic) 한 곳');
+  // 첫 순간에는 메모가 있다 → 점 첫째를 눌러 메모가 카드에 보이는지
+  await dev.p.locator('#treeShape .svDot').nth(0).click();
+  await dev.p.waitForTimeout(300);
+  const memoCard = await dev.p.evaluate(() => window.__inShape('.svMemo')[0]?.textContent || '');
+  assert.equal(memoCard, '첫 순간의 메모\n메뉴를 열어도 남을 글', '카드에 순간의 메모가 함께 보인다(앞서 남긴 두 줄)');
+
+  // ⑤ 달력: 순서 단추가 없고, 없던 날짜를 오늘로 지어내지 않으며, 기념일 설정이 된다
+  await dev.p.locator('#seeShape').click();
+  await dev.p.locator('#shapeMenu button', { hasText: '달력' }).click();
+  await dev.p.waitForTimeout(450);
+  assert.equal(await dev.p.locator('#seeOrder').isVisible(), false, '달력에는 [순서] 단추가 없다');
+  const cal = await dev.p.evaluate(() => ({ day: window.__inShape('.leafday b')[0]?.textContent || '', anniv: !!window.__inShape('.calAnnivIn')[0] }));
+  assert.match(cal.day, /좋아한 지 \d+일째/, '기념일(2026-12-01)부터 며칠째인지 보여 준다');
+  assert.equal(cal.anniv, true, '기념일을 고칠 수 있다');
+  // 기념일 지우면 지어내지 않고 [기념일 설정]
+  await dev.p.evaluate(() => TreePage.setAnniversary(null));
+  await dev.p.waitForTimeout(300);
+  const noAnn = await dev.p.evaluate(() => ({ text: window.__inShape('.leafday b')[0]?.textContent || '', input: !!window.__inShape('.calAnnivIn')[0] }));
+  assert.match(noAnn.text, /기념일 설정/, '기념일이 없으면 [기념일 설정]을 보여 준다');
+  assert.equal(noAnn.input, true, '날짜 고르는 칸');
+  // 날짜를 정하면 기념일로 저장된다
+  await dev.p.locator('#treeShape .calAnnivIn').fill('2026-12-10');
+  await dev.p.locator('#treeShape .calAnnivIn').dispatchEvent('change');
+  await dev.p.waitForTimeout(400);
+  const savedAnn = await dev.p.evaluate(() => TreePage.tree.anniversaryDate);
+  assert.equal(savedAnn, '2026-12-10', '고른 날짜가 anniversary_date 로 저장된다');
+
+  // ① 남의 트리: 보기 도구가 없다
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  const guest = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  const g = await guest.newPage(); const gerr = []; g.on('pageerror', (e) => gerr.push(String(e)));
+  await g.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(shareId), { waitUntil: 'load' });
+  await g.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await g.waitForTimeout(300);
+  await g.locator('#seeShape').click();
+  await g.locator('#shapeMenu button', { hasText: '보드' }).click();
+  await g.waitForTimeout(400);
+  assert.equal(await g.evaluate(() => { const host = document.getElementById('treeShape'), box = host.querySelector('.limeBox'), root = box?.shadowRoot; return [...host.querySelectorAll('[data-tool]'), ...(root ? root.querySelectorAll('[data-tool]') : [])].length; }), 0, '남의 트리에는 보드 도구가 없다(담기용 도구만 — 편집 도구 없음)');
+  await g.locator('#seeShape').click();
+  await g.locator('#shapeMenu button', { hasText: '달력' }).click();
+  await g.waitForTimeout(350);
+  assert.equal(await g.locator('#seeOrder').isVisible(), false, '남의 트리 달력에도 순서 단추 없음');
+  assert.deepEqual(gerr, [], '남의 트리 화면 오류 0');
+  await guest.close();
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
+  await dev.ctx.close();
+});
+
+test('#3000 묶음 C #2952 배치: 영상 → 조작 줄 → 띠 → 입력칸 차례, 두 띠 높이가 같고, 이어 보기·섞어 보기가 아이콘 단추이며 크게 보기에도 [마음]·[댓글]·입력칸이 남는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const key = await saveTree(dev);
+    await openTree(dev, key);
+    const order = await dev.p.evaluate(() => {
+      const ids = ['seeStage', 'seg', 'seeFoot', 'strip', 'say'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return { id, top: r.top, bottom: r.bottom }; });
+      return { inDom: [...document.getElementById('see').children].map((e) => e.id).filter((x) => ['seeStage', 'seg', 'seeFoot', 'strip', 'say'].includes(x)), monotonic: ids.every((x, i) => i === 0 || x.top >= ids[i - 1].bottom - 1) };
+    });
+    assert.deepEqual(order.inDom, ['seeStage', 'seg', 'seeFoot', 'strip', 'say'], width + ': 영상 → 조작 줄 → 띠 → 입력칸 차례');
+    assert.equal(order.monotonic, true, width + ': 겹치지 않고 차례로 선다');
+    // 두 띠 높이가 같다(흐르는 댓글 ↔ 메모) — 같은 화면에서 차례로 재어 같은 높이인지 본다.
+    const hBand = await dev.p.evaluate(() => document.getElementById('band').getBoundingClientRect().height);
+    await dev.p.locator('#say [data-strip=memo]').click();
+    await dev.p.waitForTimeout(250);
+    const hPaper = await dev.p.evaluate(() => document.getElementById('paperSlot').getBoundingClientRect().height);
+    assert.ok(hBand > 20 && Math.abs(hBand - hPaper) < 2, width + ': 메모 띠와 흐르는 댓글 띠 높이가 같다 ' + hBand.toFixed(1) + ' / ' + hPaper.toFixed(1));
+    // 이어 보기 · 섞어 보기: 아이콘 단추 두 개, 글자 단추 없음
+    const btns = await dev.p.evaluate(() => ({ loop: !!document.querySelector('#seeLoop svg'), mix: !!document.querySelector('#seeMix svg'), auto: !!document.getElementById('seeAuto'), label: [document.getElementById('seeLoop').ariaLabel, document.getElementById('seeMix').ariaLabel], loopPressed: document.getElementById('seeLoop').getAttribute('aria-pressed') }));
+    assert.deepEqual([btns.loop, btns.mix, btns.auto], [true, true, false], width + ': 이어 보기 · 섞어 보기 아이콘 단추');
+    assert.deepEqual(btns.label, ['반복', '섞기'], width + ': 읽기 이름');
+    await dev.p.locator('#seeMix').click();
+    assert.equal(await dev.p.evaluate(() => document.getElementById('seeMix').getAttribute('aria-pressed')), 'true', width + ': 섞어 보기 켜짐');
+    await dev.p.locator('#seeLoop').click();
+    assert.equal(await dev.p.evaluate(() => document.getElementById('seeLoop').getAttribute('aria-pressed')), 'false', width + ': 이어 보기 끔');
+    // 크게 보기: [마음]·[댓글]·댓글 입력칸이 남고, 왼쪽 영상 · 오른쪽 모양 차례가 그대로
+    const beforeSides = await dev.p.evaluate(() => ({ see: document.getElementById('see').getBoundingClientRect().left, tree: document.getElementById('seeTree').getBoundingClientRect().left }));
+    await dev.p.locator('#seeBig').click();
+    await dev.p.waitForTimeout(450);
+    const big = await dev.p.evaluate(() => {
+      const vis = (id) => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 10; };
+      return { like: vis('seeLike'), talk: vis('seeTalk'), say: vis('say'), see: document.getElementById('see').getBoundingClientRect().left, tree: document.getElementById('seeTree').getBoundingClientRect().left, overflow: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.deepEqual([big.like, big.talk, big.say], [true, true, true], width + ': 크게 보기에도 [마음]·[댓글]·입력칸');
+    assert.ok(big.see < big.tree || width === 390, width + ': 크게 보기에서도 왼쪽 영상 · 오른쪽 모양');
+    assert.ok(big.overflow <= 1, width + ': 크게 보기 가로 넘침 0');
+    assert.equal(beforeSides.see <= beforeSides.tree, width === 390 ? true : true);
+    assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+});
