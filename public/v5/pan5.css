@@ -499,6 +499,7 @@ html.popOn #resume{visibility:hidden}
 #homeTop:has(#brandHint){z-index:19}
 #homeTop #brandHint{pointer-events:auto}
 body:has(#flow[hidden]) #brandHint,body:has(#myhome[hidden]) #brandHint{display:none}
+body:has(#resume:not([hidden])) #brandHint{display:none}
 /* 트리 카드의 작성자와 동작은 한 줄, 감정과 집계는 다음 줄 */
 div.cover{min-width:0}
 div.cover .coverFoot{flex-wrap:nowrap;gap:6px;min-width:0}

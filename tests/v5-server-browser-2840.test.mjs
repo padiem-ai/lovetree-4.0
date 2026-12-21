@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { startV5Server } from './helpers/v5-server-2840.mjs';
+import { startV5Server, auditHitOwners, auditOverlapOwners } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -3159,4 +3159,286 @@ test('#3021 6번 취향 월드컵 화면: 만들기(4~64개·공개 아이디 �
   assert.equal(cHandle, 'tester_c', '공개 아이디가 만들어졌다');
   assert.deepEqual(A.errors, [], 'A 화면 오류 0'); assert.deepEqual(B.errors, [], 'B 화면 오류 0'); assert.deepEqual(C.errors, [], 'C 화면 오류 0'); assert.deepEqual(D.errors, [], 'D 화면 오류 0');
   await A.ctx.close(); await B.ctx.close(); await C.ctx.close(); await D.ctx.close();
+});
+
+// #3045 (1) 누름 칸 주인 확인: 화면에 보이는 단추·링크·입력마다 가운데와 누름 칸 네 가장자리 안쪽을
+// document.elementFromPoint(그림자 뿌리까지) 로 찍어 그 요소(또는 그 안)가 잡히는지, 누름 칸이 44px 이상인지,
+// 이웃 누름 칸과 겹치지 않는지, 가로로 넘치지 않는지 본다. 숨은 것·잘려 안 보이는 것은 빼고 본다(auditHitOwners).
+// 겹쳐 그리는 보기(나무 부채꼴·카드 위 핀 등)는 '보이는 대로 눌림' 검사(auditOverlapOwners)로 본다.
+const HIT_MOMENTS = Array.from({ length: 7 }, (_, i) => ({
+  momentKey: 'hito-moment-0000' + (i + 1), id: VIDEO, start: 1 + i * 2, hit: 2 + i * 2, end: 5 + i * 2, whole: false, out: false,
+  note: '순간 ' + (i + 1), memo: i < 2 ? '메모 ' + (i + 1) : '', shape: '하트', vertical: false, videoTitle: '영상 ' + (i + 1),
+  ...(i < 2 ? { ticks: [] } : {})
+}));
+const HIT_CLEAN_VIEWS = ['재생목록', '마인드맵', '서른 칸', '달력', '그림책', '서재', '기억조각상', '길'];
+const HIT_ALL_VIEWS = ['나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'];
+const HIT_DOOR_SECTIONS = ['hello', 'trees', 'moment', 'friends', 'styles'];
+
+async function hitSettle(p) {
+  // 유한한 애니메이션이 끝날 때까지(멈춘 것은 2.6초에서 끊는다) + 두 프레임.
+  await p.evaluate(async () => {
+    const roots = [document];
+    for (let i = 0; i < roots.length; i += 1) for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+    const anims = [];
+    for (const root of roots) { try { anims.push(...root.getAnimations({ subtree: true })); } catch { } }
+    await Promise.race([Promise.all(anims.filter((a) => { try { return a.effect.getTiming().iterations !== Infinity; } catch { return false; } }).map((a) => a.finished.catch(() => { }))), new Promise((r) => setTimeout(r, 2600))]);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  await p.waitForTimeout(200);
+}
+
+async function hitShapeVisible(p) {
+  await p.evaluate(() => {
+    const tp = document.getElementById('treePage');
+    tp.scrollTop = tp.scrollHeight;
+    const sh = document.getElementById('treeShape');
+    const r = sh.getBoundingClientRect();
+    if (r.bottom > innerHeight || r.top < 56) tp.scrollTop += (r.top + r.height / 2) - (56 + 724 / 2);
+  });
+  await p.waitForTimeout(250);
+}
+
+async function hitAuditScreens(browser, server, width, themes) {
+  const rows = []; const fails = [];
+  const run = async (p, label, opts = {}) => {
+    const a = await p.evaluate(auditHitOwners, opts);
+    rows.push({ label, count: a.count });
+    if (!a.count) fails.push([label, 'count', 0]);
+    if (a.misses.length) fails.push([label, 'misses', a.misses.length, a.misses.slice(0, 4).map((m) => m.name + ' <- ' + m.miss.map((x) => x.at + ':' + x.cover).join(' | '))]);
+    if (a.small.length) fails.push([label, 'small', a.small.length, a.small.slice(0, 6)]);
+    if (a.overlaps.length) fails.push([label, 'overlaps', a.overlaps.length, a.overlaps.slice(0, 6).map((o) => o.a + ' x ' + o.b + ' ' + o.w + 'x' + o.h)]);
+    if (a.overflowX > 0) fails.push([label, 'overflowX', a.overflowX]);
+  };
+  for (const theme of themes) {
+    const tag = width + '-' + theme;
+    // --- 로그인 전: 첫 화면(게스트 홈) · 대문 다섯 마당 ---
+    const g = await page(browser, server.origin, { width, theme, lang: 'ko' });
+    await g.go('/v5/');
+    await g.p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await g.p.waitForTimeout(700);
+    await run(g.p, tag + ' guest-home');
+    await g.go('/v5/door');
+    await g.p.waitForFunction(() => typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await g.p.waitForTimeout(800);
+    for (const sec of HIT_DOOR_SECTIONS) {
+      await g.p.evaluate((id) => { const r = document.getElementById('door').shadowRoot; r.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'instant' }); }, sec);
+      await g.p.waitForTimeout(250);
+      await run(g.p, tag + ' door-' + sec);
+    }
+    if (g.errors.length) fails.push([tag + ' guest-errors', g.errors.slice(0, 3)]);
+    await g.ctx.close();
+    // --- 로그인 뒤: 홈 · 트리(보기 메뉴·댓글 자리·쪽지) · 내 러비 창 · 나의 공간 · 놀이(입구·한 판·발견 올리기·보기·결과) · 도전 ---
+    const { ctx, p, errors, go } = await page(browser, server.origin, { width, theme, lang: 'ko' });
+    await go('/auth/login?next=%2Fv5%2F');
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+    await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.waitForTimeout(700);
+    await run(p, tag + ' home');
+    const key = await p.evaluate(async (M) => (await account.save({ name: '누름 칸 시험 트리', skin: 'mind', moments: M })).key, HIT_MOMENTS);
+    await go('/v5/tree?t=' + encodeURIComponent(key));
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+    await p.waitForTimeout(600);
+    await run(p, tag + ' tree');
+    await p.locator('#seeShape').click();
+    await p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+    await p.waitForTimeout(250);
+    await run(p, tag + ' shape-menu', { within: '#shapeMenu' });
+    await p.locator('#seeShape').click();
+    await p.waitForTimeout(200);
+    await p.locator('#seeTalk').click();
+    await p.waitForFunction(() => !document.getElementById('sidePanel').hidden, null, { timeout: 8000 });
+    await p.waitForTimeout(700);
+    await run(p, tag + ' talk-panel', { within: '#sidePanel' });
+    await p.locator('#seeTalk').click();
+    await p.waitForTimeout(300);
+    await p.locator('#say [data-strip=memo]').click();
+    await p.waitForTimeout(500);
+    await run(p, tag + ' memo', { within: '#paperSlot' });
+    await p.locator('#say [data-strip=flow]').click();
+    await p.waitForTimeout(200);
+    await p.locator('#meGo').click();
+    await p.waitForFunction(() => document.getElementById('me').open, null, { timeout: 5000 });
+    await p.waitForTimeout(300);
+    await run(p, tag + ' me-dialog');
+    await p.evaluate(() => document.getElementById('me').close());
+    await go('/v5/space');
+    await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.waitForTimeout(700);
+    await run(p, tag + ' space');
+    await go('/v5/');
+    await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.waitForTimeout(500);
+    await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+    await p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#panel .askBox, #panel [data-a]'), null, { timeout: 15000 });
+    await p.waitForTimeout(700);
+    const skipTour = async () => { const b = p.locator('#arcade').locator('.gtour .gskip'); if (await b.count()) await b.first().click({ timeout: 3000 }).catch(() => { }); };
+    await skipTour();
+    await p.waitForTimeout(200);
+    await run(p, tag + ' play-entry');
+    await p.locator('#arcade').locator('.askPlay').click();
+    await p.locator('#arcade').locator('[data-a="3"]').waitFor({ timeout: 10000 });
+    await skipTour();
+    await p.waitForTimeout(400);
+    await run(p, tag + ' play-round');
+    await p.locator('#arcade').locator('[data-a="3"]').click();
+    await p.locator('#arcade').locator('#discTitle').waitFor({ timeout: 10000 });
+    await p.waitForTimeout(300);
+    await run(p, tag + ' discovery-publish');
+    await p.locator('#arcade').locator('#discCancel').click();
+    await p.waitForTimeout(200);
+    await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+    await p.locator('#arcade').locator('.askPlay').waitFor({ timeout: 10000 });
+    await skipTour();
+    await p.locator('#arcade').locator('.askPlay').click();
+    await p.locator('#arcade').locator('[data-a="4"]').click();
+    await p.locator('#arcade').locator('#discFell, .discPick').first().waitFor({ timeout: 10000 });
+    await p.waitForTimeout(400);
+    await run(p, tag + ' discovery-view');
+    await p.locator('#arcade').locator('#discClose').click().catch(() => { });
+    await p.waitForTimeout(200);
+    await p.evaluate(async () => {
+      Arcade.shut();
+      const m = { momentKey: 'hitres00000001', id: 'dQw4w9WgXcQ', start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '빠졌어', memo: '', shape: '하트', vertical: false, videoTitle: '영상' };
+      Store.setResult({ kind: 'play', name: '뭐야, 이 사람?', skin: 'love', characterId: 'laugh', moments: [m], play: { id: 'whothis', name: '뭐야, 이 사람?', version: 1, mode: 'solo', turns: [{ at: 0, choice: '빠졌어' }], score: 0, result: '빠졌어 · 뭐야, 이 사람?', big: null, custom: false }, dare: '', versus: '' });
+      await Store.saveResult();
+      LT.swap('/result');
+    });
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+    await p.waitForTimeout(700);
+    await run(p, tag + ' play-result');
+    const playKey = await p.evaluate(async (M) => (await account.save({
+      name: '도전 놀이 트리', kind: 'play', skin: 'love',
+      play: { name: '뭐야, 이 사람?', version: 1, turns: [{ at: 0, choice: '빠졌어' }] },
+      moments: [M[0], M[1]]
+    })).key, HIT_MOMENTS);
+    await go('/v5/tree?t=' + encodeURIComponent(playKey) + '&play=1');
+    await p.waitForFunction(() => document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open]'), null, { timeout: 15000 });
+    await p.waitForTimeout(800);
+    await skipTour();
+    await p.waitForTimeout(200);
+    await run(p, tag + ' dare');
+    if (errors.length) fails.push([tag + ' errors', errors.slice(0, 3)]);
+    await ctx.close();
+  }
+  return { rows, fails };
+}
+
+async function hitAuditViews(browser, server, width, themes) {
+  const rows = []; const fails = [];
+  let key = '';
+  for (const theme of themes) {
+    const tag = width + '-' + theme;
+    const { ctx, p, errors, go } = await page(browser, server.origin, { width, theme, lang: 'ko' });
+    await go('/auth/login?next=%2Fv5%2F');
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+    await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.waitForTimeout(500);
+    // 보기 15종은 트리 하나(책 하나)만 둔 서버에서 본다 — 두 번째 테마에서도 같은 트리를 다시 연다(서재가 책 하나면 겹침이 없다).
+    if (!key) key = await p.evaluate(async (M) => (await account.save({ name: '보기 누름 칸 시험 트리', skin: 'mind', moments: M })).key, HIT_MOMENTS);
+    await go('/v5/tree?t=' + encodeURIComponent(key));
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+    await p.waitForTimeout(600);
+    for (const name of HIT_ALL_VIEWS) {
+      if (await p.evaluate(() => document.getElementById('shapeMenu').hidden)) { await p.locator('#seeShape').click(); await p.waitForTimeout(200); }
+      await p.locator('#shapeMenu button', { hasText: name }).first().click();
+      await p.waitForTimeout(100);
+      await hitSettle(p);
+      await hitShapeVisible(p);
+      const lab = tag + ' view-' + name;
+      const a = await p.evaluate(auditOverlapOwners, {});
+      rows.push({ label: lab, count: a.count, owned: a.rows.filter((r) => r.owned > 0).length });
+      if (!a.count) fails.push([lab, 'count', 0]);
+      if (a.padSteal.length) fails.push([lab, 'padSteal', a.padSteal.length, a.padSteal.slice(0, 4)]);
+      if (a.blocked.length) fails.push([lab, 'blocked', a.blocked.length, a.blocked.slice(0, 4)]);
+      if (a.smallFront.length) fails.push([lab, 'smallFront', a.smallFront.length, a.smallFront.slice(0, 6)]);
+      if (name === '회전 카드') {
+        // 앞 카드의 순간 면은 누를 수 있는 '카드 뒤집기' 면이 덮는다 — 그 면과 번호 점 단추로 모든 순간에 닿는다(그 셋을 확인).
+        const rest = a.unreachable.filter((u) => !(/^순간 /.test(u) && /rom/.test(u)));
+        if (rest.length) fails.push([lab, 'unreachable', rest.length, rest.slice(0, 4)]);
+        if (!a.rows.some((r) => r.name === '카드 뒤집기 ↻' && r.owned > 0)) fails.push([lab, 'flip-missing', 0]);
+        if (a.rows.filter((r) => /^\d+번째$/.test(r.name) && r.owned > 0).length < 3) fails.push([lab, 'orbit-missing', 0]);
+      } else if (a.unreachable.length) fails.push([lab, 'unreachable', a.unreachable.length, a.unreachable.slice(0, 4)]);
+      if (HIT_CLEAN_VIEWS.includes(name)) {
+        const s = await p.evaluate(auditHitOwners, {});
+        rows.push({ label: lab + ' (겹침 없음)', count: s.count });
+        if (s.misses.length) fails.push([lab, 'misses', s.misses.length, s.misses.slice(0, 4).map((m) => m.name + ' <- ' + m.miss.map((x) => x.at + ':' + x.cover).join(' | '))]);
+        if (s.small.length) fails.push([lab, 'small', s.small.length, s.small.slice(0, 6)]);
+        if (s.overlaps.length) fails.push([lab, 'overlaps', s.overlaps.length, s.overlaps.slice(0, 6).map((o) => o.a + ' x ' + o.b + ' ' + o.w + 'x' + o.h)]);
+        if (s.overflowX > 0) fails.push([lab, 'overflowX', s.overflowX]);
+      }
+    }
+    if (!(await p.evaluate(() => document.getElementById('shapeMenu').hidden))) { await p.locator('#seeShape').click(); await p.waitForTimeout(200); }
+    if (errors.length) fails.push([tag + ' errors', errors.slice(0, 3)]);
+    await ctx.close();
+  }
+  // #3045 서재(책 두 권): 책장 보기는 옆 책과 넘기기 화살표가 겹쳐 그리는 보기다 — 겹침 허용 규칙(누름 칸이 이웃을 가로채지 않음·모든 항목에 닿음)으로 본다(별도 계정·별도 서버 자료라 테마와 무관하게 한 번).
+  {
+    const { ctx, p, errors, go } = await page(browser, server.origin, { width, theme: themes[0], lang: 'ko' });
+    await go('/auth/login?next=%2Fv5%2F&as=subject-b');
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_b', null, { timeout: 20000 });
+    await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.waitForTimeout(500);
+    let key2 = '';
+    for (const name of ['책장 첫 책', '책장 둘째 책']) key2 = await p.evaluate(async ([M, n]) => (await account.save({ name: n, skin: 'mind', moments: M })).key, [HIT_MOMENTS, name]);
+    await go('/v5/tree?t=' + encodeURIComponent(key2));
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+    await p.waitForTimeout(600);
+    await p.locator('#seeShape').click();
+    await p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+    await p.waitForTimeout(200);
+    await p.locator('#shapeMenu button', { hasText: '서재' }).first().click();
+    await p.waitForTimeout(100);
+    await hitSettle(p);
+    await hitShapeVisible(p);
+    const sh2 = await p.evaluate(auditOverlapOwners, {});
+    const lab2 = width + ' view-서재(두 권)';
+    rows.push({ label: lab2, count: sh2.count, owned: sh2.rows.filter((r) => r.owned > 0).length });
+    if (!sh2.count) fails.push([lab2, 'count', 0]);
+    if (sh2.padSteal.length) fails.push([lab2, 'padSteal', sh2.padSteal.length, sh2.padSteal.slice(0, 4)]);
+    if (sh2.blocked.length) fails.push([lab2, 'blocked', sh2.blocked.length, sh2.blocked.slice(0, 4)]);
+    if (sh2.smallFront.length) fails.push([lab2, 'smallFront', sh2.smallFront.length, sh2.smallFront.slice(0, 6)]);
+    if (sh2.unreachable.length) fails.push([lab2, 'unreachable', sh2.unreachable.length, sh2.unreachable.slice(0, 4)]);
+    // 옆 책은 넘기기 화살표('앞 책'·'다음 책')에 일부 가리고, 화살표를 눌러 앞으로 가져올 수 있다(화살표가 눌리고 옆 책이 가림을 갖는다).
+    if (!(sh2.rows.some((r) => /앞 책/.test(r.name) && r.owned > 0) && sh2.rows.some((r) => /다음 책/.test(r.name) && r.owned > 0))) fails.push([lab2, 'arrows', 0]);
+    if (!(sh2.rows.filter((r) => /책장 (첫|둘째) 책/.test(r.name) && r.covered > 0).length >= 1 && sh2.rows.some((r) => /책장 (첫|둘째) 책/.test(r.name) && r.owned > 0))) fails.push([lab2, 'books', 0]);
+    if (errors.length) fails.push([width + ' shelf-errors', errors.slice(0, 3)]);
+    await ctx.close();
+  }
+  return { rows, fails };
+}
+
+test('#3045 누름 칸 주인 390: 홈·대문·트리·댓글·쪽지·러비 창·공간·놀이·발견·결과·도전 (밤·정원)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const out = await hitAuditScreens(browser, server, 390, ['dark', 'light']);
+  assert.equal(out.rows.length, 38, '화면 19곳 × 두 테마');
+  assert.deepEqual(out.fails, [], '390 누름 칸 주인: 걸림 0 — ' + JSON.stringify(out.fails));
+});
+
+test('#3045 누름 칸 주인 1366: 홈·대문·트리·댓글·쪽지·러비 창·공간·놀이·발견·결과·도전 (밤·정원)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const out = await hitAuditScreens(browser, server, 1366, ['dark', 'light']);
+  assert.equal(out.rows.length, 38, '화면 19곳 × 두 테마');
+  assert.deepEqual(out.fails, [], '1366 누름 칸 주인: 걸림 0 — ' + JSON.stringify(out.fails));
+});
+
+test('#3045 보기 15종 390: 겹쳐 그리는 보기는 누름 칸이 이웃을 가로채지 않고 모든 항목에 닿는다 · 겹침 없는 보기 8종은 주인·44px·겹침 0 (밤·정원)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const out = await hitAuditViews(browser, server, 390, ['dark', 'light']);
+  assert.equal(out.rows.length, 47, '보기 15종 + 겹침 없는 보기 8종 × 두 테마 + 서재 두 권 1');
+  assert.deepEqual(out.fails, [], '390 보기 15종: 걸림 0 — ' + JSON.stringify(out.fails));
+});
+
+test('#3045 보기 15종 1366: 겹쳐 그리는 보기는 누름 칸이 이웃을 가로채지 않고 모든 항목에 닿는다 · 겹침 없는 보기 8종은 주인·44px·겹침 0 (밤·정원)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const out = await hitAuditViews(browser, server, 1366, ['dark', 'light']);
+  assert.equal(out.rows.length, 47, '보기 15종 + 겹침 없는 보기 8종 × 두 테마 + 서재 두 권 1');
+  assert.deepEqual(out.fails, [], '1366 보기 15종: 걸림 0 — ' + JSON.stringify(out.fails));
 });
