@@ -437,7 +437,7 @@ function renderAccount(){
  login.hidden=true;avatar.hidden=false;avatar.textContent=shown;avatar.setAttribute('aria-label',view.ariaLabel);avatar.title=deps.getAccountTip?.()||t('common.myAccount');avatar.dataset.accent=accent;
  const init=$('account-initial');if(init){init.textContent=shown;init.dataset.accent=accent;}
  // #2921: 화면·제목·숨은 글자에도 이메일을 쓰지 않는다 — 안전한 표시 이름은 표시 이름 또는 '내 계정'뿐이다.
- const mailEl=$('account-email');mailEl.textContent=view.label;mailEl.title=view.title;rememberLetter(shown,letterOf);}
+ const mailEl=$('account-email');mailEl.textContent=view.label;mailEl.title=view.title;mailEl.setAttribute('aria-label',view.title);rememberLetter(shown,letterOf);}
   // #368: 설정 "프로필" 묶음도 같은 이메일 값을 쓴다(셸이 넘긴 콜백).
   paintAccountMenuLabels();
   deps.onEmailChange?.(accountEmail);}

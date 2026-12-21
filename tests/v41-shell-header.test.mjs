@@ -165,8 +165,8 @@ test('renderAccount: 이메일이 있어도 머리줄 단추·계정 메뉴의 �
     await h.header.loadAccountEmail();
     assert.equal(h.els['account-email'].textContent, '내 계정', '메뉴 이름은 내 계정');
     assert.equal(h.els['account-email'].title, '내 계정', '제목에도 이메일이 없다');
-    assert.equal(h.els['account-email'].getAttribute('aria-label'), null, '읽기 이름은 글자·제목으로 충분해 따로 덮지 않는다');
-    const shown = [h.els['account-email'].textContent, h.els['account-email'].title, h.els['account-email'].getAttribute('aria-label') || ''].join(' ');
+    assert.equal(h.els['account-email'].getAttribute('aria-label'), '내 계정', '화면 읽기에도 이메일이 없다');
+    const shown = [h.els['account-email'].textContent, h.els['account-email'].title, h.els['account-email'].getAttribute('aria-label')].join(' ');
     assert.ok(!shown.includes(email) && !shown.includes('@'), '계정 메뉴 글자·제목·읽기 이름에 이메일 형태가 없다');
     assert.equal(h.els['account-avatar'].textContent, 'K', '동그라미 글자 = 이메일 첫 글자(대문자)');
     assert.equal(h.els['account-avatar'].getAttribute('aria-label'), '내 계정 메뉴, 내 계정으로 로그인됨');

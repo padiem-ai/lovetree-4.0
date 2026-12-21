@@ -1865,6 +1865,12 @@ test('#2875 방문 화면 새로고침 뒤 내 공감이 유지되고 한 번 �
 test('1366 주요 화면: 이름 없는 조작 요소 0 · 대화 상자 Esc 닫기와 초점 복귀', {skip: REQUIRE ? false : skip, timeout: 60000}, async () => {
   if (skip) assert.fail(skip);
   const { startVisitWorld } = await import('./helpers/visit-world-1929.mjs');
+  // 이 워크플로는 빌드 없이 public/을 띄운다. 첫 화면(orbit)은 빌드 산출물(dist/v41/home.html)에만 있어,
+  // 없으면 이 시험만 화면을 한 번 빌드해 실제 첫 화면 카드(.card/.surface)를 검사한다(있으면 그대로 쓴다).
+  if (!existsSync(new URL('../dist/v41/home.html', import.meta.url))) {
+    const { build } = await import('vite');
+    await build({ logLevel: 'silent' });
+  }
   const world = await startVisitWorld({});
   const browser = await chromium.launch({headless: true});
   const findings = [];
