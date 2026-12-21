@@ -489,6 +489,8 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     // 홈 그림은 모두 실제로 받아진다
     await dev.go('/v5/');
     await dev.p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    // 그림은 화면에 붙은 뒤에 받아지기 시작한다 — 다 받아질 때까지(최대 8초) 기다린 뒤 빈 그림이 없는지 본다.
+    await dev.p.waitForFunction(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src')).every((i) => i.complete), null, { timeout: 8000 });
     const empty = await dev.p.evaluate(() => [...document.images].filter((i) => i.getClientRects().length && i.getAttribute('src') && !(i.naturalWidth > 0)).map((i) => i.getAttribute('src')));
     assert.deepEqual(empty, [], width + ': 그림이 비어 있지 않다');
     assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
