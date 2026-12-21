@@ -359,10 +359,10 @@ function discoveryView(item){
   pop('<h2 id="dialogTitle">'+esc(item.title||'')+'</h2>'+(item.pick?'<p class="discPick">'+esc(T('lovetreePick'))+'</p>':'')
    +'<div class="discBody">'+(item.subjectName?'<p class="discWho"><b>'+esc(item.subjectName)+'</b> <small>'+esc(discTypeText(item.subjectType))+'</small></p>':'')
    +(item.reason?'<p>'+esc(item.reason)+'</p>':'')
-   +(who?'<p class="discOwner">'+esc(T('discoverOwner'))+' @'+esc(who)+'</p>':'')
+   +(who||item.aiTester===true?'<p class="discOwner">'+(who?esc(T('discoverOwner'))+' @'+esc(who):'')+(item.aiTester===true?' <em class="discAi">'+esc(T('discoverTypeAi'))+'</em>':'')+'</p>':'')
    +'<p class="discCounts">'+esc(T('discoverCountsN',{a:Number(c.fell||0),b:Number(c.saved||0)}))+'</p></div>'
    +'<div class="answers"><button id="discFell" aria-pressed="'+me.fell+'">'+esc(T('discoverFell'))+' '+Number(c.fell||0)+'</button><button id="discSaved" aria-pressed="'+me.saved+'">'+esc(T('discoverSaved'))+' '+Number(c.saved||0)+'</button><button id="discNext" class="main">'+esc(T('discoverNext'))+'</button><button id="discClose">'+esc(T('close'))+'</button></div>','round');
-  const react=async kind=>{if(!item.discoveryId)return;try{const out=await account.discoverReact(item.discoveryId,kind,!me[kind]);item.counts=out.counts||item.counts;item.reacted=out.reacted||item.reacted;draw()}catch(e){LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}};
+  const react=async kind=>{if(item.pick||!item.discoveryId){LT.toast(T('discoverExampleOnly'));return}try{const out=await account.discoverReact(item.discoveryId,kind,!me[kind]);item.counts=out.counts||item.counts;item.reacted=out.reacted||item.reacted;draw()}catch(e){LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}};
   $('#discFell').onclick=()=>react('fell');
   $('#discSaved').onclick=()=>react('saved');
   $('#discNext').onclick=async()=>{markDiscSeen(item.discoveryId);let next=null;try{next=await discoveryNext(item)}catch{}if(next)discoveryView(next);else LT.toast(T('discoverNoMore'))};

@@ -26,7 +26,7 @@ export const V5_CUP_FIELDS = Object.freeze(['all', 'person', 'music', 'work', 'g
 export const V5_CUP_VISIBILITIES = Object.freeze(['private', 'link', 'public']);
 export const V5_CUP_CANDIDATE_KINDS = Object.freeze(['moment', 'link']);
 export const V5_CUP_LIMITS = Object.freeze({
-  title: 80, topic: 80, candidatesMin: 4, candidatesMax: 64,
+  title: 80, topic: 80, name: 80, candidatesMin: 4, candidatesMax: 64,
   list: 30, mine: 100, perAccount: 100, path: 128,
   startMax: 12 * 60 * 60, endMax: 12 * 60 * 60, bodyBytes: 32 * 1024
 });
@@ -70,7 +70,7 @@ function cleanSeconds(value, name) {
 }
 
 export function createV5CupService({
-  repo, workspaceRepo = null, communityRepo = null, handleRepo = null, admin = null, productId,
+  repo, workspaceRepo = null, communityRepo = null, handleRepo = null, admin = null, productId, oembed = null,
   makeId = () => randomBytes(16).toString('base64url'), now = () => new Date()
 } = {}) {
   if (!repo) throw new Error('v5 cups repo is required');
@@ -91,32 +91,36 @@ export function createV5CupService({
       return (Array.isArray(rows) ? rows : []).some(row => row && row.kind === 'owner' && String(row.itemId || '') === subjectId);
     } catch { return false; }
   }
+  // #3045: 4.1 둘러보기(listedRole)와 같은 규칙 — 역할을 못 읽으면 '모름'으로 닫고, 시험 계정(tester)·모름만 빼고 AI 고객은 'AI' 표시와 함께 보인다.
   async function roleOf(subjectId) {
     if (!admin?.roleFor) return null;
-    try { return await admin.roleFor({ productId, subjectId }); } catch { return null; }
+    let role;
+    try { role = await admin.roleFor({ productId, subjectId }, { unknownOnFailure: true }); } catch { role = ROLE_UNKNOWN; }
+    return role === undefined ? ROLE_UNKNOWN : role;
   }
   async function handleOf(subjectId) {
     if (!handleRepo?.handlesFor) return '';
     try { return String((await handleRepo.handlesFor({ productId, subjectIds: [subjectId] }))?.get?.(subjectId)?.handle || ''); } catch { return ''; }
   }
-  // 공개 읽기 규칙(4.x): 공개 아이디가 있고, 차단(양쪽)·그만 보기·제재·시험 계정이 아닌 만든 사람만 보인다.
+  // 공개 읽기 규칙(4.x 둘러보기와 같게): 공개 아이디가 있고, 차단(양쪽)·그만 보기·제재·시험 계정(tester)·역할 모름이 아닌 만든 사람만 보인다.
+  // #3045: AI 고객(ai_customer)은 빼지 않고 'AI' 표시 비트(ai)와 함께 보인다(4.1 둘러보기의 AI 명예회원 규칙과 같음).
   async function visibleOwner(subjectId, viewerSubjectId) {
     const handle = await handleOf(subjectId);
-    if (!handle) return '';
-    if (await blockedWith(viewerSubjectId, subjectId)) return '';
-    if (await hiddenByViewer(viewerSubjectId, subjectId)) return '';
-    if (await sanctioned(subjectId)) return '';
+    if (!handle) return null;
+    if (await blockedWith(viewerSubjectId, subjectId)) return null;
+    if (await hiddenByViewer(viewerSubjectId, subjectId)) return null;
+    if (await sanctioned(subjectId)) return null;
     const role = await roleOf(subjectId);
-    if (role === ROLE_TESTER || role === ROLE_UNKNOWN || isAiTesterRole(role)) return '';
-    return handle;
+    if (role === ROLE_TESTER || role === ROLE_UNKNOWN) return null;
+    return { handle, ai: isAiTesterRole(role) };
   }
   // 볼 수 있는지: 만든 사람이면 언제든, 남은 public 또는 link(번호를 아는 사람)만 — 만든 사람이 공개 규칙을 통과해야 한다.
   async function readable(row, viewerSubjectId) {
     if (!row) return null;
-    if (viewerSubjectId && viewerSubjectId === row.subjectId) return { owner: true, handle: await handleOf(row.subjectId) };
+    if (viewerSubjectId && viewerSubjectId === row.subjectId) return { owner: true, handle: await handleOf(row.subjectId), ai: false };
     if (row.visibility === 'private') return null;
-    const handle = await visibleOwner(row.subjectId, viewerSubjectId);
-    return handle ? { owner: false, handle } : null;
+    const owner = await visibleOwner(row.subjectId, viewerSubjectId);
+    return owner ? { owner: false, handle: owner.handle, ai: owner.ai } : null;
   }
 
   // 후보 하나 — 트리 순간 참조(moment) 또는 영상 링크+구간(link). 열쇠는 순서대로 c1..c64.
@@ -147,7 +151,8 @@ export function createV5CupService({
         const start = Math.max(0, Number(moment.startSeconds) || 0);
         const rawEnd = Number(moment.endSeconds);
         const end = Number.isFinite(rawEnd) && rawEnd >= start && rawEnd <= V5_CUP_LIMITS.endMax ? rawEnd : start;
-        out.push({ key, kind: 'moment', treeId, momentId, videoId, start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100 });
+        // #3045 4): 순간 후보도 보여 줄 이름을 함께 담는다(다른 사람에게는 이름만 가고 트리·순간 참조는 가지 않는다).
+        out.push({ key, kind: 'moment', treeId, momentId, videoId, name: tidy(moment.note || moment.title || '', V5_CUP_LIMITS.name), start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100 });
         continue;
       }
       const videoId = youtubeIdOf(item.videoId ?? item.url ?? '');
@@ -155,7 +160,12 @@ export function createV5CupService({
       const start = cleanSeconds(item.start ?? 0, '시작');
       const end = item.end === undefined || item.end === null ? start : cleanSeconds(item.end, '끝');
       if (end < start) throw invalid('후보 구간을 확인해 주세요.');
-      out.push({ key, kind: 'link', treeId: '', momentId: '', videoId, start, end });
+      // #3045 4): 이름을 받고(선택), 비면 서버의 기존 YouTube oEmbed로 영상 제목을 채운다. 못 채우면 빈 이름(화면이 '영상 N' 순번으로 보여 준다).
+      let name = tidy(item.name ?? item.label ?? '', V5_CUP_LIMITS.name);
+      if (!name && typeof oembed?.metadata === 'function') {
+        try { name = tidy(String((await oembed.metadata(videoId))?.title || ''), V5_CUP_LIMITS.name); } catch { /* 제목을 못 가져오면 이름을 비워 둔다 */ }
+      }
+      out.push({ key, kind: 'link', treeId: '', momentId: '', videoId, name, start, end });
     }
     return out;
   }
@@ -182,13 +192,13 @@ export function createV5CupService({
   }
 
   // 남에게는 영상·구간만 싣는다(트리·순간 참조 없음). 만든 사람에게는 참조까지.
-  const publicCandidate = c => ({ key: c.key, videoId: c.videoId, start: c.start, end: c.end });
-  const ownCandidate = c => ({ key: c.key, kind: c.kind || 'link', treeId: c.treeId || '', momentId: c.momentId || '', videoId: c.videoId, start: c.start, end: c.end });
-  function publicItem(row, { handle, plays, mine }) {
+  const publicCandidate = c => ({ key: c.key, videoId: c.videoId, name: c.name || '', start: c.start, end: c.end });
+  const ownCandidate = c => ({ key: c.key, kind: c.kind || 'link', treeId: c.treeId || '', momentId: c.momentId || '', videoId: c.videoId, name: c.name || '', start: c.start, end: c.end });
+  function publicItem(row, { handle, plays, mine, ai }) {
     return {
       cupId: row.cupId, title: row.title, topic: row.topic || '', field: row.field || 'all',
       candidates: (row.candidates || []).map(publicCandidate), visibility: row.visibility, recommended: row.recommended === true,
-      owner: { handle: handle || '' }, counts: { plays: plays || 0 }, mine: mine === true, createdAt: row.createdAt
+      owner: { handle: handle || '' }, ...(ai === true ? { aiTester: true } : {}), counts: { plays: plays || 0 }, mine: mine === true, createdAt: row.createdAt
     };
   }
   function ownItem(row, { plays }) {
@@ -208,15 +218,15 @@ export function createV5CupService({
       const visible = [];
       for (const row of candidates) {
         if (wanted && row.field !== wanted) continue;
-        const handle = await visibleOwner(row.subjectId, viewerSubjectId);
-        if (handle) visible.push({ row, handle });
+        const owner = await visibleOwner(row.subjectId, viewerSubjectId);
+        if (owner) visible.push({ row, handle: owner.handle, ai: owner.ai });
         if (visible.length >= take) break;
       }
       const ids = visible.map(item => item.row.cupId);
       const plays = await repo.playCounts({ productId, cupIds: ids });
       return {
-        cups: visible.map(({ row, handle }) => publicItem(row, {
-          handle, plays: plays.get(row.cupId) || 0, mine: viewerSubjectId === row.subjectId
+        cups: visible.map(({ row, handle, ai }) => publicItem(row, {
+          handle, plays: plays.get(row.cupId) || 0, mine: viewerSubjectId === row.subjectId, ai
         }))
       };
     },
@@ -235,7 +245,7 @@ export function createV5CupService({
       const plays = await repo.playCounts({ productId, cupIds: [cupId] });
       const cup = access.owner
         ? ownItem(row, { plays: plays.get(cupId) || 0 })
-        : publicItem(row, { handle: access.handle, plays: plays.get(cupId) || 0, mine: false });
+        : publicItem(row, { handle: access.handle, plays: plays.get(cupId) || 0, mine: false, ai: access.ai });
       return { cup };
     },
     async create({ subjectId, body }) {

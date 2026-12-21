@@ -233,8 +233,10 @@ const v5DiscoveryService = createV5DiscoveryService({
 });
 // #3021 6번(취향 월드컵 작품): 5 전용 표(lovetree_v5_cups·lovetree_v5_cup_plays). 쓰기는 만든 사람만, 읽기는 4.x 공개 규칙.
 const v5CupsRepo = createV5CupsRepo(pool);
+// #3045 4): 링크 후보 이름을 비우면 기존 YouTube oEmbed 클라이언트로 영상 제목을 채운다(모듈 뒤에서 만들어지는 클라이언트를 늦게 부른다).
 const v5CupService = createV5CupService({
-  repo: v5CupsRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID
+  repo: v5CupsRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID,
+  oembed: { metadata: (...args) => youtubeOembedClient.metadata(...args) }
 });
 // #3021 5·7번: 계정별 동의(나라 공개·닮은 러비 매칭 참여와 고른 트리). 저장·읽기만 — 매칭 계산 API 는 없다.
 const v5ConsentService = createV5ConsentService({
