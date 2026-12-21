@@ -1232,3 +1232,82 @@ test('#3055 v5 앱 머리줄 360·390: 로그인·손님·밤·정원 모두 항
   assert.equal(checked, 8, '360·390 x 밤·정원 x 손님·로그인');
   assert.deepEqual(fails, [], '머리줄 걸림: ' + JSON.stringify(fails));
 });
+
+// #3050: 로그인 → 로그아웃: 계정 창의 '로그아웃' 단추, 서버 길(POST /auth/logout), 저장값 정리, 손님 화면 복귀, 다시 로그인.
+test('#3050 로그인·로그아웃: 로그아웃 단추·저장값 정리·손님 화면 복귀·다시 로그인(밤·정원 × 1366·390)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1366, 390]) {
+    for (const theme of ['dark', 'light']) {
+      const tag = theme + ' ' + width;
+      const logouts = () => server.calls.filter((c) => c.path === '/auth/logout').length;
+      const logins = () => server.calls.filter((c) => c.path === '/auth/login').length;
+      const pg = await page(browser, server.origin, { width, theme });
+      const { ctx, p, errors, go } = pg;
+      await ctx.route('**/*', (route) => { const u = route.request().url(); return /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(u) ? route.continue() : route.abort(); });
+      const login0 = logins(), logout0 = logouts();
+      await go('/auth/login?next=%2Fv5%2F');
+      await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+      await p.evaluate(() => {
+        localStorage.setItem('lovetree.v41.login-subject', 'subject-a');
+        localStorage.setItem('lovetree.v41.workspace-cache:subject-a', '{"trees":[]}');
+        localStorage.setItem('lovetree.v41.workspace-cache:last', 'subject-a');
+        localStorage.setItem('lt5.extra.subject-a', '{}');
+        localStorage.setItem('lt5.extrasImported.subject-a', '1');
+        localStorage.setItem('lt72.pendingPlay', '{"clientKey":"x"}');
+        sessionStorage.setItem('lt5.next', '/v5/space');
+      });
+      assert.equal(logins(), login0 + 1, tag + ': 먼저 로그인');
+      await p.locator('#meGo').click();
+      await p.waitForFunction(() => document.getElementById('me')?.open === true, null, { timeout: 5000 });
+      const leave = await p.evaluate(() => {
+        const el = document.getElementById('leave'), dialog = document.getElementById('me');
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const q = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        const at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+        return { open: dialog.open, text: el.textContent, w: q.width, h: q.height, left: q.left, right: q.right,
+          centerIn: q.left + q.width / 2 >= 0 && q.left + q.width / 2 <= innerWidth && q.top + q.height / 2 >= 0 && q.top + q.height / 2 <= innerHeight,
+          hit: !!at && (at === el || el.contains(at)), hitTag: at ? at.tagName + (at.id ? '#' + at.id : '') : '',
+          opacity: cs.opacity, visibility: cs.visibility,
+          overflow: document.documentElement.scrollWidth - innerWidth,
+          dialogOverflow: Math.max(0, dialog.scrollWidth - dialog.clientWidth) };
+      });
+      assert.equal(leave.open, true, tag + ': 내 러비 창');
+      assert.equal(leave.text, '로그아웃', tag + ': 로그아웃 단추 글자');
+      assert.ok(leave.w >= 44 && leave.h >= 44, tag + ': 로그아웃 누름 칸 44px 이상 ' + leave.w.toFixed(1) + 'x' + leave.h.toFixed(1));
+      assert.equal(leave.hit, true, tag + ': 로그아웃 가운데 elementFromPoint 자기 자신 ' + leave.hitTag);
+      assert.ok(leave.centerIn && leave.left >= -1 && leave.right <= width + 1, tag + ': 로그아웃 단추가 화면 안');
+      assert.ok(leave.overflow <= 1 && leave.dialogOverflow <= 1, tag + ': 로그아웃 넘침 0 ' + leave.overflow + '/' + leave.dialogOverflow);
+      assert.equal(leave.opacity, '1', tag + ': 로그아웃 보임'); assert.equal(leave.visibility, 'visible', tag + ': 로그아웃 보임');
+      await p.locator('#leave').click();
+      await p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+      await p.waitForFunction(() => location.pathname === '/v5/' && getComputedStyle(document.getElementById('homeLogin')).display !== 'none' && !document.getElementById('myhome').hidden, null, { timeout: 10000 });
+      const gone = await p.evaluate(() => ({
+        path: location.pathname, nick: Store.nick, guest: document.getElementById('myhome').classList.contains('guest'),
+        loginShown: getComputedStyle(document.getElementById('homeLogin')).display !== 'none',
+        meHidden: getComputedStyle(document.getElementById('meGo')).display === 'none',
+        leftKeys: Object.keys(localStorage).filter((k) => /^(lovetree\.v41\.(login-subject|workspace-cache:)|lt5\.(extra|extrasImported)\.|lt72\.pendingPlay$)/.test(k)),
+        next: sessionStorage.getItem('lt5.next')
+      }));
+      assert.equal(gone.path, '/v5/', tag + ': 손님 화면으로');
+      assert.equal(gone.nick, '', tag + ': 로그인 표시 지움');
+      assert.equal(gone.guest, true, tag + ': 손님 화면');
+      assert.equal(gone.loginShown, true, tag + ': 로그인 단추 보임');
+      assert.equal(gone.meHidden, true, tag + ': 계정 단추 숨김');
+      assert.deepEqual(gone.leftKeys, [], tag + ': 로그인 표시·캐시 정리');
+      assert.equal(gone.next, null, tag + ': 돌아갈 자리 표시 정리');
+      assert.equal(logouts(), logout0 + 1, tag + ': 4.1 과 같은 POST /auth/logout');
+      assert.equal(await p.evaluate(() => fetch('/api/account').then((r) => r.status)), 401, tag + ': 서버 로그인도 끝');
+      const loginBefore = logins();
+      await p.locator('#homeLogin').click();
+      await p.waitForFunction(() => document.getElementById('join')?.open === true, null, { timeout: 5000 });
+      await p.locator('#join [data-who]').first().click();
+      await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+      assert.equal(await p.evaluate(() => location.pathname), '/v5/', tag + ': 다시 로그인해 홈으로');
+      assert.equal(logins(), loginBefore + 1, tag + ': 다시 로그인 서버 길');
+      assert.deepEqual(errors, [], tag + ': 오류 0');
+      await ctx.close();
+    }
+  }
+});

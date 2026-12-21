@@ -268,16 +268,20 @@ test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가
   await B.p.waitForFunction(() => /방 시간이 끝났어요/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });
   assert.equal(await B.p.evaluate(() => document.getElementById('toast').textContent), '방 시간이 끝났어요', '만료된 방은 시간이 끝났다고 알린다');
 
-  // 5) 게스트: 방은 로그인 안내를 띄운다
+  // 5) 게스트: 둘이서 놀이 카드도 예시 판으로 바로 해 본다 — 로그인 창 없음(#3050)
   const G = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
   const gp = await G.newPage(); const gerr = []; gp.on('pageerror', (e) => gerr.push(String(e)));
   await G.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
   await gp.goto(server.origin + '/v5/door', { waitUntil: 'load' });
   await gp.waitForFunction(() => typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   await gp.evaluate(() => Arcade.open('duo'));
-  await gp.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#goLogin'), null, { timeout: 10000 });
-  assert.equal(await gp.evaluate(() => Store.nick), '', '게스트는 로그인 전');
-  assert.match(await gp.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('#panel').textContent), /로그인하면 저장하고 함께 놀 수 있어요/, '게스트에게 방은 로그인 안내');
+  await gp.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] #dialogTitle'), null, { timeout: 10000 });
+  const guestDuo = await gp.evaluate(() => { const r = document.getElementById('arcade').shadowRoot; return { nick: Store.nick, loginGate: !!r.querySelector('#goLogin'), join: document.getElementById('join').open, title: r.querySelector('#dialogTitle')?.textContent || '', answers: r.querySelectorAll('#panel [data-answer]').length }; });
+  assert.equal(guestDuo.nick, '', '게스트는 로그인 전');
+  assert.equal(guestDuo.loginGate, false, '게스트에게 로그인 창을 띄우지 않는다');
+  assert.equal(guestDuo.join, false, '가입 창도 뜨지 않는다');
+  assert.notEqual(guestDuo.title, '로그인', '바로 놀이 예시가 열린다');
+  assert.ok(guestDuo.answers >= 1, '예시 판 문제가 보인다');
   assert.deepEqual(gerr, [], '게스트 화면 오류 0');
   await G.close();
   await A.ctx.close(); await B.ctx.close();
@@ -654,4 +658,184 @@ test('#3034 화면: 상대가 나가면 남은 사람에 3초 안 안내 · 도�
   assert.deepEqual(A.errors, [], 'A 화면 오류 0');
   assert.deepEqual(B.errors, [], 'B 화면 오류 0');
   await A.ctx.close(); await B.ctx.close();
+});
+
+// ================= #3050: 로그인 창 둘째 단추 대비 · 손님 놀이 · 누름 칸 ==========
+const install3050 = (ctx) => ctx.addInitScript(() => {
+  const parse = (s) => {
+    const m = /rgba?\(([^)]+)\)/.exec(s || '');
+    if (!m) return null;
+    const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+  };
+  const over = (t, b) => [0, 1, 2].map((i) => t[i] * t[3] + b[i] * (1 - t[3])).concat(1);
+  const bgOf = (el) => {
+    const stack = [];
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const c = parse(getComputedStyle(n).backgroundColor);
+      if (c && c[3] > 0) stack.push(c);
+      if (c && c[3] >= 1) break;
+    }
+    let out = [255, 255, 255, 1];
+    for (let i = stack.length - 1; i >= 0; i -= 1) out = over(stack[i], out);
+    return out;
+  };
+  const lum = (c) => {
+    const v = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  window.__m3050 = (el, root) => {
+    const q = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    const x = q.left + q.width / 2, y = q.top + q.height / 2;
+    const at = (root || document).elementFromPoint(x, y);
+    const back = bgOf(el);
+    let fg = parse(cs.color) || [0, 0, 0, 1];
+    if (fg[3] < 1) fg = over(fg, back);
+    const dialog = el.closest('dialog');
+    return {
+      w: q.width, h: q.height, left: q.left, right: q.right, top: q.top, bottom: q.bottom,
+      text: (el.textContent || '').trim(), color: cs.color, bg: back.slice(0, 3).map(Math.round).join(','),
+      ratio: +ratio(fg, back).toFixed(2), opacity: cs.opacity, visibility: cs.visibility, display: cs.display,
+      hit: !!at && (at === el || el.contains(at)), hitTag: at ? (at.tagName || '') + (at.id ? '#' + at.id : '') : '',
+      centerIn: x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight,
+      overflow: document.documentElement.scrollWidth - innerWidth,
+      dialogOverflow: dialog ? Math.max(0, dialog.scrollWidth - dialog.clientWidth) : 0
+    };
+  };
+});
+const localOnly3050 = (ctx) => ctx.route('**/*', (route) => {
+  const u = route.request().url();
+  return /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(u) ? route.continue() : route.abort();
+});
+
+test('#3050 로그인 창 둘째 단추 대비·누름 칸(놀이 로그인 창·가입 선택 창, 밤·정원 × 1366·390)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1366, 390]) {
+    for (const theme of ['dark', 'light']) {
+      const tag = theme + ' ' + width;
+      // 1) 놀이 로그인 창(방 링크를 손님으로 열 때) 둘째 단추 대비
+      const g1 = await page(browser, server.origin, { width, theme });
+      await install3050(g1.ctx);
+      await localOnly3050(g1.ctx);
+      await g1.go('/v5/');
+      await g1.p.waitForFunction(() => typeof Store === 'object' && typeof Arcade === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+      await g1.p.evaluate(() => Arcade.room('missingkey'));
+      await g1.p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#noLogin'), null, { timeout: 10000 });
+      const gate = await g1.p.evaluate(() => { const root = document.getElementById('arcade').shadowRoot; return { open: root.querySelector('#modal').open, title: root.querySelector('#dialogTitle')?.textContent || '', no: __m3050(root.querySelector('#noLogin'), root) }; });
+      assert.equal(gate.open, true, tag + ': 로그인 창 열림'); assert.equal(gate.title, '로그인', tag + ': 놀이 로그인 창');
+      assert.ok(gate.no.ratio >= 4.5, tag + ': 놀이 로그인 창 둘째 단추 대비 4.5 이상 (' + gate.no.ratio + ', ' + gate.no.color + ' on rgb(' + gate.no.bg + '))');
+      assert.ok(gate.no.w >= 44 && gate.no.h >= 44, tag + ': 놀이 로그인 창 둘째 단추 누름 칸 44px 이상 ' + gate.no.w.toFixed(1) + 'x' + gate.no.h.toFixed(1));
+      assert.equal(gate.no.hit, true, tag + ': 놀이 로그인 창 둘째 단추 가운데 자기 자신 ' + gate.no.hitTag);
+      assert.ok(gate.no.centerIn && gate.no.overflow <= 1, tag + ': 놀이 로그인 창 넘침 0 ' + gate.no.overflow);
+      assert.equal(gate.no.opacity, '1', tag + ': 둘째 단추 보임'); assert.equal(gate.no.visibility, 'visible', tag + ': 둘째 단추 보임'); assert.ok(gate.no.text.length > 0, tag + ': 둘째 단추 글자 있음');
+      assert.deepEqual(g1.errors, [], tag + ': 놀이 화면 오류 0');
+      await g1.ctx.close();
+
+      // 2) 가입/로그인 선택 창(#join) 둘째 단추 대비
+      const g2 = await page(browser, server.origin, { width, theme });
+      await install3050(g2.ctx);
+      await localOnly3050(g2.ctx);
+      await g2.go('/v5/');
+      await g2.p.waitForFunction(() => typeof Store === 'object' && Store.nick === '' && document.documentElement.classList.contains('up') && getComputedStyle(document.getElementById('homeLogin')).display !== 'none', null, { timeout: 20000 });
+      await g2.p.locator('#homeLogin').click();
+      await g2.p.waitForFunction(() => document.getElementById('join')?.open === true, null, { timeout: 5000 });
+      const join = await g2.p.evaluate(() => { const j = document.getElementById('join'); const b = j.querySelector('.step.who button:nth-child(2)'); return { step: j.dataset.step, title: document.getElementById('joinName').textContent, ...__m3050(b, document) }; });
+      assert.equal(join.step, 'who', tag + ': 로그인 창 선택 단계'); assert.equal(join.title, '로그인', tag + ': 로그인 창 제목');
+      assert.ok(join.ratio >= 4.5, tag + ': 로그인 창 둘째 단추 대비 4.5 이상 (' + join.ratio + ', ' + join.color + ' on rgb(' + join.bg + '))');
+      assert.ok(join.w >= 44 && join.h >= 44, tag + ': 로그인 창 둘째 단추 누름 칸 44px 이상 ' + join.w.toFixed(1) + 'x' + join.h.toFixed(1));
+      assert.equal(join.hit, true, tag + ': 로그인 창 둘째 단추 가운데 자기 자신 ' + join.hitTag);
+      assert.ok(join.centerIn && join.overflow <= 1 && join.dialogOverflow <= 1, tag + ': 로그인 창 넘침 0 ' + join.overflow + '/' + join.dialogOverflow);
+      assert.equal(join.opacity, '1', tag + ': 둘째 단추 보임'); assert.equal(join.visibility, 'visible', tag + ': 둘째 단추 보임'); assert.ok(join.text.length > 0, tag + ': 둘째 단추 글자 있음');
+      assert.deepEqual(g2.errors, [], tag + ': 홈 화면 오류 0');
+      await g2.ctx.close();
+
+      // 3) 손님 놀이 카드: 390·1366 누름 칸·가운데 자기 자신·넘침 0 (메뉴 개수·카드 모양 그대로)
+      const g3 = await page(browser, server.origin, { width, theme });
+      await install3050(g3.ctx);
+      await localOnly3050(g3.ctx);
+      const countsP = g3.p.waitForResponse((r) => r.url().includes('/api/v5/play-counts') && r.request().method() === 'GET').catch(() => {});
+      await g3.go('/v5/door');
+      await countsP;
+      await g3.p.waitForFunction(() => typeof Door === 'object' && typeof Arcade === 'object' && document.documentElement.classList.contains('up') && !!document.getElementById('door')?.shadowRoot?.querySelector('#choices button.choice[data-game="talk"]'), null, { timeout: 20000 });
+      await g3.p.waitForTimeout(200);
+      const card = await g3.p.evaluate(async () => {
+        const root = document.getElementById('door').shadowRoot;
+        const btn = root.querySelector('#choices button.choice[data-game="talk"]');
+        btn.scrollIntoView({ block: 'center', inline: 'center' });
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return { ...__m3050(btn, root), count: root.querySelectorAll('#choices button.choice').length, cls: btn.className };
+      });
+      assert.equal(card.count, 32, tag + ': 놀이 메뉴 개수 그대로 32');
+      assert.equal(card.cls, 'choice', tag + ': 놀이 카드 모양 클래스 그대로');
+      assert.ok(card.w >= 44 && card.h >= 44, tag + ': 놀이 카드 누름 칸 44px 이상 ' + card.w.toFixed(1) + 'x' + card.h.toFixed(1));
+      assert.equal(card.hit, true, tag + ': 놀이 카드 가운데 elementFromPoint 자기 자신(카드 안) ' + card.hitTag);
+      assert.ok(card.centerIn && card.left >= -1 && card.right <= width + 1, tag + ': 놀이 카드가 화면 안');
+      assert.ok(card.overflow <= 1, tag + ': 대문 가로 넘침 0 ' + card.overflow);
+      assert.deepEqual(g3.errors, [], tag + ': 손님 대문 오류 0');
+      await g3.ctx.close();
+    }
+  }
+});
+
+test('#3050 손님 놀이: 놀이 카드 3개를 로그인 창 없이 끝까지 하고, 심기를 누르면 로그인 창이 뜬다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const pg = await page(browser, server.origin, { width: 390, theme: 'dark' });
+  const { ctx, p, errors, go } = pg;
+  await localOnly3050(ctx);
+  for (const id of ['talk', 'duo', 'duel']) {
+    await go('/v5/door');
+    await p.waitForFunction(() => typeof Store === 'object' && typeof Arcade === 'object' && typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.waitForFunction((id) => !!document.getElementById('door')?.shadowRoot?.querySelector('#choices button.choice[data-game="' + id + '"]'), id, { timeout: 10000 });
+    await p.evaluate(() => {
+      const root = document.getElementById('arcade').shadowRoot;
+      window.__loginSeen3050 = false;
+      const check = () => { if (root.querySelector('#goLogin') || document.getElementById('join').open) window.__loginSeen3050 = true; };
+      new MutationObserver(check).observe(root, { childList: true, subtree: true });
+      new MutationObserver(check).observe(document.getElementById('join'), { attributes: true, attributeFilter: ['open'] });
+    });
+    await p.evaluate((id) => { const root = document.getElementById('door').shadowRoot; root.querySelector('#choices button.choice[data-game="' + id + '"]').click(); }, id);
+    await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] #dialogTitle'), null, { timeout: 15000 });
+    const opened = await p.evaluate(() => { const root = document.getElementById('arcade').shadowRoot; return { nick: Store.nick, title: root.querySelector('#dialogTitle')?.textContent || '', answers: root.querySelectorAll('#panel [data-answer]').length, gate: !!root.querySelector('#goLogin'), join: document.getElementById('join').open, text: root.querySelector('#panel')?.textContent || '' }; });
+    assert.equal(opened.nick, '', id + ': 손님');
+    assert.notEqual(opened.title, '로그인', id + ': 놀이 카드가 로그인 창이 아니라 예시 판을 연다');
+    assert.equal(opened.gate, false, id + ': 로그인 창 0'); assert.equal(opened.join, false, id + ': 로그인 창 0(가입 창)');
+    assert.ok(opened.answers >= 1, id + ': 예시 판 문제가 보인다');
+    assert.ok(!/undefined|\bnull\b|NaN/.test(opened.text), id + ': 글자 이상 없음');
+    let turns = 0;
+    for (let i = 0; i < 10; i += 1) {
+      if (await p.evaluate(() => location.pathname === '/v5/result')) break;
+      const step = await p.evaluate(() => { const root = document.getElementById('arcade').shadowRoot; return { open: !!root.querySelector('#modal[open]'), n: root.querySelectorAll('#panel [data-answer]').length, gate: !!root.querySelector('#goLogin') }; });
+      assert.equal(step.gate, false, id + ': 진행 중 로그인 창 0');
+      if (!step.open || !step.n) break;
+      await p.evaluate(() => { const root = document.getElementById('arcade').shadowRoot; const bs = [...root.querySelectorAll('#panel [data-answer]')]; bs[bs.length - 1].click(); });
+      turns += 1;
+      await p.waitForTimeout(120);
+    }
+    await p.waitForFunction(() => location.pathname === '/v5/result', null, { timeout: 10000 });
+    const done = await p.evaluate(() => ({ path: location.pathname, loginSeen: window.__loginSeen3050, join: document.getElementById('join').open, plantShown: !document.getElementById('treePlant').hidden, nick: Store.nick }));
+    assert.ok(turns >= 3, id + ': 예시 판을 끝까지 진행 (' + turns + '번 누름)');
+    assert.equal(done.path, '/v5/result', id + ': 결과 화면');
+    assert.equal(done.loginSeen, false, id + ': 처음부터 끝까지 로그인 창 0');
+    assert.equal(done.join, false, id + ': 가입 창 0');
+    assert.equal(done.plantShown, true, id + ': 결과 화면에 심기 단추');
+    assert.equal(done.nick, '', id + ': 손님 유지');
+  }
+  // 결과 화면에서 심기를 누르면 로그인 창이 뜬다.
+  await p.locator('#treePlant').click();
+  await p.waitForFunction(() => document.getElementById('join')?.open === true, null, { timeout: 5000 });
+  const plant = await p.evaluate(() => { const j = document.getElementById('join'); const b = j.querySelector('.step.who button:nth-child(2)'); const q = b.getBoundingClientRect(); return { open: j.open, name: document.getElementById('joinName').textContent, step: j.dataset.step, who: j.querySelectorAll('[data-who]').length, path: location.pathname, nick: Store.nick, secondW: q.width, secondH: q.height }; });
+  assert.equal(plant.open, true, '심기 누르면 로그인 창');
+  assert.equal(plant.name, '내 공간에 심기', '심기 로그인 창 제목');
+  assert.equal(plant.step, 'who', '심기 로그인 창 선택 단계');
+  assert.equal(plant.who, 2, '로그인 방법 두 가지');
+  assert.equal(plant.path, '/v5/result', '결과 화면에 머문다');
+  assert.equal(plant.nick, '', '아직 손님');
+  assert.ok(plant.secondW >= 44 && plant.secondH >= 44, '심기 로그인 창 둘째 단추 누름 칸 44px 이상 ' + plant.secondW.toFixed(1) + 'x' + plant.secondH.toFixed(1));
+  assert.deepEqual(errors, [], '손님 놀이 화면 오류 0');
+  await ctx.close();
 });

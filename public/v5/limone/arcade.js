@@ -368,10 +368,10 @@ function discoveryView(item){
    +'<div class="discBody">'+(item.subjectName?'<p class="discWho"><b>'+esc(item.subjectName)+'</b> <small>'+esc(discTypeText(item.subjectType))+'</small></p>':'')
    +(tc?'<p class="discCountryLine" data-country="'+esc(tc)+'">'+esc(T('discoverCountryLine',{x:landName(tc)}))+'</p>':'')
    +(item.reason?'<p>'+esc(item.reason)+'</p>':'')
-   +(who?'<p class="discOwner">'+esc(T('discoverOwner'))+' @'+esc(who)+'</p>':'')
+   +(who||item.aiTester===true?'<p class="discOwner">'+(who?esc(T('discoverOwner'))+' @'+esc(who):'')+(item.aiTester===true?' <em class="discAi">'+esc(T('discoverTypeAi'))+'</em>':'')+'</p>':'')
    +'<p class="discCounts">'+esc(T('discoverCountsN',{a:Number(c.fell||0),b:Number(c.saved||0)}))+'</p></div>'
    +'<div class="answers"><button id="discFell" aria-pressed="'+me.fell+'">'+esc(T('discoverFell'))+' '+Number(c.fell||0)+'</button><button id="discSaved" aria-pressed="'+me.saved+'">'+esc(T('discoverSaved'))+' '+Number(c.saved||0)+'</button><button id="discNext" class="main">'+esc(T('discoverNext'))+'</button><button id="discClose">'+esc(T('close'))+'</button></div>','round');
-  const react=async kind=>{if(!item.discoveryId)return;try{const out=await account.discoverReact(item.discoveryId,kind,!me[kind]);item.counts=out.counts||item.counts;item.reacted=out.reacted||item.reacted;draw()}catch(e){LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}};
+  const react=async kind=>{if(item.pick||!item.discoveryId){LT.toast(T('discoverExampleOnly'));return}try{const out=await account.discoverReact(item.discoveryId,kind,!me[kind]);item.counts=out.counts||item.counts;item.reacted=out.reacted||item.reacted;draw()}catch(e){LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}};
   $('#discFell').onclick=()=>react('fell');
   $('#discSaved').onclick=()=>react('saved');
   $('#discNext').onclick=async()=>{markDiscSeen(item.discoveryId);let next=null;try{next=await discoveryNext(item)}catch{}if(next)discoveryView(next);else LT.toast(T('discoverNoMore'))};
@@ -531,6 +531,12 @@ function roomNotice(title,note=''){
  pop('<h2 id="dialogTitle">'+esc(title)+'</h2>'+(note?'<p class="faceSay">'+esc(note)+'</p>':'')+'<div class="answers"><button class="main" id="roomHome">'+esc(T('toHome'))+'</button></div>');
  $('#roomHome').onclick=()=>{shut();LT.swap('/')};
 }
+// #3050: 손님이 둘이서 놀이 카드를 누르면 로그인 창 대신 예시 판으로 바로 해 본다.
+function pairExample(g){
+ const rows=moments(boards[g.board]||[]);
+ if(!rows.length)return LT.toast(T('noSavedMoments'));
+ renderRound({g,id:g.id,incoming:null,custom:false,rows,at:0,log:[],score:0,mode:'중계',big:null})
+}
 async function two(g,key=''){
  // #3034 5): 저장 불러오기가 끝나기 전에 눌러도 로그인 여부를 먼저 기다린다(로그인한 사람에게 로그인 안내가 뜨지 않게).
  if(!Store.nick){await Store.ready();if(!Store.nick){
@@ -539,8 +545,9 @@ async function two(g,key=''){
      if(state==='full')return loginGate(g?.id||null,T('roomFull'));
      if(state==='closed')return roomNotice(T('roomClosed'));
      if(state==='expired')return roomNotice(T('roomExpired'));
+     return loginGate(g?.id||null);
    }
-   return loginGate(g?.id||null);
+   return pairExample(g);
  }}
  if(!key){raise('round')}
  const mark=++scene;let room;
