@@ -3,7 +3,7 @@
 import {buddies,buddyName} from './data.js';
 import {icon,esc,photo,lemon} from './views/kit.js';
 import {views,NAMES,sheet,look,motion} from './shapes.js';
-import {catalog,land,stamp,origin,Arcade,titleOf,descOf} from './arcade.js';
+import {catalog,land,stamp,origin,Arcade,MENU,menuName,descOf} from './arcade.js';
 const host=document.getElementById('door'),root=host.attachShadow({mode:'open'});
 root.adoptedStyleSheets=[look,land,motion,await sheet('/v5/limone/door.css')];
 root.innerHTML=`<div class="land">
@@ -150,17 +150,23 @@ new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.97;if(seen)wake();el
 document.addEventListener('visibilitychange',()=>document.hidden?rest():wake());
 
 // ---------- 놀이 ----------
-const kinds=[['전체',T('all')],['함께',T('catWith')],['도전',T('catDare')],['이야기',T('catStory')],['쇼츠',T('shorts')]];
-// #3000 묶음 E: 2판 새 놀이 — kin 은 함께, past·person 은 이야기, first·faces·cup·whothis 는 도전(기본).
-const kind=k=>['suga','v','jimin','six'].includes(k)?'쇼츠':['talk','duo','duel','counter','relay','meet','yeotalk','kin'].includes(k)?'함께':['then','jk','san','back','binge','yeo','deny','gather','past','person'].includes(k)?'이야기':'도전';
+// #3060 A-2·A-3(혜림 확정 1차): 놀이 메뉴는 열두 놀이만. 분류는 전체 + 여섯(입덕 순간·명장면·웃참·덕력 테스트·다시 피어난 순간·같이 하기).
+// 카드를 누르면 바로 해 보고(손님도), 오른쪽 위 작은 + 는 내 영상으로 만들기(손님은 그때만 로그인 창).
+const kinds=[['전체',T('all')],...MENU.map(([k,key])=>[k,T(key)])];
+const menuIds=MENU.flatMap(([, ,ids])=>ids);
 // 놀이 수(공개 합계): 놀이 상자 카드에 "N명이 해 봤어요"를 작게 적는다.
-let played={},shown=[];
+let played={},shown='전체';
 function filter(id='전체'){
  shown=id;
  $('#filters').innerHTML=kinds.map(([k,label])=>'<button class="chip" data-kind="'+k+'" aria-pressed="'+(id===k)+'">'+label+'</button>').join('');
  $$('#filters button').forEach(b=>b.onclick=()=>filter(b.dataset.kind));
- $('#choices').innerHTML=[...catalog.values()].filter(g=>id==='전체'||kind(g.id)===id).map(g=>'<button class="choice" style="--c:'+g.color+'" data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+esc(titleOf(g))+'</b><small>'+esc(descOf(g))+'</small>'+(played[g.id]?'<small class="played">'+esc(T('playedN',{n:played[g.id]}))+'</small>':'')+'</button>').join('');
- $$('#choices button').forEach(b=>b.onclick=()=>Arcade.open(b.dataset.game))
+ const ids=id==='전체'?menuIds:(MENU.find(([k])=>k===id)||['', '', []])[2];
+ $('#choices').innerHTML=ids.map(gid=>{
+  const g=catalog.get(gid);if(!g)return '';
+  return '<div class="choiceWrap"><button class="choice" style="--c:'+g.color+'" data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+esc(menuName(g))+'</b><small>'+esc(descOf(g))+'</small>'+(played[g.id]?'<small class="played">'+esc(T('playedN',{n:played[g.id]}))+'</small>':'')+'</button><button class="makePlus" type="button" data-make="'+g.id+'" aria-label="'+esc(T('makeWithMyVideo'))+'">+</button></div>'
+ }).join('');
+ $$('#choices button.choice').forEach(b=>b.onclick=()=>Arcade.open(b.dataset.game));
+ $$('#choices .makePlus').forEach(b=>b.onclick=e=>{e.stopPropagation();Arcade.make(b.dataset.make)})
 }
 function loadPlayed(){Promise.resolve(typeof account==='object'&&account.playCounts?account.playCounts():null).then(got=>{const next={};for(const row of (got&&got.games)||[])if(row&&row.game)next[row.game]=row.total;played=next;if(!host.hidden)filter(shown) }).catch(()=>{})}
 loadPlayed();

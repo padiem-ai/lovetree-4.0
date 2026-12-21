@@ -1178,3 +1178,76 @@ test('#2832 프록시는 공개 목록의 도우미 표시 머리말을 넘긴�
   assert.equal(response.status, 200);
   assert.equal(fetcher.calls.at(-1).headers['x-lt-assist'], '1');
 });
+
+test('#3067 새 계정 /api/account 는 실제 서버(http)와 프록시를 함께 지나도 200 JSON 이다', async () => {
+  const { createServer } = await import('node:http');
+  const { createApiHandler, createNodeHandler } = await import('../server/http.js');
+  const { createAccountService } = await import('../server/account-service.js');
+  const { createWorkspaceService } = await import('../server/workspace-service.js');
+  const { createMemoryAccountRepo } = await import('../server/testing/memory-account-repo.js');
+  const { createMemoryWorkspaceRepo } = await import('../server/testing/memory-workspace-repo.js');
+  const { createUnlimitedResolver } = await import('../server/member-tier.js');
+  const PRODUCT = 'lovetree-4-0', FRESH = 'sub_brandnew00001';
+  const repo = createMemoryAccountRepo();
+  const authenticate = async () => ({ productId: PRODUCT, subjectId: FRESH });
+  const serve = async (account) => {
+    const service = createWorkspaceService({ repo: createMemoryWorkspaceRepo(), productId: PRODUCT });
+    const handler = createApiHandler({ authenticate, accountDeleteAuthenticate: authenticate, service, productId: PRODUCT, account, allowedOrigins: [] });
+    const server = createServer(createNodeHandler(handler));
+    await listenOnSafePort(server, '127.0.0.1');
+    return { server, origin: `http://127.0.0.1:${server.address().port}` };
+  };
+  // 1) 곁가지 읽기가 모두 정상(새 계정: 메일 행·역할·등급 없음) — 200 JSON.
+  {
+    const { server, origin } = await serve(createAccountService({ repo, productId: PRODUCT }));
+    try {
+      const response = await createProxy({ timeoutMs: 5000 })({
+        request: new Request('https://lovetree.example/api/account', { headers: { cookie: 'x=1', accept: 'application/json' } }),
+        env: { LOVETREE_API_ORIGIN: origin }
+      });
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type') || '', /application\/json/, '앞단 계약(JSON)을 지난다');
+      const body = await response.json();
+      assert.equal(body.confirmKind, 'phrase');
+      assert.equal(body.tier, 'free');
+      assert.equal(body.unlimited, false);
+      assert.equal(body.deleted, false);
+    } finally { await new Promise((resolve) => server.close(resolve)); }
+  }
+  // 2) PADIEM 등급 창구가 끝없이 응답하지 않아도 — 서버가 기한 안에 JSON 으로 닫아 502 가 되지 않는다(#3067 재현·수정 확인).
+  {
+    const never = () => new Promise(() => {});
+    const unlimited = createUnlimitedResolver({
+      admin: { roleFor: async () => null }, tierRepo: { tierFor: async () => null },
+      padiemTierReader: { tierFor: never }, productId: PRODUCT
+    });
+    const { server, origin } = await serve(createAccountService({ repo, productId: PRODUCT, unlimited }));
+    try {
+      const started = Date.now();
+      const response = await createProxy({ timeoutMs: 15000 })({
+        request: new Request('https://lovetree.example/api/account', { headers: { cookie: 'x=1', accept: 'application/json' } }),
+        env: { LOVETREE_API_ORIGIN: origin }
+      });
+      const elapsed = Date.now() - started;
+      assert.equal(response.status, 200, '502 upstream_invalid_response 가 아니어야 한다');
+      assert.match(response.headers.get('content-type') || '', /application\/json/);
+      const body = await response.json();
+      assert.equal(body.tier, 'free');
+      assert.equal(body.unlimited, false);
+      assert.ok(elapsed < 8000, `기한 안에 답한다 — ${elapsed}ms`);
+    } finally { await new Promise((resolve) => server.close(resolve)); }
+  }
+});
+
+test('#3067 조건부 읽기(GET·HEAD)의 304 Not Modified 는 막지 않고 그대로 넘긴다', async () => {
+  const fetcher = recorder(() => new Response(null, { status: 304, headers: { etag: '"acct-1"', 'cache-control': 'private, no-store' } }));
+  const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example/api/account', { method: 'GET', headers: { 'if-none-match': '"acct-1"' } });
+  assert.equal(response.status, 304, '본문·content-type 이 없는 304 를 502 로 바꾸지 않는다');
+  assert.equal(response.headers.get('etag'), '"acct-1"');
+  assert.equal(await response.text(), '');
+  assert.equal(fetcher.calls.at(-1).headers['if-none-match'], '"acct-1"', '조건부 머리말은 그대로 서버에 간다');
+  // 본문이 있어야 하는 쓰기(PUT)의 304 는 여전히 계약 밖이다.
+  const write = await onRequest(createProxy({ fetcher: recorder(() => new Response(null, { status: 304 })) }), 'https://lovetree.example/api/workspace', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(write.status, 502);
+  assert.equal((await write.json()).error.code, 'upstream_invalid_response');
+});

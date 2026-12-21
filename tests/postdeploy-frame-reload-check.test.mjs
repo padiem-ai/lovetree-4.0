@@ -37,7 +37,7 @@ test('세는 곳: 안쪽 프레임 #view·#view-next의 load이고, about:blank�
 test('첫 화면 카드 판정: transform 빈 카드 0장, 가운데 안전 구역 침범 0장', () => {
   // 궤도 안전 구역은 .center + 여백 32px이다(src/views/orbit.js measureSafeZone).
   assert.match(HOME_CARD_STATE, /SAFE_MARGIN = 32/);
-  assert.match(HOME_CARD_STATE, /button\.card/);
+  assert.match(HOME_CARD_STATE, /\.card/);
   // 띄운 뒤 5초를 보고, 첫 화면은 카드까지 함께 판정한다.
   assert.match(TOOL, /const WATCH_MS = 5000;/);
   assert.match(TOOL, /const cardsOk = !!c\.ready && c\.cards > 0 && c\.unplaced === 0 && c\.inSafeZone === 0;/);

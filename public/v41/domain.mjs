@@ -1020,7 +1020,10 @@ export function quickAdd(state, input, clock = new Date().toISOString()) {
   const inbox = trees.find(tree => tree.inbox === true);
   if (!inbox) {
     if (trees.length >= MAX_TREES) throw new Error(`트리는 ${MAX_TREES}개까지 만들 수 있어요.`);
-    const tree = { id: newId(), subject: INBOX_SUBJECT, title: INBOX_SUBJECT, openView: DEFAULT_TREE_OPEN_VIEW, coverMomentId: '', coverDesign: '', inbox: true, createdAt: clock, updatedAt: clock, moments: [moment] };
+    // #3067: 새로 만드는 기본 트리 이름은 화면 언어를 따른다(화면이 넘기는 input.inboxTitle — 없으면 지금까지처럼 한국어 기본값).
+    // 이미 만들어 둔 트리 이름은 건드리지 않는다.
+    const inboxName = typeof input?.inboxTitle === 'string' && input.inboxTitle.trim() ? input.inboxTitle.trim().slice(0, 60) : INBOX_SUBJECT;
+    const tree = { id: newId(), subject: inboxName, title: inboxName, openView: DEFAULT_TREE_OPEN_VIEW, coverMomentId: '', coverDesign: '', inbox: true, createdAt: clock, updatedAt: clock, moments: [moment] };
     return { state: { ...state, version: 1, trees: [...trees, tree], prefs: normalizePrefs(state.prefs) }, treeId: tree.id, momentId: moment.id };
   }
   // '가' 결정: 빠른 추가는 이전 순간을 고를 길이 없으므로 가장 최근 순간 다음에 잇는다(첫 순간 하나뿐이면 첫 순간).

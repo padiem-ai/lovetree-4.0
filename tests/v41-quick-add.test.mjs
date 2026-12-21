@@ -1190,3 +1190,21 @@ test('#2985 빠른 추가 도메인: input.title이 있으면 자동 제목 대�
   const korean = quickAdd({ version: 1, trees: [], prefs: {} }, { url: 'https://www.youtube.com/watch?v=uniqueVid02' });
   assert.equal(korean.state.trees[0].moments[0].title, '유튜브 영상', '제목을 안 주면 기존 기본 제목 그대로다');
 });
+
+test('#3067 첫 트리 기본 이름은 화면 언어를 따른다 — 새로 만드는 트리만, 이미 만든 트리 이름은 그대로', () => {
+  const before = getLang();
+  try {
+    setLang('es');
+    const fresh = quickAdd({ version: 1, trees: [] }, { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', inboxTitle: t('quickAdd.inbox') });
+    const inbox = fresh.state.trees.find((x) => x.inbox === true);
+    assert.equal(inbox.title, 'Momentos guardados', '화면 언어(스페인어)로 저장한다');
+    assert.equal(inbox.subject, 'Momentos guardados');
+    // 이미 만들어 둔(한국어 이름) 트리는 이름을 바꾸지 않는다.
+    const legacy = { version: 1, trees: [{ ...inbox, title: '모아둔 순간', subject: '모아둔 순간' }] };
+    const grown = quickAdd(legacy, { url: 'https://youtu.be/abc123DEF45', inboxTitle: t('quickAdd.inbox') });
+    assert.equal(grown.state.trees[0].title, '모아둔 순간', '이미 만든 트리 이름은 그대로');
+    // 화면이 이름을 넘기지 않으면 지금까지처럼 한국어 기본값이다.
+    const plain = quickAdd({ version: 1, trees: [] }, { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+    assert.equal(plain.state.trees.find((x) => x.inbox === true).title, '모아둔 순간');
+  } finally { setLang(before); }
+});

@@ -135,16 +135,31 @@ export function entitlementFor({ role = null, tier = null, expiresAt = null, pad
  * padiemTierReader 는 tierFor(accountId) → {tier, reason, ...} | null 만 있으면 된다(#2592).
  * 판정 순서는 역할 → PADIEM 등급 → 러브트리 기록이다. 역할이 있으면 PADIEM을 묻지 않는다.
  */
-export function createUnlimitedResolver({ admin = null, tierRepo = null, padiemTierReader = null, productId, now = () => Date.now() } = {}) {
+// #3067: 등급·역할 읽기는 곁가지다. 한 저장소·바깥 창구가 응답하지 않아도 이 값을 기다리는 요청(/api/account 등)이
+// 끝없이 멈추면 안 되므로, 각 읽기에 기한을 두고 지나면 '없음'으로 닫는다(무제한이 되지 않는 쪽).
+export const MEMBER_LOOKUP_TIMEOUT_MS = 800;
+export const PADIEM_TIER_LOOKUP_TIMEOUT_MS = 2500;
+
+function bounded(run, ms, fallback) {
+  const limit = Number.isFinite(ms) && ms > 0 ? ms : MEMBER_LOOKUP_TIMEOUT_MS;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (value) => { if (done) return; done = true; clearTimeout(timer); resolve(value); };
+    const timer = setTimeout(() => finish(fallback), limit);
+    Promise.resolve().then(run).then(finish, () => finish(fallback));
+  });
+}
+
+export function createUnlimitedResolver({ admin = null, tierRepo = null, padiemTierReader = null, productId, now = () => Date.now(), lookupTimeoutMs = MEMBER_LOOKUP_TIMEOUT_MS, padiemTimeoutMs = PADIEM_TIER_LOOKUP_TIMEOUT_MS } = {}) {
   if (typeof productId !== 'string' || !productId) throw new Error('제품 ID가 필요합니다.');
   async function load(subjectId) {
     let role = null;
     let row = null;
-    try { role = admin && typeof admin.roleFor === 'function' ? await admin.roleFor({ productId, subjectId }) : null; } catch { role = null; }
-    try { row = tierRepo && typeof tierRepo.tierFor === 'function' ? await tierRepo.tierFor({ productId, subjectId }) : null; } catch { row = null; }
+    try { role = admin && typeof admin.roleFor === 'function' ? await bounded(() => admin.roleFor({ productId, subjectId }), lookupTimeoutMs, null) : null; } catch { role = null; }
+    try { row = tierRepo && typeof tierRepo.tierFor === 'function' ? await bounded(() => tierRepo.tierFor({ productId, subjectId }), lookupTimeoutMs, null) : null; } catch { row = null; }
     let padiem = null;
     if (roleTierOf(role) === null && padiemTierReader && typeof padiemTierReader.tierFor === 'function') {
-      try { padiem = await padiemTierReader.tierFor(subjectId); } catch { padiem = null; }
+      try { padiem = await bounded(() => padiemTierReader.tierFor(subjectId), padiemTimeoutMs, null); } catch { padiem = null; }
     }
     const padiemTier = padiemTierOf(padiem?.tier);
     return {

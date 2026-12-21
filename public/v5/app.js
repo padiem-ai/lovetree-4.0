@@ -112,7 +112,16 @@ const LT=(()=>{
    if(!k){b.replaceChildren();return}
    const img=el('img');img.src=faceSmall(k);img.alt='';b.replaceChildren(img)
  }
+ // #3060 A-6: 프로필(#meGo)을 누르면 [내 러비] · [나가기] 두 칸 메뉴가 뜬다.
+ const shutQuick=()=>{const q=$('quickOut');if(q&&!q.hidden)q.hidden=true;const g=$('meGo');if(g)g.setAttribute('aria-expanded','false')};
+ function quickMenu(){
+   const q=$('quickOut');if(!Store.nick||!q)return me();
+   if(!q.hidden){shutQuick();return}
+   $('quickMe').textContent=T('menuMe');$('quickOutGo').textContent=T('logOut');
+   q.hidden=false;$('meGo').setAttribute('aria-expanded','true');
+ }
  function show(opt={}){
+   shutQuick();
    const playView=route()==='/result'&&!!new URLSearchParams(location.search).get('play');   // #2896: 다른 기기의 서버 기록으로 연 결과 화면
    // #3060 A-1: 손님이 잠긴 곳으로 오면(주소로 바로 열어도) 첫 화면에 두고 로그인 창을 띄운다.
    if(locked()){history.replaceState(null,'',BASE+'/');setTimeout(()=>join(),0)}
@@ -312,7 +321,7 @@ const LT=(()=>{
   if(opt&&opt.focus==='match'){mWrap.scrollIntoView({block:'nearest'});mInp.focus({preventScroll:true})}
  }
  function me(opt={}){
-   quiet();$('meName').textContent=Store.nick;$('mePic').src=lemon(Store.me.characterId);
+   shutQuick();quiet();$('meName').textContent=Store.nick;$('mePic').src=lemon(Store.me.characterId);
    meFace();
    $('meLemons').replaceChildren(...LEMONS.map(k=>{
      const b=button('','',async()=>{try{await Store.lemon(k);me();show()}catch{toast(T('pleaseTryAgain'))}},k),img=el('img');
@@ -328,7 +337,7 @@ const LT=(()=>{
    input.oninput=()=>{if(parseVideo(input.value))add()};
    f.onsubmit=e=>{e.preventDefault();add()}
  });
- const acts={light:()=>light(),login,me,add:()=>Composer.open(),top:()=>here()==='/'?Home.top():go('/'),
+ const acts={light:()=>light(),login,me:quickMenu,add:()=>Composer.open(),top:()=>here()==='/'?Home.top():go('/'),
    door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>here()==='/door'?Door.go('friends'):go('/door',{part:'friends'}),
    browse:()=>{if(!Store.nick)return join();if(route()!=='/moments')go('/moments')},space:()=>{if(route()!=='/space')go('/space')},
    trees:()=>{if(!Store.nick)return join();if(route()!=='/trees')go('/trees')},lovees:()=>{if(!Store.nick)return join();if(route()!=='/lovees')go('/lovees')}};
@@ -336,15 +345,35 @@ const LT=(()=>{
  const MENU_ICON={top:'home',browse:'eyes',trees:'tree',games:'game',lovees:'people',add:'more',space:'leaf'};
  document.querySelectorAll('#menu button').forEach(b=>{const i=b.querySelector('i');if(i&&MENU_ICON[b.dataset.do])i.innerHTML=icon(MENU_ICON[b.dataset.do])});
  document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();acts[b.dataset.do]()}));
+ // #3060 A-6: 두 칸 메뉴 — [내 러비]는 원래 계정 창을 열고, [나가기]는 로그아웃한다. 밖을 누르면 닫는다.
+ $('quickMe').onclick=()=>me();
+ $('quickOutGo').onclick=async()=>{shutQuick();try{await Store.leave();swap('/')}catch{toast(T('pleaseTryAgain'))}};
+ document.addEventListener('click',e=>{const q=$('quickOut');if(!q||q.hidden)return;const t=e.target;if(!q.contains(t)&&!$('meGo').contains(t))shutQuick()});
  document.addEventListener('keydown',e=>{
    if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
+   const q=$('quickOut');if(q&&!q.hidden){shutQuick();return}
    if(Planting.on)Planting.shut();else if(Composer.on){if(!Composer.step())leave()}else if(!Arcade.on)TreePage.escape()
  });
 
+ // #3067: 서버가 /api/account 에 제대로 답하지 못하면(502 upstream_invalid_response·연결 실패) 본문이 빈 채 남지 않게
+ // 다시 시도와 로그인 안내를 보여 준다.
+ function showLoadFail(){
+   const box=document.getElementById('loadFail');
+   if(!box){toast(T('loadFailedBody'));return}
+   // 안내는 실패할 때만 그린다(정상 화면에 숨은 한글 글자가 남지 않게).
+   box.innerHTML='<div class="loadFailCard"><h1></h1><p></p><div class="loadFailActs"><button type="button" id="loadFailRetry" class="yes"></button><a id="loadFailLogin" class="line"></a></div></div>';
+   box.querySelector('h1').textContent=T('loadFailedTitle');
+   box.querySelector('p').textContent=T('loadFailedBody');
+   const retry=box.querySelector('#loadFailRetry');retry.textContent=T('loadFailedRetry');retry.onclick=()=>location.reload();
+   const login=box.querySelector('#loadFailLogin');login.textContent=T('loadFailedLogin');login.href='/auth/login?next='+encodeURIComponent('/v5/?lang='+Lang.now);
+   $('door').hidden=true;$('myhome').hidden=true;
+   box.hidden=false;document.documentElement.classList.add('up');
+ }
  async function begin(){
    Places.mount();paintLight();document.querySelectorAll('.plays').forEach(plays);
    if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
    try{await Store.load()}catch{toast(T('cantOpenYourSpace'))}
+   if(typeof ServerApi!=='undefined'&&ServerApi.trouble&&ServerApi.trouble()){showLoadFail();return}
    // 2 연결: 4.x 로그인에서 돌아왔다. 떠나기 전 자리로 가고, 담아 둔 초안이 있으면 함께 심는다.
    const back=account.back();
    if(back&&Store.nick){

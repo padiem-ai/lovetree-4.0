@@ -928,3 +928,44 @@ test('#2441 번역 표 3개는 탈퇴 때 함께 지우는 목록에 있다 — 
   assert.match(byTable.get('lovetree_translation_daily_usage'), /subject_hash = encode\(sha256\(convert_to\(\$2, 'UTF8'\)\), 'hex'\)/, '계정 번호의 SHA-256 요약값(subjectHash 와 같은 계산)으로 찾는다');
   assert.equal(subjectHash(USER).length, 64);
 });
+
+test('#3067 새 계정(메일 행·역할·등급 없음) GET /api/account 는 200 이고 JSON 으로 답한다', async () => {
+  const repo = createMemoryAccountRepo();
+  const { handle } = build({ repo });
+  const response = await getAccount(handle);
+  assert.equal(response.status, 200);
+  assert.equal(response.body.confirmKind, 'phrase', '메일 행이 없으면 고정 문구 확인 방식이다');
+  assert.equal(response.body.tier, 'free');
+  assert.equal(response.body.unlimited, false);
+  assert.equal(response.body.deleted, false);
+  assert.equal(JSON.stringify(response.body).includes(USER), false, '응답에 subject 식별자가 실리지 않는다');
+  // 메일 행이 있는 새 계정(가입 직후)도 같다.
+  await repo.upsertEmail({ productId: PRODUCT, subjectId: USER, email: 'new@example.com' });
+  const withMail = await getAccount(handle);
+  assert.equal(withMail.status, 200);
+  assert.equal(withMail.body.confirmKind, 'email');
+  assert.equal(withMail.body.email, 'new@example.com');
+});
+
+test('#3067 등급·PADIEM 읽기가 끝없이 응답하지 않아도 /api/account 는 기한 안에 200 JSON 이다', async () => {
+  const repo = createMemoryAccountRepo();
+  await repo.upsertEmail({ productId: PRODUCT, subjectId: USER, email: 'new@example.com' });
+  const never = () => new Promise(() => {});
+  // 화면이 늘 부르는 /api/account — 한 곁가지 읽기(등급·PADIEM 창구)가 멈춰도 응답은 멈추면 안 된다(#3067).
+  const account = createAccountService({
+    repo, productId: PRODUCT, now: () => new Date(CLOCK),
+    unlimited: { describeTier: never, isUnlimited: never }
+  });
+  const authenticate = async () => ({ productId: PRODUCT, subjectId: USER });
+  const service = createWorkspaceService({ repo: createMemoryWorkspaceRepo(), productId: PRODUCT });
+  const handle = createApiHandler({ authenticate, accountDeleteAuthenticate: authenticate, service, productId: PRODUCT, account, allowedOrigins: [] });
+  const started = Date.now();
+  const response = await getAccount(handle);
+  const elapsed = Date.now() - started;
+  assert.equal(response.status, 200, '멈추지 않고 200 이다');
+  assert.equal(response.body.confirmKind, 'email');
+  assert.equal(response.body.tier, 'free', '기한이 지나면 무료로 닫는다');
+  assert.equal(response.body.unlimited, false, '무제한으로 열지 않는다');
+  assert.equal(response.body.deleted, false);
+  assert.ok(elapsed < 5000, `기한(약 2.5초) 안에 끝나야 한다 — ${elapsed}ms`);
+});
