@@ -95,3 +95,26 @@ test('scripts/generic-smoke.mjs 를 불러도 오류가 없고 시간 제한이 
   // 점검 실행 파일의 전체 제한(timeout 300초) 안에 다섯 기능 합이 들어가야 한다.
   assert.ok(smoke.SMOKE_TOTAL_TIMEOUT_MS <= 300_000, `total=${smoke.SMOKE_TOTAL_TIMEOUT_MS}`);
 });
+
+// #3057: 첫 글자 대기(first_content_ms)는 기능별 서버 상수 하나로 두고, 전체 제한보다 짧아야 한다.
+test('#3057 첫 글자 대기 상수: 기능별 first_content_ms 가 전체 제한보다 짧고, 일반 판단은 12초+2차 후보 몫 8초가 20초 안이다', async () => {
+  const { MODERATION_FIRST_CONTENT_MS } = await import('../server/ai-moderation-generic.js');
+  const { AI_MODERATION_TIMEOUT_MS } = await import('../server/ai-auto-moderation.js');
+  const { TRANSLATE_GENERIC_FIRST_CONTENT_MS, TRANSLATE_GENERIC_TIMEOUT_MS } = await import('../server/text-translation.js');
+  const { SCOUT_GENERIC_FIRST_CONTENT_MS, SCOUT_GENERIC_TIMEOUT_MS } = await import('../server/scout-draft-generic.js');
+  const { ASSIST_GENERIC_DEFAULT_FIRST_CONTENT_MS, ASSIST_GENERIC_TIMEOUT_MS } = await import('../server/ai-assist-json-generic.js');
+  const { ASSIST_ASK_TIMEOUT_MS } = await import('../server/ai-assist.js');
+  assert.equal(AI_MODERATION_TIMEOUT_MS, 20_000);
+  assert.equal(MODERATION_FIRST_CONTENT_MS, 12_000);
+  assert.ok(MODERATION_FIRST_CONTENT_MS < AI_MODERATION_TIMEOUT_MS, '첫 글자 대기 < 전체 제한');
+  // 1차가 12초에 끊겨도 전체 20초 안에 2차 후보가 받는 몫 8초가 남는다.
+  assert.ok(AI_MODERATION_TIMEOUT_MS - MODERATION_FIRST_CONTENT_MS >= 8_000, 'moderation 2차 후보 여유 8초');
+  assert.equal(TRANSLATE_GENERIC_FIRST_CONTENT_MS, 12_000);
+  assert.ok(TRANSLATE_GENERIC_FIRST_CONTENT_MS < TRANSLATE_GENERIC_TIMEOUT_MS);
+  assert.equal(SCOUT_GENERIC_FIRST_CONTENT_MS, 12_000);
+  assert.ok(SCOUT_GENERIC_FIRST_CONTENT_MS < SCOUT_GENERIC_TIMEOUT_MS);
+  // assist_json·assist_ask 는 이번에 바꾸지 않는다(기본 10초 그대로, 전체 제한보다 짧다).
+  assert.equal(ASSIST_GENERIC_DEFAULT_FIRST_CONTENT_MS, 10_000);
+  assert.ok(ASSIST_GENERIC_DEFAULT_FIRST_CONTENT_MS < ASSIST_GENERIC_TIMEOUT_MS);
+  assert.ok(ASSIST_GENERIC_DEFAULT_FIRST_CONTENT_MS < ASSIST_ASK_TIMEOUT_MS);
+});

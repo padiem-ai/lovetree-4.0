@@ -28,7 +28,8 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false})=>{
      playerVars:{origin:location.origin,playsinline:1,controls:1,rel:0,start:Math.floor(m.start),mute:quiet()?1:0},
      events:{onReady:()=>{if(mark===turn){ready=true;loaded=m.id;load()}},
        onStateChange:e=>{if(mark!==turn)return;state();if(e.data===0&&clip&&last>0)finish()},
-       onError:e=>{if(mark===turn)fail(e.data)}}})
+       // fail 을 안 넘긴 곳도 있어 조용히 넘어간다(안 그러면 페이지 오류가 난다).
+       onError:e=>{if(mark===turn)fail?.(e.data)}}})
  }
  function finish(){if(!over){over=true;end()}}
  setInterval(()=>{

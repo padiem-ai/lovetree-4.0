@@ -532,6 +532,60 @@ export function shapeAudit15(sel) {
 }
 
 // #3021 6번: 취향 월드컵 작품 화면 — 만들기(4~64개·공개 아이디 왕복)·하기(대진·우승·기록)·목록(분야별·내 것·러브트리 추천)·공개 범위.
+
+// #3041 취향 월드컵 화면 언어 점검: 문서·패널 가로 넘침, 단추 글자 잘림, undefined/null/NaN.
+export const cupLangAudit = (p) => p.evaluate(() => {
+  const d = document.getElementById('cupBox');
+  if (!d || !d.open) return { open: false };
+  const vis = (el) => el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden';
+  const clipped = [...d.querySelectorAll('button')].filter(vis)
+    .filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)
+    .map((b) => (b.id || String(b.className).slice(0, 16)) + ' "' + (b.textContent || '').trim().slice(0, 20) + '" ' + b.scrollWidth + '>' + b.clientWidth);
+  const body = d.querySelector('#cupBody');
+  return {
+    open: true,
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    bodyOverflow: body ? body.scrollWidth - body.clientWidth : 0,
+    clipped,
+    bad: /undefined|\bnull\b|NaN/.test(d.textContent || '')
+  };
+});
+
+// #3045 언어 점검(화면 감사): 문서·판 가로 넘침, 단추 글자 잘림, undefined/null/NaN.
+// host: 'arcade' = 놀이 그림자 뿌리(#panel) · 'me' = 동의 설정 창(#me) · null = 문서 전체.
+export const langSurfaceAudit = (p, host = null) => p.evaluate((host) => {
+  const root = host === 'arcade' ? (document.getElementById('arcade')?.shadowRoot || null) : host === 'me' ? document.getElementById('me') : null;
+  const box = host === 'arcade' ? (root?.querySelector('#panel') || root) : (root || document.body);
+  if (!box) return { ready: false };
+  const vis = (el) => el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden';
+  const clipped = [...box.querySelectorAll('button')].filter(vis)
+    .filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)
+    .map((b) => (b.id || String(b.className).slice(0, 16)) + ' "' + (b.textContent || '').trim().slice(0, 20) + '" ' + b.scrollWidth + '>' + b.clientWidth);
+  const text = box.textContent || '';
+  return {
+    ready: true,
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    bodyOverflow: box.scrollWidth - box.clientWidth,
+    clipped,
+    bad: /undefined|\bnull\b|NaN/.test(text)
+  };
+}, host);
+
+// #3045 언어 점검: 글꼴이 없는 기기 흉내 — 넓은 대체 글자(monospace + 자간·낱말 간격)를 잠시 씌운다.
+// host: 'arcade' = 놀이 그림자 뿌리 · 'me' = 동의 설정 창(#me) · 기본 = #cupBox.
+export const wideFont = (p, host, on) => p.evaluate(({ host, on }) => {
+  const where = host === 'arcade' ? document.getElementById('arcade')?.shadowRoot : document.head;
+  if (!where) return false;
+  for (const old of where.querySelectorAll('style.ltWideFont')) old.remove();
+  if (!on) return true;
+  const scope = host === 'arcade' ? '*' : host === 'me' ? '#me, #me *' : '#cupBox, #cupBox *';
+  const st = document.createElement('style');
+  st.className = 'ltWideFont';
+  st.textContent = scope + '{font-family:monospace !important;letter-spacing:.26em;word-spacing:.3em}';
+  where.append(st);
+  return true;
+}, { host, on });
+
 export const cupAudit = (p) => p.evaluate(() => {
   const d = document.getElementById('cupBox');
   if (!d || !d.open) return { open: false };
