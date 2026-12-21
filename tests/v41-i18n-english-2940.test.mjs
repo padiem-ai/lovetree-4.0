@@ -818,11 +818,70 @@ async function overflowDetail(page, over) {
   }
   return `${over}px :: ${rows.join('  ;;  ')}`;
 }
+// #790 넓은 글자 흉내: 글꼴 없는 기기에서 대체 글자가 넓게 그려지는 조건(monospace + 자간 .26em + 낱말 간격 .3em)에서도
+// 문서 가로 넘침 0 · 단추 글자 잘림 0 · 화면 밖으로 나간 칸 0을 본다. 머리줄·계정 메뉴는 이번 범위 밖이라 재는 동안 잠시 뺀다.
+const WIDE_FONT_CSS = '*{font-family:monospace !important;letter-spacing:.26em !important;word-spacing:.3em !important}';
+const WIDE_AUDIT_FN = function () {
+  const vw = innerWidth, de = document.documentElement;
+  const HIDE = 'header.app-header, #account-popover, #header-overflow';
+  const hidden = [];
+  for (const el of document.querySelectorAll(HIDE)) { hidden.push([el, el.style.display]); el.style.display = 'none'; }
+  const over = de.scrollWidth - vw;
+  for (const [el, d] of hidden) el.style.display = d;
+  const vis = (el) => { const cs = getComputedStyle(el), r = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05 && r.width > 1 && r.height > 1 && el.getClientRects().length > 0; };
+  const out = (el) => el.closest(HIDE);
+  const inScroller = (el) => { for (let p = el.parentElement; p; p = p.parentElement) { const cs = getComputedStyle(p); if (/(auto|scroll)/.test(cs.overflowX) && p.scrollWidth > p.clientWidth + 1) return true; if (cs.position === 'fixed') return false; } return false; };
+  const name = (el) => el.id ? '#' + el.id : (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/s+/).slice(0, 2).join('.') : el.tagName.toLowerCase());
+  const clip = [], wide = [];
+  for (const el of document.querySelectorAll('button, a, [role=button], summary, .chip, .pill, label, select')) {
+    if (!vis(el) || out(el)) continue;
+    const cs = getComputedStyle(el);
+    if (/(auto|scroll)/.test(cs.overflowX) || inScroller(el)) continue;
+    if (cs.textOverflow === 'ellipsis') continue;
+    let blockKid = false;
+    for (const k of el.children) { const ds = getComputedStyle(k).display; if (ds !== 'inline' && ds !== 'inline-block' && k.tagName !== 'BR') { blockKid = true; break; } }
+    if (blockKid) continue;
+    const txt = (el.innerText || el.textContent || '').trim();
+    if (!txt) continue;
+    const r = el.getBoundingClientRect();
+    const bl = parseFloat(cs.borderLeftWidth) || 0, br = parseFloat(cs.borderRightWidth) || 0;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let n, minL = Infinity, maxR = -Infinity;
+    while ((n = walker.nextNode())) {
+      if (!n.nodeValue.trim()) continue;
+      const range = document.createRange(); range.selectNodeContents(n);
+      for (const tr of range.getClientRects()) { if (tr.width < 0.5) continue; if (tr.left < minL) minL = tr.left; if (tr.right > maxR) maxR = tr.right; }
+    }
+    if (Number.isFinite(minL) && (maxR > r.right - br + 4 || minL < r.left + bl - 4)) clip.push(name(el) + ' "' + txt.replace(/s+/g, ' ').slice(0, 24) + '" +' + Math.round(Math.max(maxR - (r.right - br), (r.left + bl) - minL)) + 'px');
+  }
+  for (const el of document.querySelectorAll('button, a, input, select, [role=button], label, .chip, .pill, dialog, .panel-heading, .settings-row, .settings-label, .card')) {
+    if (!vis(el) || out(el)) continue;
+    const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+    const off = el.closest('#detail');
+    if (off && off.getBoundingClientRect().left >= vw - 2) continue;
+    if ((r.right > vw + 1.5 || r.left < -1.5) && cs.position !== 'fixed' && !inScroller(el)) wide.push(name(el) + ' r=' + Math.round(r.right) + ' l=' + Math.round(r.left));
+  }
+  return { over, clip: clip.slice(0, 8), wide: wide.slice(0, 6) };
+};
+async function wideAudit(page, tag, issues) {
+  for (const frame of page.frames()) {
+    try { await frame.evaluate((css) => { let s = document.getElementById('v41WideFont'); if (!s) { s = document.createElement('style'); s.id = 'v41WideFont'; s.textContent = css; (document.head || document.documentElement).append(s); } }, WIDE_FONT_CSS); } catch { }
+  }
+  await page.waitForTimeout(250);
+  for (const frame of page.frames()) {
+    let res; try { res = await frame.evaluate(WIDE_AUDIT_FN); } catch { continue; }
+    const where = frame === page.mainFrame() ? 'main' : (frame.url().split('/').pop().split('?')[0] || 'frame');
+    if (res.over > 1) issues.push(tag + ' [' + where + '] 넓은 글자 가로 넘침 ' + res.over + 'px');
+    for (const row of res.clip) issues.push(tag + ' [' + where + '] 넓은 글자 단추 글자 잘림 ' + row);
+    for (const row of res.wide) issues.push(tag + ' [' + where + '] 넓은 글자 화면 밖 칸 ' + row);
+  }
+  for (const frame of page.frames()) { try { await frame.evaluate(() => document.getElementById('v41WideFont')?.remove()); } catch { } }
+}
 test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창·첫 화면에 한글이 없고 가로 넘침이 없다 (1280·390)', { skip, timeout: 480000 }, async () => {
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
-  const failures = [], overflow = [], lineGaps = [], wideLogin = [];
+  const failures = [], overflow = [], lineGaps = [], wideLogin = [], wideIssues = [];
   const scan = async (page, tag, extra = []) => {
     for (const row of leftRows(tag, await jaCollect(page, [...JA_USER_TEXT, ...extra]))) failures.push(`${tag}: ${row}`);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -846,6 +905,7 @@ test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창
       });
       if (wide && wide.after > 1) wideLogin.push(`${tag}: 로그인 글자 ${wide.target}px(기본 ${wide.w0}px)일 때 가로 넘침 ${wide.after}px`);
     }
+    await wideAudit(page, tag, wideIssues);
   };
   try {
     for (const lang of ['es', 'pt', 'th']) {
@@ -895,6 +955,7 @@ test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창
   }
   assert.deepEqual(lineGaps, [], '태국어 줄 높이:\n' + lineGaps.join('\n'));
   assert.deepEqual(wideLogin, [], '넓은 로그인 글자에서 가로 넘침:\n' + wideLogin.join('\n'));
+  assert.deepEqual(wideIssues, [], '넓은 글자 조건 넘침·잘림:\n' + wideIssues.join('\n'));
   assert.deepEqual(overflow, [], '가로 넘침:\n' + overflow.join('\n'));
   reportFallback();
   assert.deepEqual(failures, [], 'es·pt·th 화면에 남은 한글:\n' + failures.join('\n'));

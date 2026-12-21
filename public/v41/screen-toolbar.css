@@ -536,3 +536,20 @@ html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
  html[data-v41-screen=tree] .lt-screen-toolbar .lt-toolbar-tools #zoomIn::before,
  html[data-v41-screen=tree] .lt-screen-toolbar .lt-toolbar-tools #zoomIn::after{left:-3.5px;right:-4.5px;width:auto;transform:none}
 }
+/* 넓은 대체 글자에서도 도구 줄 글자 단추가 잘리지 않게 한다 — 고정 폭은 최소 폭으로만 두고 내용만큼 늘어나게 하고,
+   좁은 화면에서 줄이 넘치면 줄 안에서 가로로 밀어 볼 수 있게 한다(보통 글꼴에서는 기존 폭 그대로라 모양이 같다). */
+html[data-v41-screen=tree] .lt-screen-toolbar:not(:has(.lt-tree-xmas-choices)) .lt-toolbar-tools>#goRoot:is(#goRoot),
+html[data-v41-screen=tree] .lt-toolbar-tools>#goRoot{flex:none;width:auto;min-width:44px;padding-inline:10px}
+html[data-v41-screen=shelf] .lt-toolbar-tools>#shelfNewTree{flex:none;width:auto;min-width:93.9px;padding-inline:12px;box-sizing:border-box}
+html[data-v41-screen=network] .lt-toolbar-tools>#mapPlayBtn{flex:none;width:auto;min-width:132.9px;padding-inline:10px;box-sizing:border-box}
+@media(max-width:600px){
+  html:is([data-v41-screen=tree],[data-v41-screen=shelf],[data-v41-screen=network]) .lt-screen-toolbar .lt-toolbar-tools{justify-content:flex-start;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+  html:is([data-v41-screen=tree],[data-v41-screen=shelf],[data-v41-screen=network]) .lt-screen-toolbar .lt-toolbar-tools::-webkit-scrollbar{display:none}
+}
+/* 넓은 대체 글자에서도 도구 줄 글자 단추들이 자기 칸 밖으로 글자를 흘리지 않게: 한 줄 고정 대신 단추 안에서 줄을 바꾼다.
+   보통 글꼴에서는 한 줄이라 높이·자리는 그대로다(가운데 정렬 유지). */
+html[data-v41-screen] .lt-screen-toolbar .lt-toolbar-tools :is(button,a,.pill,.modeSwitchBtn,.ui-btn,.tool),
+html[data-v41-screen] :is(#boardControls,.toolbar,.topbar,.top-actions) :is(button,.modeSwitchBtn,.ui-btn,.tool,.pill){
+  white-space:normal;line-height:1.15;height:auto;min-height:36px;display:inline-flex;align-items:center;justify-content:center;text-align:center;overflow-wrap:anywhere;
+}
+
