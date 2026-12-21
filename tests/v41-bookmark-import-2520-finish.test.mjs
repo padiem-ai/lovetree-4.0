@@ -97,7 +97,7 @@ function fixtureTrees() {
 }
 
 async function openContext(browser, { width, height }) {
-  const ctx = await browser.newContext({
+  const ctx = await browser.newContext({ locale: 'ko-KR',
     viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width < 600, isMobile: width < 600,
   });
   const seen = { requests: [], puts: [] };

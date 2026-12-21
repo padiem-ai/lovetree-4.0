@@ -133,7 +133,7 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, followRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null, onVisibilityPublic = null, exploreListed = null }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, followRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null, onVisibilityPublic = null, exploreListed = null, playForShare = null }) {
   // #2249: 담긴 횟수에 AI 고객 몫을 셀지 정하는 판정(주인의 AI 반응 받기 설정). 설정 읽기는 다른 서비스와 나눠 쓴다.
   const aiGuard = createAiReactionGuard({
     reader: aiReactionSettings || createAiReactionSettingsReader({ communityRepo, productId, now }),
@@ -519,6 +519,13 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       // 담긴 횟수는 공개자의 자기 목록(공유 목록)과 둘러보기 카드에서만 나온다 — 공개 읽기 응답에는 넣지 않는다(#1323).
       const shared = { share: { ...publicShareSummary(row),
         ...(owner ? { owner } : {}) }, tree, omittedPrivateMedia };
+      // #3034 3): 공유된 트리에 붙은 놀이 기록 — 놀이 공개 범위가 public·link 일 때만 싣는다(서비스가 거른다).
+      if (typeof playForShare === 'function') {
+        try {
+          const play = await playForShare(row.subjectId, row.treeId);
+          if (play && typeof play === 'object') shared.play = play;
+        } catch { /* 놀이 기록을 못 읽어도 공유 트리는 연다 */ }
+      }
       // #611 3번: AI 명예회원 기록은 공개 읽기 결과에 'AI 명예회원' 배지 한 비트만 내린다.
       // 사본 화면(내 트리)에서는 붙이지 않는다 — 여기 read()는 남에게 보이는 공개 응답뿐이다.
       if (aiTester) shared.aiTester = true;

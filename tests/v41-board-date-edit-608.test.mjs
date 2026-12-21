@@ -56,7 +56,7 @@ function serve(extra = {}) {
 }
 
 async function openShellEditHost(browser, base, tree, { width = 1440, height = 900 } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
   await context.addInitScript(treeId => {
     localStorage.setItem('lt41.tips.firstTree', '1');
     localStorage.setItem('lt41.discoverAsked', JSON.stringify([treeId]));

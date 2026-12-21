@@ -55,7 +55,7 @@ test('#2318·#2543 순환: 단계마다 4초(누적 오차 없음), 화면 밖 �
   try {
     browser = await chromium.launch({headless: true});
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({viewport: {width, height}});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width, height}});
       try {
         await ctx.route('**/*', route => {
           const url = new URL(route.request().url());
@@ -169,7 +169,7 @@ test('#2318·#2543 순환: 단계마다 4초(누적 오차 없음), 화면 밖 �
       } finally { await ctx.close(); }
     }
     for (const [width, height] of [[390, 844], [1440, 900]]) {
-      const ctx = await browser.newContext({viewport: {width, height}, reducedMotion: 'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width, height}, reducedMotion: 'reduce'});
       try {
         await ctx.route('**/*', route => {
           const url = new URL(route.request().url());
@@ -201,7 +201,7 @@ test('#2718 휴대폰 보기 고르기: 메뉴와 각 선택지가 화면 안에
   try {
     browser = await chromium.launch({headless: true});
     for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({viewport: {width: 390, height: 844}});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width: 390, height: 844}});
       try {
         await ctx.addInitScript(t => localStorage.setItem('lt41.theme', t), theme);
         await ctx.route('**/*', route => {
@@ -243,7 +243,7 @@ test('#2718 390 공개 지도에서 이어 보기와 순간 보기가 열린다'
   let browser;
   try {
     browser = await chromium.launch({headless:true});
-    const ctx = await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     await ctx.addCookies([world.cookie('visitor')]);
     await ctx.addInitScript(() => {
       localStorage.setItem('lt41.theme','night');
@@ -287,7 +287,7 @@ test('#2718 둘러보기 390: 마지막 지역 칩과 공개 카드의 날짜·�
   try {
     browser = await chromium.launch({headless:true});
     for (const theme of ['night', 'garden']) {
-      const ctx = await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width:390,height:844},hasTouch:true,isMobile:true});
       try {
         await ctx.addCookies([world.cookie('visitor')]);
         await ctx.addInitScript(value => localStorage.setItem('lt41.theme', value), theme);
@@ -416,7 +416,7 @@ async function checkFailedCovers(t, rotating) {
   try {
     browser = await chromium.launch({headless:true});
     for (const [width, height] of [[360,740], [390,740], [1440,900]]) {
-      const ctx = await browser.newContext({viewport:{width,height}, reducedMotion:'no-preference'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport:{width,height}, reducedMotion:'no-preference'});
       try {
         await ctx.route('**/*', route => new URL(route.request().url()).origin === world.origin ? route.continue() : route.abort());
         await ctx.route(world.origin+'/api/community/shares?**', async route => {

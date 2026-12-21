@@ -16,7 +16,7 @@ test('#1309 후속: 좁은 화면 소수 카드 계정은 있는 카드로 리�
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await context.addInitScript((theme) => {
       try {
         localStorage.setItem('lt41.theme', theme);
@@ -66,7 +66,7 @@ test('#657 후속 261117: 카드 층은 바닥 링크 줄 위에서 자른다(39
   const browser = await chromium.launch();
   try {
     for (const [label, width, count] of [['few-390', 390, 3], ['many-390', 390, 12], ['many-1440', 1440, 12]]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.homeCards', 'mine'); } catch {} });
       await ctx.route('**://i.ytimg.com/**', THUMB);
       await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -114,7 +114,7 @@ test('#657 후속 261117: 상단 탭 글자 통일과 고른 탭 칸 높이(390�
   try {
     for (const theme of ['night', 'garden']) {
       for (const width of [1440, 390]) {
-        const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: oneTree, prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-17T00:00:00.000Z' }) }));
@@ -199,7 +199,7 @@ test('#657 후속 261117: 트리 0개 계정의 탭 5개와 화면별 빈 상태
   try {
     for (const theme of ['night', 'garden']) {
       for (const width of [1440, 390]) {
-        const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         const slowTabs=process.env.LT_EMPTY_TABS_SLOW==='1';
@@ -303,7 +303,7 @@ test('#657 후속 261117: 트리 있는 계정의 탭 글자색도 같다(정원
   const browser = await chromium.launch();
   try {
     for (const theme of ['night', 'garden']) for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
       await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
       await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-17T00:00:00.000Z' }) }));
@@ -350,7 +350,7 @@ const THUMB1951 = route => route.fulfill({ status: 200, contentType: 'image/svg+
 async function boot1951(browser, { width, height, theme = 'night', member = true, trees = [], updates = false, gone = [], motion = false } = {}) {
   const server = await serve({}, { port: Number(process.env.LT_TEST_PORT) || 0 });
   const base = 'http://127.0.0.1:' + server.address().port;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: motion ? 'no-preference' : 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: motion ? 'no-preference' : 'reduce' });
   try {
   await ctx.addInitScript(({ t, gone: goneIds }) => {
     try {

@@ -95,7 +95,7 @@ function serve(root) {
 }
 
 async function openBook(browser, base, width, height, view, theme = null) {
-  const ctx = await browser.newContext({ viewport: { width, height } });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height } });
   await ctx.addInitScript((v) => { try { if (v) localStorage.setItem('lt41-book-view', v); else localStorage.removeItem('lt41-book-view'); } catch {} }, view);
   if (theme) await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   const page = await ctx.newPage();
@@ -750,7 +750,7 @@ test('#1358 책 첫 그리기에서 쪽 표시가 바뀌지 않는다(저장값 
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) {
-      const ctx = await browser.newContext({ viewport: { width, height } });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height } });
       await ctx.addInitScript(() => {
         try { localStorage.removeItem('lt41-book-view'); } catch {}
         window.__pageLabels = [];
@@ -1038,7 +1038,7 @@ test('#1711 소스: 터치 시작 y는 세로 좌표로 잡힌다', () => {
 // 아래 도우미는 프로브와 같은 손가락 입력(Input.dispatchTouchEvent)으로
 // 프레임까지 실제 포인터 이벤트가 닿는 상태에서 쪽 번호만으로 판정한다.
 async function open1711Book(browser, base, width, height, theme, touch = true) {
-  const ctx = await browser.newContext({
+  const ctx = await browser.newContext({ locale: 'ko-KR',
     viewport: { width, height },
     hasTouch: touch,
     isMobile: touch,
@@ -1421,7 +1421,7 @@ test('#1871 실제 화면: 순간이 많은 공개 책도 첫 그림·쪽 넘기
     browser = await chromium.launch({ headless: true });
     for (const [width, height, view] of [[1440, 900, 'double'], [390, 844, 'single']]) {
       const key = `${width}×${height}`;
-      const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, serviceWorkers: 'block' });
       await ctx.addInitScript(() => {
         let media;
         Object.defineProperty(window, 'LTMedia', { configurable: true, get: () => media, set(value) {
@@ -1683,7 +1683,7 @@ test('#2243 실제 화면: 방문 책에서 담기 막대가 쪽 넘김 줄·쪽
     for (const [width, height] of [[390, 844], [1440, 900]]) {
       for (const theme of ['night', 'garden']) {
         const key = `${width}×${height} ${theme}`;
-        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce' });
         await ctx.addInitScript((t) => { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41-book-view', 'single'); localStorage.setItem('lt41.tips.firstTree', '1'); }, theme);
         await ctx.route('**/*', (route) => {
           const url = new URL(route.request().url());
@@ -1764,7 +1764,7 @@ test('#2243 실제 화면: 방문 책에서 담기 막대가 쪽 넘김 줄·쪽
       }
     }
     // 내 책: 담기 막대가 없으므로 자리는 그대로다 — 안전 여백에 막대가 더해지지 않는다.
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     await ctx.addInitScript(() => { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41-book-view', 'double'); });
     const page = await ctx.newPage();
     try {

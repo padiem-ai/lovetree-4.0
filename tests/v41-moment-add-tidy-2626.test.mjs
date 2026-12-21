@@ -34,7 +34,7 @@ function secondTree() {
 }
 
 async function openApp(browser, base, { width = 1440, height = 900, theme = 'night', lang = 'ko', prefs = {}, newMember = false, deltaWrites = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: theme === 'garden' ? 'light' : 'dark', reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, colorScheme: theme === 'garden' ? 'light' : 'dark', reducedMotion: 'reduce' });
   await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   if (newMember) await ctx.route('**/*', (r) => new URL(r.request().url()).origin === base ? r.fallback() : r.abort());
   const trees = newMember ? [] : [inboxTree(), secondTree()];

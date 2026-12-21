@@ -53,7 +53,7 @@ async function withShell(tree, { width = 1440, height = 900, theme = 'night' } =
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
-  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'dark' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, colorScheme: 'dark' });
   try {
     await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
     await ctx.route('**://i.ytimg.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') }));
@@ -240,7 +240,7 @@ async function withGuardWorkspace(trees, { width = 1440, height = 900, quarantin
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
-  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: theme === 'garden' ? 'light' : 'dark', acceptDownloads: true });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, colorScheme: theme === 'garden' ? 'light' : 'dark', acceptDownloads: true });
   try {
     await ctx.addInitScript((chosen) => { try { localStorage.setItem('lt41.theme', chosen); } catch {} }, theme);
     await ctx.route('**://i.ytimg.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL }));
@@ -497,7 +497,7 @@ async function withLiveShell(state, { width = 1440, height = 900 } = {}, fn) {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
-  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'dark' });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, colorScheme: 'dark' });
   const live = { revision: 1, state: structuredClone(state), puts: [] };
   try {
     // 둘러보기 소개 물음(순간 3개 이상인 트리에 한 번)은 이 시험의 대상이 아니다 — 시험 트리는 이미 물은 것으로 두어
@@ -639,7 +639,7 @@ test('#1480 실패한 작은 영상 썸네일을 보이는 대체 표지로 교�
  const browser=await chromium.launch({headless:true});
  try{
   for(const width of [390,1440]){
-   const context=await browser.newContext({viewport:{width,height:844}});
+   const context=await browser.newContext({ locale: 'ko-KR',viewport:{width,height:844}});
    await context.route('**/i.ytimg.com/**',route=>{
     if(route.request().url().includes('good123DEF4'))return route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')});
     return route.fulfill({status:404,body:'이미지 없음'});
@@ -684,7 +684,7 @@ function fabServe() {
 }
 
 async function fabSession(browser, base, { hash, frameMatch, theme = 'night' }) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
   await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   let tree = createTree({ subject: '＋ 시험', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
   tree.title = '＋ 시험 책';

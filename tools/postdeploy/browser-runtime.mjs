@@ -27,7 +27,7 @@ async function clickSmart(page, selector) {
 async function launch(opts) {
   if (opts.cdp) {
     const browser = await chromium.connectOverCDP(opts.cdp);
-    const context = browser.contexts()[0] || (await browser.newContext());
+    const context = browser.contexts()[0] || (await browser.newContext({ locale: 'ko-KR' }));
     return { context, close: async () => { await browser.close(); } };
   }
   await mkdir(opts.profile, { recursive: true });
@@ -35,6 +35,7 @@ async function launch(opts) {
     channel: BROWSER_CHANNEL,
     headless: opts.headless,
     viewport: { width: 1440, height: 900 },
+    locale: 'ko-KR',
     args: ['--disable-blink-features=AutomationControlled', '--no-first-run', '--no-default-browser-check']
   });
   return { context, close: async () => { await context.close(); } };

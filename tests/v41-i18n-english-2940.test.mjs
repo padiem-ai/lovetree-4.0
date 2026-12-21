@@ -7,6 +7,9 @@ import { serve } from './helpers/screen-audit.mjs';
 import { openShellState, openHeaderSettings, fixtureTree, SHARE_ID } from './helpers/shell-states.mjs';
 import { workspaceContract } from './helpers/v41-trash-client.mjs';
 import { assistWorkspace, openAssist, askReply } from './helpers/assist-panel.mjs';
+import koDict from '../public/v41/i18n/ko.mjs';
+import enDict from '../public/v41/i18n/en.mjs';
+import jaDict from '../public/v41/i18n/ja.mjs';
 
 const REQUIRE = process.env.LT_I18N_EN_2940_REQUIRE === '1';
 let chromium, skip = false;
@@ -906,7 +909,9 @@ test('#3022 4.1→v5 링크: 지금 화면 언어를 ?lang로 붙이고 주소�
       const tree = { ...fixtureTree(), title: 'Lang tree', subject: 'Notes' };
       const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen: 'home', lang, locale, width: 1280, height: 900, tree, returning: true });
       try {
-        await page.waitForFunction(() => !!document.getElementById('account-v5'), null, { timeout: 15000 });
+        // openShellState 는 기본 말 ko 를 주소에 적지 않는다 — ?lang=ko 도 주소로 고른 말이 이어지는지 직접 연다(#3031).
+        if (lang === 'ko') await page.goto(base + '/v41/?lang=ko#home', { waitUntil: 'load' });
+        await page.waitForFunction(() => !!document.getElementById('account-v5') && /[?&]lang=/.test(document.getElementById('account-v5')?.getAttribute('href') || ''), null, { timeout: 15000 });
         const got = await page.evaluate(() => ({
           href: document.getElementById('account-v5').getAttribute('href'),
           all: [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href') || '').filter(h => /^\/v5(\/|$|\?)/.test(h)),
@@ -977,6 +982,161 @@ test('#3022 ja 390 서재 가로 넘침 0·지도 12px 미만 글자 0', { skip,
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
+  }
+});
+
+// #3031: 4.1 처음 방문 언어 기본값 — ko-KR 이면 ko, 그 밖(en-US·ja-JP·th-TH)은 en. ?lang=ja·저장 ja 는 일본어를 지킨다.
+test('#3031 4.1 처음 방문 언어: ko-KR은 ko, en-US·ja-JP·th-TH는 en, ?lang=ja·저장 ja는 일본어', { skip, timeout: 240000 }, async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const DICT = { ko: koDict, en: enDict, ja: jaDict };
+  const read41 = (page) => page.evaluate(() => ({
+    lang: document.documentElement.lang,
+    text: document.querySelector('#header-v5')?.textContent.trim(),
+    href: document.querySelector('#header-v5')?.getAttribute('href'),
+    stored: (() => { try { return localStorage.getItem('lt41.lang'); } catch { return null; } })(),
+    sess: (() => { try { return sessionStorage.getItem('lt41.lang.query'); } catch { return null; } })()
+  }));
+  try {
+    for (const [locale, want] of [['ko-KR', 'ko'], ['en-US', 'en'], ['ja-JP', 'en'], ['th-TH', 'en']]) {
+      const { ctx, page } = await openShellState(browser, base, { kind: 'guest', screen: 'home', width: 1280, height: 900, lang: 'ko', locale, returning: true });
+      try {
+        await page.waitForFunction(() => /[?&]lang=/.test(document.querySelector('#header-v5')?.getAttribute('href') || ''), null, { timeout: 15000 });
+        const got = await read41(page);
+        assert.equal(got.lang, want, locale + ' 처음 방문 문서 언어');
+        assert.equal(got.text, DICT[want]['shell.v5Go'], locale + ' 4.1 5 단추 글자');
+        assert.equal(got.href, '/v5/?lang=' + want, locale + ' 4.1 5 단추 주소');
+        assert.equal(got.stored, null, locale + ' 브라우저 자동 선택은 기기에 저장하지 않는다');
+        assert.equal(got.sess, null, locale + ' 브라우저 자동 선택은 세션에도 남기지 않는다');
+      } finally { await ctx.close(); }
+    }
+    // 주소 ?lang=ja — 저장 없이 세션에만 남기고 일본어 화면·일본어 링크
+    {
+      const { ctx, page } = await openShellState(browser, base, { kind: 'guest', screen: 'home', width: 1280, height: 900, lang: 'ja', locale: 'en-US', returning: true });
+      try {
+        const got = await read41(page);
+        assert.equal(got.lang, 'ja', '?lang=ja 는 en-US 브라우저에서도 일본어');
+        assert.equal(got.text, DICT.ja['shell.v5Go'], '?lang=ja 4.1 5 단추 글자');
+        assert.equal(got.href, '/v5/?lang=ja', '?lang=ja 4.1 5 단추 주소');
+        assert.equal(got.stored, null, '?lang=ja 는 기기에 저장하지 않는다');
+        assert.equal(got.sess, 'ja', '?lang=ja 는 세션에만 남는다');
+      } finally { await ctx.close(); }
+    }
+    // 저장값 lt41.lang=ja — en-US 브라우저에서도 일본어 유지
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US', reducedMotion: 'reduce' });
+      await ctx.addInitScript(() => { try { localStorage.setItem('lt41.lang', 'ja'); } catch {} });
+      await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+      const page = await ctx.newPage();
+      await page.goto(base + '/v41/#home', { waitUntil: 'load' });
+      await page.waitForFunction(() => /[?&]lang=/.test(document.querySelector('#header-v5')?.getAttribute('href') || ''), null, { timeout: 15000 });
+      try {
+        const got = await read41(page);
+        assert.equal(got.lang, 'ja', '저장 ja 는 브라우저 언어보다 먼저다');
+        assert.equal(got.text, DICT.ja['shell.v5Go'], '저장 ja 4.1 5 단추 글자');
+        assert.equal(got.href, '/v5/?lang=ja', '저장 ja 4.1 5 단추 주소');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// #3031: 4.1 손님 첫 화면의 러브트리 5 단추 — 지금 언어 ?lang, 실제 누름 칸 44px, 머리줄 겹침 0·가로 넘침 0, 밤·정원 글자 대비 4.5:1 이상.
+test('#3031 4.1 러브트리 5 단추: 지금 언어 주소·44px·390·1280·1366 겹침 0·밤·정원 대비', { skip, timeout: 300000 }, async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const DICT = { ko: koDict, en: enDict, ja: jaDict };
+  try {
+    for (const width of [390, 1280, 1366]) for (const theme of ['night', 'garden']) for (const lang of ['ko', 'en', 'ja']) {
+      const locale = lang === 'ko' ? 'ko-KR' : lang === 'ja' ? 'ja-JP' : 'en-US';
+      const tag = `${width}/${theme}/${lang}`;
+      const { ctx, page } = await openShellState(browser, base, { kind: 'guest', screen: 'home', width, height: width === 390 ? 844 : 900, theme, lang, locale, touch: width === 390, returning: true });
+      try {
+        const got = await page.evaluate(() => {
+          const vis = (el) => { if (!el) return false; const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && !el.hidden && Number(cs.opacity) > 0.05 && r.width > 0 && r.height > 0; };
+          const R = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; };
+          const v5 = document.querySelector('#header-v5');
+          const nodes = [];
+          for (const sel of ['#mobile-more', '.brand', '#community-menu', '#header-v5', '#assist-toggle', '#theme-toggle', '#write-menu', '#account-entry', '#account-avatar']) { const el = document.querySelector(sel); if (vis(el)) nodes.push({ id: sel, r: R(el) }); }
+          for (const el of document.querySelectorAll('#tree-views button[data-view]')) if (vis(el)) nodes.push({ id: 'tab', r: R(el) });
+          const overlaps = [];
+          for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+            const a = nodes[i], b = nodes[j];
+            if ((a.id === '#account-entry' && b.id === '#account-avatar') || (a.id === '#account-avatar' && b.id === '#account-entry')) continue;
+            const ox = Math.min(a.r.r, b.r.r) - Math.max(a.r.l, b.r.l), oy = Math.min(a.r.b, b.r.b) - Math.max(a.r.t, b.r.t);
+            if (ox > 0.6 && oy > 0.6) overlaps.push(a.id + '~' + b.id);
+          }
+          const cs = getComputedStyle(v5);
+          const parse = (s) => { const m = /rgba?\(([^)]+)\)/.exec(s || ''); if (!m) return null; const p = m[1].split(',').map(parseFloat); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+          const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+          const over = (t, b) => [t[0] * t[3] + b[0] * (1 - t[3]), t[1] * t[3] + b[1] * (1 - t[3]), t[2] * t[3] + b[2] * (1 - t[3]), 1];
+          const layers = [];
+          for (let n = v5; n; n = n.parentElement) { const bg = parse(getComputedStyle(n).backgroundColor); if (bg && (bg[3] > 0 || n === v5)) { layers.push(bg); if (bg[3] >= 1) break; } }
+          if (!layers.some((bg) => bg[3] >= 1)) layers.push([0, 0, 0, 1]);
+          let bg = layers[layers.length - 1]; for (let i = layers.length - 2; i >= 0; i--) bg = over(layers[i], bg);
+          const fg = parse(cs.color); const fgEff = fg[3] < 1 ? over(fg, bg) : fg;
+          const ratio = (Math.max(lum(fgEff), lum(bg)) + 0.05) / (Math.min(lum(fgEff), lum(bg)) + 0.05);
+          return {
+            text: v5.textContent.trim(), key: v5.getAttribute('data-i18n'), href: v5.getAttribute('href'), box: R(v5),
+            font: parseFloat(cs.fontSize), overlaps, ratio, overflow: document.documentElement.scrollWidth - innerWidth
+          };
+        });
+        assert.equal(got.text, DICT[lang]['shell.v5Go'], tag + ' 5 단추 글자(사전 shell.v5Go)');
+        assert.equal(got.key, 'shell.v5Go', tag + ' 5 단추 문구 키');
+        assert.equal(got.href, '/v5/?lang=' + lang, tag + ' 5 단추 주소');
+        assert.ok(got.box.w >= 44 && got.box.h >= 44, tag + ' 5 단추 누름 칸 44px 이상 ' + JSON.stringify(got.box));
+        assert.ok(got.font >= 13, tag + ' 5 단추 글자 13px 이상(누름 단추 기준) ' + got.font);
+        assert.deepEqual(got.overlaps, [], tag + ' 머리줄 겹침 0');
+        assert.ok(got.overflow <= 0, tag + ' 가로 넘침 ' + got.overflow);
+        assert.ok(got.ratio >= 4.5, tag + ' 5 단추 글자 대비 ' + got.ratio.toFixed(2) + ':1');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// #3031: 4.1 서재·트리·보드·책·지도에서도 머리줄의 러브트리 5 단추가 보이고 지금 언어 주소·44px·겹침 0 이다(390·1280).
+test('#3031 4.1 주요 화면 모두 러브트리 5 단추: 지금 언어 주소·44px·겹침 0(390·1280)', { skip, timeout: 300000 }, async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [390, 1280]) for (const screen of ['shelf', 'tree', 'board', 'book', 'map']) for (const lang of ['ko', 'ja']) {
+      const locale = lang === 'ko' ? 'ko-KR' : 'ja-JP';
+      const tree = { ...fixtureTree(), title: lang === 'ja' ? 'TWICE テスト' : '시험 트리', subject: lang === 'ja' ? 'TWICE' : '시험' };
+      const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen, width, height: width === 390 ? 844 : 900, theme: lang === 'ja' ? 'garden' : 'night', lang, locale, touch: width === 390, tree, returning: true });
+      try {
+        const got = await page.evaluate(() => {
+          const v5 = document.querySelector('#header-v5');
+          const r = v5.getBoundingClientRect();
+          const vis = (el) => { const cs = getComputedStyle(el); const b = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && !el.hidden && b.width > 0 && b.height > 0; };
+          const others = ['#header-v5', '.brand', '#assist-toggle', '#theme-toggle', '#account-entry', '#account-avatar', '#community-menu'].map((s) => document.querySelector(s)).filter((el) => el && vis(el)).map((el) => ({ id: el.id || el.className, r: el.getBoundingClientRect() }));
+          for (const el of document.querySelectorAll('#tree-views button[data-view]')) if (vis(el)) others.push({ id: 'tab', r: el.getBoundingClientRect() });
+          const overlaps = [];
+          for (let i = 0; i < others.length; i++) for (let j = i + 1; j < others.length; j++) {
+            const a = others[i], b = others[j];
+            if ((a.id === 'account-entry' && b.id === 'account-avatar') || (a.id === 'account-avatar' && b.id === 'account-entry')) continue;
+            if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 0.6 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 0.6) overlaps.push(a.id + '~' + b.id);
+          }
+          return { shown: vis(v5), href: v5.getAttribute('href'), w: r.width, h: r.height, overlaps, overflow: document.documentElement.scrollWidth - innerWidth };
+        });
+        const tag = `${width}/${screen}/${lang}`;
+        assert.equal(got.shown, true, tag + ' 러브트리 5 단추 보임');
+        assert.equal(got.href, '/v5/?lang=' + lang, tag + ' 지금 화면 언어 주소');
+        assert.ok(got.w >= 44 && got.h >= 44, tag + ' 누름 칸 44px 이상 ' + got.w + 'x' + got.h);
+        assert.deepEqual(got.overlaps, [], tag + ' 머리줄 겹침 0');
+        assert.ok(got.overflow <= 0, tag + ' 가로 넘침 ' + got.overflow);
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 

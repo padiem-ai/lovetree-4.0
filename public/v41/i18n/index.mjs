@@ -72,6 +72,17 @@ export function setDisplayLang(value) {
   try { globalThis.sessionStorage?.removeItem(api.QUERY_KEY || 'lt41.lang.query'); } catch {}
   try { globalThis.localStorage?.setItem('lt72.lang', next); } catch {}
   try { globalThis.sessionStorage?.removeItem('lt72.lang'); } catch {}
+  // #3039 4번: 주소 ?lang= 이 저장값보다 먼저 읽히므로, 설정에서 직접 고른 언어가 새로고침 뒤에도 이기게 주소에서 lang을 뺀다.
+  try {
+    const loc = globalThis.location;
+    if (loc && typeof URL !== 'undefined') {
+      const url = new URL(loc.href);
+      if (url.searchParams.has('lang')) {
+        url.searchParams.delete('lang');
+        globalThis.history?.replaceState?.(globalThis.history.state ?? null, '', url.pathname + url.search + url.hash);
+      }
+    }
+  } catch {}
   try { if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = next; } catch {}
   return next;
 }

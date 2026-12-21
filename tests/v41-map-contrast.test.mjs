@@ -65,7 +65,7 @@ test('지도 실제 대비: 앱 2 × 판 2 × 1440·390, 두 보기·선택 상�
     // 나뉘어 실행기 코어를 함께 쓴다. 단언·기준값·측정 방식은 그대로고, 한 조합이 실패해도 나머지를 끝까지
     // 돌려 실패를 모두 보고한 뒤 처음 실패로 끝난다.
     const runCombo = async ({ width, appTheme, plate }) => {
-      const ctx = await browser.newContext({ viewport: { width, height: width === 1440 ? 900 : 844 }, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 1440 ? 900 : 844 }, deviceScaleFactor: 2, reducedMotion: 'reduce' });
       try {
         await ctx.addInitScript(({ plate, appTheme }) => { localStorage.setItem('lt41.theme', appTheme); localStorage.setItem('lt41.boardTheme', plate); localStorage.setItem('lt41.network.view', 'network'); }, { plate, appTheme });
         await ctx.addInitScript(installMapPaintProbe);
@@ -169,7 +169,7 @@ test('#261210 지도 첫인상: 묶음 카드 모양 한 벌·정원 테두리�
     browser = await chromium.launch({ headless: true });
     for (const [width, height, appTheme] of [[1440, 900, 'night'], [1440, 900, 'garden'], [390, 844, 'night'], [390, 844, 'garden']]) {
       const key = `${width}-${appTheme}`;
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
       try {
         await ctx.addInitScript(theme => { localStorage.setItem('lt41.theme', theme); localStorage.setItem('lt41.network.view', 'network'); }, appTheme);
         const page = await ctx.newPage(), errors = [];

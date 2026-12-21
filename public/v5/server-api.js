@@ -376,6 +376,8 @@ const ServerApi=(()=>{
   const got=await http('/api/public/shares/'+encodeURIComponent(key));
   const v=got?.tree&&toV5(got.tree,{});
   if(!v)throw fail(404);
+  // #3034 3): 공유된 트리에 붙은 놀이(공개 범위 public·link 일 때만 서버가 싣는다) — 결과 문구와 도전에 쓴다.
+  if(got?.play)v.play=playOf(got.play);
   // #3000 묶음 C: 남의 공개 트리도 shareId 로 전용 값(모양 · 배경 · 공개한 메모)을 읽는다. 서버가 memoOpen 이 아니면 메모를 빼고 준다.
   try{
    const got2=await http('/api/v5/tree-extras?shareId='+encodeURIComponent(key)),ex=got2&&got2.extras;
@@ -810,6 +812,10 @@ const ServerApi=(()=>{
   if(shareId)body.shareId=String(shareId);
   return await http('/api/v5/play-counts',{method:'POST',body});
  }
+ // #3034 4): 로그인 전에 방 상태만 본다(open·full·closed·expired). 방 내용은 오지 않는다.
+ async function roomPeek(key){
+  try{const got=await http('/api/v5/rooms?key='+encodeURIComponent(String(key||'')));return got?.room?.state||''}catch{return ''}
+ }
  // 2인 방: 만들기({game})·들어가기({key})·차례({key,rev,turn})·나가기({key,leave:true}). visitor 자기신고는 보내지 않는다.
  async function room(fields={}){
   await ready();
@@ -852,6 +858,17 @@ const ServerApi=(()=>{
   if(!shareId)throw fail(500);
   const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:true};setExtras(all);
   return shareId
+ }
+ // #3034: 이미 있는 내 트리의 공유 번호만 읽는다(공유를 만들거나 공개로 바꾸지 않는다).
+ async function shareOf(treeKey){
+  if(typeof treeKey!=='string'||!treeKey)return '';
+  return (await shareFor(treeKey))||''
+ }
+ // #3034: 내 놀이 기록의 공개 범위 바꾸기(public·link·private). 도전 링크 확인에서 놀이 결과를 link 로 올릴 때 쓴다.
+ async function savePlayVisibility(playId,visibility){
+  await ready();
+  const got=await http('/api/v5/plays',{method:'PATCH',body:{playId:String(playId||''),visibility:String(visibility||'')}});
+  return got?.play||null
  }
  // 주인이 공유를 취소한다(4.1 공유 취소와 같은 길). 취소한 공유 주소는 볼 수 없다.
  async function revokeShare(shareId){
@@ -1001,7 +1018,7 @@ const ServerApi=(()=>{
  async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
  async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
  return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
-  savePlayFull,playCounts,countPlay,room,shareState,saveShareState,shareTree,revokeShare,
+  savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs});

@@ -84,7 +84,7 @@ test('#1086 실제 기존 DOM과 새 그림판의 카드 28장 쌓임 순서와 
   browser=await chromium.launch({headless:true});
   // 새 그림판(after)을 먼저 열어 무대 크기를 잰다. 기존 DOM(before)은 그 크기에 맞춘 뒤 비교한다.
   for(const variant of ['after','before']){
-   const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+   const context=await browser.newContext({ locale: 'ko-KR',viewport:{width:1440,height:900},reducedMotion:'reduce'});
    try{
     await context.addInitScript(()=>localStorage.setItem('lt41.theme','garden'));
     await context.route('**/*',route=>{const u=new URL(route.request().url());return u.origin===base?route.fetch({url:base+'/'+variant+u.pathname+u.search}).then(response=>route.fulfill({response})):route.abort();});

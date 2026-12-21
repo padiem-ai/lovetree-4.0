@@ -38,7 +38,7 @@ async function serve() {
 }
 
 async function openMap(browser, base, width) {
-  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 852 : 900 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 852 : 900 }, reducedMotion: 'reduce' });
   await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
   const page = await context.newPage();
   const errors = [];

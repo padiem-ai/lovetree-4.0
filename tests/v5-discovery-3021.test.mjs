@@ -346,3 +346,54 @@ test('#3021 5번 마이그레이션: 두 번 적용해도 같고, 나라 코드�
   }
 });
 
+
+// ── #3043: 발견 구간(start·end) 소수 초 → 표의 정수 초 칸(integer)에 맞춰 저장 ─────────────────────
+test('#3043 발견 구간: 소수 초는 시작 내림·끝 올림으로 정수 초에 담고(201), 정수·빈 구간·고치기도 같은 규칙', async () => withServer(async ({ a }) => {
+  const make = body => post(a, '/api/v5/discoveries', { source: 'link', videoId: 'dQw4w9WgXcQ', title: '구간 시험', ...body });
+  const itemOf = async res => (await res.json()).discovery;
+  // 소수 초(놀이 화면이 보내는 값): 시작은 내림, 끝은 올림 — 구간을 자르지 않는다.
+  const decimal = await make({ start: 53.7, end: 61.7 });
+  assert.equal(decimal.status, 201, '소수 구간도 201(500 아님)');
+  const dotted = await itemOf(decimal);
+  assert.deepEqual([dotted.start, dotted.end], [53, 62], '53.7~61.7 → 53~62');
+  const reread = await a.fetchAs('/api/v5/discoveries/' + dotted.discoveryId);
+  assert.equal(reread.status, 200);
+  const stored = await itemOf(reread);
+  assert.deepEqual([stored.start, stored.end], [53, 62], '저장된 값도 정수 초');
+  // 정수 초는 그대로.
+  const whole = await make({ start: 10, end: 20 });
+  assert.equal(whole.status, 201);
+  const wholeItem = await itemOf(whole);
+  assert.deepEqual([wholeItem.start, wholeItem.end], [10, 20], '정수는 그대로');
+  // 빈 구간(시작·끝 없음) → 0~0. 시작만 있으면 그 시작을 담는 1초 구간(내림~올림).
+  const empty = await make({});
+  assert.equal(empty.status, 201, '빈 구간도 201');
+  const emptyItem = await itemOf(empty);
+  assert.deepEqual([emptyItem.start, emptyItem.end], [0, 0], '빈 구간은 0~0');
+  const startOnly = await make({ start: 53.7 });
+  assert.equal(startOnly.status, 201);
+  const startOnlyItem = await itemOf(startOnly);
+  assert.deepEqual([startOnlyItem.start, startOnlyItem.end], [53, 54], '시작만 있는 소수 구간 53~54');
+  // 고치기(PUT)도 같은 규칙.
+  const lid = '/api/v5/discoveries/' + dotted.discoveryId;
+  const edited = await put(a, lid, { videoId: 'dQw4w9WgXcQ', start: 7.2, end: 9.1 });
+  assert.equal(edited.status, 200);
+  const editedItem = await itemOf(edited);
+  assert.deepEqual([editedItem.start, editedItem.end], [7, 10], '7.2~9.1 → 7~10');
+  assert.equal((await put(a, lid, { videoId: 'dQw4w9WgXcQ', start: 9, end: 3 })).status, 400, '잘못된 구간 고치기 400');
+}));
+
+test('#3043 발견 구간: 잘못된 값은 400(500 아님)', async () => withServer(async ({ a }) => {
+  const make = body => post(a, '/api/v5/discoveries', { source: 'link', videoId: 'dQw4w9WgXcQ', title: '구간 시험', ...body });
+  for (const [label, body] of [
+    ['끝이 시작보다 빠름', { start: 12, end: 5 }],
+    ['음수 시작', { start: -1, end: 5 }],
+    ['상한 초과', { start: 0, end: 43201 }],
+    ['숫자가 아님', { start: 'abc', end: 5 }],
+    ['끝이 숫자가 아님', { start: 0, end: 'abc' }],
+    ['무한대 글자', { start: 0, end: 'Infinity' }]
+  ]) {
+    const res = await make(body);
+    assert.equal(res.status, 400, label + ' → 400');
+  }
+}));

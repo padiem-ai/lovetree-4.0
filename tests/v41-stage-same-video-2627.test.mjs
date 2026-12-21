@@ -56,7 +56,7 @@ test('#2627 같은 영상 구간 순간 셋이 무대에서 1/3·2/3·3/3으로 
   try {
     browser = await chromium.launch({headless: true});
     for (const [width, height] of [[1440, 900], [390, 844]]) {
-      const ctx = await browser.newContext({viewport: {width, height}, isMobile: width <= 780, hasTouch: width <= 780, reducedMotion: 'reduce'});
+      const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width, height}, isMobile: width <= 780, hasTouch: width <= 780, reducedMotion: 'reduce'});
       try {
         await ctx.addCookies([world.cookie('visitor')]);
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.momentAutoNext', '0'); } catch {} });
@@ -99,7 +99,7 @@ test('#2627 같은 영상 구간 순간에 단 댓글은 그 순간에서만 보
   let browser;
   try {
     browser = await chromium.launch({headless: true});
-    const ctx = await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
+    const ctx = await browser.newContext({ locale: 'ko-KR',viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
     try {
       await ctx.addCookies([world.cookie('visitor')]);
       await ctx.addInitScript(() => { try { localStorage.setItem('lt41.momentAutoNext', '0'); } catch {} });

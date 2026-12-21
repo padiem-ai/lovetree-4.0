@@ -16,7 +16,7 @@ export function assistWorkspace({ untagged = 5, tagged = 3, patch = {}, tree = {
 const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 // answers: { 'tree-tidy': 응답 만드는 함수(요청 본문, 기록) 또는 값, intro: … }.
 export async function openAssist(browser, base, { width = 1440, height = 900, theme = 'night', motion = 'reduce', workspace = assistWorkspace(), answers = {}, view = 'track61-tree.html', touch = false, enabled = true, findEnabled = false, reviewEnabled = false, shares = [], treeId = 't1', init } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: motion, hasTouch: touch });
   await context.addInitScript((t) => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', t); }, theme);
   if (init) await context.addInitScript(init);
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {});

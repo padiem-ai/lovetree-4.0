@@ -84,7 +84,7 @@ function feedAnswer(list, u, seen) {
 async function boot(browser, { width, hash = '#explore/moments', treeTitle = '', seen = new Set(), seenLog = [] } = {}) {
   const server = await serve(fileURLToPath(new URL('../dist/', import.meta.url)));
   const base = 'http://127.0.0.1:' + server.address().port;
-  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780, serviceWorkers: 'block' });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780, serviceWorkers: 'block' });
   const page = await context.newPage();
   const asked = [];
   await page.route('**/*', route => {
