@@ -304,7 +304,8 @@ const CupUi=(()=>{
    const slot=document.createElement('div');slot.className='cupFilm';
    screenEl.replaceChildren(slot);screenEl.classList.add('on');
    if(typeof makePlayer!=='function')return;
-   film=makePlayer(slot,{quiet:()=>true,state(){},tick(){},end(){}});
+   // #3044 CI: 유튜브 재생기가 오류(임베드 거절 등)를 보낼 때 받을 곳이 없으면 페이지 오류가 난다 — 재생기만 거둔다.
+   film=makePlayer(slot,{quiet:()=>true,state(){},tick(){},end(){},fail(){try{film?.drop?.()}catch{}film=null}});
    film.play({id:c.videoId,start:Number(c.start)||0,end:Number(c.end)||0});
   }catch{}
  }
