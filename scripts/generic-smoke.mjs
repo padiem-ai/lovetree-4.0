@@ -5,11 +5,25 @@
 // 키·주소·요청/응답 본문·오류 원문은 출력하지 않는다.
 import { pathToFileURL } from 'node:url';
 import { EMOTIONS } from '../public/v41/domain.mjs';
-import { assistUserHash, createAiAssistHandler, ASSIST_ASK_PATH } from '../server/ai-assist.js';
+import { assistUserHash, createAiAssistHandler, ASSIST_ASK_PATH, ASSIST_ASK_TIMEOUT_MS } from '../server/ai-assist.js';
 import { createAssistJsonHandler, TIDY_PATH } from '../server/ai-assist-json.js';
-import { buildAiModerationPayload, createModerationJudge } from '../server/ai-auto-moderation.js';
+import { ASSIST_GENERIC_TIMEOUT_MS } from '../server/ai-assist-json-generic.js';
+import { buildAiModerationPayload, createModerationJudge, AI_MODERATION_TIMEOUT_MS } from '../server/ai-auto-moderation.js';
 import { requestScoutDraft, SCOUT_CATALOG_VERSION } from '../server/scout-draft.js';
-import { createTranslationRequester } from '../server/text-translation.js';
+import { SCOUT_GENERIC_TIMEOUT_MS } from '../server/scout-draft-generic.js';
+import { createTranslationRequester, TRANSLATE_GENERIC_TIMEOUT_MS } from '../server/text-translation.js';
+
+// #2880: 점검 시간 제한은 운영 서버 상수를 그대로 쓴다. 숫자를 따로 박으면 서버 제한이 바뀔 때
+// 점검만 짧아져 거짓 실패가 난다(공용 AI 창구가 앞 후보에서 다음 후보로 넘어가는 순간).
+export const SMOKE_TIMEOUTS = Object.freeze({
+  translate: TRANSLATE_GENERIC_TIMEOUT_MS,
+  scout_draft: SCOUT_GENERIC_TIMEOUT_MS,
+  moderation: AI_MODERATION_TIMEOUT_MS,
+  assist_json: ASSIST_GENERIC_TIMEOUT_MS,
+  assist_ask: ASSIST_ASK_TIMEOUT_MS
+});
+// 점검 실행 파일(/usr/local/sbin/lovetree-ai-generic-smoke)의 전체 제한(timeout 300초) 안에 들어가야 한다.
+export const SMOKE_TOTAL_TIMEOUT_MS = Object.values(SMOKE_TIMEOUTS).reduce((sum, ms) => sum + ms, 0);
 
 const PRODUCT = () => String(process.env.LOVETREE_PRODUCT_ID || 'lovetree').trim();
 const SECRET = () => String(process.env.LOVETREE_PROXY_SECRET || '');
@@ -115,6 +129,7 @@ async function smokeTranslate() {
     genericUrl: process.env.LT_TRANSLATE_GENERIC_URL || '',
     genericKey: process.env.LT_TRANSLATE_GENERIC_KEY || '',
     userHashSecret: SECRET(),
+    genericTimeoutMs: SMOKE_TIMEOUTS.translate,
     fetchImpl: tracker.fetchImpl,
     genericFetchImpl: tracker.fetchImpl
   });
@@ -146,7 +161,7 @@ async function smokeScoutDraft() {
       emotion_choices: [...EMOTIONS],
       locale: 'ko'
     },
-    genericTimeoutMs: 15_000,
+    genericTimeoutMs: SMOKE_TIMEOUTS.scout_draft,
     fetchImpl: tracker.fetchImpl
   });
   if (answer?.status === 'ok' || answer?.status === 'partial') return true;
@@ -162,7 +177,7 @@ async function smokeModeration() {
     genericKey: process.env.LT_MODERATION_GENERIC_KEY || '',
     productId: PRODUCT(),
     userHashSecret: SECRET(),
-    genericTimeoutMs: 15_000,
+    genericTimeoutMs: SMOKE_TIMEOUTS.moderation,
     fetchImpl: tracker.fetchImpl,
     onFailure: (reason) => { lastReason = reason; }
   });
@@ -210,7 +225,7 @@ async function smokeAssistJson() {
     genericFirstContentMs: process.env.LT_ASSIST_JSON_GENERIC_FIRST_CONTENT_MS || '',
     userHashSecret: SECRET(),
     loadTrees: async () => [tree],
-    genericTimeoutMs: 15_000,
+    genericTimeoutMs: SMOKE_TIMEOUTS.assist_json,
     fetchImpl: tracker.fetchImpl,
     log: (record) => {
       if (record && typeof record === 'object') lastRecord = record;
@@ -261,7 +276,7 @@ async function smokeAssistAsk() {
     askGenericReasoningEffort: process.env.LT_ASSIST_JSON_GENERIC_REASONING_EFFORT || '',
     askGenericFirstContentMs: process.env.LT_ASSIST_JSON_GENERIC_FIRST_CONTENT_MS || '',
     userHashSecret: SECRET(),
-    askTimeoutMs: 20_000,
+    askTimeoutMs: SMOKE_TIMEOUTS.assist_ask,
     fetchImpl: tracker.fetchImpl,
     log: (record) => { if (typeof record?.reason === 'string' && record.reason) lastReason = record.reason; }
   });
