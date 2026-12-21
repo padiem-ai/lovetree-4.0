@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { JOBS } from '../tools/ci/pick-runners.mjs';
 import { screenCommandContract } from '../tools/ci/screen-commands.mjs';
@@ -142,4 +142,77 @@ test('check 잡은 ubuntu-latest만 쓰고, 필수 검사 이름은 그대로다
   assert.doesNotMatch(check, /\n    name:/, '잡 이름을 정하지 않는다 — 검사 이름은 "check (행렬 값)" 그대로다');
   assert.ok(!/self-hosted|windows-latest|USE_CGI_RUNNER/.test(check), '자체 실행기도 Windows 행렬도 없다');
   assert.ok(ci.includes('  check:\n'), '잡 id check 는 그대로다');
+});
+
+// ---- 모든 워크플로의 동시성 그룹: 같은 PR의 새 커밋은 앞 실행을 취소하고, push·예약·배포 실행은 취소하지 않는다 ----
+const workflowsDir = new URL('../.github/workflows/', import.meta.url);
+const workflowTexts = new Map(readdirSync(workflowsDir)
+  .filter(name => name.endsWith('.yml'))
+  .map(name => [name, readFileSync(new URL(name, workflowsDir), 'utf8').replace(/\r\n/g, '\n')]));
+const topLevelBlock = (text, key) => {
+  const head = new RegExp('^' + key + ':\\n', 'm').exec(text);
+  if (!head) return '';
+  const tail = text.slice(head.index + head[0].length);
+  const next = /^\S/m.exec(tail);
+  return next ? tail.slice(0, next.index) : tail;
+};
+const triggersOf = text => [...topLevelBlock(text, 'on').matchAll(/^  ([A-Za-z_]+):/gm)].map(m => m[1]);
+const concurrencyOf = text => {
+  const block = topLevelBlock(text, 'concurrency');
+  return {
+    block,
+    group: /^  group: (.+)$/m.exec(block)?.[1]?.trim() ?? '',
+    cancel: /^  cancel-in-progress: (.+)$/m.exec(block)?.[1]?.trim() ?? '',
+  };
+};
+const PR_ONLY_CANCEL = "${{ github.event_name == 'pull_request' }}";
+
+test('every workflow has a top-level concurrency group and cancellation setting', () => {
+  assert.ok(workflowTexts.size >= 9, '워크플로 파일을 모두 읽는다');
+  for (const [name, text] of workflowTexts) {
+    const { group, cancel } = concurrencyOf(text);
+    assert.ok(group, name + ' — concurrency group');
+    assert.ok(cancel, name + ' — cancel-in-progress');
+  }
+});
+
+test('pull_request 워크플로는 PR 번호 기준 그룹에서 PR 실행만 앞 실행을 취소한다', () => {
+  const prNames = [];
+  for (const [name, text] of workflowTexts) {
+    const triggers = triggersOf(text);
+    if (!triggers.includes('pull_request')) continue;
+    prNames.push(name);
+    const { group, cancel } = concurrencyOf(text);
+    assert.match(group, /github\.(?:event\.pull_request\.number|head_ref)/, name + ' — PR 번호·머리 참조 기준 그룹');
+    assert.ok(cancel === 'true' || /github\.event_name == 'pull_request'/.test(cancel),
+      name + ' — PR 실행은 앞 실행을 취소한다: ' + cancel);
+    if (triggers.includes('workflow_dispatch')) {
+      assert.notEqual(cancel, 'true', name + ' — 수동 실행은 무조건 취소하지 않는다');
+      assert.ok(cancel.includes("github.event_name == 'pull_request'"), name + ' — 수동 실행과 섞지 않는 조건');
+    }
+    if (triggers.includes('push')) {
+      assert.equal(cancel, PR_ONLY_CANCEL, name + ' — main push 실행은 취소하지 않는다');
+    }
+  }
+  assert.deepEqual(prNames.sort(), [
+    'board-overlay-1365.yml', 'ci.yml', 'commit-hygiene.yml', 'deploy-bundle-boot-test.yml',
+    'preview-check.yml', 'v5-server-2840.yml', 'visit-caption-1765.yml',
+  ].sort());
+});
+
+test('schedule·배포 워크플로 실행은 취소하지 않는다', () => {
+  for (const [name, text] of workflowTexts) {
+    const triggers = triggersOf(text);
+    const { cancel } = concurrencyOf(text);
+    if (triggers.includes('schedule')) assert.equal(cancel, 'false', name + ' — 예약 실행은 취소하지 않는다');
+    if (triggers.includes('push') && !triggers.includes('pull_request')) {
+      assert.equal(cancel, 'false', name + ' — main push·배포 실행은 취소하지 않는다');
+    }
+  }
+  const production = workflowTexts.get('production-postdeploy.yml');
+  assert.ok(production, '운영 배포 후 검사 워크플로가 있다');
+  assert.equal(concurrencyOf(production).cancel, 'false', '운영 배포 후 검사는 취소하지 않는다');
+  const nightly = workflowTexts.get('nightly-screen-perf.yml');
+  assert.ok(nightly, '매일 밤 측정 워크플로가 있다');
+  assert.equal(concurrencyOf(nightly).cancel, 'false', '매일 밤 측정은 취소하지 않는다');
 });

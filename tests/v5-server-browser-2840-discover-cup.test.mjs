@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { installFakeYouTube } from './helpers/tree-2237.mjs';
 
@@ -928,4 +928,210 @@ test('#3021 5·7번 화면: 대상 나라 저장·빈칸·위치 추측 없음, 
   assert.equal(await q.evaluate(() => window.__geoAsked), 0, '390 위치를 묻지 않는다');
   assert.deepEqual(B.errors, [], '390 화면 오류 0');
   await A.ctx.close(); await B.ctx.close();
+});
+
+test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀이 입구·대문·취향 월드컵·발견 올리기·나라 지도·내 러비 설정·월드컵 관리에 코드에 박힌 한글이 남지 않고 넘침·잘림이 없다', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const left = {}, pendingAll = {}, cupBad = [], cupOver = [], cupClip = [], auditBad = [], auditOver = [], auditClip = [];
+  for (const lang of LANGS5.filter((l) => l !== 'ko')) {
+    const dev = await langPage(browser, server.origin, lang);
+    const { p } = dev;
+    const saved = await p.evaluate(() => account.save({ name: 'Sample Tree', skin: 'mind', moments: [
+      { momentKey: 'lang-moment-01', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: 'first one', memo: '', shape: '하트', vertical: false, videoTitle: '' },
+      { momentKey: 'lang-moment-02', id: 'dQw4w9WgXcQ', start: 6, hit: 7, end: 9, whole: false, out: false, note: 'second one', memo: '', shape: '하트', vertical: false, videoTitle: '' }
+    ] }));
+    assert.equal(await p.evaluate(() => document.documentElement.lang), lang === 'pt' ? 'pt-BR' : lang, lang + ': ?lang= 이 문서 언어를 정한다');
+    // 내 러비 설정(공개 트리 고르기 줄)과 나라 지도·발견 보기 화면 점검용 자료(한국어가 아닌 제목).
+    await p.evaluate(async (k) => { await account.open(k, true); }, saved.key);
+    await p.evaluate(async () => {
+      await account.discoverCreate({ source: 'link', videoId: 'padiem00003', start: 0, end: 5, title: 'Alpha pick', visibility: 'public', targetCountry: 'jp' });
+      await account.discoverCreate({ source: 'link', videoId: 'padiem00004', start: 0, end: 5, title: 'Beta pick', visibility: 'public', targetCountry: 'kr' });
+    });
+    // 홈
+    await dev.go('/v5/');
+    await p.waitForFunction(() => typeof Home === 'object' && !document.getElementById('myhome').hidden && document.querySelectorAll('#laneTrees .treeCard').length > 0, null, { timeout: 20000 });
+    { const r = await hangulLeft(p); left[lang + ':home'] = r.left; pendingAll[lang + ':home'] = r.pending; }
+    // 대체 순서(ko 에만 있는 새 문구): 고른 말과 en 에서 열쇠를 잠시 지우면 ko 문구가 나오고, 열쇠 이름은 나오지 않는다.
+    const fb = await p.evaluate(() => {
+      const f = globalThis.LT_LANG_FALLBACK || {}, main = globalThis.LANG || {};
+      if (!f.en || !f.ko) return { wired: false };
+      const key = 'menuSpace', a = main[key], b = f.en[key];
+      delete main[key]; delete f.en[key];
+      const got = T(key);
+      main[key] = a; f.en[key] = b;
+      return { wired: true, got, ko: f.ko[key], en: b };
+    });
+    assert.equal(fb.wired, true, lang + ': 대체 사전(en·ko)을 함께 싣는다');
+    assert.equal(fb.got, fb.ko, lang + ': 고른 말에 없으면 ko 문구가 보인다');
+    assert.ok(fb.got && fb.got !== 'menuSpace' && fb.got !== fb.en, lang + ': 화면에 열쇠 이름이 그대로 나오지 않는다');
+    // 트리 화면
+    await dev.go('/v5/tree?t=' + encodeURIComponent(saved.key));
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === 'Sample Tree', null, { timeout: 20000 });
+    { const r = await hangulLeft(p); left[lang + ':tree'] = r.left; pendingAll[lang + ':tree'] = r.pending; }
+    // 대문(그림자 안)
+    await dev.go('/v5/door');
+    await p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#piles .pile'), null, { timeout: 20000 });
+    { const r = await hangulLeft(p); left[lang + ':door'] = r.left; pendingAll[lang + ':door'] = r.pending; }
+    // 놀이 입구(놀이 상자)
+    await p.evaluate(() => Arcade.guide(0));
+    await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] [data-game]'), null, { timeout: 20000 });
+    { const r = await hangulLeft(p); left[lang + ':plays'] = r.left; pendingAll[lang + ':plays'] = r.pending; }
+        // 취향 월드컵(#3041): 목록·만들기·하기·결과 화면 — 언어별 넘침 0·단추 글자 잘림 0·빈 값 없음(390·1366).
+    const cupId = await p.evaluate(async () => {
+      const c = await account.cupCreate({ title: 'Sample Cup', topic: 'pick one', field: 'music', visibility: 'public',
+        candidates: [0, 1, 2, 3].map((i) => ({ kind: 'link', videoId: 'dQw4w9WgXcQ', start: i * 4, end: i * 4 + 4 })) });
+      return c.cupId;
+    });
+    await dev.go('/v5/');
+    await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && typeof CupUi === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    const cupCheck = async (tag) => {
+      const a = await cupLangAudit(p);
+      if (!a.open) cupBad.push(`${tag}: 월드컵 창이 열리지 않음`);
+      else {
+        if (a.overflow > 1 || a.bodyOverflow > 1) cupOver.push(`${tag}: 문서 ${a.overflow} 패널 ${a.bodyOverflow}`);
+        for (const row of a.clipped) cupClip.push(`${tag}: ${row}`);
+        if (a.bad) cupBad.push(`${tag}: undefined/null/NaN`);
+      }
+      const r = await hangulLeft(p);
+      left[tag] = r.left; pendingAll[tag] = r.pending;
+    };
+    // #3045: 발견 올리기·나라 지도·내 러비 설정·월드컵 관리 화면 — 넘침 0·단추 글자 잘림 0·빈 값 없음·코드에 박힌 한글 0.
+    const faceCheck = async (host, tag) => {
+      const auditOne = async (t) => {
+        const a = await langSurfaceAudit(p, host);
+        if (!a.ready) auditBad.push(`${t}: 감사할 화면이 없음`);
+        else {
+          if (a.overflow > 1 || a.bodyOverflow > 1) auditOver.push(`${t}: 문서 ${a.overflow} 패널 ${a.bodyOverflow}`);
+          for (const row of a.clipped) auditClip.push(`${t}: ${row}`);
+          if (a.bad) auditBad.push(`${t}: undefined/null/NaN`);
+        }
+      };
+      await auditOne(tag);
+      // 글꼴이 없는 기기(넓은 대체 글자)에서도 넘침·잘림 0 인지 같은 화면을 다시 잰다.
+      await wideFont(p, host, true);
+      await p.waitForTimeout(40);
+      await auditOne(tag + '-wide');
+      await wideFont(p, host, false);
+      const r = await hangulLeft(p);
+      left[tag] = r.left; pendingAll[tag] = r.pending;
+    };
+    for (const width of [390, 1366]) {
+      await p.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const at = (name) => `${lang}:cup-${name}-${width}`;
+      // 목록
+      await p.evaluate(() => CupUi.openList({ tab: 'public' }));
+      await p.waitForFunction(() => document.getElementById('cupBox')?.open === true && document.querySelectorAll('#cupBox [data-cup]').length >= 1, null, { timeout: 15000 });
+      await p.waitForTimeout(60);
+      await cupCheck(at('list'));
+      // 만들기 양식 + 내 트리 순간 고르기
+      await p.evaluate(() => CupUi.openCreate());
+      await p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupTitle'), null, { timeout: 10000 });
+      await p.waitForTimeout(60);
+      await cupCheck(at('create'));
+      await p.locator('#cupBox').locator('#cupTogglePicker').click();
+      await p.waitForFunction(() => document.querySelectorAll('#cupBox .cupPickRow').length >= 1, null, { timeout: 10000 });
+      await p.waitForTimeout(60);
+      await cupCheck(at('picker'));
+      await p.locator('#cupBox').locator('#cupCloseX').click();
+      await p.waitForFunction(() => !document.getElementById('cupBox')?.open, null, { timeout: 5000 });
+      // 하기: 소개 → 4강 두 판 → 결승 → 결과
+      await p.evaluate((id) => CupUi.openPlay(id), cupId);
+      await p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupStart'), null, { timeout: 10000 });
+      await p.waitForTimeout(60);
+      await cupCheck(at('intro'));
+      await p.locator('#cupBox').locator('#cupStart').click();
+      await p.waitForFunction(() => !!document.querySelector('#cupBox [data-pick="0"]'), null, { timeout: 10000 });
+      await p.waitForTimeout(60);
+      await cupCheck(at('match'));
+      await p.locator('#cupBox').locator('[data-pick="0"]').click();
+      await p.waitForFunction(() => (document.querySelector('#cupBox .cupRound')?.textContent || '').includes('2 / 2'), null, { timeout: 10000 });
+      await p.locator('#cupBox').locator('[data-pick="1"]').click();
+      await p.waitForFunction(() => { const t = document.querySelector('#cupBox .cupRound')?.textContent || ''; return !!t && !t.includes('2 / 2') && !!document.querySelector('#cupBox [data-pick="0"]'); }, null, { timeout: 10000 });
+      await p.locator('#cupBox').locator('[data-pick="0"]').click();
+      await p.waitForFunction(() => !!document.querySelector('#cupBox #cupAgain'), null, { timeout: 10000 });
+      await p.waitForTimeout(60);
+      await cupCheck(at('result'));
+      await p.locator('#cupBox').locator('#cupCloseX').click();
+      await p.waitForFunction(() => !document.getElementById('cupBox')?.open, null, { timeout: 5000 });
+
+      // 월드컵 관리: 내 월드컵 → 소개·관리 → 지우기 확인 → 고치기 양식(영상 이름 칸)
+      await p.evaluate(() => CupUi.openList({ tab: 'mine' }));
+      await p.waitForFunction(() => document.getElementById('cupBox')?.open === true && document.querySelectorAll('#cupBox [data-cup]').length >= 1, null, { timeout: 15000 });
+      await p.waitForTimeout(60);
+      await cupCheck(at('mine'));
+      await p.locator('#cupBox').locator('[data-cup]').first().click();
+      await p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupEditBtn'), null, { timeout: 10000 });
+      await p.waitForTimeout(60);
+      await cupCheck(at('manage'));
+      await p.locator('#cupBox').locator('#cupDeleteBtn').click();
+      await p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupDeleteYes'), null, { timeout: 10000 });
+      await p.waitForTimeout(60);
+      await cupCheck(at('deleteask'));
+      await p.locator('#cupBox').locator('#cupDeleteNo').click();
+      await p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupEditBtn'), null, { timeout: 10000 });
+      await p.locator('#cupBox').locator('#cupEditBtn').click();
+      await p.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupTitle'), null, { timeout: 10000 });
+      await p.waitForTimeout(60);
+      await cupCheck(at('edit'));
+      await p.locator('#cupBox').locator('#cupCloseX').click();
+      await p.waitForFunction(() => !document.getElementById('cupBox')?.open, null, { timeout: 5000 });
+
+      // 발견 올리기(대상 나라 칸·안내)
+      await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+      await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 10000 });
+      await p.waitForTimeout(380); await skipTour(p);
+      await p.locator('#arcade').locator('.askPlay').click();
+      await p.locator('#arcade').locator('[data-a="3"]').click();
+      await p.locator('#arcade').locator('#discCountry').waitFor({ timeout: 10000 });
+      await p.waitForTimeout(60);
+      await faceCheck('arcade', at('discover-form'));
+      await p.locator('#arcade').locator('#discCancel').click();
+      await p.evaluate(() => Arcade.shut());
+
+      // 나라 지도 → 나라별 공개 발견 목록 → 발견 보기
+      await p.evaluate(() => { Arcade.shut(); Arcade.open('faces'); });
+      await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 10000 });
+      await p.locator('#arcade').locator('.landBtn').first().waitFor({ timeout: 10000 });
+      await p.waitForTimeout(120); await skipTour(p);
+      await faceCheck('arcade', at('map'));
+      await p.locator('#arcade').locator('.landBtn[data-country="jp"]').click();
+      await p.locator('#arcade').locator('.discRow').first().waitFor({ timeout: 10000 });
+      await p.waitForTimeout(60);
+      await faceCheck('arcade', at('country-list'));
+      await p.locator('#arcade').locator('.discRow').first().click();
+      await p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+      await p.waitForTimeout(60);
+      await faceCheck('arcade', at('discover-view'));
+      await p.locator('#arcade').locator('#discClose').click();
+      await p.evaluate(() => Arcade.shut());
+
+      // 닮은 러비 준비 중 → 동의 설정(내 러비 설정)
+      await p.evaluate(() => { Arcade.shut(); Arcade.open('kin'); });
+      await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 10000 });
+      await p.waitForTimeout(380); await skipTour(p);
+      await faceCheck('arcade', at('kin'));
+      await p.locator('#arcade').locator('#kinConsentGo').click();
+      await p.locator('#me[open]').waitFor({ timeout: 10000 });
+      await p.locator('#meMatchSettings').waitFor({ timeout: 15000 });
+      await p.locator('#meMatchSettings .meTreeRow').first().waitFor({ timeout: 15000 });
+      await p.waitForTimeout(60);
+      await faceCheck('me', at('settings'));
+      await p.locator('#me .x').click();
+    }
+    assert.deepEqual(dev.errors, [], lang + ': 화면 오류 없음');
+    await dev.ctx.close();
+  }
+  // 사전에 아직 없어 ko 로 대신 보이는 글은 번역 대기 목록으로 남긴다(실패로 보지 않는다).
+  const pendingWords = [...new Set(Object.values(pendingAll).flat())];
+  if (pendingWords.length) console.log('[v5 i18n] 번역 대기(ko 대체 표시) ' + pendingWords.length + '개: ' + pendingWords.join(', '));
+  assert.deepEqual(Object.fromEntries(Object.entries(left).filter(([, words]) => words.length)), {}, '언어별 코드에 박힌 한글');
+  assert.deepEqual(Object.entries(pendingAll).filter(([, words]) => words.length), [], '번역 대기(ko 대체 표시) 0건: ' + JSON.stringify(Object.entries(pendingAll).filter(([, words]) => words.length)));
+  assert.deepEqual(cupBad, [], '월드컵 화면 빈 값:\n' + cupBad.join('\n'));
+  assert.deepEqual(cupOver, [], '월드컵 화면 가로 넘침:\n' + cupOver.join('\n'));
+  assert.deepEqual(cupClip, [], '월드컵 단추 글자 잘림:\n' + cupClip.join('\n'));
+  assert.deepEqual(auditBad, [], '발견·지도·설정·월드컵 관리 빈 값:\n' + auditBad.join('\n'));
+  assert.deepEqual(auditOver, [], '발견·지도·설정·월드컵 관리 가로 넘침:\n' + auditOver.join('\n'));
+  assert.deepEqual(auditClip, [], '발견·지도·설정·월드컵 관리 단추 글자 잘림:\n' + auditClip.join('\n'));
 });
