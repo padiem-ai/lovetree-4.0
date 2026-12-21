@@ -163,11 +163,13 @@ test('#3021 5번 세계 첫눈: 대상 나라는 올린 사람이 고르는 선�
   // 비공개 게시물의 나라는 집계에 없다.
   assert.equal((await make(b, { targetCountry: 'us', visibility: 'private' })).status, 201);
   // 지도 집계: 공개 게시물만, 빈 나라는 빼고, 실제 게시물 수만.
-  let map = await (await guest.fetchAs('/api/v5/discoveries/countries')).json();
+  // #3060 A-1: 손님에게는 나라 지도 집계를 주지 않는다 — 빈 집계 200. 로그인한 사람 기준으로 잰다.
+  assert.deepEqual(await (await guest.fetchAs('/api/v5/discoveries/countries')).json(), { countries: [], total: 0 }, '손님 나라 지도 집계는 빈 집계 200');
+  let map = await (await b.fetchAs('/api/v5/discoveries/countries')).json();
   assert.deepEqual(map, { countries: [{ code: 'jp', count: 2 }, { code: 'kr', count: 1 }], total: 3 }, '공개 게시물만 나라별로 센다(빈 나라 없음)');
   // link 게시물도 공개가 아니면 빠진다.
   await make(a, { targetCountry: 'fr', visibility: 'link' });
-  map = await (await guest.fetchAs('/api/v5/discoveries/countries')).json();
+  map = await (await b.fetchAs('/api/v5/discoveries/countries')).json();
   assert.equal(map.countries.some(row => row.code === 'fr'), false, 'link 게시물은 집계에 없다');
   // 차단한 사이: 그 사람의 공개 게시물은 집계에서 빠진다.
   await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });

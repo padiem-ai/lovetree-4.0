@@ -1086,6 +1086,89 @@ test('#3050 로그인·로그아웃: 로그아웃 단추·저장값 정리·손�
   }
 });
 
+// #3060 A-1: 손님(로그인 안 한 사람)은 다른 러비의 목록을 못 본다 — 화면 잠금.
+// 손님이 [순간]·[트리]·[러비]·사람 화면을 누르면 대문(첫 화면)에 그대로 두고 로그인 창을 띄운다.
+// 대문·놀이 해 보기·예시 트리(러브트리 추천)·받은 공유 링크는 손님도 열린다.
+// 손님 화면에서 남의 트리 목록을 부르지 않는다(서버 요청 0).
+test('#3060 A-1 손님 잠금: 순간·트리·러비·사람 화면은 로그인 창만 띄우고 그대로 첫 화면에 둔다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const SHARE = 'share' + 'B'.repeat(20);
+  const stamp = '2026-12-18T00:00:00.000Z';
+  const server = await startV5Server({ root: SITE, shares: { [SHARE]: { tree: { title: 'B 공개 트리', createdAt: stamp, moments: [{ id: 'b-m-1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '순간', startSeconds: 2, endSeconds: 8, createdAt: stamp }] }, share: { owner: { handle: 'tester_b' } } } } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const fails = [];
+  for (const width of [390, 1366]) {
+    const { ctx, p, errors, go } = await page(browser, server.origin, { width, theme: 'dark', lang: 'ko' });
+    try {
+      // 손님 홈: 러브트리 추천(hero)이 보이고, 남의 트리 목록을 부르지 않는다.
+      await go('/v5/');
+      await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+      await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim() && !document.getElementById('heroSlot').hidden; }, null, { timeout: 20000 });
+      const home = await p.evaluate(() => ({ nick: Store.nick, hero: !document.getElementById('todayHero').hidden, pick: document.querySelector('#todayHero .pick').textContent, path: location.pathname }));
+      if (home.nick !== '') fails.push([width, 'guest-home-nick', home.nick]);
+      if (!home.hero || home.pick !== '러브트리 추천') fails.push([width, 'guest-home-hero', home]);
+      // #3071: 불러오기 실패 안내는 손님 첫 화면에 잘못 뜨지 않는다(정상일 때는 숨어 있다).
+      const failBox = await p.evaluate(() => ({ hidden: document.getElementById('loadFail')?.hidden !== false, shown: !!document.getElementById('loadFail') && document.getElementById('loadFail').getClientRects().length > 0 }));
+      if (!failBox.hidden || failBox.shown) fails.push([width, 'guest-loadfail', failBox]);
+      // 손님 요청: 남의 목록을 부르지 않는다 — /api/v5/lovees · /api/v5/plays?scope=public · /api/v5/discoveries · /api/v5/cups 를 부른 적이 없다.
+      const called = server.calls.filter((c) => /^\/api\/v5\/(lovees|plays|discoveries|cups)$/.test(c.path));
+      if (called.length) fails.push([width, 'guest-home-requests', called.map((c) => c.path)]);
+      // 잠금 입구: 머리줄 메뉴 [순간]·[트리]·[러비] 를 누르면 첫 화면에 그대로 두고 로그인 창을 띄운다.
+      for (const [doName, label] of [['browse', '순간'], ['trees', '트리'], ['lovees', '러비']]) {
+        await p.evaluate(() => { const j = document.getElementById('join'); if (j.open) j.close(); });
+        await p.locator('#menu [data-do="' + doName + '"]').click();
+        await p.waitForFunction(() => document.getElementById('join')?.open === true, null, { timeout: 5000 }).catch(() => {});
+        const state = await p.evaluate(() => ({ path: location.pathname, join: document.getElementById('join').open, nick: Store.nick, title: document.getElementById('joinName').textContent }));
+        if (state.path !== '/v5/') fails.push([width, label + '-path', state.path]);
+        if (!state.join) fails.push([width, label + '-login-dialog', state]);
+        if (state.nick !== '') fails.push([width, label + '-nick', state.nick]);
+        if (state.title !== '로그인') fails.push([width, label + '-title', state.title]);
+        // 로그인 창: 두 단추 44px 이상 · 화면 밖으로 넘치지 않음 · 겹침 0.
+        const fit = await p.evaluate(() => {
+          const j = document.getElementById('join');
+          const btns = [...j.querySelectorAll('.step.who button')];
+          const box = j.getBoundingClientRect();
+          const rects = btns.map((b) => { const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
+          const overlap = rects.length === 2 ? Math.max(0, Math.min(rects[0].right, rects[1].right) - Math.max(rects[0].left, rects[1].left)) * Math.max(0, Math.min(rects[0].bottom, rects[1].bottom) - Math.max(rects[0].top, rects[1].top)) : -1;
+          return { count: btns.length, small: rects.filter((r) => r.w < 44 || r.h < 44).length, overlap, overflow: document.documentElement.scrollWidth - innerWidth, dialogOverflow: Math.max(0, j.scrollWidth - j.clientWidth), inside: rects.every((r) => r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1) };
+        });
+        if (fit.count !== 2) fails.push([width, label + '-login-buttons', fit.count]);
+        if (fit.small) fails.push([width, label + '-login-44px', fit]);
+        if (fit.overlap !== 0) fails.push([width, label + '-login-overlap', fit.overlap]);
+        if (fit.overflow > 1 || fit.dialogOverflow > 1) fails.push([width, label + '-login-overflow', fit]);
+        if (!fit.inside) fails.push([width, label + '-login-outside', fit]);
+      }
+      // 주소로 바로 열어도(손님이 주소를 적어 넣어도) 첫 화면에 두고 로그인 창을 띄운다.
+      for (const path of ['/v5/moments', '/v5/trees', '/v5/lovees', '/v5/p/karina']) {
+        await go(path);
+        await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+        await p.waitForFunction(() => document.getElementById('join')?.open === true, null, { timeout: 5000 }).catch(() => {});
+        const state = await p.evaluate(() => ({ path: location.pathname, join: document.getElementById('join').open, nick: Store.nick, myhome: !document.getElementById('myhome').hidden }));
+        if (state.path !== '/v5/') fails.push([width, path + '-path', state.path]);
+        if (!state.join) fails.push([width, path + '-login-dialog', state]);
+        if (state.nick !== '') fails.push([width, path + '-nick', state.nick]);
+        if (!state.myhome) fails.push([width, path + '-home', state]);
+      }
+      // 남의 트리 목록을 부르지 않는다 — 잠금 입구를 다 눌러도 목록 요청 0.
+      const after = server.calls.filter((c) => /^\/api\/v5\/(lovees|plays|discoveries|cups)$/.test(c.path));
+      if (after.length) fails.push([width, 'locked-requests', after.map((c) => c.path)]);
+      // 대문은 손님도 열린다.
+      await p.evaluate(() => { const j = document.getElementById('join'); if (j.open) j.close(); });
+      await go('/v5/door');
+      await p.waitForFunction(() => location.pathname === '/v5/door' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+      const door = await p.evaluate(() => ({ door: !document.getElementById('door').hidden, join: document.getElementById('join').open, nick: Store.nick }));
+      if (!door.door || door.join || door.nick !== '') fails.push([width, 'door', door]);
+      // 받은 공유 링크는 손님도 열린다.
+      await go('/v5/tree?t=' + encodeURIComponent(SHARE));
+      await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+      const shared = await p.evaluate(() => ({ path: location.pathname, join: document.getElementById('join').open, nick: Store.nick, tree: !!TreePage.tree }));
+      if (shared.path !== '/v5/tree' || shared.join || !shared.tree) fails.push([width, 'shared-link', shared]);
+      if (errors.length) fails.push([width, 'errors', errors.slice(0, 2)]);
+    } finally { await ctx.close(); }
+  }
+  assert.deepEqual(fails, [], '손님 잠금 걸림: ' + JSON.stringify(fails));
+});
+
 test('#3044 후속 영상 재생 실패 조건(대문·둘러보기 릴): 예시 휴대폰과 순간 릴 재생이 거절돼도 페이지 오류 0 이고 화면이 남는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
   const browser = await launchBrowser();
