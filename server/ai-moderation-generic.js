@@ -17,7 +17,9 @@ export const MODERATION_SCHEMA = Object.freeze({
 
 const GENERIC_TASK = '/v1/tasks/generic';
 const GENERIC_TIMEOUT_MS = 60_000;
-const FIRST_CONTENT_MS = 20_000;
+// #3057: 첫 글자 대기는 전체 제한(AI_MODERATION_TIMEOUT_MS = 20초)보다 먼저 끝나야 1차가 끊겨도 2차 후보가 이어받는다.
+// 20초를 보내면 창구 안쪽 첫 글자 제한(15초)이 먼저 끊겨 1차가 오래 붙잡혔다 — 12초로 줄여 2차 후보 몫 8초를 남긴다.
+export const MODERATION_FIRST_CONTENT_MS = 12_000;
 const MAX_BYTES = 64 * 1024;
 const VERDICTS = new Set(['hide', 'review', 'allow']);
 const CATEGORIES = new Set(['sexual', 'violence', 'hate', 'spam', 'none']);
@@ -77,7 +79,7 @@ export function createGenericModerationJudge({ url = '', key = '', productId = '
       system: MODERATION_SYSTEM,
       messages: [{ role: 'user', content: JSON.stringify(content) }],
       response_schema: MODERATION_SCHEMA,
-      first_content_ms: FIRST_CONTENT_MS,
+      first_content_ms: MODERATION_FIRST_CONTENT_MS,
       user_hash: createHmac('sha256', userHashSecret).update('community_moderation\0').update(productId).digest('hex')
     });
     if (Buffer.byteLength(body, 'utf8') > MAX_BYTES) return { status: 'unavailable', reason: 'invalid_request' };

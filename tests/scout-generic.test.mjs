@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createScoutDraftHandler, requestGenericScoutDraft, SCOUT_CATALOG_VERSION } from '../server/scout-draft.js';
+import { SCOUT_GENERIC_FIRST_CONTENT_MS } from '../server/scout-draft-generic.js';
 import { runVideoAutoTagsBatch } from '../server/video-auto-tags-batch.js';
 
 const fakeUrl = () => new URL('https:' + '//' + randomUUID()).href;
@@ -30,6 +31,8 @@ test('일반 창구: 기존 공개 입력만 전송하고 스키마 결과를 �
   assert.deepEqual(input.video, { title: video.title, channel: video.channel });
   assert.equal(Object.hasOwn(input.video, 'id'), false);
   assert.ok(Buffer.byteLength(sent.init.body, 'utf8') <= 65536);
+  assert.equal(sent.payload.first_content_ms, SCOUT_GENERIC_FIRST_CONTENT_MS);
+  assert.equal(sent.payload.first_content_ms, 12_000, '첫 글자 대기 12초(#3057)');
 });
 
 test('응답 오류는 기존 실패 화면이며 재시도하지 않는다', async () => {

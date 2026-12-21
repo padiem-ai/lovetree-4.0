@@ -9,7 +9,7 @@ import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-vi
 import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
 import { createCommunityService } from '../server/community-service.js';
 import * as moderation from '../server/ai-auto-moderation.js';
-import { createGenericModerationJudge } from '../server/ai-moderation-generic.js';
+import { createGenericModerationJudge, MODERATION_FIRST_CONTENT_MS } from '../server/ai-moderation-generic.js';
 
 const productId = 'moderation-generic-test';
 const principal = subjectId => ({ productId, subjectId });
@@ -83,7 +83,8 @@ test('일반 판단은 공개 대상만 보내고 숨김·통과·보류를 기�
     assert.equal(sent.headers['x-padiem-app-id'], 'lovetree');
     assert.equal(sent.headers['x-padiem-app-key'], 'test-key');
     assert.match(sent.payload.user_hash, /^[a-f0-9]{64}$/);
-    assert.ok(sent.payload.first_content_ms >= 1000 && sent.payload.first_content_ms <= 30000);
+    assert.equal(sent.payload.first_content_ms, MODERATION_FIRST_CONTENT_MS);
+    assert.equal(sent.payload.first_content_ms, 12_000, '첫 글자 대기 12초(#3057)');
     assert.deepEqual(sent.payload.response_schema.required, ['verdict', 'category', 'confidence']);
     const inner = JSON.parse(sent.payload.messages[0].content);
     assert.deepEqual(Object.keys(inner).sort(), ['tags', 'target_type', 'text', 'title', 'url', 'video_channel', 'video_title']);
