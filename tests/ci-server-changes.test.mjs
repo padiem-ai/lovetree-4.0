@@ -78,3 +78,20 @@ test('모르는 경로와 src 새 파일은 애매하므로 서버 바뀜이다'
   assert.equal(changed(['src/new-thing.js']), true);
   assert.equal(changed(['alpine/new-tool.sh']), true);
 });
+
+// #2880: 점검 스크립트가 서버 함수·상수를 그대로 불러 쓴다. 이름이 바뀌면 여기서 먼저 실패한다.
+test('scripts/generic-smoke.mjs 를 불러도 오류가 없고 시간 제한이 서버 상수와 같다', async () => {
+  const smoke = await import('../scripts/generic-smoke.mjs');
+  const { TRANSLATE_GENERIC_TIMEOUT_MS } = await import('../server/text-translation.js');
+  const { SCOUT_GENERIC_TIMEOUT_MS } = await import('../server/scout-draft-generic.js');
+  const { AI_MODERATION_TIMEOUT_MS } = await import('../server/ai-auto-moderation.js');
+  const { ASSIST_GENERIC_TIMEOUT_MS } = await import('../server/ai-assist-json-generic.js');
+  const { ASSIST_ASK_TIMEOUT_MS } = await import('../server/ai-assist.js');
+  assert.equal(smoke.SMOKE_TIMEOUTS.translate, TRANSLATE_GENERIC_TIMEOUT_MS);
+  assert.equal(smoke.SMOKE_TIMEOUTS.scout_draft, SCOUT_GENERIC_TIMEOUT_MS);
+  assert.equal(smoke.SMOKE_TIMEOUTS.moderation, AI_MODERATION_TIMEOUT_MS);
+  assert.equal(smoke.SMOKE_TIMEOUTS.assist_json, ASSIST_GENERIC_TIMEOUT_MS);
+  assert.equal(smoke.SMOKE_TIMEOUTS.assist_ask, ASSIST_ASK_TIMEOUT_MS);
+  // 점검 실행 파일의 전체 제한(timeout 300초) 안에 다섯 기능 합이 들어가야 한다.
+  assert.ok(smoke.SMOKE_TOTAL_TIMEOUT_MS <= 300_000, `total=${smoke.SMOKE_TOTAL_TIMEOUT_MS}`);
+});

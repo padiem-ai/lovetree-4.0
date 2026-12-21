@@ -38,7 +38,15 @@ git -C /var/lib/lovetree-api-autodeploy/repo fetch origin && git -C /var/lib/lov
    **같은 SHA로는 다시 시도하지 않는다** — 다음 SHA가 올 때까지 기다린다.
 
 API 설치 대상(6번으로 넘어가는 변경): `server/**`, `src/domain.js`, `package.json`, `package-lock.json`,
-`install.sh`, `check_config.mjs`, `preflight_imports.mjs`.
+`scripts/generic-smoke.mjs`, `install.sh`, `check_config.mjs`, `preflight_imports.mjs`.
+
+`scripts/generic-smoke.mjs`(AI 일반 창구 점검)는 설치본의 `/opt/padiem/lovetree-api/scripts/generic-smoke.mjs`로 함께 깔린다.
+이 스크립트가 import 하는 `../server/*`·`../public/v41/*`(검증 규칙 `public/v41/domain.mjs` 등)는 이미 서버 설치 목록에 들어간다.
+서버에서 점검할 때는 별도 `ops/generic-smoke.mjs` 복사본 대신 설치본에서 직접 돌린다(서버 환경변수가 들어 있는 셸에서 실행).
+
+```bash
+cd /opt/padiem/lovetree-api && node scripts/generic-smoke.mjs
+```
 
 ## 상태 파일
 
