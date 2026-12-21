@@ -1,0 +1,8 @@
+v5 화면 시험 파일을 주제별 다섯으로 나눈다
+
+tests/v5-server-browser-2840.test.mjs 한 파일이 240초를 넘어 CI '러브트리 5 서버 연결 화면' 잡에서 시간 초과로 실패하던 것을 주제별 다섯 파일로 나눴다. 시험 내용과 기대값은 바꾸지 않고 옮기기만 했다.
+
+- 공통 준비(ROOT·SITE·VIDEO·REQUIRE·page·nick과 공용 도움 함수)를 tests/helpers/v5-server-2840.mjs 로 옮겼다.
+- 기존 파일 이름은 셸·홈·언어 주제 파일로 남기고 tree·view·play·discover-cup 네 파일을 더했다.
+- 워크플로 v5-server-2840.yml 은 시험 파일 paths 이름 줄과 실행 줄만 바꾸고, 잡을 둘로 나눠 파일별 150초 안에 끝나게 했다.
+- CI 시험 커버리지(ci-test-coverage) 통과 확인.
