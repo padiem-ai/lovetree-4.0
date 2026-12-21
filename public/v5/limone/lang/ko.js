@@ -1370,5 +1370,9 @@ globalThis.LANG={
  "denyExample2":"영화가 좋은 거지",
  "denyExample3":"지금 몇 살이지",
  "denyExample4":"한 번만 더",
- "denyExample5":"그래 인정. 30년 늦었다"
+ "denyExample5":"그래 인정. 30년 늦었다",
+ "cheerStepsLabel":"감정의 길",
+ "formPickLabel":"축하 모양",
+ "brandPickHint":"눌러서 친구 바꾸기",
+ "brandRandom":"랜덤"
 };

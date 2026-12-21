@@ -3,7 +3,8 @@
 // 원래 tests/v5-server-browser-2840.test.mjs 한 파일이던 시험을 CI 파일 시간 초과를 막기 위해 주제별로 옮겼다(시험 내용·기대값은 그대로).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
@@ -456,7 +457,7 @@ test('#3063 M0 5.1 미리 보기: /v51/ 껍데기·판 알약 셋·640 이하 �
     };
   });
   assert.equal(w.lang, 'ja', '?lang=ja 로 열면 화면 말이 ja');
-  assert.equal(w.navLabel, '판 고르기');
+  assert.equal(w.navLabel, '版を選ぶ', '#790 번역 묶음: ja 화면의 판 고르기 읽기 이름은 ja 사전(예전에는 없어서 ko 로 대신 보였다)');
   assert.equal(w.items.map(x => x.ver).join(','), '41,5,51', '알약 셋(4.1·5·5.1)');
   assert.equal(w.items.filter(x => x.shown).length, 3, '넓은 화면은 알약 셋이 보인다');
   assert.equal(w.openShown, false, "넓은 화면은 '판' 단추를 숨긴다");
@@ -755,4 +756,148 @@ test('#3060 A-2·A-3 놀이 메뉴 열두 놀이·여섯 분류·한 판(1366 �
     await ctx.close();
   }
 
+});
+
+// #790 번역 묶음: 비어 있던 다섯 말(24키 + 화면 코드에 박힌 한글 자리)을 채우고,
+// 여섯 말 × 360·390·1366 에서 놀이 메뉴·놀이 카드(두 줄)·판 고르기·불러오기 실패 안내를 잰다(태국어·긴 포르투갈어 포함).
+test('#790 번역 묶음 여섯 말 × 360·390·1366: 놀이 메뉴·놀이 카드(두 줄)·판 고르기·불러오기 실패 안내 넘침 0·번역 대기 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dict = (code) => { const box = {}; vm.runInNewContext(readFileSync(new URL('../public/v5/limone/lang/' + code + '.js', import.meta.url), 'utf8'), box); return box.LANG; };
+  const WIDTHS = [360, 390, 1366];
+  const MENUK = ['menuPlay.binge', 'menuPlay.yeo', 'menuPlay.laugh', 'menuPlay.v', 'menuPlay.past', 'menuPlay.talk', 'menuPlay.stop', 'menuPlay.relay'];
+  const fails = [];
+  for (const code of LANGS5) {
+    const D = dict(code);
+    const dev = await langPage(browser, server.origin, code);
+    const { p } = dev;
+    // 1) 대문 — 놀이 메뉴(분류 칩)와 놀이 카드(12장)
+    await dev.go('/v5/door');
+    await p.waitForFunction(() => typeof Door === 'object' && document.getElementById('door')?.shadowRoot?.querySelectorAll('#choices .choice').length === 12, null, { timeout: 20000 });
+    for (const width of WIDTHS) {
+      await p.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
+      await p.waitForTimeout(140);
+      const got = await p.evaluate(() => {
+        const r = document.getElementById('door').shadowRoot;
+        const box = r.getElementById('choices');
+        const cards = [...box.querySelectorAll('.choice')];
+        const titles = cards.map((c) => {
+          const b = c.querySelector('b');
+          const rg = document.createRange(); rg.selectNodeContents(b);
+          const ys = [...rg.getClientRects()].filter((q) => q.width > 0.5).map((q) => Math.round(q.top));
+          return { text: b.textContent, lines: new Set(ys).size, clip: b.scrollWidth - b.clientWidth, right: b.getBoundingClientRect().right };
+        });
+        const fbox = r.getElementById('filters');
+        const chips = [...fbox.querySelectorAll('button')].map((b) => ({ text: b.textContent, clip: b.scrollWidth - b.clientWidth, right: b.getBoundingClientRect().right }));
+        const plus = [...box.querySelectorAll('.makePlus')].map((b) => b.getAttribute('aria-label'));
+        const vs = r.querySelector('.verSwitch');
+        return { titles, chips, plus, docX: document.documentElement.scrollWidth - innerWidth, boxX: box.scrollWidth - box.clientWidth, filtersX: fbox.scrollWidth - fbox.clientWidth, vsRight: vs && vs.getClientRects().length ? vs.getBoundingClientRect().right : 0 };
+      });
+      const tag = code + ' ' + width + ' 대문';
+      if (got.docX > 1) fails.push(tag + ' 문서 가로 넘침 ' + got.docX);
+      if (got.boxX > 1) fails.push(tag + ' 놀이 판 가로 넘침 ' + got.boxX);
+      if (got.filtersX > 1) fails.push(tag + ' 분류 칩 가로 넘침 ' + got.filtersX);
+      if (got.vsRight > width + 1) fails.push(tag + ' 판 고르기 오른쪽 넘침 ' + got.vsRight);
+      if (got.plus.length !== 12 || got.plus.some((a) => a !== D.makeWithMyVideo)) fails.push(tag + ' ＋ 읽기 이름 ' + JSON.stringify(got.plus.slice(0, 2)));
+      const wantMenu = MENUK.map((k) => D[k]);
+      for (const w of wantMenu) if (!got.titles.some((x) => x.text === w)) fails.push(tag + ' 놀이 이름 없음 ' + w);
+      for (const x of got.titles) {
+        if (!x.text || /undefined|\bnull\b|NaN/.test(x.text)) fails.push(tag + ' 빈 놀이 이름');
+        if (x.clip > 1) fails.push(tag + ' 놀이 이름 잘림 ' + x.text + ' ' + x.clip);
+        if (width <= 390 && x.lines > 2) fails.push(tag + ' 놀이 이름 두 줄 넘음 ' + x.text + ' lines=' + x.lines);
+      }
+      for (const c of got.chips) { if (c.clip > 1) fails.push(tag + ' 분류 칩 잘림 ' + c.text); if (c.right > width + 1) fails.push(tag + ' 분류 칩 화면 밖 ' + c.text); }
+      if (code !== 'ko') {
+        const h = await hangulLeft(p);
+        for (const w of h.left) fails.push(tag + ' 코드에 박힌 한글 ' + w);
+        for (const w of h.pending) fails.push(tag + ' 번역 대기 ' + w);
+      }
+    }
+    // 2) 홈 머리줄 판 고르기 — 넓은 화면은 알약 셋, 좁은 화면은 판 단추와 시트 + 접근성 이름·브랜드 안내
+    await dev.go('/v5/');
+    await p.waitForFunction(() => typeof Ver === 'object' && typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    const aria = await p.evaluate(() => ({ steps: document.getElementById('cheerSteps')?.getAttribute('aria-label') || '', form: document.getElementById('formPick')?.getAttribute('aria-label') || '', hint: document.getElementById('brandToggle')?.getAttribute('aria-label') || '', random: [...document.querySelectorAll('#brandChoices button')].map((b) => b.textContent).at(-1) || '' }));
+    if (aria.steps !== D.cheerStepsLabel) fails.push(code + ' 감정의 길 읽기 이름 "' + aria.steps + '"');
+    if (aria.form !== D.formPickLabel) fails.push(code + ' 축하 모양 읽기 이름 "' + aria.form + '"');
+    if (!aria.hint.includes(D.brandPickHint)) fails.push(code + ' 친구 바꾸기 안내 "' + aria.hint + '"');
+    if (aria.random !== D.brandRandom) fails.push(code + ' 친구 랜덤 "' + aria.random + '"');
+    for (const width of WIDTHS) {
+      await p.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
+      await p.waitForTimeout(140);
+      const v = await p.evaluate(() => {
+        const box = document.querySelector('#homeTop .verSwitch');
+        if (!box) return { none: true };
+        const links = [...box.querySelectorAll('a[data-ver]')].map((a) => { const r2 = a.getBoundingClientRect(); return { v: a.dataset.ver, text: a.textContent, aria: a.getAttribute('aria-label'), shown: a.getClientRects().length > 0, clip: a.scrollWidth - a.clientWidth, right: r2.right }; });
+        const open = box.querySelector('.verOpen');
+        return { links, open: open ? { shown: open.getClientRects().length > 0, text: open.textContent, aria: open.getAttribute('aria-label') } : null, boxRight: box.getBoundingClientRect().right, boxX: box.scrollWidth - box.clientWidth, docX: document.documentElement.scrollWidth - innerWidth };
+      });
+      const tag = code + ' ' + width + ' 판 고르기';
+      if (v.none) { fails.push(tag + ' 없음'); continue; }
+      if (v.docX > 1) fails.push(tag + ' 문서 가로 넘침 ' + v.docX);
+      if (v.boxX > 1) fails.push(tag + ' 판 고르기 가로 넘침 ' + v.boxX);
+      if (v.boxRight > width + 1) fails.push(tag + ' 판 고르기 오른쪽 넘침 ' + v.boxRight);
+      if (width === 1366) {
+        // 넓은 화면 알약 글자는 판 숫자(4.1·5·5.1)이고, 판 이름은 읽기 이름(aria-label)과 좁은 화면 시트에 보인다.
+        const nums = Object.fromEntries(v.links.map((l) => [l.v, l.text]));
+        if (nums['41'] !== '4.1' || nums['5'] !== '5' || nums['51'] !== '5.1') fails.push(tag + ' 판 숫자 ' + JSON.stringify(nums));
+        for (const l of v.links) { if (!l.shown) fails.push(tag + ' 링크 안 보임 ' + l.v); if (l.clip > 1) fails.push(tag + ' 링크 글자 잘림 ' + l.v + ' ' + l.clip); if (l.right > width + 1) fails.push(tag + ' 링크 넘침 ' + l.v); if (l.aria !== ({ '41': D.to41goLabel, '5': D.ver5Label, '51': D.ver51Label })[l.v]) fails.push(tag + ' 링크 읽기 이름 ' + l.v + ' "' + l.aria + '"'); }
+      } else {
+        if (!v.open || !v.open.shown) fails.push(tag + ' 판 단추 안 보임');
+        else {
+          const okText = code === 'ko' ? v.open.text === D.verShort : ['4.1', '5', '5.1'].includes(v.open.text);
+          if (!okText) fails.push(tag + ' 판 단추 글자 ' + v.open.text);
+          if (v.open.aria !== D.verPick) fails.push(tag + ' 판 단추 읽기 이름 ' + v.open.aria);
+          await p.locator('#homeTop .verOpen').click();
+          await p.waitForFunction(() => document.getElementById('verSheet')?.open === true, null, { timeout: 5000 });
+          const sheet = await p.evaluate(() => {
+            const d = document.getElementById('verSheet'), r2 = d.getBoundingClientRect();
+            return { title: d.querySelector('strong')?.textContent || '', rows: [...d.querySelectorAll('a[data-ver]')].map((a) => ({ v: a.dataset.ver, text: a.textContent, aria: a.getAttribute('aria-label'), clip: a.scrollWidth - a.clientWidth, right: a.getBoundingClientRect().right })), left: r2.left, right: r2.right, clip: d.scrollWidth - d.clientWidth, docX: document.documentElement.scrollWidth - innerWidth };
+          });
+          if (sheet.title !== D.verPick) fails.push(tag + ' 시트 제목 ' + sheet.title);
+          if (sheet.left < -1 || sheet.right > width + 1) fails.push(tag + ' 시트 화면 밖 ' + JSON.stringify([sheet.left, sheet.right]));
+          if (sheet.clip > 1 || sheet.docX > 1) fails.push(tag + ' 시트 넘침 ' + sheet.clip + '/' + sheet.docX);
+          const names = Object.fromEntries(sheet.rows.map((r3) => [r3.v, r3.text]));
+          if (names['41'] !== D.to41go || names['5'] !== D.ver5Name || names['51'] !== D.ver51Name) fails.push(tag + ' 시트 이름 ' + JSON.stringify(names));
+          for (const l of sheet.rows) { if (l.clip > 1) fails.push(tag + ' 시트 글자 잘림 ' + l.v); if (l.right > width + 1) fails.push(tag + ' 시트 링크 넘침 ' + l.v); if (l.aria !== ({ '41': D.to41goLabel, '5': D.ver5Label, '51': D.ver51Label })[l.v]) fails.push(tag + ' 시트 읽기 이름 ' + l.v + ' "' + l.aria + '"'); }
+          await p.locator('#verSheet .verShut').click();
+          await p.waitForFunction(() => !document.getElementById('verSheet')?.open, null, { timeout: 5000 });
+        }
+      }
+    }
+    // 3) 불러오기 실패 안내 — /api/account 502. loadFailed* 네 열쇠가 그 말로 보이고 넘침 0
+    await p.route('**/api/account', (route) => route.fulfill({ status: 502, json: { error: { code: 'upstream_invalid_response' } } }));
+    await p.goto(server.origin + '/v5/?lang=' + code, { waitUntil: 'load' });
+    await p.waitForFunction(() => { const b = document.getElementById('loadFail'); return !!b && b.hidden === false && document.documentElement.classList.contains('up'); }, null, { timeout: 20000 });
+    for (const width of WIDTHS) {
+      await p.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
+      await p.waitForTimeout(120);
+      const f = await p.evaluate(() => {
+        const box = document.getElementById('loadFail'), card = box.querySelector('.loadFailCard');
+        const one = (el) => { const r2 = el.getBoundingClientRect(); return { text: (el.textContent || '').trim(), clip: el.scrollWidth - el.clientWidth, left: r2.left, right: r2.right }; };
+        return { title: one(box.querySelector('h1')), body: one(box.querySelector('p')), retry: one(box.querySelector('#loadFailRetry')), login: one(box.querySelector('#loadFailLogin')), cardRight: card.getBoundingClientRect().right, cardLeft: card.getBoundingClientRect().left, cardClip: card.scrollWidth - card.clientWidth, docX: document.documentElement.scrollWidth - innerWidth, bad: /undefined|\bnull\b|NaN/.test(box.textContent || '') };
+      });
+      const tag = code + ' ' + width + ' 불러오기 실패';
+      if (f.title.text !== D.loadFailedTitle) fails.push(tag + ' 제목 "' + f.title.text + '"');
+      if (f.body.text !== D.loadFailedBody) fails.push(tag + ' 본문 다름');
+      if (f.retry.text !== D.loadFailedRetry) fails.push(tag + ' 다시 시도 "' + f.retry.text + '"');
+      if (f.login.text !== D.loadFailedLogin) fails.push(tag + ' 로그인 "' + f.login.text + '"');
+      if (f.bad) fails.push(tag + ' undefined/null/NaN');
+      if (f.docX > 1) fails.push(tag + ' 문서 가로 넘침 ' + f.docX);
+      if (f.cardClip > 1) fails.push(tag + ' 카드 넘침 ' + f.cardClip);
+      if (f.cardLeft < -1 || f.cardRight > width + 1) fails.push(tag + ' 카드 화면 밖 ' + JSON.stringify([f.cardLeft, f.cardRight]));
+      for (const [name, el] of [['제목', f.title], ['본문', f.body], ['다시 시도', f.retry], ['로그인', f.login]]) {
+        if (el.clip > 1) fails.push(tag + ' ' + name + ' 글자 잘림 ' + el.clip);
+        if (el.left < -1 || el.right > width + 1) fails.push(tag + ' ' + name + ' 화면 밖 ' + JSON.stringify([el.left, el.right]));
+      }
+    }
+    if (code !== 'ko') {
+      const h = await hangulLeft(p);
+      for (const w of h.left) fails.push(code + ' 실패 안내 코드 한글 ' + w);
+      for (const w of h.pending) fails.push(code + ' 실패 안내 번역 대기 ' + w);
+    }
+    assert.deepEqual(dev.errors, [], code + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+  assert.deepEqual(fails, [], '번역 묶음 화면 걸림: ' + JSON.stringify(fails.slice(0, 12)));
 });

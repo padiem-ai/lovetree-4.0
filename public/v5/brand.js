@@ -53,11 +53,10 @@ const Brand=(()=>{
  }
  const valid=id=>ids.includes(id)?id:'';
  let pin=valid(get(localStorage,'brandPin')),now=pin||next(get(localStorage,'brandLast'));
- // 언어 파일(limone/lang/*)이 붙기 전에는 한국어 이름을 쓴다. 열쇠는 2판과 같다(remi·rosie·luna·pangi·lime·moni·tori).
- const KO={remi:'레미',rosie:'로지',luna:'루나',pangi:'팡이',lime:'라임',moni:'모니',tori:'또리'};
- const label=id=>globalThis.LANG?.[of(id)[1]]||KO[of(id)[1]]||of(id)[1];
- const title=globalThis.LANG?.myFriendPick||'내 친구';
- const hint=({ko:'눌러서 친구 바꾸기',ja:'友だちを選ぶ',es:'Elige un amigo',pt:'Escolha um amigo'})[root.lang.slice(0,2)]||'Pick a friend';
+ // #790 번역 묶음: 친구 이름·안내·랜덤은 사전 열쇠로만 보여 준다(이 파일 앞에서 limone/lang/* 가 이미 붙는다). 열쇠는 2판과 같다(remi·rosie·luna·pangi·lime·moni·tori).
+ const label=id=>globalThis.LANG?.[of(id)[1]]||of(id)[1];
+ const title=globalThis.LANG?.myFriendPick||'';
+ const hint=globalThis.LANG?.brandPickHint||'';
  function wear(id){
    now=id;root.style.setProperty('--brand',of(now)[2]);root.dataset.brand=now;
    document.querySelectorAll('.logo img').forEach(i=>{i.src=src(now)});
@@ -86,14 +85,14 @@ const Brand=(()=>{
    if(!toggle)return;
    const menu=document.createElement('div');
    menu.id='brandChoices';menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',title);
-   const random=({ko:'랜덤',ja:'ランダム',es:'Al azar',pt:'Aleatório'})[root.lang.slice(0,2)]||'Random';
+   const random=globalThis.LANG?.brandRandom||'Random';
    for(const id of [...ids,'']){
      const b=document.createElement('button');
      b.type='button';b.dataset.friend=id;b.setAttribute('aria-pressed',pin===id);
      if(id){
        const img=document.createElement('img');img.alt='';img.src=src(id);b.append(img)
      }else{
-       b.title=globalThis.LANG?.changeEveryTime||'매번 바뀌기';
+       b.title=globalThis.LANG?.changeEveryTime||'';
        b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h1.5c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h1.5c2 0 3.6-1.6 5-3.6m5-5C16 7 16.8 6 18 6h2.5m-3-3 3 3-3 3"/></svg>'
      }
      b.append(id?label(id):random);
