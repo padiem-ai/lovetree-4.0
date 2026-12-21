@@ -696,7 +696,7 @@ globalThis.LANG={
  "santaSanThatsAllI":"ซานต้าซาน… ปีนี้ของขวัญแค่นี้ก็พอแล้ว",
  "forgotHowToBreathe":"ลืมหายใจไปเลย",
  "samePersonTimeDidIts":"คนเดียวกันจริง ๆ เหรอ เวลาทำงานได้ดีจริง",
- "noPeaceForWoosanToday":"วันนี้ 우산즈ก็ไม่สงบสุขเหมือนเดิม",
+ "noPeaceForWoosanToday":"วันนี้วูซานก็ไม่สงบสุขเหมือนเดิม",
  "thatOutfitWasHisChoice":"ชุดนั้น… เจ้าตัวเลือกเองเหรอ ยอมรับปรัชญาแฟชั่น (ยอมรับไม่ได้)",
  "watchedAHundredTimesFor":"เพราะรอยยิ้มนี้ เลยเล่นซ้ำตั้งร้อยรอบ",
  "thisStageIsWhereI":"ฉันเริ่มจากเวทีนี้",
