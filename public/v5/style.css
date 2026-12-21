@@ -191,9 +191,11 @@ dialog>strong{font-size:25px;font-weight:820;letter-spacing:-.055em;line-height:
 #nickName{height:54px;border-radius:17px;border:1.5px solid color-mix(in srgb,var(--ink) 26%,transparent);text-align:center;font-size:20px;font-weight:700;outline:0;width:100%}
 #nickName:focus{border-color:var(--lemon)}[data-theme=light] #nickName:focus{border-color:var(--ink)}
 #me .line{margin-top:10px}
+#me>*{flex-shrink:0}
 #meLemons{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;width:100%}
 #meLemons button{padding:6px;border-radius:16px;border:2px solid transparent}#meLemons button[aria-pressed=true]{border-color:var(--lemon)}[data-theme=light] #meLemons button[aria-pressed=true]{border-color:var(--ink)}
 #meLemons img{width:100%;height:auto}
+#me .x{width:44px;height:44px}
 /* #3021 5·7번: 계정 설정의 동의 칸(내 나라 공개·닮은 러비 매칭 참여) */
 #meSettings{display:grid;gap:14px;width:100%;margin-top:4px;padding-top:14px;border-top:1px solid var(--line);text-align:left}
 #meSettings h3{margin:0;font-size:16px;font-weight:800;letter-spacing:-.03em}

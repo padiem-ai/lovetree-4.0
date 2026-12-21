@@ -2941,3 +2941,312 @@ test('#3022 대문: 메뉴 읽기 이름이 일본어이고 예시는 러브트�
 });
 
 
+
+// ================= #3021 5·7번: 세계 첫눈·얼굴 지도 대상 나라, 내 나라 공개 동의, 닮은 러비 매칭 동의·준비 중 =================
+// (새 브라우저 시험 파일을 따로 두면 CI 워크플로 경로를 고쳐야 하고(.github 워크플로 건드리지 않음) ci-test-coverage 가 막으므로 이 파일 끝에 붙인다.)
+async function cmSession(browser, origin, as, width) {
+  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
+  await ctx.addInitScript(() => {
+    try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {}
+    window.__geoAsked = 0;
+    try { const g = navigator.geolocation; if (g) { g.getCurrentPosition = () => { window.__geoAsked += 1; }; g.watchPosition = () => { window.__geoAsked += 1; return 0; }; } } catch {}
+  });
+  try { await ctx.grantPermissions(['geolocation'], { origin }); await ctx.setGeolocation({ latitude: 35.6762, longitude: 139.6503 }); } catch {}
+  const p = await ctx.newPage(); const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto(origin + '/auth/login?next=%2Fv5%2F&as=' + as, { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+  return { ctx, p, errors };
+}
+const cmAudit = (p, host) => p.evaluate((host) => {
+  const scope = host === 'arcade' ? document.getElementById('arcade').shadowRoot : document.getElementById(host);
+  const surface = host === 'arcade' ? scope.querySelector('#modal') : scope;
+  const panel = host === 'arcade' ? scope.querySelector('#panel') : scope;
+  if (!scope || !surface || !panel) return { ready: false };
+  const visible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[hidden]') && !el.disabled;
+  const els = [...panel.querySelectorAll('button, a, input, select, textarea, summary')].filter(visible);
+  const rects = els.map((el) => el.getBoundingClientRect());
+  const nameOf = (el) => el.id || el.dataset.a || el.dataset.pick || el.getAttribute('aria-label') || el.textContent.trim().slice(0, 14) || el.tagName;
+  const small = els.map((el, i) => ({ name: nameOf(el), r: rects[i] })).filter((x) => x.r.width < 43.5 || x.r.height < 43.5).map((x) => x.name + ' ' + Math.round(x.r.width) + 'x' + Math.round(x.r.height));
+  const outside = els.map((el, i) => ({ name: nameOf(el), r: rects[i] })).filter((x) => x.r.left < -1 || x.r.right > innerWidth + 1).map((x) => x.name);
+  const overlaps = [];
+  for (let i = 0; i < els.length; i += 1) for (let j = i + 1; j < els.length; j += 1) {
+    if (els[i].contains(els[j]) || els[j].contains(els[i])) continue;
+    const a = rects[i], b = rects[j];
+    const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    if (w > 2 && h > 2) overlaps.push(nameOf(els[i]) + ' / ' + nameOf(els[j]));
+  }
+  const dialog = surface;
+  const text = panel.textContent || '';
+  return {
+    ready: true, small, outside, overlaps, bad: /undefined|\bnull\b|NaN/.test(text),
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    innerOverflow: Math.max(0, dialog.scrollWidth - dialog.clientWidth)
+  };
+}, host);
+const cmWait = async (fn, ms = 10000) => {
+  const start = Date.now();
+  while (Date.now() - start < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 80)); }
+  return false;
+};
+
+test('#3021 5·7번 화면: 대상 나라 저장·빈칸·위치 추측 없음, 공개 지도 집계·나라별 목록, 내 나라 공개 동의·매칭 동의, 닮은 러비 준비 중(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const A = await cmSession(browser, server.origin, 'subject-a', 1366);
+  const p = A.p;
+  const arcadeOpen = () => p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 10000 });
+  const auditOk = async (host, label) => {
+    const got = await cmAudit(p, host);
+    assert.equal(got.ready, true, label + ': 감사할 화면이 있다');
+    assert.deepEqual(got.small, [], label + ': 누름 칸 44px');
+    assert.deepEqual(got.outside, [], label + ': 가로 밖으로 나간 조작 칸 0');
+    assert.deepEqual(got.overlaps, [], label + ': 겹침 0');
+    assert.ok(got.overflow <= 1, label + ': 화면 가로 넘침 0 (' + got.overflow + ')');
+    assert.ok(got.innerOverflow <= 1, label + ': 판 안 가로 넘침 0 (' + got.innerOverflow + ')');
+    assert.equal(got.bad, false, label + ': undefined·null·NaN 없음');
+  };
+
+  // 1) 뭐야, 이 사람? 에서 올리기: 대상의 나라 칸은 빈칸에서 시작하고 위치를 묻지 않는다(브라우저 위치는 일본으로 두었다).
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+  await arcadeOpen(); await p.waitForTimeout(650); await skipTour(p);
+  await p.locator('#arcade').locator('.askPlay').click();
+  await p.locator('#arcade').locator('[data-a="3"]').click();
+  await p.locator('#arcade').locator('#discCountry').waitFor({ timeout: 10000 });
+  const pub0 = await p.evaluate(() => {
+    const r = document.getElementById('arcade').shadowRoot, sel = r.querySelector('#discCountry');
+    const codes = [...sel.options].map((o) => o.value);
+    return { value: sel.value, count: codes.length, hasKR: codes.includes('kr'), hasJP: codes.includes('jp'), blank: codes[0] === '', search: !!r.querySelector('#discCountrySearch'), geo: window.__geoAsked };
+  });
+  assert.equal(pub0.value, '', '대상의 나라 기본값은 빈칸');
+  assert.ok(pub0.count >= 200, '국가·지역 전체 목록: ' + pub0.count);
+  assert.ok(pub0.hasKR && pub0.hasJP && pub0.blank, '전체 목록과 빈칸 선택지');
+  assert.equal(pub0.search, true, '나라 검색 칸이 있다');
+  assert.equal(pub0.geo, 0, '브라우저 위치를 묻지 않는다');
+  await p.locator('#arcade').locator('#discCountrySearch').fill('일본');
+  const jpRows = await p.evaluate(() => [...document.getElementById('arcade').shadowRoot.querySelector('#discCountry').options].map((o) => o.value));
+  assert.ok(jpRows.includes('jp'), '검색으로 나라를 찾는다');
+  await p.locator('#arcade').locator('#discCountry').selectOption('jp');
+  await p.locator('#arcade').locator('#discTitle').fill('일본의 첫눈');
+  await p.locator('#arcade').locator('#discName').fill('사쿠라');
+  await p.locator('#arcade').locator('#discType').selectOption('person');
+  await p.locator('#arcade').locator('#discReason').fill('첫 장면에서 빠졌어요');
+  await p.locator('#arcade').locator('.discVis input[value="public"]').check();
+  await auditOk('arcade', '1366 올리기 폼');
+  await p.locator('#arcade').locator('#discSubmit').click();
+  await p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  assert.match(await p.locator('#arcade').locator('.discCountryLine').textContent(), /일본/, '고른 대상 나라가 발견 화면에 보인다');
+  assert.equal(await p.locator('#arcade').locator('.discCountryLine').getAttribute('data-country'), 'jp');
+  await auditOk('arcade', '1366 발견 보기');
+  // 2) 세계 첫눈에서도 바로 올리고, 대상을 고르지 않으면 빈칸으로 저장한다(위치로 채우지 않는다).
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('first'); });
+  await arcadeOpen(); await p.waitForTimeout(650); await skipTour(p);
+  await p.locator('#arcade').locator('[data-a="1"]').click();
+  await p.locator('#arcade').locator('#discCountry').waitFor({ timeout: 10000 });
+  assert.equal(await p.locator('#arcade').locator('#discCountry').inputValue(), '', '세계 첫눈 올리기에도 대상의 나라가 빈칸으로 있다');
+  await p.locator('#arcade').locator('#discTitle').fill('첫눈 빈 나라');
+  await p.locator('#arcade').locator('.discVis input[value="public"]').check();
+  await p.locator('#arcade').locator('#discSubmit').click();
+  await p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  const mine = await p.evaluate(() => account.discoverList({ mine: true }));
+  assert.deepEqual(mine.map((x) => [x.title, x.targetCountry]).sort(), [['일본의 첫눈', 'jp'], ['첫눈 빈 나라', '']].sort(), '대상 나라는 저장되고 빈칸은 빈칸 그대로');
+  assert.equal(await p.evaluate(() => window.__geoAsked), 0, '올리기 동안 위치를 묻지 않는다');
+  // 공개 1(한국)·비공개 1(미국)을 더한다 — 지도에는 공개 게시물의 나라만 실제 수로 나와야 한다.
+  await p.evaluate(async () => {
+    await account.discoverCreate({ source: 'link', videoId: 'padiem00003', start: 0, end: 5, title: '한국의 발견', visibility: 'public', targetCountry: 'kr' });
+    await account.discoverCreate({ source: 'link', videoId: 'padiem00004', start: 0, end: 5, title: '비공개 발견', visibility: 'private', targetCountry: 'us' });
+  });
+  // 3) 나라별 얼굴 지도: 공개 집계만, 빈 나라 0 없음, 나라를 누르면 그 나라 공개 발견 목록.
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('faces'); });
+  await arcadeOpen();
+  await p.locator('#arcade').locator('.landBtn').first().waitFor({ timeout: 10000 });
+  await p.waitForTimeout(400); await skipTour(p);
+  const map = await p.evaluate(() => {
+    const r = document.getElementById('arcade').shadowRoot;
+    const btns = [...r.querySelectorAll('.landBtn')];
+    return { codes: btns.map((b) => b.dataset.country), texts: btns.map((b) => b.textContent.trim()), title: r.querySelector('#dialogTitle')?.textContent || '' };
+  });
+  const agg = await p.evaluate(() => account.discoveryCountries());
+  assert.deepEqual(agg, { countries: [{ code: 'jp', count: 1 }, { code: 'kr', count: 1 }], total: 2 }, '지도 집계는 공개 게시물만, 빈 나라 없음');
+  assert.deepEqual(map.codes, ['jp', 'kr'], '빈 나라를 0으로 채우지 않는다');
+  assert.ok(map.texts.every((x) => /1개 공개 발견/.test(x) && !/(^|\D)0(\D|$)/.test(x)), '나라마다 실제 수만: ' + JSON.stringify(map.texts));
+  assert.equal(map.codes.includes('us'), false, '비공개 게시물의 나라는 지도에 없다');
+  assert.equal(map.title, '나라별 얼굴 지도');
+  await auditOk('arcade', '1366 얼굴 지도');
+  await p.locator('#arcade').locator('.landBtn[data-country="jp"]').click();
+  await p.locator('#arcade').locator('.discRow').waitFor({ timeout: 10000 });
+  const jpList = await p.locator('#arcade').locator('.discRow').allTextContents();
+  assert.equal(jpList.length, 1, '누른 나라의 공개 발견만');
+  assert.match(jpList[0], /일본의 첫눈/);
+  assert.equal((await p.locator('#arcade').locator('#panel').textContent()).includes('한국의 발견'), false, '다른 나라 발견은 섞이지 않는다');
+  await auditOk('arcade', '1366 나라별 발견 목록');
+  await p.locator('#arcade').locator('.discRow').click();
+  await p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  assert.match(await p.locator('#arcade').locator('.discCountryLine').textContent(), /일본/);
+  await auditOk('arcade', '1366 나라별 발견 보기');
+  // 세계 첫눈에서도 같은 지도로 간다.
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('first'); });
+  await arcadeOpen(); await p.waitForTimeout(350);
+  await p.locator('#arcade').locator('[data-a="2"]').click();
+  await p.locator('#arcade').locator('.landBtn').first().waitFor({ timeout: 10000 });
+  assert.equal(await p.locator('#arcade').locator('#dialogTitle').textContent(), '나라별 얼굴 지도', '세계 첫눈에서도 나라별 지도로 간다');
+
+  // 4) 계정 설정: 내 나라 공개 동의(기본 꺼짐) + 내 나라 고르기. 끄면 반응에 나라가 남지 않는다.
+  const bDisc = await server.discoveryService.create({ subjectId: 'subject-b', body: { source: 'link', videoId: 'padiem00009', start: 0, end: 5, title: '비의 발견', subjectType: 'person', visibility: 'public', targetCountry: 'jp' } });
+  const rid = bDisc.discovery.discoveryId;
+  const openSettings = async () => {
+    await p.evaluate(() => { Arcade.shut(); document.querySelector('[data-do=me]').click(); });
+    await p.locator('#me[open]').waitFor({ timeout: 10000 });
+    await p.locator('#meMatchSettings').waitFor({ timeout: 15000 });
+  };
+  const closeSettings = () => p.locator('#me .x').click();
+  await openSettings();
+  const s0 = await p.evaluate(() => {
+    const sel = document.getElementById('meCountrySelect');
+    return { countryOn: document.getElementById('meCountryConsent').checked, matchOn: document.getElementById('meMatchConsent').checked, country: sel.value, count: sel.options.length, geo: window.__geoAsked };
+  });
+  assert.deepEqual([s0.countryOn, s0.matchOn, s0.country, s0.geo], [false, false, '', 0], '동의는 기본 꺼짐·내 나라 빈칸·위치 추측 없음');
+  assert.ok(s0.count >= 200, '내 나라 고르기도 전체 목록');
+  await p.locator('#meCountrySearch').fill('대한민국');
+  await p.locator('#meCountrySelect').selectOption('kr');
+  assert.equal(await cmWait(async () => (await server.workspace('subject-a'))?.doc?.prefs?.country === 'kr'), true, '고른 내 나라가 계정 설정에 저장된다');
+  await auditOk('me', '1366 계정 설정');
+  await closeSettings();
+  await p.evaluate((id) => account.discoverReact(id, 'fell', true), rid);
+  let row = server.discoveriesRepo.all().reactions.find((r) => r.subjectId === 'subject-a' && r.kind === 'fell');
+  assert.equal(row.country, '', '동의가 꺼져 있으면 반응에 나라가 남지 않는다');
+  await openSettings();
+  await p.waitForFunction(() => { const e = document.getElementById('meCountryConsent'); return e && e.checked === false; }, null, { timeout: 15000 });
+  await p.locator('#meCountryConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.countryPublicFor({ productId: 'lovetree', subjectId: 'subject-a' })) === true), true, '동의를 켜면 저장된다');
+  assert.equal(await p.locator('#meCountryConsent').isChecked(), true);
+  await closeSettings();
+  const reactOn = await p.evaluate((id) => account.discoverReact(id, 'fell', true), rid);
+  assert.equal('country' in reactOn, false, '반응 응답에 나라를 싣지 않는다');
+  row = server.discoveriesRepo.all().reactions.find((r) => r.subjectId === 'subject-a' && r.kind === 'fell');
+  assert.equal(row.country, 'kr', '동의를 켜면 본인이 고른 나라가 반응에 남는다');
+  await openSettings();
+  await p.waitForFunction(() => { const e = document.getElementById('meCountryConsent'); return e && e.checked === true; }, null, { timeout: 15000 });
+  await p.locator('#meCountryConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.countryPublicFor({ productId: 'lovetree', subjectId: 'subject-a' })) === false), true, '동의를 다시 끈다');
+  await closeSettings();
+  await p.evaluate((id) => account.discoverReact(id, 'fell', true), rid);
+  row = server.discoveriesRepo.all().reactions.find((r) => r.subjectId === 'subject-a' && r.kind === 'fell');
+  assert.equal(row.country, '', '동의를 끄면 반응에 나라가 남지 않는다');
+
+  // 5) 매칭 동의(기본 꺼짐) + 공개 트리 고르기(최대 50). 비공개 트리는 목록에 없고, 끄면 매칭 대상에서 빠진다.
+  const treeKeys = await p.evaluate(async () => {
+    const mk = async (name) => (await account.save({ name, skin: 'mind', moments: [{ momentKey: 'cm-' + name, id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: name, memo: '비밀 메모', shape: '하트', vertical: false, videoTitle: '' }] })).key;
+    const pubKey = await mk('공개나무');
+    const privKey = await mk('비밀나무');
+    await account.open(pubKey, true);
+    return { pubKey, privKey };
+  });
+  await openSettings();
+  await p.waitForFunction(() => document.querySelectorAll('#meMatchSettings .meTreeRow').length === 1, null, { timeout: 15000 });
+  const treeUi = await p.evaluate(() => ({ rows: [...document.querySelectorAll('#meMatchSettings .meTreeRow')].map((r) => ({ name: r.textContent.trim(), id: r.querySelector('input').value })), matchOn: document.getElementById('meMatchConsent').checked, text: document.getElementById('meSettings').innerText }));
+  assert.deepEqual(treeUi.rows, [{ name: '공개나무', id: treeKeys.pubKey }], '매칭에 쓸 내 공개 트리만 고를 수 있다');
+  assert.equal(treeUi.matchOn, false, '매칭 동의 기본 꺼짐');
+  assert.equal(treeUi.text.includes('비밀나무'), false, '비공개 트리는 목록에 없다');
+  await auditOk('me', '1366 매칭 동의 설정');
+  await p.locator('#meMatchConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: 'subject-a' })).matchOn === true), true, '매칭 동의가 저장된다');
+  await p.locator('#meMatchSettings .meTreeRow input').check();
+  assert.equal(await cmWait(async () => JSON.stringify((await server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: 'subject-a' })).treeIds) === JSON.stringify([treeKeys.pubKey])), true, '매칭에 쓸 트리가 저장된다');
+  assert.deepEqual(await server.consentsRepo.listMatchable({ productId: 'lovetree' }), [{ subjectId: 'subject-a', treeIds: [treeKeys.pubKey] }], '동의한 계정만 매칭 대상에 있다');
+  await p.locator('#meMatchConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: 'subject-a' })).matchOn === false), true, '매칭 동의를 끈다');
+  assert.deepEqual(await server.consentsRepo.listMatchable({ productId: 'lovetree' }), [], '끄면 매칭 대상에서 빠진다');
+  assert.equal(JSON.stringify(server.consentsRepo.all()).includes('비밀 메모'), false, '메모 내용은 매칭 값에 저장하지 않는다');
+  await closeSettings();
+
+  // 6) 닮은 러비(kin): 운영에서는 지어낸 샘플 매칭 0, '준비 중' 안내 + 동의 설정으로 가는 길.
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('kin'); });
+  await arcadeOpen(); await p.waitForTimeout(650); await skipTour(p);
+  const kin = await p.evaluate(() => {
+    const r = document.getElementById('arcade').shadowRoot, panel = r.querySelector('#panel');
+    return { text: panel.textContent || '', trees: r.querySelectorAll('[data-tree]').length, answers: r.querySelectorAll('[data-a]').length, go: !!r.querySelector('#kinConsentGo') };
+  });
+  assert.match(kin.text, /준비 중/, '닮은 러비는 준비 중 안내');
+  assert.equal(kin.text.includes('겹친 순간'), false, '지어낸 샘플 매칭 문구 없음');
+  assert.deepEqual([kin.trees, kin.answers, kin.go], [0, 0, true], '샘플 매칭 판 대신 동의 설정 단추만');
+  await auditOk('arcade', '1366 닮은 러비 준비 중');
+  await p.locator('#arcade').locator('#kinConsentGo').click();
+  await p.locator('#me[open]').waitFor({ timeout: 10000 });
+  await p.locator('#meMatchConsent').waitFor({ timeout: 15000 });
+  assert.equal(await p.locator('#meMatchSettings').count(), 1, '동의 설정으로 간다');
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'meMatchConsent', '매칭 동의 칸에 초점');
+  assert.equal((await p.evaluate(() => account.plays({}))).filter((x) => x.game === 'kin').length, 0, '운영에서 kin 샘플 매칭 판이 저장되지 않는다');
+  await closeSettings();
+  assert.deepEqual(A.errors, [], '1366 화면 오류 0');
+
+  // 7) 390: 같은 화면들이 겹침·넘침 0, 누름 44px, 오류 0.
+  const B = await cmSession(browser, server.origin, 'subject-b', 390);
+  const q = B.p;
+  const bArcade = () => q.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal')?.open, null, { timeout: 10000 });
+  const auditB = async (host, label) => {
+    const got = await cmAudit(q, host);
+    assert.equal(got.ready, true, label + ': 감사할 화면이 있다');
+    assert.deepEqual(got.small, [], label + ': 누름 칸 44px');
+    assert.deepEqual(got.outside, [], label + ': 가로 밖으로 나간 조작 칸 0');
+    assert.deepEqual(got.overlaps, [], label + ': 겹침 0');
+    assert.ok(got.overflow <= 1, label + ': 화면 가로 넘침 0 (' + got.overflow + ')');
+    assert.ok(got.innerOverflow <= 1, label + ': 판 안 가로 넘침 0 (' + got.innerOverflow + ')');
+    assert.equal(got.bad, false, label + ': undefined·null·NaN 없음');
+  };
+  // 첫눈 화면 단추 3개
+  await q.evaluate(() => { Arcade.shut(); Arcade.open('first'); });
+  await bArcade(); await q.waitForTimeout(650); await skipTour(q);
+  await auditB('arcade', '390 세계 첫눈');
+  // 올리기 폼 + 대상 나라 검색
+  await q.locator('#arcade').locator('[data-a="1"]').click();
+  await q.locator('#arcade').locator('#discCountry').waitFor({ timeout: 10000 });
+  assert.equal(await q.locator('#arcade').locator('#discCountry').inputValue(), '');
+  await auditB('arcade', '390 올리기 폼');
+  await q.locator('#arcade').locator('#discCountrySearch').fill('일본');
+  await q.locator('#arcade').locator('#discCountry').selectOption('jp');
+  assert.equal(await q.locator('#arcade').locator('#discCountry').inputValue(), 'jp');
+  await q.locator('#arcade').locator('#discCancel').click();
+  // 지도 → 나라별 발견 목록 → 발견 보기
+  await q.evaluate(() => { Arcade.shut(); Arcade.open('faces'); });
+  await bArcade();
+  await q.locator('#arcade').locator('.landBtn').first().waitFor({ timeout: 10000 });
+  await q.waitForTimeout(400); await skipTour(q);
+  await auditB('arcade', '390 얼굴 지도');
+  await q.locator('#arcade').locator('.landBtn[data-country="jp"]').click();
+  await q.locator('#arcade').locator('.discRow').first().waitFor({ timeout: 10000 });
+  await auditB('arcade', '390 나라별 발견 목록');
+  await q.locator('#arcade').locator('.discRow').first().click();
+  await q.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
+  await auditB('arcade', '390 발견 보기');
+  // 390 계정 설정(공개 트리 하나를 만들어 트리 고르기 줄까지)
+  await q.evaluate(async () => {
+    const k = (await account.save({ name: '삼구공구 나무', skin: 'mind', moments: [{ momentKey: 'cm390-m1', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 5, whole: false, out: false, note: '삼구공구', memo: '', shape: '하트', vertical: false, videoTitle: '' }] })).key;
+    await account.open(k, true);
+  });
+  await q.evaluate(() => { Arcade.shut(); document.querySelector('[data-do=me]').click(); });
+  await q.locator('#meMatchSettings').waitFor({ timeout: 15000 });
+  await q.waitForFunction(() => document.querySelectorAll('#meMatchSettings .meTreeRow').length === 1, null, { timeout: 15000 });
+  await auditB('me', '390 계정 설정');
+  assert.equal(await q.locator('#meCountryConsent').isChecked(), false, '390 동의 기본 꺼짐');
+  await q.locator('#meCountryConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.countryPublicFor({ productId: 'lovetree', subjectId: 'subject-b' })) === true), true);
+  await q.locator('#meMatchConsent').click();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: 'subject-b' })).matchOn === true), true);
+  await q.locator('#meMatchSettings .meTreeRow input').check();
+  assert.equal(await cmWait(async () => (await server.consentsRepo.getMatchPrefs({ productId: 'lovetree', subjectId: 'subject-b' })).treeIds.length === 1), true);
+  await q.locator('#me .x').click();
+  // 390 닮은 러비 준비 중 → 동의 설정
+  await q.evaluate(() => { Arcade.shut(); Arcade.open('kin'); });
+  await bArcade(); await q.waitForTimeout(650); await skipTour(q);
+  await auditB('arcade', '390 닮은 러비 준비 중');
+  await q.locator('#arcade').locator('#kinConsentGo').click();
+  await q.locator('#me[open]').waitFor({ timeout: 10000 });
+  await q.locator('#meMatchConsent').waitFor({ timeout: 15000 });
+  await auditB('me', '390 동의 설정(닮은 러비에서)');
+  assert.equal(await q.evaluate(() => window.__geoAsked), 0, '390 위치를 묻지 않는다');
+  assert.deepEqual(B.errors, [], '390 화면 오류 0');
+  await A.ctx.close(); await B.ctx.close();
+});

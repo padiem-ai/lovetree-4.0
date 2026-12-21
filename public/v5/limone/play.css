@@ -117,6 +117,8 @@ dialog.round{overflow-x:clip}
 .discVis{display:flex;flex-wrap:wrap;gap:12px;border:0;padding:0;margin:0}
 .discVis legend{padding:0;font-size:13px;font-weight:650}
 .discVis label{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:13px}
+.discVis input{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:44px;margin:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);cursor:pointer}
+.discVis input:checked{border-color:var(--lemon);background:radial-gradient(circle,var(--lemon) 0 34%,transparent 36%)}
 .discBody p{margin:6px 0;font-size:15px}
 .discPick{display:inline-block;padding:4px 10px;border-radius:999px;background:var(--tone);color:#191a11;font-size:12px;font-weight:700}
 .discOwner,.discCounts{color:var(--muted)}
