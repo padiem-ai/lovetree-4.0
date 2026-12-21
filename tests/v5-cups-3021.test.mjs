@@ -78,7 +78,20 @@ test('#3021 6번 취향 월드컵: 만들기·고치기·지우기는 만든 사
   assert.equal((await toPublic.json()).cup.visibility, 'public');
   const list = await (await b.fetchAs('/api/v5/cups')).json();
   assert.equal(list.cups.length, 1, 'public 만 목록에 나온다');
-  assert.deepEqual(list.cups[0].owner, { handle: 'tester_a' }, '공개 응답에는 공개 아이디만');
+  // #3021 6번: 분야별 목록 — field 를 주면 그 분야만, 값 목록 밖은 400.
+  const lifeCup = await make(a, { title: '생활만', field: 'life', visibility: 'public' });
+  assert.equal(lifeCup.status, 201);
+  const musicList = await (await b.fetchAs('/api/v5/cups?field=music')).json();
+  assert.deepEqual(musicList.cups.map(x => x.title), ['내 최고의 무대'], 'field=music 은 음악 분야만');
+  assert.equal(musicList.cups.length, 1);
+  const lifeList = await (await b.fetchAs('/api/v5/cups?field=life')).json();
+  assert.deepEqual(lifeList.cups.map(x => x.title), ['생활만'], 'field=life 는 생활여행 분야만');
+  const gameList = await (await b.fetchAs('/api/v5/cups?field=game')).json();
+  assert.deepEqual(gameList.cups, [], 'field=game 은 빈 목록');
+  assert.equal((await b.fetchAs('/api/v5/cups?field=sport')).status, 400, '분야 값 목록 밖 400');
+  const list2 = await (await b.fetchAs('/api/v5/cups')).json();
+  assert.equal(list2.cups.length, 2, 'field 없으면 전체 공개 목록');
+  assert.deepEqual(list2.cups.find(x => x.title === '내 최고의 무대').owner, { handle: 'tester_a' }, '공개 응답에는 공개 아이디만');
   assert.equal(JSON.stringify(list).includes('subject-a'), false, '내부 계정 번호 없음');
   // 지우기: 만든 사람만.
   assert.equal((await del(a, cid)).status, 200);

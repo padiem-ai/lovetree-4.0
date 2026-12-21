@@ -263,6 +263,8 @@ const LT=(()=>{
      history.replaceState(null,'',at(id?'/tree?g='+id:'/'))
    }
    show();document.documentElement.classList.add('up')
+   // #3021 6번: /v5/?cup=<번호> 로 열면 그 월드컵 화면을 연다.
+   try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
  }
  // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
  // #3000: 4.1 로 갈 때 지금 언어를 주소에 붙인다(?lang=). 4.1 이 아는 말(ko·en·ja)일 때만 붙인다.

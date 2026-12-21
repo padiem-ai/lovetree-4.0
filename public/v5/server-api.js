@@ -928,6 +928,8 @@ const ServerApi=(()=>{
   if(mine)await ready();
   const params=new URLSearchParams();
   if(mine)params.set('scope','mine');
+  // #3021 6번: 분야별 공개 목록 — field 값이 있으면 서버가 그 분야만 고른다.
+  if(!mine&&q?.field&&q.field!=='all')params.set('field',String(q.field));
   if(q?.limit)params.set('limit',String(q.limit));
   const query=params.toString();
   const got=await http('/api/v5/cups'+(query?'?'+query:''));
