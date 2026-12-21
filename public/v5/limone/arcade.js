@@ -100,6 +100,11 @@ const GAME_TEXT={laugh:['laughAndYouLose','theMomentYouLaughedGrows'],woni:['inL
 export const titleOf=g=>GAME_TEXT[g?.id]?T(GAME_TEXT[g.id][0]):String(g?.title||'');
 export const descOf=g=>GAME_TEXT[g?.id]?T(GAME_TEXT[g.id][1]):String(g?.desc||'');
 export const titleByName=name=>{for(const g of catalog.values())if(g.title===name)return titleOf(g);return name};
+// #3060 A-2·A-3(혜림 확정 1차): 놀이 메뉴에는 열두 놀이만 보인다. 분류는 여섯(입덕 순간·명장면·웃참·덕력 테스트·다시 피어난 순간·같이 하기).
+// 나머지 열여덟은 메뉴에서만 숨고 서버 놀이 표·옛 트리는 그대로 둔다. 새 이름은 메뉴 카드 제목만 바뀐다(놀이 안 제목은 titleOf 그대로).
+export const MENU=[['crush','catCrush',['whothis','first','cup','kin']],['scene','catScene',['binge','yeo']],['laugh','dontLaugh',['laugh']],['quiz','catQuiz',['v']],['back','rewind',['past']],['together','catTogether',['talk','stop','relay']]];
+const MENU_NAME={binge:'menuPlay.binge',yeo:'menuPlay.yeo',laugh:'menuPlay.laugh',v:'menuPlay.v',past:'menuPlay.past',talk:'menuPlay.talk',stop:'menuPlay.stop',relay:'menuPlay.relay'};
+export const menuName=g=>MENU_NAME[g?.id]?T(MENU_NAME[g.id]):titleOf(g);
 // 레몬 친구의 놀이 상자
 function guide(i){
  pop('<h2 id="dialogTitle">'+T('gameBoxOf',{x:buddyName(i)})+'</h2><div class="notes">'+[...catalog.values()].filter(g=>g.characterId===i).map(g=>'<button data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+titleOf(g)+'</b></button>').join('')+'</div>');
@@ -113,6 +118,18 @@ function open(id,{incoming=null,own=null}={}){
  const rows=chosen?chosen.moments.filter(m=>!m.out).slice(0,30).map(m=>({...m,end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]);
  if(!rows.length)return LT.toast(T('noSavedMoments'));
  renderRound({g,id,incoming,custom:!!chosen,rows,at:0,log:[],score:0,mode:incoming?.play.mode||'중계',big:null})
+}
+// #3060 A-3: 놀이 카드의 작은 + — 내 영상으로 만들기. 손님은 여기서만 로그인 창이 뜨고, 들어온 사람은 내 트리를 골라 그 놀이를 내 순간으로 한다.
+function make(id){
+ const g=catalog.get(id);if(!g)return LT.toast(T('playNotFound'));
+ if(!Store.nick)return LT.login();
+ // 러비톡(둘이서 방)·영상 퀴즈(문제 만들기)는 5 에 내 순간으로 하는 판이 없다 — 그 놀이를 그대로 연다.
+ if(pairs.includes(id)||id==='v')return open(id);
+ const mine=Store.trees.filter(t=>t.moments&&t.moments.some(m=>!m.out));
+ if(!mine.length){shut();return Composer.open({fresh:true})}
+ pop('<h2 id="dialogTitle">'+esc(T('makeWithMyVideo'))+'</h2><div class="notes">'+mine.map(t=>'<button data-own-tree="'+esc(t.key)+'"><b>'+esc(t.name)+'</b></button>').join('')+'<button data-fresh="1"><b>'+esc(T('saveANewOne'))+'</b></button></div>');
+ $$('[data-own-tree]').forEach(b=>b.onclick=()=>{const t=Store.trees.find(x=>x.key===b.dataset.ownTree);if(t)open(id,{own:t})});
+ const fresh=$('[data-fresh]');if(fresh)fresh.onclick=()=>{shut();Composer.open({fresh:true})}
 }
 // 내 순간으로 놀기
 function own(tree){
@@ -633,7 +650,8 @@ function restore(play){
   draft:true,made:true,mine:true,key:'',who:''};
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)film?.pause()});
-export const Arcade={open,guide,own,shut,visitor,restore,
+export const Arcade={open,guide,own,make,shut,visitor,restore,
+ menuName,
  room:key=>two(null,key),
  // [이 놀이 다시 하기] 와 도전 링크: 내 순간으로 한 판이면 그 순간으로 다시 연다.
  again:tree=>open(Arcade.idOf(tree.play),{own:tree.play.custom?tree:null}),

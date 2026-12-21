@@ -1227,7 +1227,7 @@ test('#1026 첫 화면 카드는 첫 궤도 자리를 받은 뒤에만 보이고
         const timer = setInterval(() => {
           const sr = document.querySelector('#orbit')?.shadowRoot;
           if (!sr) return;
-          const cards = [...sr.querySelectorAll('button.card')];
+          const cards = [...sr.querySelectorAll('.card')];
           const hidden = cards.filter(e => e.classList.contains('lt-first-frame'));
           if (hidden.some(e => e.style.transform)) window.__firstFrame1026.push({ kind: 'hidden-with-position' });
           if (!hidden.length) {

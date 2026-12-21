@@ -69,10 +69,11 @@ test('#2501 머리줄 ✦ 단추: 넓은 화면의 확인 중·확정 격자에 
  assert.match(css,/html\[data-lt-auth-phase=pending\]\[data-lt-auth-hint=in\]:not\(\[data-lt-visit-head\]\) \.header-actions>#assist-toggle:not\(\[hidden\]\)/,'확인 중에만 로그인 표식으로 ✦를 예약한다');
  assert.match(header,/assistToggle\.hidden=visitHead;/,'확인 중 갱신도 공통 머리줄의 예약 단추를 숨기지 않는다');
  assert.match(header,/assistToggle\.toggleAttribute\('data-lt-shown',on\);/,'확정 뒤 넓은 화면 표시는 서버 기록 확인 결과를 따른다');
- // #2593: 첫 칸(auto)이 단추 폭으로 정해지므로 넓은 화면 단추 폭 자체를 고정한다(글꼴 교체로 첫 칸이 흔들리면 옆 메뉴·오른쪽 묶음도 밀린다).
- assert.match(css,/\.header-actions>#assist-toggle\{width:96px\}/,'넓은 화면 단추 폭 고정(한국어)');
- assert.match(css,/html\[lang=en\] \.header-actions>#assist-toggle\{width:118px\}/,'영어 단추 폭 고정(Assistant)');
- assert.match(css,/@media\(min-width:1021px\)\{[^]*?\.header-actions>#assist-toggle\{width:96px\}/,'폭 고정은 글자가 보이는 넓은 화면에서만');
+ // #2593: 첫 칸(auto)이 단추 폭으로 정해지므로 넓은 화면 단추 폭을 고정한다(글꼴 교체로 첫 칸이 흔들리면 옆 메뉴·오른쪽 묶음도 밀린다).
+ // #3056: 다만 말마다 글자 폭이 달라(ja '✦アシスタント'가 96px보다 넓다) 고정 폭에서는 글자가 잘렸다 — 최소 폭(96·영어 118)을 지키고 내용만큼 넓히게 한다(한국어·영어는 최소 폭이 그대로라 자리 변화 없음).
+ assert.match(css,/\.header-actions>#assist-toggle\{width:auto;min-width:96px\}/,'넓은 화면 단추 최소 폭(한국어)');
+ assert.match(css,/html\[lang=en\] \.header-actions>#assist-toggle\{min-width:118px\}/,'영어 단추 최소 폭(Assistant)');
+ assert.match(css,/@media\(min-width:1021px\)\{[^]*?\.header-actions>#assist-toggle\{width:auto;min-width:96px\}/,'최소 폭은 글자가 보이는 넓은 화면에서만');
 });
 test('#2593 휴대폰 머리줄: 확정 뒤 계정 칸 예약 폭과 방문 테마 단추를 첫 그림부터 맞춘다',()=>{
  const shellCss=readFileSync(new URL('../public/v41/shell.css',import.meta.url),'utf8');

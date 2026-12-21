@@ -30,7 +30,9 @@
   <!-- 머리줄: 어느 화면에서나 같은 자리. 로고 그림은 brand.js 가 일곱 친구 중 하나로 바꾼다 -->
   <header id="homeTop"><div class="logo"><button id="brandToggle" type="button" aria-controls="brandChoices" aria-expanded="false"><img src="/v5/limone/assets/mark.svg" alt=""></button><a href="/v5/" data-do="top">LoveTree</a></div>
     <nav id="menu" data-tl="menu"><button data-do="top"><i></i><span data-t="home">홈</span></button><button data-do="browse"><i></i><span data-t="menuBrowse">순간</span></button><button data-do="trees"><i></i><span data-t="trees">트리</span></button><button data-do="games"><i></i><span data-t="plays">놀이</span></button><button data-do="lovees"><i></i><span data-t="menuLovees">러비</span></button><button data-do="add" class="add"><i></i><span data-t="save">담기</span></button><button data-do="space"><i></i><span data-t="menuSpace">나의 공간</span></button></nav>
-    <button id="langGo" class="round" data-lang-go data-tl="language" aria-haspopup="true" aria-controls="langPop"></button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button class="round" data-do="light" data-tl="light"></button><button class="line small" id="homeLogin" data-do="login" data-t="logIn">로그인</button><button class="round" id="meGo" data-do="me" data-tl="menuMe" data-tt="menuMe"></button></header>
+    <button id="langGo" class="round" data-lang-go data-tl="language" aria-haspopup="true" aria-controls="langPop"></button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button class="round" data-do="light" data-tl="light"></button><button class="line small" id="homeLogin" data-do="login" data-t="logIn">로그인</button><button class="round" id="meGo" data-do="me" data-tl="menuMe" data-tt="menuMe" aria-haspopup="true" aria-controls="quickOut" aria-expanded="false"></button></header>
+  <!-- #3060 A-6: 프로필(#meGo)을 누르면 [내 러비] · [나가기] 두 칸 메뉴 -->
+  <div id="quickOut" hidden><button type="button" id="quickMe" data-t="menuMe">내 러비</button><button type="button" id="quickOutGo" data-t="logOut">나가기</button></div>
   <main id="flow">
     <!-- 게스트 홈 hero(hero.js): 로그인 안 한 첫 화면 맨 위. 로그인 홈에서는 숨는다 -->
     <div id="heroSlot" hidden></div>
@@ -166,6 +168,7 @@
 <!-- 심기(plant.js): 나무가 옮겨 다니는 자리 -->
 <div id="planting" hidden><div id="carrier"></div><div id="plantActs"></div></div>
 <div id="bellPop" hidden></div>
+<section id="loadFail" role="alert" hidden></section>
 <div id="toast" popover="manual" role="status"></div>
 <div id="langPop" popover></div>
 

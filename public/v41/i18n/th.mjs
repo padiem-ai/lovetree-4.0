@@ -299,6 +299,7 @@ export default {
   "account.todayJournal": "บันทึกการใช้งานวันนี้",
   "account.home": "ไปหน้าแรก",
   "account.v5Preview": "ดู LoveTree 5 ใหม่",
+  "account.v51Preview": "ดู LoveTree 5.1 ใหม่",
   "shell.v5Preview": "ดู LoveTree 5",
   "account.logout": "ออกจากระบบ",
   "account.tierFree": "Free",

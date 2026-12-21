@@ -1857,3 +1857,291 @@ test('#2875 방문 화면 새로고침 뒤 내 공감이 유지되고 한 번 �
     }
   } finally { await browser.close(); }
 });
+
+// ── 1366 주요 화면 접근성 계약(이름 없는 조작 요소 0·대화 상자 Esc/초점 복귀) ──
+// ---- 1366 주요 화면: 이름 없는 조작 요소 0 · 대화 상자 Esc 닫기와 초점 복귀 ----
+// 그림자 DOM까지 훑어 글자·aria-label·연결된 label·title·img alt가 없는 조작 요소를 0으로 잡는다.
+// 대화 상자·메뉴는 열면 초점이 안으로 들어가고, Esc로 닫히고, 닫으면 연 단추로 돌아와야 한다.
+test('1366 주요 화면: 이름 없는 조작 요소 0 · 대화 상자 Esc 닫기와 초점 복귀', {skip: REQUIRE ? false : skip, timeout: 60000}, async () => {
+  if (skip) assert.fail(skip);
+  const { startVisitWorld } = await import('./helpers/visit-world-1929.mjs');
+  // 이 워크플로는 빌드 없이 public/을 띄운다. 첫 화면(orbit)은 빌드 산출물(dist/v41/home.html)에만 있어,
+  // 없으면 이 시험만 화면을 한 번 빌드해 실제 첫 화면 카드(.card/.surface)를 검사한다(있으면 그대로 쓴다).
+  if (!existsSync(new URL('../dist/v41/home.html', import.meta.url))) {
+    const { build } = await import('vite');
+    await build({ logLevel: 'silent' });
+  }
+  const world = await startVisitWorld({});
+  const browser = await chromium.launch({headless: true});
+  const findings = [];
+  const waitFrame = async (page, pattern, selector = '') => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const ok = await page.evaluate(({ source, selector }) => {
+        const frame = [...document.querySelectorAll('#view,#view-next')].filter((item) => !item.hidden).pop();
+        if (!frame) return false;
+        try {
+          const doc = frame.contentDocument;
+          return !!doc && new RegExp(source).test(doc.URL) && doc.readyState === 'complete' && (!selector || !!doc.querySelector(selector));
+        } catch { return false; }
+      }, {source: pattern, selector}).catch(() => false);
+      if (ok) return true;
+      await page.waitForTimeout(120);
+    }
+    return false;
+  };
+  const waitHome = async (page) => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const ok = await page.evaluate(() => {
+        const frame = [...document.querySelectorAll('#view,#view-next')].filter((item) => !item.hidden).pop();
+        try {
+          const doc = frame?.contentDocument;
+          return !!doc?.getElementById('orbit')?.shadowRoot?.querySelector('.card .surface');
+        } catch { return false; }
+      }).catch(() => false);
+      if (ok) return true;
+      await page.waitForTimeout(120);
+    }
+    return false;
+  };
+  const scanUnnamed = async (page, label) => {
+    for (const frame of page.frames()) {
+      if (frame.isDetached() || !frame.url().startsWith(world.origin)) continue;
+      let list = null, lastError = null;
+      // 화면 전환 중인 프레임은 평가 도중 문서가 바뀔 수 있다(Execution context was destroyed).
+      // 그때는 곧바로 실패로 세지 않고 그 프레임이 새 문서에 자리를 잡을 때까지 잠시 기다려 다시 잰다.
+      for (let attempt = 0; attempt < 5 && list === null; attempt++) {
+        if (frame.isDetached()) break;
+        try {
+          await frame.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {});
+          list = await frame.evaluate(() => {
+          const interactive = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="combobox"], [role="searchbox"], [role="option"]';
+          const blocked = (el) => {
+            for (let node = el; node; node = node.parentElement || node.getRootNode?.().host || null) {
+              if (node.hidden || node.inert || node.getAttribute?.('aria-hidden') === 'true') return true;
+              const style = getComputedStyle(node);
+              if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return true;
+            }
+            return false;
+          };
+          const nameOf = (el) => {
+            const label = el.getAttribute('aria-label');
+            if (label && label.trim()) return label.trim();
+            const labelledby = el.getAttribute('aria-labelledby');
+            if (labelledby) {
+              const root = el.getRootNode();
+              const text = labelledby.split(/\s+/).map((id) => root.getElementById?.(id)?.textContent || document.getElementById(id)?.textContent || '').join(' ').trim();
+              if (text) return text;
+            }
+            if (el.getAttribute('title')?.trim()) return el.getAttribute('title').trim();
+            if (el.tagName === 'INPUT') {
+              const type = (el.getAttribute('type') || 'text').toLowerCase();
+              if (['submit', 'button', 'reset'].includes(type) && el.value?.trim()) return el.value.trim();
+              if (type === 'image' && el.alt?.trim()) return el.alt.trim();
+            }
+            if (el.labels?.length) {
+              const text = [...el.labels].map((item) => item.textContent || '').join(' ').trim();
+              if (text) return text;
+            }
+            const imageAlt = el.querySelector?.('img[alt]');
+            if (imageAlt?.getAttribute('alt')?.trim()) return imageAlt.getAttribute('alt').trim();
+            const text = (el.innerText || el.textContent || el.getAttribute('value') || '').trim();
+            if (text) return text;
+            const labelled = el.querySelector?.('[aria-label]');
+            if (labelled?.getAttribute('aria-label')?.trim()) return labelled.getAttribute('aria-label').trim();
+            return '';
+          };
+          const describe = (el) => {
+            let out = el.tagName.toLowerCase();
+            if (el.id) out += '#' + el.id;
+            else if (typeof el.className === 'string' && el.className.trim()) out += '.' + el.className.trim().split(/\s+/)[0].slice(0, 30);
+            return out + ' :: ' + String(el.outerHTML || '').replace(/\s+/g, ' ').slice(0, 120);
+          };
+          const found = [];
+          const seen = new Set();
+          const walk = (root) => {
+            for (const el of root.querySelectorAll('*')) {
+              if (el.shadowRoot) walk(el.shadowRoot);
+              if (!el.matches(interactive) || seen.has(el)) continue;
+              seen.add(el);
+              if (el.disabled || blocked(el)) continue;
+              if (!nameOf(el)) found.push(describe(el));
+            }
+          };
+          walk(document);
+          return found;
+        });
+        } catch (error) {
+          lastError = error;
+          const message = String(error?.message || error);
+          if (!/Execution context was destroyed|because of a navigation|Cannot find context|detached/i.test(message)) break;
+          await page.waitForTimeout(150);
+        }
+      }
+      if (list === null) {
+        if (!frame.isDetached()) findings.push(`${label} [scan-error] ${lastError?.message || lastError || 'frame scan failed'}`);
+        continue;
+      }
+      for (const item of list) findings.push(`${label} [unnamed] ${item}`);
+    }
+  };
+  const expectFocusInside = async (page, label, id) => {
+    const inside = await page.evaluate((selector) => {
+      const dialog = typeof selector === 'string' && selector.startsWith('#') ? document.querySelector(selector) : document.getElementById(selector);
+      return !!dialog && dialog.contains(document.activeElement);
+    }, id);
+    if (!inside) findings.push(`${label} [focus] 연 창 안에 초점이 들어가지 않음`);
+  };
+  const expectEscCloseAndReturn = async (page, label, id, opener) => {
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((dialogId) => {
+      const dialog = document.getElementById(dialogId);
+      return !!dialog && (dialog.open === undefined ? dialog.hidden : !dialog.open);
+    }, id, {timeout: 5000}).catch(() => findings.push(`${label} [esc] Esc로 닫히지 않음`));
+    await page.waitForFunction((openerId) => document.activeElement?.id === openerId, opener, {timeout: 4000}).catch(async () => {
+      const now = await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || '');
+      findings.push(`${label} [focus-return] Esc 뒤 초점이 #${opener}로 돌아오지 않음 (지금: ${now})`);
+    });
+  };
+  try {
+    const guest = await browser.newContext({viewport: {width: 1366, height: 768}, locale: 'ko-KR', reducedMotion: 'reduce'});
+    await guest.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      return url.origin === world.origin ? route.continue() : route.abort();
+    });
+    const page = await guest.newPage();
+
+    // 첫 화면 — 카드 바깥은 자리만 맡는 div, 실제 단추(.surface)에 이름과 보이는 초점 테두리가 있다.
+    await page.goto(`${world.origin}/v41/`, {waitUntil: 'domcontentloaded', timeout: 30000});
+    if (!(await waitHome(page))) findings.push('home [not-ready] 첫 화면 카드가 준비되지 않음');
+    await scanUnnamed(page, 'home');
+    const homeState = await page.evaluate(() => {
+      const frame = [...document.querySelectorAll('#view,#view-next')].filter((item) => !item.hidden).pop();
+      const shadow = frame?.contentDocument?.getElementById('orbit')?.shadowRoot;
+      const surfaces = [...(shadow?.querySelectorAll('.card .surface') || [])];
+      const viewer = shadow?.getElementById('mediaViewerHome');
+      return {
+        outerButtons: shadow?.querySelectorAll('button.card').length ?? -1,
+        surfaces: surfaces.length,
+        bare: surfaces.filter((surface) => !(surface.getAttribute('aria-label') || '').trim()).length,
+        viewerInert: viewer?.inert === true
+      };
+    });
+    if (homeState.outerButtons !== 0) findings.push(`home [markup] 카드 바깥에 button.card가 ${homeState.outerButtons}개 남음`);
+    if (!homeState.surfaces || homeState.bare) findings.push(`home [name] 이름 없는 카드 단추 ${homeState.bare}/${homeState.surfaces}개`);
+    if (!homeState.viewerInert) findings.push('home [inert] 닫힌 크게 보기 창이 inert가 아님');
+    let focusedSurface = null;
+    for (let step = 0; step < 30 && !focusedSurface; step++) {
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(25);
+      focusedSurface = await page.evaluate(() => {
+        const frame = [...document.querySelectorAll('#view,#view-next')].filter((item) => !item.hidden).pop();
+        const doc = frame?.contentDocument;
+        const active = doc?.getElementById('orbit')?.shadowRoot?.activeElement;
+        if (!active?.classList?.contains('surface')) return null;
+        const style = doc.defaultView.getComputedStyle(active);
+        return {outlineStyle: style.outlineStyle, outlineWidth: parseFloat(style.outlineWidth) || 0};
+      });
+    }
+    if (!focusedSurface) findings.push('home [focus] Tab으로 카드 단추에 초점이 닿지 않음');
+    else if (focusedSurface.outlineStyle !== 'solid' || focusedSurface.outlineWidth < 2) findings.push(`home [focus] 카드 초점 테두리가 보이지 않음 (${focusedSurface.outlineStyle} ${focusedSurface.outlineWidth}px)`);
+
+    // 둘러보기 — 이름 없는 조작 요소 0, 정렬 단추에 허용되지 않는 aria-activedescendant 없음.
+    await page.goto(`${world.origin}/v41/#explore`, {waitUntil: 'domcontentloaded', timeout: 30000});
+    await page.locator('#community-panel[open]').waitFor({timeout: 15000}).catch(() => findings.push('explore [open] 둘러보기가 열리지 않음'));
+    await page.waitForTimeout(400);
+    await scanUnnamed(page, 'explore');
+    if (await page.evaluate(() => document.querySelector('.community-sort-trigger')?.hasAttribute('aria-activedescendant'))) findings.push('explore [aria] 정렬 단추에 aria-activedescendant가 남음');
+
+    // 방문 트리와 댓글 판 — 손님도 읽고, 쓰기 칸에 이름이 있고, Esc로 닫으면 댓글 단추로 초점이 돌아온다.
+    await page.goto(`${world.origin}/v41/#visit/${world.shareId}/tree`, {waitUntil: 'domcontentloaded', timeout: 30000});
+    if (!(await waitFrame(page, 'track61-tree\\.html'))) findings.push('visit-tree [not-ready] 방문 트리가 열리지 않음');
+    await page.locator('#lt-visitor-social').waitFor({state: 'visible', timeout: 15000}).catch(() => findings.push('visit-tree [button] 댓글 단추가 보이지 않음'));
+    await scanUnnamed(page, 'visit-tree');
+    await page.focus('#lt-visitor-social');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#community-preview[open]', {timeout: 10000}).catch(() => findings.push('visit-comments [open] 댓글 판이 열리지 않음'));
+    await page.waitForTimeout(500);
+    await expectFocusInside(page, 'visit-comments', 'community-preview');
+    await scanUnnamed(page, 'visit-comments');
+    const commentLabels = await page.evaluate(() => [...document.querySelectorAll('#community-preview textarea')].filter((area) => area.getClientRects().length).map((area) => (area.getAttribute('aria-label') || '').trim()));
+    if (!commentLabels.length || commentLabels.some((label) => !label)) findings.push('visit-comments [name] 댓글 입력 칸에 이름이 없음');
+    const textarea = page.locator('#community-preview textarea').first();
+    if (await textarea.count()) {
+      await textarea.focus();
+      await page.waitForSelector('.lt-login-prompt', {timeout: 8000}).catch(() => {});
+      await scanUnnamed(page, 'login-prompt');
+      const loginName = await page.evaluate(() => (document.querySelector('.lt-login-prompt a')?.textContent || '').trim());
+      if (!loginName) findings.push('login-prompt [name] 로그인 안내 링크에 이름이 없음');
+    }
+    await expectEscCloseAndReturn(page, 'visit-comments', 'community-preview', 'lt-visitor-social');
+
+    // 의견 보내기·새 소식 창 — 열면 초점이 안으로, Esc로 닫으면 연 단추로 돌아온다.
+    for (const [label, id, opener] of [['feedback', 'feedback-panel', 'feedback-link'], ['updates', 'updates-panel', 'updates-link']]) {
+      await page.goto(`${world.origin}/v41/`, {waitUntil: 'domcontentloaded', timeout: 30000});
+      await waitHome(page);
+      await page.evaluate((buttonId) => { const button = document.getElementById(buttonId); button?.focus(); button?.click(); }, opener);
+      await page.waitForSelector(`#${id}[open]`, {timeout: 6000}).catch(() => findings.push(`${label} [open] 창이 열리지 않음`));
+      await page.waitForTimeout(200);
+      await expectFocusInside(page, label, id);
+      await scanUnnamed(page, label);
+      await expectEscCloseAndReturn(page, label, id, opener);
+    }
+    await guest.close();
+
+    // 회원 화면: 서재·책·보드·지도·트리(도구 줄·순간 판) + 계정 메뉴 + 설정.
+    const owner = await browser.newContext({viewport: {width: 1366, height: 768}, locale: 'ko-KR', reducedMotion: 'reduce'});
+    await owner.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      return url.origin === world.origin ? route.continue() : route.abort();
+    });
+    await owner.addCookies([world.cookie('owner')]);
+    const member = await owner.newPage();
+    for (const [label, view, file] of [['shelf', 'shelf', 'track32-bookshelf'], ['book', 'book', 'track59-sketchbook'], ['board', 'board', 'track58-pinboard'], ['map', 'network', 'track56-network'], ['tree', 'tree', 'track61-tree']]) {
+      await member.goto(`${world.origin}/v41/?account=1#my/${view}?tree=${encodeURIComponent(world.treeId)}`, {waitUntil: 'domcontentloaded', timeout: 30000});
+      if (!(await waitFrame(member, `${file}\\.html`, label === 'tree' ? '.ts-card' : ''))) findings.push(`${label} [not-ready] 화면이 열리지 않음`);
+      await member.waitForTimeout(350);
+      await scanUnnamed(member, label);
+    }
+    // 순간 판(쪽지 포함)
+    await member.evaluate(() => {
+      const frame = [...document.querySelectorAll('#view,#view-next')].filter((item) => !item.hidden).pop();
+      frame?.contentDocument?.querySelector('.ts-card')?.click();
+    });
+    await member.waitForFunction(() => {
+      const frame = [...document.querySelectorAll('#view,#view-next')].filter((item) => !item.hidden).pop();
+      try { return !!frame?.contentDocument?.querySelector('#treeDetail:not([hidden])'); } catch { return false; }
+    }, null, {timeout: 8000}).catch(() => findings.push('tree-detail [open] 순간 판이 열리지 않음'));
+    await member.waitForTimeout(250);
+    await scanUnnamed(member, 'tree-detail');
+    // 계정 메뉴 — 메뉴 항목만 남기고 Esc로 닫으면 계정 단추로 초점이 돌아온다.
+    await member.goto(`${world.origin}/v41/?account=1#my/board?tree=${encodeURIComponent(world.treeId)}`, {waitUntil: 'domcontentloaded', timeout: 30000});
+    await waitFrame(member, 'track58-pinboard\\.html');
+    await member.waitForTimeout(300);
+    await member.focus('#account-avatar');
+    await member.keyboard.press('Enter');
+    await member.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, {timeout: 5000}).catch(() => findings.push('account-menu [open] 메뉴가 열리지 않음'));
+    await member.waitForTimeout(200);
+    await expectFocusInside(member, 'account-menu', 'account-popover');
+    await scanUnnamed(member, 'account-menu');
+    await expectEscCloseAndReturn(member, 'account-menu', 'account-popover', 'account-avatar');
+    // 설정 — 프로필 탭까지 초점이 들어가고, Esc로 닫으면 계정 단추로 돌아온다.
+    await member.focus('#account-avatar');
+    await member.keyboard.press('Enter');
+    await member.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, {timeout: 5000}).catch(() => {});
+    await member.focus('#account-open-settings');
+    await member.keyboard.press('Enter');
+    await member.waitForSelector('#account-settings[open]', {timeout: 8000}).catch(() => findings.push('settings [open] 설정 창이 열리지 않음'));
+    await member.waitForTimeout(250);
+    await expectFocusInside(member, 'settings', 'account-settings');
+    await scanUnnamed(member, 'settings');
+    await expectEscCloseAndReturn(member, 'settings', 'account-settings', 'account-avatar');
+    await owner.close();
+
+    assert.deepEqual(findings, [], `1366 주요 화면 접근성 계약 위반:\n${findings.join('\n')}`);
+  } finally {
+    await browser.close();
+    await world.close();
+  }
+});

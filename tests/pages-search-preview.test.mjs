@@ -43,8 +43,8 @@ function jsonReply(body, status = 200) {
 }
 
 const onRequest = createTreePreview();
-const call = (url, { ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0', method = 'GET', env = ENV, fetcher = null } = {}) =>
-  (fetcher ? createTreePreview({ fetcher }) : onRequest)({ request: new Request(url, { method, headers: { 'user-agent': ua } }), env });
+const call = (url, { ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0', method = 'GET', env = ENV, fetcher = null, headers = {} } = {}) =>
+  (fetcher ? createTreePreview({ fetcher }) : onRequest)({ request: new Request(url, { method, headers: { 'user-agent': ua, ...headers } }), env });
 
 test('링크 미리보기 봇에게는 og 카드 HTML 을 돌려준다', async () => {
   const fetcher = recorder(jsonReply(READ));
@@ -53,7 +53,12 @@ test('링크 미리보기 봇에게는 og 카드 HTML 을 돌려준다', async (
   assert.match(response.headers.get('content-type') || '', /text\/html/);
   const html = await response.text();
   assert.match(html, /<meta property="og:title" content="윤슬">/);
-  assert.match(html, /순간 2개 · 좋아하는 대상 아이브 · “첫 만남 스테이지”/);
+  // #3067: 언어 표시가 없는 요청(왼쪽 언어 없음)은 영어 카드다.
+  assert.match(html, /2 moments · Favorite subject 아이브 · “첫 만남 스테이지”/);
+  assert.match(html, /<html lang="en">/);
+  assert.match(html, /<meta property="og:site_name" content="LoveTree">/);
+  assert.match(html, /<meta property="og:locale" content="en_US">/);
+  assert.ok(html.includes('>Open in LoveTree</a>'), '열기 단추도 영어다');
   assert.match(html, /<meta property="og:image" content="https:\/\/i\.ytimg\.com\/vi\/dQw4w9WgXcQ\/hqdefault\.jpg">/);
   assert.doesNotMatch(html, /og:image:width/, 'YouTube 썸네일에는 1200×630 크기를 적지 않는다');
   assert.match(html, new RegExp(`<meta property="og:url" content="${PROD}/t/${SHARE_ID}">`));
@@ -115,9 +120,10 @@ test('유튜브 허용 그림만 쓰고 다른 외부·비공개·위험 주소�
 test('취소·삭제·없는 공유는 취소 카드(noindex)이고 사람은 앱의 안내 화면(공유 주소)으로 간다', async () => {
   for (const status of [404, 410]) {
     const fetcher = recorder(jsonReply({ error: { code: 'share_not_found' } }, status));
-    const bot = await call(`${DEV}/t/${SHARE_ID}`, { ua: 'kakaotalk 10.0', fetcher });
+    const bot = await call(`${DEV}/t/${SHARE_ID}?lang=ko`, { ua: 'kakaotalk 10.0', fetcher });
     const html = await bot.text();
     assert.match(html, /공유가 취소되었어요/);
+    assert.match(html, /<meta property="og:locale" content="ko_KR">/);
     assert.match(html, /<meta name="robots" content="noindex">/);
     assert.match(html, new RegExp(`<meta property="og:image" content="${CARD_IMAGE_URL}">`));
     const human = await call(`${PROD}/t/${SHARE_ID}`, { fetcher });
@@ -129,7 +135,7 @@ test('취소·삭제·없는 공유는 취소 카드(noindex)이고 사람은 �
 
 test('주소 형식이 밖이면 서버까지 가지 않고 취소 카드로 끝낸다', async () => {
   const fetcher = recorder(jsonReply(READ));
-  for (const path of ['/t/short', '/t/', '/t/has!special0000000000000', '/t/']) {
+  for (const path of ['/t/short?lang=ko', '/t/?lang=ko', '/t/has!special0000000000000?lang=ko', '/t/?lang=ko']) {
     const response = await call(`${DEV}${path}`, { ua: 'Googlebot/2.1' });
     assert.equal(response.status, 200, path);
     assert.match(await response.text(), /공유가 취소되었어요/);
@@ -142,7 +148,8 @@ test('서버에 닿지 못하면 중립 기본 카드(noindex)이고 사람은 �
   const bot = await call(`${DEV}/t/${SHARE_ID}`, { ua: 'Slackbot-LinkExpanding 1.0', fetcher });
   const html = await bot.text();
   assert.doesNotMatch(html, /공유가 취소되었어요/, '몰라서 단정하지 않는다');
-  assert.match(html, new RegExp(`<meta property="og:title" content="러브트리">`));
+  assert.match(html, new RegExp(`<meta property="og:title" content="LoveTree">`));
+  assert.match(html, /<meta property="og:locale" content="en_US">/);
   assert.match(html, /<meta name="robots" content="noindex">/);
   const human = await call(`${DEV}/t/${SHARE_ID}`, { fetcher });
   assert.equal(human.headers.get('location'), `${DEV}/v41/#share/${SHARE_ID}/book`);
@@ -166,15 +173,22 @@ test('shareCardFromRead — 첫 순간 기준은 공유가 처음 여는 순간(
   const card = shareCardFromRead(READ);
   assert.equal(card.view, 'board');
   assert.match(card.description, /“첫 만남 스테이지”/);
-  assert.doesNotMatch(card.description, /AI 테스터|AI 명예회원/, '일반 트리에는 표시하지 않는다');
+  assert.match(card.description, /^2 moments · Favorite subject 아이브/, '기본 언어는 영어다');
+  assert.doesNotMatch(card.description, /AI 테스터|AI honorary member|AI 명예회원/, '일반 트리에는 표시하지 않는다');
   // #611 3번: AI 명예회원 기록의 미리보기 카드 문구에는 'AI 명예회원'을 알린다(계정 정보는 넣지 않는다).
   const aiCard = shareCardFromRead({ ...READ, aiTester: true });
-  assert.match(aiCard.description, /AI 명예회원/, 'AI 명예회원 표시');
+  assert.match(aiCard.description, /AI honorary member/, 'AI 명예회원 표시(영어 기본)');
+  assert.match(shareCardFromRead({ ...READ, aiTester: true }, 'ko').description, /AI 명예회원/, '한국어 카드');
   assert.doesNotMatch(aiCard.description, /@/i, '이메일을 넣지 않는다');
   const fallen = shareCardFromRead({ share: { view: 'etc' }, tree: { title: '  ', subject: '', moments: [{ id: 'a', parentId: null, title: '혼자 남은 순간', url: '' }] } });
   assert.equal(fallen.view, 'book', '알 수 없는 view 는 책으로');
-  assert.equal(fallen.title, '러브트리', '제목이 비면 서비스 이름으로');
-  assert.match(fallen.description, /순간 1개 · “혼자 남은 순간”/);
+  assert.equal(fallen.title, 'LoveTree', '제목이 비면 서비스 이름으로');
+  assert.match(fallen.description, /1 moment · “혼자 남은 순간”/);
+  assert.match(shareCardFromRead(READ, 'es').description, /^2 momentos · Artista favorito 아이브 · “첫 만남 스테이지”$/);
+  assert.match(shareCardFromRead(READ, 'ja').description, /^瞬間 2個 · 好きな対象 아이브/);
+  assert.match(shareCardFromRead(READ, 'pt').description, /^2 momentos · Artista favorito 아이브/);
+  assert.match(shareCardFromRead(READ, 'th').description, /^2 โมเมนต์ · สิ่งที่ชอบ 아이브/);
+  assert.match(shareCardFromRead(READ, 'ko').description, /^순간 2개 · 좋아하는 대상 아이브 · “첫 만남 스테이지”$/);
 });
 
 test('youtubeVideoId 는 thumb-fallback youtubeIdFrom 과 같은 판정이다', () => {
@@ -342,4 +356,55 @@ test('#1443 /u/<공개 아이디>는 사람을 앱 주소 #u/<아이디>로 넘�
   assert.match(html, /#u\/tree_keeper/);
   assert.ok(!/<title>[^<]*tree_keeper/.test(html) && !/og:(?:title|description)" content="[^"]*tree_keeper/.test(html), '카드 제목·설명에 아이디를 적지 않는다');
   assert.equal((await go(`${DEV}/u/tree_keeper`, human, 'POST')).status, 405);
+});
+
+test('#3067 공유 미리보기는 요청 언어를 따른다 — ?lang 우선 · Accept-Language · 없으면 en', async () => {
+  const { previewLang } = await import('../functions/_lib/tree-preview.mjs');
+  const ua = 'whatsapp/2.23';
+  // 1) 주소의 ?lang 이 먼저다(Accept-Language 보다 우선).
+  {
+    const response = await call(`${DEV}/t/${SHARE_ID}?lang=es`, { ua, headers: { 'accept-language': 'ja-JP,ja;q=0.9' }, fetcher: recorder(jsonReply(READ)) });
+    const html = await response.text();
+    assert.match(html, /<html lang="es">/);
+    assert.match(html, /<meta property="og:site_name" content="LoveTree">/);
+    assert.match(html, /<meta property="og:locale" content="es_ES">/);
+    assert.match(html, /<meta property="og:description" content="2 momentos · Artista favorito 아이브 · “첫 만남 스테이지”">/);
+    assert.ok(html.includes('>Abrir en LoveTree</a>'));
+  }
+  // 2) ?lang 이 없으면 Accept-Language 의 첫 아는 말을 따른다(지역·가중치 꼬리는 무시).
+  {
+    const response = await call(`${DEV}/t/${SHARE_ID}`, { ua, headers: { 'accept-language': 'fr-FR,fr;q=0.9,pt-BR;q=0.8,en;q=0.5' }, fetcher: recorder(jsonReply(READ)) });
+    const html = await response.text();
+    assert.match(html, /<html lang="pt-BR">/);
+    assert.match(html, /<meta property="og:locale" content="pt_BR">/);
+    assert.match(html, /<meta property="og:description" content="2 momentos · Artista favorito 아이브 · “첫 만남 스테이지”">/);
+    assert.ok(html.includes('>Abrir no LoveTree</a>'));
+  }
+  // 3) 둘 다 없거나 모르는 말뿐이면 영어다.
+  {
+    const response = await call(`${DEV}/t/${SHARE_ID}`, { ua, headers: { 'accept-language': 'fr-FR,de;q=0.8' }, fetcher: recorder(jsonReply(READ)) });
+    const html = await response.text();
+    assert.match(html, /<html lang="en">/);
+    assert.match(html, /<meta property="og:locale" content="en_US">/);
+    assert.ok(html.includes('>Open in LoveTree</a>'));
+  }
+  // 4) 한국어·일본어·태국어 카드.
+  for (const [lang, locale, marker] of [['ko', 'ko_KR', '순간 2개 · 좋아하는 대상 아이브 · “첫 만남 스테이지”'], ['ja', 'ja_JP', '瞬間 2個 · 好きな対象 아이브 · “첫 만남 스테이지”'], ['th', 'th_TH', '2 โมเมนต์ · สิ่งที่ชอบ 아이브 · “첫 만남 스테이지”']]) {
+    const response = await call(`${DEV}/t/${SHARE_ID}?lang=${lang}`, { ua, fetcher: recorder(jsonReply(READ)) });
+    const html = await response.text();
+    assert.match(html, new RegExp(`<meta property="og:locale" content="${locale}">`), lang);
+    assert.ok(html.includes(`<meta property="og:description" content="${marker}">`), lang + ' 설명');
+  }
+  // 5) 취소 카드와 서버 없음 기본 카드도 같은 언어 규칙을 따른다.
+  {
+    const gone = await call(`${PROD}/t/${SHARE_ID}`, { ua, headers: { 'accept-language': 'es-MX,es;q=0.9' }, fetcher: recorder(jsonReply({ error: { code: 'share_not_found' } }, 404)) });
+    const html = await gone.text();
+    assert.match(html, /<meta property="og:locale" content="es_ES">/);
+    assert.ok(html.includes('Este enlace para compartir fue cancelado'));
+  }
+  // 6) previewLang 직접 확인.
+  assert.equal(previewLang(new Request('https://x/t/id'), new URL('https://x/t/id')), 'en');
+  assert.equal(previewLang(new Request('https://x/t/id?lang=ko', { headers: { 'accept-language': 'es' } }), new URL('https://x/t/id?lang=ko')), 'ko');
+  assert.equal(previewLang(new Request('https://x/t/id', { headers: { 'accept-language': 'es-MX' } }), new URL('https://x/t/id')), 'es');
+  assert.equal(previewLang(new Request('https://x/t/id', { headers: { 'accept-language': 'de-DE,th;q=0.7' } }), new URL('https://x/t/id')), 'th');
 });

@@ -269,7 +269,8 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    // #1439: 순간 정리의 옮기기·복사하기 한 번(organizeMoments)과 그 되돌리기(undoOrganize)도 같은 길이다.
    // 되돌리기에 쓸 기록(record)과 결과 숫자(summary)를 함께 돌려준다.
    if(action==='quickAdd'||action==='moveMoment'||action==='treeFromMoments'||action==='organizeMoments'||action==='undoOrganize'){
-     const result=action==='quickAdd'?quickAdd(document,input)
+     // #3067: 트리가 하나도 없을 때 새로 만드는 기본 트리 이름도 화면 언어를 따른다(이미 있는 트리 이름은 그대로).
+     const result=action==='quickAdd'?quickAdd(document,{inboxTitle:t('quickAdd.inbox'),...input})
        :action==='moveMoment'?moveMoment(document,selection.treeId,selection.momentId,input.toTreeId,input.parentId)
        :action==='organizeMoments'?organizeMoments(document,{mode:input.mode,fromTreeId:selection.treeId,momentIds:input.momentIds,toTreeIds:input.toTreeIds,skip:input.skip,newTreeName:input.newTreeName})
        :action==='undoOrganize'?undoOrganize(document,input.record)

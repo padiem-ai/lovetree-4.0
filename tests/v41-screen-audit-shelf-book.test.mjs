@@ -549,9 +549,19 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
             return {withUI,withFallback,delta};
           });
           // #2283: 바깥 문서의 로고 칸(.brand)과 아래 링크 줄(.home-links)은 글꼴이 늦게 와도 폭·높이가 그대로여야 한다.
-          const outerBoxes=await page.evaluate(()=>{
+          // #3056 보완: 로고 칸은 글꼴과 상관없이 고정 폭(넓은 화면 109·좁은 화면 50)을 쓰므로, UI 글꼴과 대체 글꼴의
+          // 로고 칸 위치·폭을 두 번 재어 흔들림 0을 확인한다.
+          const outerBoxes=await page.evaluate(async()=>{
             const box=sel=>{const e=document.querySelector(sel);if(!e)return null;const r=e.getBoundingClientRect();return [Math.round(r.x*100)/100,Math.round(r.y*100)/100,Math.round(r.width*100)/100,Math.round(r.height*100)/100];};
-            return {brand:box('.app-header .brand'),links:box('.home-links')};
+            const before={brand:box('.app-header .brand'),links:box('.home-links')};
+            const style=document.createElement('style');
+            style.textContent=".app-header .brand>span{font-family:'LT UI Metric Fallback KR','LT UI Metric Fallback Noto','LT UI Metric Fallback Apple','Noto Sans KR',system-ui,sans-serif!important}";
+            document.head.append(style);
+            await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+            const fallback={brand:box('.app-header .brand'),links:box('.home-links')};
+            style.remove();
+            await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+            return {...before,fallback};
           });
           const item={owner,width,theme,i,outer,inner:shape.cls,innerSources:shape.sources,flag:shape.flag,cards:shape.cards,fontStability,outerBoxes,errors};
           if(dir&&i===0){mkdirSync(dir,{recursive:true});await page.screenshot({path:join(dir,phase+'-'+owner+'-'+width+'-'+theme+'.jpg'),type:'jpeg',quality:70});}
@@ -601,8 +611,10 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
       if(r.pixelContrast)assert.ok(r.pixelContrast.every(c=>c.ratio!==null&&c.ratio>=4.5),JSON.stringify(r.pixelContrast));
       const top=r.outer<.01?'':'\n움직임 큰 순 (0~5초, 최대 8개):\n'+(outerTop.get([r.owner,r.width,r.theme,r.i].join('|'))||[]).map(e=>`  ${e.value} @${e.time}ms ${e.nodes.join(' | ')||'(소스 없음)'}`).join('\n')||'  (움직임 없음)';
       assert.ok(r.outer<.01&&r.inner<.01,JSON.stringify({owner:r.owner,width:r.width,theme:r.theme,i:r.i,outer:r.outer,inner:r.inner,innerSources:r.innerSources||[]})+top);
-      // #2283·#3031: 바깥 로고 칸은 넓은 화면 101px, 좁은 화면 50px로 고정되고, 아래 링크 줄은 방문 서재에서도 높이 44px여야 한다(글꼴 교체 때 밀리지 않게).
-      if(r.outerBoxes?.brand)assert.equal(r.outerBoxes.brand[2],r.width===1440?101:50,'로고 칸 폭 '+JSON.stringify(r.outerBoxes));
+      // #2283·#3031·#3056: 바깥 로고 칸은 글꼴과 상관없이 넓은 화면 109px, 좁은 화면 50px 고정이고, 아래 링크 줄은 방문 서재에서도 높이 44px여야 한다.
+      // 글꼴이 바뀔 때 로고 칸이 흔들리지 않는지(위치·폭 차이 0.5px 이하)를 숫자로 확인한다.
+      if(r.outerBoxes?.brand){const fixedBrand=r.width===1440?109:50;assert.equal(r.outerBoxes.brand[2],fixedBrand,'로고 칸 고정 폭 '+JSON.stringify(r.outerBoxes));}
+      if(r.outerBoxes?.brand&&r.outerBoxes?.fallback?.brand){const a=r.outerBoxes.brand,b=r.outerBoxes.fallback.brand;const delta=Math.max(Math.abs(a[0]-b[0]),Math.abs(a[2]-b[2]));assert.ok(delta<=0.5,`${r.owner} ${r.width} ${r.theme}: 글꼴이 바뀔 때 로고 칸이 ${delta}px 흔들린다 `+JSON.stringify(r.outerBoxes));}
       if(r.owner==='visit'&&r.outerBoxes?.links&&r.outerBoxes.links[2]>0)assert.equal(r.outerBoxes.links[3],44,'방문 서재 아래 링크 줄 높이 '+JSON.stringify(r.outerBoxes));
       assert.deepEqual(r.errors,[]);
     }
