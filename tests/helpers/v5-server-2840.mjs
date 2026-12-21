@@ -602,3 +602,372 @@ export const cupAudit = (p) => p.evaluate(() => {
     bad: /undefined|\bnull\b|NaN/.test(d.textContent || '')
   };
 });
+
+// #3045·#3043: 러브트리 5 화면 '누름 칸 주인' 확인 도우미. page.evaluate(auditHitOwners, { within }) 로 페이지 안에서 돈다(바깥 값 없이 스스로 서는 함수).
+// · 화면에 보이는 단추·링크·입력·고르개를 찾아, 보이는 사각형에 ::before/::after 의 absolute 확장(pointer-events 가 none 이 아닌 것)을 합친
+//   '누름 칸'을 잡고, 가운데와 네 가장자리 안쪽 점을 elementFromPoint 로 찍어 그 요소(또는 그 안의 요소)가 잡히는지 본다.
+// · 다른 요소가 잡히면 무엇이 덮었는지(태그#아이디.클래스 + 읽기 이름)를 적는다.
+// · v5 는 열린 그림자 뿌리(#door·#arcade·#treeShape 안 .limeBox 등)를 쓰므로 열린 그림자 뿌리 안까지 같은 방식으로 잰다.
+// · 숨은 것(display·visibility·opacity 0, [hidden]·[inert] 안, pointer-events none)과 화면 밖은 뺀다. '화면 밖'은 뷰포트 밖이거나
+//   스크롤·overflow 상자 안에서 잘려 나가 가운데가 보이지 않는 것까지다(그 상자들의 보이는 사각형과 겹쳐서 잰다).
+// · 모달 창(dialog:modal)이 열려 있으면 그 창 안의 것만 센다(뒤 화면은 그때 누를 수 없다). within 을 주면 그 안의 것만 센다(열린 시트·판).
+// · radio·checkbox 입력은 감싼 label 이 누름 칸이므로 label 안에 있으면 따로 세지 않는다.
+// · 이웃 누름 칸이 겹치는 쌍(기하 사각형, 겹침 폭·높이 모두 0.75px 초과)도 함께 적는다(서로 품는 관계는 뺀다).
+export function auditHitOwners({ only = '', within = '' } = {}) {
+  const SEL = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"]';
+  const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+  const len = (v, dim) => { const s = String(v == null ? '' : v); return s.endsWith('%') ? (dim * parseFloat(s)) / 100 : px(s); };
+  const roots = [];
+  const seen = new Set();
+  const addRoot = (root) => {
+    if (!root || seen.has(root)) return;
+    seen.add(root); roots.push(root);
+    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) addRoot(el.shadowRoot);
+  };
+  addRoot(document);
+  const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const nameOf = (el) => clean(el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder') || el.textContent || el.value || '').slice(0, 26);
+  const describe = (node) => {
+    if (!node) return '(없음)';
+    if (node === document || node === document.documentElement) return 'document';
+    if (!node.tagName) return String(node.nodeName || 'node');
+    const id = node.id ? '#' + node.id : '';
+    const cls = typeof node.className === 'string' && node.className.trim() ? '.' + node.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
+    const label = clean(node.getAttribute && (node.getAttribute('aria-label') || node.textContent || '')).slice(0, 18);
+    return node.tagName.toLowerCase() + id + cls + (label ? ' "' + label + '"' : '');
+  };
+  const composedParent = (n) => (n && n.parentNode) ? n.parentNode : (n && n.host ? n.host : null);
+  const composedContains = (outer, inner) => { for (let n = inner; n; n = composedParent(n)) if (n === outer) return true; return false; };
+  // 뒤집힌 면(backface-visibility:hidden 인 자신·조상의 변환이 90도 넘게 돌아 뒤를 보이면)은 화면에 안 보인다 — 숨은 것으로 친다.
+  const matOfT = (str) => {
+    if (!str || str === 'none') return null;
+    const m3 = /matrix3d(([^)]+))/.exec(str), m2 = /matrix(([^)]+))/.exec(str);
+    if (m3) return m3[1].split(',').map(Number);
+    if (m2) { const v = m2[1].split(',').map(Number); return [v[0], v[1], 0, 0, v[2], v[3], 0, 0, 0, 0, 1, 0, v[4], v[5], 0, 1]; }
+    return null;
+  };
+  const mulT = (A, B) => { const R = new Array(16); for (let c = 0; c < 4; c += 1) for (let r = 0; r < 4; r += 1) { let v = 0; for (let k = 0; k < 4; k += 1) v += A[k * 4 + r] * B[c * 4 + k]; R[c * 4 + r] = v; } return R; };
+  const backHidden = (el) => {
+    const chain = [];
+    for (let x = el; x && x.nodeType === 1; x = composedParent(x)) chain.push(x);
+    let M = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    for (let i = chain.length - 1; i >= 0; i -= 1) {
+      const cs = getComputedStyle(chain[i]);
+      const t = matOfT(cs.transform); if (t) M = mulT(M, t);
+      if (cs.backfaceVisibility === 'hidden' && M[10] <= 0.01) return true;
+    }
+    return false;
+  };
+  const innermostAt = (x, y) => {
+    let top = document.elementFromPoint(x, y);
+    while (top && top.shadowRoot) {
+      const sr = top.shadowRoot;
+      const inner = typeof sr.elementFromPoint === 'function' ? sr.elementFromPoint(x, y) : null;
+      if (!inner || inner === top) break;
+      top = inner;
+    }
+    return top;
+  };
+  // 누름 칸: 보이는 사각형 + ::before/::after absolute 확장(inset·width·height·translate).
+  // 보기 칸이 scale 로 줄어든 판(트리 보기 --z)에서는 의사 요소 inset(로컬 px)을 화면 배율만큼 곱해 더한다.
+  const hitOf = (el, r) => {
+    const s = getComputedStyle(el);
+    const zx = el.offsetWidth ? r.width / el.offsetWidth : 1, zy = el.offsetHeight ? r.height / el.offsetHeight : 1;
+    const scaled = (v, dim, z) => { const str = String(v == null ? '' : v); return str.endsWith('%') ? (dim * parseFloat(str)) / 100 : px(str) * z; };
+    const bl = px(s.borderLeftWidth), bt = px(s.borderTopWidth), br = px(s.borderRightWidth), bb = px(s.borderBottomWidth);
+    const pL = r.left + bl * zx, pR = r.right - br * zx, pT = r.top + bt * zy, pB = r.bottom - bb * zy;
+    let L = r.left, T = r.top, R = r.right, B = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const cs = getComputedStyle(el, ps);
+      if (!cs || cs.content === 'none' || cs.content === 'normal' || cs.display === 'none') continue;
+      if (cs.position !== 'absolute' && cs.position !== 'fixed') continue;
+      if (cs.pointerEvents === 'none') continue;
+      if (cs.left === 'auto' && cs.right === 'auto' && cs.top === 'auto' && cs.bottom === 'auto') continue;
+      const wRaw = cs.width, hRaw = cs.height;
+      const w = (wRaw === 'auto' || wRaw === '') ? null : scaled(wRaw, pR - pL, zx);
+      const h = (hRaw === 'auto' || hRaw === '') ? null : scaled(hRaw, pB - pT, zy);
+      const lf = cs.left === 'auto' ? null : scaled(cs.left, pR - pL, zx), rt = cs.right === 'auto' ? null : scaled(cs.right, pR - pL, zx);
+      const tp = cs.top === 'auto' ? null : scaled(cs.top, pB - pT, zy), bt2 = cs.bottom === 'auto' ? null : scaled(cs.bottom, pB - pT, zy);
+      // 크기(width/height)가 있으면 그 값과 left/top 이 이긴다(CSS: 양쪽이 다 정해지면 left·top·width 우선) — 없을 때만 left+right / top+bottom 으로 늘린다.
+      let l, rr, t, b;
+      if (w !== null) { if (lf !== null) { l = pL + lf; rr = l + w; } else if (rt !== null) { rr = pR - rt; l = rr - w; } else { l = pL; rr = l + w; } }
+      else { l = lf !== null ? pL + lf : pL; rr = rt !== null ? pR - rt : pR; }
+      if (h !== null) { if (tp !== null) { t = pT + tp; b = t + h; } else if (bt2 !== null) { b = pB - bt2; t = b - h; } else { t = pT; b = t + h; } }
+      else { t = tp !== null ? pT + tp : pT; b = bt2 !== null ? pB - bt2 : pB; }
+      if (cs.transform && cs.transform !== 'none') {
+        const m = /matrix\(([^)]+)\)/.exec(cs.transform);
+        if (m) { const n = m[1].split(',').map(Number); const tx = (n[4] || 0) * zx, ty = (n[5] || 0) * zy; l += tx; rr += tx; t += ty; b += ty; }
+      }
+      // 누름 확장으로 보는 것은 요소만큼 넓고(폭 75% 이상) 높이도 절반 이상인 것만이다 — 화살표·밑줄 같은 작은 장식 의사 요소는 뺀다.
+      if (rr > l && b > t && (rr - l) >= r.width * 0.75 && (b - t) >= r.height * 0.5) { L = Math.min(L, l); T = Math.min(T, t); R = Math.max(R, rr); B = Math.max(B, b); }
+    }
+    return [L, T, R - L, B - T];
+  };
+  // 보이는 창: 뷰포트 ∩ (스크롤·overflow 로 잘라 내는 조상들의 보이는 사각형). position:fixed 요소는 transform 조상이 아닌 한 그 위 조상에 안 잘린다.
+  const clipOf = (el) => {
+    let L = 0, T = 0, R = innerWidth, B = innerHeight, fixed = false;
+    let n = el;
+    while (n && n.nodeType === 1) {
+      const cs = getComputedStyle(n);
+      if (cs.position === 'fixed') fixed = true;
+      const parent = composedParent(n);
+      if (!parent || parent.nodeType !== 1) break;
+      const ps = getComputedStyle(parent);
+      const clipX = ps.overflowX !== 'visible', clipY = ps.overflowY !== 'visible';
+      const fixedBox = ps.transform !== 'none' || ps.filter !== 'none' || ps.perspective !== 'none' || /paint|layout|strict|content/.test(ps.contain || '') || /transform|filter|perspective/.test(ps.willChange || '');
+      if ((clipX || clipY) && (!fixed || fixedBox)) {
+        const pr = parent.getBoundingClientRect();
+        if (clipX) { L = Math.max(L, pr.left + px(ps.borderLeftWidth)); R = Math.min(R, pr.right - px(ps.borderRightWidth)); }
+        if (clipY) { T = Math.max(T, pr.top + px(ps.borderTopWidth)); B = Math.min(B, pr.bottom - px(ps.borderBottomWidth)); }
+      }
+      if (ps.position === 'fixed' && !clipX && !clipY) fixed = true;
+      n = parent;
+    }
+    return { L, T, R, B };
+  };
+  // 모달 창이 열려 있으면 그 안만 센다.
+  let modal = null;
+  for (const root of roots) {
+    for (const dlg of root.querySelectorAll('dialog')) {
+      if (!dlg.open) continue;
+      try { if (dlg.matches(':modal')) modal = dlg; } catch { }
+    }
+  }
+  const rows = [];
+  for (const root of roots) {
+    for (const el of root.querySelectorAll(SEL)) {
+      if (only && !el.matches(only)) continue;
+      if (within && !el.closest(within)) continue;
+      if (modal && !composedContains(modal, el)) continue;
+      const type = String(el.type || '').toLowerCase();
+      if ((type === 'radio' || type === 'checkbox') && el.closest('label')) continue;
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || Number(cs.opacity) === 0 || cs.pointerEvents === 'none') continue;
+      if (backHidden(el)) continue;
+      if (r.width < 1 || r.height < 1) continue;
+      if (el.closest('[hidden], [inert]')) continue;
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const clip = clipOf(el);
+      if (cx <= clip.L || cx >= clip.R || cy <= clip.T || cy >= clip.B) continue; // 화면 밖이거나 잘려 안 보인다
+      const hit = hitOf(el, r);
+      const L = hit[0], T = hit[1], R = L + hit[2], B = T + hit[3];
+      const near = Math.min(1.5, hit[2] / 4, hit[3] / 4);
+      const pts = { center: [cx, cy], top: [(L + R) / 2, T + near], bottom: [(L + R) / 2, B - near], left: [L + near, cy], right: [R - near, cy] };
+      const miss = [];
+      for (const [at, [x, y]] of Object.entries(pts)) {
+        if (!(x > clip.L && x < clip.R && y > clip.T && y < clip.B)) continue; // 잘려 나간 가장자리는 재지 않는다
+        const top = innermostAt(x, y);
+        if (!composedContains(el, top)) miss.push({ at, x: Math.round(x), y: Math.round(y), cover: describe(top) });
+      }
+      rows.push({
+        name: (el.id ? '#' + el.id : '') + (nameOf(el) ? ' ' + nameOf(el) : ''),
+        tag: el.tagName.toLowerCase(), root: root === document ? 'doc' : (root.host ? describe(root.host).split(' ')[0] : 'shadow'),
+        rect: [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10),
+        hit: [L, T, hit[2], hit[3]].map((v) => Math.round(v * 10) / 10),
+        clipBox: [Math.max(L, clip.L), Math.max(T, clip.T), Math.min(L + hit[2], clip.R), Math.min(T + hit[3], clip.B)],
+        hitW: Math.round(hit[2] * 10) / 10, hitH: Math.round(hit[3] * 10) / 10,
+        visW: Math.round(r.width * 10) / 10, visH: Math.round(r.height * 10) / 10,
+        miss
+      });
+    }
+  }
+  // 이웃 누름 칸 겹침(서로 품는 관계는 뺀다).
+  const overlaps = [];
+  for (let i = 0; i < rows.length; i += 1) for (let j = i + 1; j < rows.length; j += 1) {
+    const a = rows[i], b = rows[j];
+    const ax = [a.clipBox[0], a.clipBox[2]], ay = [a.clipBox[1], a.clipBox[3]];
+    const bx = [b.clipBox[0], b.clipBox[2]], by = [b.clipBox[1], b.clipBox[3]];
+    const ox = Math.min(ax[1], bx[1]) - Math.max(ax[0], bx[0]);
+    const oy = Math.min(ay[1], by[1]) - Math.max(ay[0], by[0]);
+    if (ox > 0.75 && oy > 0.75) {
+      const aInB = ax[0] >= bx[0] - 0.5 && ax[1] <= bx[1] + 0.5 && ay[0] >= by[0] - 0.5 && ay[1] <= by[1] + 0.5;
+      const bInA = bx[0] >= ax[0] - 0.5 && bx[1] <= ax[1] + 0.5 && by[0] >= ay[0] - 0.5 && by[1] <= ay[1] + 0.5;
+      if (!aInB && !bInA) overlaps.push({ a: a.name, b: b.name, w: Math.round(ox * 10) / 10, h: Math.round(oy * 10) / 10 });
+    }
+  }
+  const small = rows.filter((r) => r.hitW < 43.5 || r.hitH < 43.5).map((r) => r.name + ' ' + r.hitW.toFixed(1) + '×' + r.hitH.toFixed(1));
+  const misses = rows.filter((r) => r.miss.length).map((r) => ({ name: r.name, miss: r.miss }));
+  return { count: rows.length, misses, small, overlaps, overflowX: document.documentElement.scrollWidth - innerWidth, rows };
+}
+
+// #3045 겹침 허용 화면(보기: 부채꼴 표지·카드 위 핀 등 일부러 겹쳐 그리는 화면)용 '보이는 대로 눌림' 검사.
+// page.evaluate(auditOverlapOwners) 로 페이지 안에서 돈다. 규칙:
+//  1) 각 항목의 보이는 사각형 안을 격자로 찍어 elementFromPoint(가장 안쪽 그림자 뿌리까지)로 본다.
+//     - 그 항목(또는 그 안 요소)이 맨 위에 잡히면 그 항목이 눌린다(owned).
+//     - 다른 항목이 잡혔는데 그 점이 그 항목의 '보이는 사각형' 안이면 → 겹쳐 그린 디자인(covered).
+//     - 다른 항목이 잡혔는데 그 항목의 보이는 사각형 밖이면 → 투명한 누름 칸(::after/::before 확장)이 이웃을 덮음(padSteal) → 실패.
+//     - 어느 항목도 아닌 요소가 맨 위이면 → 그 요소가 다른 항목(단추)을 품은 판/도구 줄이면 덮인 것(covered), 아니면 가로챔(blocked) → 실패.
+//  2) 모든 항목은 눌리는 점이 하나 이상 있어야 한다(unreachable = 0).
+//  3) 44px 누름 칸 규칙은 앞에 나온(다른 항목에 보이는 사각형으로 가리지 않은) 항목에만 건다(front).
+export function auditOverlapOwners({ within = '' } = {}) {
+  const SEL = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"]';
+  const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+  const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const roots = [];
+  const seen = new Set();
+  const addRoot = (root) => { if (!root || seen.has(root)) return; seen.add(root); roots.push(root); for (const el of root.querySelectorAll('*')) if (el.shadowRoot) addRoot(el.shadowRoot); };
+  addRoot(document);
+  const describe = (node) => {
+    if (!node) return '(없음)';
+    if (!node.tagName) return String(node.nodeName || 'node');
+    const id = node.id ? '#' + node.id : '';
+    const cls = typeof node.className === 'string' && node.className.trim() ? '.' + node.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
+    return node.tagName.toLowerCase() + id + cls;
+  };
+  const composedParent = (n) => (n && n.parentNode) ? n.parentNode : (n && n.host ? n.host : null);
+  const composedContains = (outer, inner) => { for (let n = inner; n; n = composedParent(n)) if (n === outer) return true; return false; };
+  // 뒤집힌 면(backface-visibility:hidden 인 자신·조상의 변환이 90도 넘게 돌아 뒤를 보이면)은 화면에 안 보인다 — 숨은 것으로 친다.
+  const matOfT = (str) => {
+    if (!str || str === 'none') return null;
+    const m3 = /matrix3d(([^)]+))/.exec(str), m2 = /matrix(([^)]+))/.exec(str);
+    if (m3) return m3[1].split(',').map(Number);
+    if (m2) { const v = m2[1].split(',').map(Number); return [v[0], v[1], 0, 0, v[2], v[3], 0, 0, 0, 0, 1, 0, v[4], v[5], 0, 1]; }
+    return null;
+  };
+  const mulT = (A, B) => { const R = new Array(16); for (let c = 0; c < 4; c += 1) for (let r = 0; r < 4; r += 1) { let v = 0; for (let k = 0; k < 4; k += 1) v += A[k * 4 + r] * B[c * 4 + k]; R[c * 4 + r] = v; } return R; };
+  const backHidden = (el) => {
+    const chain = [];
+    for (let x = el; x && x.nodeType === 1; x = composedParent(x)) chain.push(x);
+    let M = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    for (let i = chain.length - 1; i >= 0; i -= 1) {
+      const cs = getComputedStyle(chain[i]);
+      const t = matOfT(cs.transform); if (t) M = mulT(M, t);
+      if (cs.backfaceVisibility === 'hidden' && M[10] <= 0.01) return true;
+    }
+    return false;
+  };
+  const clipOf = (el) => {
+    let L = 0, T = 0, R = innerWidth, B = innerHeight, fixed = false, n = el;
+    while (n && n.nodeType === 1) {
+      const cs = getComputedStyle(n); if (cs.position === 'fixed') fixed = true;
+      const parent = composedParent(n); if (!parent || parent.nodeType !== 1) break;
+      const ps = getComputedStyle(parent);
+      const clipX = ps.overflowX !== 'visible', clipY = ps.overflowY !== 'visible';
+      const fixedBox = ps.transform !== 'none' || ps.filter !== 'none' || ps.perspective !== 'none' || /paint|layout|strict|content/.test(ps.contain || '') || /transform|filter|perspective/.test(ps.willChange || '');
+      if ((clipX || clipY) && (!fixed || fixedBox)) {
+        const pr = parent.getBoundingClientRect();
+        if (clipX) { L = Math.max(L, pr.left + px(ps.borderLeftWidth)); R = Math.min(R, pr.right - px(ps.borderRightWidth)); }
+        if (clipY) { T = Math.max(T, pr.top + px(ps.borderTopWidth)); B = Math.min(B, pr.bottom - px(ps.borderBottomWidth)); }
+      }
+      if (ps.position === 'fixed' && !clipX && !clipY) fixed = true;
+      n = parent;
+    }
+    return { L, T, R, B };
+  };
+  const hitOf = (el, r) => {
+    const s = getComputedStyle(el);
+    const zx = el.offsetWidth ? r.width / el.offsetWidth : 1, zy = el.offsetHeight ? r.height / el.offsetHeight : 1;
+    const scaled = (v, dim, z) => { const str = String(v == null ? '' : v); return str.endsWith('%') ? (dim * parseFloat(str)) / 100 : px(str) * z; };
+    const bl = px(s.borderLeftWidth) * zx, bt = px(s.borderTopWidth) * zy, br = px(s.borderRightWidth) * zx, bb = px(s.borderBottomWidth) * zy;
+    const pL = r.left + bl, pR = r.right - br, pT = r.top + bt, pB = r.bottom - bb;
+    let L = r.left, T = r.top, R = r.right, B = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const cs = getComputedStyle(el, ps);
+      if (!cs || cs.content === 'none' || cs.content === 'normal' || cs.display === 'none') continue;
+      if (cs.position !== 'absolute' && cs.position !== 'fixed') continue;
+      if (cs.pointerEvents === 'none') continue;
+      if (cs.left === 'auto' && cs.right === 'auto' && cs.top === 'auto' && cs.bottom === 'auto') continue;
+      const wRaw = cs.width, hRaw = cs.height;
+      const w = (wRaw === 'auto' || wRaw === '') ? null : scaled(wRaw, pR - pL, zx);
+      const h = (hRaw === 'auto' || hRaw === '') ? null : scaled(hRaw, pB - pT, zy);
+      const lf = cs.left === 'auto' ? null : scaled(cs.left, pR - pL, zx), rt = cs.right === 'auto' ? null : scaled(cs.right, pR - pL, zx);
+      const tp = cs.top === 'auto' ? null : scaled(cs.top, pB - pT, zy), bt2 = cs.bottom === 'auto' ? null : scaled(cs.bottom, pB - pT, zy);
+      // 크기(width/height)가 있으면 그 값과 left/top 이 이긴다(CSS: 양쪽이 다 정해지면 left·top·width 우선) — 없을 때만 left+right / top+bottom 으로 늘린다.
+      let l, rr, t, b;
+      if (w !== null) { if (lf !== null) { l = pL + lf; rr = l + w; } else if (rt !== null) { rr = pR - rt; l = rr - w; } else { l = pL; rr = l + w; } }
+      else { l = lf !== null ? pL + lf : pL; rr = rt !== null ? pR - rt : pR; }
+      if (h !== null) { if (tp !== null) { t = pT + tp; b = t + h; } else if (bt2 !== null) { b = pB - bt2; t = b - h; } else { t = pT; b = t + h; } }
+      else { t = tp !== null ? pT + tp : pT; b = bt2 !== null ? pB - bt2 : pB; }
+      if (cs.transform && cs.transform !== 'none') {
+        const m = /matrix\(([^)]+)\)/.exec(cs.transform);
+        if (m) { const n = m[1].split(',').map(Number); const tx = (n[4] || 0) * zx, ty = (n[5] || 0) * zy; l += tx; rr += tx; t += ty; b += ty; }
+      }
+      if (rr > l && b > t && (rr - l) >= r.width * 0.75 && (b - t) >= r.height * 0.5) { L = Math.min(L, l); T = Math.min(T, t); R = Math.max(R, rr); B = Math.max(B, b); }
+    }
+    return [L, T, R - L, B - T];
+  };
+  const stackAt = (x, y) => {
+    let st = document.elementsFromPoint(x, y);
+    for (let guard = 0; guard < 8 && st[0] && st[0].shadowRoot; guard += 1) {
+      const inner = st[0].shadowRoot.elementsFromPoint(x, y);
+      if (!inner || !inner.length) break;
+      st = inner;
+    }
+    return st;
+  };
+  // 항목 모으기
+  let modal = null;
+  for (const root of roots) for (const dlg of root.querySelectorAll('dialog')) { if (!dlg.open) continue; try { if (dlg.matches(':modal')) modal = dlg; } catch { } }
+  const controls = [];
+  for (const root of roots) {
+    for (const el of root.querySelectorAll(SEL)) {
+      if (within && !el.closest(within)) continue;
+      if (modal && !composedContains(modal, el)) continue;
+      const type = String(el.type || '').toLowerCase();
+      if ((type === 'radio' || type === 'checkbox') && el.closest('label')) continue;
+      const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || Number(cs.opacity) === 0 || cs.pointerEvents === 'none') continue;
+      if (backHidden(el)) continue;
+      if (r.width < 1 || r.height < 1) continue;
+      if (el.closest('[hidden], [inert]')) continue;
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const clip = clipOf(el);
+      if (cx <= clip.L || cx >= clip.R || cy <= clip.T || cy >= clip.B) continue;
+      controls.push({ el, root, r, clip, rect: [r.left, r.top, r.width, r.height], name: (el.id ? '#' + el.id : '') + (clean(el.getAttribute('aria-label') || el.textContent || '').slice(0, 22)) });
+    }
+  }
+  // 누른 자리에 맨 위로 잡힌 요소가 어느 '누를 수 있는 것'에 속하는지 — 화면 밖·가려서 목록에서 뺀 것도 주인 판정에는 넣는다.
+  const interactiveEls = new Set();
+  for (const root of roots) for (const el of root.querySelectorAll(SEL)) interactiveEls.add(el);
+  const ownerElOf = (node) => {
+    if (!node || !node.tagName) return null;
+    for (let n = node; n; n = composedParent(n)) { if (n.nodeType === 1 && interactiveEls.has(n)) return n; }
+    return null;
+  };
+  const rectOfEl = (el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; };
+  const inRect = (r, x, y) => x >= r[0] - 0.5 && x <= r[0] + r[2] + 0.5 && y >= r[1] - 0.5 && y <= r[1] + r[3] + 0.5;
+  const hasControlInside = (node) => { if (!node || !node.querySelectorAll) return false; if (node.querySelector(SEL)) return true; for (const el of node.querySelectorAll('*')) if (el.shadowRoot && el.shadowRoot.querySelector(SEL)) return true; return false; };
+  for (const c of controls) {
+    const { el, r } = c; const hit = hitOf(el, r);
+    c.hitW = Math.round(hit[2] * 10) / 10; c.hitH = Math.round(hit[3] * 10) / 10;
+    const cols = Math.max(3, Math.min(7, Math.round(r.width / 12))), rowz = Math.max(3, Math.min(7, Math.round(r.height / 12)));
+    const insetX = Math.min(2.5, r.width / 6), insetY = Math.min(2.5, r.height / 6);
+    const x0 = r.left + insetX, x1 = r.right - insetX, y0 = r.top + insetY, y1 = r.bottom - insetY;
+    c.owned = 0; c.covered = 0; c.padSteal = []; c.blocked = []; c.coveredBy = new Set();
+    for (let i = 0; i < cols; i += 1) for (let j = 0; j < rowz; j += 1) {
+      const x = cols === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * (i / (cols - 1));
+      const y = rowz === 1 ? (y0 + y1) / 2 : y0 + (y1 - y0) * (j / (rowz - 1));
+      if (x <= c.clip.L || x >= c.clip.R || y <= c.clip.T || y >= c.clip.B) continue; // 넘침 상자 밖으로 잘린 점은 보이지 않는다
+      const st = stackAt(x, y);
+      if (!st.length) continue;
+      const top = st[0];
+      const ownerEl = ownerElOf(top);
+      if (ownerEl === el) { c.owned += 1; continue; }
+      if (ownerEl) {
+        const label = (ownerEl.id ? '#' + ownerEl.id : '') + clean(ownerEl.getAttribute('aria-label') || ownerEl.textContent || '').slice(0, 16);
+        // 다른 항목의 보이는 사각형 안이면 겹쳐 그린 디자인. 사각형 밖이라도 그 요소의 *자식*이 보이게 튀어나온 것(쪽지 꼬리표 등)이면 디자인으로 덮인 것.
+        // 사각형 밖에서 맨 위가 그 항목 자신(투명한 ::after/::before 누름 칸)이면 이웃을 가로챈 것(padSteal).
+        const opaquePanel = (() => { for (let a2 = ownerEl; a2 && a2.nodeType === 1; a2 = composedParent(a2)) { const cs2 = getComputedStyle(a2); const bg = cs2.backgroundColor || ''; const m = /rgba?(([^)]+))/.exec(bg); const alpha = m ? (m[1].split(',').length > 3 ? Number(m[1].split(',')[3]) : 1) : 0; const painted = alpha > 0.05 || (cs2.backgroundImage && cs2.backgroundImage !== 'none'); if (!painted) continue; const pr = rectOfEl(a2); if (x >= pr[0] - 0.5 && x <= pr[0] + pr[2] + 0.5 && y >= pr[1] - 0.5 && y <= pr[1] + pr[3] + 0.5) return a2; } return null; })();
+        // 다른 항목 자신의 누름 칸이 사각형 밖으로 나온 경우라도, 그 요소가 불투명한 떠 있는 판(예: 변형 고르개 판) 안에 있으면 판이 위에 그려진 것이라 디자인 겹침이다.
+        if (inRect(rectOfEl(ownerEl), x, y) || top !== ownerEl || opaquePanel) { c.covered += 1; c.coveredBy.add(label); }
+        else c.padSteal.push({ at: [Math.round(x), Math.round(y)], by: describe(top) + ' "' + label + '"' });
+        continue;
+      }
+      if (top.closest && top.closest('svg')) { c.covered += 1; c.coveredBy.add('svg:' + describe(top)); continue; } // 실 같은 svg 장식은 보이게 위에 그린 것 */
+
+      if (hasControlInside(top)) { c.covered += 1; c.coveredBy.add(describe(top) + '(판)'); continue; }
+      c.blocked.push({ at: [Math.round(x), Math.round(y)], by: describe(top) });
+    }
+    c.front = c.covered === 0;
+  }
+  const rows = controls.map((c) => ({ name: c.name, owned: c.owned, covered: c.covered, padSteal: c.padSteal.length, blocked: c.blocked.length, front: c.front, hitW: c.hitW, hitH: c.hitH, visW: Math.round(c.rect[2] * 10) / 10, visH: Math.round(c.rect[3] * 10) / 10, rect: c.rect.map((v) => Math.round(v * 10) / 10) }));
+  return {
+    count: controls.length,
+    rows,
+    padSteal: controls.filter((c) => c.padSteal.length).map((c) => ({ name: c.name, by: [...new Set(c.padSteal.map((s) => s.by))].slice(0, 3), n: c.padSteal.length })),
+    blocked: controls.filter((c) => c.blocked.length).map((c) => ({ name: c.name, by: [...new Set(c.blocked.map((s) => s.by))].slice(0, 3), n: c.blocked.length })),
+    unreachable: controls.filter((c) => c.owned === 0).map((c) => c.name + (c.coveredBy.size ? ' ← 가림: ' + [...c.coveredBy].slice(0, 2).join(',') : '')),
+    smallFront: controls.filter((c) => c.front && (c.hitW < 43.5 || c.hitH < 43.5)).map((c) => c.name + ' ' + c.hitW.toFixed(1) + '×' + c.hitH.toFixed(1))
+  };
+}

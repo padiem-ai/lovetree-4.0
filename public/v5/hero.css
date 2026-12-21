@@ -73,14 +73,17 @@
 @media(max-width:620px){
  #todayHero .heroFilm{width:100%;height:62%}
  #todayHero .heroDots{bottom:10px}
- #todayHero .heroText{padding:20px 20px 30px}
+ /* #3045: 막대 누름 칸(위아래 20px 확장 = 44px)이 바로 위 버튼 줄과 8px 겹치지 않게 위 여백을 16px 줄여 글·버튼 줄을 8px 올린다. */
+ /* #3045: hero 는 아래 정렬(align-items:end)이라 아래 여백이 곧 버튼 줄과 막대 누름 칸 사이 거리다 — 아래 여백 44px 로 막대 누름 칸(위 20px)과 버튼 줄이 맞닿게 한다. */
+ #todayHero .heroText{padding:4px 20px 44px}
  #todayHero.playHero h1{max-width:100%}
 }
 
 /* ---------- 6판 5차(98번 3): 아래 점 → 짧은 막대 다섯 칸(배너 안 아래). 지금 장은 차오르고, 지난 장은 찬 채, 다음 장은 빈 채 ---------- */
 #todayHero .heroDots{left:clamp(22px,4vw,64px);right:auto;bottom:18px;width:min(360px,calc(100% - 44px));justify-content:flex-start;gap:6px}
-#todayHero .heroDots button,#todayHero .heroDots button[aria-selected=true]{flex:1;width:auto;height:4px;border-radius:3px;background:#ffffff4d;overflow:hidden;box-shadow:0 1px 3px #0005}
-#todayHero .heroDots button i{position:absolute;inset:0;background:#fff;transform-origin:left center;transform:scaleX(0)}
+/* #3045: 막대(4px)에 overflow:hidden 을 걸면 누름 칸으로 넓힌 ::after 까지 잘려 실제 누름 높이가 4px 밖에 안 됐다 — 막대 채움(i)만 둥글게 잘라 모양은 그대로 두고 ::after 가 눌리게 한다. */
+#todayHero .heroDots button,#todayHero .heroDots button[aria-selected=true]{flex:1;width:auto;height:4px;border-radius:3px;background:#ffffff4d;box-shadow:0 1px 3px #0005}
+#todayHero .heroDots button i{position:absolute;inset:0;border-radius:inherit;background:#fff;transform-origin:left center;transform:scaleX(0)}
 #todayHero .heroDots button.done i,#todayHero .heroDots button[aria-selected=true].stop i{transform:scaleX(1)}
 #todayHero .heroDots button.run i{animation:heroBar var(--wait,3000ms) linear forwards}
 #todayHero .heroDots button::after{inset:-12px -2px}
@@ -101,6 +104,8 @@
 @media(max-width:620px){
  #todayHero.hero.fontB:after{background:linear-gradient(0deg,#101014 3%,#101014 38%,#101014a3 55%,transparent 87%)}
  #todayHero.fontB .heroText{width:100%;padding-bottom:36px}
+ /* #3045: 기본 글꼴(fontB)에서도 버튼 줄이 막대 누름 칸과 겹치지 않게 아래 여백을 44px 로(글·버튼 줄이 8px 올라간다). */
+ #todayHero.fontB .heroText{padding-bottom:44px}
  #todayHero.hero.fontB h1,#todayHero.hero.small.fontB h1{font-size:clamp(24px,7.5vw,36px);margin:12px 0 16px}
  #todayHero.hero.fontB h1.compact{font-size:clamp(19px,5.6vw,28px)}
  #todayHero.fontB .kicker{font-size:12px;padding:4px 10px}
