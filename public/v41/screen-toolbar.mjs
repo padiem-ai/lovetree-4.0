@@ -337,8 +337,10 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     return used <= group.clientWidth + 1;
   };
   const fillToolTitles = () => {
+    // 말줄임으로 글자가 잘린 단추에만 전체 이름을 title 로 붙인다(보통 단추에는 브라우저 기본 title 을 새로 달지 않는다).
     for (const el of bar.querySelectorAll('.lt-toolbar-tools > button, .lt-toolbar-tools > a, .lt-toolbar-menu > button, .lt-toolbar-menu > a')) {
       if (el.title) continue;
+      if (el.scrollWidth <= el.clientWidth + 1) continue;
       const label = String(el.textContent || '').trim();
       if (label) el.title = label;
     }
