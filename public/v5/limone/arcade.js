@@ -527,6 +527,12 @@ function roomNotice(title,note=''){
  pop('<h2 id="dialogTitle">'+esc(title)+'</h2>'+(note?'<p class="faceSay">'+esc(note)+'</p>':'')+'<div class="answers"><button class="main" id="roomHome">'+esc(T('toHome'))+'</button></div>');
  $('#roomHome').onclick=()=>{shut();LT.swap('/')};
 }
+// #3050: 손님이 둘이서 놀이 카드를 누르면 로그인 창 대신 예시 판으로 바로 해 본다.
+function pairExample(g){
+ const rows=moments(boards[g.board]||[]);
+ if(!rows.length)return LT.toast(T('noSavedMoments'));
+ renderRound({g,id:g.id,incoming:null,custom:false,rows,at:0,log:[],score:0,mode:'중계',big:null})
+}
 async function two(g,key=''){
  // #3034 5): 저장 불러오기가 끝나기 전에 눌러도 로그인 여부를 먼저 기다린다(로그인한 사람에게 로그인 안내가 뜨지 않게).
  if(!Store.nick){await Store.ready();if(!Store.nick){
@@ -535,8 +541,9 @@ async function two(g,key=''){
      if(state==='full')return loginGate(g?.id||null,T('roomFull'));
      if(state==='closed')return roomNotice(T('roomClosed'));
      if(state==='expired')return roomNotice(T('roomExpired'));
+     return loginGate(g?.id||null);
    }
-   return loginGate(g?.id||null);
+   return pairExample(g);
  }}
  if(!key){raise('round')}
  const mark=++scene;let room;
