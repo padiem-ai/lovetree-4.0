@@ -3455,5 +3455,7 @@ export default {
   "map.tlAria": "Timeline view",
   "map.tlWhole": "Whole timeline",
   "map.tlFocus": "Focus now",
-  "map.tlControlsAria": "Timeline movement controls"
+  "map.tlControlsAria": "Timeline movement controls",
+  // #3031·#3028: 러브트리 5 단추·발견 소식 이름표
+  "news.kindDiscovery": "Discovery reactions"
 };
