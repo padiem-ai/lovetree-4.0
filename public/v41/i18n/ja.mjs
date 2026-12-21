@@ -299,6 +299,7 @@ export default {
   'account.todayJournal': '今日の記録',
   'account.home': 'ホーム',
   'account.v5Preview': '新しいLoveTree 5をプレビュー',
+  'account.v51Preview': '新しいLoveTree 5.1をプレビュー',
   'shell.v5Preview': 'LoveTree 5をプレビュー',
   'shell.v5Go': 'ラブツリー 5',
   'account.logout': 'ログアウト',

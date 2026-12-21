@@ -25,7 +25,7 @@ const VIDEO = 'dQw4w9WgXcQ';
 const moment = (key, start = 3, end = 9, extra = {}) => ({ momentKey: key, id: VIDEO, start, hit: start + 1.5, end, whole: false, out: false, note: '한마디', memo: '', shape: '하트', vertical: false, videoTitle: '영상 제목', ...extra });
 
 // 브라우저의 전역(fetch·localStorage·location)을 흉내 내고 v5 의 고전 스크립트 둘을 그 위에 올린다.
-async function boot(origin) {
+async function boot(origin, pathname = '/v5/space') {
   const jar = new Map();
   const store = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
   const assigned = [];
@@ -34,7 +34,7 @@ async function boot(origin) {
     localStorage: store(), sessionStorage: store(),
     // #3073: 화면 언어(lang.js 의 Lang.now). 로그인 주소에 lang= 로 붙는다.
     Lang: { now: 'ko' },
-    location: { pathname: '/v5/space', search: '', assign: (u) => assigned.push(u) },
+    location: { pathname, search: '', assign: (u) => assigned.push(u) },
     fetch: async (url, init = {}) => {
       const method = String(init.method || 'GET').toUpperCase();
       const headers = { ...(init.headers || {}) };
@@ -1059,7 +1059,10 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
   const guest = await boot(server.origin);
 
   // 1) 러비 목록: 공개 트리가 있는 회원만(공개 아이디 있는 계정만), 팔로워 총계·트리 수를 센 그대로.
-  const list = await send(guest, '/api/v5/lovees', 'GET');
+  // #3060 A-1: 손님에게는 러비 목록을 주지 않는다(빈 목록 200). 로그인한 사람 기준으로 잰다.
+  const guestList = await send(guest, '/api/v5/lovees', 'GET');
+  assert.deepEqual([guestList.status, guestList.json], [200, { lovees: [] }], '손님 러비 목록은 빈 목록 200');
+  const list = await send(a, '/api/v5/lovees', 'GET');
   assert.equal(list.status, 200);
   const byHandle = new Map(list.json.lovees.map((x) => [x.handle, x]));
   assert.deepEqual([...byHandle.keys()].sort(), ['tester_a', 'tester_b', 'tester_c'], '공개 트리가 있는 회원만 나온다');
@@ -1068,7 +1071,7 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
   assert.deepEqual(await a.call('lovees'), list.json.lovees.map((x) => ({ who: x.handle, followers: x.followers, trees: x.trees })), 'server-api 도 같은 모양으로 받는다');
   // 공개 트리를 내리면(비공개) 러비 목록에서 빠진다.
   await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-c', treeId: 'treeC', visibility: 'private' });
-  const afterPrivate = await send(guest, '/api/v5/lovees', 'GET');
+  const afterPrivate = await send(a, '/api/v5/lovees', 'GET');
   assert.deepEqual(afterPrivate.json.lovees.map((x) => x.handle).sort(), ['tester_a', 'tester_b'], '비공개로 내린 트리의 주인은 빠진다');
   await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-c', treeId: 'treeC', visibility: 'public' });
 
@@ -1087,13 +1090,16 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
   await server.peopleService.setCollect({ subjectId: 'subject-c', body: { person: 'karina', on: true } });
 
   // 3) 사람 화면: 수집가는 공개 아이디만 · 내가 모으는지 · 오늘 빠졌다 수.
-  const karina = (await send(guest, '/api/v5/people?person=karina', 'GET')).json;
+  // #3060 A-1: 손님에게는 사람 화면을 주지 않는다(빈 모양 200) — 모양은 그대로, 내용만 빈다.
+  const guestPerson = await send(guest, '/api/v5/people?person=karina', 'GET');
+  assert.deepEqual([guestPerson.status, guestPerson.json], [200, { person: 'karina', on: false, fallsToday: 0, collectors: [] }], '손님 사람 화면은 빈 모양 200');
+  assert.equal((await send(guest, '/api/v5/people?person=nobody', 'GET')).status, 404, '손님도 없는 사람은 404');
+  assert.equal((await send(guest, '/api/v5/people?person=' + encodeURIComponent('카리나'), 'GET')).status, 400, '손님도 틀린 이름은 400');
+  const karina = (await send(a, '/api/v5/people?person=karina', 'GET')).json;
   assert.deepEqual(karina.collectors.map((c) => c.handle).sort(), ['tester_a', 'tester_b', 'tester_c'], '수집가 3명(공개 아이디만)');
-  assert.equal(karina.on, false, '비로그인은 모으는 중이 아니다');
+  assert.equal(karina.on, true, '로그인한 나는 모으는 중');
   assert.equal(karina.fallsToday, 0);
   assert.deepEqual(Object.keys(karina.collectors[0]), ['handle'], '응답에는 공개 아이디만 싣는다');
-  assert.equal((await send(guest, '/api/v5/people?person=nobody', 'GET')).status, 404);
-  assert.equal((await send(guest, '/api/v5/people?person=' + encodeURIComponent('카리나'), 'GET')).status, 400);
   assert.equal((await a.call('person', { person: 'karina' })).on, true, '로그인한 나는 모으는 중');
 
   // 차단(양쪽): tester_a 가 tester_b 를 막으면 tester_a 화면의 수집가에서 tester_b 가 빠지고, tester_b 화면에서도 tester_a 가 빠진다.
@@ -1108,7 +1114,7 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
   // 제재: 정지된 회원은 수집가 목록과 러비 목록에서 빠진다.
   await server.communityRepo.applySanction({ productId: 'lovetree', subjectId: 'subject-b', kind: 'suspend', reason: '시험', endsAt: new Date(Date.now() + 86400000).toISOString(), actorSubjectId: 'admin', at: stamp });
   assert.deepEqual((await a.call('person', { person: 'karina' })).collectors.map((c) => c.who).sort(), ['tester_a', 'tester_c'], '제재 중인 회원의 수집가 줄은 빠진다');
-  assert.deepEqual((await send(guest, '/api/v5/lovees', 'GET')).json.lovees.map((x) => x.handle).sort(), ['tester_a', 'tester_c'], '제재 중인 회원은 러비 목록에서도 빠진다');
+  assert.deepEqual((await send(a, '/api/v5/lovees', 'GET')).json.lovees.map((x) => x.handle).sort(), ['tester_a', 'tester_c'], '제재 중인 회원은 러비 목록에서도 빠진다');
 
   // 4) 빠졌다: 비로그인 401 · 하루 한 번 · 사람별 합계만 공개.
   assert.equal((await send(guest, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin })).status, 401, '비로그인 빠졌다 401');
@@ -1118,9 +1124,13 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
   assert.deepEqual([again.json.n, again.json.created], [1, false], '같은 날 두 번째는 세지 않는다');
   const twice = (await send(b, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin })).json;
   assert.deepEqual([twice.n, twice.created], [2, true], '다른 사람이 누르면 하나 더');
-  const today = await send(guest, '/api/v5/falls', 'GET');
+  const today = await send(a, '/api/v5/falls', 'GET');
   assert.deepEqual(today.json.rows, [{ personId: 'karina', n: 2 }], '오늘 합계만 공개');
-  assert.deepEqual(await guest.call('crushes'), [{ person: 'karina', n: 2 }]);
+  assert.deepEqual(await a.call('crushes'), [{ person: 'karina', n: 2 }]);
+  // #3060 A-1: 손님에게는 오늘 빠졌다 순위를 주지 않는다 — 빈 목록 200.
+  const guestToday = await send(guest, '/api/v5/falls', 'GET');
+  assert.deepEqual([guestToday.status, guestToday.json.rows], [200, []], '손님 빠졌다 순위는 빈 목록 200');
+  assert.deepEqual(await guest.call('crushes'), [], '손님 crushes 빈 목록');
   assert.equal((await send(a, '/api/v5/falls', 'POST', { person: 'nobody' }, { origin: server.origin })).status, 404);
   // 서버에 남는 것은 공개 아이디뿐 — 표에는 계정 번호만 있고 응답 어디에도 이메일·내부 이름이 없다.
   const raw = JSON.stringify([list.json, karina, today.json]);
@@ -1328,4 +1338,63 @@ test('#3000 묶음 F 축하 공유 상태: 주인만 쓰고, 공개 읽기는 �
   await assert.rejects(() => guest.api.shareState(sid2), (error) => String(error.message) === '410');
   await assert.rejects(() => a.api.saveShareState(sid2, { form: 'star', n: 1, days: 1 }), (error) => String(error.message) === '409');
   await assert.rejects(() => guest.call('tree', { treeKey: sid2 }), (error) => ['404', '410'].includes(String(error.message)));
+});
+
+// #3063 M0: 5.1 미리 보기(/v51/) — 로그인 뒤 돌아올 자리와 정적 제공.
+test('#3063 M0 5.1 미리 보기: /v51/ 에서 로그인해도 돌아올 자리를 적어 두고 back() 이 /v51/ 도 받는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const b = await boot(server.origin, '/v51/space');
+  void b.call('enter', { name: '별명' });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv5%2F&lang=ko'], '로그인 주소의 next 는 지금처럼 /v5/(#3073 화면 언어 lang= 를 함께 싣는다)');
+  assert.equal(b.context.sessionStorage.getItem('lt5.next'), '/v51/space', '/v51/ 자리를 적어 둔다');
+  await b.login();
+  assert.ok((await b.call('current')) !== null);
+  assert.equal(b.api.back(), '/v51/space', 'back() 이 /v51/ 자리를 돌려준다');
+  b.context.sessionStorage.setItem('lt5.next', '/v41/');
+  assert.equal(b.api.back(), '', 'back() 은 /v5/·/v51/ 밖 주소를 받지 않는다');
+
+  const g = await boot(server.origin, '/v51/');
+  void g.call('enter', { name: '별명' });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(g.context.sessionStorage.getItem('lt5.next'), '/v51/', '5.1 첫 화면에서도 적어 둔다');
+  assert.equal(g.api.back(), '/v51/');
+});
+
+test('#3063 M0 정적 제공: 시험 서버가 /v51/ 껍데기와 공용 자산을 내고 경로 이탈을 403 으로 막는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  for (const path of ['/v51/', '/v51', '/v51/space', '/v51/door', '/v51/lovees', '/v51/p/tester_a']) {
+    const res = await fetch(server.origin + path);
+    assert.equal(res.status, 200, path + ' 200');
+    assert.match(res.headers.get('content-type') || '', /^text\/html; charset=utf-8$/, path + ' content-type');
+    const html = await res.text();
+    assert.ok(html.includes('src="/v5/lang.js"') && html.includes('src="/v5/server-api.js"') && html.includes('src="/v5/app.js"'), path + ' 는 /v5/ 공용 파일을 부른다');
+    assert.ok(html.includes('href="/v5/style.css"'), path + ' 는 /v5/ 공용 스타일을 부른다');
+  }
+  const types = [
+    ['/v51/index.html', /^text\/html; charset=utf-8$/],
+    ['/v5/style.css', /^text\/css; charset=utf-8$/],
+    ['/v5/limone/play.css', /^text\/css; charset=utf-8$/],
+    ['/v5/lang.js', /^text\/javascript; charset=utf-8$/],
+    ['/v5/server-api.js', /^text\/javascript; charset=utf-8$/],
+    ['/v5/limone/lang/ko.js', /^text\/javascript; charset=utf-8$/],
+    ['/v5/limone/assets/mark.svg', /^image\/svg\+xml$/],
+    ['/v5/limone/assets/apricot.png', /^image\/png$/],
+    ['/v5/lemon/wave.png', /^image\/png$/]
+  ];
+  for (const [path, want] of types) {
+    const res = await fetch(server.origin + path);
+    assert.equal(res.status, 200, path + ' 200');
+    assert.match(res.headers.get('content-type') || '', want, path + ' content-type');
+    await res.arrayBuffer();
+  }
+  for (const path of ['/v51/..%2f..%2fpackage.json', '/v5/..%2f..%2fpackage.json', '/v51/..%5c..%5cpackage.json', '/v51/%2e%2e%5c%2e%2e%5cpackage.json', '/v51/index.html%00.css', '/v5/..%2f..%2fserver%2findex.js']) {
+    const res = await fetch(server.origin + path);
+    const body = await res.text();
+    assert.ok(res.status === 403 || res.status === 400, path + ' 경로 이탈 차단 — ' + res.status);
+    assert.equal(res.status, 403, path + ' 는 403');
+    assert.ok(!body.includes('"scripts"') && !body.includes('createServer'), path + ' 본문에 바깥 파일이 새지 않는다');
+  }
 });

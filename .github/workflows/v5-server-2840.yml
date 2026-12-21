@@ -12,6 +12,7 @@ on:
     paths:
       - '.github/workflows/**'
       - 'public/v5/**'
+      - 'public/v51/**'
       # 러브트리 5 시험이 들여오는 4.1 공용 도우미 — 이 파일들이 바뀌면 5 시험도 돈다.
       - 'public/v41/auto-title.mjs'
       - 'public/v41/community-moments-order.mjs'

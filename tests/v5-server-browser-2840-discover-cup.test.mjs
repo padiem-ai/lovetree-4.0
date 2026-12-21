@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { installFakeYouTube } from './helpers/tree-2237.mjs';
 
@@ -13,11 +13,12 @@ try {
   ({ chromium } = await import('playwright'));
   if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #2840 화면 시험을 건너뜀';
 } catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
+const launchBrowser = () => launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
 
 // #3021 발견 게시물 화면: 뭐야, 이 사람? 놀이에서 올리기(공개 범위·공개 아이디) → 보기·반응(나도 빠졌어) → 다음 발견이 같은 영상으로 안 돌아간다.
 test('#3021 발견 화면: 놀이에서 올리기(공개 범위·공개 아이디 왕복) → 다른 사람이 보고 반응 → 다음 발견이 같은 영상으로 안 돌아간다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' } });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const openAs = async (as, width) => {
     const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', isMobile: width === 390, hasTouch: width === 390 });
@@ -131,7 +132,7 @@ test('#3021 6번 취향 월드컵 화면: 만들기(4~64개·공개 아이디 �
     handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-admin': 'tester_admin', 'subject-ai': 'tester_ai' },
     roles: { 'subject-admin': 'admin', 'subject-ai': 'ai_customer' }
   });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const A = await playMe(browser, server.origin, 'subject-a', 1366);
   const B = await playMe(browser, server.origin, 'subject-b', 390);
@@ -575,7 +576,7 @@ test('#3021 6번 취향 월드컵 화면: 만들기(4~64개·공개 아이디 �
 // #3043 발견 올리기 실패: 서버가 실패(500)하면 폼 안에 안내가 뜨고 적은 값·폼이 그대로 남는다 — 다시 누르면 올라간다(소수 구간은 서버가 정수 초로 담는다).
 test('#3043 발견 올리기 실패: 폼 안 안내(ko 문구)가 뜨고 적은 값이 남으며, 다시 누르면 올라간다(1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
   await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
@@ -672,7 +673,7 @@ const cmWait = async (fn, ms = 10000) => {
 
 test('#3021 5·7번 화면: 대상 나라 저장·빈칸·위치 추측 없음, 공개 지도 집계·나라별 목록, 내 나라 공개 동의·매칭 동의, 닮은 러비 준비 중(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const A = await cmSession(browser, server.origin, 'subject-a', 1366);
   const p = A.p;
@@ -961,7 +962,7 @@ test('#3021 5·7번 화면: 대상 나라 저장·빈칸·위치 추측 없음, 
 
 test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀이 입구·대문·취향 월드컵·발견 올리기·나라 지도·내 러비 설정·월드컵 관리에 코드에 박힌 한글이 남지 않고 넘침·잘림이 없다', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const left = {}, pendingAll = {}, cupBad = [], cupOver = [], cupClip = [], auditBad = [], auditOver = [], auditClip = [];
   for (const lang of LANGS5.filter((l) => l !== 'ko')) {

@@ -297,7 +297,9 @@ export function createV5PlayHandler({ authenticate, service, productId, rateLimi
       let viewer = null;
       try { viewer = await principal(request); } catch { viewer = null; }
       await rateRequest(rateLimiter, { productId, scope: 'v5PlayRead', subjectId: viewer?.subjectId ?? null, ...REQUEST_RATE_LIMITS.v5PlayRead });
-      const body = await service.listPublic({ viewerSubjectId: viewer?.subjectId ?? null, limit: request?.query?.get?.('limit') ?? null });
+      // #3060 A-1: 손님(로그인 안 한 사람)에게는 남의 공개 놀이 목록을 주지 않는다 — 빈 목록 200.
+      if (!viewer) return { status: 200, body: { plays: [] }, headers: NO_STORE };
+      const body = await service.listPublic({ viewerSubjectId: viewer.subjectId, limit: request?.query?.get?.('limit') ?? null });
       return { status: 200, body, headers: NO_STORE };
     }
     const who = await principal(request);

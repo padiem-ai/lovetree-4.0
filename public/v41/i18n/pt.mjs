@@ -299,6 +299,7 @@ export default {
   "account.todayJournal": "Diário de uso de hoje",
   "account.home": "Para o início",
   "account.v5Preview": "Ver a nova LoveTree 5",
+  "account.v51Preview": "Ver a nova LoveTree 5.1",
   "shell.v5Preview": "Ver o LoveTree 5",
   "account.logout": "Sair",
   "account.tierFree": "Free",

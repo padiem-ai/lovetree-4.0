@@ -1210,3 +1210,35 @@ test('#1914 작은 계정 413 안내: 이 탭에 남겼고 탭을 닫으면 사�
     server.close();
   }
 });
+
+// #3063 M0: 4.1 계정 메뉴에 '러브트리 5.1 미리 보기' 링크를 더하고, /v51/ 링크도 paintV5Links 와 같은 규칙으로 ?lang= 을 붙인다.
+test('#3063 M0 4.1 계정 메뉴의 러브트리 5.1 미리 보기 링크는 /v51/ 에 ?lang= 을 붙인다', async () => {
+  const { v5Href, paintV5Links } = await import('../public/v41/v5-link.mjs');
+  const html = readSource('public/v41/index.html');
+  const tag = html.match(/<a role="menuitem" id="account-v51"[^>]*>/)?.[0] || '';
+  assert.ok(tag, '계정 메뉴에 #account-v51 링크가 있다');
+  assert.match(tag, /href="\/v51\/"/, '#account-v51 은 /v51/ 을 가리킨다');
+  assert.match(tag, /data-i18n="account\.v51Preview"/, '#account-v51 문구는 account.v51Preview');
+  assert.match(html, /id="account-v51"[^>]*>러브트리 5\.1 미리 보기<\/a>/, '#account-v51 기본 글자');
+  const after = html.slice(html.indexOf('id="account-v51"'));
+  assert.ok(html.indexOf('id="account-v5"') < html.indexOf('id="account-v51"'), '기존 러브트리 5 링크 옆(뒤)에 둔다');
+  assert.match(after, /data-i18n="[^"]+"/);
+  assert.match(readSource('public/v41/i18n/ko.mjs'), /'account\.v51Preview': '러브트리 5\.1 미리 보기'/);
+  const prev = globalThis.location;
+  globalThis.location = { origin: 'https://lovetree.test' };
+  try {
+    assert.equal(v5Href('/v5/', 'ko'), '/v5/?lang=ko');
+    assert.equal(v5Href('/v51/', 'ko'), '/v51/?lang=ko');
+    assert.equal(v5Href('/v51/', 'en'), '/v51/?lang=en');
+    assert.equal(v5Href('/v51/', 'ja'), '/v51/?lang=ja');
+    assert.equal(v5Href('/51x/', 'ko'), '/51x/');
+    assert.equal(v5Href('/v51x/', 'ko'), '/v51x/', '/v51 로 시작하는 다른 길은 건드리지 않는다');
+    assert.equal(v5Href('/v41/', 'ko'), '/v41/', '4.1 길은 그대로');
+    const hrefs = new Map([['/v5/', '/v5/'], ['/v51/', '/v51/'], ['/v41/', '/v41/'], ['https://other.test/v51/', 'https://other.test/v51/']]);
+    const fake = [...hrefs.keys()].map((raw) => ({ getAttribute: () => raw, setAttribute: (k, v) => hrefs.set(raw, v) }));
+    paintV5Links({ querySelectorAll: () => fake }, 'en');
+    assert.deepEqual([...hrefs.values()], ['/v5/?lang=en', '/v51/?lang=en', '/v41/', 'https://other.test/v51/'], 'paintV5Links 는 /v5/ 와 /v51/ 에만 ?lang= 을 붙인다');
+  } finally {
+    if (prev === undefined) delete globalThis.location; else globalThis.location = prev;
+  }
+});

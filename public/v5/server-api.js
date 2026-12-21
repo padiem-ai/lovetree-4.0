@@ -467,7 +467,8 @@ const ServerApi=(()=>{
  }
  function enter(){
   // 4.x 로그인으로 보낸다. 돌아올 자리는 이 탭에만 적어 둔다(로그인 주소의 next 는 /v5/ 만 받는다).
-  try{const here=location.pathname+location.search;if(here.startsWith('/v5/'))sessionStorage.setItem(NEXT_KEY,here)}catch{}
+  // #3063 M0: 5.1 미리 보기(/v51/)에서 들어와도 돌아올 자리를 적어 둔다(back 이 /v51/ 도 받는다).
+  try{const here=location.pathname+location.search;if(here.startsWith('/v5/')||here.startsWith('/v51/'))sessionStorage.setItem(NEXT_KEY,here)}catch{}
   const lang=loginLang();
   location.assign('/auth/login?next='+encodeURIComponent('/v5/')+(lang?'&lang='+lang:''));
   return new Promise(()=>{});
@@ -1015,7 +1016,7 @@ const ServerApi=(()=>{
   return {matchOn:got?.matchOn===true,treeIds:Array.isArray(got?.treeIds)?got.treeIds.filter(x=>typeof x==='string'):[]};
  }
  // 로그인하고 돌아왔을 때, 떠나기 전 자리(이 탭에 적어 둔 것)를 한 번만 돌려준다.
- function back(){try{const v=sessionStorage.getItem(NEXT_KEY);sessionStorage.removeItem(NEXT_KEY);return v&&v.startsWith('/v5/')?v:''}catch{return ''}}
+ function back(){try{const v=sessionStorage.getItem(NEXT_KEY);sessionStorage.removeItem(NEXT_KEY);return v&&(v.startsWith('/v5/')||v.startsWith('/v51/'))?v:''}catch{return ''}}
  // 트리 전용 값: 내 트리는 treeId, 남의 공개 트리는 shareId. 쓰기는 주인만(로그인).
  async function readExtras(q={}){
   if(typeof q.shareId==='string'&&q.shareId)return readTreeExtras({shareId:q.shareId});
