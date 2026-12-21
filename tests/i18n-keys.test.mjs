@@ -477,7 +477,7 @@ test('#790 화면 탭 제목 사전: 주요 화면 docTitle이 ko·en에 있고 
 const DICT_LANGS = { en, ja, es, pt, th };
 const KO_PARTICLE_PLACEHOLDERS = ['particle', 'directionParticle', 'objectParticle'];
 const EMPTY_OK_KEYS = ['grammar.ro', 'grammar.euro', 'settings.deleteConfirmBefore'];
-const placeholdersOf = (value) => [...new Set([...String(value).matchAll(/{(w+)}/g)].map((m) => m[1]))];
+const placeholdersOf = (value) => [...new Set([...String(value).matchAll(/\{(\w+)\}/g)].map((m) => m[1]))];
 
 test('#790 en·ja·es·pt·th 사전: 빠진 키는 번역 대기로 보고만, ko에 없는 키·빈 값·자리표시자 불일치만 실패', () => {
   const koKeys = Object.keys(ko);

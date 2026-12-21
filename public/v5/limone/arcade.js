@@ -297,13 +297,78 @@ function whothis(r){
  const all=r.rows.map(brief);let i=0;now=r;
  const ask=()=>{now=r;pop('<div class="askBox">'+lemon(r.g.characterId)+'<h2 id="dialogTitle">'+esc(T('whoIsThis'))+'</h2>'+'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+'<div class="answers here"><button class="askPlay" aria-label="'+esc(T('play2'))+'">'+icon('play')+'</button></div></div>','round');$('.askPlay').onclick=()=>watch();bindGuide(r.id);autoGuide(r.id,r)};
  const watch=()=>{const m=all[i];r.rows=[m];
-  round(title(r.g,'1 / 1')+'<div class="steps"><i class="now"></i></div>',m,'<h3>'+esc(m.note||'')+'</h3><div class="answers"><button data-a="0">'+esc(T('watchAgain'))+'</button><button data-a="1">'+esc(T('notYet'))+'</button><button data-a="2" class="main">'+esc(T('fellFor'))+'</button></div>');
+  round(title(r.g,'1 / 1')+'<div class="steps"><i class="now"></i></div>',m,'<h3>'+esc(m.note||'')+'</h3><div class="answers"><button data-a="0">'+esc(T('watchAgain'))+'</button><button data-a="1">'+esc(T('notYet'))+'</button><button data-a="3">'+esc(T('discoverPost'))+'</button><button data-a="4">'+esc(T('discoverBrowse'))+'</button><button data-a="2" class="main">'+esc(T('fellFor'))+'</button></div>');
   bindGuide(r.id);autoGuide(r.id,r);
   $('[data-a="0"]').onclick=()=>film?.play(m);
   $('[data-a="1"]').onclick=()=>{if(i<all.length-1){i+=1;watch()}else finish(r,T('notYet'))};
   $('[data-a="2"]').onclick=()=>{r.data={n:i+1,top:m.note||''};finish(r,T('fellFor')+' · '+T('whoIsThis'))};
+  // #3021: 놀이가 발견 게시물(뭐야, 이 사람? / 뭐야, 이거?)로 이어진다 — 올리기·보기·반응·다음 발견.
+  if($('[data-a="3"]'))$('[data-a="3"]').onclick=()=>discoveryPublish(m);
+  if($('[data-a="4"]'))$('[data-a="4"]').onclick=()=>discoveryBrowse();
  };
  ask();
+}
+// ---------- #3021 발견 게시물: 뭐야, 이 사람? / 뭐야, 이거? ----------
+// 올리기(공개 범위 고르기 · 공개로 올릴 때 공개 아이디가 없으면 4.x 공개 아이디 만들기로 먼저) · 보기 · 반응(나도 빠졌어·저장) · 다음 발견.
+// 다음 발견은 실제 다른 공개 게시물 목록에서 고르고 같은 영상으로 돌아가지 않는다. 본 것은 이 기기에 기억한다(lt72.discoverSeen).
+// 수는 서버가 센 실제 기록만 보여 준다(지어낸 수 없음). 실제 기록이 없을 때만 보여 주는 예시에는 '러브트리 추천' 표시를 붙인다.
+const discSeenIds=()=>{const v=readJson('discoverSeen',[]);return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]};
+const markDiscSeen=id=>{if(!id)return;const list=[id,...discSeenIds().filter(x=>x!==id)].slice(0,80);storeLocal('discoverSeen',JSON.stringify(list))};
+const DISC_TYPES=['person','ai','study','music','game','etc'];
+const discTypeText=k=>({person:T('discoverTypePerson'),ai:T('discoverTypeAi'),study:T('discoverTypeStudy'),music:T('discoverTypeMusic'),game:T('discoverTypeGame')})[k]||T('discoverTypeEtc');
+const pickSample=()=>({discoveryId:'',pick:true,source:'',videoId:'',title:T('discoverPickTitle'),subjectName:'',subjectType:'etc',reason:T('discoverPickReason'),visibility:'public',owner:{handle:''},counts:{fell:0,saved:0},reacted:{fell:false,saved:false},mine:false});
+// 공개 아이디가 없으면 4.x 와 같은 길(PUT /api/account/handle)로 먼저 만든다.
+function discoveryHandle(then){
+ pop('<h2 id="dialogTitle">'+esc(T('discoverNeedHandle'))+'</h2><div class="discForm"><label>'+esc(T('discoverMakeHandle'))+'<input id="discHandle" maxlength="20" placeholder="'+esc(T('discoverHandlePlaceholder'))+'" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div><div class="answers"><button class="main" id="discHandleGo">'+esc(T('discoverMakeHandle'))+'</button><button id="discHandleNo">'+esc(T('close'))+'</button></div>','round');
+ $('#discHandleNo').onclick=()=>shut();
+ $('#discHandleGo').onclick=async()=>{try{await account.setHandle($('#discHandle').value.trim());then()}catch{LT.toast(T('pleaseTryAgain'))}};
+}
+function discoveryPublish(m){
+ if(!m||!m.id)return LT.toast(T('pleaseTryAgain'));
+ const form={title:(m.note||'').slice(0,80)||T('whoIsThis'),subjectName:'',subjectType:'etc',reason:'',visibility:'private'};
+ const draw=()=>{now=null;
+  pop('<h2 id="dialogTitle">'+esc(T('discoverPost'))+'</h2><div class="discForm"><label>'+esc(T('discoverTitle'))+'<input id="discTitle" maxlength="80" value="'+esc(form.title)+'"></label><label>'+esc(T('discoverSubjectName'))+'<input id="discName" maxlength="24" value="'+esc(form.subjectName)+'"></label><label>'+esc(T('discoverSubjectType'))+'<select id="discType">'+DISC_TYPES.map(k=>'<option value="'+k+'"'+(form.subjectType===k?' selected':'')+'>'+esc(discTypeText(k))+'</option>').join('')+'</select></label><label>'+esc(T('discoverReason'))+'<textarea id="discReason" maxlength="200" rows="2">'+esc(form.reason)+'</textarea></label><fieldset class="discVis"><legend>'+esc(T('discoverVisibility'))+'</legend>'+[['private','discoverPrivate'],['link','discoverLink'],['public','discoverPublic']].map(([k,t])=>'<label><input type="radio" name="discVis" value="'+k+'"'+(form.visibility===k?' checked':'')+'> '+esc(T(t))+'</label>').join('')+'</fieldset></div><div class="answers"><button id="discSubmit" class="main">'+esc(T('discoverSubmit'))+'</button><button id="discCancel">'+esc(T('close'))+'</button></div>','round');
+  const read=()=>{form.title=$('#discTitle').value.trim()||T('whoIsThis');form.subjectName=$('#discName').value.trim();form.subjectType=$('#discType').value;form.reason=$('#discReason').value.trim();const on=$$('.discVis input').find(x=>x.checked);form.visibility=on?on.value:'private'};
+  const submit=async(skipHandle=false)=>{read();
+   try{
+    if(form.visibility==='public'&&!skipHandle){const info=await account.handleInfo();if(!info||!info.handle){discoveryHandle(()=>{draw();submit(true)});return}}
+    const saved=await account.discoverCreate({source:'link',videoId:m.id,start:Math.max(0,m.start||0),end:Math.max(m.start||0,m.end||0),title:form.title,subjectName:form.subjectName,subjectType:form.subjectType,reason:form.reason,visibility:form.visibility});
+    LT.toast(T('discoverPosted'));discoveryView(saved);
+   }catch(e){LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}
+  };
+  $('#discCancel').onclick=()=>shut();
+  $('#discSubmit').onclick=()=>submit();
+ };
+ draw();
+}
+async function discoveryNext(current){
+ const list=await account.discoverList({});
+ const seen=new Set(discSeenIds()),video=current&&current.videoId||'',selfId=current&&current.discoveryId||'';
+ return list.find(it=>it&&it.discoveryId&&it.discoveryId!==selfId&&it.videoId!==video&&!seen.has(it.discoveryId))||null
+}
+async function discoveryBrowse(){
+ let list=[];try{list=await account.discoverList({})}catch{}
+ const seen=new Set(discSeenIds());
+ discoveryView(list.find(it=>it&&it.discoveryId&&!seen.has(it.discoveryId))||pickSample());
+}
+function discoveryView(item){
+ if(!item)return LT.toast(T('discoverNoMore'));
+ now=null;
+ const draw=()=>{
+  const c=item.counts||{fell:0,saved:0},me=item.reacted||{fell:false,saved:false},who=item.owner&&item.owner.handle||'';
+  pop('<h2 id="dialogTitle">'+esc(item.title||'')+'</h2>'+(item.pick?'<p class="discPick">'+esc(T('lovetreePick'))+'</p>':'')
+   +'<div class="discBody">'+(item.subjectName?'<p class="discWho"><b>'+esc(item.subjectName)+'</b> <small>'+esc(discTypeText(item.subjectType))+'</small></p>':'')
+   +(item.reason?'<p>'+esc(item.reason)+'</p>':'')
+   +(who?'<p class="discOwner">'+esc(T('discoverOwner'))+' @'+esc(who)+'</p>':'')
+   +'<p class="discCounts">'+esc(T('discoverCountsN',{a:Number(c.fell||0),b:Number(c.saved||0)}))+'</p></div>'
+   +'<div class="answers"><button id="discFell" aria-pressed="'+me.fell+'">'+esc(T('discoverFell'))+' '+Number(c.fell||0)+'</button><button id="discSaved" aria-pressed="'+me.saved+'">'+esc(T('discoverSaved'))+' '+Number(c.saved||0)+'</button><button id="discNext" class="main">'+esc(T('discoverNext'))+'</button><button id="discClose">'+esc(T('close'))+'</button></div>','round');
+  const react=async kind=>{if(!item.discoveryId)return;try{const out=await account.discoverReact(item.discoveryId,kind,!me[kind]);item.counts=out.counts||item.counts;item.reacted=out.reacted||item.reacted;draw()}catch(e){LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}};
+  $('#discFell').onclick=()=>react('fell');
+  $('#discSaved').onclick=()=>react('saved');
+  $('#discNext').onclick=async()=>{markDiscSeen(item.discoveryId);let next=null;try{next=await discoveryNext(item)}catch{}if(next)discoveryView(next);else LT.toast(T('discoverNoMore'))};
+  $('#discClose').onclick=()=>shut();
+ };
+ draw();
 }
 // 세계 첫눈 — 같은 영상에서 반한 그 초. 누른 때를 놀이 수로 세고, 내 초를 결과로 남긴다.
 function firstPlay(r){
@@ -527,6 +592,8 @@ export const Arcade={open,guide,own,shut,visitor,restore,
  // 담기 창에서 돌아왔다.
  back(){if(!backTo||!hush)return modal.open;const f=backTo;backTo=null;f();return true},
  name:id=>catalog.get(id)?titleOf(catalog.get(id)):'',
+ // #3000 묶음 B: 게스트 홈 hero — 놀이마다 진짜 예시 순간(그 놀이의 판 첫 줄). 자료는 data.js 한 곳에만 있고 지어낸 값은 없다.
+ examples(){const out=[];for(const g of catalog.values()){const rows=g.board&&boards[g.board];const row=Array.isArray(rows)?rows.find(x=>x&&typeof x.id==='string'&&/^[\w-]{11}$/.test(x.id)&&Number.isFinite(x.start)):null;const title=titleOf(g);if(!row||!title)continue;const start=row.start,hit=Number.isFinite(row.hit)?row.hit:start,end=Number.isFinite(row.end)&&row.end>start?row.end:start+8;out.push({id:g.id,title,lemon:LEMONS[g.characterId??0]||LEMONS[0],clip:{id:row.id,start,hit,end,note:typeof row.note==='string'?row.note:''}})}return out},
  displayName:p=>p?titleByName(p.name||''):'',
  get on(){return modal.open||hush}};
 globalThis.Arcade=Arcade;

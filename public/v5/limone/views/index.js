@@ -9,7 +9,7 @@ export function draw(host,tree,o){mount(host,tree,o,'index',({rows,start,items,t
  function paint(){
   cards.forEach((el,i)=>{
    let d=((i-pos)%r+r)%r;if(d>r-1||r>1&&d>Math.max(r-1,0))d-=r;
-   const seen=d<6.2;el.style.visibility=seen?'visible':'hidden';if(!seen)return;
+   const seen=d<5.5;el.style.visibility=seen?'visible':'hidden';if(!seen)return;   // #3029 후속: 가장자리 슬림(누름 칸 44px 미만)은 숨긴다
    const turn=flipped&&Math.abs(d)<.5?180:0;
    el.style.transform=d>=0?'translateX('+d*19+'%) rotateY('+(turn-d*13)+'deg) scale('+(1-d*.059)+')':'translateX('+d*96+'%) rotateY('+(-d*82)+'deg) rotateZ('+d*5+'deg) scale('+(1+d*.08)+')';
    el.style.opacity=d<0?Math.max(0,1+d*1.02):d>5?6.2-d:1;el.style.zIndex=d<0?99:90-Math.round(d*8);el.classList.toggle('front',Math.abs(d)<.5)

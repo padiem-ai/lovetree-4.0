@@ -2,9 +2,7 @@ import { EMOTIONS } from '../public/v41/domain.mjs';
 import { youtubeIdFrom } from '../public/v41/youtube-id.mjs';
 import {
   SCOUT_CATALOG_VERSION,
-  SCOUT_TIMEOUT_MS,
   requestScoutDraft,
-  requestScoutDraftWithFallback,
   scoutTagCandidateList,
   toB14TagCandidates
 } from './scout-draft.js';
@@ -45,9 +43,6 @@ export async function runVideoAutoTagsBatch({
   enabled = false,
   videoIds = [],
   repo,
-  draftUrl = '',
-  draftKey = '',
-  genericEnabled = false,
   genericUrl = '',
   genericKey = '',
   userHashSecret = '',
@@ -56,7 +51,6 @@ export async function runVideoAutoTagsBatch({
   youtubeVideos,
   nightlyMax = VIDEO_AUTO_TAG_NIGHTLY_MAX_DEFAULT,
   maxRunMs = VIDEO_AUTO_TAG_RUN_MAX_MS,
-  timeoutMs = SCOUT_TIMEOUT_MS,
   catalogVersion = SCOUT_CATALOG_VERSION,
   now = () => new Date()
 } = {}) {
@@ -103,11 +97,10 @@ export async function runVideoAutoTagsBatch({
       emotion_choices: [...EMOTIONS],
       locale: 'ko'
     };
-    const draft = await requestScoutDraftWithFallback({
-      genericEnabled, genericUrl, genericKey,
+    const draft = await requestScoutDraft({
+      genericUrl, genericKey,
       userHash: userHashSecret ? assistUserHash('scout-video-batch', userHashSecret) : '',
-      genericTimeoutMs, fetchImpl, payload,
-      draftUrl, draftKey, timeoutMs
+      genericTimeoutMs, fetchImpl, payload
     });
     if (draft.status === 'ok' || draft.status === 'partial') {
       const { wire, byWireKey } = toB14TagCandidates(candidates);

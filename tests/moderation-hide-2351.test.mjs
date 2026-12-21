@@ -14,7 +14,7 @@ import { ApiError } from '../server/errors.js';
 import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
 import {
   AI_MODERATION_ACTOR, AI_MODERATION_ACTOR_LABEL, aiModerationDayRange, buildAiModerationPayload,
-  createAutoModerator, createHttpModerationJudge, readAiModerationSettings, sanitizeAiModerationDecision
+  createAutoModerator, createModerationJudge, readAiModerationSettings, sanitizeAiModerationDecision
 } from '../server/ai-auto-moderation.js';
 
 const PRODUCT = 'lovetree-test';
@@ -436,17 +436,25 @@ test('#2351 4단계 판단 요청은 공개 필드만 담고 키는 본문에 �
   assert.deepEqual(Object.keys(payload.target).sort(), TARGET_KEYS);
   assert.equal(JSON.stringify(payload).includes('fan@example.test'), false);
   assert.equal(JSON.stringify(payload).includes('alice'), false);
+  // #2880: 판단기는 일반 창구 하나뿐이다 — 옛 전용 창구 판단기(createHttpModerationJudge)는 걷어 냈다.
   let fetched = 0;
-  const missing = createHttpModerationJudge({ fetchImpl: async () => { fetched += 1; return { ok: false }; } });
-  assert.deepEqual(await missing(payload), { status: 'unavailable' });
+  const missing = createModerationJudge({ fetchImpl: async () => { fetched += 1; return Response.json({ status: 'ok', text: '{}' }); } });
+  const missingResult = await missing(payload);
+  assert.equal(missingResult.status, 'unavailable', '설정이 없으면 창구를 부르지 않고 unavailable');
   assert.equal(fetched, 0);
   let seen = null;
-  const live = createHttpModerationJudge({
-    url: 'https://judge.test/moderation', key: 'secret-key-2351',
-    fetchImpl: async (_url, init) => { seen = init; return { ok: true, json: async () => ({ status: 'ok', decision: { target_id: 'm1', verdict: 'allow', category: 'none', confidence: 1 } }) }; }
+  const live = createModerationJudge({
+    genericUrl: 'https://generic.test', genericKey: 'secret-key-2351', productId: PRODUCT, userHashSecret: 'x'.repeat(32),
+    fetchImpl: async (_url, init) => {
+      seen = init;
+      const inner = JSON.parse(JSON.parse(init.body).messages[0].content);
+      return Response.json({ status: 'ok', text: JSON.stringify({ verdict: 'allow', category: 'none', confidence: 1 }) });
+    }
   });
-  assert.equal((await live(payload)).status, 'ok');
-  assert.equal(seen.headers['x-padiem-app-key'], 'secret-key-2351');
+  const liveResult = await live(payload);
+  assert.equal(liveResult.status, 'ok');
+  assert.equal(liveResult.decision.verdict, 'allow');
+  assert.equal(String(seen.headers['x-padiem-app-key']), 'secret-key-2351');
   assert.equal(seen.headers['x-padiem-app-id'], 'lovetree');
   assert.equal(seen.redirect, 'error');
   assert.equal(String(seen.body).includes('secret-key-2351'), false);
@@ -759,7 +767,7 @@ test('#2351 Chat 계약 길이·태그·중복·주소 모양에 맞게 자르�
   assert.equal(readAiModerationSettings({}).autoHide, false);
   assert.equal(readAiModerationSettings({ LT_AI_MODERATION_AUTO_HIDE: '1' }).autoHide, true);
   assert.equal(readAiModerationSettings({ LT_AI_MODERATION_AUTO_HIDE: 'true' }).autoHide, false);
-  const limitedJudge = createHttpModerationJudge({ url: 'https://judge.test/moderation', key: 'k2351', fetchImpl: async () => ({ ok: false, status: 429 }) });
+  const limitedJudge = createModerationJudge({ genericUrl: 'https://generic.test', genericKey: 'k2351', productId: PRODUCT, userHashSecret: 'x'.repeat(32), fetchImpl: async () => Response.json({ error: { code: 'test' } }, { status: 429 }) });
   assert.deepEqual(await limitedJudge(payload), { status: 'limited' });
 });
 

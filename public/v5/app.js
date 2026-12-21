@@ -108,9 +108,11 @@ const LT=(()=>{
  }
  function show(opt={}){
    const playView=route()==='/result'&&!!new URLSearchParams(location.search).get('play');   // #2896: 다른 기기의 서버 기록으로 연 결과 화면
-   if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&here()!=='/'||route()==='/mix'&&!Store.trees.length)
+   // #3000 묶음 B 나머지: 게스트 홈('/')에서는 주소의 ?font=a|b 를 지우지 않는다(route 로만 판단).
+   if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&route()!=='/'||route()==='/mix'&&!Store.trees.length)
      history.replaceState(null,'',BASE+'/');
-   const now=place(),door=now==='door'||!Store.nick&&now!=='tree'&&now!=='reel';
+   // #3000 묶음 B 나머지: 로그인 안 한 첫 화면('/')은 게스트 홈(hero)이다 — 대문은 '/door' 로 따로 연다.
+   const now=place(),door=now==='door'||!Store.nick&&now!=='tree'&&now!=='reel'&&now!=='home';
    document.title='LoveTree';
    $('door').hidden=!door;$('myhome').hidden=door;$('myhome').classList.toggle('guest',!Store.nick);
    $('flow').hidden=now!=='home';$('space').hidden=now!=='space';$('treePage').hidden=now!=='tree';$('reel').hidden=now!=='reel';

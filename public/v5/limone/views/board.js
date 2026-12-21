@@ -33,14 +33,19 @@ export function draw(host,tree,o){
   const dress=k=>{const el=els.get(k),p=(save.pins[k]||0)%7,pin=el.querySelector('.pin');el.style.setProperty('--pin',pins[p]);pin.className='pin p'+p;el.className=el.className.replace(/ kind\d/g,'')+' kind'+(save.kinds[k]||0)%6};
   for(const k of els.keys())dress(k);
   // 처음 자리: 판의 크기에 맞추어 고르게 놓는다.
+  // #3029 후속: 도구 줄(위)과 메모 종이(카드 아래)가 들어갈 자리를 먼저 떼어 두고 카드를 놓는다 — 좁은 보기 칸에서 카드·메모가 겹치거나 잘리지 않게.
   function lay(){
    const W=board.clientWidth,H=board.clientHeight,n=cards.length;if(!W||!H)return;
-   let best=0,cols=1;for(let c=1;c<=n;c++){const w=Math.min(W/c*.84,H*(can?.8:1)/Math.ceil(n/c)*.74*1.36);if(w>best){best=w;cols=c}}
-   const lines=Math.ceil(n/cols);board.style.setProperty('--w',Math.min(best,W*.3)+'px');
+   const tools=can?host.querySelector('.variant.tools'):null,top=can?(tools?tools.offsetHeight+14:10):0,slip=rows.some(m=>m.memo)?(W<400?36:56):0;
+   const room=Math.max(60,H-top-8);
+   let best=0,cols=1;
+   for(let c=1;c<=n;c++){const slot=room/Math.ceil(n/c),w=Math.max(12,Math.min(W/c*.84,(slot-slip)*1.4));if(w>best){best=w;cols=c}}
+   const lines=Math.ceil(n/cols),size=Math.min(best,W*.3),slotH=room/lines,cardH=size/1.4,extra=Math.max(0,slotH-slip-cardH);
+   board.style.setProperty('--w',size+'px');
    cards.forEach((el,i)=>{
     const line=Math.floor(i/cols),num=line===lines-1?n-line*cols:cols,s=save.spots[el.dataset.key];
     el.style.setProperty('--r',(i*37%9-4)*.8+'deg');
-    if(s)spot(el,...s);else spot(el,(i%cols+.5+(cols-num)/2)/cols*100,(can?11:0)+(line+.46)/lines*(can?88:100)+(i%2?1.2:-1.2),0)
+    if(s)spot(el,...s);else spot(el,(i%cols+.5+(cols-num)/2)/cols*100,(top+line*slotH+extra/2+cardH/2)/H*100+(i%2?1.2:-1.2),0)
    });
    aim()
   }

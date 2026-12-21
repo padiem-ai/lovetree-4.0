@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAssistJsonHandler, FIND_PATH, clientExcludeVideoIds, mergeExcludeVideoIds } from '../server/ai-assist-json.js';
-import { createFakeAiAssistFetch, createFakeFindOembedClient, FAKE_FIND_GOOD_IDS } from '../server/testing/fake-ai-assist.js';
+import { createFakeFindOembedClient, FAKE_FIND_GOOD_IDS } from '../server/testing/fake-ai-assist.js';
 import { findVideosBySpeech } from '../public/v41/ai-assist.mjs';
 import { canFindNewStage, newStageExcludeVideoIds } from '../v41/new-stage-find.js';
 
@@ -19,11 +19,22 @@ const findTrees = () => ([
 ]);
 
 function findWorld({ trees = findTrees() } = {}) {
-  const fake = createFakeAiAssistFetch({ findMode: 'ok' });
+  // #2880: 일반 창구 하나뿐이다 — 가짜 창구는 봉투(text=JSON)로 답하고, 보낸 본문(messages[0].content)의 find 자료를 남긴다.
+  const state = { payloads: [] };
+  const fake = { state };
+  const results = FAKE_FIND_GOOD_IDS.map((id, i) => ({
+    url: `https://www.youtube.com/watch?v=${id}`,
+    why: i === 6 ? '이미 담은 영상이에요' : '무대 직캠이에요'
+  }));
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    state.payloads.push({ url: String(url), body, ...JSON.parse(body.messages[0].content) });
+    return new Response(JSON.stringify({ status: 'ok', text: JSON.stringify({ ok: true, results, partial: false }), attempt_id: 41 }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
   const handler = createAssistJsonHandler({
     authenticate: async () => ({ productId: PRODUCT, subjectId: SUBJECT }), productId: PRODUCT,
-    assistUrl: JSON_URL, assistKey: '시험키', enabled: true, findEnabled: true, userHashSecret: '비밀',
-    fetchImpl: fake, oembedClient: createFakeFindOembedClient(), loadTrees: async () => trees, log: () => {}
+    genericUrl: 'https://generic.example', genericKey: 'fixture', findEnabled: true, userHashSecret: '비밀',
+    fetchImpl, oembedClient: createFakeFindOembedClient(), loadTrees: async () => trees, log: () => {}
   });
   return { fake, ask: (body) => handler({ path: FIND_PATH, method: 'POST', body: JSON.stringify(body) }) };
 }

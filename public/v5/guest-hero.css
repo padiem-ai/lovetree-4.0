@@ -1,0 +1,19 @@
+/* #3000 묶음 B 나머지: 게스트 홈 hero 덧붙임 — 2판 hero.css 위에 우리 v5 에서 더한 것만. */
+#heroSlot{margin-top:24px}
+#heroSlot[hidden]{display:none}
+/* 오른쪽 영상 자리: 그림을 먼저 깔고, 소리 없이 트는 재생기가 그 위에 앉는다 */
+#todayHero .heroStill{position:absolute;inset:0;width:100%;height:100%;background:center/cover no-repeat;background-position:55% 43%}
+/* '러브트리 추천' 표시 */
+#todayHero .kicker .pick{margin-left:6px;padding:2px 9px;border-radius:99px;border:1px solid currentColor;font-size:12px;font-weight:700;letter-spacing:.02em;color:inherit;white-space:nowrap}
+#todayHero.fontB .kicker .pick{border-color:#ffffff91;color:#fff}
+#todayHero .kicker{flex-wrap:wrap}
+/* 누름 칸 44px (#2929) */
+#todayHero .primary{min-height:44px;align-items:center}
+#todayHero .heroDoor{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;text-decoration:underline;text-underline-offset:3px}
+#todayHero .heroBtns{gap:8px 12px}
+#todayHero .heroDots{padding-block:8px}
+#todayHero .heroDots button::after{inset:-20px -2px}
+@media(max-width:760px){
+ #heroSlot{margin-top:14px}
+ #todayHero.hero{height:400px}
+}

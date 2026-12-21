@@ -7,13 +7,12 @@ import { EMOTIONS } from '../public/v41/domain.mjs';
 import { parseTag, tagKey, isKnownArtistName, isGenericTagCandidate, suggestTagsFromTitle } from '../public/v41/tags.mjs';
 import { assistUserHash } from './ai-assist.js';
 import { requestGenericScoutDraft } from './scout-draft-generic.js';
-import { runWithGenericFallback, shouldFallbackGeneric } from './generic-endpoint.js';
+import { logGenericFailure } from './generic-endpoint.js';
 export { requestGenericScoutDraft } from './scout-draft-generic.js';
 
-// #2335: 스카우트 초안 — 브라우저 → 러브트리 API 서버 → 공용 AI 창구.
+// #2335: 스카우트 초안 — 브라우저 → 러브트리 API 서버 → 일반 창구(POST /v1/tasks/generic).
 // 브라우저가 창구를 직접 부르지 않는다. 주소와 키는 환경값 이름으로만 읽고 값은 다루지 않는다.
-// #823: 창구는 이제 최대 40초까지 기다릴 수 있어 서버 대기를 45초로 맞춘다(한 곳에서만 정한다).
-export const SCOUT_TIMEOUT_MS = 45000;
+// #2880: 옛 B14 전용 창구 길(LT_AI_DRAFT_*, requestScoutDraft 옛 구현)은 걷어 냈다 — 창구가 실패하면 빈 초안(unavailable·timeout)으로 끝난다.
 export const SCOUT_MAX_CANDIDATES = 50;
 // #2988 다시 열림·남은 오답: 해시태그 코너 이름·일반 무대 낱말·공연 뒤 따옴표에 더해,
 // 사람 이름(멤버·가수)을 노래로 권하지 않고 그룹 멤버를 가수로 올리지 않는 규칙이 바뀌어
@@ -184,33 +183,6 @@ function failureFieldName(item) {
 }
 
 /** #823: 실패 기록용 정보 — 상태 코드, 창구 오류 코드, details의 칸 이름만 뽑는다(값·제목·키는 넣지 않는다). */
-export function describeScoutFailure(data, httpStatus = null) {
-  const errorObject = data?.error && typeof data.error === 'object' ? data.error : null;
-  const codeRaw = errorObject?.code ?? data?.code ?? data?.error_code
-    ?? (typeof data?.error === 'string' ? data.error : '')
-    ?? (typeof data?.status === 'string' ? data.status : '');
-  const details = []
-    .concat(errorObject?.details ?? [], data?.details ?? [], errorObject?.errors ?? [], data?.errors ?? []);
-  const fields = [];
-  for (const item of details) {
-    const name = failureFieldName(item);
-    if (name && !fields.includes(name)) fields.push(name);
-    if (fields.length >= 10) break;
-  }
-  return {
-    event: 'scout_draft_failed',
-    httpStatus: Number.isInteger(httpStatus) ? httpStatus : null,
-    code: safeFailureText(codeRaw) || '-',
-    fields
-  };
-}
-
-function logScoutFailure(data, httpStatus = null) {
-  try {
-    console.error(JSON.stringify(describeScoutFailure(data, httpStatus)));
-  } catch { /* 기록 실패가 초안을 막지 않는다 */ }
-}
-
 function readBody(request) {
   const raw = typeof request?.body === 'string' ? request.body : '';
   try { return JSON.parse(raw || '{}'); } catch { throw new ApiError(400, 'invalid_body', '요청 형식을 확인해 주세요.'); }
@@ -247,93 +219,19 @@ export function sanitizeScoutDraft(raw, candidates) {
   return { title, tags, new_tag_suggestions: suggestions, emotions, status };
 }
 
-const emptyDraft = (status) => ({ title: '', tags: [], new_tag_suggestions: [], emotions: [], status });
-
-/**
- * 공용 창구를 부른다. 주소·키가 없으면 unavailable, 답이 제한 시간 안에 오지 않으면 timeout이다.
- * 응답 status는 ok·partial·unavailable만 계약으로 받고 그 밖의 값은 unavailable로 본다.
- */
-export async function requestScoutDraft({ url, key, timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl = (...a) => fetch(...a), payload = {} }) {
-  if (!url || !key) return emptyDraft('unavailable');
-  // #823: 보내기 직전에 계약 모양으로 바꾸고 대응표를 요청마다 만든다. 답의 key는 이 표로 원래 태그로 되돌린다.
-  const originalCandidates = Array.isArray(payload?.tag_candidates) ? payload.tag_candidates : [];
-  const { wire, byWireKey } = toB14TagCandidates(originalCandidates);
-  const wirePayload = { ...payload, tag_candidates: wire };
-  const controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1, timeoutMs));
-  try {
-    const res = await fetchImpl(url, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-padiem-app-id': 'lovetree',
-        'x-padiem-app-key': String(key)
-      },
-      body: JSON.stringify(wirePayload),
-      signal: controller.signal,
-      redirect: 'error'
-    });
-    if (!res?.ok) {
-      let errorData = null;
-      try { errorData = await res?.json?.(); } catch { /* 본문이 없어도 상태 코드만 남긴다 */ }
-      logScoutFailure(errorData, Number.isInteger(res?.status) ? res.status : null);
-      return emptyDraft('unavailable');
-    }
-    let data;
-    try { data = await res.json(); } catch {
-      logScoutFailure({ error: { code: timedOut ? 'timeout' : 'invalid_response' } }, Number.isInteger(res?.status) ? res.status : null);
-      return emptyDraft(timedOut ? 'timeout' : 'unavailable');
-    }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      logScoutFailure({ error: { code: 'invalid_response' } }, Number.isInteger(res?.status) ? res.status : null);
-      return emptyDraft('unavailable');
-    }
-    if (!['ok', 'partial', 'unavailable'].includes(data.status)) {
-      logScoutFailure(data, Number.isInteger(res?.status) ? res.status : null);
-      return emptyDraft('unavailable');
-    }
-    if (data.status === 'unavailable') {
-      logScoutFailure(data, Number.isInteger(res?.status) ? res.status : null);
-      return emptyDraft('unavailable');
-    }
-    const restoredTags = (Array.isArray(data.tags) ? data.tags : []).map((item) => {
-      if (typeof item === 'string') return byWireKey.get(item.trim()) || item;
-      if (item && typeof item === 'object' && typeof item.key === 'string') {
-        return { ...item, key: byWireKey.get(item.key.trim()) || item.key };
-      }
-      return item;
-    });
-    return sanitizeScoutDraft({ ...data, tags: restoredTags }, originalCandidates);
-  } catch (error) {
-    logScoutFailure({ error: { code: timedOut ? 'timeout' : 'network_error' } }, null);
-    return emptyDraft(timedOut ? 'timeout' : 'unavailable');
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** 일반 창구 스카우트 초안 — 5xx·연결 실패·시간 초과면 옛 길 설정이 있을 때만 한 번 되돌린다. */
-export async function requestScoutDraftWithFallback({ genericEnabled = false, genericUrl = '', genericKey = '', userHash = '', genericTimeoutMs, fetchImpl, payload = {}, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS } = {}) {
-  const legacy = () => requestScoutDraft({ url: draftUrl, key: draftKey, timeoutMs, fetchImpl, payload });
-  if (!genericEnabled) return legacy();
-  let failureReason = '';
-  return runWithGenericFallback({
-    feature: 'scout_draft',
-    generic: () => requestGenericScoutDraft({
-      url: genericUrl, key: genericKey, userHash, timeoutMs: genericTimeoutMs, fetchImpl, payload,
-      onFailure: (reason) => { failureReason = reason; }
-    }),
-    fallback: legacy,
-    fallbackAvailable: Boolean(draftUrl && draftKey),
-    classify: ({ value }) => {
-      if (value?.status === 'ok' || value?.status === 'partial') return { fallback: false };
-      return { fallback: shouldFallbackGeneric(failureReason), reason: failureReason || 'unavailable' };
+/** 일반 창구 스카우트 초안 — 창구가 없거나 실패하면 빈 초안(unavailable·timeout)을 돌려준다(옛 길 되돌림 없음). */
+export async function requestScoutDraft({ genericUrl = '', genericKey = '', userHash = '', genericTimeoutMs, fetchImpl, payload = {}, onFailure = null, log = undefined } = {}) {
+  return requestGenericScoutDraft({
+    url: genericUrl, key: genericKey, userHash, timeoutMs: genericTimeoutMs, fetchImpl, payload,
+    onFailure: (reason) => {
+      try { onFailure?.(reason); } catch { /* 무시 */ }
+      // #2880: 옛 길 되돌림이 없어졌으니 일반 창구 실패만 한 줄로 남긴다.
+      if (['timeout', 'unreachable', 'config'].includes(reason) || /^http_5\d\d$/.test(String(reason))) logGenericFailure({ feature: 'scout_draft', reason }, log);
     }
   });
 }
 
-export function createScoutDraftHandler({ authenticate, productId, draftUrl = '', draftKey = '', timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl, client, siteTagsProvider, onUsage = null, genericEnabled = false, genericUrl = '', genericKey = '', userHashSecret = '', genericTimeoutMs, rateLimiter = null } = {}) {
+export function createScoutDraftHandler({ authenticate, productId, fetchImpl, client, siteTagsProvider, onUsage = null, genericUrl = '', genericKey = '', userHashSecret = '', genericTimeoutMs, rateLimiter = null } = {}) {
   const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
   // #2407 3단계: 초안 결과 개수만 넘긴다(제목·후보·키 원문은 넘기지 않는다). 실패해도 초안을 막지 않는다.
   const emitUsage = (metric) => { try { onUsage?.(metric); } catch { /* 무시 */ } };
@@ -373,11 +271,10 @@ export function createScoutDraftHandler({ authenticate, productId, draftUrl = ''
         emotion_choices: [...EMOTIONS],
         locale: typeof body?.locale === 'string' && body.locale.trim() ? body.locale.trim().slice(0, 16) : 'ko'
       };
-      const draft = await requestScoutDraftWithFallback({
-        genericEnabled, genericUrl, genericKey,
+      const draft = await requestScoutDraft({
+        genericUrl, genericKey,
         userHash: userHashSecret ? assistUserHash(principal.subjectId, userHashSecret) : '',
-        genericTimeoutMs, fetchImpl, payload,
-        draftUrl, draftKey, timeoutMs
+        genericTimeoutMs, fetchImpl, payload
       });
       emitUsage(SCOUT_METRIC[draft?.status] || 'scout_unavailable');
       return { status: 200, body: draft, headers };

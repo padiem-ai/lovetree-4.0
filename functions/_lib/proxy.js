@@ -209,8 +209,7 @@ const ALLOWED = new Map([
   ['/api/scout/draft', new Set(['POST'])],
   // #2369: 영상별 자동 태그 읽기 — POST만 넘긴다(로그인 필요, 끝난 행만 돌려준다).
   ['/api/video-auto-tags', new Set(['POST'])],
-  // #2380: AI 상담 — 본문은 SSE 스트림으로 그대로 넘긴다(상태 읽기는 GET만).
-  ['/api/ai-assist', new Set(['POST'])],
+  // #2380: AI 도우미 대화 — 본문은 SSE 스트림으로 그대로 넘긴다(상태 읽기는 GET만). #2880: 옛 /api/ai-assist 길은 걷어 냈다.
   ['/api/ai-assist/ask', new Set(['POST'])],
   ['/api/ai-assist/status', new Set(['GET'])],
   // #2501: AI 도우미 2단계(트리 정리·소개글) — 제안만 만드는 POST 두 개. 창구 예산 60초를 기다린다.
@@ -441,7 +440,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
     let expired = false;
     const scoutDraft = incoming.pathname === '/api/scout/draft';
     const assistAsk = incoming.pathname === '/api/ai-assist/ask';
-    const assistChat = assistAsk || incoming.pathname === '/api/ai-assist';
+    const assistChat = assistAsk;
     // #2441: 번역은 창구 대기가 최대 45초라 상담과 같은 기한을 쓴다(본문은 SSE가 아닌 JSON).
     const textTranslation = incoming.pathname === '/api/text-translations';
     const assistJson = incoming.pathname === '/api/ai-assist/tree-tidy' || incoming.pathname === '/api/ai-assist/tree-review' || incoming.pathname === '/api/ai-assist/intro' || incoming.pathname === '/api/ai-assist/import-sort' || incoming.pathname === '/api/ai-assist/find' || incoming.pathname === '/api/ai-assist/more-videos';

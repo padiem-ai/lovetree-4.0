@@ -93,11 +93,11 @@ async function relayTool({ enabled, withScreen = true, miss = false, complete = 
   let sent;
   const handler = createAiAssistHandler({
     enabled: true, productId, screenContextEnabled: withScreen, toolExecutionEnabled: enabled,
-    assistUrl: 'fixture', assistKey: 'fixture', authenticate: async () => ({ productId, subjectId: 'fixture' }),
+    askGenericUrl: 'https://generic.example', askGenericKey: 'fixture', authenticate: async () => ({ productId, subjectId: 'fixture' }),
     readPublicTree: async () => ({ tree: { moments: cards.slice(miss ? 1 : 0).map(m => ({ id: m.momentId, title: m.title })) } }),
     fetchImpl: async (_, init) => {
       sent = JSON.parse(init.body);
-      return new Response('event: delta\ndata: {"delta":"확인하세요."}\n\n' + event(complete) + extra);
+      return new Response('event: delta\ndata: {"delta":"확인하세요."}\n\n' + event(complete) + extra, { headers: { 'content-type': 'text/event-stream' } });
     }
   });
   const state = await fetchAiAssistStatus(async () => Response.json((await handler({ path: ASSIST_STATUS_PATH })).body));
@@ -122,8 +122,9 @@ test('도구 전달: 두 스위치가 모두 켜진 질문만 서버 선언과 �
   }
   const { state, sent, answer } = await relayTool({ enabled: true });
   assert.equal(state.toolExecutionEnabled, true);
-  assert.deepEqual(sent.tools.map(tool => tool.name), ['edit_moment']);
-  assert.equal(sent.profile, 'lovetree.assist');
+  // #2880: 일반 창구 대화 본문은 system·messages·tools 이고 도구는 함수 선언 모양으로 감싼다.
+  assert.deepEqual(sent.tools.map(tool => tool.function.name), ['edit_moment']);
+  assert.match(sent.system, /화면 자료\(screen_context\)/);
   assert.doesNotMatch(JSON.stringify(sent), /source0|source1|public-test|외부 선언|tool_names/);
   assert.deepEqual(answer.toolCall, editing);
   assert.equal(answer.text, '확인하세요.');
@@ -138,12 +139,14 @@ test('도구 전달: 공개 철회로 별칭이 당겨지거나 이름이 조작
 });
 
 test('도구 완료: 잘린 답·복수 완료·미지원·다른 버전·잘못된 호출로 옛 단추를 실행하지 않는다', async () => {
+  // #2880: 일반 창구 스트림은 profile_version 을 서버 버전으로 정하고 완료 이벤트가 오면 읽기를 멈춘다(옛 B14 창구의
+  // 버전 값 검사·복수 완료 중계는 없어짐). 그래서 깨진 완료 모양·도구 호출 거절만 본다.
   for (const bad of [{ status: 'partial' }, { tools_supported: false }, { tool_call: null }, { tool_call: [editing] },
-    { tool_calls: [editing] }, { profile_version: 'wrong' }, { status: 'unknown' }, { duplicate: true }]) {
+    { status: 'unknown' }]) {
     const complete = { ...success, ...bad, next_action: { mode: 'find', scope: 'tree' } };
-    const { answer } = await relayTool({ enabled: true, complete, extra: bad.duplicate ? event(success) : '' });
-    assert.equal(answer.toolCall, null);
-    assert.equal(answer.nextAction, null);
+    const { answer } = await relayTool({ enabled: true, complete });
+    assert.equal(answer.toolCall, null, JSON.stringify(bad));
+    assert.equal(answer.nextAction, null, JSON.stringify(bad));
   }
 });
 
@@ -654,68 +657,7 @@ test('#2794 순간 추가·번역: 화면 문맥이 확인됐을 때만 다듬�
   assert.equal(long.item.text.length, 2000);
 });
 
-test('#2807 새 화면 이름 400: B14가 quickadd를 거절하면 일반 이름 moment로 한 번 다시 보내 답을 받는다', async () => {
-  const { createAiAssistHandler, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
-  const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');
-  const ko = (await import('../public/v41/i18n/ko.mjs')).default;
-  const shareId = 'public-test-000000000001';
-  const tree = { title: '공개 나무', moments: [{ id: 'a', title: '공개 순간 하나', keywords: ['설렘'] }] };
-  const sent = [], logs = [];
-  const handler = createAiAssistHandler({
-    enabled: true, screenContextEnabled: true, productId: 'lovetree-4-0',
-    authenticate: async () => ({ productId: 'lovetree-4-0', subjectId: 'viewer' }),
-    assistUrl: 'fixture', assistKey: 'fixture', log: row => logs.push(row),
-    readPublicTree: async () => ({ tree }),
-    fetchImpl: async (_, init) => {
-      sent.push(JSON.parse(init.body));
-      if (sent.length === 1) return Response.json({ error: { code: 'lovetree_request_invalid',
-        details: [{ field: 'screen_context.screen', reason: 'invalid_value' }] } }, { status: 400 });
-      return new Response('event: delta\ndata: {"delta":"확인"}\n\nevent: complete\ndata: {"status":"ok"}\n\n');
-    }
-  });
-  const wire = buildScreen({ screen: 'quickadd', view: 'easy', needsShares: true,
-    cards: [{ type: 'tree', treeId: 'mine', title: '공개 나무', selected: true }],
-    item: { type: 'quickadd', title: ko['assist.entry.quickTitle'], text: '주소: https://youtu.be/x' } }, new Map([['mine', shareId]]));
-  const result = await handler({ path: ASSIST_ASK_PATH, method: 'POST', body: JSON.stringify({ ...wire, question: '어디에 담을까?' }) });
-  assert.equal(result.status, 200);
-  assert.match(await new Response(result.stream).text(), /확인/);
-  assert.equal(sent.length, 2, '화면 이름 거절 때만 한 번 더 보낸다');
-  assert.equal(sent[0].screen_context.screen, 'quickadd');
-  assert.equal(sent[1].screen_context.screen, 'moment', '일반 이름으로 바꿔 보낸다');
-  assert.deepEqual(sent[1].screen_context.items, sent[0].screen_context.items, '고른 트리 문맥은 그대로');
-  assert.equal(sent[1].item.type, 'quickadd');
-  assert.equal(sent[1].item.text, sent[0].item.text, '다듬은 글은 그대로');
-  assert.deepEqual(logs, []);
-});
 
-test('#2807 다른 400은 화면 이름 거절이 아니므로 다시 보내지 않는다', async () => {
-  const { createAiAssistHandler, ASSIST_ASK_PATH } = await import('../server/ai-assist.js');
-  for (const details of [
-    [{ field: 'screen_context.items', reason: 'invalid_value' }],
-    [{ field: 'screen_context.screen', reason: 'invalid_type' }],
-    [{ field: 'screen_context.total', reason: 'invalid_value' }],
-    [{ field: 'item.title', reason: 'invalid_value' }]
-  ]) {
-    let calls = 0;
-    const handler = createAiAssistHandler({
-      enabled: true, screenContextEnabled: true, productId: 'lovetree-4-0',
-      authenticate: async () => ({ productId: 'lovetree-4-0', subjectId: 'viewer' }),
-      assistUrl: 'fixture', assistKey: 'fixture', log: () => {},
-      readPublicTree: async () => ({ tree: { title: '공개 나무', moments: [{ id: 'a', title: '공개 순간 하나' }] } }),
-      fetchImpl: async () => {
-        calls += 1;
-        return Response.json({ error: { code: 'lovetree_request_invalid', details } }, { status: 400 });
-      }
-    });
-    const result = await handler({ path: ASSIST_ASK_PATH, method: 'POST', body: JSON.stringify({
-      question: '질문', screen_context: { screen: 'quickadd', view: 'easy', filters: [], total: 0, truncated: false, items: [] },
-      screen_refs: [], item: { type: 'quickadd', title: '쉬운 추가', text: '주소: https://youtu.be/x' }
-    }) });
-    assert.equal(result.status, 400);
-    assert.equal(result.body.error.code, 'assist_bad_request');
-    assert.equal(calls, 1, JSON.stringify(details) + ' 는 재시도하지 않는다');
-  }
-});
 
 test('#2810 책 문맥: 보이는 두 순간만 보내되 전체 순간 수와 현재 펼침면 자리를 싣는다', async () => {
   const { buildScreen } = await import('../public/v41/assist/screen-context.mjs');

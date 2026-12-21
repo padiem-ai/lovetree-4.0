@@ -73,7 +73,7 @@ export function draw(host,tree,o){
   const stage=host.querySelector('.sh-stage'),rail=stage.querySelector('.book-rail'),els=[...rail.children],n=vols.length,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const st={selected:here,busy:false,ptr:null,wheel:0};
   const set=(el,x,y,z,r,s)=>{el.style.setProperty('--sx',x+'px');el.style.setProperty('--sy',y+'px');el.style.setProperty('--sz',z+'px');el.style.setProperty('--sr',r+'deg');el.style.setProperty('--ss',s)};
-  function fit(){const c=host.querySelector('.canvas'),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;const W=Math.max(620,Math.min(1000,Math.round(520*w/h)));stage.style.width=W+'px';stage.style.transform='translate(-50%,-50%) scale('+Math.min(w/W,h/520).toFixed(4)+')'}
+  function fit(){const c=host.querySelector('.canvas'),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;const W=Math.max(620,Math.min(1000,Math.round(520*w/h))),s=Math.min(w/W,h/520);stage.style.width=W+'px';stage.style.transform='translate(-50%,-50%) scale('+s.toFixed(4)+')';stage.style.setProperty('--sh',s.toFixed(4))}   // --sh: 판이 줄어든 만큼 [그림책] 을 화면 44px 로 되돌린다(#3029 후속)
   host.shelfFit=fit;fit();
   const offset=i=>{let d=i-st.selected;if(d>n/2)d-=n;if(d<-n/2)d+=n;return d};
   function layout(immediate){els.forEach((el,i)=>{const d=offset(i);el.classList.remove('side-left','side-right','hidden-side','far','is-selected');let x=0,y=0,z=0,r=0,s=.78;

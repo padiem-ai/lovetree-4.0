@@ -82,9 +82,17 @@ const Home=(()=>{
    pending();
    // 다른 기기에서 끝낸 판도 서버 기록에서 다시 읽어 이 줄에 채운다(이 기기 초안은 바로 위에서 이미 그렸다).
    if(Store.nick&&Store.refreshPlays){const mark=++playsSeq;Store.refreshPlays().then(()=>{if(mark===playsSeq&&!$('myhome').hidden&&!flow.hidden)pending()})}
-   $('lanePlay').hidden=!own.length&&!got.length;
+   // #3000 묶음 B 나머지: 로그인 안 한 첫 화면은 게스트 홈 — hero 와 러브트리 추천 놀이 줄을 함께 보여 준다. 로그인 홈은 그대로다.
+   const guest=!Store.nick;
+   if(guest){
+    if(typeof Hero!=='undefined')Hero.place($('heroSlot'));else $('heroSlot').hidden=true;
+    $('lanePlay').hidden=!(typeof SITE!=='undefined'&&SITE.plays&&SITE.plays.length);
+   }else{
+    if(typeof Hero!=='undefined')Hero.clear();
+    $('lanePlay').hidden=!own.length&&!got.length;
+   }
    tree=own[0]||null;at=tree?tree.moments.length-1:0;
-   $('resume').hidden=!tree;$('empty').hidden=!!tree;flow.scrollTop=0;
+   $('resume').hidden=!tree;$('empty').hidden=guest||!!tree;flow.scrollTop=0;
    if(tree)paint()
  }
  return {draw,playedAt,top(){flow.scrollTo({top:0,behavior:'smooth'});if(!$('empty').hidden)$('empty').querySelector('input').focus()}}
