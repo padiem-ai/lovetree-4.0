@@ -98,6 +98,12 @@ const LT=(()=>{
    return {'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'reel','/trees':'trees','/lovees':'lovees'}[r]||'home'};
  const here=()=>route()+location.search;
  const open=()=>['/door','/room','/tree','/new','/result','/moments','/trees','/lovees'].includes(route())||route().startsWith('/p/');      // 가입하지 않고 보는 곳
+ // #3060 A-1: 손님이 못 여는 곳 — 누르면 대문(첫 화면)에 그대로 두고 로그인 창을 띄운다.
+ // 대문 · 놀이 해 보기 · 예시 트리(러브트리 추천) · 받은 공유 링크(/tree)는 손님도 열린다.
+ // 지금 v5 에 있는 길은 /moments(순간) · /trees(트리) · /lovees(러비) · /p/<이름> 이고,
+ // 나머지(검색·순위·쇼츠·러비 한 명)는 화면이 생기면 같은 잠금을 타도록 미리 적어 둔다.
+ const LOCK=['/moments','/reel','/shorts','/rank','/trees','/lovees','/find','/lovee'];
+ const locked=()=>!Store.nick&&(LOCK.includes(route())||route().startsWith('/p/'));
  function go(path,opt){history.pushState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  function swap(path,opt){history.replaceState({inside:true,...(opt?.from?{from:opt.from}:{})},'',at(path));show(opt)}
  // 머리줄 계정 단추의 얼굴을 내 레몬으로 바꾼다(로그인했을 때만 보인다)
@@ -108,6 +114,8 @@ const LT=(()=>{
  }
  function show(opt={}){
    const playView=route()==='/result'&&!!new URLSearchParams(location.search).get('play');   // #2896: 다른 기기의 서버 기록으로 연 결과 화면
+   // #3060 A-1: 손님이 잠긴 곳으로 오면(주소로 바로 열어도) 첫 화면에 두고 로그인 창을 띄운다.
+   if(locked()){history.replaceState(null,'',BASE+'/');setTimeout(()=>join(),0)}
    // #3000 묶음 B 나머지: 게스트 홈('/')에서는 주소의 ?font=a|b 를 지우지 않는다(route 로만 판단).
    if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&route()!=='/'||route()==='/mix'&&!Store.trees.length)
      history.replaceState(null,'',BASE+'/');
@@ -322,8 +330,8 @@ const LT=(()=>{
  });
  const acts={light:()=>light(),login,me,add:()=>Composer.open(),top:()=>here()==='/'?Home.top():go('/'),
    door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>here()==='/door'?Door.go('friends'):go('/door',{part:'friends'}),
-   browse:()=>{if(route()!=='/moments')go('/moments')},space:()=>{if(route()!=='/space')go('/space')},
-   trees:()=>{if(route()!=='/trees')go('/trees')},lovees:()=>{if(route()!=='/lovees')go('/lovees')}};
+   browse:()=>{if(!Store.nick)return join();if(route()!=='/moments')go('/moments')},space:()=>{if(route()!=='/space')go('/space')},
+   trees:()=>{if(!Store.nick)return join();if(route()!=='/trees')go('/trees')},lovees:()=>{if(!Store.nick)return join();if(route()!=='/lovees')go('/lovees')}};
  // 2판 머리줄: 메뉴 단추의 첫 칸(i)에 그림을 넣는다(집 · 눈 · 나무 · 놀이 · 사람 · 더하기 · 잎)
  const MENU_ICON={top:'home',browse:'eyes',trees:'tree',games:'game',lovees:'people',add:'more',space:'leaf'};
  document.querySelectorAll('#menu button').forEach(b=>{const i=b.querySelector('i');if(i&&MENU_ICON[b.dataset.do])i.innerHTML=icon(MENU_ICON[b.dataset.do])});

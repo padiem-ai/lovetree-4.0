@@ -1048,7 +1048,10 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
   const guest = await boot(server.origin);
 
   // 1) 러비 목록: 공개 트리가 있는 회원만(공개 아이디 있는 계정만), 팔로워 총계·트리 수를 센 그대로.
-  const list = await send(guest, '/api/v5/lovees', 'GET');
+  // #3060 A-1: 손님에게는 러비 목록을 주지 않는다(빈 목록 200). 로그인한 사람 기준으로 잰다.
+  const guestList = await send(guest, '/api/v5/lovees', 'GET');
+  assert.deepEqual([guestList.status, guestList.json], [200, { lovees: [] }], '손님 러비 목록은 빈 목록 200');
+  const list = await send(a, '/api/v5/lovees', 'GET');
   assert.equal(list.status, 200);
   const byHandle = new Map(list.json.lovees.map((x) => [x.handle, x]));
   assert.deepEqual([...byHandle.keys()].sort(), ['tester_a', 'tester_b', 'tester_c'], '공개 트리가 있는 회원만 나온다');
@@ -1057,7 +1060,7 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
   assert.deepEqual(await a.call('lovees'), list.json.lovees.map((x) => ({ who: x.handle, followers: x.followers, trees: x.trees })), 'server-api 도 같은 모양으로 받는다');
   // 공개 트리를 내리면(비공개) 러비 목록에서 빠진다.
   await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-c', treeId: 'treeC', visibility: 'private' });
-  const afterPrivate = await send(guest, '/api/v5/lovees', 'GET');
+  const afterPrivate = await send(a, '/api/v5/lovees', 'GET');
   assert.deepEqual(afterPrivate.json.lovees.map((x) => x.handle).sort(), ['tester_a', 'tester_b'], '비공개로 내린 트리의 주인은 빠진다');
   await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-c', treeId: 'treeC', visibility: 'public' });
 
@@ -1076,13 +1079,16 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
   await server.peopleService.setCollect({ subjectId: 'subject-c', body: { person: 'karina', on: true } });
 
   // 3) 사람 화면: 수집가는 공개 아이디만 · 내가 모으는지 · 오늘 빠졌다 수.
-  const karina = (await send(guest, '/api/v5/people?person=karina', 'GET')).json;
+  // #3060 A-1: 손님에게는 사람 화면을 주지 않는다(빈 모양 200) — 모양은 그대로, 내용만 빈다.
+  const guestPerson = await send(guest, '/api/v5/people?person=karina', 'GET');
+  assert.deepEqual([guestPerson.status, guestPerson.json], [200, { person: 'karina', on: false, fallsToday: 0, collectors: [] }], '손님 사람 화면은 빈 모양 200');
+  assert.equal((await send(guest, '/api/v5/people?person=nobody', 'GET')).status, 404, '손님도 없는 사람은 404');
+  assert.equal((await send(guest, '/api/v5/people?person=' + encodeURIComponent('카리나'), 'GET')).status, 400, '손님도 틀린 이름은 400');
+  const karina = (await send(a, '/api/v5/people?person=karina', 'GET')).json;
   assert.deepEqual(karina.collectors.map((c) => c.handle).sort(), ['tester_a', 'tester_b', 'tester_c'], '수집가 3명(공개 아이디만)');
-  assert.equal(karina.on, false, '비로그인은 모으는 중이 아니다');
+  assert.equal(karina.on, true, '로그인한 나는 모으는 중');
   assert.equal(karina.fallsToday, 0);
   assert.deepEqual(Object.keys(karina.collectors[0]), ['handle'], '응답에는 공개 아이디만 싣는다');
-  assert.equal((await send(guest, '/api/v5/people?person=nobody', 'GET')).status, 404);
-  assert.equal((await send(guest, '/api/v5/people?person=' + encodeURIComponent('카리나'), 'GET')).status, 400);
   assert.equal((await a.call('person', { person: 'karina' })).on, true, '로그인한 나는 모으는 중');
 
   // 차단(양쪽): tester_a 가 tester_b 를 막으면 tester_a 화면의 수집가에서 tester_b 가 빠지고, tester_b 화면에서도 tester_a 가 빠진다.
@@ -1097,7 +1103,7 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
   // 제재: 정지된 회원은 수집가 목록과 러비 목록에서 빠진다.
   await server.communityRepo.applySanction({ productId: 'lovetree', subjectId: 'subject-b', kind: 'suspend', reason: '시험', endsAt: new Date(Date.now() + 86400000).toISOString(), actorSubjectId: 'admin', at: stamp });
   assert.deepEqual((await a.call('person', { person: 'karina' })).collectors.map((c) => c.who).sort(), ['tester_a', 'tester_c'], '제재 중인 회원의 수집가 줄은 빠진다');
-  assert.deepEqual((await send(guest, '/api/v5/lovees', 'GET')).json.lovees.map((x) => x.handle).sort(), ['tester_a', 'tester_c'], '제재 중인 회원은 러비 목록에서도 빠진다');
+  assert.deepEqual((await send(a, '/api/v5/lovees', 'GET')).json.lovees.map((x) => x.handle).sort(), ['tester_a', 'tester_c'], '제재 중인 회원은 러비 목록에서도 빠진다');
 
   // 4) 빠졌다: 비로그인 401 · 하루 한 번 · 사람별 합계만 공개.
   assert.equal((await send(guest, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin })).status, 401, '비로그인 빠졌다 401');
@@ -1107,9 +1113,13 @@ test('#3000 묶음 D 사람 API: 모으기·빠졌다는 주인만 쓰고, 러�
   assert.deepEqual([again.json.n, again.json.created], [1, false], '같은 날 두 번째는 세지 않는다');
   const twice = (await send(b, '/api/v5/falls', 'POST', { person: 'karina' }, { origin: server.origin })).json;
   assert.deepEqual([twice.n, twice.created], [2, true], '다른 사람이 누르면 하나 더');
-  const today = await send(guest, '/api/v5/falls', 'GET');
+  const today = await send(a, '/api/v5/falls', 'GET');
   assert.deepEqual(today.json.rows, [{ personId: 'karina', n: 2 }], '오늘 합계만 공개');
-  assert.deepEqual(await guest.call('crushes'), [{ person: 'karina', n: 2 }]);
+  assert.deepEqual(await a.call('crushes'), [{ person: 'karina', n: 2 }]);
+  // #3060 A-1: 손님에게는 오늘 빠졌다 순위를 주지 않는다 — 빈 목록 200.
+  const guestToday = await send(guest, '/api/v5/falls', 'GET');
+  assert.deepEqual([guestToday.status, guestToday.json.rows], [200, []], '손님 빠졌다 순위는 빈 목록 200');
+  assert.deepEqual(await guest.call('crushes'), [], '손님 crushes 빈 목록');
   assert.equal((await send(a, '/api/v5/falls', 'POST', { person: 'nobody' }, { origin: server.origin })).status, 404);
   // 서버에 남는 것은 공개 아이디뿐 — 표에는 계정 번호만 있고 응답 어디에도 이메일·내부 이름이 없다.
   const raw = JSON.stringify([list.json, karina, today.json]);

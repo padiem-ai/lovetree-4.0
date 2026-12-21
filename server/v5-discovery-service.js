@@ -423,7 +423,9 @@ export function createV5DiscoveryHandler({
       if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const who = await principal(request, false);
       await rateRequest(rateLimiter, { productId, scope: 'v5DiscoveryRead', subjectId: who?.subjectId ?? null, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5DiscoveryRead });
-      return { status: 200, body: await service.countries({ viewerSubjectId: who?.subjectId ?? null }), headers: NO_STORE };
+      // #3060 A-1: 손님에게는 발견 공개 집계(지도)도 주지 않는다 — 빈 집계 200.
+      if (!who) return { status: 200, body: { countries: [], total: 0 }, headers: NO_STORE };
+      return { status: 200, body: await service.countries({ viewerSubjectId: who.subjectId }), headers: NO_STORE };
     }
 
     if (path === '/api/v5/discoveries') {
@@ -434,9 +436,11 @@ export function createV5DiscoveryHandler({
           if (!who) return { status: 200, body: { discoveries: [] }, headers: NO_STORE };
           return { status: 200, body: await service.listMine({ subjectId: who.subjectId }), headers: NO_STORE };
         }
+        // #3060 A-1: 손님에게는 발견 공개 목록을 주지 않는다 — 빈 목록 200.
+        if (!who) return { status: 200, body: { discoveries: [] }, headers: NO_STORE };
         const limit = Number(query(request, 'limit')) || undefined;
         const country = query(request, 'country');
-        return { status: 200, body: await service.listPublic({ viewerSubjectId: who?.subjectId ?? null, limit, ...(country ? { country } : {}) }), headers: NO_STORE };
+        return { status: 200, body: await service.listPublic({ viewerSubjectId: who.subjectId, limit, ...(country ? { country } : {}) }), headers: NO_STORE };
       }
       if (method === 'POST') {
         const who = await principal(request, true);

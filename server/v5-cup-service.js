@@ -210,7 +210,7 @@ export function createV5CupService({
   }
 
   return {
-    async listPublic({ viewerSubjectId = null, limit = V5_CUP_LIMITS.list, field = null } = {}) {
+    async listPublic({ viewerSubjectId = null, limit = V5_CUP_LIMITS.list, field = null, recommendedOnly = false } = {}) {
       const take = Math.min(Math.max(1, Number(limit) || V5_CUP_LIMITS.list), V5_CUP_LIMITS.list);
       // #3021 6번: 분야별 목록 — field 를 주면 그 분야 월드컵만 고른다(값 목록 밖은 400).
       const wanted = field === null || field === undefined || field === '' ? null : cleanCupField(field);
@@ -218,6 +218,8 @@ export function createV5CupService({
       const visible = [];
       for (const row of candidates) {
         if (wanted && row.field !== wanted) continue;
+        // #3060 A-1: 손님에게는 '러브트리 추천'(운영 예시)만 보인다.
+        if (recommendedOnly && row.recommended !== true) continue;
         const owner = await visibleOwner(row.subjectId, viewerSubjectId);
         if (owner) visible.push({ row, handle: owner.handle, ai: owner.ai });
         if (visible.length >= take) break;
@@ -351,7 +353,8 @@ export function createV5CupHandler({
         }
         const limit = Number(query(request, 'limit')) || undefined;
         // #3021 6번: 분야별 공개 목록(field=music 등). 비우면 전체.
-        return { status: 200, body: await service.listPublic({ viewerSubjectId: who?.subjectId ?? null, limit, field: query(request, 'field') || null }), headers: NO_STORE };
+        // #3060 A-1: 손님에게는 '러브트리 추천'만 보인다.
+        return { status: 200, body: await service.listPublic({ viewerSubjectId: who?.subjectId ?? null, limit, field: query(request, 'field') || null, recommendedOnly: !who }), headers: NO_STORE };
       }
       if (method === 'POST') {
         const who = await principal(request, true);
