@@ -26,6 +26,10 @@ html:lang(th) .hero h1,html:lang(th) .card h3,html:lang(th) .cover-title,html:la
 html:lang(th) :is(h1,h2,h3,h4,p,li,dt,dd,span,b,strong,em,small,label,summary,figcaption,blockquote,button,a,legend,caption,td,th){overflow-wrap:anywhere}
 html:lang(th) #empty{overflow-x:clip;max-width:100%}
 html:lang(th) #empty button{max-width:100%;white-space:normal}
+/* #3026: 머리줄 로그인 단추(#account-entry)는 고정 폭(72·56px)에 줄바꿈이 없다. 태국어 낱말이 그 폭보다 넓어지는 환경
+   (태국어 글꼴이 없어 글자 하나가 글자 크기만 한 대체 글자로 바뀌는 CI)에서는 글자가 단추 밖으로 넘쳐 문서를 가로로 밀었다.
+   태국어 화면에서는 단추 안에서 자르고 자간을 줄여 실제 글꼴일 때는 낱말이 단추 안에 들어가게 한다. */
+html:lang(th) .app-header .account-slot>#account-entry{overflow:hidden;letter-spacing:0}
 /* 4.1 공통 색·모양 토큰 (대표 결정 2026-11-05: 첫 화면 SRC064가 디자인 원본). 값은 SRC064 원본에서 그대로 뽑았다.
    새 UI의 색·모서리는 이 토큰만 쓴다. 원본 화면의 :root 색은 이 파일의 화면별 덮어쓰기로만 바꾼다. 새 hex를 흩뿌리지 않는다. */
 :root{
