@@ -325,3 +325,13 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 }
 
 #ask p{max-width:90%;line-height:1.55;opacity:.86;word-break:var(--wrap,keep-all)}#ask .askActs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:10px}#ask .askActs button{min-height:44px}
+
+/* #3067: 서버가 /api/account 에 답하지 못할 때 빈 화면 대신 다시 시도·로그인 안내를 보여 준다 */
+#loadFail{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink);text-align:center}
+#loadFail .loadFailCard{width:100%;max-width:340px;display:grid;gap:14px;justify-items:center}
+#loadFail h1{font-size:20px;line-height:1.35;font-weight:800}
+#loadFail p{font-size:14px;line-height:1.6;color:var(--soft);word-break:keep-all}
+#loadFail .loadFailActs{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:4px}
+#loadFail button,#loadFail a{min-height:44px;padding:0 20px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;font-weight:710;font-size:15px;text-decoration:none}
+#loadFail button{background:var(--lemon);color:var(--on)}
+#loadFail a{background:var(--surface);border:1px solid var(--line);color:var(--ink)}

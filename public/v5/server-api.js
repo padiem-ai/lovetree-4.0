@@ -13,6 +13,7 @@ const ServerApi=(()=>{
  // 샘플 규칙이 돌아가는 쪽에서 쓰는 이름. 서버 모드에서 남과 비교하는 일은 없으므로 한 이름이면 된다.
  const ME='me';
  let mode='';        // '' 아직 모름 · 'server' · 'none'(4.x 서버가 없다 → 샘플 층)
+ let trouble='';     // '' 정상 · 'server'(5xx·계약 밖 응답) · 'offline'(연결 실패) — 화면은 빈 대신 다시 시도·로그인 안내를 보여 준다(#3067)
  let me=null;        // {name, characterId}
  let doc=null;       // {revision, subject, trees}
  let domain=null;
@@ -40,16 +41,26 @@ const ServerApi=(()=>{
   return data;
  }
 
+ // 로컬 정적 미리 보기(파일 열기·localhost)인가 — 여기서는 서버가 없으면 조용히 샘플 층으로 간다.
+ const localPreview=()=>{try{const h=String(location.hostname||'');return location.protocol==='file:'||h===''||h==='localhost'||h==='127.0.0.1'||h==='::1'||h==='[::1]'}catch{return false}};
  // 이 주소 뒤에 4.x 서버가 있는가. JSON 으로 답하면 있다(로그인 안 했으면 401 JSON). 미리 보기 서버처럼 HTML 이나 404 면 없다.
+ // #3067: 5xx(게이트웨이 502 포함)나 연결 실패는 '서버 없음'이 아니라 '지금 응답 못 함'이다 — trouble 에 남겨 화면이 빈 채 남지 않게 한다.
  async function probe(){
-  if(mode)return mode==='server';
+  if(mode)return mode==='server'&&!trouble;
   try{
-   const res=await fetch('/api/account',{credentials:'same-origin',headers:{accept:'application/json'}});
+   const signal=(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')?AbortSignal.timeout(15000):undefined;
+   const res=await fetch('/api/account',{credentials:'same-origin',headers:{accept:'application/json'},...(signal?{signal}:{})});
    const json=(res.headers.get('content-type')||'').includes('application/json');
-   mode=json&&[200,401,403].includes(res.status)?'server':'none';
-   if(mode==='server')me=res.status===200?await person():null;
-  }catch{mode='none'}
-  return mode==='server';
+   if(json&&[200,401,403].includes(res.status)){
+    mode='server';trouble='';me=res.status===200?await person():null;
+    return true;
+   }
+   mode='none';
+   trouble=(res.status>=500||json)?'server':'';
+  }catch{
+   mode='none';trouble=localPreview()?'':'offline';
+  }
+  return false;
  }
  async function person(){
   let handle='';
@@ -1063,7 +1074,7 @@ const ServerApi=(()=>{
  // 4.x 공개 아이디 — 공개 글이 처음 올라갈 때 없으면 같은 길(PUT /api/account/handle)로 만든다.
  async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
  async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
- return Object.freeze({call,probe,back,mode:()=>mode,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
+ return Object.freeze({call,probe,back,mode:()=>mode,trouble:()=>trouble,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,

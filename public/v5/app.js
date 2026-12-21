@@ -333,10 +333,25 @@ const LT=(()=>{
    if(Planting.on)Planting.shut();else if(Composer.on){if(!Composer.step())leave()}else if(!Arcade.on)TreePage.escape()
  });
 
+ // #3067: 서버가 /api/account 에 제대로 답하지 못하면(502 upstream_invalid_response·연결 실패) 본문이 빈 채 남지 않게
+ // 다시 시도와 로그인 안내를 보여 준다.
+ function showLoadFail(){
+   const box=document.getElementById('loadFail');
+   if(!box){toast(T('loadFailedBody'));return}
+   // 안내는 실패할 때만 그린다(정상 화면에 숨은 한글 글자가 남지 않게).
+   box.innerHTML='<div class="loadFailCard"><h1></h1><p></p><div class="loadFailActs"><button type="button" id="loadFailRetry" class="yes"></button><a id="loadFailLogin" class="line"></a></div></div>';
+   box.querySelector('h1').textContent=T('loadFailedTitle');
+   box.querySelector('p').textContent=T('loadFailedBody');
+   const retry=box.querySelector('#loadFailRetry');retry.textContent=T('loadFailedRetry');retry.onclick=()=>location.reload();
+   const login=box.querySelector('#loadFailLogin');login.textContent=T('loadFailedLogin');login.href='/auth/login?next='+encodeURIComponent('/v5/?lang='+Lang.now);
+   $('door').hidden=true;$('myhome').hidden=true;
+   box.hidden=false;document.documentElement.classList.add('up');
+ }
  async function begin(){
    Places.mount();paintLight();document.querySelectorAll('.plays').forEach(plays);
    if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
    try{await Store.load()}catch{toast(T('cantOpenYourSpace'))}
+   if(typeof ServerApi!=='undefined'&&ServerApi.trouble&&ServerApi.trouble()){showLoadFail();return}
    // 2 연결: 4.x 로그인에서 돌아왔다. 떠나기 전 자리로 가고, 담아 둔 초안이 있으면 함께 심는다.
    const back=account.back();
    if(back&&Store.nick){
