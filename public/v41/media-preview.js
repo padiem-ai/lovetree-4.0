@@ -621,7 +621,7 @@ function createLightboxNoteBox(overlay,mod,segments){
  const doc=overlay.ownerDocument||document;
  const saved=readNoteBoxSettings();
  const state={shape:saved.shape,off:saved.off,folded:false,expanded:false,menuOpen:false,time:null,active:null,activeKey:''};
- let panel=null,reopen=null,textEl=null,moreEl=null,resizeAttached=false,langUnsub=null,destroyed=false;
+ let panel=null,reopen=null,foldOff=null,textEl=null,moreEl=null,resizeAttached=false,langUnsub=null,destroyed=false;
  const L=(key,ko)=>mt(key,ko);
  const shapeLabel=id=>{const v=NOTE_BOX_SHAPE_LABELS[id]||NOTE_BOX_SHAPE_LABELS[NOTE_BOX_DEFAULT_SHAPE];return L(v[0],v[1]);};
  const segmentKey=seg=>seg?[seg.id,seg.start,seg.end,seg.title,seg.note,seg.emotion].join('\u0001'):'';
@@ -647,6 +647,16 @@ function createLightboxNoteBox(overlay,mod,segments){
    state.folded=false;state.menuOpen=false;render();panel?.querySelector('.lt-note-fold')?.focus?.({preventScroll:true});
   });
   overlay.append(reopen);
+  // #3039 3): 접은 상태에서도 끄기 단추에 닿을 수 있게 펼치기 옆에 끄기를 둔다.
+  foldOff=doc.createElement('button');
+  foldOff.type='button';foldOff.className='lt-note-fold-off';foldOff.dataset.ltNoteFoldOff='1';foldOff.hidden=true;
+  foldOff.addEventListener('click',()=>{
+   if(destroyed)return;
+   state.off=true;state.menuOpen=false;writeNoteBoxSetting(NOTE_BOX_OFF_KEY,'1');
+   render();
+   try{reopen?.focus({preventScroll:true})}catch{}
+  });
+  overlay.append(foldOff);
   return reopen;
  }
  function buildPanel(){
@@ -722,16 +732,17 @@ function createLightboxNoteBox(overlay,mod,segments){
   if(destroyed)return;
   const button=ensureReopen();
   const active=state.active;
-  if(!active){dropPanel();button.hidden=true;overlay.classList.remove('has-note','has-note-folded');return;}
+  const setFoldOff=(show)=>{if(!foldOff)return;foldOff.hidden=!show;if(show){foldOff.textContent=L('noteBox.off','끄기');foldOff.setAttribute('aria-label',L('noteBox.offAria','쪽지 끄기'));foldOff.dataset.ltNoteAction='off';}};
+  if(!active){dropPanel();button.hidden=true;setFoldOff(false);overlay.classList.remove('has-note','has-note-folded');return;}
   if(state.off){
-   dropPanel();button.hidden=false;button.textContent=L('noteBox.on','켜기');button.setAttribute('aria-label',L('noteBox.onAria','쪽지 켜기'));button.dataset.ltNoteAction='on';
+   dropPanel();button.hidden=false;button.textContent=L('noteBox.on','켜기');button.setAttribute('aria-label',L('noteBox.onAria','쪽지 켜기'));button.dataset.ltNoteAction='on';setFoldOff(false);
    overlay.classList.remove('has-note');overlay.classList.add('has-note-folded');return;
   }
   if(state.folded){
-   dropPanel();button.hidden=false;button.textContent=L('noteBox.unfold','펼치기');button.setAttribute('aria-label',L('noteBox.unfoldAria','쪽지 펼치기'));button.dataset.ltNoteAction='unfold';
+   dropPanel();button.hidden=false;button.textContent=L('noteBox.unfold','펼치기');button.setAttribute('aria-label',L('noteBox.unfoldAria','쪽지 펼치기'));button.dataset.ltNoteAction='unfold';setFoldOff(true);
    overlay.classList.remove('has-note');overlay.classList.add('has-note-folded');return;
   }
-  button.hidden=true;
+  button.hidden=true;setFoldOff(false);
   overlay.classList.remove('has-note-folded');overlay.classList.add('has-note');
   if(!panel)buildPanel();
  }
