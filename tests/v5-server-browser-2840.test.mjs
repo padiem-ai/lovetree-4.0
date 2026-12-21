@@ -1077,29 +1077,55 @@ const hitOverlapV5 = (a, b) => {
   return w > 1 && h > 1 ? [Math.round(w * 10) / 10, Math.round(h * 10) / 10] : null;
 };
 
-// #3043 v5 홈 '친구 고르기'(로고 옆 얼굴 단추 #brandToggle) — 보이는 크기(28×28)는 그대로 두고
-// 누름 칸이 44×44 이상이며, 바로 옆 'LoveTree' 로고 링크의 누름 칸을 덮지 않는다(덮으면 링크 왼쪽이 안 눌린다).
-test('#3043 v5 홈 친구 고르기: 누름 칸이 44px 이상이고 옆 LoveTree 로고 링크와 겹치지 않는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+// #3043·#3055 v5 홈 '친구 고르기'(로고 옆 얼굴 단추 #brandToggle) — 보이는 크기(28×28)는 그대로 두고
+// 누름 칸이 44×44 이상이다. 480px 이하(#3055)에서는 로고 글자 링크가 숨고 오른쪽 이웃은 KO 단추라
+// 그 누름 칸과 겹치지 않으며, 넓은 화면에서는 바로 옆 'LoveTree' 로고 링크의 누름 칸을 덮지 않는다.
+test('#3043 v5 홈 친구 고르기: 누름 칸 44px 이상·로고 링크/오른쪽 KO 단추와 겹침 0(1366·480·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: {} });
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); await server.close(); });
-  for (const [width, height] of [[1366, 900], [390, 844]]) {
-    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width === 390, hasTouch: width === 390 });
+  for (const [width, height] of [[1366, 900], [480, 844], [390, 844]]) {
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width <= 480, hasTouch: width <= 480 });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.theme', 'dark'); } catch {} });
     const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
     try {
       await p.goto(server.origin + '/v5/', { waitUntil: 'domcontentloaded' });
       await p.waitForFunction(() => { const b = document.getElementById('brandToggle'); const r = b?.getBoundingClientRect(); return r && r.width > 0 && !!document.querySelector('#homeTop .logo > a'); }, null, { timeout: 25000 });
-      const boxes = await p.evaluate(geomHitsV5, ['#brandToggle', '#homeTop .logo > a', '#brandHint']);
+      const boxes = await p.evaluate(geomHitsV5, ['#brandToggle', '#homeTop .logo > a', '#brandHint', '#langGo']);
       const toggle = boxes.find((b) => b.id === 'brandToggle');
-      const link = boxes.find((b) => b.id === 'LoveTree');
-      assert.ok(toggle && link, width + ': 친구 고르기 단추와 로고 링크가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
-      const design = width === 390 ? 28 : 34;
+      assert.ok(toggle, width + ': 친구 고르기 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+      const design = width <= 480 ? 28 : 34;
       assert.ok(Math.abs(toggle.vis[2] - design) <= 1 && Math.abs(toggle.vis[3] - design) <= 1, width + ': 보이는 크기 ' + design + '×' + design + ' 그대로 ' + JSON.stringify(toggle.vis));
       assert.ok(toggle.hit[2] >= 43.5 && toggle.hit[3] >= 43.5, width + ': 친구 고르기 누름 칸 44×44 이상 ' + JSON.stringify(toggle.hit));
       assert.ok(toggle.hit[0] >= -0.5 && toggle.hit[1] >= -0.5, width + ': 누름 칸이 화면 밖으로 나가지 않는다 ' + JSON.stringify(toggle.hit));
-      assert.equal(hitOverlapV5(toggle.hit, link.hit), null, width + ': 친구 고르기 누름 칸이 옆 LoveTree 링크 누름 칸과 겹치지 않는다');
-      assert.ok(link.hit[2] >= link.vis[2] - 1, width + ': LoveTree 링크 누름 폭이 보이는 폭보다 줄지 않는다 ' + JSON.stringify([link.vis, link.hit]));
+      const linkShown = await p.evaluate(() => {
+        const a = document.querySelector('#homeTop .logo > a');
+        if (!a) return false;
+        const s = getComputedStyle(a), r = a.getBoundingClientRect();
+        return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      });
+      if (width <= 480) {
+        assert.equal(linkShown, false, width + ': 480px 이하에서는 LoveTree 로고 글자 링크가 숨는다');
+        assert.equal(boxes.find((b) => b.id === 'LoveTree'), undefined, width + ': 숨은 로고 링크는 누름 칸 계산에 없다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        const ko = boxes.find((b) => b.id === 'langGo');
+        assert.ok(ko, width + ': 오른쪽 이웃 KO 언어 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        assert.equal(await p.evaluate(() => document.getElementById('langGo')?.textContent.trim()), 'KO', width + ': 오른쪽 이웃은 KO 언어 단추');
+        assert.equal(hitOverlapV5(toggle.hit, ko.hit), null, width + ': 친구 고르기 누름 칸이 오른쪽 KO 단추 누름 칸과 겹치지 않는다 ' + JSON.stringify([toggle.hit, ko.hit]));
+        assert.ok(ko.hit[0] >= toggle.hit[0] + toggle.hit[2] - 0.5, width + ': KO 단추는 친구 고르기 누름 칸 오른쪽에 있다 ' + JSON.stringify([toggle.hit, ko.hit]));
+        const center = await p.evaluate(() => {
+          const b = document.getElementById('brandToggle');
+          const r = b.getBoundingClientRect();
+          const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { self: !!el && (el === b || b.contains(el)), id: el ? (el.id || el.tagName) : null };
+        });
+        assert.equal(center.self, true, width + ': 친구 고르기 가운데 elementFromPoint가 자기 자신 ' + JSON.stringify(center));
+      } else {
+        const link = boxes.find((b) => b.id === 'LoveTree');
+        assert.equal(linkShown, true, width + ': 넓은 화면에서는 LoveTree 로고 글자 링크가 보인다');
+        assert.ok(link, width + ': 친구 고르기 단추와 로고 링크가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
+        assert.equal(hitOverlapV5(toggle.hit, link.hit), null, width + ': 친구 고르기 누름 칸이 옆 LoveTree 링크 누름 칸과 겹치지 않는다');
+        assert.ok(link.hit[2] >= link.vis[2] - 1, width + ': LoveTree 링크 누름 폭이 보이는 폭보다 줄지 않는다 ' + JSON.stringify([link.vis, link.hit]));
+      }
       for (const b of boxes) if (b.id === 'brandHint') assert.equal(hitOverlapV5(toggle.hit, b.hit), null, width + ': 친구 고르기 누름 칸이 안내 말풍선과 겹치지 않는다');
       const overflow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(overflow <= 1, width + ': 가로 넘침 없음 (' + overflow + ')');
@@ -1108,6 +1134,103 @@ test('#3043 v5 홈 친구 고르기: 누름 칸이 44px 이상이고 옆 LoveTre
       await ctx.close();
     }
   }
+});
+
+// #3055 v5 앱 머리줄(#homeTop)이 좁은 화면(360·390)에서 화면 밖으로 넘지 않는지 —
+// 항목마다 보이는 상자·누름 칸(::before/::after 확장 포함)을 재고, 화면 안·44px 이상·가운데와 누름 칸 가장자리 안쪽을
+// elementFromPoint 로 찍어 그 항목(또는 그 안)이 잡히는지, 이웃 누름 칸과 겹치지 않는지, 글자가 상자 안에 들어오는지 본다.
+function headerAuditPage({ forceBell }) {
+  const top = document.getElementById('homeTop');
+  if (forceBell) document.getElementById('bell').hidden = false;
+  const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+  const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const items = [];
+  const push = (el, id) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    if (cs.display === 'none' || cs.visibility === 'hidden' || el.hidden || r.width < 1 || r.height < 1) return;
+    if (cs.position === 'fixed' || cs.position === 'absolute') return;
+    items.push({ el, id, label: clean(el.getAttribute('aria-label') || el.textContent || '').slice(0, 14), r });
+  };
+  for (const el of top.children) {
+    if (el.tagName === 'NAV') continue;
+    if (el.classList.contains('logo')) { for (const c of el.children) push(c, 'logo>' + (c.id || c.tagName.toLowerCase())); }
+    else push(el, el.id || el.className || el.tagName.toLowerCase());
+  }
+  const hitOf = (el, r) => {
+    const s = getComputedStyle(el);
+    const bl = px(s.borderLeftWidth), bt = px(s.borderTopWidth), br = px(s.borderRightWidth), bb = px(s.borderBottomWidth);
+    const pL = r.left + bl, pT = r.top + bt, pw = r.width - bl - br, ph = r.height - bt - bb;
+    let L = r.left, T = r.top, R = r.right, B = r.bottom;
+    for (const ps of ['::before', '::after']) {
+      const cs = getComputedStyle(el, ps);
+      if (!cs || cs.content === 'none' || cs.content === 'normal' || cs.display === 'none') continue;
+      if (cs.position !== 'absolute' || cs.pointerEvents === 'none') continue;
+      const w = px(cs.width), h = px(cs.height);
+      if (!(w > 0 && h > 0)) continue;
+      const lf = cs.left === 'auto' ? null : px(cs.left), rt = cs.right === 'auto' ? null : px(cs.right);
+      const tp = cs.top === 'auto' ? null : px(cs.top), bt2 = cs.bottom === 'auto' ? null : px(cs.bottom);
+      const l = lf !== null ? pL + lf : (rt !== null ? pL + pw - rt - w : pL);
+      const t = tp !== null ? pT + tp : (bt2 !== null ? pT + ph - bt2 - h : pT);
+      if (w >= r.width * 0.75 && h >= r.height * 0.5) { L = Math.min(L, l); T = Math.min(T, t); R = Math.max(R, l + w); B = Math.max(B, t + h); }
+    }
+    return [L, T, R - L, B - T];
+  };
+  const rows = items.map((it) => {
+    const hit = hitOf(it.el, it.r);
+    const near = Math.min(1.5, hit[2] / 4, hit[3] / 4);
+    const pts = [[it.r.left + it.r.width / 2, it.r.top + it.r.height / 2], [hit[0] + hit[2] / 2, hit[1] + near], [hit[0] + hit[2] / 2, hit[1] + hit[3] - near], [hit[0] + near, hit[1] + hit[3] / 2], [hit[0] + hit[2] - near, hit[1] + hit[3] / 2]];
+    const miss = pts.filter(([x, y]) => { const t = document.elementFromPoint(x, y); return !t || !(t === it.el || it.el.contains(t)); }).length;
+    return { id: it.id, label: it.label, rect: [it.r.left, it.r.top, it.r.width, it.r.height].map((v) => Math.round(v * 10) / 10), hit: hit.map((v) => Math.round(v * 10) / 10), miss, textClipped: clean(it.el.textContent).length > 0 && it.el.scrollWidth > it.el.clientWidth + 1 };
+  });
+  const overlaps = [];
+  for (let i = 0; i < rows.length; i += 1) for (let j = i + 1; j < rows.length; j += 1) {
+    const a = rows[i].hit, b = rows[j].hit;
+    const ox = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
+    const oy = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+    if (ox > 0.75 && oy > 0.75) overlaps.push(rows[i].id + ' x ' + rows[j].id + ' ' + Math.round(ox * 10) / 10 + 'x' + Math.round(oy * 10) / 10);
+  }
+  return {
+    width: innerWidth, scrollW: top.scrollWidth, clientW: top.clientWidth,
+    rows, overlaps,
+    outside: rows.filter((r) => r.rect[0] < -0.5 || r.rect[0] + r.rect[2] > innerWidth + 0.5).map((r) => r.id + ' ' + r.rect.join('/')),
+    hitOutside: rows.filter((r) => r.hit[0] < -0.5 || r.hit[0] + r.hit[2] > innerWidth + 0.5).map((r) => r.id + ' ' + r.hit.join('/')),
+    small: rows.filter((r) => r.hit[2] < 43.5 || r.hit[3] < 43.5).map((r) => r.id + ' ' + r.hit[2] + 'x' + r.hit[3]),
+    misses: rows.filter((r) => r.miss).map((r) => r.id + ' ' + r.miss),
+    clipped: rows.filter((r) => r.textClipped).map((r) => r.id)
+  };
+}
+
+test('#3055 v5 앱 머리줄 360·390: 로그인·손님·밤·정원 모두 항목이 화면 안에 있고 44px·주인·겹침 0·글자 잘림 0', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const fails = [];
+  let checked = 0;
+  for (const width of [360, 390]) for (const theme of ['dark', 'light']) for (const state of ['guest', 'login']) {
+    const tag = width + '-' + theme + '-' + state;
+    const { ctx, p, errors, go } = await page(browser, server.origin, { width, theme, lang: 'ko' });
+    if (state === 'guest') {
+      await go('/v5/');
+      await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    } else {
+      await go('/auth/login?next=%2Fv5%2F');
+      await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+      await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    }
+    await p.waitForTimeout(600);
+    const a = await p.evaluate(headerAuditPage, { forceBell: state === 'login' });
+    checked += 1;
+    if (a.rows.length < 5) fails.push([tag, 'count', a.rows.length]);
+    if (a.scrollW > a.clientW) fails.push([tag, 'headerOverflow', a.scrollW - a.clientW]);
+    for (const k of ['outside', 'hitOutside', 'small', 'misses', 'clipped', 'overlaps']) if (a[k].length) fails.push([tag, k, a[k]]);
+    if (state === 'guest' && !a.rows.some((r) => r.id === 'homeLogin')) fails.push([tag, 'homeLogin-missing']);
+    if (state === 'login' && !a.rows.some((r) => r.id === 'bell')) fails.push([tag, 'bell-missing']);
+    if (errors.length) fails.push([tag, 'errors', errors.slice(0, 2)]);
+    await ctx.close();
+  }
+  assert.equal(checked, 8, '360·390 x 밤·정원 x 손님·로그인');
+  assert.deepEqual(fails, [], '머리줄 걸림: ' + JSON.stringify(fails));
 });
 
 // #3050: 로그인 → 로그아웃: 계정 창의 '로그아웃' 단추, 서버 길(POST /auth/logout), 저장값 정리, 손님 화면 복귀, 다시 로그인.
