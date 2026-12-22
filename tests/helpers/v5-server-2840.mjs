@@ -161,8 +161,11 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     const subject = cookieOf(req);
     try {
       // #2995: 지연·실패를 흉내 내는 시험 문 — 기본값은 둘 다 없다.
-      const failStatus = typeof fail === 'function' ? Number(fail(path, req.method)) || 0 : 0;
-      if (failStatus) { calls.push({ path, method: req.method, failed: true }); return send(res, failStatus, { error: { code: 'test_failure' } }); }
+      // #3063: 객체 { status, code } 를 돌려주면 제재 거절 코드(member_write_restricted 등)를 그대로 보낸다.
+      const failRule = typeof fail === 'function' ? fail(path, req.method) : null;
+      const failStatus = Number(failRule && typeof failRule === 'object' ? failRule.status : failRule) || 0;
+      const failCode = failRule && typeof failRule === 'object' && failRule.code ? String(failRule.code) : 'test_failure';
+      if (failStatus) { calls.push({ path, method: req.method, failed: true }); return send(res, failStatus, { error: { code: failCode } }); }
       const waitMs = typeof delay === 'function' ? Number(delay(path, req.method)) || 0 : 0;
       if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
       if (path === '/auth/login') {

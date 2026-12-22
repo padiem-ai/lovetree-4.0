@@ -18,11 +18,18 @@ const Notices=(()=>{
  // 상자에 최신 다섯 판을 넣고, 더 있으면 [더 보기]
  async function fill(box){
    box.setAttribute('aria-busy','true');
+   const old=[...box.children].filter(x=>x.classList.contains('mnFold'));
+   if(!old.length)box.replaceChildren(el('p','mnNone',T('loadingDots')));
    try{
      const l=await load();let n=0;const more=button('line wide',T('readMore'),()=>{const at=n;put();box.children[at]?.querySelector('summary').focus()});more.type='button';
      const put=()=>{const part=l.slice(n,n+STEP);more.before(...part.map((x,i)=>row(x,n+i===0)));n+=part.length;more.hidden=n>=l.length};
      box.replaceChildren(more);put();if(!l.length)box.replaceChildren(el('p','mnNone',T('noNewsYet')));seen(l)
-   }catch{box.replaceChildren(el('p','mnNone',T('pleaseTryAgain')))}
+   }catch{
+     // #3063 목록을 불러오지 못했을 때: 없음이라고 하지 않고 다시 시도와 보이던 항목을 남긴다.
+     const fail=el('div','mnNone');fail.style.cssText='display:grid;gap:10px;justify-items:center';
+     fail.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>fill(box)));
+     box.replaceChildren(fail,...old)
+   }
    box.removeAttribute('aria-busy')
  }
  return {fill,fresh}

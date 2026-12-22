@@ -1602,3 +1602,313 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
   }
   await dev.ctx.close();
 });
+
+// #3063: 목록이 실패를 '정말 없음'으로 속이지 않는다 — 연결 끊김·3초 지연·500·다시 시도, 보이던 목록은 유지.
+test('#3063 목록 오류: 연결 끊김·3초 지연·500 에서 불러오는 중·다시 시도가 보이고, 다시 시도하면 그 자리에서 되살아난다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const SHARE = 'share' + 'L'.repeat(20);
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' },
+    moments: [{ id: 'lf-m1', videoId: VIDEO, shareId: SHARE, treeTitle: '공개 트리', title: '공개 영상', note: '첫 순간', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }]
+  });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+
+  // 1) 390: /v51/trees — 연결 끊김 → 다시 시도 성공 → 보이던 목록에서 500 → 목록 유지 + 다시 시도
+  const dev = await device(browser, server.origin, { width: 390 });
+  const { p, errors, go } = dev;
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('console ' + m.text()); });
+  let mode = 'ok';
+  await p.route('**/api/public/moments**', (r) => {
+    if (mode === 'abort') return r.abort('failed');
+    if (mode === '500') return r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'test_failure' } }) });
+    return r.continue();
+  });
+  mode = 'abort';
+  await go('/v51/trees');
+  await p.locator('#trBody .lvTrouble button').waitFor({ timeout: 15000 });
+  let st = await p.evaluate(() => ({
+    text: document.getElementById('trBody').innerText, cards: document.querySelectorAll('#trBody .cover').length,
+    none: document.getElementById('trNone').textContent, noneHidden: document.getElementById('trNone').hidden
+  }));
+  assert.ok(st.text.includes('목록을 불러오지 못했어요') && st.text.includes('다시 시도'), '390 트리 연결 끊김: 쉬운 말과 다시 시도 — ' + st.text);
+  assert.equal(st.text.includes('아직 공개한 트리가 없어요'), false, '390 트리 연결 끊김: 정말 없음이라고 하지 않는다');
+  assert.equal(st.cards, 0);
+  mode = 'ok';
+  await p.locator('#trBody .lvTrouble button').click();
+  await p.waitForFunction(() => document.querySelectorAll('#trBody .cover').length > 0 && !document.querySelector('#trBody .lvTrouble'), null, { timeout: 15000 });
+  assert.equal(await p.evaluate(() => document.getElementById('trNone').hidden), true, '390 트리 다시 시도 성공');
+  // 500: 이미 보이던 목록은 남기고, 그 위에 다시 시도
+  mode = '500';
+  await p.evaluate(() => Browse.trees());
+  await p.locator('#trBody .lvTrouble button').waitFor({ timeout: 15000 });
+  st = await p.evaluate(() => ({ cards: document.querySelectorAll('#trBody .cover').length, text: document.getElementById('trBody').innerText }));
+  assert.ok(st.cards > 0, '390 트리 500: 이미 보이던 카드를 비우지 않는다');
+  assert.ok(st.text.includes('목록을 불러오지 못했어요') && st.text.includes('다시 시도'), '390 트리 500: 다시 시도 안내');
+  mode = 'ok';
+  await p.locator('#trBody .lvTrouble button').click();
+  await p.waitForFunction(() => !document.querySelector('#trBody .lvTrouble') && document.querySelectorAll('#trBody .cover').length > 0, null, { timeout: 15000 });
+  assert.deepEqual(errors, [], '390 목록 시험 화면·콘솔 오류 0');
+  await dev.ctx.close();
+
+  // 2) 1366: /v51/moments — 3초 지연 동안 '불러오는 중', 도착하면 카드, 500 에서 보이던 카드 유지 + 다시 시도
+  const wide = await device(browser, server.origin, { width: 1366 });
+  const w = wide.p;
+  w.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) wide.errors.push('console ' + m.text()); });
+  let modeW = 'ok', delayW = 3000;
+  await w.route('**/api/public/moments**', async (r) => {
+    if (delayW) await new Promise((res) => setTimeout(res, delayW));
+    if (modeW === '500') return r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'test_failure' } }) });
+    return r.continue();
+  });
+  const t0 = Date.now();
+  const nav = wide.go('/v51/moments');
+  await w.waitForFunction(() => { const n = document.getElementById('mmNone'); return n && !n.hidden && /불러오는 중/.test(n.textContent); }, null, { timeout: 2500, polling: 'raf' });
+  const seenLoading = Date.now() - t0;
+  assert.ok(seenLoading < 1400, '1366 순간 3초 지연: 빈 화면 대신 불러오는 중 — ' + seenLoading + 'ms');
+  assert.equal(await w.evaluate(() => /아직 순간이 없어요/.test(document.getElementById('mmNone').textContent)), false, '1366 순간: 지연 중 정말 없음이라고 하지 않는다');
+  await nav;
+  await w.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 10000 });
+  assert.equal(await w.evaluate(() => document.getElementById('mmNone').hidden), true, '1366 순간: 도착하면 카드');
+  delayW = 0; modeW = '500';
+  await w.evaluate(() => Moments.draw(true));
+  await w.waitForFunction(() => { const n = document.getElementById('mmNone'); return n && !n.hidden && /목록을 불러오지 못했어요/.test(n.textContent) && !!n.querySelector('button'); }, null, { timeout: 10000 });
+  assert.ok(await w.locator('#mmGrid .mCard').count() > 0, '1366 순간 500: 보이던 카드 유지');
+  modeW = 'ok';
+  await w.locator('#mmNone button').click();
+  await w.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length > 0 && document.getElementById('mmNone').hidden, null, { timeout: 10000 });
+  // 3) 릴: 첫 불러오기 실패는 빈 화면이 아니라 다시 시도, 다시 시도하면 순간이 나온다.
+  modeW = '500';
+  await wide.go('/v51/reel');
+  await w.waitForFunction(() => { const d = document.getElementById('rlDone'); return d && !d.hidden && /목록을 불러오지 못했어요/.test(d.textContent) && !!d.querySelector('button'); }, null, { timeout: 15000 });
+  assert.equal(await w.evaluate(() => /다 본 것처럼|모두 봤/.test(document.getElementById('rlDone').textContent)), false, '릴: 실패를 끝으로 속이지 않는다');
+  modeW = 'ok';
+  await w.locator('#rlDone button').click();
+  await w.waitForFunction(() => document.getElementById('rlDone').hidden && !!document.getElementById('rlLine').textContent, null, { timeout: 15000 });
+  // 4) 소식: 실패하면 목록 대신 다시 시도 안내(빈 목록이라고 하지 않는다)
+  let newsMode = 'fail';
+  await w.route('**/api/community/my-news', (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (path === '/api/community/my-news' && newsMode === 'fail') return r.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+    return r.continue();
+  });
+  await wide.go('/v5/');
+  await w.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await w.locator('#homeTop #bell').click();
+  await w.waitForFunction(() => { const pop = document.getElementById('bellPop'); return pop && !pop.hidden && /목록을 불러오지 못했어요/.test(pop.textContent) && !!pop.querySelector('button'); }, null, { timeout: 10000 });
+  assert.equal(await w.evaluate(() => /아직 소식이 없어요/.test(document.getElementById('bellPop').textContent)), false, '소식: 실패를 없음으로 속이지 않는다');
+  newsMode = 'ok';
+  await w.locator('#bellPop button', { hasText: '다시 시도' }).click();
+  await w.waitForFunction(() => !/목록을 불러오지 못했어요/.test(document.getElementById('bellPop').textContent), null, { timeout: 10000 });
+  // 5) v5 트리 목록도 실패를 없음으로 속이지 않는다.
+  modeW = '500';
+  await wide.go('/v5/trees');
+  await w.waitForFunction(() => !!document.querySelector('#trBody .lvTrouble button'), null, { timeout: 15000 });
+  assert.equal(await w.evaluate(() => document.getElementById('trBody').innerText.includes('아직 공개한 트리가 없어요')), false, 'v5 트리 연결 실패: 없음이라고 하지 않는다');
+  modeW = 'ok';
+  await w.locator('#trBody .lvTrouble button').click();
+  await w.waitForFunction(() => document.querySelectorAll('#trBody .cover').length > 0 && !document.querySelector('#trBody .lvTrouble'), null, { timeout: 15000 });
+  assert.deepEqual(wide.errors, [], '1366 목록 시험 화면·콘솔 오류 0');
+  await wide.ctx.close();
+});
+
+// #3063: 쓰기 거절(제재) 신호 — 다섯 제재에서 안내는 한 번만, 쓰던 글 유지, 낙관 변경 되돌림, 조용한 요청 침묵, 5 안내와 5.1 길.
+test('#3063 제재 거절: 다섯 제재 안내 한 번·쓰던 댓글 유지·마음/공개 표시 되돌림·조용한 놀이 수 침묵·5 알림과 5.1 내 권리 길(390)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  const SHARE_B = 'share' + 'T'.repeat(20);
+  let failRule = null;
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' },
+    moments: [{ id: 'san-m1', videoId: VIDEO, shareId: SHARE_B, treeTitle: '남의 공개 트리', title: '공개 영상', note: '한마디', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }],
+    fail: (path, method) => { const rule = failRule && failRule(path, method); return rule || 0; }
+  });
+  const stamp = '2026-12-20T00:00:00.000Z';
+  const seeded = await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id: 'treeB', subject: '남의 공개 트리', title: '남의 공개 트리', createdAt: stamp, updatedAt: stamp, coverMomentId: 'san-m1', moments: [1, 2].map((n) => ({ id: 'san-m' + n, parentId: n > 1 ? 'san-m1' : null, title: '순간 ' + n, note: '한마디', emotion: '', date: '2026-12-20', url: 'https://www.youtube.com/watch?v=' + VIDEO, relation: '', links: [], createdAt: stamp })) }] }, expectedRevision: 0, clientKey: 'seed-sb', requestHash: 'h-sb' });
+  assert.equal(seeded.status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeB', shareId: SHARE_B });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const P = 'lovetree', S = 'subject-a', repo = server.communityRepo;
+  const nowIso = () => new Date().toISOString();
+  const lift = () => repo.applySanction({ productId: P, subjectId: S, kind: 'lift', actorSubjectId: 'admin', at: nowIso() });
+  const apply = async (kind, reason = '시험 사유') => {
+    await lift();
+    return repo.applySanction({ productId: P, subjectId: S, kind, reason, endsAt: kind === 'warn' ? null : '2099-01-02T03:04:00.000Z', actorSubjectId: 'admin', at: nowIso() });
+  };
+  const sanctionReads = () => server.calls.filter((c) => c.path === '/api/community/me/sanction').length;
+  const openRights = () => document.getElementById('rightsDialog')?.open === true && document.getElementById('rightsDialog').dataset.view === 'sanction';
+  const closeRights = async (p) => {
+    const open = await p.evaluate(() => document.getElementById('rightsDialog')?.open === true);
+    if (!open) return;
+    if (await p.locator('#rtClose').count()) await p.locator('#rtClose').click();
+    else await p.evaluate(() => document.getElementById('rightsDialog').close());
+    await p.waitForFunction(() => !document.getElementById('rightsDialog')?.open, null, { timeout: 5000 });
+  };
+
+  const dev = await device(browser, server.origin, { width: 390 });
+  const { p, errors } = dev;
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('console ' + m.text()); });
+  await dev.go('/v51/tree?t=' + SHARE_B);
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').getClientRects().length > 0, null, { timeout: 20000 });
+  await p.waitForTimeout(600);
+  const momentKey = await p.evaluate(() => TreePage.tree.moments[0].momentKey);
+  assert.equal(await p.evaluate(openRights), false, '처음에는 제재 안내가 없다');
+
+  // 1) 다섯 제재: 두 요청을 동시에 거절해도 안내 창은 하나, 제재 읽기도 한 번만.
+  const EXPECT = {
+    warn: ['경고', '경고를 받았어요'],
+    restrict_write: ['쓰기 제한', '쓰기가 잠시 제한되어 있어요'],
+    suspend: ['정지', '계정이 정지되어 있어요'],
+    suspend_permanent: ['영구 정지', '계정이 영구 정지되었어요'],
+    force_withdraw: ['강제 탈퇴', '운영 정책에 따라 탈퇴 처리되었어요']
+  };
+  failRule = (path, method) => method === 'PUT' && /\/reaction$/.test(path) ? { status: 403, code: 'member_write_restricted' } : 0;
+  for (const [kind, [label, title]] of Object.entries(EXPECT)) {
+    const reason = '사유-' + kind;
+    await apply(kind, reason);
+    const beforeReads = sanctionReads();
+    await p.evaluate(({ share, key }) => Promise.allSettled([account.like(share, key, true), account.like(share, key, false)]), { share: SHARE_B, key: momentKey });
+    await p.waitForFunction(openRights, null, { timeout: 10000 });
+    await p.waitForTimeout(150);
+    assert.equal(await p.evaluate(() => document.querySelectorAll('#rightsDialog').length), 1, kind + ': 안내 창은 하나');
+    assert.equal(await p.evaluate(() => document.querySelectorAll('dialog[open]').length), 1, kind + ': 동시에 열린 창도 하나');
+    assert.equal(sanctionReads() - beforeReads, 1, kind + ': 한 거절에 제재 확인 한 번');
+    const info = await p.evaluate(() => {
+      const d = document.getElementById('rightsDialog');
+      return { kind: d.querySelector('.rtKind')?.textContent || '', title: document.getElementById('rtTitle')?.textContent || '', text: d.innerText, appeal: !!document.getElementById('rtAppealBody') };
+    });
+    assert.deepEqual([info.kind, info.title], [label, title], kind + ': 제재 종류와 제목');
+    assert.ok(info.text.includes(reason), kind + ': 까닭이 보인다');
+    assert.ok(info.appeal, kind + ': 이의 신청 칸이 있다');
+    if (kind === 'restrict_write' || kind === 'suspend') assert.ok(info.text.includes('2099'), kind + ': 기간이 보인다');
+    else if (kind === 'suspend_permanent') assert.ok(info.text.includes('끝나는 날 없음'), kind + ': 끝나는 날이 없다');
+    else if (kind === 'force_withdraw') assert.ok(info.text.includes('보관'), kind + ': 보관 기간 안내가 보인다');
+    await closeRights(p);
+  }
+
+  // 2) 마음 되돌림: 거절되면 화면이 먼저 올린 마음 수와 눌림을 되돌리고, 요청은 한 번만 간다.
+  await apply('restrict_write', '마음 되돌림 시험');
+  const reactionBefore = server.calls.filter((c) => c.method === 'PUT' && /\/reaction$/.test(c.path)).length;
+  const likedBefore = await p.evaluate(() => ({ text: document.getElementById('seeLike').textContent, pressed: document.getElementById('seeLike').getAttribute('aria-pressed'), liked: TreePage.now.liked, likes: TreePage.now.likes }));
+  await p.locator('#seeLike').click();
+  await p.waitForFunction(openRights, null, { timeout: 10000 });
+  await p.waitForFunction(() => !document.getElementById('seeLike').hasAttribute('aria-busy'), null, { timeout: 5000 });
+  const likedAfter = await p.evaluate(() => ({ text: document.getElementById('seeLike').textContent, pressed: document.getElementById('seeLike').getAttribute('aria-pressed'), liked: TreePage.now.liked, likes: TreePage.now.likes }));
+  assert.deepEqual(likedAfter, likedBefore, '마음 거절: 숫자와 눌림을 되돌린다');
+  assert.equal(server.calls.filter((c) => c.method === 'PUT' && /\/reaction$/.test(c.path)).length - reactionBefore, 1, '마음 거절: 다시 보내지 않는다(1번)');
+  await closeRights(p);
+  await lift();
+
+  // 3) 공개 표시 되돌림/유지: 공개로 바꾸는 요청이 거절되면 '나만 보기' 그대로다.
+  const ownKey = await p.evaluate(async (m0) => (await account.save({ name: '내 공개 시험', skin: 'mind', moments: [{ ...m0 }] })).key, MOMENTS[0]);
+  await dev.go('/v51/tree?t=' + ownKey);
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeOpen')?.getClientRects().length > 0, null, { timeout: 20000 });
+  await p.waitForTimeout(600);
+  await apply('restrict_write', '공개 표시 시험');
+  failRule = (path, method) => method === 'PUT' && /\/api\/trees\/[^/]+\/visibility$/.test(path) ? { status: 403, code: 'member_write_restricted' } : 0;
+  const pubBefore = await p.evaluate(() => ({ text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), open: TreePage.tree.open }));
+  await p.locator('#treeOpen').click();
+  await p.waitForFunction(openRights, null, { timeout: 10000 });
+  assert.deepEqual(await p.evaluate(() => ({ text: document.getElementById('treeOpen').textContent, pressed: document.getElementById('treeOpen').getAttribute('aria-pressed'), open: TreePage.tree.open })), pubBefore, '공개 거절: 공개 표시를 바꾸지 않는다');
+  await closeRights(p);
+  await lift();
+
+  // 4) share.js: 공유창이 거절되면 공유창을 닫고 제재 안내 하나만 남긴다.
+  await apply('restrict_write', '공유 거절 시험');
+  await p.evaluate(() => { Share.open(TreePage.tree); });
+  await p.waitForFunction(openRights, null, { timeout: 10000 });
+  await p.waitForFunction(() => !document.getElementById('share').open, null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => document.querySelectorAll('dialog[open]').length), 1, '공유 거절: 열린 창은 제재 안내 하나');
+  await closeRights(p);
+  await lift();
+
+  // 5) 쓰던 댓글 유지 + 자동 재전송 없음: 릴 댓글 칸에 쓴 글이 거절 뒤에도 남는다.
+  failRule = (path, method) => method === 'POST' && /\/comments$/.test(path) ? { status: 403, code: 'member_write_restricted' } : 0;
+  await dev.go('/v51/reel');
+  await p.waitForFunction(() => typeof Reel === 'object' && Reel.list.length > 0, null, { timeout: 20000 });
+  await p.waitForTimeout(600);
+  await p.locator('#rl_talk').click();
+  await p.locator('#rlSay').waitFor({ timeout: 10000 });
+  await p.locator('#rlSay').fill('쓰던 댓글');
+  await apply('restrict_write', '댓글 거절 시험');
+  const commentBefore = server.calls.filter((c) => c.method === 'POST' && /\/comments$/.test(c.path)).length;
+  await p.locator('#rlPanel form button').click();
+  await p.waitForFunction(openRights, null, { timeout: 10000 });
+  assert.equal(await p.locator('#rlSay').inputValue(), '쓰던 댓글', '댓글 거절: 쓰던 글이 남는다');
+  await p.waitForTimeout(450);
+  assert.equal(server.calls.filter((c) => c.method === 'POST' && /\/comments$/.test(c.path)).length - commentBefore, 1, '댓글 거절: 자동으로 다시 보내지 않는다');
+  await closeRights(p);
+  await p.locator('#rlPanel header button').click();
+
+  // 6) 직접 요청: safe.js send · arcade 방 저장 · 놀이 저장이 같은 신호를 쓴다 / 놀이 수는 조용하다.
+  await apply('restrict_write', '직접 요청 시험');
+  failRule = (path) => path.startsWith('/api/community/me/viewer-hides/') ? { status: 403, code: 'member_write_restricted' } : 0;
+  let beforeReads = sanctionReads();
+  await p.evaluate(() => Safe.showTree('x').catch(() => null));
+  await p.waitForFunction(openRights, null, { timeout: 10000 });
+  assert.equal(sanctionReads() - beforeReads, 1, 'safe.js send 거절: 같은 신호 한 번');
+  await closeRights(p);
+
+  failRule = (path) => path === '/api/v5/rooms' ? { status: 403, code: 'member_write_restricted' } : 0;
+  beforeReads = sanctionReads();
+  await p.evaluate(() => account.room({ game: 'whothis' }).catch(() => null));
+  await p.waitForFunction(openRights, null, { timeout: 10000 });
+  assert.equal(sanctionReads() - beforeReads, 1, 'arcade 방 저장 거절: 같은 신호 한 번');
+  await closeRights(p);
+
+  await p.evaluate((m0) => {
+    Store.setResult({ kind: 'play', name: '놀이 저장 시험', skin: 'love', characterId: 'laugh', moments: [m0],
+      play: { id: 'laugh', name: '놀이 저장 시험', version: 1, mode: '중계', turns: [{ at: 0, choice: '참았다' }], score: 0, result: '끝까지 참았다!', big: null, custom: false }, dare: '', versus: '' });
+  }, MOMENTS[0]);
+  failRule = (path, method) => method === 'POST' && path === '/api/v5/plays' ? { status: 403, code: 'member_write_restricted' } : 0;
+  const playBefore = server.calls.filter((c) => c.method === 'POST' && c.path === '/api/v5/plays').length;
+  beforeReads = sanctionReads();
+  await p.evaluate(() => Store.saveResult());
+  await p.waitForFunction(openRights, null, { timeout: 10000 });
+  assert.equal(await p.evaluate(() => localStorage.getItem('lt72.pendingPlay')), null, '놀이 저장 거절: 다시 보낼 칸에 넣지 않는다');
+  assert.equal(server.calls.filter((c) => c.method === 'POST' && c.path === '/api/v5/plays').length - playBefore, 1, '놀이 저장 거절: 한 번만 보낸다');
+  await closeRights(p);
+
+  // 조용한 놀이 수 세기: 거절되어도 창을 띄우지 않는다.
+  await apply('restrict_write', '놀이 수 시험');
+  failRule = (path, method) => method === 'POST' && path === '/api/v5/play-counts' ? { status: 403, code: 'member_write_restricted' } : 0;
+  beforeReads = sanctionReads();
+  await p.evaluate(() => account.countPlay('laugh').catch(() => null));
+  await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(openRights), false, '놀이 수 거절: 안내 창을 띄우지 않는다');
+  assert.equal(sanctionReads() - beforeReads, 0, '놀이 수 거절: 제재 확인도 하지 않는다');
+  assert.deepEqual(errors, [], '5.1 제재 시험 화면·콘솔 오류 0');
+  await dev.ctx.close();
+
+  // 7) 5: 안내 창이 없으므로 쉬운 말 알림 + 5.1 '내 권리'로 가는 길을 두고, 링크를 누르면 5.1 안내가 열린다.
+  const v5dev = await device(browser, server.origin, { width: 390 });
+  const q = v5dev.p;
+  q.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) v5dev.errors.push('console ' + m.text()); });
+  await apply('restrict_write', '5 알림 시험');
+  failRule = (path, method) => method === 'PUT' && /\/reaction$/.test(path) ? { status: 403, code: 'member_write_restricted' } : 0;
+  await q.evaluate(({ share, key }) => Promise.allSettled([account.like(share, key, true), account.like(share, key, false)]), { share: SHARE_B, key: 'san-m1' });
+  await q.waitForFunction(() => document.getElementById('sanctionNotice')?.open === true, null, { timeout: 10000 });
+  const notice = await q.evaluate(() => ({
+    title: document.getElementById('sanctionNoticeTitle').textContent, body: document.getElementById('sanctionNoticeBody').textContent,
+    href: document.getElementById('sanctionNoticeRights').getAttribute('href'), text: document.getElementById('sanctionNoticeRights').textContent,
+    dialogs: document.querySelectorAll('dialog[open]').length
+  }));
+  assert.ok(notice.title.length > 0 && /제한/.test(notice.body), '5 알림: 쉬운 말로 알린다 — ' + notice.body);
+  assert.ok(notice.href.startsWith('/v51/') && notice.text.includes('내 권리'), '5 알림: 5.1 내 권리로 가는 길 — ' + JSON.stringify([notice.href, notice.text]));
+  assert.equal(notice.dialogs, 1, '5 알림: 두 번 거절해도 창 하나');
+  await q.locator('#sanctionNoticeClose').click();
+  await q.waitForFunction(() => !document.getElementById('sanctionNotice')?.open, null, { timeout: 5000 });
+  // 계정 정지는 다른 쉬운 말을 쓴다.
+  await apply('suspend', '5 정지 시험');
+  failRule = (path) => path === '/api/v5/rooms' ? { status: 403, code: 'account_suspended' } : 0;
+  await q.evaluate(() => account.room({ game: 'whothis' }).catch(() => null));
+  await q.waitForFunction(() => document.getElementById('sanctionNotice')?.open === true && document.getElementById('sanctionNotice').dataset.kind === 'account_suspended', null, { timeout: 10000 });
+  assert.ok(/정지/.test(await q.locator('#sanctionNoticeBody').textContent()), '5 정지 알림: 정지되었다고 알린다');
+  assert.equal(await q.evaluate(() => document.querySelectorAll('dialog[open]').length), 1, '5 정지 알림: 창 하나');
+  // 링크를 누르면 5.1 로 가서 제재 안내가 열린다.
+  await Promise.all([q.waitForURL(/\/v51\//), q.locator('#sanctionNoticeRights').click()]);
+  await q.waitForFunction(openRights, null, { timeout: 15000 });
+  await closeRights(q);
+  assert.deepEqual(v5dev.errors, [], '5 제재 시험 화면·콘솔 오류 0');
+  await v5dev.ctx.close();
+});

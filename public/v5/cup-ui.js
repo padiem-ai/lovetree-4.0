@@ -69,11 +69,17 @@ const CupUi=(()=>{
   const note=t=>{const n=bodyEl.querySelector('#cupListNote');if(n)n.textContent=t||''};
   bodyEl.querySelector('#cupNew').onclick=()=>openCreate();
   bodyEl.querySelector('#cupDone').onclick=()=>close();
-  let cups=[];
+  let cups=null,failed=false;
   try{ cups=await account.cupList(tab==='mine'?{scope:'mine'}:(field==='all'?{}:{field})); }
-  catch(e){note(errText(e));}
-  state.cups=Array.isArray(cups)?cups:[];
+  catch(e){failed=true;note(errText(e));}
   const list=bodyEl.querySelector('#cupList');if(!list)return;
+  if(failed){
+   // #3063 처음부터 못 불러왔으면 빈 목록 문구 대신 다시 시도 안내를 남긴다.
+   list.innerHTML='<p class="cupEmpty" role="status" style="display:flex;flex-direction:column;align-items:center;gap:10px"><span>'+h(T('listLoadFailed'))+'</span><button type="button" class="cupBtn" id="cupListRetry">'+h(T('loadFailedRetry'))+'</button></p>';
+   const r=list.querySelector('#cupListRetry');if(r)r.onclick=()=>void renderList();
+   return
+  }
+  state.cups=Array.isArray(cups)?cups:[];
   if(!cups.length){list.innerHTML='<p class="cupEmpty">'+h(tab==='mine'?T('cupEmptyMine'):T('cupEmptyPublic'))+'</p>';return}
   list.innerHTML=cups.map(c=>{
    const copyable=c.visibility==='public'||c.visibility==='link';

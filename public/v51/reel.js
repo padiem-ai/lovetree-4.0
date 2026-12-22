@@ -113,8 +113,16 @@ const Reel=(()=>{
      ul.replaceChildren(...rows.slice().reverse().map(r=>{const li=LT.el('li');li.append(LT.el('b','',r.who),LT.el('p','',r.text));if(r.mine)li.append(LT.button('plain',T('delete'),async()=>{await account.uncomment(r.id);draw(await read())}));Safe.comment(li,{...r,momentId:x.m.momentKey},()=>Safe.shows(x.t,x.m)?read().then(draw).catch(()=>{}):gone());return li}));
      if(!rows.length)ul.append(LT.el('li','nothing',T('noCommentsYet')));x.m.comments=rows.length;if(now()===x)act('talk',rows.length||'',T('comment'),open==='talk')
    },read=async()=>(await account.comments(x.t.key,x.m.momentKey)).filter(r=>!Safe.hidesComment(r.id));
-   form.onsubmit=async e=>{e.preventDefault();if(!Store.nick){enter();return}const text=input.value.trim();if(!text)return;input.value='';try{await account.comment(x.t.key,x.m.momentKey,text);draw(await read())}catch{LT.toast(T('pleaseTryAgain'))}};
-   try{draw(await read())}catch{}
+   form.onsubmit=async e=>{e.preventDefault();if(!Store.nick){enter();return}const text=input.value.trim();if(!text)return;try{await account.comment(x.t.key,x.m.momentKey,text);if(input.value.trim()===text)input.value='';draw(await read())}catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}};
+   const loadComments=async()=>{
+     ul.querySelectorAll('.reelTalkFail').forEach(x=>x.remove());
+     try{draw(await read())}catch{
+       if(ul.querySelectorAll('li:not(.reelTalkFail)').length>=1&&ul.querySelectorAll('.nothing').length===1&&!ul.querySelector('.reelTalkFail')){ /* keep existing rows */ }
+       const li=LT.el('li','nothing reelTalkFail');li.style.cssText='display:flex;flex-direction:column;align-items:center;gap:8px';
+       li.append(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),()=>loadComments()));ul.append(li)
+     }
+   };
+   loadComments()
  }
  const spotTree=(t,moments)=>({...t,moments,draft:false,mine:false});
  const fresh=m=>({...m,momentKey:newKey(),memo:''});
@@ -163,16 +171,27 @@ const Reel=(()=>{
    chips.append(LT.el('small','',T('addArtists')),...artists.map(a=>{const b=LT.button('chip',a,()=>{picked.has(a)?picked.delete(a):picked.add(a);wear(picked.size?{kind:'artist',key:[...picked]}:{kind:'all'},picked.has(x?.t.artist)?x:null)});b.setAttribute('aria-pressed',picked.has(a));return b}));
    slide('range',T('whatToWatch'),box,chips)
  }
+ const clearReelFail=()=>{const b=$('rlFail');if(b)b.hidden=true};
+ function reelFail(to){
+  clearReelFail();
+  if(list.length){
+   let b=$('rlFail');
+   if(!b){b=LT.el('div');b.id='rlFail';b.style.cssText='position:absolute;z-index:3;left:10px;right:10px;top:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;padding:10px 14px;border-radius:16px;background:var(--sheet);box-shadow:0 8px 24px #0004;font-size:14px;font-weight:650';card.append(b)}
+   b.replaceChildren(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),()=>Reel.draw(to)));b.hidden=false;return
+  }
+  card.classList.add('empty');const box=$('rlDone');box.hidden=false;
+  box.replaceChildren(LT.el('strong','',T('listLoadFailed')),LT.button('yes',T('loadFailedRetry'),()=>Reel.draw(to)));
+ }
  const visit=()=>{const {m,t}=now();LT.go(t.shelf?'/tree?g='+t.key:'/tree?t='+t.key,{at:m.momentKey,play:true})};
  // 들어온 뒤에는 보던 순간으로 돌아와 하려던 일을 잇는다.
  const enter=(then=()=>{})=>LT.join({run:async()=>{await then();return null}});
  async function follow(owner,on){
    if(!Store.nick){enter(async()=>{follows=await account.follow(owner,true);LT.toast(T('followed'))});return}
-   try{follows=await account.follow(owner,on);shut();LT.toast(on?T('followed'):T('unfollowed'));if(range.kind==='follow'&&!on){pour(now());paint()}}catch{LT.toast(T('pleaseTryAgain'))}
+   try{follows=await account.follow(owner,on);shut();LT.toast(on?T('followed'):T('unfollowed'));if(range.kind==='follow'&&!on){pour(now());paint()}}catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}
  }
  async function like(){
    if(!Store.nick){enter();return}
-   const x=now(),on=!x.m.liked;try{x.m.likes=(await account.like(x.t.key,x.m.momentKey,on)).likes;x.m.liked=on;act('like',x.m.likes||'',T('heart2'),on);if(on)$('rl_like').firstElementChild.animate([{scale:1},{scale:1.5},{scale:1}],{duration:340})}catch{LT.toast(T('pleaseTryAgain'))}
+   const x=now(),on=!x.m.liked;try{x.m.likes=(await account.like(x.t.key,x.m.momentKey,on)).likes;x.m.liked=on;act('like',x.m.likes||'',T('heart2'),on);if(on)$('rl_like').firstElementChild.animate([{scale:1},{scale:1.5},{scale:1}],{duration:340})}catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}
  }
  $('rl_play').onclick=()=>{const x=now();if(!x)return;if(film.playing())film.pause();else if(film.on)film.resume();else film.play(x.clip);updatePlay()};
  $('rl_like').onclick=like;$('rl_talk').onclick=talk;$('rl_add').onclick=add;$('rl_tree').onclick=visit;$('rlWho').onclick=who;$('rlInfo').onclick=info;$('rlRange').onclick=ranges;
@@ -201,8 +220,11 @@ const Reel=(()=>{
  return {
    async draw(to=null){
      const mark=++turn,keep=list.length&&!to?now():null;loud=loud&&!!navigator.userActivation?.hasBeenActive;
-     try{await load()}catch{LT.toast(T('pleaseTryAgain'));return}
+     clearReelFail();
+     if(!list.length){card.classList.add('empty');const box=$('rlDone');if(box){box.hidden=false;box.replaceChildren(LT.el('span','',T('loadingDots')))}}
+     try{await load()}catch{if(mark===turn&&!page.hidden)reelFail(to);return}
      if(mark!==turn||page.hidden)return;
+     clearReelFail();
      if(to)range=to;else if(!keep)range={kind:'all'};
      pour();if(keep){const i=list.findIndex(x=>x.m.momentKey===keep.m.momentKey);if(i>=0){if(range.kind==='all'){const [x]=list.splice(i,1);list.unshift(x);at=0}else at=i}}
      show(at)
