@@ -11,6 +11,13 @@ const compareText = (first, second) => {
 };
 const compareTime = (a, b) => new Date(a).getTime() - new Date(b).getTime();
 const newestShareFirst = (a, b) => compareTime(b.createdAt, a.createdAt) || compareText(b.shareId, a.shareId);
+const preferDiscoverShare = (prev, row) => {
+  if (!prev) return row;
+  const prevVideo = prev.mode === 'video';
+  const rowVideo = row.mode === 'video';
+  if (prevVideo !== rowVideo) return rowVideo ? prev : row;
+  return newestShareFirst(row, prev) < 0 ? row : prev;
+};
 
 // #1098 3단계 — 내 소식의 하루 묶음은 한국 날짜(Asia/Seoul) 기준이다. KST는 UTC+9 고정(서머타임 없음)이라
 // 9시간을 더한 UTC 날짜가 곧 서울 날짜다(feedback-service의 seoulDate·#824 주 경계와 같은 기준).
@@ -100,7 +107,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    // 트리 id는 계정끼리 겹칠 수 있다(복원 기록) — 계정과 트리로 묶고 시각, 공유 아이디 순으로 최신 행을 고른다.
    const treeKey=key(row.subjectId,row.treeId);
    const prev=picked.get(treeKey);
-   if(!prev||newestShareFirst(row,prev)<0)picked.set(treeKey,row);
+   picked.set(treeKey,preferDiscoverShare(prev,row));
   }
   for(const row of picked.values()){
    let hiddenAny=false;
@@ -371,7 +378,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     if(isDiscoverOn&&!await isDiscoverOn(productId,row.subjectId,row.treeId))continue;
     const pk=key(row.subjectId,row.treeId);
     const prev=picked.get(pk);
-    if(!prev)picked.set(pk,row);
+    if(!prev||(prev.mode==='video'&&row.mode!=='video'))picked.set(pk,row);
    }
    const owners=[...picked.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
    const out=[];

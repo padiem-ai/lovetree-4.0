@@ -190,6 +190,7 @@ test('공유 미리보기·만들기 횟수 제한은 행을 늘리지 않고 �
   const preview=await request(handle,'POST','/api/shares/preview',input,'alice');
   const made=await request(handle,'POST','/api/shares',{...input,previewToken:preview.body.preview.previewToken},'alice');
   assert.equal(made.status,201);madeIds.push(made.body.share.id);
+  await shareRepo.revoke({productId:PRODUCT,subjectId:'alice',shareId:made.body.share.id});
  }
  const before=(await shareRepo.list({productId:PRODUCT,subjectId:'alice'})).length;
  const preview=await request(handle,'POST','/api/shares/preview',input,'alice');
@@ -212,7 +213,13 @@ test('미리보기 토큰은 1회성이고 응답 유실 재시도는 같은 공
  assert.equal((await shareRepo.list({productId:PRODUCT,subjectId:'alice'})).length,1);
  const nextPreview=await request(handle,'POST','/api/shares/preview',input,'alice');
  const next=await request(handle,'POST','/api/shares',{...input,previewToken:nextPreview.body.preview.previewToken},'alice');
- assert.equal(next.status,201);assert.notEqual(next.body.share.id,made.body.share.id);
+ assert.equal(next.status,409);assert.equal(next.body.error.code,'share_mode_taken');
+ const videoInput={...input,mode:'video'};
+ const videoPreview=await request(handle,'POST','/api/shares/preview',videoInput,'alice');
+ const video=await request(handle,'POST','/api/shares',{...videoInput,previewToken:videoPreview.body.preview.previewToken},'alice');
+ assert.equal(video.status,201);assert.notEqual(video.body.share.id,made.body.share.id);
+ assert.equal(video.body.share.mode,'video');
+ assert.equal((await shareRepo.list({productId:PRODUCT,subjectId:'alice'})).filter(row=>row.status==='active').length,2);
 });
 
 test('미리보기 토큰은 5분 뒤 만료되고 그 사이 기록이 바뀌면 다시 미리 봐야 한다',async()=>{

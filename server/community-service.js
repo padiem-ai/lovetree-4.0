@@ -36,6 +36,15 @@ import {orderTreeMoments} from '../public/v41/community-moments-order.mjs';
 import {groupFanScenes,momentStartSeconds} from './scene-fan-picks.js';
 
 export const REACTION_KINDS=PUBLIC_REACTION_KINDS;
+function sharedTreeFrom(doc,share,hidden=null,autoTags=null){
+ return projectSharedTree(doc,share.treeId,share.shareId,hidden??null,autoTags??null,share?.mode==='video').tree;
+}
+function preferListedShare(seen,row){
+ if(!seen)return true;
+ const seenVideo=seen.mode==='video',rowVideo=row.mode==='video';
+ if(seenVideo!==rowVideo)return !rowVideo;
+ return String(row.createdAt||'')>String(seen.createdAt||'');
+}
 const isReactionKind=value=>typeof value==='string'&&REACTION_KINDS.includes(value);
 
 const SHARE_ID=/^[A-Za-z0-9_-]{20,64}$/;
@@ -327,7 +336,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   return set?[...set].map(String).sort().join('\u0001'):'';
  }
  function discoverSummaryKey(share,options){
-  return [share.treeId,share.entryMomentId||'',share.view||'',options.view||'',options.includeSearch?1:0,options.deferCard?1:0,hiddenIdsKey(share,options.hiddenMomentIds)].join('\0');
+  return [share.treeId,share.mode==='video'?'video':'memo',share.entryMomentId||'',share.view||'',options.view||'',options.includeSearch?1:0,options.deferCard?1:0,hiddenIdsKey(share,options.hiddenMomentIds)].join('\0');
  }
  function derivedOf(summary){
   let derived=discoverDerived.get(summary);
@@ -453,7 +462,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    for(const row of await shareRepo.list({productId,subjectId,activeOnly:true})){
     if(row?.subjectId!==subjectId||row.status!=='active'||!SHARE_ID.test(String(row.shareId||''))||!ITEM_ID.test(String(row.treeId||'')))continue;
     const seen=newest.get(row.treeId);
-    if(!seen||String(row.createdAt||'')>String(seen.createdAt||''))newest.set(row.treeId,row);
+    if(preferListedShare(seen,row))newest.set(row.treeId,row);
    }
    if(!newest.size)return {trees:[]};
    const publicIds=typeof visibilityRepo?.publicTreeIds==='function'
@@ -476,7 +485,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    for(const row of Array.isArray(rows)?rows:[]){
     if(row?.subjectId!==subjectId||row.status!=='active'||!SHARE_ID.test(String(row.shareId||''))||!ITEM_ID.test(String(row.treeId||'')))continue;
     const seen=newest.get(row.treeId);
-    if(!seen||String(row.createdAt||'')>String(seen.createdAt||''))newest.set(row.treeId,row);
+    if(preferListedShare(seen,row))newest.set(row.treeId,row);
    }
    let ownIds=[];
    try{
@@ -813,7 +822,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
     if(!stored)continue;
     let tree;
-    try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;} // 문서에서 사라진 트리는 건너뛴다
+    try{tree=sharedTreeFrom(stored.doc,share,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`));}catch{continue;} // 문서에서 사라진 트리는 건너뛴다
     if(!tree.moments.length)continue;
     // #678 후속: 역할을 주인당 한 번만 물어 두고, 시험 계정(tester 역할) 트리는 '다른 팬 보기' 목록에서
     // 뺀다(공유 링크 직접 열기 /t/<id>는 그대로). AI 명예회원 배지는 같은 판정으로 한 비트만 내린다.
@@ -873,7 +882,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
      if(!stored)continue;
      let tree;
-     try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,baseHidden.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;}
+     try{tree=sharedTreeFrom(stored.doc,share,baseHidden.get(`${share.subjectId}\0${share.treeId}`));}catch{continue;}
      const found=tree.moments.find(m=>m.id===momentId);
      if(found){baseKey=keyOf(found);baseVideo=videoOf(found);break outer;}
     }
@@ -892,7 +901,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
     if(!stored)continue;
     let tree;
-    try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;}
+    try{tree=sharedTreeFrom(stored.doc,share,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`));}catch{continue;}
     if(!tree.moments.length)continue;
     const role=admin?await listedRole(share.subjectId,roles):null;
     if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
@@ -944,7 +953,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      const scan=readStoredDocument(stored.doc);
      const sourceTree=scan?.state?.trees?.find(t=>t.id===share.treeId);
      const autoTags=await loadAutoTagsForMoments(videoAutoTagsRepo, sourceTree?.moments||[]);
-     tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`),autoTags).tree;
+     tree=sharedTreeFrom(stored.doc,share,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`),autoTags);
     }catch{continue;}
     if(!tree.moments.length)continue;
     packs.push({share,tree});
@@ -1015,7 +1024,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
     if(!stored)continue;
     let tree;
-    try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;}
+    try{tree=sharedTreeFrom(stored.doc,share,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`));}catch{continue;}
     for(const moment of tree.moments){
      if((youtubeIdFrom(moment.url||'')||'')!==vid)continue;
      const startSeconds=momentStartSeconds(moment);
@@ -1069,7 +1078,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      const scan=readStoredDocument(stored.doc);
      const sourceTree=scan?.state?.trees?.find(t=>t.id===share.treeId);
      const autoTags=await loadAutoTagsForMoments(videoAutoTagsRepo,sourceTree?.moments||[]);
-     tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`),autoTags).tree;
+     tree=sharedTreeFrom(stored.doc,share,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`),autoTags);
     }catch{continue;}
     if(!tree.moments.length)continue;
     for(const moment of tree.moments){
@@ -1145,6 +1154,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const tagValue=parsedTag?.kindId!==null&&parsedTag?.kindId!==undefined?tagKey(parsedTag.value):null;
    const matchesTag=moment=>!tagValue||(Array.isArray(moment.keywords)&&moment.keywords.some(raw=>{const p=parseTag(raw);return !!p&&p.kindId===parsedTag.kindId&&tagKey(p.value)===tagValue;}));
    const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400,treeShareId:shareId,ownerSubjectId,followOnly,countryCode:selectedCountry});
+   const namedShare=shareId!==null&&shareRepo&&typeof shareRepo.load==='function'
+    ?await shareRepo.load({productId,shareId:String(shareId)}).catch(()=>null):null;
+   const scopedVideo=namedShare?.mode==='video';
    const docs=new Map(),roles=new Map(),found=[],groupCounts=new Map(),handleCache=new Map();
    let regionShareCount=0;
    await primeDocuments(shares,docs);
@@ -1157,7 +1169,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
     if(!stored)continue;
     let tree;
-    try{tree=projectSharedTree(stored.doc,share.treeId,share.shareId,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)).tree;}catch{continue;}
+    const viewed=scopedVideo?{...share,mode:'video'}:share;
+    try{tree=sharedTreeFrom(stored.doc,viewed,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`));}catch{continue;}
     const role=admin?await listedRole(share.subjectId,roles):null;
     if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
     if(selectedCountry&&share.ownerCountryCode!==selectedCountry)continue;
@@ -1183,7 +1196,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      }
      countArtistTags(moment.keywords,groupCounts);
      if(!matchesTag(moment))continue;
-     found.push(feedMomentItem(moment,tree,share.shareId,aiTester,videoId,ownerOf(share.subjectId,handleCache)));
+     found.push(feedMomentItem(moment,tree,scopedVideo?String(shareId):share.shareId,aiTester,videoId,ownerOf(share.subjectId,handleCache)));
     }
    }
    // Fisher-Yates — 무작위 순서지만 같은 배열 안에서 중복은 없다. random 은 시험에서 고정할 수 있다.
@@ -1503,7 +1516,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!stored)throw new ApiError(404,'moment_not_found','순간을 찾을 수 없어요.');
    let found=false;
    try{
-    const tree=projectSharedTree(stored.doc,share.treeId,share.shareId).tree;
+    const tree=sharedTreeFrom(stored.doc,share);
     found=tree.moments.some(moment=>moment.id===momentId);
    }catch{found=false;}
    if(!found)throw new ApiError(404,'moment_not_found','순간을 찾을 수 없어요.');
@@ -1512,7 +1525,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(row?.changed&&typeof shareRepo.updateMomentCount==='function'){
     const visible=await hiddenMomentIds(communityRepo,{productId,subjectId:share.subjectId,treeId:share.treeId});
     try{
-     const tree=projectSharedTree(stored.doc,share.treeId,share.shareId,visible).tree;
+     const tree=sharedTreeFrom(stored.doc,share,visible);
      await shareRepo.updateMomentCount({productId,subjectId:share.subjectId,treeId:share.treeId,momentCount:tree.moments.length});
     }catch{/* 개수 맞추기는 실패해도 숨김 판정을 되돌리지 않는다 */}
    }
@@ -1724,7 +1737,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const row=rows[i];
    let tree=null;
    if(scan&&row&&row.subjectId===ownerSubjectId&&row.status==='active'){
-    try{tree=projectSharedTreeFromScan(scan,row.treeId,card.shareId,personHidden.get(`${ownerSubjectId}\0${row.treeId}`)).tree;}catch{tree=null;}
+    try{tree=projectSharedTreeFromScan(scan,row.treeId,card.shareId,personHidden.get(`${ownerSubjectId}\0${row.treeId}`),null,row.mode==='video').tree;}catch{tree=null;}
    }
    if(tree&&tree.updatedAt>lastTreeAt)lastTreeAt=tree.updatedAt;
    for(const moment of tree?.moments||[]){

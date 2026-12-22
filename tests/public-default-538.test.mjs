@@ -131,23 +131,29 @@ test('#2729 비공개 트리의 생성·재시도·기존 링크·회수·오류
   assert.equal(replay.body.discover, false);
   assert.deepEqual(await status(), initial, '재시도도 두 설정을 바꾸지 않는다');
 
-  const nextPreview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'alice');
-  const next = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: nextPreview.body.preview.previewToken }, 'alice');
-  assert.equal(next.status, 201);
-  assert.notEqual(next.body.share.id, made.body.share.id, '기존 링크가 있어도 새 링크를 만들 수 있다');
-  assert.equal(next.body.visibility, 'private');
-  assert.equal(next.body.discover, false);
+  const samePreview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'alice');
+  const same = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: samePreview.body.preview.previewToken }, 'alice');
+  assert.equal(same.status, 409);
+  assert.equal(same.body.error.code, 'share_mode_taken', '같은 방식의 진행 중 링크는 하나다');
+  const videoInput = { ...input, mode: 'video' };
+  const videoPreview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', videoInput, 'alice');
+  const video = await h.request(h.shareHandle, 'POST', '/api/shares', { ...videoInput, previewToken: videoPreview.body.preview.previewToken }, 'alice');
+  assert.equal(video.status, 201);
+  assert.equal(video.body.share.mode, 'video');
+  assert.notEqual(video.body.share.id, made.body.share.id, '다른 방식이면 새 링크를 만들 수 있다');
+  assert.equal(video.body.visibility, 'private');
+  assert.equal(video.body.discover, false);
   assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${made.body.share.id}`)).status, 200, '기존 링크는 유지된다');
   assert.deepEqual(await status(), initial, '추가 생성도 두 설정을 바꾸지 않는다');
 
-  const deniedRevoke = await h.request(h.shareHandle, 'DELETE', `/api/shares/${next.body.share.id}`, null, 'bob');
+  const deniedRevoke = await h.request(h.shareHandle, 'DELETE', `/api/shares/${video.body.share.id}`, null, 'bob');
   assert.equal(deniedRevoke.status, 403, '권한 없는 회수는 거절된다');
-  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${next.body.share.id}`)).status, 200);
-  const revoked = await h.request(h.shareHandle, 'DELETE', `/api/shares/${next.body.share.id}`, null, 'alice');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${video.body.share.id}`)).status, 200);
+  const revoked = await h.request(h.shareHandle, 'DELETE', `/api/shares/${video.body.share.id}`, null, 'alice');
   assert.equal(revoked.status, 200);
   assert.equal(revoked.body.share.status, 'revoked');
-  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${next.body.share.id}`)).status, 410);
-  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${made.body.share.id}`)).status, 200, '다른 기존 링크는 회수하지 않는다');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${video.body.share.id}`)).status, 410);
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${made.body.share.id}`)).status, 200, '다른 방식의 링크는 회수하지 않는다');
   assert.deepEqual(await status(), initial, '회수·권한 오류 뒤에도 두 설정이 초기 상태다');
 });
 
@@ -159,7 +165,7 @@ test('#2729 이미 공개·소개한 트리는 새 링크를 만들어도 두 �
   await h.shareService.setTreeVisibility('alice', tree.id, 'public');
   await h.discoverOn(tree);
   const initial = await h.shareService.getTreeVisibility('alice', tree.id);
-  const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' };
+  const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', mode: 'video' };
   const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'alice');
   const made = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: preview.body.preview.previewToken }, 'alice');
   assert.equal(made.status, 201);
@@ -194,7 +200,7 @@ test('무대 소속 갱신이 실패해도 저장·공개·회수·운영 숨김
   await h.workspace.write(owner, { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'indexed-save' });
   assert.equal((await h.discoverOn(tree)).status, 200);
   assert.equal((await h.shareService.setTreeVisibility('alice', tree.id, 'public')).visibility, 'public');
-  const input = { treeId: tree.id };
+  const input = { treeId: tree.id, mode: 'video' };
   const preview = await h.shareService.projection('alice', input);
   const made = await h.shareService.create('alice', { ...input, previewToken: preview.previewToken });
 
@@ -365,13 +371,18 @@ test('주인이 지운 트리의 주인 만든 공유 행도 회수하고 소개
   await h.discoverOn(kept);
   const ownerShare = async tree => {
     await h.shareService.setTreeVisibility('alice', tree.id, 'public');
-    const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' }, 'alice');
-    const made = await h.request(h.shareHandle, 'POST', '/api/shares', { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', previewToken: preview.body.preview.previewToken }, 'alice');
+    const memoId = (await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice', activeOnly: true }))
+      .find(row => row.treeId === tree.id && row.mode !== 'video').shareId;
+    const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', mode: 'video' };
+    const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'alice');
+    const made = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: preview.body.preview.previewToken }, 'alice');
     assert.equal(made.status, 201);
-    return made.body.share.id;
+    return { videoId: made.body.share.id, memoId };
   };
-  const goneShareId = await ownerShare(gone);
-  const keptShareId = await ownerShare(kept);
+  const goneShare = await ownerShare(gone);
+  const keptShare = await ownerShare(kept);
+  const goneShareId = goneShare.videoId;
+  const keptShareId = keptShare.videoId;
   assert.equal((await h.browse()).items.length, 2);
   assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: goneShareId })).status, 'active');
 
@@ -379,13 +390,15 @@ test('주인이 지운 트리의 주인 만든 공유 행도 회수하고 소개
 
   // 지워진 트리: 주인 만든 공유 행도 revoked, 소개 행도 없다(유령이 남지 않는다).
   assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: goneShareId })).status, 'revoked', '주인 만든 공유 행도 회수된다');
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: goneShare.memoId })).status, 'revoked', '소개가 만든 링크도 함께 회수된다');
   assert.equal((await h.discoverRepo.get({ productId: PRODUCT, subjectId: 'alice', treeId: gone.id })).discover, false, '소개 행도 지워진다');
   // 남은 트리: 주인 만든 공유 행과 소개 행이 그대로 살아 있다.
   assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: keptShareId })).status, 'active', '남은 트리의 공유 행은 그대로다');
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: keptShare.memoId })).status, 'active', '남은 트리의 메모 링크도 그대로다');
   assert.equal((await h.discoverRepo.get({ productId: PRODUCT, subjectId: 'alice', treeId: kept.id })).discover, true, '남은 트리의 소개 행은 그대로다');
   const browse = await h.browse();
   assert.equal(browse.items.length, 1, '둘러보기에는 남은 트리만 나온다');
-  assert.equal(browse.items[0].shareId, keptShareId, '남은 트리의 공유 행으로 나온다(지워진 트리의 행은 아니다)');
+  assert.equal(browse.items[0].shareId, keptShare.memoId, '남은 트리의 메모 링크로 나온다(지워진 트리의 행은 아니다)');
   const read = await h.request(h.shareHandle, 'GET', `/api/public/shares/${goneShareId}`);
   assert.equal(read.status, 410, '지워진 트리의 공유는 공개 읽기에서도 막힌다');
 });
@@ -397,23 +410,29 @@ test('moment_count는 저장 때마다 갱신된다 — 순간 추가·삭제·�
   await h.waitForShowSync();
   await h.shareService.setTreeVisibility('alice', tree.id, 'public');
   await h.discoverOn(tree);
-  // 주인이 만든 공유 링크도 같은 훅에서 moment_count 를 갱신받는다.
-  const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' }, 'alice');
-  const made = await h.request(h.shareHandle, 'POST', '/api/shares', { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', previewToken: preview.body.preview.previewToken }, 'alice');
+  const memoId = (await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice', activeOnly: true }))
+    .find(row => row.treeId === tree.id).shareId;
+  // 주인이 만든 다른 방식 링크도 같은 훅에서 moment_count 를 갱신받는다.
+  const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', mode: 'video' };
+  const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'alice');
+  const made = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: preview.body.preview.previewToken }, 'alice');
   assert.equal(made.status, 201);
   const ownerId = made.body.share.id;
   assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: ownerId })).momentCount, 3);
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: memoId })).momentCount, 3);
 
   tree = removeMoment(tree, tree.moments.at(-1).id, CLOCK);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 1, clientKey: 'remove-1' });
   await h.waitForShowSync();
   assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: ownerId })).momentCount, 2, '삭제 뒤 2로 갱신');
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: memoId })).momentCount, 2, '메모 링크도 2로 갱신');
   assert.equal((await h.browse()).items.length, 1, '최소 수(2개)면 둘러보기에 그대로 나온다');
 
   tree = removeMoment(tree, tree.moments.at(-1).id, CLOCK);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 2, clientKey: 'remove-2' });
   await h.waitForShowSync();
   assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: ownerId })).momentCount, 1, '또 삭제 뒤 1로 갱신');
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: memoId })).momentCount, 1, '메모 링크도 1로 갱신');
   assert.deepEqual((await h.browse()).items, [], '1개가 되면 둘러보기에서 내려간다');
 
   tree = addMoment(tree, { subject: '윤슬', title: '다시 추가', note: '기록', emotion: '벅참', date: '2026-11-04', url: '' }, tree.moments[0].id, CLOCK);
@@ -421,6 +440,7 @@ test('moment_count는 저장 때마다 갱신된다 — 순간 추가·삭제·�
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 3, clientKey: 'add-2' });
   await h.waitForShowSync();
   assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: ownerId })).momentCount, 3, '추가 뒤 3으로 갱신');
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: memoId })).momentCount, 3, '메모 링크도 3으로 갱신');
   assert.equal((await h.browse()).items.length, 1, '다시 최소 수 이상이면 소개된다');
 });
 
@@ -432,7 +452,7 @@ test('순간이 1→0→1로 바뀌면 공유 수·공개 읽기·둘러보기�
   await h.waitForShowSync();
   await h.shareService.setTreeVisibility('alice', tree.id, 'public');
   await h.discoverOn(tree);
-  const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' };
+  const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', mode: 'video' };
   const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'alice');
   const made = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: preview.body.preview.previewToken }, 'alice');
   assert.equal(made.status, 201);
@@ -812,7 +832,7 @@ test('#2990 링크가 둘 이상이면 하나를 취소해도 소개는 켜진 �
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-2990-two' });
   await h.waitForShowSync();
   const firstId = await ownerShareId(h, tree);
-  const input = { treeId: tree.id };
+  const input = { treeId: tree.id, mode: 'video' };
   const preview = await h.shareService.projection('alice', input);
   const second = await h.shareService.create('alice', { ...input, previewToken: preview.previewToken });
   assert.notEqual(second.share.id, firstId);
