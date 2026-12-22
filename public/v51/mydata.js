@@ -157,17 +157,16 @@ const MyData=(()=>{
    if(read.unreadable)throw new Error('unreadable');
    const ids=(read.state.trees||[]).map(tree=>tree&&tree.id).filter(id=>typeof id==='string'&&id);
    stopExport=false;
-   const stopBtn=document.getElementById('mdExportStop');
-   if(stopBtn)stopBtn.hidden=ids.length<=120;
+   mountStop(ids.length>120);
    const loaded=await fetchOwnExtras(ids, fetch, {
     signal:{get aborted(){return stopExport}},
     onProgress({done,total,waiting}){
      const show=total>120||waiting;
-     if(stopBtn)stopBtn.hidden=!show;
+     mountStop(show);
      if(status&&show)status.textContent=T('md_export_progress',{done,total});
     }
    });
-   if(stopBtn)stopBtn.hidden=true;
+   mountStop(false);
    const file=backupFileFromRead(read.state, loaded);
    if(!file){
     if(status)status.textContent=T('md_export_note');
@@ -190,10 +189,20 @@ const MyData=(()=>{
    if(typeof LT.toast==='function')LT.toast(T('md_export_fail'))
   }finally{
    exporting=false;if(trigger)trigger.disabled=false;
-   const stopBtn=document.getElementById('mdExportStop');if(stopBtn)stopBtn.hidden=true
+   mountStop(false);
   }
  }
 
+ // 내보내는 중이 아니면 단추를 두지 않는다. hidden 만 켜면 메뉴 검사에서 누를 수 없는 단추로 잡힌다.
+ function mountStop(show){
+  const cur=document.getElementById('mdExportStop');
+  if(!show){if(cur)cur.remove();return}
+  if(cur)return;
+  const stop=button('mdStop',T('md_export_stop'),()=>{stopExport=true});
+  stop.id='mdExportStop';stop.type='button';
+  const note=document.getElementById('mdExportNote');
+  if(note)note.after(stop);
+ }
  // ---------- 내 메뉴의 '내 자료와 도움' ----------
  function extLink(href,text,id){
   const a=el('a','mnLi');a.href=href;a.target='_blank';a.rel='noopener';a.id=id;
@@ -206,9 +215,7 @@ const MyData=(()=>{
   const exp=button('mnLi','',()=>exportRecords(exp));
   exp.id='mdExport';exp.dataset.md='export';exp.append(el('span','',T('md_export')),el('em'));
   const info=el('div','mdBlock'),infoNote=el('p','mdNote',T('md_export_note'));infoNote.id='mdExportNote';
-  const stop=button('mdStop',T('md_export_stop'),()=>{stopExport=true});
-  stop.id='mdExportStop';stop.type='button';stop.hidden=true;
-  info.append(infoNote,stop,el('p','mdNote mdWarn',T('md_export_missing')));
+  info.append(infoNote,el('p','mdNote mdWarn',T('md_export_missing')));
   card.append(fb,exp,info);
   return [el('h3','mnG',T('md_title')),card]
  }
