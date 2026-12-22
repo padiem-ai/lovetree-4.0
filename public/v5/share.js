@@ -10,6 +10,7 @@ const Share=(()=>{
  let now=null,mark=0,shareId='';
  const urlOf=id=>location.origin+'/v5/tree?t='+id;
  const enc=encodeURIComponent;
+ const sanctionErr=e=>{const code=String(e?.code||'');if(code!=='member_write_restricted'&&code!=='account_suspended')return false;if(!e.signaled&&typeof ServerApi==='object'&&ServerApi&&typeof ServerApi.notifySanction==='function')ServerApi.notifySanction(code,e?.status||403);return true};
  // 메모성 값(보드 글 · 실 까닭 · 접기 · 핀)을 뺀 사본
  const plainLooks=looks=>{const a=looks&&typeof looks==='object'?looks:{};const {fold,pins,whys,...rest}=a;if(!rest.board)return rest;const b={...rest.board,words:[],ties:(rest.board.ties||[]).map(t=>({...t,why:''}))};return {...rest,board:b}};
  // 축하 모양이 아닐 때의 미리보기 그림: 어두운 바탕에 이름과 순간 수.
@@ -48,13 +49,13 @@ const Share=(()=>{
    await account.saveShareState(sid,st);
    if(id!==mark)return;
    shareId=sid;now.url=urlOf(sid);box.querySelector('[data-share=revoke]').hidden=false;box.classList.remove('busy')
-  }catch{if(id===mark){box.classList.remove('busy');box.close();LT.toast(T('pleaseTryAgain'))}}
+  }catch(e){if(id===mark){box.classList.remove('busy');box.close();if(sanctionErr(e))return;LT.toast(T('pleaseTryAgain'))}}
  }
  // 주인이 공유를 취소한다(4.1 공유 취소와 같은 길). 취소한 주소로 들어오면 안내가 뜬다.
  async function revoke(){
   if(!shareId)return;
   try{await account.revokeShare(shareId);shareId='';if(now)now.url='';box.close();LT.toast(T('shareRevoked'))}
-  catch{LT.toast(T('pleaseTryAgain'))}
+  catch(e){if(!sanctionErr(e))LT.toast(T('pleaseTryAgain'))}
  }
  const out=url=>window.open(url,'_blank','noopener,noreferrer');
  const acts={

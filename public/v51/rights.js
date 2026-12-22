@@ -10,8 +10,10 @@ const Rights=(()=>{
  const TITLE={warn:T('rt_title_warn'),restrict_write:T('rt_title_restrict_write'),suspend:T('rt_title_suspend'),suspend_permanent:T('rt_title_suspend_permanent'),force_withdraw:T('rt_title_force_withdraw')};
  const LEAD={suspend:T('rt_lead_suspend'),suspend_permanent:T('rt_lead_suspend_permanent')};
  const d=el('dialog');d.id='rightsDialog';d.className='rtDialog';d.setAttribute('aria-labelledby','rtTitle');document.body.append(d);
- let opener=null,viewJob=0,appealJob=0,checkSeq=0,autoStarted=false;
- let sanction=null,appealBusy=false,aiState={receiveAi:true,scope:'all'},aiBusy=false,hidesItems=[],hidesBusy=new Set();
+ let signalJob=null,signalHome=null,opener=null,viewJob=0,appealJob=0,checkSeq=0,autoStarted=false;
+ let sanction=null,appealBusy=false,aiState={receiveAi:true,scope:'all'},aiBusy=false,hidesItems=[],hidesBusy=new Set(),closeAt=0,checkAt=0;
+ const nativeClose=d.close.bind(d);
+ d.close=function(){closeAt=performance.now();return nativeClose()};
  const langTag=()=>{try{return typeof Lang==='object'&&Lang.now?(Lang.now==='pt'?'pt-BR':Lang.now):'ko'}catch{return 'ko'}};
  function fmtDate(iso){
   const at=Date.parse(String(iso||''));if(!Number.isFinite(at))return '';
@@ -53,12 +55,16 @@ const Rights=(()=>{
   const acts=el('div','rtActions'),cl=button('rtBtn',T('close'),()=>d.close());cl.id='rtClose';acts.append(cl);
   showPanel('sanction',{children:[head(title,true),el('p','rtNote',msg),acts]})
  }
- d.addEventListener('cancel',e=>{if(d.dataset.mode==='screen')e.preventDefault()});
+ d.addEventListener('cancel',e=>{if(d.dataset.mode==='screen'){e.preventDefault();return}closeAt=performance.now()});
  d.addEventListener('click',e=>{if(e.target===d&&d.dataset.mode!=='screen')d.close()});
  d.addEventListener('close',()=>{
+  // 닫힌 바로 그 틈에 새 안내가 다시 열렸거나 새 확인이 시작됐으면(close 사건이 늦게 온 것) 새 창의 상태를 지우지 않는다.
+  if(d.open)return;
+  if(checkAt>closeAt){appealBusy=false;aiBusy=false;d.dataset.view='';d.dataset.mode='';return}
   viewJob++;appealJob++;appealBusy=false;aiBusy=false;checkSeq++;
   d.dataset.view='';d.dataset.mode='';
-  const back=opener;opener=null;
+  const back=opener,home=signalHome;opener=signalHome=null;
+  if(home){Reach.back(home);return}      // #3063 묶음 3: 거절 안내는 누르던 자리로
   if(back&&back.isConnected&&back.getClientRects().length)back.focus();
   else if(typeof Store==='object'&&Store.nick){const go=document.getElementById('meGo');if(go&&go.getClientRects().length)go.focus()}
  });
@@ -177,6 +183,7 @@ const Rights=(()=>{
  const likelyMember=()=>typeof Store==='object'&&(!!Store.nick||/(?:^|;\s*)__Host-lovetree-shared=1(?:;|$)/.test(document.cookie));
  async function checkSanction({auto=false,force=false}={}){
   if(!likelyMember())return null;
+  checkAt=performance.now();
   const seq=++checkSeq;
   if(!auto)showLoading(T('rt_menu_sanction'));
   const res=await request(SANCTION);
@@ -188,6 +195,14 @@ const Rights=(()=>{
   sanction=s;paintSanction(s,{focus:force?'appeal':'title'});
   return s
  }
+ // #3063 쓰기 거절 신호(server-api http · safe.js send) — 한 거절에 안내 창은 하나만 연다.
+ // 이미 다른 창을 보고 있거나 제재 안내를 재는 중이면 그대로 둔다(쓰던 글도 지우지 않는다).
+ function onSanctionSignal(){
+  if(!likelyMember()||signalJob||d.open)return;
+  signalHome=Reach.mark(()=>document.getElementById('meGo'));
+  signalJob=checkSanction({auto:true}).catch(()=>null).finally(()=>{signalJob=null;if(!d.open)signalHome=null});
+ }
+ addEventListener('lovetree:sanction',onSanctionSignal);
 
  // ---------- AI 회원의 반응 ----------
  function paintAi(opt={}){

@@ -5,7 +5,8 @@
 // #2840·#3021: 실제 공개 순간이 있으면 예시 트리(레몬 친구들)는 섞지 않는다. 없을 때만 예시를 보인다.
 const Moments=(()=>{
  const page=$('moments'),grid=$('mmGrid'),{el,button}=LT;
- let all=[],list=[],follows=[],drawn=0,turn=0,loaded=0,owner='',lastRandom='',rev=0;
+ let all=[],list=[],follows=[],drawn=0,turn=0,loaded=0,owner='',lastRandom='',rev=0,failed=false;
+ const failState=()=>{const none=$('mmNone');if(!none)return;none.style.cssText='display:flex;flex-direction:column;align-items:center;gap:12px;padding:36px 0';none.hidden=false;none.replaceChildren(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Moments.draw(true)))};
  const PAGE=24,keyOf=x=>x.t.key+' '+x.m.momentKey;
  let sort='hot',words='',matches=Topic.query(''),followOnly=false;
  // v5 공개 목록에는 담은 시각(m.at)이 없다 — 새로는 서버가 준 차례를 지키고, 다시 피어난은 마음 수로 고른다.
@@ -89,19 +90,26 @@ const Moments=(()=>{
    list=ordered(all.filter(fits));
    if(words&&sort==='hot')list.sort((a,b)=>Number(matches(b.t.name,b.t.subject))-Number(matches(a.t.name,a.t.subject)));
    drawn=0;grid.replaceChildren();page.scrollTop=0;
-   const none=!list.length;$('mmNone').hidden=!none;
-   $('mmNone').textContent=none?followOnly&&!follows.length?T('youDontFollowAnyLovees'):words?T('nothingFound'):T('noMomentsYet'):'';
+   const none=!list.length,box=$('mmNone');box.style.cssText='';box.hidden=!none;
+   box.textContent=none?followOnly&&!follows.length?T('youDontFollowAnyLovees'):words?T('nothingFound'):T('noMomentsYet'):'';
    paint();more()
  }
  page.addEventListener('scroll',more,{passive:true});
  addEventListener('resize',()=>{if(!page.hidden)more()});
  return {
-   async draw(){
-     const mark=++turn;
-     if(all.length&&grid.firstChild&&owner===(Store.nick||'')&&rev===Safe.rev&&performance.now()-loaded<180000){build();skim();more();return}
-     if(owner!==(Store.nick||'')){followOnly=false;all=[];list=[];grid.replaceChildren()}
+   async draw(force=false){
+     const mark=++turn,nick=Store.nick||'';
+     if(!force&&!failed&&all.length&&grid.firstChild&&owner===nick&&rev===Safe.rev&&performance.now()-loaded<180000){build();skim();more();return}
+     if(owner!==nick){followOnly=false;all=[];list=[];grid.replaceChildren()}
+     const keep=!!grid.firstChild&&!!all.length&&owner===nick;
      build();
-     try{await load()}catch{LT.toast(T('pleaseTryAgain'));return}
+     const box=$('mmNone');failed=false;
+     if(keep){box.hidden=true;box.style.cssText='';box.textContent=''}
+     else{box.style.cssText='';box.hidden=false;box.textContent=T('loadingDots');grid.replaceChildren()}
+     try{await load()}catch{
+       if(mark!==turn||page.hidden)return;
+       failed=true;build();failState();return
+     }
      if(mark!==turn||page.hidden)return;build();pour()
    },
    drop(){++turn},get list(){return list}

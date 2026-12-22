@@ -4,7 +4,7 @@
 // 놀이 쪽의 "내 트리 소식" 은 Limone.news 로 같은 목록을 쓴다.
 const News=(()=>{
  const bell=$('bell'),pop=$('bellPop'),watchers=new Set();
- let list=[],last=0,had=0,tab='all';
+ let list=[],last=0,had=0,tab='all',loading=false,failed=false;
  // #3063 묶음 3: 종을 열면 초점이 목록 안으로, Esc 로 닫으면 연 종으로(lang.js 의 Reach).
  const hide=()=>{pop.hidden=true;Reach.gone(pop)};
  pop.setAttribute('role','dialog');pop.ariaLabel=T('alerts');
@@ -35,14 +35,18 @@ const News=(()=>{
    if(!Store.nick){list=[];unread=0;hide();paint();return}
    if(!force&&Date.now()-last<8000)return;
    last=Date.now();
+   if(!pop.hidden){loading=true;failed=false;if(!list.length)draw()}
    try{
      if(!pop.hidden){
        // 알림 창을 연 순간: 목록을 읽는다(4.1 은 이 때 서버에 읽음 시각을 남긴다).
-       const rows=await account.news();if(Store.nick){list=rows;unread=0;paint()}
+       const rows=await account.news();if(Store.nick&&!pop.hidden){list=rows;unread=0;loading=false;failed=false;paint()}
+       else if(Store.nick){list=rows;unread=0;loading=false;failed=false}
      }else{
        const n=await account.newsUnread();if(Store.nick){unread=Number(n)||0;paint()}
      }
-   }catch{}
+   }catch{
+     if(!pop.hidden&&Store.nick){loading=false;failed=true;draw();Reach.say(T('listLoadFailed'))}
+   }
  }
  async function read(ids=null){
    list=list.map(n=>!ids||ids.includes(n.id)?{...n,read:true}:n);paint();
@@ -64,7 +68,9 @@ const News=(()=>{
    for(const [v,text] of [['now',T('rightAway')],['daily',T('onceADay')]]){
      const b=LT.button('',text,()=>{storeLocal('news',v);paint()});b.setAttribute('aria-pressed',daily()===(v==='daily'));foot.append(b)
    }
-   pop.replaceChildren(head,tabs,...(rows.length?rows:[LT.el('p','',T('noNewsYet'))]),foot)
+   const fail=()=>{const d=LT.el('div','brNone');d.style.cssText='flex-direction:column;gap:10px;min-height:120px;padding:14px 0';d.append(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),()=>look(true)));return d};
+   const body=rows.length?rows:[failed?fail():loading?LT.el('p','bellNone',T('loadingDots')):LT.el('p','',T('noNewsYet'))];
+   pop.replaceChildren(head,tabs,...(failed&&rows.length?[fail()]:[]),...body,foot)
  }
  // from: 누른 종(홈의 종 또는 대문의 종)
  let anchor=null;
