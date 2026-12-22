@@ -6,7 +6,8 @@
 const Browse=(()=>{
  const {el,button}=LT;
  const body=$('trBody'),form=$('trFind'),input=$('trSearch');
- let turn=0,trees=[],follows=new Set(),sort='hot',words='',matches=Topic.query('');
+ let turn=0,trees=[],follows=new Set(),sort='hot',words='',matches=Topic.query(''),failed=false;
+ const failBox=again=>{const d=el('div','brNone lvTrouble');d.style.cssText='grid-column:1/-1;flex-direction:column;gap:12px;min-height:0;padding:18px 0';d.setAttribute('role','status');d.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),again));return d};
  const likesOf=t=>(t.moments||[]).reduce((n,m)=>n+(m.likes||0),0);
  const saysOf=t=>(t.moments||[]).reduce((n,m)=>n+(m.comments||0),0);
  if(form&&input){
@@ -24,7 +25,7 @@ const Browse=(()=>{
      e.stopPropagation();
      if(!Store.nick){LT.join({run:async()=>{await account.follow(who,true);return null}});return}
      const on=!follows.has(who);
-     try{await account.follow(who,on);on?follows.add(who):follows.delete(who);document.querySelectorAll('.cardFollow').forEach(x=>{if(x.dataset.who===who)paint(x,follows.has(who))})}catch{LT.toast(T('pleaseTryAgain'))}
+     try{await account.follow(who,on);on?follows.add(who):follows.delete(who);document.querySelectorAll('.cardFollow').forEach(x=>{if(x.dataset.who===who)paint(x,follows.has(who))})}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
    };
    return b
  }
@@ -42,9 +43,11 @@ const Browse=(()=>{
  }
  async function load(){
    await Safe.ready();
-   let got={trees:[],follows:[]};try{got=await account.browse()}catch{}
+   let got;
+   try{got=await account.browse()}catch(e){failed=true;throw e}
    trees=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&t.moments.some(m=>!m.out)&&Safe.shows(t));
-   follows=new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean))
+   follows=new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean));
+   failed=false
  }
  // 같은 러비는 한 화면에 셋까지(인기 차례).
  function spread(rows,cap=3,size=12){const out=[],rest=rows.slice();while(rest.length){const n=new Map;for(const t of out.slice(-(size-1)))n.set(t.who,(n.get(t.who)||0)+1);let i=rest.findIndex(t=>(n.get(t.who)||0)<cap);if(i<0)i=0;out.push(...rest.splice(i,1))}return out}
@@ -70,8 +73,16 @@ const Browse=(()=>{
  function draw(){
    const rows=pick();
    paint();
-   const none=$('trNone');if(none){none.hidden=!!rows.length;none.textContent=rows.length?'':trees.length?T('nothingFound'):T('noPublicTreesYet')}
-   const count=$('trCount');if(count)count.textContent=T('treesN',rows.length);
+   const none=$('trNone'),count=$('trCount');
+   if(failed){
+    // 이미 보이던 목록은 그대로 두고, 그 위에 다시 시도 안내를 남긴다. 처음부터 못 불러왔으면 빈 목록이라고 하지 않는다.
+    if(none)none.hidden=true;
+    if(count)count.textContent=trees.length?T('treesN',rows.length):'';
+    body.replaceChildren(failBox(treesPage),...rows.map((t,i)=>card(t,i)));
+    return
+   }
+   if(none){none.hidden=!!rows.length;none.textContent=rows.length?'':trees.length?T('nothingFound'):T('noPublicTreesYet')}
+   if(count)count.textContent=T('treesN',rows.length);
    body.replaceChildren(...rows.map((t,i)=>card(t,i)))
  }
  async function treesPage(){
@@ -79,7 +90,12 @@ const Browse=(()=>{
    if(!$('trSort').firstChild)buildSort();
    if(input)input.value=words;
    paint();
-   await load();if(mark!==turn)return;
+   failed=false;
+   if(!trees.length){
+     const none=$('trNone'),count=$('trCount');if(none){none.hidden=false;none.textContent=T('loadingDots')}if(count)count.textContent='';body.replaceChildren()
+   }
+   try{await load()}catch{}
+   if(mark!==turn)return;
    draw()
  }
  return {trees:treesPage,drop(){++turn},get rows(){return trees},sortTree:k=>{sort=k;draw()},get treeSort(){return sort}}

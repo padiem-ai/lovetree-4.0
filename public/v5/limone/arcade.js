@@ -361,7 +361,7 @@ function discoveryPublish(m){
     if(form.visibility==='public'&&!skipHandle){const info=await account.handleInfo();if(!info||!info.handle){discoveryHandle(()=>{draw();submit(true)});return}}
     const saved=await account.discoverCreate({source:'link',videoId:m.id,start:Math.max(0,m.start||0),end:Math.max(m.start||0,m.end||0),title:form.title,subjectName:form.subjectName,subjectType:form.subjectType,reason:form.reason,visibility:form.visibility,targetCountry:form.targetCountry});
     LT.toast(T('discoverPosted'));discoveryView(saved);
-   }catch(e){const msg=e&&String(e.message||'')==='401'?T('logIn'):T('discoverSaveFailed');if(err){err.textContent=msg;err.hidden=false}LT.toast(msg)}
+   }catch(e){if(sanctionErr(e))return;const msg=e&&String(e.message||'')==='401'?T('logIn'):T('discoverSaveFailed');if(err){err.textContent=msg;err.hidden=false}LT.toast(msg)}
   };
   $('#discCancel').onclick=()=>shut();
   $('#discSubmit').onclick=()=>submit();
@@ -374,7 +374,11 @@ async function discoveryNext(current){
  return list.find(it=>it&&it.discoveryId&&it.discoveryId!==selfId&&it.videoId!==video&&!seen.has(it.discoveryId))||null
 }
 async function discoveryBrowse(){
- let list=[];try{list=await account.discoverList({})}catch{}
+ let list=null;try{list=await account.discoverList({})}catch(e){
+  if(sanctionErr(e))return;
+  pop('<h2 id="dialogTitle">'+esc(T('discoverPickTitle'))+'</h2><p class="faceSay">'+esc(T('listLoadFailed'))+'</p><div class="answers"><button class="main" id="discRetry">'+esc(T('loadFailedRetry'))+'</button><button id="discClose">'+esc(T('close'))+'</button></div>','round');
+  const r=$('#discRetry');if(r)r.onclick=()=>{void discoveryBrowse()};const c=$('#discClose');if(c)c.onclick=()=>shut();return
+ }
  const seen=new Set(discSeenIds());
  discoveryView(list.find(it=>it&&it.discoveryId&&!seen.has(it.discoveryId))||pickSample());
 }
@@ -391,7 +395,7 @@ function discoveryView(item){
    +(who||item.aiTester===true?'<p class="discOwner">'+(who?esc(T('discoverOwner'))+' @'+esc(who):'')+(item.aiTester===true?' <em class="discAi">'+esc(T('discoverTypeAi'))+'</em>':'')+'</p>':'')
    +'<p class="discCounts">'+esc(T('discoverCountsN',{a:Number(c.fell||0),b:Number(c.saved||0)}))+'</p></div>'
    +'<div class="answers discActs"><button id="discFell" aria-pressed="'+me.fell+'">'+esc(T('discoverFell'))+' '+Number(c.fell||0)+'</button><button id="discSaved" aria-pressed="'+me.saved+'">'+esc(T('discoverSaved'))+' '+Number(c.saved||0)+'</button><button id="discNext" class="main">'+esc(T('discoverNext'))+'</button><button id="discClose">'+esc(T('close'))+'</button></div>','round');
-  const react=async kind=>{if(item.pick||!item.discoveryId){LT.toast(T('discoverExampleOnly'));return}try{const out=await account.discoverReact(item.discoveryId,kind,!me[kind]);item.counts=out.counts||item.counts;item.reacted=out.reacted||item.reacted;draw()}catch(e){LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}};
+  const react=async kind=>{if(item.pick||!item.discoveryId){LT.toast(T('discoverExampleOnly'));return}try{const out=await account.discoverReact(item.discoveryId,kind,!me[kind]);item.counts=out.counts||item.counts;item.reacted=out.reacted||item.reacted;draw()}catch(e){if(!sanctionErr(e))LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}};
   $('#discFell').onclick=()=>react('fell');
   $('#discSaved').onclick=()=>react('saved');
   $('#discNext').onclick=async()=>{markDiscSeen(item.discoveryId);let next=null;try{next=await discoveryNext(item)}catch{}if(next)discoveryView(next);else LT.toast(T('discoverNoMore'))};
@@ -423,9 +427,16 @@ function firstPlay(r){
 // 빈 나라는 채워 넣지 않고, 나라를 누르면 그 나라의 공개 발견 목록을 연다.
 async function facesPlay(r){
  now=r;modal.style.setProperty('--tone',r.g.color);
+ const failBox=(again)=>'<p class="faceSay" role="status">'+esc(T('listLoadFailed'))+'</p><div class="answers"><button class="main" id="faceRetry">'+esc(T('loadFailedRetry'))+'</button></div>';
+ const bindRetry=again=>{const b=$('#faceRetry');if(b)b.onclick=()=>again()};
  const draw=async()=>{
-  now=r;let map={countries:[],total:0};
-  try{map=await account.discoveryCountries()}catch{}
+  now=r;let map=null,mapFailed=false;
+  try{map=await account.discoveryCountries()}catch{mapFailed=true}
+  if(mapFailed){
+   pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+failBox(draw),'round');
+   bindGuide(r.id);autoGuide(r.id,r);bindRetry(draw);return
+  }
+  map=map||{countries:[],total:0};
   const countries=(Array.isArray(map.countries)?map.countries:[]).filter(c=>c&&/^[a-z]{2}$/i.test(String(c.code||''))&&Number(c.count)>0);
   pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'
    +(countries.length?'<p class="faceSay">'+esc(T('discoverMapHint'))+'</p><div class="landMap">'+countries.map(c=>'<button class="chip landBtn" data-country="'+esc(String(c.code).toLowerCase())+'"><b>'+esc(landName(c.code))+'</b> '+esc(T('discoverCountryCount',{n:Number(c.count)}))+'</button>').join('')+'</div>':'<p class="faceSay">'+esc(T('noOneHasPinnedHere'))+'</p>')
@@ -436,7 +447,11 @@ async function facesPlay(r){
  };
  const countryList=async code=>{
   if(!/^[a-z]{2}$/.test(String(code||'')))return draw();
-  let list=[];try{list=await account.discoverList({country:code})}catch{}
+  let list=null,listFailed=false;try{list=await account.discoverList({country:code})}catch{listFailed=true}
+  if(listFailed){
+   pop('<h2 id="dialogTitle">'+esc(T('discoverInCountry',{x:landName(code)}))+'</h2><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+failBox(()=>countryList(code))+'<div class="answers"><button id="faceMapBack">'+esc(T('discoverBackToMap'))+'</button></div>','round');
+   bindGuide(r.id);bindRetry(()=>countryList(code));const back=$('#faceMapBack');if(back)back.onclick=()=>draw();return
+  }
   const rows=(Array.isArray(list)?list:[]).filter(it=>it&&it.discoveryId);
   pop('<h2 id="dialogTitle">'+esc(T('discoverInCountry',{x:landName(code)}))+'</h2><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'
    +(rows.length?'<div class="discRows">'+rows.map(it=>'<button class="discRow" data-disc="'+esc(it.discoveryId)+'"><b>'+esc(it.title||'')+'</b><small>'+esc([it.subjectName,it.owner&&it.owner.handle?'@'+it.owner.handle:''].filter(Boolean).join(' · '))+'</small></button>').join('')+'</div>':'<p class="faceSay">'+esc(T('discoverCountryEmpty'))+'</p>')
@@ -537,6 +552,8 @@ function halting(r,m){
 
 // ---------- 둘이서 ----------
 const call=(fields)=>account.room({...fields,visitor:visitor()});
+// #3063 제재 거절은 server-api http 가 이미 신호를 보낸다 — 놀이 화면은 일반 오류 알림을 겹쳐 띄우지 않는다.
+const sanctionErr=e=>{const code=String(e?.code||'');if(code!=='member_write_restricted'&&code!=='account_suspended')return false;if(!e.signaled&&typeof ServerApi==='object'&&ServerApi&&typeof ServerApi.notifySanction==='function')ServerApi.notifySanction(code,e?.status||403);return true};
 // #3000 묶음 E: 방은 로그인한 참가자만 — 게스트에게는 로그인 안내를 띄운다.
 function loginGate(id=null,extra=''){
  // #3034 4): 찬 방 주소를 로그아웃으로 열면 로그인 안내와 함께 방이 찼다는 말을 보여 준다.
@@ -575,6 +592,7 @@ async function two(g,key=''){
  // 같은 브라우저에서 초대 링크를 열면 친구 자리로 앉는다.
  if(key&&readJson('rooms',[]).includes(key)&&!sessionStorage.getItem('lt72.host.'+key)&&!sessionStorage.getItem('lt72.guest'))sessionStorage.setItem('lt72.guest',crypto.randomUUID());
  try{room=await call({key,game:g?.id})}catch(e){
+   if(sanctionErr(e)){halt();leave();return}
    const said=roomSay(e)||T('cantOpenTheRoom');
    LT.toast(said);
    if(said===T('roomFull'))return roomNotice(T('roomFullTitle'),T('roomFull'));
@@ -607,11 +625,11 @@ async function two(g,key=''){
      if(busy)return;busy=true;
      if(item)item={...item,note:typed?.value.trim()||item.note,memo:''};
      try{const u=await call({key:v.key,rev:v.rev,turn:{item,label,end}});if(scene===token)refresh(u)}
-     catch(e){LT.toast(roomSay(e)||T('pleaseTryAgain'))}finally{busy=false}
+     catch(e){if(!sanctionErr(e))LT.toast(roomSay(e)||T('pleaseTryAgain'))}finally{busy=false}
    }
    if(active){
      $('#send').onclick=()=>send(opts[at],$('#send').textContent);
-     $('#write').onclick=()=>write(m=>{refresh(v,at);call({key:v.key,rev:v.rev,turn:{item:{...m,memo:''},label:T('writeMine')}}).then(u=>refresh(u),()=>LT.toast(T('pleaseTryAgain')))},()=>refresh(v,at));
+     $('#write').onclick=()=>write(m=>{refresh(v,at);call({key:v.key,rev:v.rev,turn:{item:{...m,memo:''},label:T('writeMine')}}).then(u=>refresh(u),e=>{if(!sanctionErr(e))LT.toast(T('pleaseTryAgain'))})},()=>refresh(v,at));
      if($('#done'))$('#done').onclick=async()=>{const label=$('#done').textContent;if(spec.id==='duel')await thud();send(null,label,true)}
    }
    poll=setInterval(async()=>{

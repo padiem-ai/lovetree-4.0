@@ -129,6 +129,7 @@ const Brand=(()=>{
    document.addEventListener('keydown',e=>{
      if(menu.hidden)return;
      if(e.key==='Escape'){e.stopPropagation();close(true);return}
+     if((e.key==='Home'||e.key==='End')&&menu.contains(e.target)){e.preventDefault();(e.key==='Home'?menu.firstElementChild:menu.lastElementChild).focus();return}      // #3063 묶음 3
      const move={ArrowLeft:-1,ArrowRight:1,ArrowUp:-4,ArrowDown:4}[e.key];
      if(move&&menu.contains(e.target)){
        e.preventDefault();const buttons=[...menu.children];
