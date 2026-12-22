@@ -195,7 +195,7 @@ const Safe=(()=>{
  function blockedList(box){
   if(!box||!Store.nick)return;
   const card=el('section','sfBlockList');card.id='safeBlocks';
-  card.append(el('h3','',T('sfBlockedTitle')),el('p','sfHint',T('sfUnblockHint')));
+  card.append(el('p','sfHint',T('sfUnblockHint')));
   const body=el('div');body.append(el('p','sfHint',T('loadingDots')));card.append(body);box.append(card);
   send('/api/community/me/blocks','GET').then(got=>{
    takeBlocks(got);

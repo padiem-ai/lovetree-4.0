@@ -1034,11 +1034,12 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   const server = await startV5Server({ root: SITE, people: [{ owner: { handle: 'karina' }, card: { shareId: 'abc', title: 'K' } }] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
+  server.assist.screen = true;
   const fails = [], SIZES = [[360, 640], [390, 844], [1366, 768]], FIVE = ['top', 'trees', 'add', 'games', 'space'];
   const wide = (p, on) => p.evaluate((on) => {
     document.getElementById('ltWide')?.remove(); if (!on) return;
     const s = document.createElement('style'); s.id = 'ltWide';
-    s.textContent = ':is(#homeTop,#menu,#lookTabs,#mine),:is(#homeTop,#menu,#lookTabs,#mine) *{font-family:monospace !important;letter-spacing:.18em !important;word-spacing:.2em}'; document.head.append(s);
+    s.textContent = ':is(#homeTop,#menu,#lookTabs,#mine,#askBox),:is(#homeTop,#menu,#lookTabs,#mine,#askBox) *{font-family:monospace !important;letter-spacing:.18em !important;word-spacing:.2em}'; document.head.append(s);
   }, on).then(() => p.evaluate(() => Calm.fit()));
   const ready = (p, nick) => p.waitForFunction((nick) => typeof Store === 'object' && Store.nick === nick && document.documentElement.classList.contains('up') && document.querySelectorAll('#homeTop .verSwitch a').length === 3, nick, { timeout: 20000 });
   const seen = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((e) => e.dataset.do || e.id || e.className), sel);
@@ -1077,14 +1078,19 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
       // 내 메뉴 네 화면
       await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
       await p.evaluate(() => Promise.all(document.getElementById('mine').getAnimations().map((a) => a.finished)));
-      for (const at of ['main', 0, 1, 2]) {
-        if (at !== 'main') await p.locator('#mine .mnCard > button.mnLi').nth(at).click();
-        if (at === 1) await p.locator('#mine .mnFold').first().waitFor({ timeout: 10000 });
+      for (const at of ['main', 'lang', 'blocks', 'notice', 'use']) {
+        if (at !== 'main') await p.locator('#mine [data-to=' + at + ']').click();
+        if (at === 'blocks') await p.waitForFunction(() => document.querySelectorAll('#safeBlocks .sfHint').length === 2 && !document.getElementById('safeBlocks').textContent.includes('…'), null, { timeout: 10000 });
+        if (at === 'notice') await p.locator('#mine .mnFold').first().waitFor({ timeout: 10000 });
         for (const on of [false, true]) { await wide(p, on); await sound(p, '#mine', lang + ' ' + width + ' 내 메뉴 ' + at + (on ? ' 넓은 글꼴' : '')); }
         await p.evaluate(() => { document.getElementById('mine').scrollTop = 0; });
-        if (at !== 'main') await p.locator('#mine .mnBack').click();
+        if (at !== 'main') { await p.locator('#mine .mnBack').click(); assert.equal(await p.evaluate(() => document.activeElement.dataset.to), at, '뒤로 가면 누른 줄로 초점이 돌아온다'); }
       }
       await p.locator('#mine .mnX').click(); await p.locator('#mine[open]').waitFor({ state: 'detached' });
+      // [AI]: 한 번에 묻기 창. 휴대폰에서는 아래 메뉴 바로 위에 서서 서로 가리지 않는다.
+      await p.locator('#aiGo').click(); await p.locator('#askSee').waitFor({ timeout: 8000 });
+      for (const on of [false, true]) { await wide(p, on); await sound(p, '#askBox', lang + ' ' + width + ' 묻기 창' + (on ? ' 넓은 글꼴' : '')); if (width < 761) await sound(p, '#menu', lang + ' ' + width + ' 묻기 창 아래 메뉴'); }
+      await p.locator('#askClose').click();
     }
     if (lang !== 'ko') for (const [q, who] of [[g, '손님'], [p, '회원']]) assert.deepEqual((await hangulLeft(q)).left, [], lang + ' ' + who + ': 코드에 박힌 한글 0');
   }
@@ -1102,7 +1108,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
         await wide(f, on);
         const bad = await f.evaluate(() => {
           const tip = document.getElementById('brandHint'), a = tip.getBoundingClientRect();
-          const over = [...document.querySelectorAll('#homeMode button,#homeTop :is(button,a):not(#brandHint)')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((e) => e.id || e.textContent);
+          const over = [...document.querySelectorAll('#homeMode button,#homeTop :is(button,a):not(#brandHint)')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && getComputedStyle(e).visibility !== 'hidden' && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((e) => e.id || e.textContent);
           const cut = tip.scrollWidth > tip.clientWidth + 1 || tip.scrollHeight > tip.clientHeight + 1;
           return over.length || cut || a.height < 44 || a.right > innerWidth ? { over, cut, box: [a.left, a.top, a.width, a.height], text: [tip.scrollWidth, tip.scrollHeight] } : null;
         });
@@ -1110,6 +1116,13 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
       }
     }
   }
+  // 말풍선이 사라져도 [AI] 가 밀리지 않아, 떠 있을 때 눌러도 한 번에 열린다.
+  for (const [width, height] of SIZES.slice(0, 2)) {
+    await f.setViewportSize({ width, height }); await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=ko'); await ready(f, 'tester_a'); await f.locator('#brandHint').waitFor({ timeout: 10000 });
+    const at = () => f.evaluate(() => document.getElementById('aiGo').getBoundingClientRect().left), was = await at();
+    await f.locator('#aiGo').click(); await f.locator('#askBox:not([hidden])').waitFor({ timeout: 5000 }); await f.evaluate(() => document.getElementById('brandHint')?.remove()); assert.equal(await at(), was, width + ': 말풍선이 사라져도 [AI] 자리는 그대로');
+  }
+  await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=ko'); await ready(f, 'tester_a'); await f.locator('#brandHint').waitFor({ timeout: 10000 });
   await f.locator('#brandHint').click(); await f.locator('#brandChoices button').first().waitFor({ timeout: 5000 });
   assert.deepEqual(first.errors, [], '말풍선 화면 오류 0');
 
@@ -1140,6 +1153,11 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   await p.locator('#mine .mnCard > button.mnLi').first().click(); assert.deepEqual(await p.locator('#mine .mnPick').evaluateAll((l) => l.map((b) => b.lang)), LANGS5, '두 번 눌러 언어 여섯');
   await p.keyboard.press('Escape'); await p.locator('#mine[open]').waitFor({ state: 'detached' });
   assert.equal(await p.evaluate(() => document.activeElement.id), 'meGo', '닫으면 초점이 얼굴로 돌아온다');
+
+  // 만지는 소리: 얼굴 → 줄, 두 번 안에 바뀌고 기억한다. 내 러비 창에는 같은 것이 또 있지 않다.
+  await p.locator('#meGo').click(); const snd = p.locator('#mine .mnSw'), was = await snd.getAttribute('aria-pressed');
+  await snd.click(); assert.notEqual(await snd.getAttribute('aria-pressed'), was); assert.equal(await p.evaluate(() => String(Sound.on)), await snd.getAttribute('aria-pressed'), '소리 켜고 끄기');
+  await p.locator('#mine .mnX').click(); assert.equal(await p.locator('#me #touchFx, #me #safeBlocks').count(), 0);
 
   // 지금 화면 표시: 순간·러비는 [트리] 안, 놀이(대문)에서도 메뉴가 남는다.
   const now = () => p.evaluate(() => [document.querySelector('#menu [aria-current]')?.dataset.do || '', document.querySelector('#lookTabs [aria-current]')?.dataset.k || '']);
@@ -1511,7 +1529,8 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   assert.notEqual(feed.status, 200, '순간 목록 길에서 빠진다 ' + feed.status);
   const back = await api(b.p, '/api/public/people/tester_a', 'GET');
   assert.equal(back.status, 404, '상대도 나를 사람 화면에서 못 본다');
-  await a.p.evaluate(() => LT.me());
+  // 차단한 러비: 얼굴 → 차단한 러비, 두 번 안에 닿는다.
+  await a.p.locator('#meGo').click(); await a.p.locator('#mine [data-to=blocks]').click();
   await a.p.waitForFunction(() => document.getElementById('safeBlocks') && document.getElementById('safeBlocks').innerText.includes('tester_b'), null, { timeout: 10000 });
   await a.p.screenshot({ path: shot + '/1366-blocked.png' });
   await a.p.locator('#safeBlocks .line').click();

@@ -2,6 +2,8 @@
 // 4.1 도우미 엔진(/api/ai-assist)에 그대로 잇는다 — 상태 읽기(GET /api/ai-assist/status)와 대화(POST /api/ai-assist/ask, 흘러 나오는 답).
 // 답은 글자로만 그린다(HTML 로 넣지 않는다). 링크는 http(s) 주소만 새 창으로 열고 rel=noopener noreferrer 를 붙인다.
 // 대화 본문은 서버에 저장하지 않는다. 이 탭의 sessionStorage 에만 남아, 닫았다 열어도 이번 대화가 남는다.
+// #3094: 대화에는 누구 것인지(서버가 주는 회원 번호) 함께 적고, 지금 회원이 확인되기 전에는 그리지 않는다. 나가거나 회원이 바뀌면 모두 지운다.
+// #3094: 보통은 이 창에 쓴 글만 보낸다. 보고 있는 트리는 서버의 화면 문맥 설정이 켜져 있고 회원이 이 창에서 켰을 때만, 공개 사본에 있는 글만 보낸다.
 import { streamAiAssist, fetchAiAssistStatus } from '/v41/ai-assist.mjs';
 import { esc } from '/v5/limone/views/kit.js';
 
@@ -18,6 +20,7 @@ box.innerHTML = '<header><b>' + esc(T('ak_title')) + '</b>'
   + '<button type="button" id="askNew" title="' + esc(T('ak_new')) + '" aria-label="' + esc(T('ak_new')) + '">' + ic('plus') + '</button>'
   + '<button type="button" id="askClose" title="' + esc(T('close')) + '" aria-label="' + esc(T('close')) + '">' + ic('close') + '</button></header>'
   + '<div class="akLog" id="askLog" role="log" aria-live="polite"></div>'
+  + '<button type="button" class="akSee" id="askSee" aria-pressed="false" hidden><span><b>' + esc(T('ak_see')) + '</b><small>' + esc(T('ak_seeSay')) + '</small></span><i class="mnKnob"></i></button>'
   + '<form class="akForm" id="askForm"><textarea id="askInput" rows="1" maxlength="500" autocomplete="off" placeholder="' + esc(T('ak_ph')) + '" aria-label="' + esc(T('ak_ph')) + '"></textarea>'
   + '<button type="submit" id="askSend" aria-label="' + esc(T('send')) + '">' + ic('up') + '</button>'
   + '<button type="button" class="akStop" id="askStop" aria-label="' + esc(T('ak_stop')) + '" title="' + esc(T('ak_stop')) + '" hidden>' + ic('stop') + '</button></form>'
@@ -33,9 +36,20 @@ const stopBtn = box.querySelector('#askStop');
 const note = box.querySelector('#askNote');
 const newBtn = box.querySelector('#askNew');
 const closeBtn = box.querySelector('#askClose');
+const seeBtn = box.querySelector('#askSee');
+// 머리줄의 [AI]: 오른쪽 묶음의 맨 앞, 알림 바로 왼쪽(디자인 v6.24 의 AI · 알림 · 밝기 · 사람 차례). 손님에게는 보이지 않는다(calm.css).
+const aiGo = document.createElement('button');
+aiGo.id = 'aiGo'; aiGo.type = 'button'; aiGo.textContent = 'AI'; aiGo.title = T('ak_title');
+aiGo.setAttribute('aria-label', T('ak_title')); aiGo.setAttribute('aria-pressed', 'false'); aiGo.setAttribute('aria-controls', 'askBox');
+$('bell').before(aiGo);
+if (typeof Calm === 'object') Calm.fit();
 
 let on = false, busy = false, ctrl = null, opener = null, engine = null, checkedAt = 0, composing = false;
 let turns = [];
+let who = '', gen = 0, stale = false;   // 확인된 회원 · 회원이 바뀔 때마다 커지는 번호 · 화면이 앞사람 것으로 남았는지
+let allow = false, see = false;         // 서버의 화면 문맥 설정 · 회원이 이 창에서 켰는지
+let ready = null;                       // 이름 붙이기: 보내기 전에 보여 주는 글 {text, tree}
+let signed = null;                      // 화면 문맥과 함께 보낸 문답과 서버 확인값(4.1 과 같다)
 let nodes = new Map();   // 지금 그린 답 말풍선의 글자 칸(흘러 나오는 동안 그 자리만 다시 쓴다)
 
 const low = () => { log.scrollTop = log.scrollHeight; };
@@ -84,26 +98,68 @@ function write(node, text) {
   }
 }
 
+// ---------- 누구의 대화인가 ----------
+// 회원 번호를 읽는다: 글자 = 그 회원, '' = 로그인이 풀림, null = 지금은 알 수 없음(연결 실패).
+async function readWho() {
+  const ask = () => fetch('/api/subject', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } });
+  try {
+    let r = await ask();
+    // 접속 열쇠가 끝난 것뿐이면 공용 길이 한 번 새로 받는다. 그래도 401 이면 로그인이 풀린 것이다.
+    if (r.status === 401) { await account.handleInfo().catch(() => null); r = await ask(); }
+    if (r.status === 401) return '';
+    const id = r.ok ? (await r.json())?.subject : null;
+    return typeof id === 'string' && id ? id : null;
+  } catch { return null; }
+}
+// 저장한 대화 · 말풍선 · 입력 칸 · 이름 제안을 지우고, 흘러나오던 답을 멈춘다. 늦게 온 답은 gen 이 달라 버려진다.
+function wipe() {
+  gen++; who = '';
+  const c = ctrl; ctrl = null; busy = false;
+  try { c?.abort(); } catch { /* 무시 */ }
+  turns = []; ready = null; signed = null; see = false; engine = null; allow = false;
+  try { sessionStorage.removeItem(KEY); } catch { /* 무시 */ }
+  inp.value = ''; grow(); renderLog(); syncButtons(); note.textContent = noteText();
+}
+// 앞사람의 화면이 남아 있으므로 창도 닫는다. 다음에 열 때 화면을 새로 읽는다.
+function gone(tell = true) {
+  const was = on;
+  wipe(); stale = true; closeAsk();
+  if (was && tell) LT.toast(T('ak_login'));
+}
+let asking = null;
+function confirmWho() {
+  asking ??= (async () => {
+    const g = gen, id = await readWho();
+    if (g !== gen) return false;
+    if (id === null) return false;
+    if (!id || (who && id !== who)) { gone(!!id); if (!id && Store.nick) LT.login(); return false; }
+    if (!who) { who = id; restore(); if (on) { renderLog(); syncButtons(); } }
+    return true;
+  })().finally(() => { asking = null; });
+  return asking;
+}
+
 // ---------- 대화 기억: 이 탭에만. 닫았다 열어도 이번 대화가 남는다 ----------
 function restore() {
-  turns = [];
   try {
     const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
-    if (saved && Array.isArray(saved.turns)) {
-      turns = saved.turns.filter((t) => t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string' && t.state !== 'stream').slice(-40);
-    }
+    if (!saved) return;
+    if (saved.who !== who || !Array.isArray(saved.turns)) { sessionStorage.removeItem(KEY); return; }
+    turns = saved.turns.filter((t) => t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string' && t.state !== 'stream').slice(-40);
+    see = saved.see === true;
   } catch { turns = []; }
 }
 function save() {
+  if (!who) return;
   try {
     const keep = turns.filter((t) => t.role === 'user' || t.state !== 'stream').slice(-40)
       .map((t) => ({ role: t.role, text: String(t.text || '').slice(0, 4000), state: t.state || 'ok', code: t.code || '', q: t.q || '' }));
-    sessionStorage.setItem(KEY, JSON.stringify({ turns: keep }));
+    sessionStorage.setItem(KEY, JSON.stringify({ who, see, turns: keep }));
   } catch { /* 저장소가 막혀도 이번 화면의 대화는 그대로다 */ }
 }
 
-const noteText = () => (engine === false ? T('ak_off') : T('ak_note'));
-const syncButtons = () => { sendBtn.disabled = busy; stopBtn.hidden = !busy; inp.readOnly = false; };
+const noteText = () => (engine === false ? T('ak_off') : T(allow && see ? 'ak_note' : 'ak_noteOnly'));
+const syncButtons = () => { sendBtn.disabled = busy; stopBtn.hidden = !busy; inp.readOnly = false; seeBtn.hidden = !allow; seeBtn.setAttribute('aria-pressed', String(see)); };
 const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(160, inp.scrollHeight || 44) + 'px'; };
 
 function myTree() {
@@ -115,14 +171,31 @@ function myTree() {
   } catch { /* 아직 트리 화면이 아니다 */ }
   return null;
 }
-function scene(kind) {
-  const t = (typeof TreePage === 'object' && TreePage && !$('treePage').hidden) ? TreePage.tree : null;
-  const m = t ? TreePage.now : null;
-  const line = [];
-  if (t) line.push('지금 보는 트리: ' + String(t.name || '').slice(0, 64) + ' (순간 ' + ((t.moments && t.moments.length) || 0) + '개)');
-  if (m && (m.note || '')) line.push('지금 순간: ' + String(m.note || m.videoTitle || '').slice(0, 160));
-  if (kind === 'name' && t) line.push('지금 트리 이름: ' + String(t.name || '').slice(0, 64));
-  return { type: 'screen', id: (location.pathname.replace(/^\/(?:v5|v51)/, '') || '/').slice(0, 32), title: String((t && t.name) || T('ak_title')).slice(0, 200), text: line.join('\n').slice(0, 2000) };
+// 보고 있는 트리: 공개 사본을 읽어 트리 이름 · 순간 수 · 지금 순간의 영상 제목만 4.1 과 같은 모양으로 만든다.
+// 공개하지 않은 트리와 순간, 한마디와 메모는 넣지 않는다. 서버가 공개 사본과 다시 견준다.
+async function screenOf() {
+  if (!allow || !see) return null;
+  try {
+    const t = $('treePage').hidden ? null : TreePage.tree, now = t && TreePage.now;
+    if (!t || t.mix || !t.key) return null;
+    const shareId = t.mine ? await account.treeShare(t.key) : t.key;
+    if (!shareId) return null;
+    const res = await fetch('/api/public/shares/' + encodeURIComponent(shareId), { credentials: 'same-origin', headers: { accept: 'application/json' } });
+    const tree = res.ok ? (await res.json())?.tree : null;
+    if (!tree) return null;
+    const { buildScreen, privateCard } = await import('/v41/assist/screen-context.mjs');
+    if (privateCard(tree)) return null;
+    const seen = (tree.moments || []).filter((m) => m && !privateCard(m)), m = now && seen.find((x) => x.id === now.momentKey);
+    const cards = [{ type: 'tree', shareId, title: tree.title || '', count: seen.length }];
+    if (m) cards.push({ type: 'moment', shareId, momentId: m.id, title: m.title || m.mediaMetadata?.title || '', selected: true });
+    const wire = buildScreen({ screen: 'tree', cards }, null, Lang.now);
+    return wire.screen_context?.items.length ? wire : null;
+  } catch { return null; }
+}
+// 이름 붙이기에 필요한 글. 보내기 전에 이 글을 그대로 보여 준다.
+function nameAsk(t) {
+  const now = TreePage.now, said = String((now && now.note) || '').slice(0, 160);
+  return [T('ak_nameAsk'), T('ak_nameFacts', { name: String(t.name || '').slice(0, 64), n: (t.moments && t.moments.length) || 0 }), said && T('ak_nameNow', { note: said })].filter(Boolean).join('\n').slice(0, 500);
 }
 // 나만 보는 메모는 질문에 넣지 않는다(디자인과 같음).
 const history = () => turns.filter((t) => t.role === 'user' || (t.role === 'assistant' && t.state === 'ok' && t.text))
@@ -186,6 +259,20 @@ function offerCard(o) {
   return card;
 }
 
+// 이름 붙이기: 무엇을 보내는지 먼저 보여 주고 [보내기]를 눌러야 나간다.
+function readyCard() {
+  const card = document.createElement('div'); card.className = 'akOffer akReady';
+  const p = document.createElement('p'); p.textContent = T('ak_nameSee');
+  const q = document.createElement('blockquote'); q.textContent = ready.text;
+  const acts = document.createElement('div'); acts.className = 'akActs';
+  const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'akYes'; yes.textContent = T('send');
+  const no = document.createElement('button'); no.type = 'button'; no.className = 'akNo'; no.textContent = T('cancel');
+  yes.onclick = () => { const r = ready; if (busy || !r) return; ready = null; send(r.text, 'name', r.tree); };
+  no.onclick = () => { ready = null; renderLog(); log.querySelector('.akChip')?.focus({ preventScroll: true }); };
+  acts.append(yes, no); card.append(p, q, acts);
+  return card;
+}
+
 function renderLog() {
   nodes = new Map();
   if (!turns.length) {
@@ -196,8 +283,8 @@ function renderLog() {
     if (myTree()) {
       const chips = document.createElement('div'); chips.className = 'akChips';
       const chip = document.createElement('button'); chip.type = 'button'; chip.className = 'akChip'; chip.dataset.chip = 'name'; chip.textContent = T('ak_name');
-      chip.onclick = () => send(T('ak_nameAsk'), 'name');
-      chips.append(chip); hi.append(chips);
+      chip.onclick = () => { const t = myTree(); if (t) { ready = { text: nameAsk(t), tree: { key: t.key, name: t.name } }; renderLog(); log.querySelector('.akYes').focus({ preventScroll: true }); } };
+      chips.append(chip); hi.append(ready ? readyCard() : chips);
     }
     log.replaceChildren(hi);
     return;
@@ -218,14 +305,15 @@ function paintStream(at) {
 // ---------- 묻기 ----------
 async function checkStatus(force = false) {
   if (!force && engine !== null && Date.now() - checkedAt < 30000) return engine;
-  const st = await fetchAiAssistStatus();
-  engine = st.enabled === true; checkedAt = Date.now();
-  note.textContent = noteText();
+  const g = gen, st = await fetchAiAssistStatus();
+  if (g !== gen) return false;
+  engine = st.enabled === true; allow = st.screenContextEnabled === true; checkedAt = Date.now();
+  note.textContent = noteText(); syncButtons();
   return engine;
 }
 
-function pushError(q, code, kind = '') {
-  turns.push({ role: 'assistant', state: 'error', code, text: '', q, kind });
+function pushError(q, code, kind = '', tree = null) {
+  turns.push({ role: 'assistant', state: 'error', code, text: '', q, kind, tree });
   save(); renderLog(); low();
 }
 function keepText(q) { inp.value = q; grow(); }
@@ -236,22 +324,31 @@ function retry(t) {
   const at = turns.indexOf(t);
   if (at >= 0) turns.splice(at, 1);
   renderLog();
-  send(t.q || inp.value, t.kind || '');
+  send(t.q || inp.value, t.kind || '', t.tree || null);
 }
 
-async function send(raw, kind = '') {
+async function send(raw, kind = '', tree = null) {
   const q = String(raw || '').trim();
   if (busy || !q) return;
   if (!Store.nick) { keepText(q); LT.login(); return; }
   busy = true; syncButtons();
+  // 보내기 직전에 지금 로그인한 회원이 이 대화의 주인인지 다시 본다.
+  const g = gen, same = await confirmWho();
+  if (g !== gen) return;
+  if (!same) { busy = false; syncButtons(); keepText(q); pushError(q, 'cut', kind, tree); return; }
   if (engine !== true) {
     const ok = await checkStatus(true);
-    if (!ok) { busy = false; syncButtons(); keepText(q); LT.toast(T('ak_off')); pushError(q, 'off'); return; }
+    if (g !== gen) return;
+    if (!ok) { busy = false; syncButtons(); keepText(q); LT.toast(T('ak_off')); pushError(q, 'off', kind, tree); return; }
   }
-  const hist = history();
+  const wire = kind === 'name' ? null : await screenOf();
+  if (g !== gen) return;
+  // 화면 문맥과 함께 보낼 때는 서버가 확인값을 붙인 문답만 이어 보낸다(화면이 바뀌면 새로 시작한다).
+  const stamp = wire ? JSON.stringify(wire) : '', kept = wire && signed && signed.stamp === stamp ? signed : null;
+  const hist = wire ? (kept ? kept.history : []) : history();
   inp.value = ''; grow();
   turns.push({ role: 'user', text: q });
-  const at = turns.push({ role: 'assistant', state: 'stream', text: '', q, kind }) - 1;
+  const at = turns.push({ role: 'assistant', state: 'stream', text: '', q, kind, tree }) - 1;
   renderLog(); syncButtons();
   note.textContent = T('ak_wait');
   const c = ctrl = new AbortController();
@@ -259,10 +356,11 @@ async function send(raw, kind = '') {
   let out = null;
   try {
     out = await streamAiAssist({
-      payload: { question: q.slice(0, 500), history: hist, locale: (globalThis.Lang && Lang.now) || 'ko', item: scene(kind) },
+      payload: { question: q.slice(0, 500), history: hist, locale: (globalThis.Lang && Lang.now) || 'ko', ...(wire || {}), ...(kept ? { history_proof: kept.proof } : {}) },
       signal: c.signal,
       ask: true,
       onText: (frag) => {
+        if (g !== gen) return;
         const t = turns[at];
         if (!t || t.state !== 'stream') return;
         t.text = (t.text + String(frag || '')).slice(0, 8000);
@@ -272,6 +370,7 @@ async function send(raw, kind = '') {
     });
   } catch { out = { status: 'unavailable', text: '' }; }
   clearTimeout(slowTimer);
+  if (g !== gen) return;   // 그사이 나갔거나 회원이 바뀌었다 — 늦게 온 답은 버린다
   if (ctrl === c) { busy = false; ctrl = null; }
   syncButtons();
   note.textContent = noteText();
@@ -281,6 +380,7 @@ async function send(raw, kind = '') {
   const text = String((out && out.text) || t.text || '').trim();
   if (st === 'ok' || st === 'partial') {
     t.state = 'ok'; t.text = text || t.text;
+    if (wire) signed = out.historyProof ? { stamp, proof: out.historyProof, history: [...hist, { role: 'user', content: q.slice(0, 500) }, { role: 'assistant', content: String(out.text || '').slice(0, 1000) }].slice(-10) } : null;
     if (kind === 'name') offerName(t);
     save(); renderLog(); low();
     return;
@@ -293,10 +393,10 @@ async function send(raw, kind = '') {
   // 실패: 보낸 말은 지우지 않는다. 입력 칸에 되돌려 두고 까닭만 쉽게 알린다.
   turns.splice(at, 1);
   if (at - 1 >= 0 && turns[at - 1] && turns[at - 1].role === 'user') turns.splice(at - 1, 1);
-  keepText(q);
-  const code = st === 'login' ? 'login' : st === 'off' ? 'off' : st === 'limited' ? 'limited' : st === 'timeout' ? 'slow' : st === 'badRequest' ? 'bad' : 'cut';
-  pushError(q, code, kind);
-  if (code === 'login') LT.login();
+  if (st === 'login') { await confirmWho(); if (g !== gen) return; }
+  if (kind !== 'name') keepText(q);
+  const code = st === 'off' ? 'off' : st === 'limited' ? 'limited' : st === 'timeout' ? 'slow' : st === 'badRequest' ? 'bad' : 'cut';
+  pushError(q, code, kind, tree);
 }
 
 // ---------- 이름 붙이기: 제안만 보여 주고 [적용]을 눌렀을 때만 저장한다 ----------
@@ -305,7 +405,7 @@ function candidateName(text) {
   return line.slice(0, 64);
 }
 function offerName(t) {
-  const tree = myTree();
+  const tree = t.tree;
   if (!tree) return;
   const name = candidateName(t.text);
   if (!name || name === tree.name) return;
@@ -314,42 +414,50 @@ function offerName(t) {
 }
 async function applyName(o) {
   if (!o || o.busy || o.done) return;
+  const g = gen;
   o.busy = true; renderLog();
   try {
     await account.rename(o.treeKey, o.name);
     await Store.load().catch(() => {});
     try { if (typeof TreePage === 'object' && TreePage && TreePage.refresh) await TreePage.refresh(); } catch { /* 화면 갱신 실패는 저장과 상관없다 */ }
+    if (g !== gen) return;
     o.busy = false; o.done = true;
     renderLog();
-    LT.toast(T('ak_nameDone'), [T('undo'), () => undoName(o)]);
+    LT.toast(T('ak_nameDone'), [T('undo'), () => { if (g === gen) undoName(o); }]);
   } catch {
+    if (g !== gen) return;
     o.busy = false; renderLog(); LT.toast(T('ak_nameFail'));
   }
 }
 async function undoName(o) {
   if (!o || o.busy) return;
+  const g = gen;
   o.busy = true; renderLog();
   try {
     await account.rename(o.treeKey, o.old);
     await Store.load().catch(() => {});
     try { if (typeof TreePage === 'object' && TreePage && TreePage.refresh) await TreePage.refresh(); } catch { /* 무시 */ }
+    if (g !== gen) return;
     o.busy = false; o.done = false;
     renderLog();
     LT.toast(T('ak_nameBack'));
   } catch {
+    if (g !== gen) return;
     o.busy = false; renderLog(); LT.toast(T('pleaseTryAgain'));
   }
 }
 
 // ---------- 여닫기 ----------
-const press = () => { try { if (on) document.documentElement.dataset.ask = '1'; else delete document.documentElement.dataset.ask; } catch { /* 무시 */ } };
+const press = () => { aiGo.setAttribute('aria-pressed', String(on)); try { if (on) document.documentElement.dataset.ask = '1'; else delete document.documentElement.dataset.ask; } catch { /* 무시 */ } };
 function openAsk() {
   if (on) return;
   if (!Store.nick) { LT.login(); return; }   // 손님은 로그인 창
+  if (stale) { location.reload(); return; }  // 앞사람의 화면이 남아 있다 — 지금 회원으로 새로 읽는다
   opener = document.activeElement;
-  on = true; box.hidden = false; press();
-  restore(); renderLog(); note.textContent = noteText(); syncButtons();
+  on = true; box.hidden = false; press(); ready = null;
+  renderLog(); note.textContent = noteText(); syncButtons();
   if (innerWidth > 760) setTimeout(() => { if (on) inp.focus({ preventScroll: true }); }, 0);
+  void confirmWho();
   void checkStatus(true).then(() => { if (on && !turns.length) renderLog(); note.textContent = noteText(); });
 }
 function closeAsk() {
@@ -375,12 +483,33 @@ inp.addEventListener('keydown', (e) => {
     form.requestSubmit();
   }
 });
-newBtn.onclick = () => { if (busy) return; turns = []; save(); renderLog(); grow(); if (innerWidth > 760) inp.focus({ preventScroll: true }); };
+newBtn.onclick = () => { if (busy) return; turns = []; ready = null; signed = null; save(); renderLog(); grow(); if (innerWidth > 760) inp.focus({ preventScroll: true }); };
 closeBtn.onclick = closeAsk;
+aiGo.onclick = toggleAsk;
+seeBtn.onclick = () => { see = !see; signed = null; save(); syncButtons(); note.textContent = noteText(); };
+
+// ---------- 나가기 · 회원 바뀜 ----------
+// 이 화면에서 나가기: 서버의 답을 기다리지 않고 먼저 지운다. 다른 탭에는 표시 하나로 알린다.
+const LEFT = 'lt51.left', leave = Store.leave;
+Store.leave = async (...a) => {
+  wipe(); closeAsk();
+  try { return await leave(...a); } finally { wipe(); try { localStorage.setItem(LEFT, String(Date.now())); } catch { /* 무시 */ } }
+};
+// 다른 탭(5 · 5.1 · 4.1)에서 나가거나 다른 회원으로 들어왔다.
+window.addEventListener('storage', (e) => {
+  if (e.storageArea !== localStorage) return;
+  const k = e.key || '', out = e.key === null || k === LEFT || ((k === 'lovetree.v41.login-subject' || k.startsWith('lt5.extra.')) && e.oldValue && !e.newValue);
+  const other = k === 'lovetree.v41.login-subject' && e.newValue && who && e.newValue !== who;
+  if (out || other) gone();
+});
+const again = () => { if (who && document.visibilityState === 'visible') void confirmWho(); };
+document.addEventListener('visibilitychange', again);
+window.addEventListener('focus', again);
+window.addEventListener('pageshow', (e) => { if (e.persisted) again(); });
 stopBtn.onclick = () => { if (ctrl) { try { ctrl.abort(); } catch { /* 무시 */ } } };
 document.addEventListener('keydown', (e) => {
   if (!on && !box.hidden) return;
-  if (e.key !== 'Escape') return;
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   const t = e.target;
   if (t && t.closest && t.closest('#askBox')) return;   // 입력 칸 안 Escape 는 위에서 닫는다
   if (on) { e.stopPropagation(); e.stopImmediatePropagation(); closeAsk(); }
@@ -398,7 +527,10 @@ window.addEventListener('resize', fitView);
 if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitView); window.visualViewport.addEventListener('scroll', fitView); }
 fitView();
 
-// 여는 함수 하나 — 나중에 머리줄·내 메뉴에서 이 이름을 부른다.
+// 앞서 남은 대화가 있으면 주인부터 확인한다 — 손님이거나 다른 회원이면 열기 전에 지운다.
+try { if (sessionStorage.getItem(KEY)) void Store.ready().then(confirmWho); } catch { /* 무시 */ }
+
+// 여는 함수 하나 — 머리줄의 [AI]와 바깥에서 이 이름을 부른다.
 function openAskFromMenu() { openAsk(); }
 globalThis.openAsk = openAskFromMenu;
 globalThis.Ask51 = { open: openAsk, close: closeAsk, toggle: toggleAsk, send, get on() { return on; } };

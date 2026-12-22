@@ -7,6 +7,7 @@
 #homeTop .verSwitch{gap:0}#homeTop .verSwitch>a[aria-current=page]{background:var(--hush)}
 #homeTop #homeLogin{background:var(--hush)}#homeTop #homeLogin:hover{background:var(--hush2)}
 #homeTop #meGo{background:color-mix(in srgb,var(--brand,#ffe04d) 34%,transparent)}
+#homeTop #aiGo{flex:none;min-width:44px;height:44px;padding:0 11px;border-radius:15px;background:color-mix(in srgb,var(--brand,#ffe04d) 34%,transparent);color:var(--ink);font-size:15px;font-weight:840;letter-spacing:-.02em;transition:background .2s}#homeTop #aiGo:is(:hover,[aria-pressed=true]){background:var(--brand,#ffe04d);color:#1c1a10}.guest #homeTop #aiGo{display:none}
 /* 4.1 은 판 고르기의 [4.1] 과 내 메뉴에 있으니 따로 선 알약은 숨긴다. 들어온 사람의 언어는 내 메뉴에, 손님은 머리줄에 그대로 둔다. */
 #homeTop a[data-to41],#myhome:not(.guest) #homeTop #langGo{display:none}
 #menu button.now{background:var(--hush);color:var(--ink)}
@@ -32,6 +33,9 @@
  /* 첫 방문 말풍선은 얼굴 바로 오른쪽(머리줄 안)에 둔다 — 아래에 두면 회원 홈의 [둘러보기]를 가린다. 손님 홈에는 그 줄이 없다. */
  #myhome:not(.guest) #homeTop #brandHint{left:50px;top:6px;height:44px;max-width:calc(100vw - 252px);padding:4px 9px;font-size:12px;line-height:1.15;letter-spacing:-.04em;white-space:normal;text-align:left;overflow-wrap:anywhere}
  #myhome:not(.guest) #homeTop #brandHint::before{top:16px;left:-4px}
+ /* 말풍선은 판 단추 위에 겹쳐 선다. 자리는 남겨 두어, 말풍선이 사라질 때 옆 단추가 밀리지 않는다. */
+ #myhome:not(.guest) #homeTop:has(#brandHint) .verOpen{visibility:hidden}
+ #homeTop #aiGo{padding:0 8px}
  /* ---------- 아래 메뉴 다섯 ---------- */
  #menu{z-index:5;height:var(--foot);background:var(--bg);border-top:1px solid var(--rule)}
  #menu :is([data-do=browse],[data-do=lovees]){display:none}

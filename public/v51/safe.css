@@ -17,5 +17,5 @@
 .talks li{display:flex;align-items:flex-start;gap:8px}.talks li>p{flex:1;min-width:0}
 .sfLine{display:flex;align-items:center;gap:12px;min-height:44px}.sfLine b{margin-right:auto;font-size:17px;overflow-wrap:anywhere}
 .sfHint{margin:0 6px 8px;font-size:14.5px;line-height:1.5;color:var(--soft);word-break:keep-all}
-#safeBlocks{margin-top:16px}#safeBlocks h3{margin:0 0 6px;font-size:18px}
+#safeBlocks>.sfHint{margin-top:8px}
 #safeBlocks .line{min-height:44px}
