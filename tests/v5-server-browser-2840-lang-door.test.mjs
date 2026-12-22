@@ -489,7 +489,8 @@ test('#3063 M0 5.1 미리 보기: /v51/ 껍데기·판 알약 셋·640 이하 �
   // 1-2) 대문(/v51/door, 그림자 안): 넓은 화면 알약 셋·현재 5.1·로고도 /v51/ 로
   const doorG = await page(browser, server.origin, { width: 1366, lang: 'ko' });
   await doorG.go('/v51/door');
-  await doorG.p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#mast .verSwitch a[data-ver]'), null, { timeout: 20000 });
+  // 알약은 대문이 펼쳐지기 직전에 먼저 만들어진다 — 화면에 보일 때까지 기다린 뒤 잰다.
+  await doorG.p.waitForFunction(() => [...(document.getElementById('door')?.shadowRoot?.querySelectorAll('#mast .verSwitch a[data-ver]') ?? [])].some((a) => a.getClientRects().length > 0), null, { timeout: 20000 });
   const doorW = await doorG.p.evaluate(() => {
     const root = document.getElementById('door').shadowRoot;
     const links = [...root.querySelectorAll('#mast .verSwitch a[data-ver]')];

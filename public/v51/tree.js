@@ -142,7 +142,7 @@ const TreePage=(()=>{
    state(){$('seeStill').hidden=screen.on;$('treeShape').classList.toggle('playing',screen.on);$('treeShape').classList.toggle('spin',screen.playing());$('seeSound').hidden=!still()||!screen.on;if(!screen.on){drawSeg(0,0);cast()?.lit(false)}},
    tick(t,d){const c=cast();if(c&&!c.on&&screen.playing()&&$('shapeMenu').hidden)c.lit(true);drawSeg(t,d);const m=now(),end=m.end>0?m.end:d;stripTick?.();$('treeShape').style.setProperty('--groove',clamp((t-m.start)/Math.max(1,end-m.start),0,1).toFixed(3))},
    // 댓글을 쓰는 동안에는 다음 순간으로 넘기지 않는다.
-   end(){if((auto||popped||$('treePage').classList.contains('bigStage'))&&!writing())ahead();else screen.pause()},
+   end(){if((auto||popped||Detail.open||$('treePage').classList.contains('bigStage'))&&!writing()){if(Detail.open)queueMicrotask(ahead);else ahead()}else screen.pause()},      // #3063 M4a-2: 지도의 [차례로] 는 넘길 때 재생기가 다음 카드로 옮겨 앉으므로, 공용 재생기의 시계가 이번 차례를 끝낸 뒤에 넘긴다
    fail(code){
      screen.drop();now().out=true;paint();
      LT.toast(code===101||code===150?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable'));pass()
@@ -160,9 +160,18 @@ const TreePage=(()=>{
    const n=tree.moments.length;
    // #2952-4: 섞어 보기(셔플) — 다음 순간을 무작위로 고른다(지금 것만 피한다).
    if(shuffled&&n>1){let i=at;for(let k=0;k<8&&i===at;k++)i=Math.floor(Math.random()*n);return pick(i,true,true)}
-   if(at+1<n)pick(at+1,true,true);else if(n>1)pick(0,true,true);else screen.pause()
+   // #3063 M4a-2: 마인드맵에서 이은 선이 있으면 이은 차례로 넘어간다(디자인 v6.17 shape.js 의 routeOf). 끝에서는 처음으로(#2951).
+    const r=route(),q=r.indexOf(at);
+    if(q+1<n)pick(r[q+1],true,true);else if(n>1)pick(r[0],true,true);else screen.pause()
  }
- // 막힌 영상은 잠깐 보여 주고 지나간다. 모두 막혔으면 한 바퀴만 돈다.
+ function route(){
+    const items=tree.moments,links=tree.looks?.links,all=items.map((_,i)=>i);if(!Array.isArray(links)||!links.length)return all;
+    const spot=new Map(items.map((m,i)=>[m.momentKey,i])),to=new Map(),into=new Set(),seen=new Set(),out=[];
+    for(const [a,b] of links){const i=spot.get(a),j=spot.get(b);if(i>=0&&j>=0){to.set(i,j);into.add(j)}}
+    const run=i=>{while(i!==undefined&&!seen.has(i)){seen.add(i);out.push(i);i=to.get(i)}};
+    all.forEach(i=>{if(!into.has(i))run(i)});all.forEach(run);return out
+  }
+  // 막힌 영상은 잠깐 보여 주고 지나간다. 모두 막혔으면 한 바퀴만 돈다.
  function pass(){
    clearTimeout(jump);
    if(auto&&++jumped<tree.moments.length)jump=setTimeout(()=>{if(tree&&!writing()&&!Composer.on)ahead()},2500)
@@ -189,15 +198,21 @@ const TreePage=(()=>{
    if(!popBox||popped===v&&popBox.hidden===!v)return;
    popped=v;popBox.hidden=!v;document.documentElement.classList.toggle('popOn',v);
    if(v){const m=now();hush=false;popBox.querySelector('.bpBox').classList.toggle('tall',!!m?.vertical);popBox.querySelector('.bpWords b').textContent=m?(m.note||m.videoTitle||''):'';popBox.querySelector('.bpWords small').textContent=m?(at+1)+' / '+tree.moments.length:''}
-   else if(user&&tree){screen.drop();if(cast())setTimeout(glide,0)}      // 사람이 닫으면 모양만 남는다(저절로 재생 없음). 회전 카드처럼 모양 안에서 도는 것만 다시 돈다
+   else if(user&&tree){screen.drop();if(cast()||Detail.open)setTimeout(glide,0)}      // 사람이 닫으면 모양만 남는다(저절로 재생 없음). 회전 카드처럼 모양 안에서 도는 것과 전체 지도(#3063 M4a-2)만 다시 소리 없이 돈다
    else{screen.pause()}
    if(tree)paint()
  }
- const popWanted=()=>!!tree&&!cast()&&$('treePage').classList.contains('bigStage');
- // 재생기가 앉을 자리: 가운데 작은 창 → 회전 카드 안 → 왼쪽 칸
- const seat=()=>{const to=(popped&&popBox?popBox.querySelector('.bpSlot'):null)||cast()?.slot||$('seeSlot');if(screen.slot===to)return false;screen.move(to);return true};
+ const popWanted=()=>!!tree&&!cast()&&($('treePage').classList.contains('bigStage')||Detail.open);
+ // 재생기가 앉을 자리: 가운데 작은 창 → 회전 카드 안 → 전체 지도의 작은 칸(#3063 M4a-2) → 왼쪽 칸
+ const seat=()=>{const to=(popped&&popBox?popBox.querySelector('.bpSlot'):null)||cast()?.slot||(Detail.open?Detail.slot():null)||$('seeSlot');if(screen.slot===to)return false;screen.move(to);return true};
  // [전체 보기] 에 들어가면 회전 카드 안에서 지금 순간이 소리 없이 돈다.
  function glide(){if(!tree||popped||now().out)return;hush=true;loud=false;pick(at,true,true)}
+  // #3063 M4a-2: 마인드맵의 가운데 하트를 누르면 화면 가득한 전체 지도(detail.js). 지금 순간이 지도 옆 작은 칸에서 소리 없이 돌고, 닫으면 왼쪽 칸에서 같은 자리부터 이어 돈다.
+  const mapped=()=>!!tree&&skin()==='mind'&&!cleanOn();
+  function full(v){
+    if(v){if(Detail.open||!mapped())return;history.pushState({inside:true,map:true},'',location.pathname+location.search);Detail.show(true);hush=true;loud=false;paint();if(!screen.on&&!now().out)pick(at,true,true)}
+    else if(history.state?.map)history.back();else{Detail.show(false);paint()}
+  }
  // 모양이 화면 가득한 [전체 보기]. 영상 칸은 숨고 💬 ✎ 로 댓글 · 메모 칸만 연다(#2955 의 '넓게 보기' 클래스 wide 와 겹치지 않게 bigStage 라 부른다).
  function stageOn(v){
    const page=$('treePage'),was=page.classList.contains('bigStage');page.classList.toggle('bigStage',v);
@@ -215,12 +230,17 @@ const TreePage=(()=>{
  // 모양 안에서 틀던 영상: 그 자리에서 크게(소리 켬) · 정면을 떠나면 멈춤
  function grow(v){if(v&&!screen.on){pick(at);return}screen.sound(!still());if(v&&!screen.playing())screen.resume();$('seeSound').hidden=!still()||!screen.on}
  function moving(back){if(!back)screen.pause();else if(screen.on)screen.resume()}
- function fold(){if($('shapeMenu').hidden)return;$('shapeMenu').hidden=true;if(cast()&&screen.on)screen.resume()}
+ // #3063 M4a-2: 벚꽃 나무 · 별밤(views/scenes.js)은 놀이의 끝 장면을 그대로 쓴다. [전체 보기] 에서는 장면 하늘(#sceneSky)이 화면 뒤를 덮고 밤이면 어둡게.
+  //   다른 모양으로 가거나 작게 보면 하늘을 걷고, 다른 모양이면 장면의 움직임(타이머)도 멈춘다.
+  function endScene(){const sh=$('treeShape');sh.scene?.sc.stop();sh.scene=null;$('sceneSky').hidden=true;$('treePage').classList.remove('dark')}
+  function scenes(){if(!['blossom','starry'].includes(skin()))endScene();else if(!big){$('sceneSky').hidden=true;$('treePage').classList.remove('dark')}}
+  function fold(){if($('shapeMenu').hidden)return;$('shapeMenu').hidden=true;if(cast()&&screen.on)screen.resume()}
  const TINY=(()=>{const r=(x,y,w,h,a='')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="1.600" '+a+'/>',l=d=>'<path d="'+d+'"/>',c=(x,y,q,a='')=>'<circle cx="'+x+'" cy="'+y+'" r="'+q+'" '+a+'/>';return {
    mind:c(12,12,3)+c(4,5,2)+c(20,5,2)+c(4,19,2)+c(20,19,2)+l('M6 6.500l4 3.500M18 6.500 14 10M6 17.500 10 14M18 17.500 14 14'),
    index:r(8.5,4,7,16)+l('M6 6 3 7.500v9L6 18M18 6l3 1.500v9L18 18'),shorts:r(7,2.5,10,19)+l('m11 9 3.500 3-3.500 3Z'),list:r(3,4.5,5,4)+r(3,10,5,4)+r(3,15.5,5,4)+l('M11 6.500h10M11 12h10M11 17.500h7'),
    cells:[3,9.5,16].flatMap(x=>[3,9.5,16].map(y=>r(x,y,5,5))).join(''),board:r(2.5,3.5,19,17)+r(6,8,5,5,'transform="rotate(-8 8 10)"')+r(13,10.5,5,5,'transform="rotate(7 15 13)"'),
    path:c(4,12,1.800)+c(12,12,3.400)+c(20,12,1.800)+l('M6 12h2.500M15.500 12H18'),
+    blossom:l('M12 21v-7M12 14c-2-1-4-3-5-6M12 14c2-1 4-3 5-6')+c(7,7,2.2)+c(17,7,2.2)+c(12,6,2.2),starry:l('M12 4l1.5 3.2 3.5.5-2.5 2.4.6 3.5L12 12l-3.1 1.6.6-3.5L7 7.7l3.5-.5Z')+c(5,18,1)+c(19,16,1)+c(9,20,.8),      // #3063 M4a-2(디자인 v6.17 그대로)
    calendar:r(3,5,18,16)+l('M3 10h18M8 2.500V7M16 2.500V7'),lp:c(12,12,9.500)+c(12,12,3.200)+c(12,12,.6),book:l('M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1ZM12 6v14'),
    shelf:r(4,5,3.6,13)+r(9,3.5,4,14.5)+r(14.5,6,4,12)+l('M2.500 20.500h19'),
    statue:r(8,3,8,9)+l('M6 21h12M8 21l1.500-6h5L16 21M7 15h10'),love:l('M12 21v-7M12 15c-5 0-8-3-8-6.500S6.500 3 9 4c1.500.600 2.500 1.500 3 2.500.500-1 1.500-1.900 3-2.500 2.500-1 5 1 5 4.500S17 15 12 15Z'),wall:r(3,4,8,7)+r(13,4,8,7)+r(3,13,5,7)+r(10,13,11,7),
@@ -272,7 +292,7 @@ const TreePage=(()=>{
    }
    const stay=same?now().momentKey:'';
    if(!same){side='';trial=look;hush=mute;loud=false;filmOn=false}
-   src=next;tree=found;naming(false);frame();setBig(!!history.state?.big);applyView();suggestLandscape();
+   src=next;tree=found;naming(false);frame();setBig(!!history.state?.big);Detail.show(!!history.state?.map&&mapped());applyView();suggestLandscape();
    const mark2=same?'':new URLSearchParams(next.split('?')[1]).get('m'),goal=typeof to==='string'?index(to):typeof to==='number'?to:mark2?index(mark2):-1;
    if(same&&goal<0){at=Math.max(0,index(stay));paint();talks()}
    else pick(clamp(goal,0,tree.moments.length-1),play);
@@ -316,7 +336,7 @@ const TreePage=(()=>{
    $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
    $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!own;if(!$('momentMenu').hidden)$('momentMenu').hidden=true
  }
- const ways=mode=>({at,pick:i=>choose(i),add:canAdd()?add:null,order:canAdd()?order:null,look:canAdd()?look:null,anniversary:canAdd()?setAnniversary:null,grow,moving,mode});
+ const ways=mode=>({at,pick:i=>choose(i),add:canAdd()?add:null,order:canAdd()?order:null,look:canAdd()?look:null,anniversary:canAdd()?setAnniversary:null,grow,moving,mode,full:()=>full(true)});
  // 심은 트리는 서버에, 심기 전이면 이 브라우저에 고친다.
  async function change(send,local){
    try{if(tree.key){await send(tree.key);Store.load().catch(()=>{})}else Store.edit(tree,local);return true}
@@ -458,7 +478,9 @@ const TreePage=(()=>{
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
    $('segTrack').dataset.k='';if(!screen.on)drawSeg(0,0);
    drawStrip();drawSide();
-   const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
+   if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:canAdd()?order:null,cut:null,memo:false,full,shape:()=>menu(),step:d=>{const i=at+d;if(i>=0&&i<tree.moments.length)pick(i,true,true)},seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
+    scenes();
+    const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
    if(seat()&&on&&!rolls)roll(keepT)
  }
  function shape(){
@@ -718,6 +740,7 @@ const TreePage=(()=>{
  async function wear(id){
    await commitNote();
    const t=tree,was=t.skin;fold();side='';
+    if(Detail.open&&id!=='mind')full(false);      // #3063 M4a-2: 전체 지도에서 다른 모양을 고르면 지도를 닫고 그 모양으로
    if(cleanOn()&&typeof Clean!=='undefined'){Clean.keep(t,id);paint();return}
    if(!t.draft&&!(t.mine&&t.key)){trial=id;paint();return}
    trial='';t.skin=id;paint();
@@ -823,8 +846,8 @@ const TreePage=(()=>{
  },700);
  return {open,refresh,can,change,look,twinkle,play:key=>{const i=index(key);if(i>=0)pick(i)},repaint:()=>{if(tree)paint()},
    rest:()=>screen.pause(),
-   drop(){++turn;flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true},
-   escape(){if(popped)popUp(false,true);else if(!$('momentMenu').hidden)$('momentMenu').hidden=true;else if(!$('shapeMenu').hidden)fold();else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(cast()?.grown)cast().grow(false);else if(big)toggleBig()},
+   drop(){++turn;Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true},
+   escape(){if(popped)popUp(false,true);else if(!$('momentMenu').hidden)$('momentMenu').hidden=true;else if(!$('shapeMenu').hidden)fold();else if(Detail.open)full(false);else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(cast()?.grown)cast().grow(false);else if(big)toggleBig()},
    find:key=>tree?.moments.find(m=>m.momentKey===key)||null,
    spot:key=>{const m=tree?.moments.find(x=>x.momentKey===key);return m?spot(m):''},seek:t=>{if(screen.on)screen.seek(Math.max(0,t))},setAnniversary,get time(){return screen.time},
    get tree(){return tree},get at(){return at},get now(){return tree?now():null},get playing(){return screen.playing()}}

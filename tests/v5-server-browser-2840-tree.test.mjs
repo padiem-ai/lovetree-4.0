@@ -1034,7 +1034,8 @@ test('#3044 후속 영상 재생 실패 조건(트리): 유튜브가 임베드�
 // ================= #3063 M4a-1: 러브트리 5.1(/v51/) 트리 화면 바탕 =================
 // /v51/ 의 트리 화면은 /v5/tree.js 를 뼈대로 쓴다. 우리 고침(#2951 #2953 #2954 #2955 #2972 #2978 · 재생 실패 안내 …)이 한 줄도 빠지지 않았는지,
 // 새로 얹은 보기 메뉴 · 전체 보기 · 가운데 작은 창 · 회전 카드 안 재생이 1366·390 에서 눌리는지 본다.
-const V51_NAMES15 = ['나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'];
+// #3063 M4a-2: 벚꽃 나무 · 별밤 두 칸을 디자인 v6.17 처럼 맨 앞에 더했다(17가지).
+const V51_NAMES17 = ['벚꽃 나무', '별밤', '나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'];
 const save51 = (dev, skin, n = 5, name = '5.1 트리') => dev.p.evaluate(async ({ skin, ms, name }) => (await account.save({ name, skin, moments: ms })).key, { skin, name, ms: Array.from({ length: n }, (_, i) => ({ ...MOMENTS[i % 3], momentKey: 'v51-moment-' + String(i + 1).padStart(5, '0'), note: '순간 ' + (i + 1), videoTitle: '영상 ' + (i + 1) })) });
 const open51 = async (dev, key) => {
   await dev.go('/v51/tree?t=' + encodeURIComponent(key));
@@ -1077,7 +1078,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: /v5/ 의 우리 고침 줄이 하나도 �
   }
 });
 
-test('#3063 M4a-1 /v51/ 트리 화면: 보기 15가지 전환 · 전체 보기 · 가운데 작은 창 · 회전 카드 안 재생(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 · 가운데 작은 창 · 회전 카드 안 재생(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -1086,7 +1087,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 15가지 전환 · 전체 보기 �
     const key = await save51(dev, 'mind', 5);
     await open51(dev, key);
     assert.equal(await dev.p.evaluate(() => location.pathname), '/v51/tree', width + ': /v51/ 에서 열렸다');
-    // 1) 보기 메뉴: 그림 + 이름 15개, 모두 눌리고 화면 안, 44px
+    // 1) 보기 메뉴: 그림 + 이름 17개(M4a-2 에서 벚꽃 나무 · 별밤을 더함), 모두 눌리고 화면 안, 44px
     await dev.p.locator('#seeShape').click();
     await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
     const menu = await dev.p.evaluate(() => {
@@ -1094,10 +1095,10 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 15가지 전환 · 전체 보기 �
       const items = [...box.querySelectorAll('button')].map((b) => { const q = b.getBoundingClientRect(), hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return { text: b.textContent, cls: b.className, icon: !!b.querySelector('svg'), w: q.width, h: q.height, hit: hit === b || b.contains(hit) }; });
       return { items, inside: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 };
     });
-    assert.deepEqual(menu.items.filter((x) => !x.cls.includes('talk')).map((x) => x.text), V51_NAMES15, width + ': 보기 15가지 이름과 차례');
+    assert.deepEqual(menu.items.filter((x) => !x.cls.includes('talk')).map((x) => x.text), V51_NAMES17, width + ': 보기 17가지 이름과 차례');
     assert.equal(menu.items.filter((x) => x.cls.includes('talk')).length, 1, width + ': 이 순간 댓글 칸(#2972)이 그대로 있다');
     assert.deepEqual(menu.items.filter((x) => !x.cls.includes('talk') && !x.icon).map((x) => x.text), [], width + ': 보기마다 작은 그림');
-    assert.deepEqual(menu.items.filter((x) => !x.hit).map((x) => x.text), [], width + ': 15가지 모두 누를 수 있다');
+    assert.deepEqual(menu.items.filter((x) => !x.hit).map((x) => x.text), [], width + ': 17가지 모두 누를 수 있다');
     assert.deepEqual(menu.items.filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.text), [], width + ': 메뉴 누름 칸 44px 이상');
     assert.equal(menu.inside, true, width + ': 메뉴가 화면 안');
     for (let i = 0; i < menu.items.length; i += 1) {
@@ -1139,7 +1140,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 15가지 전환 · 전체 보기 �
     assert.deepEqual([s.at, s.held, s.inCard, s.seeShown, s.big], [1, false, false, true, '전체 보기'], width + ': 전체 보기를 닫아도 같은 순간(2번째)·왼쪽 영상 칸이 돌아온다');
     // 3) 나무: [전체 보기] → 순간을 누르면 가운데 작은 창, ✕ 로 닫으면 멈추고, 전체 보기를 바꿔도 같은 순간
     await dev.p.locator('#seeShape').click();
-    await dev.p.locator('#shapeMenu button', { hasText: '나무' }).first().click();
+    await dev.p.locator('#shapeMenu button').filter({ hasText: /^나무$/ }).click();
     await dev.p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'love', null, { timeout: 5000 });
     await dev.p.locator('#seeBig').click();
     await dev.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'), null, { timeout: 5000 });
@@ -1234,4 +1235,120 @@ test('#3063 M4a-1 /v51/ 트리 화면: 우리 고침이 /v51/ 에서도 지켜�
   assert.match(await failMsg(2), /볼 수 없는 영상이에요/, '그 밖의 재생 실패 안내');
   assert.deepEqual(dev.errors, [], '/v51/ 우리 고침 확인 화면 오류 0');
   await dev.ctx.close();
+});
+
+// ---------- #3063 M4a-2: 전체 지도 · v6.17 보기(마인드맵 · 나무 · 꽃 나무 · 재생목록) · 벚꽃 나무 · 별밤 ----------
+const inSlot51 = (sel) => (window.__yt?.players || []).some((p) => !p.destroyed && !!document.querySelector(sel)?.contains(p.iframe));
+const lastMuted51 = () => { const live = (window.__yt?.players || []).filter((p) => !p.destroyed); return live.length ? (live.at(-1).opts.playerVars || {}).mute === 1 : null; };
+
+test('#3063 M4a-2 /v51/ 전체 지도: 지금 순간이 지도 옆 칸(차례로는 카드 안)에서 소리 없이 돌고, 닫으면 왼쪽 칸에서 같은 순간이 이어 돈다 · v6.17 보기 넷(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const key = await save51(dev, 'mind', 6, '지도 트리');
+    await open51(dev, key);
+    // 마인드맵(v6.17): 가운데 하트 · 감정 가지 · 순간 카드. 감정 고르기(B)는 열리지 않는다.
+    const mind = await dev.p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot, host = r.firstElementChild; return { cls: host.className, core: !!r.querySelector('.core'), leaves: r.querySelectorAll('.leafy').length }; });
+    assert.ok(mind.cls.includes('mmap') && mind.core && mind.leaves === 6, width + ': v6.17 마인드맵 — ' + JSON.stringify(mind));
+    // 폰에서는 모양 칸이 첫 화면 아래에 있다(아래 메뉴 줄 뒤) — 칸을 화면 가운데로 굴린 뒤에 잰다.
+    await dev.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' }));
+    await clean51(dev, width + ' 마인드맵');
+    await dev.p.locator('#seeStill').click();
+    await dev.p.waitForFunction(inSlot51, '#seeSlot', { timeout: 8000 });
+    // 하트를 누르면 전체 지도. 지금 순간이 옆 작은 칸에서 소리 없이 돈다.
+    await dev.p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.core').click());
+    await dev.p.waitForFunction(() => Detail.open && !document.getElementById('mapAll').hidden, null, { timeout: 5000 });
+    await dev.p.waitForFunction(inSlot51, '#mapAll .mapSideSlot', { timeout: 8000 });
+    let s = await dev.p.evaluate(() => ({ at: TreePage.at, playing: TreePage.playing, kinds: [...document.querySelectorAll('.mapKinds button')].map((b) => b.textContent), hint: document.querySelector('#mapAll .mapHint').hidden && !document.querySelector('#mapAll .mapHint').textContent, history: !!history.state?.map }));
+    assert.deepEqual(s, { at: 0, playing: true, kinds: ['둥글게', '감정별', '차례로'], hint: true, history: true }, width + ': 전체 지도 — 옆 칸에서 재생, 감정별 안내(B)는 숨김');
+    assert.equal(await dev.p.evaluate(lastMuted51), true, width + ': 전체 지도에서는 소리 없이 돈다');
+    await clean51(dev, width + ' 전체 지도(둥글게)', '#mapAll');
+    // 차례로: 가운데 큰 카드 안에 재생기가 앉는다.
+    await dev.p.locator('.mapKinds button[data-kind=story]').click();
+    await dev.p.waitForFunction(inSlot51, '#mapAll .dc.on .seatIn', { timeout: 8000 });
+    assert.equal(await dev.p.evaluate(lastMuted51), true, width + ': 차례로 — 카드 안에서도 소리 없이');
+    await clean51(dev, width + ' 전체 지도(차례로)', '#mapAll');
+    const atMap = await dev.p.evaluate(() => TreePage.at);
+    // ✕ 로 닫으면 왼쪽 칸에서 같은 순간이 이어 돈다.
+    await dev.p.locator('.mapKinds button[data-kind=ring]').click();
+    await dev.p.locator('#mapAll .mapShut').click();
+    await dev.p.waitForFunction(() => !Detail.open && document.getElementById('mapAll').hidden, null, { timeout: 5000 });
+    await dev.p.waitForFunction(inSlot51, '#seeSlot', { timeout: 8000 });
+    s = await dev.p.evaluate(() => ({ at: TreePage.at, playing: TreePage.playing, history: !!history.state?.map }));
+    assert.equal(s.playing, true, width + ': 지도를 닫으면 작은 창(왼쪽 칸)에서 이어 돈다');
+    assert.ok(s.at === atMap || s.at === (atMap + 1) % 6, width + ': 같은 순간에서 이어진다(지도 ' + atMap + ' → ' + s.at + ')');
+    assert.equal(s.history, false, width + ': 지도 기록을 걷었다');
+    // 나무 · 꽃 나무 · 밤 덩굴 · 재생목록(v6.17): 그려지고 누름 칸이 깨끗하다.
+    for (const [skin, mark] of [['love', '.field .twig .node'], ['bloom', '.field.tone0 .twig'], ['vine', '.field.tone0 .twig'], ['list', 'ol li [data-pick]']]) {
+      const k = await save51(dev, skin, 4, skin + ' 트리');
+      await open51(dev, k);
+      const n = await dev.p.evaluate((mark) => document.querySelector('#treeShape .limeBox').shadowRoot.querySelectorAll(mark).length, mark);
+      assert.ok(n >= 4, width + ': ' + skin + ' 보기가 그려진다(' + n + ')');
+      await dev.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' }));
+      await clean51(dev, width + ' ' + skin, '#treeShape');
+    }
+    assert.deepEqual(dev.errors, [], width + ': 오류 0');
+    await dev.ctx.close();
+  }
+});
+
+test('#3063 M4a-2 /v51/ 벚꽃 나무 · 별밤: 모양 바꾸기로 고르면 저장되고 다시 열어도·공유 링크로 열어도 그 모양 · 전체 보기 하늘 · 움직임 줄이기 · 44px(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const shareId = 'share' + 'Q'.repeat(20);
+  let key = '';
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    if (!key) {
+      // 새 트리의 기본 모양은 그대로다(벚꽃 나무가 아니다).
+      const plain = await dev.p.evaluate(async (ms) => (await account.save({ name: '기본 트리', moments: ms })).key, MOMENTS.slice(0, 1).map((m, i) => ({ ...m, momentKey: 'plain-moment-' + i })));
+      await open51(dev, plain);
+      assert.notEqual(await dev.p.evaluate(() => TreePage.tree.skin), 'blossom', '새 트리의 기본 모양은 바꾸지 않는다');
+      key = await save51(dev, 'mind', 5, '장면 트리');
+      await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
+    }
+    await open51(dev, key);
+    for (const [skin, name] of [['blossom', '벚꽃 나무'], ['starry', '별밤']]) {
+      await dev.p.locator('#seeShape').click();
+      await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+      await dev.p.locator('#shapeMenu button').filter({ hasText: new RegExp('^' + name + '$') }).click();
+      await dev.p.waitForFunction((skin) => document.getElementById('treeShape').dataset.shape === skin, skin, { timeout: 5000 });
+      await dev.p.waitForFunction(async ({ key, skin }) => (await ServerApi.readTreeExtras({ treeId: key }))?.skin === skin, { key, skin }, { timeout: 8000 });
+      // 기기 값(캐시)도 같아진 뒤에 다시 연다 — 공용 server-api.js 의 pullExtras 가 저장 사이에 옛 값을 덮어쓸 수 있다(보고만, /v5/ 파일은 고치지 않음).
+      await dev.p.waitForFunction(async ({ key, skin }) => (await ServerApi.readExtras({ treeId: key }))?.skin === skin, { key, skin }, { timeout: 8000 });
+      // 다시 열어도 그 모양
+      await dev.p.reload({ waitUntil: 'load' });
+      await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+      await dev.p.waitForTimeout(500);
+      const got = await dev.p.evaluate(() => ({ skin: TreePage.tree.skin, shape: document.getElementById('treeShape').dataset.shape, buds: [...document.querySelectorAll('#treeShape .sc-bud')].filter((b) => !b.hidden).length }));
+      assert.deepEqual(got, { skin, shape: skin, buds: 5 }, width + ': ' + name + ' 저장 → 다시 열어도 그 모양');
+      await dev.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' }));
+      await clean51(dev, width + ' ' + name + '(작은 판)', '#treeShape');
+      // 전체 보기: 장면 하늘이 화면 뒤를 덮고 어둡게, 다른 것은 가리지 않는다. 움직임 줄이기면 도는 움직임이 없다.
+      await dev.p.locator('#seeBig').click();
+      await dev.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage') && !document.getElementById('sceneSky').hidden, null, { timeout: 5000 });
+      await dev.p.waitForTimeout(500);
+      const sky = await dev.p.evaluate(() => { const s = document.getElementById('sceneSky').getBoundingClientRect(), p = document.getElementById('treePage').getBoundingClientRect(); return { dark: document.getElementById('treePage').classList.contains('dark'), covers: Math.abs(s.width - p.width) < 2 && Math.abs(s.height - p.height) < 2, bg: getComputedStyle(document.getElementById('sceneSky')).backgroundColor !== 'rgba(0, 0, 0, 0)', moving: document.getAnimations().filter((a) => a.playState === 'running').length }; });
+      assert.deepEqual(sky, { dark: true, covers: true, bg: true, moving: 0 }, width + ': ' + name + ' 전체 보기 — 하늘 · 움직임 줄이기');
+      await clean51(dev, width + ' ' + name + '(전체 보기)', '#treePage');
+      await dev.p.locator('#seeBig').click();
+      await dev.p.waitForFunction(() => !document.getElementById('treePage').classList.contains('bigStage') && document.getElementById('sceneSky').hidden, null, { timeout: 5000 });
+    }
+    assert.deepEqual(dev.errors, [], width + ': 오류 0');
+    await dev.ctx.close();
+  }
+  // 남이 공유 링크로 열어도(다른 계정 · 손님) 그 모양(마지막에 고른 별밤)
+  const other = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
+  await other.go('/v51/tree?t=' + shareId);
+  await other.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeShape').dataset.shape, null, { timeout: 20000 });
+  assert.deepEqual(await other.p.evaluate(() => [TreePage.tree.mine, TreePage.tree.skin, document.getElementById('treeShape').dataset.shape]), [false, 'starry', 'starry'], '다른 계정이 공유 링크로 열어도 별밤');
+  const guest = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 } });
+  const gp = await guest.newPage();
+  await gp.goto(server.origin + '/v51/tree?t=' + shareId, { waitUntil: 'load' });
+  await gp.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeShape').dataset.shape, null, { timeout: 20000 });
+  assert.deepEqual(await gp.evaluate(() => [TreePage.tree.skin, document.getElementById('treeShape').dataset.shape]), ['starry', 'starry'], '손님이 공유 링크로 열어도 별밤');
+  assert.deepEqual(other.errors, [], '다른 계정 화면 오류 0');
 });

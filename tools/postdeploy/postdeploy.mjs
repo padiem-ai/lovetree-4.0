@@ -96,7 +96,7 @@ async function checkProductionViewReady(page, target, opts) {
   await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
 }
 
-async function checkCommunity(page, opts) {
+async function checkCommunity(page, opts, browserConsole = null) {
   // 공유 목록·집계는 저장 API를 읽는다 — 미리보기에서는 시작도 하지 않는다(#1254).
   if (previewTarget) {
     record('community-cards', 'community', 'skip', PREVIEW_SKIP_DETAIL);
@@ -136,7 +136,14 @@ async function checkCommunity(page, opts) {
       : kindsOk
         ? `카드를 연 방문 화면의 댓글·반응 창에서 반응 7종(${REACTION_KINDS.join('/')}) 노출(대기 ${preview.waitedMs}ms)`
         : `미리보기 반응이 7종이 아님 — ${previewKinds.length}종: ${previewKinds.join('/') || '없음'}${preview.timedOut ? `, ${opts.timeout}ms 안에 칩이 펼쳐지지 않음` : ''}`,
-    { kinds: REACTION_KINDS, labels: REACTION_LABELS, chips: preview.opened ? preview.state.chips : [] });
+    { kinds: REACTION_KINDS, labels: REACTION_LABELS, chips: preview.opened ? preview.state.chips : [],
+      // #3074: 실패했을 때 마지막 요청·상태 코드·주소·콘솔을 함께 남긴다(기다리는 시간을 늘리지 않는다).
+      ...(preview.evidence ? { evidence: preview.evidence } : {}) });
+  if (preview.evidence) {
+    const last = (preview.evidence.resources || []).slice(-3).map((row) => `${row.status || '?'} ${row.name}`).join(' · ');
+    const consoleLines = (browserConsole?.summarize?.(opts.target)?.data?.consoleErrors || []).slice(-3).join(' | ');
+    console.log(`  [진단] 방문 화면 미열림 — 주소 ${preview.evidence.hash || '(없음)'} · 카드 ${preview.evidence.cards}장 · 둘러보기 열림 ${preview.evidence.panelOpen ? '예' : '아니오'}${preview.evidence.overlay ? ` · 배포 안내 "${preview.evidence.overlay}"` : ''}${last ? ` · 마지막 요청 ${last}` : ''}${preview.evidence.feedback ? ` · 안내 "${preview.evidence.feedback}"` : ''}${consoleLines ? ` · 콘솔 ${consoleLines}` : ''}`);
+  }
 
   if (preview.opened) {
     record('community-preview-close', 'community', preview.closed ? 'pass' : 'fail',
@@ -358,7 +365,7 @@ async function main() {
       record('session-probe', 'auth', verdict.status, verdict.detail, { ...probe, loggedIn: probeLoggedIn });
 
       browserConsole.setStage('공개 목록과 반응 확인');
-      await checkCommunity(page, opts);
+      await checkCommunity(page, opts, browserConsole);
       // #477: 다른 검사가 화면을 돌린 끝에 중복으로 돌지 않게, 아직 로그아웃일 때만 여기서 돈다.
       if (!oembed.loggedIn && !(await sessionLoggedIn(page, 2000).catch(() => false))) {
         browserConsole.setStage('프레임 다시 뜨기 확인');

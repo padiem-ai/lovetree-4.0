@@ -3,6 +3,33 @@ import { COMMUNITY_CARD_SELECTOR } from './community-read.mjs';
 import { COMMUNITY_PREVIEW_CARD, COMMUNITY_PREVIEW_SELECTOR, COMMUNITY_VISIT_SOCIAL, closeCommunityPreview, revealReactionChipsInPage, waitForPreviewReactions } from './community-preview.mjs';
 export { openCommunity, readCommunity, readPreviewReactions };
 
+// #3074: 실패했을 때 마지막 요청·상태 코드·콘솔·주소를 남긴다 — 원인을 찾지 못한 실패를 다시 추측하지 않게.
+// 기다리는 시간을 늘리거나 자동으로 다시 누르지 않는다.
+async function failureEvidence(page, extra = {}) {
+  try {
+    const state = await page.evaluate(() => {
+      const entries = performance.getEntriesByType('resource').slice(-8).map((entry) => ({
+        name: String(entry.name || '').replace(location.origin, ''),
+        status: entry.responseStatus || 0,
+        kind: entry.initiatorType || ''
+      }));
+      const overlay = document.getElementById('lt-deploy-recovery');
+      return {
+        hash: location.hash,
+        url: location.pathname + location.search,
+        resources: entries,
+        overlay: overlay ? String(overlay.textContent || '').trim().slice(0, 120) : '',
+        cards: document.querySelectorAll('#community-list .community-card').length,
+        panelOpen: !!document.querySelector('#community-panel')?.open,
+        feedback: String(document.getElementById('community-feedback')?.textContent || '').trim().slice(0, 160)
+      };
+    });
+    return { ...state, ...extra };
+  } catch (error) {
+    return { ...extra, evidenceError: String(error?.message || error).slice(0, 160) };
+  }
+}
+
 async function openCommunity(page, opts) {
   await clickSmart(page, '#community-menu');
   const opened = await page
@@ -62,8 +89,9 @@ async function readPreviewReactions(page, opts) {
     return location.hash.startsWith('#visit/') && !!document.querySelector(selector);
   }, COMMUNITY_VISIT_SOCIAL, { timeout: opts.timeout }).then(() => true).catch(() => false);
   if (!visited) {
+    const evidence = await failureEvidence(page, { clicked, stage: 'visit-not-opened' });
     await restoreCommunityList(page).catch(() => {});
-    return { opened: false, reason: `${opts.timeout}ms 안에 방문 화면(#visit/…)이 열리지 않음` };
+    return { opened: false, reason: `${opts.timeout}ms 안에 방문 화면(#visit/…)이 열리지 않음`, evidence };
   }
   await clickSmart(page, COMMUNITY_VISIT_SOCIAL);
   const opened = await page.waitForFunction((selector) => {
