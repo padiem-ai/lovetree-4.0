@@ -14,8 +14,13 @@
 #safe .sfDetail{min-height:44px;width:100%;border-radius:18px;padding:0 14px;background:var(--card);color:var(--ink)}
 .sfDots{flex:none;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:50%;display:inline-grid;place-items:center;background:none;color:var(--soft)}.sfDots svg{width:20px;height:20px}.sfDots[hidden]{display:none}
 #safeTree{margin-left:4px}
+/* 릴의 ⋯: 사람 이름 옆. 오른쪽 단추 줄에 더하면 짧은 화면에서 맨 위 단추가 가려진다. */
+#rlFoot:has(>#rl_safe) #rlWho{display:inline-flex;max-width:calc(100% - 50px);vertical-align:middle}#rl_safe{margin:-4px 0 -4px 6px;vertical-align:middle}
+/* 순간 카드의 ⋯: 글 오른쪽 아래. 글은 그 앞에서 줄인다. */
+.mmCell{position:relative;min-width:0}.mmCell>.sfDots{position:absolute;right:-8px;bottom:-3px}.mmCell:has(>.sfDots) .vCard :is(strong,small){padding-right:34px}
+.mmCell>.sfDots:hover{background:var(--hush)}
 .talks li{display:flex;align-items:flex-start;gap:8px}.talks li>p{flex:1;min-width:0}
 .sfLine{display:flex;align-items:center;gap:12px;min-height:44px}.sfLine b{margin-right:auto;font-size:17px;overflow-wrap:anywhere}
 .sfHint{margin:0 6px 8px;font-size:14.5px;line-height:1.5;color:var(--soft);word-break:keep-all}
 #safeBlocks>.sfHint{margin-top:8px}
-#safeBlocks .line{min-height:44px}
+#safeBlocks .line{min-height:44px}#safeBlocks .sfLine+.sfLine{margin-top:8px}

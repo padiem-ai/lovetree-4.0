@@ -1400,7 +1400,6 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
     assert.equal(saved.status, 'saved');
     await server.publish({ subjectId, treeId: id, shareId: share(c.toUpperCase()) });
   }
-  const shot = 'E:/lt-work/v51-safe-shots';
   const api = (p, path, method, body) => p.evaluate(async ({ path, method, body }) => {
     const headers = { accept: 'application/json' };
     if (body) headers['content-type'] = 'application/json';
@@ -1431,7 +1430,6 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   assert.equal(await a.p.locator('#seeMenu').isHidden(), true, '남의 트리에는 주인 모양 메뉴가 없다');
   await a.p.locator('#safeTree').click();
   await a.p.locator('#safe .sfRow').first().waitFor({ timeout: 10000 });
-  await a.p.screenshot({ path: shot + '/1366-safe.png' });
   const wide = await a.p.evaluate(auditHitOwners, { within: '#safe' });
   assert.equal(await a.p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, '1366 넘침 0');
   assert.deepEqual(wide.small, [], '1366 신고 칸 44px ' + JSON.stringify(wide.small));
@@ -1440,7 +1438,6 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await a.p.locator('#safe .sfWhy button').nth(5).waitFor({ timeout: 5000 });
   assert.equal(await a.p.locator('#safe .sfWhy button').count(), 6, '이유 여섯');
   assert.deepEqual(await a.p.locator('#safe .sfWhy button').allTextContents(), ['저작권', '혐오', '음란', '스팸', '사생활', '기타']);
-  await a.p.screenshot({ path: shot + '/1366-why.png' });
   await a.p.locator('#safe .sfWhy button').first().click();
   await a.p.locator('#safe .sfGo').click();
   await a.p.waitForFunction(() => document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 10000 });
@@ -1492,7 +1489,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await guest.close();
   await a.p.evaluate(() => Safe.open({ kind: 'lovee', who: 'lonely_one', shareId: '', text: 'lonely_one' }));
   await a.p.waitForFunction(() => document.getElementById('safe').open && document.getElementById('safe').innerText.includes('공개 트리가 없어서'), null, { timeout: 5000 });
-  assert.equal(await a.p.locator('#safe .sfRow').count(), 0, '공개 트리가 없으면 누르는 신고·차단이 없다');
+  assert.deepEqual(await a.p.locator('#safe .sfRow').evaluateAll((l) => l.map((b) => b.classList.contains('stop'))), [true], '공개 트리가 없으면 신고는 못 하고 차단은 된다');
   const missing = await api(a.p, '/api/community/shares/' + 'n'.repeat(24) + '/block', 'POST');
   assert.ok(missing.status === 404 || missing.status === 400, 'shareId 없는 차단 길 ' + missing.status);
   await a.p.locator('#safe .mnX').click();
@@ -1532,7 +1529,6 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   // 차단한 러비: 얼굴 → 차단한 러비, 두 번 안에 닿는다.
   await a.p.locator('#meGo').click(); await a.p.locator('#mine [data-to=blocks]').click();
   await a.p.waitForFunction(() => document.getElementById('safeBlocks') && document.getElementById('safeBlocks').innerText.includes('tester_b'), null, { timeout: 10000 });
-  await a.p.screenshot({ path: shot + '/1366-blocked.png' });
   await a.p.locator('#safeBlocks .line').click();
   await a.p.waitForFunction(() => document.getElementById('safeBlocks').innerText.includes('차단한 러비가 없어요'), null, { timeout: 10000 });
   const { readFileSync } = await import('node:fs');
@@ -1549,7 +1545,6 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await a.go('/v51/tree?t=' + share('B'));
   await a.p.locator('#safeTree').click();
   await a.p.locator('#safe .sfRow').first().waitFor({ timeout: 10000 });
-  await a.p.screenshot({ path: shot + '/390-safe.png' });
   const narrow = await a.p.evaluate(auditHitOwners, { within: '#safe' });
   assert.equal(await a.p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, '390 넘침 0');
   assert.deepEqual(narrow.small, [], '390 신고 칸 44px ' + JSON.stringify(narrow.small));
@@ -1565,4 +1560,79 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
     await a.p.locator('#safe .mnX').click();
   }
   assert.deepEqual(a.errors, [], '화면 오류 0 ' + a.errors.join(' | '));
+});
+
+// #3094: 공개 트리가 없는 사람·별명 없는 사람의 차단과 풀기, 새 순간 목록 카드와 릴의 ⋯.
+test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없음), 차단하면 바로 빠지고 릴은 다음으로, 댓글·별명으로 차단, 이름 없는 러비 풀기(390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const share = (c) => 'share' + c.repeat(20), stamp = '2026-12-20T00:00:00.000Z', mk = (c, n) => 'tree' + c + '-m' + n;
+  const feed = (c, n, handle) => ({ id: mk(c, n), videoId: VIDEO, shareId: share(c.toUpperCase()), treeTitle: 'tree ' + c, title: 'clip ' + c + n, note: 'note ' + c + n, startSeconds: 4, endSeconds: 12, owner: { handle } });
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' },
+    moments: [feed('a', 1, 'tester_a'), feed('b', 1, 'tester_b'), feed('b', 2, 'tester_b'), feed('d', 1, '')] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const c of ['a', 'b', 'd']) {
+    const id = 'tree' + c, subjectId = 'subject-' + c, m = (n, parentId) => ({ id: mk(c, n), url: 'https://www.youtube.com/watch?v=' + VIDEO, title: 'clip ' + c + n, note: 'note ' + c + n, emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId });
+    assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId, doc: { version: 1, prefs: {}, trees: [{ id, subject: 'x', title: 'tree ' + c, createdAt: stamp, updatedAt: stamp, coverMomentId: mk(c, 1), moments: [m(1, null), m(2, mk(c, 1))] }] }, expectedRevision: 0, clientKey: 's2-' + id, requestHash: 'h2-' + id })).status, 'saved');
+    await server.publish({ subjectId, treeId: id, shareId: share(c.toUpperCase()) });
+  }
+  // 공개 트리가 없는 두 사람(별명 있음 · 없음)이 B 의 순간에 댓글을 단다.
+  const say = async (subject, body) => assert.equal((await fetch(server.origin + '/api/community/shares/' + share('B') + '/moments/' + mk('b', 1) + '/comments', { method: 'POST', headers: { cookie: 'lt5test=' + subject, 'content-type': 'application/json', 'idempotency-key': 'say-' + subject }, body: JSON.stringify({ body }) })).status, 201, subject + ' 댓글');
+  await say('subject-c', '별명 있는 댓글'); await say('subject-e', '별명 없는 댓글');
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+  const blocks = () => p.evaluate(async () => (await (await fetch('/api/community/me/blocks')).json()).items);
+  const posts = (part) => server.calls.filter((c) => c.method === 'POST' && c.path.includes(part)).length;
+  const yes = async () => { await p.evaluate(() => { document.getElementById('toast').textContent = ''; }); await p.locator('#safe .sfRow.stop').click(); await p.locator('#askYes').click(); await p.waitForFunction(() => document.getElementById('toast').textContent.includes('차단했어요'), null, { timeout: 8000 }); };
+  const cards = () => p.locator('#mmGrid .mCard small').allTextContents(), grid = (n) => p.waitForFunction((n) => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length === n, n, { timeout: 15000 });
+  const cell = (name) => p.locator('#mmGrid .mmCell', { hasText: name });
+  const list = async () => { await p.locator('#meGo').click(); await p.locator('#mine [data-to=blocks]').click(); await p.locator('#safeBlocks .sfLine').first().waitFor({ timeout: 8000 }); };
+
+  // 1) 순간 목록: 남의 것에만 ⋯. 별명 없는 D 를 차단하면 그 카드만 바로 빠진다.
+  await dev.go('/v51/moments'); await grid(4);
+  assert.equal(await cell('tree a').locator('.sfDots').count(), 0, '내 카드에는 ⋯ 가 없다'); assert.equal(await p.locator('#mmGrid .sfDots').count(), 3, '남의 카드 셋에 ⋯');
+  const hit = await p.evaluate(auditHitOwners, { within: '#mmGrid' }); assert.deepEqual(hit.small, [], '⋯ 44px'); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  await p.evaluate(() => { document.querySelector('#mmGrid .mmCell').dataset.kept = '1'; });
+  await cell('tree d').locator('.sfDots').click(); await yes(); await grid(3);
+  assert.equal((await cards()).includes('tree d'), false, '차단한 사람의 카드가 바로 빠진다'); assert.equal(await p.locator('#mmGrid [data-kept]').count(), 1, '나머지 카드는 다시 그리지 않는다');
+
+  // 2) 차단한 러비: 별명이 없으면 '이름 없는 러비', 서버가 준 열쇠로 푼다. 열쇠는 화면에 없다.
+  const [row] = await blocks(); assert.equal(row.unnamed, true);
+  await list(); assert.equal(await p.locator('#safeBlocks .sfLine b').textContent(), '이름 없는 러비');
+  assert.equal(await p.evaluate((ref) => document.getElementById('mine').outerHTML.includes(ref) || document.getElementById('mine').textContent.includes('undefined'), row.ref), false, '열쇠와 undefined 0');
+  await p.locator('#safeBlocks .line').click(); await p.waitForFunction(() => document.getElementById('safeBlocks').textContent.includes('차단한 러비가 없어요'), null, { timeout: 8000 });
+  assert.deepEqual(await blocks(), [], '서버에서도 풀렸다'); await p.locator('#mine .mnX').click();
+  await p.locator('#menu [data-do=top]').click(); await p.evaluate(() => LT.go('/moments')); await grid(4);
+
+  // 3) 댓글의 ⋯: 공개 트리가 없는 사람도 댓글 번호로 차단한다(별명 있음 · 없음).
+  await dev.go('/v51/tree?t=' + share('B')); await p.waitForFunction((k) => TreePage.tree?.moments.some((m) => m.momentKey === k), mk('b', 1), { timeout: 20000 });
+  await p.evaluate((k) => TreePage.play(k), mk('b', 1)); await p.locator('#seeTalk').click();
+  for (const word of ['별명 있는 댓글', '별명 없는 댓글']) {
+    const n = posts('/comments/'); await p.locator('#sidePanel li', { hasText: word }).locator('.sfDots').click(); await yes();
+    await p.locator('#sidePanel li', { hasText: word }).waitFor({ state: 'detached', timeout: 8000 }); assert.equal(posts('/comments/'), n + 1, word + ': 댓글 번호의 차단 길');
+  }
+  assert.deepEqual((await blocks()).map((b) => b.handle || 'unnamed').sort(), ['tester_c', 'unnamed']);
+  // 러비의 ⋯: 별명으로 차단한다. 신고는 공개 트리가 없어 못 한다고 말한다.
+  await p.evaluate(() => fetch('/api/community/me/blocks/tester_c', { method: 'DELETE' }));
+  await server.followRepo.follow({ productId: 'lovetree', followerSubjectId: 'subject-c', followeeSubjectId: 'subject-a' }); // 서버는 팔로우로 이어진 사람만 공개 트리 없이도 알아본다
+  await p.evaluate(() => Safe.open({ kind: 'lovee', who: 'tester_c', shareId: '', text: 'tester_c' }));
+  assert.match(await p.locator('#safe').textContent(), /공개 트리가 없어서 지금은 신고할 수 없어요/); await yes();
+  assert.equal(posts('/people/tester_c/block'), 1, '별명의 차단 길'); assert.ok((await blocks()).some((b) => b.handle === 'tester_c'));
+
+  // 4) 릴의 ⋯: 신고하면 그 순간이, 차단하면 그 사람 것이 모두 빠지고 다음으로 넘어간다. 내 순간에는 없다.
+  await dev.go('/v51/moments'); await grid(4); await cell('note b1').locator('.mCard').click();
+  const now = () => p.evaluate(() => Reel.now ? Reel.now.t.name : ''), at = (name) => p.waitForFunction((name) => !document.getElementById('reel').hidden && Reel.now?.m.note === name, name, { timeout: 15000 });
+  await at('note b1'); await p.locator('#rl_safe').waitFor(); const reelHit = await p.evaluate(auditHitOwners, { within: '#reel' }); assert.deepEqual([reelHit.small, reelHit.misses], [[], []], '릴 단추 44px·가림 0');
+  const order = await p.evaluate(() => Reel.list.map((x) => x.t.name)), next = order.slice(order.indexOf('tree b')).find((n) => n !== 'tree b');
+  await p.locator('#rl_safe').click(); await yes();
+  assert.equal(await p.evaluate(() => Reel.list.some((x) => x.t.who === 'tester_b')), false, '차단한 사람의 순간이 릴에서 모두 빠진다');
+  if (next) assert.equal(await now(), next, '다음 순간으로 넘어간다'); else assert.equal(await p.locator('#rlDone').isVisible(), true);
+  for (const [name, dots] of [['tree a', 0], ['tree d', 1]]) {
+    await p.waitForTimeout(450); // 연달아 넘기기를 막는 사이(0.42초)
+    if (await now() !== name) await p.evaluate(() => { const up = document.getElementById('rlUp'); (up.disabled ? document.getElementById('rlDown') : up).click(); });
+    await p.waitForFunction((name) => Reel.now?.t.name === name, name, { timeout: 5000 }); assert.equal(await p.locator('#rl_safe').count(), dots, name + ': 내 것에는 ⋯ 가 없다');
+  }
+  await p.locator('#rl_safe').click(); await p.locator('#safe .sfRow').first().click(); await p.locator('#safe .sfWhy button').first().click(); await p.locator('#safe .sfGo').click();
+  await p.waitForFunction(() => Reel.list.length === 1 && Reel.list[0].t.name === 'tree a' && (Reel.now ? true : !document.getElementById('rlDone').hidden), null, { timeout: 8000 });
+  await p.evaluate(() => LT.go('/moments')); await grid(1); assert.deepEqual(await cards(), ['tree a'], '목록에도 남지 않는다');
+  await dev.go('/v51/trees'); await p.waitForFunction(() => document.querySelectorAll('#trBody .cover').length > 0, null, { timeout: 15000 }); assert.equal((await p.locator('#trBody .cover strong').allTextContents()).includes('tree b'), false, '트리 목록에도 차단한 사람의 트리가 없다');
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
 });

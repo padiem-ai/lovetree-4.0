@@ -638,7 +638,7 @@ const TreePage=(()=>{
    list.append(...rows.slice().reverse().map(r=>{
      const li=LT.el('li');li.append(commentHeadFor(r));
      const p=LT.el('p','',r.text);li.append(p);
-     if(typeof Safe==='object')Safe.comment(li,{...r,shareId:tree.key,momentId:now().momentKey},()=>talks());
+     if(typeof Safe==='object')Safe.comment(li,{...r,shareId:tree.key,momentId:now().momentKey},()=>typeof tree.who==='string'&&tree.who&&!tree.mine&&Safe.hidesWho(tree.who)?LT.go('/'):talks());
      if(side==='talk'&&xlateOn===true&&!r.mine&&r.id&&r.shareId&&offersTranslation?.(r.text,Lang.now))li.append(translateButton(r,p));
      if(r.mine)li.append(LT.button('plain',T('delete'),()=>erase(r.id)));return li
    }));

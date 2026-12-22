@@ -15,7 +15,8 @@ const Safe=(()=>{
  let comments=new Set();
  try{comments=new Set(JSON.parse(sessionStorage.getItem(commentKey)||'[]').filter(x=>typeof x==='string'))}catch{}
  const saveComments=()=>{try{sessionStorage.setItem(commentKey,JSON.stringify([...comments]))}catch{}};
- let hidP=null;
+ // 별명 없는 사람의 트리는 이름으로 못 가리므로 이 화면에서는 트리 번호로 뺀다. rev 는 가림·차단이 바뀔 때마다 커진다(목록을 새로 받을 때를 안다).
+ const gone=new Set();let hidP=null,rev=0;
  function takeHides(body){
   hides.tree.clear();hides.moment.clear();hides.owner.clear();
   for(const it of body?.items||[]){
@@ -52,9 +53,12 @@ const Safe=(()=>{
   h.append(el('h2','',title),button('mnX','✕',()=>d.close(),T('close')));
   return h
  }
+ // 차단하는 길: 댓글은 댓글 번호로, 러비는 별명으로, 트리와 순간은 공개 주소로.
+ const blockWay=x=>x.kind==='comment'&&x.commentId?'/api/community/comments/'+encodeURIComponent(x.commentId)+'/block'
+  :x.kind==='lovee'&&x.who?'/api/community/people/'+encodeURIComponent(x.who)+'/block'
+  :x.shareId?'/api/community/shares/'+encodeURIComponent(x.shareId)+'/block':'';
  function first(x){
   const box=el('div','sfBody');
-  if(!x.shareId){box.append(el('p','sfSay',T('sfNoPublic')));d.replaceChildren(head(T('sfReportBlock')),box);return}
   const row=(title,say,fn,cls='')=>{
    const b=button('sfRow'+cls,'',fn),w=el('span');
    w.append(el('b','',title),el('small','',say));
@@ -62,8 +66,9 @@ const Safe=(()=>{
    return b
   };
   const reportTitle={tree:T('sfReport_tree'),moment:T('sfReport_moment'),comment:T('sfReport_comment'),lovee:T('sfReport_lovee')}[x.kind]||T('sfReportBlock');
-  box.append(row(reportTitle,x.text||x.who||'',()=>why(x)));
-  if(x.who&&whoOf(x.who)!==me())box.append(row(T('sfBlock'),T('sfBlockShort'),()=>block(x),' stop'));
+  // 신고는 공개 트리의 주소로만 간다. 차단은 댓글 번호나 별명으로도 된다.
+  if(x.shareId)box.append(row(reportTitle,x.text||x.who||'',()=>why(x)));else box.append(el('p','sfSay',T('sfNoPublic')));
+  if(blockWay(x))box.append(row(T('sfBlock'),T('sfBlockShort'),()=>block(x),' stop'));
   d.replaceChildren(head(T('sfReportBlock')),box)
  }
  function why(x){
@@ -130,14 +135,16 @@ const Safe=(()=>{
   });
  }
  async function block(x){
-  if(!x.shareId){first(x);return}
+  const way=blockWay(x);if(!way)return;
   d.close();
   const yes=await LT.ask(T('sfBlockAsk'),{okLabel:T('sfBlock'),cancelLabel:T('cancel')});
   if(!yes){first(x);if(!d.open)d.showModal();return}
-  try{await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/block','POST');blocked.add(whoOf(x.who))}
+  try{await send(way,'POST')}
   catch{oops();return}
-  LT.toast(T('sfBlocked'));
-  x.after?.()
+  // 댓글의 이름 칸은 별명이 아닐 수 있다('떠난 회원') — 별명일 때만 이름으로 가린다.
+  const who=whoOf(x.kind==='comment'?x.handle:x.who);if(who)blocked.add(who);else if(x.kind!=='comment')gone.add(x.shareId);
+  rev++;LT.toast(T('sfBlocked'));
+  (x.blocked||x.after)?.()
  }
  function open(x){
   if(!Store.nick){LT.login();return}
@@ -176,11 +183,20 @@ const Safe=(()=>{
   if(!li||!r||r.mine||!r.id||whoOf(r.who)===me())return;
   if(comments.has(r.id)){li.hidden=true;return}
   const b=dot('',T('sfReport_comment'),()=>open({
-   kind:'comment',shareId:r.shareId,momentId:r.momentId,commentId:r.id,who:r.who,text:r.text,
-   after:again,again
+   kind:'comment',shareId:r.shareId,momentId:r.momentId,commentId:r.id,who:r.who,handle:r.authorHandle,text:r.text,
+   after:again,again,blocked:()=>{li.remove();again?.()}
   }));
   li.append(b)
  }
+ // 남의 공개 순간인가: 예시 트리와 내 것은 아니다. 별명이 없는 사람의 것도 남의 것이다.
+ const others=t=>!!t&&!t.mine&&!t.mix&&!t.shelf&&!!t.key&&(t.who?whoOf(t.who)!==me():Store.nick!==T('me'));
+ // 순간 카드와 릴에 다는 ⋯. 내 것이면 만들지 않는다.
+ function spot(t,m,after,again){
+  if(!others(t)||!m?.momentKey)return null;
+  return dot('sfSpot',T('sfReportBlock')+' · '+(m.note||m.videoTitle||t.name||''),()=>open({kind:'moment',shareId:t.key,momentId:m.momentKey,who:t.who,text:m.note||m.videoTitle||t.name,after,again}))
+ }
+ // 신고하거나 차단해 가린 것인가
+ const shows=(t,m)=>!(hides.tree.has(t.key)||gone.has(t.key)||m&&hides.moment.has(m.momentKey)||hides.owner.has(whoOf(t.who))||blocked.has(whoOf(t.who)));
  function lovee(card,x){
   if(!card||!x)return;
   const who=whoOf(x.who),share=(x.ts&&x.ts[0]&&x.ts[0].key)||'';
@@ -201,10 +217,11 @@ const Safe=(()=>{
    takeBlocks(got);
    const rows=got?.items||[];
    body.replaceChildren(...(rows.length?rows.map(r=>{
-    const line=el('div','sfLine'),name=el('b','',r.handle);
+    // 별명이 없는 사람은 서버가 준 열쇠(ref)로 푼다. 열쇠는 화면에 보이지 않는다.
+    const line=el('div','sfLine'),name=el('b','',r.unnamed?T('sfUnnamed'):r.handle),key=r.unnamed?r.ref:r.handle;
     const b=button('line small',T('sfUnblock'),async()=>{
      b.disabled=true;
-     try{await send('/api/community/me/blocks/'+encodeURIComponent(r.handle),'DELETE');blocked.delete(whoOf(r.handle));line.remove();if(!body.children.length)body.append(el('p','sfHint',T('sfNoneBlocked')))}
+     try{await send('/api/community/me/blocks/'+encodeURIComponent(key),'DELETE');if(r.handle)blocked.delete(whoOf(r.handle));gone.clear();rev++;line.remove();if(!body.children.length)body.append(el('p','sfHint',T('sfNoneBlocked')))}
      catch{oops();b.disabled=false}
     });
     line.append(name,b);return line
@@ -212,7 +229,7 @@ const Safe=(()=>{
   }).catch(()=>body.replaceChildren(el('p','sfHint',T('pleaseTryAgain'))))
  }
  return {
-  ready,open,tree,moment,comment,lovee,blocked:blockedList,
+  ready,open,tree,moment,comment,lovee,spot,shows,get rev(){return rev},blocked:blockedList,
   hidesTree:id=>hides.tree.has(id),
   hidesMoment:id=>hides.moment.has(id),
   hidesComment:id=>comments.has(id),
