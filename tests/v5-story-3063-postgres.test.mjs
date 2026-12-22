@@ -543,7 +543,8 @@ test('PostgreSQL: 사본·제재·차단·탈퇴·되살리기·마이그레이�
     });
     const saveTree = async (subjectId, title, revision, key) => {
       const saved = await workspace.commit({
-        productId, subjectId, doc: document(title), expectedRevision: revision, clientKey: key, requestHash: key
+        productId, subjectId, doc: document(title), expectedRevision: revision, clientKey: key,
+        requestHash: (key + 'a'.repeat(64)).slice(0, 64)
       });
       assert.equal(saved.status, 'saved');
       await extras.save({ productId, subjectId, treeId: TREE, extras: extrasBody });
