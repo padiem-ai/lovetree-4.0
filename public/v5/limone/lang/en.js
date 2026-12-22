@@ -1379,5 +1379,21 @@ globalThis.LANG={
  "cheerStepsLabel":"Path of feelings",
  "formPickLabel":"Celebration shape",
  "brandPickHint":"Tap to change friend",
- "brandRandom":"Random"
+ "brandRandom":"Random",
+ "homeModeLabel":"Home view",
+ "myVideos":"My videos",
+ "forYou":"Moments for you",
+ "whyMyTrees":"Trees I made",
+ "whyRecentMoments":"Moments I recently saved",
+ "whyGotTrees":"Trees from friends",
+ "whyUnplantedPlays":"Play results not planted yet",
+ "whyLovetreePick":"Five LoveTree picks that are good to try first",
+ "whyFollowedTrees":"Trees newly saved by Lovees you follow",
+ "forYouWhyPeople":"You save {x} moments a lot, so we mixed 6 similar ones and 4 new ones.",
+ "forYouWhyMix":"We mixed moments saved by Lovees.",
+ "libraryMyTrees":"My trees {n} · tap one to open it",
+ "librarySavedMoments":"Saved moments {n}",
+ "libraryEmpty":"You haven't saved any videos yet",
+ "libraryAllMoments":"All moments",
+ "libraryByTree":"By tree"
 };

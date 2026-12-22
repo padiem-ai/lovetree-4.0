@@ -1379,5 +1379,21 @@ globalThis.LANG={
  "cheerStepsLabel":"Camino de emociones",
  "formPickLabel":"Forma de celebración",
  "brandPickHint":"Elige un amigo",
- "brandRandom":"Al azar"
+ "brandRandom":"Al azar",
+ "homeModeLabel":"Vista de inicio",
+ "myVideos":"Mis videos",
+ "forYou":"Momentos para ti",
+ "whyMyTrees":"Árboles que hice",
+ "whyRecentMoments":"Momentos que guardé recientemente",
+ "whyGotTrees":"Árboles de amigos",
+ "whyUnplantedPlays":"Resultados de juegos sin plantar",
+ "whyLovetreePick":"Cinco juegos recomendados de LoveTree para empezar",
+ "whyFollowedTrees":"Árboles nuevos de los Lovees que sigues",
+ "forYouWhyPeople":"Como guardas muchos momentos de {x}, mezclamos 6 momentos parecidos y 4 nuevos.",
+ "forYouWhyMix":"Mezclamos momentos guardados por las Lovees.",
+ "libraryMyTrees":"Mis árboles {n} · toca uno para abrirlo",
+ "librarySavedMoments":"Momentos guardados {n}",
+ "libraryEmpty":"Aún no has guardado ningún video",
+ "libraryAllMoments":"Todos los momentos",
+ "libraryByTree":"Por árbol"
 };

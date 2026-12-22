@@ -1379,5 +1379,21 @@ globalThis.LANG={
  "cheerStepsLabel":"気持ちの道",
  "formPickLabel":"お祝いの形",
  "brandPickHint":"友だちを選ぶ",
- "brandRandom":"ランダム"
+ "brandRandom":"ランダム",
+ "homeModeLabel":"ホーム表示",
+ "myVideos":"私の動画",
+ "forYou":"あなたのための瞬間",
+ "whyMyTrees":"私が作ったツリー",
+ "whyRecentMoments":"最近保存した瞬間",
+ "whyGotTrees":"友だちからのツリー",
+ "whyUnplantedPlays":"まだ植えていないあそびの結果",
+ "whyLovetreePick":"はじめて試すのにいいラブツリーおすすめの五つのあそび",
+ "whyFollowedTrees":"フォロー中のラビーが新しく保存したツリー",
+ "forYouWhyPeople":"{x}の瞬間をよく保存しているので、似た瞬間6つと新しい瞬間4つを混ぜました",
+ "forYouWhyMix":"ラビーたちが保存した瞬間を混ぜました",
+ "libraryMyTrees":"マイツリー {n} · 押すとそのツリーが開きます",
+ "librarySavedMoments":"保存した瞬間 {n}",
+ "libraryEmpty":"まだ保存した動画がありません",
+ "libraryAllMoments":"瞬間すべて",
+ "libraryByTree":"ツリーごと"
 };
