@@ -14,7 +14,7 @@ import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
 import {createSocialAccess} from './social-access.js';
 import {isHiddenShare} from './hidden-share.js';
 import {hiddenMomentIds,hiddenMomentIdsForTrees} from './hidden-moments.js';
-import {SANCTION_KINDS,SANCTION_DEFAULT_DAYS,APPEAL_BODY_MAX,ADMIN_READ_KEY_HEADER,assertCanWrite,assertNotWeaker,effectiveSanction,emailHashOf} from './member-sanctions.js';
+import {SANCTION_KINDS,SANCTION_DEFAULT_DAYS,APPEAL_BODY_MAX,ADMIN_READ_KEY_HEADER,PUBLIC_HIDDEN_KINDS,assertCanWrite,assertNotWeaker,currentSanctionOf,effectiveSanction,emailHashOf} from './member-sanctions.js';
 import {FOLLOW_DAILY_LIMIT,FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {publicFollowers} from './public-followers.js';
 import {PEOPLE_PAGE,PEOPLE_PAGE_MAX,groupPeople,mixPeople,ownerRunPage} from './people-mix.js';
@@ -1770,6 +1770,70 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const items=rest.slice(0,size);
   return {moments:items.map(entry=>entry.item),nextCursor:rest.length>size&&items.length?encodePersonCursor(items.at(-1)):''};
  }
+ async function authorRole(subjectId){
+  return admin?await listedRole(subjectId):null;
+ }
+ // 댓글 목록·사람 페이지에서 빠지는 글쓴이. 정지·탈퇴 대기·역할 조회 실패는 있는지 없는지 같은 404로 닫는다.
+ async function publicAuthorHidden(subjectId){
+  if(!subjectId||subjectId===DELETED_COMMENT_SUBJECT)return true;
+  if(typeof communityRepo.isPendingDeletion==='function'){
+   const read=communityRepo.isPendingDeletion;
+   const pending=read.length>=2?read(productId,subjectId):await read({productId,subjectId});
+   if(pending)return true;
+  }
+  if(typeof communityRepo.isPublicSuspendedOwner==='function'){
+   if(communityRepo.isPublicSuspendedOwner(productId,subjectId))return true;
+  }else{
+   const sanction=await currentSanctionOf(communityRepo,{productId,subjectId,at:now()});
+   if(sanction&&PUBLIC_HIDDEN_KINDS.has(sanction.kind))return true;
+  }
+  return (await authorRole(subjectId))===ROLE_UNKNOWN;
+ }
+ async function blockedByMe(subjectId,otherId){
+  const ids=await communityRepo.listBlockedSubjects({productId,blockerSubjectId:subjectId});
+  return Array.isArray(ids)&&ids.includes(otherId);
+ }
+ const commentMissing=()=>new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+ // 볼 수 있는 댓글의 글쓴이를 지금 차단(blockOwner)으로 막는다. 못 보는 댓글은 모두 같은 404다.
+ service.blockComment=async function blockComment(subjectId,commentId){
+  if(!ITEM_ID.test(String(commentId||'')))throw commentMissing();
+  const comment=await communityRepo.getComment({productId,commentId});
+  if(!comment||comment.status!=='visible')throw commentMissing();
+  const role=await authorRole(comment.subjectId);
+  if(await publicAuthorHidden(comment.subjectId))throw commentMissing();
+  if((comment.targetKind==='moment')&&role===ROLE_TESTER)throw commentMissing();
+  if(comment.subjectId!==subjectId&&await blockedByMe(subjectId,comment.subjectId))return {blocked:true};
+  let share;
+  try{
+   share=comment.targetKind==='moment'
+    ?(await publicMoment(comment.shareId,comment.momentId,subjectId,'comment_blocked')).share
+    :await activeShare(comment.shareId,subjectId,'comment_blocked');
+  }catch(error){
+   if(error instanceof ApiError)throw commentMissing();
+   throw error;
+  }
+  if(await communityRepo.isBlocked({productId,blockerSubjectId:subjectId,blockedSubjectId:comment.subjectId}))throw commentMissing();
+  const hide=await hideAiFor(share.subjectId);
+  if(hide?.comments&&isAiTesterRole(role))throw commentMissing();
+  if(comment.subjectId===subjectId)throw new ApiError(400,'cannot_block_self','나를 차단할 수 없어요.');
+  await communityRepo.blockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:comment.subjectId});
+  return {blocked:true};
+ };
+ // 사람 페이지에 공개된 별명으로 막는다. 페이지가 없는 페이지로 답하는 경우는 같은 404다.
+ service.blockPerson=async function blockPerson(subjectId,requested){
+  const handle=normalizeHandle(requested);
+  if(!isPublicOwnerHandle(handle))throw personNotFound();
+  const ownerSubjectId=await resolvePublicOwner(handle);
+  if(!ownerSubjectId)throw personNotFound();
+  if(ownerSubjectId===subjectId)throw new ApiError(400,'cannot_block_self','나를 차단할 수 없어요.');
+  const role=await authorRole(ownerSubjectId);
+  if(role===ROLE_TESTER||await publicAuthorHidden(ownerSubjectId))throw personNotFound();
+  if(await blockedByMe(subjectId,ownerSubjectId))return {blocked:true};
+  try{await service.person({handle,viewerSubjectId:subjectId});}
+  catch(error){if(error instanceof ApiError&&error.status===404)throw personNotFound();throw error;}
+  await communityRepo.blockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:ownerSubjectId});
+  return {blocked:true};
+ };
  service.person=async function person(options={}){
   const {person,trees,candidates}=await loadPerson(options);
   const page=personMomentPage(candidates,'',PERSON_MOMENT_LIMIT);
@@ -2086,6 +2150,10 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   // #1356 2단계 '내 순간': 로그인 전용. 본인 작업공간의 세로 순간만 준다(타인 지정 인자는 무시).
   if(path==='/api/community/me/moments'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myMoments(who.subjectId,{limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),orientation:query.get('orientation')||'portrait'}),headers:NO_STORE};}
   if(path==='/api/community/me/blocks'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.blockedOwners(who.subjectId),headers:NO_STORE};}
+  const commentBlock=path.match(/^\/api\/community\/comments\/([A-Za-z0-9_-]{1,80})\/block$/);
+  if(commentBlock&&method==='POST'){const who=await principal(request);await selfWrite(who);return {status:200,body:await service.blockComment(who.subjectId,commentBlock[1]),headers:NO_STORE};}
+  const personBlock=path.match(/^\/api\/community\/people\/([^/]+)\/block$/);
+  if(personBlock&&method==='POST'){const who=await principal(request);await selfWrite(who);let handle='';try{handle=decodeURIComponent(personBlock[1]);}catch{handle='';}return {status:200,body:await service.blockPerson(who.subjectId,handle),headers:NO_STORE};}
   // #1918 10번: 숨긴 공개자 풀기 — 공개 아이디로 찾는다.
   const blockedOwner=path.match(/^\/api\/community\/me\/blocks\/([^/]+)$/);
   if(blockedOwner&&method==='DELETE'){const who=await principal(request);await selfWrite(who);let handle='';try{handle=decodeURIComponent(blockedOwner[1]);}catch{handle='';}return {status:200,body:await service.unblockHandle(who.subjectId,handle),headers:NO_STORE};}

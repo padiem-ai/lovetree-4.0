@@ -13,6 +13,7 @@ import {createCommunityHandler,createCommunityService} from '../server/community
 import {createShareService} from '../server/share-service.js';
 import {readStoredDocument} from '../server/workspace-service.js';
 import {ApiError} from '../server/errors.js';
+import {createRateLimiter} from '../server/rate-limit.js';
 import {createAdminRoleService} from '../server/admin-roles.js';
 import {orderTreeMoments} from '../public/v41/community-moments-order.mjs';
 
@@ -20,7 +21,7 @@ const PRODUCT='lovetree-test',principal=subjectId=>({productId:PRODUCT,subjectId
 const CLOCK='2026-11-01T00:00:00.000Z';
 const PHOTO='https://front.test/api/media/123e4567-e89b-42d3-a456-426614174000.jpg';
 function sampleTree(url=PHOTO){return createTree({subject:'윤슬',title:'첫 무대',note:'다시 보고 싶은 빛',emotion:'설렘',date:'2026-11-01',url},CLOCK);}
-async function setup({url=PHOTO,coverMode='',coverDesign='',mediaMetadata=null,admin=null,signupAtFor=null,handleRepo=null}={}){
+async function setup({url=PHOTO,coverMode='',coverDesign='',mediaMetadata=null,admin=null,signupAtFor=null,handleRepo=null,withFollows=false,rateLimiter=null}={}){
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  let tree=sampleTree(url);
  if(mediaMetadata)tree={...tree,moments:tree.moments.map((moment,index)=>index===0?{...moment,mediaMetadata}:moment)};
@@ -29,11 +30,13 @@ async function setup({url=PHOTO,coverMode='',coverDesign='',mediaMetadata=null,a
  const shareRepo=createMemoryShareRepo();let share=await shareRepo.create({productId:PRODUCT,shareId:'s'.repeat(24),subjectId:'alice',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:3});
  share=await shareRepo.setDiscoverable({productId:PRODUCT,subjectId:'alice',shareId:share.shareId,discoverable:true});
  const adminStub=admin||{roleFor:async value=>value.subjectId==='admin'?'admin':null};
- const communityRepo=createMemoryCommunityRepo({now:()=>CLOCK,roleFor:adminStub.roleFor});communityRepo.seedShares([share]);
+ const communityRepo=createMemoryCommunityRepo({now:()=>CLOCK,roleFor:adminStub.roleFor});
+ const followRepo=withFollows?createMemoryFollowRepo({communityRepo,handleRepo,now:()=>CLOCK}):null;
+ communityRepo.seedShares([share]);
  let id=0;
- const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++id).padStart(24,'c'),now:()=>Date.UTC(2026,10,1),signupAtFor,handleRepo});
+ const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++id).padStart(24,'c'),now:()=>Date.UTC(2026,10,1),signupAtFor,handleRepo,followRepo});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
- return {tree,workspaceRepo,shareRepo,communityRepo,service,handle:createCommunityHandler({authenticate,service,productId:PRODUCT})};
+ return {tree,workspaceRepo,shareRepo,communityRepo,followRepo,service,handle:createCommunityHandler({authenticate,service,productId:PRODUCT,rateLimiter})};
 }
 const call=(handle,method,path,{body,account,key,query}={})=>handle({method,path,query:new URLSearchParams(query||''),headers:{...(account?{account}:{}),...(body?{'content-type':'application/json'}:{}),...(key?{'idempotency-key':key}:{})},body:body?JSON.stringify(body):''});
 
@@ -2143,4 +2146,117 @@ test('#3001 봇 팔로우: 공개 트리 없는 봇도 팔로우·취소하고 �
  assert.deepEqual((await page()).body.person.followers,['fan_actor']);
  assert.equal((await unfollow(fan)).body.following,false);
  assert.deepEqual([(await page()).body.person.followerCount,(await page()).body.person.followers],[0,[]]);
+});
+
+test('공개 트리가 없는 글쓴이와 별명만 있는 사람을 차단하고 같은 목록에서 푼다',async()=>{
+ const handles={alice:'alice_fan',bob:'quiet_bob',carol:'only_carol',admin:'admin_fan',bot:'bot_fan',rival:'rival_fan'};
+ const handleRepo={
+  async handlesFor({subjectIds}){const map=new Map();for(const id of subjectIds)if(handles[id])map.set(id,{handle:handles[id]});return map;},
+  async subjectForHandle({handle}){return Object.keys(handles).find(id=>handles[id]===handle)||null;}
+ };
+ const admin={roleFor:async({subjectId})=>subjectId==='admin'?'admin':subjectId==='bot'?'ai_customer':subjectId==='tester'?'tester':null};
+ const {handle,communityRepo,followRepo,tree}=await setup({handleRepo,admin,withFollows:true});
+ followRepo.seed({productId:PRODUCT,followerSubjectId:'alice',followeeSubjectId:'bob',createdAt:CLOCK});
+ followRepo.seed({productId:PRODUCT,followerSubjectId:'bob',followeeSubjectId:'alice',createdAt:CLOCK});
+ followRepo.seed({productId:PRODUCT,followerSubjectId:'alice',followeeSubjectId:'carol',createdAt:CLOCK});
+ followRepo.seed({productId:PRODUCT,followerSubjectId:'carol',followeeSubjectId:'alice',createdAt:CLOCK});
+ followRepo.seed({productId:PRODUCT,followerSubjectId:'alice',followeeSubjectId:'rival',createdAt:CLOCK});
+ followRepo.seed({productId:PRODUCT,followerSubjectId:'rival',followeeSubjectId:'alice',createdAt:CLOCK});
+ const shareId='s'.repeat(24);
+ const momentId=tree.moments[0].id;
+ const write=(account,key,body='댓글만 답니다')=>call(handle,'POST',`/api/community/shares/${shareId}/comments`,{account,key,body:{body}});
+ const blockComment=(account,id)=>call(handle,'POST',`/api/community/comments/${id}/block`,{account});
+ const blockPerson=(account,name)=>call(handle,'POST',`/api/community/people/${name}/block`,{account});
+ const sameMissing=async response=>{
+  assert.equal(response.status,404);
+  assert.equal(response.body.error.code,'comment_not_found');
+  assert.equal(JSON.stringify(response.body).includes('subjectId'),false);
+ };
+ assert.equal((await blockComment(undefined,'missing-comment')).status,401);
+ assert.equal((await blockPerson(undefined,'only_carol')).status,401);
+ const bob=await write('bob','block-any-bob-0001');
+ const dave=await write('dave','block-any-dave-0001');
+ const mine=await write('alice','block-any-self-0001');
+ const staff=await write('admin','block-any-admin-001');
+ assert.equal(bob.status,201);
+ const hidden=await write('eve','block-any-hide-0001');
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${hidden.body.comment.id}`,{account:'admin'})).status,200);
+ const gone=await write('gone','block-any-gone-0001');
+ await communityRepo.applySanction({productId:PRODUCT,subjectId:'gone',kind:'suspend',endsAt:'2026-12-01T00:00:00.000Z',actorSubjectId:'admin'});
+ const leaving=await write('leaving','block-any-leave-001');
+ communityRepo.setPendingDeletion({productId:PRODUCT,subjectId:'leaving',pending:true});
+ await communityRepo.createMomentComment({productId:PRODUCT,commentId:'moment-bob-comment',shareId,momentId,subjectId:'bob',body:'순간 댓글',clientKey:'moment-bob-comment'});
+ await communityRepo.createMomentComment({productId:PRODUCT,commentId:'moment-tester',shareId,momentId,subjectId:'tester',body:'시험 댓글',clientKey:'moment-tester'});
+ await communityRepo.setAiReactionSettings({productId:PRODUCT,subjectId:'alice',receiveAi:true,scope:'no_comments'});
+ await communityRepo.createMomentComment({productId:PRODUCT,commentId:'moment-bot',shareId,momentId,subjectId:'bot',body:'봇 댓글',clientKey:'moment-bot'});
+ await sameMissing(await blockComment('alice','missing-comment'));
+ await sameMissing(await blockComment('alice',hidden.body.comment.id));
+ await sameMissing(await blockComment('alice',gone.body.comment.id));
+ await sameMissing(await blockComment('alice',leaving.body.comment.id));
+ await sameMissing(await blockComment('alice','moment-tester'));
+ await sameMissing(await blockComment('alice','moment-bot'));
+ const self=await blockComment('alice',mine.body.comment.id);
+ assert.equal(self.status,400);
+ assert.equal(self.body.error.code,'cannot_block_self');
+ const blockedBob=await blockComment('alice',bob.body.comment.id);
+ assert.equal(blockedBob.status,200);
+ assert.deepEqual(blockedBob.body,{blocked:true});
+ assert.equal(JSON.stringify(blockedBob.body).includes('bob'),false);
+ assert.deepEqual((await blockComment('alice','moment-bob-comment')).body,{blocked:true},'이미 막은 글쓴이는 다시 눌러도 같다');
+ const blockedStaff=await blockComment('alice',staff.body.comment.id);
+ assert.equal(blockedStaff.status,200,'운영자 글쓴이도 지금 차단과 같이 막힌다');
+ assert.deepEqual(blockedStaff.body,{blocked:true});
+ const blockedDave=await blockComment('alice',dave.body.comment.id);
+ assert.deepEqual(blockedDave.body,{blocked:true});
+ await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'rival',blockedSubjectId:'alice'});
+ const personMissing=async name=>{
+  const response=await blockPerson('alice',name);
+  assert.equal(response.status,404,name);
+  assert.equal(response.body.error.code,'person_not_found');
+  assert.deepEqual(response.body,{error:{code:'person_not_found',message:'없는 페이지예요.'}});
+ };
+ await personMissing('nobody_here');
+ await personMissing('no');
+ await personMissing('rival_fan');
+ const selfPerson=await blockPerson('alice','alice_fan');
+ assert.equal(selfPerson.status,400);
+ assert.equal(selfPerson.body.error.code,'cannot_block_self');
+ const seen=await call(handle,'GET','/api/public/people/only_carol',{account:'alice'});
+ assert.equal(seen.status,200,JSON.stringify(seen.body));
+ const blockedCarol=await blockPerson('alice','only_carol');
+ assert.deepEqual(blockedCarol.body,{blocked:true});
+ assert.deepEqual((await blockPerson('alice','only_carol')).body,{blocked:true});
+ assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'alice',followeeSubjectId:'carol'}),false);
+ assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'carol',followeeSubjectId:'alice'}),false);
+ assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'alice',followeeSubjectId:'bob'}),false,'댓글 차단도 팔로우를 지운다');
+ const listed=await call(handle,'GET','/api/community/me/blocks',{account:'alice'});
+ assert.deepEqual(listed.body.items.map(item=>item.handle).sort(),['admin_fan','only_carol','quiet_bob']);
+ assert.equal(JSON.stringify(listed.body).includes('dave'),false,'별명이 없는 사람은 목록에 나오지 않는다');
+ assert.equal(JSON.stringify(listed.body).includes('subjectId'),false);
+ const freed=await call(handle,'DELETE','/api/community/me/blocks/only_carol',{account:'alice'});
+ assert.deepEqual(freed.body,{blocked:false});
+ assert.equal(await followRepo.isFollowing({productId:PRODUCT,followerSubjectId:'alice',followeeSubjectId:'carol'}),false,'풀어도 팔로우는 돌아오지 않는다');
+ assert.deepEqual((await call(handle,'GET','/api/community/me/blocks',{account:'alice'})).body.items.map(item=>item.handle).sort(),['admin_fan','quiet_bob']);
+ assert.equal(await communityRepo.isBlocked({productId:PRODUCT,blockerSubjectId:'alice',blockedSubjectId:'dave'}),true);
+ assert.equal((await call(handle,'DELETE','/api/community/me/blocks/quiet_bob',{account:'alice'})).body.blocked,false);
+});
+
+test('댓글 차단과 별명 차단은 지금 차단과 같은 쓰기 횟수 제한을 쓴다',async()=>{
+ const handles={alice:'alice_fan',bob:'quiet_bob'};
+ const handleRepo={
+  async handlesFor({subjectIds}){return new Map(subjectIds.filter(id=>handles[id]).map(id=>[id,{handle:handles[id]}]));},
+  async subjectForHandle({handle}){return Object.keys(handles).find(id=>handles[id]===handle)||null;}
+ };
+ const {handle,shareRepo}=await setup({handleRepo,rateLimiter:createRateLimiter({now:()=>Date.UTC(2026,10,1)})});
+ const shareId='s'.repeat(24);
+ const otherId='b'.repeat(24);
+ await shareRepo.create({productId:PRODUCT,shareId:otherId,subjectId:'bob',treeId:'tree-bob',entryMomentId:'m',view:'book',momentCount:3});
+ const made=await call(handle,'POST',`/api/community/shares/${shareId}/comments`,{account:'bob',key:'block-rate-0001',body:{body:'댓글'}});
+ assert.equal(made.status,201);
+ const block=()=>call(handle,'POST',`/api/community/comments/${made.body.comment.id}/block`,{account:'alice'});
+ for(let n=0;n<29;n+=1)assert.equal((await block()).status,200);
+ assert.equal((await call(handle,'POST',`/api/community/shares/${otherId}/block`,{account:'alice'})).status,200,'공유 주소 차단과 횟수를 같이 센다');
+ const limited=await block();
+ assert.equal(limited.status,429);
+ assert.equal(limited.body.error.code,'rate_limited');
 });

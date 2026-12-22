@@ -224,6 +224,30 @@ async function deletionRoleCases({productId,communityRepo}, pool, kind='tree') {
   return results;
 }
 
+test('탈퇴 대기 여부는 계정 탈퇴 대기 표를 계정 번호로 읽는다', async () => {
+  const calls = [];
+  const pool = { query: async (sql, params) => { calls.push({ sql, params }); return { rows: [{ ok: 1 }] }; } };
+  const repo = createCommunityRepo(pool);
+  assert.equal(await repo.isPendingDeletion({ productId: 'p', subjectId: 'gone' }), true);
+  assert.match(calls[0].sql, /lovetree_account_delete_pending/);
+  assert.match(calls[0].sql, /subject_id=\$2/);
+  assert.deepEqual(calls[0].params, ['p', 'gone']);
+});
+
+test('메모리 차단은 팔로우를 양쪽으로 지우고 풀어도 되살리지 않는다', async () => {
+  const communityRepo = createMemoryCommunityRepo();
+  const followRepo = createMemoryFollowRepo({ communityRepo });
+  const pair = (followerSubjectId, followeeSubjectId) => ({ productId: 'p', followerSubjectId, followeeSubjectId });
+  followRepo.seed({ ...pair('a', 'b'), createdAt: date(1) });
+  followRepo.seed({ ...pair('b', 'a'), createdAt: date(1) });
+  await communityRepo.blockOwner({ productId: 'p', blockerSubjectId: 'a', blockedSubjectId: 'b' });
+  assert.equal(await followRepo.isFollowing(pair('a', 'b')), false);
+  assert.equal(await followRepo.isFollowing(pair('b', 'a')), false);
+  await communityRepo.unblockOwner({ productId: 'p', blockerSubjectId: 'a', blockedSubjectId: 'b' });
+  assert.equal(await followRepo.isFollowing(pair('a', 'b')), false, '차단은 팔로우 표에서 지운다');
+  assert.equal(await followRepo.isFollowing(pair('b', 'a')), false);
+});
+
 test('메모리 댓글 저장소는 삭제 역할과 예전 기록, 관리자 숨김 해제를 분리한다', async () => {
   for(const kind of ['tree','moment'])assert.deepEqual(await deletionRoleCases(await fixture(null),null,kind),['author','tree_owner','legacy-owner','admin-hidden']);
 });
