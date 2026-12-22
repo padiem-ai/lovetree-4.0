@@ -64,10 +64,10 @@ test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것�
   for (const name of ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js']) {
     assert.ok(refs.includes('/v5/' + name), '/v5/' + name + ' 를 /v5/ 절대 경로로 부른다');
   }
-  for (const name of ['app.js', 'home.js', 'hero.js', 'library.js', 'hero.css', 'style.css', 'tree.js', 'tree51.css', 'limone/main.js']) {
+  for (const name of ['app.js', 'home.js', 'hero.js', 'library.js', 'hero.css', 'style.css', 'tree.js', 'tree51.css', 'people.js', 'people51.css', 'limone/main.js']) {
     assert.ok(refs.includes('/v51/' + name), '/v51/' + name + ' 를 /v51/ 절대 경로로 부른다');
   }
-  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'tree.js', 'limone/main.js']) {
+  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'tree.js', 'people.js', 'limone/main.js']) {
     assert.equal(refs.includes('/v5/' + name), false, '/v5/' + name + ' 대신 /v51/ 갈라진 파일을 부른다');
   }
   assert.ok(v51.includes('/v5/limone/lang/'), 'limone/lang/* 사전도 /v5/ 절대 경로로 부른다');

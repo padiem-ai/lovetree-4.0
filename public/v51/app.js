@@ -91,7 +91,7 @@ const LT=(()=>{
  }
 
  // #3000 묶음 F: 대문 모듈(door.js)이 아직 다 실리기 전에 놀이 창을 열어도 멈추지 않게 Door 를 가려서 부른다.
- function quiet(){if(globalThis.Door)Door.rest();TreePage.rest();Reel.rest();Places.drop()}
+ function quiet(){if(globalThis.Door)Door.rest();TreePage.rest();Reel.rest();Places.rest()}
  // 화면: 홈 '/'(들어오지 않았으면 대문), 대문 '/door', 나의 공간 '/space', 트리 '/tree?t=번호'(받은 링크는 ?g=), 심기 전 '/new', 방금 끝낸 놀이 '/result', 랜덤 '/mix', 둘이 하는 방 '/room?k='
  // #3063 M0: 5(/v5/)와 5.1 미리 보기(/v51/)가 같은 코드를 쓴다 — 지금 주소에 맞춰 밑주소를 고른다.
  const base=()=>location.pathname==='/v51'||location.pathname.startsWith('/v51/')?'/v51':'/v5';
@@ -142,6 +142,7 @@ const LT=(()=>{
    $('menu').querySelector('[data-do=trees]').classList.toggle('now',now==='trees');$('menu').querySelector('[data-do=lovees]').classList.toggle('now',now==='lovees'||now==='person');
    if(now!=='reel')Reel.drop();
    if(now!=='tree')TreePage.drop();
+   if(now!=='person')Places.drop();
    News.look();
    meFace();
    if(door){Door.draw();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}

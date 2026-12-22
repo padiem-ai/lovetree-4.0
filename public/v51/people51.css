@@ -1,0 +1,59 @@
+/* 러브트리 5.1 — 러비 목록(/v51/lovees) · 사람 화면(/v51/p/<이름>)에만 더하는 모양. /v5/browse.css 뒤에 부른다(#3063 M3, 디자인 v6.17 people.css·pan3.css 의 러비·사람 부분) */
+/* 러비: 찾기 칸 */
+.loveeFind{display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;border-radius:23px;background:var(--card);border:1px solid var(--rule);width:300px;margin:0 0 0 auto}
+.loveeFind input{flex:1;min-width:0;height:100%;padding:0;font-size:16px;outline:0;background:none;color:inherit;border:0}
+.loveeFind i{display:grid;width:18px;color:var(--soft)}
+.loveeFind svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.loveeFind:focus-within{border-color:var(--lemon)}
+#lvTop #lvSort{margin-left:0}
+/* 맨 위 '팔로우한 러비' 줄 */
+#lvFollowing{margin:6px 0 20px}
+#lvFollowing[hidden]{display:none}
+#lvFollowing h2{margin:0;font-size:18px;font-weight:780;letter-spacing:-.04em}
+#lvFollowing .rail{gap:12px;padding-top:8px}
+.lfDot{flex:none;display:grid;justify-items:center;align-content:start;gap:6px;width:72px;min-height:44px}
+.lfDot span{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:13px;font-weight:650}
+/* 첫 글자 동그라미 */
+.avatar[class*=lvHue],.loveeHead .avatar[class*=lvHue]{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:50%;color:#2b2613;font-size:22px;font-weight:820;font-style:normal;line-height:1}
+.avatar.avatar.lvHue0{background:#ffd4d7}.avatar.avatar.lvHue1{background:#e3dbff}.avatar.avatar.lvHue2{background:#ffdbad}.avatar.avatar.lvHue3{background:#ddefa1}.avatar.avatar.lvHue4{background:#bfece7}.avatar.avatar.lvHue5{background:#cedffd}.avatar.avatar.lvHue6{background:#ffeb97}
+/* 좋아하는 사람: 보이는 칩 28px, 누름 칸 44px */
+.loveeTags{display:flex;gap:6px;min-width:0;margin:-8px 0}
+.loveeTags button{flex:0 1 auto;min-width:44px;height:44px;padding:0;display:grid;align-items:center}
+.loveeTags span{height:28px;line-height:28px;padding:0 10px;border-radius:8px;font-size:13px;font-weight:680;background:color-mix(in srgb,var(--ink) 9%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 팔로우 상태를 읽기 전 */
+#lvBody.lvAsk .cardFollow{visibility:hidden}
+#lvBody>.brNone{grid-column:1/-1}
+.lvTrouble{flex-direction:column;gap:14px}
+.lvTrouble button{height:44px}
+/* 사람: 재생 */
+#pnHero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(20px,2.6vw,48px);align-items:center;margin-top:14px}
+#pnHero[hidden]{display:none}
+#pnStage{position:relative;height:clamp(200px,calc(100dvh - 470px),420px);aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#26292a}
+#pnPic,#pnSlot,#pnSlot>*{position:absolute;inset:0;width:100%;height:100%;border:0}
+#pnPic{object-fit:cover}
+#pnLine{margin:0;font-size:26px;font-weight:800;letter-spacing:-.05em;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#pnFrom{margin:8px 0 0;color:var(--soft);font-size:16px}
+#pnPlay{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+#pnPlay button{height:44px;padding:0 20px;border-radius:22px;font-size:15.5px;font-weight:740;white-space:nowrap}
+#pnActs{display:flex;align-items:center;gap:12px}
+/* 사람: 순간 카드마다 담기 */
+#pnMany{height:44px;min-width:44px}
+.pnCard{flex:none;width:clamp(152px,14.2vw,264px);display:grid;gap:8px;align-content:start;scroll-snap-align:start}
+.pnCard .momentCard{width:100%;min-width:0}
+.pnCard.on img{outline:3px solid var(--lemon);outline-offset:2px}
+.pnCard .pnSave{justify-self:start;max-width:100%;height:44px;padding:0 14px;border-radius:22px;font-size:14px;font-weight:700}
+#pnTrees .rail>.cover{flex:none;width:clamp(170px,16vw,264px)}
+#personPage .pnLovee{flex:none;gap:10px;padding:5px 16px 5px 5px;border-radius:26px}
+.pnLovee .avatar{width:36px;height:36px;font-size:16px}
+@media(max-width:760px){
+ .loveeFind{width:auto;flex:1 0 100%;order:3;margin:0}
+ #lvTop #lvSort{margin-left:auto}
+ #lvFollowing{margin-top:16px}
+ #pnTop .to41{display:none}      /* 앱 머리줄에 같은 단추가 있다. 폰에서는 한 줄을 따로 차지한다 */
+ #pnHero{display:block;margin-top:12px}
+ #pnStage{height:auto;margin:0 -16px;border-radius:0}
+ #pnLine{font-size:20px;margin-top:12px;-webkit-line-clamp:2}
+ #pnFrom{font-size:14.5px;margin-top:4px}
+ #pnPlay{margin-top:12px;gap:8px}
+ #pnPlay button{padding:0 15px}
+}
