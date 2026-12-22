@@ -15,6 +15,9 @@ const root=document.getElementById('arcade').attachShadow({mode:'open'});
 root.adoptedStyleSheets=[land,await sheet('/v5/limone/play.css')];
 root.innerHTML='<div class="land play"><dialog id="modal" aria-labelledby="dialogTitle"><div id="panel"></div></dialog></div>';
 const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
+// #3063: 5.1 만의 이름 · 규칙 한 줄 · 발견 목록을 끼우는 자리(public/v51/limone/plays51.js 가 채운다). 5 에서는 비어 있어 화면이 그대로다.
+export const hooks={};
+const ruleLine=(r,before)=>{const t=hooks.rule?.(r,before);return t?'<p class="stRule">'+esc(t)+'</p>':''};
 const world=root.firstElementChild,modal=$('#modal'),panel=$('#panel');
 let film=null,shown='',scene=0,poll=0,now=null,sound=false,hush=false,hook=null;
 export const stamp=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
@@ -43,7 +46,7 @@ function round(before,m,after){
    panel.innerHTML=shutButton+'<div class="flow"><div class="before"></div><div class="film"><div class="screen"></div><div class="spread"></div></div><div class="after"></div></div>';
    $('.exit').onclick=leave
  }
- $('.before').innerHTML=before;$('.after').innerHTML=after;$('.film').hidden=!m;$('.flow').classList.toggle('alone',!m);
+ $('.before').innerHTML=before;$('.after').innerHTML=after;if(now)$('.after .answers')?.insertAdjacentHTML('beforebegin',ruleLine(now,before));$('.film').hidden=!m;$('.flow').classList.toggle('alone',!m);
  raise('round');
  if(!m){film?.drop();film=null;shown='';return}
  // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤도 우리 단추(#filmPlay)로 다룬다(닫기는 exit, 영상 수단은 그대로).
@@ -72,7 +75,7 @@ function write(got,none){
 }
 
 // ---------- 판 ----------
-const pairs=['duo','duel','talk'];
+const pairs=['duo','duel','talk'],STAGED=['relay','talk','duo','duel','meet','yeotalk','gather'];
 // #3000 묶음 E: 2판 새 놀이 7종. 판마다 정해진 순간(boards)으로 논다.
 const CAP={whothis:3,cup:16,past:8,person:8,kin:8,first:1};
 const NEW7=['past','person','whothis','first','faces','cup','kin'];
@@ -100,17 +103,17 @@ const ROOM_CODE={room_expired:'roomExpired',room_closed:'roomClosed',room_blocke
 const roomSay=e=>{const k=ROOM_CODE[String(e?.code||'')];return k?T(k):''};
 // #3000: 놀이 이름과 한 줄 소개는 사전 열쇠로 보여 준다(저장되는 이름은 그대로 두어 언어를 바꿔도 판이 이어진다).
 const GAME_TEXT={laugh:['laughAndYouLose','theMomentYouLaughedGrows'],woni:['inLoveInThree','resceneWoniJustThreeLooks'],men:['resistTheWorldsMostHandsome','onceAroundByPlane'],counter:['andOneMore','answerWithAMomentYou'],duo:['tryItTogether','gameDuoDesc'],duel:['duelForTwo','oneMoreOrYouLose'],talk:['talkingInClips','repliesOneSceneAtA'],stop:['stopItHere','whereDidYouStop'],meet:['howDidWeMeetHere','theMinuteTwoFansMet'],then:['meBackThen','myHeartThenAndNow'],relay:['relay','youreTheNextRunner'],jk:['whatAChoiceJungKook','fromNowBackToDebut'],san:['whatAChoiceSan','aChoiceThatRewindsTime'],back:['fallingInReverse','findTheYearYouFell'],gather:['theGatheringMoment','whereFiveLightsMeet'],one:['oneMoment2','thumpStampItHere'],yeo:['theDayIFellFor','iDidntKnowHisName'],suga:['timesSugaLost','didHeLetThemWin'],v:['howWellDoYouKnow','guessTheNextLine'],jimin:['jiminsToDoList','aLeafForEveryLaugh'],six:['sixMomentsNoWords','theFaceThatStayed'],plant:['plantItHere','compareHeartsWithAFriend'],deny:['inDenial','fineIm30YearsLate'],binge:['allNightDrama','oneMoreEpisodeTonight'],yeotalk:['yeosang132','aReplySentAtThe']};
-export const titleOf=g=>GAME_TEXT[g?.id]?T(GAME_TEXT[g.id][0]):String(g?.title||'');
+export const titleOf=g=>hooks.name?.(g?.id)?hooks.name(g.id):GAME_TEXT[g?.id]?T(GAME_TEXT[g.id][0]):String(g?.title||'');
 export const descOf=g=>GAME_TEXT[g?.id]?T(GAME_TEXT[g.id][1]):String(g?.desc||'');
 export const titleByName=name=>{for(const g of catalog.values())if(g.title===name)return titleOf(g);return name};
 // #3060 A-2·A-3(혜림 확정 1차): 놀이 메뉴에는 열두 놀이만 보인다. 분류는 여섯(입덕 순간·명장면·웃참·덕력 테스트·다시 피어난 순간·같이 하기).
 // 나머지 열여덟은 메뉴에서만 숨고 서버 놀이 표·옛 트리는 그대로 둔다. 새 이름은 메뉴 카드 제목만 바뀐다(놀이 안 제목은 titleOf 그대로).
 export const MENU=[['crush','catCrush',['whothis','first','cup','kin']],['scene','catScene',['binge','yeo']],['laugh','dontLaugh',['laugh']],['quiz','catQuiz',['v']],['back','rewind',['past']],['together','catTogether',['talk','stop','relay']]];
-const MENU_NAME={binge:'menuPlay.binge',yeo:'menuPlay.yeo',laugh:'menuPlay.laugh',v:'menuPlay.v',past:'menuPlay.past',talk:'menuPlay.talk',stop:'menuPlay.stop',relay:'menuPlay.relay'};
-export const menuName=g=>MENU_NAME[g?.id]?T(MENU_NAME[g.id]):titleOf(g);
+export const MENU_NAME={binge:'menuPlay.binge',yeo:'menuPlay.yeo',laugh:'menuPlay.laugh',v:'menuPlay.v',past:'menuPlay.past',talk:'menuPlay.talk',stop:'menuPlay.stop',relay:'menuPlay.relay'};
+export const menuName=g=>hooks.name?.(g?.id)?hooks.name(g.id):MENU_NAME[g?.id]?T(MENU_NAME[g.id]):titleOf(g);
 // 레몬 친구의 놀이 상자
 function guide(i){
- pop('<h2 id="dialogTitle">'+T('gameBoxOf',{x:buddyName(i)})+'</h2><div class="notes">'+[...catalog.values()].filter(g=>g.characterId===i).map(g=>'<button data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+titleOf(g)+'</b></button>').join('')+'</div>');
+ pop('<h2 id="dialogTitle">'+T('gameBoxOf',{x:buddyName(i)})+'</h2><div class="notes">'+[...catalog.values()].filter(g=>g.characterId===i&&(!hooks.shown||hooks.shown(g.id))).map(g=>'<button data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+titleOf(g)+'</b></button>').join('')+'</div>');
  $$('[data-game]').forEach(b=>b.onclick=()=>open(b.dataset.game))
 }
 function open(id,{incoming=null,own=null}={}){
@@ -218,6 +221,8 @@ function renderRound(r){
   tail=pickList(rows,at);options=[T('plantThisMoment')]
  }else if(id==='deny')options=[T('notYet2'),T('iAdmitIt')];
  else if(id==='binge')options=[T('endHere'),last?T('allNighterDone'):T('oneMoreEpisode')];
+ // #3063: 정해 둔 판의 앞사람 글 · 만남은 실제 러비가 남긴 것이 아니다 — '러브트리 추천'이라고 밝힌다.
+ if(!r.custom&&!r.incoming&&STAGED.includes(id))label=T('lovetreePick')+' · '+label;
  if(r.custom){if(id==='laugh')top='';if(id==='one'||id==='plant')top='';
   tail='<div class="custom-rail">'+rows.map((m,i)=>'<button data-option="'+i+'" aria-pressed="'+(i===at)+'">'+(i+1)+'</button>').join('')+'</div>'
  }
@@ -271,7 +276,7 @@ function renderRound(r){
    if(i===1||log.length>=6){const mark=scene;(i===1?thud():Promise.resolve()).then(()=>{if(scene===mark)finish(r,T('nthChoice',{n:log.length,x:choice}))});return}
    r.at=(at+1)%n;return renderRound(r)
   }
-  if(id==='relay'&&last&&!i){log.pop();return write(item=>{rows.push(item);finish(r,T('runnerN',n+1),n)},()=>renderRound(r))}
+  if(id==='relay'&&last&&!i){log.pop();return write(item=>{rows.push(item);finish(r,r.incoming||r.custom?T('runnerN',n+1):T('youveGotTheBaton'),n)},()=>renderRound(r))}
   if(id==='one'){m.shape=choice;return finish(r,T(choice==='하트'?'heartForm':choice==='별'?'starForm':'drop')+' · '+stamp(m.hit))}
   if(id==='plant')return finish(r,T('nthChoice',{n:at+1,x:m.note}));
   if(id==='laugh'&&i){return loss(T('laughedAt',at+1))}
@@ -312,6 +317,8 @@ function newRound(id,{g,incoming,own}){
 // 뭐야, 이 사람? — 큰 글 한 줄과 재생 단추 하나. 누르면 그 구간만 나오고, [빠졌어]면 끝·[아직]이면 다음 순간.
 function whothis(r){
  if(!r.rows.length)return LT.toast(T('noSavedMoments'));
+ // #3063: 5.1 은 목록에서 골라 본다. 받은 링크와 내 순간으로 하는 판은 전처럼 바로 시작한다.
+ if(hooks.whothis&&!r.incoming&&!r.custom)return hooks.whothis(kit,r);
  const all=r.rows.map(brief);let i=0;now=r;
  const ask=()=>{now=r;pop('<div class="askBox">'+lemon(r.g.characterId)+'<h2 id="dialogTitle">'+esc(T('whoIsThis'))+'</h2>'+'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+'<div class="answers here"><button class="askPlay" aria-label="'+esc(T('play2'))+'">'+icon('play')+'</button></div></div>','round');$('.askPlay').onclick=()=>watch();bindGuide(r.id);autoGuide(r.id,r)};
  const watch=()=>{const m=all[i];r.rows=[m];
@@ -322,19 +329,18 @@ function whothis(r){
   $('[data-a="2"]').onclick=()=>{r.data={n:i+1,top:m.note||''};finish(r,T('fellFor')+' · '+T('whoIsThis'))};
   // #3021: 놀이가 발견 게시물(뭐야, 이 사람? / 뭐야, 이거?)로 이어진다 — 올리기·보기·반응·다음 발견.
   if($('[data-a="3"]'))$('[data-a="3"]').onclick=()=>discoveryPublish(m);
-  if($('[data-a="4"]'))$('[data-a="4"]').onclick=()=>discoveryBrowse();
+  if($('[data-a="4"]'))$('[data-a="4"]').onclick=()=>discoveryBrowse(m);
  };
  ask();
 }
 // ---------- #3021 발견 게시물: 뭐야, 이 사람? / 뭐야, 이거? ----------
 // 올리기(공개 범위 고르기 · 공개로 올릴 때 공개 아이디가 없으면 4.x 공개 아이디 만들기로 먼저) · 보기 · 반응(나도 빠졌어·저장) · 다음 발견.
 // 다음 발견은 실제 다른 공개 게시물 목록에서 고르고 같은 영상으로 돌아가지 않는다. 본 것은 이 기기에 기억한다(lt72.discoverSeen).
-// 수는 서버가 센 실제 기록만 보여 준다(지어낸 수 없음). 실제 기록이 없을 때만 보여 주는 예시에는 '러브트리 추천' 표시를 붙인다.
+// 수는 서버가 센 실제 기록만 보여 준다(지어낸 수 없음). 공개된 발견이 없으면 예시를 지어내지 않고 없다고 말한다(#3063).
 const discSeenIds=()=>{const v=readJson('discoverSeen',[]);return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]};
 const markDiscSeen=id=>{if(!id)return;const list=[id,...discSeenIds().filter(x=>x!==id)].slice(0,80);storeLocal('discoverSeen',JSON.stringify(list))};
 const DISC_TYPES=['person','ai','study','music','game','etc'];
 const discTypeText=k=>({person:T('discoverTypePerson'),ai:T('discoverTypeAi'),study:T('discoverTypeStudy'),music:T('discoverTypeMusic'),game:T('discoverTypeGame')})[k]||T('discoverTypeEtc');
-const pickSample=()=>({discoveryId:'',pick:true,source:'',videoId:'',title:T('discoverPickTitle'),subjectName:'',subjectType:'etc',reason:T('discoverPickReason'),visibility:'public',owner:{handle:''},counts:{fell:0,saved:0},reacted:{fell:false,saved:false},mine:false});
 // 공개 아이디가 없으면 4.x 와 같은 길(PUT /api/account/handle)로 먼저 만든다.
 function discoveryHandle(then){
  pop('<h2 id="dialogTitle">'+esc(T('discoverNeedHandle'))+'</h2><div class="discForm"><label>'+esc(T('discoverMakeHandle'))+'<input id="discHandle" maxlength="20" placeholder="'+esc(T('discoverHandlePlaceholder'))+'" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div><div class="answers"><button class="main" id="discHandleGo">'+esc(T('discoverMakeHandle'))+'</button><button id="discHandleNo">'+esc(T('close'))+'</button></div>','round');
@@ -373,14 +379,17 @@ async function discoveryNext(current){
  const seen=new Set(discSeenIds()),video=current&&current.videoId||'',selfId=current&&current.discoveryId||'';
  return list.find(it=>it&&it.discoveryId&&it.discoveryId!==selfId&&it.videoId!==video&&!seen.has(it.discoveryId))||null
 }
-async function discoveryBrowse(){
+async function discoveryBrowse(m=null){
  let list=null;try{list=await account.discoverList({})}catch(e){
   if(sanctionErr(e))return;
   pop('<h2 id="dialogTitle">'+esc(T('discoverPickTitle'))+'</h2><p class="faceSay">'+esc(T('listLoadFailed'))+'</p><div class="answers"><button class="main" id="discRetry">'+esc(T('loadFailedRetry'))+'</button><button id="discClose">'+esc(T('close'))+'</button></div>','round');
-  const r=$('#discRetry');if(r)r.onclick=()=>{void discoveryBrowse()};const c=$('#discClose');if(c)c.onclick=()=>shut();return
+  const r=$('#discRetry');if(r)r.onclick=()=>{void discoveryBrowse(m)};const c=$('#discClose');if(c)c.onclick=()=>shut();return
  }
  const seen=new Set(discSeenIds());
- discoveryView(list.find(it=>it&&it.discoveryId&&!seen.has(it.discoveryId))||pickSample());
+ const next=list.find(it=>it&&it.discoveryId&&!seen.has(it.discoveryId));if(next)return discoveryView(next);
+ pop('<h2 id="dialogTitle">'+esc(T('discoverBrowse'))+'</h2><p class="faceSay discNone">'+esc(T('discoverNoMore'))+'</p><div class="answers">'+(m?'<button class="main" id="discPostFirst">'+esc(T('discoverPost'))+'</button>':'')+'<button id="discClose">'+esc(T('close'))+'</button></div>','round');
+ if(m)$('#discPostFirst').onclick=()=>discoveryPublish(m);
+ $('#discClose').onclick=()=>shut();
 }
 function discoveryView(item){
  if(!item)return LT.toast(T('discoverNoMore'));
@@ -388,14 +397,14 @@ function discoveryView(item){
  const draw=()=>{
   const c=item.counts||{fell:0,saved:0},me=item.reacted||{fell:false,saved:false},who=item.owner&&item.owner.handle||'';
   const tc=typeof item.targetCountry==='string'&&/^[a-z]{2}$/i.test(item.targetCountry)?item.targetCountry.toLowerCase():'';
-  pop('<h2 id="dialogTitle">'+esc(item.title||'')+'</h2>'+(item.pick?'<p class="discPick">'+esc(T('lovetreePick'))+'</p>':'')
+  pop('<h2 id="dialogTitle">'+esc(item.title||'')+'</h2>'
    +'<div class="discBody">'+(item.subjectName?'<p class="discWho"><b>'+esc(item.subjectName)+'</b> <small>'+esc(discTypeText(item.subjectType))+'</small></p>':'')
    +(tc?'<p class="discCountryLine" data-country="'+esc(tc)+'">'+esc(T('discoverCountryLine',{x:landName(tc)}))+'</p>':'')
    +(item.reason?'<p>'+esc(item.reason)+'</p>':'')
    +(who||item.aiTester===true?'<p class="discOwner">'+(who?esc(T('discoverOwner'))+' @'+esc(who):'')+(item.aiTester===true?' <em class="discAi">'+esc(T('discoverTypeAi'))+'</em>':'')+'</p>':'')
    +'<p class="discCounts">'+esc(T('discoverCountsN',{a:Number(c.fell||0),b:Number(c.saved||0)}))+'</p></div>'
    +'<div class="answers discActs"><button id="discFell" aria-pressed="'+me.fell+'">'+esc(T('discoverFell'))+' '+Number(c.fell||0)+'</button><button id="discSaved" aria-pressed="'+me.saved+'">'+esc(T('discoverSaved'))+' '+Number(c.saved||0)+'</button><button id="discNext" class="main">'+esc(T('discoverNext'))+'</button><button id="discClose">'+esc(T('close'))+'</button></div>','round');
-  const react=async kind=>{if(item.pick||!item.discoveryId){LT.toast(T('discoverExampleOnly'));return}try{const out=await account.discoverReact(item.discoveryId,kind,!me[kind]);item.counts=out.counts||item.counts;item.reacted=out.reacted||item.reacted;draw()}catch(e){if(!sanctionErr(e))LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}};
+  const react=async kind=>{try{const out=await account.discoverReact(item.discoveryId,kind,!me[kind]);item.counts=out.counts||item.counts;item.reacted=out.reacted||item.reacted;draw()}catch(e){if(!sanctionErr(e))LT.toast(e&&String(e.message||'')==='401'?T('logIn'):T('pleaseTryAgain'))}};
   $('#discFell').onclick=()=>react('fell');
   $('#discSaved').onclick=()=>react('saved');
   $('#discNext').onclick=async()=>{markDiscSeen(item.discoveryId);let next=null;try{next=await discoveryNext(item)}catch{}if(next)discoveryView(next);else LT.toast(T('discoverNoMore'))};
@@ -417,10 +426,11 @@ function firstPlay(r){
   const t=film?.ready&&film.time>0?film.time:null;
   const at=t!=null&&t>=m.start-.5?Math.min(m.end,Math.max(m.start,t)):m.hit;
   film?.pause();
-  let total=1;try{await account.countPlay('first');const c=await account.playCounts({game:'first'});total=(c.games.find(x=>x.game==='first')||{}).total||1}catch{}
-  r.data={lands:[],n:total,top:stamp(at)};
+  // #3063: 수를 못 읽으면 지어내지 않고 내 초만 적는다.
+  let total=0;try{await account.countPlay('first');const c=await account.playCounts({game:'first'});total=Number((c.games.find(x=>x.game==='first')||{}).total)||0}catch{}
+  r.data={lands:[],...(total?{n:total}:{}),top:stamp(at)};
   const own={...m,momentKey:newKey(),start:Math.max(0,at-4),hit:at,end:at+4,note:m.note||''};
-  finish({...r,rows:[own]},T('myWorld',{a:stamp(at),b:String(total)}),0);
+  finish({...r,rows:[own]},total?T('myWorld',{a:stamp(at),b:String(total)}):T('stoppedAtX',{x:stamp(at)}),0);
  };
 }
 // 나라별 얼굴 지도 — 공개 발견 게시물의 대상 나라 집계(서버 /api/v5/discoveries/countries)만 보여 준다.
@@ -526,7 +536,7 @@ function personPlay(r){
 function kinPlay(r){
  now=r;modal.style.setProperty('--tone',r.g.color);
  pop('<h2 id="dialogTitle">'+esc(titleOf(r.g))+'</h2><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'
-  +'<p class="faceSay kinSoon">'+esc(T('kinComingSoon'))+'</p><p class="kinHint">'+esc(T('kinConsentHint'))+'</p>'
+  +'<p class="faceSay kinSoon">'+esc(T('kinComingSoon'))+'</p><p class="kinHint">'+esc(T('kinConsentHint'))+'</p>'+ruleLine(r,'')
   +'<div class="answers"><button class="main" id="kinConsentGo">'+esc(T('kinGoConsent'))+'</button></div>','round');
  bindGuide(r.id);autoGuide(r.id,r);
  $('#kinConsentGo').onclick=()=>{shut();if(typeof LT.me==='function')LT.me({focus:'match'})};
@@ -535,7 +545,7 @@ function kinPlay(r){
 // ---------- 멈춰 봐 ----------
 // 영상이 흐르는 동안 [여기] 한 번. 내 빛 → 친구 빛 → 몇 초 차이인지 → 친구의 앞뒤 7초.
 function halting(r,m){
- const friend=r.incoming?T('friend'):buddyName(r.g.characterId),cord=line(m,friend,$('.screen')),box=$('.answers'),word=$('.hush'),mark=scene;$('.film').append(cord.el);
+ const friend=r.incoming?T('friend'):T('lovetreePick'),cord=line(m,friend,$('.screen')),box=$('.answers'),word=$('.hush'),mark=scene;$('.film').append(cord.el);
  const live=()=>scene===mark;
  const tell=text=>{const n=document.createElement('strong');n.className='bang';n.textContent=text;word.replaceChildren(n);bang(n)};
  const theirs=()=>film?.play({...m,start:Math.max(0,m.hit-3),end:m.hit+4});
@@ -610,7 +620,7 @@ async function two(g,key=''){
    const who=v.role===-1?T('watchingTogether'):active?T('myTurn'):T('friendsTurn');
    const inviteText=T('inviteAFriend');
    const top='<div class="twins">'+lemon(0)+'<svg viewBox="0 0 70 66"><path d="M20 65Q62 37 26 28T13 2"/><path d="M49 65Q10 37 44 28T57 2"/></svg>'+lemon(spec.characterId)+'</div><h3>'+T('meXFriend')+'</h3>';
-   const controls=active?pickList(opts,at)+'<input type="text" maxlength="44" placeholder="'+T('yourLine')+'" aria-label="'+T('yourLine')+'"><div class="answers"><button id="send">'+({duel:T('andOneMore'),talk:T('reply'),duo:T('plantTogether')}[spec.id])+'</button><button id="write">'+T('writeMine')+'</button>'+(v.rev?'<button id="done">'+(spec.id==='duel'?T('iLose'):T('finishTree'))+'</button>':'')+'</div>':'';
+   const controls=active?pickList(opts,at)+'<input type="text" maxlength="44" placeholder="'+T('yourLine')+'" aria-label="'+T('yourLine')+'">'+(v.rev?'':ruleLine({id:spec.id,rows:opts},''))+'<div class="answers"><button id="send">'+({duel:T('andOneMore'),talk:T('reply'),duo:T('plantTogether')}[spec.id])+'</button><button id="write">'+T('writeMine')+'</button>'+(v.rev?'<button id="done">'+(spec.id==='duel'?T('iLose'):T('finishTree'))+'</button>':'')+'</div>':'';
    round(title(spec,who+' · '+v.rev+' / 6')+(spec.id==='duel'?cards(v,rows):top+conversation(rows)),rows.at(-1),controls+'<div class="route"><button class="chip" id="invite">'+inviteText+' '+icon('share')+'</button><span id="paired">'+(v.paired?T('youreBothIn'):T('waitingForYourFriend'))+'</span><button class="chip" id="leaveRoom">'+T('logOut')+'</button></div>');
    const token=scene,typed=$('#panel input[type=text]');let busy=false;
    $('#maker').onclick=()=>guide(spec.characterId);
@@ -670,6 +680,8 @@ function restore(play){
   dare:'',versus:'',clientKey:play.clientKey,playId:typeof play.playId==='string'?play.playId:'',createdAt:typeof play.createdAt==='string'?play.createdAt:'',
   draft:true,made:true,mine:true,key:'',who:''};
 }
+// 끼우는 자리(hooks)에 건네는 이 놀이판의 연장.
+const kit={$,$$,pop,round,title,finish,write,shut,guide,bindGuide,brief,sanctionErr,publish:discoveryPublish,hold(r){now=r},get film(){return film}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)film?.pause()});
 export const Arcade={open,guide,own,make,shut,visitor,restore,
  menuName,

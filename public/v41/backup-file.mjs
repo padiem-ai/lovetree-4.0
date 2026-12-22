@@ -17,7 +17,7 @@ export const BACKUP_LIMITS = Object.freeze({
 const TREE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
 const FILE_KEYS = ['skin', 'genre', 'anniversaryDate', 'stayMomentKey', 'kind', 'play', 'looks', 'loose', 'moments'];
-const MOMENT_KEYS = ['start', 'hit', 'end', 'whole', 'out', 'memo', 'ticks', 'shape', 'vertical', 'people', 'year', 'at'];
+const MOMENT_KEYS = ['start', 'hit', 'end', 'whole', 'out', 'memo', 'ticks', 'shape', 'vertical', 'people', 'year', 'at', 'put'];
 const IMPORT_HEADROOM = 2048;
 
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
