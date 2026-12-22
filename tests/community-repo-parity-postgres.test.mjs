@@ -12,6 +12,7 @@ import { createMemoryCommunityRepo } from '../server/testing/memory-community-re
 import { createMemoryFollowRepo } from '../server/testing/memory-follow-repo.js';
 import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
+import { publicSanctionHidden } from '../server/member-sanctions.js';
 
 const url = process.env.LOVETREE_TEST_DATABASE_URL || '';
 const skip = url ? false : '격리 PostgreSQL 시험 주소 없음';
@@ -28,6 +29,39 @@ const shares = [
 ];
 const roles = new Map([['test-actor', 'tester'], ['ai-actor', 'ai_customer']]);
 const roleFor = async ({ subjectId }) => roles.get(subjectId) ?? null;
+
+test('#3122 공개 숨김 제재 판정은 메모리와 PostgreSQL 저장소에서 같다 — 경고·쓰기 제한·기간 지남·해제는 보이고 정지·영구 정지·탈퇴 처리만 숨긴다', { skip }, async t => {
+  t.after(async () => {
+    const pool = await createPool(url, { max: 1 });
+    try {
+      await pool.query("DELETE FROM lovetree_community_member_sanctions WHERE product_id LIKE 'repo-parity-%'");
+      await pool.query("DELETE FROM lovetree_community_moderation_audit WHERE product_id LIKE 'repo-parity-%' AND target_type = 'member'");
+    } finally { await pool.end(); }
+  });
+  const result = await runPair(t, async ({ productId, communityRepo }) => {
+    const subjectId = 'alice', DAY = 86400000, T = Date.parse('2026-12-10T00:00:00.000Z'), iso = ms => new Date(ms).toISOString();
+    const apply = (kind, extra = {}) => communityRepo.applySanction({ productId, subjectId, kind, reason: '시험', endsAt: extra.endsAt ?? null, actorSubjectId: 'admin', at: extra.at ?? iso(T) });
+    const hidden = () => publicSanctionHidden(communityRepo, { productId, subjectId, at: T });
+    const out = [];
+    for (const [kind, endsAt] of [['warn', null], ['restrict_write', iso(T + DAY)], ['suspend', iso(T + DAY)], ['suspend_permanent', null], ['force_withdraw', null]]) {
+      await apply('lift', { at: iso(T - 2000) });
+      await apply(kind, { endsAt, at: iso(T - 1000) });
+      out.push([kind, await hidden()]);
+    }
+    await apply('lift', { at: iso(T + 1000) });
+    await apply('suspend', { endsAt: iso(T - 1000), at: iso(T - 2000) });
+    out.push(['expired_suspend', await hidden()]);
+    await apply('suspend', { endsAt: iso(T + DAY), at: iso(T - 1000) });
+    out.push(['live_suspend', await hidden()]);
+    await apply('lift', { at: iso(T - 500) });
+    out.push(['lifted_suspend', await hidden()]);
+    return out;
+  });
+  assert.deepEqual(result, [
+    ['warn', false], ['restrict_write', false], ['suspend', true], ['suspend_permanent', true], ['force_withdraw', true],
+    ['expired_suspend', false], ['live_suspend', true], ['lifted_suspend', false]
+  ]);
+});
 
 test('댓글 삭제 복원과 관리자 숨김 해제는 서로 다른 저장소 동작이다', async () => {
   const calls = [];

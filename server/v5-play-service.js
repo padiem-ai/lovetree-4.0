@@ -11,6 +11,7 @@ import { ApiError } from './errors.js';
 import { readStoredDocument } from './workspace-service.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS } from './rate-limit.js';
+import { publicSanctionHidden } from './member-sanctions.js';
 
 // /v5/ 놀이 32판 가운데 혼자·내 순간·단계·멈춰 봐·퀴즈 등 29판(방 전용 duo·duel·talk 제외).
 // #3000 묶음 E: 2판 새 놀이 7종(past·person·whothis·first·faces·cup·kin)을 더했다.
@@ -193,7 +194,7 @@ export function createV5PlayService({ repo, productId, workspaceRepo = null, com
         if (await communityRepo.isBlocked({ productId, blockerSubjectId: subjectId, blockedSubjectId: viewerSubjectId })) return '';
       } catch {}
     }
-    if (communityRepo?.currentSanction) { try { if (await communityRepo.currentSanction({ productId, subjectId })) return ''; } catch {} }
+    if (await publicSanctionHidden(communityRepo, { productId, subjectId })) return '';
     if (communityRepo?.listViewerHides && viewerSubjectId) {
       try {
         const rows = await communityRepo.listViewerHides({ productId, subjectId: viewerSubjectId });

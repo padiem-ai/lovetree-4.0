@@ -71,6 +71,13 @@ export async function currentSanctionOf(communityRepo, { productId, subjectId, a
   return effectiveSanction(row, at ?? Date.now());
 }
 
+// 공개 목록에서 주인을 숨길 제재인가 — 4.1 공개 목록과 같은 규칙(살아 있는 정지·영구 정지·탈퇴 처리만).
+// 제재 표가 아직 없는 구간(42P01·42703)은 currentSanctionOf 가 null 로 돌려주고, 그 밖의 조회 실패는 그대로 올린다.
+export async function publicSanctionHidden(communityRepo, { productId, subjectId, at } = {}) {
+  const sanction = await currentSanctionOf(communityRepo, { productId, subjectId, at });
+  return !!(sanction && PUBLIC_HIDDEN_KINDS.has(sanction.kind));
+}
+
 // 쓰기 제한·정지·영구 정지·강제 탈퇴 중이면 기존 오류 응답 모양으로 거절한다.
 export async function assertCanWrite(communityRepo, { productId, subjectId, at } = {}) {
   const sanction = await currentSanctionOf(communityRepo, { productId, subjectId, at });
@@ -107,6 +114,20 @@ const bodyFlag = (request, name) => {
   try { return JSON.parse(typeof request?.body === 'string' ? request.body : String(request?.body || ''))?.[name]; }
   catch { return undefined; }
 };
+const V5_VISIBLE = new Set(['public', 'link']);
+const v5VisibilityOn = request => V5_VISIBLE.has(bodyFlag(request, 'visibility'));
+const v5RoomAction = request => {
+  let body = null;
+  try { body = JSON.parse(typeof request?.body === 'string' ? request.body : String(request?.body || '')); }
+  catch { return 'invalid'; }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return 'invalid';
+  if (body.action === 'leave' || body.leave === true) return 'leave';
+  if (body.action !== undefined) return typeof body.action === 'string' ? body.action : 'invalid';
+  if (body.turn !== undefined) return 'turn';
+  if (body.key !== undefined && body.key !== '') return 'join';
+  return 'create';
+};
+const v5RoomSharedWrite = request => { const action = v5RoomAction(request); return action !== 'leave' && action !== 'invalid'; };
 export const SANCTION_WRITE_ROUTES = Object.freeze([
   { name: 'share_create', method: 'POST', path: /^\/api\/shares$/ },
   { name: 'share_discover_on', method: 'PUT', path: /^\/api\/shares\/[^/]+\/discovery$/ },
@@ -117,7 +138,23 @@ export const SANCTION_WRITE_ROUTES = Object.freeze([
   { name: 'comment_edit', method: 'PATCH', path: /^\/api\/community\/(?:shares\/[^/]+\/(?:moments\/[^/]+\/)?)?comments\/[^/]+$/ },
   { name: 'reaction', method: 'PUT', path: /^\/api\/community\/shares\/[^/]+\/(?:moments\/[^/]+\/)?reaction$/ },
   { name: 'favorite', method: 'PUT', path: /^\/api\/community\/shares\/[^/]+\/favorite$/ },
-  { name: 'stage_vote', method: 'PUT', path: /^\/api\/community\/stages\/[^/]+\/vote$/ }
+  { name: 'stage_vote', method: 'PUT', path: /^\/api\/community\/stages\/[^/]+\/vote$/ },
+  // 5 전용 길 — 공개로 만들기·공개로 바꾸기·공개된 것 고치기·함께하기·투표·추천만 막는다.
+  { name: 'v5_play_public_create', method: 'POST', path: /^\/api\/v5\/plays$/, when: v5VisibilityOn },
+  { name: 'v5_play_public_change', method: 'PATCH', path: /^\/api\/v5\/plays$/, when: v5VisibilityOn },
+  { name: 'v5_play_public_change', method: 'PUT', path: /^\/api\/v5\/plays$/, when: v5VisibilityOn },
+  { name: 'v5_play_count', method: 'POST', path: /^\/api\/v5\/play-counts$/ },
+  { name: 'v5_room_shared', method: 'POST', path: /^\/api\/v5\/rooms$/, when: v5RoomSharedWrite },
+  { name: 'v5_share_state', method: 'PUT', path: /^\/api\/v5\/share-state$/ },
+  { name: 'v5_discovery_public_create', method: 'POST', path: /^\/api\/v5\/discoveries$/, when: v5VisibilityOn },
+  { name: 'v5_discovery_public_edit', method: 'PUT', path: /^\/api\/v5\/discoveries\/[^/]+$/, when: v5VisibilityOn },
+  { name: 'v5_discovery_public_edit', method: 'PATCH', path: /^\/api\/v5\/discoveries\/[^/]+$/, when: v5VisibilityOn },
+  { name: 'v5_discovery_reaction', method: 'POST', path: /^\/api\/v5\/discoveries\/[^/]+\/reactions$/, when: request => bodyFlag(request, 'on') !== false },
+  { name: 'v5_cup_public_create', method: 'POST', path: /^\/api\/v5\/cups$/, when: v5VisibilityOn },
+  { name: 'v5_cup_public_edit', method: 'PUT', path: /^\/api\/v5\/cups\/[^/]+$/, when: v5VisibilityOn },
+  { name: 'v5_cup_public_edit', method: 'PATCH', path: /^\/api\/v5\/cups\/[^/]+$/, when: v5VisibilityOn },
+  { name: 'v5_cup_play', method: 'POST', path: /^\/api\/v5\/cups\/[^/]+\/plays$/ },
+  { name: 'v5_falls', method: 'POST', path: /^\/api\/v5\/falls$/ }
 ]);
 
 export function sanctionWriteRoute(request) {
