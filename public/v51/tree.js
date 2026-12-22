@@ -137,7 +137,7 @@ const TreePage=(()=>{
  const spot=(m=now())=>m.home?.key||tree.key;            // 댓글 · 마음 · 메모가 붙는 트리 번호
  const index=key=>tree.moments.findIndex(m=>m.momentKey===key);
  const writing=()=>document.activeElement===say||!!say.value.trim()||Memo.busy;
- // #3075: 재생기는 Tab 순서에서 빼고, 마우스로 눌러도 우리 단추(#seePlay)로 돌아온다.
+ // #3075: 재생기는 Tab 순서에서 빼고, 마우스로 눌러 초점이 들어가도 우리 단추(#seePlay)로 돌아온다.
  const screen=makeSeatPlayer($('seeSlot'),{
    quiet:still,
    focusBack:()=>$('seePlay'),
