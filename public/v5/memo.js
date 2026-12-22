@@ -210,11 +210,11 @@ const Memo=(()=>{
   const t=TreePage.tree;if(!t)return false;
   const clean=String(text||'').slice(0,2000);
   const part={memo:clean,ticks:Array.isArray(ticks)?ticks:[]};
-  if(t.mix){try{await account.change(TreePage.spot(m.momentKey),m.momentKey,part);return true}catch{LT.toast(T('pleaseTryAgain'));return false}}
+  if(t.mix){try{await account.change(TreePage.spot(m.momentKey),m.momentKey,part);return true}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'));return false}}
   if(!t.mine){LT.toast(T('commentsOnlyPublic'));return false}
   if(!t.key){m.memo=clean;m.ticks=part.ticks;Store.edit(t,d=>{const x=d.moments.find(y=>y.momentKey===m.momentKey);if(x){x.memo=clean;x.ticks=part.ticks}});return true}
   try{await account.change(t.key,m.momentKey,part);m.memo=clean;m.ticks=part.ticks;Store.load().catch(()=>{});return true}
-  catch{LT.toast(T('pleaseTryAgain'));return false}
+  catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'));return false}
  }
  return {paper,tray,grab,write,put,panel,noteRows,shut:()=>show(false),get carrying(){return carrying},get busy(){return carrying||!!writer}}
 })();
