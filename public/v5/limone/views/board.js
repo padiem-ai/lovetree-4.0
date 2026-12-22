@@ -12,7 +12,11 @@ const note='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="
 const toolArt={paper:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h5"/></svg>',pin:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M12 13v7"/></svg>',yarn:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 17c4-8 12-2 16-10"/></svg>',tidy:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h16"/></svg>'};
 const yarnCols=['#ff7184','#e8688d','#d9a520','#fffdf5','#2b2622'];
 export function draw(host,tree,o){
- const had=tree.board||{},save={spots:{...had.spots},words:(had.words||[]).map(w=>({...w})),pins:{...had.pins},kinds:{...had.kinds},ties:(had.ties||[]).map(t=>({...t})),cut:[...(had.cut||[])],paper:had.paper||0};
+ const had=tree.board||{},save={...had,spots:{...had.spots},words:(had.words||[]).map(w=>({...w})),pins:{...had.pins},kinds:{...had.kinds},ties:(had.ties||[]).map(t=>({...t})),cut:[...(had.cut||[])],paper:had.paper||0};      // 이 화면이 모르는 칸(5.1 의 tone · lines …)도 그대로 지니고 저장한다
+ // 실 색은 숫자(이 화면) 또는 {c,w,dash}(5.1) 두 꼴이다. 모르는 값이면 0(핀 색). 바꿀 때 묶음이면 c 만 바꾼다.
+ const bundle=()=>!!save.yarn&&typeof save.yarn==='object'&&!Array.isArray(save.yarn),yarnAt=()=>{const c=bundle()?save.yarn.c:save.yarn;return Number.isInteger(c)&&c>0&&c<yarnCols.length?c:0};
+ // 5.1 은 여섯 너머의 바탕을 tone 에 적고 먼저 읽는다 — 여기서 바탕을 고르면 비워야 5.1 에도 새 바탕이 보인다.
+ const paperTo=n=>{save.paper=n;if(save.tone)save.tone=0};
  mount(host,tree,o,'board',({rows,start,mascot,tile,plus,can})=>'<div class="pinboard"><svg class="ties"></svg><div class="card stay"><div class="stuck">'+mascot+'</div></div>'+rows.map((m,i)=>'<div class="card" data-key="'+m.momentKey+'">'+tile(start+i)+(can?'<button class="pin" aria-label="'+esc(T('pickPinAndCard'))+'"></button>':'<i class="pin"></i>')+'</div>').join('')+(plus?'<div class="card stay">'+plus+'</div>':'')+'</div>'+(can?'<div class="variant tools">'+'<button type="button" data-tool="memo">'+note+'<span>'+esc(T('boardMemo'))+'</span></button><button type="button" data-tool="text">'+icon('pen')+'<span>'+esc(T('boardText'))+'</span></button><button type="button" data-tool="paper">'+toolArt.paper+'<span>'+esc(T('boardPaper'))+'</span></button><button type="button" data-tool="pin">'+toolArt.pin+'<span>'+esc(T('boardPin'))+'</span></button><button type="button" data-tool="yarn">'+toolArt.yarn+'<span>'+esc(T('boardYarn'))+'</span></button><i class="gap"></i><button type="button" data-tool="order">'+toolArt.tidy+'<span>'+esc(T('orderBySpot'))+'</span></button></div>':'<div class="variant" hidden></div>'),
  ({can,onLook,rows,items,selected})=>{
   const board=host.querySelector('.pinboard'),cards=[...board.querySelectorAll('.card')],els=new Map(cards.filter(c=>c.dataset.key).map(c=>[c.dataset.key,c])),svg=board.querySelector('.ties'),sample=!!host.closest('#samples');
@@ -21,9 +25,9 @@ export function draw(host,tree,o){
   const tools={
    memo(){add(50,50,1)},
    text(){add(50,50,0)},
-   paper(){save.paper=((save.paper||0)+1)%papers.length;host.querySelectorAll('[data-paper]').forEach(x=>x.ariaPressed=+x.dataset.paper===save.paper);tint();keep()},
+   paper(){paperTo(((save.paper||0)+1)%papers.length);host.querySelectorAll('[data-paper]').forEach(x=>x.ariaPressed=+x.dataset.paper===save.paper);tint();keep()},
    pin(){const first=[...els.values()][0];if(first)fit(first.dataset.key,first)},
-   yarn(){save.yarn=((save.yarn||0)+1)%yarnCols.length;keep();tie()},
+   yarn(){const c=(yarnAt()+1)%yarnCols.length;save.yarn=bundle()?{...save.yarn,c}:c;keep();tie()},
    order(){save.spots={};lay();keep()}
   };
   host.querySelectorAll('[data-tool]').forEach(b=>{b.onpointerdown=e=>e.stopPropagation();b.onclick=e=>{e.stopPropagation();const f=tools[b.dataset.tool];if(can&&f)f()}});
@@ -71,7 +75,7 @@ export function draw(host,tree,o){
    svg.replaceChildren();for(const at of lines.values())at.say?.remove();lines.clear();const here=items[selected]?.momentKey;
    for(const t of list()){
     const g=document.createElementNS(NS,'g');g.setAttribute('class','tie'+(t.a===here||t.b===here?' near':''));
-    for(const c of ['shade','yarn','core',...can||t.why?['hit']:[]]){const p=document.createElementNS(NS,'path');p.setAttribute('class',c);if(c==='yarn')p.style.stroke=t.auto?'#e8688d':(save.yarn?yarnCols[save.yarn]:pins[(save.pins[t.a]||0)%7]);g.append(p)}
+    for(const c of ['shade','yarn','core',...can||t.why?['hit']:[]]){const p=document.createElementNS(NS,'path');p.setAttribute('class',c);if(c==='yarn')p.style.stroke=t.auto?'#e8688d':(yarnAt()?yarnCols[yarnAt()]:pins[(save.pins[t.a]||0)%7]);g.append(p)}
     svg.append(g);const at={g,say:null};lines.set(t,at);g.onpointerdown=e=>{e.stopPropagation();tell(t)};
     if(t.why&&(t.a===here||t.b===here))tag(t)
    }
@@ -167,7 +171,7 @@ export function draw(host,tree,o){
    box.style.left=Math.min(b.width-w-8,Math.max(8,r.left-b.left+r.width/2-w/2))+'px';box.style.top=(r.top-b.top>h+22?r.top-b.top-h-16:Math.min(b.height-h-8,r.bottom-b.top+10))+'px';mark();
    box.onclick=e=>{const p=e.target.closest('button');if(!p)return;if(p.dataset.p!==undefined)save.pins[k]=+p.dataset.p;else save.kinds[k]=+p.dataset.k;dress(k);mark();tie();aim(k);keep()}
   }
-  host.querySelectorAll('[data-paper]').forEach(b=>b.onclick=()=>{save.paper=+b.dataset.paper;host.querySelectorAll('[data-paper]').forEach(x=>x.ariaPressed=x===b);tint();keep()});
+  host.querySelectorAll('[data-paper]').forEach(b=>b.onclick=()=>{paperTo(+b.dataset.paper);host.querySelectorAll('[data-paper]').forEach(x=>x.ariaPressed=x===b);tint();keep()});
 
   lay();tie();host._ro=new ResizeObserver(lay);host._ro.observe(board);
   if(!sample&&!still.matches){let last=0;const run=now=>{if(!board.isConnected)return;if(now-last>30&&!document.hidden&&lines.size&&board.offsetWidth){last=now;swing(now)}requestAnimationFrame(run)};requestAnimationFrame(run)}
