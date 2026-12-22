@@ -1389,13 +1389,16 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   const gTightNarrow = [...await pressables(g.p, '#homeTop'), ...await pressables(g.p, '#flow')];
   assert.deepEqual(gTightNarrow, [], '손님 390 누름 칸 44px: ' + JSON.stringify(gTightNarrow));
   // 머리줄 메뉴 [순간]·[트리]·[러비] 는 손님을 잠그고 첫 화면에 둔 채 로그인 창만 띄운다.
-  for (const [doName, label] of [['browse', '순간'], ['trees', '트리'], ['lovees', '러비']]) {
+  // #3094 묶음 ㄴ: 휴대폰 아래 메뉴는 다섯이라 [순간]·[러비]는 [트리] 안에 있다 — 390 은 [트리], 1366 은 셋 다 누른다.
+  for (const [doName, label, width] of [['trees', '트리 390', 390], ['browse', '순간', 1366], ['trees', '트리', 1366], ['lovees', '러비', 1366]]) {
     await g.p.evaluate(() => { const j = document.getElementById('join'); if (j.open) j.close(); });
+    await g.p.setViewportSize({ width, height: 844 });
     await g.p.locator('#menu [data-do="' + doName + '"]').click();
     await g.p.waitForFunction(() => document.getElementById('join')?.open === true, null, { timeout: 5000 }).catch(() => {});
     const s = await g.p.evaluate(() => ({ path: location.pathname, join: document.getElementById('join').open, nick: Store.nick, title: document.getElementById('joinName').textContent, myhome: !document.getElementById('myhome').hidden }));
     assert.deepEqual([s.path, s.join, s.nick, s.title, s.myhome], ['/v51/', true, '', '로그인', true], '손님 잠금 ' + label + ': ' + JSON.stringify(s));
   }
+  await g.p.setViewportSize({ width: 390, height: 844 });
   // 주소로 직접 열어도 /v51/ 첫 화면에 두고 로그인 창을 띄운다.
   await g.p.evaluate(() => { const j = document.getElementById('join'); if (j.open) j.close(); });
   await g.go('/v51/moments');
