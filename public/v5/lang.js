@@ -39,10 +39,11 @@ const Reach=(()=>{
   // 휴대폰처럼 자판이 화면에 올라오는 곳: 글 쓰는 칸에 저절로 초점을 두지 않는다.
   const quiet=()=>innerWidth<=760||matchMedia('(hover:none) and (pointer:coarse)').matches;
   // 연 자리를 적어 둔다. 그 단추가 다시 그려졌으면 같은 단추를, 끝내(last) 나오지 않으면 가장 가까운 자리를 찾는다.
-  function mark(...spare){
-    const e=now()===document.body?null:now(),label=e&&(e.ariaLabel||e.textContent),up=[],path=location.pathname;
+  const mark=(...spare)=>trace(now(),spare);
+  function trace(from,spare=[]){
+    const e=from===document.body?null:from,label=e&&(e.ariaLabel||e.textContent),up=[],path=location.pathname;
     for(let p=e&&(e.parentNode||e.host);p&&p!==document.body&&p!==document;p=p.parentNode||p.host)up.push(p);
-    return last=>{
+    return Object.assign(last=>{
       if(seen(e))return e;
       if(location.pathname!==path)return null;
       for(const p of up){
@@ -52,19 +53,36 @@ const Reach=(()=>{
         if(last&&p.id!=='myhome'&&all.length&&all.length<=12)return all[0]
       }
       return last&&spare.map(f=>f()).find(seen)||null
-    }
+    },{roots:up.filter(p=>p instanceof ShadowRoot),path})
   }
-  // 닫은 뒤 화면이 다시 그려지며 초점을 잃을 수 있어 잠깐 지켜본다. 그사이 다른 곳에 초점이 갔으면 건드리지 않는다.
+  // 닫은 뒤 화면이 (느린 기기에서는 한참 뒤에, 여러 번) 다시 그려지며 연 단추가 새것으로 바뀔 수 있다. 시각을 정해 두지 않고 다시 그려질 때마다 본다.
+  // 지켜보는 것은 늘 하나다: 다른 창을 열거나, 초점이 다른 곳으로 가거나, 누르면 끝난다 — 먼저 닫은 창이 나중에 닫은 창의 초점을 가져가지 않는다.
+  let after=null;               // {find, own: 우리가 둔 자리, near: 연 단추가 없어 가까운 자리에 둔 때, late}
+  function forget(){if(!after)return;after.eye.disconnect();clearTimeout(after.timer);cancelAnimationFrame(after.frame);after=null}
+  function look(){
+    const me=after;if(!me)return;me.frame=0;
+    if(location.pathname!==me.find.path)return forget();
+    if(document.querySelector('dialog[open]')||!document.hasFocus())return;
+    const a=now(),lost=!a||a===document.body||!seen(a);
+    if(!lost&&a!==me.own)return forget();
+    if(!lost&&!me.near)return;
+    const home=me.find(),to=home||(lost&&me.late?me.find(true):null);
+    if(to&&to!==a){me.own=to;me.near=!home;put(to)}
+  }
   function back(find){
-    const go=last=>{const a=now();if(a&&a!==document.body&&seen(a)||document.querySelector('dialog[open]'))return;put(find(last))};
-    put(find());for(const ms of [60,200,450,800])setTimeout(go,ms,ms===800)
+    forget();
+    const me=after={find,own:null,near:false,late:false,frame:0,eye:new MutationObserver(()=>{me.frame||=requestAnimationFrame(look)})};
+    for(const r of [document.body,...find.roots])me.eye.observe(r,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class','style','disabled']});
+    me.timer=setTimeout(()=>{me.late=true;look()},800);      // 이만큼 나오지 않으면 가까운 자리에 두되, 연 단추가 나오면 그리로 옮긴다
+    look()
   }
-  let pop=null;                 // 열려 있는 작은 목록 {box, by, shut}
+  let pop=null;                 // 열려 있는 작은 목록 {box, by, find, shut}. 연 단추가 다시 그려졌으면 opener() 가 새것을 준다
+  const opener=()=>pop.by.isConnected?pop.by:pop.by=pop.find()||pop.by;
   const covers=[],hid=new Set();
   const wide=(by,v)=>{if(by)by.setAttribute('aria-expanded',String(v))};
-  function small(box,by,shut,first){pop={box,by,shut};wide(by,true);put(first||list(box)[0])}
-  function gone(box){if(pop&&pop.box===box){wide(pop.by,false);pop=null}}
-  const leave=home=>{const {box,by,shut}=pop;shut();gone(box);if(home)put(by)};
+  function small(box,by,shut,first){forget();pop={box,by,find:trace(by),shut};wide(by,true);put(first||list(box)[0])}
+  function gone(box){if(pop&&pop.box===box){wide(opener(),false);pop=null}}
+  const leave=(home,on)=>{const {box,find,shut}=pop,by=opener();shut();gone(box);if(on)put(by);else if(home)back(find)};      // on: Tab 으로 나가는 중 — 두고 바로 다음 차례로 간다
   const top=()=>covers[covers.length-1],active=()=>covers.filter(c=>c.when()).pop();
   function shade(){
     hid.forEach(e=>e.removeAttribute('aria-hidden'));hid.clear();
@@ -73,7 +91,7 @@ const Reach=(()=>{
       if(s!==p&&!s.hasAttribute('aria-hidden')&&!s.matches(ABOVE)&&!covers.slice(covers.indexOf(c)).some(o=>o.box===s)){s.setAttribute('aria-hidden','true');hid.add(s)}
   }
   function cover(box,home,{first=null,when=()=>true,inner=()=>null}={}){
-    const i=covers.findIndex(c=>c.box===box);if(i>=0)covers.splice(i,1);
+    forget();const i=covers.findIndex(c=>c.box===box);if(i>=0)covers.splice(i,1);
     covers.push({box,home,when,inner});put(first||list(box)[0]);shade()
   }
   function uncover(box){const i=covers.findIndex(c=>c.box===box);if(i<0)return;const [c]=covers.splice(i,1);shade();back(c.home)}
@@ -94,8 +112,8 @@ const Reach=(()=>{
     const a=now(),back=e.shiftKey,stop=x=>{e.preventDefault();put(x)};
     if(pop&&seen(pop.box)){
       const all=list(pop.box),i=all.indexOf(a);
-      if(i<0)return a===pop.by&&back?leave(false):stop(all[back?all.length-1:0]);
-      if(back&&i===0){e.preventDefault();leave(true)}else if(!back&&i===all.length-1)leave(true);      // 연 단추에서 다음 차례로 이어진다
+      if(i<0)return a===opener()&&back?leave(false):stop(all[back?all.length-1:0]);
+      if(back&&i===0){e.preventDefault();leave(true)}else if(!back&&i===all.length-1)leave(true,true);      // 연 단추에서 다음 차례로 이어진다
       return
     }
     const c=top();if(!c||!seen(c.box))return;
@@ -119,13 +137,15 @@ const Reach=(()=>{
     // 한글을 조합하는 중의 Esc 는 글자의 것이다. 창을 닫지 않는다.
     if(e.key==='Escape'&&(e.isComposing||e.keyCode===229)){e.stopImmediatePropagation();return}
     if(['Tab','Home','End'].includes(e.key)||e.key?.startsWith('Arrow')||['Enter',' '].includes(e.key)&&!now()?.matches(FIELD))document.documentElement.dataset.keys='1';
+    // 다시 그려지는 틈에 누른 키도 제자리에서 이어진다. 가까운 자리에서 키를 누르면 그 자리를 쓰는 것이다.
+    if(after){look();if(after&&(e.key==='Tab'||after.near))forget()}
     if(document.querySelector('dialog[open]'))return;
     if(e.key==='Tab'){tab(e);return}
     if(!pop||!seen(pop.box))return;
     if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();leave(true)}else roam(e,list(pop.box))
   },true);
-  addEventListener('pointerdown',()=>{delete document.documentElement.dataset.keys},true);
-  addEventListener('focusin',e=>{if(pop){const path=e.composedPath();if(!path.includes(pop.box)&&!path.includes(pop.by))leave(false)}},true);
+  addEventListener('pointerdown',()=>{forget();delete document.documentElement.dataset.keys},true);
+  addEventListener('focusin',e=>{const path=e.composedPath();if(after&&path[0]!==after.own)forget();if(pop&&!path.includes(pop.box)&&!path.includes(opener()))leave(false)},true);
   addEventListener('resize',shade)
   }
   // 새 답 · 새 알림을 한 번만 읽어 준다. 읽은 글은 곧 걷어 본문과 두 번 읽히지 않게 한다.
