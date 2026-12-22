@@ -21,6 +21,7 @@ Object.assign(iconPaths,{
  game:'<path d="M7.5 7.5h9a5 5 0 0 1 4.8 6.2l-.6 2.5a2.3 2.3 0 0 1-4 .9L15 15H9l-1.7 2.1a2.3 2.3 0 0 1-4-.9l-.6-2.5A5 5 0 0 1 7.5 7.5ZM8 9.8v3M6.5 11.3h3M15.5 10.5v.1M17.5 12.5v.1"/>',
  leaf:'<path d="M12 21v-9M12 14C6 14 4 10 4 5c5 0 8 3 8 9ZM12 11c0-5 3-7 8-7 0 5-3 8-8 8"/>',
  more:'<path d="M12 5v14M5 12h14"/>',
+ rank:'<path d="M9 20V5h6v15M9 11H3.500v9h17v-6H15"/>',
  people:'<path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7M2.5 20c.5-3.8 3.1-6 6.5-6s6 2.2 6.5 6M16 4.3a3.3 3.3 0 0 1 0 6.4M18 14.3c2 .8 3.2 2.8 3.5 5.7"/>'
 });
 const LEMONS=['wave','heart','sleep','laugh','glasses','phones'];
@@ -98,9 +99,9 @@ const LT=(()=>{
  const base=()=>location.pathname==='/v51'||location.pathname.startsWith('/v51/')?'/v51':'/v5';
  const route=()=>location.pathname.replace(/^\/(?:v5|v51)(?=\/|$)/,'')||'/',at=p=>p.startsWith('/')?base()+p:p;
  const place=()=>{const r=route();if(r.startsWith('/p/'))return 'person';
-   return {'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'moments','/reel':'reel','/trees':'trees','/lovees':'lovees'}[r]||'home'};
+   return {'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'moments','/reel':'reel','/trees':'trees','/lovees':'lovees','/rank':'rank'}[r]||'home'};
  const here=()=>route()+location.search;
- const open=()=>['/door','/room','/tree','/new','/result','/moments','/reel','/trees','/lovees'].includes(route())||route().startsWith('/p/');      // 가입하지 않고 보는 곳
+ const open=()=>['/door','/room','/tree','/new','/result','/moments','/reel','/trees','/lovees','/rank'].includes(route())||route().startsWith('/p/');      // 가입하지 않고 보는 곳
  // #3060 A-1: 손님이 못 여는 곳 — 누르면 대문(첫 화면)에 그대로 두고 로그인 창을 띄운다.
  // 대문 · 놀이 해 보기 · 예시 트리(러브트리 추천) · 받은 공유 링크(/tree)는 손님도 열린다.
  // #3063 M2: 5.1 은 /moments(검색 포함) · /reel · /trees 도 같은 잠금을 탄다. 검색(/find)·순위·쇼츠도 미리 적어 둔다.
@@ -134,11 +135,11 @@ const LT=(()=>{
    document.title='LoveTree';
    $('door').hidden=!door;$('myhome').hidden=door;$('myhome').classList.toggle('guest',!Store.nick);
    $('flow').hidden=now!=='home';$('space').hidden=now!=='space';$('treePage').hidden=now!=='tree';$('reel').hidden=now!=='reel';$('moments').hidden=now!=='moments';
-   $('treesPage').hidden=now!=='trees';$('loveesPage').hidden=now!=='lovees';$('personPage').hidden=now!=='person';
+   $('treesPage').hidden=now!=='trees';$('loveesPage').hidden=now!=='lovees';$('personPage').hidden=now!=='person';$('rankPage').hidden=now!=='rank';$('menu').querySelector('[data-do=rank]').classList.toggle('now',now==='rank');
    $('menu').querySelector('[data-do=top]').classList.toggle('now',now==='home');
    $('menu').querySelector('[data-do=space]').classList.toggle('now',now==='space');$('menu').querySelector('[data-do=browse]').classList.toggle('now',now==='reel'||now==='moments');
    $('menu').querySelector('[data-do=trees]').classList.toggle('now',now==='trees');$('menu').querySelector('[data-do=lovees]').classList.toggle('now',now==='lovees'||now==='person');
-   if(now!=='reel')Reel.drop();if(now!=='moments')Moments.drop();if(now!=='trees')Browse.drop();
+   if(now!=='reel')Reel.drop();if(now!=='moments')Moments.drop();if(now!=='trees')Browse.drop();if(now!=='rank')Ranks.drop();
    if(now!=='tree')TreePage.drop();
    if(now!=='person')Places.drop();
    News.look();
@@ -146,7 +147,7 @@ const LT=(()=>{
    if(door){Door.draw();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
    Door.drop();
    if(now==='home')Home.draw();else if(now==='space')Space.draw(opt.land);else if(now==='reel')Reel.draw(opt.range);else if(now==='moments')Moments.draw();
-   else if(now==='trees')Browse.trees();else if(now==='lovees')Places.lovees();else if(now==='person')Places.person(decodeURIComponent(route().slice(3)));
+   else if(now==='trees')Browse.trees();else if(now==='lovees')Places.lovees();else if(now==='rank')Ranks.draw();else if(now==='person')Places.person(decodeURIComponent(route().slice(3)));
    else TreePage.open(here(),opt)
  }
  // 담기 창은 기록 한 칸을 차지한다. 닫으면 그 칸을 거두고, 다른 화면으로 가면 그 칸을 바꾼다.
@@ -342,9 +343,10 @@ const LT=(()=>{
  const acts={light:()=>light(),login,me:quickMenu,add:()=>Composer.open(),top:()=>here()==='/'?Home.top():go('/'),
    door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>here()==='/door'?Door.go('friends'):go('/door',{part:'friends'}),
    browse:()=>{if(!Store.nick)return join();if(route()!=='/moments')go('/moments')},space:()=>{if(route()!=='/space')go('/space')},
-   trees:()=>{if(!Store.nick)return join();if(route()!=='/trees')go('/trees')},lovees:()=>{if(!Store.nick)return join();if(route()!=='/lovees')go('/lovees')}};
+   trees:()=>{if(!Store.nick)return join();if(route()!=='/trees')go('/trees')},lovees:()=>{if(!Store.nick)return join();if(route()!=='/lovees')go('/lovees')},
+   rank:()=>{if(!Store.nick)return join();if(route()!=='/rank')go('/rank')}};
  // 2판 머리줄: 메뉴 단추의 첫 칸(i)에 그림을 넣는다(집 · 눈 · 나무 · 놀이 · 사람 · 더하기 · 잎)
- const MENU_ICON={top:'home',browse:'eyes',trees:'tree',games:'game',lovees:'people',add:'more',space:'leaf'};
+ const MENU_ICON={top:'home',browse:'eyes',trees:'tree',games:'game',lovees:'people',rank:'rank',add:'more',space:'leaf'};
  document.querySelectorAll('#menu button').forEach(b=>{const i=b.querySelector('i');if(i&&MENU_ICON[b.dataset.do])i.innerHTML=icon(MENU_ICON[b.dataset.do])});
  document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();const k=b.dataset.do;if(k!=='light'&&!document.documentElement.classList.contains('up')){late=k;return}acts[k]()}));
  // #3060 A-6: 두 칸 메뉴 — [내 러비]는 원래 계정 창을 열고, [나가기]는 로그아웃한다. 밖을 누르면 닫는다.

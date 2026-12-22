@@ -3,7 +3,7 @@
 // 모양은 calm.css 에 있다. 느낌별로 보기와 영상 옆 색은 트리 묶음에서 한다.
 const Calm=(()=>{
  const root=document.documentElement,phone=matchMedia('(max-width:760px)'),menu=$('menu'),home=menu.previousElementSibling,door=$('door'),mine=$('myhome');
- const item=k=>menu.querySelector('[data-do='+k+']'),KEYS=[['trees','trees'],['browse','menuBrowse'],['lovees','menuLovees']];
+ const item=k=>menu.querySelector('[data-do='+k+']'),KEYS=[['trees','trees'],['browse','menuBrowse'],['lovees','menuLovees'],['rank','ranking']];
  const tabs=LT.el('nav');tabs.id='lookTabs';tabs.ariaLabel=T('trees');Reach.row(tabs);
  tabs.append(...KEYS.map(([k,t])=>{const b=LT.button('',T(t),()=>item(k).click());b.type='button';b.dataset.k=k;return b}));mine.append(tabs);
  // 휴대폰에서는 메뉴를 머리줄 밖(body)에 둔다 — 대문(놀이)에서도 같은 자리에 남는다.
@@ -17,7 +17,7 @@ const Calm=(()=>{
    item('games').classList.toggle('now',inDoor);
    // 릴(/reel)도 순간의 큰 글씨 탭에 둔다. 목록에서 이어 보는 동안 아래 메뉴의 [트리] 안 [순간]이 켜져 있다.
    const lookRoute=route==='/reel'?'/moments':route;
-   const now=menu.querySelector('.now')?.dataset.do||'',look=['/trees','/moments','/lovees'].includes(lookRoute)&&KEYS.some(([k])=>k===now)?now:'';
+   const now=menu.querySelector('.now')?.dataset.do||'',look=['/trees','/moments','/lovees','/rank'].includes(lookRoute)&&KEYS.some(([k])=>k===now)?now:'';
    if(look)root.dataset.looks=look;else delete root.dataset.looks;
    menu.hidden=door.hidden&&mine.hidden;
    // 휴대폰에서는 순간 · 러비 단추가 [트리] 안에 있으니, 그때 '지금 화면'은 [트리]다.
@@ -33,7 +33,7 @@ const Calm=(()=>{
    for(let n=1;n<5&&over.scrollWidth>over.clientWidth;n++)box.dataset.tight=n
  }
  // 휴대폰의 큰 글씨 탭은 [트리]에 들어올 때 비로소 보이므로 함께 지켜본다.
- const sizes=new ResizeObserver(fit);sizes.observe(bar);sizes.observe(tabs);new MutationObserver(fit).observe(mine,{attributes:true,attributeFilter:['class','hidden']});document.fonts?.ready.then(fit);
+ const sizes=new ResizeObserver(fit);sizes.observe(bar);sizes.observe(menu);sizes.observe(tabs);new MutationObserver(fit).observe(mine,{attributes:true,attributeFilter:['class','hidden']});document.fonts?.ready.then(fit);
  const watch=new MutationObserver(paint);
  watch.observe(menu,{subtree:true,attributes:true,attributeFilter:['class']});for(const e of [door,mine])watch.observe(e,{attributes:true,attributeFilter:['hidden']});
  phone.addEventListener('change',()=>{place();paint();typing();fit()});
