@@ -26,9 +26,10 @@
 .lvTrouble{flex-direction:column;gap:14px}
 .lvTrouble button{height:44px}
 /* 사람: 재생 */
-#pnHero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(20px,2.6vw,48px);align-items:center;margin-top:14px}
+/* #3063 v51 배치: 768·1024 태블릿에서 영상 칸의 고정 높이(420px)가 16:9 폭 747px 을 만들어 옆 글 칸과 단추를 화면 밖으로 밀었다 — 두 칸이 남는 폭을 나누어 쓰고 영상 칸은 16:9 비율로 줄어들게 한다. */
+#pnHero{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(240px,1fr);gap:clamp(20px,2.6vw,48px);align-items:center;margin-top:14px}
 #pnHero[hidden]{display:none}
-#pnStage{position:relative;height:clamp(200px,calc(100dvh - 470px),420px);aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#26292a}
+#pnStage{position:relative;width:100%;min-width:0;height:auto;aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#26292a}
 #pnPic,#pnSlot,#pnSlot>*{position:absolute;inset:0;width:100%;height:100%;border:0}
 #pnPic{object-fit:cover}
 #pnLine{margin:0;font-size:26px;font-weight:800;letter-spacing:-.05em;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}

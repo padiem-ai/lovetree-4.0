@@ -1602,3 +1602,50 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
   }
   await dev.ctx.close();
 });
+
+// #3063 v51 배치 1: 768×1024 태블릿 사람 화면에서 영상 칸이 옆 칸을 밀어 내지 않게 — 글·단추가 화면 안에 있고 누름 칸 44px.
+test('#3063 v51 배치 1: 768×1024 사람 화면의 글 칸과 담기·소리·트리 단추가 화면 안에 있다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const SHARE = 'share' + 'A'.repeat(20), stamp = '2026-12-20T00:00:00.000Z', id = 'treea';
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a' },
+    moments: [{ id: 'm3a', videoId: VIDEO, shareId: SHARE, treeTitle: 'tree a', title: '에스파 카리나 무대', note: 'note a', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_a' } }],
+    people: [{ owner: { handle: 'tester_a' }, card: { shareId: SHARE, title: 'tree a' } }]
+  });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const moments = [
+    { id: id + '-m1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '에스파 카리나 무대', note: 'note a', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null },
+    { id: id + '-m2', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '둘째 영상', note: 'note b', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: id + '-m1' }
+  ];
+  assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-a', doc: { version: 1, prefs: {}, trees: [{ id, subject: 'x', title: 'tree a', createdAt: stamp, updatedAt: stamp, coverMomentId: id + '-m1', moments }] }, expectedRevision: 0, clientKey: 'm3-' + id, requestHash: 'h-' + id })).status, 'saved');
+  await server.publish({ subjectId: 'subject-a', treeId: id, shareId: SHARE });
+  const dev = await device(browser, server.origin, { width: 768 });
+  const { p } = dev;
+  await p.setViewportSize({ width: 768, height: 1024 });
+  await dev.go('/v51/p/karina');
+  await p.waitForFunction(() => !document.getElementById('personPage').hidden && document.querySelectorAll('#pnRail .pnCard').length > 0 && document.getElementById('pnCollect').hasAttribute('aria-pressed'), null, { timeout: 20000 });
+  await p.waitForTimeout(250);
+  const got = await p.evaluate(() => {
+    const box = (sel) => { const e = document.querySelector(sel), r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; };
+    const ids = ['pnNow', 'pnLine', 'pnKeep', 'pnSound', 'pnTree'];
+    const boxes = Object.fromEntries(ids.map((id) => [id, box('#' + id)]));
+    const page = document.getElementById('personPage');
+    const overlaps = [];
+    for (const a of ['pnKeep', 'pnSound', 'pnTree']) for (const b of ['pnKeep', 'pnSound', 'pnTree']) if (a < b) {
+      const x = boxes[a], y = boxes[b], ox = Math.min(x.right, y.right) - Math.max(x.x, y.x), oy = Math.min(x.bottom, y.bottom) - Math.max(x.y, y.y);
+      if (ox > 0.5 && oy > 0.5) overlaps.push(a + '/' + b);
+    }
+    return { boxes, overlaps, overflow: page.scrollWidth - page.clientWidth };
+  });
+  assert.ok(got.boxes.pnNow.w >= 200 && got.boxes.pnLine.w >= 100, '768: 글 칸과 제목 줄에 폭이 있다 ' + JSON.stringify(got.boxes));
+  for (const id of ['pnKeep', 'pnSound', 'pnTree']) {
+    const b = got.boxes[id];
+    assert.ok(b.w >= 44 && b.h >= 44, '768: ' + id + ' 누름 칸 44px 이상 ' + b.w.toFixed(1) + '×' + b.h.toFixed(1));
+    assert.ok(b.x >= 0 && b.right <= 768.5, '768: ' + id + ' 화면 안 ' + b.x.toFixed(1) + '~' + b.right.toFixed(1));
+  }
+  assert.deepEqual(got.overlaps, [], '768: 사람 화면 단추 겹침 0');
+  assert.ok(got.overflow <= 0, '768: 사람 화면 가로 넘침 0 (' + got.overflow + ')');
+  assert.deepEqual(dev.errors, [], '768: 화면 오류 0');
+  await dev.ctx.close();
+});
