@@ -45,7 +45,10 @@ const DATE_SHAPE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
 const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
 const TOP_KEYS = ['skin', 'genre', 'memoOpen', 'memoTake', 'anniversaryDate', 'stayMomentKey', 'kind', 'play', 'looks', 'loose', 'moments'];
-const MOMENT_KEYS = ['start', 'hit', 'end', 'whole', 'out', 'memo', 'ticks', 'shape', 'vertical', 'people', 'year', 'at'];
+const MOMENT_KEYS = ['start', 'hit', 'end', 'whole', 'out', 'memo', 'ticks', 'shape', 'vertical', 'people', 'year', 'at', 'put'];
+const PUT_OLDEST = 1500000000000;
+const PUT_NEWEST = 4102444800000;
+const PUT_FUTURE_SKEW_MS = 120000;
 
 const invalid = (message = '트리 설정을 확인해 주세요.') => new ApiError(400, 'invalid_extras', message);
 const tooLarge = () => new ApiError(413, 'tree_extras_too_large', '트리 설정이 너무 커요.');
@@ -155,7 +158,11 @@ function cleanTicks(rows, memo) {
   }
   return out.sort((a, b) => a.line - b.line);
 }
-function cleanMomentPatch(raw) {
+function cleanPut(value, at) {
+  if (!Number.isSafeInteger(value) || value <= PUT_OLDEST || value > PUT_NEWEST || value > at + PUT_FUTURE_SKEW_MS) throw invalid();
+  return value;
+}
+function cleanMomentPatch(raw, at) {
   if (!isPlainObject(raw)) throw invalid();
   checkKeys(raw, MOMENT_KEYS);
   const out = {};
@@ -197,10 +204,11 @@ function cleanMomentPatch(raw) {
   if (has(raw, 'at')) {
     if (raw.at === null) out.at = null;
     else {
-      if (!Number.isSafeInteger(raw.at) || raw.at <= 1500000000000 || raw.at > 4102444800000) throw invalid();
+      if (!Number.isSafeInteger(raw.at) || raw.at <= PUT_OLDEST || raw.at > PUT_NEWEST) throw invalid();
       out.at = raw.at;
     }
   }
+  if (has(raw, 'put')) out.put = cleanPut(raw.put, at);
   if (has(raw, 'ticks')) {
     if (raw.ticks !== null) {
       if (!Array.isArray(raw.ticks) || raw.ticks.length > V5_TREE_EXTRAS_LIMITS.ticks) throw invalid();
@@ -209,8 +217,9 @@ function cleanMomentPatch(raw) {
   }
   return out;
 }
-function mergeMoment(existing, patch) {
-  const base = isPlainObject(existing) ? clone(existing) : {};
+function mergeMoment(existing, patch, at) {
+  const creating = !isPlainObject(existing) || Object.keys(existing).length === 0;
+  const base = creating ? {} : clone(existing);
   const next = { ...base };
   for (const key of ['start', 'hit', 'end', 'whole', 'out', 'shape', 'vertical']) {
     if (has(patch, key)) next[key] = patch[key];
@@ -220,6 +229,8 @@ function mergeMoment(existing, patch) {
     if (patch[key] === null) delete next[key];
     else next[key] = clone(patch[key]);
   }
+  if (has(patch, 'put')) next.put = patch.put;
+  else if (creating) next.put = at;
   if (has(patch, 'memo')) next.memo = patch.memo;
   if (has(patch, 'memo') || has(patch, 'ticks')) {
     const sourceTicks = has(patch, 'ticks') ? patch.ticks : (Array.isArray(base.ticks) ? base.ticks : []);
@@ -235,7 +246,7 @@ function mergeMoment(existing, patch) {
   return next;
 }
 
-function normalizeExtrasInput(raw, treeMomentIds) {
+function normalizeExtrasInput(raw, treeMomentIds, at) {
   if (!isPlainObject(raw)) throw invalid();
   checkKeys(raw, TOP_KEYS);
   const patch = {};
@@ -261,7 +272,7 @@ function normalizeExtrasInput(raw, treeMomentIds) {
       if (!TREE_ID.test(key) || !treeMomentIds.has(key)) throw invalid();
       if (value === null) { moments[key] = null; continue; }
       if (!isPlainObject(value)) throw invalid();
-      moments[key] = cleanMomentPatch(value);
+      moments[key] = cleanMomentPatch(value, at);
     }
     patch.moments = moments;
   }
@@ -273,7 +284,7 @@ const EMPTY_EXTRAS = Object.freeze({
   kind: 'basic', play: null, looks: {}, loose: [], moments: {}
 });
 
-function mergeExtras(existing, patch, treeMomentIds) {
+function mergeExtras(existing, patch, treeMomentIds, at) {
   const base = isPlainObject(existing) ? existing : EMPTY_EXTRAS;
   const skin = has(patch, 'skin') ? patch.skin : (base.skin || '');
   const genre = has(patch, 'genre') ? patch.genre : (base.genre || '');
@@ -295,7 +306,7 @@ function mergeExtras(existing, patch, treeMomentIds) {
   if (has(patch, 'moments')) {
     for (const [key, value] of Object.entries(patch.moments)) {
       if (value === null) { delete moments[key]; continue; }
-      moments[key] = mergeMoment(moments[key], value);
+      moments[key] = mergeMoment(moments[key], value, at);
     }
   }
   const extra = { kind, looks, loose, moments };
@@ -326,6 +337,7 @@ function viewOf(row, momentIds, { publicView = false, hiddenIds = null } = {}) {
     if (publicView && hiddenIds && hiddenIds.has(key)) continue;
     const entry = clone(value);
     if (publicView && !memoOpen) { delete entry.memo; delete entry.ticks; }
+    if (publicView) delete entry.put;
     moments[key] = entry;
   }
   const view = {
@@ -402,9 +414,10 @@ export function createV5TreeExtrasService({
       checkKeys(body, ['treeId', 'extras']);
       const treeId = body.treeId;
       const { momentIds } = await ownTree({ subjectId, treeId });
-      const patch = normalizeExtrasInput(body.extras, momentIds);
+      const at = now();
+      const patch = normalizeExtrasInput(body.extras, momentIds, at);
       const existing = await repo.get({ productId, subjectId, treeId });
-      const extras = mergeExtras(existing, patch, momentIds);
+      const extras = mergeExtras(existing, patch, momentIds, at);
       if (await isPublicTree({ subjectId, treeId }) && exposesPublicMemo(existing, patch, extras)) {
         await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
       }
@@ -449,6 +462,7 @@ export function createV5TreeExtrasService({
       const entries = Object.entries(trees);
       if (entries.length > V5_TREE_EXTRAS_LIMITS.importTrees) throw invalid();
       const out = { imported: [], skipped: [], ignored: [], invalid: [] };
+      const at = now();
       if (!entries.length) return out;
       const stored = workspaceRepo && typeof workspaceRepo.load === 'function'
         ? await workspaceRepo.load({ productId, subjectId }) : null;
@@ -461,8 +475,8 @@ export function createV5TreeExtrasService({
         if (!TREE_ID.test(treeId) || !treeMap.has(treeId)) { out.ignored.push(treeId); continue; }
         let extras;
         try {
-          const patch = normalizeExtrasInput(raw, treeMap.get(treeId));
-          extras = mergeExtras(null, patch, treeMap.get(treeId));
+          const patch = normalizeExtrasInput(raw, treeMap.get(treeId), at);
+          extras = mergeExtras(null, patch, treeMap.get(treeId), at);
         } catch (error) {
           if (error instanceof ApiError && (error.status === 400 || error.status === 413)) { out.invalid.push(treeId); continue; }
           throw error;
