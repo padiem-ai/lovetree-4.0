@@ -5,7 +5,7 @@ const Bring=(()=>{
  const {el,button}=LT,SHOW=120,THUMBS=60,PER=[30,50,100],num=n=>n.toLocaleString();
  const box=el('dialog','');box.id='bring';document.body.append(box);
  let M=null,file=null,groups=[],index=new Map,job=null,turn=0;
- let way='folder',per=50,oneName='',words=true,query='';
+ let way='folder',asked=false,per=50,oneName='',wrote=false,words=true,query='';   // asked · wrote: 담는 법 · 트리 이름을 직접 골랐거나 적었다(#3063 v6.25)
  const sel=new Map,kin=new Map,apart=new Set,opened=new Set,names=new Map;
  const who=text=>People.of({videoTitle:text});
  const model=async()=>M??=await import('/v51/bring-model.mjs');
@@ -51,7 +51,7 @@ const Bring=(()=>{
  const had=r=>index.has(r.id),freshOf=g=>apart.has(g.key)?g.rows:g.rows.filter(r=>!had(r));
  const count=()=>{const all=new Set;for(const s of sel.values())for(const id of s)all.add(id);return all.size};
  const picked=()=>[...groups,...asks.values()].filter(g=>sel.get(g.key)?.size),asks=new Map;
- function reset(){for(const m of [sel,kin,apart,opened,names,asks])m.clear();way='folder';oneName='';query='';index=M.indexTrees(Store.trees)}
+ function reset(){for(const m of [sel,kin,apart,opened,names,asks])m.clear();way='folder';asked=false;oneName='';wrote=false;query='';index=M.indexTrees(Store.trees)}
  function found(){
    reset();groups=file.groups;
    // 이미 만든 트리에 이어지는 묶음은 새 영상이 골라진 채로 나온다. 묶음이 하나뿐이면 그것도.
@@ -122,20 +122,22 @@ const Bring=(()=>{
 
  // ---------- 4 어떻게 담을까 ----------
  const picks=()=>picked().map(g=>({group:g,ids:sel.get(g.key),more:joinOf(g)}));
- const plan=()=>M.planJobs({picks:picks(),way,per,name:oneName,names,words,trees:Store.trees});
+ const plan=(how=way)=>M.planJobs({picks:picks(),way:how,per,name:oneName,names,words,trees:Store.trees});
  function next(){
    const fresh=picked().filter(g=>!joinOf(g));
-   if(fresh.length<2){way='folder';make(plan());return}   // 새 묶음이 하나거나 이어 담기뿐이면 바로 만든다
-   oneName||=fresh[0].text.slice(0,40);wherePage()
+   if(fresh.length<2){make(plan(fresh.length&&wrote&&way==='one'?'one':'folder'));return}   // 새 묶음이 하나거나 이어 담기뿐이면 바로 만든다. 트리 하나에 담으며 직접 적은 이름은 지킨다
+   // 뒤로 가서 다른 묶음을 골랐을 수 있다: 직접 적거나 고르지 않은 것은 지금 고른 묶음으로 다시 정한다.
+   if(!wrote)oneName=fresh[0].text.slice(0,40);if(!asked)way='folder';wherePage()
  }
  const TREE=n=>'<svg viewBox="0 0 120 84" aria-hidden="true">'+Array.from({length:n},(_,i)=>{const w=120/n,x=w*(i+.5),r=n>1?7:11,y=n>1?34:26;return '<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M'+x+' 78V'+(y+6)+'M'+x+' 62q-'+w*.2+' -4 -'+w*.27+' -18M'+x+' 62q'+w*.2+' -4 '+w*.27+' -18"/></g><g fill="var(--brand)" stroke="currentColor" stroke-width="2"><circle cx="'+x+'" cy="'+y+'" r="'+r+'"/><circle cx="'+(x-w*.27)+'" cy="'+(y+10)+'" r="'+r*.86+'"/><circle cx="'+(x+w*.27)+'" cy="'+(y+10)+'" r="'+r*.86+'"/></g>'}).join('')+'</svg>';
  function wherePage(){
    const body=el('div','brWhere'),go=button('yes brGo','',()=>make(plan()));
    const paint=()=>{
-     const jobs=plan(),mine=jobs.filter(j=>!j.more),total=mine.reduce((n,j)=>n+j.items.length,0),ws=el('div','brWays'),list=el('div','brNames');
-     ws.append(...[['one',1,'br_wayOne'],['folder',3,'br_wayFolder'],...(total>PER[0]?[['cut',2,'br_wayCut']]:[])].map(([k,n,t])=>{const b=button('','',()=>{way=k;paint();body.querySelector('.brWays [aria-pressed=true]').focus()});b.innerHTML=TREE(n);b.append(el('b','',T(t)));b.setAttribute('aria-pressed',way===k);return b}));
+     const all=plan('one').filter(j=>!j.more).reduce((n,j)=>n+j.items.length,0);if(way==='cut'&&all<=PER[0]){way='folder';asked=false}   // 나눠 담기는 30개를 넘을 때만
+     const jobs=plan(),mine=jobs.filter(j=>!j.more),ws=el('div','brWays'),list=el('div','brNames');
+     ws.append(...[['one',1,'br_wayOne'],['folder',3,'br_wayFolder'],...(all>PER[0]?[['cut',2,'br_wayCut']]:[])].map(([k,n,t])=>{const b=button('','',()=>{way=k;asked=true;paint();body.querySelector('.brWays [aria-pressed=true]').focus()});b.innerHTML=TREE(n);b.append(el('b','',T(t)));b.setAttribute('aria-pressed',way===k);return b}));
      if(way==='folder'){const gs=picked().filter(g=>!joinOf(g));list.append(...gs.map(g=>{const r=el('label','');r.append(field(names.get(g.key)||g.text.slice(0,40),T('treeName'),v=>names.set(g.key,v)),el('small','',T('br_n',{n:num(sel.get(g.key).size)})));return r}))}
-     else list.append(field(oneName,T('treeName'),v=>{oneName=v}));
+     else list.append(field(oneName,T('treeName'),v=>{oneName=v;wrote=!!v}));
      if(way==='cut'){const seg=el('div','brPer');seg.append(...PER.map(n=>{const b=button('',T('br_per',{n}),()=>{per=n;paint();body.querySelector('.brPer [aria-pressed=true]').focus()});b.setAttribute('aria-pressed',per===n);return b}));list.append(seg)}
      go.textContent=mine.length>1?T('br_makeN',{n:num(mine.length)}):T('br_make1');
      body.replaceChildren(ws,...jobs.filter(j=>j.more).map(j=>el('p','brKin',T('br_kinN',{x:j.name,n:num(j.items.length)}))),list)

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, bringPage, bringAudit, bookmarkFile, giveFile, serverTrees, span, noThaiFont } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { guardWorkspaceState } from '../public/v41/workspace-guard.mjs';
 
@@ -1184,5 +1184,194 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
     assert.ok(vis.top < vis.inner && vis.bottom <= vis.inner + 1, width + ': 아래로 구르면 첫 화면 아래 줄이 보인다 ' + JSON.stringify(vis));
     assert.deepEqual(g.errors, [], width + ': 손님 첫 화면 화면·콘솔 오류 0');
     await g.ctx.close();
+  }
+});
+
+test('#3063 v6.25 북마크 트리 이름: 뒤로 가서 다른 묶음을 고르면 이름과 담는 법을 새로 정하고, 직접 적은 이름과 고른 담는 법은 지킨다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [390, 1366]) {
+    const { p, errors, ctx } = await bringPage(browser, server, { width }), tag = width + ': ';
+    const folders = [[['웃음'], 1, 2, 3], [['첫눈'], 4, 5, 6], [['무대'], ...span(7, 45)]].map(([[n], ...ids]) => [[n + width], ...ids.map((i) => i + width * 100)]);
+    await giveFile(p, bookmarkFile('chrome', folders));
+    if (await p.locator('#bring .brYears').count()) await p.locator('#bring .brGo').click();
+    const pick = async (...names) => {
+      for (const [[n]] of folders) {
+        const c = p.locator('#bring .brItem', { has: p.locator('.brTxt b', { hasText: n }) }).locator('.brChk');
+        if ((await c.getAttribute('aria-pressed') !== 'false') !== names.includes(n.replace(String(width), ''))) await c.click();
+      }
+      await p.locator('#bring .brGo').click(); await p.locator('#bring .brWays').waitFor();
+      assert.deepEqual(await bringAudit(p), [], tag + names.join('+'));
+    };
+    const back = () => p.locator('#bring header .round').first().click(), way = (i) => p.locator('#bring .brWays button').nth(i).click();
+    const now = () => p.evaluate((w) => ({ way: [...document.querySelectorAll('#bring .brWays button')].findIndex((b) => b.getAttribute('aria-pressed') === 'true'), ways: document.querySelectorAll('#bring .brWays button').length, names: [...document.querySelectorAll('#bring .brNames input')].map((i) => i.value.replace(String(w), '')) }), width);
+    const name = p.locator('#bring .brNames input');
+    await pick('웃음', '첫눈');
+    assert.deepEqual([...(await now()).names].sort(), ['웃음', '첫눈'], tag + '처음에는 묶음마다'); assert.equal((await now()).ways, 2, tag + '30개까지는 나눠 담기가 없다');
+    await way(0); const first = (await now()).names[0];
+    // 앞에서 정해진 이름은 고른 묶음이 바뀌면 남지 않는다. 직접 고른 담는 법은 남는다.
+    await back(); await pick('첫눈', '무대');
+    let s = await now(); assert.equal(s.way, 0, tag + '직접 고른 [트리 하나에]'); assert.ok(['첫눈', '무대'].includes(s.names[0]) && first === '웃음', tag + '이름은 지금 고른 묶음에서: ' + first + ' → ' + s.names[0]); assert.equal(s.ways, 3, tag + '42개라 나눠 담기가 있다');
+    // 직접 적은 이름은 지킨다. 비우면 다시 저절로 정한다.
+    await name.fill('내가 적은 이름'); await back(); await pick('웃음', '첫눈');
+    assert.deepEqual(await now(), { way: 0, ways: 2, names: ['내가 적은 이름'] }, tag + '직접 적은 이름과 담는 법');
+    await name.fill(''); await back(); await pick('첫눈', '무대');
+    assert.notEqual((await now()).names[0], '', tag + '비운 이름은 새로 정한다');
+    // 나눠 담기를 골랐다가 30개 아래로 줄면 나눠 담기가 남지 않는다.
+    await way(2); assert.equal((await now()).way, 2); await back(); await pick('웃음', '첫눈');
+    s = await now(); assert.equal(s.way, 1, tag + '6개는 묶음마다'); assert.equal(s.ways, 2);
+    // 묶음마다의 이름은 그 묶음에만 붙는다.
+    await name.nth(s.names.indexOf('첫눈')).fill('첫눈 새 이름'); await back(); await pick('첫눈', '무대');
+    assert.deepEqual([...(await now()).names].sort(), ['무대', '첫눈 새 이름'], tag + '묶음마다의 이름');
+    if (width === 390 && process.env.LT_SHOT) await p.screenshot({ path: process.env.LT_SHOT + '/390-bookmark.png' });
+    // 파일을 다시 고르면 앞에서 적고 고른 것이 남지 않는다.
+    await p.locator('#bring header .round').last().click(); await giveFile(p, bookmarkFile('chrome', folders));
+    if (await p.locator('#bring .brYears').count()) await p.locator('#bring .brGo').click();
+    await pick('첫눈', '무대'); assert.deepEqual([(await now()).way, [...(await now()).names].sort()], [1, ['무대', '첫눈']], tag + '새 파일');
+    await p.locator('#bring header .round').last().click();
+    // 영상이 하나뿐이던 같은 이름의 트리는 이어 담기가 된다.
+    const solo = '하나뿐' + width, only = (...ids) => bookmarkFile('chrome', [[[solo], ...ids.map((i) => i + width * 100)]]);
+    for (const ids of [[50], [50, 51, 52]]) {
+      await giveFile(p, only(...ids)); await p.locator('#bring .brGo').click(); await p.locator('#bring .brDone').waitFor({ timeout: 20000 });
+      await p.waitForFunction(() => [...document.querySelectorAll('#bring .brCard')].every((b) => !b.disabled)); await p.locator('#bring header .round').last().click();
+    }
+    const mine = (await serverTrees(server)).filter((x) => (x.title || x.name || '').startsWith(solo));
+    assert.deepEqual(mine.map((x) => x.moments.length), [3], tag + '같은 이름의 트리 하나에 이어 담긴다');
+    assert.deepEqual(errors, [], tag + '콘솔 오류 0'); await ctx.close();
+  }
+});
+
+test('#3063 v6.26 덜 열렸을 때 누른 메뉴: 마지막 하나만 다 열린 뒤 한 번, 밝기는 바로, 다른 화면·불러오기 실패·손님, Esc 오류 0, 전체 보기 이름과 끌기', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const early = async (dev, act, { fail = false } = {}) => {
+    let open; const gate = new Promise((r) => { open = r; });
+    const slow = async (r) => { await gate; await r.continue(); };
+    await dev.ctx.route('**/v51/limone/main.js', slow);
+    if (fail) await dev.ctx.route('**/api/account', (r) => r.fulfill({ status: 502, json: { error: { code: 'upstream_invalid_response' } } }));
+    await dev.p.goto(server.origin + '/v51/', { waitUntil: 'commit' });
+    await dev.p.waitForFunction(() => typeof LT === 'object' && typeof Rights === 'object' && typeof Calm === 'object', null, { timeout: 20000 });
+    assert.equal(await dev.p.evaluate(() => document.documentElement.classList.contains('up')), false, '아직 덜 열렸다');
+    await dev.p.evaluate(() => { window.__opened = 0; new MutationObserver(() => { if (!document.getElementById('composer').hidden) window.__opened++; }).observe(document.getElementById('composer'), { attributes: true, attributeFilter: ['hidden'] }); });
+    await dev.p.evaluate(act); const mid = await look(dev.p);
+    open(); await dev.p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 }); await dev.p.waitForTimeout(500);
+    await dev.ctx.unroute('**/v51/limone/main.js'); if (fail) await dev.ctx.unroute('**/api/account');
+    return { mid, end: await look(dev.p) };
+  };
+  const look = (p) => p.evaluate(() => ({ path: location.pathname, composer: !document.getElementById('composer').hidden, join: document.getElementById('join').open, theme: document.documentElement.dataset.theme || 'dark', opened: window.__opened, fail: !document.getElementById('loadFail').hidden }));
+  const press = (...ks) => 'for(const k of ' + JSON.stringify(ks) + ')document.querySelector("#homeTop [data-do="+k+"],#menu [data-do="+k+"]").click()';
+  for (const width of [390, 1366]) {
+    const me = await device(browser, server.origin, { width }), tag = width + ': ';
+    let r = await early(me, press('games'));
+    assert.deepEqual([r.mid.path, r.end.path], ['/v51/', '/v51/door'], tag + '[놀이]는 다 열린 뒤');
+    r = await early(me, press('games', 'add', 'space'));
+    assert.deepEqual([r.end.path, r.end.opened], ['/v51/space', 0], tag + '여러 개면 마지막 [나의 공간]만');
+    r = await early(me, press('add', 'add'));
+    assert.deepEqual([r.mid.composer, r.end.composer, r.end.opened], [false, true, 1], tag + '[담기]는 한 번만');
+    r = await early(me, press('light')); assert.notEqual(r.mid.theme, 'light' === r.end.theme ? 'dark' : 'light', tag + '밝기는 바로');
+    r = await early(me, press('space') + ';dispatchEvent(new PopStateEvent("popstate"))');
+    assert.equal(r.end.path, '/v51/', tag + '그사이 다른 화면으로 갔으면 하지 않는다');
+    r = await early(me, press('add'), { fail: true });
+    assert.deepEqual([r.end.fail, r.end.composer, r.end.opened], [true, false, 0], tag + '불러오기 실패 화면에서는 하지 않는다');
+    me.errors.length = 0;      // 위에서 일부러 낸 502 기록
+    r = await early(me, 'document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
+    assert.deepEqual(me.errors, [], tag + '덜 열렸을 때 Esc 를 눌러도 오류 0');
+    // 전체 보기: 긴 이름이 [순간 n/m] 과 겹치지 않고, 끌어도 글자가 골라지지 않는다.
+    const key = await saveTree(me, { name: '오래 두고 보는 우리 트리 이름이 아주 길어요', skin: 'love' }); await me.go('/v51/tree?t=' + key);
+    await me.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree); await me.p.evaluate(() => document.getElementById('seeBig').click()); await me.p.waitForTimeout(500);
+    const [a, b, s] = await me.p.evaluate(() => ['#treeName', '#seeCount', '#treeShape'].map((q) => { const x = document.querySelector(q).getBoundingClientRect(); return { l: x.left, t: x.top, r: x.right, b: x.bottom }; }));
+    assert.ok(a.r <= b.l || a.b <= b.t, tag + '이름과 순간 수가 겹치지 않는다 ' + JSON.stringify([a, b])); assert.ok(a.r - a.l > 200, tag + '이름 자리가 넉넉하다 ' + (a.r - a.l));
+    await me.p.mouse.move(s.l + (s.r - s.l) * 0.4, s.t + 30); await me.p.mouse.down(); await me.p.mouse.move(s.l + (s.r - s.l) * 0.6, s.b - 80, { steps: 6 }); await me.p.mouse.up();
+    assert.equal((await me.p.evaluate(() => getSelection().toString())).trim(), '', tag + '끌어도 글자가 골라지지 않는다');
+    assert.deepEqual(me.errors, [], tag + '오류 0'); await me.ctx.close();
+    const guest = await page(browser, server.origin, { width });
+    r = await early(guest, press('trees')); assert.deepEqual([r.mid.join, r.end.join, r.end.path], [false, true, '/v51/'], tag + '손님은 다 열린 뒤 로그인 창');
+    await guest.ctx.close();
+  }
+});
+
+test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열일곱, 적힌 단추가 화면에 있다, 손님은 로그인 창, 자판, 여섯 말 × 360·390·1366 넘침 0·누름 44', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, people: [{ owner: { handle: 'karina' }, card: { shareId: 'abc', title: 'K' } }] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const me = await device(browser, server.origin, { width: 390 }), { p } = me, mine = p.locator('#mine'), shot = (n) => (process.env.LT_SHOT ? p.screenshot({ path: process.env.LT_SHOT + '/' + n + '.png' }) : null);
+  p.on('console', (m) => { if (m.type() === 'error') me.errors.push(m.text() + ' ' + m.location().url); });
+  const up = () => p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  const open = async (...to) => { await p.locator('#meGo').click(); await mine.waitFor(); await p.evaluate(() => Promise.all(document.getElementById('mine').getAnimations().map((a) => a.finished))); for (const k of to) await mine.locator('[data-to=' + k + ']').click(); };
+  const audit = async (tag) => {
+    const a = await p.evaluate(auditHitOwners, { within: '#mine' });
+    const over = await p.evaluate(() => { const d = document.getElementById('mine'), r = d.getBoundingClientRect(); return [document.documentElement.scrollWidth > innerWidth && 'doc', d.scrollWidth > d.clientWidth && 'box', (r.left < -0.5 || r.right > innerWidth + 0.5) && 'out', ...[...d.querySelectorAll('button,summary,li,p,b,small,span')].filter((e) => e.getClientRects().length && e.clientWidth && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > r.right + 0.5)).map((e) => 'cut ' + e.textContent.slice(0, 20)), /undefined|\bnull\b|NaN|\{[a-z]\}|pal_|use[A-Z]/.test(d.innerText) && 'text'].filter(Boolean); });
+    assert.deepEqual([a.misses, a.small, a.overlaps, over], [[], [], [], []], tag);
+  };
+  // 화면에 보이는 단추 이름(그림자 뿌리 안까지)
+  const labels = () => p.evaluate(() => { const out = []; const walk = (r) => { for (const e of r.querySelectorAll('*')) { if (e.shadowRoot) walk(e.shadowRoot); if (e.matches('button,a,h2,label') && e.getClientRects().length) out.push((e.textContent + ' ' + (e.ariaLabel || '') + ' ' + (e.title || '')).replace(/\s+/g, ' ')); } }; walk(document); return out; });
+  const marks = (text) => [...text.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]);
+
+  // 1) 글에 적은 단추가 실제 화면에 있다
+  await me.go('/v51/'); await up(); let seen = await labels();
+  await open(); seen.push(...await labels()); await mine.locator('.mnX').click();
+  await me.go('/v51/moments'); await up(); await p.locator('#moments button', { hasText: '팔로우' }).first().waitFor(); seen.push(...await labels());
+  const key = await saveTree(me, { memo: '첫 메모' }); await me.go('/v51/tree?t=' + key); await up(); await p.locator('#seeShape').waitFor(); seen.push(...await labels());
+  await p.locator('#treePage button', { hasText: /^공유$/ }).first().click(); await p.locator('#share[open]').waitFor(); seen.push(...await labels()); await p.keyboard.press('Escape');
+  await me.go('/v51/'); await up(); await p.locator('#menu [data-do=add]').click(); await p.locator('#bringAdd').waitFor(); seen.push(...await labels());
+  await me.go('/v51/'); await up(); await p.locator('#aiGo').click(); await p.locator('#askNew').waitFor(); seen.push(...await labels()); await p.locator('#askClose').click();
+  await open('use');
+  const rows = await mine.evaluate((d) => [...d.querySelectorAll('details')].map((x) => ({ name: x.querySelector('b').textContent, open: x.open, lines: [...x.querySelectorAll('li')].map((l) => l.textContent) })));
+  assert.equal(rows.length, 9, '처음이라면 아홉 줄'); assert.deepEqual(rows.map((r) => r.open), [true, ...Array(8).fill(false)], '첫 줄은 펼쳐져 있다');
+  for (const r of rows) { assert.ok(r.lines.length > 1, r.name); for (const m of marks(r.lines.join())) if (m !== '북마크 내보내기') assert.ok(seen.some((s) => s.includes(m)), r.name + ': [' + m + '] 단추가 화면에 있다'); }
+  assert.doesNotMatch(rows.map((r) => r.lines.join()).join(), /포인트|이야기책|보는 순서|\[보내기\]|크게 보기/, '5.1 에 없는 것은 적지 않는다');
+  for (let i = 1; i < rows.length; i++) { await mine.locator('summary').nth(i).click(); assert.deepEqual(await mine.evaluate((d) => [...d.querySelectorAll('details')].flatMap((x, n) => (x.open ? [n] : []))), [i], rows[i].name + ' 하나만 열린다'); await audit('사용법 ' + rows[i].name); }
+  await mine.locator('summary').first().click(); await mine.evaluate((d) => { d.scrollTop = 0; }); await shot('390-use');
+
+  // 2) 놀이: 열두 가지 이름과 한 줄, 누르면 창이 닫히고 그 놀이가 열린다
+  await mine.locator('[data-to=usePlay]').click(); await audit('놀이 390'); await shot('390-plays');
+  const plays = await mine.evaluate((d) => [...d.querySelectorAll('[data-play]')].map((b) => ({ id: b.dataset.play, name: b.querySelector('b').textContent, said: b.querySelector('small').textContent })));
+  assert.equal(plays.length, 12); for (const x of plays) assert.ok(x.name && x.said, x.id);
+  await mine.locator('.mnBack').click(); assert.equal(await p.evaluate(() => document.activeElement.dataset.to), 'usePlay', '뒤로 가면 누른 줄로');
+  for (const x of plays) {
+    await me.go('/v51/'); await up(); await open('use', 'usePlay'); await mine.locator('[data-play=' + x.id + ']').focus(); await p.keyboard.press('Enter');
+    await p.waitForFunction(() => !document.getElementById('mine').open && !!Arcade.on, null, { timeout: 10000 });
+  }
+
+  // 3) 모양: 열일곱 가지가 한 번씩, 하나만 열리고, 적힌 단추가 그 모양 화면에 있다
+  await me.go('/v51/'); await up(); await open('use', 'useShape');
+  const shapes = await mine.evaluate((d) => [...d.querySelectorAll('[data-shape]')].map((b) => b.dataset.shape)), said = {};
+  assert.deepEqual([...shapes].sort(), (await p.evaluate(() => Object.keys(SHAPES))).sort(), '모든 모양이 한 번씩');
+  for (const id of shapes) {
+    await mine.locator('[data-shape=' + id + ']').click();
+    const on = await mine.evaluate((d) => ({ on: [...d.querySelectorAll('[aria-expanded=true]')].map((b) => b.dataset.shape), text: [...d.querySelectorAll('.mnHows ol')].filter((o) => o.getClientRects().length).map((o) => o.innerText) }));
+    assert.deepEqual(on.on, [id]); assert.equal(on.text.length, 1, id); said[id] = on.text[0]; await audit('모양 ' + id);
+  }
+  await mine.locator('[data-shape=' + shapes.at(-1) + ']').focus(); await p.keyboard.press('Enter'); assert.equal(await mine.locator('[aria-expanded=true]').count(), 0, '다시 누르면 닫힌다');
+  await p.keyboard.press('Escape'); assert.equal(await p.evaluate(() => document.getElementById('mine').open), false, 'Esc 로 닫힌다');
+  await me.go('/v51/tree?t=' + key); await up();
+  for (const id of shapes.filter((id) => marks(said[id]).length)) {
+    await p.locator('#seeShape').click(); await p.locator('#shapeMenu button', { hasText: await p.evaluate((id) => SHAPES[id].name, id) }).first().click(); await p.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id); await p.waitForTimeout(400);
+    let on = await labels(); if (id === 'calendar') { await p.locator('#treeShape button', { hasText: '한 장 뜯기' }).click(); await p.waitForTimeout(700); on.push(...await labels()); } if (id === 'book') { await p.locator('#treeShape button[aria-label="책 펼치기"]').click(); await p.waitForTimeout(700); on.push(...await labels()); }
+    for (const m of marks(said[id])) assert.ok(on.some((s) => s.includes(m)), id + ': [' + m + '] 단추가 화면에 있다');
+  }
+
+  // 4) 여섯 말 × 360·390·1366, 태국어는 글꼴이 없는 기기도
+  const all = async (lang, tag) => {
+    await me.go('/v51/?lang=' + lang); await up(); await open('use');
+    for (const [width, height] of [[360, 640], [390, 844], [1366, 768]]) {
+      await p.setViewportSize({ width, height }); await audit(tag + width + ' 사용법');
+      await mine.locator('[data-to=usePlay]').click(); await audit(tag + width + ' 놀이'); await mine.locator('.mnBack').click();
+      await mine.locator('[data-to=useShape]').click(); await mine.locator('[data-shape=board]').click(); await audit(tag + width + ' 모양');
+      if (lang === 'ko' && width === 1366) await shot('1366-shapes');
+      await mine.locator('.mnBack').click();
+    }
+  };
+  for (const lang of LANGS5) await all(lang, lang + ' ');
+  await noThaiFont(p); await all('th', '글꼴 없는 th ');
+  assert.deepEqual(me.errors, [], '콘솔 오류 0'); await me.ctx.close();
+
+  // 5) 손님이 얼굴 자리를 누르면 로그인 창
+  for (const width of [390, 1366]) {
+    const g = await page(browser, server.origin, { width }); await g.go('/v51/'); await g.p.waitForFunction(() => document.documentElement.classList.contains('up'));
+    await g.p.evaluate(() => Mine.open()); await g.p.locator('#join[open]').waitFor(); assert.equal(await g.p.evaluate(() => document.getElementById('mine').open), false, width + ': 손님에게는 내 메뉴가 열리지 않는다');
+    assert.deepEqual(g.errors, [], width + ': 손님 오류 0'); await g.ctx.close();
   }
 });

@@ -808,6 +808,7 @@ export function auditHitOwners({ only = '', within = '' } = {}) {
       for (const [at, [x, y]] of Object.entries(pts)) {
         if (!(x > clip.L && x < clip.R && y > clip.T && y < clip.B)) continue; // 잘려 나간 가장자리는 재지 않는다
         const top = innermostAt(x, y);
+        if (!top && (y > innerHeight - 1 || x > innerWidth - 1)) continue; // 화면 끝 1px 안(843.6 같은 자리)은 반올림되어 화면 밖으로 읽힌다 — 아무것도 잡히지 않는다
         if (!composedContains(el, top)) miss.push({ at, x: Math.round(x), y: Math.round(y), cover: describe(top) });
       }
       rows.push({

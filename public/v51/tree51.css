@@ -8,9 +8,12 @@
 #treePage.bigStage #treeTop{position:absolute;left:16px;top:10px;right:auto;z-index:3;height:auto!important;min-height:0!important;padding:0!important;background:none}
 #treePage.bigStage #treeTop>:not(#treeBack):not(#treeName){display:none!important}
 #treePage.bigStage #seeTree{position:absolute!important;inset:0!important;margin:0!important;padding:8px 12px 12px!important;border-radius:0!important;width:auto!important;height:auto!important;display:flex;flex-direction:column}
-#treePage.bigStage #seeTop{padding-left:240px}
+#treePage.bigStage{--bigName:clamp(240px,30vw,440px)}
+#treePage.bigStage #seeTop{padding-left:var(--bigName)}
+#treePage.bigStage #treeName{max-width:calc(var(--bigName) - 76px)}   /* 긴 이름이 [순간 n/m] 위로 넘어가지 않게(#3063 v6.26) */
 #treePage.bigStage #treeShape{flex:1;min-height:0;height:auto!important}
 #treePage.bigStage #treeShape[hidden]{display:block!important}
+#treePage.bigStage #treeShape{-webkit-user-select:none;user-select:none}   /* 끌 때 이름과 글자가 골라지지 않게(#3063 v6.26) */
 #treePage.bigStage #seeMore,#treePage.bigStage #film{display:none!important}
 #treePage.bigStage #see{position:fixed!important;right:20px;top:120px;left:auto;width:min(340px,30vw)!important;max-height:calc(100dvh - 140px);z-index:35;margin:0!important;padding:0!important;border-radius:14px;overflow:hidden auto!important;background:#0d0d10;box-shadow:0 18px 50px #000a;display:flex;flex-direction:column;grid-area:auto!important}
 #treePage.bigStage #see>:not(#seeStage):not(#strip):not(#say):not(#letter){display:none!important}
@@ -33,6 +36,7 @@
 @media(max-width:760px){
  #treePage.bigStage{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px))}
  #treePage.bigStage #seeTop{padding-left:0;padding-top:40px}
+ #treePage.bigStage #treeName{max-width:calc(100vw - 92px)}
  #treePage.bigStage #see{right:8px;top:auto;bottom:calc(140px + env(safe-area-inset-bottom,0px));width:40vw!important;max-height:calc(100dvh - 260px)}
  #treePage.bigStage.upright #seeStage,#treePage.bigStage #seeStage.tall{max-height:30dvh!important}
  #treePage.bigStage.wTalk #see,#treePage.bigStage.wMemo #see{top:112px;bottom:auto;left:8px;right:8px;width:auto!important}
