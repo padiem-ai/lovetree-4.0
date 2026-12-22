@@ -202,8 +202,95 @@ const exists = (file, root) => { try { return statSync(resolve(root, file)).isFi
 
 // 좁히는 쪽보다 먼저 본다 — 이 경로가 하나라도 바뀌면 전부 돌린다.
 const ALWAYS_ALL = [/^\.github\//, /^tools\/ci\//, /^package(?:-lock)?\.json$/];
+// 5·5.1 전용 파일만 바뀐 PR 은 4.1 화면 시험을 돌리지 않는다.
+// 4.1 이 함께 쓰는 파일은 이 목록에 들지 않는다 — public/v41/**, 핵심 서버 파일, functions/** 등.
+// 4.1 화면 시험이나 4.1 소스가 public/v5·public/v51 파일을 실제로 불러 쓰면 그 파일은 목록에서 뺀다.
+export const V5_ONLY_PATTERNS = [
+  /^server\/v5-[^/]*\.js$/,
+  /^server\/db\/v5-[^/]*\.js$/,
+  /^server\/testing\/[^/]*v5[^/]*$/,
+  /^public\/v5\//,
+  /^public\/v51\//,
+  /^tests\/v5-[^/]*\.test\.mjs$/,
+  /^docs\//
+];
+// 4.1 과 5·5.1 이 함께 쓰는 핵심 서버 파일은 4.1 화면 시험을 건너뛰지 않는다.
+const SHARED_WITH_41 = [
+  /^server\/index\.js$/,
+  /^server\/route-handler\.mjs$/,
+  /^server\/db\/account-postgres\.js$/,
+  /^server\/db\/community-postgres\.js$/
+];
 // 문서: 어디에 있든 .md, 그리고 docs/ 아래. 앱 소스(public·src·v41)와 시험 폴더 안의 것은 문서로 치지 않는다.
 const isDocument = file => !/^(?:public|src|v41|tests)\//.test(file) && (/\.md$/i.test(file) || file.startsWith('docs/'));
+
+const v5UsedCache = new Map();
+// 4.1 이 실제로 불러 쓰는 public/v5·public/v51 파일. 4.1 화면 시험의 의존 관계와 4.1 소스의 import·주소를 본다.
+export function v5FilesUsedBy41(jobTests = jobTestFiles(), root = ROOT) {
+  const tests = [...new Set(Object.values(jobTests).flatMap(files => [...files]))].sort();
+  const key = root + '\u0000' + tests.join(',');
+  if (v5UsedCache.has(key)) return v5UsedCache.get(key);
+  const used = new Set();
+  const addPath = (path) => {
+    const clean = String(path).replace(/[?#].*$/, '').replaceAll('\\', '/');
+    if (clean.endsWith('/')) return;
+    if (clean.startsWith('public/v5/') || clean.startsWith('public/v51/')) used.add(clean);
+  };
+  const walkAdd = (folder) => {
+    let entries = [];
+    try { entries = readdirSync(resolve(root, folder), { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const path = folder + '/' + entry.name;
+      if (entry.isDirectory()) walkAdd(path);
+      else addPath(path);
+    }
+  };
+  for (const [, deps] of screenTestDependencies(jobTests, root)) {
+    for (const file of deps.files) addPath(file);
+    for (const dir of deps.dirs) {
+      if (dir === 'public/v5' || dir.startsWith('public/v5/') || dir === 'public/v51' || dir.startsWith('public/v51/')) walkAdd(dir);
+    }
+  }
+  // 4.1 브라우저 소스의 상대 import 와 /v5/·/v51/ 주소도 본다(주석 줄은 빼고).
+  const visit = (folder) => {
+    let entries = [];
+    try { entries = readdirSync(resolve(root, folder), { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const rel = folder + '/' + entry.name;
+      if (entry.isDirectory()) { visit(rel); continue; }
+      if (!/\.(?:m?js|html|css)$/.test(entry.name)) continue;
+      let source;
+      try { source = readFileSync(resolve(root, rel), 'utf8'); } catch { continue; }
+      const code = withoutCommentLines(source);
+      for (const spec of localImports(code)) {
+        if (!spec.startsWith('.')) continue;
+        addPath(relative(root, resolve(root, dirname(rel), spec)));
+      }
+      for (const match of code.matchAll(/['"`](\/[^'"`\s]*)['"`]/g)) {
+        let pathname;
+        try { pathname = new URL(match[1], 'https://example.invalid').pathname; } catch { continue; }
+        if (pathname === '/v5' || pathname.startsWith('/v5/') || pathname === '/v51' || pathname.startsWith('/v51/')) {
+          addPath('public' + pathname);
+        }
+      }
+    }
+  };
+  for (const folder of ['public/v41', 'src', 'v41']) visit(folder);
+  v5UsedCache.set(key, used);
+  return used;
+}
+
+function isV5OnlyAllowed(file, jobTests, root) {
+  if (!V5_ONLY_PATTERNS.some(pattern => pattern.test(file))) return false;
+  // 4.1 화면 시험이 실제로 읽는 문서는 기존 관계 규칙으로 그 시험 잡만 돌린다.
+  if (file.startsWith('docs/')) return dependentScreenTests(file, jobTests, root).length === 0;
+  if (file.startsWith('public/v5/') || file.startsWith('public/v51/')) return !v5FilesUsedBy41(jobTests, root).has(file);
+  return true;
+}
+/** 바뀐 파일이 모두 5·5.1 전용 목록에 들면 4.1 화면 시험을 돌리지 않는다. */
+export function isV5OnlyChange(changedFiles, jobTests = jobTestFiles(), root = ROOT) {
+  return changedFiles.length > 0 && changedFiles.every(file => isV5OnlyAllowed(String(file || ''), jobTests, root));
+}
 
 /**
  * 바뀐 파일 묶음을 가린다. all: 전부 돌린다. areas: 화면 영역(지금 규칙). tests: 바뀐 파일을 불러 쓰거나 읽는 화면 시험.
@@ -214,11 +301,16 @@ function analyze(changedFiles, jobTests, root) {
   for (const f of changedFiles) {
     if (!f) return { all: true, areas, tests };
     if (ALWAYS_ALL.some(pattern => pattern.test(f))) return { all: true, areas, tests };
+    // 4.1 과 함께 쓰는 핵심 서버 파일은 화면 시험을 건너뛰지 않는다.
+    if (SHARED_WITH_41.some(pattern => pattern.test(f))) return { all: true, areas, tests };
     // 보관한 4.0은 운영 화면·화면 시험 대상이 아니다.
     if (f.startsWith('legacy-4.0/')) continue;
+    // 5·5.1 전용 파일(서버·시험·문서 포함)만 바뀌면 4.1 화면 잡을 일으키지 않는다.
+    // 삭제되거나 이름이 바뀐 파일도 경로 규칙으로 가린다 — 모르는 파일은 아래에서 전부로 간다.
+    if (isV5OnlyAllowed(f, jobTests, root)) continue;
     // 러브트리 5 화면·사전·도우미와 5.1 미리 보기 껍데기(public/v51/)는 5 서버 연결 워크플로 몫이다 — 4.1 화면 잡을 일으키지 않는다.
-    // 5 와 4.1 이 함께 쓰는 공용 파일은 위의 공용 규칙(ALWAYS_ALL·SHARED_SCREEN_SOURCES·시험 도우미 의존)이 따로 고른다.
-    if (f.startsWith('public/v5/') || f.startsWith('public/v51/')) continue;
+    // 단 4.1 이 public/v5 의 파일을 불러 쓰면 그 파일은 예외로 두고 전부 돌린다.
+    if (f.startsWith('public/v5/') || f.startsWith('public/v51/')) return { all: true, areas, tests };
     const sourceOwners = SCREEN_SOURCE_OWNERS[f];
     if (sourceOwners) { sourceOwners.forEach(area => areas.add(area)); continue; }
     // 공용 셸과 프레임 메시지는 어느 화면에서든 호출하므로 전체를 고른다.
@@ -234,8 +326,13 @@ function analyze(changedFiles, jobTests, root) {
     // #2025 문서: 읽는 화면 시험이 있으면 그 시험만, 없으면 화면 잡을 일으키지 않는다.
     if (isDocument(f)) { dependentScreenTests(f, jobTests, root).forEach(x => tests.add(x)); continue; }
     // #2025 서버: 실제로 있는 파일만 가린다. 그 파일을 불러 쓰는 화면 시험만 고른다.
-    // 화면 시험이 읽지 않는 서버 파일은 화면 잡을 일으키지 않는다(서버 시험은 Check 잡이 돌린다).
-    if (f.startsWith('server/') && exists(f, root)) { dependentScreenTests(f, jobTests, root).forEach(x => tests.add(x)); continue; }
+    // 5·5.1 전용을 뺀 서버 파일 가운데 화면 시험이 직접 불러 쓰지 않는 것은 4.1 이 함께 쓸 수 있으므로
+    // 조용히 건너뛰지 않고 전부 돌린다(모르는 결과는 전부).
+    if (f.startsWith('server/') && exists(f, root)) {
+      const users = dependentScreenTests(f, jobTests, root);
+      if (users.length) { users.forEach(x => tests.add(x)); continue; }
+      return { all: true, areas, tests };
+    }
     // #2025 시험 쪽: 불러 쓰는 화면 시험이 있으면 그 시험만. 화면 잡이 돌리지도 불러 쓰지도 않는 시험 파일과,
     // 그런 시험만 불러 쓰는 도우미는 화면 잡과 무관하다(Check 잡이 돌린다). 쓰임을 모르는 파일은 전부.
     if (f.startsWith('tests/') && exists(f, root)) {

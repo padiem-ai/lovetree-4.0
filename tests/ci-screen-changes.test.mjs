@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { screenTestFiles, helperFiles, classify, requiresPreview } from '../tools/ci/screen-changes.mjs';
 import { selectJobs as pickJobs, selectScreens as pickScreens, mapChanged as mapPicked, jobTestFiles as jobTests2025,
-  dependentScreenTests, dependentJobs, screenTestDependencies, loadedFiles, SELECTABLE_JOBS as ALL_JOBS } from '../tools/ci/screen-changes.mjs';
+  dependentScreenTests, dependentJobs, screenTestDependencies, loadedFiles, isV5OnlyChange, v5FilesUsedBy41,
+  SELECTABLE_JOBS as ALL_JOBS } from '../tools/ci/screen-changes.mjs';
 import { checkScreenResults as aggregate } from '../tools/ci/screen-results.mjs';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -595,11 +596,11 @@ test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', ()
     ['문서 예외 — 그 폴더의 README', ['docs/design/auth-skin/README.md'], { has: ['screen-shell-b'], lacks: ['screen-board'] }],
     ['문서 아님 — 앱 소스 폴더 안의 md', ['public/fonts/README.md'], 'all'],
     // 서버만: 그 파일을 실제로 불러 쓰는 화면 시험이 든 잡만.
-    ['서버만 — 화면 시험이 안 쓰는 파일', ['server/index.js', 'server/db/schema.sql', 'server/db/migrations/viewer-hides-261203.sql'], 'none'],
+    ['서버만 — 함께 쓰는 서버 파일·표·migration', ['server/index.js', 'server/db/schema.sql', 'server/db/migrations/viewer-hides-261203.sql'], 'all'],
     ['서버만 — 화면 시험이 불러 쓰는 처리기', ['server/http.js'], { has: ['screen-book-screen', 'screen-reload', 'screen-shell'], lacks: ['screen-board', 'screen-home'] }],
     ['서버만 — 커뮤니티 서비스', ['server/community-service.js'], { has: ['screen-shell-extra-b', 'screen-map-a', 'screen-reload'], lacks: ['screen-board', 'screen-book', 'screen-shell-extra'] }],
     ['서버만 — 저장 서비스', ['server/workspace-service.js'], { has: ['screen-shell-extra', 'screen-shell-extra-b', 'screen-map-a', 'screen-shelf', 'screen-book-screen', 'screen-reload'], lacks: ['screen-board', 'screen-home'] }],
-    ['서버 + 서버 시험', ['server/index.js', 'tests/account-deletion.test.mjs', 'tests/migrations-postgres.test.mjs'], 'none'],
+    ['서버(함께 씀) + 서버 시험', ['server/index.js', 'tests/account-deletion.test.mjs', 'tests/migrations-postgres.test.mjs'], 'all'],
     // 화면 잡이 돌리지 않는 시험(Check 잡이 돌린다).
     ['단위 시험만', ['tests/workspace-delta-client.test.mjs', 'tests/ci-screen-changes.test.mjs'], 'none'],
     // 시험 도우미만: 그 도우미를 불러 쓰는 시험이 든 잡만.
@@ -611,7 +612,7 @@ test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', ()
     // (이 시험 파일에 이름을 그대로 적으면 '시험이 짚은 파일'이 되므로 이어 붙여 적는다.)
     ['도우미만 — 쓰임을 시험에서 찾을 수 없는 도우미', ['tests/helpers/no-' + 'browser.mjs'], 'all'],
     // 섞임.
-    ['섞임 — 문서·서버·서버 시험·도우미', ['docs/HANDOFF.md', 'server/index.js', 'tests/account-deletion.test.mjs', 'tests/helpers/timing-ratio.mjs'], 'none'],
+    ['섞임 — 문서·서버(함께 씀)·서버 시험·도우미', ['docs/HANDOFF.md', 'server/index.js', 'tests/account-deletion.test.mjs', 'tests/helpers/timing-ratio.mjs'], 'all'],
     ['섞임 — 도우미와 서버 파일', ['tests/helpers/map-contrast.mjs', 'server/http.js'], { has: ['screen-map-a', 'screen-map-b', 'screen-book-screen', 'screen-reload'], lacks: ['screen-board', 'screen-home'] }],
     ['섞임 — 문서와 공용 셸', ['AGENTS.md', 'public/v41/shell.css'], 'all'],
     ['섞임 — 서버와 규칙에 없는 폴더', ['server/index.js', 'functions/_lib/proxy.js'], 'all'],
@@ -646,13 +647,15 @@ test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', ()
     for (const job of COMMON_JOBS) assert.ok(actual.includes(job), label + ': 공통 잡 ' + job + ' 는 늘 함께 돈다');
     assert.ok(actual.length < ALL_JOBS.length, label + ': 전부보다 적다');
   }
-  // 화면 파일은 지금 규칙 그대로다: 문서·서버·서버 시험이 섞여도 화면 파일만 바뀐 때와 같은 잡을 고른다.
+  // 화면 파일은 지금 규칙 그대로다: 문서·서버 시험·무관한 시험이 섞여도 화면 파일만 바뀐 때와 같은 잡을 고른다.
+  // 함께 쓰는 핵심 서버 파일이 섞이면 4.1 화면 잡을 건너뛰지 않고 전부 고른다.
   const board = ['public/v41/views/board/board.js'];
-  assert.deepEqual(picked([...board, 'docs/HANDOFF.md', 'server/index.js', 'tests/account-deletion.test.mjs']), picked(board));
-  assert.equal(pickScreens([...board, 'docs/HANDOFF.md', 'server/index.js']), 'board');
+  assert.deepEqual(picked([...board, 'docs/HANDOFF.md', 'tests/account-deletion.test.mjs']), picked(board));
+  assert.equal(pickScreens([...board, 'docs/HANDOFF.md', 'tests/account-deletion.test.mjs']), 'board');
+  assert.equal(pickJobs([...board, 'server/index.js']), 'all');
   // 영역은 없어도 고른 잡이 있으면 '화면 바뀜'이다. 지도 시험이 쓰는 도우미가 바뀌면 지도 바뀜이다.
   assert.equal(classify(['server/http.js']).changed, true);
-  assert.equal(classify(['server/index.js']).changed, false);
+  assert.equal(classify(['server/index.js']).changed, true);
   assert.equal(pickScreens(['tests/helpers/map-contrast.mjs']), 'all');
   assert.equal(mapPicked(['tests/helpers/map-contrast.mjs']), true);
   // 지도 화면도 여는 방문 화면 시험(지도 소유)이 visit-world로 http 처리기를 불러 써 지도 바뀜이다.
@@ -716,9 +719,9 @@ test('#2025 화면 잡이 0개여도 필수 검사(모음 잡)는 통과로 끝�
   assert.equal(pickJobs(['AGENTS.md']), 'none');
   assert.equal(requiresPreview(['AGENTS.md']), false);
   assert.equal(aggregate(needs('none', { previewRequired: false, deploy: { result: 'skipped' } }), pr).ok, true);
-  // 서버만(화면 시험이 안 쓰는 파일): 화면 잡 0개, 미리보기 배포 검사는 돈다.
-  assert.equal(pickJobs(['server/index.js']), 'none');
-  assert.equal(requiresPreview(['server/index.js']), true);
+  // 5·5.1 전용 파일만: 4.1 화면 잡 0개, 미리보기 배포 검사는 돈다.
+  assert.equal(pickJobs(['public/v5/app.js']), 'none');
+  assert.equal(requiresPreview(['public/v5/app.js']), true);
   assert.equal(aggregate(needs('none', { previewRequired: true, deploy: deployed }), pr).ok, true);
   assert.equal(aggregate(needs('none', { previewRequired: true, deploy: { result: 'failure' } }), pr).ok, false, '배포 검사가 실패하면 실패');
   // 좁혀 고른 잡: 고른 잡이 모두 성공해야 통과다. 하나라도 실패·건너뜀이면 실패다.
@@ -749,7 +752,8 @@ test('#2025 판정 명령: PR은 좁혀 고르고, 지워진 파일이 있으면
     return JSON.parse(out.trim().split('\n').at(-1));
   };
   assert.deepEqual((({ changed, jobs, screens, previewRequired }) => ({ changed, jobs, screens, previewRequired }))(run(['AGENTS.md'], 'auto')), { changed: false, jobs: 'none', screens: 'none', previewRequired: false });
-  assert.deepEqual((({ changed, jobs, screens, previewRequired }) => ({ changed, jobs, screens, previewRequired }))(run(['server/index.js'], 'auto')), { changed: false, jobs: 'none', screens: 'none', previewRequired: true });
+  assert.deepEqual((({ changed, jobs, screens, previewRequired }) => ({ changed, jobs, screens, previewRequired }))(run(['server/index.js'], 'auto')), { changed: true, jobs: 'all', screens: 'all', previewRequired: true });
+  assert.deepEqual((({ changed, jobs, screens, previewRequired }) => ({ changed, jobs, screens, previewRequired }))(run(['public/v5/app.js'], 'auto')), { changed: false, jobs: 'none', screens: 'none', previewRequired: true });
   const narrowed = run(['server/http.js'], 'auto');
   assert.equal(narrowed.changed, true);
   assert.equal(narrowed.jobs, pickJobs(['server/http.js']));
@@ -763,7 +767,7 @@ test('매핑 보탬: 보드 루트 파일은 보드 묶음, 서버 전용 파일
   const boardJobs = picked(['public/v41/board.css']);
   assert.ok(Array.isArray(boardJobs) && boardJobs.length < ALL_JOBS.length, '보드 루트 파일은 전부보다 적게 고른다: ' + boardJobs);
   assert.ok(boardJobs.includes('screen-board') && boardJobs.includes('screen-board-b'), '보드 잡 둘을 고른다');
-  assert.equal(pickJobs(['server/index.js']), 'none', '화면 시험이 읽지 않는 서버 파일은 화면 잡 0개');
+  assert.equal(pickJobs(['server/index.js']), 'all', '함께 쓰는 서버 파일은 화면 시험이 직접 읽지 않아도 전부');
   assert.equal(pickJobs(['public/v41/i18n/ko.mjs']), 'all', '한글 사전은 전부');
   assert.equal(pickJobs(['public/v41/i18n/en.mjs']), 'all', '영어 사전은 전부');
 });
@@ -798,9 +802,10 @@ test('#2025 잡을 하나라도 고르면 화면 검사기 범위(screens)는 �
     assert.equal(pickScreens([file], jobs), 'all', file);
   }
   assert.equal(pickScreens(['public/v41/views/board/board.js', 'server/http.js'], jobs), 'all', '화면 파일과 섞여도 검사기 범위는 전부');
-  assert.equal(pickScreens(['public/v41/views/board/board.js', 'server/index.js', 'AGENTS.md'], jobs), 'board', '화면 잡과 무관한 파일이 섞이면 지금 규칙 그대로');
+  assert.equal(pickScreens(['public/v41/views/board/board.js', 'tests/account-deletion.test.mjs', 'AGENTS.md'], jobs), 'board', '화면 잡과 무관한 파일이 섞이면 지금 규칙 그대로');
+  assert.equal(pickScreens(['public/v41/views/board/board.js', 'server/index.js'], jobs), 'all', '함께 쓰는 서버 파일이 섞이면 전부');
   assert.equal(classify(['server/http.js']).screens, 'all');
-  assert.equal(classify(['server/index.js']).screens, 'none');
+  assert.equal(classify(['server/index.js']).screens, 'all');
 });
 
 // ---- 4.1 화면 잡과 러브트리 5 서버 연결 잡을 바뀐 파일로 가른다 ----
@@ -878,4 +883,106 @@ test('v5만 바꾼 PR도 4.1 필수 미리보기 검사(모음 잡)는 통과로
   assert.equal(aggregate(gate(true, deployed), pr).ok, true, '배포 검사가 필요한 v5 변경도 미리보기 모음 잡 통과');
   assert.equal(aggregate(gate(false, { result: 'skipped' }), pr).ok, true, 'v5 시험만 바꾼 경우 배포 검사 건너뜀도 미리보기 모음 잡 통과');
   assert.equal(aggregate(gate(true, { result: 'failure' }), pr).ok, false, '배포 검사가 실패하면 모음 잡도 실패');
+});
+
+// ---- 5·5.1 전용 파일만 바뀐 PR 은 4.1 화면 시험을 돌리지 않는다 ----
+const PR_3133_FILES = [
+  'docs/record-spec-3113.md', 'public/v41/backup-file.mjs', 'server/v5-tree-extras-service.js',
+  'tests/backup-v5-3113.test.mjs', 'tests/moment-extras-move-3113-postgres.test.mjs',
+  'tests/v5-put-3063.test.mjs', 'tests/v5-server-2840.test.mjs'
+];
+const PR_3136_FILES = [
+  'docs/record-spec-3113.md', 'functions/_lib/proxy.js', 'server/ai-auto-moderation.js',
+  'server/community-service.js', 'server/db/account-postgres.js', 'server/db/community-postgres.js',
+  'server/db/migrations/v5-story-books-261223.sql', 'server/db/moment-community-postgres.js',
+  'server/db/rollbacks/v5-story-books-261223-rollback.sql', 'server/db/schema.sql',
+  'server/db/v5-story-books-postgres.js', 'server/index.js', 'server/member-sanctions.js',
+  'server/rate-limit.js', 'server/report-target-kind.js', 'server/route-handler.mjs',
+  'server/testing/memory-community-repo.js', 'server/testing/memory-v5-story-books-repo.js',
+  'server/v5-story-book-service.js', 'src/admin.js', 'tests/account-delete-1915-postgres.test.mjs',
+  'tests/helpers/v5-server-2840.mjs', 'tests/member-sanction-2351.test.mjs',
+  'tests/server-route-handler-1047.test.mjs', 'tests/v5-story-3063-postgres.test.mjs'
+];
+const PR_3138_FILES = [
+  'functions/_lib/tree-preview.mjs', 'public/v5/limone/arcade.js',
+  'public/v5/limone/assets/play/box_back_bg.svg', 'public/v5/limone/assets/play/box_back_icon.svg',
+  'public/v5/limone/assets/play/box_crush_bg.svg', 'public/v5/limone/assets/play/box_crush_icon.svg',
+  'public/v5/limone/assets/play/box_laugh_bg.svg', 'public/v5/limone/assets/play/box_laugh_icon.svg',
+  'public/v5/limone/assets/play/box_quiz_bg.svg', 'public/v5/limone/assets/play/box_quiz_icon.svg',
+  'public/v5/limone/assets/play/box_scene_bg.svg', 'public/v5/limone/assets/play/box_scene_icon.svg',
+  'public/v5/limone/assets/play/box_talk_bg.svg', 'public/v5/limone/assets/play/box_talk_icon.svg',
+  'public/v5/limone/assets/play/box_together_bg.svg', 'public/v5/limone/assets/play/box_together_icon.svg',
+  'public/v5/limone/lang/ko.js', 'public/v51/app.js', 'public/v51/index.html', 'public/v51/invite.js',
+  'public/v51/limone/art/card.js', 'public/v51/limone/art/keeper.js', 'public/v51/limone/main.js',
+  'public/v51/limone/plays51.css', 'public/v51/limone/plays51.js', 'public/v51/share.js',
+  'public/v51/share51.css', 'public/v51/tree.js', 'public/v51/v5-sync.json',
+  'tests/pages-search-preview.test.mjs', 'tests/v5-server-browser-2840-discover-cup.test.mjs',
+  'tests/v5-server-browser-2840-lang-door.test.mjs', 'tests/v5-server-browser-2840-play.test.mjs'
+];
+
+test('위 세 PR 의 파일 목록은 4.1 이 함께 쓰는 파일이 있어 4.1 화면 시험을 전부 돌린다', () => {
+  for (const [label, files] of [['#3133', PR_3133_FILES], ['#3136', PR_3136_FILES], ['#3138', PR_3138_FILES]]) {
+    assert.equal(isV5OnlyChange(files), false, label);
+    assert.equal(pickJobs(files), 'all', label);
+    assert.equal(pickScreens(files), 'all', label);
+  }
+});
+
+test('5·5.1 전용 목록만 바뀌면 4.1 화면 시험을 돌리지 않는다', () => {
+  const allowed = [
+    'server/v5-extra.js', 'server/db/v5-extra.js', 'server/testing/memory-v5-extra.js',
+    'public/v5/app.js', 'public/v5/limone/assets/new.svg', 'public/v51/index.html',
+    'tests/v5-extra.test.mjs', 'docs/record-spec-3113.md'
+  ];
+  assert.equal(isV5OnlyChange(allowed), true);
+  assert.equal(pickJobs(allowed), 'none');
+  assert.equal(pickScreens(allowed), 'none');
+  assert.equal(classify(allowed).changed, false);
+  assert.equal(mapPicked(allowed), false);
+  assert.equal(requiresPreview(['docs/record-spec-3113.md']), false);
+  // 4.1 파일이 하나 섞이면 지금 규칙대로 돌린다.
+  assert.equal(pickJobs([...allowed, 'public/v41/backup-file.mjs']), 'all');
+  assert.equal(pickJobs([...allowed, 'public/v41/shell.css']), 'all');
+  // 4.1 이 함께 쓰는 파일은 목록에 넣지 않는다 — 하나라도 섞이면 전부 돌린다.
+  for (const shared of [
+    'server/index.js', 'server/route-handler.mjs', 'server/db/account-postgres.js',
+    'server/db/community-postgres.js', 'functions/_lib/proxy.js', 'functions/_lib/tree-preview.mjs'
+  ]) {
+    assert.equal(isV5OnlyChange([...allowed, shared]), false, shared);
+    assert.equal(pickJobs([...allowed, shared]), 'all', shared);
+  }
+  // 문서만 바뀐 PR 도 4.1 화면 잡을 일으키지 않는다.
+  assert.equal(pickJobs(['docs/record-spec-3113.md', 'docs/HANDOFF.md']), 'none');
+  assert.equal(pickScreens(['docs/record-spec-3113.md', 'docs/HANDOFF.md']), 'none');
+  // 4.1 소스·화면 시험이 실제로 불러 쓰는 public/v5 파일이 있으면 그 파일은 예외 목록에서 뺀다.
+  for (const file of v5FilesUsedBy41()) assert.ok(!isV5OnlyChange([file]), '4.1 이 쓰는 ' + file);
+});
+
+test('이름이 바뀐 파일과 삭제된 파일은 경로 규칙으로 가리고 모르는 파일은 전부 돌린다', () => {
+  // --no-renames 로 차이를 내면 이름 바뀜은 옛 경로(삭제)와 새 경로(추가)가 함께 온다.
+  assert.equal(pickJobs(['public/v5/old.js', 'public/v5/new.js']), 'none');
+  assert.equal(pickJobs(['public/v51/old.js', 'public/v51/new.js']), 'none');
+  assert.equal(pickJobs(['server/v5-old.js', 'server/v5-new.js']), 'none');
+  assert.equal(pickJobs(['public/v5/old.js', 'public/v41/new.js']), 'all');
+  assert.equal(pickJobs(['public/v41/old.js', 'public/v5/new.js']), 'all');
+  assert.equal(pickJobs(['public/v5/old.js', 'server/index.js']), 'all');
+  // 5·5.1 전용 파일이 삭제된 경우는 목록 안이다.
+  assert.equal(pickJobs(['public/v5/removed.js']), 'none');
+  assert.equal(pickJobs(['server/v5-removed.js']), 'none');
+  assert.equal(pickJobs(['server/db/v5-removed.js']), 'none');
+  assert.equal(pickJobs(['server/testing/memory-v5-removed.js']), 'none');
+  assert.equal(pickJobs(['tests/v5-removed.test.mjs']), 'none');
+  // 4.1 파일·다른 서버 파일·모르는 파일이 삭제되면 전부다.
+  assert.equal(pickJobs(['public/v41/removed.js']), 'all');
+  assert.equal(pickJobs(['server/removed.js']), 'all');
+  assert.equal(pickJobs(['tests/v41-removed.test.mjs']), 'all');
+  assert.equal(pickJobs(['unknown/removed.js']), 'all');
+  assert.equal(pickJobs(['server/v5-extra.mjs']), 'all', '규칙에 없는 확장자는 전부');
+  const dir = mkdtempSync(join(tmpdir(), 'lt-screen-v5-'));
+  const list = join(dir, 'deleted.txt');
+  writeFileSync(list, ['server/v5-removed.js', 'public/v5/removed.js'].join('\0'));
+  const out = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('../tools/ci/screen-changes.mjs', import.meta.url)), list, 'auto'], { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: '' } }).trim().split('\n').at(-1));
+  assert.equal(out.changed, false);
+  assert.equal(out.jobs, 'none');
+  assert.equal(out.screens, 'none');
 });
