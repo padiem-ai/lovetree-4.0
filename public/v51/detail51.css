@@ -76,3 +76,5 @@
 /* #3063 v51 배치 14: 지도 카드 제목은 세 줄(칸 92px 그대로), 폰의 좁은 카드는 네 줄까지 */
 .dc .wd{padding:7px 13px 5px}.dc .wd b{-webkit-line-clamp:3}.dc .wd small{line-height:17px}
 @media(max-width:760px){.dc .wd{padding:9px 10px 8px}.dc .wd b{-webkit-line-clamp:4}}
+/* #3063 v51 배치 15: 가운데 떠 있던 모양 단추 셋이 [한눈에 보기] − 100% + 를 덮던 폭에서는 한 줄에 나란히 세우고, 모자라면 다음 줄로 넘긴다. */
+@media(min-width:761px) and (max-width:1199px){.mapFoot{height:auto;min-height:56px;flex-wrap:wrap;padding-block:6px}.mapFoot .mapKinds{position:relative;left:auto;top:auto;transform:none}.mapFoot .line.small{padding:0 12px}}

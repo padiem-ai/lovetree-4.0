@@ -1942,3 +1942,21 @@ test('#3063 v51 배치 14: 전체 지도 카드의 제목이 잘리지 않는다
     await dev.ctx.close();
   }
 });
+
+test('#3063 v51 배치 15: 전체 지도 아래 모양 단추 셋이 크기 단추와 겹치지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  for (const lang of ['ko', 'es']) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    await layOpen(dev, await layTree(p), lang);
+    await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.heart,.core,[data-full]').click());
+    await p.waitForFunction(() => Detail.open, null, { timeout: 5000 });
+    for (const [w, h] of [[768, 1024], [844, 390], [1024, 768], [1199, 800], [1200, 800]]) for (const kind of ['ring', 'story']) {
+      await laySize(p, w, h);
+      await p.locator('.mapKinds [data-kind=' + kind + ']').click();
+      await p.waitForTimeout(150);
+      assert.deepEqual(await layBad(p, '.mapFoot'), [], lang + ' ' + w + ' ' + kind);
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});
