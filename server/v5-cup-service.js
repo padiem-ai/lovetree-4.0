@@ -18,6 +18,7 @@ import { readStoredDocument } from './workspace-service.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 import { ROLE_ADMIN, ROLE_TESTER, ROLE_UNKNOWN, isAiTesterRole } from './admin-roles.js';
+import { assertCanWrite, publicSanctionHidden } from './member-sanctions.js';
 import { youtubeIdOf } from './v5-discovery-service.js';
 
 export const V5_CUPS_TABLE = 'lovetree_v5_cups';
@@ -80,10 +81,6 @@ export function createV5CupService({
     if (await communityRepo.isBlocked({ productId, blockerSubjectId: viewerSubjectId, blockedSubjectId: subjectId })) return true;
     return !!(await communityRepo.isBlocked({ productId, blockerSubjectId: subjectId, blockedSubjectId: viewerSubjectId }));
   }
-  async function sanctioned(subjectId) {
-    if (!communityRepo?.currentSanction) return false;
-    try { return !!(await communityRepo.currentSanction({ productId, subjectId })); } catch { return false; }
-  }
   async function hiddenByViewer(viewerSubjectId, subjectId) {
     if (!viewerSubjectId || !communityRepo?.listViewerHides) return false;
     try {
@@ -109,7 +106,7 @@ export function createV5CupService({
     if (!handle) return null;
     if (await blockedWith(viewerSubjectId, subjectId)) return null;
     if (await hiddenByViewer(viewerSubjectId, subjectId)) return null;
-    if (await sanctioned(subjectId)) return null;
+    if (await publicSanctionHidden(communityRepo, { productId, subjectId, at: new Date(now()).getTime() })) return null;
     const role = await roleOf(subjectId);
     if (role === ROLE_TESTER || role === ROLE_UNKNOWN) return null;
     return { handle, ai: isAiTesterRole(role) };
@@ -266,6 +263,10 @@ export function createV5CupService({
       if (!row) throw notFound();
       if (row.subjectId !== subjectId) throw forbidden();
       const fields = await cleanCupFields(subjectId, body, row);
+      // 이미 공개(link·public)된 월드컵은 내용만 보내면 고치는지 본문만으로 알 수 없다 — 공개된 것 고치기는 제재 경계에서 막는다.
+      if (row.visibility !== 'private' && fields.visibility !== 'private') {
+        await assertCanWrite(communityRepo, { productId, subjectId, at: new Date(now()).getTime() });
+      }
       const saved = await repo.update({ productId, cupId, patch: fields });
       if (saved.missing) throw unavailable();
       if (!saved.cup) throw notFound();

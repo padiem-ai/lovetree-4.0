@@ -17,6 +17,7 @@ import { normalizeCountry } from '../public/v41/domain.mjs';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 import { ROLE_TESTER, ROLE_UNKNOWN, isAiTesterRole } from './admin-roles.js';
+import { assertCanWrite, publicSanctionHidden } from './member-sanctions.js';
 
 export const V5_DISCOVERIES_TABLE = 'lovetree_v5_discoveries';
 export const V5_DISCOVERY_REACTIONS_TABLE = 'lovetree_v5_discovery_reactions';
@@ -161,10 +162,6 @@ export function createV5DiscoveryService({
     if (await communityRepo.isBlocked({ productId, blockerSubjectId: viewerSubjectId, blockedSubjectId: subjectId })) return true;
     return !!(await communityRepo.isBlocked({ productId, blockerSubjectId: subjectId, blockedSubjectId: viewerSubjectId }));
   }
-  async function sanctioned(subjectId) {
-    if (!communityRepo?.currentSanction) return false;
-    try { return !!(await communityRepo.currentSanction({ productId, subjectId })); } catch { return false; }
-  }
   async function hiddenByViewer(viewerSubjectId, subjectId) {
     if (!viewerSubjectId || !communityRepo?.listViewerHides) return false;
     try {
@@ -190,7 +187,7 @@ export function createV5DiscoveryService({
     if (!handle) return null;
     if (await blockedWith(viewerSubjectId, subjectId)) return null;
     if (await hiddenByViewer(viewerSubjectId, subjectId)) return null;
-    if (await sanctioned(subjectId)) return null;
+    if (await publicSanctionHidden(communityRepo, { productId, subjectId, at: new Date(now()).getTime() })) return null;
     const role = await roleOf(subjectId);
     if (role === ROLE_TESTER || role === ROLE_UNKNOWN) return null;
     return { handle, ai: isAiTesterRole(role) };
@@ -309,6 +306,10 @@ export function createV5DiscoveryService({
       if (!row) throw notFound();
       if (row.subjectId !== subjectId) throw forbidden();
       const fields = cleanDiscoveryFields(body, row);
+      // 이미 공개(link·public)된 글은 내용만 보내면 고치는지 본문만으로 알 수 없다 — 공개된 글 고치기는 제재 경계에서 막는다.
+      if (row.visibility !== 'private' && fields.visibility !== 'private') {
+        await assertCanWrite(communityRepo, { productId, subjectId, at: new Date(now()).getTime() });
+      }
       const source = await sourceOf(subjectId, body, row);
       const saved = await repo.update({ productId, discoveryId, patch: { ...wholeSecondsRange(source), ...fields } });
       if (saved.missing) throw unavailable();

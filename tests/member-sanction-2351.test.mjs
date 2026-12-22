@@ -13,8 +13,11 @@ import { createMyNewsService } from '../server/my-news-service.js';
 import { createAccountService, subjectHash } from '../server/account-service.js';
 import { createAccountEmailStore } from '../server/account-email-store.js';
 import { createDeletedAccountGuard } from '../server/account-guard.js';
-import { assertCanWrite, currentSanctionOf } from '../server/member-sanctions.js';
+import { assertCanWrite, currentSanctionOf, publicSanctionHidden } from '../server/member-sanctions.js';
 import { ApiError } from '../server/errors.js';
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { startV5Server } from './helpers/v5-server-2840.mjs';
 
 // #2351 3단계: 회원 제재 — 단계별 쓰기 제한·공개 거름·강제 탈퇴·알림·권한.
 const PRODUCT = 'lovetree-test';
@@ -307,7 +310,7 @@ test('#2351 제재: 표가 없으면 제재 없음으로 읽는다(42P01 안전)
 // ─────────────────────────────────────────────────────────────────────────────
 // #2351 3단계 보완: 겹친 제재·쓰기 막기 한 곳(로그인 경계)·자동 해제 경계·보기 전용 키·이의 신청·내 소식 끝 줄.
 import { createCommunityHandler } from '../server/community-service.js';
-import { sanctionWriteRoute, sanctionNewsEvents, ADMIN_READ_KEY_HEADER } from '../server/member-sanctions.js';
+import { sanctionWriteRoute, sanctionNewsEvents, ADMIN_READ_KEY_HEADER, SANCTION_WRITE_ROUTES } from '../server/member-sanctions.js';
 import { ACCOUNT_PRESERVED_TABLES } from '../server/db/account-postgres.js';
 
 const DAY = 86400000;
@@ -697,4 +700,270 @@ test('#2351 보완: 강제 탈퇴를 풀면 공개 트리·댓글이 그대로 �
   const restored = await d.shares.read(d.share.shareId, {});
   assert.equal(restored.tree.moments.length, 3, '풀면 공개 트리가 돌아온다');
   assert.ok((await d.community.commentsPage(d.bobShare.shareId, null)).comments.some(row => row.body === '남긴 댓글'), '풀면 댓글도 돌아온다');
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// #3122: 5 전용 기능이 4.1 과 같은 회원 제재 규칙을 따른다 — 공개 목록 숨김·5 전용 쓰기 길.
+const V5_READ_ONLY_PATHS = new Set(['/api/v5/lovees', '/api/v5/people', '/api/v5/discoveries/countries']);
+const V5_WRITE_POLICY = [
+  { path: '/api/v5/plays', methods: { POST: 'conditional', PATCH: 'conditional', PUT: 'conditional' } },
+  { path: '/api/v5/play-counts', methods: { POST: 'block' } },
+  { path: '/api/v5/rooms', methods: { POST: 'conditional' } },
+  { path: '/api/v5/share-state', methods: { PUT: 'block' } },
+  { path: '/api/v5/tree-extras', methods: { PUT: 'service' } },
+  { path: '/api/v5/tree-extras/import', methods: { POST: 'service' } },
+  { path: '/api/v5/discoveries', methods: { POST: 'conditional' } },
+  { path: '/api/v5/discoveries/:id', methods: { PUT: 'conditional', PATCH: 'conditional', DELETE: 'allow' } },
+  { path: '/api/v5/discoveries/:id/reactions', methods: { POST: 'conditional' } },
+  { path: '/api/v5/cups', methods: { POST: 'conditional' } },
+  { path: '/api/v5/cups/:id', methods: { PUT: 'conditional', PATCH: 'conditional', DELETE: 'allow' } },
+  { path: '/api/v5/cups/:id/plays', methods: { POST: 'block' } },
+  { path: '/api/v5/collects', methods: { PUT: 'allow', POST: 'allow' } },
+  { path: '/api/v5/falls', methods: { POST: 'block' } },
+  { path: '/api/v5/country-consent', methods: { PUT: 'allow', POST: 'allow' } },
+  { path: '/api/v5/match-prefs', methods: { PUT: 'allow', POST: 'allow' } }
+];
+const policyRe = p => new RegExp('^' + p.split('/').map(seg => seg.startsWith(':') ? '[^/]+' : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('/') + '$');
+const V5_WRITE_CASES = [
+  { name: '놀이 비공개 저장', method: 'POST', path: '/api/v5/plays', body: { clientKey: 'k1', game: 'laugh', result: '끝' }, restrict: 'allow' },
+  { name: '놀이 공개로 저장', method: 'POST', path: '/api/v5/plays', body: { clientKey: 'k2', game: 'laugh', result: '끝', visibility: 'public' }, restrict: 'block' },
+  { name: '놀이 링크로 저장', method: 'POST', path: '/api/v5/plays', body: { clientKey: 'k3', game: 'laugh', result: '끝', visibility: 'link' }, restrict: 'block' },
+  { name: '놀이 공개로 바꾸기(PATCH)', method: 'PATCH', path: '/api/v5/plays', body: { playId: 'p1', visibility: 'public' }, restrict: 'block' },
+  { name: '놀이 링크로 바꾸기(PUT)', method: 'PUT', path: '/api/v5/plays', body: { playId: 'p1', visibility: 'link' }, restrict: 'block' },
+  { name: '놀이 비공개로 돌리기(PATCH)', method: 'PATCH', path: '/api/v5/plays', body: { playId: 'p1', visibility: 'private' }, restrict: 'allow' },
+  { name: '놀이 비공개로 돌리기(PUT)', method: 'PUT', path: '/api/v5/plays', body: { playId: 'p1', visibility: 'private' }, restrict: 'allow' },
+  { name: '놀이 수 기록', method: 'POST', path: '/api/v5/play-counts', body: { game: 'laugh' }, restrict: 'block' },
+  { name: '놀이방 만들기', method: 'POST', path: '/api/v5/rooms', body: { game: 'duo' }, restrict: 'block' },
+  { name: '놀이방 들어가기', method: 'POST', path: '/api/v5/rooms', body: { key: 'a'.repeat(24) }, restrict: 'block' },
+  { name: '놀이방 상태(POST)', method: 'POST', path: '/api/v5/rooms', body: { action: 'state', key: 'a'.repeat(24) }, restrict: 'block' },
+  { name: '놀이방 말하기', method: 'POST', path: '/api/v5/rooms', body: { key: 'a'.repeat(24), rev: 0, turn: { end: true } }, restrict: 'block' },
+  { name: '놀이방 나가기', method: 'POST', path: '/api/v5/rooms', body: { key: 'a'.repeat(24), leave: true }, restrict: 'allow' },
+  { name: '놀이방 나가기(action)', method: 'POST', path: '/api/v5/rooms', body: { action: 'leave', key: 'a'.repeat(24) }, restrict: 'allow' },
+  { name: '공유 상태 저장', method: 'PUT', path: '/api/v5/share-state', body: { shareId: 's'.repeat(24), state: { form: '' } }, restrict: 'block' },
+  { name: '트리 값 쓰기(서비스 판정)', method: 'PUT', path: '/api/v5/tree-extras', body: { treeId: 't1', extras: { skin: 'book' } }, restrict: 'allow' },
+  { name: '트리 값 첫 이전(서비스 판정)', method: 'POST', path: '/api/v5/tree-extras/import', body: { trees: {} }, restrict: 'allow' },
+  { name: '발견 비공개 만들기', method: 'POST', path: '/api/v5/discoveries', body: { source: 'link', videoId: 'dQw4w9WgXcQ', title: '제목' }, restrict: 'allow' },
+  { name: '발견 공개 만들기', method: 'POST', path: '/api/v5/discoveries', body: { source: 'link', videoId: 'dQw4w9WgXcQ', title: '제목', visibility: 'public' }, restrict: 'block' },
+  { name: '발견 링크 만들기', method: 'POST', path: '/api/v5/discoveries', body: { source: 'link', videoId: 'dQw4w9WgXcQ', title: '제목', visibility: 'link' }, restrict: 'block' },
+  { name: '발견 공개로 고치기(PUT)', method: 'PUT', path: '/api/v5/discoveries/disc00000000000001', body: { visibility: 'public' }, restrict: 'block' },
+  { name: '발견 링크로 고치기(PATCH)', method: 'PATCH', path: '/api/v5/discoveries/disc00000000000001', body: { visibility: 'link' }, restrict: 'block' },
+  { name: '발견 비공개로 돌리기', method: 'PUT', path: '/api/v5/discoveries/disc00000000000001', body: { visibility: 'private' }, restrict: 'allow' },
+  { name: '발견 지우기', method: 'DELETE', path: '/api/v5/discoveries/disc00000000000001', restrict: 'allow' },
+  { name: '발견 반응 넣기(on)', method: 'POST', path: '/api/v5/discoveries/disc00000000000001/reactions', body: { kind: 'fell', on: true }, restrict: 'block' },
+  { name: '발견 반응 넣기(기본)', method: 'POST', path: '/api/v5/discoveries/disc00000000000001/reactions', body: { kind: 'saved' }, restrict: 'block' },
+  { name: '발견 반응 빼기', method: 'POST', path: '/api/v5/discoveries/disc00000000000001/reactions', body: { kind: 'fell', on: false }, restrict: 'allow' },
+  { name: '월드컵 비공개 만들기', method: 'POST', path: '/api/v5/cups', body: { title: '제목' }, restrict: 'allow' },
+  { name: '월드컵 공개 만들기', method: 'POST', path: '/api/v5/cups', body: { title: '제목', visibility: 'public' }, restrict: 'block' },
+  { name: '월드컵 링크 만들기', method: 'POST', path: '/api/v5/cups', body: { title: '제목', visibility: 'link' }, restrict: 'block' },
+  { name: '월드컵 공개로 고치기(PUT)', method: 'PUT', path: '/api/v5/cups/cup000000000000001', body: { visibility: 'public' }, restrict: 'block' },
+  { name: '월드컵 링크로 고치기(PATCH)', method: 'PATCH', path: '/api/v5/cups/cup000000000000001', body: { visibility: 'link' }, restrict: 'block' },
+  { name: '월드컵 비공개로 돌리기', method: 'PUT', path: '/api/v5/cups/cup000000000000001', body: { visibility: 'private' }, restrict: 'allow' },
+  { name: '월드컵 지우기', method: 'DELETE', path: '/api/v5/cups/cup000000000000001', restrict: 'allow' },
+  { name: '월드컵 참여(투표)', method: 'POST', path: '/api/v5/cups/cup000000000000001/plays', body: { winner: 'c1' }, restrict: 'block' },
+  { name: '사람 모으기(PUT)', method: 'PUT', path: '/api/v5/collects', body: { person: 'karina', on: true }, restrict: 'allow' },
+  { name: '사람 모으기(POST)', method: 'POST', path: '/api/v5/collects', body: { person: 'karina', on: false }, restrict: 'allow' },
+  { name: '빠졌다', method: 'POST', path: '/api/v5/falls', body: { person: 'karina' }, restrict: 'block' },
+  { name: '나라 공개 동의(PUT)', method: 'PUT', path: '/api/v5/country-consent', body: { on: true }, restrict: 'allow' },
+  { name: '나라 공개 동의(POST)', method: 'POST', path: '/api/v5/country-consent', body: { on: true }, restrict: 'allow' },
+  { name: '매칭 참여 동의(PUT)', method: 'PUT', path: '/api/v5/match-prefs', body: { matchOn: true }, restrict: 'allow' },
+  { name: '매칭 참여 동의(POST)', method: 'POST', path: '/api/v5/match-prefs', body: { matchOn: true }, restrict: 'allow' }
+];
+
+test('#3122 공개 숨김 판정: 살아 있는 정지·영구 정지·탈퇴 처리만 숨기고 경고·쓰기 제한·기간 지남·해제는 숨기지 않는다(실패는 그대로 올림)', async () => {
+  const d = await setup();
+  const hidden = () => publicSanctionHidden(d.communityRepo, { productId: PRODUCT, subjectId: 'alice', at: now() });
+  const apply = (kind, extra = {}) => d.communityRepo.applySanction({ productId: PRODUCT, subjectId: 'alice', kind, reason: '시험', endsAt: extra.endsAt ?? null, actorSubjectId: 'admin', at: isoNow() });
+  for (const [kind, want] of [['warn', false], ['restrict_write', false], ['suspend', true], ['suspend_permanent', true], ['force_withdraw', true]]) {
+    clockMs = CLOCK0;
+    await apply('lift');
+    await apply(kind, { endsAt: kind === 'restrict_write' || kind === 'suspend' ? new Date(CLOCK0 + DAY).toISOString() : null });
+    assert.equal(await hidden(), want, kind);
+  }
+  // 기간이 지나면 정지도 숨기지 않는다(끝 시각 1ms 전까지 숨김).
+  clockMs = CLOCK0;
+  await apply('lift');
+  await apply('suspend', { endsAt: new Date(CLOCK0 + DAY).toISOString() });
+  clockMs = CLOCK0 + DAY - 1;
+  assert.equal(await hidden(), true, '정지 끝 1ms 전');
+  clockMs = CLOCK0 + DAY;
+  assert.equal(await hidden(), false, '정지 기간 지남');
+  // 해제하면 숨기지 않는다.
+  clockMs = CLOCK0;
+  await apply('lift');
+  await apply('force_withdraw');
+  assert.equal(await hidden(), true);
+  await apply('lift');
+  assert.equal(await hidden(), false, '해제 뒤');
+  // 표가 아직 없으면(42P01·42703) 제재 없음으로 본다. 그 밖의 조회 실패는 숨김을 '없음'으로 바꾸지 않고 그대로 올린다.
+  const missing = Object.assign(new Error('relation does not exist'), { code: '42P01' });
+  const missingColumn = Object.assign(new Error('column does not exist'), { code: '42703' });
+  assert.equal(await publicSanctionHidden({ currentSanction: async () => { throw missing; } }, { productId: PRODUCT, subjectId: 'alice' }), false);
+  assert.equal(await publicSanctionHidden({ currentSanction: async () => { throw missingColumn; } }, { productId: PRODUCT, subjectId: 'alice' }), false);
+  await assert.rejects(() => publicSanctionHidden({ currentSanction: async () => { throw new Error('db down'); } }, { productId: PRODUCT, subjectId: 'alice' }), /db down/);
+  assert.equal(await publicSanctionHidden(null, { productId: PRODUCT, subjectId: 'alice' }), false);
+});
+
+test('#3122 5 전용 쓰기 길: 제재 다섯 종류 + 기간 지남 + 해제 × 모든 5 전용 쓰기 길 — 막을 것만 403 member_write_restricted, 정지·영구 정지·탈퇴 처리는 기존 그대로', async (t) => {
+  const d = await setup();
+  const apply = (kind, extra = {}) => d.communityRepo.applySanction({ productId: PRODUCT, subjectId: 'alice', kind, reason: '시험', endsAt: extra.endsAt ?? null, actorSubjectId: 'admin', at: isoNow() });
+  const states = [
+    ['none', async () => {}],
+    ['warn', async () => { await apply('warn'); }],
+    ['restrict_write', async () => { await apply('restrict_write', { endsAt: new Date(CLOCK0 + 7 * DAY).toISOString() }); }],
+    ['suspend', async () => { await apply('suspend', { endsAt: new Date(CLOCK0 + 30 * DAY).toISOString() }); }],
+    ['suspend_permanent', async () => { await apply('suspend_permanent'); }],
+    ['force_withdraw', async () => { await apply('force_withdraw'); }],
+    ['expired_suspend', async () => { await apply('suspend', { endsAt: new Date(CLOCK0 + DAY).toISOString() }); clockMs = CLOCK0 + DAY; }],
+    ['lifted_suspend', async () => { await apply('suspend', { endsAt: new Date(CLOCK0 + DAY).toISOString() }); await apply('lift'); }]
+  ];
+  for (const [state, arm] of states) {
+    clockMs = CLOCK0;
+    await apply('lift');
+    await arm();
+    const guard = guardFor(d, 'alice');
+    for (const entry of V5_WRITE_CASES) {
+      const request = httpRequest(entry.method, entry.path, entry.body);
+      const error = await blockedAt(guard, request);
+      const tag = state + ' ' + entry.method + ' ' + entry.path + ' (' + entry.name + ')';
+      if (['none', 'warn', 'expired_suspend', 'lifted_suspend'].includes(state)) {
+        assert.equal(error, null, tag + ' 통과');
+      } else if (state === 'restrict_write') {
+        if (entry.restrict === 'block') {
+          assert.ok(isRestricted(error), tag + ' 막힘');
+          assert.equal(error.details.sanctionKind, 'restrict_write');
+          assert.ok(error.details.action, tag + ' action 이름');
+        } else assert.equal(error, null, tag + ' 통과');
+      } else if (state === 'suspend' || state === 'suspend_permanent') {
+        assert.ok(isRestricted(error), tag + ' 정지 중 막힘');
+        assert.equal(error.details.action, 'suspended', tag + ' 기존 정지 동작');
+      } else if (state === 'force_withdraw') {
+        assert.equal(error?.status, 403, tag + ' 탈퇴 처리 403');
+        assert.equal(error?.code, 'account_suspended', tag + ' 기존 탈퇴 처리 동작 그대로');
+      }
+    }
+  }
+  // 표에 적은 5 전용 막는 길은 모두 SANCTION_WRITE_ROUTES 에 있다(서비스 안에서 막는 tree-extras 둘은 제외).
+  const blockedNames = new Set(SANCTION_WRITE_ROUTES.filter(r => r.name.startsWith('v5_')).map(r => r.name));
+  assert.ok(blockedNames.size >= 12, '5 전용 막는 길 수 ' + blockedNames.size);
+  assert.ok(!blockedNames.has('v5_tree_extras'), 'tree-extras 는 서비스 안에서 공개 메모만 막는다');
+});
+
+test('#3122 5 전용 쓰기 길 표: 모든 /api/v5/ 쓰기 길은 막음·안 막음·조건부·서비스 판정 중 하나로 적혀 있다(새 길을 적지 않으면 실패)', () => {
+  // 1) 표의 결정은 막음·안 막음·조건부·서비스 판정 넷뿐이다.
+  for (const row of V5_WRITE_POLICY) for (const [method, decision] of Object.entries(row.methods)) {
+    assert.ok(['block', 'allow', 'conditional', 'service'].includes(decision), row.path + ' ' + method + ' 결정 ' + decision);
+  }
+  // 2) 표에 적은 모든 길·메서드는 실제 제재 경계 시험(V5_WRITE_CASES)이 하나씩 덮는다.
+  for (const row of V5_WRITE_POLICY) for (const method of Object.keys(row.methods)) {
+    const re = policyRe(row.path);
+    assert.ok(V5_WRITE_CASES.some(entry => entry.method === method && re.test(entry.path)), '표에만 있고 경계 시험이 없는 길: ' + method + ' ' + row.path);
+  }
+  // 3) 서버 v5 핸들러와 진입 분기와 프록시에 있는 모든 /api/v5/ 경로 문자열은 표(또는 읽기 전용)에 있어야 한다.
+  const serverDir = fileURLToPath(new URL('../server/', import.meta.url));
+  const sources = [
+    ['route-handler.mjs', readFileSync(serverDir + 'route-handler.mjs', 'utf8')],
+    ...readdirSync(serverDir).filter(name => /^v5-.*\.js$/.test(name)).map(name => [name, readFileSync(serverDir + name, 'utf8')]),
+    ['proxy.js', readFileSync(fileURLToPath(new URL('../functions/_lib/proxy.js', import.meta.url)), 'utf8')]
+  ];
+  const literals = new Set();
+  for (const [, text] of sources) for (const match of text.matchAll(/['"`](\/api\/v5\/[A-Za-z0-9_./:-]*)['"`]/g)) literals.add(match[1]);
+  const covered = p => V5_READ_ONLY_PATHS.has(p) || V5_WRITE_POLICY.some(row => row.path === p || (p.endsWith('/') && row.path.startsWith(p)));
+  const unknown = [...literals].filter(p => !covered(p)).sort();
+  assert.deepEqual(unknown, [], '표에 없는 /api/v5/ 길 — 막을지 말지 V5_WRITE_POLICY 에 적으세요: ' + unknown.join(', '));
+  assert.ok(literals.size >= 14, '/api/v5/ 경로 문자열 수 ' + literals.size);
+});
+
+// 5 전용 서비스와 공개 목록 넷 — 메모리 대역 서버에서 실제 서비스·메모리 저장소로 확인한다(운영·진짜 회원 자료 없음).
+
+test('#3122 5 전용 공개 목록·서비스 경계: 네 공개 목록과 사람 수집가에서 보임·숨김, 공개된 글 고치기·공개 트리 메모 공개는 서비스가 막고, 조회 실패는 숨김 없음으로 바꾸지 않는다', async (t) => {
+  const ROOT_PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
+  const server = await startV5Server({ root: ROOT_PUBLIC, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' } });
+  t.after(() => server.close());
+  const P = 'lovetree', T0 = '2026-12-01T00:00:00.000Z';
+  const call = async (subject, method, path, body) => {
+    const headers = { accept: 'application/json' };
+    if (method !== 'GET') { headers.origin = server.origin; if (body !== undefined) headers['content-type'] = 'application/json'; }
+    if (subject) headers.cookie = 'lt5test=' + subject;
+    const res = await fetch(new URL(path, server.origin), { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+  const apply = (kind, extra = {}) => server.communityRepo.applySanction({ productId: P, subjectId: 'subject-a', kind, reason: '시험', endsAt: extra.endsAt ?? null, actorSubjectId: 'admin', at: extra.at ?? new Date().toISOString() });
+  const lift = () => apply('lift');
+  const tree = id => ({ id, subject: '공개 기록', title: '공개 기록', coverMomentId: id + '-m1', createdAt: T0, updatedAt: T0, moments: [
+    { id: id + '-m1', parentId: null, url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: '첫 순간', note: '한마디', emotion: '설렘', date: '2026-12-01', relation: '', links: [], createdAt: T0 },
+    { id: id + '-m2', parentId: id + '-m1', url: 'https://example.com/photo.jpg', title: '둘째 순간', note: '둘째', emotion: '설렘', date: '2026-12-02', relation: '', links: [], createdAt: T0 }
+  ] });
+  await server.repo.commit({ productId: P, subjectId: 'subject-a', doc: { version: 1, prefs: { theme: 'night' }, trees: [tree('pub-tree-1'), tree('pub-tree-2'), tree('priv-tree-1')] }, expectedRevision: 0, clientKey: 'seed-v5-sanction', requestHash: 'seed-v5-sanction' });
+  await server.publish({ subjectId: 'subject-a', treeId: 'pub-tree-1' });
+  await server.publish({ subjectId: 'subject-a', treeId: 'pub-tree-2' });
+  const discoveryId = (await call('subject-a', 'POST', '/api/v5/discoveries', { source: 'link', videoId: 'dQw4w9WgXcQ', start: 0, end: 10, title: '공개 발견', reason: '이유', visibility: 'public' })).json.discovery.discoveryId;
+  const cupId = (await call('subject-a', 'POST', '/api/v5/cups', { title: '공개 월드컵', visibility: 'public', candidates: [1, 2, 3, 4].map(i => ({ videoId: 'dQw4w9WgXcQ', start: i, end: i + 1, name: '영상 ' + i })) })).json.cup.cupId;
+  const playId = (await call('subject-a', 'POST', '/api/v5/plays', { clientKey: 'v5play-public-1', game: 'laugh', version: 1, mode: '중계', result: '끝까지 참았다!', turns: [], visibility: 'public' })).json.play.playId;
+  assert.equal((await call('subject-a', 'PUT', '/api/v5/collects', { person: 'karina', on: true })).status, 200);
+
+  const lists = async () => {
+    const [d, c, l, p, k] = await Promise.all([
+      call('subject-b', 'GET', '/api/v5/discoveries'),
+      call('subject-b', 'GET', '/api/v5/cups'),
+      call('subject-b', 'GET', '/api/v5/lovees'),
+      call('subject-b', 'GET', '/api/v5/plays?scope=public'),
+      call('subject-b', 'GET', '/api/v5/people?person=karina')
+    ]);
+    return {
+      discovery: (d.json?.discoveries || []).some(x => x.discoveryId === discoveryId),
+      cup: (c.json?.cups || []).some(x => x.cupId === cupId),
+      lovees: (l.json?.lovees || []).some(x => x.handle === 'tester_a'),
+      play: (p.json?.plays || []).some(x => x.playId === playId),
+      collectors: (k.json?.collectors || []).some(x => x.handle === 'tester_a')
+    };
+  };
+  const see = async (hidden, tag) => assert.deepEqual(await lists(), { discovery: !hidden, cup: !hidden, lovees: !hidden, play: !hidden, collectors: !hidden }, tag);
+  const future = () => new Date(Date.now() + DAY).toISOString();
+  await lift(); await see(false, '제재 없음');
+  await lift(); await apply('warn'); await see(false, '경고는 숨기지 않는다');
+  await lift(); await apply('restrict_write', { endsAt: future() }); await see(false, '쓰기 제한은 숨기지 않는다');
+  for (const kind of ['suspend', 'suspend_permanent', 'force_withdraw']) {
+    await lift(); await apply(kind, { endsAt: kind === 'suspend' ? future() : null }); await see(true, kind + ' 는 숨긴다');
+  }
+  await lift(); await apply('suspend', { endsAt: new Date(Date.now() - 1000).toISOString() }); await see(false, '기간 지난 정지는 숨기지 않는다');
+  await lift(); await apply('suspend', { endsAt: future() }); await see(true, '해제 전 정지');
+  await lift(); await see(false, '해제 뒤');
+
+  // 조회 실패(표 없음·칸 없음이 아닌 오류)는 4.1 공개 목록처럼 숨김 없음으로 바꾸지 않고 요청을 실패시킨다.
+  const original = server.communityRepo.currentSanction;
+  server.communityRepo.currentSanction = async () => { throw new Error('db down'); };
+  try {
+    for (const path of ['/api/v5/discoveries', '/api/v5/cups', '/api/v5/lovees', '/api/v5/plays?scope=public', '/api/v5/people?person=karina']) {
+      const res = await call('subject-b', 'GET', path);
+      assert.equal(res.status, 500, '제재 조회 실패는 공개 목록을 통과시키지 않고 실패시킨다: ' + path);
+    }
+  } finally { server.communityRepo.currentSanction = original; }
+
+  // 서비스 안 제재 경계 — 이미 공개된 발견·월드컵 고치기는 본문에 visibility 가 없어도 막고, 비공개로 돌리기는 통과한다.
+  await lift();
+  await apply('restrict_write', { endsAt: future() });
+  let res = await call('subject-a', 'PUT', '/api/v5/discoveries/' + discoveryId, { title: '공개 글 고치기' });
+  assert.equal(res.status, 403, '공개된 발견 글 고치기');
+  assert.equal(res.json.error.code, 'member_write_restricted');
+  assert.equal((await call('subject-a', 'PUT', '/api/v5/discoveries/' + discoveryId, { visibility: 'private' })).status, 200, '발견 비공개로 돌리기');
+  res = await call('subject-a', 'PUT', '/api/v5/cups/' + cupId, { title: '공개 월드컵 고치기' });
+  assert.equal(res.status, 403, '공개된 월드컵 고치기');
+  assert.equal(res.json.error.code, 'member_write_restricted');
+  assert.equal((await call('subject-a', 'PUT', '/api/v5/cups/' + cupId, { visibility: 'private' })).status, 200, '월드컵 비공개로 돌리기');
+  // tree-extras: 공개한 트리의 메모 공개(memoOpen)와 이미 공개된 메모 고치기는 막고, 꾸밈·비공개 트리 값·메모 숨기기는 통과한다.
+  assert.equal((await call('subject-a', 'PUT', '/api/v5/tree-extras', { treeId: 'pub-tree-1', extras: { skin: 'book' } })).status, 200, '공개 트리 꾸밈은 통과');
+  res = await call('subject-a', 'PUT', '/api/v5/tree-extras', { treeId: 'pub-tree-1', extras: { memoOpen: true } });
+  assert.equal(res.status, 403, '공개한 트리의 메모 공개');
+  assert.equal(res.json.error.code, 'member_write_restricted');
+  assert.equal((await call('subject-a', 'PUT', '/api/v5/tree-extras', { treeId: 'priv-tree-1', extras: { memoOpen: true } })).status, 200, '비공개 트리 값은 통과');
+  res = await call('subject-a', 'POST', '/api/v5/tree-extras/import', { trees: { 'pub-tree-2': { memoOpen: true } } });
+  assert.equal(res.status, 403, '비어 있는 공개 트리에 메모 공개 가져오기');
+  assert.equal(res.json.error.code, 'member_write_restricted');
+  await lift();
+  assert.equal((await call('subject-a', 'PUT', '/api/v5/tree-extras', { treeId: 'pub-tree-1', extras: { memoOpen: true, moments: { 'pub-tree-1-m1': { memo: '공개 메모' } } } })).status, 200);
+  await apply('restrict_write', { endsAt: future() });
+  res = await call('subject-a', 'PUT', '/api/v5/tree-extras', { treeId: 'pub-tree-1', extras: { moments: { 'pub-tree-1-m1': { memo: '바꾼 메모' } } } });
+  assert.equal(res.status, 403, '이미 공개된 메모 글 고치기');
+  assert.equal(res.json.error.code, 'member_write_restricted');
+  assert.equal((await call('subject-a', 'PUT', '/api/v5/tree-extras', { treeId: 'pub-tree-1', extras: { memoOpen: false } })).status, 200, '메모를 다시 비공개로');
 });
