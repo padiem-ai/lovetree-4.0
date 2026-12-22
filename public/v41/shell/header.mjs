@@ -5,7 +5,8 @@ import {memberPrefs} from '../member-session.mjs';
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다.
 // 셸은 자기 상태(member·model·source·current)를 읽기 함수로 넘기고, 이 파일은 헤더만 만진다.
 import {hasPendingDraft} from '../sync-controller.mjs';
-import {accountPresentation,treePickerText,treePickerVisible,treePickerAriaLabel,treeViewsVisible,writeMenuLabel,headerPartsFor,bookDisplayVisible,shelfViewVisible} from '../header-state.mjs';
+import {accountPresentation,treePickerText,treePickerVisible,treePickerAriaLabel,treeViewsVisible,writeMenuLabel,headerPartsFor,bookDisplayVisible,shelfViewVisible,readTheme} from '../header-state.mjs';
+import {memberLoginUrl} from '../member-entry.mjs';
 import {normalizeAccentColor} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
@@ -432,7 +433,9 @@ function renderAccount(){
  const view=accountPresentation({owned,email:accountEmail,name:prefs.displayName||deps.getCachedName?.()||''});
  const accent=owned?normalizeAccentColor(prefs.accentColor):'';
  const login=$('account-entry'),avatar=$('account-avatar');
- if(view.mode==='login'){login.hidden=false;login.textContent=t('common.login');login.removeAttribute('aria-label');avatar.hidden=true;avatar.textContent='';avatar.removeAttribute('data-accent');avatar.removeAttribute('aria-label');avatar.removeAttribute('title');const init=$('account-initial');if(init){init.textContent='';init.removeAttribute('data-accent');}const mail=$('account-email');if(mail){mail.textContent='';mail.removeAttribute('title');mail.removeAttribute('aria-label');}const prof=$('settings-profile-email');if(prof){prof.textContent='';prof.hidden=true;}closeAccountMenu();rememberLetter('');}
+ if(view.mode==='login'){login.hidden=false;login.textContent=t('common.login');login.removeAttribute('aria-label');
+ // #3073: 머리줄의 로그인 링크도 테마·화면 언어를 달고 공용 로그인으로 간다(정적 주소를 그대로 쓰지 않는다).
+ try{login.href=memberLoginUrl(readTheme(globalThis.localStorage))}catch{}avatar.hidden=true;avatar.textContent='';avatar.removeAttribute('data-accent');avatar.removeAttribute('aria-label');avatar.removeAttribute('title');const init=$('account-initial');if(init){init.textContent='';init.removeAttribute('data-accent');}const mail=$('account-email');if(mail){mail.textContent='';mail.removeAttribute('title');mail.removeAttribute('aria-label');}const prof=$('settings-profile-email');if(prof){prof.textContent='';prof.hidden=true;}closeAccountMenu();rememberLetter('');}
  else{const letterOf=(()=>{try{return getMember()?.snapshot()?.subject||null}catch{return null}})();const shown=view.initial==='나'?(lastLetter(letterOf)||view.initial):view.initial;
  login.hidden=true;avatar.hidden=false;avatar.textContent=shown;avatar.setAttribute('aria-label',view.ariaLabel);avatar.title=deps.getAccountTip?.()||t('common.myAccount');avatar.dataset.accent=accent;
  const init=$('account-initial');if(init){init.textContent=shown;init.dataset.accent=accent;}

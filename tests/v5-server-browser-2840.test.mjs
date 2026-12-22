@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -541,6 +541,40 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     assert.deepEqual(guest, { myhome: true, login: 'block', meGo: 'none', menu: 'flex' }, '게스트 머리줄: 로그인 단추 보임 · 계정 단추 숨김 · 메뉴 그대로');
     await ctx.close();
   }
+  // #3073: 대문 머리줄 — 여섯 말 × 360·390 에서 보통 글꼴과 넓은 대체 글꼴(글꼴 없는 기기) 모두 넘침 0·걸림/작음/겹침 0.
+  // 로고는 그림만 남기고(누름 칸 44px) 로고와 메뉴 사이에 고정 틈을 둔 뒤로, 글꼴 폭이 달라져도 누름 칸이 서로 넘지 않는다.
+  for (const lang of LANGS5) {
+    for (const width of [360, 390]) {
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: 844 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
+      await ctx.addInitScript((l) => { try { localStorage.setItem('lt72.lang', l); localStorage.setItem('lt41.lang', l); } catch {} }, lang);
+      const p = await ctx.newPage();
+      watch(p);
+      try {
+        await p.goto(server.origin + '/v5/door', { waitUntil: 'load' });
+        await p.waitForFunction(() => typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 25000 });
+        await p.waitForTimeout(300);
+        // 보통 글꼴, 글꼴 없는 기기의 넓은 대체 글자(.18em), 더 센 대체 글자(.26em) 셋 다.
+        for (const [mode, css] of [['normal', ''], ['wide', 'font-family:monospace !important;letter-spacing:.18em;word-spacing:.2em'], ['wider', 'font-family:monospace !important;letter-spacing:.26em;word-spacing:.3em']]) {
+          if (css) {
+            await p.evaluate((c) => { let st = document.getElementById('door').shadowRoot.querySelector('style[data-mastwide]'); if (!st) { st = document.createElement('style'); st.dataset.mastwide = '1'; document.getElementById('door').shadowRoot.append(st); } st.textContent = '#mast, #mast *{' + c + '}'; }, css);
+            await p.waitForTimeout(180);
+          }
+          const m = await p.evaluate(() => {
+            const r = document.getElementById('door').shadowRoot, mast = r.getElementById('mast'), lg = r.querySelector('.logo').getBoundingClientRect(), acc = r.getElementById('account');
+            return { over: mast.scrollWidth - mast.clientWidth, doc: document.documentElement.scrollWidth - innerWidth, logoW: Math.round(lg.width), logoH: Math.round(lg.height), accW: Math.round(acc.getBoundingClientRect().width), accH: Math.round(acc.getBoundingClientRect().height), accAria: acc.getAttribute('aria-label') || '' };
+          });
+          const a = await p.evaluate(auditHitOwners, { within: '#mast' });
+          const tag = lang + '/' + width + '/' + mode;
+          assert.ok(m.over <= 1 && m.doc <= 1, tag + ': 대문 머리줄 가로 넘침 0 (' + m.over + '/' + m.doc + ')');
+          assert.ok(m.logoW >= 44 && m.logoH >= 44, tag + ': 로고 누름 칸 44px 이상 ' + m.logoW + 'x' + m.logoH);
+          // #3073:로그인 단추는 여섯 말이 같은 동그라미(사람 그림) — 글은 읽기 이름에 있고 누름 칸은 44px 이상.
+          assert.ok(m.accAria.length > 0, tag + ': 로그인 단추 읽기 이름 있음');
+          assert.ok(m.accW === m.accH && m.accW <= 36, tag + ': 로그인 단추는 말과 무관한 동그라미 ' + m.accW + 'x' + m.accH);
+          assert.deepEqual([a.misses, a.small, a.overlaps], [[], [], []], tag + ': 대문 머리줄 누름 칸 걸림·작음·겹침 0 — ' + JSON.stringify([a.misses, a.small, a.overlaps]));
+        }
+      } finally { await ctx.close(); }
+    }
+  }
   assert.deepEqual([...new Set(broken)], [], '그림 404 없음');
 });
 
@@ -857,7 +891,9 @@ test('#3043 v5 홈 친구 고르기: 누름 칸 44px 이상·로고 링크/오�
         assert.equal(boxes.find((b) => b.id === 'LoveTree'), undefined, width + ': 숨은 로고 링크는 누름 칸 계산에 없다 ' + JSON.stringify(boxes.map((b) => b.id)));
         const ko = boxes.find((b) => b.id === 'langGo');
         assert.ok(ko, width + ': 오른쪽 이웃 KO 언어 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
-        assert.equal(await p.evaluate(() => document.getElementById('langGo')?.textContent.trim()), 'KO', width + ': 오른쪽 이웃은 KO 언어 단추');
+        // #3073: 언어 단추는 지구본 그림 + 읽기 이름(언어 · 한국어), 좀은 머리줄은 이름 글자를 숨긴다.
+        const langBtn = await p.evaluate(() => { const b = document.getElementById('langGo'); return { globe: !!b?.querySelector('svg.langGlobe'), aria: b?.getAttribute('aria-label') || '', name: b?.querySelector('.langName')?.textContent || '' }; });
+        assert.deepEqual(langBtn, { globe: true, aria: '언어 · 한국어', name: '한국어' }, width + ': 오른쪽 이웃은 언어 단추(지구본 그림·읽기 이름)');
         assert.equal(hitOverlapV5(toggle.hit, ko.hit), null, width + ': 친구 고르기 누름 칸이 오른쪽 KO 단추 누름 칸과 겹치지 않는다 ' + JSON.stringify([toggle.hit, ko.hit]));
         assert.ok(ko.hit[0] >= toggle.hit[0] + toggle.hit[2] - 0.5, width + ': KO 단추는 친구 고르기 누름 칸 오른쪽에 있다 ' + JSON.stringify([toggle.hit, ko.hit]));
         const center = await p.evaluate(() => {

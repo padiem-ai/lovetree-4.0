@@ -32,6 +32,8 @@ async function boot(origin, pathname = '/v5/space') {
   const context = vm.createContext({
     console, crypto: globalThis.crypto, btoa, atob, URL, Error, TypeError, RangeError, JSON, Promise, Date, Math, Array, Object, Set, Map, Number, String,
     localStorage: store(), sessionStorage: store(),
+    // #3073: 화면 언어(lang.js 의 Lang.now). 로그인 주소에 lang= 로 붙는다.
+    Lang: { now: 'ko' },
     location: { pathname, search: '', assign: (u) => assigned.push(u) },
     fetch: async (url, init = {}) => {
       const method = String(init.method || 'GET').toUpperCase();
@@ -60,11 +62,20 @@ test('#2840 2 연결: 서버가 없으면(미리 보기) 샘플 층을 쓰고, 4
   assert.equal(b.api.mode(), 'server');
   assert.equal(await b.call('current'), null, '로그인 전에는 사람이 없다');
   assert.deepEqual(await b.call('list'), []);
-  // 로그인은 4.x 로그인 주소로 보낸다(next 는 /v5/ 만). 별명은 받지 않는다.
+  // 로그인은 4.x 로그인 주소로 보낸다(next 는 /v5/ 만, #3073 지금 화면 언어를 lang= 로). 별명은 받지 않는다.
   void b.call('enter', { name: '별명' });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv5%2F']);
+  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv5%2F&lang=ko']);
   assert.equal(b.context.sessionStorage.getItem('lt5.next'), '/v5/space');
+  // 화면 언어가 바뀌면 같은 함수가 그 말을 싣는다. 여섯 말이 아닌 값은 붙이지 않는다.
+  for (const [now, want] of [['es', ['/auth/login?next=%2Fv5%2F&lang=es']], ['KO', ['/auth/login?next=%2Fv5%2F']], ['fr', ['/auth/login?next=%2Fv5%2F']]]) {
+    b.assigned.length = 0;
+    b.context.Lang.now = now;
+    void b.call('enter', {});
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual([...b.assigned], want, 'Lang.now=' + now);
+  }
+  b.context.Lang.now = 'ko';
 
   const none = await boot('http://127.0.0.1:9');
   assert.equal(await none.api.probe(), false);
@@ -1382,7 +1393,7 @@ test('#3063 M0 5.1 미리 보기: /v51/ 에서 로그인해도 돌아올 자리�
   const b = await boot(server.origin, '/v51/space');
   void b.call('enter', { name: '별명' });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv5%2F'], '로그인 주소의 next 는 지금처럼 /v5/');
+  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv5%2F&lang=ko'], '로그인 주소의 next 는 지금처럼 /v5/(#3073 화면 언어 lang= 를 함께 싣는다)');
   assert.equal(b.context.sessionStorage.getItem('lt5.next'), '/v51/space', '/v51/ 자리를 적어 둔다');
   await b.login();
   assert.ok((await b.call('current')) !== null);
