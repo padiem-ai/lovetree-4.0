@@ -918,7 +918,7 @@ test('#3044 후속 영상 재생 실패 조건(놀이): 대진 영상이 거절�
   await dev.ctx.close();
 });
 
-test('#3067 놀이 결과: 제목은 화면 언어(입덕 부정기→In denial/En negación), 예문은 ko 사전 열쇠로 읽는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+test('#3067 놀이 결과: 제목·예문은 화면 언어(입덕 부정기→In denial/En negación·예문도 다섯 말 사전)로 읽는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); await server.close(); });
@@ -943,9 +943,12 @@ test('#3067 놀이 결과: 제목은 화면 언어(입덕 부정기→In denial/
   assert.equal(en.name, 'In denial', '영어 화면에서는 결과 제목도 영어다');
   assert.equal(en.title, 'In denial');
   assert.equal(en.notes.length >= 1, true, '결과 트리에 예문 순간이 있다');
-  assert.ok(en.fallback.includes('옛날 배우잖아'), '예문이 코드에 박힌 글자가 아니라 사전 열쇠(ko 대체)로 읽힌다: ' + JSON.stringify(en.fallback.slice(0, 8)));
+  // #790 번역 묶음: 예문 다섯도 영어 사전에 채워져 ko 대체(번역 대기)가 아니다.
+  assert.ok(en.notes.includes("He's an old actor"), '영어 화면의 예문은 영어 사전 문구다: ' + JSON.stringify(en.notes));
+  assert.equal(en.fallback.includes('옛날 배우잖아'), false, '영어 화면에 ko 예문 대체가 없다: ' + JSON.stringify(en.fallback.slice(0, 8)));
   const es = await playDeny('es');
   assert.equal(es.name, 'En negación', '스페인어 화면에서는 En negación');
+  assert.ok(es.notes.includes('Es un actor de antes'), '스페인어 화면의 예문은 스페인어 사전 문구다: ' + JSON.stringify(es.notes));
   const ko = await playDeny('ko');
   assert.equal(ko.name, '입덕 부정기', '한국어 화면은 그대로');
   assert.ok(ko.notes.includes('옛날 배우잖아'), '한국어 화면의 예문은 사전 문구 그대로: ' + JSON.stringify(ko.notes));

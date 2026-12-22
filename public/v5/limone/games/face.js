@@ -26,7 +26,7 @@ function faceInner(kind, s) { var k = Math.max(0, (s - 1) / 4), rx, cr, cxo, o =
   o += pth(['', 'M80 138q10-6 20 0t20 0', 'M79 140q7-9 14 0t14 0 14 0', 'M80 142q5-10 10 0t10 0 10 0 10 0', 'M84 144q4-10 8 0t8 0 8 0 8 0', 'M88 146q4-9 8 0t8 0 8 0'][s]);
   if (s >= 2) o += drop(160, 48, 7); if (s >= 3) o += drop(36, 58, 6); if (s >= 4) o += drop(174, 96, 6); if (s >= 5) o += drop(24, 102, 6) + pth('M78 36q-9-10 1-18') + pth('M100 30q-9-10 1-18') + pth('M122 36q-9-10 1-18');
   return o; }
-LT.faceArt = function (host, cls) { var box = el('div', 'fbox' + (cls ? ' ' + cls : '')), s = svg('0 0 200 200', 'fc'), say = el('b', 'puha', tr('푸하', 'PFFT')), st = 0, kind = 'hold'; say.hidden = true; put(box, s, say); host.appendChild(box);
+LT.faceArt = function (host, cls) { var box = el('div', 'fbox' + (cls ? ' ' + cls : '')), s = svg('0 0 200 200', 'fc'), say = el('b', 'puha', T('pfft')), st = 0, kind = 'hold'; say.hidden = true; put(box, s, say); host.appendChild(box);
   function draw(pop) { s.innerHTML = faceInner(kind, st); box.dataset.k = kind; box.dataset.s = String(st); if (pop) { box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop'); } }
   draw(false);
   return { el: box, set: function (n, quiet) { n = clamp(n, 0, 5); var ch = n !== st || kind !== 'hold'; st = n; kind = 'hold'; say.hidden = true; draw(ch && !quiet); },
