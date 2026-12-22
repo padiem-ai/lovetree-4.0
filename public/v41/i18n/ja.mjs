@@ -2452,6 +2452,8 @@ export default {
   'settings.dataNote': '5の束がない古いファイルはこの画面だけで開き、サーバーには送りません。5の値があるファイルは作業記録を保存したあと、その値を入れます。非公開メモが入っていることがあります。例に戻るとアカウントの記録を閉じて例のツリーを開きます。',
   'settings.backupPrivate': 'このファイルには非公開メモが入っています。ダウンロードしますか？',
   'settings.backupExtrasFailed': 'ツリーの値を{count}件入れられませんでした。',
+  'settings.backupProgress': '{total}件中{done}件',
+  'settings.backupStop': '中止',
   'settings.importNeedLogin': '5の値はログインして作業記録を保存したあとに入れられます。この画面だけで開きました。',
   'settings.importSaved': '記録を保存し、5の値を入れました。入れたツリー{imported}件、すでにあり飛ばしたツリー{skipped}件、受け取れなかったツリー{invalid}件。',
   'settings.importPartial': '途中で止まりました。入れたツリー{imported}件、すでにあり飛ばしたツリー{skipped}件、受け取れなかったツリー{invalid}件までです。同じファイルをもう一度入れても、入ったものは二重になりません。',

@@ -8,7 +8,7 @@ import { createMemoryV5TreeExtrasRepo } from '../server/testing/memory-v5-tree-e
 import { createV5TreeExtrasService, V5_TREE_EXTRAS_LIMITS } from '../server/v5-tree-extras-service.js';
 import { validateState } from '../public/v41/domain.mjs';
 import {
-  BACKUP_LIMITS, adoptBackupTrees, backupHasV5, buildBackupFile, chunkExtrasPayloads,
+  BACKUP_LIMITS, adoptBackupTrees, backupFileFromRead, backupHasV5, buildBackupFile, chunkExtrasPayloads,
   fileContainsPrivateMemo, importExtrasChunks, loadOwnExtras, prepareExtrasImport,
   readBackupDocument, readV5Bundle, remapV5Bundle
 } from '../public/v41/backup-file.mjs';
@@ -162,8 +162,11 @@ test('한도는 서버 규칙과 같다', () => {
 test('4.1 과 5.1 이 같은 함수로 같은 파일을 만든다', async () => {
   const boot = await readFile(new URL('../public/v41/shell/boot-runtime.mjs', import.meta.url), 'utf8');
   const mydata = await readFile(new URL('../public/v51/mydata.js', import.meta.url), 'utf8');
-  assert.match(boot, /buildBackupFile/);
-  assert.match(mydata, /buildBackupFile/);
+  assert.match(boot, /backupFileFromRead/);
+  assert.match(mydata, /backupFileFromRead/);
+  const shared = await readFile(new URL('../public/v41/backup-file.mjs', import.meta.url), 'utf8');
+  assert.match(shared, /function backupFileFromRead/);
+  assert.match(shared, /return buildBackupFile\(state, loaded\.byTree\)/);
   const state = validateState(buildState());
   const extras = { [TREE]: buildExtras() };
   const from41 = buildBackupFile(state, extras);
@@ -446,4 +449,77 @@ test('트리 200개, 순간 5000개의 시간과 파일 크기', () => {
   assert.ok(packed.chunks.length >= 1);
   assert.ok(packed.chunks.every((chunk) => Object.keys(chunk).length <= BACKUP_LIMITS.importTrees));
   assert.ok(packed.chunks.every((chunk) => new TextEncoder().encode(JSON.stringify({ trees: chunk })).length <= BACKUP_LIMITS.importBytes));
+});
+
+function rateLimitedReader({ limit = 120, retryAfter = '2' } = {}) {
+  let used = 0;
+  const calls = [];
+  return {
+    calls,
+    reset() { used = 0; },
+    async request(id) {
+      calls.push(id);
+      if (used >= limit) {
+        return {
+          ok: false,
+          status: 429,
+          headers: { get: (name) => (String(name).toLowerCase() === 'retry-after' ? retryAfter : null) },
+          json: async () => ({ error: { code: 'rate_limited', retryAfterSeconds: Number(retryAfter) } })
+        };
+      }
+      used += 1;
+      return { ok: true, status: 200, json: async () => ({ owner: true, extras: { skin: 'book' } }) };
+    }
+  };
+}
+
+test('트리 250개는 429 가 말한 시간만큼 기다린 뒤 모두 담고, 그만두면 파일을 만들지 않는다', async () => {
+  const ids = Array.from({ length: 250 }, (_, i) => `t${String(i).padStart(3, '0')}`);
+  const state = { version: 1, trees: ids.map((id) => ({ id })) };
+  const reader = rateLimitedReader();
+  const waits = [];
+  const progress = [];
+  const loaded = await loadOwnExtras(ids, (id) => reader.request(id), {
+    wait: async (ms) => { waits.push(ms); reader.reset(); return true; },
+    onProgress: (item) => progress.push(item)
+  });
+  assert.deepEqual(waits, [2000, 2000]);
+  assert.equal(loaded.failed, 0);
+  assert.equal(loaded.stopped, false);
+  assert.equal(Object.keys(loaded.byTree).length, 250);
+  assert.ok(progress.some((item) => item.done === 120 && item.total === 250 && item.waiting === true));
+  assert.equal(progress.at(-1).done, 250);
+  assert.equal(progress.at(-1).total, 250);
+  const file = backupFileFromRead(state, loaded);
+  assert.equal(Object.keys(file.v5).length, 250);
+
+  const stoppedReader = rateLimitedReader();
+  let stop = false;
+  const stopped = await loadOwnExtras(ids, (id) => stoppedReader.request(id), {
+    signal: { get aborted() { return stop; } },
+    wait: async () => { stop = true; return false; }
+  });
+  assert.equal(stopped.stopped, true);
+  assert.equal(Object.keys(stopped.byTree).length, 120);
+  assert.equal(stoppedReader.calls.length, 121);
+  assert.equal(backupFileFromRead(state, stopped), null);
+
+  const bodyOnly = {
+    async request() {
+      return { ok: false, status: 429, json: async () => ({ error: { retryAfterSeconds: 3 } }) };
+    }
+  };
+  const bodyWaits = [];
+  const one = await loadOwnExtras(['onlyTree1'], () => bodyOnly.request(), {
+    wait: async (ms) => { bodyWaits.push(ms); return false; }
+  });
+  assert.deepEqual(bodyWaits, [3000]);
+  assert.equal(one.stopped, true);
+
+  const huge = rateLimitedReader({ retryAfter: '9999', limit: 0 });
+  const hugeWaits = [];
+  await loadOwnExtras(['onlyTree1'], (id) => huge.request(id), {
+    wait: async (ms) => { hugeWaits.push(ms); return false; }
+  });
+  assert.deepEqual(hugeWaits, [120000]);
 });

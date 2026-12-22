@@ -2450,6 +2450,8 @@ export default {
   "settings.dataNote": "Un archivo antiguo sin el paquete 5 se abre solo en esta pantalla y no se envía al servidor. Si el archivo tiene valores 5, primero se guarda el registro y después se añaden esos valores. Puede contener notas privadas. Si vuelves al ejemplo, se cierra el registro de la cuenta y se abre el árbol de ejemplo.",
   "settings.backupPrivate": "Este archivo contiene notas privadas. ¿Descargarlo?",
   "settings.backupExtrasFailed": "No se pudieron incluir los valores de {count} árboles.",
+  "settings.backupProgress": "{done} de {total}",
+  "settings.backupStop": "Detener",
   "settings.importNeedLogin": "Los valores 5 solo se guardan después de iniciar sesión y guardar el registro. Se abrió solo en esta pantalla.",
   "settings.importSaved": "Se guardó el registro y se añadieron los valores 5. Árboles añadidos: {imported}. Omitidos porque ya estaban: {skipped}. No aceptados: {invalid}.",
   "settings.importPartial": "Se detuvo a medias. Añadidos: {imported}. Omitidos porque ya estaban: {skipped}. No aceptados: {invalid}. Volver a importar el mismo archivo no los guarda dos veces.",

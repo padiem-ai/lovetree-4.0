@@ -2450,6 +2450,8 @@ export default {
   "settings.dataNote": "ไฟล์เก่าที่ไม่มีชุด 5 เปิดได้แค่บนหน้านี้และไม่ส่งไปเซิร์ฟเวอร์ ไฟล์ที่มีค่า 5 จะบันทึกงานก่อน แล้วค่อยใส่ค่านั้น อาจมีบันทึกส่วนตัว กลับไปตัวอย่างแล้วจะปิดบันทึกบัญชีและเปิดทรีตัวอย่าง",
   "settings.backupPrivate": "ไฟล์นี้มีบันทึกส่วนตัว ดาวน์โหลดไหม?",
   "settings.backupExtrasFailed": "ใส่ค่าของทรีไม่ได้ {count} รายการ",
+  "settings.backupProgress": "{done} จาก {total}",
+  "settings.backupStop": "หยุด",
   "settings.importNeedLogin": "ค่า 5 จะเก็บได้หลังเข้าสู่ระบบและบันทึกงานแล้ว เปิดแค่บนหน้านี้",
   "settings.importSaved": "บันทึกงานและใส่ค่า 5 แล้ว ทรีที่ใส่ {imported} ทรีที่มีอยู่แล้วจึงข้าม {skipped} ทรีที่รับไม่ได้ {invalid}",
   "settings.importPartial": "หยุดกลางทาง ใส่แล้ว {imported} ข้ามเพราะมีอยู่แล้ว {skipped} รับไม่ได้ {invalid} นำไฟล์เดิมอีกครั้งจะไม่ใส่ซ้ำ",

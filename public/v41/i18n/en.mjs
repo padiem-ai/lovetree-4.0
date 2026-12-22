@@ -2464,6 +2464,8 @@ export default {
   'settings.dataNote': 'An older file without a 5 bundle opens only on this screen and is not sent to the server. A file with 5 values is saved to the workspace first, then those values are added. It may contain private memos. Going back to examples closes your account records and opens the example tree.',
   'settings.backupPrivate': 'This file contains private memos. Download it?',
   'settings.backupExtrasFailed': 'Could not include values for {count} trees.',
+  'settings.backupProgress': '{done} of {total}',
+  'settings.backupStop': 'Stop',
   'settings.importNeedLogin': '5 values can be stored only after you sign in and the workspace is saved. Opened on this screen only.',
   'settings.importSaved': 'Saved the workspace and stored 5 values. Added {imported} trees, skipped {skipped} that were already there, and could not take {invalid}.',
   'settings.importPartial': 'Stopped partway. Added {imported} trees, skipped {skipped} that were already there, and could not take {invalid}. Importing the same file again does not store them twice.',

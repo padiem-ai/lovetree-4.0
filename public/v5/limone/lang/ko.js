@@ -1575,6 +1575,8 @@ globalThis.LANG={
  "md_export_missing":"기기 설정(5.1 테마, 레몬 친구, 내 마음, 공개 사본)은 이 파일에 들어가지 않아요. 메모, 보드, 트리 모양, 소수 구간은 들어가요. 비공개 메모가 들어 있을 수 있어요.",
  "md_export_private":"이 파일에 비공개 메모가 들어 있어요. 내려받을까요?",
  "md_export_extras_failed":"트리 값 {n}개를 담지 못했어요.",
+ "md_export_progress":"{total}개 중 {done}개",
+ "md_export_stop":"그만두기",
  "md_exporting":"기록을 준비하고 있어요…",
  "md_export_done":"기록을 내려받았어요.",
  "md_export_fail":"기록을 내보내지 못했어요. 잠시 뒤 다시 시도해 주세요.",
