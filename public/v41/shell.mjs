@@ -6,6 +6,7 @@ import {createLoginPromptRuntime} from "./shell/login-prompt-runtime.mjs";
 import {createViewPreferences} from "./shell/view-preferences.mjs";
 import {createNavigationMenu} from "./shell/navigation-menu.mjs";
 import {createGuestLanguage} from "./shell/guest-language.mjs";
+import {createVersionPick} from "./shell/version-pick.mjs";
 import {createSessionState} from "./shell/session-state.mjs";
 import {createNotices} from "./notices.mjs";
 import {createWritingRuntime} from "./shell/writing-runtime.mjs";
@@ -38,6 +39,7 @@ const modules=[
   createViewPreferences(ctx),
   createNavigationMenu(ctx),
   createGuestLanguage(ctx),
+  createVersionPick(ctx),
   createSessionState(ctx),
   createNotices(ctx),
   createWritingRuntime(ctx),
@@ -62,5 +64,5 @@ function mountVisitSaveWhenOpen() {
 }
 window.addEventListener('lt41-visit-storage-mode',mountVisitSaveWhenOpen);
 mountVisitSaveWhenOpen();
-// #2960: 첫 화면 '러브트리 5 미리 보기' 떠 있는 단추를 없애고 4.1 머리줄 계정 메뉴(#account-v5) 링크로 모았다.
+// #2960·#3115: 다른 판으로 가는 길은 머리줄의 판 고르기(#version-open) 하나로 모았다.
 // 예전 자리 재기 모듈은 더 부르지 않는다.

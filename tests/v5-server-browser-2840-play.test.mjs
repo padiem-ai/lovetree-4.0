@@ -1165,3 +1165,110 @@ test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼�
     assert.deepEqual(one.errors, [], lang);
   }
 });
+
+// #3115: 4.1 · 5 · 5.1 이 서로 오가는 통로. 실제로 눌러서 여섯 방향을 다 지나며, 같은 트리·같은 순간·같은 말로 열리는지 본다.
+const PASS_MOMENTS = (n) => [1, 2].map((i) => ({ momentKey: n + '-pass-000' + i, id: 'dQw4w9WgXcQ', start: i, hit: i + 1, end: i + 6, whole: false, out: false, note: n + ' ' + i, memo: '', shape: '하트', vertical: false, videoTitle: '영상' }));
+const PASS_BASE = { 41: '/v41/', 5: '/v5/', 51: '/v51/' };
+// 지금 판에서 다른 판으로 간다. 두 번 안에 닿아야 하고, 마지막으로 누르는 칸은 44px 이상이어야 한다.
+async function passTo(p, ver, tag) {
+  const direct = p.locator(`#homeTop .verSwitch a[data-ver="${ver}"]`), opener = p.locator('#version-open, #homeTop .verOpen').first();
+  let link = direct;
+  if (!(await direct.isVisible().catch(() => false))) { await opener.click({ timeout: 15000 }); link = p.locator(`#version-panel a[data-ver="${ver}"], #verSheet a[data-ver="${ver}"]`); }
+  await link.waitFor({ timeout: 10000 });
+  const box = await link.evaluate((a) => {
+    const r = a.getBoundingClientRect(), hit = (dy) => { const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2 + dy); return e === a || a.contains(e); };
+    return { w: Math.round(r.width), h: hit(-21) && hit(21) ? 44 : Math.round(r.height), now: a.parentElement.querySelectorAll('[aria-current=page]').length };
+  });
+  assert.ok(box.w >= 44 && box.h >= 44 && box.now === 1, tag + ' 누름 칸·지금 판 표시 ' + JSON.stringify(box));
+  await Promise.all([p.waitForURL((u) => u.pathname.startsWith(PASS_BASE[ver]), { timeout: 20000 }), link.click()]);
+}
+async function passSeen(p, ver, { key, moment, lang }, tag) {
+  if (ver === '41') await p.waitForFunction(([key, moment]) => window.LT41?.tree?.id === key && window.LT41.momentId === moment, [key, moment], { timeout: 20000 }).catch(async () => assert.fail(tag + ' 4.1 에서 같은 트리·순간이 열린다 ' + await p.evaluate(() => location.hash + ' ' + window.LT41?.tree?.id + ' ' + window.LT41?.momentId)));
+  else await p.waitForFunction(([key, moment]) => typeof TreePage === 'object' && TreePage.tree?.key === key && TreePage.now?.momentKey === moment && !document.getElementById('treePage').hidden, [key, moment], { timeout: 20000 });
+  assert.equal(await p.evaluate(() => document.documentElement.lang.slice(0, 2)), lang, tag + ' 말이 이어진다');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, tag + ' 가로 넘침 0');
+}
+test('#3115 통로: 4.1 · 5 · 5.1 여섯 방향(손님·회원 × 390·1440)에서 같은 트리·순간·말이 이어지고, 비공개 트리는 드러나지 않으며, 저장하지 않은 글은 먼저 묻는다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  const SHARE = 'share' + 'P'.repeat(20), SECRET = '남의 비밀 트리';
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const b = await device(browser, server.origin, { as: 'subject-b' });
+  const [openKey, hidden] = await b.p.evaluate(async ([m, s, secret]) => [(await account.save({ name: '남의 공개 트리', skin: 'mind', moments: m })).key, (await account.save({ name: secret, skin: 'mind', moments: s })).key], [PASS_MOMENTS('b'), PASS_MOMENTS('s'), SECRET]);
+  await server.publish({ subjectId: 'subject-b', treeId: openKey, shareId: SHARE });
+  await b.ctx.close();
+  const quiet = (p) => p.evaluate(() => localStorage.setItem('lt72.brandHintSeen', '1'));
+  const ROUND = ['5', '51', '41', '51', '5', '41'];   // 4.1→5→5.1→4.1→5.1→5→4.1
+  for (const width of [390, 1440]) for (const who of ['guest', 'member']) {
+    const lang = width === 390 ? 'ko' : 'ja';
+    let dev;
+    if (who === 'member') dev = await device(browser, server.origin, { width });
+    else {
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: 844 }, reducedMotion: 'reduce' }), p = await ctx.newPage(), errors = [];
+      p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+      await p.goto(server.origin + '/v5/?lang=' + lang); dev = { ctx, p, errors };
+    }
+    const { p } = dev; await quiet(p);
+    if (who === 'member') p.on('console', (m) => { if (m.type() === 'error') dev.errors.push(m.text()); });
+    const spots = [{ who: '남의 공개 트리', key: SHARE, moment: 'b-pass-0002', url: '/v41/?lang=' + lang + '#visit/' + SHARE + '/book?moment=b-pass-0002' }];
+    if (who === 'member') {
+      const key = await p.evaluate(async (m) => (await account.save({ name: '내 트리', skin: 'mind', moments: m })).key, PASS_MOMENTS('a'));
+      spots.push({ who: '내 트리', key, moment: 'a-pass-0002', url: '/v41/?account=1&lang=' + lang + '#my/tree?tree=' + key + '&moment=a-pass-0002' });
+    }
+    for (const spot of spots) {
+      const at = { ...spot, lang }, tag = [width, who, spot.who].join(' ');
+      await p.goto('about:blank'); await p.goto(server.origin + spot.url);
+      await passSeen(p, '41', at, tag + ' 시작');
+      let from = '41';
+      for (const to of ROUND) { const step = tag + ' ' + from + '→' + to; await passTo(p, to, step); await passSeen(p, to, at, step); from = to; }
+      // 뒤로 가기: 방금 보던 판의 같은 트리·순간으로 돌아온다.
+      await p.goBack(); await p.waitForURL((u) => u.pathname.startsWith('/v5/'), { timeout: 20000 }); await passSeen(p, '5', at, tag + ' 뒤로');
+    }
+    // 비공개 트리: 없는 트리와 똑같이 보이고, 판을 바꿔도 이름이 나오지 않는다.
+    if (width === 390) {
+      const said = async (key) => {
+        await p.goto(server.origin + '/v51/tree?t=' + key + '&lang=ko'); await p.waitForTimeout(1200);
+        const out = [await p.evaluate(() => document.body.innerText)];
+        for (const ver of ['5', '41']) { await p.goto(server.origin + await p.evaluate((v) => Ver.href(v), ver)); await p.waitForTimeout(1500); out.push(await p.evaluate(() => document.body.innerText)); if (ver === '5') assert.ok(await p.evaluate(() => typeof Ver === 'object')); }
+        return out;
+      };
+      const mine = await said(hidden), none = await said('nosuchtree0');
+      assert.ok(!mine.join('\n').includes(SECRET), who + ' 비공개 트리 이름 0');
+      assert.deepEqual(mine.map((s) => s.replace(/\s+/g, ' ')), none.map((s) => s.replace(/\s+/g, ' ')), who + ' 비공개 트리와 없는 트리의 화면이 같다');
+    }
+    const own = dev.errors.filter((e) => !/Failed to load resource/.test(e));   // 없는 트리를 물은 404·403 기록만 뺀다
+    assert.deepEqual(own, [], width + ' ' + who + ' 콘솔 오류 0');
+    if (who === 'member' && width === 390) {
+      // 저장하지 않은 댓글이 있으면 먼저 묻는다: 취소하면 글이 남고, 그래도 가기를 누르면 간다.
+      await p.goto(server.origin + '/v51/tree?t=' + SHARE + '&m=b-pass-0002&lang=ko'); await passSeen(p, '51', { key: SHARE, moment: 'b-pass-0002', lang: 'ko' }, '묻기');
+      await p.evaluate(() => { const i = document.getElementById('sayText'); i.scrollIntoView(); }); await p.locator('#sayText').fill('아직 안 보낸 글');
+      await p.locator('#treeTop a[data-to41]').click(); await p.locator('#ask[open]').waitFor({ timeout: 5000 });
+      assert.match(await p.locator('#askText').innerText(), /저장하지 않은 글/);
+      await p.locator('#askNo').click();
+      assert.deepEqual(await p.evaluate(() => [location.pathname, document.getElementById('sayText').value]), ['/v51/tree', '아직 안 보낸 글']);
+      await p.locator('#treeTop a[data-to41]').click(); await p.locator('#askYes').click();
+      await p.waitForURL((u) => u.pathname === '/v41/', { timeout: 20000 });
+      // 첫 방문 말풍선이 판 단추를 덮는 동안에도 내 메뉴에서 두 번 안에 다른 두 판으로 간다.
+      await p.goto(server.origin + '/v51/?lang=ko'); await p.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await p.reload(); await p.locator('#brandHint').waitFor({ timeout: 10000 });
+      await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#mine :is(a[data-to41],a[data-ver])')].map((a) => [a.getAttribute('href').split('?')[0], a.getBoundingClientRect().height >= 44])), [['/v41/', true], ['/v5/', true]]);
+      await p.locator('#mine a[data-ver="5"]').click(); await p.waitForURL((u) => u.pathname.startsWith('/v5/'), { timeout: 20000 });
+    }
+    // 4.1 판 고르기: 여섯 말 · 밤과 정원에서 넘침 0 · 44px · 지금 판 하나.
+    if (who === 'guest') for (const theme of ['night', 'garden']) for (const l of LANGS5) {
+      await p.goto('about:blank'); await p.evaluate(() => 0); await p.goto(server.origin + '/v41/?lang=' + l + '#home'); await p.locator('#version-open').waitFor();
+      await p.evaluate((v) => { document.documentElement.dataset.ltTheme = v; }, theme);
+      await p.waitForFunction((v) => document.documentElement.lang.startsWith(v), l, { timeout: 15000 });
+      const before = await p.locator('#version-open').boundingBox();
+      await p.locator('#version-open').click(); await p.locator('#version-panel').waitFor({ timeout: 5000 });
+      const got = await p.evaluate(() => {
+        const d = document.getElementById('version-panel'), r = d.getBoundingClientRect(), btn = document.getElementById('version-open');
+        return { inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, rows: [...d.querySelectorAll('a')].map((a) => [a.dataset.ver, a.scrollWidth <= a.clientWidth, a.getBoundingClientRect().height >= 44, !!a.textContent.trim() && !/shell\./.test(a.textContent), a.getAttribute('aria-current')]), page: document.documentElement.scrollWidth <= innerWidth + 1, btn: btn.scrollWidth <= btn.clientWidth + 1, solid: /^rgb\(/.test(getComputedStyle(d).backgroundColor) };
+      });
+      assert.deepEqual(got, { inside: true, rows: [['41', true, true, true, 'page'], ['5', true, true, true, null], ['51', true, true, true, null]], page: true, btn: true, solid: true }, [width, theme, l].join(' '));
+      assert.deepEqual([Math.round(before.width), before.height], [width === 390 ? 70 : 76, 44], l + ' 단추 폭은 말과 상관없이 같다');
+      await p.keyboard.press('Escape'); assert.ok(await p.locator('#version-panel').isHidden(), 'Esc 로 닫힌다');
+    }
+    await dev.ctx.close();
+  }
+});

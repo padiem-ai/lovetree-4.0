@@ -339,12 +339,12 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
     await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === '사일 하나', null, { timeout: 20000 });
     const tree = await boxOf(dev.p, '#treeTop a[data-to41]');
     assert.ok(tree && tree.text === '러브트리 4.1' && tree.label === LABEL && tree.right <= width + 1 && tree.w >= 44 && tree.h >= 44, width + ': 트리 머리줄 ' + JSON.stringify(tree));
-    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?account=1&lang=ko#my/tree?tree=' + key, width + ': 보던 내 트리의 4.1 주소');
+    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?account=1&lang=ko#my/tree?tree=' + key + '&moment=four-moment-0001', width + ': 보던 내 트리의 4.1 주소');
     assert.ok(await dev.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, width + ': 가로 넘침 0');
     // 남의 공개 트리 — 4.1 방문 책 주소
     await dev.go('/v5/tree?t=' + SHARE_B);
     await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.mine === false, null, { timeout: 20000 });
-    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?lang=ko#visit/' + SHARE_B + '/book', width + ': 보던 공개 트리의 4.1 방문 주소');
+    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?lang=ko#visit/' + SHARE_B + '/book?moment=b-m-1', width + ': 보던 공개 트리의 4.1 방문 주소');
     // 대문(door, 그림자 안) — 같은 자리·같은 모양
     await dev.go('/v5/door');
     await dev.p.waitForFunction(() => { const a = document.getElementById('door').shadowRoot?.querySelector('a.to41'); return !!a && a.getClientRects().length > 0 && a.getBoundingClientRect().width > 0; }, null, { timeout: 20000 });
@@ -357,7 +357,7 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
       await dev.go('/v5/tree?t=' + key);
       await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
       await dev.p.locator('#treeTop a[data-to41]').click();
-      await dev.p.waitForFunction((k) => location.pathname === '/v41/' && location.hash === '#my/tree?tree=' + k && new URLSearchParams(location.search).get('account') === '1' && new URLSearchParams(location.search).get('lang') === 'ko', key, { timeout: 20000 });
+      await dev.p.waitForFunction((k) => location.pathname === '/v41/' && location.hash === '#my/tree?tree=' + k + '&moment=four-moment-0001' && new URLSearchParams(location.search).get('account') === '1' && new URLSearchParams(location.search).get('lang') === 'ko', key, { timeout: 20000 });
     }
     await dev.ctx.close();
   }

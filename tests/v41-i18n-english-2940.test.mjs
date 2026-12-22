@@ -960,6 +960,15 @@ test('#790 es·pt·th 화면: ?lang=es·pt·th로 연 서재·트리·공유 창
   reportFallback();
   assert.deepEqual(failures, [], 'es·pt·th 화면에 남은 한글:\n' + failures.join('\n'));
 });
+// #3115: 4.1 머리줄의 판 고르기를 열고 줄마다 글자·주소를 읽는다.
+const openVersions = async (page) => {
+  await page.waitForFunction(() => {
+    const d = document.getElementById('version-panel');
+    if (d && !d.hidden) return /[?&]lang=/.test(d.querySelector('a[data-ver="5"]')?.getAttribute('href') || '');
+    document.getElementById('version-open')?.click(); return false;
+  }, null, { timeout: 15000 });
+  return page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#version-panel a[data-ver]')].map((a) => [a.dataset.ver, { text: a.textContent.trim(), href: a.getAttribute('href') }])));
+};
 // #3022: 4.1에서 러브트리 5로 가는 링크는 지금 화면 언어를 주소(?lang=)로 이어 간다. 주소로만 고른 말도 저장값 없이 이어진다.
 test('#3022 4.1→v5 링크: 지금 화면 언어를 ?lang로 붙이고 주소로만 고른 말도 이어 간다', { skip, timeout: 180000 }, async () => {
   const server = await serve();
@@ -972,13 +981,13 @@ test('#3022 4.1→v5 링크: 지금 화면 언어를 ?lang로 붙이고 주소�
       try {
         // openShellState 는 기본 말 ko 를 주소에 적지 않는다 — ?lang=ko 도 주소로 고른 말이 이어지는지 직접 연다(#3031).
         if (lang === 'ko') await page.goto(base + '/v41/?lang=ko#home', { waitUntil: 'load' });
-        await page.waitForFunction(() => !!document.getElementById('account-v5') && /[?&]lang=/.test(document.getElementById('account-v5')?.getAttribute('href') || ''), null, { timeout: 15000 });
+        const picks = await openVersions(page);
         const got = await page.evaluate(() => ({
-          href: document.getElementById('account-v5').getAttribute('href'),
           all: [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href') || '').filter(h => /^\/v5(\/|$|\?)/.test(h)),
           stored: (() => { try { return localStorage.getItem('lt41.lang'); } catch { return null; } })()
         }));
-        assert.equal(got.href, expect, lang + '/' + locale + ' 계정 메뉴 v5 링크에 화면 언어');
+        assert.equal(picks['5'].href, expect, lang + '/' + locale + ' 판 고르기 5 링크에 화면 언어');
+        assert.equal(picks['51'].href, expect.replace('/v5/', '/v51/'), lang + '/' + locale + ' 판 고르기 5.1 링크에 화면 언어');
         assert.ok(got.all.length > 0 && got.all.every(h => h === expect), lang + ' 모든 v5 링크에 같은 ?lang: ' + JSON.stringify(got.all));
         assert.equal(got.stored, null, lang + ' 주소로만 고른 말은 기기에 저장하지 않는다');
       } finally { await ctx.close(); }
@@ -1052,18 +1061,15 @@ test('#3031 4.1 처음 방문 언어: ko-KR은 ko, en-US·ja-JP·th-TH는 en, ?l
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   const DICT = { ko: koDict, en: enDict, ja: jaDict };
-  const read41 = (page) => page.evaluate(() => ({
+  const read41 = async (page) => ({ ...(await openVersions(page))['5'], ...await page.evaluate(() => ({
     lang: document.documentElement.lang,
-    text: document.querySelector('#header-v5')?.textContent.trim(),
-    href: document.querySelector('#header-v5')?.getAttribute('href'),
     stored: (() => { try { return localStorage.getItem('lt41.lang'); } catch { return null; } })(),
     sess: (() => { try { return sessionStorage.getItem('lt41.lang.query'); } catch { return null; } })()
-  }));
+  })) });
   try {
     for (const [locale, want] of [['ko-KR', 'ko'], ['en-US', 'en'], ['ja-JP', 'en'], ['th-TH', 'en']]) {
       const { ctx, page } = await openShellState(browser, base, { kind: 'guest', screen: 'home', width: 1280, height: 900, lang: 'ko', locale, returning: true });
       try {
-        await page.waitForFunction(() => /[?&]lang=/.test(document.querySelector('#header-v5')?.getAttribute('href') || ''), null, { timeout: 15000 });
         const got = await read41(page);
         assert.equal(got.lang, want, locale + ' 처음 방문 문서 언어');
         assert.equal(got.text, DICT[want]['shell.v5Go'], locale + ' 4.1 5 단추 글자');
@@ -1091,7 +1097,6 @@ test('#3031 4.1 처음 방문 언어: ko-KR은 ko, en-US·ja-JP·th-TH는 en, ?l
       await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
       const page = await ctx.newPage();
       await page.goto(base + '/v41/#home', { waitUntil: 'load' });
-      await page.waitForFunction(() => /[?&]lang=/.test(document.querySelector('#header-v5')?.getAttribute('href') || ''), null, { timeout: 15000 });
       try {
         const got = await read41(page);
         assert.equal(got.lang, 'ja', '저장 ja 는 브라우저 언어보다 먼저다');
@@ -1120,9 +1125,9 @@ test('#3031 4.1 러브트리 5 단추: 지금 언어 주소·44px·390·1280·13
         const got = await page.evaluate(() => {
           const vis = (el) => { if (!el) return false; const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && !el.hidden && Number(cs.opacity) > 0.05 && r.width > 0 && r.height > 0; };
           const R = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; };
-          const v5 = document.querySelector('#header-v5');
+          const v5 = document.querySelector('#version-open');
           const nodes = [];
-          for (const sel of ['#mobile-more', '.brand', '#community-menu', '#header-v5', '#assist-toggle', '#theme-toggle', '#write-menu', '#account-entry', '#account-avatar']) { const el = document.querySelector(sel); if (vis(el)) nodes.push({ id: sel, r: R(el) }); }
+          for (const sel of ['#mobile-more', '.brand', '#community-menu', '#version-open', '#assist-toggle', '#theme-toggle', '#write-menu', '#account-entry', '#account-avatar']) { const el = document.querySelector(sel); if (vis(el)) nodes.push({ id: sel, r: R(el) }); }
           for (const el of document.querySelectorAll('#tree-views button[data-view]')) if (vis(el)) nodes.push({ id: 'tab', r: R(el) });
           const overlaps = [];
           for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
@@ -1142,13 +1147,15 @@ test('#3031 4.1 러브트리 5 단추: 지금 언어 주소·44px·390·1280·13
           const fg = parse(cs.color); const fgEff = fg[3] < 1 ? over(fg, bg) : fg;
           const ratio = (Math.max(lum(fgEff), lum(bg)) + 0.05) / (Math.min(lum(fgEff), lum(bg)) + 0.05);
           return {
-            text: v5.textContent.trim(), key: v5.getAttribute('data-i18n'), href: v5.getAttribute('href'), box: R(v5),
+            text: v5.textContent.trim(), key: v5.querySelector('[data-i18n]')?.dataset.i18n, label: v5.getAttribute('aria-label'), box: R(v5),
             font: parseFloat(cs.fontSize), overlaps, ratio, overflow: document.documentElement.scrollWidth - innerWidth
           };
         });
-        assert.equal(got.text, DICT[lang]['shell.v5Go'], tag + ' 5 단추 글자(사전 shell.v5Go)');
-        assert.equal(got.key, 'shell.v5Go', tag + ' 5 단추 문구 키');
-        assert.equal(got.href, '/v5/?lang=' + lang, tag + ' 5 단추 주소');
+        assert.equal(got.text, DICT[lang]['shell.verShort'] + ' 4.1', tag + ' 판 단추 글자(사전 shell.verShort + 지금 판)');
+        assert.equal(got.key, 'shell.verShort', tag + ' 판 단추 문구 키');
+        assert.equal(got.label, DICT[lang]['shell.verAria'], tag + ' 판 단추 읽기 이름');
+        const picks = await openVersions(page);
+        assert.deepEqual(picks, { 41: { text: DICT[lang]['shell.ver41Name'], href: '/v41/' }, 5: { text: DICT[lang]['shell.v5Go'], href: '/v5/?lang=' + lang }, 51: { text: DICT[lang]['shell.ver51Name'], href: '/v51/?lang=' + lang } }, tag + ' 판 줄 글자·주소');
         assert.ok(got.box.w >= 44 && got.box.h >= 44, tag + ' 5 단추 누름 칸 44px 이상 ' + JSON.stringify(got.box));
         assert.ok(got.font >= 13, tag + ' 5 단추 글자 13px 이상(누름 단추 기준) ' + got.font);
         assert.deepEqual(got.overlaps, [], tag + ' 머리줄 겹침 0');
@@ -1174,10 +1181,10 @@ test('#3031 4.1 주요 화면 모두 러브트리 5 단추: 지금 언어 주소
       const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen, width, height: width === 390 ? 844 : 900, theme: lang === 'ja' ? 'garden' : 'night', lang, locale, touch: width === 390, tree, returning: true });
       try {
         const got = await page.evaluate(() => {
-          const v5 = document.querySelector('#header-v5');
+          const v5 = document.querySelector('#version-open');
           const r = v5.getBoundingClientRect();
           const vis = (el) => { const cs = getComputedStyle(el); const b = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && !el.hidden && b.width > 0 && b.height > 0; };
-          const others = ['#header-v5', '.brand', '#assist-toggle', '#theme-toggle', '#account-entry', '#account-avatar', '#community-menu'].map((s) => document.querySelector(s)).filter((el) => el && vis(el)).map((el) => ({ id: el.id || el.className, r: el.getBoundingClientRect() }));
+          const others = ['#version-open', '.brand', '#assist-toggle', '#theme-toggle', '#account-entry', '#account-avatar', '#community-menu'].map((s) => document.querySelector(s)).filter((el) => el && vis(el)).map((el) => ({ id: el.id || el.className, r: el.getBoundingClientRect() }));
           for (const el of document.querySelectorAll('#tree-views button[data-view]')) if (vis(el)) others.push({ id: 'tab', r: el.getBoundingClientRect() });
           const overlaps = [];
           for (let i = 0; i < others.length; i++) for (let j = i + 1; j < others.length; j++) {
@@ -1185,11 +1192,12 @@ test('#3031 4.1 주요 화면 모두 러브트리 5 단추: 지금 언어 주소
             if ((a.id === 'account-entry' && b.id === 'account-avatar') || (a.id === 'account-avatar' && b.id === 'account-entry')) continue;
             if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 0.6 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 0.6) overlaps.push(a.id + '~' + b.id);
           }
-          return { shown: vis(v5), href: v5.getAttribute('href'), w: r.width, h: r.height, overlaps, overflow: document.documentElement.scrollWidth - innerWidth };
+          return { shown: vis(v5), w: r.width, h: r.height, overlaps, overflow: document.documentElement.scrollWidth - innerWidth };
         });
         const tag = `${width}/${screen}/${lang}`;
         assert.equal(got.shown, true, tag + ' 러브트리 5 단추 보임');
-        assert.equal(got.href, '/v5/?lang=' + lang, tag + ' 지금 화면 언어 주소');
+        const to = new URL((await openVersions(page))['5'].href, base);
+        assert.deepEqual([to.pathname, to.searchParams.get('t'), to.searchParams.get('lang')], ['/v5/tree', tree.id, lang], tag + ' 보던 트리와 지금 화면 언어 주소');
         assert.ok(got.w >= 44 && got.h >= 44, tag + ' 누름 칸 44px 이상 ' + got.w + 'x' + got.h);
         assert.deepEqual(got.overlaps, [], tag + ' 머리줄 겹침 0');
         assert.ok(got.overflow <= 0, tag + ' 가로 넘침 ' + got.overflow);
@@ -1203,7 +1211,7 @@ test('#3031 4.1 주요 화면 모두 러브트리 5 단추: 지금 언어 주소
 
 
 // #3056: 4.1 머리줄 항목을 360·390 × 여섯 말(ko·en·ja·es·pt·th) × 로그인·손님으로 재어 화면 안·글자 잘림 0·44px·누름 칸 주인·겹침 0 을 본다.
-// 글꼴이 없는 기기의 넓은 대체 글자(monospace + 자간 .18em)로도 같은 검사를 한 번 더 한다. 머리줄의 애용 단추 'LoveTree 5'는 대표가 정한 것이라 그대로 남긴다.
+// 글꼴이 없는 기기의 넓은 대체 글자(monospace + 자간 .18em)로도 같은 검사를 한 번 더 한다. 머리줄의 판 단추는 #3115 에서 'LoveTree 5' 단추를 대신한다.
 const HEAD_MEASURE = function measureHeader() {
   const header = document.querySelector('.app-header');
   const vw = document.documentElement.clientWidth;
@@ -1277,8 +1285,8 @@ async function openHeadOnly(browser, base, { width, height, kind, lang, theme })
   const query = (kind === 'member' ? 'account=1&' : '') + 'lang=' + lang;
   await page.goto(base + '/v41/?' + query + '#home', { waitUntil: 'load' });
   await page.waitForFunction((kind) => {
-    const v5 = document.querySelector('#header-v5');
-    if (!v5 || !/[?&]lang=/.test(v5.getAttribute('href') || '')) return false;
+    const v5 = document.querySelector('#version-open');
+    if (!v5 || !document.documentElement.lang.startsWith(new URLSearchParams(location.search).get('lang'))) return false;
     if (kind === 'member') return document.body.dataset.member === 'in' && !!document.querySelector('#account-avatar');
     const entry = document.querySelector('#account-entry');
     return !!entry && getComputedStyle(entry).display !== 'none' && entry.getClientRects().length > 0;
@@ -1309,7 +1317,7 @@ test('#3056 4.1 머리줄 항목: 360·390 × 여섯 말 × 로그인·손님 �
           const got = await page.evaluate(HEAD_MEASURE);
           const mtag = mode === 'wide' ? tag + '/wide' : tag;
           rows.push({ mtag, items: got.items.length });
-          if (!got.items.some((it) => it.id === 'header-v5')) failures.push(`${mtag}: LoveTree 5 단추가 안 보임`);
+          if (!got.items.some((it) => it.id === 'version-open')) failures.push(`${mtag}: 판 단추가 안 보임`);
           if (got.docOverflow > 0) failures.push(`${mtag}: 문서 가로 넘침 ${got.docOverflow}`);
           if (got.overlaps.length) failures.push(`${mtag}: 겹침 ${got.overlaps.join(',')}`);
           for (const it of got.items) {

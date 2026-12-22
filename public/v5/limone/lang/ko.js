@@ -1127,6 +1127,8 @@ globalThis.LANG={
  "to41go":"러브트리 4.1",
  "to41goLabel":"러브트리 4.1 화면으로 가기",
  "verPick":"판 고르기",
+ "verUnsaved":"저장하지 않은 글이 있어요. 판을 바꾸면 사라져요. 그래도 갈까요?",
+ "verGo":"그래도 가기",
  "verShort":"판",
  "ver5Name":"러브트리 5",
  "ver51Name":"러브트리 5.1 미리 보기",

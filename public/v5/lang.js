@@ -88,7 +88,75 @@ const Lang=(()=>{
 // #3063 M0: 판 고르기(4.1 · 5 · 5.1) — 5/5.1 머리줄의 4.1 단추 옆에 붙는다. 넓은 화면은 작은 알약 셋, 좁은 화면(≤640)은 '판' 단추 하나와 시트.
 const Ver=(()=>{
   const cur=()=>location.pathname==='/v51'||location.pathname.startsWith('/v51/')?'51':'5';
-  const href=v=>{const base=v==='41'?'/v41/':v==='5'?'/v5/':'/v51/';return base+'?lang='+Lang.now};
+  // #3115: 보던 트리·순간을 다른 판으로 옮긴다. 주소에는 이미 쓰는 번호(내 트리 번호 · 공개 번호 · 예시 번호 · 순간 번호)만 싣는다.
+  const shown=id=>{const e=document.getElementById(id);return !!e&&!e.hidden};
+  const where=()=>location.pathname.replace(/^\/v51?(?=\/|$)/,'')||'/';
+  function seen(){
+    const path=where(),q=new URLSearchParams(location.search);
+    if(path==='/moments'||path==='/reel'){
+      const x=typeof Reel==='object'&&shown('reel')?Reel.now:null;
+      return x?{key:x.t.key,given:!!x.t.shelf,m:x.m.momentKey,mine:mineKey(x.t.key)}:null
+    }
+    if(path!=='/tree')return null;
+    if(q.get('g'))return {key:q.get('g'),given:true,m:nowKey()||q.get('m')||''};
+    const t=typeof TreePage==='object'?TreePage.tree:null;
+    if(t&&t.key)return {key:t.key,m:nowKey(),mine:!!t.mine};
+    const key=q.get('t')||'';                       // 아직 부르는 중이거나 열리지 않은 트리: 주소에 있던 번호만 그대로 넘긴다
+    return key?{key,m:q.get('m')||'',mine:mineKey(key)}:null
+  }
+  const nowKey=()=>(typeof TreePage==='object'&&TreePage.now&&TreePage.now.momentKey)||'';
+  const mineKey=key=>typeof Store==='object'&&!!Store.nick&&Store.trees.some(t=>t.key===key);
+  const enc=encodeURIComponent;
+  // 4.1 에는 내 트리는 내 트리 화면으로, 남의 공개 트리는 방문 책으로 간다. 옮길 것이 없으면 첫 화면.
+  function to41(s){
+    const head='/v41/?'+(s&&!s.given&&s.mine?'account=1&':'')+'lang='+Lang.now;
+    if(!s||s.given)return head;
+    if(s.mine)return head+'#my/tree?tree='+enc(s.key)+(s.m?'&moment='+enc(s.m):'');
+    return /^[A-Za-z0-9_-]{20,64}$/.test(s.key)?head+'#visit/'+enc(s.key)+'/book'+(s.m?'?moment='+enc(s.m):''):head
+  }
+  function href(v){
+    let s=null;try{s=seen()}catch{}
+    if(v==='41')return to41(s);
+    const base=v==='5'?'/v5':'/v51',q=new URLSearchParams();let path=where();
+    if(s){path='/tree';q.set(s.given?'g':'t',s.key);if(s.m)q.set('m',s.m)}
+    else{
+      if(path==='/reel')path='/moments';            // 릴 주소는 5.1 에만 있다
+      if(path==='/door')path='/';                   // 대문은 그 판의 첫 화면이다
+      const old=new URLSearchParams(location.search);for(const k of ['k','play','cup'])if(old.get(k))q.set(k,old.get(k))
+    }
+    q.set('lang',Lang.now);return base+path+'?'+q
+  }
+  // 저장하지 않은 글: 직접 친 글이 화면의 칸에 남아 있으면 판을 바꾸기 전에 먼저 묻는다.
+  // 찾기 칸과, 칸을 벗어날 때 저장하는 트리 메모(.writer)는 세지 않는다.
+  const typed=new Set();
+  const wireTyped=()=>document.addEventListener('input',e=>{const f=e.composedPath()[0];if(f instanceof HTMLTextAreaElement||f instanceof HTMLInputElement&&['text','url'].includes(f.type))typed.add(f)},true);
+  function unsaved(){
+    for(const f of typed)if(!f.isConnected)typed.delete(f);
+    return [...typed].some(f=>f.value.trim()&&f.getClientRects().length&&!f.matches('.brFind')&&!f.closest('.writer'))
+  }
+  async function leave(to){
+    if(unsaved()&&!await LT.ask(T('verUnsaved'),{okLabel:T('verGo'),cancelLabel:T('cancel')}))return;
+    // 뒤로 돌아왔을 때 보던 순간이 다시 열리게 지금 순간을 주소에 적어 둔다.
+    const m=where()==='/tree'?nowKey():'';
+    if(m){const u=new URL(location.href);u.searchParams.set('m',m);history.replaceState(history.state,'',u.pathname+u.search+u.hash)}
+    location.assign(to)
+  }
+  const linkOf=e=>e.composedPath().find(x=>x instanceof HTMLAnchorElement&&(x.dataset.ver||x.dataset.to41!==undefined));
+  const verOf=a=>a.dataset.ver||'41';
+  // 새 탭으로 열기(가운데 단추·길게 누르기)에도 지금 보는 곳의 주소가 실리게 누르기 직전에 맞춘다.
+  let wired=false;
+  function wire(){
+  if(wired)return;wired=true;wireTyped();
+  for(const kind of ['pointerdown','focusin'])document.addEventListener(kind,e=>{const a=linkOf(e);if(a)a.href=href(verOf(a))},true);
+  document.addEventListener('click',e=>{
+    const a=linkOf(e);if(!a)return;
+    const v=verOf(a),to=href(v);a.href=to;
+    if(v!==cur()&&(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey))return;
+    e.preventDefault();
+    const d=document.getElementById('verSheet');if(d&&d.open)d.close();
+    if(v!==cur())leave(to)
+  },true);
+  }
   const rows=()=>[['41','4.1',T('to41go'),T('to41goLabel')],['5','5',T('ver5Name'),T('ver5Label')],['51','5.1',T('ver51Name'),T('ver51Label')]];
   function sheet(){
     let d=document.getElementById('verSheet');
@@ -133,6 +201,7 @@ const Ver=(()=>{
     const c=cur();
     for(const a of box.querySelectorAll('a[data-ver]')){
       if(a.dataset.ver===c)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+      a.href=href(a.dataset.ver);
     }
   }
   function sync(){
@@ -140,6 +209,7 @@ const Ver=(()=>{
     const d=document.getElementById('verSheet');if(d)mark(d);
   }
   function mount(root){
+    wire();
     const scope=root&&root.querySelectorAll?root:document;
     for(const a of [...scope.querySelectorAll('a[data-to41]')]){
       if(a.nextElementSibling&&a.nextElementSibling.classList&&a.nextElementSibling.classList.contains('verSwitch'))continue;

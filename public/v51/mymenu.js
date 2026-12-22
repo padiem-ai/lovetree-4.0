@@ -36,14 +36,15 @@ const Mine=(()=>{
  const sw=(text,on,act)=>{const b=press('mnLi mnSw','',()=>{on=!on;b.setAttribute('aria-pressed',String(on));act(on)});b.append(el('span','',text),el('i','mnKnob'));b.setAttribute('aria-pressed',String(on));return b};
  const PAGES={
   main(){
-   const who=el('div','mnWho'),img=el('img'),to41=el('a','mnLi'),news=li(T('notices'),'','notice');
+   const who=el('div','mnWho'),img=el('img'),to41=el('a','mnLi'),to5=el('a','mnLi'),news=li(T('notices'),'','notice');
    img.alt='';img.src=LT.lemon(Store.me.characterId);who.append(img,el('b','',Store.nick));
    to41.href='/v41/';to41.dataset.to41='';to41.ariaLabel=T('to41goLabel');to41.append(el('span','',T('to41go')),el('em'));
+   to5.href=Ver.href('5');to5.dataset.ver='5';to5.ariaLabel=T('ver5Label');to5.append(el('span','',T('ver5Name')),el('em'));   // #3115: 첫 방문 말풍선이 판 단추를 덮는 동안에도 5 로 갈 수 있다
    Notices.fresh().then(on=>{if(on&&news.isConnected){news.lastChild.before(el('i','mnDot'));news.ariaLabel=T('notices')+' · '+T('noticeNew')}},()=>{});
    // 만지는 소리(sound.js)가 실려 있으면 그 켜고 끄는 칸이 여기 선다.
    const sound=typeof Sound!=='undefined'?sw(T('setTouch'),Sound.on,v=>Sound.set(v)):null;
    return [who,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,'lang'),sound,typeof Safe!=='undefined'?li(T('sfBlockedTitle'),'','blocks'):null),
-     card(news,li(T('howTo'),'','use'),to41),quick]
+     card(news,li(T('howTo'),'','use'),to41,to5),quick]
   },
   lang(){const c=card(...Lang.rows().map(b=>{b.type='button';b.className='mnLi mnPick';return b}));return [c]},
   blocks(){const c=card();Safe.blocked(c);return [c]},
