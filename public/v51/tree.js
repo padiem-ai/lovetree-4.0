@@ -121,7 +121,7 @@ const TreePage=(()=>{
  let strip=readLocal('strip')==='memo'?'memo':'flow',auto=readLocal('auto')!=='0',shuffled=readLocal('shuffle')==='1',deal=null,filmOn=false;
  const savedView=readLocal('treeView');
  let view=savedView==='wide'||savedView==='solo'?savedView:'normal',beforeSolo=view==='wide'?'wide':'normal',fs=false;
- const narrow=()=>innerWidth<=760;
+ const narrow=()=>innerWidth<=760,slim=matchMedia('(max-width:760px)');
  // #3000 묶음 F: 깔끔하게면 화면에 보여 줄 보기만 바꾼다(저장한 모양은 그대로) · 깔끔하게에서는 축하·공유 모양 보내기를 쉰다.
  const cleanOn=()=>typeof Clean!=='undefined'&&Clean.on();
  const displaySkin=()=>trial||(cleanOn()&&typeof Clean!=='undefined'?Clean.skin(tree):tree.skin);
@@ -332,7 +332,7 @@ const TreePage=(()=>{
    $('treeDays').textContent=LT.days(tree.firstSavedAt);$('treeWho').textContent=mine?'':tree.who;
    const versus=tree.versus||p?.versus;
    $('treeOutcome').textContent=p?.result?versus?T('friendVsMe',{a:versus,b:p.result}):p.result:'';
-   $('treeSend').hidden=!tree.key;$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?T('public'):T('onlyMe');$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
+   $('treeSend').hidden=!tree.key&&!(tree.made&&p);$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?T('public'):T('onlyMe');$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
    $('treeAgain').hidden=!Limone.canReplay(p);$('treeAgain').textContent=T(mine?'replayThisPlay':'darePlay');
    // #3034 2)·3): 도전 보내기 단추는 주인에게만(링크는 공유 번호). 공유 번호로 연 놀이 트리는 '이 놀이로 도전하기'.
    $('treeDare').hidden=!Limone.canReplay(p)||!tree.key||!tree.mine;
@@ -343,7 +343,7 @@ const TreePage=(()=>{
    if(say){say.placeholder=tree.mine?T('commentOnThisMoment'):T('comment');say.ariaLabel=tree.mine?T('commentOnThisMoment'):T('comment')}
    say.readOnly=!Store.nick;
    $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
-   $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!own;if(!$('momentMenu').hidden)$('momentMenu').hidden=true
+   $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!(own||slim.matches);if(!$('momentMenu').hidden)$('momentMenu').hidden=true
    if(typeof Safe==='object'){
     Safe.tree(tree);Safe.moment(tree,now());
     if(!mine&&!tree.mix&&now()&&Safe.hidesMoment(now().momentKey)){
@@ -430,13 +430,24 @@ const TreePage=(()=>{
    box.style.top=(r.top-h-6>=8?r.top-h-6:Math.min(innerHeight-h-8,r.bottom+6))+'px'
  }
  function momentMenu(){
-   const box=$('momentMenu');
+   const box=$('momentMenu'),own=ownTree(),more=slim.matches&&!!tree;
    if(!box.hidden){box.hidden=true;box.dataset.mode='';chooserRun++;return}
-   if(!ownTree())return;
+   if(!own&&!more)return;
    chooserRun++;box.dataset.mode='moment';
-   box.replaceChildren(LT.el('b','menuHead',T('thisMoment')));
-   box.append(LT.button('menuItem',T('moveToOtherTree'),()=>{box.dataset.mode='';treeChooser()}));
-   if(tree.moments.length>1)box.append(LT.button('menuItem',T('delete'),()=>{box.hidden=true;box.dataset.mode='';cutMoment()}));
+   box.replaceChildren();
+   if(own){
+     box.append(LT.el('b','menuHead',T('thisMoment')));
+     box.append(LT.button('menuItem',T('moveToOtherTree'),()=>{box.dataset.mode='';treeChooser()}));
+     if(tree.moments.length>1)box.append(LT.button('menuItem',T('delete'),()=>{box.hidden=true;box.dataset.mode='';cutMoment()}));
+   }
+   // #3063 v51 배치 2: 좁은 화면에서는 반복 · 섞기 · 소리를 이 안에 모은다. 켜졌는지는 ✓ 와 aria-pressed 로 알린다(tree51.css).
+   if(more){
+     const row=(text,on,f)=>{const b=LT.button('menuItem',text,()=>{box.hidden=true;box.dataset.mode='';f()});b.setAttribute('aria-pressed',String(on));box.append(b)};
+     row(T('repeat'),auto,toggleLoop);row(T('shuffle'),shuffled,toggleMix);
+     if(screen.on)row(T('soundOn'),!still(),toggleSound)
+   }
+   // 전체 화면에서는 그 안의 것만 보인다 — 메뉴도 함께 들어가야 단추가 살아 있다.
+   (fs?$('see'):$('myhome')).append(box);
    placeMenu()
  }
  // #2995: 옮기기 판은 목록을 불러오는 동안 '불러오는 중', 실패하면 '다시 시도'를 보여 준다.
@@ -813,6 +824,9 @@ const TreePage=(()=>{
  document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement!==$('see')&&fs&&!document.fullscreenElement)setFs(false);else if(document.fullscreenElement===$('see'))setFs(true)});
  window.addEventListener('resize',()=>{applyView();suggestLandscape()});
 
+ // 폭이 760 을 넘나들면 ⋯ 만 맞춘다 — 다시 그리지 않으므로 재생과 쓰던 글이 그대로 남는다.
+ slim.addEventListener('change',()=>{if(!tree)return;$('seeMenu').hidden=!(ownTree()||slim.matches);$('momentMenu').hidden=true});
+
  const ask=()=>{wants=true;LT.login()};
  say.onclick=()=>{if(!Store.nick)ask()};
  $('say').onsubmit=async e=>{
@@ -859,8 +873,11 @@ const TreePage=(()=>{
    }
  };
  $('seeTalk').onclick=()=>{side=side==='talk'?'':'talk';paint();if(side){void loadCommentHead().then(()=>{if(side==='talk'&&tree)drawSide()});if(innerWidth<innerHeight)$('sidePanel').scrollIntoView({block:'nearest'})}};
- $('seeLoop').onclick=()=>{auto=!auto;storeLocal('auto',auto?'1':'0');if(!auto)clearTimeout(jump);paint()};
- $('seeMix').onclick=()=>{shuffled=!shuffled;storeLocal('shuffle',shuffled?'1':'0');deal=null;paint()};
+ function toggleLoop(){auto=!auto;storeLocal('auto',auto?'1':'0');if(!auto)clearTimeout(jump);paint()}
+ function toggleMix(){shuffled=!shuffled;storeLocal('shuffle',shuffled?'1':'0');deal=null;paint()}
+ function toggleSound(){const on=still();hush=!on;loud=on;screen.sound(on);paint()}
+ $('seeLoop').onclick=toggleLoop;
+ $('seeMix').onclick=toggleMix;
  // #2972: 켜진 칸을 다시 누르면 끈다(흐르는 댓글 ↔ 메모). 고른 값은 이 기기에 기억한다.
  $('say').querySelectorAll('[data-strip]').forEach(b=>b.onclick=()=>{
    const pick=b.dataset.strip;strip=pick===strip?(pick==='flow'?'memo':'flow'):pick;

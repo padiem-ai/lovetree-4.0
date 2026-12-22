@@ -8,6 +8,7 @@ import { createV5TreeExtrasRepo } from '../server/db/v5-tree-extras-postgres.js'
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 import { createMemoryV5TreeExtrasRepo } from '../server/testing/memory-v5-tree-extras-repo.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
+import { createV5TreeExtrasService } from '../server/v5-tree-extras-service.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
 
 const url = process.env.LOVETREE_TEST_DATABASE_URL || '';
@@ -127,6 +128,69 @@ test('표가 없어도 작업 기록 저장은 성공한다', { skip }, async ()
     assert.equal(loaded.state.trees.find((tree) => tree.id === DEST).moments.some((item) => item.id === MOMENT), true);
   } finally {
     await applySchema(pool);
+    await pool.end();
+  }
+});
+
+test('더 담은 때는 jsonb 안에만 있고 표의 칸은 그대로다', { skip }, async () => {
+  assertIsolatedTestDatabase(url);
+  const pool = await createPool(url, { max: 2 });
+  const subjectId = 'put' + randomUUID().replaceAll('-', '').slice(0, 12);
+  const treeId = 'treePut3063';
+  const momentId = 'momentPut01';
+  const childId = 'momentPut02';
+  const clock = '2026-12-22T00:00:00.000Z';
+  const oldClock = '2025-06-01T00:00:00.000Z';
+  const now = Date.parse(clock);
+  const momentRow = (id, parentId, createdAt = clock) => ({
+    id, parentId, links: [], createdAt, title: id, note: '한마디', emotion: '설렘', date: '2026-12-22', relation: parentId ? '이어' : '', url: ''
+  });
+  try {
+    await applySchema(pool);
+    const workspaceRepo = createWorkspaceRepo(pool);
+    const extrasRepo = createV5TreeExtrasRepo(pool);
+    const workspace = createWorkspaceService({ repo: workspaceRepo, productId: PRODUCT, treeExtras: extrasRepo });
+    await workspace.write({ productId: PRODUCT, subjectId }, {
+      state: {
+        version: 1,
+        trees: [{
+          id: treeId, subject: '가', title: '담은 때', openView: 'tree', coverMomentId: '',
+          createdAt: clock, updatedAt: clock, moments: [momentRow(momentId, null), momentRow(childId, momentId, oldClock)]
+        }],
+        prefs: {}
+      },
+      expectedRevision: 0,
+      clientKey: 'put-pg-' + subjectId
+    });
+    const service = createV5TreeExtrasService({ repo: extrasRepo, workspaceRepo, productId: PRODUCT, now: () => now });
+    const saved = await service.write({
+      subjectId, body: { treeId, extras: { moments: { [momentId]: { shape: '하트' }, [childId]: { shape: '별' } } } }
+    });
+    assert.equal(saved.moments[momentId].put, Date.parse(clock));
+    assert.equal(saved.moments[childId].put, Date.parse(oldClock));
+    assert.notEqual(saved.moments[childId].put, now);
+    const columns = await pool.query(
+      `SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'lovetree_v5_tree_extras' ORDER BY ordinal_position`
+    );
+    assert.deepEqual(columns.rows.map((row) => row.column_name), [
+      'product_id', 'subject_id', 'tree_id', 'skin', 'genre', 'memo_open', 'memo_take',
+      'anniversary_date', 'stay_moment_key', 'extra', 'updated_at'
+    ]);
+    const raw = await pool.query(
+      'SELECT extra FROM lovetree_v5_tree_extras WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3',
+      [PRODUCT, subjectId, treeId]
+    );
+    assert.equal(raw.rows[0].extra.moments[momentId].put, Date.parse(clock));
+    assert.equal(raw.rows[0].extra.moments[childId].put, Date.parse(oldClock));
+    const again = await service.write({
+      subjectId, body: { treeId, extras: { moments: { [momentId]: { memo: '메모' } } } }
+    });
+    assert.equal(again.moments[momentId].put, Date.parse(clock));
+    assert.equal(again.moments[childId].put, Date.parse(oldClock));
+    assert.equal(again.moments[momentId].memo, '메모');
+  } finally {
+    await pool.query('DELETE FROM lovetree_workspaces WHERE product_id = $1 AND subject_id = $2', [PRODUCT, subjectId]).catch(() => {});
     await pool.end();
   }
 });

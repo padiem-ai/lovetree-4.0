@@ -21,11 +21,11 @@
 .pin{transition:scale .18s;touch-action:none;width:clamp(12px,14%,21px)}button.pin{cursor:crosshair}
 /* #3045: 보드 핀 단추 — 보이는 핀(원)은 그대로 두고 누름 상자만 44×44로 만든다. 핀은 카드 위에 그려진 앞 항목이라 44px 규칙을 지키되, 상자가 곧 44라 투명 누름 칸(::after)이 이웃 카드의 보이는 부분을 덮지 않는다. 보이는 원은 ::after 로 그린다. */
 .pinboard .card{--pinSize:clamp(12px,calc(var(--w,100px) * .14),21px)}
-button.pin{box-sizing:border-box;width:44px;height:44px;aspect-ratio:auto;padding:0;border-radius:0;background:none;box-shadow:none;rotate:none;left:50%;top:calc(max(-9px,-9%) - (44px - var(--pinSize)) / 2);translate:-50% 0;z-index:3;display:grid;place-items:center;overflow:visible}
-button.pin::after{content:"";position:absolute;inset:auto;left:50%;top:50%;translate:-50% -50%;width:var(--pinSize);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff9 0 14%,transparent 30%),var(--pin);box-shadow:2px 5px 6px #2c150d5c}
+button.pin{box-sizing:border-box;width:44px;height:44px;aspect-ratio:auto;padding:0;border-radius:0;background:none;box-shadow:none;rotate:none;left:50%;top:calc(max(-9px,-9%) - (44px - var(--pinSize)) / 2 - 16px);translate:-50% 0;z-index:3;display:grid;place-items:center;overflow:visible}
+button.pin::after{content:"";position:absolute;inset:auto;left:50%;top:calc(50% + 16px);translate:-50% -50%;width:var(--pinSize);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff9 0 14%,transparent 30%),var(--pin);box-shadow:2px 5px 6px #2c150d5c}
 button.pin.p1::after{border-radius:22%;rotate:45deg;background:linear-gradient(135deg,#fff9 0 30%,transparent 31%),var(--pin)}
 button.pin:is(.p2,.p3,.p4)::after{background:none;box-shadow:none}
-button.pin:is(.p2,.p3,.p4)::before{inset:calc((44px - var(--pinSize) * 1.28) / 2)}
+button.pin:is(.p2,.p3,.p4)::before{top:calc((44px - var(--pinSize) * 1.28) / 2 + 16px);bottom:auto;left:calc((44px - var(--pinSize) * 1.28) / 2);right:calc((44px - var(--pinSize) * 1.28) / 2);height:calc(var(--pinSize) * 1.28)}
 button.pin.p3::before{clip-path:path("M0 0");clip-path:polygon(50% 94%,8% 50%,3% 30%,14% 11%,33% 7%,50% 22%,67% 7%,86% 11%,97% 30%,92% 50%)}
 button.pin.p4::before{clip-path:polygon(50% 0,61% 34%,98% 35%,68% 56%,79% 91%,50% 70%,21% 91%,32% 56%,2% 35%,39% 34%)}
 button.pin.p5::after{border-radius:28%;background:linear-gradient(145deg,#fff,#e5e4ee 42%,var(--pin) 45%)}
@@ -133,7 +133,7 @@ button.pin.p6::after{background:radial-gradient(circle,#fff 0 18%,var(--pin) 20%
 .calendar .leafday.under .node{pointer-events:none}
 .calendar .tear{min-height:44px;left:auto;right:2%;bottom:2%;translate:0 0}
 .calendar .leafday{gap:10px;padding:4% 5%}
-.calendar .leafday .node{aspect-ratio:2.2}
+.calendar .leafday .node{aspect-ratio:2.2;min-height:44px}
 .calendar .leafday .slip{padding:3px 8px 4px}
 /* 기억조각상: 메모 종이는 무대 아래(안쪽) 왼편에 */
 .statue .scene:not(.active) .slip{visibility:hidden}

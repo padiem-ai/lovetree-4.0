@@ -1204,3 +1204,34 @@ const NO_THAI = 'd09GMgABAAAAAAFMAAsAAAAAA3wAAAECAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 export const noThaiFont = (p, data = NO_THAI) => p.addInitScript((data) => {
   for (const family of ['Pretendard Variable', 'Pretendard']) document.fonts.add(new FontFace(family, 'url(data:font/woff2;base64,' + data + ')', { unicodeRange: 'U+E00-E7F,U+3000-30FF,U+4E00-9FFF,U+FF00-FFEF', weight: '45 920' }));
 }, data);
+
+// ---------- #3063 v51 배치: 단추가 단추를 덮는 것 · 화면 밖 단추 · 잘린 글자 0 ----------
+const LAY_NOTES = Array.from({ length: 6 }, (_, i) => '오래 기억하고 싶은 아주 긴 순간의 제목 글 ' + (i + 1));
+export const layTree = (p, skin = 'mind') => p.evaluate(async ({ notes, base, skin }) => (await account.save({ name: '배치 트리', skin, moments: notes.map((note, i) => ({ ...base, momentKey: 'lay-moment-' + String(i + 1).padStart(5, '0'), note, videoTitle: '영상 ' + (i + 1) })) })).key, { notes: LAY_NOTES, base: MOMENTS[0], skin });
+export const layOpen = async (dev, key, lang = 'ko') => {
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key) + (lang ? '&lang=' + lang : ''));
+  await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+};
+export const laySize = async (p, width, height) => { await p.setViewportSize({ width, height }); await p.waitForTimeout(150); };
+// where: 고르개, 또는 'door' 면 대문 머리줄. 가로로 미는 칸 안의 것은 세지 않는다.
+export const layBad = (p, where) => p.evaluate((where) => {
+  const root = where === 'door' ? document.getElementById('door').shadowRoot.getElementById('mast') : document.querySelector(where), bad = [];
+  const slides = (e) => { for (let n = e.parentElement; n; n = n.parentElement) if (/auto|scroll/.test(getComputedStyle(n).overflowX) && n.scrollWidth > n.clientWidth + 1) return true; return false; };
+  const list = [...root.querySelectorAll('button,a,input')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !slides(e)).map((e) => ({ e, n: e.id || e.dataset.do || e.dataset.go || e.dataset.ver || e.className || e.textContent.trim(), r: e.getBoundingClientRect() }));
+  list.forEach((a, i) => {
+    if (a.r.left < -0.5 || a.r.right > innerWidth + 0.5) bad.push('밖 ' + a.n + ' ' + a.r.left.toFixed(0) + '~' + a.r.right.toFixed(0));
+    if (where !== 'door' && a.e.tagName !== 'INPUT' && a.e.textContent.trim() && parseFloat(getComputedStyle(a.e).fontSize) > 0 && a.e.scrollWidth > a.e.clientWidth + 1) bad.push('잘림 ' + a.n + ' ' + a.e.scrollWidth + '>' + a.e.clientWidth);
+    for (const b of list.slice(i + 1)) {
+      if (a.e.id === 'seeStill' || b.e.id === 'seeStill' || a.e.contains(b.e) || b.e.contains(a.e)) continue;      // 영상 위에 뜨는 보기 단추는 뜻한 겹침
+      const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      if (x > 0.5 && y > 0.5) bad.push('겹침 ' + a.n + '/' + b.n + ' ' + x.toFixed(0) + '×' + y.toFixed(0));
+    }
+  });
+  return bad;
+}, where);
+// 넓은 대체 글꼴: 화면이 다 선 뒤에(폭은 그대로) 글자만 넓어진다 — 글꼴이 늦게 오는 기기와 같다.
+export const layWide = (p, where) => p.evaluate((where) => {
+  const s = Object.assign(document.createElement('style'), { id: 'layWide' }), id = where === 'door' ? '#mast' : '#homeTop';
+  s.textContent = id + ',' + id + ' *{font-family:monospace !important;letter-spacing:.2em}';
+  (where === 'door' ? document.getElementById('door').shadowRoot : document.head).append(s);
+}, where);

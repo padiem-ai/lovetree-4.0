@@ -160,6 +160,7 @@
 | `moment.people` | 함께한 사람 | tree-extras | 글 6개. 각 24자 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `people` |
 | `moment.year` | 그 순간의 해 | tree-extras | 1900 에서 2100 정수 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `raw.year` |
 | `moment.at` | 담은 시각 | tree-extras | 밀리초 정수. 1500000000000 보다 크고 4102444800000 이하 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `raw.at` |
+| `moment.put` | 더 담은 때 | tree-extras | 밀리초 정수. 1500000000000 보다 크고 4102444800000 이하. 지금보다 120초를 넘는 미래는 거절한다. 요청에 put 이 없고 저장된 값도 없으면 그 순간 값을 처음 만들 때 작업 기록의 createdAt 을 쓴다. createdAt 이 없거나 허용 범위 밖이면 칸을 두지 않고 지금 시각으로 채우지 않는다. 이미 있는 순간 값은 그대로 둔다. 말이 안 되는 값, 빈 값, 글은 거절하고 그 칸을 비우지 않는다 | 없음 / 읽고 고침 / 같음 | 주인만. 다른 사람이 열면 메모를 열었어도 빼 준다 | `server/v5-tree-extras-service.js` `put` |
 | `story.bookId` | 이야기책 주소 | story-books | sb. 뒤에 43자. 짐작할 수 없는 임의 값 | 없음 / 읽음 / 같음 | 링크를 아는 사람. 회원 번호와 이메일은 없다 | `server/v5-story-book-service.js` `bookId` |
 | `story.title` | 보낸 때의 책 제목 | story-books | 글. 100자. 보낸 뒤에 트리를 고쳐도 바뀌지 않는다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `title` |
 | `story.sentAt` | 보낸 때 | story-books | 시각 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `sentAt` |
@@ -209,7 +210,7 @@
 
 ## 내보내기
 
-백업 파일 이름은 lovetree-draft.json 이다. 4.1 의 백업과 5.1 의 기록 내보내기는 같은 함수로 같은 파일을 만든다. 작업 기록(version, trees, prefs, 있으면 trash)은 그대로 두고, 루트 옆에 선택 묶음 v5 를 더한다. 묶음은 트리 번호에서 그 트리의 tree-extras 로 간다. 내 기록만 담는다. 이메일, 토큰, 회원 번호, 다른 사람의 글은 넣지 않는다. 떼어 둔 메모와 비공개 메모는 내 것이므로 담는다. 파일을 받기 전에 비공개 메모가 들어 있으면 알린다. 일부 트리의 값을 읽지 못하면 그 트리는 묶음에서 빠지고, 몇 개를 못 담았는지 알린다. 값이 없는 트리는 실패가 아니다.
+백업 파일 이름은 lovetree-draft.json 이다. 4.1 의 백업과 5.1 의 기록 내보내기는 같은 함수로 같은 파일을 만든다. 작업 기록(version, trees, prefs, 있으면 trash)은 그대로 두고, 루트 옆에 선택 묶음 v5 를 더한다. 묶음은 트리 번호에서 그 트리의 tree-extras 로 간다. 더 담은 때(moment.put)는 주인 묶음에 담는다. 다른 사람이 여는 응답에는 넣지 않는다. 내 기록만 담는다. 이메일, 토큰, 회원 번호, 다른 사람의 글은 넣지 않는다. 떼어 둔 메모와 비공개 메모는 내 것이므로 담는다. 파일을 받기 전에 비공개 메모가 들어 있으면 알린다. 일부 트리의 값을 읽지 못하면 그 트리는 묶음에서 빠지고, 몇 개를 못 담았는지 알린다. 값이 없는 트리는 실패가 아니다.
 
 작업 기록의 version 은 1 만 받는다. 다른 값이면 가져오기가 거절된다. 모르는 루트 키는 가져올 때 버려지고 version, trees, prefs, 그리고 있으면 trash 만 남는다. 옛 파일에는 이 묶음이 없어도 4.1 가져오기가 그대로 된다.
 

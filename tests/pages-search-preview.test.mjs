@@ -78,6 +78,21 @@ test('사람에게는 지금 공유 주소 형식(#share/<id>/<view>)으로 302 
   assert.equal(prod.headers.get('location'), `${PROD}/#share/${SHARE_ID}/board`);
 });
 
+test('#3063 5.1 이 보낸 주소(?v=51)는 5.1 의 그 트리로 가고, 카드 설명은 보낸 사람의 한마디다(없거나 못 읽으면 전과 같다)', async () => {
+  const state = (reply) => recorder((url) => url.includes('/api/v5/share-state') ? reply() : jsonReply(READ));
+  const bot = async (reply, query = '?v=51&lang=ko') => (await call(`${DEV}/t/${SHARE_ID}${query}`, { ua: 'whatsapp/2.23', fetcher: state(reply) })).text();
+  const about = (text) => () => jsonReply({ shareState: { playData: { about: text } } });
+  const card = await bot(about('같이 <b>보자</b> "오늘"'));
+  assert.match(card, /og:description" content="같이 &lt;b&gt;보자&lt;\/b&gt; &quot;오늘&quot;"/);
+  assert.ok(card.includes(`${DEV}/v51/tree?t=${SHARE_ID}`));
+  assert.match(card, new RegExp(`og:url" content="${PROD}/t/${SHARE_ID}\\?v=51"`));
+  const plain = /og:description" content="순간 2개 · 좋아하는 대상 아이브/;
+  for (const reply of [about(7), () => jsonReply({}, 404), () => { throw new Error('끊김'); }]) assert.match(await bot(reply), plain);
+  assert.match(await bot(about('안 쓰임'), '?lang=ko'), plain, '4.1·5 가 보낸 주소는 전과 같다');
+  const human = await call(`${DEV}/t/${SHARE_ID}?v=51`, { fetcher: state(about('한마디')) });
+  assert.deepEqual([human.status, human.headers.get('location')], [302, `${DEV}/v51/tree?t=${SHARE_ID}`]);
+});
+
 test('#2251 릴 공유 주소(?reel=1)는 책 릴 주소로 302 를 보내고 봇 카드에도 릴 표시를 남긴다', async () => {
   const dev = await call(`${DEV}/t/${SHARE_ID}?reel=1`, { fetcher: recorder(jsonReply(READ)) });
   assert.equal(dev.status, 302);

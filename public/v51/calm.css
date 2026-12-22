@@ -23,9 +23,12 @@
 @media(min-width:761px){
  #homeTop #menu button{flex:none}
  #homeTop[data-tight] #menu{gap:0}#homeTop[data-tight] #menu button{padding:0 10px}#homeTop[data-tight] #menu .add{margin:0 2px}#homeTop[data-tight] .logo{margin-right:4px}#homeTop[data-tight] #langGo{width:44px;padding:0}#homeTop[data-tight] .langName{display:none}
- #homeTop:is([data-tight="2"],[data-tight="3"],[data-tight="4"]) .verSwitch>a{display:none}#homeTop:is([data-tight="2"],[data-tight="3"],[data-tight="4"]) .verOpen{display:inline-flex}
- #homeTop:is([data-tight="3"],[data-tight="4"]) .logo>a{display:none}#homeTop:is([data-tight="3"],[data-tight="4"]) .logo{font-size:0;gap:0}
- #homeTop[data-tight="4"]{gap:2px;padding:0 10px}#homeTop[data-tight="4"] #menu button{padding:0 6px;font-size:14px;letter-spacing:-.05em}#homeTop[data-tight="4"] #homeLogin{padding:0 10px;font-size:14px}
+ #homeTop:is([data-tight="2"],[data-tight="3"],[data-tight="4"],[data-tight="5"],[data-tight="6"]) .verSwitch>a{display:none}#homeTop:is([data-tight="2"],[data-tight="3"],[data-tight="4"],[data-tight="5"],[data-tight="6"]) .verOpen{display:inline-flex}
+ #homeTop:is([data-tight="3"],[data-tight="4"],[data-tight="5"],[data-tight="6"]) .logo>a{display:none}#homeTop:is([data-tight="3"],[data-tight="4"],[data-tight="5"],[data-tight="6"]) .logo{font-size:0;gap:0}
+ #homeTop:is([data-tight="4"],[data-tight="5"],[data-tight="6"]){gap:2px;padding:0 10px}#homeTop:is([data-tight="4"],[data-tight="5"],[data-tight="6"]) #menu button{padding:0 6px;font-size:14px;letter-spacing:-.05em}#homeTop:is([data-tight="4"],[data-tight="5"],[data-tight="6"]) #homeLogin{padding:0 10px;font-size:14px}
+ /* 5: 이름을 두 줄로 접는다 · 6: 그래도 넘치면 메뉴만 옆으로 민다 — 어떤 글꼴에서도 오른쪽 단추를 덮지 않는다. */
+ #homeTop:is([data-tight="5"],[data-tight="6"]) #menu button{flex:0 1 auto;white-space:normal;line-height:1.1;overflow-wrap:anywhere;min-width:44px}#homeTop:is([data-tight="5"],[data-tight="6"]) #menu .add{gap:3px}
+ #homeTop[data-tight="6"] #menu{overflow-x:auto;scrollbar-width:none}#homeTop[data-tight="6"] #menu button{flex:none;white-space:nowrap}
 }
 #lookTabs{display:none}
 @media(max-width:760px){
@@ -85,7 +88,7 @@
  #reel>#rlCard>#rlTop{padding:4px 8px}#reel>#rlCard>#rlActs{padding-bottom:2px}
 }
 /* 낮은 세로 화면의 세로 영상: 단추 줄이 이름 옆자리까지 내려와 위 단추가 머리줄에 가리지 않는다. */
-@media(max-height:639px) and (orientation:portrait){
+@media(max-height:700px) and (max-width:760px) and (orientation:portrait){
  #reel>#rlCard.tall>#rlActs{grid-area:2/2/4/3}#reel>#rlCard.tall>#rlFoot{grid-area:3/1}
 }
 /* 휴대폰 담기 창의 머리줄: 재생·닫기는 줄어들지 않는 44px 칸이고, 로고와 트리 이름 칸 사이를 띄운다. */
@@ -93,6 +96,15 @@
  #composerTop{gap:8px}#composerTop :is(#close,#composePlay){flex:none;width:44px;height:44px}
 }
 @media(orientation:landscape) and (max-height:550px){#composerTop{height:44px}#scene{height:calc(100dvh - 44px)}}
+/* #3063 v51 배치 3: 릴 머리 — 단추는 줄이지 않고 글자를 다 보인다. 세로 영상(9:16)의 좁은 폭에 머리줄을 맞추던 것을 풀어 카드가 머리줄만큼 넓어지고, 그래도 모자라면 다음 줄로 넘긴다. */
+#reel #rlTop{flex-wrap:wrap}#reel #rlTop .line{flex:0 0 auto;max-width:100%}#reel #rlTop #rlRange{flex-shrink:1;max-width:min(100%,280px)}
+@media(min-width:761px) and (min-height:601px){
+ #reel>#rlCard.tall>#rlTop{width:auto;min-width:0}#reel>#rlCard.tall #rlSlot{height:calc(100dvh - 286px);margin-inline:auto}
+}
+/* 폰 머리줄에는 판 고르기가 있으므로 릴 안의 4.1 단추는 사람 화면(#pnTop)처럼 접는다. */
+@media(max-width:760px){#reel #rlTop{padding:8px;gap:4px}#reel #rlTop :is(.to41,.grow){display:none}#reel #rlTop #rlGrid{margin-right:auto}}
+/* 머리줄(60px)과 이름 칸까지 뺀 높이 — 영상이 이름 위로 내려오지 않는다. */
+@media(max-width:760px) and (orientation:portrait){#reel>#rlCard.tall #rlSlot{height:min(calc(100dvh - 312px),calc((100vw - 60px)*16/9))}[data-looks] #reel>#rlCard.tall #rlSlot{height:min(calc(100dvh - 364px),calc((100vw - 60px)*16/9))}}
 /* #3063 묶음 3: 초점 테두리. 바탕과 늘 3:1 이상 — 밝은 화면의 어두운 자리(영상 칸 · 첫 화면 그림 · 지도 보기 줄)는 밝은 색, 친구 색 단추는 짙은 색. 그림자 안(모양 보기)은 --ring 을 물려받는다. */
 :root{--ring:var(--lemon)}:root[data-theme=light]{--ring:#15160f}
 #menu .add:focus-visible{outline-color:var(--on)}

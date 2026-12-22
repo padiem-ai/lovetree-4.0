@@ -2494,6 +2494,8 @@ export default {
   'settings.dataNote': '묶음이 없는 옛 파일은 이 화면에서만 열리고 서버에 보내지 않아요. 5 값이 있는 파일은 작업 기록을 저장한 뒤 그 값을 넣어요. 비공개 메모가 들어 있을 수 있어요. 예시로 돌아가면 계정 기록을 닫고 예시 트리를 엽니다.',
   'settings.backupPrivate': '이 파일에 비공개 메모가 들어 있어요. 내려받을까요?',
   'settings.backupExtrasFailed': '트리 값 {count}개를 담지 못했어요.',
+  'settings.backupProgress': '{total}개 중 {done}개',
+  'settings.backupStop': '그만두기',
   'settings.importNeedLogin': '5 값은 로그인한 뒤 작업 기록을 저장해야 넣을 수 있어요. 이 화면에서만 열었어요.',
   'settings.importSaved': '기록을 저장하고 5 값을 넣었어요. 넣은 트리 {imported}개, 이미 있어 건너뛴 트리 {skipped}개, 받지 못한 트리 {invalid}개.',
   'settings.importPartial': '중간에 멈췄어요. 넣은 트리 {imported}개, 이미 있어 건너뛴 트리 {skipped}개, 받지 못한 트리 {invalid}개까지예요. 같은 파일을 다시 넣으면 이미 들어간 것은 다시 들어가지 않아요.',

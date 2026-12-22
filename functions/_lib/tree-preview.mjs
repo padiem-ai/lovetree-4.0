@@ -220,6 +220,11 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
     }
     const shareId = url.pathname.replace(/^\/t\/?/, '');
     const reel = url.searchParams.get('reel') === '1';
+    // #3063: 러브트리 5.1 이 보낸 주소(?v=51)는 5.1 의 그 트리로 가고, 카드 설명은 보낸 사람이 적은 한마디를 쓴다.
+    const v51 = url.searchParams.get('v') === '51';
+    const shareHref = (view) => v51 ? `${url.origin}/v51/tree?t=${shareId}` : appShareUrl(url, shareId, view, reel);
+    const shareJs = (view) => v51 ? `location.replace(location.origin+"/v51/tree?t=${shareId}")` : shareRedirectJs(shareId, view, reel);
+    const shareCanonical = `https://${PRODUCTION_HOST}/t/${shareId}${v51 ? '?v=51' : ''}`;
     const bot = isBotUserAgent(request.headers.get('user-agent') || '');
     // #3067: 카드 문구·og:site_name·og:locale 는 요청 언어를 따른다(?lang → Accept-Language → 없으면 en).
     const lang = previewLang(request, url);
@@ -251,18 +256,26 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
         image: CARD_IMAGE_URL,
         defaultImage: true,
         canonical: `https://${PRODUCTION_HOST}${url.pathname}`,
-        appHref: appShareUrl(url, shareId, 'book', reel),
-        redirectJs: shareRedirectJs(shareId, 'book', reel),
+        appHref: shareHref('book'),
+        redirectJs: shareJs('book'),
         noindex: true,
         lang
       });
-      return bot ? respondHtml(request, html, { cache: 'no-store' }) : respondRedirect(request, appShareUrl(url, shareId, 'book', reel));
+      return bot ? respondHtml(request, html, { cache: 'no-store' }) : respondRedirect(request, shareHref('book'));
     }
 
     let read = null;
+    let about = '';
     let canceledShare = false;
+    const ask = (path) => readShare(fetcher, origin + path, request, timeoutMs, proxyProofHeaders(env));
     try {
-      const answer = await readShare(fetcher, `${origin}/api/public/shares/${shareId}`, request, timeoutMs, proxyProofHeaders(env));
+      const [answer, state] = await Promise.all([
+        ask(`/api/public/shares/${shareId}`),
+        // 한마디를 못 읽어도 카드는 전처럼 나간다.
+        v51 && bot ? ask(`/api/v5/share-state?shareId=${shareId}`).catch(() => null) : null
+      ]);
+      const said = state?.read?.shareState?.playData?.about;
+      about = typeof said === 'string' ? oneLine(said, 120) : '';
       read = answer.read || null;
       canceledShare = answer.canceled === true;
     } catch {
@@ -271,27 +284,26 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
 
     if (read) {
       const card = shareCardFromRead(read, lang);
-      const canonical = `https://${PRODUCTION_HOST}/t/${shareId}`;
       if (bot) {
         const html = cardHtml({
           titleTag: `${card.title} · ${text.site}`,
           title: card.title,
-          description: card.description,
+          description: about || card.description,
           image: card.image,
           defaultImage: card.image === CARD_IMAGE_URL,
-          canonical,
-          appHref: appShareUrl(url, shareId, card.view, reel),
-          redirectJs: shareRedirectJs(shareId, card.view, reel),
+          canonical: shareCanonical,
+          appHref: shareHref(card.view),
+          redirectJs: shareJs(card.view),
           // 검색을 열기 전에는 공유 카드도 noindex(링크 미리보기는 그대로 보인다).
           noindex: searchOpen !== true,
           lang
         });
         return respondHtml(request, html);
       }
-      return respondRedirect(request, appShareUrl(url, shareId, card.view, reel));
+      return respondRedirect(request, shareHref(card.view));
     }
     if (canceledShare) {
-      return bot ? canceled() : respondRedirect(request, appShareUrl(url, shareId, 'book', reel));
+      return bot ? canceled() : respondRedirect(request, shareHref('book'));
     }
     // 서버에 닿지 못했거나 예상 밖 응답 — 중립 기본 카드(noindex)를 주고, 사람은 공유 주소로 보낸다.
     const html = cardHtml({
@@ -300,12 +312,12 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
       description: text.tagline,
       image: CARD_IMAGE_URL,
       defaultImage: true,
-      canonical: `https://${PRODUCTION_HOST}/t/${shareId}`,
-      appHref: appShareUrl(url, shareId, 'book', reel),
-      redirectJs: shareRedirectJs(shareId, 'book', reel),
+      canonical: shareCanonical,
+      appHref: shareHref('book'),
+      redirectJs: shareJs('book'),
       noindex: true,
       lang
     });
-    return bot ? respondHtml(request, html, { cache: 'no-store' }) : respondRedirect(request, appShareUrl(url, shareId, 'book', reel));
+    return bot ? respondHtml(request, html, { cache: 'no-store' }) : respondRedirect(request, shareHref('book'));
   };
 }
