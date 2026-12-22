@@ -33,7 +33,7 @@
 #plantActs .yes{box-shadow:0 4px 26px #ffca3520}
 /* 편집 영역. 영상과 실제 구간 좌표는 합본이 정한다. */
 #composer{background:radial-gradient(ellipse at 77% 45%,var(--glow),transparent 52%),var(--bg)}
-#composerTop #close{width:38px;height:38px;background:var(--surface);border:1px solid var(--line);border-radius:50%;color:var(--ink)}
+#composerTop #close{width:44px;height:44px;background:var(--surface);border:1px solid var(--line);border-radius:50%;color:var(--ink)}
 #composerTop #close .icon{width:18px}
 #composerTop #person{border-color:var(--ring);border-radius:15px;font-size:16px}
 #screen:not(.blank),#seeStage{box-shadow:0 0 0 1px var(--ring),var(--shade)}
@@ -130,7 +130,7 @@ textarea#memo.tall{line-height:1.45;padding-top:12px;padding-bottom:12px;overflo
  .logo{font-size:22px;gap:4px}.logo img{height:28px;width:28px}
  #homeTop .logo{margin-right:0}
  #homeTop,#composerTop{gap:8px}
- #composerTop #person{height:35px;font-size:15px;padding-inline:12px;border-radius:13px}
+ #composerTop #person{height:44px;font-size:15px;padding-inline:12px;border-radius:13px}
  #composerTop #close{height:34px;width:34px;flex:none}
  #inputs,#detail{max-width:425px;width:100%;padding:16px 15px;border-radius:24px;gap:19px}
  #cutText{font-size:15px;line-height:39px}
