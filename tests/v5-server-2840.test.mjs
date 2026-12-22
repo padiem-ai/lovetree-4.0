@@ -29,9 +29,12 @@ const moment = (key, start = 3, end = 9, extra = {}) => ({ momentKey: key, id: V
 async function boot(origin, pathname = '/v5/space', from = null) {
   const jar = from ? from.jar : new Map();
   const store = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
-  const assigned = [];
+  const assigned = [],events = [];
   const context = vm.createContext({
     console, crypto: globalThis.crypto, btoa, atob, URL, Error, TypeError, RangeError, JSON, Promise, Date, Math, Array, Object, Set, Map, Number, String,
+    // #3063 server-api 가 제재 거절 신호를 보내는지 확인하는 그릇(브라우저의 window 이벤트 대역)
+    CustomEvent: class { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } },
+    dispatchEvent: (event) => { events.push(event); return true; },
     localStorage: from ? from.context.localStorage : store(), sessionStorage: store(),
     // #3073: 화면 언어(lang.js 의 Lang.now). 로그인 주소에 lang= 로 붙는다.
     Lang: { now: 'ko' },
@@ -51,7 +54,7 @@ async function boot(origin, pathname = '/v5/space', from = null) {
   }
   const api = vm.runInContext('ServerApi', context);
   const login = async (as = '') => { const res = await context.fetch('/auth/login?next=%2Fv5%2F' + (as ? '&as=' + encodeURIComponent(as) : '')); assert.equal(res.status, 302); };
-  return { api, context, jar, assigned, login, // 다른 실행 공간(vm)의 배열·객체라 비교 전에 이쪽 값으로 옮긴다.
+  return { api, context, jar, assigned, events, login, // 다른 실행 공간(vm)의 배열·객체라 비교 전에 이쪽 값으로 옮긴다.
   call: async (m, d) => { const v = await api.call(m, d); return v === undefined ? v : JSON.parse(JSON.stringify(v)); } };
 }
 
@@ -1811,4 +1814,49 @@ test('#3113 4.1이 차례를 바꾸면 5는 그때의 보는 차례를 버리고
   await kept.login();
   await kept.call('current');
   assert.deepEqual((await kept.call('tree', { treeKey: 'ord41old' })).moments.map((m) => m.momentKey), ['old-root', 'old-b', 'old-a'], '차례를 함께 적지 않은 옛 기록은 보는 차례를 유지한다');
+});
+
+
+// #3063: 쓰기 거절 신호 — http 가 제재 코드일 때만 한 번 신호를 보내고, 조용한 놀이 수 요청은 보내지 않는다.
+test('#3063 쓰기 거절 신호: http 가 제재 코드에만 신호를 보내고 조용한 놀이 수는 창을 띄우지 않는다', async (t) => {
+  let failRule = null;
+  const server = await startV5Server({
+    root: ROOT + 'public',
+    fail: (path, method) => { const rule = failRule && failRule(path, method); return rule || 0; }
+  });
+  t.after(() => server.close());
+  const b = await boot(server.origin);
+  await b.login();
+  await b.call('current');
+  // 보통 실패(500)는 제재 신호가 아니다.
+  failRule = (path) => path.startsWith('/api/community/follows/') ? 500 : 0;
+  await assert.rejects(() => b.call('follow', { who: 'tester_b', on: true }));
+  assert.equal(b.events.length, 0, '500 은 제재 신호를 보내지 않는다');
+  // member_write_restricted · account_suspended 는 한 번씩 신호를 보낸다.
+  failRule = (path) => path.startsWith('/api/community/follows/') ? { status: 403, code: 'member_write_restricted' } : 0;
+  await assert.rejects(() => b.call('follow', { who: 'tester_b', on: true }), (e) => e.code === 'member_write_restricted');
+  assert.equal(b.events.length, 1, '한 거절에 신호 한 번');
+  assert.equal(b.events[0].type, 'lovetree:sanction');
+  assert.deepEqual(JSON.parse(JSON.stringify(b.events[0].detail)), { code: 'member_write_restricted', status: 403 });
+  failRule = (path) => path === '/api/v5/rooms' ? { status: 403, code: 'account_suspended' } : 0;
+  await assert.rejects(() => b.api.room({ game: 'whothis' }));
+  assert.equal(b.events.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(b.events[1].detail)), { code: 'account_suspended', status: 403 });
+  // 놀이 수 세기처럼 뒤에서 조용히 하는 요청은 거절되어도 신호를 보내지 않는다.
+  failRule = (path) => path === '/api/v5/play-counts' ? { status: 403, code: 'member_write_restricted' } : 0;
+  await assert.rejects(() => b.api.countPlay('laugh'));
+  assert.equal(b.events.length, 2, '조용한 놀이 수는 신호를 보내지 않는다');
+  // 직접 요청하는 곳(safe.js 등)이 쓰는 같은 신호 문.
+  assert.equal(b.api.notifySanction('member_write_restricted', 403), true);
+  assert.equal(b.events.length, 3);
+  assert.equal(b.api.notifySanction('other_code', 403), false);
+  assert.equal(b.events.length, 3);
+
+  // 목록 읽기 실패를 삼키지 않는다.
+  failRule = (path) => path === '/api/public/moments' ? 500 : 0;
+  await assert.rejects(() => b.call('browse'), (e) => String(e.message) === '500');
+  failRule = (path) => path === '/api/v5/lovees' ? 500 : 0;
+  await assert.rejects(() => b.call('lovees'), (e) => String(e.message) === '500');
+  failRule = (path) => path === '/api/v5/people' ? 500 : 0;
+  await assert.rejects(() => b.call('person', { person: 'karina' }), (e) => String(e.message) === '500');
 });

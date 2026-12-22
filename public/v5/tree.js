@@ -105,7 +105,7 @@ const TreePage=(()=>{
  // #3029: 띠 단추는 무엇을 하는지 이름으로 보이게 바꿔 단다(아래 띠 = 댓글을 흘려보내는 보기).
  const flowBtn=$('say').querySelector('[data-strip=flow]');
  if(flowBtn){flowBtn.dataset.t='flowComments';flowBtn.textContent=T('flowComments')}
- let src='',tree=null,at=0,rows=[],turn=0,busy=false,wants=false,side='',big=false,trial='',jump=0,jumped=0,hush=false;
+ let src='',tree=null,at=0,rows=[],turn=0,busy=false,wants=false,side='',big=false,trial='',jump=0,jumped=0,hush=false,talkLoading=false,talkFailed=false;
  let strip=readLocal('strip')==='memo'?'memo':'flow',auto=readLocal('auto')!=='0',shuffled=readLocal('shuffle')==='1',deal=null,filmOn=false;
  const savedView=readLocal('treeView');
  let view=savedView==='wide'||savedView==='solo'?savedView:'normal',beforeSolo=view==='wide'?'wide':'normal',fs=false;
@@ -114,6 +114,7 @@ const TreePage=(()=>{
  const cleanOn=()=>typeof Clean!=='undefined'&&Clean.on();
  const displaySkin=()=>trial||(cleanOn()&&typeof Clean!=='undefined'?Clean.skin(tree):tree.skin);
  let readErr=null;
+ const isSanctionError=e=>['member_write_restricted','account_suspended'].includes(String(e?.code||''));
  const atBox=$('atMenu');
  let turned=false;
  const now=()=>tree.moments[at];
@@ -456,8 +457,8 @@ const TreePage=(()=>{
  async function setAnniversary(date){
    if(!tree||!canAdd())return;
    const v=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?date:null;
-   const t=tree;t.anniversaryDate=v;paint();
-   if(t.key)await account.saveTreeExtras(t.key,{anniversaryDate:v}).catch(()=>null);
+   const t=tree,was=t.anniversaryDate;t.anniversaryDate=v;paint();
+   if(t.key){try{await account.saveTreeExtras(t.key,{anniversaryDate:v})}catch(e){t.anniversaryDate=was;if(tree===t)paint();if(!isSanctionError(e)&&!['saveTreeExtras'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}}
    else Store.edit(t,d=>{d.anniversaryDate=v})
  }
  // #2953: 댓글 머리줄 — 4.1 commentHead(역할 표시·공개 아이디·주인 칩)를 그대로 쓴다. v5 에는 4.1 사람 페이지가 없어 링크는 글자만 남긴다.
@@ -507,21 +508,31 @@ const TreePage=(()=>{
      if(side==='talk'&&xlateOn===true&&!r.mine&&r.id&&r.shareId&&offersTranslation?.(r.text,Lang.now))li.append(translateButton(r,p));
      if(r.mine)li.append(LT.button('plain',T('delete'),()=>erase(r.id)));return li
    }));
-   if(!rows.length)list.append(LT.el('li','nothing',T('noCommentsYet')));
+   if(!rows.length){
+     if(talkLoading)list.append(LT.el('li','nothing',T('loadingDots')));
+     else if(talkFailed){
+       const li=LT.el('li','nothing');li.style.cssText='display:flex;flex-direction:column;align-items:center;gap:8px';
+       li.append(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),()=>talks()));list.append(li)
+     }else list.append(LT.el('li','nothing',T('noCommentsYet')))
+   }else if(talkFailed){
+     const li=LT.el('li','nothing');li.style.cssText='display:flex;flex-direction:column;align-items:center;gap:8px';
+     li.append(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),()=>talks()));list.append(li)
+   }
    $('sidePanel').replaceChildren(head,list)
  }
  async function talks(){
    const key=spot(),moment=now().momentKey;
    if(!key)return;
+   talkLoading=true;talkFailed=false;if(side==='talk')drawSide();
    try{
      const got=await Talk.rows(key,moment);
      if(!tree||now().momentKey!==moment)return;
      await loadCommentHead();
      if(!tree||now().momentKey!==moment)return;
-     const m=now();
+     const m=now();talkLoading=false;talkFailed=false;
      rows=got;if(got.length<100)m.comments=got.length;Band.fill(rows);
      $('seeTalk').textContent=T('comment')+(m.comments?' '+m.comments:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(m.comments?' '+m.comments:'');if(side==='talk')drawSide()
-   }catch{}
+   }catch{talkLoading=false;if(tree&&now().momentKey===moment){talkFailed=true;if(side==='talk')drawSide()}}
  }
  function pick(i,play=true,chain=false){
    clearTimeout(jump);if(!chain)jumped=0;
@@ -673,14 +684,14 @@ const TreePage=(()=>{
      const {id}=await account.comment(key,m.momentKey,text);
      m.comments=(m.comments||0)+1;
      if(tree&&now()===m){say.value='';const r={id,who:Store.nick,text,mine:true};rows.push(r);Band.add(r);strip='flow';paint()}
-   }catch(e){LT.toast(String(e&&e.message||'')==='404'?T('commentsOnlyPublic'):T('pleaseTryAgain'))}finally{busy=false}
+   }catch(e){if(!isSanctionError(e))LT.toast(String(e&&e.message||'')==='404'?T('commentsOnlyPublic'):T('pleaseTryAgain'))}finally{busy=false}
  };
  async function erase(id){
    const m=now();
    try{
      await account.uncomment(id);m.comments=Math.max(0,(m.comments||1)-1);
      if(tree&&now()===m){rows=rows.filter(r=>r.id!==id);Band.cut(id);paint()}
-   }catch{LT.toast(T('pleaseTryAgain'))}
+   }catch(e){if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'))}
  }
  // #3075: 누르면 바로 화면에 반영하고(느린 망에서도 '무반응'으로 보이지 않게), 서버가 거절하면 이유를 알린다.
  let likeBusy=false;
@@ -699,7 +710,7 @@ const TreePage=(()=>{
    }catch(e){
      m.liked=wasLiked;m.likes=wasLikes;
      const code=String(e?.status??e?.message??'');
-     LT.toast(code==='401'?T('pleaseLogInAgain'):code==='403'?T('likeNotAllowed'):code==='404'?T('likeNotFound'):code==='429'?T('likeTooFast'):T('likeFailed'));
+     if(!isSanctionError(e))LT.toast(code==='401'?T('pleaseLogInAgain'):code==='403'?T('likeNotAllowed'):code==='404'?T('likeNotFound'):code==='429'?T('likeTooFast'):T('likeFailed'));
    }finally{
      likeBusy=false;
      const b=$('seeLike');if(b)b.removeAttribute('aria-busy');
@@ -746,7 +757,7 @@ const TreePage=(()=>{
  $('seeCount').onclick=()=>{if(!tree||!tree.mine||tree.mix||cleanOn()||tree.draft)return;if(typeof Cheer!=='undefined')Cheer.open(tree)};
  $('treePlant').onclick=()=>LT.plant(tree);
  // 둘러보기에 보이기. 링크를 받은 사람은 어느 쪽이든 열 수 있다.
- $('treeOpen').onclick=async()=>{const t=tree,on=!t.open;try{await account.open(t.key,on);t.open=on;if(tree===t)frame();LT.toast(on?T('itShowsInExplore'):T('onlyYouCanSeeThis'))}catch{LT.toast(T('pleaseTryAgain'))}};
+ $('treeOpen').onclick=async()=>{const t=tree,on=!t.open;try{await account.open(t.key,on);t.open=on;if(tree===t)frame();LT.toast(on?T('itShowsInExplore'):T('onlyYouCanSeeThis'))}catch(e){if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'))}};
  $('treeOwn').onclick=()=>Arcade.own(tree);
  $('treeAgain').onclick=()=>{screen.pause();if(tree.mine)Limone.replay(tree);else Limone.dare(tree)};
  // #3034 2): 도전 링크는 공유 번호로. 이미 공개(공유 있음)와 놀이 공개면 그대로 복사하고,
@@ -766,7 +777,7 @@ const TreePage=(()=>{
      if(playPrivate&&playRow)await account.setPlayVisibility(playRow.playId,'link');
      if(tree===t){t.open=true;frame()}
      LT.copy(Limone.playLink(sid));
-   }catch{LT.toast(T('pleaseTryAgain'))}
+   }catch(e){if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'))}
  };
  // 이 순간을 카드와 함께 반짝인다(알림에서 왔을 때).
  const twinkle=()=>setTimeout(()=>{

@@ -202,6 +202,7 @@ const Composer=(()=>{
      }
      return true
    }catch(err){
+     if(['member_write_restricted','account_suspended'].includes(String(err?.code||'')))return false;
      if(String(err.message)==='401')LT.toast(T('pleaseLogInAgain'));else LT.toast(T('pleaseTryAgain'));
      return false
    }finally{saving=false}

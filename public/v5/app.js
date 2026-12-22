@@ -395,6 +395,29 @@ const LT=(()=>{
    // #3021 6번: /v5/?cup=<번호> 로 열면 그 월드컵 화면을 연다.
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
  }
+ // #3063 쓰기 제한·정지 거절 안내 — 5 에는 내 권리 창이 없어 쉬운 말과 5.1 '내 권리'로 가는 길을 둔다.
+ let sanctionBox=null;
+ function sanctionAlert(code){
+  if(code!=='member_write_restricted'&&code!=='account_suspended')return;
+  if(sanctionBox?.open)return;
+  if(!sanctionBox){
+   sanctionBox=el('dialog');sanctionBox.id='sanctionNotice';sanctionBox.setAttribute('aria-labelledby','sanctionNoticeTitle');
+   const head=el('strong');head.id='sanctionNoticeTitle';
+   const note=el('p');note.id='sanctionNoticeBody';note.style.cssText='max-width:90%;line-height:1.55;opacity:.86;word-break:keep-all';
+   const acts=el('div');acts.style.cssText='display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:10px';
+   const go=el('a','yes');go.id='sanctionNoticeRights';go.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;text-decoration:none';
+   const close=button('line',T('close'),()=>sanctionBox.close());close.id='sanctionNoticeClose';
+   acts.append(go,close);sanctionBox.append(head,note,acts);document.body.append(sanctionBox);
+  }
+  const suspended=code==='account_suspended';
+  sanctionBox.dataset.kind=code;
+  sanctionBox.querySelector('#sanctionNoticeTitle').textContent=T('sanctionNoticeTitle');
+  sanctionBox.querySelector('#sanctionNoticeBody').textContent=T(suspended?'sanctionNoticeSuspend':'sanctionNoticeRestrict');
+  const go=sanctionBox.querySelector('#sanctionNoticeRights');go.textContent=T('sanctionNoticeRights');
+  go.href='/v51/?rights=sanction&lang='+encodeURIComponent(Lang.now);
+  if(!sanctionBox.open)sanctionBox.showModal();
+ }
+ addEventListener('lovetree:sanction',e=>sanctionAlert(String(e?.detail?.code||'')));
  // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
  // #3000·#3031: 4.1 로 갈 때 지금 화면 언어를 늘 주소에 붙인다(?lang=, 한국어 포함).
  // #3115: 주소 짓기와 누르기는 판 고르기(lang.js 의 Ver) 한 곳이 맡는다.

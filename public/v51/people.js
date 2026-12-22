@@ -87,17 +87,18 @@ const Places=(()=>{
    const on=!follows.has(who);
    try{await account.follow(who,on);on?follows.add(who):follows.delete(who);
     document.querySelectorAll('.cardFollow').forEach(x=>{if(x.dataset.who===who)paint(x,follows.has(who))});moved?.(on);
-   }catch{LT.toast(T('pleaseTryAgain'))}
+   }catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
    busy=false
   };
   return b
  }
  const wait=()=>{const p=LT.el('p','brNone lvLoading',T('loadingDots'));p.setAttribute('role','status');return p};
  // 못 불러왔을 때: 빈 목록이라고 하지 않고 다시 시도하게 한다
- const trouble=again=>{const d=LT.el('div','brNone lvTrouble');d.setAttribute('role','status');d.append(LT.el('span','',T('pleaseTryAgain')),LT.button('line small',T('loadFailedRetry'),again));return d};
- // withFollows: 러비 화면은 팔로우 상태를 따로 읽으므로 여기 것으로 덮지 않는다
+ const trouble=(again,inline=false)=>{const d=LT.el('div','brNone lvTrouble');if(inline)d.style.cssText='grid-column:1/-1;min-height:0;padding:14px 0';d.setAttribute('role','status');d.append(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),again));return d};
+ // withFollows: 러비 화면은 팔로우 상태를 따로 읽으므로 여기 것으로 덮지 않는다.
+ // #3063 못 불러오면 오류를 삼키지 않고 그대로 올려 보낸다 — 이미 보이던 trees·follows 는 지우지 않는다.
  async function catalog(withFollows=true){
-  let got={trees:[],follows:[]};try{got=await account.browse()}catch{}
+  const got=await account.browse();
   trees=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&t.moments.some(m=>!m.out)&&!(typeof Safe==='object'&&(Safe.hidesWho(who2(t))||Safe.hidesTree(t.key))));
   if(withFollows)follows=new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean));
   return trees
@@ -112,16 +113,20 @@ const Places=(()=>{
   }
   return rows.sort((a,b)=>likesOf(b)-likesOf(a)||(b.firstSavedAt||0)-(a.firstSavedAt||0));
  }
- function drawTrees(){
+ function drawTrees(failed=false){
   const $sort=document.getElementById('trSort'),body=document.getElementById('trBody');
   $sort.replaceChildren(swap([['hot',T('popular')],['new',T('sortNew')],['again',T('sortAgain')]],sort,k=>{sort=k;drawTrees()}));
   const rows=pickTrees();
+  if(failed){body.replaceChildren(trouble(treesPage),...rows.map((t,i)=>card(t,i)));return}
   if(!rows.length){body.replaceChildren(LT.el('p','brNone',T('noPublicTreesYet')));return}
   body.replaceChildren(...rows.map((t,i)=>card(t,i)));
  }
  async function treesPage(){
   if(typeof Safe==='object')await Safe.ready();
-  const mark=++turn;await catalog();if(mark!==turn)return;drawTrees();[...document.querySelectorAll('#trSort .swap button')].forEach(b=>b.setAttribute('aria-pressed',b.textContent===(sort==='hot'?T('popular'):sort==='new'?T('sortNew'):T('sortAgain'))))
+  const mark=++turn,body=document.getElementById('trBody');
+  if(!trees.length)body.replaceChildren(wait());
+  try{await catalog()}catch{if(mark!==turn)return;drawTrees(true);return}
+  if(mark!==turn)return;drawTrees();[...document.querySelectorAll('#trSort .swap button')].forEach(b=>b.setAttribute('aria-pressed',b.textContent===(sort==='hot'?T('popular'):sort==='new'?T('sortNew'):T('sortAgain'))))
  }
  // ---------- 러비 목록 ----------
  // 열자마자 '불러오는 중'을 보이고 러비 · 팔로우 · 공개 트리를 함께 부른다. 러비가 오면 바로 그리고, 트리가 오면 표지와 좋아하는 사람을 채운다.
@@ -163,10 +168,13 @@ const Places=(()=>{
  }
  async function loveesPage(){
   if(typeof Safe==='object')await Safe.ready();
-  const mark=++turn,body=$id('lvBody'),here=()=>mark===turn;
+  const mark=++turn,body=$id('lvBody'),here=()=>mark===turn,hadCards=!!body.querySelector('.loveeCard2');
   document.title=T('lovees')+' · LoveTree';
-  lvRows=[];lvKnown=false;body.classList.add('lvAsk');body.replaceChildren(wait());following();chips();
-  let rows=null,byWho=new Map();
+  lvRows=[];lvKnown=false;body.classList.add('lvAsk');
+  if(hadCards)body.querySelectorAll('.lvTrouble').forEach(x=>x.remove());
+  else body.replaceChildren(wait());
+  following();chips();
+  let rows=null,byWho=new Map(),subFailed=false,pubFailed=false;
   lvDraw=()=>{
    chips();if(!rows)return;
    const all=lvRows=rows.map(r=>{r.ts=byWho.get(r.who)||[];r.likes=taste(r.ts);return r});
@@ -175,19 +183,23 @@ const Places=(()=>{
    // 다시 그려도 누르던 단추에 초점을 돌려준다
    const held=body.contains(document.activeElement)?document.activeElement.dataset.f:'';
    body.replaceChildren(...list.length?list.map(loveeCard):[LT.el('p','brNone',all.length?T('searchLoveesEmpty'):T('noLoveesYet'))]);
+   if(pubFailed||subFailed)body.append(trouble(loveesPage,true));      // 이미 보이던 카드는 그대로 두고 다시 시도만 얹는다
    if(held)[...body.querySelectorAll('[data-f]')].find(b=>b.dataset.f===held)?.focus({preventScroll:true});
    following()
   };
   const fans=account.lovees(),mine=account.follows(),pub=catalog(false);
-  mine.catch(()=>{});
-  pub.then(()=>{if(!here())return;for(const t of trees)byWho.set(who2(t),[...(byWho.get(who2(t))||[]),t]);lvDraw()}).catch(()=>{});
+  mine.catch(()=>{if(!here())return;subFailed=true;lvDraw()});
+  pub.then(()=>{if(!here())return;for(const t of trees)byWho.set(who2(t),[...(byWho.get(who2(t))||[]),t]);lvDraw()}).catch(()=>{if(!here())return;pubFailed=true;lvDraw()});
   try{
    const got=await fans;if(!here())return;
    rows=got.map(r=>({who:r.who,fans:r.followers,trees:r.trees,ts:[],likes:[]}));lvDraw();
    const f=await mine;if(!here())return;
    follows=new Set((Array.isArray(f)?f:[]).map(x=>x.who).filter(Boolean));lvKnown=true;
    body.classList.remove('lvAsk');lvDraw()      // 팔로우 상태를 알기 전에는 단추를 보이지 않는다(잘못된 '팔로우'를 누르지 않게)
-  }catch{if(here()){rows=null;lvRows=[];following();body.replaceChildren(trouble(loveesPage))}}
+  }catch{if(here()){
+   if(hadCards&&body.querySelector('.loveeCard2')){body.querySelectorAll('.lvTrouble').forEach(x=>x.remove());body.append(trouble(loveesPage,true))}
+   else{rows=null;lvRows=[];following();body.replaceChildren(trouble(loveesPage))}
+  }}
  }
  // ---------- 사람 화면 ----------
  let personId='',personOn=false,personKnown=false,list=[],cur=null,film=null,loud=false,many=false,asking=false;
@@ -233,9 +245,15 @@ const Places=(()=>{
   box.querySelector('.rail').replaceChildren(...rows.map(h=>{const s=LT.el('span','pnLovee');s.append(avatar(h),LT.el('b','',h));return s}));
   return personKnown
  }
+ const personTrouble=again=>{
+  let box=$id('pnTrouble');
+  if(!box){box=LT.el('div','brNone lvTrouble');box.id='pnTrouble';box.setAttribute('role','status');$id('pnEmpty').parentNode.insertBefore(box,$id('pnEmpty'))}
+  box.replaceChildren(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),again));box.hidden=false
+ };
  function clearPerson(){
   film?.drop();film=null;cur=null;loud=false;many=false;list=[];personKnown=personOn=false;
   ['pnHero','pnMoments','pnWith','pnTrees','pnLovees','pnEmpty'].forEach(k=>$id(k).hidden=true);
+  const tr=$id('pnTrouble');if(tr)tr.hidden=true;
   $id('pnFalls').textContent='';$id('pnWait').hidden=false;$id('personPage').scrollTop=0;paintCollect()
  }
  async function personPage(id){
@@ -244,7 +262,9 @@ const Places=(()=>{
   if(next!==personId||!list.length){personId=next;clearPerson()}      // 담기 창을 닫고 돌아온 때는 보던 것을 그대로 둔다
   $id('pnName').textContent=People.name(next);document.title=People.name(next)+' · LoveTree';
   refreshPerson(next);
-  await catalog();if(mark!==turn)return;
+  const tr=$id('pnTrouble');if(tr)tr.hidden=true;
+  try{await catalog()}catch{if(mark!==turn)return;$id('pnWait').hidden=true;personTrouble(()=>personPage(next));return}
+  if(mark!==turn)return;
   $id('pnWait').hidden=true;
   // 공개 트리와 내 트리. 내가 공개한 트리는 내 트리 쪽 하나만 센다.
   const pool=[...trees.filter(t=>!Store.nick||who2(t)!==Store.nick),...Store.trees];
@@ -269,14 +289,14 @@ const Places=(()=>{
   if(!Store.nick){LT.join({run:async()=>{await account.collect(id,true);return null}});return}
   if(asking)return;asking=true;
   // 지금 모으는 중인지 모르면 먼저 읽는다(반대로 바꾸지 않게)
-  try{if(personKnown||await refreshPerson(id)){if(id===personId){await account.collect(id,!personOn);await refreshPerson(id)}}else LT.toast(T('pleaseTryAgain'))}catch{LT.toast(T('pleaseTryAgain'))}
+  try{if(personKnown||await refreshPerson(id)){if(id===personId){await account.collect(id,!personOn);await refreshPerson(id)}}else LT.toast(T('pleaseTryAgain'))}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
   asking=false
  }
  async function onFall(){
   const id=personId;
   if(!Store.nick){LT.join({run:async()=>{await account.crush(id);return null}});return}
   if(asking)return;asking=true;
-  try{const got=await account.crush(id);await refreshPerson(id);LT.toast(T(got?.created===false?'fellAlready':'fellNow'))}catch{LT.toast(T('pleaseTryAgain'))}
+  try{const got=await account.crush(id);await refreshPerson(id);LT.toast(T(got?.created===false?'fellAlready':'fellNow'))}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
   asking=false
  }
  function mount(){

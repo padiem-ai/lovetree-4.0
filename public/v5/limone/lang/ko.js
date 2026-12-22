@@ -1695,5 +1695,11 @@ globalThis.LANG={
  "rt_hides_failed":"다시 보게 하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
  "rt_hides_load_fail":"목록을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.",
  "rt_hides_offline":"인터넷에 연결되지 않았어요. 연결을 확인한 뒤 다시 시도해 주세요.",
- "rt_hides_auth":"로그인이 풀렸어요. 다시 로그인한 뒤 시도해 주세요."
+ "rt_hides_auth":"로그인이 풀렸어요. 다시 로그인한 뒤 시도해 주세요.",
+ "listLoadFailed":"목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.",
+ "sanctionNoticeTitle":"지금은 이렇게 할 수 없어요",
+ "sanctionNoticeRestrict":"활동이 제한되어 있어서 방금 한 동작을 저장하지 못했어요. 까닭과 기간을 확인하고 이의 신청을 하려면 5.1의 ‘내 권리’로 가 보세요.",
+ "sanctionNoticeSuspend":"계정이 정지되어 지금은 쓸 수 없어요. 5.1의 ‘내 권리’에서 안내를 확인하고 이의 신청을 할 수 있어요.",
+ "sanctionNoticeRights":"5.1 내 권리에서 확인",
+ "sanctionBlocked":"지금은 활동이 제한되어 보낼 수 없어요. 5.1의 ‘내 권리’에서 안내를 확인해 주세요."
 };

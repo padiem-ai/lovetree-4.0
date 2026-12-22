@@ -27,20 +27,29 @@ const ServerApi=(()=>{
 
  // ---------- 서버와 말하기 ----------
  let refreshing=null;
+ // #3063 쓰기 제한·정지 거절은 화면이 한 곳에서 안내하도록 신호를 한 번 보낸다. 조용한 요청은 보내지 않는다.
+ const SANCTION_CODES=new Set(['member_write_restricted','account_suspended']);
+ function notifySanction(code,status=403){
+  const value=String(code||'');if(!SANCTION_CODES.has(value))return false;
+  try{
+   if(typeof globalThis.dispatchEvent==='function'&&typeof CustomEvent==='function')globalThis.dispatchEvent(new CustomEvent('lovetree:sanction',{detail:{code:value,status:Number(status)||403}}));
+  }catch{}
+  return true
+ }
  async function refresh(){
   refreshing??=fetch('/auth/refresh',{method:'POST',credentials:'same-origin'}).then(r=>r.ok).catch(()=>false).finally(()=>{refreshing=null});
   return refreshing;
  }
- async function http(path,{method='GET',body,retry=true,headers={}}={}){
+ async function http(path,{method='GET',body,retry=true,headers={},silent=false}={}){
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
   if(body!==undefined){init.headers['content-type']='application/json';init.body=JSON.stringify(body)}
   let res;
   try{res=await fetch(path,init)}catch{throw fail(503)}
   // 4.1 과 같이: 접속 열쇠가 끝났으면 한 번만 새로 받아 다시 묻는다.
-  if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false});
+  if(res.status===401&&retry&&path.startsWith('/api/')&&await refresh())return http(path,{method,body,retry:false,headers,silent});
   const type=res.headers.get('content-type')||'';
   const data=type.includes('application/json')?await res.json().catch(()=>null):null;
-  if(!res.ok){const e=fail(res.status);e.code=data?.error?.code||'';e.detail=data?.error||null;throw e}
+  if(!res.ok){const e=fail(res.status);e.code=data?.error?.code||'';e.detail=data?.error||null;if(!silent&&SANCTION_CODES.has(e.code)){e.signaled=true;notifySanction(e.code,res.status)}throw e}
   return data;
  }
 
@@ -195,7 +204,7 @@ const ServerApi=(()=>{
    if(!got){
     bare.add(id);
     // 줄이 없던 트리를 그사이 고쳤으면 바뀐 칸만 갔을 수 있다 — 기기 값을 통째로 보낸다.
-    if(moved&&mine){markUnsent(all,id,serverExtrasOf(mine));setExtras(all,key);void sendExtras(id).catch(()=>{})}
+    if(moved&&mine){markUnsent(all,id,serverExtrasOf(mine));setExtras(all,key);void sendExtras(id,null,{silent:true}).catch(()=>{})}
     return;
    }
    bare.delete(id);
@@ -208,7 +217,7 @@ const ServerApi=(()=>{
    all.trees[id]=next;markUnsent(all,id,extra);
    if(extra||JSON.stringify(next)!==before)setExtras(all,key);
    pulled.add(id);
-   if(extra)void sendExtras(id).catch(()=>{});
+   if(extra)void sendExtras(id,null,{silent:true}).catch(()=>{});
    return;
   }
  }
@@ -227,17 +236,17 @@ const ServerApi=(()=>{
  }
  const lanes=new Map();
  // 아직 안 보낸 칸을 서버에 보낸다. 서버가 거절하면 오류를 올린다. 429·503·연결 실패는 표시가 남아 다음에 다시 보낸다.
- function sendExtras(id,direct=null){
-  const key=extraKey(),lane=key+' '+id;
-  const run=(lanes.get(lane)||Promise.resolve()).then(()=>oneAtATime(lane,()=>sendNow(key,id,direct)));
+ function sendExtras(id,direct=null,opt={}){
+  const key=extraKey(),lane=key+' '+id,silent=opt?.silent===true;
+  const run=(lanes.get(lane)||Promise.resolve()).then(()=>oneAtATime(lane,()=>sendNow(key,id,direct,silent)));
   const rest=run.then(()=>{},()=>{}).then(()=>{if(lanes.get(lane)===rest)lanes.delete(lane)});
   lanes.set(lane,rest);
   return run
  }
- async function sendNow(key,id,direct){
+ async function sendNow(key,id,direct,silent=false){
   const row=extras(key).unsent?.[id],body=row?row.body:direct;
   if(!body||!me)return;
-  const put=x=>http('/api/v5/tree-extras',{method:'PUT',body:{treeId:String(id),extras:x}});
+  const put=x=>http('/api/v5/tree-extras',{method:'PUT',body:{treeId:String(id),extras:x},...(silent?{silent:true}:{})});
   const done=()=>{
    const all=extras(key);
    if(!row||all.unsent?.[id]?.n!==row.n)return;   // 그사이 또 고쳤으면 표시를 남긴다
@@ -268,7 +277,7 @@ const ServerApi=(()=>{
   if(!doc||!me)return;
   if(importingFor!==doc.subject){importingFor=doc.subject;try{await importLocalExtras()}catch{}}
   const ids=(doc.trees||[]).map(t=>t.id),waiting=extras().unsent||{};
-  for(const id of ids)if(waiting[id])void sendExtras(id).catch(()=>{});   // 지난번에 못 보낸 칸
+  for(const id of ids)if(waiting[id])void sendExtras(id,null,{silent:true}).catch(()=>{});   // 지난번에 못 보낸 칸
   await pullExtras(ids)
  }
 
@@ -507,7 +516,7 @@ const ServerApi=(()=>{
   else{job=changing.then(()=>changeNow(method,p));changing=job.then(()=>{},()=>{})}   // 잇달아 고친 것은 누른 차례대로
   const {answer,send}=await job;
   // #3000 묶음 C: 바뀐 트리의 전용 값을 서버 표에도 보낸다(실패해도 기기 값과 '안 보냄' 표시가 남는다).
-  await Promise.all(send.map(([id,direct])=>sendExtras(id,direct).catch(()=>{})));
+  await Promise.all(send.map(([id,direct])=>sendExtras(id,direct,{silent:true}).catch(()=>{})));
   return answer
  }
  async function changeNow(method,p,again=true){
@@ -600,7 +609,8 @@ const ServerApi=(()=>{
     if(!tree.moments.some(m=>m.momentKey===String(it.id)))tree.moments.push({momentKey:String(it.id),id:it.videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false}); // 둘러보기 카드에만 짧게 보여 준다. 저장값은 자르지 않는다.
    }
   };
-  const [people,feed]=await Promise.all([http('/api/community/people?limit=12').catch(()=>null),http('/api/public/moments?limit=30')]);
+  // #3063 옛 서버(사람 목록 길 없음, 404)만 null 로 두고, 그 밖의 실패는 목록 화면이 정직하게 알리도록 그대로 올린다.
+  const [people,feed]=await Promise.all([http('/api/community/people?limit=12').catch(e=>{if(e.status===404)return null;throw e}),http('/api/public/moments?limit=30')]);
   take(feed);
   const cards=Array.isArray(people?.items)?people.items.filter(p=>SHARE.test(p?.card?.shareId||'')):null;
   const follows=await followList().catch(()=>[]);
@@ -849,7 +859,7 @@ const ServerApi=(()=>{
   }
   // 기기에 올릴 값이 없으면 '올렸다' 표시를 남기지 않는다 — 나중에 생긴 기기 값도 처음 한 번은 올라가게.
   if(!Object.keys(trees).length)return {...empty,done:true};
-  const got=await http('/api/v5/tree-extras/import',{method:'POST',body:{trees}});
+  const got=await http('/api/v5/tree-extras/import',{method:'POST',body:{trees},silent:true});
   if(subject){try{localStorage.setItem(flag,'1')}catch{}}
   return {imported:Array.isArray(got?.imported)?got.imported:[],skipped:Array.isArray(got?.skipped)?got.skipped:[],
    ignored:Array.isArray(got?.ignored)?got.ignored:[],invalid:Array.isArray(got?.invalid)?got.invalid:[],done:true};
@@ -978,7 +988,7 @@ const ServerApi=(()=>{
    // 놀이·방은 4.1 서버에 저장 자리가 없다 — 5 기기 안에만 둔다.
    throw fail(501);
   }catch(error){
-   if(error instanceof Stop){const e=Error(String(error.status));e.code=error.code||'';throw e}
+   if(error instanceof Stop){const e=Error(String(error.status));e.code=error.code||'';e.status=error.status;e.signaled=error.signaled===true;throw e}
    throw error;
   }
  }
@@ -1017,7 +1027,7 @@ const ServerApi=(()=>{
   await ready();
   const body={game:String(game||'')};
   if(shareId)body.shareId=String(shareId);
-  return await http('/api/v5/play-counts',{method:'POST',body});
+  return await http('/api/v5/play-counts',{method:'POST',body,silent:true});
  }
  // #3034 4): 로그인 전에 방 상태만 본다(open·full·closed·expired). 방 내용은 오지 않는다.
  async function roomPeek(key){
@@ -1257,7 +1267,7 @@ const ServerApi=(()=>{
  // 4.x 공개 아이디 — 공개 글이 처음 올라갈 때 없으면 같은 길(PUT /api/account/handle)로 만든다.
  async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
  async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
- return Object.freeze({call,probe,back,mode:()=>mode,trouble:()=>trouble,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
+ return Object.freeze({call,probe,back,mode:()=>mode,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
