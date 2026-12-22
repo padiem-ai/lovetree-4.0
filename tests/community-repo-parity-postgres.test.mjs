@@ -234,6 +234,68 @@ test('탈퇴 대기 여부는 계정 탈퇴 대기 표를 계정 번호로 읽�
   assert.deepEqual(calls[0].params, ['p', 'gone']);
 });
 
+function publicBlockItems(items){
+  return items.map(item=>item.unnamed?{unnamed:true,ref:item.ref}:{handle:item.handle}).sort((a,b)=>(a.handle||a.ref).localeCompare(b.handle||b.ref));
+}
+async function unnamedBlockStory(communityRepo,handleRepo,productId){
+  await communityRepo.blockOwner({productId,blockerSubjectId:'me',blockedSubjectId:'quiet'});
+  await communityRepo.blockOwner({productId,blockerSubjectId:'me',blockedSubjectId:'named'});
+  await communityRepo.blockOwner({productId,blockerSubjectId:'other',blockedSubjectId:'quiet'});
+  const service=createCommunityService({
+    communityRepo,handleRepo,productId,shareRepo:{},workspaceRepo:{},
+    admin:{roleFor:async()=>null},now:()=>Date.parse(date(3))
+  });
+  const mine=await service.blockedOwners('me');
+  const theirs=await service.blockedOwners('other');
+  const quiet=mine.items.find(item=>item.unnamed);
+  const named=mine.items.find(item=>item.handle);
+  assert.equal(named.handle,'fan_named');
+  assert.equal(Object.hasOwn(named,'ref'),false);
+  assert.equal(quiet.unnamed,true);
+  assert.match(quiet.ref,/^[0-9a-f]{64}$/);
+  assert.equal(JSON.stringify(mine).includes('quiet'),false);
+  assert.equal(JSON.stringify(mine).includes('subjectId'),false);
+  await assert.rejects(()=>service.unblockHandle('me',theirs.items.find(item=>item.unnamed).ref),error=>error.status===404&&error.code==='owner_not_found');
+  await assert.rejects(()=>service.unblockHandle('me','ab'.repeat(32)),error=>error.status===404&&error.code==='owner_not_found');
+  await handleRepo.remember('quiet','fan_quiet');
+  const renamed=await service.blockedOwners('me');
+  assert.deepEqual(renamed.items.map(item=>item.handle).sort(),['fan_named','fan_quiet']);
+  assert.deepEqual(await service.unblockHandle('me',quiet.ref),{blocked:false});
+  assert.equal(await communityRepo.isBlocked({productId,blockerSubjectId:'me',blockedSubjectId:'quiet'}),false);
+  assert.equal(await communityRepo.isBlocked({productId,blockerSubjectId:'other',blockedSubjectId:'quiet'}),true);
+  return publicBlockItems(mine.items);
+}
+function memoryHandles(productId){
+  const handles=new Map([['named','fan_named']]);
+  return {
+    remember(subjectId,handle){handles.set(subjectId,handle);},
+    async handlesFor({productId:p,subjectIds}){return new Map(p===productId?subjectIds.filter(id=>handles.has(id)).map(id=>[id,{handle:handles.get(id)}]):[]);},
+    async subjectForHandle({productId:p,handle}){return p===productId?[...handles].find(([,value])=>value===handle)?.[0]||null:null;}
+  };
+}
+test('별명 없는 차단은 목록에 나오고 그 사람만 열쇠로 푼다', async () => {
+  const productId='memory-unnamed-block';
+  const communityRepo=createMemoryCommunityRepo();
+  const shown=await unnamedBlockStory(communityRepo,memoryHandles(productId),productId);
+  assert.equal(shown.some(item=>item.unnamed&&item.ref),true);
+  assert.equal(shown.some(item=>item.handle==='fan_named'),true);
+});
+test('별명 없는 차단 목록은 메모리와 PostgreSQL이 같다', {skip}, async t => {
+  assertIsolatedTestDatabase(url);
+  const pool=await createPool(url,{max:2});
+  t.after(()=>pool.end());
+  await applySchema(pool);
+  const productId='repo-parity-unnamed-'+randomUUID();
+  const memory=createMemoryCommunityRepo();
+  const memoryShown=await unnamedBlockStory(memory,memoryHandles(productId),productId);
+  const communityRepo=createCommunityRepo(pool);
+  const handleRepo=createHandleRepo(pool);
+  await handleRepo.create({productId,subjectId:'named',handle:'fan_named',source:'chosen'});
+  handleRepo.remember=async(subjectId,handle)=>{await handleRepo.create({productId,subjectId,handle,source:'chosen'});};
+  const postgresShown=await unnamedBlockStory(communityRepo,handleRepo,productId);
+  assert.deepEqual(postgresShown,memoryShown);
+});
+
 test('메모리 차단은 팔로우를 양쪽으로 지우고 풀어도 되살리지 않는다', async () => {
   const communityRepo = createMemoryCommunityRepo();
   const followRepo = createMemoryFollowRepo({ communityRepo });

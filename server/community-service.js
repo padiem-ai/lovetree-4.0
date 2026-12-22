@@ -1,7 +1,7 @@
 import {audienceForRole} from './ops-notify.js';
 import {DELETED_COMMENT_SUBJECT} from './db/account-postgres.js';
 import { logServerError } from './error-log.js';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID,timingSafeEqual} from 'node:crypto';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 import {createRateLimiter,retryAfterHeaders,rateRequest,trustedClientIp,REQUEST_RATE_LIMITS} from './rate-limit.js';
@@ -166,6 +166,17 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  async function resolvePublicOwner(handle){
   if(!isPublicOwnerHandle(handle))return null;
   return await handleRepo?.subjectForHandle?.({productId,handle})||null;
+ }
+ function blockRef(blockerSubjectId,blockedSubjectId){
+  return createHash('sha256').update(String(blockerSubjectId),'utf8').update('\0').update(String(blockedSubjectId),'utf8').digest('hex');
+ }
+ function sameRef(left,right){
+  const a=Buffer.from(left),b=Buffer.from(right);
+  return a.length===b.length&&timingSafeEqual(a,b);
+ }
+ async function blockedSubjectForRef(subjectId,ref){
+  const ids=await communityRepo.listBlockedSubjects({productId,blockerSubjectId:subjectId});
+  return ids.find(id=>sameRef(blockRef(subjectId,id),ref))||null;
  }
  // #2440 2단계: 지역 값 해석 — 'mine'(보는 사람 나라 설정)·나라 코드·전 세계(''·all·모르는 값).
  // 나라 코드는 서버에서만 필터로 쓰고 응답에는 싣지 않는다(목록은 개수와 코드만, 개인 나라는 아니다).
@@ -1374,15 +1385,21 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   async block(subjectId,shareId){const share=await activeShare(shareId);if(share.subjectId===subjectId)throw new ApiError(400,'cannot_block_self','내 공개 트리는 차단할 수 없어요.');await communityRepo.blockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:share.subjectId});return {blocked:true};},
   // #1918 10번: 차단은 되돌릴 수 있다. 풀면 차단 기록만 지운다(끊긴 팔로우는 되살리지 않는다).
   async unblock(subjectId,shareId){const share=await activeShare(shareId);await communityRepo.unblockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:share.subjectId});return {blocked:false};},
-  // 내가 숨긴 공개자 목록 — 응답에는 공개 아이디(handle)만 넣는다(내부 계정 id는 내리지 않는다, #1788).
+  // 내가 숨긴 공개자 목록. 별명이 있으면 지금처럼 handle 만 두고, 없으면 화면이 이름 없는 러비로 그릴 표시와 풀기 열쇠를 더한다.
+  // 열쇠는 차단한 사람과 막힌 사람을 한 방향으로 묶은 값이라 내부 회원 번호가 아니고, 다른 사람의 목록과는 다르다.
   async blockedOwners(subjectId){
    const subjectIds=await communityRepo.listBlockedSubjects({productId,blockerSubjectId:subjectId});
    const found=handleRepo?.handlesFor?await handleRepo.handlesFor({productId,subjectIds}):new Map();
-   const items=subjectIds.map(id=>(found instanceof Map?found.get(id):found?.[id])?.handle||'').filter(Boolean).map(handle=>({handle}));
+   const items=subjectIds.map(id=>{
+    const handle=(found instanceof Map?found.get(id):found?.[id])?.handle||'';
+    if(handle)return {handle};
+    return {unnamed:true,ref:blockRef(subjectId,id)};
+   });
    return {items};
   },
-  async unblockHandle(subjectId,handle){
-   const target=await resolvePublicOwner(handle);
+  async unblockHandle(subjectId,token){
+   const raw=typeof token==='string'?token:'';
+   const target=/^[0-9a-f]{64}$/.test(raw)?await blockedSubjectForRef(subjectId,raw):await resolvePublicOwner(raw);
    if(!target)throw new ApiError(404,'owner_not_found','그 기록자를 찾을 수 없어요.');
    await communityRepo.unblockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:target});
    return {blocked:false};
