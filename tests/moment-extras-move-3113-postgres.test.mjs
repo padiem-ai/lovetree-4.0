@@ -97,6 +97,7 @@ test('메모리와 PostgreSQL 이 같은 옮김 결과를 낸다', { skip }, asy
     assert.deepEqual(postgres, memory);
     assert.equal(memory.afterMove.target.moments[MOMENT].memo, '이미 있음');
     assert.equal(memory.afterMove.source.moments[MOMENT], undefined);
+    assert.equal(memory.afterMove.source.loose.filter((item) => item.text === '비밀 메모' && item.from === MOMENT).length, 1);
     assert.deepEqual(memory.afterMove.source.looks.board.spots[MOMENT], [4, 5, 6]);
     assert.equal(memory.afterMove.source.stayMomentKey, MOMENT);
     assert.equal(memory.afterMove.source.loose[0].from, MOMENT);
@@ -104,6 +105,28 @@ test('메모리와 PostgreSQL 이 같은 옮김 결과를 낸다', { skip }, asy
     assert.equal(memory.afterMove.target.skin, 'mind');
     assert.deepEqual(memory.afterReject, memory.afterMove);
   } finally {
+    await pool.end();
+  }
+});
+
+test('표가 없어도 작업 기록 저장은 성공한다', { skip }, async () => {
+  assertIsolatedTestDatabase(url);
+  const pool = await createPool(url, { max: 2 });
+  const subjectId = 'mt' + randomUUID().replaceAll('-', '').slice(0, 12);
+  try {
+    await applySchema(pool);
+    const service = createWorkspaceService({
+      repo: createWorkspaceRepo(pool), productId: PRODUCT, treeExtras: createV5TreeExtrasRepo(pool)
+    });
+    const who = { productId: PRODUCT, subjectId };
+    await service.write(who, { state: initial(), expectedRevision: 0, clientKey: 'boot-' + subjectId });
+    await pool.query('DROP TABLE lovetree_v5_tree_extras');
+    const saved = await service.write(who, { state: moved(), expectedRevision: 1, clientKey: 'move-' + subjectId });
+    assert.equal(saved.revision, 2);
+    const loaded = await service.read(who);
+    assert.equal(loaded.state.trees.find((tree) => tree.id === DEST).moments.some((item) => item.id === MOMENT), true);
+  } finally {
+    await applySchema(pool);
     await pool.end();
   }
 });

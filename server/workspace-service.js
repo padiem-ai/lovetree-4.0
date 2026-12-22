@@ -245,7 +245,9 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
     if (!treeExtras || typeof treeExtras.moveMomentValues !== 'function') return null;
     const moves = momentMoves(beforeTrees, afterTrees);
     if (!moves.length) return null;
-    return (client) => treeExtras.moveMomentValues({ productId, subjectId, moves }, client);
+    const liveTreeIds = [];
+    for (const tree of afterTrees || []) if (tree && typeof tree.id === 'string') liveTreeIds.push(tree.id);
+    return (client) => treeExtras.moveMomentValues({ productId, subjectId, moves, liveTreeIds }, client);
   }
   // #538·#1813: 저장이 성공한 뒤 같은 훅에서 공유 행의 순간 수(moment_count)를 동기화한다. 자동 공유 행은 만들지 않는다.
   // B-12(#1068): 훅에 이번 저장에서 바뀐 트리 목록(changedTreeIds)도 넘긴다 — 동기화 질의 수를

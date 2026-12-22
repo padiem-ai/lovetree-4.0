@@ -49,21 +49,26 @@ export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
       return rows.some(row => row.productId === productId && row.subjectId === subjectId);
     },
     // 작업 기록 저장과 같은 차례에서, 옮긴 순간의 값만 받는 트리로 옮긴다. 메모리 모형은 이 함수가 끝날 때까지 한 번에 적용한다.
-    moveMomentValues({ productId, subjectId, moves }) {
+    moveMomentValues({ productId, subjectId, moves, liveTreeIds = null }) {
       if (!Array.isArray(moves) || !moves.length) return { updates: 0, inserts: 0 };
       const stored = new Map();
       for (const row of rows) {
-        if (row.productId === productId && row.subjectId === subjectId) stored.set(row.treeId, row.moments || {});
+        if (row.productId === productId && row.subjectId === subjectId) {
+          stored.set(row.treeId, { moments: row.moments || {}, memoOpen: row.memoOpen === true, loose: Array.isArray(row.loose) ? row.loose : [] });
+        }
       }
-      const plan = planMomentValueMoves(stored, moves);
+      const plan = planMomentValueMoves(stored, moves, { liveTreeIds });
       for (const update of plan.updates) {
         const row = find({ productId, subjectId, treeId: update.treeId });
         if (!row) continue;
         row.moments = update.moments;
+        if (Object.hasOwn(update, 'loose')) row.loose = update.loose;
         row.updatedAt = new Date(now()).toISOString();
       }
       for (const insert of plan.inserts) {
-        rows.push(store({ productId, subjectId, treeId: insert.treeId, extras: { extra: { moments: insert.moments } } }));
+        const extra = { moments: insert.moments };
+        if (insert.loose) extra.loose = insert.loose;
+        rows.push(store({ productId, subjectId, treeId: insert.treeId, extras: { extra } }));
       }
       return { updates: plan.updates.length, inserts: plan.inserts.length };
     },

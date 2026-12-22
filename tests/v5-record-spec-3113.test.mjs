@@ -311,6 +311,7 @@ test('기록 기준표의 칸이 코드에 남아 있다', async () => {
   }
   const api = await readFile(ROOT + 'public/v5/server-api.js', 'utf8');
   if (!api.includes('cut(it.note,160)')) bad.push('둘러보기 표시 자르기 없음');
+  if (!md.includes('원래 트리가 메모를 열지 않았고 받는 트리가 메모를 열었으면')) bad.push('옮기기 문단에 메모 규칙이 없다');
   assert.deepEqual(bad, []);
 });
 

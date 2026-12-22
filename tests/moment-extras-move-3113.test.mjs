@@ -1,7 +1,12 @@
 // #3113: 4.1 이 순간을 다른 트리로 옮기면 그 순간의 5 값도 같은 저장에서 따라간다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { register } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createWorkspaceService } from '../server/workspace-service.js';
+import { startV5Server } from './helpers/v5-server-2840.mjs';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 import { createMemoryV5TreeExtrasRepo } from '../server/testing/memory-v5-tree-extras-repo.js';
 import { createV5TreeExtrasService } from '../server/v5-tree-extras-service.js';
@@ -130,17 +135,21 @@ test('받는 트리에 값이 있으면 덮지 않고 한 번 더 옮겨도 같�
   const source = await extras.get({ ...who, treeId: origin.tree.id });
   assert.equal(target.moments[origin.momentId].memo, '이미 있음');
   assert.equal(target.moments[origin.momentId].shape, '물방울');
+  assert.equal(target.moments[origin.momentId].ticks, undefined);
   assert.equal(target.memoOpen, true);
   assert.equal(target.skin, 'mind');
   assert.equal(source.moments[origin.momentId], undefined);
+  assert.equal(source.loose.filter((item) => item.text === '비밀 메모' && item.from === origin.momentId).length, 1);
   assert.equal(moved(), 1);
   const again = extras.moveMomentValues({ productId: who.productId, subjectId: who.subjectId, moves: [{ id: origin.momentId, from: origin.tree.id, to: dest.id }] });
   assert.deepEqual(again, { updates: 0, inserts: 0 });
+  const sourceAgain = await extras.get({ ...who, treeId: origin.tree.id });
+  assert.equal(sourceAgain.loose.filter((item) => item.text === '비밀 메모').length, 1);
   assert.equal((await extras.get({ ...who, treeId: dest.id })).moments[origin.momentId].memo, '이미 있음');
 });
 
-test('5 가 옮기듯 메모를 연 트리로 가도 메모 글은 빼지 않는다', async () => {
-  const { extras, who, put } = setup();
+test('메모를 닫은 트리에서 메모를 연 트리로 옮기면 메모는 원래 트리에 남고 받는 쪽에는 없다', async () => {
+  const { extras, extrasService, who, put } = setup();
   const origin = withChild(makeTree('원래'));
   const dest = makeTree('받는');
   await put(stateOf(origin.tree, dest), 0, 'boot');
@@ -148,9 +157,147 @@ test('5 가 옮기듯 메모를 연 트리로 가도 메모 글은 빼지 않는
   await seedExtras(extras, who, dest.id, origin.momentId, dest.moments[0].id, { dest: true, memoOpen: true });
   const next = relocated(origin.tree, dest, origin.momentId);
   await put(stateOf(next.from, next.to), 1, 'move');
+  const source = await extras.get({ ...who, treeId: origin.tree.id });
   const target = await extras.get({ ...who, treeId: dest.id });
   assert.equal(target.memoOpen, true);
+  assert.equal(target.moments[origin.momentId].memo, undefined);
+  assert.equal(target.moments[origin.momentId].ticks, undefined);
+  assert.equal(target.moments[origin.momentId].shape, '별');
+  assert.equal(target.moments[origin.momentId].start, 1.25);
+  assert.deepEqual(target.looks, {});
+  assert.equal(source.moments[origin.momentId], undefined);
+  assert.equal(source.loose.filter((item) => item.text === '비밀 메모' && item.from === origin.momentId).length, 1);
+  assert.deepEqual(source.looks.board.spots[origin.momentId], [1, 2, 3]);
+  assert.equal(source.looks.board.ties[0].why, '까닭');
+  assert.equal(source.stayMomentKey, origin.momentId);
+  const own = await extrasService.readOwn({ subjectId: who.subjectId, treeId: origin.tree.id });
+  assert.ok(own.loose.some((item) => item.text === '비밀 메모' && item.from === origin.momentId));
+  const seen = await extrasService.readOwn({ subjectId: who.subjectId, treeId: dest.id });
+  assert.equal(seen.moments[origin.momentId].memo, undefined);
+  assert.equal(JSON.stringify(seen).includes('비밀 메모'), false);
+  assert.equal(JSON.stringify(seen).includes('까닭'), false);
+});
+
+test('두 트리가 모두 메모를 열었거나 받는 트리가 닫혀 있으면 메모도 함께 간다', async () => {
+  const { extras, who, put } = setup();
+  const origin = withChild(makeTree('원래'));
+  const dest = makeTree('받는');
+  await put(stateOf(origin.tree, dest), 0, 'boot');
+  await seedExtras(extras, who, origin.tree.id, origin.momentId, origin.rootId, { memoOpen: true });
+  await seedExtras(extras, who, dest.id, origin.momentId, dest.moments[0].id, { dest: true, memoOpen: true });
+  const next = relocated(origin.tree, dest, origin.momentId);
+  await put(stateOf(next.from, next.to), 1, 'both-open');
+  const target = await extras.get({ ...who, treeId: dest.id });
+  const source = await extras.get({ ...who, treeId: origin.tree.id });
   assert.equal(target.moments[origin.momentId].memo, '비밀 메모');
+  assert.deepEqual(target.moments[origin.momentId].ticks, [{ line: 0, t: 1.5, who: '나' }]);
+  assert.equal(source.loose.filter((item) => item.text === '비밀 메모').length, 0);
+});
+
+test('떼어 둔 메모가 200개이거나 글이 2000자를 넘으면 원래 순간 값에 남긴다', async () => {
+  const { extras, who, put } = setup();
+  const origin = withChild(makeTree('원래'));
+  const dest = makeTree('받는');
+  await put(stateOf(origin.tree, dest), 0, 'boot');
+  const full = Array.from({ length: 200 }, (_, i) => ({ memoKey: 'k' + i, text: '옛' + i, from: 'old' + i }));
+  await extras.save({
+    productId: who.productId, subjectId: who.subjectId, treeId: origin.tree.id,
+    extras: {
+      skin: 'book', memoOpen: false,
+      extra: { loose: full, moments: { [origin.momentId]: { memo: '비밀 메모', shape: '별', ticks: [{ line: 0, t: 1.5 }] } } }
+    }
+  });
+  await seedExtras(extras, who, dest.id, origin.momentId, dest.moments[0].id, { dest: true, memoOpen: true });
+  const next = relocated(origin.tree, dest, origin.momentId);
+  await put(stateOf(next.from, next.to), 1, 'full');
+  const source = await extras.get({ ...who, treeId: origin.tree.id });
+  const target = await extras.get({ ...who, treeId: dest.id });
+  assert.equal(source.loose.length, 200);
+  assert.equal(source.moments[origin.momentId].memo, '비밀 메모');
+  assert.equal(target.moments[origin.momentId].memo, undefined);
+  assert.equal(target.moments[origin.momentId].shape, '별');
+  const long = '나'.repeat(2001);
+  const origin2 = withChild(makeTree('긴 원래'));
+  const dest2 = makeTree('긴 받는');
+  await put(stateOf(origin2.tree, dest2, next.from, next.to), 2, 'boot-long');
+  await extras.save({
+    productId: who.productId, subjectId: who.subjectId, treeId: origin2.tree.id,
+    extras: { memoOpen: false, extra: { loose: [], moments: { [origin2.momentId]: { memo: long, shape: '하트' } } } }
+  });
+  await extras.save({
+    productId: who.productId, subjectId: who.subjectId, treeId: dest2.id,
+    extras: { memoOpen: true, skin: 'mind', extra: { moments: {} } }
+  });
+  const movedLong = relocated(origin2.tree, dest2, origin2.momentId);
+  await put(stateOf(movedLong.from, movedLong.to, next.from, next.to), 3, 'long');
+  const held = await extras.get({ ...who, treeId: origin2.tree.id });
+  const opened = await extras.get({ ...who, treeId: dest2.id });
+  assert.equal(held.loose.length, 0);
+  assert.equal(held.moments[origin2.momentId].memo, long);
+  assert.equal(opened.moments[origin2.momentId].memo, undefined);
+  assert.equal(opened.moments[origin2.momentId].shape, '하트');
+});
+
+test('여러 순간을 한 번에 옮기고 트리를 통째로 합쳐도 메모는 받는 쪽에 보이지 않는다', async () => {
+  const { extras, extrasService, who, put } = setup();
+  const origin = makeTree('원래');
+  const dest = makeTree('받는');
+  let from = origin;
+  const ids = [];
+  for (let i = 0; i < 3; i += 1) {
+    from = addMoment(from, { ...base, title: '순간' + i, relation: '이어' }, origin.moments[0].id, CLOCK);
+    ids.push(from.moments.at(-1).id);
+  }
+  await put(stateOf(from, dest), 0, 'boot');
+  const moments = {};
+  for (const id of ids) moments[id] = { memo: '비밀 ' + id, shape: '별', ticks: [{ line: 0, t: 1 }] };
+  await extras.save({
+    productId: who.productId, subjectId: who.subjectId, treeId: from.id,
+    extras: { memoOpen: false, extra: { looks: { board: { words: ['보드 글'], spots: { [ids[0]]: [1, 2, 3] } } }, loose: [], moments } }
+  });
+  await extras.save({
+    productId: who.productId, subjectId: who.subjectId, treeId: dest.id,
+    extras: { memoOpen: true, skin: 'mind', extra: { moments: {}, looks: {} } }
+  });
+  const moving = from.moments.filter((item) => ids.includes(item.id)).map((item) => ({ ...item, parentId: dest.moments[0].id, relation: '', links: [] }));
+  const nextFrom = { ...from, updatedAt: LATER, moments: from.moments.filter((item) => !ids.includes(item.id)) };
+  const nextTo = { ...dest, updatedAt: LATER, moments: [...dest.moments, ...moving] };
+  await put(stateOf(nextFrom, nextTo), 1, 'batch');
+  const source = await extras.get({ ...who, treeId: from.id });
+  const target = await extras.get({ ...who, treeId: dest.id });
+  assert.equal(source.loose.length, 3);
+  for (const id of ids) {
+    assert.equal(target.moments[id].memo, undefined);
+    assert.equal(target.moments[id].ticks, undefined);
+    assert.equal(target.moments[id].shape, '별');
+    assert.equal(source.loose.filter((item) => item.text === '비밀 ' + id && item.from === id).length, 1);
+  }
+  assert.deepEqual(target.looks, {});
+  assert.deepEqual(source.looks.board.words, ['보드 글']);
+  const own = await extrasService.readOwn({ subjectId: who.subjectId, treeId: from.id });
+  assert.equal(own.loose.length, 3);
+
+  const wholeFrom = withChild(makeTree('통째'));
+  const wholeTo = makeTree('합칠');
+  await put(stateOf(nextFrom, nextTo, wholeFrom.tree, wholeTo), 2, 'boot-whole');
+  await seedExtras(extras, who, wholeFrom.tree.id, wholeFrom.momentId, wholeFrom.rootId, { memoOpen: false });
+  await seedExtras(extras, who, wholeTo.id, wholeFrom.momentId, wholeTo.moments[0].id, { dest: true, memoOpen: true });
+  const folded = relocated(wholeFrom.tree, wholeTo, wholeFrom.momentId);
+  const rootMoved = { ...wholeFrom.tree.moments[0], parentId: null, relation: '', links: [] };
+  const child = folded.to.moments.find((item) => item.id === wholeFrom.momentId);
+  const merged = { ...folded.to, moments: [rootMoved, { ...child, parentId: rootMoved.id }] };
+  await put(stateOf(nextFrom, nextTo, merged), 3, 'whole');
+  await extrasService.afterWorkspaceCommit({ subjectId: who.subjectId, doc: { trees: [nextFrom, nextTo, merged] } });
+  assert.equal(await extras.get({ ...who, treeId: wholeFrom.tree.id }), null);
+  const kept = await extras.get({ ...who, treeId: wholeTo.id });
+  assert.equal(kept.moments[wholeFrom.momentId].memo, undefined);
+  assert.equal(kept.moments[wholeFrom.rootId].memo, undefined);
+  assert.ok(kept.loose.some((item) => item.text === '비밀 메모' && item.from === wholeFrom.momentId));
+  assert.ok(kept.loose.some((item) => item.text === '뿌리 메모' && item.from === wholeFrom.rootId));
+  assert.deepEqual(kept.looks, {});
+  const owner = await extrasService.readOwn({ subjectId: who.subjectId, treeId: wholeTo.id });
+  assert.equal(JSON.stringify(owner.moments).includes('비밀 메모'), false);
+  assert.ok(owner.loose.some((item) => item.text === '비밀 메모'));
 });
 
 test('부분 저장으로 옮겨도 같은 값이 간다', async () => {
@@ -332,4 +479,104 @@ test('옮긴 순간이 없으면 5 값 저장소를 건드리지 않는다', asy
   console.log('NO_MOVE_SAVE_MS', JSON.stringify({ n: times.length, medianMs: Number(median.toFixed(3)), minMs: Number(times[0].toFixed(3)), maxMs: Number(times.at(-1).toFixed(3)) }));
   assert.equal(moved(), 0);
   assert.ok(median < 40, '옮기지 않은 저장이 너무 느리다');
+});
+
+const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
+const PUBLIC_URL = pathToFileURL(ROOT_DIR + 'public').href;
+register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s,c,n){if(s.startsWith('/v41/'))return {url:${JSON.stringify(PUBLIC_URL)}+s,shortCircuit:true};return n(s,c)}`));
+const SECRET = '비밀메모3126';
+const BOARD = '보드글3126';
+const ASIDE = '메모는 나만 볼 수 있게 원래 트리에 떼어 두었어요';
+const VIDEO = 'dQw4w9WgXcQ';
+const clip = (key, start = 3, end = 9, extra = {}) => ({
+  momentKey: key, id: VIDEO, start, hit: start + 1.5, end, whole: false, out: false,
+  note: '한마디', memo: '', shape: '별', vertical: false, videoTitle: '영상 제목', ...extra
+});
+const times = (value, word) => JSON.stringify(value).split(word).length - 1;
+
+async function bootClient(origin, from = null) {
+  const jar = from ? from.jar : new Map();
+  const store = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
+  const context = vm.createContext({
+    console, crypto: globalThis.crypto, btoa, atob, URL, Error, TypeError, RangeError, JSON, Promise, Date, Math, Array, Object, Set, Map, Number, String,
+    localStorage: from ? from.context.localStorage : store(), sessionStorage: store(),
+    Lang: { now: 'ko' },
+    T: (key) => key === 'memoKeptAside' ? ASIDE : key,
+    LT: { toast() {} },
+    location: { pathname: '/v5/space', search: '', assign() {} },
+    fetch: async (url, init = {}) => {
+      const method = String(init.method || 'GET').toUpperCase();
+      const headers = { ...(init.headers || {}) };
+      if (!['GET', 'HEAD'].includes(method) && !headers.origin && !headers.Origin) headers.origin = origin;
+      const res = await fetch(new URL(url, origin), { ...init, redirect: 'manual', headers: { ...headers, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } });
+      for (const line of res.headers.getSetCookie()) { const [pair] = line.split(';'); const [k, v] = pair.split('='); if (v) jar.set(k, v); else jar.delete(k); }
+      return res;
+    }
+  });
+  for (const file of ['sample-api.js', 'server-api.js']) {
+    vm.runInContext(await readFile(ROOT_DIR + 'public/v5/' + file, 'utf8'), context, { filename: file, importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });
+  }
+  const api = vm.runInContext('ServerApi', context);
+  const login = async (as = '') => { const res = await context.fetch('/auth/login?next=%2Fv5%2F' + (as ? '&as=' + encodeURIComponent(as) : '')); assert.equal(res.status, 302); };
+  return {
+    api, context, jar, login,
+    call: async (method, data) => { const value = await api.call(method, data); return value === undefined ? value : JSON.parse(JSON.stringify(value)); }
+  };
+}
+
+test('다른 회원과 손님이 받는 트리를 열면 메모가 없고 주인은 원래 트리에서 본다', async (t) => {
+  const server = await startV5Server({ root: ROOT_DIR + 'public' });
+  t.after(() => server.close());
+  const owner = await bootClient(server.origin);
+  await owner.login();
+  await owner.call('current');
+  const from = await owner.call('save', { tree: { name: '원래', skin: 'mind', moments: [clip('aaaaaaaaaaa')] } });
+  const to = await owner.call('save', { tree: { name: '받는', skin: 'mind', moments: [clip('bbbbbbbbbbb')] } });
+  await owner.call('add', { treeKey: from.key, moments: [clip('ccccccccccc', 12, 18, { memo: SECRET })] });
+  const put = (treeId, extras) => owner.context.fetch('/api/v5/tree-extras', {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ treeId, extras })
+  });
+  assert.equal((await put(from.key, {
+    memoOpen: false,
+    looks: { board: { words: [BOARD] } },
+    moments: { ccccccccccc: { memo: SECRET, shape: '별', ticks: [{ line: 0, t: 1.5, who: '쪽지주인' }] } }
+  })).status, 200);
+  assert.equal((await put(to.key, { memoOpen: true })).status, 200);
+  await owner.call('list');
+  const toasts = [];
+  owner.context.LT = { toast: (text) => toasts.push(text) };
+  await owner.call('move', { treeKey: from.key, momentKey: 'ccccccccccc', toKey: to.key });
+  assert.deepEqual(toasts, [ASIDE]);
+  const ownSource = await (await owner.context.fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(from.key))).json();
+  const ownDest = await (await owner.context.fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(to.key))).json();
+  assert.equal(ownSource.extras.loose.filter((item) => item.text === SECRET && item.from === 'ccccccccccc').length, 1);
+  assert.deepEqual(ownSource.extras.looks.board.words, [BOARD]);
+  assert.equal(times(ownDest, SECRET), 0);
+  assert.equal(times(ownDest, BOARD), 0);
+  assert.equal(times(ownDest, '쪽지주인'), 0);
+  const sourceScreen = await owner.call('tree', { treeKey: from.key });
+  const destScreen = await owner.call('tree', { treeKey: to.key });
+  assert.ok(times(sourceScreen, SECRET) >= 1);
+  assert.equal(times(destScreen, SECRET), 0);
+  assert.equal(times(destScreen, BOARD), 0);
+  const local = JSON.parse(owner.context.localStorage.getItem('lt5.extra.subject-a'));
+  assert.equal(times(local.trees[to.key], SECRET), 0);
+  assert.equal(times(local.unsent?.[to.key] || {}, SECRET), 0);
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: to.key });
+  const member = await bootClient(server.origin);
+  await member.login('subject-b');
+  await member.call('current');
+  const guest = await bootClient(server.origin);
+  const memberBody = await (await member.context.fetch('/api/v5/tree-extras?shareId=' + encodeURIComponent(shareId))).json();
+  const guestBody = await (await guest.context.fetch('/api/v5/tree-extras?shareId=' + encodeURIComponent(shareId))).json();
+  const memberScreen = await member.call('tree', { treeKey: shareId });
+  const guestScreen = await guest.call('tree', { treeKey: shareId });
+  for (const seen of [memberBody, guestBody, memberScreen, guestScreen]) {
+    assert.equal(times(seen, SECRET), 0);
+    assert.equal(times(seen, BOARD), 0);
+    assert.equal(times(seen, '쪽지주인'), 0);
+  }
+  const painted = memberScreen.moments.find((item) => item.momentKey === 'ccccccccccc');
+  assert.equal(painted.memo, '');
+  assert.deepEqual(painted.ticks, []);
 });

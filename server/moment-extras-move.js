@@ -1,7 +1,10 @@
 // 작업 기록 저장에서 순간이 다른 트리로 옮겨졌는지 가리고, 그 순간의 5 값만 옮길 계획을 만든다.
 // 순간 번호는 트리 안에서만 유일하다. 번호가 한 트리에서 빠지고 다른 트리에 생긴 것만으로는
-// 지우고 같은 번호로 다시 만든 것과 가리지 못한다. 만든 시각까지 같을 때만 옮긴 것으로 본다.
+// 삭제하고 같은 번호로 다시 만든 것과 가리지 못한다. 만든 시각까지 같을 때만 옮긴 것으로 본다.
+// looseItems·memoChars 한도는 server/v5-tree-extras-service.js 와 같다.
 const TREE_ID = /^[A-Za-z0-9_-]{1,80}$/;
+const LOOSE_MOST = 200;
+const MEMO_MOST = 2000;
 
 function isPlain(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -41,42 +44,109 @@ export function momentMoves(beforeTrees, afterTrees) {
   return moves;
 }
 
-// rows: 트리 번호 → 그 줄의 moments 객체. 키가 없으면 줄이 없는 것이다.
-// 보는 방식, 머무는 순간, 떼어 둔 메모는 여기서 다루지 않는다.
-// 받는 트리에 그 번호가 이미 있으면 덮지 않고, 원래 트리의 값만 뺀다.
-export function planMomentValueMoves(rows, moves) {
+function copyLoose(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    out.push({ memoKey: item.memoKey, text: item.text, from: item.from });
+  }
+  return out;
+}
+
+function readStored(value, present) {
+  if (!present) return { moments: {}, memoOpen: false, loose: [] };
+  if (isPlain(value) && (typeof value.memoOpen === 'boolean' || Array.isArray(value.loose))) {
+    return {
+      moments: isPlain(value.moments) ? { ...value.moments } : {},
+      memoOpen: value.memoOpen === true,
+      loose: copyLoose(value.loose)
+    };
+  }
+  return { moments: isPlain(value) ? { ...value } : {}, memoOpen: false, loose: [] };
+}
+
+function withoutPrivate(value) {
+  const copy = structuredClone(value);
+  delete copy.memo;
+  delete copy.ticks;
+  return copy;
+}
+
+function freshKey(loose, id) {
+  const used = new Set(loose.map((item) => item && item.memoKey).filter((key) => typeof key === 'string'));
+  if (!used.has(id)) return id;
+  for (let n = 0; n < 1000; n += 1) {
+    const key = (`k${n.toString(36)}${id}`).slice(0, 80);
+    if (TREE_ID.test(key) && !used.has(key)) return key;
+  }
+  return '';
+}
+
+function parkMemo(home, id, text) {
+  if (home.loose.some((item) => item && item.from === id && item.text === text)) return true;
+  if (home.loose.length >= LOOSE_MOST) return false;
+  const memoKey = freshKey(home.loose, id);
+  if (!memoKey) return false;
+  home.loose.push({ memoKey, text, from: id });
+  home.looseDirty = true;
+  return true;
+}
+
+// rows: 트리 번호 → { moments, memoOpen, loose }. 예전처럼 moments 객체만 있으면 메모는 닫힌 것으로 본다.
+// 받는 트리에 그 번호가 이미 있으면 덮지 않는다.
+// 원래 트리가 메모를 열지 않았고 받는 트리가 열었으면 메모와 ticks 는 받는 트리로 가지 않는다.
+// 메모는 원래 트리의 loose 에 from 과 함께 남긴다. 원래 트리가 이 저장에서 사라지면 받는 트리의 loose 에 남긴다.
+// 한도를 넘으면 메모를 버리지 않고 원래 순간 값에 그대로 둔다. 같은 글을 두 번 넣지 않는다.
+// liveTreeIds 가 있으면 그 목록에 없는 원래 트리는 이 저장 뒤에 사라지는 트리로 본다.
+export function planMomentValueMoves(rows, moves, { liveTreeIds = null } = {}) {
   const next = new Map();
-  const dirty = new Set();
+  const live = liveTreeIds instanceof Set ? liveTreeIds : Array.isArray(liveTreeIds) ? new Set(liveTreeIds) : null;
   const bag = (treeId) => {
     if (!next.has(treeId)) {
-      const current = rows.get(treeId);
-      next.set(treeId, rows.has(treeId) && isPlain(current) ? { ...current } : (rows.has(treeId) ? {} : null));
+      const present = rows.has(treeId);
+      const read = readStored(rows.get(treeId), present);
+      next.set(treeId, { ...read, present, inserted: !present, dirty: false, looseDirty: false });
     }
     return next.get(treeId);
   };
-  for (const move of moves || []) {
-    if (!move || move.from === move.to) continue;
-    if (typeof move.id !== 'string' || !TREE_ID.test(move.id) || !TREE_ID.test(move.from) || !TREE_ID.test(move.to)) continue;
+  const list = (Array.isArray(moves) ? moves : []).filter((move) => move && move.from !== move.to
+    && typeof move.id === 'string' && TREE_ID.test(move.id) && TREE_ID.test(move.from) && TREE_ID.test(move.to));
+  list.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
+  for (const move of list) {
     const source = bag(move.from);
-    if (!source || !Object.hasOwn(source, move.id) || !isPlain(source[move.id])) continue;
+    if (!source.present || !Object.hasOwn(source.moments, move.id) || !isPlain(source.moments[move.id])) continue;
     let dest = bag(move.to);
-    if (!dest) {
-      dest = {};
+    if (!dest.present) {
+      dest = { moments: {}, memoOpen: false, loose: [], present: true, inserted: true, dirty: false, looseDirty: false };
       next.set(move.to, dest);
     }
-    if (!Object.hasOwn(dest, move.id)) {
-      dest[move.id] = structuredClone(source[move.id]);
-      dirty.add(move.to);
+    const raw = source.moments[move.id];
+    const strip = source.memoOpen !== true && dest.memoOpen === true;
+    const text = typeof raw.memo === 'string' ? raw.memo : '';
+    const keepable = text.trim().length > 0 && Array.from(text).length <= MEMO_MOST;
+    let parked = false;
+    if (strip && keepable) {
+      const sourceLive = !live || live.has(move.from);
+      parked = parkMemo(sourceLive ? source : dest, move.id, text);
     }
-    delete source[move.id];
-    dirty.add(move.from);
+    const hold = strip && text.trim().length > 0 && !parked;
+    if (!Object.hasOwn(dest.moments, move.id)) {
+      dest.moments[move.id] = strip ? withoutPrivate(raw) : structuredClone(raw);
+      dest.dirty = true;
+    }
+    if (!hold) {
+      delete source.moments[move.id];
+      source.dirty = true;
+    }
   }
   const updates = [];
   const inserts = [];
-  for (const treeId of [...dirty].sort()) {
-    const moments = next.get(treeId) || {};
-    if (rows.has(treeId)) updates.push({ treeId, moments });
-    else inserts.push({ treeId, moments });
+  for (const treeId of [...next.keys()].filter((id) => next.get(id).dirty || next.get(id).looseDirty).sort()) {
+    const row = next.get(treeId);
+    const loose = row.looseDirty ? row.loose : undefined;
+    if (row.inserted) inserts.push({ treeId, moments: row.moments, ...(loose ? { loose } : {}) });
+    else updates.push({ treeId, moments: row.moments, ...(loose ? { loose } : {}) });
   }
   return { updates, inserts };
 }
