@@ -171,9 +171,13 @@ const Bring=(()=>{
  async function refresh(){await Store.load().catch(()=>{});if(!$('space').hidden)Space.draw()}
  function stopped(me){me.live=false;me.wait=0;removeEventListener('beforeunload',guard);if(!me.saver){job=null;if(box.open)pickPage();LT.toast(T('pleaseTryAgain'));return}if(box.open)stopPage();else LT.toast(T('br_stop'))}
  // 방금 보낸 메모 · 담은 날을 이 기기 캐시에도 둔다(server-api.js 의 같은 자리) — 다시 읽기 전에도 화면에 보이게.
- function cache(treeId,moments,subject){
-   try{const k='lt5.extra.'+subject,v=JSON.parse(localStorage.getItem(k)||'null'),all=v?.trees?v:{trees:{}},t=all.trees[treeId]??={};t.moments={...t.moments};all.rev={...all.rev,[treeId]:'bring-'+crypto.randomUUID()};   // 묻고 있던 옛 답이 덮지 않게(#3093)
-     for(const [id,m] of Object.entries(moments))t.moments[id]={...t.moments[id],...m};localStorage.setItem(k,JSON.stringify(all))}catch{}
+ function cache(rows,subject){
+   try{const k='lt5.extra.'+subject,v=JSON.parse(localStorage.getItem(k)||'null'),all=v?.trees?v:{trees:{}};all.rev={...all.rev};
+     for(const [treeId,moments] of rows){
+       const t=all.trees[treeId]??={};t.moments={...t.moments};all.rev[treeId]='bring-'+crypto.randomUUID();   // 묻고 있던 옛 답이 덮지 않게(#3093)
+       for(const [id,m] of Object.entries(moments))t.moments[id]={...t.moments[id],...m}
+     }
+     localStorage.setItem(k,JSON.stringify(all))}catch{}
  }
  // 서버가 없는 미리 보기(샘플 층)에서는 5 의 저장 약속을 그대로 쓴다.
  function sample(jobs,onStep){
@@ -193,8 +197,9 @@ const Bring=(()=>{
  function donePage(){
    const me=job;job=null;
    const keys=me.sent?me.sent.map(p=>p.treeId):me.jobs.map(j=>j.key),cards=el('div','brDone'),lost=me.lost+(me.b-me.lost-me.a>0?me.b-me.lost-me.a:0);
-   cards.append(...me.jobs.map((j,i)=>{const b=button('brCard','',()=>{close();LT.go('/tree?t='+keys[i])}),p=el('span','brPics');b.disabled=true;p.append(...j.items.slice(0,4).map(x=>pic(x.row)));b.append(p,el('b','',j.name),el('small','',j.more?T('br_newN',{n:num(j.items.length)}):T('br_n',{n:num(j.items.length)})));return b}));
-   void me.fresh.then(()=>{for(const b of cards.children)b.disabled=false});   // 새 목록을 다 읽은 뒤에 트리로 갈 수 있다
+   let shown=0,ready=false;const more=()=>{cards.querySelector('.brMoreRows')?.remove();cards.append(...me.jobs.slice(shown,shown+THUMBS).map((j,n)=>card(j,shown+n)));shown+=THUMBS;if(shown<me.jobs.length)cards.append(button('line brMoreRows',T('showMore')+' '+num(me.jobs.length-shown),more))};
+   const card=((j,i)=>{const b=button('brCard','',()=>{close();LT.go('/tree?t='+keys[i])}),p=el('span','brPics');b.disabled=!ready;p.append(...j.items.slice(0,4).map(x=>pic(x.row)));b.append(p,el('b','',j.name),el('small','',j.more?T('br_newN',{n:num(j.items.length)}):T('br_n',{n:num(j.items.length)})));return b});more();
+   void me.fresh.then(()=>{ready=true;for(const b of cards.children)b.disabled=false});   // 새 목록을 다 읽은 뒤에 트리로 갈 수 있다
    const note=LT.list(lost?T('br_lost',{n:num(lost)}):'',me.saver.unnoted?T('br_noMemo',{n:num(me.saver.unnoted)}):'');
    page('',null,top(T('br_done'),LT.list(T('br_n',{n:num(me.b-lost)}),T('treesN',{n:num(me.jobs.length)}),me.jobs.some(j=>!j.more)?T('br_private'):'')),cards,foot(el('span','',note),button('yes brGo',T('br_seeSpace'),()=>{close();LT.go('/space')})))
  }

@@ -303,10 +303,11 @@ export function createSaver({ steps, notes, fetcher = (...a) => fetch(...a), sle
     for (let i = 0; i < open.length; i += NOTE_TREES) {
       const some = open.slice(i, i + NOTE_TREES), got = await call('/api/v5/tree-extras/import', { method: 'POST', body: { trees: Object.fromEntries(some.map(([id, moments]) => [id, { kind: 'basic', moments }])) } });
       const done = new Set(got.imported || []);
-      for (const row of some) if (done.has(row[0])) onNotes(...row, subject); else more.push(row);
+      onNotes(some.filter(([id]) => done.has(id)), subject);
+      more.push(...some.filter(([id]) => !done.has(id)));
     }
     for (const [treeId, moments] of more) {
-      try { await call('/api/v5/tree-extras', { method: 'PUT', body: { treeId, extras: { moments } } }); onNotes(treeId, moments, subject); }
+      try { await call('/api/v5/tree-extras', { method: 'PUT', body: { treeId, extras: { moments } } }); onNotes([[treeId, moments]], subject); }
       catch (error) { if (![400, 403, 413].includes(error.status)) throw error; unnoted += Object.values(moments).filter((m) => m.memo).length; }
     }
   }
