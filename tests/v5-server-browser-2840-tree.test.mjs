@@ -1905,3 +1905,22 @@ test('#3063 v51 배치 담기: 닫기 단추와 링크 칸이 44px 이상이다(
   }
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3063 v51 배치 12: 회전 카드의 제목이 잘리지 않고 넘기는 단추가 카드 안에 다 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  const dev = await langPage(browser, server.origin, 'ko'), { p } = dev, key = await layTree(p, 'index');
+  for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1366, 768]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await layOpen(dev, key);
+    await p.waitForFunction(() => document.getElementById('treeShape').lime?.el.querySelector('.index .page.front b'), null, { timeout: 10000 });
+    const bad = await p.evaluate(() => {
+      const el = document.getElementById('treeShape').lime.el, bad = [], canvas = el.querySelector('.canvas').getBoundingClientRect();
+      for (const b of el.querySelectorAll('.words b')) if (b.scrollHeight > b.clientHeight + 2) bad.push('제목 ' + b.scrollHeight + '>' + b.clientHeight);
+      const title = el.querySelector('.page.front b').getBoundingClientRect();
+      for (const b of el.querySelectorAll('.turns button')) { const r = b.getBoundingClientRect(); if (r.bottom > canvas.bottom + 0.5 || r.right > canvas.right + 0.5) bad.push('단추 밖'); if (r.left < title.right && r.top < title.bottom && r.bottom > title.top) bad.push('단추가 제목을 덮음'); }
+      return bad;
+    });
+    assert.deepEqual(bad, [], String(w));
+  }
+  assert.deepEqual(dev.errors, []);
+});
