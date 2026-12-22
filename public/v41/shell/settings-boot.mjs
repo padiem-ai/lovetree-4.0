@@ -12,6 +12,7 @@ import {applyUploadGate, uploadsEnabled} from '../private-upload.mjs';
 // #1960: 보관 용량 표기도 서버·올리기 화면과 같은 정본 규칙을 쓴다.
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
 import {withImportSource} from '../domain.mjs';
+import {adoptBackupTrees, backupHasV5, chunkExtrasPayloads, importExtrasChunks, prepareExtrasImport, readBackupDocument, readV5Bundle, remapV5Bundle} from '../backup-file.mjs';
 import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs, setVisitTheme} from '../visit-mode.mjs';
 import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../community-api.mjs';
 import {personHash} from '../person-route.mjs';
@@ -323,16 +324,59 @@ $('file').onchange=async()=>{
  if(isVisitMode()){$('file').value='';return;}
  const f=$('file').files[0];
  if(!f)return;
- if(!(await leaveMember()))return;
- const generation=++deps.loadGeneration;
+ let parsed=null, readError=null;
  try{
   // #1870: 작업공간 저장 한도(server/http.js WORKSPACE_MAX_BODY_BYTES)와 같은 160MiB까지 연다.
   if(f.size>167772160)throw Error('160MiB 이하 파일만 읽습니다.');
-  const d=JSON.parse(await f.text());
+  parsed=JSON.parse(await f.text());
+ }catch(e){readError=e;}
+ if(readError||!backupHasV5(parsed)){
+  if(!(await leaveMember()))return;
+  const generation=++deps.loadGeneration;
+  try{
+   if(readError)throw readError;
+   if(generation!==deps.loadGeneration)return;
+   const d=parsed;
+   load(withImportSource(d.state?d:{revision:0,state:d},'backup'),'file');
+   if($('account-settings').open)$('account-settings').close();
+   notify('파일을 열었어요. 서버에는 저장하지 않습니다.');
+  }catch(e){
+   if(generation===deps.loadGeneration)notify('불러오기 실패: '+e.message);
+  }
+  return;
+ }
+ const generation=++deps.loadGeneration;
+ try{
+  const doc=readBackupDocument(parsed);
+  if(!doc)throw Error('지원하지 않는 러브트리 파일이에요.');
+  const snap=deps.member?.snapshot?.()||{};
+  if(!snap.owned){
+   if(!(await leaveMember()))return;
+   if(generation!==deps.loadGeneration)return;
+   load(withImportSource({revision:0,state:doc},'backup'),'file');
+   if($('account-settings').open)$('account-settings').close();
+   notify(t('settings.importNeedLogin'));
+   return;
+  }
+  if(!snap.writable){notify(t('settings.importWorkspaceFailed'));return;}
+  const adopted=adoptBackupTrees(deps.member.state(), doc);
   if(generation!==deps.loadGeneration)return;
-  load(withImportSource(d.state?d:{revision:0,state:d},'backup'),'file');
+  deps.member.apply('importBackup',{state:adopted.state});
+  const flushed=await deps.member.flushPending();
+  if(generation!==deps.loadGeneration)return;
+  if(!flushed){notify(t('settings.importWorkspaceFailed'));return;}
+  const ready=prepareExtrasImport(remapV5Bundle(readV5Bundle(parsed), adopted.maps), adopted.state);
+  const packed=chunkExtrasPayloads(ready.trees);
+  const posted=await importExtrasChunks(packed.chunks, (trees)=>fetch('/api/v5/tree-extras/import',{
+   method:'POST', credentials:'same-origin',
+   headers:{accept:'application/json','content-type':'application/json'},
+   body:JSON.stringify({trees})
+  }));
+  const invalid=posted.invalid+packed.invalid.length+ready.invalid.length;
+  if(generation!==deps.loadGeneration)return;
   if($('account-settings').open)$('account-settings').close();
-  notify('파일을 열었어요. 서버에는 저장하지 않습니다.');
+  if(posted.stopped)notify(t('settings.importPartial',{imported:posted.imported,skipped:posted.skipped,invalid}));
+  else notify(t('settings.importSaved',{imported:posted.imported,skipped:posted.skipped,invalid}));
  }catch(e){
   if(generation===deps.loadGeneration)notify('불러오기 실패: '+e.message);
  }

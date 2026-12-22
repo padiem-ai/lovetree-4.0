@@ -1,4 +1,5 @@
 // #3000 묶음 C: 러브트리 5(/v5/) 트리 전용 값 저장소(표 lovetree_v5_tree_extras).
+import { ApiError } from '../errors.js';
 import { planMomentValueMoves } from '../moment-extras-move.js';
 // 표는 5 전용이다(4.1 은 읽지 않는다). 주인(subject_id)만 쓰고, 공개 읽기는 서비스가 4.x 공개 규칙으로 거른다.
 // 표가 아직 없는 구간(마이그레이션 적용 전)에는 읽기는 null, 쓰기는 missing 표시로 알린다 — 다른 화면이 죽지 않게.
@@ -144,6 +145,9 @@ export function createV5TreeExtrasRepo(pool) {
           stored.set(row.tree_id, { moments, memoOpen: row.memo_open === true, loose });
         }
         const plan = planMomentValueMoves(stored, moves, { liveTreeIds });
+        if (plan.refused?.length) {
+          throw new ApiError(409, 'memo_park_full', '받는 트리에 떼어 둔 메모가 가득 차 비공개 메모를 남길 곳이 없어요. 저장하지 않았어요.');
+        }
         for (const update of plan.updates) {
           if (Object.hasOwn(update, 'loose')) {
             await client.query(

@@ -927,7 +927,7 @@ test('#1871 미리보기 문: 화면이 그려졌다는 신호가 오면 풀리�
   assert.equal(session.status().phase, 'synced');
 });
 
-test('#1871 미리보기 동안 백업 내려받기와 내 사진·영상 목록은 거절한다(트리 요약만 가진 상태를 기록 전체로 내보내거나, 쓰는 순간을 못 보고 지우지 않게)', () => {
+test('#1871 미리보기 동안 백업 내려받기와 내 사진·영상 목록은 거절한다(트리 요약만 가진 상태를 기록 전체로 내보내거나, 쓰는 순간을 못 보고 지우지 않게)', async () => {
   const notes = [];
   let clicks = 0, opened = 0;
   const makeCtx = member => {
@@ -948,7 +948,7 @@ test('#1871 미리보기 동안 백업 내려받기와 내 사진·영상 목록
     assert.equal(opened, 0);
     // 서버 확인 뒤에는 예전처럼 내려받고 목록도 연다.
     const confirmed = makeCtx({ snapshot: () => ({ preview: false, owned: true }), state: () => ({ version: 1, trees: [] }) });
-    assert.equal(confirmed.backup(), true);
+    assert.equal(await confirmed.backup(), true);
     assert.equal(clicks, 1);
     confirmed.openAssets();
     assert.equal(opened, 1);

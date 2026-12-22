@@ -481,6 +481,61 @@ test('옮긴 순간이 없으면 5 값 저장소를 건드리지 않는다', asy
   assert.ok(median < 40, '옮기지 않은 저장이 너무 느리다');
 });
 
+test('원래 트리가 없어지고 받는 트리의 떼어 둔 메모가 200개이면 저장을 거절한다', async () => {
+  const { extras, who, put, repo } = setup();
+  const origin = withChild(makeTree('원래'));
+  const dest = makeTree('받는');
+  const saved = await put(stateOf(origin.tree, dest), 0, 'boot');
+  await extras.save({
+    productId: who.productId, subjectId: who.subjectId, treeId: origin.tree.id,
+    extras: { memoOpen: false, extra: { loose: [], moments: { [origin.momentId]: { memo: '비밀 메모', shape: '별' } } } }
+  });
+  const loose = Array.from({ length: 200 }, (_, i) => ({ memoKey: `k${i}memo`, text: `남긴 메모 ${i}`, from: `x${i}from` }));
+  await extras.save({
+    productId: who.productId, subjectId: who.subjectId, treeId: dest.id,
+    extras: { memoOpen: true, skin: 'mind', extra: { loose, moments: {} } }
+  });
+  const moved = relocated(origin.tree, dest, origin.momentId);
+  await assert.rejects(
+    put(stateOf(moved.to), saved.revision, 'vanish'),
+    (error) => error.status === 409 && error.code === 'memo_park_full'
+  );
+  const current = await repo.load({ productId: who.productId, subjectId: who.subjectId });
+  assert.equal(current.revision, saved.revision);
+  assert.ok(current.doc.trees.some((tree) => tree.id === origin.tree.id));
+  const source = await extras.get({ ...who, treeId: origin.tree.id });
+  const target = await extras.get({ ...who, treeId: dest.id });
+  assert.equal(source.moments[origin.momentId].memo, '비밀 메모');
+  assert.equal(target.memoOpen, true);
+  assert.equal(target.loose.length, 200);
+  assert.equal(target.loose.some((item) => item.text === '비밀 메모'), false);
+});
+
+test('원래 트리가 없어지고 메모가 2000자를 넘으면 저장을 거절한다', async () => {
+  const { extras, who, put, repo } = setup();
+  const origin = withChild(makeTree('긴 원래'));
+  const dest = makeTree('긴 받는');
+  const saved = await put(stateOf(origin.tree, dest), 0, 'boot-long');
+  const long = '가'.repeat(2001);
+  await extras.save({
+    productId: who.productId, subjectId: who.subjectId, treeId: origin.tree.id,
+    extras: { memoOpen: false, extra: { loose: [], moments: { [origin.momentId]: { memo: long, shape: '하트' } } } }
+  });
+  await extras.save({
+    productId: who.productId, subjectId: who.subjectId, treeId: dest.id,
+    extras: { memoOpen: true, skin: 'mind', extra: { loose: [], moments: {} } }
+  });
+  const moved = relocated(origin.tree, dest, origin.momentId);
+  await assert.rejects(
+    put(stateOf(moved.to), saved.revision, 'vanish-long'),
+    (error) => error.status === 409 && error.code === 'memo_park_full'
+  );
+  const current = await repo.load({ productId: who.productId, subjectId: who.subjectId });
+  assert.equal(current.revision, saved.revision);
+  assert.equal((await extras.get({ ...who, treeId: origin.tree.id })).moments[origin.momentId].memo, long);
+  assert.equal((await extras.get({ ...who, treeId: dest.id })).memoOpen, true);
+});
+
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 const PUBLIC_URL = pathToFileURL(ROOT_DIR + 'public').href;
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s,c,n){if(s.startsWith('/v41/'))return {url:${JSON.stringify(PUBLIC_URL)}+s,shortCircuit:true};return n(s,c)}`));
