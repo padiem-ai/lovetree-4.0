@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont , launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { installFakeYouTube } from './helpers/tree-2237.mjs';
 
@@ -1415,4 +1415,190 @@ test('#3063 M4b /v51/ 보드 · 달력 · 길: 여섯 말에서 빈 값 · 코�
     assert.deepEqual(dev.errors, [], lang + ': 화면 오류 0'); await dev.ctx.close();
   }
   if (waiting.size) console.log('[v51 M4b] 번역 대기(ko 로 보임): ' + [...waiting].join(', '));
+});
+
+// #3063 M3 러브트리 5.1 러비(/v51/lovees) · 사람(/v51/p/이름) · 팔로우.
+test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·모으기·하루 한 번 빠졌다·차단 제외·손님 잠금·여섯 말(1366·390)', { skip: REQUIRE ? false : skip, timeout: 150000 }, async (t) => {
+  const key = (c) => 'share' + c.repeat(20);
+  const people = { a: '에스파 카리나 무대', b: '에스파 카리나 리센느 원이', c: '아이유 무대' };
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' },
+    moments: Object.entries(people).map(([c, title]) => ({ id: 'm3' + c, videoId: VIDEO, shareId: key(c.toUpperCase()), treeTitle: 'tree ' + c, title, note: 'note ' + c, startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_' + c } })),
+    people: Object.keys(people).map((c) => ({ owner: { handle: 'tester_' + c }, card: { shareId: key(c.toUpperCase()), title: 'tree ' + c } }))
+  });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const stamp = '2026-12-20T00:00:00.000Z';
+  for (const [c, title] of Object.entries(people)) {
+    const id = 'tree' + c, subjectId = 'subject-' + c;
+    const saved = await server.repo.commit({ productId: 'lovetree', subjectId, doc: { version: 1, prefs: {}, trees: [{ id, subject: 'x', title: 'tree ' + c, createdAt: stamp, updatedAt: stamp, coverMomentId: id + '-m1', moments: [{ id: id + '-m1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title, note: 'note ' + c, emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null }, { id: id + '-m2', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '둘째 영상', note: 'second ' + c, emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: id + '-m1' }] }] }, expectedRevision: 0, clientKey: 'm3-' + id, requestHash: 'h-' + id });
+    assert.equal(saved.status, 'saved');
+    await server.publish({ subjectId, treeId: id, shareId: key(c.toUpperCase()) });
+  }
+  await server.peopleService.setCollect({ subjectId: 'subject-b', body: { person: 'karina', on: true } });
+
+  // 가로 넘침 0 · 누름 칸 44px · 빈 값 글자 0 · 내부 번호와 이메일 0
+  const fits = async (p, scope, at) => {
+    await p.evaluate((s) => { document.querySelector(s).scrollTop = 0; }, scope);
+    const hits = await p.evaluate(auditHitOwners, { within: scope });
+    assert.ok(hits.count > 3, at + ': 잰 단추 ' + hits.count);
+    assert.ok(hits.overflowX <= 0, at + ': 가로 넘침 ' + hits.overflowX);
+    assert.deepEqual(hits.small, [], at + ': 누름 칸 44px');
+    assert.deepEqual(hits.misses, [], at + ': 누름 칸을 가리는 것 0');
+    assert.deepEqual(hits.overlaps, [], at + ': 누름 칸 겹침 0');
+    const seen = await p.evaluate((s) => { const e = document.querySelector(s); return { over: e.scrollWidth - e.clientWidth, html: e.outerHTML, text: e.innerText }; }, scope);
+    assert.ok(seen.over <= 0, at + ': 화면 칸 넘침 ' + seen.over);
+    assert.doesNotMatch(seen.text, /undefined|\bnull\b|NaN/, at + ': 빈 값 글자');
+    assert.doesNotMatch(seen.html, /subject-[abc]|[\w.]+@[\w-]+\.\w/, at + ': 공개 아이디만');
+  };
+  const follow = (who) => '#lvBody .loveeCard2[data-lovee="' + who + '"] .cardFollow';
+  const pressed = (p, who, on) => p.waitForFunction(({ s, on }) => { const b = document.querySelector(s); return b && getComputedStyle(b).visibility === 'visible' && b.getAttribute('aria-pressed') === String(on); }, { s: follow(who), on }, { timeout: 10000 });
+  const personReady = (p) => p.waitForFunction(() => document.querySelectorAll('#pnRail .pnCard').length > 0 && document.getElementById('pnCollect').hasAttribute('aria-pressed'), null, { timeout: 20000 });
+
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p, go, errors } = dev;
+    p.on('console', (m) => { if (m.type() === 'error') errors.push('console ' + m.text() + ' ' + m.location().url); });
+    // 1) 열자마자 '불러오는 중' + 러비 목록을 바로 부른다: 공개 트리 목록을 붙잡아 두어도 카드가 먼저 나온다.
+    let openLovees, openTrees; const lovees = new Promise((r) => { openLovees = r; }), trees = new Promise((r) => { openTrees = r; });
+    await p.route('**/api/v5/lovees', async (r) => { await lovees; await r.continue(); });
+    await p.route('**/api/public/moments**', async (r) => { await trees; await r.continue(); });
+    const asked = p.waitForRequest('**/api/v5/lovees', { timeout: 20000 });
+    await go('/v51/lovees');
+    await p.locator('#lvBody .lvLoading').waitFor({ timeout: 20000 });
+    await asked;
+    assert.equal(await p.locator('#lvBody .lvLoading').getAttribute('role'), 'status', width + ': 불러오는 중을 읽어 준다');
+    openLovees();
+    await p.locator('#lvBody .loveeCard2').first().waitFor({ timeout: 10000 });
+    assert.equal(await p.locator('#lvBody .loveeCovers').count(), 0, width + ': 공개 트리보다 러비 카드가 먼저');
+    openTrees();
+    await p.locator('#lvBody .loveeCovers').first().waitFor({ timeout: 10000 });
+    await p.unroute('**/api/v5/lovees'); await p.unroute('**/api/public/moments**');
+    // 2) 카드: 내 카드에는 단추가 없고, 순위 숫자가 없고, 단추는 이름 옆 28px
+    await pressed(p, 'tester_b', false);
+    assert.equal(await p.locator(follow('tester_a')).count(), 0, width + ': 내 카드에는 팔로우 단추가 없다');
+    assert.equal(await p.locator('#lvBody em, #lvBody.lvRank').count(), 0, width + ': 순위 숫자 없음');
+    const look = () => p.evaluate((s) => { const b = document.querySelector(s), r = b.getBoundingClientRect(), h = b.closest('.loveeTop').querySelector('b').getBoundingClientRect(); return { h: r.height, bg: getComputedStyle(b).backgroundColor, beside: r.left >= h.right - 1 && r.top < h.bottom && r.bottom > h.top }; }, follow('tester_b'));
+    const off = await look();
+    assert.ok(Math.abs(off.h - 28) <= 0.6 && off.beside, width + ': 이름 옆 28px ' + JSON.stringify(off));
+    await fits(p, '#loveesPage', width + ' 러비');
+    // 3) 팔로우 → 새로 고침 → 취소 → 새로 고침
+    const fans = () => p.locator('#lvBody .loveeCard2[data-lovee="tester_b"] .loveeHead small').textContent();
+    await p.locator(follow('tester_b')).click();
+    await pressed(p, 'tester_b', true);
+    assert.match(await fans(), /팔로워 1/, width + ': 팔로워 수가 따라간다');
+    await p.mouse.move(0, 0);
+    await p.waitForFunction(({ s, bg }) => getComputedStyle(document.querySelector(s)).backgroundColor !== bg, { s: follow('tester_b'), bg: off.bg }, { timeout: 5000 });
+    await p.reload({ waitUntil: 'load' });
+    await pressed(p, 'tester_b', true);
+    assert.match(await fans(), /팔로워 1/, width + ': 새로 고쳐도 팔로워 수가 같다');
+    assert.deepEqual(await p.locator('#lvFollowing .lfDot').allTextContents(), ['Ttester_b'], width + ': 맨 위에 팔로우한 러비');
+    const dot = (s) => p.locator(s + ' .avatar').first().evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color]; });
+    assert.deepEqual(await dot('#lvBody .loveeCard2[data-lovee="tester_b"]'), await dot('#lvFollowing'), width + ': 카드 동그라미도 같은 색(글자가 바탕에 묻히지 않는다)');
+    await fits(p, '#loveesPage', width + ' 러비(팔로우 뒤)');
+    await p.locator('#lvSort button').nth(1).click();
+    assert.equal(await p.locator('#lvBody .loveeCard2').count(), 1, width + ': 팔로우 중만');
+    await p.locator('#lvSort button').first().click();
+    await p.locator(follow('tester_b')).click();
+    await pressed(p, 'tester_b', false);
+    await p.reload({ waitUntil: 'load' });
+    await pressed(p, 'tester_b', false);
+    assert.equal(await p.locator('#lvFollowing').isHidden(), true, width + ': 팔로우한 러비가 없으면 줄도 없다');
+    // 4) 찾기: 이름으로, 좋아하는 사람으로
+    await p.locator('#lvBody .loveeTags').first().waitFor({ timeout: 10000 });
+    for (const [word, want] of [['TESTER_C', ['tester_c']], ['아이유', ['tester_c']], ['zzz', []]]) {
+      await p.locator('#lvWords').fill(word);
+      assert.deepEqual(await p.locator('#lvBody .loveeHead b').allTextContents(), want, width + ': 찾기 ' + word);
+    }
+    await p.locator('#lvWords').fill('');
+    // 5) 좋아하는 사람 → 사람 화면
+    await p.locator('#lvBody .loveeCard2[data-lovee="tester_b"] .loveeTags button', { hasText: '에스파 카리나' }).click();
+    await p.waitForFunction(() => location.pathname === '/v51/p/karina', null, { timeout: 10000 });
+    await personReady(p);
+    assert.equal(await p.locator('#pnName').textContent(), '에스파 카리나');
+    assert.ok(await p.locator('#pnRail .pnCard').count() >= 1, width + ': 그 사람 순간');
+    assert.deepEqual(await p.locator('#pnWith .pnFace').allTextContents(), ['리센느 원이'], width + ': 같이 나온 사람');
+    assert.ok((await p.locator('#pnLovees b').allTextContents()).includes('tester_b'), width + ': 모으는 러비');
+    await p.locator('#pnSlot iframe').waitFor({ timeout: 10000 });
+    await fits(p, '#personPage', width + ' 사람');
+    // 6) 모으기와 '빠졌어'(하루 한 번)
+    assert.equal(await p.locator('#pnCollect').getAttribute('aria-pressed'), 'false');
+    await p.locator('#pnCollect').click();
+    await p.waitForFunction(() => document.getElementById('pnCollect').getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
+    for (const say of width === 1366 ? ['빠졌어요', '오늘은 이미 눌렀어요'] : ['오늘은 이미 눌렀어요']) {
+      await p.evaluate(() => { document.getElementById('toast').textContent = ''; });
+      await p.locator('#pnFall').click();
+      await p.waitForFunction((w) => document.getElementById('toast').textContent === w, say, { timeout: 10000 });
+      assert.equal(await p.locator('#pnFalls').textContent(), '오늘 빠진 사람 1', width + ': 하루 한 번만 센다');
+    }
+    await p.reload({ waitUntil: 'load' }); await personReady(p);
+    assert.equal(await p.locator('#pnCollect').getAttribute('aria-pressed'), 'true', width + ': 새로 고쳐도 모으는 중');
+    await p.locator('#pnCollect').click();
+    await p.waitForFunction(() => document.getElementById('pnCollect').getAttribute('aria-pressed') === 'false', null, { timeout: 10000 });
+    // 7) 담기 창을 열면 재생이 쉬고, 닫고 돌아오면 그 화면이 그대로다. 다른 화면으로 가면 재생기를 거둔다.
+    await p.locator('#pnRail .pnSave').first().click();
+    await p.locator('#composer').waitFor({ state: 'visible', timeout: 10000 });
+    await p.locator('#close').click();
+    await p.locator('#composer').waitFor({ state: 'hidden', timeout: 10000 });
+    await personReady(p);
+    assert.equal(await p.locator('#pnWait').isHidden(), true, width + ': 담기 창 뒤에 불러오는 중이 남지 않는다');
+    await p.locator('#pnBack').click();
+    await p.locator('#loveesPage').waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await p.locator('#pnSlot iframe').count(), 0, width + ': 떠나면 재생기를 거둔다');
+    // 8) 못 불러오면 '아직 러비가 없어요' 대신 다시 시도
+    if (width === 1366) {
+      assert.deepEqual(errors, [], width + ': 화면·콘솔 오류 0');
+      await p.route('**/api/v5/lovees', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
+      await go('/v51/lovees');
+      await p.locator('#lvBody .lvTrouble button').waitFor({ timeout: 20000 });
+      await p.unroute('**/api/v5/lovees');
+      await p.locator('#lvBody .lvTrouble button').click();
+      await p.locator('#lvBody .loveeCard2').first().waitFor({ timeout: 10000 });
+      // 9) 차단한 회원은 러비 목록에서도, 모으는 러비에서도 빠진다
+      const block = { productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-b' };
+      await server.communityRepo.blockOwner(block);
+      await go('/v51/lovees');
+      await p.locator('#lvBody .loveeCovers').first().waitFor({ timeout: 20000 });
+      assert.equal((await p.locator('#lvBody .loveeHead b').allTextContents()).includes('tester_b'), false, '차단한 러비 제외');
+      await go('/v51/p/karina'); await personReady(p);
+      assert.equal((await p.locator('#pnLovees b').allTextContents()).includes('tester_b'), false, '차단한 수집가 제외');
+      await server.communityRepo.unblockOwner(block);
+    } else assert.deepEqual(errors, [], width + ': 화면·콘솔 오류 0');
+    await dev.ctx.close();
+  }
+
+  // 손님: 주소로 열어도 첫 화면에 두고 로그인 창을 띄운다. 러비·사람 자료는 부르지 않는다.
+  for (const path of ['/v51/lovees', '/v51/p/karina']) {
+    const g = await page(browser, server.origin, { width: 390 });
+    const calls = []; g.p.on('request', (r) => { if (/\/api\/v5\/(lovees|people)/.test(r.url())) calls.push(r.url()); });
+    await g.go(path);
+    await g.p.locator('#join[open]').waitFor({ timeout: 20000 });
+    assert.equal(await g.p.evaluate(() => location.pathname), '/v51/', path + ': 손님은 첫 화면');
+    assert.ok(await g.p.locator('#loveesPage').isHidden() && await g.p.locator('#personPage').isHidden(), path + ': 잠긴 화면은 숨는다');
+    assert.deepEqual(calls, [], path + ': 손님은 자료를 부르지 않는다');
+    assert.deepEqual(g.errors, []);
+    await g.ctx.close();
+  }
+
+  // 여섯 말: 글이 그 말로 나오고(코드에 박힌 한글 0) 넘치지 않는다.
+  // 로그인은 한 번만 하고 주소의 ?lang= 으로 말을 바꾼다.
+  const dev = await langPage(browser, server.origin, 'ko');
+  const { p } = dev;
+  for (const lang of LANGS5) {
+    for (const [path, scope] of [['/v51/lovees', '#loveesPage'], ['/v51/p/karina', '#personPage']]) {
+      await dev.go(path + '?lang=' + lang);
+      if (scope === '#loveesPage') { await pressed(p, 'tester_b', false); await p.locator('#lvBody .loveeTags').first().waitFor({ timeout: 10000 }); } else await personReady(p);
+      for (const width of [1366, 390]) {
+        await p.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await fits(p, scope, lang + ' ' + width + ' ' + path);
+      }
+      if (lang !== 'ko') {
+        const text = await p.evaluate((s) => document.querySelector(s).innerText, scope);
+        assert.doesNotMatch(text, /[가-힣]/, lang + ' ' + path + ': 한글이 남지 않는다');
+      }
+    }
+    assert.deepEqual(dev.errors, [], lang + ': 화면 오류 0');
+  }
+  await dev.ctx.close();
 });
