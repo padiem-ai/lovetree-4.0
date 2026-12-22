@@ -37,6 +37,7 @@
  #treePage.bigStage{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px))}
  #treePage.bigStage #seeTop{padding-left:0;padding-top:40px}
  #treePage.bigStage #treeName{max-width:calc(100vw - 92px)}
+ #treePage.bigStage #treeShape:is([data-shape=book],[data-shape=lp]){margin-bottom:56px}   /* 아래 책등 · 커버가 댓글 · 메모 단추에 가리지 않게(#3063 v6.26) */
  #treePage.bigStage #see{right:8px;top:auto;bottom:calc(140px + env(safe-area-inset-bottom,0px));width:40vw!important;max-height:calc(100dvh - 260px)}
  #treePage.bigStage.upright #seeStage,#treePage.bigStage #seeStage.tall{max-height:30dvh!important}
  #treePage.bigStage.wTalk #see,#treePage.bigStage.wMemo #see{top:112px;bottom:auto;left:8px;right:8px;width:auto!important}
