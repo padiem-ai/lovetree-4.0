@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners, laySize, layBad, layWide, layTree, layOpen } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { installFakeYouTube } from './helpers/tree-2237.mjs';
 
@@ -35,25 +35,13 @@ test('#3021 발견 화면: 놀이에서 올리기(공개 범위·공개 아이�
     await x.p.locator('#arcade').locator('.askPlay').click();
     await x.p.locator('#arcade').locator('[data-a="3"]').waitFor({ timeout: 10000 });
   };
-  // 1) B(390): 아직 공개 발견이 없을 때 보기 → '러브트리 추천' 예시가 뜬다.
+  // 1) B(390): 아직 공개 발견이 없을 때 보기 → 지어낸 예시 대신 없다고 말하고 올리는 길을 보인다.
   const b = await openAs('subject-b', 390);
-  await b.p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
-  await b.p.waitForTimeout(650); await skip(b);
-  await b.p.locator('#arcade').locator('.askPlay').click();
+  await openWatch(b);
   await b.p.locator('#arcade').locator('[data-a="4"]').click();
-  await b.p.locator('#arcade').locator('.discPick').waitFor({ timeout: 8000 });
-  assert.equal(await b.p.locator('#arcade').locator('.discPick').textContent(), '러브트리 추천', '공개 글이 없을 때 예시에 러브트리 추천 표시');
-  // #3045 5): 예시 카드의 반응 단추는 서버로 보내지 않고 '예시라 반응할 수 없어요' 안내만 띄운다.
-  let exReq = 0;
-  const onEx = (req) => { if (req.method() !== 'GET' && /\/api\/v5\/discoveries/.test(req.url())) exReq += 1; };
-  b.p.on('request', onEx);
-  await b.p.locator('#arcade').locator('#discFell').click();
-  await b.p.waitForFunction(() => /예시라 반응할 수 없어요/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 5000 });
-  await b.p.locator('#arcade').locator('#discSaved').click();
-  await b.p.waitForTimeout(250);
-  b.p.off('request', onEx);
-  assert.equal(exReq, 0, '예시 반응은 서버 요청 0');
-  assert.match(await b.p.locator('#arcade').locator('.discCounts').textContent(), /나도 빠졌어 0 · 저장 0/, '예시 수는 그대로');
+  await b.p.locator('#arcade').locator('.discNone').waitFor({ timeout: 8000 });
+  assert.equal(await b.p.locator('#arcade').locator('#discPostFirst').count(), 1, '첫 발견을 올리는 길');
+  assert.equal(await b.p.locator('#arcade').locator('#discFell, #discSaved, .discCounts, .discOwner').count(), 0, '예시 발견·지어낸 수가 없다');
   await b.p.locator('#arcade').locator('#discClose').click();
   // 2) A(1366): 뭐야, 이 사람? → [발견으로 올리기] → 제목·이유·공개 범위(공개) → 올리기.
   const a = await openAs('subject-a', 1366);
@@ -1603,6 +1591,112 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
   await dev.ctx.close();
 });
 
+// #3063 v51 배치 1: 768×1024 태블릿 사람 화면에서 영상 칸이 옆 칸을 밀어 내지 않게 — 글·단추가 화면 안에 있고 누름 칸 44px.
+test('#3063 v51 배치 1: 768×1024 사람 화면의 글 칸과 담기·소리·트리 단추가 화면 안에 있다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const SHARE = 'share' + 'A'.repeat(20), stamp = '2026-12-20T00:00:00.000Z', id = 'treea';
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a' },
+    moments: [{ id: 'm3a', videoId: VIDEO, shareId: SHARE, treeTitle: 'tree a', title: '에스파 카리나 무대', note: 'note a', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_a' } }],
+    people: [{ owner: { handle: 'tester_a' }, card: { shareId: SHARE, title: 'tree a' } }]
+  });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const moments = [
+    { id: id + '-m1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '에스파 카리나 무대', note: 'note a', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null },
+    { id: id + '-m2', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '둘째 영상', note: 'note b', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: id + '-m1' }
+  ];
+  assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-a', doc: { version: 1, prefs: {}, trees: [{ id, subject: 'x', title: 'tree a', createdAt: stamp, updatedAt: stamp, coverMomentId: id + '-m1', moments }] }, expectedRevision: 0, clientKey: 'm3-' + id, requestHash: 'h-' + id })).status, 'saved');
+  await server.publish({ subjectId: 'subject-a', treeId: id, shareId: SHARE });
+  const dev = await device(browser, server.origin, { width: 768 });
+  const { p } = dev;
+  await p.setViewportSize({ width: 768, height: 1024 });
+  await dev.go('/v51/p/karina');
+  await p.waitForFunction(() => !document.getElementById('personPage').hidden && document.querySelectorAll('#pnRail .pnCard').length > 0 && document.getElementById('pnCollect').hasAttribute('aria-pressed'), null, { timeout: 20000 });
+  await p.waitForTimeout(250);
+  const got = await p.evaluate(() => {
+    const box = (sel) => { const e = document.querySelector(sel), r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; };
+    const ids = ['pnNow', 'pnLine', 'pnKeep', 'pnSound', 'pnTree'];
+    const boxes = Object.fromEntries(ids.map((id) => [id, box('#' + id)]));
+    const page = document.getElementById('personPage');
+    const overlaps = [];
+    for (const a of ['pnKeep', 'pnSound', 'pnTree']) for (const b of ['pnKeep', 'pnSound', 'pnTree']) if (a < b) {
+      const x = boxes[a], y = boxes[b], ox = Math.min(x.right, y.right) - Math.max(x.x, y.x), oy = Math.min(x.bottom, y.bottom) - Math.max(x.y, y.y);
+      if (ox > 0.5 && oy > 0.5) overlaps.push(a + '/' + b);
+    }
+    return { boxes, overlaps, overflow: page.scrollWidth - page.clientWidth };
+  });
+  assert.ok(got.boxes.pnNow.w >= 200 && got.boxes.pnLine.w >= 100, '768: 글 칸과 제목 줄에 폭이 있다 ' + JSON.stringify(got.boxes));
+  for (const id of ['pnKeep', 'pnSound', 'pnTree']) {
+    const b = got.boxes[id];
+    assert.ok(b.w >= 44 && b.h >= 44, '768: ' + id + ' 누름 칸 44px 이상 ' + b.w.toFixed(1) + '×' + b.h.toFixed(1));
+    assert.ok(b.x >= 0 && b.right <= 768.5, '768: ' + id + ' 화면 안 ' + b.x.toFixed(1) + '~' + b.right.toFixed(1));
+  }
+  assert.deepEqual(got.overlaps, [], '768: 사람 화면 단추 겹침 0');
+  assert.ok(got.overflow <= 0, '768: 사람 화면 가로 넘침 0 (' + got.overflow + ')');
+  assert.deepEqual(dev.errors, [], '768: 화면 오류 0');
+  await dev.ctx.close();
+});
+
+const layBrowser = async (t, opts = {}) => {
+  const server = await startV5Server({ root: SITE, ...opts });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  return { server, browser };
+};
+
+test('#3063 v51 배치 3: 릴 머리 단추가 잘리지 않고 재생 단추와 겹치지 않는다(가로·세로 영상)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  for (const lang of LANGS5) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    await dev.go('/v51/reel?lang=' + lang);
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('rlEnd').textContent, null, { timeout: 20000 });
+    for (const tall of [true, false]) for (const [w, h] of [[320, 640], [360, 640], [390, 844], [768, 1024], [1366, 768]]) {
+      await p.evaluate((tall) => document.getElementById('rlCard').classList.toggle('tall', tall), tall);
+      await laySize(p, w, h);
+      assert.deepEqual(await layBad(p, '#rlCard'), [], lang + ' ' + w + (tall ? ' 세로' : ' 가로'));
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});
+
+test('#3063 v51 배치 18: 대문 머리줄이 넘치지 않고 계정 단추가 화면 안에 있다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  for (const lang of LANGS5) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    await dev.go('/v51/door?lang=' + lang);
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('door').shadowRoot?.querySelector('#account')?.getClientRects().length, null, { timeout: 20000 });
+    for (const wide of [false, true]) {
+      if (wide) await layWide(p, 'door');
+      for (const w of wide ? [360, 640, 768] : [360, 640, 768, 844, 1366]) {
+        await laySize(p, w, 900);
+        assert.deepEqual(await layBad(p, 'door'), [], lang + ' ' + w + (wide ? ' 넓은 글꼴' : ''));
+        assert.equal(await p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#mast .to41,#mast .verSwitch a[data-ver="41"],#mast .verOpen')].some((e) => e.getClientRects().length > 0)), true, lang + ' ' + w + ': 4.1 로 가는 길이 남는다');
+      }
+    }
+    await dev.ctx.close();
+  }
+});
+
+test('#3063 v51 배치 머리줄: 글꼴이 늦게 넓어져도 761~1024 에서 메뉴가 오른쪽 단추를 덮지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  for (const lang of LANGS5) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    await dev.go('/v51/?lang=' + lang);
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('aiGo'), null, { timeout: 20000 });
+    for (const w of [761, 768, 1024]) {
+      await p.evaluate(() => document.getElementById('layWide')?.remove());
+      await laySize(p, w, 900);
+      assert.deepEqual(await layBad(p, '#homeTop'), [], lang + ' ' + w);
+      await layWide(p, 'home');
+      await p.waitForTimeout(150);
+      assert.deepEqual(await layBad(p, '#homeTop'), [], lang + ' ' + w + ' 넓은 글꼴');
+    }
+    await dev.ctx.close();
+  }
+});
+
 // #3063: 목록이 실패를 '정말 없음'으로 속이지 않는다 — 연결 끊김·3초 지연·500·다시 시도, 보이던 목록은 유지.
 test('#3063 목록 오류: 연결 끊김·3초 지연·500 에서 불러오는 중·다시 시도가 보이고, 다시 시도하면 그 자리에서 되살아난다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const SHARE = 'share' + 'L'.repeat(20);
@@ -1911,4 +2005,41 @@ test('#3063 제재 거절: 다섯 제재 안내 한 번·쓰던 댓글 유지·�
   await closeRights(q);
   assert.deepEqual(v5dev.errors, [], '5 제재 시험 화면·콘솔 오류 0');
   await v5dev.ctx.close();
+});
+
+test('#3063 v51 배치 12: 회전 카드의 제목이 잘리지 않고 넘기는 단추가 카드 안에 다 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  const dev = await langPage(browser, server.origin, 'ko'), { p } = dev, key = await layTree(p, 'index');
+  for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1366, 768]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await layOpen(dev, key);
+    await p.waitForFunction(() => document.getElementById('treeShape').lime?.el.querySelector('.index .page.front b'), null, { timeout: 10000 });
+    const bad = await p.evaluate(() => {
+      const el = document.getElementById('treeShape').lime.el, bad = [], canvas = el.querySelector('.canvas').getBoundingClientRect();
+      for (const b of el.querySelectorAll('.words b')) if (b.scrollHeight > b.clientHeight + 2) bad.push('제목 ' + b.scrollHeight + '>' + b.clientHeight);
+      const title = el.querySelector('.page.front b').getBoundingClientRect();
+      for (const b of el.querySelectorAll('.turns button')) { const r = b.getBoundingClientRect(); if (r.bottom > canvas.bottom + 0.5 || r.right > canvas.right + 0.5) bad.push('단추 밖'); if (r.left < title.right && r.top < title.bottom && r.bottom > title.top) bad.push('단추가 제목을 덮음'); }
+      return bad;
+    });
+    assert.deepEqual(bad, [], String(w));
+  }
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3063 v51 배치 14: 전체 지도 카드의 제목이 잘리지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  for (const lang of ['ko']) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    await layOpen(dev, await layTree(p), lang);
+    await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.heart,.core,[data-full]').click());
+    await p.waitForFunction(() => Detail.open, null, { timeout: 5000 });
+    for (const [w, h] of [[360, 640], [390, 844], [768, 1024]]) for (const kind of ['ring', 'bundle', 'story']) {
+      await laySize(p, w, h);
+      await p.locator('.mapKinds [data-kind=' + kind + ']').click();
+      await p.waitForTimeout(150);
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.dc .wd b')].filter((b) => b.getClientRects().length && b.getBoundingClientRect().left < innerWidth && b.scrollHeight > b.clientHeight + 2).map((b) => b.textContent + ' ' + b.scrollHeight + '>' + b.clientHeight)), [], lang + ' ' + w + ' ' + kind);
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
 });

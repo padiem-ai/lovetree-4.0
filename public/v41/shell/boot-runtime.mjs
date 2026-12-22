@@ -8,7 +8,7 @@ import {unreadableTreeBackupNotice} from "./notice-runtime.mjs";
 import {isPersonHash,isPersonVisitHash,parsePersonHash} from "../person-route.mjs";
 import {uploadsEnabled} from "../private-upload.mjs";
 import {t} from "../i18n/index.mjs";
-import {buildBackupFile, fetchOwnExtras, fileContainsPrivateMemo} from "../backup-file.mjs";
+import {backupFileFromRead, fetchOwnExtras, fileContainsPrivateMemo} from "../backup-file.mjs";
 
 async function confirmPrivateMemo(message){
   if(typeof globalThis.LT41Confirm?.ask==='function')return globalThis.LT41Confirm.ask(message);
@@ -24,24 +24,50 @@ export function createBootRuntime(ctx){
    return backupAsync(data);
   }
   async function backupAsync(data){
-   let failed=0, extras=null;
-   if(ctx.member?.snapshot?.().owned&&Array.isArray(data.trees)&&data.trees.length){
-    const loaded=await fetchOwnExtras(data.trees.map(tree=>tree&&tree.id).filter(id=>typeof id==='string'&&id));
-    extras=loaded.byTree;
-    failed=loaded.failed;
+   const stop={aborted:false};
+   const doc=typeof document?.getElementById==='function'?document:null;
+   const trigger=doc?.getElementById('advanced-backup')||null;
+   const note=doc?.getElementById('settings-backup-progress')||null;
+   const stopBtn=doc?.getElementById('settings-backup-stop')||null;
+   if(stopBtn)stopBtn.onclick=()=>{stop.aborted=true;};
+   const paint=(text,show)=>{
+    if(note){note.hidden=!show;note.textContent=show?text:'';}
+    if(stopBtn)stopBtn.hidden=!show;
+   };
+   if(trigger)trigger.disabled=true;
+   try{
+    let failed=0, extras=null, stopped=false;
+    if(ctx.member?.snapshot?.().owned&&Array.isArray(data.trees)&&data.trees.length){
+     const ids=data.trees.map(tree=>tree&&tree.id).filter(id=>typeof id==='string'&&id);
+     const loaded=await fetchOwnExtras(ids, globalThis.fetch, {
+      signal:stop,
+      onProgress({done,total,waiting}){
+       const show=total>120||waiting;
+       paint(t('settings.backupProgress',{done,total}),show);
+      }
+     });
+     paint('',false);
+     extras=loaded.byTree;
+     failed=loaded.failed;
+     stopped=loaded.stopped;
+    }
+    const file=backupFileFromRead(data, {byTree:extras, stopped, failed});
+    if(!file)return false;
+    if(fileContainsPrivateMemo(file)){
+     const agreed=await confirmPrivateMemo(t('settings.backupPrivate'));
+     if(!agreed)return false;
+    }
+    const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}));
+    a.href=url;a.download='lovetree-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);
+    if(failed)(0,ctx.notify)(t('settings.backupExtrasFailed',{count:failed}));
+    const warning=unreadableTreeBackupNotice(ctx.quarantinedTreeCount);
+    // 설정 화면 안에서는 클릭 확인 줄 하나로 알린다. 다른 백업 입구는 기존 토스트를 쓴다.
+    if(warning&&!document.getElementById('account-settings')?.open)(0,ctx.notify)(warning,{hold:true});
+    return true;
+   }finally{
+    paint('',false);
+    if(trigger)trigger.disabled=false;
    }
-   const file=buildBackupFile(data, extras);
-   if(fileContainsPrivateMemo(file)){
-    const agreed=await confirmPrivateMemo(t('settings.backupPrivate'));
-    if(!agreed)return false;
-   }
-   const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}));
-   a.href=url;a.download='lovetree-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);
-   if(failed)(0,ctx.notify)(t('settings.backupExtrasFailed',{count:failed}));
-   const warning=unreadableTreeBackupNotice(ctx.quarantinedTreeCount);
-   // 설정 창 안에서는 클릭 확인 줄 하나로 알린다. 다른 백업 입구는 기존 토스트를 쓴다.
-   if(warning&&!document.getElementById('account-settings')?.open)(0,ctx.notify)(warning,{hold:true});
-   return true;
   }
 
   function openAssets(opener=document.activeElement){if(!uploadsEnabled())return;if(!ctx.member?.snapshot().owned){(0,ctx.notify)('로그인한 뒤 내가 올린 사진·영상을 확인할 수 있어요.');return;}ctx.shellDialogs.rememberOpener(opener);(0,ctx.panel)('account-assets');ctx.uploads.openAssets();}

@@ -118,7 +118,7 @@
 .mind .twig .node[aria-pressed=true]{outline:6px solid #ffcf3a;outline-offset:3px;box-shadow:0 0 26px #f3cc5c56}
 .mind .twig .node u{color:#332935;background:#fffdfa;min-width:44px;font-size:23px;font-weight:850;box-shadow:0 4px 12px #30143022}
 .mind .twig .node[aria-pressed=true] u{color:#292213;background:#ffdc48}
-.mind .twig .bud{background:var(--map-bud,#f9fff5);color:var(--map-plus,#408452);border-color:var(--map-plus,#69ac7c);box-shadow:0 7px 18px #17102911}
+.mind .twig .bud{background:var(--map-bud,#f9fff5);color:var(--map-plus,#408452);border-color:var(--map-plus,#69ac7c);box-shadow:0 7px 18px #17102911;min-width:44px;min-height:44px}
 .mind .twig .bud:hover{color:#232718;background:#ffde44;border-style:solid;border-color:#ffde44}
 .mind .zoom{background:var(--map-card,#fffe);color:var(--map-ink,#40384b);box-shadow:0 4px 14px #140c3214;border:1px solid #978ab629;backdrop-filter:blur(14px)}
 .mind .zoom button{font-weight:680}
