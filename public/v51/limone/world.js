@@ -1,0 +1,15 @@
+// 세계 지도: 3.5도마다 점 하나(위도 76 ~ -54, 경도 -168 ~ 180). 대륙의 모양을 대강 딴 것이라 국경은 그리지 않는다.
+// 나라 이름은 브라우저가 아는 이름(Intl.DisplayNames)으로 쓴다. 나라는 사용자가 고른 것만 쓰고 어디서도 짐작하지 않는다.
+const rows='00000001ffe00000000e00000 000000c0ffe000000fffff800 3ffe00707f0003c03ffffffff 7fffff8c38001ffffffffffff 7fffffc010003fffffffffff8 38fffc3c00003fffffffff860 001ffe3f00011ffffffffe040 000fffff0003bfffffffff800 0007ffff0001ffffffffff000 0007fffc0000ff8ffffffe000 0007fff000038bfffffff8000 0003ffe0000300ffffffec800 0001ffc00001f81fffffe2000 0000ff800003ffdfffffe0000 000078400007ffdeffffe0000 00003820000fffff0fffd0000 00003908000fffef079e00000 00000600000ffffe070f00000 00000180000ffff8020f10000 0000001e0007fffe000a10000 0000003f0003fffc010400000 0000003fc0001ff80000c0000 0000003fe0001ff00004d0000 0000007ffc001ff0000201800 0000003ffc001ff0000380e00 0000001ffc000ff0000000800 0000000ffc000ff200000f800 0000000ff8000fe600001fc00 0000000ff0000fe400007fe00 0000000fe00007c000007ff00 0000000fc000078000007ff00 0000000f8000078000007bf00 0000000f00000000000000e00 0000001e00000000000000002 0000001c00000000000000004 0000001c00000000000000000 0000000800000000000000000 0000000000000000000000000'.split(' ');
+const dots=rows.flatMap((r,j)=>[...r].flatMap((c,k)=>[8,4,2,1].flatMap((b,i)=>parseInt(c,16)&b?[[k*4+i,j]]:[])));
+export const LANDS=new Map('KR128,36 JP138,36 TW121,24 CN105,34 HK114,22 MN104,47 PH122,13 VN107,15 TH101,15 MY102,4 SG104,1 ID110,-6 IN78,22 PK70,30 BD90,24 NP84,28 LK81,7 KZ68,48 UZ64,41 SA45,24 AE54,24 TR34,39 IL35,31 EG30,27 MA-6,32 NG8,9 KE38,0 ZA24,-30 RU70,60 UA32,49 PL20,52 DE10,51 NL5,52 BE4,50 FR2,47 ES-4,40 PT-8,40 IT12,43 GB-2,53 IE-8,53 SE15,62 NO9,61 FI26,63 DK9,56 AT14,47 CH8,47 CZ15,50 HU19,47 RO25,46 GR22,39 US-98,39 CA-106,56 MX-102,23 GT-90,15 CU-78,22 DO-71,19 CO-73,4 VE-66,7 EC-78,-1 PE-76,-9 BO-65,-17 BR-52,-10 PY-58,-23 CL-71,-33 AR-64,-34 UY-56,-33 AU134,-25 NZ174,-40'.split(' ').map(t=>{const [x,y]=t.slice(2).split(',');return [t.slice(0,2),[+x,+y]]}));
+const COLS=100,ROWS=38;
+export const landName=code=>{try{return new Intl.DisplayNames([document.documentElement.lang||'ko'],{type:'region'}).of(code)}catch{return code}};
+// 나라 고르기: 이름 차례. 고르지 않아도 된다.
+export const landOptions=(now='')=>'<option value="">'+T('country')+'</option>'+[...LANDS.keys()].map(c=>[c,landName(c)]).sort((a,b)=>a[1].localeCompare(b[1],document.documentElement.lang||'ko')).map(([c,n])=>'<option value="'+c+'"'+(c===now?' selected':'')+'>'+n+'</option>').join('');
+globalThis.Lands={name:landName,options:landOptions,world:(w,h)=>world(w,h)};
+// 지도를 w × h 안에 맞춘다. at(나라) 는 그 나라 점의 자리
+export function world(w,h){
+ const s=Math.min(w/COLS,h/ROWS),x0=(w-COLS*s)/2,y0=(h-ROWS*s)/2,put=(lon,lat)=>[x0+((lon+168)/3.5+.5)*s,y0+((76-lat)/3.5+.5)*s];
+ return {s,at:code=>{const p=LANDS.get(code);return p&&put(...p)},ink:(color,alpha=.3)=>'<path fill="'+color+'" opacity="'+alpha+'" d="'+dots.map(([x,y])=>{const a=(x0+(x+.5)*s).toFixed(1),b=(y0+(y+.5)*s).toFixed(1),r=s*.34;return 'M'+(a-r).toFixed(1)+' '+b+'a'+r.toFixed(2)+' '+r.toFixed(2)+' 0 1 0 '+(2*r).toFixed(2)+' 0a'+r.toFixed(2)+' '+r.toFixed(2)+' 0 1 0 '+(-2*r).toFixed(2)+' 0'}).join('')+'"/>'}
+}

@@ -66,3 +66,39 @@
  html[lang] .app-header .main-nav>button#community-menu{width:132px;padding:0}
  html[lang] .app-header .main-nav #community-menu .community-menu-label{display:inline}
 }
+/* #3083: 넓은 화면(1200px 이상)의 화면 탭과 러브트리 5 단추는 말마다 글자 폭이 달라, 내용만큼 넓히면(width:auto)
+   웹 글꼴이 첫 그림 뒤에 오는 느린 연결에서 폭이 변해 .tree-frame·.main-nav 가 6~10px 밀린다(#1026 시험).
+   #1433 이 세운 방식대로 마지막 글꼴로 잰 폭을 처음부터 쓴다 — 말마다 고정 폭을 두고, 긴 말은 글자만 줄인다.
+   값은 여섯 말 × 1440 실측(글꼴 도착 뒤)에 1px 여유를 둔 것이고, 좌우 여백 10px 를 지킨다(#2562 시험).
+   781~1199px 는 자리가 좁아 #3031 규칙(최소 폭 + 내용만큼)을 그대로 둔다. */
+@media(min-width:1200px){
+ .app-header #tree-views > button[data-view]{width:47px;min-width:47px;padding:0 10px;box-sizing:border-box;overflow:hidden}
+ .app-header #tree-views > button[data-view="track59-sketchbook.html"]{width:44px;min-width:44px}
+ html[lang="en"] .app-header #tree-views > button[data-view]{width:67px;min-width:67px}
+ html[lang="en"] .app-header #tree-views > button[data-view="track32-bookshelf.html"]{width:72px;min-width:72px}
+ html[lang="en"] .app-header #tree-views > button[data-view="track58-pinboard.html"]{width:64px;min-width:64px}
+ html[lang="ja"] .app-header #tree-views > button[data-view]{width:65px;min-width:65px}
+ html[lang="ja"] .app-header #tree-views > button[data-view="track32-bookshelf.html"]{width:51px;min-width:51px}
+ html[lang="ja"] .app-header #tree-views > button[data-view="track59-sketchbook.html"]{width:44px;min-width:44px}
+ html[lang="es"] .app-header #tree-views > button[data-view]{width:85px;min-width:85px}
+ html[lang="es"] .app-header #tree-views > button[data-view="track61-tree.html"]{width:55px;min-width:55px}
+ html[lang="es"] .app-header #tree-views > button[data-view="track59-sketchbook.html"]{width:54px;min-width:54px}
+ html[lang="es"] .app-header #tree-views > button[data-view="track56-network.html"]{width:58px;min-width:58px}
+ html[lang="pt"] .app-header #tree-views > button[data-view]{width:85px;min-width:85px}
+ html[lang="pt"] .app-header #tree-views > button[data-view="track61-tree.html"]{width:64px;min-width:64px}
+ html[lang="pt"] .app-header #tree-views > button[data-view="track58-pinboard.html"]{width:61px;min-width:61px}
+ html[lang="pt"] .app-header #tree-views > button[data-view="track59-sketchbook.html"]{width:54px;min-width:54px}
+ html[lang="pt"] .app-header #tree-views > button[data-view="track56-network.html"]{width:58px;min-width:58px}
+ html[lang="th"] .app-header #tree-views > button[data-view]{width:67px;min-width:67px}
+ html[lang="th"] .app-header #tree-views > button[data-view="track61-tree.html"]{width:45px;min-width:45px}
+ html[lang="th"] .app-header #tree-views > button[data-view="track58-pinboard.html"]{width:52px;min-width:52px}
+ html[lang="th"] .app-header #tree-views > button[data-view="track59-sketchbook.html"]{width:60px;min-width:60px}
+ html[lang="th"] .app-header #tree-views > button[data-view="track56-network.html"]{width:54px;min-width:54px}
+ /* 러브트리 5 단추 — 말마다 고정 폭(실측 + 1px). */
+ .app-header>#header-v5{width:83px;min-width:83px;padding:0 6px;box-sizing:border-box;overflow:hidden}
+ html[lang="en"] .app-header>#header-v5{width:93px;min-width:93px}
+ html[lang="ja"] .app-header>#header-v5{width:103px;min-width:103px}
+ html[lang="es"] .app-header>#header-v5{width:93px;min-width:93px}
+ html[lang="pt"] .app-header>#header-v5{width:93px;min-width:93px}
+ html[lang="th"] .app-header>#header-v5{width:93px;min-width:93px}
+}

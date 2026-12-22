@@ -1,0 +1,94 @@
+import {lemon,icon,esc,photo} from '/v5/limone/views/kit.js';
+// #3063 M4a-2: 디자인 v6.17 의 보기 공통(나무 loveDraw · 끌어 바꾸기 swap · dragOrder). 접근성 이름은 /v5/ 처럼 esc() 로 감싼다.
+import {grown,marks} from './mind.js';
+export function mount(host,tree,options,kind,html,init=()=>{}){
+ const {selected=0,onPick,onAdd,mode='small'}=options;
+ const items=tree.items,n=items.length,start=options.from??Math.floor(selected/30)*30,rows=items.slice(start,start+30);
+ const move=i=>onPick((i+n)%n),can=!!onAdd&&rows.length<30,mascot=lemon(tree.characterId||0);
+ // 메모가 있는 순간에는 작은 종이가 붙는다(memo.js 가 잡고 옮긴다).
+ const slip=m=>m.memo?'<em class="slip" data-fold="'+(tree.fold?.[m.momentKey]||'')+'" data-slip="'+m.momentKey+'">'+esc(m.memo)+'</em>':'';
+ const tile=(i,k='',big=false)=>'<button class="node '+k+'" data-pick="'+i+'" aria-label="'+esc(items[i].label||T('nthMoment',i+1))+'" aria-pressed="'+(i===selected)+'">'+photo(items[i],big)+'<u>'+(i+1)+'</u>'+slip(items[i])+'</button>';
+ const plus=can?'<button class="bud" data-add aria-label="'+esc(T('saveOnAnEmptyBranch'))+'">+</button>':'';
+ const ctx={host,tree,items,n,rows,start,selected,mode,tile,plus,mascot,move,slip,onAdd,onLook:options.onLook||(()=>{}),order:options.onOrder,hold:options.hold||(()=>{}),can:!!options.onLook};
+ host.className='shape '+kind+' '+mode+(options.onLook?' can':'');
+ host.innerHTML='<div class="canvas">'+html(ctx)+'</div>';
+ host.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>move(+b.dataset.pick));
+ host.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>onAdd());
+ init(ctx)
+}
+export function pan({host,tree,mode,selected,start},free=false){
+ const area=host.querySelector('.canvas'),surface=area.querySelector('.field'),key=mode+host.className.split(' ')[1]+':'+start;
+ treeState.has(tree)||treeState.set(tree,{});
+ const bag=treeState.get(tree);
+ const cache=bag[key]||{x:0,y:0,z:1};bag[key]=cache;
+ function paint(){
+ if(!area.clientWidth||!surface.offsetWidth)return;      // 아직 보이지 않으면 크기를 잴 수 없다
+ const fit=Math.min(area.clientWidth/surface.offsetWidth,(free?area.clientHeight:Math.max(100,area.clientHeight-(mode==='full'?24:8)))/surface.offsetHeight);
+ const z=free?Math.max(fit,.79)*cache.z:fit*cache.z;
+ const maxX=Math.max(0,(surface.offsetWidth*z-area.clientWidth)/2)+42,maxY=Math.max(0,(surface.offsetHeight*z-area.clientHeight)/2)+42;
+ cache.x=Math.min(Math.max(-maxX,cache.x),maxX);cache.y=Math.min(Math.max(-maxY,cache.y),maxY);
+ surface.style.transform='translate(-50%,-50%) translate('+cache.x+'px,'+cache.y+'px) scale('+z+')';surface.style.setProperty('--z',z)
+ }
+ paint();const lit=surface.querySelector("[aria-pressed=true]");if(free&&lit&&cache.lit!==selected){cache.lit=selected;const r=lit.getBoundingClientRect(),a=area.getBoundingClientRect();cache.x+=a.left+a.width/2-r.left-r.width/2;cache.y+=a.top+a.height/2-r.top-r.height/2;paint()}host._ro?.disconnect();host._ro=new ResizeObserver(paint);host._ro.observe(area);
+ let point,drag=false;
+ area.onpointerdown=e=>{if(e.target.closest('.zoom,.slip,.dot,.tieHit'))return;point=[e.clientX,e.clientY,cache.x,cache.y];drag=false};
+ area.onpointermove=e=>{if(!point)return;if(area.dataset.lift){point=null;return}const x=e.clientX-point[0],y=e.clientY-point[1];if(Math.hypot(x,y)>5){drag=true;area.setPointerCapture(e.pointerId);cache.x=point[2]+x;cache.y=point[3]+y;paint()}};
+ area.onpointerup=area.onpointercancel=()=>point=null;
+ area.addEventListener('click',e=>{if(drag){e.stopPropagation();drag=false}},true);
+ area.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{const v=+b.dataset.z;cache.z=v?Math.min(4,Math.max(.55,cache.z*v)):1;if(!v)cache.x=cache.y=0;paint()})
+}
+// 카드 몸통을 끌어 다른 카드에 놓으면 둘의 차례가 바뀐다. before(두 카드의 순번) 은 바꾸기 직전에 부른다.
+export function swap({host,tree,order,hold},grip,card,before=()=>{},own=false){
+ if(!order)return;const area=host.querySelector('.canvas'),at=el=>+(el.dataset.pick??el.querySelector('[data-pick]').dataset.pick);
+ area.classList.add('swaps');
+ swappable(area,{grip,card,own,hold,done(a,b){
+  const i=at(a),j=at(b),keys=tree.items.map(m=>m.momentKey),was=new Map([...host.querySelectorAll('.node[data-pick]')].map(el=>[keys[+el.dataset.pick],el.getBoundingClientRect()]));
+  before(i,j);[keys[i],keys[j]]=[keys[j],keys[i]];order(keys);
+  // 바뀐 둘은 있던 자리에서 새 자리로 미끄러진다.
+  for(const el of host.querySelectorAll('.node[data-pick]')){const k=keys[+el.dataset.pick],r=was.get(k),q=el.getBoundingClientRect();if(!r||Math.hypot(r.x-q.x,r.y-q.y)<3||reduced())continue;const z=q.width/el.offsetWidth||1;el.animate([{transform:'translate('+(r.x-q.x)/z+'px,'+(r.y-q.y)/z+'px)'},{transform:'none'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'})}
+ }})
+}
+const treeState=new WeakMap();
+export const zoom='<div class="zoom"><button data-z=".78" aria-label="'+esc(T('zoomOut'))+'">−</button><button data-z="0">'+esc(T('fit'))+'</button><button data-z="1.28" aria-label="'+esc(T('zoomIn'))+'">＋</button></div>';
+// 나무: 줄기에서 가지가 올라가 순간이 달린다. 담을 때마다 새싹이 하나 붙고, 뒤에 담은 것이 늘수록 잎 → 꽃봉오리 → 꽃으로 자란다(마인드맵의 자람과 같은 그림).
+export function loveDraw(host,t,o){
+ mount(host,t,o,'love',({rows,start,mascot,plus,tree,tile})=>{
+ const count=rows.length,extra=!!plus&&count<30,k=count+Number(extra),size=k>13?92:k>7?130:161,cx=520,cy=655,all=tree.items.length,full=all>=30,kind=tree.variety??(tree.characterId===1?2:tree.characterId===2?1:0);let lines='',nodes='';
+ for(let i=0;i<k;i++){
+ const cols=k<=3?k:k<=6?3:k<=12?4:k<=20?5:6,r=Math.floor(i/cols),num=Math.min(cols,k-r*cols),layers=Math.ceil(k/cols),ix=start+i;
+ const x=cx+(i%cols-(num-1)/2)*Math.min(305,850/Math.max(1,num-1))+(r%2?20:-12),y=(layers===1?300:layers===2?176+r*280:126+r*(441/(layers-1)))+(i%2?26:-8);
+ lines+='<path d="M'+cx+' '+cy+'C520 '+(y+105)+' '+(x+(cx-x)*.25)+' '+(y+195)+' '+x+' '+y+'" style="animation-delay:'+i*.017+'s"/>';
+ nodes+='<div class="twig '+(ix===tree.round?.big?'bigfruit':'')+'" style="left:'+x+'px;top:'+y+'px;width:'+size+'px;--delay:'+i*.024+'s;--k:'+i%8+'">'+(i===count?plus:tile(ix)+'<svg class="mark" data-g="'+grown(all-1-ix,full)+'" viewBox="0 0 24 24" aria-hidden="true">'+marks[grown(all-1-ix,full)]+'</svg>')+'</div>'
+ }
+ return '<div class="field type'+kind+'"><svg viewBox="0 0 1040 840"><path class="trunk" d="M520 760Q482 605 520 470"/>'+lines+'</svg>'+nodes+'<div class="resident">'+mascot+'</div></div>'+zoom+'<div class="variant">'+[T('lime'),T('sun'),T('flower')].map((s,i)=>'<button data-type="'+i+'" aria-pressed="'+(i===kind)+'">'+s+'</button>').join('')+'</div>'
+ },ctx=>{pan(ctx);swap(ctx,'.node[data-pick]','.node[data-pick]');host.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{t.variety=+b.dataset.type;ctx.onLook({variety:t.variety});loveDraw(host,t,o);host.classList.add('calm')})})
+}
+// 7차(100번 3-2 · 3-3): 한 줄(책꽂이의 책등 · 서재의 점 줄)을 끌어 순서를 바꾼다. 글 · 메뉴 없이 손으로만.
+//   press: 길게 눌러야 들림(그 줄이 원래 끌어서 넘기는 줄일 때). 아니면 마우스는 7px 움직이면, 손가락은 길게 눌러야 들린다.
+//   놓은 자리의 것 앞(오른쪽으로 끌면 뒤)에 끼워 넣고 order(새 차례의 번호들) 을 부른다.
+export function dragOrder(row,sel,{items,order,hold=()=>{},press=false,index=el=>+el.dataset.pick}){
+ if(!order||row.dataset.dragOrder)return;row.dataset.dragOrder='1';
+ const root=row.getRootNode();
+ row.addEventListener('pointerdown',e=>{
+  const from=e.target.closest(sel);if(!from||e.button||!row.contains(from))return;
+  const x0=e.clientX,y0=e.clientY,slow=press||e.pointerType==='touch';let lifted=false,over=null,timer=0;
+  const lift=()=>{lifted=true;row.dataset.lift='1';hold(true);from.classList.add('lifted');from.style.pointerEvents='none';navigator.vibrate?.(10)};      // 끄는 것 밑을 보도록
+  if(slow)timer=setTimeout(lift,400);
+  const move=ev=>{
+   const dx=ev.clientX-x0,dy=ev.clientY-y0;
+   if(!lifted){if(Math.hypot(dx,dy)<7)return;if(slow){clearTimeout(timer);off();return}lift()}
+   ev.preventDefault();ev.stopPropagation();from.style.translate=dx+'px '+dy*.25+'px';
+   const hit=root.elementFromPoint(ev.clientX,ev.clientY)?.closest?.(sel),to=hit&&hit!==from&&row.contains(hit)?hit:null;
+   if(to!==over){over?.classList.remove('aim');over=to;over?.classList.add('aim')}
+  };
+  const up=ev=>{
+   clearTimeout(timer);off();if(!lifted)return;ev.stopPropagation();
+   from.style.translate='';from.style.pointerEvents='';from.classList.remove('lifted');over?.classList.remove('aim');delete row.dataset.lift;
+   const swallow=c=>{c.stopPropagation();c.preventDefault()};row.addEventListener('click',swallow,{capture:true,once:true});setTimeout(()=>row.removeEventListener('click',swallow,true),400);
+   if(over&&ev.type==='pointerup'){const i=index(from),j=index(over),keys=items.map(m=>m.momentKey),[k]=keys.splice(i,1);keys.splice(j,0,k);hold(false,true);order(keys)}else hold(false)
+  };
+  const off=()=>{removeEventListener('pointermove',move,true);removeEventListener('pointerup',up,true);removeEventListener('pointercancel',up,true)};
+  addEventListener('pointermove',move,true);addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true)
+ },true);
+ row.addEventListener('touchmove',e=>{if(row.dataset.lift)e.preventDefault()},{passive:false})
+}
