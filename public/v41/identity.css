@@ -796,5 +796,5 @@ dialog[data-lt-news-overlay]>.guide-body{overflow:visible}
 /* #791 2단계: 비메오는 가로 영상이라 유튜브 가로 틀(.lt-yt-frame)을 그대로 쓴다. 재생 줄만 감춘다. */
 .lt-media[data-lt-vimeo-playing="1"] .lt-media-toolbar{display:none}
 /* #3031: 정원 머리줄의 다른 단추와 같은 종이색 바탕·잉크 글자. */
-html[data-lt-theme=garden] .app-header>#header-v5{color:var(--lt-ink);background:rgba(255,253,248,.9);border-color:rgba(119,91,82,.3)}
-html[data-lt-theme=garden] .app-header>#header-v5:hover{background:var(--lt-paper);border-color:rgba(119,91,82,.55)}
+html[data-lt-theme=garden] .app-header>#version-open{color:var(--lt-ink);background:rgba(255,253,248,.9);border-color:rgba(119,91,82,.3)}
+html[data-lt-theme=garden] .app-header>#version-open:hover{background:var(--lt-paper);border-color:rgba(119,91,82,.55)}

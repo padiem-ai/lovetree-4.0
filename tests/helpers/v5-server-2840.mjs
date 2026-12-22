@@ -150,6 +150,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const peopleHandler = createV5PeopleHandler({ authenticate, service: peopleService, productId: PRODUCT, rateLimiter, allowedOrigins: (origin) => /^http:\/\/127\.0\.0\.1:\d+$/.test(String(origin || '')) });
   const playHandler = createV5PlayHandler({ authenticate, service: playService, productId: PRODUCT, rateLimiter });
   const calls = [];
+  // #3063 묶음 ㅁ: AI 도우미 시험 대역 — 진짜 모델을 부르지 않고 /api/ai-assist/status·ask 만 흉내 낸다.
+  const assist = { enabled: true, mode: 'ok', chunks: [], gap: 0, asked: [], screen: false };
+  // #3115: 의견 보내기 대역 — 진짜 /api/feedback 을 부르지 않고 요청 본문만 모은다. mode: ok·fail·limited·auth·bad, wait(ms).
+  const feedback = { mode: 'ok', wait: 0, id: 1, sent: [] };
   const send = (res, status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }); res.end(body === undefined ? '' : JSON.stringify(body)); };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -170,6 +174,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       }
       if (path === '/auth/logout' && req.method === 'POST') { calls.push({ path }); res.writeHead(204, { 'set-cookie': 'lt5test=; Path=/; Max-Age=0' }); res.end(); return; }
       if (path === '/auth/refresh' && req.method === 'POST') { res.writeHead(subject ? 204 : 401); res.end(); return; }
+      // 4.x 와 같은 '누구의 접속인가' 길(server/http.js) — 회원 번호만 준다.
+      if (path === '/api/subject') return subject ? send(res, 200, { subject }) : send(res, 401, { error: { code: 'unauthenticated' } });
       if (path === '/api/account') return subject ? send(res, 200, { confirmKind: 'none', aiCustomer: false, admin: false, tier: 'free', unlimited: false, deleted: false }) : send(res, 401, { error: { code: 'unauthenticated' } });
       // #3021: 공개 아이디 만들기(4.x 와 같은 길) — PUT 이면 그 아이디로 세운다.
       if (path === '/api/account/handle' && req.method === 'PUT') {
@@ -181,6 +187,43 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         return send(res, 200, { handle, source: 'chosen', changedAt: new Date().toISOString() });
       }
       if (path === '/api/account/handle') return subject ? send(res, 200, { handle: handles[subject] || '', source: 'auto', changedAt: null }) : send(res, 401, { error: { code: 'unauthenticated' } });
+      // #3063 묶음 ㅁ: AI 도우미 시험 대역. mode: ok(조각을 gap 간격으로 흘려보냄) · cut(중간에 끊김) · hang(답 없이 붙잡음) · limited(하루 한도).
+      if (path === '/api/feedback' && req.method === 'POST') {
+        const chunks = []; for await (const chunk of req) chunks.push(chunk);
+        const raw = Buffer.concat(chunks).toString('utf8');
+        let body = null; try { body = JSON.parse(raw || '{}'); } catch {}
+        calls.push({ path, method: req.method, subject });
+        feedback.sent.push({ subject, body, raw, headers: { ...req.headers } });
+        if (feedback.wait > 0) await new Promise((resolve) => setTimeout(resolve, feedback.wait));
+        if (feedback.mode === 'fail') return send(res, 500, { error: { code: 'server_error', message: 'internal error 500' } });
+        if (feedback.mode === 'limited') return send(res, 429, { error: { code: 'rate_limited', message: 'too many' } });
+        if (feedback.mode === 'auth') return send(res, 401, { error: { code: 'unauthenticated', message: 'login' } });
+        if (feedback.mode === 'bad') return send(res, 400, { error: { code: 'invalid_request', message: 'bad' } });
+        return send(res, 200, { ok: true, id: feedback.id++, kind: 'opinion', status: 'received', createdAt: new Date().toISOString() });
+      }
+      if (path === '/api/ai-assist/status') { calls.push({ path }); return send(res, 200, { ok: true, enabled: assist.enabled !== false, findEnabled: false, reviewEnabled: false, ...(assist.screen ? { screenContextEnabled: true } : {}) }); }
+      if (path === '/api/ai-assist/ask' && req.method === 'POST') {
+        const chunks = []; for await (const chunk of req) chunks.push(chunk);
+        let asked = {}; try { asked = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch {}
+        calls.push({ path, method: req.method });
+        assist.asked.push({ question: String(asked?.question || ''), history: Array.isArray(asked?.history) ? asked.history : [], item: asked?.item || null, locale: String(asked?.locale || ''), subject, body: asked });
+        if (assist.enabled === false) return send(res, 503, { error: { code: 'assist_off' } });
+        if (assist.mode === 'limited') return send(res, 429, { error: { code: 'assist_limited' } });
+        if (assist.mode === 'rate') return send(res, 429, { error: { code: 'rate_limited' } });
+        res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform' });
+        res.write(': ping\n\n');
+        const parts = Array.isArray(assist.chunks) ? assist.chunks.slice() : [];
+        const gapMs = Math.max(0, Number(assist.gap) || 0);
+        for (const part of parts) {
+          if (gapMs) await new Promise((resolve) => setTimeout(resolve, gapMs));
+          if (res.writableEnded || res.destroyed) return;
+          res.write('event: delta\ndata: ' + JSON.stringify({ delta: String(part) }) + '\n\n');
+        }
+        if (assist.mode === 'cut') { res.end(); return; }
+        if (assist.mode === 'hang') return;
+        res.write('event: complete\ndata: ' + JSON.stringify({ status: 'ok' }) + '\n\n');
+        res.end(); return;
+      }
       if (path === '/api/public/moments') {
         // 4.x 처럼 shareId 를 주면 그 공개 트리의 순간만 준다.
         const only = url.searchParams.get('shareId');
@@ -248,7 +291,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     communityRepo.seedShares(seeded);
     return { shareId: id, treeId, subjectId };
   };
-  return { origin, calls, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
+  return { origin, calls, assist, feedback, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
     playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
     discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
@@ -1115,3 +1158,40 @@ export async function launchV5BrowserWithYouTubeFake(openBrowser) {
   };
   return browser;
 }
+
+// #3094 북마크 가져오기 시험이 함께 쓰는 것(놀이 파일과 짧은 파일).
+// 지어낸 북마크 파일(세 브라우저 모양). folders: [[이름 길 …], 영상 번호 …]
+export const bookmarkFile = (kind, folders, extra = '') => {
+  const root = { chrome: ['북마크바', ' PERSONAL_TOOLBAR_FOLDER="true"'], edge: ['즐겨찾기 모음', ' PERSONAL_TOOLBAR_FOLDER="true"'], firefox: ['북마크 도구 모음', ' PERSONAL_TOOLBAR_FOLDER="true"'] }[kind];
+  const link = (n) => '<DT><A HREF="https://www.youtube.com/watch?v=' + bringId(n) + '" ADD_DATE="' + (1700000000 + n * 86400) + '"' + (kind === 'firefox' ? ' LAST_MODIFIED="1700000000"' : ' ICON="data:image/png;base64,AAAA"') + '>지어낸 장면 ' + n + ' - YouTube</A>\n';
+  const body = folders.map(([path, ...ns]) => path.map((p) => '<DT><H3 ADD_DATE="1700000000">' + p + '</H3>\n<DL><p>\n').join('') + ns.map(link).join('') + path.map(() => '</DL><p>\n').join('')).join('');
+  const html = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n<DT><H3' + root[1] + '>' + root[0] + '</H3>\n<DL><p>\n' + body + extra + '</DL><p>\n</DL><p>\n';
+  return { name: 'bookmarks_' + kind + '.html', mimeType: 'text/html', buffer: Buffer.from(html, 'utf8') };
+};
+export const bringId = (n) => 'fakeB' + String(n).padStart(6, '0');
+export const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+export const bringAudit = (p) => p.evaluate(() => {
+  const box = document.getElementById('bring'), b = box.getBoundingClientRect(), bad = [];
+  const seen = (e) => e.getClientRects().length > 0 && !e.closest('[hidden]');
+  for (const e of box.querySelectorAll('button,input')) { if (!seen(e)) continue; const r = e.getBoundingClientRect(); if (r.width < 43.6 || r.height < 43.6) bad.push('small ' + e.className + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0)); }
+  for (const e of box.querySelectorAll('*')) { if (!seen(e) || e.closest('svg,.brStack,.brYears')) continue; const r = e.getBoundingClientRect(); if (r.left < b.left - 1 || r.right > b.right + 1) bad.push('out ' + e.tagName + '.' + e.className); }
+  if (box.scrollWidth > box.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth) bad.push('overflow');
+  if (/undefined|\bnull\b|NaN|\{[a-z]\}/.test(box.innerText)) bad.push('text ' + box.innerText.slice(0, 80));
+  return [...new Set(bad)];
+});
+export async function bringPage(browser, server, { width = 1366 } = {}) {
+  const dev = await device(browser, server.origin, { width });
+  dev.p.on('console', (m) => { if (m.type() === 'error') dev.errors.push(m.text()); });
+  await dev.go('/v51/space');
+  await dev.p.waitForFunction(() => Store.nick && !document.getElementById('space').hidden);
+  return dev;
+}
+export const giveFile = async (p, f) => { await p.locator('#bringGo').click(); await p.locator('#bring input[type=file]').setInputFiles(f); await p.locator('#bring :is(.brGo,.brWhy:not([hidden]))').first().waitFor(); };
+export const bringText = (p) => p.evaluate(() => document.getElementById('bring').innerText);
+export const serverTrees = async (server) => (await (await fetch(server.origin + '/api/workspace?features=bound-writes,delta-writes', { headers: { cookie: 'lt5test=subject-a' } })).json()).state?.trees || [];
+
+// 태국어 글꼴이 없는 기기를 만든다: 태국어 글자마다 폭 0.8em 빈 상자를 그리는 작은 글꼴을 화면 글꼴에 얹는다(글자를 새로 그리지 않으므로 줄바꿈 규칙은 그대로다).
+const NO_THAI = 'd09GMgABAAAAAAFMAAsAAAAAA3wAAAECAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhQGYACBagpQVAE2AiQDBgsGAAQgBVcHKhuyAgCeB2Vcj7FSsTxn5NcNo/Hw/P3+W/vc8zMwBapAq1Igx+wJD4+1Dr/kKQCtjP78b40x2/HukUbj6RR3Phh5MWdROO5SCBOX9IZtDyWlyemX1wjUA0IIoSh64k2FzI1AE0Mao3GluNxOCv8A9PCEAu2/z0C77DsqZSE1DjeulNEYjRNlIFR6RMQxSCAjoxntgAySlNnVVTTk7Ybq9WS09KN0r4uvbB8IBN9M9G40+V9dFL/g52RH1JA6UgmFBIK9yB6jkVOHAI/p0qhAUi2B0njWLwC5BkmVrBC5RqhW17dJo7bZi/27u1j3MOvCvjvT9hy4c2rLtaRE8p5ubl88AgA=';
+export const noThaiFont = (p, data = NO_THAI) => p.addInitScript((data) => {
+  for (const family of ['Pretendard Variable', 'Pretendard']) document.fonts.add(new FontFace(family, 'url(data:font/woff2;base64,' + data + ')', { unicodeRange: 'U+E00-E7F,U+3000-30FF,U+4E00-9FFF,U+FF00-FFEF', weight: '45 920' }));
+}, data);

@@ -41,8 +41,9 @@ const Browse=(()=>{
    return d
  }
  async function load(){
+   await Safe.ready();
    let got={trees:[],follows:[]};try{got=await account.browse()}catch{}
-   trees=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&t.moments.some(m=>!m.out));
+   trees=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&t.moments.some(m=>!m.out)&&Safe.shows(t));
    follows=new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean))
  }
  // 같은 러비는 한 화면에 셋까지(인기 차례).

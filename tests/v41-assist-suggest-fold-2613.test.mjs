@@ -149,14 +149,12 @@ test('#2960 겹침 0: 1440·1377·1280·768·390 첫 화면에서 도우미 판�
           return {
             visible: cs.display !== 'none' && cs.visibility !== 'hidden' && rect.width > 0 && rect.height > 0,
             homeV5: !!document.getElementById('home-v5'),
-            accountV5: document.getElementById('account-v5')?.getAttribute('href') || '',
-            accountV5Label: document.getElementById('account-v5')?.textContent?.trim() || ''
+            picker: (r => !!r && r.width >= 44 && r.height >= 44)(document.getElementById('version-open')?.getBoundingClientRect())
           };
         });
         if (width >= 1280) assert.equal(before.visible, true, width + ' 첫 화면 맨 아래 바닥 줄');
         assert.equal(before.homeV5, false, width + ' 떠 있던 러브트리 5 미리 보기 단추 없음');
-        assert.equal(before.accountV5, '/v5/?lang=ko', width + ' 계정 메뉴에 지금 화면 언어를 붙인 /v5/ 링크');
-        assert.ok(before.accountV5Label.length > 0, width + ' 계정 메뉴 링크 이름');
+        assert.equal(before.picker, true, width + ' 머리줄에 판 고르기 단추(#3115)');
 
         await page.locator('#assist-toggle').click();
         await page.locator('#assist-panel:not([hidden])').waitFor();
@@ -174,12 +172,12 @@ test('#2960 겹침 0: 1440·1377·1280·768·390 첫 화면에서 도우미 판�
           const suggest = panel.querySelector('.lt-assist-suggest')?.getBoundingClientRect();
           const compose = panel.querySelector('.lt-assist-compose')?.getBoundingClientRect();
           const innerOverlap = suggest && compose ? Math.max(0, Math.round(suggest.bottom - compose.top)) : 0;
-          const topLink = [...document.querySelectorAll('#account-popover a[role="menuitem"]')].find(a => a.id === 'account-v5');
+          const pick = document.getElementById('version-open'), box = pick.getBoundingClientRect(), at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
           return {
             linksShown: ls.display !== 'none' && ls.visibility !== 'hidden' && lr.width > 0 && lr.height > 0,
             overlap, v5, innerOverlap,
             panelInView: pr.left >= -1 && pr.right <= innerWidth + 1 && pr.bottom <= innerHeight + 1,
-            accountV5: !!topLink
+            picker: at === pick || pick.contains(at)
           };
         });
         assert.equal(after.linksShown, false, width + ' 판이 열리면 바닥 줄 숨김');
@@ -187,7 +185,7 @@ test('#2960 겹침 0: 1440·1377·1280·768·390 첫 화면에서 도우미 판�
         assert.equal(after.v5, 0, width + ' 판 위에 떠 있는 5 미리 보기 0');
         assert.equal(after.innerOverlap, 0, width + ' 추천 칸·입력 칸 겹침 0');
         assert.equal(after.panelInView, true, width + ' 판이 화면 안에 든다');
-        assert.equal(after.accountV5, true, width + ' 계정 메뉴에 5 미리 보기 링크 유지');
+        assert.equal(after.picker, true, width + ' 도우미 판이 열려도 판 고르기를 누를 수 있다');
 
         // 판을 닫으면 넓은 첫 화면에서는 바닥 줄이 다시 보인다.
         await page.locator('#assist-panel .lt-assist-close').click();
@@ -414,13 +412,13 @@ test('#2977 도우미 판 위 계정 메뉴: 오른쪽·왼쪽·떠 있기 × 12
               portal: pop.parentElement === document.body,
               zPop: Number(getComputedStyle(pop).zIndex), zPanel: Number(getComputedStyle(assist).zIndex),
               overlap: Math.round(overlap), panelOverlap: overlap > 0,
-              hits, v5: hits.find(hit => hit.id === 'account-v5')
+              hits
             };
           });
           assert.equal(got.portal, true, tag + ' 계정 메뉴는 머리줄 밖 body 포털');
           assert.ok(got.zPop > got.zPanel, tag + ' 메뉴 쌓임 순서가 판보다 위 ' + got.zPop + ' > ' + got.zPanel);
           assert.deepEqual(got.hits.filter(hit => !hit.ok), [], tag + ' 모든 메뉴 항목 elementFromPoint가 메뉴 자신');
-          assert.ok(got.v5 && got.v5.ok, tag + ' 러브트리 5 미리 보기(#account-v5)를 누를 수 있다');
+          assert.ok(got.hits.length > 0, tag + ' 계정 메뉴 항목이 있다');
         } finally { await run.context.close(); }
       }
     }

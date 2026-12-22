@@ -46,7 +46,9 @@ const Calm=(()=>{
    if(innerWidth!==wide){wide=innerWidth;full=innerHeight}
    const vv=visualViewport,tall=Math.min(innerHeight,vv?vv.height*vv.scale:innerHeight),on=writes(deep());
    if(!on)full=Math.max(full,innerHeight);
-   root.classList.toggle('typing',phone.matches&&on&&full-tall>120)
+   root.classList.toggle('typing',phone.matches&&on&&full-tall>120);
+   // 담기 창에서 쓰던 칸(메모 · 한마디)이 자판에 가리지 않게 보이는 자리로 굴린다.
+   if(on&&full-tall>120)requestAnimationFrame(()=>{const e=deep();if(writes(e)&&e.closest('#writer'))e.scrollIntoView({block:'nearest'})})
  }
  visualViewport?.addEventListener('resize',typing);addEventListener('resize',typing);
  document.addEventListener('focusin',typing);document.addEventListener('focusout',()=>setTimeout(typing,0));

@@ -5,11 +5,12 @@
 // #2840·#3021: 실제 공개 순간이 있으면 예시 트리(레몬 친구들)는 섞지 않는다. 없을 때만 예시를 보인다.
 const Moments=(()=>{
  const page=$('moments'),grid=$('mmGrid'),{el,button}=LT;
- let all=[],list=[],follows=[],drawn=0,turn=0,loaded=0,owner='',lastRandom='';
+ let all=[],list=[],follows=[],drawn=0,turn=0,loaded=0,owner='',lastRandom='',rev=0;
  const PAGE=24,keyOf=x=>x.t.key+' '+x.m.momentKey;
  let sort='hot',words='',matches=Topic.query(''),followOnly=false;
  // v5 공개 목록에는 담은 시각(m.at)이 없다 — 새로는 서버가 준 차례를 지키고, 다시 피어난은 마음 수로 고른다.
  async function load(){
+   await Safe.ready();rev=Safe.rev;
    const got=Store.nick?await account.browse():{trees:[],follows:[]};
    follows=Array.isArray(got.follows)?got.follows:[];
    const pub=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments));
@@ -46,7 +47,7 @@ const Moments=(()=>{
    const random=$('mmRandom');if(random)random.disabled=!list.length
  }
  const said=x=>matches(x.t.name,x.t.subject,x.m.note,x.m.videoTitle,...x.who.map(p=>People.name(p)));
- const fits=x=>(!followOnly||follows.some(f=>f.who===x.t.who))&&(!words||said(x));
+ const fits=x=>Safe.shows(x.t,x.m)&&(!followOnly||follows.some(f=>f.who===x.t.who))&&(!words||said(x));
  // 같은 러비는 한 화면에 셋까지. 넘치는 것은 다음 화면 앞으로(차례는 그대로).
  function spread(rows,cap=3,size=15){const out=[],rest=rows.slice();while(rest.length){const n=new Map;for(const x of out.slice(-(size-1)))n.set(x.t.who,(n.get(x.t.who)||0)+1);let i=rest.findIndex(x=>(n.get(x.t.who)||0)<cap);if(i<0)i=0;out.push(...rest.splice(i,1))}return out}
  function ordered(rows){
@@ -72,9 +73,17 @@ const Moments=(()=>{
      const part=list.slice(drawn,drawn+PAGE);drawn+=part.length;
      grid.append(...part.map(x=>{
        const b=Card.moment(x.m,x.t,()=>watch(x),{line:LT.line(x.m)||x.t.name});
-       b.title=LT.list(x.t.name,LT.line(x.m))||x.t.name;b.dataset.k=keyOf(x);return b
+       b.title=LT.list(x.t.name,LT.line(x.m))||x.t.name;b.dataset.k=keyOf(x);
+       const cell=el('div','mmCell'),dots=Safe.spot(x.t,x.m,skim,pour);cell.append(b);if(dots)cell.append(dots);return cell
      }))
    }
+ }
+ // 신고·차단한 것만 지금 화면에서 바로 뺀다. 보던 자리와 나머지 카드는 그대로 둔다.
+ function skim(){
+   const out=new Set(list.filter(x=>!Safe.shows(x.t,x.m)).map(keyOf));if(!out.size)return;
+   list=list.filter(x=>!out.has(keyOf(x)));
+   for(const c of [...grid.children])if(out.has(c.firstChild.dataset.k))c.remove();
+   drawn=grid.children.length;if(!list.length){pour();return}paint();more()
  }
  function pour(){
    list=ordered(all.filter(fits));
@@ -89,7 +98,7 @@ const Moments=(()=>{
  return {
    async draw(){
      const mark=++turn;
-     if(all.length&&grid.firstChild&&owner===(Store.nick||'')&&performance.now()-loaded<180000){build();more();return}
+     if(all.length&&grid.firstChild&&owner===(Store.nick||'')&&rev===Safe.rev&&performance.now()-loaded<180000){build();skim();more();return}
      if(owner!==(Store.nick||'')){followOnly=false;all=[];list=[];grid.replaceChildren()}
      build();
      try{await load()}catch{LT.toast(T('pleaseTryAgain'));return}

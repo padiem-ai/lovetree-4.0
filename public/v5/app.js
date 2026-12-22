@@ -397,15 +397,8 @@ const LT=(()=>{
  }
  // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
  // #3000·#3031: 4.1 로 갈 때 지금 화면 언어를 늘 주소에 붙인다(?lang=, 한국어 포함).
- const to41=()=>{
-   const t=typeof TreePage==='object'&&TreePage?TreePage.tree:null,q=[];
-   if(t&&t.key&&t.mine)q.push('account=1');
-   q.push('lang='+Lang.now);
-   const head='/v41/?'+q.join('&');
-   if(t&&t.key)return t.mine?head+'#my/tree?tree='+encodeURIComponent(t.key):head+'#visit/'+encodeURIComponent(t.key)+'/book';
-   return head
- };
- document.addEventListener('click',e=>{const a=e.target&&e.target.closest?e.target.closest('a[data-to41]'):null;if(!a)return;e.preventDefault();location.assign(to41())});
+ // #3115: 주소 짓기와 누르기는 판 고르기(lang.js 의 Ver) 한 곳이 맡는다.
+ const to41=()=>Ver.href('41');
  window.addEventListener('hashchange',()=>{if(location.hash)location.reload()});
  // #3063 M0: 앱 머리줄(#homeTop)의 4.1 단추 옆에 판 고르기(4.1 · 5 · 5.1)를 붙인다.
  if(typeof Ver==='object'&&Ver&&document.getElementById('homeTop'))Ver.mount(document.getElementById('homeTop'));

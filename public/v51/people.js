@@ -98,7 +98,7 @@ const Places=(()=>{
  // withFollows: 러비 화면은 팔로우 상태를 따로 읽으므로 여기 것으로 덮지 않는다
  async function catalog(withFollows=true){
   let got={trees:[],follows:[]};try{got=await account.browse()}catch{}
-  trees=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&t.moments.some(m=>!m.out));
+  trees=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&t.moments.some(m=>!m.out)&&!(typeof Safe==='object'&&(Safe.hidesWho(who2(t))||Safe.hidesTree(t.key))));
   if(withFollows)follows=new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean));
   return trees
  }
@@ -120,6 +120,7 @@ const Places=(()=>{
   body.replaceChildren(...rows.map((t,i)=>card(t,i)));
  }
  async function treesPage(){
+  if(typeof Safe==='object')await Safe.ready();
   const mark=++turn;await catalog();if(mark!==turn)return;drawTrees();[...document.querySelectorAll('#trSort .swap button')].forEach(b=>b.setAttribute('aria-pressed',b.textContent===(sort==='hot'?T('popular'):sort==='new'?T('sortNew'):T('sortAgain'))))
  }
  // ---------- 러비 목록 ----------
@@ -143,6 +144,7 @@ const Places=(()=>{
   }
   d.append(top);
   if(x.likes.length){const g=LT.el('div','loveeTags');g.append(...x.likes.slice(0,3).map(p=>{const b=LT.button('','',()=>LT.go('/p/'+p));b.dataset.f='tag '+x.who+' '+p;b.append(LT.el('span','',People.name(p)));return b}));d.append(g)}
+  if(typeof Safe==='object')Safe.lovee(d,x);
   if(x.ts.length){
    const c=LT.el('div','loveeCovers');
    c.append(...x.ts.slice(0,3).map(tr=>{const k=LT.button('','',()=>LT.go('/tree?t='+encodeURIComponent(tr.key)),tr.name);k.dataset.f='tree '+tr.key;const img=LT.pic(LT.el('img'),tr.moments.find(m=>!m.out));img.alt='';k.append(img);return k}));d.append(c)
@@ -160,6 +162,7 @@ const Places=(()=>{
   });b.append(avatar(x.who),LT.el('span','',x.who));return b}))
  }
  async function loveesPage(){
+  if(typeof Safe==='object')await Safe.ready();
   const mark=++turn,body=$id('lvBody'),here=()=>mark===turn;
   document.title=T('lovees')+' · LoveTree';
   lvRows=[];lvKnown=false;body.classList.add('lvAsk');body.replaceChildren(wait());following();chips();

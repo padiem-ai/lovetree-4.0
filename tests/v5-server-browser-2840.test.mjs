@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, noThaiFont, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, span, bringAudit, bringPage } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -339,12 +339,12 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
     await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeName').textContent === '사일 하나', null, { timeout: 20000 });
     const tree = await boxOf(dev.p, '#treeTop a[data-to41]');
     assert.ok(tree && tree.text === '러브트리 4.1' && tree.label === LABEL && tree.right <= width + 1 && tree.w >= 44 && tree.h >= 44, width + ': 트리 머리줄 ' + JSON.stringify(tree));
-    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?account=1&lang=ko#my/tree?tree=' + key, width + ': 보던 내 트리의 4.1 주소');
+    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?account=1&lang=ko#my/tree?tree=' + key + '&moment=four-moment-0001', width + ': 보던 내 트리의 4.1 주소');
     assert.ok(await dev.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, width + ': 가로 넘침 0');
     // 남의 공개 트리 — 4.1 방문 책 주소
     await dev.go('/v5/tree?t=' + SHARE_B);
     await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.mine === false, null, { timeout: 20000 });
-    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?lang=ko#visit/' + SHARE_B + '/book', width + ': 보던 공개 트리의 4.1 방문 주소');
+    assert.equal(await dev.p.evaluate(() => LT.to41()), '/v41/?lang=ko#visit/' + SHARE_B + '/book?moment=b-m-1', width + ': 보던 공개 트리의 4.1 방문 주소');
     // 대문(door, 그림자 안) — 같은 자리·같은 모양
     await dev.go('/v5/door');
     await dev.p.waitForFunction(() => { const a = document.getElementById('door').shadowRoot?.querySelector('a.to41'); return !!a && a.getClientRects().length > 0 && a.getBoundingClientRect().width > 0; }, null, { timeout: 20000 });
@@ -357,7 +357,7 @@ test('#2959 화면: 러브트리 4.1 단추가 홈·나의 공간·트리·둘�
       await dev.go('/v5/tree?t=' + key);
       await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
       await dev.p.locator('#treeTop a[data-to41]').click();
-      await dev.p.waitForFunction((k) => location.pathname === '/v41/' && location.hash === '#my/tree?tree=' + k && new URLSearchParams(location.search).get('account') === '1' && new URLSearchParams(location.search).get('lang') === 'ko', key, { timeout: 20000 });
+      await dev.p.waitForFunction((k) => location.pathname === '/v41/' && location.hash === '#my/tree?tree=' + k + '&moment=four-moment-0001' && new URLSearchParams(location.search).get('account') === '1' && new URLSearchParams(location.search).get('lang') === 'ko', key, { timeout: 20000 });
     }
     await dev.ctx.close();
   }
@@ -2132,4 +2132,94 @@ test('#3093 화면: 느린 서버에서 모양을 두 번 바꾸고 바로 새�
   assert.equal(await saved(), 'board', '나중에 누른 탭의 모양이 서버에 남는다');
   assert.equal(await tab.evaluate(async (key) => (await account.treeExtras(key)).skin, key), 'board');
   assert.deepEqual(dev.errors, []);
+});
+
+// 묶은 뒤 길어진 5.1 내 메뉴와, 메모 칸이 여러 줄로 바뀐 담기 창을 낮은 화면과 자판이 올라온 높이에서 본다.
+// 담기 창 머리줄: 재생·닫기가 44px 이고 다른 칸과 겹치지 않으며, 로고와 트리 이름 칸이 떨어져 있다.
+async function topRow(p, tag) {
+  await p.locator('#composePlay').waitFor();
+  const got = await p.evaluate(() => {
+    const bar = document.getElementById('composerTop').getBoundingClientRect();
+    const items = [...document.getElementById('composerTop').children].filter((e) => e.getClientRects().length).map((e) => ({ id: e.id || 'logo', r: e.getBoundingClientRect() }));
+    const hit = ['composePlay', 'close'].filter((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return ![[2, 22], [42, 22], [22, 2], [22, 42]].every(([x, y]) => { const h = document.elementFromPoint(r.x + x, r.y + y); return r.width >= 43.6 && r.height >= 43.6 && (h === e || e.contains(h)); }); });
+    return { ids: items.map((i) => i.id), hit, gaps: items.slice(1).map((i, n) => Math.round(i.r.left - items[n].r.right)).filter((g) => g < 7), out: items.at(-1).r.right > innerWidth || items.some((i) => i.r.bottom > bar.bottom + 1), name: items[1].r.width >= 60 };
+  });
+  assert.deepEqual(got, { ids: ['logo', 'person', 'composePlay', 'close'], hit: [], gaps: [], out: false, name: true }, tag + ' 담기 창 머리줄');
+}
+test('#3063 5.1 내 메뉴와 담기 창: 낮은 화면에서 끝까지 구르고 모든 줄이 눌리며, 자판이 올라와도 쓰던 메모 칸이 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
+  const home = async (width, height) => { await p.setViewportSize({ width, height }); await dev.go('/v51/'); await p.waitForFunction(() => Store.nick && document.documentElement.classList.contains('up')); };
+  for (const [width, height] of [[390, 640], [844, 390]]) {
+    const tag = width + 'x' + height;
+    await home(width, height); await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
+    const got = await p.evaluate(async () => {
+      const m = document.getElementById('mine'), bad = [], ids = [];
+      for (const e of m.querySelectorAll('button,a')) {
+        e.scrollIntoView({ block: 'center' }); await new Promise((r) => requestAnimationFrame(r));
+        const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        if (!(h === e || e.contains(h)) || r.height < 43.6 || r.width < 43.6) bad.push(e.id || e.textContent.trim());
+        ids.push(e.id || (e.dataset.to41 !== undefined ? 'to41' : e.dataset.ver ? 'to' + e.dataset.ver : e.dataset.to || ''));
+      }
+      m.scrollTop = m.scrollHeight; const last = m.lastElementChild.lastElementChild.getBoundingClientRect();
+      return { bad, ids: ids.filter(Boolean), over: m.scrollWidth - m.clientWidth, end: last.bottom <= innerHeight };
+    });
+    assert.deepEqual([got.bad, got.over, got.end], [[], 0, true], tag + ' 내 메뉴');
+    assert.deepEqual(got.ids, ['quickMe', 'quickOutGo', 'lang', 'blocks', 'notice', 'use', 'to41', 'to5', 'mdFeedbackBtn', 'mdExport', 'rtMenuSanction', 'rtMenuAi', 'rtMenuHides', 'mdPrivacy', 'mdTerms', 'mdWithdrawLink'], tag + ' 자주 쓰는 것부터, 약관과 탈퇴는 맨 아래');
+  }
+  for (const height of [844, 640]) {
+    await home(390, height); await p.locator('#menu [data-do=add]').click(); await p.locator('#bringAdd').waitFor();
+    const own = (sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].map((e) => { const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return h === e || e.contains(h); }), sel);
+    assert.deepEqual(await own('#address,#findVideo,#bringAdd,#close'), [true, true, true, true], height + ' 담기 창 단추가 아래 메뉴에 가리지 않는다');
+    assert.ok((await own('#menu button')).every((on) => !on), height + ' 담기 창이 아래 메뉴를 덮는다');
+    await p.locator('#address').fill('https://youtu.be/dQw4w9WgXcQ'); await p.locator('#tap:not([disabled])').click({ timeout: 15000 });
+    await topRow(p, '390x' + height);
+    await p.locator('#memo').fill('긴 메모를 적어요 '.repeat(60));
+    await p.locator('#save').scrollIntoViewIfNeeded(); assert.deepEqual(await own('#save,#undo'), [true, true], height + ' 긴 메모에서도 담기 단추를 누를 수 있다');
+    await p.locator('#memo').focus(); await p.setViewportSize({ width: 390, height: height - 300 });   // 자판이 올라와 화면이 줄었다
+    await p.waitForFunction(() => { const r = document.getElementById('memo').getBoundingClientRect(); return r.top < innerHeight - 60 && r.bottom <= innerHeight + 1; }, null, { timeout: 5000 });
+    await p.locator('#save').scrollIntoViewIfNeeded(); assert.deepEqual(await own('#save'), [true], height + ' 자판이 올라와도 담기 단추까지 굴러간다');
+    await p.setViewportSize({ width: 390, height });
+  }
+  for (const [width, height] of [[360, 640], [844, 390]]) {
+    await home(width, height); await p.locator('#menu [data-do=add]').click(); await p.locator('#address').fill('https://youtu.be/dQw4w9WgXcQ');
+    await p.locator('#tap:not([disabled])').waitFor({ timeout: 15000 }); await topRow(p, width + 'x' + height);
+  }
+  assert.deepEqual(dev.errors, []);
+});
+
+// #3094: 여섯 말 × 세 너비에서 북마크의 모든 단계(놀이 파일이 길어져 이 짧은 파일에 둔다).
+for (const width of [360, 390, 1366]) test('#3094 5.1 북마크 가져오기 ' + width + ': 여섯 말 모든 단계에서 칸이 화면 안에 있고 단추 글이 잘리지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { p, ctx, errors, go } = await bringPage(browser, server, { width });
+  let cut = false;
+  await ctx.route('**/api/workspace', (route) => route.request().method() === 'PATCH' && cut ? route.abort() : route.continue());
+  for (const [turn, lang] of [...LANGS5, ...(width === 360 ? ['th'] : [])].entries()) {
+    if (turn === 6) await noThaiFont(p);   // 마지막 한 번은 태국어 글꼴이 없는 기기로 본다
+    const step = async (where) => assert.deepEqual([...await bringAudit(p), ...await p.evaluate(() => [...document.querySelectorAll('#bring button')].filter((b) => b.getClientRects().length && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 2)).map((b) => 'clip ' + b.className + ' ' + b.textContent.slice(0, 20)))], [], width + ' ' + lang + ' ' + turn + ' ' + where);
+    await go('/v51/space?lang=' + lang);
+    await p.waitForFunction((l) => Store.nick && Lang.now === l && !document.getElementById('space').hidden, lang);
+    const head = await p.evaluate(() => { const b = document.getElementById('bringGo').getBoundingClientRect(), s = document.getElementById('space'); return [b.height >= 44, b.left < 0 || b.right > innerWidth, s.scrollWidth > s.clientWidth + 1]; });
+    assert.deepEqual(head, [true, false, false], lang + ' ' + turn);
+    await p.locator('#bringGo').click(); await step('파일 고르기');
+    await p.locator('#bring input[type=file]').setInputFiles({ name: 'x.html', mimeType: 'text/html', buffer: Buffer.from('no') });
+    await p.locator('#bring .brWhy:not([hidden])').waitFor(); await step('읽지 못한 파일');
+    const far = (a, b) => span(a, b).map((i) => i * 18 + turn + 1);   // 날짜가 여러 해에 걸치고, 말마다 다른 영상
+    await p.locator('#bring input[type=file]').setInputFiles(bookmarkFile('chrome', [[['가장 좋아하는 무대 모음 이름이 아주 긴 폴더'], ...far(0, 11)], [['나'], ...far(12, 56)]]));
+    await p.locator('#bring .brYears').waitFor(); await step('좋아한 해');
+    await p.locator('#bring .brGo').click(); await p.locator('#bring .brList').waitFor(); await step('고르기');
+    for (let i = 0; i < 2; i += 1) await p.locator('#bring .brChk[aria-pressed=false]').first().click();
+    await p.locator('#bring .brOpen').first().click(); await step('펼침');
+    await p.locator('#bring .brGo').click();
+    for (let i = 0; i < 3; i += 1) { await p.locator('#bring .brWays button').nth(i).click(); await step('방법 ' + i); }
+    assert.equal(await p.locator('#bring .brPer button').count() > 1, true, lang + ' 나눠 담기 칸이 있다');
+    await p.locator('#bring .brWays button').first().click();
+    if (lang === 'th' || lang === 'ja') { cut = true; await p.locator('#bring .brGo').click(); await p.locator('#bring .brFacts').waitFor({ timeout: 30000 }); await step('멈춤'); cut = false; }
+    await p.locator('#bring .brGo').click(); await p.locator('#bring .brDone').waitFor({ timeout: 30000 }); await step('다 담음');
+  }
+  assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);   // 일부러 끊은 저장 요청의 기록만 뺀다
 });
