@@ -82,10 +82,13 @@ const NEXT_DEFAULT = '/v41/';
 const NEXT_ORIGIN = 'https://lovetree-4-0.pages.dev';
 // 첫 화면이 되돌려 보내는 의도는 둘뿐이다(#215).
 const NEXT_INTENTS = ['new-tree', 'shelf'];
+// #3073: 돌아갈 주소의 next 에 붙을 수 있는 화면 말. 정해진 여섯 말이면서 정확히 하나일 때만 싣는다.
+const NEXT_LANGS = ['ko', 'en', 'ja', 'es', 'pt', 'th'];
 // 경로는 영문·숫자·_ . - 로 된 조각만 허용한다('/v41/', '/v41/views/x.html' 등).
 const NEXT_PATH = /^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]*$/;
 // 정규식 하나로 통째로 판정하지 않고 URL로 풀어 경로·쿼리 키를 허용 목록과 맞춘다.
 // `//evil.com`·`/\\evil`·`https://evil`·`#해시`·인코딩 우회·모르는 쿼리는 모두 기본값으로 떨어진다.
+// 허용한 쿼리는 intent 하나와 lang 하나뿐이고, 늘 `?intent=…&lang=…` 차례로 다시 세워 돌려준다(그래서 두 번 돌려도 같다).
 export function validNext(value) {
   if (typeof value !== 'string' || value.length === 0 || value.length > 200) return NEXT_DEFAULT;
   if (!value.startsWith('/') || value.startsWith('//') || /[\\#]/.test(value) || /(?:^|\/)\.\.?(?:\/|$)/.test(value)) return NEXT_DEFAULT;
@@ -93,12 +96,16 @@ export function validNext(value) {
   try { target = new URL(value, NEXT_ORIGIN); } catch { return NEXT_DEFAULT; }
   if (target.origin !== NEXT_ORIGIN || target.hash || target.username || target.password) return NEXT_DEFAULT;
   const keys = [...target.searchParams.keys()];
-  if (keys.some(key => key !== 'intent')) return NEXT_DEFAULT;
+  if (keys.some(key => key !== 'intent' && key !== 'lang')) return NEXT_DEFAULT;
   const intents = target.searchParams.getAll('intent');
   if (intents.length > 1) return NEXT_DEFAULT;
   if (intents.length === 1 && !NEXT_INTENTS.includes(intents[0])) return NEXT_DEFAULT;
+  const langs = target.searchParams.getAll('lang');
+  if (langs.length > 1) return NEXT_DEFAULT;
+  if (langs.length === 1 && !NEXT_LANGS.includes(langs[0])) return NEXT_DEFAULT;
   if (!NEXT_PATH.test(target.pathname)) return NEXT_DEFAULT;
-  return intents.length === 1 ? `${target.pathname}?intent=${intents[0]}` : target.pathname;
+  const query = [...(intents.length === 1 ? [`intent=${intents[0]}`] : []), ...(langs.length === 1 ? [`lang=${langs[0]}`] : [])];
+  return query.length ? `${target.pathname}?${query.join('&')}` : target.pathname;
 }
 // 공용 로그인은 night|garden만 받는다. 그 외 값·없음·중복은 붙이지 않고 공용 쪽 기본(night)을 따른다.
 const LOGIN_THEMES = ['night', 'garden'];

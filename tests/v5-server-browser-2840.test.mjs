@@ -553,19 +553,23 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
         await p.goto(server.origin + '/v5/door', { waitUntil: 'load' });
         await p.waitForFunction(() => typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 25000 });
         await p.waitForTimeout(300);
-        for (const mode of ['normal', 'wide']) {
-          if (mode === 'wide') {
-            await p.evaluate(() => { const st = document.createElement('style'); st.id = 'mastWide'; st.textContent = '#mast, #mast *{font-family:monospace !important;letter-spacing:.18em;word-spacing:.2em}'; document.getElementById('door').shadowRoot.append(st); });
+        // 보통 글꼴, 글꼴 없는 기기의 넓은 대체 글자(.18em), 더 센 대체 글자(.26em) 셋 다.
+        for (const [mode, css] of [['normal', ''], ['wide', 'font-family:monospace !important;letter-spacing:.18em;word-spacing:.2em'], ['wider', 'font-family:monospace !important;letter-spacing:.26em;word-spacing:.3em']]) {
+          if (css) {
+            await p.evaluate((c) => { let st = document.getElementById('door').shadowRoot.querySelector('style[data-mastwide]'); if (!st) { st = document.createElement('style'); st.dataset.mastwide = '1'; document.getElementById('door').shadowRoot.append(st); } st.textContent = '#mast, #mast *{' + c + '}'; }, css);
             await p.waitForTimeout(180);
           }
           const m = await p.evaluate(() => {
-            const r = document.getElementById('door').shadowRoot, mast = r.getElementById('mast'), lg = r.querySelector('.logo').getBoundingClientRect();
-            return { over: mast.scrollWidth - mast.clientWidth, doc: document.documentElement.scrollWidth - innerWidth, logoW: Math.round(lg.width), logoH: Math.round(lg.height) };
+            const r = document.getElementById('door').shadowRoot, mast = r.getElementById('mast'), lg = r.querySelector('.logo').getBoundingClientRect(), acc = r.getElementById('account');
+            return { over: mast.scrollWidth - mast.clientWidth, doc: document.documentElement.scrollWidth - innerWidth, logoW: Math.round(lg.width), logoH: Math.round(lg.height), accW: Math.round(acc.getBoundingClientRect().width), accH: Math.round(acc.getBoundingClientRect().height), accAria: acc.getAttribute('aria-label') || '' };
           });
           const a = await p.evaluate(auditHitOwners, { within: '#mast' });
           const tag = lang + '/' + width + '/' + mode;
           assert.ok(m.over <= 1 && m.doc <= 1, tag + ': 대문 머리줄 가로 넘침 0 (' + m.over + '/' + m.doc + ')');
           assert.ok(m.logoW >= 44 && m.logoH >= 44, tag + ': 로고 누름 칸 44px 이상 ' + m.logoW + 'x' + m.logoH);
+          // #3073:로그인 단추는 여섯 말이 같은 동그라미(사람 그림) — 글은 읽기 이름에 있고 누름 칸은 44px 이상.
+          assert.ok(m.accAria.length > 0, tag + ': 로그인 단추 읽기 이름 있음');
+          assert.ok(m.accW === m.accH && m.accW <= 36, tag + ': 로그인 단추는 말과 무관한 동그라미 ' + m.accW + 'x' + m.accH);
           assert.deepEqual([a.misses, a.small, a.overlaps], [[], [], []], tag + ': 대문 머리줄 누름 칸 걸림·작음·겹침 0 — ' + JSON.stringify([a.misses, a.small, a.overlaps]));
         }
       } finally { await ctx.close(); }

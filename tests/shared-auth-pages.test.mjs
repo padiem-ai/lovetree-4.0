@@ -210,6 +210,35 @@ test('validNext는 첫 화면 경로와 의도(intent) 하나만 허용하고 �
   for (const input of rejected) assert.equal(validNext(input), '/v41/', String(input));
 });
 
+// #3073: 돌아갈 주소의 next 에 붙은 화면 언어(lang) — 여섯 말 중 정확히 하나일 때만 살리고, 다른 쿼리·겹친 값·바깥 주소는 기본값으로 떨어뜨린다.
+test('validNext는 lang 여섯 말 중 하나만 살리고 다른 쿼리·겹친 값·바깥 주소는 /v41/로 떨어뜨린다', async () => {
+  const { validNext } = await import('../functions/_lib/shared-auth.mjs');
+  const allowed = new Map([
+    ['/v5/?lang=pt', '/v5/?lang=pt'],
+    ['/v5/?lang=ko', '/v5/?lang=ko'],
+    ['/v5/?lang=en', '/v5/?lang=en'],
+    ['/v5/?lang=ja', '/v5/?lang=ja'],
+    ['/v5/?lang=es', '/v5/?lang=es'],
+    ['/v5/?lang=th', '/v5/?lang=th'],
+    ['/v41/?lang=ja', '/v41/?lang=ja'],
+    ['/v41/?intent=new-tree&lang=pt', '/v41/?intent=new-tree&lang=pt'],
+    ['/v41/?lang=es&intent=shelf', '/v41/?intent=shelf&lang=es'],
+    ['/v5/?lang=pt', '/v5/?lang=pt']
+  ]);
+  for (const [input, expected] of allowed) {
+    const got = validNext(input);
+    assert.equal(got, expected, input);
+    assert.equal(validNext(got), got, input + ' 은 한 번 더 돌려도 같다');
+  }
+  const rejected = [
+    '/v5/?lang=fr', '/v5/?lang=KO', '/v5/?lang=', '/v5/?lang=pt%20', '/v5/?lang=pt-BR', '/v5/?lang=한국어',
+    '/v5/?lang=pt&lang=en', '/v5/?lang=pt&lang=pt', '/v5/?lang=pt&x=1', '/v5/?lang=pt&intent=evil',
+    '/v5/?x=1&lang=pt', '/v5/?lang=pt#home', '/v5/../?lang=pt', '//evil.com/?lang=pt', '/\\evil?lang=pt',
+    'https://evil.com/?lang=pt', 'http://lovetree-4-0.pages.dev/v5/?lang=pt', '/v5/?lang=pt%26x%3D1'
+  ];
+  for (const input of rejected) assert.equal(validNext(input), '/v41/', String(input));
+});
+
 test('로그인 시작 주소의 next가 /v41/?intent=… 로 봉인되어 콜백이 그 자리로 돌아간다', async () => {
   const f = await setup();
   for (const [query, expected] of [
@@ -220,7 +249,12 @@ test('로그인 시작 주소의 next가 /v41/?intent=… 로 봉인되어 콜�
     ['/auth/login?next=' + encodeURIComponent('//evil.com'), '/v41/'],
     ['/auth/login?next=' + encodeURIComponent('/\\evil'), '/v41/'],
     ['/auth/login?next=' + encodeURIComponent('https://evil.com'), '/v41/'],
-    ['/auth/login', '/v41/']
+    ['/auth/login', '/v41/'],
+    // #3073: 돌아갈 주소에 붙은 화면 언어(lang 하나, 여섯 말)는 살려 돌려준다.
+    ['/auth/login?next=' + encodeURIComponent('/v5/?lang=pt'), '/v5/?lang=pt'],
+    ['/auth/login?next=' + encodeURIComponent('/v41/?intent=shelf&lang=ja'), '/v41/?intent=shelf&lang=ja'],
+    ['/auth/login?next=' + encodeURIComponent('/v5/?lang=fr'), '/v41/'],
+    ['/auth/login?next=' + encodeURIComponent('/v5/?lang=pt&lang=en'), '/v41/']
   ]) {
     const start = await f.auth(new Request('https://lovetree-4-0.pages.dev' + query), f.env);
     assert.equal(start.status, 302, query);
