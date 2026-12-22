@@ -1649,3 +1649,233 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   await fp.ctx.close();
   await failServer.close(); failServer = null;
 });
+
+// #3063 M2: 러브트리 5.1 순간 카드 목록·검색·거르기 / 넘겨 보는 릴 나누기 / 트리 목록 정렬·접근성.
+// 지킬 것: 손님 잠금(#3070)은 /v51/reel·/v51/trees 와 검색 화면에도 적용 · 카드→릴→목록 복귀 · 서버 자료만 · 1366·390 넘침 0 · 누름 칸 44px · 콘솔 오류 0 · 여섯 말 화면.
+test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검색·팔로우·랜덤)→릴→목록, 트리 목록(정렬·검색·팔로우), 1366·390·여섯 말', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const SHARE_B = 'share' + 'M'.repeat(20);
+  const SHARE_C = 'share' + 'N'.repeat(20);
+  const stamp = '2026-12-18T00:00:00.000Z';
+  const server = await startV5Server({ root: SITE, moments: [
+    { id: 'fb-1', shareId: SHARE_B, videoId: VIDEO, startSeconds: 1, endSeconds: 5, treeTitle: 'Moment tree B', owner: { handle: 'tester_b' }, title: 'Alpha clip', note: 'first moment', createdAt: stamp },
+    { id: 'fb-2', shareId: SHARE_B, videoId: VIDEO, startSeconds: 6, endSeconds: 10, treeTitle: 'Moment tree B', owner: { handle: 'tester_b' }, title: 'Beta clip', note: 'second moment', createdAt: stamp },
+    { id: 'fc-1', shareId: SHARE_C, videoId: VIDEO, startSeconds: 1, endSeconds: 5, treeTitle: 'Moment tree C', owner: { handle: 'tester_c' }, title: 'Gamma clip', note: 'gamma moment', createdAt: stamp }
+  ] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  // B 의 공개 트리: 팔로우(4.1 규칙은 공개 트리가 있어야 한다)를 쓸 수 있게 둔다.
+  const bCookie = { cookie: 'lt5test=subject-b', 'content-type': 'application/json' };
+  const ws = await (await fetch(server.origin + '/api/workspace?features=bound-writes', { headers: bCookie })).json();
+  const bMoments = ['bm2-00000001', 'bm2-00000002'].map((id, i) => ({ id, parentId: i ? 'bm2-00000001' : null, title: 'B clip ' + (i + 1), note: '', emotion: '', date: '2026-12-18', url: 'https://www.youtube.com/watch?v=' + VIDEO, relation: '', links: [], createdAt: stamp, startSeconds: 1 + i * 5, endSeconds: 5 + i * 5 }));
+  const bTree = { id: crypto.randomUUID(), subject: 'B tree', title: 'Moment tree B', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments: bMoments };
+  assert.equal((await fetch(server.origin + '/api/workspace', { method: 'PUT', headers: bCookie, body: JSON.stringify({ state: { version: 1, trees: [bTree], prefs: {} }, expectedRevision: ws.revision, clientKey: 'seed-b-m2', expectedSubject: ws.subject }) })).status, 200);
+  await server.publish({ subjectId: 'subject-b', treeId: bTree.id, shareId: SHARE_B });
+  const pressables = (p, rootSel) => p.evaluate((rootSel) => {
+    const root = document.querySelector(rootSel); if (!root) return ['no-root'];
+    const hit = (el) => {
+      const r = el.getBoundingClientRect(); let l = r.left, tp = r.top, rt = r.right, bt = r.bottom;
+      for (const ps of ['::before', '::after']) {
+        const a = getComputedStyle(el, ps); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
+        const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
+        const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
+        if (!isNaN(L)) l = Math.min(l, r.left + L); if (!isNaN(R)) rt = Math.max(rt, r.right - R);
+        if (!isNaN(T)) tp = Math.min(tp, r.top + T); if (!isNaN(B)) bt = Math.max(bt, r.bottom - B);
+      }
+      return { w: rt - l, h: bt - tp };
+    };
+    const vis = (e) => e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+    return [...root.querySelectorAll('button, a, input, select, textarea, [role=button]')]
+      .filter((e) => vis(e) && !e.closest('[hidden]') && e.type !== 'hidden' && !e.disabled)
+      .map((e) => ({ id: e.id || (String(e.className || '') + ':' + e.textContent.trim().slice(0, 12)), ...hit(e) }))
+      .filter((b) => b.w < 43.6 || b.h < 43.6).map((b) => b.id + ' ' + b.w.toFixed(1) + 'x' + b.h.toFixed(1));
+  }, rootSel);
+
+  // ---------- 1) 손님 잠금(#3070): /v51/moments(검색 포함) · /v51/reel · /v51/trees 모두 /v51/ 로 돌아가 로그인 창 ----------
+  const g = await page(browser, server.origin, { width: 1366, lang: 'ko' });
+  for (const path of ['/v51/moments', '/v51/reel', '/v51/trees']) {
+    await g.go(path);
+    await g.p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await g.p.waitForFunction(() => document.getElementById('join')?.open === true, null, { timeout: 5000 }).catch(() => {});
+    const lock = await g.p.evaluate(() => ({ path: location.pathname, join: document.getElementById('join').open, nick: Store.nick, myhome: !document.getElementById('myhome').hidden }));
+    assert.deepEqual([lock.path, lock.join, lock.nick, lock.myhome], ['/v51/', true, '', true], '손님 잠금 ' + path + ': ' + JSON.stringify(lock));
+    await g.p.evaluate(() => { const j = document.getElementById('join'); if (j.open) j.close(); });
+  }
+  assert.deepEqual(g.errors, [], '손님 콘솔 오류 0: ' + g.errors.join(' / '));
+  await g.ctx.close();
+
+  // ---------- 2) 순간 카드 목록: 카드 모양·검색·팔로우 거르기·정렬 버튼·랜덤 → 릴 → 목록 복귀 ----------
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p, errors } = dev;
+  assert.deepEqual((await p.evaluate(() => account.follow('tester_b', true))).map((f) => f.who), ['tester_b'], 'B 를 팔로우');
+  await dev.go('/v51/moments');
+  await p.waitForFunction(() => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length === 3, null, { timeout: 20000 });
+  const mm = await p.evaluate(() => {
+    const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+    const cards = [...document.querySelectorAll('#mmGrid .mCard')];
+    return {
+      path: location.pathname, count: cards.length,
+      pics: cards.filter((c) => (c.querySelector('.vPic img')?.getAttribute('src') || '').includes('i.ytimg.com')).length,
+      bars: cards.filter((c) => !!c.querySelector('.mBar')).length,
+      lines: cards.map((c) => c.querySelector('strong')?.textContent || ''), trees: cards.map((c) => c.querySelector('small')?.textContent || ''),
+      sorts: [...document.querySelectorAll('#mmChips .mmSort button')].map((b) => ({ t: b.textContent, pressed: b.getAttribute('aria-pressed') })),
+      random: vis(document.getElementById('mmRandom')) && !document.getElementById('mmRandom').disabled, follow: vis(document.getElementById('mmFol')),
+      search: vis(document.getElementById('mmFind')), placeholder: document.getElementById('mmFind')?.placeholder || '', ariaLabel: document.getElementById('mmFind')?.getAttribute('aria-label') || '',
+      lang: document.querySelector('#mmChips .mmSort')?.getAttribute('aria-label') || '',
+      overflow: document.documentElement.scrollWidth - innerWidth, pageOverflow: document.getElementById('moments').scrollWidth - document.getElementById('moments').clientWidth,
+      cols: getComputedStyle(document.getElementById('mmGrid')).gridTemplateColumns.split(' ').filter(Boolean).length
+    };
+  });
+  assert.equal(mm.path, '/v51/moments', '순간 카드 목록 주소');
+  assert.equal(mm.count, 3, '공개 순간 카드 셋');
+  assert.equal(mm.pics, 3, '카드마다 유튜브 썸네일');
+  assert.equal(mm.bars, 3, '카드마다 얇은 재생바');
+  assert.deepEqual(mm.lines, ['first moment', 'second moment', 'gamma moment'], '카드 한 줄 = 한마디');
+  assert.deepEqual(mm.trees, ['Moment tree B', 'Moment tree B', 'Moment tree C'], '카드 작은 글 = 트리 이름');
+  assert.deepEqual(mm.sorts.map((s) => s.t), ['인기', '새로', '다시 피어난'], '정렬 셋');
+  assert.deepEqual(mm.sorts.map((s) => s.pressed), ['true', 'false', 'false'], '기본 인기');
+  assert.equal(mm.lang, '정렬', '정렬 묶음 읽기 이름');
+  assert.equal(mm.follow, true, '팔로우 거르기 단추');
+  assert.equal(mm.random, true, '랜덤 보기 단추');
+  assert.equal(mm.search, true, '검색칸');
+  assert.equal(mm.placeholder, '검색', '검색칸 안내'); assert.equal(mm.ariaLabel, '검색', '검색칸 읽기 이름');
+  assert.equal(mm.cols, 4, '순간 카드 1366 넷 칸');
+  assert.ok(mm.overflow <= 1 && mm.pageOverflow <= 1, '순간 목록 1366 넘침 0 — ' + JSON.stringify([mm.overflow, mm.pageOverflow]));
+  assert.deepEqual(await pressables(p, '#moments'), [], '순간 목록 1366 누름 칸 44px');
+  // 검색: 한마디·트리 이름으로 찾고, 없으면 안내 한 줄
+  await p.locator('#mmFind').fill('gamma');
+  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 1, null, { timeout: 5000 });
+  assert.equal(await p.locator('#mmGrid .mCard strong').first().textContent(), 'gamma moment', '검색 결과');
+  await p.locator('#mmFind').fill('zzzz');
+  await p.waitForFunction(() => document.getElementById('mmNone').hidden === false && document.querySelectorAll('#mmGrid .mCard').length === 0, null, { timeout: 5000 });
+  assert.equal(await p.locator('#mmNone').textContent(), '찾은 것이 없어요', '검색 결과 없음 안내');
+  await p.locator('#mmFind').fill('');
+  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 3, null, { timeout: 5000 });
+  // 팔로우 거르기: 팔로우한 러비의 순간만
+  await p.locator('#mmFol').click();
+  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 2 && document.getElementById('mmFol').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+  assert.deepEqual(await p.locator('#mmGrid .mCard small').allTextContents(), ['Moment tree B', 'Moment tree B'], '팔로우 거르기');
+  await p.locator('#mmFol').click();
+  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 3 && document.getElementById('mmFol').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
+  // 정렬 단추: 누르면 눌림 표시가 옮겨 간다
+  await p.locator('#mmChips .mmSort button[data-k="new"]').click();
+  await p.waitForFunction(() => document.querySelector('#mmChips .mmSort button[data-k="new"]').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+  await p.locator('#mmChips .mmSort button[data-k="hot"]').click();
+  // 랜덤 보기 → 릴(차례 표시 = 랜덤 보기) → 목록 단추로 되돌아온다
+  await p.locator('#mmRandom').click();
+  await p.waitForFunction(() => location.pathname === '/v51/reel' && !document.getElementById('reel').hidden && document.getElementById('rlRange').textContent.trim() === '랜덤 보기', null, { timeout: 15000 });
+  assert.equal(await p.locator('#rlGrid').textContent(), '목록', '릴의 목록 단추');
+  assert.deepEqual(await pressables(p, '#reel #rlTop'), [], '릴 1366 머리줄 누름 칸 44px');
+  await p.locator('#rlGrid').click();
+  await p.waitForFunction(() => location.pathname === '/v51/moments' && !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length === 3, null, { timeout: 10000 });
+  // 카드를 누르면 그 순간부터 릴 → 목록 단추로 그 카드 목록에 돌아온다
+  await p.locator('#mmGrid .mCard').nth(1).click();
+  await p.waitForFunction(() => location.pathname === '/v51/reel' && !document.getElementById('reel').hidden && document.getElementById('rlRange').textContent.trim() === '순간', null, { timeout: 15000 });
+  await p.locator('#rlGrid').click();
+  await p.waitForFunction(() => location.pathname === '/v51/moments' && !document.getElementById('moments').hidden && !!document.querySelector('#mmGrid .mCard'), null, { timeout: 10000 });
+
+  // ---------- 3) 트리 목록: 정렬 셋·검색·개수·팔로우 단추·390 ----------
+  await dev.go('/v51/trees');
+  await p.waitForFunction(() => !document.getElementById('treesPage').hidden && document.querySelectorAll('#trBody .cover').length === 2, null, { timeout: 20000 });
+  const trees = await p.evaluate(() => {
+    const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+    const cards = [...document.querySelectorAll('#trBody .cover')];
+    return {
+      path: location.pathname, count: cards.length,
+      names: cards.map((c) => c.querySelector('.vCard strong')?.textContent || ''),
+      subs: cards.map((c) => c.querySelector('.vCard small')?.textContent || ''),
+      piles: cards.filter((c) => !!c.querySelector('.cover > .vCard.pile') && getComputedStyle(c.querySelector('.vPic'), '::before').content !== 'none').length,
+      pics: cards.filter((c) => (c.querySelector('.vPic img')?.getAttribute('src') || '').includes('i.ytimg.com')).length,
+      sorts: [...document.querySelectorAll('#trSort .swap button')].map((b) => ({ t: b.textContent, pressed: b.getAttribute('aria-pressed') })),
+      follows: [...document.querySelectorAll('#trBody .cardFollow')].map((b) => ({ who: b.dataset.who, t: b.textContent, pressed: b.getAttribute('aria-pressed') })),
+      search: vis(document.getElementById('trSearch')), placeholder: document.getElementById('trSearch')?.placeholder || '', ariaLabel: document.getElementById('trSearch')?.getAttribute('aria-label') || '',
+      countText: document.getElementById('trCount')?.textContent || '',
+      overflow: document.documentElement.scrollWidth - innerWidth, pageOverflow: document.getElementById('treesPage').scrollWidth - document.getElementById('treesPage').clientWidth,
+      cols: getComputedStyle(document.getElementById('trBody')).gridTemplateColumns.split(' ').filter(Boolean).length
+    };
+  });
+  assert.equal(trees.path, '/v51/trees', '트리 목록 주소');
+  assert.equal(trees.count, 2, '공개 트리 둘');
+  assert.deepEqual(trees.names, ['Moment tree B', 'Moment tree C'], '트리 이름');
+  assert.deepEqual(trees.subs, ['순간 2', '순간 1'], '트리 카드 순간 수');
+  assert.equal(trees.piles, 2, '트리 카드는 겹친 더미 모양');
+  assert.equal(trees.pics, 2, '트리 카드 썸네일');
+  assert.deepEqual(trees.sorts.map((s) => s.t), ['인기', '새로', '다시 피어난'], '트리 정렬 셋');
+  assert.deepEqual(trees.sorts.map((s) => s.pressed), ['true', 'false', 'false'], '트리 기본 인기');
+  assert.deepEqual(trees.follows.map((f) => f.who), ['tester_b', 'tester_c'], '트리 카드 팔로우 단추');
+  assert.equal(trees.follows[0].pressed, 'true', '이미 팔로우한 러비');
+  assert.equal(trees.follows[0].t, '팔로우 중');
+  assert.equal(trees.search, true, '트리 검색칸'); assert.equal(trees.placeholder, '검색'); assert.equal(trees.ariaLabel, '검색');
+  assert.equal(trees.countText, '트리 2', '트리 개수');
+  assert.equal(trees.cols, 4, '트리 카드 1366 넷 칸');
+  assert.ok(trees.overflow <= 1 && trees.pageOverflow <= 1, '트리 목록 1366 넘침 0 — ' + JSON.stringify([trees.overflow, trees.pageOverflow]));
+  assert.deepEqual(await pressables(p, '#treesPage'), [], '트리 목록 1366 누름 칸 44px');
+  await p.locator('#trSort .swap button[data-k="new"]').click();
+  await p.waitForFunction(() => document.querySelector('#trSort .swap button[data-k="new"]').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+  await p.locator('#trSort .swap button[data-k="hot"]').click();
+  await p.locator('#trSearch').fill('gamma');
+  await p.waitForFunction(() => document.querySelectorAll('#trBody .cover').length === 1, null, { timeout: 5000 });
+  assert.deepEqual(await p.locator('#trBody .cover .vCard strong').allTextContents(), ['Moment tree C'], '트리 검색 결과');
+  assert.equal(await p.locator('#trCount').textContent(), '트리 1', '검색 뒤 트리 개수');
+  await p.locator('#trSearch').fill('zzzz');
+  await p.waitForFunction(() => document.getElementById('trNone').hidden === false && document.querySelectorAll('#trBody .cover').length === 0, null, { timeout: 5000 });
+  assert.equal(await p.locator('#trNone').textContent(), '찾은 것이 없어요', '트리 검색 결과 없음 안내');
+  await p.locator('#trSearch').fill('');
+  await p.waitForFunction(() => document.querySelectorAll('#trBody .cover').length === 2, null, { timeout: 5000 });
+  // 390: 넘침 0 · 누름 칸 44px · 두 칸
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(220);
+  const narrowTrees = await p.evaluate(() => ({ overflow: document.documentElement.scrollWidth - innerWidth, pageOverflow: document.getElementById('treesPage').scrollWidth - document.getElementById('treesPage').clientWidth, cols: getComputedStyle(document.getElementById('trBody')).gridTemplateColumns.split(' ').filter(Boolean).length }));
+  assert.ok(narrowTrees.overflow <= 1 && narrowTrees.pageOverflow <= 1, '트리 목록 390 넘침 0 — ' + JSON.stringify(narrowTrees));
+  assert.equal(narrowTrees.cols, 2, '트리 카드 390 두 칸');
+  assert.deepEqual(await pressables(p, '#treesPage'), [], '트리 목록 390 누름 칸 44px');
+  await dev.go('/v51/moments');
+  await p.waitForFunction(() => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length === 3, null, { timeout: 20000 });
+  const narrowMoments = await p.evaluate(() => ({ overflow: document.documentElement.scrollWidth - innerWidth, pageOverflow: document.getElementById('moments').scrollWidth - document.getElementById('moments').clientWidth, cols: getComputedStyle(document.getElementById('mmGrid')).gridTemplateColumns.split(' ').filter(Boolean).length }));
+  assert.ok(narrowMoments.overflow <= 1 && narrowMoments.pageOverflow <= 1, '순간 목록 390 넘침 0 — ' + JSON.stringify(narrowMoments));
+  assert.equal(narrowMoments.cols, 2, '순간 카드 390 두 칸');
+  assert.deepEqual(await pressables(p, '#moments'), [], '순간 목록 390 누름 칸 44px');
+  await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(150);
+  assert.deepEqual(errors, [], '목록·릴·트리 콘솔 오류 0: ' + errors.join(' / '));
+  await dev.ctx.close();
+
+  // ---------- 4) 여섯 말 화면: 순간 목록·트리 목록 1366 넘침 0 · 누름 칸 44px · 코드에 박힌 한글 0 ----------
+  for (const lang of LANGS5) {
+    const want = lang === 'pt' ? 'pt-BR' : lang;
+    const tag = lang + ' 1366';
+    const devL = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
+    const pL = devL.p;
+    await devL.go('/v51/moments?lang=' + lang);
+    await pL.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_b' && !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length === 3, null, { timeout: 20000 });
+    const lm = await pL.evaluate(() => {
+      const el = document.getElementById('moments');
+      return { lang: document.documentElement.lang, path: location.pathname, cards: document.querySelectorAll('#mmGrid .mCard').length, overflow: document.documentElement.scrollWidth - innerWidth, pageOverflow: el.scrollWidth - el.clientWidth, raw: /sortHot|sortNew|sortAgain|randomReel|nothingFound|noMomentsYet/.test(el.innerText || '') };
+    });
+    assert.equal(lm.lang, want, tag + ' 순간: 화면 말');
+    assert.equal(lm.path, '/v51/moments', tag + ' 순간: 주소');
+    assert.equal(lm.cards, 3, tag + ' 순간: 카드 셋');
+    assert.equal(lm.raw, false, tag + ' 순간: 사전 열쇠가 그대로 나오지 않는다');
+    assert.ok(lm.overflow <= 1 && lm.pageOverflow <= 1, tag + ' 순간 넘침 0 — ' + JSON.stringify([lm.overflow, lm.pageOverflow]));
+    assert.deepEqual(await pressables(pL, '#moments'), [], tag + ' 순간 누름 칸 44px');
+    if (lang !== 'ko') {
+      const hl = await hangulLeft(pL);
+      assert.deepEqual(hl.left, [], tag + ' 순간: 코드에 박힌 한글 0 (번역 대기 ' + hl.pending.length + '개)');
+    }
+    await devL.go('/v51/trees?lang=' + lang);
+    await pL.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_b' && !document.getElementById('treesPage').hidden && document.querySelectorAll('#trBody .cover').length === 2, null, { timeout: 20000 });
+    const lt = await pL.evaluate(() => {
+      const el = document.getElementById('treesPage');
+      return { lang: document.documentElement.lang, path: location.pathname, cards: document.querySelectorAll('#trBody .cover').length, overflow: document.documentElement.scrollWidth - innerWidth, pageOverflow: el.scrollWidth - el.clientWidth, raw: /sortHot|sortNew|sortAgain|nothingFound|noPublicTreesYet|followOnly/.test(el.innerText || '') };
+    });
+    assert.equal(lt.lang, want, tag + ' 트리: 화면 말');
+    assert.equal(lt.path, '/v51/trees', tag + ' 트리: 주소');
+    assert.equal(lt.cards, 2, tag + ' 트리: 카드 둘');
+    assert.equal(lt.raw, false, tag + ' 트리: 사전 열쇠가 그대로 나오지 않는다');
+    assert.ok(lt.overflow <= 1 && lt.pageOverflow <= 1, tag + ' 트리 넘침 0 — ' + JSON.stringify([lt.overflow, lt.pageOverflow]));
+    assert.deepEqual(await pressables(pL, '#treesPage'), [], tag + ' 트리 누름 칸 44px');
+    if (lang !== 'ko') {
+      const hl = await hangulLeft(pL);
+      assert.deepEqual(hl.left, [], tag + ' 트리: 코드에 박힌 한글 0 (번역 대기 ' + hl.pending.length + '개)');
+    }
+    assert.deepEqual(devL.errors, [], tag + ' 콘솔 오류 0: ' + devL.errors.join(' / '));
+    await devL.ctx.close();
+  }
+});

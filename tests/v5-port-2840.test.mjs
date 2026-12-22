@@ -29,7 +29,7 @@ test('/v5/index.html 이 부르는 파일은 모두 public 안에 있다', async
 
 test('#3063 M0 배포 규칙: /v51/ 미리 보기도 /v5/ 와 같은 방식으로 한 쪽에 모으고 검색에서 뺀다', async () => {
   const rules = (await readFile(new URL('_redirects', root), 'utf8')).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
-  for (const page of [...PAGES, 'trees', 'lovees']) {
+  for (const page of [...PAGES, 'reel', 'trees', 'lovees']) {
     assert.ok(rules.some(([from, to, code]) => from === '/v51/' + page && to === '/v51/' && code === '200'), '/v51/' + page + ' 다시 쓰기');
   }
   assert.ok(rules.some(([from, to, code]) => from === '/v51/p/*' && to === '/v51/' && code === '200'), '/v51/p/* 다시 쓰기');
@@ -40,8 +40,8 @@ test('#3063 M0 배포 규칙: /v51/ 미리 보기도 /v5/ 와 같은 방식으�
 });
 
 test('#3063 M1 갈라진 껍데기: public/v51/ 에 M1 갈라진 파일만 두고, 공용 파일은 모두 /v5/ 절대 경로로 부른다', async () => {
-  const own = ['app.js', 'hero.css', 'hero.js', 'home.js', 'index.html', 'library.js', 'limone', 'style.css'];
-  assert.deepEqual((await readdir(new URL('v51/', root))).sort(), own.sort(), 'M1 에서 갈라진 파일만 public/v51/ 에 둔다');
+  const own = ['app.js', 'browse.js', 'card.js', 'hero.css', 'hero.js', 'home.js', 'index.html', 'library.js', 'limone', 'moments.js', 'reel.js', 'search.js', 'style.css'];
+  assert.deepEqual((await readdir(new URL('v51/', root))).sort(), own.sort(), '갈라진 파일만 public/v51/ 에 둔다');
   assert.deepEqual((await readdir(new URL('v51/limone/', root))).sort(), ['door.css', 'door.js', 'main.js'], '대문 모듈만 /v51/limone/ 에 둔다');
   const v51 = await readFile(new URL('v51/index.html', root), 'utf8');
   const v5 = await readFile(new URL('v5/index.html', root), 'utf8');
@@ -57,13 +57,13 @@ test('#3063 M1 갈라진 껍데기: public/v51/ 에 M1 갈라진 파일만 두�
     assert.ok(ref.startsWith('/v5/') || ref.startsWith('/v51/') || ref.startsWith('/fonts/') || ref === '/favicon.ico', '공용은 /v5/, 갈라진 것은 /v51/: ' + ref);
     await access(new URL('.' + ref, root));
   }
-  for (const name of ['server-api.js', 'account.js', 'player.js', 'lang.js', 'site.js', 'sample-api.js', 'store.js', 'people.js', 'tree.js', 'reel.js', 'limone76.css', 'guest-hero.css']) {
+  for (const name of ['server-api.js', 'account.js', 'player.js', 'lang.js', 'site.js', 'sample-api.js', 'store.js', 'people.js', 'tree.js', 'limone76.css', 'guest-hero.css']) {
     assert.ok(refs.includes('/v5/' + name), '/v5/' + name + ' 를 /v5/ 절대 경로로 부른다');
   }
-  for (const name of ['app.js', 'home.js', 'hero.js', 'library.js', 'hero.css', 'style.css', 'limone/main.js']) {
+  for (const name of ['app.js', 'home.js', 'hero.js', 'library.js', 'hero.css', 'style.css', 'limone/main.js', 'browse.js', 'card.js', 'moments.js', 'reel.js', 'search.js']) {
     assert.ok(refs.includes('/v51/' + name), '/v51/' + name + ' 를 /v51/ 절대 경로로 부른다');
   }
-  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'limone/main.js']) {
+  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'limone/main.js', 'browse.js', 'card.js', 'moments.js', 'reel.js', 'search.js']) {
     assert.equal(refs.includes('/v5/' + name), false, '/v5/' + name + ' 대신 /v51/ 갈라진 파일을 부른다');
   }
   assert.ok(v51.includes('/v5/limone/lang/'), 'limone/lang/* 사전도 /v5/ 절대 경로로 부른다');
@@ -76,6 +76,31 @@ test('#3063 M1 갈라진 껍데기: public/v51/ 에 M1 갈라진 파일만 두�
   assert.equal(/\bBASE\b/.test(app.replace(/\/\/.*$/gm, '')), false, '5.1 app.js 는 /v5 BASE 대신 base() 를 쓴다');
   const hero = await readFile(new URL('v51/hero.js', root), 'utf8');
   assert.ok(hero.includes("door.href='/v51/door'") && !hero.includes("'/v5/door'"), '5.1 hero 대문 링크는 /v51/door');
+});
+
+test('#3063 M2 갈라진 목록·릴: /v51/moments·/v51/reel·/v51/trees 는 자기 파일만 쓰고 /v5/ 화면 파일은 그대로 둔다', async () => {
+  const own = ['browse.js', 'card.js', 'moments.js', 'reel.js', 'search.js'];
+  const v51 = await readFile(new URL('v51/index.html', root), 'utf8');
+  const v5 = await readFile(new URL('v5/index.html', root), 'utf8');
+  for (const name of own) {
+    await access(new URL('v51/' + name, root));
+    if (name !== 'reel.js') await assert.rejects(access(new URL('v5/' + name, root)), '공용 /v5/ 에 ' + name + ' 를 두지 않는다');
+  }
+  assert.ok(v5.includes('src="/v5/reel.js"'), '/v5/ 의 릴은 그대로 남는다');
+  for (const part of ['id="moments"', 'id="mmGrid"', 'id="mmChips"', 'id="mmNone"', 'id="rlGrid"', 'id="trFind"', 'id="trSearch"', 'id="trCount"', 'id="trNone"']) {
+    assert.ok(v51.includes(part), '5.1 껍데기에 ' + part);
+  }
+  assert.ok(v51.includes('src="/v51/reel.js"') && !v51.includes('src="/v5/reel.js"'), '릴은 /v51/reel.js 갈라진 것을 쓴다');
+  assert.ok(v51.includes('src="/v5/people.js"'), '러비·사람 모듈은 /v5/ 공용 people.js 를 쓴다');
+  assert.ok(v5.includes('src="/v5/reel.js"') && v5.includes('id="rlTrees"'), '/v5/ 화면은 바꾸지 않는다');
+  const redirects = await readFile(new URL('_redirects', root), 'utf8');
+  assert.match(redirects, /^\/v51\/reel \/v51\/ 200$/m, '/v51/reel 다시 쓰기');
+  const reel = await readFile(new URL('v51/reel.js', root), 'utf8');
+  assert.ok(reel.includes("$('rlGrid')") && reel.includes('kind===\'cat\'') && reel.includes("'/v51/tree?"), '갈라진 릴은 목록 복귀·카드 차례·/v51/ 공유 주소를 쓴다');
+  const moments = await readFile(new URL('v51/moments.js', root), 'utf8');
+  assert.ok(moments.includes("LT.go('/reel'") && !/account\.rank/.test(moments.replace(/\/\/.*$/gm, '')), '목록은 /reel 로 이어 보고 서버에 없는 기간별 순위를 부르지 않는다');
+  const browse = await readFile(new URL('v51/browse.js', root), 'utf8');
+  assert.ok(browse.includes('firstSavedAt') && browse.includes('Topic.query'), '트리 목록은 담은 날과 검색 규칙을 쓴다');
 });
 
 async function sampleApi() {
