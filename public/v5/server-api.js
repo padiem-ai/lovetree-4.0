@@ -448,7 +448,8 @@ const ServerApi=(()=>{
     links:(base?.links||[]).filter(x=>keep.has(x)),createdAt:base?.createdAt||clock,
     parentId:!base?(i?ids[i-1]:null):(branch||order?upTo(m.momentKey):(i?ids[i-1]:null))};
    if(!same){delete rec.platform;delete rec.videoId;delete rec.mediaMetadata}
-   if(!rec.mediaMetadata&&(m.videoTitle||m.vertical))rec.mediaMetadata={title:m.videoTitle||'',...(m.vertical?{vertical:true}:{})};
+   // 같은 영상인데 영상 정보가 없으면 순간 제목으로 새로 만들지 않는다.
+   if(!rec.mediaMetadata&&(m.videoTitle||m.vertical)&&(!base||!same))rec.mediaMetadata={title:m.videoTitle||'',...(m.vertical?{vertical:true}:{})};
    delete rec.startSeconds;delete rec.endSeconds;
    if(sameRange){
     if(Object.prototype.hasOwnProperty.call(base,'startSeconds'))rec.startSeconds=base.startSeconds;
@@ -462,7 +463,8 @@ const ServerApi=(()=>{
   const root=all.find(m=>m.parentId===null)||all[0];
   root.parentId=null;
   for(const m of all)if(m!==root&&m.parentId===null)m.parentId=root.id;
-  const title=cut(v5.name,100)||T('myTree');
+  // 화면은 64자만 보여도, 그 앞부분이 같으면 작업 기록의 긴 이름을 유지한다.
+  const title=old&&cut(old.title,64)===cut(v5.name,64)?old.title:(cut(v5.name,100)||T('myTree'));
   const tree=old?{...old}:{id:'',subject:cut(title,60),openView:undefined,coverMomentId:'',coverDesign:'',inbox:false,createdAt:clock};
   Object.assign(tree,{title,moments:all,updatedAt:clock});
   if(!all.some(m=>m.id===tree.coverMomentId))tree.coverMomentId='';

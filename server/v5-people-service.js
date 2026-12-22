@@ -8,6 +8,7 @@ import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 import { ROLE_TESTER, ROLE_UNKNOWN, isAiTesterRole } from './admin-roles.js';
+import { publicSanctionHidden } from './member-sanctions.js';
 
 // 화면의 고정 인물 이름표(2판 people.js LIST 와 같은 21명). 없는 이름표는 받지 않는다.
 export const V5_PEOPLE_IDS = Object.freeze([
@@ -49,10 +50,6 @@ export function createV5PeopleService({
     if (a) return true;
     return !!(await communityRepo.isBlocked({ productId, blockerSubjectId: subjectId, blockedSubjectId: viewerSubjectId }));
   }
-  async function sanctioned(subjectId) {
-    if (!communityRepo?.currentSanction) return false;
-    try { return !!(await communityRepo.currentSanction({ productId, subjectId })); } catch { return false; }
-  }
   async function hiddenByViewer(viewerSubjectId, subjectId) {
     if (!viewerSubjectId || !communityRepo?.listViewerHides) return false;
     try {
@@ -76,7 +73,7 @@ export function createV5PeopleService({
     if (!handle) return '';
     if (await blockedWith(viewerSubjectId, subjectId)) return '';
     if (await hiddenByViewer(viewerSubjectId, subjectId)) return '';
-    if (await sanctioned(subjectId)) return '';
+    if (await publicSanctionHidden(communityRepo, { productId, subjectId, at: now() })) return '';
     if (await testerRole(subjectId)) return '';
     return handle;
   }
@@ -123,7 +120,7 @@ export function createV5PeopleService({
         if (!handle) continue;
         if (await blockedWith(viewerSubjectId, row.subjectId)) continue;
         if (await hiddenByViewer(viewerSubjectId, row.subjectId)) continue;
-        if (await sanctioned(row.subjectId)) continue;
+        if (await publicSanctionHidden(communityRepo, { productId, subjectId: row.subjectId, at: now() })) continue;
         if (await testerRole(row.subjectId)) continue;
         collectors.push({ handle });
       }

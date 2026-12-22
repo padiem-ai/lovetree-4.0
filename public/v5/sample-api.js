@@ -71,7 +71,11 @@ const SampleApi=(()=>{
    if(!x||typeof x!=='object')continue;
    if(!Number.isInteger(x.line)||x.line<0||x.line>=most||used.has(x.line))continue;
    if(typeof x.t!=='number'||!Number.isFinite(x.t)||x.t<0||x.t>360000)continue;
-   used.add(x.line);out.push({line:x.line,t:Math.round(x.t*10)/10});
+   used.add(x.line);
+   const tick={line:x.line,t:Math.round(x.t*10)/10};
+   const who=tidy(x.who,24);
+   if(who)tick.who=who;
+   out.push(tick);
   }
   return out.sort((a,b)=>a.line-b.line);
  }

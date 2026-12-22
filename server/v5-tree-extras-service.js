@@ -13,6 +13,7 @@ import { loadPublicShare } from './public-share-access.js';
 import { hiddenMomentIds } from './hidden-moments.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
+import { assertCanWrite } from './member-sanctions.js';
 
 export const V5_TREE_EXTRAS_TABLE = 'lovetree_v5_tree_extras';
 export const V5_TREE_SKINS = Object.freeze([
@@ -355,7 +356,7 @@ function storedState(stored) {
 }
 
 export function createV5TreeExtrasService({
-  repo, workspaceRepo, shareRepo = null, visibilityRepo = null, communityRepo = null, productId
+  repo, workspaceRepo, shareRepo = null, visibilityRepo = null, communityRepo = null, productId, now = () => Date.now()
 }) {
   const notOwner = () => new ApiError(403, 'tree_not_owner', '이 트리의 주인만 할 수 있어요.');
 
@@ -368,6 +369,23 @@ export function createV5TreeExtrasService({
     if (!tree) throw (missingError || notOwner());
     const moments = Array.isArray(tree.moments) ? tree.moments : [];
     return { tree, momentIds: new Set(moments.map(m => m && m.id).filter(id => typeof id === 'string' && id)) };
+  }
+  // 지금 다른 사람이 공개 읽기로 볼 수 있는 트리인가 — 공개 상태이고 활성 공유가 있어야 한다.
+  async function isPublicTree({ subjectId, treeId }) {
+    if (!visibilityRepo || typeof visibilityRepo.get !== 'function') return false;
+    const seen = await visibilityRepo.get({ productId, subjectId, treeId });
+    if (!seen || seen.visibility !== 'public') return false;
+    if (!shareRepo || typeof shareRepo.list !== 'function') return true;
+    const active = await shareRepo.list({ productId, subjectId, activeOnly: true });
+    return (Array.isArray(active) ? active : []).some(row => row && row.treeId === treeId && row.status === 'active');
+  }
+  // 공개된 트리에서 메모 공개를 새로 켜거나(memoOpen), 이미 공개된 메모·보드 글을 바꾸면 제재 경계에서 막는다.
+  function exposesPublicMemo(existing, patch, extras) {
+    const wasOpen = isPlainObject(existing) && existing.memoOpen === true;
+    const willOpen = extras.memoOpen === true;
+    if (!willOpen) return false;
+    if (!wasOpen) return true;
+    return has(patch, 'memoOpen') || has(patch, 'moments') || has(patch, 'looks');
   }
 
   return {
@@ -387,6 +405,9 @@ export function createV5TreeExtrasService({
       const patch = normalizeExtrasInput(body.extras, momentIds);
       const existing = await repo.get({ productId, subjectId, treeId });
       const extras = mergeExtras(existing, patch, momentIds);
+      if (await isPublicTree({ subjectId, treeId }) && exposesPublicMemo(existing, patch, extras)) {
+        await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
+      }
       const saved = await repo.save({ productId, subjectId, treeId, extras });
       if (saved.missing) throw unavailable();
       return viewOf(saved.extras, momentIds);
@@ -445,6 +466,12 @@ export function createV5TreeExtrasService({
         } catch (error) {
           if (error instanceof ApiError && (error.status === 400 || error.status === 413)) { out.invalid.push(treeId); continue; }
           throw error;
+        }
+        if (extras.memoOpen === true) {
+          const existing = await repo.get({ productId, subjectId, treeId });
+          if (!existing && await isPublicTree({ subjectId, treeId })) {
+            await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
+          }
         }
         const saved = await repo.insertIfAbsent({ productId, subjectId, treeId, extras });
         if (saved.missing) throw unavailable();
