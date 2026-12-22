@@ -140,9 +140,10 @@ test('더 담은 때는 jsonb 안에만 있고 표의 칸은 그대로다', { sk
   const momentId = 'momentPut01';
   const childId = 'momentPut02';
   const clock = '2026-12-22T00:00:00.000Z';
-  const now = 1766361600000;
-  const momentRow = (id, parentId) => ({
-    id, parentId, links: [], createdAt: clock, title: id, note: '한마디', emotion: '설렘', date: '2026-12-22', relation: parentId ? '이어' : '', url: ''
+  const oldClock = '2025-06-01T00:00:00.000Z';
+  const now = Date.parse(clock);
+  const momentRow = (id, parentId, createdAt = clock) => ({
+    id, parentId, links: [], createdAt, title: id, note: '한마디', emotion: '설렘', date: '2026-12-22', relation: parentId ? '이어' : '', url: ''
   });
   try {
     await applySchema(pool);
@@ -154,7 +155,7 @@ test('더 담은 때는 jsonb 안에만 있고 표의 칸은 그대로다', { sk
         version: 1,
         trees: [{
           id: treeId, subject: '가', title: '담은 때', openView: 'tree', coverMomentId: '',
-          createdAt: clock, updatedAt: clock, moments: [momentRow(momentId, null), momentRow(childId, momentId)]
+          createdAt: clock, updatedAt: clock, moments: [momentRow(momentId, null), momentRow(childId, momentId, oldClock)]
         }],
         prefs: {}
       },
@@ -163,9 +164,11 @@ test('더 담은 때는 jsonb 안에만 있고 표의 칸은 그대로다', { sk
     });
     const service = createV5TreeExtrasService({ repo: extrasRepo, workspaceRepo, productId: PRODUCT, now: () => now });
     const saved = await service.write({
-      subjectId, body: { treeId, extras: { moments: { [momentId]: { shape: '하트' } } } }
+      subjectId, body: { treeId, extras: { moments: { [momentId]: { shape: '하트' }, [childId]: { shape: '별' } } } }
     });
-    assert.equal(saved.moments[momentId].put, now);
+    assert.equal(saved.moments[momentId].put, Date.parse(clock));
+    assert.equal(saved.moments[childId].put, Date.parse(oldClock));
+    assert.notEqual(saved.moments[childId].put, now);
     const columns = await pool.query(
       `SELECT column_name FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'lovetree_v5_tree_extras' ORDER BY ordinal_position`
@@ -178,11 +181,13 @@ test('더 담은 때는 jsonb 안에만 있고 표의 칸은 그대로다', { sk
       'SELECT extra FROM lovetree_v5_tree_extras WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3',
       [PRODUCT, subjectId, treeId]
     );
-    assert.equal(raw.rows[0].extra.moments[momentId].put, now);
+    assert.equal(raw.rows[0].extra.moments[momentId].put, Date.parse(clock));
+    assert.equal(raw.rows[0].extra.moments[childId].put, Date.parse(oldClock));
     const again = await service.write({
       subjectId, body: { treeId, extras: { moments: { [momentId]: { memo: '메모' } } } }
     });
-    assert.equal(again.moments[momentId].put, now);
+    assert.equal(again.moments[momentId].put, Date.parse(clock));
+    assert.equal(again.moments[childId].put, Date.parse(oldClock));
     assert.equal(again.moments[momentId].memo, '메모');
   } finally {
     await pool.query('DELETE FROM lovetree_workspaces WHERE product_id = $1 AND subject_id = $2', [PRODUCT, subjectId]).catch(() => {});

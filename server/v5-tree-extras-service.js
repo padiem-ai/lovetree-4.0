@@ -162,6 +162,27 @@ function cleanPut(value, at) {
   if (!Number.isSafeInteger(value) || value <= PUT_OLDEST || value > PUT_NEWEST || value > at + PUT_FUTURE_SKEW_MS) throw invalid();
   return value;
 }
+// 요청과 저장에 put 이 없을 때만 쓴다. 범위 밖이면 null 이고, 지금 시각으로 바꾸지 않는다.
+function putFromCreatedAt(value, at) {
+  if (!Number.isSafeInteger(value) || value <= PUT_OLDEST || value > PUT_NEWEST || value > at + PUT_FUTURE_SKEW_MS) return null;
+  return value;
+}
+function createdAtMs(value) {
+  if (Number.isSafeInteger(value)) return value;
+  if (typeof value !== 'string' || !value) return null;
+  const parsed = Date.parse(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+function momentIndex(tree) {
+  const ids = new Set();
+  const createdAts = new Map();
+  for (const item of (Array.isArray(tree?.moments) ? tree.moments : [])) {
+    if (!item || typeof item.id !== 'string' || !item.id) continue;
+    ids.add(item.id);
+    createdAts.set(item.id, createdAtMs(item.createdAt));
+  }
+  return { ids, createdAts };
+}
 function cleanMomentPatch(raw, at) {
   if (!isPlainObject(raw)) throw invalid();
   checkKeys(raw, MOMENT_KEYS);
@@ -217,7 +238,7 @@ function cleanMomentPatch(raw, at) {
   }
   return out;
 }
-function mergeMoment(existing, patch, at) {
+function mergeMoment(existing, patch, at, createdAt) {
   const creating = !isPlainObject(existing) || Object.keys(existing).length === 0;
   const base = creating ? {} : clone(existing);
   const next = { ...base };
@@ -230,7 +251,10 @@ function mergeMoment(existing, patch, at) {
     else next[key] = clone(patch[key]);
   }
   if (has(patch, 'put')) next.put = patch.put;
-  else if (creating) next.put = at;
+  else if (creating) {
+    const stamped = putFromCreatedAt(createdAt, at);
+    if (stamped !== null) next.put = stamped;
+  }
   if (has(patch, 'memo')) next.memo = patch.memo;
   if (has(patch, 'memo') || has(patch, 'ticks')) {
     const sourceTicks = has(patch, 'ticks') ? patch.ticks : (Array.isArray(base.ticks) ? base.ticks : []);
@@ -284,7 +308,7 @@ const EMPTY_EXTRAS = Object.freeze({
   kind: 'basic', play: null, looks: {}, loose: [], moments: {}
 });
 
-function mergeExtras(existing, patch, treeMomentIds, at) {
+function mergeExtras(existing, patch, treeMomentIds, at, createdAts) {
   const base = isPlainObject(existing) ? existing : EMPTY_EXTRAS;
   const skin = has(patch, 'skin') ? patch.skin : (base.skin || '');
   const genre = has(patch, 'genre') ? patch.genre : (base.genre || '');
@@ -306,7 +330,7 @@ function mergeExtras(existing, patch, treeMomentIds, at) {
   if (has(patch, 'moments')) {
     for (const [key, value] of Object.entries(patch.moments)) {
       if (value === null) { delete moments[key]; continue; }
-      moments[key] = mergeMoment(moments[key], value, at);
+      moments[key] = mergeMoment(moments[key], value, at, createdAts instanceof Map ? createdAts.get(key) : null);
     }
   }
   const extra = { kind, looks, loose, moments };
@@ -379,8 +403,8 @@ export function createV5TreeExtrasService({
     const state = storedState(stored);
     const tree = state && Array.isArray(state.trees) ? state.trees.find(item => item && item.id === treeId) : null;
     if (!tree) throw (missingError || notOwner());
-    const moments = Array.isArray(tree.moments) ? tree.moments : [];
-    return { tree, momentIds: new Set(moments.map(m => m && m.id).filter(id => typeof id === 'string' && id)) };
+    const index = momentIndex(tree);
+    return { tree, momentIds: index.ids, createdAts: index.createdAts };
   }
   // 지금 다른 사람이 공개 읽기로 볼 수 있는 트리인가 — 공개 상태이고 활성 공유가 있어야 한다.
   async function isPublicTree({ subjectId, treeId }) {
@@ -413,11 +437,11 @@ export function createV5TreeExtrasService({
       if (!isPlainObject(body)) throw new ApiError(400, 'invalid_request', '요청을 확인해 주세요.');
       checkKeys(body, ['treeId', 'extras']);
       const treeId = body.treeId;
-      const { momentIds } = await ownTree({ subjectId, treeId });
+      const { momentIds, createdAts } = await ownTree({ subjectId, treeId });
       const at = now();
       const patch = normalizeExtrasInput(body.extras, momentIds, at);
       const existing = await repo.get({ productId, subjectId, treeId });
-      const extras = mergeExtras(existing, patch, momentIds, at);
+      const extras = mergeExtras(existing, patch, momentIds, at, createdAts);
       if (await isPublicTree({ subjectId, treeId }) && exposesPublicMemo(existing, patch, extras)) {
         await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
       }
@@ -469,14 +493,14 @@ export function createV5TreeExtrasService({
       const state = storedState(stored);
       const treeMap = new Map((Array.isArray(state?.trees) ? state.trees : [])
         .filter(tree => tree && typeof tree.id === 'string')
-        .map(tree => [tree.id, new Set((Array.isArray(tree.moments) ? tree.moments : [])
-          .map(m => m && m.id).filter(id => typeof id === 'string' && id))]));
+        .map(tree => [tree.id, momentIndex(tree)]));
       for (const [treeId, raw] of entries) {
         if (!TREE_ID.test(treeId) || !treeMap.has(treeId)) { out.ignored.push(treeId); continue; }
+        const index = treeMap.get(treeId);
         let extras;
         try {
-          const patch = normalizeExtrasInput(raw, treeMap.get(treeId), at);
-          extras = mergeExtras(null, patch, treeMap.get(treeId), at);
+          const patch = normalizeExtrasInput(raw, index.ids, at);
+          extras = mergeExtras(null, patch, index.ids, at, index.createdAts);
         } catch (error) {
           if (error instanceof ApiError && (error.status === 400 || error.status === 413)) { out.invalid.push(treeId); continue; }
           throw error;

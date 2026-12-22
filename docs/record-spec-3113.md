@@ -160,7 +160,7 @@
 | `moment.people` | 함께한 사람 | tree-extras | 글 6개. 각 24자 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `people` |
 | `moment.year` | 그 순간의 해 | tree-extras | 1900 에서 2100 정수 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `raw.year` |
 | `moment.at` | 담은 시각 | tree-extras | 밀리초 정수. 1500000000000 보다 크고 4102444800000 이하 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `raw.at` |
-| `moment.put` | 더 담은 때 | tree-extras | 밀리초 정수. 1500000000000 보다 크고 4102444800000 이하. 지금보다 120초를 넘는 미래는 거절한다. 빠지면 그 순간 값을 처음 만들 때 서버가 정한다. 이미 있는 순간은 그대로 둔다. 말이 안 되는 값, 빈 값, 글은 거절하고 그 칸을 비우지 않는다 | 없음 / 읽고 고침 / 같음 | 주인만. 다른 사람이 열면 메모를 열었어도 빼 준다 | `server/v5-tree-extras-service.js` `put` |
+| `moment.put` | 더 담은 때 | tree-extras | 밀리초 정수. 1500000000000 보다 크고 4102444800000 이하. 지금보다 120초를 넘는 미래는 거절한다. 요청에 put 이 없고 저장된 값도 없으면 그 순간 값을 처음 만들 때 작업 기록의 createdAt 을 쓴다. createdAt 이 없거나 허용 범위 밖이면 칸을 두지 않고 지금 시각으로 채우지 않는다. 이미 있는 순간 값은 그대로 둔다. 말이 안 되는 값, 빈 값, 글은 거절하고 그 칸을 비우지 않는다 | 없음 / 읽고 고침 / 같음 | 주인만. 다른 사람이 열면 메모를 열었어도 빼 준다 | `server/v5-tree-extras-service.js` `put` |
 | `moment.liked` | 이 기기에서 누른 내 마음 | 기기 | 참 또는 없음. 서버로 보내지 않는다. 다른 칸을 고칠 때 끄지 않는다 | 없음 / 읽고 고침 / 같음 | 기기만 | `public/v5/server-api.js` `liked:!!e.liked` |
 | `tree.open` | 이 기기가 기억하는 공개 | 기기 | 참 또는 거짓. 기준은 공개 상태 | 없음 / 읽고 고침 / 같음 | 기기만 | `public/v5/server-api.js` `open:on` |
 

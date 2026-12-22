@@ -225,13 +225,11 @@ test('빈 회원 한 바퀴: 145칸 자료의 달라지는 칸만 표로 남긴�
   const storedMoments = structuredClone(row.moments);
   assert.deepEqual(storedMoments[B].ticks, []);
   delete storedMoments[B].ticks;
-  const serverPuts = [];
+  const born = Date.parse(CLOCK);
   for (const moment of Object.values(storedMoments)) {
-    assert.equal(Number.isSafeInteger(moment.put), true);
-    serverPuts.push(moment.put);
+    assert.equal(moment.put, born);
     delete moment.put;
   }
-  assert.equal(new Set(serverPuts).size, 1);
   diffValues('extras', {
     skin: row.skin, genre: row.genre, anniversaryDate: row.anniversaryDate, stayMomentKey: row.stayMomentKey,
     kind: row.kind, play: row.play, looks: row.looks, loose: row.loose, moments: storedMoments
@@ -259,7 +257,7 @@ test('빈 회원 한 바퀴: 145칸 자료의 달라지는 칸만 표로 남긴�
     memoTake: '메모를 열지 않으므로 꺼짐',
     treeVisitSource: '파일에는 남고, 빈 회원의 첫 저장은 확인되지 않은 트리 방문 기록을 받지 않는다',
     emptyTicks: '메모만 있는 순간은 서버가 빈 ticks 를 붙인다',
-    momentPut: '처음 만들 때 서버가 정한 더 담은 때',
+    momentPut: '작업 기록의 createdAt',
     extrasUpdatedAt: row.updatedAt
   }));
   console.log('ROUND_TRIP_TABLE', JSON.stringify(table.filter((item) => !item.inFile).map((item) => item.name)));
