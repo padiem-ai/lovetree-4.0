@@ -6,6 +6,7 @@ const Share=(()=>{
  let now=null,mark=0,shareId='';
  const urlOf=id=>location.origin+'/v51/tree?t='+id;
  const enc=encodeURIComponent;
+ const sanctionErr=e=>{const code=String(e?.code||'');if(code!=='member_write_restricted'&&code!=='account_suspended')return false;if(!e.signaled&&typeof ServerApi==='object'&&ServerApi&&typeof ServerApi.notifySanction==='function')ServerApi.notifySanction(code,e?.status||403);return true};
  const phone=()=>matchMedia('(pointer:coarse)').matches&&typeof navigator.share==='function';
  const plainLooks=looks=>{const a=looks&&typeof looks==='object'?looks:{};const {fold,pins,whys,...rest}=a;if(!rest.board)return rest;const b={...rest.board,words:[],ties:(rest.board.ties||[]).map(t=>({...t,why:''}))};return {...rest,board:b}};
  const noted=t=>!!(t&&t.mine&&(t.moments.some(m=>m.memo)||(t.looks&&t.looks.board&&t.looks.board.words&&t.looks.board.words.length)));
@@ -23,7 +24,7 @@ const Share=(()=>{
   if(openNote)openNote.hidden=!pub;
   if(offBtn){offBtn.hidden=!pub;offBtn.onclick=async()=>{
     try{await account.saveTreeExtras(tree.key,{memoOpen:false});tree.memoOpen=false}
-    catch{LT.toast(T('pleaseTryAgain'));return}
+    catch(e){if(sanctionErr(e)){box.close();return}LT.toast(T('pleaseTryAgain'));return}
     open(tree,{skin,at,form:f,bare:true})
   }}
   if(bareBox)bareBox.querySelectorAll('button').forEach(b=>{
@@ -34,7 +35,7 @@ const Share=(()=>{
         const yes=await LT.ask(T('memoWillBePublic'),{okLabel:T('ok2'),cancelLabel:T('cancel')});
         if(!yes)return;
         try{await account.saveTreeExtras(tree.key,{memoOpen:true});tree.memoOpen=true}
-        catch{LT.toast(T('pleaseTryAgain'));return}
+        catch(e){if(sanctionErr(e)){box.close();return}LT.toast(T('pleaseTryAgain'));return}
         open(tree,{skin,at,form:f,bare:false});return
       }
       open(tree,{skin,at,form:f,bare:true})
@@ -59,12 +60,12 @@ const Share=(()=>{
    await account.saveShareState(sid,st);
    if(id!==mark)return;
    shareId=sid;now.url=urlOf(sid);if(revokeBtn)revokeBtn.hidden=false;box.classList.remove('busy')
-  }catch{if(id===mark){box.classList.remove('busy');box.close();LT.toast(T('pleaseTryAgain'))}}
+  }catch(e){if(id===mark){box.classList.remove('busy');box.close();if(sanctionErr(e))return;LT.toast(T('pleaseTryAgain'))}}
  }
  async function revoke(){
   if(!shareId)return;
   try{await account.revokeShare(shareId);shareId='';if(now)now.url='';box.close();LT.toast(T('shareRevoked'))}
-  catch{LT.toast(T('pleaseTryAgain'))}
+  catch(e){if(!sanctionErr(e))LT.toast(T('pleaseTryAgain'))}
  }
  const out=url=>window.open(url,'_blank','noopener,noreferrer');
  const pack=()=>now&&now.url?{title:now.name||'',url:now.url}:null;

@@ -7,7 +7,7 @@
 #homeTop .verSwitch{gap:0}#homeTop .verSwitch>a[aria-current=page]{background:var(--hush)}
 #homeTop #homeLogin{background:var(--hush)}#homeTop #homeLogin:hover{background:var(--hush2)}
 #homeTop #meGo{background:color-mix(in srgb,var(--brand,#ffe04d) 34%,transparent)}
-#homeTop #aiGo{flex:none;min-width:44px;height:44px;padding:0 11px;border-radius:15px;background:color-mix(in srgb,var(--brand,#ffe04d) 34%,transparent);color:var(--ink);font-size:15px;font-weight:840;letter-spacing:-.02em;transition:background .2s}#homeTop #aiGo:is(:hover,[aria-pressed=true]){background:var(--brand,#ffe04d);color:#1c1a10}.guest #homeTop #aiGo{display:none}
+#homeTop #aiGo{flex:none;min-width:44px;height:44px;padding:0 11px;border-radius:15px;background:color-mix(in srgb,var(--brand,#ffe04d) 34%,transparent);color:var(--ink);font-size:15px;font-weight:840;letter-spacing:-.02em;transition:background .2s}#homeTop #aiGo:is(:hover,[aria-expanded=true]){background:var(--brand,#ffe04d);color:#1c1a10}.guest #homeTop #aiGo{display:none}
 /* 4.1 은 판 고르기의 [4.1] 과 내 메뉴에 있으니 따로 선 알약은 숨긴다. 들어온 사람의 언어는 내 메뉴에, 손님은 머리줄에 그대로 둔다. */
 #homeTop a[data-to41],#myhome:not(.guest) #homeTop #langGo{display:none}
 #menu button.now{background:var(--hush);color:var(--ink)}
@@ -93,3 +93,11 @@
  #composerTop{gap:8px}#composerTop :is(#close,#composePlay){flex:none;width:44px;height:44px}
 }
 @media(orientation:landscape) and (max-height:550px){#composerTop{height:44px}#scene{height:calc(100dvh - 44px)}}
+/* #3063 묶음 3: 초점 테두리. 바탕과 늘 3:1 이상 — 밝은 화면의 어두운 자리(영상 칸 · 첫 화면 그림 · 지도 보기 줄)는 밝은 색, 친구 색 단추는 짙은 색. 그림자 안(모양 보기)은 --ring 을 물려받는다. */
+:root{--ring:var(--lemon)}:root[data-theme=light]{--ring:#15160f}
+#menu .add:focus-visible{outline-color:var(--on)}
+[data-theme=light] :is(#seeStage,#seeView,.mapKinds) :focus-visible{outline-color:var(--lemon)}
+[data-theme=light] #todayHero :focus-visible{outline-color:#fff}
+/* 글 쓰는 칸은 마우스로 눌러도 :focus-visible 이라, 자판으로 옮겨 왔을 때(html[data-keys])만 두른다. */
+[data-keys] :is(#sayText,#composerTop #person,#urlBox #address,#composer #memo,#composer #sentence,#moments .mmFind input,#trFind input,#lvWords,#nickName):focus{outline:2px solid var(--ring);outline-offset:3px}
+[data-keys] #askBox .akForm:focus-within:has(#askInput:focus){outline:2px solid var(--ring);outline-offset:0}

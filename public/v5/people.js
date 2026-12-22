@@ -51,6 +51,9 @@ const Places=(()=>{
  const likesOf=t=>(t.moments||[]).reduce((n,m)=>n+(m.likes||0),0);
  const saysOf=t=>(t.moments||[]).reduce((n,m)=>n+(m.comments||0),0);
  const faceOf=t=>LT.lemon(t.characterId||'wave');
+ const wait=()=>{const p=LT.el('p','brNone lvLoading',T('loadingDots'));p.setAttribute('role','status');return p};
+ // #3063 못 불러오면 빈 목록이라고 하지 않고 다시 시도하게 한다.
+ const trouble=(again,inline=false)=>{const d=LT.el('div','brNone lvTrouble');d.style.cssText='flex-direction:column;gap:12px;'+(inline?'grid-column:1/-1;min-height:0;padding:14px 0':'min-height:180px;padding:20px 0');d.setAttribute('role','status');d.append(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),again));return d};
  const head=(a)=>{const b=LT.el('button',a._cls||'');return b};
  function swap(rows,now,set){
   const w=LT.el('span','swap');
@@ -83,12 +86,13 @@ const Places=(()=>{
    const on=!follows.has(who);
    try{await account.follow(who,on);on?follows.add(who):follows.delete(who);
     document.querySelectorAll('.cardFollow').forEach(x=>{if(x.dataset.who===who)paint(x,follows.has(who))});
-   }catch{LT.toast(T('pleaseTryAgain'))}
+   }catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
   };
   return b
  }
  async function catalog(){
-  let got={trees:[],follows:[]};try{got=await account.browse()}catch{}
+  // #3063 오류를 삼키지 않는다 — 실패하면 이미 보이던 trees·follows 는 그대로 둔다.
+  const got=await account.browse();
   trees=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&t.moments.some(m=>!m.out));
   follows=new Set((Array.isArray(got.follows)?got.follows:[]).map(f=>f.who).filter(Boolean));
   return trees
@@ -103,31 +107,33 @@ const Places=(()=>{
   }
   return rows.sort((a,b)=>likesOf(b)-likesOf(a)||(b.firstSavedAt||0)-(a.firstSavedAt||0));
  }
- function drawTrees(){
-  const mark=++turn,$sort=document.getElementById('trSort'),body=document.getElementById('trBody');
+ function drawTrees(failed=false){
+  const $sort=document.getElementById('trSort'),body=document.getElementById('trBody');
   $sort.replaceChildren(swap([['hot',T('popular')],['new',T('sortNew')],['again',T('sortAgain')]],sort,k=>{sort=k;drawTrees()}));
   const rows=pickTrees();
+  if(failed){body.replaceChildren(trouble(treesPage),...rows.map((t,i)=>card(t,i)));return}
   if(!rows.length){body.replaceChildren(LT.el('p','brNone',T('noPublicTreesYet')));return}
   body.replaceChildren(...rows.map((t,i)=>card(t,i)));
  }
  async function treesPage(){
-  const mark=++turn;await catalog();if(mark!==turn)return;drawTrees();[...document.querySelectorAll('#trSort .swap button')].forEach(b=>b.setAttribute('aria-pressed',b.textContent===(sort==='hot'?T('popular'):sort==='new'?T('sortNew'):T('sortAgain'))))
+  const mark=++turn,body=document.getElementById('trBody');
+  if(!trees.length)body.replaceChildren(wait());
+  try{await catalog()}catch{if(mark!==turn)return;drawTrees(true);return}
+  if(mark!==turn)return;drawTrees();[...document.querySelectorAll('#trSort .swap button')].forEach(b=>b.setAttribute('aria-pressed',b.textContent===(sort==='hot'?T('popular'):sort==='new'?T('sortNew'):T('sortAgain'))))
  }
  // ---------- 러비 목록 ----------
  async function loveesPage(){
   const mark=++turn,body=document.getElementById('lvBody'),$sort=document.getElementById('lvSort');
   // #3075: 열자마자 '불러오는 중'을 보이고, 대문 목록(catalog)을 기다리지 않고 /api/v5/lovees 를 바로 부른다.
   $sort.replaceChildren();
-  body.replaceChildren(LT.el('p','brNone lvLoading',T('loadingDots')));
-  const treesPromise=catalog().catch(()=>null);
-  let rows=[];try{rows=await account.lovees()}catch{rows=[]}
-  if(mark!==turn)return;
-  const byWho=new Map();let all=[];
+  const had=!!body.querySelector('.loveeCard2');
+  body.querySelectorAll('.lvTrouble').forEach(x=>x.remove());
+  if(!had)body.replaceChildren(wait());
+  let rows=null,byWho=new Map(),all=[];
   const build=()=>{
    byWho.clear();for(const t of trees)byWho.set(who2(t),[...(byWho.get(who2(t))||[]),t]);
    all=rows.map(r=>({who:r.who,fans:r.followers,trees:r.trees,ts:byWho.get(r.who)||[],since:Math.min(...(byWho.get(r.who)||[]).map(t=>t.firstSavedAt||0).concat([Date.now()]))}));
   };
-  build();
   const score=x=>x.fans+x.ts.reduce((n,t)=>n+likesOf(t),0);
   const draw=()=>{
    const list=all.filter(x=>lvSort!=='mine'||follows.has(x.who)).sort((a,b)=>lvSort==='new'?b.since-a.since:score(b)-score(a)||b.fans-a.fans||b.trees-a.trees);
@@ -151,11 +157,19 @@ const Places=(()=>{
    });
    body.replaceChildren(...nodes);
   };
-  draw();
-  // 사람 목록을 먼저 그린 뒤, 대문 목록이 오면 덮개 그림·정렬에 쓰는 값을 채워 한 번 더 그린다.
-  await treesPromise;
-  if(mark!==turn)return;
-  build();draw()
+  try{
+   const treesPromise=catalog();
+   rows=await account.lovees();if(mark!==turn)return;
+   build();draw();
+   // 사람 목록을 먼저 그린 뒤, 대문 목록이 오면 덮개 그림·정렬에 쓰는 값을 채워 한 번 더 그린다.
+   await treesPromise;if(mark!==turn)return;
+   build();draw()
+  }catch{
+   if(mark!==turn)return;
+   body.querySelectorAll('.lvTrouble').forEach(x=>x.remove());
+   if(had&&body.querySelector('.loveeCard2'))body.append(trouble(loveesPage,true));
+   else body.replaceChildren(trouble(loveesPage))
+  }
  }
  // ---------- 사람 화면 ----------
  let personOn=false,allMoments=[],personInfo=null;
@@ -176,7 +190,14 @@ const Places=(()=>{
   if(!People.has(personId)){LT.toast(T('personNotFound'));LT.swap('/lovees');return}
   document.getElementById('pnName').textContent=People.name(personId);document.title=People.name(personId)+' · LoveTree';
   document.getElementById('pnFalls').textContent='';
-  await catalog();if(mark!==turn)return;
+  const tr=document.getElementById('pnTrouble');if(tr)tr.hidden=true;
+  try{await catalog()}catch{
+   if(mark!==turn)return;
+   let box=document.getElementById('pnTrouble');
+   if(!box){box=LT.el('div','brNone lvTrouble');box.id='pnTrouble';box.style.cssText='flex-direction:column;gap:12px;min-height:0;padding:18px 0';box.setAttribute('role','status');document.getElementById('pnEmpty').parentNode.insertBefore(box,document.getElementById('pnEmpty'))}
+   box.replaceChildren(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),()=>personPage(id)));box.hidden=false;return
+  }
+  if(mark!==turn)return;
   allMoments=trees.flatMap(t=>t.moments.filter(m=>!m.out).map(m=>({t,m,who:People.of(m)})));
   const list=People.momentsOf(personId,allMoments).sort((a,b)=>!!b.t-!!a.t);
   document.getElementById('pnEmpty').hidden=list.length>0;
@@ -201,11 +222,11 @@ const Places=(()=>{
  }
  async function onCollect(){
   if(!Store.nick){LT.join({run:async()=>{await account.collect(personId,true);return null}});return}
-  try{await account.collect(personId,!personOn);await refreshPerson()}catch{LT.toast(T('pleaseTryAgain'))}
+  try{await account.collect(personId,!personOn);await refreshPerson()}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
  }
  async function onFall(){
   if(!Store.nick){LT.join({run:async()=>{await account.crush(personId);return null}});return}
-  try{await account.crush(personId);await refreshPerson();LT.toast(T('fellNow'))}catch{LT.toast(T('pleaseTryAgain'))}
+  try{await account.crush(personId);await refreshPerson();LT.toast(T('fellNow'))}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
  }
  function mount(){
   const back=document.getElementById('pnBack');if(back)back.onclick=()=>history.state?.inside?history.back():LT.go('/lovees');

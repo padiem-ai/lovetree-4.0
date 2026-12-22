@@ -42,8 +42,8 @@ const Detail=(()=>{
  const cards=new Map(),whys=new Map(),pills=new Map(),wide=new Set(),paintMove=()=>{move.textContent=T('moving')+' '+(moves?T('on'):T('off'));move.setAttribute('aria-pressed',moves)};paintMove();
  function card(m,i,at){
    const key=m.momentKey;let c=cards.get(key);
-   if(!c){c=LT.el('article','dc');c.innerHTML='<div class="pic"><img alt=""><img class="fl" alt=""><img class="fl" alt=""><div class="seatIn"></div></div><div class="wd"><b></b><small></small></div><div class="dn"></div>';LT.pic(c.querySelector('img'),m,true);cards.set(key,c);canvas.append(c);c.onclick=e=>{if(!e.target.closest('button,.dn'))now.api.pick(+c.dataset.pick)};c.tabIndex=0;c.onkeydown=e=>{if(e.target===c&&e.key==='Enter')now.api.pick(+c.dataset.pick)}}
-   c.dataset.pick=i;c.classList.toggle('on',i===at);c.classList.toggle('tall',!!m.vertical);c.setAttribute('aria-pressed',i===at);c.style.setProperty('--mc',theme(m));c.querySelector('.wd b').textContent=name(m,i);
+   if(!c){c=LT.el('article','dc');c.innerHTML='<div class="pic"><img alt=""><img class="fl" alt=""><img class="fl" alt=""><div class="seatIn"></div></div><div class="wd"><b></b><small></small></div><div class="dn"></div>';LT.pic(c.querySelector('img'),m,true);cards.set(key,c);canvas.append(c);c.onclick=e=>{if(!e.target.closest('button,.dn'))now.api.pick(+c.dataset.pick)};c.tabIndex=0;c.setAttribute('role','group');c.onkeydown=e=>{if(e.target===c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();now.api.pick(+c.dataset.pick)}}}
+   c.dataset.pick=i;c.classList.toggle('on',i===at);c.classList.toggle('tall',!!m.vertical);c.setAttribute('aria-current',i===at);c.ariaLabel=name(m,i);c.style.setProperty('--mc',theme(m));c.querySelector('.wd b').textContent=name(m,i);
    const s=c.querySelector('.wd small');s.replaceChildren(LT.el('span','',LT.time(m)||T('whole')),dot(m));if(now.api.cut&&now.t.moments.length>1){const x=LT.button('dx','×',()=>now.api.cut(+c.dataset.pick),T('deleteThisMoment'));s.append(x)}
    // 쪽지: 한 줄로 접혀 있다가 [펴기] 로 펴진다. 글을 누르면 고쳐 쓰고, 끌거나 [떼기] 를 누르면 서랍으로 간다.
    const n=c.querySelector('.dn'),can=now.api.memo;n.hidden=!m.memo;n.classList.toggle('open',wide.has(key));
@@ -68,7 +68,7 @@ const Detail=(()=>{
    svg.setAttribute('width',L.W);svg.setAttribute('height',L.H);svg.innerHTML=L.links.map(k=>k.kind==='seq'?'<path class="seq" d="'+k.d+'" style="--mc:'+k.color+'"/>':'<path class="twig" d="'+DeepMap.twigShape(k.d,(k.w0||.28)*rem,k.w1!=null?k.w1*rem:2)+'" style="--mc:'+(k.color||colorOf(k))+'"/>').join('');
    heart.hidden=!L.heart;if(L.heart){const h=L.heart;heart.style.cssText='width:'+h.r*2+'px;height:'+h.r*2+'px;transform:translate('+(h.cx-h.r)+'px,'+(h.cy-h.r)+'px)';heart.querySelector('.hn').textContent=t.name;heart.querySelector('.hc').textContent=LT.count(t.moments.length);heart.querySelector('.rp').style.strokeDasharray=Math.min(100,(t.moments.length%30||30)/.3)+' 100'}
    pills.forEach(p=>p.remove());pills.clear();
-   L.pills?.forEach((p,k)=>{if(!k&&!p.name)return;const b=LT.button('mapPill','',()=>{const s=new Set(folds[t.key]||DeepMap.folded(t.key||'-'));s.has(k)?s.delete(k):s.add(k);folds[t.key]=[...s];draw()});b.append(LT.el('b','',p.name),LT.el('span','',p.count),LT.el('i','',p.folded?'+':'−'));b.style.cssText='width:'+p.w+'px;height:'+p.h+'px;transform:translate('+p.x+'px,'+p.y+'px);--mc:'+theme(ms.find(m=>feel(m)===k)||ms[0]);b.setAttribute('aria-expanded',!p.folded);canvas.append(b);pills.set(k,b)});
+   L.pills?.forEach((p,k)=>{if(!k&&!p.name)return;const b=LT.button('mapPill','',()=>{const s=new Set(folds[t.key]||DeepMap.folded(t.key||'-'));s.has(k)?s.delete(k):s.add(k);folds[t.key]=[...s];draw();Reach.put(pills.get(k))});b.append(LT.el('b','',p.name),LT.el('span','',p.count),LT.el('i','',p.folded?'+':'−'));b.style.cssText='width:'+p.w+'px;height:'+p.h+'px;transform:translate('+p.x+'px,'+p.y+'px);--mc:'+theme(ms.find(m=>feel(m)===k)||ms[0]);b.setAttribute('aria-expanded',!p.folded);canvas.append(b);pills.set(k,b)});
    scale();if(fresh||shown!==at){shown=at;reveal(play,fresh)}if(fresh)requestAnimationFrame(()=>canvas.classList.remove('instant'))
  }
  const folds={};
@@ -79,6 +79,7 @@ const Detail=(()=>{
  function zoom(v){if(!L)return;const cx=(stage.scrollLeft+stage.clientWidth/2)/z,cy=(stage.scrollTop+stage.clientHeight/2)/z;fitted=false;z=v;scale();stage.scrollTo(cx*z-stage.clientWidth/2,cy*z-stage.clientHeight/2)}
  function fit(){fitted=true;if(L){scale();stage.scrollTo(0,0)}}
  function reveal(key,fast){const r=L.rects.get(key);if(r)stage.scrollTo({left:(r.x+r.w/2)*z-stage.clientWidth/2,top:r.h*z>stage.clientHeight?r.y*z-8:(r.y+r.h/2)*z-stage.clientHeight/2,behavior:fast||reduced()?'auto':'smooth'})}
+ Reach.row(kinds);Reach.row(canvas,'.dc');
  new ResizeObserver(()=>{if(open)draw(true)}).observe(stage);
  // 빈 곳을 끌면 지도가 움직인다. 이어 보기에서는 앞뒤로 넘어간다.
  stage.addEventListener('pointerdown',e=>{
@@ -97,7 +98,10 @@ const Detail=(()=>{
  function show(v){
    if(open===v)return;open=v;map.hidden=!v;shown=-1;
    // 떼어 둔 쪽지 서랍은 지도 위에서도 쓴다.
-   (v?foot:$('seeMore')).append($('memoTray'));if(v){z=1;fitted=true;kinds.classList.toggle('hint',readLocal('how.mapKinds')!=='1')}else cards.forEach((c,k)=>{c.remove();cards.delete(k)})
+   (v?foot:$('seeMore')).append($('memoTray'));
+   // #3063 묶음 3: 열면 초점이 지도 안으로 들어가 안에서만 돌고, 닫으면 연 하트로(다시 그려졌으면 새 하트로) 돌아간다.
+   if(v)Reach.cover(map,Reach.mark(()=>$('seeShape')),{inner:()=>[$('bigPop'),$('shapeMenu')].find(Reach.seen)});else Reach.uncover(map);
+   if(v){z=1;fitted=true;kinds.classList.toggle('hint',readLocal('how.mapKinds')!=='1')}else cards.forEach((c,k)=>{c.remove();cards.delete(k)})
  }
  return {
    get open(){return open},show,
