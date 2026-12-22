@@ -1030,7 +1030,7 @@ test('#3073 v5 로그인 주소의 lang=·돌아온 뒤 같은 언어·언어 �
 });
 
 // #3094 묶음 ㄴ: 5.1 새 머리줄 · 휴대폰 아래 메뉴 다섯 · 내 메뉴. 손님과 회원 모두 여섯 말 × 360·390·1366 × 보통·넓은 글꼴에서 넘침·걸림·작음·겹침 0.
-test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·390·1366 × 보통·넓은 글꼴 넘침·겹침 0, 손님·회원, 자판, 깔끔하게 저장값', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·390·1366 × 보통·넓은 글꼴 넘침·겹침 0, 손님·회원, 자판, 깔끔하게 저장값, 첫 방문 말풍선, 담기에서 북마크', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
   const server = await startV5Server({ root: SITE, people: [{ owner: { handle: 'karina' }, card: { shareId: 'abc', title: 'K' } }] });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -1068,7 +1068,12 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
     for (const [width, height] of SIZES) {
       await g.setViewportSize({ width, height }); await p.setViewportSize({ width, height });
       await shell(g, lang + ' 손님', width); await shell(p, lang + ' 회원', width);
-      if (width < 761) { await sound(p, '#lookTabs', lang + ' 회원 ' + width); }
+      // 큰 글씨 탭: 두 글꼴 모두, 누름 칸 44·글자 16px 이상(말줄임 없음)
+      if (width < 761) for (const on of [false, true]) {
+        await wide(p, on); await sound(p, '#lookTabs', lang + ' 회원 ' + width + (on ? ' 넓은 글꼴' : ''));
+        const small = await p.evaluate(() => [...document.querySelectorAll('#lookTabs button')].map((b) => [b.textContent, b.offsetWidth, b.offsetHeight, parseFloat(getComputedStyle(b).fontSize), getComputedStyle(b).textOverflow]).filter(([, w, h, f, o]) => w < 44 || h < 44 || f < 16 || o === 'ellipsis'));
+        if (small.length) fails.push([lang, width, on, '탭 누름 칸·글자', small]);
+      }
       // 내 메뉴 네 화면
       await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
       await p.evaluate(() => Promise.all(document.getElementById('mine').getAnimations().map((a) => a.finished)));
@@ -1083,6 +1088,44 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
     }
     if (lang !== 'ko') for (const [q, who] of [[g, '손님'], [p, '회원']]) assert.deepEqual((await hangulLeft(q)).left, [], lang + ' ' + who + ': 코드에 박힌 한글 0');
   }
+
+  // 첫 방문 말풍선: 휴대폰 회원 홈에서 [둘러보기·내 영상]과 머리줄 단추를 가리지 않고, 글이 말풍선 밖으로 넘치지 않는다.
+  const first = await device(browser, server.origin, { width: 390 }), f = first.p;
+  // 재는 동안 말풍선이 스스로 사라지지 않게 그 시계만 멈춘다.
+  await f.addInitScript(() => { const later = window.setTimeout; window.setTimeout = (fn, ms, ...rest) => (ms === 6500 ? 0 : later(fn, ms, ...rest)); });
+  for (const lang of LANGS5) {
+    await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=' + lang); await ready(f, 'tester_a');
+    await f.locator('#brandHint').waitFor({ timeout: 10000 }); await f.locator('#homeMode button').first().waitFor();
+    for (const [width, height] of SIZES.slice(0, 2)) {
+      await f.setViewportSize({ width, height });
+      for (const on of [false, true]) {
+        await wide(f, on);
+        const bad = await f.evaluate(() => {
+          const tip = document.getElementById('brandHint'), a = tip.getBoundingClientRect();
+          const over = [...document.querySelectorAll('#homeMode button,#homeTop :is(button,a):not(#brandHint)')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((e) => e.id || e.textContent);
+          const cut = tip.scrollWidth > tip.clientWidth + 1 || tip.scrollHeight > tip.clientHeight + 1;
+          return over.length || cut || a.height < 44 || a.right > innerWidth ? { over, cut, box: [a.left, a.top, a.width, a.height], text: [tip.scrollWidth, tip.scrollHeight] } : null;
+        });
+        if (bad) fails.push([lang, width, on, '첫 방문 말풍선', bad]);
+      }
+    }
+  }
+  await f.locator('#brandHint').click(); await f.locator('#brandChoices button').first().waitFor({ timeout: 5000 });
+  assert.deepEqual(first.errors, [], '말풍선 화면 오류 0');
+
+  // [담기] → 북마크 가져오기: 아래 메뉴에서도 넓은 머리줄에서도 닿고, 창이 아래 메뉴에 가리지 않으며, 닫으면 담기 창으로 돌아온다.
+  for (const [width, height] of SIZES) {
+    await f.setViewportSize({ width, height }); await first.go('/v51/?lang=es'); await ready(f, 'tester_a');
+    await f.locator('#menu [data-do=add]').click(); await f.locator('#bringAdd').waitFor({ timeout: 5000 }); await sound(f, '#inputs', '담기 ' + width);
+    await f.locator('#bringAdd').click(); await f.locator('#bring[open]').waitFor({ timeout: 5000 });
+    await f.evaluate(() => Promise.all(document.getElementById('bring').getAnimations().map((a) => a.finished)));
+    assert.deepEqual(await f.evaluate(() => { const b = document.getElementById('bring'), r = b.getBoundingClientRect(); return [r.top >= 0 && r.bottom <= innerHeight, b.contains(document.elementFromPoint(innerWidth / 2, r.bottom - 6))]; }), [true, true], width + ': 북마크 창이 맨 앞');
+    await f.keyboard.press('Escape'); await f.locator('#bring[open]').waitFor({ state: 'detached' });
+    assert.equal(await f.locator('#composer').isVisible(), true, width + ': 닫으면 담기 창');
+    await f.locator('#close').click(); await f.locator('#composer').waitFor({ state: 'hidden' });
+  }
+  await g.locator('#menu [data-do=add]').click(); await g.locator('#bringAdd').click(); await g.locator('#join[open]').waitFor({ timeout: 5000 });
+  assert.equal(await g.locator('#bring[open]').count(), 0, '손님은 로그인부터'); await guest.go('/v51/?lang=ko'); await ready(g, '');
 
   // 손님: 언어와 판은 머리줄에서 한 번에 닿는다.
   await g.setViewportSize({ width: 390, height: 844 });

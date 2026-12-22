@@ -213,5 +213,7 @@ const Bring=(()=>{
  box.addEventListener('dragleave',e=>{if(!box.contains(e.relatedTarget))box.classList.remove('over')});
  box.addEventListener('drop',e=>{if(!files(e))return;e.preventDefault();box.classList.remove('over');take(e.dataTransfer.files[0])});
  $('bringGo').onclick=open;
+ // 머리줄 · 아래 메뉴의 [담기]에서 오는 길: 담기 창 위에 뜨고, 닫으면 담기 창으로 돌아간다. 가져온 것은 내 트리가 되므로 손님은 로그인부터.
+ $('bringAdd').onclick=()=>Store.nick?open():LT.login();
  return {open}
 })();

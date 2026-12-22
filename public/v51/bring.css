@@ -1,5 +1,9 @@
 /* #3094 묶음 ㅂ: 북마크 가져오기(디자인 v6.24 의 bring.css 를 이 화면에 쓰는 것만 옮김) */
 #bringGo{height:44px;padding:0 16px;font-size:15px}
+#inputs #findVideo{min-height:44px}
+/* 담기 창의 북마크 가져오기: 아직 영상을 고르지 않았고, 정해진 트리 · 놀이에 담는 중이 아닐 때만 보인다 */
+#bringAdd{align-self:center;min-height:44px;margin:10px auto 0;padding:6px 18px;border-radius:16px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font-size:15px;font-weight:680;white-space:normal}
+#inputs:not([data-has=""]) #bringAdd,#composer:has(#existingName:not([hidden])) #bringAdd{display:none}
 #bring{width:min(900px,calc(100vw - 32px));height:min(780px,calc(100dvh - 40px));max-width:none;max-height:none;padding:0;border:0;border-radius:28px;background:var(--bg);color:var(--ink);box-shadow:0 24px 80px #0005;overflow:hidden}
 #bring[open]{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left}#bring::backdrop{background:#1a140c66}
 #bring header{flex:none;display:flex;align-items:center;gap:10px;min-height:0;padding:14px 16px 6px 20px;margin:0}#bring h2{flex:1;margin:0;font-size:22px;font-weight:840;letter-spacing:-.05em;outline:none}#bring .round{width:44px;height:44px;border-color:transparent;background:none;font-size:20px}

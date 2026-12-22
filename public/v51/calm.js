@@ -26,10 +26,12 @@ const Calm=(()=>{
  // 넓은 머리줄: 말이 길거나 글꼴이 넓어 메뉴가 넘치면 여백 → 판 알약 → 글자 크기 순으로 한 단씩 좁힌다(글자는 14px 아래로 줄이지 않는다).
  const bar=$('homeTop');
  function fit(){
-   delete bar.dataset.tight;if(phone.matches)return;
-   for(let n=1;n<5&&menu.scrollWidth>menu.clientWidth;n++)bar.dataset.tight=n
+   delete bar.dataset.tight;delete tabs.dataset.tight;
+   const [box,over]=phone.matches?[tabs,tabs]:[bar,menu];
+   for(let n=1;n<5&&over.scrollWidth>over.clientWidth;n++)box.dataset.tight=n
  }
- new ResizeObserver(fit).observe(bar);new MutationObserver(fit).observe(mine,{attributes:true,attributeFilter:['class','hidden']});document.fonts?.ready.then(fit);
+ // 휴대폰의 큰 글씨 탭은 [트리]에 들어올 때 비로소 보이므로 함께 지켜본다.
+ const sizes=new ResizeObserver(fit);sizes.observe(bar);sizes.observe(tabs);new MutationObserver(fit).observe(mine,{attributes:true,attributeFilter:['class','hidden']});document.fonts?.ready.then(fit);
  const watch=new MutationObserver(paint);
  watch.observe(menu,{subtree:true,attributes:true,attributeFilter:['class']});for(const e of [door,mine])watch.observe(e,{attributes:true,attributeFilter:['hidden']});
  phone.addEventListener('change',()=>{place();paint();typing();fit()});
