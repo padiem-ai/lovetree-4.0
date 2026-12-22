@@ -1189,3 +1189,9 @@ export async function bringPage(browser, server, { width = 1366 } = {}) {
 export const giveFile = async (p, f) => { await p.locator('#bringGo').click(); await p.locator('#bring input[type=file]').setInputFiles(f); await p.locator('#bring :is(.brGo,.brWhy:not([hidden]))').first().waitFor(); };
 export const bringText = (p) => p.evaluate(() => document.getElementById('bring').innerText);
 export const serverTrees = async (server) => (await (await fetch(server.origin + '/api/workspace?features=bound-writes,delta-writes', { headers: { cookie: 'lt5test=subject-a' } })).json()).state?.trees || [];
+
+// 태국어 글꼴이 없는 기기를 만든다: 태국어 글자마다 폭 0.8em 빈 상자를 그리는 작은 글꼴을 화면 글꼴에 얹는다(글자를 새로 그리지 않으므로 줄바꿈 규칙은 그대로다).
+const NO_THAI = 'd09GMgABAAAAAAFMAAsAAAAAA3wAAAECAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhQGYACBagpQVAE2AiQDBgsGAAQgBVcHKhuyAgCeB2Vcj7FSsTxn5NcNo/Hw/P3+W/vc8zMwBapAq1Igx+wJD4+1Dr/kKQCtjP78b40x2/HukUbj6RR3Phh5MWdROO5SCBOX9IZtDyWlyemX1wjUA0IIoSh64k2FzI1AE0Mao3GluNxOCv8A9PCEAu2/z0C77DsqZSE1DjeulNEYjRNlIFR6RMQxSCAjoxntgAySlNnVVTTk7Ybq9WS09KN0r4uvbB8IBN9M9G40+V9dFL/g52RH1JA6UgmFBIK9yB6jkVOHAI/p0qhAUi2B0njWLwC5BkmVrBC5RqhW17dJo7bZi/27u1j3MOvCvjvT9hy4c2rLtaRE8p5ubl88AgA=';
+export const noThaiFont = (p, data = NO_THAI) => p.addInitScript((data) => {
+  for (const family of ['Pretendard Variable', 'Pretendard']) document.fonts.add(new FontFace(family, 'url(data:font/woff2;base64,' + data + ')', { unicodeRange: 'U+E00-E7F,U+3000-30FF,U+4E00-9FFF,U+FF00-FFEF', weight: '45 920' }));
+}, data);

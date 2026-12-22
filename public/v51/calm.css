@@ -88,3 +88,8 @@
 @media(max-height:639px) and (orientation:portrait){
  #reel>#rlCard.tall>#rlActs{grid-area:2/2/4/3}#reel>#rlCard.tall>#rlFoot{grid-area:3/1}
 }
+/* 휴대폰 담기 창의 머리줄: 재생·닫기는 줄어들지 않는 44px 칸이고, 로고와 트리 이름 칸 사이를 띄운다. */
+@media(max-width:760px),(orientation:landscape) and (max-height:550px){
+ #composerTop{gap:8px}#composerTop :is(#close,#composePlay){flex:none;width:44px;height:44px}
+}
+@media(orientation:landscape) and (max-height:550px){#composerTop{height:44px}#scene{height:calc(100dvh - 44px)}}
