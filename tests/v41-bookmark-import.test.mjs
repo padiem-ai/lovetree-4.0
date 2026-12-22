@@ -950,3 +950,87 @@ test('#3094 나눠 보내기: 한도에 걸리면 기다렸다 잇고, 다른 �
   assert.ok(tree.moments.every((m) => m.importedFrom === 'bookmark' && m.date === '2026-11-01'), '북마크한 날과 출처를 지킨다');
   validateState({ version: 1, trees: state.trees, prefs: {} });
 });
+
+// ---------- #3063 5.1 북마크 가져오기: 여러 줄 붙여넣기 · 나눠 보기(화면 없는 셈) · 그만두기 ----------
+const pasteUrl = (n) => 'https://www.youtube.com/watch?v=PASTE' + String(n).padStart(6, '0');
+
+test('#3063 붙여넣기: 한 줄에 하나·글 사이 주소를 찾고, 같은 영상은 한 번, 못 읽은 줄을 세고, 1,000줄도 빠르게 읽는다', () => {
+  const text = [
+    pasteUrl(1),
+    '이 영상 봐 ' + pasteUrl(2) + ' 진짜 좋아',
+    pasteUrl(1),
+    'https://youtu.be/PASTE000003?t=10',
+    '유튜브가 아닌 줄',
+    'https://example.com/watch?v=PASTE00004',
+    'https://www.youtube.com/playlist?list=PLfake',
+    '  ',
+    ''
+  ].join('\n');
+  const now = new Date(2026, 11, 22, 12, 0, 0);
+  const got = Bring.readPasted(text, { now });
+  assert.deepEqual(got.rows.map((r) => r.id), ['PASTE000001', 'PASTE000002', 'PASTE000003']);
+  assert.deepEqual([got.ok, got.missed, got.same, got.rows.every((r) => r.video.dated === false && r.title === '')], [true, 3, 1, true], '못 읽은 줄 3(글·다른 주소·재생목록), 같은 영상 1');
+  const groups = Bring.groupRows(got.rows, { noFolder: '붙여 넣은 영상', now: +now });
+  assert.deepEqual(groups.map((g) => [g.text, g.rows.length]), [['붙여 넣은 영상', 3]]);
+  const none = Bring.readPasted('그냥 글\nhttps://example.com');
+  assert.deepEqual([none.ok, none.rows.length, none.missed], [false, 0, 2]);
+  const lines = Array.from({ length: 1000 }, (_, i) => pasteUrl(100 + i));
+  const began = performance.now();
+  const many = Bring.readPasted(lines.join('\n'), { now });
+  const took = performance.now() - began;
+  assert.equal(many.rows.length, 1000, '1,000줄 모두 읽는다');
+  assert.ok(took < 1000, '1,000줄 붙여넣기 ' + Math.round(took) + 'ms');
+});
+
+test('#3063 나눠 보기: 폴더별·분야별·낱말별·해마다, 제목 글자로 나누고, 어디에도 안 든 줄은 그 밖에, 합은 처음 수와 같다', () => {
+  const year = (y) => y + '년';
+  const mk = (n, title, path, at) => ({ ...bringRow(n, path, at), title });
+  const rows = [
+    ...Array.from({ length: 6 }, (_, i) => mk(i, '무대 직캠 ' + i, ['무대'], noonOf(2024, 5, 1) + i * 1000)),
+    ...Array.from({ length: 5 }, (_, i) => mk(10 + i, '웃긴 예능 ' + i, ['예능'], noonOf(2025, 5, 1) + i * 1000)),
+    ...Array.from({ length: 4 }, (_, i) => mk(20 + i, '봄날 무대 ' + i, ['봄'], 0)),
+    ...Array.from({ length: 4 }, (_, i) => mk(30 + i, '봄날 노래 ' + i, ['노래'], noonOf(2023, 5, 1) + i * 1000)),
+    ...Array.from({ length: 3 }, (_, i) => mk(40 + i, 'zzz ' + i, ['직캠'], noonOf(2023, 6, 1) + i * 1000)),
+    mk(50, 'ㅁㅁㅁ', ['밖'], noonOf(2024, 7, 1)),
+  ];
+  const labels = { stage: '무대 · 직캠', fun: '예능 · 웃긴 영상', music: '노래 · 뮤비' };
+  const now = noonOf(2026, 12, 22);
+  for (const by of ['folder', 'field', 'word', 'year']) {
+    const groups = Bring.splitGroups(rows, { by, rest: '그 밖에', labels, year, noFolder: '폴더 밖', now });
+    assert.equal(groups.reduce((n, g) => n + g.rows.length, 0), rows.length, by + ': 합이 처음 수와 같다');
+    assert.equal(new Set(groups.flatMap((g) => g.rows.map((r) => r.id))).size, rows.length, by + ': 겹치는 줄이 없다');
+    assert.equal(new Set(groups.map((g) => g.key)).size, groups.length, by + ': 열쇠가 겹치지 않는다');
+    if (by !== 'folder') assert.equal(groups.at(-1).text, '그 밖에', by + ': 그 밖에는 맨 끝');
+  }
+  const field = Bring.splitGroups(rows, { by: 'field', rest: '그 밖에', labels, now });
+  assert.deepEqual(field.map((g) => [g.field, g.text, g.rows.length]), [['stage', '무대 · 직캠', 10], ['fun', '예능 · 웃긴 영상', 5], ['music', '노래 · 뮤비', 4], [undefined, '그 밖에', 4]], '분야는 제목 글자로만: 폴더 이름 직캠은 분야를 정하지 않는다');
+  const word = Bring.splitGroups(rows, { by: 'word', rest: '그 밖에', now });
+  assert.deepEqual(word.map((g) => [g.text, g.rows.length]), [['봄날', 8], ['웃긴', 5], ['zzz', 3], ['그 밖에', 7]], '낱말도 제목 글자로만: 흔한 말 무대는 빼고');
+  const yearly = Bring.splitGroups(rows, { by: 'year', rest: '그 밖에', year, now });
+  assert.deepEqual(yearly.map((g) => [g.text, g.rows.length]), [['2025년', 5], ['2024년', 7], ['2023년', 7], ['그 밖에', 4]], '해마다: 날짜 없는 줄은 그 밖에');
+});
+
+test('#3063 그만두기: 지금 차례까지 담고 멈추며, 이미 담은 수를 지키고, 다시 담으면 남은 것만 담는다', async () => {
+  const domain = await import('../public/v41/domain.mjs');
+  const rows = Array.from({ length: 12 }, (_, i) => bringRow(i)), [g] = Bring.groupRows(rows);
+  const { parts, notes } = await Bring.buildTrees(Bring.planJobs({ picks: [allOf(g)], way: 'cut', per: 5, name: '그만두기', words: false }), { domain });
+  const steps = Bring.cutSteps(parts, 5);
+  let revision = 1, saver;
+  const state = { trees: [] };
+  const fetcher = async (path, { method, body } = {}) => {
+    const reply = (status, data) => new Response(JSON.stringify(data), { status });
+    if (path.includes('tree-extras')) return reply(200, { imported: Object.keys(JSON.parse(body).trees || {}) });
+    if (method === 'GET') return reply(200, { revision, subject: 'me', state: { trees: structuredClone(state.trees) } });
+    const sent = JSON.parse(body), tree = sent.trees.upsert[0];
+    state.trees = [...state.trees.filter((t) => t.id !== tree.id), tree]; revision += 1;
+    if (revision === 2) saver.stop();
+    return reply(200, { revision });
+  };
+  const seen = [];
+  saver = Bring.createSaver({ steps, notes, fetcher, onStep: (a, b) => seen.push([a, b]) });
+  await saver.run();
+  assert.deepEqual([saver.saved, saver.halted, state.trees.length, state.trees[0].moments.length], [5, true, 1, 5], '첫 차례까지 담고 멈춘다');
+  await saver.run();
+  assert.deepEqual([saver.saved, saver.halted, state.trees.length, state.trees.reduce((n, t) => n + t.moments.length, 0)], [12, false, 3, 12], '다시 담으면 남은 것만 담는다');
+  assert.deepEqual(seen, [[5, 12], [10, 12], [12, 12]]);
+});
