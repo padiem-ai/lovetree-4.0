@@ -1690,3 +1690,21 @@ test('#3063 v51 배치 18: 대문 머리줄이 넘치지 않고 계정 단추가
     await dev.ctx.close();
   }
 });
+
+test('#3063 v51 배치 머리줄: 글꼴이 늦게 넓어져도 761~1024 에서 메뉴가 오른쪽 단추를 덮지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  for (const lang of LANGS5) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    for (const w of [761, 768, 1024]) {
+      await p.setViewportSize({ width: w, height: 900 });
+      await dev.go('/v51/?lang=' + lang);
+      await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('aiGo'), null, { timeout: 20000 });
+      await p.waitForTimeout(150);
+      assert.deepEqual(await layBad(p, '#homeTop'), [], lang + ' ' + w);
+      await layWide(p, 'home');
+      await p.waitForTimeout(150);
+      assert.deepEqual(await layBad(p, '#homeTop'), [], lang + ' ' + w + ' 넓은 글꼴');
+    }
+    await dev.ctx.close();
+  }
+});
