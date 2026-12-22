@@ -22,6 +22,8 @@ const EXTRAS_MIGRATION = new URL('../server/db/migrations/v5-tree-extras-261220.
 const EXTRAS_ROLLBACK = new URL('../server/db/rollbacks/v5-tree-extras-261220-rollback.sql', import.meta.url);
 const EXTRAS_PATH_MIGRATION = new URL('../server/db/migrations/v5-tree-extras-skin-path-261220.sql', import.meta.url);
 const EXTRAS_PATH_ROLLBACK = new URL('../server/db/rollbacks/v5-tree-extras-skin-path-261220-rollback.sql', import.meta.url);
+const EXTRAS_SCENES_MIGRATION = new URL('../server/db/migrations/v5-tree-extras-skin-scenes-261222.sql', import.meta.url);
+const EXTRAS_SCENES_ROLLBACK = new URL('../server/db/rollbacks/v5-tree-extras-skin-scenes-261222-rollback.sql', import.meta.url);
 const SOCIAL_MIGRATION = new URL('../server/db/migrations/v5-plays-share-v2-261220.sql', import.meta.url);
 const SOCIAL_ROLLBACK = new URL('../server/db/rollbacks/v5-plays-share-v2-261220-rollback.sql', import.meta.url);
 
@@ -331,6 +333,104 @@ test('#3000 트리 전용 값 skin 확장 마이그레이션: path 를 두 번 �
     assert.ok(defAgain.includes('path'), '다시 적용하면 path 가 돌아온다 — ' + defAgain + noticeText());
     await put('tree-path3', 'path');
     assert.equal((await client.query("SELECT count(*)::int AS n FROM lovetree_v5_tree_extras WHERE skin = 'path'")).rows[0].n, 1);
+  } finally {
+    await client.query('ROLLBACK').catch(() => {});
+    client.removeAllListeners('notice');
+    client.release();
+    await pool.end();
+  }
+});
+
+// #3063 러브트리 5.1: skin 허용 목록에 벚꽃('blossom')·별밤('starry') 더하기 — 두 번 적용해도 같고, 하나만 있으면 다시 만들며,
+// 기존 행은 그대로 두고, 되돌리기는 두 모양 행이 있으면 멈춘다.
+test('#3063 트리 전용 값 skin 벚꽃·별밤 마이그레이션: 두 번 적용·하나만 있을 때 다시 만들기·기존 행 유지·되돌리기·행이 있으면 멈춤', { skip }, async () => {
+  assertIsolatedTestDatabase(url);
+  const pool = await createPool(url, { max: 1 });
+  const client = await pool.connect();
+  const schema = 'v5skinscenes_' + randomUUID().replaceAll('-', '');
+  const notices = [];
+  client.on('notice', (n) => notices.push(String((n && n.message) || n)));
+  try {
+    await client.query('BEGIN');
+    await client.query(`CREATE SCHEMA ${schema}`);
+    await client.query(`SET LOCAL search_path TO ${schema}`);
+    await client.query('CREATE TABLE lovetree_workspaces (product_id text NOT NULL, subject_id text NOT NULL, PRIMARY KEY (product_id, subject_id))');
+    await client.query("INSERT INTO lovetree_workspaces (product_id, subject_id) VALUES ('t', 'alice')");
+    await client.query(await readFile(EXTRAS_MIGRATION, 'utf8'));
+    await client.query(await readFile(EXTRAS_PATH_MIGRATION, 'utf8'));
+    const up = await readFile(EXTRAS_SCENES_MIGRATION, 'utf8'), down = await readFile(EXTRAS_SCENES_ROLLBACK, 'utf8');
+    const skinDef = async () => String((await client.query(
+      `SELECT pg_get_constraintdef(c.oid) AS def FROM pg_constraint c
+        WHERE c.conrelid = 'lovetree_v5_tree_extras'::regclass AND c.conname = 'lovetree_v5_tree_extras_skin_check'`)).rows[0]?.def || '');
+    const noticeText = () => ' / NOTICE: ' + (notices.join(' | ') || '(없음)');
+    const put = (treeId, skin, genre = '') => client.query(
+      "INSERT INTO lovetree_v5_tree_extras (product_id, subject_id, tree_id, skin, genre) VALUES ('t', 'alice', $1, $2, $3)", [treeId, skin, genre]);
+    const rows = async () => (await client.query('SELECT tree_id, skin, genre, extra FROM lovetree_v5_tree_extras ORDER BY tree_id')).rows;
+    const rejected = async (run, code) => {
+      await client.query('SAVEPOINT c');
+      await assert.rejects(run, (error) => error.code === code);
+      await client.query('ROLLBACK TO SAVEPOINT c');
+    };
+    // 적용 전: 기존 행(길·사랑)이 있고 두 모양은 거절된다.
+    await put('tree-love', 'love', 'night');
+    await put('tree-path', 'path');
+    await rejected(() => put('tree-blossom0', 'blossom'), '23514');
+    const before = await rows();
+    assert.ok(!/blossom|starry/.test(await skinDef()), '처음에는 두 모양이 없다');
+    // 두 번 적용해도 같다: 두 값이 모두 들어가고, 정의 글이 바뀌지 않으며, 기존 행은 그대로다.
+    await client.query(up);
+    const defUp = await skinDef();
+    const skinOid = async () => (await client.query("SELECT oid::text AS o FROM pg_constraint WHERE conrelid = 'lovetree_v5_tree_extras'::regclass AND conname = 'lovetree_v5_tree_extras_skin_check'", [])).rows[0]?.o;
+    const oidUp = await skinOid();
+    await client.query(up);
+    assert.ok(defUp.includes('blossom') && defUp.includes('starry'), '두 모양이 허용 목록에 들어간다 — ' + defUp + noticeText());
+    assert.ok(defUp.includes('path'), 'path 는 남는다 — ' + defUp);
+    assert.equal(await skinDef(), defUp, '두 번째 적용은 아무 것도 바꾸지 않는다');
+    assert.equal(await skinOid(), oidUp, '두 번째 적용은 제약을 다시 만들지 않는다(같은 제약 그대로)' + noticeText());
+    assert.deepEqual(await rows(), before, '기존 행은 그대로다');
+    await put('tree-blossom', 'blossom');
+    await put('tree-starry', 'starry');
+    await rejected(() => put('tree-neon', 'neon'), '23514');
+    // 되돌리기: 두 모양 행이 있으면 지우지 않고 멈춘다(하나만 남아도 멈춘다).
+    await client.query('SAVEPOINT rb');
+    await assert.rejects(() => client.query(down), /skin=blossom\/starry/);
+    await client.query('ROLLBACK TO SAVEPOINT rb');
+    await client.query("DELETE FROM lovetree_v5_tree_extras WHERE tree_id = 'tree-blossom'");
+    await client.query('SAVEPOINT rb2');
+    await assert.rejects(() => client.query(down), /skin=blossom\/starry/);
+    await client.query('ROLLBACK TO SAVEPOINT rb2');
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM lovetree_v5_tree_extras WHERE skin = 'starry'")).rows[0].n, 1, '멈춘 되돌리기는 행을 지우지 않는다');
+    // 행을 치우면 되돌려지고(path 는 남음), 두 번 되돌려도 같다. 두 모양은 다시 거절된다.
+    await client.query("DELETE FROM lovetree_v5_tree_extras WHERE tree_id = 'tree-starry'");
+    await client.query(down);
+    await client.query(down);
+    const defDown = await skinDef();
+    assert.ok(!/blossom|starry/.test(defDown) && defDown.includes('path'), '되돌리면 두 모양만 빠진다 — ' + defDown + noticeText());
+    await rejected(() => put('tree-starry2', 'starry'), '23514');
+    assert.deepEqual(await rows(), before, '되돌린 뒤에도 기존 행은 그대로다');
+    // 하나만 있는 표(손으로 starry 만 넣은 제약)는 이미 적용된 것으로 보지 않고 다시 만든다.
+    await client.query('ALTER TABLE lovetree_v5_tree_extras DROP CONSTRAINT lovetree_v5_tree_extras_skin_check');
+    await client.query(`ALTER TABLE lovetree_v5_tree_extras ADD CONSTRAINT lovetree_v5_tree_extras_skin_check CHECK (
+      skin IN ('', 'love', 'bloom', 'vine', 'list', 'mind', 'index', 'cells', 'board', 'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'path', 'play', 'shorts', 'starry'))`);
+    await rejected(() => put('tree-blossom2', 'blossom'), '23514');
+    await client.query(up);
+    const defAgain = await skinDef();
+    assert.ok(defAgain.includes('blossom') && defAgain.includes('starry'), '하나만 있으면 다시 만들어 둘 다 들어간다 — ' + defAgain + noticeText());
+    await put('tree-blossom3', 'blossom');
+    // 반대로 blossom 만 있는 표도 다시 만든다.
+    await client.query("DELETE FROM lovetree_v5_tree_extras WHERE tree_id = 'tree-blossom3'");
+    await client.query('ALTER TABLE lovetree_v5_tree_extras DROP CONSTRAINT lovetree_v5_tree_extras_skin_check');
+    await client.query(`ALTER TABLE lovetree_v5_tree_extras ADD CONSTRAINT lovetree_v5_tree_extras_skin_check CHECK (
+      skin IN ('', 'love', 'bloom', 'vine', 'list', 'mind', 'index', 'cells', 'board', 'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'path', 'play', 'shorts', 'blossom'))`);
+    await rejected(() => put('tree-starry3', 'starry'), '23514');
+    await client.query(up);
+    const defAgain2 = await skinDef();
+    assert.ok(defAgain2.includes('blossom') && defAgain2.includes('starry'), 'blossom 만 있어도 다시 만들어 둘 다 들어간다 — ' + defAgain2 + noticeText());
+    await put('tree-starry3', 'starry');
+    // 제약이 아예 없는 표에도 만든다.
+    await client.query('ALTER TABLE lovetree_v5_tree_extras DROP CONSTRAINT lovetree_v5_tree_extras_skin_check');
+    await client.query(up);
+    assert.ok((await skinDef()).includes('starry'), '제약이 없던 표에도 만든다' + noticeText());
   } finally {
     await client.query('ROLLBACK').catch(() => {});
     client.removeAllListeners('notice');

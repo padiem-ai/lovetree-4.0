@@ -17,7 +17,9 @@ import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } 
 export const V5_TREE_EXTRAS_TABLE = 'lovetree_v5_tree_extras';
 export const V5_TREE_SKINS = Object.freeze([
   'love', 'bloom', 'vine', 'list', 'mind', 'index', 'cells', 'board',
-  'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'path', 'play', 'shorts'
+  'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'path', 'play', 'shorts',
+  // #3063 러브트리 5.1 벚꽃·별밤(마이그레이션 v5-tree-extras-skin-scenes-261222)
+  'blossom', 'starry'
 ]);
 export const V5_TREE_GENRES = Object.freeze(['night', 'romance', 'thriller', 'comedy', 'fantasy', 'music']);
 export const V5_TREE_KINDS = Object.freeze(['basic', 'play', 'mix']);
