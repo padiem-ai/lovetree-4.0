@@ -19,41 +19,41 @@ const row = value => {
   return mapped;
 };
 const shareMode = input => input?.mode === 'video' ? 'video' : 'memo';
-async function ownerModeTaken(client, input, mode) {
-  await client.query('SAVEPOINT share_mode_cap');
+async function activeVideoShare(client, input) {
+  await client.query('SAVEPOINT share_video_lookup');
   try {
-    const taken = await client.query(
-      `SELECT 1 FROM lovetree_shares
-       WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND status='active'
-         AND COALESCE(mode, 'memo')=$4
-       LIMIT 1`,
-      [input.productId, input.subjectId, input.treeId, mode]
-    );
-    await client.query('RELEASE SAVEPOINT share_mode_cap');
-    return taken.rows.length > 0;
-  } catch (error) {
-    if (error?.code !== '42703' && error?.code !== '42P01') throw error;
-    await client.query('ROLLBACK TO SAVEPOINT share_mode_cap');
-    if (mode !== 'memo') return false;
-    const taken = await client.query(
-      `SELECT 1 FROM lovetree_shares
-       WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND status='active'
+    const found = await client.query(
+      `SELECT * FROM lovetree_shares
+       WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND status='active' AND mode='video'
        LIMIT 1`,
       [input.productId, input.subjectId, input.treeId]
     );
-    return taken.rows.length > 0;
+    await client.query('RELEASE SAVEPOINT share_video_lookup');
+    return found.rows[0] || null;
+  } catch (error) {
+    if (error?.code !== '42703' && error?.code !== '42P01') throw error;
+    await client.query('ROLLBACK TO SAVEPOINT share_video_lookup');
+    return null;
   }
 }
 async function insertVideoShare(client, input) {
+  await client.query('SAVEPOINT share_video_insert');
   try {
-    return await client.query(
+    const inserted = await client.query(
       `INSERT INTO lovetree_shares (product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count, owner_country_code, mode)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (product_id, share_id) DO NOTHING RETURNING *`,
       [input.productId, input.shareId, input.subjectId, input.treeId, input.entryMomentId, input.view, input.momentCount ?? 0, input.ownerCountryCode || null, 'video']
     );
+    await client.query('RELEASE SAVEPOINT share_video_insert');
+    return inserted;
   } catch (error) {
+    await client.query('ROLLBACK TO SAVEPOINT share_video_insert');
     if (error?.code === '42703' || error?.code === '42P01') {
       throw new ApiError(503, 'share_mode_unavailable', '영상만 링크는 아직 만들 수 없어요.');
+    }
+    if (error?.code === '23505') {
+      const existing = await activeVideoShare(client, input);
+      return { rows: existing ? [existing] : [], reused: true };
     }
     throw error;
   }
@@ -128,7 +128,13 @@ export function createShareRepo(pool) {
           return existing.rows[0] ? {status:'replayed',share:row(existing.rows[0])} : {status:'missing'};
         }
         const mode = shareMode(input);
-        if (await ownerModeTaken(client, input, mode)) return {status:'mode_taken'};
+        if (mode === 'video') {
+          const existing = await activeVideoShare(client, input);
+          if (existing) {
+            await client.query('UPDATE lovetree_share_previews SET consumed_at=now(), result_share_id=$2 WHERE token_hash=$1', [input.tokenHash, existing.share_id]);
+            return {status:'replayed', share: row(existing)};
+          }
+        }
         const inserted = mode === 'video'
           ? await insertVideoShare(client, input)
           : await client.query(
@@ -137,8 +143,9 @@ export function createShareRepo(pool) {
             [input.productId,input.shareId,input.subjectId,input.treeId,input.entryMomentId,input.view,input.momentCount ?? 0,input.ownerCountryCode || null]
           );
         if (!inserted.rows[0]) return {status:'collision'};
-        await client.query('UPDATE lovetree_share_previews SET consumed_at=now(), result_share_id=$2 WHERE token_hash=$1', [input.tokenHash,input.shareId]);
-        return {status:'created',share:row(inserted.rows[0])};
+        const shareId = inserted.rows[0].share_id;
+        await client.query('UPDATE lovetree_share_previews SET consumed_at=now(), result_share_id=$2 WHERE token_hash=$1', [input.tokenHash, shareId]);
+        return {status: inserted.reused ? 'replayed' : 'created', share: row(inserted.rows[0])};
       });
     },
     async prunePreviews() {

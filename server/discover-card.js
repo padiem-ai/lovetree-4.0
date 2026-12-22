@@ -3,7 +3,7 @@ import { parseTag, tagKey, isChannelLikeArtist } from '../public/v41/tags.mjs';
 import { isVerticalMoment, youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { videoShelfCover } from './share-service.js';
-import { isPrivateMediaUrl, isPrivateMoment, projectPublicMoment } from './public-projection.js';
+import { isPrivateMediaUrl, isPrivateMoment, projectPublicMoment, stripVideoOwnerText } from './public-projection.js';
 import { DISCOVER_MIN_MOMENTS } from './db/social-visibility-sql.js';
 
 export const DISCOVER_VIEWS = new Set(['tree', 'shelf', 'board', 'map']);
@@ -207,11 +207,13 @@ function discoverHiddenIds(hiddenMomentIds, share) {
 }
 
 function withoutVideoNotes(tree, share) {
-  if (share?.mode !== 'video' || !tree || !Array.isArray(tree.moments)) return tree;
-  return {
+  if (share?.mode !== 'video' || !tree || typeof tree !== 'object') return tree;
+  const copy = {
     ...tree,
-    moments: tree.moments.map(moment => moment && typeof moment === 'object' ? { ...moment, note: '' } : moment)
+    moments: Array.isArray(tree.moments) ? tree.moments.map(moment => moment && typeof moment === 'object' ? { ...moment } : moment) : [],
+    paths: Array.isArray(tree.paths) ? tree.paths.map(path => path && typeof path === 'object' ? { ...path } : path) : tree.paths
   };
+  return stripVideoOwnerText(copy);
 }
 
 function discoverTree(scan, share, forPreview, hiddenMomentIds = null) {

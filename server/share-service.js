@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { coverModeOf, normalizeCountry, normalizeCoverDesign } from '../public/v41/domain.mjs';
 import { normalizeTreeOpenView } from '../public/v41/tree-open-view.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
-import { isPrivateMediaUrl, isPrivateMoment, loadAutoTagsForMoments, projectPublicStats, projectPublicTree, projectPublicVisitPrefs } from './public-projection.js';
+import { isPrivateMediaUrl, isPrivateMoment, loadAutoTagsForMoments, projectPublicStats, projectPublicTree, projectPublicVisitPrefs, stripVideoOwnerText } from './public-projection.js';
 import { youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mjs';
 import { ApiError } from './errors.js';
 import { PUBLIC_TREE_RESPONSE_LIMIT_BYTES, PUBLIC_TREE_SIZE_ERROR } from './response-limits.js';
@@ -61,11 +61,7 @@ function cleanShareMode(value) {
   if (typeof value === 'string' && SHARE_MODES.has(value)) return value;
   throw new ApiError(400, 'invalid_share_mode', '공유 방식을 확인해 주세요.');
 }
-function stripVideoNotes(tree) {
-  if (!tree || !Array.isArray(tree.moments)) return tree;
-  for (const moment of tree.moments) if (moment && typeof moment === 'object') moment.note = '';
-  return tree;
-}
+
 // #1067: 이미 검증한 주인 문서 사본으로 트리 공개 사본을 만든다(요청 안에서만 재사용).
 export function projectSharedTreeFromScan(scan, treeId, publicId = '', hiddenMomentIdSet = null, autoTagsByVideoId = null, videoOnly = false) {
   // #986: 저장된 문서에 격리 트리가 섞여 있어도, 읽을 수 있는 트리의 공유는 그대로 동작한다.
@@ -80,7 +76,7 @@ export function projectSharedTreeFromScan(scan, treeId, publicId = '', hiddenMom
   // #425 2번: 올린 사진 표지(coverMode=photo)는 공개 응답에서만 디자인 표지로,
   // 디자인이 없으면 기본 색 표지로 바꾼다. 저장본은 건드리지 않는다.
   if (coverModeOf(source) === 'photo') tree.coverMode = normalizeCoverDesign(source.coverDesign) ? 'design' : 'basic';
-  if (videoOnly) stripVideoNotes(tree);
+  if (videoOnly) stripVideoOwnerText(tree);
   return { tree, omittedPrivateMedia };
 }
 export function projectSharedTree(document, treeId, publicId = '', hiddenMomentIdSet = null, autoTagsByVideoId = null, videoOnly = false) {
@@ -462,7 +458,6 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (!outcome || outcome.status === 'collision') throw new ApiError(503, 'share_unavailable', '공유 주소를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       if (outcome.status === 'forbidden') throw new ApiError(403, 'share_forbidden', '다른 계정의 공유는 만들 수 없어요.');
       if (outcome.status === 'expired') throw new ApiError(409, 'share_preview_expired', '미리보기 유효 시간이 지났어요. 다시 미리 봐 주세요.');
-      if (outcome.status === 'mode_taken') throw new ApiError(409, 'share_mode_taken', '이 트리에는 같은 방식의 링크가 이미 있어요.');
       if (outcome.status !== 'created' && outcome.status !== 'replayed')
         throw new ApiError(409, 'share_preview_stale', '공개 내용이 바뀌었어요. 다시 미리 본 뒤 링크를 만들어 주세요.');
       if (outcome.status === 'created') await refreshStages(subjectId);

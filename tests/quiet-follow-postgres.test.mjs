@@ -60,9 +60,8 @@ test('#1426 SQL follows filter applies inside candidate query before LIMIT, and 
  await repo.listDiscoverableSummaries({productId:'lt-test',viewerSubjectId:'viewer',followOnly:true});
  await repo.listDiscoverable({productId:'lt-test',viewerSubjectId:'viewer',followOnly:true});
  await repo.listPublicTagShares({productId:'lt-test',viewerSubjectId:'viewer',followOnly:true});
- const lists=fake.calls.filter(row=>!/SELECT mode FROM lovetree_shares WHERE false/.test(row.sql));
- assert.equal(lists.length,3);
- for(const {sql,params} of lists){
+ assert.equal(fake.calls.length,3);
+ for(const {sql,params} of fake.calls){
   const prefix=sql.split(')')[0];
   assert.match(sql,/lovetree_community_follows f/);
   assert.match(sql,/f\.follower_subject_id=\$2/);

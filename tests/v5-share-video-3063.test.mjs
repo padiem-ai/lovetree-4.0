@@ -1,13 +1,13 @@
-// #3063 영상만 공유. 트리마다 진행 중인 링크는 방식별로 하나, 모두 둘까지다.
-// 메모도 함께(memo, 칸이 없으면 이 방식)와 영상만(video). 이미 있는 주소는 그대로다.
+// #3063 영상만 공유. 메모 링크는 개수 제한이 없다. 영상만은 살아 있는 것 하나고, 이미 있으면 그 링크를 돌려준다.
+// 메모도 함께(memo, 칸이 없으면 이 방식)와 영상만(video). 메모 주소와 동작은 지금과 같다.
 //
-// 4.1 · 5 · 5.1 이 읽는 길. 영상만 링크로 열면 트리가 memoOpen 이어도 메모가 없다.
-// 길의 reflection, 모양, 세로, 구간, 순간 반응 수는 빼지 않는다.
+// 4.1 · 5 · 5.1 이 읽는 길. 영상만 링크로 열면 트리가 memoOpen 이어도 주인 글이 없다.
+// 길의 reflection 과 relation 에 직접 적은 글은 뺀다. 이어·같은 무대 만 남긴다.
 // 무대 색인은 순간 글을 내보내지 않고 키만 저장한다. 그 호출은 방식 인자를 넘기지 않는다.
 //
 // | 화면 | 읽는 곳 | 영상만 |
 // | --- | --- | --- |
-// | 4.1 공유 읽기 share-api.read · community-api.publicShare · 5.1 묻기 | GET /api/public/shares/:id | 순간 note 없음. 길 reflection 은 있음. share.mode 는 video |
+// | 4.1 공유 읽기 share-api.read · community-api.publicShare · 5.1 묻기 | GET /api/public/shares/:id | 순간 note 없음. 길 reflection 없음. 직접 적은 relation 없음. share.mode 는 video |
 // | 4.1 방문 share-api.readVisit | GET /api/public/visits/:id | 순간 note 없음 |
 // | 4.1 공개 순간 community-api.publicMoments · 5·5.1 둘러보기 | GET /api/public/moments | 그 주소를 지정하면 note 없음. 목록이 메모 링크를 고르면 그 글은 남음 |
 // | 4.1 태그 순간 | GET /api/public/tag-moments | 응답에 note 칸이 없음 |
@@ -23,7 +23,7 @@
 // | 무대 색인 | 키만 저장 | 순간 글을 내보내지 않음 |
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTree, addMoment, createPath } from '../src/domain.js';
+import { createTree, addMoment, createPath, editTreeBlurbs } from '../src/domain.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
 import { readStoredDocument } from '../server/workspace-service.js';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
@@ -58,15 +58,22 @@ function videoTree() {
     mediaMetadata: { thumbnail: PRIVATE_THUMB, title: '영상 제목', vertical: false }
   }, CLOCK);
   tree = addMoment(tree, {
-    title: '둘째 장면', note: SECRET, emotion: '설렘', date: '2026-11-02', url: YT
+    title: '둘째 장면', note: SECRET, emotion: '설렘', date: '2026-11-02', url: YT, relation: '내가 적은 까닭'
+  }, tree.moments[0].id, CLOCK);
+  tree = addMoment(tree, {
+    title: '이어진 장면', note: SECRET, emotion: '설렘', date: '2026-11-03', url: YT, relation: '이어'
+  }, tree.moments[0].id, CLOCK);
+  tree = addMoment(tree, {
+    title: '같은 무대 장면', note: SECRET, emotion: '설렘', date: '2026-11-04', url: YT, relation: '같은 무대'
   }, tree.moments[0].id, CLOCK);
   tree = {
     ...tree,
     moments: tree.moments.map((moment, index) => index === 1 ? { ...moment, keywords: ['가수:시험가수'] } : moment)
   };
-  return createPath(tree, {
+  tree = createPath(tree, {
     title: '공유 길', reflection: REFLECTION, momentIds: [tree.moments[0].id], public: true
   }, CLOCK, () => 'pathpublic0001');
+  return editTreeBlurbs(tree, { intro: '소개글비밀', bookOpening: '책머리비밀', shareLine: '한줄비밀' }, CLOCK);
 }
 
 async function boot() {
@@ -126,7 +133,7 @@ async function openShare(ctx, mode) {
   return { input, preview };
 }
 
-test('#3063 방식마다 링크 하나, 영상만은 메모를 빼 준다', async () => {
+test('#3063 메모 링크는 여러 개, 영상만은 있는 링크를 돌려주고 주인 글을 뺀다', async () => {
   const ctx = await boot();
   const { tree, momentId, handle, service, shareRepo, extras } = ctx;
   const input = { treeId: tree.id, entryMomentId: momentId, view: 'book' };
@@ -148,16 +155,22 @@ test('#3063 방식마다 링크 하나, 영상만은 메모를 빼 준다', asyn
   assert.equal(replay.body.share.id, memoId);
 
   const memoAgain = await openShare(ctx);
-  const taken = await request(handle, 'POST', '/api/shares', { ...memoAgain.input, previewToken: memoAgain.preview.body.preview.previewToken }, 'alice');
-  assert.equal(taken.status, 409);
-  assert.equal(taken.body.error.code, 'share_mode_taken');
+  const memoSecond = await request(handle, 'POST', '/api/shares', { ...memoAgain.input, previewToken: memoAgain.preview.body.preview.previewToken }, 'alice');
+  assert.equal(memoSecond.status, 201);
+  assert.notEqual(memoSecond.body.share.id, memoId);
+  assert.equal(Object.hasOwn(memoSecond.body.share, 'mode'), false);
   assert.equal((await request(handle, 'GET', '/api/public/shares/' + memoId)).status, 200);
 
   const videoPreview = await request(handle, 'POST', '/api/shares/preview', { ...input, mode: 'video' }, 'alice');
   assert.equal(videoPreview.status, 200);
   assert.equal(videoPreview.body.preview.mode, 'video');
   assert.ok(videoPreview.body.preview.tree.moments.every(moment => moment.note === ''));
-  assert.equal(videoPreview.body.preview.tree.paths[0].reflection, REFLECTION);
+  assert.equal(videoPreview.body.preview.tree.paths[0].reflection, '');
+  assert.equal(videoPreview.body.preview.tree.moments[1].relation, '');
+  assert.equal(videoPreview.body.preview.tree.moments[2].relation, '이어');
+  assert.equal(videoPreview.body.preview.tree.moments[3].relation, '같은 무대');
+  assert.equal(videoPreview.body.preview.tree.title, tree.title);
+  assert.equal(videoPreview.body.preview.tree.moments[0].title, tree.moments[0].title);
   const stale = await request(handle, 'POST', '/api/shares', { ...input, previewToken: videoPreview.body.preview.previewToken }, 'alice');
   assert.equal(stale.status, 409);
   assert.equal(stale.body.error.code, 'share_preview_stale');
@@ -168,9 +181,10 @@ test('#3063 방식마다 링크 하나, 영상만은 메모를 빼 준다', asyn
   const videoId = videoMade.body.share.id;
 
   const videoAgain = await openShare(ctx, 'video');
-  const videoTaken = await request(handle, 'POST', '/api/shares', { ...videoAgain.input, previewToken: videoAgain.preview.body.preview.previewToken }, 'alice');
-  assert.equal(videoTaken.status, 409);
-  assert.equal(videoTaken.body.error.code, 'share_mode_taken');
+  const videoSame = await request(handle, 'POST', '/api/shares', { ...videoAgain.input, previewToken: videoAgain.preview.body.preview.previewToken }, 'alice');
+  assert.equal(videoSame.status, 201);
+  assert.equal(videoSame.body.share.id, videoId);
+  assert.equal(videoSame.body.share.mode, 'video');
 
   const histId = 'hist'.padEnd(24, 'm');
   const hist = await shareRepo.create({
@@ -188,16 +202,32 @@ test('#3063 방식마다 링크 하나, 영상만은 메모를 빼 준다', asyn
   const videoRead = await request(handle, 'GET', '/api/public/shares/' + videoId);
   assert.equal(memoRead.body.tree.moments[0].note, SECRET);
   assert.ok(videoRead.body.tree.moments.every(moment => moment.note === ''));
-  assert.equal(videoRead.body.tree.paths[0].reflection, REFLECTION);
+  assert.equal(videoRead.body.tree.paths[0].reflection, '');
+  assert.equal(videoRead.body.tree.paths[0].title, '공유 길');
+  assert.equal(videoRead.body.tree.moments[1].relation, '');
+  assert.equal(videoRead.body.tree.moments[2].relation, '이어');
+  assert.equal(videoRead.body.tree.moments[3].relation, '같은 무대');
+  assert.equal(videoRead.body.tree.title, tree.title);
+  assert.equal(videoRead.body.tree.moments[0].title, '영상 트리');
+  assert.equal(videoRead.body.tree.moments[0].emotion, '설렘');
+  assert.equal(videoRead.body.tree.moments[0].mediaMetadata.title, '영상 제목');
   assert.equal(videoRead.body.tree.moments[0].url.includes('youtu.be'), true);
-  assert.equal(JSON.stringify(videoRead.body).includes(SECRET), false);
+  const videoJson = JSON.stringify(videoRead.body);
+  assert.equal(videoJson.includes(SECRET), false);
+  assert.equal(videoJson.includes(REFLECTION), false);
+  assert.equal(videoJson.includes('내가 적은 까닭'), false);
+  assert.equal(videoJson.includes('소개글비밀'), false);
+  assert.equal(videoJson.includes('책머리비밀'), false);
+  assert.equal(videoJson.includes('한줄비밀'), false);
   assert.equal(JSON.stringify(videoRead.body).includes('/api/media/'), false);
   assert.equal(videoRead.body.share.mode, 'video');
 
   const videoVisit = await request(handle, 'GET', '/api/public/visits/' + videoId);
   assert.equal(videoVisit.status, 200);
   assert.ok(videoVisit.body.tree.moments.every(moment => moment.note === ''));
-  assert.equal(videoVisit.body.tree.paths[0].reflection, REFLECTION);
+  assert.equal(videoVisit.body.tree.paths[0].reflection, '');
+  assert.equal(videoVisit.body.tree.moments[1].relation, '');
+  assert.equal(videoVisit.body.tree.moments[2].relation, '이어');
   assert.equal(JSON.stringify(videoVisit.body).includes(SECRET), false);
 
   const indexed = projectSharedTree(
@@ -271,6 +301,18 @@ test('#3063 방식마다 링크 하나, 영상만은 메모를 빼 준다', asyn
   assert.equal(views.card.cover.thumbnailUrl.includes('i.ytimg.com/vi/dQw4w9WgXcQ/'), true);
   assert.equal(views.card.cover.thumbnailUrl.includes('/api/media/'), false);
   assert.equal(scan.state.trees[0].moments[0].note, SECRET);
+  assert.equal(scan.state.trees[0].paths[0].reflection, REFLECTION);
+  assert.equal(scan.state.trees[0].intro, '소개글비밀');
+  assert.equal(scan.state.trees[0].moments[1].relation, '내가 적은 까닭');
+  const videoSummary = buildDiscoverSummary(scan, videoRow);
+  assert.equal(videoSummary.tree.paths[0].reflection, '');
+  assert.equal(videoSummary.tree.intro, undefined);
+  assert.equal(videoSummary.tree.bookOpening, undefined);
+  assert.equal(videoSummary.tree.shareLine, undefined);
+  assert.equal(videoSummary.tree.moments[1].relation, '');
+  assert.equal(videoSummary.tree.moments[2].relation, '이어');
+  assert.equal(videoSummary.tree.moments[3].relation, '같은 무대');
+  assert.equal(videoSummary.tree.title, tree.title);
   const memoSummary = buildDiscoverSummary(scan, await shareRepo.load({ productId: PRODUCT, shareId: memoId }));
   assert.equal(memoSummary.card.summary, SECRET);
   const card = shareCardFromRead(videoRead.body, 'ko');
@@ -361,9 +403,15 @@ test('#3063 방식마다 링크 하나, 영상만은 메모를 빼 준다', asyn
   assert.equal((await request(handle, 'GET', '/api/public/shares/' + videoId)).status, 410);
   assert.equal((await request(handle, 'GET', '/api/public/shares/' + memoId)).body.tree.moments[0].note, SECRET);
   assert.equal((await request(handle, 'GET', '/api/public/shares/' + histId)).status, 200);
+  const videoFreshPreview = await openShare(ctx, 'video');
+  const videoFresh = await request(handle, 'POST', '/api/shares', { ...videoFreshPreview.input, previewToken: videoFreshPreview.preview.body.preview.previewToken }, 'alice');
+  assert.equal(videoFresh.status, 201);
+  assert.equal(videoFresh.body.share.mode, 'video');
+  assert.notEqual(videoFresh.body.share.id, videoId);
+  const videoFreshId = videoFresh.body.share.id;
 
   await ctx.workspace.write(principal('alice'), { state: { version: 1, trees: [] }, expectedRevision: 1, clientKey: 'tree-gone' });
-  for (const id of [memoId, histId]) {
+  for (const id of [memoId, histId, videoFreshId]) {
     const gone = await request(handle, 'GET', '/api/public/shares/' + id);
     assert.equal(gone.status, 410, id);
     assert.equal(gone.body.error.code, 'share_removed');

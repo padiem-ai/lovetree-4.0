@@ -16,9 +16,16 @@ export function rememberShareModeColumn(present) {
   state = present ? 'present' : 'absent';
 }
 
+function canProbeShareMode(db) {
+  if (!db || typeof db.query !== 'function') return false;
+  if (typeof db.totalCount === 'number') return true;
+  const name = db.constructor?.name;
+  return name === 'Pool' || name === 'BoundPool' || name === 'Client';
+}
+
 export function primeShareModeOrder(db) {
   if (state !== 'unknown') return Promise.resolve(shareModeOrderSql());
-  if (!db || typeof db.connect !== 'function') return Promise.resolve('');
+  if (!canProbeShareMode(db)) return Promise.resolve('');
   if (!pending) {
     pending = db.query('SELECT mode FROM lovetree_shares WHERE false').then(() => {
       state = 'present';

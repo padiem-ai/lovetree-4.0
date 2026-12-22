@@ -29,9 +29,14 @@ export function createMemoryShareRepo({now=Date.UTC(2026,10,1)}={}) {
         const value=rows.get(key(input.productId,preview.resultShareId));
         return value?{status:'replayed',share:clone(value)}:{status:'missing'};
       }
-      const mode=input.mode==='video'?'video':'memo';
-      const taken=[...rows.values()].some(value=>value.productId===input.productId&&value.subjectId===input.subjectId&&value.treeId===input.treeId&&value.status==='active'&&modeOf(value)===mode);
-      if(taken)return {status:'mode_taken'};
+      if(input.mode==='video'){
+        const existing=[...rows.values()].find(value=>value.productId===input.productId&&value.subjectId===input.subjectId&&value.treeId===input.treeId&&value.status==='active'&&modeOf(value)==='video');
+        if(existing){
+          preview.consumedAt=new Date(input.now??Date.now()).toISOString();
+          preview.resultShareId=existing.shareId;
+          return {status:'replayed',share:clone(existing)};
+        }
+      }
       const share=insertShare(input);
       if(!share)return {status:'collision'};
       preview.consumedAt=new Date(input.now??Date.now()).toISOString();preview.resultShareId=share.shareId;
