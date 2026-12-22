@@ -197,5 +197,8 @@ globalThis.Door={go,rest,wake,
  draw(){
    loadPlayed();
    const t=Store.draft();$('#draftBack').hidden=!t;if(t)$('#draftBack').textContent=T('savedMoments')+' '+t.moments.length+' ›';
-   $('#account').textContent=Store.nick?T('menuSpace'):T('logIn');cards.forEach(place);dress();if(!$('#growing').firstChild)reel(0,0,false);wake()
+   // #3073: 좁은 머리줄에서는 로그인(내 공간) 단추를 사람 그림만으로 보인다(여섯 말이 같은 모양) — 글은 읽기 이름으로 남긴다. #3076 /v5/ 고침을 5.1 에 맞춤.
+   const who=Store.nick?T('menuSpace'):T('logIn'),acc=$('#account');
+   if(acc.dataset.say!==who){acc.dataset.say=who;acc.innerHTML='<svg class="accountUser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-3.8 3.7-6 7.5-6s6.7 2.2 7.5 6"/></svg><span class="accountSay"></span>';acc.querySelector('.accountSay').textContent=who;acc.ariaLabel=who}
+   cards.forEach(place);dress();if(!$('#growing').firstChild)reel(0,0,false);wake()
  }};
