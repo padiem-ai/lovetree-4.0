@@ -73,13 +73,62 @@ const ServerApi=(()=>{
 
  // ---------- 이 기기에만 두는 5 전용 값 ----------
  const extraKey=()=>'lt5.extra.'+(doc?.subject||'');
- function extras(){try{const v=JSON.parse(localStorage.getItem(extraKey())||'null');return v&&typeof v==='object'&&v.trees?v:{trees:{}}}catch{return {trees:{}}}}
- function setExtras(v){try{localStorage.setItem(extraKey(),JSON.stringify(v))}catch{}}
+ function extras(key=extraKey()){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v&&typeof v==='object'&&v.trees?v:{trees:{}}}catch{return {trees:{}}}}
+ function setExtras(v,key=extraKey()){try{localStorage.setItem(key,JSON.stringify(v));return true}catch{return false}}
  function lemon(){try{const v=localStorage.getItem('lt5.lemon');return LEMONS.includes(v)?v:LEMONS[0]}catch{return LEMONS[0]}}
 
  // ---------- #3000 묶음 C: 트리 전용 값(표 lovetree_v5_tree_extras)과 주고받기 ----------
  // 기기 캐시(extras())는 그대로 두고, 서버가 답하면 서버 값으로 캐시를 채운다(서버 우선). 쓰기는 보낸 뒤 서버에도 알린다.
- let pulled=new Set(),pulling=new Map();
+ // #3093: 기다리는 동안 바뀐 값을 옛 답으로 덮지 않으려고, 같은 기기 칸에 트리마다 두 가지를 더 적는다(탭끼리도 보인다).
+ //  · rev[트리]    : 기기에서 고치거나 서버에 보내기를 마칠 때마다 바뀌는 표시. 물어본 사이에 바뀌었으면 그 답은 옛것일 수 있다.
+ //  · unsent[트리] : 고쳤지만 서버가 아직 받지 않은 칸 {n, body}. 새로 고쳐도 남아 다시 보내고, 서버 답 위에 얹는다.
+ const pulled=new Set(),pulling=new Map(),bare=new Set();   // bare: 서버에 아직 줄이 없는 트리
+ let stampSeq=0;
+ const stamp=()=>Date.now().toString(36)+'-'+(++stampSeq)+'-'+Math.random().toString(36).slice(2,8);
+ // 바뀐 칸만 얹는다. 순간 값은 순간마다 칸별로 합친다(null 이면 지운다).
+ function patchExtras(base,part){
+  const out={...(base||{}),...(part||{})};
+  if(part?.moments&&typeof part.moments==='object'){
+   const ms={...(base?.moments||{})};
+   for(const [k,m] of Object.entries(part.moments)){if(m===null)delete ms[k];else if(m&&typeof m==='object')ms[k]={...(ms[k]||{}),...m}}
+   out.moments=ms;
+  }
+  return out;
+ }
+ // 고치기 전과 뒤(extrasOf 모양)를 견줘 바뀐 칸만 고른다. 구간(start·hit·end·whole)은 한 벌로 다닌다.
+ function changedExtras(was,now){
+  const part={},same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  for(const k of Object.keys(now))if(k!=='moments'&&!same(was[k],now[k]))part[k]=now[k];
+  const ms={};
+  for(const [k,m] of Object.entries(now.moments||{})){
+   const old=was.moments?.[k];
+   if(!old){ms[k]=m;continue}
+   const row={};for(const f of Object.keys(m))if(!same(old[f],m[f]))row[f]=m[f];
+   if(['start','hit','end','whole'].some(f=>f in row))for(const f of ['start','hit','end','whole'])row[f]=m[f];
+   if(Object.keys(row).length)ms[k]=row;
+  }
+  for(const k of Object.keys(was.moments||{}))if(!(k in (now.moments||{})))ms[k]=null;
+  if(Object.keys(ms).length)part.moments=ms;
+  return part;
+ }
+ function markUnsent(all,id,body){
+  if(!body)return;
+  const n=stamp();
+  all.unsent={...(all.unsent||{}),[id]:{n,body:patchExtras(all.unsent?.[id]?.body,body)}};
+  all.rev={...(all.rev||{}),[id]:n};
+ }
+ // 기기에서 고친 칸을 최신 기기 값에 얹고 '아직 안 보냄'으로 적는다(읽기와 쓰기 사이에 기다림이 없다).
+ // 기기 칸에 적지 못했으면(저장 공간 없음) 보낼 값을 돌려준다.
+ function keepExtras(id,part){
+  const all=extras(),had=!!all.trees[id]?.kind;
+  all.trees[id]=patchExtras(all.trees[id],part);
+  // 서버에 줄이 없거나 처음 올리기 전이면 기기 값을 통째로, 아니면 바뀐 칸만 보낸다 — 다른 기기가 고친 칸을 옛 값으로 덮지 않게.
+  let imported=false;try{imported=localStorage.getItem('lt5.extrasImported.'+(doc?.subject||''))==='1'}catch{}
+  const whole=bare.has(id)||(had&&!pulled.has(id)&&!imported);
+  const body=serverExtrasOf(whole?all.trees[id]:part);
+  markUnsent(all,id,body);
+  return setExtras(all)?null:body;
+ }
  function serverExtrasOf(e){
   if(!e||typeof e!=='object')return null;
   const out={};
@@ -96,7 +145,7 @@ const ServerApi=(()=>{
   if(stay)out.stayMomentKey=stay;
   if(e.play&&typeof e.play==='object'&&!Array.isArray(e.play))out.play=e.play;
   if(e.looks&&typeof e.looks==='object'&&!Array.isArray(e.looks))out.looks=e.looks;
-  if(Array.isArray(e.loose)){const loose=e.loose.map(x=>({memoKey:String(x?.memoKey||''),text:String(x?.text||''),from:String(x?.from||'')})).filter(x=>x.text);if(loose.length)out.loose=loose}
+  if(Array.isArray(e.loose)){const loose=e.loose.map(x=>({memoKey:String(x?.memoKey||''),text:String(x?.text||''),from:String(x?.from||'')})).filter(x=>x.text);out.loose=loose}
   if(e.moments&&typeof e.moments==='object'&&!Array.isArray(e.moments)){
    const ms={};
    for(const [k,m] of Object.entries(e.moments)){
@@ -123,35 +172,113 @@ const ServerApi=(()=>{
   return base
  }
  // 내 트리들의 서버 값을 읽어 기기 캐시에 반영한다. 실패하면 기기 값 그대로.
+ // 이미 묻고 있는 트리는 다시 묻지 않는다. 다만 기기에 값이 없는 트리는 그 답을 함께 기다린다.
  async function pullExtras(ids){
-  const todo=ids.filter(id=>id&&!pulled.has(id)&&!pulling.has(id));if(!todo.length)return;
-  const all=extras();let touched=false;
-  await Promise.all(todo.map(async id=>{
-   const job=(async()=>{try{const got=await http('/api/v5/tree-extras?treeId='+encodeURIComponent(id));return got&&got.extras?got.extras:null}catch{return null}})();
-   pulling.set(id,job);const got=await job;pulling.delete(id);
-   if(got){all.trees[id]=fromServerExtras(got,all.trees[id]);touched=true;pulled.add(id)}
-  }));
-  if(touched)setExtras(all)
+  const jobs=[];
+  for(const id of ids){
+   if(!id||pulled.has(id))continue;
+   const on=pulling.get(id);
+   if(on){if(!extras().trees[id]?.kind)jobs.push(on);continue}
+   const job=pullOne(id).catch(()=>{}).finally(()=>{pulling.delete(id)});
+   pulling.set(id,job);jobs.push(job);
+  }
+  await Promise.all(jobs)
  }
- // quiet=false 면 서버가 거절한 실패(429·400·503)를 그대로 올린다 — 사용자가 직접 누른 저장은 실패한 줄 모른 채 지나가면 안 된다.
- // 기본값(true)은 기기 값이 이미 남아 있는 뒤따르는 저장(flushExtras·change)이라 삼킨다.
- async function pushExtras(treeId,data,{quiet=true}={}){
-  const body=serverExtrasOf(data);if(!body)return null;
-  try{const got=await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:String(treeId),extras:body}});return got?.extras??null}
-  catch(error){if(!quiet)throw error;return null}
+ async function pullOne(id){
+  const subject=doc.subject,key=extraKey();
+  for(let turn=0;turn<3;turn++){
+   const rev=extras(key).rev?.[id];
+   const got=(await http('/api/v5/tree-extras?treeId='+encodeURIComponent(id)))?.extras||null;
+   if(!me||(doc&&doc.subject!==subject)||pulled.has(id))return;
+   // #3093: 답을 받은 뒤 최신 기기 값을 다시 읽어 이 트리만 합친다.
+   const all=extras(key),mine=all.trees[id],moved=all.rev?.[id]!==rev;
+   if(!got){
+    bare.add(id);
+    // 줄이 없던 트리를 그사이 고쳤으면 바뀐 칸만 갔을 수 있다 — 기기 값을 통째로 보낸다.
+    if(moved&&mine){markUnsent(all,id,serverExtrasOf(mine));setExtras(all,key);void sendExtras(id).catch(()=>{})}
+    return;
+   }
+   bare.delete(id);
+   if(moved)continue;        // 기다리는 동안(이 탭·다른 탭) 바뀌었다 — 옛 답일 수 있어 버리고 다시 묻는다
+   const next=patchExtras(fromServerExtras(got,mine),all.unsent?.[id]?.body);
+   // 기기에만 있고 서버 줄에는 없는 순간 값(예: 옮겨 온 순간)은 서버에도 올린다.
+   const here=new Set((doc?.trees.find(t=>t.id===id)?.moments||[]).map(m=>m.id)),only={};
+   for(const [k,m] of Object.entries(mine?.moments||{}))if(here.has(k)&&!got.moments?.[k])only[k]=m;
+   const extra=serverExtrasOf({moments:only}),before=JSON.stringify(mine);
+   all.trees[id]=next;markUnsent(all,id,extra);
+   if(extra||JSON.stringify(next)!==before)setExtras(all,key);
+   pulled.add(id);
+   if(extra)void sendExtras(id).catch(()=>{});
+   return;
+  }
+ }
+ // 기기에 값이 없는 트리를 고치거나 열기 전에 서버 값을 먼저 받는다 — 빈 기본값이 서버 값을 덮지 않게.
+ async function extrasReady(id){
+  if(!id||pulled.has(id)||bare.has(id)||extras().trees[id]?.kind||!(doc?.trees||[]).some(t=>t.id===id))return;
+  await pullExtras([id])
+ }
+ // 같은 트리에 보내는 일은 탭이 여럿이어도 한 줄로 선다 — 먼저 보낸 옛 값이 나중에 닿지 않게.
+ function oneAtATime(name,work){
+  const locks=typeof navigator==='object'&&navigator?navigator.locks:null;
+  if(!locks?.request)return work();
+  let got=false;
+  const signal=(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')?AbortSignal.timeout(8000):undefined;
+  return locks.request(name,signal?{signal}:{},()=>{got=true;return work()}).catch(e=>{if(got)throw e;return work()})
+ }
+ const lanes=new Map();
+ // 아직 안 보낸 칸을 서버에 보낸다. 서버가 거절하면 오류를 올린다. 429·503·연결 실패는 표시가 남아 다음에 다시 보낸다.
+ function sendExtras(id,direct=null){
+  const key=extraKey(),lane=key+' '+id;
+  const run=(lanes.get(lane)||Promise.resolve()).then(()=>oneAtATime(lane,()=>sendNow(key,id,direct)));
+  const rest=run.then(()=>{},()=>{}).then(()=>{if(lanes.get(lane)===rest)lanes.delete(lane)});
+  lanes.set(lane,rest);
+  return run
+ }
+ async function sendNow(key,id,direct){
+  const row=extras(key).unsent?.[id],body=row?row.body:direct;
+  if(!body||!me)return;
+  const put=x=>http('/api/v5/tree-extras',{method:'PUT',body:{treeId:String(id),extras:x}});
+  const done=()=>{
+   const all=extras(key);
+   if(!row||all.unsent?.[id]?.n!==row.n)return;   // 그사이 또 고쳤으면 표시를 남긴다
+   delete all.unsent[id];all.rev={...(all.rev||{}),[id]:stamp()};setExtras(all,key)
+  };
+  try{
+   try{await put(body)}
+   catch(e){
+    // 보내기 전에 지운 순간이 섞여 있으면 서버가 통째로 거절한다 — 남은 순간만 다시 보낸다.
+    const here=new Set((doc?.trees.find(t=>t.id===id)?.moments||[]).map(m=>m.id));
+    const left=Object.entries(body.moments||{}).filter(([k])=>here.has(k)),stay=!body.stayMomentKey||here.has(body.stayMomentKey);
+    if(e.status!==400||!here.size||(stay&&left.length===Object.keys(body.moments||{}).length))throw e;
+    const less={...body,moments:Object.fromEntries(left)};
+    if(!left.length)delete less.moments;
+    if(!stay)delete less.stayMomentKey;
+    if(Object.keys(less).length)await put(less);
+   }
+   bare.delete(id);done()
+  }catch(e){
+   // 다시 보내도 받지 않을 값: 이 화면에서는 기기 값을 그대로 두고, 다음에 열 때 서버 값을 따른다.
+   if([400,403,404,413].includes(e.status)){pulled.add(id);done()}
+   throw e
+  }
  }
  // 워크스페이스를 읽을 때마다: 처음 로그인 때 기기 값을 한 번 올리고(import), 아직 안 읽은 트리의 서버 값을 캐시로 채운다.
  let importingFor='';
  async function syncExtras(){
   if(!doc||!me)return;
   if(importingFor!==doc.subject){importingFor=doc.subject;try{await importLocalExtras()}catch{}}
-  await pullExtras((doc.trees||[]).map(t=>t.id))
+  const ids=(doc.trees||[]).map(t=>t.id),waiting=extras().unsent||{};
+  for(const id of ids)if(waiting[id])void sendExtras(id).catch(()=>{});   // 지난번에 못 보낸 칸
+  await pullExtras(ids)
  }
 
  // ---------- 워크스페이스 ----------
  async function domainReady(){domain??=await import('/v41/domain.mjs');return domain}
+ let wrote=0;                // 워크스페이스에 쓴 횟수
  async function load(){
-  const got=await http('/api/workspace?features=bound-writes,delta-writes');
+  const mark=wrote,ask=()=>http('/api/workspace?features=bound-writes,delta-writes');
+  let got=await ask();
+  if(mark!==wrote)got=await ask();   // #3093: 읽는 동안 저장이 끝났으면 옛 문서일 수 있다 — 한 번 더 읽는다
   doc={revision:got.revision,subject:got.subject,trees:Array.isArray(got.state?.trees)?got.state.trees:[],
    prefs:got.state?.prefs&&typeof got.state.prefs==='object'&&!Array.isArray(got.state.prefs)?got.state.prefs:{}};
   shares=null;                // 공개 주소 목록도 새로 읽는다
@@ -166,7 +293,7 @@ const ServerApi=(()=>{
   const d=await domainReady();
   try{d.validateState({version:1,trees:upsert,prefs:{}})}catch{throw fail(400)}
   const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert,remove}}});
-  doc.revision=got.revision;
+  wrote++;doc.revision=got.revision;
   const ids=new Set(upsert.map(t=>t.id));
   doc.trees=[...doc.trees.filter(t=>!ids.has(t.id)&&!remove.includes(t.id)),...upsert];
  }
@@ -323,8 +450,21 @@ const ServerApi=(()=>{
 
  // ---------- 일 ----------
  const MINE=new Set(['save','add','change','order','rename','remove','restore','looks','look','loose','detach','attach','carry']);
- async function change(method,p,again=true){
+ // 모양(look·looks)은 4.1 문서에 없는 5 전용 값이다 — 워크스페이스를 쓰지 않고 기기에 바로 적어, 곧바로 새로 고쳐도 남는다(#3093).
+ const ONLY_EXTRAS=new Set(['look','looks']);
+ let changing=Promise.resolve();
+ async function change(method,p){
+  let job;
+  if(ONLY_EXTRAS.has(method))job=changeNow(method,p);
+  else{job=changing.then(()=>changeNow(method,p));changing=job.then(()=>{},()=>{})}   // 잇달아 고친 것은 누른 차례대로
+  const {answer,send}=await job;
+  // #3000 묶음 C: 바뀐 트리의 전용 값을 서버 표에도 보낸다(실패해도 기기 값과 '안 보냄' 표시가 남는다).
+  await Promise.all(send.map(([id,direct])=>sendExtras(id,direct).catch(()=>{})));
+  return answer
+ }
+ async function changeNow(method,p,again=true){
   await ready();
+  if(method!=='save')await extrasReady(p.treeKey);
   const ex=extras();
   const db=SampleApi.blank();
   const before={};
@@ -344,43 +484,30 @@ const ServerApi=(()=>{
    const old=doc.trees.find(t=>t.id===key)||null;
    const tree=toV41(row.data,old);
    if(!old)tree.id=key;
-   upsert.push(tree);kept[key]=extrasOf(row.data);
+   upsert.push(tree);kept[key]=before[key]?changedExtras(extrasOf(JSON.parse(before[key])),extrasOf(row.data)):extrasOf(row.data);
   }
+  const send=[];
   if(upsert.length){
-   try{await write(upsert)}
+   try{if(!ONLY_EXTRAS.has(method))await write(upsert)}
    catch(e){
     // 다른 기기(4.1 포함)가 먼저 저장했으면 새로 읽어 한 번 더 한다.
-    if(again&&e.status===409&&e.code==='revision_conflict'){await load();return change(method,p,false)}
+    if(again&&e.status===409&&e.code==='revision_conflict'){await load();return changeNow(method,p,false)}
     throw e;
    }
-   const all=extras();Object.assign(all.trees,kept);setExtras(all);
-   // #3000 묶음 C: 바뀐 트리의 전용 값을 서버 표에도 보낸다(실패해도 기기 값은 남는다). 새로 심은 트리도 보낸다.
-   for(const [key,data] of Object.entries(kept)){const body=serverExtrasOf(data);if(body)pendingExtras.set(key,body)}
-   await flushExtras()
+   // #3093: 저장을 기다리는 동안 바뀐 다른 칸을 덮지 않게, 이번에 바뀐 칸만 최신 기기 값에 얹는다.
+   for(const [key,part] of Object.entries(kept))send.push([key,keepExtras(key,part)]);
   }
-  return answer;
- }
- // 보낸 전용 값을 서버에 알린다(잇달아 고치면 마지막 것만).
- const pendingExtras=new Map();let flushingExtras=null;
- async function flushExtras(){
-  if(flushingExtras)return flushingExtras;
-  flushingExtras=(async()=>{
-   while(pendingExtras.size){
-    const [key,body]=pendingExtras.entries().next().value;pendingExtras.delete(key);
-    try{await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:String(key),extras:body}})}catch{}
-   }
-  })().finally(()=>{flushingExtras=null});
-  return flushingExtras
+  return {answer,send}
  }
  async function mineList(){
   await load();
-  const ex=extras(),map=await publicShares();
+  const map=await publicShares(),ex=extras();   // 기다린 뒤 최신 기기 값을 읽는다
   const rows=(await Promise.all([...doc.trees].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))
    .map(t=>{const v=toV5(t,ex.trees[t.id]);return v?withStats(decorate(t.id,v,true,me.name),map.get(t.id)||''):null}))).filter(Boolean);
   return withPlays(rows);
  }
  async function oneTree(key){
-  if(me){const t=(doc||await load()).trees.find(x=>x.id===key);if(t){const v=toV5(t,extras().trees[t.id]);if(!v)throw fail(404);
+  if(me){const t=(doc||await load()).trees.find(x=>x.id===key);if(t){await extrasReady(t.id);const v=toV5(t,extras().trees[t.id]);if(!v)throw fail(404);
    const tree=decorate(t.id,v,true,me.name);
    // #2897: 공개 상태는 서버 값이 기준이다 — 4.1 에서 공개해 둔 트리가 v5 에서 '나만 보기'로 보이지 않게.
    try{const state=await http('/api/trees/'+encodeURIComponent(t.id)+'/visibility');tree.open=state?.visibility==='public'}catch{}
@@ -478,7 +605,7 @@ const ServerApi=(()=>{
   // #3050: 4.1 로그아웃과 같은 서버 길(POST /auth/logout)로 나가고, 로그인 표시·캐시를 비운다.
   const subject=doc?.subject||'';
   await fetch('/auth/logout',{method:'POST',credentials:'same-origin',headers:{accept:'application/json'}}).catch(()=>{});
-  me=null;doc=null;shares=null;
+  me=null;doc=null;shares=null;pulled.clear();bare.clear();
   try{
    localStorage.removeItem('lovetree.v41.login-subject');
    for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith('lovetree.v41.workspace-cache:'))localStorage.removeItem(k)}
@@ -522,7 +649,7 @@ const ServerApi=(()=>{
   if(!shareId){
    const tree=(doc?.trees||[]).find(t=>t.id===p.treeKey);
    if(!tree||!tree.moments.some(m=>m.id===p.momentKey))throw fail(404);
-   const all=extras(),t=all.trees[p.treeKey]||(all.trees[p.treeKey]={kind:'basic',skin:'mind',loose:[],moments:{}});
+   const all=extras(),t=all.trees[p.treeKey]||{};
    t.moments={...(t.moments||{})};
    t.moments[p.momentKey]={...(t.moments[p.momentKey]||{}),liked:on};
    all.trees[p.treeKey]=t;setExtras(all);
@@ -553,14 +680,17 @@ const ServerApi=(()=>{
   const upsert=after.filter(t=>ids.includes(t.id)),remove=ids.filter(id=>!after.some(t=>t.id===id));
   await write(upsert,remove);
   // 5 전용 값(구간·메모·모양·세로)도 옮긴 순간을 따라간다.
-  const all=extras(),src=all.trees[from.id],dst=all.trees[to.id]||(all.trees[to.id]={kind:'basic',skin:'mind',loose:[],moments:{}});
-  if(src?.moments?.[p.momentKey]){
-   dst.moments={...(dst.moments||{})};dst.moments[p.momentKey]=src.moments[p.momentKey];
+  const all=extras(),src=all.trees[from.id],dst=all.trees[to.id]||{};
+  const row=src?.moments?.[p.momentKey];
+  if(row){
+   dst.moments={...(dst.moments||{})};dst.moments[p.momentKey]=row;
    delete src.moments[p.momentKey];all.trees[to.id]=dst;
   }
   // 원래 트리가 비어 사라지면(4.1 규칙) 그 기기 값도 치운다.
   if(!after.some(t=>t.id===from.id))delete all.trees[from.id];
   setExtras(all);
+  // 옮긴 순간의 값은 받는 트리의 서버 줄에도 보낸다(예전에는 다음 저장 때 통째로 가며 함께 갔다).
+  if(row){const direct=keepExtras(to.id,{moments:{[p.momentKey]:row}});await sendExtras(to.id,direct).catch(()=>{})}
   return {key:to.id};
  }
  // #2953: 댓글 번역 — 4.1 과 같은 서버 창구(POST /api/text-translations)를 쓴다. 켜져 있는지는 status 로 묻는다.
@@ -1025,11 +1155,9 @@ const ServerApi=(()=>{
  }
  async function saveExtras(treeId,part){
   await ready();
-  const all=extras(),id=String(treeId??''),cur=all.trees[id]||{};
-  const next={...cur,...(part&&typeof part==='object'?part:{})};
-  if(part&&part.moments&&typeof part.moments==='object')next.moments={...(cur.moments||{}),...part.moments};
-  all.trees[id]=next;setExtras(all);pulled.add(id);
-  await pushExtras(id,serverExtrasOf(part)||serverExtrasOf(next),{quiet:false});
+  const id=String(treeId??''),direct=keepExtras(id,part&&typeof part==='object'&&!Array.isArray(part)?part:{});
+  const next=extras().trees[id]||null;
+  await sendExtras(id,direct);   // 사용자가 직접 누른 저장: 서버가 거절하면 오류를 올린다(기기 값은 남는다)
   return next
  }
  // #3021 5번: 내 나라(계정 설정 prefs.country) 읽기·저장. 위치로는 절대 짐작하지 않고 사용자가 고른 값만 둔다.
@@ -1046,7 +1174,7 @@ const ServerApi=(()=>{
    const prefs={...(doc?.prefs||{})};
    if(clean)prefs.country=clean;else delete prefs.country;
    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert:[],remove:[]},prefs}});
-   doc.revision=got.revision;doc.prefs=prefs;
+   wrote++;doc.revision=got.revision;doc.prefs=prefs;
    return clean;
   };
   try{return await send()}catch(e){if(e.status===409&&e.code==='revision_conflict'){await load();return await send()}throw e}
