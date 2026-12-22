@@ -17,31 +17,37 @@ export function mountBlockedSettings({$,notify,api=createCommunityApi({})}={}){
    note.textContent=state==='login'?t('settings.blockedLogin'):state==='fail'?t('settings.blockedFail'):t('settings.loading');
    box.append(note);return;
   }
-  if(!rows.length){
-   const note=document.createElement('p');note.className='panel-note';note.textContent=t('settings.blockedEmpty');
-   box.append(note);return;
-  }
+  let painted=0;
   for(const row of rows){
+   const named=typeof row.handle==='string'&&row.handle;
+   const unnamed=row.unnamed===true&&typeof row.ref==='string'&&row.ref;
+   if(!named&&!unnamed)continue;
    const line=document.createElement('div');
    line.className='settings-row';
    line.setAttribute('role','group');
-   line.setAttribute('aria-label',t('settings.blockedAuthorAria',{handle:row.handle}));
-   line.dataset.blockedHandle=row.handle;
-   const label=document.createElement('span');label.className='settings-label';label.textContent='@'+row.handle;
+   line.setAttribute('aria-label',named?t('settings.blockedAuthorAria',{handle:row.handle}):t('settings.blockedUnnamedAria'));
+   if(named)line.dataset.blockedHandle=row.handle;
+   const label=document.createElement('span');label.className='settings-label';label.textContent=named?'@'+row.handle:t('settings.blockedUnnamed');
    const choice=document.createElement('div');choice.className='settings-choice';
    const again=document.createElement('button');
    again.type='button';again.textContent=t('settings.showAgainBtn');
-   again.setAttribute('aria-label',t('settings.showAgainAriaHandle',{handle:row.handle}));
+   again.setAttribute('aria-label',named?t('settings.showAgainAriaHandle',{handle:row.handle}):t('settings.showAgainAriaUnnamed'));
+   const key=named?row.handle:row.ref;
    again.onclick=async()=>{
     again.disabled=true;
-    const answer=await api.unblockOwner(row.handle);
+    const answer=await api.unblockOwner(key);
     if(!answer.ok){again.disabled=false;notify?.(answer.status===401?t('settings.blockedLogin'):t('settings.showAgainFailed'));return;}
-    rows=rows.filter(item=>item.handle!==row.handle);
+    rows=rows.filter(item=>named?item.handle!==row.handle:item.ref!==row.ref);
     paint();notify?.(t('settings.shownAgain'));
    };
    choice.append(again);
    line.append(label,choice);
    box.append(line);
+   painted+=1;
+  }
+  if(!painted){
+   const note=document.createElement('p');note.className='panel-note';note.textContent=t('settings.blockedEmpty');
+   box.append(note);
   }
  }
  async function load(){

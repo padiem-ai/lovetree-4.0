@@ -30,7 +30,7 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
     communityRepo?.noteFollowNews?.({ productId, followerSubjectId, followeeSubjectId, createdAt });
   }
 
-  return {
+  const api = {
     seed,
     follow({ productId, followerSubjectId, followeeSubjectId, unlimited = false, followBack = false, bot = false }) {
       return write(async () => {
@@ -128,4 +128,6 @@ export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => 
       });
     }
   };
+  communityRepo?.bindBlockFollowDrop?.(pair => api.dropPair(pair));
+  return api;
 }

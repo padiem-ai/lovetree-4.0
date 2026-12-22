@@ -48,6 +48,17 @@ async function setup({roles={},handleRepo=null}={}){
 }
 const call=(handle,method,path,{body,account,key,query}={})=>handle({method,path,query:new URLSearchParams(query||''),headers:{...(account?{account}:{}),...(body?{'content-type':'application/json'}:{}),...(key?{'idempotency-key':key}:{})},body:body?JSON.stringify(body):''});
 
+test('공개 트리가 없는 사람의 순간 댓글도 지금 신고 길로 받는다',async()=>{
+ const {handle,tree}=await setup();
+ const momentId=tree.moments[0].id;
+ const made=await call(handle,'POST',commentPath(momentId),{account:'bob',key:'report-no-tree-0001',body:{body:'댓글만 답니다'}});
+ assert.equal(made.status,201);
+ const report=await call(handle,'POST',momentPath(momentId,`/comments/${made.body.comment.id}/report`),{account:'alice',key:'report-no-tree-0002',body:{reason:'확인이 필요해요'}});
+ assert.equal(report.status,201);
+ assert.equal(report.body.report.status,'open');
+ assert.equal(JSON.stringify(report.body).includes('subjectId'),false);
+});
+
 test('트리와 순간이 둘 다 공개일 때만 순간 ♡·댓글을 남길 수 있다(공개/비공개 조합 4가지)',async()=>{
  const {handle,tree,other,visibilityRepo}=await setup();
  const own=tree.moments[0].id,second=tree.moments[1].id,hidden=other.moments[0].id;
