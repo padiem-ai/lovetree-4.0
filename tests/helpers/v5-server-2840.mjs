@@ -326,7 +326,8 @@ export const nick = (p) => p.evaluate(() => Store.nick);
 export async function device(browser, origin, { width = 1280, as = 'subject-a' } = {}) {
   const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
     // #3000: 다섯 언어 화면 — 기존 시험은 한국어로 고정한다.
-    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
+    // #3063 내 취향: 5.1 홈은 처음 한 번 취향을 묻는 창을 연다. 다른 시험은 이미 답한 사람으로 둔다(묻는 창은 door 파일의 시험이 따로 본다).
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); if (!localStorage.getItem('lt72.taste51')) localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true }, tester_b: { asked: true } })); } catch {} });
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
@@ -478,7 +479,9 @@ export async function heroGuest(browser, origin, width, path = '/v5/') {
   await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
   const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
   await p.goto(origin + path, { waitUntil: 'load' });
-  await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim().length > 0 && !document.getElementById('heroSlot').hidden && !document.getElementById('todayHero').hidden; }, null, { timeout: 25000 });
+  // #3063: 5.1 의 손님 첫 화면은 배너 홈이 아니라 대문이다.
+  if (path.startsWith('/v51/')) await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#playGrid .playCard'); }, null, { timeout: 25000 });
+  else await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim().length > 0 && !document.getElementById('heroSlot').hidden && !document.getElementById('todayHero').hidden; }, null, { timeout: 25000 });
   await p.waitForTimeout(250);
   return { ctx, p, errors };
 }
