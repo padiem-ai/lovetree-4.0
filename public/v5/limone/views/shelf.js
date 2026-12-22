@@ -31,19 +31,19 @@ function unfold(host,tree,o,back,idx){
   const id=idOf(m),img=sv.querySelector('.svImg');img.innerHTML='<img src="https://i.ytimg.com/vi/'+id+'/hqdefault.jpg" alt="" draggable="false" onerror="this.src=\'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg\'">';
   sv.querySelector('.svPic').classList.toggle('tall',!!m.vertical);
   sv.querySelector('.svNo').textContent=(k===0?'♥ ':'')+String(k+1).padStart(2,'0')+' / '+String(n).padStart(2,'0')+(m.at?' · '+dayShort(m.at):'');
-  sv.querySelector('.svName').textContent=m.label||m.videoTitle||'';
+  const name=m.label||m.videoTitle||'',nameEl=sv.querySelector('.svName');nameEl.textContent=name;nameEl.classList.toggle('longRead',Array.from(name).length>160);
   const words=sv.querySelector('.svWords');let memo=words.querySelector('.svMemo');
   if(m.memo){if(!memo){memo=document.createElement('p');memo.className='svMemo';words.append(memo)}memo.textContent=m.memo}else memo?.remove();
   sv.querySelector('.svCard').classList.toggle('playing',k===sel);
   sv.querySelector('.svDot.on')?.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
  }
  if(box.svSign!==sign||box.dataset.sel!==String(i)){
-  box.dataset.sel=String(i);const m=items[i],id=idOf(m);
+  box.dataset.sel=String(i);const m=items[i],id=idOf(m),name=m.label||m.videoTitle||'';
   const dots=items.map((x,k)=>'<button type="button" class="svDot'+(k===i?' on':'')+(k===sel?' now':'')+'" data-i="'+k+'" aria-label="'+esc(x.label||T('nthMoment',k+1))+'" aria-pressed="'+(k===i)+'"><b>'+(k===0?'♥':String(k+1).padStart(2,'0'))+'</b></button>').join('');
   sv.innerHTML='<div class="svCover" style="--cover:'+cover+';--accent:'+accent+'"><div class="cover-face"><div class="cover-gloss"></div><span class="cover-number">VOLUME '+String(idx+1).padStart(2,'0')+'</span>'+(id?'<i class="cover-pic" style="background-image:url(https://i.ytimg.com/vi/'+id+'/mqdefault.jpg)"></i>':'')+'<strong class="cover-title">'+esc(tree.title||'')+'</strong><small class="cover-subtitle">'+T('momentsN',n)+'</small></div></div>'
    +'<div class="svSide"><div class="svDots" role="list">'+dots+'</div>'
    +'<div class="svCard'+(i===sel?' playing':'')+'"><button type="button" class="svPic'+(m.vertical?' tall':'')+'" aria-label="'+esc(T('play2'))+'">'+'<span class="svImg"><img src="https://i.ytimg.com/vi/'+id+'/hqdefault.jpg" alt="" draggable="false" onerror="this.src=\'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg\'"></span><i class="svPlay" aria-hidden="true">▶</i></button>'
-   +'<div class="svWords"><small class="svNo">'+(i===0?'♥ ':'')+String(i+1).padStart(2,'0')+' / '+String(n).padStart(2,'0')+(m.at?' · '+dayShort(m.at):'')+'</small><b class="svName">'+esc(m.label||m.videoTitle||'')+'</b>'+(m.memo?'<p class="svMemo">'+esc(m.memo)+'</p>':'')+'</div></div></div>';
+   +'<div class="svWords"><small class="svNo">'+(i===0?'♥ ':'')+String(i+1).padStart(2,'0')+' / '+String(n).padStart(2,'0')+(m.at?' · '+dayShort(m.at):'')+'</small><b class="svName'+(Array.from(name).length>160?' longRead':'')+'">'+esc(name)+'</b>'+(m.memo?'<p class="svMemo">'+esc(m.memo)+'</p>':'')+'</div></div></div>';
   box.svSign=sign;
   sv.querySelectorAll('.svDot').forEach(b=>b.onclick=e=>{e.stopPropagation();pickFrom(+b.dataset.i)});
   // 재생은 썸네일 한 곳(.svPic)만 — 2판의 '이 순간 보기'(.svGo) 단추는 없다.

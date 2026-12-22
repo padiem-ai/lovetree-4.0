@@ -181,7 +181,7 @@ const Bring=(()=>{
  }
  // 서버가 없는 미리 보기(샘플 층)에서는 5 의 저장 약속을 그대로 쓴다.
  function sample(jobs,onStep){
-   let j=0,i=0,a=0;const shape=x=>({momentKey:newKey(),id:x.row.id,start:0,hit:0,end:0,whole:true,out:false,note:'',memo:x.memo.slice(0,160),ticks:[],shape:'',vertical:x.row.short,videoTitle:x.row.title.slice(0,64),at:x.at||Date.now()});
+   let j=0,i=0,a=0;const shape=x=>({momentKey:newKey(),id:x.row.id,start:0,hit:0,end:0,whole:true,out:false,note:'',memo:Array.from(String(x.memo||'')).slice(0,2000).join(''),ticks:[],shape:'',vertical:x.row.short,videoTitle:x.row.title.slice(0,64),at:x.at||Date.now()});
    return {unnoted:0,async run(){for(;j<jobs.length;j++,i=0)while(i<jobs[j].items.length){const it=jobs[j],part=it.items.slice(i,i+250).map(shape),to=it.key||it.more?.key;const got=to?await account.add(to,part):await account.save({name:it.name,kind:'basic',skin:'mind',moments:part});it.key=to||got.key;i+=part.length;a+=part.length;onStep(a)}}}
  }
  function bar(){

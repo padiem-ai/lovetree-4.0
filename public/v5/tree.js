@@ -376,8 +376,8 @@ const TreePage=(()=>{
  function paint(){
    const m=now(),n=tree.moments.length,live=!!spot(m),said=m.comments||0;
    LT.pic($('seeStill').firstElementChild,m,true);
-   const line=LT.line(m);
-   $('seeLine').textContent=line||T('momentsN',at+1);
+   const line=LT.line(m),see=$('seeLine');
+   see.textContent=line||T('momentsN',at+1);see.classList.toggle('longRead',Array.from(line||'').length>160);
    $('seeSub').textContent=LT.list(tree.mix?m.home.name:'',m.videoTitle!==line?m.videoTitle:'');
    $('seeAt').textContent=(at+1)+' / '+n;$('seeAt').ariaLabel=T('atPosition',{a:at+1,b:n});
    $('seePrev').disabled=$('seeNext').disabled=n<2;

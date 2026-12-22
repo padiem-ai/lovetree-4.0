@@ -66,10 +66,10 @@ const Composer=(()=>{
    on=false;resetCut();stopAll();setMode('idle');film=draft=null;updateComposePlay();if(editing>=0)unedit();if(copy)wipe();
    $('composer').hidden=true
  }
- const wipe=()=>{$('sentence').value=$('memo').value='';choose(0)};
+ const wipe=()=>{$('sentence').value=$('memo').value='';memoRoom();choose(0)};
  // 쌓인 것을 고치는 동안 쓰던 글은 옆에 두었다가 돌려준다.
  let aside=null;
- const unedit=()=>{editing=-1;wipe();if(aside){$('sentence').value=aside.note;$('memo').value=aside.memo;choose(aside.shape);aside=null}};
+ const unedit=()=>{editing=-1;wipe();if(aside){$('sentence').value=aside.note;$('memo').value=aside.memo;choose(aside.shape);aside=null;memoRoom()}};
  const aim=()=>{if(on&&!$('inputs').hidden){$('address').focus({preventScroll:true});$('address').select()}};
  // 고르는 단계로 돌아간다.
  function watch(){
@@ -168,7 +168,7 @@ const Composer=(()=>{
    if(saving)return;
    const m=stack[i];
    if(editing<0)aside={note:$('sentence').value,memo:$('memo').value,shape:selection};
-   editing=i;$('sentence').value=m.note;$('memo').value=m.memo||'';
+   editing=i;$('sentence').value=m.note;$('memo').value=m.memo||'';memoRoom();
    if(m.whole){draft={...m,duration:m.end};showCut(mood(m));$('stackRow').hidden=true}
    else if(film&&!film.out&&deck.id===m.id&&deck.ready&&deck.duration>0)cut(m);
    else{$('address').value=link(m);load(m)}
@@ -263,6 +263,21 @@ const Composer=(()=>{
  $('close').onclick=()=>LT.leave();
  $('address').oninput=()=>load();
  $('address').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();load()}};
+ function memoRoom(){
+   const el=$('memo');if(!el)return;
+   if(el.tagName==='TEXTAREA'){
+     el.classList.remove('tall');el.style.height='';el.style.whiteSpace='nowrap';
+     const wide=el.scrollWidth>el.clientWidth+2||el.value.includes('\n');
+     el.style.whiteSpace='';
+     if(wide){el.classList.add('tall');el.style.height='auto';el.style.height=Math.min(el.scrollHeight,168)+'px'}
+   }
+   const left=$('memoLeft');if(!left)return;
+   const room=2000-Array.from(el.value).length,near=room<=40&&document.activeElement===el;
+   left.hidden=!near;left.textContent=near?String(room):''
+ }
+ $('memo').addEventListener('input',memoRoom);
+ $('memo').addEventListener('focus',memoRoom);
+ $('memo').addEventListener('blur',()=>{const left=$('memoLeft');if(left){left.hidden=true;left.textContent=''}});
  $('memo').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();save()}};
  $('person').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();aim()}};
  // 유튜브에서 찾다가 돌아오면 주소 칸이 기다린다.

@@ -1729,3 +1729,86 @@ test('#3113 4.1 가지·긴 한마디·소수 구간을 5 에서 고쳐도 고�
     limits: [true, true, true, true, true, true]
   });
 });
+
+// #3113: 보는 차례를 적을 때 4.1 걸음 차례를 looks 안에 함께 둔다. 4.1 이 그 뒤를 바꾸면 옛 차례를 버린다.
+test('#3113 4.1이 차례를 바꾸면 5는 그때의 보는 차례를 버리고 4.1 차례를 따른다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const b = await boot(server.origin);
+  await b.login();
+  const stamp = '2026-12-01T00:00:00.000Z';
+  const yt = `https://www.youtube.com/watch?v=${VIDEO}`;
+  const row = (id, parentId) => ({
+    id, parentId, title: id, note: id, emotion: '', date: '2026-12-01', url: yt, relation: '', links: [], createdAt: stamp
+  });
+  const walkIds = (moments) => {
+    const kids = new Map(), out = [], seen = new Set();
+    for (const m of moments) { const k = m.parentId ?? null; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(m); }
+    const stack = [...(kids.get(null) || [])].reverse();
+    while (stack.length) {
+      const m = stack.pop(); if (seen.has(m.id)) continue; seen.add(m.id); out.push(m);
+      stack.push(...(kids.get(m.id) || []).slice().reverse());
+    }
+    for (const m of moments) if (!seen.has(m.id)) out.push(m);
+    return out.filter((m) => typeof m.url === 'string' && m.url.includes('youtube')).map((m) => m.id);
+  };
+  const tree = {
+    id: 'ord41', subject: '차례', title: '차례', openView: 'tree', coverMomentId: '', coverDesign: '',
+    inbox: false, createdAt: stamp, updatedAt: stamp,
+    moments: [row('ord-root', null), row('ord-a', 'ord-root'), row('ord-b', 'ord-root'), row('ord-c', 'ord-a')]
+  };
+  const plain = {
+    id: 'ord41old', subject: '옛차례', title: '옛 차례', openView: 'tree', coverMomentId: '', coverDesign: '',
+    inbox: false, createdAt: stamp, updatedAt: stamp,
+    moments: [row('old-root', null), row('old-a', 'old-root'), row('old-b', 'old-root')]
+  };
+  const opened = await b.context.fetch('/api/workspace?features=bound-writes');
+  const ws = await opened.json();
+  const seeded = await b.context.fetch('/api/workspace', {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ state: { version: 1, trees: [tree, plain], prefs: {} }, expectedRevision: ws.revision, clientKey: 'v41-ord-3113', expectedSubject: ws.subject })
+  });
+  assert.equal(seeded.status, 200, await seeded.text());
+  await b.call('current');
+  assert.deepEqual((await b.call('tree', { treeKey: 'ord41' })).moments.map((m) => m.momentKey), ['ord-root', 'ord-a', 'ord-c', 'ord-b']);
+  await b.call('order', { treeKey: 'ord41', keys: ['ord-root', 'ord-c', 'ord-b', 'ord-a'] });
+  const ex = await serverExtras(server, 'ord41');
+  const saved = (await server.workspace('subject-a')).doc.trees.find((x) => x.id === 'ord41');
+  assert.deepEqual(ex.looks.shown, ['ord-root', 'ord-c', 'ord-b', 'ord-a']);
+  assert.deepEqual(ex.looks.shownFrom, walkIds(saved.moments), '보는 차례를 적을 때의 4.1 차례');
+  assert.deepEqual((await b.call('tree', { treeKey: 'ord41' })).moments.map((m) => m.momentKey), ['ord-root', 'ord-c', 'ord-b', 'ord-a']);
+
+  const fresh = await b.context.fetch('/api/workspace?features=bound-writes');
+  const now = await fresh.json();
+  const moved = structuredClone(now.state);
+  moved.trees.find((x) => x.id === 'ord41').moments.find((m) => m.id === 'ord-c').parentId = 'ord-b';
+  const put = await b.context.fetch('/api/workspace', {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ state: moved, expectedRevision: now.revision, clientKey: 'v41-ord-3113b', expectedSubject: now.subject })
+  });
+  assert.equal(put.status, 200, await put.text());
+  const other = await boot(server.origin);
+  await other.login();
+  await other.call('current');
+  const followed = (await server.workspace('subject-a')).doc.trees.find((x) => x.id === 'ord41');
+  const want = walkIds(followed.moments);
+  assert.notDeepEqual(want, ex.looks.shown);
+  assert.deepEqual((await other.call('tree', { treeKey: 'ord41' })).moments.map((m) => m.momentKey), want, '4.1 이 가지를 바꾸면 옛 보는 차례를 버린다');
+
+  await other.call('order', { treeKey: 'ord41', keys: [...want].reverse() });
+  const again = await serverExtras(server, 'ord41');
+  const afterSave = (await server.workspace('subject-a')).doc.trees.find((x) => x.id === 'ord41');
+  assert.deepEqual(again.looks.shown, [...want].reverse());
+  assert.deepEqual(again.looks.shownFrom, walkIds(afterSave.moments));
+  assert.deepEqual((await other.call('tree', { treeKey: 'ord41' })).moments.map((m) => m.momentKey), [...want].reverse(), '5 가 다시 바꾸면 그 차례를 따른다');
+
+  const oldPut = await b.context.fetch('/api/v5/tree-extras', {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ treeId: 'ord41old', extras: { skin: 'mind', looks: { shown: ['old-root', 'old-b', 'old-a'] } } })
+  });
+  assert.equal(oldPut.status, 200);
+  const kept = await boot(server.origin);
+  await kept.login();
+  await kept.call('current');
+  assert.deepEqual((await kept.call('tree', { treeKey: 'ord41old' })).moments.map((m) => m.momentKey), ['old-root', 'old-b', 'old-a'], '차례를 함께 적지 않은 옛 기록은 보는 차례를 유지한다');
+});

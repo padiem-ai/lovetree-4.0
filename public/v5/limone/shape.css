@@ -48,6 +48,7 @@
 .volume>div{display:flex;align-items:center;justify-content:center;gap:8%;flex-flow:column;width:50%;text-align:center;background:linear-gradient(to left,#ded5c8,#fffdf1 13%);border-radius:15px 4px 6px 12px;padding:4%;box-shadow:0 7px #f7f0df,0 12px #756351,0 21px 22px #51351d3a}
 .volume>div+div{background:linear-gradient(to right,#ded5c8,#fffdf1 13%);transform-origin:left;transition:transform .43s;border-radius:4px 15px 12px 6px}
 .volume .node{width:95%}.volume .lemon{width:min(47%,12vh)}.volume strong{max-height:40%;overflow:auto;overflow-wrap:anywhere}
+.volume strong.longRead{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:8;overflow:hidden;overflow-wrap:anywhere;word-break:break-all;max-width:100%;max-height:none}
 .books{position:absolute;bottom:3%;display:flex;gap:5px;max-width:92%;padding:12px 12px 0;overflow:auto;border-bottom:7px solid #765d40;scrollbar-width:thin}.books button{background:hsl(var(--h) 59% 78%);min-width:30px;height:57px;border-radius:4px 4px 0 0;font-weight:bold;box-shadow:inset -4px 0 #0001}.books button:hover,.books [aria-pressed=true]{translate:0 -10px}
 @container(max-width:540px){.bar{gap:6px}.bar .more{padding:10px;font-size:13px}.volume{font-size:13px}.turn{padding:8px 10px;font-size:12px}.volume .node{aspect-ratio:.96}.leafday{padding:7%}.bar .circle{width:34px;height:34px}.canvas{height:345px}.full .canvas{height:60dvh}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

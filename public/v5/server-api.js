@@ -375,9 +375,13 @@ const ServerApi=(()=>{
   return false
  }
  // 가지가 있을 때만 보는 차례(looks.shown)를 적용한다. 없는 번호는 건너뛰고, 새로 생긴 순간은 뒤에 붙인다.
- function shownMoments(moments,looks){
+ // shown 을 적을 때의 4.1 차례(shownFrom)와 지금 차례가 다르면, 4.1 이 순서를 바꾼 것이므로 옛 차례를 버린다.
+ // shownFrom 이 없는 옛 기록은 지금처럼 보는 차례를 유지한다.
+ function shownMoments(moments,looks,base){
   const saved=looks&&typeof looks==='object'&&!Array.isArray(looks)&&Array.isArray(looks.shown)?looks.shown:[];
   if(!saved.length)return moments;
+  const from=Array.isArray(looks.shownFrom)?looks.shownFrom:null;
+  if(from&&!sameOrder(from,base))return moments;
   const by=new Map(moments.map(m=>[m.momentKey,m])),out=[],seen=new Set();
   for(const id of saved){
    if(typeof id!=='string'||seen.has(id))continue;
@@ -389,8 +393,10 @@ const ServerApi=(()=>{
  }
  function toV5(tree,ex={}){
   const em=ex.moments||{};
-  let moments=walk(tree.moments||[]).map(m=>toV5Moment(m,em[m.id])).filter(Boolean);
-  if(branched(tree.moments))moments=shownMoments(moments,ex.looks);
+  const walked=walk(tree.moments||[]);
+  const base=walked.filter(m=>videoOf(m)).map(m=>m.id);
+  let moments=walked.map(m=>toV5Moment(m,em[m.id])).filter(Boolean);
+  if(branched(tree.moments))moments=shownMoments(moments,ex.looks,base);
   if(!moments.length)return null;
   const out={name:cut(tree.title||tree.subject,64)||T('myTree'),kind:ex.kind||'basic',skin:ex.skin||'mind',firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
   if(ex.looks)out.looks=ex.looks;
@@ -406,11 +412,12 @@ const ServerApi=(()=>{
  }
  const sameOrder=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
  // 보는 차례는 이미 있는 looks 안에만 둔다. 한도를 넘으면 적지 않는다(서버 규칙은 바꾸지 않는다).
- function rememberShown(v5,ids,branch){
+ // shownFrom 은 그 차례를 적을 때의 4.1 걸음 차례다. 새 표·새 칸은 없다.
+ function rememberShown(v5,ids,branch,from){
   const looks=v5.looks&&typeof v5.looks==='object'&&!Array.isArray(v5.looks)?{...v5.looks}:{};
-  if(branch)looks.shown=ids.slice();
-  else if(!Array.isArray(looks.shown))return;
-  else delete looks.shown;
+  if(branch){looks.shown=ids.slice();looks.shownFrom=from.slice()}
+  else if(!Array.isArray(looks.shown)&&!Array.isArray(looks.shownFrom))return;
+  else{delete looks.shown;delete looks.shownFrom}
   if(JSON.stringify(looks).length>120000)return;
   v5.looks=looks
  }
@@ -459,7 +466,7 @@ const ServerApi=(()=>{
   const tree=old?{...old}:{id:'',subject:cut(title,60),openView:undefined,coverMomentId:'',coverDesign:'',inbox:false,createdAt:clock};
   Object.assign(tree,{title,moments:all,updatedAt:clock});
   if(!all.some(m=>m.id===tree.coverMomentId))tree.coverMomentId='';
-  if(loadedIds&&!sameOrder(loadedIds,ids))rememberShown(v5,ids,branched(all));
+  if(loadedIds&&!sameOrder(loadedIds,ids))rememberShown(v5,ids,branched(all),walk(all).filter(m=>videoOf(m)).map(m=>m.id));
   return tree;
  }
  function extrasOf(v5){
