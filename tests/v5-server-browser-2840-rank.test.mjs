@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, page, device, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { listData, mockLists } from './helpers/v51-lists.mjs';
 
 let chromium, skip = false;
 try {
@@ -27,4 +28,191 @@ test('#3063 5.1 목록: 390·1366 에서 열리고 콘솔 오류가 없다', { s
     assert.deepEqual(dev.errors, [], width + ': 목록 콘솔 오류 0');
     await dev.ctx.close();
   }
+});
+
+// ---------- #3063 거르는 줄 · 트리 보는 모양 · 러비 네 컷 · 순위 ----------
+const audit = async (p, scope, at, { overlaps = true } = {}) => {
+  await p.evaluate((s) => { document.querySelector(s).scrollTop = 0; }, scope);
+  const hits = await p.evaluate(auditHitOwners, { within: scope });
+  assert.ok(hits.count > 3, at + ': 잰 단추 ' + hits.count);
+  assert.ok(hits.overflowX <= 0, at + ': 가로 넘침 ' + hits.overflowX);
+  assert.deepEqual(hits.small, [], at + ': 누름 칸 44px');
+  if (overlaps) { assert.deepEqual(hits.misses, [], at + ': 누름 칸을 가리는 것 0'); assert.deepEqual(hits.overlaps.filter((x) => !/신고·차단/.test(x.b)), [], at + ': 누름 칸 겹침 0'); }      // 순간 카드 위의 ⋯ 는 원래 카드 모서리에 얹혀 있다
+  const seen = await p.evaluate((s) => {
+    const e = document.querySelector(s), box = e.getBoundingClientRect();
+    // 글자가 잘리면 안 되는 것: 거르는 줄 · 보는 모양 · 순위 칸의 단추와 기준 한 줄
+    const cut = [...e.querySelectorAll('.siftSort button,.siftDrop,.siftLooks button,.siftSay,.rkTabs button,.rkSpan button,.barAction')].filter((x) => x.getClientRects().length).filter((x) => { const r = x.getBoundingClientRect(); return x.scrollWidth - x.clientWidth > 1 || r.left < box.left - 1 || r.right > box.right + 1; }).map((x) => x.textContent);
+    return { over: e.scrollWidth - e.clientWidth, cut, text: e.innerText };
+  }, scope);
+  assert.ok(seen.over <= 0, at + ': 화면 칸 넘침 ' + seen.over);
+  assert.deepEqual(seen.cut, [], at + ': 잘린 글 0');
+  assert.doesNotMatch(seen.text, /undefined|\bnull\b|NaN/, at + ': 빈 값 글자');
+};
+const SIZES = [[320, 640], [360, 740], [390, 844], [768, 1024], [844, 390], [1366, 900], [1920, 1080]];
+const cards = (p, sel, n) => p.waitForFunction(({ sel, n }) => document.querySelectorAll(sel).length >= n, { sel, n }, { timeout: 20000 });
+const open51 = async (t, { width = 1366, data, as, shares } = {}) => {
+  const server = await startV5Server({ root: SITE, ...(shares ? { shares } : {}) });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width, as });
+  dev.p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) dev.errors.push('console ' + m.text()); });
+  return { ...dev, server, browser, state: await mockLists(dev.ctx, data || listData()) };
+};
+
+test('#3063 거르는 줄: 순간·트리·러비가 같은 줄을 쓰고, 창의 초점·나라·기간(인기일 때만)·기준 한 줄·앞의 셋 1·2·3 이 맞다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { p, go, errors, state } = await open51(t);
+  for (const [path, page, sel] of [['/v51/moments', '#moments', '#mmGrid .mCard'], ['/v51/trees', '#treesPage', '#trBody .cover'], ['/v51/lovees', '#loveesPage', '#lvBody .loveeCard2']]) {
+    await go(path); await cards(p, sel, 4);
+    assert.equal(await p.locator(page + ' .sift').count(), 1, path + ': 거르는 줄 하나');
+    assert.deepEqual((await p.locator(page + ' .siftSort button').allTextContents()).slice(0, 2), ['인기', '새로'], path + ': 순서');
+    assert.deepEqual((await p.locator(page + ' .siftDrop').allTextContents()).slice(0, 2), ['모두', '모든 나라'], path + ': 거르는 것');
+    assert.match(await p.locator(page + ' .siftSay').textContent(), /순서/, path + ': 기준 한 줄');
+    assert.deepEqual(await p.locator(page + ' .rkN').allTextContents(), ['1', '2', '3'], path + ': 앞의 셋');
+    // 열면 초점이 안으로, Esc 로 닫으면 연 단추로
+    const drop = p.locator(page + ' .siftDrop').first();
+    await drop.focus(); await p.keyboard.press('Enter');
+    await p.locator('.siftMenu').waitFor();
+    assert.equal(await p.evaluate(() => document.querySelector('.siftMenu').contains(document.activeElement)), true, path + ': 초점이 안으로');
+    await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => document.activeElement.dataset.k !== 'all'), true, path + ': 화살표로 옮긴다');
+    await p.keyboard.press('Escape');
+    await p.waitForFunction((s) => !document.querySelector('.siftMenu') && document.activeElement === document.querySelector(s), page + ' .siftDrop', { timeout: 5000 });
+    // 나라: 서버의 그 나라 목록을 묻고 그 나라 것만 남는다
+    await p.locator(page + ' .siftDrop.land').click();
+    await p.locator('.siftMenu .siftItem[data-k="JP"]').click();
+    const want = state.data.filter((x) => x.land === 'JP').length;
+    await p.waitForFunction(({ sel, n, page }) => document.querySelector(page + ' .siftDrop.land').classList.contains('on') && document.querySelectorAll(sel).length > 0 && document.querySelectorAll(sel).length <= n * 5, { sel, n: want, page }, { timeout: 10000 });
+    assert.ok(state.calls.some((c) => /region=jp/.test(c)), path + ': 나라는 서버가 거른다');
+  }
+  // 기간은 인기일 때만. 이번 주는 서버가 센 표 차례이고, 표가 없는 트리는 나오지 않는다.
+  await go('/v51/trees'); await cards(p, '#trBody .cover', 12);
+  assert.equal(await p.locator('#trSpan').isVisible(), true);
+  await p.locator('#trSpan').click(); await p.locator('.siftItem[data-k="week"]').click();
+  await p.waitForFunction(() => document.getElementById('trCount').textContent === '트리 9', null, { timeout: 10000 });
+  assert.equal(await p.locator('#treesPage .siftSay').textContent(), '이번 주에 표를 받은 트리, 많은 순서');
+  await p.locator('#trSort button[data-k="new"]').click();
+  await p.waitForFunction(() => document.querySelector('#trBody .vCard strong')?.textContent === '무대 모음 1' && document.getElementById('trCount').textContent === '트리 12', null, { timeout: 10000 });
+  assert.equal(await p.locator('#trSpan').isVisible(), false, '새로에서는 기간이 없다');
+  assert.equal(await p.locator('#trBody .rkN').count(), 0, '새로에서는 1·2·3 이 없다');
+  // 즐겨찾기: 서버에 남고, [모두] 안에서 고른다
+  await p.locator('#trBody .cover').nth(1).locator('.trStar').click();
+  await p.waitForFunction(() => document.querySelectorAll('#trBody .trStar[aria-pressed=true]').length === 1, null, { timeout: 5000 });
+  assert.equal(state.stars.size, 1, '즐겨찾기는 서버에 남는다');
+  await p.locator('#trWho').click(); await p.locator('.siftItem[data-k="star"]').click();
+  await p.waitForFunction(() => document.querySelectorAll('#trBody .cover').length === 1, null, { timeout: 10000 });
+  // 못 읽으면 보이던 카드를 두고 다시 시도
+  await p.locator('#trWho').click(); await p.locator('.siftItem[data-k="all"]').click(); await cards(p, '#trBody .cover', 12);
+  state.fail = true; await p.evaluate(() => Browse.trees());
+  await p.locator('#trBody .lvTrouble button').waitFor({ timeout: 10000 });
+  assert.ok(await p.locator('#trBody .cover').count() >= 12, '보이던 카드는 남는다');
+  state.fail = false; await p.locator('#trBody .lvTrouble button').click();
+  await p.waitForFunction(() => !document.querySelector('#trBody .lvTrouble') && document.querySelectorAll('#trBody .cover').length >= 12, null, { timeout: 10000 });
+  assert.deepEqual(errors, [], '화면·콘솔 오류 0');
+});
+
+test('#3063 트리 보는 모양 다섯과 일곱 폭: 늘 보이고, 지도 이름이 겹치지 않고, 넘침·잘림·작은 누름 칸이 없다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const { p, go, errors } = await open51(t, { data: listData({ trees: 20 }) });
+  for (const [width, height] of SIZES) {
+    await p.setViewportSize({ width, height });
+    await go('/v51/trees'); await cards(p, '#trBody :is(.cover,.spine,.mapPin,.wheel button)', 4);
+    assert.deepEqual(await p.locator('.siftLooks button').allTextContents(), ['표지', '서재', '보드', '지도', '돌려 보기']);
+    for (const [look, sel] of [['cover', '.cover'], ['books', '.spine'], ['pins', '.cover'], ['map', '.mapPin'], ['ring', '.wheel button']]) {
+      await p.locator('.siftLooks button[data-k="' + look + '"]').click();
+      await cards(p, '#trBody.' + (look === 'cover' ? 'cardGrid' : look) + ' ' + sel, 4);
+      if (look === 'map') await cards(p, '.trMapSide .cover', 1);
+      await audit(p, '#treesPage', width + ' 트리 ' + look, { overlaps: !['map', 'ring'].includes(look) });
+    }
+    await p.locator('.siftLooks button[data-k="map"]').click(); await cards(p, '.mapPin', 15);
+    const clash = await p.evaluate(() => {
+      const box = document.querySelector('.trMap').getBoundingClientRect(), all = [...document.querySelectorAll('.mapPin:not(.mute) b')].map((b) => ({ t: b.textContent, r: b.getBoundingClientRect() })), out = [];
+      for (let i = 0; i < all.length; i++) { const a = all[i].r; if (a.left < box.left - 1 || a.right > box.right + 1) out.push('밖 ' + all[i].t); for (let j = i + 1; j < all.length; j++) { const b = all[j].r; if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) out.push(all[i].t + ' × ' + all[j].t); } }
+      return { out, n: all.length };
+    });
+    assert.ok(clash.n >= 3, width + ': 이름이 보이는 나라 ' + clash.n); assert.deepEqual(clash.out, [], width + ': 지도 이름 겹침 0');
+    await p.locator('.siftLooks button[data-k="cover"]').click();
+    for (const [path, page, sel] of [['/v51/moments', '#moments', '#mmGrid .mCard'], ['/v51/lovees', '#loveesPage', '#lvBody .lvStrip button'], ['/v51/rank', '#rankPage', '.rkLine']]) {
+      await go(path); await cards(p, sel, 4); await audit(p, page, width + ' ' + path);
+    }
+    const menu = await p.evaluate(() => { const m = document.getElementById('menu'); return m.scrollWidth - m.clientWidth; });
+    assert.ok(menu <= 0, width + ': 메뉴 넘침 ' + menu);
+    if (width === 1920) {
+      const wide = await p.evaluate(() => { const r = document.getElementById('menu').getBoundingClientRect(); return Math.abs((r.left + r.right) / 2 - innerWidth / 2); });
+      assert.ok(wide <= 2, '1920: 메뉴는 가운데 ' + wide);
+      await go('/v51/moments'); await cards(p, '#mmGrid .mCard', 4);
+      const edge = await p.evaluate(() => { const g = document.getElementById('mmGrid').getBoundingClientRect(); return [g.left, innerWidth - g.right, getComputedStyle(document.getElementById('mmGrid')).gridTemplateColumns.split(' ').length]; });
+      assert.ok(edge[0] < 60 && edge[1] < 70 && edge[2] > 4, '1920: 카드는 화면 끝까지 ' + edge);
+    }
+  }
+  assert.deepEqual(errors, [], '화면·콘솔 오류 0');
+});
+
+test('#3063 러비 네 컷과 순위: 장면을 누르면 그 순간이 열리고, 한 사람은 한 쪽에 셋까지, 칩·빈 순위·실패·차단·손님 규칙이 맞다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const data = listData(), one = data[5];
+  const tree = { id: 'tree-rank-1', subject: '', title: one.name, createdAt: one.at, updatedAt: one.at, moments: one.moments.map((m, i) => ({ id: m.id, parentId: i ? one.moments[0].id : null, title: '영상', note: m.note, emotion: '', date: '2026-12-18', url: 'https://www.youtube.com/watch?v=' + m.videoId, links: [], createdAt: one.at, startSeconds: m.start, endSeconds: m.start + 8 })) };
+  const { p, go, errors, state, server, browser } = await open51(t, { data, shares: { [one.key]: { share: { shareId: one.key, treeId: tree.id, view: 'book', status: 'active', owner: { handle: one.who } }, tree } } });
+  // 러비 네 컷: 서로 다른 영상 넷
+  await go('/v51/lovees'); await p.locator('.loveeCard2[data-lovee="' + one.who + '"] .lvStrip button').nth(3).waitFor({ timeout: 20000 });
+  const strips = await p.locator('#lvBody .loveeCard2').evaluateAll((l) => l.map((d) => [...d.querySelectorAll('.lvStrip img')].map((i) => /vi\/([^/]+)/.exec(i.src)[1])));
+  for (const s of strips) { assert.ok(s.length <= 4); assert.equal(new Set(s).size, s.length, '같은 영상은 한 번'); }
+  await p.locator('.loveeCard2[data-lovee="' + one.who + '"] .lvStrip button').nth(1).click();
+  await p.waitForFunction((k) => location.pathname === '/v51/tree' && location.search.includes(k) && !document.getElementById('treePage').hidden, one.key, { timeout: 15000 });
+  await p.waitForFunction((say) => document.getElementById('see').innerText.includes(say), one.moments[1].note, { timeout: 15000 });
+  // 순위: 큰 그림 셋 · 4위부터 줄 · 받은 수 그대로 · 한 러비 셋까지
+  await p.locator('#menu [data-do=rank]').click();
+  await p.locator('.rkLine').first().waitFor({ timeout: 20000 });
+  assert.equal(await p.evaluate(() => location.pathname), '/v51/rank');
+  assert.equal(await p.locator('#menu [data-do=lovees] + [data-do=rank].now').count(), 1, '메뉴는 러비 다음 칸');
+  assert.deepEqual(await p.locator('.rkTopOne>em, .rkLine>em').evaluateAll((l) => l.slice(0, 5).map((e) => e.textContent)), ['1', '2', '3', '4', '5']);
+  assert.deepEqual(await p.locator('.rkTopOne .rkHeart').allTextContents(), ['40', '39', '37'], '받은 수 그대로');
+  const owners = () => p.locator('.rkTopOne .rkStop, .rkLine .rkStop').evaluateAll((l) => l.map((e) => e.textContent.split(' · ').pop()));
+  const first = await owners(); assert.equal(first.filter((w) => w === 'tester_b').length, 3, '한 쪽에 셋까지'); assert.ok(first.length <= 13);
+  await p.locator('.rkMoreGo').click();
+  await p.waitForFunction((n) => document.querySelectorAll('.rkTopOne,.rkLine').length > n, first.length, { timeout: 5000 });
+  assert.ok((await owners()).slice(first.length).filter((w) => w === 'tester_b').length <= 3, '다음 쪽도 셋까지');
+  assert.equal(await p.evaluate(() => document.activeElement.classList.contains('rkLine')), true, '더 보기 뒤 초점은 새 줄로');
+  // 칩: 사람과 분야. 고르면 그것만 남는다
+  await p.locator('.rkChip[data-f="p karina"]').click();
+  await p.waitForFunction(() => { const l = [...document.querySelectorAll('.rkWords strong,.rkLine>strong')]; return l.length > 0 && l.every((x) => x.textContent.includes('카리나')); }, null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => document.activeElement.dataset.f), 'p karina', '칩의 초점은 남는다');
+  await p.locator('.rkChip[data-f="f sport"]').click();
+  await p.waitForFunction(() => document.querySelector('.rkChip[data-f="f sport"]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.rkTopOne').length > 0, null, { timeout: 5000 });
+  // 누르면 그 순간이 열린다
+  await p.locator('.rkChip[data-f="f all"]').click();
+  await p.locator('.rkLine', { hasText: one.name }).first().click();
+  await p.waitForFunction((k) => location.pathname === '/v51/tree' && location.search.includes(k), one.key, { timeout: 15000 });
+  // 트리 · 러비 칸
+  await go('/v51/rank'); await p.locator('.rkTabs [data-k=trees]').click();
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '9', null, { timeout: 10000 });
+  await p.locator('.rkSpan [data-f="s all"]').click();
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '79', null, { timeout: 10000 });
+  await p.locator('.rkTabs [data-k=lovees]').click();
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '팔로워 6', null, { timeout: 10000 });
+  await p.locator('.rkTopOne').nth(1).click();
+  await p.waitForFunction((w) => location.pathname === '/v51/lovees' && document.querySelectorAll('#lvBody .loveeCard2').length === 1 && document.querySelector('#lvBody .loveeCard2').dataset.lovee === w, one.who, { timeout: 15000 });
+  // 실패: 보이던 순위는 남고 다시 시도
+  await go('/v51/rank'); await p.locator('.rkLine').first().waitFor({ timeout: 20000 });
+  await p.evaluate((k) => Pool.star(k, true), one.key);      // 담아 둔 답을 비운다
+  state.fail = true; await p.evaluate(() => Ranks.draw());
+  await p.locator('#rankPage .lvTrouble button').waitFor({ timeout: 10000 });
+  assert.ok(await p.locator('.rkLine').count() > 0, '보이던 순위는 남는다');
+  await go('/v51/rank'); await p.locator('#rankPage .lvTrouble button').waitFor({ timeout: 15000 });
+  assert.equal(await p.locator('.rkNone').count(), 0, '실패를 없음으로 말하지 않는다');
+  state.fail = false; await p.locator('#rankPage .lvTrouble button').click();
+  await p.waitForFunction(() => document.querySelectorAll('.rkTopOne').length === 3 && !document.querySelector('#rankPage .lvTrouble'), null, { timeout: 10000 });
+  // 차단한 러비는 순위와 목록 어디에도 없다
+  await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-b' });
+  for (const [path, page, sel] of [['/v51/rank', '#rankPage', '.rkTopOne'], ['/v51/trees', '#treesPage', '#trBody .cover'], ['/v51/lovees', '#loveesPage', '#lvBody .loveeCard2'], ['/v51/moments', '#moments', '#mmGrid .mCard']]) {
+    await go(path); await cards(p, sel, 1); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate((s) => { const e = document.querySelector(s); return /tester_b|무대 모음 1(?!\d)/.test(e.innerText); }, page), false, path + ': 차단한 러비가 없다');
+  }
+  // 받은 것이 없으면 빈 순위를 지어내지 않는다
+  state.data = listData({ hearts: false });
+  await go('/v51/rank'); await p.locator('.rkNone').waitFor({ timeout: 15000 });
+  assert.match(await p.locator('.rkNone').innerText(), /아직 순위가 없어요/); assert.equal(await p.locator('.rkTopOne,.rkLine,.rkHeart').count(), 0);
+  assert.deepEqual(errors, [], '화면·콘솔 오류 0');
+  // 손님: 메뉴를 눌러도 주소로 열어도 가입 창, 공개 목록은 부르지 않는다
+  const g = await page(browser, server.origin, { width: 1366 }), asked = [];
+  g.p.on('request', (r) => { if (/\/api\/community\/(shares|regions|people)/.test(r.url())) asked.push(r.url()); });
+  await g.go('/v51/rank'); await g.p.locator('#join[open]').waitFor({ timeout: 20000 });
+  assert.equal(await g.p.evaluate(() => location.pathname + document.getElementById('rankPage').hidden), '/v51/true'); assert.deepEqual(asked, []);
+  await g.ctx.close();
 });

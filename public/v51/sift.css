@@ -50,6 +50,7 @@
 /* ---------- 트리: 즐겨찾기 별 ---------- */
 .trStar{position:absolute;z-index:3;right:2px;top:14px;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;background:none;color:#fff}
 .cover>.trStar{display:grid;width:44px}
+#treesPage .cardFollow::after{inset:-6px -4px}
 .trStar .icon{width:32px;height:32px;padding:6px;box-sizing:border-box;border-radius:50%;background:#15161acc;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .trStar[aria-pressed=true] .icon{color:#ffd93d;fill:currentColor}
 /* ---------- 트리: 보는 모양 ---------- */

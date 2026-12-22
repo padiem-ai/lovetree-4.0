@@ -1883,7 +1883,7 @@ test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검�
       bars: cards.filter((c) => !!c.querySelector('.mBar')).length,
       lines: cards.map((c) => c.querySelector('strong')?.textContent || ''), trees: cards.map((c) => c.querySelector('small')?.textContent || ''),
       sorts: [...document.querySelectorAll('#mmChips .mmSort button')].map((b) => ({ t: b.textContent, pressed: b.getAttribute('aria-pressed') })),
-      random: vis(document.getElementById('mmRandom')) && !document.getElementById('mmRandom').disabled, follow: vis(document.getElementById('mmFol')),
+      random: vis(document.getElementById('mmRandom')) && !document.getElementById('mmRandom').disabled, follow: vis(document.getElementById('mmWho')),
       search: vis(document.getElementById('mmFind')), placeholder: document.getElementById('mmFind')?.placeholder || '', ariaLabel: document.getElementById('mmFind')?.getAttribute('aria-label') || '',
       lang: document.querySelector('#mmChips .mmSort')?.getAttribute('aria-label') || '',
       overflow: document.documentElement.scrollWidth - innerWidth, pageOverflow: document.getElementById('moments').scrollWidth - document.getElementById('moments').clientWidth,
@@ -1915,12 +1915,12 @@ test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검�
   assert.equal(await p.locator('#mmNone').textContent(), '찾은 것이 없어요', '검색 결과 없음 안내');
   await p.locator('#mmFind').fill('');
   await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 3, null, { timeout: 5000 });
-  // 팔로우 거르기: 팔로우한 러비의 순간만
-  await p.locator('#mmFol').click();
-  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 2 && document.getElementById('mmFol').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+  // 팔로우 거르기([모두] 안): 팔로우한 러비의 순간만
+  await p.locator('#mmWho').click(); await p.locator('.siftMenu .siftItem[data-k="follow"]').click();
+  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 2 && document.getElementById('mmWho').textContent === '팔로우한 러비', null, { timeout: 5000 });
   assert.deepEqual(await p.locator('#mmGrid .mCard small').allTextContents(), ['Moment tree B', 'Moment tree B'], '팔로우 거르기');
-  await p.locator('#mmFol').click();
-  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 3 && document.getElementById('mmFol').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
+  await p.locator('#mmWho').click(); await p.locator('.siftMenu .siftItem[data-k="all"]').click();
+  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 3 && document.getElementById('mmWho').textContent === '모두', null, { timeout: 5000 });
   // 정렬 단추: 누르면 눌림 표시가 옮겨 간다
   await p.locator('#mmChips .mmSort button[data-k="new"]').click();
   await p.waitForFunction(() => document.querySelector('#mmChips .mmSort button[data-k="new"]').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
