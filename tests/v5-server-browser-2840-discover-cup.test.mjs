@@ -35,25 +35,13 @@ test('#3021 발견 화면: 놀이에서 올리기(공개 범위·공개 아이�
     await x.p.locator('#arcade').locator('.askPlay').click();
     await x.p.locator('#arcade').locator('[data-a="3"]').waitFor({ timeout: 10000 });
   };
-  // 1) B(390): 아직 공개 발견이 없을 때 보기 → '러브트리 추천' 예시가 뜬다.
+  // 1) B(390): 아직 공개 발견이 없을 때 보기 → 지어낸 예시 대신 없다고 말하고 올리는 길을 보인다.
   const b = await openAs('subject-b', 390);
-  await b.p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
-  await b.p.waitForTimeout(650); await skip(b);
-  await b.p.locator('#arcade').locator('.askPlay').click();
+  await openWatch(b);
   await b.p.locator('#arcade').locator('[data-a="4"]').click();
-  await b.p.locator('#arcade').locator('.discPick').waitFor({ timeout: 8000 });
-  assert.equal(await b.p.locator('#arcade').locator('.discPick').textContent(), '러브트리 추천', '공개 글이 없을 때 예시에 러브트리 추천 표시');
-  // #3045 5): 예시 카드의 반응 단추는 서버로 보내지 않고 '예시라 반응할 수 없어요' 안내만 띄운다.
-  let exReq = 0;
-  const onEx = (req) => { if (req.method() !== 'GET' && /\/api\/v5\/discoveries/.test(req.url())) exReq += 1; };
-  b.p.on('request', onEx);
-  await b.p.locator('#arcade').locator('#discFell').click();
-  await b.p.waitForFunction(() => /예시라 반응할 수 없어요/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 5000 });
-  await b.p.locator('#arcade').locator('#discSaved').click();
-  await b.p.waitForTimeout(250);
-  b.p.off('request', onEx);
-  assert.equal(exReq, 0, '예시 반응은 서버 요청 0');
-  assert.match(await b.p.locator('#arcade').locator('.discCounts').textContent(), /나도 빠졌어 0 · 저장 0/, '예시 수는 그대로');
+  await b.p.locator('#arcade').locator('.discNone').waitFor({ timeout: 8000 });
+  assert.equal(await b.p.locator('#arcade').locator('#discPostFirst').count(), 1, '첫 발견을 올리는 길');
+  assert.equal(await b.p.locator('#arcade').locator('#discFell, #discSaved, .discCounts, .discOwner').count(), 0, '예시 발견·지어낸 수가 없다');
   await b.p.locator('#arcade').locator('#discClose').click();
   // 2) A(1366): 뭐야, 이 사람? → [발견으로 올리기] → 제목·이유·공개 범위(공개) → 올리기.
   const a = await openAs('subject-a', 1366);
