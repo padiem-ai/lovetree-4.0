@@ -4,6 +4,8 @@ import {readFileSync, existsSync} from 'node:fs';
 import {pathToFileURL, fileURLToPath} from 'node:url';
 import {loginUrlWithTheme, policyUrlWithTheme, homeStartLoginUrl, readLoginIntent, LOGIN_INTENTS} from '../public/v41/header-state.mjs';
 import {memberLoginUrl, MEMBER_LOGIN_URL} from '../public/v41/member-entry.mjs';
+import {loginPromptHref} from '../public/v41/shell/login-prompt.mjs';
+import {setLang} from '../public/v41/i18n/index.mjs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const base = 'https://lovetree-4-0.pages.dev';
@@ -101,8 +103,35 @@ test('로그인 intent는 new-tree|shelf만 next에 실리고 모르는 값은 �
   assert.equal(readLoginIntent('?intent=new-tree'), 'new-tree');
   assert.equal(readLoginIntent('?intent=evil'), '');
   assert.equal(readLoginIntent(''), '');
-  assert.equal(homeStartLoginUrl('night', 'new-tree'), '/auth/login?next=%2Fv41%2F%3Fintent%3Dnew-tree&lt_theme=night');
-  assert.equal(homeStartLoginUrl(), '/auth/login?next=%2Fv41%2F');
+  assert.equal(homeStartLoginUrl('night', 'new-tree'), '/auth/login?next=%2Fv41%2F%3Fintent%3Dnew-tree&lt_theme=night&lang=ko');
+  assert.equal(homeStartLoginUrl(), '/auth/login?next=%2Fv41%2F&lang=ko');
+});
+
+// #3073: 로그인·가입으로 가는 모든 길은 지금 화면 언어를 lang=xx 로 싣는다. 앞단이 받는 여섯 말이 아니면 그 값을 뺀다.
+test('#3073 로그인 주소는 지금 화면 언어를 lang= 로 싣고 정해진 여섯 말이 아니면 뺀다', () => {
+  for (const code of ['ko', 'en', 'ja', 'es', 'pt', 'th']) {
+    const url = parse(loginUrlWithTheme('/auth/login?next=%2Fv41%2F', 'night', '', code));
+    assert.equal(url.searchParams.get('lang'), code, code + ' 언어를 싣는다');
+    assert.equal(url.searchParams.getAll('lang').length, 1, code + ' 하나만');
+    assert.equal(url.searchParams.get('lt_theme'), 'night', code + ' 테마는 그대로');
+    assert.equal(url.searchParams.get('next'), '/v41/', code + ' next 는 그대로');
+  }
+  // 값 없이 부르면(undefined) 지금 화면 언어를 쓰는 대신, 틀린 값을 넘기면 그 값을 버리고 lang 을 뺀다.
+  for (const bad of ['', 'fr', 'KO', 'es-MX', 'ko en', 'garden ', '한국어', null]) {
+    const url = parse(loginUrlWithTheme('/auth/login?next=%2Fv41%2F&lang=es', 'night', '', bad));
+    assert.equal(url.searchParams.has('lang'), false, String(bad) + ' 은 버린다');
+  }
+  // 화면 언어(4.1 i18n getLang)를 그대로 싣는다: 기본 ko, 고르면 그 말.
+  assert.equal(parse(homeStartLoginUrl('night')).searchParams.get('lang'), 'ko', '기본 화면 말 ko');
+  assert.equal(parse(memberLoginUrl('garden')).searchParams.get('lang'), 'ko', 'memberLoginUrl 도 싣는다');
+  assert.equal(parse(loginPromptHref('/v41/#tree', 'night')).searchParams.get('lang'), 'ko', '로그인 권유 링크도 싣는다');
+  setLang('es');
+  try {
+    assert.equal(parse(homeStartLoginUrl('night')).searchParams.get('lang'), 'es', '첫 화면 로그인 링크는 지금 화면 말');
+    assert.equal(parse(memberLoginUrl('garden', 'shelf')).searchParams.get('lang'), 'es', '머리줄·셸 로그인 링크도 지금 화면 말');
+    assert.equal(parse(loginPromptHref('/v41/#tree', 'night')).searchParams.get('lang'), 'es', '로그인 권유 창도 지금 화면 말');
+    assert.equal(parse(loginUrlWithTheme(MEMBER_LOGIN_URL, 'night', 'evil')).searchParams.get('lang'), 'es', 'intent 가 틀려도 언어는 싣는다');
+  } finally { setLang('ko'); }
 });
 
 test('밤·정원 안내 창 글자 대비는 4.5:1 이상이다', () => {
@@ -220,4 +249,47 @@ test('970 실행: 로그인·가입 화면은 서로 오가고, 빈 칸 제출�
       }
     }
   } finally { await browser.close(); }
+});
+
+// #3073: 머리줄의 로그인 링크(#account-entry)는 index.html 의 정적 주소를 그대로 쓰지 않고, 로그인 상태를 그릴 때
+// 테마(lt_theme)와 지금 화면 언어(lang)를 달아 새로 만든다.
+test('#3073 머리줄 로그인 링크도 테마와 지금 화면 언어를 달고 공용 로그인으로 간다', async () => {
+  const {createHeader} = await import('../public/v41/shell/header.mjs');
+  const {fakeEl} = await import('./helpers/fake-dom.mjs');
+  const els = {
+    'tree-views': fakeEl(), 'community-menu': fakeEl({hidden: true}), 'record-menu': fakeEl(), 'source-label': fakeEl(),
+    'write-menu': fakeEl(), 'share-menu': fakeEl(), 'account-entry': fakeEl(),
+    'account-avatar': fakeEl({hidden: true}), 'account-email': fakeEl(), 'account-popover': fakeEl({hidden: true})
+  };
+  const root = {dataset: {}};
+  const names = ['document', 'window', 'sessionStorage', 'localStorage', 'matchMedia', 'addEventListener'];
+  const saved = Object.fromEntries(names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  const set = (name, value) => Object.defineProperty(globalThis, name, {value, configurable: true, writable: true});
+  const store = {getItem: (k) => (k === 'lt41.theme' ? 'garden' : null), setItem() {}, removeItem() {}, key: () => null, length: 0};
+  set('sessionStorage', store); set('localStorage', store);
+  set('document', {documentElement: root, querySelector: () => null, querySelectorAll: () => [],
+    body: {classList: {add() {}, remove() {}, toggle() {}, contains: () => false}, dataset: {}}});
+  set('window', globalThis); set('addEventListener', () => {}); set('matchMedia', () => ({matches: false}));
+  const paint = () => {
+    const member = {snapshot: () => ({owned: false, writable: false, dirty: false, subject: '', phase: 'login'}), state: () => ({prefs: {}})};
+    const header = createHeader({
+      $: (id) => els[id] ?? null, navBar: null, getMember: () => member,
+      getModel: () => ({trees: []}), getSource: () => 'server', getCurrent: () => 'home',
+      accountApi: {account: async () => ({ok: false})}, delegate: {syncTreeTips() {}}
+    });
+    header.flowNavigation();
+    header.renderAccount();
+    return els['account-entry'].href;
+  };
+  try {
+    assert.equal(paint(), '/auth/login?next=%2Fv41%2F&lt_theme=garden&lang=ko', '정적 주소 대신 테마·언어를 단 주소');
+    setLang('ja');
+    assert.equal(paint(), '/auth/login?next=%2Fv41%2F&lt_theme=garden&lang=ja', '지금 화면 말을 그대로 싣는다');
+  } finally {
+    setLang('ko');
+    for (const name of names) {
+      if (saved[name]) Object.defineProperty(globalThis, name, saved[name]);
+      else delete globalThis[name];
+    }
+  }
 });
