@@ -332,7 +332,7 @@ const TreePage=(()=>{
    $('treeDays').textContent=LT.days(tree.firstSavedAt);$('treeWho').textContent=mine?'':tree.who;
    const versus=tree.versus||p?.versus;
    $('treeOutcome').textContent=p?.result?versus?T('friendVsMe',{a:versus,b:p.result}):p.result:'';
-   $('treeSend').hidden=!tree.key;$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?T('public'):T('onlyMe');$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
+   $('treeSend').hidden=!tree.key&&!(tree.made&&p);$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?T('public'):T('onlyMe');$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
    $('treeAgain').hidden=!Limone.canReplay(p);$('treeAgain').textContent=T(mine?'replayThisPlay':'darePlay');
    // #3034 2)·3): 도전 보내기 단추는 주인에게만(링크는 공유 번호). 공유 번호로 연 놀이 트리는 '이 놀이로 도전하기'.
    $('treeDare').hidden=!Limone.canReplay(p)||!tree.key||!tree.mine;

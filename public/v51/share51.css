@@ -18,3 +18,12 @@
  #share{width:min(100vw - 16px,520px);max-height:calc(100dvh - 24px);overflow:auto}
  #shareActs i,#shareMore i{width:32px;height:32px}
 }
+/* #3063: 함께 보낼 글 */
+#shareLine{display:flex;align-items:center;gap:8px;margin-top:12px;padding:6px 6px 6px 14px;border-radius:16px;background:color-mix(in srgb,var(--ink) 7%,transparent)}
+#shareLine[hidden]{display:none}
+#shareLine:focus-within{box-shadow:0 0 0 2px var(--lemon)}
+#shareText{flex:1;min-width:0;height:52px;padding:1px 0;border:0;background:none;color:var(--ink);font-family:inherit;font-size:16px;font-weight:680;line-height:25px;letter-spacing:-.04em;resize:none;outline:0}
+#shareTurn{flex:none;min-width:44px;min-height:44px;padding:0 13px;border:0;border-radius:12px;background:var(--bg);color:var(--ink);font-size:14.5px;font-weight:740;letter-spacing:-.04em}
+#shareFail{margin:8px 2px 0;font-size:14.5px;line-height:1.4;color:var(--ink)}
+#shareFail button{min-width:44px;min-height:44px;padding:0 13px;border:1px solid currentColor;border-radius:12px;background:none;color:inherit;font-size:14.5px;font-weight:740}
+@media(max-height:480px){#share #shareView{width:225px;margin-inline:auto}}

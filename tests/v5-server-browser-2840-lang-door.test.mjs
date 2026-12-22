@@ -368,12 +368,14 @@ async function hitAuditScreens(browser, server, width, themes) {
     await run(p, tag + ' discovery-publish');
     await p.locator('#arcade').locator('#discCancel').click();
     await p.waitForTimeout(200);
+    // 지어낸 예시 발견은 없다. 다른 러비가 올린 실제 발견 화면을 잰다.
+    await server.discoveryService.create({ subjectId: 'subject-b', body: { source: 'link', videoId: 'padiem00001', start: 0, end: 5, title: '누름 칸 발견', visibility: 'public' } });
     await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
     await p.locator('#arcade').locator('.askPlay').waitFor({ timeout: 10000 });
     await skipTour();
     await p.locator('#arcade').locator('.askPlay').click();
     await p.locator('#arcade').locator('[data-a="4"]').click();
-    await p.locator('#arcade').locator('#discFell, .discPick').first().waitFor({ timeout: 10000 });
+    await p.locator('#arcade').locator('#discFell').waitFor({ timeout: 10000 });
     await p.waitForTimeout(400);
     await run(p, tag + ' discovery-view');
     await p.locator('#arcade').locator('#discClose').click().catch(() => { });
@@ -1295,7 +1297,7 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   await dev.p.evaluate(() => { window.__opened = []; window.__copy = ''; window.__shared = null; });
   for (const kind of ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line']) await dev.p.locator('[data-share="' + kind + '"]').click();
   const outs = await dev.p.evaluate(() => ({ opened: window.__opened, copy: window.__copy, shared: window.__shared, pack: Share.pack() }));
-  assert.equal(outs.copy, outs.pack.url, '복사한 것은 공유 주소뿐이다');
+  assert.equal(outs.copy, outs.pack.title + '\n' + outs.pack.url, '복사한 것은 한마디와 공유 주소뿐이다');
   assert.equal(outs.shared, null, '넓은 화면 카카오톡은 기기 공유 창을 열지 않는다');
   const joined = outs.opened.join('\n');
   assert.equal(joined.includes(secret), false, '바깥 주소에 메모가 없다');
