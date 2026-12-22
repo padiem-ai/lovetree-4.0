@@ -38,6 +38,8 @@ import { createMemoryV5DiscoveriesRepo } from '../../server/testing/memory-v5-di
 import { createV5DiscoveryService, createV5DiscoveryHandler } from '../../server/v5-discovery-service.js';
 import { createMemoryV5CupsRepo } from '../../server/testing/memory-v5-cups-repo.js';
 import { createV5CupService, createV5CupHandler } from '../../server/v5-cup-service.js';
+import { createMemoryV5StoryBooksRepo } from '../../server/testing/memory-v5-story-books-repo.js';
+import { createV5StoryBookService, createV5StoryBookHandler } from '../../server/v5-story-book-service.js';
 import { createMemoryV5ConsentsRepo } from '../../server/testing/memory-v5-consents-repo.js';
 import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-consent-service.js';
 
@@ -137,8 +139,11 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const cupRepo = createMemoryV5CupsRepo({ now });
   const cupService = createV5CupService({ repo: cupRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT, oembed });
   const cupHandler = createV5CupHandler({ authenticate, service: cupService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  const storyRepo = createMemoryV5StoryBooksRepo({ now });
+  const storyService = createV5StoryBookService({ repo: storyRepo, workspaceRepo: repo, extrasRepo, communityRepo, productId: PRODUCT });
+  const storyHandler = createV5StoryBookHandler({ authenticate, service: storyService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo, playForShare: async (subjectId, treeId) => { try { const rows = await playRepo.list({ productId: PRODUCT, subjectId, treeId, limit: 1 }); return projectSharePlay(rows[0]); } catch { return null; } } });
-  const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter });
+  const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter, storyBooksRepo: storyRepo });
   const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
   // 내 소식 → 순간 → 트리 커뮤니티 순서의 처리기 사슬(운영 server/index.js 와 같은 차례).
   const newsService = createMyNewsService({ communityRepo, workspaceRepo: repo, productId: PRODUCT, shareRepo, handleRepo });
@@ -259,7 +264,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       // #3063 M0: 정적 경로는 먼저 풀어 본 뒤 '..'·NUL·루트 밖을 막는다(경로 이탈 403).
@@ -326,7 +331,8 @@ export const nick = (p) => p.evaluate(() => Store.nick);
 export async function device(browser, origin, { width = 1280, as = 'subject-a' } = {}) {
   const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: width === 390, hasTouch: width === 390 });
     // #3000: 다섯 언어 화면 — 기존 시험은 한국어로 고정한다.
-    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
+    // #3063 내 취향: 5.1 홈은 처음 한 번 취향을 묻는 창을 연다. 다른 시험은 이미 답한 사람으로 둔다(묻는 창은 door 파일의 시험이 따로 본다).
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); if (!localStorage.getItem('lt72.taste51')) localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true }, tester_b: { asked: true } })); } catch {} });
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
@@ -478,7 +484,9 @@ export async function heroGuest(browser, origin, width, path = '/v5/') {
   await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
   const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
   await p.goto(origin + path, { waitUntil: 'load' });
-  await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim().length > 0 && !document.getElementById('heroSlot').hidden && !document.getElementById('todayHero').hidden; }, null, { timeout: 25000 });
+  // #3063: 5.1 의 손님 첫 화면은 배너 홈이 아니라 대문이다.
+  if (path.startsWith('/v51/')) await p.waitForFunction(() => { const d = document.getElementById('door'); return !d.hidden && d.classList.contains('front') && !!d.shadowRoot?.querySelector('#playGrid .playCard'); }, null, { timeout: 25000 });
+  else await p.waitForFunction(() => { const h = document.querySelector('#todayHero h1'); return h && h.textContent.trim().length > 0 && !document.getElementById('heroSlot').hidden && !document.getElementById('todayHero').hidden; }, null, { timeout: 25000 });
   await p.waitForTimeout(250);
   return { ctx, p, errors };
 }

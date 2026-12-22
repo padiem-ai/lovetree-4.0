@@ -338,6 +338,8 @@ export function createV5DiscoveryService({
       const row = await repo.find({ productId, discoveryId });
       const access = await readable(row, subjectId);
       if (!row || !access) throw notFound();
+      // 넣기만 다른 반응·댓글과 같이 막는다. 거두기(on 이 거짓)는 그대로 둔다.
+      if (on) await assertCanWrite(communityRepo, { productId, subjectId, at: new Date(now()).getTime() });
       let result;
       if (on) {
         const country = kind === 'fell' && await countryPublic(subjectId) ? await ownCountry(subjectId) : '';

@@ -44,6 +44,8 @@ const EXPECTED = new Map([
   // #3021: 러브트리 5 발견 게시물·나라 집계, 취향 월드컵 작품, 계정별 동의(나라 공개·닮은 러비 매칭).
   ['/api/v5/discoveries', 'v5Discovery'], ['/api/v5/discoveries/countries', 'v5Discovery'], ['/api/v5/cups', 'v5Cup'],
   ['/api/v5/country-consent', 'v5Consent'], ['/api/v5/match-prefs', 'v5Consent'],
+  // #3063: 이야기책 보내기·목록.
+  ['/api/v5/story-books', 'v5Story'],
 
   ['/api/ai-assist/ask', 'assist'], ['/api/ai-assist/import-sort', 'assistJson'], ['/api/ai-assist/find', 'assistJson'], ['/api/ai-assist/tree-review', 'assistJson'], ['/api/ai-assist/more-videos', 'moreVideos'],
   ['/api/admin/customers', 'adminCustomers'], ['/api/admin/customers/views', 'adminCustomers'], ['/api/admin/customers/ai-reactions', 'adminCustomers'],
@@ -64,6 +66,10 @@ test('프록시 허용 경로 전체가 기대한 핸들러로 간다(빠진 경
  assert.equal(handlerForPath('/api/v5/discoveries/' + 'd'.repeat(24) + '/reactions'), 'v5Discovery');
  assert.equal(handlerForPath('/api/v5/cups/' + 'c'.repeat(24)), 'v5Cup');
  assert.equal(handlerForPath('/api/v5/cups/' + 'c'.repeat(24) + '/plays'), 'v5Cup');
+ const storyId = 'sb.' + 'a'.repeat(43);
+ assert.equal(handlerForPath('/api/v5/story-books'), 'v5Story');
+ assert.equal(handlerForPath('/api/v5/story-books/' + storyId), 'v5Story');
+ assert.equal(handlerForPath('/api/v5/story-books/' + storyId + '/reports'), 'v5Story');
 });
 
 test('#1548 후속 서버 /auth/*는 모든 메서드·하위 경로에서 같은 410을 돌려준다', () => {
