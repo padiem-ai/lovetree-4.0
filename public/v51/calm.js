@@ -1,0 +1,51 @@
+'use strict';
+// #3094 묶음 ㄴ(디자인 v6.24 calm.js): 휴대폰 아래 메뉴 다섯(홈 · 트리 · 담기 · 놀이 · 나의 공간)과 [트리] 안의 큰 글씨 탭(트리 · 순간 · 러비).
+// 모양은 calm.css 에 있다. 느낌별로 보기와 영상 옆 색은 트리 묶음에서 한다.
+const Calm=(()=>{
+ const root=document.documentElement,phone=matchMedia('(max-width:760px)'),menu=$('menu'),home=menu.previousElementSibling,door=$('door'),mine=$('myhome');
+ const item=k=>menu.querySelector('[data-do='+k+']'),KEYS=[['trees','trees'],['browse','menuBrowse'],['lovees','menuLovees']];
+ const tabs=LT.el('nav');tabs.id='lookTabs';tabs.ariaLabel=T('trees');
+ tabs.append(...KEYS.map(([k,t])=>{const b=LT.button('',T(t),()=>item(k).click());b.type='button';b.dataset.k=k;return b}));mine.append(tabs);
+ // 휴대폰에서는 메뉴를 머리줄 밖(body)에 둔다 — 대문(놀이)에서도 같은 자리에 남는다.
+ function place(){
+   const out=phone.matches,held=menu.contains(document.activeElement)?document.activeElement:null;
+   if(out&&menu.parentNode!==document.body)$('arcade').after(menu);else if(!out&&menu.parentNode===document.body)home.after(menu);
+   item('space').querySelector('span').textContent=T(out?'menuSpaceS':'menuSpace');held?.focus({preventScroll:true})
+ }
+ function paint(){
+   const route=LT.here().split('?')[0],inDoor=!door.hidden;
+   item('games').classList.toggle('now',inDoor);
+   const now=menu.querySelector('.now')?.dataset.do||'',look=['/trees','/moments','/lovees'].includes(route)&&KEYS.some(([k])=>k===now)?now:'';
+   if(look)root.dataset.looks=look;else delete root.dataset.looks;
+   menu.hidden=door.hidden&&mine.hidden;
+   // 휴대폰에서는 순간 · 러비 단추가 [트리] 안에 있으니, 그때 '지금 화면'은 [트리]다.
+   const shown=phone.matches&&KEYS.some(([k])=>k===now)?'trees':now;
+   menu.querySelectorAll('button').forEach(b=>{if(b.dataset.do===shown)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+   tabs.querySelectorAll('button').forEach(b=>{if(b.dataset.k===look)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})
+ }
+ // 넓은 머리줄: 말이 길거나 글꼴이 넓어 메뉴가 넘치면 여백 → 판 알약 → 글자 크기 순으로 한 단씩 좁힌다(글자는 14px 아래로 줄이지 않는다).
+ const bar=$('homeTop');
+ function fit(){
+   delete bar.dataset.tight;if(phone.matches)return;
+   for(let n=1;n<5&&menu.scrollWidth>menu.clientWidth;n++)bar.dataset.tight=n
+ }
+ new ResizeObserver(fit).observe(bar);new MutationObserver(fit).observe(mine,{attributes:true,attributeFilter:['class','hidden']});document.fonts?.ready.then(fit);
+ const watch=new MutationObserver(paint);
+ watch.observe(menu,{subtree:true,attributes:true,attributeFilter:['class']});for(const e of [door,mine])watch.observe(e,{attributes:true,attributeFilter:['hidden']});
+ phone.addEventListener('change',()=>{place();paint();typing();fit()});
+
+ // 자판이 올라오면(글 쓰는 칸 + 화면 높이가 크게 줄어듦) 아래 메뉴를 잠깐 치운다.
+ let full=innerHeight,wide=innerWidth;
+ const writes=e=>!!e&&(e.isContentEditable||e.tagName==='TEXTAREA'||e.tagName==='INPUT'&&!['button','checkbox','radio','range','file','submit','color'].includes(e.type));
+ const deep=()=>{let e=document.activeElement;while(e?.shadowRoot?.activeElement)e=e.shadowRoot.activeElement;return e};
+ function typing(){
+   if(innerWidth!==wide){wide=innerWidth;full=innerHeight}
+   const vv=visualViewport,tall=Math.min(innerHeight,vv?vv.height*vv.scale:innerHeight),on=writes(deep());
+   if(!on)full=Math.max(full,innerHeight);
+   root.classList.toggle('typing',phone.matches&&on&&full-tall>120)
+ }
+ visualViewport?.addEventListener('resize',typing);addEventListener('resize',typing);
+ document.addEventListener('focusin',typing);document.addEventListener('focusout',()=>setTimeout(typing,0));
+ place();paint();
+ return {paint,fit}
+})();

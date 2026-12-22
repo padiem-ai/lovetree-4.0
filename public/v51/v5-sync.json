@@ -1,6 +1,8 @@
 {
   "_note": "5.1 로 갈라진 /v51/ 사본과 마지막으로 맞춘 /v5/ 파일 내용의 해시(sha256 앞 16자, 줄 끝 CRLF/LF 무시) 표. /v5/ 쪽 파일이 바뀌면 public/v51/ 사본에도 맞추거나 필요 없으면 이유를 적고 그 줄의 해시를 고치세요. 값이 v51-only 인 줄은 /v5/ 에 없는 5.1 전용 파일이다.",
   "app.js": "86798c833214dff4",
+  "calm.css": "v51-only",
+  "calm.js": "v51-only",
   "deepmap.js": "v51-only",
   "detail.js": "v51-only",
   "detail51.css": "v51-only",
@@ -26,6 +28,9 @@
   "limone/views/scenes.js": "v51-only",
   "limone/views51.css": "v51-only",
   "limone/world.js": "73bb8153a5962047",
+  "mymenu.css": "v51-only",
+  "mymenu.js": "v51-only",
+  "news.js": "9a0f924e34b186b0",
   "people.js": "2daf0ba0055b2863",
   "people51.css": "v51-only",
   "sort.js": "v51-only",

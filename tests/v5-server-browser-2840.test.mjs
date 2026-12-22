@@ -1491,7 +1491,9 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   await p.evaluate(() => { const d = document.getElementById('me'); if (d.open) d.close(); });
   // 4.1 로 가기: 누르면 지금 말을 붙여 4.1 주소로 간다.
   await p.route('**/v41/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>41</title>' }));
-  await Promise.all([p.waitForURL(/\/v41\/\?lang=ko$/, { timeout: 10000, waitUntil: 'load' }), p.locator('#homeTop a.to41').click()]);
+  // #3094 묶음 ㄴ: 회원의 4.1 로 가기는 머리줄에서 내 메뉴 안으로 옮겼다(두 번 누름).
+  await p.locator('#meGo').click();
+  await Promise.all([p.waitForURL(/\/v41\/\?lang=ko$/, { timeout: 10000, waitUntil: 'load' }), p.locator('#mine a[data-to41]').click()]);
   assert.equal(await p.evaluate(() => location.pathname + location.search), '/v41/?lang=ko', '4.1 로 가기 주소');
   await p.unroute('**/v41/**');
   await dev.go('/v51/');
