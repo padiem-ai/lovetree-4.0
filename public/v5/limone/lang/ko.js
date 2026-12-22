@@ -1386,5 +1386,10 @@ globalThis.LANG={
  "librarySavedMoments":"보관한 순간 {n}",
  "libraryEmpty":"아직 저장한 영상이 없어요",
  "libraryAllMoments":"순간 전부",
- "libraryByTree":"트리별"
+ "libraryByTree":"트리별",
+ "mapRound":"둥글게",
+ "mapByFeel":"감정별",
+ "mapInOrder":"차례로",
+ "blossomTree":"벚꽃 나무",
+ "starryNight":"별밤"
 };
