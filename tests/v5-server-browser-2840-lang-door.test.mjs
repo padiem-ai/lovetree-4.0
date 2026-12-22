@@ -759,8 +759,9 @@ test('#3060 A-2·A-3 놀이 메뉴 열두 놀이·여섯 분류·한 판(1366 �
 });
 
 // #790 번역 묶음: 비어 있던 다섯 말(24키 + 화면 코드에 박힌 한글 자리)을 채우고,
-// 여섯 말 × 360·390·1366 에서 놀이 메뉴·놀이 카드(두 줄)·판 고르기·불러오기 실패 안내를 잰다(태국어·긴 포르투갈어 포함).
-test('#790 번역 묶음 여섯 말 × 360·390·1366: 놀이 메뉴·놀이 카드(두 줄)·판 고르기·불러오기 실패 안내 넘침 0·번역 대기 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+// 여섯 말 × 360·390·1366 에서 놀이 메뉴·놀이 카드·판 고르기·불러오기 실패 안내를 잰다(태국어·긴 포르투갈어 포함).
+// 놀이 이름 줄 수: 보통 글꼴은 두 줄까지, 넓은 대체 글꼴은 세 줄까지. 두 글꼴 모두 잘림·겹침·가로 넘침 0, 같은 줄의 카드 높이가 같아야 한다.
+test('#790 번역 묶음 여섯 말 × 360·390·1366: 놀이 메뉴·놀이 카드(보통 글꼴 두 줄·넓은 글꼴 세 줄)·판 고르기·불러오기 실패 안내 넘침 0·번역 대기 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -768,58 +769,69 @@ test('#790 번역 묶음 여섯 말 × 360·390·1366: 놀이 메뉴·놀이 카
   const WIDTHS = [360, 390, 1366];
   const MENUK = ['menuPlay.binge', 'menuPlay.yeo', 'menuPlay.laugh', 'menuPlay.v', 'menuPlay.past', 'menuPlay.talk', 'menuPlay.stop', 'menuPlay.relay'];
   const fails = [];
+  // 놀이 카드 열두 장: 이름 줄 수, 글자가 카드 밖으로 나감, 소개 글·＋ 단추와 겹침, 같은 줄 카드 높이 차이, 가로 넘침.
+  const measureCards = () => {
+    const box = document.getElementById('door').shadowRoot.getElementById('choices');
+    const rows = {};
+    const cards = [...box.querySelectorAll('.choice')].map((c) => {
+      const b = c.querySelector('b'), rg = document.createRange(); rg.selectNodeContents(b);
+      const q = [...rg.getClientRects()].filter((x) => x.width > 0.5);
+      const cr = c.getBoundingClientRect(), plus = c.parentElement.querySelector('.makePlus').getBoundingClientRect();
+      const small = [...c.querySelectorAll('small')].map((x) => x.getBoundingClientRect());
+      const top = Math.min(...q.map((x) => x.top)), bottom = Math.max(...q.map((x) => x.bottom)), left = Math.min(...q.map((x) => x.left)), right = Math.max(...q.map((x) => x.right));
+      (rows[Math.round(c.parentElement.getBoundingClientRect().top)] ??= []).push(cr.height);
+      const bad = [];
+      if (b.scrollWidth - b.clientWidth > 1 || left < cr.left - 0.5 || right > cr.right + 0.5) bad.push('이름 잘림');
+      if (!small.length || bottom > small[0].top + 0.5) bad.push('소개 글과 겹침');
+      if (top < plus.bottom && right > plus.left) bad.push('＋ 단추와 겹침');
+      if (c.scrollHeight - c.clientHeight > 1 || small.some((x) => x.bottom > cr.bottom + 0.5)) bad.push('카드 밖으로 나감');
+      return { text: b.textContent, lines: new Set(q.map((x) => Math.round(x.top))).size, bad };
+    });
+    return { cards, uneven: Object.values(rows).filter((a) => Math.max(...a) - Math.min(...a) > 1), boxX: box.scrollWidth - box.clientWidth, docX: document.documentElement.scrollWidth - innerWidth };
+  };
+  const checkCards = (tag, got, maxLines) => {
+    if (got.docX > 1 || got.boxX > 1) fails.push(tag + ' 가로 넘침 ' + got.docX + '/' + got.boxX);
+    if (got.uneven.length) fails.push(tag + ' 같은 줄 카드 높이 다름 ' + JSON.stringify(got.uneven));
+    for (const x of got.cards) {
+      if (!x.text || /undefined|\bnull\b|NaN/.test(x.text)) fails.push(tag + ' 빈 놀이 이름');
+      // 0 줄은 카드가 아직 안 보이는 때 잰 것이다(그냥 통과시키지 않는다).
+      if (x.lines < 1 || x.lines > maxLines) fails.push(tag + ' 놀이 이름 줄 수 ' + x.text + ' lines=' + x.lines + ' (1~' + maxLines + ')');
+      for (const w of x.bad) fails.push(tag + ' ' + w + ' ' + x.text);
+    }
+  };
   for (const code of LANGS5) {
     const D = dict(code);
     const dev = await langPage(browser, server.origin, code);
     const { p } = dev;
     // 1) 대문 — 놀이 메뉴(분류 칩)와 놀이 카드(12장)
     await dev.go('/v5/door');
-    await p.waitForFunction(() => typeof Door === 'object' && document.getElementById('door')?.shadowRoot?.querySelectorAll('#choices .choice').length === 12, null, { timeout: 20000 });
+    await p.waitForFunction(() => typeof Door === 'object' && document.getElementById('door')?.shadowRoot?.querySelectorAll('#choices .choice').length === 12 && document.getElementById('door').shadowRoot.querySelector('#choices .choice').getBoundingClientRect().height > 0, null, { timeout: 20000 });
     for (const width of WIDTHS) {
       await p.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
       await p.waitForTimeout(140);
       const got = await p.evaluate(() => {
         const r = document.getElementById('door').shadowRoot;
         const box = r.getElementById('choices');
-        const cards = [...box.querySelectorAll('.choice')];
-        const titles = cards.map((c) => {
-          const b = c.querySelector('b');
-          const rg = document.createRange(); rg.selectNodeContents(b);
-          const ys = [...rg.getClientRects()].filter((q) => q.width > 0.5).map((q) => Math.round(q.top));
-          return { text: b.textContent, lines: new Set(ys).size, clip: b.scrollWidth - b.clientWidth, right: b.getBoundingClientRect().right };
-        });
         const fbox = r.getElementById('filters');
         const chips = [...fbox.querySelectorAll('button')].map((b) => ({ text: b.textContent, clip: b.scrollWidth - b.clientWidth, right: b.getBoundingClientRect().right }));
         const plus = [...box.querySelectorAll('.makePlus')].map((b) => b.getAttribute('aria-label'));
         const vs = r.querySelector('.verSwitch');
-        return { titles, chips, plus, docX: document.documentElement.scrollWidth - innerWidth, boxX: box.scrollWidth - box.clientWidth, filtersX: fbox.scrollWidth - fbox.clientWidth, vsRight: vs && vs.getClientRects().length ? vs.getBoundingClientRect().right : 0 };
+        return { chips, plus, filtersX: fbox.scrollWidth - fbox.clientWidth, vsRight: vs && vs.getClientRects().length ? vs.getBoundingClientRect().right : 0 };
       });
       const tag = code + ' ' + width + ' 대문';
-      if (got.docX > 1) fails.push(tag + ' 문서 가로 넘침 ' + got.docX);
-      if (got.boxX > 1) fails.push(tag + ' 놀이 판 가로 넘침 ' + got.boxX);
+      const cards = await p.evaluate(measureCards);
+      checkCards(tag, cards, 2);
       if (got.filtersX > 1) fails.push(tag + ' 분류 칩 가로 넘침 ' + got.filtersX);
       if (got.vsRight > width + 1) fails.push(tag + ' 판 고르기 오른쪽 넘침 ' + got.vsRight);
       if (got.plus.length !== 12 || got.plus.some((a) => a !== D.makeWithMyVideo)) fails.push(tag + ' ＋ 읽기 이름 ' + JSON.stringify(got.plus.slice(0, 2)));
       const wantMenu = MENUK.map((k) => D[k]);
-      for (const w of wantMenu) if (!got.titles.some((x) => x.text === w)) fails.push(tag + ' 놀이 이름 없음 ' + w);
-      for (const x of got.titles) {
-        if (!x.text || /undefined|\bnull\b|NaN/.test(x.text)) fails.push(tag + ' 빈 놀이 이름');
-        if (x.clip > 1) fails.push(tag + ' 놀이 이름 잘림 ' + x.text + ' ' + x.clip);
-        if (width <= 390 && x.lines > 2) fails.push(tag + ' 놀이 이름 두 줄 넘음 ' + x.text + ' lines=' + x.lines);
-      }
+      for (const w of wantMenu) if (!cards.cards.some((x) => x.text === w)) fails.push(tag + ' 놀이 이름 없음 ' + w);
       for (const c of got.chips) { if (c.clip > 1) fails.push(tag + ' 분류 칩 잘림 ' + c.text); if (c.right > width + 1) fails.push(tag + ' 분류 칩 화면 밖 ' + c.text); }
-      if (width === 360) {
-        // #790: 넓은 대체 글꼴(자간 .18em·낱말 간격 .3em)에서도 놀이 이름 열둘이 두 줄 안인지 본다(기준은 그대로 두 줄).
-        await p.evaluate(() => { const r = document.getElementById('door').shadowRoot; const old = r.getElementById('ltProbeWide'); if (old) old.remove(); const st = document.createElement('style'); st.id = 'ltProbeWide'; st.textContent = '#choices .choice b{font-family:monospace !important;letter-spacing:.18em !important;word-spacing:.3em !important}'; r.append(st); });
-        await p.waitForTimeout(100);
-        const wide = await p.evaluate(() => {
-          const r = document.getElementById('door').shadowRoot;
-          const rows = [...r.querySelectorAll('#choices .choice b')].map((b) => { const rg = document.createRange(); rg.selectNodeContents(b); const ys = [...rg.getClientRects()].filter((q) => q.width > 0.5).map((q) => Math.round(q.top)); return { text: b.textContent, lines: new Set(ys).size }; });
-          r.getElementById('ltProbeWide')?.remove();
-          return rows;
-        });
-        for (const x of wide) if (x.lines > 2) fails.push(code + ' 360 넓은 글꼴 놀이 이름 두 줄 넘음 ' + x.text + ' lines=' + x.lines);
-      }
+      // 넓은 대체 글꼴(자간 .18em·낱말 간격 .3em). CI 의 고정폭 글꼴 너비(0.6em)와 같은 Courier New 를 먼저 쓴다.
+      await p.evaluate(() => { const st = document.createElement('style'); st.id = 'ltProbeWide'; st.textContent = '#choices .choice b{font-family:"Courier New",monospace !important;letter-spacing:.18em !important;word-spacing:.3em !important}'; document.getElementById('door').shadowRoot.append(st); });
+      await p.waitForTimeout(100);
+      checkCards(tag + ' 넓은 글꼴', await p.evaluate(measureCards), 3);
+      await p.evaluate(() => document.getElementById('door').shadowRoot.getElementById('ltProbeWide').remove());
       if (code !== 'ko') {
         const h = await hangulLeft(p);
         for (const w of h.left) fails.push(tag + ' 코드에 박힌 한글 ' + w);
