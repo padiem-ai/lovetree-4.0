@@ -408,7 +408,7 @@ const LT=(()=>{
    const acts=el('div');acts.style.cssText='display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:10px';
    const go=el('a','yes');go.id='sanctionNoticeRights';go.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;text-decoration:none';
    const close=button('line',T('close'),()=>sanctionBox.close());close.id='sanctionNoticeClose';
-   acts.append(go,close);sanctionBox.append(head,note,acts);sanctionBox.addEventListener('close',()=>{if(sanctionHome&&!sanctionBox.open)Reach.back(sanctionHome);sanctionHome=null});document.body.append(sanctionBox);
+   acts.append(go,close);sanctionBox.append(head,note,acts);sanctionBox.addEventListener('close',()=>{if(sanctionHome&&!sanctionBox.open)Reach.back(sanctionHome,true);sanctionHome=null});document.body.append(sanctionBox);
   }
   const suspended=code==='account_suspended';
   sanctionBox.dataset.kind=code;

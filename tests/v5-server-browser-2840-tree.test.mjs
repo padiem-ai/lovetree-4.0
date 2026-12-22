@@ -1681,3 +1681,65 @@ test('#3063 묶음 3: 화살표·Home·End · 한글 조합 Esc·Enter · 겹친
   }
   assert.deepEqual(phone.errors, []); await phone.ctx.close();
 });
+
+test('#3063 묶음 3: 연 단추가 다시 그려져도 제자리로(먼저 닫은 창이 초점을 가져가지 않는다) · [다시 시도] · 제재 안내를 자판으로(5·5.1)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  let rule = null;
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' }, fail: (path, method) => (rule && rule(path, method)) || 0 });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, press = (k) => p.keyboard.press(k), now = () => p.evaluate(() => K.name(K.now()));
+  const key = await saveTree(dev, { skin: 'mind', name: '초점 트리' });
+  await p.addInitScript(keyLib);
+  const go = async (path, ready) => { await dev.go(path); await p.waitForFunction(() => document.documentElement.classList.contains('up')); await p.waitForFunction(ready); await p.evaluate(() => document.querySelector('#brandHint')?.remove()); };
+  const at = (s) => p.evaluate((q) => { const e = K.find(q); e.scrollIntoView({ block: 'center' }); e.focus({ preventScroll: true }); }, s);
+  const lands = (s, why) => p.waitForFunction((q) => K.now() === K.find(q), s, { timeout: 6000 }).then(() => 1, async () => assert.fail(why + ' — ' + await now()));
+
+  // 1) 묻기를 닫자마자 지도를 열고 닫는다. 느린 기기처럼 하트가 1.5초 동안 거듭 새로 그려져도 [AI] 를 거치지 않고 새 하트에 선다.
+  await go('/v51/tree?t=' + encodeURIComponent(key), () => !!TreePage.tree && !!K.find('.core'));
+  await at('#aiGo'); await press('Enter'); await p.waitForFunction(() => K.now().closest('#askBox')); await press('Escape');
+  await at('.core'); await press('Enter'); await p.waitForFunction(() => K.open('#mapAll'));
+  await p.evaluate(() => { globalThis.__went = []; addEventListener('focusin', (e) => __went.push(K.name(e.composedPath()[0])), true); });
+  await press('Escape'); await p.waitForFunction(() => !K.open('#mapAll'));
+  await p.evaluate(async () => { for (let i = 0; i < 15; i++) { const c = K.find('.core'); if (c) { const box = c.parentNode, next = c.nextSibling; c.remove(); await new Promise((r) => setTimeout(r, 40)); if (box.isConnected) box.insertBefore(c.cloneNode(true), next); } await new Promise((r) => setTimeout(r, 60)); } TreePage.repaint(); });
+  await lands('.core', '거듭 다시 그려진 뒤 새 하트로');
+  assert.deepEqual((await p.evaluate(() => __went)).filter((x) => !x.includes('core')), [], '그사이 다른 곳을 거치지 않는다');
+  // 사용자가 다른 곳으로 옮겼으면 다시 그려져도 가져오지 않는다.
+  await at('#bell'); await p.evaluate(() => TreePage.repaint()); await p.waitForTimeout(300); assert.equal(await now(), '#bell', '옮긴 초점은 그대로');
+
+  // 2) 종 안의 [다시 시도]: Tab 으로 닿고, 또 실패하면 새 [다시 시도] 로, 되면 창 안에 남고, Esc 는 종으로.
+  const retry = (box) => p.evaluate((b) => { const x = document.querySelector(b); return [...x.querySelectorAll('button')].some((e) => e.textContent === '다시 시도' && K.on(e)); }, box);
+  const onRetry = () => p.waitForFunction(() => K.now().textContent === '다시 시도', null, { timeout: 6000 }).then(() => 1, async () => assert.fail('[다시 시도] 로 — ' + await now()));
+  const reach = async (k = 'Tab') => { const went = []; for (let i = 0; i < 60; i++) { went.push(await now()); if (await p.evaluate(() => K.now().textContent === '다시 시도')) return; await press(k); } assert.fail('[다시 시도] 에 Tab 으로 닿는다 — ' + went); };
+  for (const base of ['/v51', '/v5']) {
+    rule = (path) => (path === '/api/community/my-news' ? 500 : 0);
+    await go(base + '/', () => !!K.find('#bell')); await at('#bell'); await press('Enter');
+    await p.waitForFunction(() => document.querySelector('#bellPop').textContent.includes('다시 시도')); await reach(base === '/v5' ? 'Shift+Tab' : 'Tab');      // 5 의 종은 탭이 없어 [바로] 에서 시작한다
+    await p.evaluate(() => { K.now().dataset.old = '1'; }); await press('Enter'); await p.waitForFunction(() => { const b = [...document.querySelectorAll('#bellPop button')].find((e) => e.textContent === '다시 시도'); return b && !b.dataset.old; }); await onRetry();
+    rule = null; await press('Enter'); await p.waitForFunction(() => !document.querySelector('#bellPop').textContent.includes('다시 시도') && document.querySelector('#bellPop').contains(K.now()));
+    await press('Escape'); assert.deepEqual([await now(), await p.evaluate(() => K.open('#bellPop'))], ['#bell', false], base + ': Esc 는 종으로');
+  }
+  // 화면 목록의 [다시 시도]
+  rule = (path) => (path === '/api/public/moments' ? 500 : 0);
+  await go('/v51/trees', () => !!document.querySelector('#trBody .lvTrouble button')); await reach();
+  await p.evaluate(() => { K.now().dataset.old = '1'; }); await press('Enter'); await p.waitForFunction(() => { const b = document.querySelector('#trBody .lvTrouble button'); return b && !b.dataset.old; }); await onRetry(); assert.equal(await retry('#trBody'), true);
+  rule = null; await press('Enter'); await p.waitForFunction(() => !document.querySelector('#trBody .lvTrouble') && K.now() !== document.body && K.on(K.now()), null, { timeout: 6000 });
+
+  // 3) 제재 안내: 다른 창 위에 뜨면 하나씩 닫히고 누르던 자리로 돌아온다. 5.1 은 내 권리 창, 5 는 알림 창.
+  await server.communityRepo.applySanction({ productId: 'lovetree', subjectId: 'subject-a', kind: 'restrict_write', reason: '초점 시험', endsAt: '2099-01-02T03:04:00.000Z', actorSubjectId: 'admin', at: new Date().toISOString() });
+  for (const [base, box] of [['/v51', '#rightsDialog'], ['/v5', '#sanctionNotice']]) {
+    rule = (path, method) => (method === 'PUT' && /\/(reaction|visibility)$/.test(path) ? { status: 403, code: 'member_write_restricted' } : 0);
+    await go(base + '/tree?t=' + encodeURIComponent(key), () => !!TreePage.tree && !!K.find('#treeOpen')); if (base === '/v51') { await p.waitForFunction((b) => document.querySelector(b).open, box); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); }      // 5.1 은 들어오면 저절로 한 번 알린다
+    const refuse = () => p.evaluate(() => { void account.like('share' + 'Q'.repeat(20), 'm-1', true).catch(() => 0); }), shown = () => p.waitForFunction((b) => document.querySelector(b)?.open && document.querySelector(b).contains(K.now()), box, { timeout: 8000 }).catch(async () => assert.fail(base + ' 안내가 뜬다 — ' + await p.evaluate(() => [K.name(K.now()), [...document.querySelectorAll('dialog[open]')].map((d) => d.id + d.innerText.slice(0, 40)), document.querySelector('#toast')?.textContent, document.querySelector('#treeOpen')?.textContent].join(' | ')) + JSON.stringify(server.calls.slice(-5))));
+    const inside = async () => { const n = await p.evaluate((b) => { const all = K.list(document.querySelector(b)); globalThis.__left = new Set(all); __left.delete(K.now()); return all.length; }, box); for (let i = 0; i <= n + 2; i++) { await press('Tab'); await p.evaluate(() => __left.delete(K.now())); } assert.deepEqual(await p.evaluate(() => [...__left].map(K.name)), [], base + ': 안내의 모든 단추에 닿는다'); };
+    // 누른 단추로
+    await at('#treeOpen'); await press('Enter'); await shown(); await inside(); await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); await lands('#treeOpen', base + ': 안내를 닫으면 누른 단추로');
+    // 담기 위에
+    await at('#menu [data-do=add]'); await press('Enter'); await p.waitForFunction(() => K.open('#composer'), null, { timeout: 5000 }).catch(async () => assert.fail(base + ' 담기 ' + await now())); await at(base === '/v5' ? '#close' : '#bringAdd'); await refuse(); await shown();
+    await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); assert.equal(await p.evaluate(() => K.open('#composer')), true, base + ': 담기는 그대로'); await lands(base === '/v5' ? '#close' : '#bringAdd', base + ': 담기 안의 그 자리로');
+    await press('Escape'); await p.waitForFunction(() => !K.open('#composer')); await lands('#menu [data-do=add]', base + ': 담기를 닫으면 [담기] 로');
+    // 종 위에
+    await at('#bell'); await press('Enter'); await p.waitForFunction(() => K.open('#bellPop') && document.querySelector('#bellPop').contains(K.now())); await refuse(); await shown();
+    await press('Escape'); await p.waitForFunction((b) => !document.querySelector(b).open, box); await p.waitForFunction(() => K.open('#bellPop') && document.querySelector('#bellPop').contains(K.now()), null, { timeout: 4000 }); await press('Escape'); await lands('#bell', base + ': 종으로');
+  }
+  assert.deepEqual(dev.errors.filter((x) => !/40[34]|500|Failed to load/.test(x)), [], '화면 오류 0'); await dev.ctx.close();
+});

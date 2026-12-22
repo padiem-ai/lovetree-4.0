@@ -54,7 +54,7 @@ const Reach=(()=>{
         if(last&&p.id!=='myhome'&&all.length&&all.length<=12)return all[0]
       }
       return last&&spare.map(f=>f()).find(seen)||null
-    },{roots:up.filter(p=>p instanceof ShadowRoot),path})
+    },{from:e,roots:up.filter(p=>p instanceof ShadowRoot),path})
   }
   // 닫은 뒤 화면이 (느린 기기에서는 한참 뒤에, 여러 번) 다시 그려지며 연 단추가 새것으로 바뀔 수 있다. 시각을 정해 두지 않고 다시 그려질 때마다 본다.
   // 지켜보는 것은 늘 하나다: 다른 창을 열거나, 초점이 다른 곳으로 가거나, 누르면 끝난다 — 먼저 닫은 창이 나중에 닫은 창의 초점을 가져가지 않는다.
@@ -69,20 +69,21 @@ const Reach=(()=>{
     if(!lost&&a!==me.own)return forget();
     if(!lost&&!me.near)return;
     const home=me.find(),to=home||(lost&&me.late?me.find(true):null);
+    // 연 단추가 이만큼 내내 나오지 않을 때만 가까운 자리에 둔다. 나중에 나오면 그리로 옮긴다.
+    if(home){clearTimeout(me.timer);me.timer=0;me.late=false}else if(lost)me.timer||=setTimeout(()=>{me.late=true;look()},800);
     if(to&&to!==a&&inside(to)){me.own=to;me.near=!home;put(to)}
   }
-  function back(find){
+  function back(find,gentle){      // gentle: 이미 다른 자리에 있으면 그대로 둔다(브라우저가 스스로 돌려놓는 dialog 용)
     forget();
-    const me=after={find,own:null,near:false,late:false,frame:0,eye:new MutationObserver(()=>{me.frame||=requestAnimationFrame(look)})};
+    const me=after={find,own:null,near:false,late:false,timer:0,frame:0,eye:new MutationObserver(()=>{me.frame||=requestAnimationFrame(look)})};
     for(const r of [document.body,...find.roots])me.eye.observe(r,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class','style','disabled']});
-    me.timer=setTimeout(()=>{me.late=true;look()},800);      // 이만큼 나오지 않으면 가까운 자리에 두되, 연 단추가 나오면 그리로 옮긴다
-    const home=find();if(home){me.own=home;if(home!==now())put(home)}
+    const home=find(),a=now();if(home&&(a===home||!gentle||a===document.body||!seen(a))){me.own=home;if(home!==a)put(home)}
     look()
   }
   // [다시 시도] 는 누르는 순간 사라진다. 또 실패해 새 [다시 시도] 가 나오면 그리로, 목록이 나오면 그 목록의 처음으로 간다.
   function again(b){
     const same=trace(b),up=[];for(let p=b.parentNode;p&&p!==document;p=p.parentNode||p.host)if(p.getClientRects)up.push(p);
-    const near=()=>{const box=up.find(p=>p.isConnected&&p.getClientRects().length);return box&&list(box).find(x=>!x.matches(FIELD))||null};
+    const near=()=>{for(const p of up){const x=p.isConnected&&list(p).find(x=>!x.matches(FIELD));if(x)return x}return null};      // 빈 목록이면 그 화면의 첫 단추
     back(Object.assign(last=>same()||(last?near():null),{roots:same.roots,path:same.path}));after.again=true
   }
   let pop=null;                 // 열려 있는 작은 목록 {box, by, find, shut}. 연 단추가 다시 그려졌으면 opener() 가 새것을 준다

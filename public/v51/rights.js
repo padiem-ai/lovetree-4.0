@@ -64,9 +64,9 @@ const Rights=(()=>{
   viewJob++;appealJob++;appealBusy=false;aiBusy=false;checkSeq++;
   d.dataset.view='';d.dataset.mode='';
   const back=opener,home=signalHome;opener=signalHome=null;
-  if(home){Reach.back(home);return}      // #3063 묶음 3: 거절 안내는 누르던 자리로
+  if(home&&!back){Reach.back(home,true);return}      // #3063 묶음 3: 거절 안내는 누르던 자리로
   if(back&&back.isConnected&&back.getClientRects().length)back.focus();
-  else if(typeof Store==='object'&&Store.nick){const go=document.getElementById('meGo');if(go&&go.getClientRects().length)go.focus()}
+  else if(typeof Store==='object'&&Store.nick&&!(Reach.now()!==document.body&&Reach.seen(Reach.now()))){const go=document.getElementById('meGo');if(go&&go.getClientRects().length)go.focus()}
  });
 
  // ---------- 제재 안내와 이의 신청 ----------
@@ -185,6 +185,7 @@ const Rights=(()=>{
   if(!likelyMember())return null;
   checkAt=performance.now();
   const seq=++checkSeq;
+  if(!d.open){const home=auto?Reach.mark(()=>document.getElementById('meGo')):null;signalHome=home?.from?home:null}      // 저절로 뜨는 안내가 닫히면 있던 자리로
   if(!auto)showLoading(T('rt_menu_sanction'));
   const res=await request(SANCTION);
   if(seq!==checkSeq)return null;
@@ -199,8 +200,7 @@ const Rights=(()=>{
  // 이미 다른 창을 보고 있거나 제재 안내를 재는 중이면 그대로 둔다(쓰던 글도 지우지 않는다).
  function onSanctionSignal(){
   if(!likelyMember()||signalJob||d.open)return;
-  signalHome=Reach.mark(()=>document.getElementById('meGo'));
-  signalJob=checkSanction({auto:true}).catch(()=>null).finally(()=>{signalJob=null;if(!d.open)signalHome=null});
+  signalJob=checkSanction({auto:true}).catch(()=>null).finally(()=>{signalJob=null});
  }
  addEventListener('lovetree:sanction',onSanctionSignal);
 
