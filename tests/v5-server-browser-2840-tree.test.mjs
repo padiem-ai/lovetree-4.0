@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners, layTree, layOpen, laySize, layBad } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -1512,6 +1512,145 @@ test('#3063 M4a-2 /v51/ 벚꽃 나무 · 별밤: 모양 바꾸기로 고르면 �
   await gp.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('treeShape').dataset.shape, null, { timeout: 20000 });
   assert.deepEqual(await gp.evaluate(() => [TreePage.tree.skin, document.getElementById('treeShape').dataset.shape]), ['starry', 'starry'], '손님이 공유 링크로 열어도 별밤');
   assert.deepEqual(other.errors, [], '다른 계정 화면 오류 0');
+});
+
+const layBrowser = async (t, opts = {}) => {
+  const server = await startV5Server({ root: SITE, ...opts });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  return { server, browser };
+};
+
+test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·섞기·소리는 [더보기] 안 · 폭이 바뀌어도 재생과 쓰던 댓글이 남는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t), SHARE = 'share' + 'L'.repeat(20);
+  let key = '';
+  for (const lang of LANGS5) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    key = key || await layTree(p);
+    await layOpen(dev, key, lang);
+    for (const [w, h] of [[320, 640], [360, 640], [390, 844], [760, 900], [768, 1024], [844, 390]]) {
+      await laySize(p, w, h);
+      assert.deepEqual(await layBad(p, '#see'), [], lang + ' ' + w);
+      const input = await p.evaluate(() => document.getElementById('sayText').getBoundingClientRect().width);
+      assert.ok(input >= 120, lang + ' ' + w + ': 댓글 칸 ' + input);
+    }
+    await dev.ctx.close();
+  }
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
+  const items = (p) => p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent + (b.hasAttribute('aria-pressed') ? ':' + b.getAttribute('aria-pressed') + ':' + (getComputedStyle(b, '::after').content.includes('✓') ? '✓' : '') : '')));
+  const own = await device(browser, server.origin, { width: 390 }), { p } = own;
+  await layOpen(own, key);
+  await p.locator('#seeMenu').click();
+  assert.deepEqual(await items(p), ['다른 트리로 옮기기', '지우기', '반복:true:✓', '섞기:false:'], '주인의 [더보기]');
+  await p.locator('#momentMenu button', { hasText: '섞기' }).click();
+  await p.locator('#seeMenu').click();
+  assert.ok((await items(p)).includes('섞기:true:✓'), '켜진 것이 메뉴 안에서 보이고 읽힌다');
+  await p.locator('#momentMenu button', { hasText: '섞기' }).click();
+  // 재생 중 화면을 돌려도 영상을 새로 부르거나 멈추지 않고, 쓰던 댓글이 남는다.
+  await p.locator('#seePlay').click();
+  await p.waitForFunction(() => TreePage.playing, null, { timeout: 10000 });
+  await p.locator('#sayText').fill('쓰던 댓글');
+  const before = await p.evaluate(() => ({ loads: window.__yt.loads.length, time: TreePage.time }));
+  for (const [w, h] of [[844, 390], [390, 844], [768, 1024], [390, 844]]) {
+    await laySize(p, w, h);
+    const s = await p.evaluate(() => ({ loads: window.__yt.loads.length, time: TreePage.time, on: TreePage.playing, text: document.getElementById('sayText').value, loop: document.getElementById('seeLoop').getClientRects().length > 0 }));
+    assert.deepEqual([s.loads, s.on, s.text, s.loop], [before.loads, true, '쓰던 댓글', w > 760], w + ': 재생 · 쓰던 글 · 밖의 반복 단추');
+    assert.ok(s.time >= before.time, w + ': 처음으로 돌아가지 않는다');
+  }
+  await p.locator('#seeMenu').click();
+  assert.ok((await items(p)).includes('소리 켜기:true:✓'), '소리 상태도 메뉴 안에 있다');
+  await p.locator('#momentMenu button', { hasText: '소리 켜기' }).click();
+  await p.locator('#seeMenu').click();
+  assert.ok((await items(p)).includes('소리 켜기:false:'), '소리를 껐다');
+  assert.equal(await p.evaluate(() => TreePage.playing), true, '소리를 꺼도 재생은 이어진다');
+  assert.deepEqual(own.errors, []);
+  // 주인이 아닌 사람과 손님: 주인만 쓰는 항목이 없다. 넓은 화면에는 [더보기] 자체가 없다.
+  const other = await device(browser, server.origin, { width: 390, as: 'subject-b' });
+  await layOpen(other, SHARE);
+  const guest = await fGuest(browser, server.origin, 390, server.origin + '/v51/tree?t=' + SHARE + '&lang=ko');
+  await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  for (const who of [other, guest]) {
+    await who.p.locator('#seeMenu').click();
+    assert.deepEqual(await items(who.p), ['반복:true:✓', '섞기:false:'], '주인이 아니면 보기 단추만');
+    await laySize(who.p, 1280, 900);
+    assert.deepEqual(await who.p.evaluate(() => ['seeMenu', 'momentMenu', 'seeLoop', 'seeMix'].map((id) => document.getElementById(id).getClientRects().length > 0)), [false, false, true, true], '넓은 화면은 단추가 제자리에');
+    assert.deepEqual(who.errors, []);
+  }
+});
+
+test('#3063 v51 배치 9: 전체 보기의 떠 있는 댓글·메모 줄이 모양 안의 단추를 덮지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  const dev = await langPage(browser, server.origin, 'ko'), { p } = dev;
+  for (const skin of ['mind', 'list', 'wall']) {
+    const key = await layTree(p, skin);
+    for (const [w, h] of [[360, 640], [390, 844], [768, 1024]]) {
+      await p.setViewportSize({ width: w, height: h });
+      await layOpen(dev, key);
+      await p.locator('#seeBig').click();
+      await p.waitForFunction(() => document.querySelector('.wideBar')?.getClientRects().length, null, { timeout: 5000 });
+      await p.waitForTimeout(300);
+      const gap = await p.evaluate(() => document.querySelector('.wideBar').getBoundingClientRect().top - document.getElementById('treeShape').getBoundingClientRect().bottom);
+      assert.ok(gap >= 0, skin + ' ' + w + ': 모양 아래 끝과 떠 있는 줄 사이 ' + gap);
+    }
+  }
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3063 v51 배치 21: 놀이 결과 화면의 머리줄 단추가 눌려 겹치지 않고 글자가 다 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  for (const lang of ['ko', 'es', 'th']) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    for (const planted of [false, true]) {
+      await dev.go('/v51/?lang=' + lang);
+      await p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick, null, { timeout: 20000 });
+      await p.evaluate(async ({ moments, planted }) => {
+        Store.setResult({ kind: 'play', name: '웃으면 짐', skin: 'love', characterId: 'laugh', moments, play: { id: 'laugh', name: '웃으면 짐', version: 1, mode: '중계', turns: [{ at: 0, choice: '참았다' }], score: 0, result: '끝까지 참았다! 정말 대단해', big: null, custom: false }, dare: '', versus: '' });
+        if (planted) { await Store.saveResult(); LT.swap((await Store.plantResult()).path); } else LT.swap('/result', { play: false, mute: true, from: 'home' });
+      }, { moments: MOMENTS, planted });
+      await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('treeAgain').hidden, null, { timeout: 20000 });
+      for (const w of [761, 768, 900, 1024, 1366]) {
+        await laySize(p, w, 900);
+        for (const where of ['#treeTop', '#seeTop', '#seeMore']) assert.deepEqual(await layBad(p, where), [], lang + ' ' + w + ' ' + where + (planted ? ' 심은 뒤' : ''));
+      }
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});
+
+test('#3063 v51 배치 15: 전체 지도 아래 모양 단추 셋이 크기 단추와 겹치지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  for (const lang of ['ko', 'es']) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    await layOpen(dev, await layTree(p), lang);
+    await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.heart,.core,[data-full]').click());
+    await p.waitForFunction(() => Detail.open, null, { timeout: 5000 });
+    for (const [w, h] of [[768, 1024], [844, 390], [1024, 768], [1199, 800], [1200, 800]]) for (const kind of ['ring', 'story']) {
+      await laySize(p, w, h);
+      await p.locator('.mapKinds [data-kind=' + kind + ']').click();
+      await p.waitForTimeout(150);
+      assert.deepEqual(await layBad(p, '.mapFoot'), [], lang + ' ' + w + ' ' + kind);
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});
+
+test('#3063 v51 배치 담기: 닫기 단추와 링크 칸이 44px 이상이다(/v51/ · /v5/)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  const dev = await langPage(browser, server.origin, 'ko'), { p } = dev;
+  for (const base of ['/v51/', '/v5/']) for (const [w, h] of [[768, 1024], [1366, 768], [844, 390]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await dev.go(base);
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick, null, { timeout: 20000 });
+    await p.evaluate(() => Composer.open());
+    await p.locator('#urlBox input').waitFor();
+    await p.waitForTimeout(150);
+    const m = await p.evaluate(() => Object.fromEntries(['#composerTop #close', '#urlBox input'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [s, Math.min(r.width, r.height)]; })));
+    if (base === '/v51/' || h > 550) assert.ok(m['#composerTop #close'] >= 44, base + ' ' + w + ': 닫기 ' + JSON.stringify(m));
+    assert.ok(m['#urlBox input'] >= 44, base + ' ' + w + ': 링크 칸 ' + JSON.stringify(m));
+  }
+  assert.deepEqual(dev.errors, []);
 });
 
 // ================= #3063 묶음 3: 키보드와 초점 (공용 lang.js 의 Reach) =================
