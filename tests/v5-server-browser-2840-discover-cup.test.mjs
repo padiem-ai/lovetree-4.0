@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont , launchV5BrowserWithYouTubeFake, auditHitOwners } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { installFakeYouTube } from './helpers/tree-2237.mjs';
 
@@ -1164,6 +1164,257 @@ test('#3000 여섯 언어 화면: ?lang=en·ja·es·pt·th 로 홈·트리·놀�
   assert.deepEqual(auditBad, [], '발견·지도·설정·월드컵 관리 빈 값:\n' + auditBad.join('\n'));
   assert.deepEqual(auditOver, [], '발견·지도·설정·월드컵 관리 가로 넘침:\n' + auditOver.join('\n'));
   assert.deepEqual(auditClip, [], '발견·지도·설정·월드컵 관리 단추 글자 잘림:\n' + auditClip.join('\n'));
+});
+
+// ================= #3063 M4b: 러브트리 5.1(/v51/) 보드 · 달력 · 길 =================
+// 트리 화면 시험 파일은 시간이 한도에 가까워, 시간이 남는 이 파일에 둔다. 도구 · 저장 · 되돌리기 · 끌어 바꾸기(휴대폰 꾹 눌러 끌기) · 비공개 · 여섯 말 · 44px 를 본다.
+const day4b = (d, m = 11, y = 2026) => new Date(y, m, d, 12).getTime();
+const save4b = (dev, skin, { n = 6, pre = 'm4b', name = 'M4b tree', memo = '' } = {}) => dev.p.evaluate(async ({ skin, name, ms }) => (await account.save({ name, skin, moments: ms })).key, { skin, name,
+  ms: Array.from({ length: n }, (_, i) => ({ ...MOMENTS[i % 3], momentKey: pre + '-moment-' + String(i + 1).padStart(4, '0'), note: 'M' + (i + 1), videoTitle: 'V' + (i + 1), memo: i === 1 ? memo : '', shape: ['하트', '별', '', '물방울', '멋짐', '귀여움'][i % 6], at: day4b(i === 0 ? 2 : 3 + i * 2) })) });
+const open4b = async (dev, key) => {
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').dataset.shape, null, { timeout: 20000 });
+  await dev.p.waitForTimeout(250);
+};
+const wear4b = async (dev, id) => {
+  await dev.p.evaluate((id) => { document.getElementById('seeShape').click(); const name = SHAPES[id].name; [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === name).click(); }, id);
+  await dev.p.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id, { timeout: 5000 });
+  await dev.p.waitForTimeout(120);
+};
+const clean4b = async (dev, label, within = '#treePage') => {
+  const a = await dev.p.evaluate(auditOverlapOwners, { within }), b = await dev.p.evaluate(auditHitOwners, { within });
+  assert.deepEqual([a.padSteal.map((x) => x.name), a.blocked.map((x) => x.name), a.unreachable, a.smallFront, b.small], [[], [], [], [], []], label + ': 누름 칸 44px · 가로채기 0');
+  assert.ok(b.overflowX <= 1, label + ': 가로 넘침 0');
+};
+const saved4b = (dev, key) => dev.p.evaluate(async (k) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(k))).json()).extras, key);
+const until4b = async (read, ok, label) => { let v; for (let i = 0; i < 60; i += 1) { v = await read(); if (ok(v)) return v; await new Promise((r) => setTimeout(r, 100)); } assert.fail(label + ': ' + JSON.stringify(v)); };
+const mid4b = async (loc) => { const r = await loc.boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+const drag4b = async (dev, a, b) => { await dev.p.mouse.move(...a); await dev.p.mouse.down(); await dev.p.mouse.move(a[0] + 9, a[1] + 4); await dev.p.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { steps: 4 }); await dev.p.mouse.move(...b, { steps: 4 }); await dev.p.mouse.up(); };
+// 손가락 끌기: wait 만큼 꾹 누른 뒤 끈다(진짜 터치 사건 — 브라우저가 화면을 굴리려 하면 여기서 걸린다).
+const touch4b = async (cdp, a, b, wait = 0) => {
+  const at = (x, y) => [{ x, y, id: 1 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(...a) });
+  if (wait) await new Promise((r) => setTimeout(r, wait));
+  for (let i = 1; i <= 8; i += 1) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8) }); await new Promise((r) => setTimeout(r, 16)); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+};
+const order4b = (dev) => dev.p.evaluate(() => TreePage.tree.moments.map((m) => m.note).join(''));
+const serverOrder4b = async (server, key) => (await server.workspace('subject-a')).doc.trees.find((x) => x.id === key).moments.map((m) => m.note).join('');
+const undo4b = async (dev) => { await dev.p.waitForFunction(() => /순서를 바꿨어요/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 5000 }); await dev.p.locator('#toast button').click(); };
+
+test('#3063 M4b /v51/ 보드 · 달력 · 길(1366): 도구 · 끌어 차례 바꾸기와 되돌리기 · 보드와 달력을 잇달아 고쳐도 서로 지우지 않음 · 다시 열어도 그대로', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const key = await save4b(dev, 'board'), other = await save4b(dev, 'board', { pre: 'm4o', name: 'Other board' });
+  await open4b(dev, key);
+  const shape = p.locator('#treeShape'), tool = (id) => shape.locator('[data-tool=' + id + ']');
+  assert.deepEqual(await shape.locator('[data-tool]').evaluateAll((l) => l.map((b) => b.dataset.tool)), ['memo', 'text', 'paper', 'pin', 'yarn', 'feel', 'undo', 'order'], '내 보드의 도구 줄');
+  assert.equal(await tool('undo').isDisabled(), true, '고친 것이 없으면 되돌리기는 잠겨 있다');
+  await p.locator('#seeBig').click(); await p.waitForTimeout(200);
+  await clean4b(dev, '1366 보드(전체 보기)');
+  // 바탕 9색 · 줄 / 민무늬 / 모눈
+  await tool('paper').click();
+  assert.deepEqual([await shape.locator('.fit [data-paper]').count(), await shape.locator('.fit [data-lines]').count()], [9, 3], '바탕 9색과 종이 셋');
+  await clean4b(dev, '1366 보드 바탕 창');
+  await shape.locator('.fit [data-paper="8"]').click(); await shape.locator('.fit [data-lines="2"]').click(); await tool('paper').click();
+  assert.equal(await shape.locator('.fit').count(), 0, '같은 도구를 다시 누르면 창이 닫힌다');
+  assert.deepEqual(await shape.locator('.pinboard').evaluate((b) => [getComputedStyle(b).backgroundColor, b.dataset.lines]), ['rgb(229, 221, 248)', 'grid'], '라벤더 모눈');
+  // 메모지 · 글(크기 · 색 · 지우기) · 되돌리기
+  await tool('memo').click(); await p.keyboard.type('stick'); await p.keyboard.press('Enter');
+  await tool('text').click(); await p.keyboard.type('words'); await p.keyboard.press('Enter');
+  assert.deepEqual(await shape.locator('.word').allTextContents(), ['stick', 'words']);
+  await shape.locator('.word.ink').click(); await shape.locator('.wordBar .wordSize').click(); await shape.locator('.wordBar .wordInk').click();
+  assert.deepEqual(await shape.locator('.word.ink').evaluate((e) => [e.style.fontSize, e.style.color]), ['1.4em', 'rgb(217, 70, 111)'], '글자 크기와 색');
+  await shape.locator('.wordBar .wordX').click();
+  assert.deepEqual(await shape.locator('.word').allTextContents(), ['stick'], '✕ 로 지운다');
+  await tool('undo').click();
+  assert.deepEqual(await shape.locator('.word').allTextContents(), ['stick', 'words'], '되돌리기로 돌아온다');
+  // 핀에서 핀으로 끌면 실, 까닭 적기 · 실 색
+  await drag4b(dev, await mid4b(shape.locator('.card[data-key] .pin').nth(0)), await mid4b(shape.locator('.card[data-key] .pin').nth(2)));
+  await shape.locator('.why.editing').waitFor({ timeout: 4000 }); await p.keyboard.type('because'); await p.keyboard.press('Enter');
+  await tool('yarn').click(); await shape.locator('.fit [data-c="2"]').click(); await shape.locator('.fit [data-dash]').click(); await tool('yarn').click();
+  assert.equal(await shape.locator('.ties .tie').count(), 1, '이은 실만 보인다(저절로 거는 실 없음)');
+  // 감정 거르기는 보는 동안만
+  await tool('feel').click(); await shape.locator('.fit [data-feel="0"]').click();
+  assert.equal(await shape.locator('.card.filteredOut').count(), 5, '설렘이 아닌 카드 다섯이 흐려진다');
+  await shape.locator('.fit [data-feel="-1"]').click(); await tool('feel').click();
+  // 카드의 번호를 다른 카드의 번호에 놓으면 차례가 바뀐다 → 알림의 되돌리기
+  const nums = shape.locator('.card[data-key] .node u');
+  const hidden4b = () => shape.locator('.pinboard').evaluate((b) => [...b.querySelectorAll('.card[data-key] .node u')].filter((u) => { const r = u.getBoundingClientRect(); return b.getRootNode().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== u; }).length);
+  assert.equal(await hidden4b(), 0, '번호(차례 손잡이)가 다른 카드에 가려지지 않는다');
+  await drag4b(dev, await mid4b(nums.nth(0)), await mid4b(nums.nth(3)));
+  assert.equal(await order4b(dev), 'M4M2M3M1M5M6', '1번과 4번이 바뀐다');
+  await until4b(() => serverOrder4b(server, key), (v) => v === 'M4M2M3M1M5M6', '서버 차례');
+  await undo4b(dev);
+  assert.equal(await order4b(dev), 'M1M2M3M4M5M6', '되돌리기');
+  await until4b(() => serverOrder4b(server, key), (v) => v === 'M1M2M3M4M5M6', '서버 차례 되돌림');
+  // 보드를 고치고 바로 달력을 고친다: looks 는 통째로 가는 값이라 서로 지우지 않아야 한다.
+  await tool('paper').click(); await shape.locator('.fit [data-paper="7"]').click(); await tool('paper').click();
+  await wear4b(dev, 'calendar');
+  await shape.locator('.tear').click();
+  await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
+  const shut = async () => { await p.waitForTimeout(150); if (await p.locator('#bigPop:not([hidden]) .bpX').count()) await p.locator('#bigPop .bpX').click(); };      // [전체 보기] 에서 순간이 넘어가면 가운데 작은 창이 열린다(M4a)
+  await shut();
+  let ex = await until4b(() => saved4b(dev, key), (v) => v?.looks?.torn?.length === 1 && v.looks.board?.tone === 7, '보드와 달력이 함께 남는다');
+  assert.deepEqual([ex.looks.board.words.map((w) => w.text), ex.looks.board.ties.map((x) => x.why), ex.looks.board.paper, ex.looks.board.lines, ex.looks.board.yarn], [['stick', 'words'], ['because'], 2, 2, { c: 2, w: 1, dash: true }], '보드의 글 · 실 · 바탕 · 종이 (새 바탕은 /v5/ 에서 가까운 색)');
+  // 달력: 달 칸 · 날 정하기 → D+n → 바꾸기 → 지우기 · 다시 붙이기
+  await clean4b(dev, '1366 달력(전체 보기)');
+  assert.deepEqual([await shape.locator('.cd.has').count(), await shape.locator('.cmNav b').textContent()], [6, '2026.12'], '담은 날 여섯 칸');
+  assert.equal(await shape.locator('.leafday.top .calWhen').count(), 0, '날을 정하기 전에는 세지 않는다');
+  await shape.locator('.setLove').click(); await shape.locator('.loveIn').fill('2026-12-02');
+  await shape.locator('strong.dday, button.dday').waitFor({ timeout: 4000 });
+  assert.equal(await shape.locator('.leafday.top .calWhen').textContent(), 'D+4', '12월 2일이 D+1 → 12월 5일은 D+4');
+  assert.equal(await shape.locator('.cd.love em').textContent(), '그날');
+  await until4b(() => saved4b(dev, key), (v) => v.anniversaryDate === '2026-12-02', '날은 이미 있는 기념일 칸에 남는다');
+  await shape.locator('.dday').click(); await clean4b(dev, '1366 달력 날 메뉴');
+  await shape.locator('[data-love=fix]').click(); await shape.locator('.loveIn').fill('2026-12-01');
+  await p.waitForFunction(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.leafday.top .calWhen')?.textContent === 'D+5', null, { timeout: 4000 });
+  await shape.locator('.dday').click(); await shape.locator('[data-love=off]').click(); await shape.locator('.setLove').waitFor({ timeout: 4000 });
+  ex = await until4b(() => saved4b(dev, key), (v) => v.anniversaryDate === null, '지우면 비운다');
+  assert.ok(!('loveDay' in ex.looks), '날을 looks 에 또 적지 않는다');
+  await shape.locator('.untear').click();
+  await until4b(() => saved4b(dev, key), (v) => v.looks.torn.length === 0 && v.looks.board.words.length === 2, '다시 붙이기 · 보드는 그대로');
+  assert.equal(await p.evaluate(() => TreePage.at), 0, '붙인 장으로 돌아온다'); await shut();
+  await shape.locator('.cmPrev').click(); assert.equal(await shape.locator('.cmNav b').textContent(), '2026.11');
+  await shape.locator('.cmNext').click();
+  await drag4b(dev, await mid4b(shape.locator('.cd.has').nth(0)), await mid4b(shape.locator('.cd.has').nth(2)));
+  assert.equal(await order4b(dev), 'M3M2M1M4M5M6', '달 칸에서 끌어 차례 바꾸기');
+  await undo4b(dev); assert.equal(await order4b(dev), 'M1M2M3M4M5M6');
+  // 길: 길 위에서 감정 고르기 · 길 색 · 끌어 바꾸기 · 되돌리기
+  await wear4b(dev, 'path');
+  await clean4b(dev, '1366 길(전체 보기)');
+  const ink = () => p.evaluate(() => [...document.querySelectorAll('#treeShape .roadLand linearGradient')].slice(0, 1).flatMap((g) => [...g.children].map((s) => s.getAttribute('stop-color'))));
+  assert.deepEqual(await ink(), ['#ff98be', '#ffb454'], '설렘에서 웃음으로 물든다');
+  await p.locator('.roadFeel').nth(2).click();
+  assert.deepEqual([(await ink())[0], await p.locator('.roadFeel[aria-pressed=true]').textContent()], ['#8aceff', '뭉클'], '고른 감정으로 길 색이 바뀐다');
+  await p.locator('.roadFeel').nth(4).click();
+  await until4b(() => saved4b(dev, key), (v) => v.moments['m4b-moment-0001'].shape === '귀여움', '잇달아 골라도 마지막 감정이 남는다');
+  await p.locator('.roadFeel').nth(4).click();
+  assert.equal(await p.locator('.roadFeel[aria-pressed=true]').count(), 0, '다시 누르면 지운다');
+  await drag4b(dev, await mid4b(p.locator('.roadOne').nth(1)), await mid4b(p.locator('.roadOne').nth(4)));
+  assert.equal(await order4b(dev), 'M1M5M3M4M2M6', '길에서 끌어 차례 바꾸기');
+  await undo4b(dev); await until4b(() => serverOrder4b(server, key), (v) => v === 'M1M2M3M4M5M6', '길 되돌리기');
+  // 새로 열어도 그대로 · 다른 트리의 보드는 제 것만
+  await p.waitForTimeout(500);
+  await open4b(dev, key); await wear4b(dev, 'board');
+  assert.deepEqual([await shape.locator('.word').allTextContents(), await shape.locator('.ties .tie').count(), await shape.locator('.pinboard').evaluate((b) => [getComputedStyle(b).backgroundColor, b.dataset.lines])], [['stick', 'words'], 1, ['rgb(216, 232, 246)', 'grid']], '다시 열어도 보드 그대로');
+  await open4b(dev, other);
+  assert.deepEqual([await shape.locator('.word').count(), await shape.locator('.ties .tie').count(), await shape.locator('.pinboard').evaluate((b) => b.dataset.lines), await tool('undo').isDisabled()], [0, 0, 'lined', true], '보드는 트리마다 따로');
+  assert.deepEqual(dev.errors, [], '1366 화면 오류 0');
+});
+
+test('#3063 M4b /v51/ 보드 · 달력 · 길(390): 꾹 눌러 끌기로 차례 바꾸기 · 굴리기는 그대로 · 44px · 넘침 0', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, cdp = await dev.ctx.newCDPSession(p), shape = p.locator('#treeShape');
+  const key = await save4b(dev, 'board', { n: 18 }), first = Array.from({ length: 18 }, (_, i) => 'M' + (i + 1)), swapped = (i, j) => { const a = [...first]; [a[i], a[j]] = [a[j], a[i]]; return a.join(''); };
+  await open4b(dev, key);
+  for (const id of ['board', 'calendar', 'path']) { if (id !== 'board') await wear4b(dev, id); await clean4b(dev, '390 ' + id); }
+  await p.locator('#seeBig').click(); await p.waitForTimeout(250);
+  // 길: 그냥 밀면 굴러가고(차례 그대로), 꾹 눌러 끌면 바뀐다.
+  await clean4b(dev, '390 길(전체 보기)');
+  const road = p.locator('.roadOne');
+  await touch4b(cdp, await mid4b(road.nth(7)), await mid4b(road.nth(1)));
+  await p.waitForTimeout(200);
+  assert.equal(await order4b(dev), first.join(''), '그냥 밀면 차례는 그대로');
+  assert.ok(await p.evaluate(() => document.querySelector('.roadRoll').scrollTop) > 20, '그냥 밀면 길이 굴러간다');
+  await p.evaluate(() => { document.querySelector('.roadRoll').scrollTop = 0; });
+  await touch4b(cdp, await mid4b(road.nth(1)), await mid4b(road.nth(3)), 520);
+  assert.equal(await order4b(dev), swapped(1, 3), '꾹 눌러 끌면 2번과 4번이 바뀐다');
+  await undo4b(dev); assert.equal(await order4b(dev), first.join(''), '되돌리기');
+  // 달력: 달 칸에서 꾹 눌러 끌기
+  await wear4b(dev, 'calendar'); await clean4b(dev, '390 달력(전체 보기)');
+  const cells = shape.locator('.cd.has'); await cells.nth(2).scrollIntoViewIfNeeded();
+  await touch4b(cdp, await mid4b(cells.nth(1)), await mid4b(cells.nth(2)), 520);
+  assert.equal(await order4b(dev), swapped(1, 2), '달 칸에서 꾹 눌러 끌기');
+  await undo4b(dev); assert.equal(await order4b(dev), first.join(''));
+  // 보드: 카드는 손가락을 그대로 따라오고, 번호를 번호에 놓으면 바뀐다. 꾹 누른 뒤 끌어도 끊기지 않는다.
+  await wear4b(dev, 'board'); await clean4b(dev, '390 보드(전체 보기)');
+  const card = shape.locator('.card[data-key]').nth(4), a = await mid4b(card.locator('.node'));
+  await touch4b(cdp, a, [a[0] + 26, a[1] + 14], 700);
+  await p.waitForTimeout(480);
+  const b = await mid4b(card.locator('.node'));
+  assert.ok(Math.abs(b[0] - a[0] - 26) < 8 && Math.abs(b[1] - a[1] - 14) < 8, '꾹 눌렀다 끌어도 카드가 따라온다: ' + [a, b]);
+  const nums = shape.locator('.card[data-key] .node u');
+  await touch4b(cdp, await mid4b(nums.nth(0)), await mid4b(nums.nth(2)), 520);
+  assert.equal(await order4b(dev), swapped(0, 2), '보드에서 번호끼리 바꾸기');
+  await undo4b(dev); await until4b(() => serverOrder4b(server, key), (v) => v === first.join(''), '서버 차례도 되돌아온다');
+  assert.deepEqual(dev.errors, [], '390 화면 오류 0');
+});
+
+test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·손님이 열면 보드의 글 · 실의 까닭 · 메모가 화면에도 서버 응답에도 없다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const owner = await device(browser, server.origin, { width: 1366 }), shareId = 'share' + 'P'.repeat(20);
+  const key = await save4b(owner, 'board', { memo: 'SECRETMEMO' }), secrets = ['SECRETWORD', 'SECRETNOTE', 'SECRETWHY', 'SECRETMEMO', 'SECRETLOOSE'];
+  await owner.p.evaluate(async (k) => {
+    const id = (i) => 'm4b-moment-000' + i;
+    await account.saveTreeExtras(k, { memoOpen: false, anniversaryDate: '2026-12-01', loose: [{ memoKey: 'loose-note-0001', text: 'SECRETLOOSE', from: id(3) }], moments: { [id(2)]: { memo: 'SECRETMEMO', ticks: [{ line: 0, t: 2 }] } },
+      looks: { torn: [id(2)], pins: { 'loose-note-0001': { m: 'board', x: 5, y: 5 } }, board: { spots: {}, words: [{ text: 'SECRETWORD', x: 50, y: 60, z: 1 }, { text: 'SECRETNOTE', x: 30, y: 60, z: 2, k: 1, of: id(1), ox: 0, oy: 0 }], pins: {}, kinds: {}, ties: [{ a: id(1), b: id(2), why: 'SECRETWHY' }], cut: [], paper: 2, tone: 7, lines: 2, yarn: { c: 2, w: 1, dash: false } } } });
+  }, key);
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId });
+  const visit = async (who, views = ['board', 'calendar', 'path']) => {
+    const v = who === 'guest' ? await page(browser, server.origin, { width: 390 }) : await device(browser, server.origin, { width: 1366, as: who });
+    let wire = ''; const reads = [];
+    v.p.on('response', (r) => { if (/\/api\//.test(r.url()) && !/event-stream/.test(r.headers()['content-type'] || '')) reads.push(r.text().then((x) => { wire += r.url() + ' ' + x + '\n'; }).catch(() => {})); });
+    await open4b(v, shareId);
+    const seen = {};
+    for (const id of views) {
+      await wear4b(v, id); await v.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' })); await v.p.evaluate(() => TreePage.play(TreePage.tree.moments[1].momentKey)); await v.p.waitForTimeout(150);
+      seen[id] = await v.p.evaluate(() => { const all = (r) => r.innerHTML + [...r.querySelectorAll('*')].map((e) => e.shadowRoot ? all(e.shadowRoot) : '').join(''); const el = document.getElementById('treeShape'), root = el.querySelector('.limeBox')?.shadowRoot || el; return { html: all(document.body), tools: root.querySelectorAll('[data-tool],.setLove,button.dday,.loveIn,.untear,button.roadFeel,.slip.blank').length, dday: root.querySelector('.dday')?.textContent || '', walk: root.querySelector('.roadWalk')?.textContent || '', bg: root.querySelector('.pinboard') ? getComputedStyle(root.querySelector('.pinboard')).backgroundColor : '', ties: root.querySelectorAll('.tie').length }; });
+      if (who === 'guest') await clean4b(v, who + ' ' + id, '#treeShape');
+    }
+    await Promise.race([Promise.all(reads), v.p.waitForTimeout(2000)]);      // 끝나지 않는 응답은 기다리지 않는다
+    const memory = await v.p.evaluate(() => JSON.stringify(TreePage.tree) + JSON.stringify({ ...localStorage }));
+    return { v, wire, seen, memory };
+  };
+  for (const who of ['subject-b', 'guest']) {
+    const { v, wire, seen, memory } = await visit(who);
+    assert.ok(wire.includes('m4b-moment-0002'), who + ': 트리 응답을 실제로 읽었다');
+    for (const s of secrets) {
+      assert.ok(!wire.includes(s), who + ': 서버 응답에 ' + s + ' 없음'); assert.ok(!memory.includes(s), who + ': 화면 자료에 ' + s + ' 없음');
+      for (const [id, x] of Object.entries(seen)) assert.ok(!x.html.includes(s), who + ' ' + id + ': 화면에 ' + s + ' 없음');
+    }
+    assert.deepEqual([seen.board.tools, seen.calendar.tools, seen.path.tools], [0, 0, 0], who + ': 남의 트리에는 고치는 도구가 없다');
+    assert.deepEqual([seen.board.bg, seen.board.ties], ['rgb(216, 232, 246)', 1], who + ': 바탕과 실은 보인다(까닭만 없음)');
+    assert.match(seen.calendar.dday, /^D\+\d+$/); assert.equal(seen.path.walk, '이 길 따라 걷기');
+    await v.p.locator('.roadWalk').click(); await v.p.waitForTimeout(150);
+    assert.deepEqual([await v.p.evaluate(() => TreePage.at), await v.p.locator('.roadWalk').textContent()], [0, '이어 걷기'], who + ': 따라 걷기');
+    assert.deepEqual(v.errors, [], who + ': 화면 오류 0'); await v.ctx.close();
+  }
+  // 견줌: 주인이 메모를 공개하면 같은 방법으로 찾아진다(시험이 헛돌지 않는다는 확인).
+  await owner.p.evaluate((k) => account.saveTreeExtras(k, { memoOpen: true }), key);
+  const open = await visit('subject-b', ['board']);
+  for (const s of ['SECRETWORD', 'SECRETNOTE', 'SECRETWHY', 'SECRETMEMO']) assert.ok(open.wire.includes(s) && open.seen.board.html.includes(s), '공개하면 보인다: ' + s);
+  assert.ok(!open.wire.includes('SECRETLOOSE'), '떼어 둔 메모는 공개해도 나가지 않는다');
+  assert.deepEqual([...owner.errors, ...open.v.errors], [], '화면 오류 0');
+});
+
+test('#3063 M4b /v51/ 보드 · 달력 · 길: 여섯 말에서 빈 값 · 코드에 박힌 한글 · 넘침 0', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const waiting = new Set(); let key = '';
+  for (const lang of LANGS5) {
+    const dev = await langPage(browser, server.origin, lang); await dev.p.setViewportSize({ width: 390, height: 844 });
+    key ||= await save4b(dev, 'board');
+    await open4b(dev, key); await dev.p.locator('#seeBig').click(); await dev.p.waitForTimeout(200);
+    for (const id of ['board', 'calendar', 'path']) {
+      await wear4b(dev, id);
+      if (id === 'board') await dev.p.locator('#treeShape [data-tool=paper]').click();
+      await clean4b(dev, lang + ' ' + id);
+      const words = await dev.p.evaluate(() => { const el = document.getElementById('treeShape'), root = el.querySelector('.limeBox')?.shadowRoot || el; return [...root.querySelectorAll('*')].flatMap((e) => [e.getAttribute('aria-label') || '', e.getAttribute('title') || '', ...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)]).join(' '); });
+      assert.doesNotMatch(words, /undefined|NaN|Invalid Date/, lang + ' ' + id + ': 빈 값 없음');
+      if (lang !== 'ko') { const left = await hangulLeft(dev.p); assert.deepEqual(left.left, [], lang + ' ' + id + ': 코드에 박힌 한글'); left.pending.forEach((w) => waiting.add(w)); }
+      if (id === 'board') await dev.p.locator('#treeShape [data-tool=paper]').click();
+    }
+    assert.deepEqual(dev.errors, [], lang + ': 화면 오류 0'); await dev.ctx.close();
+  }
+  if (waiting.size) console.log('[v51 M4b] 번역 대기(ko 로 보임): ' + [...waiting].join(', '));
 });
 
 // #3063 M3 러브트리 5.1 러비(/v51/lovees) · 사람(/v51/p/이름) · 팔로우.

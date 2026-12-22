@@ -1392,5 +1392,20 @@ globalThis.LANG={
  "mapByFeel":"감정별",
  "mapInOrder":"차례로",
  "blossomTree":"벚꽃 나무",
- "starryNight":"별밤"
+ "starryNight":"별밤",
+ "boardFeel":"감정",
+ "linedPaper":"줄 종이",
+ "plainPaper":"민무늬",
+ "gridPaper":"모눈",
+ "cream":"크림",
+ "sky":"하늘",
+ "lavender":"라벤더",
+ "textSize":"글자 크기",
+ "textColor":"글자 색",
+ "setLoveDay":"♥ 날 정하기",
+ "loveEdit":"날 바꾸기",
+ "loveOff":"지우기",
+ "untear":"다시 붙이기",
+ "prevMonth":"이전 달",
+ "nextMonth":"다음 달"
 };

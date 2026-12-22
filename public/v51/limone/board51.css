@@ -1,0 +1,45 @@
+/* #3063 M4b: 5.1 기억보드. 디자인 v6.24 의 shape.css · motion.css 에서 보드 규칙만 옮겼다. /v5/limone/motion.css 뒤에 읽는다.
+   누름 칸은 디자인(28~35px)보다 넓혀 모두 44px 로 둔다(#3036). */
+.pinboard[data-lines=plain]{background-image:none}
+.pinboard[data-lines=grid]{background-image:repeating-linear-gradient(0deg,transparent 0 23px,#9e806224 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,#9e806224 23px 24px)}
+.pinboard .card:not(.stay){-webkit-touch-callout:none}
+/* 도구 줄 */
+.board .variant.tools .gap{flex:none;width:1px;height:16px;margin:auto 0;background:#2b261330}
+/* 좁은 칸에서도 도구가 한 줄에 들어가게: [자리대로 차례] 는 그림만, 휴대폰은 모두 그림만(읽기 이름은 남는다) */
+@container(max-width:560px){.board .variant.tools{gap:0}.board .variant.tools .gap{display:none}.board .variant.tools button{padding:0 5px;justify-content:center}.board .variant.tools [data-tool=order] span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
+@container(max-width:400px){.board .variant.tools{left:4px;top:6px;max-width:calc(100% - 8px)}.board .variant.tools button{width:44px;padding:0}}
+@container(max-width:361px){.board .variant.tools [data-tool=order]{display:none}}      /* 휴대폰 작은 칸(342px)에는 일곱 개까지 — 차례 도구는 [전체 보기] 에 있다 */
+.tools [data-tool=undo]:disabled{opacity:.38;cursor:default}
+/* 실: 굵기(--yw) · 점선 */
+.ties .shade{stroke-width:calc(3.6px*var(--yw,1))}.ties .yarn{stroke-width:calc(2.5px*var(--yw,1))}.tie.near .yarn{stroke-width:calc(3.7px*var(--yw,1))}.tie:has(.hit:hover) .yarn{stroke-width:calc(4.6px*var(--yw,1))}
+.ties.dash .yarn{stroke-dasharray:8 7}.ties.dash .core{display:none}
+.pin.connecting{outline:3px solid #ff8cbd;outline-offset:-6px;border-radius:50%;animation:pinWait 1s ease-in-out infinite}@keyframes pinWait{50%{outline-offset:-2px}}
+.pinboard.pinHint .pin{animation:pinHint .45s ease-in-out 4 alternate}
+@keyframes pinHint{from{transform:scale(1);filter:none}to{transform:scale(1.45);filter:drop-shadow(0 0 6px #ff6f96)}}
+@media(prefers-reduced-motion:reduce){.pinboard.pinHint .pin{animation:none;outline:2px solid #ff6f96;outline-offset:-6px;border-radius:50%}.pin.connecting{animation:none}}
+/* 작은 창(바탕 · 핀 · 실 · 감정) */
+.fit{max-width:calc(100% - 16px);box-sizing:border-box}.fit>div{flex-wrap:wrap}
+.fit button{width:44px;height:44px}
+.fit .paper-dot{width:44px;height:44px;background-clip:content-box!important;padding:8px!important;box-shadow:none;border-radius:50%}
+.fit .paper-dot::before{content:"";position:absolute;inset:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #0003;pointer-events:none}
+.fit .paper-dot:hover{background-color:inherit}
+.fit .paper-dot[aria-pressed=true]{outline:3px solid #292923;outline-offset:-6px}
+.fit .word-btn{width:auto;min-width:44px;padding:0 10px;font-size:13.5px;font-weight:720;color:#2b2613;white-space:nowrap}.fit .thick{display:block;width:22px;border-radius:3px;background:#2b2613}
+/* 글과 메모지 */
+.pinboard .word{padding:12px 14px;touch-action:none;-webkit-touch-callout:none}
+.pinboard .word.ink{padding:10px 8px;font-weight:800;letter-spacing:-.01em}
+.pinboard .word.paper{max-width:max(120px,calc(var(--w,200px)*1.05));font-size:clamp(13px,calc(var(--w,200px)*.105),21px)}
+.pinboard .word.picked{outline:2px solid #fa699b;outline-offset:-4px}
+.wordBar{position:absolute;z-index:8100;display:flex;gap:2px;padding:2px;border-radius:24px;background:#fffef8;box-shadow:0 6px 16px #2a180c45}
+.wordBar>button{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;padding:0;color:#24211b;font-family:inherit;font-weight:800;font-size:14px;line-height:1}
+.wordBar .wordX{font-size:20px}.wordBar .wordInk i{width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0004}
+/* 번호를 다른 카드의 번호에 놓으면 차례가 바뀐다 */
+.pinboard .card .node u{cursor:grab;touch-action:none;z-index:3;transition:scale .15s}.can .pinboard .card .node u:hover{scale:1.2}
+.pinboard .card:is(.swapTo,.swapFrom) .node u{scale:1.9;background:var(--lemon);color:#191a11;font-size:0;box-shadow:0 0 0 3px #fff,0 6px 14px #0005}.pinboard .card:is(.swapTo,.swapFrom) .node u:after{content:"↔";font-size:13px;font-weight:800}
+/* 감정 거르기 */
+.pinboard .filteredOut{opacity:.14;filter:saturate(.45);pointer-events:none}.pinboard .filteredOut *{pointer-events:none}.ties .threadFiltered{opacity:.2}
+/* 마우스 고리(장식) */
+.cursorRing{position:absolute;z-index:8300;width:32px;height:32px;border-radius:50%;border:1px solid #fff9;box-shadow:0 0 18px #b870ff61,inset 0 0 10px #ffffff1f;pointer-events:none;translate:-50% -50%;opacity:0;transition:width .16s,height .16s,opacity .2s,border-color .2s}
+.cursorRing.on{opacity:.72}.cursorRing.magnetic{width:48px;height:48px;border-color:#ff8cbd;box-shadow:0 0 28px #ff5c9c8c}.cursorRing.dragging{width:56px;height:56px;border-color:#fff;opacity:.9}
+.pinboard:not(.dim) .cursorRing:not(.magnetic):not(.dragging){border-color:#3c281e6b}
+:host(.clean) .cursorRing{display:none}

@@ -1,0 +1,48 @@
+/* #3063 M4b: 5.1 달력. 디자인 v6.24 의 달 칸 규칙을 옮기고, 뜯는 장 · 단추 줄 · 달 칸이 서로 덮지 않게 칸을 나눴다. 누름 칸은 44px(#3036). */
+.calendar .canvas{grid-template:"pad month" auto "keys month" auto/auto auto;column-gap:clamp(18px,4cqw,56px);row-gap:22px;place-content:center;align-items:center}
+.calendar .pad{grid-area:pad;margin:0;justify-self:center}.calendar .calKeys{grid-area:keys;display:flex;align-items:center;justify-content:center;gap:10px}.calendar .calMonth{grid-area:month}
+.calendar.small .pad{width:min(38cqw,33vh)}.calendar.full .pad{width:min(40cqw,46vh)}
+.calendar :is(.tear,.untear){position:static;translate:none;flex:none;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:#fffefa;color:inherit;font-family:inherit;font-weight:730;font-size:14px;line-height:1;white-space:nowrap;cursor:pointer;box-shadow:0 4px 12px #5f451722}
+.calendar .torn-pile{position:relative;right:auto;bottom:auto;flex:none;width:60px;min-height:44px}.calendar .torn-pile.none{display:none}
+.tearing :is(.tear,.untear){opacity:0}
+.leafday b.calHead{font-size:clamp(17px,2.6cqw,30px);line-height:1.15;text-align:center}
+.leafday small.calWhen{margin-top:-4px;font-size:clamp(13px,1.8cqw,19px);font-weight:700;color:#d9576b;letter-spacing:-.03em}
+/* 달 칸 */
+.calMonth{box-sizing:border-box;width:clamp(332px,40cqw,392px);padding:12px;border-radius:16px;background:#fffefa;box-shadow:0 5px #e9dfd5,0 18px 32px #5f451730;color:#3a3024;font-variant-numeric:tabular-nums}
+.cmTop{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;margin-bottom:4px}
+.dday{font-size:clamp(20px,2.6cqw,28px);font-weight:850;letter-spacing:-.04em;color:#d2405f}
+button.dday{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;border:0;background:none;font-family:inherit;cursor:pointer}button.dday svg{width:15px;height:15px;opacity:.7}
+.setLove{min-height:44px;padding:0 13px;border:1.5px dashed #d2405f;border-radius:22px;background:none;color:#d2405f;font-family:inherit;font-weight:700;font-size:13.5px;line-height:1;cursor:pointer}
+.cmNav{display:flex;align-items:center;gap:2px;margin-left:auto}.cmNav b{min-width:62px;text-align:center;font-size:15px;font-weight:750}
+.cmNav button{width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:#f2e9da;background-clip:content-box;padding:5px;color:#3a3024;font-size:19px;cursor:pointer}
+.loveMenu{position:absolute;left:0;top:calc(100% + 2px);z-index:9;display:flex;gap:6px;padding:7px;border-radius:14px;background:#fff;box-shadow:0 8px 24px #5f451740}.loveMenu[hidden]{display:none}
+.loveMenu button{min-height:44px;padding:0 13px;border:0;border-radius:10px;background:#f4efe6;color:#3a332c;font-family:inherit;font-weight:700;font-size:14px;line-height:1;white-space:nowrap;cursor:pointer}.loveMenu [data-love=off]{color:#c5304f}
+.loveIn{display:block;box-sizing:border-box;width:100%;height:44px;margin:0 0 6px;padding:0 12px;border:0;border-radius:10px;background:#f4efe6;color:#3a332c;color-scheme:light;font-family:inherit;font-weight:600;font-size:15px;line-height:1}.loveIn[hidden]{display:none}
+.cmGrid{display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:0}
+.cmGrid .cd{position:relative;box-sizing:border-box;min-height:44px;aspect-ratio:1;display:grid;place-items:center;padding:0;border:0;border-radius:9px;background:none;color:#7d6f59;font-family:inherit;font-weight:600;font-size:13px;line-height:1}
+.cmGrid .cd.today b{color:#d2405f;font-weight:850}
+.cmGrid .cd.has{cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none}
+.cmGrid .cd.has .frame{position:absolute;inset:2px;width:auto;height:auto;border-radius:7px;overflow:hidden;background:#2b241c}.cmGrid .cd.has img{width:100%;height:100%;object-fit:cover;opacity:.92;display:block}
+.cmGrid .cd.has b{position:absolute;left:5px;top:5px;font-size:11px;font-weight:800;color:#fff;text-shadow:0 1px 2px #000c,0 0 3px #000a}
+.cmGrid .cd.has u{position:absolute;right:3px;bottom:3px;padding:2px 4px;border-radius:6px;background:#ffe04d;color:#1c1a12;text-decoration:none;font-size:11px;font-weight:800}.cmGrid .cd.has u small{margin:0 0 0 1px;font-size:10px;color:inherit}
+.cmGrid .cd.on .frame{outline:3px solid #ff9d00;outline-offset:-1px}
+.cmGrid .cd.love{box-shadow:inset 0 0 0 2px #d2405f}.cmGrid .cd.love em{position:absolute;left:2px;bottom:3px;rotate:-10deg;padding:2px 3px;border-radius:4px;background:#d2405f;color:#fff;font-family:inherit;font-weight:800;font-size:10px;line-height:1;font-style:normal;white-space:nowrap}
+.cmGrid .cd.aim{scale:1.14;z-index:3;outline:4px solid #fa699b}.cmGrid .cd.lifted{opacity:.28}
+/* 좁은 칸: 위에서 아래로 뜯는 장 · 단추 · 달 칸. 넘치면 그 안에서 굴려 본다 */
+@container(max-width:760px){
+ .calendar .canvas{height:100%;box-sizing:border-box;overflow:hidden auto;padding:16px 0;place-content:safe center center;grid-template:"pad" auto "keys" auto "month" auto/auto;row-gap:14px}
+ .calendar.small .pad{width:min(60cqw,27vh)}.calendar.full .pad{width:min(70cqw,34vh)}.calendar .calMonth{width:min(340px,100cqw)}
+ .calendar .leafday{padding:3% 4% 2%;gap:5px;border-top-width:14px}.calendar .leafday .node{width:84%;aspect-ratio:2.5}
+ .calendar .stuck{max-width:44px}
+}
+/* 휴대폰 작은 칸(높이 225px): 달 칸은 [전체 보기] 에서. 뜯는 장 옆에 D+n 과 단추만 둔다 */
+@container(max-width:400px){
+ .calendar.small .canvas{grid-template:"pad month" auto "pad keys" auto/auto auto;gap:6px 14px;padding:0;overflow:hidden}
+ .calendar.small .pad{width:min(52cqw,190px)}.calendar.small .calMonth{width:auto;padding:0;background:none;box-shadow:none;align-self:end}.calendar.small :is(.cmGrid,.cmNav){display:none}.calendar.small .cmTop{justify-content:center;margin:0}
+ .calendar.small .calKeys{flex-direction:column;gap:6px;align-self:start}.calendar.small .torn-pile{display:none}.calendar.small :is(.tear,.untear){padding:0 12px;font-size:13px}
+ .calendar.small .leafday b.calHead{font-size:15px}.calendar.small .leafday>.slip{font-size:12px;padding:3px 8px}
+ .calendar.small .loveMenu{left:auto;right:0;flex-direction:column}
+ .calendar.full .canvas{padding:18px 0 76px}      /* 왼쪽 아래 댓글 · 메모 단추 자리 */
+}
+:host(.clean) .calMonth{background:var(--sheet,#1a1a1a);color:var(--ink);box-shadow:none;border:1px solid var(--rule)}
+:host(.clean) :is(.tear,.untear,.setLove){background:var(--sheet,#1a1a1a);color:var(--ink);border:1px solid var(--rule);box-shadow:none}:host(.clean) .cmGrid .cd{color:var(--soft)}:host(.clean) .cmNav button{background-color:var(--surface);color:var(--ink)}
