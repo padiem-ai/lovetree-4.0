@@ -945,7 +945,9 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   assert.match(menu.privacy.rel, /\bnoopener\b/, '처리방침 noopener'); assert.match(menu.terms.rel, /\bnoopener\b/, '약관 noopener');
   assert.ok(menu.text.includes('계정 탈퇴는 러브트리 4.1 설정에서 할 수 있어요'), '탈퇴 안내 문구');
   assert.match(menu.withdraw.href, /^\/v41\/\?lang=ko&account=1#settings\/handle$/, '4.1 설정으로 가는 링크');
-  assert.ok(menu.missing.includes('5.1에서만 쓰는 값') && menu.missing.includes('들어가지 않아요'), '4.1 백업에 빠지는 값을 화면에 사실대로');
+  assert.ok(menu.missing.includes('들어가지 않아요') && menu.missing.includes('기기 설정'), '파일에 들어가지 않는 기기 설정을 사실대로');
+  assert.ok(menu.missing.includes('메모') && menu.missing.includes('들어가요') && menu.missing.includes('비공개 메모'), '메모는 들어가고 비공개 메모가 있을 수 있다고 알린다');
+  assert.equal(menu.missing.includes('5.1에서만 쓰는 값'), false, '5 값이 파일에 빠진다는 옛 안내를 두지 않는다');
 
   // 2) 기록 내보내기: 4.1 백업과 같은 파일(이름·내용) · 줄이지 않은 원래 기록 전체 · 남의 글/이메일/토큰 0
   const dlP = p.waitForEvent('download', { timeout: 10000 });

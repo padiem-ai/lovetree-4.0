@@ -99,8 +99,10 @@ function parkMemo(home, id, text) {
 // 메모는 원래 트리의 loose 에 from 과 함께 남긴다. 원래 트리가 이 저장에서 사라지면 받는 트리의 loose 에 남긴다.
 // 한도를 넘으면 메모를 버리지 않고 원래 순간 값에 그대로 둔다. 같은 글을 두 번 넣지 않는다.
 // liveTreeIds 가 있으면 그 목록에 없는 원래 트리는 이 저장 뒤에 사라지는 트리로 본다.
+// 원래 트리가 이 저장에서 사라지고 메모를 남길 곳이 없으면 계획은 거절만 돌려주고 아무것도 쓰지 않는다.
 export function planMomentValueMoves(rows, moves, { liveTreeIds = null } = {}) {
   const next = new Map();
+  const refused = [];
   const live = liveTreeIds instanceof Set ? liveTreeIds : Array.isArray(liveTreeIds) ? new Set(liveTreeIds) : null;
   const bag = (treeId) => {
     if (!next.has(treeId)) {
@@ -125,10 +127,12 @@ export function planMomentValueMoves(rows, moves, { liveTreeIds = null } = {}) {
     const strip = source.memoOpen !== true && dest.memoOpen === true;
     const text = typeof raw.memo === 'string' ? raw.memo : '';
     const keepable = text.trim().length > 0 && Array.from(text).length <= MEMO_MOST;
+    const sourceLive = !live || live.has(move.from);
     let parked = false;
-    if (strip && keepable) {
-      const sourceLive = !live || live.has(move.from);
-      parked = parkMemo(sourceLive ? source : dest, move.id, text);
+    if (strip && keepable) parked = parkMemo(sourceLive ? source : dest, move.id, text);
+    if (strip && text.trim().length > 0 && !parked && !sourceLive) {
+      refused.push({ from: move.from, to: move.to, id: move.id });
+      continue;
     }
     const hold = strip && text.trim().length > 0 && !parked;
     if (!Object.hasOwn(dest.moments, move.id)) {
@@ -148,5 +152,6 @@ export function planMomentValueMoves(rows, moves, { liveTreeIds = null } = {}) {
     if (row.inserted) inserts.push({ treeId, moments: row.moments, ...(loose ? { loose } : {}) });
     else updates.push({ treeId, moments: row.moments, ...(loose ? { loose } : {}) });
   }
-  return { updates, inserts };
+  if (refused.length) return { updates: [], inserts: [], refused };
+  return { updates, inserts, refused };
 }

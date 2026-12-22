@@ -33,7 +33,7 @@ test('백업 파일로 내보낸 네 트리의 열 화면을 파일 가져오기
   const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
   try {
     globalThis.document = { createElement: () => ({ click() { downloaded = resolveObjectURL(this.href); } }) };
-    runtime.backup();
+    await runtime.backup();
   } finally {
     if (original) Object.defineProperty(globalThis, 'document', original);
     else delete globalThis.document;

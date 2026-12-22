@@ -152,14 +152,24 @@ const MyData=(()=>{
    if(!answer||!answer.state)throw new Error('workspace');
    // 4.1 이 읽어 들이는 그대로(같은 domain·guard) — 5 의 축약 변환을 쓰지 않는다.
    const {guardWorkspaceState}=await import('/v41/workspace-guard.mjs');
+   const {buildBackupFile, fetchOwnExtras, fileContainsPrivateMemo}=await import('/v41/backup-file.mjs');
    const read=guardWorkspaceState(answer.state);
    if(read.unreadable)throw new Error('unreadable');
-   const url=URL.createObjectURL(new Blob([JSON.stringify(read.state,null,2)],{type:'application/json'}));
+   const ids=(read.state.trees||[]).map(tree=>tree&&tree.id).filter(id=>typeof id==='string'&&id);
+   const loaded=await fetchOwnExtras(ids);
+   const file=buildBackupFile(read.state, loaded.byTree);
+   if(fileContainsPrivateMemo(file)&&!window.confirm(T('md_export_private'))){
+    if(status)status.textContent=T('md_export_note');
+    return;
+   }
+   const url=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}));
    const a=document.createElement('a');a.href=url;a.download='lovetree-draft.json';a.click();
    setTimeout(()=>URL.revokeObjectURL(url),0);
    const skipped=(Number.isSafeInteger(answer.quarantined)&&answer.quarantined>0?answer.quarantined:0)||(read.skipped?.length||0);
-   if(status)status.textContent=T('md_export_done')+(skipped?' '+T('md_export_skipped',{n:skipped}):'');
-   if(typeof LT.toast==='function')LT.toast(T('md_export_done'))
+   let line=T('md_export_done')+(skipped?' '+T('md_export_skipped',{n:skipped}):'');
+   if(loaded.failed)line+=' '+T('md_export_extras_failed',{n:loaded.failed});
+   if(status)status.textContent=line;
+   if(typeof LT.toast==='function')LT.toast(loaded.failed?line:T('md_export_done'))
   }catch{
    if(status)status.textContent=T('md_export_fail');
    if(typeof LT.toast==='function')LT.toast(T('md_export_fail'))
