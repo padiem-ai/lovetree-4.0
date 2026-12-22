@@ -107,8 +107,8 @@ const Taste=(()=>{
    if(ms.length||s.on.includes(k))list.push({k,ms})
   }
   row.hidden=false;edit.textContent=T(keys(n).length?'taste_edit':'taste_pick');
-  chips.hidden=rail.hidden=why.hidden=!list.length;
-  if(!list.length){chips.replaceChildren();rail.replaceChildren();return}
+  chips.hidden=rail.hidden=!list.length;why.textContent='';why.hidden=!others;
+  if(!list.length){chips.replaceChildren();rail.replaceChildren();if(others)why.textContent=T(keys(n).length?'taste_quiet':'taste_empty');return}
   const show=k=>{
    const c=list.find(x=>x.k===k)||list[0];now=c.k;
    chips.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===now));

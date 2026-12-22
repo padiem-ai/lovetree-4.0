@@ -35,8 +35,8 @@ section:not(#hello){min-height:0}
 #feature .arrows{flex:none}
 #filmFail{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:10px;font-size:15px}#filmFail .chip{min-height:44px}
 #feature .tools{margin-top:18px}#feature .tools .pill{height:54px;padding:0 26px;font-size:18px;font-weight:800}
-#growing{min-width:0;min-height:clamp(330px,50vh,700px)}
-.growBox{position:relative}.growBox:is([data-skin=bloom],[data-skin=index]){border-radius:26px;overflow:hidden}
+#growing{min-width:0;min-height:clamp(330px,50vh,700px)}@media(max-width:1000px){#growing{min-height:345px}}
+.growBox{position:relative}.growBox:is([data-skin=bloom],[data-skin=index],[data-skin=lp]){border-radius:26px;overflow:hidden}
 @media(prefers-reduced-motion:reduce){#growing :is(.bloom,.vine) .field .br{stroke-dashoffset:0!important}}
 #feature .screen{background:#000 center/cover no-repeat}
 .growBox[data-skin=mind]{height:clamp(345px,54vh,810px);border-radius:26px;overflow:hidden;background:#1b1a22;--ink:#fffaf2;--card:#26252e;color:#fffaf2}.growBox[data-skin=mind]>div{height:100%}
@@ -63,7 +63,7 @@ section:not(#hello){min-height:0}
 #styles footer{position:static;margin-top:34px;padding:16px 0}#styles footer button{min-height:44px}
 ::slotted(footer){color:var(--muted)}
 @media(max-width:600px){
- #growing{min-height:345px}#moment{padding-bottom:28px}
+ #feature .screen{min-height:0;aspect-ratio:16/9}#moment{padding-bottom:28px}
  .land{--ttl:8.4vw}.land .ttl.mid{--ttl:7.2vw}
  .mHead p{font-size:4.5vw}#reelName{font-size:6vw}
  #feature .tools .pill{width:100%;justify-content:center}

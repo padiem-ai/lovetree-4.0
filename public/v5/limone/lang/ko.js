@@ -1764,6 +1764,8 @@ globalThis.LANG={
  "taste_edit":"취향 고치기",
  "taste_pick":"내 취향 고르기",
  "taste_none":"아직 담은 러비가 없어요. 먼저 담으면 여기에 가장 먼저 나와요",
+ "taste_empty":"좋아하는 것을 고르면 다른 러비가 담은 순간이 여기에 나와요",
+ "taste_quiet":"내 취향에 맞는 다른 러비의 순간이 아직 없어요",
  "taste_first":"첫 순간 담기",
  "taste_why":"내 취향에서 골랐어요",
  "taste_whyN":"내 트리에 {n}번 담아서 골랐어요",

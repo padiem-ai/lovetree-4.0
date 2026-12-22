@@ -1180,7 +1180,7 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
     assert.deepEqual(foot.links, [['개인정보 처리방침', 'https://auth.padiem.net/privacy#lovetree', '_blank', 'noopener'], ['이용약관', 'https://auth.padiem.net/terms', '_blank', 'noopener']], width + ': 손님 첫 화면 약관·처리방침 링크');
     assert.ok(foot.doc <= 0 && foot.sw <= foot.cw, width + ': 손님 첫 화면 가로 넘침 0');
     assert.deepEqual(foot.small, [], width + ': 손님 아래 줄 누름 칸 44px');
-    await g.p.evaluate(() => { const fl = document.getElementById('flow'); fl.scrollTop = fl.scrollHeight; });
+    await g.p.evaluate(() => { const d = document.getElementById('door'); d.scrollTop = d.scrollHeight; });
     await g.p.waitForTimeout(100);
     const vis = await g.p.evaluate(() => { const b = document.getElementById('myDataFoot').getBoundingClientRect(); return { top: b.top, bottom: b.bottom, inner: innerHeight }; });
     assert.ok(vis.top < vis.inner && vis.bottom <= vis.inner + 1, width + ': 아래로 구르면 첫 화면 아래 줄이 보인다 ' + JSON.stringify(vis));

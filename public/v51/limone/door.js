@@ -145,7 +145,7 @@ $$('[data-slide]').forEach(b=>b.onclick=()=>$('#piles').scrollBy({left:+b.datase
 // ---------- 오늘의 트리: 재생기가 다 보일 때만 튼다(소리 없이, 하나만) ----------
 // 친구가 서로 다른 추천 트리 다섯이 차례로 나오고, 트리가 바뀌면 모양도 바뀐다.
 const five=(()=>{const had=new Set(),out=[];trees.forEach((t,i)=>{if(out.length<5&&!had.has(t.characterId)){had.add(t.characterId);out.push(i)}});return out})(),LOOKS=['bloom','mind','lp','index'];
-let cur=0,at=0,seen=false,film=null,awake=false,sound=false,bad=0;
+let slow=0,cur=0,at=0,seen=false,film=null,awake=false,sound=false,bad=0;
 const slot=$('#feature .screen'),today=()=>trees[five[cur]];
 function reel(i,n=0,play=true){
  cur=(i+five.length)%five.length;at=n;
@@ -168,17 +168,19 @@ new IntersectionObserver(([e],me)=>{if(e.isIntersecting&&!near){near=true;me.dis
 new ResizeObserver(()=>{const w=$('#growing').clientWidth;if(near&&w&&Math.abs(w-wide)>8){grown=null;grow()}}).observe($('#growing'));
 function start(){
  film??=makePlayer(slot,{quiet:()=>!sound,state(){},tick(){bad=0},end:next,fail(){film.drop();if(++bad<5&&awake)next();else stuck(true)}});
- stuck(false);film.play(today().moments[at])
+ stuck(false);film.play(today().moments[at]);
+ // 재생기 자체를 못 받아 왔을 때도 검은 칸만 두지 않는다.
+ clearTimeout(slow);if(!window.YT?.Player)slow=setTimeout(()=>{if(awake&&!window.YT?.Player){film.drop();stuck(true)}},8000)
 }
 // 여러 편이 잇따라 안 나오면 그대로 알리고 다시 틀 수 있게 한다.
-function stuck(v){$('#filmFail').hidden=!v;if(v){$('#filmFail span').textContent=T('door51_film');const b=$('#filmFail button');b.textContent=T('loadFailedRetry');b.onclick=()=>{bad=0;start()}}}
+function stuck(v){$('#filmFail').hidden=!v;if(v){$('#filmFail span').textContent=T('door51_film');const b=$('#filmFail button');b.textContent=T('loadFailedRetry');b.onclick=()=>{bad=0;if(!window.YT?.Player){const s=LT.el('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s)}start()}}}
 function next(){if(at+1<today().moments.length)reel(cur,at+1);else reel(cur+1)}
 $('#prior').onclick=()=>reel(cur-1);$('#after').onclick=()=>reel(cur+1);$('#reelName').onclick=()=>openTree(five[cur],at);
 const free=()=>!host.hidden&&!Composer.on&&!Arcade.on&&!document.hidden&&!document.querySelector('dialog[open]');
 function wake(){if(awake||!seen||!free())return;awake=true;if(film?.on&&film.ready)film.resume();else start()}
 function rest(){awake=false;film?.pause()}
 // 위쪽 메뉴에 가려지지 않고 다 보일 때만 튼다.
-new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.97;if(seen)wake();else rest()},{root:host,rootMargin:'-66px 0px 0px 0px',threshold:[0,.5,.97,1]}).observe(slot);
+new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.9;if(seen)wake();else rest()},{root:host,rootMargin:'-66px 0px 0px 0px',threshold:[0,.5,.9,1]}).observe(slot);
 document.addEventListener('visibilitychange',()=>document.hidden?rest():wake());
 
 // ---------- 놀이 ----------
