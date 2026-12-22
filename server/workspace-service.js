@@ -7,6 +7,7 @@ import { ApiError } from './errors.js';
 import { storedTrash, retainTrash, readableTrash, inferredTrash, applyTrashAction, assertTrashItemsWithinLimit } from './workspace-trash.js';
 import { repairTreeValues, preserveOriginalTree, mergeStoredPatch, normalizedPrefsOf, readStoredTree, storedMomentSourcesOf, withStoredMomentSources, storedTreeSourcesOf, withStoredTreeSources, withCopiedMomentSources } from './workspace-stored.js';
 import { summarizeStoredDocument, summaryPrefsOf, openPreviewOf } from './workspace-summary.js';
+import { momentMoves } from './moment-extras-move.js';
 
 const CLIENT_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const LEGACY_PREF_KEYS = new Set(['theme', 'titleDisplay', 'displayName', 'accentColor', 'dateStyle', 'startPlace', 'shareView', 'shareDiscover', 'treeChipOrder', 'bookDisplay', 'shelfView', 'shelfOpenMode', 'homeMoment', 'homeCards', 'boardTheme']);
@@ -238,7 +239,14 @@ function mergeWithFullValidation({ stored, upsert, remove, removeIds, treeOrder,
   return { doc: withQuarantinedTrees({ ...validated, trees }, scan?.quarantined ?? [], scan?.originals), changedTreeIds, validated };
 }
 
-export function createWorkspaceService({ repo, productId, onCommit = null, onAccess = null, rateLimiter = null, onMomentsAdded = null, now = Date.now, makeTrashId }) {
+export function createWorkspaceService({ repo, productId, onCommit = null, onAccess = null, rateLimiter = null, onMomentsAdded = null, now = Date.now, makeTrashId, treeExtras = null }) {
+  // 옮긴 순간이 있을 때만 5 값 저장소를 건드리게 한다. 없는 저장은 번호 대조만 하고 끝난다.
+  function extrasAlongside(subjectId, beforeTrees, afterTrees) {
+    if (!treeExtras || typeof treeExtras.moveMomentValues !== 'function') return null;
+    const moves = momentMoves(beforeTrees, afterTrees);
+    if (!moves.length) return null;
+    return (client) => treeExtras.moveMomentValues({ productId, subjectId, moves }, client);
+  }
   // #538·#1813: 저장이 성공한 뒤 같은 훅에서 공유 행의 순간 수(moment_count)를 동기화한다. 자동 공유 행은 만들지 않는다.
   // B-12(#1068): 훅에 이번 저장에서 바뀐 트리 목록(changedTreeIds)도 넘긴다 — 동기화 질의 수를
   // 바뀐 트리 수에 비례하게 줄이는 데 쓴다.
@@ -411,8 +419,14 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         subjectId: principal.subjectId,
         doc, expectedRevision, clientKey
       };
+      const alongside = extrasAlongside(principal.subjectId, stored?.doc?.trees, doc.trees);
+      const commitBody = (requestHash, count = null) => ({
+        ...write, requestHash,
+        ...(count ? { treeSaveCount: count } : {}),
+        ...(alongside ? { alongside } : {})
+      });
       const currentHash = operationHash ?? requestHashOf(validated, expectedRevision);
-      let outcome = await repo.commit({ ...write, requestHash: currentHash, ...(treeSaveCount ? { treeSaveCount } : {}) });
+      let outcome = await repo.commit(commitBody(currentHash, treeSaveCount));
       if (!operationHash && outcome.status === 'keyConflict') {
         // 옛 서버는 알 수 없는 prefs를 버린 뒤 해시를 기록했다. 그 시절의
         // 알려진 키만 남겨 과거 해시를 비교한다. 새 저장은 항상 전체 설정을 포함한다.
@@ -425,7 +439,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
             .filter(([key]) => keys.has(key)));
           const legacyHash = requestHashOf({ ...validated, prefs }, expectedRevision);
           if (legacyHash === currentHash) continue;
-          outcome = await repo.commit({ ...write, requestHash: legacyHash });
+          outcome = await repo.commit(commitBody(legacyHash));
           if (outcome.status !== 'keyConflict') break;
         }
       }
@@ -535,7 +549,8 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         subjectId: principal.subjectId,
         doc, expectedRevision, clientKey
       };
-      const outcome = await repo.commit({ ...write, requestHash: currentHash });
+      const alongside = extrasAlongside(principal.subjectId, stored?.doc?.trees, doc.trees);
+      const outcome = await repo.commit({ ...write, requestHash: currentHash, ...(alongside ? { alongside } : {}) });
       if (outcome.status === 'revisionConflict') {
         throw new ApiError(409, 'revision_conflict', '다른 곳에서 먼저 저장했어요. 최신 기록을 불러온 뒤 다시 시도해 주세요.', { currentRevision: outcome.currentRevision });
       }

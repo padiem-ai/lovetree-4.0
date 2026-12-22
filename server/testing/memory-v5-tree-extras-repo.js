@@ -1,4 +1,5 @@
 // #3000 묶음 C: 러브트리 5 트리 전용 값 저장소의 메모리 대역(server/db/v5-tree-extras-postgres.js 와 같은 계약).
+import { planMomentValueMoves } from '../moment-extras-move.js';
 // 로컬 시험·화면 시험용. 실제 PostgreSQL 확인은 tests/v5-plays-2884-postgres.test.mjs 가 맡는다.
 export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
   const rows = [];
@@ -46,6 +47,25 @@ export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
     },
     async hasAny({ productId, subjectId }) {
       return rows.some(row => row.productId === productId && row.subjectId === subjectId);
+    },
+    // 작업 기록 저장과 같은 차례에서, 옮긴 순간의 값만 받는 트리로 옮긴다. 메모리 모형은 이 함수가 끝날 때까지 한 번에 적용한다.
+    moveMomentValues({ productId, subjectId, moves }) {
+      if (!Array.isArray(moves) || !moves.length) return { updates: 0, inserts: 0 };
+      const stored = new Map();
+      for (const row of rows) {
+        if (row.productId === productId && row.subjectId === subjectId) stored.set(row.treeId, row.moments || {});
+      }
+      const plan = planMomentValueMoves(stored, moves);
+      for (const update of plan.updates) {
+        const row = find({ productId, subjectId, treeId: update.treeId });
+        if (!row) continue;
+        row.moments = update.moments;
+        row.updatedAt = new Date(now()).toISOString();
+      }
+      for (const insert of plan.inserts) {
+        rows.push(store({ productId, subjectId, treeId: insert.treeId, extras: { extra: { moments: insert.moments } } }));
+      }
+      return { updates: plan.updates.length, inserts: plan.inserts.length };
     },
     async deleteForMissingTrees({ productId, subjectId, treeIds = [] }) {
       const keep = new Set((Array.isArray(treeIds) ? treeIds : []).filter(id => typeof id === 'string' && id));
