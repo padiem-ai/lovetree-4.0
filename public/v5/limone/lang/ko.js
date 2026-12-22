@@ -1118,6 +1118,8 @@ globalThis.LANG={
  "tagSearch":"# 해시태그",
  "followOnly":"팔로우",
  "spanAndLand":"기간 · 나라",
+ "sortLabel":"정렬",
+ "randomReel":"랜덤 보기",
  "allCats":"전체",
  "calDays":"D+{n}",
  "uploadedOn":"영상 올린 날 {x}",

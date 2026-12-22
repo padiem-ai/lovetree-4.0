@@ -1,0 +1,100 @@
+'use strict';
+// #3063 M2: /v51/moments — 순간 카드 목록 · 검색 · 거르기.
+// v6.17 moments.js 의 카드 목록·검색·팔로우만 거르기를 5 의 공개 자료(account.browse)로 옮긴다.
+// 서버에 없는 기간·나라(account.rank)·담은 시각(m.at)이 필요한 정렬과 나라별 거르기는 숨긴다. 카드를 누르면 /v51/reel 로 이어 본다.
+// #2840·#3021: 실제 공개 순간이 있으면 예시 트리(레몬 친구들)는 섞지 않는다. 없을 때만 예시를 보인다.
+const Moments=(()=>{
+ const page=$('moments'),grid=$('mmGrid'),{el,button}=LT;
+ let all=[],list=[],follows=[],drawn=0,turn=0,loaded=0,owner='',lastRandom='';
+ const PAGE=24,keyOf=x=>x.t.key+' '+x.m.momentKey;
+ let sort='hot',words='',matches=Topic.query(''),followOnly=false;
+ // v5 공개 목록에는 담은 시각(m.at)이 없다 — 새로는 서버가 준 차례를 지키고, 다시 피어난은 마음 수로 고른다.
+ async function load(){
+   const got=Store.nick?await account.browse():{trees:[],follows:[]};
+   follows=Array.isArray(got.follows)?got.follows:[];
+   const pub=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments));
+   const real=pub.some(t=>t.moments.some(m=>!m.out));
+   const site=typeof SITE==='object'&&SITE&&Array.isArray(SITE.trees)?SITE.trees:[];
+   const examples=real?[]:site.map((t,i)=>({...t,key:'s'+i,shelf:true,name:t.title||t.name,who:'lemon:'+t.characterId}));
+   const trees=[...pub,...examples];
+   all=trees.flatMap(t=>t.moments.filter(m=>!m.out).map(m=>({m,t,who:People.of(m),likes:m.likes||0})));
+   loaded=performance.now();owner=Store.nick||''
+ }
+ function build(){
+   const bar=$('mmChips'),top=el('div','mmBarTop');
+   const s=el('span','swap mmSort');s.setAttribute('role','group');s.setAttribute('aria-label',T('sortLabel'));
+   [['hot',T('sortHot')],['new',T('sortNew')],['again',T('sortAgain')]].forEach(([k,text])=>{
+     const b=button('',text,()=>{if(sort===k)return;sort=k;paint();pour()});b.dataset.k=k;b.setAttribute('aria-pressed',String(k===sort));s.append(b)
+   });
+   const form=el('form','mmFind');form.setAttribute('role','search');
+   const input=el('input');input.type='search';input.id='mmFind';Topic.field(form,input);
+   input.autocomplete='off';input.spellcheck=false;input.value=words;form.append(input);
+   form.onsubmit=e=>{e.preventDefault();input.blur()};
+   input.oninput=e=>{if(e.isComposing)return;const value=input.value.trim();if(words===value)return;words=value;matches=Topic.query(words);page.scrollTop=0;pour()};
+   input.oncompositionend=()=>input.oninput({});
+   const fol=button('line small mmFol',T('followOnly'),()=>{followOnly=!followOnly;paint();pour()});
+   fol.id='mmFol';
+   const random=button('barAction randomReel',T('randomReel'),()=>watch(),T('randomReel'));
+   random.id='mmRandom';
+   top.append(s,form,fol,random);
+   bar.className='mmBar';bar.replaceChildren(top);paint()
+ }
+ function paint(){
+   const chips=$('mmChips');if(!chips)return;
+   chips.querySelectorAll('.mmSort button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===sort)));
+   const fol=$('mmFol');if(fol)fol.setAttribute('aria-pressed',String(followOnly));
+   const random=$('mmRandom');if(random)random.disabled=!list.length
+ }
+ const said=x=>matches(x.t.name,x.t.subject,x.m.note,x.m.videoTitle,...x.who.map(p=>People.name(p)));
+ const fits=x=>(!followOnly||follows.some(f=>f.who===x.t.who))&&(!words||said(x));
+ // 같은 러비는 한 화면에 셋까지. 넘치는 것은 다음 화면 앞으로(차례는 그대로).
+ function spread(rows,cap=3,size=15){const out=[],rest=rows.slice();while(rest.length){const n=new Map;for(const x of out.slice(-(size-1)))n.set(x.t.who,(n.get(x.t.who)||0)+1);let i=rest.findIndex(x=>(n.get(x.t.who)||0)<cap);if(i<0)i=0;out.push(...rest.splice(i,1))}return out}
+ function ordered(rows){
+   if(sort==='new')return rows.slice().sort((a,b)=>(b.m.at||0)-(a.m.at||0));
+   if(sort==='again'){const week=Date.now()-7*86400000,old=rows.filter(x=>(x.m.at||0)<week),back=old.filter(x=>x.likes>0);return (back.length?back:old.length?old:rows).slice().sort((a,b)=>b.likes-a.likes)}
+   return spread(rows.slice().sort((a,b)=>(b.likes-a.likes)||((b.m.at||0)-(a.m.at||0))))
+ }
+ // 선택은 현재 순서대로, 랜덤은 검색과 필터를 통과한 순간만 섞는다.
+ function watch(x){
+   if(!list.length)return;
+   const keys=list.map(keyOf);
+   if(!x){
+     for(let i=keys.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[keys[i],keys[j]]=[keys[j],keys[i]]}
+     if(keys.length>1&&keys[0]===lastRandom)keys.push(keys.shift());
+     lastRandom=keys[0]
+   }
+   LT.go('/reel',{range:{kind:'cat',label:x?T('moments'):T('randomReel'),keys,first:x?keyOf(x):keys[0],fromGrid:true}})
+ }
+ const near=()=>{const m=$('mmMore');return !m||m.getBoundingClientRect().top<innerHeight+700};
+ function more(){
+   let guard=0;
+   while(drawn<list.length&&near()&&guard++<8){
+     const part=list.slice(drawn,drawn+PAGE);drawn+=part.length;
+     grid.append(...part.map(x=>{
+       const b=Card.moment(x.m,x.t,()=>watch(x),{line:LT.line(x.m)||x.t.name});
+       b.title=LT.list(x.t.name,LT.line(x.m))||x.t.name;b.dataset.k=keyOf(x);return b
+     }))
+   }
+ }
+ function pour(){
+   list=ordered(all.filter(fits));
+   if(words&&sort==='hot')list.sort((a,b)=>Number(matches(b.t.name,b.t.subject))-Number(matches(a.t.name,a.t.subject)));
+   drawn=0;grid.replaceChildren();page.scrollTop=0;
+   const none=!list.length;$('mmNone').hidden=!none;
+   $('mmNone').textContent=none?followOnly&&!follows.length?T('youDontFollowAnyLovees'):words?T('nothingFound'):T('noMomentsYet'):'';
+   paint();more()
+ }
+ page.addEventListener('scroll',more,{passive:true});
+ addEventListener('resize',()=>{if(!page.hidden)more()});
+ return {
+   async draw(){
+     const mark=++turn;
+     if(all.length&&grid.firstChild&&owner===(Store.nick||'')&&performance.now()-loaded<180000){build();more();return}
+     if(owner!==(Store.nick||'')){followOnly=false;all=[];list=[];grid.replaceChildren()}
+     build();
+     try{await load()}catch{LT.toast(T('pleaseTryAgain'));return}
+     if(mark!==turn||page.hidden)return;build();pour()
+   },
+   drop(){++turn},get list(){return list}
+ }
+})();

@@ -15,7 +15,9 @@ const Calm=(()=>{
  function paint(){
    const route=LT.here().split('?')[0],inDoor=!door.hidden;
    item('games').classList.toggle('now',inDoor);
-   const now=menu.querySelector('.now')?.dataset.do||'',look=['/trees','/moments','/lovees'].includes(route)&&KEYS.some(([k])=>k===now)?now:'';
+   // 릴(/reel)도 순간의 큰 글씨 탭에 둔다. 목록에서 이어 보는 동안 아래 메뉴의 [트리] 안 [순간]이 켜져 있다.
+   const lookRoute=route==='/reel'?'/moments':route;
+   const now=menu.querySelector('.now')?.dataset.do||'',look=['/trees','/moments','/lovees'].includes(lookRoute)&&KEYS.some(([k])=>k===now)?now:'';
    if(look)root.dataset.looks=look;else delete root.dataset.looks;
    menu.hidden=door.hidden&&mine.hidden;
    // 휴대폰에서는 순간 · 러비 단추가 [트리] 안에 있으니, 그때 '지금 화면'은 [트리]다.

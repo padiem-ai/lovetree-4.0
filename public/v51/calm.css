@@ -48,7 +48,7 @@
  #menu [aria-current=page] span{box-shadow:0 2px 0 var(--brand,#ffe04d)}
  #menu .add i{width:50px;height:34px;border-radius:15px;background:var(--brand,#ffe04d);color:#1c1a10}
  .typing #menu{display:none}
- .typing :is(#flow,#space,#treesPage,#loveesPage,#personPage,#treePage,#reel,#door){bottom:0}
+ .typing :is(#flow,#space,#treesPage,#loveesPage,#personPage,#treePage,#reel,#moments,#door){bottom:0}
  /* 메뉴가 화면 끝을 가리지 않게(대문 · 손님이 연 트리) */
  #door{bottom:var(--foot)}.guest :is(#treePage,#reel){bottom:var(--foot)}.guest #memoTray{bottom:var(--foot)}
  #toast{bottom:calc(var(--foot) + 14px);max-width:calc(100vw - 24px);white-space:normal;text-align:center}
@@ -59,7 +59,7 @@
  #lookTabs[data-tight]{gap:0;padding:0 6px}#lookTabs[data-tight] button{padding:0 6px}
  #lookTabs[data-tight="2"] button{font-size:19px}#lookTabs:is([data-tight="3"],[data-tight="4"]) button{font-size:17.5px;padding:0 4px}#lookTabs[data-tight="4"] button{font-size:16px}
  #lookTabs [aria-current=page]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--brand,#ffe04d);border-radius:0}
- [data-looks] :is(#treesPage,#loveesPage,#reel){top:108px}
+ [data-looks] :is(#treesPage,#loveesPage,#reel,#moments){top:108px}
  [data-looks] .tall #rlSlot{height:min(calc(100dvh - 56px - 52px - 64px - 54px - 112px),calc((100vw - 60px)*16/9))}
  [data-looks] #rlTop .swap{display:none}
  [data-looks] :is(#trTop,#lvTop) h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
