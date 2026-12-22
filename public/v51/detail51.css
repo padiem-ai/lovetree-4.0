@@ -73,3 +73,6 @@
 .mapTop .mapShut{width:44px;height:44px}.mapSideRow .round{width:44px;height:44px}#mapAll .line.small{min-height:44px}#mapAll .swap button,.mapFoot .mapKinds button{min-height:44px}
 #mapAll .zoomOnly{min-width:44px}.mapGo .round{width:44px!important;height:44px!important}
 .mapGo .round::after,.mapSideRow .round::after,.mapTop .mapShut::after{content:"";position:absolute;inset:0}.mapSideRow .round,.mapTop .mapShut{position:relative}
+/* #3063 v51 배치 14: 지도 카드 제목은 세 줄(칸 92px 그대로), 폰의 좁은 카드는 네 줄까지 */
+.dc .wd{padding:7px 13px 5px}.dc .wd b{-webkit-line-clamp:3}.dc .wd small{line-height:17px}
+@media(max-width:760px){.dc .wd{padding:9px 10px 8px}.dc .wd b{-webkit-line-clamp:4}}

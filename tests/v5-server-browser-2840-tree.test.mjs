@@ -1924,3 +1924,21 @@ test('#3063 v51 배치 12: 회전 카드의 제목이 잘리지 않고 넘기는
   }
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3063 v51 배치 14: 전체 지도 카드의 제목이 잘리지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  for (const lang of ['ko']) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    await layOpen(dev, await layTree(p), lang);
+    await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.heart,.core,[data-full]').click());
+    await p.waitForFunction(() => Detail.open, null, { timeout: 5000 });
+    for (const [w, h] of [[360, 640], [390, 844], [768, 1024]]) for (const kind of ['ring', 'bundle', 'story']) {
+      await laySize(p, w, h);
+      await p.locator('.mapKinds [data-kind=' + kind + ']').click();
+      await p.waitForTimeout(150);
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.dc .wd b')].filter((b) => b.getClientRects().length && b.getBoundingClientRect().left < innerWidth && b.scrollHeight > b.clientHeight + 2).map((b) => b.textContent + ' ' + b.scrollHeight + '>' + b.clientHeight)), [], lang + ' ' + w + ' ' + kind);
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});
