@@ -625,6 +625,29 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     return {id:report.report_id,status:report.status,hidden,resolvedAt:iso(report.resolved_at)};
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
   },
+  // #3063: 이야기책 신고는 같은 신고 표와 감사 기록을 쓰되, 공유 숨김 표에는 넣지 않는다.
+  async moderateStoryReport({productId,reportId,status,visibility,actorSubjectId,reason}){
+   void visibility;
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    await client.query(`SELECT 1 FROM lovetree_community_reports WHERE product_id=$1 AND report_id=$2 FOR UPDATE`,[productId,reportId]);
+    const {rows}=await client.query(
+     `UPDATE lovetree_community_reports SET status=$3,resolved_at=now(),resolved_by=$4
+       WHERE product_id=$1 AND report_id=$2 AND share_id LIKE 'sb.%' AND comment_id IS NULL AND moment_id IS NULL
+       RETURNING *`,
+     [productId,reportId,status,actorSubjectId]
+    );
+    if(!rows[0]){await client.query('ROLLBACK');return null;}
+    await client.query(
+     `INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id,reason)
+      VALUES($1,$2,'report',$2,$3,$4,$5)`,
+     [productId,reportId,status,actorSubjectId,reason||null]
+    );
+    await client.query('COMMIT');
+    return reportRow(rows[0]);
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+  },
   async moderateReport({productId,reportId,status,visibility,actorSubjectId}){
    const client=await pool.connect();
    try{

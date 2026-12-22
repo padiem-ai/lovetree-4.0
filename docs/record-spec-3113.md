@@ -168,7 +168,9 @@
 | `story.moment.start` | 구간 시작 | story-books | 초. 0 이상 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `start` |
 | `story.moment.end` | 구간 끝 | story-books | 초. 시작보다 작으면 시작과 같게 둔다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `end` |
 | `story.moment.links` | 함께 보낸 링크 | story-books | http 주소. 그림·영상 파일 주소와 data 주소는 빼 둔다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `links` |
-| `story.moment.memo` | 고른 메모 | story-books | 글. 2000자. 보내는 사람이 고른 순간만 | 없음 / 읽음 / 같음 | 고른 것만 책에 남는다 | `server/v5-story-book-service.js` `memo` |
+| `story.moment.note` | 고른 한마디 | story-books | 글. 500 UTF-16. 작업 기록의 note. 고른 순간만. 메모와 같으면 한마디만 남긴다 | 없음 / 읽음 / 같음 | 고른 것만 책에 남는다 | `server/v5-story-book-service.js` `note` |
+| `story.moment.memo` | 고른 메모 | story-books | 글. 2000자. 보내는 사람이 고른 순간만. 한마디와 같으면 두지 않는다 | 없음 / 읽음 / 같음 | 고른 것만 책에 남는다 | `server/v5-story-book-service.js` `memo` |
+| `story.operatorHidden` | 운영자가 내린 책 | story-books | 참 또는 거짓. 참이면 링크는 누구에게도 열리지 않는다 | 없음 / 읽음 / 같음 | 보낸 사람의 목록만 | `server/v5-story-book-service.js` `operatorHidden` |
 | `story.treeId` | 어느 트리에서 보냈는지 | story-books | 트리 번호. 책 본문에는 넣지 않는다 | 없음 / 읽음 / 같음 | 보낸 사람의 목록만 | `server/v5-story-book-service.js` `treeId` |
 | `moment.liked` | 이 기기에서 누른 내 마음 | 기기 | 참 또는 없음. 서버로 보내지 않는다. 다른 칸을 고칠 때 끄지 않는다 | 없음 / 읽고 고침 / 같음 | 기기만 | `public/v5/server-api.js` `liked:!!e.liked` |
 | `tree.open` | 이 기기가 기억하는 공개 | 기기 | 참 또는 거짓. 기준은 공개 상태 | 없음 / 읽고 고침 / 같음 | 기기만 | `public/v5/server-api.js` `open:on` |

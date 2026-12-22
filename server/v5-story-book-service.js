@@ -1,6 +1,6 @@
 // #3063 이야기책 보내기. 보낸 때의 책을 표 lovetree_v5_story_books 에 그대로 보관한다.
 // 그 뒤 원래 트리를 고쳐도 책은 바뀌지 않는다. 주소는 sb. 와 43자의 임의 값이라 짐작할 수 없다.
-// 책에는 유튜브 구간, http 링크, 보내는 사람이 고른 메모 글만 담는다.
+// 책에는 유튜브 구간, http 링크, 보내는 사람이 고른 순간의 한마디(note)와 메모만 담는다.
 // 영상 파일·그림 파일·회원 번호·이메일은 넣지 않는다. 새 길은 /api/v5/story-books 뿐이다.
 // 한도(까닭은 STORY_LIMITS 주석):
 //   · 책 하나 60000바이트, 순간 200개, 메모 2000자. 글과 번호만 담으므로 그림 파일을 넣을 자리가 없다.
@@ -23,6 +23,8 @@ export const STORY_LIMITS = Object.freeze({
   moments: 200,
   // 트리 전용 메모와 같은 글자 수.
   memoChars: 2000,
+  // 작업 기록 한마디와 같은 500 UTF-16. 실행본은 그 글을 인용으로 보여주고, 트리로 되돌릴 때 note 에 넣는다.
+  noteChars: 500,
   title: 100,
   momentTitle: 80,
   link: 500,
@@ -44,11 +46,29 @@ const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
 const isPlainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
-function tidy(value, most) {
+function tidyRaw(value) {
   if (typeof value !== 'string') return '';
   const kept = Array.from(value).filter(ch => ch === '\n' || ch === '\u200d' || !UNPRINTABLE.test(ch)).join('').trim();
   if (/data:/i.test(kept)) return '';
-  return Array.from(kept).slice(0, most).join('');
+  return kept;
+}
+
+function tidy(value, most) {
+  return Array.from(tidyRaw(value)).slice(0, most).join('');
+}
+
+function tidyUtf16(value, most) {
+  const kept = tidyRaw(value);
+  if (kept.length <= most) return kept;
+  let end = most;
+  const code = kept.charCodeAt(end - 1);
+  if (code >= 0xD800 && code <= 0xDBFF) end -= 1;
+  return kept.slice(0, end);
+}
+
+// 고른 한마디. 작업 기록이 이미 500 UTF-16 에서 거절해도, 더 긴 글이 오면 지금 시각으로 채우지 않고 500 에서 자른다.
+export function storyNoteOf(value) {
+  return tidyUtf16(typeof value === 'string' ? value : '', STORY_LIMITS.noteChars);
 }
 
 const invalid = (message = '이야기책을 확인해 주세요.') => new ApiError(400, 'invalid_story', message);
@@ -89,7 +109,13 @@ function publicBook(row) {
 }
 
 function listItem(row) {
-  return { bookId: row.bookId, title: row.book?.title || '', treeId: row.treeId, sentAt: row.createdAt };
+  return {
+    bookId: row.bookId,
+    title: row.book?.title || '',
+    treeId: row.treeId,
+    sentAt: row.createdAt,
+    operatorHidden: !!row.hiddenAt
+  };
 }
 
 async function ownerHidden(communityRepo, productId, subjectId) {
@@ -168,7 +194,12 @@ export function createV5StoryBookService({
       item.links = links;
       if (chosen.has(moment.id)) {
         const memo = tidy(typeof extra.memo === 'string' ? extra.memo : '', STORY_LIMITS.memoChars);
-        if (memo) item.memo = memo;
+        const note = storyNoteOf(moment.note);
+        if (note && memo && note === memo) item.note = note;
+        else {
+          if (note) item.note = note;
+          if (memo) item.memo = memo;
+        }
       }
       out.push(item);
       if (out.length > STORY_LIMITS.moments) throw invalid('순간에 담을 수 있는 수를 넘었어요.');
@@ -200,7 +231,7 @@ export function createV5StoryBookService({
   async function loadOpen(bookId, viewerSubjectId) {
     if (typeof bookId !== 'string' || !BOOK_ID.test(bookId)) throw notFound();
     const row = await repo.find({ productId, bookId });
-    if (!row) throw notFound();
+    if (!row || row.hiddenAt) throw notFound();
     if (await ownerHidden(communityRepo, productId, row.subjectId)) throw notFound();
     if (await ownerPending(communityRepo, productId, row.subjectId)) throw notFound();
     if (await pairBlocked(communityRepo, productId, viewerSubjectId, row.subjectId)) throw notFound();

@@ -335,20 +335,22 @@ export function createAccountRepo(pool, { discoverProjection = null } = {}) {
             tables[entry.table] = 0;
             continue;
           }
-          // 남의 답글이 달린 댓글은 지우기 전에 자리로 바꿔 둔다(위 설명). 세는 수는 두 가지를 더한 처리 행 수다.
-          const kept = entry.table === COMMENTS_TABLE ? await keepRepliedCommentsAsPlaceholders(client, { productId, subjectId }) : 0;
-          let removed = 0;
-          try {
-            const result = await client.query(
-              `DELETE FROM ${entry.table} WHERE product_id = $1 AND (${entry.where})`,
-              [productId, subjectId]
-            );
-            removed = result.rowCount;
-          } catch (error) {
-            // 서버가 먼저 바뀌고 표가 아직 없으면 그 표에는 삭제할 줄이 없다. 탈퇴 전체를 되돌리지 않는다.
-            if (!(error && error.code === '42P01' && String(error.message || '').includes(entry.table))) throw error;
+          // #3063: 이야기책 표만 삭제 전에 있는지 본다. PostgreSQL 은 트랜잭션 안에서 42P01 이 한 번 나면,
+          // 그 오류를 잡아도 뒤 질의가 모두 25P02 로 실패해 탈퇴 전체가 취소된다. 다른 표가 없는 것은 그대로 오류다.
+          if (entry.table === 'lovetree_v5_story_books') {
+            const present = await client.query(`SELECT to_regclass($1) AS name`, [entry.table]);
+            if (!present.rows[0]?.name) {
+              tables[entry.table] = 0;
+              continue;
+            }
           }
-          tables[entry.table] = removed + kept;
+          // 남의 답글이 달린 댓글은 삭제하기 전에 자리로 바꿔 둔다(위 설명). 세는 수는 두 가지를 더한 처리 행 수다.
+          const kept = entry.table === COMMENTS_TABLE ? await keepRepliedCommentsAsPlaceholders(client, { productId, subjectId }) : 0;
+          const result = await client.query(
+            `DELETE FROM ${entry.table} WHERE product_id = $1 AND (${entry.where})`,
+            [productId, subjectId]
+          );
+          tables[entry.table] = result.rowCount + kept;
         }
         await order?.refreshActivity(commented);
         await order?.refreshRanks(voted);

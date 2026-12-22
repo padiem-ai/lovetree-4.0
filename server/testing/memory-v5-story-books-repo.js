@@ -5,7 +5,7 @@ export function createMemoryV5StoryBooksRepo({ now = () => new Date() } = {}) {
   const idOf = (productId, bookId) => productId + '\0' + bookId;
   const pub = row => ({
     bookId: row.bookId, subjectId: row.subjectId, treeId: row.treeId,
-    book: copy(row.book), createdAt: row.createdAt
+    book: copy(row.book), createdAt: row.createdAt, hiddenAt: row.hiddenAt || null
   });
   return {
     async insert({ productId, bookId, subjectId, treeId, book }) {
@@ -31,6 +31,12 @@ export function createMemoryV5StoryBooksRepo({ now = () => new Date() } = {}) {
       let n = 0;
       for (const row of books.values()) if (row.productId === productId && row.subjectId === subjectId) n += 1;
       return { missing: false, n };
+    },
+    async setHidden({ productId, bookId, hidden, at }) {
+      const row = books.get(idOf(productId, bookId));
+      if (!row) return { missing: false, found: false, hidden: false, hiddenAt: null };
+      row.hiddenAt = hidden ? (row.hiddenAt || at || new Date(now()).toISOString()) : null;
+      return { missing: false, found: true, hidden: !!row.hiddenAt, hiddenAt: row.hiddenAt };
     },
     async remove({ productId, bookId, subjectId }) {
       const key = idOf(productId, bookId);

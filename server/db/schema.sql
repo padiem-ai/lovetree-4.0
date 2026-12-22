@@ -1599,6 +1599,7 @@ CREATE TABLE IF NOT EXISTS lovetree_v5_story_books (
   tree_id text NOT NULL,
   book jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
+  hidden_at timestamptz,
   PRIMARY KEY (product_id, book_id),
   CONSTRAINT lovetree_v5_story_books_id_len CHECK (book_id ~ '^sb\.[A-Za-z0-9_-]{43}$'),
   CONSTRAINT lovetree_v5_story_books_workspace_fk
@@ -1610,6 +1611,7 @@ CREATE TABLE IF NOT EXISTS lovetree_v5_story_books (
 );
 CREATE INDEX IF NOT EXISTS lovetree_v5_story_books_owner_idx
   ON lovetree_v5_story_books (product_id, subject_id, created_at DESC);
+ALTER TABLE lovetree_v5_story_books ADD COLUMN IF NOT EXISTS hidden_at timestamptz;
 COMMENT ON TABLE lovetree_v5_story_books IS
   'LoveTree 5 story books sent as a snapshot (#3063). Later edits to the source tree do not change the row. No member id or email inside book. No media files.';
 

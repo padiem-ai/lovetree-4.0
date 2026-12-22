@@ -9,14 +9,27 @@ const bookOf = value => {
   try { return JSON.parse(value || '{}'); } catch { return {}; }
 };
 
+const READ_COLS = 'book_id, subject_id, tree_id, book, created_at, hidden_at';
+const READ_COLS_BARE = 'book_id, subject_id, tree_id, book, created_at';
+
 function rowOf(row) {
   return {
     bookId: row.book_id,
     subjectId: row.subject_id,
     treeId: row.tree_id,
     book: bookOf(row.book),
-    createdAt: iso(row.created_at)
+    createdAt: iso(row.created_at),
+    hiddenAt: row.hidden_at ? iso(row.hidden_at) : null
   };
+}
+
+async function readQuery(pool, fullSql, bareSql, params) {
+  try {
+    return await pool.query(fullSql, params);
+  } catch (error) {
+    if (error?.code === '42703') return pool.query(bareSql, params);
+    throw error;
+  }
 }
 
 export function createV5StoryBooksRepo(pool) {
@@ -39,9 +52,10 @@ export function createV5StoryBooksRepo(pool) {
     },
     async find({ productId, bookId }) {
       try {
-        const { rows } = await pool.query(
-          `SELECT book_id, subject_id, tree_id, book, created_at
-             FROM ${V5_STORY_BOOKS_TABLE} WHERE product_id = $1 AND book_id = $2`,
+        const { rows } = await readQuery(
+          pool,
+          `SELECT ${READ_COLS} FROM ${V5_STORY_BOOKS_TABLE} WHERE product_id = $1 AND book_id = $2`,
+          `SELECT ${READ_COLS_BARE} FROM ${V5_STORY_BOOKS_TABLE} WHERE product_id = $1 AND book_id = $2`,
           [productId, bookId]
         );
         return rows[0] ? rowOf(rows[0]) : null;
@@ -52,9 +66,13 @@ export function createV5StoryBooksRepo(pool) {
     },
     async listByOwner({ productId, subjectId, limit = 30 }) {
       try {
-        const { rows } = await pool.query(
-          `SELECT book_id, subject_id, tree_id, book, created_at
-             FROM ${V5_STORY_BOOKS_TABLE}
+        const { rows } = await readQuery(
+          pool,
+          `SELECT ${READ_COLS} FROM ${V5_STORY_BOOKS_TABLE}
+            WHERE product_id = $1 AND subject_id = $2
+            ORDER BY created_at DESC, book_id DESC
+            LIMIT $3`,
+          `SELECT ${READ_COLS_BARE} FROM ${V5_STORY_BOOKS_TABLE}
             WHERE product_id = $1 AND subject_id = $2
             ORDER BY created_at DESC, book_id DESC
             LIMIT $3`,
@@ -75,6 +93,22 @@ export function createV5StoryBooksRepo(pool) {
         return { missing: false, n: Number(rows[0]?.n) || 0 };
       } catch (error) {
         if (missing(error)) return { missing: true, n: 0 };
+        throw error;
+      }
+    },
+    async setHidden({ productId, bookId, hidden, at }) {
+      try {
+        const { rows } = await pool.query(
+          `UPDATE ${V5_STORY_BOOKS_TABLE}
+              SET hidden_at = CASE WHEN $3::boolean THEN COALESCE(hidden_at, $4::timestamptz) ELSE NULL END
+            WHERE product_id = $1 AND book_id = $2
+            RETURNING hidden_at`,
+          [productId, bookId, hidden === true, at || null]
+        );
+        if (!rows[0]) return { missing: false, found: false, hidden: false, hiddenAt: null };
+        return { missing: false, found: true, hidden: !!rows[0].hidden_at, hiddenAt: rows[0].hidden_at ? iso(rows[0].hidden_at) : null };
+      } catch (error) {
+        if (missing(error) || error?.code === '42703') return { missing: true, found: false, hidden: false, hiddenAt: null };
         throw error;
       }
     },
