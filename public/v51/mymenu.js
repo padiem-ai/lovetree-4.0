@@ -1,5 +1,5 @@
 'use strict';
-// #3094 묶음 ㄴ(디자인 v6.24 mymenu.js): 오른쪽 위 내 얼굴을 누르면 열리는 내 메뉴. 화면은 다섯 — 처음(설정 포함) · 언어 · 차단한 러비 · 새 소식 · 사용법.
+// #3094 묶음 ㄴ(디자인 v6.24 mymenu.js): 오른쪽 위 내 얼굴을 누르면 열리는 내 메뉴. 화면은 처음(설정 포함) · 언어 · 차단한 러비 · 새 소식 · 사용법(그 안에 놀이 · 모양).
 // 머리줄의 [내 러비] · [나가기] 두 칸(#quickOut)은 통째로 이 안에 들어온다. 포인트 칸은 없다.
 // 공지는 새로 만들지 않고 4.1 새 소식 자료(/v41/updates.json)를 그대로 읽는다. 마지막으로 본 판도 4.1 과 같은 자리(lt41.updatesSeen)에 적는다.
 const Notices=(()=>{
@@ -34,6 +34,10 @@ const Mine=(()=>{
  const card=(...kids)=>{const c=el('div','mnCard');c.append(...kids.filter(Boolean));return c};
  const seg=(label,rows,now,set)=>{const s=el('div','mnSeg');s.setAttribute('role','group');s.ariaLabel=label;s.append(...rows.map(([k,t])=>{const b=press('',t,()=>{set(k);s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});b.setAttribute('aria-pressed',String(k===now));return b}));return s};
  const sw=(text,on,act)=>{const b=press('mnLi mnSw','',()=>{on=!on;b.setAttribute('aria-pressed',String(on));act(on)});b.append(el('span','',text),el('i','mnKnob'));b.setAttribute('aria-pressed',String(on));return b};
+ // 사용법(#3063 v6.27): 모양은 비슷한 것끼리 묶는다. 묶음에 없는 새 모양은 쓰는 법 글(pal_<모양>)이 있으면 맨 끝 묶음에 들어간다.
+ const GROUPS={tree:['blossom','starry','love','bloom','vine'],flip:['index','book','shelf','lp','calendar'],wide:['mind','board','wall','statue','path','list','cells']},GROUP_NAME={tree:T('useG_tree'),flip:T('useG_flip'),wide:T('useG_wide'),new:T('useG_new')},PARENT={usePlay:'use',useShape:'use'};
+ const how=id=>{const k='pal_'+id,s=String(T(k)||'');return s===k?'':s},shapes=()=>{const all=Object.keys(SHAPES).filter(how),put=Object.values(GROUPS).flat();return [...Object.entries(GROUPS),['new',all.filter(id=>!put.includes(id))]].map(([k,ids])=>({k,ids:ids.filter(id=>all.includes(id))})).filter(g=>g.ids.length)};
+ let plays=()=>[];      // 놀이 목록은 놀이판이 실린 뒤 limone/main.js 가 넘긴다
  const PAGES={
   main(){
    const who=el('div','mnWho'),img=el('img'),to41=el('a','mnLi'),to5=el('a','mnLi'),news=li(T('notices'),'','notice');
@@ -50,14 +54,23 @@ const Mine=(()=>{
   lang(){const c=card(...Lang.rows().map(b=>{b.type='button';b.className='mnLi mnPick';return b}));return [c]},
   blocks(){const c=card();Safe.blocked(c);return [c]},
   notice(){const c=card();Notices.fill(c);return [c]},
-  use(){return [card(...[['useSaveT','useSave'],['useSeeT','useSee'],['useLookT','useLook'],['useFeelT','useFeel'],['useShareT','useShare'],['useMeT','useMe']].map(([k,said],i)=>{const x=el('details','mnFold'),s=el('summary'),ol=el('ol');s.append(el('b','',T(k)));ol.append(...T(said).split('|').map(t=>el('li','',t)));x.name='mnUse';x.open=!i;x.append(s,ol);return x}))]}
+  use(){const count=rows=>T('useCount',{n:rows.flatMap(g=>g.ids).length});return [el('h3','mnG',T('useBasic')),card(...['useSave','useBring','useSee','useLook','useFeel','useShare','useAsk','useSafe','useMe'].map((said,i)=>{const k=said+'T';const x=el('details','mnFold'),s=el('summary'),ol=el('ol');s.append(el('b','',T(k)));ol.append(...T(said).split('|').map(t=>el('li','',t)));x.name='mnUse';x.open=!i;x.append(s,ol);return x})),el('h3','mnG',T('useMore')),card(li(T('plays'),count(plays()),'usePlay'),li(T('useShapeT'),count(shapes()),'useShape'))]},
+  // 놀이는 읽는 것보다 해 보는 것이 빠르다: 이름과 한 줄, 누르면 바로 열린다.
+  usePlay(){return [el('p','mnHow',T('usePlay')),...plays().flatMap(g=>[el('h3','mnG',g.name),card(...g.ids.map(x=>{const b=press('mnLi mnPlay','',()=>{shut();Arcade.open(x.id)}),t=el('span');b.dataset.play=x.id;t.append(el('b','',x.name),el('small','',x.said));b.append(t,el('em','',T('tryIt')));return b}))])]},
+  // 모양: 이름을 누르면 그 묶음 아래에 쓰는 법이 열린다. 한 번에 하나만 열린다.
+  useShape(){
+   const all=[];return shapes().flatMap(g=>{
+    const c=card(),w=el('div','mnChips'),o=el('ol');c.classList.add('mnHows');o.id='mnHow_'+g.k;o.hidden=true;all.push([w,o]);
+    w.append(...g.ids.map(id=>{const b=press('',SHAPES[id].name,()=>{const on=b.getAttribute('aria-expanded')==='true';for(const [x,y] of all){y.hidden=true;x.querySelectorAll('button').forEach(z=>z.setAttribute('aria-expanded','false'))}
+      if(on)return;b.setAttribute('aria-expanded','true');o.replaceChildren(...how(id).split('|').map(t=>el('li','',t)));o.hidden=false;o.scrollIntoView({block:'nearest'})});b.dataset.shape=id;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',o.id);return b}));
+    c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
- const NAMES={main:'myMenu',lang:'language',blocks:'sfBlockedTitle',notice:'notices',use:'howTo'};
+ const NAMES={main:'myMenu',lang:'language',blocks:'sfBlockedTitle',notice:'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT'};
  function draw(k,from=''){
    const head=el('header'),h=el('h2','',T(NAMES[k])),x=press('mnX','',shut,T('close'));h.id='mineTitle';x.innerHTML=icon('close');
-   const back=k!=='main'&&press('mnBack','‹',()=>draw('main',k),T('goBack'));if(back)head.append(back);head.append(h,x);
+   const back=k!=='main'&&press('mnBack','‹',()=>draw(PARENT[k]||'main',k),T('goBack'));if(back)head.append(back);head.append(h,x);
    const body=el('div','mnBody');body.append(...PAGES[k]());d.replaceChildren(head,body);d.scrollTop=0;
-   if(d.open)(back||from&&body.querySelector('[data-to='+from+']')||x).focus()
+   if(d.open)(from&&body.querySelector('[data-to='+from+']')||back||x).focus()
  }
  function open(){
    if(!Store.nick)return LT.login();
@@ -69,5 +82,5 @@ const Mine=(()=>{
  d.addEventListener('close',off);
  let down=false;const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
  d.addEventListener('pointerdown',e=>{down=outside(e)});d.addEventListener('click',e=>{if(down&&outside(e))shut();down=false});
- return {open,shut,get on(){return d.open}}
+ return {open,shut,plays(f){plays=f},get on(){return d.open}}
 })();

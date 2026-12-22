@@ -346,13 +346,13 @@ const LT=(()=>{
  // 2판 머리줄: 메뉴 단추의 첫 칸(i)에 그림을 넣는다(집 · 눈 · 나무 · 놀이 · 사람 · 더하기 · 잎)
  const MENU_ICON={top:'home',browse:'eyes',trees:'tree',games:'game',lovees:'people',add:'more',space:'leaf'};
  document.querySelectorAll('#menu button').forEach(b=>{const i=b.querySelector('i');if(i&&MENU_ICON[b.dataset.do])i.innerHTML=icon(MENU_ICON[b.dataset.do])});
- document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();acts[b.dataset.do]()}));
+ document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();const k=b.dataset.do;if(k!=='light'&&!document.documentElement.classList.contains('up')){late=k;return}acts[k]()}));
  // #3060 A-6: 두 칸 메뉴 — [내 러비]는 원래 계정 창을 열고, [나가기]는 로그아웃한다. 밖을 누르면 닫는다.
  $('quickMe').onclick=()=>me();
  $('quickOutGo').onclick=async()=>{shutQuick();try{await Store.leave();swap('/')}catch{toast(T('pleaseTryAgain'))}};
  document.addEventListener('keydown',e=>{
    if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
-   if(Planting.on)Planting.shut();else if(Composer.on){if(!Composer.step())leave()}else if(!Arcade.on)TreePage.escape()
+   if(Planting.on)Planting.shut();else if(Composer.on){if(!Composer.step())leave()}else if(!globalThis.Arcade?.on)TreePage.escape()   // 놀이판은 맨 나중에 실린다
  });
 
  // #3067: 서버가 /api/account 에 제대로 답하지 못하면(502 upstream_invalid_response·연결 실패) 본문이 빈 채 남지 않게
@@ -369,8 +369,11 @@ const LT=(()=>{
    const login=box.querySelector('#loadFailLogin');login.textContent=T('loadFailedLogin');login.href='/auth/login?next='+encodeURIComponent(base()+'/?lang='+Lang.now)+'&lang='+encodeURIComponent(Lang.now);
    login.onclick=()=>{try{const here=location.pathname+location.search;if(here.startsWith('/v51/')||here.startsWith('/v5/'))sessionStorage.setItem('lt5.next',here)}catch{}};
    $('door').hidden=true;$('myhome').hidden=true;
-   box.hidden=false;document.documentElement.classList.add('up');
+   box.hidden=false;opened(false);
  }
+ // #3063 v6.26: 덜 열렸을 때 누른 메뉴는 마지막 것 하나만 기억했다가 다 열린 뒤 한 번 한다. 그사이 다른 화면으로 갔거나 불러오기에 실패하면 하지 않는다.
+ let late='';window.addEventListener('popstate',()=>{late=''});
+ const opened=run=>{document.documentElement.classList.add('up');const k=late;late='';if(run&&k)acts[k]()};
  async function begin(){
    Places.mount();paintLight();document.querySelectorAll('.plays').forEach(plays);
    if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
@@ -380,7 +383,7 @@ const LT=(()=>{
    const back=account.back();
    if(back&&Store.nick){
      history.replaceState(null,'',back);
-     if(Store.draft())try{const s=await Store.plantDraft();swap(s.path,{at:s.at});return}catch{toast(T('pleaseTryAgain'))}
+     if(Store.draft())try{const s=await Store.plantDraft();swap(s.path,{at:s.at});opened(false);return}catch{toast(T('pleaseTryAgain'))}
    }
    const raw=location.hash.replace(/=+$/,'');
    if(raw){
@@ -388,7 +391,7 @@ const LT=(()=>{
      if(!id)toast(T('cantOpenThisLink'));
      history.replaceState(null,'',at(id?'/tree?g='+id:'/'))
    }
-   show();document.documentElement.classList.add('up')
+   show();opened(true)
    // #3021 6번: /v5/?cup=<번호> 로 열면 그 월드컵 화면을 연다.
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
  }
