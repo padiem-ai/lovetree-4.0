@@ -39,8 +39,8 @@ test('#3063 M0 배포 규칙: /v51/ 미리 보기도 /v5/ 와 같은 방식으�
   assert.equal(routes.include.some((p) => p.startsWith('/v51')), false, '/v51/ 도 함수 없이 정적 파일로만 간다');
 });
 
-test('#3063 M0 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것을 부르며, /v51/ 쪽이 부르는 파일·화면 칸·상대 경로 import 가 모두 있다', async () => {
-  // 1) 금지 목록: 서버 연결·로그인·재생기·사전·그림·글꼴·그림 조각은 /v5/ 한 벌만 둔다(갈라진 파일 목록은 레인마다 늘어 따로 적지 않는다).
+test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것을 부르며, /v51/ 쪽이 부르는 파일·화면 칸·import 가 모두 있다', async () => {
+  // 1) 금지 목록: 서버 연결·로그인·재생기·사전·그림·글꼴·그림 조각은 /v5/ 한 벌만 둔다(갈라진 파일은 레인마다 늘어 허락 목록으로 적지 않는다).
   const BANNED = ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js', 'limone/lang', 'lemon', 'limone/assets', 'fonts', 'limone/views/kit.js'];
   const v51Files = (await readdir(new URL('v51/', root), { recursive: true })).map((p) => String(p).replace(/\\/g, '/'));
   for (const name of BANNED) {
@@ -50,14 +50,25 @@ test('#3063 M0 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ �
   const v51 = await readFile(new URL('v51/index.html', root), 'utf8');
   const v5 = await readFile(new URL('v5/index.html', root), 'utf8');
   assert.ok(v51.startsWith('<!doctype html>'));
+  assert.notEqual(v51.trim(), v5.trim(), 'M1 껍데기는 M0 복사본과 달리 5.1 홈 구조를 가진다');
+  for (const part of ['id="homeMode"', 'id="personalVideos"', 'id="laneForYou"', 'data-t="forYou"', 'data-view="mine"']) {
+    assert.ok(v51.includes(part), '5.1 껍데기에 ' + part);
+  }
+  assert.ok(v5.includes('href="/v5/style.css"') && !v5.includes('/v51/'), '/v5/ 껍데기는 /v51/ 을 부르지 않는다');
   const refs = [...v51.matchAll(/(?:src|href)="(\/[^"#?]+)"/g)].map((m) => m[1]).filter((p) => p.includes('.'));
   assert.ok(refs.length >= 20, '쪽이 부르는 파일 수: ' + refs.length);
   for (const ref of refs) {
     assert.ok(ref.startsWith('/v5/') || ref.startsWith('/v51/') || ref.startsWith('/fonts/') || ref === '/favicon.ico', '/v5/ · /v51/ · 글꼴만 부른다: ' + ref);
     await access(new URL('.' + ref, root));
   }
-  for (const name of ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js', 'app.js', 'style.css']) {
+  for (const name of ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js']) {
     assert.ok(refs.includes('/v5/' + name), '/v5/' + name + ' 를 /v5/ 절대 경로로 부른다');
+  }
+  for (const name of ['app.js', 'home.js', 'hero.js', 'library.js', 'hero.css', 'style.css', 'tree.js', 'tree51.css', 'limone/main.js']) {
+    assert.ok(refs.includes('/v51/' + name), '/v51/' + name + ' 를 /v51/ 절대 경로로 부른다');
+  }
+  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'tree.js', 'limone/main.js']) {
+    assert.equal(refs.includes('/v5/' + name), false, '/v5/' + name + ' 대신 /v51/ 갈라진 파일을 부른다');
   }
   assert.ok(v51.includes('/v5/limone/lang/'), 'limone/lang/* 사전도 /v5/ 절대 경로로 부른다');
   assert.equal(v51.includes('/v51/limone/lang/'), false, '사전 복사본을 부르지 않는다');
@@ -78,6 +89,14 @@ test('#3063 M0 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ �
     }
   }
   assert.deepEqual(misses, [], '/v51/ 상대·절대 경로 import 가 모두 있다');
+  const door = await readFile(new URL('v51/limone/door.js', root), 'utf8');
+  assert.ok(door.includes("sheet('/v51/limone/door.css')"), '5.1 대문은 /v51/ 대문 CSS 를 입는다');
+  assert.equal(door.includes("sheet('/v5/limone/door.css')"), false, '대문 CSS 도 /v51/ 갈라진 것을 쓴다');
+  assert.ok(door.includes("from '/v5/limone/shapes.js'") && door.includes("from '/v5/limone/arcade.js'"), '대문 모듈은 /v5/ 공용 모양·놀이판을 부른다');
+  const app = await readFile(new URL('v51/app.js', root), 'utf8');
+  assert.equal(/\bBASE\b/.test(app.replace(/\/\/.*$/gm, '')), false, '5.1 app.js 는 /v5 BASE 대신 base() 를 쓴다');
+  const hero = await readFile(new URL('v51/hero.js', root), 'utf8');
+  assert.ok(hero.includes("door.href='/v51/door'") && !hero.includes("'/v5/door'"), '5.1 hero 대문 링크는 /v51/door');
 });
 
 async function sampleApi() {
@@ -196,15 +215,17 @@ test('#3000 쓰이는 열쇠: ko 사전에 없으면 실패, 다른 말에 없�
   const { readdirSync, readFileSync } = await import('node:fs');
   const dicts = {};
   for (const code of LANGS5) dicts[code] = await langDict(code);
-  const base = fileURLToPath(new URL('v5/', root));
   const files = [];
-  (function walk(dir) {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      if (e.isDirectory()) { if (!['lang', 'assets', 'games'].includes(e.name)) walk(dir + e.name + '/'); continue; }
-      if (/.(js|html)$/.test(e.name)) files.push([dir + e.name, dir.slice(base.length) + e.name]);
-    }
-  })(base);
-  assert.ok(files.length >= 20, 'v5 파일 수: ' + files.length);
+  for (const [label, url] of [['v5/', new URL('v5/', root)], ['v51/', new URL('v51/', root)]]) {
+    const base = fileURLToPath(url);
+    (function walk(dir) {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (e.isDirectory()) { if (!['lang', 'assets', 'games'].includes(e.name)) walk(dir + e.name + '/'); continue; }
+        if (/.(js|html)$/.test(e.name)) files.push([dir + e.name, label + (dir.slice(base.length) + e.name).replace(/\\/g, '/')]);
+      }
+    })(base);
+  }
+  assert.ok(files.length >= 29, 'v5·v51 파일 수: ' + files.length);
   const used = new Map();
   for (const [file, rel] of files) {
     const src = readFileSync(file, 'utf8');
