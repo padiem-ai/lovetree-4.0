@@ -1375,4 +1375,21 @@ globalThis.LANG={
  "likeNotFound":"이 순간을 찾을 수 없어요. 새로고침한 뒤 다시 눌러 주세요",
  "likeTooFast":"잠시 뒤에 다시 눌러 주세요",
  "likeFailed":"마음을 남기지 못했어요. 다시 시도해 주세요"
+,
+ "homeModeLabel":"홈 보기",
+ "myVideos":"내 영상",
+ "forYou":"나를 위한 순간",
+ "whyMyTrees":"내가 만든 트리",
+ "whyRecentMoments":"내가 최근에 담은 순간",
+ "whyGotTrees":"친구가 보낸 트리",
+ "whyUnplantedPlays":"아직 심지 않은 놀이 결과",
+ "whyLovetreePick":"처음 해 보기 좋은 러브트리 추천 다섯 놀이",
+ "whyFollowedTrees":"팔로우한 러비가 새로 담은 트리",
+ "forYouWhyPeople":"{x} 순간을 많이 담아서, 비슷한 순간 6 · 새로운 순간 4 로 섞었어요",
+ "forYouWhyMix":"러비들이 담은 순간을 섞었어요",
+ "libraryMyTrees":"내 트리 {n} · 누르면 그 트리가 열려요",
+ "librarySavedMoments":"보관한 순간 {n}",
+ "libraryEmpty":"아직 저장한 영상이 없어요",
+ "libraryAllMoments":"순간 전부",
+ "libraryByTree":"트리별"
 };

@@ -3,8 +3,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>LoveTree</title><link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
-<link rel="stylesheet" href="/v5/style.css"><link rel="stylesheet" href="/v5/tree.css"><link rel="stylesheet" href="/v5/reel.css"><link rel="stylesheet" href="/v5/compose/range.css"><link rel="stylesheet" href="/v5/compose/compose.css">
-<link rel="stylesheet" href="/v5/limone76.css"><link rel="stylesheet" href="/v5/browse.css"><link rel="stylesheet" href="/v5/clean.css"><link rel="stylesheet" href="/v5/share.css"><link rel="stylesheet" href="/v5/limone/path.css"><link rel="stylesheet" href="/v5/hero.css"><link rel="stylesheet" href="/v5/guest-hero.css"><link rel="stylesheet" href="/v5/cup-ui.css">
+<link rel="stylesheet" href="/v51/style.css"><link rel="stylesheet" href="/v5/tree.css"><link rel="stylesheet" href="/v5/reel.css"><link rel="stylesheet" href="/v5/compose/range.css"><link rel="stylesheet" href="/v5/compose/compose.css">
+<link rel="stylesheet" href="/v5/limone76.css"><link rel="stylesheet" href="/v5/browse.css"><link rel="stylesheet" href="/v5/clean.css"><link rel="stylesheet" href="/v5/share.css"><link rel="stylesheet" href="/v5/limone/path.css"><link rel="stylesheet" href="/v51/hero.css"><link rel="stylesheet" href="/v5/guest-hero.css"><link rel="stylesheet" href="/v5/cup-ui.css">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <script>try{if(localStorage.getItem('lt72.look')==='clean')document.documentElement.dataset.look='clean'}catch{}</script>
 <script>(()=>{ // #3000·#3031 언어: 주소 ?lang= → 이 탭 세션 → 고른 것(v5 저장 → 4.1 저장) → 브라우저(ko* 면 ko, 그 밖은 en).
@@ -28,12 +28,15 @@
 <!-- 로그인 홈 -->
 <div id="myhome" hidden>
   <!-- 머리줄: 어느 화면에서나 같은 자리. 로고 그림은 brand.js 가 일곱 친구 중 하나로 바꾼다 -->
-  <header id="homeTop"><div class="logo"><button id="brandToggle" type="button" aria-controls="brandChoices" aria-expanded="false"><img src="/v5/limone/assets/mark.svg" alt=""></button><a href="/v5/" data-do="top">LoveTree</a></div>
+  <header id="homeTop"><div class="logo"><button id="brandToggle" type="button" aria-controls="brandChoices" aria-expanded="false"><img src="/v5/limone/assets/mark.svg" alt=""></button><a href="/v51/" data-do="top">LoveTree</a></div>
     <nav id="menu" data-tl="menu"><button data-do="top"><i></i><span data-t="home">홈</span></button><button data-do="browse"><i></i><span data-t="menuBrowse">순간</span></button><button data-do="trees"><i></i><span data-t="trees">트리</span></button><button data-do="games"><i></i><span data-t="plays">놀이</span></button><button data-do="lovees"><i></i><span data-t="menuLovees">러비</span></button><button data-do="add" class="add"><i></i><span data-t="save">담기</span></button><button data-do="space"><i></i><span data-t="menuSpace">나의 공간</span></button></nav>
     <button id="langGo" class="round" data-lang-go data-tl="language" aria-haspopup="true" aria-controls="langPop"></button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button class="round" data-do="light" data-tl="light"></button><button class="line small" id="homeLogin" data-do="login" data-t="logIn">로그인</button><button class="round" id="meGo" data-do="me" data-tl="menuMe" data-tt="menuMe" aria-haspopup="true" aria-controls="quickOut" aria-expanded="false"></button></header>
   <!-- #3060 A-6: 프로필(#meGo)을 누르면 [내 러비] · [나가기] 두 칸 메뉴 -->
   <div id="quickOut" hidden><button type="button" id="quickMe" data-t="menuMe">내 러비</button><button type="button" id="quickOutGo" data-t="logOut">나가기</button></div>
   <main id="flow">
+    <!-- #3063 M1: 로그인 홈 위 [둘러보기 · 내 영상]. 내 영상(personalVideos)은 트리 묶음 → 순간 -->
+    <nav id="homeMode" aria-label="홈 보기" data-tl="homeModeLabel" hidden><button type="button" data-view="browse" data-t="explore">둘러보기</button><button type="button" data-view="mine" data-t="myVideos">내 영상</button></nav>
+    <section id="personalVideos" aria-label="내 영상" data-tl="myVideos" hidden></section>
     <!-- 게스트 홈 hero(hero.js): 로그인 안 한 첫 화면 맨 위. 로그인 홈에서는 숨는다 -->
     <div id="heroSlot" hidden></div>
     <section id="empty" hidden><img src="/v5/lemon/wave.png" alt=""><form class="paste"><input type="text" inputmode="url" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크 붙여넣기" data-tp="pasteAYoutubeLink" data-tl="pasteAYoutubeLink" autocomplete="off" autocapitalize="off" spellcheck="false"></form></section>
@@ -45,10 +48,12 @@
         <div id="nowActs"><button class="yes" id="playNow" data-t="keepWatching">이어 보기</button><button class="line" id="sendThis" data-t="send">보내기</button></div>
       </div>
     </section>
-    <section class="lane" id="laneUnplanted" hidden><header><h2 data-t="laneUnplanted">아직 안 심은 놀이</h2></header><div class="rail"></div></section>
     <section class="lane" id="laneTrees" hidden><header><h2 data-t="myTree">내 트리</h2></header><div class="rail"></div></section>
     <section class="lane" id="laneRecent" hidden><header><h2 data-t="recentlySaved">최근 담은 순간</h2></header><div class="rail"></div></section>
+    <section class="lane" id="laneFresh" hidden><header><h2 data-t="followedTrees">팔로우한 트리</h2></header><div class="rail"></div></section>
+    <section class="lane" id="laneForYou" hidden><header><h2 data-t="forYou">나를 위한 순간</h2></header><p class="laneWhy" hidden></p><div class="cardGrid"></div><button type="button" class="line fyMore" data-t="readMore" hidden>더 보기</button></section>
     <section class="lane" id="laneGot" hidden><header><h2 data-t="treesFromFriends">친구가 보낸 트리</h2></header><div class="rail"></div></section>
+    <section class="lane" id="laneUnplanted" hidden><header><h2 data-t="laneUnplanted">아직 안 심은 놀이</h2></header><div class="rail"></div></section>
     <section class="lane" id="lanePlay" hidden><header><h2 data-t="lovetreePick">러브트리 추천</h2></header><div class="plays"></div></section>
   </main>
   <main id="space" hidden><header><h1 data-t="menuSpace">나의 공간</h1><span class="swap" data-look-swap></span><span class="head-acts"><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a><button class="yes" id="mixGo" hidden data-t="shuffleAll">랜덤으로 이어 보기</button></span></header><div id="mates" hidden></div><div id="plots"></div></main>
@@ -175,8 +180,8 @@
 
 <script src="/v5/lang.js"></script><script src="/v5/site.js"></script><script src="/v5/sample-api.js"></script><script src="/v5/server-api.js"></script><script src="/v5/account.js"></script>
 <script src="/v5/compose/art.js"></script><script src="/v5/compose/base.js"></script><script src="/v5/compose/glue.js"></script><script src="/v5/store.js"></script><script src="/v5/compose/deck.js"></script><script src="/v5/compose/compose.js"></script><script src="/v5/compose/range.js"></script>
-<script src="/v5/app.js"></script><script src="/v5/player.js"></script><script src="/v5/home.js"></script><script src="/v5/hero.js"></script><script src="/v5/plant.js"></script><script src="/v5/space.js"></script><script src="/v5/shape.js"></script><script src="/v5/clean.js"></script><script src="/v5/cheer.js"></script><script src="/v5/share.js"></script><script src="/v5/tree.js"></script><script src="/v5/memo.js"></script><script src="/v5/reel.js"></script><script src="/v5/people.js"></script><script src="/v5/tilt.js"></script><script src="/v5/news.js"></script><script src="/v5/connect.js"></script><script src="/v5/cup-ui.js"></script>
-<script type="module" src="/v5/limone/main.js"></script>
+<script src="/v51/app.js"></script><script src="/v5/player.js"></script><script src="/v51/home.js"></script><script src="/v51/hero.js"></script><script src="/v51/library.js"></script><script src="/v5/plant.js"></script><script src="/v5/space.js"></script><script src="/v5/shape.js"></script><script src="/v5/clean.js"></script><script src="/v5/cheer.js"></script><script src="/v5/share.js"></script><script src="/v5/tree.js"></script><script src="/v5/memo.js"></script><script src="/v5/reel.js"></script><script src="/v5/people.js"></script><script src="/v5/tilt.js"></script><script src="/v5/news.js"></script><script src="/v5/connect.js"></script><script src="/v5/cup-ui.js"></script>
+<script type="module" src="/v51/limone/main.js"></script>
 </body></html>
 
 <!-- #3063 M0: 러브트리 5.1 미리 보기 껍데기. 공용 파일은 /v5/ 절대 경로로 부르고, 갈라질 파일은 M1부터 이 폴더로 옮긴다. -->
