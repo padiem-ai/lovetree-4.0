@@ -53,7 +53,9 @@ async function open({width,height=width===390?844:900,theme,scene,member=true,fu
   body:'<svg xmlns="http://www.w3.org/2000/svg" width="'+thumbWidth+'" height="'+thumbHeight+'"><rect width="100%" height="100%" fill="#a54165"/></svg>'}));
  await page.route('**/youtube-nocookie.com/**',route=>route.fulfill({status:200,contentType:'text/html',body:'<title>YouTube video</title>'}));
  // #2174: 이미 와 본 손님으로 시작한다(회원도 같다). 회원이 처음 방문으로 열리면 카드가 회원 상태 도착 전에 막힌다.
- await page.addInitScript(([t,returning])=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.video-consent','1');if(returning)localStorage.setItem('lt41.homeFirstGuide.261213','1');},[theme,true]);
+ // #2079: 오늘 날짜가 시험 순간의 한 달·1년 전과 겹치면 '다시 만난 순간' 카드가 최근 순간 카드를 대신한다 —
+ // 이 시험은 최근 순간 카드(세로 영상)의 자리를 재므로 그 카드는 오늘 닫은 상태로 둔다(기대값은 그대로).
+ await page.addInitScript(([t,returning])=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.video-consent','1');if(returning)localStorage.setItem('lt41.homeFirstGuide.261213','1');const d=new Date(),pad=n=>String(n).padStart(2,'0');try{localStorage.setItem('lt41.memoryDayDismissed',d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()));}catch{}},[theme,true]);
  const url='http://127.0.0.1:'+globalThis._lt1284port+'/v41/'+(member?'?account=1':'');
  try{
   await page.goto(url,{waitUntil:'domcontentloaded'});
