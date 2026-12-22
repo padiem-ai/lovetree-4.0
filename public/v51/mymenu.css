@@ -1,0 +1,36 @@
+/* 러브트리 5.1 — #3094 묶음 ㄴ(디자인 v6.24 mymenu.css): 내 메뉴 · 언어 · 새 소식 · 사용법 */
+#mine{position:fixed;inset:0 0 auto auto;margin:70px 18px 0 0;width:400px;max-width:none;max-height:calc(100dvh - 90px);padding:16px 16px 20px;border:0;border-radius:28px;background:var(--bg);text-align:left;overflow-y:auto;scrollbar-width:thin;box-shadow:0 26px 70px #0006;letter-spacing:-.035em}
+#mine[open]{align-items:stretch;gap:0}
+#mine::backdrop{background:#0006}
+#mine header{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+#mine h2{flex:1;min-width:0;margin:0 0 0 4px;font-size:23px;font-weight:850;letter-spacing:-.05em}
+#mine :is(.mnX,.mnBack){flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--hush)}#mine .mnBack{font-size:24px;padding-bottom:3px}#mine .mnX .icon{width:19px;height:19px}
+.mnBody{display:grid;grid-template-columns:minmax(0,1fr);gap:11px}
+.mnCard{min-width:0;border-radius:22px;padding:6px 16px;background:var(--card)}
+.mnWho{display:flex;align-items:center;gap:13px;min-width:0;padding:0 4px}.mnWho img{flex:none;width:58px;height:58px;border-radius:50%;padding:5px;object-fit:contain;background:color-mix(in srgb,var(--brand,#ffe04d) 38%,transparent)}.mnWho b{min-width:0;font-size:20px;font-weight:830;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mnG{margin:3px 0 -4px 6px;font-size:14px;font-weight:760;color:var(--soft)}
+.mnLi{display:flex;align-items:center;gap:9px;width:100%;min-height:50px;font-size:16.5px;font-weight:680;text-align:left;text-decoration:none;color:var(--ink);white-space:normal}
+.mnLi span{min-width:0;overflow-wrap:anywhere}.mnLi em{margin-left:auto;flex:none;font-style:normal;font-size:15px;font-weight:620;color:var(--soft)}.mnLi:not(.mnSw):not(.mnPick) em:after{content:"›";margin-left:8px;font-size:20px;line-height:1}
+.mnCard>*+*{border-top:1px solid var(--line)}.mnCard>.mnSeg{margin:8px 0}.mnSeg+*{border-top:0}
+.mnPick[aria-pressed=true]:after{content:"✓";margin-left:auto;font-weight:800}
+.mnDot{flex:none;width:8px;height:8px;border-radius:50%;background:#ff6f93}
+.mnSeg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:4px;border-radius:18px;background:var(--hush)}
+.mnSeg button{min-height:44px;padding:4px 10px;border-radius:14px;font-size:15px;font-weight:720;color:var(--soft);white-space:normal}.mnSeg [aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 2px 7px #0002}
+.mnKnob{position:relative;flex:none;margin-left:auto;width:50px;height:30px;border-radius:16px;background:var(--hush2);transition:background .2s}.mnKnob:after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0003;transition:left .2s}
+.mnSw[aria-pressed=true] .mnKnob{background:var(--brand,#ffe04d)}.mnSw[aria-pressed=true] .mnKnob:after{left:23px}
+/* 두 칸: [내 러비] · [나가기] */
+#mine #quickOut{position:static;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px;min-width:0;padding:0;border:0;background:none;box-shadow:none}
+#mine #quickOut button{height:auto;min-height:48px;padding:8px 14px;border-radius:18px;text-align:center;font-size:16px;background:var(--hush);color:var(--ink);box-shadow:none;white-space:normal}
+#mine #quickOut #quickMe{background:var(--brand,#ffe04d);color:#1c1a10}
+/* 펼치는 줄: 새 소식 · 사용법 */
+.mnFold summary{display:flex;align-items:center;gap:10px;min-height:50px;cursor:pointer;list-style:none;font-size:16.5px}.mnFold summary::-webkit-details-marker{display:none}.mnFold summary b{font-weight:740}.mnFold summary small{font-size:14px;color:var(--soft)}
+.mnFold summary:after{content:"";flex:none;width:8px;height:8px;margin:-4px 5px 0 auto;border:solid var(--soft);border-width:0 2px 2px 0;rotate:45deg}.mnFold[open] summary:after{rotate:225deg;margin-top:4px}
+.mnFold :is(ol,ul){display:grid;gap:9px;margin:0 0 14px;padding:0 0 0 20px}.mnFold ul{padding:0;list-style:none}.mnFold li{font-size:15px;line-height:1.5;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.mnTag{display:inline-block;margin-right:2px;padding:1px 8px 2px;border-radius:9px;background:var(--pick);font-style:normal;font-size:12.5px;font-weight:760}
+.mnNone{padding:26px 0;text-align:center;color:var(--soft)}
+.mnCard>.line.wide{width:100%;margin:8px 0;border:0;background:var(--hush)}
+/* 종 안의 [전체 · 공지] */
+#bellPop{border-color:transparent}#bellPop header{height:auto;min-height:44px;gap:6px}#bellPop header h3{flex:1}#bellPop header .plain{height:44px}
+#bellPop :is(.bellTabs,footer) button{min-width:44px;height:44px;padding:0 14px;border-radius:20px;font-size:14px;font-weight:680;color:var(--soft)}#bellPop .bellTabs{display:flex;gap:4px;margin-bottom:6px}#bellPop .bellTabs [aria-pressed=true]{background:var(--hush2);color:var(--ink)}
+@media(min-width:1600px){#mine{margin-top:82px}}
+@media(max-width:760px){#mine{inset:0;margin:0;width:100%;height:100dvh;max-height:none;border-radius:0;padding:8px 14px calc(24px + env(safe-area-inset-bottom,0px))}}

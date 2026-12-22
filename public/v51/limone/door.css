@@ -117,7 +117,8 @@ main{display:block}
 /* #3045: 넓은 화면에서 놀이 카드 판이 오른쪽 장 안내 점 줄(고정, 44px) 아래까지 뻗어 겹쳤다 — 판 최대 폭을 줄여 점 줄 왼쪽에서 끝나게 한다. */
 #choices{max-width:1240px;overflow:visible;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:12px 3px 19px}
 #choices .choiceWrap{position:relative;min-width:0}
-#choices .choice{position:relative;width:100%;border-radius:26px;gap:4px;padding:13px 5px 19px;background:radial-gradient(ellipse at 50% 9%,#fffc,transparent 68%),var(--c);box-shadow:inset 0 0 0 1px #190c1b09}
+/* #790: 이름이 두세 줄이 되어도 같은 줄의 카드 높이를 맞춘다. */
+#choices .choice{position:relative;width:100%;height:100%;border-radius:26px;gap:4px;padding:13px 5px 19px;background:radial-gradient(ellipse at 50% 9%,#fffc,transparent 68%),var(--c);box-shadow:inset 0 0 0 1px #190c1b09}
 #choices .choice .lemon{width:clamp(80px,8.2vw,136px)}
 #choices .choice b{font-size:clamp(16px,1.42vw,23px);margin-top:6px}
 #choices .choice small{font-size:14px}
@@ -192,3 +193,5 @@ main{display:block}
 #mast .verSwitch>a[aria-current=page]{background:color-mix(in srgb,currentColor 16%,transparent);font-weight:800}
 #mast .verSwitch .verOpen{display:none}
 @media(max-width:640px){#mast .verSwitch{display:none}}
+/* #3094 묶음 ㄴ: 휴대폰에서는 대문에도 아래 메뉴(64px)가 있어 첫 칸의 ▷·↓ 를 그만큼 올린다 */
+@media(max-width:760px){#motion,.down{bottom:calc(86px + env(safe-area-inset-bottom,0px))}}

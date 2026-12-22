@@ -40,20 +40,20 @@ export function show(id,rows,screen){
     if(i<last){ray(join(end[i%2],stops[i],s),c,640,()=>spot(rows[i],...stops[i],c));end[i%2]=stops[i];later(()=>say(rows[i].note,180,214,c,'side'),240);return}
     ray(join(end[0],stops[i],1),A,700);later(()=>ray(join(end[1],stops[i],-1),B,700,()=>{
      const b=pos(div('burst'),...stops[i]);el.append(b);play(b,[{scale:.1,opacity:1},{scale:1,opacity:.9,offset:.4},{scale:1.6,opacity:0}],760).onfinish=()=>b.remove();
-     spot(rows[i],...stops[i],A,1.2,'both');bang('우리 어떻게 여기서 만났지',180,96);say(rows[i].note,180,214,B,'side')
+     spot(rows[i],...stops[i],A,1.2,'both');bang(T('howDidWeMeetHere'),180,96);say(rows[i].note,180,214,B,'side')
     }),500)
    }}
   },
   // 같은 장면을 다시 볼 때마다 빛이 한 바퀴 돌며 나이테가 하나 는다.
   then(){
-   const col=['#ff8fc0','#b08cff','#9ccc1e'],when=['그때의 나','그 사이','지금의 나'],cx=92,cy=98;
+   const col=['#ff8fc0','#b08cff','#9ccc1e'],when=[T('meBackThen'),T('inBetween'),T('meNow')],cx=92,cy=98;
    const ring=R=>{let d='';for(let k=0;k<=96;k++){const t=k/96*Math.PI*2,r=R*(1+.03*Math.sin(3*t)+.017*Math.sin(5*t));d+=(k?'L':'M')+(cx+Math.sin(t)*r).toFixed(1)+' '+(cy-Math.cos(t)*r).toFixed(1)}return d};
    const core=pos(div('spot core',photo(rows[0])),cx,cy);core.style.setProperty('--c','#fff');el.append(core);let now=null;
    return {go(i){
      const c=col[i%3];flash(screen,c);svg.append(mk('path',{d:ring(43+i*17),class:'ring faint',stroke:c}));now=mk('path',{d:ring(43+i*17),class:'ring',stroke:c,pathLength:1});now.style.strokeDasharray='0 1';svg.append(now);
      later(()=>{const s=say(rows[i].note,268,36+i*62,c,'when');s.insertAdjacentHTML('afterbegin','<small>'+(when[i]||'')+'</small>')},200)
     },tick(v){if(now)now.style.strokeDasharray=v+' 1'},
-    over(){el.querySelectorAll('.ring:not(.faint)').forEach((r,i)=>{r.style.strokeDasharray='1 0';play(r,[{strokeWidth:5},{strokeWidth:11,offset:.4},{strokeWidth:6}],900);const b=43+i*17;for(let k=0;k<6;k++)dust(cx+Math.cos(k+i)*b,cy+Math.sin(k+i)*b,col[i%3],3)});clear('.bang');bang('달라진 건 나였어',180,212)}}
+    over(){el.querySelectorAll('.ring:not(.faint)').forEach((r,i)=>{r.style.strokeDasharray='1 0';play(r,[{strokeWidth:5},{strokeWidth:11,offset:.4},{strokeWidth:6}],900);const b=43+i*17;for(let k=0;k<6;k++)dust(cx+Math.cos(k+i)*b,cy+Math.sin(k+i)*b,col[i%3],3)});clear('.bang');bang(T('iWasTheOneWho'),180,212)}}
   },
   // 빛이 앞사람의 색에서 다음 사람의 색으로 물들며 건너간다. 일곱째 자리는 비어 있다.
   relay(){
@@ -65,7 +65,7 @@ export function show(id,rows,screen){
      const land=()=>{spot(rows[i],...p,c,1,'round');ring=mk('circle',{cx:p[0],cy:p[1],r:27,class:'remain',stroke:c,pathLength:1});svg.append(ring);later(()=>say(rows[i].note,180,208,c),80)};
      if(k&&i<6)ray(mid(at(k-1),p),c,520,land);else land()
     },tick(v){if(ring)ring.style.strokeDasharray=1-v+' 1'},
-    over(){const a=at(Math.min(n,6)-1),b=at(Math.min(n,6));clear('.say');ray(mid(a,b),'#ffe143',620,()=>{free.classList.add('lit');play(free,[{scale:1},{scale:1.35,offset:.4},{scale:1.12}],520);dust(...b,'#ffe143',14);bang('다음은 너',180,206)})}}
+    over(){const a=at(Math.min(n,6)-1),b=at(Math.min(n,6));clear('.say');ray(mid(a,b),'#ffe143',620,()=>{free.classList.add('lit');play(free,[{scale:1},{scale:1.35,offset:.4},{scale:1.12}],520);dust(...b,'#ffe143',14);bang(T('youreNext'),180,206)})}}
   },
   // 네 박자: 번쩍 → 가지 → 칸 톡 → 쪽지. 「이런 선택」에서 가지가 과거로 뻗고 해가 거꾸로 돈다.
   choice(){
@@ -77,7 +77,7 @@ export function show(id,rows,screen){
    return {go(i){
      const c=feel[i%5];clear('.say,.bang,.year');flash(screen,c);
      if(i!==2){step(i,640);later(()=>note(i),700);return}
-     el.classList.add('dim');later(()=>{const b=bang('나는 여기서 이런 선택을 해버려',180,104);later(()=>play(el,[{translate:'0 0'},{translate:'0 5px'},{translate:'0 -4px'},{translate:'0 0'}],300),230)},260);
+     el.classList.add('dim');later(()=>{const b=bang(T('thisIsWhereIMake'),180,104);later(()=>play(el,[{translate:'0 0'},{translate:'0 5px'},{translate:'0 -4px'},{translate:'0 0'}],300),230)},260);
      later(()=>{
       const ms=3600,y=pos(div('year',String(year).split('').map((d,k)=>{const a=+String(2026)[k],turn=a===+d?0:(k===3?10:0)+((a-d+10)%10);return '<span><i>'+Array.from({length:turn+1},(_,q)=>(a-q+30)%10).join('<br>')+'</i></span>'}).join('')),180,188);el.append(y);
       y.querySelectorAll('i').forEach(s=>{const k=s.innerHTML.split('<br>').length-1;play(s,[{translate:'0 0'},{translate:'0 -'+k+'em'}],ms,'cubic-bezier(.1,.7,.16,1)')});step(2,ms);later(()=>el.classList.remove('dim'),ms)
@@ -106,7 +106,7 @@ export function line(m,who,screen){
    setTimeout(()=>{
     const a=x(t),b=x(m.hit);gap.style.left=Math.min(a,b)+'%';play(gap,[{width:0},{width:Math.abs(a-b)+'%'}],700);
     if(far<=3){const c=(a+b)/2;play(me,[{left:a+'%'},{left:c+'%'}],900,'cubic-bezier(.5,0,.2,1)');play(you,[{left:b+'%'},{left:c+'%'}],900,'cubic-bezier(.5,0,.2,1)').onfinish=()=>{el.classList.add('one');play(me,[{scale:1.25},{scale:2.6,offset:.4},{scale:1.7}],520)}}
-    say(far<=3?(Math.round(far*10)/10).toFixed(1)+'초 차이':'너는 여기였구나')
+    say(far<=3?T('secApart',{n:(Math.round(far*10)/10).toFixed(1)}):T('soThisWasYours'))
    },quiet()?0:1250)
   }}
 }

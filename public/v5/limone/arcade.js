@@ -178,7 +178,7 @@ function renderRound(r){
  if(id==='laugh'){
   prompt=T('didYouLaugh');options=[T('heldIt'),T('iLaughed')];top='<div class="route">'+rows.map((_,i)=>'<b>'+(i<at?'◡̈':i===at?'◉':'○')+'</b>').join('')+'</div>'
  }else if(id==='woni'){
-  options=[T('notYetStill'),T('iFell')];tail=range(r.score);label='리센느 원이 · '+label
+  options=[T('notYetStill'),T('iFell')];tail=range(r.score);label=T('resceneWoni')+' · '+label
  }else if(id==='men'){
   prompt=r.reveal?m.who+' · '+m.note:m.country;options=r.reveal?[T('heldOut'),T('lostHere')]:[T('showName')];
   top='<div class="route">'+rows.slice(0,at+1).map(x=>x.country).join('  ⋯  ')+' <b>✈</b></div>'
