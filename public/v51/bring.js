@@ -172,7 +172,7 @@ const Bring=(()=>{
  function stopped(me){me.live=false;me.wait=0;removeEventListener('beforeunload',guard);if(!me.saver){job=null;if(box.open)pickPage();LT.toast(T('pleaseTryAgain'));return}if(box.open)stopPage();else LT.toast(T('br_stop'))}
  // 방금 보낸 메모 · 담은 날을 이 기기 캐시에도 둔다(server-api.js 의 같은 자리) — 다시 읽기 전에도 화면에 보이게.
  function cache(treeId,moments,subject){
-   try{const k='lt5.extra.'+subject,v=JSON.parse(localStorage.getItem(k)||'null'),all=v?.trees?v:{trees:{}},t=all.trees[treeId]??={kind:'basic',skin:'mind',loose:[],moments:{}};t.moments={...t.moments};
+   try{const k='lt5.extra.'+subject,v=JSON.parse(localStorage.getItem(k)||'null'),all=v?.trees?v:{trees:{}},t=all.trees[treeId]??={};t.moments={...t.moments};all.rev={...all.rev,[treeId]:'bring-'+crypto.randomUUID()};   // 묻고 있던 옛 답이 덮지 않게(#3093)
      for(const [id,m] of Object.entries(moments))t.moments[id]={...t.moments[id],...m};localStorage.setItem(k,JSON.stringify(all))}catch{}
  }
  // 서버가 없는 미리 보기(샘플 층)에서는 5 의 저장 약속을 그대로 쓴다.
