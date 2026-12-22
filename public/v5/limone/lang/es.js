@@ -1395,5 +1395,10 @@ globalThis.LANG={
  "librarySavedMoments":"Momentos guardados {n}",
  "libraryEmpty":"Aún no has guardado ningún video",
  "libraryAllMoments":"Todos los momentos",
- "libraryByTree":"Por árbol"
+ "libraryByTree":"Por árbol",
+ "mapRound":"En círculo",
+ "mapByFeel":"Por emoción",
+ "mapInOrder":"En orden",
+ "blossomTree":"Cerezo en flor",
+ "starryNight":"Noche estrellada"
 };

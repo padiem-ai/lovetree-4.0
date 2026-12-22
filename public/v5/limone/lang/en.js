@@ -1395,5 +1395,10 @@ globalThis.LANG={
  "librarySavedMoments":"Saved moments {n}",
  "libraryEmpty":"You haven't saved any videos yet",
  "libraryAllMoments":"All moments",
- "libraryByTree":"By tree"
+ "libraryByTree":"By tree",
+ "mapRound":"Round",
+ "mapByFeel":"By feeling",
+ "mapInOrder":"In order",
+ "blossomTree":"Cherry blossom tree",
+ "starryNight":"Starry night"
 };

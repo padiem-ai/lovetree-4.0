@@ -1390,5 +1390,10 @@ globalThis.LANG={
  "cheerStepsLabel":"감정의 길",
  "formPickLabel":"축하 모양",
  "brandPickHint":"눌러서 친구 바꾸기",
- "brandRandom":"랜덤"
+ "brandRandom":"랜덤",
+ "mapRound":"둥글게",
+ "mapByFeel":"감정별",
+ "mapInOrder":"차례로",
+ "blossomTree":"벚꽃 나무",
+ "starryNight":"별밤"
 };

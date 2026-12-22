@@ -1395,5 +1395,10 @@ globalThis.LANG={
  "librarySavedMoments":"โมเมนต์ที่บันทึกไว้ {n}",
  "libraryEmpty":"ยังไม่มีวิดีโอที่บันทึกไว้",
  "libraryAllMoments":"โมเมนต์ทั้งหมด",
- "libraryByTree":"ตามทรี"
+ "libraryByTree":"ตามทรี",
+ "mapRound":"แบบวงกลม",
+ "mapByFeel":"ตามความรู้สึก",
+ "mapInOrder":"ตามลำดับ",
+ "blossomTree":"ต้นซากุระ",
+ "starryNight":"คืนดาวพร่าง"
 };

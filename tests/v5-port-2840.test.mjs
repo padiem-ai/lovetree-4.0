@@ -2,7 +2,9 @@
 // /api/ 대신 답하는 샘플 층이 실행본 서버와 같은 약속(성공은 JSON, 실패는 Error(상태 번호))을 지킨다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, access, readdir } from 'node:fs/promises';
+import { readFile, access, readdir, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
@@ -97,6 +99,34 @@ test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것�
   assert.equal(/\bBASE\b/.test(app.replace(/\/\/.*$/gm, '')), false, '5.1 app.js 는 /v5 BASE 대신 base() 를 쓴다');
   const hero = await readFile(new URL('v51/hero.js', root), 'utf8');
   assert.ok(hero.includes("door.href='/v51/door'") && !hero.includes("'/v5/door'"), '5.1 hero 대문 링크는 /v51/door');
+});
+
+// #3063: /v51/ 은 /v5/ 를 복사해 갈라진 판이다 — 갈라진 뒤 /v5/ 에만 들어간 고침이 /v51/ 에 빠지지 않게,
+// 사본 목록과 '마지막으로 맞춘 /v5/ 내용의 해시'를 작은 표(public/v51/v5-sync.json, 파일마다 한 줄)로 두고 여기서 지킨다.
+// /v5/ 쪽 파일이 바뀌었는데 표가 그대로면 실패하고, 고치는 법을 알려 준다. 줄 끝(CRLF) 차이는 무시한다.
+test('#3063 v51 사본이 마지막으로 맞춘 v5 해시와 같은지 — v5 가 바뀌면 사본도 맞추거나 이유를 적고 표를 고친다', async () => {
+  const table = JSON.parse(await readFile(new URL('v51/v5-sync.json', root), 'utf8'));
+  const norm = (text) => text.replace(/\r\n/g, '\n');
+  const sha = async (rel) => createHash('sha256').update(norm(await readFile(new URL(rel, root), 'utf8'))).digest('hex').slice(0, 16);
+  const listed = Object.keys(table).filter((key) => key !== '_note').sort();
+  const all = (await readdir(new URL('v51/', root), { recursive: true })).map((p) => String(p).replace(/\\/g, '/'));
+  const isFile = await Promise.all(all.map((p) => stat(new URL('v51/' + p, root)).then((s) => s.isFile(), () => false)));
+  const v51Files = all.filter((p, i) => isFile[i] && p !== 'v5-sync.json').sort();
+  assert.deepEqual(listed.filter((p) => !v51Files.includes(p)), [], '표에만 있고 public/v51/ 에 없는 파일 — public/v51/v5-sync.json 에서 지우거나 파일을 되살리세요');
+  assert.deepEqual(v51Files.filter((p) => !listed.includes(p)), [], '표에 빠진 public/v51/ 파일 — public/v51/v5-sync.json 에 한 줄 더하세요(v5 사본이면 v5 해시, 5.1 전용이면 v51-only)');
+  const errors = [];
+  for (const rel of listed) {
+    const want = table[rel];
+    const inV5 = existsSync(new URL('v5/' + rel, root));
+    if (want === 'v51-only') {
+      if (inV5) errors.push('public/v51/' + rel + ' 은 v51-only 로 적혀 있는데 public/v5/' + rel + ' 가 생겼습니다 — 사본으로 맞추고 public/v51/v5-sync.json 의 "' + rel + '" 를 해시로 바꾸거나, 5.1 전용으로 둘 이유를 적으세요');
+      continue;
+    }
+    if (!inV5) { errors.push('public/v5/' + rel + ' 이 없어졌습니다 — public/v51/v5-sync.json 의 "' + rel + '" 를 v51-only 로 바꾸거나 사본을 정리하세요'); continue; }
+    const got = await sha('v5/' + rel);
+    if (got !== want) errors.push('public/v51/' + rel + ' 이 마지막으로 맞춘 뒤 public/v5/' + rel + ' 가 바뀌었습니다 — public/v51/' + rel + ' 에도 맞추거나 필요 없으면 이유를 적고 public/v51/v5-sync.json 의 "' + rel + '" 해시를 ' + got + ' 로 고치세요');
+  }
+  assert.deepEqual(errors, [], 'v51 사본이 v5 와 어긋났습니다:\n' + errors.join('\n'));
 });
 
 async function sampleApi() {

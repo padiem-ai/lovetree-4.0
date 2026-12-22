@@ -1395,5 +1395,10 @@ globalThis.LANG={
  "librarySavedMoments":"保存した瞬間 {n}",
  "libraryEmpty":"まだ保存した動画がありません",
  "libraryAllMoments":"瞬間すべて",
- "libraryByTree":"ツリーごと"
+ "libraryByTree":"ツリーごと",
+ "mapRound":"まるく",
+ "mapByFeel":"気持ち別",
+ "mapInOrder":"順番に",
+ "blossomTree":"桜の木",
+ "starryNight":"星の夜"
 };

@@ -94,3 +94,10 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 .bpWords .bpPlay,.wideBar .round{position:relative}
 /* 폰: 머리줄(뒤로 · 이름)이 44px 라 위 여백을 48px 로 두어 [순간 n / m] 단추가 머리줄 밑에 걸치지 않게 한다 */
 @media(max-width:760px){#treePage.bigStage #seeTop{padding-top:48px}}
+/* #3063 M4a-2: 벚꽃 나무 · 별밤 [전체 보기] — 장면 하늘(#sceneSky)이 머리줄 아래 화면 전체를 덮는다.
+   디자인 v6.17 은 놀이 모양(.scened)에서만 하늘 자리를 잡아, 두 모양의 전체 보기에서는 하늘(별밤의 밤하늘 빛)이 보이지 않았다. */
+#treePage.bigStage:has(>#sceneSky:not([hidden])){isolation:isolate}
+#treePage>#sceneSky{position:absolute;inset:0;z-index:-1}#treePage>#sceneSky[hidden]{display:none}
+#treePage.bigStage:has(>#sceneSky:not([hidden])) #seeTree{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none}
+/* #3063 M4a-2: 벚꽃 나무 · 별밤의 순간 칸 누름 칸 44px(#3036) — 폰 [전체 보기] 에서 칸이 38~42px 로 줄었다. 칸이 그림을 잘라 보여 주어(overflow) 바깥 누름 칸을 둘 수 없어 칸 자체를 44px 아래로 줄이지 않는다. */
+#treeShape .sc-bud{min-width:44px;min-height:44px}
