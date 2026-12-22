@@ -1814,3 +1814,43 @@ test('#3063 5.1 벚꽃·별밤으로 저장된 트리를 /v5/ 에서 열면 사�
   assert.deepEqual(two.errors, [], '페이지 오류 0');
   assert.deepEqual(consoleErrors, [], '콘솔 오류 0');
 });
+
+test('#3093 화면: 느린 서버에서 모양을 두 번 바꾸고 바로 새로 고쳐도 마지막 모양이 보이고, 탭 두 개의 저장은 누른 차례대로 간다(/v5/·/v51/)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const key = await saveTree(dev, { name: '새로 고침 트리', skin: 'mind' });
+  const saved = async () => (await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: key }))?.skin;
+  const until = async (want) => { for (let i = 0; i < 100 && await saved() !== want; i += 1) await dev.p.waitForTimeout(50); return saved(); };
+  const shown = async (p) => { await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 }); return p.evaluate(() => TreePage.tree.skin); };
+  // 서버는 바로 답하지만 그 답이 1.2초 늦게 닿는다.
+  const slow = async (route) => { try { const res = await route.fetch(); await new Promise((r) => setTimeout(r, 1200)); await route.fulfill({ response: res }); } catch {} };
+  await dev.ctx.route(/\/api\/(workspace|v5\/tree-extras)(\?|$)/, slow);
+  for (const [base, first, last] of [['/v5/', 'lp', 'book'], ['/v51/', 'book', 'lp']]) {
+    await dev.go(base + 'tree?t=' + key);
+    await shown(dev.p);
+    await dev.p.evaluate(({ key, first, last }) => { account.look(key, first).catch(() => {}); account.look(key, last).catch(() => {}); }, { key, first, last });
+    await dev.p.reload({ waitUntil: 'load' });
+    assert.equal(await shown(dev.p), last, base + ' 새로 고친 뒤 마지막 모양');
+    assert.equal(await until(last), last, base + ' 서버에도 마지막 모양');
+  }
+  await dev.ctx.unroute(/\/api\/(workspace|v5\/tree-extras)(\?|$)/, slow);
+
+  // 탭 두 개: 첫 탭의 저장이 늦게 떠나도, 나중에 누른 둘째 탭의 모양이 남는다.
+  const tab = await dev.ctx.newPage();
+  tab.on('pageerror', (e) => dev.errors.push(String(e)));
+  await tab.goto(server.origin + '/v5/tree?t=' + key, { waitUntil: 'load' });
+  await shown(tab);
+  await dev.go('/v5/tree?t=' + key);
+  await shown(dev.p);
+  let left; const leaving = new Promise((r) => { left = r; });
+  await dev.p.route(/\/api\/v5\/tree-extras$/, async (route) => { left(); await new Promise((r) => setTimeout(r, 1200)); await route.continue(); });
+  const early = dev.p.evaluate((key) => account.look(key, 'vine'), key);
+  await leaving;
+  await tab.evaluate((key) => account.look(key, 'board'), key);
+  await early;
+  assert.equal(await saved(), 'board', '나중에 누른 탭의 모양이 서버에 남는다');
+  assert.equal(await tab.evaluate(async (key) => (await account.treeExtras(key)).skin, key), 'board');
+  assert.deepEqual(dev.errors, []);
+});
