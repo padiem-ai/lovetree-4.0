@@ -1362,7 +1362,7 @@ test('#3063 M0 5.1 미리 보기: /v51/ 에서 로그인해도 돌아올 자리�
   assert.equal(g.api.back(), '/v51/');
 });
 
-test('#3063 M0 정적 제공: 시험 서버가 /v51/ 껍데기와 공용 자산을 내고 경로 이탈을 403 으로 막는다', async (t) => {
+test('#3063 M1 정적 제공: 시험 서버가 /v51/ 껍데기와 /v51/·/v5/ 자산을 내고 경로 이탈을 403 으로 막는다', async (t) => {
   const server = await startV5Server({ root: ROOT + 'public' });
   t.after(() => server.close());
   for (const path of ['/v51/', '/v51', '/v51/space', '/v51/door', '/v51/lovees', '/v51/p/tester_a']) {
@@ -1370,11 +1370,16 @@ test('#3063 M0 정적 제공: 시험 서버가 /v51/ 껍데기와 공용 자산�
     assert.equal(res.status, 200, path + ' 200');
     assert.match(res.headers.get('content-type') || '', /^text\/html; charset=utf-8$/, path + ' content-type');
     const html = await res.text();
-    assert.ok(html.includes('src="/v5/lang.js"') && html.includes('src="/v5/server-api.js"') && html.includes('src="/v5/app.js"'), path + ' 는 /v5/ 공용 파일을 부른다');
-    assert.ok(html.includes('href="/v5/style.css"'), path + ' 는 /v5/ 공용 스타일을 부른다');
+    assert.ok(html.includes('src="/v5/lang.js"') && html.includes('src="/v5/server-api.js"') && html.includes('src="/v5/store.js"'), path + ' 는 /v5/ 공용 파일을 부른다');
+    assert.ok(html.includes('src="/v51/app.js"') && html.includes('src="/v51/home.js"'), path + ' 는 /v51/ 로 갈라진 파일을 부른다');
+    assert.ok(html.includes('href="/v5/limone76.css"') && html.includes('href="/v51/style.css"'), path + ' 는 공용·갈라진 스타일을 부른다');
   }
   const types = [
     ['/v51/index.html', /^text\/html; charset=utf-8$/],
+    ['/v51/style.css', /^text\/css; charset=utf-8$/],
+    ['/v51/app.js', /^text\/javascript; charset=utf-8$/],
+    ['/v51/home.js', /^text\/javascript; charset=utf-8$/],
+    ['/v51/limone/door.js', /^text\/javascript; charset=utf-8$/],
     ['/v5/style.css', /^text\/css; charset=utf-8$/],
     ['/v5/limone/play.css', /^text\/css; charset=utf-8$/],
     ['/v5/lang.js', /^text\/javascript; charset=utf-8$/],
