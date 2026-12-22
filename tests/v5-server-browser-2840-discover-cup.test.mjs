@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, cupLangAudit, langSurfaceAudit, wideFont, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners, laySize, layBad, layWide } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { installFakeYouTube } from './helpers/tree-2237.mjs';
 
@@ -1648,4 +1648,27 @@ test('#3063 v51 배치 1: 768×1024 사람 화면의 글 칸과 담기·소리·
   assert.ok(got.overflow <= 0, '768: 사람 화면 가로 넘침 0 (' + got.overflow + ')');
   assert.deepEqual(dev.errors, [], '768: 화면 오류 0');
   await dev.ctx.close();
+});
+
+const layBrowser = async (t, opts = {}) => {
+  const server = await startV5Server({ root: SITE, ...opts });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  return { server, browser };
+};
+
+test('#3063 v51 배치 3: 릴 머리 단추가 잘리지 않고 재생 단추와 겹치지 않는다(가로·세로 영상)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  for (const lang of LANGS5) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    await dev.go('/v51/reel?lang=' + lang);
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('rlEnd').textContent, null, { timeout: 20000 });
+    for (const tall of [true, false]) for (const [w, h] of [[320, 640], [360, 640], [390, 844], [768, 1024], [1366, 768]]) {
+      await p.evaluate((tall) => document.getElementById('rlCard').classList.toggle('tall', tall), tall);
+      await laySize(p, w, h);
+      assert.deepEqual(await layBad(p, '#rlCard'), [], lang + ' ' + w + (tall ? ' 세로' : ' 가로'));
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
 });
