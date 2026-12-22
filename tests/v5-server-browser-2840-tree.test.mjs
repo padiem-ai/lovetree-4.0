@@ -1848,3 +1848,21 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
     assert.deepEqual(who.errors, []);
   }
 });
+
+test('#3063 v51 배치 9: 전체 보기의 떠 있는 댓글·메모 줄이 모양 안의 단추를 덮지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  const dev = await langPage(browser, server.origin, 'ko'), { p } = dev;
+  for (const skin of ['mind', 'list', 'wall']) {
+    const key = await layTree(p, skin);
+    for (const [w, h] of [[360, 640], [390, 844], [768, 1024]]) {
+      await p.setViewportSize({ width: w, height: h });
+      await layOpen(dev, key);
+      await p.locator('#seeBig').click();
+      await p.waitForFunction(() => document.querySelector('.wideBar')?.getClientRects().length, null, { timeout: 5000 });
+      await p.waitForTimeout(300);
+      const gap = await p.evaluate(() => document.querySelector('.wideBar').getBoundingClientRect().top - document.getElementById('treeShape').getBoundingClientRect().bottom);
+      assert.ok(gap >= 0, skin + ' ' + w + ': 모양 아래 끝과 떠 있는 줄 사이 ' + gap);
+    }
+  }
+  assert.deepEqual(dev.errors, []);
+});
