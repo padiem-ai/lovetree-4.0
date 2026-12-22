@@ -859,3 +859,166 @@ test('#3073 v5 로그인 주소의 lang=·돌아온 뒤 같은 언어·언어 �
   assert.deepEqual(jp.errors, [], 'v5 언어·로그인 화면 오류 0');
   assert.deepEqual(errors, [], 'v5 언어 단추 화면 오류 0');
 });
+
+test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답에 없음·머리줄 공유·만지는 소리·여섯 말(1366·390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const secret = 'qxmemo9private';
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const key = await dev.p.evaluate(async ({ MOMENTS, secret }) => {
+    const saved = await account.save({ name: '공유 트리', skin: 'mind', moments: MOMENTS.map((m) => ({ ...m, memo: secret })) });
+    await account.saveTreeExtras(saved.key, { skin: 'blossom', memoOpen: false });
+    return saved.key;
+  }, { MOMENTS, secret });
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await dev.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.moments.some((m) => m.memo), null, { timeout: 20000 });
+  const quiet = await dev.p.evaluate(() => ({ on: Sound.on, armed: Sound.armed, made: Sound.made }));
+  assert.equal(quiet.on, false, '움직임 줄이기면 만지는 소리는 처음에 꺼져 있다');
+  assert.equal(quiet.armed, false, '누르기 전에는 소리를 준비하지 않는다');
+  assert.equal(quiet.made, 0, '누르기 전에는 소리를 내지 않는다');
+  await dev.p.evaluate(() => {
+    window.__texts = [];
+    const orig = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) { window.__texts.push(String(text)); return orig.call(this, text, ...rest); };
+    window.__pauses = 0;
+    const pause = HTMLVideoElement.prototype.pause;
+    HTMLVideoElement.prototype.pause = function (...args) { window.__pauses += 1; return pause.apply(this, args); };
+    window.__opened = [];
+    window.open = (url) => { window.__opened.push(String(url)); return null; };
+    navigator.clipboard.writeText = async (text) => { window.__copy = String(text); };
+    navigator.share = (data) => { window.__shared = data; return Promise.resolve(); };
+  });
+  await dev.p.locator('#treeSend').click();
+  await dev.p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy') && document.getElementById('sharePic').src.startsWith('data:'), null, { timeout: 20000 });
+  const wide = await dev.p.evaluate((secret) => {
+    const box = document.getElementById('share');
+    const labels = [...box.querySelectorAll('#shareActs [data-share], #shareMore [data-share]')].map((b) => b.dataset.share);
+    const bare = [...document.querySelectorAll('#shareBare button')].map((b) => ({ value: b.value, pressed: b.getAttribute('aria-pressed'), h: b.getBoundingClientRect().height }));
+    const send = document.getElementById('treeSend').getBoundingClientRect();
+    const hits = [...box.querySelectorAll('button')].filter((b) => b.getClientRects().length && getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.share || b.id || b.textContent.trim(), w: r.width, h: r.height }; });
+    return {
+      labels, bare, sendH: send.height, sendW: send.width,
+      small: hits.filter((b) => b.w < 43.6 || b.h < 43.6),
+      overflow: document.documentElement.scrollWidth - innerWidth,
+      texts: window.__texts, secretInText: window.__texts.some((t) => t.includes(secret)),
+      bodyHas: document.body.innerText.includes(secret),
+      shareId: Share.shareId
+    };
+  }, secret);
+  assert.deepEqual(wide.labels, ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line', 'email', 'revoke'], '공유 차례');
+  assert.equal(wide.bare.find((b) => b.value === 'bare').pressed, 'true', '처음 값은 영상만');
+  assert.equal(wide.secretInText, false, '미리보기 글에 메모가 없다');
+  assert.equal(wide.bodyHas, false, '공유 창 글에 메모가 없다');
+  assert.deepEqual(wide.small, [], '1366 공유 누름 칸 44px — ' + JSON.stringify(wide.small));
+  assert.ok(wide.overflow <= 0, '1366 넘침 ' + wide.overflow);
+  const extrasText = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.text());
+  const stateBody = await fetch(server.origin + '/api/v5/share-state?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.json());
+  const leaked = { extrasHas: extrasText.includes(secret), bare: stateBody.shareState && stateBody.shareState.bare, stateHas: JSON.stringify(stateBody).includes(secret) };
+  const pubText = await fetch(server.origin + '/api/public/shares/' + encodeURIComponent(wide.shareId)).then((r) => r.text());
+  assert.equal(pubText.includes(secret), false, '공개 트리 응답에 비공개 메모가 없다');
+  assert.equal(leaked.extrasHas, false, '비공개 메모는 트리 응답에 없다');
+  assert.equal(leaked.bare, true, '공유 상태는 영상만');
+  assert.equal(leaked.stateHas, false, '공유 상태 응답에 메모가 없다');
+  await dev.p.locator('#shareBare button[value=memo]').click();
+  await dev.p.waitForFunction(() => (document.getElementById('toast').textContent || '').includes('영상만'), null, { timeout: 10000 });
+  const stillState = await fetch(server.origin + '/api/v5/share-state?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.json());
+  const stillPressed = await dev.p.evaluate(() => document.querySelector('#shareBare button[value=bare]').getAttribute('aria-pressed'));
+  const still = { bare: stillState.shareState.bare, has: JSON.stringify(stillState).includes(secret), pressed: stillPressed };
+  assert.equal(still.bare, true, '공개되지 않은 메모는 영상만으로 남는다');
+  assert.equal(still.has, false, '메모도 함께를 눌러도 응답에 메모가 없다');
+  assert.equal(still.pressed, 'true', '영상만이 선택된 채로 남는다');
+  await dev.p.evaluate(() => { window.__opened = []; window.__copy = ''; window.__shared = null; });
+  for (const kind of ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line']) await dev.p.locator('[data-share="' + kind + '"]').click();
+  const outs = await dev.p.evaluate(() => ({ opened: window.__opened, copy: window.__copy, shared: window.__shared, pack: Share.pack() }));
+  assert.equal(outs.copy, outs.pack.url, '복사한 것은 공유 주소뿐이다');
+  assert.equal(outs.shared, null, '넓은 화면 카카오톡은 기기 공유 창을 열지 않는다');
+  const joined = outs.opened.join('\n');
+  assert.equal(joined.includes(secret), false, '바깥 주소에 메모가 없다');
+  assert.ok(outs.opened.some((u) => u.startsWith('https://x.com/intent/post?') && u.includes(encodeURIComponent(outs.pack.url)) && u.includes(encodeURIComponent(outs.pack.title))), '엑스 주소');
+  assert.ok(outs.opened.some((u) => u.startsWith('https://t.me/share/url?') && u.includes(encodeURIComponent(outs.pack.url)) && u.includes(encodeURIComponent(outs.pack.title))), '텔레그램 주소');
+  assert.ok(outs.opened.some((u) => u.startsWith('https://www.facebook.com/sharer/sharer.php?') && u.includes(encodeURIComponent(outs.pack.url)) && u.includes(encodeURIComponent(outs.pack.title))), '페이스북 주소');
+  assert.ok(outs.opened.some((u) => u.startsWith('https://www.threads.net/intent/post?') && u.includes(encodeURIComponent(outs.pack.title)) && u.includes(encodeURIComponent(outs.pack.url))), '스레드 주소');
+  assert.ok(outs.opened.some((u) => u.startsWith('https://social-plugins.line.me/lineit/share?url=') && u.includes(encodeURIComponent(outs.pack.url)) && !u.includes(secret)), '라인 주소');
+  const mail = await dev.p.evaluate(() => {
+    const p = Share.pack(), enc = encodeURIComponent;
+    return 'mailto:?subject=' + enc(p.title) + '&body=' + enc(p.title + '\n' + p.url);
+  });
+  assert.equal(mail.includes(secret), false, '이메일 주소에 메모가 없다');
+  assert.ok(mail.startsWith('mailto:?subject='), '이메일 주소');
+  const shapes = await dev.p.evaluate(async () => {
+    const names = [];
+    for (const template of ShareArt.names) {
+      const cv = await ShareArt.draw({ template, title: '모양', items: [{ id: 'a', momentKey: 'a' }] }, 1200, 630);
+      names.push(template + ':' + cv.width + 'x' + cv.height);
+    }
+    return names;
+  });
+  assert.deepEqual(shapes, ['blossom:1200x630', 'starry:1200x630', 'bloom:1200x630', 'vine:1200x630', 'shelf:1200x630'], '공유 그림 다섯');
+  const sound = await dev.p.evaluate(() => {
+    const before = Sound.made;
+    Sound.pop(1, 10); Sound.hit(4, 10); Sound.drop(8, 10);
+    Sound.set(true); Sound.pop(2, 10);
+    const on = Sound.on;
+    Sound.set(false);
+    return { before, afterOff: Sound.made, on, pauses: window.__pauses, remembered: localStorage.getItem('lt72.fx') };
+  });
+  assert.equal(sound.before, 0, '꺼진 동안에는 소리가 늘지 않는다');
+  assert.equal(sound.on, true, '켜면 켜진 상태가 된다');
+  assert.equal(sound.remembered, 'off', '끄면 기억한다');
+  assert.equal(sound.pauses, 0, '만지는 소리가 영상을 멈추지 않는다');
+  const guest = await page(browser, server.origin, { width: 1366 });
+  await guest.go('/v51/tree?t=' + encodeURIComponent(wide.shareId));
+  await guest.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree, null, { timeout: 20000 });
+  const guestText = await guest.p.evaluate((secret) => document.body.innerText.includes(secret), secret);
+  assert.equal(guestText, false, '받는 사람 화면에 비공개 메모가 없다');
+  await guest.ctx.close();
+  const narrow = await device(browser, server.origin, { width: 390 });
+  await narrow.go('/v51/tree?t=' + encodeURIComponent(key));
+  await narrow.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree, null, { timeout: 20000 });
+  const phone = await narrow.p.evaluate(() => {
+    const b = document.getElementById('treeSend'), r = b.getBoundingClientRect(), top = document.getElementById('treeTop').getBoundingClientRect();
+    return { text: b.textContent, hidden: b.hidden, display: getComputedStyle(b).display, inHead: r.top < top.bottom && r.bottom > top.top, w: r.width, h: r.height, overflow: document.documentElement.scrollWidth - innerWidth };
+  });
+  assert.equal(phone.text, '공유', '휴대폰 머리줄 글은 공유');
+  assert.equal(phone.hidden, false, '내 트리 공유가 숨지 않는다');
+  assert.notEqual(phone.display, 'none', '휴대폰 머리줄에 공유가 보인다');
+  assert.equal(phone.inHead, true, '공유는 머리줄 안에 있다');
+  assert.ok(phone.w >= 44 && phone.h >= 44, '390 공유 칸 ' + phone.w + 'x' + phone.h);
+  assert.ok(phone.overflow <= 0, '390 넘침 ' + phone.overflow);
+  await narrow.p.locator('#treeSend').click();
+  await narrow.p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy'), null, { timeout: 20000 });
+  const phoneHits = await narrow.p.evaluate(() => [...document.querySelectorAll('#share button')].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); return (b.dataset.share || b.id) + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0); }).filter((s) => { const [w, h] = s.split(' ')[1].split('x').map(Number); return w < 43.6 || h < 43.6; }));
+  assert.deepEqual(phoneHits, [], '390 공유 누름 칸 44px — ' + phoneHits.join(','));
+  const langs = [];
+  for (const lang of LANGS5) {
+    await narrow.go('/v51/tree?t=' + encodeURIComponent(key) + '&lang=' + lang);
+    await narrow.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree, null, { timeout: 20000 });
+    await narrow.p.locator('#treeSend').click();
+    await narrow.p.waitForFunction(() => document.getElementById('share').open, null, { timeout: 10000 });
+    const left = await narrow.p.evaluate(() => {
+      const used = new Set((globalThis.LT_LANG_FALLBACK_USED || []).map((x) => String(x).trim()));
+      const nodes = [];
+      const visit = (n) => {
+        if (n.nodeType === 1 && n.id === 'shareName') return;
+        if (n.nodeType === 3) nodes.push(String(n.nodeValue || ''));
+        else if (n.nodeType === 1) for (const c of n.childNodes) visit(c);
+      };
+      visit(document.getElementById('share'));
+      const found = [];
+      for (const raw of nodes) {
+        const text = raw.trim();
+        if (!/[가-힣]/.test(text) || used.has(text)) continue;
+        found.push(...(text.match(/[가-힣]+/g) || []));
+      }
+      return [...new Set(found)];
+    });
+    langs.push(lang);
+    if (lang !== 'ko') assert.deepEqual(left, [], lang + ' 공유 창에 박힌 한글 — ' + left.join(','));
+  }
+  assert.equal(langs.length, 6, '여섯 말');
+  assert.deepEqual(dev.errors, [], '1366 콘솔 오류 ' + dev.errors.join(' | '));
+  assert.deepEqual(narrow.errors, [], '390 콘솔 오류 ' + narrow.errors.join(' | '));
+  await dev.ctx.close();
+  await narrow.ctx.close();
+});
