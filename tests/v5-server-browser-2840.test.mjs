@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -541,6 +541,40 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     assert.deepEqual(guest, { myhome: true, login: 'block', meGo: 'none', menu: 'flex' }, '게스트 머리줄: 로그인 단추 보임 · 계정 단추 숨김 · 메뉴 그대로');
     await ctx.close();
   }
+  // #3073: 대문 머리줄 — 여섯 말 × 360·390 에서 보통 글꼴과 넓은 대체 글꼴(글꼴 없는 기기) 모두 넘침 0·걸림/작음/겹침 0.
+  // 로고는 그림만 남기고(누름 칸 44px) 로고와 메뉴 사이에 고정 틈을 둔 뒤로, 글꼴 폭이 달라져도 누름 칸이 서로 넘지 않는다.
+  for (const lang of LANGS5) {
+    for (const width of [360, 390]) {
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: 844 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
+      await ctx.addInitScript((l) => { try { localStorage.setItem('lt72.lang', l); localStorage.setItem('lt41.lang', l); } catch {} }, lang);
+      const p = await ctx.newPage();
+      watch(p);
+      try {
+        await p.goto(server.origin + '/v5/door', { waitUntil: 'load' });
+        await p.waitForFunction(() => typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 25000 });
+        await p.waitForTimeout(300);
+        // 보통 글꼴, 글꼴 없는 기기의 넓은 대체 글자(.18em), 더 센 대체 글자(.26em) 셋 다.
+        for (const [mode, css] of [['normal', ''], ['wide', 'font-family:monospace !important;letter-spacing:.18em;word-spacing:.2em'], ['wider', 'font-family:monospace !important;letter-spacing:.26em;word-spacing:.3em']]) {
+          if (css) {
+            await p.evaluate((c) => { let st = document.getElementById('door').shadowRoot.querySelector('style[data-mastwide]'); if (!st) { st = document.createElement('style'); st.dataset.mastwide = '1'; document.getElementById('door').shadowRoot.append(st); } st.textContent = '#mast, #mast *{' + c + '}'; }, css);
+            await p.waitForTimeout(180);
+          }
+          const m = await p.evaluate(() => {
+            const r = document.getElementById('door').shadowRoot, mast = r.getElementById('mast'), lg = r.querySelector('.logo').getBoundingClientRect(), acc = r.getElementById('account');
+            return { over: mast.scrollWidth - mast.clientWidth, doc: document.documentElement.scrollWidth - innerWidth, logoW: Math.round(lg.width), logoH: Math.round(lg.height), accW: Math.round(acc.getBoundingClientRect().width), accH: Math.round(acc.getBoundingClientRect().height), accAria: acc.getAttribute('aria-label') || '' };
+          });
+          const a = await p.evaluate(auditHitOwners, { within: '#mast' });
+          const tag = lang + '/' + width + '/' + mode;
+          assert.ok(m.over <= 1 && m.doc <= 1, tag + ': 대문 머리줄 가로 넘침 0 (' + m.over + '/' + m.doc + ')');
+          assert.ok(m.logoW >= 44 && m.logoH >= 44, tag + ': 로고 누름 칸 44px 이상 ' + m.logoW + 'x' + m.logoH);
+          // #3073:로그인 단추는 여섯 말이 같은 동그라미(사람 그림) — 글은 읽기 이름에 있고 누름 칸은 44px 이상.
+          assert.ok(m.accAria.length > 0, tag + ': 로그인 단추 읽기 이름 있음');
+          assert.ok(m.accW === m.accH && m.accW <= 36, tag + ': 로그인 단추는 말과 무관한 동그라미 ' + m.accW + 'x' + m.accH);
+          assert.deepEqual([a.misses, a.small, a.overlaps], [[], [], []], tag + ': 대문 머리줄 누름 칸 걸림·작음·겹침 0 — ' + JSON.stringify([a.misses, a.small, a.overlaps]));
+        }
+      } finally { await ctx.close(); }
+    }
+  }
   assert.deepEqual([...new Set(broken)], [], '그림 404 없음');
 });
 
@@ -857,7 +891,9 @@ test('#3043 v5 홈 친구 고르기: 누름 칸 44px 이상·로고 링크/오�
         assert.equal(boxes.find((b) => b.id === 'LoveTree'), undefined, width + ': 숨은 로고 링크는 누름 칸 계산에 없다 ' + JSON.stringify(boxes.map((b) => b.id)));
         const ko = boxes.find((b) => b.id === 'langGo');
         assert.ok(ko, width + ': 오른쪽 이웃 KO 언어 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
-        assert.equal(await p.evaluate(() => document.getElementById('langGo')?.textContent.trim()), 'KO', width + ': 오른쪽 이웃은 KO 언어 단추');
+        // #3073: 언어 단추는 지구본 그림 + 읽기 이름(언어 · 한국어), 좀은 머리줄은 이름 글자를 숨긴다.
+        const langBtn = await p.evaluate(() => { const b = document.getElementById('langGo'); return { globe: !!b?.querySelector('svg.langGlobe'), aria: b?.getAttribute('aria-label') || '', name: b?.querySelector('.langName')?.textContent || '' }; });
+        assert.deepEqual(langBtn, { globe: true, aria: '언어 · 한국어', name: '한국어' }, width + ': 오른쪽 이웃은 언어 단추(지구본 그림·읽기 이름)');
         assert.equal(hitOverlapV5(toggle.hit, ko.hit), null, width + ': 친구 고르기 누름 칸이 오른쪽 KO 단추 누름 칸과 겹치지 않는다 ' + JSON.stringify([toggle.hit, ko.hit]));
         assert.ok(ko.hit[0] >= toggle.hit[0] + toggle.hit[2] - 0.5, width + ': KO 단추는 친구 고르기 누름 칸 오른쪽에 있다 ' + JSON.stringify([toggle.hit, ko.hit]));
         const center = await p.evaluate(() => {
@@ -1264,6 +1300,130 @@ test('#3067 /api/account 가 502 로 실패하면 v5 는 빈 화면 대신 다�
   assert.deepEqual(errors, [], '오류 0');
 });
 
+// #3075: 러비 목록(/v5/lovees) — 열자마자 '불러오는 중'을 보이고, 대문 목록(catalog)을 기다리지 않고
+// /api/v5/lovees 를 바로 부른다. 느린 조건에서 첫 표시 시간을 잰다.
+test('#3075 러비 목록: /v5/·/v51/ 모두 불러오는 중 표시를 먼저 보이고 대문 목록을 기다리지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const SHARE_A = 'share' + 'A'.repeat(20), SHARE_B = 'share' + 'B'.repeat(20);
+  const arrivals = [];
+  let loveesDelay = 120, followsDelay = 900, browseDelay = 900;
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' },
+    moments: [
+      { id: 'm1', videoId: VIDEO, shareId: SHARE_A, treeTitle: '내 공개 트리', title: '에스파 카리나 무대', note: '내 한마디', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_a' } },
+      { id: 'm2', videoId: VIDEO, shareId: SHARE_B, treeTitle: '남의 공개 트리', title: '리센느 원이 직캠', note: '좋아', startSeconds: 6, endSeconds: 14, owner: { handle: 'tester_b' } }
+    ],
+    delay: (path) => {
+      const now = Date.now();
+      if (path === '/api/v5/lovees') { arrivals.push(['lovees', now]); return loveesDelay; }
+      if (path === '/api/community/people') { arrivals.push(['people', now]); return browseDelay; }
+      if (path === '/api/public/moments') { arrivals.push(['moments', now]); return browseDelay; }
+      if (path === '/api/community/me/follows') { arrivals.push(['follows', now]); return followsDelay; }
+      if (/^\/api\/community\/shares\//.test(path)) return 900;
+      return 0;
+    }
+  });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const stamp = '2026-12-20T00:00:00.000Z';
+  const seed = async (subjectId, id, title) => {
+    const m = (n, parentId) => ({ id: id + '-m' + n, url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '순간 ' + n, note: '한마디', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId });
+    const saved = await server.repo.commit({ productId: 'lovetree', subjectId, doc: { version: 1, prefs: {}, trees: [{ id, subject: '나', title, createdAt: stamp, updatedAt: stamp, coverMomentId: id + '-m1', moments: [m(1, null), m(2, id + '-m1')] }] }, expectedRevision: 0, clientKey: 'seed-' + id, requestHash: 'h-' + id });
+    assert.equal(saved.status, 'saved');
+  };
+  await seed('subject-a', 'treeA', '내 공개 트리');
+  await seed('subject-b', 'treeB', '남의 공개 트리');
+  await server.publish({ subjectId: 'subject-a', treeId: 'treeA', shareId: SHARE_A });
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeB', shareId: SHARE_B });
+  const dev = await device(browser, server.origin, { width: 1280 });
+  const { p } = dev;
+  await p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await p.waitForTimeout(300);
+  const t0 = Date.now();
+  await p.locator('#menu [data-do=lovees]').click();
+  // 1) 열자마자 불러오는 중 표시
+  await p.waitForFunction(() => { const b = document.getElementById('lvBody'); return b && !!b.querySelector('.lvLoading') && b.textContent.trim().length > 0; }, null, { timeout: 3000, polling: 'raf' });
+  const seenLoading = Date.now() - t0;
+  // 2) 대문 목록이 오기 전에 러비 카드가 먼저 그려진다.
+  await p.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCard2').length >= 2, null, { timeout: 5000, polling: 'raf' });
+  const seenCards = Date.now() - t0;
+  assert.ok(seenLoading < 700, '불러오는 중 표시가 먼저 보인다 — ' + seenLoading + 'ms');
+  assert.ok(seenCards < 800, '러비 카드가 대문 목록(900ms)을 기다리지 않는다 — ' + seenCards + 'ms');
+  const loveesAt = arrivals.find(([name]) => name === 'lovees')?.[1] || 0;
+  assert.ok(loveesAt && loveesAt - t0 < 700, '/api/v5/lovees 를 바로 부른다 — ' + (loveesAt - t0) + 'ms');
+  // 3) 대문 목록이 도착하면 덮개 그림이 채워진다.
+  await p.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCovers').length >= 2, null, { timeout: 8000, polling: 'raf' });
+  const cards = await p.evaluate(() => [...document.querySelectorAll('#lvBody .loveeCard2 b')].map((b) => b.textContent));
+  assert.ok(cards.includes('tester_a') && cards.includes('tester_b'), '러비 목록 카드 — ' + JSON.stringify(cards));
+  assert.deepEqual(dev.errors, [], '러비 목록 페이지 오류 0');
+  await dev.ctx.close();
+  // #3075: /v51/ 러비 목록도 같은 고침 — 불러오는 중 표시, 늦게 오는 목록 뒤 다시 그려도 찾기 칸 글자·커서·조합과 누른 팔로우 상태를 지킨다.
+  loveesDelay = 1500; followsDelay = 300; browseDelay = 3000; arrivals.length = 0;
+  const dev51 = await device(browser, server.origin, { width: 1280 });
+  const q = dev51.p;
+  const seenResp = { lovees: false, follows: false, people: false, moments: false };
+  q.on('response', (r) => { try { const path = new URL(r.url()).pathname; if (path === '/api/v5/lovees') seenResp.lovees = true; else if (path === '/api/community/me/follows') seenResp.follows = true; else if (path === '/api/community/people') seenResp.people = true; else if (path === '/api/public/moments') seenResp.moments = true; } catch {} });
+  await q.goto(server.origin + '/v51/lovees', { waitUntil: 'load' });
+  await q.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await q.waitForFunction(() => { const b = document.getElementById('lvBody'); return b && !!b.querySelector('.lvLoading') && b.textContent.trim().length > 0; }, null, { timeout: 4000, polling: 'raf' });
+  // 찾기 칸에 한글 조합 중인 글자를 넣어 둔다.
+  await q.evaluate(() => {
+    const i = document.getElementById('lvWords'); i.focus(); i.value = '터'; i.setSelectionRange(1, 1);
+    window.__lvInput = { blurred: false, compEnded: false };
+    i.addEventListener('blur', () => { window.__lvInput.blurred = true; });
+    i.addEventListener('compositionend', () => { window.__lvInput.compEnded = true; });
+    i.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '터' }));
+    i.dispatchEvent(new InputEvent('input', { bubbles: true, data: '터', inputType: 'insertCompositionText', isComposing: true }));
+  });
+  for (let i = 0; i < 120 && !(seenResp.lovees && seenResp.follows); i += 1) await q.waitForTimeout(50);
+  await q.waitForTimeout(150);
+  const mid = await q.evaluate(() => { const i = document.getElementById('lvWords'); return { focused: document.activeElement === i, value: i.value, start: i.selectionStart, end: i.selectionEnd, ...window.__lvInput }; });
+  assert.equal(mid.focused, true, '5.1: 다시 그려도 찾기 칸에 초점이 남는다');
+  assert.equal(mid.value, '터', '5.1: 다시 그려도 찾기 칸에 쓴 글자가 남는다');
+  assert.deepEqual([mid.start, mid.end], [1, 1], '5.1: 커서 자리가 남는다');
+  assert.equal(mid.blurred, false, '5.1: 다시 그려도 초점이 빠지지 않는다');
+  assert.equal(mid.compEnded, false, '5.1: 다시 그려도 한글 조합이 끊기지 않는다');
+  // 찾기 글을 지우고 팔로우를 누른 뒤, 늦게 오는 대문 목록으로 다시 그려져도 누른 상태가 남는다.
+  await q.evaluate(() => { const i = document.getElementById('lvWords'); i.value = ''; i.setSelectionRange(0, 0); i.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' })); });
+  await q.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCard2').length >= 2, null, { timeout: 6000, polling: 'raf' });
+  await q.locator('#lvBody .cardFollow[data-who="tester_b"]').click();
+  await q.waitForFunction(() => document.querySelector('#lvBody .cardFollow[data-who="tester_b"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 6000 });
+  for (let i = 0; i < 140 && !(seenResp.people && seenResp.moments); i += 1) await q.waitForTimeout(50);
+  await q.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCovers').length >= 2, null, { timeout: 8000, polling: 'raf' });
+  const after = await q.evaluate(() => ({
+    pressed: document.querySelector('#lvBody .cardFollow[data-who="tester_b"]')?.getAttribute('aria-pressed'),
+    rail: [...document.querySelectorAll('#lvFollowing .rail .lfDot')].map((x) => x.textContent.trim()),
+    cards: [...document.querySelectorAll('#lvBody .loveeCard2 b')].map((x) => x.textContent)
+  }));
+  assert.equal(after.pressed, 'true', '5.1: 늦게 온 목록으로 다시 그려도 누른 팔로우가 남는다');
+  assert.ok(after.rail.some((t) => t.includes('tester_b')), '5.1: 팔로우한 러비 줄에도 남는다 — ' + JSON.stringify(after.rail));
+  assert.ok(after.cards.includes('tester_a') && after.cards.includes('tester_b'), '5.1: 러비 카드 둘 — ' + JSON.stringify(after.cards));
+  assert.deepEqual(dev51.errors, [], '5.1 러비 목록 페이지 오류 0');
+  await dev51.ctx.close();
+});
+
+// #3075: v5 불러오기 실패 안내의 로그인 단추 — 돌아올 자리(?lang 포함)는 이 탭에 적어 두고,
+// 공용 로그인이 받는 next 는 /v5/ 만 보낸다(종전에는 ?lang=pt 가 붙어 next 검사에서 떨어져 /v41/ 로 갔다).
+test('#3075 v5 불러오기 실패 안내의 로그인 단추: ?lang 자리를 탭에 적고 next 는 /v5/ 로 보낸다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, fail: (path) => (path === '/api/account' ? 502 : 0) });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  let loginReq = '';
+  const { p, errors } = await page(browser, server.origin);
+  await p.route('**/auth/login**', (route) => { loginReq = route.request().url(); return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><title>login</title>' }); });
+  await p.goto(server.origin + '/v5/?lang=pt', { waitUntil: 'load' });
+  await p.waitForFunction(() => { const box = document.getElementById('loadFail'); return !!box && box.hidden === false && document.documentElement.classList.contains('up'); }, null, { timeout: 20000 });
+  const href = await p.evaluate(() => document.getElementById('loadFailLogin')?.getAttribute('href') || '');
+  assert.equal(href, '/auth/login?next=%2Fv5%2F%3Flang%3Dpt&lang=pt', '로그인 길에 지금 언어를 싣는다');
+  await p.locator('#loadFailLogin').click();
+  await p.waitForFunction(() => location.pathname === '/auth/login', null, { timeout: 8000 });
+  for (let i = 0; i < 50 && !loginReq; i += 1) await p.waitForTimeout(50);
+  assert.ok(loginReq.includes('/auth/login?next=%2Fv5%2F%3Flang%3Dpt&lang=pt'), '공용 로그인으로 가는 주소 — ' + loginReq.slice(0, 90));
+  assert.equal(await p.evaluate(() => sessionStorage.getItem('lt5.next')), '/v5/?lang=pt', '돌아올 주소(?lang 포함)를 이 탭에 적는다');
+  assert.deepEqual(errors, [], '불러오기 실패·로그인 단추 페이지 오류 0');
+
+});
+
 // #3063 M1: 러브트리 5.1 미리 보기 — 머리줄·프로필 메뉴·로그인 홈·손님 첫 화면 골격.
 // v6.17(112번) 모양: 맨 위 바로 재생 없음 · 줄마다 이유 한 줄 · 나를 위한 순간 · [내 영상] 트리 묶음 → 순간.
 // 지킬 것: 손님 잠금(#3070) · 프로필 두 칸 메뉴 · 불러오기 실패 안내(#3067) · 판 고르기 · 4.1로 가기 · 로그아웃.
@@ -1353,13 +1513,16 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   const gTightNarrow = [...await pressables(g.p, '#homeTop'), ...await pressables(g.p, '#flow')];
   assert.deepEqual(gTightNarrow, [], '손님 390 누름 칸 44px: ' + JSON.stringify(gTightNarrow));
   // 머리줄 메뉴 [순간]·[트리]·[러비] 는 손님을 잠그고 첫 화면에 둔 채 로그인 창만 띄운다.
-  for (const [doName, label] of [['browse', '순간'], ['trees', '트리'], ['lovees', '러비']]) {
+  // #3094 묶음 ㄴ: 휴대폰 아래 메뉴는 다섯이라 [순간]·[러비]는 [트리] 안에 있다 — 390 은 [트리], 1366 은 셋 다 누른다.
+  for (const [doName, label, width] of [['trees', '트리 390', 390], ['browse', '순간', 1366], ['trees', '트리', 1366], ['lovees', '러비', 1366]]) {
     await g.p.evaluate(() => { const j = document.getElementById('join'); if (j.open) j.close(); });
+    await g.p.setViewportSize({ width, height: 844 });
     await g.p.locator('#menu [data-do="' + doName + '"]').click();
     await g.p.waitForFunction(() => document.getElementById('join')?.open === true, null, { timeout: 5000 }).catch(() => {});
     const s = await g.p.evaluate(() => ({ path: location.pathname, join: document.getElementById('join').open, nick: Store.nick, title: document.getElementById('joinName').textContent, myhome: !document.getElementById('myhome').hidden }));
     assert.deepEqual([s.path, s.join, s.nick, s.title, s.myhome], ['/v51/', true, '', '로그인', true], '손님 잠금 ' + label + ': ' + JSON.stringify(s));
   }
+  await g.p.setViewportSize({ width: 390, height: 844 });
   // 주소로 직접 열어도 /v51/ 첫 화면에 두고 로그인 창을 띄운다.
   await g.p.evaluate(() => { const j = document.getElementById('join'); if (j.open) j.close(); });
   await g.go('/v51/moments');
@@ -1455,7 +1618,9 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   await p.evaluate(() => { const d = document.getElementById('me'); if (d.open) d.close(); });
   // 4.1 로 가기: 누르면 지금 말을 붙여 4.1 주소로 간다.
   await p.route('**/v41/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>41</title>' }));
-  await Promise.all([p.waitForURL(/\/v41\/\?lang=ko$/, { timeout: 10000, waitUntil: 'load' }), p.locator('#homeTop a.to41').click()]);
+  // #3094 묶음 ㄴ: 회원의 4.1 로 가기는 머리줄에서 내 메뉴 안으로 옮겼다(두 번 누름).
+  await p.locator('#meGo').click();
+  await Promise.all([p.waitForURL(/\/v41\/\?lang=ko$/, { timeout: 10000, waitUntil: 'load' }), p.locator('#mine a[data-to41]').click()]);
   assert.equal(await p.evaluate(() => location.pathname + location.search), '/v41/?lang=ko', '4.1 로 가기 주소');
   await p.unroute('**/v41/**');
   await dev.go('/v51/');
@@ -1878,4 +2043,93 @@ test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검�
     assert.deepEqual(devL.errors, [], tag + ' 콘솔 오류 0: ' + devL.errors.join(' / '));
     await devL.ctx.close();
   }
+});
+
+test('#3063 5.1 벚꽃·별밤으로 저장된 트리를 /v5/ 에서 열면 사랑 모양으로 그려 깨지지 않고, 모양을 바꾸지 않고 다른 것만 고쳐 저장해도 서버 값은 그대로다(1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  // 5.1 에서 고른 것처럼 서버 표에 두 모양을 저장해 둔다.
+  const one = await device(browser, server.origin, { width: 1366 });
+  const keys = { blossom: await saveTree(one, { name: '벚꽃 트리' }), starry: await saveTree(one, { name: '별밤 트리' }) };
+  for (const [skin, key] of Object.entries(keys)) {
+    assert.equal(await one.p.evaluate(async ({ key, skin }) => (await ServerApi.saveTreeExtras(key, { skin }))?.skin, { key, skin }), skin, skin + ' 저장');
+  }
+  await one.ctx.close();
+  // 기기 캐시가 없는 /v5/ 에서 연다.
+  const two = await device(browser, server.origin, { width: 1366 });
+  const consoleErrors = [];
+  two.p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+  const look = () => two.p.evaluate(() => {
+    const items = (root) => [...root.querySelectorAll('*')].reduce((n, el) => {
+      const r = el.getBoundingClientRect();
+      return n + (el.matches('[data-pick], img, .book-slot') && r.width > 0 && r.height > 0 ? 1 : 0) + (el.shadowRoot ? items(el.shadowRoot) : 0);
+    }, 0);
+    const host = document.getElementById('treeShape'), r = host.getBoundingClientRect();
+    return { skin: TreePage.tree.skin, items: items(host), w: Math.round(r.width), h: Math.round(r.height), over: document.documentElement.scrollWidth - innerWidth };
+  });
+  for (const [skin, key] of Object.entries(keys)) {
+    await openTree(two, key);
+    await two.p.waitForTimeout(400);
+    const st = await look();
+    assert.equal(st.skin, skin, '/v5/ 가 받은 트리 값은 ' + skin);
+    assert.ok(st.w > 200 && st.h > 200 && st.items > 0, skin + ' 트리가 사랑 모양으로 그려진다: ' + JSON.stringify(st));
+    assert.ok(st.over <= 0, '가로 넘침 없음: ' + st.over);
+  }
+  // 모양 바꾸기 없이 다른 것만 고친다: 순간 메모·메모 공개. 그 뒤 새로고침해도 서버 값은 blossom 그대로다.
+  await openTree(two, keys.blossom);
+  const saved = await two.p.evaluate(async (key) => {
+    const m = TreePage.tree.moments[0].momentKey;
+    await account.change(key, m, { memo: '5 에서 쓴 메모' });
+    await ServerApi.saveExtras(key, { memoOpen: true });
+    const x = await ServerApi.readTreeExtras({ treeId: key });
+    return { skin: x.skin, memo: x.moments[m]?.memo, memoOpen: x.memoOpen };
+  }, keys.blossom);
+  assert.deepEqual(saved, { skin: 'blossom', memo: '5 에서 쓴 메모', memoOpen: true }, '/v5/ 에서 다른 것만 고쳐도 love 로 덮이지 않는다');
+  await two.p.reload({ waitUntil: 'load' });
+  await two.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  assert.equal(await two.p.evaluate(() => TreePage.tree.skin), 'blossom', '새로고침 뒤에도 blossom');
+  assert.equal(await two.p.evaluate(async (key) => (await ServerApi.readTreeExtras({ treeId: key })).skin, keys.blossom), 'blossom');
+  assert.deepEqual(two.errors, [], '페이지 오류 0');
+  assert.deepEqual(consoleErrors, [], '콘솔 오류 0');
+});
+
+test('#3093 화면: 느린 서버에서 모양을 두 번 바꾸고 바로 새로 고쳐도 마지막 모양이 보이고, 탭 두 개의 저장은 누른 차례대로 간다(/v5/·/v51/)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const key = await saveTree(dev, { name: '새로 고침 트리', skin: 'mind' });
+  const saved = async () => (await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: key }))?.skin;
+  const until = async (want) => { for (let i = 0; i < 100 && await saved() !== want; i += 1) await dev.p.waitForTimeout(50); return saved(); };
+  const shown = async (p) => { await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 }); return p.evaluate(() => TreePage.tree.skin); };
+  // 서버는 바로 답하지만 그 답이 1.2초 늦게 닿는다.
+  const slow = async (route) => { try { const res = await route.fetch(); await new Promise((r) => setTimeout(r, 1200)); await route.fulfill({ response: res }); } catch {} };
+  await dev.ctx.route(/\/api\/(workspace|v5\/tree-extras)(\?|$)/, slow);
+  for (const [base, first, last] of [['/v5/', 'lp', 'book'], ['/v51/', 'book', 'lp']]) {
+    await dev.go(base + 'tree?t=' + key);
+    await shown(dev.p);
+    await dev.p.evaluate(({ key, first, last }) => { account.look(key, first).catch(() => {}); account.look(key, last).catch(() => {}); }, { key, first, last });
+    await dev.p.reload({ waitUntil: 'load' });
+    assert.equal(await shown(dev.p), last, base + ' 새로 고친 뒤 마지막 모양');
+    assert.equal(await until(last), last, base + ' 서버에도 마지막 모양');
+  }
+  await dev.ctx.unroute(/\/api\/(workspace|v5\/tree-extras)(\?|$)/, slow);
+
+  // 탭 두 개: 첫 탭의 저장이 늦게 떠나도, 나중에 누른 둘째 탭의 모양이 남는다.
+  const tab = await dev.ctx.newPage();
+  tab.on('pageerror', (e) => dev.errors.push(String(e)));
+  await tab.goto(server.origin + '/v5/tree?t=' + key, { waitUntil: 'load' });
+  await shown(tab);
+  await dev.go('/v5/tree?t=' + key);
+  await shown(dev.p);
+  let left; const leaving = new Promise((r) => { left = r; });
+  await dev.p.route(/\/api\/v5\/tree-extras$/, async (route) => { left(); await new Promise((r) => setTimeout(r, 1200)); await route.continue(); });
+  const early = dev.p.evaluate((key) => account.look(key, 'vine'), key);
+  await leaving;
+  await tab.evaluate((key) => account.look(key, 'board'), key);
+  await early;
+  assert.equal(await saved(), 'board', '나중에 누른 탭의 모양이 서버에 남는다');
+  assert.equal(await tab.evaluate(async (key) => (await account.treeExtras(key)).skin, key), 'board');
+  assert.deepEqual(dev.errors, []);
 });

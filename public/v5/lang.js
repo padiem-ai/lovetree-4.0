@@ -30,7 +30,10 @@ const Lang=(()=>{
   const V5_KEY='lt72.lang',V41_KEY='lt41.lang';
   const html=document.documentElement,now=html.lang.slice(0,2),pop=document.getElementById('langPop');
   let shut=-1e9;   // 닫은 직후 250ms 안에는 다시 열지 않는다(처음에는 늘 열린다)
-  const name=k=>{try{const c=k==='pt'?'pt-BR':k,n=new Intl.DisplayNames([c],{type:'language'}).of(c);return n[0].toUpperCase()+n.slice(1)}catch{return k.toUpperCase()}};
+  // #3073: 언어 이름은 각 말로 적는다(번역하지 않는다). 지구본 그림으로 언어 단추임을 알아보게 한다.
+  const OWN={ko:'한국어',en:'English',ja:'日本語',es:'Español',pt:'Português',th:'ไทย'};
+  const GLOBE='<svg class="icon langGlobe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3.6 3.2 14.4 0 18M12 3c-3.2 3.6-3.2 14.4 0 18"/></svg>';
+  const name=k=>OWN[k]||code;
   // index.html 의 글
   for(const [at,put] of [['t',(e,s)=>e.textContent=s],['tl',(e,s)=>e.ariaLabel=s],['tp',(e,s)=>e.placeholder=s],['tt',(e,s)=>e.title=s]])
     document.querySelectorAll('[data-'+at+']').forEach(e=>put(e,T(e.getAttribute('data-'+at))));
@@ -61,11 +64,18 @@ const Lang=(()=>{
   function wire(){
     const list=[...document.querySelectorAll('[data-lang-go]')];
     try{const door=document.getElementById('door')?.shadowRoot;if(door)list.push(...door.querySelectorAll('[data-lang-go]'))}catch{}
-    list.forEach(b=>{b.textContent=code;b.ariaLabel=T('language');b.onclick=()=>open(b)});
+    list.forEach(b=>{
+      b.innerHTML=GLOBE+'<span class="langName"></span>';
+      const lab=b.querySelector('.langName');if(lab)lab.textContent=OWN[now]||code;
+      b.ariaLabel=T('language')+' · '+(OWN[now]||code);
+      b.onclick=()=>open(b)
+    });
   }
   function open(by){
     if(!pop||performance.now()-shut<250)return;
-    const r=by.getBoundingClientRect();pop.replaceChildren(...rows());pop.style.top=r.bottom+8+'px';pop.style.right=Math.max(10,innerWidth-r.right)+'px';
+    const r=by.getBoundingClientRect();pop.replaceChildren(...rows());pop.style.top=r.bottom+8+'px';
+    // #3073: 단추가 화면 왼쪽에 있어도(좁은 머리줄) 판이 화면 밖으로 밀려나지 않게 오른쪽 자리를 가둔다.
+    pop.style.right='10px';const w=pop.offsetWidth||170;pop.style.right=Math.min(Math.max(10,innerWidth-r.right),Math.max(10,innerWidth-w-10))+'px';
     try{pop.showPopover()}catch{}
   }
   const code=now.toUpperCase();

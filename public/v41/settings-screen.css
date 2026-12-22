@@ -280,3 +280,14 @@ html[lang="en"] #account-settings .settings-page .settings-row:not(.settings-tre
 html[lang="en"] #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button{
   width:auto;min-width:var(--lt-settings-choice-width);max-width:none;justify-self:start;
 }
+/* 넓은 대체 글자(자간·글자 폭이 큰 글꼴)에서도 설정 선택 단추·라벨 글이 상자 밖으로 넘치지 않게 한다.
+   고정 폭(var(--lt-settings-choice-width))은 그대로 두고, 글자가 상자보다 긴 단추만(settings.mjs 가 .lt-choice-wrap 를 붙임) 안에서 줄을 바꾼다.
+   보통 길이 글자는 한 줄(nowrap) 그대로다. */
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button.lt-choice-wrap{
+  white-space:normal;overflow-wrap:anywhere;line-height:1.25;padding:6px 8px;height:auto;
+}
+#account-settings .settings-tree-visibility-list .settings-choice button{width:auto;min-width:72px;padding-inline:8px}
+#account-settings .settings-page .settings-row > .settings-choice{min-width:0;max-width:100%}
+#account-settings .settings-page .settings-row > .settings-label{min-width:0;max-width:100%}
+#account-settings .settings-page .settings-row > .settings-label small{display:block;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+

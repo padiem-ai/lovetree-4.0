@@ -5,14 +5,17 @@
 const Reel=(()=>{
  Object.assign(iconPaths,{
   leaf:'<path d="M12 21v-9M12 14C6 14 4 10 4 5c5 0 8 3 8 9ZM12 11c0-5 3-7 8-7 0 5-3 8-8 8"/>',share:'<path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v6h14v-6"/>',more:'<path d="M12 5v14M5 12h14"/>',
+  play:'<path d="M8 5v14l11-7Z" fill="currentColor" stroke="none"/>',pause:'<path d="M7 5h3v14H7Zm7 0h3v14h-3Z" fill="currentColor" stroke="none"/>',
   loud:'<path d="M4 10v4h4l5 4V6L8 10ZM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>',hush:'<path d="M4 10v4h4l5 4V6L8 10ZM17 9.500l5 5m0-5-5 5"/>',up:'<path d="M6 15l6-6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',out:'<path d="M9 5h10v10M19 5 6 18"/>'
  });
  const names=[T('remi'),T('rosie'),T('luna'),T('pangi'),T('lime'),T('moni')],page=$('reel'),card=$('rlCard'),panel=$('rlPanel');
+ function updatePlay(){const b=$('rl_play');if(!b)return;const playing=film.playing();b.innerHTML=icon(playing?'pause':'play');const label=playing?T('pause'):T('play2');b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',String(playing));}
  let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',locked=0;
  $('rlGrid').onclick=()=>{if(range.fromGrid&&history.state?.inside)history.back();else LT.swap('/moments')};
  const now=()=>list[at],lemonKey=t=>'lemon:'+t.characterId;
- const film=makePlayer($('rlSlot'),{quiet:()=>!loud,state(){},
-   tick(t){bad=0;const m=now()?.clip;if(m)$('rlBar').firstElementChild.style.width=clamp((t-m.start)/(m.end-m.start),0,1)*100+'%'},
+ // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤은 우리 단추(#rl_play)로 다룬다(이전·다음 rlUp·rlDown, 닫기는 판 닫기 단추·Esc).
+ const film=makePlayer($('rlSlot'),{quiet:()=>!loud,focusBack:()=>$('rl_play'),state(){updatePlay()},
+   tick(t){bad=0;updatePlay();const m=now()?.clip;if(m)$('rlBar').firstElementChild.style.width=clamp((t-m.start)/(m.end-m.start),0,1)*100+'%'},
    end(){if(open==='talk'&&$('rlSay')?.value.trim()||again)film.play(now().clip);else next()},
    fail(){film.drop();const x=now();if(x)x.out=true;if(++bad<12)setTimeout(()=>{if(now()===x&&!page.hidden)step(1,true)},350)}});
 
@@ -52,7 +55,7 @@ const Reel=(()=>{
    const pick=!!t.shelf;card.classList.toggle('example',pick);card.dataset.example=pick?'1':'';
    $('rlFace').src=LT.lemon(t.characterId);$('rlPerson').textContent=pick?T('lovetreePick'):t.person;$('rlTree').textContent=t.name;$('rlLine').textContent=line===t.name?'':line;
    act('like',m.likes||'',T('heart2'),m.liked);act('talk',m.comments||'',T('comment'),open==='talk');act('add','',T('save'),open==='add');act('tree','',T('trees'));act('share','',T('share'));act('sound','',loud?T('mute'):T('soundOn'));
-   $('rlUp').disabled=at===0
+   $('rlUp').disabled=at===0;updatePlay()
  }
  function show(i,way=0){
    at=i;shut();paint();const x=now();if(!x)return;
@@ -158,6 +161,7 @@ const Reel=(()=>{
    if(!Store.nick){enter();return}
    const x=now(),on=!x.m.liked;try{x.m.likes=(await account.like(x.t.key,x.m.momentKey,on)).likes;x.m.liked=on;act('like',x.m.likes||'',T('heart2'),on);if(on)$('rl_like').firstElementChild.animate([{scale:1},{scale:1.5},{scale:1}],{duration:340})}catch{LT.toast(T('pleaseTryAgain'))}
  }
+ $('rl_play').onclick=()=>{const x=now();if(!x)return;if(film.playing())film.pause();else if(film.on)film.resume();else film.play(x.clip);updatePlay()};
  $('rl_like').onclick=like;$('rl_talk').onclick=talk;$('rl_add').onclick=add;$('rl_tree').onclick=visit;$('rlWho').onclick=who;$('rlInfo').onclick=info;$('rlRange').onclick=ranges;
  $('rl_share').onclick=()=>{const {m,t}=now();LT.copy(location.origin+'/v51/tree?'+(t.shelf?'g=':'t=')+t.key+'&m='+m.momentKey)};
  $('rl_sound').onclick=()=>{loud=!loud;film.sound(loud);paint()};

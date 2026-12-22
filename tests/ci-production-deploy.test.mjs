@@ -21,6 +21,25 @@ test('main push rebuilds dist and runs read-only production checks', () => {
   assert.doesNotMatch(workflow, /--write|--login|--auto-login|--share/);
 });
 
+// #3078: Pages 설정 파일(_headers·_redirects·_routes.json)은 주소로 받을 수 없다 — 바뀐 파일로 견주지 않는다.
+test("#3078 Pages 설정 파일은 바뀐 파일 비교에서 뺀다", () => {
+  const base = "a".repeat(40), head = "b".repeat(40);
+  const changed = changedPublicPaths(base, head, { exec: () => "public/_headers\npublic/_redirects\npublic/_routes.json\npublic/v41/updated.mjs\n" });
+  assert.deepEqual(changed, ["v41/updated.mjs"], "설정 파일은 빠지고 다른 바뀐 파일은 남는다");
+  assert.ok(publishedPaths(changed, new Set(["v41/updated.mjs", "v41/index.html", REVISION])).includes("v41/updated.mjs"));
+});
+
+// #3078: 바뀐 것이 설정 파일뿐이면 커밋 표시(build-revision.json)와 첫 화면 문서로 확인한다.
+test("#3078 설정 파일만 바뀌면 커밋 표시와 첫 화면 문서로 확인한다", () => {
+  const base = "a".repeat(40), head = "b".repeat(40);
+  const changed = changedPublicPaths(base, head, { exec: () => "public/_headers\n" });
+  assert.deepEqual(changed, [], "설정 파일만 바뀌면 바뀐 공개 파일이 없다");
+  const names = publishedPaths(changed, new Set(["v41/index.html", REVISION]));
+  assert.ok(names.includes(REVISION), "커밋 표시를 견준다");
+  assert.ok(names.includes("v41/index.html"), "첫 화면 문서로 확인한다");
+  assert.equal(names.some(n => n === "_headers" || n === "_redirects" || n === "_routes.json"), false, "설정 파일은 주소로 부르지 않는다");
+});
+
 test('commit-scoped diff adds modified public asset, and only build-transformed changes fall back to dist HTML', () => {
   const base = 'a'.repeat(40), head = 'b'.repeat(40);
   const changed = changedPublicPaths(base, head, { exec: (_cmd, args) => {

@@ -246,5 +246,15 @@ test('#1826 새 소식 카드의 닫기(×)·보기 단추는 키보드로 누�
       await page.waitForTimeout(1500);
       assert.equal(await page.evaluate(() => document.getElementById('updates-card').hidden), true, '닫은 뒤 같은 날 다시 뜨지 않는다');
     } finally { await tall.ctx.close(); }
+    // #3075: 390(844) 첫 화면 새 소식 배너 — 보기·닫기 단추 높이 44px 이상.
+    const narrow = await open({ width: 390, height: 844 });
+    try {
+      const page = narrow.page;
+      const v = await page.locator('#updates-view').boundingBox();
+      const d = await page.locator('#updates-dismiss').boundingBox();
+      assert.ok(v && v.height >= 44, '390 새 소식 보기 단추 높이 44px 이상 (' + v?.height + ')');
+      assert.ok(v && v.width >= 44, '390 새 소식 보기 단추 너비 44px 이상 (' + v?.width + ')');
+      assert.ok(d && d.height >= 44 && d.width >= 44, '390 새 소식 닫기 단추 44×44 이상 (' + d?.width + '×' + d?.height + ')');
+    } finally { await narrow.ctx.close(); }
   } finally { await browser.close(); server.close(); }
 });

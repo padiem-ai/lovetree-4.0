@@ -1,0 +1,22 @@
+/* #3063 M4a-2: 디자인 v6.17 의 나무 · 꽃 나무 · 재생목록 · 마인드맵 끌어 바꾸기 규칙(shape.css · motion.css 에서 이 보기들 몫만). /v5/ shape.css 위에 얹는다. */
+/* 나무의 자람: 순간마다 새싹 → 잎 → 꽃봉오리 → 꽃(그림은 mind.js 의 marks) */
+.twig .node:after{display:none}
+.twig .mark{display:block;left:50%;bottom:90%;width:40%;height:40%;translate:-50% 0;--c:#ff9dbb}.field.type0 .twig .mark{--c:var(--lemon)}.field.type1 .twig .mark{--c:#ffb648}
+/* 10차(103번 8): [나무](라임 · 해 · 꽃) 를 아스트라 1번 모양으로 — 둥근 사진 + 가는 잎 색 테두리 + 위에 작은 잎 하나(자람 표시 그림 숨김), 연한 바탕. 자리 30 · 끌어 순서 · 메모는 그대로 */
+.love .canvas{background:radial-gradient(ellipse at 50% 40%,#fbfdf0,#e6eed2 80%)!important}
+.love .canvas:has(.type1){background:radial-gradient(ellipse,#fffbee,#ffe3ab)!important}
+.love .canvas:has(.type2){background:radial-gradient(ellipse,#fffbee,#f9dde4)!important}
+.love .twig .mark{display:none!important}
+.love .twig .node:after{display:block;content:"";position:absolute;bottom:96%;left:50%;width:32%;height:21%;background:var(--leaf);border-radius:100% 5% 93% 0;rotate:-10deg}
+.love .twig .node{border:6px solid var(--leaf);padding:4px;background:#fff;box-shadow:0 10px 22px #36290d30}
+.love .twig .node u{font-size:21px;min-width:38px;height:33px}
+.love .field .trunk{stroke-width:38}
+.lifted{opacity:.28}
+.swaps .node[data-pick]{cursor:grab}.swaps .node.aim{scale:1.14!important;outline:6px solid #fa699b;outline-offset:3px}
+/* #3063 M4a-2(#3046): 마인드맵의 잇는 점은 그 카드에 손을 올렸을 때만 누름을 받는다 — 보이지 않거나 고른 카드 옆에 떠 있는 점(누름 칸 31px)이 이웃 카드 가장자리 누름을 가로채고 있었다. */
+.leafy .dot{pointer-events:none}.leafy:hover .dot{pointer-events:auto}
+/* #3063 M4a-2(#3036): 마인드맵 아래 줄 단추(가운데 · 목록 · 감정) 누름 칸 44px — 보이는 크기(28px)는 그대로, 위아래로 8px 씩 넓힌다. */
+.mapLine button{position:relative}.mapLine button::after{content:"";position:absolute;inset:-8px 0}
+/* #3063 M4a-2(#3036): 폰 작은 판의 마인드맵 카드는 39px 높이까지 줄어든다 — 위아래 3px 씩 누름 칸을 넓혀 44px 를 지킨다(카드 사이는 5px 이상 떨어져 있다). */
+.leafy .node{position:relative}.leafy .node::after{content:"";position:absolute;inset:-3px 0}
+.mmap .bud{position:absolute}.mmap .bud::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}

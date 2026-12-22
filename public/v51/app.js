@@ -92,7 +92,7 @@ const LT=(()=>{
  }
 
  // #3000 묶음 F: 대문 모듈(door.js)이 아직 다 실리기 전에 놀이 창을 열어도 멈추지 않게 Door 를 가려서 부른다.
- function quiet(){if(globalThis.Door)Door.rest();TreePage.rest();Reel.rest();if(typeof Moments==='object')Moments.drop();if(typeof Browse==='object')Browse.drop();Places.drop()}
+ function quiet(){if(globalThis.Door)Door.rest();TreePage.rest();Reel.rest();if(typeof Moments==='object')Moments.drop();if(typeof Browse==='object')Browse.drop();Places.rest()}
  // 화면: 홈 '/'(들어오지 않았으면 대문), 대문 '/door', 나의 공간 '/space', 트리 '/tree?t=번호'(받은 링크는 ?g=), 심기 전 '/new', 방금 끝낸 놀이 '/result', 랜덤 '/mix', 둘이 하는 방 '/room?k='
  // #3063 M0: 5(/v5/)와 5.1 미리 보기(/v51/)가 같은 코드를 쓴다 — 지금 주소에 맞춰 밑주소를 고른다.
  const base=()=>location.pathname==='/v51'||location.pathname.startsWith('/v51/')?'/v51':'/v5';
@@ -115,12 +115,10 @@ const LT=(()=>{
    const img=el('img');img.src=faceSmall(k);img.alt='';b.replaceChildren(img)
  }
  // #3060 A-6: 프로필(#meGo)을 누르면 [내 러비] · [나가기] 두 칸 메뉴가 뜬다.
- const shutQuick=()=>{const q=$('quickOut');if(q&&!q.hidden)q.hidden=true;const g=$('meGo');if(g)g.setAttribute('aria-expanded','false')};
+ const shutQuick=()=>{if(typeof Mine==='object')Mine.shut()};
  function quickMenu(){
-   const q=$('quickOut');if(!Store.nick||!q)return me();
-   if(!q.hidden){shutQuick();return}
-   $('quickMe').textContent=T('menuMe');$('quickOutGo').textContent=T('logOut');
-   q.hidden=false;$('meGo').setAttribute('aria-expanded','true');
+   if(!Store.nick)return me();
+   Mine.open()   // #3094 묶음 ㄴ: 두 칸은 내 메뉴(mymenu.js) 안에 있다
  }
  function show(opt={}){
    shutQuick();
@@ -142,6 +140,7 @@ const LT=(()=>{
    $('menu').querySelector('[data-do=trees]').classList.toggle('now',now==='trees');$('menu').querySelector('[data-do=lovees]').classList.toggle('now',now==='lovees'||now==='person');
    if(now!=='reel')Reel.drop();if(now!=='moments')Moments.drop();if(now!=='trees')Browse.drop();
    if(now!=='tree')TreePage.drop();
+   if(now!=='person')Places.drop();
    News.look();
    meFace();
    if(door){Door.draw();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
@@ -351,10 +350,8 @@ const LT=(()=>{
  // #3060 A-6: 두 칸 메뉴 — [내 러비]는 원래 계정 창을 열고, [나가기]는 로그아웃한다. 밖을 누르면 닫는다.
  $('quickMe').onclick=()=>me();
  $('quickOutGo').onclick=async()=>{shutQuick();try{await Store.leave();swap('/')}catch{toast(T('pleaseTryAgain'))}};
- document.addEventListener('click',e=>{const q=$('quickOut');if(!q||q.hidden)return;const t=e.target;if(!q.contains(t)&&!$('meGo').contains(t))shutQuick()});
  document.addEventListener('keydown',e=>{
    if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
-   const q=$('quickOut');if(q&&!q.hidden){shutQuick();return}
    if(Planting.on)Planting.shut();else if(Composer.on){if(!Composer.step())leave()}else if(!Arcade.on)TreePage.escape()
  });
 
@@ -368,7 +365,9 @@ const LT=(()=>{
    box.querySelector('h1').textContent=T('loadFailedTitle');
    box.querySelector('p').textContent=T('loadFailedBody');
    const retry=box.querySelector('#loadFailRetry');retry.textContent=T('loadFailedRetry');retry.onclick=()=>location.reload();
-   const login=box.querySelector('#loadFailLogin');login.textContent=T('loadFailedLogin');login.href='/auth/login?next='+encodeURIComponent(base()+'/?lang='+Lang.now);
+   // #3073: 로그인 주소에도 지금 화면 언어를 붙인다(next 안의 ?lang 과 같은 값) — #3076 /v5/ 고침을 5.1 에 맞춤. #3075: 돌아올 자리도 적어 둔다.
+   const login=box.querySelector('#loadFailLogin');login.textContent=T('loadFailedLogin');login.href='/auth/login?next='+encodeURIComponent(base()+'/?lang='+Lang.now)+'&lang='+encodeURIComponent(Lang.now);
+   login.onclick=()=>{try{const here=location.pathname+location.search;if(here.startsWith('/v51/')||here.startsWith('/v5/'))sessionStorage.setItem('lt5.next',here)}catch{}};
    $('door').hidden=true;$('myhome').hidden=true;
    box.hidden=false;document.documentElement.classList.add('up');
  }

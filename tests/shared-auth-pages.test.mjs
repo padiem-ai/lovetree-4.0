@@ -121,6 +121,50 @@ test('/auth/login은 lt_theme night|garden만 공용 로그인으로 넘긴다',
   assert.equal(done.headers.get('location'), '/v41/');
 });
 
+// #3073: 공용 로그인 화면 말을 넘긴다. ko·en·ja·es·pt·th 중 정확히 하나일 때만 lang 으로 붙이고, 그 밖의 값·여러 개는 버린다.
+test('/auth/login은 정해진 여섯 말만 lang 으로 공용 로그인에 넘긴다', async () => {
+  const f = await setup();
+  const begin = async query => new URL((await f.auth(new Request(`https://lovetree-4-0.pages.dev/auth/login${query}`), f.env)).headers.get('location'));
+
+  for (const lang of ['ko', 'en', 'ja', 'es', 'pt', 'th']) {
+    const target = await begin('?lang=' + lang);
+    assert.equal(target.searchParams.get('lang'), lang, lang + ' 를 넘긴다');
+    assert.equal(target.searchParams.getAll('lang').length, 1, lang + ' 하나만');
+  }
+  // 그 밖의 값·빈 값·대문자·지역 붙은 값·여러 개(같은 값 둘도)·아홉 말 밖은 붙이지 않는다.
+  for (const query of ['?lang=evil', '?lang=KO', '?lang=', '?lang=ko%20', '?lang=es-MX', '?lang=fr', '?lang=한국어',
+    '?lang=ko&lang=en', '?lang=en&lang=en', '?lang=ko&lang=ja', '']) {
+    const target = await begin(query);
+    assert.equal(target.searchParams.has('lang'), false, query || '(없음)');
+  }
+
+  // 언어와 테마를 함께 넘기고, 로그인 보안 값(state·code_challenge·next 봉인·검사)은 그대로다.
+  const start = await f.auth(new Request('https://lovetree-4-0.pages.dev/auth/login?lt_theme=garden&lang=ja&next=/v41/'), f.env);
+  assert.equal(start.status, 302);
+  const target = new URL(start.headers.get('location'));
+  assert.equal(target.origin, 'https://auth.padiem.net');
+  assert.equal(target.pathname, '/login');
+  assert.equal(target.searchParams.get('client_id'), 'lovetree-4-0');
+  assert.equal(target.searchParams.get('redirect_uri'), 'https://lovetree-4-0.pages.dev/auth/callback');
+  assert.equal(target.searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(target.searchParams.get('code_challenge'), 'code_challenge 가 있다');
+  assert.ok(target.searchParams.get('state'), 'state 가 있다');
+  assert.equal(target.searchParams.get('lt_theme'), 'garden');
+  assert.equal(target.searchParams.get('lang'), 'ja');
+  assert.equal(target.searchParams.getAll('lang').length, 1);
+  // state 가 다르면 401 (보안 검사는 그대로), 맞으면 next 로 돌아간다.
+  const stateCookie = start.headers.get('set-cookie').split(';')[0];
+  const wrong = new URL('https://lovetree-4-0.pages.dev/auth/callback');
+  wrong.searchParams.set('state', 'wrong-state'); wrong.searchParams.set('code', 'fake');
+  assert.equal((await f.auth(new Request(wrong, { headers: { cookie: stateCookie } }), f.env)).status, 401);
+  const callback = new URL('https://lovetree-4-0.pages.dev/auth/callback');
+  callback.searchParams.set('state', target.searchParams.get('state'));
+  callback.searchParams.set('code', 'fake');
+  const done = await f.auth(new Request(callback, { headers: { cookie: stateCookie } }), f.env);
+  assert.equal(done.status, 302);
+  assert.equal(done.headers.get('location'), '/v41/');
+});
+
 test('invalid refresh grant is 401 while auth outage remains 503', async () => {
  const keys=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
  const env={LOVETREE_AUTH_CLIENT_PRIVATE_JWK:JSON.stringify(await crypto.subtle.exportKey('jwk',keys.privateKey)),LOVETREE_AUTH_CLIENT_KID:'test'};
@@ -166,6 +210,35 @@ test('validNext는 첫 화면 경로와 의도(intent) 하나만 허용하고 �
   for (const input of rejected) assert.equal(validNext(input), '/v41/', String(input));
 });
 
+// #3073: 돌아갈 주소의 next 에 붙은 화면 언어(lang) — 여섯 말 중 정확히 하나일 때만 살리고, 다른 쿼리·겹친 값·바깥 주소는 기본값으로 떨어뜨린다.
+test('validNext는 lang 여섯 말 중 하나만 살리고 다른 쿼리·겹친 값·바깥 주소는 /v41/로 떨어뜨린다', async () => {
+  const { validNext } = await import('../functions/_lib/shared-auth.mjs');
+  const allowed = new Map([
+    ['/v5/?lang=pt', '/v5/?lang=pt'],
+    ['/v5/?lang=ko', '/v5/?lang=ko'],
+    ['/v5/?lang=en', '/v5/?lang=en'],
+    ['/v5/?lang=ja', '/v5/?lang=ja'],
+    ['/v5/?lang=es', '/v5/?lang=es'],
+    ['/v5/?lang=th', '/v5/?lang=th'],
+    ['/v41/?lang=ja', '/v41/?lang=ja'],
+    ['/v41/?intent=new-tree&lang=pt', '/v41/?intent=new-tree&lang=pt'],
+    ['/v41/?lang=es&intent=shelf', '/v41/?intent=shelf&lang=es'],
+    ['/v5/?lang=pt', '/v5/?lang=pt']
+  ]);
+  for (const [input, expected] of allowed) {
+    const got = validNext(input);
+    assert.equal(got, expected, input);
+    assert.equal(validNext(got), got, input + ' 은 한 번 더 돌려도 같다');
+  }
+  const rejected = [
+    '/v5/?lang=fr', '/v5/?lang=KO', '/v5/?lang=', '/v5/?lang=pt%20', '/v5/?lang=pt-BR', '/v5/?lang=한국어',
+    '/v5/?lang=pt&lang=en', '/v5/?lang=pt&lang=pt', '/v5/?lang=pt&x=1', '/v5/?lang=pt&intent=evil',
+    '/v5/?x=1&lang=pt', '/v5/?lang=pt#home', '/v5/../?lang=pt', '//evil.com/?lang=pt', '/\\evil?lang=pt',
+    'https://evil.com/?lang=pt', 'http://lovetree-4-0.pages.dev/v5/?lang=pt', '/v5/?lang=pt%26x%3D1'
+  ];
+  for (const input of rejected) assert.equal(validNext(input), '/v41/', String(input));
+});
+
 test('로그인 시작 주소의 next가 /v41/?intent=… 로 봉인되어 콜백이 그 자리로 돌아간다', async () => {
   const f = await setup();
   for (const [query, expected] of [
@@ -176,7 +249,12 @@ test('로그인 시작 주소의 next가 /v41/?intent=… 로 봉인되어 콜�
     ['/auth/login?next=' + encodeURIComponent('//evil.com'), '/v41/'],
     ['/auth/login?next=' + encodeURIComponent('/\\evil'), '/v41/'],
     ['/auth/login?next=' + encodeURIComponent('https://evil.com'), '/v41/'],
-    ['/auth/login', '/v41/']
+    ['/auth/login', '/v41/'],
+    // #3073: 돌아갈 주소에 붙은 화면 언어(lang 하나, 여섯 말)는 살려 돌려준다.
+    ['/auth/login?next=' + encodeURIComponent('/v5/?lang=pt'), '/v5/?lang=pt'],
+    ['/auth/login?next=' + encodeURIComponent('/v41/?intent=shelf&lang=ja'), '/v41/?intent=shelf&lang=ja'],
+    ['/auth/login?next=' + encodeURIComponent('/v5/?lang=fr'), '/v41/'],
+    ['/auth/login?next=' + encodeURIComponent('/v5/?lang=pt&lang=en'), '/v41/']
   ]) {
     const start = await f.auth(new Request('https://lovetree-4-0.pages.dev' + query), f.env);
     assert.equal(start.status, 302, query);

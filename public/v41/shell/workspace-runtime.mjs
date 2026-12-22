@@ -98,6 +98,7 @@ export function createWorkspaceRuntime(ctx){
   }
   function paintEmptyForScreen(file){
     const shareHome=(0,ctx.$)('empty-share-home');if(shareHome)shareHome.hidden=true;
+    const shareRetry=(0,ctx.$)('empty-share-retry');if(shareRetry)shareRetry.hidden=true;
     const empty=(0,ctx.$)('empty');
     const owned=!!ctx.member?.snapshot().owned;
     const failure=loadFailure();
@@ -136,6 +137,7 @@ export function createWorkspaceRuntime(ctx){
 
   function paintEmptyCopy(){
     const shareHome=(0,ctx.$)('empty-share-home');if(shareHome)shareHome.hidden=true;
+    const shareRetry=(0,ctx.$)('empty-share-retry');if(shareRetry)shareRetry.hidden=true;
     const owned=!!ctx.member?.snapshot().owned;
     delete (0,ctx.$)('empty').dataset.emptyView;
     delete (0,ctx.$)('empty').dataset.emptyGuest;

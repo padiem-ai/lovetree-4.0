@@ -811,3 +811,171 @@ for (const [width, height] of [[1280, 900], [390, 844]]) for (const lang of ['',
     }, { width, height, lang, cards, people: explorePeople(3), ownHandle: 'owner3', follows: [], member: true });
   });
 }
+
+// #3074: 목록이 다시 그려지는 순간에 눌러도 방문 화면이 열린다(누름이 사라지지 않는다).
+test("#3074 목록이 다시 그려지는 순간 눌러도 방문 화면이 열린다", browserTest, () => withExploreFixture(async ({ page }) => {
+  const card = page.locator("#community-list .community-card").first();
+  const box = await card.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // 누른 채로 목록을 다시 그린다(정렬을 바꿔 새 목록을 받는다).
+  await page.evaluate(() => {
+    const select = document.getElementById("community-sort");
+    if (select) { select.value = select.options[1]?.value || select.value; select.dispatchEvent(new Event("change", { bubbles: true })); }
+  });
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await page.waitForFunction(() => location.hash.startsWith("#visit/") && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+  assert.match(await page.evaluate(() => location.hash), /^#visit\//, "다시 그려지는 순간에 눌러도 방문 화면이 열린다");
+}));
+
+// #3074: 공유 읽기가 실패하면 안내와 [다시 시도]가 나오고, 누르면 방문 화면이 열린다.
+test("#3074 공유 읽기가 실패하면 안내와 다시 시도가 나온다", browserTest, () => withExploreFixture(async ({ page, context }) => {
+  let fail = true;
+  await context.route("**/api/public/visits/**", route => fail
+    ? route.fulfill({ status: 500, json: { error: { code: "server_error" } } })
+    : route.fallback());
+  await page.locator("#community-list .community-card").first().click();
+  const retry = page.locator("#empty-share-retry");
+  await retry.waitFor({ state: "visible", timeout: 8000 });
+  assert.match(await page.locator("#empty h1").innerText(), /불러오지 못했어요/);
+  fail = false;
+  await retry.click();
+  await page.waitForFunction(() => location.hash.startsWith("#visit/") && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+  await page.waitForFunction(() => document.getElementById("empty")?.hidden === true, null, { timeout: 8000 });
+  assert.equal(await page.locator("#empty").isVisible(), false, "다시 시도로 방문 화면이 열리면 안내가 사라진다");
+}));
+
+// #3074: 카드를 누르면 곧바로 여는 중 안내가 보이고 둘러보기 창이 닫힌다(응답을 기다리는 동안).
+test("#3074 카드를 누르면 바로 여는 중 안내가 보인다", browserTest, () => withExploreFixture(async ({ page, context }) => {
+  await context.route("**/api/public/visits/**", async route => {
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    await route.fallback();
+  });
+  await page.locator("#community-list .community-card").first().click();
+  await page.waitForFunction(() => location.hash.startsWith("#visit/"), null, { timeout: 8000 });
+  const loading = await page.evaluate(() => ({
+    panelOpen: !!document.querySelector("#community-panel")?.open,
+    emptyShown: document.getElementById("empty")?.hidden === false,
+    title: document.querySelector("#empty h1")?.textContent || ""
+  }));
+  assert.equal(loading.panelOpen, false, "누르면 둘러보기 창이 닫힌다");
+  assert.equal(loading.emptyShown, true, "여는 동안 안내 화면이 보인다");
+  assert.match(loading.title, /펼치고 있어요/, "여는 중 안내 문구가 보인다");
+  await page.waitForFunction(() => window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+}));
+
+// #3074: 누름을 버리는 경우 — 오른쪽·가운데 단추, 밖으로 끌어 떼기, 스크롤, 길게 누르기, Ctrl+누름은 열지 않는다.
+// 누른 카드가 화면에서 사라졌을 때만 뗀 자리에서 대신 연다.
+const pressCard = async (page, options = {}) => {
+  const card = page.locator("#community-list .community-card").first();
+  const box = await card.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down(options);
+  return { x, y, box };
+};
+const stillExplore = async page => {
+  await page.waitForTimeout(400);
+  return (await page.evaluate(() => location.hash)) === "#explore";
+};
+
+test("#3074 오른쪽·가운데 단추로 누르면 열지 않는다", browserTest, () => withExploreFixture(async ({ page }) => {
+  await pressCard(page, { button: "right" });
+  await page.mouse.up({ button: "right" });
+  assert.equal(await stillExplore(page), true, "오른쪽 단추로 누르면 열지 않는다");
+  await pressCard(page, { button: "middle" });
+  await page.mouse.up({ button: "middle" });
+  assert.equal(await stillExplore(page), true, "가운데 단추로 누르면 열지 않는다");
+}));
+
+test("#3074 누른 채 카드 밖으로 끌어 떼면 열지 않는다", browserTest, () => withExploreFixture(async ({ page }) => {
+  const { x, y } = await pressCard(page);
+  await page.mouse.move(x + 200, y + 200, { steps: 6 });
+  await page.mouse.up();
+  assert.equal(await stillExplore(page), true, "밖으로 끌어 떼면 열지 않는다");
+}));
+
+test("#3074 누른 채 스크롤하면 열지 않는다", browserTest, () => withExploreFixture(async ({ page }) => {
+  const { x, y } = await pressCard(page);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(120);
+  await page.mouse.move(x, y);
+  await page.mouse.up();
+  assert.equal(await stillExplore(page), true, "스크롤하면 열지 않는다");
+}));
+
+test("#3074 카드가 그대로일 때 1초 누름은 열린다", browserTest, () => withExploreFixture(async ({ page }) => {
+  const { x, y } = await pressCard(page);
+  await page.waitForTimeout(1000);
+  await page.mouse.up();
+  await page.waitForFunction(() => location.hash.startsWith("#visit/") && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+  assert.match(await page.evaluate(() => location.hash), /^#visit\//, "천천히 누른 평소 click 도 열린다");
+}));
+
+test("#3074 카드가 그대로일 때 Ctrl 을 누른 채 누르면 열린다", browserTest, () => withExploreFixture(async ({ page }) => {
+  const card = page.locator("#community-list .community-card").first();
+  const box = await card.boundingBox();
+  await page.keyboard.down("Control");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => location.hash.startsWith("#visit/") && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+  assert.match(await page.evaluate(() => location.hash), /^#visit\//, "평소 click 은 보조 키와 상관없이 열린다");
+}));
+
+// #3074: 다시 그리는 순간의 1초 누름·Ctrl 누름은 대신 열지 않는다.
+test("#3074 다시 그리는 순간의 1초 누름은 대신 열지 않는다", browserTest, () => withExploreFixture(async ({ page }) => {
+  const card = page.locator("#community-list .community-card").first();
+  const box = await card.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => {
+    const select = document.getElementById("community-sort");
+    if (select) { select.value = select.options[1]?.value || select.value; select.dispatchEvent(new Event("change", { bubbles: true })); }
+  });
+  await page.waitForTimeout(1000);
+  await page.mouse.up();
+  assert.equal(await stillExplore(page), true, "다시 그리는 순간의 1초 누름은 대신 열지 않는다");
+}));
+
+test("#3074 다시 그리는 순간의 Ctrl 누름은 대신 열지 않는다", browserTest, () => withExploreFixture(async ({ page }) => {
+  const card = page.locator("#community-list .community-card").first();
+  const box = await card.boundingBox();
+  await page.keyboard.down("Control");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => {
+    const select = document.getElementById("community-sort");
+    if (select) { select.value = select.options[1]?.value || select.value; select.dispatchEvent(new Event("change", { bubbles: true })); }
+  });
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  assert.equal(await stillExplore(page), true, "다시 그리는 순간의 Ctrl 누름은 대신 열지 않는다");
+}));
+
+// #3074: 다시 그려지는 순간에 누르면 한 번만 열린다(20번).
+test("#3074 다시 그려지는 순간 누름은 한 번만 연다 (20번)", { skip: REQUIRE ? false : skip, timeout: 240000 }, () => withExploreFixture(async ({ page, context }) => {
+  let visits = 0;
+  await context.route("**/api/public/visits/**", route => { visits += 1; return route.fallback(); });
+  for (let round = 0; round < 20; round += 1) {
+    visits = 0;
+    await page.goto(page.url().split("#")[0] + "#explore", { waitUntil: "domcontentloaded" });
+    await page.locator("#community-panel[open] #community-list .community-card").first().waitFor({ timeout: 15000 });
+    const card = page.locator("#community-list .community-card").first();
+    const box = await card.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => {
+      const select = document.getElementById("community-sort");
+      if (select) { select.value = select.options[1]?.value || select.value; select.dispatchEvent(new Event("change", { bubbles: true })); }
+    });
+    await page.waitForTimeout(80);
+    await page.mouse.up();
+    await page.waitForFunction(() => location.hash.startsWith("#visit/") && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+    await page.waitForTimeout(200);
+    assert.equal(visits, 1, round + "번째: 방문 화면이 한 번만 열린다(방문 요청 " + visits + "번)");
+  }
+}));

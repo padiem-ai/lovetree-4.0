@@ -25,13 +25,16 @@ const VIDEO = 'dQw4w9WgXcQ';
 const moment = (key, start = 3, end = 9, extra = {}) => ({ momentKey: key, id: VIDEO, start, hit: start + 1.5, end, whole: false, out: false, note: '한마디', memo: '', shape: '하트', vertical: false, videoTitle: '영상 제목', ...extra });
 
 // 브라우저의 전역(fetch·localStorage·location)을 흉내 내고 v5 의 고전 스크립트 둘을 그 위에 올린다.
-async function boot(origin, pathname = '/v5/space') {
-  const jar = new Map();
+// from 을 주면 같은 브라우저의 새 화면(새로 고침·다른 탭)처럼 로그인과 기기 저장소를 함께 쓴다.
+async function boot(origin, pathname = '/v5/space', from = null) {
+  const jar = from ? from.jar : new Map();
   const store = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
   const assigned = [];
   const context = vm.createContext({
     console, crypto: globalThis.crypto, btoa, atob, URL, Error, TypeError, RangeError, JSON, Promise, Date, Math, Array, Object, Set, Map, Number, String,
-    localStorage: store(), sessionStorage: store(),
+    localStorage: from ? from.context.localStorage : store(), sessionStorage: store(),
+    // #3073: 화면 언어(lang.js 의 Lang.now). 로그인 주소에 lang= 로 붙는다.
+    Lang: { now: 'ko' },
     location: { pathname, search: '', assign: (u) => assigned.push(u) },
     fetch: async (url, init = {}) => {
       const method = String(init.method || 'GET').toUpperCase();
@@ -60,11 +63,20 @@ test('#2840 2 연결: 서버가 없으면(미리 보기) 샘플 층을 쓰고, 4
   assert.equal(b.api.mode(), 'server');
   assert.equal(await b.call('current'), null, '로그인 전에는 사람이 없다');
   assert.deepEqual(await b.call('list'), []);
-  // 로그인은 4.x 로그인 주소로 보낸다(next 는 /v5/ 만). 별명은 받지 않는다.
+  // 로그인은 4.x 로그인 주소로 보낸다(next 는 /v5/ 만, #3073 지금 화면 언어를 lang= 로). 별명은 받지 않는다.
   void b.call('enter', { name: '별명' });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv5%2F']);
+  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv5%2F&lang=ko']);
   assert.equal(b.context.sessionStorage.getItem('lt5.next'), '/v5/space');
+  // 화면 언어가 바뀌면 같은 함수가 그 말을 싣는다. 여섯 말이 아닌 값은 붙이지 않는다.
+  for (const [now, want] of [['es', ['/auth/login?next=%2Fv5%2F&lang=es']], ['KO', ['/auth/login?next=%2Fv5%2F']], ['fr', ['/auth/login?next=%2Fv5%2F']]]) {
+    b.assigned.length = 0;
+    b.context.Lang.now = now;
+    void b.call('enter', {});
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual([...b.assigned], want, 'Lang.now=' + now);
+  }
+  b.context.Lang.now = 'ko';
 
   const none = await boot('http://127.0.0.1:9');
   assert.equal(await none.api.probe(), false);
@@ -1265,6 +1277,52 @@ test('#3000 묶음 C 보기 허용 목록: 길(path)이 서버에 저장되어 �
 
 });
 
+test('#3063 5.1 벚꽃·별밤: 두 모양이 서버에 저장·읽히고, /v5/ 가 모양을 바꾸지 않고 다른 값만 고쳐도, 4.1 이 트리를 저장해도 그대로 남는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const one = await a.call('save', { tree: { name: '벚꽃 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa'), moment('bbbbbbbbbbb', 10, 20)] } });
+  const two = await a.call('save', { tree: { name: '별밤 트리', skin: 'mind', moments: [moment('ccccccccccc')] } });
+  // 5.1 이 고른 두 모양: 서버 허용 목록(V5_TREE_SKINS)에 들어 저장·읽기가 된다.
+  await a.api.saveTreeExtras(one.key, { skin: 'blossom' });
+  await a.api.saveTreeExtras(two.key, { skin: 'starry' });
+  assert.equal((await a.api.readTreeExtras({ treeId: one.key })).skin, 'blossom');
+  assert.equal((await a.api.readTreeExtras({ treeId: two.key })).skin, 'starry');
+  // 허용 밖 값은 여전히 400 이고 저장된 값은 그대로다.
+  await assert.rejects(() => a.api.saveTreeExtras(one.key, { skin: 'sakura' }), (error) => String(error.message) === '400');
+  assert.equal((await a.api.readTreeExtras({ treeId: one.key })).skin, 'blossom', '거절된 뒤에도 blossom 그대로');
+
+  // /v5/ 로 여는 다른 기기(기기 캐시 없음): 트리 값은 blossom 그대로 받는다(화면은 shape.js shapeOf 가 love 로 그린다).
+  const v5 = await boot(server.origin); await v5.login(); await v5.call('current');
+  const opened = await v5.call('tree', { treeKey: one.key });
+  assert.equal(opened.skin, 'blossom', '/v5/ 가 받은 트리 값은 blossom');
+  // 모양 바꾸기 없이 다른 값만 고친다: 순간 메모(change) · 기기 우선 저장(saveExtras: 장르·메모 공개).
+  await v5.call('change', { treeKey: one.key, momentKey: 'aaaaaaaaaaa', change: { memo: '5 에서 쓴 메모' } });
+  await v5.api.saveExtras(one.key, { genre: 'night', memoOpen: true });
+  const afterV5 = await v5.api.readTreeExtras({ treeId: one.key });
+  assert.equal(afterV5.skin, 'blossom', '/v5/ 에서 다른 값만 고쳐 저장해도 love 로 덮이지 않는다');
+  assert.equal(afterV5.moments.aaaaaaaaaaa.memo, '5 에서 쓴 메모');
+  assert.equal(afterV5.genre, 'night');
+  // 순간을 하나 더하고 이름을 바꿔 트리를 다시 저장해도 그대로다.
+  await v5.call('add', { treeKey: one.key, moments: [moment('ddddddddddd', 30, 40)] });
+  await v5.call('rename', { treeKey: one.key, name: '5 에서 바꾼 이름' });
+  const again = await v5.call('tree', { treeKey: one.key });
+  assert.equal(again.moments.length, 3, '순간이 하나 더해졌다');
+  assert.equal((await v5.api.readTreeExtras({ treeId: one.key })).skin, 'blossom', '/v5/ 에서 순간을 더하고 이름을 바꿔도 blossom');
+
+  // 4.1 이 같은 트리를 저장한다(워크스페이스 PATCH: 제목 바꾸기). 트리 전용 값 줄은 지워지지도 덮이지도 않는다.
+  const ws = await a.context.fetch('/api/workspace?features=bound-writes,delta-writes').then((r) => r.json());
+  const tree41 = ws.state.trees.find((x) => x.id === one.key);
+  const patch = await a.context.fetch('/api/workspace', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: ws.revision, clientKey: 'v41-rename-blossom', expectedSubject: ws.subject, trees: { upsert: [{ ...tree41, title: '4.1 에서 바꾼 이름', updatedAt: new Date().toISOString() }], remove: [] } }) });
+  assert.equal(patch.status, 200, '4.1 저장 성공');
+  const after41 = await a.api.readTreeExtras({ treeId: one.key });
+  assert.equal(after41.skin, 'blossom', '4.1 에서 저장해도 blossom 그대로');
+  assert.equal(after41.moments.aaaaaaaaaaa.memo, '5 에서 쓴 메모');
+  assert.equal((await a.api.readTreeExtras({ treeId: two.key })).skin, 'starry', '다른 트리의 starry 도 그대로');
+  const seen = await v5.api.readTreeExtras({ treeId: one.key });
+  assert.equal(seen.skin, 'blossom');
+});
+
 // #3000 묶음 B: 화면이 쓰는 기기 우선 저장(saveExtras)은 서버가 거절하면 조용히 삼키지 않고 알린다.
 // (쪽지 공개처럼 사용자가 누른 저장이 429 등으로 거절됐는데 성공한 줄 알고 지나가면 안 된다.)
 test('#3000 묶음 B 저장 실패: 기기 우선 저장은 서버가 거절하면 기기 값을 남기고 오류를 올린다', async (t) => {
@@ -1336,7 +1394,7 @@ test('#3063 M0 5.1 미리 보기: /v51/ 에서 로그인해도 돌아올 자리�
   const b = await boot(server.origin, '/v51/space');
   void b.call('enter', { name: '별명' });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv5%2F'], '로그인 주소의 next 는 지금처럼 /v5/');
+  assert.deepEqual(b.assigned, ['/auth/login?next=%2Fv5%2F&lang=ko'], '로그인 주소의 next 는 지금처럼 /v5/(#3073 화면 언어 lang= 를 함께 싣는다)');
   assert.equal(b.context.sessionStorage.getItem('lt5.next'), '/v51/space', '/v51/ 자리를 적어 둔다');
   await b.login();
   assert.ok((await b.call('current')) !== null);
@@ -1397,4 +1455,138 @@ test('#3063 M1 정적 제공: 시험 서버가 /v51/ 껍데기와 /v51/·/v5/ �
     assert.equal(res.status, 403, path + ' 는 403');
     assert.ok(!body.includes('"scripts"') && !body.includes('createServer'), path + ' 본문에 바깥 파일이 새지 않는다');
   }
+});
+
+// ---- #3093: 서버 답을 기다리는 동안 바꾼 트리 전용 값 ----
+// 서버가 답을 만든 뒤 그 답이 늦게 닿는 경우(1.2초)를 흉내 낸다 — 답에는 바꾸기 전 값이 들어 있다.
+function slowExtras(b, ms = 1200) {
+  const plain = b.context.fetch;
+  let hit; const asked = new Promise((resolve) => { hit = resolve; });
+  b.context.fetch = async (url, init = {}) => {
+    const res = await plain(url, init);
+    if (String(url).startsWith('/api/v5/tree-extras?treeId=')) { hit(); await new Promise((resolve) => setTimeout(resolve, ms)); }
+    return res;
+  };
+  return { asked };
+}
+const deviceExtras = (b, key) => JSON.parse(b.context.localStorage.getItem('lt5.extra.subject-a')).trees[key];
+const serverExtras = async (server, key) => server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: key });
+const four = (x, m) => ({ skin: x?.skin, memo: x?.moments?.[m]?.memo, genre: x?.genre || '', memoOpen: x?.memoOpen === true });
+const M1 = 'aaaaaaaaaaa', M2 = 'bbbbbbbbbbb';
+const OLD = { skin: 'mind', memo: '옛 메모', genre: '', memoOpen: false };
+const NEW = { skin: 'book', memo: '새 메모', genre: 'night', memoOpen: true };
+async function twoTrees(t, options = {}) {
+  const server = await startV5Server({ root: ROOT + 'public', ...options });
+  t.after(() => server.close());
+  const first = await boot(server.origin); await first.login(); await first.call('current');
+  const one = (await first.call('save', { tree: { name: '하나', skin: 'mind', moments: [moment(M1, 3, 9, { memo: '옛 메모' })] } })).key;
+  const two = (await first.call('save', { tree: { name: '둘', skin: 'mind', moments: [moment(M2, 3, 9, { memo: '옛 메모' })] } })).key;
+  // 새 화면 하나가 처음 올리기까지 마친 보통 상태로 만든다.
+  const settled = await boot(server.origin, '/v5/space', first); await settled.call('current'); await settled.call('list');
+  const open = async () => { const b = await boot(server.origin, '/v5/space', first); await b.call('current'); return b; };
+  return { server, first, settled, one, two, open };
+}
+const editFour = async (b, key, m) => {
+  await b.call('look', { treeKey: key, skin: NEW.skin });
+  await b.call('change', { treeKey: key, momentKey: m, change: { memo: NEW.memo } });
+  await b.api.saveExtras(key, { genre: NEW.genre });
+  await b.api.saveExtras(key, { memoOpen: NEW.memoOpen });
+};
+
+test('#3093 느린 응답: 한 트리에서 바꾼 네 가지가 기기에 남고, 이어서 다른 것을 고쳐도 서버 값이 옛것으로 돌아가지 않는다', async (t) => {
+  const { server, one, open } = await twoTrees(t);
+  const b = await open(), slow = slowExtras(b);
+  const listing = b.call('list');
+  await slow.asked;
+  await editFour(b, one, M1);
+  const sent = four(await serverExtras(server, one), M1);
+  await listing;
+  const device = four(deviceExtras(b, one), M1);
+  await b.call('change', { treeKey: one, momentKey: M1, change: { note: '이어서 고침' } });
+  assert.deepEqual({ sent, device, saved: four(await serverExtras(server, one), M1) }, { sent: NEW, device: NEW, saved: NEW });
+});
+
+test('#3093 느린 응답: 기다리는 동안 바꾼 모양·메모·장르·메모 공개가 두 트리 모두 기기와 서버에 남는다', async (t) => {
+  const { server, one, two, open } = await twoTrees(t);
+  const b = await open(), slow = slowExtras(b);
+  const listing = b.call('list');
+  await slow.asked;
+  await Promise.all([editFour(b, one, M1), editFour(b, two, M2)]);
+  await listing;
+  const device = [four(deviceExtras(b, one), M1), four(deviceExtras(b, two), M2)];
+  // 이어서 다른 것(한마디)만 고친다 — 이때 옛 값이 서버로 되돌아가면 안 된다.
+  await b.call('change', { treeKey: one, momentKey: M1, change: { note: '이어서 고침' } });
+  await b.call('change', { treeKey: two, momentKey: M2, change: { note: '이어서 고침' } });
+  const saved = [four(await serverExtras(server, one), M1), four(await serverExtras(server, two), M2)];
+  assert.deepEqual({ device, saved }, { device: [NEW, NEW], saved: [NEW, NEW] });
+});
+
+test('#3093 느린 응답: 다른 탭에서 바꾼 값도 옛 답으로 덮지 않는다', async (t) => {
+  const { server, settled, one, open } = await twoTrees(t);
+  const tab = await open(), slow = slowExtras(tab);
+  const listing = tab.call('list');
+  await slow.asked;
+  await editFour(settled, one, M1);
+  await listing;
+  const device = four(deviceExtras(tab, one), M1);
+  await tab.call('change', { treeKey: one, momentKey: M1, change: { note: '이어서 고침' } });
+  assert.deepEqual({ device, saved: four(await serverExtras(server, one), M1) }, { device: NEW, saved: NEW });
+});
+
+for (const status of [400, 429, 503]) {
+  test('#3093 느린 응답 중 서버가 ' + status + ' 로 거절해도 바꾼 기기 값은 남는다', async (t) => {
+    let refuse = 0;
+    const { server, one, open } = await twoTrees(t, { fail: (path, method) => path === '/api/v5/tree-extras' && method === 'PUT' ? refuse : 0 });
+    refuse = status;
+    const b = await open(), slow = slowExtras(b);
+    const listing = b.call('list');
+    await slow.asked;
+    await b.call('look', { treeKey: one, skin: NEW.skin });
+    await b.call('change', { treeKey: one, momentKey: M1, change: { memo: NEW.memo } });
+    for (const part of [{ genre: NEW.genre }, { memoOpen: true }]) await assert.rejects(() => b.api.saveExtras(one, part), (error) => String(error.message) === String(status));
+    await listing;
+    assert.deepEqual(four(deviceExtras(b, one), M1), NEW, '거절돼도 기기 값은 바꾼 그대로');
+    assert.deepEqual(four(await serverExtras(server, one), M1), OLD, '서버는 아직 옛 값');
+    // 서버가 다시 받으면: 429·503 은 다음에 열 때 다시 보내고, 400 은 다시 보내지 않고 서버 값을 따른다.
+    refuse = 0;
+    const next = await open(); await next.call('list');
+    const want = status === 400 ? OLD : NEW;
+    assert.deepEqual({ device: four(deviceExtras(next, one), M1), saved: four(await serverExtras(server, one), M1) }, { device: want, saved: want });
+  });
+}
+
+test('#3093 새로 고침: 모양을 두 번 바꾸고 저장이 끝나기 전에 새로 고쳐도 마지막 모양이 남고 서버에도 간다', async (t) => {
+  const { server, one, open } = await twoTrees(t);
+  const b = await open(); await b.call('list');
+  // 새로 고침으로 끊긴 저장: 쓰기 요청이 서버에 닿지 않고 끝나지도 않는다.
+  const plain = b.context.fetch;
+  b.context.fetch = (url, init = {}) => init.method && init.method !== 'GET' ? new Promise(() => {}) : plain(url, init);
+  void b.call('look', { treeKey: one, skin: 'lp' });
+  void b.call('look', { treeKey: one, skin: 'book' });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const next = await open();
+  const seen = (await next.call('list')).find((x) => x.key === one);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual([seen.skin, deviceExtras(next, one).skin, (await serverExtras(server, one)).skin], ['book', 'book', 'book']);
+});
+
+test('#3093 기기 값이 없는 새 기기: 서버 답이 오기 전에 트리를 열어 모양을 바꿔도 서버의 메모·장르가 지워지지 않는다', async (t) => {
+  const { server, settled, one } = await twoTrees(t);
+  await settled.api.saveExtras(one, { genre: 'night' });
+  const fresh = await boot(server.origin); await fresh.login(); await fresh.call('current');
+  const slow = slowExtras(fresh), listing = fresh.call('list');
+  await slow.asked;
+  await fresh.call('tree', { treeKey: one });
+  await fresh.call('look', { treeKey: one, skin: 'book' });
+  await listing;
+  const want = { skin: 'book', memo: '옛 메모', genre: 'night', memoOpen: false };
+  assert.deepEqual({ saved: four(await serverExtras(server, one), M1), device: four(deviceExtras(fresh, one), M1) }, { saved: want, device: want });
+});
+
+test('#3093 순간 옮기기: 옮긴 순간의 메모가 받는 트리의 서버 값에도 간다', async (t) => {
+  const { server, one, two, open } = await twoTrees(t);
+  const b = await open(); await b.call('list');
+  await b.call('add', { treeKey: one, moments: [moment('ccccccccccc', 12, 18, { memo: '옮길 메모' })] });
+  await b.call('move', { treeKey: one, momentKey: 'ccccccccccc', toKey: two });
+  assert.equal((await serverExtras(server, two)).moments.ccccccccccc?.memo, '옮길 메모');
 });

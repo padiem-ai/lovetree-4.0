@@ -1,0 +1,62 @@
+/* 러브트리 5.1 — #3094 묶음 ㄴ(디자인 v6.24 calm.css): 테두리를 뺀 조용한 단추 · 새 머리줄 · 휴대폰 아래 메뉴 다섯. 맨 뒤에 부른다. */
+:root{--hush:color-mix(in srgb,var(--ink) 7%,transparent);--hush2:color-mix(in srgb,var(--ink) 13%,transparent);--pick:color-mix(in srgb,var(--brand,#ffe04d) 38%,var(--bg));--foot:calc(64px + env(safe-area-inset-bottom,0px))}
+/* ---------- 머리줄: 로고 · 메뉴 · 판 · 알림 · 밝기 · 내 얼굴 ---------- */
+#homeTop{gap:8px;box-shadow:none}
+#homeTop .round,#homeTop #langGo,#homeTop .verSwitch>a,#homeTop .verOpen,#homeTop .to41,#homeTop #homeLogin{border-color:transparent;background:none;box-shadow:none}
+#homeTop :is(.round,#langGo,.verOpen,.to41):hover,#homeTop .verSwitch>a:hover{background:var(--hush)}
+#homeTop .verSwitch{gap:0}#homeTop .verSwitch>a[aria-current=page]{background:var(--hush)}
+#homeTop #homeLogin{background:var(--hush)}#homeTop #homeLogin:hover{background:var(--hush2)}
+#homeTop #meGo{background:color-mix(in srgb,var(--brand,#ffe04d) 34%,transparent)}
+/* 4.1 은 판 고르기의 [4.1] 과 내 메뉴에 있으니 따로 선 알약은 숨긴다. 들어온 사람의 언어는 내 메뉴에, 손님은 머리줄에 그대로 둔다. */
+#homeTop a[data-to41],#myhome:not(.guest) #homeTop #langGo{display:none}
+#menu button.now{background:var(--hush);color:var(--ink)}
+#menu button{outline-offset:-3px}
+/* ---------- 조용한 단추: 테두리 대신 옅은 바탕 ---------- */
+:is(#flow,#space,#treesPage,#loveesPage,#personPage,#rlTop,#treeTop,#seeTop,#seeMore,#seeActs) :is(.line,.round,.to41,.chip):not([aria-pressed=true]){border-color:transparent;background:var(--hush);box-shadow:none}
+:is(#flow,#space,#treesPage,#loveesPage,#personPage,#rlTop,#treeTop,#seeTop,#seeMore,#seeActs) :is(.line,.round,.to41,.chip):not([aria-pressed=true]):hover{background:var(--hush2)}
+#seeTurn button{border-color:transparent;background:var(--hush);box-shadow:none}
+#homeMode button[aria-pressed=true]{background:var(--pick);color:var(--ink)}
+.swap [aria-pressed=true]{background:var(--hush2);color:var(--ink)}
+:is(.paste,.loveeFind){border-color:transparent;background:var(--card)}
+#say input,#band{border-color:transparent;background:var(--hush)}
+@media(min-width:761px){
+ #homeTop #menu button{flex:none}
+ #homeTop[data-tight] #menu{gap:0}#homeTop[data-tight] #menu button{padding:0 10px}#homeTop[data-tight] #menu .add{margin:0 2px}#homeTop[data-tight] .logo{margin-right:4px}#homeTop[data-tight] #langGo{width:44px;padding:0}#homeTop[data-tight] .langName{display:none}
+ #homeTop:is([data-tight="2"],[data-tight="3"],[data-tight="4"]) .verSwitch>a{display:none}#homeTop:is([data-tight="2"],[data-tight="3"],[data-tight="4"]) .verOpen{display:inline-flex}
+ #homeTop:is([data-tight="3"],[data-tight="4"]) .logo>a{display:none}#homeTop:is([data-tight="3"],[data-tight="4"]) .logo{font-size:0;gap:0}
+ #homeTop[data-tight="4"]{gap:2px;padding:0 10px}#homeTop[data-tight="4"] #menu button{padding:0 6px;font-size:14px;letter-spacing:-.05em}#homeTop[data-tight="4"] #homeLogin{padding:0 10px;font-size:14px}
+}
+#lookTabs{display:none}
+@media(max-width:760px){
+ #homeTop{gap:2px}#homeTop .logo{margin-right:auto}#homeTop #meGo{margin-left:4px}
+ /* 첫 방문 말풍선은 얼굴 바로 오른쪽(머리줄 안)에 둔다 — 아래에 두면 회원 홈의 [둘러보기]를 가린다. 손님 홈에는 그 줄이 없다. */
+ #myhome:not(.guest) #homeTop #brandHint{left:50px;top:6px;height:44px;max-width:calc(100vw - 252px);padding:4px 9px;font-size:12px;line-height:1.15;letter-spacing:-.04em;white-space:normal;text-align:left;overflow-wrap:anywhere}
+ #myhome:not(.guest) #homeTop #brandHint::before{top:16px;left:-4px}
+ /* ---------- 아래 메뉴 다섯 ---------- */
+ #menu{z-index:5;height:var(--foot);background:var(--bg);border-top:1px solid var(--rule)}
+ #menu :is([data-do=browse],[data-do=lovees]){display:none}
+ #menu [data-do=top]{order:1}#menu [data-do=trees]{order:2}#menu .add{order:3}#menu [data-do=games]{order:4}#menu [data-do=space]{order:5}
+ #menu button,#menu .add{font-size:12px;letter-spacing:-.03em;color:color-mix(in srgb,var(--ink) 72%,var(--bg));background:none;box-shadow:none}
+ #menu button.now{background:none}
+ #menu span{max-width:100%;white-space:normal;line-height:1.12;text-align:center;overflow-wrap:anywhere}
+ #menu .add:hover{background:none;color:var(--ink)}
+ #menu [aria-current=page]{color:var(--ink);font-weight:800}#menu [aria-current=page] i{color:var(--ink)}
+ #menu [aria-current=page] span{box-shadow:0 2px 0 var(--brand,#ffe04d)}
+ #menu .add i{width:50px;height:34px;border-radius:15px;background:var(--brand,#ffe04d);color:#1c1a10}
+ .typing #menu{display:none}
+ .typing :is(#flow,#space,#treesPage,#loveesPage,#personPage,#treePage,#reel,#moments,#door){bottom:0}
+ /* 메뉴가 화면 끝을 가리지 않게(대문 · 손님이 연 트리) */
+ #door{bottom:var(--foot)}.guest :is(#treePage,#reel){bottom:var(--foot)}.guest #memoTray{bottom:var(--foot)}
+ #toast{bottom:calc(var(--foot) + 14px);max-width:calc(100vw - 24px);white-space:normal;text-align:center}
+ /* ---------- [트리] 안의 큰 글씨 탭 ---------- */
+ [data-looks] #lookTabs{position:absolute;z-index:3;inset:56px 0 auto;height:52px;display:flex;align-items:center;gap:4px;padding:0 8px;background:var(--bg)}
+ #lookTabs button{flex:none;height:44px;min-width:44px;padding:0 9px;border-radius:12px;font-size:21px;font-weight:840;letter-spacing:-.05em;color:color-mix(in srgb,var(--ink) 62%,var(--bg));outline-offset:-3px}
+ /* 말이 길거나 글꼴이 넓으면 calm.js 가 사이 → 글자 크기 순으로 한 단씩 좁힌다(글자는 16px 아래로 줄이지 않는다). */
+ #lookTabs[data-tight]{gap:0;padding:0 6px}#lookTabs[data-tight] button{padding:0 6px}
+ #lookTabs[data-tight="2"] button{font-size:19px}#lookTabs:is([data-tight="3"],[data-tight="4"]) button{font-size:17.5px;padding:0 4px}#lookTabs[data-tight="4"] button{font-size:16px}
+ #lookTabs [aria-current=page]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--brand,#ffe04d);border-radius:0}
+ [data-looks] :is(#treesPage,#loveesPage,#reel,#moments){top:108px}
+ [data-looks] .tall #rlSlot{height:min(calc(100dvh - 56px - 52px - 64px - 54px - 112px),calc((100vw - 60px)*16/9))}
+ [data-looks] #rlTop .swap{display:none}
+ [data-looks] :is(#trTop,#lvTop) h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}

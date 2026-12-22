@@ -68,7 +68,7 @@
 #seeTurn,.groves{display:flex;align-items:center;gap:4px;flex:none;font-size:16px;font-variant-numeric:tabular-nums}
 #seeTurn #seeAt{width:auto;min-width:54px;height:38px;padding:0 6px;border-radius:12px;font-weight:720;font-size:inherit;text-align:center;font-variant-numeric:tabular-nums;background:none}
 #seeTurn #seeAt:hover,#seeTurn #seeAt[aria-expanded=true]{background:color-mix(in srgb,var(--ink) 10%,transparent)}
-:is(#seePrev,#seeNext,.groves button){width:38px;height:38px;border-radius:50%;font-size:24px;line-height:1;background:color-mix(in srgb,var(--ink) 9%,transparent)}
+:is(#seePlay,#seePrev,#seeNext,.groves button){width:38px;height:38px;border-radius:50%;font-size:24px;line-height:1;background:color-mix(in srgb,var(--ink) 9%,transparent)}#seePlay{font-size:15px!important}#seePlay[aria-pressed="true"],#seePlay.playing{background:color-mix(in srgb,var(--ink) 16%,transparent)}
 #seeWords{flex:1;min-width:0}#seeWords :is(h2,p){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #seeLine{font-size:clamp(18px,1.45vw,27px);font-weight:800;letter-spacing:-.055em;line-height:1.3}
 #seeSub{font-size:14px;color:var(--soft)}#seeSub:empty{display:none}
@@ -379,7 +379,7 @@
 .board .tools button[aria-pressed=true]{background:var(--lemon)}
 /* #2929: 트리 화면 · 보기 메뉴 · 쪽지 누름 칸 모두 44px 이상 */
 #treePage :is(button,a.line,a.to41,[role=button],input[type=date]){min-height:44px}
-:is(#seePrev,#seeNext,.groves button,.groveDot):not(#seeAt){min-width:44px;min-height:44px}
+:is(#seePlay,#seePrev,#seeNext,.groves button,.groveDot):not(#seeAt){min-width:44px;min-height:44px}
 .groveDot{width:44px;height:44px}
 #treeTop :is(button,a){min-height:44px}
 #treeTop #nameGo,#treeBack{min-width:44px}
@@ -424,3 +424,4 @@
 /* #3029: 안내 줄이 있는 동안 댓글 줄은 조금 낮춰 겹치지 않게 한다(낮은 화면의 띠 60px에서도) */
 #band .rest:has(+.hint){height:38px}
 #band.none:after{align-items:flex-start;padding-top:9px}
+#seeLike[aria-busy="true"]{opacity:.65}

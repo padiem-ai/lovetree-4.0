@@ -35,6 +35,15 @@ glyphs.forEach((g,i)=>{
 const Composer=(()=>{
  const deck=decks[0],spots=new Map();       // spots: 영상마다 마지막으로 본 자리
  let on=false,copy=false,base=null,target={},stack=[],film=null,editing=-1,saving=false,give=null;
+ // #3075: 담기 창의 재생·멈춤 단추(유튜브 재생기 대신). 재생기가 없거나 막힌 영상이면 숨긴다.
+ function updateComposePlay(){
+   const b=document.getElementById('composePlay');if(!b)return;
+   const show=on&&!!film&&!film.out;
+   b.hidden=!show;if(!show)return;
+   const playing=deck.ready&&deck.state===1;
+   b.innerHTML=icon(playing?'pause':'play');
+   const label=playing?T('pause'):T('play2');b.setAttribute('aria-label',label);b.title=label;b.setAttribute('aria-pressed',String(playing));
+ }
  const choices=makeNode('div','examples');$('two').before(choices);
 
  // tree 를 주면 그 트리의 사본에 담고 [완성] 을 눌러야 더한다. 주지 않으면 담는 대로 남는다.
@@ -45,7 +54,7 @@ const Composer=(()=>{
    target=tree?{key:tree.key}:{key:'',fresh,name:kept?.name||''};
    stack=kept?kept.moments.slice():[];
    history.pushState({inside:true,compose:true},'',location.href);
-   $('composer').hidden=false;setMode('write');deck.remove();
+   $('composer').hidden=false;setMode('write');deck.remove();updateComposePlay();
    $('person').value=target.name||'';$('person').placeholder=fresh?Store.freeName():T('myTree');
    $('treeNames').replaceChildren(...(fresh?[]:Store.trees.filter(t=>t.kind==='basic')).map(t=>Object.assign(makeNode('option'),{value:t.name})));
    if(copy)wipe();
@@ -54,7 +63,7 @@ const Composer=(()=>{
  }
  function shut(){
    if(!on)return;
-   on=false;resetCut();stopAll();setMode('idle');film=draft=null;if(editing>=0)unedit();if(copy)wipe();
+   on=false;resetCut();stopAll();setMode('idle');film=draft=null;updateComposePlay();if(editing>=0)unedit();if(copy)wipe();
    $('composer').hidden=true
  }
  const wipe=()=>{$('sentence').value=$('memo').value='';choose(0)};
@@ -115,7 +124,7 @@ const Composer=(()=>{
      return
    }
    const from=saved?saved.hit:v.timed?v.start:spots.get(v.id)??0;
-   film={id:v.id,vertical:!!v.vertical};watch();
+   film={id:v.id,vertical:!!v.vertical};watch();updateComposePlay();
    $('screen').classList.remove('blank');
    deck.cue(v.id,from);visible(deck);
    const serial=deck.rev,mine=()=>on&&deck.rev===serial;
@@ -137,12 +146,13 @@ const Composer=(()=>{
    if(editing>=0)unedit();
    resetCut();deck.remove();
    film=out?{...was,out:true,videoTitle}:null;
-   watch();tell(out?'out':'lost');
+   watch();tell(out?'out':'lost');updateComposePlay();
    if(out&&!videoTitle){const f=film;ask(f.id).then(t=>{f.videoTitle=t})}
    if(out)showCover(film);else{$('screen').classList.add('blank');$('cover').hidden=true}
    aim()
  }
  setInterval(()=>{
+   updateComposePlay();
    if(!on||!film||film.out)return;
    if(deck.error==='autoplay')deck.error=null;
    else if(deck.error){failed();return}
@@ -248,6 +258,7 @@ const Composer=(()=>{
  $('save').onclick=save;
  $('undo').onclick=step;
  $('done').onclick=done;
+ $('composePlay').onclick=()=>{if(!film||film.out||!deck.ready)return;if(deck.state===1)deck.player.pauseVideo();else deck.player.playVideo();setTimeout(updateComposePlay,60)};
  $('close').onclick=()=>LT.leave();
  $('address').oninput=()=>load();
  $('address').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();load()}};

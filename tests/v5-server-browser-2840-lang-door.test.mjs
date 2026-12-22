@@ -3,7 +3,8 @@
 // 원래 tests/v5-server-browser-2840.test.mjs 한 파일이던 시험을 CI 파일 시간 초과를 막기 위해 주제별로 옮겼다(시험 내용·기대값은 그대로).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
@@ -456,7 +457,7 @@ test('#3063 M0 5.1 미리 보기: /v51/ 껍데기·판 알약 셋·640 이하 �
     };
   });
   assert.equal(w.lang, 'ja', '?lang=ja 로 열면 화면 말이 ja');
-  assert.equal(w.navLabel, '판 고르기');
+  assert.equal(w.navLabel, '版を選ぶ', '#790 번역 묶음: ja 화면의 판 고르기 읽기 이름은 ja 사전(예전에는 없어서 ko 로 대신 보였다)');
   assert.equal(w.items.map(x => x.ver).join(','), '41,5,51', '알약 셋(4.1·5·5.1)');
   assert.equal(w.items.filter(x => x.shown).length, 3, '넓은 화면은 알약 셋이 보인다');
   assert.equal(w.openShown, false, "넓은 화면은 '판' 단추를 숨긴다");
@@ -489,7 +490,8 @@ test('#3063 M0 5.1 미리 보기: /v51/ 껍데기·판 알약 셋·640 이하 �
   // 1-2) 대문(/v51/door, 그림자 안): 넓은 화면 알약 셋·현재 5.1·로고도 /v51/ 로
   const doorG = await page(browser, server.origin, { width: 1366, lang: 'ko' });
   await doorG.go('/v51/door');
-  await doorG.p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#mast .verSwitch a[data-ver]'), null, { timeout: 20000 });
+  // 알약은 대문이 펼쳐지기 직전에 먼저 만들어진다 — 화면에 보일 때까지 기다린 뒤 잰다.
+  await doorG.p.waitForFunction(() => [...(document.getElementById('door')?.shadowRoot?.querySelectorAll('#mast .verSwitch a[data-ver]') ?? [])].some((a) => a.getClientRects().length > 0), null, { timeout: 20000 });
   const doorW = await doorG.p.evaluate(() => {
     const root = document.getElementById('door').shadowRoot;
     const links = [...root.querySelectorAll('#mast .verSwitch a[data-ver]')];
@@ -755,4 +757,416 @@ test('#3060 A-2·A-3 놀이 메뉴 열두 놀이·여섯 분류·한 판(1366 �
     await ctx.close();
   }
 
+});
+
+// #790 번역 묶음: 비어 있던 다섯 말(24키 + 화면 코드에 박힌 한글 자리)을 채우고,
+// 여섯 말 × 360·390·1366 에서 놀이 메뉴·놀이 카드·판 고르기·불러오기 실패 안내를 잰다(태국어·긴 포르투갈어 포함).
+// 놀이 이름 줄 수: 보통 글꼴은 두 줄까지, 넓은 대체 글꼴은 세 줄까지. 두 글꼴 모두 잘림·겹침·가로 넘침 0, 같은 줄의 카드 높이가 같아야 한다.
+test('#790 번역 묶음 여섯 말 × 360·390·1366: 놀이 메뉴·놀이 카드(보통 글꼴 두 줄·넓은 글꼴 세 줄)·판 고르기·불러오기 실패 안내 넘침 0·번역 대기 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dict = (code) => { const box = {}; vm.runInNewContext(readFileSync(new URL('../public/v5/limone/lang/' + code + '.js', import.meta.url), 'utf8'), box); return box.LANG; };
+  const WIDTHS = [360, 390, 1366];
+  const MENUK = ['menuPlay.binge', 'menuPlay.yeo', 'menuPlay.laugh', 'menuPlay.v', 'menuPlay.past', 'menuPlay.talk', 'menuPlay.stop', 'menuPlay.relay'];
+  const fails = [];
+  // 놀이 카드 열두 장: 이름 줄 수, 글자가 카드 밖으로 나감, 소개 글·＋ 단추와 겹침, 같은 줄 카드 높이 차이, 가로 넘침.
+  const measureCards = () => {
+    const box = document.getElementById('door').shadowRoot.getElementById('choices');
+    const rows = {};
+    const cards = [...box.querySelectorAll('.choice')].map((c) => {
+      const b = c.querySelector('b'), rg = document.createRange(); rg.selectNodeContents(b);
+      const q = [...rg.getClientRects()].filter((x) => x.width > 0.5);
+      const cr = c.getBoundingClientRect(), plus = c.parentElement.querySelector('.makePlus').getBoundingClientRect();
+      const small = [...c.querySelectorAll('small')].map((x) => x.getBoundingClientRect());
+      const top = Math.min(...q.map((x) => x.top)), bottom = Math.max(...q.map((x) => x.bottom)), left = Math.min(...q.map((x) => x.left)), right = Math.max(...q.map((x) => x.right));
+      (rows[Math.round(c.parentElement.getBoundingClientRect().top)] ??= []).push(cr.height);
+      const bad = [];
+      if (b.scrollWidth - b.clientWidth > 1 || left < cr.left - 0.5 || right > cr.right + 0.5) bad.push('이름 잘림');
+      if (!small.length || bottom > small[0].top + 0.5) bad.push('소개 글과 겹침');
+      if (top < plus.bottom && right > plus.left) bad.push('＋ 단추와 겹침');
+      if (c.scrollHeight - c.clientHeight > 1 || small.some((x) => x.bottom > cr.bottom + 0.5)) bad.push('카드 밖으로 나감');
+      return { text: b.textContent, lines: new Set(q.map((x) => Math.round(x.top))).size, bad };
+    });
+    return { cards, uneven: Object.values(rows).filter((a) => Math.max(...a) - Math.min(...a) > 1), boxX: box.scrollWidth - box.clientWidth, docX: document.documentElement.scrollWidth - innerWidth };
+  };
+  const checkCards = (tag, got, maxLines) => {
+    if (got.docX > 1 || got.boxX > 1) fails.push(tag + ' 가로 넘침 ' + got.docX + '/' + got.boxX);
+    if (got.uneven.length) fails.push(tag + ' 같은 줄 카드 높이 다름 ' + JSON.stringify(got.uneven));
+    for (const x of got.cards) {
+      if (!x.text || /undefined|\bnull\b|NaN/.test(x.text)) fails.push(tag + ' 빈 놀이 이름');
+      // 0 줄은 카드가 아직 안 보이는 때 잰 것이다(그냥 통과시키지 않는다).
+      if (x.lines < 1 || x.lines > maxLines) fails.push(tag + ' 놀이 이름 줄 수 ' + x.text + ' lines=' + x.lines + ' (1~' + maxLines + ')');
+      for (const w of x.bad) fails.push(tag + ' ' + w + ' ' + x.text);
+    }
+  };
+  for (const code of LANGS5) {
+    const D = dict(code);
+    const dev = await langPage(browser, server.origin, code);
+    const { p } = dev;
+    // 1) 대문 — 놀이 메뉴(분류 칩)와 놀이 카드(12장)
+    await dev.go('/v5/door');
+    await p.waitForFunction(() => typeof Door === 'object' && document.getElementById('door')?.shadowRoot?.querySelectorAll('#choices .choice').length === 12 && document.getElementById('door').shadowRoot.querySelector('#choices .choice').getBoundingClientRect().height > 0, null, { timeout: 20000 });
+    for (const width of WIDTHS) {
+      await p.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
+      await p.waitForTimeout(140);
+      const got = await p.evaluate(() => {
+        const r = document.getElementById('door').shadowRoot;
+        const box = r.getElementById('choices');
+        const fbox = r.getElementById('filters');
+        const chips = [...fbox.querySelectorAll('button')].map((b) => ({ text: b.textContent, clip: b.scrollWidth - b.clientWidth, right: b.getBoundingClientRect().right }));
+        const plus = [...box.querySelectorAll('.makePlus')].map((b) => b.getAttribute('aria-label'));
+        const vs = r.querySelector('.verSwitch');
+        return { chips, plus, filtersX: fbox.scrollWidth - fbox.clientWidth, vsRight: vs && vs.getClientRects().length ? vs.getBoundingClientRect().right : 0 };
+      });
+      const tag = code + ' ' + width + ' 대문';
+      const cards = await p.evaluate(measureCards);
+      checkCards(tag, cards, 2);
+      if (got.filtersX > 1) fails.push(tag + ' 분류 칩 가로 넘침 ' + got.filtersX);
+      if (got.vsRight > width + 1) fails.push(tag + ' 판 고르기 오른쪽 넘침 ' + got.vsRight);
+      if (got.plus.length !== 12 || got.plus.some((a) => a !== D.makeWithMyVideo)) fails.push(tag + ' ＋ 읽기 이름 ' + JSON.stringify(got.plus.slice(0, 2)));
+      const wantMenu = MENUK.map((k) => D[k]);
+      for (const w of wantMenu) if (!cards.cards.some((x) => x.text === w)) fails.push(tag + ' 놀이 이름 없음 ' + w);
+      for (const c of got.chips) { if (c.clip > 1) fails.push(tag + ' 분류 칩 잘림 ' + c.text); if (c.right > width + 1) fails.push(tag + ' 분류 칩 화면 밖 ' + c.text); }
+      // 넓은 대체 글꼴(자간 .18em·낱말 간격 .3em). CI 의 고정폭 글꼴 너비(0.6em)와 같은 Courier New 를 먼저 쓴다.
+      await p.evaluate(() => { const st = document.createElement('style'); st.id = 'ltProbeWide'; st.textContent = '#choices .choice b{font-family:"Courier New",monospace !important;letter-spacing:.18em !important;word-spacing:.3em !important}'; document.getElementById('door').shadowRoot.append(st); });
+      await p.waitForTimeout(100);
+      checkCards(tag + ' 넓은 글꼴', await p.evaluate(measureCards), 3);
+      await p.evaluate(() => document.getElementById('door').shadowRoot.getElementById('ltProbeWide').remove());
+      if (code !== 'ko') {
+        const h = await hangulLeft(p);
+        for (const w of h.left) fails.push(tag + ' 코드에 박힌 한글 ' + w);
+        for (const w of h.pending) fails.push(tag + ' 번역 대기 ' + w);
+      }
+    }
+    // 2) 홈 머리줄 판 고르기 — 넓은 화면은 알약 셋, 좁은 화면은 판 단추와 시트 + 접근성 이름·브랜드 안내
+    await dev.go('/v5/');
+    await p.waitForFunction(() => typeof Ver === 'object' && typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    const aria = await p.evaluate(() => ({ steps: document.getElementById('cheerSteps')?.getAttribute('aria-label') || '', form: document.getElementById('formPick')?.getAttribute('aria-label') || '', hint: document.getElementById('brandToggle')?.getAttribute('aria-label') || '', random: [...document.querySelectorAll('#brandChoices button')].map((b) => b.textContent).at(-1) || '' }));
+    if (aria.steps !== D.cheerStepsLabel) fails.push(code + ' 감정의 길 읽기 이름 "' + aria.steps + '"');
+    if (aria.form !== D.formPickLabel) fails.push(code + ' 축하 모양 읽기 이름 "' + aria.form + '"');
+    if (!aria.hint.includes(D.brandPickHint)) fails.push(code + ' 친구 바꾸기 안내 "' + aria.hint + '"');
+    if (aria.random !== D.brandRandom) fails.push(code + ' 친구 랜덤 "' + aria.random + '"');
+    for (const width of WIDTHS) {
+      await p.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
+      await p.waitForTimeout(140);
+      const v = await p.evaluate(() => {
+        const box = document.querySelector('#homeTop .verSwitch');
+        if (!box) return { none: true };
+        const links = [...box.querySelectorAll('a[data-ver]')].map((a) => { const r2 = a.getBoundingClientRect(); return { v: a.dataset.ver, text: a.textContent, aria: a.getAttribute('aria-label'), shown: a.getClientRects().length > 0, clip: a.scrollWidth - a.clientWidth, right: r2.right }; });
+        const open = box.querySelector('.verOpen');
+        return { links, open: open ? { shown: open.getClientRects().length > 0, text: open.textContent, aria: open.getAttribute('aria-label') } : null, boxRight: box.getBoundingClientRect().right, boxX: box.scrollWidth - box.clientWidth, docX: document.documentElement.scrollWidth - innerWidth };
+      });
+      const tag = code + ' ' + width + ' 판 고르기';
+      if (v.none) { fails.push(tag + ' 없음'); continue; }
+      if (v.docX > 1) fails.push(tag + ' 문서 가로 넘침 ' + v.docX);
+      if (v.boxX > 1) fails.push(tag + ' 판 고르기 가로 넘침 ' + v.boxX);
+      if (v.boxRight > width + 1) fails.push(tag + ' 판 고르기 오른쪽 넘침 ' + v.boxRight);
+      if (width === 1366) {
+        // 넓은 화면 알약 글자는 판 숫자(4.1·5·5.1)이고, 판 이름은 읽기 이름(aria-label)과 좁은 화면 시트에 보인다.
+        const nums = Object.fromEntries(v.links.map((l) => [l.v, l.text]));
+        if (nums['41'] !== '4.1' || nums['5'] !== '5' || nums['51'] !== '5.1') fails.push(tag + ' 판 숫자 ' + JSON.stringify(nums));
+        for (const l of v.links) { if (!l.shown) fails.push(tag + ' 링크 안 보임 ' + l.v); if (l.clip > 1) fails.push(tag + ' 링크 글자 잘림 ' + l.v + ' ' + l.clip); if (l.right > width + 1) fails.push(tag + ' 링크 넘침 ' + l.v); if (l.aria !== ({ '41': D.to41goLabel, '5': D.ver5Label, '51': D.ver51Label })[l.v]) fails.push(tag + ' 링크 읽기 이름 ' + l.v + ' "' + l.aria + '"'); }
+      } else {
+        if (!v.open || !v.open.shown) fails.push(tag + ' 판 단추 안 보임');
+        else {
+          const okText = code === 'ko' ? v.open.text === D.verShort : ['4.1', '5', '5.1'].includes(v.open.text);
+          if (!okText) fails.push(tag + ' 판 단추 글자 ' + v.open.text);
+          if (v.open.aria !== D.verPick) fails.push(tag + ' 판 단추 읽기 이름 ' + v.open.aria);
+          await p.locator('#homeTop .verOpen').click();
+          await p.waitForFunction(() => document.getElementById('verSheet')?.open === true, null, { timeout: 5000 });
+          const sheet = await p.evaluate(() => {
+            const d = document.getElementById('verSheet'), r2 = d.getBoundingClientRect();
+            return { title: d.querySelector('strong')?.textContent || '', rows: [...d.querySelectorAll('a[data-ver]')].map((a) => ({ v: a.dataset.ver, text: a.textContent, aria: a.getAttribute('aria-label'), clip: a.scrollWidth - a.clientWidth, right: a.getBoundingClientRect().right })), left: r2.left, right: r2.right, clip: d.scrollWidth - d.clientWidth, docX: document.documentElement.scrollWidth - innerWidth };
+          });
+          if (sheet.title !== D.verPick) fails.push(tag + ' 시트 제목 ' + sheet.title);
+          if (sheet.left < -1 || sheet.right > width + 1) fails.push(tag + ' 시트 화면 밖 ' + JSON.stringify([sheet.left, sheet.right]));
+          if (sheet.clip > 1 || sheet.docX > 1) fails.push(tag + ' 시트 넘침 ' + sheet.clip + '/' + sheet.docX);
+          const names = Object.fromEntries(sheet.rows.map((r3) => [r3.v, r3.text]));
+          if (names['41'] !== D.to41go || names['5'] !== D.ver5Name || names['51'] !== D.ver51Name) fails.push(tag + ' 시트 이름 ' + JSON.stringify(names));
+          for (const l of sheet.rows) { if (l.clip > 1) fails.push(tag + ' 시트 글자 잘림 ' + l.v); if (l.right > width + 1) fails.push(tag + ' 시트 링크 넘침 ' + l.v); if (l.aria !== ({ '41': D.to41goLabel, '5': D.ver5Label, '51': D.ver51Label })[l.v]) fails.push(tag + ' 시트 읽기 이름 ' + l.v + ' "' + l.aria + '"'); }
+          await p.locator('#verSheet .verShut').click();
+          await p.waitForFunction(() => !document.getElementById('verSheet')?.open, null, { timeout: 5000 });
+        }
+      }
+    }
+    // 3) 불러오기 실패 안내 — /api/account 502. loadFailed* 네 열쇠가 그 말로 보이고 넘침 0
+    await p.route('**/api/account', (route) => route.fulfill({ status: 502, json: { error: { code: 'upstream_invalid_response' } } }));
+    await p.goto(server.origin + '/v5/?lang=' + code, { waitUntil: 'load' });
+    await p.waitForFunction(() => { const b = document.getElementById('loadFail'); return !!b && b.hidden === false && document.documentElement.classList.contains('up'); }, null, { timeout: 20000 });
+    for (const width of WIDTHS) {
+      await p.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
+      await p.waitForTimeout(120);
+      const f = await p.evaluate(() => {
+        const box = document.getElementById('loadFail'), card = box.querySelector('.loadFailCard');
+        const one = (el) => { const r2 = el.getBoundingClientRect(); return { text: (el.textContent || '').trim(), clip: el.scrollWidth - el.clientWidth, left: r2.left, right: r2.right }; };
+        return { title: one(box.querySelector('h1')), body: one(box.querySelector('p')), retry: one(box.querySelector('#loadFailRetry')), login: one(box.querySelector('#loadFailLogin')), cardRight: card.getBoundingClientRect().right, cardLeft: card.getBoundingClientRect().left, cardClip: card.scrollWidth - card.clientWidth, docX: document.documentElement.scrollWidth - innerWidth, bad: /undefined|\bnull\b|NaN/.test(box.textContent || '') };
+      });
+      const tag = code + ' ' + width + ' 불러오기 실패';
+      if (f.title.text !== D.loadFailedTitle) fails.push(tag + ' 제목 "' + f.title.text + '"');
+      if (f.body.text !== D.loadFailedBody) fails.push(tag + ' 본문 다름');
+      if (f.retry.text !== D.loadFailedRetry) fails.push(tag + ' 다시 시도 "' + f.retry.text + '"');
+      if (f.login.text !== D.loadFailedLogin) fails.push(tag + ' 로그인 "' + f.login.text + '"');
+      if (f.bad) fails.push(tag + ' undefined/null/NaN');
+      if (f.docX > 1) fails.push(tag + ' 문서 가로 넘침 ' + f.docX);
+      if (f.cardClip > 1) fails.push(tag + ' 카드 넘침 ' + f.cardClip);
+      if (f.cardLeft < -1 || f.cardRight > width + 1) fails.push(tag + ' 카드 화면 밖 ' + JSON.stringify([f.cardLeft, f.cardRight]));
+      for (const [name, el] of [['제목', f.title], ['본문', f.body], ['다시 시도', f.retry], ['로그인', f.login]]) {
+        if (el.clip > 1) fails.push(tag + ' ' + name + ' 글자 잘림 ' + el.clip);
+        if (el.left < -1 || el.right > width + 1) fails.push(tag + ' ' + name + ' 화면 밖 ' + JSON.stringify([el.left, el.right]));
+      }
+    }
+    if (code !== 'ko') {
+      const h = await hangulLeft(p);
+      for (const w of h.left) fails.push(code + ' 실패 안내 코드 한글 ' + w);
+      for (const w of h.pending) fails.push(code + ' 실패 안내 번역 대기 ' + w);
+    }
+    assert.deepEqual(dev.errors, [], code + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+  assert.deepEqual(fails, [], '번역 묶음 화면 걸림: ' + JSON.stringify(fails.slice(0, 12)));
+});
+
+// #3073: (1) 로그인 주소에 지금 화면 언어(lang=)를 싣고 돌아와도 같은 언어다.
+// (2) v5 언어 단추는 지구본 그림 + 지금 언어 이름(자기 말)이고, 목록은 여섯 언어를 제 이름으로 적는다(한국어·English·日本語·Español·Português·ไทย).
+// 360·390·1366 머리줄(홈·대문) 가로 넘침 0, 누름 칸 44px 이상.
+test('#3073 v5 로그인 주소의 lang=·돌아온 뒤 같은 언어·언어 단추(지구본+지금 언어·여섯 이름·360·390 넘침 0)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const OWN = { ko: '한국어', en: 'English', ja: '日本語', es: 'Español', pt: 'Português', th: 'ไทย' };
+  // 1) 언어 단추 모양·머리줄 넘침·누름 칸·목록 (한국어 화면, 1366·390·360)
+  const { ctx, p, errors, go } = await page(browser, server.origin, { width: 1366, theme: 'light', lang: 'ko' });
+  t.after(() => ctx.close());
+  await go('/v5/');
+  await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  for (const width of [1366, 390, 360]) {
+    const tag = width + '';
+    await p.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
+    await p.waitForTimeout(250);
+    const head = await p.evaluate(() => {
+      const b = document.querySelector('#homeTop [data-lang-go]');
+      const r = b.getBoundingClientRect();
+      const lab = b.querySelector('.langName');
+      const top = document.getElementById('homeTop');
+      return { globe: !!b.querySelector('svg.langGlobe'), name: lab ? lab.textContent : '', shown: lab ? getComputedStyle(lab).display !== 'none' : false, aria: b.getAttribute('aria-label') || '', w: Math.round(r.width), h: Math.round(r.height), mast: top.scrollWidth - top.clientWidth, doc: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.equal(head.globe, true, tag + ': 언어 단추에 지구본 그림');
+    assert.equal(head.name, '한국어', tag + ': 단추는 지금 언어를 자기 말로 적는다');
+    assert.ok(head.aria.includes('한국어') && head.aria.includes('언어'), tag + ': 읽기 이름에 언어임과 지금 말 — ' + head.aria);
+    assert.equal(head.shown, width === 1366, tag + ': 넓은 머리줄은 이름까지, 좁은 머리줄(600px 이하)은 지구본만');
+    assert.ok(head.w >= 44 && head.h >= 44, tag + ': 언어 단추 누름 칸 44px 이상 ' + head.w + 'x' + head.h);
+    assert.ok(head.mast <= 1 && head.doc <= 1, tag + ': 홈 머리줄 가로 넘침 0 (' + head.mast + '/' + head.doc + ')');
+    const audit = await p.evaluate(auditHitOwners, { within: '#homeTop' });
+    assert.deepEqual([audit.misses, audit.small, audit.overlaps], [[], [], []], tag + ': 홈 머리줄 누름 칸 걸림·작음·겹침 0 — ' + JSON.stringify([audit.misses.length, audit.small.length, audit.overlaps.length]));
+    await go('/v5/door');
+    await p.waitForFunction(() => typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.waitForTimeout(300);
+    const mast = await p.evaluate(() => {
+      const r = document.getElementById('door').shadowRoot, b = r.querySelector('[data-lang-go]'), m = r.getElementById('mast');
+      const lab = b.querySelector('.langName');
+      return { globe: !!b.querySelector('svg.langGlobe'), name: lab ? lab.textContent : '', aria: b.getAttribute('aria-label') || '', over: m.scrollWidth - m.clientWidth, doc: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.equal(mast.globe, true, tag + ': 대문 머리줄 언어 단추에도 지구본 그림');
+    assert.equal(mast.name, '한국어', tag + ': 대문 단추도 지금 언어를 자기 말로');
+    assert.ok(mast.aria.includes('한국어'), tag + ': 대문 단추 읽기 이름 — ' + mast.aria);
+    assert.ok(mast.over <= 1 && mast.doc <= 1, tag + ': 대문 머리줄 가로 넘침 0 (' + mast.over + '/' + mast.doc + ')');
+    const daudit = await p.evaluate(auditHitOwners, { within: '#mast' });
+    assert.deepEqual([daudit.misses, daudit.small, daudit.overlaps], [[], [], []], tag + ': 대문 머리줄 누름 칸 걸림·작음·겹침 0 — ' + JSON.stringify([daudit.misses, daudit.small, daudit.overlaps]));
+    await go('/v5/');
+    await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  }
+  // 목록: 여섯 언어를 제 이름으로, 지금 말에 표시. 좁은 화면에서도 판이 화면 안에 있다.
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(200);
+  await p.evaluate(() => document.querySelector('#homeTop [data-lang-go]').click());
+  await p.waitForFunction(() => document.getElementById('langPop').matches(':popover-open'), null, { timeout: 10000 });
+  const pop = await p.evaluate(() => {
+    const box = document.getElementById('langPop'), r = box.getBoundingClientRect();
+    return { rows: [...box.querySelectorAll('button')].map((b) => ({ lang: b.getAttribute('lang'), text: b.textContent, pressed: b.getAttribute('aria-pressed'), h: Math.round(b.getBoundingClientRect().height) })), left: Math.round(r.left), right: Math.round(r.right), innerW: innerWidth };
+  });
+  assert.deepEqual(pop.rows.map((x) => [x.lang, x.text]), Object.entries(OWN), '목록은 여섯 언어를 제 이름으로');
+  assert.deepEqual(pop.rows.map((x) => x.lang), LANGS5, '언어 차례 그대로');
+  assert.deepEqual(pop.rows.filter((x) => x.pressed === 'true').map((x) => x.text), ['한국어'], '지금 고른 말에 표시');
+  assert.ok(pop.rows.every((x) => x.h >= 44), '목록 단추 높이 44px 이상');
+  assert.ok(pop.left >= 0 && pop.right <= pop.innerW, '390: 언어 판이 화면 안 (' + pop.left + '~' + pop.right + ')');
+  await ctx.close();
+  // 2) 일본어 화면: 단추는 日本語, 로그인 주소에 lang=ja, 돌아와도 일본어
+  const jp = await page(browser, server.origin, { width: 390, theme: 'dark', lang: 'ja' });
+  t.after(() => jp.ctx.close());
+  await jp.go('/v5/');
+  await jp.p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await jp.p.waitForTimeout(400);
+  const japan = await jp.p.evaluate(() => {
+    const b = document.querySelector('#homeTop [data-lang-go]');
+    const r = b.getBoundingClientRect();
+    return { globe: !!b.querySelector('svg.langGlobe'), name: b.querySelector('.langName')?.textContent || '', aria: b.getAttribute('aria-label') || '', w: Math.round(r.width), h: Math.round(r.height), docX: document.documentElement.scrollWidth - innerWidth };
+  });
+  assert.equal(japan.globe, true, 'ja: 지구본 그림');
+  assert.equal(japan.name, '日本語', 'ja: 지금 언어를 자기 말로');
+  assert.ok(japan.aria.includes('日本語') && japan.aria.length > japan.name.length, 'ja: 읽기 이름 — ' + japan.aria);
+  assert.ok(japan.w >= 44 && japan.h >= 44 && japan.docX <= 1, 'ja: 390 누름 칸 44px·홈 머리줄 넘침 0 ' + japan.w + 'x' + japan.h + ' / ' + japan.docX);
+  // 로그인 주소에 lang= — 실제 공용 로그인으로 나가지 않게 요청을 막고 주소만 본다.
+  const asked = [];
+  await jp.p.route('**/auth/login**', (route) => { asked.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>login</title>' }); });
+  await jp.p.evaluate(() => { account.enter(); });
+  await jp.p.waitForTimeout(500);
+  assert.equal(asked.length, 1, 'v5 로그인 주소로 한 번 간다');
+  const loginUrl = new URL(asked[0]);
+  assert.equal(loginUrl.pathname, '/auth/login', '공용 로그인 길');
+  assert.equal(loginUrl.searchParams.get('next'), '/v5/', 'next 는 /v5/');
+  assert.equal(loginUrl.searchParams.get('lang'), 'ja', '#3073: v5 로그인 주소에 지금 화면 언어');
+  assert.equal(loginUrl.searchParams.getAll('lang').length, 1, 'lang 은 하나만');
+  await jp.p.unroute('**/auth/login**');
+  // 로그인하고 돌아온 뒤에도 화면 언어가 떠나기 전과 같다.
+  await jp.go('/auth/login?next=%2Fv5%2F&lang=ja');
+  await jp.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  const back = await jp.p.evaluate(() => ({ lang: document.documentElement.lang, name: document.querySelector('#homeTop [data-lang-go] .langName')?.textContent || '', to41: document.querySelector('#homeTop a[data-to41]')?.getAttribute('href') || '' }));
+  assert.equal(back.lang, 'ja', '돌아온 뒤 화면 언어 그대로 ja');
+  assert.equal(back.name, '日本語', '돌아온 뒤 언어 단추 그대로');
+  assert.equal(back.to41, '/v41/?lang=ja', '4.1 링크에도 그 말');
+  assert.deepEqual(jp.errors, [], 'v5 언어·로그인 화면 오류 0');
+  assert.deepEqual(errors, [], 'v5 언어 단추 화면 오류 0');
+});
+
+// #3094 묶음 ㄴ: 5.1 새 머리줄 · 휴대폰 아래 메뉴 다섯 · 내 메뉴. 손님과 회원 모두 여섯 말 × 360·390·1366 × 보통·넓은 글꼴에서 넘침·걸림·작음·겹침 0.
+test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·390·1366 × 보통·넓은 글꼴 넘침·겹침 0, 손님·회원, 자판, 깔끔하게 저장값, 첫 방문 말풍선, 담기에서 북마크', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, people: [{ owner: { handle: 'karina' }, card: { shareId: 'abc', title: 'K' } }] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const fails = [], SIZES = [[360, 640], [390, 844], [1366, 768]], FIVE = ['top', 'trees', 'add', 'games', 'space'];
+  const wide = (p, on) => p.evaluate((on) => {
+    document.getElementById('ltWide')?.remove(); if (!on) return;
+    const s = document.createElement('style'); s.id = 'ltWide';
+    s.textContent = ':is(#homeTop,#menu,#lookTabs,#mine),:is(#homeTop,#menu,#lookTabs,#mine) *{font-family:monospace !important;letter-spacing:.18em !important;word-spacing:.2em}'; document.head.append(s);
+  }, on).then(() => p.evaluate(() => Calm.fit()));
+  const ready = (p, nick) => p.waitForFunction((nick) => typeof Store === 'object' && Store.nick === nick && document.documentElement.classList.contains('up') && document.querySelectorAll('#homeTop .verSwitch a').length === 3, nick, { timeout: 20000 });
+  const seen = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((e) => e.dataset.do || e.id || e.className), sel);
+  const sound = async (p, within, tag) => {
+    const a = await p.evaluate(auditHitOwners, { within });
+    if (a.misses.length + a.small.length + a.overlaps.length) fails.push([tag, within, '걸림·작음·겹침', a.misses, a.small, a.overlaps]);
+    const over = await p.evaluate((w) => {
+      const box = document.querySelector(w), r = box.getBoundingClientRect();
+      return { doc: document.documentElement.scrollWidth - innerWidth, box: box.scrollWidth - box.clientWidth, out: r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5, cut: [...box.querySelectorAll('button,a,span,b')].filter((e) => e.textContent.trim() && e.getClientRects().length && e.clientWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.id || e.textContent) };
+    }, within);
+    if (over.doc > 0 || over.box > 0 || over.out || over.cut.length) fails.push([tag, within, '넘침·잘림', over]);
+  };
+  const shell = async (p, tag, width) => {
+    for (const on of [false, true]) {
+      await wide(p, on);
+      const name = tag + ' ' + width + (on ? ' 넓은 글꼴' : '');
+      await sound(p, '#homeTop', name); await sound(p, '#menu', name);
+      if (width < 761) assert.deepEqual(await seen(p, '#menu button'), FIVE, name + ': 아래 메뉴 다섯');
+    }
+  };
+
+  const me = await device(browser, server.origin, { width: 390 }), guest = await page(browser, server.origin, { width: 390, lang: 'ko' });
+  const { p } = me, g = guest.p;
+  for (const lang of LANGS5) {
+    await guest.go('/v51/?lang=' + lang); await ready(g, '');
+    await me.go('/v51/trees?lang=' + lang); await ready(p, 'tester_a');
+    for (const [width, height] of SIZES) {
+      await g.setViewportSize({ width, height }); await p.setViewportSize({ width, height });
+      await shell(g, lang + ' 손님', width); await shell(p, lang + ' 회원', width);
+      // 큰 글씨 탭: 두 글꼴 모두, 누름 칸 44·글자 16px 이상(말줄임 없음)
+      if (width < 761) for (const on of [false, true]) {
+        await wide(p, on); await sound(p, '#lookTabs', lang + ' 회원 ' + width + (on ? ' 넓은 글꼴' : ''));
+        const small = await p.evaluate(() => [...document.querySelectorAll('#lookTabs button')].map((b) => [b.textContent, b.offsetWidth, b.offsetHeight, parseFloat(getComputedStyle(b).fontSize), getComputedStyle(b).textOverflow]).filter(([, w, h, f, o]) => w < 44 || h < 44 || f < 16 || o === 'ellipsis'));
+        if (small.length) fails.push([lang, width, on, '탭 누름 칸·글자', small]);
+      }
+      // 내 메뉴 네 화면
+      await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
+      await p.evaluate(() => Promise.all(document.getElementById('mine').getAnimations().map((a) => a.finished)));
+      for (const at of ['main', 0, 1, 2]) {
+        if (at !== 'main') await p.locator('#mine .mnCard > button.mnLi').nth(at).click();
+        if (at === 1) await p.locator('#mine .mnFold').first().waitFor({ timeout: 10000 });
+        for (const on of [false, true]) { await wide(p, on); await sound(p, '#mine', lang + ' ' + width + ' 내 메뉴 ' + at + (on ? ' 넓은 글꼴' : '')); }
+        await p.evaluate(() => { document.getElementById('mine').scrollTop = 0; });
+        if (at !== 'main') await p.locator('#mine .mnBack').click();
+      }
+      await p.locator('#mine .mnX').click(); await p.locator('#mine[open]').waitFor({ state: 'detached' });
+    }
+    if (lang !== 'ko') for (const [q, who] of [[g, '손님'], [p, '회원']]) assert.deepEqual((await hangulLeft(q)).left, [], lang + ' ' + who + ': 코드에 박힌 한글 0');
+  }
+
+  // 첫 방문 말풍선: 휴대폰 회원 홈에서 [둘러보기·내 영상]과 머리줄 단추를 가리지 않고, 글이 말풍선 밖으로 넘치지 않는다.
+  const first = await device(browser, server.origin, { width: 390 }), f = first.p;
+  // 재는 동안 말풍선이 스스로 사라지지 않게 그 시계만 멈춘다.
+  await f.addInitScript(() => { const later = window.setTimeout; window.setTimeout = (fn, ms, ...rest) => (ms === 6500 ? 0 : later(fn, ms, ...rest)); });
+  for (const lang of LANGS5) {
+    await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=' + lang); await ready(f, 'tester_a');
+    await f.locator('#brandHint').waitFor({ timeout: 10000 }); await f.locator('#homeMode button').first().waitFor();
+    for (const [width, height] of SIZES.slice(0, 2)) {
+      await f.setViewportSize({ width, height });
+      for (const on of [false, true]) {
+        await wide(f, on);
+        const bad = await f.evaluate(() => {
+          const tip = document.getElementById('brandHint'), a = tip.getBoundingClientRect();
+          const over = [...document.querySelectorAll('#homeMode button,#homeTop :is(button,a):not(#brandHint)')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((e) => e.id || e.textContent);
+          const cut = tip.scrollWidth > tip.clientWidth + 1 || tip.scrollHeight > tip.clientHeight + 1;
+          return over.length || cut || a.height < 44 || a.right > innerWidth ? { over, cut, box: [a.left, a.top, a.width, a.height], text: [tip.scrollWidth, tip.scrollHeight] } : null;
+        });
+        if (bad) fails.push([lang, width, on, '첫 방문 말풍선', bad]);
+      }
+    }
+  }
+  await f.locator('#brandHint').click(); await f.locator('#brandChoices button').first().waitFor({ timeout: 5000 });
+  assert.deepEqual(first.errors, [], '말풍선 화면 오류 0');
+
+  // [담기] → 북마크 가져오기: 아래 메뉴에서도 넓은 머리줄에서도 닿고, 창이 아래 메뉴에 가리지 않으며, 닫으면 담기 창으로 돌아온다.
+  for (const [width, height] of SIZES) {
+    await f.setViewportSize({ width, height }); await first.go('/v51/?lang=es'); await ready(f, 'tester_a');
+    await f.locator('#menu [data-do=add]').click(); await f.locator('#bringAdd').waitFor({ timeout: 5000 }); await sound(f, '#inputs', '담기 ' + width);
+    await f.locator('#bringAdd').click(); await f.locator('#bring[open]').waitFor({ timeout: 5000 });
+    await f.evaluate(() => Promise.all(document.getElementById('bring').getAnimations().map((a) => a.finished)));
+    assert.deepEqual(await f.evaluate(() => { const b = document.getElementById('bring'), r = b.getBoundingClientRect(); return [r.top >= 0 && r.bottom <= innerHeight, b.contains(document.elementFromPoint(innerWidth / 2, r.bottom - 6))]; }), [true, true], width + ': 북마크 창이 맨 앞');
+    await f.keyboard.press('Escape'); await f.locator('#bring[open]').waitFor({ state: 'detached' });
+    assert.equal(await f.locator('#composer').isVisible(), true, width + ': 닫으면 담기 창');
+    await f.locator('#close').click(); await f.locator('#composer').waitFor({ state: 'hidden' });
+  }
+  await g.locator('#menu [data-do=add]').click(); await g.locator('#bringAdd').click(); await g.locator('#join[open]').waitFor({ timeout: 5000 });
+  assert.equal(await g.locator('#bring[open]').count(), 0, '손님은 로그인부터'); await guest.go('/v51/?lang=ko'); await ready(g, '');
+
+  // 손님: 언어와 판은 머리줄에서 한 번에 닿는다.
+  await g.setViewportSize({ width: 390, height: 844 });
+  await g.locator('#langGo').click(); assert.equal(await g.locator('#langPop button').count(), 6, '손님 언어 여섯'); await g.keyboard.press('Escape');
+  await g.locator('#homeTop .verOpen').click(); assert.equal(await g.locator('#verSheet[open] a').count(), 3, '손님 판 셋');
+
+  // 회원: 언어 두 번 안 · 밝게 어둡게 · 키보드 초점
+  await me.go('/v51/?lang=ko'); await ready(p, 'tester_a'); await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator('#meGo').focus(); await p.keyboard.press('Enter'); await p.locator('#mine[open]').waitFor();
+  assert.equal(await p.evaluate(() => document.getElementById('mine').contains(document.activeElement)), true, '열면 초점이 내 메뉴 안');
+  await p.locator('#mine .mnSeg button').first().click(); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light', '밝게');
+  await p.locator('#mine .mnCard > button.mnLi').first().click(); assert.deepEqual(await p.locator('#mine .mnPick').evaluateAll((l) => l.map((b) => b.lang)), LANGS5, '두 번 눌러 언어 여섯');
+  await p.keyboard.press('Escape'); await p.locator('#mine[open]').waitFor({ state: 'detached' });
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'meGo', '닫으면 초점이 얼굴로 돌아온다');
+
+  // 지금 화면 표시: 순간·러비는 [트리] 안, 놀이(대문)에서도 메뉴가 남는다.
+  const now = () => p.evaluate(() => [document.querySelector('#menu [aria-current]')?.dataset.do || '', document.querySelector('#lookTabs [aria-current]')?.dataset.k || '']);
+  for (const [k, tab] of [['trees', 'trees'], ['games', ''], ['space', ''], ['top', '']]) { await p.locator('#menu [data-do=' + k + ']').click(); await p.waitForFunction((k) => document.querySelector('#menu [aria-current]')?.dataset.do === k, k, { timeout: 5000 }); assert.deepEqual(await now(), [k, tab]); await sound(p, '#menu', k); }
+  await p.locator('#menu [data-do=trees]').click();
+  for (const k of ['browse', 'lovees', 'trees']) {
+    await p.locator('#lookTabs [data-k=' + k + ']').click(); await p.waitForFunction((k) => document.querySelector('#lookTabs [aria-current]')?.dataset.k === k, k, { timeout: 5000 });
+    assert.deepEqual(await now(), ['trees', k], '[트리] 안 ' + k); await sound(p, '#lookTabs', k);
+  }
+  // 알림 줄은 아래 메뉴와 겹치지 않고, 종 안의 [공지]는 4.1 새 소식 자료다.
+  assert.ok(await p.evaluate(() => { LT.toast('가'.repeat(60)); return document.getElementById('toast').getBoundingClientRect().bottom <= document.getElementById('menu').getBoundingClientRect().top; }), '알림 줄이 메뉴 위');
+  await p.locator('#homeTop #bell').click(); await p.locator('#bellPop .bellTabs button').nth(1).click(); await p.locator('#bellPop .mnFold').first().waitFor({ timeout: 10000 });
+  const latest = await p.evaluate(async () => { const v = (await (await fetch('/v41/updates.json')).json()).map((x) => x.version.split('.').map(Number)).sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2])[0].join('.'); return [v, document.querySelector('#bellPop .mnFold b').textContent, localStorage.getItem('lt41.updatesSeen')]; });
+  assert.deepEqual(latest, [latest[0], latest[0], latest[0]], '최신 판이 맨 위, 본 판을 4.1 과 같은 자리에 적는다');
+  await sound(p, '#bellPop', '종'); await p.keyboard.press('Escape');
+
+  // 자판: 글 쓰는 칸에 들어가 화면이 줄면 메뉴를 치우고, 끝나면 돌아온다.
+  await p.locator('#menu [data-do=trees]').click(); await p.locator('#lookTabs [data-k=lovees]').click();
+  await p.locator('.loveeFind input').focus(); await p.setViewportSize({ width: 390, height: 460 });
+  await p.locator('#menu').waitFor({ state: 'hidden', timeout: 5000 });
+  await p.setViewportSize({ width: 390, height: 844 }); await p.locator('#menu').waitFor({ state: 'visible', timeout: 5000 });
+
+  // 5 에서 '깔끔하게'를 골라 둔 사람: 5.1 은 보통 모양, 저장값은 그대로, 5 는 계속 깔끔하게.
+  await p.evaluate(() => localStorage.setItem('lt72.look', 'clean'));
+  await me.go('/v51/space'); await ready(p, 'tester_a');
+  assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.look || '', localStorage.getItem('lt72.look'), document.querySelectorAll('[data-look-swap]').length]), ['', 'clean', 0]);
+  await me.go('/v5/'); assert.equal(await p.evaluate(() => document.documentElement.dataset.look), 'clean', '5 는 그대로');
+  assert.deepEqual(fails, [], '넘침·잘림·걸림·작음·겹침 0');
+  assert.deepEqual([me.errors, guest.errors], [[], []], '콘솔 오류 0');
 });

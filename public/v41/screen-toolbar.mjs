@@ -311,6 +311,11 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   }
   keepBookPhonePlay();
   placeShelfSearch();
+  // #1489: 접혔던 도구를 되돌릴 때는 맨 끝이 아니라 원래 자리(도구 순서)로 돌린다. 맨 끝으로 append 하면
+  // 책 화면의 보기 전환(view-toggle)과 이어 보기(order:10) 순서가 엇갈려 두 전환 묶음 사이가 24px 로 벌어진다.
+  const toolRank = new Map();
+  const rankOf = (el) => { if (!toolRank.has(el)) toolRank.set(el, toolRank.size); return toolRank.get(el); };
+  for (const el of group.children) rankOf(el);
 
   const boardMode = screen === 'board' ? bar.querySelector('.boardModeSwitch') : null;
   const placeBoardReset = () => {
@@ -336,11 +341,25 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     }, 0) + gap * Math.max(0, items.length - 1);
     return used <= group.clientWidth + 1;
   };
+  const fillToolTitles = () => {
+    // 말줄임으로 글자가 잘린 단추에만 전체 이름을 title 로 붙인다(보통 단추에는 브라우저 기본 title 을 새로 달지 않는다).
+    for (const el of bar.querySelectorAll('.lt-toolbar-tools > button, .lt-toolbar-tools > a, .lt-toolbar-menu > button, .lt-toolbar-menu > a')) {
+      if (el.title) continue;
+      if (el.scrollWidth <= el.clientWidth + 1) continue;
+      const label = String(el.textContent || '').trim();
+      if (label) el.title = label;
+    }
+  };
   reflow = () => {
     align();
+    fillToolTitles();
     const menuWasOpen = !menu.hidden;
     const rootWasStashed = stashed.includes(rootBtnEl);
-    for (const el of stashed) if (el.parentElement === menu) group.append(el);
+    stashed.sort((a, b) => rankOf(a) - rankOf(b));
+    for (const el of stashed) if (el.parentElement === menu) {
+      const rank = rankOf(el), next = [...group.children].find((c) => rankOf(c) > rank);
+      if (next) group.insertBefore(el, next); else group.append(el);
+    }
     keepBookPhonePlay();
     placeShelfSearch();
     placeBoardReset();
@@ -389,7 +408,6 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     more.hidden = false;
     if (fits()) return;
     const items = [...group.children];
-    const order = new Map(items.map((el, i) => [el, i]));
     const plays = items.filter((el) => isPlay(el));
     // #2548: 지도 줄은 넘치면 공유를 먼저 ⋯ 맨 위에 접는다(844px 가로에서 여섯 단추가 그대로 보이게).
     // 보드·책은 일반 도구와 같은 순서로 접는다 — 보드의 미리 접기(#2047)와 균형이 같다.
@@ -431,7 +449,7 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     const shareInMenu = menu.querySelector('.lt-share-direct, #book-share-direct');
     if (shareInMenu && menu.firstElementChild !== shareInMenu) menu.prepend(shareInMenu);
     // 되돌릴 때 원래 순서를 지킨다.
-    stashed.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    stashed.sort((a, b) => rankOf(a) - rankOf(b));
     more.hidden = stashed.length === 0;
     // #2251: 고정 항목만 있어도 더보기를 연다.
     if (fixedMenuItems.length) more.hidden = false;

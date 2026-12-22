@@ -4,6 +4,7 @@ import {serializeState,diffStateByTree} from './state-serial.mjs';
 import {phase} from './perf-phase.mjs';
 import {buildOpenPreview} from './workspace-preview.mjs';
 import {readTheme,THEME_KEY} from './header-state.mjs';
+import {memberLoginUrl} from './member-entry.mjs';
 import {isVisitMode} from './visit-mode.mjs';
 import {t} from './i18n/index.mjs';
 import {EMPTY_STATE,validateState,normalizePrefs,createTree,editTree,editTreeBlurbs,editMapLayout,editFlyStyle,addMoment,editMoment,reparentMoment,removeMoment,undoMomentDelete,linkMoments,unlinkMoments,cacheMomentMediaMetadata,quickAdd,moveMoment,treeFromMoments,organizeMoments,undoOrganize,MAX_TREES,newId,updatePrefs,createPath,removePath,normalizeMemoryNotes} from './domain.mjs';
@@ -175,7 +176,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      try{themeStorage?.setItem(THEME_KEY,next.prefs.theme);}catch{}
    }};
  }
- const sync=createSyncController({resolveRevisionConflict:resolveThemeConflict,serialize:serializeState,diffState:diffStateByTree,afterPreview,getState:()=>document,replaceState:(s,selection,meta)=>{if(!active)return;document=adoptValidated(s);onState(snapshotDocument(),selection,meta);},onGuard,api:wrapped,draftStorage,cacheStorage,delay,makeClientKey,schedule,cancelSchedule,navigate:url=>navigate(url.startsWith('/auth/login')?'/auth/login?next=/v41/':url),onChange:s=>{if(active)onStatus({...s,writable:sync.snapshot().owned&&bound&&!mismatch&&!sync.snapshot().trashPending,dirty:sync.snapshot().dirty});}});
+ const sync=createSyncController({resolveRevisionConflict:resolveThemeConflict,serialize:serializeState,diffState:diffStateByTree,afterPreview,getState:()=>document,replaceState:(s,selection,meta)=>{if(!active)return;document=adoptValidated(s);onState(snapshotDocument(),selection,meta);},onGuard,api:wrapped,draftStorage,cacheStorage,delay,makeClientKey,schedule,cancelSchedule,navigate:url=>navigate(url.startsWith('/auth/login')?memberLoginUrl(readTheme(globalThis.localStorage)):url),onChange:s=>{if(active)onStatus({...s,writable:sync.snapshot().owned&&bound&&!mismatch&&!sync.snapshot().trashPending,dirty:sync.snapshot().dirty});}});
  // 이슈 644 3번: 탭을 다시 보거나 창으로 돌아오면 최신 기록을 확인한다. 이 화면에서 고친 게 없을 때만
  // 조용히 최신 기록을 불러온다(띠 없음) — 확인 자체는 sync 컨트롤러의 check()가 판정한다. 4초에 한 번 넘지 않게 쉰다.
  let lastQuietCheck = 0;
