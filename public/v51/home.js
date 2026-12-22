@@ -93,11 +93,11 @@ const Home=(()=>{
      all.push({t,m,i:t.moments.indexOf(m),near:top.some(k=>Taste.fits(k,m,t))})
    }
    for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
-   const a=all.filter(x=>x.near),b=all.filter(x=>!x.near),mix=[],close=a.length>0;
+   const a=all.filter(x=>x.near),b=all.filter(x=>!x.near),mix=[];
    while(a.length||b.length){for(let k=0;k<6&&a.length;k++)mix.push(a.shift());for(let k=0;k<4&&b.length;k++)mix.push(b.shift())}
    if(!mix.length){hideForYou();return}
    const hand=Taste.saved().on,folks=top.filter(k=>k[0]==='p'),names=(hand.length?hand:folks.length?folks:top).slice(0,2).map(Taste.name);
-   const reason=close&&names.length?T(hand.length?'taste_forYou':'forYouWhyPeople',{x:names.join(' · ')}):T('forYouWhyMix');
+   const reason=names.length?T(hand.length?'taste_forYou':'forYouWhyPeople',{x:names.join(' · ')}):T('forYouWhyMix');
    const w=s.querySelector('.laneWhy');if(w){w.textContent=reason;w.hidden=false}
    const grid=s.querySelector('.cardGrid'),more=s.querySelector('.fyMore');
    let drawn=0;
@@ -128,9 +128,9 @@ const Home=(()=>{
    if(me&&Store.refreshPlays){const markP=++playsSeq;Store.refreshPlays().then(()=>{if(markP===playsSeq&&!$('myhome').hidden&&!flow.hidden)pending()})}
    $('resume').hidden=true;      // 112번: 맨 위 바로 재생 없음
    if(!me){
-     Taste.hide();
-     if(typeof Hero!=='undefined')Hero.place($('heroSlot'));else $('heroSlot').hidden=true;
-     toggleLane('lanePlay',typeof SITE!=='undefined'&&SITE.plays&&SITE.plays.length>0,T('whyLovetreePick'));
+     // 손님의 첫 화면은 대문이다(app.js). 여기서는 나간 사람의 줄이 남지 않게 비우기만 한다.
+     Taste.hide();if(typeof Hero!=='undefined')Hero.clear();$('heroSlot').hidden=true;
+     toggleLane('lanePlay',false);
      lane('laneFresh',[],T('whyFollowedTrees'));
      hideForYou();
      $('empty').hidden=true;flow.scrollTop=0;return

@@ -7,23 +7,23 @@ const Taste=(()=>{
  const KPOP=/방탄|\bBTS\b|에이티즈|ATEEZ|에스파|aespa|아이브|\bIVE\b|아일릿|ILLIT|라이즈|RIIZE|리센느|RESCENE|엔믹스|NMIXX|하츠투하츠|블랙핑크|BLACKPINK|스키즈|스트레이키즈|stray ?kids|\bTXT\b|코르티스|CORTIS|세븐틴|뉴진스|아이돌|직캠|k-?pop|fancam/i;
  // 트리 이름 · 주제 · 영상 제목 · 한마디에 든 말로 가른다. K팝에 든 것은 음악에 다시 넣지 않는다.
  const FIELDS=new Map([
-  ['kpop',KPOP],
-  ['music',/음악|노래|라이브|콘서트|연주|피아노|보컬|뮤직|\bmusic\b|\bsong\b|concert|\bM\/?V\b|official video/i],
-  ['drama',/드라마|영화|배우|명장면|drama|movie|film|actor|디카프리오/i],
-  ['fun',/예능|ㅋㅋ|웃긴|웃참|웃은|브이로그|vlog|먹방|요리|여행|funny|리액션|reaction/i],
-  ['sport',/선수|야구|축구|배구|농구|골프|올림픽|olympic|sport|ronaldo|messi/i],
-  ['anime',/애니|게임|지브리|\banime\b|\bgame(play)?\b|ghibli/i],
-  ['nature',/고양이|강아지|멍멍|야옹|판다|바다|자연|\bcats?\b|\bdogs?\b|puppy|kitten|nature/i],
-  ['study',/공부|강의|수업|영어|인공지능|lecture|study|lesson|chatgpt|language model|\bLLM\b/i],
-  ['money',/투자|주식|경제|부동산|재테크|금리|환율|stock|invest|economy|finance/i]
+  ['kpop',{say:()=>T('taste_f_kpop'),find:KPOP}],
+  ['music',{say:()=>T('taste_f_music'),find:/음악|노래|라이브|콘서트|연주|피아노|보컬|뮤직|\bmusic\b|\bsong\b|concert|\bM\/?V\b|official video/i}],
+  ['drama',{say:()=>T('taste_f_drama'),find:/드라마|영화|배우|명장면|drama|movie|film|actor|디카프리오/i}],
+  ['fun',{say:()=>T('taste_f_fun'),find:/예능|ㅋㅋ|웃긴|웃참|웃은|브이로그|vlog|먹방|요리|여행|funny|리액션|reaction/i}],
+  ['sport',{say:()=>T('taste_f_sport'),find:/선수|야구|축구|배구|농구|골프|올림픽|olympic|sport|ronaldo|messi/i}],
+  ['anime',{say:()=>T('taste_f_anime'),find:/애니|게임|지브리|\banime\b|\bgame(play)?\b|ghibli/i}],
+  ['nature',{say:()=>T('taste_f_nature'),find:/고양이|강아지|멍멍|야옹|판다|바다|자연|\bcats?\b|\bdogs?\b|puppy|kitten|nature/i}],
+  ['study',{say:()=>T('taste_f_study'),find:/공부|강의|수업|영어|인공지능|lecture|study|lesson|chatgpt|language model|\bLLM\b/i}],
+  ['money',{say:()=>T('taste_f_money'),find:/투자|주식|경제|부동산|재테크|금리|환율|stock|invest|economy|finance/i}]
  ]);
- const name=k=>{const v=k.slice(2);return k[0]==='p'?People.name(v):k[0]==='f'?FIELDS.has(v)?T('taste_f_'+v):'':k[0]==='m'?Feel51.feelName(+v):''};
+ const name=k=>{const v=k.slice(2);return k[0]==='p'?People.name(v):k[0]==='f'?FIELDS.get(v)?.say()||'':k[0]==='m'?Feel51.feelName(+v):''};
  function fits(k,m,t){
   const v=k.slice(2);
   if(k[0]==='p')return People.of(m).includes(v);
   if(k[0]==='m')return Feel51.mood(m)===+v;
   const say=[t.name,t.subject,m.videoTitle,m.note].filter(Boolean).join(' ');
-  return !!FIELDS.get(v)?.test(say)&&!(v==='music'&&KPOP.test(say))
+  return !!FIELDS.get(v)?.find.test(say)&&!(v==='music'&&KPOP.test(say))
  }
  // ---------- 이 기기에 둔 것 ----------
  const good=k=>typeof k==='string'&&/^[pfm]:/.test(k)&&!!name(k),book=()=>new Map(Object.entries(readJson(PLACE,{})||{}));
@@ -86,7 +86,7 @@ const Taste=(()=>{
  }
  // 처음 한 번만 묻는다: 담은 것이 아직 적은 사람이 홈에 왔고, 다른 창이 떠 있지 않을 때. 답하지 않고 닫아도 다시 묻지 않는다.
  function ask(){
-  if(!Store.nick||Store.trees.length>1||saved().asked||location.pathname.replace(/^\/v51/,'').replace(/\/$/,'')||$('flow').hidden||$('myhome').hidden||document.querySelector('dialog[open]'))return;
+  if(!Store.nick||Store.trees.length>1||saved().asked||location.pathname.replace(/^\/v51/,'').replace(/\/$/,'')||$('flow').hidden||$('myhome').hidden||document.querySelector('dialog[open],#askBox:not([hidden])')||document.activeElement&&document.activeElement!==document.body)return;      // 이미 무언가 하고 있으면 끼어들지 않고 다음에 묻는다
   const s=saved();keep({asked:true});if(s.on.length||s.off.length)return;
   open(true)
  }

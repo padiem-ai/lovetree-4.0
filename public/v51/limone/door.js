@@ -8,7 +8,7 @@ import {views,look,motion} from './shapes.js';
 import {gallery,plain} from './gallery.js';
 import {catalog,land,stamp,origin,Arcade,MENU,menuName,descOf} from '/v5/limone/arcade.js';
 const host=document.getElementById('door'),root=host.attachShadow({mode:'open'});
-root.adoptedStyleSheets=[look,land,motion,await sheet('/v51/limone/door.css','/v51/limone/front51.css')];
+root.adoptedStyleSheets=[look,land,motion,await sheet('/v51/limone/door.css'),await sheet('/v51/limone/front51.css')];
 // 제목: 앞에 친구, 뒤에 레몬 점(디자인 122번)
 const FRUIT=(c,l)=>'<g transform="rotate(-24 20 22)"><path fill="'+c+'" d="M3 22c1.7-1 2.9-2.3 4.2-4.6C9.9 12.7 14.5 10 20 10s10.100 2.7 12.8 7.4c1.3 2.3 2.5 3.6 4.200 4.600-1.700 1-2.900 2.300-4.200 4.600C30.100 31.300 25.500 34 20 34S9.900 31.300 7.200 26.600C5.900 24.300 4.700 23 3 22Z"/></g><path fill="'+l+'" d="M20 10c.5-5.500 5.500-9 12-7.500C31 8 26 11.500 20 10Z"/>';
 const DOTS={lemon:['#ffd93b','#86bf5a'],sky:['#8fb8ff','#5fb98f'],orange:['#ffab4a','#86bf5a'],mint:['#5fd0bb','#3f9d7f'],lilac:['#b9a8ff','#86bf5a']};
