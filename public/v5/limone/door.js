@@ -173,7 +173,6 @@ function filter(id='전체'){
 }
 function loadPlayed(){Promise.resolve(typeof account==='object'&&account.playCounts?account.playCounts():null).then(got=>{const next={};for(const row of (got&&got.games)||[])if(row&&row.game)next[row.game]=row.total;played=next;if(!host.hidden)filter(shown) }).catch(()=>{})}
 loadPlayed();
-root.querySelector('[data-to41]').onclick=e=>{e.preventDefault();location.assign(LT.to41())};
 $$('[data-add-moment]').forEach(b=>b.onclick=()=>Composer.open());
 $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 

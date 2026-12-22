@@ -150,6 +150,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const peopleHandler = createV5PeopleHandler({ authenticate, service: peopleService, productId: PRODUCT, rateLimiter, allowedOrigins: (origin) => /^http:\/\/127\.0\.0\.1:\d+$/.test(String(origin || '')) });
   const playHandler = createV5PlayHandler({ authenticate, service: playService, productId: PRODUCT, rateLimiter });
   const calls = [];
+  // #3063 묶음 ㅁ: AI 도우미 시험 대역 — 진짜 모델을 부르지 않고 /api/ai-assist/status·ask 만 흉내 낸다.
+  const assist = { enabled: true, mode: 'ok', chunks: [], gap: 0, asked: [], screen: false };
   const send = (res, status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }); res.end(body === undefined ? '' : JSON.stringify(body)); };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -170,6 +172,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       }
       if (path === '/auth/logout' && req.method === 'POST') { calls.push({ path }); res.writeHead(204, { 'set-cookie': 'lt5test=; Path=/; Max-Age=0' }); res.end(); return; }
       if (path === '/auth/refresh' && req.method === 'POST') { res.writeHead(subject ? 204 : 401); res.end(); return; }
+      // 4.x 와 같은 '누구의 접속인가' 길(server/http.js) — 회원 번호만 준다.
+      if (path === '/api/subject') return subject ? send(res, 200, { subject }) : send(res, 401, { error: { code: 'unauthenticated' } });
       if (path === '/api/account') return subject ? send(res, 200, { confirmKind: 'none', aiCustomer: false, admin: false, tier: 'free', unlimited: false, deleted: false }) : send(res, 401, { error: { code: 'unauthenticated' } });
       // #3021: 공개 아이디 만들기(4.x 와 같은 길) — PUT 이면 그 아이디로 세운다.
       if (path === '/api/account/handle' && req.method === 'PUT') {
@@ -181,6 +185,30 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         return send(res, 200, { handle, source: 'chosen', changedAt: new Date().toISOString() });
       }
       if (path === '/api/account/handle') return subject ? send(res, 200, { handle: handles[subject] || '', source: 'auto', changedAt: null }) : send(res, 401, { error: { code: 'unauthenticated' } });
+      // #3063 묶음 ㅁ: AI 도우미 시험 대역. mode: ok(조각을 gap 간격으로 흘려보냄) · cut(중간에 끊김) · hang(답 없이 붙잡음) · limited(하루 한도).
+      if (path === '/api/ai-assist/status') { calls.push({ path }); return send(res, 200, { ok: true, enabled: assist.enabled !== false, findEnabled: false, reviewEnabled: false, ...(assist.screen ? { screenContextEnabled: true } : {}) }); }
+      if (path === '/api/ai-assist/ask' && req.method === 'POST') {
+        const chunks = []; for await (const chunk of req) chunks.push(chunk);
+        let asked = {}; try { asked = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch {}
+        calls.push({ path, method: req.method });
+        assist.asked.push({ question: String(asked?.question || ''), history: Array.isArray(asked?.history) ? asked.history : [], item: asked?.item || null, locale: String(asked?.locale || ''), subject, body: asked });
+        if (assist.enabled === false) return send(res, 503, { error: { code: 'assist_off' } });
+        if (assist.mode === 'limited') return send(res, 429, { error: { code: 'assist_limited' } });
+        if (assist.mode === 'rate') return send(res, 429, { error: { code: 'rate_limited' } });
+        res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform' });
+        res.write(': ping\n\n');
+        const parts = Array.isArray(assist.chunks) ? assist.chunks.slice() : [];
+        const gapMs = Math.max(0, Number(assist.gap) || 0);
+        for (const part of parts) {
+          if (gapMs) await new Promise((resolve) => setTimeout(resolve, gapMs));
+          if (res.writableEnded || res.destroyed) return;
+          res.write('event: delta\ndata: ' + JSON.stringify({ delta: String(part) }) + '\n\n');
+        }
+        if (assist.mode === 'cut') { res.end(); return; }
+        if (assist.mode === 'hang') return;
+        res.write('event: complete\ndata: ' + JSON.stringify({ status: 'ok' }) + '\n\n');
+        res.end(); return;
+      }
       if (path === '/api/public/moments') {
         // 4.x 처럼 shareId 를 주면 그 공개 트리의 순간만 준다.
         const only = url.searchParams.get('shareId');
@@ -248,7 +276,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     communityRepo.seedShares(seeded);
     return { shareId: id, treeId, subjectId };
   };
-  return { origin, calls, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
+  return { origin, calls, assist, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
     playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
     discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };

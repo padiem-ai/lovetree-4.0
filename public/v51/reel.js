@@ -21,6 +21,7 @@ const Reel=(()=>{
 
  // ---------- 자료 ----------
  async function load(){
+   await Safe.ready();
    const got=Store.nick?await account.browse():{trees:[],shelf:{},follows:[]};follows=got.follows||[];
    trees=[...SITE.trees.map((t,i)=>({...t,key:'s'+i,shelf:true,owner:lemonKey(t),person:names[LEMONS.indexOf(t.characterId)],artist:t.who,moments:t.moments.map(m=>{const n=got.shelf['s'+i+' '+m.momentKey]||[0,0,false];return {...m,comments:n[0],likes:n[1],liked:n[2]}})})),
      ...got.trees.map(t=>({...t,owner:t.who,person:t.who,artist:''}))];
@@ -35,7 +36,7 @@ const Reel=(()=>{
  function pour(stay=null){
    if(range.kind==='cat')range.order=new Map((range.keys||[]).map((k,i)=>[k,i]));
    // #3021: 예시는 [전체]에서 실제 공개 순간이 하나도 없을 때만 보인다. 사람·팔로우 보기에는 예시를 섞지 않는다.
-   list=all.filter(x=>!x.out&&!(x.t.shelf&&(real?range.kind==='all':range.kind==='who'||range.kind==='follow'))&&tests[range.kind](x));
+   list=all.filter(x=>!x.out&&Safe.shows(x.t,x.m)&&!(x.t.shelf&&(real?range.kind==='all':range.kind==='who'||range.kind==='follow'))&&tests[range.kind](x));
    if(range.kind==='tree')list.sort((a,b)=>a.t.moments.indexOf(a.m)-b.t.moments.indexOf(b.m));
    // 카드 목록에서 고른 차례(cat)·인기 차례대로. first: 누른 순간부터
    if(range.kind==='cat')list.sort((a,b)=>range.order.get(a.t.key+' '+a.m.momentKey)-range.order.get(b.t.key+' '+b.m.momentKey));
@@ -55,8 +56,18 @@ const Reel=(()=>{
    const pick=!!t.shelf;card.classList.toggle('example',pick);card.dataset.example=pick?'1':'';
    $('rlFace').src=LT.lemon(t.characterId);$('rlPerson').textContent=pick?T('lovetreePick'):t.person;$('rlTree').textContent=t.name;$('rlLine').textContent=line===t.name?'':line;
    act('like',m.likes||'',T('heart2'),m.liked);act('talk',m.comments||'',T('comment'),open==='talk');act('add','',T('save'),open==='add');act('tree','',T('trees'));act('share','',T('share'));act('sound','',loud?T('mute'):T('soundOn'));
+   $('rl_safe')?.remove();const dots=Safe.spot(t,m,gone,back(x));if(dots){dots.id='rl_safe';$('rlWho').after(dots)}
    $('rlUp').disabled=at===0;updatePlay()
  }
+ // 신고·차단한 것을 바로 빼고 다음 순간으로 넘어간다.
+ function gone(){
+   const x=now(),stay=x&&Safe.shows(x.t,x.m),before=list.slice(0,at).filter(y=>Safe.shows(y.t,y.m)).length;
+   list=list.filter(y=>Safe.shows(y.t,y.m));at=before;
+   if(stay){paint();return}
+   shut();if(at<list.length)show(at,1);else finish()
+ }
+ // 다시 보기: 가렸던 것을 제자리에 돌려놓고 그 순간으로 간다.
+ const back=x=>()=>{if(page.hidden)return;pour();const i=list.indexOf(x);show(i<0?at:i)};
  function show(i,way=0){
    at=i;shut();paint();const x=now();if(!x)return;
    if(way&&!reduced())for(const n of [$('rlStage'),$('rlFoot')])n.animate([{transform:'translateY('+way*46+'%)',opacity:0},{transform:'none',opacity:1}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
@@ -89,7 +100,9 @@ const Reel=(()=>{
    card.classList.add('talking');panel.hidden=false;fit();paintActs();
    if(!reduced())panel.animate([{transform:'translateY(100%)'},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});return true
  }
- function fit(){if(!panel.hidden)panel.style.height=card.getBoundingClientRect().bottom-$('rlSlot').getBoundingClientRect().bottom-10+'px'}
+ // 낮은 가로 화면에서는 판이 영상 옆 칸을 다 쓴다(calm.css).
+ const side=matchMedia('(max-height:600px) and (orientation:landscape) and (min-width:560px)');
+ function fit(){if(!panel.hidden)panel.style.height=side.matches?'':card.getBoundingClientRect().bottom-$('rlSlot').getBoundingClientRect().bottom-10+'px'}
  addEventListener('resize',fit);
  const row=(text,f,small='',cls='')=>{const b=LT.button('row '+cls,'',f);b.append(LT.el('b','',text));if(small)b.append(LT.el('small','',small));return b};
  async function talk(){
@@ -97,9 +110,9 @@ const Reel=(()=>{
    input.id='rlSay';input.maxLength=1000;input.placeholder=T('comment');input.ariaLabel=T('comment');input.autocomplete='off';input.readOnly=!Store.nick;input.onclick=()=>{if(!Store.nick)enter()};
    form.append(input,LT.el('button','yes small',T('post2')));if(!slide('talk',T('comment'),ul,form))return;
    const draw=rows=>{
-     ul.replaceChildren(...rows.slice().reverse().map(r=>{const li=LT.el('li');li.append(LT.el('b','',r.who),LT.el('p','',r.text));if(r.mine)li.append(LT.button('plain',T('delete'),async()=>{await account.uncomment(r.id);draw(await read())}));return li}));
-     if(!rows.length)ul.append(LT.el('li','nothing',T('noCommentsYet')));x.m.comments=rows.length;act('talk',rows.length||'',T('comment'),true)
-   },read=()=>account.comments(x.t.key,x.m.momentKey);
+     ul.replaceChildren(...rows.slice().reverse().map(r=>{const li=LT.el('li');li.append(LT.el('b','',r.who),LT.el('p','',r.text));if(r.mine)li.append(LT.button('plain',T('delete'),async()=>{await account.uncomment(r.id);draw(await read())}));Safe.comment(li,{...r,momentId:x.m.momentKey},()=>Safe.shows(x.t,x.m)?read().then(draw).catch(()=>{}):gone());return li}));
+     if(!rows.length)ul.append(LT.el('li','nothing',T('noCommentsYet')));x.m.comments=rows.length;if(now()===x)act('talk',rows.length||'',T('comment'),open==='talk')
+   },read=async()=>(await account.comments(x.t.key,x.m.momentKey)).filter(r=>!Safe.hidesComment(r.id));
    form.onsubmit=async e=>{e.preventDefault();if(!Store.nick){enter();return}const text=input.value.trim();if(!text)return;input.value='';try{await account.comment(x.t.key,x.m.momentKey,text);draw(await read())}catch{LT.toast(T('pleaseTryAgain'))}};
    try{draw(await read())}catch{}
  }

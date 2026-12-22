@@ -3,7 +3,6 @@ import { listenOnSafePort } from './helpers/safe-port.mjs';
 import { closeAll, closeServer } from './helpers/close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -15,8 +14,6 @@ import {hasPendingDraft} from '../public/v41/sync-controller.mjs';
 import {applyHomeCenter} from '../v41/home-center.js';
 import {homePresentation} from '../v41/home-presentation.js';
 import {createHomeActions} from '../v41/home-actions.js';
-
-const readSource = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
 // #2143: 시험에 CPU를 4배 느리게 하는 요령 — LT_HEADER_IA_CPU=4일 때만 켠다(평소 시험은 그대로).
 // 첫 페이지에 걸어야 그 페이지부터 느려진다 — 새 창을 extra로 열면 그 창만 느려진다.
@@ -1211,22 +1208,23 @@ test('#1914 작은 계정 413 안내: 이 탭에 남겼고 탭을 닫으면 사�
   }
 });
 
-// #3063 M0: 4.1 계정 메뉴에 '러브트리 5.1 미리 보기' 링크를 더하고, /v51/ 링크도 paintV5Links 와 같은 규칙으로 ?lang= 을 붙인다.
-test('#3063 M0 4.1 계정 메뉴의 러브트리 5.1 미리 보기 링크는 /v51/ 에 ?lang= 을 붙인다', async () => {
-  const { v5Href, paintV5Links } = await import('../public/v41/v5-link.mjs');
-  const html = readSource('public/v41/index.html');
-  const tag = html.match(/<a role="menuitem" id="account-v51"[^>]*>/)?.[0] || '';
-  assert.ok(tag, '계정 메뉴에 #account-v51 링크가 있다');
-  assert.match(tag, /href="\/v51\/"/, '#account-v51 은 /v51/ 을 가리킨다');
-  assert.match(tag, /data-i18n="account\.v51Preview"/, '#account-v51 문구는 account.v51Preview');
-  assert.match(html, /id="account-v51"[^>]*>러브트리 5\.1 미리 보기<\/a>/, '#account-v51 기본 글자');
-  const after = html.slice(html.indexOf('id="account-v51"'));
-  assert.ok(html.indexOf('id="account-v5"') < html.indexOf('id="account-v51"'), '기존 러브트리 5 링크 옆(뒤)에 둔다');
-  assert.match(after, /data-i18n="[^"]+"/);
-  assert.match(readSource('public/v41/i18n/ko.mjs'), /'account\.v51Preview': '러브트리 5\.1 미리 보기'/);
+// #3063 M0 · #3115: 다른 판으로 가는 주소 — /v5/ 와 /v51/ 에만 ?lang= 을 붙이고, 보던 트리·순간이 있으면 번호만 싣는다.
+test('#3063 M0 · #3115 다른 판 주소: 언어와 보던 트리·순간 번호만 싣는다', async () => {
+  const { v5Href, paintV5Links, versionHref } = await import('../public/v41/v5-link.mjs');
+  const { placeNow } = await import('../public/v41/shell/version-pick.mjs');
   const prev = globalThis.location;
   globalThis.location = { origin: 'https://lovetree.test' };
   try {
+    assert.equal(versionHref('5', {}, 'ko'), '/v5/?lang=ko');
+    assert.equal(versionHref('51', { tree: 'abc', moment: 'm 1' }, 'ja'), '/v51/tree?t=abc&m=m+1&lang=ja');
+    assert.equal(versionHref('5', { moment: 'm1' }, 'ko'), '/v5/?lang=ko', '트리 없이 순간만 싣지 않는다');
+    const share = 'share' + 'Z'.repeat(20), lt = { tree: { id: 'own1' }, momentId: 'm2' };
+    assert.deepEqual(placeNow({ hash: '#home' }), {});
+    assert.deepEqual(placeNow({ hash: '#explore' }), {});
+    assert.deepEqual(placeNow({ hash: '#my/tree?tree=own1&moment=m1', source: 'server', owned: true, view: 'tree', lt }), { tree: 'own1', moment: 'm2' }, '주소보다 지금 화면의 순간이 먼저다');
+    assert.deepEqual(placeNow({ hash: '#my/tree?tree=own1&moment=m1', signedOut: true, view: 'tree', lt }), {}, '나간 뒤에는 내 트리 번호를 싣지 않는다');
+    assert.deepEqual(placeNow({ hash: '#visit/' + share + '/book?moment=m3' }), { tree: share, moment: 'm3' });
+    assert.deepEqual(placeNow({ hash: '#visit/' + share + '/book', source: 'share', activeShareId: share, lt: { momentId: 'm4' } }), { tree: share, moment: 'm4' });
     assert.equal(v5Href('/v5/', 'ko'), '/v5/?lang=ko');
     assert.equal(v5Href('/v51/', 'ko'), '/v51/?lang=ko');
     assert.equal(v5Href('/v51/', 'en'), '/v51/?lang=en');

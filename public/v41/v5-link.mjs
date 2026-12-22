@@ -4,6 +4,15 @@
 export const V5_LINK_LANGS = Object.freeze(['ko', 'en', 'ja', 'es', 'pt', 'th']);
 const isV5Path = pathname => pathname === '/v5' || pathname.startsWith('/v5/') || pathname === '/v51' || pathname.startsWith('/v51/');
 
+// #3115: 판 고르기(4.1 · 5 · 5.1). 보던 트리·순간이 있으면 5·5.1 의 같은 트리로 간다.
+// 주소에는 이미 쓰는 번호(내 트리 번호 또는 공개 번호 · 순간 번호)와 언어만 싣는다 — 이름·메모·이메일은 싣지 않는다.
+export function versionHref(version, {tree = '', moment = ''} = {}, lang = '') {
+  const base = version === '51' ? '/v51/' : '/v5/';
+  const query = new URLSearchParams();
+  if (tree) { query.set('t', tree); if (moment) query.set('m', moment); }
+  return v5Href(base + (tree ? 'tree?' + query : ''), lang);
+}
+
 export function v5Href(href, lang) {
   const raw = String(href || '/v5/');
   try {

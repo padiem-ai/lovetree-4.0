@@ -280,6 +280,7 @@ const TreePage=(()=>{
  }
  // at: 몇 번째(숫자) 또는 순간 번호(글자). 주지 않으면 보던 순간에 그대로 있는다.
  async function open(next,{at:to,play=false,mute=false,wear:look=''}={}){
+   if(typeof Safe==='object')await Safe.ready();
    const mark=++turn,same=next===src&&!!tree,found=await read(next,same);
    if(mark!==turn)return;
    if(!found?.moments.length){
@@ -294,7 +295,12 @@ const TreePage=(()=>{
    }
    const stay=same?now().momentKey:'';
    if(!same){side='';trial=look;hush=mute;loud=false;filmOn=false}
-   src=next;tree=found;naming(false);frame();setBig(!!history.state?.big);Detail.show(!!history.state?.map&&mapped());applyView();suggestLandscape();
+   src=next;tree=found;
+   if(typeof Safe==='object'&&!tree.mine&&!tree.mix&&tree.key&&Safe.hidesTree(tree.key)){
+    LT.toast(T('sfStillHidden'),[T('sfShowAgain'),async()=>{try{await Safe.showTree(tree.key)}catch{}open(next)}]);
+    LT.swap('/');return
+   }
+   naming(false);frame();setBig(!!history.state?.big);Detail.show(!!history.state?.map&&mapped());applyView();suggestLandscape();
    const mark2=same?'':new URLSearchParams(next.split('?')[1]).get('m'),goal=typeof to==='string'?index(to):typeof to==='number'?to:mark2?index(mark2):-1;
    if(same&&goal<0){at=Math.max(0,index(stay));paint();talks()}
    else pick(clamp(goal,0,tree.moments.length-1),play);
@@ -337,6 +343,15 @@ const TreePage=(()=>{
    say.readOnly=!Store.nick;
    $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
    $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!own;if(!$('momentMenu').hidden)$('momentMenu').hidden=true
+   if(typeof Safe==='object'){
+    Safe.tree(tree);Safe.moment(tree,now());
+    if(!mine&&!tree.mix&&now()&&Safe.hidesMoment(now().momentKey)){
+     const hidden=now().momentKey,i=tree.moments.findIndex(m=>m&&!Safe.hidesMoment(m.momentKey));
+     if(i>=0){pick(i,false);return}
+     LT.toast(T('sfStillHidden'),[T('sfShowAgain'),async()=>{try{await Safe.showMoment(hidden)}catch{}if(tree)paint()}]);
+     LT.swap('/');return
+    }
+   }
  }
  const ways=mode=>({at,pick:i=>choose(i),add:canAdd()?add:null,order:canAdd()?order:null,look:canAdd()?look:null,feel:canAdd()?feel:null,anniversary:canAdd()?setAnniversary:null,grow,moving,mode,full:()=>full(true)});
  // 심은 트리는 서버에, 심기 전이면 이 브라우저에 고친다.
@@ -623,6 +638,7 @@ const TreePage=(()=>{
    list.append(...rows.slice().reverse().map(r=>{
      const li=LT.el('li');li.append(commentHeadFor(r));
      const p=LT.el('p','',r.text);li.append(p);
+     if(typeof Safe==='object')Safe.comment(li,{...r,shareId:tree.key,momentId:now().momentKey},()=>typeof tree.who==='string'&&tree.who&&!tree.mine&&Safe.hidesWho(tree.who)?LT.go('/'):talks());
      if(side==='talk'&&xlateOn===true&&!r.mine&&r.id&&r.shareId&&offersTranslation?.(r.text,Lang.now))li.append(translateButton(r,p));
      if(r.mine)li.append(LT.button('plain',T('delete'),()=>erase(r.id)));return li
    }));
@@ -638,7 +654,7 @@ const TreePage=(()=>{
      await loadCommentHead();
      if(!tree||now().momentKey!==moment)return;
      const m=now();
-     rows=got;if(got.length<100)m.comments=got.length;Band.fill(rows);
+     rows=got.filter(r=>typeof Safe!=='object'||!Safe.hidesComment(r.id));if(got.length<100)m.comments=got.length;Band.fill(rows);
      $('seeTalk').textContent=T('comment')+(m.comments?' '+m.comments:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(m.comments?' '+m.comments:'');if(side==='talk')drawSide()
    }catch{}
  }

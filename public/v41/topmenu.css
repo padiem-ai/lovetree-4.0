@@ -94,11 +94,4 @@
  html[lang="th"] .app-header #tree-views > button[data-view="track58-pinboard.html"]{width:52px;min-width:52px}
  html[lang="th"] .app-header #tree-views > button[data-view="track59-sketchbook.html"]{width:60px;min-width:60px}
  html[lang="th"] .app-header #tree-views > button[data-view="track56-network.html"]{width:54px;min-width:54px}
- /* 러브트리 5 단추 — 말마다 고정 폭(실측 + 1px). */
- .app-header>#header-v5{width:83px;min-width:83px;padding:0 6px;box-sizing:border-box;overflow:hidden}
- html[lang="en"] .app-header>#header-v5{width:93px;min-width:93px}
- html[lang="ja"] .app-header>#header-v5{width:103px;min-width:103px}
- html[lang="es"] .app-header>#header-v5{width:93px;min-width:93px}
- html[lang="pt"] .app-header>#header-v5{width:93px;min-width:93px}
- html[lang="th"] .app-header>#header-v5{width:93px;min-width:93px}
 }

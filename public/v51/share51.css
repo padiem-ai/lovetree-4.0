@@ -1,0 +1,20 @@
+/* #3094 묶음 ㄱ: 공유창 두 줄과 그 아래 이미지 저장. 휴대폰 내 트리의 공유는 머리줄에 둔다. */
+#shareMemo{display:block;clear:both;margin-top:14px}
+#shareMemo[hidden]{display:none}
+#shareMemoOpen{margin:0 0 8px;line-height:1.45}
+#shareMemoOpen[hidden],#shareMemoOff[hidden],#shareBare[hidden]{display:none}
+#shareMemoOff{width:100%;min-height:44px;margin-bottom:8px}
+#shareBare{display:flex;width:100%;gap:8px}
+#shareBare button{flex:1;min-height:44px;border-radius:14px;font-weight:750}
+#shareBare button[aria-pressed=true]{background:var(--lemon);color:var(--on)}
+#shareActs,#shareMore{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+#shareMore[hidden]{display:none}
+#shareActs button,#shareMore button,#shareSave{min-height:44px}
+#share.busy #shareSave{opacity:.35;pointer-events:none}
+#shareSave{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:8px;border-radius:16px;font-weight:750}
+#shareSave svg{width:20px;height:20px}
+@media(max-width:760px){
+ #treePage:not(.theirs) #treeTop #treeSend{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 12px;flex:none}
+ #share{width:min(100vw - 16px,520px);max-height:calc(100dvh - 24px);overflow:auto}
+ #shareActs i,#shareMore i{width:32px;height:32px}
+}
