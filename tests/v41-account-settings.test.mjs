@@ -1774,7 +1774,7 @@ test('#3075 4.1 손님 첫 화면 언어 고르기: 넓은 화면 머리줄·390
     await mockApi(wide);
     const p = await wide.newPage();
     await p.goto(`${base}/v41/#home`, { waitUntil: 'load' });
-    await p.waitForFunction(() => document.documentElement.lang && !!document.getElementById('guest-lang'), null, { timeout: 15000 });
+    await p.waitForFunction(() => document.documentElement.lang && (document.getElementById('guest-lang')?.textContent || '').trim().length > 0, null, { timeout: 15000 });
     const before = await p.evaluate(() => {
       const b = document.getElementById('guest-lang'); const r = b.getBoundingClientRect();
       return { lang: document.documentElement.lang, text: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height), display: getComputedStyle(b).display, aria: b.getAttribute('aria-label'), overflow: document.documentElement.scrollWidth - innerWidth };
@@ -1792,11 +1792,11 @@ test('#3075 4.1 손님 첫 화면 언어 고르기: 넓은 화면 머리줄·390
     assert.equal(panel.find((x) => x.checked === 'true')?.code, 'en', '지금 언어에 표시가 있다');
     assert.ok(panel.every((x) => x.h >= 44), '언어 단추 누름 칸 44px 이상');
     await p.locator('#guest-lang-choices [data-display-lang="pt"]').click();
-    await p.waitForFunction(() => document.documentElement.lang === 'pt' && !!document.getElementById('guest-lang'), null, { timeout: 20000 });
+    await p.waitForFunction(() => document.documentElement.lang === 'pt' && document.getElementById('guest-lang')?.textContent.trim() === 'PT', null, { timeout: 20000 });
     assert.deepEqual(await p.evaluate(() => [localStorage.getItem('lt41.lang'), localStorage.getItem('lt72.lang')]), ['pt', 'pt'], '고르면 설정과 같은 두 저장값에 남는다');
     assert.equal(await p.evaluate(() => document.getElementById('guest-lang').textContent.trim()), 'PT', '머리줄 단추가 고른 언어를 보인다');
     await p.reload({ waitUntil: 'load' });
-    await p.waitForFunction(() => document.documentElement.lang === 'pt' && !!document.getElementById('guest-lang'), null, { timeout: 15000 });
+    await p.waitForFunction(() => document.documentElement.lang === 'pt' && document.getElementById('guest-lang')?.textContent.trim() === 'PT', null, { timeout: 15000 });
     assert.equal(await p.evaluate(() => document.documentElement.lang), 'pt', '다시 열어도 고른 언어가 남는다');
     await wide.close();
     // 2) 390·360: 머리줄 단추는 숨고 ☰ 메뉴 안에서 고른다. 가로 넘침 0.
