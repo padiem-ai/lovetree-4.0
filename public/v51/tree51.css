@@ -37,7 +37,6 @@
  #treePage.bigStage{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px))}
  #treePage.bigStage #seeTop{padding-left:0;padding-top:40px}
  #treePage.bigStage #treeName{max-width:calc(100vw - 92px)}
- #treePage.bigStage #treeShape:is([data-shape=book],[data-shape=lp]){margin-bottom:56px}   /* 아래 책등 · 커버가 댓글 · 메모 단추에 가리지 않게(#3063 v6.26) */
  #treePage.bigStage #see{right:8px;top:auto;bottom:calc(140px + env(safe-area-inset-bottom,0px));width:40vw!important;max-height:calc(100dvh - 260px)}
  #treePage.bigStage.upright #seeStage,#treePage.bigStage #seeStage.tall{max-height:30dvh!important}
  #treePage.bigStage.wTalk #see,#treePage.bigStage.wMemo #see{top:112px;bottom:auto;left:8px;right:8px;width:auto!important}
@@ -124,4 +123,24 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 .roadFeel{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 11px;border:0;border-radius:14px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font-size:14px;font-weight:720;letter-spacing:-.04em;white-space:nowrap}
 .roadFeel i{width:13px;height:13px;border-radius:50%;background:var(--c)}button.roadFeel{cursor:pointer}.roadFeel[aria-pressed=true]{background:color-mix(in srgb,var(--c) 42%,var(--bg))}
 .roadWalk{min-height:44px;padding:0 16px;border:0;border-radius:14px;background:#ffe04d;color:#1c1a10;font-size:14px;font-weight:780;cursor:pointer}
-@media(max-width:760px){.roadFoot{gap:4px;padding:5px 4px 6px}.roadFeel{padding:0 8px;gap:4px;font-size:13px}#treePage.bigStage .roadFoot{padding-bottom:62px}}
+@media(max-width:760px){.roadFoot{gap:4px;padding:5px 4px 6px}.roadFeel{padding:0 8px;gap:4px;font-size:13px}}
+/* #3063 v51 배치 2: 댓글 입력칸은 어떤 말이어도 120px 이상 — 입력칸과 [달기]가 한 덩이라, 자리가 모자라면 통째로 다음 줄로 내려간다. */
+#say{flex-wrap:wrap}
+.sayRow{display:flex;align-items:center;gap:inherit;flex:1 1 auto;min-width:0}
+#say .sayRow input{flex:1 1 120px;width:120px;min-width:120px}.sayRow .yes{flex:none}
+/* 좁은 화면: 반복 · 섞기 · 소리는 ⋯ 안에 있다(tree.js momentMenu). 넘기는 단추와 마음 · 댓글 · ⋯ 도 말이 길면 줄을 나눈다. */
+@media(max-width:760px){
+ #treePage #seeActs :is(#seeLoop,#seeMix,#seeSound){display:none}
+ #treePage:not(.big) #seeFoot{display:flex;flex-wrap:wrap}#treePage:not(.big) #seeWords{flex:1 0 100%}
+ #seeActs{margin-left:auto;min-width:0}
+}
+#momentMenu .menuItem[aria-pressed]{justify-content:space-between;gap:14px}
+#momentMenu .menuItem[aria-pressed=true]{font-weight:800}#momentMenu .menuItem[aria-pressed=true]::after{content:"✓";flex:none}
+/* #3063 v51 배치 9: [전체 보기] 의 떠 있는 💬 ✎ 줄(46px)이 어느 모양 · 어느 폭에서든 아래 단추를 덮지 않게 그 자리를 비워 둔다. 보드는 카드를 높이에 맞춰 깔아 겹치는 단추가 없고, 줄이면 카드끼리 번호를 가리므로 뺀다. */
+#treePage.bigStage #treeShape:not([data-shape=board]){margin-bottom:56px}
+/* #3063 v51 배치 21: 결과 · 트리 머리줄과 모양 칸 머리의 단추는 줄이지 않는다(줄이면 글자가 옆 단추 위로 넘친다). 모자라면 다음 줄로 넘긴다. */
+#seeTop,#seeMore{flex-wrap:wrap}#seeTop .line,#treePage #seeMore>:is(.line,.yes){flex:1 0 auto}
+@media(min-width:761px){
+ #treePage:not(.big) #treeTop{height:auto;min-height:52px;flex-wrap:wrap;padding-block:4px}
+ #treePage:not(.big) #treeTop>:is(button,a,#treeDays,#treeOutcome,#treeAgainNote):not(#treeName){flex:none;max-width:100%}
+}

@@ -3,7 +3,9 @@
 import '/v5/limone/shapes.js';
 import {MENU,catalog,menuName,descOf} from '/v5/limone/arcade.js';
 import './shapes.js';
+import {mountBoxes} from './plays51.js';
 import './door.js';
 // #3063 v6.27: 사용법의 놀이 목록은 놀이 메뉴의 분류와 차례를 그대로 쓴다.
 Mine.plays(()=>MENU.map(([,name,ids])=>({name:T(name),ids:ids.filter(id=>catalog.has(id)).map(id=>({id,name:menuName(catalog.get(id)),said:descOf(catalog.get(id))}))})));
+mountBoxes();
 LT.begin();

@@ -725,6 +725,7 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
   for (const m of Object.values(pub.moments)) {
     assert.equal('memo' in m, false);
     assert.equal('ticks' in m, false);
+    assert.equal('put' in m, false);
   }
   assert.equal(pub.moments.aaaaaaaaaaa.shape, '하트');
   assert.deepEqual(pub.moments.aaaaaaaaaaa.people, ['카리나']);
@@ -736,6 +737,7 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
   assert.equal(own.loose[0].text, '떼어 둔 메모');
   assert.equal(own.stayMomentKey, 'aaaaaaaaaaa');
   assert.equal(own.moments.aaaaaaaaaaa.memo, '비밀 메모');
+  assert.equal(Number.isSafeInteger(own.moments.aaaaaaaaaaa.put), true);
 
   // 비공개 트리: 공개 주소는 403, 주인 읽기는 그대로.
   await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, visibility: 'private' });
@@ -750,6 +752,7 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
   const opened = (await (await getShare(guest)).json()).extras;
   assert.deepEqual([opened.memoOpen, opened.memoTake], [true, true]);
   assert.equal(opened.moments.aaaaaaaaaaa.memo, '비밀 메모');
+  assert.equal('put' in opened.moments.aaaaaaaaaaa, false);
   assert.deepEqual(opened.moments.aaaaaaaaaaa.ticks, [{ line: 0, t: 3.5, who: '카리나' }]);
   assert.equal(opened.moments.bbbbbbbbbbb.memo, '둘째 메모');
   assert.deepEqual(opened.looks.board.words, ['보드 글']);

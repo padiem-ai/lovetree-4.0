@@ -30,10 +30,13 @@ const Calm=(()=>{
  function fit(){
    delete bar.dataset.tight;delete tabs.dataset.tight;
    const [box,over]=phone.matches?[tabs,tabs]:[bar,menu];
-   for(let n=1;n<5&&over.scrollWidth>over.clientWidth;n++)box.dataset.tight=n
+   for(let n=1;n<(box===bar?7:5)&&over.scrollWidth>over.clientWidth;n++)box.dataset.tight=n
  }
  // 휴대폰의 큰 글씨 탭은 [트리]에 들어올 때 비로소 보이므로 함께 지켜본다.
- const sizes=new ResizeObserver(fit);sizes.observe(bar);sizes.observe(tabs);new MutationObserver(fit).observe(mine,{attributes:true,attributeFilter:['class','hidden']});document.fonts?.ready.then(fit);
+ const sizes=new ResizeObserver(fit);sizes.observe(bar);sizes.observe(tabs);
+ // 글꼴이 늦게 오거나(글자 폭이 바뀜) 오른쪽 단추(AI · 알림)가 뒤늦게 붙어도 다시 맞춘다 — 머리줄 폭은 그대로여서 bar 만 봐서는 모른다.
+ sizes.observe(menu);menu.querySelectorAll('button').forEach(b=>sizes.observe(b));document.fonts?.addEventListener?.('loadingdone',fit);
+ new MutationObserver(fit).observe(mine,{attributes:true,attributeFilter:['class','hidden']});document.fonts?.ready.then(fit);
  const watch=new MutationObserver(paint);
  watch.observe(menu,{subtree:true,attributes:true,attributeFilter:['class']});for(const e of [door,mine])watch.observe(e,{attributes:true,attributeFilter:['hidden']});
  phone.addEventListener('change',()=>{place();paint();typing();fit()});

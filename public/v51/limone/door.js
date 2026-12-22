@@ -243,3 +243,11 @@ globalThis.Door={go,rest,wake,
    if(acc.dataset.say!==who){acc.dataset.say=who;acc.innerHTML='<svg class="accountUser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-3.8 3.7-6 7.5-6s6.7 2.2 7.5 6"/></svg><span class="accountSay"></span>';acc.querySelector('.accountSay').textContent=who;acc.ariaLabel=who}
    cards.forEach(place);dress();if(!$('#growing').firstChild)reel(0,0,false);wake()
  }};
+// #3063 v51 배치 18: 머리줄이 넘치면 한 단씩 좁힌다(모양은 door.css 끝). 글꼴 · 알림 단추 · 로그인 글이 바뀌어도 다시 맞춘다.
+{
+ const mast=$('#mast'),nav=mast.querySelector('nav');
+ const fit=()=>{for(let n=1;n<7;n++)mast.classList.remove('t'+n);for(let n=1;n<7&&mast.scrollWidth>mast.clientWidth;n++)mast.classList.add('t'+n)};
+ const sizes=new ResizeObserver(fit);sizes.observe(mast);nav.querySelectorAll('button,a').forEach(b=>sizes.observe(b));
+ new MutationObserver(fit).observe(nav,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden']});
+ document.fonts?.addEventListener?.('loadingdone',fit);fit()
+}
