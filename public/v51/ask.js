@@ -19,12 +19,12 @@ box.setAttribute('aria-label', T('ak_title'));
 box.innerHTML = '<header><b>' + esc(T('ak_title')) + '</b>'
   + '<button type="button" id="askNew" title="' + esc(T('ak_new')) + '" aria-label="' + esc(T('ak_new')) + '">' + ic('plus') + '</button>'
   + '<button type="button" id="askClose" title="' + esc(T('close')) + '" aria-label="' + esc(T('close')) + '">' + ic('close') + '</button></header>'
-  + '<div class="akLog" id="askLog" role="log" aria-live="polite"></div>'
+  + '<div class="akLog" id="askLog" role="log" aria-live="off"></div>'
   + '<button type="button" class="akSee" id="askSee" aria-pressed="false" hidden><span><b>' + esc(T('ak_see')) + '</b><small>' + esc(T('ak_seeSay')) + '</small></span><i class="mnKnob"></i></button>'
   + '<form class="akForm" id="askForm"><textarea id="askInput" rows="1" maxlength="500" autocomplete="off" placeholder="' + esc(T('ak_ph')) + '" aria-label="' + esc(T('ak_ph')) + '"></textarea>'
   + '<button type="submit" id="askSend" aria-label="' + esc(T('send')) + '">' + ic('up') + '</button>'
   + '<button type="button" class="akStop" id="askStop" aria-label="' + esc(T('ak_stop')) + '" title="' + esc(T('ak_stop')) + '" hidden>' + ic('stop') + '</button></form>'
-  + '<p class="akNote" id="askNote" role="status"></p>';
+  + '<p class="akNote" id="askNote"></p>';
 document.body.append(box);
 
 const head = box.querySelector('header');
@@ -40,11 +40,11 @@ const seeBtn = box.querySelector('#askSee');
 // 머리줄의 [AI]: 오른쪽 묶음의 맨 앞, 알림 바로 왼쪽(디자인 v6.24 의 AI · 알림 · 밝기 · 사람 차례). 손님에게는 보이지 않는다(calm.css).
 const aiGo = document.createElement('button');
 aiGo.id = 'aiGo'; aiGo.type = 'button'; aiGo.textContent = 'AI'; aiGo.title = T('ak_title');
-aiGo.setAttribute('aria-label', T('ak_title')); aiGo.setAttribute('aria-pressed', 'false'); aiGo.setAttribute('aria-controls', 'askBox');
+aiGo.setAttribute('aria-label', T('ak_title')); aiGo.setAttribute('aria-expanded', 'false'); aiGo.setAttribute('aria-haspopup', 'dialog'); aiGo.setAttribute('aria-controls', 'askBox');
 $('bell').before(aiGo);
 if (typeof Calm === 'object') Calm.fit();
 
-let on = false, busy = false, ctrl = null, opener = null, engine = null, checkedAt = 0, composing = false;
+let on = false, busy = false, ctrl = null, engine = null, checkedAt = 0, composing = false;
 let turns = [];
 let who = '', gen = 0, stale = false;   // 확인된 회원 · 회원이 바뀔 때마다 커지는 번호 · 화면이 앞사람 것으로 남았는지
 let allow = false, see = false;         // 서버의 화면 문맥 설정 · 회원이 이 창에서 켰는지
@@ -118,7 +118,7 @@ function wipe() {
   try { c?.abort(); } catch { /* 무시 */ }
   turns = []; ready = null; signed = null; see = false; engine = null; allow = false;
   try { sessionStorage.removeItem(KEY); } catch { /* 무시 */ }
-  inp.value = ''; grow(); renderLog(); syncButtons(); note.textContent = noteText();
+  inp.value = ''; grow(); renderLog(); syncButtons(); note.textContent = noteText(); Reach.say('');
 }
 // 앞사람의 화면이 남아 있으므로 창도 닫는다. 다음에 열 때 화면을 새로 읽는다.
 function gone(tell = true) {
@@ -159,7 +159,7 @@ function save() {
 }
 
 const noteText = () => (engine === false ? T('ak_off') : T(allow && see ? 'ak_note' : 'ak_noteOnly'));
-const syncButtons = () => { sendBtn.disabled = busy; stopBtn.hidden = !busy; inp.readOnly = false; seeBtn.hidden = !allow; seeBtn.setAttribute('aria-pressed', String(see)); };
+const syncButtons = () => { const was = document.activeElement === stopBtn; sendBtn.disabled = busy; stopBtn.hidden = !busy; if (was && !busy) Reach.put(toWrite()); inp.readOnly = false; seeBtn.hidden = !allow; seeBtn.setAttribute('aria-pressed', String(see)); };
 const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(160, inp.scrollHeight || 44) + 'px'; };
 
 function myTree() {
@@ -221,7 +221,7 @@ function bubble(t, i) {
   }
   if (t.state === 'error') {
     const e = document.createElement('div'); e.className = 'akErr';
-    const p = document.createElement('p'); p.textContent = msgOf(t.code); p.setAttribute('role', 'alert'); e.append(p);
+    const p = document.createElement('p'); p.textContent = msgOf(t.code); e.append(p);
     const acts = document.createElement('div'); acts.className = 'akActs';
     const again = document.createElement('button'); again.type = 'button'; again.className = 'akAgain'; again.textContent = T('ak_again');
     again.onclick = () => retry(t);
@@ -273,7 +273,11 @@ function readyCard() {
   return card;
 }
 
-function renderLog() {
+// #3063 묶음 3: 다시 그려도 초점은 그 자리에. 대화 칸은 스스로 읽지 않고(aria-live=off), 답 · 까닭은 끝났을 때 Reach.say 로 한 번만 읽는다.
+const toWrite = () => (Reach.quiet() ? closeBtn : inp);
+const renderLog = () => Reach.hold(log, drawLog, toWrite);
+const lastText = () => [...log.querySelectorAll('.akTurn.assistant')].at(-1)?.querySelector('.akText')?.textContent || '';
+function drawLog() {
   nodes = new Map();
   if (!turns.length) {
     const hi = document.createElement('div'); hi.className = 'akHi';
@@ -314,7 +318,7 @@ async function checkStatus(force = false) {
 
 function pushError(q, code, kind = '', tree = null) {
   turns.push({ role: 'assistant', state: 'error', code, text: '', q, kind, tree });
-  save(); renderLog(); low();
+  save(); renderLog(); low(); if (on) Reach.say(msgOf(code));
 }
 function keepText(q) { inp.value = q; grow(); }
 
@@ -350,9 +354,9 @@ async function send(raw, kind = '', tree = null) {
   turns.push({ role: 'user', text: q });
   const at = turns.push({ role: 'assistant', state: 'stream', text: '', q, kind, tree }) - 1;
   renderLog(); syncButtons();
-  note.textContent = T('ak_wait');
+  note.textContent = T('ak_wait'); Reach.say(T('ak_wait'));
   const c = ctrl = new AbortController();
-  const slowTimer = setTimeout(() => { if (ctrl === c && turns[at] && turns[at].state === 'stream' && !turns[at].text) note.textContent = T('ak_slowWait'); }, 8000);
+  const slowTimer = setTimeout(() => { if (ctrl === c && turns[at] && turns[at].state === 'stream' && !turns[at].text) { note.textContent = T('ak_slowWait'); if (on) Reach.say(T('ak_slowWait')); } }, 8000);
   let out = null;
   try {
     out = await streamAiAssist({
@@ -382,12 +386,12 @@ async function send(raw, kind = '', tree = null) {
     t.state = 'ok'; t.text = text || t.text;
     if (wire) signed = out.historyProof ? { stamp, proof: out.historyProof, history: [...hist, { role: 'user', content: q.slice(0, 500) }, { role: 'assistant', content: String(out.text || '').slice(0, 1000) }].slice(-10) } : null;
     if (kind === 'name') offerName(t);
-    save(); renderLog(); low();
+    save(); renderLog(); low(); if (on) Reach.say(lastText());
     return;
   }
   if (st === 'cancelled') {
     t.state = 'stopped'; t.text = t.text || '';
-    save(); renderLog(); low();
+    save(); renderLog(); low(); if (on) Reach.say(T('ak_stopped'));
     return;
   }
   // 실패: 보낸 말은 지우지 않는다. 입력 칸에 되돌려 두고 까닭만 쉽게 알린다.
@@ -448,23 +452,24 @@ async function undoName(o) {
 }
 
 // ---------- 여닫기 ----------
-const press = () => { aiGo.setAttribute('aria-pressed', String(on)); try { if (on) document.documentElement.dataset.ask = '1'; else delete document.documentElement.dataset.ask; } catch { /* 무시 */ } };
+const press = () => { aiGo.setAttribute('aria-expanded', String(on)); try { if (on) document.documentElement.dataset.ask = '1'; else delete document.documentElement.dataset.ask; } catch { /* 무시 */ } };
 function openAsk() {
   if (on) return;
   if (!Store.nick) { LT.login(); return; }   // 손님은 로그인 창
   if (stale) { location.reload(); return; }  // 앞사람의 화면이 남아 있다 — 지금 회원으로 새로 읽는다
-  opener = document.activeElement;
+  const home = Reach.mark(() => aiGo), narrow = () => innerWidth <= 760;
   on = true; box.hidden = false; press(); ready = null;
   renderLog(); note.textContent = noteText(); syncButtons();
-  if (innerWidth > 760) setTimeout(() => { if (on) inp.focus({ preventScroll: true }); }, 0);
+  // #3063 묶음 3: 휴대폰은 화면을 덮는 창이라 초점을 가두고, 넓은 화면은 [AI] 자리의 차례에 끼운다. 휴대폰에서는 자판이 저절로 올라오지 않게 닫기 단추에 둔다.
+  Reach.cover(box, home, { first: toWrite(), when: narrow });
+  setTimeout(() => { if (on && !box.contains(document.activeElement)) Reach.put(toWrite()); }, 0);
   void confirmWho();
   void checkStatus(true).then(() => { if (on && !turns.length) renderLog(); note.textContent = noteText(); });
 }
 function closeAsk() {
   if (!on) return;
   on = false; box.hidden = true; press();
-  if (opener && opener.isConnected && typeof opener.focus === 'function') { try { opener.focus({ preventScroll: true }); } catch { /* 무시 */ } }
-  opener = null;
+  Reach.uncover(box);
 }
 const toggleAsk = () => (on ? closeAsk() : openAsk());
 
@@ -474,7 +479,7 @@ inp.addEventListener('compositionstart', () => { composing = true; });
 inp.addEventListener('compositionend', () => { composing = false; });
 inp.addEventListener('keydown', (e) => {
   e.stopPropagation();
-  if (e.key === 'Escape') { e.preventDefault(); closeAsk(); return; }
+  if (e.key === 'Escape') { if (composing) return; e.preventDefault(); closeAsk(); return; }
   // 한글을 조합하는 중의 Enter 로는 보내지 않는다.
   if (e.key === 'Enter' && !e.shiftKey) {
     if (e.isComposing || composing || e.keyCode === 229) return;
@@ -511,7 +516,7 @@ document.addEventListener('keydown', (e) => {
   if (!on && !box.hidden) return;
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   const t = e.target;
-  if (t && t.closest && t.closest('#askBox')) return;   // 입력 칸 안 Escape 는 위에서 닫는다
+  if (t === inp) return;   // 입력 칸 안 Escape 는 위에서 닫는다
   if (on) { e.stopPropagation(); e.stopImmediatePropagation(); closeAsk(); }
 }, true);
 

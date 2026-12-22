@@ -102,10 +102,11 @@ const MyData=(()=>{
    const res=await fetch('/api/feedback',{method:'POST',credentials:'same-origin',headers:{accept:'application/json','content-type':'application/json'},body:JSON.stringify(payload)});
    const data=await res.json().catch(()=>({}));
    result=res.ok?{ok:true,status:res.status,id:data?.id}:{ok:false,status:res.status,code:data?.error?.code||''}
+   if(!res.ok&&['member_write_restricted','account_suspended'].includes(result.code)&&typeof ServerApi==='object'&&ServerApi&&typeof ServerApi.notifySanction==='function')ServerApi.notifySanction(result.code,res.status);
   }catch(error){result={ok:false,status:0,code:error?.name==='AbortError'?'timeout':'offline'}}
   if(job!==jobSeq)return;
   busy=false;send.disabled=false;send.textContent=T('send');
-  if(!result.ok){err.textContent=reasonOf(result.status,result.code);return}
+  if(!result.ok){err.textContent=['member_write_restricted','account_suspended'].includes(result.code)?T('sanctionBlocked'):reasonOf(result.status,result.code);return}
   form.hidden=true;done.hidden=false;
   const id=Number(result.id),hasId=Number.isSafeInteger(id)&&id>0;
   doneNo.hidden=!hasId;doneNo.textContent=hasId?T('md_fb_received',{id}):'';

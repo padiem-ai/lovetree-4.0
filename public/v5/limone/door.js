@@ -10,7 +10,7 @@ const home=(location.pathname==='/v51'||location.pathname.startsWith('/v51/'))?'
 root.innerHTML=`<div class="land">
 <header id="mast"><a href="${home}" class="logo"><img src="/v5/limone/assets/mark.svg" width="32" height="32" alt="">LoveTree</a>
  <nav><button data-go="trees">${T('explore')}</button><button data-go="friends">${T('make')}</button>
- <button class="circle" data-lang-go data-tl="language" aria-haspopup="true"></button><a class="to41" data-to41 href="/v41/" aria-label="${esc(T('to41goLabel'))}">${esc(T('to41go'))}</a><button class="circle" id="mode"></button><button class="circle" id="bell" aria-label="${esc(T('alerts'))}" hidden></button><button class="pill small" id="account"></button></nav></header>
+ <button class="circle" data-lang-go data-tl="language" aria-haspopup="true"></button><a class="to41" data-to41 href="/v41/" aria-label="${esc(T('to41goLabel'))}">${esc(T('to41go'))}</a><button class="circle" id="mode"></button><button class="circle" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(T('alerts'))}" hidden></button><button class="pill small" id="account"></button></nav></header>
 <aside id="progress" aria-label="${esc(T('goToScene'))}"></aside>
 <main>
  <section id="hello" class="dark"><div class="sky"></div>

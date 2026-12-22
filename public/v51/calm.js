@@ -4,7 +4,7 @@
 const Calm=(()=>{
  const root=document.documentElement,phone=matchMedia('(max-width:760px)'),menu=$('menu'),home=menu.previousElementSibling,door=$('door'),mine=$('myhome');
  const item=k=>menu.querySelector('[data-do='+k+']'),KEYS=[['trees','trees'],['browse','menuBrowse'],['lovees','menuLovees']];
- const tabs=LT.el('nav');tabs.id='lookTabs';tabs.ariaLabel=T('trees');
+ const tabs=LT.el('nav');tabs.id='lookTabs';tabs.ariaLabel=T('trees');Reach.row(tabs);
  tabs.append(...KEYS.map(([k,t])=>{const b=LT.button('',T(t),()=>item(k).click());b.type='button';b.dataset.k=k;return b}));mine.append(tabs);
  // 휴대폰에서는 메뉴를 머리줄 밖(body)에 둔다 — 대문(놀이)에서도 같은 자리에 남는다.
  function place(){

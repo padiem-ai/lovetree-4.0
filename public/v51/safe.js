@@ -7,7 +7,7 @@ const Safe=(()=>{
  const DOTS='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg>';
  const d=el('dialog','');d.id='safe';document.body.append(d);
  d.addEventListener('click',e=>{if(e.target===d)d.close()});
- const oops=()=>LT.toast(T('pleaseTryAgain'));
+ const oops=e=>{if(['member_write_restricted','account_suspended'].includes(String(e?.code||''))){try{d.close()}catch{}return}LT.toast(T('pleaseTryAgain'))};
  const me=()=>String(Store.nick||'').toLowerCase();
  const whoOf=w=>String(w||'').trim().toLowerCase();
  const hides={tree:new Set(),moment:new Set(),owner:new Set()},blocked=new Set();
@@ -52,7 +52,7 @@ const Safe=(()=>{
   if(method==='POST')headers['idempotency-key']='safe-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
   const res=await fetch(path,{method,credentials:'same-origin',headers,...(body?{body:JSON.stringify(body)}:{})});
   const data=await res.json().catch(()=>({}));
-  if(!res.ok){const err=new Error('safe');err.code=data?.error?.code||'';throw err}
+  if(!res.ok){const err=new Error('safe');err.status=res.status;err.code=data?.error?.code||'';if(typeof ServerApi==='object'&&ServerApi&&typeof ServerApi.notifySanction==='function'&&ServerApi.notifySanction(err.code,res.status))err.signaled=true;throw err}
   return data
  }
  function head(title,back){
@@ -113,7 +113,7 @@ const Safe=(()=>{
   else if(kind==='owner')hides.owner.delete(whoOf(id));
  }
  function told(again){
-  LT.toast(T('sfSent'),[T('sfShowAgain'),async()=>{try{await again?.()}catch{oops()}}])
+  LT.toast(T('sfSent'),[T('sfShowAgain'),async()=>{try{await again?.()}catch(e){oops(e)}}])
  }
  async function report(x,code,detail){
   if(!code)return;
@@ -129,7 +129,7 @@ const Safe=(()=>{
     await hide('tree',x.shareId);
     if(x.kind==='lovee'&&x.who)await hide('owner',x.who);
    }
-  }catch{oops();return}
+  }catch(e){oops(e);return}
   d.close();
   x.after?.();
   told(async()=>{
@@ -148,7 +148,7 @@ const Safe=(()=>{
   const yes=await LT.ask(T('sfBlockAsk'),{okLabel:T('sfBlock'),cancelLabel:T('cancel')});
   if(!yes){first(x);if(!d.open)d.showModal();return}
   try{await send(way,'POST')}
-  catch{oops();return}
+  catch(e){oops(e);return}
   // 댓글의 이름 칸은 별명이 아닐 수 있다('떠난 회원') — 별명일 때만 이름으로 가린다.
   const who=whoOf(x.kind==='comment'?x.handle:x.who);if(who)blocked.add(who);else if(x.kind!=='comment')gone.add(x.shareId);
   rev++;LT.toast(T('sfBlocked'));
@@ -230,7 +230,7 @@ const Safe=(()=>{
     const b=button('line small',T('sfUnblock'),async()=>{
      b.disabled=true;
      try{await send('/api/community/me/blocks/'+encodeURIComponent(key),'DELETE');if(r.handle)blocked.delete(whoOf(r.handle));gone.clear();rev++;line.remove();if(!body.children.length)body.append(el('p','sfHint',T('sfNoneBlocked')))}
-     catch{oops();b.disabled=false}
+     catch(e){oops(e);b.disabled=false}
     });
     line.append(name,b);return line
    }):[el('p','sfHint',T('sfNoneBlocked'))]))

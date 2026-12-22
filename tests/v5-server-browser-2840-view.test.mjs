@@ -760,7 +760,7 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   // 1) A 의 대화 → 새로 고침: 회원이 확인되기 전에는 옛 대화를 그리지 않는다.
   Object.assign(A, { chunks: ['A답-비밀'], gap: 5 });
   await login('subject-a'); await up(p, 'tester_a'); await open(p); await ask(p, 'A질문-비밀');
-  assert.equal(await p.locator('#aiGo').getAttribute('aria-pressed'), 'true', '[AI] 는 창이 열려 있음을 알린다');
+  assert.equal(await p.locator('#aiGo').getAttribute('aria-expanded'), 'true', '[AI] 는 창이 열려 있음을 알린다');
   const kept = await p.evaluate(() => sessionStorage.getItem('ask51.chat.v1'));
   assert.equal(JSON.parse(kept).who, 'subject-a', '누구 것인지 함께 적는다'); assert.equal(kept.includes('tester_a'), false, '공개 아이디는 적지 않는다');
   slowWho = 900; await dev.go('/v51/'); await up(p, 'tester_a'); await open(p);

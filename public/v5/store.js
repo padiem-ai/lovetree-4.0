@@ -73,17 +73,19 @@ const Store=(()=>{
    if(typeof d.sourceKind==='string'&&d.sourceKind)rec.sourceKind=d.sourceKind;
    return rec};
  // 로그인했을 때만 보낸다. 실패하면 pendingPlay 에 두고(기기 저장은 그대로 남음) 다음에 다시 보낸다.
+ // #3063 제재 거절(member_write_restricted · account_suspended)은 다시 보내지 않는다 — 화면이 안내 창을 띄운다.
+ const SANCTION_STOP=code=>code==='member_write_restricted'||code==='account_suspended';
  async function keepPlay(d,treeId){
    if(!me||!d?.play?.id)return false;
    const rec=playRecord(d,treeId);
    try{const saved=await account.savePlayFull(rec);const p=pendingPlay();if(p&&p.clientKey===rec.clientKey)setPendingPlay(null);return !!saved}
-   catch{setPendingPlay(rec);return false}
+   catch(e){const p=pendingPlay();if(p&&p.clientKey===rec.clientKey)setPendingPlay(null);if(!SANCTION_STOP(String(e?.code||'')))setPendingPlay(rec);return false}
  }
  // 방금 끝낸 판(arcade.finish)을 서버에 남긴다. 트리 번호는 심을 때 붙는다(plantResult).
  const saveResult=()=>keepPlay(result(),null);
  async function retryPlay(){
    const p=pendingPlay();if(!p||!me)return false;
-   try{await account.savePlayFull(p);setPendingPlay(null);return true}catch{return false}
+   try{await account.savePlayFull(p);setPendingPlay(null);return true}catch(e){if(SANCTION_STOP(String(e?.code||'')))setPendingPlay(null);return false}
  }
  // #2896: 홈의 '아직 안 심은 놀이' 목록 — 이 기기의 결과 초안 하나 + 서버에 남은 안 심은 판(다른 기기 것 포함).
  // #2917: 언제 한 판인지 — 이 기기 초안에도 시각을 남기고, 옛 초안은 같은 clientKey 의 서버 기록 시각을 빌린다.

@@ -5,7 +5,7 @@
 // 공개 줄(팔로우한 트리 · 나를 위한 순간)은 서버가 준 실제 공개 트리/순간만 쓰고, 자료가 없으면 줄을 숨긴다.
 const Home=(()=>{
  const flow=$('flow'),{el,button}=LT;
- let playsSeq=0,browseSeq=0;
+ let playsSeq=0,browseSeq=0,publicReady=false;
  const open=(t,i,play=true)=>LT.go(t.key?'/tree?t='+t.key:'/tree?g='+t.given,i==null?{play}:{at:i,play});
  const latest=t=>Math.max(0,...t.moments.map(m=>Number(m.at)||0));
  function treeCard(t,branch=true){
@@ -141,12 +141,13 @@ const Home=(()=>{
    $('empty').hidden=!!own.length;
    toggleLane('lanePlay',!!(own.length||got.length),T('whyLovetreePick'));
    lane('laneFresh',[],T('whyFollowedTrees'));
-   hideForYou();
    flow.scrollTop=0;
-   let data={trees:[],follows:[]};
-   try{const gotData=await account.browse();if(gotData)data=gotData}catch{}
+   if(!publicReady){const s=$('laneFresh'),rail=s&&s.querySelector('.rail');if(s&&rail){s.hidden=false;rail.replaceChildren(el('p','brNone lvLoading',T('loadingDots'))) }}
+   let data=null;
+   try{const gotData=await account.browse();data=gotData||{trees:[],follows:[]};publicReady=true}catch{}
    if(mark!==browseSeq||flow.hidden||$('myhome').hidden||!Store.nick)return;
-   fill(own,data)
+   if(data)fill(own,data);
+   else{const s=$('laneFresh'),rail=s&&s.querySelector('.rail');if(s&&rail){s.hidden=false;const old=[...rail.children].filter(x=>x.id!=='homeFail');const box=el('div','brNone lvTrouble');box.id='homeFail';box.style.cssText='flex-direction:column;gap:10px;min-height:0;padding:12px 0;flex:none';box.setAttribute('role','status');box.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Home.draw()));rail.replaceChildren(box,...old)}}
  }
  return {draw,treeCard,momentCard,playedAt,top(){flow.scrollTo({top:0,behavior:'smooth'});if(!$('empty').hidden)$('empty').querySelector('input').focus()}}
 })();
