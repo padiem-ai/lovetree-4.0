@@ -320,9 +320,6 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let pressedCard=null;
  // #3074: 뗀 자리에서 대신 연 뒤 새 카드에 오는 click 을 한 번 거른다(두 번 열리지 않게).
  let suppressNextClick=false;
- // #3074: 길게 누른 뒤 오는 click 은 열지 않는다(누른 시각을 적어 둔다).
- let pressStartedAt=0;
- let pressTooLong=false;
  let visitScrollToken=0;
  let visitAnchorCleanup=null;
  let treesLoaded=false;
@@ -1251,10 +1248,6 @@ if(Array.isArray(state.list)){draw();return;}
   };
   const openCard=event=>{
    if(ownControl(event?.target))return;
-   // #3074: 보조 키를 누른 채 누른 것은 열지 않는다(새 창·새 탭 열기 등 브라우저에 맡긴다).
-   if(event?.ctrlKey||event?.metaKey||event?.shiftKey)return;
-   // #3074: 길게 누른 뒤 오는 click 은 열지 않는다.
-   if(pressTooLong){pressTooLong=false;return;}
    // #3074: 뗀 자리에서 이미 열었으면 새 카드에 오는 click 은 한 번 거른다.
    if(suppressNextClick){suppressNextClick=false;return;}
    if(pressedCard)pressedCard.consumed=true;
@@ -1269,12 +1262,13 @@ if(Array.isArray(state.list)){draw();return;}
    if(ownControl(event.target))return;
    // 새로 누르면 지난 번 거르기 표식은 지운다.
    suppressNextClick=false;
-   pressTooLong=false;
-   pressStartedAt=Date.now();
-   // #3074: 왼쪽 단추·손가락 한 개만, 보조 키 없이 적어 둔다.
+   if(!onVisitTree)return;
+   rememberVisit();
+   // #3074: '대신 열기'(releasePressed)에만 쓸 누름을 적어 둔다 — 왼쪽 단추·손가락 한 개만, 보조 키 없이.
+   // 평소 click 은 이 값과 무관하게 브라우저가 그대로 보낸다.
    if(event.button!==0||event.isPrimary===false)return;
    if(event.ctrlKey||event.metaKey||event.shiftKey)return;
-   if(onVisitTree){rememberVisit();pressedCard={shareId:item.shareId,item,article,consumed:false,x:event.clientX,y:event.clientY,pointerId:event.pointerId};}
+   pressedCard={shareId:item.shareId,item,article,consumed:false,x:event.clientX,y:event.clientY,pointerId:event.pointerId,at:Date.now()};
   });
   // 시험 하네스는 카드의 onclick을 직접 부른다 — 같은 처리를 속성으로도 둔다.
   article.onclick=openCard;
@@ -1287,15 +1281,13 @@ if(Array.isArray(state.list)){draw();return;}
   const held=pressedCard;
   // 떼면 늘 비운다.
   pressedCard=null;
-  const heldFor=pressStartedAt?Date.now()-pressStartedAt:0;
-  pressStartedAt=0;
-  // #3074: 길게 누른 것은 열지 않는다 — 뒤따라 오는 click 도 거른다.
-  if(held&&heldFor>600){pressTooLong=true;setTimeout(()=>{pressTooLong=false;},400);return;}
   if(!held||held.consumed)return;
   if(!event)return;
   // 왼쪽 단추·손가락 한 개만, 보조 키 없이.
   if(event.button!==0||event.isPrimary===false)return;
   if(event.ctrlKey||event.metaKey||event.shiftKey)return;
+  // 길게 누른 경우(600ms 초과)에는 대신 열지 않는다 — 평소 click 은 그대로 열린다.
+  if(Date.now()-Number(held.at||0)>600)return;
   if(held.pointerId!==undefined&&event.pointerId!==undefined&&held.pointerId!==event.pointerId)return;
   // 누른 카드가 화면에서 사라졌을 때만 대신 연다 — 카드가 그대로면 브라우저의 click 에 맡긴다.
   if(held.article?.isConnected!==false)return;

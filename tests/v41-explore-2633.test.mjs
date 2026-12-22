@@ -905,14 +905,15 @@ test("#3074 누른 채 스크롤하면 열지 않는다", browserTest, () => wit
   assert.equal(await stillExplore(page), true, "스크롤하면 열지 않는다");
 }));
 
-test("#3074 길게 눌러도 열지 않는다", browserTest, () => withExploreFixture(async ({ page }) => {
+test("#3074 카드가 그대로일 때 1초 누름은 열린다", browserTest, () => withExploreFixture(async ({ page }) => {
   const { x, y } = await pressCard(page);
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(1000);
   await page.mouse.up();
-  assert.equal(await stillExplore(page), true, "길게 눌러도 열지 않는다");
+  await page.waitForFunction(() => location.hash.startsWith("#visit/") && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+  assert.match(await page.evaluate(() => location.hash), /^#visit\//, "천천히 누른 평소 click 도 열린다");
 }));
 
-test("#3074 Ctrl 을 누른 채 누르면 열지 않는다", browserTest, () => withExploreFixture(async ({ page }) => {
+test("#3074 카드가 그대로일 때 Ctrl 을 누른 채 누르면 열린다", browserTest, () => withExploreFixture(async ({ page }) => {
   const card = page.locator("#community-list .community-card").first();
   const box = await card.boundingBox();
   await page.keyboard.down("Control");
@@ -920,7 +921,39 @@ test("#3074 Ctrl 을 누른 채 누르면 열지 않는다", browserTest, () => 
   await page.mouse.down();
   await page.mouse.up();
   await page.keyboard.up("Control");
-  assert.equal(await stillExplore(page), true, "Ctrl 을 누른 채 누르면 열지 않는다");
+  await page.waitForFunction(() => location.hash.startsWith("#visit/") && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+  assert.match(await page.evaluate(() => location.hash), /^#visit\//, "평소 click 은 보조 키와 상관없이 열린다");
+}));
+
+// #3074: 다시 그리는 순간의 1초 누름·Ctrl 누름은 대신 열지 않는다.
+test("#3074 다시 그리는 순간의 1초 누름은 대신 열지 않는다", browserTest, () => withExploreFixture(async ({ page }) => {
+  const card = page.locator("#community-list .community-card").first();
+  const box = await card.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => {
+    const select = document.getElementById("community-sort");
+    if (select) { select.value = select.options[1]?.value || select.value; select.dispatchEvent(new Event("change", { bubbles: true })); }
+  });
+  await page.waitForTimeout(1000);
+  await page.mouse.up();
+  assert.equal(await stillExplore(page), true, "다시 그리는 순간의 1초 누름은 대신 열지 않는다");
+}));
+
+test("#3074 다시 그리는 순간의 Ctrl 누름은 대신 열지 않는다", browserTest, () => withExploreFixture(async ({ page }) => {
+  const card = page.locator("#community-list .community-card").first();
+  const box = await card.boundingBox();
+  await page.keyboard.down("Control");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => {
+    const select = document.getElementById("community-sort");
+    if (select) { select.value = select.options[1]?.value || select.value; select.dispatchEvent(new Event("change", { bubbles: true })); }
+  });
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  assert.equal(await stillExplore(page), true, "다시 그리는 순간의 Ctrl 누름은 대신 열지 않는다");
 }));
 
 // #3074: 다시 그려지는 순간에 누르면 한 번만 열린다(20번).
