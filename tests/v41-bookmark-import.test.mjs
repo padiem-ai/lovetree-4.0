@@ -17,6 +17,7 @@ import { PLAYLIST_IMPORT_MAX, playlistVideosOf, playlistSummaryText, fetchPlayli
 import { createMemberSession } from '../public/v41/member-session.mjs';
 import { createTree, addMoment, latestMomentId, validateState, MAX_MOMENTS, MAX_TREES } from '../public/v41/domain.mjs';
 import { createWorkspaceApi } from '../public/v41/api.mjs';
+import * as Bring from '../public/v51/bring-model.mjs';
 import { isUnlimitedMember, setUnlimited } from '../public/v41/unlimited-state.mjs';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/bookmarks/${name}.html`, import.meta.url), 'utf8');
@@ -864,4 +865,88 @@ test('#2528 계정 읽기가 서버의 unlimited 값을 화면 상태에 옮기�
     setUnlimited('yes');
     assert.equal(isUnlimitedMember(), false, '참 값 true 만 받는다');
   } finally { setUnlimited(false); }
+});
+
+// ---------- #3094 5.1 북마크 가져오기: 화면이 더 바라는 계산과 나눠 보내기 ----------
+const noonOf = (y, m, d) => +new Date(y, m - 1, d, 12);
+const bringRow = (n, path = ['웃음'], at = noonOf(2026, 11, 1) + n * 864e5 / 100) => ({ id: 'BRINGv' + String(n).padStart(5, '0'), path, at, short: false, title: '장면 ' + n, video: { id: 'b' + n, videoId: 'BRINGv' + String(n).padStart(5, '0'), url: 'https://www.youtube.com/watch?v=BRINGv' + String(n).padStart(5, '0'), title: '장면 ' + n, date: '2026-11-01', dated: true } });
+const bringTree = (key, name, rows, kind = 'basic') => ({ key, name, kind, moments: rows.map((r) => ({ id: r.id, momentKey: key + r.id })) });
+const allOf = (group, more = null) => ({ group, ids: new Set(group.rows.map((r) => r.id)), more });
+
+test('#3094 폴더 이름 앞의 날짜를 읽고 남은 말을 돌려준다', () => {
+  const now = noonOf(2026, 12, 22), at = (s, near = 0) => Bring.splitFolderName(s, near, now);
+  assert.deepEqual(at('261222 첫눈'), { at: noonOf(2026, 12, 22), text: '첫눈' });
+  assert.deepEqual(at('2025-03-09 봄 무대'), { at: noonOf(2025, 3, 9), text: '봄 무대' });
+  assert.deepEqual(at('1406여름'), { at: noonOf(2014, 6, 1), text: '여름' });
+  assert.deepEqual(at('1010 생일', noonOf(2025, 9, 1)), { at: noonOf(2025, 10, 10), text: '생일' }, '날짜를 아는 폴더 안의 네 자리는 월일');
+  assert.deepEqual(at('0105', noonOf(2025, 12, 20)), { at: noonOf(2026, 1, 5), text: '0105' }, '해를 넘긴 월일 · 남은 말이 없으면 이름 그대로');
+  for (const name of ['웃음', '20260231 없는 날', '991399', '300101 앞날', '100만 뷰']) assert.deepEqual(at(name), { at: 0, text: name });
+});
+
+test('#3094 크롬·엣지·파이어폭스 파일을 묶음으로 나누고, 브라우저의 맨 바깥 폴더는 묶음으로 세지 않는다', () => {
+  for (const name of ['chrome', 'edge', 'firefox']) {
+    const got = Bring.readBookmarks(fixture(name), { now: NOW }), groups = Bring.groupRows(got.rows, { now: +NOW });
+    assert.ok(got.ok && got.rows.length > 1, name);
+    assert.equal(groups.reduce((n, g) => n + g.rows.length, 0), got.rows.length, name + ': 빠지거나 겹치는 영상이 없다');
+    assert.equal(groups.some((g) => /^(북마크바|즐겨찾기 모음|북마크 도구 모음)$/.test(g.text) && g.rows.some((r) => r.path.length > 1)), false, name);
+  }
+  const a = (href, title) => `<DT><A HREF="${href}" ADD_DATE="1764600000">${title}</A>\n`;
+  const mixed = Bring.readBookmarks(fileOf(a('https://www.tiktok.com/@x/video/7300000000000000001', '틱톡') + a('https://example.com/secret', '다른 곳') + a('https://youtu.be/BRINGv00001', '하나') + a('https://www.youtube.com/watch?v=BRINGv00001', '또 하나')), { now: NOW });
+  assert.deepEqual([mixed.rows.length, mixed.tiktok, mixed.same], [1, 1, 1]);
+  assert.equal(/example\.com|tiktok/.test(JSON.stringify(mixed.rows)), false, '유튜브가 아닌 주소는 읽은 자리에서 버린다');
+  assert.equal(Bring.readBookmarks('<html></html>').reason, 'not');
+});
+
+test('#3094 이어 담을 트리: 겹치는 영상으로 찾고, 나눠 담은 트리는 마지막 것에, 우연히 하나 겹친 트리에는 잇지 않는다', () => {
+  const rows = Array.from({ length: 100 }, (_, i) => bringRow(i)), [g] = Bring.groupRows(rows), kin = (trees, group = g) => Bring.kinTree(group, Bring.indexTrees(trees))?.key;
+  assert.equal(kin([bringTree('a', '아무 이름', rows.slice(0, 90))]), 'a');
+  assert.equal(kin([bringTree('a', '웃음 1', rows.slice(0, 30)), bringTree('b', '웃음 2', rows.slice(30, 60)), bringTree('c', '웃음 3', rows.slice(60, 70))]), 'c');
+  assert.equal(kin([bringTree('a', '다른 트리', [rows[0], ...Array.from({ length: 9 }, (_, i) => bringRow(900 + i))])]), undefined);
+  assert.equal(kin([bringTree('p', '웃음', rows, 'play')]), undefined, '놀이 트리에는 잇지 않는다');
+  const [one] = Bring.groupRows([bringRow(7)]);
+  assert.equal(kin([bringTree('a', '웃음', [bringRow(7)])], one), 'a', '영상이 하나뿐인 묶음도 이름이 같으면 같은 트리');
+});
+
+test('#3094 할 일: 이어 담기는 없는 것만, 같은 이름의 트리는 두 번 만들지 않는다', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => bringRow(i)), [g] = Bring.groupRows(rows), tree = bringTree('a', '웃음', rows.slice(0, 10));
+  const more = Bring.planJobs({ picks: [allOf(g, tree)], trees: [tree] });
+  assert.deepEqual(more.map((j) => [j.name, j.more?.key, j.items.map((x) => x.row.id), j.items.map((x) => x.memo).join('')]), [['웃음', 'a', [rows[10].id, rows[11].id], '']]);
+  assert.deepEqual(Bring.planJobs({ picks: [allOf(g)], trees: [tree] }).map((j) => [j.name, j.items.length]), [['웃음 2', 12]], '따로 담으면 이름을 나눈다');
+  const two = Bring.groupRows([bringRow(1, ['바깥 하나', '웃음']), bringRow(2, ['바깥 둘', '웃음'])]).map((x) => ({ ...x, text: '웃음' }));
+  assert.deepEqual(Bring.planJobs({ picks: two.map((x) => allOf(x)) }).map((j) => j.name), ['웃음', '웃음 2']);
+  const cut = Bring.planJobs({ picks: [allOf(g)], way: 'cut', per: 5, name: '모음', words: false });
+  assert.deepEqual(cut.map((j) => [j.name, j.items.length]), [['모음 1', 5], ['모음 2', 5], ['모음 3', 2]]);
+  assert.equal(cut.flatMap((j) => j.items).some((x) => x.memo), false, '메모 끄기');
+});
+
+test('#3094 나눠 보내기: 한도에 걸리면 기다렸다 잇고, 다른 기기가 먼저 저장하면 다시 읽어 붙이고, 끊기면 멈춘 자리부터 겹치지 않게 잇는다', async () => {
+  const domain = await import('../public/v41/domain.mjs');
+  const rows = Array.from({ length: 1200 }, (_, i) => bringRow(i)), [g] = Bring.groupRows(rows);
+  const { parts, notes, lost } = await Bring.buildTrees(Bring.planJobs({ picks: [allOf(g)] }), { domain });
+  const steps = Bring.cutSteps(parts), state = { revision: 3, trees: [] }, plan = [], waits = [], seen = [];
+  const reply = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers });
+  const fetcher = async (path, { method, body } = {}) => {
+    if (path.includes('tree-extras')) return reply(200, { imported: Object.keys(JSON.parse(body).trees || {}) });
+    if (method === 'GET') return reply(200, { revision: state.revision, subject: 'me', state: { trees: structuredClone(state.trees) } });
+    const next = plan.shift(), sent = JSON.parse(body);
+    seen.push(sent.trees.upsert[0].moments.length);
+    if (next === 429) return reply(429, {}, { 'retry-after': '7' });
+    if (next === 'conflict') { state.revision += 1; return reply(409, { error: { code: 'revision_conflict' } }); }
+    if (next === 'cut') throw new TypeError('offline');
+    if (sent.expectedRevision !== state.revision) return reply(409, { error: { code: 'revision_conflict' } });
+    state.trees = [...state.trees.filter((t) => t.id !== sent.trees.upsert[0].id), ...sent.trees.upsert]; state.revision += 1;
+    if (next === 'lost') throw new TypeError('answer lost');   // 저장은 됐는데 답을 못 받은 경우
+    return reply(200, { revision: state.revision });
+  };
+  const saver = Bring.createSaver({ steps, notes, fetcher, sleep: async (ms) => { waits.push(ms); } });
+  plan.push(429, 'conflict', null, 'lost', 'cut', 'cut', 'cut');
+  await assert.rejects(saver.run());
+  assert.deepEqual([lost, steps.length, saver.saved, state.trees[0].moments.length], [0, 3, 500, 1000], '화면에는 확인된 것까지만 말한다');
+  assert.equal(waits[0], 7000, '서버가 말한 만큼 기다린다');
+  await saver.run();
+  const [tree] = state.trees;
+  assert.deepEqual([saver.saved, state.trees.length, tree.moments.length, new Set(tree.moments.map((m) => m.url)).size], [1200, 1, 1200, 1200]);
+  assert.equal(tree.moments.filter((m) => m.parentId === null).length, 1);
+  assert.ok(tree.moments.every((m) => m.importedFrom === 'bookmark' && m.date === '2026-11-01'), '북마크한 날과 출처를 지킨다');
+  validateState({ version: 1, trees: state.trees, prefs: {} });
 });

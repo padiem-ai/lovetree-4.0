@@ -951,3 +951,144 @@ test('#3067 놀이 결과: 제목은 화면 언어(입덕 부정기→In denial/
   assert.ok(ko.notes.includes('옛날 배우잖아'), '한국어 화면의 예문은 사전 문구 그대로: ' + JSON.stringify(ko.notes));
   assert.equal(ko.fallback.includes('옛날 배우잖아'), false, '한국어 화면에서는 대체 글(번역 대기)이 아니다');
 });
+
+// ---------- #3094 5.1 북마크 가져오기 ----------
+// 지어낸 북마크 파일(세 브라우저 모양). folders: [[이름 길 …], 영상 번호 …]
+const bookmarkFile = (kind, folders, extra = '') => {
+  const root = { chrome: ['북마크바', ' PERSONAL_TOOLBAR_FOLDER="true"'], edge: ['즐겨찾기 모음', ' PERSONAL_TOOLBAR_FOLDER="true"'], firefox: ['북마크 도구 모음', ' PERSONAL_TOOLBAR_FOLDER="true"'] }[kind];
+  const link = (n) => '<DT><A HREF="https://www.youtube.com/watch?v=' + bringId(n) + '" ADD_DATE="' + (1700000000 + n * 86400) + '"' + (kind === 'firefox' ? ' LAST_MODIFIED="1700000000"' : ' ICON="data:image/png;base64,AAAA"') + '>지어낸 장면 ' + n + ' - YouTube</A>\n';
+  const body = folders.map(([path, ...ns]) => path.map((p) => '<DT><H3 ADD_DATE="1700000000">' + p + '</H3>\n<DL><p>\n').join('') + ns.map(link).join('') + path.map(() => '</DL><p>\n').join('')).join('');
+  const html = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n<DT><H3' + root[1] + '>' + root[0] + '</H3>\n<DL><p>\n' + body + extra + '</DL><p>\n</DL><p>\n';
+  return { name: 'bookmarks_' + kind + '.html', mimeType: 'text/html', buffer: Buffer.from(html, 'utf8') };
+};
+const bringId = (n) => 'fakeB' + String(n).padStart(6, '0');
+const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const bringAudit = (p) => p.evaluate(() => {
+  const box = document.getElementById('bring'), b = box.getBoundingClientRect(), bad = [];
+  const seen = (e) => e.getClientRects().length > 0 && !e.closest('[hidden]');
+  for (const e of box.querySelectorAll('button,input')) { if (!seen(e)) continue; const r = e.getBoundingClientRect(); if (r.width < 43.6 || r.height < 43.6) bad.push('small ' + e.className + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0)); }
+  for (const e of box.querySelectorAll('*')) { if (!seen(e) || e.closest('svg,.brStack,.brYears')) continue; const r = e.getBoundingClientRect(); if (r.left < b.left - 1 || r.right > b.right + 1) bad.push('out ' + e.tagName + '.' + e.className); }
+  if (box.scrollWidth > box.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth) bad.push('overflow');
+  if (/undefined|\bnull\b|NaN|\{[a-z]\}/.test(box.innerText)) bad.push('text ' + box.innerText.slice(0, 80));
+  return [...new Set(bad)];
+});
+async function bringPage(browser, server, { width = 1366 } = {}) {
+  const dev = await device(browser, server.origin, { width });
+  dev.p.on('console', (m) => { if (m.type() === 'error') dev.errors.push(m.text()); });
+  await dev.go('/v51/space');
+  await dev.p.waitForFunction(() => Store.nick && !document.getElementById('space').hidden);
+  return dev;
+}
+const giveFile = async (p, f) => { await p.locator('#bringGo').click(); await p.locator('#bring input[type=file]').setInputFiles(f); await p.locator('#bring :is(.brGo,.brWhy:not([hidden]))').first().waitFor(); };
+const bringText = (p) => p.evaluate(() => document.getElementById('bring').innerText);
+const serverTrees = async (server) => (await (await fetch(server.origin + '/api/workspace?features=bound-writes,delta-writes', { headers: { cookie: 'lt5test=subject-a' } })).json()).state?.trees || [];
+
+for (const width of [1366, 390]) test('#3094 5.1 북마크 가져오기 ' + width + ': 고르기 → 방법 → 다 담았어요, 다시 넣으면 새 것만 잇고 같은 이름은 나뉜다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { p, errors, ctx } = await bringPage(browser, server, { width }), sent = [];
+  ctx.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.postData() || ''); });
+  const audit = async (where) => assert.deepEqual(await bringAudit(p), [], width + ' ' + where);
+  await p.locator('#bringGo').click();
+  await audit('파일 고르기');
+  await p.locator('#bring input[type=file]').setInputFiles({ name: 'a.html', mimeType: 'text/html', buffer: Buffer.from('<p>hi</p>') });
+  await p.locator('#bring .brWhy:not([hidden])').waitFor();
+  assert.match(await bringText(p), /북마크 파일이 아니에요/);
+  // 끌어다 놓기로 넣는다
+  const folders = [[['251103 웃음'], ...span(1, 8)], [['무대', '251110 앵콜'], ...span(20, 25)], [['무대'], ...span(30, 33)], [['하나뿐'], 40]];
+  const first = bookmarkFile('chrome', folders, '<DT><A HREF="https://www.tiktok.com/@made/video/7300000000000000001">지어낸 틱톡</A>\n<DT><A HREF="https://private.example/only-mine">다른 주소</A>\n');
+  await p.evaluate(({ name, text }) => { const d = new DataTransfer(); d.items.add(new File([text], name, { type: 'text/html' })); document.getElementById('bring').dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); }, { name: first.name, text: first.buffer.toString('utf8') });
+  await p.locator('#bring .brList .brItem').first().waitFor();
+  assert.match(await bringText(p), /틱톡 1개는 아직 담을 수 없어요/);
+  assert.equal(await p.locator('#bring .brItem').count(), 3);
+  await p.locator('#bring .brFind').fill('앵콜');
+  await p.waitForFunction(() => document.querySelector('#bring .brTxt b')?.textContent.includes('앵콜'));
+  await p.locator('#bring .brFind').fill('');
+  await p.waitForFunction(() => document.querySelectorAll('#bring .brItem').length === 3);
+  for (let i = 0; i < 3; i += 1) await p.locator('#bring .brChk[aria-pressed=false]').first().click();
+  await p.locator('#bring .brOpen', { hasText: '무대' }).click();
+  await audit('순간 고르기');
+  await p.waitForFunction(() => [...document.querySelectorAll('#bring .brStack img')].every((i) => i.complete && i.naturalWidth > 0));
+  if (process.env.LT_BRING_SHOTS) await p.screenshot({ path: process.env.LT_BRING_SHOTS + '/pick-' + width + '.png' });
+  await p.locator('#bring .brGo').click();
+  await p.locator('#bring .brWays').waitFor();
+  await audit('방법');
+  assert.deepEqual(await p.locator('#bring .brNames input').evaluateAll((a) => a.map((i) => i.value)), ['웃음', '무대', '하나뿐']);
+  await p.locator('#bring .brGo').click();
+  await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  await audit('다 담았어요');
+  if (process.env.LT_BRING_SHOTS) await p.screenshot({ path: process.env.LT_BRING_SHOTS + '/done-' + width + '.png' });
+  let trees = await serverTrees(server);
+  assert.deepEqual(trees.map((x) => [x.title, x.moments.length]).sort(), [['무대', 10], ['웃음', 8], ['하나뿐', 1]]);
+  const laugh = trees.find((x) => x.title === '웃음');
+  assert.ok(laugh.moments.every((m, i) => m.importedFrom === 'bookmark' && m.date.startsWith('2023-11') && m.url.endsWith(bringId(i + 1))), '북마크한 날과 차례');
+  for (const x of trees) assert.equal((await (await fetch(server.origin + '/api/trees/' + x.id + '/visibility', { headers: { cookie: 'lt5test=subject-a' } })).json()).visibility, 'private', '나만 보기');
+  await p.locator('#bring .brCard:not([disabled])').first().waitFor();
+  const memos = await p.evaluate(() => Store.trees.flatMap((x) => x.moments.map((m) => m.memo)).filter(Boolean).sort());
+  assert.deepEqual(memos, ['무대', '앵콜', '웃음', '하나뿐']);
+  assert.equal(/private\.example|tiktok|NETSCAPE|북마크바/.test(sent.join('')), false, '다른 주소와 파일 내용은 보내지 않는다');
+  await p.locator('#bring .brGo').click();
+  await p.waitForFunction(() => !document.getElementById('bring').open && location.pathname === '/v51/space');
+  // 같은 북마크에 셋을 더해 다시 넣는다(엣지 모양): 새 것만 이어 담는다
+  const again = [[['251103 웃음'], ...span(1, 10)], ...folders.slice(1, 3), [['하나뿐'], 40, 41]];
+  await giveFile(p, bookmarkFile('edge', again));
+  assert.equal((await p.locator('#bring .brGo').textContent()).trim(), '새 영상 3개 이어 담기');
+  await audit('이어 담기');
+  if (process.env.LT_BRING_SHOTS) await p.screenshot({ path: process.env.LT_BRING_SHOTS + '/more-' + width + '.png' });
+  await p.locator('#bring .brGo').click();
+  await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  trees = await serverTrees(server);
+  assert.deepEqual(trees.map((x) => [x.title, x.moments.length]).sort(), [['무대', 10], ['웃음', 10], ['하나뿐', 2]], '트리 수는 그대로');
+  await p.locator('#bring .brGo').click();
+  // 새 트리로 따로: 이름이 겹치지 않는다. 새 묶음이 하나면 방법을 묻지 않고 바로 만든다(파이어폭스 모양)
+  await giveFile(p, bookmarkFile('firefox', [[['251103 웃음'], ...span(1, 12)]]));
+  await p.locator('#bring .brKin button').click();
+  await p.locator('#bring .brGo').click();
+  await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  trees = await serverTrees(server);
+  assert.deepEqual(trees.map((x) => [x.title, x.moments.length]).sort(), [['무대', 10], ['웃음 2', 12], ['웃음', 10], ['하나뿐', 2]]);
+  assert.deepEqual(errors, []);
+});
+
+test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼는지 알리고 이어 담는다 · 한도에 걸리면 기다린다 · 여섯 말 넘침 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const { p, ctx } = await bringPage(browser, server, { width: 390 }), plan = ['ok', 'limit', 'ok', 'cut', 'cut', 'cut', 'cut'];
+  await ctx.route('**/api/workspace', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    const next = plan.shift();
+    if (next === 'limit') return route.fulfill({ status: 429, headers: { 'retry-after': '1' }, contentType: 'application/json', body: '{"error":{"code":"rate_limited"}}' });
+    return next === 'cut' ? route.abort() : route.continue();
+  });
+  await giveFile(p, bookmarkFile('chrome', [[['긴 모음'], ...span(1, 1300)]]));
+  await p.locator('#bring .brGo').click();
+  await p.waitForFunction(() => /이 파일|골라|트리로 담기|선택/.test(document.getElementById('bring').innerText));
+  if (await p.locator('#bring .brList').count()) await p.locator('#bring .brGo').click();
+  await p.waitForFunction(() => /잠깐 쉬었다가/.test(document.getElementById('bring').innerText), null, { timeout: 20000 });
+  await p.waitForFunction(() => /1,300개 중 1,000개까지 담겼어요/.test(document.getElementById('bring').innerText), null, { timeout: 40000 });
+  assert.deepEqual(await bringAudit(p), []);
+  assert.equal((await serverTrees(server))[0].moments.length, 1000);
+  await p.keyboard.press('Escape');
+  await p.locator('#bringGo').click();
+  await p.locator('#bring .brGo').click();   // 닫았다 열어도 이어서 담을 수 있다
+  await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
+  const trees = await serverTrees(server);
+  assert.deepEqual([trees.length, trees[0].moments.length, new Set(trees[0].moments.map((m) => m.url)).size], [1, 1300, 1300]);
+  await ctx.close();
+  const one = await bringPage(browser, server, { width: 390 });
+  for (const lang of LANGS5) {
+    await one.go('/v51/space?lang=' + lang);
+    await one.p.waitForFunction((lang) => Store.nick && Lang.now === lang && !document.getElementById('space').hidden, lang);
+    const head = await one.p.evaluate(() => { const b = document.getElementById('bringGo').getBoundingClientRect(); return { h: b.height, out: b.left < 0 || b.right > innerWidth, over: document.getElementById('space').scrollWidth > document.getElementById('space').clientWidth + 1 }; });
+    assert.deepEqual([head.h >= 44, head.out, head.over], [true, false, false], lang);
+    await giveFile(one.p, bookmarkFile('chrome', [[['가'], ...span(2001, 2010)], [['나'], ...span(2101, 2140)]]));
+    assert.deepEqual(await bringAudit(one.p), [], lang);
+    for (let i = 0; i < 2; i += 1) await one.p.locator('#bring .brChk[aria-pressed=false]').first().click();
+    await one.p.locator('#bring .brGo').click();
+    await one.p.locator('#bring .brWays button').last().click();
+    assert.deepEqual(await bringAudit(one.p), [], lang + ' 방법');
+    assert.deepEqual(one.errors, [], lang);
+  }
+});
