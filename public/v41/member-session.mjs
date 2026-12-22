@@ -201,6 +201,16 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    // #1443 2단계: 방문 읽기 전용 신호 하나 — 화면 입구를 지나친 저장도 여기서 멈춘다.
    if(isVisitMode())throw Error(t('visit.readOnly'));
    const snap=sync.snapshot();if(!active||!snap.owned||!bound||mismatch||snap.trashPending||['checking','login','conflict'].includes(sync.status().phase))throw Error('먼저 내 기록을 불러오고 저장 연결을 확인해 주세요.');
+   if(action==='importBackup'){
+     const next=validateState(input?.state);
+     for(const tree of next.trees)known.add(tree);
+     document=next;
+     const treeId=document.trees[0]?.id||null;
+     const momentId=document.trees[0]?.moments.find(m=>m.parentId===null)?.id||document.trees[0]?.moments[0]?.id||null;
+     onState(snapshotDocument(),treeId?{treeId,momentId}:undefined);
+     sync.markLocalSave();
+     return {treeId,momentId};
+   }
    // 계정 표시 설정(#347 후속): 나무 없이도 저장한다. 서버에는 상태 전체가 PUT된다.
    if(action==='setPrefs'){
      if(Object.hasOwn(input,'theme'))themeIntent=firstThemeSave?'migration':'user';

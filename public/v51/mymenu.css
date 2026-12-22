@@ -29,6 +29,12 @@
 .mnTag{display:inline-block;margin-right:2px;padding:1px 8px 2px;border-radius:9px;background:var(--pick);font-style:normal;font-size:12.5px;font-weight:760}
 .mnNone{padding:26px 0;text-align:center;color:var(--soft)}
 .mnCard>.line.wide{width:100%;margin:8px 0;border:0;background:var(--hush)}
+/* 사용법의 놀이 · 모양(#3063 v6.27) */
+.mnHow{margin:2px 6px;font-size:15.5px;line-height:1.55;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.mnPlay{min-height:64px;padding:8px 0}.mnPlay>span{display:grid;gap:3px}.mnPlay b{font-weight:740}.mnPlay small{font-size:14.5px;font-weight:500;color:var(--soft);word-break:var(--wrap,keep-all)}
+.mnHows{padding:14px 16px}.mnChips{display:flex;flex-wrap:wrap;gap:8px}.mnChips button{min-width:44px;max-width:100%;min-height:44px;height:auto;padding:6px 15px;border-radius:15px;background:var(--hush);color:var(--ink);font-size:16px;font-weight:700;letter-spacing:-.04em;white-space:normal}
+.mnChips [aria-expanded=true]{background:var(--brand,#ffe04d);color:#1c1a10}
+.mnCard.mnHows>ol{display:grid;gap:9px;margin:14px 0 2px;padding:0 0 0 22px;border:0;font-size:15px;line-height:1.5}.mnCard.mnHows>ol[hidden]{display:none}.mnHows li{word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
 /* 종 안의 [전체 · 공지] */
 #bellPop{border-color:transparent}#bellPop header{height:auto;min-height:44px;gap:6px}#bellPop header h3{flex:1}#bellPop header .plain{height:44px}
 #bellPop :is(.bellTabs,footer) button{min-width:44px;height:44px;padding:0 14px;border-radius:20px;font-size:14px;font-weight:680;color:var(--soft)}#bellPop .bellTabs{display:flex;gap:4px;margin-bottom:6px}#bellPop .bellTabs [aria-pressed=true]{background:var(--hush2);color:var(--ink)}

@@ -76,7 +76,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   // #3000 묶음 C: 5 전용 트리 값(메모리 저장소) — 지운 트리의 값도 onCommit 훅에서 정리한다.
   const extrasRepo = createMemoryV5TreeExtrasRepo();
   let extrasService = null;
-  const service = createWorkspaceService({ repo, productId: PRODUCT, onCommit: async ({ subjectId, doc }) => {
+  const service = createWorkspaceService({ repo, productId: PRODUCT, treeExtras: extrasRepo, onCommit: async ({ subjectId, doc }) => {
     await playService.afterWorkspaceCommit({ subjectId, doc });
     if (extrasService) await extrasService.afterWorkspaceCommit({ subjectId, doc });
   } });
@@ -808,6 +808,7 @@ export function auditHitOwners({ only = '', within = '' } = {}) {
       for (const [at, [x, y]] of Object.entries(pts)) {
         if (!(x > clip.L && x < clip.R && y > clip.T && y < clip.B)) continue; // 잘려 나간 가장자리는 재지 않는다
         const top = innermostAt(x, y);
+        if (!top && (y > innerHeight - 1 || x > innerWidth - 1)) continue; // 화면 끝 1px 안(843.6 같은 자리)은 반올림되어 화면 밖으로 읽힌다 — 아무것도 잡히지 않는다
         if (!composedContains(el, top)) miss.push({ at, x: Math.round(x), y: Math.round(y), cover: describe(top) });
       }
       rows.push({

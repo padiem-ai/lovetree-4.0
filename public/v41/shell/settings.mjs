@@ -534,8 +534,8 @@ function accountConfirmMatches(){
   notify(t(deps.motionPaused?'settings.motionPausedNotify':'settings.motionResumedNotify'));});
  paintScreenControls();
  let backupFeedbackTimer=null;
- $('advanced-backup').onclick=()=>{
-  if(backup()!==true)return;
+ $('advanced-backup').onclick=async()=>{
+  if(await backup()!==true)return;
   const retained=$('settings-unreadable-trees'),feedback=$('settings-backup-feedback');
   if(!feedback||!retained||retained.hidden)return;
   feedback.textContent=t('settings.backupDownloaded',{retained:retained.textContent});

@@ -7,6 +7,13 @@ import {LOGIN_NOTICE_PARAM, loginNoticeText, loginNoticeButton, loginNoticeFrom}
 import {unreadableTreeBackupNotice} from "./notice-runtime.mjs";
 import {isPersonHash,isPersonVisitHash,parsePersonHash} from "../person-route.mjs";
 import {uploadsEnabled} from "../private-upload.mjs";
+import {t} from "../i18n/index.mjs";
+import {buildBackupFile, fetchOwnExtras, fileContainsPrivateMemo} from "../backup-file.mjs";
+
+async function confirmPrivateMemo(message){
+  if(typeof globalThis.LT41Confirm?.ask==='function')return globalThis.LT41Confirm.ask(message);
+  return false;
+}
 
 export function createBootRuntime(ctx){
   function backup(){
@@ -14,8 +21,23 @@ export function createBootRuntime(ctx){
    if(ctx.member?.snapshot?.().preview===true){(0,ctx.notify)('내 기록을 확인하는 중이에요. 잠시 뒤 다시 눌러 주세요.');return false;}
    const data=ctx.member?.state();
    if(!data){(0,ctx.notify)('백업할 내 기록이 없어요.');return false;}
-   const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+   return backupAsync(data);
+  }
+  async function backupAsync(data){
+   let failed=0, extras=null;
+   if(ctx.member?.snapshot?.().owned&&Array.isArray(data.trees)&&data.trees.length){
+    const loaded=await fetchOwnExtras(data.trees.map(tree=>tree&&tree.id).filter(id=>typeof id==='string'&&id));
+    extras=loaded.byTree;
+    failed=loaded.failed;
+   }
+   const file=buildBackupFile(data, extras);
+   if(fileContainsPrivateMemo(file)){
+    const agreed=await confirmPrivateMemo(t('settings.backupPrivate'));
+    if(!agreed)return false;
+   }
+   const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}));
    a.href=url;a.download='lovetree-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);
+   if(failed)(0,ctx.notify)(t('settings.backupExtrasFailed',{count:failed}));
    const warning=unreadableTreeBackupNotice(ctx.quarantinedTreeCount);
    // 설정 창 안에서는 클릭 확인 줄 하나로 알린다. 다른 백업 입구는 기존 토스트를 쓴다.
    if(warning&&!document.getElementById('account-settings')?.open)(0,ctx.notify)(warning,{hold:true});
