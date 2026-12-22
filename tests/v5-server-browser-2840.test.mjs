@@ -1649,3 +1649,52 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   await fp.ctx.close();
   await failServer.close(); failServer = null;
 });
+
+test('#3063 5.1 벚꽃·별밤으로 저장된 트리를 /v5/ 에서 열면 사랑 모양으로 그려 깨지지 않고, 모양을 바꾸지 않고 다른 것만 고쳐 저장해도 서버 값은 그대로다(1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  // 5.1 에서 고른 것처럼 서버 표에 두 모양을 저장해 둔다.
+  const one = await device(browser, server.origin, { width: 1366 });
+  const keys = { blossom: await saveTree(one, { name: '벚꽃 트리' }), starry: await saveTree(one, { name: '별밤 트리' }) };
+  for (const [skin, key] of Object.entries(keys)) {
+    assert.equal(await one.p.evaluate(async ({ key, skin }) => (await ServerApi.saveTreeExtras(key, { skin }))?.skin, { key, skin }), skin, skin + ' 저장');
+  }
+  await one.ctx.close();
+  // 기기 캐시가 없는 /v5/ 에서 연다.
+  const two = await device(browser, server.origin, { width: 1366 });
+  const consoleErrors = [];
+  two.p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+  const look = () => two.p.evaluate(() => {
+    const items = (root) => [...root.querySelectorAll('*')].reduce((n, el) => {
+      const r = el.getBoundingClientRect();
+      return n + (el.matches('[data-pick], img, .book-slot') && r.width > 0 && r.height > 0 ? 1 : 0) + (el.shadowRoot ? items(el.shadowRoot) : 0);
+    }, 0);
+    const host = document.getElementById('treeShape'), r = host.getBoundingClientRect();
+    return { skin: TreePage.tree.skin, items: items(host), w: Math.round(r.width), h: Math.round(r.height), over: document.documentElement.scrollWidth - innerWidth };
+  });
+  for (const [skin, key] of Object.entries(keys)) {
+    await openTree(two, key);
+    await two.p.waitForTimeout(400);
+    const st = await look();
+    assert.equal(st.skin, skin, '/v5/ 가 받은 트리 값은 ' + skin);
+    assert.ok(st.w > 200 && st.h > 200 && st.items > 0, skin + ' 트리가 사랑 모양으로 그려진다: ' + JSON.stringify(st));
+    assert.ok(st.over <= 0, '가로 넘침 없음: ' + st.over);
+  }
+  // 모양 바꾸기 없이 다른 것만 고친다: 순간 메모·메모 공개. 그 뒤 새로고침해도 서버 값은 blossom 그대로다.
+  await openTree(two, keys.blossom);
+  const saved = await two.p.evaluate(async (key) => {
+    const m = TreePage.tree.moments[0].momentKey;
+    await account.change(key, m, { memo: '5 에서 쓴 메모' });
+    await ServerApi.saveExtras(key, { memoOpen: true });
+    const x = await ServerApi.readTreeExtras({ treeId: key });
+    return { skin: x.skin, memo: x.moments[m]?.memo, memoOpen: x.memoOpen };
+  }, keys.blossom);
+  assert.deepEqual(saved, { skin: 'blossom', memo: '5 에서 쓴 메모', memoOpen: true }, '/v5/ 에서 다른 것만 고쳐도 love 로 덮이지 않는다');
+  await two.p.reload({ waitUntil: 'load' });
+  await two.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  assert.equal(await two.p.evaluate(() => TreePage.tree.skin), 'blossom', '새로고침 뒤에도 blossom');
+  assert.equal(await two.p.evaluate(async (key) => (await ServerApi.readTreeExtras({ treeId: key })).skin, keys.blossom), 'blossom');
+  assert.deepEqual(two.errors, [], '페이지 오류 0');
+  assert.deepEqual(consoleErrors, [], '콘솔 오류 0');
+});

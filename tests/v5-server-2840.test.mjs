@@ -1265,6 +1265,52 @@ test('#3000 묶음 C 보기 허용 목록: 길(path)이 서버에 저장되어 �
 
 });
 
+test('#3063 5.1 벚꽃·별밤: 두 모양이 서버에 저장·읽히고, /v5/ 가 모양을 바꾸지 않고 다른 값만 고쳐도, 4.1 이 트리를 저장해도 그대로 남는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const one = await a.call('save', { tree: { name: '벚꽃 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa'), moment('bbbbbbbbbbb', 10, 20)] } });
+  const two = await a.call('save', { tree: { name: '별밤 트리', skin: 'mind', moments: [moment('ccccccccccc')] } });
+  // 5.1 이 고른 두 모양: 서버 허용 목록(V5_TREE_SKINS)에 들어 저장·읽기가 된다.
+  await a.api.saveTreeExtras(one.key, { skin: 'blossom' });
+  await a.api.saveTreeExtras(two.key, { skin: 'starry' });
+  assert.equal((await a.api.readTreeExtras({ treeId: one.key })).skin, 'blossom');
+  assert.equal((await a.api.readTreeExtras({ treeId: two.key })).skin, 'starry');
+  // 허용 밖 값은 여전히 400 이고 저장된 값은 그대로다.
+  await assert.rejects(() => a.api.saveTreeExtras(one.key, { skin: 'sakura' }), (error) => String(error.message) === '400');
+  assert.equal((await a.api.readTreeExtras({ treeId: one.key })).skin, 'blossom', '거절된 뒤에도 blossom 그대로');
+
+  // /v5/ 로 여는 다른 기기(기기 캐시 없음): 트리 값은 blossom 그대로 받는다(화면은 shape.js shapeOf 가 love 로 그린다).
+  const v5 = await boot(server.origin); await v5.login(); await v5.call('current');
+  const opened = await v5.call('tree', { treeKey: one.key });
+  assert.equal(opened.skin, 'blossom', '/v5/ 가 받은 트리 값은 blossom');
+  // 모양 바꾸기 없이 다른 값만 고친다: 순간 메모(change) · 기기 우선 저장(saveExtras: 장르·메모 공개).
+  await v5.call('change', { treeKey: one.key, momentKey: 'aaaaaaaaaaa', change: { memo: '5 에서 쓴 메모' } });
+  await v5.api.saveExtras(one.key, { genre: 'night', memoOpen: true });
+  const afterV5 = await v5.api.readTreeExtras({ treeId: one.key });
+  assert.equal(afterV5.skin, 'blossom', '/v5/ 에서 다른 값만 고쳐 저장해도 love 로 덮이지 않는다');
+  assert.equal(afterV5.moments.aaaaaaaaaaa.memo, '5 에서 쓴 메모');
+  assert.equal(afterV5.genre, 'night');
+  // 순간을 하나 더하고 이름을 바꿔 트리를 다시 저장해도 그대로다.
+  await v5.call('add', { treeKey: one.key, moments: [moment('ddddddddddd', 30, 40)] });
+  await v5.call('rename', { treeKey: one.key, name: '5 에서 바꾼 이름' });
+  const again = await v5.call('tree', { treeKey: one.key });
+  assert.equal(again.moments.length, 3, '순간이 하나 더해졌다');
+  assert.equal((await v5.api.readTreeExtras({ treeId: one.key })).skin, 'blossom', '/v5/ 에서 순간을 더하고 이름을 바꿔도 blossom');
+
+  // 4.1 이 같은 트리를 저장한다(워크스페이스 PATCH: 제목 바꾸기). 트리 전용 값 줄은 지워지지도 덮이지도 않는다.
+  const ws = await a.context.fetch('/api/workspace?features=bound-writes,delta-writes').then((r) => r.json());
+  const tree41 = ws.state.trees.find((x) => x.id === one.key);
+  const patch = await a.context.fetch('/api/workspace', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: ws.revision, clientKey: 'v41-rename-blossom', expectedSubject: ws.subject, trees: { upsert: [{ ...tree41, title: '4.1 에서 바꾼 이름', updatedAt: new Date().toISOString() }], remove: [] } }) });
+  assert.equal(patch.status, 200, '4.1 저장 성공');
+  const after41 = await a.api.readTreeExtras({ treeId: one.key });
+  assert.equal(after41.skin, 'blossom', '4.1 에서 저장해도 blossom 그대로');
+  assert.equal(after41.moments.aaaaaaaaaaa.memo, '5 에서 쓴 메모');
+  assert.equal((await a.api.readTreeExtras({ treeId: two.key })).skin, 'starry', '다른 트리의 starry 도 그대로');
+  const seen = await v5.api.readTreeExtras({ treeId: one.key });
+  assert.equal(seen.skin, 'blossom');
+});
+
 // #3000 묶음 B: 화면이 쓰는 기기 우선 저장(saveExtras)은 서버가 거절하면 조용히 삼키지 않고 알린다.
 // (쪽지 공개처럼 사용자가 누른 저장이 429 등으로 거절됐는데 성공한 줄 알고 지나가면 안 된다.)
 test('#3000 묶음 B 저장 실패: 기기 우선 저장은 서버가 거절하면 기기 값을 남기고 오류를 올린다', async (t) => {
