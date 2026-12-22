@@ -1888,3 +1888,20 @@ test('#3063 v51 배치 21: 놀이 결과 화면의 머리줄 단추가 눌려 �
     await dev.ctx.close();
   }
 });
+
+test('#3063 v51 배치 담기: 닫기 단추와 링크 칸이 44px 이상이다(/v51/ · /v5/)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  const dev = await langPage(browser, server.origin, 'ko'), { p } = dev;
+  for (const base of ['/v51/', '/v5/']) for (const [w, h] of [[768, 1024], [1366, 768], [844, 390]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await dev.go(base);
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick, null, { timeout: 20000 });
+    await p.evaluate(() => Composer.open());
+    await p.locator('#urlBox input').waitFor();
+    await p.waitForTimeout(150);
+    const m = await p.evaluate(() => Object.fromEntries(['#composerTop #close', '#urlBox input'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [s, Math.min(r.width, r.height)]; })));
+    if (base === '/v51/' || h > 550) assert.ok(m['#composerTop #close'] >= 44, base + ' ' + w + ': 닫기 ' + JSON.stringify(m));
+    assert.ok(m['#urlBox input'] >= 44, base + ' ' + w + ': 링크 칸 ' + JSON.stringify(m));
+  }
+  assert.deepEqual(dev.errors, []);
+});

@@ -33,7 +33,7 @@
 #plantActs .yes{box-shadow:0 4px 26px #ffca3520}
 /* 편집 영역. 영상과 실제 구간 좌표는 합본이 정한다. */
 #composer{background:radial-gradient(ellipse at 77% 45%,var(--glow),transparent 52%),var(--bg)}
-#composerTop #close{width:38px;height:38px;background:var(--surface);border:1px solid var(--line);border-radius:50%;color:var(--ink)}
+#composerTop #close{width:44px;height:44px;background:var(--surface);border:1px solid var(--line);border-radius:50%;color:var(--ink)}
 #composerTop #close .icon{width:18px}
 #composerTop #person{border-color:var(--ring);border-radius:15px;font-size:16px}
 #screen:not(.blank),#seeStage{box-shadow:0 0 0 1px var(--ring),var(--shade)}

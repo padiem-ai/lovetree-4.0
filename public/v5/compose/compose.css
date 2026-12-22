@@ -68,6 +68,6 @@
 }
 @media(orientation:landscape) and (max-height:550px){
  #composerTop{height:38px}#scene{height:calc(100dvh - 38px)}
- #inputs,#detail{width:100%;gap:10px}#urlBox{height:42px;padding-inline:10px}#tap{width:72px;font-size:28px}#sentence{font-size:21px}#pick button{width:54px;padding:6px}
+ #inputs,#detail{width:100%;gap:10px}#urlBox{height:46px;padding-inline:10px}#tap{width:72px;font-size:28px}#sentence{font-size:21px}#pick button{width:54px;padding:6px}
  #scene .pill,#scene #buttons .circle{height:38px}
 }
