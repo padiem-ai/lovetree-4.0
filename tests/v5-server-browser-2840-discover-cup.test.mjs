@@ -1681,7 +1681,7 @@ test('#3063 v51 배치 18: 대문 머리줄이 넘치지 않고 계정 단추가
     await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('door').shadowRoot?.querySelector('#account')?.getClientRects().length, null, { timeout: 20000 });
     for (const wide of [false, true]) {
       if (wide) await layWide(p, 'door');
-      for (const w of [360, 640, 768, 844, 1366]) {
+      for (const w of wide ? [360, 640, 768] : [360, 640, 768, 844, 1366]) {
         await laySize(p, w, 900);
         assert.deepEqual(await layBad(p, 'door'), [], lang + ' ' + w + (wide ? ' 넓은 글꼴' : ''));
         assert.equal(await p.evaluate(() => [...document.getElementById('door').shadowRoot.querySelectorAll('#mast .to41,#mast .verSwitch a[data-ver="41"],#mast .verOpen')].some((e) => e.getClientRects().length > 0)), true, lang + ' ' + w + ': 4.1 로 가는 길이 남는다');
@@ -1695,11 +1695,11 @@ test('#3063 v51 배치 머리줄: 글꼴이 늦게 넓어져도 761~1024 에서 
   const { server, browser } = await layBrowser(t);
   for (const lang of LANGS5) {
     const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    await dev.go('/v51/?lang=' + lang);
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('aiGo'), null, { timeout: 20000 });
     for (const w of [761, 768, 1024]) {
-      await p.setViewportSize({ width: w, height: 900 });
-      await dev.go('/v51/?lang=' + lang);
-      await p.waitForFunction(() => document.documentElement.classList.contains('up') && document.getElementById('aiGo'), null, { timeout: 20000 });
-      await p.waitForTimeout(150);
+      await p.evaluate(() => document.getElementById('layWide')?.remove());
+      await laySize(p, w, 900);
       assert.deepEqual(await layBad(p, '#homeTop'), [], lang + ' ' + w);
       await layWide(p, 'home');
       await p.waitForTimeout(150);

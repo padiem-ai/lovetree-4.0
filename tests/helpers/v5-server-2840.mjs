@@ -1226,7 +1226,7 @@ export const layBad = (p, where) => p.evaluate((where) => {
 }, where);
 // 넓은 대체 글꼴: 화면이 다 선 뒤에(폭은 그대로) 글자만 넓어진다 — 글꼴이 늦게 오는 기기와 같다.
 export const layWide = (p, where) => p.evaluate((where) => {
-  const s = document.createElement('style'), id = where === 'door' ? '#mast' : '#homeTop';
+  const s = Object.assign(document.createElement('style'), { id: 'layWide' }), id = where === 'door' ? '#mast' : '#homeTop';
   s.textContent = id + ',' + id + ' *{font-family:monospace !important;letter-spacing:.2em}';
   (where === 'door' ? document.getElementById('door').shadowRoot : document.head).append(s);
 }, where);
