@@ -235,6 +235,7 @@ const Safe=(()=>{
   hidesComment:id=>comments.has(id),
   hidesWho:who=>{const h=whoOf(who);return !!h&&(hides.owner.has(h)||blocked.has(h))},
   showTree:id=>unhide('tree',id),
-  showMoment:id=>unhide('moment',id)
+  showMoment:id=>unhide('moment',id),
+  forgetHidden:(kind,id)=>{const set=kind==='tree'?hides.tree:kind==='moment'?hides.moment:kind==='owner'?hides.owner:null;if(set&&set.delete(kind==='owner'?whoOf(id):id))rev++}
  }
 })();

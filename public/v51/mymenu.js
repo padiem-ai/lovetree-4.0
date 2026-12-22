@@ -43,7 +43,7 @@ const Mine=(()=>{
    // 만지는 소리(sound.js)가 실려 있으면 그 켜고 끄는 칸이 여기 선다.
    const sound=typeof Sound!=='undefined'?sw(T('setTouch'),Sound.on,v=>Sound.set(v)):null;
    return [who,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,'lang'),sound,typeof Safe!=='undefined'?li(T('sfBlockedTitle'),'','blocks'):null),
-     card(news,li(T('howTo'),'','use'),to41),...MyData.menu(),quick]
+     card(news,li(T('howTo'),'','use'),to41),...MyData.menu(),...Rights.menu(),quick]
   },
   lang(){const c=card(...Lang.rows().map(b=>{b.type='button';b.className='mnLi mnPick';return b}));return [c]},
   blocks(){const c=card();Safe.blocked(c);return [c]},

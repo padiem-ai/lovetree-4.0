@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -1163,5 +1163,382 @@ test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼�
     await one.p.locator('#bring .brWays button').last().click();
     assert.deepEqual(await bringAudit(one.p), [], lang + ' 방법');
     assert.deepEqual(one.errors, [], lang);
+  }
+});
+
+// #3115: 5.1 회원이 4.1 에서만 쓰던 내 권리 셋 — 제재 안내와 이의 신청 · AI 회원 반응 설정 · 안 보기로 한 것 목록.
+test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·실패·이미 보냄·기다림/받아들임/거절 까닭)·AI 반응 설정 실패 되돌림·안 보기 목록 다시 보기·손님 0·360/390/1366 넘침 0·44px·키보드·콘솔 오류 0', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  let failRule = null;
+  const server = await startV5Server({ root: SITE, people: [], fail: (path, method) => failRule && failRule(path, method) ? 500 : 0 });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const P = 'lovetree', S = 'subject-a', repo = server.communityRepo;
+  const nowIso = () => new Date().toISOString();
+  const lift = () => repo.applySanction({ productId: P, subjectId: S, kind: 'lift', actorSubjectId: 'admin', at: nowIso() });
+  const apply = async (kind, extra = {}) => {
+    await lift();
+    return repo.applySanction({ productId: P, subjectId: S, kind, reason: extra.reason || '시험 사유', endsAt: extra.endsAt ?? null, actorSubjectId: 'admin', at: nowIso() });
+  };
+  const up = async (dev) => {
+    await dev.go('/v51/');
+    await dev.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && typeof Rights === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  };
+  const waitSanction = (p) => p.waitForFunction(() => document.getElementById('rightsDialog')?.open && document.getElementById('rightsDialog').dataset.view === 'sanction' && (!!document.querySelector('#rightsDialog .rtRow') || /받은 제재가 없|불러오지 못/.test(document.getElementById('rightsDialog').innerText || '')), null, { timeout: 10000 });
+  const dialogAudit = async (q) => {
+    await q.evaluate(() => { const d = document.getElementById('rightsDialog'); if (d) d.scrollTop = 0; });
+    await q.mouse.move(0, 0);
+    const top = await q.evaluate(auditHitOwners, { within: '#rightsDialog' });
+    await q.evaluate(() => { const d = document.getElementById('rightsDialog'); if (d) d.scrollTop = d.scrollHeight; });
+    await q.waitForTimeout(60);
+    await q.mouse.move(0, 0);
+    const bot = await q.evaluate(auditHitOwners, { within: '#rightsDialog' });
+    const over = await q.evaluate(() => {
+      const d = document.getElementById('rightsDialog'), r = d.getBoundingClientRect(), out = [];
+      for (const el of d.querySelectorAll('*')) { const b = el.getBoundingClientRect(); if (b.width && (b.left < r.left - 1 || b.right > r.right + 1)) out.push(el.tagName + '.' + el.className); }
+      return { doc: document.documentElement.scrollWidth - innerWidth, box: d.scrollWidth - d.clientWidth, out: out.slice(0, 5) };
+    });
+    return { top, bot, over, names: [...new Set([...top.rows, ...bot.rows].map((r) => r.name))] };
+  };
+
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  p.on('console', (m) => { if (m.type() === 'error') dev.errors.push('console ' + m.text()); });
+
+  // 1) 제재 다섯 종류: 5.1 을 열면 무엇이 왜 언제까지 막혔는지 자동으로 알리고 이의 신청 칸을 둔다.
+  const FUTURE = '2099-01-02T03:04:00.000Z';
+  const EXPECT = {
+    warn: { mode: 'warn', title: '경고를 받았어요', label: '경고', screen: false },
+    restrict_write: { mode: 'restrict', title: '쓰기가 잠시 제한되어 있어요', label: '쓰기 제한', screen: false },
+    suspend: { mode: 'screen', title: '계정이 정지되어 있어요', label: '정지', screen: true },
+    suspend_permanent: { mode: 'screen', title: '계정이 영구 정지되었어요', label: '영구 정지', screen: true },
+    force_withdraw: { mode: 'screen', title: '운영 정책에 따라 탈퇴 처리되었어요', label: '강제 탈퇴', screen: true }
+  };
+  for (const kind of Object.keys(EXPECT)) {
+    const reason = '사유-' + kind;
+    await apply(kind, { reason, endsAt: FUTURE });
+    await up(dev);
+    await waitSanction(p);
+    const info = await p.evaluate(() => {
+      const dlg = document.getElementById('rightsDialog'), rows = [...dlg.querySelectorAll('.rtRow')].map((r) => [r.dataset.row, r.querySelector('dt')?.textContent || '', r.querySelector('dd')?.textContent || '']);
+      const ta = document.getElementById('rtAppealBody');
+      return {
+        mode: dlg.dataset.mode, kind: dlg.querySelector('.rtKind')?.textContent || '', title: document.getElementById('rtTitle')?.textContent || '', text: dlg.innerText,
+        rows: Object.fromEntries(rows.map(([k, l, v]) => [k, { label: l, value: v }])),
+        hasAppeal: !!ta, max: ta?.getAttribute('maxlength') || '', hasClose: !!document.getElementById('rtClose'), hasX: !!dlg.querySelector('.rtX'), hasLogout: !!document.getElementById('rtLogout'), hasSend: !!document.getElementById('rtAppealSend')
+      };
+    });
+    const e = EXPECT[kind];
+    assert.equal(info.mode, e.mode, kind + ': 창 모양');
+    assert.deepEqual([info.kind, info.title], [e.label, e.title], kind + ': 종류 이름과 제목');
+    assert.equal(info.rows.why?.value, reason, kind + ': 사유가 보인다');
+    assert.equal(info.rows.why?.label, '사유');
+    assert.ok(info.hasAppeal && info.hasSend && info.max === '1000', kind + ': 이의 신청 칸과 1000자 한도');
+    if (kind === 'warn') {
+      assert.ok(info.rows.what?.value.includes('막힌 것은 없어요'), '경고: 막는 것이 없다고 적는다');
+      assert.equal(info.rows.until, undefined, '경고: 기간 칸 없음');
+      assert.ok(info.hasClose && info.hasX && !info.hasLogout, '경고: 닫을 수 있는 창');
+    } else if (kind === 'restrict_write') {
+      assert.ok(info.rows.what?.value.includes('댓글·공감·담기') && info.rows.what?.value.includes('공유 만들기'), '쓰기 제한: 막는 것');
+      assert.ok(info.rows.allowed?.value.includes('둘러보기·감상') && info.rows.allowed?.value.includes('나만 보는 기록 쓰기'), '쓰기 제한: 할 수 있는 것');
+      assert.ok(info.rows.until?.value.includes('2099'), '쓰기 제한: 끝나는 때 ' + info.rows.until?.value);
+      assert.ok(info.hasClose && info.hasX && !info.hasLogout, '쓰기 제한: 닫을 수 있는 창');
+    } else {
+      assert.ok(info.rows.what?.value.includes('모든 쓰기'), kind + ': 막는 것');
+      assert.ok(!info.hasClose && !info.hasX && info.hasLogout, kind + ': 닫을 수 없는 안내 화면과 로그아웃');
+      if (kind === 'suspend') {
+        assert.ok(info.text.includes('정지 중에는 러브트리를 쓸 수 없어요') && info.rows.until?.value.includes('2099'), '정지: 안내와 끝나는 때');
+      } else if (kind === 'suspend_permanent') {
+        assert.ok(info.text.includes('영구 정지는 끝나는 날이 없어요') && info.rows.until?.value === '끝나는 날 없음', '영구 정지: 끝나는 날 없음');
+      } else {
+        assert.ok(info.text.includes('계정 자료는') && info.text.includes('지워져요'), '강제 탈퇴: 자료 삭제 안내');
+        assert.ok(info.rows.until?.value.includes('보관한 뒤 지워요'), '강제 탈퇴: 보관 기간');
+      }
+      await p.keyboard.press('Escape');
+      await p.waitForTimeout(150);
+      assert.equal(await p.evaluate(() => document.getElementById('rightsDialog').open), true, kind + ': Escape 로 닫히지 않는다');
+    }
+    if (!e.screen) {
+      await p.keyboard.press('Escape');
+      await p.waitForFunction(() => !document.getElementById('rightsDialog').open, null, { timeout: 3000 });
+    }
+  }
+
+  // 2) 제재가 없으면 자동 창이 없고, 내 메뉴에 [내 자료와 도움] 옆 '내 권리'가 있다.
+  await lift();
+  await up(dev);
+  await p.waitForTimeout(350);
+  assert.equal(await p.evaluate(() => document.getElementById('rightsDialog').open), false, '제재가 없으면 자동 안내 없음');
+  await p.locator('#meGo').click();
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  const menu = await p.evaluate(() => ({
+    headings: [...document.querySelectorAll('#mine .mnG')].map((x) => x.textContent.trim()),
+    items: ['rtMenuSanction', 'rtMenuAi', 'rtMenuHides'].map((id) => document.getElementById(id)?.innerText.replace(/\s+/g, ' ').trim() || ''),
+    hasMyData: !!document.getElementById('mdExport')
+  }));
+  assert.ok(menu.headings.includes('내 자료와 도움') && menu.headings.includes('내 권리'), '설정에 내 자료와 도움 옆 내 권리');
+  assert.deepEqual(menu.items, ['이의 신청', 'AI 회원의 반응', '안 보기로 한 것'], '내 권리 세 항목');
+  assert.ok(menu.hasMyData, '기존 내 자료와 도움은 그대로');
+  await p.locator('#rtMenuSanction').click();
+  await waitSanction(p);
+  assert.ok((await p.locator('#rightsDialog').innerText()).includes('지금은 받은 제재가 없어요.'), '제재 없음 안내');
+  await p.locator('#rtClose').click();
+  await p.waitForFunction(() => !document.getElementById('rightsDialog').open);
+
+  // 3) 이의 신청: 1000자 한도 · 실패하면 글이 남음 · 연달아 눌러도 한 번만 · 보냄 뒤 기다림 상태
+  await apply('restrict_write', { reason: '제재 사유 테스트', endsAt: FUTURE });
+  await up(dev);
+  await waitSanction(p);
+  assert.equal(await p.locator('#rtAppealBody').getAttribute('maxlength'), '1000');
+  await p.locator('#rtAppealBody').fill('가'.repeat(1000));
+  assert.equal((await p.locator('#rtAppealBody').inputValue()).length, 1000);
+  assert.equal((await p.locator('#rightsDialog .rtCount').innerText()).replace(/\s+/g, ''), '1000/1000자', '이의 신청 글자 수 안내');
+  failRule = (path, method) => path === '/api/community/me/sanction/appeal' && method === 'POST';
+  await p.locator('#rtAppealBody').fill('  제재가 억울합니다  ');
+  await p.locator('#rtAppealSend').click();
+  await p.waitForFunction(() => (document.getElementById('rtAppealErr')?.textContent || '').length > 0, null, { timeout: 8000 });
+  assert.equal(await p.locator('#rtAppealErr').textContent(), '이의 신청을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.', '실패 까닭을 쉬운 말로');
+  assert.equal(await p.locator('#rtAppealBody').inputValue(), '  제재가 억울합니다  ', '실패하면 쓴 글이 남는다');
+  assert.equal(await p.locator('#rtAppealSend').isEnabled(), true, '실패하면 다시 보낼 수 있다');
+  assert.equal((await repo.listAppeals({ productId: P, subjectId: S })).length, 0, '실패하면 신청이 남지 않는다');
+  failRule = null;
+  const apCalls = () => server.calls.filter((c) => c.path === '/api/community/me/sanction/appeal' && c.method === 'POST').length;
+  const beforeSend = apCalls();
+  await p.evaluate(() => { const b = document.getElementById('rtAppealSend'); b.click(); b.click(); });
+  await p.waitForFunction(() => document.getElementById('rtAppealState')?.dataset.appealState === 'open', null, { timeout: 8000 });
+  await p.waitForTimeout(200);
+  assert.equal(apCalls(), beforeSend + 1, '두 번 눌러도 한 번만 보낸다');
+  const stateOpen = await p.locator('#rtAppealState').innerText();
+  assert.ok(stateOpen.includes('기다리는 중'), '보낸 뒤 기다림 상태: ' + stateOpen);
+  assert.equal(await p.locator('#rtAppealBody').count(), 0, '이미 보낸 제재에는 글 칸이 없다');
+  const appeals = await repo.listAppeals({ productId: P, subjectId: S });
+  assert.equal(appeals.length, 1); assert.equal(appeals[0].body, '제재가 억울합니다', '앞뒤 공백을 뺀 글만 보낸다');
+
+  // 4) 이미 보낸 제재에 다시 보내면 이미 보냄 안내와 지금 상태를 보여 준다.
+  await lift();
+  await apply('restrict_write', { reason: '이미 보냄 시험', endsAt: FUTURE });
+  await up(dev);
+  await waitSanction(p);
+  const active = await repo.currentSanction({ productId: P, subjectId: S });
+  const existing = await repo.createAppeal({ productId: P, subjectId: S, sanctionId: active.id, body: '먼저 보낸 이의', at: nowIso() });
+  await p.locator('#rtAppealBody').fill('다시 보내 보기');
+  await p.locator('#rtAppealSend').click();
+  await p.waitForFunction(() => document.getElementById('rtAppealErr')?.textContent === '이 제재에는 이미 이의 신청을 보냈어요.', null, { timeout: 8000 });
+  assert.equal(await p.locator('#rtAppealState').getAttribute('data-appeal-state'), 'open', '이미 보냄: 기다림 상태');
+  assert.ok((await p.locator('#rtAppealState').innerText()).includes('기다리는 중'));
+
+  // 5) 거절과 까닭 · 받아들임 상태
+  await repo.decideAppeal({ productId: P, appealId: existing.id, status: 'rejected', reason: '증거가 부족해요', actorSubjectId: 'admin', at: nowIso() });
+  await up(dev);
+  await waitSanction(p);
+  assert.equal(await p.locator('#rtAppealState').getAttribute('data-appeal-state'), 'rejected');
+  assert.equal(await p.locator('#rtAppealState').innerText(), '이의 신청을 거절했어요. 까닭: 증거가 부족해요', '거절과 까닭');
+  assert.equal(await p.locator('#rtAppealBody').count(), 0);
+  await lift();
+  await apply('restrict_write', { reason: '받아들임 시험', endsAt: FUTURE });
+  await up(dev);
+  await waitSanction(p);
+  const active2 = await repo.currentSanction({ productId: P, subjectId: S });
+  const appeal2 = await repo.createAppeal({ productId: P, subjectId: S, sanctionId: active2.id, body: '받아 주세요', at: nowIso() });
+  await repo.decideAppeal({ productId: P, appealId: appeal2.id, status: 'accepted', reason: '확인 결과 잘못이 없었어요', actorSubjectId: 'admin', at: nowIso() });
+  await up(dev);
+  await waitSanction(p);
+  assert.equal(await p.locator('#rtAppealState').getAttribute('data-appeal-state'), 'accepted');
+  assert.ok((await p.locator('#rtAppealState').innerText()).includes('받아들였어요'), '받아들임 상태');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.getElementById('rightsDialog').open);
+
+  // 6) AI 회원의 반응: 같은 뜻의 범위(모두 받기 · 댓글은 빼기), 실패하면 스위치가 원래대로 돌아오고 까닭을 알린다.
+  await lift();
+  await repo.setAiReactionSettings({ productId: P, subjectId: S, receiveAi: true, scope: 'all' });
+  await up(dev);
+  await p.locator('#meGo').click();
+  await p.locator('#rtMenuAi').click();
+  await p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
+  const ai0 = await p.evaluate(() => ({
+    checked: document.getElementById('rtAiSwitch').getAttribute('aria-checked'), label: document.getElementById('rtAiSwitch').innerText.trim(), role: document.getElementById('rtAiSwitch').getAttribute('role'),
+    scopeHidden: document.getElementById('rtAiScope').hidden,
+    radios: [...document.querySelectorAll('#rtAiScope [data-scope]')].map((b) => [b.dataset.scope, b.innerText.trim(), b.getAttribute('aria-checked'), b.getAttribute('role')]),
+    text: document.getElementById('rightsDialog').innerText
+  }));
+  assert.deepEqual([ai0.checked, ai0.label, ai0.role, ai0.scopeHidden], ['true', '받음', 'switch', false], 'AI 반응 기본 받음');
+  assert.deepEqual(ai0.radios, [['all', '모두 받기', 'true', 'radio'], ['no_comments', '댓글은 빼기', 'false', 'radio']], '4.1 과 같은 두 범위');
+  assert.ok(ai0.text.includes('공감·댓글·담기') && ai0.text.includes('이미 받은 AI 댓글은 지우지 않고 숨겨요'), '범위 뜻을 화면에 적는다');
+  await p.locator('#rtAiScope [data-scope=no_comments]').click();
+  await p.waitForFunction(() => document.querySelector('#rtAiScope [data-scope=no_comments]')?.getAttribute('aria-checked') === 'true', null, { timeout: 8000 });
+  assert.equal((await repo.getAiReactionSettings({ productId: P, subjectId: S })).scope, 'no_comments', '댓글은 빼기 저장');
+  failRule = (path, method) => path === '/api/community/me/ai-reactions' && method === 'PUT';
+  await p.locator('#rtAiSwitch').click();
+  await p.waitForFunction(() => (document.getElementById('rtAiErr')?.textContent || '').length > 0, null, { timeout: 8000 });
+  assert.equal(await p.locator('#rtAiErr').textContent(), 'AI 회원의 반응 설정을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.', '스위치 실패 까닭');
+  assert.deepEqual([await p.locator('#rtAiSwitch').getAttribute('aria-checked'), (await p.locator('#rtAiSwitch').innerText()).trim()], ['true', '받음'], '실패하면 스위치가 원래대로 돌아온다');
+  assert.equal(await p.locator('#rtAiScope').isHidden(), false, '실패하면 범위 칸도 원래대로 보인다');
+  assert.deepEqual(await repo.getAiReactionSettings({ productId: P, subjectId: S }), { receiveAi: true, scope: 'no_comments' }, '실패하면 서버 값도 그대로');
+  failRule = null;
+  await p.locator('#rtAiSwitch').click();
+  await p.waitForFunction(() => document.getElementById('rtAiSwitch')?.getAttribute('aria-checked') === 'false', null, { timeout: 8000 });
+  assert.deepEqual([(await p.locator('#rtAiSwitch').innerText()).trim(), await p.locator('#rtAiScope').isHidden()], ['안 받음', true], '끄면 안 받음·범위 숨김');
+  assert.deepEqual(await repo.getAiReactionSettings({ productId: P, subjectId: S }), { receiveAi: false, scope: 'no_comments' });
+  await up(dev);
+  await p.locator('#meGo').click();
+  await p.locator('#rtMenuAi').click();
+  await p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
+  assert.equal(await p.locator('#rtAiSwitch').getAttribute('aria-checked'), 'false', '다시 열어도 안 받음이 남는다');
+  await p.locator('#rtAiSwitch').click();
+  await p.waitForFunction(() => document.getElementById('rtAiSwitch')?.getAttribute('aria-checked') === 'true', null, { timeout: 8000 });
+  await p.locator('#rtAiScope [data-scope=all]').click();
+  await p.waitForFunction(() => document.querySelector('#rtAiScope [data-scope=all]')?.getAttribute('aria-checked') === 'true', null, { timeout: 8000 });
+  assert.deepEqual(await repo.getAiReactionSettings({ productId: P, subjectId: S }), { receiveAi: true, scope: 'all' });
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.getElementById('rightsDialog').open);
+
+  // 7) 안 보기로 한 것: 트리·순간·사람을 나눠 보이고 '차단한 러비'와 다르다고 적는다 · 실패하면 남고 다시 보기는 풀린다.
+  await repo.upsertViewerHide({ productId: P, subjectId: S, kind: 'tree', itemId: 'hide-tree-1', title: '가린 트리', hiddenAt: nowIso() });
+  await repo.upsertViewerHide({ productId: P, subjectId: S, kind: 'moment', itemId: 'hide-moment-1', title: '가린 순간', hiddenAt: nowIso() });
+  await repo.upsertViewerHide({ productId: P, subjectId: S, kind: 'owner', itemId: 'hidden_lovee', title: '', hiddenAt: nowIso() });
+  await up(dev);
+  await p.evaluate(() => Safe.ready());
+  await p.waitForFunction(() => Safe.hidesTree('hide-tree-1') && Safe.hidesMoment('hide-moment-1') && Safe.hidesWho('hidden_lovee'), null, { timeout: 8000 });
+  await p.locator('#meGo').click();
+  await p.locator('#rtMenuHides').click();
+  await p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 3, null, { timeout: 8000 });
+  const hidesUi = await p.evaluate(() => {
+    const dlg = document.getElementById('rightsDialog'), note = dlg.querySelector('.rtNote')?.textContent || '';
+    const groups = [...dlg.querySelectorAll('.rtGroup')].map((g) => ({
+      kind: g.dataset.kind, heading: g.querySelector('h3')?.innerText.replace(/\s+/g, ' ').trim() || '',
+      rows: [...g.querySelectorAll('.rtHideRow')].map((r) => ({ title: r.querySelector('b')?.textContent || '', button: r.querySelector('button')?.textContent.trim() || '', aria: r.querySelector('button')?.getAttribute('aria-label') || '' }))
+    }));
+    return { note, groups };
+  });
+  assert.ok(hidesUi.note.includes('차단한 러비') && hidesUi.note.includes('달라요'), '차단한 러비와 다른 것임을 쉬운 말로');
+  assert.deepEqual(hidesUi.groups.map((g) => [g.kind, g.heading]), [['tree', '트리 1'], ['moment', '순간 1'], ['owner', '사람 1']], '트리·순간·사람으로 나눠 보인다');
+  assert.deepEqual(hidesUi.groups.map((g) => g.rows[0].title), ['가린 트리', '가린 순간', '@hidden_lovee']);
+  assert.ok(hidesUi.groups.every((g) => g.rows[0].button === '다시 보기' && g.rows[0].aria.includes('다시 보기')), '다시 보기 단추와 읽기 이름');
+  failRule = (path, method) => path.startsWith('/api/community/me/viewer-hides/') && method === 'DELETE';
+  await p.locator('#rightsDialog li[data-kind="tree"] button').click();
+  await p.waitForFunction(() => (document.getElementById('rtHidesErr')?.textContent || '').length > 0, null, { timeout: 8000 });
+  assert.equal(await p.locator('#rtHidesErr').textContent(), '다시 보게 하지 못했어요. 잠시 뒤 다시 시도해 주세요.', '다시 보기 실패 까닭');
+  assert.equal(await p.locator('#rightsDialog li[data-kind="tree"]').count(), 1, '실패하면 줄이 남는다');
+  assert.equal(await p.locator('#rightsDialog li[data-kind="tree"] button').isEnabled(), true, '실패하면 다시 누를 수 있다');
+  assert.equal((await repo.listViewerHides({ productId: P, subjectId: S })).length, 3, '실패하면 서버 목록 그대로');
+  failRule = null;
+  await p.locator('#rightsDialog li[data-kind="tree"] button').click();
+  await p.waitForFunction(() => !document.querySelector('#rightsDialog li[data-kind="tree"]'), null, { timeout: 8000 });
+  assert.equal(await p.locator('#rtHidesNotice').textContent(), '다시 보게 했어요.');
+  assert.equal(await p.evaluate(() => Safe.hidesTree('hide-tree-1')), false, '다시 보기를 누르면 이 화면의 가림도 풀린다(트리)');
+  await p.locator('#rightsDialog li[data-kind="moment"] button').click();
+  await p.waitForFunction(() => !document.querySelector('#rightsDialog li[data-kind="moment"]'), null, { timeout: 8000 });
+  assert.equal(await p.evaluate(() => Safe.hidesMoment('hide-moment-1')), false, '다시 보기를 누르면 이 화면의 가림도 풀린다(순간)');
+  await p.locator('#rightsDialog li[data-kind="owner"] button').click();
+  await p.waitForFunction(() => !document.querySelector('#rightsDialog li[data-kind="owner"]'), null, { timeout: 8000 });
+  assert.equal(await p.evaluate(() => Safe.hidesWho('hidden_lovee')), false, '다시 보기를 누르면 이 화면의 가림도 풀린다(사람)');
+  assert.deepEqual(await repo.listViewerHides({ productId: P, subjectId: S }), [], '서버 목록이 빈다');
+  const emptyGroups = await p.evaluate(() => [...document.querySelectorAll('#rightsDialog .rtGroup')].map((g) => [g.dataset.kind, g.querySelectorAll('.rtHideRow').length, g.querySelector('.rtEmpty')?.textContent || '']));
+  assert.deepEqual(emptyGroups, [['tree', 0, '없어요.'], ['moment', 0, '없어요.'], ['owner', 0, '없어요.']], '빈 갈래 안내');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.getElementById('rightsDialog').open);
+
+  // 8) 키보드: Enter 로 내 권리를 열고 Escape 로 닫으면 연 자리로 초점이 돌아온다.
+  await p.locator('#meGo').focus();
+  await p.keyboard.press('Enter');
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.locator('#rtMenuAi').focus();
+  await p.keyboard.press('Enter');
+  await p.waitForFunction(() => document.getElementById('rightsDialog')?.open && document.getElementById('rightsDialog').dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
+  assert.equal(await p.evaluate(() => document.getElementById('rightsDialog').contains(document.activeElement)), true, '키보드로 연 창 안에 초점');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.getElementById('rightsDialog').open);
+  await p.waitForFunction(() => document.activeElement?.id === 'meGo', null, { timeout: 3000 });
+  const expectedErrors = dev.errors.filter((e) => !/Failed to load resource: the server responded with a status of (409|500)/.test(e));
+  assert.deepEqual(expectedErrors, [], '기능 시험: 콘솔 오류 0(일부러 만든 409·500 제외)');
+  await dev.ctx.close();
+
+  // 9) 손님: 권리 창·메뉴가 없고 권리 서버 길을 부르지 않는다.
+  await repo.setAiReactionSettings({ productId: P, subjectId: S, receiveAi: true, scope: 'all' });
+  await repo.upsertViewerHide({ productId: P, subjectId: S, kind: 'tree', itemId: 'hide-tree-1', title: '가린 트리', hiddenAt: nowIso() });
+  await repo.upsertViewerHide({ productId: P, subjectId: S, kind: 'moment', itemId: 'hide-moment-1', title: '가린 순간', hiddenAt: nowIso() });
+  await repo.upsertViewerHide({ productId: P, subjectId: S, kind: 'owner', itemId: 'hidden_lovee', title: '', hiddenAt: nowIso() });
+  await apply('restrict_write', { reason: '너비 시험', endsAt: FUTURE });
+  const mark = server.calls.length;
+  const guest = await heroGuest(browser, server.origin, 390, '/v51/');
+  guest.p.on('console', (m) => { if (m.type() === 'error') guest.errors.push('console ' + m.text()); });
+  await guest.p.waitForFunction(() => typeof Rights === 'object' && typeof Store === 'object' && Store.nick === '' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await guest.p.waitForTimeout(350);
+  const guestFacts = await guest.p.evaluate(() => ({
+    open: document.getElementById('rightsDialog')?.open || false,
+    hasMenu: !!document.querySelector('#mine #rtMenuSanction, #rtMenuSanction'),
+    hasRows: !!document.querySelector('#rightsDialog .rtRow')
+  }));
+  assert.deepEqual(guestFacts, { open: false, hasMenu: false, hasRows: false }, '손님에게 권리 창·메뉴 없음');
+  const guestCalls = server.calls.slice(mark).filter((c) => ['/api/community/me/sanction', '/api/community/me/ai-reactions', '/api/community/me/viewer-hides'].includes(c.path));
+  assert.deepEqual(guestCalls, [], '손님은 권리 서버 길을 부르지 않는다');
+  assert.deepEqual(guest.errors, [], '손님 첫 화면 콘솔 오류 0');
+  await guest.ctx.close();
+
+  // 10) 360·390·1366: 제재 안내 · AI 설정 · 안 보기 목록과 내 메뉴가 넘치지 않고 누름 칸 44px · 콘솔 오류 0
+  for (const width of [360, 390, 1366]) {
+    const m = await device(browser, server.origin, { width });
+    const q = m.p;
+    q.on('console', (msg) => { if (msg.type() === 'error') m.errors.push('console ' + msg.text()); });
+    await up(m);
+    await waitSanction(q);
+    await q.mouse.move(0, 0);
+    const sAudit = await dialogAudit(q);
+    assert.ok(sAudit.over.doc <= 0 && sAudit.over.box <= 0, width + ': 제재 창 가로 넘침 0 ' + JSON.stringify(sAudit.over));
+    assert.deepEqual(sAudit.over.out, [], width + ': 제재 창 밖으로 넘친 것 0');
+    assert.ok(sAudit.names.length >= 4, width + ': 제재 창 누름 칸 수 ' + sAudit.names.length);
+    for (const [phase, hits] of [['위', sAudit.top], ['아래', sAudit.bot]]) {
+      assert.ok(hits.overflowX <= 0, width + ' 제재 창 ' + phase + ' 넘침 ' + hits.overflowX);
+      assert.deepEqual(hits.small, [], width + ' 제재 창 ' + phase + ' 누름 칸 44px');
+      assert.deepEqual(hits.misses, [], width + ' 제재 창 ' + phase + ' 가리는 것 0');
+      assert.deepEqual(hits.overlaps, [], width + ' 제재 창 ' + phase + ' 겹침 0');
+    }
+    await q.keyboard.press('Escape');
+    await q.waitForFunction(() => !document.getElementById('rightsDialog').open, null, { timeout: 3000 });
+    await q.locator('#meGo').click();
+    await q.locator('#mine[open]').waitFor({ timeout: 5000 });
+    await q.mouse.move(0, 0);
+    const mineOver = await q.evaluate(() => {
+      const box = document.getElementById('mine'), r = box.getBoundingClientRect(), out = [];
+      for (const el of box.querySelectorAll('*')) { const b = el.getBoundingClientRect(); if (b.width && (b.left < r.left - 1 || b.right > r.right + 1)) out.push(el.tagName + '.' + el.className); }
+      return { doc: document.documentElement.scrollWidth - innerWidth, box: box.scrollWidth - box.clientWidth, out: out.slice(0, 5) };
+    });
+    assert.ok(mineOver.doc <= 0 && mineOver.box <= 0, width + ': 내 메뉴 가로 넘침 0');
+    assert.deepEqual(mineOver.out, [], width + ': 내 메뉴 밖으로 넘친 것 0');
+    const mineHits = await q.evaluate(auditHitOwners, { within: '#mine' });
+    assert.ok(mineHits.count >= 8 && mineHits.overflowX <= 0, width + ': 내 메뉴 누름 칸 수·넘침');
+    assert.deepEqual([mineHits.small, mineHits.misses, mineHits.overlaps], [[], [], []], width + ': 내 메뉴 44px·가림·겹침 0');
+    await q.locator('#rtMenuAi').click();
+    await q.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
+    await q.mouse.move(0, 0);
+    const aAudit = await dialogAudit(q);
+    assert.ok(aAudit.over.doc <= 0 && aAudit.over.box <= 0, width + ': AI 설정 창 가로 넘침 0 ' + JSON.stringify(aAudit.over));
+    assert.deepEqual(aAudit.over.out, [], width + ': AI 설정 창 밖으로 넘친 것 0');
+    assert.ok(aAudit.names.length >= 4, width + ': AI 설정 창 누름 칸 수 ' + aAudit.names.length);
+    for (const [phase, hits] of [['위', aAudit.top], ['아래', aAudit.bot]]) {
+      assert.ok(hits.overflowX <= 0, width + ' AI 설정 창 ' + phase + ' 넘침 ' + hits.overflowX);
+      assert.deepEqual(hits.small, [], width + ' AI 설정 창 ' + phase + ' 누름 칸 44px');
+      assert.deepEqual(hits.misses, [], width + ' AI 설정 창 ' + phase + ' 가리는 것 0');
+      assert.deepEqual(hits.overlaps, [], width + ' AI 설정 창 ' + phase + ' 겹침 0');
+    }
+    await q.keyboard.press('Escape');
+    await q.waitForFunction(() => !document.getElementById('rightsDialog').open, null, { timeout: 3000 });
+    await q.locator('#meGo').click();
+    await q.locator('#rtMenuHides').click();
+    await q.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 3, null, { timeout: 8000 });
+    await q.mouse.move(0, 0);
+    const hAudit = await dialogAudit(q);
+    assert.ok(hAudit.over.doc <= 0 && hAudit.over.box <= 0, width + ': 안 보기 창 가로 넘침 0 ' + JSON.stringify(hAudit.over));
+    assert.deepEqual(hAudit.over.out, [], width + ': 안 보기 창 밖으로 넘친 것 0');
+    assert.ok(hAudit.names.length >= 4, width + ': 안 보기 창 누름 칸 수 ' + hAudit.names.length);
+    for (const [phase, hits] of [['위', hAudit.top], ['아래', hAudit.bot]]) {
+      assert.ok(hits.overflowX <= 0, width + ' 안 보기 창 ' + phase + ' 넘침 ' + hits.overflowX);
+      assert.deepEqual(hits.small, [], width + ' 안 보기 창 ' + phase + ' 누름 칸 44px');
+      assert.deepEqual(hits.misses, [], width + ' 안 보기 창 ' + phase + ' 가리는 것 0');
+      assert.deepEqual(hits.overlaps, [], width + ' 안 보기 창 ' + phase + ' 겹침 0');
+    }
+    await q.keyboard.press('Escape');
+    await q.waitForFunction(() => !document.getElementById('rightsDialog').open, null, { timeout: 3000 });
+    assert.deepEqual(m.errors, [], width + ': 화면·콘솔 오류 0');
+    await m.ctx.close();
   }
 });
