@@ -78,7 +78,7 @@ const Memo=(()=>{
  function write({from='',loose='',text='',node}){
    if(writer||!from&&!loose)return;
    const r=node.getBoundingClientRect(),room=$('treeShape').getBoundingClientRect(),in2=r.left>=room.left-2&&r.right<=room.right+2&&r.top>=room.top-2&&r.bottom<=room.bottom+60,sheet=LT.el('div','paper writer'),input=LT.el('textarea');
-   writer=sheet;input.value=text;input.maxLength=160;input.rows=1;input.placeholder=T('note');input.ariaLabel=T('note');sheet.append(input);document.body.append(sheet);
+   writer=sheet;input.value=text;input.maxLength=2000;input.rows=1;input.placeholder=T('note');input.ariaLabel=T('note');sheet.append(input);document.body.append(sheet);
    const from0=in2?room.left+6:10,to0=in2?room.right-6:innerWidth-10,w=Math.min(to0-from0,Math.max(240,r.width));
    sheet.style.cssText='width:'+w+'px;left:'+clamp(r.left,from0,to0-w)+'px;top:'+clamp(r.top,10,innerHeight-150)+'px';
    const grow=()=>{input.style.height='0';input.style.height=Math.min(150,input.scrollHeight)+'px'};

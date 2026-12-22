@@ -1590,3 +1590,142 @@ test('#3093 순간 옮기기: 옮긴 순간의 메모가 받는 트리의 서버
   await b.call('move', { treeKey: one, momentKey: 'ccccccccccc', toKey: two });
   assert.equal((await serverExtras(server, two)).moments.ccccccccccc?.memo, '옮길 메모');
 });
+
+// #3113: 4.1 기록을 5 에서 고쳐도, 고치지 않은 값은 그대로다.
+test('#3113 4.1 가지·긴 한마디·소수 구간을 5 에서 고쳐도 고치지 않은 값은 그대로다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const b = await boot(server.origin);
+  await b.login();
+  const stamp = '2026-12-01T00:00:00.000Z';
+  const yt = `https://www.youtube.com/watch?v=${VIDEO}`;
+  const note300 = '다'.repeat(300);
+  const note500 = '가'.repeat(200) + '😊' + '나'.repeat(298);
+  const edited = '라' + note500.slice(1);
+  const memoLong = '메'.repeat(178) + '😊';
+  const memoEdited = '모'.repeat(398) + '😊';
+  const row = (id, parentId, extra = {}) => ({
+    id, parentId, title: extra.title, note: extra.note ?? '', emotion: '설렘', date: '2026-12-01',
+    url: extra.url || yt, relation: extra.relation ?? '', links: extra.links || [], createdAt: extra.createdAt || stamp,
+    ...(extra.startSeconds != null ? { startSeconds: extra.startSeconds, endSeconds: extra.endSeconds } : {})
+  });
+  const tree = {
+    id: 'keep41tree', subject: '긴기록', title: '긴 기록', openView: 'tree',
+    coverMomentId: 'keep-root', coverDesign: 'texture-1', coverMode: 'design', flyStyle: 'timeline',
+    inbox: false, createdAt: stamp, updatedAt: stamp,
+    mapLayout: { views: { network: { points: { 'keep-root': [0.1, 0.2], 'keep-a': [0.3, 0.4] }, hubs: { a1: [0.5, 0.6] } } } },
+    moments: [
+      row('keep-root', null, { title: '뿌리', note: note300, createdAt: '2026-12-01T00:00:00.000Z' }),
+      row('keep-a', 'keep-root', { title: '가지 하나', note: note500, relation: '첫 가지', links: ['keep-c'], startSeconds: 10, endSeconds: 21, createdAt: '2026-12-02T00:00:00.000Z' }),
+      row('keep-b', 'keep-root', { title: '가지 둘', note: '둘째', relation: '둘째 가지', links: ['keep-a'], startSeconds: 4, endSeconds: 12, createdAt: '2026-12-03T00:00:00.000Z' }),
+      row('keep-c', 'keep-root', { title: '가지 셋', note: '셋째', relation: '셋째 가지', links: ['keep-a'], createdAt: '2026-12-04T00:00:00.000Z' }),
+      row('keep-vimeo', 'keep-root', { title: '영상 밖', note: '밖', url: 'https://vimeo.com/123456', relation: '바깥', createdAt: '2026-12-05T00:00:00.000Z' })
+    ]
+  };
+  const line = {
+    id: 'keep41line', subject: '한줄', title: '한 줄', openView: 'tree', coverMomentId: '', coverDesign: '',
+    inbox: false, createdAt: stamp, updatedAt: stamp,
+    moments: [
+      row('line-a', null, { title: '앞', note: '앞자리', createdAt: '2026-12-01T00:00:00.000Z' }),
+      row('line-b', 'line-a', { title: '뒤', note: '뒷자리', createdAt: '2026-12-02T00:00:00.000Z' })
+    ]
+  };
+  const opened = await b.context.fetch('/api/workspace?features=bound-writes');
+  const ws = await opened.json();
+  const seeded = await b.context.fetch('/api/workspace', {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ state: { version: 1, trees: [tree, line], prefs: {} }, expectedRevision: ws.revision, clientKey: 'v41-keep-3113', expectedSubject: ws.subject })
+  });
+  assert.equal(seeded.status, 200, await seeded.text());
+  const extraPut = await b.context.fetch('/api/v5/tree-extras', {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      treeId: 'keep41tree',
+      extras: {
+        skin: 'mind',
+        looks: { gauge: 'heart' },
+        moments: { 'keep-a': { start: 10.25, hit: 11.5, end: 20.5, whole: false, memo: memoLong } }
+      }
+    })
+  });
+  assert.equal(extraPut.status, 200);
+  await b.call('current');
+  const before = (await b.call('tree', { treeKey: 'keep41tree' })).moments.map((m) => m.momentKey);
+  assert.deepEqual(before, ['keep-root', 'keep-a', 'keep-b', 'keep-c'], '유튜브가 아닌 순간은 5 에 없고, 처음 보는 순서는 저장된 차례다');
+
+  await b.call('change', { treeKey: 'keep41tree', momentKey: 'keep-a', change: { note: edited } });
+  await b.call('order', { treeKey: 'keep41tree', keys: ['keep-root', 'keep-c', 'keep-a', 'keep-b'] });
+  await b.call('add', { treeKey: 'keep41tree', moments: [moment('keep-new11')] });
+  await b.call('remove', { treeKey: 'keep41tree', momentKey: 'keep-b' });
+  await b.call('rename', { treeKey: 'keep41tree', name: '긴 기록 둘' });
+  await b.call('change', { treeKey: 'keep41line', momentKey: 'line-b', change: { memo: memoEdited } });
+  await b.call('order', { treeKey: 'keep41line', keys: ['line-b', 'line-a'] });
+
+  const saved = (await server.workspace('subject-a')).doc;
+  assert.doesNotThrow(() => validateState(saved));
+  const got = saved.trees.find((x) => x.id === 'keep41tree');
+  const by = new Map(got.moments.map((m) => [m.id, m]));
+  const ex = await serverExtras(server, 'keep41tree');
+  const other = await boot(server.origin);
+  await other.login();
+  await other.call('current');
+  const seen = (await other.call('tree', { treeKey: 'keep41tree' })).moments.map((m) => m.momentKey);
+  const lined = saved.trees.find((x) => x.id === 'keep41line');
+  const lineBy = new Map(lined.moments.map((m) => [m.id, m]));
+  const lineEx = await serverExtras(server, 'keep41line');
+  const html = await readFile(ROOT + 'public/v5/index.html', 'utf8');
+  const html51 = await readFile(ROOT + 'public/v51/index.html', 'utf8');
+  const compose = await readFile(ROOT + 'public/v5/compose/compose.js', 'utf8');
+  const paper = await readFile(ROOT + 'public/v5/memo.js', 'utf8');
+  const sentence = (file) => /id="sentence"[^>]*maxlength="500"/.test(file);
+  const memoBox = (file) => /id="memo"[^>]*maxlength="2000"/.test(file);
+  assert.deepEqual({
+    note300: by.get('keep-root').note,
+    note500: by.get('keep-a').note,
+    noteShort: by.get('keep-c').note,
+    parents: ['keep-root', 'keep-a', 'keep-c', 'keep-vimeo', 'keep-new11'].map((id) => [id, by.get(id).parentId]),
+    relations: ['keep-a', 'keep-c', 'keep-vimeo'].map((id) => [id, by.get(id).relation]),
+    links: ['keep-a', 'keep-c'].map((id) => [id, by.get(id).links]),
+    emotions: by.get('keep-a').emotion,
+    dates: by.get('keep-a').date,
+    titles: by.get('keep-a').title,
+    hidden: [by.get('keep-vimeo').url, by.get('keep-vimeo').note],
+    range: [by.get('keep-a').startSeconds, by.get('keep-a').endSeconds, by.has('keep-b')],
+    rangeB: [by.get('keep-c').startSeconds, by.get('keep-c').endSeconds],
+    fraction: [ex?.moments?.['keep-a']?.start, ex?.moments?.['keep-a']?.hit, ex?.moments?.['keep-a']?.end, ex?.moments?.['keep-a']?.whole],
+    memo: ex?.moments?.['keep-a']?.memo,
+    cover: [got.coverMomentId, got.coverDesign, got.coverMode, got.flyStyle],
+    map: got.mapLayout,
+    name: [got.title, got.subject],
+    order: seen,
+    gauge: ex?.looks?.gauge,
+    shown: ex?.looks?.shown,
+    lineParents: [lineBy.get('line-b').parentId, lineBy.get('line-a').parentId],
+    lineNotes: [lineBy.get('line-a').note, lineBy.get('line-b').note],
+    lineShown: lineEx?.looks?.shown,
+    lineMemo: lineEx?.moments?.['line-b']?.memo,
+    limits: [sentence(html), memoBox(html), sentence(html51), memoBox(html51), !compose.includes('.slice(0,44)') && !compose.includes('.slice(0,160)'), !paper.includes('maxLength=160')]
+  }, {
+    note300, note500: edited, noteShort: '셋째',
+    parents: [['keep-root', null], ['keep-a', 'keep-root'], ['keep-c', 'keep-root'], ['keep-vimeo', 'keep-root'], ['keep-new11', 'keep-root']],
+    relations: [['keep-a', '첫 가지'], ['keep-c', '셋째 가지'], ['keep-vimeo', '바깥']],
+    links: [['keep-a', ['keep-c']], ['keep-c', ['keep-a']]],
+    emotions: '설렘', dates: '2026-12-01', titles: '가지 하나',
+    hidden: ['https://vimeo.com/123456', '밖'],
+    range: [10, 21, false],
+    rangeB: [undefined, undefined],
+    fraction: [10.25, 11.5, 20.5, false],
+    memo: memoLong,
+    cover: ['keep-root', 'texture-1', 'design', 'timeline'],
+    map: { views: { network: { points: { 'keep-root': [0.1, 0.2], 'keep-a': [0.3, 0.4] }, hubs: { a1: [0.5, 0.6] } } } },
+    name: ['긴 기록 둘', '긴기록'],
+    order: ['keep-root', 'keep-c', 'keep-a', 'keep-new11'],
+    gauge: 'heart',
+    shown: ['keep-root', 'keep-c', 'keep-a', 'keep-new11'],
+    lineParents: [null, 'line-b'],
+    lineNotes: ['앞자리', '뒷자리'],
+    lineShown: undefined,
+    lineMemo: memoEdited,
+    limits: [true, true, true, true, true, true]
+  });
+});

@@ -175,7 +175,8 @@ const Composer=(()=>{
  }
  function words(){
    const text=id=>$(id).value.replace(/\s+/g,' ').trim();
-   return {note:text('sentence').slice(0,44),memo:text('memo').slice(0,160),shape:glyphs[selection]}
+   const clip=(v,most)=>Array.from(v).slice(0,most).join('');
+   return {note:clip(text('sentence'),500),memo:clip(text('memo'),2000),shape:glyphs[selection]}
  }
  async function keep(m){
    if(saving)return false;

@@ -27,7 +27,7 @@ const SampleApi=(()=>{
   const kept=Array.from(v).filter(c=>c==='\u200d'||!UNPRINTABLE.test(c)).join('').trim();
   return Array.from(kept).slice(0,most).join('');
  }
- function tidyMemo(v,most=160){
+ function tidyMemo(v,most=2000){
   if(typeof v!=='string')return '';
   const joined=v.split('\n').map(x=>tidy(x,most)).join('\n').replace(/\n{3,}/g,'\n\n');
   return Array.from(joined).slice(0,most).join('').trim();
@@ -54,7 +54,7 @@ const SampleApi=(()=>{
   // 순간 번호: 샘플이 만든 11자와, 2 연결에서 4.x 순간 아이디(80자까지)를 함께 받는다.
   if(!(typeof key==='string'&&/^[\w-]{1,80}$/.test(key))||used.has(key))key=token(8);
   used.add(key);
-  const memo=tidyMemo(m.memo),note=tidy(m.note,160);
+  const memo=tidyMemo(m.memo),note=tidy(m.note,500);
   const outRow={momentKey:key,id:m.id,start,hit,end,whole,out,note,memo,shape:tidy(m.shape,8),
    vertical:m.vertical===true,videoTitle:tidy(m.videoTitle,64)};
   // #3000 묶음 C: 쪽지 줄별 시각(ticks) · 담은 날(at) · 사람 · 연도 — 서버 표(lovetree_v5_tree_extras)와 같은 모양.
