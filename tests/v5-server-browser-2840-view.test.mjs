@@ -375,3 +375,114 @@ test('#3063 /v5/ 보드 꾸밈 지키기: 실 색이 새로 고친 뒤에도 남
   await press('yarn'); assert.deepEqual((await until((v) => v.yarn.c === 1, '고친 값')).yarn, { c: 1 });
   assert.deepEqual([...dev.errors, ...other.errors], [], '화면 오류 0');
 });
+
+test('#3113 긴 글은 보여주는 곳에서만 줄고, 160자 이하는 한 줄 그대로다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const long = '가'.repeat(180) + '😊' + '나'.repeat(40);
+  const short = '짧은 한마디';
+  const dev = await device(browser, server.origin, { width: 390 });
+  const { p } = dev;
+  const key = await p.evaluate(async ({ VIDEO, long, short }) => (await account.save({
+    name: '긴 글 트리', skin: 'mind',
+    moments: [
+      { momentKey: 'c4-moment-00001', id: VIDEO, start: 1, hit: 2, end: 5, whole: false, out: false, note: short, memo: '', shape: '하트', vertical: false, videoTitle: '첫 영상' },
+      { momentKey: 'c4-moment-00002', id: VIDEO, start: 6, hit: 7, end: 9, whole: false, out: false, note: long, memo: '메'.repeat(80) + '\n' + '모'.repeat(40), shape: '하트', vertical: false, videoTitle: '둘째 영상' }
+    ]
+  })).key, { VIDEO, long, short });
+  const lineOf = () => p.evaluate(() => {
+    const el = document.getElementById('seeLine'), r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    const next = document.getElementById('seeNext'), nr = next.getBoundingClientRect();
+    const hit = document.elementFromPoint(nr.left + nr.width / 2, nr.top + Math.min(nr.height / 2, 8));
+    return {
+      text: el.textContent, n: [...el.textContent].length, long: el.classList.contains('longRead'), white: s.whiteSpace,
+      right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), sw: el.scrollWidth - el.clientWidth,
+      iw: innerWidth,
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      next: !next.disabled && (next === hit || next.contains(hit))
+    };
+  });
+  await openTree(dev, key);
+  const brief = await lineOf();
+  assert.equal(brief.text, short, '짧은 한마디는 그대로');
+  assert.equal(brief.long, false, '160자 이하는 줄이지 않는다');
+  assert.equal(brief.white, 'nowrap', '짧은 글은 한 줄');
+  assert.ok(brief.h < 40, '짧은 글은 한 줄 높이다 ' + brief.h.toFixed(0));
+  await p.locator('#seeNext').click();
+  await p.waitForFunction((want) => document.getElementById('seeLine').textContent === want, long);
+  const full = await lineOf();
+  assert.equal(full.text, long, '감상에는 한마디가 잘리지 않고 들어 있다');
+  assert.equal(full.long, true, '긴 글만 줄을 바꾼다');
+  assert.equal(full.white, 'normal', '긴 글은 여러 줄');
+  assert.ok(full.h > brief.h + 20 && full.h < 220, '긴 글은 여러 줄로 접히고 칸을 넘지 않는다 ' + full.h.toFixed(0));
+  assert.ok(full.sw <= 2 && full.right <= full.iw + 1 && full.page <= 1, '긴 글이 화면 안에 있다 ' + full.right + '/' + full.iw);
+  assert.equal(full.next, true, '다음 순간 단추를 누를 수 있다');
+  await p.locator('#seeShape').click();
+  await p.locator('#shapeMenu button', { hasText: '그림책' }).first().click();
+  await p.waitForFunction(() => !!document.getElementById('treeShape').querySelector('.limeBox')?.shadowRoot?.querySelector('.volume'));
+  const book = await p.evaluate((want) => {
+    const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
+    root.querySelector('.jacket')?.click();
+    const el = root.querySelector('.volume strong'), r = el.getBoundingClientRect();
+    return { text: el.textContent, long: el.classList.contains('longRead'), right: r.right, w: r.width, clamp: getComputedStyle(el).webkitLineClamp };
+  }, long);
+  assert.ok(book.text.includes('😊'), '그림책에도 한마디 전체가 남아 있다');
+  assert.equal(book.long, true, '그림책의 긴 글만 줄을 제한한다');
+  assert.equal(book.clamp, '8');
+  assert.ok(book.right <= 391 && book.w < 220, '그림책 글이 쪽 안에 있다 ' + book.w.toFixed(0));
+  await p.locator('#seeShape').click();
+  await p.locator('#shapeMenu button', { hasText: '서재' }).first().click();
+  await p.waitForFunction(() => !!document.getElementById('treeShape').querySelector('.limeBox')?.shadowRoot?.querySelector('.shelfOpenBtn,.book-slot'));
+  await p.evaluate(() => {
+    const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
+    (root.querySelector('.shelfOpenBtn') || root.querySelector('.book-slot')).click();
+  });
+  await p.waitForFunction(() => {
+    const el = document.getElementById('treeShape').querySelector('.limeBox')?.shadowRoot?.querySelector('.svName');
+    return el && el.getClientRects().length > 0;
+  });
+  const shelf = await p.evaluate(() => {
+    const el = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.svName');
+    const r = el.getBoundingClientRect();
+    return { text: el.textContent, long: el.classList.contains('longRead'), right: r.right, w: r.width };
+  });
+  assert.ok(shelf.text.includes('😊'), '서재 제목에도 글 전체가 남아 있다');
+  assert.equal(shelf.long, true);
+  assert.ok(shelf.right <= 391 && shelf.w < 360, '서재 제목이 칸 안에 있다 ' + shelf.w.toFixed(0) + ' right ' + shelf.right.toFixed(0));
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await p.locator('#seeNext').click();
+  await p.waitForFunction((want) => document.getElementById('seeLine').textContent === want, long);
+  const on51 = await lineOf();
+  assert.equal(on51.long, true, '5.1 감상도 긴 글만 줄을 바꾼다');
+  assert.equal(on51.text, long);
+  assert.ok(on51.sw <= 2 && on51.right <= on51.iw + 1 && on51.h > 40 && on51.h < 220 && on51.page <= 1, '5.1 긴 글이 화면 안에 있다 ' + on51.right + '/' + on51.iw);
+  await p.locator('[data-do=add]').click();
+  await p.waitForFunction(() => !document.getElementById('composer').hidden);
+  await p.evaluate(() => { document.getElementById('detail').hidden = false; });
+  await p.waitForFunction(() => document.getElementById('memo')?.getClientRects().length);
+  const memo = await p.evaluate(() => {
+    const el = document.getElementById('memo');
+    const box = (v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); const r = el.getBoundingClientRect(); return { tag: el.tagName, tall: el.classList.contains('tall'), h: r.height, right: r.right }; };
+    const brief = box('짧은 메모');
+    const grown = box('메'.repeat(400));
+    el.value = '가'.repeat(1970); el.focus(); el.dispatchEvent(new Event('input', { bubbles: true }));
+    const left = document.getElementById('memoLeft');
+    const stay = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true });
+    const go = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    el.dispatchEvent(stay); el.dispatchEvent(go);
+    return { brief, grown, left: left.textContent, hidden: left.hidden, stay: stay.defaultPrevented, go: go.defaultPrevented };
+  });
+  assert.equal(memo.brief.tag, 'TEXTAREA');
+  assert.equal(memo.brief.tall, false, '짧은 메모는 한 줄 칸');
+  assert.ok(memo.brief.h <= 56 && memo.brief.h >= 40, '짧은 메모 높이 ' + memo.brief.h.toFixed(0));
+  assert.equal(memo.grown.tall, true, '긴 메모는 여러 줄');
+  assert.ok(memo.grown.h > memo.brief.h && memo.grown.h <= 180 && memo.grown.right <= 391, '메모 칸이 화면 안에 있다');
+  assert.equal(memo.hidden, false);
+  assert.match(memo.left, /^\d+$/, '남은 수는 숫자만');
+  assert.ok(Number(memo.left) <= 40 && Number(memo.left) >= 0, '한도에 가까울 때만 ' + memo.left);
+  assert.equal(memo.stay, false, '한글 조합 중 Enter 는 저장하지 않는다');
+  assert.equal(memo.go, true, 'Enter 는 저장으로 간다');
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
+});

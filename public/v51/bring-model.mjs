@@ -200,7 +200,7 @@ export async function buildTrees(jobs, { domain, peopleOf = () => [], pause } = 
   for (const { video, momentId } of out.saved) {
     const x = byVideo.get(video.id), note = {}, people = peopleOf(x.row.title + ' ' + x.said).slice(0, 6);
     if (x.at > AT_MIN) note.at = x.at;
-    if (x.memo) note.memo = cut(x.memo, 160);
+    if (x.memo) note.memo = cut(x.memo, 2000);
     if (people.length) note.people = people;
     if (x.row.short) note.vertical = true;
     notes.set(momentId, note);

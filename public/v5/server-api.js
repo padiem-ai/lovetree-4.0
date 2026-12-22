@@ -350,6 +350,8 @@ const ServerApi=(()=>{
   return out;
  }
  const cut=(v,most)=>Array.from(typeof v==='string'?v:'').slice(0,most).join('');
+ // 4.1 마음 한마디는 500자, 메모는 서버 한도 2000자. 화면에서 짧게 보이는 것은 보여 주는 곳만 줄인다.
+ const NOTE_MOST=500,MEMO_MOST=2000;
  function toV5Moment(m,e={}){
   const id=videoOf(m);
   if(!id)return null;
@@ -360,15 +362,41 @@ const ServerApi=(()=>{
   if(keep){({start,end}=e);whole=!!e.whole;hit=Number.isFinite(e.hit)&&e.hit>=start&&(e.hit<end||whole)?e.hit:start}
   else if(s===null&&en===null){start=hit=end=0;whole=true}
   else{start=s??0;end=en!==null&&en>start?en:start+60;hit=start}
-  return {momentKey:m.id,id,start,hit,end,whole,out:!!e.out,note:cut(m.note,160),memo:cut(e.memo,160),
+  return {momentKey:m.id,id,start,hit,end,whole,out:!!e.out,note:cut(m.note,NOTE_MOST),memo:cut(e.memo,MEMO_MOST),
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url)),
    videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
    // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
    ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{})};
  }
+ function branched(moments){
+  const n=new Map();
+  for(const m of moments||[]){const p=m.parentId??null;n.set(p,(n.get(p)||0)+1)}
+  for(const c of n.values())if(c>1)return true;
+  return false
+ }
+ // 가지가 있을 때만 보는 차례(looks.shown)를 적용한다. 없는 번호는 건너뛰고, 새로 생긴 순간은 뒤에 붙인다.
+ // shown 을 적을 때의 4.1 차례(shownFrom)와 지금 차례가 다르면, 4.1 이 순서를 바꾼 것이므로 옛 차례를 버린다.
+ // shownFrom 이 없는 옛 기록은 지금처럼 보는 차례를 유지한다.
+ function shownMoments(moments,looks,base){
+  const saved=looks&&typeof looks==='object'&&!Array.isArray(looks)&&Array.isArray(looks.shown)?looks.shown:[];
+  if(!saved.length)return moments;
+  const from=Array.isArray(looks.shownFrom)?looks.shownFrom:null;
+  if(from&&!sameOrder(from,base))return moments;
+  const by=new Map(moments.map(m=>[m.momentKey,m])),out=[],seen=new Set();
+  for(const id of saved){
+   if(typeof id!=='string'||seen.has(id))continue;
+   const m=by.get(id);if(!m)continue;
+   seen.add(id);out.push(m)
+  }
+  for(const m of moments)if(!seen.has(m.momentKey))out.push(m);
+  return out
+ }
  function toV5(tree,ex={}){
   const em=ex.moments||{};
-  const moments=walk(tree.moments||[]).map(m=>toV5Moment(m,em[m.id])).filter(Boolean);
+  const walked=walk(tree.moments||[]);
+  const base=walked.filter(m=>videoOf(m)).map(m=>m.id);
+  let moments=walked.map(m=>toV5Moment(m,em[m.id])).filter(Boolean);
+  if(branched(tree.moments))moments=shownMoments(moments,ex.looks,base);
   if(!moments.length)return null;
   const out={name:cut(tree.title||tree.subject,64)||T('myTree'),kind:ex.kind||'basic',skin:ex.skin||'mind',firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
   if(ex.looks)out.looks=ex.looks;
@@ -383,7 +411,17 @@ const ServerApi=(()=>{
   return out;
  }
  const sameOrder=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
- function toV41(v5,old){
+ // 보는 차례는 이미 있는 looks 안에만 둔다. 한도를 넘으면 적지 않는다(서버 규칙은 바꾸지 않는다).
+ // shownFrom 은 그 차례를 적을 때의 4.1 걸음 차례다. 새 표·새 칸은 없다.
+ function rememberShown(v5,ids,branch,from){
+  const looks=v5.looks&&typeof v5.looks==='object'&&!Array.isArray(v5.looks)?{...v5.looks}:{};
+  if(branch){looks.shown=ids.slice();looks.shownFrom=from.slice()}
+  else if(!Array.isArray(looks.shown)&&!Array.isArray(looks.shownFrom))return;
+  else{delete looks.shown;delete looks.shownFrom}
+  if(JSON.stringify(looks).length>120000)return;
+  v5.looks=looks
+ }
+ function toV41(v5,old,extra,loadedIds){
   // 5 의 트리를 4.1 형식으로. 4.1 에만 있는 값(감정·날짜·연결·표지·지도 배치·유튜브가 아닌 순간)은 그대로 둔다.
   const clock=new Date().toISOString(),today=clock.slice(0,10);
   const before=old?.moments||[],byId=new Map(before.map(m=>[m.id,m]));
@@ -391,24 +429,31 @@ const ServerApi=(()=>{
   const hidden=before.filter(m=>!videoOf(m));
   const ids=v5.moments.map(m=>m.momentKey);
   const keep=new Set([...ids,...hidden.map(m=>m.id)]);
-  // 남은 옛 순간들의 차례가 그대로면 옛 부모를 지키고(가지도 그대로), 차례를 바꿨으면 한 줄로 다시 잇는다.
+  // 한 줄은 차례를 바꾸면 그 줄로 다시 잇는다. 가지가 있으면 부모는 그대로 두고 보는 차례만 따로 기억한다.
   const kept=shownBefore.filter(id=>keep.has(id));
   const order=sameOrder(kept,ids.filter(id=>byId.has(id)));
+  const branch=branched(before);
+  const em=extra&&extra.moments||{};
   const upTo=id=>{let p=byId.get(id)?.parentId??null;while(p&&!keep.has(p))p=byId.get(p)?.parentId??null;return p};
   const moments=v5.moments.map((m,i)=>{
    const base=byId.get(m.momentKey)||null;
    const same=base&&videoOf(base)===m.id;
    const url=same?base.url:(m.vertical?'https://www.youtube.com/shorts/':'https://www.youtube.com/watch?v=')+m.id;
+   const loaded=base?toV5Moment(base,em[m.momentKey]||{}):null;
+   const sameRange=!!(loaded&&loaded.start===m.start&&loaded.hit===m.hit&&loaded.end===m.end&&!!loaded.whole===!!m.whole);
    const rec={...(base||{}),id:m.momentKey,url,
     title:same&&base.title?base.title:(m.videoTitle||''),
-    note:base&&cut(base.note,160)===m.note?base.note:m.note,
+    note:base&&cut(base.note,NOTE_MOST)===cut(m.note,NOTE_MOST)?base.note:cut(m.note,NOTE_MOST),
     emotion:base?.emotion??'',date:base?.date||today,relation:base?.relation??'',
     links:(base?.links||[]).filter(x=>keep.has(x)),createdAt:base?.createdAt||clock,
-    parentId:base&&order?upTo(m.momentKey):(i?ids[i-1]:null)};
+    parentId:!base?(i?ids[i-1]:null):(branch||order?upTo(m.momentKey):(i?ids[i-1]:null))};
    if(!same){delete rec.platform;delete rec.videoId;delete rec.mediaMetadata}
    if(!rec.mediaMetadata&&(m.videoTitle||m.vertical))rec.mediaMetadata={title:m.videoTitle||'',...(m.vertical?{vertical:true}:{})};
    delete rec.startSeconds;delete rec.endSeconds;
-   if(!m.whole){rec.startSeconds=Math.floor(m.start);rec.endSeconds=Math.max(rec.startSeconds+1,Math.ceil(m.end))}
+   if(sameRange){
+    if(Object.prototype.hasOwnProperty.call(base,'startSeconds'))rec.startSeconds=base.startSeconds;
+    if(Object.prototype.hasOwnProperty.call(base,'endSeconds'))rec.endSeconds=base.endSeconds;
+   }else if(!m.whole){rec.startSeconds=Math.floor(m.start);rec.endSeconds=Math.max(rec.startSeconds+1,Math.ceil(m.end))}
    return rec;
   });
   const rest=hidden.map(m=>({...m,parentId:upTo(m.id),links:(m.links||[]).filter(x=>keep.has(x))}));
@@ -421,6 +466,7 @@ const ServerApi=(()=>{
   const tree=old?{...old}:{id:'',subject:cut(title,60),openView:undefined,coverMomentId:'',coverDesign:'',inbox:false,createdAt:clock};
   Object.assign(tree,{title,moments:all,updatedAt:clock});
   if(!all.some(m=>m.id===tree.coverMomentId))tree.coverMomentId='';
+  if(loadedIds&&!sameOrder(loadedIds,ids))rememberShown(v5,ids,branched(all),walk(all).filter(m=>videoOf(m)).map(m=>m.id));
   return tree;
  }
  function extrasOf(v5){
@@ -482,7 +528,8 @@ const ServerApi=(()=>{
   for(const [key,row] of Object.entries(db.trees)){
    if(before[key]===JSON.stringify(row.data))continue;
    const old=doc.trees.find(t=>t.id===key)||null;
-   const tree=toV41(row.data,old);
+   const prev=before[key]?JSON.parse(before[key]):null;
+   const tree=toV41(row.data,old,ex.trees[key],prev?prev.moments.map(m=>m.momentKey):null);
    if(!old)tree.id=key;
    upsert.push(tree);kept[key]=before[key]?changedExtras(extrasOf(JSON.parse(before[key])),extrasOf(row.data)):extrasOf(row.data);
   }
@@ -531,7 +578,7 @@ const ServerApi=(()=>{
     if(ex.anniversaryDate)v.anniversaryDate=ex.anniversaryDate;
     if(ex.looks&&typeof ex.looks==='object')v.looks={...(v.looks||{}),...ex.looks};
     if(ex.moments&&typeof ex.moments==='object')v.moments=v.moments.map(m=>{const x=ex.moments[m.momentKey];if(!x)return m;
-     return {...m,...(typeof x.memo==='string'?{memo:cut(x.memo,160)}:{}),...(Array.isArray(x.ticks)?{ticks:x.ticks}:{}),...(Number.isFinite(x.at)?{at:x.at}:{})}})
+     return {...m,...(typeof x.memo==='string'?{memo:cut(x.memo,MEMO_MOST)}:{}),...(Array.isArray(x.ticks)?{ticks:x.ticks}:{}),...(Number.isFinite(x.at)?{at:x.at}:{})}})
    }
   }catch{}
   return withStats(decorate(key,v,false,got.share?.owner?.handle||''),key);
@@ -548,7 +595,7 @@ const ServerApi=(()=>{
     const whole=s===null&&en===null,start=whole?0:s??0,end=whole?0:(en!==null&&en>start?en:start+60);
     if(!trees.has(it.shareId))trees.set(it.shareId,{key:it.shareId,name:cut(it.treeTitle,64)||T('lovetree'),kind:'basic',skin:'mind',who:it.owner?.handle||'',mine:false,characterId:LEMONS[0],loose:[],moments:[]});
     const tree=trees.get(it.shareId);
-    if(!tree.moments.some(m=>m.momentKey===String(it.id)))tree.moments.push({momentKey:String(it.id),id:it.videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false});
+    if(!tree.moments.some(m=>m.momentKey===String(it.id)))tree.moments.push({momentKey:String(it.id),id:it.videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false}); // 둘러보기 카드에만 짧게 보여 준다. 저장값은 자르지 않는다.
    }
   };
   const [people,feed]=await Promise.all([http('/api/community/people?limit=12').catch(()=>null),http('/api/public/moments?limit=30')]);

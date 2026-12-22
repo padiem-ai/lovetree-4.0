@@ -136,8 +136,9 @@
             <button type="button" class="grip" id="endHandle" role="slider" aria-label="끝" data-tl="segEnd"></button></div>
             <button id="endNow" disabled data-t="segEnd">끝</button></div></div>
         <div id="pick"></div>
-        <textarea id="sentence" class="text" maxlength="44" placeholder="한마디" aria-label="한마디" data-tp="yourLine" data-tl="yourLine" rows="2"></textarea>
-        <input id="memo" maxlength="160" placeholder="메모" aria-label="메모" data-tp="note" data-tl="note" autocomplete="off">
+        <textarea id="sentence" class="text" maxlength="500" placeholder="한마디" aria-label="한마디" data-tp="yourLine" data-tl="yourLine" rows="2"></textarea>
+        <textarea id="memo" maxlength="2000" placeholder="메모" aria-label="메모" data-tp="note" data-tl="note" rows="1" autocomplete="off"></textarea>
+        <span id="memoLeft" hidden></span>
         <div id="buttons"><button class="circle" id="undo" data-icon="replay" title="다시 고르기" aria-label="다시 고르기" data-tt="pickAgain" data-tl="pickAgain"></button><button id="save" class="bright pill" data-t="save">담기</button></div>
       </div>
       <div id="stackRow" hidden><div id="stacked"></div><button class="bright" id="done"></button></div>
