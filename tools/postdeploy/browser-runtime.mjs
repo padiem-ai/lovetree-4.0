@@ -18,7 +18,10 @@ async function clickSmart(page, selector) {
     return page.evaluate((sel) => {
       const node = document.querySelector(sel);
       if (!node) return false;
-      node.click();
+      // #3074: 목록 카드는 바깥 틀(div)과 그 안을 덮는 단추(.community-card-open)로 나뉜다.
+      // 바깥 틀을 누르면 아무 일도 없다 — 누를 수 있는 안쪽 단추를 먼저 찾는다.
+      const inner = node.querySelector('.community-card-open') || node.querySelector('button, a') || node;
+      inner.click();
       return true;
     }, selector);
   }
