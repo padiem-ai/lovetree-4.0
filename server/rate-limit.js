@@ -126,6 +126,19 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5ConsentRead: Object.freeze({
     account: Object.freeze([{limit:120,windowMs:60_000}])
   }),
+  // #3063: 이야기책 보내기. 보낼 때마다 사본과 공개 링크가 생기므로 계정당 한 시간에 6번.
+  v5StorySend: Object.freeze({
+    account: Object.freeze([{limit:6,windowMs:60*60_000}])
+  }),
+  // #3063: 이야기책 읽기. 책 하나는 한 번의 읽기다. 다른 공개 읽기와 같이 계정·IP 모두 분 120번.
+  v5StoryRead: Object.freeze({
+    account: Object.freeze([{limit:120,windowMs:60_000}]),
+    ip: Object.freeze([{limit:120,windowMs:60_000}])
+  }),
+  // #3063: 이야기책 없애기·신고. 보내기 횟수와 나누어, 없애거나 알리는 일을 보내기 한도에 묶지 않는다.
+  v5StoryManage: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+  }),
   // 보안 점검 2026-12-18: 본인 것만 바꾸는 쓰기 — 화면에서 몇 번 누르기는 넉넉히 지나간다.
   selfWrite: Object.freeze({
     account: Object.freeze([{limit:30,windowMs:10_000},{limit:120,windowMs:60_000}])

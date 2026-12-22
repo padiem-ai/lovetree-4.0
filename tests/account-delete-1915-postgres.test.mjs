@@ -204,3 +204,33 @@ test('#2441 번역·언어 판별 행은 작성자가 지운 댓글과 같은 �
     assert.equal(await count('lovetree_translation_daily_usage', ' AND subject_hash = $2', [subjectHash(who.bystander)]), 1, '다른 사람의 하루 횟수');
   } finally { await pool.end(); }
 });
+
+// #3063: 이야기책 표가 아직 없어도 탈퇴 트랜잭션은 커밋된다. 그 표만 없고, 작업 공간과 메일은 실제로 삭제된다.
+test('#3063: 이야기책 표가 없어도 탈퇴는 커밋되고 다른 표의 행은 삭제된다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  const tag = suffix();
+  const productId = 'lt-' + tag;
+  const subjectId = 'leaver-' + tag;
+  const accounts = createAccountRepo(pool);
+  try {
+    await applySchema(pool);
+    await pool.query(
+      "INSERT INTO lovetree_workspaces(product_id,subject_id,doc) VALUES($1,$2,'{\"version\":1,\"trees\":[]}'::jsonb)",
+      [productId, subjectId]
+    );
+    await accounts.upsertEmail({ productId, subjectId, email: subjectId + '@example.invalid' });
+    assert.equal((await pool.query('SELECT to_regclass($1) AS name', ['lovetree_v5_story_books'])).rows[0].name, 'lovetree_v5_story_books');
+    await pool.query('DROP TABLE lovetree_v5_story_books');
+    assert.equal((await pool.query('SELECT to_regclass($1) AS name', ['lovetree_v5_story_books'])).rows[0].name, null);
+    const outcome = await accounts.deleteAll({ productId, subjectId, subjectHash: subjectHash(subjectId) });
+    assert.equal(outcome.deleted, true);
+    assert.equal(outcome.tables.lovetree_v5_story_books, 0);
+    assert.equal((await pool.query('SELECT 1 FROM lovetree_workspaces WHERE product_id=$1 AND subject_id=$2', [productId, subjectId])).rowCount, 0);
+    assert.equal((await pool.query('SELECT 1 FROM lovetree_account_emails WHERE product_id=$1 AND subject_id=$2', [productId, subjectId])).rowCount, 0);
+    assert.equal((await pool.query('SELECT 1 FROM lovetree_account_deletions WHERE product_id=$1 AND subject_hash=$2', [productId, subjectHash(subjectId)])).rowCount, 1);
+  } finally {
+    try { await applySchema(pool); }
+    finally { await pool.end(); }
+  }
+});
