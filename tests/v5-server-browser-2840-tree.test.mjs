@@ -1866,3 +1866,25 @@ test('#3063 v51 배치 9: 전체 보기의 떠 있는 댓글·메모 줄이 모�
   }
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3063 v51 배치 21: 놀이 결과 화면의 머리줄 단추가 눌려 겹치지 않고 글자가 다 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t);
+  for (const lang of ['ko', 'es', 'th']) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    for (const planted of [false, true]) {
+      await dev.go('/v51/?lang=' + lang);
+      await p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick, null, { timeout: 20000 });
+      await p.evaluate(async ({ moments, planted }) => {
+        Store.setResult({ kind: 'play', name: '웃으면 짐', skin: 'love', characterId: 'laugh', moments, play: { id: 'laugh', name: '웃으면 짐', version: 1, mode: '중계', turns: [{ at: 0, choice: '참았다' }], score: 0, result: '끝까지 참았다! 정말 대단해', big: null, custom: false }, dare: '', versus: '' });
+        if (planted) { await Store.saveResult(); LT.swap((await Store.plantResult()).path); } else LT.swap('/result', { play: false, mute: true, from: 'home' });
+      }, { moments: MOMENTS, planted });
+      await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('treeAgain').hidden, null, { timeout: 20000 });
+      for (const w of [761, 768, 900, 1024, 1366]) {
+        await laySize(p, w, 900);
+        for (const where of ['#treeTop', '#seeTop', '#seeMore']) assert.deepEqual(await layBad(p, where), [], lang + ' ' + w + ' ' + where + (planted ? ' 심은 뒤' : ''));
+      }
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
+});

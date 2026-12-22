@@ -138,3 +138,9 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 #momentMenu .menuItem[aria-pressed=true]{font-weight:800}#momentMenu .menuItem[aria-pressed=true]::after{content:"✓";flex:none}
 /* #3063 v51 배치 9: [전체 보기] 의 떠 있는 💬 ✎ 줄(46px)이 어느 모양 · 어느 폭에서든 아래 단추를 덮지 않게 그 자리를 비워 둔다. */
 #treePage.bigStage #treeShape{margin-bottom:56px}
+/* #3063 v51 배치 21: 결과 · 트리 머리줄과 모양 칸 머리의 단추는 줄이지 않는다(줄이면 글자가 옆 단추 위로 넘친다). 모자라면 다음 줄로 넘긴다. */
+#seeTop,#seeMore{flex-wrap:wrap}#seeTop .line,#treePage #seeMore>:is(.line,.yes){flex:1 0 auto}
+@media(min-width:761px){
+ #treePage:not(.big) #treeTop{height:auto;min-height:52px;flex-wrap:wrap;padding-block:4px}
+ #treePage:not(.big) #treeTop>:is(button,a,#treeDays,#treeOutcome,#treeAgainNote):not(#treeName){flex:none;max-width:100%}
+}
