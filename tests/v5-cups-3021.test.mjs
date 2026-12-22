@@ -153,9 +153,10 @@ test('#3021 6번 취향 월드컵 참여 기록: 로그인한 사람 누구나, 
   const after = (await (await b.fetchAs(cid)).json()).cup;
   assert.deepEqual(after.counts, { plays: 2 }, '참여 수는 실제 기록만');
   assert.deepEqual(after.candidates.map(x => x.key), ['c1', 'c2', 'c3', 'c4'], '원본 대진은 안 바뀐다');
-  // 공개 목록에도 같은 수가 보인다.
-  const list = await (await guest.fetchAs('/api/v5/cups')).json();
+  // 공개 목록에도 같은 수가 보인다. #3060 A-1: 손님에게는 공개 목록을 주지 않으므로 로그인한 사람으로 잰다.
+  const list = await (await b.fetchAs('/api/v5/cups')).json();
   assert.equal(list.cups[0].counts.plays, 2);
+  assert.deepEqual((await (await guest.fetchAs('/api/v5/cups')).json()).cups, [], '손님 월드컵 공개 목록은 빈 목록 200');
   // 비공개 월드컵에는 남이 참여할 수 없다(404).
   const hidden = (await (await post(a, '/api/v5/cups', { title: '비밀 월드컵', candidates: fourLinks() })).json()).cup;
   assert.equal((await post(b, '/api/v5/cups/' + hidden.cupId + '/plays', { winner: 'c1' })).status, 404, '비공개 월드컵은 남이 못 찾는다');
@@ -182,6 +183,15 @@ test('#3021 6번 취향 월드컵 공개 규칙: 차단한 사이는 목록·읽
     assert.equal((await post(b, cid + '/plays', { winner: 'c1' })).status, 404, '차단한 사이 참여 404');
     await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
     assert.equal((await (await b.fetchAs('/api/v5/cups')).json()).cups.length, 1, '차단을 풀면 다시 보인다');
+    // #3060 A-1: 손님에게는 '러브트리 추천'(운영 예시)만 보인다 — 추천이 아닌 공개 월드컵은 빠진다.
+    const plain = await post(a, '/api/v5/cups', { title: '보통 공개 월드컵', visibility: 'public', candidates: fourLinks() });
+    assert.equal(plain.status, 201);
+    const guest = await boot(server.origin); guest.origin = server.origin;
+    const guestList = await (await guest.fetchAs('/api/v5/cups')).json();
+    assert.deepEqual(guestList.cups.map((x) => x.title), ['운영 추천 월드컵'], '손님에게는 추천 월드컵만 보인다');
+    assert.equal(guestList.cups[0].recommended, true, '추천 표시 그대로');
+    assert.equal((await (await b.fetchAs('/api/v5/cups')).json()).cups.length, 2, '로그인한 사람은 둘 다 본다');
+    assert.equal((await guest.fetchAs(cid)).status, 200, '손님도 추천 월드컵을 읽는다');
     // 추천을 내리기(운영).
     const off = await put(a, cid, { recommended: false });
     assert.equal((await off.json()).cup.recommended, false);
@@ -208,14 +218,18 @@ test('#3045 공개 규칙: AI 고객 월드컵·발견은 목록·로그아웃 �
     const testerCup = (await (await makeCup(tester, '시험 월드컵')).json()).cup;
     const badCup = (await (await makeCup(bad, '모름 월드컵')).json()).cup;
     const viewCup = (await (await makeCup(viewer, '보통 월드컵')).json()).cup;
-    // 로그아웃 목록: AI·보통만 보인다.
-    const guestList = await (await guest.fetchAs('/api/v5/cups')).json();
-    assert.deepEqual(guestList.cups.map(x => x.title).sort(), ['AI 월드컵', '보통 월드컵'], 'AI 고객은 목록에 보이고 시험 계정·모름은 빠진다');
-    const aiItem = guestList.cups.find(x => x.cupId === aiCup.cupId);
+    // #3060 A-1: 손님에게는 월드컵·발견 공개 목록과 나라 지도 집계를 주지 않는다 — 빈 목록 200.
+    assert.deepEqual(await (await guest.fetchAs('/api/v5/cups')).json(), { cups: [] }, '손님 월드컵 목록은 빈 목록 200');
+    assert.deepEqual(await (await guest.fetchAs('/api/v5/discoveries')).json(), { discoveries: [] }, '손님 발견 목록은 빈 목록 200');
+    assert.deepEqual(await (await guest.fetchAs('/api/v5/discoveries/countries')).json(), { countries: [], total: 0 }, '손님 나라 지도 집계는 빈 집계 200');
+    // 로그인한 사람 목록: AI·보통만 보인다.
+    const viewerList = await (await viewer.fetchAs('/api/v5/cups')).json();
+    assert.deepEqual(viewerList.cups.map(x => x.title).sort(), ['AI 월드컵', '보통 월드컵'], 'AI 고객은 목록에 보이고 시험 계정·모름은 빠진다');
+    const aiItem = viewerList.cups.find(x => x.cupId === aiCup.cupId);
     assert.equal(aiItem.aiTester, true, 'AI 고객 월드컵에 AI 표시 비트');
     assert.equal(aiItem.owner.handle, 'ai_one', '공개 아이디만');
-    assert.equal(guestList.cups.find(x => x.cupId === viewCup.cupId).aiTester, undefined, '보통 회원에는 AI 표시 없음');
-    assert.deepEqual([testerCup.cupId, badCup.cupId].filter(id => guestList.cups.some(x => x.cupId === id)), [], '시험 계정·모름 월드컵은 목록에 없다');
+    assert.equal(viewerList.cups.find(x => x.cupId === viewCup.cupId).aiTester, undefined, '보통 회원에는 AI 표시 없음');
+    assert.deepEqual([testerCup.cupId, badCup.cupId].filter(id => viewerList.cups.some(x => x.cupId === id)), [], '시험 계정·모름 월드컵은 목록에 없다');
     // 로그아웃 읽기: AI 월드컵 200 + AI 표시, 시험 계정·모름 404.
     const guestRead = await guest.fetchAs('/api/v5/cups/' + aiCup.cupId);
     assert.equal(guestRead.status, 200, '로그아웃도 AI 월드컵을 읽는다');
@@ -229,7 +243,7 @@ test('#3045 공개 규칙: AI 고객 월드컵·발견은 목록·로그아웃 �
     const testerDisc = (await (await makeDisc(tester, '시험 발견', { targetCountry: 'jp' })).json()).discovery;
     const badDisc = (await (await makeDisc(bad, '모름 발견', { targetCountry: 'jp' })).json()).discovery;
     const viewDisc = (await (await makeDisc(viewer, '보통 발견')).json()).discovery;
-    const discList = await (await guest.fetchAs('/api/v5/discoveries')).json();
+    const discList = await (await viewer.fetchAs('/api/v5/discoveries')).json();
     assert.deepEqual(discList.discoveries.map(x => x.title).sort(), ['AI 발견', '보통 발견'], 'AI 고객 발견은 보이고 시험 계정·모름은 빠진다');
     const aiD = discList.discoveries.find(x => x.discoveryId === aiDisc.discoveryId);
     assert.equal(aiD.aiTester, true); assert.equal(aiD.owner.handle, 'ai_one');
@@ -243,7 +257,7 @@ test('#3045 공개 규칙: AI 고객 월드컵·발견은 목록·로그아웃 �
     assert.equal(viewerRead.status, 200, '다른 회원도 AI 고객 발견을 읽는다');
     const viewerItem = (await viewerRead.json()).discovery;
     assert.equal(viewerItem.aiTester, true); assert.equal(viewerItem.targetCountry, 'jp');
-    assert.deepEqual(await (await guest.fetchAs('/api/v5/discoveries/countries')).json(), { countries: [{ code: 'jp', count: 1 }], total: 1 }, '나라 지도 집계도 AI 고객 공개 글은 세고 시험 계정·모름은 뺀다');
+    assert.deepEqual(await (await viewer.fetchAs('/api/v5/discoveries/countries')).json(), { countries: [{ code: 'jp', count: 1 }], total: 1 }, '나라 지도 집계도 AI 고객 공개 글은 세고 시험 계정·모름은 뺀다');
   } finally { await server.close(); }
 });
 

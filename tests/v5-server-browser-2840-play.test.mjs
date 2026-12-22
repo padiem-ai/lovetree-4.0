@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -13,10 +13,13 @@ try {
   if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #2840 화면 시험을 건너뜀';
 } catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
 
+// 화면 시험 기본값: 문맥마다 유튜브 대역을 건다 — 실제 유튜브를 부르지 않아 로컬과 CI 가 같은 조건이 된다(CI 의 127.0.0.1 출처에서는 유튜브가 임베드를 거절한다).
+const launchBrowser = () => launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
+
 // #2917: 같은 놀이 두 판 카드는 언제 한 판인지(방금·오늘 시각·어제)로 서로 구분되고, 결과 화면 뒤로가기는 홈 카드→홈, 놀이 목록→목록으로 간다.
 test('#2917 화면: 같은 놀이 두 판 카드 글자가 서로 다르고, 결과 뒤로가기가 홈 카드→홈·놀이 목록→목록으로 간다(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const a = await device(browser, server.origin, { width: 1280 });
 
@@ -113,7 +116,7 @@ test('#2917 화면: 같은 놀이 두 판 카드 글자가 서로 다르고, 결
 // #2926: 결과 화면의 뒤로 ‹ · [이 놀이 다시 하기] · [내 공간에 심기] 누르는 칸이 44×44 이상이고 서로 겹치지 않는다(1280·390).
 test('#2926 화면: 결과 화면 세 단추의 누르는 칸이 44×44 이상이고 겹침 0(1280·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [1280, 390]) {
     const dev = await device(browser, server.origin, { width });
@@ -160,7 +163,7 @@ test('#2926 화면: 결과 화면 세 단추의 누르는 칸이 44×44 이상�
 test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가 한 번만 뜨며 ? 로 다시 보이고, 결과·놀이 수·2인 방이 서버에 남는다(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   let clock = new Date('2026-12-20T09:00:00.000Z');
   const server = await startV5Server({ root: SITE, now: () => clock, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
 
   const A = await playMe(browser, server.origin, 'subject-a');
@@ -302,7 +305,7 @@ test('#3000 놀이 화면: 2판 새 놀이 7종이 열리고 놀이별 안내가
 
 test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 공유 → 게스트가 공유 주소로 보기 → 남의 변경 403 · 비공개·취소 안내 · 깔끔하게 (1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [1366, 390]) {
     const dev = await device(browser, server.origin, { width });
@@ -494,7 +497,7 @@ test('#3000 묶음 F 화면: 감정의 길 축하(네 단계) · 축하 모양 �
 // #3034: 2인 방 나가기 안내(새로고침 없이) · 도전 링크는 공유 번호 · 공유 트리에 결과·도전하기·versus · 세 번째 사람 '방이 찼어요' · 대문 첫 클릭 로그인 안내 없음.
 test('#3034 화면: 상대가 나가면 남은 사람에 3초 안 안내 · 도전 링크는 공유 번호 · 공유로 연 트리에 결과·도전하기·versus · 세 번째 사람 방이 찼어요 · 대문 첫 클릭 로그인 안내 없음(390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
   const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const A = await playMe(browser, server.origin, 'subject-a', 390);
   const B = await playMe(browser, server.origin, 'subject-b', 390);
@@ -756,7 +759,7 @@ const localOnly3050 = (ctx) => ctx.route('**/*', (route) => {
 
 test('#3050 로그인 창 둘째 단추 대비·누름 칸(놀이 로그인 창·가입 선택 창, 밤·정원 × 1366·390)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   for (const width of [1366, 390]) {
     for (const theme of ['dark', 'light']) {
@@ -827,7 +830,7 @@ test('#3050 로그인 창 둘째 단추 대비·누름 칸(놀이 로그인 창�
 
 test('#3050 손님 놀이: 놀이 카드 3개를 로그인 창 없이 끝까지 하고, 심기를 누르면 로그인 창이 뜬다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   const pg = await page(browser, server.origin, { width: 390, theme: 'dark' });
   const { ctx, p, errors, go } = pg;
@@ -889,6 +892,30 @@ test('#3050 손님 놀이: 놀이 카드 3개를 로그인 창 없이 끝까지 
   assert.ok(plant.secondW >= 44 && plant.secondH >= 44, '심기 로그인 창 둘째 단추 누름 칸 44px 이상 ' + plant.secondW.toFixed(1) + 'x' + plant.secondH.toFixed(1));
   assert.deepEqual(errors, [], '손님 놀이 화면 오류 0');
   await ctx.close();
+});
+
+// #3044 후속: 영상 재생 실패(유튜브가 임베드를 거절: onError 150) 조건에서 놀이(뭐야, 이 사람?) 대진 영상.
+// 유튜브 IFrame API 대역(tests/helpers/v5-server-2840.mjs)이 onError 를 보내게 해 로컬에서도 CI 와 같은 조건을 만든다.
+test('#3044 후속 영상 재생 실패 조건(놀이): 대진 영상이 거절돼도 정지 그림과 답 단추로 다음 화면까지 이어진다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await playMe(browser, server.origin, 'subject-a', 1366);
+  const { p } = dev;
+  await p.evaluate(() => { const yt = (window.__yt = window.__yt || {}); yt.fail = true; yt.failCode = 150; });
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); });
+  await p.waitForTimeout(650);
+  await skipTour(p);
+  await p.locator('#arcade').locator('.askPlay').click();
+  await p.locator('#arcade').locator('[data-a="3"]').waitFor({ timeout: 10000 });
+  await p.waitForTimeout(700);
+  await p.locator('#arcade').locator('[data-a="3"]').click();
+  await p.locator('#arcade').locator('#discTitle').waitFor({ timeout: 10000 });
+  assert.equal(await p.locator('#arcade').locator('#discTitle').isVisible(), true, '놀이: 재생이 막혀도 다음 화면으로 이어진다');
+  await p.locator('#arcade').locator('#discCancel').click();
+  await p.evaluate(() => Arcade.shut());
+  assert.deepEqual(dev.errors, [], '놀이: 재생 실패 조건 페이지 오류 0');
+  await dev.ctx.close();
 });
 
 test('#3067 놀이 결과: 제목은 화면 언어(입덕 부정기→In denial/En negación), 예문은 ko 사전 열쇠로 읽는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {

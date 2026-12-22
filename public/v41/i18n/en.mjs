@@ -301,6 +301,7 @@ export default {
   'account.todayJournal': "Today's journal",
   'account.home': 'Home',
   'account.v5Preview': 'Preview the new LoveTree 5',
+  'account.v51Preview': 'Preview the new LoveTree 5.1',
   'shell.v5Preview': 'Preview LoveTree 5',
   'shell.v5Go': 'LoveTree 5',
   'account.logout': 'Log out',

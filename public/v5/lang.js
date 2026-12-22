@@ -75,3 +75,73 @@ const Lang=(()=>{
   wire();carry41();
   return {now,code,open,rows,wire,carry41,pick}
 })();
+// #3063 M0: 판 고르기(4.1 · 5 · 5.1) — 5/5.1 머리줄의 4.1 단추 옆에 붙는다. 넓은 화면은 작은 알약 셋, 좁은 화면(≤640)은 '판' 단추 하나와 시트.
+const Ver=(()=>{
+  const cur=()=>location.pathname==='/v51'||location.pathname.startsWith('/v51/')?'51':'5';
+  const href=v=>{const base=v==='41'?'/v41/':v==='5'?'/v5/':'/v51/';return base+'?lang='+Lang.now};
+  const rows=()=>[['41','4.1',T('to41go'),T('to41goLabel')],['5','5',T('ver5Name'),T('ver5Label')],['51','5.1',T('ver51Name'),T('ver51Label')]];
+  function sheet(){
+    let d=document.getElementById('verSheet');
+    if(!d){
+      d=document.createElement('dialog');d.id='verSheet';d.setAttribute('aria-label',T('verPick'));
+      const head=document.createElement('div');head.className='verSheetHead';
+      const title=document.createElement('strong');title.textContent=T('verPick');
+      const shut=document.createElement('button');shut.type='button';shut.className='verShut';shut.textContent='×';shut.setAttribute('aria-label',T('close'));
+      shut.onclick=()=>d.close();
+      head.append(title,shut);
+      const list=document.createElement('div');list.className='verRows';
+      for(const [v,short,name,label] of rows()){
+        const a=document.createElement('a');a.href=href(v);a.dataset.ver=v;a.textContent=name;a.setAttribute('aria-label',label);
+        if(v===cur())a.setAttribute('aria-current','page');
+        list.append(a);
+      }
+      d.append(head,list);
+      d.addEventListener('pointerdown',e=>{d._down=e.target===d});
+      d.addEventListener('click',e=>{if(d._down&&e.target===d)d.close();d._down=false});
+      document.body.append(d);
+    }
+    if(!d.open)d.showModal();
+    return d;
+  }
+  function nav(){
+    const wrap=document.createElement('nav');wrap.className='verSwitch';wrap.setAttribute('aria-label',T('verPick'));
+    for(const [v,short,name,label] of rows()){
+      const a=document.createElement('a');a.href=href(v);a.dataset.ver=v;a.textContent=short;a.setAttribute('aria-label',label);
+      if(v===cur())a.setAttribute('aria-current','page');
+      wrap.append(a);
+    }
+    const open=document.createElement('button');open.type='button';open.className='verOpen';
+    // 새 말 '판' 은 ko 사전에만 있다 — 다른 말에서는 번역 대기로 세지 않도록 지금 판 숫자를 보여 준다.
+    open.textContent=Lang.now==='ko'?T('verShort'):(cur()==='51'?'5.1':cur()==='5'?'5':'4.1');
+    open.setAttribute('aria-label',T('verPick'));open.setAttribute('aria-haspopup','dialog');open.setAttribute('aria-controls','verSheet');open.setAttribute('aria-expanded','false');
+    open.onclick=()=>{const d=sheet();open.setAttribute('aria-expanded','true');d.addEventListener('close',()=>open.setAttribute('aria-expanded','false'),{once:true})};
+    wrap.append(open);
+    return wrap;
+  }
+  // 주소가 바뀐 뒤(로그인에서 /v51/ 로 돌아오는 등)에도 현재 판 표시를 맞춘다.
+  function mark(box){
+    const c=cur();
+    for(const a of box.querySelectorAll('a[data-ver]')){
+      if(a.dataset.ver===c)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+    }
+  }
+  function sync(){
+    document.querySelectorAll('.verSwitch').forEach(mark);
+    const d=document.getElementById('verSheet');if(d)mark(d);
+  }
+  function mount(root){
+    const scope=root&&root.querySelectorAll?root:document;
+    for(const a of [...scope.querySelectorAll('a[data-to41]')]){
+      if(a.nextElementSibling&&a.nextElementSibling.classList&&a.nextElementSibling.classList.contains('verSwitch'))continue;
+      let box=nav();
+      if(a.closest('nav')){   // 대문처럼 이미 <nav> 안이면 nav 를 겹치지 않는다
+        const span=document.createElement('span');span.className=box.className;span.setAttribute('role','group');span.setAttribute('aria-label',T('verPick'));
+        while(box.firstChild)span.append(box.firstChild);
+        box=span;
+      }
+      a.after(box);
+    }
+    sync();
+  }
+  return {mount,sync,cur,href};
+})();

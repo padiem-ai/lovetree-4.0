@@ -223,14 +223,21 @@ export function createV5PeopleHandler({
       if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const who = await principal(request, false);
       await rateRequest(rateLimiter, { productId, scope: 'v5PeopleRead', subjectId: who?.subjectId ?? null, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5PeopleRead });
-      return { status: 200, body: await service.lovees({ viewerSubjectId: who?.subjectId ?? null }), headers: NO_STORE };
+      // #3060 A-1: 손님(로그인 안 한 사람)에게는 다른 러비 목록을 주지 않는다 — 빈 목록 200.
+      if (!who) return { status: 200, body: { lovees: [] }, headers: NO_STORE };
+      return { status: 200, body: await service.lovees({ viewerSubjectId: who.subjectId }), headers: NO_STORE };
     }
 
     if (path === '/api/v5/people') {
       if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const who = await principal(request, false);
       await rateRequest(rateLimiter, { productId, scope: 'v5PeopleRead', subjectId: who?.subjectId ?? null, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5PeopleRead });
-      const out = await service.person({ personId: query(request, 'person'), viewerSubjectId: who?.subjectId ?? null });
+      // #3060 A-1: 손님에게는 사람 화면(수집가·빠졌다 수)도 주지 않는다 — 빈 모양 200.
+      if (!who) {
+        const id = cleanPersonId(query(request, 'person'));
+        return { status: 200, body: { person: id, on: false, fallsToday: 0, collectors: [] }, headers: NO_STORE };
+      }
+      const out = await service.person({ personId: query(request, 'person'), viewerSubjectId: who.subjectId });
       return { status: 200, body: out, headers: NO_STORE };
     }
 
@@ -254,6 +261,8 @@ export function createV5PeopleHandler({
       if (method === 'GET') {
         const who = await principal(request, false);
         await rateRequest(rateLimiter, { productId, scope: 'v5PeopleRead', subjectId: who?.subjectId ?? null, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5PeopleRead });
+        // #3060 A-1: 손님에게는 오늘 빠졌다 순위를 주지 않는다 — 빈 목록 200.
+        if (!who) return { status: 200, body: { day: '', rows: [] }, headers: NO_STORE };
         return { status: 200, body: await service.fallsToday(), headers: NO_STORE };
       }
       if (method === 'POST') {

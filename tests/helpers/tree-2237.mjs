@@ -58,9 +58,12 @@ export async function openStage2(browser, base, { width = 1440, height = 900, th
 // 가짜 유튜브 재생기: 공식 IFrame API와 같은 이름(Player·playVideo·pauseVideo·loadVideoById·getCurrentTime·getPlayerState)만 흉내 낸다.
 // 영상 시각은 Date.now()를 따라 흘러 가짜 시계로 앞당길 수 있고, window.__yt.loads에 실은 영상·시작·끝이 순서대로 남는다. emitEnded()는 영상이 끝난 알림이다.
 // window.__ytStall(영상 id 목록, 재생기를 받기 전에 정한다)에 든 영상은 재생이 시작되지 않고 버퍼링(상태 3)에 머문다 — 시작되지 않는 영상.
-// window.__ytFail(영상 id 목록)에 든 영상은 재생기가 onError(150)로 거절한다 — 넣기가 막힌 영상.
+// window.__ytFail(영상 id 목록 · true | '*' | Set)에 든 영상은 재생기가 onError 로 거절한다 — 넣기가 막힌 영상. true 나 '*' 면 모든 영상, 오류 코드는 window.__ytFailCode(기본 150).
 export function installFakeYouTube() {
-  const reg = window.__yt = { players: [], loads: [], stall: new Set(window.__ytStall || []), fail: new Set(window.__ytFail || []), last() { return this.players[this.players.length - 1]; } };
+  const reg = window.__yt = { players: [], loads: [], stall: new Set(window.__ytStall || []), last() { return this.players[this.players.length - 1]; } };
+  // #3044 후속: 재생 오류 조건 — #3047 의 __ytFail(영상 id 목록)과 같은 이름·같은 뜻에 true·'*'·Set 을 더해 받는다.
+  // 만들 때와 부를 때 모두 window.__ytFail 을 다시 읽으므로 page.evaluate 로 뒤에 바꿔도 그대로 먹는다.
+  const failing = (id) => { const f = window.__ytFail; if (f === true || f === '*') return true; if (Array.isArray(f)) return f.indexOf(id) >= 0; if (f && typeof f.has === 'function') return f.has(id); return false; };
   class Player {
     constructor(el, opts) {
       this.opts = opts; this.video = opts.videoId; this.state = -1; this.offset = Number(opts.playerVars?.start) || 0; this.t0 = 0;
@@ -69,14 +72,29 @@ export function installFakeYouTube() {
       el.replaceWith(iframe); this.iframe = iframe;
       reg.players.push(this);
       reg.loads.push({ video: opts.videoId, start: this.offset, end: opts.playerVars?.end ?? null });
-      setTimeout(() => { if (reg.fail.has(opts.videoId)) opts.events.onError?.({ data: 150, target: this }); else opts.events.onReady({ target: this }); }, 0);
+      // 재생기가 준비된 뒤(실제 유튜브처럼 onReady 다음)에 거절을 알린다 — 준비를 기다리는 재생기가 다음 순간을 이어 싣는다.
+      const failNow = failing(opts.videoId);
+      setTimeout(() => {
+        opts.events.onReady?.({ target: this });
+        if (failNow) setTimeout(() => opts.events.onError?.({ data: Number(window.__ytFailCode) || 150, target: this }), 0);
+      }, 0);
     }
     _set(state) { this.state = state; this.opts.events.onStateChange({ data: state, target: this }); }
-    playVideo() { if (this.state === 1) return; if (reg.stall.has(this.video)) { this._set(3); return; } this.t0 = Date.now(); this._set(1); }
+    playVideo() { if (this.state === 1) return; if (failing(this.video)) return; if (reg.stall.has(this.video)) { this._set(3); return; } this.t0 = Date.now(); this._set(1); }
     pauseVideo() { if (this.state !== 1) return; this.offset = this.getCurrentTime(); this._set(2); }
+    mute() {}
+    unMute() {}
+    seekTo(sec) { this.offset = Number(sec) || 0; this.t0 = Date.now(); }
+    getDuration() { return 60; }
     getPlayerState() { return this.state; }
     getCurrentTime() { return this.state === 1 ? this.offset + (Date.now() - this.t0) / 1000 : this.offset; }
-    loadVideoById(arg) { this.offset = arg.startSeconds || 0; this.video = arg.videoId; this.iframe.dataset.video = arg.videoId; reg.loads.push({ video: arg.videoId, start: this.offset, end: arg.endSeconds ?? null }); if (reg.fail.has(arg.videoId)) { this.opts.events.onError?.({ data: 150, target: this }); return; } if (reg.stall.has(arg.videoId)) { this._set(3); return; } this.t0 = Date.now(); this._set(1); }
+    loadVideoById(arg) {
+      this.offset = arg.startSeconds || 0; this.video = arg.videoId; this.iframe.dataset.video = arg.videoId;
+      reg.loads.push({ video: arg.videoId, start: this.offset, end: arg.endSeconds ?? null });
+      if (failing(arg.videoId)) { this.state = -1; setTimeout(() => this.opts.events.onError?.({ data: Number(window.__ytFailCode) || 150, target: this }), 0); return; }
+      if (reg.stall.has(arg.videoId)) { this._set(3); return; }
+      this.t0 = Date.now(); this._set(1);
+    }
     getIframe() { return this.iframe; }
     emitEnded() { this._set(0); }
     destroy() { this.iframe.remove(); }

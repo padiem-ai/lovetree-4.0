@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, sep } from 'node:path';
 import { createApiHandler } from '../../server/http.js';
 import { createWorkspaceService } from '../../server/workspace-service.js';
 import { createMemoryWorkspaceRepo } from '../../server/testing/memory-workspace-repo.js';
@@ -43,7 +43,8 @@ import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-
 
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
-const V5_PAGES = /^\/v5\/(door|space|tree|new|result|room|mix|moments|trees|lovees)\/?$|^\/v5\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
+// #3063 M0: 5.1 미리 보기(/v51/)도 /v5/ 와 같은 쪽(index.html)과 화면 주소 규칙을 쓴다.
+const V5_PAGES = /^\/(?:v5|v51)\/(door|space|tree|new|result|room|mix|moments|trees|lovees)\/?$|^\/(?:v5|v51)\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
 // 시험 서버 주소는 Chromium 이 막는 포트(6000·6665~6669·10080 등)를 피해 연다 — Windows 동적 포트가 그 사이에 걸리면 ERR_UNSAFE_PORT 가 난다.
 const SAFE_PORT_MIN = 41000;
 const SAFE_PORT_MAX = 49999;
@@ -215,9 +216,15 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
-      const file = V5_PAGES.test(path) || path === '/v5/' ? '/v5/index.html' : path.endsWith('/') ? path + 'index.html' : path;
+      // #3063 M0: 정적 경로는 먼저 풀어 본 뒤 '..'·NUL·루트 밖을 막는다(경로 이탈 403).
+      let decoded;
+      try { decoded = decodeURIComponent(path); } catch { return send(res, 400, {}); }
+      if (decoded.includes('\0') || decoded.split(/[\\/]/).includes('..')) return send(res, 403, {});
+      const page = V5_PAGES.test(decoded) || decoded === '/v5/' || decoded === '/v5' || decoded === '/v51/' || decoded === '/v51';
+      const file = page ? (decoded === '/v51' || decoded.startsWith('/v51/') ? '/v51/index.html' : '/v5/index.html') : decoded.endsWith('/') ? decoded + 'index.html' : decoded;
       const full = normalize(join(root, file));
-      if (!full.startsWith(normalize(root))) return send(res, 403, {});
+      const baseDir = normalize(root);
+      if (full !== baseDir && !full.startsWith(baseDir.endsWith(sep) ? baseDir : baseDir + sep)) return send(res, 403, {});
       const data = await readFile(full);
       res.writeHead(200, { 'content-type': TYPES[extname(full)] || 'application/octet-stream' }); res.end(data);
     } catch { if (!res.headersSent) send(res, 404, { error: { code: 'not_found' } }); }
@@ -970,4 +977,141 @@ export function auditOverlapOwners({ within = '' } = {}) {
     unreachable: controls.filter((c) => c.owned === 0).map((c) => c.name + (c.coveredBy.size ? ' ← 가림: ' + [...c.coveredBy].slice(0, 2).join(',') : '')),
     smallFront: controls.filter((c) => c.front && (c.hitW < 43.5 || c.hitH < 43.5)).map((c) => c.name + ' ' + c.hitW.toFixed(1) + '×' + c.hitH.toFixed(1))
   };
+}
+
+// ---- 화면 시험 기본값: 유튜브 대역 (#3051) ----
+// 실제 유튜브를 부르지 않게 해 로컬과 CI 가 같은 조건이 된다(CI 의 127.0.0.1 출처에서는 유튜브가 임베드를 거절한다).
+// v5 화면 시험 기본값: 외부 유튜브(IFrame API·임베드·썸네일)를 실제로 부르지 않고 대역을 쓴다.
+// 그래야 로컬과 CI 가 같은 조건이 된다 — 실제 유튜브는 127.0.0.1 같은 출처에서 임베드를 거절(onError)해 CI 에서만 재생 오류가 났다.
+// 대역은 공식 IFrame API 와 같은 이름만 흉내 낸다:
+//   YT.Player(events: onReady·onStateChange·onError), playVideo·pauseVideo·mute·unMute·seekTo·loadVideoById·
+//   getPlayerState·getCurrentTime·getDuration·getIframe·destroy.
+// 재생 오류 조건: window.__yt.fail = true | '*' | [영상 번호...] 이면 재생기가 onError({data: window.__yt.failCode || 150}) 를 보낸다.
+// window.__yt.hold = true 면 준비만 되고 재생(시각 진행)은 하지 않는다.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+
+function fakeYouTubeApi() {
+  const reg = window.__yt = window.__yt || {};
+  reg.players = reg.players || [];
+  reg.loads = reg.loads || [];
+  const failing = (videoId) => {
+    const f = reg.fail;
+    if (f === true || f === '*') return true;
+    if (Array.isArray(f)) return f.indexOf(videoId) >= 0;
+    return false;
+  };
+  class Player {
+    constructor(el, opts) {
+      this.opts = opts || {};
+      const pv = this.opts.playerVars || {};
+      this.video = this.opts.videoId || '';
+      this.state = -1;
+      this.offset = Number(pv.start) || 0;
+      this.endAt = pv.end !== undefined && pv.end !== null ? Number(pv.end) : null;
+      this.t0 = 0;
+      this.destroyed = false;
+      const iframe = document.createElement('iframe');
+      iframe.src = 'about:blank';
+      iframe.title = 'YouTube';
+      iframe.dataset.video = this.video;
+      // 공식 재생기처럼 준 자리의 이름(id·class)을 틀로 옮긴다 — 앱이 그 이름으로 재생기를 찾는다.
+      try { if (el && el.replaceWith) { if (el.id) iframe.id = el.id; if (el.className) iframe.className = el.className; el.replaceWith(iframe); } } catch (e) {}
+      this.iframe = iframe;
+      reg.players.push(this);
+      reg.loads.push({ video: this.video, start: this.offset, end: this.endAt });
+      const failNow = failing(this.video);
+      setTimeout(() => {
+        if (this.destroyed) return;
+        if (this.opts.events && this.opts.events.onReady) this.opts.events.onReady({ target: this });
+        if (failNow) setTimeout(() => {
+          if (this.destroyed) return;
+          if (this.opts.events && this.opts.events.onError) this.opts.events.onError({ data: Number(reg.failCode) || 150, target: this });
+        }, 0);
+      }, 0);
+    }
+    _set(state) {
+      if (this.destroyed) return;
+      this.state = state;
+      if (this.opts.events && this.opts.events.onStateChange) this.opts.events.onStateChange({ data: state, target: this });
+    }
+    playVideo() {
+      if (this.destroyed || this.state === 1) return;
+      if (failing(this.video)) return;
+      if (reg.hold) { this._set(2); return; }
+      if (this.state === 0) this.offset = Number(this.opts.playerVars && this.opts.playerVars.start) || 0;
+      this.t0 = Date.now();
+      this._set(1);
+    }
+    pauseVideo() {
+      if (this.destroyed || this.state !== 1) return;
+      this.offset = this.getCurrentTime();
+      this._set(2);
+    }
+    mute() {}
+    unMute() {}
+    seekTo(sec) { this.offset = Number(sec) || 0; this.t0 = Date.now(); }
+    loadVideoById(arg) {
+      if (this.destroyed) return;
+      const a = arg || {};
+      this.video = a.videoId || this.video;
+      this.offset = Number(a.startSeconds) || 0;
+      this.endAt = a.endSeconds !== undefined && a.endSeconds !== null ? Number(a.endSeconds) : null;
+      this.iframe.dataset.video = this.video;
+      reg.loads.push({ video: this.video, start: this.offset, end: this.endAt });
+      if (failing(this.video)) {
+        this.state = -1;
+        setTimeout(() => {
+          if (this.destroyed) return;
+          if (this.opts.events && this.opts.events.onError) this.opts.events.onError({ data: Number(reg.failCode) || 150, target: this });
+        }, 0);
+        return;
+      }
+      if (reg.hold) { this._set(2); return; }
+      this.t0 = Date.now();
+      this._set(1);
+    }
+    getIframe() { return this.iframe; }
+    getPlayerState() { return this.state; }
+    getCurrentTime() { return this.state === 1 ? this.offset + (Date.now() - this.t0) / 1000 : this.offset; }
+    getDuration() { return 60; }
+    destroy() { this.destroyed = true; try { this.iframe.remove(); } catch (e) {} }
+  }
+  window.YT = { Player };
+  setTimeout(() => { try { if (window.onYouTubeIframeAPIReady) window.onYouTubeIframeAPIReady(); } catch (e) {} }, 0);
+}
+
+// 재생 오류 조건 문서: window.__yt.fail = true | '*' | [영상 번호...], window.__yt.failCode 기본 150(임베드 거절).
+const FAKE_YT_SOURCE = '(' + fakeYouTubeApi.toString() + ')();';
+const FAKE_YT_EMBED_HTML = '<!doctype html><title>YouTube</title>';
+
+// 한 브라우저 문맥에 유튜브 대역을 건다. fail·code 로 재생 오류 조건을 미리 정할 수 있고, 뒤에 page.evaluate 로 window.__yt.fail 을 바꿔도 된다.
+async function installYouTubeFake(context, { fail = null, code = 150 } = {}) {
+  await context.addInitScript(({ fail, code }) => {
+    const yt = (window.__yt = window.__yt || {});
+    if (fail !== null) yt.fail = fail;
+    yt.failCode = code;
+  }, { fail, code });
+  await context.route(/^https?:\/\/([a-z0-9-]+\.)*(youtube\.com|youtube-nocookie\.com)(\/|$)/i, (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'www.youtube.com' && url.pathname === '/iframe_api') {
+      return route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: FAKE_YT_SOURCE });
+    }
+    return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: FAKE_YT_EMBED_HTML });
+  });
+  await context.route(/^https?:\/\/([a-z0-9-]+\.)*ytimg\.com(\/|$)/i, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+  await context.route(/^https?:\/\/([a-z0-9-]+\.)*googlevideo\.com(\/|$)/i, (route) => route.abort());
+  await context.route(/^https?:\/\/([a-z0-9-]+\.)*ggpht\.com(\/|$)/i, (route) => route.abort());
+}
+
+// 브라우저를 띄우고, 문맥마다 유튜브 대역을 기본으로 건다 — 여섯 화면 시험 파일이 이 런처로 브라우저를 시작한다.
+// 브라우저를 띄우는 한 줄은 시험 파일이 넘기고(openBrowser), 이 도우미에는 브라우저를 띄우는 낱말을 두지 않는다(#1925 브라우저 도우미로 잡히지 않게).
+export async function launchV5BrowserWithYouTubeFake(openBrowser) {
+  const browser = await openBrowser();
+  const nativeNewContext = browser.newContext.bind(browser);
+  browser.newContext = async (options) => {
+    const context = await nativeNewContext(options);
+    await installYouTubeFake(context);
+    return context;
+  };
+  return browser;
 }
