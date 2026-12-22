@@ -1233,6 +1233,7 @@ globalThis.LANG={
  "personNotFound":"사람을 찾을 수 없어요",
  "personNoMoments":"아직 이 사람이 나오는 순간이 없어요.",
  "fellNow":"빠졌어요",
+ "fellAlready":"오늘은 이미 눌렀어요",
  "lovetreePick":"러브트리 추천",
  "shareRevoke":"공유 취소",
  "shareRevoked":"이 공유는 취소됐어요",
