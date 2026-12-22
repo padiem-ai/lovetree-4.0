@@ -726,7 +726,20 @@ const ServerApi=(()=>{
   return followList();
  }
 
+ function stripUnsentMoment(all,id,momentKey){
+  const slot=all.unsent?.[id],row=slot?.body?.moments?.[momentKey];
+  if(!row||typeof row!=='object')return;
+  const next={...row};delete next.memo;delete next.ticks;
+  all.unsent={...all.unsent,[id]:{...slot,body:{...slot.body,moments:{...slot.body.moments,[momentKey]:next}}}};
+ }
+ function alignUnsentLoose(all,id){
+  const slot=all.unsent?.[id];
+  if(!slot?.body||!('loose' in slot.body)||!Array.isArray(all.trees[id]?.loose))return;
+  all.unsent={...all.unsent,[id]:{...slot,body:{...slot.body,loose:all.trees[id].loose}}};
+ }
  // #2954: 순간 하나를 내 다른 트리로 옮긴다 — 4.1 순간 옮기기와 같은 길(도메인 moveMoment → 워크스페이스 PATCH, 새 표·마이그레이션 없음).
+ // 원래 트리가 메모를 열지 않았으면 서버가 저장 안에서 메모를 가른 뒤의 값을 다시 읽는다.
+ // 그 메모를 받는 트리로 다시 보내면, 메모를 연 트리에 방금 뺀 글이 도로 붙는다.
  async function move(p){
   await ready();
   const from=(doc?.trees||[]).find(t=>t.id===p.treeKey),to=(doc?.trees||[]).find(t=>t.id===p.toKey);
@@ -737,18 +750,51 @@ const ServerApi=(()=>{
   catch{throw fail(400)}
   const after=moved.state.trees,ids=[from.id,to.id];
   const upsert=after.filter(t=>ids.includes(t.id)),remove=ids.filter(id=>!after.some(t=>t.id===id));
+  const prior=extras(),src=prior.trees[from.id],row=src?.moments?.[p.momentKey];
+  const sourceClosed=!!row&&src.memoOpen!==true;
+  const memoText=typeof row?.memo==='string'?row.memo:'';
   await write(upsert,remove);
-  // 5 전용 값(구간·메모·모양·세로)도 옮긴 순간을 따라간다.
-  const all=extras(),src=all.trees[from.id],dst=all.trees[to.id]||{};
-  const row=src?.moments?.[p.momentKey];
+  const all=extras();
+  if(sourceClosed){
+   const read=async id=>{try{return (await http('/api/v5/tree-extras?treeId='+encodeURIComponent(id)))?.extras||null}catch{return null}};
+   const srcLeft=after.some(t=>t.id===from.id);
+   const gotSrc=srcLeft?await read(from.id):null,gotDst=await read(to.id);
+   const slip=list=>!!memoText.trim()&&Array.isArray(list)&&list.some(x=>x&&x.from===p.momentKey&&x.text===memoText);
+   const parked=slip(gotSrc?.loose)||(!srcLeft&&slip(gotDst?.loose));
+   const dst=all.trees[to.id]||{},ms={...(dst.moments||{})},liked=ms[p.momentKey]?.liked??row.liked;
+   const serverMoment=gotDst?.moments?.[p.momentKey];
+   if(serverMoment&&typeof serverMoment==='object')ms[p.momentKey]={...serverMoment};
+   else{const copy={...row};delete copy.memo;delete copy.ticks;ms[p.momentKey]=copy}
+   if(serverMoment&&typeof serverMoment==='object'){
+    if(!('memo' in serverMoment))delete ms[p.momentKey].memo;
+    if(!('ticks' in serverMoment))delete ms[p.momentKey].ticks;
+   }
+   if(liked)ms[p.momentKey].liked=liked;
+   dst.moments=ms;
+   if(Array.isArray(gotDst?.loose))dst.loose=gotDst.loose;
+   if(typeof gotDst?.memoOpen==='boolean')dst.memoOpen=gotDst.memoOpen;
+   all.trees[to.id]=dst;
+   if(srcLeft&&all.trees[from.id]){
+    const s=all.trees[from.id];
+    if(s.moments){s.moments={...s.moments};delete s.moments[p.momentKey]}
+    if(Array.isArray(gotSrc?.loose))s.loose=gotSrc.loose;
+   }
+   if(!srcLeft)delete all.trees[from.id];
+   stripUnsentMoment(all,to.id,p.momentKey);
+   if(Array.isArray(gotSrc?.loose))alignUnsentLoose(all,from.id);
+   if(Array.isArray(gotDst?.loose))alignUnsentLoose(all,to.id);
+   setExtras(all);
+   if(parked&&typeof T==='function'&&typeof LT==='object'&&LT&&typeof LT.toast==='function')LT.toast(T('memoKeptAside'));
+   return {key:to.id};
+  }
+  const dst=all.trees[to.id]||{},liveSrc=all.trees[from.id];
   if(row){
    dst.moments={...(dst.moments||{})};dst.moments[p.momentKey]=row;
-   delete src.moments[p.momentKey];all.trees[to.id]=dst;
+   if(liveSrc?.moments){liveSrc.moments={...liveSrc.moments};delete liveSrc.moments[p.momentKey]}
+   all.trees[to.id]=dst;
   }
-  // 원래 트리가 비어 사라지면(4.1 규칙) 그 기기 값도 치운다.
   if(!after.some(t=>t.id===from.id))delete all.trees[from.id];
   setExtras(all);
-  // 옮긴 순간의 값은 받는 트리의 서버 줄에도 보낸다(예전에는 다음 저장 때 통째로 가며 함께 갔다).
   if(row){const direct=keepExtras(to.id,{moments:{[p.momentKey]:row}});await sendExtras(to.id,direct).catch(()=>{})}
   return {key:to.id};
  }

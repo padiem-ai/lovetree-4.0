@@ -1,4 +1,5 @@
 // #3000 묶음 C: 러브트리 5(/v5/) 트리 전용 값 저장소(표 lovetree_v5_tree_extras).
+import { planMomentValueMoves } from '../moment-extras-move.js';
 // 표는 5 전용이다(4.1 은 읽지 않는다). 주인(subject_id)만 쓰고, 공개 읽기는 서비스가 4.x 공개 규칙으로 거른다.
 // 표가 아직 없는 구간(마이그레이션 적용 전)에는 읽기는 null, 쓰기는 missing 표시로 알린다 — 다른 화면이 죽지 않게.
 export const V5_TREE_EXTRAS_TABLE = 'lovetree_v5_tree_extras';
@@ -116,6 +117,67 @@ export function createV5TreeExtrasRepo(pool) {
         return rowCount || 0;
       } catch (error) {
         if (missingTable(error)) return 0;
+        throw error;
+      }
+    },
+    // 작업 기록 저장과 같은 연결에서, 옮긴 순간의 값만 받는 트리로 옮긴다.
+    // 보는 방식·머무는 순간은 그대로 둔다. 받는 트리에 그 번호가 있으면 덮지 않는다.
+    // 표가 없으면(42P01) 이 조회만 되돌리고, 작업 기록 저장 트랜잭션은 계속 커밋할 수 있게 한다.
+    async moveMomentValues({ productId, subjectId, moves, liveTreeIds = null }, client) {
+      if (!client || typeof client.query !== 'function') throw new Error('move requires the workspace transaction');
+      if (!Array.isArray(moves) || !moves.length) return { updates: 0, inserts: 0 };
+      const treeIds = [...new Set(moves.flatMap(move => [move?.from, move?.to]).filter(id => typeof id === 'string' && id))].sort();
+      await client.query('SAVEPOINT extras_move');
+      try {
+        const { rows } = await client.query(
+          `SELECT tree_id, memo_open, extra FROM ${V5_TREE_EXTRAS_TABLE}
+            WHERE product_id = $1 AND subject_id = $2 AND tree_id = ANY($3::text[])
+            ORDER BY tree_id
+            FOR UPDATE`,
+          [productId, subjectId, treeIds]
+        );
+        const stored = new Map();
+        for (const row of rows) {
+          const extra = row.extra && typeof row.extra === 'object' && !Array.isArray(row.extra) ? row.extra : {};
+          const moments = extra.moments && typeof extra.moments === 'object' && !Array.isArray(extra.moments) ? extra.moments : {};
+          const loose = Array.isArray(extra.loose) ? extra.loose : [];
+          stored.set(row.tree_id, { moments, memoOpen: row.memo_open === true, loose });
+        }
+        const plan = planMomentValueMoves(stored, moves, { liveTreeIds });
+        for (const update of plan.updates) {
+          if (Object.hasOwn(update, 'loose')) {
+            await client.query(
+              `UPDATE ${V5_TREE_EXTRAS_TABLE}
+                  SET extra = jsonb_set(jsonb_set(COALESCE(extra, '{}'::jsonb), '{moments}', $4::jsonb, true), '{loose}', $5::jsonb, true),
+                      updated_at = now()
+                WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3`,
+              [productId, subjectId, update.treeId, JSON.stringify(update.moments), JSON.stringify(update.loose)]
+            );
+          } else {
+            await client.query(
+              `UPDATE ${V5_TREE_EXTRAS_TABLE}
+                  SET extra = jsonb_set(COALESCE(extra, '{}'::jsonb), '{moments}', $4::jsonb, true), updated_at = now()
+                WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3`,
+              [productId, subjectId, update.treeId, JSON.stringify(update.moments)]
+            );
+          }
+        }
+        for (const insert of plan.inserts) {
+          const extra = { moments: insert.moments };
+          if (insert.loose) extra.loose = insert.loose;
+          await client.query(
+            `INSERT INTO ${V5_TREE_EXTRAS_TABLE}
+               (product_id, subject_id, tree_id, skin, genre, memo_open, memo_take, stay_moment_key, extra, updated_at)
+             VALUES ($1, $2, $3, '', '', false, false, '', $4::jsonb, now())`,
+            [productId, subjectId, insert.treeId, JSON.stringify(extra)]
+          );
+        }
+        await client.query('RELEASE SAVEPOINT extras_move');
+        return { updates: plan.updates.length, inserts: plan.inserts.length };
+      } catch (error) {
+        await client.query('ROLLBACK TO SAVEPOINT extras_move');
+        await client.query('RELEASE SAVEPOINT extras_move');
+        if (missingTable(error)) return { updates: 0, inserts: 0, missing: true };
         throw error;
       }
     }

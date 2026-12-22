@@ -57,24 +57,40 @@ export function createMemoryWorkspaceRepo({ now = Date.UTC(2026, 9, 27) } = {}) 
       return out;
     },
 
-    async commit({ productId, subjectId, doc, expectedRevision, clientKey, requestHash, treeSaveCount = null }) {
+    async commit({ productId, subjectId, doc, expectedRevision, clientKey, requestHash, treeSaveCount = null, alongside = null }) {
       const key = `${docKey(productId, subjectId)}\u0000${clientKey}`;
       const existing = claims.get(key);
       if (existing) {
         if (existing.requestHash !== requestHash) return { status: 'keyConflict' };
         return { status: 'replayed', revision: existing.revision, savedAt: existing.savedAt };
       }
-      const current = docs.get(docKey(productId, subjectId));
+      const id = docKey(productId, subjectId);
+      const current = docs.get(id);
       const currentRevision = current ? current.revision : 0;
       if (currentRevision !== expectedRevision) return { status: 'revisionConflict', currentRevision };
       const savedAt = stamp();
       const row = { revision: expectedRevision + 1, savedAt, doc: structuredClone(doc) };
-      docs.set(docKey(productId, subjectId), row);
+      docs.set(id, row);
       claims.set(key, { requestHash, revision: row.revision, savedAt });
-      if (treeSaveCount) {
-        const source = JSON.stringify([productId, treeSaveCount.subjectId, treeSaveCount.treeId]);
-        const before = treeSaveCounts.get(source)?.count ?? 0;
-        treeSaveCounts.set(source, { count: before + 1, updatedAt: savedAt });
+      try {
+        // 같은 저장이 실패하면 작업 기록과 함께 되돌린다. 되묻기와 판 충돌은 여기까지 오지 않는다.
+        // 이 모형은 함수가 끝나는 동안 다른 저장이 끼어들지 않는다. 따라서 곁들이는 일은 그 안에서 끝나야 한다.
+        if (typeof alongside === 'function') {
+          const pending = alongside();
+          if (pending && typeof pending.then === 'function') {
+            throw new Error('메모리 저장의 곁들이는 일은 같은 차례에 끝나야 한다');
+          }
+        }
+        if (treeSaveCount) {
+          const source = JSON.stringify([productId, treeSaveCount.subjectId, treeSaveCount.treeId]);
+          const before = treeSaveCounts.get(source)?.count ?? 0;
+          treeSaveCounts.set(source, { count: before + 1, updatedAt: savedAt });
+        }
+      } catch (error) {
+        if (current) docs.set(id, current);
+        else docs.delete(id);
+        claims.delete(key);
+        throw error;
       }
       return { status: 'saved', revision: row.revision, savedAt };
     }
