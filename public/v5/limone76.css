@@ -130,7 +130,7 @@ textarea#memo.tall{line-height:1.45;padding-top:12px;padding-bottom:12px;overflo
  .logo{font-size:22px;gap:4px}.logo img{height:28px;width:28px}
  #homeTop .logo{margin-right:0}
  #homeTop,#composerTop{gap:8px}
- #composerTop #person{height:35px;font-size:15px;padding-inline:12px;border-radius:13px}
+ #composerTop #person{height:44px;font-size:15px;padding-inline:12px;border-radius:13px}
  #composerTop #close{height:34px;width:34px;flex:none}
  #inputs,#detail{max-width:425px;width:100%;padding:16px 15px;border-radius:24px;gap:19px}
  #cutText{font-size:15px;line-height:39px}

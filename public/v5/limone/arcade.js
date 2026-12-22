@@ -313,7 +313,7 @@ function newRound(id,{g,incoming,own}){
 function whothis(r){
  if(!r.rows.length)return LT.toast(T('noSavedMoments'));
  const all=r.rows.map(brief);let i=0;now=r;
- const ask=()=>{now=r;pop('<div class="askBox">'+lemon(r.g.characterId)+'<h2 id="dialogTitle">'+esc(T('whoIsThis'))+'</h2>'+'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+'<div class="answers here"><button class="askPlay" aria-label="'+esc(T('play2'))+'">'+icon('play')+'</button></div></div>','round');$('.askPlay').onclick=()=>watch();bindGuide(r.id);autoGuide(r.id,r)};
+ const ask=()=>{now=r;modal.style.setProperty('--tone',r.g.color);pop('<div class="askBox">'+lemon(r.g.characterId)+'<h2 id="dialogTitle">'+esc(T('whoIsThis'))+'</h2>'+'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+'<div class="answers here"><button class="askPlay" aria-label="'+esc(T('play2'))+'">'+icon('play')+'</button></div></div>','round');$('.askPlay').onclick=()=>watch();bindGuide(r.id);autoGuide(r.id,r)};
  const watch=()=>{const m=all[i];r.rows=[m];
   round(title(r.g,'1 / 1')+'<div class="steps"><i class="now"></i></div>',m,'<h3>'+esc(m.note||'')+'</h3><div class="answers"><button data-a="0">'+esc(T('watchAgain'))+'</button><button data-a="1">'+esc(T('notYet'))+'</button><button data-a="3">'+esc(T('discoverPost'))+'</button><button data-a="4">'+esc(T('discoverBrowse'))+'</button><button data-a="2" class="main">'+esc(T('fellFor'))+'</button></div>');
   bindGuide(r.id);autoGuide(r.id,r);

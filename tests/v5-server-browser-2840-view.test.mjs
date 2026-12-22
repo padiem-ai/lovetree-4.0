@@ -1186,3 +1186,274 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
     await g.ctx.close();
   }
 });
+
+// #3063 묶음 2: 작은 누름 칸 44px · 토스트·정렬 칩·놀이 제목·월드컵 선택 대비 4.5:1.
+// 이 파일이 가장 짧은 v5 화면 시험 파일이라 여기에 더한다(새 시험 파일 없음). 측정은 화면의 실제 사각형·효과 바탕으로 잰다.
+test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 이름·작은 단추·보드 핀·토스트·정렬 칩·놀이 제목·월드컵 선택', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const SHARE_B = 'share' + 'B'.repeat(20), stamp = '2026-12-20T00:00:00.000Z';
+  const server = await startV5Server({ root: SITE, moments: [{ id: 'b2-pub-moment', videoId: VIDEO, shareId: SHARE_B, treeTitle: '공개 트리', title: '영상', note: '좋아', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const BRANDS = ['#ffe04d', '#ff8fb1', '#b9a8ff', '#ffb35c', '#d6f77a', '#7fe0c8', '#8fb8ff'];
+  const installRatio = (p) => p.evaluate(() => {
+    const parse = (s) => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const q = m[1].split(/[,\s/]+/).map(Number); return { r: q[0], g: q[1], b: q[2], a: q[3] === undefined ? 1 : q[3] }; };
+    const lum = ({ r, g, b }) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const mix = (fg, bg) => ({ r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a), a: 1 });
+    window.__bg = (el) => { const layers = []; for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > 0) layers.push(c); } let bg = { r: 255, g: 255, b: 255, a: 1 }; for (let i = layers.length - 1; i >= 0; i--) bg = mix(layers[i], bg); return bg; };
+    window.__ratio = (el) => { if (!el) return 0; const cs = getComputedStyle(el); const fg = parse(cs.color), bg = window.__bg(el); const f = mix(fg, bg); const a = lum(f), b = lum(bg); return +(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05))).toFixed(2); };
+  });
+  const MOMENTS3 = (V) => [0, 1, 2].map((i) => ({ momentKey: 'b2-moment-00000' + (i + 1), id: V, start: 1 + i * 4, hit: 2 + i * 4, end: 4 + i * 4, whole: false, out: false, note: '순간 ' + (i + 1), memo: '', shape: '하트', vertical: false, videoTitle: '영상 ' + (i + 1) }));
+  const deviceAt = async (width, height, { theme = 'dark', lang = 'ko' } = {}) => {
+    const mobile = width <= 844 && height <= 900 && !(width === 768 && height === 1024);
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile });
+    await ctx.addInitScript(({ theme, lang }) => { try { localStorage.setItem('lt72.theme', theme); localStorage.setItem('lt72.lang', lang); } catch { } }, { theme, lang });
+    const q = await ctx.newPage();
+    const errors = [];
+    q.on('pageerror', (e) => errors.push(String(e)));
+    await q.goto(server.origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' });
+    await q.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+    return { ctx, p: q, errors, go: (path) => q.goto(server.origin + path, { waitUntil: 'load' }) };
+  };
+
+  // 360: 담기 트리 이름 칸(4) · 홈 가지·트리 목록 팔로우(5) · 보드 핀(11) · 결과 쪽지 입력칸(5) · 토스트(10)
+  const dev = await deviceAt(360, 640);
+  const { p } = dev;
+  await installRatio(p);
+  const key = await p.evaluate(async ([V, ms]) => (await account.save({ name: '묶음2 트리', skin: 'love', moments: ms })).key, [VIDEO, MOMENTS3(VIDEO)]);
+  for (const base of ['/v51/', '/v5/']) {
+    await dev.go(base);
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.waitForTimeout(200);
+    await p.locator('#menu [data-do=add]').click();
+    await p.waitForFunction(() => !document.getElementById('composer').hidden, null, { timeout: 5000 });
+    await p.waitForTimeout(200);
+    const personH = await p.evaluate(() => document.getElementById('person').getBoundingClientRect().height);
+    assert.ok(personH >= 43.5, base + ' 360 담기 트리 이름 칸 높이 44px: ' + personH.toFixed(1));
+  }
+  await dev.go('/v51/');
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.querySelectorAll('.branch').length > 0, null, { timeout: 15000 });
+  await p.waitForTimeout(300);
+  const branchHit = await p.evaluate(auditHitOwners, { only: '.branch' });
+  assert.ok(branchHit.count >= 1, '홈 가지 단추를 찾았다');
+  assert.deepEqual([branchHit.small, branchHit.misses, branchHit.overlaps], [[], [], []], '홈 가지 누름 칸 44px·겹침 0 — ' + JSON.stringify(branchHit.small));
+  const savedB = await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id: 'treeB', subject: '나', title: '공개 트리', createdAt: stamp, updatedAt: stamp, coverMomentId: 'treeB-m1', moments: [{ id: 'treeB-m1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '영상', note: '좋아', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null }] }] }, expectedRevision: 0, clientKey: 'seed-treeB', requestHash: 'h-treeB' });
+  assert.equal(savedB.status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeB', shareId: SHARE_B });
+  await dev.go('/v51/trees');
+  await p.waitForFunction(() => !document.getElementById('treesPage').hidden && document.querySelectorAll('#treesPage .cardFollow').length > 0, null, { timeout: 15000 });
+  await p.waitForTimeout(300);
+  const followHit = await p.evaluate(auditHitOwners, { only: '#treesPage .cardFollow' });
+  assert.ok(followHit.count >= 1, '트리 목록 팔로우 단추를 찾았다');
+  assert.deepEqual([followHit.small, followHit.misses, followHit.overlaps], [[], [], []], '트리 목록 팔로우 누름 칸 44px·겹침 0 — ' + JSON.stringify(followHit.small));
+
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.key, null, { timeout: 15000 });
+  await p.waitForTimeout(400);
+  const pickShape = async (q, name) => {
+    if (await q.evaluate(() => document.getElementById('shapeMenu').hidden)) { await q.locator('#seeShape').click(); await q.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 4000 }); }
+    await q.locator('#shapeMenu button', { hasText: name }).first().click();
+    await q.waitForTimeout(800);
+    await q.evaluate(() => document.getElementById('treeShape').again?.());
+    await q.waitForTimeout(300);
+  };
+  await pickShape(p, '보드');
+  const boardInfo = await p.evaluate(() => {
+    const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
+    const cards = [...root.querySelectorAll('.pinboard .card')].filter((c) => c.querySelector('button.pin')).map((c) => {
+      const cr = c.getBoundingClientRect(), pin = c.querySelector('button.pin'), pr = pin.getBoundingClientRect();
+      const at = root.elementFromPoint(cr.left + cr.width / 2, cr.top + cr.height / 2);
+      const pinAt = root.elementFromPoint(pr.left + pr.width / 2, pr.top + pr.height / 2);
+      return { centerIsPin: at === pin || pin.contains(at), pinW: pr.width, pinH: pr.height, pinHit: pinAt === pin || pin.contains(pinAt), cover: pinAt ? (pinAt.className || pinAt.tagName).toString().slice(0, 30) : null, pinY: pr.top, cardY: cr.top };
+    });
+    return cards;
+  });
+  assert.ok(boardInfo.length >= 1, '보드 핀 단추가 있다');
+  for (const b of boardInfo) {
+    assert.equal(b.centerIsPin, false, '360 보드 카드 가운데를 핀 단추가 덮지 않는다');
+    assert.ok(b.pinW >= 43.5 && b.pinH >= 43.5 && b.pinHit, '보드 핀 누름 칸 44px·누를 수 있음 ' + JSON.stringify(b));
+  }
+
+  // 결과 화면 쪽지 입력칸(한마디 남기기) — 360에서도 44px 이상
+  await dev.go('/v51/');
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 15000 });
+  await p.evaluate(async (V) => {
+    const m = { momentKey: 'plMom30630001', id: V, start: 3, hit: 4.5, end: 9, whole: false, out: false, note: '여기', memo: '', shape: '하트', vertical: false, videoTitle: '영상', home: { key: 'b2ResultHome0001' } };
+    Store.setResult({ kind: 'play', name: '여기서 멈춰', skin: 'love', characterId: 'laugh', moments: [m], play: { id: 'stop', name: '여기서 멈춰', version: 1, mode: 'solo', turns: [{ at: 0, choice: '여기' }], score: 0, result: '여기', big: null, custom: false }, dare: '', versus: '' });
+    await Store.saveResult(); LT.swap('/result');
+  }, VIDEO);
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await p.waitForTimeout(600);
+  await p.evaluate(() => document.querySelector('#say [data-strip=memo]')?.click());
+  await p.waitForTimeout(400);
+  const noteForm = await p.evaluate(() => {
+    const inp = document.querySelector('#paperSlot #noteForm input'), btn = document.querySelector('#paperSlot #noteForm button');
+    if (!inp || !btn) return null;
+    const a = inp.getBoundingClientRect(), b = btn.getBoundingClientRect();
+    return { iw: a.width, ih: a.height, bw: b.width, bh: b.height };
+  });
+  assert.ok(noteForm && noteForm.iw >= 43.5 && noteForm.ih >= 43.5 && noteForm.bw >= 43.5 && noteForm.bh >= 43.5, '360 결과 쪽지 입력칸·남기기 단추 44px: ' + JSON.stringify(noteForm));
+
+  // 토스트 안 단추(10): 두 테마 × 일곱 친구 색 모두 44px·4.5:1 (v51·v5 공용)
+  for (const base of ['/v51/', '/v5/']) {
+    await dev.go(base);
+    await p.waitForFunction(() => typeof LT === 'object' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 15000 });
+    await installRatio(p);
+    await p.waitForTimeout(200);
+    for (const theme of ['light', 'dark']) {
+      for (const hex of BRANDS) {
+        const m = await p.evaluate(([hex, theme]) => {
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.setProperty('--brand', hex);
+          LT.toast('안내', ['다시 보기', () => { }], 5000);
+          const b = document.getElementById('toast').querySelector('button');
+          return { h: b.getBoundingClientRect().height, ratio: window.__ratio(b) };
+        }, [hex, theme]);
+        assert.ok(m.h >= 43.5, base + ' ' + theme + ' ' + hex + ' 토스트 단추 높이 44px: ' + m.h.toFixed(1));
+        assert.ok(m.ratio >= 4.5, base + ' ' + theme + ' ' + hex + ' 토스트 단추 대비 4.5: ' + m.ratio);
+      }
+      await p.evaluate(() => { try { document.getElementById('toast').hidePopover(); } catch { } });
+    }
+  }
+  await dev.ctx.close();
+
+  // 360 태국어: 순간 목록 랜덤 단추(5) · 댓글 판 닫기(5)
+  const th = await deviceAt(360, 640, { lang: 'th' });
+  await th.go('/v51/moments');
+  await th.p.waitForFunction(() => !document.getElementById('moments').hidden && document.getElementById('mmRandom'), null, { timeout: 15000 });
+  await th.p.waitForTimeout(400);
+  const randW = await th.p.evaluate(() => { const r = document.getElementById('mmRandom').getBoundingClientRect(); return { w: r.width, h: r.height }; });
+  assert.ok(randW.w >= 43.5 && randW.h >= 43.5, '태국어 순간 목록 랜덤 단추 44px: ' + JSON.stringify(randW));
+  await th.go('/v51/tree?t=' + encodeURIComponent(key));
+  await th.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.key, null, { timeout: 15000 });
+  await th.p.waitForTimeout(400);
+  await th.p.locator('#seeTalk').click();
+  await th.p.waitForFunction(() => !document.getElementById('sidePanel').hidden && !!document.querySelector('#sidePanel header .plain'), null, { timeout: 5000 });
+  await th.p.waitForTimeout(250);
+  const talkClose = await th.p.evaluate(() => { const r = document.querySelector('#sidePanel header .plain').getBoundingClientRect(); return { w: r.width, h: r.height }; });
+  assert.ok(talkClose.w >= 43.5 && talkClose.h >= 43.5, '태국어 댓글 판 닫기 단추 44px: ' + JSON.stringify(talkClose));
+  assert.deepEqual(th.errors, [], '태국어 화면 오류 0');
+  await th.ctx.close();
+
+  // 768: 서른 칸 · 달력 · 마인드맵 빈 가지(5)
+  const d768 = await deviceAt(768, 1024);
+  const p768 = d768.p;
+  await d768.go('/v51/tree?t=' + encodeURIComponent(key));
+  await p768.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.key, null, { timeout: 15000 });
+  await p768.waitForTimeout(400);
+  await pickShape(p768, '서른 칸');
+  const cells = await p768.evaluate(() => [...document.querySelectorAll('#treeShape .cells button.cell')].map((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }));
+  assert.ok(cells.length >= 1 && cells.every((c) => c.w >= 43.5 && c.h >= 43.5), '768 서른 칸 단추 44px: ' + JSON.stringify(cells.slice(0, 2)));
+  const cellsHit = await p768.evaluate(auditHitOwners, {});
+  assert.deepEqual([cellsHit.small, cellsHit.overlaps], [[], []], '768 서른 칸 누름 칸 44px·겹침 0 — ' + JSON.stringify(cellsHit.small));
+  await pickShape(p768, '달력');
+  const cal = await p768.evaluate(() => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; return [...root.querySelectorAll('.calendar .leafday .node')].map((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }); });
+  assert.ok(cal.length >= 1 && cal.every((c) => c.w >= 43.5 && c.h >= 43.5), '768 달력 순간 단추 44px: ' + JSON.stringify(cal));
+  const calHit = await p768.evaluate(auditHitOwners, {});
+  assert.deepEqual([calHit.small, calHit.overlaps], [[], []], '768 달력 누름 칸 44px·겹침 0 — ' + JSON.stringify(calHit.small));
+  await pickShape(p768, '마인드맵');
+  const mind = await p768.evaluate(() => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; const b = root.querySelector('.mmap .bud'); const r = b.getBoundingClientRect(); const at = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { w: r.width, h: r.height, hit: at === b || b.contains(at) }; });
+  assert.ok(mind.w >= 43.5 && mind.h >= 43.5 && mind.hit, '768 마인드맵 빈 가지 담기 44px: ' + JSON.stringify(mind));
+  const mindHit = await p768.evaluate(auditHitOwners, {});
+  assert.deepEqual([mindHit.small, mindHit.overlaps], [[], []], '768 마인드맵 누름 칸 44px·겹침 0 — ' + JSON.stringify(mindHit.small));
+  assert.deepEqual(d768.errors, [], '768 화면 오류 0');
+  await d768.ctx.close();
+
+  // 정렬 칩 대비(13): 밝게·어둡게 × 일곱 친구 색, 고른 칩은 굵기·바탕으로도 다르다
+  const wide = await deviceAt(1366, 768);
+  const pw = wide.p;
+  await installRatio(pw);
+  for (const path of ['/v51/moments', '/v51/trees']) {
+    await wide.go(path);
+    await pw.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && (document.querySelectorAll('#moments .mmSort button').length > 0 || document.querySelectorAll('#treesPage #trSort .swap button').length > 0), null, { timeout: 15000 });
+    await installRatio(pw);
+    await pw.waitForTimeout(400);
+    for (const theme of ['light', 'dark']) {
+      for (const hex of BRANDS) {
+        const m = await pw.evaluate(([hex, theme, path]) => {
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.setProperty('--brand', hex);
+          const sel = path.includes('moments') ? '#moments .mmSort button' : '#treesPage #trSort .swap button';
+          const btns = [...document.querySelectorAll(sel)];
+          const cs = (b) => getComputedStyle(b);
+          const on = btns.find((b) => b.getAttribute('aria-pressed') === 'true'), off = btns.find((b) => b.getAttribute('aria-pressed') === 'false');
+          return {
+            n: btns.length, ratios: btns.map((b) => window.__ratio(b)),
+            fwOn: on ? Number(cs(on).fontWeight) : 0, fwOff: off ? Number(cs(off).fontWeight) : 0,
+            bgOn: on ? cs(on).backgroundColor : '', bgOff: off ? cs(off).backgroundColor : ''
+          };
+        }, [hex, theme, path]);
+        assert.ok(m.n >= 2, path + ' 정렬 칩이 있다');
+        for (const r of m.ratios) assert.ok(r >= 4.5, path + ' ' + theme + ' ' + hex + ' 정렬 칩 대비 4.5: ' + r);
+        assert.ok(m.fwOn > m.fwOff || m.bgOn !== m.bgOff, path + ' ' + theme + ' 고른 칩이 색 말고도 굵기·바탕으로 구별된다');
+      }
+    }
+  }
+
+  // 놀이 '뭐야, 이 사람?' 밝게 테마 제목 대비(16) — v51·v5 공통
+  for (const base of ['/v51/', '/v5/']) {
+    for (const theme of ['light', 'dark']) {
+      await wide.go(base);
+      await pw.waitForFunction(() => typeof Arcade === 'object' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 15000 });
+      await installRatio(pw);
+      await pw.waitForTimeout(300);
+      await pw.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
+      await pw.evaluate(() => Arcade.open('whothis'));
+      await pw.waitForFunction(() => { const r = document.getElementById('arcade')?.shadowRoot; return r?.querySelector('#modal')?.open && !!r.querySelector('#dialogTitle'); }, null, { timeout: 8000 });
+      await pw.waitForTimeout(400);
+      await pw.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('.gskip')?.click());
+      await pw.waitForTimeout(150);
+      const m = await pw.evaluate(() => {
+        const r = document.getElementById('arcade').shadowRoot;
+        const modal = r.querySelector('#modal'), h = r.querySelector('#dialogTitle'), cs = getComputedStyle(modal);
+        return { bg: cs.backgroundColor, img: cs.backgroundImage, ratio: window.__ratio(modal), tone: getComputedStyle(h).getPropertyValue('--tone') };
+      });
+      assert.notEqual(m.bg, 'rgba(0, 0, 0, 0)', base + ' ' + theme + ' 뭐야 이 사람 모달 바탕이 비어 있지 않다');
+      assert.notEqual(m.img, 'none', base + ' ' + theme + ' 뭐야 이 사람 모달 바탕 그림이 있다');
+      assert.ok(m.ratio >= 4.5, base + ' ' + theme + ' 뭐야 이 사람 제목 대비 4.5: ' + m.ratio);
+      await pw.evaluate(() => { try { document.getElementById('arcade').shadowRoot.querySelector('#modal').close(); } catch { } });
+    }
+  }
+
+  // 세계 이상형 월드컵 고른 칸(17): 밝게·어둡게 × 일곱 친구 색 — 탭·분야 칩·고른 순간
+  for (const base of ['/v51/', '/v5/']) {
+    await wide.go(base);
+    await pw.waitForFunction(() => typeof CupUi === 'object' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 15000 });
+    await installRatio(pw);
+    await pw.waitForTimeout(300);
+    await pw.evaluate(() => CupUi.openList());
+    await pw.waitForFunction(() => document.getElementById('cupBox')?.open === true, null, { timeout: 10000 });
+    await pw.waitForTimeout(400);
+    await pw.locator('#cupBox').locator('#cupNew').click();
+    await pw.waitForFunction(() => !!document.getElementById('cupBox')?.querySelector('#cupTogglePicker'), null, { timeout: 10000 });
+    await pw.locator('#cupBox').locator('#cupTogglePicker').click();
+    await pw.waitForFunction(() => document.querySelectorAll('#cupBox .cupPickRow').length > 0, null, { timeout: 10000 });
+    await pw.locator('#cupBox').locator('.cupPickRow').first().click();
+    await pw.waitForTimeout(150);
+    for (const theme of ['light', 'dark']) {
+      for (const hex of BRANDS) {
+        const m = await pw.evaluate(([hex, theme]) => {
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.setProperty('--brand', hex);
+          const q = (s) => document.querySelector(s);
+          const row = q('#cupBox .cupPickRow[aria-pressed=true]');
+          const rowOff = q('#cupBox .cupPickRow[aria-pressed=false]');
+          const sel = [...document.querySelectorAll('#cupBox [aria-pressed=true]')].filter((e) => e.getClientRects().length);
+          const un = [...document.querySelectorAll('#cupBox [aria-pressed=false]')].filter((e) => e.getClientRects().length);
+          return {
+            sel: sel.map((e) => ({ cls: String(e.className).slice(0, 20), ratio: window.__ratio(e) })),
+            pick: row ? { ratio: window.__ratio(row), fw: Number(getComputedStyle(row).fontWeight), bg: getComputedStyle(row).backgroundColor } : null,
+            pickOff: rowOff ? { fw: Number(getComputedStyle(rowOff).fontWeight), bg: getComputedStyle(rowOff).backgroundColor } : null,
+            anyOff: un[0] ? Number(getComputedStyle(un[0]).fontWeight) : 0
+          };
+        }, [hex, theme]);
+        assert.ok(m.sel.length >= 1, base + ' 월드컵 고른 칸이 있다');
+        for (const s of m.sel) assert.ok(s.ratio >= 4.5, base + ' ' + theme + ' ' + hex + ' 월드컵 고른 칸 대비 4.5: ' + JSON.stringify(s));
+        assert.ok(m.pick && m.pick.ratio >= 4.5, base + ' ' + theme + ' ' + hex + ' 월드컵 고른 순간 대비 4.5: ' + JSON.stringify(m.pick));
+        assert.ok(m.pick.fw > m.pickOff.fw || m.pick.bg !== m.pickOff.bg, base + ' ' + theme + ' 고른 순간이 색 말고도 굵기·바탕으로 구별된다');
+      }
+    }
+    await pw.evaluate(() => { try { document.getElementById('cupBox').close(); } catch { } });
+  }
+  assert.deepEqual(wide.errors, [], '넓은 화면 오류 0');
+  await wide.ctx.close();
+});

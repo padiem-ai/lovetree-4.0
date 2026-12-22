@@ -1,7 +1,7 @@
 /* 담기 화면: story.css · participate.css 의 담기 부분을 가져와 색만 이 사이트에 맞췄다. */
 #composer{position:fixed;inset:0;z-index:20;background:var(--bg);--lime:var(--lemon)}
 #composerTop{height:56px;display:flex;align-items:center;gap:18px;padding:0 max(18px,2.4vw)}
-#composerTop #person{flex:0 1 260px;height:40px;border-radius:22px;padding:0 18px;font-size:17px;font-weight:680;background:var(--card);outline:0;border:1.5px solid transparent}#composerTop #person:focus{border-color:var(--lemon)}[data-theme=light] #composerTop #person:focus{border-color:var(--ink)}
+#composerTop #person{flex:0 1 260px;height:44px;border-radius:22px;padding:0 18px;font-size:17px;font-weight:680;background:var(--card);outline:0;border:1.5px solid transparent}#composerTop #person:focus{border-color:var(--lemon)}[data-theme=light] #composerTop #person:focus{border-color:var(--ink)}
 #composerTop #person::placeholder{color:var(--ink);opacity:1}#composerTop #person:focus::placeholder{color:var(--soft)}
 #composerTop #existingName{flex:0 1 auto;width:auto;font-size:18px;font-weight:760;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #composerTop #close{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;color:var(--soft)}#composerTop #close:hover{color:var(--ink)}#composerTop #composePlay{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;color:var(--soft)}#composerTop #composePlay:hover{color:var(--ink)}#composerTop #composePlay[hidden]{display:none}#composerTop:has(#composePlay:not([hidden])) #close{margin-left:0}

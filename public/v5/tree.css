@@ -87,7 +87,7 @@
 #sidePanel{flex:1;min-height:0;height:0;display:flex;flex-direction:column}
 #sidePanel header{display:flex;align-items:center;justify-content:space-between;padding-left:6px;height:44px;flex:none}
 /* #3045: 댓글 판 머리의 '닫기'(.plain 기본 높이 48px)가 머리줄(44px) 밖으로 2px 넘쳐 아래 목록 첫 줄을 덮었다 — 머리줄 높이에 맞춰 44px로 둔다. */
-#sidePanel header .plain{height:44px;min-height:44px;flex:none}
+#sidePanel header .plain{height:44px;min-height:44px;min-width:44px;flex:none}
 .talks{list-style:none;margin:0;padding:0 6px;overflow-y:auto;flex:1;min-height:0;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
 .talks li{position:relative;padding:10px 64px 10px 0;border-bottom:1px solid var(--rule)}.talks li.nothing{border:0;color:var(--soft);padding:26px 0;text-align:center}
 .talks b{font-size:14px;color:var(--soft);font-weight:680}.talks p{font-size:17px;font-weight:600;overflow-wrap:anywhere}
@@ -104,6 +104,7 @@
 .groves button:disabled,#seePrev:disabled,#seeNext:disabled{opacity:.3}
 /* #3045: 보기 칸이 낮은 화면(390)에서 6줄이 225px 에 다 안 들어가 칸 단추(최소 44px)가 아래 줄을 덮었다 — 줄 높이를 최소 44px 로 두고 판 안에서 세로로 굴린다(넓은 화면은 그대로). */
 .cells{position:absolute;inset:0;display:grid;grid-template:repeat(6,minmax(44px,1fr))/repeat(5,minmax(0,1fr));gap:clamp(5px,.6vw,12px);padding:4px;overflow-y:auto;overscroll-behavior:contain}
+@media(min-width:761px) and (max-width:900px){.cells{gap:1px}}
 .shape:has(>.groves:not([hidden])) .cells{bottom:40px}
 .cell{position:relative;border-radius:10px;border:1.5px dashed color-mix(in srgb,var(--ink) 28%,transparent);display:grid;place-items:center;overflow:hidden;min-width:0;min-height:0}
 .cell:has(img){border:0}.cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -426,3 +427,6 @@
 #band .rest:has(+.hint){height:38px}
 #band.none:after{align-items:flex-start;padding-top:9px}
 #seeLike[aria-busy="true"]{opacity:.65}
+
+/* #3063 묶음 2: 좁은 화면 결과 쪽지 — 시간표시를 접고 입력칸을 44px 이상으로 둔다 */
+@media(max-width:380px){#noteForm{gap:4px}#noteForm .at{display:none}#noteForm input{min-width:44px}#noteForm button{padding-inline:6px}}
