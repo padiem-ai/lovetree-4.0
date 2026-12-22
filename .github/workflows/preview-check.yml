@@ -4,7 +4,7 @@ name: 미리보기 검사
 on:
   pull_request:
     # PR이 준비(ready) 상태일 때만 화면 시험을 시작한다. 초안에서는 화면 잡이 모두 건너뛴다.
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   workflow_dispatch:
     inputs:
       # main push 때의 알림 길은 PR에서 확인할 수 없어 수동 실행으로 같은 길을 태운다. 수동 실행이 여는 이슈 제목은 [연습]으로 시작한다.
@@ -33,7 +33,7 @@ jobs:
   # 초안은 첫 잡부터 건너뛴다.
   screen-changes:
     name: 화면 바뀜 검사
-    if: ${{ github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || (!github.event.pull_request.draft && github.event.action != 'converted_to_draft') }}
+    if: ${{ github.event_name != 'pull_request' || (github.event.action != 'closed' && (github.event.action == 'ready_for_review' || (!github.event.pull_request.draft && github.event.action != 'converted_to_draft'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -71,8 +71,9 @@ jobs:
           # 판정은 tools/ci/screen-changes.mjs가 한다. 화면 시험 목록은 이 워크플로의 화면 잡 구간에서
           # 자동으로 뽑는다(손으로 따로 적지 않는다) — 시험 파일은 화면 잡이 실제로 실행하는 파일과
           # 그 helpers가 바뀌었을 때만 화면 바뀜이다(이슈 947 — #958 같은 시험 정리 PR도 다 돌던 것을 줄인다).
+          # 삭제·이름 바뀜 파일도 screen-changes.mjs 가 경로 규칙으로 가린다. 모르는 파일·실패는 full 로 둔다.
           screen_mode=auto
-          if ! git diff --name-status --no-renames "$base...$head" > /tmp/changed-status.txt || grep -q "^D" /tmp/changed-status.txt; then
+          if ! git diff --name-status --no-renames "$base...$head" > /tmp/changed-status.txt; then
             screen_mode=full
           fi
           node tools/ci/screen-changes.mjs /tmp/changed-files.txt "$screen_mode"
@@ -4022,7 +4023,7 @@ jobs:
     name: 미리보기 postdeploy(로그아웃)
     runs-on: ubuntu-latest
     # GitHub이 병합을 막는 초안에서는 건너뛴다. 검토 준비가 되면 같은 필수 검사 이름으로 새 판정을 낸다.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || (!github.event.pull_request.draft && github.event.action != 'converted_to_draft')) }}
+    if: ${{ !cancelled() && github.event.action != 'closed' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || (!github.event.pull_request.draft && github.event.action != 'converted_to_draft')) }}
     needs: [screen-changes, screen-board, screen-board-b, screen-board-c, screen-home, screen-home-followup, screen-home-detail, screen-book, screen-book-b, screen-reload, screen-reload-b, screen-moments, screen-shell, screen-shell-b, screen-assist, screen-shell-extra, screen-shell-extra-b, screen-map-a, screen-shelf, screen-map-b, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, screen-common-e, deploy]
     steps:
       # The aggregator must read the same merge revision that scheduled its needs.

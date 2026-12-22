@@ -14,6 +14,7 @@
   "detail.js": "v51-only",
   "detail51.css": "v51-only",
   "feel.js": "v51-only",
+  "front.css": "v51-only",
   "hero.css": "7eedbf719900cc48",
   "hero.js": "2b4d692785753128",
   "home.js": "66d053b43d7eac3e",
@@ -26,6 +27,9 @@
   "limone/calendar51.css": "v51-only",
   "limone/door.css": "a221ee12726f6242",
   "limone/door.js": "6ff5a41679f3477c",
+  "limone/front51.css": "v51-only",
+  "limone/gallery.js": "v51-only",
+  "limone/gallery51.css": "v51-only",
   "limone/index51.css": "v51-only",
   "limone/main.js": "14345aff04e94972",
   "limone/plays51.css": "v51-only",
@@ -64,6 +68,7 @@
   "sort.js": "v51-only",
   "sound.js": "v51-only",
   "style.css": "8b24a194add234e1",
+  "taste.js": "v51-only",
   "tree.js": "7afbd7b876fa83cd",
   "tree51.css": "v51-only"
 }

@@ -3,7 +3,7 @@ name: Explore leaves visit caption (#1765)
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
     # #1961: 4.1 방문 화면과 공용 파일이 바뀐 PR에서만 돈다. 문서·다른 시험만 바꾼 PR과 러브트리 5 파일만 바꾼 PR에는 실행이 생기지 않는다.
     # 시험은 빌드 없이 public/ 을 띄우고, 공유·커뮤니티·내 소식 처리기는 server/ 의 진짜 코드를 메모리 저장소 위에 올려 쓴다
     # (tests/helpers/visit-world-1929.mjs). 시험 파일이 새 보조 파일을 들여오면 여기에도 더한다
@@ -35,7 +35,7 @@ permissions:
 jobs:
   visit-caption-1765:
     name: 둘러보기 감상 중 안내 줄 회귀
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:

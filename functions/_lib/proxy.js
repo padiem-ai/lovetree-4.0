@@ -75,6 +75,8 @@ const V5_DISCOVERY_ITEM = /^\/api\/v5\/discoveries\/[A-Za-z0-9_-]{16,40}$/;
 const V5_DISCOVERY_REACTIONS = /^\/api\/v5\/discoveries\/[A-Za-z0-9_-]{16,40}\/reactions$/;
 const V5_CUP_ITEM = /^\/api\/v5\/cups\/[A-Za-z0-9_-]{16,40}$/;
 const V5_CUP_PLAYS = /^\/api\/v5\/cups\/[A-Za-z0-9_-]{16,40}\/plays$/;
+const V5_STORY_ITEM = /^\/api\/v5\/story-books\/sb\.[A-Za-z0-9_-]{43}$/;
+const V5_STORY_REPORT = /^\/api\/v5\/story-books\/sb\.[A-Za-z0-9_-]{43}\/reports$/;
 const NOTICE_RECEIPT = /^\/api\/notices\/[A-Za-z0-9_-]{1,128}\/(seen|dismiss|click)$/;
 const ADMIN_NOTICE_ITEM = /^\/api\/admin\/notices\/[A-Za-z0-9_-]{1,128}(\/(live|end|preview))?$/;
 function noticeMethods(path) {
@@ -166,6 +168,8 @@ const ALLOWED = new Map([
   ['/api/v5/discoveries/countries', new Set(['GET'])],
   // #3021 6번(취향 월드컵 작품): 목록(GET), 만들기(POST). 항목·참여 기록 경로는 아래 정규식.
   ['/api/v5/cups', new Set(['GET', 'POST'])],
+  // #3063: 이야기책 — 내 목록(GET), 보내기(POST). 열기·없애기·신고는 아래 정규식.
+  ['/api/v5/story-books', new Set(['GET', 'POST'])],
   // #3021 5·7번: 계정별 동의 — 나라 공개 동의와 닮은 러비 매칭 참여 동의(본인 것만).
   ['/api/v5/country-consent', new Set(['GET', 'PUT'])],
   ['/api/v5/match-prefs', new Set(['GET', 'PUT'])],
@@ -410,6 +414,8 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       || (V5_DISCOVERY_ITEM.test(incoming.pathname) ? new Set(['GET','PUT','PATCH','DELETE']) : null)
       || (V5_CUP_PLAYS.test(incoming.pathname) ? new Set(['POST']) : null)
       || (V5_CUP_ITEM.test(incoming.pathname) ? new Set(['GET','PUT','PATCH','DELETE']) : null)
+      || (V5_STORY_REPORT.test(incoming.pathname) ? new Set(['POST']) : null)
+      || (V5_STORY_ITEM.test(incoming.pathname) ? new Set(['GET','DELETE']) : null)
       || noticeMethods(incoming.pathname)
       || communityMethods(incoming.pathname);
     if (!methods) return jsonError(404, 'not_proxied', '이 경로는 서버로 넘기지 않아요.');

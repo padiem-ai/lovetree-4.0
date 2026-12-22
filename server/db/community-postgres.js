@@ -2,6 +2,7 @@ import {
   blockedPairSql, discoverOptInSql, discoverShareCandidateSql, hiddenTreeSql, pendingDeletionOwnerSql, publicUnhiddenTreeSql, suspendedOwnerSql, visibleSocialShareSql
 } from './social-visibility-sql.js';
 import { sanctionActionFor } from '../member-sanctions.js';
+import { reportTargetKind } from '../report-target-kind.js';
 import { DELETED_COMMENT_SUBJECT } from './account-postgres.js';
 import { deletedCommentVisibleSql } from './comment-restore-sql.js';
 import {lockFollowPair} from './follows-postgres.js';
@@ -24,7 +25,7 @@ const shareRow=value=>{
 };
 // #1098 2단계: 대상 칸(target_kind·moment_id)을 함께 내려준다. 기존 행(트리 단위)은 'tree'·빈 값이다.
 const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,deletedByRole:value.deleted_by_role??null,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
-const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:value.comment_id?'comment':(value.moment_id?'moment':'share'),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
+const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:reportTargetKind(value),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 const sanctionRow=value=>value&&({id:Number(value.id),subjectId:value.subject_id,kind:value.kind,reason:value.reason||null,endsAt:iso(value.ends_at),emailHash:value.email_hash||null,createdBy:value.created_by,createdAt:iso(value.created_at)});
 // #2351 3단계 보완: 이의 신청 행. 제재 종류는 목록에서만 함께 읽는다(sanction_kind).
 const appealRow=value=>value&&({id:Number(value.id),subjectId:value.subject_id,sanctionId:Number(value.sanction_id),sanctionKind:value.sanction_kind||null,body:value.body,status:value.status,decisionReason:value.decision_reason||null,decidedBy:value.decided_by||null,decidedAt:iso(value.decided_at),createdAt:iso(value.created_at)});
@@ -632,6 +633,29 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     await client.query('COMMIT');
     projection?.invalidateCounts();
     return {id:report.report_id,status:report.status,hidden,resolvedAt:iso(report.resolved_at)};
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+  },
+  // #3063: 이야기책 신고는 같은 신고 표와 감사 기록을 쓰되, 공유 숨김 표에는 넣지 않는다.
+  async moderateStoryReport({productId,reportId,status,visibility,actorSubjectId,reason}){
+   void visibility;
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    await client.query(`SELECT 1 FROM lovetree_community_reports WHERE product_id=$1 AND report_id=$2 FOR UPDATE`,[productId,reportId]);
+    const {rows}=await client.query(
+     `UPDATE lovetree_community_reports SET status=$3,resolved_at=now(),resolved_by=$4
+       WHERE product_id=$1 AND report_id=$2 AND share_id LIKE 'sb.%' AND comment_id IS NULL AND moment_id IS NULL
+       RETURNING *`,
+     [productId,reportId,status,actorSubjectId]
+    );
+    if(!rows[0]){await client.query('ROLLBACK');return null;}
+    await client.query(
+     `INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id,reason)
+      VALUES($1,$2,'report',$2,$3,$4,$5)`,
+     [productId,reportId,status,actorSubjectId,reason||null]
+    );
+    await client.query('COMMIT');
+    return reportRow(rows[0]);
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
   },
   async moderateReport({productId,reportId,status,visibility,actorSubjectId}){

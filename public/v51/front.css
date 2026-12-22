@@ -1,0 +1,34 @@
+/* #3063 손님의 첫 화면은 대문이다. 사이트 머리줄(#homeTop)은 그대로 두고 그 아래에 앉힌다. */
+#door.front{top:64px;--bars:64px}
+#door.front~#myhome,#myhome:has(~#door.front){height:0;min-height:0;bottom:auto}
+@media(max-width:760px){#door.front{top:56px;--bars:calc(56px + var(--foot,0px))}}
+@media(min-width:1600px){#door.front{top:76px;--bars:76px}}
+/* 약관 · 처리방침 · 의견 보내기: 손님 첫 화면의 맨 아래(색은 대문 바탕을 따른다) */
+#door.front>#myDataFoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 6px;min-width:0;padding:4px 4px 16px}#door.front>#myDataFoot>*{color:inherit}
+/* 로그인했지만 내 트리가 아직 없는 홈에도 놀이 배너가 선다 */
+#flow.mine #heroSlot:not([hidden]){display:block}
+/* ---------- 내 취향 ---------- */
+#laneTaste>header{flex-wrap:wrap;gap:4px 14px}
+#laneTaste .tasteEdit{min-height:44px;padding:0 4px;background:none;color:var(--ink);font-size:15px;font-weight:700;white-space:nowrap;text-decoration:underline;text-underline-offset:4px}
+#laneTaste .turns{margin-left:auto}
+#laneTaste .tasteChips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 2px 6px}#laneTaste .tasteChips button{flex:none}#laneTaste .laneWhy{margin-top:8px}
+#laneTaste [hidden]{display:none!important}
+.tasteNone{display:grid;place-items:center;align-self:start;aspect-ratio:16/9;width:100%;border-radius:16px;font-size:16px;font-weight:760;color:var(--ink);background:color-mix(in srgb,var(--brand) 26%,transparent)}
+.tasteChips{display:flex;flex-wrap:wrap;gap:8px}
+.tasteChips button{min-height:44px;padding:0 15px;border-radius:12px;font-size:15.5px;font-weight:680;background:none;color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 28%,transparent);white-space:nowrap}
+.tasteChips button[hidden]{display:none}.tasteChips button[aria-pressed=true]{background:var(--ink);color:var(--card);box-shadow:none}
+.tasteChips small{margin-left:7px;font-size:14px;font-weight:600}
+dialog.tasteBox{width:min(620px,calc(100vw - 24px));max-width:none;max-height:min(760px,calc(100dvh - 24px));margin:auto;padding:0;border:0;border-radius:20px;background:var(--card);color:var(--ink);overflow:hidden}
+dialog.tasteBox[open]{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:0}dialog.tasteBox::backdrop{background:#0009}
+dialog.tasteBox{word-break:var(--wrap,keep-all)}.tasteBox>*{width:100%;max-width:none;margin:0;box-sizing:border-box}.tasteBox>:is(header,footer){flex:none}
+.tasteBox header{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 4px 26px}.tasteBox h2{margin:0;font-size:24px;font-weight:840;letter-spacing:-.05em;outline:0}
+.tasteBox .mnX{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:17px;background:none;color:var(--ink)}
+.tasteMain{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;padding:0 26px 18px;display:grid;gap:24px;scrollbar-width:thin}.tasteMain>*{min-width:0}.tasteSay{margin:0;font-size:15px;line-height:1.5;color:var(--soft)}
+.tasteBox h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:0 0 10px;font-size:16px;font-weight:780;letter-spacing:-.03em}.tasteBox h3 small{font-size:14px;font-weight:560;color:var(--soft)}
+.tasteSeek{width:100%;height:44px;margin-bottom:12px;padding:0 12px;border:0;border-radius:9px;font-size:16px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:inherit}
+.tasteBox footer{display:flex;flex-wrap:wrap;gap:10px;padding:14px 26px 20px;box-shadow:0 -1px color-mix(in srgb,var(--ink) 10%,transparent)}
+.tasteBox footer .yes{flex:1;min-height:52px;border-radius:13px;font-size:17.5px;font-weight:800;background:var(--brand);color:#18181a}.tasteBox .later{min-height:52px;padding:0 18px;border-radius:13px;background:none;color:var(--ink);font-size:16px;font-weight:700}
+.tasteFail{flex:0 0 100%;margin:0;font-size:15px;line-height:1.5}
+.tasteBox :focus-visible,#laneTaste :focus-visible{outline:3px solid #4d86ff;outline-offset:2px}.tasteBox h2:focus-visible{outline:0}
+@media(max-width:760px){.tasteMain{padding-inline:20px}.tasteBox header{padding-left:20px}.tasteBox footer{padding:12px 20px 16px}}
+@media(max-height:480px){.tasteBox header{padding-top:4px}.tasteBox footer{padding-block:8px}.tasteBox footer .yes,.tasteBox .later{min-height:44px}.tasteMain{gap:16px}}

@@ -161,6 +161,18 @@
 | `moment.year` | 그 순간의 해 | tree-extras | 1900 에서 2100 정수 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `raw.year` |
 | `moment.at` | 담은 시각 | tree-extras | 밀리초 정수. 1500000000000 보다 크고 4102444800000 이하 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `raw.at` |
 | `moment.put` | 더 담은 때 | tree-extras | 밀리초 정수. 1500000000000 보다 크고 4102444800000 이하. 지금보다 120초를 넘는 미래는 거절한다. 요청에 put 이 없고 저장된 값도 없으면 그 순간 값을 처음 만들 때 작업 기록의 createdAt 을 쓴다. createdAt 이 없거나 허용 범위 밖이면 칸을 두지 않고 지금 시각으로 채우지 않는다. 이미 있는 순간 값은 그대로 둔다. 말이 안 되는 값, 빈 값, 글은 거절하고 그 칸을 비우지 않는다 | 없음 / 읽고 고침 / 같음 | 주인만. 다른 사람이 열면 메모를 열었어도 빼 준다 | `server/v5-tree-extras-service.js` `put` |
+| `story.bookId` | 이야기책 주소 | story-books | sb. 뒤에 43자. 짐작할 수 없는 임의 값 | 없음 / 읽음 / 같음 | 링크를 아는 사람. 회원 번호와 이메일은 없다 | `server/v5-story-book-service.js` `bookId` |
+| `story.title` | 보낸 때의 책 제목 | story-books | 글. 100자. 보낸 뒤에 트리를 고쳐도 바뀌지 않는다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `title` |
+| `story.sentAt` | 보낸 때 | story-books | 시각 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `sentAt` |
+| `story.moments` | 보낸 때의 순간 목록 | story-books | 200개 안. 유튜브 구간과 링크. 그림·영상 파일은 없다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `moments` |
+| `story.moment.videoId` | 유튜브 영상 번호 | story-books | 번호만. 파일은 없다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `videoId` |
+| `story.moment.start` | 구간 시작 | story-books | 초. 0 이상 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `start` |
+| `story.moment.end` | 구간 끝 | story-books | 초. 시작보다 작으면 시작과 같게 둔다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `end` |
+| `story.moment.links` | 함께 보낸 링크 | story-books | http 주소. 그림·영상 파일 주소와 data 주소는 빼 둔다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `links` |
+| `story.moment.note` | 고른 한마디 | story-books | 글. 500 UTF-16. 작업 기록의 note. 고른 순간만. 메모와 같으면 한마디만 남긴다 | 없음 / 읽음 / 같음 | 고른 것만 책에 남는다 | `server/v5-story-book-service.js` `note` |
+| `story.moment.memo` | 고른 메모 | story-books | 글. 2000자. 보내는 사람이 고른 순간만. 한마디와 같으면 두지 않는다 | 없음 / 읽음 / 같음 | 고른 것만 책에 남는다 | `server/v5-story-book-service.js` `memo` |
+| `story.operatorHidden` | 운영자가 내린 책 | story-books | 참 또는 거짓. 참이면 링크는 누구에게도 열리지 않는다 | 없음 / 읽음 / 같음 | 보낸 사람의 목록만 | `server/v5-story-book-service.js` `operatorHidden` |
+| `story.treeId` | 어느 트리에서 보냈는지 | story-books | 트리 번호. 책 본문에는 넣지 않는다 | 없음 / 읽음 / 같음 | 보낸 사람의 목록만 | `server/v5-story-book-service.js` `treeId` |
 | `moment.liked` | 이 기기에서 누른 내 마음 | 기기 | 참 또는 없음. 서버로 보내지 않는다. 다른 칸을 고칠 때 끄지 않는다 | 없음 / 읽고 고침 / 같음 | 기기만 | `public/v5/server-api.js` `liked:!!e.liked` |
 | `tree.open` | 이 기기가 기억하는 공개 | 기기 | 참 또는 거짓. 기준은 공개 상태 | 없음 / 읽고 고침 / 같음 | 기기만 | `public/v5/server-api.js` `open:on` |
 
@@ -205,3 +217,5 @@
 묶음이 있으면 4.1 가져오기가 작업 기록을 저장한 뒤에 넣는다. 지금 있는 /api/v5/tree-extras/import 를 쓴다. 서버에 그 트리 값이 이미 있으면 덮지 않는다. 합치며 가져오기로 트리 번호와 순간 번호가 새로 생기면, 묶음 안의 순간 번호, stayMomentKey, looks 의 번호(spots, pins, kinds, fold, shown, shownFrom, cut, ties), loose.from 을 같은 대응으로 바꾼다. 작업 기록의 정수는 그대로 둔다. memoOpen 은 옮기지 않는다. 가져온 트리는 메모 공개가 꺼진 채로 들어온다. 메모 2000자, looks 120000자 한도도 그대로다. 새 표는 만들지 않는다. 같은 파일을 다시 넣으면 이미 들어간 트리와 값은 다시 들어가지 않는다. 중간에 끊기면 어디까지 들어갔는지 알린다.
 
 기기의 내 마음, 기기의 공개 사본, 축하 공유 상태, 5.1 테마, 레몬 친구는 이 백업에 넣지 않는다.
+
+이야기책(보낸 때의 사본)은 트리 백업에 넣지 않는다. 보낸 뒤 트리를 고쳐도 책은 바뀌지 않고, 백업으로 책을 다시 만들지 않는다. 다른 사람이 여는 응답에는 회원 번호와 이메일을 넣지 않는다.

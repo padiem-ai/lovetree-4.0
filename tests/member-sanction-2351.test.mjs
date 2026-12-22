@@ -721,7 +721,10 @@ const V5_WRITE_POLICY = [
   { path: '/api/v5/collects', methods: { PUT: 'allow', POST: 'allow' } },
   { path: '/api/v5/falls', methods: { POST: 'block' } },
   { path: '/api/v5/country-consent', methods: { PUT: 'allow', POST: 'allow' } },
-  { path: '/api/v5/match-prefs', methods: { PUT: 'allow', POST: 'allow' } }
+  { path: '/api/v5/match-prefs', methods: { PUT: 'allow', POST: 'allow' } },
+  { path: '/api/v5/story-books', methods: { POST: 'block' } },
+  { path: '/api/v5/story-books/:id', methods: { DELETE: 'allow' } },
+  { path: '/api/v5/story-books/:id/reports', methods: { POST: 'allow' } }
 ];
 const policyRe = p => new RegExp('^' + p.split('/').map(seg => seg.startsWith(':') ? '[^/]+' : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('/') + '$');
 const V5_WRITE_CASES = [
@@ -766,7 +769,10 @@ const V5_WRITE_CASES = [
   { name: '나라 공개 동의(PUT)', method: 'PUT', path: '/api/v5/country-consent', body: { on: true }, restrict: 'allow' },
   { name: '나라 공개 동의(POST)', method: 'POST', path: '/api/v5/country-consent', body: { on: true }, restrict: 'allow' },
   { name: '매칭 참여 동의(PUT)', method: 'PUT', path: '/api/v5/match-prefs', body: { matchOn: true }, restrict: 'allow' },
-  { name: '매칭 참여 동의(POST)', method: 'POST', path: '/api/v5/match-prefs', body: { matchOn: true }, restrict: 'allow' }
+  { name: '매칭 참여 동의(POST)', method: 'POST', path: '/api/v5/match-prefs', body: { matchOn: true }, restrict: 'allow' },
+  { name: '이야기책 보내기', method: 'POST', path: '/api/v5/story-books', body: { treeId: 't1' }, restrict: 'block' },
+  { name: '이야기책 없애기', method: 'DELETE', path: '/api/v5/story-books/sb.' + 'a'.repeat(43), restrict: 'allow' },
+  { name: '이야기책 신고', method: 'POST', path: '/api/v5/story-books/sb.' + 'a'.repeat(43) + '/reports', body: { reason: '이유' }, restrict: 'allow' }
 ];
 
 test('#3122 공개 숨김 판정: 살아 있는 정지·영구 정지·탈퇴 처리만 숨기고 경고·쓰기 제한·기간 지남·해제는 숨기지 않는다(실패는 그대로 올림)', async () => {
@@ -940,9 +946,21 @@ test('#3122 5 전용 공개 목록·서비스 경계: 네 공개 목록과 사�
   } finally { server.communityRepo.currentSanction = original; }
 
   // 서비스 안 제재 경계 — 이미 공개된 발견·월드컵 고치기는 본문에 visibility 가 없어도 막고, 비공개로 돌리기는 통과한다.
+  // 발견 반응은 넣을 때만 막고, 거두기는 통과한다.
   await lift();
+  assert.equal((await call('subject-a', 'POST', '/api/v5/discoveries/' + discoveryId + '/reactions', { kind: 'fell', on: true })).status, 200, '제재 없으면 나도 빠졌어를 남긴다');
   await apply('restrict_write', { endsAt: future() });
-  let res = await call('subject-a', 'PUT', '/api/v5/discoveries/' + discoveryId, { title: '공개 글 고치기' });
+  let res = await call('subject-a', 'POST', '/api/v5/discoveries/' + discoveryId + '/reactions', { kind: 'fell', on: true });
+  assert.equal(res.status, 403, '쓰기 제한은 나도 빠졌어를 남기지 못한다');
+  assert.equal(res.json.error.code, 'member_write_restricted');
+  res = await call('subject-a', 'POST', '/api/v5/discoveries/' + discoveryId + '/reactions', { kind: 'saved', on: true });
+  assert.equal(res.status, 403, '쓰기 제한은 발견에 저장 반응도 남기지 못한다');
+  assert.equal(res.json.error.code, 'member_write_restricted');
+  res = await call('subject-a', 'POST', '/api/v5/discoveries/' + discoveryId + '/reactions', { kind: 'fell' });
+  assert.equal(res.status, 403, 'on 을 빼면 넣기로 보고 막는다');
+  assert.equal((await call('subject-a', 'POST', '/api/v5/discoveries/' + discoveryId + '/reactions', { kind: 'fell', on: false })).status, 200, '나도 빠졌어를 거두는 것은 막지 않는다');
+  assert.equal((await call('subject-a', 'POST', '/api/v5/discoveries/' + discoveryId + '/reactions', { kind: 'saved', on: false })).status, 200, '저장 반응을 거두는 것은 막지 않는다');
+  res = await call('subject-a', 'PUT', '/api/v5/discoveries/' + discoveryId, { title: '공개 글 고치기' });
   assert.equal(res.status, 403, '공개된 발견 글 고치기');
   assert.equal(res.json.error.code, 'member_write_restricted');
   assert.equal((await call('subject-a', 'PUT', '/api/v5/discoveries/' + discoveryId, { visibility: 'private' })).status, 200, '발견 비공개로 돌리기');
