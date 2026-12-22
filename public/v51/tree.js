@@ -236,7 +236,7 @@ const TreePage=(()=>{
   //   다른 모양으로 가거나 작게 보면 하늘을 걷고, 다른 모양이면 장면의 움직임(타이머)도 멈춘다.
   function endScene(){const sh=$('treeShape');sh.scene?.sc.stop();sh.scene=null;$('sceneSky').hidden=true;$('treePage').classList.remove('dark')}
   function scenes(){if(!['blossom','starry'].includes(skin()))endScene();else if(!big){$('sceneSky').hidden=true;$('treePage').classList.remove('dark')}}
-  function fold(){if($('shapeMenu').hidden)return;$('shapeMenu').hidden=true;if(cast()&&screen.on)screen.resume()}
+  function fold(){if($('shapeMenu').hidden)return;const had=Detail.open&&$('shapeMenu').contains(document.activeElement);$('shapeMenu').hidden=true;if(had)Reach.put(document.querySelector('#mapAll .mapShape'));if(cast()&&screen.on)screen.resume()}
  const TINY=(()=>{const r=(x,y,w,h,a='')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="1.600" '+a+'/>',l=d=>'<path d="'+d+'"/>',c=(x,y,q,a='')=>'<circle cx="'+x+'" cy="'+y+'" r="'+q+'" '+a+'/>';return {
    mind:c(12,12,3)+c(4,5,2)+c(20,5,2)+c(4,19,2)+c(20,19,2)+l('M6 6.500l4 3.500M18 6.500 14 10M6 17.500 10 14M18 17.500 14 14'),
    index:r(8.5,4,7,16)+l('M6 6 3 7.500v9L6 18M18 6l3 1.500v9L18 18'),shorts:r(7,2.5,10,19)+l('m11 9 3.500 3-3.500 3Z'),list:r(3,4.5,5,4)+r(3,10,5,4)+r(3,15.5,5,4)+l('M11 6.500h10M11 12h10M11 17.500h7'),
@@ -770,7 +770,7 @@ const TreePage=(()=>{
    const here=now()&&now().comments||0;
    const talk=LT.button('talk',T('talkSeeMoment')+(here?' '+here:''),showTalk);talk.setAttribute('aria-pressed',String(side==='talk'));
    box.replaceChildren(...($('seeTalk').hidden||!spot()?rows:[talk,...rows]));
-   box.hidden=false;placeShapeMenu();
+   box.hidden=false;placeShapeMenu();if(Detail.open)Reach.put(box.querySelector('[aria-pressed=true]')||box.firstElementChild);
    // 고르는 동안 재생기를 덮지 않게, 모양 안에서 틀던 것은 잠깐 거두고 그림만 보인다.
    const c=cast();if(c){screen.pause();c.lit(false)}
  }
@@ -793,7 +793,7 @@ const TreePage=(()=>{
    try{await account.look(t.key,id);await Store.load()}
    catch{t.skin=was;if(tree===t)paint();LT.toast(T('pleaseTryAgain'))}
  }
- $('seeShape').onclick=()=>menu();
+ $('seeShape').onclick=()=>menu();Reach.row($('shapeMenu'));
  document.addEventListener('pointerdown',e=>{
    if(!$('shapeMenu').contains(e.target)&&e.target!==$('seeShape'))fold();
    if(!$('momentMenu').contains(e.target)&&e.target!==$('seeMenu'))$('momentMenu').hidden=true;

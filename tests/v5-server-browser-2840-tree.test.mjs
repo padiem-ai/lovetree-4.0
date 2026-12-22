@@ -1513,3 +1513,171 @@ test('#3063 M4a-2 /v51/ 벚꽃 나무 · 별밤: 모양 바꾸기로 고르면 �
   assert.deepEqual(await gp.evaluate(() => [TreePage.tree.skin, document.getElementById('treeShape').dataset.shape]), ['starry', 'starry'], '손님이 공유 링크로 열어도 별밤');
   assert.deepEqual(other.errors, [], '다른 계정 화면 오류 0');
 });
+
+// ================= #3063 묶음 3: 키보드와 초점 (공용 lang.js 의 Reach) =================
+// 보는 화면 안에서 쓰는 도움 함수: 그림자 안까지 본 지금 초점 · 보이는 단추 찾기 · 창 안의 갈 수 있는 곳.
+const keyLib = () => { globalThis.K = {
+  deep: (b) => [...b.querySelectorAll('*')].flatMap((e) => (e.shadowRoot ? [e, ...K.deep(e.shadowRoot)] : [e])),
+  on: (e) => e.checkVisibility({ visibilityProperty: true }) && e.getClientRects().length > 0,
+  now() { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return e; },
+  find: (s) => K.deep(document).find((e) => e.matches(s) && K.on(e)) || null,
+  list: (b) => K.deep(b).filter((e) => e.tabIndex >= 0 && !e.disabled && e.matches('button,a[href],input,textarea,select,[tabindex]') && K.on(e)),
+  open: (s) => { const e = document.querySelector(s); return !!e && K.on(e); },
+  name: (e) => (!e ? '없음' : e === document.body ? 'body' : e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + e.className + ' ' + (e.ariaLabel || e.textContent || '').trim().slice(0, 16)),
+  hidden(e) { for (let p = e; p; p = p.parentElement) if (p.getAttribute('aria-hidden') === 'true') return true; return false; }
+}; };
+// [이름, 여는 단추, 창, 갈래] — list: 가두지 않고 Tab 으로 나가면 닫힌다 · cover: 가둔다 · ask: 휴대폰에서만 가두고 넓은 화면은 [AI] 자리의 차례
+const WINDOWS = [['종', '#bell', '#bellPop', 'list'], ['묻기', '#aiGo', '#askBox', 'ask'], ['언어', '[data-lang-go]', '#langPop', 'list'], ['친구', '#brandToggle', '#brandChoices', 'list'], ['판', '.verOpen', '#verSheet', 'list'], ['전체 지도', '.core', '#mapAll', 'cover'], ['담기', '#menu [data-do=add]', '#composer', 'cover']];
+async function walkWindows(p, rows, tag, width) {
+  let turn = 0;
+  const press = (k) => p.keyboard.press(k), opened = (box) => p.waitForFunction((b) => K.open(b) && document.querySelector(b).contains(K.now()), box, { timeout: 5000 }).then(() => true, () => false);
+  for (const [name, by, box, kind] of rows) {
+    const at = tag + ' ' + name, trap = kind === 'cover' || (kind === 'ask' && width <= 760);
+    const open = async (key) => {
+      await p.evaluate((s) => { document.querySelector('#brandHint')?.remove(); const e = K.find(s); e.scrollIntoView({ block: 'center' }); e.focus({ preventScroll: true }); }, by);
+      await press(key); return opened(box);
+    };
+    // 열기: Enter 와 Space 를 번갈아 쓴다.
+    assert.ok(await open(turn++ % 2 ? 'Space' : 'Enter'), at + ': 열면 초점이 안으로 — ' + await p.evaluate(() => K.name(K.now())));
+    const inn = await p.evaluate(([b, s]) => { const x = document.querySelector(b), o = K.find(s); return { label: x.getAttribute('aria-label') || '', role: x.getAttribute('role') || x.tagName, wide: o?.getAttribute('aria-expanded'), back: ['#flow', '#treePage', '#menu'].filter((q) => K.open(q) && !document.querySelector(q).contains(x) && !K.hidden(document.querySelector(q))), self: K.hidden(x) }; }, [box, by]);
+    assert.ok(inn.label && /dialog|group/i.test(inn.role), at + ': 창 이름 — ' + JSON.stringify(inn));
+    if (kind !== 'cover') assert.equal(inn.wide, 'true', at + ': 열림 상태');
+    assert.equal(inn.self, false, at + ': 창은 읽힌다');
+    assert.equal(inn.back.length === 0, trap, at + ': 뒤 화면 ' + (trap ? '은 읽히지 않는다' : '도 그대로 읽힌다') + ' — ' + inn.back);
+    // 돌기: 뒤로 첫 자리까지 간 다음 앞으로 끝까지. 안의 모든 것에 닿는다.
+    const n = await p.evaluate((b) => { const all = K.list(document.querySelector(b)); globalThis.__left = new Set(all); __left.delete(K.now()); return all.length; }, box);
+    const step = (key) => press(key).then(() => p.evaluate((b) => { const x = document.querySelector(b), a = K.now(); __left.delete(a); return { inside: K.open(b) && x.contains(a), first: K.list(x)[0] === a, last: K.list(x).at(-1) === a, open: K.open(b), a: K.name(a) }; }, box));
+    for (let i = 0, s; i < n && !(s = await p.evaluate((b) => K.list(document.querySelector(b))[0] === K.now(), box)); i++) { s = await step('Shift+Tab'); assert.ok(s.inside, at + ': Shift+Tab 이 안에 머문다 — ' + s.a); }
+    let s = { last: n === 1 };
+    for (let i = 0; i < n && !s.last; i++) { s = await step('Tab'); assert.ok(s.inside, at + ': Tab 이 안에 머문다 — ' + s.a); }
+    assert.deepEqual(await p.evaluate(() => [...__left].filter(K.on).map(K.name)), [], at + ': Tab · Shift+Tab 으로 안의 모든 것에 닿는다');
+    // 나가기
+    s = await step('Tab');
+    if (trap) { assert.ok(s.inside && s.first, at + ': 끝에서 처음으로 돈다 — ' + s.a); s = await step('Shift+Tab'); assert.ok(s.inside && s.last, at + ': 처음에서 끝으로 돈다 — ' + s.a); }
+    else {
+      assert.ok(!s.inside && s.a !== 'body', at + ': 끝에서 다음 단추로 나간다 — ' + s.a);
+      assert.equal(s.open, kind === 'ask', at + ': 나가면 ' + (kind === 'ask' ? '열린 채' : '닫힌다'));
+      if (kind === 'ask') {
+        // 넓은 화면의 묻기는 머리줄 오른쪽을 덮는다: 앞뒤로 나간 자리가 창에 가려져 있지 않고, 되돌아오면 창의 끝 · 처음이다.
+        const plain = () => p.evaluate(() => { const r = K.now().getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && !e.closest('#askBox'); });
+        assert.ok(await plain(), at + ': 앞으로 나간 자리가 보인다 — ' + s.a); assert.ok((await step('Shift+Tab')).last, at + ': 되돌아오면 창의 끝');
+        await p.evaluate((b) => K.list(document.querySelector(b))[0].focus(), box); s = await step('Shift+Tab'); assert.ok(!s.inside && await plain(), at + ': 뒤로 나간 자리가 보인다 — ' + s.a); assert.ok((await step('Tab')).first, at + ': 되돌아오면 창의 처음');
+      }
+      else assert.ok(await open('Enter'), at + ': 다시 열린다');
+    }
+    // 돌아오기: Esc 로 닫으면 연 단추로(다시 그려졌으면 새 단추로).
+    await press('Escape');
+    const home = await p.waitForFunction(([b, q]) => !K.open(b) && K.now() === K.find(q) && K.now().getAttribute('aria-expanded') !== 'true', [box, by], { timeout: 3000 }).then(() => true, () => false);
+    assert.ok(home, at + ': Esc 뒤 연 단추로 — ' + await p.evaluate(() => K.name(K.now())));
+    const shut = await p.evaluate((q) => ({ wide: K.find(q).getAttribute('aria-expanded'), veil: [...document.querySelectorAll('body>:not(svg)[aria-hidden=true],#myhome>[aria-hidden=true]')].map(K.name) }), by);
+    if (kind !== 'cover') assert.equal(shut.wide, 'false', at + ': 닫힘 상태');
+    assert.deepEqual(shut.veil, [], at + ': 닫으면 뒤 화면이 다시 읽힌다');
+  }
+}
+test('#3063 묶음 3 초점 표: 종·묻기·언어·친구·판·전체 지도·담기를 열기·돌기·나가기·돌아오기(회원·손님 × 390·768·1366 × ko·th, 5 는 390·1366)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const owner = await device(browser, server.origin, { width: 1366 }), key = await saveTree(owner, { skin: 'mind', name: '초점 트리' }), shareId = 'share' + 'F'.repeat(20);
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId }); await owner.ctx.close();
+  const seen = new Set();
+  for (const who of ['회원', '손님']) for (const width of [390, 768, 1366]) {
+    const dev = who === '회원' ? await device(browser, server.origin, { width }) : await page(browser, server.origin, { width });
+    await dev.p.addInitScript(keyLib);
+    for (const [base, lang] of [['v51', 'ko'], ['v51', 'th'], ...(width === 768 ? [] : [['v5', 'ko']])]) {
+      await dev.go('/' + base + '/tree?t=' + encodeURIComponent(who === '회원' ? key : shareId) + '&lang=' + lang);
+      await dev.p.waitForFunction((v) => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up') && !!K.find('#brandToggle') && (v === 'v5' || !!K.find('.core')), base, { timeout: 20000 });
+      const rows = []; for (const r of WINDOWS) if (await dev.p.evaluate((s) => !!K.find(s), r[1])) rows.push(r);
+      rows.forEach((r) => seen.add(who + ' ' + base + ' ' + r[0]));
+      await walkWindows(dev.p, rows, [base, who, width, lang].join(' '), width);
+    }
+    assert.deepEqual(dev.errors, [], who + ' ' + width + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+  // 표가 비어 지나가지 않게: 회원은 5.1 에서 언어(내 메뉴 안)를 뺀 여섯, 손님은 종 · 묻기를 뺀 다섯.
+  assert.deepEqual([...seen].sort(), ['회원 v51 종', '회원 v51 묻기', '회원 v51 친구', '회원 v51 판', '회원 v51 전체 지도', '회원 v51 담기', '손님 v51 언어', '손님 v51 친구', '손님 v51 판', '손님 v51 전체 지도', '손님 v51 담기', '회원 v5 종', '회원 v5 언어', '회원 v5 친구', '회원 v5 판', '회원 v5 담기', '손님 v5 언어', '손님 v5 친구', '손님 v5 판', '손님 v5 담기'].sort());
+});
+test('#3063 묶음 3: 화살표·Home·End · 한글 조합 Esc·Enter · 겹친 창 하나씩 · 연 단추가 사라짐 · 답은 한 번만 읽힘 · 누를 때는 테두리·자판 없음 · 테두리 대비(두 테마 × 일곱 친구)', { skip: REQUIRE ? false : skip, timeout: 200000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, now = () => p.evaluate(() => K.name(K.now())), press = (k) => p.keyboard.press(k);
+  const key = await saveTree(dev, { skin: 'mind', name: '초점 트리' });
+  await p.addInitScript(keyLib);
+  const go = async (q, path = '/v51/tree?t=' + encodeURIComponent(key)) => { await q.go(path); await q.p.waitForFunction((tree) => document.documentElement.classList.contains('up') && !!document.querySelector('#aiGo') && (!tree || !!TreePage.tree), path.includes('/tree?'), { timeout: 20000 }); };
+  const ime = (type) => p.evaluate((k) => { K.now().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true, cancelable: true, isComposing: true })); }, type);
+  const spot = (box) => p.evaluate((b) => K.list(document.querySelector(b)).indexOf(K.now()), box);
+  await go(dev); await p.waitForFunction(() => !!K.find('.core'));
+
+  // 화살표 · Home · End: 종 · 친구 · 지도의 보기 단추와 순간 카드
+  for (const [by, box, n] of [['#homeTop #bell', '#bellPop', 4], ['#brandToggle', '#brandChoices', 8]]) {
+    await p.evaluate(() => document.querySelector('#brandHint')?.remove()); await p.locator(by).focus(); await press('Enter');
+    await press('Home'); assert.equal(await spot(box), 0, box + ' Home'); await press('ArrowRight'); assert.equal(await spot(box), 1, box + ' →'); await press('ArrowLeft'); assert.equal(await spot(box), 0, box + ' ←');
+    await press('End'); assert.equal(await spot(box), n - 1, box + ' End');
+    await ime('Escape'); assert.equal(await p.evaluate((b) => K.open(b), box), true, box + ': 조합 중 Esc 로 닫히지 않는다');
+    await press('Escape'); assert.equal(await now(), by.split(' ').at(-1));
+  }
+  await p.evaluate(() => { const c = K.find('.core'); c.scrollIntoView({ block: 'center' }); c.focus(); }); await press('Enter'); await p.waitForFunction(() => K.open('#mapAll'));
+  await p.evaluate(() => document.querySelector('.mapKinds button').focus()); await press('End'); assert.match(await now(), /차례로/); await press('ArrowRight'); assert.match(await now(), /둥글게/, '끝에서 처음으로');
+  await p.evaluate(() => document.querySelector('#mapAll .dc').focus()); await press('ArrowRight'); assert.match(await now(), /둘째 순간/);
+  assert.equal(await p.locator('#mapAll .dc[aria-current=true]').count(), 1, '지금 순간은 하나');
+  // 지도에서 [보기 바꾸기]: 목록 안으로 들어가고, Esc 는 목록만 닫고, 다른 모양을 고르면 지도가 닫혀 [보기 바꾸기] 로.
+  await p.locator('#mapAll .mapShape').focus(); await press('Enter'); assert.equal(await p.evaluate(() => document.querySelector('#shapeMenu').contains(K.now())), true, '모양 목록 안으로');
+  await press('Escape'); assert.equal(await p.evaluate(() => K.now().classList.contains('mapShape') && K.open('#mapAll')), true, 'Esc 는 하나씩 — 목록만 닫힌다');
+  await press('Enter'); await p.evaluate(() => [...document.querySelectorAll('#shapeMenu button')].find((b) => b.getAttribute('aria-pressed') !== 'true' && !b.classList.contains('talk')).focus()); await press('Enter');
+  await p.waitForFunction(() => !K.open('#mapAll') && K.now() !== document.body && K.on(K.now()), null, { timeout: 4000 });
+
+  // 담기: 조합 중 Esc · Enter, 북마크 창이 위에 겹치면 하나씩, 연 단추가 사라지면 가까운 자리
+  await go(dev); await p.locator('#menu [data-do=add]').focus(); await press('Enter'); await p.waitForFunction(() => K.now().id === 'address');
+  await p.evaluate(() => { K.now().value = 'https://youtu.be/dQw4w9WgXcQ'; }); await ime('Enter'); assert.equal(await p.evaluate(() => document.querySelector('#screen').classList.contains('blank')), true, '조합 중 Enter 로 영상을 부르지 않는다');
+  await p.locator('#address').press('Home'); assert.equal(await now(), '#address', '글 쓰는 칸 안에서는 Home 을 막지 않는다');
+  await ime('Escape'); assert.equal(await p.evaluate(() => K.open('#composer')), true, '조합 중 Esc 로 담기가 닫히지 않는다');
+  await p.locator('#bringAdd').focus(); await press('Enter'); await p.locator('#bring[open]').waitFor(); await press('Escape'); await p.waitForFunction(() => !document.querySelector('#bring')?.open);
+  assert.deepEqual(await p.evaluate(() => [K.open('#composer'), K.name(K.now())]), [true, '#bringAdd'], '북마크만 닫히고 담기로');
+  await press('Escape'); await p.waitForFunction(() => !K.open('#composer') && K.now().dataset.do === 'add');
+  await p.evaluate(() => { const b = document.createElement('button'); b.id = 'goneSoon'; b.textContent = '+'; b.onclick = () => Composer.open(); document.querySelector('#treeTop').append(b); b.focus(); }); await press('Enter'); await p.waitForFunction(() => K.open('#composer'));
+  await p.evaluate(() => document.querySelector('#goneSoon').remove()); await press('Escape'); await p.waitForFunction(() => !K.open('#composer') && K.now() !== document.body && K.on(K.now()), null, { timeout: 3000 });
+
+  // 묻기: 새 답은 한 번만 읽힌다. 읽는 자리(status · alert · live)에 들어간 글을 모두 적어 센다.
+  Object.assign(server.assist, { enabled: true, mode: 'ok', chunks: ['하나 ', '둘 ', '끝'], gap: 60 });
+  await p.evaluate(() => { globalThis.__said = []; new MutationObserver((ms) => ms.forEach((m) => { const e = m.target.nodeType === 1 ? m.target : m.target.parentElement, live = e?.closest('[role=status],[role=alert],[aria-live]:not([aria-live=off]),[role=log]'); if (live && live.getAttribute('aria-live') !== 'off' && live.textContent.trim()) __said.push(live.textContent.trim()); })).observe(document.body, { subtree: true, childList: true, characterData: true }); });
+  await p.locator('#aiGo').focus(); await press('Enter'); await p.waitForFunction(() => K.now().id === 'askInput'); await p.keyboard.type('안녕'); await ime('Escape'); await ime('Enter');
+  assert.deepEqual(await p.evaluate(() => [K.open('#askBox'), document.querySelector('#askInput').value]), [true, '안녕'], '조합 중에는 닫히지도 보내지지도 않는다');
+  await press('Enter'); await p.waitForFunction(() => __said.some((x) => x.includes('끝')), null, { timeout: 8000 }); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => __said.filter((x) => x.includes('하나')).length), 1, '답은 한 번만 읽힌다 — ' + JSON.stringify(await p.evaluate(() => __said)));
+  await press('Escape'); assert.equal(await now(), '#aiGo');
+  // 전체 지도 위에 넓은 묻기를 열면 지도와 묻기만 오가고, 지도 뒤 화면으로 새지 않는다.
+  await p.evaluate(() => { history.pushState({ inside: true, map: true }, '', location.href); Detail.show(true); }); await p.locator('#aiGo').click(); await p.waitForFunction(() => K.now().id === 'askInput');
+  const steps = []; for (let i = 0; i < 30; i++) { await press('Tab'); steps.push(await p.evaluate(() => (K.now().closest('#askBox') ? '묻기' : K.now().closest('#mapAll') ? '지도' : K.name(K.now())))); }
+  assert.deepEqual([...new Set(steps)].sort(), ['묻기', '지도'], '지도와 묻기만'); await press('Escape'); assert.deepEqual(await p.evaluate(() => [K.open('#askBox'), K.open('#mapAll')]), [false, true], 'Esc 는 하나씩'); await press('Escape'); await p.waitForFunction(() => !K.open('#mapAll'));
+
+  // 마우스로 열면 초점은 안에 있어도 테두리는 없다. 자판으로 열면 있다.
+  const ring = () => p.evaluate(() => K.now().matches(':focus-visible'));
+  await p.locator('#homeTop #bell').click(); assert.deepEqual([await p.evaluate(() => document.querySelector('#bellPop').contains(K.now())), await ring()], [true, false], '마우스: 테두리 없음'); await p.locator('#homeTop #bell').click(); assert.equal(await p.evaluate(() => K.open('#bellPop')), false, '종을 다시 누르면 닫힌다');
+  await press('Enter'); assert.equal(await ring(), true, '자판: 테두리 있음'); await press('Escape');
+
+  // 테두리 대비: 갈 수 있는 모든 곳에 초점을 두고 테두리 색과 바탕을 견준다(3:1).
+  const audit = () => p.evaluate(() => {
+    const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), rgb = (v) => { c.clearRect(0, 0, 1, 1); c.fillStyle = v; c.fillRect(0, 0, 1, 1); const d = c.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+    const lum = (v) => v.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }).reduce((s, x, i) => s + x * [0.2126, 0.7152, 0.0722][i], 0);
+    const ground = (e) => { const st = []; for (let q = e; q; q = q.parentNode || q.host) { if (q.nodeType !== 1) continue; const v = rgb(getComputedStyle(q).backgroundColor); if (v[3]) st.push(v); if (v[3] === 1) break; } return st.reverse().reduce((o, v) => o.map((x, i) => x * (1 - v[3]) + v[i] * v[3]), [255, 255, 255]); };
+    const bad = [], all = K.list(document.body); document.documentElement.dataset.keys = '1';
+    for (const e of all) { e.focus({ preventScroll: true }); if (K.now() !== e) continue; const o = e.id === 'askInput' ? e.closest('.akForm') : e, s = getComputedStyle(o); if (s.outlineStyle === 'auto') continue;
+      if (s.outlineStyle === 'none' || parseFloat(s.outlineWidth) < 1.5) { bad.push('없음 ' + K.name(e)); continue; }
+      const a = lum(rgb(s.outlineColor)), b = lum(ground(parseFloat(s.outlineOffset) < 0 ? o : o.parentNode.host || o.parentNode)), k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); if (k < 3) bad.push(k.toFixed(1) + ' ' + K.name(e)); }
+    return { n: all.length, bad };
+  });
+  for (const theme of ['dark', 'light']) {
+    await p.evaluate((v) => localStorage.setItem('lt72.theme', v), theme); await go(dev); await press('Tab'); await p.evaluate(() => openAsk());
+    for (const friend of await p.evaluate(() => Brand.ids)) { await p.evaluate((id) => Brand.fix(id), friend); const r = await audit(); assert.ok(r.n > 40, '견준 곳 ' + r.n); assert.deepEqual(r.bad, [], theme + ' ' + friend + ': 초점 테두리'); }
+  }
+  assert.deepEqual(dev.errors, [], '화면 오류 0'); await dev.ctx.close();
+
+  // 휴대폰에서 손가락으로 열면 글 쓰는 칸에 초점이 가지 않는다(자판이 올라오지 않는다).
+  const phone = await device(browser, server.origin, { width: 390 }); await phone.p.addInitScript(keyLib); await go(phone, '/v51/');
+  for (const [by, box] of [['#aiGo', '#askBox'], ['#menu [data-do=add]', '#composer']]) {
+    await phone.p.evaluate(() => document.querySelector('#brandHint')?.remove()); await phone.p.locator(by).tap(); await phone.p.waitForFunction((b) => document.querySelector(b).contains(K.now()), box); await phone.p.waitForTimeout(100);
+    assert.equal(await phone.p.evaluate(() => K.now().matches('input,textarea')), false, box + ': 자판이 올라오지 않는다'); await phone.p.keyboard.press('Escape'); await phone.p.waitForFunction((b) => !K.open(b), box);
+  }
+  assert.deepEqual(phone.errors, []); await phone.ctx.close();
+});

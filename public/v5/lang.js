@@ -23,13 +23,125 @@ function T(key,v){
   if(s.includes(' || '))s=s.split(' || ')[+has.n===1?0:1];
   return s.replace(/\{(\w+)(?:([|#])([^|}]*)\|([^}]*))?\}/g,(_,k,kind,a,b)=>(kind==='#'?'':has[k]??'')+(kind?josa(has[k],a,b):''))
 }
+// #3063 묶음 3: 창의 초점과 화면 읽기. 5 와 5.1 이 함께 쓴다.
+//   small  — 작은 목록(종 · 언어): 열면 안으로, Tab 으로 나가면 닫히고, Esc 는 연 단추로.
+//   cover  — 덮는 창(담기 · 전체 지도 · 휴대폰의 묻기): 안에서만 돌고 뒤 화면은 읽히지 않는다. when() 이 거짓이면(넓은 화면의 묻기) 가두지 않고 연 단추 자리의 차례에 끼운다.
+const Reach=(()=>{
+  const FIELD='textarea,select,[contenteditable=true],input:not([type=checkbox]):not([type=radio]):not([type=button])';
+  // 뒤 화면을 가릴 때도 남겨 두는 것: 위에 뜨는 창과 알림.
+  const ABOVE='script,style,link,dialog,datalist,[popover],#bellPop,#shapeMenu,#bigPop,#said';
+  const $id=id=>document.getElementById(id);
+  const now=()=>{let e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;return e};
+  const seen=e=>!!e&&e.isConnected&&!e.disabled&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';
+  const every=b=>[...b.querySelectorAll('*')].flatMap(e=>e.shadowRoot?[e,...every(e.shadowRoot)]:[e]);
+  const list=(...boxes)=>boxes.flatMap(every).filter(e=>e.tabIndex>=0&&e.matches('button,a[href],input,textarea,select,summary,[tabindex]')&&seen(e));
+  const put=e=>{if(e)e.focus({preventScroll:true})};
+  // 휴대폰처럼 자판이 화면에 올라오는 곳: 글 쓰는 칸에 저절로 초점을 두지 않는다.
+  const quiet=()=>innerWidth<=760||matchMedia('(hover:none) and (pointer:coarse)').matches;
+  // 연 자리를 적어 둔다. 그 단추가 다시 그려졌으면 같은 단추를, 끝내(last) 나오지 않으면 가장 가까운 자리를 찾는다.
+  function mark(...spare){
+    const e=now()===document.body?null:now(),label=e&&(e.ariaLabel||e.textContent),up=[],path=location.pathname;
+    for(let p=e&&(e.parentNode||e.host);p&&p!==document.body&&p!==document;p=p.parentNode||p.host)up.push(p);
+    return last=>{
+      if(seen(e))return e;
+      if(location.pathname!==path)return null;
+      for(const p of up){
+        if(!p.isConnected)continue;
+        const all=list(p),same=all.find(x=>x.tagName===e.tagName&&x.className===e.className&&(x.ariaLabel||x.textContent)===label);
+        if(same)return same;
+        if(last&&p.id!=='myhome'&&all.length&&all.length<=12)return all[0]
+      }
+      return last&&spare.map(f=>f()).find(seen)||null
+    }
+  }
+  // 닫은 뒤 화면이 다시 그려지며 초점을 잃을 수 있어 잠깐 지켜본다. 그사이 다른 곳에 초점이 갔으면 건드리지 않는다.
+  function back(find){
+    const go=last=>{const a=now();if(a&&a!==document.body&&seen(a)||document.querySelector('dialog[open]'))return;put(find(last))};
+    put(find());for(const ms of [60,200,450,800])setTimeout(go,ms,ms===800)
+  }
+  let pop=null;                 // 열려 있는 작은 목록 {box, by, shut}
+  const covers=[],hid=new Set();
+  const wide=(by,v)=>{if(by)by.setAttribute('aria-expanded',String(v))};
+  function small(box,by,shut,first){pop={box,by,shut};wide(by,true);put(first||list(box)[0])}
+  function gone(box){if(pop&&pop.box===box){wide(pop.by,false);pop=null}}
+  const leave=home=>{const {box,by,shut}=pop;shut();gone(box);if(home)put(by)};
+  const top=()=>covers[covers.length-1],active=()=>covers.filter(c=>c.when()).pop();
+  function shade(){
+    hid.forEach(e=>e.removeAttribute('aria-hidden'));hid.clear();
+    const c=active();if(!c)return;
+    for(let p=c.box;p&&p!==document.body;p=p.parentElement)for(const s of p.parentElement.children)
+      if(s!==p&&!s.hasAttribute('aria-hidden')&&!s.matches(ABOVE)&&!covers.slice(covers.indexOf(c)).some(o=>o.box===s)){s.setAttribute('aria-hidden','true');hid.add(s)}
+  }
+  function cover(box,home,{first=null,when=()=>true,inner=()=>null}={}){
+    const i=covers.findIndex(c=>c.box===box);if(i>=0)covers.splice(i,1);
+    covers.push({box,home,when,inner});put(first||list(box)[0]);shade()
+  }
+  function uncover(box){const i=covers.findIndex(c=>c.box===box);if(i<0)return;const [c]=covers.splice(i,1);shade();back(c.home)}
+  // 화살표 · Home · End. 글을 쓰는 칸 안에서는 막지 않는다.
+  function roam(e,all){
+    const a=now(),i=all.indexOf(a);if(i<0||e.ctrlKey||e.metaKey||e.altKey||a.matches(FIELD))return;
+    const to={ArrowDown:i+1,ArrowRight:i+1,ArrowUp:i-1,ArrowLeft:i-1,Home:0,End:all.length-1}[e.key];if(to===undefined)return;
+    e.preventDefault();e.stopImmediatePropagation();all[(to+all.length)%all.length].focus()
+  }
+  const row=(box,pick)=>box.addEventListener('keydown',e=>roam(e,pick?list(box).filter(x=>x.matches(pick)):list(box)));
+  // 안을 다시 그려도 초점은 같은 단추(없어졌으면 그 차례)에 남는다.
+  function hold(box,draw,spare){
+    const a=now(),was=box.contains(a)?list(box):[],i=was.indexOf(a),text=a&&a.textContent;draw();
+    if(i<0||seen(a))return;
+    const all=list(box);put(all.find(x=>x.className===a.className&&x.textContent===text)||all[Math.min(i,all.length-1)]||(spare&&spare()))
+  }
+  function tab(e){
+    const a=now(),back=e.shiftKey,stop=x=>{e.preventDefault();put(x)};
+    if(pop&&seen(pop.box)){
+      const all=list(pop.box),i=all.indexOf(a);
+      if(i<0)return a===pop.by&&back?leave(false):stop(all[back?all.length-1:0]);
+      if(back&&i===0){e.preventDefault();leave(true)}else if(!back&&i===all.length-1)leave(true);      // 연 단추에서 다음 차례로 이어진다
+      return
+    }
+    const c=top();if(!c||!seen(c.box))return;
+    if(!c.when()){
+      // 옆 창: 안의 것을 연 단추 자리에 끼우고, 창에 가려 보이지 않는 것은 건너뛴다. 아래에 덮는 창이 있으면 그 안과 이 창만 오간다.
+      const under=active(),r=c.box.getBoundingClientRect(),own=list(c.box),by=c.home(true);
+      const hidden=e=>{const q=e.getBoundingClientRect(),x=q.left+q.width/2;return x>r.left&&x<r.right};
+      const page=list(under?under.box:document.body).filter(e=>!c.box.contains(e)),at=page.indexOf(by)+1||page.length;
+      const all=[...page.slice(0,at).filter(e=>!hidden(e)),...own,...page.slice(at).filter(e=>!hidden(e))],i=all.indexOf(a);
+      if(!own.length||a===document.body)return;
+      const to=i<0?own[0]:all[i+(back?-1:1)]||(under?all[back?all.length-1:0]:null);
+      if(to){e.preventDefault();to.focus()}else if(!back)put(own[own.length-1]);      // 화면의 끝: 창 다음, 브라우저 쪽으로 나간다
+      return
+    }
+    const over=c.inner(),toast=$id('toast'),all=list(...[over||c.box,toast].filter(Boolean)),i=all.indexOf(a);
+    if(!all.length)return;
+    if(i<0)stop(all[back?all.length-1:0]);else if(back&&i===0)stop(all[all.length-1]);else if(!back&&i===all.length-1)stop(all[0])
+  }
+  if(document.body){      // 화면 없이 사전만 읽을 때는 듣지 않는다
+  addEventListener('keydown',e=>{
+    // 한글을 조합하는 중의 Esc 는 글자의 것이다. 창을 닫지 않는다.
+    if(e.key==='Escape'&&(e.isComposing||e.keyCode===229)){e.stopImmediatePropagation();return}
+    if(['Tab','Home','End'].includes(e.key)||e.key?.startsWith('Arrow')||['Enter',' '].includes(e.key)&&!now()?.matches(FIELD))document.documentElement.dataset.keys='1';
+    if(document.querySelector('dialog[open]'))return;
+    if(e.key==='Tab'){tab(e);return}
+    if(!pop||!seen(pop.box))return;
+    if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();leave(true)}else roam(e,list(pop.box))
+  },true);
+  addEventListener('pointerdown',()=>{delete document.documentElement.dataset.keys},true);
+  addEventListener('focusin',e=>{if(pop){const path=e.composedPath();if(!path.includes(pop.box)&&!path.includes(pop.by))leave(false)}},true);
+  addEventListener('resize',shade)
+  }
+  // 새 답 · 새 알림을 한 번만 읽어 준다. 읽은 글은 곧 걷어 본문과 두 번 읽히지 않게 한다.
+  const said=document.createElement('div');let telling=0;said.id='said';said.setAttribute('role','status');
+  Object.assign(said.style,{position:'fixed',width:'1px',height:'1px',overflow:'hidden',clipPath:'inset(50%)',pointerEvents:'none'});
+  document.body?.append(said);
+  function say(text){clearTimeout(telling);said.textContent='';if(text)telling=setTimeout(()=>{said.textContent=text;telling=setTimeout(()=>{said.textContent=''},5000)},60)}
+  return {now,seen,list,put,quiet,mark,small,gone,cover,uncover,row,hold,say}
+})();
 // #3000: 4.1(lt41.lang)과 v5(lt72.lang)의 언어 고르기를 잇는다.
 // 같은 사람이 4.1에서 English 를 골랐으면 v5 도 English, v5 에서 고르면 4.1 도 바뀐다(4.1 이 아는 말일 때만 쓴다).
 const Lang=(()=>{
   const CODES=['ko','en','ja','es','pt','th'],LT41_CODES=['ko','en','ja','es','pt','th'];
   const V5_KEY='lt72.lang',V41_KEY='lt41.lang';
   const html=document.documentElement,now=html.lang.slice(0,2),pop=document.getElementById('langPop');
-  let shut=-1e9;   // 닫은 직후 250ms 안에는 다시 열지 않는다(처음에는 늘 열린다)
+  let shut=-1e9,keyed=false;   // 눌러서 닫은 직후 250ms 안에는 다시 열지 않는다(처음과, 자판으로 닫은 뒤에는 늘 열린다)
   // #3073: 언어 이름은 각 말로 적는다(번역하지 않는다). 지구본 그림으로 언어 단추임을 알아보게 한다.
   const OWN={ko:'한국어',en:'English',ja:'日本語',es:'Español',pt:'Português',th:'ไทย'};
   const GLOBE='<svg class="icon langGlobe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3.6 3.2 14.4 0 18M12 3c-3.2 3.6-3.2 14.4 0 18"/></svg>';
@@ -58,7 +170,8 @@ const Lang=(()=>{
   }
   const rows=short=>CODES.map(k=>{const b=document.createElement('button');b.textContent=short?k.toUpperCase():name(k);b.lang=k;b.ariaLabel=name(k);b.setAttribute('aria-pressed',k===now);b.onclick=()=>pick(k);return b});
   if(pop){
-    pop.addEventListener('toggle',e=>{if(e.newState==='closed')shut=performance.now()});
+    pop.setAttribute('role','dialog');pop.ariaLabel=T('language');
+    pop.addEventListener('toggle',e=>{if(e.newState==='closed'){shut=keyed?-1e9:performance.now();keyed=false;Reach.gone(pop)}});
   }
   // 언어 고르기 단추: 홈·트리 머리줄(#langGo)과 대문(그림자 안). 대문은 나중에 그려지므로 wire() 를 다시 부를 수 있게 둔다.
   function wire(){
@@ -68,6 +181,7 @@ const Lang=(()=>{
       b.innerHTML=GLOBE+'<span class="langName"></span>';
       const lab=b.querySelector('.langName');if(lab)lab.textContent=OWN[now]||code;
       b.ariaLabel=T('language')+' · '+(OWN[now]||code);
+      b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');
       b.onclick=()=>open(b)
     });
   }
@@ -76,7 +190,8 @@ const Lang=(()=>{
     const r=by.getBoundingClientRect();pop.replaceChildren(...rows());pop.style.top=r.bottom+8+'px';
     // #3073: 단추가 화면 왼쪽에 있어도(좁은 머리줄) 판이 화면 밖으로 밀려나지 않게 오른쪽 자리를 가둔다.
     pop.style.right='10px';const w=pop.offsetWidth||170;pop.style.right=Math.min(Math.max(10,innerWidth-r.right),Math.max(10,innerWidth-w-10))+'px';
-    try{pop.showPopover()}catch{}
+    try{pop.showPopover()}catch{return}
+    Reach.small(pop,by,()=>{keyed=true;try{pop.hidePopover()}catch{}},pop.querySelector('[aria-pressed=true]'))
   }
   const code=now.toUpperCase();
   // 4.1 의 사전 모듈(domain.mjs 가 함께 들여온다)이 html lang 을 자기 기본 말(ko)로 되돌려 놓는다 — v5 말로 지킨다.
@@ -174,6 +289,9 @@ const Ver=(()=>{
         list.append(a);
       }
       d.append(head,list);
+      // #3063 묶음 3: Tab 으로 나가면 닫히고, 화살표 · Home · End 로 판을 옮겨 다닌다.
+      Reach.row(d,'a');
+      d.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const all=Reach.list(d),i=all.indexOf(Reach.now());if(e.shiftKey?i<=0:i===all.length-1){if(e.shiftKey)e.preventDefault();d.close()}});
       d.addEventListener('pointerdown',e=>{d._down=e.target===d});
       d.addEventListener('click',e=>{if(d._down&&e.target===d)d.close();d._down=false});
       document.body.append(d);

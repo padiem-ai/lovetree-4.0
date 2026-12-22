@@ -49,6 +49,7 @@ const Composer=(()=>{
  // tree 를 주면 그 트리의 사본에 담고 [완성] 을 눌러야 더한다. 주지 않으면 담는 대로 남는다.
  // one 을 주면 순간 하나만 담아 one(순간) 으로 돌려주고 닫는다(놀이).
  function open({url='',tree=null,fresh=false,one=null}={}){
+   const home=Reach.mark(()=>document.querySelector('#menu [data-do=add]'));      // #3063 묶음 3: 닫으면 돌아갈 자리
    LT.quiet();on=true;give=one;copy=!!tree||!!one;base=tree;film=draft=null;editing=-1;saving=false;
    const kept=!tree&&!one&&!Store.nick?Store.draft():null;
    target=tree?{key:tree.key}:{key:'',fresh,name:kept?.name||''};
@@ -59,12 +60,14 @@ const Composer=(()=>{
    $('treeNames').replaceChildren(...(fresh?[]:Store.trees.filter(t=>t.kind==='basic')).map(t=>Object.assign(makeNode('option'),{value:t.name})));
    if(copy)wipe();
    $('address').value='';$('screen').classList.add('blank');$('cover').hidden=true;tell('');videos();watch();layout();
-   if(url){$('address').value=url;load();document.activeElement?.blur()}else aim()
+   if(url){$('address').value=url;load()}
+   // 휴대폰에서는 자판이 저절로 올라오지 않게 닫기 단추에 초점을 둔다.
+   Reach.cover($('composer'),home,{first:$('close')});if(!url&&!Reach.quiet())aim()
  }
  function shut(){
    if(!on)return;
    on=false;resetCut();stopAll();setMode('idle');film=draft=null;updateComposePlay();if(editing>=0)unedit();if(copy)wipe();
-   $('composer').hidden=true
+   $('composer').hidden=true;Reach.uncover($('composer'))
  }
  const wipe=()=>{$('sentence').value=$('memo').value='';memoRoom();choose(0)};
  // 쌓인 것을 고치는 동안 쓰던 글은 옆에 두었다가 돌려준다.
@@ -240,7 +243,7 @@ const Composer=(()=>{
  function step(){
    if($('detail').hidden)return false;
    if(editing>=0)unedit();
-   watch();flow();return true
+   watch();flow();Reach.put($('tap').disabled?$('close'):$('tap'));return true
  }
  async function done(){
    if(saving||!stack.length)return;
@@ -262,7 +265,7 @@ const Composer=(()=>{
  $('composePlay').onclick=()=>{if(!film||film.out||!deck.ready)return;if(deck.state===1)deck.player.pauseVideo();else deck.player.playVideo();setTimeout(updateComposePlay,60)};
  $('close').onclick=()=>LT.leave();
  $('address').oninput=()=>load();
- $('address').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();load()}};
+ $('address').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();load()}};
  function memoRoom(){
    const el=$('memo');if(!el)return;
    if(el.tagName==='TEXTAREA'){
