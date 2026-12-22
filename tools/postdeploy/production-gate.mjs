@@ -11,6 +11,9 @@ export const ASSETS = [
   'v41/community-api.mjs', 'v41/book-usability.mjs',
 ];
 export const REVISION = 'v41/build-revision.json';
+// #3078: Pages 가 설정으로만 읽고 주소로는 내주지 않는 파일 — 바뀐 파일로 견주면 늘 404 다.
+// 이 파일들만 바뀌면 커밋 표시(v41/build-revision.json 의 sha)와 첫 화면 문서로 확인한다.
+export const PAGES_CONFIG_FILES = ['_headers', '_redirects', '_routes.json'];
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // 브라우저 검사가 처음 여는 문서. 주소는 브라우저가 쓰는 그대로(꼬리 없이) 받아 본다.
@@ -31,7 +34,9 @@ export function changedPublicPaths(base, head, { exec = execFileSync } = {}) {
   if (!/^[a-f0-9]{40}$/.test(base) || !/^[a-f0-9]{40}$/.test(head)) throw new Error('Full commit SHAs required');
   const output = exec('git', ['diff', '--diff-filter=ACMRT', '--name-only', base, head, '--', 'public/'], { encoding: 'utf8' });
   return [...new Set(output.split(/\r?\n/).filter(x => x.startsWith('public/') && !x.includes('..'))
-    .map(x => x.slice('public/'.length)))].sort();
+    .map(x => x.slice('public/'.length)))].sort()
+    // #3078: Pages 설정 파일은 주소로 받을 수 없다 — 바뀐 파일로 견주지 않는다.
+    .filter(name => !PAGES_CONFIG_FILES.includes(name));
 }
 
 export function publishedPaths(changed, builtNames, fixed = ASSETS) {
