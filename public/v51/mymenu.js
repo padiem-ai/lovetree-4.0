@@ -1,0 +1,70 @@
+'use strict';
+// #3094 묶음 ㄴ(디자인 v6.24 mymenu.js): 오른쪽 위 내 얼굴을 누르면 열리는 내 메뉴. 화면은 넷 — 처음(설정 포함) · 언어 · 새 소식 · 사용법.
+// 머리줄의 [내 러비] · [나가기] 두 칸(#quickOut)은 통째로 이 안에 들어온다. 포인트 칸은 없다.
+// 공지는 새로 만들지 않고 4.1 새 소식 자료(/v41/updates.json)를 그대로 읽는다. 마지막으로 본 판도 4.1 과 같은 자리(lt41.updatesSeen)에 적는다.
+const Notices=(()=>{
+ const SEEN='lt41.updatesSeen',STEP=5,{el,button}=LT;let job=null;
+ const num=v=>String(v||'').split('.').map(Number),newer=(a,b)=>{const x=num(a),y=num(b);for(let i=0;i<3;i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0);return 0};
+ const load=()=>job??=fetch('/v41/updates.json').then(r=>{if(!r.ok)throw Error('updates '+r.status);return r.json()}).then(l=>l.filter(x=>/^\d+\.\d+\.\d+$/.test(x?.version)&&Array.isArray(x.items)).sort((a,b)=>newer(b.version,a.version))).catch(e=>{job=null;throw e});
+ const last=()=>{try{return localStorage.getItem(SEEN)||''}catch{return ''}};
+ const fresh=()=>load().then(l=>!!l[0]&&newer(l[0].version,last())>0);
+ const seen=l=>{try{if(l[0]&&newer(l[0].version,last())>0)localStorage.setItem(SEEN,l[0].version)}catch{}};
+ const KIND={new:'noticeNew',fix:'noticeFix',soon:'noticeSoon'},say=i=>Lang.now==='ko'?i.text:i.textEn||i.text;
+ function row(x,open){
+   const d=el('details','mnFold'),s=el('summary'),ul=el('ul');s.append(el('b','',x.version),el('small','',x.date||''));
+   ul.append(...x.items.map(i=>{const li=el('li');if(KIND[i.kind])li.append(el('i','mnTag',T(KIND[i.kind])),' ');li.append(say(i));return li}));
+   d.open=open;d.append(s,ul);return d
+ }
+ // 상자에 최신 다섯 판을 넣고, 더 있으면 [더 보기]
+ async function fill(box){
+   box.setAttribute('aria-busy','true');
+   try{
+     const l=await load();let n=0;const more=button('line wide',T('readMore'),()=>{const at=n;put();box.children[at]?.querySelector('summary').focus()});more.type='button';
+     const put=()=>{const part=l.slice(n,n+STEP);more.before(...part.map((x,i)=>row(x,n+i===0)));n+=part.length;more.hidden=n>=l.length};
+     box.replaceChildren(more);put();if(!l.length)box.replaceChildren(el('p','mnNone',T('noNewsYet')));seen(l)
+   }catch{box.replaceChildren(el('p','mnNone',T('pleaseTryAgain')))}
+   box.removeAttribute('aria-busy')
+ }
+ return {fill,fresh}
+})();
+const Mine=(()=>{
+ const {el,button}=LT,go=$('meGo'),quick=$('quickOut'),d=el('dialog');d.id='mine';d.setAttribute('aria-labelledby','mineTitle');document.body.append(d);
+ go.setAttribute('aria-controls','mine');go.setAttribute('aria-haspopup','dialog'); const press=(cls,text,act,label)=>{const b=button(cls,text,act,label);b.type='button';return b};
+ const li=(text,val,act)=>{const b=press('mnLi','',act);b.append(el('span','',text),el('em','',val||''));return b};
+ const card=(...kids)=>{const c=el('div','mnCard');c.append(...kids.filter(Boolean));return c};
+ const seg=(label,rows,now,set)=>{const s=el('div','mnSeg');s.setAttribute('role','group');s.ariaLabel=label;s.append(...rows.map(([k,t])=>{const b=press('',t,()=>{set(k);s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});b.setAttribute('aria-pressed',String(k===now));return b}));return s};
+ const sw=(text,on,act)=>{const b=press('mnLi mnSw','',()=>{on=!on;b.setAttribute('aria-pressed',String(on));act(on)});b.append(el('span','',text),el('i','mnKnob'));b.setAttribute('aria-pressed',String(on));return b};
+ const PAGES={
+  main(){
+   const who=el('div','mnWho'),img=el('img'),to41=el('a','mnLi'),news=li(T('notices'),'',()=>draw('notice'));
+   img.alt='';img.src=LT.lemon(Store.me.characterId);who.append(img,el('b','',Store.nick));
+   to41.href='/v41/';to41.dataset.to41='';to41.ariaLabel=T('to41goLabel');to41.append(el('span','',T('to41go')),el('em'));
+   Notices.fresh().then(on=>{if(on&&news.isConnected){news.lastChild.before(el('i','mnDot'));news.ariaLabel=T('notices')+' · '+T('noticeNew')}},()=>{});
+   // 만지는 소리(sound.js)가 실려 있으면 그 켜고 끄는 칸이 여기 선다.
+   const sound=typeof Sound!=='undefined'?sw(T('setTouch'),Sound.on,v=>Sound.set(v)):null;
+   return [who,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,()=>draw('lang')),sound),
+     card(news,li(T('howTo'),'',()=>draw('use')),to41),quick]
+  },
+  lang(){const c=card(...Lang.rows().map(b=>{b.type='button';b.className='mnLi mnPick';return b}));return [c]},
+  notice(){const c=card();Notices.fill(c);return [c]},
+  use(){return [card(...[['useSaveT','useSave'],['useSeeT','useSee'],['useLookT','useLook'],['useFeelT','useFeel'],['useShareT','useShare'],['useMeT','useMe']].map(([k,said],i)=>{const x=el('details','mnFold'),s=el('summary'),ol=el('ol');s.append(el('b','',T(k)));ol.append(...T(said).split('|').map(t=>el('li','',t)));x.name='mnUse';x.open=!i;x.append(s,ol);return x}))]}
+ };
+ const NAMES={main:'myMenu',lang:'language',notice:'notices',use:'howTo'};
+ function draw(k,from=''){
+   const head=el('header'),h=el('h2','',T(NAMES[k])),x=press('mnX','',shut,T('close'));h.id='mineTitle';x.innerHTML=icon('close');
+   const back=k!=='main'&&press('mnBack','‹',()=>draw('main',k),T('goBack'));if(back)head.append(back);head.append(h,x);
+   const body=el('div','mnBody');body.append(...PAGES[k]());d.replaceChildren(head,body);d.scrollTop=0;
+   if(d.open)(back||body.querySelectorAll('button.mnLi')[{lang:0,notice:1,use:2}[from]]||x).focus()
+ }
+ function open(){
+   if(!Store.nick)return LT.login();
+   LT.quiet();quick.hidden=false;draw('main');go.setAttribute('aria-expanded','true');if(!d.open)d.showModal()
+ }
+ // 창을 닫으면 두 칸(#quickOut)은 숨은 채 창 안에 남는다.
+ function off(){quick.hidden=true;go.setAttribute('aria-expanded','false')}
+ function shut(){if(d.open)d.close();off()}
+ d.addEventListener('close',off);
+ let down=false;const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
+ d.addEventListener('pointerdown',e=>{down=outside(e)});d.addEventListener('click',e=>{if(down&&outside(e))shut();down=false});
+ return {open,shut,get on(){return d.open}}
+})();

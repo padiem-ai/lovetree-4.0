@@ -193,3 +193,5 @@ main{display:block}
 #mast .verSwitch>a[aria-current=page]{background:color-mix(in srgb,currentColor 16%,transparent);font-weight:800}
 #mast .verSwitch .verOpen{display:none}
 @media(max-width:640px){#mast .verSwitch{display:none}}
+/* #3094 묶음 ㄴ: 휴대폰에서는 대문에도 아래 메뉴(64px)가 있어 첫 칸의 ▷·↓ 를 그만큼 올린다 */
+@media(max-width:760px){#motion,.down{bottom:calc(86px + env(safe-area-inset-bottom,0px))}}
