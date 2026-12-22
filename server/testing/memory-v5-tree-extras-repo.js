@@ -1,4 +1,5 @@
 // #3000 묶음 C: 러브트리 5 트리 전용 값 저장소의 메모리 대역(server/db/v5-tree-extras-postgres.js 와 같은 계약).
+import { ApiError } from '../errors.js';
 import { planMomentValueMoves } from '../moment-extras-move.js';
 // 로컬 시험·화면 시험용. 실제 PostgreSQL 확인은 tests/v5-plays-2884-postgres.test.mjs 가 맡는다.
 export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
@@ -58,6 +59,9 @@ export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
         }
       }
       const plan = planMomentValueMoves(stored, moves, { liveTreeIds });
+      if (plan.refused?.length) {
+        throw new ApiError(409, 'memo_park_full', '받는 트리에 떼어 둔 메모가 가득 차 비공개 메모를 남길 곳이 없어요. 저장하지 않았어요.');
+      }
       for (const update of plan.updates) {
         const row = find({ productId, subjectId, treeId: update.treeId });
         if (!row) continue;
