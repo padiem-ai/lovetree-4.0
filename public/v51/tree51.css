@@ -101,3 +101,22 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 #treePage.bigStage:has(>#sceneSky:not([hidden])) #seeTree{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none}
 /* #3063 M4a-2: 벚꽃 나무 · 별밤의 순간 칸 누름 칸 44px(#3036) — 폰 [전체 보기] 에서 칸이 38~42px 로 줄었다. 칸이 그림을 잘라 보여 주어(overflow) 바깥 누름 칸을 둘 수 없어 칸 자체를 44px 아래로 줄이지 않는다. */
 #treeShape .sc-bud{min-width:44px;min-height:44px}
+/* #3063 M4b: 길 — 감정이 변해 가는 길(디자인 v6.24 feel.css 의 .road* 규칙). 길은 그림자 안이 아니라 #treeShape 바로 안에 그린다. 누름 칸 44px(#3036). */
+#treeShape[data-shape=path]{overflow:hidden}
+.roadView{position:absolute;inset:0;display:flex;flex-direction:column;border-radius:inherit;background:color-mix(in srgb,var(--ink) 3%,var(--bg))}
+.roadRoll{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:thin;display:grid;grid-template-columns:100%;align-content:safe center}.roadLand{position:relative}
+.roadLand>svg{position:absolute;inset:0;fill:none;stroke-linecap:round;pointer-events:none}.roadEdge{stroke:color-mix(in srgb,var(--ink) 11%,var(--bg))}.roadMid{stroke:#fff;stroke-width:2.5;stroke-dasharray:2 11;opacity:.9}
+.roadOne{position:absolute;width:var(--z);height:var(--z);translate:-50% -50%;padding:0;border:0;background:none;cursor:pointer;transition:scale .18s;-webkit-touch-callout:none}.roadOne:hover{scale:1.06}
+.roadOne i{display:block;width:100%;height:100%;box-sizing:border-box;border:5px solid var(--c);border-radius:50%;overflow:hidden;background:#222;box-shadow:0 0 0 3px var(--bg),0 5px 14px #0003}.roadOne img{width:100%;height:100%;object-fit:cover;display:block;scale:1.36}
+.roadOne.gone img{opacity:.35}
+.roadOne[aria-pressed=true]{scale:1.1;z-index:3}.roadOne[aria-pressed=true] i{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink),0 6px 16px #0004}
+.roadOne em{position:absolute;left:50%;top:calc(100% - 6px);translate:-50% 0;padding:3px 8px;border-radius:10px;background:var(--bg);color:var(--ink);font-style:normal;font-size:12.5px;font-weight:760;letter-spacing:-.04em;white-space:nowrap;box-shadow:0 1px 5px #0002;pointer-events:none}
+.roadOne u{position:absolute;right:-3px;top:-1px;width:20px;height:20px;border-radius:50%;background:#ffe98f;color:#4a3f12;font-size:11px;line-height:20px;text-align:center;text-decoration:none}
+.roadRoll.can .roadOne{cursor:grab}.roadOne.lifted{opacity:.28}.roadOne.aim{scale:1.2;z-index:4}.roadOne.aim i{box-shadow:0 0 0 5px #fa699b}
+.roadDay{position:absolute;translate:-50% -100%;padding:3px 9px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:12.5px;font-weight:760;white-space:nowrap;pointer-events:none;z-index:4}
+.roadRest{position:absolute;translate:-50% -50%;padding:2px 8px;border-radius:9px;background:var(--bg);color:var(--soft);font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none;z-index:4}
+.roadFoot{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:7px 6px 8px}
+.roadFeel{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 11px;border:0;border-radius:14px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font-size:14px;font-weight:720;letter-spacing:-.04em;white-space:nowrap}
+.roadFeel i{width:13px;height:13px;border-radius:50%;background:var(--c)}button.roadFeel{cursor:pointer}.roadFeel[aria-pressed=true]{background:color-mix(in srgb,var(--c) 42%,var(--bg))}
+.roadWalk{min-height:44px;padding:0 16px;border:0;border-radius:14px;background:#ffe04d;color:#1c1a10;font-size:14px;font-weight:780;cursor:pointer}
+@media(max-width:760px){.roadFoot{gap:4px;padding:5px 4px 6px}.roadFeel{padding:0 8px;gap:4px;font-size:13px}#treePage.bigStage .roadFoot{padding-bottom:62px}}

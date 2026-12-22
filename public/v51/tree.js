@@ -336,17 +336,33 @@ const TreePage=(()=>{
    $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
    $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!own;if(!$('momentMenu').hidden)$('momentMenu').hidden=true
  }
- const ways=mode=>({at,pick:i=>choose(i),add:canAdd()?add:null,order:canAdd()?order:null,look:canAdd()?look:null,anniversary:canAdd()?setAnniversary:null,grow,moving,mode,full:()=>full(true)});
+ const ways=mode=>({at,pick:i=>choose(i),add:canAdd()?add:null,order:canAdd()?order:null,look:canAdd()?look:null,feel:canAdd()?feel:null,anniversary:canAdd()?setAnniversary:null,grow,moving,mode,full:()=>full(true)});
  // 심은 트리는 서버에, 심기 전이면 이 브라우저에 고친다.
- async function change(send,local){
-   try{if(tree.key){await send(tree.key);Store.load().catch(()=>{})}else Store.edit(tree,local);return true}
-   catch{LT.toast(T('pleaseTryAgain'));await refresh();return false}
+ // #3063 M4b: 심은 트리의 저장은 누른 차례대로 하나씩 보낸다 — 순서를 바꾸고 바로 되돌리거나 감정을 잇달아 고를 때 앞 저장과 부딪히지 않게.
+ let line=Promise.resolve();
+ function change(send,local){
+   const key=tree.key;
+   const go=async()=>{
+     try{if(key){await send(key);Store.load().catch(()=>{})}else Store.edit(tree,local);return true}
+     catch{LT.toast(T('pleaseTryAgain'));if(tree&&tree.key===key)await refresh();return false}
+   };
+   if(!key)return go();
+   const run=line.then(go);line=run.catch(()=>{});return run
  }
  // 서른 칸에서 바꾼 순서: 모양 · 이어 보기 · 그루가 모두 이 순서를 따른다.
- function order(keys){
+ // #3063 M4b(v6.24): 어느 모양에서 바꾸든 알림의 [되돌리기] 로 앞 차례로 돌아간다.
+ function order(keys,back=false){
+   const was=tree.moments.map(m=>m.momentKey),from=src;
    const stay=now().momentKey,by=new Map(tree.moments.map(m=>[m.momentKey,m]));
    tree.moments=keys.map(k=>by.get(k));at=index(stay);paint();
-   change(key=>account.order(key,keys),d=>{const was=new Map(d.moments.map(m=>[m.momentKey,m]));d.moments=keys.map(k=>was.get(k))})
+   change(key=>account.order(key,keys),d=>{const was=new Map(d.moments.map(m=>[m.momentKey,m]));d.moments=keys.map(k=>was.get(k))});
+   if(!back)LT.toast(T('orderChanged'),[T('undo'),()=>{if(tree&&src===from&&tree.moments.length===was.length&&was.every(k=>index(k)>=0))order(was,true)}])
+ }
+ // #3063 M4b: 길 위에서 고르는 감정(하트 · 별 · 물방울 · 멋짐 · 귀여움, 빈 글자는 고르지 않음). 순간의 shape 칸에 남는다.
+ function feel(key,shape){
+   const m=tree.moments.find(x=>x.momentKey===key);if(!m)return;
+   m.shape=shape;paint();
+   change(k=>account.change(k,key,{shape}),d=>{const x=d.moments.find(y=>y.momentKey===key);if(x)x.shape=shape})
  }
  // 모양에 남기는 것(보드의 자리와 글, 나무의 빛깔 …). 잇달아 고치면 마지막 것만 보낸다.
  let later=0,owed=null;
@@ -483,12 +499,14 @@ const TreePage=(()=>{
     const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
    if(seat()&&on&&!rolls)roll(keepT)
  }
+ // 공용 asTree 는 감정(shape)을 넘기지 않는다 — 5.1 의 보드(감정 거르기)와 길에만 붙인다(마인드맵은 감정을 받으면 가지 배치가 달라지므로 지금 그대로 둔다).
+ const withFeel=t=>{if(['board','path'].includes(skin()))t.items.forEach((x,i)=>{x.shape=tree.moments[i]?.shape||''});return t};
  function shape(){
-   if(!Memo.carrying)drawShape($('treeShape'),asTree({...tree,skin:displaySkin()}),{...ways(big?'full':'small'),seat(){if(painting||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat())roll(k)}});
+   if(!Memo.carrying)drawShape($('treeShape'),withFeel(asTree({...tree,skin:displaySkin()})),{...ways(big?'full':'small'),seat(){if(painting||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat())roll(k)}});
    Memo.tray(tree);paintOrder(now(),tree.moments.length)
  }
  // #3000: 2판 '순서' — 7차처럼 끌어서 바꾸는 모양(마인드맵 · 나무 · 서른 칸 · 보드 · 재생목록 · 그림책 · 서재)과 달력에는 두지 않는다(수정목록 ⑤).
- const SELF_ORDER=['mind','love','cells','board','list','book','shelf','calendar'];
+ const SELF_ORDER=['mind','love','cells','board','list','book','shelf','calendar','path'];      // #3063 M4b: 길도 그 자리에서 끌어 바꾼다
  const skinNow=()=>shapeOf(trial||tree?.skin||'love');
  const orderable=()=>!!tree&&canAdd()&&!side&&tree.moments.length>1&&!SELF_ORDER.includes(skinNow());
  function paintOrder(m,n){
