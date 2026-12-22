@@ -1,0 +1,48 @@
+/* 러브트리 5.1 — 내 자료와 도움: 의견 창 · 내 메뉴 추가 칸 · 손님 첫 화면 아래 */
+#myFeedback{width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto;padding:18px 18px 20px;border:0;border-radius:26px;background:var(--bg);color:var(--ink);text-align:left;overflow-y:auto;overflow-x:hidden;box-shadow:0 26px 70px #0006;box-sizing:border-box;scrollbar-width:thin}
+#myFeedback[open]{display:flex;flex-direction:column;align-items:stretch;gap:0}
+#myFeedback::backdrop{background:#0006}
+#myFeedback *{box-sizing:border-box}
+#myFeedback .mdHead{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+#myFeedback h2{flex:1;min-width:0;margin:0 0 0 4px;font-size:23px;font-weight:850;letter-spacing:-.05em;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myFeedback .mdX{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--hush);color:var(--ink)}#myFeedback .mdX .icon{width:19px;height:19px}
+#myFeedback .mdNote{margin:0 0 10px;color:var(--soft);font-size:14px;line-height:1.5;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myFeedback form{display:grid;gap:10px;min-width:0}
+#myFeedback .mdField{display:grid;gap:6px;min-width:0;font-size:14px;font-weight:700}
+#myFeedback .mdField>span{color:var(--soft)}
+#myFeedback select,#myFeedback textarea{display:block;width:100%;min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;padding:10px 12px;letter-spacing:-.03em}
+#myFeedback select{min-height:44px}
+#myFeedback textarea{min-height:120px;resize:vertical;line-height:1.5}
+#myFeedback .mdCount{margin:-4px 0 0;font-size:13px;color:var(--soft);text-align:right}
+#myFeedback .mdCtx{margin:0;padding:0;border:0;min-width:0;display:grid;gap:4px}
+#myFeedback .mdCtx legend{padding:0;margin-bottom:4px;font-size:14px;font-weight:700;color:var(--soft);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myFeedback .mdCtx label{position:relative;display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:8px 10px;border-radius:12px;background:var(--card);font-size:14px;line-height:1.4;cursor:pointer}
+#myFeedback .mdCtx input{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:var(--lemon)}
+#myFeedback .mdCtx span{min-width:0}
+#myFeedback .mdCtx b{display:block;font-weight:700;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myFeedback .mdCtx small{display:block;color:var(--soft);font-size:12.5px;overflow-wrap:anywhere}
+#myFeedback .mdErr{margin:0;min-height:20px;color:var(--warn);font-size:14px;line-height:1.4;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myFeedback .mdActs{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#myFeedback .mdBtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:18px;background:var(--hush);color:var(--ink);font-size:15.5px;font-weight:720;white-space:normal;text-align:center}
+#myFeedback .mdBtn.primary{background:var(--lemon);color:var(--on)}
+#myFeedback .mdDone{display:grid;gap:10px;padding:4px 0 0}
+#myFeedback .mdDone[hidden]{display:none}
+#myFeedback .mdDone strong{font-size:19px;font-weight:820;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myFeedback .mdDone .mdNote{margin:0}
+#myFeedback .mdDone .mdBtn{justify-self:end}
+@media(max-width:760px){#myFeedback{width:100%;max-width:none;max-height:100dvh;height:100dvh;margin:0;border-radius:0;padding:8px 14px calc(24px + env(safe-area-inset-bottom,0px))}#myFeedback[open]{justify-content:flex-start}}
+
+/* 내 메뉴의 '내 자료와 도움' */
+.mnCard .mdBlock{padding:10px 0 6px}
+.mnCard .mdBlock .mdNote{margin:0 0 6px;font-size:13.5px;line-height:1.5;color:var(--soft);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.mnCard .mdBlock .mdWarn{color:var(--soft);opacity:.92}
+#mine .mdWithdraw{padding:12px 16px;display:grid;gap:2px}
+#mine .mdWithdraw .mdNote{margin:0;color:var(--soft);font-size:14px;line-height:1.5;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#mine .mdWLink{display:inline-flex;align-items:center;min-height:44px;padding:0 2px;color:var(--ink);font-size:15px;font-weight:720;text-decoration:underline;text-underline-offset:3px;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+
+/* 손님 첫 화면 아래 */
+#myDataFoot{display:none}
+#flow.guest>#myDataFoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 6px;min-width:0;margin-top:8px;padding:8px 4px calc(20px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+#myDataFoot .mdFootBtn,#myDataFoot .mdFootLink{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 8px;color:var(--soft);font-size:13.5px;font-weight:650;line-height:1.3;text-decoration:none;white-space:normal;text-align:center;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myDataFoot .mdFootBtn{font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;background:none;border:0}
+#myDataFoot .mdFootBtn:hover,#myDataFoot .mdFootLink:hover{color:var(--ink)}

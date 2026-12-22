@@ -152,6 +152,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const calls = [];
   // #3063 묶음 ㅁ: AI 도우미 시험 대역 — 진짜 모델을 부르지 않고 /api/ai-assist/status·ask 만 흉내 낸다.
   const assist = { enabled: true, mode: 'ok', chunks: [], gap: 0, asked: [], screen: false };
+  // #3115: 의견 보내기 대역 — 진짜 /api/feedback 을 부르지 않고 요청 본문만 모은다. mode: ok·fail·limited·auth·bad, wait(ms).
+  const feedback = { mode: 'ok', wait: 0, id: 1, sent: [] };
   const send = (res, status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }); res.end(body === undefined ? '' : JSON.stringify(body)); };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -186,6 +188,19 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       }
       if (path === '/api/account/handle') return subject ? send(res, 200, { handle: handles[subject] || '', source: 'auto', changedAt: null }) : send(res, 401, { error: { code: 'unauthenticated' } });
       // #3063 묶음 ㅁ: AI 도우미 시험 대역. mode: ok(조각을 gap 간격으로 흘려보냄) · cut(중간에 끊김) · hang(답 없이 붙잡음) · limited(하루 한도).
+      if (path === '/api/feedback' && req.method === 'POST') {
+        const chunks = []; for await (const chunk of req) chunks.push(chunk);
+        const raw = Buffer.concat(chunks).toString('utf8');
+        let body = null; try { body = JSON.parse(raw || '{}'); } catch {}
+        calls.push({ path, method: req.method, subject });
+        feedback.sent.push({ subject, body, raw, headers: { ...req.headers } });
+        if (feedback.wait > 0) await new Promise((resolve) => setTimeout(resolve, feedback.wait));
+        if (feedback.mode === 'fail') return send(res, 500, { error: { code: 'server_error', message: 'internal error 500' } });
+        if (feedback.mode === 'limited') return send(res, 429, { error: { code: 'rate_limited', message: 'too many' } });
+        if (feedback.mode === 'auth') return send(res, 401, { error: { code: 'unauthenticated', message: 'login' } });
+        if (feedback.mode === 'bad') return send(res, 400, { error: { code: 'invalid_request', message: 'bad' } });
+        return send(res, 200, { ok: true, id: feedback.id++, kind: 'opinion', status: 'received', createdAt: new Date().toISOString() });
+      }
       if (path === '/api/ai-assist/status') { calls.push({ path }); return send(res, 200, { ok: true, enabled: assist.enabled !== false, findEnabled: false, reviewEnabled: false, ...(assist.screen ? { screenContextEnabled: true } : {}) }); }
       if (path === '/api/ai-assist/ask' && req.method === 'POST') {
         const chunks = []; for await (const chunk of req) chunks.push(chunk);
@@ -276,7 +291,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     communityRepo.seedShares(seeded);
     return { shareId: id, treeId, subjectId };
   };
-  return { origin, calls, assist, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
+  return { origin, calls, assist, feedback, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
     playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
     discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
