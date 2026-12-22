@@ -2,7 +2,9 @@
 // /api/ 대신 답하는 샘플 층이 실행본 서버와 같은 약속(성공은 JSON, 실패는 Error(상태 번호))을 지킨다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, access, readdir } from 'node:fs/promises';
+import { readFile, access, readdir, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
@@ -39,10 +41,14 @@ test('#3063 M0 배포 규칙: /v51/ 미리 보기도 /v5/ 와 같은 방식으�
   assert.equal(routes.include.some((p) => p.startsWith('/v51')), false, '/v51/ 도 함수 없이 정적 파일로만 간다');
 });
 
-test('#3063 M1 갈라진 껍데기: public/v51/ 에 M1 갈라진 파일만 두고, 공용 파일은 모두 /v5/ 절대 경로로 부른다', async () => {
-  const own = ['app.js', 'hero.css', 'hero.js', 'home.js', 'index.html', 'library.js', 'limone', 'style.css'];
-  assert.deepEqual((await readdir(new URL('v51/', root))).sort(), own.sort(), 'M1 에서 갈라진 파일만 public/v51/ 에 둔다');
-  assert.deepEqual((await readdir(new URL('v51/limone/', root))).sort(), ['door.css', 'door.js', 'main.js'], '대문 모듈만 /v51/limone/ 에 둔다');
+test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것을 부르며, /v51/ 쪽이 부르는 파일·화면 칸·import 가 모두 있다', async () => {
+  // 1) 금지 목록: 서버 연결·로그인·재생기·사전·그림·글꼴·그림 조각은 /v5/ 한 벌만 둔다(갈라진 파일은 레인마다 늘어 허락 목록으로 적지 않는다).
+  const BANNED = ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js', 'limone/lang', 'lemon', 'limone/assets', 'fonts', 'limone/views/kit.js'];
+  const v51Files = (await readdir(new URL('v51/', root), { recursive: true })).map((p) => String(p).replace(/\\/g, '/'));
+  for (const name of BANNED) {
+    assert.equal(v51Files.some((p) => p === name || p.startsWith(name + '/')), false, name + ' 는 /v51/ 에 두지 않는다(/v5/ 것을 부른다)');
+  }
+  // 2) 쪽이 부르는 파일: /v5/ 또는 /v51/ 에 실제로 있고, 공용 파일은 /v5/ 것이다.
   const v51 = await readFile(new URL('v51/index.html', root), 'utf8');
   const v5 = await readFile(new URL('v5/index.html', root), 'utf8');
   assert.ok(v51.startsWith('<!doctype html>'));
@@ -54,20 +60,37 @@ test('#3063 M1 갈라진 껍데기: public/v51/ 에 M1 갈라진 파일만 두�
   const refs = [...v51.matchAll(/(?:src|href)="(\/[^"#?]+)"/g)].map((m) => m[1]).filter((p) => p.includes('.'));
   assert.ok(refs.length >= 20, '쪽이 부르는 파일 수: ' + refs.length);
   for (const ref of refs) {
-    assert.ok(ref.startsWith('/v5/') || ref.startsWith('/v51/') || ref.startsWith('/fonts/') || ref === '/favicon.ico', '공용은 /v5/, 갈라진 것은 /v51/: ' + ref);
+    assert.ok(ref.startsWith('/v5/') || ref.startsWith('/v51/') || ref.startsWith('/fonts/') || ref === '/favicon.ico', '/v5/ · /v51/ · 글꼴만 부른다: ' + ref);
     await access(new URL('.' + ref, root));
   }
-  for (const name of ['server-api.js', 'account.js', 'player.js', 'lang.js', 'site.js', 'sample-api.js', 'store.js', 'people.js', 'tree.js', 'reel.js', 'limone76.css', 'guest-hero.css']) {
+  for (const name of ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js']) {
     assert.ok(refs.includes('/v5/' + name), '/v5/' + name + ' 를 /v5/ 절대 경로로 부른다');
   }
-  for (const name of ['app.js', 'home.js', 'hero.js', 'library.js', 'hero.css', 'style.css', 'limone/main.js']) {
+  for (const name of ['app.js', 'home.js', 'hero.js', 'library.js', 'hero.css', 'style.css', 'tree.js', 'tree51.css', 'limone/main.js']) {
     assert.ok(refs.includes('/v51/' + name), '/v51/' + name + ' 를 /v51/ 절대 경로로 부른다');
   }
-  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'limone/main.js']) {
+  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'tree.js', 'limone/main.js']) {
     assert.equal(refs.includes('/v5/' + name), false, '/v5/' + name + ' 대신 /v51/ 갈라진 파일을 부른다');
   }
   assert.ok(v51.includes('/v5/limone/lang/'), 'limone/lang/* 사전도 /v5/ 절대 경로로 부른다');
   assert.equal(v51.includes('/v51/limone/lang/'), false, '사전 복사본을 부르지 않는다');
+  // 3) /v5/index.html 의 화면 칸(id)이 빠지지 않았다. 일부러 뺀 칸이 생기면 이유와 함께 OMITTED 에 적는다(지금은 없음).
+  const OMITTED = {};
+  const ids = (html) => new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const v51Ids = ids(v51);
+  assert.deepEqual([...ids(v5)].filter((id) => !v51Ids.has(id) && !(id in OMITTED)), [], '/v5/ 화면 칸이 /v51/ 에도 있다');
+  // 4) /v51/ 의 모듈이 쓰는 상대 경로 import 가 /v51/ 에서 404 나지 않는다(없는 파일을 상대 경로로 부르지 않는다).
+  const misses = [];
+  for (const rel of v51Files.filter((p) => /\.m?js$/.test(p))) {
+    const code = await readFile(new URL('v51/' + rel, root), 'utf8');
+    for (const m of code.matchAll(/(?:^|[;\n])\s*import\s+(?:[^'"\n;]*?\s+from\s+)?['"]([^'"]+)['"]/g)) {
+      const spec = m[1];
+      if (!spec.startsWith('.') && !spec.startsWith('/')) continue;
+      const target = new URL(spec, 'http://x/v51/' + rel).pathname;
+      try { await access(new URL('.' + target, root)); } catch { misses.push(rel + ' → ' + spec); }
+    }
+  }
+  assert.deepEqual(misses, [], '/v51/ 상대·절대 경로 import 가 모두 있다');
   const door = await readFile(new URL('v51/limone/door.js', root), 'utf8');
   assert.ok(door.includes("sheet('/v51/limone/door.css')"), '5.1 대문은 /v51/ 대문 CSS 를 입는다');
   assert.equal(door.includes("sheet('/v5/limone/door.css')"), false, '대문 CSS 도 /v51/ 갈라진 것을 쓴다');
@@ -76,6 +99,34 @@ test('#3063 M1 갈라진 껍데기: public/v51/ 에 M1 갈라진 파일만 두�
   assert.equal(/\bBASE\b/.test(app.replace(/\/\/.*$/gm, '')), false, '5.1 app.js 는 /v5 BASE 대신 base() 를 쓴다');
   const hero = await readFile(new URL('v51/hero.js', root), 'utf8');
   assert.ok(hero.includes("door.href='/v51/door'") && !hero.includes("'/v5/door'"), '5.1 hero 대문 링크는 /v51/door');
+});
+
+// #3063: /v51/ 은 /v5/ 를 복사해 갈라진 판이다 — 갈라진 뒤 /v5/ 에만 들어간 고침이 /v51/ 에 빠지지 않게,
+// 사본 목록과 '마지막으로 맞춘 /v5/ 내용의 해시'를 작은 표(public/v51/v5-sync.json, 파일마다 한 줄)로 두고 여기서 지킨다.
+// /v5/ 쪽 파일이 바뀌었는데 표가 그대로면 실패하고, 고치는 법을 알려 준다. 줄 끝(CRLF) 차이는 무시한다.
+test('#3063 v51 사본이 마지막으로 맞춘 v5 해시와 같은지 — v5 가 바뀌면 사본도 맞추거나 이유를 적고 표를 고친다', async () => {
+  const table = JSON.parse(await readFile(new URL('v51/v5-sync.json', root), 'utf8'));
+  const norm = (text) => text.replace(/\r\n/g, '\n');
+  const sha = async (rel) => createHash('sha256').update(norm(await readFile(new URL(rel, root), 'utf8'))).digest('hex').slice(0, 16);
+  const listed = Object.keys(table).filter((key) => key !== '_note').sort();
+  const all = (await readdir(new URL('v51/', root), { recursive: true })).map((p) => String(p).replace(/\\/g, '/'));
+  const isFile = await Promise.all(all.map((p) => stat(new URL('v51/' + p, root)).then((s) => s.isFile(), () => false)));
+  const v51Files = all.filter((p, i) => isFile[i] && p !== 'v5-sync.json').sort();
+  assert.deepEqual(listed.filter((p) => !v51Files.includes(p)), [], '표에만 있고 public/v51/ 에 없는 파일 — public/v51/v5-sync.json 에서 지우거나 파일을 되살리세요');
+  assert.deepEqual(v51Files.filter((p) => !listed.includes(p)), [], '표에 빠진 public/v51/ 파일 — public/v51/v5-sync.json 에 한 줄 더하세요(v5 사본이면 v5 해시, 5.1 전용이면 v51-only)');
+  const errors = [];
+  for (const rel of listed) {
+    const want = table[rel];
+    const inV5 = existsSync(new URL('v5/' + rel, root));
+    if (want === 'v51-only') {
+      if (inV5) errors.push('public/v51/' + rel + ' 은 v51-only 로 적혀 있는데 public/v5/' + rel + ' 가 생겼습니다 — 사본으로 맞추고 public/v51/v5-sync.json 의 "' + rel + '" 를 해시로 바꾸거나, 5.1 전용으로 둘 이유를 적으세요');
+      continue;
+    }
+    if (!inV5) { errors.push('public/v5/' + rel + ' 이 없어졌습니다 — public/v51/v5-sync.json 의 "' + rel + '" 를 v51-only 로 바꾸거나 사본을 정리하세요'); continue; }
+    const got = await sha('v5/' + rel);
+    if (got !== want) errors.push('public/v51/' + rel + ' 이 마지막으로 맞춘 뒤 public/v5/' + rel + ' 가 바뀌었습니다 — public/v51/' + rel + ' 에도 맞추거나 필요 없으면 이유를 적고 public/v51/v5-sync.json 의 "' + rel + '" 해시를 ' + got + ' 로 고치세요');
+  }
+  assert.deepEqual(errors, [], 'v51 사본이 v5 와 어긋났습니다:\n' + errors.join('\n'));
 });
 
 async function sampleApi() {

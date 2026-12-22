@@ -2353,3 +2353,7 @@ html:not([data-lt-auth-phase=pending][data-lt-auth-hint=in]) body .app-header .h
 .guest-lang-choices{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .guest-lang-choices button{min-height:44px;min-width:104px;padding:0 14px;border-radius:12px;border:1px solid transparent;background:rgba(255,255,255,.06);color:inherit;font-weight:650;cursor:pointer}
 .guest-lang-choices button[aria-checked="true"]{border-color:var(--lt-gold,var(--lemon,#ffe04d));color:var(--lt-gold,var(--lemon,#ffe04d))}
+/* #3089: 넓은 대체 글자에서도 새 소식 카드 글이 단추를 밀지 않게 */
+/* 넓은 대체 글자에서도 새 소식 카드의 글이 단추를 카드 밖으로 밀지 않게: 글이 남는 자리만 차지하고 넘치면 말줄임, 단추 줄은 제 폭을 지킨다. */
+.updates-card-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.updates-card-actions{flex:none}

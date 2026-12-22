@@ -4,7 +4,7 @@
 // #790: 화면 문구는 ko 사전(public/v41/i18n/ko.mjs)에서 온다. ko가 기본이라 한국어 화면은 그대로다.
 
 import './theme-registry.js';
-import {t} from './i18n/index.mjs';
+import {t, getLang} from './i18n/index.mjs';
 
 const themeRegistry = () => globalThis.LT41_THEME_REGISTRY;
 export const THEMES = themeRegistry().themes;
@@ -376,7 +376,12 @@ export function readLoginIntent(search = '') {
   const intent = new URLSearchParams(search).get('intent');
   return LOGIN_INTENTS.includes(intent) ? intent : '';
 }
-export function loginUrlWithTheme(url, theme, intent = '') {
+// #3073: 공용 로그인 화면이 지금 화면 언어로 뜨게 lang=xx 를 붙인다. 앞단(shared-auth)이 받는 여섯 말만 그대로 싣고 그 밖의 값은 뺀다(lt_theme 과 같은 꼴).
+export const LOGIN_LANGS = Object.freeze(['ko', 'en', 'ja', 'es', 'pt', 'th']);
+export function loginLang(value = getLang()) {
+  return LOGIN_LANGS.includes(value) ? value : '';
+}
+export function loginUrlWithTheme(url, theme, intent = '', lang = getLang()) {
   const parsed = new URL(url, 'https://lovetree-4-0.pages.dev');
   const next = parsed.searchParams.get('next');
   if (next) {
@@ -387,6 +392,9 @@ export function loginUrlWithTheme(url, theme, intent = '') {
   }
   if (themeDefinition(theme)) parsed.searchParams.set('lt_theme', theme);
   else parsed.searchParams.delete('lt_theme');
+  const language = loginLang(lang);
+  if (language) parsed.searchParams.set('lang', language);
+  else parsed.searchParams.delete('lang');
   return `${parsed.pathname}${parsed.search}${parsed.hash}`;
 }
 // #1592: 공용 로그인에서 게시하는 두 정책 문서만 현재 테마를 받는다.

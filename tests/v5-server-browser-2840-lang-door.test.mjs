@@ -489,7 +489,8 @@ test('#3063 M0 5.1 미리 보기: /v51/ 껍데기·판 알약 셋·640 이하 �
   // 1-2) 대문(/v51/door, 그림자 안): 넓은 화면 알약 셋·현재 5.1·로고도 /v51/ 로
   const doorG = await page(browser, server.origin, { width: 1366, lang: 'ko' });
   await doorG.go('/v51/door');
-  await doorG.p.waitForFunction(() => !!document.getElementById('door')?.shadowRoot?.querySelector('#mast .verSwitch a[data-ver]'), null, { timeout: 20000 });
+  // 알약은 대문이 펼쳐지기 직전에 먼저 만들어진다 — 화면에 보일 때까지 기다린 뒤 잰다.
+  await doorG.p.waitForFunction(() => [...(document.getElementById('door')?.shadowRoot?.querySelectorAll('#mast .verSwitch a[data-ver]') ?? [])].some((a) => a.getClientRects().length > 0), null, { timeout: 20000 });
   const doorW = await doorG.p.evaluate(() => {
     const root = document.getElementById('door').shadowRoot;
     const links = [...root.querySelectorAll('#mast .verSwitch a[data-ver]')];
@@ -755,4 +756,106 @@ test('#3060 A-2·A-3 놀이 메뉴 열두 놀이·여섯 분류·한 판(1366 �
     await ctx.close();
   }
 
+});
+
+// #3073: (1) 로그인 주소에 지금 화면 언어(lang=)를 싣고 돌아와도 같은 언어다.
+// (2) v5 언어 단추는 지구본 그림 + 지금 언어 이름(자기 말)이고, 목록은 여섯 언어를 제 이름으로 적는다(한국어·English·日本語·Español·Português·ไทย).
+// 360·390·1366 머리줄(홈·대문) 가로 넘침 0, 누름 칸 44px 이상.
+test('#3073 v5 로그인 주소의 lang=·돌아온 뒤 같은 언어·언어 단추(지구본+지금 언어·여섯 이름·360·390 넘침 0)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  const OWN = { ko: '한국어', en: 'English', ja: '日本語', es: 'Español', pt: 'Português', th: 'ไทย' };
+  // 1) 언어 단추 모양·머리줄 넘침·누름 칸·목록 (한국어 화면, 1366·390·360)
+  const { ctx, p, errors, go } = await page(browser, server.origin, { width: 1366, theme: 'light', lang: 'ko' });
+  t.after(() => ctx.close());
+  await go('/v5/');
+  await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  for (const width of [1366, 390, 360]) {
+    const tag = width + '';
+    await p.setViewportSize({ width, height: width === 1366 ? 900 : 844 });
+    await p.waitForTimeout(250);
+    const head = await p.evaluate(() => {
+      const b = document.querySelector('#homeTop [data-lang-go]');
+      const r = b.getBoundingClientRect();
+      const lab = b.querySelector('.langName');
+      const top = document.getElementById('homeTop');
+      return { globe: !!b.querySelector('svg.langGlobe'), name: lab ? lab.textContent : '', shown: lab ? getComputedStyle(lab).display !== 'none' : false, aria: b.getAttribute('aria-label') || '', w: Math.round(r.width), h: Math.round(r.height), mast: top.scrollWidth - top.clientWidth, doc: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.equal(head.globe, true, tag + ': 언어 단추에 지구본 그림');
+    assert.equal(head.name, '한국어', tag + ': 단추는 지금 언어를 자기 말로 적는다');
+    assert.ok(head.aria.includes('한국어') && head.aria.includes('언어'), tag + ': 읽기 이름에 언어임과 지금 말 — ' + head.aria);
+    assert.equal(head.shown, width === 1366, tag + ': 넓은 머리줄은 이름까지, 좁은 머리줄(600px 이하)은 지구본만');
+    assert.ok(head.w >= 44 && head.h >= 44, tag + ': 언어 단추 누름 칸 44px 이상 ' + head.w + 'x' + head.h);
+    assert.ok(head.mast <= 1 && head.doc <= 1, tag + ': 홈 머리줄 가로 넘침 0 (' + head.mast + '/' + head.doc + ')');
+    const audit = await p.evaluate(auditHitOwners, { within: '#homeTop' });
+    assert.deepEqual([audit.misses, audit.small, audit.overlaps], [[], [], []], tag + ': 홈 머리줄 누름 칸 걸림·작음·겹침 0 — ' + JSON.stringify([audit.misses.length, audit.small.length, audit.overlaps.length]));
+    await go('/v5/door');
+    await p.waitForFunction(() => typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.waitForTimeout(300);
+    const mast = await p.evaluate(() => {
+      const r = document.getElementById('door').shadowRoot, b = r.querySelector('[data-lang-go]'), m = r.getElementById('mast');
+      const lab = b.querySelector('.langName');
+      return { globe: !!b.querySelector('svg.langGlobe'), name: lab ? lab.textContent : '', aria: b.getAttribute('aria-label') || '', over: m.scrollWidth - m.clientWidth, doc: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.equal(mast.globe, true, tag + ': 대문 머리줄 언어 단추에도 지구본 그림');
+    assert.equal(mast.name, '한국어', tag + ': 대문 단추도 지금 언어를 자기 말로');
+    assert.ok(mast.aria.includes('한국어'), tag + ': 대문 단추 읽기 이름 — ' + mast.aria);
+    assert.ok(mast.over <= 1 && mast.doc <= 1, tag + ': 대문 머리줄 가로 넘침 0 (' + mast.over + '/' + mast.doc + ')');
+    const daudit = await p.evaluate(auditHitOwners, { within: '#mast' });
+    assert.deepEqual([daudit.misses, daudit.small, daudit.overlaps], [[], [], []], tag + ': 대문 머리줄 누름 칸 걸림·작음·겹침 0 — ' + JSON.stringify([daudit.misses, daudit.small, daudit.overlaps]));
+    await go('/v5/');
+    await p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  }
+  // 목록: 여섯 언어를 제 이름으로, 지금 말에 표시. 좁은 화면에서도 판이 화면 안에 있다.
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(200);
+  await p.evaluate(() => document.querySelector('#homeTop [data-lang-go]').click());
+  await p.waitForFunction(() => document.getElementById('langPop').matches(':popover-open'), null, { timeout: 10000 });
+  const pop = await p.evaluate(() => {
+    const box = document.getElementById('langPop'), r = box.getBoundingClientRect();
+    return { rows: [...box.querySelectorAll('button')].map((b) => ({ lang: b.getAttribute('lang'), text: b.textContent, pressed: b.getAttribute('aria-pressed'), h: Math.round(b.getBoundingClientRect().height) })), left: Math.round(r.left), right: Math.round(r.right), innerW: innerWidth };
+  });
+  assert.deepEqual(pop.rows.map((x) => [x.lang, x.text]), Object.entries(OWN), '목록은 여섯 언어를 제 이름으로');
+  assert.deepEqual(pop.rows.map((x) => x.lang), LANGS5, '언어 차례 그대로');
+  assert.deepEqual(pop.rows.filter((x) => x.pressed === 'true').map((x) => x.text), ['한국어'], '지금 고른 말에 표시');
+  assert.ok(pop.rows.every((x) => x.h >= 44), '목록 단추 높이 44px 이상');
+  assert.ok(pop.left >= 0 && pop.right <= pop.innerW, '390: 언어 판이 화면 안 (' + pop.left + '~' + pop.right + ')');
+  await ctx.close();
+  // 2) 일본어 화면: 단추는 日本語, 로그인 주소에 lang=ja, 돌아와도 일본어
+  const jp = await page(browser, server.origin, { width: 390, theme: 'dark', lang: 'ja' });
+  t.after(() => jp.ctx.close());
+  await jp.go('/v5/');
+  await jp.p.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await jp.p.waitForTimeout(400);
+  const japan = await jp.p.evaluate(() => {
+    const b = document.querySelector('#homeTop [data-lang-go]');
+    const r = b.getBoundingClientRect();
+    return { globe: !!b.querySelector('svg.langGlobe'), name: b.querySelector('.langName')?.textContent || '', aria: b.getAttribute('aria-label') || '', w: Math.round(r.width), h: Math.round(r.height), docX: document.documentElement.scrollWidth - innerWidth };
+  });
+  assert.equal(japan.globe, true, 'ja: 지구본 그림');
+  assert.equal(japan.name, '日本語', 'ja: 지금 언어를 자기 말로');
+  assert.ok(japan.aria.includes('日本語') && japan.aria.length > japan.name.length, 'ja: 읽기 이름 — ' + japan.aria);
+  assert.ok(japan.w >= 44 && japan.h >= 44 && japan.docX <= 1, 'ja: 390 누름 칸 44px·홈 머리줄 넘침 0 ' + japan.w + 'x' + japan.h + ' / ' + japan.docX);
+  // 로그인 주소에 lang= — 실제 공용 로그인으로 나가지 않게 요청을 막고 주소만 본다.
+  const asked = [];
+  await jp.p.route('**/auth/login**', (route) => { asked.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>login</title>' }); });
+  await jp.p.evaluate(() => { account.enter(); });
+  await jp.p.waitForTimeout(500);
+  assert.equal(asked.length, 1, 'v5 로그인 주소로 한 번 간다');
+  const loginUrl = new URL(asked[0]);
+  assert.equal(loginUrl.pathname, '/auth/login', '공용 로그인 길');
+  assert.equal(loginUrl.searchParams.get('next'), '/v5/', 'next 는 /v5/');
+  assert.equal(loginUrl.searchParams.get('lang'), 'ja', '#3073: v5 로그인 주소에 지금 화면 언어');
+  assert.equal(loginUrl.searchParams.getAll('lang').length, 1, 'lang 은 하나만');
+  await jp.p.unroute('**/auth/login**');
+  // 로그인하고 돌아온 뒤에도 화면 언어가 떠나기 전과 같다.
+  await jp.go('/auth/login?next=%2Fv5%2F&lang=ja');
+  await jp.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  const back = await jp.p.evaluate(() => ({ lang: document.documentElement.lang, name: document.querySelector('#homeTop [data-lang-go] .langName')?.textContent || '', to41: document.querySelector('#homeTop a[data-to41]')?.getAttribute('href') || '' }));
+  assert.equal(back.lang, 'ja', '돌아온 뒤 화면 언어 그대로 ja');
+  assert.equal(back.name, '日本語', '돌아온 뒤 언어 단추 그대로');
+  assert.equal(back.to41, '/v41/?lang=ja', '4.1 링크에도 그 말');
+  assert.deepEqual(jp.errors, [], 'v5 언어·로그인 화면 오류 0');
+  assert.deepEqual(errors, [], 'v5 언어 단추 화면 오류 0');
 });

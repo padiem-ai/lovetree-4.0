@@ -316,6 +316,10 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const paintSeenProgress=()=>{if(!totalVisible||!items.length){seenProgress.hidden=true;return;}seenProgress.hidden=false;seenProgress.textContent=t(peopleShown?'discover.seenPeople':'discover.seenProgress',{total:totalVisible,seen:Math.min(items.length,totalVisible)});};
  let returnScrollTop=null;
  let visitReturn=null;
+ // #3074: 누르고 있는 카드 — 목록이 다시 그려져 카드가 사라져도 누름을 잃지 않게 적어 둔다.
+ let pressedCard=null;
+ // #3074: 뗀 자리에서 대신 연 뒤 새 카드에 오는 click 을 한 번 거른다(두 번 열리지 않게).
+ let suppressNextClick=false;
  let visitScrollToken=0;
  let visitAnchorCleanup=null;
  let treesLoaded=false;
@@ -1235,16 +1239,86 @@ if(Array.isArray(state.list)){draw();return;}
    // #2730: pointerdown은 :focus로 글자가 풀리기 전의 카드·스크롤 자리다. 키보드 실행은 onclick에서 보완한다.
    visitReturn={hash:hashNow(),scrollTop:dialog.scrollTop,shareId:item.shareId,cardTop:article.getBoundingClientRect().top};
   };
-  opener.addEventListener('pointerdown',()=>{if(onVisitTree)rememberVisit();});
-  opener.onclick=()=>{
+  // #3074: 누름은 카드 전체(article)가 받는다. 목록이 다시 그려지면 카드가 새것으로 바뀌어
+  // 단추(opener)에만 걸어 둔 처리기가 사라지고, 그래서 누른 것이 아무 일도 하지 않았다.
+  // 카드 안의 다른 조작 요소(주인 줄 링크·그림 다시 시도 단추)는 그대로 둔다.
+  const ownControl=target=>{
+   const hit=target?.closest?.('a[href],button,input,select,textarea,summary,[role="button"]');
+   return !!hit&&hit!==article&&hit!==opener;
+  };
+  const openCard=event=>{
+   if(ownControl(event?.target))return;
+   // #3074: 뗀 자리에서 이미 열었으면 새 카드에 오는 click 은 한 번 거른다.
+   if(suppressNextClick){suppressNextClick=false;return;}
+   if(pressedCard)pressedCard.consumed=true;
+   pressedCard=null;
    if(onVisitTree){
     if(visitReturn?.shareId!==item.shareId||visitReturn?.hash!==hashNow())rememberVisit();
     onVisitTree(item,visitEntryRoute(item.shareId,{view:discoverViews.view()}));
    }
    else openPreview(item);
   };
+  article.addEventListener('pointerdown',event=>{
+   if(ownControl(event.target))return;
+   // 새로 누르면 지난 번 거르기 표식은 지운다.
+   suppressNextClick=false;
+   if(!onVisitTree)return;
+   rememberVisit();
+   // #3074: '대신 열기'(releasePressed)에만 쓸 누름을 적어 둔다 — 왼쪽 단추·손가락 한 개만, 보조 키 없이.
+   // 평소 click 은 이 값과 무관하게 브라우저가 그대로 보낸다.
+   if(event.button!==0||event.isPrimary===false)return;
+   if(event.ctrlKey||event.metaKey||event.shiftKey)return;
+   pressedCard={shareId:item.shareId,item,article,consumed:false,x:event.clientX,y:event.clientY,pointerId:event.pointerId,at:Date.now()};
+  });
+  // 시험 하네스는 카드의 onclick을 직접 부른다 — 같은 처리를 속성으로도 둔다.
+  article.onclick=openCard;
   if(personFresh)article.append(el('span','community-card-fresh',personFresh));
   return article;
+ }
+ // #3074: 목록이 다시 그려지는 순간에 누르면 누른 카드가 새 카드로 바뀌어 click 이 오지 않는다(누름이 사라졌다).
+ // 그때만 뗀 자리에서 대신 연다 — 오른쪽·가운데 단추, 밖으로 끌어 취소, 글자 고르기, 길게 누르기는 열지 않는다.
+ const releasePressed=event=>{
+  const held=pressedCard;
+  // 떼면 늘 비운다.
+  pressedCard=null;
+  if(!held||held.consumed)return;
+  if(!event)return;
+  // 왼쪽 단추·손가락 한 개만, 보조 키 없이.
+  if(event.button!==0||event.isPrimary===false)return;
+  if(event.ctrlKey||event.metaKey||event.shiftKey)return;
+  // 길게 누른 경우(600ms 초과)에는 대신 열지 않는다 — 평소 click 은 그대로 열린다.
+  if(Date.now()-Number(held.at||0)>600)return;
+  if(held.pointerId!==undefined&&event.pointerId!==undefined&&held.pointerId!==event.pointerId)return;
+  // 누른 카드가 화면에서 사라졌을 때만 대신 연다 — 카드가 그대로면 브라우저의 click 에 맡긴다.
+  if(held.article?.isConnected!==false)return;
+  // 누른 자리와 뗀 자리가 10px 이내.
+  const dx=Number(event.clientX)-Number(held.x),dy=Number(event.clientY)-Number(held.y);
+  if(!(Math.hypot(dx,dy)<=10))return;
+  // 뗀 자리가 카드 목록 안.
+  const list=document.getElementById('community-list');
+  if(!list||typeof list.getBoundingClientRect!=='function')return;
+  const box=list.getBoundingClientRect();
+  if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)return;
+  // 목록 창이 아직 열려 있음.
+  if(!dialog.open)return;
+  // 뗀 자리에서 대신 열었으니, 뒤따라 새 카드에 오는 click 은 한 번 거른다.
+  suppressNextClick=true;
+  setTimeout(()=>{
+   // click 은 pointerup 직후 같은 차례에 오므로, 여기까지 왔으면 거를 click 은 이미 지났다.
+   suppressNextClick=false;
+   if(held.consumed||pressedCard)return;
+   if(!dialog.open)return;
+   if(onVisitTree)onVisitTree(held.item,visitEntryRoute(held.item.shareId,{view:discoverViews.view()}));
+   else openPreview(held.item);
+  },0);
+ };
+ // 시험 하네스는 globalThis.document를 최소 개체로 바꾼다 — 없는 찾기 함수는 건너뛴다.
+ if(typeof document.addEventListener==='function'){
+  document.addEventListener('pointerup',releasePressed,true);
+  document.addEventListener('pointercancel',()=>{pressedCard=null;},true);
+  // 글자 고르기·길게 누르기·스크롤은 누름을 버린다.
+  document.addEventListener('contextmenu',()=>{pressedCard=null;},true);
+  document.addEventListener('scroll',()=>{pressedCard=null;},true);
  }
  // #1443 3단계: 숫자가 바뀌어 창을 다시 그려도 ⋯(즐겨찾기 자리)는 열린 채, 초점은 누른 단추 자리에 둔다.
  function repaintPreview(target,focusedAction){

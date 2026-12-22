@@ -1,0 +1,42 @@
+/* #3063 M4a: 회전 카드(정면에 온 순간이 카드 안에서 재생되는 보기) 겉모양 — v6.17 limone/motion.css 에서 이 보기에 쓰이는 규칙만 옮겼다.
+   /v5/limone/shape.css · motion.css 뒤에 읽는다(보기 그림자 뿌리 안에서만 쓰인다). 다른 보기의 규칙은 건드리지 않는다. */
+.live{position:absolute;z-index:700;background:#000;overflow:hidden;opacity:0;visibility:hidden;pointer-events:none}
+.live.on{opacity:1;visibility:visible}
+.live .slot,.live iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.grown .live{opacity:1;visibility:visible;pointer-events:auto;z-index:900;box-shadow:0 24px 60px #0007;transition:left .42s cubic-bezier(.2,.8,.2,1),top .42s cubic-bezier(.2,.8,.2,1),width .42s cubic-bezier(.2,.8,.2,1),height .42s cubic-bezier(.2,.8,.2,1)}
+.growTop{position:absolute;inset:0 0 auto;height:52px;display:none;align-items:center;gap:12px;padding:0 10px 0 20px;z-index:950;color:var(--deep,#22221f)}
+.grown .growTop{display:flex}
+.growTop b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:19px;font-weight:790;letter-spacing:-.05em}
+.growTop button{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#8883}
+.turns{position:absolute;right:2.4%;top:50%;translate:0 -50%;display:flex;flex-direction:column;gap:8px;z-index:800}
+.turns button{width:43px;height:43px;border-radius:50%;display:grid;place-items:center;background:#ffffffb8;color:#24222b;border:1px solid #2422;transition:.2s}
+.turns button:hover{background:#17181a;color:#fff}
+.turns button:disabled{opacity:.32;cursor:default}
+.line{position:absolute;left:50%;bottom:18px;width:min(270px,31%);height:3px;border-radius:3px;background:#2422222b;translate:-50% 0;overflow:hidden}
+.line i{display:block;height:100%;background:#24222b;transform-origin:left;transition:transform .5s ease}
+.front .canvas,.cast .canvas{touch-action:none}
+.index .canvas{background:linear-gradient(160deg,#f6f3fb,#dcdcea);perspective:1800px;perspective-origin:50% 48%;cursor:grab;touch-action:pan-y}
+.index .book{position:absolute;inset:0;transform-style:preserve-3d;margin:0}
+.index .page{position:absolute;transform-style:preserve-3d;transform-origin:100% 50%;will-change:transform,opacity;transition:transform .82s cubic-bezier(.18,.78,.18,1),opacity .48s ease,filter .48s ease;outline:none;background:none;padding:0;display:block}
+.index .page.drag-preview,.index .live.drag-preview,.index .now .page{transition:none}
+.index .page.far{pointer-events:none}
+.index .side{position:absolute;inset:0;background:var(--c);color:#1f1e1a;border-radius:18px;overflow:hidden;backface-visibility:visible;box-shadow:0 22px 44px #2a233a2e,inset 0 0 0 1.5px #ffffff59;display:flex;flex-direction:column}
+.index .deep .side{color:#faf9f3}
+.index .side:after{content:none}
+.index .film{position:relative;flex:1;min-height:0;overflow:hidden;background:#26292a}
+.index .words{position:relative;flex:none;height:var(--foot);display:flex;align-items:center;gap:11px;padding:0 20px 0 14px}
+.index .words b{flex:1;min-width:0;font-size:clamp(17px,2.2cqw,24px);font-weight:830;letter-spacing:-.06em;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;overflow-wrap:anywhere}
+.index .words span:not(.lemon){font-size:17px;font-weight:800;opacity:.62;font-variant-numeric:tabular-nums}
+.index .words .lemon{flex:none;width:40px}
+.index .page:not(.front) .lemon{visibility:hidden}
+.index .page>.slip{left:20px;top:calc(100% - 8px)}
+.index .live{transform-style:flat}
+.index .canvas:not(.grown) .live{transition:transform .82s cubic-bezier(.18,.78,.18,1)}
+.index .canvas:not(.grown) .live.drag-preview{transition:none}
+.index .grown .page{opacity:0!important;transition:opacity .25s;pointer-events:none}
+.grown :is(.turns,.line){display:none}
+@container(max-width:560px){.turns{right:9px}.turns button{width:38px;height:38px}.index .turns{flex-direction:row;gap:5px}.index .turns button{width:34px;height:34px}.line{bottom:5px}.index .words{padding:0 104px 0 10px;gap:8px}.index .words .lemon{width:32px}}
+/* 44px: v6.17 은 카드 넘김 단추가 43px · 38px · 34px, 닫기 단추가 38px 이었다(#3036). 둥근 단추도 네모 전체를 누름 칸으로 둔다. */
+.turns button,.index .turns button,.growTop button{width:44px;height:44px;position:relative}
+@container(max-width:560px){.turns button,.index .turns button{width:44px;height:44px}}
+.turns button::after,.growTop button::after{content:"";position:absolute;inset:0}

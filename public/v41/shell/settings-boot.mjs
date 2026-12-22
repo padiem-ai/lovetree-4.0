@@ -370,6 +370,9 @@ function publicProblem(answer){
  const messages={share_invalid:['공유 주소를 찾을 수 없어요.','주소를 다시 확인해 주세요.'],share_not_found:['공유 주소를 찾을 수 없어요.','주소가 잘못되었거나 존재하지 않아요.'],share_revoked:['공유가 취소됐어요.','소유자가 이 공유 주소를 회수했습니다.'],share_removed:['공유된 트리가 없어졌어요.','트리가 삭제되었거나 더 이상 공개할 수 없어요.'],share_empty:['아직 공개할 순간이 없어요.','소유자가 순간을 남긴 뒤 다시 열어 주세요.'],share_private:['이 공유는 볼 수 없어요.','소유자가 트리를 비공개로 바꿨어요.'],share_forbidden:['이 공유는 볼 수 없어요.','접근 권한을 확인해 주세요.']};
  messages.public_tree_too_large=['공개 트리를 열 수 없어요.',answer.message||'공개로 불러올 수 있는 기록 크기를 넘었어요.'];
  const [title,detail]=messages[answer.code]||['공유 기록을 불러오지 못했어요.',answer.code==='timeout'?'서버 응답 시간이 초과됐어요. 다시 시도해 주세요.':'잠시 뒤 다시 시도해 주세요.'];$('empty').querySelector('h1').textContent=title;$('empty').querySelector('p').textContent=detail;links();
+ // #3074: 불러오지 못했을 때는 [다시 시도]를 보인다 — 같은 주소를 다시 연다(기다리는 시간을 늘리지 않는다).
+ const retry=$('empty-share-retry');
+ if(retry){retry.hidden=!answer.retry;retry.onclick=()=>{if(answer.retry)answer.retry();};}
 }
 async function showPublicRoute(route){
  if(route.kind==='visit'&&route.view==='shelf')document.documentElement.dataset.ltVisitShelfEntry='1';
@@ -417,7 +420,7 @@ async function openPublicRoute(route){
  $('empty').querySelector('h1').textContent='공유된 순간을 펼치고 있어요.';
  $('empty').querySelector('p').textContent='소유자가 공개한 트리 한 개만 확인합니다.';
  $('empty-sample').hidden=true;$('empty-records').hidden=true;$('empty-file').hidden=true;if(shareHome)shareHome.hidden=true;$('view').hidden=true;$('empty').hidden=false;
- const answer=await (visiting?shareApi.readVisit(route.shareId):shareApi.read(route.shareId||''));if(generation!==deps.loadGeneration||location.hash!==requestedHash)return;if(!answer.ok){publicProblem(answer);return;}
+ const answer=await (visiting?shareApi.readVisit(route.shareId):shareApi.read(route.shareId||''));if(generation!==deps.loadGeneration||location.hash!==requestedHash)return;if(!answer.ok){publicProblem({...answer,retry:()=>{void showPublicRoute(route);}});return;}
  // 성공 응답이어도 방문·공유 정보와 트리가 없으면 그리지 않고 안내 화면으로 간다(빈 화면·스크립트 오류로 멈추지 않게).
  if(!(visiting?answer.visit:answer.share)||!Array.isArray(answer.tree?.moments)){publicProblem({code:'share_invalid'});return;}
  const share=visiting?answer.visit:answer.share,meta=visiting?answer.visit:answer;

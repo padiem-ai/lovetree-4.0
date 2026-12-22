@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -541,6 +541,40 @@ test('#3000 머리줄: 2판 모양·로고 친구 7명·메뉴 7개에 4.1 단�
     assert.deepEqual(guest, { myhome: true, login: 'block', meGo: 'none', menu: 'flex' }, '게스트 머리줄: 로그인 단추 보임 · 계정 단추 숨김 · 메뉴 그대로');
     await ctx.close();
   }
+  // #3073: 대문 머리줄 — 여섯 말 × 360·390 에서 보통 글꼴과 넓은 대체 글꼴(글꼴 없는 기기) 모두 넘침 0·걸림/작음/겹침 0.
+  // 로고는 그림만 남기고(누름 칸 44px) 로고와 메뉴 사이에 고정 틈을 둔 뒤로, 글꼴 폭이 달라져도 누름 칸이 서로 넘지 않는다.
+  for (const lang of LANGS5) {
+    for (const width of [360, 390]) {
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height: 844 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
+      await ctx.addInitScript((l) => { try { localStorage.setItem('lt72.lang', l); localStorage.setItem('lt41.lang', l); } catch {} }, lang);
+      const p = await ctx.newPage();
+      watch(p);
+      try {
+        await p.goto(server.origin + '/v5/door', { waitUntil: 'load' });
+        await p.waitForFunction(() => typeof Door === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 25000 });
+        await p.waitForTimeout(300);
+        // 보통 글꼴, 글꼴 없는 기기의 넓은 대체 글자(.18em), 더 센 대체 글자(.26em) 셋 다.
+        for (const [mode, css] of [['normal', ''], ['wide', 'font-family:monospace !important;letter-spacing:.18em;word-spacing:.2em'], ['wider', 'font-family:monospace !important;letter-spacing:.26em;word-spacing:.3em']]) {
+          if (css) {
+            await p.evaluate((c) => { let st = document.getElementById('door').shadowRoot.querySelector('style[data-mastwide]'); if (!st) { st = document.createElement('style'); st.dataset.mastwide = '1'; document.getElementById('door').shadowRoot.append(st); } st.textContent = '#mast, #mast *{' + c + '}'; }, css);
+            await p.waitForTimeout(180);
+          }
+          const m = await p.evaluate(() => {
+            const r = document.getElementById('door').shadowRoot, mast = r.getElementById('mast'), lg = r.querySelector('.logo').getBoundingClientRect(), acc = r.getElementById('account');
+            return { over: mast.scrollWidth - mast.clientWidth, doc: document.documentElement.scrollWidth - innerWidth, logoW: Math.round(lg.width), logoH: Math.round(lg.height), accW: Math.round(acc.getBoundingClientRect().width), accH: Math.round(acc.getBoundingClientRect().height), accAria: acc.getAttribute('aria-label') || '' };
+          });
+          const a = await p.evaluate(auditHitOwners, { within: '#mast' });
+          const tag = lang + '/' + width + '/' + mode;
+          assert.ok(m.over <= 1 && m.doc <= 1, tag + ': 대문 머리줄 가로 넘침 0 (' + m.over + '/' + m.doc + ')');
+          assert.ok(m.logoW >= 44 && m.logoH >= 44, tag + ': 로고 누름 칸 44px 이상 ' + m.logoW + 'x' + m.logoH);
+          // #3073:로그인 단추는 여섯 말이 같은 동그라미(사람 그림) — 글은 읽기 이름에 있고 누름 칸은 44px 이상.
+          assert.ok(m.accAria.length > 0, tag + ': 로그인 단추 읽기 이름 있음');
+          assert.ok(m.accW === m.accH && m.accW <= 36, tag + ': 로그인 단추는 말과 무관한 동그라미 ' + m.accW + 'x' + m.accH);
+          assert.deepEqual([a.misses, a.small, a.overlaps], [[], [], []], tag + ': 대문 머리줄 누름 칸 걸림·작음·겹침 0 — ' + JSON.stringify([a.misses, a.small, a.overlaps]));
+        }
+      } finally { await ctx.close(); }
+    }
+  }
   assert.deepEqual([...new Set(broken)], [], '그림 404 없음');
 });
 
@@ -857,7 +891,9 @@ test('#3043 v5 홈 친구 고르기: 누름 칸 44px 이상·로고 링크/오�
         assert.equal(boxes.find((b) => b.id === 'LoveTree'), undefined, width + ': 숨은 로고 링크는 누름 칸 계산에 없다 ' + JSON.stringify(boxes.map((b) => b.id)));
         const ko = boxes.find((b) => b.id === 'langGo');
         assert.ok(ko, width + ': 오른쪽 이웃 KO 언어 단추가 보인다 ' + JSON.stringify(boxes.map((b) => b.id)));
-        assert.equal(await p.evaluate(() => document.getElementById('langGo')?.textContent.trim()), 'KO', width + ': 오른쪽 이웃은 KO 언어 단추');
+        // #3073: 언어 단추는 지구본 그림 + 읽기 이름(언어 · 한국어), 좀은 머리줄은 이름 글자를 숨긴다.
+        const langBtn = await p.evaluate(() => { const b = document.getElementById('langGo'); return { globe: !!b?.querySelector('svg.langGlobe'), aria: b?.getAttribute('aria-label') || '', name: b?.querySelector('.langName')?.textContent || '' }; });
+        assert.deepEqual(langBtn, { globe: true, aria: '언어 · 한국어', name: '한국어' }, width + ': 오른쪽 이웃은 언어 단추(지구본 그림·읽기 이름)');
         assert.equal(hitOverlapV5(toggle.hit, ko.hit), null, width + ': 친구 고르기 누름 칸이 오른쪽 KO 단추 누름 칸과 겹치지 않는다 ' + JSON.stringify([toggle.hit, ko.hit]));
         assert.ok(ko.hit[0] >= toggle.hit[0] + toggle.hit[2] - 0.5, width + ': KO 단추는 친구 고르기 누름 칸 오른쪽에 있다 ' + JSON.stringify([toggle.hit, ko.hit]));
         const center = await p.evaluate(() => {
@@ -1334,11 +1370,11 @@ test('#3075 v5 불러오기 실패 안내의 로그인 단추: ?lang 자리를 �
   await p.goto(server.origin + '/v5/?lang=pt', { waitUntil: 'load' });
   await p.waitForFunction(() => { const box = document.getElementById('loadFail'); return !!box && box.hidden === false && document.documentElement.classList.contains('up'); }, null, { timeout: 20000 });
   const href = await p.evaluate(() => document.getElementById('loadFailLogin')?.getAttribute('href') || '');
-  assert.equal(href, '/auth/login?next=%2Fv5%2F', '로그인 길의 next 는 /v5/ 만');
+  assert.equal(href, '/auth/login?next=%2Fv5%2F%3Flang%3Dpt&lang=pt', '로그인 길에 지금 언어를 싣는다');
   await p.locator('#loadFailLogin').click();
   await p.waitForFunction(() => location.pathname === '/auth/login', null, { timeout: 8000 });
   for (let i = 0; i < 50 && !loginReq; i += 1) await p.waitForTimeout(50);
-  assert.ok(loginReq.includes('/auth/login?next=%2Fv5%2F'), '공용 로그인으로 가는 주소 — ' + loginReq.slice(0, 80));
+  assert.ok(loginReq.includes('/auth/login?next=%2Fv5%2F%3Flang%3Dpt&lang=pt'), '공용 로그인으로 가는 주소 — ' + loginReq.slice(0, 90));
   assert.equal(await p.evaluate(() => sessionStorage.getItem('lt5.next')), '/v5/?lang=pt', '돌아올 주소(?lang 포함)를 이 탭에 적는다');
   assert.deepEqual(errors, [], '불러오기 실패·로그인 단추 페이지 오류 0');
 
@@ -1728,4 +1764,53 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.deepEqual(fp.errors, [], '실패 안내 콘솔 오류 0: ' + fp.errors.join(' / '));
   await fp.ctx.close();
   await failServer.close(); failServer = null;
+});
+
+test('#3063 5.1 벚꽃·별밤으로 저장된 트리를 /v5/ 에서 열면 사랑 모양으로 그려 깨지지 않고, 모양을 바꾸지 않고 다른 것만 고쳐 저장해도 서버 값은 그대로다(1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  // 5.1 에서 고른 것처럼 서버 표에 두 모양을 저장해 둔다.
+  const one = await device(browser, server.origin, { width: 1366 });
+  const keys = { blossom: await saveTree(one, { name: '벚꽃 트리' }), starry: await saveTree(one, { name: '별밤 트리' }) };
+  for (const [skin, key] of Object.entries(keys)) {
+    assert.equal(await one.p.evaluate(async ({ key, skin }) => (await ServerApi.saveTreeExtras(key, { skin }))?.skin, { key, skin }), skin, skin + ' 저장');
+  }
+  await one.ctx.close();
+  // 기기 캐시가 없는 /v5/ 에서 연다.
+  const two = await device(browser, server.origin, { width: 1366 });
+  const consoleErrors = [];
+  two.p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+  const look = () => two.p.evaluate(() => {
+    const items = (root) => [...root.querySelectorAll('*')].reduce((n, el) => {
+      const r = el.getBoundingClientRect();
+      return n + (el.matches('[data-pick], img, .book-slot') && r.width > 0 && r.height > 0 ? 1 : 0) + (el.shadowRoot ? items(el.shadowRoot) : 0);
+    }, 0);
+    const host = document.getElementById('treeShape'), r = host.getBoundingClientRect();
+    return { skin: TreePage.tree.skin, items: items(host), w: Math.round(r.width), h: Math.round(r.height), over: document.documentElement.scrollWidth - innerWidth };
+  });
+  for (const [skin, key] of Object.entries(keys)) {
+    await openTree(two, key);
+    await two.p.waitForTimeout(400);
+    const st = await look();
+    assert.equal(st.skin, skin, '/v5/ 가 받은 트리 값은 ' + skin);
+    assert.ok(st.w > 200 && st.h > 200 && st.items > 0, skin + ' 트리가 사랑 모양으로 그려진다: ' + JSON.stringify(st));
+    assert.ok(st.over <= 0, '가로 넘침 없음: ' + st.over);
+  }
+  // 모양 바꾸기 없이 다른 것만 고친다: 순간 메모·메모 공개. 그 뒤 새로고침해도 서버 값은 blossom 그대로다.
+  await openTree(two, keys.blossom);
+  const saved = await two.p.evaluate(async (key) => {
+    const m = TreePage.tree.moments[0].momentKey;
+    await account.change(key, m, { memo: '5 에서 쓴 메모' });
+    await ServerApi.saveExtras(key, { memoOpen: true });
+    const x = await ServerApi.readTreeExtras({ treeId: key });
+    return { skin: x.skin, memo: x.moments[m]?.memo, memoOpen: x.memoOpen };
+  }, keys.blossom);
+  assert.deepEqual(saved, { skin: 'blossom', memo: '5 에서 쓴 메모', memoOpen: true }, '/v5/ 에서 다른 것만 고쳐도 love 로 덮이지 않는다');
+  await two.p.reload({ waitUntil: 'load' });
+  await two.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  assert.equal(await two.p.evaluate(() => TreePage.tree.skin), 'blossom', '새로고침 뒤에도 blossom');
+  assert.equal(await two.p.evaluate(async (key) => (await ServerApi.readTreeExtras({ treeId: key })).skin, keys.blossom), 'blossom');
+  assert.deepEqual(two.errors, [], '페이지 오류 0');
+  assert.deepEqual(consoleErrors, [], '콘솔 오류 0');
 });

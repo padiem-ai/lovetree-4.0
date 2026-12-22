@@ -656,7 +656,26 @@ function chooseTranslationLang(value){
  paintTranslationLang();
  notify(`${t('translation.settingsTitle')}: ${translationLangLabel(next)}`);
 }
-try{onLangChange(()=>{paintDeleteConfirmLead();paintScreenControls();paintCountryControls();paintTranslationLang();paintAiScope();paintTreeVisibilityList();paintSettingsProfile();paintDisplayLang();});}catch{}
+try{onLangChange(()=>{paintDeleteConfirmLead();paintScreenControls();paintCountryControls();paintTranslationLang();paintAiScope();paintTreeVisibilityList();paintSettingsProfile();paintDisplayLang();})
+// 넓은 대체 글자에서 고정 폭(116px)보다 긴 선택 단추 글자만 단추 안에서 줄을 바꾼다(보통 글자는 한 줄 그대로).
+const fitChoiceButtons=()=>{
+ const panelEl=$('account-settings'); if(!panelEl) return;
+ for(const b of panelEl.querySelectorAll('.settings-choice > button')){
+  if(b.hasAttribute('data-accent-color')) continue;
+  b.classList.toggle('lt-choice-wrap', b.scrollWidth > b.clientWidth + 1);
+ }
+};
+try{
+ const panelEl=$('account-settings');
+ if(panelEl){
+  new MutationObserver(()=>{ if(panelEl.open) requestAnimationFrame(fitChoiceButtons); }).observe(panelEl,{attributes:true,attributeFilter:['open']});
+  panelEl.addEventListener('click',e=>{ if(e.target.closest?.('[role=tab],summary')) requestAnimationFrame(fitChoiceButtons); });
+ }
+ window.addEventListener('resize',()=>requestAnimationFrame(fitChoiceButtons));
+ if(document.fonts?.ready) document.fonts.ready.then(fitChoiceButtons).catch(()=>{});
+ requestAnimationFrame(fitChoiceButtons);
+}catch{}
+;}catch{}
 void loadAiReactions();
 return { profileDirty, paintSettingsProfile, accountConfirmMatches, openAccountData, openAccountSettings, paintDateStyleControls, paintSettingsShelfView, paintStartPlaceControls, paintShareControls, paintQuickTargetControls, paintNetworkViewControls, paintPageTurnControls, paintTreeVisibilityList, paintSettingsUsage, loadTreeVisibility, paintTreeManagerVisibility, paintSettingsTab, focusSettingsSection, fillProfileForm, paintScreenControls };
 }

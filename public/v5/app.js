@@ -368,9 +368,8 @@ const LT=(()=>{
    box.querySelector('h1').textContent=T('loadFailedTitle');
    box.querySelector('p').textContent=T('loadFailedBody');
    const retry=box.querySelector('#loadFailRetry');retry.textContent=T('loadFailedRetry');retry.onclick=()=>location.reload();
-   // #3075: 로그인 주소의 next 는 /v5/ 만 받는다(공용 로그인 validNext) — ?lang= 같은 쿼리를 붙이면 /v41/ 로 떨어진다.
-   // 돌아올 자리(?lang 포함)는 이 탭의 sessionStorage(lt5.next)에 적어 두고, 콜백 뒤 begin 이 그 자리로 되돌린다(server-api enter() 와 같은 약속).
-   const login=box.querySelector('#loadFailLogin');login.textContent=T('loadFailedLogin');login.href='/auth/login?next='+encodeURIComponent('/v5/');
+   // #3073: 로그인 주소에도 지금 화면 언어를 붙인다(next 안의 ?lang 과 같은 값). #3075: 돌아올 자리(?lang 포함)는 이 탭에도 적어 둔다.
+   const login=box.querySelector('#loadFailLogin');login.textContent=T('loadFailedLogin');login.href='/auth/login?next='+encodeURIComponent('/v5/?lang='+Lang.now)+'&lang='+encodeURIComponent(Lang.now);
    login.onclick=()=>{try{const here=location.pathname+location.search;if(here.startsWith('/v5/')||here.startsWith('/v51/'))sessionStorage.setItem('lt5.next',here)}catch{}};
    $('door').hidden=true;$('myhome').hidden=true;
    box.hidden=false;document.documentElement.classList.add('up');

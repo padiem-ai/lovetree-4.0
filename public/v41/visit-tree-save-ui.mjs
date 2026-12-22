@@ -1,5 +1,6 @@
 import {createShareApi} from './share-api.mjs';
 import {youtubeIdFrom} from './youtube-id.mjs';
+import {loginUrlWithTheme, readTheme} from './header-state.mjs';
 
 const SHARE_ID=/^[A-Za-z0-9_-]{20,64}$/;
 const CHUNK=30;
@@ -117,7 +118,8 @@ export function mountVisitTreeSave() {
   const showLogin=()=>{
     report(say('visit.loginRequired','담으려면 로그인이 필요합니다.'));
     const link=el('a','visit-tree-save-open',say('visit.login','로그인'));
-    link.href='/auth/login?next='+encodeURIComponent(location.pathname+location.search+location.hash);
+    // #3073: 방문 화면의 로그인 링크도 테마·지금 화면 언어를 달고 공용 로그인으로 간다.
+    link.href=loginUrlWithTheme('/auth/login?next='+encodeURIComponent(location.pathname+location.search+location.hash),readTheme(globalThis.localStorage));
     body.append(link);
   };
 

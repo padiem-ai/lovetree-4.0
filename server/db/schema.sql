@@ -1269,7 +1269,8 @@ CREATE TABLE IF NOT EXISTS lovetree_v5_tree_extras (
   CONSTRAINT lovetree_v5_tree_extras_tree_len CHECK (tree_id ~ '^[A-Za-z0-9_-]{1,80}$'),
   CONSTRAINT lovetree_v5_tree_extras_skin_check CHECK (
     skin IN ('', 'love', 'bloom', 'vine', 'list', 'mind', 'index', 'cells', 'board',
-             'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'path', 'play', 'shorts')
+             'calendar', 'lp', 'book', 'shelf', 'statue', 'wall', 'path', 'play', 'shorts',
+             'blossom', 'starry')
   ),
   CONSTRAINT lovetree_v5_tree_extras_genre_check CHECK (
     genre IN ('', 'night', 'romance', 'thriller', 'comedy', 'fantasy', 'music')
