@@ -582,9 +582,18 @@ function reportReasonText(report) {
 /** 신고 카드 — 고객 글과 같은 .lt-post 모양에 신고 탭의 처리 단추를 그대로 둔다. */
 // #2351 1단계: 신고 없이 바로 숨기기·되돌리기도 같은 카드에 단추만 둔다(새 모양 없음).
 // #2351 2단계: 순간 신고(momentId 있음)는 같은 카드 안에 순간 제목·썸네일·신고 수를 싣고 순간 단추를 둔다.
+function storyReportBody(report) {
+  const story = report.story;
+  if (!story || story.missing) return '<div class="lt-post-meta">없어진 책</div>';
+  const moments = Array.isArray(story.moments) ? story.moments : [];
+  const lines = moments.map((moment) => [moment.title, moment.note, moment.memo].filter(Boolean).join(' · ')).filter(Boolean);
+  return `<div class="lt-post-meta">책 ${escapeText(story.title || '(제목 없음)')}</div>${lines.length ? `<div class="lt-post-body">${lines.map((line) => `<p>${escapeText(line)}</p>`).join('')}</div>` : ''}`;
+}
+
 function reportCard(report) {
+  const isStory = report.targetKind === 'story';
   const stateLabel = report.status === 'open' ? '검토 대기' : report.status === 'resolved' ? '처리 완료' : '기각';
-  const visibility = report.hidden ? '발견 숨김' : '발견 노출';
+  const visibility = isStory ? (report.hidden ? '운영자가 내린 책' : '책 공개') : (report.hidden ? '발견 숨김' : '발견 노출');
   const hide = report.hidden ? 'disabled' : '';
   const restore = !report.hidden && report.status === 'dismissed' ? 'disabled' : '';
   const shareId = escapeText(report.shareId || '');
@@ -599,21 +608,21 @@ function reportCard(report) {
     <div class="lt-post-top"><span class="lt-badge">${escapeText(stateLabel)}</span><span class="lt-badge">${escapeText(visibility)}</span><span class="lt-post-date">${escapeText(formatTime(report.createdAt))}</span></div>
     <h3 class="lt-post-title">${escapeText(reportReasonText(report))}</h3>
     ${report.reportReasonCode ? `<div class="lt-post-meta">${escapeText(t('report.reasonLabel'))}: ${escapeText(reportReasonText(report))}</div>` : ''}
-    <div class="lt-post-meta">공유 ${shareId}</div>
-    ${momentMeta}
+    ${isStory ? `<div class="lt-post-meta">이야기책 ${shareId}</div>${storyReportBody(report)}` : `<div class="lt-post-meta">공유 ${shareId}</div>`}
+    ${isStory ? '' : momentMeta}
     ${report.commentAuthorLabel ? `<div class="lt-post-meta">댓글 작성자 ${escapeText(report.commentAuthorLabel)}</div>` : ''}
     <div class="lt-actions">
-      <button type="button" class="lt-btn" data-report-act="hide" data-id="${escapeText(report.id)}" ${hide}>검토 완료·발견 숨김</button>
-      <button type="button" class="lt-btn" data-report-act="restore" data-id="${escapeText(report.id)}" ${restore}>신고 기각·발견 복구</button>
+      <button type="button" class="lt-btn" data-report-act="hide" data-id="${escapeText(report.id)}" ${hide}>${isStory ? '검토 완료·책 내리기' : '검토 완료·발견 숨김'}</button>
+      <button type="button" class="lt-btn" data-report-act="restore" data-id="${escapeText(report.id)}" ${restore}>${isStory ? '신고 기각·책 다시 열기' : '신고 기각·발견 복구'}</button>
     </div>
-    <label class="lt-field">바로 숨기기 사유<input data-direct-reason maxlength="500" placeholder="사유 (선택)"></label>
+    ${isStory ? '' : `<label class="lt-field">바로 숨기기 사유<input data-direct-reason maxlength="500" placeholder="사유 (선택)"></label>
     <div class="lt-actions">
       ${momentButtons}
       <button type="button" class="lt-btn" data-direct-act="hide-tree" data-share="${shareId}">트리 숨기기</button>
       <button type="button" class="lt-btn" data-direct-act="show-tree" data-share="${shareId}">트리 보이기</button>
     </div>
     <div class="lt-post-meta">이 트리의 모든 공개 주소가 막힙니다.</div>
-    ${report.commentId ? `<div class="lt-actions"><button type="button" class="lt-btn" data-direct-act="hide-comment" data-comment="${escapeText(report.commentId)}">댓글 숨기기</button><button type="button" class="lt-btn" data-direct-act="show-comment" data-comment="${escapeText(report.commentId)}">댓글 보이기</button></div>` : ''}
+    ${report.commentId ? `<div class="lt-actions"><button type="button" class="lt-btn" data-direct-act="hide-comment" data-comment="${escapeText(report.commentId)}">댓글 숨기기</button><button type="button" class="lt-btn" data-direct-act="show-comment" data-comment="${escapeText(report.commentId)}">댓글 보이기</button></div>` : ''}`}
   </article>`;
 }
 

@@ -24,6 +24,7 @@ import {commentAuthorIds,loadPublicHandles,publicComment} from './public-comment
 import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
 import {replyParentComment} from './comment-reply.js';
 import {assertAiReviewTarget} from './ai-auto-moderation.js';
+import {reportTargetKind} from './report-target-kind.js';
 import {createAiReactionGuard,createAiReactionSettingsReader,isAiReactionScope} from './ai-reaction-settings.js';
 // 꼬리표 판정은 화면과 같은 한 벌 — 서버에 규칙을 복사하지 않는다(#627 3단계 '다른 팬 보기').
 import {parseTag, tagKey, isChannelLikeArtist} from '../public/v41/tags.mjs';
@@ -158,7 +159,25 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // #2440 2단계: 고른 지역의 트리 수가 이 값보다 적으면 '적은 지역'으로 보고 전 세계를 이어 붙인다(기준은 여기 한 곳).
 const REGION_FEW_MIN_TREES=3;
 const REGION_TOTALS_TTL_MS=30000;
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null}){
+async function attachStoryReports(repo,productId,rows){
+ if(!repo||typeof repo.find!=='function')return rows;
+ const out=[];
+ for(const row of rows){
+  if(row.targetKind!=='story'){out.push(row);continue;}
+  let book=null;
+  try{book=await repo.find({productId,bookId:row.shareId});}
+  catch(error){
+   if(error&&(error.code==='42P01'||error.code==='42703'))book=null;
+   else throw error;
+  }
+  if(!book){out.push({...row,story:{missing:true}});continue;}
+  const operatorHidden=!!book.hiddenAt;
+  const moments=Array.isArray(book.book?.moments)?book.book.moments:[];
+  out.push({...row,hidden:operatorHidden,story:{missing:false,title:book.book?.title||'',moments,operatorHidden}});
+ }
+ return out;
+}
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null,storyBooksRepo=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -1420,13 +1439,14 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
    const rows=await communityRepo.listReports({productId,limit:100});
    const handles=await loadPublicHandles(handleRepo,productId,rows.map(row=>row.commentAuthorSubjectId));
-   return rows.map(row=>{
+   const mapped=rows.map(row=>{
     const {id,shareId,reason,status,commentId,momentId,targetKind,createdAt,resolvedAt,hidden}=row;
     const handle=handles.get(row.commentAuthorSubjectId)||'';
     const decoded=decodeMomentReportReason(reason);
      return {id,shareId,reason,status,commentId,momentId,targetKind,createdAt,resolvedAt,hidden,...(decoded?{reportReasonCode:decoded.code,reportReasonDetail:decoded.detail}:{}),
      ...(commentId?{commentAuthorHandle:handle,commentAuthorLabel:row.commentDeleted?'':handle?'@'+handle:'떠난 회원'}:{})};
    });
+   return attachStoryReports(storyBooksRepo,productId,mapped);
   },
   // #2351 4단계: 자동 판단 목록도 사람의 기존 숨기기·복원 경로와 같은 권한을 쓴다.
   async aiReviews(principal){
@@ -1452,6 +1472,19 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!['hidden','visible'].includes(visibility))throw new ApiError(400,'moderation_visibility_invalid','공개 상태를 확인해 주세요.');
    const note=typeof reason==='string'?reason.trim():'';
    if(note.length>500)throw new ApiError(400,'moderation_reason_invalid','사유는 500자까지만 적을 수 있어요.');
+   // #3063: 이야기책 신고는 같은 처리 길이다. 책을 내리고, 트리나 다른 공유는 숨기지 않는다.
+   const currentStory=await communityRepo.getReport?.({productId,reportId});
+   if(currentStory&&reportTargetKind(currentStory)==='story'){
+    if(typeof communityRepo.moderateStoryReport!=='function')throw new ApiError(503,'moderation_unavailable','숨기기 기능을 사용할 수 없어요.');
+    let operatorHidden=false;
+    if(storyBooksRepo&&typeof storyBooksRepo.setHidden==='function'){
+     const changed=await storyBooksRepo.setHidden({productId,bookId:currentStory.shareId,hidden:visibility==='hidden',at:new Date(now()).toISOString()});
+     operatorHidden=changed?.hidden===true;
+    }
+    const storyRow=await communityRepo.moderateStoryReport({productId,reportId,status,visibility,actorSubjectId:principal.subjectId,reason:note||null});
+    if(!storyRow)throw new ApiError(404,'report_not_found','신고를 찾을 수 없어요.');
+    return {id:storyRow.id,status:storyRow.status,hidden:operatorHidden,resolvedAt:storyRow.resolvedAt};
+   }
    // #2351 2단계: 순간 신고(moment_id 있음)는 같은 운영센터 길에서 그 순간만 숨긴다 — 트리는 숨기지 않는다.
    if(typeof communityRepo.moderateMomentReport==='function'){
     const current=await communityRepo.getReport?.({productId,reportId});
