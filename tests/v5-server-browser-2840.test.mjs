@@ -1302,9 +1302,10 @@ test('#3067 /api/account 가 502 로 실패하면 v5 는 빈 화면 대신 다�
 
 // #3075: 러비 목록(/v5/lovees) — 열자마자 '불러오는 중'을 보이고, 대문 목록(catalog)을 기다리지 않고
 // /api/v5/lovees 를 바로 부른다. 느린 조건에서 첫 표시 시간을 잰다.
-test('#3075 러비 목록: 불러오는 중 표시를 먼저 보이고 대문 목록을 기다리지 않고 /api/v5/lovees 를 바로 부른다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+test('#3075 러비 목록: /v5/·/v51/ 모두 불러오는 중 표시를 먼저 보이고 대문 목록을 기다리지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const SHARE_A = 'share' + 'A'.repeat(20), SHARE_B = 'share' + 'B'.repeat(20);
   const arrivals = [];
+  let loveesDelay = 120, followsDelay = 900, browseDelay = 900;
   const server = await startV5Server({
     root: SITE,
     handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' },
@@ -1314,10 +1315,10 @@ test('#3075 러비 목록: 불러오는 중 표시를 먼저 보이고 대문 �
     ],
     delay: (path) => {
       const now = Date.now();
-      if (path === '/api/v5/lovees') { arrivals.push(['lovees', now]); return 120; }
-      if (path === '/api/community/people') { arrivals.push(['people', now]); return 900; }
-      if (path === '/api/public/moments') { arrivals.push(['moments', now]); return 900; }
-      if (path === '/api/community/me/follows') { arrivals.push(['follows', now]); return 900; }
+      if (path === '/api/v5/lovees') { arrivals.push(['lovees', now]); return loveesDelay; }
+      if (path === '/api/community/people') { arrivals.push(['people', now]); return browseDelay; }
+      if (path === '/api/public/moments') { arrivals.push(['moments', now]); return browseDelay; }
+      if (path === '/api/community/me/follows') { arrivals.push(['follows', now]); return followsDelay; }
       if (/^\/api\/community\/shares\//.test(path)) return 900;
       return 0;
     }
@@ -1356,6 +1357,49 @@ test('#3075 러비 목록: 불러오는 중 표시를 먼저 보이고 대문 �
   assert.ok(cards.includes('tester_a') && cards.includes('tester_b'), '러비 목록 카드 — ' + JSON.stringify(cards));
   assert.deepEqual(dev.errors, [], '러비 목록 페이지 오류 0');
   await dev.ctx.close();
+  // #3075: /v51/ 러비 목록도 같은 고침 — 불러오는 중 표시, 늦게 오는 목록 뒤 다시 그려도 찾기 칸 글자·커서·조합과 누른 팔로우 상태를 지킨다.
+  loveesDelay = 1500; followsDelay = 300; browseDelay = 3000; arrivals.length = 0;
+  const dev51 = await device(browser, server.origin, { width: 1280 });
+  const q = dev51.p;
+  const seenResp = { lovees: false, follows: false, people: false, moments: false };
+  q.on('response', (r) => { try { const path = new URL(r.url()).pathname; if (path === '/api/v5/lovees') seenResp.lovees = true; else if (path === '/api/community/me/follows') seenResp.follows = true; else if (path === '/api/community/people') seenResp.people = true; else if (path === '/api/public/moments') seenResp.moments = true; } catch {} });
+  await q.goto(server.origin + '/v51/lovees', { waitUntil: 'load' });
+  await q.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await q.waitForFunction(() => { const b = document.getElementById('lvBody'); return b && !!b.querySelector('.lvLoading') && b.textContent.trim().length > 0; }, null, { timeout: 4000, polling: 'raf' });
+  // 찾기 칸에 한글 조합 중인 글자를 넣어 둔다.
+  await q.evaluate(() => {
+    const i = document.getElementById('lvWords'); i.focus(); i.value = '터'; i.setSelectionRange(1, 1);
+    window.__lvInput = { blurred: false, compEnded: false };
+    i.addEventListener('blur', () => { window.__lvInput.blurred = true; });
+    i.addEventListener('compositionend', () => { window.__lvInput.compEnded = true; });
+    i.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '터' }));
+    i.dispatchEvent(new InputEvent('input', { bubbles: true, data: '터', inputType: 'insertCompositionText', isComposing: true }));
+  });
+  for (let i = 0; i < 120 && !(seenResp.lovees && seenResp.follows); i += 1) await q.waitForTimeout(50);
+  await q.waitForTimeout(150);
+  const mid = await q.evaluate(() => { const i = document.getElementById('lvWords'); return { focused: document.activeElement === i, value: i.value, start: i.selectionStart, end: i.selectionEnd, ...window.__lvInput }; });
+  assert.equal(mid.focused, true, '5.1: 다시 그려도 찾기 칸에 초점이 남는다');
+  assert.equal(mid.value, '터', '5.1: 다시 그려도 찾기 칸에 쓴 글자가 남는다');
+  assert.deepEqual([mid.start, mid.end], [1, 1], '5.1: 커서 자리가 남는다');
+  assert.equal(mid.blurred, false, '5.1: 다시 그려도 초점이 빠지지 않는다');
+  assert.equal(mid.compEnded, false, '5.1: 다시 그려도 한글 조합이 끊기지 않는다');
+  // 찾기 글을 지우고 팔로우를 누른 뒤, 늦게 오는 대문 목록으로 다시 그려져도 누른 상태가 남는다.
+  await q.evaluate(() => { const i = document.getElementById('lvWords'); i.value = ''; i.setSelectionRange(0, 0); i.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' })); });
+  await q.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCard2').length >= 2, null, { timeout: 6000, polling: 'raf' });
+  await q.locator('#lvBody .cardFollow[data-who="tester_b"]').click();
+  await q.waitForFunction(() => document.querySelector('#lvBody .cardFollow[data-who="tester_b"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 6000 });
+  for (let i = 0; i < 140 && !(seenResp.people && seenResp.moments); i += 1) await q.waitForTimeout(50);
+  await q.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCovers').length >= 2, null, { timeout: 8000, polling: 'raf' });
+  const after = await q.evaluate(() => ({
+    pressed: document.querySelector('#lvBody .cardFollow[data-who="tester_b"]')?.getAttribute('aria-pressed'),
+    rail: [...document.querySelectorAll('#lvFollowing .rail .lfDot')].map((x) => x.textContent.trim()),
+    cards: [...document.querySelectorAll('#lvBody .loveeCard2 b')].map((x) => x.textContent)
+  }));
+  assert.equal(after.pressed, 'true', '5.1: 늦게 온 목록으로 다시 그려도 누른 팔로우가 남는다');
+  assert.ok(after.rail.some((t) => t.includes('tester_b')), '5.1: 팔로우한 러비 줄에도 남는다 — ' + JSON.stringify(after.rail));
+  assert.ok(after.cards.includes('tester_a') && after.cards.includes('tester_b'), '5.1: 러비 카드 둘 — ' + JSON.stringify(after.cards));
+  assert.deepEqual(dev51.errors, [], '5.1 러비 목록 페이지 오류 0');
+  await dev51.ctx.close();
 });
 
 // #3075: v5 불러오기 실패 안내의 로그인 단추 — 돌아올 자리(?lang 포함)는 이 탭에 적어 두고,
