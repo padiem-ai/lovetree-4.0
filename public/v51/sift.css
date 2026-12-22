@@ -51,6 +51,8 @@
 .trStar{position:absolute;z-index:3;right:2px;top:14px;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;background:none;color:#fff}
 .cover>.trStar{display:grid;width:44px}
 #treesPage .cardFollow::after{inset:-6px -4px}
+/* 그림의 원래 비율이 달라도(그림이 없을 때 유튜브가 주는 4:3 등) 카드 높이는 그대로다 */
+:is(#treesPage,#moments) .vCard .vPic{min-height:0}:is(#treesPage,#moments) .vCard .vPic img{position:absolute;inset:0}
 .trStar .icon{width:32px;height:32px;padding:6px;box-sizing:border-box;border-radius:50%;background:#15161acc;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .trStar[aria-pressed=true] .icon{color:#ffd93d;fill:currentColor}
 /* ---------- 트리: 보는 모양 ---------- */
@@ -105,9 +107,9 @@
 #loveesPage .loveeTags{gap:4px 14px;margin:-6px 0 0 54px}
 #loveesPage .loveeTags span{padding:0;background:none;font-size:14.5px;font-weight:700;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--ink) 30%,transparent);text-underline-offset:4px}
 /* ---------- 넓은 화면: 메뉴는 가운데, 카드는 화면 끝까지 ---------- */
-@media(min-width:1000px){#homeTop #menu{justify-content:safe center}}
+/* 오른쪽 단추 묶음이 로고보다 넓은 만큼 메뉴 앞을 비워 화면 한가운데에 세운다. 빈자리는 모자라면 먼저 줄어 0 이 되므로 메뉴를 넘치게 하지 않는다. */
+@media(min-width:1000px){#homeTop #menu{justify-content:safe center}#homeTop #menu::before{content:"";flex:0 1 176px;min-width:0}.guest #homeTop #menu::before{flex-basis:206px}}
 @media(min-width:1700px){
- #homeTop:not([data-tight]) .logo{margin-right:auto}#homeTop:not([data-tight]) #menu{position:absolute;left:50%;margin:0;transform:translateX(-50%)}
  #moments #mmGrid.cardGrid,#treesPage #trBody.cardGrid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
  .trLook.pins{columns:auto 270px}.trLook.map{grid-template-columns:minmax(0,1fr) 420px}
 }

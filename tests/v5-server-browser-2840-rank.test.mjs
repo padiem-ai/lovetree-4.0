@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, page, device, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, page, device, saveTree, LANGS5, langPage, layBad, layWide, laySize, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { listData, mockLists } from './helpers/v51-lists.mjs';
 
 let chromium, skip = false;
@@ -129,13 +129,16 @@ test('#3063 트리 보는 모양 다섯과 일곱 폭: 늘 보이고, 지도 이
     });
     assert.ok(clash.n >= 3, width + ': 이름이 보이는 나라 ' + clash.n); assert.deepEqual(clash.out, [], width + ': 지도 이름 겹침 0');
     await p.locator('.siftLooks button[data-k="cover"]').click();
+    await cards(p, '#trBody .vPic img', 4);
+    const tall = await p.evaluate(async () => { const i = document.querySelector('#trBody .vPic img'); i.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"/>'); await i.decode().catch(() => {}); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const r = i.closest('.vPic').getBoundingClientRect(); return r.height / r.width; });
+    assert.ok(Math.abs(tall - 9 / 16) < 0.02, width + ': 네모난 그림이 와도 카드 그림 칸은 16:9 — ' + tall);
     for (const [path, page, sel] of [['/v51/moments', '#moments', '#mmGrid .mCard'], ['/v51/lovees', '#loveesPage', '#lvBody .lvStrip button'], ['/v51/rank', '#rankPage', '.rkLine']]) {
       await go(path); await cards(p, sel, 4); await audit(p, page, width + ' ' + path);
     }
     const menu = await p.evaluate(() => { const m = document.getElementById('menu'); return m.scrollWidth - m.clientWidth; });
     assert.ok(menu <= 0, width + ': 메뉴 넘침 ' + menu);
     if (width === 1920) {
-      const wide = await p.evaluate(() => { const r = document.getElementById('menu').getBoundingClientRect(); return Math.abs((r.left + r.right) / 2 - innerWidth / 2); });
+      const wide = await p.evaluate(() => { const b = [...document.querySelectorAll('#menu button')].map((e) => e.getBoundingClientRect()); return Math.abs((b[0].left + b.at(-1).right) / 2 - innerWidth / 2); });
       assert.ok(wide <= 2, '1920: 메뉴는 가운데 ' + wide);
       await go('/v51/moments'); await cards(p, '#mmGrid .mCard', 4);
       const edge = await p.evaluate(() => { const g = document.getElementById('mmGrid').getBoundingClientRect(); return [g.left, innerWidth - g.right, getComputedStyle(document.getElementById('mmGrid')).gridTemplateColumns.split(' ').length]; });
@@ -215,4 +218,56 @@ test('#3063 러비 네 컷과 순위: 장면을 누르면 그 순간이 열리�
   await g.go('/v51/rank'); await g.p.locator('#join[open]').waitFor({ timeout: 20000 });
   assert.equal(await g.p.evaluate(() => location.pathname + document.getElementById('rankPage').hidden), '/v51/true'); assert.deepEqual(asked, []);
   await g.ctx.close();
+});
+
+test('#3063 순위 칸이 든 머리줄: 여섯 말 × 761~1366·1700 × 보통·넓은 글꼴에서 넘침·겹침·잘림이 없다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const lang of LANGS5) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    await dev.go('/v51/?lang=' + lang);
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!document.getElementById('aiGo'), null, { timeout: 20000 });
+    for (const w of [761, 900, 1024, 1200, 1366, 1700]) for (const wide of [false, true]) {
+      await p.evaluate(() => document.getElementById('layWide')?.remove());
+      await laySize(p, w, 900);
+      if (wide) { await layWide(p, 'home'); await p.waitForTimeout(120); }
+      const at = lang + ' ' + w + (wide ? ' 넓은 글꼴' : '');
+      assert.deepEqual(await layBad(p, '#homeTop'), [], at);
+      const got = await p.evaluate(() => { const m = document.getElementById('menu'), r = m.querySelector('[data-do=rank]').getBoundingClientRect(), a = document.getElementById('aiGo').getBoundingClientRect(); return { over: m.scrollWidth - m.clientWidth, rank: r.width >= 43.5 && r.height >= 43.5, clear: m.getBoundingClientRect().right <= a.left + 0.5 }; });
+      assert.deepEqual(got, { over: 0, rank: true, clear: true }, at + ': 메뉴가 한 줄에 다 들고 [순위]가 44px 이다');
+    }
+    await dev.ctx.close();
+  }
+});
+
+test('#3063 묻기 창 옆의 초점: 메뉴 글자가 길어 단추가 창에 걸쳐도, 앞뒤로 나간 자리는 창에 가리지 않는다(768·1024·1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [768, 1024, 1366]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev, key = await saveTree(dev);
+    await dev.go('/v51/tree?t=' + encodeURIComponent(key) + '&lang=th');
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('aiGo'), null, { timeout: 20000 });
+    await p.locator('#aiGo').focus(); await p.keyboard.press('Enter');
+    await p.waitForFunction(() => document.getElementById('askBox').contains(document.activeElement), null, { timeout: 5000 });
+    await p.waitForTimeout(300);      // 창은 열린 바로 뒤 초점을 한 번 더 확인한다
+    // 메뉴 단추 하나의 가운데를 창의 왼쪽 끝 바로 앞뒤에 놓는다. 글꼴 폭에 따라 저절로 생기던 자리다.
+    for (const off of [-30, -1, -0.6, -0.3, 0, 0.6]) for (const key of ['Shift+Tab', 'Tab']) {
+      const put = await p.evaluate(({ off, key }) => {
+        const menu = document.getElementById('menu'), box = document.getElementById('askBox'); menu.style.transform = '';
+        const edge = box.getBoundingClientRect().left, b = [...menu.querySelectorAll('button')].sort((a, c) => { const d = (e) => { const r = e.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - edge); }; return d(a) - d(c); })[0], r = b.getBoundingClientRect();
+        menu.style.transform = 'translateX(' + (edge + off - r.left - r.width / 2) + 'px)';
+        const own = Reach.list(box); own[key === 'Tab' ? own.length - 1 : 0].focus(); return b.dataset.do;
+      }, { off, key });
+      await p.keyboard.press(key);
+      const got = await p.evaluate(() => { const e = document.activeElement, box = document.getElementById('askBox'), q = e.getBoundingClientRect(), hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return { name: e.id || e.dataset.do || e.className, inside: box.contains(e), covered: !hit || box.contains(hit), lap: e.closest('#menu') ? Math.max(0, q.right - box.getBoundingClientRect().left) : 0 }; });
+      const at = width + ' ' + key + ' ' + put + ' ' + off + ' → ' + JSON.stringify(got);
+      assert.ok(!got.inside && !got.covered && got.lap <= 1, at + ': 나간 자리가 다 보인다');
+      await p.keyboard.press(key === 'Tab' ? 'Shift+Tab' : 'Tab');
+      assert.equal(await p.evaluate((key) => { const own = Reach.list(document.getElementById('askBox')); return document.activeElement === own[key === 'Tab' ? own.length - 1 : 0]; }, key), true, at + ': 되돌아오면 나온 자리');
+    }
+    assert.deepEqual(dev.errors, []);
+    await dev.ctx.close();
+  }
 });

@@ -130,7 +130,8 @@ const Reach=(()=>{
     if(!c.when()){
       // 옆 창: 안의 것을 연 단추 자리에 끼우고, 창에 가려 보이지 않는 것은 건너뛴다. 아래에 덮는 창이 있으면 그 안과 이 창만 오간다.
       const under=active(),r=c.box.getBoundingClientRect(),own=list(c.box),by=c.home(true);
-      const hidden=e=>{const q=e.getBoundingClientRect(),x=q.left+q.width/2;return x>r.left&&x<r.right};
+      // 단추만 한 것은 창에 조금이라도 걸치면 가려진 것으로 친다(메뉴 글자가 길면 반쯤 묻힌 채 초점을 받았다). 본문의 넓은 것은 가운데가 보이면 간다 — 화면은 자리를 반올림해 그리므로 1px 여유를 둔다.
+      const hidden=e=>{const q=e.getBoundingClientRect(),x=q.left+q.width/2,lap=Math.min(q.right,r.right)-Math.max(q.left,r.left);return lap>1&&(q.width<=160||x>r.left-1&&x<r.right+1)};
       const page=list(under?under.box:document.body).filter(e=>!c.box.contains(e)),at=page.indexOf(by)+1||page.length;
       const all=[...page.slice(0,at).filter(e=>!hidden(e)),...own,...page.slice(at).filter(e=>!hidden(e))],i=all.indexOf(a);
       if(!own.length||a===document.body)return;
