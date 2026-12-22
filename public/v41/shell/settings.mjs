@@ -7,7 +7,8 @@ import {mediaUsageText} from '../media-limits.mjs';
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
 import {HOME_CARD_MODES,normalizeCountry,normalizeTranslationLang} from '../domain.mjs';
 import {TRANSLATION_LANG_PRESETS,createTranslationLangPicker,translationLangLabel} from '../text-translation.mjs';
-import {t,getLang,onLangChange,intlLocale,setDisplayLang} from '../i18n/index.mjs';
+import {t,getLang,onLangChange,intlLocale} from '../i18n/index.mjs';
+import {paintDisplayLangChoices} from '../display-lang-choices.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {memberPrefs} from '../member-session.mjs';
 // #2194: 설정 창의 화면 전용 모양은 창을 열 때 붙인다(main에서 온 델타).
@@ -601,28 +602,8 @@ function accountConfirmMatches(){
  });
  // #2530/#2532: 번역 언어는 글 옆 목록과 같은 세로 목록 부품으로 고른다 — 자주 쓰는 언어 + '다른 언어 직접 쓰기…'(저장 자리는 그대로).
 // #790: 화면 언어 고르기 — 여섯 언어를 각 나라 글자로 보여 주고, 고르면 기기에 저장하고 화면을 그 언어로 다시 그린다.
-const DISPLAY_LANGS=[['ko','한국어'],['en','English'],['ja','日本語'],['es','Español'],['pt','Português'],['th','ไทย']];
-function paintDisplayLang(){
- const box=$('settings-display-lang-choices');if(!box)return;
- const cur=getLang();
- if(!box.children.length){
-  for(const[code,label]of DISPLAY_LANGS){
-   const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');b.lang=code;b.dataset.displayLang=code;b.textContent=label;
-   b.onclick=()=>{
-    // #3039 4번: 주소 ?lang=·세션 언어가 남아 있으면 화면은 이미 그 언어라 눌러도 저장값이 안 바뀐다 — 늘 저장값을 맞추고 다시 연다.
-    let settled=false;
-    try{
-     const query=new URLSearchParams(location.search).has('lang')||!!sessionStorage.getItem('lt41.lang.query');
-     settled=!query&&getLang()===code&&localStorage.getItem('lt41.lang')===code&&localStorage.getItem('lt72.lang')===code;
-    }catch{}
-    if(settled)return;
-    setDisplayLang(code);location.reload();
-   };
-   box.append(b);
-  }
- }
- for(const b of box.querySelectorAll('[data-display-lang]'))b.setAttribute('aria-checked',String(b.dataset.displayLang===cur));
-}
+// #3075: 목록·저장 길은 display-lang-choices.mjs 한 벌로 옮겨 첫 화면(손님) 고르기와 함께 쓴다.
+function paintDisplayLang(){paintDisplayLangChoices($('settings-display-lang-choices'))}
 let translationLangPicker=null;
 function effectiveTranslationLang(){
  const isPreset=(v)=>TRANSLATION_LANG_PRESETS.some(p=>p.code===v);

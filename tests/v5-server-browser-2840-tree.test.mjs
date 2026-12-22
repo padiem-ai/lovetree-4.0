@@ -1031,6 +1031,167 @@ test('#3044 후속 영상 재생 실패 조건(트리): 유튜브가 임베드�
   await dev.ctx.close();
 });
 
+// #3075: v5 트리 재생기 키보드 — 유튜브 재생기는 Tab 순서에서 빠지고, 우리 단추(재생·멈춤·이전·다음·닫기)로 다루며,
+// 마우스로 재생기를 눌러도 초점이 우리 화면으로 돌아온다. 트리·크게 보기·전체 보기(작은 영상 창) 모두 확인한다.
+test('#3075 트리·전체 보기 재생기: 유튜브 재생기는 Tab 순서에서 빠지고 마우스로 눌러도 우리 단추로 돌아온다(1366)', { skip: REQUIRE ? false : skip, timeout: 150000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' } });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await playMe(browser, server.origin, 'subject-a', 1366);
+  const { p } = dev;
+  const saved = await p.evaluate(() => account.save({ name: 'Focus Tree', skin: 'mind', moments: [
+    { momentKey: 'focus-m-1', id: 'dQw4w9WgXcQ', start: 1, hit: 2, end: 8, whole: false, out: false, note: 'first', memo: '', shape: '하트', vertical: false, videoTitle: '' },
+    { momentKey: 'focus-m-2', id: 'dQw4w9WgXcQ', start: 9, hit: 10, end: 15, whole: false, out: false, note: 'second', memo: '', shape: '하트', vertical: false, videoTitle: '' }
+  ] }));
+  await p.goto(server.origin + '/v5/tree?t=' + encodeURIComponent(saved.key), { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!Store.nick, null, { timeout: 20000 });
+  // 우리 재생 단추로 연다.
+  await p.locator('#seePlay').click();
+  await p.waitForFunction(() => !!document.querySelector('#seeSlot iframe'), null, { timeout: 8000 });
+  await p.waitForTimeout(250);
+  const first = await p.evaluate(() => ({
+    tab: document.querySelector('#seeSlot iframe').getAttribute('tabindex'),
+    pressed: document.getElementById('seePlay').getAttribute('aria-pressed'),
+    label: document.getElementById('seePlay').getAttribute('aria-label'),
+    prev: !!document.getElementById('seePrev'), next: !!document.getElementById('seeNext'), back: !!document.getElementById('treeBack')
+  }));
+  assert.equal(first.tab, '-1', '트리: 유튜브 재생기는 Tab 순서에서 뺀다');
+  assert.equal(first.pressed, 'true', '트리: 재생 단추가 재생 중을 보인다');
+  assert.ok(first.label && first.prev && first.next && first.back, '트리: 우리 단추(재생·이전·다음·닫기)가 있다');
+  // Tab은 재생기를 거치지 않고 우리 단추로만 돈다.
+  await p.evaluate(() => document.getElementById('seePlay').focus());
+  const seq = [];
+  for (let i = 0; i < 14; i += 1) { await p.keyboard.press('Tab'); seq.push(await p.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || '')); }
+  assert.ok(!seq.includes('IFRAME'), '트리: Tab이 재생기 안으로 들어가지 않는다 — ' + JSON.stringify(seq));
+  assert.ok(seq.includes('seeNext') && seq.includes('seePrev'), '트리: Tab으로 이전·다음 단추에 닿는다 — ' + JSON.stringify(seq));
+  // 재생·멈춤을 우리 단추로 다룬다.
+  await p.locator('#seePlay').click();
+  await p.waitForFunction(() => document.getElementById('seePlay').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
+  await p.locator('#seePlay').click();
+  await p.waitForFunction(() => document.getElementById('seePlay').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+  // 마우스로 재생기를 눌러도 초점이 우리 단추로 돌아온다.
+  const box = await p.locator('#seeSlot iframe').boundingBox();
+  await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await p.waitForFunction(() => document.activeElement?.id === 'seePlay', null, { timeout: 5000 });
+  // 이전·다음 단추로 순간을 옮긴다.
+  await p.locator('#seeNext').click();
+  await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
+  await p.locator('#seePrev').click();
+  await p.waitForFunction(() => TreePage.at === 0, null, { timeout: 5000 });
+  // 크게 보기
+  await p.locator('#seeBig').click();
+  await p.waitForFunction(() => document.getElementById('treePage').classList.contains('big'), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => document.querySelector('#seeSlot iframe')?.getAttribute('tabindex')), '-1', '크게 보기: 재생기는 Tab 순서에서 빠진다');
+  const bigBox = await p.locator('#seeSlot iframe').boundingBox();
+  await p.mouse.click(bigBox.x + bigBox.width / 2, bigBox.y + bigBox.height / 2);
+  await p.waitForFunction(() => document.activeElement?.id === 'seePlay', null, { timeout: 5000 });
+  await p.locator('#seeBig').click();
+  await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('big'), null, { timeout: 5000 });
+  // 전체 보기(넓은 화면): 오른쪽 위 작은 영상 창
+  await p.locator('#seeViewWide').click();
+  await p.waitForFunction(() => document.getElementById('treePage').classList.contains('wide'), null, { timeout: 5000 });
+  await p.waitForTimeout(200);
+  const wide = await p.evaluate(() => ({ tab: document.querySelector('#seeSlot iframe')?.getAttribute('tabindex'), play: document.getElementById('seePlay').getClientRects().length }));
+  assert.equal(wide.tab, '-1', '전체 보기: 작은 영상 창도 Tab 순서에서 빠진다');
+  assert.ok(wide.play > 0, '전체 보기: 재생 단추가 보인다');
+  const wideBox = await p.locator('#seeSlot iframe').boundingBox();
+  await p.mouse.click(wideBox.x + wideBox.width / 2, wideBox.y + wideBox.height / 2);
+  await p.waitForFunction(() => document.activeElement?.id === 'seePlay', null, { timeout: 5000 });
+  await p.evaluate(() => document.getElementById('seePlay').focus());
+  const wideSeq = [];
+  for (let i = 0; i < 10; i += 1) { await p.keyboard.press('Tab'); wideSeq.push(await p.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || '')); }
+  assert.ok(!wideSeq.includes('IFRAME'), '전체 보기: Tab이 작은 영상 창 안으로 들어가지 않는다 — ' + JSON.stringify(wideSeq));
+  await p.locator('#seeViewWide').click();
+  await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('wide'), null, { timeout: 5000 });
+  assert.deepEqual(dev.errors, [], '트리 재생기 키보드 페이지 오류 0');
+  await dev.ctx.close();
+});
+
+// #3075: 공개 트리 마음(#seeLike) — AI 회원 트리·사람 회원 트리·순간 여럿·연속 누름·서버 거절(401·403·404·429)에서
+// 누르면 바로 반영하고, 서버가 거절하면 원래대로 되돌리고 이유를 알린다.
+test('#3075 공개 트리 마음: AI 회원·사람 회원 트리·순간 여럿·연속 누름·서버 거절 이유 알림(1280)', { skip: REQUIRE ? false : skip, timeout: 150000 }, async (t) => {
+  const SHARE_AI = 'share' + 'D'.repeat(20), SHARE_H = 'share' + 'E'.repeat(20);
+  let reject = 0, delayMs = 0;
+  const reactionHits = [];
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' },
+    roles: { 'subject-b': 'ai_customer' },
+    fail: (path) => { if (/\/reaction$/.test(path)) { reactionHits.push(reject); if (reject) return reject; } return 0; },
+    delay: (path) => (/\/reaction$/.test(path) ? delayMs : 0)
+  });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const stamp = '2026-12-20T00:00:00.000Z';
+  const seed = async (subjectId, id, title, shareId) => {
+    const m = (n) => ({ id: id + '-m' + n, url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '순간 ' + n, note: '한마디', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: n > 1 ? id + '-m1' : null });
+    const saved = await server.repo.commit({ productId: 'lovetree', subjectId, doc: { version: 1, prefs: {}, trees: [{ id, subject: '나', title, createdAt: stamp, updatedAt: stamp, coverMomentId: id + '-m1', moments: [m(1), m(2)] }] }, expectedRevision: 0, clientKey: 'seed-' + id, requestHash: 'h-' + id });
+    assert.equal(saved.status, 'saved');
+    await server.publish({ subjectId, treeId: id, shareId });
+  };
+  await seed('subject-b', 'treeAI', 'AI 트리', SHARE_AI);
+  await seed('subject-c', 'treeH', '사람 트리', SHARE_H);
+  const dev = await playMe(browser, server.origin, 'subject-a', 1280);
+  const { p } = dev;
+  const readLike = () => p.evaluate(() => ({
+    text: document.getElementById('seeLike').textContent,
+    pressed: document.getElementById('seeLike').getAttribute('aria-pressed'),
+    toast: document.getElementById('toast').textContent
+  }));
+  const openShare = async (share, name) => {
+    await p.goto(server.origin + '/v5/tree?t=' + share, { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeLike').getClientRects().length > 0, null, { timeout: 20000 });
+    assert.equal(await p.evaluate(() => TreePage.tree.name), name);
+  };
+  for (const [share, name] of [[SHARE_AI, 'AI 트리'], [SHARE_H, '사람 트리']]) {
+    await openShare(share, name);
+    assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['마음', 'false'], name + ': 처음에는 마음 0');
+    await p.locator('#seeLike').click();
+    await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 8000 });
+    assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['마음 1', 'true'], name + ': 누르면 마음 1');
+    // 순간 여럿: 다음 순간에서도 따로 눌리고, 돌아오면 처음 순간의 마음이 남아 있다.
+    await p.locator('#seeNext').click();
+    await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
+    await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
+    await p.locator('#seeLike').click();
+    await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+    await p.locator('#seePrev').click();
+    await p.waitForFunction(() => TreePage.at === 0 && document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+  }
+  // 연속 누름: 느린 서버에서 두 번 눌러도 요청은 한 번만 가고 화면은 한 번만 켜진다.
+  await p.locator('#seeLike').click();
+  await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
+  delayMs = 450;
+  const beforeHits = reactionHits.length;
+  await p.locator('#seeLike').click();
+  await p.locator('#seeLike').click();
+  await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true' && !document.getElementById('seeLike').hasAttribute('aria-busy'), null, { timeout: 8000 });
+  assert.equal(reactionHits.length - beforeHits, 1, '연속 누름: 서버 요청은 한 번만');
+  assert.deepEqual(await readLike().then((s) => [s.text, s.pressed]), ['마음 1', 'true'], '연속 누름: 결과는 한 번 켜짐');
+  delayMs = 0;
+  // 서버 거절: 이유를 알리고 누르기 전 상태로 되돌린다.
+  const cases = [
+    [401, '다시 로그인해 주세요', 'true'],
+    [403, '지금은 이 순간에 마음을 누를 수 없어요', 'true'],
+    [404, '이 순간을 찾을 수 없어요. 새로고침한 뒤 다시 눌러 주세요', 'true'],
+    [429, '잠시 뒤에 다시 눌러 주세요', 'true']
+  ];
+  for (const [code, text, before] of cases) {
+    await p.waitForFunction(() => document.getElementById('seeLike').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+    reject = code;
+    await p.locator('#seeLike').click();
+    await p.waitForFunction((want) => (document.getElementById('toast')?.textContent || '').includes(want), text, { timeout: 8000 });
+    const st = await readLike();
+    assert.equal(st.pressed, before, code + ': 거절되면 원래 상태로 되돌린다');
+    assert.equal(st.text, '마음 1', code + ': 거절되면 숫자도 되돌린다');
+    assert.ok(st.toast.includes(text), code + ': 이유 안내 — ' + st.toast);
+    reject = 0;
+  }
+  assert.deepEqual(dev.errors, [], '마음 시험 페이지 오류 0');
+  await dev.ctx.close();
+
+});
+
 // ================= #3063 M4a-1: 러브트리 5.1(/v51/) 트리 화면 바탕 =================
 // /v51/ 의 트리 화면은 /v5/tree.js 를 뼈대로 쓴다. 우리 고침(#2951 #2953 #2954 #2955 #2972 #2978 · 재생 실패 안내 …)이 한 줄도 빠지지 않았는지,
 // 새로 얹은 보기 메뉴 · 전체 보기 · 가운데 작은 창 · 회전 카드 안 재생이 1366·390 에서 눌리는지 본다.

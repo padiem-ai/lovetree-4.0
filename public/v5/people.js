@@ -116,11 +116,18 @@ const Places=(()=>{
  // ---------- 러비 목록 ----------
  async function loveesPage(){
   const mark=++turn,body=document.getElementById('lvBody'),$sort=document.getElementById('lvSort');
-  await catalog();if(mark!==turn)return;
+  // #3075: 열자마자 '불러오는 중'을 보이고, 대문 목록(catalog)을 기다리지 않고 /api/v5/lovees 를 바로 부른다.
+  $sort.replaceChildren();
+  body.replaceChildren(LT.el('p','brNone lvLoading',T('loadingDots')));
+  const treesPromise=catalog().catch(()=>null);
   let rows=[];try{rows=await account.lovees()}catch{rows=[]}
   if(mark!==turn)return;
-  const byWho=new Map();for(const t of trees)byWho.set(who2(t),[...(byWho.get(who2(t))||[]),t]);
-  const all=rows.map(r=>({who:r.who,fans:r.followers,trees:r.trees,ts:byWho.get(r.who)||[],since:Math.min(...(byWho.get(r.who)||[]).map(t=>t.firstSavedAt||0).concat([Date.now()]))}));
+  const byWho=new Map();let all=[];
+  const build=()=>{
+   byWho.clear();for(const t of trees)byWho.set(who2(t),[...(byWho.get(who2(t))||[]),t]);
+   all=rows.map(r=>({who:r.who,fans:r.followers,trees:r.trees,ts:byWho.get(r.who)||[],since:Math.min(...(byWho.get(r.who)||[]).map(t=>t.firstSavedAt||0).concat([Date.now()]))}));
+  };
+  build();
   const score=x=>x.fans+x.ts.reduce((n,t)=>n+likesOf(t),0);
   const draw=()=>{
    const list=all.filter(x=>lvSort!=='mine'||follows.has(x.who)).sort((a,b)=>lvSort==='new'?b.since-a.since:score(b)-score(a)||b.fans-a.fans||b.trees-a.trees);
@@ -144,7 +151,11 @@ const Places=(()=>{
    });
    body.replaceChildren(...nodes);
   };
-  draw()
+  draw();
+  // 사람 목록을 먼저 그린 뒤, 대문 목록이 오면 덮개 그림·정렬에 쓰는 값을 채워 한 번 더 그린다.
+  await treesPromise;
+  if(mark!==turn)return;
+  build();draw()
  }
  // ---------- 사람 화면 ----------
  let personOn=false,allMoments=[],personInfo=null;

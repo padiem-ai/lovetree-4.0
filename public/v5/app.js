@@ -368,8 +368,9 @@ const LT=(()=>{
    box.querySelector('h1').textContent=T('loadFailedTitle');
    box.querySelector('p').textContent=T('loadFailedBody');
    const retry=box.querySelector('#loadFailRetry');retry.textContent=T('loadFailedRetry');retry.onclick=()=>location.reload();
-   const login=box.querySelector('#loadFailLogin');login.textContent=T('loadFailedLogin');// #3073: 로그인 주소에도 지금 화면 언어를 붙인다(next 안의 ?lang 과 같은 값).
-   login.href='/auth/login?next='+encodeURIComponent('/v5/?lang='+Lang.now)+'&lang='+encodeURIComponent(Lang.now);
+   // #3073: 로그인 주소에도 지금 화면 언어를 붙인다(next 안의 ?lang 과 같은 값). #3075: 돌아올 자리(?lang 포함)는 이 탭에도 적어 둔다.
+   const login=box.querySelector('#loadFailLogin');login.textContent=T('loadFailedLogin');login.href='/auth/login?next='+encodeURIComponent('/v5/?lang='+Lang.now)+'&lang='+encodeURIComponent(Lang.now);
+   login.onclick=()=>{try{const here=location.pathname+location.search;if(here.startsWith('/v5/')||here.startsWith('/v51/'))sessionStorage.setItem('lt5.next',here)}catch{}};
    $('door').hidden=true;$('myhome').hidden=true;
    box.hidden=false;document.documentElement.classList.add('up');
  }

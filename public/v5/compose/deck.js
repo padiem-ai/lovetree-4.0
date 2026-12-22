@@ -9,9 +9,18 @@ const ytAPI=document.createElement('script');
 ytAPI.src='https://www.youtube.com/iframe_api';document.head.append(ytAPI);
 
 class PlayerSlot{
- constructor(host){this.el=$(host);this.rev=0}
+ constructor(host){this.el=$(host);this.rev=0;this.frameObs=null;this.blurBack=null}
+ // #3075: 바깥 출처(유튜브) 재생기는 Tab 순서에서 빼고, 마우스로 눌러 초점이 들어가도 우리 단추(담기 창 #composePlay)로 돌려놓는다.
+ lockFrames(){(this.player?.getIframe?.()?[this.player.getIframe()]:[]).concat([...this.el.querySelectorAll('iframe')]).forEach(f=>{if(f&&f.getAttribute('tabindex')!=='-1')f.setAttribute('tabindex','-1')})}
+ guardFrames(){
+   this.lockFrames();
+   if(!this.frameObs){this.frameObs=new MutationObserver(()=>this.lockFrames());this.frameObs.observe(this.el,{childList:true,subtree:true})}
+   if(!this.blurBack){this.blurBack=()=>{setTimeout(()=>{const f=this.el.querySelector('iframe');if(!f||document.activeElement!==f)return;const back=(document.getElementById('composePlay')?.getClientRects().length?document.getElementById('composePlay'):null)||(document.getElementById('close')?.getClientRects().length?document.getElementById('close'):null);if(back)back.focus({preventScroll:true});else this.el.focus?.({preventScroll:true})},0)};window.addEventListener('blur',this.blurBack)}
+ }
+ unguardFrames(){if(this.frameObs){this.frameObs.disconnect();this.frameObs=null}if(this.blurBack){window.removeEventListener('blur',this.blurBack);this.blurBack=null}}
  remove(){
    ++this.rev;
+   this.unguardFrames();
    this.el.classList.remove('live');
    try{this.player?.destroy()}catch{}
    this.el.replaceChildren();
@@ -21,12 +30,12 @@ class PlayerSlot{
    this.remove();const stamp=this.rev;
    this.id=id;
    await apiReady;if(this.rev!==stamp)return;
-   const target=document.createElement('div');this.el.append(target);
+   const target=document.createElement('div');this.el.append(target);this.guardFrames();
    this.player=new YT.Player(target,{
      host:'https://www.youtube-nocookie.com',width:'100%',height:'100%',videoId:id,
      playerVars:{origin:location.origin,playsinline:1,start:Math.floor(start),controls:1,rel:0,autoplay:0},
      events:{
-       onReady:()=>{if(this.rev===stamp)this.ready=true},
+       onReady:()=>{if(this.rev===stamp){this.ready=true;this.lockFrames()}},
        onStateChange:e=>{if(this.rev===stamp)syncPlayer(this,e.data)},
        onError:e=>{if(this.rev===stamp)this.error='YouTube '+e.data},
        onAutoplayBlocked:()=>{if(this.rev===stamp)this.error='autoplay'}

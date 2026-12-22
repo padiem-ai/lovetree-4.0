@@ -1300,6 +1300,130 @@ test('#3067 /api/account 가 502 로 실패하면 v5 는 빈 화면 대신 다�
   assert.deepEqual(errors, [], '오류 0');
 });
 
+// #3075: 러비 목록(/v5/lovees) — 열자마자 '불러오는 중'을 보이고, 대문 목록(catalog)을 기다리지 않고
+// /api/v5/lovees 를 바로 부른다. 느린 조건에서 첫 표시 시간을 잰다.
+test('#3075 러비 목록: /v5/·/v51/ 모두 불러오는 중 표시를 먼저 보이고 대문 목록을 기다리지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const SHARE_A = 'share' + 'A'.repeat(20), SHARE_B = 'share' + 'B'.repeat(20);
+  const arrivals = [];
+  let loveesDelay = 120, followsDelay = 900, browseDelay = 900;
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' },
+    moments: [
+      { id: 'm1', videoId: VIDEO, shareId: SHARE_A, treeTitle: '내 공개 트리', title: '에스파 카리나 무대', note: '내 한마디', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_a' } },
+      { id: 'm2', videoId: VIDEO, shareId: SHARE_B, treeTitle: '남의 공개 트리', title: '리센느 원이 직캠', note: '좋아', startSeconds: 6, endSeconds: 14, owner: { handle: 'tester_b' } }
+    ],
+    delay: (path) => {
+      const now = Date.now();
+      if (path === '/api/v5/lovees') { arrivals.push(['lovees', now]); return loveesDelay; }
+      if (path === '/api/community/people') { arrivals.push(['people', now]); return browseDelay; }
+      if (path === '/api/public/moments') { arrivals.push(['moments', now]); return browseDelay; }
+      if (path === '/api/community/me/follows') { arrivals.push(['follows', now]); return followsDelay; }
+      if (/^\/api\/community\/shares\//.test(path)) return 900;
+      return 0;
+    }
+  });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const stamp = '2026-12-20T00:00:00.000Z';
+  const seed = async (subjectId, id, title) => {
+    const m = (n, parentId) => ({ id: id + '-m' + n, url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '순간 ' + n, note: '한마디', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId });
+    const saved = await server.repo.commit({ productId: 'lovetree', subjectId, doc: { version: 1, prefs: {}, trees: [{ id, subject: '나', title, createdAt: stamp, updatedAt: stamp, coverMomentId: id + '-m1', moments: [m(1, null), m(2, id + '-m1')] }] }, expectedRevision: 0, clientKey: 'seed-' + id, requestHash: 'h-' + id });
+    assert.equal(saved.status, 'saved');
+  };
+  await seed('subject-a', 'treeA', '내 공개 트리');
+  await seed('subject-b', 'treeB', '남의 공개 트리');
+  await server.publish({ subjectId: 'subject-a', treeId: 'treeA', shareId: SHARE_A });
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeB', shareId: SHARE_B });
+  const dev = await device(browser, server.origin, { width: 1280 });
+  const { p } = dev;
+  await p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await p.waitForTimeout(300);
+  const t0 = Date.now();
+  await p.locator('#menu [data-do=lovees]').click();
+  // 1) 열자마자 불러오는 중 표시
+  await p.waitForFunction(() => { const b = document.getElementById('lvBody'); return b && !!b.querySelector('.lvLoading') && b.textContent.trim().length > 0; }, null, { timeout: 3000, polling: 'raf' });
+  const seenLoading = Date.now() - t0;
+  // 2) 대문 목록이 오기 전에 러비 카드가 먼저 그려진다.
+  await p.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCard2').length >= 2, null, { timeout: 5000, polling: 'raf' });
+  const seenCards = Date.now() - t0;
+  assert.ok(seenLoading < 700, '불러오는 중 표시가 먼저 보인다 — ' + seenLoading + 'ms');
+  assert.ok(seenCards < 800, '러비 카드가 대문 목록(900ms)을 기다리지 않는다 — ' + seenCards + 'ms');
+  const loveesAt = arrivals.find(([name]) => name === 'lovees')?.[1] || 0;
+  assert.ok(loveesAt && loveesAt - t0 < 700, '/api/v5/lovees 를 바로 부른다 — ' + (loveesAt - t0) + 'ms');
+  // 3) 대문 목록이 도착하면 덮개 그림이 채워진다.
+  await p.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCovers').length >= 2, null, { timeout: 8000, polling: 'raf' });
+  const cards = await p.evaluate(() => [...document.querySelectorAll('#lvBody .loveeCard2 b')].map((b) => b.textContent));
+  assert.ok(cards.includes('tester_a') && cards.includes('tester_b'), '러비 목록 카드 — ' + JSON.stringify(cards));
+  assert.deepEqual(dev.errors, [], '러비 목록 페이지 오류 0');
+  await dev.ctx.close();
+  // #3075: /v51/ 러비 목록도 같은 고침 — 불러오는 중 표시, 늦게 오는 목록 뒤 다시 그려도 찾기 칸 글자·커서·조합과 누른 팔로우 상태를 지킨다.
+  loveesDelay = 1500; followsDelay = 300; browseDelay = 3000; arrivals.length = 0;
+  const dev51 = await device(browser, server.origin, { width: 1280 });
+  const q = dev51.p;
+  const seenResp = { lovees: false, follows: false, people: false, moments: false };
+  q.on('response', (r) => { try { const path = new URL(r.url()).pathname; if (path === '/api/v5/lovees') seenResp.lovees = true; else if (path === '/api/community/me/follows') seenResp.follows = true; else if (path === '/api/community/people') seenResp.people = true; else if (path === '/api/public/moments') seenResp.moments = true; } catch {} });
+  await q.goto(server.origin + '/v51/lovees', { waitUntil: 'load' });
+  await q.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await q.waitForFunction(() => { const b = document.getElementById('lvBody'); return b && !!b.querySelector('.lvLoading') && b.textContent.trim().length > 0; }, null, { timeout: 4000, polling: 'raf' });
+  // 찾기 칸에 한글 조합 중인 글자를 넣어 둔다.
+  await q.evaluate(() => {
+    const i = document.getElementById('lvWords'); i.focus(); i.value = '터'; i.setSelectionRange(1, 1);
+    window.__lvInput = { blurred: false, compEnded: false };
+    i.addEventListener('blur', () => { window.__lvInput.blurred = true; });
+    i.addEventListener('compositionend', () => { window.__lvInput.compEnded = true; });
+    i.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '터' }));
+    i.dispatchEvent(new InputEvent('input', { bubbles: true, data: '터', inputType: 'insertCompositionText', isComposing: true }));
+  });
+  for (let i = 0; i < 120 && !(seenResp.lovees && seenResp.follows); i += 1) await q.waitForTimeout(50);
+  await q.waitForTimeout(150);
+  const mid = await q.evaluate(() => { const i = document.getElementById('lvWords'); return { focused: document.activeElement === i, value: i.value, start: i.selectionStart, end: i.selectionEnd, ...window.__lvInput }; });
+  assert.equal(mid.focused, true, '5.1: 다시 그려도 찾기 칸에 초점이 남는다');
+  assert.equal(mid.value, '터', '5.1: 다시 그려도 찾기 칸에 쓴 글자가 남는다');
+  assert.deepEqual([mid.start, mid.end], [1, 1], '5.1: 커서 자리가 남는다');
+  assert.equal(mid.blurred, false, '5.1: 다시 그려도 초점이 빠지지 않는다');
+  assert.equal(mid.compEnded, false, '5.1: 다시 그려도 한글 조합이 끊기지 않는다');
+  // 찾기 글을 지우고 팔로우를 누른 뒤, 늦게 오는 대문 목록으로 다시 그려져도 누른 상태가 남는다.
+  await q.evaluate(() => { const i = document.getElementById('lvWords'); i.value = ''; i.setSelectionRange(0, 0); i.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' })); });
+  await q.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCard2').length >= 2, null, { timeout: 6000, polling: 'raf' });
+  await q.locator('#lvBody .cardFollow[data-who="tester_b"]').click();
+  await q.waitForFunction(() => document.querySelector('#lvBody .cardFollow[data-who="tester_b"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 6000 });
+  for (let i = 0; i < 140 && !(seenResp.people && seenResp.moments); i += 1) await q.waitForTimeout(50);
+  await q.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCovers').length >= 2, null, { timeout: 8000, polling: 'raf' });
+  const after = await q.evaluate(() => ({
+    pressed: document.querySelector('#lvBody .cardFollow[data-who="tester_b"]')?.getAttribute('aria-pressed'),
+    rail: [...document.querySelectorAll('#lvFollowing .rail .lfDot')].map((x) => x.textContent.trim()),
+    cards: [...document.querySelectorAll('#lvBody .loveeCard2 b')].map((x) => x.textContent)
+  }));
+  assert.equal(after.pressed, 'true', '5.1: 늦게 온 목록으로 다시 그려도 누른 팔로우가 남는다');
+  assert.ok(after.rail.some((t) => t.includes('tester_b')), '5.1: 팔로우한 러비 줄에도 남는다 — ' + JSON.stringify(after.rail));
+  assert.ok(after.cards.includes('tester_a') && after.cards.includes('tester_b'), '5.1: 러비 카드 둘 — ' + JSON.stringify(after.cards));
+  assert.deepEqual(dev51.errors, [], '5.1 러비 목록 페이지 오류 0');
+  await dev51.ctx.close();
+});
+
+// #3075: v5 불러오기 실패 안내의 로그인 단추 — 돌아올 자리(?lang 포함)는 이 탭에 적어 두고,
+// 공용 로그인이 받는 next 는 /v5/ 만 보낸다(종전에는 ?lang=pt 가 붙어 next 검사에서 떨어져 /v41/ 로 갔다).
+test('#3075 v5 불러오기 실패 안내의 로그인 단추: ?lang 자리를 탭에 적고 next 는 /v5/ 로 보낸다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, fail: (path) => (path === '/api/account' ? 502 : 0) });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); await server.close(); });
+  let loginReq = '';
+  const { p, errors } = await page(browser, server.origin);
+  await p.route('**/auth/login**', (route) => { loginReq = route.request().url(); return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><title>login</title>' }); });
+  await p.goto(server.origin + '/v5/?lang=pt', { waitUntil: 'load' });
+  await p.waitForFunction(() => { const box = document.getElementById('loadFail'); return !!box && box.hidden === false && document.documentElement.classList.contains('up'); }, null, { timeout: 20000 });
+  const href = await p.evaluate(() => document.getElementById('loadFailLogin')?.getAttribute('href') || '');
+  assert.equal(href, '/auth/login?next=%2Fv5%2F%3Flang%3Dpt&lang=pt', '로그인 길에 지금 언어를 싣는다');
+  await p.locator('#loadFailLogin').click();
+  await p.waitForFunction(() => location.pathname === '/auth/login', null, { timeout: 8000 });
+  for (let i = 0; i < 50 && !loginReq; i += 1) await p.waitForTimeout(50);
+  assert.ok(loginReq.includes('/auth/login?next=%2Fv5%2F%3Flang%3Dpt&lang=pt'), '공용 로그인으로 가는 주소 — ' + loginReq.slice(0, 90));
+  assert.equal(await p.evaluate(() => sessionStorage.getItem('lt5.next')), '/v5/?lang=pt', '돌아올 주소(?lang 포함)를 이 탭에 적는다');
+  assert.deepEqual(errors, [], '불러오기 실패·로그인 단추 페이지 오류 0');
+
+});
+
 // #3063 M1: 러브트리 5.1 미리 보기 — 머리줄·프로필 메뉴·로그인 홈·손님 첫 화면 골격.
 // v6.17(112번) 모양: 맨 위 바로 재생 없음 · 줄마다 이유 한 줄 · 나를 위한 순간 · [내 영상] 트리 묶음 → 순간.
 // 지킬 것: 손님 잠금(#3070) · 프로필 두 칸 메뉴 · 불러오기 실패 안내(#3067) · 판 고르기 · 4.1로 가기 · 로그아웃.
