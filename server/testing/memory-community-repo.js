@@ -2,6 +2,7 @@ import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 import { DELETED_COMMENT_SUBJECT } from '../db/account-postgres.js';
 import { normalizeAiReactionSettings, normalizeHideAi } from '../ai-reaction-settings.js';
 import { effectiveSanction, sanctionActionFor, PUBLIC_HIDDEN_KINDS } from '../member-sanctions.js';
+import { reportTargetKind } from '../report-target-kind.js';
 import { DISCOVER_MIN_MOMENTS } from '../db/social-visibility-sql.js';
 import { followNewsLineId } from '../db/my-news-postgres.js';
 
@@ -482,7 +483,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    row.status='visible';row.deletedByRole=null;row.updatedAt=now();
    return copy(row);
   },
-  async createReport(input){const existing=[...reports.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey);if(existing)return copy(existing);const row={id:input.reportId,shareId:input.shareId,reporterSubjectId:input.subjectId,subjectId:input.subjectId,reason:input.reason,clientKey:input.clientKey,productId:input.productId,commentId:input.commentId??null,momentId:input.momentId??null,status:'open',createdAt:now(),resolvedAt:null,hidden:false};reports.set(key(input.productId,input.reportId),row);return {...copy(row),targetKind:row.commentId?'comment':(row.momentId?'moment':'share')};},
+  async createReport(input){const existing=[...reports.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey);if(existing)return copy(existing);const row={id:input.reportId,shareId:input.shareId,reporterSubjectId:input.subjectId,subjectId:input.subjectId,reason:input.reason,clientKey:input.clientKey,productId:input.productId,commentId:input.commentId??null,momentId:input.momentId??null,status:'open',createdAt:now(),resolvedAt:null,hidden:false};reports.set(key(input.productId,input.reportId),row);return {...copy(row),targetKind:reportTargetKind(row)};},
   async blockOwner({productId,blockerSubjectId,blockedSubjectId}){
    blocks.add(key(productId,blockerSubjectId,blockedSubjectId));
    // 운영 저장소는 차단과 같은 거래에서 양방향 팔로우를 지운다. 소식 줄도 표에 없으므로 함께 지운다.
@@ -503,7 +504,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async upsertViewerHide({productId,subjectId,kind,itemId,title,hiddenAt}){viewerHides.set(key(productId,subjectId,kind,itemId),{productId,subjectId,kind,itemId,title,at:new Date(hiddenAt).getTime()});},
   async deleteViewerHide({productId,subjectId,kind,itemId}){viewerHides.delete(key(productId,subjectId,kind,itemId));},
   async clearViewerHides({productId,subjectId}){for(const [k,v] of viewerHides)if(v.productId===productId&&v.subjectId===subjectId)viewerHides.delete(k);},
-  async listReports({productId,limit}){return [...reports.values()].filter(v=>v.productId===productId).slice(0,limit).map(row=>{const hidden=row.commentId?(comments.get(key(productId,row.commentId))?.status==='hidden'):row.momentId?hiddenMoments.has(key(productId,(this.shares||[]).find(s=>s.shareId===row.shareId)?.subjectId||'',(this.shares||[]).find(s=>s.shareId===row.shareId)?.treeId||'',row.momentId)):hiddenShares.has(key(productId,row.shareId));const comment=row.commentId?comments.get(key(productId,row.commentId)):null;return {...copy(row),targetKind:row.commentId?'comment':(row.momentId?'moment':'share'),hidden,commentAuthorSubjectId:comment?.status!=='deleted'?comment?.subjectId:null,commentDeleted:comment?.status==='deleted'};});},
+  async listReports({productId,limit}){return [...reports.values()].filter(v=>v.productId===productId).slice(0,limit).map(row=>{const hidden=row.commentId?(comments.get(key(productId,row.commentId))?.status==='hidden'):row.momentId?hiddenMoments.has(key(productId,(this.shares||[]).find(s=>s.shareId===row.shareId)?.subjectId||'',(this.shares||[]).find(s=>s.shareId===row.shareId)?.treeId||'',row.momentId)):hiddenShares.has(key(productId,row.shareId));const comment=row.commentId?comments.get(key(productId,row.commentId)):null;return {...copy(row),targetKind:reportTargetKind(row),hidden,commentAuthorSubjectId:comment?.status!=='deleted'?comment?.subjectId:null,commentDeleted:comment?.status==='deleted'};});},
   async moderateReport({productId,reportId,status,visibility,actorSubjectId}){const row=reports.get(key(productId,reportId));if(!row)return null;row.status=status;row.resolvedAt=now();audits.push({productId,reportId,action:status,actorSubjectId});const hiddenKey=key(productId,row.shareId),wasHidden=hiddenShares.has(hiddenKey);if(visibility==='hidden')hiddenShares.add(hiddenKey);else hiddenShares.delete(hiddenKey);if(wasHidden!==(visibility==='hidden'))audits.push({productId,reportId,action:visibility==='hidden'?'hide_share':'restore_share',actorSubjectId});row.hidden=visibility==='hidden';return copy(row);},
   // ===== #1098 2단계 — 순간 단위 ♡·댓글(러브버드 규칙) =====
   // 반응 종류는 ♡ 하나(서비스 계층이 막는다), 같은 요청 두 번은 한 칸(묶음의 성질), 숫자는 시험 계정(tester)을 빼고

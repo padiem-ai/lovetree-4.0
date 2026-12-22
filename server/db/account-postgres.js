@@ -40,6 +40,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   // #3021 6번(취향 월드컵 작품): 참여 기록을 먼저 지우고, 만든 월드컵을 지운다(자식→부모).
   { table: 'lovetree_v5_cup_plays', where: 'subject_id = $2' },
   { table: 'lovetree_v5_cups', where: 'subject_id = $2' },
+  // #3063: 이야기책 사본 — 계정 키가 있으므로 탈퇴 때 함께 삭제한다. 워크스페이스보다 먼저.
+  { table: 'lovetree_v5_story_books', where: 'subject_id = $2' },
   // #3021 7번(닮은 러비 매칭): 매칭 참여 동의와 고른 트리 목록 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
   { table: 'lovetree_v5_match_prefs', where: 'subject_id = $2' },
   // #1426: remove both followers and followees before their public handles and shares.
@@ -335,11 +337,18 @@ export function createAccountRepo(pool, { discoverProjection = null } = {}) {
           }
           // 남의 답글이 달린 댓글은 지우기 전에 자리로 바꿔 둔다(위 설명). 세는 수는 두 가지를 더한 처리 행 수다.
           const kept = entry.table === COMMENTS_TABLE ? await keepRepliedCommentsAsPlaceholders(client, { productId, subjectId }) : 0;
-          const result = await client.query(
-            `DELETE FROM ${entry.table} WHERE product_id = $1 AND (${entry.where})`,
-            [productId, subjectId]
-          );
-          tables[entry.table] = result.rowCount + kept;
+          let removed = 0;
+          try {
+            const result = await client.query(
+              `DELETE FROM ${entry.table} WHERE product_id = $1 AND (${entry.where})`,
+              [productId, subjectId]
+            );
+            removed = result.rowCount;
+          } catch (error) {
+            // 서버가 먼저 바뀌고 표가 아직 없으면 그 표에는 삭제할 줄이 없다. 탈퇴 전체를 되돌리지 않는다.
+            if (!(error && error.code === '42P01' && String(error.message || '').includes(entry.table))) throw error;
+          }
+          tables[entry.table] = removed + kept;
         }
         await order?.refreshActivity(commented);
         await order?.refreshRanks(voted);

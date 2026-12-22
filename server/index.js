@@ -27,6 +27,8 @@ import { createV5DiscoveriesRepo } from './db/v5-discoveries-postgres.js';
 import { createV5DiscoveryService, createV5DiscoveryHandler } from './v5-discovery-service.js';
 import { createV5CupsRepo } from './db/v5-cups-postgres.js';
 import { createV5CupService, createV5CupHandler } from './v5-cup-service.js';
+import { createV5StoryBooksRepo } from './db/v5-story-books-postgres.js';
+import { createV5StoryBookService, createV5StoryBookHandler } from './v5-story-book-service.js';
 import { createV5ConsentsRepo } from './db/v5-consents-postgres.js';
 import { createV5ConsentService, createV5ConsentHandler } from './v5-consent-service.js';
 import { createV5ShareStateRepo } from './db/v5-share-state-postgres.js';
@@ -237,6 +239,11 @@ const v5CupsRepo = createV5CupsRepo(pool);
 const v5CupService = createV5CupService({
   repo: v5CupsRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID,
   oembed: { metadata: (...args) => youtubeOembedClient.metadata(...args) }
+});
+// #3063: 이야기책 사본. 보낸 때의 책만 보관한다. 화면은 나중에 잇는다.
+const v5StoryBooksRepo = createV5StoryBooksRepo(pool);
+const v5StoryBookService = createV5StoryBookService({
+  repo: v5StoryBooksRepo, workspaceRepo: repo, extrasRepo: v5TreeExtrasRepo, communityRepo, productId: LOVETREE_PRODUCT_ID
 });
 // #3021 5·7번: 계정별 동의(나라 공개·닮은 러비 매칭 참여와 고른 트리). 저장·읽기만 — 매칭 계산 API 는 없다.
 const v5ConsentService = createV5ConsentService({
@@ -481,6 +488,10 @@ const v5CupHandler = createV5CupHandler({
   authenticate: guardedAuthenticate, service: v5CupService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
+const v5StoryBookHandler = createV5StoryBookHandler({
+  authenticate: guardedAuthenticate, service: v5StoryBookService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
 const v5ConsentHandler = createV5ConsentHandler({
   authenticate: guardedAuthenticate, service: v5ConsentService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
@@ -678,6 +689,7 @@ const handlers = {
   v5ShareState: (request) => v5ShareStateHandler(request),
   v5Discovery: (request) => v5DiscoveryHandler(request),
   v5Cup: (request) => v5CupHandler(request),
+  v5Story: (request) => v5StoryBookHandler(request),
   v5Consent: (request) => v5ConsentHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
