@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners, layTree, layOpen, laySize, layBad } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -1783,4 +1783,68 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   }
   assert.deepEqual(wide.errors, [], '넓은 화면 오류 0');
   await wide.ctx.close();
+});
+
+const layBrowser = async (t, opts = {}) => {
+  const server = await startV5Server({ root: SITE, ...opts });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  return { server, browser };
+};
+
+test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·섞기·소리는 [더보기] 안 · 폭이 바뀌어도 재생과 쓰던 댓글이 남는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await layBrowser(t), SHARE = 'share' + 'L'.repeat(20);
+  let key = '';
+  for (const lang of LANGS5) {
+    const dev = await langPage(browser, server.origin, lang), { p } = dev;
+    key = key || await layTree(p);
+    await layOpen(dev, key, lang);
+    for (const [w, h] of [[320, 640], [360, 640], [390, 844], [760, 900], [768, 1024], [844, 390]]) {
+      await laySize(p, w, h);
+      assert.deepEqual(await layBad(p, '#see'), [], lang + ' ' + w);
+      const input = await p.evaluate(() => document.getElementById('sayText').getBoundingClientRect().width);
+      assert.ok(input >= 120, lang + ' ' + w + ': 댓글 칸 ' + input);
+    }
+    await dev.ctx.close();
+  }
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: SHARE });
+  const items = (p) => p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent + (b.hasAttribute('aria-pressed') ? ':' + b.getAttribute('aria-pressed') + ':' + (getComputedStyle(b, '::after').content.includes('✓') ? '✓' : '') : '')));
+  const own = await device(browser, server.origin, { width: 390 }), { p } = own;
+  await layOpen(own, key);
+  await p.locator('#seeMenu').click();
+  assert.deepEqual(await items(p), ['다른 트리로 옮기기', '지우기', '반복:true:✓', '섞기:false:'], '주인의 [더보기]');
+  await p.locator('#momentMenu button', { hasText: '섞기' }).click();
+  await p.locator('#seeMenu').click();
+  assert.ok((await items(p)).includes('섞기:true:✓'), '켜진 것이 메뉴 안에서 보이고 읽힌다');
+  await p.locator('#momentMenu button', { hasText: '섞기' }).click();
+  // 재생 중 화면을 돌려도 영상을 새로 부르거나 멈추지 않고, 쓰던 댓글이 남는다.
+  await p.locator('#seePlay').click();
+  await p.waitForFunction(() => TreePage.playing, null, { timeout: 10000 });
+  await p.locator('#sayText').fill('쓰던 댓글');
+  const before = await p.evaluate(() => ({ loads: window.__yt.loads.length, time: TreePage.time }));
+  for (const [w, h] of [[844, 390], [390, 844], [768, 1024], [390, 844]]) {
+    await laySize(p, w, h);
+    const s = await p.evaluate(() => ({ loads: window.__yt.loads.length, time: TreePage.time, on: TreePage.playing, text: document.getElementById('sayText').value, loop: document.getElementById('seeLoop').getClientRects().length > 0 }));
+    assert.deepEqual([s.loads, s.on, s.text, s.loop], [before.loads, true, '쓰던 댓글', w > 760], w + ': 재생 · 쓰던 글 · 밖의 반복 단추');
+    assert.ok(s.time >= before.time, w + ': 처음으로 돌아가지 않는다');
+  }
+  await p.locator('#seeMenu').click();
+  assert.ok((await items(p)).includes('소리 켜기:true:✓'), '소리 상태도 메뉴 안에 있다');
+  await p.locator('#momentMenu button', { hasText: '소리 켜기' }).click();
+  await p.locator('#seeMenu').click();
+  assert.ok((await items(p)).includes('소리 켜기:false:'), '소리를 껐다');
+  assert.equal(await p.evaluate(() => TreePage.playing), true, '소리를 꺼도 재생은 이어진다');
+  assert.deepEqual(own.errors, []);
+  // 주인이 아닌 사람과 손님: 주인만 쓰는 항목이 없다. 넓은 화면에는 [더보기] 자체가 없다.
+  const other = await device(browser, server.origin, { width: 390, as: 'subject-b' });
+  await layOpen(other, SHARE);
+  const guest = await fGuest(browser, server.origin, 390, server.origin + '/v51/tree?t=' + SHARE + '&lang=ko');
+  await guest.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  for (const who of [other, guest]) {
+    await who.p.locator('#seeMenu').click();
+    assert.deepEqual(await items(who.p), ['반복:true:✓', '섞기:false:'], '주인이 아니면 보기 단추만');
+    await laySize(who.p, 1280, 900);
+    assert.deepEqual(await who.p.evaluate(() => ['seeMenu', 'momentMenu', 'seeLoop', 'seeMix'].map((id) => document.getElementById(id).getClientRects().length > 0)), [false, false, true, true], '넓은 화면은 단추가 제자리에');
+    assert.deepEqual(who.errors, []);
+  }
 });

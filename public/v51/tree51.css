@@ -125,3 +125,15 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 .roadFeel i{width:13px;height:13px;border-radius:50%;background:var(--c)}button.roadFeel{cursor:pointer}.roadFeel[aria-pressed=true]{background:color-mix(in srgb,var(--c) 42%,var(--bg))}
 .roadWalk{min-height:44px;padding:0 16px;border:0;border-radius:14px;background:#ffe04d;color:#1c1a10;font-size:14px;font-weight:780;cursor:pointer}
 @media(max-width:760px){.roadFoot{gap:4px;padding:5px 4px 6px}.roadFeel{padding:0 8px;gap:4px;font-size:13px}#treePage.bigStage .roadFoot{padding-bottom:62px}}
+/* #3063 v51 배치 2: 댓글 입력칸은 어떤 말이어도 120px 이상 — 입력칸과 [달기]가 한 덩이라, 자리가 모자라면 통째로 다음 줄로 내려간다. */
+#say{flex-wrap:wrap}
+.sayRow{display:flex;align-items:center;gap:inherit;flex:1 1 auto;min-width:0}
+#say .sayRow input{flex:1 1 120px;width:120px;min-width:120px}.sayRow .yes{flex:none}
+/* 좁은 화면: 반복 · 섞기 · 소리는 ⋯ 안에 있다(tree.js momentMenu). 넘기는 단추와 마음 · 댓글 · ⋯ 도 말이 길면 줄을 나눈다. */
+@media(max-width:760px){
+ #treePage #seeActs :is(#seeLoop,#seeMix,#seeSound){display:none}
+ #treePage:not(.big) #seeFoot{display:flex;flex-wrap:wrap}#treePage:not(.big) #seeWords{flex:1 0 100%}
+ #seeActs{margin-left:auto;min-width:0}
+}
+#momentMenu .menuItem[aria-pressed]{justify-content:space-between;gap:14px}
+#momentMenu .menuItem[aria-pressed=true]{font-weight:800}#momentMenu .menuItem[aria-pressed=true]::after{content:"✓";flex:none}
