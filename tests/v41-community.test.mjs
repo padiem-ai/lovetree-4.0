@@ -36,7 +36,7 @@ test('community client uses fixed same-origin routes and idempotency headers',as
 
 test('Pages proxy constrains community routes and forwards idempotency only',async()=>{
  const calls=[],fetcher=async(url,init)=>{calls.push({url,method:init.method,headers:Object.fromEntries(init.headers)});return new Response('{}',{headers:{'content-type':'application/json'}});},proxy=createProxy({fetcher});
- const allowed=[['/api/community/shares','GET'],['/api/community/shares/'+ 's'.repeat(24)+'/comments','POST'],['/api/community/shares/'+ 's'.repeat(24)+'/favorite','PUT'],['/api/community/shares/'+ 's'.repeat(24)+'/reaction','DELETE'],['/api/community/shares/'+ 's'.repeat(24)+'/report','POST'],['/api/community/shares/'+ 's'.repeat(24)+'/block','POST'],['/api/community/comments/comment-1','DELETE'],['/api/community/admin/reports/report-1','PATCH'],['/api/community/admin/ai-reviews','GET'],['/api/community/admin/ai-reviews/moment/m-1/resolve','POST']];
+ const allowed=[['/api/community/shares','GET'],['/api/community/shares/'+ 's'.repeat(24)+'/comments','POST'],['/api/community/shares/'+ 's'.repeat(24)+'/favorite','PUT'],['/api/community/shares/'+ 's'.repeat(24)+'/reaction','DELETE'],['/api/community/shares/'+ 's'.repeat(24)+'/report','POST'],['/api/community/shares/'+ 's'.repeat(24)+'/block','POST'],['/api/community/comments/comment-1/block','POST'],['/api/community/people/quiet_fan/block','POST'],['/api/community/comments/comment-1','DELETE'],['/api/community/admin/reports/report-1','PATCH'],['/api/community/admin/ai-reviews','GET'],['/api/community/admin/ai-reviews/moment/m-1/resolve','POST']];
  for(const [path,method] of allowed){const headers=method==='POST'?{'content-type':'application/json','idempotency-key':'community-key-1'}:undefined;const response=await proxy({request:new Request('https://front.test'+path,{method,headers,body:method==='POST'?'{}':undefined}),env:{LOVETREE_API_ORIGIN:'https://api.test'}});assert.equal(response.status,200,`${method} ${path}`);}
  const denied=await proxy({request:new Request('https://front.test/api/community/unknown'),env:{LOVETREE_API_ORIGIN:'https://api.test'}});assert.equal(denied.status,404);
  const wrongMethod=await proxy({request:new Request('https://front.test/api/community/admin/ai-reviews',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}),env:{LOVETREE_API_ORIGIN:'https://api.test'}});
@@ -1107,4 +1107,53 @@ test('#2640 언어 고르기: 방문 중 저장 차단은 고른 언어를 메�
    assert.equal(api.calls.translate.at(-1)?.lang,'ja','방문 중 고른 언어가 번역 요청에 실린다');
   }finally{setTranslationMemberSource(()=>null);}
  }finally{setVisitMode(false);delete globalThis.localStorage;}
+});
+
+test('차단한 러비 목록은 별명 없는 줄에서 깨지지 않고 이름 없는 러비로 그린다',async()=>{
+ const previous=globalThis.document;
+ const nodes=[];
+ const make=tag=>{
+  const node={tag,className:'',textContent:'',type:'',disabled:false,children:[],attrs:{},dataset:{},onclick:null};
+  node.setAttribute=(name,value)=>{node.attrs[name]=value;};
+  node.append=(...kids)=>{node.children.push(...kids);};
+  node.replaceChildren=(...kids)=>{node.children=kids;};
+  node.querySelector=()=>null;
+  nodes.push(node);
+  return node;
+ };
+ const list=make('div');
+ globalThis.document={
+  body:{dataset:{member:'in'}},
+  documentElement:{lang:'ko'},
+  createElement:make,
+  querySelectorAll:()=>[]
+ };
+ try{
+  const {mountBlockedSettings}=await import('../public/v41/shell/blocked-settings.mjs');
+  const {setLang}=await import('../public/v41/i18n/index.mjs');
+  setLang('ko');
+  const ref='ab'.repeat(32);
+  const freed=[];
+  const api={
+   blocks:async()=>({ok:true,status:200,items:[{handle:'quiet_bob'},{unnamed:true,ref},{broken:true}]}),
+   unblockOwner:async key=>{freed.push(key);return {ok:true,status:200};}
+  };
+  const {reload}=mountBlockedSettings({$:(id)=>id==='settings-blocked-list'?list:null,api,notify:()=>{}});
+  await reload();
+  const rows=list.children.filter(node=>node.className==='settings-row');
+  assert.equal(rows.length,2,'별명 줄과 이름 없는 줄만 그린다');
+  assert.equal(rows[0].children[0].textContent,'@quiet_bob');
+  assert.equal(rows[0].dataset.blockedHandle,'quiet_bob');
+  assert.equal(rows[1].children[0].textContent,'이름 없는 러비');
+  assert.equal(rows[1].dataset.blockedHandle,undefined);
+  assert.equal(rows[1].attrs['aria-label'],'이름 없는 러비');
+  await rows[1].children[1].children[0].onclick();
+  await rows[0].children[1].children[0].onclick();
+  assert.deepEqual(freed,[ref,'quiet_bob']);
+  assert.equal(list.children.length,1,'둘 다 풀면 빈 안내만 남는다');
+  assert.equal(list.children[0].textContent,'숨긴 기록자가 없어요.');
+ }finally{
+  if(previous===undefined)delete globalThis.document;
+  else globalThis.document=previous;
+ }
 });

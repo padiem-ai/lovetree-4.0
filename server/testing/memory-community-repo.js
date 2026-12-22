@@ -31,6 +31,7 @@ const newsLineId = (event) => event.kind === 'follow'
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
  const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),hiddenMoments=new Set(),audits=[],votes=new Map(),viewerHides=new Map(),sanctions=[],appeals=[],aiReactionPrefs=new Map(),followNews=new Map(),pendingDeletions=new Set();
+ let dropFollows=null;
  const isBlockedPair=(productId,first,second)=>!!first&&(blocks.has(key(productId,first,second))||blocks.has(key(productId,second,first)));
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
@@ -482,7 +483,15 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    return copy(row);
   },
   async createReport(input){const existing=[...reports.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey);if(existing)return copy(existing);const row={id:input.reportId,shareId:input.shareId,reporterSubjectId:input.subjectId,subjectId:input.subjectId,reason:input.reason,clientKey:input.clientKey,productId:input.productId,commentId:input.commentId??null,momentId:input.momentId??null,status:'open',createdAt:now(),resolvedAt:null,hidden:false};reports.set(key(input.productId,input.reportId),row);return {...copy(row),targetKind:row.commentId?'comment':(row.momentId?'moment':'share')};},
-  async blockOwner({productId,blockerSubjectId,blockedSubjectId}){blocks.add(key(productId,blockerSubjectId,blockedSubjectId));await onBlock?.(productId,blockerSubjectId,blockedSubjectId);},
+  async blockOwner({productId,blockerSubjectId,blockedSubjectId}){
+   blocks.add(key(productId,blockerSubjectId,blockedSubjectId));
+   // 운영 저장소는 차단과 같은 거래에서 양방향 팔로우를 지운다. 소식 줄도 표에 없으므로 함께 지운다.
+   followNews.delete(key(productId,blockerSubjectId,blockedSubjectId));
+   followNews.delete(key(productId,blockedSubjectId,blockerSubjectId));
+   if(dropFollows)await dropFollows({productId,first:blockerSubjectId,second:blockedSubjectId});
+   await onBlock?.(productId,blockerSubjectId,blockedSubjectId);
+  },
+  bindBlockFollowDrop(fn){dropFollows=typeof fn==='function'?fn:null;},
   async unblockOwner({productId,blockerSubjectId,blockedSubjectId}){blocks.delete(key(productId,blockerSubjectId,blockedSubjectId));},
   async listBlockedSubjects({productId,blockerSubjectId}){return [...blocks].map(v=>v.split('\0')).filter(([p,b])=>p===productId&&b===blockerSubjectId).map(([,,blocked])=>blocked);},
   // #2246: AI 반응 받기 설정 — 행이 없으면 기본 받음(true).

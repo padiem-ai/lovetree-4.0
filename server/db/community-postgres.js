@@ -315,6 +315,15 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    if(enabled) await pool.query(`INSERT INTO lovetree_community_reactions(product_id,share_id,subject_id,kind) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[productId,shareId,subjectId,kind]);
    else await pool.query(`DELETE FROM lovetree_community_reactions WHERE product_id=$1 AND share_id=$2 AND subject_id=$3 AND kind=$4 AND moment_id=''`,[productId,shareId,subjectId,kind]);
   },
+  async isPendingDeletion({productId,subjectId}){
+   try{
+    const {rows}=await pool.query(`SELECT 1 FROM lovetree_account_delete_pending WHERE product_id=$1 AND subject_id=$2 LIMIT 1`,[productId,subjectId]);
+    return rows.length>0;
+   }catch(error){
+    if(error&&(error.code==='42P01'||error.code==='42703'))return false;
+    throw error;
+   }
+  },
   async isBlocked({productId,blockerSubjectId,blockedSubjectId}){
    const {rows}=await pool.query(
     `SELECT ${blockedPairSql('$1', '$2', '$3')} AS blocked`,

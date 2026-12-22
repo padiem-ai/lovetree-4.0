@@ -89,6 +89,9 @@ function communityMethods(path) {
   if(/^\/api\/community\/follows\/[A-Za-z0-9_-]{3,20}$/.test(path))return new Set(['GET','PUT','DELETE']);
   // #1918 10번·40번: 숨긴 공개자 목록과 풀기, 회원의 그만 보기 목록(읽기·쓰기·지우기).
   if(path==='/api/community/me/blocks')return new Set(['GET']);
+  // 공개 트리가 없어도 댓글 번호·공개 별명으로 차단한다. 사람 목록(GET /people)과는 다른 경로다.
+  if(/^\/api\/community\/comments\/[A-Za-z0-9_-]{1,80}\/block$/.test(path))return new Set(['POST']);
+  if(/^\/api\/community\/people\/[A-Za-z0-9_-]{3,20}\/block$/.test(path))return new Set(['POST']);
   if(/^\/api\/community\/me\/blocks\/[^/]{1,64}$/.test(path))return new Set(['DELETE']);
   if(path==='/api/community/me/viewer-hides')return new Set(['GET','DELETE']);
   // #2246: AI 회원 반응 받기 설정(본인 것만 읽고 쓴다).
