@@ -64,3 +64,27 @@
  [data-looks] #rlTop .swap{display:none}
  [data-looks] :is(#trTop,#lvTop) h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
+/* 낮은 가로 화면(844×390 등)의 릴: 세로로 일곱 단추를 쌓을 자리가 없어 영상은 왼쪽, 이름과 단추 한 줄은 오른쪽에 둔다. */
+@media(max-height:600px) and (orientation:landscape) and (min-width:560px){
+ #reel>#rlCard,#reel>#rlCard.tall{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) 346px;width:calc(100% - 140px);max-width:900px}
+ #reel>#rlCard>#rlStage{grid-area:1/1/-1/2;align-self:center;justify-self:center;width:100%}
+ #reel>#rlCard.tall>#rlStage{width:auto}
+ #reel>#rlCard>#rlStage>#rlSlot{width:100%;height:auto;max-height:calc(100dvh - 90px);max-width:none;margin:0}
+ #reel>#rlCard.tall>#rlStage>#rlSlot{width:auto;height:calc(100dvh - 90px)}
+ #reel>#rlCard>#rlTop{grid-area:1/2;width:auto;min-width:0;padding:8px;gap:4px}
+ #reel>#rlCard>#rlTop :is(.grow,.to41){display:none}#reel>#rlCard>#rlTop .line{flex:0 1 auto;min-width:44px;padding:0 8px}
+ #reel>#rlCard>#rlFoot{grid-area:2/2;align-self:center;width:auto;min-width:0;padding:0 10px}
+ #reel>#rlCard>#rlActs{grid-area:3/2;align-self:end;display:flex;justify-content:space-between;gap:0;padding:0 8px 6px}
+ #reel>#rlCard>#rlActs>button{flex:none;width:46px;height:46px;margin:0}
+ #reel>#rlCard>#rlPanel{inset:0 0 0 auto;width:346px;border:0;border-left:1px solid var(--rule);border-radius:0}
+ #reel>#rlSteps{left:auto;right:10px}
+}
+@media(max-height:600px) and (orientation:landscape) and (min-width:560px) and (max-width:760px){
+ #reel>#rlCard,#reel>#rlCard.tall{width:100%}
+ #reel>#rlCard>#rlStage>#rlSlot{max-height:calc(100dvh - 176px)}#reel>#rlCard.tall>#rlStage>#rlSlot{height:calc(100dvh - 176px)}
+ #reel>#rlCard>#rlTop{padding:4px 8px}#reel>#rlCard>#rlActs{padding-bottom:2px}
+}
+/* 낮은 세로 화면의 세로 영상: 단추 줄이 이름 옆자리까지 내려와 위 단추가 머리줄에 가리지 않는다. */
+@media(max-height:639px) and (orientation:portrait){
+ #reel>#rlCard.tall>#rlActs{grid-area:2/2/4/3}#reel>#rlCard.tall>#rlFoot{grid-area:3/1}
+}

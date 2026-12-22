@@ -720,3 +720,66 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   assert.deepEqual(dev.errors, [], '화면 오류 0');
   await dev.ctx.close();
 });
+
+// #3063: 릴 오른쪽 단추 일곱은 낮은 화면에서도 그 자리에 실제로 닿고, 별명 없는 사람의 트리 화면에도 ⋯ 가 있다.
+test('#3063 5.1 릴 단추 일곱이 낮은 화면에서도 눌리고(360×640·390×844·844×390·1366×768, 가로·세로 영상), 별명 없는 사람의 트리에도 신고·차단 ⋯ 가 있다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const share = (c) => 'share' + c.repeat(20), stamp = '2026-12-20T00:00:00.000Z', mk = (c, n) => 'tree' + c + '-m' + n;
+  const feed = (c, n, handle) => ({ id: mk(c, n), videoId: VIDEO, shareId: share(c.toUpperCase()), treeTitle: 'tree ' + c, title: 'clip ' + c + n, note: 'note ' + c + n, startSeconds: 4, endSeconds: 12, owner: { handle } });
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a' }, moments: [feed('d', 1, ''), feed('e', 1, '')] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const c of ['a', 'd', 'e']) {
+    const id = 'tree' + c, subjectId = 'subject-' + c;
+    const moments = [{ id: mk(c, 1), url: 'https://www.youtube.com/watch?v=' + VIDEO, title: 'clip ' + c, note: 'note ' + c, emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null }];
+    assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId, doc: { version: 1, prefs: {}, trees: [{ id, subject: 'x', title: 'tree ' + c, createdAt: stamp, updatedAt: stamp, coverMomentId: mk(c, 1), moments }] }, expectedRevision: 0, clientKey: 'rl-' + id, requestHash: 'h-' + id })).status, 'saved');
+    await server.publish({ subjectId, treeId: id, shareId: share(c.toUpperCase()) });
+  }
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const ACTS = ['rl_play', 'rl_like', 'rl_talk', 'rl_add', 'rl_tree', 'rl_share', 'rl_sound'];
+  for (const [width, height] of [[360, 640], [390, 844], [844, 390], [1366, 768]]) {
+    await p.setViewportSize({ width, height });
+    await dev.go('/v51/reel');
+    await p.waitForFunction(() => !document.getElementById('reel').hidden && !!Reel.now, null, { timeout: 15000 });
+    for (const tall of [false, true]) {
+      await p.evaluate((tall) => document.getElementById('rlCard').classList.toggle('tall', tall), tall);
+      const tag = width + '×' + height + (tall ? ' 세로 영상' : ' 가로 영상');
+      const miss = await p.evaluate((ids) => ids.filter((id) => {
+        const b = document.getElementById(id), r = b.getBoundingClientRect();
+        // 가운데와 네 귀 안쪽까지 그 단추에 닿아야 한다.
+        return r.width < 40 || r.height < 40 || [[.5, .5], [.3, .3], [.7, .3], [.3, .7], [.7, .7]].some(([x, y]) => !b.contains(document.elementFromPoint(r.x + r.width * x, r.y + r.height * y)));
+      }), ACTS);
+      assert.deepEqual(miss, [], tag + ': 닿지 않는 단추 ' + miss.join(', '));
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, tag + ': 가로 넘침 0');
+    }
+    if (width !== 844) continue;
+    // 옆 칸에 여는 판도 화면 안에 있고 닫을 수 있다. 마우스로 실제로 눌러 본다.
+    const loud = await p.locator('#rl_sound').getAttribute('aria-label');
+    await p.locator('#rl_sound').click({ timeout: 3000 });
+    assert.notEqual(await p.locator('#rl_sound').getAttribute('aria-label'), loud, '낮은 화면에서 소리 단추가 눌린다');
+    await p.locator('#rl_add').click({ timeout: 3000 });
+    const box = await p.locator('#rlPanel').boundingBox();
+    assert.ok(box.height >= 200 && box.y >= 0 && box.y + box.height <= height, '판이 화면 안에 있다 ' + JSON.stringify(box));
+    await p.locator('#rlPanel header button').click({ timeout: 3000 });
+  }
+  // 별명 없는 사람의 트리: 트리와 순간에 ⋯ 가 있고, 차단하면 번호로 막힌다.
+  const dots = (q) => q.evaluate(() => ['safeTree', 'safeMoment'].map((id) => !document.getElementById(id).hidden));
+  const open = async (d, key, mine) => { await d.go('/v51/tree?t=' + key); await d.p.waitForFunction((mine) => typeof TreePage === 'object' && TreePage.tree?.mine === mine && !!document.getElementById('safeMoment'), mine, { timeout: 15000 }); };
+  await p.setViewportSize({ width: 390, height: 844 });
+  await open(dev, share('D'), false);
+  assert.deepEqual(await dots(p), [true, true], '별명 없는 사람의 트리에 ⋯');
+  await open(dev, 'treea', true);
+  assert.deepEqual(await dots(p), [false, false], '내 트리에는 없다');
+  // 나도 별명이 없을 때: 남의 트리에는 있고, 내 트리는 공개 주소로 열어도 없다.
+  const d = await playMe(browser, server.origin, 'subject-d', 390); d.go = (path) => d.p.goto(server.origin + path, { waitUntil: 'load' });
+  await open(d, share('E'), false); assert.deepEqual(await dots(d.p), [true, true], '별명 없는 나에게도 남의 트리에는 ⋯');
+  await open(d, share('D'), false); assert.deepEqual(await dots(d.p), [false, false], '공개 주소로 연 내 트리에는 없다');
+  await open(d, 'treed', true); assert.deepEqual(await dots(d.p), [false, false], '내 트리에는 없다');
+  await d.ctx.close();
+  await open(dev, share('D'), false);
+  await p.locator('#safeTree').click(); await p.locator('#safe .sfRow').nth(1).waitFor();
+  await p.locator('#safe .sfRow.stop').click(); await p.locator('#askYes').click();
+  await p.waitForFunction(() => document.getElementById('toast').textContent.includes('차단했어요'), null, { timeout: 8000 });
+  const blocks = await p.evaluate(async () => (await (await fetch('/api/community/me/blocks')).json()).items);
+  assert.deepEqual(blocks.map((b) => b.unnamed), [true], '이름 없는 러비로 차단된다');
+  assert.deepEqual([...dev.errors, ...d.errors], [], '화면 오류 0');
+});

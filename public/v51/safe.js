@@ -17,6 +17,13 @@ const Safe=(()=>{
  const saveComments=()=>{try{sessionStorage.setItem(commentKey,JSON.stringify([...comments]))}catch{}};
  // 별명 없는 사람의 트리는 이름으로 못 가리므로 이 화면에서는 트리 번호로 뺀다. rev 는 가림·차단이 바뀔 때마다 커진다(목록을 새로 받을 때를 안다).
  const gone=new Set();let hidP=null,rev=0;
+ // 별명이 없으면 이름으로 내 것을 가릴 수 없다 — 내가 공개한 트리의 공개 번호로 가린다(못 읽으면 null, 그때는 ⋯ 를 두지 않는다).
+ let ours=null;
+ async function takeOurs(){
+  const list=Store.trees||[],ids=new Set();
+  for(const t of list){const id=await account.treeShare(t.key);if(id)ids.add(id)}   // 공개 번호표는 첫 물음에서 한 번만 받는다
+  ours=ids
+ }
  function takeHides(body){
   hides.tree.clear();hides.moment.clear();hides.owner.clear();
   for(const it of body?.items||[]){
@@ -34,7 +41,8 @@ const Safe=(()=>{
   if(!Store.nick)return Promise.resolve();
   hidP??=Promise.all([
    send('/api/community/me/viewer-hides','GET').then(takeHides).catch(()=>{}),
-   send('/api/community/me/blocks','GET').then(takeBlocks).catch(()=>{})
+   send('/api/community/me/blocks','GET').then(takeBlocks).catch(()=>{}),
+   Store.nick===T('me')?takeOurs().catch(()=>{}):null
   ]);
   return hidP
  }
@@ -158,7 +166,7 @@ const Safe=(()=>{
  }
  function tree(t){
   let b=document.getElementById('safeTree');
-  const show=t&&!t.mine&&!t.mix&&t.key&&t.who&&whoOf(t.who)!==me();
+  const show=others(t);
   if(!b){
    b=dot('sfTree',T('sfReport_tree'),()=>open({kind:'tree',shareId:b.tree.key,who:b.tree.who,text:b.tree.name,after:()=>LT.go('/'),again:()=>LT.go('/tree?t='+encodeURIComponent(b.tree.key))}));
    b.id='safeTree';
@@ -168,7 +176,7 @@ const Safe=(()=>{
  }
  function moment(t,m){
   let b=document.getElementById('safeMoment');
-  const show=t&&m&&!t.mine&&!t.mix&&t.key&&m.momentKey&&t.who&&whoOf(t.who)!==me();
+  const show=others(t)&&!!m?.momentKey;
   if(!b){
    b=dot('',T('sfReport_moment'),()=>{
     const now=b.moment,tree=b.tree;
@@ -189,7 +197,7 @@ const Safe=(()=>{
   li.append(b)
  }
  // 남의 공개 순간인가: 예시 트리와 내 것은 아니다. 별명이 없는 사람의 것도 남의 것이다.
- const others=t=>!!t&&!t.mine&&!t.mix&&!t.shelf&&!!t.key&&(t.who?whoOf(t.who)!==me():Store.nick!==T('me'));
+ const others=t=>!!t&&!t.mine&&!t.mix&&!t.shelf&&!!t.key&&(t.who?whoOf(t.who)!==me():Store.nick!==T('me')||!!ours&&!ours.has(t.key));
  // 순간 카드와 릴에 다는 ⋯. 내 것이면 만들지 않는다.
  function spot(t,m,after,again){
   if(!others(t)||!m?.momentKey)return null;

@@ -285,11 +285,12 @@ test('#1961 paths 로 거른 작은 워크플로: 시험과 시험이 들여오�
   }
 });
 
-test('v5 화면 시험 묶음 넷: 있는 시험 파일이 모두 한 번씩만 돌고, 묶음마다 건너뜀 금지와 5분 한도를 지킨다', () => {
+test('v5 화면 시험 묶음 여섯: 있는 시험 파일이 모두 한 번씩만 돌고, 묶음마다 건너뜀 금지와 5분 한도를 지킨다', () => {
   const read = rel => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
   const text = read('.github/workflows/v5-server-2840.yml').replace(/\r\n/g, '\n');
   const jobs = text.slice(text.indexOf('\njobs:\n')).split(/\n(?=  [\w-]+:\n)/).slice(1);
-  assert.equal(jobs.length, 4, '묶음 넷');
+  assert.equal(jobs.length, 6, '묶음 여섯');
+  assert.deepEqual(jobs.map(job => job.match(/\n    name: (.+)\n/)[1]), ['', ' 2', ' 3', ' 4', ' 5', ' 6'].map(n => '러브트리 5 서버 연결 화면' + n), '쓰던 검사 이름을 지킨다');
   const run = jobs.flatMap(job => (job.match(/^ +node --test .*$/m)?.[0] || '').match(/tests\/\S+\.test\.mjs/g) || []);
   const files = readdirSync(new URL('.', import.meta.url)).filter(name => /^v5-server-browser-2840.*\.test\.mjs$/.test(name)).map(name => 'tests/' + name);
   assert.ok(files.length >= 6);

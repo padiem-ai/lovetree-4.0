@@ -100,7 +100,9 @@ const Reel=(()=>{
    card.classList.add('talking');panel.hidden=false;fit();paintActs();
    if(!reduced())panel.animate([{transform:'translateY(100%)'},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});return true
  }
- function fit(){if(!panel.hidden)panel.style.height=card.getBoundingClientRect().bottom-$('rlSlot').getBoundingClientRect().bottom-10+'px'}
+ // 낮은 가로 화면에서는 판이 영상 옆 칸을 다 쓴다(calm.css).
+ const side=matchMedia('(max-height:600px) and (orientation:landscape) and (min-width:560px)');
+ function fit(){if(!panel.hidden)panel.style.height=side.matches?'':card.getBoundingClientRect().bottom-$('rlSlot').getBoundingClientRect().bottom-10+'px'}
  addEventListener('resize',fit);
  const row=(text,f,small='',cls='')=>{const b=LT.button('row '+cls,'',f);b.append(LT.el('b','',text));if(small)b.append(LT.el('small','',small));return b};
  async function talk(){

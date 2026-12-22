@@ -50,7 +50,7 @@ concurrency:
 permissions:
   contents: read
 
-# 묶음 넷: 여섯 시험 파일을 한 번씩만 나눠 돈다. 묶음마다 5분 한도 안에 들게 오래 걸리는 view·lang-door 는 혼자 둔다(tests/ci-test-coverage.test.mjs 가 빠짐과 겹침을 잡는다).
+# 묶음 여섯: 여섯 시험 파일을 하나씩 나눠 돈다. 묶음마다 5분 한도 안에 든다(tests/ci-test-coverage.test.mjs 가 빠짐과 겹침을 잡는다).
 jobs:
   v5-server-2840:
     name: 러브트리 5 서버 연결 화면
@@ -91,7 +91,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840.test.mjs tests/v5-server-browser-2840-play.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840.test.mjs
           echo "러브트리 5 서버 연결 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-b:
@@ -217,5 +217,89 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-tree.test.mjs tests/v5-server-browser-2840-discover-cup.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-tree.test.mjs
           echo "러브트리 5 서버 연결 화면 4 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+  v5-server-2840-e:
+    name: 러브트리 5 서버 연결 화면 5
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 11
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies
+        run: npm ci
+      - name: Install headless Chromium
+        run: |
+          if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
+            echo "캐시된 Chromium 사용"
+          else
+            attempt=1
+            until npx playwright install --with-deps chromium; do
+              if [ "$attempt" -ge 3 ]; then
+                echo "Playwright 브라우저 설치 3번 모두 실패" >&2
+                exit 1
+              fi
+              attempt=$((attempt + 1))
+              echo "설치 실패 — 15초 뒤 재시도 ($attempt/3)"
+              sleep 15
+            done
+          fi
+      - name: Run LoveTree 5 server connection screen tests 5
+        timeout-minutes: 5
+        env:
+          LT_2840_REQUIRE: '1'
+        run: |
+          start=$(date +%s)
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-play.test.mjs
+          echo "러브트리 5 서버 연결 화면 5 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+  v5-server-2840-f:
+    name: 러브트리 5 서버 연결 화면 6
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 11
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies
+        run: npm ci
+      - name: Install headless Chromium
+        run: |
+          if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
+            echo "캐시된 Chromium 사용"
+          else
+            attempt=1
+            until npx playwright install --with-deps chromium; do
+              if [ "$attempt" -ge 3 ]; then
+                echo "Playwright 브라우저 설치 3번 모두 실패" >&2
+                exit 1
+              fi
+              attempt=$((attempt + 1))
+              echo "설치 실패 — 15초 뒤 재시도 ($attempt/3)"
+              sleep 15
+            done
+          fi
+      - name: Run LoveTree 5 server connection screen tests 6
+        timeout-minutes: 5
+        env:
+          LT_2840_REQUIRE: '1'
+        run: |
+          start=$(date +%s)
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-discover-cup.test.mjs
+          echo "러브트리 5 서버 연결 화면 6 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
