@@ -31,7 +31,7 @@ test('/v5/index.html 이 부르는 파일은 모두 public 안에 있다', async
 
 test('#3063 M0 배포 규칙: /v51/ 미리 보기도 /v5/ 와 같은 방식으로 한 쪽에 모으고 검색에서 뺀다', async () => {
   const rules = (await readFile(new URL('_redirects', root), 'utf8')).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
-  for (const page of [...PAGES, 'trees', 'lovees']) {
+  for (const page of [...PAGES, 'reel', 'trees', 'lovees']) {
     assert.ok(rules.some(([from, to, code]) => from === '/v51/' + page && to === '/v51/' && code === '200'), '/v51/' + page + ' 다시 쓰기');
   }
   assert.ok(rules.some(([from, to, code]) => from === '/v51/p/*' && to === '/v51/' && code === '200'), '/v51/p/* 다시 쓰기');
@@ -66,16 +66,17 @@ test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것�
   for (const name of ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js']) {
     assert.ok(refs.includes('/v5/' + name), '/v5/' + name + ' 를 /v5/ 절대 경로로 부른다');
   }
-  for (const name of ['app.js', 'home.js', 'hero.js', 'library.js', 'hero.css', 'style.css', 'tree.js', 'tree51.css', 'people.js', 'people51.css', 'limone/main.js']) {
+  for (const name of ['app.js', 'home.js', 'hero.js', 'library.js', 'hero.css', 'style.css', 'tree.js', 'tree51.css', 'people.js', 'people51.css', 'limone/main.js', 'browse.js', 'card.js', 'moments.js', 'reel.js', 'search.js']) {
     assert.ok(refs.includes('/v51/' + name), '/v51/' + name + ' 를 /v51/ 절대 경로로 부른다');
   }
-  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'tree.js', 'people.js', 'limone/main.js']) {
+  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'tree.js', 'people.js', 'limone/main.js', 'reel.js']) {
     assert.equal(refs.includes('/v5/' + name), false, '/v5/' + name + ' 대신 /v51/ 갈라진 파일을 부른다');
   }
   assert.ok(v51.includes('/v5/limone/lang/'), 'limone/lang/* 사전도 /v5/ 절대 경로로 부른다');
   assert.equal(v51.includes('/v51/limone/lang/'), false, '사전 복사본을 부르지 않는다');
-  // 3) /v5/index.html 의 화면 칸(id)이 빠지지 않았다. 일부러 뺀 칸이 생기면 이유와 함께 OMITTED 에 적는다(지금은 없음).
-  const OMITTED = {};
+  // 3) /v5/index.html 의 화면 칸(id)이 빠지지 않았다. 일부러 뺀 칸이 생기면 이유와 함께 OMITTED 에 적는다.
+  // rlTrees: 5.1 릴은 트리/순간 전환 대신 목록 단추로 보던 카드 목록에 돌아간다.
+  const OMITTED = { rlTrees: '목록으로 돌아가기' };
   const ids = (html) => new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
   const v51Ids = ids(v51);
   assert.deepEqual([...ids(v5)].filter((id) => !v51Ids.has(id) && !(id in OMITTED)), [], '/v5/ 화면 칸이 /v51/ 에도 있다');
@@ -99,6 +100,31 @@ test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것�
   assert.equal(/\bBASE\b/.test(app.replace(/\/\/.*$/gm, '')), false, '5.1 app.js 는 /v5 BASE 대신 base() 를 쓴다');
   const hero = await readFile(new URL('v51/hero.js', root), 'utf8');
   assert.ok(hero.includes("door.href='/v51/door'") && !hero.includes("'/v5/door'"), '5.1 hero 대문 링크는 /v51/door');
+});
+
+test('#3063 M2 갈라진 목록·릴: /v51/moments·/v51/reel·/v51/trees 는 자기 파일만 쓰고 /v5/ 화면 파일은 그대로 둔다', async () => {
+  const own = ['browse.js', 'card.js', 'moments.js', 'reel.js', 'search.js'];
+  const v51 = await readFile(new URL('v51/index.html', root), 'utf8');
+  const v5 = await readFile(new URL('v5/index.html', root), 'utf8');
+  for (const name of own) {
+    await access(new URL('v51/' + name, root));
+    if (name !== 'reel.js') await assert.rejects(access(new URL('v5/' + name, root)), '공용 /v5/ 에 ' + name + ' 를 두지 않는다');
+  }
+  assert.ok(v5.includes('src="/v5/reel.js"'), '/v5/ 의 릴은 그대로 남는다');
+  for (const part of ['id="moments"', 'id="mmGrid"', 'id="mmChips"', 'id="mmNone"', 'id="rlGrid"', 'id="trFind"', 'id="trSearch"', 'id="trCount"', 'id="trNone"']) {
+    assert.ok(v51.includes(part), '5.1 껍데기에 ' + part);
+  }
+  assert.ok(v51.includes('src="/v51/reel.js"') && !v51.includes('src="/v5/reel.js"'), '릴은 /v51/reel.js 갈라진 것을 쓴다');
+  assert.ok(v51.includes('src="/v51/people.js"'), '러비·사람 모듈은 /v51/people.js 를 쓴다');
+  assert.ok(v5.includes('src="/v5/reel.js"') && v5.includes('id="rlTrees"'), '/v5/ 화면은 바꾸지 않는다');
+  const redirects = await readFile(new URL('_redirects', root), 'utf8');
+  assert.match(redirects, /^\/v51\/reel \/v51\/ 200$/m, '/v51/reel 다시 쓰기');
+  const reel = await readFile(new URL('v51/reel.js', root), 'utf8');
+  assert.ok(reel.includes("$('rlGrid')") && reel.includes('kind===\'cat\'') && reel.includes("'/v51/tree?"), '갈라진 릴은 목록 복귀·카드 차례·/v51/ 공유 주소를 쓴다');
+  const moments = await readFile(new URL('v51/moments.js', root), 'utf8');
+  assert.ok(moments.includes("LT.go('/reel'") && !/account\.rank/.test(moments.replace(/\/\/.*$/gm, '')), '목록은 /reel 로 이어 보고 서버에 없는 기간별 순위를 부르지 않는다');
+  const browse = await readFile(new URL('v51/browse.js', root), 'utf8');
+  assert.ok(browse.includes('firstSavedAt') && browse.includes('Topic.query'), '트리 목록은 담은 날과 검색 규칙을 쓴다');
 });
 
 // #3063: /v51/ 은 /v5/ 를 복사해 갈라진 판이다 — 갈라진 뒤 /v5/ 에만 들어간 고침이 /v51/ 에 빠지지 않게,

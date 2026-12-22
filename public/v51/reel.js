@@ -1,0 +1,200 @@
+'use strict';
+// #3063 M2: /v51/reel — 넘겨 보는 화면. 5 의 reel.js 를 갈라 쓴다.
+// /v51/moments 카드 목록에서 고른 차례(keys·first)만 이어서 본다. 예시·공개 자료 규칙(#2840·#3021)과 담기·댓글·마음은 5 와 같다.
+// 움직임은 4.1 사이트의 쇼츠를 따랐다: 끝나면 저절로 다음, 막힌 영상은 건너뜀, 끝 값이 없으면 30초, 위아래로 밀거나 글쇠로 다음.
+const Reel=(()=>{
+ Object.assign(iconPaths,{
+  leaf:'<path d="M12 21v-9M12 14C6 14 4 10 4 5c5 0 8 3 8 9ZM12 11c0-5 3-7 8-7 0 5-3 8-8 8"/>',share:'<path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v6h14v-6"/>',more:'<path d="M12 5v14M5 12h14"/>',
+  play:'<path d="M8 5v14l11-7Z" fill="currentColor" stroke="none"/>',pause:'<path d="M7 5h3v14H7Zm7 0h3v14h-3Z" fill="currentColor" stroke="none"/>',
+  loud:'<path d="M4 10v4h4l5 4V6L8 10ZM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>',hush:'<path d="M4 10v4h4l5 4V6L8 10ZM17 9.500l5 5m0-5-5 5"/>',up:'<path d="M6 15l6-6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',out:'<path d="M9 5h10v10M19 5 6 18"/>'
+ });
+ const names=[T('remi'),T('rosie'),T('luna'),T('pangi'),T('lime'),T('moni')],page=$('reel'),card=$('rlCard'),panel=$('rlPanel');
+ function updatePlay(){const b=$('rl_play');if(!b)return;const playing=film.playing();b.innerHTML=icon(playing?'pause':'play');const label=playing?T('pause'):T('play2');b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',String(playing));}
+ let trees=[],follows=[],all=[],list=[],real=false,at=0,range={kind:'all'},again=false,loud=true,bad=0,turn=0,open='',locked=0;
+ $('rlGrid').onclick=()=>{if(range.fromGrid&&history.state?.inside)history.back();else LT.swap('/moments')};
+ const now=()=>list[at],lemonKey=t=>'lemon:'+t.characterId;
+ // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤은 우리 단추(#rl_play)로 다룬다(이전·다음 rlUp·rlDown, 닫기는 판 닫기 단추·Esc).
+ const film=makePlayer($('rlSlot'),{quiet:()=>!loud,focusBack:()=>$('rl_play'),state(){updatePlay()},
+   tick(t){bad=0;updatePlay();const m=now()?.clip;if(m)$('rlBar').firstElementChild.style.width=clamp((t-m.start)/(m.end-m.start),0,1)*100+'%'},
+   end(){if(open==='talk'&&$('rlSay')?.value.trim()||again)film.play(now().clip);else next()},
+   fail(){film.drop();const x=now();if(x)x.out=true;if(++bad<12)setTimeout(()=>{if(now()===x&&!page.hidden)step(1,true)},350)}});
+
+ // ---------- 자료 ----------
+ async function load(){
+   const got=Store.nick?await account.browse():{trees:[],shelf:{},follows:[]};follows=got.follows||[];
+   trees=[...SITE.trees.map((t,i)=>({...t,key:'s'+i,shelf:true,owner:lemonKey(t),person:names[LEMONS.indexOf(t.characterId)],artist:t.who,moments:t.moments.map(m=>{const n=got.shelf['s'+i+' '+m.momentKey]||[0,0,false];return {...m,comments:n[0],likes:n[1],liked:n[2]}})})),
+     ...got.trees.map(t=>({...t,owner:t.who,person:t.who,artist:''}))];
+   // #2840 대표 결정: 예시 트리(레몬 친구들)의 순간은 실제 공개 순간과 섞지 않는다. 공개 순간이 하나도 없을 때만 [전체]에 예시를 보인다.
+   // 예시 트리·친구·가수를 골라 들어온 경우(이 트리만·사람·가수)는 고른 것을 그대로 보인다.
+   real=got.trees.some(t=>t.moments.some(m=>!m.out));
+   all=trees.flatMap(t=>t.moments.filter(m=>!m.out).map(m=>({m,t,clip:{...m,end:m.end>m.start?m.end:m.start+30}})));
+   for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
+ }
+ const isMine=x=>x.t.mine,followed=x=>follows.some(f=>f.who===x.t.owner);
+ const tests={all:()=>true,follow:followed,tree:x=>x.t.key===range.key,who:x=>x.t.owner===range.key,cat:x=>range.order.has(x.t.key+' '+x.m.momentKey),artist:x=>range.key.includes(x.t.artist)&&!!x.t.artist};
+ function pour(stay=null){
+   if(range.kind==='cat')range.order=new Map((range.keys||[]).map((k,i)=>[k,i]));
+   // #3021: 예시는 [전체]에서 실제 공개 순간이 하나도 없을 때만 보인다. 사람·팔로우 보기에는 예시를 섞지 않는다.
+   list=all.filter(x=>!x.out&&!(x.t.shelf&&(real?range.kind==='all':range.kind==='who'||range.kind==='follow'))&&tests[range.kind](x));
+   if(range.kind==='tree')list.sort((a,b)=>a.t.moments.indexOf(a.m)-b.t.moments.indexOf(b.m));
+   // 카드 목록에서 고른 차례(cat)·인기 차례대로. first: 누른 순간부터
+   if(range.kind==='cat')list.sort((a,b)=>range.order.get(a.t.key+' '+a.m.momentKey)-range.order.get(b.t.key+' '+b.m.momentKey));
+   at=Math.max(0,stay?list.indexOf(stay):range.kind==='cat'&&range.first?list.findIndex(x=>x.t.key+' '+x.m.momentKey===range.first):0)
+ }
+ function wear(r,stay=null){range=r;pour(stay);shut();if(stay&&list[at]===stay)paint();else show(0)}
+
+ // ---------- 화면 ----------
+ const labels=()=>({all:T('all'),follow:T('loveesIFollow'),tree:T('thisTreeOnly'),who:range.label,cat:range.label,artist:range.key?.length===1?range.key[0]:T('artistMore',range.key?.length)})[range.kind];
+ const act=(k,text,label,on=false)=>{const b=$('rl_'+k);b.innerHTML=icon({like:'heart',talk:'talk',add:'more',tree:'leaf',share:'share',sound:loud?'loud':'hush'}[k]);b.append(LT.el('small','',text));b.ariaLabel=b.title=label;b.setAttribute('aria-pressed',on)};
+ function paint(){
+   const x=now();$('rlEnd').textContent=T('afterX',{x:again?T('repeat'):T('next2')});$('rlRange').textContent=labels();$('rlDone').hidden=!!x;card.classList.toggle('empty',!x);
+   if(!x){film.drop();done();return}
+   const {m,t}=x,line=LT.line(m);
+   card.classList.toggle('tall',!!m.vertical);page.style.setProperty('--wash','url("https://i.ytimg.com/vi/'+m.id+'/mqdefault.jpg")');
+   // #3021: 대문의 예시 트리(레몬 친구)는 실제 회원이 아니다 — 사람 이름 자리에 '러브트리 추천' 표시를 단다.
+   const pick=!!t.shelf;card.classList.toggle('example',pick);card.dataset.example=pick?'1':'';
+   $('rlFace').src=LT.lemon(t.characterId);$('rlPerson').textContent=pick?T('lovetreePick'):t.person;$('rlTree').textContent=t.name;$('rlLine').textContent=line===t.name?'':line;
+   act('like',m.likes||'',T('heart2'),m.liked);act('talk',m.comments||'',T('comment'),open==='talk');act('add','',T('save'),open==='add');act('tree','',T('trees'));act('share','',T('share'));act('sound','',loud?T('mute'):T('soundOn'));
+   $('rlUp').disabled=at===0;updatePlay()
+ }
+ function show(i,way=0){
+   at=i;shut();paint();const x=now();if(!x)return;
+   if(way&&!reduced())for(const n of [$('rlStage'),$('rlFoot')])n.animate([{transform:'translateY('+way*46+'%)',opacity:0},{transform:'none',opacity:1}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
+   film.play(x.clip);const near=list[at+1];if(near)LT.pic(new Image(),near.m)
+ }
+ function step(d,skip=false){
+   if(!skip&&performance.now()<locked)return;locked=performance.now()+420;
+   if(skip&&now()?.out){const i=at;list.splice(i,1);if(i<list.length)show(i,1);else finish();return}
+   if(at+d<0)return;
+   if(at+d<list.length)show(at+d,d);else finish()
+ }
+ const next=()=>step(1,true);
+ // 끝까지 봤다: 전체는 다시 섞어 이어 가고, 좁혀 본 것은 손 흔드는 친구가 알려 준다.
+ function finish(){
+   if(range.kind==='all'&&list.length){show(0,1);return}
+   at=list.length;paint()
+ }
+ function done(){
+   const box=$('rlDone'),follow=range.kind==='follow',img=LT.el('img');img.src=LT.lemon('wave');img.alt='';
+   box.replaceChildren(img,LT.el('strong','',follow&&!follows.length?T('youDontFollowAnyLovees'):follow?T('youveSeenAllTheirMoments'):T('youveSeenItAll')),LT.button('yes',T('seeAll'),()=>wear({kind:'all'})));
+   if(list.length)box.append(LT.button('plain',T('fromTheStart2'),()=>show(0)))
+ }
+
+ // ---------- 아래에서 올라오는 판: 영상은 가리지 않고 계속 보인다 ----------
+ function shut(){open='';panel.hidden=true;card.classList.remove('talking');paintActs()}
+ const paintActs=()=>{for(const k of ['talk','add'])$('rl_'+k).setAttribute('aria-pressed',open===k)};
+ function slide(kind,title,...nodes){
+   if(open===kind){shut();return false}
+   open=kind;const head=LT.el('header');head.append(LT.el('h3','',title),LT.button('plain',T('close'),shut));panel.replaceChildren(head,...nodes);
+   card.classList.add('talking');panel.hidden=false;fit();paintActs();
+   if(!reduced())panel.animate([{transform:'translateY(100%)'},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});return true
+ }
+ function fit(){if(!panel.hidden)panel.style.height=card.getBoundingClientRect().bottom-$('rlSlot').getBoundingClientRect().bottom-10+'px'}
+ addEventListener('resize',fit);
+ const row=(text,f,small='',cls='')=>{const b=LT.button('row '+cls,'',f);b.append(LT.el('b','',text));if(small)b.append(LT.el('small','',small));return b};
+ async function talk(){
+   const x=now(),ul=LT.el('ul','talks'),form=LT.el('form','line2'),input=LT.el('input');
+   input.id='rlSay';input.maxLength=1000;input.placeholder=T('comment');input.ariaLabel=T('comment');input.autocomplete='off';input.readOnly=!Store.nick;input.onclick=()=>{if(!Store.nick)enter()};
+   form.append(input,LT.el('button','yes small',T('post2')));if(!slide('talk',T('comment'),ul,form))return;
+   const draw=rows=>{
+     ul.replaceChildren(...rows.slice().reverse().map(r=>{const li=LT.el('li');li.append(LT.el('b','',r.who),LT.el('p','',r.text));if(r.mine)li.append(LT.button('plain',T('delete'),async()=>{await account.uncomment(r.id);draw(await read())}));return li}));
+     if(!rows.length)ul.append(LT.el('li','nothing',T('noCommentsYet')));x.m.comments=rows.length;act('talk',rows.length||'',T('comment'),true)
+   },read=()=>account.comments(x.t.key,x.m.momentKey);
+   form.onsubmit=async e=>{e.preventDefault();if(!Store.nick){enter();return}const text=input.value.trim();if(!text)return;input.value='';try{await account.comment(x.t.key,x.m.momentKey,text);draw(await read())}catch{LT.toast(T('pleaseTryAgain'))}};
+   try{draw(await read())}catch{}
+ }
+ const spotTree=(t,moments)=>({...t,moments,draft:false,mine:false});
+ const fresh=m=>({...m,momentKey:newKey(),memo:''});
+ // 담기: 순간 하나 / 트리째 → 새 트리 / 내 트리. 담으면 뿌리를 내리며 심어진다.
+ // 남의 공개 트리면 4.1 방문 화면과 같은 저장 길(visit save)로 담는다 — 트리째는 tree/save, 순간 하나는 moments/<id>/save.
+ function plant(t,moments,into,whole=false){
+   const foreign=!t.mine&&!t.shelf&&!t.draft;
+   const work=async()=>{
+     let key;
+     if(foreign){
+       const opt=moments.length===1&&!whole?{momentKey:moments[0].momentKey}:{};
+       if(into)opt.into=into.key;
+       key=(await account.take(t.key,opt)).key
+     }else if(into)key=(await account.add(into.key,moments.map(fresh))).key;
+     else key=(await account.save({name:t.name,kind:'basic',skin:'mind',moments:moments.map(fresh)})).key;
+     await Store.load();return key
+   };
+   shut();film.pause();Planting.start(into?spotTree(into,[...into.moments,...moments]):spotTree({...t,characterId:Store.me?.characterId||t.characterId},moments),work,$('rlSlot'))
+ }
+ function add(){
+   const {m,t}=now(),swap=LT.el('span','swap'),box=LT.el('div','rows');let whole=false;
+   const moments=()=>whole?t.moments.filter(x=>!x.out):[m];
+   const draw=()=>{
+     swap.replaceChildren(...[[T('thisMoment'),false],[T('wholeTree'),true]].map(([text,v])=>{const b=LT.button('',text,()=>{whole=v;draw()});b.setAttribute('aria-pressed',whole===v);return b}));
+     box.replaceChildren(row(T('newTreePlus'),()=>whole&&!t.shelf&&!t.mine?(shut(),film.pause(),LT.take(t,$('rlSlot'))):plant(t,moments(),null,whole),'','bright'),...Store.trees.map(x=>row(x.name,()=>plant(t,moments(),x,whole),LT.count(x.moments.length))))
+   };
+   draw();slide('add',T('save'),swap,box)
+ }
+ function who(){
+   const x=now(),{t}=x,on=followed(x),list2=LT.el('div','rows');
+   list2.append(row(T('visitThisTree'),visit),row(T('onlyThisTree'),()=>wear({kind:'tree',key:t.key},x)),row(T('onlyThisPerson'),()=>wear({kind:'who',key:t.owner,label:t.person},x)));
+   // #3021: 예시 트리의 레몬 친구는 실제 회원이 아니므로 팔로우 단추를 두지 않는다.
+   if(!isMine(x)&&!t.shelf)list2.append(row(on?T('following'):T('followThisPerson'),()=>follow(t.owner,!on),'',on?'on':'bright'));
+   slide('who',t.shelf?T('lovetreePick'):t.person,list2)
+ }
+ function info(){
+   const {m,t,clip}=now(),dl=LT.el('div','facts'),a=LT.el('a','line',T('original'));a.href='https://www.youtube.com/watch?v='+m.id+'&t='+Math.floor(m.start)+'s';a.target='_blank';a.rel='noopener noreferrer';
+   dl.append(LT.el('p','',m.videoTitle||LT.line(m)),LT.el('p','soft',LT.list(LT.time(clip),t.artist,t.name)));dl.append(a);slide('info',T('info'),dl)
+ }
+ function ranges(){
+   const x=now(),box=LT.el('div','rows'),chips=LT.el('div','chips'),picked=new Set(range.kind==='artist'?range.key:[]);
+   const mark=(b,on)=>{if(on)b.classList.add('on');return b};
+   box.append(mark(row(T('all'),()=>wear({kind:'all'},x)),range.kind==='all'),mark(row(T('loveesIFollow'),()=>wear({kind:'follow'})),range.kind==='follow'));
+   if(x)box.append(mark(row(T('thisTreeOnly'),()=>wear({kind:'tree',key:x.t.key},x),x.t.name),range.kind==='tree'));
+   const artists=[...new Set(trees.map(t=>t.artist).filter(Boolean))];
+   chips.append(LT.el('small','',T('addArtists')),...artists.map(a=>{const b=LT.button('chip',a,()=>{picked.has(a)?picked.delete(a):picked.add(a);wear(picked.size?{kind:'artist',key:[...picked]}:{kind:'all'},picked.has(x?.t.artist)?x:null)});b.setAttribute('aria-pressed',picked.has(a));return b}));
+   slide('range',T('whatToWatch'),box,chips)
+ }
+ const visit=()=>{const {m,t}=now();LT.go(t.shelf?'/tree?g='+t.key:'/tree?t='+t.key,{at:m.momentKey,play:true})};
+ // 들어온 뒤에는 보던 순간으로 돌아와 하려던 일을 잇는다.
+ const enter=(then=()=>{})=>LT.join({run:async()=>{await then();return null}});
+ async function follow(owner,on){
+   if(!Store.nick){enter(async()=>{follows=await account.follow(owner,true);LT.toast(T('followed'))});return}
+   try{follows=await account.follow(owner,on);shut();LT.toast(on?T('followed'):T('unfollowed'));if(range.kind==='follow'&&!on){pour(now());paint()}}catch{LT.toast(T('pleaseTryAgain'))}
+ }
+ async function like(){
+   if(!Store.nick){enter();return}
+   const x=now(),on=!x.m.liked;try{x.m.likes=(await account.like(x.t.key,x.m.momentKey,on)).likes;x.m.liked=on;act('like',x.m.likes||'',T('heart2'),on);if(on)$('rl_like').firstElementChild.animate([{scale:1},{scale:1.5},{scale:1}],{duration:340})}catch{LT.toast(T('pleaseTryAgain'))}
+ }
+ $('rl_play').onclick=()=>{const x=now();if(!x)return;if(film.playing())film.pause();else if(film.on)film.resume();else film.play(x.clip);updatePlay()};
+ $('rl_like').onclick=like;$('rl_talk').onclick=talk;$('rl_add').onclick=add;$('rl_tree').onclick=visit;$('rlWho').onclick=who;$('rlInfo').onclick=info;$('rlRange').onclick=ranges;
+ $('rl_share').onclick=()=>{const {m,t}=now();LT.copy(location.origin+'/v51/tree?'+(t.shelf?'g=':'t=')+t.key+'&m='+m.momentKey)};
+ $('rl_sound').onclick=()=>{loud=!loud;film.sound(loud);paint()};
+ $('rlEnd').onclick=()=>{again=!again;paint()};
+ for(const [id,k] of [['rlUp','up'],['rlDown','down']])$(id).innerHTML=icon(k);
+ $('rlUp').onclick=()=>step(-1);$('rlDown').onclick=()=>step(1);
+
+ // ---------- 밀기 · 굴리기 · 글쇠 ---------- (재생기 위의 손짓은 유튜브가 받는다)
+ let from=null,slid=false;
+ page.addEventListener('click',e=>{if(slid){slid=false;e.stopPropagation();e.preventDefault()}},true);
+ page.addEventListener('pointerdown',e=>{slid=false;from=!e.button&&!e.target.closest('#rlPanel,input')?[e.clientX,e.clientY,e.pointerId]:null});
+ page.addEventListener('pointermove',e=>{
+   if(!from||e.pointerId!==from[2])return;const dy=e.clientY-from[1];
+   if(Math.abs(dy)>46&&Math.abs(dy)>Math.abs(e.clientX-from[0])*1.2){from=null;slid=true;step(dy<0?1:-1)}
+ });
+ page.addEventListener('pointerup',()=>from=null);page.addEventListener('pointercancel',()=>from=null);
+ page.addEventListener('wheel',e=>{if(e.target.closest('#rlPanel'))return;e.preventDefault();if(Math.abs(e.deltaY)>12)step(Math.sign(e.deltaY))},{passive:false});
+ document.addEventListener('keydown',e=>{
+   if(page.hidden||e.target.closest?.('input,textarea')||document.querySelector('dialog[open]')||Planting.on||Composer.on)return;
+   if(e.key==='Escape'&&open){shut();return}
+   const d={ArrowDown:1,ArrowRight:1,PageDown:1,ArrowUp:-1,ArrowLeft:-1,PageUp:-1}[e.key];if(d){e.preventDefault();step(d)}
+ });
+ document.addEventListener('visibilitychange',()=>{if(page.hidden)return;if(document.hidden)film.pause();else if(!Planting.on)film.resume()});
+ return {
+   async draw(to=null){
+     const mark=++turn,keep=list.length&&!to?now():null;loud=loud&&!!navigator.userActivation?.hasBeenActive;
+     try{await load()}catch{LT.toast(T('pleaseTryAgain'));return}
+     if(mark!==turn||page.hidden)return;
+     if(to)range=to;else if(!keep)range={kind:'all'};
+     pour();if(keep){const i=list.findIndex(x=>x.m.momentKey===keep.m.momentKey);if(i>=0){if(range.kind==='all'){const [x]=list.splice(i,1);list.unshift(x);at=0}else at=i}}
+     show(at)
+   },
+   person(owner){const label=owner.startsWith('lemon:')?names[LEMONS.indexOf(owner.slice(6))]:owner;LT.go('/reel',{range:{kind:'who',key:owner,label}})},
+   name:owner=>owner.startsWith('lemon:')?names[LEMONS.indexOf(owner.slice(6))]:owner,
+   drop(){++turn;open='';panel.hidden=true;card.classList.remove('talking');film.drop()},rest(){film.pause()},get on(){return !page.hidden},get now(){return now()},get list(){return list},get film(){return film}}
+})();
