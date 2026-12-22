@@ -9,6 +9,9 @@ const ServerApi=(()=>{
  const YT=/(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})(?![\w-])/;
  const SHARE=/^[A-Za-z0-9_-]{20,64}$/;
  const NEXT_KEY='lt5.next';
+ // #3073: 공용 로그인 화면이 지금 화면 언어로 뜨게 lang=xx 를 붙인다(lang.js 의 Lang.now, 여섯 말만).
+ const LOGIN_LANGS=['ko','en','ja','es','pt','th'];
+ const loginLang=()=>{try{return typeof Lang==='object'&&LOGIN_LANGS.includes(Lang.now)?Lang.now:''}catch{return ''}};
  const LEMONS=['wave','heart','sleep','laugh','glasses','phones'];
  // 샘플 규칙이 돌아가는 쪽에서 쓰는 이름. 서버 모드에서 남과 비교하는 일은 없으므로 한 이름이면 된다.
  const ME='me';
@@ -81,8 +84,9 @@ const ServerApi=(()=>{
   if(!e||typeof e!=='object')return null;
   const out={};
   if(typeof e.kind==='string'&&e.kind)out.kind=e.kind;
-  // 서버가 받는 모양 이름만 보낸다(서버 V5_TREE_SKINS 와 같은 목록 — 'path'(길)도 12-20 에 들어갔다).
-  const SKIN_OK=['love','bloom','vine','list','mind','index','cells','board','calendar','lp','book','shelf','statue','wall','path','play','shorts'];
+  // 서버가 받는 모양 이름만 보낸다(서버 V5_TREE_SKINS 와 같은 목록 — 'path'(길)도 12-20 에, 5.1 의 'blossom'(벚꽃)·'starry'(별밤)도 12-22 에 들어갔다).
+  // /v5/ 는 두 모양을 그리지 못해 'love' 로 보여 주지만, 저장된 값은 그대로 다시 보내 덮지 않는다.
+  const SKIN_OK=['love','bloom','vine','list','mind','index','cells','board','calendar','lp','book','shelf','statue','wall','path','play','shorts','blossom','starry'];
   if(typeof e.skin==='string'&&(e.skin===''||SKIN_OK.includes(e.skin)))out.skin=e.skin;
   if(typeof e.genre==='string')out.genre=e.genre;
   if(typeof e.memoOpen==='boolean')out.memoOpen=e.memoOpen;
@@ -466,7 +470,8 @@ const ServerApi=(()=>{
   // 4.x 로그인으로 보낸다. 돌아올 자리는 이 탭에만 적어 둔다(로그인 주소의 next 는 /v5/ 만 받는다).
   // #3063 M0: 5.1 미리 보기(/v51/)에서 들어와도 돌아올 자리를 적어 둔다(back 이 /v51/ 도 받는다).
   try{const here=location.pathname+location.search;if(here.startsWith('/v5/')||here.startsWith('/v51/'))sessionStorage.setItem(NEXT_KEY,here)}catch{}
-  location.assign('/auth/login?next='+encodeURIComponent('/v5/'));
+  const lang=loginLang();
+  location.assign('/auth/login?next='+encodeURIComponent('/v5/')+(lang?'&lang='+lang:''));
   return new Promise(()=>{});
  }
  async function leave(){

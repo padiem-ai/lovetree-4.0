@@ -3,8 +3,8 @@
 // 원래 tests/v5-server-browser-2840.test.mjs 한 파일이던 시험을 CI 파일 시간 초과를 막기 위해 주제별로 옮겼다(시험 내용·기대값은 그대로).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, auditOverlapOwners } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -1028,5 +1028,210 @@ test('#3044 후속 영상 재생 실패 조건(트리): 유튜브가 임베드�
   await p.waitForFunction(() => TreePage.at === 0, null, { timeout: 5000 });
   assert.equal(await p.evaluate(() => TreePage.at), 0, '트리: 이전/다음 단추는 그대로 동작한다');
   assert.deepEqual(dev.errors, [], '트리: 재생 실패 조건 페이지 오류 0');
+  await dev.ctx.close();
+});
+
+// ================= #3063 M4a-1: 러브트리 5.1(/v51/) 트리 화면 바탕 =================
+// /v51/ 의 트리 화면은 /v5/tree.js 를 뼈대로 쓴다. 우리 고침(#2951 #2953 #2954 #2955 #2972 #2978 · 재생 실패 안내 …)이 한 줄도 빠지지 않았는지,
+// 새로 얹은 보기 메뉴 · 전체 보기 · 가운데 작은 창 · 회전 카드 안 재생이 1366·390 에서 눌리는지 본다.
+const V51_NAMES15 = ['나무', '꽃 나무', '밤 덩굴', '재생목록', '마인드맵', '회전 카드', '서른 칸', '보드', '달력', 'LP', '그림책', '서재', '기억조각상', '영상 벽', '길'];
+const save51 = (dev, skin, n = 5, name = '5.1 트리') => dev.p.evaluate(async ({ skin, ms, name }) => (await account.save({ name, skin, moments: ms })).key, { skin, name, ms: Array.from({ length: n }, (_, i) => ({ ...MOMENTS[i % 3], momentKey: 'v51-moment-' + String(i + 1).padStart(5, '0'), note: '순간 ' + (i + 1), videoTitle: '영상 ' + (i + 1) })) });
+const open51 = async (dev, key) => {
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await dev.p.waitForTimeout(250);
+};
+const pickCard51 = (dev, i) => dev.p.evaluate((i) => { document.querySelector('#treeShape .limeBox').shadowRoot.querySelectorAll('[data-pick]')[i].click(); }, i);
+const state51 = (dev) => dev.p.evaluate(() => {
+  const page = document.getElementById('treePage'), root = document.querySelector('#treeShape .limeBox')?.shadowRoot, live = root && root.querySelector('.live');
+  const pop = document.getElementById('bigPop');
+  const where = (el) => !!el && (window.__yt?.players || []).some((p) => !p.destroyed && el.contains(p.iframe));
+  return { at: TreePage.at, held: page.classList.contains('held'), stage: page.classList.contains('bigStage'), wide: page.classList.contains('wide'), big: document.getElementById('seeBig').textContent,
+    popOpen: !!pop && !pop.hidden, inPop: where(pop && pop.querySelector('.bpSlot')), inCard: where(live), inSee: where(document.getElementById('seeSlot')), playing: TreePage.playing,
+    seeShown: getComputedStyle(document.getElementById('see')).display !== 'none' && getComputedStyle(document.getElementById('see')).visibility !== 'hidden', shape: document.getElementById('treeShape').dataset.shape };
+});
+const clean51 = async (dev, label, within = '') => {
+  const a = await dev.p.evaluate(auditOverlapOwners, { within }), b = await dev.p.evaluate(auditHitOwners, { within });
+  assert.deepEqual(a.padSteal.map((x) => x.name), [], label + ': 투명 누름 칸이 이웃을 덮지 않는다');
+  assert.deepEqual(a.blocked.map((x) => x.name), [], label + ': 다른 것이 누름을 가로채지 않는다');
+  assert.deepEqual(a.unreachable, [], label + ': 모든 단추가 눌린다');
+  assert.deepEqual(a.smallFront, [], label + ': 앞에 놓인 단추 누름 칸 44px');
+  assert.deepEqual(b.small, [], label + ': 누름 칸 44px 미만 0');
+  assert.ok(b.overflowX <= 1, label + ': 가로 넘침 0');
+};
+
+test('#3063 M4a-1 /v51/ 트리 화면: /v5/ 의 우리 고침 줄이 하나도 빠지지 않고, 공용 파일은 복사하지 않았다', () => {
+  const v5 = readFileSync(ROOT + 'public/v5/tree.js', 'utf8').split('\n').map((l) => l.trim());
+  const v51 = new Set(readFileSync(ROOT + 'public/v51/tree.js', 'utf8').split('\n').map((l) => l.trim()));
+  const tagged = v5.filter((l) => /#\d{4}/.test(l));
+  assert.ok(tagged.length >= 25, '고침 번호가 적힌 줄을 읽었다: ' + tagged.length);
+  assert.deepEqual(tagged.filter((l) => !v51.has(l)), [], '/v5/tree.js 의 고침 번호 줄이 /v51/tree.js 에 그대로 있다');
+  // 번호가 없는 고침 줄(재생 실패 안내 · 흐르는 댓글 · 옮기기 · 영상 보기 4종)도 같다.
+  const must = ["LT.toast(code===101||code===150?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable'));pass()", 'function spread(len){', 'async function moveTo(target){', 'function setView(v){', 'function translateButton(r,p){', 'function paintAt(){'];
+  const src = readFileSync(ROOT + 'public/v51/tree.js', 'utf8');
+  assert.deepEqual(must.filter((s) => !src.includes(s)), [], '재생 실패 안내·#2951·#2954·#2955·#2953 의 함수가 그대로 있다');
+  const html = readFileSync(ROOT + 'public/v51/index.html', 'utf8');
+  assert.ok(html.includes('<script src="/v51/tree.js"></script>') && html.includes('<link rel="stylesheet" href="/v51/tree51.css">') && html.includes('src="/v51/limone/main.js"'), '/v51/ 이 갈라진 파일만 /v51/ 것으로 부른다');
+  for (const shared of ['player.js', 'server-api.js', 'account.js', 'lang.js', 'store.js', 'site.js', 'limone/lang/ko.js', 'limone/views/kit.js', 'limone/views/board.js', 'limone/views/shelf.js']) {
+    assert.equal(existsSync(ROOT + 'public/v51/' + shared), false, shared + ' 는 /v5/ 것을 그대로 불러 쓴다(복사 금지)');
+  }
+});
+
+test('#3063 M4a-1 /v51/ 트리 화면: 보기 15가지 전환 · 전체 보기 · 가운데 작은 창 · 회전 카드 안 재생(1366·390)', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width });
+    const key = await save51(dev, 'mind', 5);
+    await open51(dev, key);
+    assert.equal(await dev.p.evaluate(() => location.pathname), '/v51/tree', width + ': /v51/ 에서 열렸다');
+    // 1) 보기 메뉴: 그림 + 이름 15개, 모두 눌리고 화면 안, 44px
+    await dev.p.locator('#seeShape').click();
+    await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+    const menu = await dev.p.evaluate(() => {
+      const box = document.getElementById('shapeMenu'), r = box.getBoundingClientRect();
+      const items = [...box.querySelectorAll('button')].map((b) => { const q = b.getBoundingClientRect(), hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return { text: b.textContent, cls: b.className, icon: !!b.querySelector('svg'), w: q.width, h: q.height, hit: hit === b || b.contains(hit) }; });
+      return { items, inside: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 };
+    });
+    assert.deepEqual(menu.items.filter((x) => !x.cls.includes('talk')).map((x) => x.text), V51_NAMES15, width + ': 보기 15가지 이름과 차례');
+    assert.equal(menu.items.filter((x) => x.cls.includes('talk')).length, 1, width + ': 이 순간 댓글 칸(#2972)이 그대로 있다');
+    assert.deepEqual(menu.items.filter((x) => !x.cls.includes('talk') && !x.icon).map((x) => x.text), [], width + ': 보기마다 작은 그림');
+    assert.deepEqual(menu.items.filter((x) => !x.hit).map((x) => x.text), [], width + ': 15가지 모두 누를 수 있다');
+    assert.deepEqual(menu.items.filter((x) => x.w < 43.6 || x.h < 43.6).map((x) => x.text), [], width + ': 메뉴 누름 칸 44px 이상');
+    assert.equal(menu.inside, true, width + ': 메뉴가 화면 안');
+    for (let i = 0; i < menu.items.length; i += 1) {
+      if (menu.items[i].cls.includes('talk')) continue;
+      if (await dev.p.evaluate(() => document.getElementById('shapeMenu').hidden)) await dev.p.locator('#seeShape').click();
+      await dev.p.waitForFunction(() => !document.getElementById('shapeMenu').hidden, null, { timeout: 5000 });
+      await dev.p.locator('#shapeMenu button').nth(i).click();
+      await dev.p.waitForTimeout(180);
+      // 보기가 정말 그려졌는가: 보이는 순간 칸(카드·그림·책)이 하나 이상(그림자 뿌리 안까지 센다). /v5/ 시험의 innerHTML 길이 판정 대신이다.
+      const got = await dev.p.evaluate(() => { const h = document.getElementById('treeShape'), r = h.querySelector('.limeBox')?.shadowRoot; const els = [...h.querySelectorAll('[data-pick], img, .book-slot'), ...(r ? r.querySelectorAll('[data-pick], img, .book-slot') : [])]; return { seen: els.filter((e) => { const b = e.getBoundingClientRect(); return b.width > 4 && b.height > 4; }).length, overflow: document.documentElement.scrollWidth - innerWidth }; });
+      assert.ok(got.seen >= 1 && got.overflow <= 1, width + ': ' + menu.items[i].text + ' 가 그려진다(보이는 순간 ' + got.seen + ', 넘침 ' + got.overflow + ')');
+    }
+    // 2) 회전 카드: 작은 판 → [전체 보기] 에서 재생기가 카드 안에 앉아 소리 없이 돈다. 넘겨도 카드 안, 닫으면 왼쪽 칸에서 같은 순간
+    await dev.p.locator('#seeShape').click();
+    await dev.p.locator('#shapeMenu button', { hasText: '회전 카드' }).click();
+    await dev.p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'index', null, { timeout: 5000 });
+    await dev.p.waitForTimeout(400);
+    await clean51(dev, width + ' 회전 카드(작은 판)');
+    await dev.p.locator('#seeBig').click();
+    await dev.p.waitForFunction(() => document.getElementById('treePage').classList.contains('held') && (window.__yt?.players || []).some((p) => !p.destroyed && document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.live').contains(p.iframe)), null, { timeout: 8000 });
+    let s = await state51(dev);
+    assert.deepEqual([s.held, s.inCard, s.inSee, s.playing, s.big], [true, true, false, true, '✕'], width + ': 회전 카드 전체 보기 — 카드 안에서 재생');
+    await clean51(dev, width + ' 회전 카드(전체 보기)');
+    // 크게 볼 때 영상과 글이 가려지지 않는다: 카드 안 영상 칸 가운데가 영상 자리이고, 정면 카드 한마디가 보인다.
+    await dev.p.waitForFunction(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.live').classList.contains('on'), null, { timeout: 5000 });
+    await dev.p.waitForTimeout(400);
+    // 카드 안 영상 칸(.live)은 누름을 카드에 넘기는 층(pointer-events:none)이라 눌림이 아니라 보임으로 잰다: 켜져 있고 · 화면 안이고 · 정면 카드의 영상 자리를 덮는다.
+    const card = await dev.p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot, live = r.querySelector('.live'), b = live.getBoundingClientRect(), cs = getComputedStyle(live), f = r.querySelector('.page.front .film').getBoundingClientRect(); const top = live.classList.contains('on') && cs.visibility === 'visible' && Number(cs.opacity) > 0.9 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight && Math.abs(b.left - f.left) < 3 && Math.abs(b.top - f.top) < 3 && Math.abs(b.width - f.width) < 4 ? live : null; const w = r.querySelector('.page.front .words b'), q = w.getBoundingClientRect(), wt = r.elementFromPoint(q.left + Math.min(q.width / 2, 20), q.top + q.height / 2); return { video: live.contains(top), words: w.textContent, wordsSeen: !!wt && (w === wt || w.contains(wt)) }; });
+    assert.deepEqual(card, { video: true, words: '순간 1', wordsSeen: true }, width + ': 회전 카드 전체 보기 — 영상 칸과 한마디가 가려지지 않는다');
+    await dev.p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.turns [data-go="1"]').click());
+    await dev.p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
+    await dev.p.waitForTimeout(1300);
+    s = await state51(dev);
+    assert.deepEqual([s.at, s.inCard, s.playing], [1, true, true], width + ': 카드를 넘겨도 카드 안에서 이어 재생');
+    await dev.p.locator('#seeBig').click();
+    await dev.p.waitForFunction(() => !document.getElementById('treePage').classList.contains('held'), null, { timeout: 5000 });
+    await dev.p.waitForTimeout(400);
+    s = await state51(dev);
+    assert.deepEqual([s.at, s.held, s.inCard, s.seeShown, s.big], [1, false, false, true, '전체 보기'], width + ': 전체 보기를 닫아도 같은 순간(2번째)·왼쪽 영상 칸이 돌아온다');
+    // 3) 나무: [전체 보기] → 순간을 누르면 가운데 작은 창, ✕ 로 닫으면 멈추고, 전체 보기를 바꿔도 같은 순간
+    await dev.p.locator('#seeShape').click();
+    await dev.p.locator('#shapeMenu button', { hasText: '나무' }).first().click();
+    await dev.p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'love', null, { timeout: 5000 });
+    await dev.p.locator('#seeBig').click();
+    await dev.p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'), null, { timeout: 5000 });
+    await dev.p.waitForTimeout(500);
+    s = await state51(dev);
+    assert.deepEqual([s.stage, s.wide, s.seeShown, s.at], [true, false, false, 1], width + ': 나무 전체 보기 — 화면 가득(bigStage), 영상 보기 4종의 wide 와 겹치지 않는다');
+    await clean51(dev, width + ' 나무(전체 보기)');
+    // 전체 보기에서 💬 를 누르면 댓글 칸과 입력칸이 가려지지 않고 보인다. 다시 누르면 닫힌다.
+    await dev.p.locator('.wideBar .wTalk').click();
+    await dev.p.waitForFunction(() => !document.getElementById('sidePanel').hidden, null, { timeout: 5000 });
+    const talk = await dev.p.evaluate(() => { const hit = (el) => { const b = el.getBoundingClientRect(), t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return b.width > 10 && (el === t || el.contains(t)); }; return { panel: hit(document.getElementById('sidePanel')), input: hit(document.getElementById('sayText')) }; });
+    assert.deepEqual(talk, { panel: true, input: true }, width + ': 전체 보기 💬 — 댓글 칸과 입력칸이 가려지지 않는다');
+    await dev.p.locator('.wideBar .wTalk').click();
+    await dev.p.waitForTimeout(250);
+    await pickCard51(dev, 3);
+    await dev.p.waitForFunction(() => { const p = document.getElementById('bigPop'); return p && !p.hidden && (window.__yt?.players || []).some((x) => !x.destroyed && p.querySelector('.bpSlot').contains(x.iframe)); }, null, { timeout: 8000 });
+    s = await state51(dev);
+    assert.deepEqual([s.popOpen, s.inPop, s.at, s.playing], [true, true, 3, true], width + ': 순간을 누르면 가운데 작은 창에서 튼다');
+    await clean51(dev, width + ' 작은 창', '#bigPop');
+    const pop = await dev.p.evaluate(() => { const slot = document.querySelector('#bigPop .bpSlot'), b = slot.getBoundingClientRect(), top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); const w = document.querySelector('#bigPop .bpWords b'), q = w.getBoundingClientRect(), wt = document.elementFromPoint(q.left + Math.min(q.width / 2, 20), q.top + q.height / 2); return { video: slot.contains(top), words: w.textContent, wordsSeen: w === wt || w.contains(wt), inView: b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth }; });
+    assert.deepEqual(pop, { video: true, words: '순간 4', wordsSeen: true, inView: true }, width + ': 작은 창의 영상과 한마디가 화면 안에서 가려지지 않는다');
+    await dev.p.locator('#bigPop .bpX').click();
+    await dev.p.waitForFunction(() => document.getElementById('bigPop').hidden, null, { timeout: 5000 });
+    s = await state51(dev);
+    assert.deepEqual([s.popOpen, s.playing, s.at], [false, false, 3], width + ': ✕ 로 닫으면 멈추고 같은 순간');
+    await dev.p.locator('#seeBig').click();
+    await dev.p.waitForFunction(() => !document.getElementById('treePage').classList.contains('bigStage'), null, { timeout: 5000 });
+    s = await state51(dev);
+    assert.deepEqual([s.stage, s.seeShown, s.at], [false, true, 3], width + ': 전체 보기를 닫아도 같은 순간(4번째)');
+    assert.deepEqual(dev.errors, [], width + ': /v51/ 트리 화면 오류 0');
+    await dev.ctx.close();
+  }
+});
+
+test('#3063 M4a-1 /v51/ 트리 화면: 우리 고침이 /v51/ 에서도 지켜진다 — #2951·#2955·#2972·#2954·#2978·재생 실패 101·150', { skip: REQUIRE ? false : skip, timeout: 280000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  const key = await save51(dev, 'love', 3, '고침 트리');
+  await save51(dev, 'love', 1, '받는 트리');
+  await open51(dev, key);
+  // #2951: 끝 ↔ 처음 넘기기 · 번호 판
+  await p.locator('#seePrev').click();
+  await p.waitForFunction(() => TreePage.at === 2, null, { timeout: 5000 });
+  await p.locator('#seeNext').click();
+  await p.waitForFunction(() => TreePage.at === 0, null, { timeout: 5000 });
+  await p.locator('#seeAt').click();
+  assert.equal(await p.evaluate(() => document.querySelectorAll('#atMenu button').length), 3, '#2951: 번호 판에 순간 수만큼 번호');
+  await p.locator('#atMenu button').nth(2).click();
+  await p.waitForFunction(() => TreePage.at === 2, null, { timeout: 5000 });
+  // #2955: 영상 보기 4종이 그대로 있고, 전체 보기와 클래스가 섞이지 않는다
+  await p.locator('#seeViewWide').click();
+  assert.equal(await p.evaluate(() => document.getElementById('treePage').classList.contains('wide')), true, '#2955: 넓게 보기는 wide');
+  await p.locator('#seeBig').click();
+  await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'), null, { timeout: 5000 });
+  assert.equal(await p.evaluate(() => document.getElementById('treePage').classList.contains('bigStage') && document.getElementById('treePage').classList.contains('wide')), true, '#2955: 전체 보기(bigStage)는 넓게 보기(wide) 설정을 지우지 않는다');
+  await p.locator('#seeBig').click();
+  await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('bigStage'), null, { timeout: 5000 });
+  await p.locator('#seeViewNormal').click();
+  assert.deepEqual(await p.evaluate(() => ['seeViewNormal', 'seeViewWide', 'seeViewSolo', 'seeFs'].map((id) => !!document.getElementById(id))), [true, true, true, true], '#2955: 보통·넓게·영상만·전체 화면 단추');
+  // #2972: 흐르는 댓글 끄기 · 보기 바꾸기의 "이 순간 댓글"
+  await p.locator('#say [data-strip=flow]').click();
+  assert.equal(await p.evaluate(() => document.getElementById('band').hidden), true, '#2972: 켜진 칸을 다시 누르면 흐르는 댓글이 꺼진다');
+  await p.locator('#say [data-strip=flow]').click();
+  await p.locator('#seeShape').click();
+  await p.locator('#shapeMenu .talk').click();
+  await p.waitForFunction(() => !document.getElementById('sidePanel').hidden, null, { timeout: 5000 });
+  // #2954 · #2978: ⋯ 로 가운데 순간을 다른 트리로 옮겼다가 되돌리면 같은 자리
+  await p.locator('#seeTalk').click();
+  await p.locator('#seePrev').click();
+  await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
+  const want = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
+  await p.locator('#seeMenu').click();
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['다른 트리로 옮기기', '지우기'], '#2954: ⋯ 메뉴');
+  await p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
+  await p.locator('#momentMenu button', { hasText: '받는 트리' }).click();
+  await p.waitForFunction(() => TreePage.tree.moments.length === 2, null, { timeout: 8000 });
+  await p.locator('#toast button').click();
+  await p.waitForFunction(() => TreePage.tree.moments.length === 3, null, { timeout: 8000 });
+  assert.deepEqual(await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), want, '#2978: 되돌리면 원래 자리(가운데)');
+  // 재생 실패: 101(재생 불가 요청) · 150(임베드 거절)은 "여기서는 재생이 막힌 영상이에요", 그 밖은 "볼 수 없는 영상이에요"
+  const failMsg = async (code) => {
+    await p.evaluate((code) => { window.__yt.fail = true; window.__yt.failCode = code; document.getElementById('toast').textContent = ''; }, code);
+    await p.evaluate(() => TreePage.play(TreePage.tree.moments[0].momentKey));
+    await p.waitForFunction(() => /막힌 영상이에요|볼 수 없는 영상이에요/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 8000 });
+    return p.evaluate(() => document.getElementById('toast').textContent);
+  };
+  for (const code of [101, 150]) assert.match(await failMsg(code), /여기서는 재생이 막힌 영상이에요/, '재생 실패 ' + code + ' 안내');
+  await p.evaluate(() => { TreePage.tree.moments.forEach((m) => { m.out = false; }); });
+  assert.match(await failMsg(2), /볼 수 없는 영상이에요/, '그 밖의 재생 실패 안내');
+  assert.deepEqual(dev.errors, [], '/v51/ 우리 고침 확인 화면 오류 0');
   await dev.ctx.close();
 });

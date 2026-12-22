@@ -11,6 +11,8 @@ main{display:block}
 #family{padding-top:22px}
 #bell b{position:absolute;right:-6px;top:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#fa699b;color:#fff;font-size:12px;line-height:19px;text-align:center}#bell svg{width:20px;height:20px}
 #account{white-space:nowrap}
+/* #3073: 사람 그림은 좌은 머리줄(600px 이하)에서만 보인다 — 넓은 화면은 글자만 있는 알약 그대로 */
+#account .accountUser{display:none;width:19px;height:19px;flex:none}
 /* 그림 위에는 글을 얹지 않는다 */
 .frame>img{inset:0;height:100%;transform:none}.stack .frame>img{inset:0;height:100%}
 .node u{top:calc(100% - 4px);translate:-50% 0}.vinyl .node u,.rom .node u,.volume .node u,.leafday .node u{display:none}.slip{display:none}
@@ -126,7 +128,18 @@ main{display:block}
 @media(max-width:600px){
  /* #3045: 좁은 머리줄은 좌우 여백을 19→10px 로 줄여(14px 확보) 누름 칸을 넓혀도 단추들이 서로 닿지 않게 한다. */
  #mast{height:66px;padding-inline:10px}#mast nav{gap:8px}.logo{font-size:23px;gap:4px}.logo img{height:30px;width:30px}
- #account{margin-left:0;height:36px;font-size:14px;padding:0 16px}
+ #account{margin-left:0}
+ /* #3073: 좁은 대문 머리줄 — 여섯 말과 글꼴 폭이 달라져도(넓은 대체 글끔) 넘침·겹침 0.
+    로고는 그림만 남기고(44px 누름 칸, 홈 머리줄 #3055 와 같은 규칙), 로고·메뉴 사이에 고정 틈을 둔다.
+    로그인(내 공간) 단추는 긴 말(태국어·일본어 등)에서 글자가 길어지지 않도록 사람 그림만으로 두고(여섯 말이 같은 모양, 모양은 #mast nav .circle 과 같은 동그라미) 글은 읽기 이름에 둔다. */
+ #mast{gap:10px}
+ #mast .logo{font-size:0;gap:0;min-width:44px;min-height:44px;justify-content:center}
+ #mast nav{gap:10px}
+ #mast .to41{padding:0 8px}
+ #account{width:35px;height:35px;min-width:35px;padding:0;justify-content:center;gap:0;font-size:0}
+ #account::after{inset:-5.5px}
+ #account .accountUser{display:block}
+ #account .accountSay{display:none}
  .land .sky figure:nth-child(n){border-radius:16px;padding:3px}
  .sky figure button,.sky figure .frame{border-radius:13px}
  .intro{--size:11.4vw}
@@ -157,7 +170,20 @@ main{display:block}
 @media(max-width:600px){#mast .to41{font-size:12px;padding:0 10px;height:44px}#mast .to41::after{top:0;bottom:0}}
 
 /* #3000: 대문 머리줄의 언어 고르기 단추 */
-#mast #langGo,#mast [data-lang-go]{font-size:12px;font-weight:760;letter-spacing:-.02em}
+/* #3073: 지구본 그림 + 지금 언어 이름(자기 말로) 알약 단추. 좀은 머리줄(600px 이하)은 지구본만(35px 동그라미, ::after 로 누름 칸 46px). */
+#mast #langGo,#mast [data-lang-go]{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:auto;min-width:44px;height:38px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:760;letter-spacing:-.02em;white-space:nowrap}
+#mast [data-lang-go] .langGlobe{width:17px;height:17px;flex:none}
+@media(max-width:600px){#mast #langGo,#mast [data-lang-go]{gap:0;width:35px;min-width:0;height:35px;padding:0}#mast [data-lang-go] .langName{display:none}}
+/* #3073: 아주 좁은 머리줄(380px 이하)은 자리가 모자라 오른쪽 계정 단추가 밖으로 넘쳤다(360px). 여백·간격을 줄이고 두 동그라미 단추를 33px 로 하고 ::after 를 7px 넓혀 누름 칸 45px 을 지킨다. */
+@media(max-width:380px){
+ #mast{gap:8px;padding-inline:8px}
+ #mast nav{gap:13px}
+ #mast nav .circle,#mast [data-lang-go]{width:33px;height:33px}
+ #mast nav .circle::after{inset:-7px}
+ #mast .to41{padding:0 6px}
+ #account{width:33px;height:33px;min-width:33px}
+ #account::after{inset:-7px}
+}
 /* #3063 M0: 대문 머리줄 판 고르기 — 넓은 화면 알약 셋. 좁은 대문 머리줄은 이미 꽉 차서(#3045) 대문에서는 넓은 화면에만 둔다. */
 #mast .verSwitch{display:inline-flex;align-items:center;gap:6px;flex:none}
 #mast .verSwitch>a{box-sizing:border-box;position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:28px;padding:0 8px;border-radius:99px;border:1px solid currentColor;font-size:12px;font-weight:680;color:inherit;text-decoration:none;white-space:nowrap;flex:none}

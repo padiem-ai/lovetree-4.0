@@ -2340,3 +2340,7 @@ html:not([data-lt-auth-phase=pending][data-lt-auth-hint=in]) body .app-header .h
 @media(min-width:521px) and (max-width:780px){ html:not([data-lt-auth-phase=pending][data-lt-auth-hint=in]) body .app-header .header-actions>.account-slot:has(>#account-entry:not([hidden])){min-width:76px} }
 @media(min-width:781px){ html:not([data-lt-auth-phase=pending][data-lt-auth-hint=in]) body .app-header .header-actions>.account-slot:has(>#account-entry:not([hidden])){min-width:80px} }
 @media(min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){ html:not([data-lt-auth-phase=pending][data-lt-auth-hint=in]) body .app-header .header-actions>.account-slot:has(>#account-entry:not([hidden])){min-width:76px} }
+
+/* 넓은 대체 글자에서도 새 소식 카드의 글이 단추를 카드 밖으로 밀지 않게: 글이 남는 자리만 차지하고 넘치면 말줄임, 단추 줄은 제 폭을 지킨다. */
+.updates-card-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.updates-card-actions{flex:none}

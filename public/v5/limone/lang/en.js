@@ -1360,7 +1360,7 @@ globalThis.LANG={
  "menuPlay.past":"Memory rewind",
  "menuPlay.talk":"Lovee Talk",
  "menuPlay.stop":"Where will you stop?",
- "menuPlay.relay":"Tree we grow together",
+ "menuPlay.relay":"We grow a tree",
  "verPick":"Choose a version",
  "verShort":"ver.",
  "ver5Name":"LoveTree 5",

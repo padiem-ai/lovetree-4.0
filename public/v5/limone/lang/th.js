@@ -383,7 +383,7 @@ globalThis.LANG={
  "aLeafForEveryLaugh":"ขำทีได้ใบ ㅋ หนึ่งใบ",
  "whatAChoiceJungKook":"ทางเลือกแบบนี้ · จองกุก",
  "fromNowBackToDebut":"จากตอนนี้ย้อนไปเดบิวต์",
- "findYourTasteTwin":"หา Lovey รสนิยมเดียวกัน",
+ "findYourTasteTwin":"Lovey ใจตรงกัน",
  "loveesWhoStoppedAtThe":"Lovey ที่หยุดวินาทีเดียวกัน",
  "theMomentYouLaughedGrows":"โมเมนต์ที่ขำกลายเป็นผลลูกใหญ่",
  "howDidWeMeetHere":"เรามาเจอกันตรงนี้ได้ยังไง",
