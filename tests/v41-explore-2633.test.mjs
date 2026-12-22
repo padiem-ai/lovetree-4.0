@@ -811,3 +811,56 @@ for (const [width, height] of [[1280, 900], [390, 844]]) for (const lang of ['',
     }, { width, height, lang, cards, people: explorePeople(3), ownHandle: 'owner3', follows: [], member: true });
   });
 }
+
+// #3074: 목록이 다시 그려지는 순간에 눌러도 방문 화면이 열린다(누름이 사라지지 않는다).
+test("#3074 목록이 다시 그려지는 순간 눌러도 방문 화면이 열린다", browserTest, () => withExploreFixture(async ({ page }) => {
+  const card = page.locator("#community-list .community-card").first();
+  const box = await card.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // 누른 채로 목록을 다시 그린다(정렬을 바꿔 새 목록을 받는다).
+  await page.evaluate(() => {
+    const select = document.getElementById("community-sort");
+    if (select) { select.value = select.options[1]?.value || select.value; select.dispatchEvent(new Event("change", { bubbles: true })); }
+  });
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await page.waitForFunction(() => location.hash.startsWith("#visit/") && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+  assert.match(await page.evaluate(() => location.hash), /^#visit\//, "다시 그려지는 순간에 눌러도 방문 화면이 열린다");
+}));
+
+// #3074: 공유 읽기가 실패하면 안내와 [다시 시도]가 나오고, 누르면 방문 화면이 열린다.
+test("#3074 공유 읽기가 실패하면 안내와 다시 시도가 나온다", browserTest, () => withExploreFixture(async ({ page, context }) => {
+  let fail = true;
+  await context.route("**/api/public/visits/**", route => fail
+    ? route.fulfill({ status: 500, json: { error: { code: "server_error" } } })
+    : route.fallback());
+  await page.locator("#community-list .community-card").first().click();
+  const retry = page.locator("#empty-share-retry");
+  await retry.waitFor({ state: "visible", timeout: 8000 });
+  assert.match(await page.locator("#empty h1").innerText(), /불러오지 못했어요/);
+  fail = false;
+  await retry.click();
+  await page.waitForFunction(() => location.hash.startsWith("#visit/") && window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+  await page.waitForFunction(() => document.getElementById("empty")?.hidden === true, null, { timeout: 8000 });
+  assert.equal(await page.locator("#empty").isVisible(), false, "다시 시도로 방문 화면이 열리면 안내가 사라진다");
+}));
+
+// #3074: 카드를 누르면 곧바로 여는 중 안내가 보이고 둘러보기 창이 닫힌다(응답을 기다리는 동안).
+test("#3074 카드를 누르면 바로 여는 중 안내가 보인다", browserTest, () => withExploreFixture(async ({ page, context }) => {
+  await context.route("**/api/public/visits/**", async route => {
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    await route.fallback();
+  });
+  await page.locator("#community-list .community-card").first().click();
+  await page.waitForFunction(() => location.hash.startsWith("#visit/"), null, { timeout: 8000 });
+  const loading = await page.evaluate(() => ({
+    panelOpen: !!document.querySelector("#community-panel")?.open,
+    emptyShown: document.getElementById("empty")?.hidden === false,
+    title: document.querySelector("#empty h1")?.textContent || ""
+  }));
+  assert.equal(loading.panelOpen, false, "누르면 둘러보기 창이 닫힌다");
+  assert.equal(loading.emptyShown, true, "여는 동안 안내 화면이 보인다");
+  assert.match(loading.title, /펼치고 있어요/, "여는 중 안내 문구가 보인다");
+  await page.waitForFunction(() => window.LT41?.visitReadOnly === true, null, { timeout: 8000 });
+}));

@@ -316,6 +316,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const paintSeenProgress=()=>{if(!totalVisible||!items.length){seenProgress.hidden=true;return;}seenProgress.hidden=false;seenProgress.textContent=t(peopleShown?'discover.seenPeople':'discover.seenProgress',{total:totalVisible,seen:Math.min(items.length,totalVisible)});};
  let returnScrollTop=null;
  let visitReturn=null;
+ // #3074: 누르고 있는 카드 — 목록이 다시 그려져 카드가 사라져도 누름을 잃지 않게 적어 둔다.
+ let pressedCard=null;
  let visitScrollToken=0;
  let visitAnchorCleanup=null;
  let treesLoaded=false;
@@ -1235,16 +1237,45 @@ if(Array.isArray(state.list)){draw();return;}
    // #2730: pointerdown은 :focus로 글자가 풀리기 전의 카드·스크롤 자리다. 키보드 실행은 onclick에서 보완한다.
    visitReturn={hash:hashNow(),scrollTop:dialog.scrollTop,shareId:item.shareId,cardTop:article.getBoundingClientRect().top};
   };
-  opener.addEventListener('pointerdown',()=>{if(onVisitTree)rememberVisit();});
-  opener.onclick=()=>{
+  // #3074: 누름은 카드 전체(article)가 받는다. 목록이 다시 그려지면 카드가 새것으로 바뀌어
+  // 단추(opener)에만 걸어 둔 처리기가 사라지고, 그래서 누른 것이 아무 일도 하지 않았다.
+  // 카드 안의 다른 조작 요소(주인 줄 링크·그림 다시 시도 단추)는 그대로 둔다.
+  const ownControl=target=>{
+   const hit=target?.closest?.('a[href],button,input,select,textarea,summary,[role="button"]');
+   return !!hit&&hit!==article&&hit!==opener;
+  };
+  const openCard=event=>{
+   if(ownControl(event?.target))return;
+   if(pressedCard)pressedCard.consumed=true;
+   pressedCard=null;
    if(onVisitTree){
     if(visitReturn?.shareId!==item.shareId||visitReturn?.hash!==hashNow())rememberVisit();
     onVisitTree(item,visitEntryRoute(item.shareId,{view:discoverViews.view()}));
    }
    else openPreview(item);
   };
+  article.addEventListener('pointerdown',event=>{if(ownControl(event.target))return;if(onVisitTree){rememberVisit();pressedCard={shareId:item.shareId,item,article,consumed:false};}});
+  // 시험 하네스는 카드의 onclick을 직접 부른다 — 같은 처리를 속성으로도 둔다.
+  article.onclick=openCard;
   if(personFresh)article.append(el('span','community-card-fresh',personFresh));
   return article;
+ }
+ // #3074: 목록이 다시 그려지는 순간에 누르면 누른 카드가 새 카드로 바뀌어 click 이 오지 않는다(누름이 사라졌다).
+ // pointerup 에서 아직 누름이 남아 있으면(click 이 안 왔으면) 그 카드를 그대로 연다.
+ const releasePressed=()=>{
+  const held=pressedCard;
+  if(!held)return;
+  setTimeout(()=>{
+   if(pressedCard!==held||held.consumed)return;
+   pressedCard=null;
+   if(onVisitTree)onVisitTree(held.item,visitEntryRoute(held.item.shareId,{view:discoverViews.view()}));
+   else openPreview(held.item);
+  },0);
+ };
+ // 시험 하네스는 globalThis.document를 최소 개체로 바꾼다 — 없는 찾기 함수는 건너뛴다.
+ if(typeof document.addEventListener==='function'){
+  document.addEventListener('pointerup',releasePressed,true);
+  document.addEventListener('pointercancel',()=>{pressedCard=null;},true);
  }
  // #1443 3단계: 숫자가 바뀌어 창을 다시 그려도 ⋯(즐겨찾기 자리)는 열린 채, 초점은 누른 단추 자리에 둔다.
  function repaintPreview(target,focusedAction){
