@@ -311,6 +311,7 @@ test('기록 기준표의 칸이 코드에 남아 있다', async () => {
   }
   const api = await readFile(ROOT + 'public/v5/server-api.js', 'utf8');
   if (!api.includes('cut(it.note,160)')) bad.push('둘러보기 표시 자르기 없음');
+  if (!md.includes('원래 트리가 메모를 열지 않았고 받는 트리가 메모를 열었으면')) bad.push('옮기기 문단에 메모 규칙이 없다');
   assert.deepEqual(bad, []);
 });
 
@@ -425,8 +426,16 @@ test('기록 기준표: 저장 길마다 고친 칸 말고는 그대로다', asy
   const afterMomentMove = await snap(server, seeded.client, seeded.subject);
   assert.equal(afterMomentMove.rawTree.moments.some((moment) => moment.id === B), false);
   assert.ok(afterMomentMove.other.tree.moments[B], '옮긴 순간은 받는 트리 작업 기록에 있다');
-  assert.deepEqual(afterMomentMove.rawExtras.moments[B], beforeDelete.rawExtras.moments[B], '4.1 이 순간을 옮겨도 5 값은 원래 트리 줄에 남는다');
-  assert.equal(afterMomentMove.other.extras.moments[B], undefined, '받는 트리의 5 값에는 그 순간이 생기지 않는다');
+  assert.equal(afterMomentMove.rawExtras.moments[B], undefined, '4.1 이 순간을 옮기면 5 값은 원래 트리에서 빠진다');
+  assert.deepEqual(afterMomentMove.other.extras.moments[B], beforeDelete.rawExtras.moments[B], '받는 트리의 5 값으로 그 순간이 옮겨 간다');
+  assert.deepEqual(afterMomentMove.rawExtras.looks, beforeDelete.rawExtras.looks, '보는 방식의 순간 번호는 원래 트리에 남는다');
+  assert.equal(afterMomentMove.rawExtras.stayMomentKey, beforeDelete.rawExtras.stayMomentKey, '머무는 순간은 원래 트리에 남는다');
+  assert.deepEqual(afterMomentMove.rawExtras.loose, beforeDelete.rawExtras.loose, '떼어 둔 메모의 순간 번호는 원래 트리에 남는다');
+  assert.deepEqual(afterMomentMove.other.extras.looks, {}, '받는 트리는 보는 방식을 받지 않는다');
+  assert.equal(afterMomentMove.other.extras.stayMomentKey, '', '받는 트리는 머무는 순간을 받지 않는다');
+  assert.deepEqual(afterMomentMove.other.extras.loose, [], '받는 트리는 떼어 둔 메모를 받지 않는다');
+  assert.equal(afterMomentMove.other.extras.skin, 'mind', '받는 트리의 모양은 그대로다');
+  assert.ok(afterMomentMove.other.extras.moments[OTHER_M], '받던 트리에 있던 순간 값은 그대로다');
   await editWorkspace(seeded.client, (doc) => ({ ...doc, trees: doc.trees.filter((tree) => tree.id !== OTHER) }));
   const afterTreeDelete = await snap(server, seeded.client, seeded.subject);
   assert.equal(await server.extrasRepo.get({ productId: PRODUCT, subjectId: seeded.subject, treeId: OTHER }), null, '트리를 지우면 그 트리의 5 값 줄도 지워진다');

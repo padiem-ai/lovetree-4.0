@@ -144,7 +144,7 @@
 | `loose.memoKey` | 떼어 둔 메모 번호 | tree-extras | 1자에서 80자 | 없음 / 읽고 고침 / 같음 | 주인만 | `server/v5-tree-extras-service.js` `memoKey` |
 | `loose.text` | 떼어 둔 메모 글 | tree-extras | 글. 2000자 | 없음 / 읽고 고침 / 같음 | 주인만 | `server/v5-tree-extras-service.js` `raw.text` |
 | `loose.from` | 메모를 떼어 낸 순간 | tree-extras | 순간 번호 또는 빈 값 | 없음 / 읽고 고침 / 같음 | 주인만 | `server/v5-tree-extras-service.js` `raw.from` |
-| `extras.moments` | 순간별 5 값 | tree-extras | 순간 번호에서 아래 칸으로. 그 트리에 없는 번호는 빠진다 | 없음 / 읽고 고침 / 같음 | 아래 칸을 따른다 | `server/v5-tree-extras-service.js` `MOMENT_KEYS` |
+| `extras.moments` | 순간별 5 값 | tree-extras | 순간 번호에서 아래 칸으로. 5 저장 때 그 트리에 없는 번호는 빠진다. 작업 기록이 다른 트리로 옮기면 그 순간의 값은 받는 트리로 간다. 원래 트리가 메모를 열지 않았고 받는 트리가 열었으면 메모와 줄 시각은 빼고, 메모는 원래 트리의 떼어 둔 메모에 순간 번호와 함께 남긴다 | 없음 / 읽고 고침 / 같음 | 아래 칸을 따른다 | `server/v5-tree-extras-service.js` `MOMENT_KEYS` |
 | `moment.start` | 소수 구간 시작 | tree-extras | 0 이상 수. 소수 둘째 자리. 끝은 360000 안 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `'start', 'hit', 'end'` |
 | `moment.hit` | 멈추는 지점 | tree-extras | 시작과 끝 사이. 작업 기록에는 없다 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `'start', 'hit', 'end'` |
 | `moment.end` | 소수 구간 끝 | tree-extras | 시작보다 큼. 통째이면 0 일 수 있다 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `'start', 'hit', 'end'` |
@@ -184,6 +184,8 @@
 순서. 구조의 기준은 parentId 와 순간 배열의 차례다. looks.shown 과 looks.shownFrom 은 가지가 있는 트리에서 보여 주는 차례다. shownFrom 이 지금 작업 기록의 걸음과 다르면 그 shown 은 따르지 않는다. shown 으로 parentId 를 다시 쓰지 않는다. 가지가 없는 한 줄은 5 에서 차례를 바꾸면 이전 순간도 그 줄에 맞춘다.
 
 구간. 소수 시작, 멈춤, 끝이 작업 기록의 정수와 아직 맞으면 tree-extras 가 기준이다. 맞다는 것은 시작의 내림이 정수 시작과 같고, 끝의 올림이 정수 끝과 맞는 것이다. 그때 소수를 정수로 덮지 않는다. 4.1 이 정수를 바꾸면 그 다음 5 저장부터는 정수를 따른다. 멈춤 지점은 tree-extras 에만 있다.
+
+순간을 다른 트리로 옮기기. 작업 기록을 저장할 때 같은 순간 번호가 한 트리에서 빠지고 다른 한 트리에 생기며 만든 시각이 같으면, 그 순간의 값만 같은 저장 안에서 받는 트리로 옮긴다. 받는 트리에 그 번호가 이미 있으면 덮지 않고 원래 트리의 값만 뺀다. 만든 시각이 다르면 삭제하고 같은 번호로 다시 만든 것으로 보아 옮기지 않는다. 원래 트리가 메모를 열지 않았고 받는 트리가 메모를 열었으면 메모와 줄 시각은 받는 트리로 가지 않고, 메모는 원래 트리의 떼어 둔 메모에 순간 번호와 함께 남긴다. 떼어 둔 메모가 200개이거나 글이 2000자를 넘으면 그 메모는 원래 순간 값에 그대로 남는다. 두 트리가 모두 메모를 열었거나 받는 트리가 메모를 열지 않았으면 메모도 함께 옮긴다. 트리 공개 여부는 보지 않는다. looks 의 순간 번호, stayMomentKey, 이미 있던 loose.from 은 원래 트리에 둔다. 순간만 삭제하면 값은 줄에 남고, 되돌리면 다시 보인다.
 
 제목. 사람이 적은 제목의 기준은 moment.title 80자다. 영상 제목의 기준은 media.title 240자다. 5 의 videoTitle 은 그중 64자만 보여 주는 값이고 서버에 세 번째로 저장하지 않는다. 트리 이름의 기준은 tree.title 100자다. 5 의 화면 이름 64자가 더 긴 이름을 덮어 쓰지 않는다.
 

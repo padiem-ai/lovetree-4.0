@@ -141,6 +141,8 @@ export function createWorkspaceRepo(pool) {
             [input.productId, ownerSubjectId, treeId]
           );
         }
+        // 작업 기록과 같은 트랜잭션에서만 순간 값을 옮긴다. 되묻기와 판 충돌은 옮기지 않는다.
+        if (outcome.status === 'saved' && typeof input.alongside === 'function') await input.alongside(client);
         if (outcome.status === 'saved' || outcome.status === 'replayed') await client.query('COMMIT');
         else await client.query('ROLLBACK');
         return outcome;

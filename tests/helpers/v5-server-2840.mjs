@@ -76,7 +76,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   // #3000 묶음 C: 5 전용 트리 값(메모리 저장소) — 지운 트리의 값도 onCommit 훅에서 정리한다.
   const extrasRepo = createMemoryV5TreeExtrasRepo();
   let extrasService = null;
-  const service = createWorkspaceService({ repo, productId: PRODUCT, onCommit: async ({ subjectId, doc }) => {
+  const service = createWorkspaceService({ repo, productId: PRODUCT, treeExtras: extrasRepo, onCommit: async ({ subjectId, doc }) => {
     await playService.afterWorkspaceCommit({ subjectId, doc });
     if (extrasService) await extrasService.afterWorkspaceCommit({ subjectId, doc });
   } });
