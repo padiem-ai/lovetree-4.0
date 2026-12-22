@@ -1,0 +1,21 @@
+/* 한 그루, 여러 모습: 컴퓨터 4×4 · 휴대폰 2×8. 그림 칸은 4:3 */
+:host{display:block;position:relative!important;inset:auto!important;width:100%;height:auto!important;min-width:0;color:var(--ink);letter-spacing:-.04em;word-break:var(--wrap,keep-all)}
+*{box-sizing:border-box}
+ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(18px,2vw,30px) clamp(12px,1.5vw,26px)}
+li{position:relative;min-width:0}
+.pic{--scale:.4;position:relative;aspect-ratio:4/3;border-radius:22px;overflow:hidden;background:color-mix(in srgb,var(--ink) 8%,transparent);transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s}
+li:hover .pic{transform:translateY(-4px);box-shadow:0 12px 28px #0003}
+.shrink{position:absolute;left:0;top:0;width:640px;height:480px;transform:scale(var(--scale));transform-origin:0 0;opacity:0;transition:opacity .3s;overflow:hidden}
+.ready .shrink{opacity:1}.flat,.flat .frame,.flat img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shrink>canvas{display:block;width:640px;height:480px}
+.shrink>.seat{position:relative;width:640px;height:480px}.shrink .shape,.shrink .canvas{height:100%!important;min-height:0!important;max-height:none!important}.shrink .canvas{border-radius:0!important}
+.shrink :is(.bar,.zoom,.variant,.flip,.tear,.turn,.turns,.bud,.tools,.growTop,.mapLine){display:none!important}
+.pal{position:absolute;right:8px;bottom:6px;width:clamp(26px,2.6vw,40px);height:auto;filter:drop-shadow(0 3px 4px #0004)}
+li>button{position:absolute;inset:0;z-index:2;width:100%;height:100%;border:0;padding:0;background:none;border-radius:22px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+li>button:focus-visible{outline:3px solid #70a0ff;outline-offset:3px}
+li>b{display:block;padding:9px 4px 0;font-size:clamp(15px,1.2vw,19px);font-weight:760;line-height:1.3}
+@media(max-width:600px){ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}.pic,li>button{border-radius:16px}}
+/* 기억조각상: 공용 보기가 작품 크기를 정하지 않아 빈 전시장이 되던 것 */
+.statue .film{width:320px;height:285px;top:108px;border-radius:50% 50% 6px 6px/37.5% 37.5% 6px 6px;box-shadow:0 26px 30px -18px #0007}.statue :is(.figure,.plinth,.stop span){display:none!important}.statue .note{top:408px;left:50%;translate:-50% 0;width:max-content;max-width:320px}.statue .note b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.statue .scene:not(.active) .note{display:none}
+/* 움직임 줄이기에서 가지 선이 안 그려지던 것 */
+@media(prefers-reduced-motion:reduce){:is(.bloom,.vine) .field .br{stroke-dashoffset:0!important}*{transition:none!important;animation:none!important}}

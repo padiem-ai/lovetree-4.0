@@ -1,0 +1,72 @@
+/* #3063 대문(디자인 105 · 117 · 119 · 122번): door.css 위에 얹는 5.1 의 모양.
+   '/'(host 에 front 표)는 사이트 머리줄 아래에 앉아 제 머리줄이 없고, '/door' 는 놀이 목록을 보인다. */
+:host(.front) :is(#mast,.doorOnly),:host(:not(.front)) .frontOnly{display:none!important}
+:host(.front) #hello{padding:34px 0 84px;min-height:min(100%,1080px);min-height:calc(100svh - var(--bars,64px))}
+.land{--ttl:clamp(34px,min(4.3vw,7vh),76px)}
+.land .ttl{position:relative;display:block;width:max-content;max-width:100%;margin:0 auto clamp(16px,2.6vh,30px);font-size:var(--ttl);font-weight:870;letter-spacing:-.066em;line-height:1.16;text-align:center;text-wrap:balance;color:var(--ink)}
+.ttl .tx{font-weight:inherit;font-size:inherit}.ttl i{font-style:normal}
+.ldot{display:inline-block!important;width:.42em;height:.42em;margin-left:.1em;vertical-align:-.04em}.ldot svg{width:100%;height:100%;overflow:visible}
+.ttl .peek{display:inline-block;width:1.1em;height:1.1em;margin:-.3em .16em -.22em 0;vertical-align:middle;rotate:-9deg}
+.land .ttl.mid{--ttl:clamp(28px,min(3.2vw,5.6vh),56px);margin:0;text-align:left}
+section:not(#hello){min-height:0}
+/* 둥둥 뜬 카드: 앞에 온 것은 추천 트리라고 이름을 보인다 */
+.sky figcaption{position:absolute;left:4px;right:4px;bottom:4px;padding:22px 10px 8px;border-radius:0 0 17px 17px;background:linear-gradient(transparent,#000c);color:#fff;font-size:14px;font-weight:700;line-height:1.3;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .2s}
+.sky figcaption b{margin-right:6px;padding:1px 7px;border-radius:9px;background:#ffeb97;color:#2a2418;font-weight:800}
+.sky figure:is(.front,:hover,:focus-within) figcaption{opacity:1}
+/* 누름 칸 */
+.arrows .circle{width:44px;height:44px}.land :is(#motion,.down){width:44px;height:44px}#reelRow .chip{min-height:44px;padding-inline:15px}#reelRow .chip::after{inset:0}
+/* 누군가의 트리 */
+#trees .poster{width:max-content;max-width:100%;margin-inline:auto;position:relative}#trees .poster .sticker{left:100%;right:auto;top:auto;bottom:-6%;margin-left:-.4em;width:clamp(44px,5vw,78px)}#trees .poster h2 span{visibility:hidden}
+#trees{gap:clamp(24px,4vh,54px);padding-block:clamp(48px,8vh,84px) clamp(34px,5vh,60px)}
+.shelfTop{gap:14px;margin:0;width:100%}.shelfTop .ttl{margin-right:auto!important}
+.pile{position:relative;transition:transform .22s ease}.pile:is(:hover,:focus-visible){transform:translateY(-6px)}
+.rec{font-style:normal}.pile .rec{position:absolute;left:4px;top:-4px;z-index:2;display:flex;align-items:center;height:32px;padding:0 12px 0 36px;border-radius:18px 18px 18px 5px;background:var(--c,#ffeb97);color:#2a2418;font-size:14px;font-weight:800;letter-spacing:-.03em;box-shadow:0 5px 14px #0002}
+.pile .rec .lemon{position:absolute;left:-6px;bottom:-4px;width:42px;height:42px;rotate:-10deg}
+.pile b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+/* 마음이 움직인 순간 + 오늘의 트리 */
+#moment{padding-block:clamp(44px,6vh,72px)}
+.mHead{width:100%;margin-bottom:clamp(22px,3.6vh,46px);text-align:center}.mHead .ttl{margin-bottom:.22em}
+.mHead p{margin:0;font-size:clamp(18px,1.9vw,32px);font-weight:640;letter-spacing:-.045em;line-height:1.7;color:var(--muted)}
+.mHead em{display:inline-block;margin:0 .05em 0 .08em;padding:.06em .42em .1em;border-radius:.42em .5em .46em .12em;rotate:-2deg;background:var(--lemon);color:#1c1a10;font-style:normal;font-size:1.3em;font-weight:870;line-height:1.28}
+#feature h3{min-width:0;flex:1}#feature .spread{align-items:center}
+#reelName{display:flex;align-items:center;gap:9px;min-height:44px;max-width:100%;text-align:left;font-size:clamp(22px,2.1vw,38px);font-weight:860;letter-spacing:-.06em;line-height:1.2}
+#reelName span{min-width:0;overflow-wrap:anywhere}#reelName:hover span{text-decoration:underline;text-decoration-color:var(--lemon);text-decoration-thickness:.12em;text-underline-offset:.16em}#reelName i{font-size:.62em}
+#reelName .rec{flex:none;padding:4px 10px;border-radius:11px;background:var(--lemon);color:#2a2418!important;font-size:14px;font-weight:800;letter-spacing:-.03em}
+#feature .arrows{flex:none}
+#filmFail{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:10px;font-size:15px}#filmFail .chip{min-height:44px}
+#feature .tools{margin-top:18px}#feature .tools .pill{height:54px;padding:0 26px;font-size:18px;font-weight:800}
+#growing{min-width:0;min-height:clamp(330px,50vh,700px)}
+.growBox{position:relative}.growBox:is([data-skin=bloom],[data-skin=index]){border-radius:26px;overflow:hidden}
+@media(prefers-reduced-motion:reduce){#growing :is(.bloom,.vine) .field .br{stroke-dashoffset:0!important}}
+#feature .screen{background:#000 center/cover no-repeat}
+.growBox[data-skin=mind]{height:clamp(345px,54vh,810px);border-radius:26px;overflow:hidden;background:#1b1a22;--ink:#fffaf2;--card:#26252e;color:#fffaf2}.growBox[data-skin=mind]>div{height:100%}
+/* 대문의 .cover 와 이름이 같아 LP 커버가 늘어나던 것 */
+#growing .covers .cover{width:auto;border-radius:0;overflow:visible;background:none;isolation:auto}#growing .covers .cover:after{display:none}
+/* 같이 놀아요 */
+#plays{padding-block:clamp(44px,6vh,72px)}.land.light #plays{background:#eeefe6}
+#playGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px 22px;width:min(100%,1180px)}
+.playCard{display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-width:0}
+.playCard .pic{position:relative;display:block;width:100%;aspect-ratio:16/9;margin-bottom:12px;border-radius:20px;overflow:hidden;background:var(--c);transition:transform .25s}.playCard:is(:hover,:focus-visible) .pic{transform:translateY(-4px)}
+.playCard .pic .lemon{position:absolute;right:8px;bottom:4px;width:clamp(44px,4.6vw,72px);filter:drop-shadow(0 4px 5px #0006)}
+.playCard b{font-size:clamp(17px,1.4vw,21px);font-weight:780;line-height:1.3;overflow-wrap:anywhere}
+.playCard small{font-size:14px;line-height:1.4;color:var(--muted)}.playCard .kind{margin-bottom:2px;font-weight:750}
+#allPlays{margin-top:30px}
+/* 내 순간 담기 · 한 그루, 여러 모습 */
+#styles{gap:0;min-height:0;padding-block:clamp(44px,6vh,72px) 0;background:var(--paper)}.night #styles{background:#101015}
+.start{width:100%}#starter{display:flex;justify-content:center;gap:20px}
+#starter button{width:min(320px,100%);min-width:0;text-align:center}
+#starter .blank{display:grid;place-content:center;justify-items:center;gap:12px;aspect-ratio:4/3;border:2px dashed #d9ae1c;border-radius:22px;background:color-mix(in srgb,var(--lemon) 16%,transparent);font-size:18px}
+#starter .blank i{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:var(--lemon);color:#191a11;font-size:22px}
+#starter .kept .stack{width:86%;aspect-ratio:4/3;margin-bottom:10px}#starter .kept small{display:block;font-size:14px;color:var(--muted)}
+.oneTree{flex:0 0 100%;width:100%;max-width:1480px;min-width:0;margin-top:clamp(40px,7vh,76px)}:host(:not(.front)) .oneTree{margin-top:0}
+.oneTree .say{margin:-6px 0 24px;text-align:center;font-size:16px;line-height:1.5;color:var(--muted)}
+#styles footer{position:static;margin-top:34px;padding:16px 0}#styles footer button{min-height:44px}
+::slotted(footer){color:var(--muted)}
+@media(max-width:600px){
+ #growing{min-height:345px}#moment{padding-bottom:28px}
+ .land{--ttl:8.4vw}.land .ttl.mid{--ttl:7.2vw}
+ .mHead p{font-size:4.5vw}#reelName{font-size:6vw}
+ #feature .tools .pill{width:100%;justify-content:center}
+ #playGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px}.playCard .pic{border-radius:15px;margin-bottom:8px}.playCard small{font-size:13px}
+ #starter{gap:12px}.oneTree .say{font-size:15px}
+}
