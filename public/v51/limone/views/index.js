@@ -17,10 +17,10 @@ export function draw(host,tree,o){front(host,tree,o,'index',me=>'<div class="boo
  const {area,items,n,live}=me,book=area.querySelector('.book'),pages=new Map(),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
  if(live)book.append(live);
  let cur=me.at,timer=0;
- // low: 폰의 작은 칸(높이 330 아래)은 두 줄 발치(116)가 안 들어가므로 글 세 줄과 넘기는 단추를 한 줄(62)에 둔다.
+ // low: 폰의 작은 칸(높이 330 아래)은 두 줄 발치(132)가 안 들어가므로 글 세 줄과 넘기는 단추를 한 줄(62)에 둔다.
  // 카드는 영상의 비율 그대로다: 영상이 카드 너비를 가득 채우고 그 아래에 한 줄(한마디와 번호)만 있다. 가로 영상은 가로 카드, 쇼츠는 세로 카드.
  let box={};
- const size=m=>{const {w:W,h:H,phone,low}=box,foot=phone&&!low?116:62,r=m.vertical?9/16:16/9,room=Math.max(low&&!o.cast&&!m.vertical?120:200,H-foot-(phone?m.vertical||low?12:60:34)),wide=phone?W*.9:Math.min(W-96,Math.max(innerWidth*.606,W*.8)),w=Math.max(200,Math.min(wide,room*r));return {w,h:w/r,foot}};
+ const size=m=>{const {w:W,h:H,phone,low}=box,foot=phone&&!low?132:62,r=m.vertical?9/16:16/9,room=Math.max(low&&!o.cast&&!m.vertical?120:200,H-foot-(phone?m.vertical||low?12:60:34)),wide=phone?W*.9:Math.min(W-96,Math.max(innerWidth*.606,W*.8)),w=Math.max(200,Math.min(wide,room*r));return {w,h:w/r,foot}};
  const place=m=>{const s=size(m);return 'width:'+s.w+'px;height:'+(s.h+s.foot)+'px;left:'+(box.w-s.w)/2+'px;top:'+(box.h-s.h-s.foot)/2+'px;--foot:'+s.foot+'px'};
  const lay=(i,d=i-cur)=>{const a=size(items[i]),f=size(items[cur]);return pose(d,(f.w-a.w)/2,Math.min(1,f.w/a.w,(f.h+f.foot)/(a.h+a.foot)))};
  const measure=()=>{const w=area.clientWidth,h=area.clientHeight,same=box.w===w&&box.h===h;box={w,h,phone:w<=560,low:w<=560&&h<330};area.classList.toggle('low',box.low);return !same};
@@ -39,7 +39,7 @@ export function draw(host,tree,o){front(host,tree,o,'index',me=>'<div class="boo
  }
  const put=(el,p)=>{el.style.transform=p.t;el.style.opacity=p.o;el.style.filter=p.f;el.style.zIndex=p.z},resize=()=>{for(const [i,el] of pages){el.style.cssText=place(items[i]);el.style.setProperty('--c',tones[i%tones.length]);put(el,lay(i))}turns()};
  // 넘기는 단추: PC 는 카드 오른쪽 바깥, 폰은 노란 줄 안
- const turns=()=>{const t=area.querySelector('.turns');if(!t)return;const s=size(items[cur]);t.style.cssText=box.phone?'top:'+((box.h-s.h-s.foot)/2+s.h+s.foot-(box.low?s.foot/2:30))+'px;right:'+((box.w-s.w)/2+10)+'px':'top:50%;right:'+Math.max(6,(box.w-s.w)/2-52)+'px'};
+ const turns=()=>{const t=area.querySelector('.turns');if(!t)return;const s=size(items[cur]),top=(box.h-s.h-s.foot)/2;t.style.cssText=box.phone?'bottom:'+(top+(box.low?9:8))+'px;right:'+((box.w-s.w)/2+10)+'px':'top:50%;right:'+Math.max(6,(box.w-s.w)/2-52)+'px'};
  const bare=v=>{const p=pages.get(cur);p?.classList.toggle('drag-preview',v);live?.classList.toggle('drag-preview',v)};
  // 정면 장이 손을 따라 실시간으로 돈다: 1px 에 0.28도, 72도까지, 옆으로 0.13배
  function preview(dx){const t='translate3d('+dx*.13+'px,0,4px) rotateY('+clamp(dx*.28,-72,72)+'deg)';bare(true);pages.get(cur).style.transform=t;if(live)live.style.transform=t+' translateZ(1px)'}
