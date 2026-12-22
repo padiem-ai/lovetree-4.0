@@ -505,6 +505,8 @@ export function createAutoModerator({
     },
     reviewReport(row) {
       if (!row?.shareId) return false;
+      // #3063: 이야기책 신고를 트리(공유) 신고로 넘기지 않는다. 공유 숨김으로 이어지지 않는다.
+      if (row.targetKind === 'story' || String(row.shareId).startsWith('sb.')) return false;
       if (row.targetKind === 'comment') return emit({ targetType: 'comment', shareId: row.shareId, targetId: row.commentId, trigger: 'report' });
       if (row.targetKind === 'moment') return emit({ targetType: 'moment', shareId: row.shareId, targetId: row.momentId, trigger: 'report' });
       return emit({ targetType: 'share', shareId: row.shareId, targetId: row.shareId, trigger: 'report' });

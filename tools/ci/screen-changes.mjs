@@ -119,6 +119,61 @@ function nameIndex(root) {
   return index;
 }
 const referenceCache = new Map();
+const exists = (file, root) => { try { return statSync(resolve(root, file)).isFile(); } catch { return false; } };
+const ADDRESS_STRING = /'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"|`((?:\\.|[^`\\])*)`/g;
+const ADDRESS_PATH = /(?:^|[^A-Za-z0-9_./-])(\/(?:[A-Za-z0-9_@~%.-]+\/)*[A-Za-z0-9_@~%.-]+\.(?:mjs|js|html|css|json|svg|png|jpe?g|webp|gif|woff2?|ico))(?=[?#]|$|[^\w.-])/g;
+
+function resolveAddressPath(pathname, root) {
+  let clean = String(pathname || '').replace(/[?#].*$/, '');
+  try { clean = decodeURIComponent(clean); } catch { /* 주소 글자는 그대로 둔다 */ }
+  const rel = clean.replace(/^\/+/, '');
+  if (!rel || rel.endsWith('/')) return '';
+  const candidates = [];
+  if (rel.startsWith('v41/') || rel.startsWith('v51/')) candidates.push('public/' + rel);
+  candidates.push('public/' + rel, rel);
+  for (const candidate of candidates) {
+    const normalized = candidate.replaceAll('\\', '/');
+    if (normalized && !normalized.startsWith('..') && exists(normalized, root)) return normalized;
+  }
+  return '';
+}
+
+// 주소로 부르는 HTML 화면이 실제로 불러오는 모듈(script src, modulepreload)도 따라간다.
+function htmlScriptReferences(file, root) {
+  let source = '';
+  try { source = readFileSync(resolve(root, file), 'utf8'); } catch { return []; }
+  const found = [];
+  for (const tag of source.matchAll(/<\s*(script|link)\b[^>]*>/gi)) {
+    const text = tag[0];
+    if (tag[1].toLowerCase() === 'link' && !/\brel\s*=\s*["'][^"']*modulepreload/i.test(text)) continue;
+    const attr = text.match(/\b(?:src|href)\s*=\s*["']([^"']+)["']/i);
+    if (!attr) continue;
+    const spec = attr[1].trim();
+    if (!spec || /^(?:[a-z]+:)?\/\//i.test(spec) || spec.startsWith('data:') || spec.startsWith('#')) continue;
+    let target = '';
+    if (spec.startsWith('/')) target = resolveAddressPath(spec, root);
+    else {
+      const rel = relative(root, resolve(root, dirname(file), spec)).replaceAll('\\', '/');
+      if (rel && !rel.startsWith('..') && exists(rel, root)) target = rel;
+    }
+    if (target) found.push(target);
+  }
+  return found;
+}
+
+function addressReferences(code, root) {
+  const found = [];
+  for (const match of code.matchAll(ADDRESS_STRING)) {
+    const text = match[1] ?? match[2] ?? match[3] ?? '';
+    for (const pathMatch of text.matchAll(ADDRESS_PATH)) {
+      const target = resolveAddressPath(pathMatch[1], root);
+      if (!target) continue;
+      found.push(target);
+      if (target.endsWith('.html')) found.push(...htmlScriptReferences(target, root));
+    }
+  }
+  return found;
+}
 
 function referencesOf(file, root) {
   const key = root + '\u0000' + file;
@@ -144,8 +199,10 @@ function referencesOf(file, root) {
     }
   };
   for (const spec of localImports(source)) add(spec, true);
-  if (!READS_FILES.test(file)) return found;
+  // 주소 글자로 부르는 파일도 센다 — '/admin.html', '/v41/x.mjs', HTML script 주소 등.
   const code = withoutCommentLines(source);
+  for (const target of addressReferences(code, root)) found.files.add(target);
+  if (!READS_FILES.test(file)) return found;
   for (const match of code.matchAll(PATH_LITERAL)) add(match[2], false);
   for (const match of code.matchAll(TEMPLATE_HEAD)) add(match[1].endsWith('/') ? match[1] : dirname(match[1]), false);
   for (const match of code.matchAll(BARE_FOLDER)) add(match[2], false);
@@ -187,6 +244,82 @@ export function dependentJobs(file, jobTests = jobTestFiles(), root = ROOT) {
   const tests = new Set(dependentScreenTests(file, jobTests, root));
   return Object.entries(jobTests).filter(([, files]) => [...files].some(test => tests.has(test))).map(([job]) => job);
 }
+/** 파일을 정확히 불러 쓰는(폴더 읽기로 넓히지 않은) 화면 시험과 잡. import 를 끝까지 따라가고 주소 글자도 센다. */
+export function sourceDependentScreenTests(file, jobTests = jobTestFiles(), root = ROOT) {
+  return [...screenTestDependencies(jobTests, root)].filter(([, deps]) => deps.files.has(file)).map(([test]) => test);
+}
+export function sourceDependentJobs(file, jobTests = jobTestFiles(), root = ROOT) {
+  const tests = new Set(sourceDependentScreenTests(file, jobTests, root));
+  return Object.entries(jobTests).filter(([, files]) => [...files].some(test => tests.has(test))).map(([job]) => job);
+}
+// 화면 소스 파일을 여러 화면 영역이 함께 쓰면 뼈대·공용 모듈로 보고 전부 돌린다.
+// 한 영역(예: 셸 부팅)만 쓰는 파일은 그 파일을 쓰는 시험의 잡만 고른다.
+const importerCache = new Map();
+const sourceArea = file => {
+  let match = file.match(/^public\/v41\/views\/([^/]+)\//);
+  if (match) return ({ graph: 'map', network: 'map', track61: 'shell' })[match[1]] ?? match[1];
+  if (/^src\/views\/orbit/.test(file)) return 'home';
+  match = file.match(/^src\/views\/([^/]+)\//);
+  if (match) return match[1];
+  if (/^public\/v41\/shell(?:\/|\.mjs$)/.test(file) || /^public\/v41\/assist(?:\/|\.mjs$)/.test(file)) return 'shell';
+  if (/^public\/v41\/views\/track(?:32|56|58|59|61)[^/]*\.html$/.test(file)) {
+    return { 32: 'shelf', 56: 'map', 58: 'board', 59: 'book', 61: 'shell' }[file.match(/track(\d+)/)[1]];
+  }
+  return '';
+};
+function sourceImporters(root) {
+  if (importerCache.has(root)) return importerCache.get(root);
+  const importers = new Map();
+  const walk = folder => {
+    let entries = [];
+    try { entries = readdirSync(resolve(root, folder), { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const path = folder + '/' + entry.name;
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(?:mjs|js)$/.test(entry.name)) {
+        let refs;
+        try { refs = referencesOf(path, root); } catch { continue; }
+        for (const target of refs.files) {
+          if (target === path || !/\.(?:mjs|js)$/.test(target)) continue;
+          if (!importers.has(target)) importers.set(target, new Set());
+          importers.get(target).add(path);
+        }
+      }
+    }
+  };
+  for (const folder of ['public/v41', 'src', 'functions']) walk(folder);
+  importerCache.set(root, importers);
+  return importers;
+}
+function sharedAcrossAreas(file, root) {
+  const areas = new Set();
+  for (const importer of sourceImporters(root).get(file) ?? []) {
+    const area = sourceArea(importer);
+    if (area) areas.add(area);
+    if (areas.size >= 2) return true;
+  }
+  return false;
+}
+// 4.1 첫 화면 index.html 이 직접 불러오는 고전 스크립트·모듈은 모든 화면이 쓰는 뼈대다.
+const indexScriptCache = new Map();
+function indexScriptFiles(root) {
+  if (indexScriptCache.has(root)) return indexScriptCache.get(root);
+  const files = new Set();
+  let source = '';
+  try { source = readFileSync(resolve(root, 'public/v41/index.html'), 'utf8'); } catch { /* 없다 */ }
+  for (const match of source.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
+    const spec = match[1].trim();
+    let target = '';
+    if (spec.startsWith('/')) target = resolveAddressPath(spec, root);
+    else {
+      const rel = relative(root, resolve(root, 'public/v41', spec)).replaceAll('\\', '/');
+      if (rel && !rel.startsWith('..') && exists(rel, root)) target = rel;
+    }
+    if (target) files.add(target);
+  }
+  indexScriptCache.set(root, files);
+  return files;
+}
 // 화면 잡이 아닌 시험(Check 잡이 돌리는 서버 시험·단위 시험)까지 넣은 '모든 시험'이 읽는 파일 — tests/ 도우미의 쓰임을 가릴 때만 쓴다.
 const allTestCache = new Map();
 function usedByAnyTest(file, root) {
@@ -198,12 +331,90 @@ function usedByAnyTest(file, root) {
   // 폴더를 통째로 훑는 시험(tests/ 아래 파일 목록을 세는 CI 시험 등)은 쓰임의 근거가 아니다 — 파일로 짚은 것만 센다.
   return allTestCache.get(root).some(deps => deps.files.has(file));
 }
-const exists = (file, root) => { try { return statSync(resolve(root, file)).isFile(); } catch { return false; } };
-
 // 좁히는 쪽보다 먼저 본다 — 이 경로가 하나라도 바뀌면 전부 돌린다.
 const ALWAYS_ALL = [/^\.github\//, /^tools\/ci\//, /^package(?:-lock)?\.json$/];
+// 5·5.1 전용 파일만 바뀐 PR 은 4.1 화면 시험을 돌리지 않는다.
+// 4.1 이 함께 쓰는 파일은 이 목록에 들지 않는다 — public/v41/**, 핵심 서버 파일, functions/** 등.
+// 4.1 화면 시험이나 4.1 소스가 public/v5·public/v51 파일을 실제로 불러 쓰면 그 파일은 목록에서 뺀다.
+export const V5_ONLY_PATTERNS = [
+  /^server\/v5-[^/]*\.js$/,
+  /^server\/db\/v5-[^/]*\.js$/,
+  /^server\/testing\/[^/]*v5[^/]*$/,
+  /^public\/v5\//,
+  /^public\/v51\//,
+  /^tests\/v5-[^/]*\.test\.mjs$/,
+  /^docs\//
+];
 // 문서: 어디에 있든 .md, 그리고 docs/ 아래. 앱 소스(public·src·v41)와 시험 폴더 안의 것은 문서로 치지 않는다.
 const isDocument = file => !/^(?:public|src|v41|tests)\//.test(file) && (/\.md$/i.test(file) || file.startsWith('docs/'));
+
+const v5UsedCache = new Map();
+// 4.1 이 실제로 불러 쓰는 public/v5·public/v51 파일. 4.1 화면 시험의 의존 관계와 4.1 소스의 import·주소를 본다.
+export function v5FilesUsedBy41(jobTests = jobTestFiles(), root = ROOT) {
+  const tests = [...new Set(Object.values(jobTests).flatMap(files => [...files]))].sort();
+  const key = root + '\u0000' + tests.join(',');
+  if (v5UsedCache.has(key)) return v5UsedCache.get(key);
+  const used = new Set();
+  const addPath = (path) => {
+    const clean = String(path).replace(/[?#].*$/, '').replaceAll('\\', '/');
+    if (clean.endsWith('/')) return;
+    if (clean.startsWith('public/v5/') || clean.startsWith('public/v51/')) used.add(clean);
+  };
+  const walkAdd = (folder) => {
+    let entries = [];
+    try { entries = readdirSync(resolve(root, folder), { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const path = folder + '/' + entry.name;
+      if (entry.isDirectory()) walkAdd(path);
+      else addPath(path);
+    }
+  };
+  for (const [, deps] of screenTestDependencies(jobTests, root)) {
+    for (const file of deps.files) addPath(file);
+    for (const dir of deps.dirs) {
+      if (dir === 'public/v5' || dir.startsWith('public/v5/') || dir === 'public/v51' || dir.startsWith('public/v51/')) walkAdd(dir);
+    }
+  }
+  // 4.1 브라우저 소스의 상대 import 와 /v5/·/v51/ 주소도 본다(주석 줄은 빼고).
+  const visit = (folder) => {
+    let entries = [];
+    try { entries = readdirSync(resolve(root, folder), { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const rel = folder + '/' + entry.name;
+      if (entry.isDirectory()) { visit(rel); continue; }
+      if (!/\.(?:m?js|html|css)$/.test(entry.name)) continue;
+      let source;
+      try { source = readFileSync(resolve(root, rel), 'utf8'); } catch { continue; }
+      const code = withoutCommentLines(source);
+      for (const spec of localImports(code)) {
+        if (!spec.startsWith('.')) continue;
+        addPath(relative(root, resolve(root, dirname(rel), spec)));
+      }
+      for (const match of code.matchAll(/['"`](\/[^'"`\s]*)['"`]/g)) {
+        let pathname;
+        try { pathname = new URL(match[1], 'https://example.invalid').pathname; } catch { continue; }
+        if (pathname === '/v5' || pathname.startsWith('/v5/') || pathname === '/v51' || pathname.startsWith('/v51/')) {
+          addPath('public' + pathname);
+        }
+      }
+    }
+  };
+  for (const folder of ['public/v41', 'src', 'v41']) visit(folder);
+  v5UsedCache.set(key, used);
+  return used;
+}
+
+function isV5OnlyAllowed(file, jobTests, root) {
+  if (!V5_ONLY_PATTERNS.some(pattern => pattern.test(file))) return false;
+  // 4.1 화면 시험이 실제로 읽는 문서는 기존 관계 규칙으로 그 시험 잡만 돌린다.
+  if (file.startsWith('docs/')) return dependentScreenTests(file, jobTests, root).length === 0;
+  if (file.startsWith('public/v5/') || file.startsWith('public/v51/')) return !v5FilesUsedBy41(jobTests, root).has(file);
+  return true;
+}
+/** 바뀐 파일이 모두 5·5.1 전용 목록에 들면 4.1 화면 시험을 돌리지 않는다. */
+export function isV5OnlyChange(changedFiles, jobTests = jobTestFiles(), root = ROOT) {
+  return changedFiles.length > 0 && changedFiles.every(file => isV5OnlyAllowed(String(file || ''), jobTests, root));
+}
 
 /**
  * 바뀐 파일 묶음을 가린다. all: 전부 돌린다. areas: 화면 영역(지금 규칙). tests: 바뀐 파일을 불러 쓰거나 읽는 화면 시험.
@@ -216,9 +427,12 @@ function analyze(changedFiles, jobTests, root) {
     if (ALWAYS_ALL.some(pattern => pattern.test(f))) return { all: true, areas, tests };
     // 보관한 4.0은 운영 화면·화면 시험 대상이 아니다.
     if (f.startsWith('legacy-4.0/')) continue;
+    // 5·5.1 전용 파일(서버·시험·문서 포함)만 바뀌면 4.1 화면 잡을 일으키지 않는다.
+    // 삭제되거나 이름이 바뀐 파일도 경로 규칙으로 가린다 — 모르는 파일은 아래에서 전부로 간다.
+    if (isV5OnlyAllowed(f, jobTests, root)) continue;
     // 러브트리 5 화면·사전·도우미와 5.1 미리 보기 껍데기(public/v51/)는 5 서버 연결 워크플로 몫이다 — 4.1 화면 잡을 일으키지 않는다.
-    // 5 와 4.1 이 함께 쓰는 공용 파일은 위의 공용 규칙(ALWAYS_ALL·SHARED_SCREEN_SOURCES·시험 도우미 의존)이 따로 고른다.
-    if (f.startsWith('public/v5/') || f.startsWith('public/v51/')) continue;
+    // 단 4.1 이 public/v5 의 파일을 불러 쓰면 그 파일은 예외로 두고 전부 돌린다.
+    if (f.startsWith('public/v5/') || f.startsWith('public/v51/')) return { all: true, areas, tests };
     const sourceOwners = SCREEN_SOURCE_OWNERS[f];
     if (sourceOwners) { sourceOwners.forEach(area => areas.add(area)); continue; }
     // 공용 셸과 프레임 메시지는 어느 화면에서든 호출하므로 전체를 고른다.
@@ -242,6 +456,16 @@ function analyze(changedFiles, jobTests, root) {
       const users = dependentScreenTests(f, jobTests, root);
       if (users.length) { users.forEach(x => tests.add(x)); continue; }
       if (/^tests\/[^/]+\.test\.mjs$/.test(f) || usedByAnyTest(f, root)) continue;
+      return { all: true, areas, tests };
+    }
+    // public/v41·functions·src 소스: 이 파일을 정말 불러 쓰는 화면 시험의 잡만 고른다.
+    // import 를 끝까지 따라가고 주소 글자로 부르는 곳도 센다. 여러 화면 영역이 함께 쓰는 뼈대·공용 모듈,
+    // 쓰는 곳을 찾지 못한 파일, 없는 파일은 전부 돌린다.
+    if (/^(?:public\/v41|functions|src)\//.test(f) && /\.(?:mjs|js)$/.test(f)) {
+      if (!exists(f, root)) return { all: true, areas, tests };
+      if (sharedAcrossAreas(f, root) || indexScriptFiles(root).has(f)) return { all: true, areas, tests };
+      const users = sourceDependentScreenTests(f, jobTests, root);
+      if (users.length) { users.forEach(x => tests.add(x)); continue; }
       return { all: true, areas, tests };
     }
     // public/v41/ 미분류 파일은 안전하게 전체 화면을 실행한다.

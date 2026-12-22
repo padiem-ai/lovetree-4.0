@@ -112,37 +112,122 @@ export function fileContainsPrivateMemo(file) {
   return false;
 }
 
-export async function loadOwnExtras(treeIds, request) {
-  const byTree = Object.create(null);
-  let failed = 0;
-  for (const id of (Array.isArray(treeIds) ? treeIds : [])) {
-    if (typeof id !== 'string' || !id) { failed += 1; continue; }
-    try {
-      const res = await request(id);
-      if (!res || res.ok !== true) { failed += 1; continue; }
-      const body = await res.json();
-      if (!body || body.owner !== true) { failed += 1; continue; }
-      byTree[id] = body.extras ?? null;
-    } catch {
-      failed += 1;
-    }
-  }
-  return { byTree, failed };
+const MAX_RATE_WAITS = 30;
+const MAX_WAIT_SECONDS = 120;
+
+function headerRetryAfter(res) {
+  const headers = res?.headers;
+  if (!headers) return 0;
+  const raw = typeof headers.get === 'function'
+    ? headers.get('retry-after')
+    : (headers['retry-after'] ?? headers['Retry-After']);
+  const seconds = Number(String(raw ?? '').trim());
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+  return Math.min(MAX_WAIT_SECONDS, Math.ceil(seconds));
 }
 
-export async function fetchOwnExtras(treeIds, fetchImpl = globalThis.fetch) {
+async function statedWaitSeconds(res) {
+  const fromHeader = headerRetryAfter(res);
+  if (fromHeader) return fromHeader;
+  if (!res || typeof res.json !== 'function') return 0;
+  try {
+    const body = await res.json();
+    const seconds = Number(body?.error?.retryAfterSeconds);
+    if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+    return Math.min(MAX_WAIT_SECONDS, Math.ceil(seconds));
+  } catch {
+    return 0;
+  }
+}
+
+function delay(ms, signal) {
+  return new Promise((resolve) => {
+    if (signal?.aborted) { resolve(false); return; }
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearInterval(pulse);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(true), ms);
+    const pulse = setInterval(() => { if (signal?.aborted) finish(false); }, 100);
+  });
+}
+
+export async function loadOwnExtras(treeIds, request, options = {}) {
+  const byTree = Object.create(null);
+  let failed = 0;
+  let stopped = false;
+  let waits = 0;
+  const ids = Array.isArray(treeIds) ? treeIds : [];
+  const total = ids.length;
+  const signal = options.signal;
+  const tell = (done, waiting) => {
+    if (typeof options.onProgress !== 'function') return;
+    try { options.onProgress({ done, total, waiting: !!waiting }); } catch { /* 진행 표시가 깨져도 읽기는 이어 간다 */ }
+  };
+  let done = 0;
+  tell(0, false);
+  for (const id of ids) {
+    if (signal?.aborted) { stopped = true; break; }
+    if (typeof id !== 'string' || !id) { failed += 1; done += 1; tell(done, false); continue; }
+    let stored = false;
+    while (!stored && !stopped) {
+      if (signal?.aborted) { stopped = true; break; }
+      let res;
+      try { res = await request(id); } catch { failed += 1; stored = true; break; }
+      if (signal?.aborted) { stopped = true; break; }
+      if (res && res.status === 429 && waits < MAX_RATE_WAITS) {
+        const seconds = await statedWaitSeconds(res);
+        if (seconds > 0) {
+          waits += 1;
+          tell(done, true);
+          const keep = typeof options.wait === 'function'
+            ? await options.wait(seconds * 1000, signal)
+            : await delay(seconds * 1000, signal);
+          if (keep === false || signal?.aborted) { stopped = true; break; }
+          continue;
+        }
+      }
+      if (!res || res.ok !== true) { failed += 1; stored = true; break; }
+      try {
+        const body = await res.json();
+        if (!body || body.owner !== true) { failed += 1; stored = true; break; }
+        byTree[id] = body.extras ?? null;
+        stored = true;
+      } catch {
+        failed += 1;
+        stored = true;
+      }
+    }
+    if (stopped) break;
+    done += 1;
+    tell(done, false);
+  }
+  return { byTree, failed, stopped };
+}
+
+export function backupFileFromRead(state, loaded) {
+  if (!loaded || loaded.stopped) return null;
+  return buildBackupFile(state, loaded.byTree);
+}
+
+export async function fetchOwnExtras(treeIds, fetchImpl = globalThis.fetch, options = {}) {
+  const impl = typeof fetchImpl === 'function' ? fetchImpl : globalThis.fetch;
   return loadOwnExtras(treeIds, async (id) => {
-    const ask = () => fetchImpl('/api/v5/tree-extras?treeId=' + encodeURIComponent(id), {
+    const ask = () => impl('/api/v5/tree-extras?treeId=' + encodeURIComponent(id), {
       credentials: 'same-origin',
       headers: { accept: 'application/json' }
     });
     let res = await ask();
     if (res && res.status === 401) {
-      const refreshed = await fetchImpl('/auth/refresh', { method: 'POST', credentials: 'same-origin' }).catch(() => null);
+      const refreshed = await impl('/auth/refresh', { method: 'POST', credentials: 'same-origin' }).catch(() => null);
       if (refreshed && refreshed.ok) res = await ask();
     }
     return res;
-  });
+  }, options);
 }
 
 function momentSignature(tree) {

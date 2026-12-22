@@ -270,7 +270,7 @@ test('#1925 워크플로: PR 준비 상태에서만 화면 시험을 돌리고, 
     return tail.slice(0, next?.index ?? tail.length);
   };
   const triggers = workflow.slice(workflow.indexOf('\non:\n'), workflow.indexOf('\npermissions:\n'));
-  assert.match(triggers, /types: \[opened, synchronize, reopened, ready_for_review\]/);
+  assert.match(triggers, /types: \[opened, synchronize, reopened, ready_for_review, closed\]/);
   assert.doesNotMatch(triggers, /\n  push:\n/, 'push 실행은 없다');
   assert.doesNotMatch(triggers, /\n  schedule:\n/, '예약 실행은 없다');
   assert.match(triggers, /\n  workflow_dispatch:\n/, '수동 실행은 있다');

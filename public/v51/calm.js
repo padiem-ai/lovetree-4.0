@@ -13,7 +13,7 @@ const Calm=(()=>{
    item('space').querySelector('span').textContent=T(out?'menuSpaceS':'menuSpace');held?.focus({preventScroll:true})
  }
  function paint(){
-   const route=LT.here().split('?')[0],inDoor=!door.hidden;
+   const route=LT.here().split('?')[0],inDoor=!door.hidden&&mine.hidden;      // 손님 첫 화면의 대문은 [홈]이다
    item('games').classList.toggle('now',inDoor);
    // 릴(/reel)도 순간의 큰 글씨 탭에 둔다. 목록에서 이어 보는 동안 아래 메뉴의 [트리] 안 [순간]이 켜져 있다.
    const lookRoute=route==='/reel'?'/moments':route;

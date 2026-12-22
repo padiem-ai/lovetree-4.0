@@ -130,7 +130,7 @@ const MyData=(()=>{
  });
 
  // ---------- 기록 내보내기 ----------
- let exporting=false;
+ let exporting=false,stopExport=false;
  async function readWorkspace(){
   const ask=()=>fetch('/api/workspace?features=bound-writes,delta-writes',{credentials:'same-origin',headers:{accept:'application/json'}});
   let res=await ask();
@@ -153,12 +153,26 @@ const MyData=(()=>{
    if(!answer||!answer.state)throw new Error('workspace');
    // 4.1 이 읽어 들이는 그대로(같은 domain·guard) — 5 의 축약 변환을 쓰지 않는다.
    const {guardWorkspaceState}=await import('/v41/workspace-guard.mjs');
-   const {buildBackupFile, fetchOwnExtras, fileContainsPrivateMemo}=await import('/v41/backup-file.mjs');
+   const {backupFileFromRead, fetchOwnExtras, fileContainsPrivateMemo}=await import('/v41/backup-file.mjs');
    const read=guardWorkspaceState(answer.state);
    if(read.unreadable)throw new Error('unreadable');
    const ids=(read.state.trees||[]).map(tree=>tree&&tree.id).filter(id=>typeof id==='string'&&id);
-   const loaded=await fetchOwnExtras(ids);
-   const file=buildBackupFile(read.state, loaded.byTree);
+   stopExport=false;
+   mountStop(ids.length>120);
+   const loaded=await fetchOwnExtras(ids, fetch, {
+    signal:{get aborted(){return stopExport}},
+    onProgress({done,total,waiting}){
+     const show=total>120||waiting;
+     mountStop(show);
+     if(status&&show)status.textContent=T('md_export_progress',{done,total});
+    }
+   });
+   mountStop(false);
+   const file=backupFileFromRead(read.state, loaded);
+   if(!file){
+    if(status)status.textContent=T('md_export_note');
+    return;
+   }
    if(fileContainsPrivateMemo(file)&&!window.confirm(T('md_export_private'))){
     if(status)status.textContent=T('md_export_note');
     return;
@@ -175,10 +189,21 @@ const MyData=(()=>{
    if(status)status.textContent=T('md_export_fail');
    if(typeof LT.toast==='function')LT.toast(T('md_export_fail'))
   }finally{
-   exporting=false;if(trigger)trigger.disabled=false
+   exporting=false;if(trigger)trigger.disabled=false;
+   mountStop(false);
   }
  }
 
+ // 내보내는 중이 아니면 단추를 두지 않는다. hidden 만 켜면 메뉴 검사에서 누를 수 없는 단추로 잡힌다.
+ function mountStop(show){
+  const cur=document.getElementById('mdExportStop');
+  if(!show){if(cur)cur.remove();return}
+  if(cur)return;
+  const stop=button('mdStop',T('md_export_stop'),()=>{stopExport=true});
+  stop.id='mdExportStop';stop.type='button';
+  const note=document.getElementById('mdExportNote');
+  if(note)note.after(stop);
+ }
  // ---------- 내 메뉴의 '내 자료와 도움' ----------
  function extLink(href,text,id){
   const a=el('a','mnLi');a.href=href;a.target='_blank';a.rel='noopener';a.id=id;

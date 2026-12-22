@@ -1591,6 +1591,30 @@ CREATE INDEX IF NOT EXISTS lovetree_v5_cup_plays_subject_idx
 COMMENT ON TABLE lovetree_v5_cup_plays IS
   'LoveTree 5 taste world cup plays (#3021). One row per account and cup; stores winner key and choice path only. Counts are real rows only.';
 
+-- #3063: 이야기책 사본(마이그레이션 v5-story-books-261223 과 같은 내용).
+CREATE TABLE IF NOT EXISTS lovetree_v5_story_books (
+  product_id text NOT NULL,
+  book_id text NOT NULL,
+  subject_id text NOT NULL,
+  tree_id text NOT NULL,
+  book jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  hidden_at timestamptz,
+  PRIMARY KEY (product_id, book_id),
+  CONSTRAINT lovetree_v5_story_books_id_len CHECK (book_id ~ '^sb\.[A-Za-z0-9_-]{43}$'),
+  CONSTRAINT lovetree_v5_story_books_workspace_fk
+    FOREIGN KEY (product_id, subject_id)
+    REFERENCES lovetree_workspaces (product_id, subject_id) ON DELETE CASCADE,
+  CONSTRAINT lovetree_v5_story_books_book_shape CHECK (
+    jsonb_typeof(book) = 'object' AND octet_length(book::text) <= 65536
+  )
+);
+CREATE INDEX IF NOT EXISTS lovetree_v5_story_books_owner_idx
+  ON lovetree_v5_story_books (product_id, subject_id, created_at DESC);
+ALTER TABLE lovetree_v5_story_books ADD COLUMN IF NOT EXISTS hidden_at timestamptz;
+COMMENT ON TABLE lovetree_v5_story_books IS
+  'LoveTree 5 story books sent as a snapshot (#3063). Later edits to the source tree do not change the row. No member id or email inside book. No media files.';
+
 -- #3021 7번(닮은 러비 매칭): 매칭 참여 동의와 고른 트리 목록(마이그레이션 v5-match-261221 과 같은 내용).
 CREATE TABLE IF NOT EXISTS lovetree_v5_match_prefs (
   product_id text NOT NULL,
