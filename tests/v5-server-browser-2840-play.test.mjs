@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, launchV5BrowserWithYouTubeFake, auditHitOwners, bookmarkFile, bringId, span, bringAudit, bringPage, giveFile, bringText, serverTrees } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 
 let chromium, skip = false;
@@ -1026,36 +1026,6 @@ test('#3075 릴·놀이·담기 창 재생기: 유튜브 재생기는 Tab 순서
 });
 
 // ---------- #3094 5.1 북마크 가져오기 ----------
-// 지어낸 북마크 파일(세 브라우저 모양). folders: [[이름 길 …], 영상 번호 …]
-const bookmarkFile = (kind, folders, extra = '') => {
-  const root = { chrome: ['북마크바', ' PERSONAL_TOOLBAR_FOLDER="true"'], edge: ['즐겨찾기 모음', ' PERSONAL_TOOLBAR_FOLDER="true"'], firefox: ['북마크 도구 모음', ' PERSONAL_TOOLBAR_FOLDER="true"'] }[kind];
-  const link = (n) => '<DT><A HREF="https://www.youtube.com/watch?v=' + bringId(n) + '" ADD_DATE="' + (1700000000 + n * 86400) + '"' + (kind === 'firefox' ? ' LAST_MODIFIED="1700000000"' : ' ICON="data:image/png;base64,AAAA"') + '>지어낸 장면 ' + n + ' - YouTube</A>\n';
-  const body = folders.map(([path, ...ns]) => path.map((p) => '<DT><H3 ADD_DATE="1700000000">' + p + '</H3>\n<DL><p>\n').join('') + ns.map(link).join('') + path.map(() => '</DL><p>\n').join('')).join('');
-  const html = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n<DT><H3' + root[1] + '>' + root[0] + '</H3>\n<DL><p>\n' + body + extra + '</DL><p>\n</DL><p>\n';
-  return { name: 'bookmarks_' + kind + '.html', mimeType: 'text/html', buffer: Buffer.from(html, 'utf8') };
-};
-const bringId = (n) => 'fakeB' + String(n).padStart(6, '0');
-const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-const bringAudit = (p) => p.evaluate(() => {
-  const box = document.getElementById('bring'), b = box.getBoundingClientRect(), bad = [];
-  const seen = (e) => e.getClientRects().length > 0 && !e.closest('[hidden]');
-  for (const e of box.querySelectorAll('button,input')) { if (!seen(e)) continue; const r = e.getBoundingClientRect(); if (r.width < 43.6 || r.height < 43.6) bad.push('small ' + e.className + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0)); }
-  for (const e of box.querySelectorAll('*')) { if (!seen(e) || e.closest('svg,.brStack,.brYears')) continue; const r = e.getBoundingClientRect(); if (r.left < b.left - 1 || r.right > b.right + 1) bad.push('out ' + e.tagName + '.' + e.className); }
-  if (box.scrollWidth > box.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth) bad.push('overflow');
-  if (/undefined|\bnull\b|NaN|\{[a-z]\}/.test(box.innerText)) bad.push('text ' + box.innerText.slice(0, 80));
-  return [...new Set(bad)];
-});
-async function bringPage(browser, server, { width = 1366 } = {}) {
-  const dev = await device(browser, server.origin, { width });
-  dev.p.on('console', (m) => { if (m.type() === 'error') dev.errors.push(m.text()); });
-  await dev.go('/v51/space');
-  await dev.p.waitForFunction(() => Store.nick && !document.getElementById('space').hidden);
-  return dev;
-}
-const giveFile = async (p, f) => { await p.locator('#bringGo').click(); await p.locator('#bring input[type=file]').setInputFiles(f); await p.locator('#bring :is(.brGo,.brWhy:not([hidden]))').first().waitFor(); };
-const bringText = (p) => p.evaluate(() => document.getElementById('bring').innerText);
-const serverTrees = async (server) => (await (await fetch(server.origin + '/api/workspace?features=bound-writes,delta-writes', { headers: { cookie: 'lt5test=subject-a' } })).json()).state?.trees || [];
-
 for (const width of [1366, 390]) test('#3094 5.1 북마크 가져오기 ' + width + ': 고르기 → 방법 → 다 담았어요, 다시 넣으면 새 것만 잇고 같은 이름은 나뉜다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
@@ -1124,7 +1094,7 @@ for (const width of [1366, 390]) test('#3094 5.1 북마크 가져오기 ' + widt
   assert.deepEqual(errors, []);
 });
 
-test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼는지 알리고 이어 담는다 · 한도에 걸리면 기다린다 · 여섯 말 넘침 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼는지 알리고 이어 담는다 · 한도에 걸리면 기다린다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -1150,22 +1120,9 @@ test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼�
   const trees = await serverTrees(server);
   assert.deepEqual([trees.length, trees[0].moments.length, new Set(trees[0].moments.map((m) => m.url)).size], [1, 1300, 1300]);
   await ctx.close();
-  const one = await bringPage(browser, server, { width: 390 });
-  for (const lang of LANGS5) {
-    await one.go('/v51/space?lang=' + lang);
-    await one.p.waitForFunction((lang) => Store.nick && Lang.now === lang && !document.getElementById('space').hidden, lang);
-    const head = await one.p.evaluate(() => { const b = document.getElementById('bringGo').getBoundingClientRect(); return { h: b.height, out: b.left < 0 || b.right > innerWidth, over: document.getElementById('space').scrollWidth > document.getElementById('space').clientWidth + 1 }; });
-    assert.deepEqual([head.h >= 44, head.out, head.over], [true, false, false], lang);
-    await giveFile(one.p, bookmarkFile('chrome', [[['가'], ...span(2001, 2010)], [['나'], ...span(2101, 2140)]]));
-    assert.deepEqual(await bringAudit(one.p), [], lang);
-    for (let i = 0; i < 2; i += 1) await one.p.locator('#bring .brChk[aria-pressed=false]').first().click();
-    await one.p.locator('#bring .brGo').click();
-    await one.p.locator('#bring .brWays button').last().click();
-    assert.deepEqual(await bringAudit(one.p), [], lang + ' 방법');
-    assert.deepEqual(one.errors, [], lang);
-  }
 });
 
+// 여섯 말 × 360·390·1366 에서 북마크의 모든 단계: 파일 고르기 · 읽지 못한 파일 · 좋아한 해 · 고르기(펼침) · 담는 방법 셋 · 멈춤 · 다 담음.
 // #3115: 4.1 · 5 · 5.1 이 서로 오가는 통로. 실제로 눌러서 여섯 방향을 다 지나며, 같은 트리·같은 순간·같은 말로 열리는지 본다.
 const PASS_MOMENTS = (n) => [1, 2].map((i) => ({ momentKey: n + '-pass-000' + i, id: 'dQw4w9WgXcQ', start: i, hit: i + 1, end: i + 6, whole: false, out: false, note: n + ' ' + i, memo: '', shape: '하트', vertical: false, videoTitle: '영상' }));
 const PASS_BASE = { 41: '/v41/', 5: '/v5/', 51: '/v51/' };

@@ -1158,3 +1158,34 @@ export async function launchV5BrowserWithYouTubeFake(openBrowser) {
   };
   return browser;
 }
+
+// #3094 북마크 가져오기 시험이 함께 쓰는 것(놀이 파일과 짧은 파일).
+// 지어낸 북마크 파일(세 브라우저 모양). folders: [[이름 길 …], 영상 번호 …]
+export const bookmarkFile = (kind, folders, extra = '') => {
+  const root = { chrome: ['북마크바', ' PERSONAL_TOOLBAR_FOLDER="true"'], edge: ['즐겨찾기 모음', ' PERSONAL_TOOLBAR_FOLDER="true"'], firefox: ['북마크 도구 모음', ' PERSONAL_TOOLBAR_FOLDER="true"'] }[kind];
+  const link = (n) => '<DT><A HREF="https://www.youtube.com/watch?v=' + bringId(n) + '" ADD_DATE="' + (1700000000 + n * 86400) + '"' + (kind === 'firefox' ? ' LAST_MODIFIED="1700000000"' : ' ICON="data:image/png;base64,AAAA"') + '>지어낸 장면 ' + n + ' - YouTube</A>\n';
+  const body = folders.map(([path, ...ns]) => path.map((p) => '<DT><H3 ADD_DATE="1700000000">' + p + '</H3>\n<DL><p>\n').join('') + ns.map(link).join('') + path.map(() => '</DL><p>\n').join('')).join('');
+  const html = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n<DT><H3' + root[1] + '>' + root[0] + '</H3>\n<DL><p>\n' + body + extra + '</DL><p>\n</DL><p>\n';
+  return { name: 'bookmarks_' + kind + '.html', mimeType: 'text/html', buffer: Buffer.from(html, 'utf8') };
+};
+export const bringId = (n) => 'fakeB' + String(n).padStart(6, '0');
+export const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+export const bringAudit = (p) => p.evaluate(() => {
+  const box = document.getElementById('bring'), b = box.getBoundingClientRect(), bad = [];
+  const seen = (e) => e.getClientRects().length > 0 && !e.closest('[hidden]');
+  for (const e of box.querySelectorAll('button,input')) { if (!seen(e)) continue; const r = e.getBoundingClientRect(); if (r.width < 43.6 || r.height < 43.6) bad.push('small ' + e.className + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0)); }
+  for (const e of box.querySelectorAll('*')) { if (!seen(e) || e.closest('svg,.brStack,.brYears')) continue; const r = e.getBoundingClientRect(); if (r.left < b.left - 1 || r.right > b.right + 1) bad.push('out ' + e.tagName + '.' + e.className); }
+  if (box.scrollWidth > box.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth) bad.push('overflow');
+  if (/undefined|\bnull\b|NaN|\{[a-z]\}/.test(box.innerText)) bad.push('text ' + box.innerText.slice(0, 80));
+  return [...new Set(bad)];
+});
+export async function bringPage(browser, server, { width = 1366 } = {}) {
+  const dev = await device(browser, server.origin, { width });
+  dev.p.on('console', (m) => { if (m.type() === 'error') dev.errors.push(m.text()); });
+  await dev.go('/v51/space');
+  await dev.p.waitForFunction(() => Store.nick && !document.getElementById('space').hidden);
+  return dev;
+}
+export const giveFile = async (p, f) => { await p.locator('#bringGo').click(); await p.locator('#bring input[type=file]').setInputFiles(f); await p.locator('#bring :is(.brGo,.brWhy:not([hidden]))').first().waitFor(); };
+export const bringText = (p) => p.evaluate(() => document.getElementById('bring').innerText);
+export const serverTrees = async (server) => (await (await fetch(server.origin + '/api/workspace?features=bound-writes,delta-writes', { headers: { cookie: 'lt5test=subject-a' } })).json()).state?.trees || [];
