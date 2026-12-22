@@ -257,7 +257,7 @@ dialog>strong{font-size:25px;font-weight:820;letter-spacing:-.055em;line-height:
 .meTreeRow input:checked::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:var(--on);font-size:20px;font-weight:900;line-height:1}
 .meTreeName{min-width:0;overflow-wrap:anywhere}
 @media(max-width:600px){.meCheck input{width:46px}}
-#toast button{margin-left:14px;font-weight:800;color:#b07a00}[data-theme=light] #toast button{color:var(--lemon)}
+#toast button{display:inline-flex;align-items:center;min-height:44px;margin:-11px 0 -11px 14px;padding:0 4px;vertical-align:middle;font-weight:800;color:inherit;text-decoration:underline;text-underline-offset:3px}
 #toast.slim{padding:7px 18px;font-size:15px}#toast{position:fixed;inset:auto auto 92px 50%;translate:-50%;margin:0;border:0;border-radius:30px;padding:13px 23px;background:var(--ink);color:var(--bg);font-weight:680;font-size:16px;white-space:nowrap}
 
 /* ---------- 큰 화면 ---------- */
@@ -304,7 +304,7 @@ dialog>strong{font-size:25px;font-weight:820;letter-spacing:-.055em;line-height:
  .rail{gap:20px}.treeCard,.momentCard,.unplantedCard{width:152px}
  .treeCard strong,.momentCard strong,.unplantedCard strong{font-size:15px;margin-top:10px}
  .unplantedCard .sub{font-size:14px}.unplantedCard .when{font-size:12px}
- .branch{width:42px;margin:7px 0 0 24px}.branch:before{width:20px}
+ .branch{width:44px;margin:7px 0 0 22px}.branch:before{width:20px}
  #nowMemo{font-size:16px;margin-bottom:3px;padding-right:74px}
  #space{scrollbar-width:none;inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px));padding:0 16px 16px}
  #space header{margin:10px 0 18px}#space h1{font-size:25px}#space header .yes{height:44px;font-size:16px;padding:0 18px}
@@ -405,6 +405,7 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 #moments .mmBarTop{display:flex;align-items:center;gap:8px;min-width:0}
 #moments .mmSort{display:inline-flex;align-items:center;gap:2px;flex:none;padding:2px;border-radius:99px;background:var(--surface);border:1px solid var(--line)}
 #moments .mmSort button{height:44px;min-height:44px;min-width:44px;padding:0 14px;border-radius:99px;font-size:14.5px;font-weight:680;color:var(--soft)}
+[data-theme=light] #moments .mmSort button:not([aria-pressed=true]),[data-theme=light] #treesPage #trSort .swap button:not([aria-pressed=true]){color:#65636d}
 #moments .mmSort button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:760}
 #moments .mmFind,#trFind{position:relative;display:flex;align-items:center;flex:1 1 220px;min-width:0;min-height:44px;padding:0 14px;border-radius:22px;background:var(--card);border:1px solid var(--rule)}
 #moments .mmFind:focus-within,#trFind:focus-within{border-color:var(--lemon)}
@@ -414,7 +415,7 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 #moments .mmFind input::placeholder,#trFind input::placeholder{color:var(--soft)}
 #mmFol{position:relative;flex:none;height:44px;min-height:44px;padding:0 16px;font-size:14px;font-weight:680;border-radius:99px;border:1px solid var(--line);background:var(--surface);display:inline-flex;align-items:center}
 #mmFol[aria-pressed=true]{background:var(--lemon);color:var(--on);border-color:transparent}
-#mmRandom{flex:none;height:44px;min-height:44px;padding:0 15px;border-radius:99px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:680}
+#mmRandom{flex:none;height:44px;min-height:44px;min-width:44px;padding:0 15px;border-radius:99px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:680}
 #mmRandom:hover{background:var(--line)}
 #moments .cardGrid,#treesPage #trBody.cardGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 20px;padding:6px 0 30px}
 #mmNone,#trNone{padding:44px 0;color:var(--soft);font-size:16px;text-align:center}
@@ -448,7 +449,7 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 /* 트리 목록 카드: .cover(5) 안의 Card.tree + .coverFoot */
 #treesPage .cover>.vCard{display:flex;width:100%;text-align:left}
 #treesPage .cardFollow{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;height:34px;min-height:34px;min-width:56px;padding:0 13px;border-radius:17px;font-size:13px;font-weight:700;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
-#treesPage .cardFollow::after{content:"";position:absolute;inset:-5px -4px}
+#treesPage .cardFollow::after{content:"";position:absolute;inset:-6px -4px}
 #treesPage .cardFollow.line{height:34px;min-height:34px;padding:0 13px;font-size:13px}
 #treesPage .cardFollow[aria-pressed=true]{background:var(--surface);color:var(--soft);border-color:var(--line)}
 /* 릴: 머리줄 누름 칸 44px (v5 reel.css 는 38px·좁은 화면 36px) */

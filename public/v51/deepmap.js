@@ -540,7 +540,7 @@ const DeepMap=(()=>{
   function layoutStory(S, n, W, H, rem, pm) {
     var i = S.idx.get(pm.id), rects = new Map(), gap = 2 * rem, nh = noteH(pm, W * 0.6), r = pm.tall ? 9 / 16 : 16 / 9, w = Math.min(W < 760 ? W - 1.6 * rem : W * 0.64, (H - 2 * rem - BODY - nh) * r), x = (W - w) / 2, h = w / r + BODY + nh, y = Math.max(rem, (H - h) / 2);
     rects.set(pm.id, { x: x, y: y, w: w, h: h });
-    [1, -1].forEach(function (d) { var sw = Math.min(W * 0.2, 250), at = d > 0 ? x + w + gap : x - gap - sw; for (var k = i + d; k >= 0 && k < n && Math.abs(k - i) < 5; k += d) { var m = S.sorted[k], hh = sw * 9 / 16 + BODY + noteTab(m); rects.set(m.id, { x: at, y: (H - hh) / 2, w: sw, h: hh }); at += d * (sw + gap); } });
+    [1, -1].forEach(function (d) { var sw = W < 760 ? 150 : Math.min(W * 0.2, 250), at = d > 0 ? x + w + gap : x - gap - sw; for (var k = i + d; k >= 0 && k < n && Math.abs(k - i) < 5; k += d) { var m = S.sorted[k], hh = sw * 9 / 16 + BODY + (W < 760 ? 42 : 0) + noteTab(m); rects.set(m.id, { x: at, y: (H - hh) / 2, w: sw, h: hh }); at += d * (sw + gap); } });
     return { mobile: false, W: W, H: H, fits: true, rects: rects, links: [], bubbles: new Map(), bodyH: BODY, story: true };
   }
   return { twigShape: twigShape, BODY: BODY,

@@ -67,6 +67,8 @@ const ShareArt=(()=>{
  }
  async function draw(spec,w=1200,h=630){
   const s={template:'blossom',title:'',items:[],at:0,...(spec||{})};
+  // #3063: 놀이는 놀이마다 다른 그림. 그림을 못 읽으면 아래의 모양 그림으로 그린다.
+  if(s.play)try{const pic=await (await import('/v51/limone/art/keeper.js')).draw(s.play,s.title,h>w);if(pic)return pic}catch{}
   s.at=Math.max(0,Math.min(s.at,Math.max(0,s.items.length-1)));
   const cv=document.createElement('canvas');cv.width=w;cv.height=h;
   const c=cv.getContext('2d');
