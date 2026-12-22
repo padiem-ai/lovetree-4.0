@@ -1,0 +1,223 @@
+'use strict';
+// 신고·차단. 남의 트리 이름 옆, 남의 댓글, 순간, 러비 카드에서 연다.
+// 서버에 있는 커뮤니티 길만 쓴다. 신고를 지우는 길은 없어서, 다시 보기는 가림만 푼다.
+const Safe=(()=>{
+ const {el,button}=LT;
+ const WHY=[['copyright','sfCopyright'],['hate','sfHate'],['sexual','sfSexual'],['spam','sfSpam'],['privacy','sfPrivacy'],['other','sfOther']];
+ const DOTS='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg>';
+ const d=el('dialog','');d.id='safe';document.body.append(d);
+ d.addEventListener('click',e=>{if(e.target===d)d.close()});
+ const oops=()=>LT.toast(T('pleaseTryAgain'));
+ const me=()=>String(Store.nick||'').toLowerCase();
+ const whoOf=w=>String(w||'').trim().toLowerCase();
+ const hides={tree:new Set(),moment:new Set(),owner:new Set()},blocked=new Set();
+ const commentKey='lt51.safeComments';
+ let comments=new Set();
+ try{comments=new Set(JSON.parse(sessionStorage.getItem(commentKey)||'[]').filter(x=>typeof x==='string'))}catch{}
+ const saveComments=()=>{try{sessionStorage.setItem(commentKey,JSON.stringify([...comments]))}catch{}};
+ let hidP=null;
+ function takeHides(body){
+  hides.tree.clear();hides.moment.clear();hides.owner.clear();
+  for(const it of body?.items||[]){
+   const id=String(it?.id||'');
+   if(it?.kind==='tree'&&id)hides.tree.add(id);
+   else if(it?.kind==='moment'&&id)hides.moment.add(id);
+   else if(it?.kind==='owner'&&id)hides.owner.add(id.toLowerCase());
+  }
+ }
+ function takeBlocks(body){
+  blocked.clear();
+  for(const it of body?.items||[]){const h=whoOf(it?.handle);if(h)blocked.add(h)}
+ }
+ function ready(){
+  if(!Store.nick)return Promise.resolve();
+  hidP??=Promise.all([
+   send('/api/community/me/viewer-hides','GET').then(takeHides).catch(()=>{}),
+   send('/api/community/me/blocks','GET').then(takeBlocks).catch(()=>{})
+  ]);
+  return hidP
+ }
+ async function send(path,method,body){
+  const headers={accept:'application/json'};
+  if(body)headers['content-type']='application/json';
+  if(method==='POST')headers['idempotency-key']='safe-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
+  const res=await fetch(path,{method,credentials:'same-origin',headers,...(body?{body:JSON.stringify(body)}:{})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok){const err=new Error('safe');err.code=data?.error?.code||'';throw err}
+  return data
+ }
+ function head(title,back){
+  const h=el('header');
+  if(back)h.append(button('mnBack','‹',back,T('goBack')));
+  h.append(el('h2','',title),button('mnX','✕',()=>d.close(),T('close')));
+  return h
+ }
+ function first(x){
+  const box=el('div','sfBody');
+  if(!x.shareId){box.append(el('p','sfSay',T('sfNoPublic')));d.replaceChildren(head(T('sfReportBlock')),box);return}
+  const row=(title,say,fn,cls='')=>{
+   const b=button('sfRow'+cls,'',fn),w=el('span');
+   w.append(el('b','',title),el('small','',say));
+   b.append(w,el('i','','›'));
+   return b
+  };
+  const reportTitle={tree:T('sfReport_tree'),moment:T('sfReport_moment'),comment:T('sfReport_comment'),lovee:T('sfReport_lovee')}[x.kind]||T('sfReportBlock');
+  box.append(row(reportTitle,x.text||x.who||'',()=>why(x)));
+  if(x.who&&whoOf(x.who)!==me())box.append(row(T('sfBlock'),T('sfBlockShort'),()=>block(x),' stop'));
+  d.replaceChildren(head(T('sfReportBlock')),box)
+ }
+ function why(x){
+  let pick='',detail='';
+  const box=el('div','sfBody'),list=el('div','sfWhy'),go=button('yes sfGo',T('sfSend'),()=>report(x,pick,detail));
+  const say=el('p','sfSay',T('sfWhy'));
+  const input=el('input','sfDetail');input.type='text';input.maxLength=500;input.placeholder=T('sfOtherHint');input.setAttribute('aria-label',T('sfOtherHint'));input.hidden=true;
+  const sync=()=>{go.disabled=!pick||(pick==='other'&&!detail.trim())};
+  input.oninput=()=>{detail=input.value;sync()};
+  sync();
+  list.append(...WHY.map(([code,key])=>{
+   const b=button('',T(key),()=>{
+    pick=code;input.hidden=code!=='other';if(code==='other')input.focus();
+    list.querySelectorAll('button').forEach(o=>o.setAttribute('aria-pressed',o===b?'true':'false'));
+    sync()
+   });
+   b.setAttribute('aria-pressed','false');
+   return b
+  }));
+  box.append(say,list,input,go);
+  const reportTitle={tree:T('sfReport_tree'),moment:T('sfReport_moment'),comment:T('sfReport_comment'),lovee:T('sfReport_lovee')}[x.kind]||T('sfReportBlock');
+  d.replaceChildren(head(reportTitle,()=>first(x)),box)
+ }
+ async function hide(kind,id){
+  await send('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),'PUT',{title:'',at:Date.now()});
+  if(kind==='tree')hides.tree.add(id);
+  else if(kind==='moment')hides.moment.add(id);
+  else if(kind==='owner')hides.owner.add(whoOf(id));
+ }
+ async function unhide(kind,id){
+  await send('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),'DELETE');
+  if(kind==='tree')hides.tree.delete(id);
+  else if(kind==='moment')hides.moment.delete(id);
+  else if(kind==='owner')hides.owner.delete(whoOf(id));
+ }
+ function told(again){
+  LT.toast(T('sfSent'),[T('sfShowAgain'),async()=>{try{await again?.()}catch{oops()}}])
+ }
+ async function report(x,code,detail){
+  if(!code)return;
+  const note=String(detail||'').trim();
+  if(code==='other'&&!note)return;
+  try{
+   if(x.kind==='moment')await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/moments/'+encodeURIComponent(x.momentId)+'/report','POST',{reason:{code,detail:note}});
+   else if(x.kind==='comment')await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/moments/'+encodeURIComponent(x.momentId)+'/comments/'+encodeURIComponent(x.commentId)+'/report','POST',{reason:code==='other'?note:code});
+   else await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/report','POST',{reason:code==='other'?note:code});
+   if(x.kind==='comment'){comments.add(x.commentId);saveComments()}
+   else if(x.kind==='moment')await hide('moment',x.momentId);
+   else{
+    await hide('tree',x.shareId);
+    if(x.kind==='lovee'&&x.who)await hide('owner',x.who);
+   }
+  }catch{oops();return}
+  d.close();
+  x.after?.();
+  told(async()=>{
+   if(x.kind==='comment'){comments.delete(x.commentId);saveComments()}
+   else if(x.kind==='moment')await unhide('moment',x.momentId);
+   else{
+    await unhide('tree',x.shareId);
+    if(x.kind==='lovee'&&x.who)await unhide('owner',x.who);
+   }
+   x.again?.()
+  });
+ }
+ async function block(x){
+  if(!x.shareId){first(x);return}
+  d.close();
+  const yes=await LT.ask(T('sfBlockAsk'),{okLabel:T('sfBlock'),cancelLabel:T('cancel')});
+  if(!yes){first(x);if(!d.open)d.showModal();return}
+  try{await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/block','POST');blocked.add(whoOf(x.who))}
+  catch{oops();return}
+  LT.toast(T('sfBlocked'));
+  x.after?.()
+ }
+ function open(x){
+  if(!Store.nick){LT.login();return}
+  if(!x||x.mine||whoOf(x.who)===me())return;
+  first(x);if(!d.open)d.showModal()
+ }
+ function dot(cls,read,fn){
+  const b=button('sfDots '+cls,'',e=>{e?.stopPropagation?.();fn()},read||T('sfReportBlock'));
+  b.innerHTML=DOTS;b.title=T('sfReportBlock');
+  return b
+ }
+ function tree(t){
+  let b=document.getElementById('safeTree');
+  const show=t&&!t.mine&&!t.mix&&t.key&&t.who&&whoOf(t.who)!==me();
+  if(!b){
+   b=dot('sfTree',T('sfReport_tree'),()=>open({kind:'tree',shareId:b.tree.key,who:b.tree.who,text:b.tree.name,after:()=>LT.go('/'),again:()=>LT.go('/tree?t='+encodeURIComponent(b.tree.key))}));
+   b.id='safeTree';
+   const who=document.getElementById('treeWho');if(who)who.after(b)
+  }
+  b.hidden=!show;b.tree=t
+ }
+ function moment(t,m){
+  let b=document.getElementById('safeMoment');
+  const show=t&&m&&!t.mine&&!t.mix&&t.key&&m.momentKey&&t.who&&whoOf(t.who)!==me();
+  if(!b){
+   b=dot('',T('sfReport_moment'),()=>{
+    const now=b.moment,tree=b.tree;
+    open({kind:'moment',shareId:tree.key,momentId:now.momentKey,who:tree.who,text:now.note||tree.name,after:()=>{if(globalThis.TreePage)TreePage.repaint()},again:()=>LT.go('/tree?t='+encodeURIComponent(tree.key))})
+   });
+   b.id='safeMoment';
+   const acts=document.getElementById('seeActs');if(acts)acts.append(b)
+  }
+  b.hidden=!show;b.tree=t;b.moment=m
+ }
+ function comment(li,r,again){
+  if(!li||!r||r.mine||!r.id||whoOf(r.who)===me())return;
+  if(comments.has(r.id)){li.hidden=true;return}
+  const b=dot('',T('sfReport_comment'),()=>open({
+   kind:'comment',shareId:r.shareId,momentId:r.momentId,commentId:r.id,who:r.who,text:r.text,
+   after:again,again
+  }));
+  li.append(b)
+ }
+ function lovee(card,x){
+  if(!card||!x)return;
+  const who=whoOf(x.who),share=(x.ts&&x.ts[0]&&x.ts[0].key)||'';
+  if(!who||who===me())return;
+  if(hides.owner.has(who)||blocked.has(who)){card.hidden=true;return}
+  const top=card.querySelector('.loveeTop')||card;
+  top.append(dot('lvDots',T('sfReport_lovee'),()=>open({
+   kind:'lovee',shareId:share,who:x.who,text:x.who,
+   after:()=>LT.go(LT.here())
+  })))
+ }
+ function blockedList(box){
+  if(!box||!Store.nick)return;
+  const card=el('section','sfBlockList');card.id='safeBlocks';
+  card.append(el('h3','',T('sfBlockedTitle')),el('p','sfHint',T('sfUnblockHint')));
+  const body=el('div');body.append(el('p','sfHint',T('loadingDots')));card.append(body);box.append(card);
+  send('/api/community/me/blocks','GET').then(got=>{
+   takeBlocks(got);
+   const rows=got?.items||[];
+   body.replaceChildren(...(rows.length?rows.map(r=>{
+    const line=el('div','sfLine'),name=el('b','',r.handle);
+    const b=button('line small',T('sfUnblock'),async()=>{
+     b.disabled=true;
+     try{await send('/api/community/me/blocks/'+encodeURIComponent(r.handle),'DELETE');blocked.delete(whoOf(r.handle));line.remove();if(!body.children.length)body.append(el('p','sfHint',T('sfNoneBlocked')))}
+     catch{oops();b.disabled=false}
+    });
+    line.append(name,b);return line
+   }):[el('p','sfHint',T('sfNoneBlocked'))]))
+  }).catch(()=>body.replaceChildren(el('p','sfHint',T('pleaseTryAgain'))))
+ }
+ return {
+  ready,open,tree,moment,comment,lovee,blocked:blockedList,
+  hidesTree:id=>hides.tree.has(id),
+  hidesMoment:id=>hides.moment.has(id),
+  hidesComment:id=>comments.has(id),
+  hidesWho:who=>{const h=whoOf(who);return !!h&&(hides.owner.has(h)||blocked.has(h))},
+  showTree:id=>unhide('tree',id),
+  showMoment:id=>unhide('moment',id)
+ }
+})();

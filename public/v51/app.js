@@ -320,6 +320,7 @@ const LT=(()=>{
   };
   mWrap.append(mLab,mHint,fs);
   box.append(mWrap);
+  if(typeof Safe==='object')Safe.blocked(box);
   if(opt&&opt.focus==='match'){mWrap.scrollIntoView({block:'nearest'});mInp.focus({preventScroll:true})}
  }
  function me(opt={}){
