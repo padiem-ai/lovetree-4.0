@@ -921,13 +921,48 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   assert.equal(leaked.bare, true, '공유 상태는 영상만');
   assert.equal(leaked.stateHas, false, '공유 상태 응답에 메모가 없다');
   await dev.p.locator('#shareBare button[value=memo]').click();
-  await dev.p.waitForFunction(() => (document.getElementById('toast').textContent || '').includes('영상만'), null, { timeout: 10000 });
-  const stillState = await fetch(server.origin + '/api/v5/share-state?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.json());
-  const stillPressed = await dev.p.evaluate(() => document.querySelector('#shareBare button[value=bare]').getAttribute('aria-pressed'));
-  const still = { bare: stillState.shareState.bare, has: JSON.stringify(stillState).includes(secret), pressed: stillPressed };
-  assert.equal(still.bare, true, '공개되지 않은 메모는 영상만으로 남는다');
-  assert.equal(still.has, false, '메모도 함께를 눌러도 응답에 메모가 없다');
-  assert.equal(still.pressed, 'true', '영상만이 선택된 채로 남는다');
+  await dev.p.waitForFunction(() => document.getElementById('ask').open && (document.getElementById('askText').textContent || '').includes('모두에게 공개'), null, { timeout: 10000 });
+  await dev.p.locator('#askNo').click();
+  await dev.p.waitForFunction(() => !document.getElementById('ask').open, null, { timeout: 5000 });
+  const afterCancel = await dev.p.evaluate(() => ({
+    pressed: document.querySelector('#shareBare button[value=bare]').getAttribute('aria-pressed'),
+    toggle: !document.getElementById('shareBare').hidden,
+    open: TreePage.tree.memoOpen === true
+  }));
+  const cancelExtras = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.text());
+  assert.equal(afterCancel.pressed, 'true', '취소하면 영상만이 그대로다');
+  assert.equal(afterCancel.toggle, true, '취소해도 고르는 칸이 남는다');
+  assert.equal(afterCancel.open, false, '취소하면 메모 공개는 켜지지 않는다');
+  assert.equal(cancelExtras.includes(secret), false, '취소한 뒤에도 응답에 메모가 없다');
+  await dev.p.locator('#shareBare button[value=memo]').click();
+  await dev.p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
+  await dev.p.locator('#askYes').click();
+  await dev.p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.getElementById('shareMemoOpen') && !document.getElementById('shareMemoOpen').hidden && document.getElementById('shareBare').hidden, null, { timeout: 20000 });
+  const published = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.text());
+  assert.equal(published.includes(secret), true, '확인하면 받는 사람 응답에 메모가 있다');
+  const seeMemo = async (p, secret, want) => {
+    await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree, null, { timeout: 20000 });
+    await p.evaluate(() => document.querySelector('#say [data-strip=memo]')?.click());
+    await p.waitForFunction(({ secret: word, want: on }) => {
+      const shown = (document.body.innerText || '').includes(word);
+      const held = (TreePage.tree.moments || []).some((m) => String(m.memo || '').includes(word));
+      return on ? shown && held : !shown && !held;
+    }, { secret, want }, { timeout: 10000 });
+  };
+  const other = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
+  await other.go('/v51/tree?t=' + encodeURIComponent(wide.shareId));
+  await seeMemo(other.p, secret, true);
+  await other.ctx.close();
+  const guest = await page(browser, server.origin, { width: 1366 });
+  await guest.go('/v51/tree?t=' + encodeURIComponent(wide.shareId));
+  await seeMemo(guest.p, secret, true);
+  await dev.p.locator('#shareMemoOff').click();
+  await dev.p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && !document.getElementById('shareBare').hidden && document.querySelector('#shareBare button[value=bare]').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+  const hiddenAgain = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.text());
+  assert.equal(hiddenAgain.includes(secret), false, '메모 공개를 끄면 응답에 메모가 없다');
+  await guest.go('/v51/tree?t=' + encodeURIComponent(wide.shareId));
+  await seeMemo(guest.p, secret, false);
+  await guest.ctx.close();
   await dev.p.evaluate(() => { window.__opened = []; window.__copy = ''; window.__shared = null; });
   for (const kind of ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line']) await dev.p.locator('[data-share="' + kind + '"]').click();
   const outs = await dev.p.evaluate(() => ({ opened: window.__opened, copy: window.__copy, shared: window.__shared, pack: Share.pack() }));
@@ -967,12 +1002,6 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   assert.equal(sound.on, true, '켜면 켜진 상태가 된다');
   assert.equal(sound.remembered, 'off', '끄면 기억한다');
   assert.equal(sound.pauses, 0, '만지는 소리가 영상을 멈추지 않는다');
-  const guest = await page(browser, server.origin, { width: 1366 });
-  await guest.go('/v51/tree?t=' + encodeURIComponent(wide.shareId));
-  await guest.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree, null, { timeout: 20000 });
-  const guestText = await guest.p.evaluate((secret) => document.body.innerText.includes(secret), secret);
-  assert.equal(guestText, false, '받는 사람 화면에 비공개 메모가 없다');
-  await guest.ctx.close();
   const narrow = await device(browser, server.origin, { width: 390 });
   await narrow.go('/v51/tree?t=' + encodeURIComponent(key));
   await narrow.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree, null, { timeout: 20000 });

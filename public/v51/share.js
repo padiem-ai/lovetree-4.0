@@ -1,6 +1,6 @@
 'use strict';
 // #3094 묶음 ㄱ: 공유창. /v5/share.js 를 갈라 8곳과 영상만/메모도 함께를 더한다.
-// 공유 행과 공유 상태는 지금 서버 길을 그대로 쓴다. memoOpen 은 공유 창에서 바꾸지 않는다.
+// 공유 행과 공유 상태는 지금 서버 길을 그대로 쓴다. 메모 공개는 account.saveTreeExtras(바뀐 저장 길)로만 바꾼다.
 const Share=(()=>{
  const box=$('share'),dead=$('shareDead');
  let now=null,mark=0,shareId='';
@@ -15,12 +15,31 @@ const Share=(()=>{
   const id=++mark,items=tree.moments.filter(m=>!m.out),canShape=Cheer.sends(tree)||!!form;
   const f=form&&Cheer.marks(tree).at(-1)?form:'';
   const done=f?Cheer.marks(tree).at(-1):null,line=done?T('inNDays2',{n:done.k,d:done.days}):'',name=line||tree.name;
-  const has=noted(tree);
-  if(bare==null)bare=true;
-  if(has&&bare===false&&tree.memoOpen!==true){bare=true;if(asked)LT.toast(T('memoStaysPrivate'))}
-  const memo=$('shareMemo'),bareBox=$('shareBare');
+  const has=noted(tree),pub=has&&tree.memoOpen===true;
+  if(pub)bare=false;else if(bare==null)bare=true;
+  const memo=$('shareMemo'),bareBox=$('shareBare'),openNote=$('shareMemoOpen'),offBtn=$('shareMemoOff');
   if(memo)memo.hidden=!has;
-  if(bareBox)bareBox.querySelectorAll('button').forEach(b=>{const on=(b.value==='bare')===!!bare;b.setAttribute('aria-pressed',String(on));b.onclick=()=>{if(on)return;open(tree,{skin,at,form:f,bare:b.value==='bare',asked:true})}});
+  if(bareBox)bareBox.hidden=!has||pub;
+  if(openNote)openNote.hidden=!pub;
+  if(offBtn){offBtn.hidden=!pub;offBtn.onclick=async()=>{
+    try{await account.saveTreeExtras(tree.key,{memoOpen:false});tree.memoOpen=false}
+    catch{LT.toast(T('pleaseTryAgain'));return}
+    open(tree,{skin,at,form:f,bare:true})
+  }}
+  if(bareBox)bareBox.querySelectorAll('button').forEach(b=>{
+    const on=(b.value==='bare')===!!bare;b.setAttribute('aria-pressed',String(on));
+    b.onclick=async()=>{
+      if(on||pub)return;
+      if(b.value!=='bare'){
+        const yes=await LT.ask(T('memoWillBePublic'),{okLabel:T('ok2'),cancelLabel:T('cancel')});
+        if(!yes)return;
+        try{await account.saveTreeExtras(tree.key,{memoOpen:true});tree.memoOpen=true}
+        catch{LT.toast(T('pleaseTryAgain'));return}
+        open(tree,{skin,at,form:f,bare:false});return
+      }
+      open(tree,{skin,at,form:f,bare:true})
+    }
+  });
   $('shareName').textContent=name;$('sharePic').removeAttribute('src');
   $('shareForms').hidden=!canShape;$('formPick').hidden=!canShape;
   $('formPick').querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(b.value===f));b.onclick=()=>{if(b.value!==f)open(tree,{skin,at,form:b.value,bare,asked})}});
