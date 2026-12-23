@@ -13,7 +13,7 @@ const Invite=(()=>{
   if(id==='binge'&&n.length)return T('playDid.binge',n[0]);
   if(id==='past'&&n.length&&/거슬러/.test(res))return T('playDid.past',n[0]);
   // 내 순간으로 한 월드컵의 이름은 내가 붙인 말이라 글에 싣지 않는다.
-  if(id==='cup'){const lead=T('myType',{x:''});return !play.custom&&res.startsWith(lead)&&res.length>lead.length?T('playDid.cup',{x:res.slice(lead.length)}):T('playDid.cupMine')}
+  if(id==='cup'){const lead=T(play.pack?'pk_myWin':'myType',{x:''});return !play.custom&&res.startsWith(lead)&&res.length>lead.length?T(play.pack?'playDid.cupPack':'playDid.cup',{x:res.slice(lead.length)}):T('playDid.cupMine')}
   return ''
  }
  function lines({play='',tree=null,done=null}){
@@ -36,7 +36,8 @@ const Invite=(()=>{
  $('share').addEventListener('close',()=>{mine=false;list=[]});
  // 심지 않은 놀이를 부르는 주소: 놀이 이름과(뭐야, 이 사람?이면) 영상 구간만 담는다. 결과나 내 자료는 담지 않는다.
  const num=v=>Math.round((Number(v)||0)*10)/10;
- function link(play,m){
+ function link(play,m,pack=''){
+  if(pack&&globalThis.Packs51)return Packs51.link(pack);      // #3180: 편은 편 주소로 — 받은 사람도 같은 편을 한다
   const q=new URLSearchParams({play});
   if(play==='whothis'&&m&&/^[\w-]{11}$/.test(String(m.id))&&num(m.end)>num(m.start)){q.set('v',m.id);q.set('a',num(m.start));q.set('b',num(m.end))}
   return location.origin+'/v51/door?'+q

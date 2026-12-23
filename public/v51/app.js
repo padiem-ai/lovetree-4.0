@@ -410,7 +410,7 @@ const LT=(()=>{
    // #3021 6번: /v5/?cup=<번호> 로 열면 그 월드컵 화면을 연다.
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
    // #3063: /v51/door?play=<놀이> 로 받은 링크는 그 놀이를 바로 연다(손님도).
-   try{const q=new URLSearchParams(location.search),id=q.get('play')||'';if(route()==='/door'&&Arcade.name(id))Arcade.open(id,{own:Invite.clip(q)})}catch{}
+   try{const q=new URLSearchParams(location.search),id=q.get('play')||'';if(route()==='/door'&&Arcade.name(id))Arcade.open(id,{own:Invite.clip(q),plain:true});else if(route()==='/door')globalThis.Packs51?.route(q)}catch{}      // #3180: ?p=편 · ?g=놀이 · ?who=그룹
  }
  // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
  // #3000·#3031: 4.1 로 갈 때 지금 화면 언어를 늘 주소에 붙인다(?lang=, 한국어 포함).
