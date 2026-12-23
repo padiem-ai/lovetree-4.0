@@ -1,6 +1,7 @@
 // #3000 묶음 C: 러브트리 5(/v5/) 트리 전용 값 저장소(표 lovetree_v5_tree_extras).
 import { ApiError } from '../errors.js';
 import { planMomentValueMoves } from '../moment-extras-move.js';
+import { EXTRA_ROOM, orderedLooks, storedBytes } from '../kept-values.js';
 // 표는 5 전용이다(4.1 은 읽지 않는다). 주인(subject_id)만 쓰고, 공개 읽기는 서비스가 4.x 공개 규칙으로 거른다.
 // 표가 아직 없는 구간(마이그레이션 적용 전)에는 읽기는 null, 쓰기는 missing 표시로 알린다 — 다른 화면이 죽지 않게.
 export const V5_TREE_EXTRAS_TABLE = 'lovetree_v5_tree_extras';
@@ -8,11 +9,14 @@ const iso = value => value instanceof Date ? value.toISOString() : value ? Strin
 const missingTable = error => error?.code === '42P01' && String(error.message || '').includes(V5_TREE_EXTRAS_TABLE);
 
 const COLUMNS = `product_id, subject_id, tree_id, skin, genre, memo_open, memo_take,
-  anniversary_date::text AS anniversary_date, stay_moment_key, extra, updated_at`;
+  anniversary_date::text AS anniversary_date, stay_moment_key, extra, updated_at, (updated_at AT TIME ZONE 'UTC')::text AS version`;
+// 읽은 문서의 판이 그대로일 때만 없앤다: 읽은 뒤에 끝난 저장이 새로 만든 값을 건드리지 않게.
+const SAME_REVISION = n => `($${n}::bigint IS NULL OR EXISTS (
+                SELECT 1 FROM lovetree_workspaces w WHERE w.product_id = $1 AND w.subject_id = $2 AND w.revision = $${n}::bigint))`;
 
 function extrasOf(row) {
   const extra = row.extra && typeof row.extra === 'object' && !Array.isArray(row.extra) ? row.extra : {};
-  return {
+  const out = {
     treeId: row.tree_id,
     skin: row.skin || '',
     genre: row.genre || '',
@@ -27,6 +31,8 @@ function extrasOf(row) {
     moments: extra.moments && typeof extra.moments === 'object' && !Array.isArray(extra.moments) ? extra.moments : {},
     updatedAt: iso(row.updated_at)
   };
+  // 이 줄을 읽은 판. 저장할 때 견주는 데만 쓰고 응답에는 싣지 않는다.
+  return Object.defineProperty(out, 'version', { value: row.version ?? undefined });
 }
 
 function paramsOf({ productId, subjectId, treeId, extras }) {
@@ -56,8 +62,30 @@ export function createV5TreeExtrasRepo(pool) {
       }
     },
     // 한 트리 전용 값 저장(있으면 바꾸고 없으면 만든다). updated_at 은 쓸 때마다 지금.
-    async save({ productId, subjectId, treeId, extras }) {
+    // seen 을 주면(읽은 판, 줄이 없었으면 null) 그사이 바뀐 줄은 덮지 않고 conflict 로 알린다.
+    async save({ productId, subjectId, treeId, extras, seen }) {
+      const params = paramsOf({ productId, subjectId, treeId, extras });
       try {
+        if (seen !== undefined) {
+          const { rows } = seen === null
+            ? await pool.query(
+              `INSERT INTO ${V5_TREE_EXTRAS_TABLE}
+                 (product_id, subject_id, tree_id, skin, genre, memo_open, memo_take, anniversary_date, stay_moment_key, extra, updated_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10::jsonb, now())
+               ON CONFLICT (product_id, subject_id, tree_id) DO NOTHING
+               RETURNING ${COLUMNS}`,
+              params
+            )
+            : await pool.query(
+              `UPDATE ${V5_TREE_EXTRAS_TABLE} SET
+                 skin = $4, genre = $5, memo_open = $6, memo_take = $7, anniversary_date = $8::date, stay_moment_key = $9,
+                 extra = $10::jsonb, updated_at = now()
+               WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3 AND (updated_at AT TIME ZONE 'UTC')::text = $11
+               RETURNING ${COLUMNS}`,
+              [...params, seen]
+            );
+          return rows[0] ? { missing: false, extras: extrasOf(rows[0]) } : { missing: false, conflict: true, extras: null };
+        }
         const { rows } = await pool.query(
           `INSERT INTO ${V5_TREE_EXTRAS_TABLE}
              (product_id, subject_id, tree_id, skin, genre, memo_open, memo_take, anniversary_date, stay_moment_key, extra, updated_at)
@@ -67,7 +95,7 @@ export function createV5TreeExtrasRepo(pool) {
              anniversary_date = EXCLUDED.anniversary_date, stay_moment_key = EXCLUDED.stay_moment_key,
              extra = EXCLUDED.extra, updated_at = now()
            RETURNING ${COLUMNS}`,
-          paramsOf({ productId, subjectId, treeId, extras })
+          params
         );
         return { missing: false, extras: rows[0] ? extrasOf(rows[0]) : null };
       } catch (error) {
@@ -105,20 +133,86 @@ export function createV5TreeExtrasRepo(pool) {
         throw error;
       }
     },
-    // 워크스페이스에 더 이상 없는 트리의 줄을 지운다(트리 삭제 훅). treeIds 가 비면 이 계정 줄을 모두 지운다.
-    async deleteForMissingTrees({ productId, subjectId, treeIds = [] }) {
+    // 워크스페이스에도 최근 삭제에도 없는 트리의 줄을 없앤다. treeIds 가 비면 이 계정 줄을 모두 없앤다.
+    async deleteForMissingTrees({ productId, subjectId, treeIds = [], revision = null }) {
       try {
         const ids = (Array.isArray(treeIds) ? treeIds : []).filter(id => typeof id === 'string' && id);
         const { rowCount } = await pool.query(
           `DELETE FROM ${V5_TREE_EXTRAS_TABLE}
             WHERE product_id = $1 AND subject_id = $2
-              AND NOT (tree_id = ANY($3::text[]))`,
-          [productId, subjectId, ids]
+              AND NOT (tree_id = ANY($3::text[]))
+              AND ${SAME_REVISION(4)}`,
+          [productId, subjectId, ids, revision]
         );
         return rowCount || 0;
       } catch (error) {
         if (missingTable(error)) return 0;
         throw error;
+      }
+    },
+    // 줄마다 값이 있는 순간 번호. plain 은 순간의 값 말고는 비어 있는 줄, ordered 는 서버만 보는 차례(looks.keptOrder)가 있는 줄이다.
+    async valueKeys({ productId, subjectId }) {
+      try {
+        const { rows } = await pool.query(
+          `SELECT tree_id, COALESCE(extra->'looks' ? 'keptOrder', false) AS ordered,
+                  (skin = '' AND genre = '' AND NOT memo_open AND anniversary_date IS NULL AND (extra - 'moments'::text) = '{}'::jsonb) AS plain,
+                  ARRAY(SELECT jsonb_object_keys(CASE WHEN jsonb_typeof(extra->'moments') = 'object' THEN extra->'moments' ELSE '{}'::jsonb END)) AS moment_ids
+             FROM ${V5_TREE_EXTRAS_TABLE} WHERE product_id = $1 AND subject_id = $2`,
+          [productId, subjectId]
+        );
+        return rows.map(row => ({ treeId: row.tree_id, momentIds: row.moment_ids || [], plain: row.plain === true, ordered: row.ordered === true }));
+      } catch (error) {
+        if (missingTable(error)) return [];
+        throw error;
+      }
+    },
+    // 완전히 삭제한 순간의 값만 뺀다. 다른 칸은 읽어 와 다시 쓰지 않으므로 그사이의 저장을 덮지 않는다.
+    async dropValues({ productId, subjectId, treeId, momentIds = [], bare = false, clearOrder = false, revision = null }) {
+      const moments = `(CASE WHEN jsonb_typeof(extra->'moments') = 'object' THEN extra->'moments' ELSE '{}'::jsonb END) - $4::text[]`;
+      try {
+        const { rowCount } = await pool.query(bare
+          ? `UPDATE ${V5_TREE_EXTRAS_TABLE} SET
+               skin = '', genre = '', memo_open = false, memo_take = false, anniversary_date = NULL, stay_moment_key = '',
+               extra = jsonb_build_object('moments', ${moments}), updated_at = now()
+             WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3 AND ${SAME_REVISION(5)}`
+          : `UPDATE ${V5_TREE_EXTRAS_TABLE} SET
+               stay_moment_key = CASE WHEN stay_moment_key = ANY($4::text[]) THEN '' ELSE stay_moment_key END,
+               extra = jsonb_set(CASE WHEN $6::boolean THEN extra #- '{looks,keptOrder}' ELSE extra END, '{moments}', ${moments}, true), updated_at = now()
+             WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3 AND ${SAME_REVISION(5)}`,
+        bare ? [productId, subjectId, treeId, momentIds, revision] : [productId, subjectId, treeId, momentIds, revision, clearOrder]);
+        return rowCount || 0;
+      } catch (error) {
+        if (missingTable(error)) return 0;
+        throw error;
+      }
+    },
+    // 작업 기록 저장과 같은 연결에서, 순간이 최근 삭제로 가거나 돌아온 트리의 보는 차례를 적는다.
+    async keepOrders({ productId, subjectId, jobs }, client) {
+      if (!client || typeof client.query !== 'function') throw new Error('order requires the workspace transaction');
+      await client.query('SAVEPOINT extras_order');
+      try {
+        const { rows } = await client.query(
+          `SELECT tree_id, extra FROM ${V5_TREE_EXTRAS_TABLE}
+            WHERE product_id = $1 AND subject_id = $2 AND tree_id = ANY($3::text[])
+            ORDER BY tree_id
+            FOR UPDATE`,
+          [productId, subjectId, jobs.map(job => job.treeId)]
+        );
+        for (const row of rows) {
+          const looks = orderedLooks(row.extra?.looks, jobs.find(job => job.treeId === row.tree_id));
+          if (!looks || storedBytes({ ...row.extra, looks }) > EXTRA_ROOM) continue;
+          await client.query(
+            `UPDATE ${V5_TREE_EXTRAS_TABLE} SET extra = jsonb_set(extra, '{looks}', $4::jsonb, true), updated_at = now()
+              WHERE product_id = $1 AND subject_id = $2 AND tree_id = $3`,
+            [productId, subjectId, row.tree_id, JSON.stringify(looks)]
+          );
+        }
+        await client.query('RELEASE SAVEPOINT extras_order');
+      } catch (error) {
+        await client.query('ROLLBACK TO SAVEPOINT extras_order');
+        await client.query('RELEASE SAVEPOINT extras_order');
+        // 차례를 적지 못해도 삭제와 되돌리기는 이어 간다. 값은 그대로 남는다.
+        if (!missingTable(error)) console.error('[lovetree-v5-tree-extras] 보는 차례를 적지 못함', error?.code || error?.name || 'error');
       }
     },
     // 작업 기록 저장과 같은 연결에서, 옮긴 순간의 값만 받는 트리로 옮긴다.

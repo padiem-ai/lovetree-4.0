@@ -165,6 +165,36 @@ test('#2884 ① 놀이 기록 저장소(실제 SQL): 멱등·심기·본인 것�
   }
 });
 
+test('#3115 공개 놀이 목록(실제 SQL): 공개로 둔 판만 나오고 나만 보기·링크만은 나오지 않는다', { skip }, async () => {
+  assertIsolatedTestDatabase(url);
+  const pool = await createPool(url, { max: 2 });
+  const productId = 'v5public-' + randomUUID().slice(0, 8);
+  const otherProduct = productId + '-other';
+  const repo = createV5PlaysRepo(pool);
+  const owner = 'publ-' + productId;
+  try {
+    await applySchema(pool);
+    const save = (playId, visibility, more = {}) => repo.save({ productId, subjectId: owner, play: play({ playId, clientKey: 'ck-' + playId, visibility, ...more }) });
+    await save('playpublic000001', 'public');
+    await save('playprivate00001', 'private');
+    await save('playlink00000001', 'link');
+    await save('playpublic000002', 'public', { treeId: 'tree-public' });
+    await repo.save({ productId: otherProduct, subjectId: owner, play: play({ playId: 'playother0000001', clientKey: 'ck-other', visibility: 'public' }) });
+    const rows = await repo.listPublic({ productId, limit: 30 });
+    assert.deepEqual(rows.map((row) => row.playId).sort(), ['playpublic000001', 'playpublic000002'], '공개로 둔 판만 나온다');
+    assert.equal(rows.every((row) => row.visibility === 'public' && row.subjectId === owner), true);
+    assert.equal((await repo.listPublic({ productId, limit: 1 })).length, 1, 'limit 가 먹는다');
+    // 공개 범위를 바꾸면 목록에서 빠진다.
+    await repo.setVisibility({ productId, subjectId: owner, playId: 'playpublic000001', visibility: 'link' });
+    assert.deepEqual((await repo.listPublic({ productId, limit: 30 })).map((row) => row.playId), ['playpublic000002']);
+    await repo.setVisibility({ productId, subjectId: owner, playId: 'playprivate00001', visibility: 'public' });
+    assert.deepEqual((await repo.listPublic({ productId, limit: 30 })).map((row) => row.playId).sort(), ['playprivate00001', 'playpublic000002']);
+  } finally {
+    await pool.query('DELETE FROM lovetree_v5_plays WHERE product_id = ANY($1::text[])', [[productId, otherProduct]]).catch(() => {});
+    await pool.end();
+  }
+});
+
 test('#2884 ① 놀이 기록 저장소: 표가 아직 없으면 읽기는 빈 목록, 쓰기는 missing 으로 알린다', { skip }, async () => {
   assertIsolatedTestDatabase(url);
   const pool = await createPool(url, { max: 1 });

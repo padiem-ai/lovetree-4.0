@@ -230,7 +230,7 @@ export function createV5PlaysRepo(pool) {
       try {
         const { rows } = await pool.query(
           `SELECT ${COLUMNS}, subject_id FROM ${V5_PLAYS_TABLE}
-            WHERE product_id = $1 AND visibility = public
+            WHERE product_id = $1 AND visibility = 'public'
             ORDER BY created_at DESC, play_id DESC
             LIMIT $2`,
           [productId, limit]
@@ -255,15 +255,18 @@ export function createV5PlaysRepo(pool) {
         throw error;
       }
     },
-    // 워크스페이스에 더 이상 없는 트리에 붙은 판을 지운다(트리 삭제 훅). treeIds 가 비면 트리에 붙은 판을 모두 지운다.
-    async deleteForMissingTrees({ productId, subjectId, treeIds = [] }) {
+    // 워크스페이스에도 최근 삭제에도 없는 트리에 붙은 판을 없앤다. treeIds 가 비면 트리에 붙은 판을 모두 없앤다.
+    // revision 을 주면 읽은 문서의 판이 그대로일 때만 한다(그사이 새로 심은 트리의 판을 건드리지 않게).
+    async deleteForMissingTrees({ productId, subjectId, treeIds = [], revision = null }) {
       try {
         const ids = (Array.isArray(treeIds) ? treeIds : []).filter(id => typeof id === 'string' && id);
         const { rowCount } = await pool.query(
           `DELETE FROM ${V5_PLAYS_TABLE}
             WHERE product_id = $1 AND subject_id = $2 AND tree_id IS NOT NULL
-              AND NOT (tree_id = ANY($3::text[]))`,
-          [productId, subjectId, ids]
+              AND NOT (tree_id = ANY($3::text[]))
+              AND ($4::bigint IS NULL OR EXISTS (
+                SELECT 1 FROM lovetree_workspaces w WHERE w.product_id = $1 AND w.subject_id = $2 AND w.revision = $4::bigint))`,
+          [productId, subjectId, ids, revision]
         );
         return rowCount || 0;
       } catch (error) {

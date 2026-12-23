@@ -85,6 +85,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     if (extrasService) await extrasService.afterWorkspaceCommit({ subjectId, doc });
     // 운영 server/workspace-after-commit.js 와 같이, 사라진 트리의 공유 링크와 둘러보기 소개를 바로 내린다.
     await shareService.hideStaleForSave(subjectId);
+  }, onTrashGone: ({ subjectId }) => {
+    // 운영과 같이 완전히 삭제하거나 기한이 지난 것의 5 값을 정리한다(메모리 저장소라 곧바로 돈다).
+    void playService.afterWorkspaceCommit({ subjectId, doc: { partial: true } });
+    void extrasService?.afterWorkspaceCommit({ subjectId, doc: { partial: true } });
   } });
   const cookieOf = (req) => /(?:^|;\s*)lt5test=([\w-]+)/.exec(req.headers.cookie || '')?.[1] || '';
   const authenticate = async (request) => { const subjectId = cookieOf({ headers: request.headers || {} }); return subjectId ? { productId: PRODUCT, subjectId } : null; };
