@@ -351,9 +351,10 @@ function bareLooks(looks) {
   return out;
 }
 
-function viewOf(row, momentIds, { publicView = false, hiddenIds = null } = {}) {
+function viewOf(row, momentIds, { publicView = false, hiddenIds = null, videoOnly = false } = {}) {
   const memoOpen = row.memoOpen === true;
   const memoTake = memoOpen && row.memoTake === true;
+  const hideMemo = videoOnly || (publicView && !memoOpen);
   const moments = {};
   const source = isPlainObject(row.moments) ? row.moments : {};
   for (const [key, value] of Object.entries(source)) {
@@ -361,6 +362,7 @@ function viewOf(row, momentIds, { publicView = false, hiddenIds = null } = {}) {
     if (publicView && hiddenIds && hiddenIds.has(key)) continue;
     const entry = clone(value);
     if (publicView && !memoOpen) { delete entry.memo; delete entry.ticks; }
+    if (videoOnly) { delete entry.memo; delete entry.ticks; delete entry.at; }
     if (publicView) delete entry.put;
     moments[key] = entry;
   }
@@ -374,12 +376,12 @@ function viewOf(row, momentIds, { publicView = false, hiddenIds = null } = {}) {
     stayMomentKey: row.stayMomentKey || '',
     kind: row.kind || 'basic',
     play: row.play ? clone(row.play) : null,
-    looks: publicView && !memoOpen ? bareLooks(row.looks) : clone(isPlainObject(row.looks) ? row.looks : {}),
+    looks: hideMemo ? bareLooks(row.looks) : clone(isPlainObject(row.looks) ? row.looks : {}),
     loose: Array.isArray(row.loose) ? clone(row.loose) : [],
     moments,
     updatedAt: row.updatedAt || null
   };
-  if (publicView) {
+  if (publicView || videoOnly) {
     delete view.loose;
     delete view.stayMomentKey;
   }
@@ -468,13 +470,14 @@ export function createV5TreeExtrasService({
       const moments = Array.isArray(tree.moments) ? tree.moments : [];
       const momentIds = new Set(moments.map(m => m && m.id).filter(id => typeof id === 'string' && id));
       const row = await repo.get({ productId, subjectId: share.subjectId, treeId: share.treeId });
-      if (owner) return { owner: true, extras: row ? viewOf(row, momentIds) : null };
+      const videoOnly = share.mode === 'video';
+      if (owner) return { owner: true, extras: row ? viewOf(row, momentIds, { videoOnly }) : null };
       if (!row) return { owner: false, extras: null };
       let hiddenIds = new Set();
       if (communityRepo) {
         hiddenIds = await hiddenMomentIds(communityRepo, { productId, subjectId: share.subjectId, treeId: share.treeId });
       }
-      return { owner: false, extras: viewOf(row, momentIds, { publicView: true, hiddenIds }) };
+      return { owner: false, extras: viewOf(row, momentIds, { publicView: true, hiddenIds, videoOnly }) };
     },
 
     // 기기에만 있던 값을 처음 로그인 때 한 번 올린다. 이미 서버 값이 있는 트리는 건드리지 않는다(서버 우선).

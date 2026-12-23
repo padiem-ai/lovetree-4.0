@@ -10,6 +10,25 @@ export const PUBLIC_PATH_FIELDS = Object.freeze(['id', 'title', 'reflection', 'm
 export const PUBLIC_MEDIA_FIELDS = Object.freeze(['title', 'channel', 'source', 'thumbnail', 'vertical', 'width', 'height']);
 
 export const PUBLIC_VISIT_PREFS = Object.freeze(['theme', 'dateStyle', 'titleDisplay', 'bookDisplay', 'shelfView', 'treeChipOrder']);
+// 연결 까닭 가운데 고르는 값. 이 글과 같으면 영상만에도 남긴다. 그 밖은 주인이 적은 글이다.
+export const VIDEO_RELATION_PRESETS = new Set(['이어', '같은 무대']);
+
+export function stripVideoOwnerText(tree) {
+  if (!tree || typeof tree !== 'object') return tree;
+  for (const key of ['intro', 'bookOpening', 'shareLine']) delete tree[key];
+  if (Array.isArray(tree.moments)) {
+    for (const moment of tree.moments) {
+      if (!moment || typeof moment !== 'object') continue;
+      moment.note = '';
+      const relation = typeof moment.relation === 'string' ? moment.relation.trim() : '';
+      moment.relation = VIDEO_RELATION_PRESETS.has(relation) ? relation : '';
+    }
+  }
+  if (Array.isArray(tree.paths)) {
+    for (const path of tree.paths) if (path && typeof path === 'object') path.reflection = '';
+  }
+  return tree;
+}
 
 export function projectPublicVisitPrefs(value, shelfShareIds) {
   const prefs = normalizePrefs(value);
