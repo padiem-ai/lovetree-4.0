@@ -130,7 +130,24 @@ const Reach=(()=>{
     if(!c.when()){
       // 옆 창: 안의 것을 연 단추 자리에 끼우고, 창에 가려 보이지 않는 것은 건너뛴다. 아래에 덮는 창이 있으면 그 안과 이 창만 오간다.
       const under=active(),r=c.box.getBoundingClientRect(),own=list(c.box),by=c.home(true);
-      const hidden=e=>{const q=e.getBoundingClientRect(),x=q.left+q.width/2;return x>r.left&&x<r.right};
+      // 단추만 한 것은 창에 조금이라도 걸치면 가려진 것으로 친다(메뉴 글자가 길면 반쯤 묻힌 채 초점을 받았다). 본문의 넓은 것은 가운데가 보이면 간다 — 화면은 자리를 반올림해 그리므로 1px 여유를 둔다.
+      // 그 밖에도 실제로 보이지 않으면(화면 밖·옆으로 밀린 칸에 가림·다른 것이 덮음) 건너뛴다 — 가려진 채 초점을 받으면 어디에 있는지 알 수 없다.
+      // 단추는 가운데 한 점만 보지 않고 가장자리까지 찍어 본다: 일부만 창에 묻힌 채 초점을 받으면 안 된다.
+      const CTRL='button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button]';
+      const spot=(x,y)=>{let h=document.elementFromPoint(x,y);while(h?.shadowRoot){const d=h.shadowRoot.elementFromPoint(x,y);if(!d||d===h)break;h=d}return h};
+      const shown=e=>{
+        const q=e.getBoundingClientRect(),w=q.width,h=q.height,x=q.left+w/2,y=q.top+h/2;
+        if(x<0||y<0||x>innerWidth||y>innerHeight)return false;
+        const pts=[[x,y]];
+        if(e.matches(CTRL)){
+          if(q.left<-0.5||q.top<-0.5||q.right>innerWidth+0.5||q.bottom>innerHeight+0.5)return false;
+          const d=Math.min(w,h)*0.25;      // 둥근 모서리 안쪽만 찍는다
+          pts.push([q.left+d,y],[q.right-d,y],[x,q.top+d],[x,q.bottom-d]);
+        }
+        for(const [px,py] of pts){const g=spot(px,py);if(!g||!(g===e||e.contains(g)))return false}
+        return true
+      };
+      const hidden=e=>{const q=e.getBoundingClientRect(),x=q.left+q.width/2,lap=Math.min(q.right,r.right)-Math.max(q.left,r.left);return lap>1&&(e.matches(CTRL)||q.width<=160||x>r.left-1&&x<r.right+1)||!shown(e)};
       const page=list(under?under.box:document.body).filter(e=>!c.box.contains(e)),at=page.indexOf(by)+1||page.length;
       const all=[...page.slice(0,at).filter(e=>!hidden(e)),...own,...page.slice(at).filter(e=>!hidden(e))],i=all.indexOf(a);
       if(!own.length||a===document.body)return;
