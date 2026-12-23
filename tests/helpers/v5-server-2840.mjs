@@ -1166,6 +1166,8 @@ export async function launchV5BrowserWithYouTubeFake(openBrowser) {
   browser.newContext = async (options) => {
     const context = await nativeNewContext(options);
     await installYouTubeFake(context);
+    // #3063 안내 친구: 5.1 트리는 처음 한 번 사용법을 저절로 짚어 준다. 다른 시험은 이미 본 사람으로 둔다(limo 파일의 시험이 따로 본다).
+    await context.addInitScript(() => { try { if (localStorage.getItem('lt72.guide51') === null) localStorage.setItem('lt72.guide51', '1'); } catch {} });
     return context;
   };
   return browser;

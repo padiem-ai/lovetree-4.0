@@ -1,0 +1,17 @@
+/* #3063 안내 친구: 말 카드 · 짚는 테 · 걸어다니는 친구. 테와 친구는 누름을 받지 않는다. */
+#guide{position:fixed;z-index:57;box-sizing:border-box;display:grid;gap:8px;padding:10px 12px 12px;border-radius:22px;background:var(--sheet);color:var(--ink);border:1px solid var(--line);box-shadow:0 16px 46px #0006;letter-spacing:-.035em}
+[data-theme=light] #guide{background:#fff}
+#guide[hidden],#guideRing[hidden],#guidePal[hidden]{display:none}
+#guide button{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;cursor:pointer;min-width:44px;min-height:44px;border-radius:14px;padding:4px 12px}
+#guide p{margin:0;padding:0 4px;font-size:16px;font-weight:700;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+.gdTop,.gdFoot{display:flex;align-items:center;gap:6px}.gdTabs{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:4px}
+#guide .gdTabs button{font-size:14px;font-weight:740;color:var(--ink);white-space:normal}#guide .gdTabs [aria-pressed=true]{background:var(--surface)}
+#guide .gdFoot button{background:var(--surface);font-size:15px;font-weight:760}#guide .gdFoot button:disabled{opacity:.4;cursor:default}
+#guide .gdFoot .gdNext{margin-left:auto;background:var(--brand,#ffe04d);color:#1c1a10;padding:4px 18px;white-space:normal}
+#guide small{font-size:14px;font-weight:700;color:var(--soft)}
+#guideRing{position:fixed;z-index:56;box-sizing:border-box;border-radius:16px;border:3px solid var(--brand,#ffe04d);box-shadow:0 0 0 2px #0008,0 0 0 7px color-mix(in srgb,var(--brand,#ffe04d) 34%,transparent);pointer-events:none}
+#guideRing.tap{animation:gdTap .7s ease-out 2}@keyframes gdTap{50%{box-shadow:0 0 0 2px #0008,0 0 0 13px color-mix(in srgb,var(--brand,#ffe04d) 20%,transparent)}}
+#guidePal{position:fixed;z-index:56;left:0;top:0;pointer-events:none;filter:drop-shadow(0 6px 8px #0004)}
+/* 낮은 화면: 갈래 줄을 접고 한 줄로 조작한다 */
+#guide.low{gap:4px;padding:8px 8px 8px 10px}#guide.low .gdTop{display:none}#guide.low p{font-size:15px;line-height:1.4}#guide.low .gdFoot .gdNext{padding:4px 12px}
+@media(prefers-reduced-motion:reduce){#guideRing.tap{animation:none}}
