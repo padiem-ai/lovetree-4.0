@@ -1054,6 +1054,8 @@ globalThis.LANG={
  "shareAsSubs":"자막 영상으로 공유",
  "notesOfX":"{x}님 메모",
  "peelOff":"메모지 떼기",
+ "stickHere":"여기에 붙이기",
+ "noteStuck":"지금 순간에 붙였어요",
  "keptInMyTree":"내 트리에 담았어요",
  "logInToComment":"로그인하면 댓글을 쓸 수 있어요",
  "taken":"퍼옴",

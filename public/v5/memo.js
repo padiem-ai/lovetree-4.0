@@ -143,7 +143,8 @@ const Memo=(()=>{
        const head=LT.button('from','',()=>{if(phone())show(0);TreePage.play(m.momentKey)},T('playX',{x:LT.line(m)})),img=LT.pic(LT.el('img'),m);head.dataset.own='';
        img.alt='';head.append(img,LT.el('span','',m.note||m.videoTitle||''));b.append(head)
      }
-     b.append(LT.el('p','',x.text));return hand(b,{loose:x.memoKey,text:x.text})
+     const acts=LT.el('span','tnActs'),here=LT.button('stickHere',T('stickHere'),e=>{e.stopPropagation();void stickHere(x)},T('stickHere')),del=LT.button('del',T('delete'),e=>{e.stopPropagation();void eraseLoose(x)},T('delete'));acts.dataset.own='';acts.append(here,del);
+     b.append(LT.el('p','',x.text),acts);return hand(b,{loose:x.memoKey,text:x.text})
    }));
    if(phone()&&!hold)show(level)
  }
@@ -178,7 +179,9 @@ const Memo=(()=>{
     const tick=r.t!=null
      ?Object.assign(LT.button('tick',stampOf(r.t),()=>opt.onSeek&&opt.onSeek(r.t),T('playFrom',stampOf(r.t))),{type:'button'})
      :LT.el('span','tick','·');
-    li.append(tick,LT.el('span','txt',r.text));if(r.who)li.append(LT.el('span','said',r.who));return li
+    li.append(tick,LT.el('span','txt',r.text));if(r.who)li.append(LT.el('span','said',r.who));
+    if(w&&tree.mine&&!tree.mix&&typeof TreePage==='object'&&TreePage.can&&TreePage.can().tray){const off=LT.button('off',T('tearOff'),()=>{void tearLine(m.momentKey,r.i,li.getBoundingClientRect())},T('tearOff'));off.type='button';li.append(off)}
+    return li
    }))
   }else{const li=LT.el('li','none-row');li.append(LT.el('span','txt',T('noNotesYet')));lines.append(li)}
   if(rows.length>3&&!folded){const more=LT.el('li','none-row');more.append(LT.el('span','txt','+'+(rows.length-3)));lines.append(more)}
@@ -216,7 +219,105 @@ const Memo=(()=>{
   try{await account.change(t.key,m.momentKey,part);m.memo=clean;m.ticks=part.ticks;Store.load().catch(()=>{});return true}
   catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'));return false}
  }
- return {paper,tray,grab,write,put,panel,noteRows,shut:()=>show(false),get carrying(){return carrying},get busy(){return carrying||!!writer}}
+ // ---------- 한 줄 떼기 · 다시 붙이기 (142번) ----------
+ const failToast=e=>{if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))};
+ const serverMode=()=>typeof account==='object'&&typeof account.server==='function'&&account.server()&&typeof account.saveTreeExtrasStrict==='function';
+ const synced=()=>{try{Store.load().catch(()=>{})}catch{}};
+ const repaint=()=>{try{if(typeof TreePage==='object'&&TreePage.repaint)TreePage.repaint()}catch{}};
+ async function serverPatch(t,patch){
+  const got=await account.saveTreeExtrasStrict(t.key,patch);
+  if(!got)throw Error('save');
+  return got
+ }
+ function draftPatch(t,key,memo,ticks,loose){
+  Store.edit(t,d=>{
+   if(loose!==undefined)d.loose=loose;
+   const x=at(d,key);if(x){if(memo!==undefined)x.memo=memo;if(ticks!==undefined)x.ticks=ticks}
+  });
+  if(loose!==undefined)t.loose=loose;
+  const m=at(t,key);if(m){if(memo!==undefined)m.memo=memo;if(ticks!==undefined)m.ticks=ticks}
+ }
+ async function restoreTear(id,key,memo,ticks,loose0){
+  const t=TreePage.tree;if(!t)return false;
+  const m=at(t,key);if(!m)return false;
+  const apply=()=>{t.loose=loose0.map(x=>({...x}));m.memo=memo;m.ticks=ticks};
+  if(!t.key){draftPatch(t,key,memo,ticks,loose0.map(x=>({...x})));repaint();return true}
+  if(serverMode()){
+   try{await serverPatch(t,{loose:loose0,moments:{[key]:{memo,ticks}}});apply();synced();repaint();return true}
+   catch(e){failToast(e);return false}
+  }
+  try{await account.loose(t.key,id,'');await account.change(t.key,key,{memo,ticks});apply();synced();repaint();return true}
+  catch(e){failToast(e);return false}
+ }
+ // 한 줄만 떼어 서랍에 넣는다. 남은 줄의 초 표시(ticks)는 제 줄을 따라간다.
+ async function tearLine(key,i,rect){
+  const t=TreePage.tree;if(!t||!t.mine||t.mix)return false;
+  const m=at(t,key);if(!m)return false;
+  const memo=String(m.memo||''),ticks=Array.isArray(m.ticks)?m.ticks:[],lines=memo.split('\n'),text=lines[i];if(!text)return false;
+  const loose0=Array.isArray(t.loose)?t.loose.map(x=>({...x})):[];
+  const onlyOne=lines.filter(x=>x.trim()).length<2,id=newKey();
+  const newLoose=[{memoKey:id,text:onlyOne?memo:text,from:key},...loose0];
+  const newMemo=onlyOne?'':lines.filter((_,k)=>k!==i).join('\n');
+  const newTicks=onlyOne?[]:ticks.filter(k=>k.line!==i).map(k=>({...k,line:k.line>i?k.line-1:k.line}));
+  const apply=()=>{t.loose=newLoose;m.memo=newMemo;m.ticks=newTicks};
+  if(!t.key){draftPatch(t,key,newMemo,newTicks,newLoose);repaint()}
+  else if(serverMode()){
+   try{await serverPatch(t,{loose:newLoose,moments:{[key]:{memo:newMemo,ticks:newTicks}}});apply();synced();repaint()}
+   catch(e){failToast(e);return false}
+  }else{
+   try{
+    await account.detach(t.key,key,id);
+    await account.change(t.key,key,{memo:newMemo,ticks:newTicks});
+    if(!onlyOne)await account.loose(t.key,id,text);
+    apply();synced();repaint()
+   }catch(e){failToast(e);return false}
+  }
+  LT.toast(T('noteOff'),[T('undo'),()=>{if(TreePage.tree===t)void restoreTear(id,key,memo,ticks,loose0)}]);
+  return true
+ }
+ // 서랍의 메모를 지금 보는 순간의 지금 초에 붙인다. 있던 메모는 그대로 두고 그 아래에 이어진다.
+ async function stickHere(x){
+  const t=TreePage.tree,m=TreePage.now;if(!t||!m||!t.mine||t.mix)return false;
+  const base=String(m.memo||'').replace(/\s+$/,''),line=base?base.split('\n').length:0,memo=(base?base+'\n':'')+x.text;
+  if(memo.length>2000){LT.toast(T('memoIsFull'));return false}
+  const ticks=[...(Array.isArray(m.ticks)?m.ticks:[]).filter(k=>k.line<line),{line,t:Math.max(0,Math.round((Number(TreePage.time)||m.start||0)*10)/10)}];
+  const loose0=Array.isArray(t.loose)?t.loose:[],newLoose=loose0.filter(y=>y.memoKey!==x.memoKey),key=m.momentKey;
+  const apply=()=>{t.loose=newLoose;m.memo=memo;m.ticks=ticks};
+  if(!t.key){draftPatch(t,key,memo,ticks,newLoose)}
+  else if(serverMode()){
+   try{await serverPatch(t,{loose:newLoose,moments:{[key]:{memo,ticks}}});apply();synced()}
+   catch(e){failToast(e);return false}
+  }else{
+   try{await account.change(t.key,key,{memo,ticks});await account.loose(t.key,x.memoKey,'');apply();synced()}
+   catch(e){failToast(e);return false}
+  }
+  if(t.looks?.pins?.[x.memoKey])pin(x.memoKey,null);show(false);repaint();LT.toast(T('noteStuck'));
+  return true
+ }
+ async function restoreLoose(loose0){
+  const t=TreePage.tree;if(!t)return false;
+  if(!t.key){draftPatch(t,'',undefined,undefined,loose0.map(x=>({...x})));repaint();return true}
+  if(serverMode()){
+   try{await serverPatch(t,{loose:loose0});t.loose=loose0.map(x=>({...x}));synced();repaint();return true}
+   catch(e){failToast(e);return false}
+  }
+  return false
+ }
+ async function eraseLoose(x){
+  const t=TreePage.tree;if(!t||!t.mine||t.mix)return false;
+  const loose0=Array.isArray(t.loose)?t.loose.map(y=>({...y})):[],newLoose=loose0.filter(y=>y.memoKey!==x.memoKey);
+  if(!t.key){draftPatch(t,'',undefined,undefined,newLoose);repaint()}
+  else if(serverMode()){
+   try{await serverPatch(t,{loose:newLoose});t.loose=newLoose;synced();repaint()}
+   catch(e){failToast(e);return false}
+  }else{
+   try{await account.loose(t.key,x.memoKey,'');t.loose=newLoose;synced();repaint()}
+   catch(e){failToast(e);return false}
+  }
+  LT.toast(T('noteGone'),[T('undo'),()=>{if(TreePage.tree===t)void restoreLoose(loose0)}]);
+  return true
+ }
+ return {paper,tray,grab,write,put,panel,noteRows,tearLine,stickHere,shut:()=>show(false),get carrying(){return carrying},get busy(){return carrying||!!writer}}
 })();
 
 // 지도에 붙여 둔 메모. 마인드맵 · 러브트리는 가운데(하트)에서 잰 자리, 보드는 판의 백분율.

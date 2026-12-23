@@ -9,9 +9,12 @@ export function draw(host,tree,o){mount(host,tree,o,'calendar',({tile,selected,m
  const day=v=>{const d=new Date(v);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())},lang=document.documentElement.lang||undefined;
  // 수정목록 ⑤: 날짜 없는 순간(at 없음)은 오늘로 대신하지 않는다 — 그 장에 날짜를 적지 않고 달 칸에도 놓지 않는다.
  const date=m=>m&&m.at?new Date(m.at).toLocaleDateString(lang,{year:'numeric',month:'long',day:'numeric'}):'';
- // 숫자는 정한 날(그날이 D+1)부터 센다. 정하지 않았으면 세지 않는다.
- const love=/^\d{4}-\d{2}-\d{2}$/.test(tree.anniversaryDate||'')?Date.UTC(...tree.anniversaryDate.split('-').map((v,i)=>+v-(i===1))):0,dn=t=>love&&day(t)>=love?'D+'+(Math.round((day(t)-love)/DAY)+1):'';
- const leaf=(i,k)=>{const m=items[i];return '<div class="leafday '+k+'"><b class="calHead">'+esc(date(m)||T('nthMoment',i+1))+'</b>'+(m.at&&dn(m.at)?'<small class="calWhen">'+dn(m.at)+'</small>':'')+tile(i,'',o.mode==='full')+(m.memo||can?'<em class="slip write'+(m.memo?'':' blank')+'" data-slip="'+m.momentKey+'">'+esc(m.memo||T('note'))+'</em>':'')+'</div>'};
+ // 숫자는 정한 날(그날이 D+1)부터 센다. 정하지 않았으면 첫 순간을 담은 날부터 센다.
+ const love=/^\d{4}-\d{2}-\d{2}$/.test(tree.anniversaryDate||'')?Date.UTC(...tree.anniversaryDate.split('-').map((v,i)=>+v-(i===1))):0;
+ const firstAt=items.map(m=>m?.at||0).filter(Boolean).sort((a,b)=>a-b)[0]||0,from=love||(firstAt?day(firstAt):0);
+ const dn=t=>love&&day(t)>=love?'D+'+(Math.round((day(t)-love)/DAY)+1):'';
+ const dayNo=t=>from&&day(t)>=from?Math.max(1,Math.round((day(t)-from)/DAY)+1):0;
+ const leaf=(i,k)=>{const m=items[i],no=m?.at?dayNo(m.at):0;return '<div class="leafday '+k+'"><b class="calHead">'+esc(no?T('dayN',no):date(m)||T('nthMoment',i+1))+'</b>'+(m?.at?'<small class="calDate">'+esc(date(m))+'</small>':'')+(m?.at&&dn(m.at)?'<small class="calWhen">'+dn(m.at)+'</small>':'')+tile(i,'',o.mode==='full')+(m.memo||can?'<em class="slip write'+(m.memo?'':' blank')+'" data-slip="'+m.momentKey+'">'+esc(m.memo||T('note'))+'</em>':'')+'</div>'};
  const torn=(tree.torn||[]).map(k=>items.find(m=>m.momentKey===k)).filter(Boolean);
  return '<div class="pad">'+(n>1?leaf((selected+1)%n,'under'):'')+leaf(selected,'top')+'<div class="mesh" hidden></div><div class="threads" hidden>'+'<i></i>'.repeat(11)+'</div><div class="rings"><i></i><i></i></div><div class="stuck">'+mascot+'</div></div><div class="calKeys">'+(n>1?'<button class="tear">'+esc(T('tearAPage'))+'</button>':'')+(torn.length&&can?'<button class="untear">'+esc(T('untear'))+'</button>':'')+'<button class="torn-pile'+(torn.length?'':' none')+'" aria-label="'+esc(T('tornPages',torn.length))+'">'+torn.slice(-3).map((m,i)=>'<i style="--k:'+i+'">'+photo(m)+'</i>').join('')+'<b>'+(torn.length||'')+'</b></button></div>'+month()
  // 달 칸: 순간을 담은 날에 그 순간 그림과 차례 번호, 정한 날에 "그날" 도장. 위에 오늘의 D+n(정하지 않았으면 내 트리에만 [♥ 날 정하기]).
@@ -19,13 +22,14 @@ export function draw(host,tree,o){mount(host,tree,o,'calendar',({tile,selected,m
   if(host.calOf!==tree||host.calSel!==selected){host.calOf=tree;host.calSel=selected;host.calAt=null}
   const base=new Date(host.calAt??(items[selected].at||Date.now())),y=base.getFullYear(),mo=base.getMonth(),days=new Date(y,mo+1,0).getDate(),lead=new Date(y,mo,1).getDay(),now=day(Date.now()),sel=items[selected].at?day(items[selected].at):0,by=new Map();
   host.calBase=base.getTime();
-  items.forEach((m,i)=>{if(!m.at)return;const d=new Date(m.at);if(d.getFullYear()===y&&d.getMonth()===mo){const k=d.getDate();if(!by.has(k))by.set(k,[]);by.get(k).push(i)}});
+  items.forEach((m,i)=>{if(!m.at)return;const d=new Date(m.at);if(d.getFullYear()===y&&d.getMonth()===mo){const k=d.getDate();if(!by.has(k))by.set(k,[]);by.get(k).push({i,at:m.at})}});
+  for(const list of by.values())list.sort((a,b)=>a.at-b.at||a.i-b.i);   // 그날 가장 처음 담은 순간이 앞
   let cells='<i></i>'.repeat(lead);
   for(let d=1;d<=days;d++){
-   const at=by.get(d)||[],u=Date.UTC(y,mo,d),cls='cd'+(at.length?' has':'')+(at.length&&u===sel?' on':'')+(u===love?' love':'')+(u===now?' today':''),stamp=u===love?'<em>'+esc(T('thatDay'))+'</em>':'';
+   const rows=by.get(d)||[],at=rows.map(x=>x.i),u=Date.UTC(y,mo,d),cls='cd'+(at.length?' has':'')+(at.length&&u===sel?' on':'')+(u===love?' love':'')+(u===now?' today':''),stamp=u===love?'<em>'+esc(T('thatDay'))+'</em>':'';
    if(!at.length){cells+='<span class="'+cls+'"><b>'+d+'</b>'+stamp+'</span>';continue}
-   const i=at.includes(selected)?selected:at[0],name=LT.list(new Date(y,mo,d).toLocaleDateString(lang,{month:'long',day:'numeric'}),at.length>1?T('itemsN',at.length):'',items[i].label||T('nthMoment',i+1));
-   cells+='<button type="button" class="'+cls+'" data-day="'+at.join(',')+'" data-pick="'+i+'" aria-label="'+esc(name)+'" aria-pressed="'+(u===sel)+'">'+photo(items[i])+'<b>'+d+'</b><u>'+(i+1)+(at.length>1?'<small>+'+(at.length-1)+'</small>':'')+'</u>'+stamp+'</button>'
+   const i=rows[0].i,name=LT.list(new Date(y,mo,d).toLocaleDateString(lang,{month:'long',day:'numeric'}),at.length>1?T('itemsN',at.length):'',items[i].label||T('nthMoment',i+1));
+   cells+='<button type="button" class="'+cls+'" data-day="'+at.join(',')+'" data-pick="'+i+'" aria-label="'+esc(name)+'" aria-pressed="'+(u===sel)+'">'+photo(items[i])+'<b>'+d+'</b><u>'+esc(T('itemsN',at.length))+'</u>'+stamp+'</button>'
   }
   const dd=love?'D+'+Math.max(1,Math.round((now-love)/DAY)+1):'';
   const head=love?can?'<button type="button" class="dday" aria-expanded="false" aria-label="'+esc(dd+' · '+T('loveEdit'))+'">'+dd+'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/></svg></button><div class="loveMenu" hidden><button type="button" data-love="fix">'+esc(T('loveEdit'))+'</button><button type="button" data-love="off">'+esc(T('loveOff'))+'</button></div>':'<strong class="dday">'+dd+'</strong>':can?'<button type="button" class="setLove">'+esc(T('setLoveDay'))+'</button>':'';

@@ -417,3 +417,165 @@ test('#3063 예시 트리와 순간 카드, 5 의 뭐야 이 사람 예시에 �
   assert.deepEqual(rerrors, [], '실제 회원 화면 오류 0');
   await realDev.ctx.close();
 });
+
+// #3063 5.1 달력 일째·그날 첫 순간 · 메모 한 줄 떼기/붙이기 · 서른 순간 축하 잠금과 점 이동.
+test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영상, 떼기/붙이기와 취소·실패 원문 유지, 30개 전 잠금과 점 이동(360·390·768·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p, errors } = dev;
+  const wear = async (id) => {
+    await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, id);
+    await p.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id, { timeout: 5000 });
+    await p.waitForTimeout(150);
+  };
+  const extras = (key) => p.evaluate(async (k) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(k))).json()).extras, key);
+  const showMemo = async () => { const b = p.locator('#say [data-strip=memo]'); if (await b.getAttribute('aria-pressed') !== 'true') await b.click(); };
+  const key = await p.evaluate(async (VIDEO) => {
+    const day = (off, h) => { const d = new Date(); d.setDate(d.getDate() - off); d.setHours(h, 0, 0, 0); return d.getTime(); };
+    const m = (momentKey, id, note, at, memo = '', ticks = []) => ({ momentKey, id, start: 1, hit: 2, end: 5, whole: false, out: false, note, memo, ticks, shape: '하트', vertical: false, videoTitle: note, at });
+    return (await account.save({ name: '달력 메모 시험', skin: 'mind', moments: [
+      m('cal-m-1', 'aaaaaaaaaaa', '늦은 순간', day(1, 15), '첫 줄\n둘째 줄', [{ line: 0, t: 2 }, { line: 1, t: 4 }]),
+      m('cal-m-2', 'bbbbbbbbbbb', '빠른 순간', day(1, 9)),
+      m('cal-m-3', 'ccccccccccc', '다른 날', day(3, 12))
+    ] })).key;
+  }, VIDEO);
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await p.waitForTimeout(250);
+
+  // 달력: 날을 정하지 않아도 첫 순간을 담은 날부터 큰 글씨로 세고, 날짜는 아래 작게 둔다.
+  await wear('calendar');
+  const cal = await p.evaluate(() => {
+    const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
+    return { head: root.querySelector('.leafday.top .calHead')?.textContent || '', date: root.querySelector('.leafday.top .calDate')?.textContent || '' };
+  });
+  assert.match(cal.head, /^좋아한 지 \d+일째$/, '날 미정이면 첫 순간 날부터 일째를 센다: ' + cal.head);
+  assert.ok(cal.date.trim().length > 0, '날짜는 아래 작게 보인다: ' + cal.date);
+  await p.click('#seeBig'); await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
+  await p.waitForTimeout(200);
+  const cells = await p.evaluate(() => {
+    const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
+    return [...root.querySelectorAll('.cd.has')].map((b) => ({ pick: b.dataset.pick, day: b.dataset.day, src: b.querySelector('img')?.src || '', badge: b.querySelector('u')?.textContent || '' }));
+  });
+  const two = cells.find((c) => c.day.split(',').length === 2);
+  assert.ok(two, '같은 날 순간 둘이 한 칸에 모인다: ' + JSON.stringify(cells));
+  assert.equal(two.pick, '1', '칸은 그날 가장 먼저 담은 순간을 고른다');
+  assert.match(two.src, /bbbbbbbbbbb/, '칸 그림은 그날 첫 영상이다: ' + two.src);
+  assert.match(two.badge, /2개/, '칸에 그날 순간 수를 보인다: ' + two.badge);
+  await p.evaluate((day) => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; [...root.querySelectorAll('.cd.has')].find((x) => x.dataset.day === day).click(); }, two.day);
+  await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 4000 });
+
+  // 메모 한 줄 떼기: 줄마다 [떼기]가 있고, [되돌리기]를 누르면 글·초 표시·떼어 둔 메모가 모두 처음 그대로다.
+  await p.waitForTimeout(150);
+  if (await p.locator('#bigPop:not([hidden]) .bpX').count()) await p.locator('#bigPop .bpX').click();
+  await leafSmall(p);
+  await p.evaluate(() => TreePage.show('cal-m-1'));
+  await showMemo();
+  await p.waitForFunction(() => document.querySelectorAll('#paperSlot .notes li .off').length === 2, null, { timeout: 5000 });
+  const offBox = await p.locator('#paperSlot .notes li .off').first().boundingBox();
+  assert.ok(offBox && offBox.width >= 43.5 && offBox.height >= 43.5, '줄 [떼기] 누름 칸 44px: ' + JSON.stringify(offBox));
+  await p.locator('#paperSlot .notes li .off').first().click();
+  await p.waitForFunction(() => TreePage.tree.loose.length === 1 && TreePage.tree.moments[0].memo === '둘째 줄', null, { timeout: 5000 });
+  assert.equal((await extras(key)).loose[0].text, '첫 줄', '서버에도 한 줄만 떼어 둔다');
+  await p.locator('#toast button').click();
+  await p.waitForFunction(() => TreePage.tree.loose.length === 0 && TreePage.tree.moments[0].memo === '첫 줄\n둘째 줄' && TreePage.tree.moments[0].ticks.length === 2, null, { timeout: 5000 });
+  const back = await extras(key);
+  assert.deepEqual([back.moments['cal-m-1'].memo, back.moments['cal-m-1'].ticks.length, back.loose.length], ['첫 줄\n둘째 줄', 2, 0], '취소하면 서버 글도 처음 그대로다');
+
+  // 저장 실패: 원래 글이 남고 떼어 둔 메모도 생기지 않는다.
+  const failPut = (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'no' } }) }) : route.continue();
+  await dev.ctx.route('**/api/v5/tree-extras*', failPut);
+  await p.locator('#paperSlot .notes li .off').first().click();
+  await p.waitForFunction(() => /다시 시도해 주세요/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 5000 });
+  const failed = await p.evaluate(() => ({ memo: TreePage.tree.moments[0].memo, ticks: TreePage.tree.moments[0].ticks.length, loose: TreePage.tree.loose.length, shown: [...document.querySelectorAll('#paperSlot .notes li .txt')].map((x) => x.textContent) }));
+  assert.deepEqual([failed.memo, failed.ticks, failed.loose], ['첫 줄\n둘째 줄', 2, 0], '저장에 실패하면 원래 글이 남는다');
+  assert.deepEqual(failed.shown, ['첫 줄', '둘째 줄'], '화면 줄도 그대로다');
+  await dev.ctx.unroute('**/api/v5/tree-extras*', failPut);
+  const still = await extras(key);
+  assert.deepEqual([still.moments['cal-m-1'].memo, still.loose.length], ['첫 줄\n둘째 줄', 0], '서버도 그대로다');
+
+  // 한 줄 떼어서 다른 순간에 붙이기: 노란 단추 [떼어 둔 메모] 안의 [여기에 붙이기]·[지우기]로 붙인다.
+  await p.locator('#paperSlot .notes li .off').first().click();
+  await p.waitForFunction(() => TreePage.tree.loose.length === 1, null, { timeout: 5000 });
+  await p.evaluate(() => TreePage.show('cal-m-2'));
+  await p.locator('#trayTab').click();
+  await p.locator('#trayList .tnote').waitFor({ timeout: 4000 });
+  const trayBtns = await p.locator('#trayList .tnActs button').evaluateAll((l) => l.map((b) => { const r = b.getBoundingClientRect(); return [b.textContent, r.width, r.height]; }));
+  assert.deepEqual(trayBtns.map((x) => x[0]), ['여기에 붙이기', '지우기'], '떼어 둔 메모에 [여기에 붙이기]·[지우기]가 있다');
+  assert.ok(trayBtns.every((x) => x[1] >= 43.5 && x[2] >= 43.5), '떼어 둔 메모 단추 44px: ' + JSON.stringify(trayBtns));
+  await p.locator('#trayList .tnActs .stickHere').click();
+  await p.waitForFunction(() => TreePage.tree.loose.length === 0 && TreePage.tree.moments[1].memo === '첫 줄', null, { timeout: 5000 });
+  const stuck = await extras(key);
+  assert.deepEqual([stuck.loose.length, stuck.moments['cal-m-2'].memo, stuck.moments['cal-m-1'].memo], [0, '첫 줄', '둘째 줄'], '붙이면 떼어 둔 메모가 비고 그 순간 글이 된다');
+
+  // 360·390·768·1366: 달력·메모 화면이 넘치지 않고 새로 만든 누름 칸이 44px 이상이다.
+  const fails = [];
+  for (const [width, height] of [[360, 740], [390, 844], [768, 1024], [1366, 768]]) {
+    await p.setViewportSize({ width, height });
+    await p.waitForTimeout(200);
+    await wear('calendar');
+    const calCheck = await p.evaluate(() => {
+      const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot, canvas = root.querySelector('.canvas'), leaf = root.querySelector('.leafday.top')?.getBoundingClientRect();
+      const c = canvas?.getBoundingClientRect();
+      return { overflow: document.documentElement.scrollWidth - innerWidth, canvas: canvas ? canvas.scrollWidth - canvas.clientWidth : 0, head: root.querySelector('.leafday.top .calHead')?.textContent || '', inside: !!(c && leaf && leaf.top >= c.top - 1 && leaf.bottom <= c.bottom + 1 && leaf.left >= c.left - 1 && leaf.right <= c.right + 1) };
+    });
+    if (calCheck.overflow > 1 || calCheck.canvas > 1 || !calCheck.inside || !/일째$/.test(calCheck.head)) fails.push([width + ' 달력', calCheck]);
+    await p.evaluate(() => TreePage.show('cal-m-1'));
+    await showMemo();
+    await p.waitForTimeout(150);
+    const memoCheck = await p.evaluate(() => {
+      const offs = [...document.querySelectorAll('#paperSlot .notes li .off')].map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right, r.width, r.height]; });
+      return { overflow: document.documentElement.scrollWidth - innerWidth, offs };
+    });
+    if (memoCheck.overflow > 1 || memoCheck.offs.length !== 1 || memoCheck.offs.some((r) => r[0] < -1 || r[1] > width + 1 || r[2] < 43.5 || r[3] < 43.5)) fails.push([width + ' 메모', memoCheck]);
+  }
+  assert.deepEqual(fails, [], '네 너비 달력·메모: 넘침 0 · 떼기 단추 44px');
+
+  // 떼어 둔 메모의 [지우기]는 그 메모만 지운다.
+  await p.setViewportSize({ width: 1366, height: 900 });
+  await p.evaluate(() => TreePage.show('cal-m-2'));
+  await showMemo();
+  await p.locator('#paperSlot .notes li .off').first().click();
+  await p.waitForFunction(() => TreePage.tree.loose.length === 1, null, { timeout: 5000 });
+  await p.locator('#trayTab').click();
+  await p.locator('#trayList .tnActs .del').click();
+  await p.waitForFunction(() => TreePage.tree.loose.length === 0 && TreePage.tree.moments[1].memo === '', null, { timeout: 5000 });
+  assert.equal((await extras(key)).loose.length, 0, '지우면 서버의 떼어 둔 메모도 빈다');
+
+  // 서른 순간 축하: 모으는 동안에는 눌러도 열리지 않고, 30개를 채우면 열리며 점을 누르면 그 순간으로 간다.
+  await p.setViewportSize({ width: 1366, height: 900 });
+  const twoKey = await p.evaluate(async (VIDEO) => {
+    const m = (i) => ({ momentKey: 'two-m-' + i, id: VIDEO, start: 1, hit: 2, end: 5, whole: false, out: false, note: '둘째 ' + i, memo: '', shape: '하트', vertical: false, videoTitle: '영상 ' + i });
+    return (await account.save({ name: '두 순간', skin: 'mind', moments: [m(1), m(2)] })).key;
+  }, VIDEO);
+  await dev.go('/v51/tree?t=' + encodeURIComponent(twoKey));
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await p.waitForTimeout(200);
+  await p.locator('#seeCount').click();
+  await p.waitForTimeout(250);
+  assert.equal(await p.evaluate(() => document.getElementById('cheer').open), false, '두 순간 트리: 눌러도 축하가 열리지 않는다');
+  const thirtyKey = await p.evaluate(async (VIDEO) => {
+    const ms = Array.from({ length: 31 }, (_, i) => ({ momentKey: 'thirty-m-' + String(i + 1).padStart(2, '0'), id: VIDEO, start: 1 + i, hit: 2 + i, end: 5 + i, whole: false, out: false, note: '순간 ' + (i + 1), memo: '', shape: '하트', vertical: false, videoTitle: '영상 ' + (i + 1) }));
+    return (await account.save({ name: '서른 하나', skin: 'mind', moments: ms })).key;
+  }, VIDEO);
+  await dev.go('/v51/tree?t=' + encodeURIComponent(thirtyKey));
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await p.waitForTimeout(250);
+  await p.locator('#seeCount').click();
+  await p.waitForFunction(() => document.getElementById('cheer').open, null, { timeout: 8000 });
+  await p.waitForFunction(() => document.getElementById('cheer').classList.contains('ready'), null, { timeout: 5000 });
+  const box = await p.locator('#cheerSky').boundingBox();
+  let moved = false;
+  for (let fy = 0.16; fy <= 0.84 && !moved; fy += 0.07) for (let fx = 0.16; fx <= 0.84 && !moved; fx += 0.07) {
+    await p.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+    await p.waitForTimeout(70);
+    if (await p.evaluate(() => !document.getElementById('cheer').open)) moved = true;
+  }
+  assert.equal(moved, true, '축하 안의 점을 누르면 축하가 닫히고 그 순간으로 간다');
+  await p.waitForFunction(() => TreePage.playing === true, null, { timeout: 8000 });
+  assert.ok(await p.evaluate(() => TreePage.at >= 0 && TreePage.at < 31), '고른 순간으로 옮겼다');
+  assert.deepEqual(errors, [], '달력·메모·축하 화면 오류 0');
+  await dev.ctx.close();
+});
