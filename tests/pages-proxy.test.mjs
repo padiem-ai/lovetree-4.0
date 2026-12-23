@@ -104,6 +104,8 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
   ['/api/community/comments/comment-1/block','POST'],
   ['/api/community/people?scope=follow&limit=12','GET'],
   ['/api/public/moments?scope=follow','GET'],
+  // #3063: 공개 순간 글자 찾기는 POST만 넘긴다.
+  ['/api/public/moment-search','POST'],
   // #2824 C: 내 프로필 읽기·저장, 운영센터 한마디 숨김
   ['/api/community/me/profile','GET'],
   ['/api/community/me/profile','PUT'],
@@ -131,6 +133,7 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
   ['/api/community/me/profile','POST',405],
   ['/api/community/ranks','POST',405],
   ['/api/community/me/profile','DELETE',405],
+  ['/api/public/moment-search','GET',405],
   ['/api/community/admin/people/acct_123/profile-visibility','DELETE',405],
   ['/api/community/admin/people/acct_123/profile','PUT',404]
  ];
