@@ -1700,3 +1700,55 @@ test('#2441 번역 표 3개 migration은 재적용·제약·되돌리기·재적
     await pool.end();
   }
 });
+
+test('#3135 viewer-hides-comment migration widens kind to comment idempotently and rollback refuses while comment rows exist', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const productId = 'lt-hides-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  const insert = (kind, itemId) => pool.query(
+    'INSERT INTO lovetree_viewer_hides(product_id, subject_id, kind, item_id, title) VALUES($1, $2, $3, $4, $5)',
+    [productId, 'viewer-3135', kind, itemId, '시험 항목']
+  );
+  try {
+    const migration = await readFile(new URL('../server/db/migrations/viewer-hides-comment-261223.sql', import.meta.url), 'utf8');
+    const rollback = await readFile(new URL('../server/db/rollbacks/viewer-hides-comment-261223-rollback.sql', import.meta.url), 'utf8');
+    const schemaSql = await readFile(SCHEMA_PATH, 'utf8');
+    await pool.query('DROP TABLE IF EXISTS lovetree_viewer_hides');
+    await pool.query(`CREATE TABLE lovetree_viewer_hides (
+      product_id text NOT NULL,
+      subject_id text NOT NULL,
+      kind text NOT NULL CHECK (kind IN ('tree','moment','owner')),
+      item_id text NOT NULL CHECK (length(item_id) BETWEEN 1 AND 256),
+      title text NOT NULL DEFAULT '' CHECK (length(title) <= 120),
+      hidden_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (product_id, subject_id, kind, item_id)
+    )`);
+    await insert('tree', 'old-tree');
+    await insert('owner', 'old-owner');
+    await assert.rejects(insert('comment', 'old-comment'), /lovetree_viewer_hides_kind_check/);
+    await pool.query(migration);
+    await pool.query(migration);
+    await insert('comment', 'new-comment');
+    const def = await pool.query(`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'lovetree_viewer_hides_kind_check' AND conrelid = 'lovetree_viewer_hides'::regclass`);
+    assert.match(String(def.rows[0]?.def), /comment/);
+    const kept = await pool.query('SELECT kind, item_id, title FROM lovetree_viewer_hides WHERE product_id = $1 ORDER BY kind, item_id', [productId]);
+    assert.deepEqual(kept.rows.map((row) => [row.kind, row.item_id, row.title]), [
+      ['comment', 'new-comment', '시험 항목'],
+      ['owner', 'old-owner', '시험 항목'],
+      ['tree', 'old-tree', '시험 항목']
+    ], '있던 행은 바뀌지 않는다');
+    await assert.rejects(pool.query(rollback), /comment 행이/);
+    await pool.query('DELETE FROM lovetree_viewer_hides WHERE product_id = $1 AND kind = $2', [productId, 'comment']);
+    await pool.query(rollback);
+    await pool.query(rollback);
+    await assert.rejects(insert('comment', 'after-rollback'), /lovetree_viewer_hides_kind_check/);
+    assert.deepEqual((await pool.query('SELECT kind, item_id FROM lovetree_viewer_hides WHERE product_id = $1 ORDER BY kind, item_id', [productId])).rows.map((row) => [row.kind, row.item_id]), [['owner', 'old-owner'], ['tree', 'old-tree']]);
+    await pool.query(migration);
+    await insert('comment', 'reapplied');
+    await pool.query(schemaSql);
+    await pool.query(migration);
+  } finally {
+    await pool.query('DELETE FROM lovetree_viewer_hides WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});

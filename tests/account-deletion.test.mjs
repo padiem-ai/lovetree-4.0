@@ -969,3 +969,20 @@ test('#3067 등급·PADIEM 읽기가 끝없이 응답하지 않아도 /api/accou
   assert.equal(response.body.deleted, false);
   assert.ok(elapsed < 5000, `기한(약 2.5초) 안에 끝나야 한다 — ${elapsed}ms`);
 });
+
+test('#3135 댓글 안 보기 기록도 계정 탈퇴 때 함께 삭제된다', async () => {
+  const byTable = new Map(ACCOUNT_USER_TABLES.map((entry) => [entry.table, entry.where]));
+  assert.equal(byTable.get('lovetree_viewer_hides'), 'subject_id = $2', '안 보기 기록은 계정 키로 삭제 대상에 있다');
+  const repo = createMemoryAccountRepo();
+  repo.seed('lovetree_viewer_hides', { productId: PRODUCT, subjects: [USER], kind: 'comment', itemId: 'comment-hide-3135', title: '신고한 댓글' });
+  repo.seed('lovetree_viewer_hides', { productId: PRODUCT, subjects: [OTHER], kind: 'comment', itemId: 'other-hide-3135', title: '다른 사람 댓글' });
+  const media = { async removeAccount() {} };
+  const { handle, account } = build({ repo, mediaStore: media });
+  assert.equal((await post(handle, { confirm: PHRASE })).status, 200);
+  const expired = await repo.listExpiredPendingDeletions({ productId: PRODUCT, now: new Date(Date.parse(CLOCK) + 31 * 24 * 60 * 60 * 1000) });
+  assert.equal(expired.length, 1);
+  const finalized = await account.finalizeExpiredPendingSubject({ subjectId: USER });
+  assert.equal(finalized.deleted, true);
+  assert.equal(repo.rowCount('lovetree_viewer_hides', USER), 0, '탈퇴한 계정의 댓글 안 보기 기록이 함께 삭제된다');
+  assert.equal(repo.rowCount('lovetree_viewer_hides', OTHER), 1, '다른 계정의 안 보기 기록은 남는다');
+});

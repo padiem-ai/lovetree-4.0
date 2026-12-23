@@ -11,11 +11,11 @@ export function listData({ trees = 12, hearts = true, perTree = 5 } = {}) {
     return {
       key: key(i), who, name: ['무대 모음', '하루의 고양이', '끝내기 모음', '라이브 모음', '드라마 명장면', '직캠 모음'][i % 6] + ' ' + (i + 1), land: LAND_POINTS[i % LAND_POINTS.length],
       week: hearts ? Math.max(0, 9 - i) : 0, at: new Date(Date.UTC(2026, 11, 20 - i)).toISOString(),
-      moments: Array.from({ length: perTree }, (_, j) => ({ id: 'mo-' + i + '-' + j, videoId: video(i * 10 + j), note: NOTES[(i + j) % NOTES.length], start: 5 + j * 7, hearts: hearts && j < 2 ? Math.max(0, 40 - i * 3 - j) : 0 }))
+      moments: Array.from({ length: perTree }, (_, j) => ({ id: 'mo-' + i + '-' + j, videoId: video(i * 10 + j), note: NOTES[(i + j) % NOTES.length], start: 5 + j * 7, hearts: hearts && j < 2 ? Math.max(0, 40 - i * 3 - j) : 0 , at: new Date(Date.UTC(2026, 11, 20 - i, 9 - j)).toISOString()}))
     };
   });
 }
-const momentOf = (t, m) => ({ id: m.id, videoId: m.videoId, shareId: t.key, treeTitle: t.name, title: '영상 ' + m.videoId, note: m.note, startSeconds: m.start, endSeconds: m.start + 8, owner: { handle: t.who } });
+const momentOf = (t, m) => ({ id: m.id, videoId: m.videoId, shareId: t.key, treeTitle: t.name, title: '영상 ' + m.videoId, note: m.note, startSeconds: m.start, endSeconds: m.start + 8, owner: { handle: t.who }, createdAt: m.at });
 const cardOf = (t) => ({
   shareId: t.key, title: t.name, subject: '', momentCount: t.moments.length, lastActivityAt: t.at, owner: { handle: t.who },
   cover: { momentId: t.moments[0].id, title: '', url: 'https://www.youtube.com/watch?v=' + t.moments[0].videoId }, stats: { favorites: t.week, hearts: 0, comments: 0, weeklyFavorites: t.week }
@@ -24,13 +24,23 @@ const cardOf = (t) => ({
 export async function mockLists(ctx, data) {
   const state = { fail: false, calls: [], stars: new Set(), data };
   const counts = () => { const n = new Map(); for (const t of state.data) n.set(t.land, (n.get(t.land) || 0) + 1); return n; };
-  await ctx.route(/\/api\/(community\/(shares|regions|people|me\/favorites)|public\/moments|v5\/lovees)([/?]|$)/, async (r) => {
+  await ctx.route(/\/api\/(community\/(shares|regions|people|me\/favorites|ranks)|public\/moments|v5\/lovees)([/?]|$)/, async (r) => {
     const req = r.request(), url = new URL(req.url()), path = url.pathname, q = url.searchParams;
     const send = (body, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     state.calls.push(req.method() + ' ' + path + url.search);
     if (state.fail) return send({ error: { code: 'test_failure' } }, 500);
     const region = String(q.get('region') || '').toUpperCase(), rows = state.data.filter((t) => !region || t.land === region);
     const order = q.get('sort') === 'popular' ? (a, b) => b.week - a.week : (a, b) => (a.at < b.at ? 1 : -1);
+    // #3063 서버 순위 수: 순간의 마음(전체·오늘·이번 주) · 트리의 오늘 표 · 러비의 기간별 팔로워. 옛 서버(404)는 state.noRanks 로 흉내 낸다.
+    if (path === '/api/community/ranks') {
+      if (state.noRanks) return send({ error: { code: 'not_found' } }, 404);
+      const kind = q.get('kind') || 'moments', k = q.get('span') || 'all';
+      const pick = (m) => k === 'all' ? m.hearts : k === 'today' ? Math.floor(m.hearts / 4) : Math.floor(m.hearts / 2);
+      if (kind === 'moments') return send({ items: state.data.flatMap((t) => t.moments.map((m) => ({ shareId: t.key, momentId: m.id, hearts: pick(m), handle: t.who }))).filter((x) => x.hearts > 0).sort((a, b) => b.hearts - a.hearts || (a.shareId < b.shareId ? -1 : 1) || (a.momentId < b.momentId ? -1 : 1)) });
+      if (kind === 'trees') return send({ items: state.data.filter((t) => t.week > 0).map((t) => ({ shareId: t.key, votes: Math.max(0, t.week - 1) })).filter((x) => x.votes > 0).sort((a, b) => b.votes - a.votes) });
+      const who = [...new Set(state.data.map((t) => t.who))].map((w, i) => ({ handle: w, followers: Math.max(0, k === 'today' ? 6 - i - 1 : 6 - i), trees: state.data.filter((t) => t.who === w).length })).filter((x) => x.followers > 0);
+      return send({ items: who.sort((a, b) => b.followers - a.followers || b.trees - a.trees || String(a.handle).localeCompare(String(b.handle))) });
+    }
     if (path === '/api/community/regions') return send({ countries: [...counts()].map(([code, count]) => ({ code: code.toLowerCase(), count })), totalTrees: state.data.length });
     if (path === '/api/community/me/favorites') return send({ shareIds: [...state.stars] });
     if (path === '/api/v5/lovees') return send({ lovees: [...new Set(state.data.map((t) => t.who))].map((who, i) => ({ handle: who, followers: Math.max(0, 6 - i), trees: state.data.filter((t) => t.who === who).length })) });
