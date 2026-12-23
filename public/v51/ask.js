@@ -188,7 +188,7 @@ async function screenOf() {
     if (privateCard(tree)) return null;
     const seen = (tree.moments || []).filter((m) => m && !privateCard(m)), m = now && seen.find((x) => x.id === now.momentKey);
     const cards = [{ type: 'tree', shareId, title: tree.title || '', count: seen.length }];
-    if (m) cards.push({ type: 'moment', shareId, momentId: m.id, title: m.title || m.mediaMetadata?.title || '', selected: true });
+    if (m && !Taste.forgets(now, t)) cards.push({ type: 'moment', shareId, momentId: m.id, title: m.title || m.mediaMetadata?.title || '', selected: true });
     const wire = buildScreen({ screen: 'tree', cards }, null, Lang.now);
     return wire.screen_context?.items.length ? wire : null;
   } catch { return null; }
