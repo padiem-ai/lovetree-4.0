@@ -206,7 +206,7 @@ const requestLimitRetentionTimer = setInterval(() => {
 requestLimitRetentionTimer.unref?.();
 // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록(5 전용 표 lovetree_v5_plays). 안 심은 판 30일 정리·계정당 100개는 서비스가 맡는다.
 const v5PlaysRepo = createV5PlaysRepo(pool);
-const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID });
+const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, shareRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID });
 void v5PlayService.prune().catch(() => {});
 // #3000 묶음 D: 5 전용 사람 모으기·빠졌다 표(lovetree_v5_collects·lovetree_v5_falls). 쓰기는 주인만, 읽기는 공개 규칙으로 거른다.
 const v5PeopleRepo = createV5PeopleRepo(pool);
