@@ -49,9 +49,10 @@ const Space51=(()=>{
    by.classList.add('spSort');bar.replaceChildren(see,...Store.trees.length>1?[by]:[])
  }
  function book(t,i){
-   const b=button('spBook','',()=>LT.go('/tree?t='+t.key,{at:0,play:true})),cover=el('span','spCover'),m=t.moments.find(m=>!m.out)||t.moments[0];
+   const b=button('spBook','',()=>LT.go('/tree?t='+t.key,{at:0,play:true})),cover=el('span','spCover'),m=t.cover?.id&&t.moments.find(m=>m.momentKey===t.cover.id)||t.moments.find(m=>!m.out)||t.moments[0];
    b.dataset.key=t.key;b.style.setProperty('--tone',TONES[[...t.key].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0)%TONES.length]);
-   const img=LT.pic(el('img'),m);img.alt='';cover.append(img);b.append(cover,el('strong','',t.name),el('small','',T('momentsN',t.moments.length)));return b
+   if(t.cover?.design)cover.dataset.design=t.cover.design;else{const img=LT.pic(el('img'),m);img.alt='';cover.append(img)}      // #3115: 트리 고치기(4.1 도 같은 칸)에서 고른 표지
+   b.append(cover,el('strong','',t.name),el('small','',T('momentsN',t.moments.length)));return b
  }
  function body(){
    const any=!!Store.trees.length,books=any&&view==='books';

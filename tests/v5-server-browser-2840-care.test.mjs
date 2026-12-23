@@ -174,3 +174,29 @@ test('#3115 순간 고치기: 제목 · 한마디 · 날짜 · 꼬리표만 바�
   await p.locator('.careForm .line').last().click(); await p.locator('#askYes').click(); await saved(); assert.equal((await treeOf(p)).moments.find((m) => m.id === ID(3)).title, '둘째로 고친 제목');
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3115 트리 고치기: 대상 · 표지 · 처음 보일 모양만 바뀌고, 4.1 과 번갈아 고쳐도 서로의 칸이 그대로다', opt, async (t) => {
+  const { dev, p, end } = await start(1366); t.after(end);
+  const was = await seed(p); await up(dev, TREE_PATH);
+  const open = async () => { await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '트리 고치기' }).click(); await p.locator('.careForm').waitFor(); };
+  const field = (name) => p.locator('.careField', { hasText: name }).locator('input,select'), chip = (name) => p.locator('.careChip', { hasText: name }).locator('input'), save = () => p.locator('.careForm button[type=submit]').click(), saved = () => p.waitForFunction(() => !document.getElementById('care').open, null, { timeout: 15000 });
+  await open();
+  assert.equal(await field('좋아하는 대상').inputValue(), '좋아하는 가수'); assert.equal(await chip('순간에서 고르기').isChecked(), true); assert.equal(await p.locator('.carePart select').inputValue(), ID(2));
+  assert.deepEqual([await field('5.1 에서').inputValue(), await field('4.1 에서').inputValue()], ['board', 'board']);
+  await field('좋아하는 대상').fill(''); await save(); await p.locator('.careFail').getByText('좋아하는 대상을 적어 주세요').waitFor(); assert.deepEqual(await treeOf(p), was.tree);
+  await field('좋아하는 대상').fill('바다를 부르는 가수'); await chip('디자인').check(); assert.equal(await chip('격자').isChecked(), true, '저장해 둔 디자인이 골라져 있다'); await chip('점무늬').check(); await field('5.1 에서').selectOption('book'); await field('4.1 에서').selectOption('network'); await save(); await saved();
+  const want = { ...structuredClone(was.tree), subject: '바다를 부르는 가수', coverMode: 'design', coverDesign: 'texture-4', openView: 'network' };
+  assert.deepEqual(still(await treeOf(p)), still(want), '고른 칸만 바뀐다(순간 표지와 장면은 저장된 채로)'); assert.deepEqual(await extras(p), { ...was.extras, skin: 'book' });
+  await p.waitForFunction(() => TreePage.tree.skin === 'book', null, { timeout: 8000 });
+  // 책장에 고른 표지가 보인다.
+  await up(dev, '/v51/space'); await p.getByRole('button', { name: '책장' }).click(); assert.equal(await p.locator('.spBook .spCover').getAttribute('data-design'), 'texture-4');
+  // 4.1 이 그사이 이름과 표지를 고치고, 5.1 은 대상만 고친다.
+  await up(dev, TREE_PATH); await open(); const t41 = await treeOf(p); Object.assign(t41, { title: '4.1 이 바꾼 이름', coverMode: 'moment', coverMomentId: ID(4), intro: '4.1 이 고친 말' }); await put41(p, [t41]);
+  await field('좋아하는 대상').fill('셋째 대상'); await save(); await saved();
+  assert.deepEqual(still(await treeOf(p)), still({ ...t41, subject: '셋째 대상' })); assert.deepEqual(await extras(p), { ...was.extras, skin: 'book' });
+  await up(dev, '/v51/space'); await p.getByRole('button', { name: '책장' }).click(); assert.equal(await p.locator('.spBook .spCover').getAttribute('data-design'), null);
+  // 한 칸이 부딪혀도 건드리지 않은 칸은 4.1 것을 지킨다.
+  await up(dev, TREE_PATH); await open(); const late = await treeOf(p); Object.assign(late, { subject: '4.1 의 대상', coverMode: 'basic' }); await put41(p, [late]);
+  await field('좋아하는 대상').fill('5.1 의 대상'); await save(); await p.locator('.careFail').getByText('먼저 고친 칸이 있어요: 좋아하는 대상').waitFor(); await save(); await saved();
+  assert.deepEqual(still(await treeOf(p)), still({ ...late, subject: '5.1 의 대상' })); assert.deepEqual(dev.errors, []);
+});
