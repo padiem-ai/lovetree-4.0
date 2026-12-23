@@ -14,9 +14,15 @@ import { createShareRepo } from './shares-postgres.js';
 import { createTreeVisibilityRepo } from './tree-visibility-postgres.js';
 import { latestHumanModerationAudit, lockComment, lockReportTarget, lockShareWorkspace, lockWorkspace, moderationTransaction } from './moderation-lock-postgres.js';
 import { normalizeAiReactionSettings, normalizeHideAi } from '../ai-reaction-settings.js';
+import { primeShareModeOrder, shareModeOrderSql } from './share-mode-sql.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
-const shareRow=value=>value&&({shareId:value.share_id,subjectId:value.subject_id,treeId:value.tree_id,entryMomentId:value.entry_moment_id,view:value.initial_view,status:value.status,momentCount:Number(value.moment_count)||0,ownerCountryCode:value.owner_country_code||'',createdAt:iso(value.created_at)});
+const shareRow=value=>{
+ if(!value)return null;
+ const mapped={shareId:value.share_id,subjectId:value.subject_id,treeId:value.tree_id,entryMomentId:value.entry_moment_id,view:value.initial_view,status:value.status,momentCount:Number(value.moment_count)||0,ownerCountryCode:value.owner_country_code||'',createdAt:iso(value.created_at)};
+ if(value.mode==='video')mapped.mode='video';
+ return mapped;
+};
 // #1098 2단계: 대상 칸(target_kind·moment_id)을 함께 내려준다. 기존 행(트리 단위)은 'tree'·빈 값이다.
 const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,deletedByRole:value.deleted_by_role??null,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,momentId:value.moment_id||null,targetKind:reportTargetKind(value),createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
@@ -75,6 +81,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // 둘러보기 목록(listDiscoverableSummaries)과 같은 규칙(active·3개 이상·discover 켬·숨김·비공개 제외)을
   // 그대로 쓰고, 카드를 만들지 않고 두 숫자만 센다. 시험 계정 거름은 서비스 계층 역할 판정(#678 후속)이 맡는다.
   async discoverTotals({productId}){
+   await primeShareModeOrder(pool);
    const {rows}=await pool.query(
     `WITH picked AS (
        -- 트리 id는 계정끼리 겹칠 수 있다(복원 기록) — (계정, 트리)로 묶어 한 행을 고른다(B-08).
@@ -82,7 +89,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
        FROM lovetree_shares s
        WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
          AND ${discoverOptInSql()}
-       ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
+       ORDER BY s.subject_id, s.tree_id, ${shareModeOrderSql()}s.created_at DESC,s.share_id DESC
      )
      SELECT count(*)::int AS trees, COALESCE(sum(s.moment_count),0)::int AS moments
      FROM picked s
@@ -93,6 +100,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    return {trees:Number(row.trees||0),moments:Number(row.moments||0)};
   },
   async listDiscoverableSummaries({productId,viewerSubjectId=null,limit=240,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null,followOnly=false,countryCode=''}){
+   await primeShareModeOrder(pool);
    const followedSql=followOnly?followedOwnersSql:'';
    // #824 결정 1·2: 카드 stats에 이번 주 표 수(week_votes)를 더고, sort='popular'면 그 내림차순으로 정렬한다.
    // 집계 대상은 picked(공개·소개 켬·숨김·비공개 제외)로 한정 — 삭제·비공개된 트리의 표는 집계에서 빠지고 표 행은 남는다.
@@ -121,7 +129,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
          ${followedSql}
          ${rankOwners ? 'AND ' + rankingOwnerSql(hasRealCustomers) : ''}
          AND ${discoverOptInSql()}
-       ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
+       ORDER BY s.subject_id, s.tree_id, ${shareModeOrderSql()}s.created_at DESC,s.share_id DESC
      )
      SELECT s.*${weekSelect},
       (SELECT max(created_at) FROM lovetree_community_comments WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND status='visible') AS last_activity_at,
@@ -149,6 +157,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    });
   },
   async listDiscoverable({productId,viewerSubjectId=null,limit=240,ownerSubjectId=null,followOnly=false,countryCode=''}){
+   await primeShareModeOrder(pool);
    const followedSql=followOnly?followedOwnersSql:'';
    const {rows}=await pool.query(
     `WITH picked AS (
@@ -160,7 +169,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
          AND ($5::text IS NULL OR s.owner_country_code=$5)
          ${followedSql}
          AND ${discoverOptInSql()}
-       ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
+       ORDER BY s.subject_id, s.tree_id, ${shareModeOrderSql()}s.created_at DESC,s.share_id DESC
      )
      SELECT s.*,
       (SELECT c.save_count FROM lovetree_tree_save_counts c
@@ -178,6 +187,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // (둘러보기 목록과 같은 조건 — 꺼둔 트리의 순간은 다른 팬 보기에도 나오지 않는다).
   // 공개 판정은 공유 읽기 경로(read())와 같게 active+비공개만 본다. 차단은 양방향(isBlocked과 같게)으로 뺀다.
   async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false,countryCode=''}){
+   await primeShareModeOrder(pool);
    const followedSql=followOnly?followedOwnersSql:'';
    // 숨긴 순간 id도 같은 조회에서 함께 내려 준다 — 판정만 따로 묻지 않는다(#2351).
    const hiddenSelect=`, (SELECT COALESCE(jsonb_agg(h.moment_id ORDER BY h.moment_id),'[]'::jsonb) FROM lovetree_community_hidden_moments h WHERE h.product_id=s.product_id AND h.subject_id=s.subject_id AND h.tree_id=s.tree_id) AS hidden_moment_ids`;
@@ -190,7 +200,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
          AND ($6::text IS NULL OR s.owner_country_code=$6)
          ${followedSql}
          AND ${discoverOptInSql()}
-       ORDER BY s.subject_id,s.tree_id,s.created_at DESC,s.share_id DESC
+       ORDER BY s.subject_id,s.tree_id, ${shareModeOrderSql()}s.created_at DESC,s.share_id DESC
      )
      SELECT s.* FROM picked s
      -- #2614: 한 트리를 골라 보는 범위($4 지정)에서는 주인 본인도 그 트리를 본다(전체 피드의 본인 제외는 범위 없음일 때만).

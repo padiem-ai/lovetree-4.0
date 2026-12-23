@@ -3,7 +3,7 @@ import { parseTag, tagKey, isChannelLikeArtist } from '../public/v41/tags.mjs';
 import { isVerticalMoment, youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { videoShelfCover } from './share-service.js';
-import { isPrivateMediaUrl, isPrivateMoment, projectPublicMoment } from './public-projection.js';
+import { isPrivateMediaUrl, isPrivateMoment, projectPublicMoment, stripVideoOwnerText } from './public-projection.js';
 import { DISCOVER_MIN_MOMENTS } from './db/social-visibility-sql.js';
 
 export const DISCOVER_VIEWS = new Set(['tree', 'shelf', 'board', 'map']);
@@ -206,6 +206,16 @@ function discoverHiddenIds(hiddenMomentIds, share) {
   return null;
 }
 
+function withoutVideoNotes(tree, share) {
+  if (share?.mode !== 'video' || !tree || typeof tree !== 'object') return tree;
+  const copy = {
+    ...tree,
+    moments: Array.isArray(tree.moments) ? tree.moments.map(moment => moment && typeof moment === 'object' ? { ...moment } : moment) : [],
+    paths: Array.isArray(tree.paths) ? tree.paths.map(path => path && typeof path === 'object' ? { ...path } : path) : tree.paths
+  };
+  return stripVideoOwnerText(copy);
+}
+
 function discoverTree(scan, share, forPreview, hiddenMomentIds = null) {
   const source = scan?.state?.trees?.find(tree => tree.id === share.treeId);
   if (!source) return null;
@@ -215,7 +225,7 @@ function discoverTree(scan, share, forPreview, hiddenMomentIds = null) {
   // #2351: 관리자 숨김 순간도 같은 기준으로 뺀다.
   const visibleCount = source.moments.filter(moment => !isPrivateMoment(moment) && !isHidden(moment)).length;
   if (visibleCount < (forPreview ? DISCOVER_MIN_MOMENTS : 1)) return null;
-  if (!forPreview) return hiddenIds?.size ? { ...source, moments: source.moments.filter(moment => !isHidden(moment)) } : source;
+  if (!forPreview) return withoutVideoNotes(hiddenIds?.size ? { ...source, moments: source.moments.filter(moment => !isHidden(moment)) } : source, share);
 
   // 공개 사본은 비공개 첨부 주소와 원본의 공개 표식을 지운다. 미리보기에서는 해당 순간 자체를 뺀다.
   const original = scan.originals?.get(share.treeId) ?? source;
@@ -223,9 +233,9 @@ function discoverTree(scan, share, forPreview, hiddenMomentIds = null) {
   for (const moment of original.moments) {
     if (privateMoment(moment)) privateIds.add(moment.id);
   }
-  return privateIds.size
+  return withoutVideoNotes(privateIds.size
     ? { ...source, moments: source.moments.filter(moment => !privateIds.has(moment.id)) }
-    : source;
+    : source, share);
 }
 
 export function discoverPreview(tree, view) {

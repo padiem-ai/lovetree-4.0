@@ -6,6 +6,7 @@ import { projectPublicStats } from '../public-projection.js';
 import { treeSummaryStatsSql } from './community-postgres.js';
 import { rankingOwnerSql } from './ranking-policy-sql.js';
 import { DISCOVER_MIN_MOMENTS, discoverShareCandidateSql, hiddenTreeKeysSql, pendingDeletionOwnerSql, suspendedOwnerSql } from './social-visibility-sql.js';
+import { primeShareModeOrder, shareModeOrderSql } from './share-mode-sql.js';
 
 function likePattern(query) {
   return '%' + encodeDiscoverSearch(query).replace(/[\\%_]/g, '\\$&') + '%';
@@ -51,7 +52,7 @@ function filters(input, { artist = true, text = true, bulk = false, includeWeek 
     AND p.share_id=(SELECT s.share_id FROM lovetree_shares s
       WHERE s.product_id=$1 AND s.subject_id=p.subject_id AND s.tree_id=p.tree_id
         AND ${discoverShareCandidateSql}${countryCode ? ` AND s.owner_country_code=${bind(countryCode)}` : ''}
-      ORDER BY s.created_at DESC, s.share_id DESC LIMIT 1)`
+      ORDER BY ${shareModeOrderSql()}s.created_at DESC, s.share_id DESC LIMIT 1)`
       : `AND p.workspace_revision=(SELECT revision FROM lovetree_workspaces WHERE product_id=$1 AND subject_id=p.subject_id)
     AND p.discover_at=(SELECT updated_at FROM lovetree_tree_discover
       WHERE product_id=$1 AND subject_id=p.subject_id AND tree_id=p.tree_id AND discover)
@@ -60,7 +61,7 @@ function filters(input, { artist = true, text = true, bulk = false, includeWeek 
     AND ${rankingOwnerSql(rankOwners,role)}
     AND p.share_id=(SELECT share_id FROM lovetree_shares s
       WHERE s.product_id=$1 AND s.subject_id=p.subject_id AND s.tree_id=p.tree_id AND ${discoverShareCandidateSql}${countryCode ? ` AND s.owner_country_code=${bind(countryCode)}` : ''}
-      ORDER BY created_at DESC, share_id DESC LIMIT 1)`}
+      ORDER BY ${shareModeOrderSql()}created_at DESC, share_id DESC LIMIT 1)`}
     AND (p.subject_id,p.tree_id) NOT IN (${hiddenTreeKeysSql('$1')})
     AND NOT ${suspendedOwnerSql('p.product_id', 'p.subject_id')} AND NOT ${pendingDeletionOwnerSql('p.product_id', 'p.subject_id')}
     AND p.subject_id NOT IN (
@@ -396,7 +397,7 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
     const cached = counts.get(key);
     if (cached && at < cached.until) return cached.pending;
     counts.delete(key);
-    const pending = pool.query(countsQuery(input)).then(({ rows: [row] }) => ({
+    const pending = primeShareModeOrder(pool).then(() => pool.query(countsQuery(input))).then(({ rows: [row] }) => ({
       totalVisible: row.total_visible,
       ownerTreeCount: row.owner_count,
       ...discoverGroupLists(row.groups)
@@ -421,7 +422,7 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
       if (cached && at < cached.until) return cached.pending;
       rowSets.delete(key);
       const forget = () => { if (rowSets.get(key)?.pending === pending) rowSets.delete(key); };
-      const pending = pool.query(rowsQuery(input)).then(({ rows }) => {
+      const pending = primeShareModeOrder(pool).then(() => pool.query(rowsQuery(input))).then(({ rows }) => {
         if (!rows[0]?.enabled) { forget(); return null; }
         return rows.filter(row => row.share_id).map(row => ({
           subjectId: row.subject_id, handle: row.handle || '', shareId: row.share_id,
@@ -471,6 +472,7 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
       }
       const pending = (async () => {
         try {
+          await primeShareModeOrder(pool);
           const pageSql = pageQuery(input);
           // 주인별 쿼리는 후보 범위가 작아서 같은 계획을 재사용해 첫 쪽 준비 비용을 줄인다.
           if (input.ownerHandle) pageSql.name = 'lt-discover-owner-' + createHash('sha256').update(pageSql.text).digest('hex').slice(0,32);
