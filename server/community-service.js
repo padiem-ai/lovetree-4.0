@@ -1371,7 +1371,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!row)throw new ApiError(403,'comment_restore_expired','되살릴 수 있는 기간이 지났어요.');
    return shape(row);
   },
-  async report(subjectId,shareId,reason,key){await activeShare(shareId);await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const reportId=makeId();const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key});notifyReportSaved(subjectId,row.id);if(row.id===reportId)autoModeration?.reviewReport(row);return {id:row.id,status:row.status,createdAt:row.createdAt};},
+  async report(subjectId,shareId,reason,key){const share=await activeShare(shareId,subjectId);if(share.subjectId===subjectId)throw new ApiError(400,'cannot_report_own_tree','내 트리는 신고할 수 없어요.');await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const reportId=makeId();const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key});notifyReportSaved(subjectId,row.id);if(row.id===reportId)autoModeration?.reviewReport(row);return {id:row.id,status:row.status,createdAt:row.createdAt};},
   // #2351 2단계: 순간 자체 신고 — 같은 신고 표에 moment_id로 붙는다. 같은 사람이 같은 순간을
   // 여러 번 신고해도 client_key 유일 제약으로 한 번으로 셈(기존 트리 신고 규칙과 같다).
   // 로그인한 누구나 쓸 수 있고, 남의 순간일 때만 화면에 보인다(서버는 내 순간 신고도 받지 않는다).
