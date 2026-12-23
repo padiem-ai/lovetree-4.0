@@ -360,6 +360,7 @@ const TreePage=(()=>{
    say.readOnly=!Store.nick;
    $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
    $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!(own||slim.matches);if(!$('momentMenu').hidden)$('momentMenu').hidden=true
+   if(typeof Storybook==='object')Storybook.entry(tree);
    if(typeof Safe==='object'){
     Safe.tree(tree);Safe.moment(tree,now());
     if(!mine&&!tree.mix&&now()&&Safe.hidesMoment(now().momentKey)){

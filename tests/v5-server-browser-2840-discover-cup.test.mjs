@@ -1485,9 +1485,9 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
     const dot = (s) => p.locator(s + ' .avatar').first().evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color]; });
     assert.deepEqual(await dot('#lvBody .loveeCard2[data-lovee="tester_b"]'), await dot('#lvFollowing'), width + ': 카드 동그라미도 같은 색(글자가 바탕에 묻히지 않는다)');
     await fits(p, '#loveesPage', width + ' 러비(팔로우 뒤)');
-    await p.locator('#lvSort button').nth(1).click();
+    await p.locator('#lvWho').click(); await p.locator('.siftMenu .siftItem[data-k="mine"]').click();      // 팔로우 중은 [모두] 안에 있다
     assert.equal(await p.locator('#lvBody .loveeCard2').count(), 1, width + ': 팔로우 중만');
-    await p.locator('#lvSort button').first().click();
+    await p.locator('#lvWho').click(); await p.locator('.siftMenu .siftItem[data-k="all"]').click();
     await p.locator(follow('tester_b')).click();
     await pressed(p, 'tester_b', false);
     await p.reload({ waitUntil: 'load' });

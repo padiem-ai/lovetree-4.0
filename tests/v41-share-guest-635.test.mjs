@@ -957,12 +957,16 @@ test('방문자 공용 화면: 1440·390 책·보드·지도, 옛 공유 주소,
                 assert.equal(await visiting.page.locator('#write-panel').evaluate(el=>el.open),false,'방문자가 쓰기 창을 열 수 없다');
               }
             }
-            assert.deepEqual(visiting.writes,[],'공유 탐색 중 변경 API 요청 0');
+            const flowWrites=visiting.writes.filter(item=>item.method==='POST'&&item.path==='/api/share-flow');
+            const otherWrites=visiting.writes.filter(item=>!(item.method==='POST'&&item.path==='/api/share-flow'));
+            assert.deepEqual(otherWrites,[],'공유 탐색 중 변경 API 요청 0');
+            assert.equal(flowWrites.length,1,'공유를 열 때 흐름 요청은 방문에 한 번');
             if(view==='book'&&width===390&&theme==='night'){
               await visiting.page.locator('#mobile-more').click();
               await visiting.page.getByRole('menuitem',{name:'둘러보기'}).click();
               await visiting.page.waitForFunction(()=>location.hash.startsWith('#explore')&&document.querySelector('#community-panel')?.open,null, {timeout:9000}).catch(async()=>{throw Error('둘러보기로 나가지 못함')});
-              assert.equal(visiting.writes.length,0);
+              assert.deepEqual(visiting.writes.filter(item=>!(item.method==='POST'&&item.path==='/api/share-flow')),[],'둘러보기로 나간 뒤에도 다른 쓰기 0');
+              assert.equal(visiting.writes.filter(item=>item.method==='POST'&&item.path==='/api/share-flow').length,1,'같은 방문의 흐름 요청은 한 번');
               await visiting.page.locator('.brand').click();
               await visiting.page.waitForFunction(()=>location.hash==='#home',null, {timeout:9000}).catch(async()=>{throw Error('로고로 나가지 못함')});
             }
@@ -994,7 +998,8 @@ test('방문자 공용 화면: 1440·390 책·보드·지도, 옛 공유 주소,
       await signedLogo.page.waitForFunction(()=>!document.querySelector('#account-avatar')?.hidden,null,{timeout:8000});
       await signedLogo.page.locator('.brand').click();
       await signedLogo.page.waitForFunction(()=>location.hash==='#home'&&window.LT41?.source==='server',null,{timeout:12000});
-      assert.equal(signedLogo.writes.length,0,'방문자 로고는 내 계정을 읽기만 한다');
+      assert.deepEqual(signedLogo.writes.filter(item=>!(item.method==='POST'&&item.path==='/api/share-flow')),[],'방문자 로고는 내 계정을 읽기만 한다');
+      assert.equal(signedLogo.writes.filter(item=>item.method==='POST'&&item.path==='/api/share-flow').length,1,'공유를 열 때 흐름 요청은 방문에 한 번');
     }finally{await signedLogo.context.close();}
     assert.equal(matrix.length,12,'지시한 1440·390 × 밤·정원 × 책·보드·지도 12장');
     console.log('방문자 캡처 12장 + 비교 1장 확인:',CAPTURE_DIR);
@@ -1019,8 +1024,9 @@ test('#1443 방문 주소는 로그아웃·로그인 방문자의 기록과 저�
   let activeRequests=[];
   // #1615: 두 기기 저장소의 원래 값과 메서드 정의를 비교한다.
   // #1443 2단계: 방문 중에는 getItem이 null을 돌려주므로(읽기 차단) 원래 저장값은 이름 접근으로 읽는다.
+  // 흐름 모듈이 방문 중에 적는 lt.flow.* 만 비교에서 뺀다. 그 밖 키는 방문 전과 같아야 한다.
   const snapshot = page => page.evaluate(() => {
-    const values=storage=>Object.fromEntries(Object.keys(storage).sort().map(key=>[key,storage[key]]));
+    const values=storage=>Object.fromEntries(Object.keys(storage).filter(key=>!String(key).startsWith('lt.flow.')).sort().map(key=>[key,storage[key]]));
     return {local:values(localStorage),session:values(sessionStorage)};
   });
   const methodsRestored = target => target.evaluate(() => ['setItem','removeItem','clear'].every(name=>{
@@ -1192,7 +1198,10 @@ test('#1443 방문 주소는 로그아웃·로그인 방문자의 기록과 저�
         assert.equal(blocked.code,'visit_read_only');
         assert.deepEqual(await snapshot(page),before,label+' 모든 조작 뒤 두 저장소 값 동일');
         const visitRequests=requests.slice(visitMarker);
-        assert.deepEqual(visitRequests.filter(r=>!['GET','HEAD','OPTIONS'].includes(r.method)),[],label+' 저장·설정·테마 요청 0회');
+        const flowRequest=r=>r.method==='POST'&&r.path==='/api/share-flow';
+        const visitWrites=visitRequests.filter(r=>!['GET','HEAD','OPTIONS'].includes(r.method));
+        assert.deepEqual(visitWrites.filter(r=>!flowRequest(r)),[],label+' 저장·설정·테마 요청 0회');
+        assert.equal(visitWrites.filter(flowRequest).length,1,label+' 공유를 열 때 흐름 요청은 방문에 한 번');
         assert.equal(visitRequests.some(r=>r.path==='/api/workspace'),false,label+' 방문 중 내 기록 읽기 0회');
         assert.equal(visitRequests.filter(r=>r.path==='/auth/refresh').length,0,label+' 방문 중 인증 갱신 요청 0회');
         if(authenticated)await shot(page,'1443-visit-authenticated-book-garden');
@@ -1206,12 +1215,15 @@ test('#1443 방문 주소는 로그아웃·로그인 방문자의 기록과 저�
         },{shareId,filename:screens.book},{timeout:15000});
         assert.ok(requests.slice(shareMarker).some(r=>r.path===`/api/public/visits/${shareId}`),label+' 옛 공유 주소도 방문 읽기 경로를 쓴다');
         assert.equal(requests.slice(shareMarker).some(r=>r.path===`/api/public/shares/${shareId}`),false,label+' 옛 공유 읽기 경로는 쓰지 않는다');
+        const throughShare=requests.slice(visitMarker).filter(r=>!['GET','HEAD','OPTIONS'].includes(r.method));
+        assert.deepEqual(throughShare.filter(r=>!(r.method==='POST'&&r.path==='/api/share-flow')),[],label+' 옛 공유 주소로 들어와도 다른 쓰기 0');
+        assert.equal(throughShare.filter(r=>r.method==='POST'&&r.path==='/api/share-flow').length,1,label+' 같은 방문에서 흐름 요청은 여전히 한 번');
         assert.deepEqual(await snapshot(page),before,label+' 옛 공유 주소로 들어와도 두 저장소 값 동일');
         // 종료 경계의 값을 기록한다. 방문 밖 화면(둘러보기)으로 나가 방문을 끝낸다.
         await page.evaluate(()=>{
           const atEnd=()=>{
             if(globalThis.LT41_VISIT_READ_ONLY)return;
-            const values=storage=>Object.fromEntries(Object.keys(storage).sort().map(key=>[key,storage.getItem(key)]));
+            const values=storage=>Object.fromEntries(Object.keys(storage).filter(key=>!String(key).startsWith('lt.flow.')).sort().map(key=>[key,storage.getItem(key)]));
             window.__visitEndSnapshot={local:values(localStorage),session:values(sessionStorage)};
             window.removeEventListener('lt41-visit-storage-mode',atEnd);
           };
@@ -1390,7 +1402,8 @@ test('#1259 방문자 보드 유튜브 표지는 자동 표시하고 외부 사�
     assert.equal(await f.locator('.card[data-id="m3"] img').count(),0,key+' 외부 사진 자동 표시 없음');
     assert.equal(external.length,0,key+' 외부 사진 요청 0');
     assert.ok(yt.some(u=>u.includes('dQw4w9WgXcQ'))&&yt.some(u=>u.includes('abc123DEF45')),key+' 두 영상 표지 요청');
-    assert.deepEqual(writes,[],key+' 공유 보기 쓰기 0');
+    assert.deepEqual(writes.filter(path=>path!=='/api/share-flow'),[],key+' 공유 보기 쓰기 0');
+    assert.equal(writes.filter(path=>path==='/api/share-flow').length,1,key+' 공유를 열 때 흐름 요청은 방문에 한 번');
     await f.locator('.card[data-id="m1"]').scrollIntoViewIfNeeded();
     await p.evaluate(()=>{const toast=document.querySelector('#toast');if(toast)toast.hidden=true;});
     await shot(p,'1259-'+key+'-board');
