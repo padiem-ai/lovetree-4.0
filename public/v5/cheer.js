@@ -9,7 +9,7 @@ const Cheer=(()=>{
  const FORM={tree:1,heart:2,star:3};
  const level=n=>n>=30?3:n>=10?2:n>=2?1:0,word=n=>STEPS[level(n)];
  const page=$('cheer'),canvas=$('cheerSky'),pen=canvas.getContext('2d');
- let w=0,h=0,tree=null,dots=[],rings=[],got=null,step=0,top=0,frame=0,clock=0,party='',timer=0,hand=null,wide=.4;
+ let w=0,h=0,tree=null,dots=[],rings=[],got=null,went=null,hot=null,live=0,tell=0,step=0,top=0,frame=0,clock=0,party='',timer=0,hand=null,wide=.4;
  // 모이는 모양 넷: 새싹 없음(0) · 나무(잎) · 하트 · 별 — 한 변 2, 가운데 0
  const heart=new Path2D('M0 .86C-1.5 -.1 -.94 -1.02 -.42 -.9C-.16 -.84 -.04 -.62 0 -.48C.04 -.62 .16 -.84 .42 -.9C.94 -1.02 1.5 -.1 0 .86Z'),star=new Path2D(),leaf=new Path2D();
  for(let i=0;i<10;i++){const r=i%2?.45:1,a=i*Math.PI/5-Math.PI/2;star[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r+.06)}star.closePath();
@@ -33,7 +33,7 @@ const Cheer=(()=>{
    for(let i=0;i<n;i++)for(let k=i+1;k<Math.min(n,i+26);k++){const a=mine[i],b=mine[k];if(Math.hypot(a.x-b.x,a.y-b.y)<reach){pen.strokeStyle=a.color;pen.beginPath();pen.moveTo(a.x,a.y);pen.lineTo(a.x+(b.x-a.x)*v,a.y+(b.y-a.y)*v);pen.stroke()}}
    pen.globalAlpha=1}
   const size=unit*wide;
-  dots.forEach((d,i)=>{if(!step&&i)return;const beat=step===3&&!still?1+.1*Math.sin(performance.now()/420+i):1,r=d.m?size*beat*(got&&d===got.hot?1.22:1):unit*.011*beat;pen.fillStyle=d.color;pen.globalAlpha=d.m?1:.5;pen.beginPath();pen.arc(d.x,d.y,Math.max(.6,r),0,7);pen.fill();pen.globalAlpha=1});
+  dots.forEach((d,i)=>{if(!step&&i)return;const beat=step===3&&!still?1+.1*Math.sin(performance.now()/420+i):1,r=d.m?size*beat*(d===hot?1.22:1):unit*.011*beat;pen.fillStyle=d.color;pen.globalAlpha=d.m?1:.5;pen.beginPath();pen.arc(d.x,d.y,Math.max(.6,r),0,7);pen.fill();pen.globalAlpha=1});
   rings=rings.filter(r=>performance.now()-r.at<900);
   for(const r of rings){const v=(performance.now()-r.at)/900;pen.globalAlpha=.5*(1-v);pen.strokeStyle='#ffd93d';pen.lineWidth=3*(1-v)+.5;for(const k of [1,.62]){pen.beginPath();pen.arc(r.x,r.y,10+v*120*k,0,7);pen.stroke()}pen.globalAlpha=1}
  }
@@ -42,6 +42,7 @@ const Cheer=(()=>{
  function form(i){
   step=i;clock=performance.now();
   [...$('cheerSteps').children].forEach((b,k)=>{b.classList.toggle('on',k<=i);b.setAttribute('aria-current',k===i?'step':'false')});
+  if(i===top&&!live){const ms=reduced()?200:2600;live=performance.now()+ms;clearTimeout(tell);tell=setTimeout(()=>{if(page.open&&step===i)page.classList.add('ready')},ms)}
   const size=Math.min(w,h)*.42,cx=w/2,cy=h/2,path=FORMS[i],mine=dots.filter(d=>d.m).length,main=path?seats(path,mine):[],places=path?[...main,...seats(path,Math.max(1,dots.length-mine))]:[];
   wide=path?clamp(main.gap*.4,.03,.2):.4;
   dots.forEach((d,k)=>{const p=places[k]||[0,0];d.fx=d.x;d.fy=d.y;d.tx=cx+p[0]*size;d.ty=cy+p[1]*size;d.wait=(k%17)*22});
@@ -49,16 +50,19 @@ const Cheer=(()=>{
  }
  function walk(i){clearTimeout(timer);form(i);if(i<top)timer=setTimeout(()=>walk(i+1),reduced()?900:1700)}
  function reset(){
-  rings=[];hand=null;got=null;page.classList.remove('got');
+  rings=[];hand=null;got=null;went=null;hot=null;live=0;clearTimeout(tell);page.classList.remove('got','ready');
   if(typeof TreePage!=='undefined'&&typeof TreePage.rest==='function')TreePage.rest();
   cancelAnimationFrame(frame);clearTimeout(timer)
  }
- // 내 트리 축하: [감정의 길] 네 단계. 순간 수만큼 점이 모인다.
- function open(t,text=''){
-  if(!t?.moments?.length)return;
+ // 내 트리 축하: [감정의 길] 네 단계. 서른 순간이 다 모인 뒤에만 열린다. 점을 누르면 그 순간의 영상으로 간다.
+ const ready=()=>live>0&&performance.now()>live;
+ // go(순간): 그 순간의 영상으로 가는 길. 주지 않으면 지금 트리 안에서 가거나 그 트리를 연다.
+ const way=t=>m=>{if(typeof TreePage!=='undefined'&&TreePage.tree===t&&!$('treePage').hidden){TreePage.play(m.momentKey);return}const i=t.given?-1:(typeof SITE!=='undefined'?SITE.trees.indexOf(t):-1),url=t.key?'/tree?t='+encodeURIComponent(t.key):t.given?'/tree?g='+encodeURIComponent(t.given):i>=0?'/tree?g=s'+i:'';if(url&&typeof LT!=='undefined'&&LT.go)LT.go(url,{at:t.moments.indexOf(m),play:true})};
+ function open(t,text='',go=null){
+  if(!t?.moments?.length||t.moments.length<30)return;
   const last=marks(t).filter(x=>!text||x.text===text).at(-1);
   text=last?last.text+'\n'+T('inNDays',last.days):text;
-  reset();tree=t;party=text;top=level(t.moments.length);
+  reset();went=go||way(t);tree=t;party=text;top=level(t.moments.length);
   $('cheerSteps').replaceChildren(...STEPS.map((s,i)=>{const b=LT.button('',s,()=>{clearTimeout(timer);form(i)});b.type='button';b.disabled=i>top;return b}));
   $('cheerSend').textContent=sends(t)?T('asShape'):T('send');
   page.showModal();spread();dots=t.moments.slice(0,300).map(dotOf);fill();walk(0);frame=requestAnimationFrame(draw)
@@ -106,11 +110,11 @@ const Cheer=(()=>{
  const bud=n=>'<svg viewBox="0 0 64 64" aria-hidden="true">'+BUDS[level(n)]+'</svg>';
  const spot=e=>{const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
  const near=p=>{const reach=Math.max(40,Math.min(w,h)*.42*wide*1.25);let best=null,far=reach;for(const d of dots)if(d.m){const q=Math.hypot(d.x-p.x,d.y-p.y);if(q<far){far=q;best=d}}return best};
- canvas.onclick=e=>{if(!got)return;const g=got,d=near(spot(e));if(d){page.close();g.pick(d.m)}};
- canvas.onpointermove=e=>{hand=spot(e);if(got){got.hot=near(hand);canvas.style.cursor=got.hot?'pointer':''}};
+ canvas.onclick=e=>{const d=(got||ready())&&near(spot(e));if(!d)return;const g=got,to=went;page.close();if(g)g.pick(d.m);else to?.(d.m)};
+ canvas.onpointermove=e=>{hand=spot(e);hot=(got||ready())?near(hand):null;if(got)got.hot=hot;canvas.style.cursor=hot?'pointer':''};
  canvas.onpointerdown=e=>{hand=spot(e);if(!reduced())rings.push({...hand,at:performance.now()})};
  canvas.onpointerleave=canvas.onpointercancel=()=>{hand=null};
- page.onclose=()=>{got=null;canvas.style.cursor='';page.classList.remove('got');cancelAnimationFrame(frame);clearTimeout(timer)};
+ page.onclose=()=>{got=null;went=hot=null;live=0;clearTimeout(tell);canvas.style.cursor='';page.classList.remove('got','ready');cancelAnimationFrame(frame);clearTimeout(timer)};
  $('cheerSend').onclick=()=>{const t=tree;page.close();if(typeof Share==='undefined')return;Share.open(t,{skin:t.skin,...(sends(t)?{form:['','tree','heart','star'][step]||'star'}:{})})};
  new ResizeObserver(()=>{if(page.open&&(canvas.clientWidth!==w||canvas.clientHeight!==h)){spread();form(step)}}).observe(canvas);
  return {open,check,word,days,marks,bud,receive,picture,sends,level}

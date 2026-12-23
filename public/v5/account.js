@@ -150,6 +150,7 @@ const account=(()=>{
    // #3000 묶음 C: 트리 전용 값(서버 표 lovetree_v5_tree_extras). 서버가 없는 곳(샘플 층)에서는 null 을 돌려준다.
    treeExtras:(treeId)=>ServerApi.mode()==='server'?ServerApi.readExtras({treeId}):Promise.resolve(null),
    saveTreeExtras:(treeId,part)=>ServerApi.mode()==='server'?ServerApi.saveExtras(treeId,part):Promise.resolve(null),
+   saveTreeExtrasStrict:async(treeId,part)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveExtrasStrict(treeId,part):null},
    importExtras:()=>ServerApi.mode()==='server'?ServerApi.importLocalExtras():Promise.resolve(null)
  })
 })();

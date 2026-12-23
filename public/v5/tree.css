@@ -157,6 +157,7 @@
 .tnote{background:var(--paper);color:var(--inkp);border-radius:3px 3px 15px 3px;padding:9px 12px 12px;box-shadow:0 6px 15px #2f220a2e;cursor:grab;touch-action:none;user-select:none}.tnote:nth-child(odd){rotate:-1deg}.tnote:nth-child(even){rotate:1deg}
 .tnote .from{display:flex;align-items:center;gap:9px;width:100%;text-align:left;margin-bottom:7px;font-size:13.5px;font-weight:640;color:#7b6b34}.tnote .from img{width:64px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;flex:none}.tnote .from span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tnote p{font-size:17px;font-weight:660;line-height:1.36;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.tnote .tnActs{display:flex;gap:6px;margin-top:8px}.tnote .tnActs button{flex:1;min-height:44px;padding:0 8px;border:1px solid #7b6b3440;border-radius:10px;background:#fffdf2;color:#4d3d16;font-weight:720;font-size:13px;line-height:1;white-space:nowrap;cursor:pointer}.tnote .tnActs .del{flex:none;min-width:44px}
 .playing{--lines:3}
 
 /* ---------- 큰 화면 ---------- */
@@ -347,7 +348,8 @@
 #paperSlot .notes li{display:flex;gap:8px;align-items:center;font-size:16px;font-weight:640;line-height:1.3;white-space:nowrap;overflow:hidden}
 #paperSlot .notes li.now{font-weight:820}
 #paperSlot .notes li .tick{flex:none;min-width:44px;min-height:44px;padding:0 6px;border-radius:8px;font-size:13px;font-weight:760;font-variant-numeric:tabular-nums;color:#7b6b34;background:color-mix(in srgb,#7b6b34 12%,transparent);display:grid;place-items:center}
-#paperSlot .notes li .txt{overflow:hidden;text-overflow:ellipsis}
+#paperSlot .notes li .txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#paperSlot .notes li .off{flex:none;min-width:44px;min-height:44px;padding:0 6px;border-radius:8px;font-size:12px;font-weight:760;color:#4d3d16;background:color-mix(in srgb,#7b6b34 12%,transparent);white-space:nowrap}
 #paperSlot .notes li .said{flex:none;font-size:12.5px;font-weight:760;color:#8a5a2b}
 #paperSlot .notes li.none-row{display:block;color:var(--soft);font-size:16px}
 #paperSlot .notes li.none-row .txt{display:block}
