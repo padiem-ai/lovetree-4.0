@@ -476,6 +476,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   // #1865 3단계(대표 결정 2026-12-03): 로그인한 주인이 자기 트리의 공개 주소를 읽는다. 내 화면은 이 주소로
   // 같은 순간 공감 숫자를 묻는다. 공개 트리(공유가 살아 있고 공개 상태이며 운영 숨김이 아닌 트리)만 준다.
   // 응답은 내 트리 id와 공개 주소뿐이다 — 제목·순간·다른 계정·나만 보기 트리는 넣지 않는다.
+  // #3063: 그 주소가 영상만일 때만 mode 'video' 를 더한다. 메모 주소의 칸은 그대로다.
   async myPublicTrees(subjectId){
    const newest=new Map();
    for(const row of await shareRepo.list({productId,subjectId,activeOnly:true})){
@@ -491,7 +492,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     const open=publicIds?publicIds.has(treeId)
      :!visibilityRepo||(await visibilityRepo.get({productId,subjectId,treeId})).visibility==='public';
     if(!open||await isHiddenShare(communityRepo,{productId,shareId:row.shareId,subjectId,treeId}))continue;
-    trees.push({treeId,shareId:row.shareId,url:'/t/'+row.shareId});
+    const listed={treeId,shareId:row.shareId,url:'/t/'+row.shareId};
+    if(row.mode==='video')listed.mode='video';
+    trees.push(listed);
    }
    return {trees};
   },

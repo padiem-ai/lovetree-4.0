@@ -67,6 +67,7 @@ async function boot(origin) {
   return {
     api, sent, login,
     gate(fn) { gate = fn; },
+    raw: (url, init) => context.fetch(url, init),
     call: async (m, d) => { const v = await api.call(m, d); return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
   };
 }
@@ -138,6 +139,69 @@ test('#3063 5.1 영상만: 연결층이 mode video 로 만들고, 받은 응답�
   assert.equal(memoAgain.tree.moments[0].note, NOTE, '영상만 링크를 만들어도 메모 링크 내용은 바뀌지 않는다');
 });
 
+async function listedTrees(a) {
+  const res = await a.raw('/api/community/me/public-trees');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  return Array.isArray(body?.trees) ? body.trees : [];
+}
+
+function commentPaths(sent, from) {
+  return sent.slice(from).filter((row) => row.path.includes('/comments')).map((row) => row.path);
+}
+
+test('#3063 영상만 링크만 있을 때 메모도 함께는 그 링크를 다시 쓰지 않고, 둘 다 있으면 각 방식을 다시 연다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin);
+  const key = await plant(server, a);
+  const guest = { subjectId: 'guest', clientIp: '127.0.0.1' };
+
+  const videoId = await a.api.shareTree(key, 'video');
+  const listedVideo = await listedTrees(a);
+  assert.equal(listedVideo.length, 1);
+  assert.equal(listedVideo[0].shareId, videoId);
+  assert.equal(listedVideo[0].mode, 'video', '목록이 영상만 주소를 방식과 함께 알려 준다');
+  assert.equal(await a.api.shareOf(key), videoId, '댓글·마음이 쓰는 주소 고르기는 영상만 주소를 그대로 준다');
+  const commentFrom = a.sent.length;
+  try { await a.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' }); } catch { /* 주소만 본다 */ }
+  assert.ok(commentPaths(a.sent, commentFrom).some((path) => path.includes(videoId)), '댓글은 목록이 고른 영상만 주소를 쓴다');
+
+  const memoFrom = a.sent.length;
+  const memoId = await a.api.shareTree(key);
+  assert.notEqual(memoId, videoId, '메모도 함께는 영상만 링크를 돌려주지 않는다');
+  const memoPosts = [...posts(a.sent, memoFrom, '/api/shares/preview'), ...posts(a.sent, memoFrom, '/api/shares')];
+  assert.equal(memoPosts.length >= 1, true);
+  assert.equal(memoPosts.every((row) => !Object.hasOwn(row.body, 'mode')), true, '메모 링크는 방식을 보내지 않는다');
+  const memoRead = await server.shareService.read(memoId, guest);
+  const videoRead = await server.shareService.read(videoId, guest);
+  assert.equal(memoRead.tree.moments[0].note, NOTE);
+  assert.equal(videoRead.tree.moments[0].note, '');
+  assert.equal(videoRead.share.mode, 'video');
+
+  const againFrom = a.sent.length;
+  assert.equal(await a.api.shareTree(key), memoId, '살아 있는 메모 링크를 그대로 쓴다');
+  assert.equal(posts(a.sent, againFrom, '/api/shares').length, 0);
+  assert.equal(await a.api.shareTree(key, 'video'), videoId, '살아 있는 영상만 링크를 그대로 준다');
+  assert.equal(await a.api.shareTree(key), memoId, '둘 다 있을 때 메모도 함께를 다시 열면 메모 링크다');
+
+  const listedBoth = await listedTrees(a);
+  assert.equal(listedBoth.length, 1);
+  assert.equal(listedBoth[0].shareId, memoId, '목록은 메모 링크를 먼저 고른다');
+  assert.notEqual(listedBoth[0].mode, 'video');
+  const bothFrom = a.sent.length;
+  try { await a.call('comments', { treeKey: key, momentKey: 'aaaaaaaaaaa' }); } catch { /* 주소만 본다 */ }
+  const bothPaths = commentPaths(a.sent, bothFrom);
+  assert.ok(bothPaths.some((path) => path.includes(memoId)), '댓글은 메모 링크가 있으면 그 주소를 쓴다');
+  assert.equal(bothPaths.some((path) => path.includes(videoId)), false);
+
+  assert.equal(await a.api.revokeShare(memoId), true);
+  await assert.rejects(() => server.shareService.read(memoId, guest), (error) => error.status === 410 && error.code === 'share_revoked');
+  const videoLeft = await server.shareService.read(videoId, guest);
+  assert.equal(videoLeft.share.mode, 'video');
+  assert.equal(videoLeft.tree.moments[0].note, '', '메모 링크만 취소하고 영상만 링크는 남긴다');
+});
+
 test('#3063 5.1 영상만: 서버가 503 이면 메모 링크를 대신 만들지 않는다', async (t) => {
   const server = await startV5Server({ root: ROOT + 'public' });
   t.after(() => server.close());
@@ -180,6 +244,7 @@ function element() {
 }
 
 async function loadShare(account) {
+  const revoked = [];
   const nodes = new Map();
   const $ = (id) => { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); };
   const toasts = [];
@@ -190,8 +255,14 @@ async function loadShare(account) {
     $ , T: (key) => key,
     LT: { toast: (message) => { toasts.push(message); }, ask: async () => false, el: element, copy() {} },
     account: {
-      shareTree: async (...args) => { calls.push(args); if (account.fail) throw account.fail; return 'sharevideovideovideovideo1'; },
-      saveShareState: async () => ({}), saveTreeExtras: async () => ({}), shareState: async () => null, revokeShare: async () => true
+      shareTree: async (...args) => {
+        calls.push(args);
+        if (account.fail) throw account.fail;
+        if (args[1] === 'video') return account.videoId || 'sharevideovideovideovideo1';
+        return account.memoId || 'sharevideovideovideovideo1';
+      },
+      saveShareState: async () => ({}), saveTreeExtras: async () => ({}), shareState: async () => null,
+      revokeShare: async (id) => { revoked.push(id); return true; }
     },
     ServerApi: { notifySanction() {} },
     Cheer: { sends: () => false, marks: () => [], picture: async () => ({ toDataURL: () => 'data:image/jpeg,x' }) },
@@ -200,7 +271,7 @@ async function loadShare(account) {
     Arcade: { idOf: () => '', displayName: () => '' }
   });
   vm.runInContext(await readFile(ROOT + 'public/v51/share.js', 'utf8'), context, { filename: 'share.js' });
-  return { Share: vm.runInContext('Share', context), toasts, calls, box: nodes.get('share') };
+  return { Share: vm.runInContext('Share', context), toasts, calls, revoked, box: nodes.get('share') };
 }
 
 const treeOf = (extra) => ({ key: 'tree-1', mine: true, name: '영상 트리', moments: [{ momentKey: 'aaaaaaaaaaa', out: false, memo: MEMO, note: NOTE }], looks: {}, ...extra });
@@ -224,4 +295,18 @@ test('#3063 5.1 공유창: 영상만은 mode video 를 넘기고, 503 이면 그
   assert.deepEqual(denied.calls, [['tree-1', 'video']], '503 뒤에 방식 없는 만들기를 다시 부르지 않는다');
   assert.equal(denied.box.open, false);
   assert.deepEqual(denied.toasts, [UNAVAILABLE]);
+
+  const videoId = 'videovideovideovideovideo1';
+  const memoId = 'memomemomemomemomemomemo1';
+  const videoUi = await loadShare({ videoId, memoId });
+  await videoUi.Share.open(treeOf());
+  assert.equal(videoUi.Share.shareId, videoId);
+  await videoUi.Share.revoke();
+  assert.deepEqual(videoUi.revoked, [videoId], '영상만을 보고 있으면 그 링크만 취소한다');
+
+  const memoUi = await loadShare({ videoId, memoId });
+  await memoUi.Share.open(treeOf({ memoOpen: true }));
+  assert.equal(memoUi.Share.shareId, memoId);
+  await memoUi.Share.revoke();
+  assert.deepEqual(memoUi.revoked, [memoId], '메모도 함께를 보고 있으면 그 링크만 취소한다');
 });

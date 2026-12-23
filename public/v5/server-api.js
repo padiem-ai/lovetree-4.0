@@ -21,6 +21,7 @@ const ServerApi=(()=>{
  let doc=null;       // {revision, subject, trees}
  let domain=null;
  let shares=null;    // 내 공개 트리: treeId → shareId (4.1 이 알려 준다)
+ let shareVideo=null; // 그 주소가 영상만일 때의 treeId. shareFor 가 돌려주는 값은 바꾸지 않는다.
 
  class Stop extends Error{constructor(status){super(String(status));this.status=status}}
  const fail=status=>new Stop(status);
@@ -312,14 +313,22 @@ const ServerApi=(()=>{
  async function publicShares(){
   if(shares)return shares;
   const map=new Map();
+  const video=new Set();
   try{
    const got=await http('/api/community/me/public-trees');
    for(const row of Array.isArray(got?.trees)?got.trees:[]){
-    if(row&&typeof row.treeId==='string'&&SHARE.test(String(row.shareId||'')))map.set(row.treeId,row.shareId);
+    if(row&&typeof row.treeId==='string'&&SHARE.test(String(row.shareId||''))){
+     map.set(row.treeId,row.shareId);
+     if(row.mode==='video')video.add(row.treeId);
+    }
    }
    shares=map;
+   shareVideo=video;
   }catch{}
   return map;
+ }
+ function listedVideo(treeKey){
+  return !!(shares&&shareVideo&&shareVideo.has(treeKey));
  }
  async function shareFor(treeKey){
   if(typeof treeKey!=='string'||!treeKey)return '';
@@ -1110,7 +1119,7 @@ const ServerApi=(()=>{
   const got=await http('/api/v5/share-state',{method:'PUT',body:{shareId:String(shareId??''),state:src}});
   return got?.shareState??null;
  }
- // #3000 묶음 F: 공유 행 하나 — 4.1 공유 주소(shareId)를 그대로 쓴다. 공개 상태를 켜고, 살아 있는 공유가 없을 때만 새로 만든다.
+ // #3000 묶음 F: 공유 행 하나 — 4.1 공유 주소(shareId)를 그대로 쓴다. 공개 상태를 켜고, 살아 있는 메모 링크가 없을 때만 새로 만든다.
  // #3063: 영상만은 메모 주소를 다시 쓰지 않는다. 미리보기와 만들기에 mode 'video' 를 같이 싣고, 거절되면 메모 링크로 넘어가지 않는다.
  async function shareTree(treeKey,mode){
   await ready();
@@ -1120,7 +1129,12 @@ const ServerApi=(()=>{
   await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'public'}});
   shares=null;
   const video=mode==='video';
-  let shareId=video?'':await shareFor(tree.id);
+  // #3063: 메모도 함께는 영상만 링크를 다시 쓰지 않는다. 살아 있는 메모 링크만 그대로 쓴다.
+  let shareId='';
+  if(!video){
+   const listed=await shareFor(tree.id);
+   if(listed&&!listedVideo(tree.id))shareId=listed;
+  }
   if(!shareId){
    const view='book';
    const body={treeId:tree.id,view};
