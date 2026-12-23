@@ -139,9 +139,11 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 /* #3063 v51 배치 9: [전체 보기] 의 떠 있는 💬 ✎ 줄(46px)이 어느 모양 · 어느 폭에서든 아래 단추를 덮지 않게 그 자리를 비워 둔다. 보드는 카드를 높이에 맞춰 깔아 겹치는 단추가 없고, 줄이면 카드끼리 번호를 가리므로 뺀다. */
 #treePage.bigStage #treeShape:not([data-shape=board]){margin-bottom:56px}
 /* #3063 v51 배치 21: 결과 · 트리 머리줄과 모양 칸 머리의 단추는 줄이지 않는다(줄이면 글자가 옆 단추 위로 넘친다). 모자라면 다음 줄로 넘긴다. */
+@media(min-width:761px) and (max-height:550px){#treePage:not(.big) #treeTop .to41{display:none}}      /* 낮은 가로 화면: 앱 머리줄의 판 고르기에 같은 길이 있다. 영상 자리를 지킨다 */
 #seeTop,#seeMore{flex-wrap:wrap}#seeTop .line,#treePage #seeMore>:is(.line,.yes){flex:1 0 auto}
 @media(min-width:761px){
- #treePage:not(.big) #treeTop{height:auto;min-height:52px;flex-wrap:wrap;padding-block:4px}
+ #treePage:not(.big) #treeTop{height:max-content;min-height:52px;flex-wrap:wrap;padding-block:4px}
+ #treePage.held:not(.big){grid-template-rows:minmax(74px,max-content) minmax(0,1fr)}      /* 머리줄이 두 줄이 되면 그만큼 자리를 준다(height:auto 는 격자가 min-height 만 내준다). 아니면 둘째 줄이 영상 아래로 들어간다 */
  #treePage:not(.big) #treeTop .to41::after{top:0;bottom:0}      /* 단추가 이미 44px 이다. 줄이 넘어갔을 때 덧댄 누름 자리가 윗줄 단추를 덮지 않게 한다 */
  #treePage:not(.big) #treeTop>:is(button,a,#treeDays,#treeOutcome,#treeAgainNote):not(#treeName){flex:none;max-width:100%}
 }

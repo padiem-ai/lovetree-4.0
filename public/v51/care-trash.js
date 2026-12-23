@@ -2,7 +2,7 @@
 // #3115 최근 삭제: 서버의 최근 삭제(4.1 과 같은 자리)에 있는 트리 · 순간 · 재생목록을 며칠 남았는지와 함께 보고 되살리거나 완전히 삭제한다.
 (()=>{
   const {el,button}=LT,C=Care51,DAY=86400000,LIFE=30,YT=/(?:v=|shorts\/|embed\/|live\/|youtu\.be\/)([\w-]{11})(?![\w-])/;
-  const go=button('line','',()=>open());go.id='careGo';go.type='button';$('bringGo').after(go);
+  const go=button('line small','',()=>open());go.id='careGo';go.type='button';$('spStory').after(go);      // 나의 공간 머리: 정리 · 재생목록 · 이야기책과 나란히
   const draw=Space.draw;Space.draw=land=>{draw(land);go.textContent=T('cr_trash');go.hidden=!C.on()};
   const left=e=>Math.max(0,Math.ceil((Date.parse(e.deletedAt)+LIFE*DAY-Date.now())/DAY));
   const momentsOf=e=>e.kind==='moment'?[e.moment]:e.kind==='tree'?e.tree?.moments||[]:[];
