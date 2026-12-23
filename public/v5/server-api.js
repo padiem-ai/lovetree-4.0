@@ -1105,18 +1105,24 @@ const ServerApi=(()=>{
   return got?.shareState??null;
  }
  // #3000 묶음 F: 공유 행 하나 — 4.1 공유 주소(shareId)를 그대로 쓴다. 공개 상태를 켜고, 살아 있는 공유가 없을 때만 새로 만든다.
- async function shareTree(treeKey){
+ // #3063: 영상만은 메모 주소를 다시 쓰지 않는다. 미리보기와 만들기에 mode 'video' 를 같이 싣고, 거절되면 메모 링크로 넘어가지 않는다.
+ async function shareTree(treeKey,mode){
   await ready();
   const tree=doc.trees.find(t=>t.id===treeKey);
   if(!tree)throw fail(404);
   const id=encodeURIComponent(tree.id);
   await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'public'}});
   shares=null;
-  let shareId=await shareFor(tree.id);
+  const video=mode==='video';
+  let shareId=video?'':await shareFor(tree.id);
   if(!shareId){
    const view='book';
-   const {preview}=await http('/api/shares/preview',{method:'POST',body:{treeId:tree.id,view}});
-   const got=await http('/api/shares',{method:'POST',body:{treeId:tree.id,view,previewToken:String(preview?.previewToken||'')}});
+   const body={treeId:tree.id,view};
+   if(video)body.mode='video';
+   const {preview}=await http('/api/shares/preview',{method:'POST',body});
+   const made={treeId:tree.id,view,previewToken:String(preview?.previewToken||'')};
+   if(video)made.mode='video';
+   const got=await http('/api/shares',{method:'POST',body:made});
    shareId=String(got?.share?.id||'');
    shares=null;
   }
