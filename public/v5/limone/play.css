@@ -79,6 +79,7 @@ dialog.round{overflow-x:clip}
 /* #3061: 닫기 X(#panel>.exit, 위 18px·높이 44px)와 겹치지 않게 건너뛰기를 그 아래에 둔다(390·1366). */
 .gtour .gskip{position:absolute;right:12px;top:70px;min-height:44px;padding:0 16px;border-radius:22px;background:#191a11;color:#fff;font-size:14px;font-weight:700;box-shadow:0 0 0 1.5px #fff3;pointer-events:auto;cursor:pointer}
 .askBox{text-align:center;display:grid;justify-items:center;gap:12px}
+.askBox .askPick{margin:-6px 0 0;font-size:14px;font-weight:700}
 .askBox .lemon{width:76px}
 .askBox .answers{justify-content:center}
 .askPlay{width:104px;height:104px;border-radius:50%;background:#ffc234;color:#191a11;display:grid;place-items:center}
