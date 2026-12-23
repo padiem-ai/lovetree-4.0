@@ -177,7 +177,7 @@ test('#3063 앞·뒤 단추: 모든 모양에서 넘기기만 하고 눌러야 �
 test('#3063 남의 트리: 순서 바꾸기와 꾸미기를 해 볼 수 있고, 나만 보이고 저장되지 않는다고 적으며, 저장 요청이 하나도 나가지 않는다(360·390·768·1366)', opts, async (t) => {
   const { server, browser } = await start(t, shared);
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, wrote = [], base = five.map((m) => m.momentKey), keys = () => p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
-  await p.route('**/api/v5/tree-extras?shareId=*', (r) => r.fulfill({ json: { extras: { skin: 'love', moments: Object.fromEntries(five.map((m, i) => [m.momentKey, { shape: FEELS[i], ...(at(i) ? { at: at(i) } : {}) }])) } } }));
+  await p.route('**/api/v5/tree-extras?shareId=*', (r) => r.fulfill({ json: { extras: { skin: 'love', looks: { dayNotes: { '2026-06-13': [{ t: '주인만 보는 메모지', c: 0 }] } }, moments: Object.fromEntries(five.map((m, i) => [m.momentKey, { shape: FEELS[i], ...(at(i) ? { at: at(i) } : {}) }])) } } }));
   p.on('request', (r) => { if (!['GET', 'HEAD'].includes(r.method()) && !/youtube|ytimg/.test(r.url())) wrote.push(r.method() + ' ' + new URL(r.url()).pathname); });
   // 카드를 다른 카드 위로 끌어 놓는다
   const drag = async (sel, a, b) => {
@@ -202,6 +202,7 @@ test('#3063 남의 트리: 순서 바꾸기와 꾸미기를 해 볼 수 있고, 
     assert.deepEqual(await keys(), mine); assert.deepEqual(await p.evaluate(() => [TreePage.tree.looks.variety, TreePage.tried]), [2, true]);
     // 달력: 뜯기는 해 보지만 날 정하기와 메모 쓰기는 주인만
     await wear(p, 'calendar'); assert.equal(await p.evaluate(() => document.getElementById('treeShape').lime.el.querySelectorAll('.setLove,.loveIn,.slip.blank').length), 0);
+    assert.equal(await p.evaluate(() => (document.body.innerText + document.getElementById('treeShape').lime.el.innerHTML).includes('주인만 보는 메모지')), false, '날짜 메모지는 주인에게만');
     await wear(p, 'board'); await p.waitForTimeout(500);
     assert.deepEqual(wrote, [], width + ' 저장 요청이 없다');
   }
