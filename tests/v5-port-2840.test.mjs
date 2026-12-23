@@ -59,8 +59,9 @@ test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것�
   assert.ok(v5.includes('href="/v5/style.css"') && !v5.includes('/v51/'), '/v5/ 껍데기는 /v51/ 을 부르지 않는다');
   const refs = [...v51.matchAll(/(?:src|href)="(\/[^"#?]+)"/g)].map((m) => m[1]).filter((p) => p.includes('.'));
   assert.ok(refs.length >= 20, '쪽이 부르는 파일 수: ' + refs.length);
+  // /share-flow.js 는 4.1·5·5.1 이 한 벌로 쓴다. /v51/ 에 복사하지 않고 그 파일을 부른다.
   for (const ref of refs) {
-    assert.ok(ref.startsWith('/v5/') || ref.startsWith('/v51/') || ref.startsWith('/fonts/') || ref === '/favicon.ico', '/v5/ · /v51/ · 글꼴만 부른다: ' + ref);
+    assert.ok(ref.startsWith('/v5/') || ref.startsWith('/v51/') || ref.startsWith('/fonts/') || ref === '/favicon.ico' || ref === '/share-flow.js', '/v5/ · /v51/ · 글꼴 · 공유 흐름만 부른다: ' + ref);
     await access(new URL('.' + ref, root));
   }
   for (const name of ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js']) {

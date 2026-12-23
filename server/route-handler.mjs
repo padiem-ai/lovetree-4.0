@@ -47,5 +47,7 @@ export function handlerForPath(path) {
  if (p === '/api/v5/play-counts') return 'v5Count';
   if (p === '/api/v5/rooms') return 'v5Room';
   if (p === '/api/v5/share-state') return 'v5ShareState';
+  // #3135: 공유로 온 흐름 합계. 받기와 운영센터 읽기는 같은 핸들러다.
+  if (p === '/api/share-flow' || p === '/api/admin/share-flow') return 'shareFlow';
  return 'storage';
 }

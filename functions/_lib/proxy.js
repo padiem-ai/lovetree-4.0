@@ -244,6 +244,10 @@ const ALLOWED = new Map([
   ['/api/admin/usage', new Set(['GET'])],
   // #2407 2단계: 화면 열기 세기 — POST만 넘긴다(개인 단위 기록 없이 합계만).
   ['/api/usage/views', new Set(['POST'])],
+  // #3135: 공유로 온 흐름 합계 — POST만 넘긴다. 사람별 값은 받지 않는다.
+  ['/api/share-flow', new Set(['POST'])],
+  // #3135: 운영센터 흐름 칸 — GET만 넘긴다.
+  ['/api/admin/share-flow', new Set(['GET'])],
   // 운영센터 고객 정보(261116 대표 결정) — 목록·자세히 판·열람 기록·사진 내려받기(읽기만).
   ['/api/admin/customers', new Set(['GET'])],
   ['/api/admin/customers/views', new Set(['GET'])],
