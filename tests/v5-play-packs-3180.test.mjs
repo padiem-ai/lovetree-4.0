@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { V5_PLAY_PACKS, packOf } from '../server/v5-play-packs.js';
-import { cleanPlayInput, V5_SOLO_GAMES } from '../server/v5-play-service.js';
+import { cleanPlayInput, createV5PlayService, projectSharePlay, V5_SOLO_GAMES } from '../server/v5-play-service.js';
 import { cleanPlayCountInput, createV5PlayCountService, packOutcome } from '../server/v5-play-social-service.js';
 import { createV5PlayCountsRepo } from '../server/db/v5-play-counts-postgres.js';
 import { createV5PlaysRepo } from '../server/db/v5-plays-postgres.js';
@@ -64,4 +64,22 @@ test('#3180 PostgreSQL 질의: 지금 있는 두 표만 읽고, 표가 없으면
   assert.deepEqual(await createV5PlaysRepo(pool([{ subject_id: 's1', big: 2, turns: null, kept: [1] }])).packResults({ productId: P, pack: 'laugh-bts' }), [{ subjectId: 's1', big: 2, turns: [], rows: [1] }]);
   assert.match(seen[0][0], /lovetree_v5_play_counts/); assert.match(seen[1][0], /DISTINCT ON \(subject_id\)[\s\S]*lovetree_v5_plays/); assert.deepEqual(seen[1][1], [P, 'laugh-bts', 5000]);
   const none = Object.assign(new Error('relation "lovetree_v5_plays" does not exist'), { code: '42P01' }); assert.deepEqual(await createV5PlaysRepo(pool(none)).packResults({ productId: P, pack: 'laugh-bts' }), []);
+});
+
+test('#3180 친구 결과: 내가 살아 있는 공유로 보낸 것만, 한 사람에 한 번, 나와 시험 계정은 빼고 묶은 수만 준다', async () => {
+  let clock = Date.parse('2026-12-23T00:00:00Z'); const S1 = 'a'.repeat(24), S2 = 'b'.repeat(24), S3 = 'c'.repeat(24);
+  const repo = createMemoryV5PlaysRepo({ now: () => new Date(clock) }), shares = [{ shareId: S1, treeId: 't1', subjectId: 'me' }, { shareId: S2, treeId: 't2', subjectId: 'me' }, { shareId: S3, treeId: 't3', subjectId: 'other' }];
+  const service = createV5PlayService({ repo, productId: P, shareRepo: { list: async ({ subjectId, activeOnly }) => { assert.equal(activeOnly, true); return shares.filter((s) => s.subjectId === subjectId); } }, admin: { rolesFor: async ({ subjectIds }) => new Map(subjectIds.map((id) => [id, id === 'bot' ? 'ai_customer' : null])) } });
+  let n = 0; const done = (subjectId, sourceShareId, more = {}, sourceKind = 'dare') => { clock += 1000; n += 1; return repo.save({ productId: P, subjectId, play: { playId: 'p' + n, ...cleanPlayInput(play('laugh', { clientKey: 'c' + n, sourceShareId, sourceKind, ...more })) } }); };
+  assert.deepEqual(await service.echo({ subjectId: 'me' }), { echo: [] });
+  await done('f1', S1, { big: 2 }); await done('f2', S1, { big: 2 }); await done('f3', S1, { big: null }); await done('f1', S1, { big: null }); await done('me', S1, { big: 0 }); await done('bot', S1, { big: 0 }); await done('f4', S1, { big: 0 }, 'play');
+  await done('f5', S2, { game: 'v-bts', score: 6 }); await done('f6', S3, { big: 1 });
+  const out = await service.echo({ subjectId: 'me' }); assert.deepEqual(out, { echo: [{ shareId: S2, treeId: 't2', people: 1, game: 'v', best: 6 }, { shareId: S1, treeId: 't1', people: 3, game: 'laugh', held: 2, top: { at: 3, people: 1 } }] });
+  assert.ok(!/f1|f2|bot/.test(JSON.stringify(out))); assert.deepEqual((await service.echo({ subjectId: 'f1' })).echo, []);
+});
+
+test('#3180 직접 만든 놀이만 문제와 보기를 공유에 싣고, 나만 보기면 아무것도 싣지 않는다', () => {
+  const row = { game: 'v', version: 1, result: '직접 만든 놀이', custom: true, sourceKind: 'made', visibility: 'link', data: { quiz: [{ q: '문제', right: '답', wrong: '틀림' }], n: 3 } };
+  assert.deepEqual(projectSharePlay(row), { game: 'v', version: 1, mode: '', result: '직접 만든 놀이', custom: true, byHand: true, quiz: [{ q: '문제', right: '답', wrong: '틀림' }] });
+  assert.equal(projectSharePlay({ ...row, visibility: 'private' }), null); assert.equal('quiz' in projectSharePlay({ ...row, sourceKind: 'dare' }), false);
 });

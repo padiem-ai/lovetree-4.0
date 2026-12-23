@@ -42,6 +42,8 @@ const ServerApi=(()=>{
   return refreshing;
  }
  async function http(path,{method='GET',body,retry=true,headers={},silent=false}={}){
+  // #3182: 5.1 은 처음 담거나 쓰기 전에 약관 동의를 한 번 묻는다(/v51/agree.js). 5 에는 Agree 가 없어 그대로 지나간다.
+  if(globalThis.Agree&&!await globalThis.Agree.gate(path,{method,body,silent}))throw Object.assign(fail(503),{code:'agreement_needed'});
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
   if(body!==undefined){init.headers['content-type']='application/json';init.body=JSON.stringify(body)}
   let res;
@@ -65,7 +67,9 @@ const ServerApi=(()=>{
    const res=await fetch('/api/account',{credentials:'same-origin',headers:{accept:'application/json'},...(signal?{signal}:{})});
    const json=(res.headers.get('content-type')||'').includes('application/json');
    if(json&&[200,401,403].includes(res.status)){
-    mode='server';trouble='';me=res.status===200?await person():null;
+    mode='server';trouble='';
+    if(globalThis.Agree)globalThis.Agree.hint(res.status===200&&(await res.json().catch(()=>null))?.agreement===true);
+    me=res.status===200?await person():null;
     return true;
    }
    mode='none';
@@ -901,7 +905,9 @@ const ServerApi=(()=>{
  const packIn=game=>{const m=/^(laugh|cup|v|scene|past|stop|yeo|binge|first)-[a-z0-9]+$/.exec(String(game||''));return m?{id:m[1]==='scene'?'v':m[1],pack:m[0]}:{id:game}};
  const playOf=p=>p?({...packIn(p.game),version:p.version,mode:p.mode,turns:Array.isArray(p.turns)?p.turns:[],
    ...(p.score===null||p.score===undefined?{}:{score:p.score}),...(p.big===null||p.big===undefined?{}:{big:p.big}),
-   result:p.result,custom:!!p.custom}):null;
+   result:p.result,custom:!!p.custom,
+   // #3180 직접 만든 놀이: 공유한 트리의 판(byHand)이나 내 기록(sourceKind made)
+   ...(p.byHand===true||p.sourceKind==='made'?{byHand:true,...(Array.isArray(p.quiz||p.data?.quiz)?{data:{quiz:p.quiz||p.data.quiz}}:{})}:{})}):null;
  async function savePlay(p){
   await ready();
   const body={clientKey:String(p.clientKey||''),game:String(p.game||''),version:Number.isInteger(p.version)?p.version:1,
@@ -913,6 +919,7 @@ const ServerApi=(()=>{
  }
  async function plays(q={}){
   await ready();
+  if(q.echo){const got=await http('/api/v5/plays?scope=echo');return Array.isArray(got?.echo)?got.echo:[]}      // #3180 친구 결과
   const params=new URLSearchParams();
   if(q.treeId)params.set('treeId',String(q.treeId));
   if(q.limit)params.set('limit',String(q.limit));
@@ -1146,6 +1153,7 @@ const ServerApi=(()=>{
   if(typeof p.versus==='string'&&p.versus)body.versus=p.versus;
   if(typeof p.sourceShareId==='string'&&p.sourceShareId)body.sourceShareId=p.sourceShareId;
   if(typeof p.sourceKind==='string'&&p.sourceKind)body.sourceKind=p.sourceKind;
+  if(p.visibility==='link')body.visibility='link';      // #3180 보내려고 만든 놀이
   const got=await http('/api/v5/plays',{method:'POST',body});
   const row=got?.play;
   if(!row)return null;
@@ -1432,6 +1440,9 @@ const ServerApi=(()=>{
   for(const [id,part] of parts){const n=Object.keys(part.moments).length;try{await sendExtras(id,keepExtras(id,part))}catch{unsent+=n}}
   return {rows,hidden,unsent}
  }
+ // #3182 약관 동의: 내 상태 읽기와 동의하기.
+ const agreement=()=>http('/api/agreement');
+ const agree=body=>http('/api/agreement',{method:'POST',body});
  // #3021 5번: 내 나라(계정 설정 prefs.country) 읽기·저장. 위치로는 절대 짐작하지 않고 사용자가 고른 값만 둔다.
  async function myCountry(){
   await ready();
@@ -1566,7 +1577,7 @@ const ServerApi=(()=>{
   for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
   return out
  }
- return Object.freeze({call,probe,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ return Object.freeze({call,probe,agreement,agree,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,

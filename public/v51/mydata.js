@@ -173,6 +173,7 @@ const MyData=(()=>{
     if(status)status.textContent=T('md_export_note');
     return;
    }
+   const agreed=await Agree.mine();if(agreed)file.agreement=agreed;      // #3182 내 동의 기록. 되가져올 때는 읽지 않는다
    if(fileContainsPrivateMemo(file)&&!window.confirm(T('md_export_private'))){
     if(status)status.textContent=T('md_export_note');
     return;
@@ -454,7 +455,9 @@ const MyData=(()=>{
  async function runImport(){
   if(imBusy||!imDoc)return;
   if(typeof Store!=='object'||!Store.nick){imErr.textContent=T('md_imp_login');return}
-  imBusy=true;const job=++imReadSeq;
+  imBusy=true;
+  if(!await Agree.ask()){imBusy=false;return}      // #3182
+  const job=++imReadSeq;
   imErr.textContent='';imReadNote.textContent='';imWorking.hidden=false;imWorking.textContent=T('md_imp_working');
   imRun.disabled=true;imRun.textContent=T('md_imp_working');imCancel.disabled=true;imFile.disabled=true;imResult.hidden=true;imResultText.replaceChildren();
   const doc=imDoc,parsed=imParsed;
@@ -579,5 +582,5 @@ const MyData=(()=>{
   foot.append(fb,pr,te);flow.append(foot)
  }
  guestFooter();
- return {menu,legal,openFeedback,openPending,exportRecords,get open(){return d.open}}
+ return {links:{terms:TERMS,privacy:PRIVACY},menu,legal,openFeedback,openPending,exportRecords,get open(){return d.open}}
 })();

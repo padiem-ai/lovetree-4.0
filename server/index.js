@@ -31,6 +31,8 @@ import { createV5StoryBooksRepo } from './db/v5-story-books-postgres.js';
 import { createV5StoryBookService, createV5StoryBookHandler } from './v5-story-book-service.js';
 import { createV5ConsentsRepo } from './db/v5-consents-postgres.js';
 import { createV5ConsentService, createV5ConsentHandler } from './v5-consent-service.js';
+import { createAgreementsRepo } from './db/agreements-postgres.js';
+import { agreementSettingsFromEnv, createAgreementService, createAgreementHandler } from './agreement-service.js';
 import { createV5ShareStateRepo } from './db/v5-share-state-postgres.js';
 import {
   createV5PlayCountService, createV5PlayCountHandler, createV5RoomService, createV5RoomHandler
@@ -206,7 +208,7 @@ const requestLimitRetentionTimer = setInterval(() => {
 requestLimitRetentionTimer.unref?.();
 // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록(5 전용 표 lovetree_v5_plays). 안 심은 판 30일 정리·계정당 100개는 서비스가 맡는다.
 const v5PlaysRepo = createV5PlaysRepo(pool);
-const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID });
+const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, shareRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID });
 void v5PlayService.prune().catch(() => {});
 // #3000 묶음 D: 5 전용 사람 모으기·빠졌다 표(lovetree_v5_collects·lovetree_v5_falls). 쓰기는 주인만, 읽기는 공개 규칙으로 거른다.
 const v5PeopleRepo = createV5PeopleRepo(pool);
@@ -251,6 +253,10 @@ const v5StoryBookService = createV5StoryBookService({
 const v5ConsentService = createV5ConsentService({
   repo: v5ConsentsRepo, workspaceRepo: repo, visibilityRepo, productId: LOVETREE_PRODUCT_ID
 });
+// #3182: 약관 동의 기록. 처음 값은 꺼짐이고, 스위치와 지금 두 판이 모두 있어야 켜진다.
+const agreementSettings = agreementSettingsFromEnv(process.env);
+if (agreementSettings.misconfigured) console.warn('[lovetree-agreement] 약관 판이나 처리방침 판이 없어 동의 묻기를 켜지 않았어요.');
+const agreementService = createAgreementService({ repo: createAgreementsRepo(pool), productId: LOVETREE_PRODUCT_ID, ...agreementSettings });
 const videoAutoTagsRepo = createVideoAutoTagsRepo(pool);
 // #2407 2단계: 날짜별 사용량 합계만 쌓는다(개인 단위 기록 없음). 세기 실패는 화면·기능에 영향을 주지 않는다.
 const usageDailyRepo = createUsageDailyRepo(pool);
@@ -351,7 +357,7 @@ const accountSeenRepo = createAccountSeenRepo(pool);
 // #2351 3단계: 재가입 막기 이메일 해시는 서버 비밀값 HMAC(대표 결정 12-10) — AI 상담 user_hash와 같은 LOVETREE_PROXY_SECRET을 쓴다.
 // 비밀값이 비어 있으면 옛 SHA-256으로 남는다 — 조용히 약해지지 않게 시작할 때 한 줄 알린다(값은 적지 않는다).
 if (!LOVETREE_PROXY_SECRET) console.warn('[lovetree-sanction-email] LOVETREE_PROXY_SECRET 없음 — 재가입 막기 해시가 옛 SHA-256으로 남아요.');
-const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore, emailHashSecret: LOVETREE_PROXY_SECRET, tierFor: (args) => translationRepo.tierFor(args), unlimited });
+const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore, emailHashSecret: LOVETREE_PROXY_SECRET, tierFor: (args) => translationRepo.tierFor(args), unlimited, agreement: agreementSettings.enabled });
 const accountDeleteRpcRepo = createAccountDeleteRpcRepo(pool);
 const accountDeletionWorkflow = createSharedAccountDeletionWorkflow({
   productId: LOVETREE_PRODUCT_ID,
@@ -514,6 +520,10 @@ const v5StoryBookHandler = createV5StoryBookHandler({
 });
 const v5ConsentHandler = createV5ConsentHandler({
   authenticate: guardedAuthenticate, service: v5ConsentService, productId: LOVETREE_PRODUCT_ID,
+  rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
+});
+const agreementHandler = createAgreementHandler({
+  authenticate: guardedAuthenticate, service: agreementService, productId: LOVETREE_PRODUCT_ID,
   rateLimiter, allowedOrigins: publicOrigins, clientIpTrusted: proxyProofTrusted
 });
 // 고객 의견 창구 (#540). 로그인·로그아웃 모두 받는다 — 그래서 인증 경계는 guardedAuthenticate를 그대로 쓰되,
@@ -712,6 +722,7 @@ const handlers = {
   v5Cup: (request) => v5CupHandler(request),
   v5Story: (request) => v5StoryBookHandler(request),
   v5Consent: (request) => v5ConsentHandler(request),
+  agreement: (request) => agreementHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
   adminTier: (request) => adminTierHandler(request),
