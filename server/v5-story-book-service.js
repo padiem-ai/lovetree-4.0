@@ -1,6 +1,8 @@
 // #3063 이야기책 보내기. 보낸 때의 책을 표 lovetree_v5_story_books 에 그대로 보관한다.
 // 그 뒤 원래 트리를 고쳐도 책은 바뀌지 않는다. 주소는 sb. 와 43자의 임의 값이라 짐작할 수 없다.
-// 책에는 유튜브 구간, http 링크, 보내는 사람이 고른 순간의 한마디(note)와 메모만 담는다.
+// 책에는 유튜브 구간, http 링크, 보내는 사람이 고른 순간의 한마디(note)와 메모, 표지 순간 번호(cover)만 담는다.
+// 보내는 사람이 순간과 차례를 고르면(momentIds) 그 순간만 그 차례로 담는다. 고르지 않으면 트리 차례다.
+// 탈락으로 표시한 순간(tree-extras 의 out)은 어느 쪽이든 담지 않는다.
 // 영상 파일·그림 파일·회원 번호·이메일은 넣지 않는다. 새 길은 /api/v5/story-books 뿐이다.
 // 한도(까닭은 STORY_LIMITS 주석):
 //   · 책 하나 60000바이트, 순간 200개, 메모 2000자. 글과 번호만 담으므로 그림 파일을 넣을 자리가 없다.
@@ -33,8 +35,8 @@ export const STORY_LIMITS = Object.freeze({
   perAccount: 30,
   list: 30,
   endMax: 12 * 60 * 60,
-  // 요청 본문. 사본은 서버가 트리에서 만들므로 본문은 트리 번호와 고른 메모 번호뿐이다.
-  bodyBytes: 16 * 1024,
+  // 요청 본문. 사본은 서버가 트리에서 만들므로 본문은 번호뿐이다. 120자 번호 200개가 순간과 메모로 두 번 실려도 들어간다(약 50KB).
+  bodyBytes: 64 * 1024,
   reason: 500
 });
 const BOOK_ID = /^sb\.[A-Za-z0-9_-]{43}$/;
@@ -100,11 +102,15 @@ function checkKeys(body, allowed) {
 }
 
 function publicBook(row) {
+  const moments = Array.isArray(row.book?.moments) ? row.book.moments : [];
+  const cover = typeof row.book?.cover === 'string' && moments.some(moment => moment?.id === row.book.cover) ? row.book.cover : '';
   return {
     bookId: row.bookId,
     title: row.book?.title || '',
     sentAt: row.createdAt,
-    moments: Array.isArray(row.book?.moments) ? row.book.moments : []
+    // 표지를 고르지 않은 책과 그 전에 보낸 책에는 이 칸이 없다.
+    ...(cover ? { cover } : {}),
+    moments
   };
 }
 
@@ -158,13 +164,16 @@ export function createV5StoryBookService({
     return tree;
   }
 
-  function momentSnapshot(tree, extras, chosen) {
-    const moments = Array.isArray(tree.moments) ? tree.moments : [];
+  // order 가 있으면 그 순간만 그 차례로, 없으면 트리 차례로 담는다.
+  function momentSnapshot(tree, extras, chosen, order) {
+    const all = Array.isArray(tree.moments) ? tree.moments : [];
+    const moments = order ? order.map(id => all.find(moment => moment && moment.id === id)) : all;
     const extraMoments = isPlainObject(extras?.moments) ? extras.moments : {};
     const out = [];
     for (const moment of moments) {
       if (!moment || typeof moment.id !== 'string') continue;
       const extra = isPlainObject(extraMoments[moment.id]) ? extraMoments[moment.id] : {};
+      if (extra.out === true) continue;
       const videoId = youtubeIdOf(moment.url || moment.externalUrl || '');
       const links = [];
       const pushLink = value => {
@@ -209,7 +218,7 @@ export function createV5StoryBookService({
   }
 
   async function buildBook(subjectId, body) {
-    checkKeys(body, ['treeId', 'memoIds']);
+    checkKeys(body, ['treeId', 'memoIds', 'momentIds', 'coverId']);
     const tree = await ownTree(subjectId, body.treeId);
     const memoIds = body.memoIds === undefined ? [] : body.memoIds;
     if (!Array.isArray(memoIds) || memoIds.length > STORY_LIMITS.moments) throw invalid('고른 메모를 확인해 주세요.');
@@ -219,9 +228,23 @@ export function createV5StoryBookService({
       if (typeof id !== 'string' || !MOMENT_ID.test(id) || !ids.has(id)) throw invalid('고른 메모를 확인해 주세요.');
       chosen.add(id);
     }
+    let order = null;
+    if (body.momentIds !== undefined) {
+      if (!Array.isArray(body.momentIds) || !body.momentIds.length || body.momentIds.length > STORY_LIMITS.moments) throw invalid('고른 순간을 확인해 주세요.');
+      for (const id of body.momentIds) {
+        if (typeof id !== 'string' || !MOMENT_ID.test(id) || !ids.has(id)) throw invalid('고른 순간을 확인해 주세요.');
+      }
+      if (new Set(body.momentIds).size !== body.momentIds.length) throw invalid('같은 순간을 두 번 담을 수 없어요.');
+      order = body.momentIds;
+    }
     const extras = extrasRepo?.get ? await extrasRepo.get({ productId, subjectId, treeId: tree.id }) : null;
-    const moments = momentSnapshot(tree, extras, chosen);
+    const moments = momentSnapshot(tree, extras, chosen, order);
     const book = { title: tidy(tree.title || '', STORY_LIMITS.title), moments };
+    if (body.coverId !== undefined) {
+      // 표지는 이 책에 실제로 담긴 영상 순간이어야 한다. 그림이 없는 링크 순간은 표지가 될 수 없다.
+      if (typeof body.coverId !== 'string' || !moments.some(moment => moment.id === body.coverId && moment.videoId)) throw invalid('표지로 고른 순간을 확인해 주세요.');
+      book.cover = body.coverId;
+    }
     if (Buffer.byteLength(JSON.stringify(book), 'utf8') > STORY_LIMITS.bookBytes) {
       throw new ApiError(413, 'story_too_large', '이야기책이 너무 커요.');
     }
