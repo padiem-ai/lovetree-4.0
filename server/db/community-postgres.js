@@ -253,7 +253,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     `SELECT
       (SELECT count(*)::int FROM lovetree_community_favorites f ${aiJoin('f',hide.favorites)} WHERE f.product_id=$1 AND f.share_id=$2 AND ${liveActorSql('f')}${aiOk(hide.favorites)}) AS favorites,
       (SELECT count(*)::int FROM lovetree_community_reactions r ${aiJoin('r',hide.reactions)} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree' AND r.kind='heart' AND ${liveActorSql('r')}${aiOk(hide.reactions)}) AS hearts,
-      (SELECT count(*)::int FROM lovetree_community_comments c ${aiJoin('c',hide.comments)} WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.status='visible'${aiOk(hide.comments)}) AS comments,
+      (SELECT count(*)::int FROM lovetree_community_comments c ${aiJoin('c',hide.comments)} WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.status='visible'${aiOk(hide.comments)}
+        AND NOT EXISTS (SELECT 1 FROM lovetree_viewer_hides h WHERE h.product_id=c.product_id AND h.subject_id=$3::text AND h.kind='comment' AND h.item_id=c.comment_id)) AS comments,
       EXISTS(SELECT 1 FROM lovetree_community_favorites WHERE product_id=$1 AND share_id=$2 AND subject_id=$3) AS favored,
       EXISTS(SELECT 1 FROM lovetree_community_reactions WHERE product_id=$1 AND share_id=$2 AND subject_id=$3 AND target_kind='tree' AND kind='heart') AS hearted`,
     [productId,shareId,viewerSubjectId]
@@ -358,6 +359,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
            WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND (r.status='visible' OR ${deletedCommentVisibleSql('r','$6','$7')})
              AND NOT ${blockedPairSql('$1','$6::text','r.subject_id')})))
         AND NOT ${blockedPairSql('$1','$6::text','c.subject_id')}
+        AND NOT EXISTS (SELECT 1 FROM lovetree_viewer_hides h WHERE h.product_id=c.product_id AND h.subject_id=$6::text AND h.kind='comment' AND h.item_id=c.comment_id)
         AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}${aiOk}
         AND ($4::timestamptz IS NULL OR (c.created_at, c.comment_id) < ($4::timestamptz, $5::text))
       ORDER BY c.created_at DESC, c.comment_id DESC LIMIT $3`,
@@ -371,6 +373,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
       WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'
         AND r.parent_id=ANY($3::text[]) AND (r.status='visible' OR ${deletedCommentVisibleSql('r','$4','$5')})
         AND NOT ${blockedPairSql('$1','$4::text','r.subject_id')}
+        AND NOT EXISTS (SELECT 1 FROM lovetree_viewer_hides h WHERE h.product_id=r.product_id AND h.subject_id=$4::text AND h.kind='comment' AND h.item_id=r.comment_id)
         AND NOT ${suspendedOwnerSql('r.product_id', 'r.subject_id')} AND NOT ${pendingDeletionOwnerSql('r.product_id', 'r.subject_id')}${aiOk}
       ORDER BY r.created_at ASC`,
     [productId,shareId,ids,viewerSubjectId,deletedAfter]

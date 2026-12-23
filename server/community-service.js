@@ -79,7 +79,7 @@ function decodeMomentReportReason(value){
  return {code,detail:nl<0?'':rest.slice(nl+1)};
 }
 // #1918 40번: 그만 보기 항목의 종류와 아이디 검사 — 기록자 아이디는 소문자, 나머지는 있는 그대로(길이만 본다).
-const VIEWER_HIDE_KINDS=new Set(['tree','moment','owner']);
+const VIEWER_HIDE_KINDS=new Set(['tree','moment','owner','comment']);
 function viewerHideKey(kind,value){
   if(!VIEWER_HIDE_KINDS.has(kind))throw new ApiError(400,'invalid_hide_kind','숨길 종류가 올바르지 않아요.');
   const key=kind==='owner'?String(value??'').trim().toLowerCase():String(value??'').trim();
