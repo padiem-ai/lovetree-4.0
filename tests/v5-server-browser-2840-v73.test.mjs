@@ -347,6 +347,137 @@ test('#3063 v7.3 5.1 영상 벽: 저절로 재생(소리 없이·하나)·⚙ �
   }
 });
 
+test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 겹치지 않는다 (360·390·768·1366·740×360, 작은 보기·전체 보기·세로)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const [width, height, label] of [[360, 740, '360'], [390, 844, '390'], [768, 1024, '768'], [1366, 900, '1366'], [740, 360, '740x360']]) {
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'no-preference', deviceScaleFactor: 1, isMobile: width <= 390, hasTouch: width <= 390 });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.theme', 'light'); localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } })); localStorage.setItem('lt.wallTold', '1'); } catch { } });
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(String(e)));
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.goto(server.origin + '/auth/login?next=%2Fv5%2F', { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+    await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    const key = await p.evaluate(async ({ name, moments }) => (await account.save({ name, skin: 'wall', moments })).key, { name: '벽 겹침 ' + label, moments: makeMoments(7, { prefix: 'wf' + label, vertical: 2 }) });
+    await p.evaluate(({ key, n }) => { try { const all = JSON.parse(localStorage.getItem('lt72.grown') || '{}'); all[key] = Math.max(all[key] || 0, n); localStorage.setItem('lt72.grown', JSON.stringify(all)); } catch { } }, { key, n: 7 });
+    await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').lime, null, { timeout: 20000 });
+    await p.waitForTimeout(350);
+    const clickGear = () => p.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.wtOpen').click());
+    const readInfo = (tag) => p.evaluate(({ tag }) => {
+      const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
+      const area = root.querySelector('.canvas');
+      const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+      const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
+      const ov = (a, b) => a && b ? Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t)) : 0;
+      const open = root.querySelector('.wtOpen'), pal = root.querySelector('.wtPal'), wb = root.querySelector('.wtBox'), sel = root.querySelector('.node.selected .media'), slot = root.querySelector('.slot'), frame = slot?.querySelector('iframe'), img = sel?.querySelector('img');
+      const player = shown(frame) ? frame : shown(slot) ? slot : null;
+      const cr = box(area), or = box(open), pr = shown(pal) ? box(pal) : null, br = shown(wb) ? box(wb) : null, selr = box(sel), pl = box(player), ir = shown(img) ? box(img) : null;
+      const ps = (window.__yt?.players || []).filter((x) => !x.destroyed);
+      return {
+        tag, tuning: area.classList.contains('tuning'), canvas: cr, open: or, pal: pr, box: br, sel: selr, player: pl, imgShown: shown(img), img: ir,
+        openSel: ov(or, selr), palSel: ov(pr, selr), boxSel: ov(br, selr), openPlayer: ov(or, pl), palPlayer: ov(pr, pl), boxPlayer: ov(br, pl), boxOpenOver: ov(br, or),
+        boxInside: br && cr ? br.l >= cr.l - 1 && br.t >= cr.t - 1 && br.r <= cr.r + 1 && br.b <= cr.b + 1 : true,
+        slotDisplay: slot ? getComputedStyle(slot).display : 'none', shownPlayer: !!player,
+        players: ps.length, states: ps.map((x) => x.state), playing: TreePage.playing, time: ps[0]?.getCurrentTime?.() || 0,
+        labels: [...root.querySelectorAll('.wtBox label span')].map((x) => x.textContent), bgs: [...root.querySelectorAll('.wtBgs button')].map((x) => x.getAttribute('aria-label')), shapes: [...root.querySelectorAll('[data-shape]')].map((x) => x.textContent)
+      };
+    }, { tag });
+    const labelsOk = (x, tag) => {
+      assert.deepEqual(x.labels, ['카드 간격', '도는 속도', '퍼짐', '카드 수', '모서리', '밝기'], tag + ': 설정 글은 ko.js 에 있다');
+      assert.deepEqual(x.bgs, ['밤', '흰색', '하늘', '모래', '장미', '민트', '자두', '깊은 바다'], tag + ': 바탕색 이름은 ko.js 에 있다');
+      assert.deepEqual(x.shapes, ['가로', '정사각', '세로'], tag + ': 카드 모양 이름은 ko.js 에 있다');
+    };
+    const clickPlayAgain = async () => {
+      await p.evaluate(() => { const ps = (window.__yt?.players || []).filter((x) => !x.destroyed); if (ps[0]) ps[0].playVideo(); });
+      await until(p, () => TreePage.playing, null, label + ' 닫은 뒤 다시 재생', 4000);
+      await p.waitForTimeout(300);
+    };
+    // 작은 보기: 닫힘·열림에서 ⚙·안내 친구·설정 판이 고른 카드(재생기 자리)와 겹치지 않는다.
+    let x = await readInfo('small-closed');
+    assert.deepEqual([x.box === null, x.openSel, x.palSel], [true, 0, 0], label + ' 작은 닫힘: ⚙·안내 친구 겹침 0');
+    assert.ok(x.pal, label + ' 작은 닫힘: 안내 친구가 보인다');
+    await clickGear(); await p.waitForTimeout(220);
+    x = await readInfo('small-open');
+    assert.deepEqual([x.openSel, x.palSel, x.boxSel, x.boxOpenOver, x.boxInside], [0, 0, 0, 0, true], label + ' 작은 열림: 설정 판·⚙·안내 친구 겹침 0');
+    assert.ok(x.box, label + ' 작은 열림: 설정 판이 보인다');
+    labelsOk(x, label + ' 작은 열림');
+    await clickGear(); await p.waitForTimeout(180);
+    x = await readInfo('small-reclosed');
+    assert.deepEqual([x.box === null, x.openSel, x.palSel], [true, 0, 0], label + ' 작은 닫힘 다시: 겹침 0');
+    // 세로 영상 + 작은 보기
+    const vertKey = await p.evaluate(() => TreePage.tree.moments[2].momentKey);
+    await p.evaluate((k) => TreePage.show(k), vertKey);
+    await until(p, () => TreePage.at === 2, null, label + ' 세로 순간', 4000);
+    await p.waitForTimeout(700);
+    x = await readInfo('small-vert-closed');
+    assert.deepEqual([x.openSel, x.palSel], [0, 0], label + ' 세로 작은 닫힘: 겹침 0');
+    await clickGear(); await p.waitForTimeout(220);
+    x = await readInfo('small-vert-open');
+    assert.deepEqual([x.openSel, x.boxSel, x.boxOpenOver, x.boxInside], [0, 0, 0, true], label + ' 세로 작은 열림: 겹침 0');
+    await clickGear(); await p.waitForTimeout(180);
+    // 전체 보기 + 세로 영상: 재생기가 있으면 겹침 0, 자리가 없으면 재생기를 거두고 그림만 보인다.
+    await p.locator('#seeBig').click();
+    await until(p, () => document.getElementById('treePage').classList.contains('held'), null, label + ' 전체 보기', 5000);
+    await until(p, () => TreePage.playing && (window.__yt?.players || []).some((y) => !y.destroyed), null, label + ' 세로 자동재생', 8000);
+    await p.waitForTimeout(450);
+    x = await readInfo('full-vert-closed');
+    assert.ok(x.shownPlayer && x.players === 1 && x.playing, label + ' 세로 전체 닫힘: 재생기 하나 재생 중');
+    assert.deepEqual([x.openPlayer, x.palPlayer, x.box === null], [0, 0, true], label + ' 세로 전체 닫힘: ⚙·안내 친구 재생기 겹침 0');
+    await clickGear(); await p.waitForTimeout(280);
+    x = await readInfo('full-vert-open');
+    assert.ok(x.box && x.boxInside && x.boxOpenOver === 0, label + ' 세로 전체 열림: 설정 판이 캔버스 안, ⚙와 겹침 0');
+    labelsOk(x, label + ' 전체 열림');
+    const fellBack = x.tuning;
+    if (fellBack) {
+      assert.deepEqual([x.slotDisplay, x.shownPlayer, x.players, x.playing, x.states[0], x.imgShown], ['none', false, 1, false, 2, true], label + ' 세로 전체 열림: 재생기를 거두고 그림을 둔다');
+    } else {
+      assert.ok(x.shownPlayer && x.players === 1, label + ' 세로 전체 열림: 재생기가 남는다');
+      assert.equal(x.boxPlayer, 0, label + ' 세로 전체 열림: 설정 판과 재생기 겹침 0');
+      assert.equal(x.openPlayer, 0, label + ' 세로 전체 열림: ⚙와 재생기 겹침 0');
+      assert.equal(x.boxSel, 0, label + ' 세로 전체 열림: 고른 카드 그림과도 겹침 0');
+    }
+    assert.equal(x.openPlayer, 0, label + ' 세로 전체 열림: ⚙와 재생기 겹침 0');
+    assert.equal(x.palPlayer, 0, label + ' 세로 전체 열림: 안내 친구와 재생기 겹침 0');
+    const stopped = x.time;
+    await clickGear(); await p.waitForTimeout(240);
+    x = await readInfo('full-vert-reclosed');
+    assert.ok(x.box === null && x.shownPlayer && x.players === 1 && x.openPlayer === 0 && x.palPlayer === 0, label + ' 세로 전체 닫힘: 재생기 자리와 겹침 0');
+    if (fellBack) {
+      assert.ok(!x.playing && x.states[0] === 2 && Math.abs(x.time - stopped) < 0.05, label + ' 세로 전체 닫힘: 멈춘 곳 그대로');
+      await clickPlayAgain();
+      x = await readInfo('full-vert-resumed');
+      assert.ok(x.playing && x.states[0] === 1 && x.players === 1 && x.time >= stopped - 0.05, label + ' 세로 전체 닫힘: 멈춘 곳에서 다시 튼다');
+    }
+    // 가로 영상도 전체 보기에서 같은 규칙이다.
+    const firstKey = await p.evaluate(() => TreePage.tree.moments[0].momentKey);
+    await p.evaluate((k) => TreePage.show(k), firstKey);
+    await until(p, () => TreePage.at === 0, null, label + ' 첫 순간', 4000);
+    await p.waitForTimeout(350);
+    await clickTree(p, '.node.selected .media');
+    await until(p, () => TreePage.playing && (window.__yt?.players || []).some((y) => !y.destroyed), null, label + ' 가로 클릭 재생', 8000);
+    await p.waitForTimeout(350);
+    x = await readInfo('full-flat-closed');
+    assert.deepEqual([x.openPlayer, x.palPlayer, x.shownPlayer, x.players], [0, 0, true, 1], label + ' 가로 전체 닫힘: 재생기와 겹침 0');
+    await clickGear(); await p.waitForTimeout(260);
+    x = await readInfo('full-flat-open');
+    assert.ok(x.box && x.boxInside && x.boxOpenOver === 0, label + ' 가로 전체 열림: 설정 판이 캔버스 안');
+    if (x.tuning) {
+      assert.deepEqual([x.slotDisplay, x.shownPlayer, x.players, x.playing, x.imgShown], ['none', false, 1, false, true], label + ' 가로 전체 열림: 재생기를 거두고 그림');
+    } else {
+      assert.ok(x.shownPlayer && x.boxPlayer === 0 && x.openPlayer === 0 && x.playing, label + ' 가로 전체 열림: 재생기와 겹침 0');
+    }
+    await clickGear(); await p.waitForTimeout(220);
+    x = await readInfo('full-flat-reclosed');
+    assert.ok(x.box === null && x.shownPlayer && x.openPlayer === 0 && x.palPlayer === 0 && x.players === 1, label + ' 가로 전체 닫힘: 재생기 하나와 겹침 0');
+    assert.deepEqual(errors, [], label + ': 영상 벽 겹침 시험 오류 0');
+    await ctx.close();
+  }
+});
+
 test('#3063 v7.3 5.1 영상 벽: 움직임 줄이기·데이터 절약에서는 저절로 틀지 않고 눌러야 튼다 (390·1366)', { skip: REQUIRE ? false : skip, timeout: 150000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
