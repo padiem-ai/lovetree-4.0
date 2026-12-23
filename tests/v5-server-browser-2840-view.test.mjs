@@ -917,3 +917,396 @@ test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열일곱, 적힌
     assert.deepEqual(g.errors, [], width + ': 손님 오류 0'); await g.ctx.close();
   }
 });
+
+// #3115 5.1 내 메뉴 추가: 운영 공지 띠·목록(#17), 내 의견과 운영 답변(#18), 공개 아이디(#9), 한마디·대표 트리(#10).
+// 서버 경로는 4.1 과 같으므로 이 시험은 페이지 경로에서 답을 흉내 내어 화면과 저장 열쇠·요청 모양을 본다.
+test('#3115 5.1 내 메뉴: 운영 공지·내 의견·공개 아이디·프로필의 요청·오류·안 읽음 표시와 띠 겹침 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, people: [] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const noticeCalls = [], postCalls = [], handleCalls = [], profileCalls = [];
+  let notices = [
+    { id: 'notice-crit', kind: 'maintenance', priority: 'critical', title: '서비스 점검 안내', body: '잠시 뒤 다시 열려요.', link: { label: '점검 안내', path: '/v51/' }, channels: ['list', 'banner'], pinned: true, dismissible: false, endsAt: null, publishedAt: '2026-12-20T09:00:00.000Z', seen: false, dismissed: false },
+    { id: 'notice-new', kind: 'feature', priority: 'info', title: '새 기능 안내', body: '새 기능이 열렸어요.', link: { label: '', path: '' }, channels: ['list'], pinned: false, dismissible: true, endsAt: null, publishedAt: '2026-12-22T09:00:00.000Z', seen: false, dismissed: false },
+    { id: 'notice-read', kind: 'guide', priority: 'info', title: '이미 본 공지', body: '읽은 공지예요.', link: { label: '', path: '' }, channels: ['list'], pinned: false, dismissible: true, endsAt: null, publishedAt: '2026-12-19T09:00:00.000Z', seen: true, dismissed: false }
+  ];
+  let nextReplyId = 104;
+  let posts = [
+    { id: 1, kind: 'opinion', title: '첫 줄', body: '첫 줄\n자세한 의견', status: 'reviewing', createdAt: '2026-12-21T03:00:00.000Z', replies: [
+      { id: 101, body: '운영 답변입니다', createdAt: '2026-12-21T04:00:00.000Z', edited: false, mine: false, canEdit: false, canDelete: false, authorName: '운영센터' },
+      { id: 102, body: '제 덧붙임', createdAt: '2026-12-21T05:00:00.000Z', edited: true, mine: true, canEdit: true, canDelete: true }
+    ] },
+    { id: 2, kind: 'opinion', title: '고친 의견', body: '고친 의견', status: 'fixed', issueNumber: 123, createdAt: '2026-12-20T03:00:00.000Z', replies: [
+      { id: 103, body: '다시 열어요', createdAt: '2026-12-20T04:00:00.000Z', edited: false, mine: false, canEdit: false, canDelete: false, authorName: '운영센터' }
+    ] },
+    { id: 3, kind: 'journal', title: '오늘 일지', body: '일지 본문', status: 'received', createdAt: '2026-12-19T03:00:00.000Z', replies: [] }
+  ];
+  let currentHandle = 'tester_a';
+  let profile = {
+    bio: '기존 한마디', bioHidden: true, representativeTreeId: 'tree-b', representativeActive: true,
+    choices: [
+      { treeId: 'tree-a', shareId: 'share-a-000000000001', title: '첫 트리' },
+      { treeId: 'tree-b', shareId: 'share-b-000000000002', title: '둘째 트리' }
+    ]
+  };
+
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ko-KR', reducedMotion: 'reduce', deviceScaleFactor: 1 });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true }, new_id: { asked: true } })); } catch {} });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(String(e)));
+  p.on('console', (m) => { if (m.type() === 'error') errors.push('console ' + m.text() + ' @ ' + m.location().url); });
+  await p.route('**/api/notices**', async (route) => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname, method = req.method();
+    noticeCalls.push({ method, path });
+    if (path === '/api/notices' && method === 'GET') return route.fulfill({ json: { items: notices.map(({ dismissed, ...row }) => clone(row)), unreadCount: notices.filter((row) => !row.seen).length } });
+    if (path === '/api/notices/active' && method === 'GET') return route.fulfill({ json: { items: notices.filter((row) => row.channels.includes('banner') && !row.dismissed).map(({ dismissed, ...row }) => clone(row)) } });
+    const receipt = /^\/api\/notices\/([^/]+)\/(seen|dismiss|click)$/.exec(path);
+    if (receipt && method === 'POST') {
+      const row = notices.find((x) => x.id === decodeURIComponent(receipt[1]));
+      if (row && receipt[2] === 'seen') row.seen = true;
+      if (row && receipt[2] === 'dismiss') row.dismissed = true;
+      return route.fulfill({ json: { ok: true, noticeId: row?.id || '' } });
+    }
+    return route.fulfill({ status: 404, json: { error: { code: 'not_found' } } });
+  });
+  await p.route('**/api/board/mine**', async (route) => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname, method = req.method();
+    const body = method === 'GET' ? null : (() => { try { return req.postDataJSON(); } catch { return null; } })();
+    postCalls.push({ method, path, body });
+    if (path === '/api/board/mine' && method === 'GET') return route.fulfill({ json: { posts: clone(posts) } });
+    const follow = /^\/api\/board\/mine\/([0-9]+)\/followup$/.exec(path);
+    if (follow && method === 'POST') {
+      const post = posts.find((x) => x.id === Number(follow[1]));
+      const text = String(body?.body || '').trim();
+      if (!post || post.kind !== 'opinion' || !text) return route.fulfill({ status: 400, json: { error: { code: 'body_required' } } });
+      if (post.status === 'fixed' || post.status === 'closed') { post.status = 'reviewing'; delete post.issueNumber; }
+      const reply = { id: nextReplyId++, body: text, createdAt: new Date().toISOString(), edited: false, mine: true, canEdit: true, canDelete: true };
+      post.replies.push(reply);
+      return route.fulfill({ status: 201, json: { followup: { ...reply, status: post.status } } });
+    }
+    const item = /^\/api\/board\/mine\/([0-9]+)\/followup\/([0-9]+)$/.exec(path);
+    if (item) {
+      const post = posts.find((x) => x.id === Number(item[1]));
+      const reply = post?.replies.find((x) => x.id === Number(item[2]));
+      if (!post || !reply) return route.fulfill({ status: 404, json: { error: { code: 'followup_not_found' } } });
+      if (method === 'PATCH') {
+        const text = String(body?.body || '').trim();
+        if (!text) return route.fulfill({ status: 400, json: { error: { code: 'body_required' } } });
+        reply.body = text; reply.edited = true;
+        if (post.status === 'fixed' || post.status === 'closed') { post.status = 'reviewing'; delete post.issueNumber; }
+        return route.fulfill({ json: { followup: { ...reply, status: post.status } } });
+      }
+      if (method === 'DELETE') {
+        post.replies = post.replies.filter((x) => x.id !== reply.id);
+        return route.fulfill({ json: { deleted: true, id: reply.id } });
+      }
+    }
+    return route.fulfill({ status: 404, json: { error: { code: 'not_found' } } });
+  });
+  await p.route('**/api/account/handle**', async (route) => {
+    const req = route.request(), method = req.method();
+    const body = method === 'GET' ? null : (() => { try { return req.postDataJSON(); } catch { return null; } })();
+    handleCalls.push({ method, body });
+    if (method === 'GET') return route.fulfill({ json: { handle: currentHandle, source: 'auto', changedAt: null } });
+    if (method !== 'PUT') return route.fulfill({ status: 405, json: { error: { code: 'method_not_allowed' } } });
+    const want = String(body?.handle ?? '').trim().toLowerCase();
+    if (want === 'ab') return route.fulfill({ status: 400, json: { error: { code: 'handle_invalid', message: '공개 아이디는 영문 소문자·숫자·밑줄 3~20자이며 영문이나 숫자로 시작해요.' } } });
+    if (want === 'admin') return route.fulfill({ status: 400, json: { error: { code: 'handle_reserved', message: '이 아이디는 사용할 수 없어요. 다른 아이디를 골라 주세요.' } } });
+    if (want === 'taken_id') return route.fulfill({ status: 409, json: { error: { code: 'handle_taken', message: '이미 누군가 쓰는 공개 아이디예요. 다른 아이디를 골라 주세요.', suggestions: ['taken_id_101', 'taken_id_202', 'taken_id_303'] } } });
+    if (want === 'cooldown_id') return route.fulfill({ status: 429, json: { error: { code: 'handle_change_too_soon', message: '공개 아이디는 30일에 한 번 바꿀 수 있어요.', nextChangeAt: '2026-12-30T09:00:00.000Z' } } });
+    if (want === 'new_id') { currentHandle = 'new_id'; return route.fulfill({ json: { handle: 'new_id', source: 'chosen', changedAt: new Date().toISOString() } }); }
+    return route.fulfill({ status: 400, json: { error: { code: 'handle_invalid' } } });
+  });
+  await p.route('**/api/community/me/profile', async (route) => {
+    const req = route.request(), method = req.method();
+    const body = method === 'GET' ? null : (() => { try { return req.postDataJSON(); } catch { return null; } })();
+    profileCalls.push({ method, body });
+    if (method === 'GET') return route.fulfill({ json: { profile: clone(profile) } });
+    if (method !== 'PUT') return route.fulfill({ status: 405, json: { error: { code: 'method_not_allowed' } } });
+    if (body?.bio === '연락처 010-1234-5678') return route.fulfill({ status: 400, json: { error: { code: 'profile_bio_contact', message: '한마디에는 웹 주소·이메일·전화번호를 넣을 수 없어요.' } } });
+    if (body?.bio === '대표 오류') return route.fulfill({ status: 400, json: { error: { code: 'profile_tree_not_public', message: '둘러보기에 나오는 내 트리만 대표로 고를 수 있어요.' } } });
+    profile.bio = typeof body?.bio === 'string' && body.bio.trim() ? body.bio.trim() : null;
+    profile.bioHidden = false;
+    profile.representativeTreeId = body?.representativeTreeId || null;
+    profile.representativeActive = profile.choices.some((row) => row.treeId === profile.representativeTreeId);
+    return route.fulfill({ json: { profile: clone(profile) } });
+  });
+
+  await p.goto(server.origin + '/auth/login?next=%2Fv51%2F', { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up') && typeof Me51 === 'object', null, { timeout: 20000 });
+
+  // 1) 운영 공지 띠: 머리줄 바로 아래, 화면과 단추를 덮지 않는다 · 중요 공지·닫을 수 없음
+  await p.waitForFunction(() => { const b = document.getElementById('opNoticeBanner'); return b && !b.hidden; }, null, { timeout: 10000 });
+  const firstBanner = await p.evaluate(() => {
+    const b = document.getElementById('opNoticeBanner'), h = document.getElementById('homeTop'), f = document.getElementById('flow'), close = document.getElementById('opNoticeBannerClose'), link = document.getElementById('opNoticeBannerLink');
+    const r = b.getBoundingClientRect(), hr = h.getBoundingClientRect(), fr = f.getBoundingClientRect();
+    const hit = [...document.querySelectorAll('#homeTop button,#homeTop a,#flow button,#flow a')].filter((e) => e.getClientRects().length).filter((e) => { const x = e.getBoundingClientRect(); return x.left < r.right - 0.5 && x.right > r.left + 0.5 && x.top < r.bottom - 0.5 && x.bottom > r.top + 0.5; }).map((e) => e.id || e.textContent.trim().slice(0, 12));
+    return { text: b.innerText.replace(/\s+/g, ' '), role: b.getAttribute('role'), closeHidden: close.hidden, linkText: link.textContent.trim(), linkHidden: link.hidden, top: r.top, bottom: r.bottom, headerBottom: hr.bottom, flowTop: fr.top, hit, over: document.documentElement.scrollWidth - innerWidth };
+  });
+  assert.ok(firstBanner.text.includes('서비스 점검 안내') && firstBanner.text.includes('점검 안내'), '중요 공지 띠 제목·링크');
+  assert.equal(firstBanner.role, 'alert', '중요 공지는 alert');
+  assert.equal(firstBanner.closeHidden, true, '중요 공지(dismissible=false)는 닫기 없음');
+  assert.ok(Math.abs(firstBanner.top - firstBanner.headerBottom) <= 1, '띠는 머리줄 바로 아래');
+  assert.ok(firstBanner.flowTop >= firstBanner.bottom - 1, '본문이 띠 아래에서 시작한다');
+  assert.deepEqual(firstBanner.hit, [], '띠가 머리줄·본문 단추를 덮지 않는다');
+  assert.ok(firstBanner.over <= 0, '띠 때문에 가로 넘침 0');
+
+  // 2) 내 메뉴: 안 읽은 공지 점 → 공지 목록(태그·날짜·안 읽음 점·펼치면 seen) → 점 사라짐
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.waitForFunction(() => { const d = document.querySelector('#opNoticeBtn [data-me51-dot="notices"]'); return d && !d.hidden; }, null, { timeout: 8000 });
+  assert.match(await p.locator('#opNoticeBtn').getAttribute('aria-label'), /새 공지 2개/, '안 읽은 공지 수를 이름에 알린다');
+  await p.locator('#opNoticeBtn').click();
+  await p.waitForFunction(() => document.querySelectorAll('#mine .opNoticeItem').length === 3, null, { timeout: 8000 });
+  const noticeUi = await p.evaluate(() => ({
+    titles: [...document.querySelectorAll('#mine .opNoticeTitle')].map((x) => x.textContent),
+    tags: [...document.querySelectorAll('#mine .opNoticeTag')].map((x) => x.textContent),
+    dates: [...document.querySelectorAll('#mine .opNoticeDate')].map((x) => x.textContent),
+    dots: [...document.querySelectorAll('#mine .opNoticeItem')].filter((x) => x.querySelector('.opNoticeDot')).map((x) => x.dataset.noticeId)
+  }));
+  assert.deepEqual(noticeUi.titles, ['서비스 점검 안내', '새 기능 안내', '이미 본 공지']);
+  assert.deepEqual(noticeUi.tags, ['점검', '기능', '안내']);
+  assert.deepEqual(noticeUi.dates, ['2026-12-20', '2026-12-22', '2026-12-19']);
+  assert.deepEqual(noticeUi.dots, ['notice-crit', 'notice-new'], '안 읽은 공지에만 점');
+  await p.locator('#mine .opNoticeItem[data-notice-id="notice-new"] .opNoticeHead').click();
+  await p.waitForFunction(() => !document.querySelector('#mine .opNoticeItem[data-notice-id="notice-new"] .opNoticeDot'));
+  assert.ok((await p.locator('#mine .opNoticeItem[data-notice-id="notice-new"] .opNoticeBody').innerText()).includes('새 기능이 열렸어요.'));
+  await p.waitForTimeout(150);
+  assert.ok(noticeCalls.some((c) => c.method === 'POST' && c.path === '/api/notices/notice-new/seen'), '펼치면 seen 을 서버에 남긴다');
+  await p.locator('#mine .opNoticeItem[data-notice-id="notice-crit"] .opNoticeHead').click();
+  await p.waitForTimeout(150);
+  assert.ok(noticeCalls.some((c) => c.method === 'POST' && c.path === '/api/notices/notice-crit/seen'), '중요 공지도 펼치면 seen');
+  await p.locator('#mine .mnBack').click();
+  await p.waitForFunction(() => document.querySelector('#opNoticeBtn [data-me51-dot="notices"]')?.hidden === true, null, { timeout: 5000 });
+
+  // 3) 운영 공지 띠와 재생기: 데스크톱은 아래로 내린다
+  const treeKey = await saveTree({ p }, { name: '공지 확인 트리' });
+  await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(treeKey), { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && typeof Me51 === 'object', null, { timeout: 20000 });
+  await p.waitForFunction(() => { const b = document.getElementById('opNoticeBanner'); return b && !b.hidden; }, null, { timeout: 10000 });
+  const treeBanner = await p.evaluate(() => {
+    const b = document.getElementById('opNoticeBanner').getBoundingClientRect(), page = document.getElementById('treePage').getBoundingClientRect(), stage = document.getElementById('seeStage').getBoundingClientRect();
+    const overlap = (a, c) => a.left < c.right - 0.5 && a.right > c.left + 0.5 && a.top < c.bottom - 0.5 && a.bottom > c.top + 0.5;
+    const hit = [...document.querySelectorAll('#treePage button,#treePage a')].filter((e) => e.getClientRects().length).filter((e) => overlap(b, e.getBoundingClientRect())).length;
+    return { pageTop: page.top, bannerBottom: b.bottom, stageOverlap: overlap(b, stage), hit };
+  });
+  assert.ok(treeBanner.pageTop >= treeBanner.bannerBottom - 1, '데스크톱 트리 화면이 띠 아래에서 시작한다');
+  assert.equal(treeBanner.stageOverlap, false, '띠가 재생기를 덮지 않는다');
+  assert.equal(treeBanner.hit, 0, '띠가 트리 화면 단추를 덮지 않는다');
+
+  // 4) 내 의견: 안 읽은 운영 답변 점 → 목록·답변·내 덧붙임 도구 → 점 사라짐(lt41.replySeen)
+  await p.goto(server.origin + '/v51/', { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up') && typeof Me51 === 'object', null, { timeout: 20000 });
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.waitForFunction(() => { const d = document.querySelector('#opMyPostsBtn [data-me51-dot="posts"]'); return d && !d.hidden; }, null, { timeout: 8000 });
+  assert.match(await p.locator('#opMyPostsBtn').getAttribute('aria-label'), /새 답변 2개/, '운영 답변 두 개를 안 읽음으로 알린다');
+  await p.locator('#opMyPostsBtn').click();
+  await p.waitForFunction(() => document.querySelectorAll('#mine .opPost').length === 3, null, { timeout: 8000 });
+  const postUi = await p.evaluate(() => {
+    const post = (id) => document.querySelector('#mine .opPost[data-post-id="' + id + '"]');
+    return {
+      one: post(1).innerText.replace(/\s+/g, ' '),
+      two: post(2).innerText.replace(/\s+/g, ' '),
+      three: post(3).innerText.replace(/\s+/g, ' '),
+      tools101: post(1).querySelectorAll('.opReply[data-reply-id="101"] .opLinkBtn').length,
+      tools102: [...post(1).querySelectorAll('.opReply[data-reply-id="102"] .opLinkBtn')].map((b) => b.textContent),
+      follows: [...document.querySelectorAll('#mine .opPost .opFollow')].map((f) => f.closest('.opPost').dataset.postId),
+      seen: localStorage.getItem('lt41.replySeen')
+    };
+  });
+  assert.ok(postUi.one.includes('의견') && postUi.one.includes('#1') && postUi.one.includes('살펴보는 중') && postUi.one.includes('자세한 의견'), '의견 상태·본문');
+  assert.ok(postUi.one.includes('운영 답변입니다') && postUi.one.includes('운영센터') && postUi.one.includes('내 덧붙임') && postUi.one.includes('(고침)'), '운영 답변과 내 덧붙임');
+  assert.ok(postUi.two.includes('고쳤어요') && postUi.two.includes('이슈 123') && postUi.two.includes('다시 열어요'), '고친 의견·이슈 번호');
+  assert.ok(postUi.three.includes('일지') && postUi.three.includes('일지 본문'), '일지 글');
+  assert.equal(postUi.tools101, 0, '운영 답변에는 고치기·삭제 없음');
+  assert.deepEqual(postUi.tools102, ['고치기', '삭제'], '내 덧붙임에 고치기·삭제(지우기 아님)');
+  assert.deepEqual(postUi.follows, ['1', '2'], '의견에만 덧붙이기 칸');
+  assert.deepEqual((JSON.parse(postUi.seen || '[]')).slice().sort((a, b) => a - b), [101, 102, 103], '열어 보면 본 답으로 lt41.replySeen 에 적는다');
+
+  // 4a) 빈 덧붙임은 보내지 않는다
+  const form1 = p.locator('#mine .opPost[data-post-id="1"] .opFollow');
+  await form1.locator('button[type=submit]').click();
+  await p.waitForFunction(() => document.querySelector('#mine .opPost[data-post-id="1"] .opFollow .opErr')?.textContent === '덧붙일 말을 입력해 주세요.');
+  assert.equal(postCalls.filter((c) => c.method === 'POST').length, 0);
+
+  // 4b) 덧붙이기 POST → 새 덧붙임이 보인다
+  await form1.locator('input').fill('추가로 덧붙여요');
+  await form1.locator('button[type=submit]').click();
+  await p.waitForFunction(() => [...document.querySelectorAll('#mine .opPost[data-post-id="1"] .opReplyBody')].some((x) => x.textContent === '추가로 덧붙여요'), null, { timeout: 8000 });
+  assert.deepEqual(postCalls.find((c) => c.method === 'POST' && c.path === '/api/board/mine/1/followup')?.body, { body: '추가로 덧붙여요' }, '덧붙이기 요청 본문');
+
+  // 4c) 내 덧붙임 고치기 PATCH
+  await p.locator('#mine .opReply[data-reply-id="102"] .opLinkBtn', { hasText: '고치기' }).click();
+  await p.locator('#mine .opEditForm').waitFor();
+  assert.equal(await p.locator('#mine .opEditForm input').inputValue(), '제 덧붙임');
+  await p.locator('#mine .opEditForm input').fill('고친 덧붙임');
+  await p.locator('#mine .opEditForm .opBtn.primary').click();
+  await p.waitForFunction(() => [...document.querySelectorAll('#mine .opReply[data-reply-id="102"] .opReplyBody')].some((x) => x.textContent === '고친 덧붙임'), null, { timeout: 8000 });
+  assert.deepEqual(postCalls.find((c) => c.method === 'PATCH' && c.path === '/api/board/mine/1/followup/102')?.body, { body: '고친 덧붙임' });
+
+  // 4d) 내 덧붙임 삭제(확인 창의 단추 이름도 삭제) DELETE
+  await p.locator('#mine .opReply[data-reply-id="102"] .opLinkBtn', { hasText: '삭제' }).click();
+  await p.locator('#ask[open]').waitFor();
+  assert.ok((await p.locator('#askText').textContent()).includes('삭제할까요'));
+  assert.equal(await p.locator('#askYes').textContent(), '삭제');
+  await p.locator('#askYes').click();
+  await p.waitForFunction(() => !document.querySelector('#mine .opReply[data-reply-id="102"]'), null, { timeout: 8000 });
+  assert.ok(postCalls.some((c) => c.method === 'DELETE' && c.path === '/api/board/mine/1/followup/102'));
+  await p.locator('#mine .mnBack').click();
+  await p.waitForFunction(() => document.querySelector('#opMyPostsBtn [data-me51-dot="posts"]')?.hidden === true, null, { timeout: 5000 });
+
+  // 5) 공개 아이디: 지금 값·규칙·보이는 곳 안내 → 오류 문구·대체 아이디·다음 시각 → 저장
+  await p.locator('#opHandleBtn').click();
+  await p.waitForFunction(() => document.getElementById('opHandleCurrent')?.textContent === '@tester_a', null, { timeout: 8000 });
+  assert.equal(await p.locator('#opHandleInput').inputValue(), 'tester_a');
+  assert.ok((await p.locator('#opHandleRule').textContent()).includes('3~20자') && (await p.locator('#opHandleRule').textContent()).includes('30일에 한 번'));
+  assert.ok((await p.locator('#opHandleNote').textContent()).includes('/lovee?n=') && (await p.locator('#opHandleNote').textContent()).includes('사람 카드'), '바뀐 아이디가 보이는 곳 안내');
+  await p.locator('#opHandleInput').fill('taken_id');
+  await p.locator('#opHandleSave').click();
+  await p.waitForFunction(() => document.getElementById('opHandleError')?.textContent === '이미 누군가 쓰는 공개 아이디예요. 다른 아이디를 골라 주세요.', null, { timeout: 8000 });
+  const suggestions = await p.locator('#opHandleSuggestions .opChip').evaluateAll((bs) => bs.map((b) => [b.textContent, b.dataset.handleSuggestion]));
+  assert.deepEqual(suggestions, [['@taken_id_101', 'taken_id_101'], ['@taken_id_202', 'taken_id_202'], ['@taken_id_303', 'taken_id_303']], '겹친 아이디 대체 셋');
+  await p.locator('#opHandleSuggestions .opChip').nth(1).click();
+  assert.equal(await p.locator('#opHandleInput').inputValue(), 'taken_id_202', '대체 아이디를 누르면 입력 칸에');
+  await p.locator('#opHandleInput').fill('ab');
+  await p.locator('#opHandleSave').click();
+  await p.waitForFunction(() => document.getElementById('opHandleError')?.textContent === '공개 아이디는 영문 소문자·숫자·밑줄 3~20자이며 영문이나 숫자로 시작해요.', null, { timeout: 8000 });
+  assert.equal(await p.locator('#opHandleSuggestions').evaluate((x) => x.hidden), true);
+  await p.locator('#opHandleInput').fill('admin');
+  await p.locator('#opHandleSave').click();
+  await p.waitForFunction(() => document.getElementById('opHandleError')?.textContent === '이 아이디는 사용할 수 없어요. 다른 아이디를 골라 주세요.', null, { timeout: 8000 });
+  await p.locator('#opHandleInput').fill('cooldown_id');
+  await p.locator('#opHandleSave').click();
+  await p.waitForFunction(() => document.getElementById('opHandleError')?.textContent === '공개 아이디는 30일에 한 번 바꿀 수 있어요.', null, { timeout: 8000 });
+  assert.equal(await p.locator('#opHandleNext').evaluate((x) => x.hidden), false, '다음에 바꿀 시각 줄');
+  assert.ok((await p.locator('#opHandleNext').textContent()).includes('다음에 바꿀 수 있는 시각'));
+  await p.locator('#opHandleInput').fill('new_id');
+  await p.locator('#opHandleSave').click();
+  await p.waitForFunction(() => document.getElementById('opHandleStatus')?.textContent === '공개 아이디를 저장했어요.', null, { timeout: 8000 });
+  assert.equal(await p.locator('#opHandleCurrent').textContent(), '@new_id');
+  assert.equal(await p.locator('#opHandleInput').inputValue(), 'new_id');
+  assert.deepEqual(handleCalls.filter((c) => c.method === 'PUT').map((c) => c.body), [{ handle: 'taken_id' }, { handle: 'ab' }, { handle: 'admin' }, { handle: 'cooldown_id' }, { handle: 'new_id' }], 'PUT 본문은 handle 하나');
+
+  // 6) 한마디·대표 트리: 불러오기·숨김 안내·글자 수·대표 트리 선택·오류 → 저장
+  await p.locator('#mine .mnBack').click();
+  await p.locator('#opProfileBtn').click();
+  await p.waitForFunction(() => { const f = document.getElementById('opProfForm'); return f && !f.hidden && document.getElementById('opProfBio')?.value === '기존 한마디'; }, null, { timeout: 8000 });
+  assert.equal(await p.locator('#opProfBio').getAttribute('maxlength'), '60');
+  assert.equal((await p.locator('#opProfCount').textContent()).replace(/\s+/g, ''), '6/60자');
+  assert.equal(await p.locator('#opProfBioHidden').evaluate((x) => x.hidden), false, '숨긴 한마디 안내');
+  assert.equal(await p.locator('#opProfTree').inputValue(), 'tree-b');
+  assert.deepEqual(await p.locator('#opProfTree option').evaluateAll((os) => os.map((o) => o.textContent)), ['자동(최근에 순간을 담은 트리)', '첫 트리', '둘째 트리']);
+  assert.ok((await p.locator('#opProfNote').textContent()).includes('/lovee?n=') && (await p.locator('#opProfNote').textContent()).includes('사람 카드'), '한마디·대표 트리가 보이는 곳 안내');
+  await p.locator('#opProfBio').fill('가'.repeat(60));
+  assert.equal((await p.locator('#opProfCount').textContent()).replace(/\s+/g, ''), '60/60자', '60자까지 센다');
+  await p.locator('#opProfBio').fill('연락처 010-1234-5678');
+  await p.locator('#opProfSave').click();
+  await p.waitForFunction(() => document.getElementById('opProfError')?.textContent === '한마디에는 웹 주소·이메일·전화번호를 넣을 수 없어요.', null, { timeout: 8000 });
+  assert.equal(await p.locator('#opProfBio').inputValue(), '연락처 010-1234-5678', '실패해도 쓴 글 유지');
+  await p.locator('#opProfBio').fill('대표 오류');
+  await p.locator('#opProfSave').click();
+  await p.waitForFunction(() => document.getElementById('opProfError')?.textContent === '둘러보기에 나오는 내 트리만 대표로 고를 수 있어요. 목록을 다시 불러와 골라 주세요.', null, { timeout: 8000 });
+  await p.locator('#opProfBio').fill('새 한마디');
+  await p.locator('#opProfTree').selectOption('tree-a');
+  await p.locator('#opProfSave').click();
+  await p.waitForFunction(() => document.getElementById('opProfStatus')?.textContent === '프로필을 저장했어요.', null, { timeout: 8000 });
+  assert.equal(await p.locator('#opProfBio').inputValue(), '새 한마디');
+  assert.equal((await p.locator('#opProfCount').textContent()).replace(/\s+/g, ''), '5/60자');
+  assert.equal(await p.locator('#opProfTree').inputValue(), 'tree-a');
+  assert.equal(await p.locator('#opProfBioHidden').evaluate((x) => x.hidden), true, '저장 뒤 숨김 안내 갱신');
+  assert.deepEqual(profileCalls.filter((c) => c.method === 'PUT').map((c) => c.body), [
+    { bio: '연락처 010-1234-5678', representativeTreeId: 'tree-b' },
+    { bio: '대표 오류', representativeTreeId: 'tree-b' },
+    { bio: '새 한마디', representativeTreeId: 'tree-a' }
+  ], '프로필 PUT 본문');
+  assert.equal(profileCalls[0].method, 'GET');
+  await p.locator('#mine .mnX').click();
+  await p.waitForFunction(() => !document.getElementById('mine').open);
+
+  // 7) 360·390·1366: 새 페이지 넷의 넘침·누름 칸 44·가림 0, 띠와 화면·재생기 겹침 0
+  for (const [width, height] of [[360, 640], [390, 844], [1366, 900]]) {
+    await p.setViewportSize({ width, height });
+    await p.goto(server.origin + '/v51/', { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && document.documentElement.classList.contains('up') && typeof Me51 === 'object', null, { timeout: 20000 });
+    await p.waitForFunction(() => { const b = document.getElementById('opNoticeBanner'); return b && !b.hidden; }, null, { timeout: 10000 });
+    const band = await p.evaluate(() => {
+      const b = document.getElementById('opNoticeBanner').getBoundingClientRect(), h = document.getElementById('homeTop').getBoundingClientRect(), f = document.getElementById('flow').getBoundingClientRect();
+      const overlap = (x, y) => x.left < y.right - 0.5 && x.right > y.left + 0.5 && x.top < y.bottom - 0.5 && x.bottom > y.top + 0.5;
+      const hit = [...document.querySelectorAll('#homeTop button,#homeTop a,#flow button,#flow a')].filter((e) => e.getClientRects().length).filter((e) => overlap(b, e.getBoundingClientRect())).length;
+      return { headerGap: b.top - h.bottom, flowTop: f.top, bottom: b.bottom, hit, over: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.ok(Math.abs(band.headerGap) <= 1 && band.flowTop >= band.bottom - 1 && band.hit === 0 && band.over <= 0, width + ' 띠 자리·겹침');
+    await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
+    for (const [btn, ready] of [
+      ['opNoticeBtn', '#mine .opNoticeItem'],
+      ['opMyPostsBtn', '#mine .opPost'],
+      ['opHandleBtn', '#opHandleCurrent'],
+      ['opProfileBtn', '#opProfForm:not([hidden])']
+    ]) {
+      await p.locator('#mine #' + btn).click();
+      await p.waitForFunction((sel) => { const el = document.querySelector(sel); return !!el && (sel !== '#opHandleCurrent' || (el.textContent && el.textContent !== '불러오는 중…')); }, ready, { timeout: 8000 });
+      const a = await p.evaluate(auditHitOwners, { within: '#mine' });
+      const over = await p.evaluate(() => { const d = document.getElementById('mine'), r = d.getBoundingClientRect(); return { doc: document.documentElement.scrollWidth - innerWidth, box: d.scrollWidth - d.clientWidth, out: r.left < -0.5 || r.right > innerWidth + 0.5, texts: [...d.querySelectorAll('button,a,input,select,span,b,p')].filter((e) => e.getClientRects().length && e.clientWidth && (e.scrollWidth > e.clientWidth + 2 || e.getBoundingClientRect().right > r.right + 1)).map((e) => (e.id || e.textContent || '').trim().slice(0, 18)).slice(0, 5) }; });
+      assert.deepEqual([a.misses, a.small, a.overlaps, over.texts], [[], [], [], []], width + ' ' + btn + ' 누름 칸·겹침');
+      assert.ok(over.doc <= 0 && over.box <= 0 && !over.out, width + ' ' + btn + ' 가로 넘침');
+      await p.locator('#mine .mnBack').click();
+    }
+    await p.locator('#mine .mnX').click();
+    await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(treeKey), { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && typeof Me51 === 'object', null, { timeout: 20000 });
+    await p.waitForTimeout(300);
+    const treeBand = await p.evaluate(() => {
+      const b = document.getElementById('opNoticeBanner'), r = b.getBoundingClientRect(), page = document.getElementById('treePage').getBoundingClientRect(), stage = document.getElementById('seeStage').getBoundingClientRect();
+      const visible = b.getClientRects().length > 0;
+      const overlap = (x, y) => x.left < y.right - 0.5 && x.right > y.left + 0.5 && x.top < y.bottom - 0.5 && x.bottom > y.top + 0.5;
+      return { visible, pageTop: page.top, bannerBottom: r.bottom, stageOverlap: visible && overlap(r, stage), over: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.equal(treeBand.stageOverlap, false, width + ' 트리에서 띠가 재생기를 덮지 않는다');
+    assert.ok(treeBand.over <= 0, width + ' 트리 가로 넘침');
+    if (width < 761) assert.equal(treeBand.visible, false, width + ' 폰 트리 화면은 띠를 숨긴다');
+    else assert.ok(treeBand.pageTop >= treeBand.bannerBottom - 1, width + ' 데스크톱 트리 화면은 띠 아래');
+  }
+  const deliberate = /Failed to load resource: the server responded with a status of (400|409|429) \(/;
+  assert.deepEqual(errors.filter((e) => !deliberate.test(e)), [], '회원 화면·콘솔 오류 0(일부러 낸 4xx 제외)');
+  await ctx.close();
+
+  // 8) 손님: 띠 닫기 → 4.1 과 같은 기기 열쇠(lt41.notices.dismissed)에 남고 다시 열어도 숨는다
+  const gctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'ko-KR', reducedMotion: 'reduce' });
+  await gctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
+  const gp = await gctx.newPage();
+  const gerrors = [];
+  gp.on('pageerror', (e) => gerrors.push(String(e)));
+  gp.on('console', (m) => { if (m.type() === 'error') gerrors.push('console ' + m.text()); });
+  const guestBanner = { id: 'guest-banner', kind: 'service', priority: 'info', title: '손님 공지', body: '안내 본문', link: { label: '', path: '' }, channels: ['list', 'banner'], pinned: false, dismissible: true, endsAt: null, publishedAt: '2026-12-23T09:00:00.000Z', seen: false };
+  const guestCalls = [];
+  await gp.route('**/api/notices**', async (route) => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname, method = req.method();
+    guestCalls.push({ method, path });
+    if (path === '/api/notices' && method === 'GET') return route.fulfill({ json: { items: [clone(guestBanner)], unreadCount: 1 } });
+    if (path === '/api/notices/active' && method === 'GET') return route.fulfill({ json: { items: [clone(guestBanner)] } });
+    if (/^\/api\/notices\/[^/]+\/(seen|dismiss|click)$/.test(path)) return route.fulfill({ status: 401, json: { error: { code: 'unauthenticated' } } });
+    return route.fulfill({ status: 404, json: { error: { code: 'not_found' } } });
+  });
+  await gp.goto(server.origin + '/v51/', { waitUntil: 'load' });
+  await gp.waitForFunction(() => { const b = document.getElementById('opNoticeBanner'); return b && !b.hidden && typeof Me51 === 'object'; }, null, { timeout: 20000 });
+  const guestBand = await gp.evaluate(() => {
+    const b = document.getElementById('opNoticeBanner').getBoundingClientRect(), d = document.getElementById('door').getBoundingClientRect(), h = document.getElementById('homeTop').getBoundingClientRect();
+    return { text: document.getElementById('opNoticeBannerText').textContent, closeHidden: document.getElementById('opNoticeBannerClose').hidden, top: b.top, headerBottom: h.bottom, doorTop: d.top, bottom: b.bottom };
+  });
+  assert.equal(guestBand.text, '손님 공지');
+  assert.equal(guestBand.closeHidden, false, '닫을 수 있는 공지');
+  assert.ok(Math.abs(guestBand.top - guestBand.headerBottom) <= 1, '손님 띠는 머리줄 바로 아래');
+  assert.ok(guestBand.doorTop >= guestBand.bottom - 1, '손님 대문이 띠 아래에서 시작한다');
+  await gp.locator('#opNoticeBannerClose').click();
+  await gp.waitForFunction(() => document.getElementById('opNoticeBanner').hidden);
+  assert.deepEqual(JSON.parse(await gp.evaluate(() => localStorage.getItem('lt41.notices.dismissed'))), ['guest-banner'], '닫은 공지를 4.1 과 같은 열쇠에 적는다');
+  assert.equal(guestCalls.some((c) => c.method === 'POST'), false, '손님은 서버에 기록하지 않는다');
+  await gp.reload({ waitUntil: 'load' });
+  await gp.waitForFunction(() => typeof Store === 'object' && document.documentElement.classList.contains('up') && typeof Me51 === 'object', null, { timeout: 20000 });
+  await gp.waitForTimeout(500);
+  assert.equal(await gp.evaluate(() => document.getElementById('opNoticeBanner').hidden), true, '다시 열어도 닫은 공지는 숨는다');
+  assert.deepEqual(gerrors.filter((e) => !/status of 401 \(/.test(e)), [], '손님 화면·콘솔 오류 0(로그인 확인 401 제외)');
+  await gctx.close();
+});
