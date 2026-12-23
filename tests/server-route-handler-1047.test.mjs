@@ -50,6 +50,8 @@ const EXPECTED = new Map([
   ['/api/v5/story-books', 'v5Story'],
   // #3135: 공유로 온 흐름 합계와 운영센터 읽기.
   ['/api/share-flow', 'shareFlow'], ['/api/admin/share-flow', 'shareFlow'],
+  // #3135: 내 트리 공개 상태 일괄 읽기도 공유 핸들러가 받는다.
+  ['/api/trees/visibility', 'share'],
 
   ['/api/ai-assist/ask', 'assist'], ['/api/ai-assist/import-sort', 'assistJson'], ['/api/ai-assist/find', 'assistJson'], ['/api/ai-assist/tree-review', 'assistJson'], ['/api/ai-assist/more-videos', 'moreVideos'],
   ['/api/admin/customers', 'adminCustomers'], ['/api/admin/customers/views', 'adminCustomers'], ['/api/admin/customers/ai-reactions', 'adminCustomers'],

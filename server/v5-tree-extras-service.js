@@ -497,13 +497,8 @@ export function createV5TreeExtrasService({
     // 공개 읽기: 4.x 공개 규칙(활성·비숨김·비제재·공개 상태) + 차단 + 탈퇴/지운 트리 확인.
     async readPublic({ shareId, viewerSubjectId = null }) {
       if (!shareRepo) throw unavailable();
-      const share = await loadPublicShare({ shareRepo, communityRepo, visibilityRepo, productId }, String(shareId || ''));
+      const share = await loadPublicShare({ shareRepo, communityRepo, visibilityRepo, productId }, String(shareId || ''), { viewerSubjectId });
       const owner = viewerSubjectId === share.subjectId;
-      if (viewerSubjectId && !owner && communityRepo && typeof communityRepo.isBlocked === 'function') {
-        if (await communityRepo.isBlocked({ productId, blockerSubjectId: viewerSubjectId, blockedSubjectId: share.subjectId })) {
-          throw new ApiError(403, 'tree_extras_blocked', '차단한 사람의 트리 설정은 볼 수 없어요.');
-        }
-      }
       const stored = workspaceRepo && typeof workspaceRepo.load === 'function'
         ? await workspaceRepo.load({ productId, subjectId: share.subjectId }) : null;
       const state = storedState(stored);

@@ -1203,16 +1203,14 @@ const ServerApi=(()=>{
   await ready();
   const tree=doc.trees.find(t=>t.id===treeKey);
   if(!tree)throw fail(404);
-  const id=encodeURIComponent(tree.id);
-  await http(`/api/trees/${id}/visibility`,{method:'PUT',body:{visibility:'public'}});
-  shares=null;
   const video=mode==='video';
-  // #3063: 메모도 함께는 영상만 링크를 다시 쓰지 않는다. 살아 있는 메모 링크만 그대로 쓴다.
+  // #3135: 읽기만 하는 내 공유 목록에서 같은 방식의 살아 있는 링크를 먼저 찾는다(공개로 바꾸기 전에).
   let shareId='';
-  if(!video){
-   const listed=await shareFor(tree.id);
-   if(listed&&!listedVideo(tree.id))shareId=listed;
-  }
+  try{
+   const rows=await listMyShares();
+   const hit=(Array.isArray(rows)?rows:[]).find(r=>r&&r.treeId===tree.id&&r.status==='active'&&(r.mode==='video')===video);
+   if(hit&&SHARE.test(String(hit.id||'')))shareId=String(hit.id);
+  }catch{}
   if(!shareId){
    const view='book';
    const body={treeId:tree.id,view};
@@ -1222,9 +1220,11 @@ const ServerApi=(()=>{
    if(video)made.mode='video';
    const got=await http('/api/shares',{method:'POST',body:made});
    shareId=String(got?.share?.id||'');
-   shares=null;
+   if(!shareId)throw fail(500);
   }
-  if(!shareId)throw fail(500);
+  // #3135: 링크를 만든 뒤에 공개로 바꾼다 — 만들기가 실패하면 트리는 나만 보기 그대로다.
+  await http(`/api/trees/${encodeURIComponent(tree.id)}/visibility`,{method:'PUT',body:{visibility:'public'}});
+  shares=null;
   const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:true};setExtras(all);
   return shareId
  }
@@ -1238,6 +1238,36 @@ const ServerApi=(()=>{
   await ready();
   const got=await http('/api/v5/plays',{method:'PATCH',body:{playId:String(playId||''),visibility:String(visibility||'')}});
   return got?.play||null
+ }
+ // #3135 읽기만 하는 길: 내 공유 목록 전 페이지, 내 트리 공개 상태 일괄, 트리 하나 공개 상태, 공개 상태만 바꾸기.
+ // 링크를 만들거나 공유 상태를 쓰지 않는다 — 공유 창을 열거나 나의 공간을 그릴 때 부른다.
+ async function listMyShares(){
+  await ready();
+  const all=[];
+  let cursor='';
+  for(let page=0;page<10;page++){
+   const got=await http('/api/shares'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+   for(const row of Array.isArray(got?.shares)?got.shares:[])if(row)all.push(row);
+   cursor=typeof got?.nextCursor==='string'?got.nextCursor:'';
+   if(!cursor)break;
+  }
+  return all;
+ }
+ async function treeVisibilityAll(){
+  await ready();
+  return http('/api/trees/visibility',{silent:true});
+ }
+ async function getTreeVisibility(treeKey){
+  await ready();
+  return http('/api/trees/'+encodeURIComponent(String(treeKey||''))+'/visibility',{silent:true});
+ }
+ async function setTreeVisibility(treeKey,visibility){
+  await ready();
+  const vis=visibility==='public'?'public':'private';
+  await http('/api/trees/'+encodeURIComponent(String(treeKey||''))+'/visibility',{method:'PUT',body:{visibility:vis}});
+  const all=extras();all.trees[treeKey]={...(all.trees[treeKey]||{}),open:vis==='public'};setExtras(all);
+  shares=null;
+  return vis;
  }
  // 주인이 공유를 취소한다(4.1 공유 취소와 같은 길). 취소한 공유 주소는 볼 수 없다.
  async function revokeShare(shareId){
@@ -1567,7 +1597,7 @@ const ServerApi=(()=>{
   return out
  }
  return Object.freeze({call,probe,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
-  savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
+  savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,setTreeVisibility,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,

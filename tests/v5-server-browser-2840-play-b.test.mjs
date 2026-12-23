@@ -629,7 +629,16 @@ test('#3063 5.1 공유: 고친 한마디가 어디로든 같은 글로 가고 �
   const dev = await device(browser, server.origin, { width: 1366 });
   const { p } = dev;
   const key = await saveTree(dev, { name: '봄밤 트리', memo: '나만 볼 메모' });
-  const openShare = async (x, t) => { await x.go('/v51/tree?t=' + encodeURIComponent(t)); await x.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('treeSend').hidden, null, { timeout: 20000 }); await x.p.locator('#treeSend').click(); await x.p.waitForFunction(() => !!Share.pack(), null, { timeout: 15000 }); };
+  const openShare = async (x, t) => {
+    await x.go('/v51/tree?t=' + encodeURIComponent(t));
+    await x.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !document.getElementById('treeSend').hidden, null, { timeout: 20000 });
+    await x.p.locator('#treeSend').click();
+    await x.p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy') && document.getElementById('sharePic').src.startsWith('data:'), null, { timeout: 20000 });
+    if (await x.p.evaluate(() => !!(TreePage.tree && TreePage.tree.mine))) {
+      await x.p.locator('#share [data-share=link]').click();
+      await x.p.waitForFunction(() => !!Share.shareId && !!Share.pack(), null, { timeout: 15000 });
+    } else await x.p.waitForFunction(() => !!Share.pack(), null, { timeout: 15000 });
+  };
   await openShare(dev, key);
   const first = await p.evaluate(() => Share.pack());
   await p.locator('#shareTurn').click();

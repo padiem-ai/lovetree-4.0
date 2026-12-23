@@ -40,6 +40,19 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   });
   await dev.p.locator('#treeSend').click();
   await dev.p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy') && document.getElementById('sharePic').src.startsWith('data:'), null, { timeout: 20000 });
+  const lazyOpen = await dev.p.evaluate(() => ({
+    shareId: Share.shareId, url: Share.url, note: document.getElementById('shareOpenNote').innerText,
+    noteShown: !document.getElementById('shareOpenNote').hidden, open: document.getElementById('treeOpen').textContent
+  }));
+  assert.equal(lazyOpen.shareId, '', '창을 여는 것만으로는 링크를 만들지 않는다');
+  assert.equal(lazyOpen.url, '');
+  assert.equal(lazyOpen.noteShown, true, '누르기 전에 공개된다는 것을 알린다');
+  assert.match(lazyOpen.note, /이 트리가 모두에게 보여요/);
+  assert.equal(lazyOpen.open, '나만 보기', '누르기 전에는 나만 보기 그대로다');
+  const beforeClick = await fetch(server.origin + '/api/shares', { headers: { cookie: 'lt5test=subject-a' } }).then((r) => r.json());
+  assert.equal((beforeClick.shares || []).filter((s) => s.treeId === key && s.status === 'active').length, 0, '창을 열어도 링크가 생기지 않는다');
+  await dev.p.locator('#share [data-share=link]').click();
+  await dev.p.waitForFunction(() => !!Share.shareId && !!Share.url, null, { timeout: 10000 });
   const wide = await dev.p.evaluate((secret) => {
     const box = document.getElementById('share');
     const labels = [...box.querySelectorAll('#shareActs [data-share], #shareMore [data-share]')].map((b) => b.dataset.share);
@@ -87,6 +100,9 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   await dev.p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
   await dev.p.locator('#askYes').click();
   await dev.p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.getElementById('shareMemoOpen') && !document.getElementById('shareMemoOpen').hidden && document.getElementById('shareBare').hidden, null, { timeout: 20000 });
+  assert.equal(await dev.p.evaluate(() => Share.shareId), '', '메모도 함께로 바꾸는 것만으로는 새 링크를 만들지 않는다');
+  await dev.p.locator('#share [data-share=link]').click();
+  await dev.p.waitForFunction(() => !!Share.shareId && !!Share.url, null, { timeout: 10000 });
   const shown = await dev.p.evaluate(() => ({ id: Share.shareId, url: Share.pack()?.url || '', shownUrl: Share.url, pic: document.getElementById('sharePic').src }));
   assert.ok(shown.id && shown.id !== wide.shareId, '확인하면 메모 링크가 새로 생긴다(처음 영상만 링크와 다르다)');
   const nowShareId = shown.id;
@@ -398,8 +414,14 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   assert.equal((await api(a.p, '/api/public/people/tester_b', 'GET')).status, 404, '그 차단이 5.1 읽기에도 통한다');
   assert.equal((await api(b.p, '/api/community/shares?limit=12', 'GET')).data.items.some((it) => it.shareId === share('A')), false, '5.1 에서 막은 것과 같은 표다');
   await a.p.setViewportSize({ width: 390, height: 844 });
+  // #3135: 차단한 사이의 공유 링크는 5.1 에서도 '볼 수 없는 트리예요' 하나로 막힌다.
   await a.go('/v51/tree?t=' + share('B'));
-  await a.p.locator('#safeTree').click();
+  await a.p.waitForFunction(() => document.getElementById('shareDead').open, null, { timeout: 20000 });
+  assert.equal(await a.p.evaluate(() => document.querySelector('#shareDead b').textContent), '볼 수 없는 트리예요', '차단한 사이 공유 링크 안내');
+  assert.equal(await a.p.evaluate(() => document.getElementById('shareDead').querySelector('p').hidden), true, '한 가지 말만 보인다');
+  await a.p.keyboard.press('Escape');
+  await a.p.evaluate(() => Safe.open({ kind: 'tree', shareId: 'share' + 'B'.repeat(20), who: 'tester_b', text: 'tree b' }));
+  await a.p.waitForFunction(() => document.getElementById('safe').open, null, { timeout: 10000 });
   await a.p.locator('#safe .sfRow').first().waitFor({ timeout: 10000 });
   const narrow = await a.p.evaluate(auditHitOwners, { within: '#safe' });
   assert.equal(await a.p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, '390 넘침 0');

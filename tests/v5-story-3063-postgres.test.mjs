@@ -234,13 +234,13 @@ test('서로 차단한 사이는 열리지 않고, 손님과 보낸 사람은 �
   const sent = await box.service.send({ subjectId: OWNER, body: { treeId: TREE, memoIds: [] } });
   const bookId = sent.book.bookId;
   await box.community.blockOwner({ productId: PRODUCT, blockerSubjectId: VIEWER, blockedSubjectId: OWNER });
-  await assert.rejects(() => box.service.open({ bookId, viewerSubjectId: VIEWER }), isCode(404, 'story_not_found'));
+  await assert.rejects(() => box.service.open({ bookId, viewerSubjectId: VIEWER }), isCode(404, 'share_unviewable'));
   assert.equal((await box.service.open({ bookId, viewerSubjectId: null })).book.bookId, bookId);
   assert.equal((await box.service.open({ bookId, viewerSubjectId: OWNER })).book.bookId, bookId);
   await box.community.unblockOwner({ productId: PRODUCT, blockerSubjectId: VIEWER, blockedSubjectId: OWNER });
   assert.equal((await box.service.open({ bookId, viewerSubjectId: VIEWER })).book.bookId, bookId);
   await box.community.blockOwner({ productId: PRODUCT, blockerSubjectId: OWNER, blockedSubjectId: VIEWER });
-  await assert.rejects(() => box.service.open({ bookId, viewerSubjectId: VIEWER }), isCode(404, 'story_not_found'));
+  await assert.rejects(() => box.service.open({ bookId, viewerSubjectId: VIEWER }), isCode(404, 'share_unviewable'));
   assert.equal((await box.service.open({ bookId, viewerSubjectId: OWNER })).book.bookId, bookId);
 });
 
@@ -652,11 +652,11 @@ test('PostgreSQL: 사본·제재·차단·탈퇴·되살리기·마이그레이�
     assertNoLeak(again.book, owner);
 
     await community.blockOwner({ productId, blockerSubjectId: viewer, blockedSubjectId: owner });
-    await assert.rejects(() => service.open({ bookId: sent.book.bookId, viewerSubjectId: viewer }), isCode(404, 'story_not_found'));
+    await assert.rejects(() => service.open({ bookId: sent.book.bookId, viewerSubjectId: viewer }), isCode(404, 'share_unviewable'));
     assert.equal((await service.open({ bookId: sent.book.bookId, viewerSubjectId: null })).book.bookId, sent.book.bookId);
     await community.unblockOwner({ productId, blockerSubjectId: viewer, blockedSubjectId: owner });
     await community.blockOwner({ productId, blockerSubjectId: owner, blockedSubjectId: viewer });
-    await assert.rejects(() => service.open({ bookId: sent.book.bookId, viewerSubjectId: viewer }), isCode(404, 'story_not_found'));
+    await assert.rejects(() => service.open({ bookId: sent.book.bookId, viewerSubjectId: viewer }), isCode(404, 'share_unviewable'));
     assert.equal((await service.open({ bookId: sent.book.bookId, viewerSubjectId: owner })).book.bookId, sent.book.bookId);
     await community.unblockOwner({ productId, blockerSubjectId: owner, blockedSubjectId: viewer });
 

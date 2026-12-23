@@ -87,7 +87,7 @@ test('#3000 축하 공유 상태: 주인만 쓰고 공개 읽기는 4.x 공개 �
   assert.equal((await a.context.fetch('/api/v5/share-state?shareId=' + shareId, { method: 'DELETE' })).status, 405);
   // 막힘(차단·비공개·숨김·취소·제재·지운 트리)
   await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
-  res = await get(b, shareId); assert.equal(res.status, 403); assert.equal((await res.json()).error.code, 'share_state_blocked');
+  res = await get(b, shareId); assert.equal(res.status, 404); assert.equal((await res.json()).error.code, 'share_unviewable');
   await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
   assert.equal((await get(guest, shareId)).status, 200);
   await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, visibility: 'private' });

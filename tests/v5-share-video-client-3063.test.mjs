@@ -238,7 +238,7 @@ function element() {
       if (sel === '[data-share]') return this.children.filter((child) => child.dataset.share);
       return [];
     },
-    addEventListener() {}, showModal() { this.open = true; }, close() { this.open = false; }, replaceChildren() {}, focus() {}
+    addEventListener() {}, showModal() { this.open = true; }, close() { this.open = false; }, replaceChildren(...args) { this.textContent = args.filter((a) => typeof a === 'string').join(' '); }, focus() {}
   };
   return el;
 }
@@ -249,9 +249,14 @@ async function loadShare(account) {
   const $ = (id) => { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); };
   const toasts = [];
   const calls = [];
+  const copies = [];
+  const box = $('share');
+  for (const kind of ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line', 'email', 'revoke', 'image']) {
+    const b = element(); b.tag = 'button'; b.dataset.share = kind; box.children.push(b);
+  }
   const context = vm.createContext({
     console, setTimeout, clearTimeout, encodeURIComponent, URL, JSON, Promise, Error, Object, Array, String, Math,
-    matchMedia: () => ({ matches: false }), navigator: {}, location: { origin: 'http://localhost' },
+    matchMedia: () => ({ matches: false }), navigator: { clipboard: { writeText: async (text) => { copies.push(text); } } }, location: { origin: 'http://localhost' },
     $ , T: (key) => key,
     LT: { toast: (message) => { toasts.push(message); }, ask: async () => false, el: element, copy() {} },
     account: {
@@ -271,42 +276,65 @@ async function loadShare(account) {
     Arcade: { idOf: () => '', displayName: () => '' }
   });
   vm.runInContext(await readFile(ROOT + 'public/v51/share.js', 'utf8'), context, { filename: 'share.js' });
-  return { Share: vm.runInContext('Share', context), toasts, calls, revoked, box: nodes.get('share') };
+  const click = async (kind) => {
+    const b = box.children.find((child) => child.dataset.share === kind);
+    b.onclick();
+    for (let i = 0; i < 12; i += 1) await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  return { Share: vm.runInContext('Share', context), toasts, calls, copies, revoked, box, click, nodes };
 }
 
 const treeOf = (extra) => ({ key: 'tree-1', mine: true, name: '영상 트리', moments: [{ momentKey: 'aaaaaaaaaaa', out: false, memo: MEMO, note: NOTE }], looks: {}, ...extra });
 
-test('#3063 5.1 공유창: 영상만은 mode video 를 넘기고, 503 이면 그 말을 알리며 메모 링크로 넘기지 않는다', async () => {
+test('#3063 5.1 공유창: 여는 것만으로는 링크를 만들지 않고, [링크 복사]를 누른 때에만 영상만 mode video 로 만든다', async () => {
   const ui = await loadShare({});
   await ui.Share.open(treeOf());
+  assert.deepEqual(ui.calls, [], '창을 여는 것만으로는 shareTree 를 부르지 않는다');
+  assert.equal(ui.Share.shareId, '');
+  assert.equal(ui.Share.url, '');
+  assert.equal(ui.box.open, true, '창은 열린다');
+  await ui.click('link');
   assert.deepEqual(ui.calls.at(-1), ['tree-1', 'video']);
+  assert.equal(ui.Share.shareId, 'sharevideovideovideovideo1');
 
   const memo = await loadShare({});
   await memo.Share.open(treeOf({ memoOpen: true }));
+  assert.deepEqual(memo.calls, [], '메모도 함께도 여는 것만으로는 만들지 않는다');
+  await memo.click('link');
   assert.deepEqual(memo.calls.at(-1), ['tree-1'], '메모도 함께는 지금처럼 방식 없이 만든다');
 
   const plain = await loadShare({});
   await plain.Share.open({ key: 'tree-1', mine: true, name: '글 없는 트리', moments: [{ momentKey: 'aaaaaaaaaaa', out: false, memo: '' }] });
+  assert.deepEqual(plain.calls, []);
+  await plain.click('link');
   assert.deepEqual(plain.calls.at(-1), ['tree-1'], '고르는 칸이 없으면 지금 길을 쓴다');
 
   const fail = Object.assign(new Error('503'), { status: 503, detail: { message: UNAVAILABLE } });
   const denied = await loadShare({ fail });
   await denied.Share.open(treeOf());
+  await denied.click('link');
   assert.deepEqual(denied.calls, [['tree-1', 'video']], '503 뒤에 방식 없는 만들기를 다시 부르지 않는다');
-  assert.equal(denied.box.open, false);
-  assert.deepEqual(denied.toasts, [UNAVAILABLE]);
+  assert.equal(denied.Share.shareId, '', '실패하면 링크가 없는 그대로다');
+  assert.equal(denied.box.open, true, '실패를 창 안에 알리고 다시 누를 수 있게 창을 닫지 않는다');
+  assert.equal(denied.nodes.get('shareFail').hidden, false);
+  assert.equal(denied.nodes.get('shareFail').textContent, UNAVAILABLE);
+  assert.deepEqual(denied.copies, [], '실패했는데 복사한 것처럼 하지 않는다');
+  assert.deepEqual(denied.toasts, [], '실패했는데 성공 알림을 띄우지 않는다');
 
   const videoId = 'videovideovideovideovideo1';
   const memoId = 'memomemomemomemomemomemo1';
   const videoUi = await loadShare({ videoId, memoId });
   await videoUi.Share.open(treeOf());
+  await videoUi.click('link');
   assert.equal(videoUi.Share.shareId, videoId);
-  await videoUi.Share.revoke();
+  await videoUi.click('revoke');
   assert.deepEqual(videoUi.revoked, [videoId], '영상만을 보고 있으면 그 링크만 취소한다');
 
   const memoUi = await loadShare({ videoId, memoId });
   await memoUi.Share.open(treeOf({ memoOpen: true }));
+  await memoUi.click('link');
   assert.equal(memoUi.Share.shareId, memoId);
-  await memoUi.Share.revoke();
+  await memoUi.click('revoke');
   assert.deepEqual(memoUi.revoked, [memoId], '메모도 함께를 보고 있으면 그 링크만 취소한다');
 });

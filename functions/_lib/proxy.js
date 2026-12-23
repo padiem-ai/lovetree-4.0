@@ -136,6 +136,8 @@ const ALLOWED = new Map([
   ['/api/workspace', new Set(['GET', 'PUT', 'PATCH'])],
   ['/api/shares', new Set(['GET', 'POST'])],
   ['/api/shares/preview', new Set(['POST'])],
+  // 나의 공간의 트리별 공개 상태(본인 것만, GET만).
+  ['/api/trees/visibility', new Set(['GET'])],
   ['/api/community/shares', new Set(['GET'])],
   // #3063: 공개 순위(순간 마음·트리 표·러비 팔로워) — GET만 넘긴다.
   ['/api/community/ranks', new Set(['GET'])],

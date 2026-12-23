@@ -363,7 +363,13 @@ const Storybook=(()=>{
   if(!ID.test(id)){gone();return}
   lines(loading());
   try{const [{book},m]=await Promise.all([call(BASE+'/'+encodeURIComponent(id)),model()]);lib=m;if(run===mark)await show(book,{kind,id})}
-  catch(e){if(run!==mark)return;if(e.status===404)gone();else lines(trouble(reason(e,'sb_openFail'),()=>openBook(id,kind),home()))}
+  catch(e){
+   if(run!==mark)return;
+   // #3135: 차단한 사이의 책은 공유 링크와 같은 한 가지 말로 막고, 차단 여부를 못 읽으면 [다시 시도]를 보인다.
+   if(e.status===404&&e.code==='share_unviewable'){lines(trouble(T('shareUnviewableTree'),null,home()));return}
+   if(e.code==='share_unavailable'){lines(trouble(T('shareUnavailable'),()=>openBook(id,kind),home()));return}
+   if(e.status===404)gone();else lines(trouble(reason(e,'sb_openFail'),()=>openBook(id,kind),home()))
+  }
  }
  function receive(){
   const id=new URLSearchParams(location.search).get('b')||'';

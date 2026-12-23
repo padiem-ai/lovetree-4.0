@@ -1,4 +1,4 @@
-import {loadPublicShare} from './public-share-access.js';
+import {loadPublicShare, shareBlockUnavailable} from './public-share-access.js';
 import { logServerError } from './error-log.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { coverModeOf, normalizeCountry, normalizeCoverDesign } from '../public/v41/domain.mjs';
@@ -20,7 +20,6 @@ import { isHiddenShare } from './hidden-share.js';
 import { hiddenMomentIds, hiddenMomentIdsForTrees, hiddenStatusForTrees } from './hidden-moments.js';
 import { assertCanWrite } from './member-sanctions.js';
 import { rateRequest, REQUEST_RATE_LIMITS, retryAfterHeaders, trustedClientIp } from './rate-limit.js';
-import { hasPersonaSessionCookie } from './persona-key.js';
 import { DISCOVER_MIN_MOMENTS } from './db/social-visibility-sql.js';
 import { publicFollowers } from './public-followers.js';
 
@@ -29,7 +28,7 @@ const RECORD_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const TREE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const VIEWS = new Set(['book', 'board', 'network']);
 const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
-const VISIT_NO_STORE = { 'cache-control': 'private, no-cache', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
+const VISIT_NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
 
 function jsonBody(request) {
   if (!String(request?.headers?.['content-type'] || '').toLowerCase().startsWith('application/json'))
@@ -345,10 +344,10 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
   // Public share and visit reads use the active link itself as the read grant.
   async function publicShareRow(shareId, visitor) {
     await rateRequest(rateLimiter, {
-      productId, scope: 'visit-read', subjectId: visitor.subjectId, clientIp: visitor.clientIp || 'unknown',
+      productId, scope: 'visit-read', subjectId: visitor.subjectId || visitor.viewerSubjectId || null, clientIp: visitor.clientIp || 'unknown',
       ...REQUEST_RATE_LIMITS.visitRead
     });
-    return loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId}, shareId, {allowPrivate: true});
+    return loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId}, shareId, {allowPrivate: true, viewerSubjectId: visitor.viewerSubjectId || visitor.subjectId || null});
   }
   async function sharedTree(row) {
     const stored = await workspaceRepo.load({ productId, subjectId: row.subjectId });
@@ -700,6 +699,21 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (visibility === 'public') void autoModeration?.reviewOwnerPublicTrees(subjectId, [treeId]);
       return { treeId, visibility, discover: (await treeDiscover(subjectId, treeId)).discover };
     },
+    // 나의 공간이 트리마다 공개인지 한 번에 본다(본인 세션의 트리만). 읽기에 실패하면 오류를 올려 화면이 '모름'을 보이게 한다.
+    async listTreeVisibility(subjectId) {
+      const stored = await workspaceRepo.load({ productId, subjectId });
+      const state = stored ? readStoredDocument(stored.doc)?.state : null;
+      const treeIds = [...new Set((Array.isArray(state?.trees) ? state.trees : []).map(tree => tree?.id).filter(id => typeof id === 'string' && id))];
+      if (!treeIds.length) return { public: [], linked: [] };
+      const own = new Set(treeIds);
+      let open;
+      if (!visibilityRepo) open = own;
+      else if (typeof visibilityRepo.publicTreeIds === 'function') open = await visibilityRepo.publicTreeIds({ productId, subjectId, treeIds });
+      else { open = new Set(); for (const treeId of treeIds) if (await treeVisibility(subjectId, treeId) === 'public') open.add(treeId); }
+      const rows = await shareRepo.list({ productId, subjectId, activeOnly: true });
+      const linked = new Set(rows.filter(row => row.status === 'active' && own.has(row.treeId)).map(row => row.treeId));
+      return { public: treeIds.filter(id => open.has(id)), linked: treeIds.filter(id => linked.has(id)) };
+    },
     async getTreeVisibility(subjectId, treeId) {
       if (!TREE_ID.test(treeId || '')) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
       const stored = await workspaceRepo.load({ productId, subjectId });
@@ -756,14 +770,22 @@ export function createShareHandler({ authenticate, service, workspace, productId
     if (publicRead) {
       if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       let visitor = {};
-      if (visitProxyTrusted(request)) {
-        const cookie = String(request.headers?.cookie || '');
-        // #2010: 키 세션으로 들어온 AI 고객도 로그인한 방문자다.
-        const hasCredential = /(?:^|;\s*)__Host-lovetree-access=/.test(cookie) || hasPersonaSessionCookie(cookie) || !!request.headers?.authorization;
-        visitor = { trusted: true, clientIp: trustedClientIp(request, true), authKnown: !hasCredential };
-        if (hasCredential) {
-          try { visitor.subjectId = await owner(request); visitor.authKnown = true; } catch { /* 확인되지 않은 로그인은 세지 않는다. */ }
+      const cookie = String(request.headers?.cookie || '');
+      // 쿠키·인가 머리말이 하나도 없는 요청만 손님으로 본다. 로그인 흔적이 있으면 신원을 확인하고,
+      // 401(만료·로그아웃 세션)이 아닌 확인 실패는 차단 여부를 알 수 없으므로 닫는다(503 share_unavailable).
+      const hasCredential = cookie.trim() !== '' || String(request.headers?.authorization || '').trim() !== '';
+      if (hasCredential) {
+        let subjectId = null, failed = false;
+        try { subjectId = await owner(request); }
+        catch (error) { if (!(error instanceof ApiError && error.status === 401)) failed = true; }
+        if (failed) throw shareBlockUnavailable();
+        if (visitProxyTrusted(request)) {
+          visitor = { trusted: true, clientIp: trustedClientIp(request, true), authKnown: true, ...(subjectId ? { subjectId, viewerSubjectId: subjectId } : { viewerSubjectId: null }) };
+        } else {
+          visitor = { viewerSubjectId: subjectId || null, clientIp: trustedClientIp(request, false) };
         }
+      } else if (visitProxyTrusted(request)) {
+        visitor = { trusted: true, clientIp: trustedClientIp(request, true), authKnown: true };
       }
       const [, kind, shareId] = publicRead;
       if (kind === 'shares') return publicTreeResponse(await service.read(shareId, visitor));
@@ -797,6 +819,10 @@ export function createShareHandler({ authenticate, service, workspace, productId
     if (discovery) {
       if (method !== 'PUT' && method !== 'DELETE') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       return { status: 200, body: { share: await service.setDiscoverable(subjectId, discovery[1], method === 'PUT') }, headers: NO_STORE };
+    }
+    if (path === '/api/trees/visibility') {
+      if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      return { status: 200, body: await service.listTreeVisibility(subjectId), headers: NO_STORE };
     }
     // #538: 트리 공개 상태. 비공개는 누구나 무료 — 본인 트리만 바꿀 수 있다(#830).
     const visibility = path.match(/^\/api\/trees\/([^/]+)\/visibility$/);

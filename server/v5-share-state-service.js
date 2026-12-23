@@ -172,13 +172,8 @@ export function createV5ShareStateService({
     async readPublic({ shareId, viewerSubjectId = null }) {
       if (!shareRepo) throw unavailable();
       const share = await loadPublicShare(
-        { shareRepo, communityRepo, visibilityRepo, productId }, String(shareId || '')
+        { shareRepo, communityRepo, visibilityRepo, productId }, String(shareId || ''), { viewerSubjectId }
       );
-      if (viewerSubjectId && viewerSubjectId !== share.subjectId && communityRepo && typeof communityRepo.isBlocked === 'function') {
-        if (await communityRepo.isBlocked({ productId, blockerSubjectId: viewerSubjectId, blockedSubjectId: share.subjectId })) {
-          throw new ApiError(403, 'share_state_blocked', '차단한 사이의 공유는 볼 수 없어요.');
-        }
-      }
       const stored = workspaceRepo && typeof workspaceRepo.load === 'function'
         ? await workspaceRepo.load({ productId, subjectId: share.subjectId }) : null;
       const state = storedState(stored);

@@ -154,6 +154,11 @@ const account=(()=>{
    treeShare:async treeKey=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareOf(treeKey):''},
    setPlayVisibility:async(playId,visibility)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.savePlayVisibility(playId,visibility):null},
    revokeShare:async shareId=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.revokeShare(shareId):false},
+   // #3135: 읽기 전용 공유 목록·공개 상태와 공개 상태만 바꾸는 길.
+   listMyShares:async()=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.listMyShares():[]},
+   treeVisibilityAll:async()=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.treeVisibilityAll():null},
+   treeVisibility:async treeKey=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.getTreeVisibility(treeKey):null},
+   setTreeVisibility:async(treeKey,vis)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.setTreeVisibility(treeKey,vis):false},
    // #3000 묶음 C: 트리 전용 값(서버 표 lovetree_v5_tree_extras). 서버가 없는 곳(샘플 층)에서는 null 을 돌려준다.
    treeExtras:(treeId)=>ServerApi.mode()==='server'?ServerApi.readExtras({treeId}):Promise.resolve(null),
    saveTreeExtras:(treeId,part)=>ServerApi.mode()==='server'?ServerApi.saveExtras(treeId,part):Promise.resolve(null),

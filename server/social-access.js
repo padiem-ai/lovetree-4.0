@@ -8,14 +8,17 @@ import {readStoredDocument} from './workspace-service.js';
 const missingMoment = () => new ApiError(404, 'moment_not_found', '공개 순간을 찾을 수 없어요.');
 
 export function createSocialAccess({shareRepo, communityRepo, visibilityRepo, workspaceRepo, productId}) {
-  async function activeShare(shareId, viewer, blockedCode = 'community_blocked') {
+  // 읽기(blockedCode 없음): 차단한 사이면 공유 읽기와 같은 답(404 share_unviewable), 판정 불가면 503.
+  // 쓰기(blockedCode 지정): 기존 쓰기 거절 코드(403 comment_blocked·reaction_blocked·community_blocked 등)를 유지한다.
+  async function activeShare(shareId, viewer = null, blockedCode = null) {
+    if (!blockedCode) return loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId}, shareId, {viewerSubjectId: viewer || null});
     const share = await loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId}, shareId);
     if (viewer && await communityRepo.isBlocked({productId, blockerSubjectId:viewer, blockedSubjectId:share.subjectId}))
       throw new ApiError(403, blockedCode, '차단한 기록에서는 이 기능을 사용할 수 없어요.');
     return share;
   }
 
-  async function publicTree(shareId, viewer, blockedCode) {
+  async function publicTree(shareId, viewer, blockedCode = null) {
     const share = await activeShare(shareId, viewer, blockedCode);
     const stored = await workspaceRepo.load({productId, subjectId:share.subjectId});
     if (!stored) throw missingMoment();
@@ -46,14 +49,14 @@ export function createSocialAccess({shareRepo, communityRepo, visibilityRepo, wo
     return { share: { shareId: treeId, treeId, subjectId: viewer, status: 'public' }, tree };
   }
 
-  async function publicTreeForAssist(shareOrTreeId, viewer, blockedCode) {
+  async function publicTreeForAssist(shareOrTreeId, viewer) {
     if (typeof shareOrTreeId !== 'string' || !/^[\w-]{20,64}$/.test(shareOrTreeId)) throw missingMoment();
     const share = await shareRepo.load({productId, shareId:shareOrTreeId});
-    if (share) return publicTree(shareOrTreeId, viewer, blockedCode);
+    if (share) return publicTree(shareOrTreeId, viewer, null);
     return ownPublicTree(shareOrTreeId, viewer);
   }
 
-  async function publicMoment(shareId, momentId, viewer, blockedCode) {
+  async function publicMoment(shareId, momentId, viewer, blockedCode = null) {
     const {share, tree} = await publicTree(shareId, viewer, blockedCode);
     const moment = tree.moments.find(item => item.id === momentId);
     if (!moment) throw missingMoment();

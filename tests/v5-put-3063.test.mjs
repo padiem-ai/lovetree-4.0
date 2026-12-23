@@ -50,7 +50,7 @@ async function boot(now = () => NOW, rows = null) {
   const shareRepo = createMemoryShareRepo();
   const visibilityRepo = createMemoryTreeVisibilityRepo();
   const service = createV5TreeExtrasService({
-    repo: extrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, productId: PRODUCT, now
+    repo: extrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo: { isBlocked: async () => false }, productId: PRODUCT, now
   });
   return { service, who, extrasRepo, shareRepo, visibilityRepo };
 }

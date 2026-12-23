@@ -262,17 +262,14 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       // #3000 묶음 F: 화면에서 방금 만든 공유(POST /api/shares)도 4.1 공개 읽기와 같은 규칙으로 답한다 —
       //  취소된 공유 410 · 나만 보기 403 · 없는 공유 404. (고정 자료 shares 는 위에서 먼저 답한다.)
       if (share) {
+        // 차단 판정·활성 링크 검사·공개 투영은 운영과 같은 shareHandler 를 그대로 거친다(차단이 먼저 404 share_unviewable 로 답한다).
+        calls.push({ path, method: req.method, subject });
+        const out = await shareHandler({ method: req.method, path, query: url.searchParams, headers: req.headers, body: '' });
+        if (out.status !== 200) return send(res, out.status, out.body, out.headers || {});
         const row = await shareRepo.load({ productId: PRODUCT, shareId: share[1] });
-        if (!row) return send(res, 404, { error: { code: 'share_not_found' } });
-        if (row.status !== 'active') return send(res, 410, { error: { code: 'share_revoked' } });
-        const seen = await visibilityRepo.get({ productId: PRODUCT, subjectId: row.subjectId, treeId: row.treeId });
-        if (seen?.visibility !== 'public') return send(res, 403, { error: { code: 'tree_private' } });
-        const ws = await workspace(row.subjectId);
-        const tree = ws?.doc?.trees?.find((t) => t.id === row.treeId);
-        if (!tree) return send(res, 404, { error: { code: 'tree_not_found' } });
-        // #3034 3): 운영 server/index.js(shareService.read)와 같이 놀이 공개 범위 public·link 일 때만 놀이 요약을 싣는다.
-        const play = projectSharePlay((await playRepo.list({ productId: PRODUCT, subjectId: row.subjectId, treeId: row.treeId, limit: 1 }))[0]);
-        return send(res, 200, { share: { shareId: row.shareId, treeId: row.treeId, view: row.view, status: row.status, owner: { handle: handles[row.subjectId] || '' } }, tree, ...(play ? { play } : {}) });
+        const seen = row ? await visibilityRepo.get({ productId: PRODUCT, subjectId: row.subjectId, treeId: row.treeId }) : null;
+        if (row && seen?.visibility !== 'public') return send(res, 403, { error: { code: 'tree_private' } });
+        return send(res, out.status, out.body, out.headers || {});
       }
       if (path.startsWith('/api/')) {
         const chunks = []; for await (const chunk of req) chunks.push(chunk);

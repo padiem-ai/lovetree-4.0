@@ -1116,7 +1116,8 @@ test('#2709 기존 공개 조회를 거쳐 내 비공개·다른 사람 비공�
     try { return await access.publicTree(id, viewer); }
     catch (error) { reads.push(error.status); throw error; }
   }, { question: '여기에는?', ...wire });
-  assert.deepEqual(reads.sort(), [403, 403, 403, 404, 404, 410]);
+  // #3135: 차단한 사이의 공유 읽기는 404 share_unviewable 하나로 막는다(옛 403 community_blocked).
+  assert.deepEqual(reads.sort(), [403, 403, 404, 404, 404, 410]);
   assert.deepEqual(result.screen_context.items, []);
   assert.equal(result.screen_context.total, 0);
   assert.equal(result.screen_context.truncated, false);

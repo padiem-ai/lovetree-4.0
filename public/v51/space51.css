@@ -14,6 +14,10 @@
 #spBar .swap [aria-pressed=true],.loTabs [aria-pressed=true]{color:var(--ink);background:var(--hush2)}
 #spBar .spSort{margin-left:auto}#spBar .spSort button{padding-inline:11px;font-size:14.5px}
 .plot .spToday{color:var(--ink);font-weight:720}
+/* #3135: 내 트리마다 공개인지 나만 보기인지(못 읽으면 모른다) */
+.plot .spVis,#spShelf .spBook .spVis{display:inline-block;justify-self:start;margin-top:2px;padding:1px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:12.5px;font-weight:740;line-height:1.4}
+#spShelf .spBook .spVis{justify-self:center}
+.plot .spVis[data-vis=public],#spShelf .spBook .spVis[data-vis=public]{border-color:var(--lemon);background:var(--lemon);color:var(--on)}
 /* ---------- 책장: 칸마다 아래 선이 이어져 한 단이 된다 ---------- */
 #spShelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));row-gap:30px;padding:0 10px 12px}
 .spBook{white-space:normal;display:grid;grid-template-rows:auto auto auto;align-content:start;justify-items:center;min-width:0;padding:0 10px;text-align:center}

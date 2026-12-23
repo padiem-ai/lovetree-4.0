@@ -11,6 +11,7 @@
 // 표가 아직 없으면 목록은 빈 배열, 보내기는 503. 서버가 먼저여도 프로세스는 죽지 않는다.
 import { randomBytes } from 'node:crypto';
 import { ApiError } from './errors.js';
+import { assertViewerAllowed } from './public-share-access.js';
 import { readStoredDocument } from './workspace-service.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
@@ -142,11 +143,6 @@ async function ownerPending(communityRepo, productId, subjectId) {
   }
 }
 
-async function pairBlocked(communityRepo, productId, viewerSubjectId, ownerSubjectId) {
-  if (!viewerSubjectId || viewerSubjectId === ownerSubjectId) return false;
-  if (!communityRepo || typeof communityRepo.isBlocked !== 'function') return false;
-  return await communityRepo.isBlocked({ productId, blockerSubjectId: viewerSubjectId, blockedSubjectId: ownerSubjectId }) === true;
-}
 
 export function createV5StoryBookService({
   repo, workspaceRepo, extrasRepo = null, communityRepo = null, productId,
@@ -257,7 +253,8 @@ export function createV5StoryBookService({
     if (!row || row.hiddenAt) throw notFound();
     if (await ownerHidden(communityRepo, productId, row.subjectId)) throw notFound();
     if (await ownerPending(communityRepo, productId, row.subjectId)) throw notFound();
-    if (await pairBlocked(communityRepo, productId, viewerSubjectId, row.subjectId)) throw notFound();
+    // 차단한 사이면 공유 링크와 같은 답(404 share_unviewable), 차단 여부를 못 읽으면 로그인한 사람에게 열지 않는다(503).
+    await assertViewerAllowed({ communityRepo, productId }, row.subjectId, viewerSubjectId);
     return row;
   }
 

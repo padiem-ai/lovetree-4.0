@@ -767,11 +767,11 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
   assert.ok((await (await getOwn()).json()).extras.moments.aaaaaaaaaaa);
   await server.communityRepo.setMomentHidden({ productId: 'lovetree', subjectId: 'subject-a', treeId: key, momentId: 'aaaaaaaaaaa', hidden: false, actorSubjectId: 'subject-admin' });
 
-  // 차단: b 가 a 를 차단하면 b 의 공개 읽기는 403, 손님은 그대로 200.
+  // 차단: b 가 a 를 차단하면 b 의 공개 읽기는 404 share_unviewable(공유 링크 읽기와 같은 답), 손님은 그대로 200.
   await server.communityRepo.blockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
   res = await getShare(b);
-  assert.equal(res.status, 403);
-  assert.equal((await res.json()).error.code, 'tree_extras_blocked');
+  assert.equal(res.status, 404);
+  assert.equal((await res.json()).error.code, 'share_unviewable');
   assert.equal((await getShare(guest)).status, 200);
   await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-b', blockedSubjectId: 'subject-a' });
 

@@ -302,10 +302,12 @@ for (const [state, status, code] of [
   await communityRepo.createReport({...target,reportId:'review',reason:'확인',clientKey:'review-state'});
   await communityRepo.moderateReport({productId:PRODUCT,reportId:'review',status:'resolved',visibility:'hidden',actorSubjectId:'alice'});
  }
+ // 차단한 사이의 읽기는 공유 읽기와 같은 404 share_unviewable, 쓰기는 기존 403 community_blocked 를 유지한다.
+ const readStatus=state==='blocked'?404:status, readCode=state==='blocked'?'share_unviewable':code;
  for(const path of [...scopes,momentPath(mid)]){
   const result=await call(handle,'GET',path,viewer);
-  assert.equal(result.status,status);
-  assert.equal(result.body.error.code,code);
+  assert.equal(result.status,readStatus);
+  assert.equal(result.body.error.code,readCode);
  }
  for(const path of scopes)
   assert.equal((await call(handle,'POST',path,{...viewer,key:'social-after',body:{body:'새 댓글'}})).status,status);
