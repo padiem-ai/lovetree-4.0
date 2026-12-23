@@ -12,7 +12,8 @@ const Share=(()=>{
  const enc=encodeURIComponent;
  const sanctionErr=e=>{const code=String(e?.code||'');if(code!=='member_write_restricted'&&code!=='account_suspended')return false;if(!e.signaled&&typeof ServerApi==='object'&&ServerApi&&typeof ServerApi.notifySanction==='function')ServerApi.notifySanction(code,e?.status||403);return true};
  // 메모성 값(보드 글 · 실 까닭 · 접기 · 핀)을 뺀 사본
- const plainLooks=looks=>{const a=looks&&typeof looks==='object'?looks:{};const {fold,pins,whys,...rest}=a;if(!rest.board)return rest;const b={...rest.board,words:[],ties:(rest.board.ties||[]).map(t=>({...t,why:''}))};return {...rest,board:b}};
+ const withoutDayNotes=looks=>{const a=looks&&typeof looks==='object'?looks:{};const {dayNotes,...rest}=a;return rest};
+ const plainLooks=looks=>{const a=withoutDayNotes(looks);const {fold,pins,whys,...rest}=a;if(!rest.board)return rest;const b={...rest.board,words:[],ties:(rest.board.ties||[]).map(t=>({...t,why:''}))};return {...rest,board:b}};
  // 축하 모양이 아닐 때의 미리보기 그림: 어두운 바탕에 이름과 순간 수.
  function card(tree,name){
   const cv=document.createElement('canvas'),p=cv.getContext('2d');cv.width=1200;cv.height=630;
@@ -43,7 +44,7 @@ const Share=(()=>{
    // 4.1 공유 행(이미 있으면 그 shareId) + 축하 공유 상태 저장
    const sid=await account.shareTree(tree.key);
    if(id!==mark)return;
-   const st={template:skin||tree.skin||'mind',skin:skin||tree.skin||'mind',bare:!!bare,looks:bare?plainLooks(tree.looks):(tree.looks&&typeof tree.looks==='object'?tree.looks:{})};
+   const st={template:skin||tree.skin||'mind',skin:skin||tree.skin||'mind',bare:!!bare,looks:bare?plainLooks(tree.looks):withoutDayNotes(tree.looks)};
    if(f&&done){st.form=f;st.n=done.k;st.days=done.days}
    if(at)st.at=at;
    await account.saveShareState(sid,st);

@@ -1,0 +1,32 @@
+/* #3063 M4b 날짜 메모지: 달력 전체 보기의 날짜별 메모지. 주인만 보고, 44px 누름 칸·대비 4.5를 지킨다. */
+.cmGrid .cd .nt{position:absolute;right:2px;top:2px;z-index:2;min-width:8px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:#ffe04d;color:#1c1a12;font-size:10px;line-height:16px;font-weight:800;font-style:normal;text-align:center;box-shadow:0 0 0 1px #7b6b3466}
+.cmGrid .cd .nt[data-c="1"]{background:#ffb2c4}.cmGrid .cd .nt[data-c="2"]{background:#a8dfa0}.cmGrid .cd .nt[data-c="3"]{background:#a9cbff}
+.cmGrid .cd:not(.has){cursor:pointer}
+.calMonth .dayMemo{margin-top:10px;padding-top:8px;border-top:1px solid #e9dfd5;display:grid;gap:6px;min-width:0}
+.dmHead{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.dmHead b{font-size:13px;font-weight:800;line-height:1.3;color:#3a3024;white-space:nowrap}
+.dmOnly{flex:none;padding:3px 7px;border-radius:999px;background:#ffe3e8;color:#8a3a4a;font-size:11.5px;font-weight:760;line-height:1.25;white-space:nowrap}
+.dmCount{flex:none;font-size:12px;font-weight:700;color:#6b5b4a;font-variant-numeric:tabular-nums}
+.dmAdd{margin-left:auto;min-height:44px;padding:0 10px;border:1px solid #dcc9b4;border-radius:12px;background:#fffdf2;color:#4d3d16;font-family:inherit;font-size:12.5px;font-weight:740;line-height:1;white-space:nowrap;cursor:pointer}
+.dmMsg{margin:0;font-size:12.5px;line-height:1.35;font-weight:700;color:#a83248}
+.dmMsg:empty{display:none}
+.dmRow{display:grid;gap:6px;min-width:0;max-height:min(180px,26dvh);overflow:auto;padding:2px}
+.dmNone{margin:0;font-size:12.5px;line-height:1.35;font-weight:600;color:#6b5b4a}
+.dnote{display:grid;gap:4px;margin:0;padding:8px 10px;border-radius:8px;background:#fff3a6;color:#2b2613;box-shadow:0 2px 6px #5f451726;min-width:0}
+.dnote.c1{background:#ffd0dc}.dnote.c2{background:#cfeccb}.dnote.c3{background:#cfe3ff}
+.dnote p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.4;font-weight:650}
+.dmActs{display:flex;justify-content:flex-end;gap:4px;flex-wrap:wrap}
+.dmActs button,.dmSave,.dmCancel{min-height:44px;min-width:44px;padding:0 10px;border:1px solid #7b6b3440;border-radius:10px;background:#fffdf2;color:#4d3d16;font-family:inherit;font-size:12.5px;font-weight:740;line-height:1;white-space:nowrap;cursor:pointer}
+.dmActs .dmDel{color:#a83248}
+.dnote.editor{background:#fffdf2;border:1px solid #d8c8b3;box-shadow:none}
+.dnote.editor textarea{box-sizing:border-box;width:100%;min-height:62px;max-height:120px;resize:vertical;border:1px solid #d8c8b3;border-radius:8px;padding:6px 8px;background:#fff;color:#2b2613;font-family:inherit;font-size:13px;font-weight:650;line-height:1.4}
+.dnote.editor textarea::placeholder{color:#7d6f59}
+.dnote.editor .dmActs{justify-content:space-between}
+.dmAdd:disabled,.dmActs button:disabled,.dmSave:disabled,.dmCancel:disabled{opacity:.55;cursor:default}
+:host(.clean) .dmHead b,:host(.clean) .dmCount,:host(.clean) .dmNone{color:var(--ink)}
+:host(.clean) .dmOnly{background:var(--surface);color:var(--ink)}
+:host(.clean) .calMonth .dayMemo{border-top-color:var(--rule)}
+:host(.clean) .dnote,:host(.clean) .dnote.c1,:host(.clean) .dnote.c2,:host(.clean) .dnote.c3{background:var(--sheet,#1a1a1a);color:var(--ink);border:1px solid var(--rule);box-shadow:none}
+:host(.clean) .dmActs button,:host(.clean) .dmAdd,:host(.clean) .dmSave,:host(.clean) .dmCancel{background:var(--sheet);color:var(--ink);border-color:var(--rule)}
+:host(.clean) .dnote.editor textarea{background:var(--bg);color:var(--ink);border-color:var(--rule)}
+:host(.clean) .dmMsg{color:#ffb3c1}

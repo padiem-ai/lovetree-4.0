@@ -10,7 +10,8 @@ const Share=(()=>{
  const enc=encodeURIComponent;
  const sanctionErr=e=>{const code=String(e?.code||'');if(code!=='member_write_restricted'&&code!=='account_suspended')return false;if(!e.signaled&&typeof ServerApi==='object'&&ServerApi&&typeof ServerApi.notifySanction==='function')ServerApi.notifySanction(code,e?.status||403);return true};
  const phone=()=>matchMedia('(pointer:coarse)').matches&&typeof navigator.share==='function';
- const plainLooks=looks=>{const a=looks&&typeof looks==='object'?looks:{};const {fold,pins,whys,...rest}=a;if(!rest.board)return rest;const b={...rest.board,words:[],ties:(rest.board.ties||[]).map(t=>({...t,why:''}))};return {...rest,board:b}};
+ const withoutDayNotes=looks=>{const a=looks&&typeof looks==='object'?looks:{};const {dayNotes,...rest}=a;return rest};
+ const plainLooks=looks=>{const a=withoutDayNotes(looks);const {fold,pins,whys,...rest}=a;if(!rest.board)return rest;const b={...rest.board,words:[],ties:(rest.board.ties||[]).map(t=>({...t,why:''}))};return {...rest,board:b}};
  const noted=t=>!!(t&&t.mine&&(t.moments.some(m=>m.memo)||(t.looks&&t.looks.board&&t.looks.board.words&&t.looks.board.words.length)));
  const bareItems=tree=>tree.moments.filter(m=>!m.out).map(m=>({id:m.id,momentKey:m.momentKey,vertical:!!m.vertical,label:m.label||m.note||''}));
  async function open(tree,{skin='',at='',form='',bare=null,asked=false}={}){
@@ -23,6 +24,8 @@ const Share=(()=>{
   const done=f?Cheer.marks(tree).at(-1):null,line=done?T('inNDays2',{n:done.k,d:done.days}):'',name=line||(play&&Arcade.displayName(tree.play))||tree.name;
   const has=noted(tree),pub=has&&tree.memoOpen===true;
   if(pub)bare=false;else if(bare==null)bare=true;
+  // 고르는 칸에서 영상만(기본 선택 포함)일 때만 서버가 메모를 빼는 링크를 만든다. 칸이 없거나 메모도 함께면 지금 길이다.
+  const video=has&&!pub&&!!bare;
   const memo=$('shareMemo'),bareBox=$('shareBare'),openNote=$('shareMemoOpen'),offBtn=$('shareMemoOff');
   if(memo)memo.hidden=!has;
   if(bareBox)bareBox.hidden=!has||pub;
@@ -61,16 +64,16 @@ const Share=(()=>{
    // 심지 않은 놀이는 그 놀이로, 받은 트리는 받은 주소 그대로 보낸다(내 공유를 새로 만들지 않는다).
    if(!tree.key){now.url=Invite.link(play,items[0]);box.classList.remove('busy');return}
    if(!tree.mine){now.url=/^[A-Za-z0-9_-]{20,64}$/.test(tree.key)?cardOf(tree.key):urlOf(tree.key);box.classList.remove('busy');return}
-   const sid=await account.shareTree(tree.key);
+   const sid=await account.shareTree(tree.key,...(video?['video']:[]));
    if(id!==mark)return;
-   const st={template:drawSkin,skin:drawSkin,bare:!!bare,looks:bare?plainLooks(tree.looks):(tree.looks&&typeof tree.looks==='object'?tree.looks:{})};
+   const st={template:drawSkin,skin:drawSkin,bare:!!bare,looks:bare?plainLooks(tree.looks):withoutDayNotes(tree.looks)};
    if(f&&done){st.form=f;st.n=done.k;st.days=done.days}
    if(at)st.at=at;
    told=Invite.said();
    await account.saveShareState(sid,told?{...st,playData:{about:told}}:st);
    if(id!==mark)return;
    shareId=sid;now.st=st;now.url=cardOf(sid);if(revokeBtn)revokeBtn.hidden=false;box.classList.remove('busy')
-  }catch(e){if(id===mark){box.classList.remove('busy');box.close();if(sanctionErr(e))return;LT.toast(T('pleaseTryAgain'))}}
+  }catch(e){if(id===mark){box.classList.remove('busy');box.close();if(sanctionErr(e))return;const said=video&&Number(e?.status)===503&&typeof e?.detail?.message==='string'?e.detail.message.trim():'';LT.toast(said||T('pleaseTryAgain'))}}
  }
  // 고친 한마디를 링크 미리보기의 설명에도 남긴다. 못 남겨도 함께 가는 글과 주소는 그대로다.
  async function tell(){

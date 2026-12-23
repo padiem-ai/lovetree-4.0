@@ -51,14 +51,16 @@ function rejectUnsafe(value, depth = 0) {
   throw invalidState();
 }
 
-function videoState(row) {
-  if (!row) return row;
-  return { ...row, bare: true, looks: bareLooks(row.looks) };
+function withoutDayNotes(looks) {
+  if (!isPlainObject(looks)) return {};
+  const out = clone(looks);
+  delete out.dayNotes;
+  return out;
 }
 
 function bareLooks(looks) {
   if (!isPlainObject(looks)) return {};
-  const out = clone(looks);
+  const out = withoutDayNotes(looks);
   delete out.fold; delete out.pins; delete out.whys;
   if (isPlainObject(out.board)) {
     const board = { ...out.board, words: [] };
@@ -66,6 +68,16 @@ function bareLooks(looks) {
     out.board = board;
   }
   return out;
+}
+
+function publicState(row) {
+  if (!row) return row;
+  return { ...row, looks: withoutDayNotes(row.looks) };
+}
+
+function videoState(row) {
+  if (!row) return row;
+  return { ...row, bare: true, looks: bareLooks(row.looks) };
 }
 
 function cleanState(raw) {
@@ -112,7 +124,7 @@ function cleanState(raw) {
     if (!isPlainObject(raw.looks)) throw invalidState();
     rejectUnsafe(raw.looks);
     if (byteLength(raw.looks) > V5_SHARE_STATE_LIMITS.looksBytes) throw stateTooLarge();
-    looks = bare ? bareLooks(raw.looks) : clone(raw.looks);
+    looks = bare ? bareLooks(raw.looks) : withoutDayNotes(raw.looks);
   }
   if (byteLength({ at, room, looks }) > V5_SHARE_STATE_LIMITS.stateBytes) throw stateTooLarge();
   return { form, n, days, template, skin, play, bare, playData, at, room, looks };
@@ -154,7 +166,7 @@ export function createV5ShareStateService({
       }
       const saved = await repo.save({ productId, shareId: body.shareId, subjectId, state });
       if (saved.missing) throw unavailable();
-      return { shareState: share.mode === 'video' ? videoState(saved.state) : saved.state };
+      return { shareState: share.mode === 'video' ? videoState(saved.state) : publicState(saved.state) };
     },
     // 공개 읽기: 4.x 공개 규칙(비공개·숨김·제재·차단·탈퇴 막힘, 취소 410).
     async readPublic({ shareId, viewerSubjectId = null }) {
@@ -174,7 +186,7 @@ export function createV5ShareStateService({
       if (!tree) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
       const row = await repo.get({ productId, shareId: share.shareId });
       if (!row) throw new ApiError(404, 'share_state_not_found', '공유 상태를 찾을 수 없어요.');
-      return { owner: viewerSubjectId === share.subjectId, shareState: share.mode === 'video' ? videoState(row) : row };
+      return { owner: viewerSubjectId === share.subjectId, shareState: share.mode === 'video' ? videoState(row) : publicState(row) };
     }
   };
 }

@@ -1863,3 +1863,170 @@ test('#3063 쓰기 거절 신호: http 가 제재 코드에만 신호를 보내�
   failRule = (path) => path === '/api/v5/people' ? 500 : 0;
   await assert.rejects(() => b.call('person', { person: 'karina' }), (e) => String(e.message) === '500');
 });
+
+// #3063 날짜 메모지(looks.dayNotes)는 주인만 본다 — 공개 읽기·공유 상태·이야기책·담아 가기·다른 회원·손님.
+test('#3063 날짜 메모지는 주인만 본다: 공개 읽기·메모 연 공유·영상만 공유·5 공유 상태·이야기책·담아 가기·다른 회원·손님에 표시 글이 0이다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const b = await boot(server.origin); await b.login('subject-b'); await b.call('current');
+  const guest = await boot(server.origin);
+  const SECRET = 'DAYNOTE-MARKER-...';
+  const key = (await a.call('save', { tree: { name: '날짜 메모지 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } })).key;
+  const putExtra = (extras) => a.context.fetch('/api/v5/tree-extras', {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ treeId: key, extras })
+  });
+  const write = await putExtra({
+    memoOpen: false, looks: { memoView: 'letter', fold: { aaaaaaaaaaa: 'o' }, dayNotes: { '2026-12-05': [{ t: SECRET, c: 1 }] } },
+    moments: { aaaaaaaaaaa: { memo: '공개 메모' } }
+  });
+  assert.equal(write.status, 200);
+  const owner = await (await a.context.fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key))).text();
+  assert.ok(owner.includes(SECRET), '주인은 자기 날짜 메모지를 읽는다');
+  assert.ok(owner.includes('"dayNotes"'), '주인 응답에는 dayNotes 칸이 있다');
+  const memoShare = await a.api.shareTree(key);
+  assert.match(memoShare, /^[\w-]{20,64}$/);
+  const videoShare = 'videoShare' + 'D'.repeat(20);
+  const videoRow = await server.shareRepo.create({
+    productId: 'lovetree', shareId: videoShare, subjectId: 'subject-a', treeId: key,
+    entryMomentId: 'aaaaaaaaaaa', view: 'book', mode: 'video', momentCount: 1
+  });
+  assert.equal(videoRow.mode, 'video');
+  server.communityRepo.seedShares(await server.shareRepo.list({ productId: 'lovetree', subjectId: 'subject-a' }));
+  const getText = async (who, path) => {
+    const res = await who.context.fetch(path);
+    assert.equal(res.status, 200, 'GET ' + path);
+    return res.text();
+  };
+  const noSecret = (text, who, what) => assert.equal(text.includes(SECRET), false, who + ' ' + what + ' 에 날짜 메모지 표시 글 0');
+
+  for (const open of [false, true]) {
+    assert.equal((await putExtra({ memoOpen: open })).status, 200);
+    for (const sid of [memoShare, videoShare]) {
+      for (const [who, name] of [[b, '다른 회원'], [guest, '손님']]) {
+        const extrasText = await getText(who, '/api/v5/tree-extras?shareId=' + encodeURIComponent(sid));
+        noSecret(extrasText, name, (open ? '메모 연 ' : '메모 닫은 ') + (sid === videoShare ? '영상만 공유' : '공유') + ' tree-extras');
+        const extras = JSON.parse(extrasText).extras;
+        assert.equal('dayNotes' in extras.looks, false, name + ': 공개 looks 에 dayNotes 칸이 없다');
+        if (open && sid !== videoShare) assert.equal(extras.moments.aaaaaaaaaaa.memo, '공개 메모', '메모를 연 공유에서는 공개한 순간 메모가 보인다');
+        else assert.equal(extras.moments.aaaaaaaaaaa.memo, undefined);
+        const shareText = await getText(who, '/api/public/shares/' + encodeURIComponent(sid));
+        noSecret(shareText, name, '공개 공유 읽기');
+      }
+    }
+  }
+  for (const sid of [memoShare, videoShare]) {
+    const videoText = await getText(guest, '/api/public/shares/' + encodeURIComponent(videoShare));
+    noSecret(videoText, '손님', '영상만 공유 읽기');
+  }
+  const guestOwn = await guest.context.fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key));
+  assert.equal(guestOwn.status, 401);
+  noSecret(await guestOwn.text(), '손님', '내 트리 번호 읽기');
+  const otherOwn = await b.context.fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key));
+  assert.equal(otherOwn.status, 403);
+  noSecret(await otherOwn.text(), '다른 회원', '내 트리 번호 읽기');
+
+  // 5 공유 상태: 보내도 저장하지 않고, 이미 저장된 옛 줄에 들어 있어도 읽을 때 빠진다.
+  const putState = (shareId, state) => a.context.fetch('/api/v5/share-state', {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ shareId, state })
+  });
+  for (const [shareId, bare] of [[memoShare, false], [videoShare, false]]) {
+    const res = await putState(shareId, {
+      form: 'heart', n: 30, days: 5, template: 'mind', skin: 'mind', bare,
+      looks: { memoView: 'letter', fold: { aaaaaaaaaaa: 'o' }, board: { words: ['보드 글'] }, dayNotes: { '2026-12-05': [{ t: SECRET, c: 2 }] } }
+    });
+    assert.equal(res.status, 200);
+    const text = await res.text();
+    noSecret(text, '주인', '공유 상태 저장 응답');
+    assert.equal('dayNotes' in JSON.parse(text).shareState.looks, false);
+  }
+  noSecret(JSON.stringify(server.shareStateRepo.all()), '서버', '공유 상태 저장소');
+  for (const [who, name] of [[a, '주인'], [b, '다른 회원'], [guest, '손님']]) {
+    const text = await getText(who, '/api/v5/share-state?shareId=' + encodeURIComponent(memoShare));
+    noSecret(text, name, '공유 상태 읽기');
+    assert.equal('dayNotes' in JSON.parse(text).shareState.looks, false);
+  }
+  const oldRow = await server.shareStateRepo.get({ productId: 'lovetree', shareId: memoShare });
+  await server.shareStateRepo.save({
+    productId: 'lovetree', shareId: memoShare, subjectId: 'subject-a',
+    state: { ...oldRow, looks: { ...oldRow.looks, dayNotes: { '2026-12-05': [{ t: SECRET, c: 0 }] } } }
+  });
+  for (const [who, name] of [[a, '주인'], [b, '다른 회원'], [guest, '손님']]) {
+    const text = await getText(who, '/api/v5/share-state?shareId=' + encodeURIComponent(memoShare));
+    noSecret(text, name, '옛 공유 상태 읽기');
+  }
+
+  // 이야기책: 보내기 응답·목록·열기에 표시 글이 없다.
+  const storyRes = await a.context.fetch('/api/v5/story-books', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ treeId: key, memoIds: ['aaaaaaaaaaa'] })
+  });
+  assert.equal(storyRes.status, 201);
+  const storyText = await storyRes.text();
+  noSecret(storyText, '주인', '이야기책 보내기');
+  const bookId = JSON.parse(storyText).book.bookId;
+  noSecret(await getText(a, '/api/v5/story-books'), '주인', '이야기책 목록');
+  noSecret(await getText(guest, '/api/v5/story-books/' + encodeURIComponent(bookId)), '손님', '이야기책 열기');
+  noSecret(await getText(b, '/api/v5/story-books/' + encodeURIComponent(bookId)), '다른 회원', '이야기책 열기');
+
+  // 담아 가기: 남의 공개 트리를 담은 응답과 새 트리 전용 값에 표시 글이 없다.
+  const wsB = await (await b.context.fetch('/api/workspace?features=bound-writes,delta-writes')).json();
+  const takeRes = await b.context.fetch('/api/visits/' + encodeURIComponent(memoShare) + '/tree/save', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': 'date-note-take-1' },
+    body: JSON.stringify({ expectedSubject: wsB.subject, expectedRevision: wsB.revision, allowDuplicate: true })
+  });
+  assert.equal(takeRes.status, 200);
+  const takeText = await takeRes.text();
+  noSecret(takeText, '다른 회원', '담아 가기 응답');
+  const takenKey = JSON.parse(takeText).treeId;
+  assert.match(takenKey, /^visit-/);
+  const takenExtras = await getText(b, '/api/v5/tree-extras?treeId=' + encodeURIComponent(takenKey));
+  noSecret(takenExtras, '다른 회원', '담은 트리 전용 값');
+  noSecret(JSON.stringify(await server.workspace('subject-b')), '담은 트리 작업 기록');
+});
+
+// #3063 날짜 메모지 저장: dayNotes 칸만 보내면 다른 꾸미기를 지키고, 꾸미기만 보내면 날짜 메모지를 지킨다. 하루 5장·한 장 200자·트리 400장.
+test('#3063 날짜 메모지 저장: 서로 다른 기기의 꾸미기와 날짜 메모지가 덮이지 않고, 하루 5장·한 장 200자·트리 400장을 지킨다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' });
+  t.after(() => server.close());
+  const a = await boot(server.origin); await a.login(); await a.call('current');
+  const key = (await a.call('save', { tree: { name: '메모지 저장 트리', skin: 'mind', moments: [moment('aaaaaaaaaaa')] } })).key;
+  const put = (extras) => a.context.fetch('/api/v5/tree-extras', {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ treeId: key, extras })
+  });
+  const read = async () => (await (await a.context.fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(key))).json()).extras;
+  const day1 = { '2026-12-05': [{ t: '첫 메모지', c: 0 }] };
+  assert.equal((await put({ looks: { board: { tone: 1, words: ['보드'] }, dayNotes: day1 } })).status, 200);
+  // 다른 기기가 날짜 메모지만 바꾼다: 보드 꾸미기는 그대로다.
+  assert.equal((await put({ looks: { dayNotes: { '2026-12-05': [{ t: '고친 메모지', c: 2 }] } } })).status, 200);
+  let ex = await read();
+  assert.deepEqual([ex.looks.board, ex.looks.dayNotes['2026-12-05'][0]], [{ tone: 1, words: ['보드'] }, { t: '고친 메모지', c: 2 }]);
+  // 다른 기기가 꾸미기만 바꾼다: 날짜 메모지는 그대로다.
+  assert.equal((await put({ looks: { board: { tone: 4, words: ['바뀐 보드'] } } })).status, 200);
+  ex = await read();
+  assert.deepEqual([ex.looks.board, ex.looks.dayNotes['2026-12-05'][0]], [{ tone: 4, words: ['바뀐 보드'] }, { t: '고친 메모지', c: 2 }]);
+  // 다른 기기가 날짜 메모지 없이 통째 looks 를 보내도 날짜 메모지는 남는다.
+  assert.equal((await put({ looks: { memoView: 'stick', board: { tone: 5 } } })).status, 200);
+  ex = await read();
+  assert.deepEqual([ex.looks.memoView, ex.looks.board.tone, ex.looks.dayNotes['2026-12-05'][0].t], ['stick', 5, '고친 메모지']);
+  // 하루 5장까지 받고 6장째는 거절한다.
+  const five = Array.from({ length: 5 }, (_, i) => ({ t: '메모지 ' + (i + 1), c: i % 4 }));
+  assert.equal((await put({ looks: { dayNotes: { '2026-12-05': five } } })).status, 200);
+  let bad = await put({ looks: { dayNotes: { '2026-12-05': [...five, { t: '여섯째', c: 0 }] } } });
+  assert.equal(bad.status, 400);
+  // 한 장 200자까지 받고 201자는 거절한다.
+  assert.equal((await put({ looks: { dayNotes: { '2026-12-05': [{ t: '가'.repeat(200), c: 0 }] } } })).status, 200);
+  bad = await put({ looks: { dayNotes: { '2026-12-05': [{ t: '가'.repeat(201), c: 0 }] } } });
+  assert.equal(bad.status, 400);
+  // 트리 전체 400장까지 받고 401장째는 거절한다(80일 × 5장 = 400, 81일째).
+  const map = {};
+  for (let d = 1; d <= 80; d += 1) {
+    const day = '2027-' + String(Math.floor((d - 1) / 28) + 1).padStart(2, '0') + '-' + String(((d - 1) % 28) + 1).padStart(2, '0');
+    map[day] = Array.from({ length: 5 }, (_, i) => ({ t: '같이 ' + d + '-' + i, c: i % 4 }));
+  }
+  assert.equal((await put({ looks: { dayNotes: map } })).status, 200);
+  bad = await put({ looks: { dayNotes: { ...map, '2027-04-01': [{ t: '넘는 메모지', c: 0 }] } } });
+  assert.equal(bad.status, 400);
+  ex = await read();
+  assert.equal(Object.values(ex.looks.dayNotes).reduce((n, list) => n + list.length, 0), 400);
+});

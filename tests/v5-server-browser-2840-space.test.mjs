@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, VIDEO, device, page, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -217,4 +217,262 @@ test('#3063 5 의 담기는 그대로다: 하트를 먼저 골라 두고 5.1 의
   const dev = await device(browser, server.origin, { width: 390 }), p = dev.p;
   await dev.go('/v5/space'); await up(p); await p.evaluate(() => Composer.open()); await typeLink(p); await p.locator('#tap').click();
   assert.deepEqual(await p.evaluate(() => [!!document.getElementById('capSay'), !!document.getElementById('spMe'), !!document.getElementById('seeNew'), document.querySelector('#pick button').getAttribute('aria-pressed')]), [false, false, false, 'true']);
+});
+
+// #3115 유튜브가 아닌 순간(직접 올린 사진·영상, 다른 사이트 링크, 글만 있는 순간)이 5.1 모든 자리에서 보이고 저장에 남는다.
+const OTHER_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAUAAAAC0CAIAAABqhmJGAAAACXBIWXMAAAABAAAAAQBPJcTWAAACKUlEQVR4nO3TQQ3AIADAQEhmDnXIw8488CFN7hT007n2GUDT9zoAuGdgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCMrh9HmAR9Ow0xjAAAAABJRU5ErkJggg==', 'base64');
+const OTHER_MP4 = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAPWbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAggAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAwF0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAggAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAKAAAABaAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAIIAAAEAAABAAAAAAJ5bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAyAAAAGgBVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAACJG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAeRzdGJsAAAAwHN0c2QAAAAAAAAAAQAAALBhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAKAAWgBIAAAASAAAAAAAAAABFExhdmM2Mi44LjEwMCBsaWJ4MjY0AAAAAAAAAAAAAAAAGP//AAAANmF2Y0MBZAAL/+EAGWdkAAus2UKN+TARAAADAAEAAAMAMg8UKZYBAAZo6+PLIsD9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAANs4AAAAAAAAAGHN0dHMAAAAAAAAAAQAAAA0AAAIAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAB4Y3R0cwAAAAAAAAANAAAAAQAABAAAAAABAAAKAAAAAAEAAAQAAAAAAQAAAAAAAAABAAACAAAAAAEAAAoAAAAAAQAABAAAAAABAAAAAAAAAAEAAAIAAAAAAQAACgAAAAABAAAEAAAAAAEAAAAAAAAAAQAAAgAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAA0AAAABAAAASHN0c3oAAAAAAAAAAAAAAA0AAALkAAAADwAAAA0AAAAMAAAADAAAABUAAAAPAAAADAAAAAwAAAAVAAAADwAAAAwAAAAMAAAAFHN0Y28AAAAAAAAAAQAABAYAAABhdWR0YQAAAFltZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAACxpbHN0AAAAJKl0b28AAAAcZGF0YQAAAAEAAAAATGF2ZjYyLjEuMTAzAAAACGZyZWUAAAOYbWRhdAAAAq4GBf//qtxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjUgcjMyMjIgYjM1NjA1YSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0xIHJlZj0zIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDM6MHgxMTMgbWU9aGV4IHN1Ym1lPTcgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTEgOHg4ZGN0PTEgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz0zIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MyBiX3B5cmFtaWQ9MiBiX2FkYXB0PTEgYl9iaWFzPTAgZGlyZWN0PTEgd2VpZ2h0Yj0xIG9wZW5fZ29wPTAgd2VpZ2h0cD0yIGtleWludD0yNTAga2V5aW50X21pbj0yNSBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTQwIHJjPWNyZiBtYnRyZWU9MSBjcmY9MjMuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAAC5liIQAO//+906/AptUwioDklcK9sqkJlm5U3w+xrIXRFB/V9oF6AVQACPA6vyBAAAAC0GaJGxDf/6nhAHHAAAACUGeQniF/wDzgQAAAAgBnmF0Qr8BUwAAAAgBnmNqQr8BUwAAABFBmmhJqEFomUwIZ//+nhAGzQAAAAtBnoZFESwv/wDzgQAAAAgBnqV0Qr8BUwAAAAgBnqdqQr8BUwAAABFBmqxJqEFsmUwIV//+OEAaMAAAAAtBnspFFSwv/wDzgQAAAAgBnul0Qr8BUwAAAAgBnutqQr8BUw==', 'base64');
+const OTHER_PHOTO_ID = '11111111-1111-4111-8111-111111111111';
+const OTHER_VIDEO_ID = '22222222-2222-4222-8222-222222222222';
+const otherStamp = '2026-12-01T00:00:00.000Z';
+const otherTreeDoc = (origin) => ({
+  id: 'other-tree-01', subject: '여러 순간', title: '여러 순간 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: otherStamp, updatedAt: otherStamp,
+  moments: [
+    { id: 'other-photo-01', parentId: null, title: '올린 사진 순간', note: '사진 한마디', emotion: '설렘', date: '2026-12-01', url: origin + '/api/media/' + OTHER_PHOTO_ID + '.jpg', mediaMetadata: { title: '올린 사진 순간', width: 320, height: 180 }, links: [], createdAt: otherStamp, relation: '' },
+    { id: 'other-video-01', parentId: 'other-photo-01', title: '올린 영상 순간', note: '영상 한마디', emotion: '설렘', date: '2026-12-02', url: origin + '/api/media/' + OTHER_VIDEO_ID + '.mp4', mediaMetadata: { title: '올린 영상 순간', width: 160, height: 90 }, links: [], createdAt: otherStamp, relation: '' },
+    { id: 'other-yt-00001', parentId: 'other-video-01', title: '유튜브 순간', note: '유튜브 한마디', emotion: '설렘', date: '2026-12-03', url: 'https://www.youtube.com/watch?v=' + VIDEO, links: [], createdAt: otherStamp, relation: '' },
+    { id: 'other-link-01', parentId: 'other-yt-00001', title: '다른 사이트 순간', note: '링크 한마디', emotion: '설렘', date: '2026-12-04', url: 'https://example.com/stage/123', links: [], createdAt: otherStamp, relation: '' },
+    { id: 'other-vimeo-01', parentId: 'other-link-01', title: '비메오 순간', note: '비메오 한마디', emotion: '설렘', date: '2026-12-05', url: 'https://vimeo.com/123456789', platform: 'vimeo', videoId: '123456789', links: [], createdAt: otherStamp, relation: '' },
+    { id: 'other-text-01', parentId: 'other-vimeo-01', title: '글만 남긴 순간', note: '글로만 남긴 한마디', emotion: '설렘', date: '2026-12-06', url: '', links: [], createdAt: otherStamp, relation: '' }
+  ]
+});
+const OTHER_KEYS = ['other-photo-01', 'other-video-01', 'other-yt-00001', 'other-link-01', 'other-vimeo-01', 'other-text-01'];
+const otherMediaRoute = async (ctx) => {
+  await ctx.route('**/api/media/**', (route) => {
+    const url = route.request().url();
+    if (/\.mp4(?:$|\?)/.test(url)) return route.fulfill({ status: 200, contentType: 'video/mp4', body: OTHER_MP4 });
+    return route.fulfill({ status: 200, contentType: 'image/png', body: OTHER_PNG });
+  });
+};
+
+test('#3115 유튜브가 아닌 순간: 모든 모양·목록·자세히·공간·이야기책에서 보이고, 순서·메모 저장에도 칸이 남는다(360·390·768·1366, 남의 트리·손님)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const seed = await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-a', doc: { version: 1, prefs: {}, trees: [otherTreeDoc(server.origin)] }, expectedRevision: 0, clientKey: 'other-seed', requestHash: 'other-seed' });
+  assert.equal(seed.status, 'saved');
+  const owner = await device(browser, server.origin, { width: 1366 });
+  const { p } = owner;
+  await otherMediaRoute(owner.ctx);
+  const treeOf = () => p.evaluate(() => TreePage.tree.moments.map((m) => ({ key: m.momentKey, kind: m.kind || 'youtube', id: m.id, url: m.url || '', openUrl: m.openUrl || '', title: m.videoTitle || '', note: m.note || '' })));
+  const openTree = async (v, target) => {
+    await v.go('/v51/tree?t=' + encodeURIComponent(target || 'other-tree-01'));
+    await v.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up') && !document.getElementById('treePage').hidden, null, { timeout: 20000 });
+    await v.p.waitForTimeout(250);
+  };
+  const wear = async (v, id) => {
+    await v.p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, id);
+    await v.p.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id, { timeout: 6000 });
+    await v.p.waitForTimeout(140);
+  };
+  await openTree(owner);
+  const got = await treeOf();
+  assert.deepEqual(got.map((m) => m.key), OTHER_KEYS, '유튜브가 아닌 순간이 트리에서 빠지지 않는다');
+  assert.deepEqual(got.map((m) => m.kind), ['photo', 'video', 'youtube', 'link', 'vimeo', 'text'], '종류마다 하나씩');
+  assert.equal(got[0].url, server.origin + '/api/media/' + OTHER_PHOTO_ID + '.jpg', '주인은 올린 사진 주소를 받는다');
+  assert.equal(got[1].url, server.origin + '/api/media/' + OTHER_VIDEO_ID + '.mp4', '주인은 올린 영상 주소를 받는다');
+  assert.equal(got[3].openUrl, 'https://example.com/stage/123', '다른 사이트 링크');
+  assert.equal(got[4].openUrl, 'https://vimeo.com/123456789', '다른 사이트 영상 주소');
+  assert.equal(got[5].url, '', '글만 있는 순간은 주소가 없다');
+
+  // 순간 자세히(왼쪽 자리): 사진은 주인에게 실제 파일로 보이고, 깨진 그림이 아니다.
+  await p.evaluate(() => TreePage.show('other-photo-01'));
+  await p.waitForFunction(() => { const i = document.querySelector('#seeStill img'); return i && i.complete && i.naturalWidth > 0 && i.src.includes('/api/media/'); }, null, { timeout: 8000 });
+  await p.evaluate(() => TreePage.play('other-photo-01'));
+  await p.waitForFunction(() => { const i = document.querySelector('#seeSlot .ltMedia-photo img'); return i && i.complete && i.naturalWidth > 0 && i.src.includes('/api/media/'); }, null, { timeout: 8000 });
+  assert.equal(await p.locator('#seeOut').isHidden(), true, '올린 사진에는 바깥 사이트 단추가 없다');
+
+  // 올린 영상: 4.1 처럼 영상으로 튼다.
+  await p.evaluate(() => TreePage.play('other-video-01'));
+  await p.waitForFunction(() => { const v = document.querySelector('#seeSlot video.ltMediaVideo'); return v && v.src.includes('/api/media/') && v.controls && v.readyState >= 1; }, null, { timeout: 8000 });
+
+  // 다른 사이트 링크·다른 사이트 영상: 그 사이트로 가는 단추.
+  await p.evaluate(() => TreePage.play('other-link-01'));
+  await p.waitForFunction(() => document.querySelector('#seeSlot .ltMedia-link a.ltMediaOpen')?.href === 'https://example.com/stage/123', null, { timeout: 8000 });
+  assert.match(await p.locator('#seeSlot .ltMediaOpen').textContent(), /원본 사이트에서 보기/);
+  assert.equal(await p.locator('#seeOut').getAttribute('href'), 'https://example.com/stage/123', '자세히 자리에도 사이트 단추');
+  await p.evaluate(() => TreePage.play('other-vimeo-01'));
+  await p.waitForFunction(() => document.querySelector('#seeSlot .ltMedia-vimeo a.ltMediaOpen')?.href === 'https://vimeo.com/123456789', null, { timeout: 8000 });
+
+  // 글만 있는 순간: 빈칸이 아니라 글이 보인다.
+  await p.evaluate(() => TreePage.play('other-text-01'));
+  await p.waitForFunction(() => /글로만 남긴 한마디/.test(document.querySelector('#seeSlot .ltMedia-text')?.textContent || ''), null, { timeout: 8000 });
+  assert.equal(await p.locator('#seeOut').isHidden(), true, '글만 있는 순간에는 바깥 단추가 없다');
+
+  // 순간 목록 보기: 여섯 순간이 모두 줄에 있고 사진·영상·링크·글 자리가 깨지지 않는다.
+  await wear(owner, 'list');
+  const listInfo = await p.evaluate(() => {
+    const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
+    const rows = [...root.querySelectorAll('ol li [data-pick]')];
+    const imgs = [...root.querySelectorAll('img')];
+    return { rows: rows.length, text: rows.map((b) => b.textContent), broken: imgs.filter((i) => i.complete && i.naturalWidth === 0).length };
+  });
+  assert.equal(listInfo.rows, 6, '목록에 여섯 순간');
+  const listSel = await p.evaluate(() => TreePage.at);
+  const listNotes = ['사진 한마디', '영상 한마디', '유튜브 한마디', '링크 한마디', '비메오 한마디', '글로만 남긴 한마디'];
+  for (let i = 0; i < listNotes.length; i += 1) if (i !== listSel) assert.ok(listInfo.text.some((t) => t.includes(listNotes[i])), '목록에 ' + listNotes[i]);
+  assert.equal(listInfo.broken, 0, '목록에 깨진 그림 0');
+
+  // 모든 모양: 빈칸·깨진 그림 없이 그려진다.
+  const shapeFails = [];
+  const shapes = await p.evaluate(() => Object.keys(SHAPES));
+  for (const id of shapes) {
+    await wear(owner, id);
+    await p.waitForTimeout(120);
+    const info = await p.evaluate(() => {
+      const host = document.getElementById('treeShape'), box = host.querySelector('.limeBox');
+      const root = box?.shadowRoot || host;
+      const imgs = [...root.querySelectorAll('img')];
+      return {
+        blank: root.children.length === 0 && root.textContent.trim() === '',
+        nodes: root.querySelectorAll('*').length,
+        imgs: imgs.length,
+        broken: imgs.filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.src.slice(0, 50)),
+        emptySrc: imgs.filter((i) => !i.getAttribute('src')).length,
+        picks: root.querySelectorAll('[data-pick]').length,
+        text: root.textContent.trim().length
+      };
+    });
+    if (info.blank || info.broken.length || info.emptySrc || !info.nodes) shapeFails.push([id, info]);
+  }
+  assert.deepEqual(shapeFails, [], '모든 모양: 빈칸·깨진 그림 0 — ' + JSON.stringify(shapeFails));
+
+  // 360·390·768·1366: 트리 화면과 목록에서 넘침 0, 여섯 순간 모두 보인다.
+  const widthFails = [];
+  for (const [width, height] of [[360, 740], [390, 844], [768, 1024], [1366, 900]]) {
+    await p.setViewportSize({ width, height });
+    await openTree(owner);
+    await wear(owner, 'list');
+    const gotW = await p.evaluate(() => {
+      const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
+      const rows = root.querySelectorAll('ol li [data-pick]').length;
+      const imgs = [...root.querySelectorAll('img')];
+      return { rows, broken: imgs.filter((i) => i.complete && i.naturalWidth === 0).length, over: document.documentElement.scrollWidth - innerWidth, shapeOver: document.getElementById('treeShape').scrollWidth - document.getElementById('treeShape').clientWidth };
+    });
+    if (gotW.rows !== 6 || gotW.broken || gotW.over > 1 || gotW.shapeOver > 1) widthFails.push([width, gotW]);
+  }
+  assert.deepEqual(widthFails, [], '네 너비: 여섯 순간·넘침 0 — ' + JSON.stringify(widthFails));
+  await p.setViewportSize({ width: 1366, height: 900 });
+
+  // 가장 중요한 것: 5.1 에서 순서를 바꾸고 메모를 고쳐도 유튜브가 아닌 순간의 저장 문서 칸이 그대로 남는다.
+  await openTree(owner);
+  const docTree = async () => (await server.workspace('subject-a')).doc.trees.find((t) => t.id === 'other-tree-01');
+  const beforeTree = structuredClone(await docTree());
+  const nonYt = (tree) => Object.fromEntries(tree.moments.filter((m) => m.id !== 'other-yt-00001').map((m) => [m.id, m]));
+  await p.evaluate(async () => { const keys = TreePage.tree.moments.map((m) => m.momentKey).slice().reverse(); await account.order(TreePage.tree.key, keys); });
+  await p.waitForTimeout(250);
+  const afterOrder = await docTree();
+  assert.equal(afterOrder.moments.length, beforeTree.moments.length, '순서를 바꿔도 순간 수가 그대로다');
+  assert.deepEqual(nonYt(afterOrder), nonYt(beforeTree), '순서를 바꿔도 유튜브가 아닌 순간의 칸이 그대로다');
+  assert.ok(afterOrder.moments.some((m) => m.id === 'other-photo-01' && m.url.includes('/api/media/' + OTHER_PHOTO_ID + '.jpg')), '올린 사진 주소가 남는다');
+  assert.ok(afterOrder.moments.some((m) => m.id === 'other-vimeo-01' && m.platform === 'vimeo' && m.videoId === '123456789'), '비메오 출처 칸이 남는다');
+
+  await openTree(owner);
+  assert.deepEqual((await treeOf()).map((m) => m.key).sort(), OTHER_KEYS.slice().sort(), '순서를 바꾼 뒤 다시 열어도 여섯 순간');
+  const memoOk = await p.evaluate(async () => await Memo.put(TreePage.tree, TreePage.find('other-photo-01'), '사진 메모 고침', []));
+  assert.equal(memoOk, true, '유튜브가 아닌 순간에도 메모를 고친다');
+  await p.waitForFunction(async () => { const ex = (await (await fetch('/api/v5/tree-extras?treeId=other-tree-01')).json()).extras; return ex?.moments?.['other-photo-01']?.memo === '사진 메모 고침'; }, null, { timeout: 8000 });
+  const memoOk2 = await p.evaluate(async () => await Memo.put(TreePage.tree, TreePage.find('other-yt-00001'), '유튜브 메모 고침', []));
+  assert.equal(memoOk2, true);
+  await p.waitForTimeout(200);
+  const afterMemo = await docTree();
+  assert.equal(afterMemo.moments.length, beforeTree.moments.length, '메모를 고쳐도 순간 수가 그대로다');
+  assert.deepEqual(nonYt(afterMemo), nonYt(beforeTree), '메모를 고쳐도 유튜브가 아닌 순간의 칸이 그대로다');
+  const ex = await p.evaluate(async () => (await (await fetch('/api/v5/tree-extras?treeId=other-tree-01')).json()).extras);
+  assert.equal(ex.moments['other-photo-01'].memo, '사진 메모 고침', '고친 메모가 저장된다');
+  await openTree(owner);
+  assert.deepEqual((await treeOf()).map((m) => m.key).sort(), OTHER_KEYS.slice().sort(), '메모를 고친 뒤 다시 열어도 여섯 순간');
+
+  // 나의 공간: 내 트리 칸과 책장 표지가 깨지지 않는다.
+  await owner.go('/v51/space');
+  await p.waitForFunction(() => Store.nick && !document.getElementById('space').hidden && document.querySelector('#plots .plot[data-key="other-tree-01"]'), null, { timeout: 20000 });
+  await p.waitForFunction(() => { const i = document.querySelector('#plots .plot[data-key="other-tree-01"] img'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 8000 });
+  await p.evaluate(() => { const b = [...document.querySelectorAll('#spBar button')].find((x) => x.textContent === T('bookshelf')); b?.click(); });
+  await p.waitForTimeout(200);
+  const spaceBook = await p.evaluate(() => { const b = document.querySelector('#spShelf .spBook[data-key="other-tree-01"]'); return b ? { text: b.textContent, img: b.querySelector('img')?.complete && b.querySelector('img')?.naturalWidth > 0 } : null; });
+  assert.ok(spaceBook && spaceBook.img && /여러 순간 트리/.test(spaceBook.text), '나의 공간 책장 표지: ' + JSON.stringify(spaceBook));
+
+  // 이야기책: 외부 링크 순간은 화살표와 글로 보이고 깨진 그림이 없다(올린 파일·글만 있는 순간은 서버 규칙상 책에 담기지 않는다).
+  await p.evaluate(() => Storybook.weave());
+  await p.waitForFunction(() => document.getElementById('storyMake')?.open && document.querySelector('#storyMake .sbTree'), null, { timeout: 10000 });
+  const sbTree = await p.evaluate(() => { const i = document.querySelector('#storyMake .sbTree img'); return i ? { complete: i.complete, w: i.naturalWidth } : null; });
+  assert.ok(sbTree && sbTree.w > 0, '이야기책 트리 고르기 그림: ' + JSON.stringify(sbTree));
+  await p.locator('#storyMake .sbTree').first().click();
+  await p.waitForFunction(() => document.querySelectorAll('#storyMake .sbItem.sbEdit').length > 0, null, { timeout: 15000 });
+  const sb = await p.evaluate(() => {
+    const box = document.getElementById('storyMake');
+    const rows = [...box.querySelectorAll('.sbItem.sbEdit')];
+    return { names: rows.map((r) => r.textContent), broken: [...box.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth === 0).length, arrows: box.querySelectorAll('.sbFace i').length };
+  });
+  assert.equal(sb.broken, 0, '이야기책에 깨진 그림 0');
+  assert.ok(sb.names.some((t) => t.includes('다른 사이트 순간')) && sb.names.some((t) => t.includes('비메오 순간')), '이야기책에 다른 사이트 순간이 남는다');
+  assert.ok(sb.arrows >= 2, '이야기책 다른 사이트 순간은 화살표로 보인다');
+  await p.keyboard.press('Escape');
+
+  // 남의 트리와 손님: 올린 사진·영상은 주소·그림이 나오지 않고(공개 투영이 주소를 비운다), 다른 순간은 그대로 보인다.
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: 'other-tree-01' });
+  const pubRead = await server.shareService.read(shareId, { subjectId: 'guest' });
+  assert.equal(JSON.stringify(pubRead).includes('/api/media/'), false, '공개 읽기 응답에 올린 파일 주소 0');
+  const other = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
+  const guest = await page(browser, server.origin, { width: 1366 });
+  for (const [tag, v] of [['다른 회원', other], ['손님', guest]]) {
+    const mediaCalls = [];
+    v.p.on('request', (r) => { if (r.url().includes('/api/media/')) mediaCalls.push(r.url()); });
+    await openTree(v, shareId);
+    const gotPub = await v.p.evaluate(() => TreePage.tree.moments.map((m) => ({ key: m.momentKey, kind: m.kind, url: m.url || '', openUrl: m.openUrl || '' })));
+    assert.deepEqual(gotPub.map((m) => m.key).sort(), OTHER_KEYS.slice().sort(), tag + ': 여섯 순간이 보인다');
+    const raw = await v.p.evaluate(() => JSON.stringify(TreePage.tree) + '\n' + document.body.innerHTML);
+    assert.equal(raw.includes('/api/media/'), false, tag + ': 화면과 트리 자료에 올린 파일 주소 0');
+    assert.equal(gotPub.filter((m) => m.key.startsWith('other-photo') || m.key.startsWith('other-video')).every((m) => m.url === ''), true, tag + ': 올린 파일 주소가 비어 있다');
+    for (const [key, href] of [['other-link-01', 'https://example.com/stage/123'], ['other-vimeo-01', 'https://vimeo.com/123456789']]) {
+      await v.p.evaluate((key) => TreePage.play(key), key);
+      await v.p.waitForFunction(({ key, href }) => document.querySelector('#seeSlot .ltMediaOpen')?.href === href, { key, href }, { timeout: 8000 });
+    }
+    for (const key of ['other-photo-01', 'other-video-01', 'other-text-01']) {
+      await v.p.evaluate((key) => TreePage.play(key), key);
+      await v.p.waitForFunction((key) => { const box = document.querySelector('#seeSlot .ltMediaView'); return box && box.classList.contains('ltMedia-text') && box.textContent.trim().length > 0; }, key, { timeout: 8000 });
+      assert.equal(await v.p.evaluate(() => !!document.querySelector('#seeSlot img[src*="/api/media/"]')), false, tag + ': 공개 화면에 올린 파일 그림 0');
+    }
+    await wear(v, 'list');
+    assert.equal(await v.p.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelectorAll('ol li [data-pick]').length), 6, tag + ': 목록에 여섯 순간');
+    assert.deepEqual(mediaCalls, [], tag + ': 올린 파일 요청 0');
+  }
+  await other.ctx.close(); await guest.ctx.close();
+  assert.deepEqual(owner.errors.concat(guest.errors), [], '화면 오류 0');
+  await owner.ctx.close();
+});
+
+// #3115 공개 순간 목록·릴: 서버가 유튜브가 아닌 공개 순간을 주면 카드·릴에서도 빈칸·깨진 그림 없이 보인다.
+test('#3115 유튜브가 아닌 순간 목록·릴: 공개 순간 카드와 릴이 종류별 순간을 빠뜨리지 않고 깨진 그림 없이 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const shareId = 'share' + 'O'.repeat(20);
+  const feed = [
+    { id: 'pub-photo-01', kind: 'photo', shareId, treeTitle: '공개 여러 순간', title: '사진 순간', note: '공개 사진 노트', url: 'https://example.com/pub.jpg', thumbnail: '', owner: { handle: 'tester_b' } },
+    { id: 'pub-video-01', kind: 'video', shareId, treeTitle: '공개 여러 순간', title: '영상 순간', note: '공개 영상 노트', url: 'https://example.com/pub.mp4', thumbnail: '', owner: { handle: 'tester_b' } },
+    { id: 'pub-link-01', kind: 'link', shareId, treeTitle: '공개 여러 순간', title: '링크 순간', note: '공개 링크 노트', url: 'https://example.com/page', thumbnail: '', owner: { handle: 'tester_b' } },
+    { id: 'pub-text-01', kind: 'text', shareId, treeTitle: '공개 여러 순간', title: '글 순간', note: '공개 글 노트', url: '', thumbnail: '', owner: { handle: 'tester_b' } }
+  ];
+  const server = await startV5Server({ root: SITE, moments: feed });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  await otherMediaRoute(dev.ctx);
+  await dev.ctx.route('https://example.com/**', (route) => {
+    const url = route.request().url();
+    if (/\.mp4$/.test(url)) return route.fulfill({ status: 200, contentType: 'video/mp4', body: OTHER_MP4 });
+    if (/\.jpe?g$/.test(url)) return route.fulfill({ status: 200, contentType: 'image/png', body: OTHER_PNG });
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await dev.go('/v51/moments');
+  await dev.p.waitForFunction(() => document.querySelectorAll('#mmGrid .vCard').length === 4, null, { timeout: 20000 });
+  const cards = await dev.p.evaluate(() => ({ text: [...document.querySelectorAll('#mmGrid .vCard')].map((b) => b.textContent), broken: [...document.querySelectorAll('#mmGrid img')].filter((i) => i.complete && i.naturalWidth === 0).length }));
+  assert.equal(cards.broken, 0, '목록 카드에 깨진 그림 0');
+  for (const word of ['공개 사진 노트', '공개 영상 노트', '공개 링크 노트', '공개 글 노트']) assert.ok(cards.text.some((t) => t.includes(word)), '목록 카드에 ' + word);
+  await dev.go('/v51/reel');
+  await dev.p.waitForFunction(() => document.getElementById('reel') && !document.getElementById('reel').hidden && document.getElementById('rlLine'), null, { timeout: 20000 });
+  await dev.p.waitForTimeout(500);
+  const reel = await dev.p.evaluate(() => ({ hidden: document.getElementById('rlDone').hidden, text: document.getElementById('reel').innerText, broken: [...document.querySelectorAll('#reel img')].filter((i) => i.complete && i.naturalWidth === 0).length, media: document.querySelectorAll('#rlSlot video, #rlSlot .ltMediaView').length }));
+  assert.equal(reel.hidden, true, '릴에 순간이 있다');
+  assert.equal(reel.broken, 0, '릴에 깨진 그림 0');
+  assert.ok(reel.media >= 1, '릴 자리에 영상·글·사진이 보인다');
+  await dev.ctx.close();
 });

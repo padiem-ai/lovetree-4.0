@@ -120,11 +120,33 @@ function cleanPlay(value) {
   if (JSON.stringify(value).length > V5_TREE_EXTRAS_LIMITS.playChars) throw tooLarge();
   return { ...clone(value), name };
 }
+function cleanDayNotes(value) {
+  if (!isPlainObject(value)) throw invalid();
+  const out = {};
+  let total = 0;
+  for (const [day, list] of Object.entries(value)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Array.isArray(list) || list.length > 5) throw invalid();
+    const notes = [];
+    for (const raw of list) {
+      if (!isPlainObject(raw) || typeof raw.t !== 'string') throw invalid();
+      const text = tidyLine(raw.t, 201);
+      if (!text || Array.from(text).length > 200) throw invalid();
+      if (has(raw, 'c') && (!Number.isInteger(raw.c) || raw.c < 0 || raw.c > 3)) throw invalid();
+      notes.push({ t: text, c: Number.isInteger(raw.c) ? raw.c : 0 });
+      total += 1;
+      if (total > 400) throw invalid();
+    }
+    if (notes.length) out[day] = notes;
+  }
+  return out;
+}
 function cleanLooks(value) {
   if (value === null) return {};
   if (!isPlainObject(value)) throw invalid();
   if (JSON.stringify(value).length > V5_TREE_EXTRAS_LIMITS.looksChars) throw tooLarge();
-  return clone(value);
+  const out = clone(value);
+  if (has(out, 'dayNotes')) out.dayNotes = cleanDayNotes(out.dayNotes);
+  return out;
 }
 function cleanLoose(value, makeKey) {
   if (!Array.isArray(value) || value.length > V5_TREE_EXTRAS_LIMITS.looseItems) throw invalid();
@@ -317,7 +339,20 @@ function mergeExtras(existing, patch, treeMomentIds, at, createdAts) {
   const anniversaryDate = has(patch, 'anniversaryDate') ? patch.anniversaryDate : (base.anniversaryDate || null);
   const kind = has(patch, 'kind') ? (patch.kind || 'basic') : (base.kind || 'basic');
   const play = has(patch, 'play') ? patch.play : (base.play || null);
-  const looks = has(patch, 'looks') ? patch.looks : (isPlainObject(base.looks) ? base.looks : {});
+  const baseLooks = isPlainObject(base.looks) ? base.looks : {};
+  let looks;
+  if (has(patch, 'looks')) {
+    const incoming = patch.looks;
+    const keys = Object.keys(incoming);
+    if (keys.length === 1 && keys[0] === 'dayNotes') {
+      // 날짜 메모지는 자기 칸만 보낸다 — 다른 기기가 바꾼 꾸미기(looks)를 덮지 않는다.
+      looks = { ...baseLooks, dayNotes: incoming.dayNotes };
+    } else {
+      // 꾸미기 저장은 날짜 메모지를 보내지 않는다 — 다른 기기가 붙인 날짜 메모지를 지우지 않는다.
+      looks = { ...incoming };
+      if (!has(incoming, 'dayNotes') && has(baseLooks, 'dayNotes')) looks.dayNotes = baseLooks.dayNotes;
+    }
+  } else looks = baseLooks;
   const loose = has(patch, 'loose') ? patch.loose : (Array.isArray(base.loose) ? base.loose : []);
   let stayMomentKey = has(patch, 'stayMomentKey') ? patch.stayMomentKey : (base.stayMomentKey || '');
   if (stayMomentKey && !treeMomentIds.has(stayMomentKey)) stayMomentKey = '';
@@ -339,9 +374,16 @@ function mergeExtras(existing, patch, treeMomentIds, at, createdAts) {
   return { skin, genre, memoOpen, memoTake: memoOpen && requestedTake, anniversaryDate, stayMomentKey, extra };
 }
 
-function bareLooks(looks) {
+function withoutDayNotes(looks) {
   if (!isPlainObject(looks)) return {};
   const out = clone(looks);
+  delete out.dayNotes;
+  return out;
+}
+
+function bareLooks(looks) {
+  if (!isPlainObject(looks)) return {};
+  const out = withoutDayNotes(looks);
   delete out.fold; delete out.pins; delete out.whys;
   if (isPlainObject(out.board)) {
     const board = { ...out.board, words: [] };
@@ -376,7 +418,7 @@ function viewOf(row, momentIds, { publicView = false, hiddenIds = null, videoOnl
     stayMomentKey: row.stayMomentKey || '',
     kind: row.kind || 'basic',
     play: row.play ? clone(row.play) : null,
-    looks: hideMemo ? bareLooks(row.looks) : clone(isPlainObject(row.looks) ? row.looks : {}),
+    looks: hideMemo ? bareLooks(row.looks) : publicView ? withoutDayNotes(row.looks) : clone(isPlainObject(row.looks) ? row.looks : {}),
     loose: Array.isArray(row.loose) ? clone(row.loose) : [],
     moments,
     updatedAt: row.updatedAt || null
