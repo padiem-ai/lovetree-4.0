@@ -113,6 +113,11 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    if(!target||target.status!=='visible'||target.shareId!==shareId||target.momentId!==momentId||target.targetKind!=='moment')throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
    const reportId=makeId();
    const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key,commentId});notifyReportSaved(subjectId,row.id);
+   // #3135: 신고한 사람의 안 보기 기록을 서버에 남겨 탭·기기를 바꿔도 그 사람에게만 가린다.
+   // 제약이 아직 comment 를 받지 않는 서버(23514 등)에서도 신고 저장은 이미 끝났으므로 가림 실패가 신고를 되돌리지 않는다.
+   try{
+    if(typeof communityRepo.upsertViewerHide==='function')await communityRepo.upsertViewerHide({productId,subjectId,kind:'comment',itemId:commentId,title:clean(String(target.body||'').replace(/\s+/g,' '),120),hiddenAt:new Date(now()).toISOString()});
+   }catch{}
    if(row.id===reportId)autoModeration?.reviewReport(row);
    return {id:row.id,status:row.status,createdAt:row.createdAt};
   }

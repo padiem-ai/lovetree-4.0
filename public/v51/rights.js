@@ -261,7 +261,7 @@ const Rights=(()=>{
   const nodes=[head(T('rt_hides_title'),true),el('p','rtNote',T('rt_hides_note'))];
   if(opt.notice){const n=el('p','rtOk',opt.notice);n.id='rtHidesNotice';n.setAttribute('role','status');nodes.push(n)}
   if(opt.err){const e=el('p','rtErr',opt.err);e.id='rtHidesErr';e.setAttribute('role','alert');nodes.push(e)}
-  for(const [kind,labelKey] of [['tree','rt_hides_tree'],['moment','rt_hides_moment'],['owner','rt_hides_owner']]){
+  for(const [kind,labelKey] of [['tree','rt_hides_tree'],['moment','rt_hides_moment'],['comment','rt_hides_comment'],['owner','rt_hides_owner']]){
    const rows=hidesItems.filter(r=>r&&r.kind===kind&&typeof r.id==='string'&&r.id);
    const sec=el('section','rtGroup');sec.dataset.kind=kind;
    const h3=el('h3');h3.append(el('span','',T(labelKey)),el('small','',String(rows.length)));sec.append(h3);
@@ -293,7 +293,7 @@ const Rights=(()=>{
   const res=await request(HIDES);
   if(job!==viewJob||!d.open)return;
   if(!res.ok){showPanel('hides',{children:[head(T('rt_hides_title'),true),el('p','rtNote',T('rt_hides_load_fail')),(()=>{const a=el('div','rtActions');a.append(button('rtBtn',T('close'),()=>d.close()));return a})()]});return}
-  hidesItems=Array.isArray(res.data?.items)?res.data.items.filter(x=>x&&['tree','moment','owner'].includes(x.kind)&&typeof x.id==='string'&&x.id):[];
+  hidesItems=Array.isArray(res.data?.items)?res.data.items.filter(x=>x&&['tree','moment','comment','owner'].includes(x.kind)&&typeof x.id==='string'&&x.id):[];
   paintHides()
  }
  async function unhide(row,btn){
