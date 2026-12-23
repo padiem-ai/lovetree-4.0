@@ -1,17 +1,18 @@
-/* 러브트리 5.1 — 내 자료와 도움: 의견 창 · 내 메뉴 추가 칸 · 손님 첫 화면 아래 */
-#myFeedback{width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto;padding:18px 18px 20px;border:0;border-radius:26px;background:var(--bg);color:var(--ink);text-align:left;overflow-y:auto;overflow-x:hidden;box-shadow:0 26px 70px #0006;box-sizing:border-box;scrollbar-width:thin}
-#myFeedback[open]{display:flex;flex-direction:column;align-items:stretch;gap:0}
-#myFeedback::backdrop{background:#0006}
-#myFeedback *{box-sizing:border-box}
-#myFeedback .mdHead{display:flex;align-items:center;gap:8px;margin:0 0 10px}
-#myFeedback h2{flex:1;min-width:0;margin:0 0 0 4px;font-size:23px;font-weight:850;letter-spacing:-.05em;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
-#myFeedback .mdX{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--hush);color:var(--ink)}#myFeedback .mdX .icon{width:19px;height:19px}
-#myFeedback .mdNote{margin:0 0 10px;color:var(--soft);font-size:14px;line-height:1.5;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
-#myFeedback form{display:grid;gap:10px;min-width:0}
-#myFeedback .mdField{display:grid;gap:6px;min-width:0;font-size:14px;font-weight:700}
-#myFeedback .mdField>span{color:var(--soft)}
-#myFeedback select,#myFeedback textarea{display:block;width:100%;min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;padding:10px 12px;letter-spacing:-.03em}
-#myFeedback select{min-height:44px}
+/* 러브트리 5.1 — 내 자료와 도움: 의견·탈퇴·가져오기 창 · 내 메뉴 추가 칸 · 손님 첫 화면 아래 */
+#myFeedback,#myWithdraw,#myImport{width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto;padding:18px 18px 20px;border:0;border-radius:26px;background:var(--bg);color:var(--ink);text-align:left;overflow-y:auto;overflow-x:hidden;box-shadow:0 26px 70px #0006;box-sizing:border-box;scrollbar-width:thin}
+#myFeedback[open],#myWithdraw[open],#myImport[open]{display:flex;flex-direction:column;align-items:stretch;gap:0}
+#myFeedback::backdrop,#myWithdraw::backdrop,#myImport::backdrop{background:#0006}
+#myFeedback *,#myWithdraw *,#myImport *{box-sizing:border-box}
+#myFeedback .mdHead,#myWithdraw .mdHead,#myImport .mdHead{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+#myFeedback h2,#myWithdraw h2,#myImport h2{flex:1;min-width:0;margin:0 0 0 4px;font-size:23px;font-weight:850;letter-spacing:-.05em;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myFeedback .mdX,#myWithdraw .mdX,#myImport .mdX{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--hush);color:var(--ink)}#myFeedback .mdX .icon,#myWithdraw .mdX .icon,#myImport .mdX .icon{width:19px;height:19px}
+#myFeedback .mdNote,#myWithdraw .mdNote,#myImport .mdNote{margin:0 0 10px;color:var(--soft);font-size:14px;line-height:1.5;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myFeedback form,#myWithdraw form{display:grid;gap:10px;min-width:0}
+#myFeedback .mdField,#myWithdraw .mdField,#myImport .mdField{display:grid;gap:6px;min-width:0;font-size:14px;font-weight:700}
+#myFeedback .mdField>span,#myWithdraw .mdField>span,#myImport .mdField>span{color:var(--soft)}
+#myFeedback select,#myFeedback textarea,#myWithdraw input[type=text],#myImport input[type=file]{display:block;width:100%;min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;padding:10px 12px;letter-spacing:-.03em}
+#myFeedback select,#myWithdraw input[type=text]{min-height:44px}
+#myWithdraw input[type=text]{min-height:48px}
 #myFeedback textarea{min-height:120px;resize:vertical;line-height:1.5}
 #myFeedback .mdCount{margin:-4px 0 0;font-size:13px;color:var(--soft);text-align:right}
 #myFeedback .mdCtx{margin:0;padding:0;border:0;min-width:0;display:grid;gap:4px}
@@ -21,16 +22,44 @@
 #myFeedback .mdCtx span{min-width:0}
 #myFeedback .mdCtx b{display:block;font-weight:700;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
 #myFeedback .mdCtx small{display:block;color:var(--soft);font-size:12.5px;overflow-wrap:anywhere}
-#myFeedback .mdErr{margin:0;min-height:20px;color:var(--warn);font-size:14px;line-height:1.4;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
-#myFeedback .mdActs{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
-#myFeedback .mdBtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:18px;background:var(--hush);color:var(--ink);font-size:15.5px;font-weight:720;white-space:normal;text-align:center}
-#myFeedback .mdBtn.primary{background:var(--lemon);color:var(--on)}
-#myFeedback .mdDone{display:grid;gap:10px;padding:4px 0 0}
-#myFeedback .mdDone[hidden]{display:none}
-#myFeedback .mdDone strong{font-size:19px;font-weight:820;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
-#myFeedback .mdDone .mdNote{margin:0}
-#myFeedback .mdDone .mdBtn{justify-self:end}
-@media(max-width:760px){#myFeedback{width:100%;max-width:none;max-height:100dvh;height:100dvh;margin:0;border-radius:0;padding:8px 14px calc(24px + env(safe-area-inset-bottom,0px))}#myFeedback[open]{justify-content:flex-start}}
+#myFeedback .mdErr,#myWithdraw .mdErr,#myImport .mdErr{margin:0;min-height:20px;color:var(--warn);font-size:14px;line-height:1.4;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myFeedback .mdErr:empty,#myWithdraw .mdErr:empty,#myImport .mdErr:empty{min-height:0}
+#myFeedback .mdActs,#myWithdraw .mdActs,#myImport .mdActs{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#myFeedback .mdBtn,#myWithdraw .mdBtn,#myImport .mdBtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:18px;background:var(--hush);color:var(--ink);font-size:15.5px;font-weight:720;white-space:normal;text-align:center}
+#myFeedback .mdBtn.primary,#myWithdraw .mdBtn.primary,#myImport .mdBtn.primary{background:var(--lemon);color:var(--on)}
+#myWithdraw .mdBtn:disabled,#myImport .mdBtn:disabled{opacity:.58;cursor:default}
+#myFeedback .mdDone,#myWithdraw .mdDone,#myImport .mdDone{display:grid;gap:10px;padding:4px 0 0}
+#myFeedback .mdDone[hidden],#myWithdraw .mdDone[hidden],#myImport .mdDone[hidden]{display:none}
+#myFeedback .mdDone strong,#myWithdraw .mdDone strong,#myImport .mdDone strong{font-size:19px;font-weight:820;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myFeedback .mdDone .mdNote,#myWithdraw .mdDone .mdNote,#myImport .mdDone .mdNote{margin:0}
+#myFeedback .mdDone .mdBtn,#myWithdraw .mdDone .mdBtn,#myImport .mdDone .mdBtn{justify-self:end}
+@media(max-width:760px){#myFeedback,#myWithdraw,#myImport{width:100%;max-width:none;max-height:100dvh;height:100dvh;margin:0;border-radius:0;padding:8px 14px calc(24px + env(safe-area-inset-bottom,0px))}#myFeedback[open],#myWithdraw[open],#myImport[open]{justify-content:flex-start}}
+
+/* 계정 탈퇴 창 */
+#myWithdraw .wdBox{display:grid;gap:8px;min-width:0;margin:0 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+#myWithdraw .wdBox h3{margin:0;font-size:15px;font-weight:780;color:var(--ink);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myWithdraw .wdBox .mdNote{margin:0}
+#myWithdraw .wdTip{justify-items:start}
+#myWithdraw .wdTip .mdNote{color:var(--ink);font-size:14.5px}
+#myWithdraw #wdExportNote{color:var(--soft)}
+#myWithdraw #wdExportNote:empty{display:none}
+#myWithdraw .wdList{margin:0;padding-left:18px;display:grid;gap:4px;color:var(--ink);font-size:14.5px;line-height:1.5;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myWithdraw .wdState{display:grid;gap:10px;justify-items:start;min-width:0;margin:0 0 8px}
+#myWithdraw .wdState .mdNote{color:var(--ink);font-size:15px;margin:0}
+#myWithdraw .wdStateNote{margin:0 !important;color:var(--ink) !important;font-size:14.5px !important}
+#myWithdraw .wdDoneText{margin:0;font-size:17px;font-weight:650;line-height:1.5;color:var(--ink);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myWithdraw #wdConfirmLabel{color:var(--ink);font-size:14.5px;font-weight:650;line-height:1.5}
+#myWithdraw #wdConfirmLabel strong{font-weight:800}
+#myWithdraw #wdHint{margin:-4px 0 2px}
+
+/* 기록 가져오기 창 */
+#myImport .mdField{margin:0 0 8px}
+#myImport input[type=file]{min-height:48px;padding:8px 10px;font-size:15px;cursor:pointer}
+#myImport input[type=file]::file-selector-button{min-height:44px;margin:0 10px 0 0;padding:0 14px;border:0;border-radius:14px;background:var(--hush);color:var(--ink);font:inherit;font-weight:720;cursor:pointer}
+#myImport .mdPrev{margin:0 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);font-size:16px;font-weight:780;line-height:1.45;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#myImport #mdImportReadNote:empty,#myImport #mdImportWorking:empty{display:none}
+#myImport .mdDoneLines{display:grid;gap:8px}
+#myImport .mdDoneLines .mdNote{margin:0;color:var(--ink);font-size:15px;line-height:1.55}
 
 /* 내 메뉴의 '내 자료와 도움' */
 .mnCard .mdBlock{padding:10px 0 6px}
@@ -39,7 +68,7 @@
 #mdExportStop{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:44px;min-height:44px;margin:0 0 8px;padding:0 16px;border:0;border-radius:18px;background:var(--hush);color:var(--ink);font:inherit;font-size:15.5px;font-weight:720;cursor:pointer;position:relative;z-index:1}
 #mine .mdWithdraw{padding:12px 16px;display:grid;gap:2px}
 #mine .mdWithdraw .mdNote{margin:0;color:var(--soft);font-size:14px;line-height:1.5;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
-#mine .mdWLink{display:inline-flex;align-items:center;min-height:44px;padding:0 2px;color:var(--ink);font-size:15px;font-weight:720;text-decoration:underline;text-underline-offset:3px;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+#mine .mdWLink{display:inline-flex;align-items:center;min-height:44px;padding:0 2px;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;font-weight:720;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
 
 /* 손님 첫 화면 아래 */
 #myDataFoot{display:none}

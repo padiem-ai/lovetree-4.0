@@ -1,7 +1,7 @@
 // 셸의 로그인 시작과 세션 연결 (#231 1-B ③-1).
 // 2026-11-08 리팩터링: 동작·겉모습·문구·주소 형식 변경 0. shell.mjs에서 조건·조회 방식을 그대로 옮겼다.
 // 로그인 화면으로 가는 주소 규칙(테마 lt_theme, 의도 intent)은 member-entry.mjs·header-state.mjs가 그대로 맡는다.
-import {memberLoginUrl} from '../member-entry.mjs';
+import {memberLoginUrl, markLoginBack} from '../member-entry.mjs';
 import {readTheme, readLoginIntent, LOGIN_INTENTS} from '../header-state.mjs';
 import {forgetLoginSubject} from '../workspace-cache.mjs';
 import { t } from '../i18n/index.mjs';
@@ -32,7 +32,9 @@ export function createAuth(deps) {
     // A-18: 새 로그인은 지금 확인된 계정이 없다는 뜻 — 표식을 비워 돌아올 때까지 저장본을 그리지 않는다.
     forgetLoginSubject(localStorage);
     const target = LOGIN_INTENTS.includes(intent) ? intent : '';
-    location.assign(memberLoginUrl(readTheme(localStorage), target));
+    const href = memberLoginUrl(readTheme(localStorage), target);
+    markLoginBack(href);
+    location.assign(href);
   }
   function openLoginStart(intent = 'first') {
     startLogin(intent === 'first' ? '' : intent);
