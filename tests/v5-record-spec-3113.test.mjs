@@ -37,7 +37,7 @@ const media = (vertical) => ({
 function looksOf(spotX = 10) {
   return {
     shown: [ROOT_ID, A, B], shownFrom: [ROOT_ID, A, B],
-    fold: { [A]: 'o' }, pins: { [ROOT_ID]: 1 }, whys: ['까닭'],
+    seeOrder: 'day', fold: { [A]: 'o' }, pins: { [ROOT_ID]: 1 }, whys: ['까닭'],
     board: {
       spots: { [ROOT_ID]: [spotX, 20, 1], [A]: [30, 40, 2] },
       words: [{ text: '보드 글', x: 12, y: 14, z: 3, k: 1 }],
@@ -80,7 +80,7 @@ function buildState(prefs) {
   delete quiet.startSeconds; delete quiet.endSeconds;
   const other = momentBase(OTHER_M, null, { title: '다른 순간', note: '다른 한마디', relation: '' });
   return {
-    version: 1, prefs,
+    version: 1, prefs: { ...prefs, playlists: [{ id: 'pl-record', name: '기록 목록', moments: [ROOT_ID, A] }] },
     trees: [
       {
         id: TREE, subject: '기록나무', title: '가'.repeat(80), openView: 'book',

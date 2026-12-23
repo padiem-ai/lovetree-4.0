@@ -172,6 +172,7 @@ const ServerApi=(()=>{
   if(!x)return base;
   if(x.kind)base.kind=x.kind;
   if(typeof x.skin==='string'&&x.skin)base.skin=x.skin;
+  else if(x.skin===''&&base.skin==='mind')base.skin='';      // #3063: 서버에는 고른 모양이 없다. 기기의 mind 는 고르지 않은 트리에 채워 두던 값이다
   base.genre=x.genre||'';base.memoOpen=x.memoOpen===true;base.memoTake=x.memoTake===true;
   if('anniversaryDate' in x)base.anniversaryDate=x.anniversaryDate||null;
   base.stayMomentKey=x.stayMomentKey||'';if(base.stayMomentKey)base.stay=base.stayMomentKey;
@@ -290,6 +291,7 @@ const ServerApi=(()=>{
   let got=await ask();
   if(mark!==wrote)got=await ask();   // #3093: 읽는 동안 저장이 끝났으면 옛 문서일 수 있다 — 한 번 더 읽는다
   doc={revision:got.revision,subject:got.subject,trees:Array.isArray(got.state?.trees)?got.state.trees:[],
+   trash:Array.isArray(got.state?.trash)?got.state.trash:[],
    prefs:got.state?.prefs&&typeof got.state.prefs==='object'&&!Array.isArray(got.state.prefs)?got.state.prefs:{}};
   shares=null;                // 공개 주소 목록도 새로 읽는다
   await syncExtras();
@@ -306,6 +308,7 @@ const ServerApi=(()=>{
   wrote++;doc.revision=got.revision;
   const ids=new Set(upsert.map(t=>t.id));
   doc.trees=[...doc.trees.filter(t=>!ids.has(t.id)&&!remove.includes(t.id)),...upsert];
+  doc.trash=null;                // 삭제한 것이 최근 삭제로 갔을 수 있다: 볼 때 새로 읽는다
  }
 
  // ---------- 4.1 반응: 댓글 · 마음(공감) · 팔로우 ----------
@@ -370,6 +373,9 @@ const ServerApi=(()=>{
  const cut=(v,most)=>Array.from(typeof v==='string'?v:'').slice(0,most).join('');
  // 4.1 마음 한마디는 500자, 메모는 서버 한도 2000자. 화면에서 짧게 보이는 것은 보여 주는 곳만 줄인다.
  const NOTE_MOST=500,MEMO_MOST=2000;
+ // 4.1 이나 5.1 에서 사람이 적은 제목. 4.1 이 자동으로 붙인 제목(auto-title.mjs 의 AUTO_TITLE, 한마디 첫 줄)은 영상 제목보다 앞세우지 않는다.
+ const AUTO_TITLE=/^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d{1,5})?에서 간직한 순간|Moment from \S+|유튜브 영상|YouTube video|비메오 영상|Vimeo video|틱톡 영상|TikTok video)$/i;
+ function ownTitle(m){const t=String(m.title||'').trim();return t&&!AUTO_TITLE.test(t)&&!String(m.note||'').trim().startsWith(t.replace(/(…|\.{3})$/,''))?t:''}
  function syntheticId(key){let h=2166136261;for(let i=0;i<String(key).length;i++){h^=String(key).charCodeAt(i);h=Math.imul(h,16777619)}return 'n'+((h>>>0).toString(36).padStart(10,'0').slice(-10))}
  // #3115: 유튜브가 아닌 순간의 종류 — 직접 올린 사진·영상(/api/media/…), 다른 사이트 사진·영상·링크, 글만 있는 순간.
  function mediaInfoOf(m){
@@ -395,7 +401,7 @@ const ServerApi=(()=>{
   const yt=videoOf(m);
   const tail={out:!!e.out,note:cut(m.note,NOTE_MOST),memo:cut(e.memo,MEMO_MOST),
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url||'')),
-   videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
+   videoTitle:cut(ownTitle(m)||m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
    // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
    ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{}),...(putOf(m,e)?{put:putOf(m,e)}:{})};
   if(!yt){
@@ -445,6 +451,14 @@ const ServerApi=(()=>{
   for(const m of moments)if(!seen.has(m.momentKey))out.push(m);
   return out
  }
+ // 4.1 에서도 고치는 표지(domain.mjs coverModeOf 와 같은 차례): {id} 순간의 장면 · {design} 디자인 · null 첫 순간. 보이는 데만 쓰고 저장에는 넣지 않는다.
+ function coverOf(t){
+  const m=(t.moments||[]).find(x=>x.id===t.coverMomentId),mode=t.coverMode||(m?.type==='photo'&&m.image?'moment':t.coverDesign?'design':m?'moment':'basic');
+  return mode==='design'&&t.coverDesign?{design:t.coverDesign}:(mode==='moment'||mode==='photo')&&m?{id:m.id}:null
+ }
+ // 5.1(/v51/)에서만: 공개한 느낌을 남의 트리에도 보인다.
+ const FIVE_ONE=()=>/^\/v51(?:\/|$)/.test(location.pathname);
+ // skinFree: 주인이 모양을 고른 적이 없다(서버 답의 모양 칸이 비었거나 줄이 없다). 답을 받지 못했으면 붙이지 않는다.
  function toV5(tree,ex={},publicView=false){
   const em=ex.moments||{};
   const walked=walk(tree.moments||[]);
@@ -452,7 +466,8 @@ const ServerApi=(()=>{
   let moments=walked.map(m=>toV5Moment(m,em[m.id],publicView)).filter(Boolean);
   if(branched(tree.moments))moments=shownMoments(moments,ex.looks,base);
   if(!moments.length)return null;
-  const out={name:cut(tree.title||tree.subject,64)||T('myTree'),kind:ex.kind||'basic',skin:ex.skin||'mind',firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
+  const out={name:cut(tree.title||tree.subject,64)||T('myTree'),kind:ex.kind||'basic',skin:ex.skin||'mind',...(ex.skin===''||!ex.skin&&(pulled.has(tree.id)||bare.has(tree.id))?{skinFree:true}:{}),firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
+  const cover=coverOf(tree);if(cover)out.cover=cover;
   if(ex.looks)out.looks=ex.looks;
   if(ex.play)out.play=ex.play;
   if(ex.open)out.open=true;
@@ -481,8 +496,8 @@ const ServerApi=(()=>{
   const before=old?.moments||[],byId=new Map(before.map(m=>[m.id,m]));
   const v5keys=new Set(v5.moments.map(m=>m.momentKey));
   const shownBefore=walk(before).filter(m=>videoOf(m)).map(m=>m.id);
-  // 유튜브가 아닌 순간도 5.1 이 읽는다. 5.1 이 모르는 사이에 빠진 것만 hidden 으로 남겨 그대로 보존한다.
-  const hidden=before.filter(m=>!videoOf(m)&&!v5keys.has(m.id));
+  // 유튜브가 아닌 순간도 5.1 이 읽는다. 5.1 이 모르는 사이에 빠진 것만 hidden 으로 남겨 그대로 보존한다. 알고 있던 것(loadedIds)이 빠졌으면 삭제한 것이다.
+  const hidden=before.filter(m=>!videoOf(m)&&!v5keys.has(m.id)&&!loadedIds?.includes(m.id));
   const ids=v5.moments.map(m=>m.momentKey);
   const keep=new Set([...ids,...hidden.map(m=>m.id)]);
   // 한 줄은 차례를 바꾸면 그 줄로 다시 잇는다. 가지가 있으면 부모는 그대로 두고 보는 차례만 따로 기억한다.
@@ -531,6 +546,9 @@ const ServerApi=(()=>{
   const tree=old?{...old}:{id:'',subject:cut(title,60),openView:undefined,coverMomentId:'',coverDesign:'',inbox:false,createdAt:clock};
   Object.assign(tree,{title,moments:all,updatedAt:clock});
   if(!all.some(m=>m.id===tree.coverMomentId))tree.coverMomentId='';
+  // #3115: 없어진 순간은 4.1 재생목록에서도 뺀다(4.1 removeMoment 와 같은 규칙) — 남겨 두면 저장이 거절되어 순간을 삭제할 수 없다.
+  const has=new Set(all.map(m=>m.id));
+  if(Array.isArray(tree.paths)&&tree.paths.some(x=>x.momentIds.some(id=>!has.has(id))))tree.paths=tree.paths.map(x=>x.momentIds.every(id=>has.has(id))?x:{...x,momentIds:x.momentIds.filter(id=>has.has(id)),updatedAt:clock});
   if(loadedIds&&!sameOrder(loadedIds,ids))rememberShown(v5,ids,branched(all),walk(all).filter(m=>videoOf(m)).map(m=>m.id));
   return tree;
  }
@@ -545,7 +563,7 @@ const ServerApi=(()=>{
    if(Number.isFinite(m.at))row.at=m.at;
    moments[m.momentKey]=row
   }
-  const out={kind:v5.kind||'basic',skin:v5.skin||'mind',loose:v5.loose||[],moments};
+  const out={kind:v5.kind||'basic',skin:v5.skinFree?'':v5.skin||'mind',loose:v5.loose||[],moments};
   if(v5.looks)out.looks=v5.looks;
   if(v5.play)out.play=v5.play;
   if(v5.open)out.open=true;
@@ -638,14 +656,14 @@ const ServerApi=(()=>{
   try{
    const got2=await http('/api/v5/tree-extras?shareId='+encodeURIComponent(key)),ex=got2&&got2.extras;
    if(ex){
-    if(ex.skin)v.skin=ex.skin;
+    if(ex.skin)v.skin=ex.skin;else v.skinFree=true;
     if(ex.genre)v.genre=ex.genre;
     v.memoOpen=ex.memoOpen===true;v.memoTake=ex.memoTake===true;
     if(ex.anniversaryDate)v.anniversaryDate=ex.anniversaryDate;
     if(ex.looks&&typeof ex.looks==='object')v.looks={...(v.looks||{}),...ex.looks};
     if(ex.moments&&typeof ex.moments==='object')v.moments=v.moments.map(m=>{const x=ex.moments[m.momentKey];if(!x)return m;
-     return {...m,...(typeof x.memo==='string'?{memo:cut(x.memo,MEMO_MOST)}:{}),...(Array.isArray(x.ticks)?{ticks:x.ticks}:{}),...(Number.isFinite(x.at)?{at:x.at}:{})}})
-   }
+     return {...m,...(typeof x.memo==='string'?{memo:cut(x.memo,MEMO_MOST)}:{}),...(Array.isArray(x.ticks)?{ticks:x.ticks}:{}),...(Number.isFinite(x.at)?{at:x.at}:{}),...(FIVE_ONE()&&typeof x.shape==='string'&&x.shape?{shape:x.shape}:{})}})
+   }else if(got2)v.skinFree=true;
   }catch{}
   return withStats(decorate(key,v,false,got.share?.owner?.handle||''),key);
  }
@@ -732,7 +750,7 @@ const ServerApi=(()=>{
   try{
    localStorage.removeItem('lovetree.v41.login-subject');
    for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith('lovetree.v41.workspace-cache:'))localStorage.removeItem(k)}
-   if(subject){localStorage.removeItem('lt5.extra.'+subject);localStorage.removeItem('lt5.extrasImported.'+subject)}
+   if(subject){localStorage.removeItem('lt5.extra.'+subject);localStorage.removeItem('lt5.extrasImported.'+subject);localStorage.removeItem('lt5.keep.'+subject)}
    localStorage.removeItem('lt72.pendingPlay');
   }catch{}
   try{sessionStorage.removeItem(NEXT_KEY)}catch{}
@@ -1362,6 +1380,51 @@ const ServerApi=(()=>{
   }
   return row
  }
+ // #3115 한꺼번에 정리하기(tidy-model.mjs). run 은 지금 작업 기록을 받아 새 기록과 손댄 순간을 돌려주는 함수다.
+ // 작업 기록은 한 번에 저장하고, 다른 기기가 먼저 저장했으면 새 기록 위에 같은 일을 다시 한다.
+ // shown: 서버가 알려 준, 남에게 공개한 트리 번호들.
+ async function records(){await ready();const shown=[...(await publicShares()).keys()];return {trees:JSON.parse(JSON.stringify(doc.trees)),shown}}
+ function tidy(run,undone=null){const job=changing.then(()=>tidyNow(run,undone));changing=job.then(()=>{},()=>{});return job}
+ async function tidyNow(run,undone){
+  await ready();const d=await domainReady();
+  for(let turn=0;;turn++){
+   const was={version:1,trees:doc.trees,prefs:doc.prefs||{}},out=run(d,was);if(!out.done.length)return {...out,rows:[]};
+   const before=new Map(was.trees.map(t=>[t.id,JSON.stringify(t)])),upsert=out.state.trees.filter(t=>before.get(t.id)!==JSON.stringify(t)),live=new Set(out.state.trees.map(t=>t.id)),remove=was.trees.filter(t=>!live.has(t.id)).map(t=>t.id);
+   // 5 의 값(메모 · 느낌 · 구간)을 먼저 받아 둔다. 받지 못했으면 메모를 가렸는지 모르므로 하지 않는다.
+   const ids=[...new Set([...upsert.map(t=>t.id),...remove])].filter(id=>before.has(id));await pullExtras(ids);if(ids.some(id=>!pulled.has(id)&&!bare.has(id)))throw Object.assign(fail(503),{code:'values_unread'});
+   const ex=JSON.parse(JSON.stringify(extras().trees));
+   try{await write(upsert,remove)}catch(e){if(turn<3&&e.status===409&&e.code==='revision_conflict'){await load();continue}throw e}
+   return {...out,...await tidyValues(out,ex,undone)}
+  }
+ }
+ // 순간을 따라가는 5 의 값. 메모를 가린 트리의 메모는 메모를 공개한 트리로 가지 않는다(옮기기는 서버가 같은 규칙으로 원래 트리의 떼어 둔 메모에 남긴다).
+ async function tidyValues(out,ex,undone){
+  const row=(tree,id)=>ex[tree]?.moments?.[id]||null,shut=(from,to)=>ex[from]?.memoOpen!==true&&ex[to]?.memoOpen===true,bare2=r=>{const {memo,ticks,...rest}=r;return rest};
+  const parts=new Map(),add=(tree,part)=>{const had=parts.get(tree)||{};parts.set(tree,{...had,...part,moments:{...(had.moments||{}),...(part.moments||{})}})},rows=[];let hidden=0,unsent=0;
+  const hop=async moves=>{      // 서버가 작업 기록과 함께 값을 옮겼다. 기기의 값도 옮기고 서버 답으로 맞춘다
+   const all=extras();
+   for(const {from,to,id} of moves){const src=all.trees[from]?.moments?.[id];if(!src)continue;const keep=shut(from,to)?bare2(src):src;all.trees[to]={...(all.trees[to]||{}),moments:{...(all.trees[to]?.moments||{}),[id]:{...keep,...(all.trees[to]?.moments?.[id]||{})}}};const left={...all.trees[from].moments};delete left[id];all.trees[from]={...all.trees[from],moments:left}}
+   setExtras(all);const ids=[...new Set(moves.flatMap(m=>[m.from,m.to]))].filter(id=>doc.trees.some(t=>t.id===id));ids.forEach(id=>{pulled.delete(id);bare.delete(id)});await pullExtras(ids)
+  };
+  if(out.mode==='move'){
+   for(const x of out.done){const r=row(x.tree,x.id),kept=!!r?.memo&&shut(x.tree,x.to);if(kept)hidden++;rows.push({...x,row:r,kept})}
+   await hop(out.done.map(x=>({from:x.tree,to:x.to,id:x.id})))
+  }else if(out.mode==='copy'){
+   for(const x of out.done){const r=row(x.tree,x.id);if(!r)continue;const kept=!!r.memo&&shut(x.tree,x.to);if(kept)hidden++;const {liked,...plain}=shut(x.tree,x.to)?bare2(r):r;add(x.to,{moments:{[x.now]:plain}})}
+  }else if(out.mode==='cut')for(const x of out.done)rows.push({...x,row:row(x.tree,x.id)});
+  else if(out.mode==='undo'&&undone){
+   const back=new Set(out.done.map(x=>x.tree+' '+x.id)),mine=(undone.rows||[]).filter(x=>back.has(x.tree+' '+x.id)&&x.row);
+   if(undone.mode==='move')await hop(out.done.map(x=>({from:x.to,to:x.tree,id:x.id})));
+   for(const x of mine){
+    if(undone.mode==='cut'){add(x.tree,{moments:{[x.id]:x.row}});continue}
+    // 원래 트리에 떼어 두었던 메모를 순간에 다시 붙인다. 그사이 새로 쓴 메모가 있으면 그것을 지킨다.
+    const now=extras().trees[x.tree]||{};if(!x.kept||now.moments?.[x.id]?.memo)continue;
+    let gone=false;const loose=(parts.get(x.tree)?.loose||now.loose||[]).filter(l=>gone||l.from!==x.id||l.text!==x.row.memo||!(gone=true));add(x.tree,{moments:{[x.id]:{...(now.moments?.[x.id]||{}),memo:x.row.memo,...(x.row.ticks?{ticks:x.row.ticks}:{})}},loose})
+   }
+  }
+  for(const [id,part] of parts){const n=Object.keys(part.moments).length;try{await sendExtras(id,keepExtras(id,part))}catch{unsent+=n}}
+  return {rows,hidden,unsent}
+ }
  // #3021 5번: 내 나라(계정 설정 prefs.country) 읽기·저장. 위치로는 절대 짐작하지 않고 사용자가 고른 값만 둔다.
  async function myCountry(){
   await ready();
@@ -1380,6 +1443,24 @@ const ServerApi=(()=>{
    return clean;
   };
   try{return await send()}catch(e){if(e.status===409&&e.code==='revision_conflict'){await load();return await send()}throw e}
+ }
+ // #3105 내 재생목록(prefs.playlists). 고치는 일(change)은 목록을 받아 새 목록을 돌려주는 함수다.
+ // 다른 기기가 먼저 저장했으면 새로 읽은 목록 위에 같은 일을 다시 한다. 트리 저장과도 한 줄로 선다(저장 번호 하나를 함께 쓴다).
+ async function playlists(){await ready();return JSON.parse(JSON.stringify(doc?.prefs?.playlists??[]))}
+ function changePlaylists(change){const job=changing.then(()=>putPlaylists(change));changing=job.then(()=>{},()=>{});return job}
+ async function putPlaylists(change){
+  await ready();const d=await domainReady();
+  for(let turn=0;;turn++){
+   const next=change(JSON.parse(JSON.stringify(doc.prefs?.playlists??[]))),prefs={...(doc.prefs||{})};
+   if(next.length)prefs.playlists=next;else delete prefs.playlists;
+   if(JSON.stringify(prefs.playlists??[])===JSON.stringify(doc.prefs?.playlists??[]))return next;
+   // 서버와 같은 정리를 먼저 돌려, 말없이 버려질 크기면 보내지 않는다.
+   if(next.length&&JSON.stringify(d.normalizePrefs(prefs).playlists)!==JSON.stringify(next))throw Object.assign(fail(413),{code:'playlists_full'});
+   try{
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert:[],remove:[]},prefs}});
+    wrote++;doc.revision=got.revision;doc.prefs=prefs;return next
+   }catch(e){if(turn<3&&e.status===409&&e.code==='revision_conflict'){await load();continue}throw e}
+  }
  }
  // #3021 7번: 매칭에 쓸 내 트리 목록 — 서버 공개 상태(visibility)를 기준으로 공개한 트리만 open:true 로 알려 준다.
  async function matchTrees(){
@@ -1410,10 +1491,78 @@ const ServerApi=(()=>{
  // 4.x 공개 아이디 — 공개 글이 처음 올라갈 때 없으면 같은 길(PUT /api/account/handle)로 만든다.
  async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
  async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
- return Object.freeze({call,probe,back,mode:()=>mode,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ // ---------- #3115 기록을 지키는 화면(v51/care*.js): 4.1 문서를 그대로 읽고, 고친 칸만 바꾼다 ----------
+ const inLine=work=>{const job=changing.then(work);changing=job.then(()=>{},()=>{});return job};
+ const copyOf=v=>JSON.parse(JSON.stringify(v));
+ const stale=(e,turn)=>turn<2&&e.status===409&&e.code==='revision_conflict';
+ function mustBeIn(){if(!me)throw fail(401)}
+ // 지금 서버에 있는 그대로의 트리 하나(5.1 이 모르는 4.1 의 칸도 모두 들어 있다).
+ const record=treeId=>inLine(async()=>{mustBeIn();await load();const t=doc.trees.find(x=>x.id===treeId);if(!t)throw fail(404);return copyOf(t)});
+ // fn(트리, domain) 이 고친 트리를 돌려준다. 다른 화면이 먼저 저장했으면 새로 읽은 트리에 fn 을 다시 돌린다.
+ const editRecord=(treeId,fn)=>inLine(async()=>{
+  await ready();const d=await domainReady();
+  for(let turn=0;;turn++){
+   const old=doc.trees.find(x=>x.id===treeId);if(!old)throw fail(404);
+   const next=fn(copyOf(old),d);
+   if(JSON.stringify(next)===JSON.stringify(old))return next;
+   next.updatedAt=new Date().toISOString();
+   try{await write([next]);return copyOf(next)}catch(e){if(!stale(e,turn))throw e;await load()}
+  }
+ });
+ const removeRecord=treeId=>inLine(async()=>{
+  await ready();
+  for(let turn=0;;turn++){
+   if(!doc.trees.some(x=>x.id===treeId))throw fail(404);
+   try{await write([],[treeId]);shares=null;return true}catch(e){if(!stale(e,turn))throw e;await load()}
+  }
+ });
+ const trashList=()=>inLine(async()=>{mustBeIn();await load();return copyOf(doc.trash)});
+ const trashAction=(kind,id)=>inLine(async()=>{
+  await ready();
+  for(let turn=0;;turn++){
+   try{
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trashAction:{kind,id}}});
+    wrote++;await load();return {notice:got?.restoreNotice||''}
+   }catch(e){if(!stale(e,turn))throw e;await load()}
+  }
+ });
+ // 되돌리기는 트리를 삭제 전 모습으로 다시 저장하는 일이라, 서버의 최근 삭제에는 돌아온 것이 한 벌 더 남는다(4.1 에서도 보인다). 그것만 골라 뺀다.
+ // want(항목, 지금 문서) 가 참인 것만. 문서 번호를 함께 보내므로 그사이 다시 삭제된 것을 없애는 일은 없다. 빼지 못한 항목의 번호를 돌려준다.
+ // 저장은 10초에 15번까지라 한 번에 most 개만 빼고, 나머지는 부르는 쪽(care.js)이 천천히 잇는다.
+ const sweepTrash=(want,most=4)=>inLine(async()=>{
+  await ready();if(!doc.trash)await load();let turn=0,n=0;
+  for(;;){
+   const rest=doc.trash.filter(x=>want(x,doc)),e=rest[0];if(!e||n>=most)return rest.map(x=>x.id);
+   try{
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trashAction:{kind:'purge',id:e.id}}});
+    wrote++;n++;doc.revision=got.revision;doc.trash=doc.trash.filter(x=>x!==e)
+   }catch(x){if(x.status===404)doc.trash=doc.trash.filter(y=>y!==e);else if(stale(x,turn++))await load();else return rest.map(y=>y.id)}
+  }
+ });
+ // 트리를 삭제하면 함께 바뀌는 것: 살아 있는 공유 링크 수 · 재생목록 수 · 따로 남는 이야기책 수(못 읽은 것은 null).
+ async function treeTies(treeId){
+  const t=await record(treeId);
+  const [open,books]=await Promise.all([http('/api/shares').catch(()=>null),http('/api/v5/story-books').catch(()=>null)]);
+  return {moments:t.moments.length,paths:(t.paths||[]).length,
+   shares:open?(open.shares||[]).filter(s=>s.treeId===treeId&&s.status==='active').length:null,books:books?(books.books||[]).filter(b=>b.treeId===treeId).length:null}
+ }
+ // 서버에 있는 5 전용 값에 아직 못 보낸 칸을 얹은 것. 서버를 읽지 못하면 오류를 올린다(기기 값으로 얼버무리지 않는다).
+ async function extrasNow(treeId){
+  await ready();
+  if(extras().unsent?.[treeId])await sendExtras(treeId,null,{silent:true}).catch(()=>{});
+  const got=await readTreeExtras({treeId}),wait=extras().unsent?.[treeId]?.body;
+  return got?patchExtras(got,wait):cachedExtras(treeId)
+ }
+ // 이 기기가 알던 값. 평소에는 보내지 않는 더 담은 때(put)도 되살릴 때는 함께 넣는다.
+ function cachedExtras(treeId){
+  const e=extras().trees[treeId],out=serverExtrasOf(e);
+  for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
+  return out
+ }
+ return Object.freeze({call,probe,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,
-  myCountry,saveMyCountry,matchTrees});
+  myCountry,saveMyCountry,matchTrees,playlists,changePlaylists,records,tidy});
 })();

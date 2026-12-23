@@ -35,7 +35,7 @@ export function draw(host,tree,o){front(host,tree,o,'index',me=>'<div class="boo
   for(let i=Math.max(0,cur-6);i<=Math.min(n-1,cur+7);i++)if(!pages.has(i)){const el=face(items[i],i),d=i-cur;pages.set(i,el);put(el,lay(i,d>0?Math.max(d,6):Math.min(d,-6)));book.append(el);el.offsetWidth}
   for(const [i,el] of pages){const d=i-cur;if(d<-7||d>8){el.remove();pages.delete(i);continue}put(el,lay(i));el.classList.toggle('front',!d);el.classList.toggle('far',d<-5||d>5);el.setAttribute('aria-pressed',!d)}
   const bar=area.querySelector('.line i');if(bar)bar.style.transform='scaleX('+(cur+1)/n+')';
-  area.querySelectorAll('[data-go]').forEach(b=>b.disabled=b.dataset.go<0?!cur:cur===n-1);title(area,items[cur]);turns()
+  area.querySelectorAll('[data-go]').forEach(b=>b.disabled=me.opt.nextOf?.(cur,1)==null&&(b.dataset.go<0?!cur:cur===n-1));title(area,items[cur]);turns()
  }
  const put=(el,p)=>{el.style.transform=p.t;el.style.opacity=p.o;el.style.filter=p.f;el.style.zIndex=p.z},resize=()=>{for(const [i,el] of pages){el.style.cssText=place(items[i]);el.style.setProperty('--c',tones[i%tones.length]);put(el,lay(i))}turns()};
  // 넘기는 단추: PC 는 카드 오른쪽 바깥, 폰은 노란 줄 안
@@ -44,7 +44,7 @@ export function draw(host,tree,o){front(host,tree,o,'index',me=>'<div class="boo
  // 정면 장이 손을 따라 실시간으로 돈다: 1px 에 0.28도, 72도까지, 옆으로 0.13배
  function preview(dx){const t='translate3d('+dx*.13+'px,0,4px) rotateY('+clamp(dx*.28,-72,72)+'deg)';bare(true);pages.get(cur).style.transform=t;if(live)live.style.transform=t+' translateZ(1px)'}
  const back=()=>{bare(false);sync();if(live)live.style.transform='translateZ(1px)'};
- const step=d=>{if(cast()?.grown)cast().grow(false);if(!me.pick(cur+d))back()},cast=()=>host.cast;
+ const step=d=>{if(cast()?.grown)cast().grow(false);if(!me.turn(d))back()},cast=()=>host.cast;
  area.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>step(+b.dataset.go));
  let drag=null;
  area.addEventListener('pointerdown',e=>{if(cast()?.grown){if(!e.target.closest('.growTop,.live,.turns'))cast().grow(false);return}if(e.button||e.target.closest('.turns,.slip'))return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,moved:false};area.classList.add('dragging');try{area.setPointerCapture(e.pointerId)}catch{}});
