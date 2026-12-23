@@ -23,6 +23,8 @@
 .siftDrop:is(:hover,[aria-expanded=true],.on){color:var(--ink)}
 .siftDrop.on{font-weight:800}.siftDrop.on span{box-shadow:inset 0 -3px var(--brand,#ffe04d)}
 .siftLooks{margin-left:auto}
+/* [팔로우] 한 칸 단추: 거르는 줄의 오른쪽 끝 */
+#moments .siftLow .mmFol{flex:none;height:44px;min-height:44px;margin-left:auto;padding:0 14px;border:0;border-radius:12px;font-size:15px;font-weight:720;letter-spacing:-.03em;white-space:nowrap;background:var(--hush);color:var(--ink)}#moments .siftLow .mmFol[aria-pressed=true]{background:var(--ink);color:var(--card)}
 .siftLooks button{flex:none;height:44px;min-width:44px;padding:0;font-size:15.5px;font-weight:680;letter-spacing:-.03em;color:var(--soft);background:none;border-radius:0;white-space:nowrap;outline-offset:-3px}
 .siftLooks button[aria-pressed=true]{color:var(--ink);font-weight:820;box-shadow:inset 0 -3px var(--ink)}
 .siftMenu{position:fixed;z-index:70;box-sizing:border-box;min-width:200px;max-width:calc(100vw - 20px);overflow:auto;padding:6px;border-radius:14px;background:var(--card);color:var(--ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 14%,transparent),0 14px 40px #0006;scrollbar-width:thin}
@@ -108,7 +110,7 @@
 #loveesPage .loveeTags span{padding:0;background:none;font-size:14.5px;font-weight:700;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--ink) 30%,transparent);text-underline-offset:4px}
 /* ---------- 넓은 화면: 메뉴는 가운데, 카드는 화면 끝까지 ---------- */
 /* 오른쪽 단추 묶음이 로고보다 넓은 만큼 메뉴 앞을 비워 화면 한가운데에 세운다. 빈자리는 모자라면 먼저 줄어 0 이 되므로 메뉴를 넘치게 하지 않는다. */
-@media(min-width:1000px){#homeTop #menu{justify-content:safe center}#homeTop #menu::before{content:"";flex:0 1 176px;min-width:0}.guest #homeTop #menu::before{flex-basis:206px}}
+@media(min-width:1000px){#homeTop #menu{justify-content:safe center}#homeTop #menu::before{content:"";flex:0 1 var(--menuPad,176px);min-width:0}.guest #homeTop #menu::before{flex-basis:var(--menuPad,206px)}}
 @media(min-width:1700px){
  #moments #mmGrid.cardGrid,#treesPage #trBody.cardGrid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
  .trLook.pins{columns:auto 270px}.trLook.map{grid-template-columns:minmax(0,1fr) 420px}

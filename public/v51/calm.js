@@ -27,10 +27,21 @@ const Calm=(()=>{
  }
  // 넓은 머리줄: 말이 길거나 글꼴이 넓어 메뉴가 넘치면 여백 → 판 알약 → 글자 크기 순으로 한 단씩 좁힌다(글자는 14px 아래로 줄이지 않는다).
  const bar=$('homeTop');
+ // 넓은 화면: 메뉴 글자 묶음을 화면 한가운데에 세운다. 앞 빈자리(sift.css 의 ::before)를 실제 위치에서 한 번에 맞춘다.
+ // 오른쪽 단추 글자 폭이 말·글꼴마다 다르므로 폭을 재서 맞춘다(맞출 때마다 다시 재지 않는다).
+ let pad=-1;
+ function seat(){
+   if(innerWidth<1000){if(pad!==-1){pad=-1;bar.style.removeProperty('--menuPad')}return}
+   const bs=menu.querySelectorAll('button');if(!bs.length)return;
+   const cur=parseFloat(getComputedStyle(menu,'::before').width)||0,a=bs[0].getBoundingClientRect(),z=bs[bs.length-1].getBoundingClientRect();
+   const want=Math.max(0,Math.round(cur+innerWidth-a.left-z.right));
+   if(want!==pad){pad=want;bar.style.setProperty('--menuPad',want+'px')}
+ }
  function fit(){
    delete bar.dataset.tight;delete tabs.dataset.tight;
    const [box,over]=phone.matches?[tabs,tabs]:[bar,menu];
-   for(let n=1;n<(box===bar?7:5)&&over.scrollWidth>over.clientWidth;n++)box.dataset.tight=n
+   for(let n=1;n<7&&over.scrollWidth>over.clientWidth;n++)box.dataset.tight=n;
+   seat()
  }
  // 휴대폰의 큰 글씨 탭은 [트리]에 들어올 때 비로소 보이므로 함께 지켜본다.
  const sizes=new ResizeObserver(fit);sizes.observe(bar);sizes.observe(tabs);

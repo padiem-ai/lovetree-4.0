@@ -32,9 +32,11 @@ const Moments=(()=>{
    input.oncompositionend=()=>input.oninput({});
    const who=Sift.drop(T('moments'),[['all',Sift.say('siftAll','all')],['follow',T('loveesIFollow')],['liked',Sift.say('siftLiked','heart2')]],()=>scope,k=>{scope=k;pour()});who.id='mmWho';
    const where=Sift.lands(()=>land,k=>{land=k;turnTo()});where.id='mmLand';
+   // 팔로우한 러비만 보기: 거르는 줄 바로 옆의 한 칸 단추(v6.27 의 [팔로우]). 거르는 줄의 [팔로우한 러비] 와 같은 값이다.
+   const fol=button('line small mmFol',T('followOnly'),()=>{scope=scope==='follow'?'all':'follow';who.paint();pour()});fol.id='mmFol';fol.setAttribute('aria-pressed',String(scope==='follow'));
    const random=button('barAction randomReel',T('randomReel'),()=>watch(),T('randomReel'));
    random.id='mmRandom';
-   ui=Sift.bar({sorts:[['hot',T('sortHot')],['new',T('sortNew')],['again',T('sortAgain')]],now:()=>sort,set:k=>{sort=k;turnTo()},cls:'mmSort',form,go:random,drops:[who,where]});
+   ui=Sift.bar({sorts:[['hot',T('sortHot')],['new',T('sortNew')],['again',T('sortAgain')]],now:()=>sort,set:k=>{sort=k;turnTo()},cls:'mmSort',form,go:random,drops:[who,where],side:fol});
    bar.className='mmBar';bar.replaceChildren(ui.node);paint()
  }
  // 순서나 나라가 바뀌면 거기에 맞는 자료를 더 묻는다. 못 읽으면 보이던 카드를 두고 다시 시도를 보인다.
@@ -49,6 +51,7 @@ const Moments=(()=>{
  const pool=()=>land?lent?.land===land?lent.all:[]:all;
  function paint(){
    if(!ui)return;ui.paint();
+   const fol=$('mmFol');if(fol)fol.setAttribute('aria-pressed',String(scope==='follow'));
    ui.tell(Sift.say(sort==='new'?'sayMmNew':sort==='again'?'sayMmAgain':'sayMmHot',sort==='hot'?'byHearts':''));
    const random=$('mmRandom');if(random)random.disabled=!list.length
  }

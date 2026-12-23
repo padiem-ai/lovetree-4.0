@@ -60,7 +60,9 @@
  #lookTabs button{flex:none;height:44px;min-width:44px;padding:0 9px;border-radius:12px;font-size:21px;font-weight:840;letter-spacing:-.05em;color:color-mix(in srgb,var(--ink) 62%,var(--bg));outline-offset:-3px}
  /* 말이 길거나 글꼴이 넓으면 calm.js 가 사이 → 글자 크기 순으로 한 단씩 좁힌다(글자는 16px 아래로 줄이지 않는다). */
  #lookTabs[data-tight]{gap:0;padding:0 6px}#lookTabs[data-tight] button{padding:0 6px}
- #lookTabs[data-tight="2"] button{font-size:19px}#lookTabs:is([data-tight="3"],[data-tight="4"]) button{font-size:17.5px;padding:0 4px}#lookTabs[data-tight="4"] button{font-size:16px}
+ #lookTabs[data-tight="2"] button{font-size:19px}#lookTabs:is([data-tight="3"],[data-tight="4"],[data-tight="5"],[data-tight="6"]) button{font-size:17.5px;padding:0 4px}#lookTabs:is([data-tight="4"],[data-tight="5"],[data-tight="6"]) button{font-size:16px}
+ /* 5·6: 글자를 더 줄이지 않고 좌우 빈자리만 거둔다(넓은 글꼴·기나긴 말에서도 한 줄에 넷이 든다). */
+ #lookTabs[data-tight="5"]{padding:0 2px}#lookTabs[data-tight="5"] button{padding:0 1px}#lookTabs[data-tight="6"]{padding:0}#lookTabs[data-tight="6"] button{padding:0}
  #lookTabs [aria-current=page]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--brand,#ffe04d);border-radius:0}
  [data-looks] :is(#treesPage,#loveesPage,#reel,#moments){top:108px}
  [data-looks] .tall #rlSlot{height:min(calc(100dvh - 56px - 52px - 64px - 54px - 112px),calc((100vw - 60px)*16/9))}
