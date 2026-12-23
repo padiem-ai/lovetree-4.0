@@ -48,7 +48,7 @@ const Share=(()=>{
       open(tree,{skin,at,form:f,bare:true})
     }
   });
-  lost.hidden=true;Invite.fill({play,tree,done});
+  lost.hidden=true;Invite.fill({play,tree,done});if(typeof Storybook==='object')Storybook.shared(tree);
   $('shareName').textContent=name;$('sharePic').removeAttribute('src');
   $('shareForms').hidden=!canShape;$('formPick').hidden=!canShape;
   $('formPick').querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(b.value===f));b.onclick=()=>{if(b.value!==f)open(tree,{skin,at,form:b.value,bare,asked})}});

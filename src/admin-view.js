@@ -773,6 +773,38 @@ export function tierResultText(res, tier) {
   return String(res?.payload?.error?.message || '등급을 정하지 못했어요');
 }
 
+const FLOW_SURFACES = [['v41', '4.1'], ['v5', '5'], ['v51', '5.1']];
+const FLOW_STEPS = [['open', '열기'], ['play_done', '놀이 끝냄'], ['signup', '가입'], ['return_7d', '7일 뒤 다시 옴']];
+
+function flowRatio(openCount, next) {
+  if (!(Number(openCount) >= 20)) return '';
+  return `${Math.round((Number(next) / Number(openCount)) * 100)}%`;
+}
+
+/** #3135 운영센터 한눈에 — 최근 30일 흐름. 비율은 열기에 견주고, 열기가 20 미만이면 숨긴다. */
+export function shareFlowSection(res) {
+  if (!res?.ok || !res.payload?.flow) {
+    return '<section class="lt-ov-section" data-share-flow><h2 class="lt-ov-heading">공유로 온 흐름</h2><p class="lt-empty">불러오지 못했어요</p></section>';
+  }
+  const flow = res.payload.flow;
+  const bySurface = new Map((flow.surfaces || []).map((row) => [row.surface, row.steps || {}]));
+  const lines = FLOW_SURFACES.map(([surface, label]) => {
+    const steps = bySurface.get(surface) || {};
+    const openCount = Number(steps.open) || 0;
+    const parts = FLOW_STEPS.map(([step, name]) => {
+      const count = Number(steps[step]) || 0;
+      const ratio = step === 'open' ? '' : flowRatio(openCount, count);
+      return `${escapeText(name)} <b>${escapeText(count)}</b>${ratio ? ` <small>${escapeText(ratio)}</small>` : ''}`;
+    });
+    return `<p>${escapeText(label)} · ${parts.join(' · ')}</p>`;
+  }).join('');
+  const top = Array.isArray(flow.top) ? flow.top : [];
+  const topHtml = top.length
+    ? `<ol>${top.map((row) => `<li>${escapeText(String(row?.title || '').trim() || '이름 없음')} <b>${escapeText(Number(row?.count) || 0)}</b></li>`).join('')}</ol>`
+    : '<p>0</p>';
+  return `<section class="lt-ov-section" data-share-flow><h2 class="lt-ov-heading">공유로 온 흐름</h2><p class="lt-sub">최근 30일. 열기에 견준 비율. 열기가 20보다 작으면 비율은 보이지 않습니다. 브라우저 저장을 삭제하거나 브라우저를 바꾸면 다시 세고, 일부러 보내면 숫자가 커질 수 있어 정확한 사람 수가 아니라 흐름을 보는 숫자입니다.</p>${lines}<h3>많이 데려온 공유</h3>${topHtml}</section>`;
+}
+
 /** 열람 기록 줄 — 누가(관리자, 가린 id)·언제·어느 고객(이메일·이름). */
 export function customerViewRows(response) {
   if (!response?.ok || !Array.isArray(response.payload?.views)) return {error: true, rows: []};

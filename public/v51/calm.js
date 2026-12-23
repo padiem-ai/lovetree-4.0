@@ -3,7 +3,7 @@
 // 모양은 calm.css 에 있다. 느낌별로 보기와 영상 옆 색은 트리 묶음에서 한다.
 const Calm=(()=>{
  const root=document.documentElement,phone=matchMedia('(max-width:760px)'),menu=$('menu'),home=menu.previousElementSibling,door=$('door'),mine=$('myhome');
- const item=k=>menu.querySelector('[data-do='+k+']'),KEYS=[['trees','trees'],['browse','menuBrowse'],['lovees','menuLovees']];
+ const item=k=>menu.querySelector('[data-do='+k+']'),KEYS=[['trees','trees'],['browse','menuBrowse'],['lovees','menuLovees'],['rank','ranking']];
  const tabs=LT.el('nav');tabs.id='lookTabs';tabs.ariaLabel=T('trees');Reach.row(tabs);
  tabs.append(...KEYS.map(([k,t])=>{const b=LT.button('',T(t),()=>item(k).click());b.type='button';b.dataset.k=k;return b}));mine.append(tabs);
  // 휴대폰에서는 메뉴를 머리줄 밖(body)에 둔다 — 대문(놀이)에서도 같은 자리에 남는다.
@@ -17,7 +17,7 @@ const Calm=(()=>{
    item('games').classList.toggle('now',inDoor);
    // 릴(/reel)도 순간의 큰 글씨 탭에 둔다. 목록에서 이어 보는 동안 아래 메뉴의 [트리] 안 [순간]이 켜져 있다.
    const lookRoute=route==='/reel'?'/moments':route;
-   const now=menu.querySelector('.now')?.dataset.do||'',look=['/trees','/moments','/lovees'].includes(lookRoute)&&KEYS.some(([k])=>k===now)?now:'';
+   const now=menu.querySelector('.now')?.dataset.do||'',look=['/trees','/moments','/lovees','/rank'].includes(lookRoute)&&KEYS.some(([k])=>k===now)?now:'';
    if(look)root.dataset.looks=look;else delete root.dataset.looks;
    menu.hidden=door.hidden&&mine.hidden;
    // 휴대폰에서는 순간 · 러비 단추가 [트리] 안에 있으니, 그때 '지금 화면'은 [트리]다.
@@ -27,10 +27,21 @@ const Calm=(()=>{
  }
  // 넓은 머리줄: 말이 길거나 글꼴이 넓어 메뉴가 넘치면 여백 → 판 알약 → 글자 크기 순으로 한 단씩 좁힌다(글자는 14px 아래로 줄이지 않는다).
  const bar=$('homeTop');
+ // 넓은 화면: 메뉴 글자 묶음을 화면 한가운데에 세운다. 앞 빈자리(sift.css 의 ::before)를 실제 위치에서 한 번에 맞춘다.
+ // 오른쪽 단추 글자 폭이 말·글꼴마다 다르므로 폭을 재서 맞춘다(맞출 때마다 다시 재지 않는다).
+ let pad=-1;
+ function seat(){
+   if(innerWidth<1000){if(pad!==-1){pad=-1;bar.style.removeProperty('--menuPad')}return}
+   const bs=menu.querySelectorAll('button');if(!bs.length)return;
+   const cur=parseFloat(getComputedStyle(menu,'::before').width)||0,a=bs[0].getBoundingClientRect(),z=bs[bs.length-1].getBoundingClientRect();
+   const want=Math.max(0,Math.round(cur+innerWidth-a.left-z.right));
+   if(want!==pad){pad=want;bar.style.setProperty('--menuPad',want+'px')}
+ }
  function fit(){
    delete bar.dataset.tight;delete tabs.dataset.tight;
    const [box,over]=phone.matches?[tabs,tabs]:[bar,menu];
-   for(let n=1;n<(box===bar?7:5)&&over.scrollWidth>over.clientWidth;n++)box.dataset.tight=n
+   for(let n=1;n<7&&over.scrollWidth>over.clientWidth;n++)box.dataset.tight=n;
+   seat()
  }
  // 휴대폰의 큰 글씨 탭은 [트리]에 들어올 때 비로소 보이므로 함께 지켜본다.
  const sizes=new ResizeObserver(fit);sizes.observe(bar);sizes.observe(tabs);

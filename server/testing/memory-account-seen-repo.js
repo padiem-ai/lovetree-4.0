@@ -18,6 +18,10 @@ export function createMemoryAccountSeenRepo({ emails = [], handles = [], roles =
       return lastSeenAt;
     },
 
+    async firstSeenAt({ productId, subjectId }) {
+      return observations.get(keyFor({ productId, subjectId }))?.firstSeenAt ?? null;
+    },
+
     async listRecent({ productId, email = null, since = null, limit = null }) {
       const rows = [];
       for (const subjectId of identities(productId)) {
