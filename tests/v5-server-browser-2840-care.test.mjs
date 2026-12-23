@@ -1,0 +1,108 @@
+// #3115 기록을 지키는 화면(/v51/care*.js): 트리 삭제와 되돌리기, 최근 삭제, 순간 고치기, 트리 고치기.
+// 되살린 것은 화면 글이 아니라 서버에 저장된 문서(4.1 작업 공간 + 5 전용 값)를 삭제 전과 통째로 견준다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+
+let chromium, skip = false;
+try {
+  ({ chromium } = await import('playwright'));
+  if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #2840 화면 시험을 건너뜀';
+} catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
+const launchBrowser = () => launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
+const opt = { skip: REQUIRE ? false : skip, timeout: 120000 };
+
+// ---------- 4.1 에서 만든, 5.1 이 모르는 칸이 많은 트리(가지 있음) ----------
+const DAY = '2026-12-01T00:00:00.000Z', KEY = 'tree-care-0001', ID = (n) => 'mo-care-0000' + n;
+const moment = (n, parent, extra = {}) => ({ id: ID(n), url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '제목 ' + n, note: '한마디 ' + n, date: '2026-11-0' + n, emotion: '설렘', relation: parent ? '이어진 까닭 ' + n : '', links: [], parentId: parent ? ID(parent) : null, createdAt: DAY, startSeconds: n * 10, endSeconds: n * 10 + 8, keywords: ['노래:바다', '여름' + n], mediaMetadata: { title: '영상 제목 ' + n }, ...extra });
+const TREE = () => ({ id: KEY, subject: '좋아하는 가수', title: '바다 트리', openView: 'board', coverMomentId: ID(2), coverMode: 'moment', coverScene: 2, coverDesign: 'texture-3', inbox: false, intro: '들어가는 말', createdAt: DAY, updatedAt: DAY,
+  moments: [moment(1, 0), moment(2, 1, { links: [ID(4)] }), moment(3, 1, { memoryNotes: [{ date: '2026-12-02', text: '다시 보니 좋다' }] }), moment(4, 3)],
+  paths: [{ id: 'path-care-0001', title: '밤에 듣는 길', reflection: '', momentIds: [ID(1), ID(3), ID(4)], createdAt: DAY, updatedAt: DAY }] });
+const EXTRAS = { kind: 'basic', skin: 'board', genre: 'music', memoOpen: false, anniversaryDate: '2026-11-01', stayMomentKey: ID(3), loose: [{ memoKey: 'loose-1', text: '떼어 둔 메모', from: ID(2) }],
+  looks: { bg: 'paper', board: { x: 3 }, shown: [ID(1), ID(4), ID(3), ID(2)], shownFrom: [ID(1), ID(2), ID(3), ID(4)], dayNotes: { '2026-11-03': [{ t: '날짜 메모지', c: 2 }] } },
+  moments: Object.fromEntries([1, 2, 3, 4].map((n) => [ID(n), { start: n * 10 + 0.5, hit: n * 10 + 2, end: n * 10 + 7.5, whole: false, memo: '나만의 메모 ' + n, shape: ['하트', '별', '물방울', '멋짐'][n - 1], ticks: [{ line: 0, t: n }], people: ['가온'], year: 2024, at: Date.UTC(2026, 10, n), put: Date.UTC(2026, 11, n) }])) };
+
+const call = (p, method, path, body) => p.evaluate(async ({ method, path, body }) => { const r = await fetch(path, { method, headers: { 'content-type': 'application/json', 'idempotency-key': 'care-' + Math.random().toString(36).slice(2) + '-key' }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: r.status, body: await r.json().catch(() => null) }; }, { method, path, body });
+// 4.1 처럼 작업 공간 문서를 직접 읽고 쓴다.
+const doc = async (p) => (await call(p, 'GET', '/api/workspace')).body;
+const put41 = async (p, trees, remove = []) => { const w = await doc(p); const r = await call(p, 'PATCH', '/api/workspace', { expectedRevision: w.revision, clientKey: 'care-41-' + w.revision + '-key', expectedSubject: w.subject, trees: { upsert: trees, remove } }); assert.equal(r.status, 200, JSON.stringify(r.body)); };
+const extras = async (p, id = KEY) => { const x = (await call(p, 'GET', '/api/v5/tree-extras?treeId=' + id)).body?.extras; if (x) delete x.updatedAt; return x; };
+const treeOf = async (p, id = KEY) => (await doc(p)).state.trees.find((t) => t.id === id);
+const still = ({ updatedAt, ...t }) => ({ ...t, paths: (t.paths || []).map(({ updatedAt: u, ...x }) => x) });      // '고친 때'만 빼고 모두 견준다
+async function seed(p) {
+  await put41(p, [TREE()]);
+  const r = await call(p, 'PUT', '/api/v5/tree-extras', { treeId: KEY, extras: EXTRAS }); assert.equal(r.status, 200, JSON.stringify(r.body));
+  return { tree: await treeOf(p), extras: await extras(p) };
+}
+const up = async (dev, path) => { await dev.go(path); await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Care51 === 'object' && (!location.pathname.endsWith('/tree') || !!TreePage.tree), null, { timeout: 20000 }); };
+const care = (p) => p.locator('#care[open]');
+const toast = (p) => p.locator('#toast');
+async function start(width = 1366, more = {}) {
+  const server = await startV5Server({ root: SITE, ...more }), browser = await launchBrowser(), dev = await device(browser, server.origin, { width });
+  return { server, browser, dev, p: dev.p, end: async () => { await browser.close(); await server.close(); } };
+}
+const TREE_PATH = '/v51/tree?t=' + KEY;
+
+test('#3115 트리 삭제: 서버가 하는 일을 알리고 묻고, 바로 되돌리면 4.1 문서와 메모 · 느낌 · 차례 · 꾸미기 · 날짜 메모지가 그대로다', opt, async (t) => {
+  const { server, dev, p, browser, end } = await start(); t.after(end);
+  const was = await seed(p);
+  await server.publish({ treeId: KEY, shareId: 'share' + 'C'.repeat(20) });
+  assert.equal((await call(p, 'POST', '/api/v5/story-books', { treeId: KEY })).status, 201);
+  const b = await device(browser, server.origin, { as: 'subject-b' });
+  assert.equal((await call(b.p, 'POST', '/api/community/shares/share' + 'C'.repeat(20) + '/moments/' + ID(1) + '/comments', { body: '댓글' })).status, 201);
+  await up(dev, TREE_PATH);
+  const shown = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
+  assert.deepEqual(shown, [ID(1), ID(4), ID(3), ID(2)]);
+  await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click();
+  await p.locator('.careFacts').waitFor();
+  const facts = await p.locator('.careFacts li').allTextContents();
+  assert.match(facts[0], /순간 4개와 함께 \[최근 삭제\]로.*30일/); assert.match(facts[1], /재생목록 1개/); assert.match(facts[2], /링크가 바로 닫혀요.*돌아오지 않아요/); assert.match(facts[3], /이야기책 1권은 따로 남아요/); assert.match(facts[4], /이 기기에만 사본/);
+  assert.equal(await p.evaluate(() => document.activeElement.textContent), '취소', '초점은 삭제가 아니라 취소에 있다');
+  assert.ok(await treeOf(p), '묻는 동안에는 아무것도 삭제하지 않는다');
+  await p.locator('.careBad').click();
+  await toast(p).getByText('최근 삭제로 옮겼어요').waitFor();
+  assert.equal(await treeOf(p), undefined); assert.equal((await doc(p)).state.trash[0].tree.id, KEY, '최근 삭제에 있다');
+  // 알린 말이 사실인지: 링크는 닫히고 이야기책은 남고 5.1 값은 서버에서 사라졌다.
+  assert.equal((await call(b.p, 'GET', '/api/public/shares/share' + 'C'.repeat(20))).status, 410);
+  const book = (await call(p, 'GET', '/api/v5/story-books')).body.books; assert.equal(book.length, 1);
+  assert.equal((await call(b.p, 'GET', '/api/v5/story-books/' + book[0].bookId)).status, 200, '받은 사람은 이야기책을 계속 본다');
+  await toast(p).getByRole('button', { name: '되돌리기' }).click();
+  await p.waitForFunction((k) => location.search.includes(k) && TreePage.tree?.key === k, KEY, { timeout: 15000 });
+  assert.deepEqual(still(await treeOf(p)), still(was.tree), '4.1 문서 전체'); assert.deepEqual(await extras(p), was.extras, '5.1 값 전체');
+  assert.deepEqual(await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), shown, '보던 차례');
+  assert.equal((await call(b.p, 'GET', '/api/public/shares/share' + 'C'.repeat(20))).status, 410, '닫힌 링크는 되살려도 닫혀 있다');
+  // 서버 정리가 늦게 와도 남아 있고, 확인한 뒤 사본을 거둔다.
+  await p.waitForFunction(() => !Object.keys(Care51.kept().trees).length, null, { timeout: 9000 });
+  assert.deepEqual(await extras(p), was.extras);
+  assert.deepEqual([...dev.errors, ...b.errors], []);
+});
+
+test('#3115 순간 삭제의 되돌리기: 감정 · 날짜 · 꼬리표 · 이어진 자리와 메모 · 느낌이 삭제 전과 같다', opt, async (t) => {
+  const { dev, p, end } = await start(); t.after(end);
+  const was = await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
+  const shown = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
+  await p.locator('#seeMenu').click(); await p.locator('#momentMenu').getByRole('button', { name: '지우기', exact: true }).click();
+  await toast(p).getByRole('button', { name: '되돌리기' }).waitFor();
+  assert.equal((await treeOf(p)).moments.length, 3); assert.equal((await extras(p)).moments[ID(3)], undefined, '서버의 메모는 사라졌다');
+  await toast(p).getByRole('button', { name: '되돌리기' }).click();
+  await p.waitForFunction(() => TreePage.tree.moments.length === 4, null, { timeout: 15000 });
+  assert.deepEqual(await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), shown);
+  assert.deepEqual(still(await treeOf(p)), still(was.tree)); assert.deepEqual(await extras(p), was.extras);
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3115 삭제 실패: 사본을 못 만들거나 서버가 거절하면 아무것도 삭제하지 않고 사실대로 알린다', opt, async (t) => {
+  let down = '';
+  const { dev, p, end } = await start(390, { fail: (path, method) => (down && path === down && (down !== '/api/workspace' || method === 'PATCH') ? 500 : 0) }); t.after(end);
+  const was = await seed(p); await up(dev, TREE_PATH);
+  const open = async () => { await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').waitFor(); };
+  await open(); down = '/api/v5/tree-extras'; await p.locator('.careBad').click();
+  await p.locator('.careFail').getByText('아직 삭제하지 않았어요').waitFor(); assert.ok(await treeOf(p));
+  down = '/api/workspace'; await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('care').open);
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'treeCare', '닫으면 연 자리로 돌아온다');
+  await open(); await p.locator('.careBad').click(); await p.locator('.careFail').getByText('삭제하지 못했어요. 트리는 그대로 있어요.').waitFor();
+  assert.deepEqual(await treeOf(p), was.tree); assert.deepEqual(await extras(p), was.extras);
+  down = ''; await p.locator('.careFail button').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor(); assert.equal(await treeOf(p), undefined);
+  assert.deepEqual(dev.errors, []);
+});

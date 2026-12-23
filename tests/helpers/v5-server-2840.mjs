@@ -81,6 +81,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const service = createWorkspaceService({ repo, productId: PRODUCT, treeExtras: extrasRepo, onCommit: async ({ subjectId, doc }) => {
     await playService.afterWorkspaceCommit({ subjectId, doc });
     if (extrasService) await extrasService.afterWorkspaceCommit({ subjectId, doc });
+    // 운영 server/workspace-after-commit.js 와 같이, 사라진 트리의 공유 링크와 둘러보기 소개를 바로 내린다.
+    await shareService.hideStaleForSave(subjectId);
   } });
   const cookieOf = (req) => /(?:^|;\s*)lt5test=([\w-]+)/.exec(req.headers.cookie || '')?.[1] || '';
   const authenticate = async (request) => { const subjectId = cookieOf({ headers: request.headers || {} }); return subjectId ? { productId: PRODUCT, subjectId } : null; };

@@ -1,0 +1,172 @@
+'use strict';
+// #3115 기록을 지키는 화면: 트리 삭제와 되돌리기, 그리고 5.1 값(메모 · 느낌 · 차례 · 꾸미기 · 날짜 메모지)의 사본.
+// 서버의 최근 삭제는 4.1 문서만 보관하고 5.1 값은 삭제한 트리와 함께 서버에서 영영 사라진다. 그래서 삭제하기 전에 이 기기에
+// 사본(lt5.keep.<계정>)을 두고, 되살린 뒤 다시 넣고 읽어서 맞는지 본다. 로그아웃하면 다른 기기 값처럼 함께 비운다(server-api.js leave).
+// 최근 삭제 목록은 care-trash.js, 순간 고치기는 care-moment.js, 트리 고치기는 care-tree.js.
+const Care51=(()=>{
+  const {el,button}=LT,DAY=86400000,d=el('dialog');d.id='care';d.setAttribute('aria-labelledby','careTitle');document.body.append(d);
+  const on=()=>ServerApi.mode()==='server'&&!!Store.nick;
+  // ---------- 창 ----------
+  let guard=null,busy=false,home=null;
+  function page(title,kids,{back=null,dirty=null,focus=null}={}){
+    guard=dirty;const head=el('header'),h=el('h2','',title),x=button('careX','',()=>void leave(),T('close')),body=el('div','careBody');h.id='careTitle';x.innerHTML=icon('close');
+    if(back)head.append(button('careBack','‹',back,T('goBack')));head.append(h,x);body.append(...kids.filter(Boolean));
+    if(!d.open){home=document.activeElement;d.replaceChildren(head,body);d.showModal()}else d.replaceChildren(head,body);
+    d.scrollTop=0;(focus||x).focus()
+  }
+  function shut(){guard=null;busy=false;if(d.open)d.close()}
+  async function leave(){
+    if(busy)return;
+    if(guard?.()&&!await LT.ask(T('cr_unsavedSay'),{title:T('cr_unsaved'),okLabel:T('cr_drop'),cancelLabel:T('cr_stay')}))return;
+    shut()
+  }
+  d.addEventListener('cancel',e=>{e.preventDefault();void leave()});
+  // 열었던 단추가 메뉴와 함께 사라졌으면 그 메뉴를 여는 단추로 돌아간다.
+  d.addEventListener('close',()=>{const a=home;home=null;const to=a?.isConnected&&a.getClientRects().length?a:[...document.querySelectorAll('#seeMenu,#treeCare,#careGo')].find(b=>b.getClientRects().length);to?.focus({preventScroll:true})});
+  let down=false;const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
+  d.addEventListener('pointerdown',e=>{down=outside(e)});d.addEventListener('click',e=>{if(down&&outside(e))void leave();down=false});
+  const wait=()=>{const p=el('p','careSay',T('loadingDots'));p.setAttribute('role','status');return p};
+  const fail=(text,again,label=T('tryAgain'))=>{const f=el('div','careFail');f.setAttribute('role','alert');f.append(el('p','',text));if(again)f.append(button('line',label,again));return f};
+  // 일하는 동안 창을 닫거나 두 번 누르지 못하게 한다.
+  async function work(b,f){if(busy)return;busy=true;const old=b?.textContent;if(b){b.disabled=true;b.textContent=T('cr_working')}try{return await f()}finally{busy=false;if(b?.isConnected){b.disabled=false;b.textContent=old}}}
+  // ---------- 사본 ----------
+  const name=()=>'lt5.keep.'+ServerApi.subject();
+  function kept(){try{const v=JSON.parse(localStorage.getItem(name())||'{}');return {trees:v?.trees||{},moments:v?.moments||{}}}catch{return {trees:{},moments:{}}}}
+  function keep(change){
+    const all=kept(),old=Date.now()-31*DAY;
+    for(const box of [all.trees,all.moments])for(const [id,x] of Object.entries(box))if(!(x?.at>old))delete box[id];
+    change(all);const s=JSON.stringify(all);
+    try{localStorage.setItem(name(),s);return localStorage.getItem(name())===s}catch{return false}
+  }
+  async function keepTree(id){
+    try{const [extras,plays]=await Promise.all([ServerApi.extrasNow(id),account.plays({treeId:id})]);return keep(k=>{k.trees[id]={at:Date.now(),extras,plays}})}catch{return false}
+  }
+  // 순간 하나를 삭제하기 전에 부른다. 사본을 못 만들면 알리고 다시 묻는다. false 면 삭제하지 않는다.
+  async function before(id,moment){
+    if(!on())return true;
+    let ok=false;
+    try{
+      const x=await ServerApi.extrasNow(id),t=await ServerApi.record(id),shown=(await account.tree(id)).moments.map(m=>m.momentKey),{shown:a,shownFrom:b}=x?.looks||{};
+      ok=keep(k=>{k.moments[moment]={at:Date.now(),treeId:id,row:x?.moments?.[moment]||null,stay:x?.stayMomentKey===moment,order:{raw:t.moments.map(m=>m.id),shown,looks:a?{shown:a,...(b?{shownFrom:b}:{})}:{}}}})
+    }catch{}
+    return ok||LT.ask(T('cr_noCopySay'),{title:T('cr_noCopy'),okLabel:T('cr_delAnyway'),cancelLabel:T('cancel')})
+  }
+  const bare=v=>v===undefined||v===null||v===''||v===false||(typeof v==='object'&&!Object.keys(v).length);
+  // 사본에는 있는데 지금 서버에는 비어 있는 칸만 고른다. 되살린 뒤에 새로 적은 값은 덮지 않는다.
+  function lost(now,was,alive){
+    const out={},ms={};
+    for(const [k,v] of Object.entries(was||{}))if(!['moments','treeId','updatedAt'].includes(k)&&!bare(v)&&bare(now?.[k])&&(k!=='stayMomentKey'||alive.has(v)))out[k]=v;
+    for(const [id,m] of Object.entries(was?.moments||{})){
+      if(!alive.has(id)||!m)continue;
+      const here=now?.moments?.[id],row={};for(const [f,v] of Object.entries(m))if(f==='put'?v!==here?.put:!bare(v)&&bare(here?.[f]))row[f]=v;      // put(더 담은 때)은 서버가 만든 시각으로 채워 두므로 다르면 넣는다
+      if('start' in row||'end' in row)for(const f of ['start','hit','end','whole'])if(m[f]!==undefined)row[f]=m[f];
+      if(Object.keys(row).length)ms[id]=row
+    }
+    if(Object.keys(ms).length)out.moments=ms;return out
+  }
+  // 넣고, 다시 읽어 빠진 것이 없는지 본다.
+  async function putBack(id,was){
+    const alive=new Set((await ServerApi.record(id)).moments.map(m=>m.id));
+    for(let turn=0;turn<3;turn++){
+      const part=lost(await ServerApi.readTreeExtras({treeId:id}),was,alive);
+      if(!Object.keys(part).length)return true;
+      if(turn<2)await ServerApi.saveExtrasStrict(id,part)
+    }
+    return false
+  }
+  // 'ok' 모두 돌아옴 · 'none' 이 기기에 사본이 없음 · 'fail' 넣지 못함(사본은 남아 있어 다시 할 수 있다)
+  async function bringTree(id){
+    const k=kept().trees[id],was=k?k.extras:ServerApi.cachedExtras(id);
+    if(!k&&!was)return 'none';
+    try{
+      if(was&&!await putBack(id,was))return 'fail';
+      if(k?.plays?.length){const have=new Set((await account.plays({treeId:id})).map(p=>p.clientKey));for(const p of k.plays)if(!have.has(p.clientKey))await account.savePlayFull({...p,treeId:id})}
+      // 삭제 뒤의 서버 정리가 되살리기와 겹쳤을 수 있다: 조금 뒤에 한 번 더 보고, 그때 맞아야 사본을 거둔다.
+      setTimeout(()=>{putBack(id,was||{}).then(ok=>{if(ok)keep(x=>{delete x.trees[id]})}).catch(()=>{})},2500);
+      return 'ok'
+    }catch{return 'fail'}
+  }
+  async function bringMoment(id,moment){
+    const k=kept().moments[moment],row=k?k.row:ServerApi.cachedExtras(id)?.moments?.[moment];
+    if(!k&&!row)return 'none';
+    try{
+      if(row&&!await putBack(id,{moments:{[moment]:row},...(k?.stay?{stayMomentKey:moment}:{})}))return 'fail';
+      keep(x=>{delete x.moments[moment]});return 'ok'
+    }catch{return 'fail'}
+  }
+  const orderOf=async id=>{try{return (await account.tree(id)).moments.map(m=>m.momentKey)}catch{return null}};
+  // 되살린 순간의 차례. 삭제하면 5.1 이 문서의 줄 순서와 보는 차례를 다시 적으므로, 그 뒤로 차례를 바꾼 적이 없으면 삭제 전 그대로,
+  // 바꾼 적이 있으면 지금 차례에 이 순간만 앞 순간 다음에 끼운다.
+  async function seat(id,one,was,order){
+    if(order&&order.shown.filter(k=>k!==one).join()===was.join()){
+      await ServerApi.editRecord(id,t=>{const by=new Map(t.moments.map(m=>[m.id,m]));if(order.raw.length===by.size&&order.raw.every(k=>by.has(k)))t.moments=order.raw.map(k=>by.get(k));return t});
+      const looks=(await ServerApi.readTreeExtras({treeId:id}))?.looks||{},{shown,shownFrom,...rest}=looks,next={...rest,...order.looks};
+      if(JSON.stringify([shown,shownFrom])!==JSON.stringify([next.shown,next.shownFrom]))await ServerApi.saveExtrasStrict(id,{looks:next});
+      return true
+    }
+    const now=await orderOf(id),line=order?.shown||now,prev=line.slice(0,line.indexOf(one)).reverse().find(k=>was.includes(k)),want=was.filter(k=>now.includes(k));
+    want.splice(prev?want.indexOf(prev)+1:0,0,one);for(const k of now)if(!want.includes(k))want.push(k);
+    if(want.join()!==now.join())await account.order(id,want);
+    return true
+  }
+  // 최근 삭제의 한 항목을 되살리고 5.1 값까지 돌려놓는다. 서버가 되살리지 못하면 오류를 올린다.
+  async function restore(entry){
+    const id=entry.treeId||entry.tree?.id||'',one=entry.kind==='moment'?entry.momentId:'';
+    const was=one&&Store.trees.some(t=>t.key===id)?await orderOf(id):null,order=kept().moments[one]?.order;
+    const {notice}=await ServerApi.trashAction('restore',entry.id);let state='ok';
+    if(entry.kind==='tree'||notice==='tree_restored')state=await bringTree(id);
+    if(one){
+      const s=await bringMoment(id,one);if(state==='ok')state=s;
+      if(was&&!await seat(id,one,was,order).catch(()=>false))state='fail'
+    }
+    await Store.load().catch(()=>{});return {id,notice,state}
+  }
+  const newest=(rows,f)=>rows.filter(f).sort((a,b)=>String(b.deletedAt).localeCompare(String(a.deletedAt)))[0];
+  const after=state=>state==='ok'?'':T(state==='none'?'cr_noExtras':'cr_extrasFail');
+  async function undoMoment(id,moment){
+    try{
+      const e=newest(await ServerApi.trashList(),x=>x.kind==='moment'&&x.treeId===id&&x.momentId===moment);
+      if(!e)throw Error('gone');
+      const {state}=await restore(e);if(after(state))LT.toast(after(state));return true
+    }catch{LT.toast(T('couldntUndo'),[T('cr_trash'),()=>api.trash?.()]);return false}
+  }
+  async function undoTree(id){
+    try{
+      const e=newest(await ServerApi.trashList(),x=>x.kind==='tree'&&x.tree?.id===id);if(!e)throw Error('gone');
+      const {state}=await restore(e);LT.go('/tree?t='+encodeURIComponent(id));LT.toast(after(state)||T('cr_back'))
+    }catch{LT.toast(T('couldntUndo'),[T('cr_trash'),()=>api.trash?.()])}
+  }
+  // ---------- 트리 메뉴와 삭제 ----------
+  const go=button('round','⋯',()=>{const t=TreePage.tree;if(t)menu(t)},T('cr_treeMenu'));go.id='treeCare';go.title=T('cr_treeMenu');go.hidden=true;go.setAttribute('aria-haspopup','dialog');$('nameGo').after(go);
+  function entry(t){go.hidden=!(on()&&t?.mine&&!t.mix&&t.key)}
+  function menu(t){
+    const row=(text,act,cls='')=>button('careRow '+cls,text,act);
+    page(t.name,[api.tree&&row(T('cr_editTree'),()=>api.tree(t)),api.trash&&row(T('cr_trash'),()=>api.trash(()=>menu(t))),row(T('cr_delTree'),()=>ask(t),'bad')])
+  }
+  async function ask(t){
+    const back=()=>menu(t);page(T('cr_delTree'),[wait()],{back});
+    let x;try{x=await ServerApi.treeTies(t.key)}catch{if(d.open)page(T('cr_delTree'),[fail(T('cr_tiesFail'),()=>ask(t))],{back});return}
+    if(!d.open)return;
+    const ul=el('ul','careFacts'),li=(k,v)=>ul.append(el('li','',T(k,v)));
+    li('cr_f_trash',x.moments);if(x.paths)li('cr_f_paths',x.paths);if(x.shares!==0)li(x.shares?'cr_f_share':'cr_f_shareMaybe');if(x.books!==0)li(x.books?'cr_f_books':'cr_f_booksMaybe',x.books||0);li('cr_f_keep');
+    const no=button('line',T('cancel'),()=>void leave()),yes=button('careBad',T('cr_delGo'),()=>work(yes,()=>remove(t,yes))),acts=el('div','careActs');acts.append(no,yes);
+    page(T('cr_delAsk',{x:t.name}),[ul,acts],{back,focus:no})
+  }
+  async function remove(t,yes,anyway=false){
+    const say=n=>{d.querySelector('.careFail')?.remove();d.querySelector('.careActs')?.before(n);n.querySelector('button')?.focus()};
+    if(!anyway&&!await keepTree(t.key))return say(fail(T('cr_noCopySay'),()=>work(yes,()=>remove(t,yes,true)),T('cr_delAnyway')));
+    try{await ServerApi.removeRecord(t.key)}
+    catch(e){
+      // 답을 못 받았을 뿐 이미 삭제됐을 수 있다: 서버에 있는지 보고 말한다.
+      const gone=e.status!==413&&await ServerApi.record(t.key).then(()=>false,x=>x.status===404);
+      if(!gone){if(!anyway)keep(k=>{delete k.trees[t.key]});return say(fail(T(e.code==='trash_item_too_large'?'cr_tooBig':'cr_delFail'),e.code==='trash_item_too_large'?null:()=>work(yes,()=>remove(t,yes,anyway))))}
+    }
+    shut();await Store.load().catch(()=>{});LT.swap('/space');LT.toast(T('cr_gone',{x:t.name}),[T('undo'),()=>void undoTree(t.key)])
+  }
+  // 4.1 이나 다른 화면에서 되살린 트리: 이 기기에 사본이 있으면 나의 공간을 열 때 조용히 채운다.
+  const draw=Space.draw;let mending=false;
+  Space.draw=land=>{draw(land);if(on()&&!mending)void mend()};
+  async function mend(){mending=true;try{for(const id of Object.keys(kept().trees))if(Store.trees.some(t=>t.key===id))await bringTree(id)}finally{mending=false}}
+  const api={on,entry,before,undoMoment,restore,kept,keep,page,shut,leave,wait,fail,work,after};
+  return api
+})();

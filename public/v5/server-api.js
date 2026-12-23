@@ -290,6 +290,7 @@ const ServerApi=(()=>{
   let got=await ask();
   if(mark!==wrote)got=await ask();   // #3093: 읽는 동안 저장이 끝났으면 옛 문서일 수 있다 — 한 번 더 읽는다
   doc={revision:got.revision,subject:got.subject,trees:Array.isArray(got.state?.trees)?got.state.trees:[],
+   trash:Array.isArray(got.state?.trash)?got.state.trash:[],
    prefs:got.state?.prefs&&typeof got.state.prefs==='object'&&!Array.isArray(got.state.prefs)?got.state.prefs:{}};
   shares=null;                // 공개 주소 목록도 새로 읽는다
   await syncExtras();
@@ -488,6 +489,9 @@ const ServerApi=(()=>{
   const tree=old?{...old}:{id:'',subject:cut(title,60),openView:undefined,coverMomentId:'',coverDesign:'',inbox:false,createdAt:clock};
   Object.assign(tree,{title,moments:all,updatedAt:clock});
   if(!all.some(m=>m.id===tree.coverMomentId))tree.coverMomentId='';
+  // #3115: 없어진 순간은 4.1 재생목록에서도 뺀다(4.1 removeMoment 와 같은 규칙) — 남겨 두면 저장이 거절되어 순간을 삭제할 수 없다.
+  const has=new Set(all.map(m=>m.id));
+  if(Array.isArray(tree.paths)&&tree.paths.some(x=>x.momentIds.some(id=>!has.has(id))))tree.paths=tree.paths.map(x=>x.momentIds.every(id=>has.has(id))?x:{...x,momentIds:x.momentIds.filter(id=>has.has(id)),updatedAt:clock}).filter((x,i)=>x.momentIds.length||!tree.paths[i].momentIds.length);
   if(loadedIds&&!sameOrder(loadedIds,ids))rememberShown(v5,ids,branched(all),walk(all).filter(m=>videoOf(m)).map(m=>m.id));
   return tree;
  }
@@ -679,7 +683,7 @@ const ServerApi=(()=>{
   try{
    localStorage.removeItem('lovetree.v41.login-subject');
    for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith('lovetree.v41.workspace-cache:'))localStorage.removeItem(k)}
-   if(subject){localStorage.removeItem('lt5.extra.'+subject);localStorage.removeItem('lt5.extrasImported.'+subject)}
+   if(subject){localStorage.removeItem('lt5.extra.'+subject);localStorage.removeItem('lt5.extrasImported.'+subject);localStorage.removeItem('lt5.keep.'+subject)}
    localStorage.removeItem('lt72.pendingPlay');
   }catch{}
   try{sessionStorage.removeItem(NEXT_KEY)}catch{}
@@ -1357,7 +1361,57 @@ const ServerApi=(()=>{
  // 4.x 공개 아이디 — 공개 글이 처음 올라갈 때 없으면 같은 길(PUT /api/account/handle)로 만든다.
  async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
  async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
- return Object.freeze({call,probe,back,mode:()=>mode,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ // ---------- #3115 기록을 지키는 화면(v51/care*.js): 4.1 문서를 그대로 읽고, 고친 칸만 바꾼다 ----------
+ const inLine=work=>{const job=changing.then(work);changing=job.then(()=>{},()=>{});return job};
+ const copyOf=v=>JSON.parse(JSON.stringify(v));
+ const stale=(e,turn)=>turn<2&&e.status===409&&e.code==='revision_conflict';
+ function mustBeIn(){if(!me)throw fail(401)}
+ // 지금 서버에 있는 그대로의 트리 하나(5.1 이 모르는 4.1 의 칸도 모두 들어 있다).
+ const record=treeId=>inLine(async()=>{mustBeIn();await load();const t=doc.trees.find(x=>x.id===treeId);if(!t)throw fail(404);return copyOf(t)});
+ // fn(트리, domain) 이 고친 트리를 돌려준다. 다른 화면이 먼저 저장했으면 새로 읽은 트리에 fn 을 다시 돌린다.
+ const editRecord=(treeId,fn)=>inLine(async()=>{
+  await ready();const d=await domainReady();
+  for(let turn=0;;turn++){
+   const old=doc.trees.find(x=>x.id===treeId);if(!old)throw fail(404);
+   const next=fn(copyOf(old),d);
+   if(JSON.stringify(next)===JSON.stringify(old))return next;
+   next.updatedAt=new Date().toISOString();
+   try{await write([next]);return copyOf(next)}catch(e){if(!stale(e,turn))throw e;await load()}
+  }
+ });
+ const removeRecord=treeId=>inLine(async()=>{
+  await ready();
+  for(let turn=0;;turn++){
+   if(!doc.trees.some(x=>x.id===treeId))throw fail(404);
+   try{await write([],[treeId]);shares=null;return true}catch(e){if(!stale(e,turn))throw e;await load()}
+  }
+ });
+ const trashList=()=>inLine(async()=>{mustBeIn();await load();return copyOf(doc.trash)});
+ const trashAction=(kind,id)=>inLine(async()=>{
+  await ready();
+  for(let turn=0;;turn++){
+   try{
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trashAction:{kind,id}}});
+    wrote++;await load();return {notice:got?.restoreNotice||''}
+   }catch(e){if(!stale(e,turn))throw e;await load()}
+  }
+ });
+ // 트리를 삭제하면 함께 바뀌는 것: 살아 있는 공유 링크 수 · 재생목록 수 · 따로 남는 이야기책 수(못 읽은 것은 null).
+ async function treeTies(treeId){
+  const t=await record(treeId);
+  const [open,books]=await Promise.all([http('/api/shares').catch(()=>null),http('/api/v5/story-books').catch(()=>null)]);
+  return {moments:t.moments.length,paths:(t.paths||[]).length,
+   shares:open?(open.shares||[]).filter(s=>s.treeId===treeId&&s.status==='active').length:null,books:books?(books.books||[]).filter(b=>b.treeId===treeId).length:null}
+ }
+ // 서버에 있는 5 전용 값에 아직 못 보낸 칸을 얹은 것. 서버를 읽지 못하면 오류를 올린다(기기 값으로 얼버무리지 않는다).
+ async function extrasNow(treeId){
+  await ready();
+  if(extras().unsent?.[treeId])await sendExtras(treeId,null,{silent:true}).catch(()=>{});
+  const got=await readTreeExtras({treeId}),wait=extras().unsent?.[treeId]?.body;
+  return got?patchExtras(got,wait):cachedExtras(treeId)
+ }
+ const cachedExtras=treeId=>serverExtrasOf(extras().trees[treeId]);
+ return Object.freeze({call,probe,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,

@@ -1,0 +1,17 @@
+/* 러브트리 5.1 — 기록을 지키는 화면(#3115): 트리 삭제 · 최근 삭제 · 순간과 트리 고치기 */
+#care{width:min(520px,94vw);padding:14px 18px 22px;text-align:left}
+#care[open]{display:block}
+#care header{position:sticky;top:-14px;z-index:2;display:flex;align-items:center;gap:6px;margin:-14px -18px 0;padding:12px 10px 8px 18px;background:var(--sheet)}
+#care h2{flex:1;min-width:0;margin:0;font-size:22px;font-weight:820;letter-spacing:-.045em;line-height:1.3;overflow-wrap:anywhere;word-break:var(--wrap,keep-all)}
+.careX,.careBack{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;font-size:27px;line-height:1}.careBack{margin-left:-10px}.careX:hover,.careBack:hover{background:var(--hush)}
+.careBody{display:grid;gap:12px;padding-top:8px}
+.careRow{display:block;width:100%;min-height:52px;padding:8px 14px;border-radius:16px;text-align:left;white-space:normal;font-size:17px;font-weight:700;background:var(--hush)}.careRow:hover{background:var(--hush2)}
+.careRow.bad{color:var(--warn)}
+.careSay,.careFail p,.careNote{margin:0;font-size:16px;line-height:1.5;word-break:var(--wrap,keep-all)}.careSay,.careNote{color:var(--soft)}.careNote{font-size:14.5px}
+.careFail{display:grid;gap:10px;justify-items:start;padding:12px 14px;border-radius:16px;border:1.5px solid var(--warn)}
+.careFacts{margin:0;padding-left:20px;display:grid;gap:9px;font-size:16px;line-height:1.5;word-break:var(--wrap,keep-all)}
+.careActs{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+#care .line,#care .yes,.careBad{height:auto;min-height:44px;min-width:44px;padding:8px 18px;white-space:normal}
+.careBad{border-radius:22px;background:#b3261e;color:#fff;font-weight:760;font-size:16px}
+#care button:disabled{opacity:.6}
+#treeCare{flex:none;width:44px;height:44px;font-size:20px}#treeCare[hidden]{display:none}
