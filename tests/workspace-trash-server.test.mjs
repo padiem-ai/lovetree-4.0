@@ -5,6 +5,8 @@ import { buildDiscoverSummary, buildDiscoverViews } from '../server/discover-car
 import { createApiHandler } from '../server/http.js';
 import { createShareHandler, createShareService } from '../server/share-service.js';
 import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
+import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
+import { createMemoryTreeDiscoverRepo } from '../server/testing/memory-tree-discover-repo.js';
 import { createTree, addMoment, removeMoment, linkMoments, validateState } from '../src/domain.js';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 
@@ -463,4 +465,27 @@ test('#3115 여러 번호를 한 번의 저장으로 완전히 삭제한다: 옛
   assert.deepEqual([done.revision, done.state.trash.map((e) => e.id), done.state.trees.length], [3, [ids[3]], 1]); assert.deepEqual(await patch(action, 2, 'many'), done); assert.deepEqual(gone, ['owner']);
   await assert.rejects(patch({ trashAction: { kind: 'purge', ids: [ids[3]] } }, 2, 'many'), { code: 'client_key_conflict' });
   assert.deepEqual((await patch({ trashAction: { kind: 'purge', id: ids[3] } }, 3)).state.trash, []); assert.deepEqual(gone, ['owner', 'owner']);
+});
+
+test('#3115 되돌린 트리는 옛 공유 링크와 둘러보기 소개를 저절로 다시 열지 않는다', async () => {
+  const shareRepo = createMemoryShareRepo(), visibilityRepo = createMemoryTreeVisibilityRepo(), discoverRepo = createMemoryTreeDiscoverRepo();
+  let share;
+  const { repo, put, patch } = setup({ onCommit: ({ subjectId, changedTreeIds }) => share?.afterSave(subjectId, changedTreeIds) });
+  share = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, discoverRepo, productId: principal.productId });
+  const active = async () => (await shareRepo.list({ ...principal, activeOnly: true })).filter((row) => row.treeId === tree.id);
+  const tree = add(make('공개하던 트리'), '공개하던 순간');
+  await put(state(tree), 0);
+  await shareRepo.create({ ...principal, shareId: 'republish-share'.padEnd(24, 'y'), treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' });
+  await visibilityRepo.set({ ...principal, treeId: tree.id, visibility: 'public' });
+  await discoverRepo.set({ ...principal, treeId: tree.id, discover: true });
+  await share.afterSave(principal.subjectId); await share.waitForShowSync();
+  assert.deepEqual([(await active()).length, discoverRepo.isOn(principal.productId, principal.subjectId, tree.id)], [1, true], '삭제 전에는 공유 링크와 소개가 살아 있다');
+  const removed = await patch({ trees: { remove: [tree.id] } }, 1);
+  await share.waitForShowSync();
+  assert.deepEqual([(await active()).length, discoverRepo.isOn(principal.productId, principal.subjectId, tree.id)], [0, false], '삭제하면 공유 링크를 회수하고 소개를 내린다');
+  const restored = await patch({ trashAction: { kind: 'restore', id: removed.state.trash.find((entry) => entry.kind === 'tree').id } }, 2);
+  await share.waitForShowSync();
+  assert.equal(restored.state.trees[0].id, tree.id);
+  assert.deepEqual([(await active()).length, discoverRepo.isOn(principal.productId, principal.subjectId, tree.id)], [0, false], '되돌려도 옛 공유 링크와 소개가 다시 열리지 않는다');
+  assert.equal((await shareRepo.load({ productId: principal.productId, shareId: 'republish-share'.padEnd(24, 'y') })).status, 'revoked');
 });

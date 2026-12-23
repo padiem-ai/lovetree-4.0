@@ -212,7 +212,7 @@ export function createV5PlaysRepo(pool) {
       try {
         const { rows } = await pool.query(
           `SELECT ${COLUMNS}, subject_id FROM ${V5_PLAYS_TABLE}
-            WHERE product_id = $1 AND visibility = public
+            WHERE product_id = $1 AND visibility = 'public'
             ORDER BY created_at DESC, play_id DESC
             LIMIT $2`,
           [productId, limit]

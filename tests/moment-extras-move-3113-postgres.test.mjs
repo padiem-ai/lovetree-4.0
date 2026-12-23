@@ -214,7 +214,9 @@ test('#3115 최근 삭제에 있는 동안 값을 지키는 흐름이 메모리�
     // 옛 문서를 보고 돈 정리는 건너뛴다
     const who = { productId: PRODUCT, subjectId: third }; assert.equal(await extras.deleteForMissingTrees({ ...who, treeIds: [], revision: 999 }), 0); assert.equal(await plays.deleteForMissingTrees({ ...who, treeIds: [], revision: 999 }), 0); assert.equal(await extras.dropValues({ ...who, treeId: 'keptTree', momentIds: ['mo1'], revision: 999 }), 0); assert.ok((await s.raw()).moments.mo1);
     // 삭제해 둔 채 탈퇴하면 지키던 값도 모두 없어진다
-    await s.drop('keptTree'); assert.ok(await s.raw()); assert.deepEqual(await s.played(), ['play-a keptTree']);
+    // 최근 삭제에 있는 트리의 판은 공개로 두었어도 공개 목록에 나오지 않는다
+    assert.equal((await s.playService.listPublic({ viewerSubjectId: 'guest' })).plays.length, 1);
+    await s.drop('keptTree'); assert.deepEqual((await s.playService.listPublic({ viewerSubjectId: 'guest' })).plays, []); assert.ok(await s.raw()); assert.deepEqual(await s.played(), ['play-a keptTree']);
     assert.equal((await createAccountRepo(pool).deleteAll({ ...who, subjectHash: subjectHash(third) })).deleted, true); assert.equal(await s.raw(), null); assert.deepEqual(await s.played(), []);
   } finally {
     for (const subjectId of [owner, other, third]) { await pool.query('DELETE FROM lovetree_v5_plays WHERE product_id = $1 AND subject_id = $2', [PRODUCT, subjectId]).catch(() => {}); await pool.query('DELETE FROM lovetree_workspaces WHERE product_id = $1 AND subject_id = $2', [PRODUCT, subjectId]).catch(() => {}); }

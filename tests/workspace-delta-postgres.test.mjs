@@ -282,7 +282,8 @@ test('#2975 PG 운영 크기 저장: 응답 전 숨김만 하고 번역·놀이�
     const coordinator = createWorkspaceAfterCommit({ ...after, translationService: heldTranslation, v5PlayService: heldPlays, log: (line) => logs.push(line) });
     const subjectId = `new-2975-${tag}`;
     const seed = await seed2975(pool, after, subjectId);
-    const ws = createWorkspaceService({ repo: after.workspaceRepo, productId: PRODUCT, onCommit: coordinator.onCommit, onAccess: coordinator.onAccess });
+    // #3115: 완전히 삭제·기한 지남의 5 값 정리는 onTrashGone 으로 시작한다(server/index.js 와 같게 잇는다).
+    const ws = createWorkspaceService({ repo: after.workspaceRepo, productId: PRODUCT, onCommit: coordinator.onCommit, onAccess: coordinator.onAccess, onTrashGone: coordinator.onTrashGone });
     const api = api2975(ws, subjectId);
     const newTimes = [];
     let tree0 = seed.trees[0], revision = 1;
@@ -330,7 +331,18 @@ test('#2975 PG 운영 크기 저장: 응답 전 숨김만 하고 번역·놀이�
       [PRODUCT, subjectId, seed.trees[4].id, seed.trees[4].moments.map(m => m.id)]);
     const playsAfter = await pool.query('SELECT count(*)::int AS n FROM lovetree_v5_plays WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3', [PRODUCT, subjectId, seed.trees[4].id]);
     assert.equal(translationsAfter.rows[0].n, 0, '번역 정리가 뒤처리로 반영된다');
-    assert.equal(playsAfter.rows[0].n, 0, '놀이 기록 정리가 뒤처리로 반영된다');
+    // #3115: 트리를 빼면 최근 삭제로 들어가고, 그동안은 놀이 기록을 지킨다(되돌리면 그대로 다시 보인다).
+    assert.equal(playsAfter.rows[0].n, 3, '최근 삭제에 있는 동안은 놀이 기록을 지킨다');
+    assert.deepEqual(logs, []);
+    // 최근 삭제에서 완전히 삭제하면 그때 놀이 기록 정리가 뒤처리로 반영된다.
+    const trashedTree = removed.body.state.trash.find(entry => entry.kind === 'tree');
+    assert.ok(trashedTree, '뺀 트리는 최근 삭제에 있다');
+    const purged = await api.patch({ trashAction: { kind: 'purge', id: trashedTree.id }, expectedRevision: revision, clientKey: `new-purge-${tag}` });
+    assert.equal(purged.status, 200);
+    revision = purged.body.revision;
+    await coordinator.waitForIdle();
+    const playsGone = await pool.query('SELECT count(*)::int AS n FROM lovetree_v5_plays WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3', [PRODUCT, subjectId, seed.trees[4].id]);
+    assert.equal(playsGone.rows[0].n, 0, '최근 삭제에서 완전히 삭제하면 놀이 기록 정리가 뒤처리로 반영된다');
     assert.deepEqual(logs, []);
 
     const oldMedian = median2975(oldTimes), newMedian = median2975(newTimes);
