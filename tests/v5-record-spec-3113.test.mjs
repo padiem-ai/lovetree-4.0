@@ -37,7 +37,7 @@ const media = (vertical) => ({
 function looksOf(spotX = 10) {
   return {
     shown: [ROOT_ID, A, B], shownFrom: [ROOT_ID, A, B],
-    fold: { [A]: 'o' }, pins: { [ROOT_ID]: 1 }, whys: ['까닭'],
+    seeOrder: 'day', fold: { [A]: 'o' }, pins: { [ROOT_ID]: 1 }, whys: ['까닭'],
     board: {
       spots: { [ROOT_ID]: [spotX, 20, 1], [A]: [30, 40, 2] },
       words: [{ text: '보드 글', x: 12, y: 14, z: 3, k: 1 }],
