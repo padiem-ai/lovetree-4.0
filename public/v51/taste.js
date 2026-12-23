@@ -95,7 +95,8 @@ const Taste=(()=>{
    g.append(...rows.map(([v,text,more,src])=>{const l=el('label'),i=el('input');i.type='radio';i.name='taste_'+kind;i.value=v;i.checked=v===now;l.append(i);if(src){const p=el('img');p.alt='';p.src=src;l.append(p)}l.append(el('b','',text));if(more)l.append(el('small','',more));return l}));
    x.append(t,g);x.read=()=>g.querySelector('input:checked')?.value;return x
   };
-  const PART={
+  const TONE={chat:['taste_t_chat','taste_t_chatSay'],sweet:['taste_t_sweet','taste_t_sweetSay'],chic:['taste_t_chic','taste_t_chicSay']};
+ const PART={
    friend:()=>radios('friend',T('taste_friend'),T('taste_friendSay'),[...DATA.friends.map(id=>[id,T(Brand.nameKey(id)),'',Brand.src(id)]),['',T('brandRandom'),'']],had.friend??Brand.pin??''),
    auto:()=>part(T('taste_auto'),T('taste_autoSay'),self),
    people:()=>part(T('taste_people'),'',folks,folks.length>8),
@@ -107,7 +108,7 @@ const Taste=(()=>{
     Promise.all([import('/v5/limone/world.js'),account.myCountry()]).then(([w,code])=>{w.paintCountrySelect(s,code);s.disabled=false;x.was=s.value}).catch(()=>{});
     x.read=()=>s.disabled||s.value===x.was?null:s.value;x.kept=()=>{x.was=s.value};return x
    },
-   tone:()=>radios('tone',T('taste_tone'),T('taste_toneSay'),DATA.tones.map(k=>[k,T('taste_t_'+k),T('taste_t_'+k+'Say')]),had.tone),
+   tone:()=>radios('tone',T('taste_tone'),T('taste_toneSay'),DATA.tones.filter(k=>TONE[k]).map(k=>[k,T(TONE[k][0]),T(TONE[k][1])]),had.tone),
    memo(){
     const x=el('section'),t=el('h3','',T('taste_memo')),l=el('label','tasteCheck'),i=el('input');i.type='checkbox';i.checked=had.memo===true;l.append(i,el('span','',T('taste_memoOn')));
     x.append(t,l,el('p','tasteSay',T('taste_memoSay')));x.read=()=>i.checked;return x
