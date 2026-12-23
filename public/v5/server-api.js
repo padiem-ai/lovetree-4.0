@@ -702,6 +702,11 @@ const ServerApi=(()=>{
   await http('/api/community/comments/'+encodeURIComponent(String(p.id??'')),{method:'DELETE'});
   return true;
  }
+ async function restoreComment(p){
+  await ready();
+  const got=await http('/api/community/comments/'+encodeURIComponent(String(p.id??''))+'/restore',{method:'POST'});
+  return got?.comment||null;
+ }
  async function like(p){
   await ready();
   const shareId=await shareFor(p.treeKey);
@@ -1014,6 +1019,7 @@ const ServerApi=(()=>{
    if(method==='comments')return await comments(p);
    if(method==='comment')return await comment(p);
    if(method==='uncomment')return await uncomment(p);
+   if(method==='restoreComment')return await restoreComment(p);
    if(method==='like')return await like(p);
    if(method==='move')return await move(p);
    if(method==='translateStatus')return await translationStatus();
@@ -1267,6 +1273,22 @@ const ServerApi=(()=>{
   await sendExtras(id,direct);   // 사용자가 직접 누른 저장: 서버가 거절하면 오류를 올린다(기기 값은 남는다)
   return next
  }
+ // 한 번에 성공/실패가 정해져야 하는 저장(메모 한 줄 떼기·붙이기): 서버에 먼저 보내고 성공한 뒤에만 기기 캐시를 바꾼다.
+ // 거절되면 기기 값과 화면을 건드리지 않는다.
+ async function saveExtrasStrict(treeId,part){
+  await ready();
+  const id=String(treeId??''),extra=part&&typeof part==='object'&&!Array.isArray(part)?part:{};
+  const key=extraKey(),all=extras(key),pending=all.unsent?.[id]?.body,body=pending?patchExtras(pending,extra):extra;
+  const got=await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:id,extras:body}});
+  const row=got?.extras??null;
+  if(row){
+   const here=extras(key),local=here.trees[id];
+   here.trees[id]=fromServerExtras(row,local);
+   if(here.unsent&&here.unsent[id]){const left={...here.unsent};delete left[id];if(Object.keys(left).length)here.unsent=left;else delete here.unsent}
+   here.rev={...(here.rev||{}),[id]:stamp()};setExtras(here,key);pulled.add(id);bare.delete(id)
+  }
+  return row
+ }
  // #3021 5번: 내 나라(계정 설정 prefs.country) 읽기·저장. 위치로는 절대 짐작하지 않고 사용자가 고른 값만 둔다.
  async function myCountry(){
   await ready();
@@ -1315,7 +1337,7 @@ const ServerApi=(()=>{
  // 4.x 공개 아이디 — 공개 글이 처음 올라갈 때 없으면 같은 길(PUT /api/account/handle)로 만든다.
  async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
  async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
- return Object.freeze({call,probe,back,mode:()=>mode,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
+ return Object.freeze({call,probe,back,mode:()=>mode,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,

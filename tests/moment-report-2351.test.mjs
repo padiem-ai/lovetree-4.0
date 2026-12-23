@@ -73,6 +73,15 @@ test('#2351b 순간 신고는 로그인한 누구나 만들고 같은 사람 중
     error => error.status === 400 && error.code === 'cannot_report_own_moment');
 });
 
+test('#3135 자기 트리 신고는 순간 신고와 같은 방식으로 거절한다', async () => {
+ const d = await setup();
+ await assert.rejects(() => d.community.report('alice', d.share.shareId, '내 트리 신고', 'key-own-tree-3135'),
+  error => error.status === 400 && error.code === 'cannot_report_own_tree');
+ const other = await d.community.report('bob', d.share.shareId, '남의 트리 신고', 'key-other-tree-3135');
+ assert.equal(other.status, 'open');
+ assert.equal((await d.community.reports(adminPrincipal)).filter(r => r.shareId === d.share.shareId && !r.momentId && !r.commentId).length, 1, '내 신고는 저장되지 않고 남의 신고만 남는다');
+});
+
 test('#2351b 이유 길이 제한은 기존과 같고 빈 이유는 받지 않는다', async () => {
   const d = await setup();
   const target = d.tree.moments[0].id;

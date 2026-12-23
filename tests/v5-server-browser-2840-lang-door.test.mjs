@@ -1447,6 +1447,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   assert.equal(reports()[0].reason, 'copyright');
   const hid = await api(a.p, '/api/community/me/viewer-hides', 'GET');
   assert.ok((hid.data.items || []).some((it) => it.kind === 'tree' && it.id === share('B')), '신고한 트리를 신고한 사람에게 가린다');
+  assert.equal((hid.data.items || []).find((it) => it.kind === 'tree' && it.id === share('B'))?.title, 'tree b', '안 보기 목록에 트리 제목을 함께 적는다');
   await a.p.locator('#toast button').click();
   await a.p.waitForFunction((id) => location.pathname.endsWith('/tree') && new URLSearchParams(location.search).get('t') === id, share('B'), { timeout: 10000 });
   const hid2 = await api(a.p, '/api/community/me/viewer-hides', 'GET');
@@ -1475,6 +1476,10 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await a.p.locator('#safe .sfGo').click();
   await a.p.waitForFunction(() => document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 10000 });
   assert.ok(reports().some((r) => String(r.reason || '').includes('hate')), '순간 신고');
+  await a.p.locator('#meGo').click(); await a.p.locator('#rtMenuHides').click();
+  await a.p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 1, null, { timeout: 8000 });
+  assert.equal(await a.p.locator('#rightsDialog .rtHideRow b').first().textContent(), 'one b', '안 보기 목록에 순간 제목이 보인다(제목 없음이 아니다)');
+  await a.p.keyboard.press('Escape');
   await a.go('/v51/tree?t=treea');
   await a.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.mine === true, null, { timeout: 20000 });
   assert.equal(await a.p.locator('#safeTree').isHidden(), true, '내 트리에는 신고 단추가 없다');
@@ -1580,6 +1585,7 @@ test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없
   // 공개 트리가 없는 두 사람(별명 있음 · 없음)이 B 의 순간에 댓글을 단다.
   const say = async (subject, body) => assert.equal((await fetch(server.origin + '/api/community/shares/' + share('B') + '/moments/' + mk('b', 1) + '/comments', { method: 'POST', headers: { cookie: 'lt5test=' + subject, 'content-type': 'application/json', 'idempotency-key': 'say-' + subject }, body: JSON.stringify({ body }) })).status, 201, subject + ' 댓글');
   await say('subject-c', '별명 있는 댓글'); await say('subject-e', '별명 없는 댓글');
+  assert.equal((await fetch(server.origin + '/api/community/shares/' + share('B') + '/moments/' + mk('b', 1) + '/comments', { method: 'POST', headers: { cookie: 'lt5test=subject-e', 'content-type': 'application/json', 'idempotency-key': 'say-subject-e-2' }, body: JSON.stringify({ body: '별명 없는 다른 댓글' }) })).status, 201, '같은 이름 없는 사람의 다른 댓글');
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
   const blocks = () => p.evaluate(async () => (await (await fetch('/api/community/me/blocks')).json()).items);
   const posts = (part) => server.calls.filter((c) => c.method === 'POST' && c.path.includes(part)).length;
@@ -1611,6 +1617,8 @@ test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없
     const n = posts('/comments/'); await p.locator('#sidePanel li', { hasText: word }).locator('.sfDots').click(); await yes();
     await p.locator('#sidePanel li', { hasText: word }).waitFor({ state: 'detached', timeout: 8000 }); assert.equal(posts('/comments/'), n + 1, word + ': 댓글 번호의 차단 길');
   }
+  await p.waitForFunction(() => ![...document.querySelectorAll('#sidePanel .talks li')].some((li) => li.textContent.includes('별명 없는 다른 댓글')), null, { timeout: 8000 });
+  assert.equal(await p.locator('#sidePanel .talks li:not(.nothing)').count(), 0, '이름 없는 같은 사람의 다른 댓글도 함께 가린다');
   assert.deepEqual((await blocks()).map((b) => b.handle || 'unnamed').sort(), ['tester_c', 'unnamed']);
   // 러비의 ⋯: 별명으로 차단한다. 신고는 공개 트리가 없어 못 한다고 말한다.
   await p.evaluate(() => fetch('/api/community/me/blocks/tester_c', { method: 'DELETE' }));
@@ -1909,4 +1917,65 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   }
   assert.deepEqual(wide.errors, [], '넓은 화면 오류 0');
   await wide.ctx.close();
+});
+
+// #3135: 손님이 신고를 누르고 로그인하면 보던 자리(같은 순간·댓글 칸)로 돌아와 신고 창을 다시 연다. 자동으로 보내지 않는다.
+test('#3135 손님 신고 뒤 로그인: 같은 자리로 돌아와 신고 창을 다시 열고 자동 전송하지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const SHARE_B = 'share' + 'B'.repeat(20), stamp = '2026-12-20T00:00:00.000Z';
+  const moment = (id, note) => ({ id, url: 'https://www.youtube.com/watch?v=' + VIDEO, title: note, note, emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: id === 'treeb-m1' ? null : 'treeb-m1' });
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' } });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id: 'treeb', subject: 'x', title: 'tree b', createdAt: stamp, updatedAt: stamp, coverMomentId: 'treeb-m1', moments: [moment('treeb-m1', 'first b'), moment('treeb-m2', 'second b')] }] }, expectedRevision: 0, clientKey: 'safe-resume-treeb', requestHash: 'safe-resume-h-treeb' })).status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeb', shareId: SHARE_B });
+  const posted = await fetch(server.origin + '/api/community/shares/' + SHARE_B + '/moments/treeb-m1/comments', { method: 'POST', headers: { cookie: 'lt5test=subject-b', 'content-type': 'application/json', 'idempotency-key': 'resume-comment-1' }, body: JSON.stringify({ body: 'on first b' }) });
+  assert.equal(posted.status, 201);
+  const g = await page(browser, server.origin, { width: 390, lang: 'ko' });
+  const p = g.p;
+  await g.go('/v51/tree?t=' + SHARE_B + '&m=treeb-m2');
+  await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.moments.some((m) => m.momentKey === 'treeb-m2') && TreePage.now?.momentKey === 'treeb-m2' && !document.getElementById('safeMoment').hidden, null, { timeout: 20000 });
+  // 1) 순간 신고: 손님은 로그인 창 → 돌아오면 그 순간에서 신고 창이 다시 열린다.
+  await p.locator('#safeMoment').click();
+  await p.waitForFunction(() => document.getElementById('join')?.open, null, { timeout: 10000 });
+  const pendingMoment = await p.evaluate(() => { try { return JSON.parse(sessionStorage.getItem('lt51.safePending') || 'null'); } catch { return null; } });
+  assert.equal(pendingMoment?.kind, 'moment', '손님이 누른 신고 대상을 적어 둔다');
+  assert.equal(pendingMoment?.momentId, 'treeb-m2');
+  await g.ctx.addCookies([{ name: 'lt5test', value: 'subject-a', url: server.origin }]);
+  await g.go('/v51/tree?t=' + SHARE_B + '&m=treeb-m2');
+  await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.now?.momentKey === 'treeb-m2' && document.getElementById('safe').open, null, { timeout: 20000 });
+  assert.equal(await p.evaluate(() => document.getElementById('safe').innerText.includes('이 순간 신고')), true, '돌아온 자리에서 순간 신고 창이 열린다');
+  await p.locator('#safe .sfRow').first().click();
+  await p.locator('#safe .sfWhy button').nth(5).waitFor({ timeout: 5000 });
+  assert.equal(await p.locator('#safe .sfWhy button').count(), 6, '이유 여섯이 보이고 아직 보내지 않는다');
+  assert.equal(server.communityRepo.inspect().reports.length, 0, '자동으로 신고하지 않는다');
+  await p.locator('#safe .mnX').click();
+  await p.waitForFunction(() => !document.getElementById('safe').open);
+  // 다시 열어도 이미 쓴 신고 안내는 한 번만 — 새로 고쳐도 창이 저절로 뜨지 않는다.
+  await g.go('/v51/tree?t=' + SHARE_B + '&m=treeb-m2');
+  await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.now?.momentKey === 'treeb-m2', null, { timeout: 20000 });
+  await p.waitForTimeout(300);
+  assert.equal(await p.locator('#safe').evaluate((d) => d.open), false, '돌아온 뒤 한 번만 다시 연다');
+
+  // 2) 댓글 신고: 돌아오면 그 순간의 댓글 칸까지 열고 신고 창이 다시 열린다.
+  const g2 = await page(browser, server.origin, { width: 390, lang: 'ko' });
+  const q = g2.p;
+  await g2.go('/v51/tree?t=' + SHARE_B + '&m=treeb-m1');
+  await q.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.now?.momentKey === 'treeb-m1', null, { timeout: 20000 });
+  await q.locator('#seeTalk').click();
+  await q.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('on first b'), null, { timeout: 10000 });
+  await q.locator('#sidePanel .talks li', { hasText: 'on first b' }).locator('.sfDots').click();
+  await q.waitForFunction(() => document.getElementById('join')?.open, null, { timeout: 10000 });
+  const pendingComment = await q.evaluate(() => { try { return JSON.parse(sessionStorage.getItem('lt51.safePending') || 'null'); } catch { return null; } });
+  assert.equal(pendingComment?.kind, 'comment', '댓글 신고 대상도 적어 둔다');
+  assert.ok(pendingComment?.commentId, '댓글 번호를 적어 둔다');
+  await g2.ctx.addCookies([{ name: 'lt5test', value: 'subject-a', url: server.origin }]);
+  await g2.go('/v51/tree?t=' + SHARE_B + '&m=treeb-m1');
+  await q.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.now?.momentKey === 'treeb-m1' && document.getElementById('safe').open, null, { timeout: 20000 });
+  assert.equal(await q.evaluate(() => document.getElementById('sidePanel').hidden), false, '댓글 칸이 열린 채 돌아온다');
+  assert.equal(await q.evaluate(() => document.getElementById('safe').innerText.includes('이 댓글 신고')), true, '댓글 신고 창이 다시 열린다');
+  await q.locator('#safe .sfRow').first().click();
+  await q.locator('#safe .sfWhy button').nth(5).waitFor({ timeout: 5000 });
+  assert.equal(server.communityRepo.inspect().reports.length, 0, '댓글 신고도 자동으로 보내지 않는다');
+  await g.ctx.close(); await g2.ctx.close();
+  assert.deepEqual(g.errors.concat(g2.errors), [], '화면 오류 0');
 });
