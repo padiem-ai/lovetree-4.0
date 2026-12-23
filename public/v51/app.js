@@ -392,7 +392,8 @@ const LT=(()=>{
  async function begin(){
    Places.mount();paintLight();document.querySelectorAll('.plays').forEach(plays);
    if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
-   try{await Store.load()}catch{toast(T('cantOpenYourSpace'))}
+   let pending=false;
+   try{await Store.load()}catch(e){pending=e?.code==='account_delete_pending'&&typeof MyData==='object';if(!pending)toast(T('cantOpenYourSpace'))}
    if(typeof ServerApi!=='undefined'&&ServerApi.trouble&&ServerApi.trouble()){showLoadFail();return}
    // 2 연결: 4.x 로그인에서 돌아왔다. 떠나기 전 자리로 가고, 담아 둔 초안이 있으면 함께 심는다.
    const back=account.back();
@@ -406,11 +407,12 @@ const LT=(()=>{
      if(!id)toast(T('cantOpenThisLink'));
      history.replaceState(null,'',at(id?'/tree?g='+id:'/'))
    }
-   show();opened(true)
+   show();opened(true);
+   if(pending){MyData.openPending();return}
    // #3021 6번: /v5/?cup=<번호> 로 열면 그 월드컵 화면을 연다.
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
    // #3063: /v51/door?play=<놀이> 로 받은 링크는 그 놀이를 바로 연다(손님도).
-   try{const q=new URLSearchParams(location.search),id=q.get('play')||'';if(route()==='/door'&&Arcade.name(id))Arcade.open(id,{own:Invite.clip(q)})}catch{}
+   try{const q=new URLSearchParams(location.search),id=q.get('play')||'';if(route()==='/door'&&Arcade.name(id))Arcade.open(id,{own:Invite.clip(q),plain:true});else if(route()==='/door')globalThis.Packs51?.route(q)}catch{}      // #3180: ?p=편 · ?g=놀이 · ?who=그룹
  }
  // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
  // #3000·#3031: 4.1 로 갈 때 지금 화면 언어를 늘 주소에 붙인다(?lang=, 한국어 포함).

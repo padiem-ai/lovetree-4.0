@@ -412,7 +412,7 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 #moments .mmFind>i,#trFind>i{display:grid;place-items:center;flex:none;margin-right:8px;color:var(--soft)}
 #moments .mmFind>i svg,#trFind>i svg{width:17px;height:17px}
 #moments .mmFind input,#trFind input{flex:1;min-width:0;height:44px;border:0;outline:0;background:none;color:inherit;font-size:15px}
-#moments .mmFind input::placeholder,#trFind input::placeholder{color:var(--soft)}
+#moments .mmFind input::placeholder,#trFind input::placeholder,#lvFind input::placeholder{color:color-mix(in srgb,var(--soft) 72%,var(--ink));opacity:1}
 #mmFol{position:relative;flex:none;height:44px;min-height:44px;padding:0 16px;font-size:14px;font-weight:680;border-radius:99px;border:1px solid var(--line);background:var(--surface);display:inline-flex;align-items:center}
 #mmFol[aria-pressed=true]{background:var(--lemon);color:var(--on);border-color:transparent}
 #mmRandom{flex:none;height:44px;min-height:44px;min-width:44px;padding:0 15px;border-radius:99px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:680}

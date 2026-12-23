@@ -26,10 +26,16 @@ const Library=(()=>{
    const count=el('p','libraryCount');count.setAttribute('role','status');
    const grid=el('div','libraryGrid');
    host.append(tools,count,grid);
+   // 담은 것이 하나도 없으면 펼칠 순간도 없다. 바로 담을 수 있는 단추를 둔다.
+   if(!trees.length){
+     mode.hidden=true;count.textContent=T('libraryEmpty');
+     grid.append(button('yes',T('save'),()=>Composer.open()));
+     return true
+   }
    if(!flat){
      grid.classList.add('trees');
-     count.textContent=trees.length?T('libraryMyTrees',{n:trees.length}):T('libraryEmpty');
-     if(trees.length)grid.replaceChildren(...trees.map(t=>Home.treeCard(t,false)));
+     count.textContent=T('libraryMyTrees',{n:trees.length});
+     grid.replaceChildren(...trees.map(t=>Home.treeCard(t,false)));
      return true
    }
    const list=trees.flatMap(t=>t.moments.filter(m=>!m.out).map(m=>({t,m}))).sort((a,b)=>(Number(b.m.at)||0)-(Number(a.m.at)||0));
