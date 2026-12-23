@@ -2545,5 +2545,18 @@ globalThis.LANG={
  "cr_v_tree":"트리",
  "cr_v_board":"보드",
  "cr_v_book":"책",
- "cr_v_map":"지도"
+ "cr_v_map":"지도",
+ "volume":"소리 크기",
+ "segGo":"이어서 보기",
+ "lpNeedle":"바늘. 내리면 재생, 올리면 멈춰요",
+ "calToMonth":"날짜 달력",
+ "calToPad":"뜯는 달력",
+ "gd_friend":"안내 리모네",
+ "gd_skip":"건너뛰기",
+ "gd_rest":"아래에서 쉬기",
+ "gd_roam":"같이 돌아다니기",
+ "gd_wake":"아래에서 쉬는 {x} 깨우기",
+ "gd_rested":"아래에서 쉬고 있을게요. 누르면 한 줄씩 알려 줘요",
+ "gd_rPlant":"마음에 들면 내 공간에 심어 둬요",
+ "gd_rAgain":"누르면 처음부터 다시 놀아요"
 };

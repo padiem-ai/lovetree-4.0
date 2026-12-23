@@ -1,0 +1,196 @@
+// #3181 러브트리 5.1: 누르면 바로 나오기(미리 준비한 재생기 하나) · 소리 크기 · 이어서 보기 · LP 바늘 · 달력 바꿔 보기 · 안내 친구 하나.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+
+let chromium, skip = false;
+try {
+  ({ chromium } = await import('playwright'));
+  if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #2840 화면 시험을 건너뜀';
+} catch { skip = 'playwright 패키지가 없어 #2840 화면 시험을 건너뜀'; }
+const launchBrowser = () => launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
+const SKIP = (timeout) => ({ skip: REQUIRE ? false : skip, timeout });
+
+const open = async (t) => { const server = await startV5Server({ root: SITE }), browser = await launchBrowser(); t.after(async () => { await browser.close(); await server.close(); }); return { server, browser }; };
+const MS = (n, more = {}) => Array.from({ length: n }, (_, i) => ({ momentKey: 'sound-moment-' + String(i + 1).padStart(4, '0'), id: VIDEO, start: 2 + i * 4, hit: 3 + i * 4, end: 40, whole: false, out: false, note: '순간 ' + (i + 1), memo: '', shape: '하트', vertical: false, videoTitle: '영상 ' + (i + 1), ...more }));
+const save = (p, skin, ms) => p.evaluate(async ([skin, ms]) => (await account.save({ name: '소리 시험', skin, moments: ms })).key, [skin, ms]);
+const up = async (dev, path) => { await dev.go(path); await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!globalThis.Guide51 && (!/\/(tree|result)$/.test(location.pathname) || !!TreePage.tree), null, { timeout: 20000 }); };
+const until = (p, fn, arg = null) => p.waitForFunction(fn, arg, { timeout: 8000 });
+// 살아 있는 재생기와 재생 · 소리 부름을 센다. 대역에 없는 소리 크기는 여기서 적는다.
+const spy = (p) => p.evaluate(() => {
+  const P = YT.Player.prototype, log = window.__calls = [];
+  for (const k of ['playVideo', 'mute', 'unMute', 'loadVideoById', 'pauseVideo']) { const was = P[k]; P[k] = function (...a) { log.push(k); return was.apply(this, a); }; }
+  P.setVolume = function (v) { this.vol = v; };
+});
+const now = (p) => p.evaluate(() => {
+  const live = (window.__yt?.players || []).filter((x) => !x.destroyed), warm = document.getElementById('ltWarm')?.shadowRoot;
+  return { live: live.length, made: (window.__yt?.players || []).length, state: live.map((x) => x.state), warm: live.filter((x) => warm?.contains(x.iframe)).length, slot: live.filter((x) => document.getElementById('seeSlot').contains(x.iframe)).length, vol: live.map((x) => x.vol), on: TreePage.playing, at: TreePage.at, calls: [...(window.__calls || [])] };
+});
+const lp = (p, s) => p.locator('#treeShape').locator(s);
+
+test('#3181 바로 나오기: 누르기 전에는 소리도 재생도 없이 하나만 준비하고, 누르면 그 재생기를 옮겨 쓰며, 떠나면 거둔다', SKIP(90000), async (t) => {
+  const { server, browser } = await open(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save(p, 'mind', MS(3));
+  await up(dev, '/v51/tree?t=' + key); await until(p, () => !!window.YT); await spy(p); await until(p, () => makePlayer.hot.ready);
+  let s = await now(p);
+  assert.deepEqual([s.live, s.warm, s.slot, s.state, s.on, s.calls], [1, 1, 0, [-1], false, []], '준비만 하고 틀지 않는다');
+  const room = await p.evaluate(() => { const r = document.getElementById('ltWarm').shadowRoot.querySelector('iframe').getBoundingClientRect(); return { w: r.width, h: r.height, out: r.right < 0, wide: document.documentElement.scrollWidth }; });
+  assert.ok(room.w >= 200 && room.h >= 200 && room.out && room.wide <= 1366, JSON.stringify(room));
+  // 넘기면 앞의 것을 거두고 새 순간 하나만 준비한다.
+  await p.click('#seeNext'); await until(p, () => TreePage.at === 1 && makePlayer.hot.ready); await p.waitForTimeout(500); s = await now(p); assert.deepEqual([s.live, s.warm, s.on], [1, 1, false]);
+  const made = s.made; await p.evaluate(() => { window.__frame = document.getElementById('ltWarm').shadowRoot.querySelector('iframe'); });
+  await p.click('#seePlay'); await until(p, () => TreePage.playing); s = await now(p);
+  assert.deepEqual([s.made, s.live, s.warm, s.slot], [made, 1, 0, 1], '새로 만들지 않고 옮겨 쓴다');
+  assert.equal(await p.evaluate(() => document.getElementById('seeSlot').contains(window.__frame) && window.__frame.getAttribute('tabindex') === '-1'), true, '같은 틀이고 Tab 순서에서 빠진다');
+  assert.deepEqual(s.calls.filter((x) => /play|load/i.test(x)), ['playVideo'], '영상을 두 번 부르지 않는다');
+  // 화면을 떠나면 하나도 남지 않는다.
+  await p.evaluate(() => LT.go('/')); await p.waitForFunction(() => document.getElementById('treePage').hidden); await p.waitForTimeout(600);
+  assert.equal(await p.evaluate(() => makePlayer.hot.id + document.getElementById('seeSlot').childElementCount), '0');
+  await up(dev, '/v51/tree?t=' + key); await until(p, () => makePlayer.hot.ready); await p.evaluate(() => LT.go('/space')); await p.waitForTimeout(600); assert.equal(await p.evaluate(() => makePlayer.hot.id), '', '틀지 않고 떠나도 거둔다');
+  // 준비한 뒤에 막힌 영상이면 까닭을 알린다.
+  await up(dev, '/v51/tree?t=' + key); await until(p, () => makePlayer.hot.ready); await p.evaluate(() => { window.__yt.fail = true; }); await p.click('#seePlay');
+  await until(p, () => /재생이 막힌/.test(document.getElementById('toast').textContent)); await p.evaluate(() => { window.__yt.fail = null; });
+  // 옮기기를 모르는 브라우저: 준비하지 않고 누르면 그대로 나온다.
+  await p.addInitScript(() => { delete Element.prototype.moveBefore; }); await up(dev, '/v51/tree?t=' + key); await p.waitForTimeout(900); s = await now(p); assert.equal(s.live, 0);
+  await p.click('#seePlay'); await until(p, () => TreePage.playing); assert.equal((await now(p)).slot, 1);
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3181 바로 나오기: 유튜브가 아닌 순간은 준비하지 않고 그대로 나오며, 그다음 유튜브 순간도 나온다 · 이야기책 표지에서 첫 쪽', SKIP(90000), async (t) => {
+  const { server, browser } = await open(t);
+  const stamp = '2026-12-01T00:00:00.000Z', one = (id, url, title, note, parentId = null) => ({ id, parentId, title, note, emotion: '설렘', date: '2026-12-01', url, links: [], createdAt: stamp, relation: '' });
+  const doc = { version: 1, prefs: {}, trees: [{ id: 'sound-other-01', subject: '여러 순간', title: '여러 순간', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments: [
+    one('so-text-0001', '', '글 순간', '글로만 남긴 한마디'), one('so-tube-0001', 'https://www.youtube.com/watch?v=' + VIDEO, '유튜브 순간', '유튜브 한마디', 'so-text-0001')] }] };
+  const put = await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-a', doc, expectedRevision: 0, clientKey: 'sound-seed', requestHash: 'sound-seed' }); assert.equal(put.status, 'saved'); const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  await up(dev, '/v51/tree?t=sound-other-01'); await p.waitForTimeout(900);
+  assert.equal(await p.evaluate(() => makePlayer.hot.id), '', '글 순간은 준비할 재생기가 없다');
+  await p.evaluate(() => TreePage.play('so-text-0001')); await until(p, () => /글로만 남긴 한마디/.test(document.querySelector('#seeSlot .ltMediaView')?.textContent || ''));
+  await p.evaluate(() => TreePage.play('so-tube-0001')); await until(p, () => TreePage.playing && !!document.querySelector('#seeSlot iframe') && !document.querySelector('#seeSlot .ltMediaView'));
+  // 이야기책: 표지를 보는 동안 첫 쪽 하나만 준비하고, [펼치기]를 누르면 그 재생기로 나온다. 닫으면 남지 않는다.
+  const bookId = 'sb.' + 'a'.repeat(42) + '1', moments = [1, 2].map((n) => ({ id: 'm' + n, videoId: VIDEO, start: 10 * n, end: 40, title: '영상 ' + n, links: [] })); await server.storyRepo.insert({ productId: 'lovetree', bookId, subjectId: 'subject-a', treeId: 't1', book: { title: '소리 책', moments } });
+  await dev.go('/v51/story?b=' + bookId); await p.locator('#storyRead .srGo').waitFor({ timeout: 20000 }); await until(p, () => makePlayer.hot.ready); const made = (await now(p)).made; assert.equal((await now(p)).live, 1);
+  await p.locator('#storyRead .srGo').click(); await until(p, () => window.__yt.players.some((x) => !x.destroyed && x.state === 1 && document.querySelector('.srSlot').contains(x.iframe))); assert.deepEqual([(await now(p)).made, (await now(p)).live], [made, 1]);
+  await p.keyboard.press('Escape'); await until(p, () => !document.getElementById('storyRead').open); assert.equal((await now(p)).live, 0);
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3181 소리 크기: 막대로 바꾸면 바로 바뀌고 새로 열어도 기억하며, 좁은 화면은 ⋯ 안에 있다', SKIP(90000), async (t) => {
+  const { server, browser } = await open(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await save(p, 'mind', MS(3)), vol = p.locator('#seeActs .volBar input');
+  await up(dev, '/v51/tree?t=' + key); await until(p, () => !!window.YT); await spy(p);
+  assert.deepEqual([await vol.inputValue(), await vol.getAttribute('aria-label'), await vol.evaluate((e) => e.getBoundingClientRect().height)], ['100', '소리 크기', 44]);
+  await p.click('#seePlay'); await until(p, () => TreePage.playing); assert.deepEqual((await now(p)).vol, [100]);
+  await vol.fill('35'); assert.deepEqual((await now(p)).vol, [35]); await vol.press('ArrowRight'); assert.deepEqual([(await now(p)).vol, (await now(p)).at], [[40], 0], '화살표는 소리만 바꾼다');
+  await up(dev, '/v51/tree?t=' + key); await until(p, () => !!window.YT); await spy(p); assert.equal(await vol.inputValue(), '40', '기억한다');
+  await p.click('#seePlay'); await until(p, () => TreePage.playing); assert.deepEqual((await now(p)).vol, [40]);
+  // 소리 없이 나오던 영상은 막대를 올리면 소리가 켜진다.
+  await p.evaluate(() => { document.getElementById('seeBig').click(); }); await p.waitForTimeout(200);
+  await p.setViewportSize({ width: 390, height: 844 }); await up(dev, '/v51/tree?t=' + key); assert.equal(await p.locator('#seeActs .volBar').isVisible(), false);
+  await p.click('#seeMenu'); const inMenu = p.locator('#momentMenu .volBar input'); await inMenu.waitFor(); const r = await inMenu.boundingBox(); assert.ok(r.height >= 44 && r.x >= 0 && r.x + r.width <= 390, JSON.stringify(r)); await inMenu.fill('60');
+  assert.deepEqual([await p.evaluate(() => Volume.now), await p.evaluate(() => localStorage.getItem('lt72.vol')), await p.locator('#momentMenu').isVisible()], [60, '60', true]);
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3181 이어서 보기: 누르면 정한 초에서 멈추거나 넘어가지 않고, 다른 순간으로 가면 다시 구간만이다', SKIP(60000), async (t) => {
+  const { server, browser } = await open(t);
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save(p, 'mind', MS(3).map((m, i) => ({ ...m, end: m.start + 5 }))), go = p.locator('#segGo');
+    await up(dev, '/v51/tree?t=' + key); assert.equal(await go.isVisible(), false); await p.click('#seePlay'); await until(p, () => TreePage.playing);
+    await go.waitFor({ timeout: 6000 }); const hit = await p.evaluate(() => { const g = document.getElementById('segGo'), r = g.getBoundingClientRect(), f = document.getElementById('seeStage').getBoundingClientRect(), over = [...document.querySelectorAll('#seeFoot button,#seeFoot input')].filter((e) => { const q = e.getBoundingClientRect(); return q.width && q.left < r.right && q.right > r.left && q.top < r.bottom - 0.5; }).map((e) => e.id || e.className || e.type); return { h: r.height, w: r.width, film: f.bottom - r.top, over }; });
+    assert.ok(hit.h >= 44 && hit.w >= 44 && hit.film <= 0.5 && !hit.over.length, '누름 칸 44 · 재생기를 덮지 않는다 ' + JSON.stringify(hit));
+    await go.click(); await until(p, () => TreePage.time > 9); assert.deepEqual([(await now(p)).at, (await now(p)).on, await go.isVisible()], [0, true, false], width + ': 끝을 지나 같은 영상을 이어 본다');
+    await p.click('#seeNext'); await p.click('#seePlay'); await until(p, () => TreePage.playing && TreePage.at === 1); await until(p, () => TreePage.at === 2); assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+test('#3181 LP 바늘과 소리 단추: 끌어서 재생 · 멈춤, 자판으로도 되고, 보는 중에 LP 로 바꿔도 바늘이 내려와 있다', SKIP(120000), async (t) => {
+  const { server, browser } = await open(t);
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save(p, 'lp', MS(3)); await up(dev, '/v51/tree?t=' + key); await lp(p, '.lpMain').waitFor();
+    const needle = lp(p, '.swing'), knob = lp(p, '.lpVol'), sizes = await p.evaluate(() => [...document.getElementById('treeShape').lime.el.querySelectorAll('.lpHit')].map((e) => { const r = e.getBoundingClientRect(), g = e.getScreenCTM().a; return Math.min(r.width, r.height) + 44 >= 44 && g > 0 && getComputedStyle(e).vectorEffect === 'non-scaling-stroke' && parseFloat(getComputedStyle(e).strokeWidth); }));
+    assert.deepEqual(sizes, [44, 44]);
+    // 화면 좌표: 받침 그림(142×100)의 한 점
+    const at = (x, y) => p.evaluate(([x, y]) => { const s = document.getElementById('treeShape').lime.el.querySelector('svg.arm'), q = new DOMPoint(x, y).matrixTransform(s.getScreenCTM()); return [q.x, q.y]; }, [x, y]);
+    await lp(p, 'svg.arm').scrollIntoViewIfNeeded(); await lp(p, '.lpMain').scrollIntoViewIfNeeded();
+    const drag = async (from, to) => { const a = await at(...from), b = await at(...to); await p.mouse.move(...a); await p.mouse.down(); for (let i = 1; i <= 6; i++) await p.mouse.move(a[0] + (b[0] - a[0]) * i / 6, a[1] + (b[1] - a[1]) * i / 6); await p.mouse.up(); };
+    assert.equal(await needle.getAttribute('aria-checked'), 'false');
+    const tip = (deg, r = 50) => [118 - Math.sin(deg * Math.PI / 180) * r, 18 + Math.cos(deg * Math.PI / 180) * r];
+    await drag(tip(9), tip(20)); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => TreePage.playing), false, '판에 닿지 않으면 틀지 않는다');
+    await drag(tip(9), tip(37)); await until(p, () => TreePage.playing); assert.equal(await needle.getAttribute('aria-checked'), 'true'); await until(p, () => !document.getElementById('treeShape').lime.el.querySelector('.arm.hand')); assert.equal((await now(p)).at, 0);
+    await drag(tip(37), tip(10)); await until(p, () => !TreePage.playing); assert.equal(await needle.getAttribute('aria-checked'), 'false');
+    await needle.focus(); await p.keyboard.press('Enter'); await until(p, () => TreePage.playing); await p.keyboard.press('ArrowUp'); await until(p, () => !TreePage.playing); await p.keyboard.press('ArrowDown'); await until(p, () => TreePage.playing); await p.keyboard.press('Space'); await until(p, () => !TreePage.playing);
+    // 소리 단추
+    await drag([130, 58], [130, 72]); const v = +(await knob.getAttribute('aria-valuenow')); assert.ok(v >= 45 && v <= 55, '가운데쯤 ' + v); assert.equal(await p.evaluate(() => Volume.now), v);
+    await knob.focus(); await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => Volume.now), v - 5); await p.keyboard.press('Home'); await p.keyboard.press('ArrowRight'); assert.deepEqual([await knob.getAttribute('aria-valuenow'), (await now(p)).at], ['5', 0], '글쇠가 순간을 넘기지 않는다');
+    // 다른 모양으로 보다가 LP 로
+    const wear = async (id) => { await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, id); await until(p, (id) => document.getElementById('treeShape').dataset.shape === id, id); };
+    await wear('mind'); if (!await p.evaluate(() => TreePage.playing)) await p.click('#seePlay'); await until(p, () => TreePage.playing); await wear('lp');
+    assert.ok(await p.evaluate(() => { const h = document.getElementById('treeShape'); return h.classList.contains('spin') && parseFloat(getComputedStyle(h.lime.el.querySelector('.arm')).getPropertyValue('--arm').replace(/^calc\(/, '')) >= 34 && TreePage.playing; }), '바늘이 내려와 있다');
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+test('#3181 달력: 좁은 칸은 단추로 날짜 달력과 뜯는 달력을 바꿔 보고, 전체 보기에서 달력을 가리는 띠가 없다', SKIP(90000), async (t) => {
+  const { server, browser } = await open(t);
+  for (const width of [360, 390, 1366]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save(p, 'calendar', MS(4, { at: Date.now() - 864e5 })); await up(dev, '/v51/tree?t=' + key); await lp(p, '.calMonth').waitFor();
+    const see = () => p.evaluate(() => { const el = document.getElementById('treeShape').lime.el, on = (s) => { const e = el.querySelector(s); return !!e && e.getClientRects().length > 0; }; return [on('.pad'), on('.cmGrid'), on('.calSwap')]; });
+    if (width < 480) {
+      assert.deepEqual(await see(), [true, false, true]); const b = lp(p, '.calSwap'); assert.equal(await b.textContent(), '날짜 달력'); const r = await b.boundingBox(); assert.ok(r.height >= 44 && r.width >= 44);
+      await b.click(); assert.deepEqual(await see(), [false, true, true]); assert.equal(await lp(p, '.calSwap').textContent(), '뜯는 달력');
+      const bad = await p.evaluate(() => { const el = document.getElementById('treeShape').lime.el, c = el.querySelector('.canvas').getBoundingClientRect(); return [...el.querySelectorAll('button')].filter((e) => e.getClientRects().length).filter((e) => { const q = e.getBoundingClientRect(); return q.width < 43.5 || q.height < 43.5 || q.left < c.left - 1 || q.right > c.right + 1; }).map((e) => e.className); }); assert.deepEqual(bad, [], width + '');
+      await lp(p, '.cd.has').first().click(); assert.deepEqual(await see(), [false, true, true], '날을 눌러도 날짜 달력에 그대로 있다'); await p.evaluate(() => { document.getElementById('seePlay').textContent.includes('❚') && document.getElementById('seePlay').click(); });
+      await lp(p, '.calSwap').click(); assert.deepEqual(await see(), [true, false, true]);
+    }
+    // 전체 보기: 놀이 끝의 띠가 있어도 달력 위에 뜨지 않는다.
+    await p.evaluate(() => { const e = document.createElement('div'); e.id = 'packEnd'; e.textContent = '다음 놀이'; e.setAttribute('data-test', ''); document.getElementById('treePage').append(e); });
+    await p.click('#seeBig'); await until(p, () => document.getElementById('treePage').classList.contains('bigStage')); await p.waitForTimeout(250); assert.deepEqual((await see()).slice(0, 2), [true, true]); assert.equal(await p.locator('#packEnd').isVisible(), false);
+    const over = await p.evaluate(() => { const el = document.getElementById('treeShape').lime.el, host = document.getElementById('treeShape'), out = []; for (const e of el.querySelectorAll('.tear,.cmPrev,.cmNext,.cd.has,.setLove')) { e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(), top = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); if (!top || !host.contains(top)) out.push(e.className + ' ← ' + (top?.id || top?.className)); } return out; });
+    assert.deepEqual(over, [], width + ': 가리는 것 없음'); assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+test('#3181 안내 친구: 한 번 더 누르면 말이 사라지고, 끌어 옮기고, 아래에서 쉬며, 언제나 하나만 있다(390·1366)', SKIP(150000), async (t) => {
+  const { server, browser } = await open(t);
+  for (const width of [1366, 390]) {
+    const dev = await device(browser, server.origin, { width }), { p } = dev, key = await save(p, 'mind', MS(3)), card = p.locator('#guide'), grip = p.locator('#guideGrip'), ball = p.locator('#limoBall');
+    const friends = () => p.evaluate(() => ['limoBall', 'guidePal'].filter((id) => document.getElementById(id).getClientRects().length));
+    const shown = () => p.waitForFunction(() => !document.getElementById('guideGrip').hidden, null, { timeout: 5000 });
+    await up(dev, '/v51/tree?t=' + key); await p.evaluate(() => Guide51.open()); await card.waitFor(); await shown(); assert.deepEqual(await friends(), ['guidePal']);
+    const first = await p.locator('#guide p').textContent(); await grip.click(); assert.deepEqual([await card.isVisible(), await friends()], [false, ['guidePal']], '말만 사라진다');
+    await grip.click(); await card.waitFor(); assert.notEqual(await p.locator('#guide p').textContent(), first, '다시 누르면 다음 줄');
+    // 끌기: 놓은 데서 가까운 빈자리에 서고, 단추와 재생기를 덮지 않는다.
+    const a = await grip.boundingBox(), H = p.viewportSize().height, to = [width * 0.5, H * 0.55]; assert.ok(a.width >= 44 && a.height >= 44);
+    await p.mouse.move(a.x + 20, a.y + 20); await p.mouse.down(); await p.mouse.move(a.x + 60, a.y + 40, { steps: 3 }); assert.equal(await card.isVisible(), false); await p.mouse.move(...to, { steps: 6 }); await p.mouse.up();
+    await card.waitFor(); const b = await grip.boundingBox(); assert.ok(await p.evaluate(() => !!Guide51.pin && Limo51.films().every((f) => { const r = document.getElementById('guideGrip').getBoundingClientRect(); return f.left >= r.right || f.right <= r.left || f.top >= r.bottom || f.bottom <= r.top; })), JSON.stringify(b)); assert.equal(await p.evaluate(() => Guide51.on), true, '끌고 놓은 것은 누른 것이 아니다');
+    // 아래에서 쉬기: 머리만 내밀고, 새로 열어도 쉬고 있다.
+    await p.locator('.gdRest').click(); await ball.waitFor(); assert.deepEqual([await friends(), await ball.evaluate((e) => e.classList.contains('rest'))], [['limoBall'], true]);
+    const foot = () => p.evaluate(() => { const r = document.getElementById('limoBall').getBoundingClientRect(), m = document.getElementById('menu'), top = m.parentNode === document.body && m.getClientRects().length ? m.getBoundingClientRect().top : innerHeight; return [r.bottom <= top + 0.5 && r.top > innerHeight / 2, r.width, r.height, Limo51.films().some((f) => f.left < r.right && f.right > r.left && f.top < r.bottom && f.bottom > r.top)]; });
+    assert.deepEqual(await foot(), [true, 56, 44, false]);
+    await up(dev, '/v51/tree?t=' + key); await p.locator('#limoBall.rest').waitFor({ timeout: 6000 });
+    // 누르면 한 줄 알려 주고 다시 내려간다.
+    await ball.click(); await card.waitFor(); assert.deepEqual(await friends(), (await p.evaluate(() => document.getElementById('guidePal').hidden)) ? [] : ['guidePal']); await p.mouse.move(2, 200);
+    await p.waitForFunction(() => !Guide51.on && !!document.querySelector('#limoBall.rest:not([hidden])'), null, { timeout: 12000 });
+    // [같이 돌아다니기]: 구석의 친구로 돌아온다.
+    await ball.click(); await card.waitFor(); assert.equal(await p.locator('.gdRest').textContent(), '같이 돌아다니기'); await p.locator('.gdRest').click(); await p.locator('#limoBall:not(.rest):not([hidden])').waitFor({ timeout: 6000 }); assert.equal(await p.evaluate(() => Limo51.resting()), false);
+    // 구석의 친구도 맨 아래로 끌면 쉰다. 넓은 화면은 아래 메뉴가 없어 바닥에서.
+    const c = await ball.boundingBox(); await p.mouse.move(c.x + 20, c.y + 20); await p.mouse.down(); await p.mouse.move(c.x - 60, H - 40, { steps: 5 }); await p.mouse.move(c.x - 60, H - 3, { steps: 3 }); await p.mouse.up(); await p.locator('#limoBall.rest').waitFor({ timeout: 6000 });
+    assert.deepEqual(dev.errors, []); await dev.ctx.close();
+  }
+});
+
+test('#3181 처음 한 번의 짧은 안내: 세 줄까지만 말하고 [건너뛰기]로 닫으며 다시 나오지 않는다 · 390 나의 공간에서 친구가 [새 트리]를 덮지 않는다', SKIP(90000), async (t) => {
+  const { server, browser } = await open(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev, key = await save(p, 'mind', MS(3));
+  await p.evaluate(() => localStorage.setItem('lt72.guide51', '')); await up(dev, '/v51/tree?t=' + key); await p.locator('#guide:not([hidden])').waitFor({ timeout: 20000 });
+  assert.match(await p.locator('#guide small').textContent(), /^1 \/ [123]$/); const quit = p.locator('.gdQuit'), r = await quit.boundingBox(); assert.equal(await quit.textContent(), '건너뛰기'); assert.ok(r.width >= 44 && r.height >= 44); assert.equal(await p.locator('.gdRest').isVisible(), false);
+  await quit.click(); assert.equal(await p.evaluate(() => Guide51.on), false); await up(dev, '/v51/tree?t=' + key); await p.waitForTimeout(3600); assert.equal(await p.evaluate(() => Guide51.on), false);
+  for (const n of [1, 3]) {
+    for (let i = 1; i < n; i++) await save(p, 'mind', MS(2)); await up(dev, '/v51/space'); await p.waitForTimeout(1200);
+    const hit = await p.evaluate(async () => {
+      const out = [], page = document.getElementById('space'), ball = document.getElementById('limoBall');
+      for (let y = 0; y <= page.scrollHeight; y += 160) { page.scrollTop = y; scrollTo(0, y); await new Promise((f) => setTimeout(f, 620)); if (ball.hidden) continue; const a = ball.getBoundingClientRect(); for (const e of page.querySelectorAll('button,a')) { const b = e.getBoundingClientRect(); if (b.width && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(y + ' ' + (e.id || e.className)); } }
+      return out;
+    });
+    assert.deepEqual(hit, [], '트리 ' + n + '그루');
+  }
+  assert.deepEqual(dev.errors, []);
+});

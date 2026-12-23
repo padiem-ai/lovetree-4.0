@@ -240,7 +240,7 @@ const Storybook=(()=>{
  const quick=()=>readLocal('storyPace')!=='full',auto=()=>!run.held&&!still.matches,page=()=>run?.pages?.[run.at],onVideo=()=>page()?.m?.videoId;
  read.addEventListener('close',()=>{
   if(read.open)return;
-  clearTimeout(timer);clearTimeout(watch);player?.drop();run=null;read.replaceChildren();
+  clearTimeout(timer);clearTimeout(watch);player?.drop();makePlayer.cool();run=null;read.replaceChildren();
   const next=after;after=null;
   if(LT.here().startsWith('/story'))LT.swap('/');
   next?.()
@@ -288,7 +288,9 @@ const Storybook=(()=>{
   if(lead)ids.splice(2,0,lead);   // 고른 표지는 가운데 맨 앞. 고르지 않은 책은 앞쪽 영상 다섯 그대로
   t.append(el('h1','',run.book.title||T('sb_book')),say('',[T('momentsN',run.book.moments.length),run.book.sentAt?T('sb_sentOn',day(run.book.sentAt)):''].filter(Boolean).join(' · ')),button('srGo',T('sb_unfold'),()=>go(1)));
   if(still.matches)t.append(say('srSoft',T('sb_stillNote')));
-  fan.append(...ids.map(m=>thumb(m.videoId,m===lead?'srFront':'')));v.append(t,fan)
+  fan.append(...ids.map(m=>thumb(m.videoId,m===lead?'srFront':'')));v.append(t,fan);
+  // #3181: 표지를 보는 동안 첫 쪽의 재생기 하나를 미리 준비한다(소리도 재생도 없다). [펼치기]를 누르면 그대로 옮겨 튼다.
+  const m=run.pages[1]?.m;if(m?.videoId&&!navigator.connection?.saveData)void makePlayer.warm(lib.clipOf(m,quick()));else makePlayer.cool()
  }
  function one(v,{m}){
   const text=el('div','srText'),help=el('div','srHelp');text.append(el('h3','',name(m)));

@@ -3,7 +3,7 @@ import {mount} from './common.js';
 import {calm,nameOf,show,focused,put,busyKeys,PLAY,STOP,PREV,NEXT} from './leaf.js';
 // #3063: 5.1 의 LP(디자인 v7.3 lp.js · lpbig.js). 작은 화면은 판 받침, 전체 화면은 커버를 옆으로 넘겨 보는 것부터.
 //   앞 · 다음은 넘기기만 한다. ▶ 나 가운데 커버를 눌러야 판이 돌고 영상이 나온다. 도는 것과 바늘은 진짜 재생기를 따른다(tree.js 의 --spin · --arm).
-const ARM=`<svg class="arm" viewBox="0 0 142 100" aria-hidden="true"><defs><linearGradient id="tube" x1="0" x2="1"><stop offset="0" stop-color="#8d8488"/><stop offset=".35" stop-color="#fff"/><stop offset="1" stop-color="#9c9297"/></linearGradient></defs><circle cx="118" cy="18" r="10.5" fill="#a95747"/><circle cx="118" cy="18" r="8.600" fill="#f6e7dc"/><path d="M130 58v28" stroke="#9c4c3d" stroke-width="3" stroke-linecap="round"/><rect x="126.500" y="66" width="7" height="5" rx="1.500" fill="#f6e7dc"/><circle cx="104" cy="91" r="2.600" fill="#9c4c3d"/><circle class="lamp" cx="104" cy="91" r="1.500"/><g class="swing"><path d="M118 4v10" stroke="url(#tube)" stroke-width="3"/><rect x="113.600" y="1" width="8.800" height="8" rx="2" fill="#3a3338"/><path d="M118 18V58Q118 66 115 72" fill="none" stroke="#5b4a4a55" stroke-width="2.800" transform="translate(1.800 1.800)"/><path d="M118 18V58Q118 66 115 72" fill="none" stroke="#d9cfd2" stroke-width="2.500" stroke-linecap="round"/><path d="M117.600 18V58Q117.600 66 114.700 71" fill="none" stroke="#fff" stroke-width=".8"/><g transform="rotate(22 115 72)"><rect x="112" y="70" width="6" height="10" rx="1.400" fill="#312b31"/><rect x="113.600" y="78.500" width="2.800" height="2.400" fill="#ffe143"/></g><circle cx="118" cy="18" r="4.600" fill="#fff9f4"/><circle cx="118" cy="18" r="2" fill="#c9bcb8"/></g></svg>`;
+const ARM=`<svg class="arm" viewBox="0 0 142 100" aria-hidden="true"><defs><linearGradient id="tube" x1="0" x2="1"><stop offset="0" stop-color="#8d8488"/><stop offset=".35" stop-color="#fff"/><stop offset="1" stop-color="#9c9297"/></linearGradient></defs><circle cx="118" cy="18" r="10.5" fill="#a95747"/><circle cx="118" cy="18" r="8.600" fill="#f6e7dc"/><circle cx="104" cy="91" r="2.600" fill="#9c4c3d"/><circle class="lamp" cx="104" cy="91" r="1.500"/><g class="swing" role="switch" tabindex="0" aria-checked="false"><path class="lpHit" d="M116 24V56Q115 66 107 80"/><path d="M118 4v10" stroke="url(#tube)" stroke-width="3"/><rect x="113.600" y="1" width="8.800" height="8" rx="2" fill="#3a3338"/><path d="M118 18V58Q118 66 115 72" fill="none" stroke="#5b4a4a55" stroke-width="2.800" transform="translate(1.800 1.800)"/><path d="M118 18V58Q118 66 115 72" fill="none" stroke="#d9cfd2" stroke-width="2.500" stroke-linecap="round"/><path d="M117.600 18V58Q117.600 66 114.700 71" fill="none" stroke="#fff" stroke-width=".8"/><g transform="rotate(22 115 72)"><rect x="112" y="70" width="6" height="10" rx="1.400" fill="#312b31"/><rect x="113.600" y="78.500" width="2.800" height="2.400" fill="#ffe143"/></g><circle cx="118" cy="18" r="4.600" fill="#fff9f4"/><circle cx="118" cy="18" r="2" fill="#c9bcb8"/></g><g class="lpVol" role="slider" tabindex="0" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100"><path class="lpHit" d="M136 58v28"/><path d="M130 58v28" stroke="#9c4c3d" stroke-width="3" stroke-linecap="round"/><path class="lpVolOn" d="M130 86v0" stroke="#ffe143" stroke-width="3" stroke-linecap="round"/><rect class="lpVolKnob" x="125" y="66" width="10" height="6" rx="2" fill="#f6e7dc" stroke="#9c4c3d" stroke-width=".7"/></g></svg>`;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),wax='<div class="wax"></div>';
 const keys='<div class="lpKeys"><button type="button" class="lpStep" data-d="-1">'+PREV+'</button><button type="button" class="lpMain">'+PLAY+'</button><button type="button" class="lpStep" data-d="1">'+NEXT+'</button></div>';
 // ▶ 와 ❚❚: 틀던 것은 멈추고, 멈춘 것은 이어서, 아직이면 처음부터.
@@ -11,8 +11,38 @@ const toggle=start=>{if(TreePage.playing)TreePage.rest();else if(!TreePage.resum
 function buttons(host,n,step,start){
  const main=host.querySelector('.lpMain'),steps=[...host.querySelectorAll('.lpStep')];
  steps.forEach(b=>{b.ariaLabel=T(+b.dataset.d<0?'previousMoment':'nextMoment');b.onclick=()=>step(+b.dataset.d)});main.onclick=()=>toggle(start);
- host.lit=(_,playing)=>{main.innerHTML=playing?STOP:PLAY;main.ariaLabel=T(playing?'pause':'play2')};
+ host.lit=(_,playing)=>{main.innerHTML=playing?STOP:PLAY;main.ariaLabel=T(playing?'pause':'play2');host.querySelector('.swing')?.setAttribute('aria-checked',String(!!playing))};
  return (at,free=false)=>steps.forEach(b=>{const off=!free&&(at+ +b.dataset.d<0||at+ +b.dataset.d>=n);if(off&&b===host.getRootNode().activeElement)put(main);b.disabled=off})
+}
+// #3181 바늘과 소리 단추(디자인 v7.4). 바늘을 끌어 판 위에 놓으면 재생, 판 밖으로 치우면 멈춤이다. 판의 바깥쪽 · 안쪽에 놓으면 그 구간의 앞쪽 · 뒤쪽부터 나온다.
+//   자판: 바늘은 Enter · Space 로 내리고 올리며 ↓ 는 재생, ↑ 는 멈춤. 소리 단추는 화살표로 5씩.
+const REST=7,EDGE=34,SPAN=14,ON=29;      // 쉬는 각도, 판의 바깥 가장자리, 안쪽까지의 폭, 이만큼 넘어오면 판 위(tree.css 의 --arm 과 같은 값)
+function arm(host,start){
+ const svg=host.querySelector('svg.arm'),swing=svg.querySelector('.swing'),vol=svg.querySelector('.lpVol'),knob=svg.querySelector('.lpVolKnob'),fill=svg.querySelector('.lpVolOn');
+ const at=e=>{const m=svg.getScreenCTM();return m?new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse()):{x:0,y:0}};
+ const hold=(n,e,move,up)=>{e.preventDefault();e.stopPropagation();n.focus({preventScroll:true});try{n.setPointerCapture(e.pointerId)}catch{}
+  n.onpointermove=move;n.onpointerup=n.onpointercancel=v=>{n.onpointermove=n.onpointerup=n.onpointercancel=null;up(v)}};
+ const down=()=>{if(!TreePage.playing)toggle(start)},lift=()=>{if(TreePage.playing)TreePage.rest()};
+ swing.setAttribute('aria-label',T('lpNeedle'));
+ swing.onpointerdown=e=>{
+  if(e.button)return;const turn=q=>Math.atan2(118-q.x,q.y-18)*180/Math.PI,from=turn(at(e)),groove=+getComputedStyle(svg).getPropertyValue('--groove')||0,base=TreePage.playing?EDGE+SPAN*groove:REST;let a=base,on=false;
+  hold(swing,e,v=>{const d=turn(at(v))-from;if(!on&&Math.abs(d)<2)return;on=true;svg.classList.add('hand');a=clamp(base+d,0,EDGE+SPAN+2);svg.style.setProperty('--arm',a.toFixed(1)+'deg')},v=>{
+   const free=()=>{svg.classList.remove('hand');svg.style.removeProperty('--arm')};
+   if(v.type!=='pointerup'){free();return}
+   if(!on){free();toggle(start);return}
+   if(a<ON){lift();free();return}
+   const f=clamp((a-EDGE)/SPAN,0,.8),go=()=>{const m=TreePage.now;if(m&&f>.04)TreePage.seek(m.start+((m.end>0?m.end:m.start+60)-m.start)*f)};
+   const was=TreePage.playing;down();if(was){go();free();return}
+   // 재생이 시작된 뒤에 놓은 자리로 옮긴다. 끝내 안 나오면 바늘을 제자리로 돌린다.
+   let n=0;const wait=setInterval(()=>{const ok=TreePage.playing;if(!ok&&++n<50&&svg.isConnected)return;clearInterval(wait);if(ok)go();free()},120)
+  })};
+ swing.onkeydown=e=>{const k=e.key;if(!['Enter',' ','ArrowDown','ArrowUp'].includes(k))return;e.preventDefault();e.stopPropagation();if(e.repeat)return;k==='ArrowDown'?down():k==='ArrowUp'?lift():toggle(start)};
+ vol.setAttribute('aria-label',T('volume'));
+ const look=()=>{const v=Volume.now,y=86-28*v/100;knob.setAttribute('y',(y-3).toFixed(1));fill.setAttribute('d','M130 86V'+y.toFixed(1));vol.setAttribute('aria-valuenow',v);vol.setAttribute('aria-valuetext',v+'%')};
+ const put=v=>{Volume.set(clamp(v,0,100));if(Volume.now>0)TreePage.hear?.()};
+ vol.onpointerdown=e=>{if(e.button)return;const move=v=>put((86-at(v).y)/28*100);move(e);hold(vol,e,move,()=>{})};
+ vol.onkeydown=e=>{const to={ArrowUp:Volume.now+5,ArrowRight:Volume.now+5,ArrowDown:Volume.now-5,ArrowLeft:Volume.now-5,PageUp:Volume.now+20,PageDown:Volume.now-20,Home:0,End:100}[e.key];if(to==null)return;e.preventDefault();e.stopPropagation();put(to)};
+ const heard=()=>{if(svg.isConnected)look();else document.removeEventListener('ltvolume',heard)};document.addEventListener('ltvolume',heard);look()
 }
 // 끌기 · 휠 · 글쇠로 넘기는 커버 줄. place(커버, 가운데에서 몇 칸) 가 자리를 정한다.
 function flow(host,row,covers,at,{pitch,place,pick,hold}){
@@ -59,7 +89,7 @@ function small(host,tree,o,had){
    old.animate([{translate:'0 0',rotate:'0deg'},{translate:'0 -190%',rotate:'-16deg'}],{duration:510,easing:'cubic-bezier(.5,0,.8,.4)',fill:'forwards'}).onfinish=()=>old.remove();
    disc.animate([{translate:'0 200%'},{translate:'0 0'}],{duration:790,delay:200,easing:'cubic-bezier(.18,.78,.18,1)',fill:'backwards'}).onfinish=()=>plate.classList.remove('change')
   };
-  marks();host.lit(false,TreePage.playing);if(had)put(host.querySelector('.lpMain'))
+  arm(host,start);marks();host.lit(false,TreePage.playing);if(had)put(host.querySelector('.lpMain'))
  })}
 function arrows(e,step){const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d||busyKeys(e)||e.altKey||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();step(d)}
 // ---------- 전체 화면: 커버 넘겨 보기 → 판 → 순서 바꾸기 ----------
