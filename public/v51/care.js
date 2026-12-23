@@ -76,12 +76,13 @@ const Care51=(()=>{
   }
   // 'ok' 모두 돌아옴 · 'none' 이 기기에 사본이 없음 · 'fail' 넣지 못함(사본은 남아 있어 다시 할 수 있다)
   async function bringTree(id){
-    const k=kept().trees[id],was=k?k.extras:ServerApi.cachedExtras(id);
+    const mine=kept().trees[id],k=mine?.done?null:mine,was=k?k.extras:ServerApi.cachedExtras(id);      // done: 이미 넣은 사본. 그 뒤에 고친 값은 기기 값이 더 새것이다
     if(!k&&!was)return 'none';
     try{
       if(was&&!await putBack(id,was))return 'fail';
       if(k?.plays?.length){const have=new Set((await account.plays({treeId:id})).map(p=>p.clientKey));for(const p of k.plays)if(!have.has(p.clientKey))await account.savePlayFull({...p,treeId:id})}
       // 삭제 뒤의 서버 정리가 되살리기와 겹쳤을 수 있다: 조금 뒤에 한 번 더 보고, 그때 맞아야 사본을 거둔다.
+      if(k)keep(x=>{if(x.trees[id])x.trees[id].done=true});
       setTimeout(()=>{putBack(id,was||{}).then(ok=>{if(ok)keep(x=>{delete x.trees[id]})}).catch(()=>{})},2500);
       return 'ok'
     }catch{return 'fail'}

@@ -106,3 +106,36 @@ test('#3115 삭제 실패: 사본을 못 만들거나 서버가 거절하면 아
   down = ''; await p.locator('.careFail button').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor(); assert.equal(await treeOf(p), undefined);
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3115 최근 삭제: 남은 날을 보이고, 순간을 되살리면 트리까지 함께, 사본이 없으면 없다고, 완전히 삭제하면 끝난다', opt, async (t) => {
+  let down = false;
+  const { server, browser, dev, p, end } = await start(390, { fail: (path, method) => (down && path === '/api/workspace' && method === 'PATCH' ? 500 : 0) }); t.after(end);
+  const was = await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
+  await p.locator('#seeMenu').click(); await p.locator('#momentMenu').getByRole('button', { name: '지우기', exact: true }).click(); await toast(p).getByRole('button', { name: '되돌리기' }).waitFor();
+  const less = await treeOf(p);
+  await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor();
+  await p.locator('#careGo').click(); const rows = p.locator('.careTrash>li'); await rows.nth(1).waitFor();
+  assert.deepEqual(await rows.locator('b').allTextContents(), ['바다 트리', '제목 3']); assert.deepEqual(await rows.locator('.careLeft').allTextContents(), ['30일 남음', '30일 남음']); assert.equal(await p.locator('.careLack').count(), 0);
+  // 실패는 사실대로, 그대로 남아 있고 [다시 시도]로 이어진다.
+  down = true; await rows.nth(1).getByRole('button', { name: '되살리기' }).click(); await p.locator('.careFail').getByText('되살리지 못했어요').waitFor(); assert.equal((await doc(p)).state.trash.length, 2);
+  down = false; await p.locator('.careFail button').click();
+  await p.locator('.careDone').getByText('트리도 함께 돌아왔어요').waitFor({ timeout: 20000 });
+  assert.equal((await doc(p)).state.trash.length, 0, '트리 항목도 함께 비었다'); await p.locator('.careSay').getByText('최근에 삭제한 것이 없어요').waitFor();
+  const now = await treeOf(p); assert.deepEqual(now.moments.map((m) => m.id).sort(), was.tree.moments.map((m) => m.id).sort());
+  for (const m of was.tree.moments) assert.deepEqual(now.moments.find((x) => x.id === m.id), m, m.id);
+  const { looks, ...ex } = await extras(p), { looks: wasLooks, ...wasEx } = was.extras; assert.deepEqual(ex, wasEx); assert.deepEqual(looks.dayNotes, wasLooks.dayNotes); assert.deepEqual(looks.board, wasLooks.board);
+  assert.equal(less.moments.length, 3);
+  // 4.1 에서 삭제한 트리를 사본이 없는 새 기기에서 되살린다: 없는 것은 없다고 말한다.
+  await p.keyboard.press('Escape'); await put41(p, [], [KEY]);
+  const other = await device(browser, server.origin, { width: 390 }); await up(other, '/v51/space'); await other.p.locator('#careGo').click();
+  await other.p.locator('.careLack').waitFor(); await other.p.getByRole('button', { name: '되살리기' }).click(); await other.p.locator('.careDone').getByText('사본은 이 기기에 없어서').waitFor({ timeout: 20000 });
+  assert.equal((await treeOf(p)).moments.length, 4); assert.equal(await extras(p), null);
+  // 처음 기기에는 화면이 알던 값이 남아 있다: 4.1 에서 삭제한 것도 여기서 되살리면 돌아온다.
+  await put41(p, [], [KEY]); await up(dev, '/v51/space'); await p.locator('#careGo').click(); await p.getByRole('button', { name: '되살리기' }).click(); await p.locator('.careDone').waitFor({ timeout: 20000 });
+  assert.deepEqual((await extras(p)).moments, was.extras.moments, '4.1 에서 삭제해도 이 기기가 알던 메모와 느낌');
+  // 완전히 삭제
+  await p.keyboard.press('Escape'); await put41(p, [], [KEY]); await p.locator('#careGo').click(); await p.getByRole('button', { name: '완전히 삭제' }).click();
+  await p.locator('#askNo').click(); assert.equal((await doc(p)).state.trash.length, 1);
+  await p.getByRole('button', { name: '완전히 삭제' }).click(); await p.locator('#askYes').click(); await p.locator('.careDone').getByText('완전히 삭제했어요').waitFor(); assert.equal((await doc(p)).state.trash.length, 0);
+  assert.deepEqual([...dev.errors, ...other.errors], []);
+});

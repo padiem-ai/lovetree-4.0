@@ -1410,7 +1410,12 @@ const ServerApi=(()=>{
   const got=await readTreeExtras({treeId}),wait=extras().unsent?.[treeId]?.body;
   return got?patchExtras(got,wait):cachedExtras(treeId)
  }
- const cachedExtras=treeId=>serverExtrasOf(extras().trees[treeId]);
+ // 이 기기가 알던 값. 평소에는 보내지 않는 더 담은 때(put)도 되살릴 때는 함께 넣는다.
+ function cachedExtras(treeId){
+  const e=extras().trees[treeId],out=serverExtrasOf(e);
+  for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
+  return out
+ }
  return Object.freeze({call,probe,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
