@@ -33,6 +33,7 @@
   "limone/board51.css": "v51-only",
   "limone/books51.css": "v51-only",
   "limone/calendar51.css": "v51-only",
+  "limone/daynotes51.css": "v51-only",
   "limone/door.css": "a221ee12726f6242",
   "limone/door.js": "6ff5a41679f3477c",
   "limone/front51.css": "v51-only",
@@ -49,6 +50,7 @@
   "limone/views/board.js": "f2a27d6bb170e5b4",
   "limone/views/book.js": "64c32cf8111f9c8e",
   "limone/views/calendar.js": "d57b71cb5588f034",
+  "limone/views/daynotes.js": "v51-only",
   "limone/views/common.js": "fd0eb8d6e61c41ed",
   "limone/views/front.js": "v51-only",
   "limone/views/index.js": "20a6a1990d1d3ce9",
@@ -81,7 +83,7 @@
   "safe.css": "v51-only",
   "safe.js": "v51-only",
   "search.js": "v51-only",
-  "share.js": "c2945b4a821a8360",
+  "share.js": "a21631a30b7bc9ec",
   "share51.css": "v51-only",
   "sift.css": "v51-only",
   "sift.js": "v51-only",
@@ -94,6 +96,6 @@
   "storybook.js": "v51-only",
   "style.css": "8b24a194add234e1",
   "taste.js": "v51-only",
-  "tree.js": "15e3c263e0e2a7f5",
+  "tree.js": "f161102e8385e621",
   "tree51.css": "v51-only"
 }

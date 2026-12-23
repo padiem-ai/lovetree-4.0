@@ -47,10 +47,12 @@ export function createSharePanel(deps) {
   }
   let shareRowsCache = [], shareNextCursor = null, shareListRequestId = 0;
   let shareNewMode = false;
+  // #3063: 지금 주소로 쓰는 것은 메모 링크만. 영상만 링크는 목록에서 그 주소만 따로 취소한다.
+  const liveMemoShare = item => item.origin !== 'auto' && item.status === 'active' && item.mode !== 'video';
   // #2129: 이미 만든 주소는 링크 생성 단계보다 먼저 보여 준다.
   function paintShareActive(shares) {
     const treeId = window.LT41?.tree?.id;
-    const active = shares.filter(item => item.treeId === treeId && item.origin !== 'auto' && item.status === 'active')
+    const active = shares.filter(item => item.treeId === treeId && liveMemoShare(item))
       .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
     const hasActive = !!active;
     $('share-current').hidden = !hasActive;
@@ -314,7 +316,7 @@ export function createSharePanel(deps) {
     if (!answer?.ok) { $('share-feedback').textContent = answer?.message || t('share.makePublicFailed'); return; }
     forgetOwnPublicTrees();
     void paintShareVisibility();
-    const active = shareRowsCache.find(item => item.treeId === treeId && item.origin !== 'auto' && item.status === 'active');
+    const active = shareRowsCache.find(item => item.treeId === treeId && liveMemoShare(item));
     if (!active) { $('share-feedback').textContent = t('share.makePublicNoLink'); return; }
     try {
       await navigator.clipboard.writeText(shareUrlFor(active.id, active.view));

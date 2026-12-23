@@ -97,6 +97,8 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
   ['/api/community/follows/quiet_123','PUT'],
   ['/api/community/follows/quiet_123','DELETE'],
   ['/api/community/shares?scope=follow','GET'],
+  // #3063: 공개 순위는 GET만 넘긴다.
+  ['/api/community/ranks?kind=moments&span=today','GET'],
   ['/api/community/people','GET'],
   ['/api/community/people/quiet_123/block','POST'],
   ['/api/community/comments/comment-1/block','POST'],
@@ -127,6 +129,7 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
   ['/api/community/follows/quiet_123/followers','GET',404],
   ['/api/community/follows/x','PUT',404],
   ['/api/community/me/profile','POST',405],
+  ['/api/community/ranks','POST',405],
   ['/api/community/me/profile','DELETE',405],
   ['/api/community/admin/people/acct_123/profile-visibility','DELETE',405],
   ['/api/community/admin/people/acct_123/profile','PUT',404]
