@@ -2287,3 +2287,30 @@ test('댓글 차단과 별명 차단은 지금 차단과 같은 쓰기 횟수 �
  assert.equal(limited.status,429);
  assert.equal(limited.body.error.code,'rate_limited');
 });
+
+test('#3115 tag-moments: 보는 사람이 가린 트리·순간·사람은 다른 러비 목록에서 빠진다',async()=>{
+ const song=v=>'노래:'+v;
+ const handles={s1:'fan_a',s2:'fan_b',s3:'fan_c',s4:'fan_d'};
+ const handleRepo={
+  subjectForHandle:async({handle})=>Object.keys(handles).find(id=>handles[id]===handle)||null,
+  handlesFor:async({subjectIds})=>new Map(subjectIds.filter(id=>handles[id]).map(id=>[id,{handle:handles[id]}]))
+ };
+ const data=await tagSetup({
+  accounts:[
+   {subject:'s1',trees:[{title:'가린 트리',moments:[{title:'가린 트리 순간',date:'2026-11-05',url:TAG_URL,keywords:[song('Super Shy')]}]}]},
+   {subject:'s2',trees:[{title:'가린 순간 트리',moments:[{title:'가린 순간',date:'2026-11-04',url:TAG_URL,keywords:[song('Super Shy')]}]}]},
+   {subject:'s3',trees:[{title:'가린 사람 트리',moments:[{title:'가린 사람 순간',date:'2026-11-03',url:TAG_URL,keywords:[song('Super Shy')]}]}]},
+   {subject:'s4',trees:[{title:'남는 트리',moments:[{title:'남는 순간',date:'2026-11-02',url:TAG_URL,keywords:[song('Super Shy')]}]}]}
+  ],
+  handleRepo
+ });
+ const hiddenTree=data.shareRows.find(row=>row.subjectId==='s1');
+ const stored=await data.workspaceRepo.load({productId:PRODUCT,subjectId:'s2'});
+ const hiddenMomentId=stored.doc.trees[0].moments[0].id;
+ await data.communityRepo.upsertViewerHide({productId:PRODUCT,subjectId:'viewer',kind:'tree',itemId:hiddenTree.shareId,title:'',hiddenAt:CLOCK});
+ await data.communityRepo.upsertViewerHide({productId:PRODUCT,subjectId:'viewer',kind:'moment',itemId:hiddenMomentId,title:'',hiddenAt:CLOCK});
+ await data.communityRepo.upsertViewerHide({productId:PRODUCT,subjectId:'viewer',kind:'owner',itemId:'fan_c',title:'',hiddenAt:CLOCK});
+ const res=await tagCall(data.handle,'노래:Super Shy','viewer');
+ assert.equal(res.status,200);
+ assert.deepEqual(res.body.items.map(item=>item.title),['남는 순간'],'가린 트리·순간·사람만 빠지고 남는 다른 러비 순간은 남는다');
+});

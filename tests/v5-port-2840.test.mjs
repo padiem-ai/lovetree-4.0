@@ -327,3 +327,33 @@ test('#3000 대체 순서: 고른 말에 없는 열쇠는 en → ko 순으로 �
   const en = langRuntime('en', dicts.en, src, { en: dicts.en, ko: koWithFake });
   assert.ok(run(en.context, "T('ltFakeOnlyKo')").startsWith('한국어에만 있는 새 문구'), 'en 에 없으면 ko 값');
 });
+
+test('#3115 5.1 앱 설치 자료: 매니페스트는 /v51/을 열고 서비스 워커는 /v51/ 범위이며 4.1 설치 자료는 그대로다', async () => {
+  const root = new URL('../public/', import.meta.url);
+  const read = (rel) => readFile(new URL(rel, root), 'utf8');
+  const m51 = JSON.parse(await read('v51/manifest.webmanifest'));
+  assert.equal(m51.name, 'LoveTree');
+  assert.equal(m51.short_name, '러브트리');
+  assert.equal(m51.start_url, '/v51/');
+  assert.equal(m51.scope, '/v51/');
+  assert.equal(m51.display, 'standalone');
+  assert.equal(m51.theme_color, '#040407');
+  assert.equal(m51.background_color, '#040407');
+  assert.ok(m51.icons.some((icon) => icon.sizes === '192x192'), '192 아이콘');
+  assert.ok(m51.icons.some((icon) => icon.sizes === '512x512'), '512 아이콘');
+  const sw51 = await read('v51/sw.js');
+  assert.match(sw51, /addEventListener\('install'/);
+  assert.match(sw51, /addEventListener\('activate'/);
+  assert.equal(/addEventListener\(\s*['"]fetch|self\.caches|caches\.open/.test(sw51), false, '5.1 서비스 워커는 예전 화면이나 로그인 /api/ 응답을 기기에 캐시하지 않는다');
+  assert.equal(sw51.includes('/api/'), false, '5.1 서비스 워커는 /api/ 를 붙잡지 않는다');
+  const html51 = await read('v51/index.html');
+  assert.ok(html51.includes('<link rel="manifest" href="/v51/manifest.webmanifest">'));
+  assert.ok(html51.includes("serviceWorker.register('/v51/sw.js',{scope:'/v51/'}"));
+  const m41 = JSON.parse(await read('v41/manifest.webmanifest'));
+  assert.equal(m41.start_url, '/v41/', '4.1 매니페스트는 그대로 /v41/ 을 연다');
+  const sw41 = await read('v41/sw.js');
+  assert.match(sw41, /skipWaiting/);
+  const html41 = await read('v41/index.html');
+  assert.ok(html41.includes("serviceWorker.register('/v41/sw.js',{scope:'/v41/'}"), '4.1 서비스 워커 등록도 그대로다');
+  assert.ok(html41.includes('<link rel="manifest" href="manifest.webmanifest">'));
+});
