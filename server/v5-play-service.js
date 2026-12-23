@@ -170,6 +170,8 @@ export function projectSharePlay(row) {
   if (row.score !== null && row.score !== undefined) play.score = row.score;
   if (row.big !== null && row.big !== undefined) play.big = row.big;
   if (row.custom === true) play.custom = true;
+  // #3180: 직접 만든 놀이는 받은 사람도 할 수 있게 문제와 보기(또는 해)를 함께 준다. 순간은 공유한 트리에 이미 있다.
+  if (row.sourceKind === 'made') { play.byHand = true; if (Array.isArray(row.data?.quiz)) play.quiz = row.data.quiz; }
   return play;
 }
 
@@ -186,7 +188,22 @@ function treeFilter(value) {
   return value;
 }
 
-export function createV5PlayService({ repo, productId, workspaceRepo = null, communityRepo = null, handleRepo = null, admin = null, now = () => Date.now(), makeId = () => randomBytes(12).toString('base64url') }) {
+// #3180 친구 결과: 내가 공유한 놀이 트리를 받아서 한 사람들의 묶은 수. 누구인지는 읽지도 내보내지도 않는다(역할을 거르는 데만 쓴다).
+export const V5_ECHO_LIMIT = 20;
+function echoOf(rows) {
+  const game = packOf(rows[0].game)?.game || rows[0].game, out = { people: rows.length, game };
+  if (game === 'laugh') {
+    out.held = rows.filter(row => row.big === null).length;
+    const tally = new Map();
+    for (const row of rows) if (row.big !== null) tally.set(row.big, (tally.get(row.big) || 0) + 1);
+    const best = [...tally].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+    if (best) out.top = { at: best[0] + 1, people: best[1] };
+  }
+  if (game === 'v') out.best = Math.max(...rows.map(row => Number(row.score) || 0));
+  return out;
+}
+
+export function createV5PlayService({ repo, productId, workspaceRepo = null, shareRepo = null, communityRepo = null, handleRepo = null, admin = null, now = () => Date.now(), makeId = () => randomBytes(12).toString('base64url') }) {
   // 살아 있는 트리에 붙은 판인가. 최근 삭제에 있거나 확인하지 못하면 공개하지 않는다.
   async function onLiveTree(row, seen) {
     if (!row.treeId || !workspaceRepo || typeof workspaceRepo.load !== 'function') return true;
@@ -226,6 +243,23 @@ export function createV5PlayService({ repo, productId, workspaceRepo = null, com
       // 새로 저장한 판만 안 심은 줄 상한을 맞춘다(계정당 최근 100개).
       if (saved.created) await repo.trimUnplanted({ productId, subjectId, keep: V5_PLAY_LIMITS.unplantedKeep });
       return { created: saved.created, play: saved.play };
+    },
+    async echo({ subjectId }) {
+      if (!shareRepo?.list || !repo.echoResults) return { echo: [] };
+      const mine = new Map((await shareRepo.list({ productId, subjectId, activeOnly: true })).map(share => [share.shareId, share.treeId]));
+      if (!mine.size) return { echo: [] };
+      const rows = (await repo.echoResults({ productId, shareIds: [...mine.keys()] })).filter(row => row.subjectId !== subjectId && mine.has(row.shareId));
+      const ids = [...new Set(rows.map(row => row.subjectId))], hidden = new Set();
+      if (admin) {
+        let roles = new Map();
+        if (typeof admin.rolesFor === 'function') roles = await admin.rolesFor({ productId, subjectIds: ids }, { unknownOnFailure: true });
+        else for (const id of ids) { try { roles.set(id, await admin.roleFor({ productId, subjectId: id })); } catch { roles.set(id, 'unknown'); } }
+        for (const id of ids) if (!roles.has(id) || ['tester', 'ai_customer', 'unknown'].includes(roles.get(id))) hidden.add(id);
+      }
+      const by = new Map();
+      for (const row of rows) if (!hidden.has(row.subjectId)) by.set(row.shareId, [...(by.get(row.shareId) || []), row]);
+      const newest = list => list.reduce((max, row) => row.createdAt > max ? row.createdAt : max, '');
+      return { echo: [...by].sort((a, b) => newest(b[1]).localeCompare(newest(a[1]))).slice(0, V5_ECHO_LIMIT).map(([shareId, list]) => ({ shareId, treeId: mine.get(shareId), ...echoOf(list) })) };
     },
     async list({ subjectId, treeId, limit }) {
       const plays = await repo.list({ productId, subjectId, treeId: treeFilter(treeId), limit: listLimit(limit) });
@@ -324,6 +358,7 @@ export function createV5PlayHandler({ authenticate, service, productId, rateLimi
     if (method === 'GET') {
       await rateRequest(rateLimiter, { productId, scope: 'v5PlayRead', subjectId: who.subjectId, ...REQUEST_RATE_LIMITS.v5PlayRead });
       const query = request?.query;
+      if (String(query?.get?.('scope') ?? '') === 'echo') return { status: 200, body: await service.echo({ subjectId: who.subjectId }), headers: NO_STORE };
       const { plays } = await service.list({
         subjectId: who.subjectId,
         treeId: query?.get?.('treeId') ?? null,

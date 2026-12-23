@@ -158,6 +158,24 @@ export function createV5PlaysRepo(pool) {
         throw error;
       }
     },
+    // #3180: 공유 번호로 받아서 한 판 — 공유마다 한 사람에 가장 최근 한 줄.
+    async echoResults({ productId, shareIds, limit = 5000 }) {
+      if (!shareIds?.length) return [];
+      try {
+        const { rows } = await pool.query(
+          `SELECT DISTINCT ON (source_share_id, subject_id) source_share_id, subject_id, game_id, big, score, created_at FROM ${V5_PLAYS_TABLE}
+            WHERE product_id = $1 AND source_kind = 'dare' AND source_share_id = ANY($2::text[])
+            ORDER BY source_share_id, subject_id, created_at DESC, play_id DESC
+            LIMIT $3`,
+          [productId, shareIds, limit]
+        );
+        return rows.map(row => ({ shareId: row.source_share_id, subjectId: row.subject_id, game: row.game_id,
+          big: row.big === null || row.big === undefined ? null : Number(row.big), score: row.score === null || row.score === undefined ? null : Number(row.score), createdAt: iso(row.created_at) || '' }));
+      } catch (error) {
+        if (newColumnsMissing(error) || missingTable(error)) return [];
+        throw error;
+      }
+    },
     // 안 심은 판(트리로 심지 않은 판)을 지난 날수만큼 정리한다.
     async pruneUnplanted({ days = 30 } = {}) {
       try {

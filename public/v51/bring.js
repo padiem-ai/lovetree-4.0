@@ -191,6 +191,7 @@ const Bring=(()=>{
  async function make(jobs){
    if(!jobs.length||job?.live)return;
    if(!Store.nick){close();LT.login();return}
+   if(!await Agree.ask()||job?.live)return;      // #3182
    job={jobs,live:true,lost:0,a:0,b:jobs.reduce((n,j)=>n+j.items.length,0),wait:0,saver:null,done:false,halt:false};
    const me=job;addEventListener('beforeunload',guard);waitPage();
    try{

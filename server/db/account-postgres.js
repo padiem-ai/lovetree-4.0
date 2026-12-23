@@ -45,6 +45,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_v5_story_books', where: 'subject_id = $2' },
   // #3021 7번(닮은 러비 매칭): 매칭 참여 동의와 고른 트리 목록 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
   { table: 'lovetree_v5_match_prefs', where: 'subject_id = $2' },
+  // #3182: 약관 동의 기록 — 계정 키가 있으므로 탈퇴 때 함께 삭제한다.
+  { table: 'lovetree_agreements', where: 'subject_id = $2' },
   // #1426: remove both followers and followees before their public handles and shares.
   { table: 'lovetree_community_follows', where: 'follower_subject_id = $2 OR followee_subject_id = $2' },
   {
@@ -110,6 +112,7 @@ export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 
 export const DELETED_COMMENT_SUBJECT = 'deleted-account';
 export const DELETED_COMMENT_BODY = '삭제된 댓글';
 const COMMENTS_TABLE = 'lovetree_community_comments';
+const MAYBE_MISSING_TABLES = new Set(['lovetree_v5_story_books', 'lovetree_agreements']);
 
 async function keepRepliedCommentsAsPlaceholders(client, { productId, subjectId }) {
   const result = await client.query(
@@ -336,9 +339,9 @@ export function createAccountRepo(pool, { discoverProjection = null } = {}) {
             tables[entry.table] = 0;
             continue;
           }
-          // #3063: 이야기책 표만 삭제 전에 있는지 본다. PostgreSQL 은 트랜잭션 안에서 42P01 이 한 번 나면,
+          // #3063·#3182: 아직 적용되지 않았을 수 있는 표만 삭제 전에 있는지 본다. PostgreSQL 은 트랜잭션 안에서 42P01 이 한 번 나면,
           // 그 오류를 잡아도 뒤 질의가 모두 25P02 로 실패해 탈퇴 전체가 취소된다. 다른 표가 없는 것은 그대로 오류다.
-          if (entry.table === 'lovetree_v5_story_books') {
+          if (MAYBE_MISSING_TABLES.has(entry.table)) {
             const present = await client.query(`SELECT to_regclass($1) AS name`, [entry.table]);
             if (!present.rows[0]?.name) {
               tables[entry.table] = 0;

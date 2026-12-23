@@ -126,6 +126,13 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   v5ConsentRead: Object.freeze({
     account: Object.freeze([{limit:120,windowMs:60_000}])
   }),
+  // #3182: 약관 동의 읽기·쓰기.
+  agreementRead: Object.freeze({
+    account: Object.freeze([{limit:120,windowMs:60_000}])
+  }),
+  agreementWrite: Object.freeze({
+    account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}])
+  }),
   // #3063: 이야기책 보내기. 보낼 때마다 사본과 공개 링크가 생기므로 계정당 한 시간에 6번.
   v5StorySend: Object.freeze({
     account: Object.freeze([{limit:6,windowMs:60*60_000}])

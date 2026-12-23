@@ -42,6 +42,8 @@ import { createMemoryV5StoryBooksRepo } from '../../server/testing/memory-v5-sto
 import { createV5StoryBookService, createV5StoryBookHandler } from '../../server/v5-story-book-service.js';
 import { createMemoryV5ConsentsRepo } from '../../server/testing/memory-v5-consents-repo.js';
 import { createV5ConsentService, createV5ConsentHandler } from '../../server/v5-consent-service.js';
+import { createMemoryAgreementsRepo } from '../../server/testing/memory-agreements-repo.js';
+import { createAgreementService, createAgreementHandler } from '../../server/agreement-service.js';
 
 const PRODUCT = 'lovetree';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
@@ -69,7 +71,7 @@ async function listenSafe(server) {
   throw new Error('no free port in safe range');
 }
 
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
@@ -109,7 +111,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   let idSeq = 0;
   const makeId = () => String(++idSeq).padStart(24, 'v');
   const communityRepo = createMemoryCommunityRepo({ roleFor: admin.roleFor, isPrivateTree: visibilityRepo.isPrivate });
-  const playService = createV5PlayService({ repo: playRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
+  const playService = createV5PlayService({ repo: playRepo, shareRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
   playServiceRef = playService;
   const followRepo = createMemoryFollowRepo({ communityRepo, handleRepo, now: () => new Date().toISOString() });
   const v5TreeExtrasService = createV5TreeExtrasService({
@@ -138,6 +140,10 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const consentsRepo = createMemoryV5ConsentsRepo({ now });
   const consentService = createV5ConsentService({ repo: consentsRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT });
   const consentHandler = createV5ConsentHandler({ authenticate, service: consentService, productId: PRODUCT, rateLimiter, allowedOrigins });
+  // #3182: 약관 동의. 시험이 지금 판({ terms, privacy })을 넘길 때만 켜진다. 기본은 운영과 같이 꺼짐이다.
+  const agreementsRepo = createMemoryAgreementsRepo({ now });
+  const agreementHandler = (request) => createAgreementHandler({ authenticate, productId: PRODUCT, rateLimiter, allowedOrigins,
+    service: createAgreementService({ repo: agreementsRepo, productId: PRODUCT, enabled: !!agreement, ...(agreement || {}) }) })(request);
   const discoveriesRepo = createMemoryV5DiscoveriesRepo({ now });
   const discoveryService = createV5DiscoveryService({ repo: discoveriesRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, consentRepo: consentsRepo, productId: PRODUCT });
   const discoveryHandler = createV5DiscoveryHandler({ authenticate, service: discoveryService, productId: PRODUCT, rateLimiter, allowedOrigins });
@@ -190,7 +196,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
       if (path === '/auth/refresh' && req.method === 'POST') { res.writeHead(subject ? 204 : 401); res.end(); return; }
       // 4.x 와 같은 '누구의 접속인가' 길(server/http.js) — 회원 번호만 준다.
       if (path === '/api/subject') return subject ? send(res, 200, { subject }) : send(res, 401, { error: { code: 'unauthenticated' } });
-      if (path === '/api/account') return subject ? send(res, 200, { confirmKind: 'none', aiCustomer: false, admin: false, tier: 'free', unlimited: false, deleted: false }) : send(res, 401, { error: { code: 'unauthenticated' } });
+      if (path === '/api/account') return subject ? send(res, 200, { confirmKind: 'none', aiCustomer: false, admin: false, tier: 'free', unlimited: false, deleted: false, ...(agreement ? { agreement: true } : {}) }) : send(res, 401, { error: { code: 'unauthenticated' } });
       // #3021: 공개 아이디 만들기(4.x 와 같은 길) — PUT 이면 그 아이디로 세운다.
       if (path === '/api/account/handle' && req.method === 'PUT') {
         if (!subject) return send(res, 401, { error: { code: 'unauthenticated' } });
@@ -284,7 +290,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         calls.push({ path, method: req.method });
         const request = { method: req.method, path, query: url.searchParams, headers: req.headers, body };
         const kind = handlerForPath(path);
-        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
+        const out = kind === 'share' ? await shareHandler(request) : kind === 'community' ? await communityHandler(request) : kind === 'v5Play' ? await playHandler(request) : kind === 'v5Extras' ? await v5TreeExtrasHandler(request) : kind === 'v5People' ? await peopleHandler(request) : kind === 'v5Count' ? await v5PlayCountHandler(request) : kind === 'v5Room' ? await v5RoomHandler(request) : kind === 'v5ShareState' ? await v5ShareStateHandler(request) : kind === 'v5Discovery' ? await discoveryHandler(request) : kind === 'v5Cup' ? await cupHandler(request) : kind === 'v5Consent' ? await consentHandler(request) : kind === 'agreement' ? await agreementHandler(request) : kind === 'v5Story' ? await storyHandler(request) : await api(request);
         return send(res, out.status, out.body, out.headers || {});
       }
       // #3063 M0: 정적 경로는 먼저 풀어 본 뒤 '..'·NUL·루트 밖을 막는다(경로 이탈 403).
@@ -321,7 +327,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   };
   return { origin, calls, assist, feedback, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
     playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
-    discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService, storyRepo,
+    agreementsRepo, discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService, storyRepo,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
 }
 
