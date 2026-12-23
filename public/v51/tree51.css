@@ -163,3 +163,7 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 #seg #segGo{top:-5px;translate:none;height:44px;min-height:44px;border-radius:22px}#segGo:after{content:none}
 /* #3181: 놀이 끝의 [다음 놀이] 띠가 [전체 보기] 의 달력이나 다른 모양을 가리지 않는다. */
 #treePage:is(.bigStage,.big,.held) #packEnd{display:none}
+/* 노란 쪽지 위의 안내와 시각은 쪽지 글자색으로 쓴다(대비 4.5). 자막 모양은 어두운 바탕이라 그대로 둔다. */
+#paperSlot .notes:not(.sub) li.none-row{color:#6b5c2b}
+#paperSlot .notes:not(.sub) #noteForm .at{color:#6b5c2b}
+[data-theme=light] #paperSlot #memoBar button:not([aria-pressed=true]){color:#5f5d67}

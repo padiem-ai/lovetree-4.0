@@ -58,9 +58,17 @@ function round(before,m,after){
  shown=m.momentKey;
  const slot=$('.screen');
  film??=makePlayer(slot,{quiet:()=>!sound,focusBack:()=>$('#filmPlay')||$('.exit'),state(){updateFilmPlay()},tick(t){updateFilmPlay();const c=film?.clip;if(c&&hook?.tick)hook.tick((t-c.start)/(c.end-c.start),t)},end(){film?.pause();hook?.end?.()},
-   fail(){const m=film.clip;film.drop();film=null;slot.innerHTML=still(m);shown='';updateFilmPlay();if(hook?.end)setTimeout(()=>hook?.end?.(),2200)}});
+   fail(){const m=film.clip;film.drop();film=null;slot.innerHTML=still(m);shown='';updateFilmPlay();if(blocked(m))return;if(hook?.end)setTimeout(()=>hook?.end?.(),2200)}});
  film.play(m);updateFilmPlay()
 }
+// #3180: 편에 든 영상이 막히거나 내려갔으면 알리고 다음 장면으로 넘어간다(한 장면뿐이거나 모두 막혔으면 다음 편으로).
+function blocked(m){
+ const r=now,mark=scene;if(!r?.pack||!r.skip||r.reveal)return false;
+ hook=null;for(const x of r.rows)if(x.id===m.id&&x.start===m.start)x.missed=true;
+ $('.after')?.insertAdjacentHTML('afterbegin','<p class="stRule pkMissed" role="status">'+esc(T('pk_missed'))+'</p>');
+ setTimeout(()=>{if(scene===mark&&now===r&&modal.open)r.skip()},2200);return true
+}
+const allMissed=r=>r.rows.every(m=>m.missed);
 // 창을 닫는다. 주소로 바로 들어온 방이면 대문으로 간다.
 function leave(){if(history.state?.root)LT.swap('/');else history.back()}
 function shut(){if(!modal.open&&!hush)return;hush=false;now=null;halt();panel.replaceChildren();modal.close()}
@@ -116,8 +124,10 @@ function guide(i){
  pop('<h2 id="dialogTitle">'+T('gameBoxOf',{x:buddyName(i)})+'</h2><div class="notes">'+[...catalog.values()].filter(g=>g.characterId===i&&(!hooks.shown||hooks.shown(g.id))).map(g=>'<button data-game="'+g.id+'">'+lemon(g.characterId)+'<b>'+titleOf(g)+'</b></button>').join('')+'</div>');
  $$('[data-game]').forEach(b=>b.onclick=()=>open(b.dataset.game))
 }
-function open(id,{incoming=null,own=null}={}){
+// plain: 편을 고르지 않고 그 놀이를 바로 연다(전부터 있던 놀이 주소 · 다시 하기).
+function open(id,{incoming=null,own=null,plain=false}={}){
  const g=catalog.get(id);if(!g)return LT.toast(T('playNotFound'));
+ if(!plain&&hooks.open?.(id,{incoming,own}))return;
  if(pairs.includes(id))return two(g);
  if(NEW7.includes(id))return newRound(id,{g,incoming,own});
  const chosen=own||(incoming?.play.custom?incoming:null);
@@ -143,24 +153,27 @@ function own(tree){
  $$('[data-own]').forEach(b=>b.onclick=()=>open(b.dataset.own,{own:tree}))
 }
 function title(g,below){
+ const by=now?.pack?.by?'<small class="pkBy">'+esc(now.pack.by)+'</small>':'';
  modal.style.setProperty('--tone',g.color);
- return '<div class="guide">'+lemon(g.characterId)+'</div><h2 id="dialogTitle" data-board="'+g.id+'">'+titleOf(g)+'</h2><div class="roundMeta"><button id="maker">'+buddyName(g.characterId)+' '+icon('right')+'</button><span>'+below+'</span><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button></div>'
+ return '<div class="guide">'+lemon(g.characterId)+'</div><h2 id="dialogTitle" data-board="'+g.id+'">'+by+titleOf(g)+'</h2><div class="roundMeta"><button id="maker">'+buddyName(g.characterId)+' '+icon('right')+'</button><span>'+below+'</span><button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button></div>'
 }
 // 끝난 판은 심기 전의 트리가 된다.
 function finish(r,result,at=r.big??r.at){
- const {g,rows,log,mode,score,big,incoming}=r;
+ const {g,rows,log,mode,score,big,incoming,pack=null}=r,named=pack?.name||g.title;
  // #3000 묶음 E: 도전으로 온 판이면 남의 공개 공유 번호를 함께 남긴다(source_kind=dare · source_share_id).
  const sourceShareId=incoming&&!incoming.mine&&/^[A-Za-z0-9_-]{20,64}$/.test(String(incoming.key||''))?String(incoming.key):'';
  const versus=String(incoming?.play?.result||r.versus||'').slice(0,60);
+ if(pack)r.data={...(r.data||{}),rows:rows.map(m=>m.k).filter(Number.isInteger)};      // #3180: 편의 몇 번째 장면이었는지
  const data=r.data&&typeof r.data==='object'&&Object.keys(r.data).length?r.data:null;
- Store.setResult({kind:'play',name:g.title,skin:g.skin,characterId:LEMONS[g.characterId],moments:rows,
-   play:{id:g.id,name:g.title,version:g.version,mode,turns:log.map(({at,choice,correct,note,label})=>({at,choice,correct,note,label})),score,result,big,custom:!!r.custom,
+ Store.setResult({kind:'play',name:named,skin:g.skin,characterId:LEMONS[g.characterId],moments:rows,
+   play:{id:g.id,name:named,...(pack?{pack:pack.p}:{}),version:g.version,mode,turns:log.map(({at,choice,correct,note,label})=>({at,choice,correct,note,label})),score,result,big,custom:!!r.custom,
      made:true,genre:r.genre||'',who:r.who||'',say:r.word||'',...(data?{data}:{}),...(versus?{versus}:{})},
    dare:incoming?.key||'',versus,sourceShareId,sourceKind:incoming?'dare':''});
  // #2884 ①: 로그인했으면 서버에도 판 요약을 남긴다(로그아웃이면 지금처럼 기기 저장만).
  void Store.saveResult();
  // #3000 묶음 E: 놀이 수 — 같은 날 같은 사람은 한 번만 센다(서버가 막는다).
  account.countPlay(g.id,sourceShareId).catch(()=>{});
+ if(pack)account.countPlay(pack.p,sourceShareId).catch(()=>{});
  if(incoming)account.dared(incoming.key,visitor()).catch(()=>{});
  // #2917: 결과 화면의 뒤로가기가 돌아갈 곳 — 놀이 목록(/v5/door)에서 열었으면 목록, 홈에서 열었으면 홈.
  const from=history.state?.from||(location.pathname==='/v5/door'?'list':location.pathname==='/v5/'?'home':'');
@@ -179,7 +192,7 @@ function renderRound(r){
  const range=(v,min=0,max=100,step=1)=>'<input type="range" aria-label="'+T('momentPosition')+'" min="'+min+'" max="'+max+'" value="'+v+'" step="'+step+'"><output></output>';
  const msg='<input type="text" maxlength="44" placeholder="'+T('yourLine')+'" aria-label="'+T('yourLine')+'">';
  if(id==='laugh'){
-  prompt=T('didYouLaugh');options=[T('heldIt'),T('iLaughed')];top='<div class="route">'+rows.map((_,i)=>'<b>'+(i<at?'◡̈':i===at?'◉':'○')+'</b>').join('')+'</div>'
+  prompt=r.pack&&m.note||T('didYouLaugh');options=[T('heldIt'),T('iLaughed')];top='<div class="route">'+rows.map((_,i)=>'<b>'+(i<at?'◡̈':i===at?'◉':'○')+'</b>').join('')+'</div>'
  }else if(id==='woni'){
   options=[T('notYetStill'),T('iFell')];tail=range(r.score);label=T('resceneWoni')+' · '+label
  }else if(id==='men'){
@@ -208,11 +221,11 @@ function renderRound(r){
  }else if(id==='one'){
   top=pickList(rows,at);prompt=m.note+' · '+T('thumpHere');options=['하트','별','물방울'];disp=options.map(v=>T(v==='하트'?'heartForm':v==='별'?'starForm':'drop'))
  }else if(id==='yeo'){
-  top='<b>'+[T('byChance'),T('search'),T('onceMore'),T('cutSave'),T('watchAgain'),T('inTheEnd')][at]+'</b>';options=[last?T('addFruitToMyTree'):T('oneMoreScene')]
+  top='<b>'+[T('byChance'),T('search'),T('onceMore'),T('cutSave'),T('watchAgain'),T('inTheEnd')][r.pack&&last?5:at]+'</b>';options=[last?T('addFruitToMyTree'):T('oneMoreScene')]
  }else if(id==='suga'){
   top='<b>'+T('suga')+' '+score+' : '+(at-score)+' '+(m.opponent?.[0]||T('friends'))+'</b>';options=[T('sugaWins'),T('heLetThemWin')]
  }else if(id==='v'){
-  label=T('scoreN',score)+' · '+label;prompt=r.reveal?(r.mark+' · '+m.note):m.q[0];options=r.reveal?[last?T('results'):T('nextQuestion')]:m.opts[0]
+  label=T('scoreN',score)+' · '+label;prompt=r.reveal?(r.mark+' · '+(m.tell||m.note)):m.q[0];options=r.reveal?[last?T('results'):T('nextQuestion')]:m.opts[0]
  }else if(id==='jimin'){
   top='<b>'+T('todaysToDoAlbum')+'</b>';options=[T('next2'),T('lol')];tail='<div class="route">'+('ㅋ '.repeat(score))+'</div>'
  }else if(id==='six'){
@@ -227,8 +240,11 @@ function renderRound(r){
   tail='<div class="custom-rail">'+rows.map((m,i)=>'<button data-option="'+i+'" aria-pressed="'+(i===at)+'">'+(i+1)+'</button>').join('')+'</div>'
  }
  const steps='<div class="steps">'+rows.map((_,i)=>'<i class="'+(i===at?'now':i<at?'passed':'')+'"></i>').join('')+'</div>';
- round(title(g,label)+steps+top,m,(prompt?'<h3>'+esc(prompt)+'</h3>':'')+tail+
- '<div class="answers">'+(disp||options).map((s,i)=>'<button data-answer="'+i+'">'+esc(s)+'</button>').join('')+'</div>');
+ // #3180 한 장면 퀴즈: 답하기 전에는 그 장면의 그림만 보이고, 답하면 바로 그 자리부터 나온다.
+ const shot=!!m.shot&&!r.reveal;if(shot)top+='<div class="pkShot">'+hooks.still(m)+'</div>';
+ r.skip=()=>allMissed(r)?hooks.next?.(r):last?finish(r,ending()):(r.at++,renderRound(r));
+ round(title(g,label)+steps+top,shot?null:m,(prompt?'<h3>'+esc(prompt)+'</h3>':'')+tail+
+ '<div class="answers'+(id==='v'&&r.pack&&!r.reveal?' even':'')+'">'+(disp||options).map((s,i)=>'<button data-answer="'+i+'">'+esc(s)+'</button>').join('')+'</div>');
  if(r.custom){$('#maker').textContent=T('myMoments');$('#maker').disabled=true}else $('#maker').onclick=()=>guide(g.characterId);
  const how=$('.howTo');if(how)how.onclick=()=>openGuide(id);
  autoGuide(id,r);
@@ -246,6 +262,8 @@ function renderRound(r){
   hook={tick:v=>r.show.tick(v),end(){if(scene!==mark)return;r.show.tick(1);if(last)r.show.over();else if(!typing())setTimeout(()=>{if(scene===mark)$('.answers button:last-child').click()},260)}}
  }
  if(id==='stop'&&!r.custom)halting(r,m);
+ // 편의 퀴즈는 답이 나오기 전에 영상을 세우고 답을 기다린다.
+ if(id==='v'&&r.pack&&!shot&&!r.reveal){const mark=scene;let held=false;const ask=()=>{if(scene!==mark||held)return;held=true;film?.pause();updateFilmPlay()};hook={tick:(v,t)=>{if(t>=Math.max(m.start+1.5,Math.min(m.pause??m.end,m.end-.8)))ask()},end:ask}}
  function loss(text){
   const mark=scene; r.big=at;
   $$('.answers button').forEach(b=>b.disabled=true);
@@ -263,6 +281,7 @@ function renderRound(r){
  $$('#panel [data-option]').forEach(b=>b.onclick=()=>{r.at=+b.dataset.option;renderRound(r)});
  $$('#panel [data-answer]').forEach((b,i)=>b.onclick=()=>{
   let choice=options[i],note=$('#panel input[type=text]')?.value.trim();
+  m.missed=false;      // 막힌 영상이라도 답했으면 센다
   if(note)m.note=note;
   if(id==='men'&&!r.reveal){r.reveal=true;return renderRound(r)}
   if(id==='v'&&!r.reveal){
@@ -287,12 +306,14 @@ function renderRound(r){
   if(id==='back'&&i)return finish(r,T('yearFell',m.year));
   if(id==='suga'&&!i||id==='jimin'&&i)r.score++;
   if(id==='six'&&i&&r.big==null)r.big=at;
-  if(last){
-   const result={laugh:T('heldItToTheEnd'),men:T('survivedTheWholeTrip'),woni:T('survivedAllThree'),deny:T('stillNotThere'),binge:T('stayedUpAllNightAfter'),suga:T('sugaScore',{a:r.score,b:n-r.score}),v:T('scoreN',score)+' / '+rows.filter(x=>x.answer>=0).length,jimin:T('laughLeaves',r.score),six:T('heartsScore',log.filter(x=>x.choice==='♥').length),meet:T('n100WeMetHere'),yeotalk:T('n132WeBothStopped'),gather:T('n032MeTooHere'),relay:T('youveGotTheBaton'),yeo:T('fruitN',6)};
-   return finish(r,result[id]||m.note||choice)
-  }
+  if(last)return finish(r,ending());
   r.at++;renderRound(r)
  })
+ // 끝까지 갔을 때의 한마디
+ function ending(){
+   const result={laugh:T('heldItToTheEnd'),men:T('survivedTheWholeTrip'),woni:T('survivedAllThree'),deny:T('stillNotThere'),binge:T('stayedUpAllNightAfter'),suga:T('sugaScore',{a:r.score,b:n-r.score}),v:T('scoreN',r.score)+' / '+rows.filter(x=>x.answer>=0&&!x.missed).length,jimin:T('laughLeaves',r.score),six:T('heartsScore',log.filter(x=>x.choice==='♥').length),meet:T('n100WeMetHere'),yeotalk:T('n132WeBothStopped'),gather:T('n032MeTooHere'),relay:T('youveGotTheBaton'),yeo:T('fruitN',r.pack?n:6)};
+   return result[id]||m.note||options.at(-1)
+ }
 }
 
 // ---------- #3000 묶음 E: 2판 새 놀이 7종 ----------
@@ -417,7 +438,7 @@ function discoveryView(item){
 // #3021 5번: 여기서 바로 발견으로 올리고(대상의 나라 고르기), 나라별 얼굴 지도도 연다.
 function firstPlay(r){
  if(!r.rows.length)return LT.toast(T('noSavedMoments'));
- const m={...r.rows[0]};r.rows=[m];r.data={lands:[],n:1,top:''};now=r;
+ const m={...r.rows[0]};r.rows=[m];r.data={lands:[],n:1,top:''};now=r;r.skip=()=>hooks.next?.(r);
  now=r;
  round(title(r.g,'1 / 1')+'<div class="steps"><i class="now"></i></div>',m,'<h3>'+esc(m.note||T('atTheSecondYouFell'))+'</h3><div class="answers"><button data-a="0" class="fell">'+esc(T('iFell2'))+'</button><button data-a="1">'+esc(T('discoverPost'))+'</button><button data-a="2">'+esc(T('faceMapByCountry'))+'</button></div>');
  bindGuide(r.id);autoGuide(r.id,r);
@@ -473,19 +494,20 @@ async function facesPlay(r){
  };
  await draw();
 }
+// 편(#3180)은 packs.js 가 최근 무대부터 놓아 준 차례 그대로 붙인다.
 // 세계 이상형 월드컵 — 둘씩 붙여 고른다. 고른 차례를 data(order·wins)로 남긴다.
 function cupPlay(r){
  let rows=(r.rows||[]).filter(Boolean);
  if(rows.length<2)return LT.toast(T('noSavedMoments'));
- const n=2**Math.floor(Math.log2(Math.min(rows.length,8)));rows=rows.slice(0,n);r.rows=rows;
- const order=shuffle([...Array(n).keys()]);r.data={order,wins:[]};
+ const n=2**Math.floor(Math.log2(Math.min(rows.length,r.pack?16:8)));rows=rows.slice(0,n);r.rows=rows;
+ const order=r.pack?[...Array(n).keys()]:shuffle([...Array(n).keys()]);r.data={order,wins:[]};
  let round_=order.slice(),lv=0,pair=0;
  const name=i=>rows[i].note||rows[i].videoTitle||stamp(rows[i].hit||rows[i].start);
  const match=()=>{now=r;const two=[round_[pair*2],round_[pair*2+1]];
   round(title(r.g,round_.length===2?T('final'):T('roundOf',{n:round_.length})+' '+(pair+1)+' / '+round_.length/2),rows[two[0]],
    '<div class="answers cupAns"><button data-pick="0">'+photo(rows[two[0]])+'<b>'+esc(name(two[0]))+'</b></button><em>VS</em><button data-pick="1">'+photo(rows[two[1]])+'<b>'+esc(name(two[1]))+'</b></button></div>'
    // #3021 6번: 사람들이 만든 월드컵으로 가는 길 — 목록·만들기.
-   +'<div class="cupLinks"><button type="button" id="cupOpenList">'+esc(T('cupBrowseTitle'))+'</button><button type="button" id="cupOpenMake">'+esc(T('cupCreate'))+'</button></div>');
+   +(r.pack?'':'<div class="cupLinks"><button type="button" id="cupOpenList">'+esc(T('cupBrowseTitle'))+'</button><button type="button" id="cupOpenMake">'+esc(T('cupCreate'))+'</button></div>'));
   bindGuide(r.id);autoGuide(r.id,r);$$('[data-pick]').forEach(b=>b.onclick=()=>win(two[+b.dataset.pick]));
   if($('#cupOpenList'))$('#cupOpenList').onclick=()=>{if(typeof CupUi!=='undefined')CupUi.openList()};
   if($('#cupOpenMake'))$('#cupOpenMake').onclick=()=>{if(typeof CupUi!=='undefined')CupUi.openCreate()};
@@ -495,14 +517,14 @@ function cupPlay(r){
   match()}
  function done(){const {wins}=r.data,rank=[];for(const list of [...wins].reverse().concat([order]))for(const i of list)if(!rank.includes(i))rank.push(i);
   const to=i=>rank.indexOf(i);
-  finish({...r,rows:rank.map(i=>rows[i]),data:{order:order.map(to),wins:wins.map(a=>a.map(to))}},T('myType',{x:name(rank[0])}),0)}
+  finish({...r,rows:rank.map(i=>rows[i]),data:{order:order.map(to),wins:wins.map(a=>a.map(to))}},T(r.pack?'pk_myWin':'myType',{x:name(rank[0])}).slice(0,60),0)}
  match();
 }
 // 추억 역주행 — 연도가 빠진 내 순간은 먼저 고르고, 해가 늦은 순간부터 거슬러 내려간다.
 function pastPlay(r){
  if(!r.rows.length)return LT.toast(T('noSavedMoments'));
  const go=()=>{r.rows=[...r.rows].sort((a,b)=>(b.year||0)-(a.year||0));r.at=0;step()};
- const step=()=>{const m=r.rows[r.at],n=r.rows.length,last=r.at===n-1;now=r;
+ const step=()=>{const m=r.rows[r.at],n=r.rows.length,last=r.at===n-1;now=r;r.skip=()=>allMissed(r)?hooks.next?.(r):$('[data-a="0"]')?.click();
   round(title(r.g,(r.at+1)+' / '+n)+'<div class="steps">'+r.rows.map((_,i)=>'<i class="'+(i===r.at?'now':i<r.at?'passed':'')+'"></i>').join('')+'</div><b class="bigYear">'+(m.year||'')+'</b>',m,
    '<div class="answers"><button data-a="0">'+esc(last?T('results2'):T('furtherBack'))+'</button><button data-a="1">'+esc(T('fellRightHere'))+'</button></div>');
   bindGuide(r.id);autoGuide(r.id,r);
@@ -546,7 +568,7 @@ function kinPlay(r){
 // ---------- 멈춰 봐 ----------
 // 영상이 흐르는 동안 [여기] 한 번. 내 빛 → 친구 빛 → 몇 초 차이인지 → 친구의 앞뒤 7초.
 function halting(r,m){
- const friend=r.incoming?T('friend'):T('lovetreePick'),cord=line(m,friend,$('.screen')),box=$('.answers'),word=$('.hush'),mark=scene;$('.film').append(cord.el);
+ const friend=r.incoming?T('friend'):T(r.pack?'pk_all':'lovetreePick'),cord=line(m,friend,$('.screen')),box=$('.answers'),word=$('.hush'),mark=scene;$('.film').append(cord.el);
  const live=()=>scene===mark;
  const tell=text=>{const n=document.createElement('strong');n.className='bang';n.textContent=text;word.replaceChildren(n);bang(n)};
  const theirs=()=>film?.play({...m,start:Math.max(0,m.hit-3),end:m.hit+4});
@@ -667,6 +689,7 @@ async function two(g,key=''){
 // 놀이마다 정해진 순간(boards)으로 논 보통 판만 되살린다. 내 순간으로 논 판(custom)·모르는 놀이·clientKey 없는 옛 응답은 null.
 function restore(play){
  if(!play||play.custom||typeof play.clientKey!=='string'||!play.clientKey)return null;
+ if(hooks.restore){const t=hooks.restore(play);if(t)return t}
  const g=catalog.get(play.game);if(!g)return null;
  const board=boards[g.board];if(!Array.isArray(board)||!board.length)return null;
  const rows=moments(board);
@@ -682,13 +705,20 @@ function restore(play){
   draft:true,made:true,mine:true,key:'',who:''};
 }
 // 끼우는 자리(hooks)에 건네는 이 놀이판의 연장.
-const kit={$,$$,pop,round,title,finish,write,shut,guide,bindGuide,brief,sanctionErr,publish:discoveryPublish,hold(r){now=r},get film(){return film}};
+const kit={$,$$,pop,round,title,finish,write,shut,guide,bindGuide,brief,sanctionErr,publish:discoveryPublish,hold(r){now=r},get film(){return film},
+ // #3180: 편 하나를 연다. rows 는 편의 장면(k: 편의 몇 번째), pack 은 {p, by, name}. 누르고 여는 것이라 소리를 켠 채 시작한다.
+ play(id,{rows,pack,incoming=null}){
+  const g=catalog.get(id);sound=true;halt();panel.replaceChildren();
+  const r={g,id,incoming,custom:false,pack,rows:rows.map(m=>({...m,momentKey:newKey(),memo:'',videoTitle:m.videoTitle||'',vertical:false,whole:false,out:false})),at:0,log:[],score:0,mode:'solo',big:null,genre:'',who:'',word:'',data:null};
+  if(id==='cup')cupPlay(r);else if(id==='past')pastPlay(r);else if(id==='first')firstPlay(r);else renderRound(r)
+ }};
+hooks.kit=kit;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)film?.pause()});
 export const Arcade={open,guide,own,make,shut,visitor,restore,
  menuName,
  room:key=>two(null,key),
  // [이 놀이 다시 하기] 와 도전 링크: 내 순간으로 한 판이면 그 순간으로 다시 연다.
- again:tree=>open(Arcade.idOf(tree.play),{own:tree.play.custom?tree:null}),
+ again:tree=>tree.play.pack&&hooks.again?.(tree)||open(Arcade.idOf(tree.play),{own:tree.play.custom?tree:null,plain:true}),
  dare:tree=>open(Arcade.idOf(tree.play),{incoming:tree.mine?null:tree,own:tree.mine&&tree.play.custom?tree:null}),
  idOf:p=>p&&(catalog.has(p.id)?p.id:[...catalog.values()].find(g=>g.title===p.name)?.id||''),
  // 담기 창에서 돌아왔다.

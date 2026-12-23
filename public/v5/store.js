@@ -60,7 +60,7 @@ const Store=(()=>{
  // 결과 초안(result) + 트리 번호 → 서버에 보낼 판 기록.
  // #3000 묶음 E: 2판 새 놀이 7종의 확장 값(made·genre·who·say·data·versus·source)을 함께 보낸다.
  const playRecord=(d,treeId)=>{const p=d.play||{};
-   const rec={clientKey:d.clientKey||'',treeId:treeId||null,game:p.id||'',version:Number.isInteger(p.version)?p.version:1,
+   const rec={clientKey:d.clientKey||'',treeId:treeId||null,game:p.pack||p.id||'',version:Number.isInteger(p.version)?p.version:1,
    mode:p.mode||'',result:p.result||'',score:Number.isInteger(p.score)?p.score:null,
    big:Number.isInteger(p.big)?p.big:null,custom:!!p.custom,turns:Array.isArray(p.turns)?p.turns:[]};
    if(p.made===true)rec.made=true;
@@ -112,6 +112,7 @@ const Store=(()=>{
    if(!row){await refreshPlays();row=serverPlays.find(p=>p&&p.playId===playId)}
    if(!row||row.treeId)return null;
    if(local&&row.clientKey&&row.clientKey===local.clientKey)return local;
+   await globalThis.Packs51?.prepare?.(row.game);      // #3180: 편으로 한 판이면 그 편의 장면을 먼저 받는다
    return globalThis.Arcade?.restore?globalThis.Arcade.restore(row):null;
  }
 
