@@ -450,21 +450,23 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   await dev.go('/v51/');
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && typeof MyData === 'object' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
 
-  // 1) 내 메뉴: '내 자료와 도움'·약관 링크(4.1 과 같은 주소, 새 창, noopener)·탈퇴 안내와 링크
+  // 1) 내 메뉴: '내 자료와 도움'·약관 링크(4.1 과 같은 주소, 새 창, noopener)·탈퇴 안내와 5.1 안 탈퇴 단추·가져오기 칸
   await p.locator('#meGo').click();
   await p.locator('#mine[open]').waitFor({ timeout: 5000 });
   const menu = await p.evaluate(() => {
     const mine = document.getElementById('mine');
     const link = (id) => { const el = document.getElementById(id); return { href: el.getAttribute('href'), target: el.getAttribute('target'), rel: el.getAttribute('rel'), text: el.textContent.trim() }; };
-    return { text: mine.innerText, privacy: link('mdPrivacy'), terms: link('mdTerms'), withdraw: link('mdWithdrawLink'), exportBtn: !!document.getElementById('mdExport'), feedbackBtn: !!document.getElementById('mdFeedbackBtn'), missing: document.querySelector('#mine .mdWarn')?.textContent || '' };
+    const wb = document.getElementById('mdWithdrawGo');
+    return { text: mine.innerText, privacy: link('mdPrivacy'), terms: link('mdTerms'), withdraw: wb ? { tag: wb.tagName, type: wb.type, text: wb.textContent.trim() } : null, exportBtn: !!document.getElementById('mdExport'), importBtn: !!document.getElementById('mdImport'), feedbackBtn: !!document.getElementById('mdFeedbackBtn'), missing: document.querySelector('#mine .mdWarn')?.textContent || '' };
   });
   assert.ok(menu.text.includes('내 자료와 도움'), '내 메뉴에 내 자료와 도움 제목');
-  assert.ok(menu.feedbackBtn && menu.exportBtn, '의견 보내기·기록 내보내기 칸');
+  assert.ok(menu.feedbackBtn && menu.exportBtn && menu.importBtn, '의견 보내기·기록 내보내기·기록 가져오기 칸');
   assert.deepEqual([menu.privacy.href, menu.privacy.target], ['https://auth.padiem.net/privacy#lovetree', '_blank'], '개인정보 처리방침 주소·새 창');
   assert.deepEqual([menu.terms.href, menu.terms.target], ['https://auth.padiem.net/terms', '_blank'], '이용약관 주소·새 창');
   assert.match(menu.privacy.rel, /\bnoopener\b/, '처리방침 noopener'); assert.match(menu.terms.rel, /\bnoopener\b/, '약관 noopener');
-  assert.ok(menu.text.includes('계정 탈퇴는 러브트리 4.1 설정에서 할 수 있어요'), '탈퇴 안내 문구');
-  assert.match(menu.withdraw.href, /^\/v41\/\?lang=ko&account=1#settings\/handle$/, '4.1 설정으로 가는 링크');
+  assert.ok(menu.text.includes('바로 삭제하지 않고 30일 동안 보관해요'), '탈퇴 안내 문구');
+  assert.ok(menu.withdraw && menu.withdraw.tag === 'BUTTON' && menu.withdraw.type === 'button' && menu.withdraw.text.includes('계정 탈퇴'), '탈퇴는 5.1 안에서 여는 단추');
+  assert.equal(menu.text.includes('4.1 설정으로 가'), false, '4.1 설정으로 보내는 링크를 두지 않는다');
   assert.ok(menu.missing.includes('들어가지 않아요') && menu.missing.includes('기기 설정'), '파일에 들어가지 않는 기기 설정을 사실대로');
   assert.ok(menu.missing.includes('메모') && menu.missing.includes('들어가요') && menu.missing.includes('비공개 메모'), '메모는 들어가고 비공개 메모가 있을 수 있다고 알린다');
   assert.equal(menu.missing.includes('5.1에서만 쓰는 값'), false, '5 값이 파일에 빠진다는 옛 안내를 두지 않는다');
@@ -609,15 +611,25 @@ test('#3115 5.1 내 자료와 도움: 약관 링크·의견 보내기(성공·�
   const realErrors = dev.errors.filter((e) => !/Failed to load resource: the server responded with a status of (429|500)/.test(e));
   assert.deepEqual(realErrors, [], '1366 기능 시험: 화면·콘솔 오류 0');
 
-  // 7) 탈퇴 안내 링크의 실제 목적지: 4.1 설정이 열리고 계정 탈퇴 칸이 열린다
-  const w = await dev.ctx.newPage();
-  await w.goto(server.origin + menu.withdraw.href, { waitUntil: 'load' });
-  await w.waitForFunction(() => document.getElementById('account-settings')?.open === true, null, { timeout: 30000 });
-  await w.locator('#settings-tab-account').click();
-  await w.locator('#account-settings-delete summary').click();
-  await w.locator('#account-delete').waitFor({ state: 'visible', timeout: 5000 });
-  assert.ok((await w.locator('#account-settings-delete').innerText()).includes('계정 탈퇴'), '4.1 설정의 계정 탈퇴 자리가 열린다');
-  await w.close();
+  // 7) 탈퇴 단추는 4.1 이 아니라 5.1 안에서 탈퇴 창을 연다
+  await p.locator('#meGo').click();
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.locator('#mdWithdrawGo').click();
+  await p.locator('#myWithdraw[open]').waitFor({ timeout: 5000 });
+  await p.waitForFunction(() => document.getElementById('wdConfirm') && !document.getElementById('wdConfirm').disabled, null, { timeout: 10000 });
+  const wdInfo = await p.evaluate(() => ({
+    title: document.getElementById('wdTitle')?.textContent || '',
+    text: document.getElementById('myWithdraw').innerText,
+    hasExport: !!document.getElementById('wdExport'),
+    confirmKind: document.getElementById('wdConfirmKind')?.textContent || '',
+    deleteDisabled: document.getElementById('wdDelete')?.disabled
+  }));
+  assert.ok(wdInfo.title.includes('계정 탈퇴') && wdInfo.text.includes('30일 동안'), '5.1 안 탈퇴 창');
+  assert.ok(wdInfo.hasExport && wdInfo.text.includes('기록을 먼저 내보내'), '탈퇴 전 내보내기 권함');
+  assert.equal(wdInfo.confirmKind, '확인 문구', '확인 문구 입력 단계');
+  assert.equal(wdInfo.deleteDisabled, true, '확인 전에는 탈퇴 단추가 잠겨 있다');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.getElementById('myWithdraw').open);
   await dev.ctx.close();
 
   // 8) 360·390·1366: 내 메뉴·의견 창 가로 넘침 0 · 누름 칸 44px · 콘솔 오류 0
