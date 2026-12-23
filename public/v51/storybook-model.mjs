@@ -28,11 +28,15 @@ function linkOf(v){
 }
 const seconds=v=>{const n=Number(v);return !Number.isFinite(n)||n<0||n>LIMITS.endMax?0:Math.round(n*100)/100};
 // chosen: 메모를 넣기로 고른 순간 번호들. 고르지 않은 순간에는 글이 실리지 않는다.
-export function snapshot(tree,extras,chosen=[]){
- const pick=new Set(chosen),all=Array.isArray(tree?.moments)?tree.moments:[],more=plain(extras?.moments)?extras.moments:{},moments=[];
+// order: 책에 넣을 순간 번호를 넣을 차례대로. 없으면 트리 차례로 모두. cover: 표지 순간 번호(책에 담긴 영상 순간만).
+// 탈락으로 표시한 순간(out)은 어느 쪽이든 담지 않고 outs 로 센다. left 는 영상도 링크도 없어 담기지 않은 수다.
+export function snapshot(tree,extras,chosen=[],{order=null,cover=''}={}){
+ const pick=new Set(chosen),tr=Array.isArray(tree?.moments)?tree.moments:[],more=plain(extras?.moments)?extras.moments:{},moments=[];
+ const all=order?order.map(id=>tr.find(m=>m&&m.id===id)):tr;let outs=0;
  for(const m of all){
   if(!m||typeof m.id!=='string')continue;
-  const x=plain(more[m.id])?more[m.id]:{},videoId=videoOf(m.url||m.externalUrl||''),links=[];
+  const x=plain(more[m.id])?more[m.id]:{};if(x.out===true){outs++;continue}
+  const videoId=videoOf(m.url||m.externalUrl||''),links=[];
   const push=v=>{const l=linkOf(v);if(l&&!links.includes(l)&&links.length<LIMITS.links)links.push(l)};
   for(const l of Array.isArray(m.links)?m.links:[]){if(typeof l==='string')push(l);else if(plain(l))push(l.url||l.href||'')}
   if(!videoId)push(m.url||m.externalUrl||'');
@@ -51,9 +55,9 @@ export function snapshot(tree,extras,chosen=[]){
   }
   moments.push(item)
  }
- return {title:tidy(tree?.title||'',LIMITS.title),moments,left:all.length-moments.length}
+ return {title:tidy(tree?.title||'',LIMITS.title),...(cover&&moments.some(m=>m.id===cover&&m.videoId)?{cover}:{}),moments,left:all.length-moments.length-outs,outs}
 }
-export const bytesOf=b=>new TextEncoder().encode(JSON.stringify({title:b.title,moments:b.moments})).length;
+export const bytesOf=b=>new TextEncoder().encode(JSON.stringify({title:b.title,moments:b.moments,...(b.cover?{cover:b.cover}:{})})).length;
 // 읽을 시간: 5초쯤, 글이 길면 9초까지.
 export const readSeconds=item=>Math.min(9,5+Math.max(0,((item?.note||'')+(item?.memo||'')).length-24)/10);
 // 재생기에 줄 구간. end 0 은 영상이 끝날 때까지. 서버는 끝을 모르면 end 를 start 와 같게 준다.

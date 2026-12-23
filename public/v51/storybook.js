@@ -1,6 +1,6 @@
 'use strict';
 // #3063 이야기책: 이야기 엮기(weave) · 책 보기(read) · 받은 책(receive, /v51/story?b=번호) · 보낸 책(sent).
-// 서버는 트리 번호와 고른 메모 번호만 받는다(server/v5-story-book-service.js). 차례와 표지는 받지 않으므로 고르는 척하지 않는다.
+// 서버에는 번호만 보낸다(server/v5-story-book-service.js): 트리, 넣을 순간(차례대로), 고른 메모, 표지. 책의 글과 영상은 서버가 저장된 트리에서 만든다.
 const Storybook=(()=>{
  const {el,button}=LT,BASE='/api/v5/story-books',ID=/^sb\.[A-Za-z0-9_-]{43}$/;
  const WHY=[['copyright','sfCopyright'],['hate','sfHate'],['sexual','sfSexual'],['spam','sfSpam'],['privacy','sfPrivacy'],['other','sfOther']];
@@ -92,42 +92,74 @@ const Storybook=(()=>{
    const tree=(ws.state?.trees||[]).find(x=>x&&x.id===t.key);
    if(!tree){lay(make,'smTitle',T('sb_title'),null,[trouble(T('sb_treeGone'))]);return}
    const extras=ex.extras||null,full=lib.snapshot(tree,extras,tree.moments.map(m=>m.id));
-   work={t,lib,tree,extras,full,picked:new Set(),busy:false};pickMemos()
+   const order=full.moments.map(m=>m.id);
+   work={t,lib,tree,extras,full,order,on:new Set(order.slice(0,lib.LIMITS.moments)),picked:new Set(),cover:'',busy:false};pickMemos()
   }catch(e){if(id===job)lay(make,'smTitle',T('sb_title'),null,[trouble(reason(e,'sb_loadFail'),()=>begin(t),...(e.status===401?[button('yes',T('logIn'),()=>LT.login())]:[]))])}
  }
  const words=m=>{const box=el('span','sbWords');if(m.note)box.append(el('span','sbNote',m.note));if(m.memo)box.append(el('span','sbMemo',m.memo));return box};
  const face=(m,i)=>{const f=el('span','sbFace');f.append(m.videoId?thumb(m.videoId):el('i','','↗'),el('b','',String(i+1)));return f};
+ // 고르기: 책에 넣을 순간 · 차례 · 표지 · 메모를 한 목록에서 정한다. 줄은 한 번만 만들고 옮긴다(초점과 읽던 자리를 잃지 않게).
  function pickMemos(){
-  const w=work,{full,lib}=w,n=full.moments.length;
-  if(!n){lay(make,'smTitle',T('sb_title'),null,[say('sbSoft',T('sb_nothing'))],[button('line',T('sb_sentGo'),()=>sent())]);return}
-  const count=say('sbCount','');count.setAttribute('role','status');
-  const paint=()=>{count.textContent=w.picked.size?T('sb_pickedN',w.picked.size):T('sb_picked0')};paint();
-  const list=el('ol','sbList');
-  list.append(...full.moments.map((m,i)=>{
-   const li=el('li','sbItem'),text=el('div','sbText');text.append(el('b','sbName',name(m)));
+  const w=work,{full,lib}=w,most=lib.LIMITS.moments,by=new Map(full.moments.map(m=>[m.id,m])),n=full.moments.length;
+  const notes=[...(full.left?[say('sbSoft',T('sb_leftOut',full.left))]:[]),...(full.outs?[say('sbSoft',T('sb_outs',full.outs))]:[])];
+  if(!n){lay(make,'smTitle',T('sb_title'),null,[say('sbSoft',T('sb_nothing')),...notes],[button('line',T('sb_sentGo'),()=>sent())]);return}
+  const count=say('sbCount',''),list=el('ol','sbList'),rows=new Map(),go=button('yes',T('sb_toPreview'),()=>preview());count.setAttribute('role','status');
+  const paint=(word='')=>{
+   const on=chosenOf(w),memos=memosOf(w).length;
+   count.textContent=[word,on.length?T('sb_momentsPicked',{n:on.length,all:n}):T('sb_momentsNone'),on.length?memos?T('sb_pickedN',memos):T('sb_picked0'):''].filter(Boolean).join(' ');
+   go.disabled=!on.length;
+   w.order.forEach((id,i)=>{
+    const r=rows.get(id),at=on.indexOf(id);r.li.classList.toggle('off',at<0);r.num.textContent=at<0?'–':String(at+1);
+    r.use.checked=at>=0;r.up.disabled=r.first.disabled=i===0;r.down.disabled=r.last.disabled=i===n-1;
+    if(r.memo){r.memo.checked=w.picked.has(id);r.memoBox.hidden=at<0}
+    if(r.face){r.face.hidden=at<0;r.face.setAttribute('aria-pressed',String(w.cover===id))}
+    r.mark.hidden=w.cover!==id||at<0
+   })
+  };
+  const move=(id,to,b)=>{
+   const i=w.order.indexOf(id),j=Math.max(0,Math.min(n-1,to(i)));if(i===j)return;
+   w.order.splice(i,1);w.order.splice(j,0,id);const r=rows.get(id),next=w.order[j+1];
+   list.insertBefore(r.li,next?rows.get(next).li:null);paint(T('sb_movedTo',j+1));
+   (b.disabled?[r.up,r.down].find(x=>!x.disabled):b).focus({preventScroll:true});r.li.scrollIntoView({block:'nearest'})
+  };
+  // 뺀 순간의 메모와 표지는 함께 풀린다. 다시 넣어도 메모는 다시 골라야 한다.
+  const use=(id,yes)=>{
+   if(yes&&w.on.size>=most){paint(T('sb_mostMoments',most));return}
+   if(yes)w.on.add(id);else{w.on.delete(id);w.picked.delete(id);if(w.cover===id)w.cover=''}
+   paint()
+  };
+  const tick=(cls,value,on,...inside)=>{const lab=el('label',cls),box=el('input');box.type='checkbox';box.value=value;box.onchange=()=>on(box.checked);lab.append(box,...inside);return [lab,box]};
+  for(const id of w.order){
+   const m=by.get(id),nm=name(m),li=el('li','sbItem sbEdit'),f=face(m,0),text=el('div','sbText'),mark=el('em','sbMark',T('sb_cover')),acts=el('div','sbMoves');
+   const [useBox,useIn]=tick('sbUse',id,yes=>use(id,yes),el('span','',T('sb_use')));useIn.setAttribute('aria-label',T('sb_use')+' · '+nm);
+   const step=(sign,key,to)=>{const b=button('sbMove',sign,()=>move(id,to,b),T(key)+' · '+nm);return b};
+   const r={li,num:f.querySelector('b'),mark,use:useIn,first:step('⇈','sb_first',()=>0),up:step('↑','sb_up',i=>i-1),down:step('↓','sb_down',i=>i+1),last:step('⇊','sb_last',()=>n-1)};
+   f.append(mark);text.append(el('b','sbName',nm));acts.append(useBox,r.first,r.up,r.down,r.last);
+   if(m.videoId){r.face=button('sbCoverGo',T('sb_asCover'),()=>{w.cover=w.cover===id?'':id;paint()},T('sb_asCover')+' · '+nm);acts.append(r.face)}
    if(m.note||m.memo){
-    const lab=el('label','sbPick'),box=el('input');box.type='checkbox';box.value=m.id;box.checked=w.picked.has(m.id);
-    box.onchange=()=>{box.checked?w.picked.add(m.id):w.picked.delete(m.id);paint()};
-    const side=el('span','sbPickSay');side.append(el('em','',T('sb_pickOne')),words(m));lab.append(box,side);text.append(lab)
+    const side=el('span','sbPickSay');side.append(el('em','',T('sb_pickOne')),words(m));
+    [r.memoBox,r.memo]=tick('sbPick',id,yes=>{yes?w.picked.add(id):w.picked.delete(id);paint()},side)
    }else text.append(el('small','sbSoft',T('sb_noMemo')));
-   li.append(face(m,i),text);return li
-  }));
-  const over=n>lib.LIMITS.moments,go=button('yes',T('sb_toPreview'),()=>preview());go.disabled=over;
+   li.append(f,text,acts,...(r.memoBox?[r.memoBox]:[]));rows.set(id,r);list.append(li)
+  }
+  const every=button('line small',T('sb_all'),()=>{w.order.forEach(id=>{if(w.on.size<most)w.on.add(id)});paint(w.on.size<n?T('sb_mostMoments',most):'')});
+  const none=button('line small',T('sb_none'),()=>{w.on.clear();w.picked.clear();w.cover='';paint()});
+  const back=button('line small',T('sb_treeOrder'),()=>{w.order=full.moments.map(m=>m.id);list.append(...w.order.map(id=>rows.get(id).li));paint(T('sb_treeOrdered'))});
+  const tools=el('div','sbActs');tools.append(every,none,back);paint();
   lay(make,'smTitle',T('sb_title'),null,[
-   say('sbLead',T('sb_lead')),
-   ...(over?[trouble(T('sb_overMoments',{n,max:lib.LIMITS.moments}))]:[]),
-   say('sbSoft',T('sb_orderNote')),
-   ...(full.left?[say('sbSoft',T('sb_leftOut',full.left))]:[]),count,list
+   say('sbLead',T('sb_lead')),say('sbSoft',T('sb_orderNote')),
+   ...(n>most?[say('sbOpen',T('sb_overMoments',{n,max:most}))]:[]),...notes,tools,count,list
   ],[button('line',T('sb_sentGo'),()=>sent({back:()=>{if(work===w)pickMemos()}})),go])
  }
- const bookOf=w=>{const b=w.lib.snapshot(w.tree,w.extras,[...w.picked]);return {title:b.title,moments:b.moments}};
+ const chosenOf=w=>w.order.filter(id=>w.on.has(id)),memosOf=w=>chosenOf(w).filter(id=>w.picked.has(id));
+ const bookOf=w=>{const {title,moments,cover}=w.lib.snapshot(w.tree,w.extras,memosOf(w),{order:chosenOf(w),cover:w.cover});return {title,moments,...(cover?{cover}:{})}};
  function preview(error=null){
   const w=work,book=bookOf(w),n=book.moments.filter(m=>m.note||m.memo).length,big=w.lib.bytesOf(book)>w.lib.LIMITS.bookBytes;
   const open=el('div','sbOpen');open.append(el('b','',T('sb_openTitle')),el('span','',T('sb_openSay')));
   const list=el('ol','sbList');list.append(...book.moments.map((m,i)=>{
    const li=el('li','sbItem'),text=el('div','sbText');text.append(el('b','sbName',name(m)));
    if(m.note||m.memo)text.append(words(m));
-   text.append(...m.links.map(u=>el('small','sbUrl',u)));li.append(face(m,i),text);return li
+   text.append(...m.links.map(u=>el('small','sbUrl',u)));const f=face(m,i);if(m.id===book.cover)f.append(el('em','sbMark',T('sb_cover')));li.append(f,text);return li
   }));
   const go=button('yes',T('sb_send'),()=>send());go.disabled=big||w.busy;go.id='smSend';
   const box=el('div','sbPaper');box.append(el('h3','',book.title||T('sb_book')),say('sbSoft',T('momentsN',book.moments.length)),list);
@@ -140,8 +172,8 @@ const Storybook=(()=>{
  async function send(){
   const w=work;if(!w||w.busy)return;
   w.busy=true;const go=make.querySelector('#smSend'),seen=bookOf(w);go.disabled=true;go.textContent=T('sb_sending');
-  // 고른 메모가 없으면 메모 칸을 아예 싣지 않는다.
-  const body={treeId:w.t.key,...(w.picked.size?{memoIds:[...w.picked]}:{})};
+  // 미리 본 순간만 그 차례로 간다. 고른 메모나 표지가 없으면 그 칸을 아예 싣지 않는다.
+  const memos=memosOf(w),body={treeId:w.t.key,momentIds:seen.moments.map(m=>m.id),...(memos.length?{memoIds:memos}:{}),...(seen.cover?{coverId:seen.cover}:{})};
   let got;
   try{got=(await call(BASE,{method:'POST',body,wait:45000})).book}
   catch(e){
@@ -155,7 +187,7 @@ const Storybook=(()=>{
   }
   w.busy=false;
   if(work!==w){LT.toast(T('sb_done'),[T('sb_sentGo'),()=>sent()]);return}
-  done(got,JSON.stringify([got.title,got.moments])!==JSON.stringify([seen.title,seen.moments]))
+  done(got,JSON.stringify([got.title,got.cover,got.moments])!==JSON.stringify([seen.title,seen.cover,seen.moments]))
  }
  function done(book,differs){
   const said=say('sbSaid','');said.setAttribute('role','status');
@@ -252,10 +284,11 @@ const Storybook=(()=>{
   if(p.k==='one'&&!run.held)start()
  }
  function cover(v){
-  const t=el('div','srTitle'),fan=el('div','srFan'),ids=run.book.moments.filter(m=>m.videoId).slice(0,5);
+  const t=el('div','srTitle'),fan=el('div','srFan'),{cover:front}=run.book,films=run.book.moments.filter(m=>m.videoId),lead=films.find(m=>m.id===front),ids=lead?films.filter(m=>m!==lead).slice(0,4):films.slice(0,5);
+  if(lead)ids.splice(2,0,lead);   // 고른 표지는 가운데 맨 앞. 고르지 않은 책은 앞쪽 영상 다섯 그대로
   t.append(el('h1','',run.book.title||T('sb_book')),say('',[T('momentsN',run.book.moments.length),run.book.sentAt?T('sb_sentOn',day(run.book.sentAt)):''].filter(Boolean).join(' · ')),button('srGo',T('sb_unfold'),()=>go(1)));
   if(still.matches)t.append(say('srSoft',T('sb_stillNote')));
-  fan.append(...ids.map(m=>thumb(m.videoId)));v.append(t,fan)
+  fan.append(...ids.map(m=>thumb(m.videoId,m===lead?'srFront':'')));v.append(t,fan)
  }
  function one(v,{m}){
   const text=el('div','srText'),help=el('div','srHelp');text.append(el('h3','',name(m)));

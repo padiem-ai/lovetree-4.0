@@ -1,4 +1,4 @@
-// #3063 러브트리 5.1 이야기책: 엮기 · 미리 보기 · 보내기 · 받은 책 · 보낸 책 · 재생.
+// #3063 러브트리 5.1 이야기책: 엮기(순간 · 차례 · 표지 · 메모 고르기) · 미리 보기 · 보내기 · 받은 책 · 보낸 책 · 재생.
 // 서버 규칙은 실제 코드(server/v5-story-book-service.js)와 메모리 저장소가 답하고, 유튜브는 대역이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,9 +50,10 @@ test('#3063 이야기책 미리보기 셈은 서버가 만드는 책과 같다',
     m('m3', { url: 'https://cdn.example/a.mp4', note: '빠질 글' }),
     m('m4', { url: 'https://youtu.be/' + VIDEO, title: '', note: '같은 글' }),
     m('m5', { url: 'https://www.youtube.com/shorts/' + VIDEO, note: '고르지 않은 글' }),
-    m('m6', { url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '가'.repeat(80), note: 'data:text/plain,x' })
+    m('m6', { url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '가'.repeat(80), note: 'data:text/plain,x' }),
+    m('m7', { url: 'https://www.youtube.com/watch?v=' + VIDEO, note: '탈락 글' })
   ] };
-  const extras = { moments: { m1: { start: 3.456, end: 1, memo: '줄\n바꿈\u200b' + '나'.repeat(2100) }, m4: { memo: '같은 글', whole: true }, m5: { memo: '고르지 않은 메모' }, m6: { start: -3, end: 99999, memo: 'data:image/png;base64,aa' } } };
+  const extras = { moments: { m1: { start: 3.456, end: 1, memo: '줄\n바꿈\u200b' + '나'.repeat(2100) }, m4: { memo: '같은 글', whole: true }, m5: { memo: '고르지 않은 메모' }, m6: { start: -3, end: 99999, memo: 'data:image/png;base64,aa' }, m7: { out: true, memo: '탈락 메모' } } };
   const service = createV5StoryBookService({
     repo: createMemoryV5StoryBooksRepo(), productId: 'lovetree', extrasRepo: { get: async () => extras },
     workspaceRepo: { load: async () => ({ doc: { version: 1, prefs: {}, trees: [tree] } }) }
@@ -63,8 +64,19 @@ test('#3063 이야기책 미리보기 셈은 서버가 만드는 책과 같다',
     try { sent = (await service.send({ subjectId: 'subject-a', body: { treeId: 'tree1', memoIds } })).book; } catch (error) { assert.fail('서버가 책을 만들지 못함: ' + error.message); }
     const mine = snapshot(stored, extras, memoIds);
     assert.deepEqual({ title: mine.title, moments: mine.moments }, { title: sent.title, moments: sent.moments }, '고른 메모 ' + memoIds.length + '개');
-    assert.equal(mine.left, 1, '담기지 않는 순간 수');
+    assert.deepEqual([mine.left, mine.outs], [1, 1], '담기지 않는 순간 수와 탈락 수');
     if (!memoIds.length) assert.equal(mine.moments.some((x) => 'note' in x || 'memo' in x), false, '고르지 않으면 글이 없다');
+  }
+  // 고른 순간 · 차례 · 표지도 서버와 같다. 탈락(m7)과 담을 것이 없는 순간(m3)은 골라도 빠진다.
+  const order = ['m6', 'm7', 'm2', 'm3', 'm1'], memoIds = ['m1', 'm7', 'm4'];
+  const sent = (await service.send({ subjectId: 'subject-a', body: { treeId: 'tree1', momentIds: order, memoIds, coverId: 'm1' } })).book;
+  const mine = snapshot(stored, extras, memoIds, { order, cover: 'm1' });
+  assert.deepEqual({ title: mine.title, moments: mine.moments, cover: mine.cover }, { title: sent.title, moments: sent.moments, cover: sent.cover });
+  assert.deepEqual([sent.moments.map((x) => x.id), sent.cover, mine.left, mine.outs], [['m6', 'm2', 'm1'], 'm1', 1, 1]);
+  assert.equal(bytesOf(mine), Buffer.byteLength(JSON.stringify({ title: sent.title, moments: sent.moments, cover: sent.cover })));
+  for (const cover of ['m2', 'm7', 'm5']) {
+    assert.equal('cover' in snapshot(stored, extras, [], { order, cover }), false, cover);
+    await assert.rejects(() => service.send({ subjectId: 'subject-a', body: { treeId: 'tree1', momentIds: order, coverId: cover } }), { status: 400 });
   }
   assert.deepEqual([LIMITS.moments, LIMITS.bookBytes, LIMITS.perAccount], [STORY_LIMITS.moments, STORY_LIMITS.bookBytes, STORY_LIMITS.perAccount]);
   assert.equal(bytesOf({ title: '가', moments: [], left: 3 }), Buffer.byteLength(JSON.stringify({ title: '가', moments: [] })));
@@ -86,9 +98,10 @@ test('#3063 이야기 엮기: 처음에는 메모가 골라져 있지 않고, �
   const key = await plant(dev); await openTree(dev, key);
   await p.locator('#treeBook').focus(); await p.keyboard.press('Enter'); await step(p, '이야기 엮기');
   assert.equal(await p.locator('#storyMake .sbItem').count(), 3);
-  assert.equal(await p.locator('#storyMake input[type=checkbox]').count(), 2, '메모가 있는 순간에만 고르는 칸이 있다');
-  assert.equal(await p.locator('#storyMake input:checked').count(), 0, '처음에는 하나도 골라져 있지 않다');
-  assert.match(await text(p, '#storyMake'), /차례와 표지는 아직 바꿀 수 없어요/);
+  assert.equal(await p.locator('#storyMake .sbPick input').count(), 2, '메모가 있는 순간에만 고르는 칸이 있다');
+  assert.equal(await p.locator('#storyMake .sbPick input:checked').count(), 0, '처음에는 메모가 하나도 골라져 있지 않다');
+  assert.equal(await p.locator('#storyMake .sbUse input:checked').count(), 3, '순간은 모두 골라져 있다');
+  assert.doesNotMatch(await text(p, '#storyMake'), /아직 바꿀 수 없어요/);
   // Tab 은 창 안에 머문다
   for (let i = 0; i < 14; i += 1) { await p.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab'); assert.equal(await p.evaluate(() => document.getElementById('storyMake').contains(document.activeElement)), true, 'Tab ' + i); }
   await p.keyboard.press('Escape');
@@ -101,7 +114,8 @@ test('#3063 이야기 엮기: 처음에는 메모가 골라져 있지 않고, �
   assert.match(seen, /링크를 아는 사람은 누구나 볼 수 있어요/); assert.match(seen, /메모는 가지 않아요/); assert.doesNotMatch(seen, /비밀|첫 한마디/);
   assert.equal(sentBodies.length, 0, '미리 보기에서는 아무것도 보내지 않는다');
   await p.locator('#smSend').dblclick(); await step(p, '이야기책 링크를 만들었어요');
-  assert.deepEqual(sentBodies, [{ treeId: key }], '요청에 메모 칸이 없고 한 번만 간다');
+  const all = TREE.map((m) => m.momentKey);
+  assert.deepEqual(sentBodies, [{ treeId: key, momentIds: all }], '요청에 메모 칸이 없고 한 번만 간다');
   const link = await p.locator('#storyMake .sbLink').inputValue(), id = new URL(link).searchParams.get('b');
   assert.match(link, /\/v51\/story\?b=sb\.[\w-]{43}$/);
   let row = await server.storyRepo.find({ productId: 'lovetree', bookId: id });
@@ -110,7 +124,7 @@ test('#3063 이야기 엮기: 처음에는 메모가 골라져 있지 않고, �
 
   // 2) 하나만 고르기 — 미리 본 것이 그대로 간다
   await p.locator('#treeBook').click(); await step(p, '이야기 엮기');
-  assert.equal(await p.locator('#storyMake input:checked').count(), 0, '다시 열어도 골라져 있지 않다');
+  assert.equal(await p.locator('#storyMake .sbPick input:checked').count(), 0, '다시 열어도 골라져 있지 않다');
   await p.locator('#storyMake .sbPick').nth(1).click();
   assert.match(await text(p, '#storyMake .sbCount'), /메모 1개/);
   await foot(p, '미리 보기').click(); await step(p, '받는 사람은 이렇게 봐요');
@@ -122,7 +136,7 @@ test('#3063 이야기 엮기: 처음에는 메모가 골라져 있지 않고, �
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !document.getElementById('storyRead').open && document.activeElement?.classList.contains('sbFlip'), null, { timeout: 5000 });
   await p.locator('#smSend').click(); await step(p, '이야기책 링크를 만들었어요');
-  assert.deepEqual(sentBodies[1], { treeId: key, memoIds: ['story-moment-0002'] });
+  assert.deepEqual(sentBodies[1], { treeId: key, momentIds: all, memoIds: ['story-moment-0002'] });
   row = await server.storyRepo.find({ productId: 'lovetree', bookId: new URL(await p.locator('#storyMake .sbLink').inputValue()).searchParams.get('b') });
   assert.deepEqual(row.book.moments.map((x) => [x.title, x.note, x.memo]), [['첫 영상', undefined, undefined], ['둘째 영상', undefined, '둘째 메모-비밀'], ['셋째 영상', undefined, undefined]]);
   await p.keyboard.press('Escape');
@@ -132,6 +146,56 @@ test('#3063 이야기 엮기: 처음에는 메모가 골라져 있지 않고, �
   await p.locator('#shareBook').click(); await step(p, '이야기 엮기');
   assert.equal(await p.evaluate(() => document.getElementById('share').open), false);
   assert.deepEqual(dev.errors, []);
+});
+
+test('#3063 이야기 엮기: 순간 · 차례 · 표지를 고르면 미리 본 그대로 책이 되고, 뺀 순간의 메모와 탈락한 순간은 가지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, sentBodies = posts(p);
+  const ids = ['aaaaaaaaaa1', 'bbbbbbbbbb2', 'cccccccccc3', 'dddddddddd4', 'eeeeeeeeee5'];
+  const moments = ids.map((id, i) => ({ ...base, momentKey: 'story-moment-000' + (i + 1), id, start: 1, hit: 2, end: 30, note: '', memo: '메모-' + (i + 1), videoTitle: '영상 ' + (i + 1), out: i === 4 }));
+  const key = await p.evaluate(async (moments) => (await account.save({ name: '고를 트리', skin: 'mind', moments })).key, moments);
+  await openTree(dev, key); await p.locator('#treeBook').click(); await step(p, '이야기 엮기');
+  const item = (n) => p.locator('#storyMake .sbItem', { hasText: '영상 ' + n }), names = (sel) => p.locator(sel + ' .sbName').allInnerTexts(), count = () => text(p, '#storyMake .sbCount');
+  assert.deepEqual(await names('#storyMake .sbItem'), ['영상 1', '영상 2', '영상 3', '영상 4'], '탈락한 순간은 목록에 없다');
+  assert.match(await text(p, '#storyMake'), /재생할 수 없다고 표시된 순간 1개는 책에 담기지 않아요/);
+  // 차례: 키보드로 옮겨도 초점이 그 단추에 남고, 끝에 닿으면 반대쪽 단추로 간다
+  await item(3).locator('.sbMove[aria-label^="앞으로"]').focus(); await p.keyboard.press('Enter');
+  assert.deepEqual(await names('#storyMake .sbItem'), ['영상 1', '영상 3', '영상 2', '영상 4']);
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), '앞으로 · 영상 3'); assert.match(await count(), /2번째 줄로 옮겼어요/);
+  await p.keyboard.press('Enter'); assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), '뒤로 · 영상 3');
+  await item(1).locator('.sbMove[aria-label^="맨 뒤로"]').click(); assert.deepEqual(await names('#storyMake .sbItem'), ['영상 3', '영상 2', '영상 4', '영상 1']);
+  // 메모와 표지를 고른 순간을 빼면 둘 다 풀리고, 다시 넣어도 저절로 골라지지 않는다
+  await item(2).locator('.sbPick').click(); await item(2).locator('.sbCoverGo').click(); assert.equal(await item(2).locator('.sbCoverGo').getAttribute('aria-pressed'), 'true');
+  await item(2).locator('.sbUse').click(); assert.match(await count(), /순간 4개 가운데 3개를 넣어요.*고른 메모가 없어요/); assert.equal(await item(2).locator('.sbPick').isVisible(), false);
+  await item(2).locator('.sbUse').click(); assert.equal(await item(2).locator('.sbPick input').isChecked(), false); assert.equal(await item(2).locator('.sbCoverGo').getAttribute('aria-pressed'), 'false');
+  await item(2).locator('.sbUse').click();
+  await item(1).locator('.sbPick').click(); await item(4).locator('.sbCoverGo').click();
+  // 미리 보기에 갔다 와도 고른 것이 남는다
+  await foot(p, '미리 보기').click(); await step(p, '받는 사람은 이렇게 봐요');
+  assert.deepEqual(await names('#storyMake .sbPaper'), ['영상 3', '영상 4', '영상 1']); assert.equal(await p.locator('.sbPaper .sbItem', { hasText: '영상 4' }).locator('.sbMark').count(), 1);
+  await foot(p, '다시 고르기').click(); await step(p, '이야기 엮기'); assert.deepEqual(await names('#storyMake .sbItem:not(.off)'), ['영상 3', '영상 4', '영상 1']);
+  // 하나도 없으면 미리 보기로 갈 수 없고, 트리 차례로 되돌릴 수 있다
+  await foot(p, '미리 보기').click(); await step(p, '받는 사람은 이렇게 봐요');
+  await p.locator('.sbFlip').click(); await p.locator('#storyRead[data-kind=preview] .srGo').waitFor();
+  assert.match(await p.locator('#storyRead .srFront').getAttribute('src'), /dddddddddd4/, '고른 표지가 앞에 온다'); await p.keyboard.press('Escape');
+  await p.locator('#smSend').click(); await step(p, '이야기책 링크를 만들었어요');
+  const k = (n) => 'story-moment-000' + n;
+  assert.deepEqual(sentBodies, [{ treeId: key, momentIds: [k(3), k(4), k(1)], memoIds: [k(1)], coverId: k(4) }]);
+  assert.doesNotMatch(await text(p, '#storyMake'), /내용이 달라졌어요/);
+  const id = new URL(await p.locator('#storyMake .sbLink').inputValue()).searchParams.get('b'), row = await server.storyRepo.find({ productId: 'lovetree', bookId: id });
+  assert.deepEqual([row.book.cover, row.book.moments.map((x) => [x.id, x.memo])], [k(4), [[k(3), undefined], [k(4), undefined], [k(1), '메모-1']]]);
+  const guest = await page(browser, server.origin, { width: 390 }), g = guest.p;
+  await guest.go('/v51/story?b=' + id); await g.locator('#storyRead .srGo').waitFor({ timeout: 20000 });
+  assert.match(await g.locator('#storyRead .srFront').getAttribute('src'), /dddddddddd4/); assert.equal(await g.locator('#storyRead .srFan img').count(), 3);
+  await g.locator('#storyRead .srGo').click(); assert.match(await text(g, '#storyRead .srText'), /영상 3/);
+  // 표지를 고르기 전에 보낸 책은 전처럼 앞쪽 영상으로 열린다
+  const old = await fakeBook(server, 4); await guest.go('/v51/story?b=' + old); await g.locator('#storyRead .srGo').waitFor({ timeout: 20000 });
+  assert.deepEqual([await g.locator('#storyRead .srFan img').count(), await g.locator('#storyRead .srFront').count()], [1, 0]);
+  await p.keyboard.press('Escape'); await p.locator('#treeBook').click(); await step(p, '이야기 엮기');
+  await p.locator('#storyMake button', { hasText: '모두 빼기' }).click(); assert.equal(await foot(p, '미리 보기').isDisabled(), true); assert.match(await count(), /하나 이상 골라/);
+  await p.locator('#storyMake button', { hasText: '모두 넣기' }).click(); await item(4).locator('.sbMove[aria-label^="맨 앞으로"]').click();
+  await p.locator('#storyMake button', { hasText: '트리 차례로' }).click(); assert.deepEqual(await names('#storyMake .sbItem'), ['영상 1', '영상 2', '영상 3', '영상 4']);
+  assert.deepEqual([...dev.errors, ...guest.errors], []);
 });
 
 test('#3063 이야기책 보내기: 너무 자주 · 서른 권 · 서버 실패 · 끊김을 사실대로 알리고 다시 시도한다', opts, async (t) => {
@@ -282,8 +346,8 @@ test('#3063 이야기책 화면: 360·390·768·1366, 밝고 어두운 화면에
       if (shots) await p.screenshot({ path: shots + '/' + width + '-' + theme + '-tree.png' });
       const go = await p.locator('#treeBook').boundingBox(); assert.ok(go && go.width >= 44 && go.height >= 44 && go.x >= 0 && go.x + go.width <= width, tag + ' 들어가는 단추 ' + JSON.stringify(go));
       await p.locator('#treeBook').click(); await step(p, '이야기 엮기'); await look('#storyMake', tag + ' pick');
-      await p.locator('.sbPick').first().click(); await foot(p, '미리 보기').click(); await step(p, '받는 사람은 이렇게 봐요'); await look('#storyMake', tag + ' preview');
-      await foot(p, '메모 다시').click(); await step(p, '이야기 엮기'); await foot(p, '보낸 이야기책').click(); await p.locator('.sbSent').first().waitFor(); await look('#storyMake', tag + ' sent');
+      await p.locator('.sbPick').first().click(); await p.locator('.sbCoverGo').first().click(); await p.locator('.sbUse').last().click(); await look('#storyMake', tag + ' picked'); await foot(p, '미리 보기').click(); await step(p, '받는 사람은 이렇게 봐요'); await look('#storyMake', tag + ' preview');
+      await foot(p, '다시 고르기').click(); await step(p, '이야기 엮기'); await foot(p, '보낸 이야기책').click(); await p.locator('.sbSent').first().waitFor(); await look('#storyMake', tag + ' sent');
       await p.keyboard.press('Escape');
     }
     await dev.go('/v51/story?b=' + id); await p.locator('#storyRead .srGo').waitFor({ timeout: 20000 }); await look('#storyRead', width + ' book cover');
