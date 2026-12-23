@@ -70,6 +70,20 @@ export function createAccountSeenRepo(pool) {
       }
     },
 
+    // 가입이 정말 처음인지만 본다. 시각만 돌려주고 이메일·회원 번호는 호출한 쪽에 다시 적지 않는다.
+    async firstSeenAt({ productId, subjectId }) {
+      try {
+        const { rows } = await pool.query(
+          'SELECT first_seen_at FROM lovetree_account_seen WHERE product_id = $1 AND subject_id = $2',
+          [productId, subjectId]
+        );
+        return iso(rows[0]?.first_seen_at);
+      } catch (error) {
+        if (error?.code === '42P01' || error?.code === '42703') return null;
+        throw error;
+      }
+    },
+
     async listRecent({ productId, email = null, since = null, limit = null }) {
       const { rows } = await pool.query(RECENT_SQL, [productId, email, since, limit]);
       return rows.map(row => ({
