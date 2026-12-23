@@ -30,7 +30,7 @@ const EXPECTED = new Map([
   // #3000 묶음 D: 러브트리 5 사람 모으기·빠졌다·러비 목록.
   ['/api/v5/lovees', 'v5People'], ['/api/v5/people', 'v5People'], ['/api/v5/collects', 'v5People'], ['/api/v5/falls', 'v5People'],
   ['/api/community/my-news', 'community'], ['/api/community/my-news/unread-count', 'community'], ['/api/community/my-news/tree-counts', 'community'],
-  ['/api/public/tag-moments', 'community'], ['/api/public/moments', 'community'], ['/api/public/youtube-thumb/abcdefghijk', 'community'],
+  ['/api/public/tag-moments', 'community'], ['/api/public/moments', 'community'], ['/api/public/moment-search', 'community'], ['/api/public/youtube-thumb/abcdefghijk', 'community'],
   ['/api/feedback', 'feedback'], ['/api/ops-feedback/ingest', 'feedback'], ['/api/board', 'feedback'], ['/api/board/mine', 'feedback'],
   ['/api/board/journal/today', 'feedback'], ['/api/admin/feedback', 'feedback'],
   ['/api/admin/journals', 'feedback'], ['/api/admin/stats', 'storage'], ['/api/admin/usage', 'storage'], ['/api/usage/views', 'storage'],
