@@ -114,7 +114,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   extrasService = v5TreeExtrasService;
   // #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태(메모리 저장소).
   const playCountRepo = createMemoryV5PlayCountsRepo({ now });
-  const playCountService = createV5PlayCountService({ repo: playCountRepo, productId: PRODUCT, now });
+  const playCountService = createV5PlayCountService({ repo: playCountRepo, playRepo, admin, productId: PRODUCT, now });
   const roomRepo = createMemoryV5RoomsRepo({ now });
   const roomService = createV5RoomService({ repo: roomRepo, communityRepo, productId: PRODUCT, now });
   const shareStateRepo = createMemoryV5ShareStateRepo({ now });

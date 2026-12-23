@@ -53,6 +53,11 @@ export function createMemoryV5PlaysRepo({ now = () => new Date() } = {}) {
         // #2896: 목록은 본인 것만 주므로, 심지 않은 판을 다른 기기에서 이어 심을 때 같은 줄에 잇는 clientKey 도 함께 준다.
         .map(row => ({ ...publicPlay(row), clientKey: row.clientKey }));
     },
+    async packResults({ productId, pack }) {
+      const latest = new Map();
+      for (const row of rows.filter(row => row.productId === productId && row.game === pack).sort(newestFirst)) if (!latest.has(row.subjectId)) latest.set(row.subjectId, row);
+      return [...latest.values()].map(row => ({ subjectId: row.subjectId, big: row.big, turns: copy(row.turns), rows: Array.isArray(row.data?.rows) ? copy(row.data.rows) : [] }));
+    },
     async pruneUnplanted({ days = 30 } = {}) {
       const cutoff = new Date(now()).getTime() - days * 24 * 60 * 60 * 1000;
       let removed = 0;
