@@ -251,16 +251,35 @@ globalThis.Door={go,rest,wake,
  new MutationObserver(fit).observe(nav,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden']});
  document.fonts?.addEventListener?.('loadingdone',fit);fit()
 }
-// #3063 넓은 화면: 말이 길어도(에스파냐어 등) 대문 제목이 화면 밖으로 잘리지 않게 글자 크기를 맞춘다. 들어갈 자리를 재어 모자라면 그만큼 줄인다.
+// #3063 넓은 화면: 말이 길어도(에스파냐어 등) 대문 제목이 화면 밖으로 잘리지 않게 글자 크기를 맞춘다.
+// 들어갈 자리를 재어 모자라면 그만큼 줄이고, 글꼴이 뒤늦게 바뀌어도 다시 맞춘다. 너무 작아지면 더 줄이지 않고 줄을 나눈다.
 {
  const intro=$('#hello .intro'),h1=intro?.querySelector('h1');
  if(h1){
+  const FLOOR=26;
   const fitTitle=()=>{
+   h1.classList.remove('wrap');
    intro.style.removeProperty('--size');
-   const room=intro.clientWidth,need=h1.scrollWidth;
-   if(room&&need>room){const base=parseFloat(getComputedStyle(h1).fontSize);if(base>0)intro.style.setProperty('--size',(base*Math.max(0,room-2)/need).toFixed(2)+'px')}
+   let size=parseFloat(getComputedStyle(h1).fontSize);
+   for(let n=0;n<6;n++){
+    const room=h1.clientWidth,need=h1.scrollWidth;
+    if(!room||need<=room+0.5)break;
+    size=size*Math.max(0,room-2)/need;
+    if(size<FLOOR)break;
+    intro.style.setProperty('--size',size.toFixed(2)+'px')
+   }
+   const room=h1.clientWidth,need=h1.scrollWidth;
+   if(room&&need>room+0.5){intro.style.setProperty('--size',FLOOR+'px');h1.classList.add('wrap')}
+   return h1.scrollWidth>h1.clientWidth+0.5
   };
-  const rs=new ResizeObserver(fitTitle);rs.observe(intro);
-  document.fonts?.addEventListener?.('loadingdone',fitTitle);fitTitle()
+  const fit=()=>{if(fitTitle())fitTitle()};
+  const rs=new ResizeObserver(fit);rs.observe(intro);rs.observe(h1);
+  document.fonts?.addEventListener?.('loadingdone',fit);document.fonts?.ready?.then(fit).catch(()=>{});
+  addEventListener('resize',fit);addEventListener('load',fit);
+  fit();
+  // 글꼴이 다 온 뒤에 바뀌는 경우(늦게 도착한 글꼴)를 처음 1~2초 지켜본다. 넘치면 다시 맞춘다.
+  let left=90;const tick=()=>{if(h1.scrollWidth>h1.clientWidth+0.5)fit();if(--left>0)requestAnimationFrame(tick)};
+  requestAnimationFrame(tick)
  }
 }
+
