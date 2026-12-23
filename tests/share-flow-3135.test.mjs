@@ -179,10 +179,35 @@ test('#3135 놀이 끝과 가입은 한 번이고, 주소 기록은 화면을 �
   result = { clientKey: 'play-1', shareId: '' };
   flow.scan();
   flow.scan();
-  assert.equal(calls.filter((row) => row.step === 'play_done' && row.shareId === '').length, 1);
+  assert.equal(calls.filter((row) => row.step === 'play_done' && row.shareId === '').length, 0, '공유 번호 없는 놀이는 빈 번호로 보내지 않는다');
+  assert.equal(calls.filter((row) => row.step === 'play_done' && row.shareId === SHARE).length, 1, '오늘 연 공유 번호로 한 번');
   result = { clientKey: 'play-2', shareId: SHARE };
   flow.scan();
-  assert.equal(calls.filter((row) => row.step === 'play_done' && row.shareId === SHARE).length, 1);
+  assert.equal(calls.filter((row) => row.step === 'play_done' && row.shareId === SHARE).length, 2, '놀이 하나는 한 번');
+  const bareCalls = [];
+  const bare = createShareFlow({
+    location: { pathname: '/v5/result', search: '', hash: '' },
+    storage: bag(), now: () => Date.parse('2026-03-01T03:00:00Z'), watch: false,
+    readTreeMine: () => false, readMember: () => false,
+    readResult: () => ({ clientKey: 'play-x', shareId: '' }),
+    fetchImpl: async (_url, init) => { bareCalls.push(JSON.parse(init.body)); }
+  });
+  bare.scan();
+  bare.scan();
+  assert.equal(bareCalls.length, 0, '오늘 공유를 열지 않았으면 다른 놀이는 세지 않는다');
+  const oldBag = bag();
+  oldBag.setItem(FLOW_KEYS.day, '2026-02-28');
+  oldBag.setItem(FLOW_KEYS.share, SHARE);
+  const oldCalls = [];
+  const old = createShareFlow({
+    location: { pathname: '/v5/result', search: '', hash: '' },
+    storage: oldBag, now: () => Date.parse('2026-03-01T03:00:00Z'), watch: false,
+    readTreeMine: () => false, readMember: () => false,
+    readResult: () => ({ clientKey: 'play-y', shareId: '' }),
+    fetchImpl: async (_url, init) => { oldCalls.push(JSON.parse(init.body)); }
+  });
+  old.scan();
+  assert.equal(oldCalls.length, 0, '어제 연 공유로는 오늘 놀이를 세지 않는다');
   location.pathname = '/v41/';
   location.hash = `#visit/${SHARE}/book`;
   showing = true;
@@ -260,11 +285,16 @@ test('#3135 서버는 정한 값만 받고, 주인·역할·비공개·취소·�
 
   const played = await post({ surface: 'v5', step: 'play_done', audience: 'guest', shareId: '' }, { world });
   assert.equal(played.status, 200);
-  assert.equal((await world.flowRepo.rowsFor()).find((row) => row.step === 'play_done' && row.shareId === '')?.count, 1);
+  assert.equal((await world.flowRepo.rowsFor()).some((row) => row.step === 'play_done'), false, '공유 번호 없는 놀이 끝은 저장하지 않는다');
+  const cameBack = await post({ surface: 'v41', step: 'return_7d', audience: 'guest', shareId: '' }, { world });
+  assert.equal(cameBack.status, 200);
+  assert.equal((await world.flowRepo.rowsFor()).some((row) => row.step === 'return_7d'), false, '공유 번호 없는 다시 옴도 저장하지 않는다');
   const missed = await post({ surface: 'v51', step: 'play_done', audience: 'guest', shareId: privateId }, { world });
   assert.equal(missed.status, 200);
-  assert.equal((await world.flowRepo.rowsFor()).some((row) => row.step === 'play_done' && row.shareId === ''), true);
-  assert.equal((await world.flowRepo.rowsFor()).filter((row) => row.step === 'play_done').length, 1, '없는 공개 공유는 빈 번호로 바꾸지 않는다');
+  assert.equal((await world.flowRepo.rowsFor()).some((row) => row.step === 'play_done'), false, '비공개 공유의 놀이도 세지 않는다');
+  const countedPlay = await post({ surface: 'v5', step: 'play_done', audience: 'guest', shareId: SHARE }, { world });
+  assert.equal(countedPlay.status, 200);
+  assert.equal((await world.flowRepo.rowsFor()).find((row) => row.step === 'play_done' && row.shareId === SHARE)?.count, 1);
 
   for (const body of [
     { surface: 'v4', step: 'open', audience: 'guest', shareId: SHARE },
@@ -277,7 +307,7 @@ test('#3135 서버는 정한 값만 받고, 주인·역할·비공개·취소·�
     assert.equal(response.status, 400, JSON.stringify(body));
   }
   assert.equal((await post('x'.repeat(513), { world })).status, 400);
-  assert.equal((await world.flowRepo.rowsFor()).reduce((sum, row) => sum + row.count, 0) > beforeSkip, true);
+  assert.equal((await world.flowRepo.rowsFor()).reduce((sum, row) => sum + row.count, 0), beforeSkip + 1);
 
   world.seen && await world.seen.recordSeen({ productId: PRODUCT, subjectId: 'oldmember', seenAt: new Date(CLOCK - 25 * 60 * 60 * 1000) });
   const stale = await post({ surface: 'v5', step: 'signup', audience: 'member', shareId: SHARE }, {
@@ -301,7 +331,7 @@ test('#3135 서버는 정한 값만 받고, 주인·역할·비공개·취소·�
   assert.equal(broken.status, 200);
   const returned = await post({ surface: 'v41', step: 'return_7d', audience: 'guest', shareId: '' }, { world });
   assert.equal(returned.status, 200);
-  assert.equal((await world.flowRepo.rowsFor()).find((row) => row.step === 'return_7d' && row.shareId === '')?.count, 1);
+  assert.equal((await world.flowRepo.rowsFor()).some((row) => row.step === 'return_7d'), false);
 });
 
 test('#3135 합계만 더하고, 탈퇴하면 공유 번호를 비운 줄로 합치고, 동시에 100번을 더한다', async () => {
@@ -322,6 +352,14 @@ test('#3135 합계만 더하고, 탈퇴하면 공유 번호를 비운 줄로 합
   assert.equal(folded.find((row) => row.shareId === OTHER)?.count, 2, '다른 공유는 그대로');
   const total = folded.reduce((sum, row) => sum + row.count, 0);
   assert.equal(total, 103);
+  const foldedView = await world.service.overview();
+  assert.equal(foldedView.surfaces.find((row) => row.surface === 'v5').steps.open, 103, '번호를 비운 합계도 흐름에 남는다');
+  await world.service.record({ principal: null, surface: 'v5', step: 'play_done', shareId: '' });
+  await world.service.record({ principal: null, surface: 'v5', step: 'return_7d', shareId: '' });
+  const afterEmpty = await world.service.overview();
+  assert.equal(afterEmpty.surfaces.find((row) => row.surface === 'v5').steps.open, 103);
+  assert.equal(afterEmpty.surfaces.find((row) => row.surface === 'v5').steps.play_done, 0);
+  assert.equal(afterEmpty.surfaces.find((row) => row.surface === 'v5').steps.return_7d, 0);
 
   const quiet = box();
   quiet.flowRepo.add = async () => false;
@@ -408,7 +446,16 @@ test('#3135 운영센터는 최근 30일을 판별로 보여주고, 비율은 20
   assert.equal('shareId' in flow.top[0], false);
   const html = shareFlowSection({ ok: true, payload: { flow } });
   assert.equal(html.includes('<b>0</b>'), true);
+  assert.equal(html.includes('열기에 견준 비율'), true);
   assert.equal(html.includes('<small>50%</small>'), true);
+  const joined = shareFlowSection({
+    ok: true,
+    payload: { flow: { surfaces: [{ surface: 'v5', steps: { open: 20, play_done: 4, signup: 10, return_7d: 0 } }], top: [] } }
+  });
+  assert.equal(joined.includes('열기에 견준 비율'), true);
+  assert.equal(joined.includes('<small>20%</small>'), true, '놀이 끝도 열기에 견준다');
+  assert.equal(joined.includes('<small>50%</small>'), true, '가입은 놀이 끝이 아니라 열기에 견준다');
+  assert.equal(joined.includes('<small>0%</small>'), true);
   assert.equal(html.includes('&lt;가져온&gt;'), true);
   assert.equal(html.includes(SHARE), false);
   assert.equal(html.includes('open'), false);
@@ -440,6 +487,48 @@ test('#3135 운영센터는 최근 30일을 판별로 보여주고, 비율은 20
   assert.equal(JSON.stringify(allowed.body).includes(SHARE), false);
   assert.equal((await handler({ method: 'GET', path: '/api/share-flow', headers: {}, body: '' })).status, 405);
   assert.equal((await handler({ method: 'POST', path: '/api/share-flow', headers: {}, body: '' })).status, 400);
+});
+
+test('#3135 닫히거나 비공개가 된 공유는 제목 없이 지금은 공개되지 않은 공유라고 보인다', async () => {
+  const world = box();
+  await publish(world, { title: '비밀 제목' });
+  for (let i = 0; i < 4; i += 1) await world.service.record({ principal: null, surface: 'v5', step: 'open', shareId: SHARE });
+  await world.shareRepo.revoke({ productId: PRODUCT, subjectId: 'owner1', shareId: SHARE });
+  let loads = 0;
+  const original = world.workspaceRepo.load.bind(world.workspaceRepo);
+  world.workspaceRepo.load = async (input) => { loads += 1; return original(input); };
+  const closed = await world.service.overview();
+  assert.equal(closed.top[0].title, '지금은 공개되지 않은 공유');
+  assert.equal(closed.top[0].count, 4);
+  assert.equal(JSON.stringify(closed).includes('비밀 제목'), false);
+  assert.equal(loads, 0, '닫힌 공유의 제목은 읽지 않는다');
+
+  const priv = box();
+  await publish(priv, { title: '가린 제목' });
+  await priv.service.record({ principal: null, surface: 'v5', step: 'open', shareId: SHARE });
+  await priv.visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner1', treeId: 'tree-1', visibility: 'private' });
+  let privLoads = 0;
+  const privLoad = priv.workspaceRepo.load.bind(priv.workspaceRepo);
+  priv.workspaceRepo.load = async (input) => { privLoads += 1; return privLoad(input); };
+  const hiddenTitle = await priv.service.overview();
+  assert.equal(hiddenTitle.top[0].title, '지금은 공개되지 않은 공유');
+  assert.equal(JSON.stringify(hiddenTitle).includes('가린 제목'), false);
+  assert.equal(privLoads, 0);
+
+  const concealed = box();
+  await publish(concealed, { shareId: OTHER, subjectId: 'owner2', treeId: 'tree-2', title: '숨긴 제목' });
+  await concealed.service.record({ principal: null, surface: 'v5', step: 'open', shareId: OTHER });
+  concealed.hidden.add(OTHER);
+  let hidLoads = 0;
+  const hidLoad = concealed.workspaceRepo.load.bind(concealed.workspaceRepo);
+  concealed.workspaceRepo.load = async (input) => { hidLoads += 1; return hidLoad(input); };
+  const hid = await concealed.service.overview();
+  assert.equal(hid.top[0].title, '지금은 공개되지 않은 공유');
+  assert.equal(JSON.stringify(hid).includes('숨긴 제목'), false);
+  assert.equal(hidLoads, 0);
+  const html = shareFlowSection({ ok: true, payload: { flow: hid } });
+  assert.equal(html.includes('지금은 공개되지 않은 공유'), true);
+  assert.equal(html.includes('숨긴 제목'), false);
 });
 
 test('#3135 표 정의에 사람을 알 수 있는 칸이 없고, 4.1 문구 파일을 건드리지 않는 자리만 읽는다', () => {

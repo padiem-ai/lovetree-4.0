@@ -70,18 +70,13 @@ export function createShareFlowService({
         if (await skippedRole(principal)) return false;
         const audience = principal ? 'member' : 'guest';
         const id = typeof shareId === 'string' ? shareId : '';
-        let attributed = '';
-        if (id) {
-          const share = await countableShare(id);
-          if (!share) return false;
-          if (principal && principal.subjectId === share.subjectId) return false;
-          attributed = id;
-        } else if (step === 'open' || step === 'signup') {
-          return false;
-        }
+        if (!id) return false;
+        const share = await countableShare(id);
+        if (!share) return false;
+        if (principal && principal.subjectId === share.subjectId) return false;
         if (step === 'signup' && !(principal && await signupFresh(principal))) return false;
         const wrote = await repo.add({
-          productId, day: koreaDay(now()), surface, step, audience, shareId: attributed
+          productId, day: koreaDay(now()), surface, step, audience, shareId: id
         });
         return wrote === true;
       } catch {
@@ -103,13 +98,15 @@ export function createShareFlowService({
       });
       const top = [];
       for (const row of await repo.topOpens({ productId, since, until, limit: 10 })) {
-        let title = '';
+        let title = '지금은 공개되지 않은 공유';
         try {
-          const share = await shareRepo.load({ productId, shareId: row.shareId });
-          const stored = share && workspaceRepo?.load ? await workspaceRepo.load({ productId, subjectId: share.subjectId }) : null;
-          const tree = stored?.doc?.trees?.find((item) => item && item.id === share.treeId);
-          if (typeof tree?.title === 'string') title = tree.title;
-        } catch { title = ''; }
+          const share = await countableShare(row.shareId);
+          if (share && workspaceRepo?.load) {
+            const stored = await workspaceRepo.load({ productId, subjectId: share.subjectId });
+            const tree = stored?.doc?.trees?.find((item) => item && item.id === share.treeId);
+            title = typeof tree?.title === 'string' && tree.title.trim() ? tree.title : '이름 없음';
+          }
+        } catch { title = '지금은 공개되지 않은 공유'; }
         top.push({ title, count: row.count });
       }
       return { since, until, surfaces, top };

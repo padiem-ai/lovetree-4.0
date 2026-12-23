@@ -144,7 +144,7 @@ export function createShareFlow({
         remove(FLOW_KEYS.day);
         remove(FLOW_KEYS.share);
         write(FLOW_KEYS.sent, arrived);
-        if (surface) send(surface, 'return_7d', shareId);
+        if (surface && shareId) send(surface, 'return_7d', shareId);
       }
       if (!surface) return;
       const route = routeOf(loc, surface);
@@ -169,18 +169,22 @@ export function createShareFlow({
           send(surface, 'open', openId);
         }
       }
+      const notedToday = read(FLOW_KEYS.day) === today ? (read(FLOW_KEYS.share) || '') : '';
+      const playShare = (explicit) => (explicit && SHARE_ID.test(explicit) ? explicit : (SHARE_ID.test(notedToday) ? notedToday : ''));
       if (surface === 'v41') {
         if (bookDone()) {
           if (read(FLOW_KEYS.play) !== 'book') {
+            const shareId = playShare(hashShare(loc));
             write(FLOW_KEYS.play, 'book');
-            send(surface, 'play_done', hashShare(loc));
+            if (shareId) send(surface, 'play_done', shareId);
           }
         } else if (read(FLOW_KEYS.play) === 'book') write(FLOW_KEYS.play, '');
       } else if (route === '/result') {
         const result = resultOf();
         if (result && read(FLOW_KEYS.play) !== result.clientKey) {
+          const shareId = playShare(result.shareId);
           write(FLOW_KEYS.play, result.clientKey);
-          send(surface, 'play_done', result.shareId);
+          if (shareId) send(surface, 'play_done', shareId);
         }
       }
       const firstShare = read(FLOW_KEYS.share);
