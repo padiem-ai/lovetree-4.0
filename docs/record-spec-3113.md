@@ -113,6 +113,7 @@
 | `play.name` | 놀이 이름 | tree-extras | 글. 1자에서 40자 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `tidyLine(value.name, 40)` |
 | `play.genre` | 놀이 갈래 | tree-extras | 트리 갈래와 같은 목록 또는 빈 값 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `server/v5-tree-extras-service.js` `value.genre` |
 | `extras.looks` | 보는 방식 묶음 | tree-extras | 객체. 120000자 안 | 없음 / 읽고 고침 / 같음 | 메모를 닫으면 메모성 칸을 빼 준다 | `server/v5-tree-extras-service.js` `cleanLooks` |
+| `looks.seeOrder` | 보는 순서 | tree-extras | put, day, feel 중 하나. 저장된 차례는 바꾸지 않는다 | 없음 / 없음 / 읽고 고침 | 공개 트리에서 보임 | `public/v51/order.js` `seeOrder` |
 | `looks.shown` | 가지가 있을 때 보여 주는 차례 | tree-extras | 순간 번호 배열 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `public/v5/server-api.js` `looks.shown` |
 | `looks.shownFrom` | 그 차례를 적을 때의 기록 차례 | tree-extras | 순간 번호 배열. 지금 차례와 다르면 옛 차례를 따르지 않는다 | 없음 / 읽고 고침 / 같음 | 공개 트리에서 보임 | `public/v5/server-api.js` `looks.shownFrom` |
 | `looks.fold` | 접어 둔 순간 | tree-extras | 순간 번호에서 표시로 | 없음 / 읽고 고침 / 같음 | 메모를 연 트리만 | `server/v5-tree-extras-service.js` `delete out.fold` |

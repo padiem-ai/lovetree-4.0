@@ -21,7 +21,7 @@ export function openbook(host,tree,o,back,tone=0){
   let at=sel,busy=0,opt=o;
   const seat=v=>{host.nook=v?slot:null;slot.hidden=!v;play.hidden=v};
   const marks=()=>{play.ariaLabel=T('play2')+' · '+nameOf(items[at],at);host.querySelectorAll('.obNums button').forEach((b,k)=>b.setAttribute('aria-pressed',k===at));
-   const row=q('.obNums'),b=row?.children[at];if(b)row.scrollLeft=b.offsetLeft-row.clientWidth/2+b.offsetWidth/2;const a=q('.obGo.prev'),z=q('.obGo.next');if(a){a.disabled=!at;z.disabled=at===n-1}};
+   const row=q('.obNums'),b=row?.children[at];if(b)row.scrollLeft=b.offsetLeft-row.clientWidth/2+b.offsetWidth/2;const a=q('.obGo.prev'),z=q('.obGo.next');if(a){const free=opt.nextOf?.(at,1)!=null;a.disabled=!free&&!at;z.disabled=!free&&at===n-1}};
   const paint=()=>{play.innerHTML=leftOf(items[at]);right.innerHTML=rightOf(items[at],at,n);marks()};
   function turn(to){
    if(to===at||to<0||to>=n)return;const fwd=to>at,was=at;at=to;clearTimeout(busy);sheet.className='obSheet';
@@ -31,13 +31,14 @@ export function openbook(host,tree,o,back,tone=0){
    marks();void sheet.offsetWidth;sheet.className='obSheet '+(fwd?'turn-next':'turn-prev');busy=setTimeout(()=>{sheet.className='obSheet';f.replaceChildren();b.replaceChildren();paint()},820)
   }
   // 쪽을 넘기면 틀던 영상은 멈추고, 지금 순간도 함께 옮겨 간다.
+  const near=d=>opt.nextOf?.(at,d)??at+d;      // 고른 보는 순서
   const page=i=>{if(i<0||i>=n||i===at)return;seat(false);show(items[i])};
   play.onclick=()=>{if(full&&!items[at].out)seat(true);opt.onPick(at)};
-  q('.obGo.prev')?.addEventListener('click',()=>page(at-1));q('.obGo.next')?.addEventListener('click',()=>page(at+1));
+  q('.obGo.prev')?.addEventListener('click',()=>page(near(-1)));q('.obGo.next')?.addEventListener('click',()=>page(near(1)));
   host.querySelectorAll('.obNums button').forEach(b=>b.onclick=()=>page(+b.dataset.i));
-  let x0=null;book.onpointerdown=e=>{x0=e.button?null:e.clientX};book.onpointerup=e=>{if(x0===null)return;const dx=e.clientX-x0;x0=null;if(Math.abs(dx)>42){page(at+(dx<0?1:-1));book.dataset.swiped='1';setTimeout(()=>delete book.dataset.swiped,80)}};
+  let x0=null;book.onpointerdown=e=>{x0=e.button?null:e.clientX};book.onpointerup=e=>{if(x0===null)return;const dx=e.clientX-x0;x0=null;if(Math.abs(dx)>42){page(near(dx<0?1:-1));book.dataset.swiped='1';setTimeout(()=>delete book.dataset.swiped,80)}};
   book.addEventListener('click',e=>{if(book.dataset.swiped){e.stopPropagation();delete book.dataset.swiped}},true);
-  host.onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d||busyKeys(e)||e.altKey||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();page(at+d)};
+  host.onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d||busyKeys(e)||e.altKey||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();page(near(d))};
   host.obGo=(i,o2,out)=>{opt=o2;if(out)seat(false);turn(i)};
   const leave=()=>{if(host.nook){seat(false);show(items[at])}back();return true};
   q('.obBack').onclick=leave;host.esc=leave;paint();if(had)put(play)

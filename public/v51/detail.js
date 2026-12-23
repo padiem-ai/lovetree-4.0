@@ -54,13 +54,13 @@ const Detail=(()=>{
    if(!open||!now)return;const {t,at}=now,from=grove(at),ms=t.moments.slice(from,from+30),keys=new Set(ms.map(m=>m.momentKey)),W=stage.clientWidth,H=stage.clientHeight,phone=W<760;if(W<60)return;
    title.textContent=t.name;count.textContent=LT.count(t.moments.length);groves.hidden=t.moments.length<=30;groves.children[1].textContent=T('groveN',from/30+1);back30.disabled=!from;next30.disabled=from+30>=t.moments.length;
    kinds.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===kind));foot.querySelectorAll('.zoomOnly').forEach(b=>b.hidden=kind==='story');      // 10차(103번 1): [차례로] 에서는 [한눈에 보기] [− 100% +] 숨김
-   go.hidden=kind!=='story';go.querySelector('.mapPrev').disabled=!at;go.querySelector('.mapNext').disabled=at>=t.moments.length-1;map.dataset.kind=kind;map.style.setProperty('--pal',PAL[t.characterId]||'#ffeb97');map.classList.toggle('phone',phone);
+   go.hidden=kind!=='story';go.querySelector('.mapPrev').disabled=go.querySelector('.mapNext').disabled=t.moments.length<2;map.dataset.kind=kind;map.style.setProperty('--pal',PAL[t.characterId]||'#ffeb97');map.classList.toggle('phone',phone);
    for(const [k,c] of cards)if(!keys.has(k)){c.remove();cards.delete(k)}ms.forEach((m,i)=>card(m,from+i,at));
    whys.forEach(w=>w.remove());whys.clear();if(kind==='ring')ms.forEach(m=>{const text=whyOf(t,m);if(text){const w=LT.el('span','why',text);w.style.setProperty('--mc',theme(m));canvas.append(w);whys.set(m.momentKey,w)}});
    const rows=ms.map((m,i)=>({id:m.momentKey,note:m.memo||'',mood:feel(m),color:theme(m),tall:!!m.vertical,parent:before(t,from+i)})),play=t.moments[at].momentKey;
    if(fresh)canvas.classList.add('instant');cards.forEach(c=>{c.hidden=false;if(phone&&kind!=='story')c.style.height=''});
    side.hidden=kind==='story';if(kind!=='story'){      // #3063 M4a-2: 지도 옆 작은 칸에서 지금 순간이 소리 없이 돈다(이어 보기는 가운데 큰 카드 안에서)
-    const m=t.moments[at];sideName.textContent=name(m,at);sideNo.textContent=(at+1)+' / '+t.moments.length;side.querySelector('.mapSidePrev').disabled=!at;side.querySelector('.mapSideNext').disabled=at>=t.moments.length-1;side.classList.toggle('tall',!!m.vertical)}
+    const m=t.moments[at];sideName.textContent=name(m,at);sideNo.textContent=(at+1)+' / '+t.moments.length;side.querySelector('.mapSidePrev').disabled=side.querySelector('.mapSideNext').disabled=t.moments.length<2;side.classList.toggle('tall',!!m.vertical)}
    L=DeepMap.lay(rows,{kind,W,H,playing:kind==='story'?play:null,cards,whys,opened:wide,fold:folds[t.key],zoom:1,phone:phone&&kind!=='story',key:t.key||'-'});hint.hidden=true;      // #3063 M4a-2: 감정별 안내 문구와 동작은 고치는 중(B)이라 숨긴다
    cards.forEach((c,k)=>{const r=L.rects.get(k);c.hidden=!r;if(!r)return;c.style.width=r.w+'px';c.style.height=L.mobile?'':r.h+'px';c.style.transform='translate('+r.x.toFixed(1)+'px,'+r.y.toFixed(1)+'px)'});
    whys.forEach((w,k)=>{const b=L.bubbles.get(k);w.hidden=!b;if(b)w.style.transform='translate('+b.x+'px,'+b.y+'px)'});
