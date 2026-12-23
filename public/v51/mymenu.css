@@ -10,7 +10,7 @@
 .mnWho{display:flex;align-items:center;gap:13px;min-width:0;padding:0 4px}.mnWho img{flex:none;width:58px;height:58px;border-radius:50%;padding:5px;object-fit:contain;background:color-mix(in srgb,var(--brand,#ffe04d) 38%,transparent)}.mnWho b{min-width:0;font-size:20px;font-weight:830;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mnG{margin:3px 0 -4px 6px;font-size:14px;font-weight:760;color:var(--soft)}
 .mnLi{display:flex;align-items:center;gap:9px;width:100%;min-height:50px;font-size:16.5px;font-weight:680;text-align:left;text-decoration:none;color:var(--ink);white-space:normal}
-.mnLi span{min-width:0;overflow-wrap:anywhere}.mnLi em{margin-left:auto;flex:none;font-style:normal;font-size:15px;font-weight:620;color:var(--soft)}.mnLi:not(.mnSw):not(.mnPick) em:after{content:"›";margin-left:8px;font-size:20px;line-height:1}
+.mnLi span{min-width:0;overflow-wrap:anywhere}.mnLi span small{display:block;margin-top:2px;font-size:13.5px;font-weight:520;color:var(--soft);overflow-wrap:anywhere}.mnLi em{margin-left:auto;flex:none;font-style:normal;font-size:15px;font-weight:620;color:var(--soft)}.mnLi:not(.mnSw):not(.mnPick) em:after{content:"›";margin-left:8px;font-size:20px;line-height:1}
 .mnCard>*+*{border-top:1px solid var(--line)}.mnCard>.mnSeg{margin:8px 0}.mnSeg+*{border-top:0}
 .mnPick[aria-pressed=true]:after{content:"✓";margin-left:auto;font-weight:800}
 .mnDot{flex:none;width:8px;height:8px;border-radius:50%;background:#ff6f93}

@@ -400,6 +400,7 @@ const ServerApi=(()=>{
  function toV5Moment(m,e={},publicView=false){
   const yt=videoOf(m);
   const tail={out:!!e.out,note:cut(m.note,NOTE_MOST),memo:cut(e.memo,MEMO_MOST),
+   keywords:Array.isArray(m.keywords)?m.keywords.filter(x=>typeof x==='string').slice(0,12):[],
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url||'')),
    videoTitle:cut(ownTitle(m)||m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
    // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
@@ -682,12 +683,13 @@ const ServerApi=(()=>{
     if(!trees.has(it.shareId))trees.set(it.shareId,{key:it.shareId,name:cut(it.treeTitle,64)||T('lovetree'),kind:'basic',skin:'mind',who:it.owner?.handle||'',mine:false,characterId:LEMONS[0],loose:[],moments:[]});
     const tree=trees.get(it.shareId);
     if(!tree.moments.some(m=>m.momentKey===String(it.id))){
-     if(videoId){tree.moments.push({momentKey:String(it.id),id:videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false});continue}
+     const keywords=Array.isArray(it.keywords)?it.keywords.filter(x=>typeof x==='string').slice(0,12):[];
+     if(videoId){tree.moments.push({momentKey:String(it.id),id:videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,keywords});continue}
      // #3115: 공개 목록에 유튜브가 아닌 순간이 오면 종류·주소·그림을 그대로 살려 카드에 싣는다(주소가 비면 글 순간으로).
      const raw=typeof it.url==='string'?it.url.trim():'';
      const safe=raw&&/^https?:\/\//i.test(raw)&&new URL(raw,'https://lovetree.invalid').pathname.startsWith('/api/media/')===false?raw:'';
      const kind=String(it.kind||'text'),thumb=typeof it.thumbnail==='string'&&/^https?:\/\//i.test(it.thumbnail)?it.thumbnail:'';
-     tree.moments.push({momentKey:String(it.id),id:syntheticId(String(it.id)),kind,url:safe,openUrl:safe,site:(()=>{try{return new URL(safe).hostname.replace(/^www\./,'')}catch{return ''}})(),poster:thumb,start:0,hit:0,end:0,whole:true,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false})
+     tree.moments.push({momentKey:String(it.id),id:syntheticId(String(it.id)),kind,url:safe,openUrl:safe,site:(()=>{try{return new URL(safe).hostname.replace(/^www\./,'')}catch{return ''}})(),poster:thumb,start:0,hit:0,end:0,whole:true,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,keywords})
     }
    }
   };
