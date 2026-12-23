@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, VIDEO, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -27,4 +27,194 @@ test('#3063 5.1 나의 공간: 390·1366 에서 열리고 콘솔 오류가 없�
     assert.deepEqual(dev.errors, [], width + ': 나의 공간 콘솔 오류 0');
     await dev.ctx.close();
   }
+});
+
+// ---------- #3063 나의 공간 · 담기 한곳 · 담은 뒤 느낌 · 러비 한 명 ----------
+const SKIP = { skip: REQUIRE ? false : skip, timeout: 120000 };
+const SIZES = [[320, 640], [360, 740], [390, 844], [768, 1024], [844, 390], [1366, 900]];
+const SHARE_B = 'shareB' + 'b'.repeat(18);
+async function begin(t, options = {}) {
+  const server = await startV5Server({ root: SITE, ...options });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  return { server, browser };
+}
+const up = (p) => p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+const spaceOpen = async (dev) => { await dev.go('/v51/space'); await up(dev.p); await dev.p.locator('#spMe').waitFor(); };
+// 다른 러비(tester_b)의 공개 트리 하나를 서버에 만든다.
+async function seedB(server) {
+  const headers = { cookie: 'lt5test=subject-b', 'content-type': 'application/json' }, stamp = '2026-12-18T00:00:00.000Z';
+  const ws = await (await fetch(server.origin + '/api/workspace?features=bound-writes', { headers })).json();
+  const tree = { id: crypto.randomUUID(), subject: 'B', title: '무대에서 웃던 날', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp,
+    moments: [0, 1].map((i) => ({ id: 'bb-moment-' + i, parentId: i ? 'bb-moment-0' : null, title: '순간 ' + i, note: '눈이 마주쳤어 ' + i, emotion: '', date: '2026-12-18', url: 'https://www.youtube.com/watch?v=' + VIDEO, relation: '', links: [], createdAt: stamp, startSeconds: 10 * i + 1, endSeconds: 10 * i + 5 })) };
+  const res = await fetch(server.origin + '/api/workspace', { method: 'PUT', headers, body: JSON.stringify({ state: { version: 1, trees: [tree], prefs: {} }, expectedRevision: ws.revision, clientKey: 'seed-b', expectedSubject: ws.subject }) });
+  assert.equal(res.status, 200, await res.text());
+  await server.publish({ subjectId: 'subject-b', treeId: tree.id, shareId: SHARE_B });
+}
+const FEED = [0, 1].map((i) => ({ id: 'bb-moment-' + i, shareId: SHARE_B, treeTitle: '무대에서 웃던 날', owner: { handle: 'tester_b' }, videoId: VIDEO, title: '영상 ' + i, note: '눈이 마주쳤어 ' + i, startSeconds: 10 * i + 1, endSeconds: 10 * i + 5 }));
+// 누름 칸 44 · 화면 밖 · 잘린 단추 글 · 가로 넘침
+const layout = (p, sel) => p.evaluate((sel) => {
+  const root = document.querySelector(sel), bad = [];
+  for (const e of root.querySelectorAll('button,a,input,textarea')) {
+    if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') continue;
+    const r = e.getBoundingClientRect(), a = getComputedStyle(e, '::after'), grown = a.content !== 'none' && a.position === 'absolute', name = (e.id || e.className) + ' ' + e.textContent.slice(0, 12);
+    if (Math.max(r.width, grown ? parseFloat(a.width) || 0 : 0) < 43.5 || Math.max(r.height, grown ? parseFloat(a.height) || 0 : 0) < 43.5) bad.push('작다 ' + name);
+    let rolls = false;
+    for (let q = e.parentElement; q && q !== root; q = q.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(q).overflowX)) rolls = true;
+    if (!rolls && (r.left < -1 || r.right > innerWidth + 1)) bad.push('밖 ' + name);
+    if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 2) bad.push('잘림 ' + name);
+  }
+  if (root.scrollWidth > root.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1) bad.push('가로 넘침');
+  return bad;
+}, sel);
+async function everySize(p, sel, where) {
+  for (const [width, height] of SIZES) {
+    await p.setViewportSize({ width, height }); await p.waitForTimeout(180);
+    assert.deepEqual(await layout(p, sel), [], where + ' ' + width + 'x' + height);
+  }
+}
+const typeLink = async (p) => { await p.locator('#address').fill('https://youtu.be/' + VIDEO); await p.waitForFunction(() => !document.getElementById('whole').disabled, null, { timeout: 15000 }); };
+const askOpen = (p) => p.waitForFunction(() => !document.getElementById('capSay').hidden && !document.getElementById('detail').hidden, null, { timeout: 15000 });
+const pressed = (p) => p.locator('#pick button[aria-pressed=true]').count();
+// 서버에 실제로 남은 것: 순간의 글과 느낌 표식(shape). 4.1 의 감정 칸은 서버가 빈 값을 '설렘'으로 채우므로 고름의 잣대로 쓰지 않는다.
+async function stored(server) {
+  const headers = { cookie: 'lt5test=subject-a' };
+  const state = (await (await fetch(server.origin + '/api/workspace?features=bound-writes,delta-writes', { headers })).json()).state;
+  const rows = [];
+  for (const tree of state?.trees || []) {
+    const got = await (await fetch(server.origin + '/api/v5/tree-extras?treeId=' + tree.id, { headers })).json();
+    for (const m of tree.moments) rows.push({ note: m.note, shape: got.extras?.moments?.[m.id]?.shape ?? null });
+  }
+  return rows;
+}
+
+test('#3063 5.1 손님이 [나의 공간]을 누르면 가입 창, 들어오면 나의 공간이고 첫 화면은 담는 길이다', SKIP, async (t) => {
+  const { server, browser } = await begin(t);
+  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' }), p = await ctx.newPage();
+  await p.goto(server.origin + '/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up'));
+  await p.locator('#menu [data-do=space]').click();
+  assert.deepEqual(await p.evaluate(() => [document.getElementById('join').open, document.getElementById('space').hidden]), [true, true], '가입 창이 나오고 나의 공간은 아직 없다');
+  await p.locator('#join [data-who]').first().click(); await up(p); await p.locator('#spStart').waitFor();
+  assert.equal(new URL(p.url()).pathname, '/v51/space', '들어온 뒤 나의 공간');
+  assert.deepEqual(await p.evaluate(() => [document.querySelector('.spName').textContent, document.getElementById('spShelf').hidden, document.getElementById('spBar').hidden, document.querySelectorAll('#spStart .spWay').length]), ['tester_a', true, true, 2], '빈 책장 대신 담는 두 길');
+  await everySize(p, '#space', '빈 나의 공간');
+  await p.locator('#spStart .spWay').nth(1).click(); await p.locator('#bring').waitFor();
+  await p.keyboard.press('Escape'); await p.locator('#bring').waitFor({ state: 'hidden' });
+  await p.locator('#spStart .spWay').first().click(); await p.locator('#address').waitFor();
+});
+
+test('#3063 5.1 담은 뒤 느낌: 채워 두지 않고, 안 고르면 빈 값, 고르면 그 느낌이 서버에 남는다', SKIP, async (t) => {
+  const { server, browser } = await begin(t);
+  const dev = await device(browser, server.origin, { width: 390 }), p = dev.p;
+  await spaceOpen(dev); await p.locator('#spStart .spWay').first().click(); await typeLink(p);
+  await p.locator('#whole').click(); await askOpen(p);
+  assert.equal(await pressed(p), 0, '미리 고른 느낌이 없다');
+  assert.equal(await p.locator('#save').textContent(), '건너뛰기');
+  assert.deepEqual(await stored(server), [{ note: '', shape: '' }], '묻기 전에 이미 담겼고 느낌은 빈 값이다');
+  await everySize(p, '#composer', '담은 뒤 느낌');
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator('#save').click(); await p.waitForFunction(() => document.getElementById('detail').hidden);
+  assert.deepEqual(await stored(server), [{ note: '', shape: '' }], '건너뛰어도 그대로');
+  // 구간으로 담을 때도 채워 두지 않는다. 설렘은 고른 때에만 하트다.
+  await p.waitForFunction(() => !document.getElementById('tap').disabled); await p.locator('#tap').click();
+  assert.equal(await pressed(p), 0, '[여기] 에서도 미리 고르지 않는다');
+  await everySize(p, '#composer', '구간 고르기');
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator('#pick button').first().click(); await p.locator('#sentence').fill('여기서 멈췄어');
+  await p.locator('#save').click(); await p.waitForFunction(() => document.getElementById('detail').hidden);
+  const rows = await stored(server);
+  assert.deepEqual(rows.map((r) => r.note), ['', '여기서 멈췄어']);
+  assert.equal(rows[0].shape, '', '먼저 담은 순간은 고르지 않은 채다');
+  assert.ok(rows[1].shape, '설렘을 고른 순간은 표식이 있다');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3063 5.1 담지 못하면 사실대로 알리고 [다시 시도], 고른 느낌과 글은 남고 두 번 담기지 않는다', SKIP, async (t) => {
+  let broken = false;
+  const { server, browser } = await begin(t, { fail: (path, method) => broken && method !== 'GET' && (path.startsWith('/api/workspace') || path === '/api/v5/tree-extras') ? 503 : 0 });
+  const dev = await device(browser, server.origin, { width: 390 }), p = dev.p;
+  await spaceOpen(dev); await p.locator('#spStart .spWay').first().click(); await typeLink(p);
+  broken = true; await p.locator('#whole').click();
+  await p.locator('#capWhy button').waitFor({ timeout: 20000 });
+  assert.match(await p.locator('#capWhy').innerText(), /담지 못했어요/);
+  assert.deepEqual(await stored(server), []);
+  assert.deepEqual(await layout(p, '#composer'), []);
+  broken = false; await p.locator('#capWhy button').click(); await askOpen(p);
+  assert.equal((await stored(server)).length, 1, '다시 시도로 하나만 담겼다');
+  await p.locator('#pick button').nth(3).click(); await p.locator('#sentence').fill('쓰던 글');
+  broken = true; await p.locator('#save').click(); await p.locator('#capWhy button').waitFor({ timeout: 20000 });
+  assert.deepEqual([await p.locator('#sentence').inputValue(), await pressed(p)], ['쓰던 글', 1], '글과 느낌이 남았다');
+  broken = false; await p.locator('#capWhy button').click(); await p.waitForFunction(() => document.getElementById('detail').hidden);
+  const rows = await stored(server);
+  assert.equal(rows.length, 1); assert.equal(rows[0].note, '쓰던 글'); assert.ok(rows[0].shape);
+});
+
+test('#3063 5.1 나의 공간: 머리 · 책장 · 이어 담기 · 오늘 담은 것', SKIP, async (t) => {
+  const { server, browser } = await begin(t);
+  await seedB(server);
+  const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p;
+  await spaceOpen(dev);
+  await p.evaluate(async (V) => {
+    for (const [name, n] of [['가 트리', 1], ['아주 길고 긴 이름이 붙은 트리는 어디서 잘릴까요', 3], ['나 트리', 2]]) await account.save({ name, skin: 'mind', moments: Array.from({ length: n }, (_, i) => ({ momentKey: newKey(), id: V, start: i, hit: i + 1, end: i + 3, whole: false, out: false, note: '순간' + i, memo: '', shape: '', vertical: false, videoTitle: '영상' })) });
+    await account.follow('tester_b', true); await Store.load(); Space.draw();
+  }, VIDEO);
+  await p.waitForFunction(() => [...document.querySelectorAll('.spCount strong')].map((e) => e.textContent).join() === '0,1');
+  await everySize(p, '#space', '내 트리');
+  await p.locator('#spBar .swap').first().locator('button').nth(1).click();
+  assert.equal(await p.locator('#spShelf .spBook').count(), 3); assert.equal(await p.locator('#plots').isVisible(), false);
+  await p.locator('.spSort button').nth(2).click();
+  assert.deepEqual(await p.locator('.spBook small').allTextContents(), ['순간 3', '순간 2', '순간 1'], '많은 순');
+  await everySize(p, '#space', '책장');
+  await p.locator('.spCount').nth(1).click(); await p.locator('#spFolk .spRow').waitFor();
+  assert.equal(await p.evaluate(() => document.getElementById('spFolk').contains(document.activeElement)), true, '초점이 창 안으로');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.evaluate(() => document.activeElement === document.querySelectorAll('.spCount')[1]), true, '연 단추로');
+  // 이어 담기: 고른 트리에 담기고 새 트리가 생기지 않는다. 처음 담은 것과 더 담은 것을 서버의 때로 가른다.
+  await p.waitForTimeout(1200); await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate(() => Composer.open());
+  await p.locator('#capInto button', { hasText: '가 트리' }).click();
+  assert.equal(await p.locator('#capInto button', { hasText: '가 트리' }).getAttribute('aria-pressed'), 'true');
+  await everySize(p, '#composer', '이어 담기'); await p.setViewportSize({ width: 390, height: 844 });
+  await typeLink(p); await p.locator('#whole').click(); await askOpen(p); await p.locator('#save').click(); await p.locator('#close').click();
+  const now = await p.evaluate(async () => { await Store.load(); return Store.trees.map((t) => [t.name, t.moments.length, Newly.of(t).length]).sort(); });
+  assert.deepEqual(now, [['가 트리', 2, 1], ['나 트리', 2, 0], ['아주 길고 긴 이름이 붙은 트리는 어디서 잘릴까요', 3, 0]]);
+  const key = await p.evaluate(() => Store.trees.find((t) => t.name === '가 트리').key);
+  await dev.go('/v51/tree?t=' + key); await p.locator('#seeNew').waitFor();
+  assert.equal(await p.locator('#seeNew').textContent(), '오늘 담은 것 1');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3063 5.1 러비 한 명: 트리 · 멈춘 장면 · 팔로우 · 차단, 메모가 없으면 없다고 하고 못 읽으면 그렇게 말한다', SKIP, async (t) => {
+  let broken = '';
+  const { server, browser } = await begin(t, { moments: FEED, fail: (path) => broken && path.startsWith(broken) ? 503 : 0 });
+  await seedB(server);
+  const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p, memo = p.locator('#loveePage .loMemo');
+  broken = '/api/v5/tree-extras'; await dev.go('/v51/lovee?n=tester_b'); await up(p); await memo.locator('button').waitFor();
+  assert.match(await memo.innerText(), /확인하지 못했어요/, '못 읽은 것을 없다고 하지 않는다');
+  broken = ''; await memo.locator('button').click(); await p.waitForFunction(() => document.querySelector('.loMemo')?.textContent === '공개한 메모가 없어요');
+  assert.equal(await p.locator('#loveePage h1').textContent(), 'tester_b');
+  assert.equal(await p.locator('.loBody .loCard').count(), 1);
+  await everySize(p, '#loveePage', '러비 트리');
+  await p.locator('.loTabs button').nth(1).click(); assert.equal(await p.locator('.loScene').count(), 2);
+  await everySize(p, '#loveePage', '러비 장면'); await p.setViewportSize({ width: 1366, height: 900 });
+  const follow = p.locator('.loFollow button').first(); await follow.click();
+  await p.waitForFunction(() => document.querySelector('.loFollow button').getAttribute('aria-pressed') === 'true');
+  assert.match(await p.locator('.loCounts').textContent(), /팔로워 1/);
+  // 남의 트리에는 '오늘 담은 것'이 없고 더 담은 때도 오지 않는다
+  await p.locator('.loScene .loCard').first().click(); await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree);
+  assert.deepEqual(await p.evaluate(() => [document.getElementById('seeNew').hidden, TreePage.tree.moments.some((m) => 'put' in m)]), [true, false]);
+  await p.locator('#treeWho .whoGo').click(); await p.locator('.loveeTop').waitFor();
+  broken = '/api/public/people'; await dev.go('/v51/lovee?n=tester_b'); await p.locator('.loTrouble button').waitFor();
+  broken = ''; await p.locator('.loTrouble button').click(); await p.locator('.loveeTop').waitFor();
+  await dev.go('/v51/lovee?n=nobody_here'); await p.locator('.loAlone').waitFor(); await p.waitForFunction(() => /볼 수 있는 러비가 아니에요/.test(document.querySelector('.loAlone')?.textContent || ''));
+  await dev.go('/v51/lovee?n=tester_b'); await p.locator('.loveeTop').waitFor();
+  await p.locator('.loveeTop .sfDots').click(); await p.locator('#safe').getByRole('button', { name: /^차단/ }).click(); await p.locator('#ask .yes').click();
+  await p.waitForFunction(() => /가려 둔 러비예요/.test(document.querySelector('.loAlone')?.textContent || ''));
+  assert.equal(await p.locator('#loveePage .loCard').count(), 0, '차단하면 그 러비의 것이 바로 사라진다');
+});
+
+test('#3063 5 의 담기는 그대로다: 하트를 먼저 골라 두고 5.1 의 자리는 없다', SKIP, async (t) => {
+  const { server, browser } = await begin(t);
+  const dev = await device(browser, server.origin, { width: 390 }), p = dev.p;
+  await dev.go('/v5/space'); await up(p); await p.evaluate(() => Composer.open()); await typeLink(p); await p.locator('#tap').click();
+  assert.deepEqual(await p.evaluate(() => [!!document.getElementById('capSay'), !!document.getElementById('spMe'), !!document.getElementById('seeNew'), document.querySelector('#pick button').getAttribute('aria-pressed')]), [false, false, false, 'true']);
 });

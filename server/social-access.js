@@ -21,7 +21,7 @@ export function createSocialAccess({shareRepo, communityRepo, visibilityRepo, wo
     if (!stored) throw missingMoment();
     // #2351: 숨긴 순간은 공개 사본에서 빠지므로 공감·댓글·담기 복사가 그 순간을 찾지 못한다.
     const hiddenIds = await hiddenMomentIds(communityRepo, {productId, subjectId:share.subjectId, treeId:share.treeId});
-    try { return {share, tree:projectSharedTreeOnly(stored.doc, share.treeId, share.shareId, hiddenIds).tree}; }
+    try { return {share, tree:projectSharedTreeOnly(stored.doc, share.treeId, share.shareId, hiddenIds, null, share.mode === 'video').tree}; }
     catch (error) { if (error instanceof ApiError && error.status === 410) throw missingMoment(); throw error; }
   }
 

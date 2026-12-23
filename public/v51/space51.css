@@ -1,0 +1,82 @@
+/* 러브트리 5.1 — 나의 공간 머리 · 책장 · 첫 담기, 담기의 느낌, 러비 한 명 화면, 오늘 담은 것(#3063, 디자인 v7.3). 맨 뒤에 부른다. */
+/* ---------- 나의 공간 머리 ---------- */
+#spMe{display:flex;align-items:center;gap:16px;margin:0 10px 20px}
+#spMe .spFace{flex:none;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--brand,#ffe04d) 34%,transparent)}#spMe .spFace img{width:58px;height:58px;object-fit:contain}
+#spMe .spWords{min-width:0;flex:1}#spMe .spName{display:block;font-size:24px;font-weight:820;letter-spacing:-.045em;overflow-wrap:anywhere;line-height:1.2}
+#spMe .spCounts{display:flex;flex-wrap:wrap;gap:0 18px}
+#spMe .spCount{display:flex;align-items:center;gap:6px;min-width:44px;min-height:44px;font-size:16px;font-weight:640;color:var(--soft)}#spMe .spCount[hidden]{display:none}#spMe .spCount strong{color:var(--ink);font-weight:800}#spMe .spCount:hover{color:var(--ink)}
+#space h1{flex:none;white-space:nowrap}#space .head-acts{min-width:0}
+#mates .mate .go{min-height:44px}#mates .mate .off{width:44px;height:44px;display:grid;place-items:center}
+#spBar{display:flex;flex-wrap:wrap;gap:10px;margin:0 10px 20px}#spBar[hidden],#spShelf[hidden],#spStart[hidden],#plots[hidden]{display:none}
+#spBar .swap,.loTabs{display:inline-flex;gap:4px;padding:0;max-width:100%;background:none;border:0}
+#spBar .swap button,.loTabs button{height:auto;min-height:44px;min-width:44px;padding:4px 15px;border-radius:22px;font-size:15.5px;font-weight:720;color:color-mix(in srgb,var(--ink) 72%,var(--bg));white-space:normal}
+#spBar .swap [aria-pressed=true],.loTabs [aria-pressed=true]{color:var(--ink);background:var(--hush2)}
+#spBar .spSort{margin-left:auto}#spBar .spSort button{padding-inline:11px;font-size:14.5px}
+.plot .spToday{color:var(--ink);font-weight:720}
+/* ---------- 책장: 칸마다 아래 선이 이어져 한 단이 된다 ---------- */
+#spShelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));row-gap:30px;padding:0 10px 12px}
+.spBook{white-space:normal;display:grid;grid-template-rows:auto auto auto;align-content:start;justify-items:center;min-width:0;padding:0 10px;text-align:center}
+.spBook .spCover{position:relative;width:100%;max-width:132px;aspect-ratio:3/4;border-radius:4px 9px 9px 4px;overflow:hidden;background:var(--tone);box-shadow:inset 9px 0 0 var(--tone),0 7px 14px #0003;transition:translate .2s}
+.spBook .spCover:before{content:"";position:absolute;z-index:1;inset:0 auto 0 0;width:11px;background:linear-gradient(90deg,var(--tone) 72%,#0004)}
+.spBook .spCover img{width:100%;height:100%;object-fit:cover}
+.spBook:hover .spCover{translate:0 -4px}
+.spBook strong{width:calc(100% + 20px);margin-top:0;padding:14px 10px 0;border-top:9px solid color-mix(in srgb,var(--ink) 16%,var(--bg));font-size:15.5px;font-weight:740;letter-spacing:-.04em;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.spBook small{color:var(--soft);font-size:14px;margin-top:2px}
+/* ---------- 아직 트리가 없을 때 ---------- */
+#spStart{margin:26px auto 40px;max-width:760px;text-align:center}
+#spStart h2{margin:0;font-size:clamp(22px,2.4vw,32px);font-weight:820;letter-spacing:-.05em;line-height:1.3;word-break:var(--wrap,keep-all)}#spStart>p{margin:8px 0 22px;color:var(--soft);font-size:16px;line-height:1.5;word-break:var(--wrap,keep-all)}
+.spWays{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.spWay{display:grid;justify-items:center;align-content:center;gap:6px;min-height:168px;padding:20px 16px;border-radius:24px;background:var(--card);white-space:normal}
+.spWay i{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--brand,#ffe04d);color:#1c1a10}.spWay b{font-size:18px;font-weight:780;letter-spacing:-.04em}.spWay small{color:var(--soft);font-size:14.5px;line-height:1.4;word-break:var(--wrap,keep-all)}
+.spWay:hover{background:var(--hush2)}
+/* ---------- 팔로워 · 팔로우 목록 ---------- */
+#spFolk{width:min(400px,92vw)}#spFolk .x{width:44px;height:44px}
+.spList{display:grid;gap:2px;width:100%;margin-top:8px}.spRow{display:flex;align-items:center;gap:12px;min-height:56px;padding:4px 8px;border-radius:16px;text-align:left;font-size:17px;font-weight:700;overflow-wrap:anywhere}.spRow:hover{background:var(--hush)}.spRow .avatar{width:44px;height:44px;font-size:19px}
+.spSay{margin:14px 0;color:var(--soft);font-size:16px}.spSay button{min-height:44px;color:var(--ink)}
+/* ---------- 담기: 느낌과 한 줄 ---------- */
+#pick.capFeels{flex-wrap:wrap;gap:8px}
+#pick.capFeels button{display:inline-flex;align-items:center;gap:7px;width:auto;aspect-ratio:auto;min-width:44px;min-height:44px;padding:0 13px;border-radius:22px;border:1.5px solid color-mix(in srgb,var(--ink) 22%,transparent);font-size:16px;font-weight:700;color:var(--ink)}
+#pick.capFeels i{flex:none;width:13px;height:13px;border-radius:50%}
+#pick.capFeels [aria-pressed=true]{border-color:var(--ink);background:color-mix(in srgb,var(--chosen) 34%,transparent)}
+#hitMark .capDot{display:block;width:78%;aspect-ratio:1;margin:11%;border-radius:50%;box-shadow:0 0 0 2px var(--bg)}
+#capSay{margin:0;font-size:20px;font-weight:780;letter-spacing:-.045em;line-height:1.35;word-break:var(--wrap,keep-all)}
+#capWhy{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;margin:0 0 12px;color:var(--warn);font-size:16px;font-weight:660;line-height:1.4;flex:none;max-width:520px}#capWhy[hidden],#capSay[hidden],#capInto[hidden],#scene #undo[hidden]{display:none}
+#scene #capWhy button{min-height:44px;min-width:44px;padding:0 16px;border-radius:22px;background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink);font-size:15.5px}
+#composer #memo{min-height:44px}#scene #save{min-height:44px}#scene #buttons #undo{min-width:44px;min-height:44px}
+#capInto{width:100%;min-width:0}#capInto>b{display:block;margin-bottom:8px;color:var(--soft);font-size:15px;font-weight:680}
+.capTrees{display:flex;gap:8px;overflow-x:auto;padding:3px;scrollbar-width:thin;justify-content:safe center}
+#scene .capTrees button{flex:none;gap:8px;min-height:44px;max-width:210px;padding:3px 14px 3px 4px;border-radius:14px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-size:15px;font-weight:680}
+.capTrees img{flex:none;width:58px;height:36px;border-radius:10px;object-fit:cover;background:#26292a}.capTrees span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#scene .capTrees [aria-pressed=true]{background:var(--lemon);color:var(--on)}
+/* ---------- 오늘 담은 것 ---------- */
+#seeTop #seeNew{position:relative}#seeTop #seeNew:after{content:"";position:absolute;inset:-6px -2px}#seeNew[hidden]{display:none}
+.putToday{display:inline-block;margin-right:7px;padding:1px 8px;border-radius:8px;background:var(--brand,#ffe04d);color:#1c1a10;font-size:12.5px;font-weight:760;font-style:normal;vertical-align:1px}
+/* ---------- 러비 한 명 ---------- */
+#loveePage{position:absolute;inset:64px 0 0;overflow-y:auto;overflow-x:hidden;padding:0 max(22px,2.4vw) 40px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;background:var(--bg)}#loveePage[hidden]{display:none}
+.loTop{display:flex;align-items:center;gap:6px;margin:12px 0}.loTop b{font-size:20px;font-weight:780;letter-spacing:-.045em}.loBack{flex:none;width:44px;height:44px;border-radius:50%;font-size:28px;line-height:1}.loBack:hover{background:var(--hush)}
+.loBanner{height:clamp(130px,26vh,280px);border-radius:26px;overflow:hidden;background:#26292a}.loBanner img{width:100%;height:100%;object-fit:cover}.loBanner.bare{background:var(--hush);height:90px}
+#loveePage .loveeTop{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:16px 4px 0}
+#loveePage .loveeTop>.avatar{width:68px;height:68px;font-size:29px}.loNames{flex:1;min-width:120px}.loNames h1{font-size:24px;font-weight:820;letter-spacing:-.045em;overflow-wrap:anywhere;line-height:1.2}.loNames p{margin:3px 0 0;color:var(--soft);font-size:15.5px}.loNames .loBio{color:var(--ink);overflow-wrap:anywhere}
+.loFollow>button{height:44px;padding:0 22px;font-size:16px}#loveePage .sfDots{position:static;flex:none;min-width:44px;min-height:44px}
+.loMemo{margin:12px 4px 14px;color:var(--soft);font-size:15.5px}
+.loBody{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:22px 18px;margin-top:14px}
+.loScene{position:relative;min-width:0}.loCard{display:grid;align-content:start;width:100%;min-width:0;text-align:left;gap:2px;white-space:normal}
+.loPic{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#26292a;margin-bottom:6px}.loPic img{width:100%;height:100%;object-fit:cover}.loPic em{position:absolute;left:8px;bottom:8px;padding:2px 8px;border-radius:8px;background:#000c;color:#fff;font-size:13px;font-style:normal;font-weight:680}
+.loCard strong{font-size:16.5px;font-weight:740;letter-spacing:-.04em;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}.loCard small{color:var(--soft);font-size:14px;overflow:hidden;text-overflow:ellipsis}.loNote{margin:4px 0 0;font-size:14.5px;line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+#loveePage .loScene>.sfDots{position:absolute;right:2px;top:2px;color:#fff;background:radial-gradient(circle,#000b 16px,#0000 17px)}
+.loAlone{grid-column:1/-1;display:grid;justify-items:center;gap:10px;padding:40px 0;color:var(--soft);font-size:17px;text-align:center}.loAlone p{margin:0}.loAlone button{min-height:44px;color:var(--ink)}
+.loTrouble{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;color:var(--soft);font-size:15px}.loTrouble button{min-height:44px;color:var(--ink)}
+#treeWho .whoGo{min-height:44px;min-width:44px;margin:-10px 0;padding:0 4px;color:inherit;font:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:4px}#treeWho .whoGo:hover{color:var(--ink)}
+@media(min-width:1900px){#loveePage{inset:76px 0 0}}
+@media(max-width:760px){
+ #spMe{margin:0 5px 14px;gap:12px}#spMe .spFace{width:60px;height:60px}#spMe .spFace img{width:48px;height:48px}#spMe .spName{font-size:21px}
+ #spBar{margin:0 0 16px;gap:4px}#spBar .swap button{padding-inline:12px}
+ #spShelf{grid-template-columns:repeat(3,minmax(0,1fr));padding:0 0 12px;row-gap:22px}.spBook{padding:0 7px}.spBook strong{width:calc(100% + 14px);padding:10px 7px 0;font-size:14.5px}
+ #loveePage{inset:56px 0 var(--foot);padding:0 16px 24px;scrollbar-width:none}.loBanner{height:150px;margin:0 -16px;border-radius:0}#loveePage .loveeTop{margin:14px 0 0}#loveePage .loveeTop>.avatar{width:56px;height:56px;font-size:24px}#loveePage .loveeTop{gap:8px 10px}#loveePage .loNames{min-width:70px}.loNames h1{font-size:20px}.loFollow>button{padding:0 14px;font-size:15px}
+ .loBody{grid-template-columns:1fr 1fr;gap:18px 12px}.loMemo{margin-inline:0}.typing #loveePage{bottom:0}
+}
+@media(max-width:480px){.spWays{grid-template-columns:1fr}.spWay{min-height:132px}#pick.capFeels button{padding:0 11px;font-size:15.5px}}
+@media(orientation:portrait) and (max-height:700px){#composer #detail{gap:8px}#composer #sentence{height:48px;min-height:0}}
+@media(max-height:550px) and (orientation:landscape){.loBanner{height:96px}#capSay{font-size:17px}#pick.capFeels{gap:6px}}
+
+@media(max-width:350px){#loveePage .loveeTop{gap:6px}#loveePage .loveeTop>.avatar{width:48px;height:48px;font-size:21px}}
