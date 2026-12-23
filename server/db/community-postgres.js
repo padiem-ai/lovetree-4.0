@@ -6,7 +6,7 @@ import { reportTargetKind } from '../report-target-kind.js';
 import { DELETED_COMMENT_SUBJECT } from './account-postgres.js';
 import { deletedCommentVisibleSql } from './comment-restore-sql.js';
 import {lockFollowPair} from './follows-postgres.js';
-import { countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
+import { countedActorSql, countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
 import { createDiscoverProjectionRepo } from './discover-projection-postgres.js';
 import { ApiError } from '../errors.js';
 import { createWorkspaceRepo } from './postgres.js';
@@ -320,6 +320,56 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const counts={};
    for(const row of rows)counts[row.target_id]=Number(row.n);
    return counts;
+  },
+  // #3063: 순위가 쓰는 기간별 합계 — 새 표·칸·색인 없이 기존 반응·투표·팔로우 표만 읽는다.
+  // 기간은 서비스가 한국 시각 경계로 넘긴다. 기여자 거름은 ranking-policy-sql 한 벌을 따르고,
+  // 정지·탈퇴 대기 기여자의 몫은 공개 목록과 같이 뺀다.
+  async rankMomentHearts({productId,since=null,until=null}){
+   const {rows}=await pool.query(
+    `SELECT x.share_id, x.moment_id, count(*)::int AS n
+       FROM lovetree_community_reactions x
+      WHERE x.product_id=$1 AND x.target_kind='moment' AND x.kind='heart'
+        AND ($2::timestamptz IS NULL OR x.created_at >= $2)
+        AND ($3::timestamptz IS NULL OR x.created_at < $3)
+        AND NOT ${suspendedOwnerSql('x.product_id', 'x.subject_id')}
+        AND NOT ${pendingDeletionOwnerSql('x.product_id', 'x.subject_id')}
+        AND ${countedActorSql(hasRealCustomers, 'x', 'subject_id')}
+      GROUP BY x.share_id, x.moment_id`,
+    [productId,since,until]
+   );
+   return rows.map(row=>({shareId:row.share_id,momentId:row.moment_id,hearts:Number(row.n)||0}));
+  },
+  async rankTreeVotes({productId,since=null,until=null}){
+   const {rows}=await pool.query(
+    `SELECT v.target_id, count(*)::int AS n
+       FROM lovetree_community_votes v
+      WHERE v.product_id=$1 AND v.target_kind='tree' AND v.counted
+        AND ($2::timestamptz IS NULL OR v.voted_at >= $2)
+        AND ($3::timestamptz IS NULL OR v.voted_at < $3)
+        AND NOT ${suspendedOwnerSql('v.product_id', 'v.subject_id')}
+        AND NOT ${pendingDeletionOwnerSql('v.product_id', 'v.subject_id')}
+        AND ${countedActorSql(hasRealCustomers, 'v', 'subject_id')}
+      GROUP BY v.target_id`,
+    [productId,since,until]
+   );
+   return rows.map(row=>({shareId:row.target_id,votes:Number(row.n)||0}));
+  },
+  async rankFollowCounts({productId,since=null,until=null,viewerSubjectId=null}){
+   const {rows}=await pool.query(
+    `SELECT f.followee_subject_id, count(*)::int AS n
+       FROM lovetree_community_follows f
+      WHERE f.product_id=$1
+        AND ($2::timestamptz IS NULL OR f.created_at >= $2)
+        AND ($3::timestamptz IS NULL OR f.created_at < $3)
+        AND NOT ${blockedPairSql('f.product_id', 'f.follower_subject_id', 'f.followee_subject_id')}
+        AND NOT ${suspendedOwnerSql('f.product_id', 'f.follower_subject_id')}
+        AND NOT ${pendingDeletionOwnerSql('f.product_id', 'f.follower_subject_id')}
+        AND ($4::text IS NULL OR NOT ${blockedPairSql('f.product_id', '$4', 'f.follower_subject_id')})
+        AND ${countedActorSql(hasRealCustomers, 'f', 'follower_subject_id')}
+      GROUP BY f.followee_subject_id`,
+    [productId,since,until,viewerSubjectId||null]
+   );
+   return rows.map(row=>({subjectId:row.followee_subject_id,followers:Number(row.n)||0}));
   },
   async setReaction({productId,shareId,subjectId,enabled,kind='heart'}){
    // 트리 단위 행만 다룬다(대상 칸 기본값 'tree'·moment_id='') — 순간 반응 행은 moment-community-postgres.js 가 맡는다.

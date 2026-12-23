@@ -1524,7 +1524,8 @@ test('#1356 내 순간 API: 로그인 필수·subjectId 인자 무시·공개 �
   const pub=await d.service.moments({limit:30});
   assert.ok(!pub.items.some(i=>i.title==='비공개 쇼츠'),'공개 목록에는 비공개 트리가 나오지 않는다');
   assert.deepEqual(Object.keys(res.body.items[0]).sort(),MY_MOMENT_KEYS);
-  assert.deepEqual(Object.keys(pub.items[0]).sort(),MY_MOMENT_KEYS);
+  // #3063: 공개 순간 목록은 이미 읽은 담은 때(createdAt)를 함께 내려준다 — 내 순간 목록 모양은 그대로다.
+  assert.deepEqual(Object.keys(pub.items[0]).sort(),[...MY_MOMENT_KEYS,'createdAt'].sort());
   const one=await call(handle,'GET',path,{account:'alice',query:'limit=1'});
   assert.equal(one.body.items.length,1);
   assert.equal(one.body.total,3);

@@ -437,6 +437,54 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    }
    return counts;
   },
+  // #3063: 순위 기간 합계 — PostgreSQL 저장소와 같은 규칙(기간·제재·탈퇴 대기·차단·AI 정책).
+  async rankMomentHearts({productId,since=null,until=null}){
+   const start=since?Date.parse(since):-Infinity,end=until?Date.parse(until):Infinity;
+   const counts=new Map();
+   for(const value of momentReactions){
+    const [p,shareId,momentId,subjectId,kind='heart']=value.split('\0');
+    if(p!==productId||kind!=='heart')continue;
+    const at=Date.parse(momentReactionTimes.get(value)??'');
+    if(!Number.isFinite(at)||at<start||at>=end)continue;
+    if(isPublicSuspendedOwner(productId,subjectId))continue;
+    if(pendingDeletions.has(key(productId,subjectId)))continue;
+    if(hasRealCustomers&&roleFor&&await roleFor({productId,subjectId})===ROLE_AI_CUSTOMER)continue;
+    const group=key(shareId,momentId);
+    counts.set(group,(counts.get(group)||0)+1);
+   }
+   return [...counts].map(([group,hearts])=>{const [shareId,momentId]=group.split('\0');return {shareId,momentId,hearts};});
+  },
+  async rankTreeVotes({productId,since=null,until=null}){
+   const start=since?Date.parse(since):-Infinity,end=until?Date.parse(until):Infinity;
+   const counts={};
+   for(const row of votes.values()){
+    if(row.productId!==productId||row.targetKind!=='tree'||row.counted===false)continue;
+    const at=Date.parse(row.votedAt);
+    if(!(at>=start&&at<end))continue;
+    if(isPublicSuspendedOwner(productId,row.subjectId))continue;
+    if(pendingDeletions.has(key(productId,row.subjectId)))continue;
+    if(hasRealCustomers&&roleFor&&await roleFor({productId,subjectId:row.subjectId})===ROLE_AI_CUSTOMER)continue;
+    counts[row.targetId]=(counts[row.targetId]||0)+1;
+   }
+   return Object.entries(counts).map(([shareId,votes])=>({shareId,votes}));
+  },
+  async rankFollowCounts({productId,since=null,until=null,viewerSubjectId=null}){
+   const start=since?Date.parse(since):-Infinity,end=until?Date.parse(until):Infinity;
+   const counts={};
+   for(const [value,createdAt] of followNews){
+    const [p,follower,followee]=value.split('\0');
+    if(p!==productId)continue;
+    const at=Date.parse(createdAt);
+    if(!(at>=start&&at<end))continue;
+    if(isBlockedPair(productId,follower,followee))continue;
+    if(viewerSubjectId&&isBlockedPair(productId,viewerSubjectId,follower))continue;
+    if(isPublicSuspendedOwner(productId,follower))continue;
+    if(pendingDeletions.has(key(productId,follower)))continue;
+    if(hasRealCustomers&&roleFor&&await roleFor({productId,subjectId:follower})===ROLE_AI_CUSTOMER)continue;
+    counts[followee]=(counts[followee]||0)+1;
+   }
+   return Object.entries(counts).map(([subjectId,followers])=>({subjectId,followers}));
+  },
   async listFavorites({productId,subjectId}){
    const ids=[];
    for(const share of this.shares||[]){
