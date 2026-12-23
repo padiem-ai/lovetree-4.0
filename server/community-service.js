@@ -321,6 +321,9 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  const discoverScanCache=new Map(); // productId\0subjectId\0revision -> {scan,until}
  const discoverSummaryCache=new WeakMap(); // scan -> Map(summaryKey -> {summary,until})
  const discoverDerived=new WeakMap(); // summary -> {cards,previews}
+ // #3063: 순위 순간 목록도 같은 문서 판·짧은 보관을 따른다. 저장하는 것은 공개 투영의 순간 번호뿐이고,
+ // 보는 사람에 따라 달라지는 차단·가림·역할·공개 아이디는 매 요청 새로 고른 공개 목록에서 나온다.
+ const rankMomentIdsCache=new WeakMap(); // scan -> Map(treeId\0mode\0hiddenIds -> {ids,until})
  function cacheKeyOf(subjectId,revision){
   return productId+'\0'+subjectId+'\0'+Number(revision);
  }
@@ -492,22 +495,44 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   if(span==='all')return {since:null,until:null};
   return span==='today'?koreaDay(now()):koreaWeek(now());
  }
+ function rankMomentIdsFor(scan,share,hiddenSet,hiddenKey){
+  const key=[share.treeId,share.mode==='video'?'video':'memo',hiddenKey].join('\0');
+  let byKey=rankMomentIdsCache.get(scan);
+  if(byKey){
+   const hit=byKey.get(key);
+   if(hit){
+    if(now()<hit.until)return hit.ids;
+    byKey.delete(key);
+   }
+  }
+  const tree=projectSharedTreeFromScan(scan,share.treeId,share.shareId,hiddenSet&&hiddenSet.size?hiddenSet:null,null,share.mode==='video').tree;
+  const ids=tree.moments.map(moment=>moment.id);
+  if(!byKey){byKey=new Map();rankMomentIdsCache.set(scan,byKey);}
+  if(byKey.size>=DISCOVER_SUMMARY_MAX)byKey.delete(byKey.keys().next().value);
+  byKey.set(key,{ids,until:now()+DISCOVER_DERIVED_TTL_MS});
+  return ids;
+ }
  async function rankMoments({viewerSubjectId,span}){
   let started=rankClock();
   const shares=await rankPublicShares(viewerSubjectId);
   const hiddenByTree=await hiddenByTreeFor(shares);
-  const docs=new Map(),handles=new Map();
-  await primeDocuments(shares,docs);
+  const docs=new Map(),handles=new Map(),revisions=new Map();
+  await primeDiscoverDocuments(shares,docs,revisions);
   await primeHandles(shares.map(share=>share.subjectId),handles);
   const index=new Map();
   for(const share of shares){
-   let stored=docs.get(share.subjectId);
-   if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
-   if(!stored)continue;
-   let tree;
-   try{tree=sharedTreeFrom(stored.doc,share,hiddenByTree.get(`${share.subjectId}\0${share.treeId}`));}catch{continue;}
+   let scan=docs.get(share.subjectId);
+   if(scan===undefined){
+    const stored=await workspaceRepo.load({productId,subjectId:share.subjectId});
+    scan=scanForStored(share.subjectId,stored,revisions);
+    docs.set(share.subjectId,scan);
+   }
+   if(!scan)continue;
+   const hiddenSet=hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)||null;
+   let ids;
+   try{ids=rankMomentIdsFor(scan,share,hiddenSet,hiddenIdsKey(share,hiddenByTree));}catch{continue;}
    const handle=handles.get(share.subjectId)||'';
-   for(const moment of tree.moments)index.set(`${share.shareId}\0${moment.id}`,{shareId:share.shareId,momentId:moment.id,handle});
+   for(const momentId of ids)index.set(`${share.shareId}\0${momentId}`,{shareId:share.shareId,momentId,handle});
   }
   rankTimings.momentShares=rankClock()-started;
   started=rankClock();

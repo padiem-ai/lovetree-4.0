@@ -20,12 +20,13 @@ const WEEK = '2026-11-24T00:00:00.000Z';
 const OLD = '2026-11-20T00:00:00.000Z';
 const PHOTO = 'https://front.test/api/media/123e4567-e89b-42d3-a456-426614174000.jpg';
 
+const SHORTS = 'https://www.youtube.com/shorts/abcdefghijk';
 function treeOf(subject, extraCount = 1) {
   let tree = createTree({ subject, title: subject, note: '기록', emotion: '설렘', date: '2026-11-01', url: PHOTO }, TODAY);
   tree.title = subject;
   tree.moments[0].title = 'root';
   for (let i = 0; i < extraCount; i += 1) {
-    tree = addMoment(tree, { title: 'extra-' + i, note: '기록', emotion: '설렘', date: '2026-11-01', url: PHOTO }, tree.moments[0].id, TODAY);
+    tree = addMoment(tree, { title: 'extra-' + i, note: '기록', emotion: '설렘', date: '2026-11-01', url: SHORTS }, tree.moments[0].id, TODAY);
   }
   return tree;
 }
