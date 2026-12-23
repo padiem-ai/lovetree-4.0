@@ -35,7 +35,9 @@
 .index .canvas:not(.grown) .live.drag-preview{transition:none}
 .index .grown .page{opacity:0!important;transition:opacity .25s;pointer-events:none}
 .grown :is(.turns,.line){display:none}
-@container(max-width:560px){.turns{right:9px}.turns button{width:38px;height:38px}.index .turns{flex-direction:row;gap:5px}.index .turns button{width:34px;height:34px}.line{bottom:5px}/* #3063 v51 배치 12: 좁은 카드는 글이 윗줄(세 줄까지) · 친구와 넘기는 단추가 아랫줄 — 단추 자리(104px) 때문에 제목이 한 줄로 잘리지 않게 */.index .words{align-items:flex-start;padding:7px 12px;gap:8px}.index .words b{-webkit-line-clamp:3}.index .words .lemon{position:absolute;left:10px;bottom:10px;width:36px}.index .low .words{align-items:center;padding:0 104px 0 10px}.index .low .words .lemon{display:none}}
+@container(max-width:560px){.turns{right:9px;top:auto;bottom:8px;translate:none}.turns button{width:38px;height:38px}.index .turns{flex-direction:row;gap:5px}.index .turns button{width:34px;height:34px}.line{bottom:5px}/* #3063 v51 배치 12: 좁은 카드는 글이 윗줄(세 줄까지) · 친구와 넘기는 단추가 아랫줄 — 단추 자리(104px) 때문에 제목이 한 줄로 잘리지 않게 */.index .words{align-items:flex-start;padding:7px 12px;gap:8px}.index .words b{-webkit-line-clamp:3}.index .words .lemon{position:absolute;left:10px;bottom:10px;width:36px}.index .low .words{align-items:center;padding:0 104px 0 10px}.index .low .words .lemon{display:none}}
+/* #3063 v51 배치 12 후속: 좁은 카드의 윗줄 제목이 아랫줄 단추 자리까지 내려와 겹치지 않게 아랫줄 높이를 비운다. */
+@container(max-width:560px){.index .canvas:not(.low) .words{padding-bottom:52px}}
 /* 44px: v6.17 은 카드 넘김 단추가 43px · 38px · 34px, 닫기 단추가 38px 이었다(#3036). 둥근 단추도 네모 전체를 누름 칸으로 둔다. */
 .turns button,.index .turns button,.growTop button{width:44px;height:44px;position:relative}
 @container(max-width:560px){.turns button,.index .turns button{width:44px;height:44px}}
