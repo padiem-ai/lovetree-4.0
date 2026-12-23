@@ -579,3 +579,237 @@ test('#3063 5.1 달력·메모 한 줄·서른 순간: 일째와 그날 첫 영�
   assert.deepEqual(errors, [], '달력·메모·축하 화면 오류 0');
   await dev.ctx.close();
 });
+
+// #3063 날짜 메모지: 주인 달력에서만 붙이고 고치고 삭제한다(나만 봐요). 남의 트리·손님·예시에는 칸도 단추도 없다.
+test('#3063 날짜 메모지: 달력에서 붙이기·고치기·삭제, 실패 시 쓰던 글 유지, 하루 5장 안내, 남의 트리·손님·예시에 0, 360·390·768·1366', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  const marker = '날짜메모지비밀표시';
+  const key = await p.evaluate(async (VIDEO) => {
+    const at = new Date(); at.setHours(12, 0, 0, 0);
+    return (await account.save({ name: '날짜 메모지 시험', skin: 'mind', moments: [{ momentKey: 'dn-m-1', id: VIDEO, start: 1, hit: 2, end: 5, whole: false, out: false, note: '순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상', at: at.getTime() }] })).key;
+  }, VIDEO);
+  const saved = async () => p.evaluate(async (k) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(k))).json()).extras, key);
+  const until = async (ok, label) => { let v; for (let i = 0; i < 80; i += 1) { v = await saved(); if (ok(v)) return v; await new Promise((r) => setTimeout(r, 100)); } assert.fail(label + ': ' + JSON.stringify(v)); };
+  const wear = async (target, id) => {
+    await target.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, id);
+    await target.waitForFunction((id) => document.getElementById('treeShape').dataset.shape === id, id, { timeout: 5000 });
+    await target.waitForTimeout(150);
+  };
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await p.waitForTimeout(200);
+  await p.click('#seeBig');
+  await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
+  await wear(p, 'calendar');
+  const shape = p.locator('#treeShape');
+  await shape.locator('.dayMemo').waitFor({ timeout: 5000 });
+  assert.equal(await shape.locator('.dmOnly').textContent(), '나만 봐요', '날짜 메모지에는 나만 봐요라고 적는다');
+  assert.match(await shape.locator('.dmAdd').textContent(), /메모지 붙이기/, '메모지 붙이기 단추');
+  const date = await shape.locator('.dayMemo').getAttribute('data-date');
+  assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+
+  // 붙이기
+  await shape.locator('.dmAdd').click();
+  assert.equal(await shape.locator('.dmInput').getAttribute('maxlength'), '200', '한 장 200자');
+  await shape.locator('.dmInput').fill(marker);
+  await shape.locator('.dmSave').click();
+  await until((v) => v?.looks?.dayNotes?.[date]?.[0]?.t === marker, '붙이기 저장');
+  await shape.locator('.dayMemo .dnote p').filter({ hasText: marker }).waitFor({ timeout: 5000 });
+  assert.equal(await shape.locator('.dmCount').textContent(), '1 / 5');
+
+  // 고치기
+  await shape.locator('.dnote .dmEdit').first().click();
+  await shape.locator('.dmInput').fill('고친 ' + marker);
+  await shape.locator('.dmSave').click();
+  await until((v) => v?.looks?.dayNotes?.[date]?.[0]?.t === '고친 ' + marker, '고치기 저장');
+  assert.equal(await shape.locator('.dayMemo .dnote p').first().textContent(), '고친 ' + marker);
+
+  // 저장 실패: 쓰던 글이 그대로 남고, 서버 값도 그대로다.
+  const failPut = (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'no' } }) }) : route.continue();
+  await dev.ctx.route('**/api/v5/tree-extras*', failPut);
+  await shape.locator('.dnote .dmEdit').first().click();
+  const draft = '실패해도 남는 글';
+  await shape.locator('.dmInput').fill(draft);
+  await shape.locator('.dmSave').click();
+  await p.waitForFunction(() => /다시 시도해 주세요/.test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), null, { timeout: 5000 });
+  assert.equal(await shape.locator('.dmInput').inputValue(), draft, '저장에 실패하면 쓰던 글이 남는다');
+  assert.equal((await saved()).looks.dayNotes[date][0].t, '고친 ' + marker, '서버 값은 실패 전 그대로다');
+  await shape.locator('.dmCancel').click();
+  await dev.ctx.unroute('**/api/v5/tree-extras*', failPut);
+
+  // 한 장 200자를 넘기면 사실대로 알리고 저장하지 않는다.
+  await shape.locator('.dnote .dmEdit').first().click();
+  await shape.locator('.dmInput').evaluate((el) => { el.value = '가'.repeat(201); el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await shape.locator('.dmSave').click();
+  await p.waitForFunction(() => /200자/.test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), null, { timeout: 5000 });
+  assert.equal((await saved()).looks.dayNotes[date][0].t, '고친 ' + marker, '200자를 넘으면 저장하지 않는다');
+  await shape.locator('.dmCancel').click();
+
+  // 하루 5장까지: 다섯 장이면 여섯째는 사실대로 알리고 편집기를 열지 않는다.
+  for (let i = 2; i <= 5; i += 1) {
+    await shape.locator('.dmAdd').click();
+    await shape.locator('.dmInput').fill('메모지 ' + i);
+    await shape.locator('.dmSave').click();
+    await until((v) => (v?.looks?.dayNotes?.[date] || []).length === i, '메모지 ' + i + '장');
+    await p.waitForFunction((n) => document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmCount')?.textContent === n + ' / 5', i, { timeout: 5000 });
+  }
+  await shape.locator('.dmAdd').click();
+  await p.waitForFunction(() => /5장/.test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), null, { timeout: 5000 });
+  assert.equal(await shape.locator('.dmInput').count(), 0, '한도를 넘으면 편집기를 열지 않는다');
+  assert.equal(await shape.locator('.dayMemo .dnote').count(), 5, '다섯 장 그대로');
+
+  // 삭제
+  await shape.locator('.dnote .dmDel').first().click();
+  await until((v) => (v?.looks?.dayNotes?.[date] || []).length === 4, '삭제');
+  await p.waitForFunction(() => document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmCount')?.textContent === '4 / 5', null, { timeout: 5000 });
+
+  // 360·390·768·1366: 달력과 날짜 메모지가 넘치지 않고 단추가 44px 이상이다.
+  const fails = [];
+  for (const [width, height] of [[360, 740], [390, 844], [768, 1024], [1366, 768]]) {
+    await p.setViewportSize({ width, height });
+    await p.waitForTimeout(200);
+    const got = await p.evaluate(() => {
+      const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
+      const sec = root.querySelector('.dayMemo'), month = root.querySelector('.calMonth');
+      const boxes = [...root.querySelectorAll('.dmAdd,.dmEdit,.dmDel')].map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right, r.width, r.height]; });
+      const sr = sec?.getBoundingClientRect(), mr = month?.getBoundingClientRect();
+      const head = root.querySelector('.dmHead');
+      return { overflow: document.documentElement.scrollWidth - innerWidth, boxes, headOverflow: head ? head.scrollWidth - head.clientWidth : 0, inside: !!(sr && mr && sr.left >= mr.left - 1 && sr.right <= mr.right + 1) };
+    });
+    if (got.overflow > 1 || got.headOverflow > 1 || !got.inside || got.boxes.length < 3 || got.boxes.some((b) => b[0] < -1 || b[1] > width + 1 || b[2] < 43.5 || b[3] < 43.5)) fails.push([width, got]);
+  }
+  assert.deepEqual(fails, [], '네 너비 날짜 메모지: 넘침 0 · 단추 44px');
+
+  // 트리 전체 400장을 넘기면 사실대로 알리고 편집기를 열지 않는다.
+  await p.evaluate(async (key) => {
+    const map = {};
+    for (let d = 1; d <= 80; d += 1) {
+      const day = '2025-' + String(Math.floor((d - 1) / 28) + 1).padStart(2, '0') + '-' + String(((d - 1) % 28) + 1).padStart(2, '0');
+      map[day] = Array.from({ length: 5 }, (_, i) => ({ t: '가득 ' + d + '-' + i, c: i % 4 }));
+    }
+    await account.saveTreeExtrasStrict(key, { looks: { dayNotes: map } });
+  }, key);
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await p.waitForTimeout(200);
+  await p.click('#seeBig');
+  await p.waitForFunction(() => document.getElementById('treePage').classList.contains('bigStage'));
+  await wear(p, 'calendar');
+  await shape.locator('.dayMemo').waitFor({ timeout: 5000 });
+  await shape.locator('.dmAdd').click();
+  await p.waitForFunction(() => /400장/.test(document.querySelector('#treeShape').querySelector('.limeBox').shadowRoot.querySelector('.dmMsg')?.textContent || ''), null, { timeout: 5000 });
+  assert.equal(await shape.locator('.dmInput').count(), 0, '트리 전체가 400장이면 편집기를 열지 않는다');
+
+  // 남의 트리·손님·예시 트리에는 날짜 메모지 칸도 단추도 표시도 없다. (공유 서버 응답에도 표시 글이 없다)
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  const cover = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  const guestPage = await cover.newPage();
+  await guestPage.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); } catch {} });
+  const guestDev = { p: guestPage, ctx: cover, errors: [], go: (u) => guestPage.goto(server.origin + u, { waitUntil: 'load' }) };
+  const b = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
+  for (const [tag, v] of [['다른 회원', b], ['손님', guestDev]]) {
+    await v.go('/v51/tree?t=' + encodeURIComponent(shareId));
+    await v.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+    await v.p.waitForTimeout(200);
+    if (await v.p.locator('#treePage').evaluate((el) => !el.classList.contains('bigStage'))) await v.p.click('#seeBig');
+    await wear(v.p, 'calendar');
+    const hidden = await v.p.evaluate(() => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; return { memo: root.querySelectorAll('.dayMemo').length, add: root.querySelectorAll('.dmAdd').length, edit: root.querySelectorAll('.dmEdit').length, del: root.querySelectorAll('.dmDel').length, dot: root.querySelectorAll('.cd .nt').length }; });
+    assert.deepEqual(hidden, { memo: 0, add: 0, edit: 0, del: 0, dot: 0 }, tag + ': 날짜 메모지 칸·단추·표시 0');
+  }
+  await cover.close(); await b.ctx.close();
+  await dev.go('/v51/tree?g=s3');
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree, null, { timeout: 20000 });
+  await p.waitForTimeout(200);
+  if (await p.locator('#treePage').evaluate((el) => !el.classList.contains('bigStage'))) await p.click('#seeBig');
+  await wear(p, 'calendar');
+  assert.deepEqual(await p.evaluate(() => { const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot; return [root.querySelectorAll('.dayMemo').length, root.querySelectorAll('.dmAdd').length, root.querySelectorAll('.cd .nt').length]; }), [0, 0, 0], '예시 트리에는 날짜 메모지가 없다');
+});
+
+// #3063 날짜 메모지: 다른 기기에서 꾸미기를 바꿔도 서로 덮지 않고, 5·5.1 공유창은 날짜 메모지를 보내지 않는다.
+test('#3063 날짜 메모지: 다른 기기 꾸미기 저장과 날짜 메모지 저장이 서로를 지키고, 5·5.1 공유창 요청·저장 상태에 표시 글이 0이다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const a = await device(browser, server.origin, { width: 1366 });
+  const b = await device(browser, server.origin, { width: 1366 });
+  const marker = '다른기기날짜메모지';
+  const key = await a.p.evaluate(async (VIDEO) => {
+    const at = new Date(); at.setHours(12, 0, 0, 0);
+    return (await account.save({ name: '기기 사이 날짜 메모지', skin: 'mind', moments: [{ momentKey: 'dn-m-2', id: VIDEO, start: 1, hit: 2, end: 5, whole: false, out: false, note: '순간', memo: '', shape: '하트', vertical: false, videoTitle: '영상', at: at.getTime() }] })).key;
+  }, VIDEO);
+  const saved = async () => a.p.evaluate(async (k) => (await (await fetch('/api/v5/tree-extras?treeId=' + encodeURIComponent(k))).json()).extras, key);
+  const until = async (ok, label) => { let v; for (let i = 0; i < 80; i += 1) { v = await saved(); if (ok(v)) return v; await new Promise((r) => setTimeout(r, 100)); } assert.fail(label + ': ' + JSON.stringify(v)); };
+  const openOwn = async (v) => {
+    await v.go('/v51/tree?t=' + encodeURIComponent(key));
+    await v.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.key, null, { timeout: 20000 });
+    await v.p.waitForTimeout(200);
+    if (await v.p.locator('#treePage').evaluate((el) => !el.classList.contains('bigStage'))) await v.p.click('#seeBig');
+    await v.p.evaluate(() => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES.calendar.name).click(); });
+    await v.p.waitForFunction(() => document.getElementById('treeShape').dataset.shape === 'calendar', null, { timeout: 5000 });
+    await v.p.locator('.dayMemo').waitFor({ timeout: 5000 });
+  };
+
+  // A 가 메모지를 붙이기 전에 B 가 그 트리를 열어 꾸미기(보드 색)를 바꾼다.
+  await openOwn(a);
+  await b.go('/v51/tree?t=' + encodeURIComponent(key));
+  await b.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.key, null, { timeout: 20000 });
+  await b.p.waitForTimeout(200);
+  await b.p.evaluate(() => TreePage.look({ board: { tone: 7, words: [] } }));
+  await until((v) => v?.looks?.board?.tone === 7, 'B 꾸미기 저장');
+
+  // A 가 날짜 메모지를 붙인다: B 의 꾸미기가 남아야 한다.
+  const date = await a.p.locator('#treeShape .dayMemo').getAttribute('data-date');
+  await a.p.locator('#treeShape .dmAdd').click();
+  await a.p.locator('#treeShape .dmInput').fill(marker);
+  await a.p.locator('#treeShape .dmSave').click();
+  let ex = await until((v) => v?.looks?.dayNotes?.[date]?.[0]?.t === marker, 'A 날짜 메모지 저장');
+  assert.equal(ex.looks.board.tone, 7, 'A 가 날짜 메모지를 저장해도 B 의 꾸미기가 남는다');
+
+  // B 를 새로 열면 메모지가 보이고, 이제 B 가 꾸미기를 바꿔도 메모지가 남아야 한다.
+  await b.go('/v51/tree?t=' + encodeURIComponent(key));
+  await b.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.key, null, { timeout: 20000 });
+  await b.p.waitForTimeout(200);
+  await openOwn(b);
+  assert.equal(await b.p.locator('#treeShape .dayMemo .dnote p').first().textContent(), marker, 'B 도 주인이라 날짜 메모지를 본다');
+  await b.p.evaluate(() => TreePage.look({ board: { tone: 5, words: [] } }));
+  ex = await until((v) => v?.looks?.board?.tone === 5, 'B 꾸미기 두 번째 저장');
+  assert.equal(ex.looks.dayNotes[date][0].t, marker, 'B 가 꾸미기를 바꿔도 날짜 메모지가 남는다');
+
+  // A(메모지를 이미 든 창)가 다시 메모지를 더해도 B 의 새 꾸미기가 남는다.
+  await a.p.locator('#treeShape .dmAdd').click();
+  await a.p.locator('#treeShape .dmInput').fill('둘째 메모지');
+  await a.p.locator('#treeShape .dmSave').click();
+  ex = await until((v) => (v?.looks?.dayNotes?.[date] || []).length === 2, 'A 둘째 메모지 저장');
+  assert.equal(ex.looks.board.tone, 5, 'A 가 다시 메모지를 저장해도 B 의 새 꾸미기가 남는다');
+
+  // 5.1 공유창: 공유 상태 요청과 서버 저장에 날짜 메모지가 없다.
+  if (await a.p.locator('#treePage').evaluate((el) => el.classList.contains('bigStage'))) { await a.p.click('#seeBig'); await a.p.waitForTimeout(150); }
+  const sent = [];
+  a.p.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes('/api/v5/share-state')) sent.push(r.postData() || ''); });
+  await a.p.click('#treeSend');
+  await a.p.waitForFunction(() => { const d = document.getElementById('share'); return d && d.open && !d.classList.contains('busy'); }, null, { timeout: 15000 });
+  await a.p.waitForTimeout(250);
+  assert.ok(sent.length > 0, '공유 상태를 보냈다');
+  assert.ok(sent.every((s) => !s.includes(marker)), '5.1 공유창 요청 본문에 날짜 메모지 표시 글 0');
+  assert.equal(JSON.stringify(server.shareStateRepo.all()).includes(marker), false, '5.1 공유 상태 저장소에 표시 글 0');
+  assert.equal(JSON.stringify(server.shareStateRepo.all()).includes('dayNotes'), false, '5.1 공유 상태 저장소에 dayNotes 칸 0');
+  await a.p.evaluate(() => document.getElementById('share').close());
+
+  // 5 공유창: 같은 트리를 /v5/ 에서 열어 공유해도 날짜 메모지가 없다.
+  const sent5 = [];
+  a.p.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes('/api/v5/share-state')) sent5.push(r.postData() || ''); });
+  await a.go('/v5/tree?t=' + encodeURIComponent(key));
+  await a.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.key && typeof Share === 'object', null, { timeout: 20000 });
+  await a.p.waitForTimeout(300);
+  await a.p.click('#treeSend');
+  await a.p.waitForFunction(() => { const d = document.getElementById('share'); return d && d.open && !d.classList.contains('busy'); }, null, { timeout: 15000 });
+  await a.p.waitForTimeout(250);
+  assert.ok(sent5.length > 0, '5 공유 상태를 보냈다');
+  assert.ok(sent5.every((s) => !s.includes(marker)), '5 공유창 요청 본문에 날짜 메모지 표시 글 0');
+  assert.equal(JSON.stringify(server.shareStateRepo.all()).includes(marker), false, '5 공유 상태 저장소에 표시 글 0');
+  assert.equal(await a.p.evaluate(() => JSON.stringify(Share.plainLooks({ fold: { a: 'o' }, dayNotes: { '2026-12-05': [{ t: '표시', c: 0 }] } })).includes('dayNotes')), false, '5 plainLooks 에 dayNotes 칸 0');
+});

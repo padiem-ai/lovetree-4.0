@@ -1,5 +1,6 @@
 import {mount,swap} from './common.js';
 import {photo,esc} from '/v5/limone/views/kit.js';
+import {attachDayNotes} from './daynotes.js';
 // #3063 M4b: 5.1 달력. /v5/limone/views/calendar.js 를 뼈대로 쓰고 디자인 v6.24 의 달 칸 · D+n · 날 정하기/바꾸기/지우기 · 다시 붙이기를 얹었다. 날은 이미 있는 기념일 칸(anniversaryDate) 하나만 쓴다(looks.loveDay 를 따로 만들지 않는다).
 // 달력. 움직임의 원본: 37_기억달력_메모리패드 (updateMesh 272 · setBreaks 268 · resetMesh 289 · commitTear 312)
 // 종이는 가로 띠 열넷: 아래쪽일수록 손을 더 따라오고 가운데가 불룩해진다. 위쪽 실 열한 가닥이 잡은 데부터 끊어진다.
@@ -109,4 +110,5 @@ export function draw(host,tree,o){mount(host,tree,o,'calendar',({tile,selected,m
  }
  const pile=host.querySelector('.torn-pile'),again=host.querySelector('.untear');if(again)again.onclick=()=>pile.onclick();
  pile.onclick=()=>{const list=[...(tree.torn||[])];if(!list.length)return;const i=items.findIndex(m=>m.momentKey===list.at(-1));list.pop();keep(list);move(i<0?selected:i)}
+ attachDayNotes(host,tree,o,ctx,()=>draw(host,tree,o));
 })}
