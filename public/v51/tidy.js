@@ -136,7 +136,7 @@ const Tidy=(()=>{
   const rows=el('div','tdTags'),others=groups.filter(x=>x.key!==g.key);rows.append(...others.map(x=>{const b=button('tdTag','',()=>void merge(x));b.append(el('b','',tm.chipText(x)),el('small','',T('momentsN',x.count)));return b}));
   alarm.replaceChildren();status.replaceChildren();body.replaceChildren(say('sbLead',tm.chipText(g)+' · '+T('momentsN',g.count)),name,...(others.length?[el('h3','tdHead',T('td_mergeInto')),rows]:[]));body.scrollTop=0;foot.replaceChildren(button('line',T('goBack'),()=>draw()),go);name.focus({preventScroll:true})
  }
- // 들어가는 곳: 나의 공간(space51.js)과 트리의 ⋯(tree.js)
+ // 들어가는 곳: 나의 공간(space51.js). open(트리 번호) 로 부르면 그 트리를 펼친 채 열린다.
  const go=button('line small','',()=>void open());go.id='spTidy';
  return {open,go,on}
 })();

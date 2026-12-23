@@ -111,8 +111,8 @@ test('#3115 겹친 순간과 삭제: 묶음마다 하나는 남기고, 되돌리
   broken = 0; await press(p, '고른 순간 삭제'); await p.locator('#askYes').click(); await said(p, /순간 1개를 삭제했어요/); assert.equal((await trees(server))[0].moments.length, 3); assert.equal(await p.locator('.tdGroup').count(), 1);
   // 되돌리기도 실패를 사실대로, 다시 누르면 된다
   broken = 500; await p.locator('.tdSaid button').click(); await said(p, /되돌리지 못했어요/); broken = 0; await undo(p); assert.deepEqual(plain(await trees(server)), was); assert.deepEqual([(await values(server, 'tidyTreeA')).moments['tidy-a1']].map((x) => [x.memo, x.shape]), [['남길 메모', '하트']]);
-  // 트리 화면의 ⋯ 에서도 그 트리를 펼친 채 열리고, 정리한 뒤 그 화면도 바뀐다
-  await dev.go('/v51/tree?t=tidyTreeA'); await until(p, () => !!TreePage.tree?.key); await p.locator('#seeMenu').click(); await p.locator('#momentMenu button', { hasText: '한꺼번에 정리' }).click(); await p.locator('.tdTree[open] summary b', { hasText: '첫 트리' }).waitFor();
+  // 트리 화면 위에서 열면 그 트리를 펼친 채 열리고, 정리한 뒤 그 화면도 바뀐다
+  await dev.go('/v51/tree?t=tidyTreeA'); await until(p, () => !!TreePage.tree?.key); await p.evaluate(() => { document.getElementById('seePlay').focus(); void Tidy.open('tidyTreeA'); }); await p.locator('.tdTree[open] summary b', { hasText: '첫 트리' }).waitFor();
   await pick(p, '첫 트리', ['말 tidy-a3', '말 tidy-a4']); await press(p, '삭제'); await p.locator('#askYes').click(); await said(p, /순간 2개를 삭제했어요/); assert.equal(await p.evaluate(() => TreePage.tree.moments.length), 2); await undo(p); assert.equal(await p.evaluate(() => TreePage.tree.moments.length), 4);
   await p.keyboard.press('Escape'); await until(p, () => !document.getElementById('tdBox').open); assert.deepEqual(dev.errors.filter((e) => !/500/.test(e)), []);
 });
