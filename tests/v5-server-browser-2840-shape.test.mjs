@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, VIDEO, REQUIRE, page, device, MOMENTS, auditHitOwners, auditOverlapOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, VIDEO, REQUIRE, page, device, MOMENTS, auditHitOwners, auditOverlapOwners, launchV5BrowserWithYouTubeFake, serverTrees } from './helpers/v5-server-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -166,4 +166,254 @@ test('#3045 보기 15종 1366: 겹쳐 그리는 보기는 누름 칸이 이웃�
   const out = await hitAuditViews(browser, server, 1366, ['dark', 'light']);
   assert.equal(out.rows.length, 47, '보기 15종 + 겹침 없는 보기 8종 × 두 테마 + 서재 두 권 1');
   assert.deepEqual(out.fails, [], '1366 보기 15종: 걸림 0 — ' + JSON.stringify(out.fails));
+});
+
+// #3063 5.1 의 그림책 · 서재 · LP: 넘기기와 틀기가 따로다. 순서를 바꿔도 순간의 다른 칸은 그대로다.
+const LEAF_MOMENTS = (n, k = 'leaf') => Array.from({ length: n }, (_, i) => ({
+  momentKey: k + '-moment-' + String(i + 1).padStart(5, '0'), id: VIDEO, start: 1 + i, hit: 2 + i, end: 40 + i, whole: false, out: false,
+  note: '순간 ' + (i + 1), memo: i % 2 ? '' : '메모 ' + (i + 1), shape: '하트', vertical: i === 2, videoTitle: '영상 ' + (i + 1)
+}));
+const leafSave = (p, name, ms) => p.evaluate(async ([name, ms]) => (await account.save({ name, skin: 'mind', moments: ms })).key, [name, ms]);
+// 전체 화면에서 나간 것까지 본다(뒤로 가기로 닫혀 한 박자 늦다).
+const leafSmall = async (p) => { await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('treePage').classList.contains('bigStage')); await p.waitForTimeout(60); };
+const leafIn = (p, s) => p.locator('#treeShape').locator(s);
+async function leafOpen(dev, key, shape) {
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+  await dev.p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up') && !!document.getElementById('treeShape').lime, null, { timeout: 20000 });
+  await leafWear(dev.p, shape);
+}
+async function leafWear(p, shape) {
+  await p.evaluate((id) => { document.getElementById('seeShape').click(); [...document.querySelectorAll('#shapeMenu button')].find((b) => b.textContent === SHAPES[id].name).click(); }, shape);
+  await leafIn(p, { book: '.volume', shelf: '.sh-stage', lp: '.lpMain' }[shape]).waitFor();
+}
+const leafNow = (p) => p.evaluate(() => {
+  const el = document.getElementById('treeShape').lime.el, a = el.getRootNode().activeElement;
+  return { at: TreePage.at, on: TreePage.playing, frames: document.querySelectorAll('iframe').length + el.querySelectorAll('iframe').length, inside: !!el.nook?.querySelector('iframe'), focus: a ? String(a.className || a.dataset.pick || a.tagName) : '', path: location.pathname };
+});
+const leafUntil = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 8000 });
+const leafAt = (p, at) => leafUntil(p, (at) => TreePage.at === at, at);
+const leafPlaying = (p, on) => leafUntil(p, (on) => TreePage.playing === on, on);
+const leafOrder = (p) => p.evaluate(() => TreePage.tree.moments.map((m) => +m.momentKey.slice(-5)));
+const leafSaved = async (server, name) => (await serverTrees(server)).find((t) => (t.title || t.name) === name);
+// 누름 칸 44 · 칸 밖으로 나감 · 서로 겹침 · 칸 밖으로 잘린 글을 센다. 줄 안에서 넘겨 보는 것(책등 · 커버)은 크기만 본다.
+const leafBad = (p) => p.evaluate(() => {
+  const el = document.getElementById('treeShape').lime.el, c = el.querySelector('.canvas').getBoundingClientRect(), bad = [], seen = [];
+  for (const b of el.querySelectorAll('button,[role=button]')) {
+    const q = b.getBoundingClientRect(); if (!q.width || getComputedStyle(b).visibility === 'hidden' || b.closest('[inert]')) continue;
+    const name = b.className || b.dataset.pick;
+    if (q.width < 43.5 || q.height < 43.5) bad.push('작음 ' + name + ' ' + Math.round(q.width) + 'x' + Math.round(q.height));
+    if (b.closest('.pbSpines,.obNums,.shBooks,.lpGrid,.book-rail,.lpFlow,.lpRow')) continue;
+    if (q.left < c.left - 1 || q.right > c.right + 1 || q.top < c.top - 1 || q.bottom > c.bottom + 1) bad.push('밖 ' + name);
+    for (const [n, r] of seen) if (Math.min(q.right, r.right) - Math.max(q.left, r.left) > 3 && Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > 3) bad.push('겹침 ' + n + ' × ' + name);
+    seen.push([name, q]);
+  }
+  for (const t of el.querySelectorAll('.pbCap b,.pbMemo,.lpHead b,.pbFoot')) { const q = t.getBoundingClientRect(); if (q.width && (q.bottom > c.bottom + 1 || q.height < 14)) bad.push('글 ' + t.className); }
+  return bad;
+});
+const leafPage = async (t, options = {}) => {
+  const server = await startV5Server({ root: SITE, ...options }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  return { server, browser };
+};
+
+test('#3063 5.1 그림책: 표지로 닫혀 있고, 넘겨도 영상이 나오지 않으며, 책등을 길게 눌러 순서를 바꾼다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const { server, browser } = await leafPage(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, L = (s) => leafIn(p, s);
+  const key = await leafSave(p, '그림책 시험', LEAF_MOMENTS(5));
+  // 4.x 에서 가지를 친 트리: 뒤의 셋이 첫 순간에서 갈라져 나온다.
+  await p.evaluate(async (key) => {
+    const ws = await (await fetch('/api/workspace?features=bound-writes,delta-writes')).json(), tree = ws.state.trees.find((t) => t.id === key);
+    tree.moments.forEach((m, i) => { if (i > 1) m.parentId = tree.moments[0].id; });
+    const res = await fetch('/api/workspace', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state: ws.state, expectedRevision: ws.revision, clientKey: 'leaf-branch', expectedSubject: ws.subject }) });
+    if (!res.ok) throw new Error('가지 넣기 ' + res.status + ' ' + await res.text());
+  }, key);
+  await leafOpen(dev, key, 'book');
+  assert.equal(await L('.jacket').count(), 1, '들어오면 표지로 닫혀 있다');
+  await L('.jacket').focus(); await p.keyboard.press('Enter'); await L('.jacket').waitFor({ state: 'detached' });
+  await leafUntil(p, () => document.getElementById('treeShape').lime.el.getRootNode().activeElement?.closest('.volume'));
+  await p.keyboard.press('ArrowRight'); await leafAt(p, 1);
+  let now = await leafNow(p);
+  assert.deepEqual([now.on, now.frames], [false, 0], '넘기기만으로는 영상이 나오지 않는다');
+  assert.ok(now.focus, '넘긴 뒤에도 초점이 책 안에 있다');
+  await L('.volume .pbGo').click(); await leafPlaying(p, true);
+  assert.equal((await leafNow(p)).frames, 1, '[이 순간]을 누르면 재생기 하나가 돈다');
+  await L('.volume .pbTurn').click(); await leafAt(p, 2); await leafPlaying(p, false);
+  // 책등: 길게 눌러 끌기, 그리고 글쇠
+  const before = await leafSaved(server, '그림책 시험');
+  const a = await L('.pbSpines [data-pick="0"]').boundingBox(), b = await L('.pbSpines [data-pick="2"]').boundingBox();
+  await p.mouse.move(a.x + 22, a.y + 24); await p.mouse.down(); await p.waitForTimeout(500); await p.mouse.move(b.x + 10, b.y + 24, { steps: 4 }); await p.mouse.move(b.x + 24, b.y + 24); await p.mouse.up();
+  await leafUntil(p, () => !TreePage.tree.moments[0].momentKey.endsWith('00001'));
+  assert.deepEqual(await leafOrder(p), [2, 3, 1, 4, 5]);
+  await L('.pbSpines [data-pick="3"]').focus(); await p.keyboard.press('Shift+ArrowRight');
+  await leafUntil(p, () => TreePage.tree.moments[4].momentKey.endsWith('00004'));
+  assert.equal((await leafNow(p)).focus, '4', '옮긴 책등에 초점이 따라간다');
+  await p.waitForTimeout(600);
+  const after = await leafSaved(server, '그림책 시험'), by = (tree) => Object.fromEntries(tree.moments.map(({ updatedAt, ...m }) => [m.id, m]));
+  assert.deepEqual(by(after), by(before), '순서를 바꿔도 순간의 가지와 다른 칸은 그대로다');
+  await leafOpen(dev, key, 'book');
+  assert.equal(await L('.jacket').count(), 1, '다시 들어오면 또 표지로 닫혀 있다');
+  assert.deepEqual(await leafOrder(p), [2, 3, 1, 5, 4], '바꾼 순서가 저장돼 있다');
+  await p.click('#seeBig'); await L('.jacket').waitFor({ state: 'detached' });
+  assert.ok(await L('.pbCap').first().isVisible(), '전체 화면은 펼친 스케치북이다');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3063 5.1 서재: 가운데 책이 펼친 책이 되고 [‹ 서재]로 돌아오며, 전체 화면 아래 칸에서 다른 책을 연다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const { server, browser } = await leafPage(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, L = (s) => leafIn(p, s);
+  const other = await leafSave(p, '다른 책', LEAF_MOMENTS(2, 'more')), key = await leafSave(p, '서재 시험', LEAF_MOMENTS(3));
+  await leafOpen(dev, key, 'shelf');
+  await L('.is-selected').focus(); await p.keyboard.press('Enter'); await L('.obBook').waitFor();
+  await p.keyboard.press('ArrowRight'); await leafAt(p, 1);
+  assert.deepEqual([(await leafNow(p)).on, (await leafNow(p)).frames], [false, 0], '넘기기만으로는 영상이 나오지 않는다');
+  await L('.obBack').click(); await L('.sh-stage').waitFor();
+  assert.equal((await leafNow(p)).path, '/v51/tree', '홈으로 튀지 않는다');
+  await p.click('#seeBig'); await L('.shRow').waitFor();
+  assert.equal(await L('.shSpine').count(), 2, '아래 칸에 내 책이 모두 꽂혀 있다');
+  await L('.is-selected').click(); await L('.obPlay').click(); await leafPlaying(p, true);
+  assert.deepEqual([(await leafNow(p)).inside, (await leafNow(p)).frames], [true, 1], '영상은 펼친 쪽 안에서 하나만 돈다');
+  await p.keyboard.press('Escape'); await L('.sh-stage').waitFor(); await leafPlaying(p, false);
+  const spine = L('.shSpine').filter({ hasText: '다른 책' });
+  await spine.click(); await leafUntil(p, () => document.getElementById('treeShape').lime.el.querySelector('.lbName').textContent.includes('다른 책'));
+  await p.waitForTimeout(100); await spine.click();
+  await leafUntil(p, (k) => TreePage.tree?.key === k && !!document.getElementById('treeShape').lime.el.querySelector('.obBook'), other);
+  assert.equal((await leafNow(p)).path, '/v51/tree');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3063 5.1 LP: 커버를 넘겨 보다가 판으로 들어가고, 순서를 바꾸며, 순간이 60개여도 판이 밀리지 않는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const { server, browser } = await leafPage(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, L = (s) => leafIn(p, s);
+  const key = await leafSave(p, 'LP 시험', LEAF_MOMENTS(4));
+  await leafOpen(dev, key, 'lp');
+  await L('.lpStep').nth(1).click(); await leafAt(p, 1);
+  assert.equal((await leafNow(p)).frames, 0, '작은 화면의 [다음]은 넘기기만 한다');
+  await p.click('#seeBig'); await L('.lpFlow').waitFor();
+  assert.ok(await L('.lpCover.on img').evaluate((i) => getComputedStyle(i).objectFit === 'cover'), '커버 그림이 늘어나지 않는다');
+  await L('.lpCover.on').click(); await leafPlaying(p, true);
+  assert.deepEqual([(await leafNow(p)).inside, (await leafNow(p)).frames], [true, 1], '가운데 커버를 누르면 판 옆에서 하나만 돈다');
+  await L('.lpStep').nth(1).click(); await leafAt(p, 2); await leafPlaying(p, false);
+  await p.keyboard.press('Escape'); await leafUntil(p, () => !document.getElementById('treeShape').lime.el.querySelector('.decked'));
+  await leafUntil(p, () => document.getElementById('treeShape').lime.el.getRootNode().activeElement?.classList.contains('lpCover'));
+  await L('.lpSortGo').click(); await L('.lpTile').first().waitFor();
+  const a = await L('.lpTile').nth(0).boundingBox(), b = await L('.lpTile').nth(3).boundingBox();
+  await p.mouse.move(a.x + 50, a.y + 60); await p.mouse.down(); await p.mouse.move(b.x + 40, b.y + 60, { steps: 6 }); await p.mouse.move(b.x + 50, b.y + 60); await p.mouse.up();
+  await leafUntil(p, () => TreePage.tree.moments[0].momentKey.endsWith('00004'));
+  assert.deepEqual(await leafOrder(p), [4, 2, 3, 1]);
+  await L('.lpTile').nth(1).focus(); await p.keyboard.press('ArrowRight');
+  await leafUntil(p, () => TreePage.tree.moments[1].momentKey.endsWith('00003'));
+  await p.keyboard.press('Escape'); await L('.lpGrid').waitFor({ state: 'hidden' });
+  // 60개
+  const many = await leafSave(p, 'LP 예순', LEAF_MOMENTS(60, 'many'));
+  await leafOpen(dev, many, 'lp');
+  await p.locator('#cheer[open]').waitFor(); await p.keyboard.press('Escape'); await p.locator('#cheer').waitFor({ state: 'hidden' }); // 서른을 채운 축하 창
+  await p.click('#seeBig'); await L('.lpMain').click(); await leafPlaying(p, true); await L('.lpStep').nth(1).click(); await leafAt(p, 1);
+  await L('.lpWide').evaluate((e) => { e.scrollLeft = 900; });
+  assert.deepEqual([await L('.lpWide').evaluate((e) => e.scrollLeft), await leafBad(p)], [0, []], '60개여도 판과 단추가 제자리다');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3063 5.1 대문: 오늘의 트리와 모양 갤러리에서도 새 그림책·서재·LP 가 그려지고, LP 의 [다음]이 듣는다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const { server, browser } = await leafPage(t), { ctx, p, errors } = await page(browser, server.origin, { width: 1366, lang: 'ko' });
+  await p.goto(server.origin + '/v51/', { waitUntil: 'load' });
+  const lp = p.locator('.growBox[data-skin=lp]');
+  await p.locator('#growing').scrollIntoViewIfNeeded(); await p.locator('.growBox').waitFor();
+  for (let i = 0; i < 5 && !(await lp.count()); i += 1) { await p.locator('#after').click(); await p.waitForTimeout(80); }
+  await lp.locator('.lpStep').nth(1).click();
+  await p.waitForFunction(() => { const roots = [document]; for (let i = 0; i < roots.length; i += 1) for (const e of roots[i].querySelectorAll('*')) { if (e.shadowRoot) roots.push(e.shadowRoot); if (e.matches('.growBox .lpCov[data-i="1"][aria-pressed=true]')) return true; } return false; }, null, { timeout: 8000 });
+  assert.ok((await lp.boundingBox()).height > 300, 'LP 칸이 접히지 않는다');
+  for (const [view, inside] of [['lp', '.lpMain'], ['book', '.jacket'], ['shelf', '.book-slot']]) {
+    const cell = p.locator('li[data-view=' + view + ']'); await cell.scrollIntoViewIfNeeded();
+    await cell.locator(inside).first().waitFor(); assert.ok((await cell.locator(inside).first().boundingBox()).height > 10, view);
+  }
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test('#3063 5.1 그림책·서재·LP: 남의 트리에서 바꾼 순서는 내 화면에서만 바뀐다고 알린다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const SHARE = 'leafShare_0123456789abcdef', stamp = '2026-12-01T00:00:00.000Z';
+  const { server, browser } = await leafPage(t, { shares: { [SHARE]: { tree: { title: '남의 책', createdAt: stamp, moments: [1, 2, 3].map((i) => ({ id: 'other-m-' + i, url: 'https://www.youtube.com/watch?v=' + VIDEO, title: '순간 ' + i, startSeconds: i, endSeconds: 9 + i, createdAt: stamp })) }, share: { owner: { handle: 'tester_b' } } } } });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, L = (s) => leafIn(p, s), wrote = [];
+  p.on('request', (r) => { if (r.method() !== 'GET' && /workspace|share/.test(r.url())) wrote.push(r.method() + ' ' + new URL(r.url()).pathname); });
+  await leafOpen(dev, SHARE, 'lp'); wrote.length = 0;
+  const first = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
+  await p.click('#seeBig'); await L('.lpSortGo').click(); await L('.lpTile').first().focus(); await p.keyboard.press('ArrowRight');
+  await leafUntil(p, (k) => TreePage.tree.moments[1].momentKey === k, first[0]);
+  assert.ok((await p.evaluate(() => document.body.innerText)).includes(await p.evaluate(() => T('shpOnlyMine'))), '내 화면에서만 바뀐다고 알린다');
+  assert.deepEqual(wrote, [], '남의 트리에는 쓰지 않는다');
+  await dev.go('/v51/tree?t=' + SHARE); await leafUntil(p, () => typeof TreePage === 'object' && !!TreePage.tree);
+  assert.deepEqual(await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), first, '다시 열면 원래 차례다');
+  await leafWear(p, 'shelf');
+  assert.equal(await L('.book-slot').count(), 1, '남의 트리에서는 그 책 한 권만 꽂힌다');
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3063 5.1 그림책·서재·LP: 320·360·390·768·844×390·1366·1920 에서 잘리거나 겹치지 않고 누름 칸이 44 이상이다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const { server, browser } = await leafPage(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, L = (s) => leafIn(p, s), fails = [];
+  await leafSave(p, '옆 책', LEAF_MOMENTS(1, 'side')); const key = await leafSave(p, '크기 시험', LEAF_MOMENTS(7));
+  for (const [width, height] of [[320, 700], [360, 740], [390, 844], [768, 1024], [844, 390], [1366, 768], [1920, 1080]]) {
+    await p.setViewportSize({ width, height });
+    const look = async (where) => { await p.waitForTimeout(180); const bad = await leafBad(p); if (bad.length) fails.push([width + 'x' + height + ' ' + where, bad.slice(0, 6)]); };
+    await leafOpen(dev, key, 'book'); await look('그림책 표지');
+    await L('.jacket').click(); await L('.jacket').waitFor({ state: 'detached' }); await look('그림책 펼침');
+    await p.click('#seeBig'); await look('그림책 전체'); await leafSmall(p);
+    await leafWear(p, 'shelf'); await look('서재');
+    await p.click('#seeBig'); await look('서재 전체'); await L('.is-selected').click(); await L('.obBook').waitFor(); await look('펼친 책 전체'); await L('.obBack').click(); await L('.sh-stage').waitFor(); await leafSmall(p);
+    await leafWear(p, 'lp'); await look('LP');
+    await p.click('#seeBig'); await look('LP 커버'); await L('.lpMain').click(); await look('LP 판'); await L('.lpCoverGo').click(); await L('.lpSortGo').click(); await look('LP 순서');
+  }
+  assert.deepEqual(fails, []);
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3063 예시 트리와 순간 카드, 5 의 뭐야 이 사람 예시에 러브트리 추천을 보이고 실제 회원에게는 보이지 않는다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p, errors, go } = dev;
+  // 1) 예시 트리 화면: 추천 표시와 가수 이름이 함께 보인다.
+  await go('/v51/tree?g=s2');
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await p.waitForTimeout(200);
+  const exampleTree = await p.evaluate(() => ({ who: document.getElementById('treeWho').textContent, shelf: !!TreePage.tree.shelf, name: TreePage.tree.name }));
+  assert.equal(exampleTree.shelf, true);
+  assert.match(exampleTree.who, /^러브트리 추천/);
+  assert.match(exampleTree.who, /리센느 원이/);
+  // 2) 예시 순간 카드: 카드마다 추천 표시가 보인다.
+  await go('/v51/moments');
+  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 20000 });
+  const exampleCards = await p.evaluate(() => [...document.querySelectorAll('#mmGrid .mCard')].map((b) => ({ tag: b.querySelector('.pickTag')?.textContent || '', text: b.textContent })));
+  assert.ok(exampleCards.length > 0, '예시 순간 카드가 있다');
+  assert.ok(exampleCards.every((c) => c.tag === '러브트리 추천'), '예시 카드 모두 러브트리 추천 표시 — ' + JSON.stringify(exampleCards.slice(0, 2)));
+  // 3) 5 의 뭐야 이 사람?: 예시 판 첫 화면과 장면에 같은 표시가 보인다.
+  await go('/v5/');
+  await p.waitForFunction(() => typeof Arcade === 'object' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await p.evaluate(() => Arcade.open('whothis'));
+  await p.waitForFunction(() => { const r = document.getElementById('arcade')?.shadowRoot; return r?.querySelector('#modal')?.open && !!r.querySelector('#dialogTitle'); }, null, { timeout: 8000 });
+  await p.waitForTimeout(400);
+  await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('.gskip')?.click());
+  await p.waitForTimeout(150);
+  assert.equal(await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('.askPick')?.textContent || ''), '러브트리 추천', '5 뭐야 이 사람 첫 화면 추천 표시');
+  await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('.askPlay').click());
+  await p.waitForFunction(() => /러브트리 추천/.test(document.getElementById('arcade').shadowRoot.querySelector('.roundMeta')?.textContent || ''), null, { timeout: 8000 });
+  assert.deepEqual(errors, [], '예시 화면 오류 0');
+  await dev.ctx.close();
+
+  // 4) 실제 회원 공개 순간과 트리에는 추천 표시가 없다.
+  const real = await startV5Server({ root: SITE, moments: [{ id: 'real-m1', videoId: VIDEO, shareId: 'share' + 'R'.repeat(20), treeTitle: '실제 회원 트리', title: '실제 영상', note: '실제 순간', startSeconds: 2, endSeconds: 8, owner: { handle: 'tester_b' } }] });
+  t.after(async () => { await real.close(); });
+  const realDev = await device(browser, real.origin, { width: 1366 });
+  const { p: rp, errors: rerrors, go: rgo } = realDev;
+  await rgo('/v51/moments');
+  await rp.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 20000 });
+  const realCards = await rp.evaluate(() => [...document.querySelectorAll('#mmGrid .mCard')].map((b) => ({ tag: b.querySelector('.pickTag')?.textContent || '', text: b.textContent })));
+  assert.ok(realCards.length > 0, '실제 회원 순간 카드가 있다');
+  assert.ok(realCards.every((c) => c.tag === ''), '실제 회원 카드에는 러브트리 추천 표시가 없다 — ' + JSON.stringify(realCards.slice(0, 2)));
+  const key = await rp.evaluate(async (ms) => (await account.save({ name: '실제 회원 트리', skin: 'mind', moments: ms })).key, MOMENTS.slice(0, 1).map((m) => ({ ...m, momentKey: 'real-tree-00001', note: '실제 순간' })));
+  await rgo('/v51/tree?t=' + encodeURIComponent(key));
+  await rp.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await rp.waitForTimeout(200);
+  const realTree = await rp.evaluate(() => ({ who: document.getElementById('treeWho').textContent, shelf: !!TreePage.tree.shelf }));
+  assert.equal(realTree.shelf, false);
+  assert.equal(realTree.who, '');
+  assert.equal(/러브트리 추천/.test(realTree.who), false);
+  assert.deepEqual(rerrors, [], '실제 회원 화면 오류 0');
+  await realDev.ctx.close();
 });

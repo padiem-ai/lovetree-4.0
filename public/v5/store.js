@@ -167,8 +167,8 @@ const Store=(()=>{
  }
  // 대문의 트리는 s0, s1 …
  function given(id){
-   const n=/^s(\d+)$/.exec(id);
-   return n?SITE.trees[n[1]]&&dress(SITE.trees[n[1]],id):got().find(t=>t.given===id)||null
+   const n=/^s(\d+)$/.exec(id),pick=n&&SITE.trees[n[1]];
+   return pick?{...dress(pick,id),shelf:true}:got().find(t=>t.given===id)||null
  }
  // 내가 담은 순간을 모두 섞은 것. 댓글과 마음은 원래 트리를 따라간다.
  function mix(){
