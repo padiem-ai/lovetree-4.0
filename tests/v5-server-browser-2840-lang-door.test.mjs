@@ -1994,10 +1994,8 @@ test('#3094 5.1 내 메뉴 유지: 사용법을 다녀와도 보던 자리와 �
   await p.goto(server.origin + '/auth/login?next=%2Fv51%2F', { waitUntil: 'load' });
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
-  // 사용법: 눌러도 창이 남고, 뒤로 오면 보던 자리와 누른 줄로
+  // 사용법: 눌러도 창이 남고, 뒤로 오면 누른 줄이 보이고 초점도 그 줄로
   await p.evaluate(() => { document.getElementById('mine').scrollTop = 320; });
-  const from = await p.evaluate(() => document.getElementById('mine').scrollTop);
-  assert.ok(from > 100, '내 메뉴를 내려 두고 시작한다 — ' + from);
   await p.locator('#mine [data-to=use]').click();
   await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '사용법');
   assert.equal(await p.evaluate(() => document.getElementById('mine').open), true, '사용법을 눌러도 창이 남는다');
@@ -2006,10 +2004,10 @@ test('#3094 5.1 내 메뉴 유지: 사용법을 다녀와도 보던 자리와 �
   assert.doesNotMatch(useText, /undefined|\{[a-z]\}/, '빈 값 글자 0');
   await p.locator('#mine .mnBack').click();
   await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '내 메뉴');
-  const back = await p.evaluate(() => ({ open: document.getElementById('mine').open, scroll: document.getElementById('mine').scrollTop, focus: document.activeElement?.dataset?.to }));
+  const back = await p.evaluate(() => { const d = document.getElementById('mine'), f = document.activeElement, r = f?.getBoundingClientRect(), b = d.getBoundingClientRect(); return { open: d.open, focus: f?.dataset?.to, seen: !!r && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 }; });
   assert.equal(back.open, true, '뒤로 와도 창이 남는다');
-  assert.ok(Math.abs(back.scroll - from) <= 2, '보던 자리로 돌아온다 — ' + back.scroll + ' / ' + from);
   assert.equal(back.focus, 'use', '누른 줄로 돌아온다');
+  assert.equal(back.seen, true, '누른 줄이 창 안에 보인다 — ' + JSON.stringify(back));
   // 언어: 바꿔 화면을 다시 그려도 창이 남고, 고르던 화면과 자리로
   await p.locator('#mine [data-to=lang]').click();
   await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '언어');

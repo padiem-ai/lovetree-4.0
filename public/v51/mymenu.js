@@ -73,15 +73,14 @@ const Mine=(()=>{
     c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
  const NAMES={main:'myMenu',lang:'language',blocks:'sfBlockedTitle',notice:'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT'};
- // #3063: 화면을 옮겨 다녀도 보던 자리로 돌아오고, 언어를 바꿔 화면을 다시 그린 뒤에도 내 메뉴를 열어 둔 채 그 자리로 돌아온다.
- const KEEP='lt51.mine',at={};let page='';
+ // #3063: 언어를 바꿔 화면을 다시 그린 뒤에도 내 메뉴를 열어 둔 채 그 자리로 돌아온다.
+ const KEEP='lt51.mine';
  const keep=k=>{try{sessionStorage.setItem(KEEP,JSON.stringify({page:k,scroll:d.scrollTop}))}catch{}};
  function draw(k,from='',scroll=null){
-   if(d.open&&page&&page!==k)at[page]=d.scrollTop;
    const head=el('header'),h=el('h2','',T(NAMES[k])),x=press('mnX','',shut,T('close'));h.id='mineTitle';x.innerHTML=icon('close');
    const back=k!=='main'&&press('mnBack','‹',()=>draw(PARENT[k]||'main',k),T('goBack'));if(back)head.append(back);head.append(h,x);
-   const body=el('div','mnBody');body.append(...PAGES[k]());d.replaceChildren(head,body);page=k;d.scrollTop=scroll==null?(at[k]||0):scroll;
-   if(d.open){const f=from&&body.querySelector('[data-to='+from+']')||back||x;f?.focus({preventScroll:true})}
+   const body=el('div','mnBody');body.append(...PAGES[k]());d.replaceChildren(head,body);d.scrollTop=scroll||0;
+   if(d.open)(from&&body.querySelector('[data-to='+from+']')||back||x).focus()
  }
  function open(){
    if(!Store.nick)return LT.login();
@@ -99,7 +98,7 @@ const Mine=(()=>{
  // 창을 닫으면 두 칸(#quickOut)은 숨은 채 창 안에 남는다.
  function off(){quick.hidden=true;go.setAttribute('aria-expanded','false')}
  function shut(){if(d.open)d.close();off()}
- d.addEventListener('close',()=>{off();page='';for(const k of Object.keys(at))delete at[k]});
+ d.addEventListener('close',off);
  let down=false;const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
  d.addEventListener('pointerdown',e=>{down=outside(e)});d.addEventListener('click',e=>{if(down&&outside(e))shut();down=false});
  return {open,shut,plays(f){plays=f},get on(){return d.open}}
