@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { coverModeOf, normalizeCountry, normalizeCoverDesign } from '../public/v41/domain.mjs';
 import { normalizeTreeOpenView } from '../public/v41/tree-open-view.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
-import { isPrivateMediaUrl, isPrivateMoment, loadAutoTagsForMoments, projectPublicStats, projectPublicTree, projectPublicVisitPrefs } from './public-projection.js';
+import { isPrivateMediaUrl, isPrivateMoment, loadAutoTagsForMoments, projectPublicStats, projectPublicTree, projectPublicVisitPrefs, stripVideoOwnerText } from './public-projection.js';
 import { youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mjs';
 import { ApiError } from './errors.js';
 import { PUBLIC_TREE_RESPONSE_LIMIT_BYTES, PUBLIC_TREE_SIZE_ERROR } from './response-limits.js';
@@ -51,8 +51,19 @@ function publicTreeResponse(body, visitRequest) {
   return { status: 200, body, serializedJson, headers };
 }
 function cleanView(value) { return VIEWS.has(value) ? value : 'book'; }
+const SHARE_MODES = new Set(['memo', 'video']);
+// 칸이 없거나 값이 비어 있으면 지금 방식(메모도 함께)이다. 영상만은 요청에 video 가 있을 때만.
+export function shareModeOf(row) {
+  return row?.mode === 'video' ? 'video' : 'memo';
+}
+function cleanShareMode(value) {
+  if (value == null || value === '') return 'memo';
+  if (typeof value === 'string' && SHARE_MODES.has(value)) return value;
+  throw new ApiError(400, 'invalid_share_mode', '공유 방식을 확인해 주세요.');
+}
+
 // #1067: 이미 검증한 주인 문서 사본으로 트리 공개 사본을 만든다(요청 안에서만 재사용).
-export function projectSharedTreeFromScan(scan, treeId, publicId = '', hiddenMomentIdSet = null, autoTagsByVideoId = null) {
+export function projectSharedTreeFromScan(scan, treeId, publicId = '', hiddenMomentIdSet = null, autoTagsByVideoId = null, videoOnly = false) {
   // #986: 저장된 문서에 격리 트리가 섞여 있어도, 읽을 수 있는 트리의 공유는 그대로 동작한다.
   // 문서 전체를 검사하면 트리 하나 때문에 공유 만들기·공개 읽기·커뮤니티 카드가 함께 실패한다.
   if (!scan) throw new ApiError(500, 'stored_document_invalid', '보관된 기록을 읽을 수 없어요.');
@@ -65,28 +76,33 @@ export function projectSharedTreeFromScan(scan, treeId, publicId = '', hiddenMom
   // #425 2번: 올린 사진 표지(coverMode=photo)는 공개 응답에서만 디자인 표지로,
   // 디자인이 없으면 기본 색 표지로 바꾼다. 저장본은 건드리지 않는다.
   if (coverModeOf(source) === 'photo') tree.coverMode = normalizeCoverDesign(source.coverDesign) ? 'design' : 'basic';
+  if (videoOnly) stripVideoOwnerText(tree);
   return { tree, omittedPrivateMedia };
 }
-export function projectSharedTree(document, treeId, publicId = '', hiddenMomentIdSet = null, autoTagsByVideoId = null) {
-  return projectSharedTreeFromScan(readStoredDocument(document), treeId, publicId, hiddenMomentIdSet, autoTagsByVideoId);
+export function projectSharedTree(document, treeId, publicId = '', hiddenMomentIdSet = null, autoTagsByVideoId = null, videoOnly = false) {
+  return projectSharedTreeFromScan(readStoredDocument(document), treeId, publicId, hiddenMomentIdSet, autoTagsByVideoId, videoOnly);
 }
 // #1924 42번: 트리 하나만 쓰는 공개 읽기(순간 ♡·댓글 요청마다)는 문서 전체가 아니라 그 트리만 검증한다.
 // 같은 보정 규칙(readStoredTree)이다. 그 트리를 바로 읽지 못하면(없음·읽을 수 없음·문서 뼈대 어긋남) 드문 길이므로
 // 같은 id의 뒤쪽 사본까지 보는 전체 읽기로 넘겨 응답(410·500)을 전과 똑같이 둔다.
-export function projectSharedTreeOnly(document, treeId, publicId = '', hiddenMomentIdSet = null, autoTagsByVideoId = null) {
+export function projectSharedTreeOnly(document, treeId, publicId = '', hiddenMomentIdSet = null, autoTagsByVideoId = null, videoOnly = false) {
   const found = readStoredTree(document, treeId);
-  if (found.status !== 'ok') return projectSharedTree(document, treeId, publicId, hiddenMomentIdSet, autoTagsByVideoId);
-  return projectSharedTreeFromScan({ state: { trees: [found.tree] } }, treeId, publicId, hiddenMomentIdSet, autoTagsByVideoId);
+  if (found.status !== 'ok') return projectSharedTree(document, treeId, publicId, hiddenMomentIdSet, autoTagsByVideoId, videoOnly);
+  return projectSharedTreeFromScan({ state: { trees: [found.tree] } }, treeId, publicId, hiddenMomentIdSet, autoTagsByVideoId, videoOnly);
 }
 function selectEntry(tree, value) {
   if (typeof value === 'string' && RECORD_ID.test(value) && tree.moments.some(moment => moment.id === value)) return value;
   return tree.moments.find(moment => moment.parentId === null)?.id || tree.moments[0]?.id || null;
 }
 function shareSummary(row) {
-  return { id: row.shareId, treeId: row.treeId, entryMomentId: row.entryMomentId, view: row.view, status: row.status, createdAt: row.createdAt, revokedAt: row.revokedAt || null, discoverable: row.discoverable === true, discoverableAt: row.discoverableAt || null, origin: row.origin || 'owner', momentCount: Number(row.momentCount ?? 0) };
+  const summary = { id: row.shareId, treeId: row.treeId, entryMomentId: row.entryMomentId, view: row.view, status: row.status, createdAt: row.createdAt, revokedAt: row.revokedAt || null, discoverable: row.discoverable === true, discoverableAt: row.discoverableAt || null, origin: row.origin || 'owner', momentCount: Number(row.momentCount ?? 0) };
+  if (shareModeOf(row) === 'video') summary.mode = 'video';
+  return summary;
 }
 function publicShareSummary(row) {
-  return { id: row.shareId, entryMomentId: row.entryMomentId, view: row.view };
+  const summary = { id: row.shareId, entryMomentId: row.entryMomentId, view: row.view };
+  if (shareModeOf(row) === 'video') summary.mode = 'video';
+  return summary;
 }
 function shelfCover(tree) {
   const cover = tree.moments.find(moment => moment.id === tree.coverMomentId) || tree.moments[0];
@@ -288,15 +304,18 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       throw new ApiError(400, 'invalid_share_request', '공유할 트리를 다시 선택해 주세요.');
     const stored = await workspaceRepo.load({ productId, subjectId });
     if (!stored) throw new ApiError(404, 'share_tree_missing', '공유할 내 트리를 찾을 수 없어요.');
-    const { tree, omittedPrivateMedia } = projectSharedTree(stored.doc, input.treeId);
+    const mode = cleanShareMode(input.mode);
+    const { tree, omittedPrivateMedia } = projectSharedTree(stored.doc, input.treeId, '', null, null, mode === 'video');
     if (!tree.moments.length) throw new ApiError(422, 'share_empty', '공유할 순간이 아직 없어요.');
     const entryMomentId=selectEntry(tree,input.entryMomentId),view=cleanView(input.view);
-    return { tree, omittedPrivateMedia, entryMomentId, view, revision: stored.revision };
+    const preview = { tree, omittedPrivateMedia, entryMomentId, view, revision: stored.revision };
+    if (mode === 'video') preview.mode = 'video';
+    return preview;
   }
   function previewHash(subjectId, preview) {
     return createHash('sha256').update(JSON.stringify({
       productId, subjectId, treeId: preview.tree.id, revision: preview.revision,
-      entryMomentId: preview.entryMomentId, view: preview.view, tree: preview.tree
+      entryMomentId: preview.entryMomentId, view: preview.view, mode: preview.mode || 'memo', tree: preview.tree
     })).digest('hex');
   }
   async function projection(subjectId, input, { clientIp = null } = {}) {
@@ -341,7 +360,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     // #2369: 공개 사본에는 서버가 영상별 자동 태그를 붙인다(끝난 행만, 실패하면 없이 둔다).
     const sourceTree = scan.state.trees.find(tree => tree.id === row.treeId);
     const autoTags = await loadAutoTagsForMoments(videoAutoTagsRepo, sourceTree?.moments || []);
-    const { tree, omittedPrivateMedia } = projectSharedTreeFromScan(scan, row.treeId, row.shareId, hiddenIds, autoTags);
+    const { tree, omittedPrivateMedia } = projectSharedTreeFromScan(scan, row.treeId, row.shareId, hiddenIds, autoTags, shareModeOf(row) === 'video');
     if (!tree.moments.length) throw new ApiError(422, 'share_empty', '공유할 순간이 아직 없어요.');
     const aiTester = await aiTesterFor({ admin, productId, subjectId: row.subjectId }) === true;
     return { tree, omittedPrivateMedia, aiTester, stored, scan };
@@ -432,7 +451,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       for (let attempt = 0; attempt < 4 && (!outcome || outcome.status === 'collision'); attempt += 1) {
         outcome = await shareRepo.createShareWithPreview({
           productId, subjectId, shareId: makeId(), treeId: preview.tree.id,
-          entryMomentId: preview.entryMomentId, view: preview.view,
+          entryMomentId: preview.entryMomentId, view: preview.view, mode: preview.mode,
           momentCount: preview.tree.moments.length, tokenHash, requestHash, now: now(), ownerCountryCode
         });
       }
@@ -584,7 +603,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           if (!summaries && await isHiddenShare(communityRepo, { ...candidate, productId })) continue;
           if (publicIds ? !publicIds.has(candidate.treeId) : await treeVisibility(candidate.subjectId, candidate.treeId) !== 'public') continue;
           let projected;
-          try { projected = projectSharedTreeFromScan(scan, candidate.treeId, candidate.shareId, shelfHidden.get(`${candidate.subjectId}\0${candidate.treeId}`)); }
+          try { projected = projectSharedTreeFromScan(scan, candidate.treeId, candidate.shareId, shelfHidden.get(`${candidate.subjectId}\0${candidate.treeId}`), null, shareModeOf(candidate) === 'video'); }
           catch { continue; }
           if (!projected.tree.moments.length) continue;
           shelf.push(shelfItem(projected.tree, candidate.shareId));

@@ -6,10 +6,13 @@ const SHARE_LIST_DEFAULT_LIMIT=50;
 export function createMemoryShareRepo({now=Date.UTC(2026,10,1)}={}) {
   const rows=new Map(),previews=new Map();let tick=0;const key=(p,id)=>p+'\0'+id,stamp=()=>new Date(now+(++tick)*1000).toISOString();
   const clone=value=>structuredClone(value);
+  const modeOf=value=>value?.mode==='video'?'video':'memo';
   function insertShare(input){
     const k=key(input.productId,input.shareId);
     if(rows.has(k))return null;
     const value={...input,origin:input.origin||'owner',momentCount:Number(input.momentCount??0),ownerCountryCode:input.ownerCountryCode||'',status:'active',createdAt:stamp(),revokedAt:null,discoverable:false,discoverableAt:null};
+    if(value.mode==='video')value.mode='video';
+    else delete value.mode;
     rows.set(k,value);return clone(value);
   }
   return {
@@ -25,6 +28,14 @@ export function createMemoryShareRepo({now=Date.UTC(2026,10,1)}={}) {
         if(!preview.resultShareId)return {status:'stale'};
         const value=rows.get(key(input.productId,preview.resultShareId));
         return value?{status:'replayed',share:clone(value)}:{status:'missing'};
+      }
+      if(input.mode==='video'){
+        const existing=[...rows.values()].find(value=>value.productId===input.productId&&value.subjectId===input.subjectId&&value.treeId===input.treeId&&value.status==='active'&&modeOf(value)==='video');
+        if(existing){
+          preview.consumedAt=new Date(input.now??Date.now()).toISOString();
+          preview.resultShareId=existing.shareId;
+          return {status:'replayed',share:clone(existing)};
+        }
       }
       const share=insertShare(input);
       if(!share)return {status:'collision'};
