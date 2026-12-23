@@ -26,7 +26,7 @@ export function draw(host,tree,o){
    host.right=i=>pic(i)+'<div class="pbFoot"><small>'+(i+1)+' / '+n+'</small>'+go(i)+turn+'</div>'
   }
   return '<div class="pbRoom"><div class="pbTop"'+(full?' hidden':'')+'><button class="pbShut">‹ '+esc(T('shpCover'))+'</button></div><div class="pbDesk"><div class="volume'+(closed?' closed':'')+'"><div class="left pbP">'+host.left(selected)+'</div><div class="right pbP">'+host.right(selected)+'</div><section class="sheet" aria-hidden="true" hidden></section>'
-   +(closed?'<button class="jacket" style="--cov:'+COVER[Number(tree.characterId)||0]+'" aria-label="'+esc(T('openTheBook')+' · '+tree.title)+'"><span class="outer">'+mascot+'<b>'+esc(tree.title)+'</b><small>'+esc(T('momentsN',n))+'</small></span><span class="inner"></span></button>':'')
+   +(closed?'<button class="jacket" style="--cov:'+COVER[Number(tree.characterId)||0]+'" aria-label="'+esc(T('openTheBook'))+'"><span class="outer">'+mascot+'<b>'+esc(tree.title)+'</b><small>'+esc(T('momentsN',n))+'</small></span><span class="inner"></span></button>':'')
    +'</div></div><div class="pbSpines" role="group" aria-label="'+esc(T('shpSort'))+'">'+items.map((m,i)=>'<button data-pick="'+i+'" aria-pressed="'+(i===selected)+'" aria-label="'+esc((i+1)+' · '+nameOf(m,i))+'" style="--h:'+i*49%360+';--tall:'+SPINE[i%10]+'px"><i>'+photo(m)+'</i><b>'+(i+1)+'</b></button>').join('')+'</div><i class="pbLens" hidden></i></div>'
  },({selected,n,items})=>{
   const vol=host.querySelector('.volume'),L=vol.querySelector('.left'),R=vol.querySelector('.right'),sheet=vol.querySelector('.sheet'),row=host.querySelector('.pbSpines'),room=host.querySelector('.pbRoom'),quick=calm();
