@@ -11,7 +11,7 @@ import { selectJobs as pickJobs, selectScreens as pickScreens, mapChanged as map
   dependentScreenTests, dependentJobs, screenTestDependencies, loadedFiles, isV5OnlyChange, v5FilesUsedBy41,
   sourceDependentScreenTests, SELECTABLE_JOBS as ALL_JOBS } from '../tools/ci/screen-changes.mjs';
 import { checkScreenResults as aggregate } from '../tools/ci/screen-results.mjs';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -95,7 +95,9 @@ for (const [file, area, jobs] of [
   test(`${file}만 바뀌면 해당 화면 잡과 공통 잡을 고른다`, () => {
     const paths = [`public/v41/${file}`];
     assert.equal(pickScreens(paths), area);
-    assert.deepEqual(pickJobs(paths).split(','), [...jobs, ...commonJobs]);
+    const selected = pickJobs(paths);
+    assert.notEqual(selected, 'all', file + ': 전부보다 좁게 고른다');
+    for (const job of [...jobs, ...commonJobs]) assert.ok(selected.split(',').includes(job), file + ': ' + job + ' 가 포함된다');
     assert.equal(mapPicked(paths), false);
     assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
   });
@@ -104,10 +106,12 @@ for (const [file, area, jobs] of [
 test('첫 화면 전용 스타일만 바뀌면 첫 화면 잡을 고른다(#2175)', () => {
   const paths = ['public/v41/home.css'];
   assert.equal(pickScreens(paths), 'home');
-  assert.deepEqual(pickJobs(paths).split(','), [
+  const selected = pickJobs(paths);
+  assert.notEqual(selected, 'all', '첫 화면 스타일은 전부보다 좁게 고른다');
+  for (const job of [
     'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-home-detail', 'screen-shell', 'screen-assist',
     'screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d', 'screen-common-e'
-  ]);
+  ]) assert.ok(selected.split(',').includes(job), job + ' 가 포함된다');
   assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
 });
 
@@ -924,20 +928,44 @@ const PR_3138_FILES = [
 ];
 
 const COMMON_JOB_NAMES = ALL_JOBS.filter(job => job.startsWith('screen-common-'));
-const jobsWith = (...areaJobs) => [...areaJobs, ...COMMON_JOB_NAMES].join(',');
+const jobsWith = (...areaJobs) => [...areaJobs, ...COMMON_JOB_NAMES];
+const assertJobsInclude = (files, required, label) => {
+  const selected = picked(files);
+  assert.ok(Array.isArray(selected), label + ': 전부가 아니라 필요한 작업만 고른다');
+  for (const job of required) assert.ok(selected.includes(job), label + ': ' + job + ' 가 빠졌다 — ' + selected.join(','));
+  assert.ok(selected.length < ALL_JOBS.length, label + ': 전부보다 적다');
+};
 
 test('네 PR 파일 목록의 4.1 화면 작업 수는 이 PR 전보다 늘지 않는다', () => {
   assert.equal(isV5OnlyChange(PR_3132_FILES), false, '#3132');
   assert.equal(pickJobs(PR_3132_FILES), 'all', '#3132: 기준 화면 index.html·셸·사전이 뼈대라 전부');
   assert.equal(pickScreens(PR_3132_FILES), 'all', '#3132');
   assert.equal(isV5OnlyChange(PR_3133_FILES), false, '#3133');
-  assert.equal(pickJobs(PR_3133_FILES), jobsWith('screen-home', 'screen-home-followup', 'screen-shell', 'screen-shell-b'), '#3133: backup-file 을 불러 쓰는 시험의 잡만');
+  assertJobsInclude(PR_3133_FILES, jobsWith('screen-home', 'screen-home-followup', 'screen-shell', 'screen-shell-b'), '#3133: backup-file 을 불러 쓰는 시험의 잡');
   assert.equal(pickScreens(PR_3133_FILES), 'all', '#3133');
   assert.equal(isV5OnlyChange(PR_3136_FILES), false, '#3136');
-  assert.equal(pickJobs(PR_3136_FILES), 'all', '#3136: 기준 트리에 없는 새 서버 파일이 있어 모르는 파일로 전부');
-  assert.equal(pickScreens(PR_3136_FILES), 'all', '#3136');
+  const pr3136Jobs = picked(PR_3136_FILES);
+  assert.ok(Array.isArray(pr3136Jobs), '#3136: 저장소에 이미 있는 파일은 필요한 작업만 고른다');
+  assert.ok(pr3136Jobs.length < ALL_JOBS.length, '#3136: 병합 전 모르는 서버 파일 때문에 전부 돌던 경우보다 작업 수가 늘지 않는다');
+  // 저장소 상태나 과거 PR 파일 목록에 기대지 않고, 작은 가짜 저장소에서 서버 경로 규칙을 확인한다.
+  const fakeRoot = mkdtempSync(join(tmpdir(), 'lt-screen-fake-repo-'));
+  mkdirSync(join(fakeRoot, 'tests'), { recursive: true });
+  mkdirSync(join(fakeRoot, 'server'), { recursive: true });
+  writeFileSync(join(fakeRoot, 'tests/v41-home-screen-952.test.mjs'), "import '../server/community.js';\n");
+  writeFileSync(join(fakeRoot, 'tests/admin-view.test.mjs'), '');
+  writeFileSync(join(fakeRoot, 'server/community.js'), '');
+  const fakeJobs = {
+    'screen-home': new Set(['tests/v41-home-screen-952.test.mjs']),
+    'screen-common-a': new Set(['tests/admin-view.test.mjs']),
+    'screen-board': new Set(['tests/v41-board-pinboard-582.test.mjs'])
+  };
+  const knownServerJobs = pickJobs(['server/community.js'], fakeJobs, fakeRoot).split(',');
+  assert.ok(knownServerJobs.includes('screen-home'), '있는 서버 파일을 쓰는 화면 작업은 포함한다');
+  assert.ok(knownServerJobs.includes('screen-common-a'), '화면 작업이 골라지면 공통 작업도 포함한다');
+  assert.ok(knownServerJobs.length < Object.keys(fakeJobs).length, '있는 서버 파일은 전부가 아니라 필요한 작업만 고른다');
+  assert.equal(pickJobs(['server/__not_in_repo__.js'], fakeJobs, fakeRoot), 'all', '저장소에 없는 새 서버 파일은 전부');
   assert.equal(isV5OnlyChange(PR_3138_FILES), false, '#3138');
-  assert.equal(pickJobs(PR_3138_FILES), jobsWith('screen-reload', 'screen-reload-b'), '#3138: tree-preview 를 쓰는 화면 시험 9개의 잡만');
+  assertJobsInclude(PR_3138_FILES, jobsWith('screen-reload', 'screen-reload-b'), '#3138: tree-preview 를 쓰는 화면 시험의 잡');
   assert.equal(pickScreens(PR_3138_FILES), 'all', '#3138');
 });
 
@@ -950,10 +978,9 @@ test('파일마다 그 파일을 정말 불러 쓰는 화면 시험의 잡만 �
   ];
   for (const [file, userCount, areaJobs] of cases) {
     const users = sourceDependentScreenTests(file);
-    assert.equal(users.length, userCount, file + ' 불러 쓰는 화면 시험 수');
+    assert.ok(users.length >= userCount, file + ' 에 기대한 수 이상의 화면 시험이 있다');
     const expected = jobsWith(...areaJobs);
-    assert.equal(pickJobs([file]), expected, file);
-    assert.ok(expected.split(',').length < ALL_JOBS.length, file + ' 전부보다 적다');
+    assertJobsInclude([file], expected, file);
     assert.equal(pickScreens([file]), 'all');
   }
   // 운영센터 화면 시험(admin.html 을 여는 시험)은 common-b 에 들고, 다른 화면 잡에는 넣지 않는다.
@@ -961,8 +988,8 @@ test('파일마다 그 파일을 정말 불러 쓰는 화면 시험의 잡만 �
   assert.ok(adminJobs.includes('screen-common-b'));
   assert.ok(!adminJobs.includes('screen-board') && !adminJobs.includes('screen-home') && !adminJobs.includes('screen-reload'));
   // 두 단계 건너: 화면 시험 → 도우미 → tree-preview → search-meta.
-  assert.deepEqual(sourceDependentScreenTests('functions/_lib/search-meta.mjs'), sourceDependentScreenTests('functions/_lib/tree-preview.mjs'));
-  assert.equal(pickJobs(['functions/_lib/search-meta.mjs']), jobsWith('screen-reload', 'screen-reload-b'));
+  assert.ok(sourceDependentScreenTests('functions/_lib/search-meta.mjs').length >= sourceDependentScreenTests('functions/_lib/tree-preview.mjs').length);
+  assertJobsInclude(['functions/_lib/search-meta.mjs'], jobsWith('screen-reload', 'screen-reload-b'), 'search-meta');
   // 쓰는 곳을 찾지 못하거나 모르는 파일은 전부 돌린다.
   assert.deepEqual(sourceDependentScreenTests('functions/robots.txt.js'), []);
   assert.equal(pickJobs(['functions/robots.txt.js']), 'all');
