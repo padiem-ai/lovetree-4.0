@@ -305,8 +305,10 @@ const TreePage=(()=>{
    }
    naming(false);frame();setBig(!!history.state?.big);Detail.show(!!history.state?.map&&mapped());applyView();suggestLandscape();
    const mark2=same?'':new URLSearchParams(next.split('?')[1]).get('m'),goal=typeof to==='string'?index(to):typeof to==='number'?to:mark2?index(mark2):-1;
+   const goalAt=clamp(goal,0,tree.moments.length-1),pend=typeof Safe==='object'&&typeof Safe.pending==='function'?Safe.pending():null;
+   if(!same&&pend&&pend.kind==='comment'&&pend.shareId===tree.key&&pend.momentId===tree.moments[goalAt]?.momentKey)side='talk';
    if(same&&goal<0){at=Math.max(0,index(stay));paint();talks()}
-   else pick(clamp(goal,0,tree.moments.length-1),play);
+   else pick(goalAt,play);
    if(wants&&Store.nick)say.focus({preventScroll:true});
    wants=false;if(!same)Limone.dared(tree)
    // #3000 묶음 F: 내 트리는 감정의 길 표시(30·100·300)를 살피고, 남의 공유 주소로 열었으면 공유 상태(축하 모양)를 읽는다.
@@ -490,6 +492,11 @@ const TreePage=(()=>{
  async function moveTo(target){
    const m=now(),spot=at,t=tree,from=t.key,wasOn=screen.playing();
    if(!from||!target?.key)return;
+   // #3135: 마지막 순간을 옮기면 원래 트리(이름·모양·공개 범위)가 서버에서 사라져 안전하게 되돌릴 수 없다 — 옮기기 전에 묻는다.
+   if(t.moments.length<2){
+     const ok=await LT.ask(T('lastMomentMoveWarns'),{title:T('moveToOtherTree'),okLabel:T('moveToOtherTree'),cancelLabel:T('cancel')});
+     if(!ok)return
+   }
    try{await account.move(from,m.momentKey,target.key)}
    catch{LT.toast(T('moveFailed'));return}
    Store.load().catch(()=>{});
@@ -504,9 +511,11 @@ const TreePage=(()=>{
      // #2978: 되돌리기는 옮겼던 자리(spot)로 돌려놓는다 — 서버 옮기기는 맨 끝에 붙이므로 이어서 원래 차례로 다시 세운다.
      const keys=t.moments.map(x=>x.momentKey),back=Math.max(0,Math.min(spot,keys.length));
      try{await account.move(target.key,m.momentKey,from)}catch{LT.toast(T('couldntUndo'));return}
-     try{await account.order(from,[...keys.slice(0,back),m.momentKey,...keys.slice(back)])}catch{}
+     let ordered=true;
+     try{await account.order(from,[...keys.slice(0,back),m.momentKey,...keys.slice(back)])}catch{ordered=false}
      Store.load().catch(()=>{});
-     t.moments.splice(back,0,m);frame();pick(back,false)
+     if(ordered){t.moments.splice(back,0,m);frame();pick(back,false)}
+     else{t.moments.push(m);frame();pick(t.moments.length-1,false);LT.toast(T('couldntRestoreOrder'))}
    }])
  }
  $('seeMenu').onclick=e=>{e.stopPropagation();momentMenu()};
@@ -540,7 +549,7 @@ const TreePage=(()=>{
    $('seeSound').hidden=!still()||!screen.on;paintPlay();
    $('seeSays').textContent=live&&!tree.mix?LT.talks(Store.total(tree)):'';
    $('segTrack').dataset.k='';if(!screen.on)drawSeg(0,0);
-   drawStrip();drawSide();
+   drawStrip();drawSide();if(typeof Safe==='object'){Safe.tree(tree);Safe.moment(tree,m)}
    if(!Memo.carrying)Detail.draw(tree,at,{pick:choose,order:canAdd()?order:null,cut:null,memo:false,full,shape:()=>menu(),step:d=>{const i=at+d;if(i>=0&&i<tree.moments.length)pick(i,true,true)},seat(){if(popped||!tree)return;const k=screen.on?{t:screen.time,id:screen.clip?.id}:null;if(seat()&&k)roll(k)}});      // #3063 M4a-2: 전체 지도
     scenes();
     const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
@@ -661,7 +670,7 @@ const TreePage=(()=>{
      const p=LT.el('p','',r.text);li.append(p);
      if(typeof Safe==='object')Safe.comment(li,{...r,shareId:tree.key,momentId:now().momentKey},()=>typeof tree.who==='string'&&tree.who&&!tree.mine&&Safe.hidesWho(tree.who)?LT.go('/'):talks());
      if(side==='talk'&&xlateOn===true&&!r.mine&&r.id&&r.shareId&&offersTranslation?.(r.text,Lang.now))li.append(translateButton(r,p));
-     if(r.mine)li.append(LT.button('plain',T('delete'),()=>erase(r.id)));return li
+     if(r.mine)li.append(LT.button('plain',T('delete'),()=>erase(r)));return li
    }));
    if(!rows.length){
      if(talkLoading)list.append(LT.el('li','nothing',T('loadingDots')));
@@ -850,11 +859,15 @@ const TreePage=(()=>{
      if(tree&&now()===m){say.value='';const r={id,who:Store.nick,text,mine:true};rows.push(r);Band.add(r);strip='flow';paint()}
    }catch(e){if(!isSanctionError(e))LT.toast(String(e&&e.message||'')==='404'?T('commentsOnlyPublic'):T('pleaseTryAgain'))}finally{busy=false}
  };
- async function erase(id){
+ async function erase(r){
    const m=now();
    try{
-     await account.uncomment(id);m.comments=Math.max(0,(m.comments||1)-1);
-     if(tree&&now()===m){rows=rows.filter(r=>r.id!==id);Band.cut(id);paint()}
+     await account.uncomment(r.id);m.comments=Math.max(0,(m.comments||1)-1);
+     if(tree&&now()===m){
+       rows=rows.filter(x=>x.id!==r.id);Band.cut(r.id);paint();
+       // #3135: 4.1 과 같은 띠 — 누르면 서버의 되살리기 길로 돌아오고, 실패하면 알린다.
+       CommentUndo.show($('sidePanel'),async()=>{await account.restoreComment(r.id);return {ok:true}},()=>{if(tree&&now()===m)return talks()});
+     }
    }catch(e){if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'))}
  }
  // #3075: 누르면 바로 화면에 반영하고(느린 망에서도 '무반응'으로 보이지 않게), 서버가 거절하면 이유를 알린다.

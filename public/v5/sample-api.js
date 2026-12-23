@@ -267,7 +267,7 @@ const SampleApi=(()=>{
   tree(db,name,p){const row=anyTree(db,p.treeKey);return seen(db,p.treeKey,row.name,row.data,name)},
   // ---------- 댓글 · 마음 · 알림 ----------
   comments(db,name,p){
-   const rows=db.comments.filter(c=>c.tree===String(p.treeKey)&&c.moment===String(p.momentKey)).slice(-100);
+   const rows=db.comments.filter(c=>!c.deleted&&c.tree===String(p.treeKey)&&c.moment===String(p.momentKey)).slice(-100);
    return rows.map(c=>({id:c.id,who:c.name,text:c.text,mine:c.name===name,authorHandle:'',authorLabel:c.name,aiTester:false,isOwner:false,createdAt:new Date((c.at||0)*1000).toISOString()}));
   },
   comment(db,name,p){
@@ -282,11 +282,18 @@ const SampleApi=(()=>{
   },
   uncomment(db,name,p){
    if(!Number.isInteger(p.id))throw bad();
-   const at=db.comments.findIndex(c=>c.id===p.id&&c.name===name);
-   if(at<0)throw new Stop(404);
-   db.comments.splice(at,1);
+   const row=db.comments.find(c=>c.id===p.id&&c.name===name&&!c.deleted);
+   if(!row)throw new Stop(404);
+   row.deleted=true;
    db.news=db.news.filter(n=>!(n.kind==='comment'&&n.ref===String(p.id)));
    return true;
+  },
+  restoreComment(db,name,p){
+   if(!Number.isInteger(p.id))throw bad();
+   const row=db.comments.find(c=>c.id===p.id&&c.name===name);
+   if(!row)throw new Stop(404);
+   row.deleted=false;
+   return {id:row.id};
   },
   move(db,name,p){
    // #2954: 순간 하나를 내 다른 트리로 옮긴다. 원래 트리가 비면 트리도 사라진다(4.1 규칙).
