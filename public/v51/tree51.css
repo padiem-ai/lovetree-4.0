@@ -144,3 +144,7 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
  #treePage:not(.big) #treeTop{height:auto;min-height:52px;flex-wrap:wrap;padding-block:4px}
  #treePage:not(.big) #treeTop>:is(button,a,#treeDays,#treeOutcome,#treeAgainNote):not(#treeName){flex:none;max-width:100%}
 }
+/* 노란 쪽지 위의 안내와 시각은 쪽지 글자색으로 쓴다(대비 4.5). 자막 모양은 어두운 바탕이라 그대로 둔다. */
+#paperSlot .notes:not(.sub) li.none-row{color:#6b5c2b}
+#paperSlot .notes:not(.sub) #noteForm .at{color:#6b5c2b}
+[data-theme=light] #paperSlot #memoBar button:not([aria-pressed=true]){color:#5f5d67}
