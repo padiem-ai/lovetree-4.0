@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, page, device, LANGS5, langPage, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, ROOT, REQUIRE, page, device, LANGS5, langPage, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees } from './helpers/v5-server-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -375,6 +375,24 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   assert.equal(A.asked.at(-1).body.screen_context.items[0].title, '공개할 트리'); assert.equal(JSON.stringify(A.asked.at(-1).body).includes('메모-비밀'), false, '남의 메모는 보내지 않는다');
   assert.equal(await p.locator('#askLog .akChip').count(), 0, '남의 트리에는 이름 붙이기가 없다');
   assert.deepEqual(dev.errors, [], '화면 오류 0');
+  await dev.ctx.close();
+});
+
+test('#3135 공유 흐름: 받는 길이 실패해도 5.1 첫 화면이 열리고 콘솔 오류가 없다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public', people: [] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 390 });
+  dev.p.on('console', (m) => { if (m.type() === 'error') dev.errors.push(m.text()); });
+  await dev.p.route('**/api/share-flow', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false}' }));
+  await dev.go('/v51/');
+  await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !document.getElementById('flow').hidden, null, { timeout: 20000 });
+  await dev.p.waitForFunction(() => typeof globalThis.ltShareFlow?.scan === 'function', null, { timeout: 20000 });
+  await dev.p.evaluate(() => { globalThis.ltShareFlow.scan(); });
+  await dev.p.waitForTimeout(300);
+  const open = await dev.p.evaluate(() => !document.getElementById('flow').hidden && document.getElementById('door').hidden);
+  assert.equal(open, true, '받는 길이 실패해도 첫 화면이 열려 있다');
+  assert.deepEqual(dev.errors, [], '콘솔 오류 0');
   await dev.ctx.close();
 });
 
