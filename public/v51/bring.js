@@ -5,11 +5,15 @@ const Bring=(()=>{
  const {el,button}=LT,SHOW=120,THUMBS=60,PER=[30,50,100],num=n=>n.toLocaleString();
  const box=el('dialog','');box.id='bring';document.body.append(box);
  let M=null,file=null,groups=[],index=new Map,job=null,turn=0;
- let way='folder',asked=false,per=50,oneName='',wrote=false,words=true,query='';   // asked · wrote: 담는 법 · 트리 이름을 직접 골랐거나 적었다(#3063 v6.25)
+ let way='folder',asked=false,per=50,oneName='',wrote=false,words=true,query='',split='folder';   // asked · wrote: 담는 법 · 트리 이름을 직접 골랐거나 적었다(#3063 v6.25)
  const sel=new Map,kin=new Map,apart=new Set,opened=new Set,names=new Map;
  const who=text=>People.of({videoTitle:text});
  const model=async()=>M??=await import('/v51/bring-model.mjs');
  const breathe=()=>new Promise(r=>setTimeout(r));
+ const reduced=()=>{try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch{return false}};
+ const phone=()=>{try{return matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)}catch{return false}};
+ const SPLITS=[['folder','br_byFolder'],['field','br_byField'],['word','br_byWord'],['year','br_byYear']];
+ const fieldLabels=()=>({stage:T('br_field_stage'),fun:T('br_field_fun'),drama:T('br_field_drama'),scene:T('br_field_scene'),music:T('br_field_music'),learn:T('br_field_learn'),life:T('br_field_life'),game:T('br_field_game')});
  const pic=r=>{const i=LT.pic(el('img'),{id:r.id,thumb:true});i.alt='';i.loading='lazy';return i};
  const day=ms=>{const d=new Date(ms);return d.getFullYear()+'.'+(d.getMonth()+1)+'.'+d.getDate()};
  function page(title,back,...nodes){
@@ -23,13 +27,29 @@ const Bring=(()=>{
 
  // ---------- 1 파일 고르기 ----------
  function start(why=''){
-   const inp=el('input',''),drop=el('label','brDrop'),how=el('ol','brHow'),pick=el('span','brPick',T('br_file'));
+   const inp=el('input',''),drop=el('label','brDrop'),guide=el('div','brGuide'),tabs=el('div','brTabs'),how=el('ol','brHow'),pick=el('span','brPick',T('br_file'));
    inp.type='file';inp.accept='.html,.htm,text/html';inp.ariaLabel=T('br_file');inp.onchange=()=>take(inp.files[0]);
    drop.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6h20v34l-10-8-10 8Z"/><path d="M24 13v11M19 19.5l5 5 5-5"/></svg>';
    drop.append(el('b','',T('br_drop')),pick,el('small','',T('br_safe')),inp);
-   how.append(...['br_how1','br_how2','br_how3'].map(k=>el('li','',T(k))));
+   const WAYS=[['br_chrome',['br_how1','br_how2','br_how3']],['br_edge',['br_edge1','br_edge2','br_how3']],['br_firefox',['br_ff1','br_ff2','br_how3']],['br_safari',['br_safari1','br_safari2','br_safari3']]];
+   const ua=navigator.userAgent,mine=/Edg\//.test(ua)?1:/Firefox\//.test(ua)?2:/Safari\//.test(ua)&&!/Chrom|CriOS|Android/.test(ua)?3:0;
+   const turn=n=>{tabs.querySelectorAll('button').forEach((b,k)=>b.setAttribute('aria-pressed',String(k===n)));how.replaceChildren(...WAYS[n][1].map(k=>el('li','',T(k))))};
+   tabs.append(...WAYS.map(([k],n)=>{const b=button('',T(k),()=>turn(n));b.setAttribute('aria-pressed','false');return b}));turn(mine);
+   const note=el('p','brPhone',T('br_phone'));note.hidden=!phone();
+   guide.append(tabs,note,how,button('brMany',T('br_many'),()=>paste()));
    const say=el('p','brWhy',why);say.setAttribute('role','alert');say.hidden=!why;
-   page(T('br_title'),null,drop,say,how)
+   page(T('br_title'),null,drop,say,guide)
+ }
+ // 주소 여러 줄: 북마크 파일을 만들 수 없는 휴대폰에서도 된다. 찾기와 세기는 bring-model 이 한다.
+ function paste(why=''){
+   const a=el('textarea','brPaste'),say=el('p','brWhy',why),go=button('yes brGo',T('br_findNow'),async()=>{
+     let got;try{got=await (await model()).readPasted(a.value)}catch{got={ok:false,rows:[],missed:0}}
+     if(!got.rows.length){say.hidden=false;say.textContent=got.missed?T('br_pasteNone')+' '+T('br_missed',{n:num(got.missed)}):T('br_pasteNone');return}
+     file={...got,groups:M.groupRows(got.rows,{noName:T('br_noName'),noFolder:T('br_pasted')})};query='';found()
+   });
+   say.setAttribute('role','alert');say.hidden=!why;
+   a.placeholder=a.ariaLabel=T('br_pasteHint');a.onkeydown=e=>e.stopPropagation();
+   page(T('br_paste'),()=>start(),a,say,foot(el('span',''),go));a.focus()
  }
  async function take(f){
    if(!f||job?.live)return;
@@ -51,7 +71,7 @@ const Bring=(()=>{
  const had=r=>index.has(r.id),freshOf=g=>apart.has(g.key)?g.rows:g.rows.filter(r=>!had(r));
  const count=()=>{const all=new Set;for(const s of sel.values())for(const id of s)all.add(id);return all.size};
  const picked=()=>[...groups,...asks.values()].filter(g=>sel.get(g.key)?.size),asks=new Map;
- function reset(){for(const m of [sel,kin,apart,opened,names,asks])m.clear();way='folder';asked=false;oneName='';wrote=false;query='';index=M.indexTrees(Store.trees)}
+ function reset(){for(const m of [sel,kin,apart,opened,names,asks])m.clear();way='folder';asked=false;oneName='';wrote=false;query='';split='folder';index=M.indexTrees(Store.trees)}
  function found(){
    reset();groups=file.groups;
    // 이미 만든 트리에 이어지는 묶음은 새 영상이 골라진 채로 나온다. 묶음이 하나뿐이면 그것도.
@@ -67,7 +87,7 @@ const Bring=(()=>{
    page('',()=>start(),t,chart,el('p','brFacts',LT.list(T('br_fresh',{n:num(all.length-old)}),old?T('br_had',{n:num(old)}):'',T('br_folders',{n:num(groups.length)}))),left(),button('yes brGo',T('br_pickGo'),pickPage))
  }
  // 담지 못하는 것은 개수로만 알린다.
- const left=()=>{const s=LT.list(file.tiktok?T('br_tiktok',{n:num(file.tiktok)}):'',file.skipped?T('br_skipped',{n:num(file.skipped)}):''),p=el('p','brLeft',s);p.hidden=!s;return p};
+ const left=()=>{const s=LT.list(file.tiktok?T('br_tiktok',{n:num(file.tiktok)}):'',file.skipped?T('br_skipped',{n:num(file.skipped)}):'',file.missed?T('br_missed',{n:num(file.missed)}):''),p=el('p','brLeft',s);p.hidden=!s;return p};
 
  // ---------- 3 담을 순간 고르기 ----------
  function ask(q){
@@ -78,7 +98,9 @@ const Bring=(()=>{
    return [asks.get(key),...hit]
  }
  function pickPage(){
-   const find=el('input','brFind'),list=el('div','brList'),info=el('p','brInfo'),go=button('yes brGo','',next),keep=button('brWords',T('br_words'),()=>{words=!words;sum()});let wait=0;
+   const find=el('input','brFind'),list=el('div','brList'),info=el('p','brInfo'),by=el('div','brBy'),go=button('yes brGo','',next),keep=button('brWords',T('br_words'),()=>{words=!words;sum()});let wait=0;
+   by.setAttribute('role','group');by.ariaLabel=T('br_split');
+   by.append(...SPLITS.map(([k,key])=>{const b=button('',T(key),()=>regroup(k));b.setAttribute('aria-pressed',String(split===k));return b}));
    find.type='search';find.placeholder=find.ariaLabel=T('br_find');find.value=query;
    find.oninput=()=>{query=find.value;clearTimeout(wait);wait=setTimeout(fill,120)};find.onkeydown=e=>e.stopPropagation();info.setAttribute('role','status');
    const sum=()=>{
@@ -117,7 +139,17 @@ const Bring=(()=>{
      const more=()=>{list.querySelector('.brMoreRows')?.remove();list.append(...rows.slice(at,at+SHOW).map(line));at+=SHOW;if(at<rows.length)list.append(button('line brMoreRows',T('showMore')+' '+num(rows.length-at),more))};
      list.replaceChildren();more();if(!rows.length)list.append(el('p','brWhy',T('br_noHit')));sum()
    }
-   page('',()=>start(),top(T('br_pick'),T('br_pickSay')),left(),find,info,list,foot(keep,go));fill()
+   page('',()=>start(),top(T('br_pick'),T('br_pickSay')),left(),find,by,info,list,foot(keep,go));fill()
+ }
+ // 나눠 보기: 폴더별 · 분야별 · 낱말별 · 해마다. 나누는 셈은 bring-model 에 있다.
+ function regroup(k){
+   if(k===split)return;
+   split=k;query='';
+   for(const m of [sel,kin,apart,opened,names,asks])m.clear();
+   groups=k==='folder'?file.groups:M.splitGroups(file.rows,{by:k,rest:T('br_rest'),labels:fieldLabels(),year:y=>T('br_year',{y}),noName:T('br_noName'),noFolder:T('br_noFolder')});
+   for(const g of groups)if(kinOf(g)||groups.length===1)for(const r of freshOf(g))pickOf(g).add(r.id);
+   pickPage();
+   box.querySelector('.brBy [aria-pressed=true]')?.focus()
  }
 
  // ---------- 4 어떻게 담을까 ----------
@@ -147,10 +179,19 @@ const Bring=(()=>{
 
  // ---------- 5 담기 · 다 담았어요 ----------
  const guard=e=>{e.preventDefault()};
+ const SPOT=[[130,40],[62,86],[198,88],[92,142],[170,146],[34,164],[228,166]];
+ // 담는 동안 자라는 나무: 실제로 담긴 수만큼 사진 자리가 열린다. 움직임을 줄이면 그리지 않는다.
+ function sprout(jobs){
+   const every=jobs.flatMap(j=>j.items),gap=Math.max(1,Math.floor(every.length/SPOT.length)),picks=every.filter((x,i)=>i%gap===0).slice(0,SPOT.length);
+   const w=el('span','sprout');w.setAttribute('aria-hidden','true');
+   w.innerHTML='<svg viewBox="0 0 260 236"><ellipse cx="130" cy="225" rx="58" ry="7" fill="currentColor" opacity=".1"/><path class="trunk" d="M130 222Q127 140 130 66"/>'+SPOT.slice(1).map(([x,y])=>'<path d="M130 216Q'+(130+(x-130)*.72)+' '+Math.max(y+44,186)+' '+x+' '+y+'"/>').join('')+'</svg>';
+   const nodes=SPOT.map(([x,y],i)=>{const n=el('i','');n.style.left=x/2.6+'%';n.style.top=y/2.36+'%';if(picks[i]){const img=LT.pic(el('img'),{id:picks[i].row.id,thumb:true});img.alt='';n.append(img)}w.append(n);return n});
+   w.grow=k=>nodes.forEach((n,i)=>{const on=i<k&&!!picks[i];n.classList.toggle('on',on);n.classList.toggle('new',on&&i===k-1)});w.most=Math.min(SPOT.length,picks.length);w.grow(0);return w
+ }
  async function make(jobs){
    if(!jobs.length||job?.live)return;
    if(!Store.nick){close();LT.login();return}
-   job={jobs,live:true,lost:0,a:0,b:jobs.reduce((n,j)=>n+j.items.length,0),wait:0,saver:null,done:false};
+   job={jobs,live:true,lost:0,a:0,b:jobs.reduce((n,j)=>n+j.items.length,0),wait:0,saver:null,done:false,halt:false};
    const me=job;addEventListener('beforeunload',guard);waitPage();
    try{
      await breathe();
@@ -162,12 +203,23 @@ const Bring=(()=>{
          me.saver=M.createSaver({steps:M.cutSteps(built.parts),notes:built.notes,onStep:a=>{me.a=a;bar()},onWait:s=>{me.wait=s;bar()},onNotes:cache})
        }else me.saver=sample(jobs,a=>{me.a=a;bar()})
      }
+     if(me.halt){me.live=false;removeEventListener('beforeunload',guard);if(box.open)stopPage();return}
      await run(me)
    }catch{stopped(me)}
  }
- async function run(me){
+ async function run(me,resume){
+   if(resume){me.halt=false;me.done=false}
    me.live=true;addEventListener('beforeunload',guard);waitPage();
-   try{await me.saver.run();me.live=false;me.done=true;removeEventListener('beforeunload',guard);me.fresh=refresh();box.open?donePage():LT.toast(T('br_done'))}
+   try{
+     await me.saver.run();
+     if(me.halt){
+       me.live=false;removeEventListener('beforeunload',guard);await refresh();
+       if(me.a>=me.b){me.done=true;if(box.open)donePage()}
+       else if(box.open)stopPage();else LT.toast(T('br_stop'));
+       return
+     }
+     me.live=false;me.done=true;removeEventListener('beforeunload',guard);me.fresh=refresh();box.open?donePage():LT.toast(T('br_done'))
+   }
    catch{await refresh();stopped(me)}
  }
  async function refresh(){await Store.load().catch(()=>{});if(!$('space').hidden)Space.draw()}
@@ -183,18 +235,26 @@ const Bring=(()=>{
  }
  // 서버가 없는 미리 보기(샘플 층)에서는 5 의 저장 약속을 그대로 쓴다.
  function sample(jobs,onStep){
-   let j=0,i=0,a=0;const shape=x=>({momentKey:newKey(),id:x.row.id,start:0,hit:0,end:0,whole:true,out:false,note:'',memo:Array.from(String(x.memo||'')).slice(0,2000).join(''),ticks:[],shape:'',vertical:x.row.short,videoTitle:x.row.title.slice(0,64),at:x.at||Date.now()});
-   return {unnoted:0,async run(){for(;j<jobs.length;j++,i=0)while(i<jobs[j].items.length){const it=jobs[j],part=it.items.slice(i,i+250).map(shape),to=it.key||it.more?.key;const got=to?await account.add(to,part):await account.save({name:it.name,kind:'basic',skin:'mind',moments:part});it.key=to||got.key;i+=part.length;a+=part.length;onStep(a)}}}
+   let j=0,i=0,a=0,halt=false;const shape=x=>({momentKey:newKey(),id:x.row.id,start:0,hit:0,end:0,whole:true,out:false,note:'',memo:Array.from(String(x.memo||'')).slice(0,2000).join(''),ticks:[],shape:'',vertical:x.row.short,videoTitle:x.row.title.slice(0,64),at:x.at||Date.now()});
+   return {unnoted:0,stop(){halt=true},get halted(){return halt},async run(){halt=false;for(;j<jobs.length&&!halt;j++,i=0)while(i<jobs[j].items.length&&!halt){const it=jobs[j],part=it.items.slice(i,i+250).map(shape),to=it.key||it.more?.key;const got=to?await account.add(to,part):await account.save({name:it.name,kind:'basic',skin:'mind',moments:part});it.key=to||got.key;i+=part.length;a+=part.length;onStep(a)}}}
  }
  function bar(){
    const w=box.querySelector('.brWait');if(!w||!job)return;
    w.querySelector('h3').textContent=T('br_saving',{a:num(job.a),b:num(job.b)});w.querySelector('p').textContent=job.wait?T('br_wait',{n:job.wait}):T('br_stay');
-   const m=w.querySelector('progress');m.max=job.b;m.value=job.a
+   const m=w.querySelector('progress');if(m){m.max=job.b;m.value=job.a}
+   const tree=w.querySelector('.sprout');if(tree)tree.grow(Math.round(job.a/Math.max(1,job.b)*tree.most))
  }
- function waitPage(){if(!box.open)return;const w=el('div','brTop brWait'),p=el('p',''),m=el('progress','brBar');p.setAttribute('role','status');m.ariaLabel=T('br_title');w.append(el('h3',''),m,p);page('',null,w);bar()}
+ const quit=()=>{if(!job||!job.live)return;job.halt=true;try{job.saver?.stop?.()}catch{};bar()};
+ function waitPage(){
+   if(!box.open)return;
+   const w=el('div','brTop brWait'),p=el('p',''),still=reduced(),m=still?null:el('progress','brBar'),tree=still?null:sprout(job.jobs);
+   p.setAttribute('role','status');
+   if(tree){m.ariaLabel=T('br_title');w.append(el('h3',''),tree,m,p)}else w.append(el('h3',''),p);
+   page('',null,w,foot(el('span',''),button('brQuit',T('br_quit'),quit)));bar()
+ }
  function stopPage(){
    const me=job,seen=me.a?button('line',T('br_seeSpace'),()=>{close();LT.go('/space')}):el('span','');
-   page('',()=>{job=null;start()},top(T('br_stop'),me.a?T('br_stopSay',{a:num(me.a),b:num(me.b)}):T('br_stopNone')),el('p','brFacts',T('br_stopHow')),foot(seen,button('yes brGo',T('br_resume'),()=>run(me))))
+   page('',()=>{job=null;start()},top(T('br_stop'),me.a?T('br_stopSay',{a:num(me.a),b:num(me.b)}):T('br_stopNone')),el('p','brFacts',T('br_stopHow')),foot(seen,button('yes brGo',T('br_resume'),()=>run(me,true))))
  }
  function donePage(){
    const me=job;job=null;
@@ -209,8 +269,16 @@ const Bring=(()=>{
  function open(){if(!box.open)box.showModal();if(!job)start();else if(job.live)waitPage();else if(job.done)donePage();else stopPage()}
  function close(){if(box.open)box.close()}
  // 닫으면 읽은 파일의 내용을 남기지 않는다(담는 중이면 담기만 이어 간다).
- box.addEventListener('close',()=>{turn++;file=null;groups=[];for(const m of [sel,kin,apart,opened,names,asks])m.clear();box.replaceChildren()});
+ box.addEventListener('close',()=>{turn++;file=null;groups=[];split='folder';for(const m of [sel,kin,apart,opened,names,asks])m.clear();box.replaceChildren()});
  const files=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+ // 키보드 Tab 은 창 안의 단추와 칸 사이만 돈다.
+ box.addEventListener('keydown',e=>{
+   if(e.key!=='Tab')return;
+   const f=[...box.querySelectorAll('button,a[href],input,textarea,select,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled&&x.getClientRects().length&&!x.closest('[hidden]'));
+   if(!f.length)return;
+   const i=f.indexOf(document.activeElement);
+   if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&(i<0||i===f.length-1)){e.preventDefault();f[0].focus()}
+ });
  box.addEventListener('dragover',e=>{if(files(e)){e.preventDefault();box.classList.add('over')}});
  box.addEventListener('dragleave',e=>{if(!box.contains(e.relatedTarget))box.classList.remove('over')});
  box.addEventListener('drop',e=>{if(!files(e))return;e.preventDefault();box.classList.remove('over');take(e.dataTransfer.files[0])});

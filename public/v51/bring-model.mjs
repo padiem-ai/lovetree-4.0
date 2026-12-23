@@ -33,6 +33,35 @@ export function readBookmarks(text, { now = new Date() } = {}) {
   return { ok: rows.length > 0, reason: rows.length ? '' : 'none', rows, tiktok, skipped: got.playlistCount + got.channelCount, same: got.duplicateCount + got.videos.length - rows.length };
 }
 
+/**
+ * 붙여넣은 글 → 영상 목록. 한 줄에 하나이거나 글 사이에 섞인 유튜브 주소를 찾는다.
+ * 같은 영상은 한 번만 넣고, 영상 주소가 없는 빈 줄이 아닌 줄을 missed 로 센다.
+ */
+export function readPasted(text, { now = new Date() } = {}) {
+  const when = now instanceof Date ? +now : +new Date(now);
+  const seen = new Set(), rows = [];
+  const urlRe = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\/[^\s<>"')\]]*|[a-z][a-z0-9+.-]*:\/\/[^\s<>"')\]]*/gi;
+  let missed = 0, same = 0;
+  for (const line of String(text ?? '').replace(/\r\n?/g, '\n').split('\n')) {
+    const s = line.trim();
+    if (!s) continue;
+    let got = false;
+    for (const m of s.matchAll(urlRe)) {
+      let raw = m[0].replace(/[.,;:!?]+$/, '');
+      if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = 'https://' + raw;
+      const found = classifyBookmarkUrl(raw);
+      if (found.kind !== 'video') continue;
+      got = true;
+      if (seen.has(found.videoId)) { same += 1; continue; }
+      seen.add(found.videoId);
+      const video = { id: 'p' + rows.length, url: found.url, videoId: found.videoId, title: '', folderPath: [], folder: NO_FOLDER_LABEL, date: dateOf(when), dated: false };
+      rows.push({ id: found.videoId, video, title: '', path: [], short: /\/shorts\//.test(found.url), at: when });
+    }
+    if (!got) missed += 1;
+  }
+  return { ok: rows.length > 0, reason: rows.length ? '' : 'none', rows, tiktok: 0, skipped: 0, missed, same };
+}
+
 const real = (y, m, d) => { const t = new Date(y, m - 1, d, 12); return t.getMonth() === m - 1 && t.getDate() === d ? +t : 0; };
 /**
  * 폴더 이름 앞의 날짜를 뗀다: 261222… · 2026-12-22 … · 1406…(2014년 6월).
@@ -51,6 +80,74 @@ export function splitFolderName(name, near = 0, now = Date.now()) {
   if (!m) return { at: 0, text: s };
   const t = real(+(m[1] || '20' + m[4]), +(m[2] || m[5]), +(m[3] || m[6] || 1));
   return ok(t) ? { at: t, text: m[7].trim() || s } : { at: 0, text: s };
+}
+
+// 분야별: 제목의 글자로만 나눈다(위에서부터 먼저 맞는 것 하나). AI 가 아니다.
+export const FIELD_IDS = ['stage', 'fun', 'drama', 'scene', 'music', 'learn', 'life', 'game'];
+const FIELD_RULES = [
+  ['stage', /직캠|fan ?cam|focus ?cam|무대|\bstage\b|음악중심|뮤직뱅크|인기가요|엠카|m ?countdown|댄스|안무|dance|choreo|performance|콘서트|concert|\blive\b|라이브/i],
+  ['fun', /예능|웃긴|웃음|웃참|레전드|개그|몰카|런닝맨|아는 ?형님|주간아이돌|무한도전|놀면 ?뭐|침착맨|funny|vlog|브이로그|자컨|달려라|먹방|mukbang/i],
+  ['drama', /드라마|영화|예고편|애니|명장면|하이라이트|trailer|teaser|movie|netflix|넷플릭스|티빙|disney|scene|episode|\bep\.? ?\d|\d+ ?(화|회)(?!원)/i],
+  ['scene', /인터뷰|interview|출근길|퇴근길|공항|포토콜|photocall|시상식|팬 ?미팅|팬 ?사인|fan ?sign|비하인드|behind|현장|직찍/i],
+  ['music', /\bm\/?v\b|뮤직 ?비디오|music video|official (video|audio)|lyrics|가사|\bost\b|cover|커버|playlist|플레이 ?리스트|노래|음악|앨범|album|song/i],
+  ['learn', /강의|공부|배우|하는 ?법|방법|강연|설명|뉴스|경제|주식|역사|과학|코딩|\bai\b|gpt|클로드|tutorial|how to|\bted\b|lecture|explained|영어|일본어/i],
+  ['life', /레시피|요리|recipe|cook|운동|홈트|스트레칭|여행|travel|인테리어|청소|메이크업|makeup|화장|패션|집밥/i],
+  ['game', /게임|gameplay|\blck\b|마인크래프트|minecraft|닌텐도|공략/i],
+];
+const STOP_WORDS = new Set('영상 모음 직캠 무대 레전드 하이라이트 비하인드 클립 순간 공식 오늘 진짜 이유 사람 그냥 너무 하는 있는 없는 되는 나오는 보는 자막 한글 한글자막 the and for you with official video feat full shorts short youtube live stage fancam focus cam ver version teaser trailer music audio lyrics eng sub kor kpop this that from his her they are not what when how was all moments funny edit fmv part episode compilation'.split(' '));
+function wordsOf(title) {
+  const raw = String(title || '').toLowerCase().match(/[가-힣]{2,}|[a-z][a-z0-9]{2,}/g) || [];
+  const out = new Set();
+  for (const w of raw) {
+    const t = w.length > 2 ? w.replace(/(으로|에서|에게|까지|이랑|은|는|을|를|의|와|과)$/, '') : w;
+    if (t.length > 1 && !STOP_WORDS.has(t)) out.add(t);
+  }
+  return out;
+}
+/**
+ * 나눠 보기: folder(폴더별) · field(분야별) · word(낱말별) · year(해마다).
+ * 분야와 낱말은 제목의 글자로만 나눈다. 어디에도 안 들어간 줄은 rest 묶음 하나로 모은다.
+ * 모든 줄은 꼭 한 묶음에만 들어가므로 묶음별 줄 수를 다 더하면 처음 수와 같다.
+ */
+export function splitGroups(rows, { by = 'folder', rest = '', labels = {}, year = (y) => String(y), noName = UNNAMED_FOLDER_LABEL, noFolder = NO_FOLDER_LABEL, now = Date.now() } = {}) {
+  if (by === 'folder') return groupRows(rows, { noName, noFolder, now });
+  if (!['field', 'word', 'year'].includes(by)) return groupRows(rows, { noName, noFolder, now });
+  const list = Array.isArray(rows) ? rows : [];
+  const map = new Map(), add = (key, text, r, field) => {
+    if (!map.has(key)) map.set(key, { key, text, rows: [], ...(field ? { field } : {}) });
+    map.get(key).rows.push(r);
+  };
+  const restKey = by + ':rest';
+  if (by === 'field') {
+    for (const r of list) {
+      const t = String(r.title || '');
+      const hit = FIELD_RULES.find(([, re]) => re.test(t));
+      if (hit) add('field:' + hit[0], labels[hit[0]] || hit[0], r, hit[0]);
+      else add(restKey, rest, r);
+    }
+  } else if (by === 'word') {
+    const cache = new Map(), counts = new Map();
+    for (const r of list) {
+      const ws = wordsOf(r.title);
+      cache.set(r, ws);
+      for (const w of ws) counts.set(w, (counts.get(w) || 0) + 1);
+    }
+    const min = Math.max(3, list.length * 0.004);
+    const top = [...counts].filter(([, n]) => n >= min).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([w]) => w);
+    for (const r of list) {
+      const w = top.find((x) => cache.get(r).has(x));
+      if (w) add('word:' + w, w, r);
+      else add(restKey, rest, r);
+    }
+  } else {
+    for (const r of list) {
+      if (r.at) { const d = new Date(r.at).getFullYear(); add('year:' + d, year(d), r); }
+      else add(restKey, rest, r);
+    }
+  }
+  const groups = [...map.values()];
+  groups.sort((a, b) => (a.key === restKey) - (b.key === restKey) || (by === 'year' && a.key !== restKey && b.key !== restKey ? Number(b.key.slice(5)) - Number(a.key.slice(5)) : b.rows.length - a.rows.length));
+  return groups.map((g) => dressGroup({ ...g, deep: 0, at: 0 }, now));
 }
 
 // 브라우저가 만든 맨 바깥 폴더(북마크바 등)는 사용자가 지은 묶음이 아니다.
@@ -255,7 +352,7 @@ export function mergePart(tree, part, titles, clock) {
  */
 export function createSaver({ steps, notes, fetcher = (...a) => fetch(...a), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), onStep = () => {}, onWait = () => {}, onNotes = () => {} }) {
   const total = steps.reduce((n, s) => n + s.count, 0), key = () => 'v51-bring-' + crypto.randomUUID();
-  let doc = null, subject = '', next = 0, saved = 0, unnoted = 0;
+  let doc = null, subject = '', next = 0, saved = 0, unnoted = 0, halt = false;
   async function call(path, { method = 'GET', body } = {}) {
     const init = { method, credentials: 'same-origin', headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) };
     for (let tries = 0, fresh = false; ;) {
@@ -315,9 +412,12 @@ export function createSaver({ steps, notes, fetcher = (...a) => fetch(...a), sle
     total,
     get saved() { return saved; },
     get unnoted() { return unnoted; },
+    get halted() { return halt; },
+    stop() { halt = true; },
     async run() {
+      halt = false;
       try {
-        while (next < steps.length) {
+        while (next < steps.length && !halt) {
           const step = steps[next];
           if (!step.sent) { await send(step); step.sent = true; saved += step.count; onStep(saved, total); }
           if (!step.noted) { await note(step); step.noted = true; }
