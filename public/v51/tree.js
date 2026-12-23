@@ -363,6 +363,7 @@ const TreePage=(()=>{
    $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
    $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!(own||slim.matches);if(!$('momentMenu').hidden)$('momentMenu').hidden=true
    if(typeof Storybook==='object')Storybook.entry(tree);
+    if(typeof Care51==='object')Care51.entry(tree);
    if(typeof Safe==='object'){
     Safe.tree(tree);Safe.moment(tree,now());
     if(!mine&&!tree.mix&&now()&&Safe.hidesMoment(now().momentKey)){
@@ -442,10 +443,13 @@ const TreePage=(()=>{
  // 순간 지우기: 되돌리면 같은 자리, 같은 번호로 돌아와 댓글과 마음도 그대로다.
  async function cutMoment(){
    const m=now(),spot=at,t=tree;
-   if(t.moments.length<2||!await change(key=>account.remove(key,m.momentKey),d=>{d.moments=d.moments.filter(x=>x.momentKey!==m.momentKey)}))return;
+   const care=!!t.key&&typeof Care51==='object'&&Care51.on();      // #3115: 되돌리기를 최근 삭제에서 꺼내 4.1 의 칸(감정 · 날짜 · 꼬리표 · 이어진 자리)까지 돌려놓는다
+   if(t.moments.length<2||(care&&!await Care51.before(t.key,m.momentKey))||!await change(key=>account.remove(key,m.momentKey),d=>{d.moments=d.moments.filter(x=>x.momentKey!==m.momentKey)}))return;
+   if(care)Care51.gone(m.momentKey);
    const on=screen.playing();t.moments.splice(spot,1);frame();pick(Math.min(spot,t.moments.length-1),on);
    LT.toast(T('momentDeleted'),[T('undo'),async()=>{
      if(tree!==t)return;
+     if(care){if(await Care51.undoMoment(t.key,m.momentKey)&&tree===t){await refresh();pick(Math.max(0,index(m.momentKey)),false)}return}
      const {home,comments,likes,liked,...plain}=m;
      if(!await change(key=>account.restore(key,plain,spot),d=>{d.moments.splice(spot,0,m)}))return;
      t.moments.splice(spot,0,m);frame();pick(spot,false)
@@ -466,6 +470,7 @@ const TreePage=(()=>{
    box.replaceChildren();
    if(own){
      box.append(LT.el('b','menuHead',T('thisMoment')));
+     if(tree.key&&typeof Care51==='object'&&Care51.on())box.append(LT.button('menuItem',T('cr_editMoment'),()=>{box.hidden=true;box.dataset.mode='';void Care51.moment(tree.key,now().momentKey)}));
      box.append(LT.button('menuItem',T('moveToOtherTree'),()=>{box.dataset.mode='';treeChooser()}));
      if(tree.moments.length>1)box.append(LT.button('menuItem',T('delete'),()=>{box.hidden=true;box.dataset.mode='';cutMoment()}));
    }

@@ -291,6 +291,7 @@ const ServerApi=(()=>{
   let got=await ask();
   if(mark!==wrote)got=await ask();   // #3093: 읽는 동안 저장이 끝났으면 옛 문서일 수 있다 — 한 번 더 읽는다
   doc={revision:got.revision,subject:got.subject,trees:Array.isArray(got.state?.trees)?got.state.trees:[],
+   trash:Array.isArray(got.state?.trash)?got.state.trash:[],
    prefs:got.state?.prefs&&typeof got.state.prefs==='object'&&!Array.isArray(got.state.prefs)?got.state.prefs:{}};
   shares=null;                // 공개 주소 목록도 새로 읽는다
   await syncExtras();
@@ -371,6 +372,9 @@ const ServerApi=(()=>{
  const cut=(v,most)=>Array.from(typeof v==='string'?v:'').slice(0,most).join('');
  // 4.1 마음 한마디는 500자, 메모는 서버 한도 2000자. 화면에서 짧게 보이는 것은 보여 주는 곳만 줄인다.
  const NOTE_MOST=500,MEMO_MOST=2000;
+ // 4.1 이나 5.1 에서 사람이 적은 제목. 4.1 이 자동으로 붙인 제목(auto-title.mjs 의 AUTO_TITLE, 한마디 첫 줄)은 영상 제목보다 앞세우지 않는다.
+ const AUTO_TITLE=/^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d{1,5})?에서 간직한 순간|Moment from \S+|유튜브 영상|YouTube video|비메오 영상|Vimeo video|틱톡 영상|TikTok video)$/i;
+ function ownTitle(m){const t=String(m.title||'').trim();return t&&!AUTO_TITLE.test(t)&&!String(m.note||'').trim().startsWith(t.replace(/(…|\.{3})$/,''))?t:''}
  function syntheticId(key){let h=2166136261;for(let i=0;i<String(key).length;i++){h^=String(key).charCodeAt(i);h=Math.imul(h,16777619)}return 'n'+((h>>>0).toString(36).padStart(10,'0').slice(-10))}
  // #3115: 유튜브가 아닌 순간의 종류 — 직접 올린 사진·영상(/api/media/…), 다른 사이트 사진·영상·링크, 글만 있는 순간.
  function mediaInfoOf(m){
@@ -396,7 +400,7 @@ const ServerApi=(()=>{
   const yt=videoOf(m);
   const tail={out:!!e.out,note:cut(m.note,NOTE_MOST),memo:cut(e.memo,MEMO_MOST),
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url||'')),
-   videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
+   videoTitle:cut(ownTitle(m)||m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
    // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
    ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{}),...(putOf(m,e)?{put:putOf(m,e)}:{})};
   if(!yt){
@@ -446,6 +450,11 @@ const ServerApi=(()=>{
   for(const m of moments)if(!seen.has(m.momentKey))out.push(m);
   return out
  }
+ // 4.1 에서도 고치는 표지(domain.mjs coverModeOf 와 같은 차례): {id} 순간의 장면 · {design} 디자인 · null 첫 순간. 보이는 데만 쓰고 저장에는 넣지 않는다.
+ function coverOf(t){
+  const m=(t.moments||[]).find(x=>x.id===t.coverMomentId),mode=t.coverMode||(m?.type==='photo'&&m.image?'moment':t.coverDesign?'design':m?'moment':'basic');
+  return mode==='design'&&t.coverDesign?{design:t.coverDesign}:(mode==='moment'||mode==='photo')&&m?{id:m.id}:null
+ }
  // 5.1(/v51/)에서만: 공개한 느낌을 남의 트리에도 보인다.
  const FIVE_ONE=()=>/^\/v51(?:\/|$)/.test(location.pathname);
  // skinFree: 주인이 모양을 고른 적이 없다(서버 답의 모양 칸이 비었거나 줄이 없다). 답을 받지 못했으면 붙이지 않는다.
@@ -457,6 +466,7 @@ const ServerApi=(()=>{
   if(branched(tree.moments))moments=shownMoments(moments,ex.looks,base);
   if(!moments.length)return null;
   const out={name:cut(tree.title||tree.subject,64)||T('myTree'),kind:ex.kind||'basic',skin:ex.skin||'mind',...(ex.skin===''||!ex.skin&&(pulled.has(tree.id)||bare.has(tree.id))?{skinFree:true}:{}),firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
+  const cover=coverOf(tree);if(cover)out.cover=cover;
   if(ex.looks)out.looks=ex.looks;
   if(ex.play)out.play=ex.play;
   if(ex.open)out.open=true;
@@ -535,6 +545,9 @@ const ServerApi=(()=>{
   const tree=old?{...old}:{id:'',subject:cut(title,60),openView:undefined,coverMomentId:'',coverDesign:'',inbox:false,createdAt:clock};
   Object.assign(tree,{title,moments:all,updatedAt:clock});
   if(!all.some(m=>m.id===tree.coverMomentId))tree.coverMomentId='';
+  // #3115: 없어진 순간은 4.1 재생목록에서도 뺀다(4.1 removeMoment 와 같은 규칙) — 남겨 두면 저장이 거절되어 순간을 삭제할 수 없다.
+  const has=new Set(all.map(m=>m.id));
+  if(Array.isArray(tree.paths)&&tree.paths.some(x=>x.momentIds.some(id=>!has.has(id))))tree.paths=tree.paths.map(x=>x.momentIds.every(id=>has.has(id))?x:{...x,momentIds:x.momentIds.filter(id=>has.has(id)),updatedAt:clock}).filter((x,i)=>x.momentIds.length||!tree.paths[i].momentIds.length);
   if(loadedIds&&!sameOrder(loadedIds,ids))rememberShown(v5,ids,branched(all),walk(all).filter(m=>videoOf(m)).map(m=>m.id));
   return tree;
  }
@@ -736,7 +749,7 @@ const ServerApi=(()=>{
   try{
    localStorage.removeItem('lovetree.v41.login-subject');
    for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith('lovetree.v41.workspace-cache:'))localStorage.removeItem(k)}
-   if(subject){localStorage.removeItem('lt5.extra.'+subject);localStorage.removeItem('lt5.extrasImported.'+subject)}
+   if(subject){localStorage.removeItem('lt5.extra.'+subject);localStorage.removeItem('lt5.extrasImported.'+subject);localStorage.removeItem('lt5.keep.'+subject)}
    localStorage.removeItem('lt72.pendingPlay');
   }catch{}
   try{sessionStorage.removeItem(NEXT_KEY)}catch{}
@@ -1477,7 +1490,62 @@ const ServerApi=(()=>{
  // 4.x 공개 아이디 — 공개 글이 처음 올라갈 때 없으면 같은 길(PUT /api/account/handle)로 만든다.
  async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
  async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
- return Object.freeze({call,probe,back,mode:()=>mode,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ // ---------- #3115 기록을 지키는 화면(v51/care*.js): 4.1 문서를 그대로 읽고, 고친 칸만 바꾼다 ----------
+ const inLine=work=>{const job=changing.then(work);changing=job.then(()=>{},()=>{});return job};
+ const copyOf=v=>JSON.parse(JSON.stringify(v));
+ const stale=(e,turn)=>turn<2&&e.status===409&&e.code==='revision_conflict';
+ function mustBeIn(){if(!me)throw fail(401)}
+ // 지금 서버에 있는 그대로의 트리 하나(5.1 이 모르는 4.1 의 칸도 모두 들어 있다).
+ const record=treeId=>inLine(async()=>{mustBeIn();await load();const t=doc.trees.find(x=>x.id===treeId);if(!t)throw fail(404);return copyOf(t)});
+ // fn(트리, domain) 이 고친 트리를 돌려준다. 다른 화면이 먼저 저장했으면 새로 읽은 트리에 fn 을 다시 돌린다.
+ const editRecord=(treeId,fn)=>inLine(async()=>{
+  await ready();const d=await domainReady();
+  for(let turn=0;;turn++){
+   const old=doc.trees.find(x=>x.id===treeId);if(!old)throw fail(404);
+   const next=fn(copyOf(old),d);
+   if(JSON.stringify(next)===JSON.stringify(old))return next;
+   next.updatedAt=new Date().toISOString();
+   try{await write([next]);return copyOf(next)}catch(e){if(!stale(e,turn))throw e;await load()}
+  }
+ });
+ const removeRecord=treeId=>inLine(async()=>{
+  await ready();
+  for(let turn=0;;turn++){
+   if(!doc.trees.some(x=>x.id===treeId))throw fail(404);
+   try{await write([],[treeId]);shares=null;return true}catch(e){if(!stale(e,turn))throw e;await load()}
+  }
+ });
+ const trashList=()=>inLine(async()=>{mustBeIn();await load();return copyOf(doc.trash)});
+ const trashAction=(kind,id)=>inLine(async()=>{
+  await ready();
+  for(let turn=0;;turn++){
+   try{
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trashAction:{kind,id}}});
+    wrote++;await load();return {notice:got?.restoreNotice||''}
+   }catch(e){if(!stale(e,turn))throw e;await load()}
+  }
+ });
+ // 트리를 삭제하면 함께 바뀌는 것: 살아 있는 공유 링크 수 · 재생목록 수 · 따로 남는 이야기책 수(못 읽은 것은 null).
+ async function treeTies(treeId){
+  const t=await record(treeId);
+  const [open,books]=await Promise.all([http('/api/shares').catch(()=>null),http('/api/v5/story-books').catch(()=>null)]);
+  return {moments:t.moments.length,paths:(t.paths||[]).length,
+   shares:open?(open.shares||[]).filter(s=>s.treeId===treeId&&s.status==='active').length:null,books:books?(books.books||[]).filter(b=>b.treeId===treeId).length:null}
+ }
+ // 서버에 있는 5 전용 값에 아직 못 보낸 칸을 얹은 것. 서버를 읽지 못하면 오류를 올린다(기기 값으로 얼버무리지 않는다).
+ async function extrasNow(treeId){
+  await ready();
+  if(extras().unsent?.[treeId])await sendExtras(treeId,null,{silent:true}).catch(()=>{});
+  const got=await readTreeExtras({treeId}),wait=extras().unsent?.[treeId]?.body;
+  return got?patchExtras(got,wait):cachedExtras(treeId)
+ }
+ // 이 기기가 알던 값. 평소에는 보내지 않는 더 담은 때(put)도 되살릴 때는 함께 넣는다.
+ function cachedExtras(treeId){
+  const e=extras().trees[treeId],out=serverExtrasOf(e);
+  for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
+  return out
+ }
+ return Object.freeze({call,probe,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
