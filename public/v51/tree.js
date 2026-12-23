@@ -283,9 +283,12 @@ const TreePage=(()=>{
  }
  // at: 몇 번째(숫자) 또는 순간 번호(글자). 주지 않으면 보던 순간에 그대로 있는다.
  async function open(next,{at:to,play=false,mute=false,wear:look=''}={}){
-   if(typeof Safe==='object')await Safe.ready();
-   const mark=++turn,same=next===src&&!!tree,found=await read(next,same);
+   // #3063: 안전 목록(차단·가린 것)을 기다리느라 트리가 늦게 뜨지 않게 — 트리를 먼저 읽고, 목록은 곁들여 기다린다.
+   // 목록이 늦게 오면 먼저 그린 뒤에 다시 그린다. 목록이 오지 않아도 트리는 뜬다.
+   const mark=++turn,same=next===src&&!!tree,safeP=typeof Safe==='object'&&typeof Safe.ready==='function'?Safe.ready():null;
+   const found=await read(next,same);
    if(mark!==turn)return;
+   if(safeP){let done=false;const p=safeP.then(()=>{done=true});await Promise.race([p,new Promise(r=>setTimeout(r,1200))]);if(!done)p.then(()=>{if(mark===turn&&tree===found&&tree&&!$('treePage').hidden)paint()}).catch(()=>{})}
    if(!found?.moments.length){
     // #3000 묶음 F: 공유가 취소(410)·비공개(403)·없음(404)이면 일반 안내 대신 '취소된 공유' 안내를 보여 준다.
     const k0=new URLSearchParams(next.split('?')[1]||'').get('t')||'';
