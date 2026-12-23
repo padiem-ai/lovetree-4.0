@@ -12,7 +12,7 @@ const Space={
    account.follows().then(rows=>{
      mates.hidden=!rows.length;
      mates.replaceChildren(LT.el('b','',T('followedLovees')),...rows.map(f=>{
-       const box=LT.el('span','mate'),go=LT.button('go','',()=>Reel.person(f.who)),img=LT.el('img'),off=LT.button('off','',async()=>{try{await account.follow(f.who,false);box.remove();$('mates').hidden=!$('mates').querySelector('.mate')}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}},T('unfollow'));
+       const box=LT.el('span','mate'),go=LT.button('go','',()=>LT.lovee?LT.lovee(f.who):Reel.person(f.who)),img=LT.el('img'),off=LT.button('off','',async()=>{try{await account.follow(f.who,false);box.remove();$('mates').hidden=!$('mates').querySelector('.mate')}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}},T('unfollow'));
        img.src=LT.lemon(f.characterId);img.alt='';go.append(img,LT.el('span','',Reel.name(f.who)));off.innerHTML=icon('close');box.append(go,off);return box
      }))
    }).catch(()=>{
