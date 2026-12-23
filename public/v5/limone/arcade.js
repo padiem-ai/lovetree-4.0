@@ -320,9 +320,10 @@ function whothis(r){
  // #3063: 5.1 은 목록에서 골라 본다. 받은 링크와 내 순간으로 하는 판은 전처럼 바로 시작한다.
  if(hooks.whothis&&!r.incoming&&!r.custom)return hooks.whothis(kit,r);
  const all=r.rows.map(brief);let i=0;now=r;
- const ask=()=>{now=r;modal.style.setProperty('--tone',r.g.color);pop('<div class="askBox">'+lemon(r.g.characterId)+'<h2 id="dialogTitle">'+esc(T('whoIsThis'))+'</h2>'+'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+'<div class="answers here"><button class="askPlay" aria-label="'+esc(T('play2'))+'">'+icon('play')+'</button></div></div>','round');$('.askPlay').onclick=()=>watch();bindGuide(r.id);autoGuide(r.id,r)};
+ const pick=!r.incoming&&!r.custom;
+ const ask=()=>{now=r;modal.style.setProperty('--tone',r.g.color);pop('<div class="askBox">'+lemon(r.g.characterId)+'<h2 id="dialogTitle">'+esc(T('whoIsThis'))+'</h2>'+(pick?'<p class="askPick">'+esc(T('lovetreePick'))+'</p>':'')+'<button class="chip howTo" aria-label="'+esc(T('howTo'))+'">?</button>'+'<div class="answers here"><button class="askPlay" aria-label="'+esc(T('play2'))+'">'+icon('play')+'</button></div></div>','round');$('.askPlay').onclick=()=>watch();bindGuide(r.id);autoGuide(r.id,r)};
  const watch=()=>{const m=all[i];r.rows=[m];
-  round(title(r.g,'1 / 1')+'<div class="steps"><i class="now"></i></div>',m,'<h3>'+esc(m.note||'')+'</h3><div class="answers"><button data-a="0">'+esc(T('watchAgain'))+'</button><button data-a="1">'+esc(T('notYet'))+'</button><button data-a="3">'+esc(T('discoverPost'))+'</button><button data-a="4">'+esc(T('discoverBrowse'))+'</button><button data-a="2" class="main">'+esc(T('fellFor'))+'</button></div>');
+  round(title(r.g,(pick?T('lovetreePick')+' · ':'')+'1 / 1')+'<div class="steps"><i class="now"></i></div>',m,'<h3>'+esc(m.note||'')+'</h3><div class="answers"><button data-a="0">'+esc(T('watchAgain'))+'</button><button data-a="1">'+esc(T('notYet'))+'</button><button data-a="3">'+esc(T('discoverPost'))+'</button><button data-a="4">'+esc(T('discoverBrowse'))+'</button><button data-a="2" class="main">'+esc(T('fellFor'))+'</button></div>');
   bindGuide(r.id);autoGuide(r.id,r);
   $('[data-a="0"]').onclick=()=>film?.play(m);
   $('[data-a="1"]').onclick=()=>{if(i<all.length-1){i+=1;watch()}else finish(r,T('notYet'))};
