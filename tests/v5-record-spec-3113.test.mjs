@@ -80,7 +80,7 @@ function buildState(prefs) {
   delete quiet.startSeconds; delete quiet.endSeconds;
   const other = momentBase(OTHER_M, null, { title: '다른 순간', note: '다른 한마디', relation: '' });
   return {
-    version: 1, prefs,
+    version: 1, prefs: { ...prefs, playlists: [{ id: 'pl-record', name: '기록 목록', moments: [ROOT_ID, A] }] },
     trees: [
       {
         id: TREE, subject: '기록나무', title: '가'.repeat(80), openView: 'book',
