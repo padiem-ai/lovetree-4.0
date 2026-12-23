@@ -195,7 +195,24 @@ export function createShareFlow({
     } catch { /* 저장·읽기 실패가 화면을 멈추지 않는다 */ }
   }
 
+  // 5·5.1 의 일반 화면은 열기·놀이 끝과 무관하다. 날짜 계산과 뒤 검사를 하지 않아 첫 그림을 늦추지 않는다.
+  function flowStored() {
+    try {
+      return !!(storage && (storage.getItem(FLOW_KEYS.day) || storage.getItem(FLOW_KEYS.sent) || storage.getItem(FLOW_KEYS.share)));
+    } catch { return false; }
+  }
+
+  function mayCount(loc) {
+    const surface = surfaceOf(loc);
+    if (surface === 'v41') return true;
+    if (surface !== 'v5' && surface !== 'v51') return false;
+    const route = routeOf(loc, surface);
+    if (route === '/tree' || route === '/result') return true;
+    return flowStored();
+  }
+
   function schedule() {
+    if (!mayCount(location)) return;
     scan();
     if (!watch || typeof setTimeout !== 'function') return;
     setTimeout(() => { try { scan(); } catch { /* 무시 */ } }, 400);
