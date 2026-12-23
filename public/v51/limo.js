@@ -344,6 +344,8 @@ inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.isComposing
 // 회원이 바뀌거나 나가면 찾은 것도 남기지 않는다(ask.js 의 wipe 가 함께 부른다).
 function wipe() { gen++; turn++; owner = null; pool = null; live.clear(); inp.value = ''; log.replaceChildren(); if (at) { owner = Store.nick || ''; paint(); hello(); } }
 
-globalThis.Limo51 = { open, close, look, wipe, asked, settle, films, boing, full, get on() { return !!at; } };
+// 안내 친구(guide.js)도 같은 자리 규칙을 쓴다: 단추 · 칸 · 재생기를 가리지 않는 곳인가
+const fits = (x, y, s) => { host.classList.add('probe'); try { return free(x, y, s, films()); } finally { host.classList.remove('probe'); } };
+globalThis.Limo51 = { fits, open, close, look, wipe, asked, settle, films, boing, full, get on() { return !!at; } };
 paint(); soon(0);
 document.fonts?.ready.then(() => soon());

@@ -242,9 +242,7 @@ test('#3063 안내 친구: 처음 한 번만 저절로 나오고 초점을 빼�
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, key = await mine(p, '내 바다', [['파도 하나'], ['파도 둘'], ['파도 셋']]);
   await p.evaluate(() => localStorage.setItem('lt72.guide51', ''));      // 아직 안 본 사람
   await up(dev, '/v51/'); await p.waitForTimeout(2600); assert.equal(await p.evaluate(() => Guide51.on), false, '트리를 열기 전에는 나오지 않는다');
-  // '눌러서 친구 바꾸기' 말풍선이 떠 있는 동안에는 나오지 않는다 — 한 번에 하나만 말한다.
-  await up(dev, '/v51/tree?t=' + key); await p.locator('#brandHint').waitFor(); await p.waitForTimeout(2600); if (await p.locator('#brandHint').count()) assert.equal(await p.evaluate(() => Guide51.on), false, '말풍선이 먼저 끝난다');
-  await p.locator('#guide:not([hidden])').waitFor({ timeout: 20000 }); assert.deepEqual(await p.evaluate(() => ['limoBall', 'brandHint'].filter((id) => document.getElementById(id)?.getClientRects().length)), [], '안내하는 동안 구석의 친구와 말풍선은 없다');
+  await up(dev, '/v51/tree?t=' + key); await p.locator('#guide:not([hidden])').waitFor({ timeout: 20000 }); assert.deepEqual(await p.evaluate(() => ['limoBall', 'brandHint'].filter((id) => document.getElementById(id)?.getClientRects().length)), [], '안내하는 동안 구석의 친구와 말풍선은 없다');
   assert.equal(await p.evaluate(() => document.getElementById('guide').contains(document.activeElement)), false, '저절로 나올 때 초점을 가져가지 않는다');
   assert.equal(await p.locator('#guide p').textContent(), '카드를 누르면 그 순간이 재생돼요');
   await p.locator('.gdQuit').click(); assert.equal(await p.evaluate(() => Guide51.on), false); await p.evaluate(() => localStorage.setItem('lt72.brandHintSeen', '1'));
@@ -254,6 +252,9 @@ test('#3063 안내 친구: 처음 한 번만 저절로 나오고 초점을 빼�
   assert.equal(await p.evaluate(() => document.activeElement.classList.contains('gdNext')), true, '불러서 열면 초점이 안으로');
   await p.keyboard.press('Enter'); assert.match(await p.locator('#guide small').textContent(), /^2 \/ \d+$/);
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !Guide51.on && document.activeElement !== document.body && !document.getElementById('guide').contains(document.activeElement), null, { timeout: 3000 });
+  // 홈에서 열면 '눌러서 친구 바꾸기' 말풍선도 비킨다 — 한 번에 하나만 말한다.
+  await p.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await up(dev, '/v51/'); await p.locator('#brandHint').waitFor({ timeout: 5000 }); await p.evaluate(() => Guide51.open());
+  assert.deepEqual(await p.evaluate(() => ['limoBall', 'brandHint'].filter((id) => document.getElementById(id)?.getClientRects().length)), []);
   // 손님은 내 메뉴가 없어 리모네 창에서 연다.
   const g = await page(browser, server.origin, { width: 390 }); await up(g, '/v51/tree?g=s2'); await ballUp(g.p); await g.p.locator('#limoBall').click(); await g.p.locator('.lmUse').click(); await guideUp(g.p);
   assert.deepEqual([dev.errors, g.errors], [[], []]);
@@ -330,7 +331,7 @@ test('#3063 안내 친구: 가만히 두면 돌아다니고, 영상이 나오거
         const box = document.getElementById('guide'), pal = document.getElementById('guidePal'), b = box.getBoundingClientRect(), out = [], hit = (x, y) => x.left < y.right - 1 && x.right > y.left + 1 && x.top < y.bottom - 1 && x.bottom > y.top + 1;
         const films = [...document.querySelectorAll('iframe')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
         if (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight) out.push('카드 화면 밖'); if (films.some((f) => hit(f, b))) out.push('카드가 재생기를 덮음'); if (hit(b, document.getElementById('guideRing').getBoundingClientRect())) out.push('카드가 짚은 곳을 덮음');
-        if (!pal.hidden) { const p = pal.getBoundingClientRect(); if (films.some((f) => hit(f, p))) out.push('친구가 재생기를 덮음'); if (hit(p, b)) out.push('친구가 카드를 덮음'); if (getComputedStyle(pal).pointerEvents !== 'none') out.push('친구가 누름을 받음'); }
+        if (!pal.hidden) { const p = pal.getBoundingClientRect(); if (films.some((f) => hit(f, p))) out.push('친구가 재생기를 덮음'); if (hit(p, b)) out.push('친구가 카드를 덮음'); for (const e of document.querySelectorAll('#homeTop button,#treeTop button,#seeFoot button,#say button,#say input,#seeTop button,#seeMore button,#menu button')) { const r = e.getBoundingClientRect(); if (r.width && getComputedStyle(e).visibility !== 'hidden' && hit(p, r) && document.elementFromPoint((Math.max(p.left, r.left) + Math.min(p.right, r.right)) / 2, (Math.max(p.top, r.top) + Math.min(p.bottom, r.bottom)) / 2)?.closest('button,input') === e) out.push('친구가 단추를 가림 ' + (e.id || e.textContent)); } if (getComputedStyle(pal).pointerEvents !== 'none') out.push('친구가 누름을 받음'); }
         for (const e of box.querySelectorAll('button')) { if (!e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.width < 43.6 || r.height < 43.6) out.push('작음 ' + e.textContent); }
         if (box.scrollWidth > box.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth) out.push('넘침'); if (!document.getElementById('limoBall').hidden) out.push('구석의 친구가 함께 나옴');
         return out;

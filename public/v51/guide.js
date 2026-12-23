@@ -81,7 +81,7 @@ function seat(target) {
   }
   const go = clear || any; box.style.width = go[2] + 'px'; box.style.left = go[0] + 'px'; box.style.top = go[1] + 'px'; return r(go);
 }
-// 친구의 자리: 말 카드 · 짚은 곳 · 재생기에 겹치지 않는 가까운 곳. stroll 이면 조금 떨어진 곳으로 산책한다.
+// 친구의 자리: 말 카드 · 짚은 곳 · 재생기 · 다른 단추에 겹치지 않는 가까운 곳. stroll 이면 조금 떨어진 곳으로 산책한다.
 function walk(target, card, stroll = false) {
   const s = innerWidth <= 760 ? 48 : 60, f = films(), to = target || card, best = [];
   for (let i = 0; i <= 14; i++) for (let j = 0; j <= 14; j++) {
@@ -90,8 +90,9 @@ function walk(target, card, stroll = false) {
     const far = Math.hypot(a + s / 2 - (to.left + to.right) / 2, b + s / 2 - (to.top + to.bottom) / 2);
     best.push([stroll ? Math.abs(far - 170) + Math.random() * 90 : far, a, b]);
   }
-  best.sort((p, q) => p[0] - q[0]); if (!best.length) { pal.hidden = true; return; }
-  const [, a, b] = best[0], far = pal.hidden ? 0 : Math.hypot(a - x, b - y); x = a; y = b; pal.hidden = false;
+  best.sort((p, q) => p[0] - q[0]);
+  const spot = best.slice(0, 90).find(([, a, b]) => Limo51.fits(a, b, s)); if (!spot) { pal.hidden = true; return; }      // 가까이에 빈 데가 없으면 서지 않는다
+  const [, a, b] = spot, far = pal.hidden ? 0 : Math.hypot(a - x, b - y); x = a; y = b; pal.hidden = false;
   pal.style.width = pal.style.height = s + 'px';
   // 재생기를 가로질러 걷지 않는다: 가는 길에 재생기가 있으면 그 자리로 바로 옮긴다.
   const over = f.some((v) => [0.2, 0.4, 0.6, 0.8].some((k) => { const r = pal.getBoundingClientRect(), px = r.left + (a - r.left) * k, py = r.top + (b - r.top) * k; return hits({ left: px, top: py, right: px + s, bottom: py + s }, v, 4); }));
@@ -155,7 +156,7 @@ new MutationObserver(() => { if (on) pal.src = Brand.src(Brand.now); }).observe(
 let still = 0;
 const first = setInterval(() => {
   if (shown() || on) { clearInterval(first); return; }
-  const a = document.activeElement, quiet = page() === 'tree' && !$('treePage').hidden && !!TreePage.tree && !document.hidden && document.documentElement.classList.contains('up') && !busy() && !playing() && !document.getElementById('brandHint') && !document.querySelector('.odMenu') && !(a && a.matches('input,textarea,[contenteditable=true]'));
+  const a = document.activeElement, quiet = page() === 'tree' && !$('treePage').hidden && !!TreePage.tree && !document.hidden && document.documentElement.classList.contains('up') && !busy() && !playing() && !seen(document.getElementById('brandHint')) && !document.querySelector('.odMenu') && !(a && a.matches('input,textarea,[contenteditable=true]'));
   still = quiet ? still + 1 : 0; if (still >= 4) { clearInterval(first); open(true); }
 }, 500);
 globalThis.Guide51 = { open: () => open(false), close, get on() { return on; }, SHAPE, SCREEN };
