@@ -144,3 +144,19 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
  #treePage:not(.big) #treeTop{height:auto;min-height:52px;flex-wrap:wrap;padding-block:4px}
  #treePage:not(.big) #treeTop>:is(button,a,#treeDays,#treeOutcome,#treeAgainNote):not(#treeName){flex:none;max-width:100%}
 }
+/* #1846: 5.1 댓글 답글(한 단계) · 고치기 · 삭제 자리 표시. 4.1 댓글 흐름과 같은 규칙, 5.1 토큰만 쓴다. */
+.talks li.talkTop,.talks li.talkReply{padding-right:64px}
+.talks li.talkReply{padding-left:16px;margin-left:2px;border-left:2px solid var(--line)}
+.talks li.talkDeleted{padding-right:0}
+.talks li.talkDeleted .talkGone{margin:0;font-size:14px;font-weight:600;color:var(--soft)}
+.talks .talkActs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px}
+.talks .talkActs .talkAct,.talks .talkMore .talkMoreBtn,.talks .talkDeleted .talkRestore{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 8px;border:0;border-radius:10px;background:none;color:var(--soft);font:inherit;font-size:14px;font-weight:660;cursor:pointer}
+.talks .talkActs .talkAct:hover,.talks .talkMore .talkMoreBtn:hover,.talks .talkDeleted .talkRestore:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.talks li.talkReplyForm,.talks li.talkMore{padding:10px 0;border-bottom:1px solid var(--rule)}
+.talks li.talkMore{padding-right:0;text-align:center}
+.talks .talkForm,.talks .talkEditForm{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
+.talks .talkInput{flex:1 1 100%;width:100%;min-height:64px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--sheet);color:var(--ink);font:inherit;font-size:15px;line-height:1.45;resize:vertical}
+.talks .talkForm .yes,.talks .talkEditForm .yes,.talks .talkForm .line,.talks .talkEditForm .line{min-height:44px}
+.talks .talkErr{flex-basis:100%;margin:0;font-size:13px;font-weight:600;color:var(--pink)}
+.talks .talkEdited{display:inline;margin-left:4px;font-size:13px;font-weight:640;color:var(--soft)}
+.talks li.talkFocus{outline:2px solid var(--pink);outline-offset:-2px;border-radius:10px;background:color-mix(in srgb,var(--pink) 8%,transparent)}

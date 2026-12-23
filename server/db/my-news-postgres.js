@@ -26,13 +26,13 @@ const AI_ROLE_EXISTS = (column, subjectColumn = 'subject_id') => `EXISTS (
 const NEWS_SOURCES = `
   SELECT r.share_id, r.subject_id AS actor, 'heart'::text AS kind, r.target_kind, r.moment_id,
          NULL::text AS body, r.created_at, ${AI_ROLE_EXISTS('r')} AS is_ai, NULL::text AS reply_to,
-         NULL::text AS followee_id
+         NULL::text AS followee_id, NULL::text AS comment_id
     FROM lovetree_community_reactions r
    WHERE r.product_id = $1 AND r.kind = 'heart'
   UNION ALL
   SELECT c.share_id, c.subject_id AS actor, 'comment'::text AS kind, c.target_kind, c.moment_id,
          c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to,
-         NULL::text AS followee_id
+         NULL::text AS followee_id, c.comment_id
     FROM lovetree_community_comments c
     LEFT JOIN lovetree_community_comments parent
       ON parent.product_id=c.product_id AND parent.comment_id=c.parent_id
@@ -41,13 +41,13 @@ const NEWS_SOURCES = `
   UNION ALL
   SELECT f.share_id, f.subject_id AS actor, 'favorite'::text AS kind, 'tree'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, f.created_at, ${AI_ROLE_EXISTS('f')} AS is_ai,
-         NULL::text AS reply_to, NULL::text AS followee_id
+         NULL::text AS reply_to, NULL::text AS followee_id, NULL::text AS comment_id
     FROM lovetree_community_favorites f
    WHERE f.product_id = $1
   UNION ALL
   SELECT c.share_id, c.subject_id AS actor, 'reply'::text AS kind, c.target_kind, c.moment_id,
          c.body, c.created_at, ${AI_ROLE_EXISTS('c')} AS is_ai, parent.subject_id AS reply_to,
-         NULL::text AS followee_id
+         NULL::text AS followee_id, c.comment_id
     FROM lovetree_community_comments c
     JOIN lovetree_community_comments parent
       ON parent.product_id=c.product_id AND parent.comment_id=c.parent_id
@@ -56,13 +56,13 @@ const NEWS_SOURCES = `
   UNION ALL
   SELECT ''::text AS share_id, f.follower_subject_id AS actor, 'follow'::text AS kind, 'member'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, f.created_at, ${AI_ROLE_EXISTS('f', 'follower_subject_id')} AS is_ai,
-         NULL::text AS reply_to, f.followee_subject_id AS followee_id
+         NULL::text AS reply_to, f.followee_subject_id AS followee_id, NULL::text AS comment_id
     FROM lovetree_community_follows f
    WHERE f.product_id = $1
   UNION ALL
   SELECT ''::text AS share_id, r.subject_id AS actor, 'discovery'::text AS kind, 'discovery'::text AS target_kind,
          ''::text AS moment_id, NULL::text AS body, r.created_at, ${AI_ROLE_EXISTS('r')} AS is_ai,
-         NULL::text AS reply_to, d.subject_id AS followee_id
+         NULL::text AS reply_to, d.subject_id AS followee_id, NULL::text AS comment_id
     FROM lovetree_v5_discovery_reactions r
     JOIN lovetree_v5_discoveries d ON d.product_id = r.product_id AND d.discovery_id = r.discovery_id
    WHERE r.product_id = $1 AND r.kind = 'fell'`;
@@ -115,6 +115,7 @@ SELECT (n.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day,
        count(*) FILTER (WHERE n.is_ai)::int AS ai_count,
        max(n.created_at) AS last_at,
        (array_agg(n.body ORDER BY n.created_at DESC))[1] AS last_body,
+       (array_agg(n.comment_id ORDER BY n.created_at DESC, n.comment_id DESC))[1] AS last_comment_id,
        array_agg(n.actor ORDER BY n.created_at DESC, n.actor COLLATE "C") AS actors,
        -- #2840: 팔로우는 사람마다 따로 묶는다(하루·대상이 같아도 팔로워가 다르면 다른 줄).
        -- 위치 번호(7)는 count(*) 집계라 GROUP BY에 쓰면 42803 오류다 — 식을 그대로 적는다.
@@ -172,7 +173,8 @@ export function createMyNewsRepo(base, pool) {
         aiCount: Number(row.ai_count || 0),
         lastAt: iso(row.last_at),
         actorSubjectIds: actors,
-        lastBody: (row.kind === 'comment' || row.kind === 'reply') ? (row.last_body ?? null) : null
+        lastBody: (row.kind === 'comment' || row.kind === 'reply') ? (row.last_body ?? null) : null,
+        commentId: (row.kind === 'comment' || row.kind === 'reply') ? (row.last_comment_id || '') : ''
         };
       });
     },

@@ -267,17 +267,34 @@ const SampleApi=(()=>{
   tree(db,name,p){const row=anyTree(db,p.treeKey);return seen(db,p.treeKey,row.name,row.data,name)},
   // ---------- 댓글 · 마음 · 알림 ----------
   comments(db,name,p){
-   const rows=db.comments.filter(c=>!c.deleted&&c.tree===String(p.treeKey)&&c.moment===String(p.momentKey)).slice(-100);
-   return rows.map(c=>({id:c.id,who:c.name,text:c.text,mine:c.name===name,authorHandle:'',authorLabel:c.name,aiTester:false,isOwner:false,createdAt:new Date((c.at||0)*1000).toISOString()}));
+   const all=db.comments.filter(c=>c.tree===String(p.treeKey)&&c.moment===String(p.momentKey));
+   const ids=new Set(all.map(c=>c.id));
+   const rows=all.filter(c=>{
+    if(c.deleted&&p.includeDeleted!==true&&!all.some(r=>r.parentId===c.id&&!r.deleted))return false;
+    if(c.parentId&&!ids.has(c.parentId))return false;
+    return true
+   }).slice(-100);
+   return rows.map(c=>({id:c.id,parentId:c.parentId?String(c.parentId):'',deleted:c.deleted===true,who:c.deleted?'':c.name,text:c.deleted?'':c.text,mine:!c.deleted&&c.name===name,edited:c.edited===true,canEdit:!c.deleted&&c.name===name,canDelete:!c.deleted&&c.name===name,canRestore:c.deleted===true&&c.name===name,authorHandle:'',authorLabel:c.deleted?'':c.name,aiTester:false,isOwner:false,createdAt:new Date((c.at||0)*1000).toISOString()}));
+  },
+  editComment(db,name,p){
+   if(!name)throw new Stop(401);
+   const row=db.comments.find(c=>c.id===p.id&&c.name===name&&!c.deleted);
+   if(!row)throw new Stop(404);
+   const text=tidy(p.text,60);
+   if(!text)throw bad();
+   row.text=text;row.edited=true;row.at=now();
+   return {id:row.id,parentId:row.parentId?String(row.parentId):'',deleted:false,who:row.name,text:row.text,mine:true,edited:true,canEdit:true,canDelete:true,canRestore:false,authorHandle:'',authorLabel:row.name,aiTester:false,isOwner:false,createdAt:new Date((row.createdAt||row.at||0)*1000).toISOString()};
   },
   comment(db,name,p){
    if(!name)throw new Stop(401);
    const owner=spotOwner(db,p);
    const text=tidy(p.text,60);
    if(!text)throw bad();
+   const parentId=p.parentId?db.comments.find(c=>String(c.id)===String(p.parentId)&&c.tree===p.treeKey&&c.moment===p.momentKey&&!c.parentId&&!c.deleted):null;
+   if(p.parentId&&!parentId)throw bad();
    const ref=++db.seq.comment;
-   db.comments.push({id:ref,tree:p.treeKey,moment:p.momentKey,name,text,at:now()});
-   tell(db,owner,'comment',p.treeKey,p.momentKey,name,ref);
+   db.comments.push({id:ref,tree:p.treeKey,moment:p.momentKey,name,text,at:now(),parentId:parentId?parentId.id:null});
+   tell(db,owner,parentId?'reply':'comment',p.treeKey,p.momentKey,name,ref);
    return {id:ref};
   },
   uncomment(db,name,p){
@@ -334,7 +351,7 @@ const SampleApi=(()=>{
     if(!tree)continue;
     const m=tree.moments.find(x=>x.momentKey===n.moment);
     const show=m||tree.moments[0];
-    out.push({...base,treeKey:n.tree,momentKey:n.moment,title:tree.name,line:m&&(m.note||m.memo||m.videoTitle)||'',video:show.id});
+    out.push({...base,treeKey:n.tree,momentKey:n.moment,commentId:(n.kind==='comment'||n.kind==='reply')?String(n.ref||''):'',title:tree.name,line:m&&(m.note||m.memo||m.videoTitle)||'',video:show.id});
    }
    return out;
   },

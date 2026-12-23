@@ -71,8 +71,9 @@ const account=(()=>{
    carry:(treeKey,from,to)=>call('carry',{treeKey,from,to}),
    loose:(treeKey,memoKey,text)=>call('loose',{treeKey,memoKey,text}),
    // 댓글과 마음은 트리 번호와 순간 번호를 따른다.
-   comment:(treeKey,momentKey,text)=>call('comment',{treeKey,momentKey,text}),
-   comments:(treeKey,momentKey)=>call('comments',{treeKey,momentKey}),
+   comment:(treeKey,momentKey,text,parentId)=>call('comment',{treeKey,momentKey,text,...(parentId?{parentId}: {})}),
+   comments:(treeKey,momentKey,opt)=>call('comments',{treeKey,momentKey,...(opt?.includeDeleted?{includeDeleted:true}:{})}),
+   editComment:(treeKey,momentKey,id,text)=>call('editComment',{treeKey,momentKey,id,text}),
    uncomment:id=>call('uncomment',{id}),
    restoreComment:id=>call('restoreComment',{id}),
    like:(treeKey,momentKey,on)=>call('like',{treeKey,momentKey,on}),

@@ -674,3 +674,29 @@ test('#3001 봇은 공개 트리가 없어도 팔로우를 받지만 팔로우 �
  await call(handle,'PUT',followPath(FOLLOW_HANDLES.alice),{account:'bob'});
  assert.equal((await call(handle,'GET',myNewsPath,{account:'alice'})).body.lines.filter(line=>line.kind==='follow').length,1);
 });
+
+test('#1846 내 소식 줄은 가장 최근 댓글·답글 번호를 알려 준다',async()=>{
+ const {handle,tree}=await setup();
+ const mid=tree.moments[0].id;
+ const parent=await call(handle,'POST',momentPath(mid,'/comments'),{account:'bob',key:'news-id-parent-01',body:{body:'부모 댓글'}});
+ assert.equal(parent.status,201);
+ clockMs+=1000;
+ const reply=await call(handle,'POST',momentPath(mid,'/comments'),{account:'carol',key:'news-id-reply-0001',body:{body:'답글 내용',parentId:parent.body.comment.id}});
+ assert.equal(reply.status,201);
+ const replyId=reply.body.comment.id;
+ const owner=await call(handle,'GET',myNewsPath,{account:'alice'});
+ const commentLine=owner.body.lines.find(line=>line.kind==='comment');
+ assert.equal(commentLine.commentId,replyId,'트리 주인에게 오는 댓글 줄도 가장 최근 댓글 번호를 알린다');
+ const recipient=await call(handle,'GET',myNewsPath,{account:'bob'});
+ const replyLine=recipient.body.lines.find(line=>line.kind==='reply');
+ assert.equal(replyLine.commentId,replyId,'답글 알림은 그 답글 번호를 알린다');
+ assert.equal(replyLine.lastBody,'답글 내용');
+});
+
+test('#1846 PostgreSQL 내 소식 쿼리도 댓글·답글 번호를 함께 고른다',async()=>{
+ const seen=[];
+ const repo=createMyNewsRepo({}, {query:async(sql)=>{seen.push(sql);return {rows:[{day:'2026-12-20',kind:'comment',target_kind:'moment',share_id:'s'.repeat(24),tree_id:'tree1',moment_id:'m1',event_count:1,ai_count:0,last_at:'2026-12-20T00:00:00.000Z',last_body:'댓글',last_comment_id:'cmt-123',actors:['bob']}]};}});
+ const rows=await repo.listMyNewsLines({productId:PRODUCT,subjectId:'alice',limit:50,targets:{tree1:['m1']}});
+ assert.equal(rows[0].commentId,'cmt-123');
+ assert.ok(seen[0].includes('c.comment_id')&&seen[0].includes('last_comment_id'));
+});

@@ -37,6 +37,7 @@ function publicLine(line, owner, handles) {
     aiCount: line.aiCount,
     lastAt: line.lastAt,
     ...((line.kind === 'comment' || line.kind === 'reply' || line.kind === 'sanction') ? {lastBody: line.lastBody} : {}),
+    ...((line.kind === 'comment' || line.kind === 'reply') ? {commentId: line.commentId || ''} : {}),
     // #2351 3단계 보완: 제재 줄은 화면 사전이 문구를 만들 재료를 함께 준다(lastBody는 옛 화면용 한국어 한 줄).
     ...(line.kind === 'sanction' && line.sanction ? {sanction: line.sanction} : {}),
     ...(owner ? {owner: {handle: owner}} : {}),
