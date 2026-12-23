@@ -310,6 +310,34 @@ test('#3115 5.1 찾아서 담기: 없음·실패·횟수 끝남은 서로 다른
   await dev.ctx.close();
 });
 
+test('#3115·#3183 찾아서 담기는 고른 이어 담기 트리에 담기고, 담은 순간도 이건 잊어 줘와 함께 움직인다', opts, async (t) => {
+  const open = [['p', '카리나 직캠', 'aaaaaaaaaa0'], ['q', '바다 산책', 'aaaaaaaaaa1']].map(([k, title, videoId]) => ({ id: 'open-' + k, videoId, title, note: '', startSeconds: 1, endSeconds: 9, shareId: ('open' + k).padEnd(24, 'x'), treeTitle: '남의 트리 ' + k, owner: { handle: 'tester_b' } }));
+  const { server, browser } = await start(t, { moments: open, people: null });
+  const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p, state = freshState();
+  wire(dev, state); await go51(dev); await seedTree(p, '이어 담기 트리');
+  await p.evaluate(() => Taste.put((v) => ({ ...v, on: ['f:nature'] })));
+  await openComposer(p);
+  await p.locator('#capInto button', { hasText: '이어 담기 트리' }).click();
+  await p.locator('#findAdd').click(); state.items = [{ ...ITEM_A, title: '카리나 직캠' }];
+  await p.locator('#findAddQ').fill('카리나'); await p.locator('#findAddGo').click();
+  await p.locator('.faResult').first().waitFor({ state: 'visible' });
+  await p.locator('.faResult').first().click(); await p.locator('#findAddScenes').waitFor({ state: 'visible' });
+  await p.locator('.faScene[data-kind=fan]').click(); await p.locator('#detail').waitFor({ state: 'visible' });
+  await p.locator('#sentence').fill('카리나 직캠'); await p.locator('#save').click(); await p.locator('#detail').waitFor({ state: 'hidden' });
+  await p.locator('#close').click(); await p.locator('#composer').waitFor({ state: 'hidden' });
+  const trees = (await serverState(server)).trees || [], tree = trees.filter((x) => x.title === '이어 담기 트리');
+  assert.equal(tree.length, 1, '새 트리를 만들지 않고 고른 트리에 담는다');
+  assert.ok(tree[0].moments.some((m) => m.url === 'https://www.youtube.com/watch?v=findAdd0001' && m.note === '카리나 직캠'));
+  await dev.go('/v51/'); await ready(p); await p.waitForFunction(() => !document.getElementById('laneTaste').hidden);
+  assert.ok((await p.evaluate(() => Taste.keys())).includes('p:karina'), '찾아 담은 순간의 사람이 취향에 들어온다');
+  await p.locator('#laneTaste [data-k="p:karina"]').click(); await p.locator('.tasteForget').click();
+  await p.waitForFunction(() => !document.getElementById('laneForYou').innerText.includes('카리나 직캠'));
+  assert.deepEqual((await server.workspace('subject-a')).doc.prefs.taste.forget, ['p:karina']);
+  assert.equal((await p.evaluate(() => Taste.keys())).includes('p:karina'), false);
+  assert.equal(await p.evaluate(() => { const t = Store.trees.find((x) => x.name === '이어 담기 트리'); return Taste.forgets(t.moments.find((m) => m.note === '카리나 직캠'), t); }), true, '찾아 담은 순간에도 잊어 줘가 적용된다');
+  assert.deepEqual(dev.errors, []);
+});
+
 test('#3115 5.1 찾아서 담기: 손님은 가입 창으로 잇고 서버를 부르지 않는다 · 이미 내 트리에 있으면 담은 적 있어요 · 장면 후보가 없으면 숨는다', opts, async (t) => {
   const { server, browser } = await start(t);
   // 손님 × 360·390·768·1366

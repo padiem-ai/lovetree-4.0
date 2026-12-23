@@ -213,3 +213,21 @@ test('#3182 켜져 있어도 5 는 묻지 않고 지금처럼 저장한다', opt
   assert.equal((await treesOf(server))[0].title, '5 에서 바꾼 이름');
   assert.equal(server.calls.filter((c) => c.path === '/api/agreement').length, 0);
 });
+
+test('#3182·#3183 동의가 켜져 있어도 뒤에서 옮기는 취향 저장은 창을 띄우지 않고, 직접 저장할 때만 묻는다', opt, async (t) => {
+  const s = await start(t), { server, p, box } = s, patches = () => server.calls.filter((c) => c.path === '/api/workspace' && c.method === 'PATCH').length;
+  await p.evaluate(() => localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { on: ['f:sport'], asked: true } })));
+  await s.up('/v51/'); await p.waitForTimeout(700);
+  assert.equal(await box.count(), 0, 'silent 저장은 동의 창을 띄우지 않는다');
+  assert.equal(await p.locator('dialog.tasteBox').count(), 0);
+  assert.equal((await server.workspace('subject-a'))?.doc?.prefs?.taste, undefined);
+  assert.equal(patches(), 0, '동의 없이 작업 공간을 고치지 않는다');
+  assert.deepEqual(await p.evaluate(() => Taste.saved().on), ['f:sport'], '기기 사본은 그대로다');
+  await p.evaluate(() => { Taste.put((v) => ({ ...v, on: ['f:nature'] })).then(() => { window.__tasteSave = true; }, (e) => { window.__tasteSave = e?.code || String(e); }); });
+  await box.waitFor();
+  await box.getByRole('button', { name: '만 14세 이상이에요' }).click(); await p.locator('#ag_terms').check(); await p.locator('#ag_privacy').check(); await p.locator('#agGo').click();
+  await p.waitForFunction(() => window.__tasteSave !== undefined, null, { timeout: 10000 });
+  assert.equal(await p.evaluate(() => window.__tasteSave), true, 'explicit taste save result: agreeOpen=' + await box.count());
+  assert.ok(((await server.workspace('subject-a'))?.doc?.prefs?.taste?.on || []).includes('f:nature'));
+  assert.ok(patches() >= 1);
+});
