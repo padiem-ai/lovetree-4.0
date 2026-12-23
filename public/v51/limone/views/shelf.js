@@ -10,7 +10,7 @@ let pending='',big=false;      // 옮겨 가서 펼칠 책 · 전체 화면에�
 export function draw(host,tree,o){
  const raw=TreePage.tree,meKey=tree.key||'',id=meKey||tree.title,full=o.mode==='full';
  // 남의 트리와 아직 심지 않은 트리는 그 책 한 권만 꽂는다.
- let vols=raw?.key&&raw.mine&&!raw.mix?Store.trees.filter(t=>t.key&&t.moments.length).map(one):[];
+ let vols=raw?.key&&raw.key===meKey&&raw.mine&&!raw.mix?Store.trees.filter(t=>t.key&&t.moments.length).map(one):[];
  if(!vols.some(v=>v.key===meKey))vols=[one({...tree,name:tree.title}),...vols];
  const here=vols.findIndex(v=>v.key===meKey);
  host.leave=()=>{host.obOn='';host.shSign='';host.obSign='';host.shSel=undefined};

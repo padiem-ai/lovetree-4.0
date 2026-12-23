@@ -42,7 +42,7 @@ function small(host,tree,o,had){
  mount(host,tree,{...o,from:0},'lpd',({items,selected,mascot})=>'<div class="lpRoom"><div class="lpStand"><div class="deck"><div class="plate"><i></i><button type="button" class="disc">'+wax+'<span class="lpArt">'+photo(items[selected])+'</span><b></b></button></div>'+ARM+'<div class="stuck">'+mascot+'</div></div></div>'+keys+'<div class="lpRow">'+items.map((m,i)=>'<button type="button" class="lpCov" data-i="'+i+'">'+photo(m)+'</button>').join('')+'</div></div>',
  ({items,selected,n})=>{
   let at=selected,opt=o;const disc=host.querySelector('.disc'),plate=host.querySelector('.plate'),row=host.querySelector('.lpRow'),covers=[...row.children],start=()=>opt.onPick(at);
-  const pick=(i,go)=>{if(i<0||i>=n)return;if(i!==at)show(items[i]);else if(go)toggle(start)};
+  const pick=(i,go)=>{if(i<0||i>=n)return;if(i!==at){if(TreePage.tree)show(items[i]);else opt.onPick(i)}else if(go)toggle(start)};      // 대문의 오늘의 트리에는 열린 트리가 없다
   const step=buttons(host,n,d=>pick(at+d),start);
   const reel=flow(host,row,covers,at,{hold:opt.hold,pick,pitch:()=>Math.max(48,covers[0].offsetWidth*.8),place(el,d){
    const a=Math.abs(d),w=el.offsetWidth||60;el.style.visibility=a>6.5||a*Math.max(48,w*.8)>row.clientWidth/2+w/2?'hidden':'';el.style.zIndex=90-Math.round(a*9);
