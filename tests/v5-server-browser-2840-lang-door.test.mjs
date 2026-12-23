@@ -1658,7 +1658,7 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
   const deviceAt = async (width, height, { theme = 'dark', lang = 'ko' } = {}) => {
     const mobile = width <= 844 && height <= 900 && !(width === 768 && height === 1024);
     const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, reducedMotion: 'reduce', deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile });
-    await ctx.addInitScript(({ theme, lang }) => { try { localStorage.setItem('lt72.theme', theme); localStorage.setItem('lt72.lang', lang); } catch { } }, { theme, lang });
+    await ctx.addInitScript(({ theme, lang }) => { try { localStorage.setItem('lt72.theme', theme); localStorage.setItem('lt72.lang', lang); localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } })); } catch { } }, { theme, lang });      // 취향 물음(#3063)에 이미 답한 사람
     const q = await ctx.newPage();
     const errors = [];
     q.on('pageerror', (e) => errors.push(String(e)));
@@ -1860,7 +1860,8 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
         return { bg: cs.backgroundColor, img: cs.backgroundImage, ratio: window.__ratio(modal), tone: getComputedStyle(h).getPropertyValue('--tone') };
       });
       assert.notEqual(m.bg, 'rgba(0, 0, 0, 0)', base + ' ' + theme + ' 뭐야 이 사람 모달 바탕이 비어 있지 않다');
-      assert.notEqual(m.img, 'none', base + ' ' + theme + ' 뭐야 이 사람 모달 바탕 그림이 있다');
+      // 5.1 은 목록에서 고르는 화면으로 바뀌어 바탕이 단색이다 — 그림은 5 의 옛 화면에서만 잰다.
+      if (base === '/v5/') assert.notEqual(m.img, 'none', base + ' ' + theme + ' 뭐야 이 사람 모달 바탕 그림이 있다');
       assert.ok(m.ratio >= 4.5, base + ' ' + theme + ' 뭐야 이 사람 제목 대비 4.5: ' + m.ratio);
       await pw.evaluate(() => { try { document.getElementById('arcade').shadowRoot.querySelector('#modal').close(); } catch { } });
     }

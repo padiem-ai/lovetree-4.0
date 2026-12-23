@@ -3,7 +3,7 @@ name: LoveTree 5 server connection (#2840)
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
     # #2840 (2 연결): 러브트리 5(/v5/)가 4.x 로그인·워크스페이스에 붙어 도는지 headless Chromium 으로 본다.
     # 시험은 빌드 없이 public/ 을 띄우고, 워크스페이스는 server/ 의 진짜 코드를 메모리 저장소 위에 올려 쓴다
     # (tests/helpers/v5-server-2840.mjs). 러브트리 5 화면·시험 파일과 공용 파일이 바뀐 PR에서만 돈다.
@@ -59,7 +59,7 @@ permissions:
 jobs:
   v5-server-2840:
     name: 러브트리 5 서버 연결 화면
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:
@@ -101,7 +101,7 @@ jobs:
 
   v5-server-2840-b:
     name: 러브트리 5 서버 연결 화면 2
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:
@@ -143,7 +143,7 @@ jobs:
 
   v5-server-2840-c:
     name: 러브트리 5 서버 연결 화면 3
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:
@@ -185,7 +185,7 @@ jobs:
 
   v5-server-2840-d:
     name: 러브트리 5 서버 연결 화면 4
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:
@@ -227,7 +227,7 @@ jobs:
 
   v5-server-2840-e:
     name: 러브트리 5 서버 연결 화면 5
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:
@@ -269,7 +269,7 @@ jobs:
 
   v5-server-2840-f:
     name: 러브트리 5 서버 연결 화면 6
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:
@@ -311,7 +311,7 @@ jobs:
 
   v5-server-2840-g:
     name: 러브트리 5 서버 연결 화면 7
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:
@@ -353,7 +353,7 @@ jobs:
 
   v5-server-2840-h:
     name: 러브트리 5 서버 연결 화면 8
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:
@@ -395,7 +395,7 @@ jobs:
 
   v5-server-2840-i:
     name: 러브트리 5 서버 연결 화면 9
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:
@@ -437,7 +437,7 @@ jobs:
 
   v5-server-2840-j:
     name: 러브트리 5 서버 연결 화면 10
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:
@@ -479,7 +479,7 @@ jobs:
 
   v5-server-2840-k:
     name: 러브트리 5 서버 연결 화면 11
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name == 'workflow_dispatch' || (github.event.action != 'closed' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 11
     steps:

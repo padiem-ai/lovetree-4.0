@@ -86,10 +86,10 @@ const Hero=(()=>{
  }
  // 게스트 홈에 앉힌다. Arcade(놀이 자료)가 아직 안 실렸으면 잠깐 기다렸다 다시 앉힌다.
  function place(host){
-  if(!host||Store.nick)return;
+  if(!host||Store.trees.length)return;
   build();hostEl=host;host.hidden=false;if(box.parentElement!==host)host.replaceChildren(box);
   slides=pick();
-  if(!slides.length){box.hidden=true;clearTimeout(wait);wait=setTimeout(()=>{if(box&&box.parentElement&&!Store.nick)place(host)},160);return}
+  if(!slides.length){box.hidden=true;clearTimeout(wait);wait=setTimeout(()=>{if(box&&box.parentElement&&!$('flow').hidden&&!Store.trees.length)place(host)},160);return}
   if(box.hidden!==true||!box.childElementCount)box.hidden=false;
   paint();watch()
  }

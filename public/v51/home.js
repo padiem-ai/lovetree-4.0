@@ -85,21 +85,19 @@ const Home=(()=>{
  // 공개 순간이 없으면 줄이 없다. 서버에 없는 인기(hot)·관심사·최근 본 줄은 만들지 않는다.
  function forYou(own,pub){
    const s=$('laneForYou');if(!s)return;
-   const counts=new Map(),hasPeople=typeof People==='object'&&People&&typeof People.of==='function';
-   if(hasPeople)for(const t of own)for(const m of t.moments.filter(m=>!m.out))for(const p of new Set(People.of(m)))counts.set(p,(counts.get(p)||0)+1);
-   const top=new Set([...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a)).slice(0,5));
+   const top=Taste.keys();      // 내 취향(taste.js): 손으로 고른 것 + 내 트리에서 센 것
    const seen=new Set(own.flatMap(t=>t.moments.map(m=>m.id))),all=[];
    for(const t of pub)for(const m of t.moments){
      if(m.out||seen.has(m.id))continue;
      seen.add(m.id);
-     all.push({t,m,i:t.moments.indexOf(m),near:hasPeople?People.of(m).some(p=>top.has(p)):false})
+     all.push({t,m,i:t.moments.indexOf(m),near:top.some(k=>Taste.fits(k,m,t))})
    }
    for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
    const a=all.filter(x=>x.near),b=all.filter(x=>!x.near),mix=[];
    while(a.length||b.length){for(let k=0;k<6&&a.length;k++)mix.push(a.shift());for(let k=0;k<4&&b.length;k++)mix.push(b.shift())}
    if(!mix.length){hideForYou();return}
-   const names=[...top].slice(0,2).map(id=>People.name(id)).filter(Boolean);
-   const reason=names.length?T('forYouWhyPeople',{x:names.join(' · ')}):T('forYouWhyMix');
+   const hand=Taste.saved().on,folks=top.filter(k=>k[0]==='p'),names=(hand.length?hand:folks.length?folks:top).slice(0,2).map(Taste.name);
+   const reason=names.length?T(hand.length?'taste_forYou':'forYouWhyPeople',{x:names.join(' · ')}):T('forYouWhyMix');
    const w=s.querySelector('.laneWhy');if(w){w.textContent=reason;w.hidden=false}
    const grid=s.querySelector('.cardGrid'),more=s.querySelector('.fyMore');
    let drawn=0;
@@ -112,7 +110,7 @@ const Home=(()=>{
    const keys=new Set(own.map(t=>t.key)),others=pub.filter(t=>t.who!==Store.nick&&!keys.has(t.key));
    const who=new Set((Array.isArray(data.follows)?data.follows:[]).map(f=>f.who));
    lane('laneFresh',others.filter(t=>who.has(t.who)).sort((a,b)=>latest(b)-latest(a)).slice(0,15).map(t=>treeCard(t)),T('whyFollowedTrees'));
-   forYou(own,pub)
+   forYou(own,pub);Taste.paint(others);Taste.ask()
  }
  async function draw(){
    const mark=++browseSeq,me=!!Store.nick,own=Store.trees,got=Store.got();
@@ -130,16 +128,18 @@ const Home=(()=>{
    if(me&&Store.refreshPlays){const markP=++playsSeq;Store.refreshPlays().then(()=>{if(markP===playsSeq&&!$('myhome').hidden&&!flow.hidden)pending()})}
    $('resume').hidden=true;      // 112번: 맨 위 바로 재생 없음
    if(!me){
-     if(typeof Hero!=='undefined')Hero.place($('heroSlot'));else $('heroSlot').hidden=true;
-     toggleLane('lanePlay',typeof SITE!=='undefined'&&SITE.plays&&SITE.plays.length>0,T('whyLovetreePick'));
+     // 손님의 첫 화면은 대문이다(app.js). 여기서는 나간 사람의 줄이 남지 않게 비우기만 한다.
+     Taste.hide();if(typeof Hero!=='undefined')Hero.clear();$('heroSlot').hidden=true;
+     toggleLane('lanePlay',false);
      lane('laneFresh',[],T('whyFollowedTrees'));
      hideForYou();
      $('empty').hidden=true;flow.scrollTop=0;return
    }
-   if(typeof Hero!=='undefined')Hero.clear();
-   $('heroSlot').hidden=true;
+   // 내 트리가 아직 없는 사람에게는 놀이 배너와 놀이 줄을 먼저 보인다(디자인 105번).
+   if(typeof Hero!=='undefined'){if(own.length)Hero.clear();else Hero.place($('heroSlot'))}
+   if(own.length)$('heroSlot').hidden=true;
    $('empty').hidden=!!own.length;
-   toggleLane('lanePlay',!!(own.length||got.length),T('whyLovetreePick'));
+   toggleLane('lanePlay',true,T('whyLovetreePick'));
    lane('laneFresh',[],T('whyFollowedTrees'));
    flow.scrollTop=0;
    if(!publicReady){const s=$('laneFresh'),rail=s&&s.querySelector('.rail');if(s&&rail){s.hidden=false;rail.replaceChildren(el('p','brNone lvLoading',T('loadingDots'))) }}
@@ -147,7 +147,7 @@ const Home=(()=>{
    try{const gotData=await account.browse();data=gotData||{trees:[],follows:[]};publicReady=true}catch{}
    if(mark!==browseSeq||flow.hidden||$('myhome').hidden||!Store.nick)return;
    if(data)fill(own,data);
-   else{const s=$('laneFresh'),rail=s&&s.querySelector('.rail');if(s&&rail){s.hidden=false;const old=[...rail.children].filter(x=>x.id!=='homeFail');const box=el('div','brNone lvTrouble');box.id='homeFail';box.style.cssText='flex-direction:column;gap:10px;min-height:0;padding:12px 0;flex:none';box.setAttribute('role','status');box.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Home.draw()));rail.replaceChildren(box,...old)}}
+   else{Taste.paint(null);const s=$('laneFresh'),rail=s&&s.querySelector('.rail');if(s&&rail){s.hidden=false;const old=[...rail.children].filter(x=>x.id!=='homeFail');const box=el('div','brNone lvTrouble');box.id='homeFail';box.style.cssText='flex-direction:column;gap:10px;min-height:0;padding:12px 0;flex:none';box.setAttribute('role','status');box.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Home.draw()));rail.replaceChildren(box,...old)}}
  }
  return {draw,treeCard,momentCard,playedAt,top(){flow.scrollTo({top:0,behavior:'smooth'});if(!$('empty').hidden)$('empty').querySelector('input').focus()}}
 })();
