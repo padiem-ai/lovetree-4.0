@@ -4,7 +4,7 @@
 //   처음 트리를 열었을 때 한 번만 저절로 나온다. 다시 보려면 [내 메뉴 → 사용법]이나 리모네 창에서 연다.
 const { el, button } = LT;
 // 보는 순서(order.js)가 실려 있으면 앞 · 뒤는 넘기기만 하고, 남의 트리에서도 순서와 꾸밈을 내 화면에서 바꿔 볼 수 있다.
-const ORDER = typeof Order51 !== 'undefined';
+const ORDER = typeof Order51 !== 'undefined', TRIED = 'triedNote';      // 문구는 order.js 와 함께 사전에 들어온다. 없을 때는 읽지 않는다
 // 모양마다: pal_<모양> 의 줄 차례대로 [짚을 곳, 누구에게]. 1 = 내 트리에서만, 2 = 남의 트리에서도 해 볼 수 있을 때. 짚을 곳이 # 으로 시작하면 화면에서, 아니면 모양 안에서 찾는다.
 const SHAPE = {
   blossom: [['.sc-bud'], ['#seeAdd', 1]], starry: [['.sc-bud'], ['#seeAdd', 1]],
@@ -36,10 +36,10 @@ function front(e) {
 const spotOf = (q, inShape) => { const host = $('treeShape'), root = inShape ? host.querySelector('.limeBox')?.shadowRoot || host : document; const all = [...root.querySelectorAll(q)].filter(seen); return all.find(front) || all[0] || null; };
 function rowsOf(kind) {
   if (kind !== 'tree') return kind === 'home' && !Store.nick ? [] : SCREEN[kind].map(([q, k]) => ({ find: () => spotOf(q), text: T(k) }));
-  const t = TreePage.tree, id = $('treeShape').dataset.shape, said = String(T('pal_' + id) || '').split('|'), own = !!t && (t.mine || t.mix);
+  const t = TreePage.tree, id = $('treeShape').dataset.shape, how = 'pal_' + id, said = String(T(how) || '').split('|'), own = !!t && (t.mine || t.mix);
   const shape = (SHAPE[id] || []).flatMap(([q, mine], i) => (said[i] && (own || !mine || mine === 2 && ORDER) ? [{ find: () => spotOf(q, q[0] !== '#'), text: said[i] }] : []));
   // 남의 트리: 바꿔 볼 수 있지만 남지 않는다. 바꿔 본 뒤에 나오는 말(order.js)과 같은 글을 쓴다.
-  const tried = !own && ORDER ? [{ find: () => spotOf('#orderGo') || spotOf('#seeOrder') || spotOf('#seeShape'), text: T('triedNote') }] : [];
+  const tried = !own && ORDER ? [{ find: () => spotOf('#orderGo') || spotOf('#seeOrder') || spotOf('#seeShape'), text: T(TRIED) }] : [];
   return [...shape, ...tried, ...SCREEN.tree.map(([q, k]) => ({ find: () => spotOf(q), text: T(k) }))];
 }
 
@@ -86,12 +86,13 @@ function walk(target, card, stroll = false) {
   const s = innerWidth <= 760 ? 48 : 60, f = films(), to = target || card, best = [];
   for (let i = 0; i <= 14; i++) for (let j = 0; j <= 14; j++) {
     const a = 6 + (innerWidth - s - 12) * i / 14, b = headOf() + 4 + (innerHeight - footOf() - headOf() - s - 8) * j / 14, me = { left: a, top: b, right: a + s, bottom: b + s };
+    if (stroll && !pal.hidden && Math.hypot(a - x, b - y) < s) continue;      // 산책은 지금 자리와 다른 곳으로
     if (hits(me, card, 4) || target && hits(me, target, 6) || f.some((v) => hits(me, v, 6))) continue;
     const far = Math.hypot(a + s / 2 - (to.left + to.right) / 2, b + s / 2 - (to.top + to.bottom) / 2);
     best.push([stroll ? Math.abs(far - 170) + Math.random() * 90 : far, a, b]);
   }
   best.sort((p, q) => p[0] - q[0]);
-  const spot = best.slice(0, 90).find(([, a, b]) => Limo51.fits(a, b, s)); if (!spot) { pal.hidden = true; return; }      // 가까이에 빈 데가 없으면 서지 않는다
+  const spot = best.slice(0, 90).find(([, a, b]) => Limo51.fits(a, b, s)); if (!spot) { if (!stroll) pal.hidden = true; return; }      // 가까이에 빈 데가 없으면 서지 않는다
   const [, a, b] = spot, far = pal.hidden ? 0 : Math.hypot(a - x, b - y); x = a; y = b; pal.hidden = false;
   pal.style.width = pal.style.height = s + 'px';
   // 재생기를 가로질러 걷지 않는다: 가는 길에 재생기가 있으면 그 자리로 바로 옮긴다.
