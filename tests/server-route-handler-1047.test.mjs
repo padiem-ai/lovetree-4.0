@@ -46,6 +46,7 @@ const EXPECTED = new Map([
   // #3021: 러브트리 5 발견 게시물·나라 집계, 취향 월드컵 작품, 계정별 동의(나라 공개·닮은 러비 매칭).
   ['/api/v5/discoveries', 'v5Discovery'], ['/api/v5/discoveries/countries', 'v5Discovery'], ['/api/v5/cups', 'v5Cup'],
   ['/api/v5/country-consent', 'v5Consent'], ['/api/v5/match-prefs', 'v5Consent'],
+  ['/api/agreement', 'agreement'],
   // #3063: 이야기책 보내기·목록.
   ['/api/v5/story-books', 'v5Story'],
   // #3135: 공유로 온 흐름 합계와 운영센터 읽기.

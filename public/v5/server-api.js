@@ -42,6 +42,8 @@ const ServerApi=(()=>{
   return refreshing;
  }
  async function http(path,{method='GET',body,retry=true,headers={},silent=false}={}){
+  // #3182: 5.1 은 처음 담거나 쓰기 전에 약관 동의를 한 번 묻는다(/v51/agree.js). 5 에는 Agree 가 없어 그대로 지나간다.
+  if(globalThis.Agree&&!await globalThis.Agree.gate(path,{method,body,silent}))throw Object.assign(fail(503),{code:'agreement_needed'});
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
   if(body!==undefined){init.headers['content-type']='application/json';init.body=JSON.stringify(body)}
   let res;
@@ -65,7 +67,9 @@ const ServerApi=(()=>{
    const res=await fetch('/api/account',{credentials:'same-origin',headers:{accept:'application/json'},...(signal?{signal}:{})});
    const json=(res.headers.get('content-type')||'').includes('application/json');
    if(json&&[200,401,403].includes(res.status)){
-    mode='server';trouble='';me=res.status===200?await person():null;
+    mode='server';trouble='';
+    if(globalThis.Agree)globalThis.Agree.hint(res.status===200&&(await res.json().catch(()=>null))?.agreement===true);
+    me=res.status===200?await person():null;
     return true;
    }
    mode='none';
@@ -901,7 +905,9 @@ const ServerApi=(()=>{
  const packIn=game=>{const m=/^(laugh|cup|v|scene|past|stop|yeo|binge|first)-[a-z0-9]+$/.exec(String(game||''));return m?{id:m[1]==='scene'?'v':m[1],pack:m[0]}:{id:game}};
  const playOf=p=>p?({...packIn(p.game),version:p.version,mode:p.mode,turns:Array.isArray(p.turns)?p.turns:[],
    ...(p.score===null||p.score===undefined?{}:{score:p.score}),...(p.big===null||p.big===undefined?{}:{big:p.big}),
-   result:p.result,custom:!!p.custom}):null;
+   result:p.result,custom:!!p.custom,
+   // #3180 직접 만든 놀이: 공유한 트리의 판(byHand)이나 내 기록(sourceKind made)
+   ...(p.byHand===true||p.sourceKind==='made'?{byHand:true,...(Array.isArray(p.quiz||p.data?.quiz)?{data:{quiz:p.quiz||p.data.quiz}}:{})}:{})}):null;
  async function savePlay(p){
   await ready();
   const body={clientKey:String(p.clientKey||''),game:String(p.game||''),version:Number.isInteger(p.version)?p.version:1,
@@ -913,6 +919,7 @@ const ServerApi=(()=>{
  }
  async function plays(q={}){
   await ready();
+  if(q.echo){const got=await http('/api/v5/plays?scope=echo');return Array.isArray(got?.echo)?got.echo:[]}      // #3180 친구 결과
   const params=new URLSearchParams();
   if(q.treeId)params.set('treeId',String(q.treeId));
   if(q.limit)params.set('limit',String(q.limit));
@@ -1146,6 +1153,7 @@ const ServerApi=(()=>{
   if(typeof p.versus==='string'&&p.versus)body.versus=p.versus;
   if(typeof p.sourceShareId==='string'&&p.sourceShareId)body.sourceShareId=p.sourceShareId;
   if(typeof p.sourceKind==='string'&&p.sourceKind)body.sourceKind=p.sourceKind;
+  if(p.visibility==='link')body.visibility='link';      // #3180 보내려고 만든 놀이
   const got=await http('/api/v5/plays',{method:'POST',body});
   const row=got?.play;
   if(!row)return null;
@@ -1452,8 +1460,13 @@ const ServerApi=(()=>{
   else if(out.mode==='undo'&&undone){
    const back=new Set(out.done.map(x=>x.tree+' '+x.id)),mine=(undone.rows||[]).filter(x=>back.has(x.tree+' '+x.id)&&x.row);
    if(undone.mode==='move')await hop(out.done.map(x=>({from:x.to,to:x.tree,id:x.id})));
+   if(undone.mode==='cut'&&mine.length){
+    // 삭제한 동안 서버가 값을 지켰다. 그사이 다른 화면이 고쳤을 수 있으니 서버 것을 새로 받고, 서버에 없는 값만 이 기기 것으로 올린다(pullOne).
+    const all=extras();for(const x of mine){const t=all.trees[x.tree]||{};all.trees[x.tree]={...t,moments:{[x.id]:x.row,...(t.moments||{})}}}setExtras(all);
+    const ids=[...new Set(mine.map(x=>x.tree))];ids.forEach(again);await pullExtras(ids);unsent+=mine.filter(x=>!pulled.has(x.tree)&&!bare.has(x.tree)).length
+   }
    for(const x of mine){
-    if(undone.mode==='cut'){add(x.tree,{moments:{[x.id]:x.row}});continue}
+    if(undone.mode==='cut'){if(bare.has(x.tree))add(x.tree,{moments:{[x.id]:x.row}});continue}
     // 원래 트리에 떼어 두었던 메모를 순간에 다시 붙인다. 그사이 새로 쓴 메모가 있으면 그것을 지킨다.
     const now=extras().trees[x.tree]||{};if(!x.kept||now.moments?.[x.id]?.memo)continue;
     let gone=false;const loose=(parts.get(x.tree)?.loose||now.loose||[]).filter(l=>gone||l.from!==x.id||l.text!==x.row.memo||!(gone=true));add(x.tree,{moments:{[x.id]:{...(now.moments?.[x.id]||{}),memo:x.row.memo,...(x.row.ticks?{ticks:x.row.ticks}:{})}},loose})
@@ -1462,6 +1475,9 @@ const ServerApi=(()=>{
   for(const [id,part] of parts){const n=Object.keys(part.moments).length;try{await sendExtras(id,keepExtras(id,part))}catch{unsent+=n}}
   return {rows,hidden,unsent}
  }
+ // #3182 약관 동의: 내 상태 읽기와 동의하기.
+ const agreement=()=>http('/api/agreement');
+ const agree=body=>http('/api/agreement',{method:'POST',body});
  // #3021 5번: 내 나라(계정 설정 prefs.country) 읽기·저장. 위치로는 절대 짐작하지 않고 사용자가 고른 값만 둔다.
  async function myCountry(){
   await ready();
@@ -1483,22 +1499,40 @@ const ServerApi=(()=>{
  }
  // #3105 내 재생목록(prefs.playlists). 고치는 일(change)은 목록을 받아 새 목록을 돌려주는 함수다.
  // 다른 기기가 먼저 저장했으면 새로 읽은 목록 위에 같은 일을 다시 한다. 트리 저장과도 한 줄로 선다(저장 번호 하나를 함께 쓴다).
- async function playlists(){await ready();return JSON.parse(JSON.stringify(doc?.prefs?.playlists??[]))}
- function changePlaylists(change){const job=changing.then(()=>putPlaylists(change));changing=job.then(()=>{},()=>{});return job}
- async function putPlaylists(change){
-  await ready();const d=await domainReady();
+ async function playlists(){await ready();return copyOf(doc?.prefs?.playlists??[])}
+ const inTurn=work=>{const job=changing.then(work);changing=job.then(()=>{},()=>{});return job};
+ const changePlaylists=change=>inTurn(()=>putPref('playlists',[],change));
+ // 설정 칸 하나를 고친다. none 은 비었을 때의 값이고, 비면 그 칸을 두지 않는다.
+ async function putPref(key,none,change,silent=false){
+  await ready();const d=await domainReady(),empty=v=>JSON.stringify(v)===JSON.stringify(none);
   for(let turn=0;;turn++){
-   const next=change(JSON.parse(JSON.stringify(doc.prefs?.playlists??[]))),prefs={...(doc.prefs||{})};
-   if(next.length)prefs.playlists=next;else delete prefs.playlists;
-   if(JSON.stringify(prefs.playlists??[])===JSON.stringify(doc.prefs?.playlists??[]))return next;
+   const was=doc.prefs?.[key]??none,next=change(copyOf(was)),prefs={...(doc.prefs||{})};
+   if(empty(next))delete prefs[key];else prefs[key]=next;
+   if(JSON.stringify(next)===JSON.stringify(was))return next;
    // 서버와 같은 정리를 먼저 돌려, 말없이 버려질 크기면 보내지 않는다.
-   if(next.length&&JSON.stringify(d.normalizePrefs(prefs).playlists)!==JSON.stringify(next))throw Object.assign(fail(413),{code:'playlists_full'});
+   if(!empty(next)&&JSON.stringify(d.normalizePrefs(prefs)[key])!==JSON.stringify(next))throw Object.assign(fail(413),{code:key+'_full'});
    try{
-    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert:[],remove:[]},prefs}});
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert:[],remove:[]},prefs},silent});
     wrote++;doc.revision=got.revision;doc.prefs=prefs;return next
    }catch(e){if(turn<3&&e.status===409&&e.code==='revision_conflict'){await load();continue}throw e}
   }
  }
+ // #3183 내 취향(prefs.taste). 읽기는 이미 받은 작업 공간에서 바로 한다. silent: 화면 뒤에서 옮기는 것.
+ const tasteNow=()=>me&&doc?.prefs?.taste?copyOf(doc.prefs.taste):null;
+ const changeTaste=(change,{silent=false}={})=>inTurn(()=>putPref('taste',{},change,silent));
+ // #3183 책장의 차례 = 4.1 책장과 같은 트리 차례. 따로 저장하지 않는다. 그사이 생긴 트리는 뒤에 붙는다.
+ const shelfOrder=()=>(doc?.trees||[]).map(t=>t.id);
+ const saveShelfOrder=ids=>inTurn(async()=>{
+  await ready();
+  for(let turn=0;;turn++){
+   const have=shelfOrder(),first=[...new Set(ids)].filter(id=>have.includes(id)),treeOrder=[...first,...have.filter(id=>!first.includes(id))];
+   if(sameOrder(have,treeOrder))return treeOrder;
+   try{
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert:[],remove:[]},treeOrder}});
+    wrote++;doc.revision=got.revision;doc.trees=treeOrder.map(id=>doc.trees.find(t=>t.id===id));return treeOrder
+   }catch(e){if(turn<3&&e.status===409&&e.code==='revision_conflict'){await load();continue}throw e}
+  }
+ });
  // #3021 7번: 매칭에 쓸 내 트리 목록 — 서버 공개 상태(visibility)를 기준으로 공개한 트리만 open:true 로 알려 준다.
  async function matchTrees(){
   await ready();
@@ -1555,27 +1589,31 @@ const ServerApi=(()=>{
  });
  const trashList=()=>inLine(async()=>{mustBeIn();await load();return copyOf(doc.trash)});
  const trashAction=(kind,id)=>inLine(async()=>{
-  await ready();
+  await ready();const row=(doc.trash||[]).find(x=>x.id===id),home=row?.treeId||row?.tree?.id;
   for(let turn=0;;turn++){
    try{
     const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trashAction:{kind,id}}});
-    wrote++;await load();return {notice:got?.restoreNotice||''}
+    wrote++;if(kind==='restore'&&home)again(home);await load();return {notice:got?.restoreNotice||''}
    }catch(e){if(!stale(e,turn))throw e;await load()}
   }
  });
  // 되돌리기는 트리를 삭제 전 모습으로 다시 저장하는 일이라, 서버의 최근 삭제에는 돌아온 것이 한 벌 더 남는다(4.1 에서도 보인다). 그것만 골라 뺀다.
  // want(항목, 지금 문서) 가 참인 것만. 문서 번호를 함께 보내므로 그사이 다시 삭제된 것을 없애는 일은 없다. 빼지 못한 항목의 번호를 돌려준다.
- // 저장은 10초에 15번까지라 한 번에 most 개만 빼고, 나머지는 부르는 쪽(care.js)이 천천히 잇는다.
+ // 한 번의 저장으로 PURGE_MOST(서버 MAX_TRASH_PURGE 와 같다)개까지 뺀다. 여러 번호를 모르는 옛 서버(400)면 하나씩 most 개만 빼고 나머지는 부르는 쪽(care.js)이 천천히 잇는다.
+ const PURGE_MOST=200;
  const sweepTrash=(want,most=4)=>inLine(async()=>{
-  await ready();if(!doc.trash)await load();let turn=0,n=0;
+  await ready();if(!doc.trash)await load();let turn=0,n=0,single=false;
   for(;;){
-   const rest=doc.trash.filter(x=>want(x,doc)),e=rest[0];if(!e||n>=most)return rest.map(x=>x.id);
+   const rest=doc.trash.filter(x=>want(x,doc));if(!rest.length||single&&n>=most)return rest.map(x=>x.id);
+   const some=new Set(rest.slice(0,single?1:PURGE_MOST)),ids=[...some].map(x=>x.id),left=()=>doc.trash.filter(x=>!some.has(x));
    try{
-    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trashAction:{kind:'purge',id:e.id}}});
-    wrote++;n++;doc.revision=got.revision;doc.trash=doc.trash.filter(x=>x!==e)
-   }catch(x){if(x.status===404)doc.trash=doc.trash.filter(y=>y!==e);else if(stale(x,turn++))await load();else return rest.map(y=>y.id)}
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trashAction:single?{kind:'purge',id:ids[0]}:{kind:'purge',ids}}});
+    wrote++;n++;doc.revision=got.revision;doc.trash=left()
+   }catch(x){if(x.status===404)doc.trash=left();else if(x.status===400&&!single)single=true;else if(stale(x,turn++))await load();else return rest.map(y=>y.id)}
   }
  });
+ // 되돌린 트리의 5 값은 서버가 지키고 있었다. 이 화면이 전에 읽은 것으로 여기지 않고 새로 묻는다.
+ function again(id){pulled.delete(id);bare.delete(id)}
  // 트리를 삭제하면 함께 바뀌는 것: 살아 있는 공유 링크 수 · 재생목록 수 · 따로 남는 이야기책 수(못 읽은 것은 null).
  async function treeTies(treeId){
   const t=await record(treeId);
@@ -1596,7 +1634,7 @@ const ServerApi=(()=>{
   for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
   return out
  }
- return Object.freeze({call,probe,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ return Object.freeze({call,probe,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,listMyShares,treeVisibilityAll,getTreeVisibility,setTreeVisibility,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,

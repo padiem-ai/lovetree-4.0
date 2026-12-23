@@ -392,6 +392,7 @@ const Me51 = (() => {
       e.preventDefault();
       if (busy) return;
       if (!owned()) { err.textContent = T('me51_handle_login'); return; }
+      if (!await Agree.ask() || busy) return;   // #3182
       busy = true;
       const n = ++seq;
       clearHints();
@@ -484,6 +485,7 @@ const Me51 = (() => {
       if (busy || state !== 'ready') return;
       err.textContent = ''; status.textContent = '';
       if (bioLength(bio.value) > 60) { err.textContent = T('me51_prof_bio_too_long'); bio.focus(); return; }
+      if (!await Agree.ask() || busy) return;   // #3182
       pendingTree = tree.value;
       busy = true; save.textContent = T('me51_prof_saving'); paint();
       const n = ++seq;

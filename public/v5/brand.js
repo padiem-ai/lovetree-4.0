@@ -70,7 +70,7 @@ const Brand=(()=>{
  function fix(id){
    pin=valid(id);set(localStorage,'brandPin',pin||null);
    set(localStorage,'brandHintSeen','1');document.getElementById('brandHint')?.remove();
-   wear(pin||next(now))
+   wear(pin||next(now));dispatchEvent(new Event('lt:friend'))      // #3183: 5.1 은 고른 친구를 계정에도 남긴다(taste.js)
  }
  // 비교 탭과 나의 공간에서도 같은 선택을 표시한다.
  window.addEventListener('storage',e=>{

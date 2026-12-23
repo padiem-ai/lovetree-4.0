@@ -44,12 +44,27 @@ const Space51=(()=>{
    if(!d.open)d.showModal();void load()
  }
  // ---------- 내 트리 | 책장 ----------
- const order=()=>{const rows=Store.trees.slice();return sort==='name'?rows.sort((a,b)=>a.name.localeCompare(b.name,Lang.now)):sort==='many'?rows.sort((a,b)=>b.moments.length-a.moments.length):rows};
+ // #3183: '내 차례'는 4.1 책장과 같은 트리 차례(account.shelfOrder)를 쓴다. 그것을 쓰기로 한 것만 취향 칸에 남는다.
+ const own=()=>ServerApi.mode()==='server',pickSort=k=>{const was=sort;sort=k;if(own()&&(k==='mine')!==(was==='mine'))Taste.put(v=>({...v,shelf:k==='mine'?'mine':''}),{silent:true}).catch(()=>{})};
+ const order=()=>{const rows=Store.trees.slice();if(sort==='mine'){const at=new Map(account.shelfOrder().map((id,i)=>[id,i]));return rows.sort((a,b)=>(at.get(a.key)??1e9)-(at.get(b.key)??1e9))}return sort==='name'?rows.sort((a,b)=>a.name.localeCompare(b.name,Lang.now)):sort==='many'?rows.sort((a,b)=>b.moments.length-a.moments.length):rows};
  const group=(label,rows,now,set)=>{const s=el('span','swap');s.setAttribute('role','group');s.ariaLabel=label;s.append(...rows.map(([k,key])=>{const b=button('',T(key),()=>set(k));b.setAttribute('aria-pressed',String(k===now));return b}));return s};
  function paintBar(){
-   const see=group(T('spView'),[['trees','spTrees'],['books','bookshelf']],view,k=>{view=k;storeLocal('spaceView',k);Reach.hold(bar,body)}),by=group(T('order'),[['recent','spRecent'],['name','spByName'],['many','spMany']],sort,k=>{sort=k;Reach.hold(bar,body)});
-   by.classList.add('spSort');bar.replaceChildren(see,...Store.trees.length>1?[by]:[])
+   const see=group(T('spView'),[['trees','spTrees'],['books','bookshelf']],view,k=>{view=k;storeLocal('spaceView',k);Reach.hold(bar,body)}),by=group(T('order'),[['recent','spRecent'],['name','spByName'],['many','spMany'],...(own()&&view==='books'||sort==='mine'?[['mine','spMine']]:[])],sort,k=>{pickSort(k);Reach.hold(bar,body)});
+   by.classList.add('spSort');bar.replaceChildren(see,...Store.trees.length>1?[by]:[],...own()&&view==='books'&&Store.trees.length>1?[el('p','spHint',T('spMineSay'))]:[])
  }
+ // 책을 옮기면 그때 보이던 차례가 내 차례가 된다. 저장하지 못하면 앞의 차례로 돌아간다.
+ async function move(a,b,focus=false){
+   if(a===b||!own())return;
+   const ids=order().map(t=>t.key),[k]=ids.splice(a,1);ids.splice(b,0,k);
+   try{await account.saveShelfOrder(ids);if(sort!=='mine')pickSort('mine')}catch{LT.toast(T('pleaseTryAgain'))}
+   if(view!=='books'||page.hidden)return;body();if(focus)[...shelf.children].find(x=>x.dataset.key===k)?.focus()
+ }
+ sortable(shelf,{kids:'.spBook',done:(a,b)=>void move(a,b)});
+ shelf.addEventListener('keydown',e=>{
+   const at=[...shelf.children].indexOf(e.target.closest('.spBook')),to=at+({ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key]||0);
+   if(!e.altKey||at<0||to===at)return;e.preventDefault();if(to>=0&&to<shelf.children.length)void move(at,to,true)
+ });
+ let read=false;Store.ready().then(()=>{if(!read&&own()&&Taste.mine?.shelf==='mine'){read=true;sort='mine';if(!page.hidden)body()}});
  function book(t,i){
    const b=button('spBook','',()=>LT.go('/tree?t='+t.key,{at:0,play:true})),cover=el('span','spCover'),m=t.cover?.id&&t.moments.find(m=>m.momentKey===t.cover.id)||t.moments.find(m=>!m.out)||t.moments[0];
    b.dataset.key=t.key;b.style.setProperty('--tone',TONES[[...t.key].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0)%TONES.length]);

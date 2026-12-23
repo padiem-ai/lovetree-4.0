@@ -12,6 +12,12 @@ import { createMemoryV5TreeExtrasRepo } from '../server/testing/memory-v5-tree-e
 import { createV5TreeExtrasService } from '../server/v5-tree-extras-service.js';
 import { momentMoves } from '../server/moment-extras-move.js';
 import { createTree, addMoment, removeMoment } from '../public/v41/domain.mjs';
+import { createMemoryV5PlaysRepo } from '../server/testing/memory-v5-play-repo.js';
+import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
+import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
+import { createMemoryV5PlayCountsRepo } from '../server/testing/memory-v5-play-counts-repo.js';
+import { createV5PlayCountService } from '../server/v5-play-social-service.js';
+import { DAY, TREE, VALUES, keptScenario, keptServer, mo, treeOf } from './helpers/kept-values-scenario.mjs';
 
 const PRODUCT = 'lovetree';
 const CLOCK = '2026-12-01T00:00:00.000Z';
@@ -634,4 +640,121 @@ test('다른 회원과 손님이 받는 트리를 열면 메모가 없고 주인
   const painted = memberScreen.moments.find((item) => item.momentKey === 'ccccccccccc');
   assert.equal(painted.memo, '');
   assert.deepEqual(painted.ticks, []);
+});
+
+// ---------- #3115 최근 삭제에 있는 동안 5 의 값을 서버가 지킨다 ----------
+const keptParts = () => ({ repo: createMemoryWorkspaceRepo(), extras: createMemoryV5TreeExtrasRepo(), plays: createMemoryV5PlaysRepo() });
+const withValues = async (more = {}) => { const s = keptServer({ ...keptParts(), ...more }); await s.save(TREE(), treeOf('keptB', [mo(9)])); await s.write(VALUES()); await s.keep('play-a'); return s; };
+
+test('#3115 삭제 → 되돌리기 → 완전 삭제 → 기한 지남: 값이 지켜졌다가 최근 삭제와 함께 없어지고, 다른 회원의 값은 그대로다', async () => {
+  const out = await keptScenario(keptParts(), 'other');
+  // 순간: 삭제한 동안 가려지고(머무는 순간도), 서버는 값과 차례를 지킨다
+  assert.deepEqual(Object.keys(out.cutRead.moments), ['mo1', 'mo2', 'mo4']); assert.equal(out.cutRead.stayMomentKey, ''); assert.equal('keptOrder' in out.cutRead.looks, false);
+  assert.equal(out.cutRaw.moments.mo3.memo, '메모 3'); assert.equal(out.cutRaw.stayMomentKey, 'mo3'); assert.deepEqual(out.cutRaw.looks.keptOrder.ids, ['mo1', 'mo4', 'mo3', 'mo2']);
+  assert.deepEqual(out.momentBack, out.before, '되돌리면 값도 보던 차례도 삭제 전과 같다');
+  // 트리: 서버에 그대로 있다가 놀이 기록까지 돌아온다
+  assert.equal(out.dropRaw.moments.mo1.memo, '메모 1'); assert.deepEqual(out.dropPlays, ['play-a keptTree', 'play-b keptB']);
+  assert.deepEqual(out.treeBack, out.before); assert.deepEqual(out.backPlays, out.dropPlays);
+  // 완전히 삭제
+  assert.deepEqual(Object.keys(out.momentPurged.moments), ['mo1', 'mo3', 'mo4']); assert.equal(out.momentPurged.loose.length, 1); assert.equal('keptOrder' in out.momentPurged.looks, false);
+  assert.deepEqual(Object.keys(out.shell.moments), ['mo4']); assert.deepEqual([out.shell.skin, out.shell.memoOpen, out.shell.play, out.shell.loose, out.shell.looks, out.shell.anniversaryDate, out.shell.stayMomentKey], ['', false, null, [], {}, null, '']); assert.deepEqual(out.shellPlays, ['play-b keptB']);
+  assert.equal(out.expired, null); assert.equal(out.expiredTrash, 0);
+  assert.deepEqual(out.other, [out.before, ['play-a keptTree']]); assert.deepEqual(out.logs, []);
+});
+
+test('#3115 삭제한 뒤 차례를 바꿨으면 바꾼 차례를 지키며 되돌린 순간만 제자리에 끼운다', async () => {
+  const s = await withValues();
+  await s.without('mo3'); await s.write({ looks: { shown: ['mo2', 'mo1', 'mo4'], shownFrom: ['mo1', 'mo2', 'mo4'] } });
+  await s.restore((await s.trash())[0].id); assert.deepEqual((await s.read()).looks.shown, ['mo2', 'mo1', 'mo4', 'mo3']);
+  // 둘을 차례로 삭제하고 거꾸로 되돌려도 처음 차례다
+  const t = await withValues(); await t.without('mo3'); await t.without('mo2'); const ids = (await t.trash()).map((e) => e.id);
+  await t.restore(ids[0]); await t.restore(ids[1]); assert.deepEqual((await t.read()).looks.shown, ['mo1', 'mo4', 'mo3', 'mo2']); assert.equal('keptOrder' in (await t.raw()).looks, false);
+});
+
+test('#3115 최근 삭제나 문서를 읽지 못하면 아무 값도 없애지 않는다', async () => {
+  const s = await withValues(); await s.drop('keptTree');
+  const load = s.repo.load, clean = async () => { await s.extrasService.afterWorkspaceCommit({ subjectId: 'owner', doc: { partial: true } }); await s.playService.afterWorkspaceCommit({ subjectId: 'owner', doc: { partial: true } }); return [!!(await s.raw()), (await s.played()).length]; };
+  for (const spoil of [(doc) => { doc.trash = 'broken'; }, (doc) => { doc.trash = [{ id: 'x', kind: 'later-kind', deletedAt: '2026-12-10T00:00:00.000Z' }]; }, (doc) => { doc.trash = [null]; }, (doc) => { doc.trash[0].deletedAt = '언젠가'; }, (doc) => { doc.trees = null; }]) {
+    s.repo.load = async (q) => { const row = await load(q); spoil(row.doc); return row; };
+    assert.deepEqual(await clean(), [true, 1], String(spoil));
+  }
+  s.repo.load = async () => null; assert.deepEqual(await clean(), [true, 1]);
+  s.repo.load = async () => { throw new Error('down'); }; await assert.rejects(clean()); s.repo.load = load; assert.deepEqual(await clean(), [true, 1]);
+  // 최근 삭제를 읽지 못하는 동안의 저장도 삭제한 순간의 값을 덜어 내지 않는다
+  await s.restore((await s.trash())[0].id); await s.without('mo3');
+  s.repo.load = async (q) => { const row = await load(q); row.doc.trash = [null]; return row; }; await s.write({ skin: 'book' }); s.repo.load = load; assert.equal((await s.raw()).moments.mo3.memo, '메모 3');
+  // 읽지 못해 따로 둔 트리의 값도 그대로다
+  await s.extras.save({ productId: PRODUCT, subjectId: 'owner', treeId: 'sealed1', extras: { extra: { moments: { mo7: { memo: '지킬 메모' } } } } });
+  s.repo.load = async (q) => { const row = await load(q); row.doc.quarantinedTrees = [{ id: 'sealed1' }]; return row; }; await clean(); s.repo.load = load; assert.equal((await s.raw('sealed1')).moments.mo7.memo, '지킬 메모');
+});
+
+test('#3115 두 화면에서 동시에 저장해도 서로의 값이 남고, 삭제한 줄 모르는 화면이 보낸 새 메모는 되돌리면 돌아온다', async () => {
+  const s = await withValues();
+  // 한 화면이 읽고 저장하는 사이에 다른 화면이 저장을 끝낸다
+  const get = s.extras.get; let once = true;
+  s.extras.get = async (q) => { const row = await get(q); if (once) { once = false; await s.write({ moments: { mo1: { memo: '다른 화면' } } }); } return row; };
+  await s.write({ moments: { mo2: { memo: '이 화면' } } }); s.extras.get = get;
+  const both = await s.read(); assert.deepEqual([both.moments.mo1.memo, both.moments.mo2.memo], ['다른 화면', '이 화면']);
+  // 읽고 저장하는 사이에 순간이 다른 트리로 옮겨졌다: 두 곳에 남지 않는다
+  once = true; s.extras.get = async (q) => { const row = await get(q); if (once) { once = false; const doc = (await s.repo.load(s.who)).doc, [a, b] = doc.trees, m = a.moments.find((x) => x.id === 'mo2'); await s.save({ ...a, moments: a.moments.filter((x) => x !== m) }, { ...b, moments: [...b.moments, { ...m, parentId: 'mo9' }] }); } return row; };
+  await s.write({ skin: 'wall' }); s.extras.get = get;
+  assert.equal((await s.raw()).moments.mo2, undefined); assert.equal((await s.raw('keptB')).moments.mo2.memo, '이 화면');
+  // 삭제한 순간에 늦게 닿은 메모, 그리고 그 순간을 비우라는 옛 요청
+  await s.without('mo3'); await s.write({ moments: { mo3: { memo: '늦게 닿은 새 메모' } } }); await s.write({ moments: { mo3: null } });
+  assert.equal((await s.read()).moments.mo3, undefined); await s.restore((await s.trash())[0].id); assert.equal((await s.read()).moments.mo3.memo, '늦게 닿은 새 메모');
+  await assert.rejects(s.write({ moments: { nowhere: { memo: 'x' } } }), { status: 400 });
+  // 읽은 줄이 계속 바뀌면 덮지 않고 알린다
+  s.extras.get = async (q) => { const row = await get(q); await s.extras.save({ productId: PRODUCT, ...q, extras: { skin: 'book', extra: {} } }); return row; }; await assert.rejects(s.write({ skin: 'lp' }), { status: 409, code: 'extras_busy' });
+});
+
+test('#3115 삭제한 동안 값은 공유 읽기와 공개 놀이 목록에 나가지 않고, 되돌리면 놀이만 다시 보인다', async () => {
+  const shareRepo = createMemoryShareRepo(), visibilityRepo = createMemoryTreeVisibilityRepo(), s = await withValues({ shareRepo, visibilityRepo });
+  const shareId = 'share' + 'K'.repeat(20); await shareRepo.create({ productId: PRODUCT, shareId, subjectId: 'owner', treeId: 'keptTree', entryMomentId: 'mo1', view: 'book', momentCount: 4 }); await visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner', treeId: 'keptTree', visibility: 'public' });
+  const open = () => s.extrasService.readPublic({ shareId, viewerSubjectId: 'guest' }), list = async () => (await s.playService.listPublic({ viewerSubjectId: 'guest' })).plays.length;
+  assert.match(JSON.stringify(await open()), /메모 3/); assert.equal(await list(), 1);
+  await s.without('mo3'); const seen = JSON.stringify(await open()); assert.doesNotMatch(seen, /메모 3|셋째와 이은 까닭|mo3|keptOrder/); assert.match(seen, /메모 1.*|둘째와 이은 까닭/);
+  assert.doesNotMatch(JSON.stringify(await s.extrasService.readPublic({ shareId, viewerSubjectId: 'owner' })), /메모 3|keptOrder/);
+  await s.drop('keptTree'); await assert.rejects(open(), { status: 404 }); await assert.rejects(s.read(), { status: 403 }); await assert.rejects(s.write({ skin: 'lp' }), { status: 403 }); assert.equal(await list(), 0);
+  const load = s.repo.load; await s.restore((await s.trash()).find((e) => e.kind === 'tree').id); assert.equal(await list(), 1);
+  s.repo.load = async () => { throw new Error('down'); }; assert.equal(await list(), 0, '확인하지 못하면 공개하지 않는다'); s.repo.load = load;
+});
+
+test('#3115 여러 개를 한 번에 빼면 그 값들도 함께 없어지고, 크기 한도는 지금 보이는 값으로 잰다', async () => {
+  const s = await withValues(); await s.without('mo2'); await s.without('mo4'); await s.purge(...(await s.trash()).map((e) => e.id));
+  assert.deepEqual([(await s.trash()).length, Object.keys((await s.raw()).moments)], [0, ['mo1', 'mo3']]);
+  // 지킨 메모가 커도 저장할 수 있고, 표의 한도까지 차면 까닭을 알린다
+  const big = keptServer(keptParts()), many = Array.from({ length: 180 }, (_, i) => mo(100 + i, i ? 100 : null)); await big.save(treeOf('keptTree', many));
+  const fill = (from, to) => big.write({ moments: Object.fromEntries(many.slice(from, to).map((m) => [m.id, { memo: '가'.repeat(2000) }])) });
+  await fill(0, 80); await assert.rejects(fill(80, 100), { status: 413 });
+  const t = (await big.repo.load(big.who)).doc.trees[0]; await big.save({ ...t, moments: t.moments.filter((_, i) => i === 0 || i >= 80) });
+  await fill(80, 150); const u = (await big.repo.load(big.who)).doc.trees[0]; await big.save({ ...u, moments: u.moments.filter((_, i) => i === 0 || i > 70) });
+  await assert.rejects(fill(150, 180), (e) => e.status === 413 && /최근 삭제를 비우고/.test(e.message)); assert.equal(Object.keys((await big.raw()).moments).length, 150);
+  big.later(31 * DAY); await big.service.read(big.who); await big.idle(); assert.equal(Object.keys((await big.raw()).moments).length, 1); await fill(150, 180);
+});
+
+test('#3115 삭제한 동안 놀이의 편 기록은 다른 사람 결과·순위에 세어도 누구인지 드러나지 않는다', async () => {
+  const shareRepo = createMemoryShareRepo(), visibilityRepo = createMemoryTreeVisibilityRepo();
+  const s = keptServer({ ...keptParts(), shareRepo, visibilityRepo });
+  await s.save(TREE(), treeOf('keptB', [mo(9)]));
+  await shareRepo.create({ productId: PRODUCT, shareId: 'share' + 'P'.repeat(20), subjectId: 'owner', treeId: 'keptTree', entryMomentId: 'mo1', view: 'book', momentCount: 4 });
+  await visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner', treeId: 'keptTree', visibility: 'public' });
+  let clock = Date.parse('2026-12-10T00:00:00.000Z');
+  const social = createV5PlayCountService({ repo: createMemoryV5PlayCountsRepo({ now: () => new Date(clock) }), playRepo: s.plays, productId: PRODUCT, now: () => new Date(clock) });
+  const pack = 'laugh-bts', rows = [0, 1, 2, 3, 4, 5, 6, 7];
+  for (const who of ['owner', 'p-one', 'p-two', 'p-three', 'p-four']) {
+    clock += 1000;
+    await s.playService.save({ subjectId: who, body: { clientKey: 'pack-' + who, game: pack, version: 1, result: '끝까지', big: 2, data: { rows }, visibility: who === 'owner' ? 'public' : 'private', ...(who === 'owner' ? { treeId: 'keptTree' } : {}) } });
+    await social.record({ subjectId: who, body: { game: pack } });
+  }
+  const list = async () => (await s.playService.listPublic({ viewerSubjectId: 'guest' })).plays;
+  assert.deepEqual((await list()).map((play) => play.owner.handle), ['handle_5'], '삭제 전에는 주인이 공개로 둔 판이 보인다');
+  assert.equal((await social.pack(pack)).result.people, 5);
+  await s.drop('keptTree'); clock += 61_000;
+  assert.deepEqual(await list(), [], '최근 삭제에 있는 트리의 판은 공개 목록에 나오지 않는다');
+  const counted = await social.pack(pack), ranked = await social.packs();
+  assert.equal(counted.result.people, 5, '다른 사람 결과에는 그대로 세어진다');
+  assert.deepEqual(ranked, { packs: [{ pack, people: 5 }] }, '순위에도 그대로 세어진다');
+  for (const out of [counted, ranked, { plays: await s.playService.listPublic({ viewerSubjectId: 'owner' }) }]) assert.doesNotMatch(JSON.stringify(out), /owner|handle_5|subject/i);
+  await s.restore((await s.trash()).find((entry) => entry.kind === 'tree').id);
+  assert.deepEqual((await list()).map((play) => play.owner.handle), ['handle_5'], '되돌리면 다시 보인다');
 });

@@ -1,7 +1,7 @@
 'use strict';
 // #3115 기록을 지키는 화면: 트리 삭제와 되돌리기, 그리고 5.1 값(메모 · 느낌 · 차례 · 꾸미기 · 날짜 메모지)의 사본.
-// 서버의 최근 삭제는 4.1 문서만 보관하고 5.1 값은 삭제한 트리와 함께 서버에서 영영 사라진다. 그래서 삭제하기 전에 이 기기에
-// 사본(lt5.keep.<계정>)을 두고, 되살린 뒤 다시 넣고 읽어서 맞는지 본다. 로그아웃하면 다른 기기 값처럼 함께 비운다(server-api.js leave).
+// 서버는 최근 삭제에 있는 동안 5.1 값도 함께 지키므로 어느 기기에서 되살려도 돌아온다. 이 기기의 사본(lt5.keep.<계정>)은
+// 서버가 지키지 못한 것(그 전에 삭제한 것)만 채우는 데 쓰고, 서버에 있는 값은 덮지 않는다. 로그아웃하면 함께 비운다(server-api.js leave).
 // 최근 삭제 목록은 care-trash.js, 순간 고치기는 care-moment.js, 트리 고치기는 care-tree.js.
 const Care51=(()=>{
   const {el,button}=LT,DAY=86400000,d=el('dialog');d.id='care';d.setAttribute('aria-labelledby','careTitle');document.body.append(d);
@@ -89,16 +89,12 @@ const Care51=(()=>{
     return ok||LT.ask(T('cr_noCopySay'),{title:T('cr_noCopy'),okLabel:T('cr_delAnyway'),cancelLabel:T('cancel')})
   }
   const bare=v=>v===undefined||v===null||v===''||v===false||(typeof v==='object'&&!Object.keys(v).length);
-  // 사본에는 있는데 지금 서버에는 비어 있는 칸만 고른다. 되살린 뒤에 새로 적은 값은 덮지 않는다.
+  // 사본에서 다시 넣을 것만 고른다. 서버에 줄이 있으면 그것이 더 새것이다: 비어 있는 칸도 누가 비운 것일 수 있어 채우지 않고,
+  // 서버가 통째로 모르는 순간의 값만 넣는다. 줄이 아예 없을 때만 트리의 칸까지 넣는다.
   function lost(now,was,alive){
-    const out={},ms={};
-    for(const [k,v] of Object.entries(was||{}))if(!['moments','treeId','updatedAt'].includes(k)&&!bare(v)&&bare(now?.[k])&&(k!=='stayMomentKey'||alive.has(v)))out[k]=v;
-    for(const [id,m] of Object.entries(was?.moments||{})){
-      if(!alive.has(id)||!m)continue;
-      const here=now?.moments?.[id],row={};for(const [f,v] of Object.entries(m))if(f==='put'?v!==here?.put:!bare(v)&&bare(here?.[f]))row[f]=v;      // put(더 담은 때)은 서버가 만든 시각으로 채워 두므로 다르면 넣는다
-      if('start' in row||'end' in row)for(const f of ['start','hit','end','whole'])if(m[f]!==undefined)row[f]=m[f];
-      if(Object.keys(row).length)ms[id]=row
-    }
+    const out={},ms=Object.fromEntries(Object.entries(was?.moments||{}).filter(([id,m])=>m&&alive.has(id)&&!now?.moments?.[id]));
+    if(!now)for(const [k,v] of Object.entries(was||{}))if(!['moments','treeId','updatedAt','stayMomentKey'].includes(k)&&!bare(v))out[k]=v;
+    const stay=was?.stayMomentKey;if(stay&&alive.has(stay)&&!now?.stayMomentKey&&(!now||ms[stay]))out.stayMomentKey=stay;
     if(Object.keys(ms).length)out.moments=ms;return out
   }
   // 넣고, 다시 읽어 빠진 것이 없는지 본다.
@@ -111,11 +107,12 @@ const Care51=(()=>{
     }
     return false
   }
-  // 'ok' 모두 돌아옴 · 'none' 이 기기에 사본이 없음 · 'fail' 넣지 못함(사본은 남아 있어 다시 할 수 있다)
+  // 'ok' 모두 돌아옴 · 'none' 서버에도 이 기기에도 값이 없음 · 'fail' 확인하거나 넣지 못함(사본은 남아 있어 다시 할 수 있다)
   async function bringTree(id){
-    const mine=kept().trees[id],k=mine?.done?null:mine,was=k?k.extras:ServerApi.cachedExtras(id);      // done: 이미 넣은 사본. 그 뒤에 고친 값은 기기 값이 더 새것이다
-    if(!k&&!was)return 'none';
+    const mine=kept().trees[id],k=mine?.done?null:mine,was=k?k.extras:ServerApi.cachedExtras(id);      // done: 이미 넣은 사본
     try{
+      const got=await ServerApi.readTreeExtras({treeId:id});
+      if(!k&&got)return 'ok';if(!k&&!was)return 'none';
       if(was&&!await putBack(id,was))return 'fail';
       if(k?.plays?.length){const have=new Set((await account.plays({treeId:id})).map(p=>p.clientKey));for(const p of k.plays)if(!have.has(p.clientKey))await account.savePlayFull({...p,treeId:id})}
       // 삭제 뒤의 서버 정리가 되살리기와 겹쳤을 수 있다: 조금 뒤에 한 번 더 보고, 그때 맞아야 사본을 거둔다.
@@ -126,8 +123,9 @@ const Care51=(()=>{
   }
   async function bringMoment(id,moment){
     const k=kept().moments[moment],row=k?k.row:ServerApi.cachedExtras(id)?.moments?.[moment];
-    if(!k&&!row)return 'none';
     try{
+      if((await ServerApi.readTreeExtras({treeId:id}))?.moments?.[moment]){keep(x=>{delete x.moments[moment]});return 'ok'}
+      if(!k&&!row)return 'none';
       if(row&&!await putBack(id,{moments:{[moment]:row},...(k?.stay?{stayMomentKey:moment}:{})}))return 'fail';
       keep(x=>{delete x.moments[moment]});return 'ok'
     }catch{return 'fail'}
@@ -152,7 +150,7 @@ const Care51=(()=>{
     };
     const left=await ServerApi.sweepTrash(want);if(left.length){keep(k=>{for(const id of left)k.sweep[id]=Date.now()});slowly()}
   }
-  // 남은 것은 2초에 하나씩 뺀다. 창을 닫거나 끊겨도 번호가 남아 있어 나의 공간을 열 때 잇는다.
+  // 한 번에 빼지 못한 것(끊겼거나 여러 번호를 모르는 옛 서버)만 잠시 뒤 잇는다. 창을 닫아도 번호가 남아 있어 나의 공간을 열 때 잇는다.
   let later=0;
   function slowly(){clearTimeout(later);later=setTimeout(()=>void drain(),2000)}
   async function drain(){

@@ -804,7 +804,7 @@ test('#3000 트리 전용 값 공개 읽기: 4.x 공개 규칙으로 막고 메�
 });
 
 // #3000 묶음 C: 트리를 지우면 그 트리의 5 전용 값도 함께 지워진다.
-test('#3000 트리 전용 값: 트리를 지우면 그 트리 값이 함께 지워지고 남은 트리 값은 그대로다', async (t) => {
+test('#3000 트리 전용 값: 트리를 삭제하면 최근 삭제에 있는 동안 가려지고, 완전히 삭제하면 그 트리 값만 없어진다', async (t) => {
   const server = await startV5Server({ root: ROOT + 'public' });
   t.after(() => server.close());
   const a = await boot(server.origin); await a.login(); await a.call('current');
@@ -823,8 +823,17 @@ test('#3000 트리 전용 값: 트리를 지우면 그 트리 값이 함께 지�
     body: JSON.stringify({ expectedRevision: ws.revision, clientKey: 'v5-rm-extras-1', expectedSubject: ws.subject, trees: { upsert: [], remove: [gone.key] } })
   });
   assert.equal(patch.status, 200);
-  const rows = server.extrasRepo.all().filter((row) => row.subjectId === 'subject-a');
-  assert.deepEqual(rows.map((row) => row.treeId), [keep.key], '지운 트리의 줄만 사라진다');
+  const rows = () => server.extrasRepo.all().filter((row) => row.subjectId === 'subject-a').map((row) => row.treeId);
+  // #3115: 최근 삭제에 있는 동안은 읽히지 않되 서버가 지킨다.
+  assert.equal((await a.context.fetch('/api/v5/tree-extras?treeId=' + gone.key)).status, 403);
+  assert.deepEqual(rows(), [keep.key, gone.key]);
+  const trashed = await a.context.fetch('/api/workspace?features=bound-writes,delta-writes').then((r) => r.json());
+  const purge = await a.context.fetch('/api/workspace', {
+    method: 'PATCH', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ expectedRevision: trashed.revision, clientKey: 'v5-rm-extras-2', expectedSubject: trashed.subject, trashAction: { kind: 'purge', ids: [trashed.state.trash[0].id] } })
+  });
+  assert.equal(purge.status, 200);
+  assert.deepEqual(rows(), [keep.key], '완전히 삭제한 트리의 줄만 사라진다');
   assert.equal((await a.context.fetch('/api/v5/tree-extras?treeId=' + gone.key)).status, 403);
   const kept = await (await a.context.fetch('/api/v5/tree-extras?treeId=' + keep.key)).json();
   assert.equal(kept.extras.skin, 'book');

@@ -145,7 +145,8 @@ test('#3115 되돌리면 최근 삭제에 같은 것이 남지 않고, 한꺼번
   const was = plain(await trees(server)), old = await values(server, 'tidyTreeA'); assert.deepEqual(await bin(server), []);
   const same = async (tag) => { assert.deepEqual(plain(await trees(server)), was, tag); assert.deepEqual(await bin(server), [], tag + ': 최근 삭제에 같은 것이 남지 않는다'); const now = await values(server, 'tidyTreeA'); assert.deepEqual([now.moments['tidy-a2'].memo, now.moments['tidy-a3'].shape, now.stayMomentKey], ['둘째 메모', '하트', old.stayMomentKey], tag); };
   const cut2 = async () => { await pick(p, '첫 트리', ['말 tidy-a2', '말 tidy-a3']); await press(p, '삭제'); assert.match(await p.locator('#askText').innerText(), /\[최근 삭제\]로 옮겨지고, 30일 안에/); await p.locator('#askYes').click(); await said(p, /순간 2개를 삭제했어요/); };
-  await open(dev); await cut2(); assert.deepEqual((await bin(server)).map((e) => e.kind).sort(), ['moment', 'moment']); await undo(p, /순간 2개를 되돌렸어요/); await same('삭제');
+  await open(dev); await cut2(); assert.deepEqual((await bin(server)).map((e) => e.kind).sort(), ['moment', 'moment']); const mark = server.calls.length; await undo(p, /순간 2개를 되돌렸어요/); await same('삭제');
+  assert.equal(server.calls.slice(mark).filter((c) => c.path === '/api/workspace' && c.method === 'PATCH').length, 2, '되돌리기 한 번, 여러 개를 빼기 한 번');
   // 복사 · 옮기기(있는 트리 · 새 트리)를 되돌린 것도 최근 삭제에 쌓이지 않는다
   for (const [how, name] of [['복사', ''], ['복사', '새 것'], ['옮기기', '둘째 트리'], ['옮기기', '새 것']]) {
     await pick(p, '첫 트리', ['말 tidy-a2', '말 tidy-a3']); await press(p, how);
@@ -153,10 +154,10 @@ test('#3115 되돌리면 최근 삭제에 같은 것이 남지 않고, 한꺼번
     await said(p, /순간 2개를/); await undo(p, /순간 2개를 되돌렸어요/); await same(how + ' ' + name);
   }
   // 빼다가 끊기면 남은 것을 기억했다가 나의 공간을 열 때 이어서 뺀다
-  await cut2(); broken = 3; await undo(p, /순간 2개를 되돌렸어요/); assert.equal((await bin(server)).length, 1, '하나만 빠지고 끊겼다'); assert.deepEqual(plain(await trees(server)), was); broken = 0;
+  await cut2(); broken = 2; await undo(p, /순간 2개를 되돌렸어요/); assert.equal((await bin(server)).length, 2, '되돌리기는 됐고 빼기는 끊겼다'); assert.deepEqual(plain(await trees(server)), was); broken = 0;
   await dev.go('/v51/space'); for (let i = 0; i < 40 && (await bin(server)).length; i += 1) await p.waitForTimeout(250); await same('이어서 빼기');
   // 창을 닫아도 최근 삭제에서 하나씩 되살린다: 하나씩 삭제한 것과 같은 사본을 쓴다
-  await open(dev); await cut2(); await p.locator('.tdBin').click(); const rows = p.locator('.careTrash>li'); await rows.first().waitFor(); assert.equal(await rows.count(), 2); assert.equal(await p.locator('.careLack').count(), 0, '사본이 있다'); assert.equal(await p.evaluate(() => document.getElementById('tdBox').open), false);
+  await open(dev); await cut2(); await p.locator('.tdBin').click(); const rows = p.locator('.careTrash>li'); await rows.first().waitFor(); assert.equal(await rows.count(), 2); assert.equal(await p.evaluate(() => document.getElementById('tdBox').open), false);
   for (const n of [2, 3]) { await rows.filter({ hasText: 'tidy-a' + n }).getByRole('button', { name: /되살리기/ }).click(); await until(p, (n) => /되살렸어요/.test(document.querySelector('.careDone')?.textContent || '') && document.querySelectorAll('.careTrash>li').length === 3 - n, n); }
   const back = await values(server, 'tidyTreeA'); assert.deepEqual([back.moments['tidy-a2'].memo, back.moments['tidy-a2'].shape, back.moments['tidy-a3'].memo, back.stayMomentKey], ['둘째 메모', '별', '셋째 메모', 'tidy-a2']); assert.equal((await trees(server))[0].moments.length, 4);
   assert.deepEqual(dev.errors.filter((e) => !/500/.test(e)), []);

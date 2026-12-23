@@ -4,10 +4,11 @@ import { EMPTY_STATE, MAX_TREES, normalizePrefs, validateState } from '../public
 import { DEFAULT_TREE_OPEN_VIEW } from '../public/v41/tree-open-view.mjs';
 import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { ApiError } from './errors.js';
-import { storedTrash, retainTrash, readableTrash, inferredTrash, applyTrashAction, assertTrashItemsWithinLimit } from './workspace-trash.js';
+import { MAX_TRASH_PURGE, storedTrash, retainTrash, readableTrash, inferredTrash, applyTrashAction, assertTrashItemsWithinLimit } from './workspace-trash.js';
 import { repairTreeValues, preserveOriginalTree, mergeStoredPatch, normalizedPrefsOf, readStoredTree, storedMomentSourcesOf, withStoredMomentSources, storedTreeSourcesOf, withStoredTreeSources, withCopiedMomentSources } from './workspace-stored.js';
 import { summarizeStoredDocument, summaryPrefsOf, openPreviewOf } from './workspace-summary.js';
 import { momentMoves } from './moment-extras-move.js';
+import { orderJobs } from './kept-values.js';
 
 const CLIENT_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const LEGACY_PREF_KEYS = new Set(['theme', 'titleDisplay', 'displayName', 'accentColor', 'dateStyle', 'startPlace', 'shareView', 'shareDiscover', 'treeChipOrder', 'bookDisplay', 'shelfView', 'shelfOpenMode', 'homeMoment', 'homeCards', 'boardTheme']);
@@ -115,6 +116,11 @@ const PATCH_TREE_FIELDS = new Set(['upsert', 'remove']);
 function patchTreeId(value) {
   return typeof value === 'string' && TREE_ID.test(value) ? value : null;
 }
+// 완전히 삭제할 번호 여럿: { kind: 'purge', ids: [...] }. 하나짜리 모양({ kind, id })과 섞어 보내지 않는다.
+function purgeIds({ kind, id, ids }) {
+  return kind === 'purge' && id === undefined && Array.isArray(ids) && ids.length > 0 && ids.length <= MAX_TRASH_PURGE &&
+    ids.every(value => patchTreeId(value) !== null) && new Set(ids).size === ids.length;
+}
 // PATCH 보유 저장(#1815 1차): 전체 문서가 아니라 바뀐 트리만 보낸다.
 // trees.upsert는 트리 전체(검증됨) 목록, trees.remove는 지울 트리 id 목록이다.
 // treeOrder가 있으면 결과 트리 전체의 순서(중복 없이 결과 id와 정확히 같다), prefs는 전체 설정값이다.
@@ -129,10 +135,11 @@ function parsePatchInput(payload) {
     const { trashAction } = payload;
     if (Object.keys(payload).some(key => !['expectedRevision', 'clientKey', 'trashAction'].includes(key)) ||
       !trashAction || typeof trashAction !== 'object' || Array.isArray(trashAction) ||
-      Object.keys(trashAction).some(key => !['kind', 'id'].includes(key)) ||
-      !['restore', 'purge'].includes(trashAction.kind) || !patchTreeId(trashAction.id)) {
+      Object.keys(trashAction).some(key => !['kind', 'id', 'ids'].includes(key)) ||
+      !['restore', 'purge'].includes(trashAction.kind) || !(Object.hasOwn(trashAction, 'ids') ? purgeIds(trashAction) : patchTreeId(trashAction.id))) {
       throw new ApiError(400, 'invalid_request', '휴지통 작업을 확인해 주세요.');
     }
+    if (trashAction.ids) return { trashAction: { kind: 'purge', ids: [...trashAction.ids] }, expectedRevision, clientKey };
     return { trashAction: { kind: trashAction.kind, id: trashAction.id }, expectedRevision, clientKey };
   }
   if (!trees || typeof trees !== 'object' || Array.isArray(trees)) throw new ApiError(400, 'invalid_request', '바꾼 트리를 확인해 주세요.');
@@ -239,15 +246,30 @@ function mergeWithFullValidation({ stored, upsert, remove, removeIds, treeOrder,
   return { doc: withQuarantinedTrees({ ...validated, trees }, scan?.quarantined ?? [], scan?.originals), changedTreeIds, validated };
 }
 
-export function createWorkspaceService({ repo, productId, onCommit = null, onAccess = null, rateLimiter = null, onMomentsAdded = null, now = Date.now, makeTrashId, treeExtras = null }) {
-  // 옮긴 순간이 있을 때만 5 값 저장소를 건드리게 한다. 없는 저장은 번호 대조만 하고 끝난다.
-  function extrasAlongside(subjectId, beforeTrees, afterTrees) {
-    if (!treeExtras || typeof treeExtras.moveMomentValues !== 'function') return null;
-    const moves = momentMoves(beforeTrees, afterTrees);
-    if (!moves.length) return null;
+export function createWorkspaceService({ repo, productId, onCommit = null, onAccess = null, rateLimiter = null, onMomentsAdded = null, onTrashGone = null, now = Date.now, makeTrashId, treeExtras = null }) {
+  // 옮기거나 삭제하거나 되돌린 순간이 있을 때만 5 값 저장소를 건드리게 한다. 없는 저장은 번호 대조만 하고 끝난다.
+  function extrasAlongside(subjectId, beforeDoc, afterDoc) {
+    if (!treeExtras) return null;
+    const moves = typeof treeExtras.moveMomentValues === 'function' ? momentMoves(beforeDoc?.trees, afterDoc.trees) : [];
+    const jobs = beforeDoc && typeof treeExtras.keepOrders === 'function' ? orderJobs(beforeDoc, afterDoc) : [];
+    if (!moves.length && !jobs.length) return null;
     const liveTreeIds = [];
-    for (const tree of afterTrees || []) if (tree && typeof tree.id === 'string') liveTreeIds.push(tree.id);
-    return (client) => treeExtras.moveMomentValues({ productId, subjectId, moves, liveTreeIds }, client);
+    for (const tree of afterDoc.trees || []) if (tree && typeof tree.id === 'string') liveTreeIds.push(tree.id);
+    // 메모리 저장소는 같은 차례에 끝나야 하므로 기다림이 있을 때만 잇는다.
+    const keep = client => jobs.length ? treeExtras.keepOrders({ productId, subjectId, jobs }, client) : undefined;
+    return (client) => {
+      if (!moves.length) return keep(client);
+      const moved = treeExtras.moveMomentValues({ productId, subjectId, moves, liveTreeIds }, client);
+      return typeof moved?.then === 'function' ? moved.then(() => keep(client)) : keep(client);
+    };
+  }
+  // 최근 삭제에서 빠진 것(완전히 삭제 · 기한 지남 · 되돌림)이 있으면, 함께 지키던 값을 정리하게 알린다.
+  function trashGone(subjectId, before, after) {
+    if (!onTrashGone) return;
+    const left = new Set(after);
+    if (before.every(entry => left.has(entry))) return;
+    try { onTrashGone({ subjectId }); }
+    catch { console.error('[lovetree-workspace] 최근 삭제에서 빠진 것의 정리를 시작하지 못함'); }
   }
   // #538·#1813: 저장이 성공한 뒤 같은 훅에서 공유 행의 순간 수(moment_count)를 동기화한다. 자동 공유 행은 만들지 않는다.
   // B-12(#1068): 훅에 이번 저장에서 바뀐 트리 목록(changedTreeIds)도 넘긴다 — 동기화 질의 수를
@@ -321,6 +343,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
     const keep = new Set(kept);
     const keptIndices = previous.flatMap((entry, index) => keep.has(entry) ? [index] : []);
     await repo.pruneTrash({ productId, subjectId, revision: stored.revision, previous, keptIndices });
+    trashGone(subjectId, previous, kept);
     return { ...stored, doc: { ...stored.doc, trash: kept } };
   }
 
@@ -421,7 +444,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         subjectId: principal.subjectId,
         doc, expectedRevision, clientKey
       };
-      const alongside = extrasAlongside(principal.subjectId, stored?.doc?.trees, doc.trees);
+      const alongside = extrasAlongside(principal.subjectId, stored?.doc, doc);
       const commitBody = (requestHash, count = null) => ({
         ...write, requestHash,
         ...(count ? { treeSaveCount: count } : {}),
@@ -451,6 +474,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       if (outcome.status === 'keyConflict') {
         throw new ApiError(409, 'client_key_conflict', '같은 요청 키로 다른 내용을 보내려 해요. 새 키로 다시 시도해 주세요.');
       }
+      if (outcome.status === 'saved') trashGone(principal.subjectId, storedTrash(stored?.doc), storedTrash(doc));
       if (!operationHash || outcome.status === 'saved') await afterCommit(principal.subjectId, validated, changedTreeIds, [...removedIds]);
       if (outcome.status === 'saved') countMomentsAdded(stored?.doc?.trees, validated?.trees);
       return outcome.status === 'saved' ? writeResult(outcome, doc) : replayResult(principal, outcome);
@@ -551,7 +575,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         subjectId: principal.subjectId,
         doc, expectedRevision, clientKey
       };
-      const alongside = extrasAlongside(principal.subjectId, stored?.doc?.trees, doc.trees);
+      const alongside = extrasAlongside(principal.subjectId, stored?.doc, doc);
       const outcome = await repo.commit({ ...write, requestHash: currentHash, ...(alongside ? { alongside } : {}) });
       if (outcome.status === 'revisionConflict') {
         throw new ApiError(409, 'revision_conflict', '다른 곳에서 먼저 저장했어요. 최신 기록을 불러온 뒤 다시 시도해 주세요.', { currentRevision: outcome.currentRevision });
@@ -560,6 +584,8 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         throw new ApiError(409, 'client_key_conflict', '같은 요청 키로 다른 내용을 보내려 해요. 새 키로 다시 시도해 주세요.');
       }
       // 같은 키가 드나드는 사이로 되묻힌 경우(replayed)는 처음 성공 때 이미 동기화를 끝냈다.
+      // 완전히 삭제는 살아 있는 기록을 바꾸지 않아 아래 훅이 돌지 않는다. 지키던 값의 정리는 여기서 시작한다.
+      if (outcome.status === 'saved') trashGone(principal.subjectId, previousTrash, storedTrash(doc));
       if (outcome.status === 'saved' && hookDoc) await afterCommit(principal.subjectId, hookDoc, changedTreeIds, removedTreeIds);
       if (outcome.status === 'saved' && !trashAction) countMomentsAdded(stored?.doc?.trees, hookDoc?.trees);
       return outcome.status === 'saved' ? writeResult(outcome, doc) : replayResult(principal, outcome, trashAction);
