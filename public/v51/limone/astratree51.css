@@ -1,0 +1,20 @@
+/* #3063 v7.3(139번): 아스트라 나무 넷 — 라임 · 해 · 꽃 · 꽃 나무.
+   /v5/limone/shape.css 와 /v51/limone/views51.css 뒤에 읽어 옛 나무 규칙을 덮는다. 다른 보기의 규칙은 건드리지 않는다. */
+:is(.love,.bloom) .canvas:has(.ast){background:var(--sky)!important}
+.field.ast svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;stroke:none;fill:none}
+.field.ast svg.over{pointer-events:none;z-index:3}
+.field.ast path{stroke-dasharray:none;animation:none}
+.field.ast .br{stroke-dasharray:700;stroke-dashoffset:700;animation:astGrow 1s ease-out forwards}
+@keyframes astGrow{to{stroke-dashoffset:0}}
+.field.ast .bl{transform-box:fill-box;transform-origin:center}
+.field.ast svg.over{animation:astIn .5s .5s both}
+@keyframes astIn{from{opacity:0}}
+.calm .field.ast .br{animation:none;stroke-dashoffset:0}
+.calm .field.ast svg.over{animation:none}
+.field.ast .twig .node{width:100%;aspect-ratio:1;border:4px solid #fffdf5;border-radius:50%;padding:0;background:#fffdf5;box-shadow:0 0 0 3.5px var(--ring)}
+.field.ast .twig .node:after{display:none}
+.field.ast .twig .node .frame{border-radius:50%}
+.field.ast .twig .node[aria-pressed=true]{outline:5px solid #ffd21f;outline-offset:6px}
+.field.ast .twig .node u{top:auto;left:-7%;bottom:-7%;translate:none;min-width:0;width:var(--u);height:var(--u);padding:0;border-radius:50%;font-size:calc(var(--u)*.56);background:#293729;color:#fff;box-shadow:0 0 0 2px #fff}
+.field.ast .bud{width:78%;border-color:var(--ring);color:var(--ring);background:#fff8}
+.field.ast .resident{width:112px;z-index:2}

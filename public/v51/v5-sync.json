@@ -61,6 +61,8 @@
   "limone/views/wall.js": "0b5adea00777f34d",
   "limone/views51.css": "v51-only",
   "limone/wall51.css": "v51-only",
+  "limone/astratree51.css": "v51-only",
+  "limone/views/astratree.js": "v51-only",
   "limone/world.js": "73bb8153a5962047",
   "moments.js": "v51-only",
   "mydata.css": "v51-only",

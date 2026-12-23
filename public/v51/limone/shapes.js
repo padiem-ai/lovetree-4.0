@@ -9,7 +9,8 @@ import {draw as lp} from './views/lp.js';
 import {draw as calendar} from './views/calendar.js';
 import {draw as book} from './views/book.js';
 import {draw as wall} from './views/wall.js';
-import {bloom,vine} from './views/bloom.js';
+import {bloom} from './views/astratree.js';
+import {vine} from './views/bloom.js';
 import {draw as list} from './views/list.js';
 import {draw as shelf} from './views/shelf.js';
 import {draw as statue} from './views/statue.js';
@@ -21,7 +22,7 @@ export const STAGES=['index','statue','wall'];
 // 넘기기와 틀기가 따로인 보기. 순간을 서른씩 나누지 않고 모두 보이고, 남의 트리에서도 내 화면에서만 순서를 바꿔 볼 수 있다.
 const LEAFS=['book','shelf','lp'];
 // 보기 겉모양은 /v5/ 것에 회전 카드(정면 재생) 규칙을 한 장 더 얹는다.
-export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/statue51.css','/v51/limone/wall51.css');
+export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/statue51.css','/v51/limone/wall51.css','/v51/limone/astratree51.css');
 const bags=new Map();       // 트리마다 하나: 확대한 자리, 나무의 빛깔처럼 보는 동안 남는 것
 function stage(host){
  if(host.lime?.box.parentNode===host)return host.lime;
