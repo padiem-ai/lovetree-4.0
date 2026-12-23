@@ -49,6 +49,7 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
       LEFT JOIN lovetree_product_roles r USING (product_id, subject_id)
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=ANY($3::text[])
         AND c.target_kind='moment' AND c.status='visible' ${commentsCond}
+        AND NOT EXISTS (SELECT 1 FROM lovetree_viewer_hides h WHERE h.product_id=c.product_id AND h.subject_id=$4::text AND h.kind='comment' AND h.item_id=c.comment_id)
       GROUP BY c.moment_id
     )
     SELECT ids.moment_id, reactions.hearts, reactions.ai_hearts, reactions.hearted, comments.total AS comments
@@ -92,6 +93,7 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
       WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=$3 AND c.target_kind='moment' AND c.parent_id IS NULL
         AND r.role IS DISTINCT FROM '${ROLE_TESTER}'${aiOk}
         AND NOT ${blockedPairSql('$1','$5::text','c.subject_id')}
+        AND NOT EXISTS (SELECT 1 FROM lovetree_viewer_hides h WHERE h.product_id=c.product_id AND h.subject_id=$5::text AND h.kind='comment' AND h.item_id=c.comment_id)
         AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}
         AND (c.status='visible' OR ${deletedCommentVisibleSql('c','$5','$6')} OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments d
@@ -111,6 +113,7 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
         AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}
         AND r.role IS DISTINCT FROM '${ROLE_TESTER}'${aiOk}
         AND NOT ${blockedPairSql('$1','$5::text','c.subject_id')}
+        AND NOT EXISTS (SELECT 1 FROM lovetree_viewer_hides h WHERE h.product_id=c.product_id AND h.subject_id=$5::text AND h.kind='comment' AND h.item_id=c.comment_id)
       ORDER BY c.created_at ASC`,
     [productId,shareId,momentId,ids,viewerSubjectId,deletedAfter]
    );

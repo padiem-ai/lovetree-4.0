@@ -347,3 +347,61 @@ test('#2351 4단계 순간 댓글 신고도 실패 뒤에만 다시 판단하고
   assert.equal(JSON.stringify(calls.at(-1)).includes(reason), false);
   assert.equal(JSON.stringify(calls.at(-1)).includes('carol'), false);
 });
+
+test('#3135 신고한 댓글은 신고한 사람의 안 보기 기록이 되고 그 사람에게만 빠지며 다시 보기는 가림만 푼다', async () => {
+  const d = await setup();
+  const momentId = d.tree.moments[0].id;
+  const comment = await d.communityRepo.createMomentComment({
+    productId: PRODUCT, commentId: 'comment-hide-3135', shareId: d.share.shareId, momentId,
+    subjectId: 'carol', body: '가려질 댓글 내용입니다', clientKey: 'ck-hide-3135', targetKind: 'moment'
+  });
+  let id = 0;
+  const moments = createMomentCommunityService({
+    communityRepo: d.communityRepo, shareRepo: d.shareRepo, workspaceRepo: d.workspaceRepo,
+    productId: PRODUCT, makeId: () => 'h' + String(++id).padStart(23, '0'), now: () => Date.UTC(2026, 10, 1)
+  });
+  const report = await moments.reportComment('bob', d.share.shareId, momentId, comment.id, 'spam', 'key-hide-report-3135');
+  assert.equal(report.status, 'open');
+  const hides = await d.communityRepo.listViewerHides({ productId: PRODUCT, subjectId: 'bob' });
+  const hide = hides.find((row) => row.kind === 'comment' && row.id === comment.id);
+  assert.ok(hide, '신고한 사람의 안 보기 기록이 생긴다');
+  assert.match(hide.title, /가려질 댓글/, '무엇을 가렸는지 짧게 알아볼 수 있다');
+  assert.equal((await moments.comments(d.share.shareId, momentId, 'bob')).some((row) => row.id === comment.id), false, '신고한 사람에게만 댓글이 빠진다');
+  assert.equal((await moments.comments(d.share.shareId, momentId, 'carol')).some((row) => row.id === comment.id), true, '댓글을 쓴 사람에게는 그대로 보인다');
+  assert.equal((await moments.comments(d.share.shareId, momentId, 'dave')).some((row) => row.id === comment.id), true, '다른 사람에게는 그대로 보인다');
+  assert.equal((await moments.stats({ shareId: d.share.shareId, momentId, viewerSubjectId: 'bob' })).comments, 0, '신고한 사람의 댓글 수에서 빠진다');
+  assert.equal((await moments.stats({ shareId: d.share.shareId, momentId, viewerSubjectId: 'dave' })).comments, 1, '다른 사람의 댓글 수는 그대로다');
+  await d.community.removeViewerHide('bob', 'comment', comment.id);
+  assert.equal((await moments.comments(d.share.shareId, momentId, 'bob')).some((row) => row.id === comment.id), true, '다시 보기는 가림만 푼다');
+  assert.equal((await moments.stats({ shareId: d.share.shareId, momentId, viewerSubjectId: 'bob' })).comments, 1, '댓글 수도 다시 맞는다');
+  const reports = await d.community.reports(adminPrincipal);
+  assert.equal(reports.find((row) => row.id === report.id)?.status, 'open', '다시 보기는 신고 처리 상태를 바꾸지 않는다');
+});
+
+test('#3135 댓글 가림 제약이 옛 상태여도 신고는 성공하고 안 보기 기록 없이 지금처럼 목록에 남는다', async () => {
+  const d = await setup();
+  const momentId = d.tree.moments[0].id;
+  const comment = await d.communityRepo.createMomentComment({
+    productId: PRODUCT, commentId: 'comment-old-3135', shareId: d.share.shareId, momentId,
+    subjectId: 'carol', body: '옛 제약에서도 신고할 댓글', clientKey: 'ck-old-3135', targetKind: 'moment'
+  });
+  const original = d.communityRepo.upsertViewerHide.bind(d.communityRepo);
+  d.communityRepo.upsertViewerHide = async (input) => {
+    if (input.kind === 'comment') {
+      const error = new Error('check constraint lovetree_viewer_hides_kind_check');
+      error.code = '23514';
+      throw error;
+    }
+    return original(input);
+  };
+  let id = 0;
+  const moments = createMomentCommunityService({
+    communityRepo: d.communityRepo, shareRepo: d.shareRepo, workspaceRepo: d.workspaceRepo,
+    productId: PRODUCT, makeId: () => 'o' + String(++id).padStart(23, '0'), now: () => Date.UTC(2026, 10, 1)
+  });
+  const report = await moments.reportComment('bob', d.share.shareId, momentId, comment.id, 'spam', 'key-old-constraint-3135');
+  assert.equal(report.status, 'open', '제약이 옛 상태여도 신고는 성공한다');
+  assert.equal((await d.community.reports(adminPrincipal)).filter((row) => row.id === report.id).length, 1, '신고 행은 남는다');
+  assert.equal((await d.communityRepo.listViewerHides({ productId: PRODUCT, subjectId: 'bob' })).filter((row) => row.kind === 'comment').length, 0, '제약이 거절하면 안 보기 기록은 생기지 않는다');
+  assert.equal((await moments.comments(d.share.shareId, momentId, 'bob')).some((row) => row.id === comment.id), true, '서버 댓글 목록에는 남아 화면이 이 탭에서만 가릴 수 있다');
+});

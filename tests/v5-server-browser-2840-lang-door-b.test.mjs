@@ -828,3 +828,161 @@ test('#3135 손님 신고 뒤 로그인: 같은 자리로 돌아와 신고 창�
   await g.ctx.close(); await g2.ctx.close();
   assert.deepEqual(g.errors.concat(g2.errors), [], '화면 오류 0');
 });
+
+// #3135: 신고한 댓글 가림은 서버 안 보기 기록으로 남아 탭을 닫거나 다른 기기에서도 가리고,
+// 다시 보기는 가림만 풀며(신고 처리 상태는 그대로), 댓글 수가 화면과 어긋나지 않는다.
+test('#3135 신고한 댓글은 서버 안 보기 기록으로 남아 다른 탭·다른 기기에서도 가리고 다시 보기로 가림만 푼다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const SHARE_B = 'share' + 'B'.repeat(20), stamp = '2026-12-20T00:00:00.000Z', MOMENT = 'treeb-m1';
+  const moment = { id: MOMENT, url: 'https://www.youtube.com/watch?v=' + VIDEO, title: 'first b', note: 'first b', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null };
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' } });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id: 'treeb', subject: 'x', title: 'tree b', createdAt: stamp, updatedAt: stamp, coverMomentId: MOMENT, moments: [moment] }] }, expectedRevision: 0, clientKey: 'hide-comment-treeb', requestHash: 'hide-comment-h-treeb' })).status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeb', shareId: SHARE_B });
+  const postComment = async (body, key) => {
+    const res = await fetch(server.origin + '/api/community/shares/' + SHARE_B + '/moments/' + MOMENT + '/comments', { method: 'POST', headers: { cookie: 'lt5test=subject-b', 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify({ body }) });
+    assert.equal(res.status, 201, '댓글 ' + body);
+    return (await res.json()).comment.id;
+  };
+  const secretId = await postComment('secret-note', 'hide-comment-secret-1');
+  await postComment('stay-note', 'hide-comment-stay-1');
+  const asSubject = async (subject) => {
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt72.lang', 'ko'); localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true }, tester_b: { asked: true } })); } catch {} });
+    await ctx.addCookies([{ name: 'lt5test', value: subject, url: server.origin }]);
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(String(e)));
+    const go = (path) => p.goto(server.origin + path, { waitUntil: 'load' });
+    return { ctx, p, errors, go };
+  };
+  const openTalk = async (dev) => {
+    await dev.go('/v51/tree?t=' + SHARE_B + '&m=' + MOMENT);
+    await dev.p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && typeof TreePage === 'object' && TreePage.tree && TreePage.tree.moments.some((m) => m.momentKey === 'treeb-m1'), null, { timeout: 20000 });
+    await dev.p.locator('#seeTalk').click();
+    await dev.p.waitForFunction(() => !document.getElementById('sidePanel')?.hidden && document.getElementById('sidePanel').innerText.includes('stay-note'), null, { timeout: 15000 });
+  };
+  const talkText = (dev) => dev.p.locator('#sidePanel').innerText();
+  const countText = (dev) => dev.p.locator('#seeTalk').innerText();
+  const hidesOf = (dev) => dev.p.evaluate(async () => (await (await fetch('/api/community/me/viewer-hides', { credentials: 'same-origin' })).json()).items || []);
+  const a = await asSubject('subject-a');
+  await openTalk(a);
+  assert.ok((await talkText(a)).includes('secret-note'), '처음에는 신고 전 댓글이 보인다');
+  assert.equal((await countText(a)).trim(), '댓글 2', '처음 댓글 수 2');
+  const reportSpam = async (dev) => {
+    await dev.p.locator('#sidePanel .talks li', { hasText: 'secret-note' }).locator('.sfDots').click();
+    await dev.p.locator('#safe .sfRow').first().click();
+    await dev.p.locator('#safe .sfWhy button', { hasText: '스팸' }).click();
+    await dev.p.locator('#safe .sfGo').click();
+    await dev.p.waitForFunction(() => !document.getElementById('sidePanel').innerText.includes('secret-note') && document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 15000 });
+  };
+  await reportSpam(a);
+  const firstReport = server.communityRepo.inspect().reports[0];
+  assert.equal(firstReport.status, 'open');
+  assert.equal(firstReport.commentId, secretId);
+  const firstHides = await hidesOf(a);
+  const commentHide = firstHides.find((it) => it.kind === 'comment' && it.id === secretId);
+  assert.ok(commentHide, '신고한 사람의 서버 안 보기 기록이 생긴다');
+  assert.match(commentHide.title, /secret-note/, '안 보기 목록에 무엇을 가렸는지 짧게 보인다');
+  assert.ok(commentHide.title.length <= 120, '가림 제목은 짧다');
+  assert.equal((await countText(a)).trim(), '댓글 1', '신고한 사람 화면의 댓글 수가 줄어든다');
+  // 다시 보기(토스트): 가림 기록만 풀고 신고는 남긴다.
+  await a.p.locator('#toast button').click();
+  await a.p.waitForFunction(() => document.getElementById('sidePanel').innerText.includes('secret-note'), null, { timeout: 15000 });
+  assert.deepEqual((await hidesOf(a)).filter((it) => it.kind === 'comment'), [], '다시 보기는 안 보기 기록만 삭제한다');
+  assert.equal(server.communityRepo.inspect().reports.find((r) => r.id === firstReport.id)?.status, 'open', '다시 보기는 신고 행 처리 상태를 바꾸지 않는다');
+  assert.equal((await countText(a)).trim(), '댓글 2', '다시 보기 뒤 댓글 수가 돌아온다');
+  // 다시 신고하고 탭을 닫았다 연 것처럼 새 탭·다른 기기에서 확인한다.
+  await reportSpam(a);
+  const reportsAfterSecond = server.communityRepo.inspect().reports;
+  assert.ok(reportsAfterSecond.every((r) => r.status === 'open'), '신고 행은 open 그대로다');
+  const tab = await a.ctx.newPage();
+  const tabErrors = [];
+  tab.on('pageerror', (e) => tabErrors.push(String(e)));
+  const tabDev = { ctx: a.ctx, p: tab, errors: tabErrors, go: (path) => tab.goto(server.origin + path, { waitUntil: 'load' }) };
+  await openTalk(tabDev);
+  assert.equal((await talkText(tabDev)).includes('secret-note'), false, '탭을 닫았다 연 새 탭에서는 서버 기록으로 가려진다');
+  assert.ok((await talkText(tabDev)).includes('stay-note'), '다른 댓글은 그대로 보인다');
+  assert.equal((await countText(tabDev)).trim(), '댓글 1', '새 탭의 댓글 수도 화면과 맞다');
+  await tab.close();
+  const otherDevice = await asSubject('subject-a');
+  await openTalk(otherDevice);
+  assert.equal((await talkText(otherDevice)).includes('secret-note'), false, '다른 기기에서도 가려진다');
+  assert.equal((await countText(otherDevice)).trim(), '댓글 1', '다른 기기의 댓글 수도 맞다');
+  const otherPerson = await asSubject('subject-c');
+  await openTalk(otherPerson);
+  assert.ok((await talkText(otherPerson)).includes('secret-note'), '다른 사람에게는 그대로 보인다');
+  assert.equal((await countText(otherPerson)).trim(), '댓글 2', '다른 사람의 댓글 수는 2');
+  const author = await asSubject('subject-b');
+  await openTalk(author);
+  assert.ok((await talkText(author)).includes('secret-note'), '댓글을 쓴 사람에게는 그대로 보인다');
+  // 안 보기 목록에서도 풀 수 있고 무엇을 가렸는지 보인다.
+  await otherDevice.p.locator('#meGo').click();
+  await otherDevice.p.locator('#rtMenuHides').click();
+  await otherDevice.p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog li[data-kind="comment"]').length === 1, null, { timeout: 10000 });
+  const rowTitle = await otherDevice.p.locator('#rightsDialog li[data-kind="comment"] b').innerText();
+  assert.match(rowTitle, /secret-note/, '안 보기 목록에 가린 댓글이 보인다');
+  const rightsHit = await otherDevice.p.evaluate(auditHitOwners, { within: '#rightsDialog' });
+  assert.deepEqual(rightsHit.small, [], '안 보기 창 누름 칸 44px ' + JSON.stringify(rightsHit.small));
+  await otherDevice.p.locator('#rightsDialog li[data-kind="comment"] button').click();
+  await otherDevice.p.waitForFunction(() => !document.querySelector('#rightsDialog li[data-kind="comment"]'), null, { timeout: 10000 });
+  assert.deepEqual((await hidesOf(otherDevice)).filter((it) => it.kind === 'comment'), [], '안 보기 목록에서 풀면 서버 가림 기록이 삭제된다');
+  assert.ok(server.communityRepo.inspect().reports.every((r) => r.status === 'open'), '목록에서 풀어도 신고 처리 상태는 그대로다');
+  await openTalk(otherDevice);
+  assert.ok((await talkText(otherDevice)).includes('secret-note'), '안 보기 목록에서 푼 뒤 댓글이 다시 보인다');
+  assert.equal((await countText(otherDevice)).trim(), '댓글 2', '푼 뒤 댓글 수가 다시 맞는다');
+  assert.deepEqual(a.errors.concat(tabErrors, otherDevice.errors, otherPerson.errors, author.errors), [], '화면 오류 0');
+  await a.ctx.close(); await otherDevice.ctx.close(); await otherPerson.ctx.close(); await author.ctx.close();
+});
+
+// #3135: DB 제약이 아직 comment 를 받지 않는 서버에서도 신고는 성공하고, 지금처럼 이 탭에서만 가린다.
+test('#3135 댓글 가림 제약이 옛 상태여도 신고는 성공하고 지금처럼 이 탭에서만 가린다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const SHARE_B = 'share' + 'B'.repeat(20), stamp = '2026-12-20T00:00:00.000Z', MOMENT = 'treeb-m1';
+  const moment = { id: MOMENT, url: 'https://www.youtube.com/watch?v=' + VIDEO, title: 'first b', note: 'first b', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null };
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' } });
+  const originalUpsert = server.communityRepo.upsertViewerHide.bind(server.communityRepo);
+  server.communityRepo.upsertViewerHide = async (input) => {
+    if (input.kind === 'comment') {
+      const error = new Error('lovetree_viewer_hides_kind_check');
+      error.code = '23514';
+      throw error;
+    }
+    return originalUpsert(input);
+  };
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id: 'treeb', subject: 'x', title: 'tree b', createdAt: stamp, updatedAt: stamp, coverMomentId: MOMENT, moments: [moment] }] }, expectedRevision: 0, clientKey: 'old-constraint-treeb', requestHash: 'old-constraint-h-treeb' })).status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeb', shareId: SHARE_B });
+  const res = await fetch(server.origin + '/api/community/shares/' + SHARE_B + '/moments/' + MOMENT + '/comments', { method: 'POST', headers: { cookie: 'lt5test=subject-b', 'content-type': 'application/json', 'idempotency-key': 'old-constraint-comment-1' }, body: JSON.stringify({ body: 'old-rule-note' }) });
+  assert.equal(res.status, 201);
+  const commentId = (await res.json()).comment.id;
+  const a = await device(browser, server.origin, { width: 1366 });
+  const openTalkPage = async (p) => {
+    await p.goto(server.origin + '/v51/tree?t=' + SHARE_B + '&m=' + MOMENT, { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof Store === 'object' && !!Store.nick && typeof TreePage === 'object' && TreePage.tree, null, { timeout: 20000 });
+    await p.locator('#seeTalk').click();
+    await p.waitForFunction(() => {
+      const side = document.getElementById('sidePanel');
+      return side && !side.hidden && !!side.querySelector('.talks') && !side.innerText.includes('불러오는 중');
+    }, null, { timeout: 15000 });
+  };
+  await openTalkPage(a.p);
+  await a.p.waitForFunction(() => document.getElementById('sidePanel')?.innerText.includes('old-rule-note'), null, { timeout: 15000 });
+  await a.p.locator('#sidePanel .talks li', { hasText: 'old-rule-note' }).locator('.sfDots').click();
+  await a.p.locator('#safe .sfRow').first().click();
+  await a.p.locator('#safe .sfWhy button', { hasText: '스팸' }).click();
+  await a.p.locator('#safe .sfGo').click();
+  await a.p.waitForFunction(() => !document.getElementById('sidePanel').innerText.includes('old-rule-note') && document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 15000 });
+  assert.equal(server.communityRepo.inspect().reports.filter((r) => r.commentId === commentId && r.status === 'open').length, 1, '옛 제약에서도 신고는 성공한다');
+  assert.equal((await a.p.evaluate(async () => (await (await fetch('/api/community/me/viewer-hides', { credentials: 'same-origin' })).json()).items || [])).some((it) => it.kind === 'comment'), false, '제약이 거절하면 서버 가림 기록은 없다');
+  const local = await a.p.evaluate(() => JSON.parse(sessionStorage.getItem('lt51.safeComments') || '[]'));
+  assert.ok(local.includes(commentId), '이 탭에서만 기억해 가린다');
+  await openTalkPage(a.p);
+  assert.equal((await a.p.locator('#sidePanel').innerText()).includes('old-rule-note'), false, '같은 탭에서는 새로 열어도 가려진다');
+  const tab = await a.ctx.newPage();
+  await openTalkPage(tab);
+  assert.ok((await tab.locator('#sidePanel').innerText()).includes('old-rule-note'), '새 탭에서는 다시 보인다(이 탭에서만 가림)');
+  await tab.close();
+  assert.deepEqual(a.errors, [], '화면 오류 0');
+  await a.ctx.close();
+});
