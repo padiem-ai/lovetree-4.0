@@ -24,6 +24,21 @@ export function createV5PlayCountsRepo(pool) {
         throw error;
       }
     },
+    // #3180: 편마다 해 본 사람(중복 없이). 계정 키는 서비스가 역할을 거르는 데만 쓰고 응답에 싣지 않는다.
+    async packPlayers({ productId, packs }) {
+      try {
+        const { rows } = await pool.query(
+          `SELECT game_id, subject_id FROM ${V5_PLAY_COUNTS_TABLE}
+            WHERE product_id = $1 AND game_id = ANY($2::text[])
+            GROUP BY game_id, subject_id`,
+          [productId, packs]
+        );
+        return rows.map(row => ({ pack: row.game_id, subjectId: row.subject_id }));
+      } catch (error) {
+        if (missingTable(error)) return [];
+        throw error;
+      }
+    },
     // 놀이별 전체·오늘 수(많은 순). gameId 를 주면 그 놀이 하나만.
     async counts({ productId, gameId = null, day }) {
       try {

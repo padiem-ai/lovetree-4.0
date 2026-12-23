@@ -8,6 +8,7 @@ import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 import { V5_SOLO_GAMES } from './v5-play-service.js';
+import { V5_PLAY_PACKS, packOf } from './v5-play-packs.js';
 
 export const V5_PLAY_COUNTS_TABLE = 'lovetree_v5_play_counts';
 export const V5_ROOMS_TABLE = 'lovetree_v5_rooms';
@@ -45,7 +46,7 @@ const countUnavailable = () => new ApiError(503, 'v5_play_counts_unavailable', '
 export function cleanPlayCountInput(body) {
   if (!isPlainObject(body)) throw invalidCount();
   for (const key of Object.keys(body)) if (key !== 'game' && key !== 'shareId') throw invalidCount();
-  if (typeof body.game !== 'string' || !V5_COUNT_GAMES.includes(body.game)) throw invalidCount();
+  if (typeof body.game !== 'string' || !(V5_COUNT_GAMES.includes(body.game) || packOf(body.game))) throw invalidCount();
   let shareId = '';
   if (body.shareId !== undefined && body.shareId !== null && body.shareId !== '') {
     if (typeof body.shareId !== 'string' || !SHARE_ID.test(body.shareId)) throw invalidCount();
@@ -54,8 +55,81 @@ export function cleanPlayCountInput(body) {
   return { game: body.game, shareId };
 }
 
-export function createV5PlayCountService({ repo, productId, now = () => new Date() }) {
+// ---------- 놀이의 편(#3180): 해 본 사람 수와 다른 사람들의 결과 ----------
+// 한 사람은 편마다 한 번만 센다. 시험 계정 · AI 고객 · 역할을 읽지 못한 계정은 뺀다(공개 놀이 목록과 같은 규칙).
+// 다섯 사람이 안 되면 수도 결과도 내보내지 않는다. 계정 키는 이 파일 밖으로 나가지 않는다.
+export const V5_PACK_ENOUGH = 5;
+const PACK_CACHE_MS = 60_000;
+const HIDDEN_ROLES = ['tester', 'ai_customer', 'unknown'];
+const whole = (value, below) => Number.isInteger(value) && value >= 0 && value < below;
+
+// 저장된 판 한 줄 → 결과 하나. 웃참은 웃은 장면(-1 은 끝까지), 월드컵은 우승한 장면, 퀴즈는 다 맞혔는지(1·0). 읽을 수 없으면 null.
+export function packOutcome(pack, row) {
+  const kept = Array.isArray(row?.rows) ? row.rows : [];
+  if (pack.game === 'laugh') {
+    if (row.big === null || row.big === undefined) return -1;
+    return whole(kept[row.big], pack.rows) ? kept[row.big] : null;
+  }
+  if (pack.game === 'cup') return whole(kept[0], pack.rows) ? kept[0] : null;
+  if (pack.game === 'v') {
+    const answers = (Array.isArray(row?.turns) ? row.turns : []).filter(turn => typeof turn?.correct === 'boolean');
+    return answers.length ? Number(answers.every(turn => turn.correct)) : null;
+  }
+  return null;
+}
+
+export function createV5PlayCountService({ repo, productId, now = () => new Date(), playRepo = null, admin = null }) {
+  const cache = new Map();
+  async function cached(key, make) {
+    const at = now().getTime(), had = cache.get(key);
+    if (had && at - had.at < PACK_CACHE_MS && at >= had.at) return had.value;
+    const value = make();
+    cache.set(key, { at, value });
+    try { return await value; } catch (error) { if (cache.get(key)?.value === value) cache.delete(key); throw error; }
+  }
+  async function shownSubjects(ids) {
+    const all = [...new Set(ids)];
+    if (!admin) return new Set(all);
+    const shown = new Set();
+    for (let i = 0; i < all.length; i += 500) {
+      const part = all.slice(i, i + 500);
+      let roles = new Map();
+      if (typeof admin.rolesFor === 'function') roles = await admin.rolesFor({ productId, subjectIds: part }, { unknownOnFailure: true });
+      else for (const id of part) { try { roles.set(id, await admin.roleFor({ productId, subjectId: id })); } catch { roles.set(id, 'unknown'); } }
+      for (const id of part) if (roles.has(id) && !HIDDEN_ROLES.includes(roles.get(id))) shown.add(id);
+    }
+    return shown;
+  }
   return {
+    // 편마다 해 본 사람 수(많은 순). 다섯 사람이 넘은 편만.
+    async packs() {
+      return cached('packs', async () => {
+        const rows = (await repo.packPlayers({ productId, packs: Object.keys(V5_PLAY_PACKS) })).filter(row => packOf(row.pack));
+        const shown = await shownSubjects(rows.map(row => row.subjectId)), people = new Map();
+        for (const row of rows) if (shown.has(row.subjectId)) people.set(row.pack, (people.get(row.pack) || 0) + 1);
+        return { packs: [...people].filter(([, n]) => n >= V5_PACK_ENOUGH).map(([pack, n]) => ({ pack, people: n })).sort((a, b) => b.people - a.people || a.pack.localeCompare(b.pack)) };
+      });
+    },
+    // 편 하나의 다른 사람들 결과: 센 사람 수와 웃참의 끝까지 간 수 · 가장 많은 하나 · 퀴즈의 다 맞힌 수만.
+    async pack(id) {
+      const pack = packOf(id);
+      if (!pack) throw new ApiError(400, 'invalid_request', '요청을 확인해 주세요.');
+      return cached('pack ' + id, async () => {
+        const rows = playRepo?.packResults ? await playRepo.packResults({ productId, pack: id }) : [];
+        const shown = await shownSubjects(rows.map(row => row.subjectId)), tally = new Map();
+        let done = 0;
+        for (const row of rows) {
+          if (!shown.has(row.subjectId)) continue;
+          const outcome = packOutcome(pack, row);
+          if (outcome === null) continue;
+          done += 1; tally.set(outcome, (tally.get(outcome) || 0) + 1);
+        }
+        if (done < V5_PACK_ENOUGH) return { pack: id, result: null };
+        if (pack.game === 'v') return { pack: id, result: { people: done, all: tally.get(1) || 0 } };
+        const best = [...tally].filter(([outcome]) => outcome >= 0).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+        return { pack: id, result: { people: done, ...(pack.game === 'laugh' ? { held: tally.get(-1) || 0 } : {}), ...(best ? { top: { row: best[0], people: best[1] } } : {}) } };
+      });
+    },
     // 같은 사람이 같은 놀이를 같은 날(UTC) 여러 번 보내도 표에는 한 줄만 남는다.
     async record({ subjectId, body }) {
       const input = cleanPlayCountInput(body);
@@ -72,7 +146,8 @@ export function createV5PlayCountService({ repo, productId, now = () => new Date
         wanted = game;
       }
       const day = utcDay(now());
-      const games = await repo.counts({ productId, gameId: wanted, day });
+      // 편은 다섯 사람 규칙이 있는 packs() 로만 내보낸다.
+      const games = (await repo.counts({ productId, gameId: wanted, day })).filter(row => !packOf(row.game));
       return { games, today: day };
     }
   };
@@ -372,7 +447,8 @@ export function createV5PlayCountHandler({
       await rateRequest(rateLimiter, {
         productId, scope: 'v5CountRead', subjectId: who?.subjectId ?? null, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5CountRead
       });
-      const out = await service.list({ game: request?.query?.get?.('game') ?? null });
+      const query = request?.query, pack = query?.get?.('pack');
+      const out = pack ? await service.pack(pack) : query?.get?.('packs') === '1' ? await service.packs() : await service.list({ game: query?.get?.('game') ?? null });
       return { status: 200, body: out, headers: NO_STORE };
     }
     if (method === 'POST') {
