@@ -53,6 +53,11 @@ export function createMemoryV5PlaysRepo({ now = () => new Date() } = {}) {
         // #2896: 목록은 본인 것만 주므로, 심지 않은 판을 다른 기기에서 이어 심을 때 같은 줄에 잇는 clientKey 도 함께 준다.
         .map(row => ({ ...publicPlay(row), clientKey: row.clientKey }));
     },
+    async echoResults({ productId, shareIds }) {
+      const latest = new Map();
+      for (const row of rows.filter(row => row.productId === productId && row.sourceKind === 'dare' && shareIds.includes(row.sourceShareId)).sort(newestFirst)) { const key = row.sourceShareId + '\0' + row.subjectId; if (!latest.has(key)) latest.set(key, row); }
+      return [...latest.values()].map(row => ({ shareId: row.sourceShareId, subjectId: row.subjectId, game: row.game, big: row.big, score: row.score, createdAt: row.createdAt }));
+    },
     async packResults({ productId, pack }) {
       const latest = new Map();
       for (const row of rows.filter(row => row.productId === productId && row.game === pack).sort(newestFirst)) if (!latest.has(row.subjectId)) latest.set(row.subjectId, row);

@@ -46,7 +46,7 @@ function round(before,m,after){
    panel.innerHTML=shutButton+'<div class="flow"><div class="before"></div><div class="film"><div class="screen"></div><div class="spread"></div></div><div class="after"></div></div>';
    $('.exit').onclick=leave
  }
- $('.before').innerHTML=before;$('.after').innerHTML=after;if(now)$('.after .answers')?.insertAdjacentHTML('beforebegin',ruleLine(now,before));$('.film').hidden=!m;$('.flow').classList.toggle('alone',!m);
+ $('.before').innerHTML=before;$('.after').innerHTML=after;if(now)$('.after .answers')?.insertAdjacentHTML('beforebegin',ruleLine(now,before));if(now?.pack)hooks.tail?.($('.after'),now);$('.film').hidden=!m;$('.flow').classList.toggle('alone',!m);
  raise('round');
  if(!m){film?.drop();film=null;shown='';return}
  // #3075: 재생기는 Tab 순서에서 빼고, 재생·멈춤도 우리 단추(#filmPlay)로 다룬다(닫기는 exit, 영상 수단은 그대로).
@@ -162,18 +162,18 @@ function finish(r,result,at=r.big??r.at){
  const {g,rows,log,mode,score,big,incoming,pack=null}=r,named=pack?.name||g.title;
  // #3000 묶음 E: 도전으로 온 판이면 남의 공개 공유 번호를 함께 남긴다(source_kind=dare · source_share_id).
  const sourceShareId=incoming&&!incoming.mine&&/^[A-Za-z0-9_-]{20,64}$/.test(String(incoming.key||''))?String(incoming.key):'';
- const versus=String(incoming?.play?.result||r.versus||'').slice(0,60);
- if(pack)r.data={...(r.data||{}),rows:rows.map(m=>m.k).filter(Number.isInteger)};      // #3180: 편의 몇 번째 장면이었는지
+ const versus=pack?.byHand?'':String(incoming?.play?.result||r.versus||'').slice(0,60);      // 직접 만든 놀이에는 겨룰 결과가 없다
+ if(pack)r.data={...(r.data||{}),...(pack.p?{rows:rows.map(m=>m.k).filter(Number.isInteger)}:{}),...(pack.quiz?{quiz:pack.quiz}:{})};      // #3180: 편의 몇 번째 장면이었는지
  const data=r.data&&typeof r.data==='object'&&Object.keys(r.data).length?r.data:null;
  Store.setResult({kind:'play',name:named,skin:g.skin,characterId:LEMONS[g.characterId],moments:rows,
-   play:{id:g.id,name:named,...(pack?{pack:pack.p}:{}),version:g.version,mode,turns:log.map(({at,choice,correct,note,label})=>({at,choice,correct,note,label})),score,result,big,custom:!!r.custom,
+   play:{id:g.id,name:named,...(pack?.p?{pack:pack.p}:{}),...(pack?.byHand?{byHand:true,...(pack.from?{from:pack.from}:{})}:{}),version:g.version,mode,turns:log.map(({at,choice,correct,note,label})=>({at,choice,correct,note,label})),score,result,big,custom:!!r.custom||!!pack?.byHand,
      made:true,genre:r.genre||'',who:r.who||'',say:r.word||'',...(data?{data}:{}),...(versus?{versus}:{})},
    dare:incoming?.key||'',versus,sourceShareId,sourceKind:incoming?'dare':''});
  // #2884 ①: 로그인했으면 서버에도 판 요약을 남긴다(로그아웃이면 지금처럼 기기 저장만).
  void Store.saveResult();
  // #3000 묶음 E: 놀이 수 — 같은 날 같은 사람은 한 번만 센다(서버가 막는다).
  account.countPlay(g.id,sourceShareId).catch(()=>{});
- if(pack)account.countPlay(pack.p,sourceShareId).catch(()=>{});
+ if(pack?.p)account.countPlay(pack.p,sourceShareId).catch(()=>{});
  if(incoming)account.dared(incoming.key,visitor()).catch(()=>{});
  // #2917: 결과 화면의 뒤로가기가 돌아갈 곳 — 놀이 목록(/v5/door)에서 열었으면 목록, 홈에서 열었으면 홈.
  const from=history.state?.from||(location.pathname==='/v5/door'?'list':location.pathname==='/v5/'?'home':'');
@@ -718,7 +718,7 @@ export const Arcade={open,guide,own,make,shut,visitor,restore,
  menuName,
  room:key=>two(null,key),
  // [이 놀이 다시 하기] 와 도전 링크: 내 순간으로 한 판이면 그 순간으로 다시 연다.
- again:tree=>tree.play.pack&&hooks.again?.(tree)||open(Arcade.idOf(tree.play),{own:tree.play.custom?tree:null,plain:true}),
+ again:tree=>(tree.play.pack||tree.play.byHand)&&hooks.again?.(tree)||open(Arcade.idOf(tree.play),{own:tree.play.custom?tree:null,plain:true}),
  dare:tree=>open(Arcade.idOf(tree.play),{incoming:tree.mine?null:tree,own:tree.mine&&tree.play.custom?tree:null}),
  idOf:p=>p&&(catalog.has(p.id)?p.id:[...catalog.values()].find(g=>g.title===p.name)?.id||''),
  // 담기 창에서 돌아왔다.

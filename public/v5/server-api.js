@@ -905,7 +905,9 @@ const ServerApi=(()=>{
  const packIn=game=>{const m=/^(laugh|cup|v|scene|past|stop|yeo|binge|first)-[a-z0-9]+$/.exec(String(game||''));return m?{id:m[1]==='scene'?'v':m[1],pack:m[0]}:{id:game}};
  const playOf=p=>p?({...packIn(p.game),version:p.version,mode:p.mode,turns:Array.isArray(p.turns)?p.turns:[],
    ...(p.score===null||p.score===undefined?{}:{score:p.score}),...(p.big===null||p.big===undefined?{}:{big:p.big}),
-   result:p.result,custom:!!p.custom}):null;
+   result:p.result,custom:!!p.custom,
+   // #3180 직접 만든 놀이: 공유한 트리의 판(byHand)이나 내 기록(sourceKind made)
+   ...(p.byHand===true||p.sourceKind==='made'?{byHand:true,...(Array.isArray(p.quiz||p.data?.quiz)?{data:{quiz:p.quiz||p.data.quiz}}:{})}:{})}):null;
  async function savePlay(p){
   await ready();
   const body={clientKey:String(p.clientKey||''),game:String(p.game||''),version:Number.isInteger(p.version)?p.version:1,
@@ -917,6 +919,7 @@ const ServerApi=(()=>{
  }
  async function plays(q={}){
   await ready();
+  if(q.echo){const got=await http('/api/v5/plays?scope=echo');return Array.isArray(got?.echo)?got.echo:[]}      // #3180 친구 결과
   const params=new URLSearchParams();
   if(q.treeId)params.set('treeId',String(q.treeId));
   if(q.limit)params.set('limit',String(q.limit));
@@ -1150,6 +1153,7 @@ const ServerApi=(()=>{
   if(typeof p.versus==='string'&&p.versus)body.versus=p.versus;
   if(typeof p.sourceShareId==='string'&&p.sourceShareId)body.sourceShareId=p.sourceShareId;
   if(typeof p.sourceKind==='string'&&p.sourceKind)body.sourceKind=p.sourceKind;
+  if(p.visibility==='link')body.visibility='link';      // #3180 보내려고 만든 놀이
   const got=await http('/api/v5/plays',{method:'POST',body});
   const row=got?.play;
   if(!row)return null;
