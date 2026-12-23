@@ -119,6 +119,7 @@ function wipe() {
   turns = []; ready = null; signed = null; see = false; engine = null; allow = false;
   try { sessionStorage.removeItem(KEY); } catch { /* 무시 */ }
   inp.value = ''; grow(); renderLog(); syncButtons(); note.textContent = noteText(); Reach.say('');
+  globalThis.Limo51?.wipe();   // 리모네에서 찾은 것도 함께 비운다
 }
 // 앞사람의 화면이 남아 있으므로 창도 닫는다. 다음에 열 때 화면을 새로 읽는다.
 function gone(tell = true) {
@@ -452,7 +453,7 @@ async function undoName(o) {
 }
 
 // ---------- 여닫기 ----------
-const press = () => { aiGo.setAttribute('aria-expanded', String(on)); try { if (on) document.documentElement.dataset.ask = '1'; else delete document.documentElement.dataset.ask; } catch { /* 무시 */ } };
+const press = () => { aiGo.setAttribute('aria-expanded', String(on)); try { if (on) document.documentElement.dataset.ask = '1'; else delete document.documentElement.dataset.ask; } catch { /* 무시 */ } globalThis.Limo51?.asked(on); };
 function openAsk() {
   if (on) return;
   if (!Store.nick) { LT.login(); return; }   // 손님은 로그인 창
@@ -539,4 +540,4 @@ try { if (sessionStorage.getItem(KEY)) void Store.ready().then(confirmWho); } ca
 // 여는 함수 하나 — 머리줄의 [AI]와 바깥에서 이 이름을 부른다.
 function openAskFromMenu() { openAsk(); }
 globalThis.openAsk = openAskFromMenu;
-globalThis.Ask51 = { open: openAsk, close: closeAsk, toggle: toggleAsk, send, get on() { return on; } };
+globalThis.Ask51 = { open: openAsk, close: closeAsk, toggle: toggleAsk, send, confirm: confirmWho, get on() { return on; }, get stale() { return stale; } };
