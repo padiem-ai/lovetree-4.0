@@ -4,7 +4,8 @@
 // · 읽기는 4.x 공개 규칙 그대로: 비공개(403)·숨김/제재/없는 공유(404)·차단(403)·탈퇴/지운 트리(404)를 막는다.
 //   공개 읽기에서는 메모 기본 비공개: loose·stayMomentKey 제거, memoOpen 이 아니면 순간 memo/ticks 와 메모성 looks(보드 글·실 까닭) 제거.
 // · 기기에만 있던 값을 처음 올릴 때(import)는 서버 값이 있으면 바꾸지 않는다(서버 우선).
-// · 트리를 지우면 워크스페이스 저장 뒤처리(workspace-after-commit)가 그 트리 줄을 지운다.
+// · 트리나 순간이 최근 삭제에 있는 동안은 값을 그대로 두고 가리기만 한다(kept-values.js). 완전히 삭제하거나 기한이 지나면
+//   워크스페이스 저장 뒤처리(workspace-after-commit)가 함께 없앤다.
 // · 표가 아직 없는 구간에는 읽기는 null, 쓰기는 503으로 알린다.
 import { randomBytes } from 'node:crypto';
 import { ApiError } from './errors.js';
@@ -14,6 +15,7 @@ import { hiddenMomentIds } from './hidden-moments.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 import { assertCanWrite } from './member-sanctions.js';
+import { EXTRA_ROOM, keptPlan, publicLooks, spentValues, storedBytes } from './kept-values.js';
 
 export const V5_TREE_EXTRAS_TABLE = 'lovetree_v5_tree_extras';
 export const V5_TREE_SKINS = Object.freeze([
@@ -145,6 +147,7 @@ function cleanLooks(value) {
   if (!isPlainObject(value)) throw invalid();
   if (JSON.stringify(value).length > V5_TREE_EXTRAS_LIMITS.looksChars) throw tooLarge();
   const out = clone(value);
+  delete out.keptOrder;      // 서버만 적는 칸
   if (has(out, 'dayNotes')) out.dayNotes = cleanDayNotes(out.dayNotes);
   return out;
 }
@@ -292,7 +295,8 @@ function mergeMoment(existing, patch, at, createdAt) {
   return next;
 }
 
-function normalizeExtrasInput(raw, treeMomentIds, at) {
+// held: 최근 삭제에 있는 순간. 다른 화면이 아직 모르고 보낸 값도 받아 두어, 되돌리면 새것이 돌아온다.
+function normalizeExtrasInput(raw, treeMomentIds, at, held = NONE) {
   if (!isPlainObject(raw)) throw invalid();
   checkKeys(raw, TOP_KEYS);
   const patch = {};
@@ -315,7 +319,8 @@ function normalizeExtrasInput(raw, treeMomentIds, at) {
     if (entries.length > V5_TREE_EXTRAS_LIMITS.momentEntries) throw invalid();
     const moments = {};
     for (const [key, value] of entries) {
-      if (!TREE_ID.test(key) || !treeMomentIds.has(key)) throw invalid();
+      if (!TREE_ID.test(key) || (!treeMomentIds.has(key) && !held.has(key))) throw invalid();
+      if (value === null && !treeMomentIds.has(key)) continue;      // 삭제한 순간의 값은 완전히 삭제할 때 없앤다
       if (value === null) { moments[key] = null; continue; }
       if (!isPlainObject(value)) throw invalid();
       moments[key] = cleanMomentPatch(value, at);
@@ -330,7 +335,10 @@ const EMPTY_EXTRAS = Object.freeze({
   kind: 'basic', play: null, looks: {}, loose: [], moments: {}
 });
 
-function mergeExtras(existing, patch, treeMomentIds, at, createdAts) {
+const NONE = new Map();
+// held: 최근 삭제에 있는 순간 번호 → 만든 때. null 이면 최근 삭제를 읽지 못한 것이므로 아무 값도 덜어 내지 않는다.
+function mergeExtras(existing, patch, treeMomentIds, at, createdAts, held = NONE) {
+  const keep = id => !held || treeMomentIds.has(id) || held.has(id);
   const base = isPlainObject(existing) ? existing : EMPTY_EXTRAS;
   const skin = has(patch, 'skin') ? patch.skin : (base.skin || '');
   const genre = has(patch, 'genre') ? patch.genre : (base.genre || '');
@@ -353,24 +361,29 @@ function mergeExtras(existing, patch, treeMomentIds, at, createdAts) {
       if (!has(incoming, 'dayNotes') && has(baseLooks, 'dayNotes')) looks.dayNotes = baseLooks.dayNotes;
     }
   } else looks = baseLooks;
+  if (has(baseLooks, 'keptOrder') && !has(looks, 'keptOrder')) looks = { ...looks, keptOrder: baseLooks.keptOrder };
   const loose = has(patch, 'loose') ? patch.loose : (Array.isArray(base.loose) ? base.loose : []);
   let stayMomentKey = has(patch, 'stayMomentKey') ? patch.stayMomentKey : (base.stayMomentKey || '');
-  if (stayMomentKey && !treeMomentIds.has(stayMomentKey)) stayMomentKey = '';
+  if (stayMomentKey && !keep(stayMomentKey)) stayMomentKey = '';
 
   const moments = {};
   const sourceMoments = isPlainObject(base.moments) ? base.moments : {};
   for (const [key, value] of Object.entries(sourceMoments)) {
-    if (treeMomentIds.has(key) && isPlainObject(value)) moments[key] = value;
+    if (keep(key) && isPlainObject(value)) moments[key] = value;
   }
   if (has(patch, 'moments')) {
     for (const [key, value] of Object.entries(patch.moments)) {
       if (value === null) { delete moments[key]; continue; }
-      moments[key] = mergeMoment(moments[key], value, at, createdAts instanceof Map ? createdAts.get(key) : null);
+      moments[key] = mergeMoment(moments[key], value, at, createdAts instanceof Map ? createdAts.get(key) ?? createdAtMs(held?.get(key)) : null);
     }
   }
   const extra = { kind, looks, loose, moments };
   if (play) extra.play = play;
-  if (byteLength(extra) > V5_TREE_EXTRAS_LIMITS.extraBytes) throw tooLarge();
+  // 회원의 한도는 지금 보이는 값으로만 잰다. 최근 삭제에 남은 값까지 더해 표의 한도를 넘으면 까닭을 알리고 멈춘다.
+  const { keptOrder, ...seenLooks } = looks;
+  const seen = { ...extra, looks: seenLooks, moments: Object.fromEntries(Object.entries(moments).filter(([key]) => treeMomentIds.has(key))) };
+  if (byteLength(seen) > V5_TREE_EXTRAS_LIMITS.extraBytes) throw tooLarge();
+  if (storedBytes(extra) > EXTRA_ROOM) throw new ApiError(413, 'tree_extras_too_large', '최근 삭제에 있는 메모까지 더하면 너무 커요. 최근 삭제를 비우고 다시 해 주세요.');
   return { skin, genre, memoOpen, memoTake: memoOpen && requestedTake, anniversaryDate, stayMomentKey, extra };
 }
 
@@ -393,7 +406,10 @@ function bareLooks(looks) {
   return out;
 }
 
-function viewOf(row, momentIds, { publicView = false, hiddenIds = null, videoOnly = false } = {}) {
+function viewOf(row, momentIds, { publicView = false, hiddenIds = null, videoOnly = false, gone = NONE } = {}) {
+  // 최근 삭제에 있는 순간의 값과 서버만 보는 차례는 주인에게도 내보내지 않는다. 남에게는 그 순간에 붙은 꾸미기도 뺀다.
+  const { keptOrder, ...ownLooks } = isPlainObject(row.looks) ? row.looks : {};
+  const looks = publicView ? publicLooks(ownLooks, gone) : ownLooks;
   const memoOpen = row.memoOpen === true;
   const memoTake = memoOpen && row.memoTake === true;
   const hideMemo = videoOnly || (publicView && !memoOpen);
@@ -415,10 +431,10 @@ function viewOf(row, momentIds, { publicView = false, hiddenIds = null, videoOnl
     memoOpen,
     memoTake,
     anniversaryDate: row.anniversaryDate || null,
-    stayMomentKey: row.stayMomentKey || '',
+    stayMomentKey: momentIds.has(row.stayMomentKey) ? row.stayMomentKey : '',
     kind: row.kind || 'basic',
     play: row.play ? clone(row.play) : null,
-    looks: hideMemo ? bareLooks(row.looks) : publicView ? withoutDayNotes(row.looks) : clone(isPlainObject(row.looks) ? row.looks : {}),
+    looks: hideMemo ? bareLooks(looks) : publicView ? withoutDayNotes(looks) : clone(looks),
     loose: Array.isArray(row.loose) ? clone(row.loose) : [],
     moments,
     updatedAt: row.updatedAt || null
@@ -448,7 +464,8 @@ export function createV5TreeExtrasService({
     const tree = state && Array.isArray(state.trees) ? state.trees.find(item => item && item.id === treeId) : null;
     if (!tree) throw (missingError || notOwner());
     const index = momentIndex(tree);
-    return { tree, momentIds: index.ids, createdAts: index.createdAts };
+    const plan = keptPlan(stored.doc, now());
+    return { tree, momentIds: index.ids, createdAts: index.createdAts, held: plan ? plan.trashed.get(treeId)?.moments ?? NONE : null };
   }
   // 지금 다른 사람이 공개 읽기로 볼 수 있는 트리인가 — 공개 상태이고 활성 공유가 있어야 한다.
   async function isPublicTree({ subjectId, treeId }) {
@@ -468,6 +485,21 @@ export function createV5TreeExtrasService({
     return has(patch, 'memoOpen') || has(patch, 'moments') || has(patch, 'looks');
   }
 
+  // 읽고 고쳐 저장하는 사이에 다른 화면이 같은 줄을 저장했거나 순간이 옮겨졌으면, 새로 읽은 것 위에 다시 한다.
+  async function writeOnce({ subjectId, treeId, raw }) {
+    const { momentIds, createdAts, held } = await ownTree({ subjectId, treeId });
+    const at = now();
+    const patch = normalizeExtrasInput(raw, momentIds, at, held ?? NONE);
+    const existing = await repo.get({ productId, subjectId, treeId });
+    const extras = mergeExtras(existing, patch, momentIds, at, createdAts, held);
+    if (await isPublicTree({ subjectId, treeId }) && exposesPublicMemo(existing, patch, extras)) {
+      await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
+    }
+    const saved = await repo.save({ productId, subjectId, treeId, extras, seen: existing ? existing.version : null });
+    if (saved.missing) throw unavailable();
+    return saved.conflict ? null : viewOf(saved.extras, momentIds);
+  }
+
   return {
     // 주인 읽기: 내 트리 번호로만. 내 트리에 없는 번호면 403(남의 트리 포함).
     async readOwn({ subjectId, treeId }) {
@@ -481,17 +513,11 @@ export function createV5TreeExtrasService({
       if (!isPlainObject(body)) throw new ApiError(400, 'invalid_request', '요청을 확인해 주세요.');
       checkKeys(body, ['treeId', 'extras']);
       const treeId = body.treeId;
-      const { momentIds, createdAts } = await ownTree({ subjectId, treeId });
-      const at = now();
-      const patch = normalizeExtrasInput(body.extras, momentIds, at);
-      const existing = await repo.get({ productId, subjectId, treeId });
-      const extras = mergeExtras(existing, patch, momentIds, at, createdAts);
-      if (await isPublicTree({ subjectId, treeId }) && exposesPublicMemo(existing, patch, extras)) {
-        await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
+      for (let turn = 0; turn < 5; turn += 1) {
+        const view = await writeOnce({ subjectId, treeId, raw: body.extras });
+        if (view) return view;
       }
-      const saved = await repo.save({ productId, subjectId, treeId, extras });
-      if (saved.missing) throw unavailable();
-      return viewOf(saved.extras, momentIds);
+      throw new ApiError(409, 'extras_busy', '다른 화면이 같은 트리를 저장하고 있어요. 잠시 뒤 다시 해 주세요.');
     },
 
     // 공개 읽기: 4.x 공개 규칙(활성·비숨김·비제재·공개 상태) + 차단 + 탈퇴/지운 트리 확인.
@@ -519,7 +545,10 @@ export function createV5TreeExtrasService({
       if (communityRepo) {
         hiddenIds = await hiddenMomentIds(communityRepo, { productId, subjectId: share.subjectId, treeId: share.treeId });
       }
-      return { owner: false, extras: viewOf(row, momentIds, { publicView: true, hiddenIds, videoOnly }) };
+      // 최근 삭제를 읽지 못했으면 지금 트리에 없는 것은 모두 삭제된 것으로 본다.
+      const plan = keptPlan(stored.doc, now());
+      const gone = plan ? plan.trashed.get(share.treeId)?.moments ?? NONE : { has: id => typeof id === 'string' && !momentIds.has(id) };
+      return { owner: false, extras: viewOf(row, momentIds, { publicView: true, hiddenIds, videoOnly, gone }) };
     },
 
     // 기기에만 있던 값을 처음 로그인 때 한 번 올린다. 이미 서버 값이 있는 트리는 건드리지 않는다(서버 우선).
@@ -563,25 +592,33 @@ export function createV5TreeExtrasService({
       return out;
     },
 
-    // 워크스페이스 저장 뒤 훅: 문서에 없는 트리의 전용 값 줄을 지운다(트리 삭제).
-    // 바뀐 트리만 들어오는 부분 문서(doc.partial)면 — 값이 있는 계정에 한해 — 워크스페이스를 읽어 트리 목록을 맞춘다.
-    async afterWorkspaceCommit({ subjectId, doc }) {
-      let trees = null;
-      if (doc && doc.partial !== true && Array.isArray(doc.trees)) {
-        trees = doc.trees;
-      } else {
-        if (!workspaceRepo || typeof workspaceRepo.load !== 'function') return 0;
-        if (typeof repo.hasAny === 'function' && !(await repo.hasAny({ productId, subjectId }))) return 0;
-        const stored = await workspaceRepo.load({ productId, subjectId });
-        if (!stored) { trees = []; }
-        else {
-          const state = storedState(stored);
-          trees = state ? state.trees : [];
-        }
+    // 워크스페이스 저장 뒤 훅: 문서에도 최근 삭제에도 없는 트리의 줄을 없앤다.
+    // deep: 최근 삭제에서 빠진 것이 있을 때(완전히 삭제 · 기한 지남 · 되돌림) — 남은 줄에서도 이제 없는 순간의 값을 뺀다.
+    // 문서나 최근 삭제를 읽지 못하면 아무것도 없애지 않는다.
+    async afterWorkspaceCommit({ subjectId, doc, deep = true }) {
+      if (!workspaceRepo || typeof workspaceRepo.load !== 'function') {
+        if (!Array.isArray(doc?.trees) || doc.partial === true) return 0;
+        const plan = keptPlan({ version: 1, ...doc }, now());
+        return plan ? repo.deleteForMissingTrees({ productId, subjectId, treeIds: plan.valueTrees }) : 0;
       }
-      const treeIds = (Array.isArray(trees) ? trees : [])
-        .map(tree => tree && typeof tree.id === 'string' ? tree.id : '').filter(Boolean);
-      return repo.deleteForMissingTrees({ productId, subjectId, treeIds });
+      if (typeof repo.hasAny === 'function' && !(await repo.hasAny({ productId, subjectId }))) return 0;
+      let removed = 0;
+      for (let turn = 0; turn < 4; turn += 1) {
+        const stored = await workspaceRepo.load({ productId, subjectId });
+        const plan = stored ? keptPlan(stored.doc, now()) : null;
+        if (!plan) return removed;
+        // 읽은 뒤에 다른 저장이 끝났으면 저장소가 건너뛴다(revision). 새로 읽어 다시 한다.
+        const revision = stored.revision;
+        let skipped = false;
+        removed += await repo.deleteForMissingTrees({ productId, subjectId, treeIds: plan.valueTrees, revision });
+        if (!deep || typeof repo.valueKeys !== 'function') return removed;
+        for (const row of await repo.valueKeys({ productId, subjectId })) {
+          const spent = spentValues(plan, row);
+          if (spent && !(await repo.dropValues({ productId, subjectId, treeId: row.treeId, ...spent, revision }))) skipped = true;
+        }
+        if (!skipped) return removed;
+      }
+      throw new Error('extras cleanup is behind newer saves');
     }
   };
 }

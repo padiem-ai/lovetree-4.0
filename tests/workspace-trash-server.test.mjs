@@ -449,3 +449,18 @@ test('a pre-existing trash item over 4 MiB but within 16 MiB can still be restor
   assert.deepEqual(restored.state.trees.map(item => item.id), [tree.id]);
   assert.deepEqual(restored.state.trash, []);
 });
+
+test('#3115 여러 번호를 한 번의 저장으로 완전히 삭제한다: 옛 모양도 받고, 한도와 섞인 모양은 거절하며, 다시 보내도 한 번이다', async () => {
+  const gone = [], { put, patch, read, service } = setup({ onTrashGone: (x) => gone.push(x.subjectId) });
+  await put(state(...Array.from({ length: 5 }, (_, i) => make('트리 ' + i))), 0);
+  const { state: { trash } } = await patch({ trees: { remove: (await read()).trees.slice(0, 4).map((t) => t.id) } }, 1), ids = trash.map((e) => e.id);
+  assert.equal(ids.length, 4); assert.deepEqual(gone, []);
+  for (const bad of [{ kind: 'purge', ids: [] }, { kind: 'purge', ids: [ids[0], ids[0]] }, { kind: 'purge', ids: ['나쁜 번호'] }, { kind: 'purge', id: ids[0], ids }, { kind: 'restore', ids }, { kind: 'purge', ids: 'x' }, { kind: 'purge', ids: Array.from({ length: 201 }, (_, i) => 'n' + i) }]) await assert.rejects(patch({ trashAction: bad }, 2, 'bad'), { status: 400, code: 'invalid_request' });
+  await assert.rejects(patch({ trashAction: { kind: 'purge', ids: ['none1', 'none2'] } }, 2, 'none'), { status: 404, code: 'trash_not_found' });
+  await assert.rejects(service.patch({ ...principal, subjectId: 'other' }, { trashAction: { kind: 'purge', ids }, expectedRevision: 0, clientKey: 'other' }), { code: 'trash_not_found' });
+  // 이미 빠진 번호가 섞여 있어도 남은 것을 뺀다. 저장은 한 번이다
+  const action = { trashAction: { kind: 'purge', ids: ['none1', ...ids.slice(0, 3)] } }, done = await patch(action, 2, 'many');
+  assert.deepEqual([done.revision, done.state.trash.map((e) => e.id), done.state.trees.length], [3, [ids[3]], 1]); assert.deepEqual(await patch(action, 2, 'many'), done); assert.deepEqual(gone, ['owner']);
+  await assert.rejects(patch({ trashAction: { kind: 'purge', ids: [ids[3]] } }, 2, 'many'), { code: 'client_key_conflict' });
+  assert.deepEqual((await patch({ trashAction: { kind: 'purge', id: ids[3] } }, 3)).state.trash, []); assert.deepEqual(gone, ['owner', 'owner']);
+});

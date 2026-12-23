@@ -7,6 +7,33 @@ import { createAfterCommitQueue } from './after-commit-queue.js';
 
 export function createWorkspaceAfterCommit({ translationService, v5PlayService, v5TreeExtrasService = null, shareService, log } = {}) {
   const queue = createAfterCommitQueue(log ? { log } : {});
+  // 최근 삭제에서 빠진 것이 있어 남은 줄까지 살펴야 하는 계정. 정리가 끝날 때까지 남긴다(뒤이은 저장이 같은 일을 새로 넣어도 잊지 않게).
+  const deep = new Set();
+  const valueJobs = subjectId => [
+    {
+      feature: 'plays-cleanup',
+      run: async () => {
+        try { await v5PlayService.afterWorkspaceCommit({ subjectId, doc: { partial: true } }); }
+        catch (error) { if (error?.code !== '42P01') throw error; }
+      }
+    },
+    // #3000 묶음 C: 삭제한 트리의 5 전용 값 줄을 정리한다(서비스가 주입된 서버에서만 — 기존 시험 호출은 그대로).
+    ...(v5TreeExtrasService ? [{
+      feature: 'v5-tree-extras-cleanup',
+      run: async () => {
+        const all = deep.delete(subjectId);
+        try { await v5TreeExtrasService.afterWorkspaceCommit({ subjectId, doc: { partial: true }, deep: all }); }
+        catch (error) { if (error?.code === '42P01') return; if (all) deep.add(subjectId); throw error; }
+      }
+    }] : [])
+  ];
+
+  // 완전히 삭제하거나 기한이 지나 최근 삭제에서 빠졌다: 함께 지키던 5 의 값을 없앤다.
+  function onTrashGone({ subjectId } = {}) {
+    if (!subjectId) return;
+    deep.add(subjectId);
+    queue.enqueue(subjectId, valueJobs(subjectId), { retryFailed: false });
+  }
 
   async function onCommit({ subjectId, changedTreeIds = null, removedTreeIds = [] } = {}) {
     // 응답 전(숨김): 사라진 트리의 공유는 다음 공개 조회에서 바로 막혀야 한다.
@@ -23,21 +50,7 @@ export function createWorkspaceAfterCommit({ translationService, v5PlayService, 
           catch (error) { if (error?.code !== '42P01') throw error; }
         }
       },
-      {
-        feature: 'plays-cleanup',
-        run: async () => {
-          try { await v5PlayService.afterWorkspaceCommit({ subjectId, doc: { partial: true } }); }
-          catch (error) { if (error?.code !== '42P01') throw error; }
-        }
-      },
-      // #3000 묶음 C: 지운 트리의 5 전용 값 줄을 정리한다(서비스가 주입된 서버에서만 — 기존 시험 호출은 그대로).
-      ...(v5TreeExtrasService ? [{
-        feature: 'v5-tree-extras-cleanup',
-        run: async () => {
-          try { await v5TreeExtrasService.afterWorkspaceCommit({ subjectId, doc: { partial: true } }); }
-          catch (error) { if (error?.code !== '42P01') throw error; }
-        }
-      }] : []),
+      ...valueJobs(subjectId),
       {
         feature: 'share-sync',
         run: () => shareService.syncVisibleAfterCommit(subjectId, changedTreeIds)
@@ -62,5 +75,5 @@ export function createWorkspaceAfterCommit({ translationService, v5PlayService, 
     }], { retryFailed: false });
   }
 
-  return { onCommit, onAccess, queue, waitForIdle: () => queue.waitForIdle() };
+  return { onCommit, onAccess, onTrashGone, queue, waitForIdle: () => queue.waitForIdle() };
 }

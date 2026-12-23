@@ -390,7 +390,7 @@ test('기록 기준표: 저장 길마다 고친 칸 말고는 그대로다', asy
     { name: '이름', allow: ['tree.title'], run: ({ client }) => editWorkspace(client, (doc) => replace(doc, editTree(treeOf(doc), { title: '새 나무 이름', subject: treeOf(doc).subject, coverMomentId: treeOf(doc).coverMomentId, coverDesign: treeOf(doc).coverDesign, coverMode: treeOf(doc).coverMode, coverScene: treeOf(doc).coverScene, openView: treeOf(doc).openView }, CLOCK))) },
     { name: '공개', allow: ['visibility'], run: async ({ client }) => { const res = await client.context.fetch('/api/trees/' + TREE + '/visibility', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ visibility: 'public' }) }); if (res.status !== 200) throw new Error('visibility ' + res.status + ' ' + (await res.text()).slice(0, 200)); } },
     { name: '더하기', allow: ({ client }) => ['order', `tree.moments.${client._added}`], run: async ({ client }, before) => { await editWorkspace(client, (doc) => replace(doc, addMoment(treeOf(doc), { title: '더한 순간', note: '더함', emotion: '설렘', date: DAY, url: 'https://www.youtube.com/watch?v=abcdefghijk' }, ROOT_ID, CLOCK))); const after = await client.context.fetch('/api/workspace?features=bound-writes'); const ids = new Set(before.order); const added = ((await after.json()).state?.trees || []).find((tree) => tree.id === TREE).moments.map((moment) => moment.id).filter((id) => !ids.has(id)); if (added.length !== 1) throw new Error('더한 순간 ' + added.join(',')); client._added = added[0]; } },
-    { name: '빼기', allow: ['order', `tree.moments.${B}`], run: ({ client }) => editWorkspace(client, (doc) => replace(doc, removeMoment(treeOf(doc), B, CLOCK))) }
+    { name: '빼기', allow: ['order', 'extras.looks.keptOrder', `tree.moments.${B}`], run: ({ client }) => editWorkspace(client, (doc) => replace(doc, removeMoment(treeOf(doc), B, CLOCK))) }
   ]);
 
   const v5Ops = () => [
@@ -404,7 +404,7 @@ test('기록 기준표: 저장 길마다 고친 칸 말고는 그대로다', asy
     { name: '이름', allow: ['tree.title'], run: ({ client }) => client.call('rename', { treeKey: TREE, name: '새 나무 이름' }) },
     { name: '공개', allow: ['visibility', 'open'], run: ({ client }) => client.call('open', { treeKey: TREE, on: true }) },
     { name: '더하기', allow: ['order', 'extras.looks.shown', 'extras.looks.shownFrom', `tree.moments.${ADDED}`, ePath(ADDED)], run: ({ client }) => client.call('add', { treeKey: TREE, moments: [{ momentKey: ADDED, id: 'abcdefghijk', start: 1, hit: 2, end: 4, note: '더함', shape: '하트' }] }) },
-    { name: '빼기', allow: ['order', 'extras.looks.shown', 'extras.looks.shownFrom', `tree.moments.${B}`, ePath(B)], run: ({ client }) => client.call('remove', { treeKey: TREE, momentKey: B }) }
+    { name: '빼기', allow: ['order', 'extras.looks.shown', 'extras.looks.shownFrom', 'extras.looks.keptOrder', `tree.moments.${B}`, ePath(B)], run: ({ client }) => client.call('remove', { treeKey: TREE, momentKey: B }) }
   ];
   await runPath('5', '/v5/space', v5Ops);
   await runPath('5.1', '/v51/space', v5Ops);
@@ -428,7 +428,10 @@ test('기록 기준표: 저장 길마다 고친 칸 말고는 그대로다', asy
   assert.ok(afterMomentMove.other.tree.moments[B], '옮긴 순간은 받는 트리 작업 기록에 있다');
   assert.equal(afterMomentMove.rawExtras.moments[B], undefined, '4.1 이 순간을 옮기면 5 값은 원래 트리에서 빠진다');
   assert.deepEqual(afterMomentMove.other.extras.moments[B], beforeDelete.rawExtras.moments[B], '받는 트리의 5 값으로 그 순간이 옮겨 간다');
-  assert.deepEqual(afterMomentMove.rawExtras.looks, beforeDelete.rawExtras.looks, '보는 방식의 순간 번호는 원래 트리에 남는다');
+  // #3115: 앞에서 삭제한 순간의 자리(keptOrder)는 서버만 보는 칸이라 빼고 견준다.
+  const { keptOrder, ...movedLooks } = afterMomentMove.rawExtras.looks;
+  assert.ok(keptOrder.ids.includes(A), '최근 삭제에 있는 순간의 자리를 서버가 기억한다');
+  assert.deepEqual(movedLooks, beforeDelete.rawExtras.looks, '보는 방식의 순간 번호는 원래 트리에 남는다');
   assert.equal(afterMomentMove.rawExtras.stayMomentKey, beforeDelete.rawExtras.stayMomentKey, '머무는 순간은 원래 트리에 남는다');
   assert.deepEqual(afterMomentMove.rawExtras.loose, beforeDelete.rawExtras.loose, '떼어 둔 메모의 순간 번호는 원래 트리에 남는다');
   assert.deepEqual(afterMomentMove.other.extras.looks, {}, '받는 트리는 보는 방식을 받지 않는다');
@@ -438,7 +441,12 @@ test('기록 기준표: 저장 길마다 고친 칸 말고는 그대로다', asy
   assert.ok(afterMomentMove.other.extras.moments[OTHER_M], '받던 트리에 있던 순간 값은 그대로다');
   await editWorkspace(seeded.client, (doc) => ({ ...doc, trees: doc.trees.filter((tree) => tree.id !== OTHER) }));
   const afterTreeDelete = await snap(server, seeded.client, seeded.subject);
-  assert.equal(await server.extrasRepo.get({ productId: PRODUCT, subjectId: seeded.subject, treeId: OTHER }), null, '트리를 지우면 그 트리의 5 값 줄도 지워진다');
+  const otherRow = () => server.extrasRepo.get({ productId: PRODUCT, subjectId: seeded.subject, treeId: OTHER });
+  assert.ok((await otherRow()).moments[OTHER_M], '최근 삭제에 있는 동안 그 트리의 5 값 줄은 남는다');
+  const ws = await seeded.client.context.fetch('/api/workspace?features=bound-writes,delta-writes').then((r) => r.json());
+  const purged = await seeded.client.context.fetch('/api/workspace', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: ws.revision, expectedSubject: ws.subject, clientKey: 'spec-purge-1', trashAction: { kind: 'purge', id: ws.state.trash.find((entry) => entry.kind === 'tree').id } }) });
+  assert.equal(purged.status, 200);
+  assert.equal(await otherRow(), null, '완전히 삭제하면 그 트리의 5 값 줄도 없어진다');
   assert.deepEqual(afterTreeDelete.rawExtras.moments[ROOT_ID], beforeDelete.rawExtras.moments[ROOT_ID], '다른 트리를 지워도 남은 트리의 5 값은 그대로다');
 
   assert.deepEqual(problems, []);

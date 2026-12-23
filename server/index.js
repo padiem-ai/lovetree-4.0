@@ -335,6 +335,7 @@ const service = createWorkspaceService({
   productId: LOVETREE_PRODUCT_ID,
   onCommit: workspaceAfterCommit.onCommit,
   onAccess: workspaceAfterCommit.onAccess,
+  onTrashGone: workspaceAfterCommit.onTrashGone,
   rateLimiter,
   treeExtras: v5TreeExtrasRepo,
   // #2407 2단계: 새로 담긴 순간 수만 센다(수정·삭제는 세지 않는다).

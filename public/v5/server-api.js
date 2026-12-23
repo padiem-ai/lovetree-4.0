@@ -1415,8 +1415,13 @@ const ServerApi=(()=>{
   else if(out.mode==='undo'&&undone){
    const back=new Set(out.done.map(x=>x.tree+' '+x.id)),mine=(undone.rows||[]).filter(x=>back.has(x.tree+' '+x.id)&&x.row);
    if(undone.mode==='move')await hop(out.done.map(x=>({from:x.to,to:x.tree,id:x.id})));
+   if(undone.mode==='cut'&&mine.length){
+    // 삭제한 동안 서버가 값을 지켰다. 그사이 다른 화면이 고쳤을 수 있으니 서버 것을 새로 받고, 서버에 없는 값만 이 기기 것으로 올린다(pullOne).
+    const all=extras();for(const x of mine){const t=all.trees[x.tree]||{};all.trees[x.tree]={...t,moments:{[x.id]:x.row,...(t.moments||{})}}}setExtras(all);
+    const ids=[...new Set(mine.map(x=>x.tree))];ids.forEach(again);await pullExtras(ids);unsent+=mine.filter(x=>!pulled.has(x.tree)&&!bare.has(x.tree)).length
+   }
    for(const x of mine){
-    if(undone.mode==='cut'){add(x.tree,{moments:{[x.id]:x.row}});continue}
+    if(undone.mode==='cut'){if(bare.has(x.tree))add(x.tree,{moments:{[x.id]:x.row}});continue}
     // 원래 트리에 떼어 두었던 메모를 순간에 다시 붙인다. 그사이 새로 쓴 메모가 있으면 그것을 지킨다.
     const now=extras().trees[x.tree]||{};if(!x.kept||now.moments?.[x.id]?.memo)continue;
     let gone=false;const loose=(parts.get(x.tree)?.loose||now.loose||[]).filter(l=>gone||l.from!==x.id||l.text!==x.row.memo||!(gone=true));add(x.tree,{moments:{[x.id]:{...(now.moments?.[x.id]||{}),memo:x.row.memo,...(x.row.ticks?{ticks:x.row.ticks}:{})}},loose})
@@ -1518,27 +1523,31 @@ const ServerApi=(()=>{
  });
  const trashList=()=>inLine(async()=>{mustBeIn();await load();return copyOf(doc.trash)});
  const trashAction=(kind,id)=>inLine(async()=>{
-  await ready();
+  await ready();const row=(doc.trash||[]).find(x=>x.id===id),home=row?.treeId||row?.tree?.id;
   for(let turn=0;;turn++){
    try{
     const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trashAction:{kind,id}}});
-    wrote++;await load();return {notice:got?.restoreNotice||''}
+    wrote++;if(kind==='restore'&&home)again(home);await load();return {notice:got?.restoreNotice||''}
    }catch(e){if(!stale(e,turn))throw e;await load()}
   }
  });
  // 되돌리기는 트리를 삭제 전 모습으로 다시 저장하는 일이라, 서버의 최근 삭제에는 돌아온 것이 한 벌 더 남는다(4.1 에서도 보인다). 그것만 골라 뺀다.
  // want(항목, 지금 문서) 가 참인 것만. 문서 번호를 함께 보내므로 그사이 다시 삭제된 것을 없애는 일은 없다. 빼지 못한 항목의 번호를 돌려준다.
- // 저장은 10초에 15번까지라 한 번에 most 개만 빼고, 나머지는 부르는 쪽(care.js)이 천천히 잇는다.
+ // 한 번의 저장으로 PURGE_MOST(서버 MAX_TRASH_PURGE 와 같다)개까지 뺀다. 여러 번호를 모르는 옛 서버(400)면 하나씩 most 개만 빼고 나머지는 부르는 쪽(care.js)이 천천히 잇는다.
+ const PURGE_MOST=200;
  const sweepTrash=(want,most=4)=>inLine(async()=>{
-  await ready();if(!doc.trash)await load();let turn=0,n=0;
+  await ready();if(!doc.trash)await load();let turn=0,n=0,single=false;
   for(;;){
-   const rest=doc.trash.filter(x=>want(x,doc)),e=rest[0];if(!e||n>=most)return rest.map(x=>x.id);
+   const rest=doc.trash.filter(x=>want(x,doc));if(!rest.length||single&&n>=most)return rest.map(x=>x.id);
+   const some=new Set(rest.slice(0,single?1:PURGE_MOST)),ids=[...some].map(x=>x.id),left=()=>doc.trash.filter(x=>!some.has(x));
    try{
-    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trashAction:{kind:'purge',id:e.id}}});
-    wrote++;n++;doc.revision=got.revision;doc.trash=doc.trash.filter(x=>x!==e)
-   }catch(x){if(x.status===404)doc.trash=doc.trash.filter(y=>y!==e);else if(stale(x,turn++))await load();else return rest.map(y=>y.id)}
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trashAction:single?{kind:'purge',id:ids[0]}:{kind:'purge',ids}}});
+    wrote++;n++;doc.revision=got.revision;doc.trash=left()
+   }catch(x){if(x.status===404)doc.trash=left();else if(x.status===400&&!single)single=true;else if(stale(x,turn++))await load();else return rest.map(y=>y.id)}
   }
  });
+ // 되돌린 트리의 5 값은 서버가 지키고 있었다. 이 화면이 전에 읽은 것으로 여기지 않고 새로 묻는다.
+ function again(id){pulled.delete(id);bare.delete(id)}
  // 트리를 삭제하면 함께 바뀌는 것: 살아 있는 공유 링크 수 · 재생목록 수 · 따로 남는 이야기책 수(못 읽은 것은 null).
  async function treeTies(treeId){
   const t=await record(treeId);
