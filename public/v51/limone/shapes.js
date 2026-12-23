@@ -12,16 +12,16 @@ import {draw as wall} from '/v5/limone/views/wall.js';
 import {bloom,vine} from './views/bloom.js';
 import {draw as list} from './views/list.js';
 import {draw as shelf} from './views/shelf.js';
-import {draw as statue} from '/v5/limone/views/statue.js';
+import {draw as statue} from './views/statue.js';
 import {register as registerPath} from './views/path.js';
 import './views/scenes.js';      // #3063 M4a-2: 벚꽃 나무(blossom) · 별밤(starry) — SHAPES 에 직접 적는다(놀이의 끝 장면을 그대로 쓰는 모양)
 export const views={love,bloom,vine,list,mind,index,board,lp,calendar,book,shelf,statue,wall};
 // 정면에 온 것을 그 안에서 트는 보기: 트리 화면이 재생기를 이 안으로 옮긴다. 지금은 회전 카드만(나머지는 M4c).
-export const STAGES=['index'];
+export const STAGES=['index','statue'];
 // 넘기기와 틀기가 따로인 보기. 순간을 서른씩 나누지 않고 모두 보이고, 남의 트리에서도 내 화면에서만 순서를 바꿔 볼 수 있다.
 const LEAFS=['book','shelf','lp'];
 // 보기 겉모양은 /v5/ 것에 회전 카드(정면 재생) 규칙을 한 장 더 얹는다.
-export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css');
+export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/statue51.css');
 const bags=new Map();       // 트리마다 하나: 확대한 자리, 나무의 빛깔처럼 보는 동안 남는 것
 function stage(host){
  if(host.lime?.box.parentNode===host)return host.lime;

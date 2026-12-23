@@ -210,8 +210,9 @@ const TreePage=(()=>{
  const popWanted=()=>!!tree&&!cast()&&!nook()&&($('treePage').classList.contains('bigStage')||Detail.open);
  // 재생기가 앉을 자리: 가운데 작은 창 → 회전 카드 안 → 전체 지도의 작은 칸(#3063 M4a-2) → 왼쪽 칸
  const seat=()=>{const to=(popped&&popBox?popBox.querySelector('.bpSlot'):null)||cast()?.slot||(Detail.open?Detail.slot():null)||nook()||$('seeSlot');if(screen.slot===to)return false;screen.move(to);return true};
- // [전체 보기] 에 들어가면 회전 카드 안에서 지금 순간이 소리 없이 돈다.
- function glide(){if(!tree||popped||now().out)return;hush=true;loud=false;pick(at,true,true)}
+ // [전체 보기] 에 들어가면 회전 카드 안에서 지금 순간이 소리 없이 돈다. 기억조각상은 누를 때만, 움직임 줄이기 · 데이터 절약에서는 저절로 틀지 않는다.
+ const autoOff=()=>{try{return (typeof reduced==='function'&&reduced())||!!navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches}catch{return false}};
+ function glide(){if(!tree||popped||now().out)return;if(skin()==='statue'||autoOff())return;hush=true;loud=false;pick(at,true,true)}
   // #3063 M4a-2: 마인드맵의 가운데 하트를 누르면 화면 가득한 전체 지도(detail.js). 지금 순간이 지도 옆 작은 칸에서 소리 없이 돌고, 닫으면 왼쪽 칸에서 같은 자리부터 이어 돈다.
   const mapped=()=>!!tree&&skin()==='mind'&&!cleanOn();
   function full(v){
