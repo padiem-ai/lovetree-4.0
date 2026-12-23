@@ -31,7 +31,7 @@ function raise(style){
  if(!history.state?.arcade)history.pushState({inside:true,arcade:true,...(history.state?.from?{from:history.state.from}:{})},'',location.pathname+location.search);
  LT.quiet();modal.className=style;if(!modal.open)modal.showModal()
 }
-function halt(){clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown=''}
+function halt(){clearInterval(poll);++scene;hook=null;film?.drop();film=null;shown='';hooks.remakeStop?.()}
 const shutButton='<button class="circle exit" aria-label="'+T('close')+'">'+icon('close')+'</button>';
 function pop(content,style=''){
  halt();panel.innerHTML=shutButton+content;$('.exit').onclick=leave;raise(style);modal.scrollTop=0
@@ -70,7 +70,7 @@ function blocked(m){
 }
 const allMissed=r=>r.rows.every(m=>m.missed);
 // 창을 닫는다. 주소로 바로 들어온 방이면 대문으로 간다.
-function leave(){if(history.state?.root)LT.swap('/');else history.back()}
+function leave(){hooks.remakeStop?.();if(history.state?.root)LT.swap('/');else history.back()}
 function shut(){if(!modal.open&&!hush)return;hush=false;now=null;halt();panel.replaceChildren();modal.close()}
 modal.addEventListener('cancel',e=>{e.preventDefault();leave()});
 modal.addEventListener('pointerdown',e=>{modal.out=e.target===modal});

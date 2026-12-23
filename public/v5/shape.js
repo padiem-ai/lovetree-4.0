@@ -11,7 +11,7 @@ const SHAPES={love:null,bloom:null,vine:null,list:null,mind:null,index:null,cell
 const shapeOf=id=>SHAPES[id]?id:'love';
 function drawShape(host,tree,{at,pick,add,order=null,look=null,mode='small',memo=null,tear=null,feel=null,full=null,grow=null,moving=null,seat=null,ask=null,anniversary=null}){
  const id=shapeOf(tree.skin),again=()=>{if(host.clientWidth&&host.clientHeight)SHAPES[id].draw(host,tree,{selected:at,onPick:pick,onAdd:add,onOrder:order,onLook:look,mode,onMemo:memo,onTear:tear,onFeel:feel,onFull:full,onGrow:grow,onMove:moving,onSeat:seat,ask,onAnniversary:anniversary})};
- if(host.dataset.shape!==id){host.replaceChildren();host.className='shape';host.dataset.shape=id}
+ if(host.dataset.shape!==id){host.replaceChildren();const on=['playing','spin'].filter(c=>host.classList.contains(c));host.className=['shape',...on].join(' ');host.dataset.shape=id}      // #3181: 보는 중에 모양을 바꿔도 판이 돌고 바늘이 내려와 있다
  host.again=again;
  if(!host.watch){
    host.watch=new ResizeObserver(()=>{const now=host.clientWidth+' '+host.clientHeight;if(now!==host.was){host.was=now;host.again()}});
