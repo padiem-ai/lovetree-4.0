@@ -172,6 +172,7 @@ const ServerApi=(()=>{
   if(!x)return base;
   if(x.kind)base.kind=x.kind;
   if(typeof x.skin==='string'&&x.skin)base.skin=x.skin;
+  else if(x.skin===''&&base.skin==='mind')base.skin='';      // #3063: 서버에는 고른 모양이 없다. 기기의 mind 는 고르지 않은 트리에 채워 두던 값이다
   base.genre=x.genre||'';base.memoOpen=x.memoOpen===true;base.memoTake=x.memoTake===true;
   if('anniversaryDate' in x)base.anniversaryDate=x.anniversaryDate||null;
   base.stayMomentKey=x.stayMomentKey||'';if(base.stayMomentKey)base.stay=base.stayMomentKey;
@@ -445,6 +446,9 @@ const ServerApi=(()=>{
   for(const m of moments)if(!seen.has(m.momentKey))out.push(m);
   return out
  }
+ // 5.1(/v51/)에서만: 공개한 느낌을 남의 트리에도 보인다.
+ const FIVE_ONE=()=>/^\/v51(?:\/|$)/.test(location.pathname);
+ // skinFree: 주인이 모양을 고른 적이 없다(서버 답의 모양 칸이 비었거나 줄이 없다). 답을 받지 못했으면 붙이지 않는다.
  function toV5(tree,ex={},publicView=false){
   const em=ex.moments||{};
   const walked=walk(tree.moments||[]);
@@ -452,7 +456,7 @@ const ServerApi=(()=>{
   let moments=walked.map(m=>toV5Moment(m,em[m.id],publicView)).filter(Boolean);
   if(branched(tree.moments))moments=shownMoments(moments,ex.looks,base);
   if(!moments.length)return null;
-  const out={name:cut(tree.title||tree.subject,64)||T('myTree'),kind:ex.kind||'basic',skin:ex.skin||'mind',firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
+  const out={name:cut(tree.title||tree.subject,64)||T('myTree'),kind:ex.kind||'basic',skin:ex.skin||'mind',...(ex.skin===''||!ex.skin&&(pulled.has(tree.id)||bare.has(tree.id))?{skinFree:true}:{}),firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
   if(ex.looks)out.looks=ex.looks;
   if(ex.play)out.play=ex.play;
   if(ex.open)out.open=true;
@@ -545,7 +549,7 @@ const ServerApi=(()=>{
    if(Number.isFinite(m.at))row.at=m.at;
    moments[m.momentKey]=row
   }
-  const out={kind:v5.kind||'basic',skin:v5.skin||'mind',loose:v5.loose||[],moments};
+  const out={kind:v5.kind||'basic',skin:v5.skinFree?'':v5.skin||'mind',loose:v5.loose||[],moments};
   if(v5.looks)out.looks=v5.looks;
   if(v5.play)out.play=v5.play;
   if(v5.open)out.open=true;
@@ -638,14 +642,14 @@ const ServerApi=(()=>{
   try{
    const got2=await http('/api/v5/tree-extras?shareId='+encodeURIComponent(key)),ex=got2&&got2.extras;
    if(ex){
-    if(ex.skin)v.skin=ex.skin;
+    if(ex.skin)v.skin=ex.skin;else v.skinFree=true;
     if(ex.genre)v.genre=ex.genre;
     v.memoOpen=ex.memoOpen===true;v.memoTake=ex.memoTake===true;
     if(ex.anniversaryDate)v.anniversaryDate=ex.anniversaryDate;
     if(ex.looks&&typeof ex.looks==='object')v.looks={...(v.looks||{}),...ex.looks};
     if(ex.moments&&typeof ex.moments==='object')v.moments=v.moments.map(m=>{const x=ex.moments[m.momentKey];if(!x)return m;
-     return {...m,...(typeof x.memo==='string'?{memo:cut(x.memo,MEMO_MOST)}:{}),...(Array.isArray(x.ticks)?{ticks:x.ticks}:{}),...(Number.isFinite(x.at)?{at:x.at}:{})}})
-   }
+     return {...m,...(typeof x.memo==='string'?{memo:cut(x.memo,MEMO_MOST)}:{}),...(Array.isArray(x.ticks)?{ticks:x.ticks}:{}),...(Number.isFinite(x.at)?{at:x.at}:{}),...(FIVE_ONE()&&typeof x.shape==='string'&&x.shape?{shape:x.shape}:{})}})
+   }else if(got2)v.skinFree=true;
   }catch{}
   return withStats(decorate(key,v,false,got.share?.owner?.handle||''),key);
  }
@@ -1381,6 +1385,24 @@ const ServerApi=(()=>{
   };
   try{return await send()}catch(e){if(e.status===409&&e.code==='revision_conflict'){await load();return await send()}throw e}
  }
+ // #3105 내 재생목록(prefs.playlists). 고치는 일(change)은 목록을 받아 새 목록을 돌려주는 함수다.
+ // 다른 기기가 먼저 저장했으면 새로 읽은 목록 위에 같은 일을 다시 한다. 트리 저장과도 한 줄로 선다(저장 번호 하나를 함께 쓴다).
+ async function playlists(){await ready();return JSON.parse(JSON.stringify(doc?.prefs?.playlists??[]))}
+ function changePlaylists(change){const job=changing.then(()=>putPlaylists(change));changing=job.then(()=>{},()=>{});return job}
+ async function putPlaylists(change){
+  await ready();const d=await domainReady();
+  for(let turn=0;;turn++){
+   const next=change(JSON.parse(JSON.stringify(doc.prefs?.playlists??[]))),prefs={...(doc.prefs||{})};
+   if(next.length)prefs.playlists=next;else delete prefs.playlists;
+   if(JSON.stringify(prefs.playlists??[])===JSON.stringify(doc.prefs?.playlists??[]))return next;
+   // 서버와 같은 정리를 먼저 돌려, 말없이 버려질 크기면 보내지 않는다.
+   if(next.length&&JSON.stringify(d.normalizePrefs(prefs).playlists)!==JSON.stringify(next))throw Object.assign(fail(413),{code:'playlists_full'});
+   try{
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert:[],remove:[]},prefs}});
+    wrote++;doc.revision=got.revision;doc.prefs=prefs;return next
+   }catch(e){if(turn<3&&e.status===409&&e.code==='revision_conflict'){await load();continue}throw e}
+  }
+ }
  // #3021 7번: 매칭에 쓸 내 트리 목록 — 서버 공개 상태(visibility)를 기준으로 공개한 트리만 open:true 로 알려 준다.
  async function matchTrees(){
   await ready();
@@ -1415,5 +1437,5 @@ const ServerApi=(()=>{
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,
-  myCountry,saveMyCountry,matchTrees});
+  myCountry,saveMyCountry,matchTrees,playlists,changePlaylists});
 })();

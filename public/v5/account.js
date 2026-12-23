@@ -113,6 +113,9 @@ const account=(()=>{
    // #3021 7번: 취향 닮은 러비 매칭 참여(기본 꺼짐)와 매칭에 쓸 내 공개 트리 고르기(최대 50).
    matchPrefs:async()=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.matchPrefs==='function')return ServerApi.matchPrefs();const v=previewState();return {matchOn:v.matchOn===true,treeIds:previewTreeIds(v)}},
    saveMatchPrefs:async(p={})=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.saveMatchPrefs==='function')return ServerApi.saveMatchPrefs(p);const cur=previewState(),next={matchOn:p&&p.matchOn!==undefined?p.matchOn===true:cur.matchOn===true,treeIds:p&&p.treeIds!==undefined?(Array.isArray(p.treeIds)?p.treeIds.map(String).slice(0,50):[]):previewTreeIds(cur)};previewSave(next);return {matchOn:next.matchOn,treeIds:next.treeIds}},
+   // #3105 내 재생목록: 서버 저장만 있다. 서버가 없는 미리 보기에서는 쓰지 않는다(기기에만 두지 않는다).
+   playlists:async()=>{const a=await engine();return a===ServerApi?ServerApi.playlists():[]},
+   changePlaylists:async change=>{const a=await engine();if(a!==ServerApi)throw new Error('no_server');return ServerApi.changePlaylists(change)},
    matchTrees:async()=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.matchTrees==='function')return ServerApi.matchTrees();const rows=typeof Store==='object'&&Array.isArray(Store.trees)?Store.trees:[];
      return rows.map(t=>({id:t.key,name:t.name,open:t.open===true})).sort((x,y)=>Number(y.open)-Number(x.open)||x.name.localeCompare(y.name))},
    // #3021 6번: 취향 월드컵 — 공개·내 목록, 하나 읽기, 만들기·고치기·지우기, 참여 기록. 서버 층이 있을 때만.

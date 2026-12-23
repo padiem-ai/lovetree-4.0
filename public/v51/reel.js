@@ -137,7 +137,7 @@ const Reel=(()=>{
        if(into)opt.into=into.key;
        key=(await account.take(t.key,opt)).key
      }else if(into)key=(await account.add(into.key,moments.map(fresh))).key;
-     else key=(await account.save({name:t.name,kind:'basic',skin:'mind',moments:moments.map(fresh)})).key;
+     else key=(await account.save({name:t.name,kind:'basic',moments:moments.map(fresh)})).key;
      await Store.load();return key
    };
    shut();film.pause();Planting.start(into?spotTree(into,[...into.moments,...moments]):spotTree({...t,characterId:Store.me?.characterId||t.characterId},moments),work,$('rlSlot'))

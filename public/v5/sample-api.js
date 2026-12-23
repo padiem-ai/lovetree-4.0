@@ -140,7 +140,7 @@ const SampleApi=(()=>{
    if(!t||typeof t!=='object'||Array.isArray(t))throw bad();
    const title=tidy(t.name,64);
    if(!title)throw bad();
-   const tree={name:title,kind:tidy(t.kind,20)||'basic',skin:tidy(t.skin,20)||'mind',firstSavedAt:Date.now(),moments:cleanMoments(t.moments),loose:[]};
+   const tree={name:title,kind:tidy(t.kind,20)||'basic',skin:tidy(t.skin,20)||'mind',...(t.skinFree===true||!t.skin&&typeof Order51==='object'?{skinFree:true}:{}),firstSavedAt:Date.now(),moments:cleanMoments(t.moments),loose:[]};
    const play=cleanPlay(t.play);
    if(play)tree.play=play;
    if(t.looks)tree.looks=cleanLooks(t.looks);
@@ -259,7 +259,7 @@ const SampleApi=(()=>{
    [b.memo,a.memo]=[a.memo,''];
    put(db,key,tree);return true;
   },
-  look(db,name,p){const [key,tree]=myTree(db,name,p);tree.skin=tidy(p.skin,20)||'mind';put(db,key,tree,false);return true},
+  look(db,name,p){const [key,tree]=myTree(db,name,p);tree.skin=tidy(p.skin,20)||'mind';delete tree.skinFree;put(db,key,tree,false);return true},
   list(db,name){
    if(!name)return [];
    return Object.entries(db.trees).filter(([,row])=>row.name===name).sort(byAtDesc).map(([key,row])=>seen(db,key,name,row.data,name));
