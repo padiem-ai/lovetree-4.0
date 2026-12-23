@@ -562,6 +562,8 @@ globalThis.LANG={
  "saveMore2":"+ 더 담기",
  "orderChanged":"순서를 바꿨어요",
  "momentDeleted":"순간을 지웠어요",
+ "commentUndoNotice":"댓글을 삭제했어요.",
+ "commentUndoFailed":"되돌리지 못했어요. 다시 시도해 주세요.",
  "on":"켬",
  "off":"끔",
  "commentOnThisTree":"이 트리에 댓글",

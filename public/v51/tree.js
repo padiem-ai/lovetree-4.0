@@ -652,7 +652,7 @@ const TreePage=(()=>{
      const p=LT.el('p','',r.text);li.append(p);
      if(typeof Safe==='object')Safe.comment(li,{...r,shareId:tree.key,momentId:now().momentKey},()=>typeof tree.who==='string'&&tree.who&&!tree.mine&&Safe.hidesWho(tree.who)?LT.go('/'):talks());
      if(side==='talk'&&xlateOn===true&&!r.mine&&r.id&&r.shareId&&offersTranslation?.(r.text,Lang.now))li.append(translateButton(r,p));
-     if(r.mine)li.append(LT.button('plain',T('delete'),()=>erase(r.id)));return li
+     if(r.mine)li.append(LT.button('plain',T('delete'),()=>erase(r)));return li
    }));
    if(!rows.length){
      if(talkLoading)list.append(LT.el('li','nothing',T('loadingDots')));
@@ -841,11 +841,15 @@ const TreePage=(()=>{
      if(tree&&now()===m){say.value='';const r={id,who:Store.nick,text,mine:true};rows.push(r);Band.add(r);strip='flow';paint()}
    }catch(e){if(!isSanctionError(e))LT.toast(String(e&&e.message||'')==='404'?T('commentsOnlyPublic'):T('pleaseTryAgain'))}finally{busy=false}
  };
- async function erase(id){
+ async function erase(r){
    const m=now();
    try{
-     await account.uncomment(id);m.comments=Math.max(0,(m.comments||1)-1);
-     if(tree&&now()===m){rows=rows.filter(r=>r.id!==id);Band.cut(id);paint()}
+     await account.uncomment(r.id);m.comments=Math.max(0,(m.comments||1)-1);
+     if(tree&&now()===m){
+       rows=rows.filter(x=>x.id!==r.id);Band.cut(r.id);paint();
+       // #3135: 4.1 과 같은 띠 — 누르면 서버의 되살리기 길로 돌아오고, 실패하면 알린다.
+       CommentUndo.show($('sidePanel'),async()=>{await account.restoreComment(r.id);return {ok:true}},()=>{if(tree&&now()===m)return talks()});
+     }
    }catch(e){if(!isSanctionError(e))LT.toast(T('pleaseTryAgain'))}
  }
  // #3075: 누르면 바로 화면에 반영하고(느린 망에서도 '무반응'으로 보이지 않게), 서버가 거절하면 이유를 알린다.

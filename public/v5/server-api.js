@@ -700,6 +700,11 @@ const ServerApi=(()=>{
   await http('/api/community/comments/'+encodeURIComponent(String(p.id??'')),{method:'DELETE'});
   return true;
  }
+ async function restoreComment(p){
+  await ready();
+  const got=await http('/api/community/comments/'+encodeURIComponent(String(p.id??''))+'/restore',{method:'POST'});
+  return got?.comment||null;
+ }
  async function like(p){
   await ready();
   const shareId=await shareFor(p.treeKey);
@@ -1012,6 +1017,7 @@ const ServerApi=(()=>{
    if(method==='comments')return await comments(p);
    if(method==='comment')return await comment(p);
    if(method==='uncomment')return await uncomment(p);
+   if(method==='restoreComment')return await restoreComment(p);
    if(method==='like')return await like(p);
    if(method==='move')return await move(p);
    if(method==='translateStatus')return await translationStatus();

@@ -247,3 +247,34 @@ const Safe=(()=>{
   forgetHidden:(kind,id)=>{const set=kind==='tree'?hides.tree:kind==='moment'?hides.moment:kind==='owner'?hides.owner:null;if(set&&set.delete(kind==='owner'?whoOf(id):id))rev++}
  }
 })();
+
+// #3135: 댓글 삭제 되돌리기 띠. 4.1 comment-undo.mjs 와 같은 10초, 마우스·초점이 안에 있으면 남은 시간을 멈춘다.
+globalThis.CommentUndo=(()=>{
+ const {el,button}=LT;
+ function show(host,restore,onRestored){
+  if(!host||typeof restore!=='function')return ()=>{};
+  const bar=el('div','community-comment-undo');bar.setAttribute('role','status');
+  const text=el('span','',T('commentUndoNotice'));
+  const go=button('',T('undo'),()=>{},T('undo'));
+  bar.append(text,go);host.append(bar);
+  let done=false,timer=null,remain=10000,started=0,hover=false,focus=false;
+  const stop=()=>{if(timer!=null){clearTimeout(timer);timer=null;remain=Math.max(0,remain-(Date.now()-started))}};
+  const dismiss=()=>{if(done)return;done=true;stop();bar.remove()};
+  const start=()=>{if(done||timer!=null||hover||focus)return;started=Date.now();timer=setTimeout(dismiss,remain)};
+  bar.addEventListener('mouseenter',()=>{hover=true;stop()});
+  bar.addEventListener('mouseleave',()=>{hover=false;start()});
+  bar.addEventListener('focusin',()=>{focus=true;stop()});
+  bar.addEventListener('focusout',e=>{if(e.relatedTarget&&bar.contains(e.relatedTarget))return;focus=false;start()});
+  go.onclick=async()=>{
+   if(done||go.disabled)return;
+   go.disabled=true;
+   let answer=null;
+   try{answer=await restore()}catch{answer={ok:false}}
+   if(done)return;
+   if(answer&&answer.ok){dismiss();onRestored?.(answer.comment)}
+   else{go.disabled=false;text.textContent=T('commentUndoFailed')}
+  };
+  start();return dismiss
+ }
+ return {show}
+})();

@@ -1882,3 +1882,85 @@ test('#3063 묶음 3: 연 단추가 다시 그려져도 제자리로(먼저 닫�
   }
   assert.deepEqual(dev.errors.filter((x) => !/40[34]|500|Failed to load/.test(x)), [], '화면 오류 0'); await dev.ctx.close();
 });
+
+// #3135: 댓글 삭제 되돌리기 — 트리와 릴 모두 4.1 과 같은 10초 띠와 [되돌리기] 를 보이고, 실패하면 사실대로 알린다.
+test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌리기 실패·삭제 실패 안내, 서버 반영', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const SHARE_B = 'share' + 'B'.repeat(20), stamp = '2026-12-20T00:00:00.000Z';
+  let failRule = null;
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b' },
+    moments: [{ id: 'treeb-m1', videoId: VIDEO, shareId: SHARE_B, treeTitle: 'tree b', title: 'note b', note: 'note b', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }],
+    fail: (path, method) => failRule && failRule(path, method) ? 500 : 0
+  });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id: 'treeb', subject: 'x', title: 'tree b', createdAt: stamp, updatedAt: stamp, coverMomentId: 'treeb-m1', moments: [{ id: 'treeb-m1', url: 'https://www.youtube.com/watch?v=' + VIDEO, title: 'note b', note: 'note b', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null }] }] }, expectedRevision: 0, clientKey: 'undo-treeb', requestHash: 'undo-h-treeb' })).status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeb', shareId: SHARE_B });
+  const dev = await device(browser, server.origin, { width: 1280 }), { p } = dev;
+  const comments = async () => (await (await fetch(server.origin + '/api/community/shares/' + SHARE_B + '/moments/treeb-m1/comments')).json()).comments || [];
+  const bar = p.locator('.community-comment-undo');
+
+  // 1) 트리: 삭제하면 띠와 [되돌리기], 되돌리면 댓글이 다시 보이고 서버에도 남는다.
+  await dev.go('/v51/tree?t=' + SHARE_B);
+  await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.moments.some((m) => m.momentKey === 'treeb-m1'), null, { timeout: 20000 });
+  await p.evaluate(() => TreePage.play('treeb-m1'));
+  await p.locator('#seeTalk').click();
+  await p.locator('#sayText').fill('트리 되돌릴 댓글');
+  await p.locator('#say button.yes').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('트리 되돌릴 댓글'), null, { timeout: 10000 });
+  const treeRow = p.locator('#sidePanel .talks li', { hasText: '트리 되돌릴 댓글' });
+  await treeRow.locator('button.plain').click();
+  await p.waitForFunction(() => !document.getElementById('sidePanel').textContent.includes('트리 되돌릴 댓글') && !!document.querySelector('#sidePanel .community-comment-undo'), null, { timeout: 10000 });
+  assert.equal(await bar.locator('span').textContent(), '댓글을 삭제했어요.');
+  assert.equal(await bar.locator('button').textContent(), '되돌리기');
+  assert.equal((await comments()).some((c) => c.body === '트리 되돌릴 댓글'), false, '삭제는 서버에 반영');
+  assert.equal((await p.evaluate(auditHitOwners, { within: '#sidePanel .community-comment-undo' })).small.length, 0, '되돌리기 단추 44px');
+  await bar.locator('button').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('트리 되돌릴 댓글') && !document.querySelector('.community-comment-undo'), null, { timeout: 10000 });
+  assert.equal((await comments()).some((c) => c.body === '트리 되돌릴 댓글'), true, '되돌리면 서버에도 다시 남는다');
+
+  // 2) 트리: 되돌리기 실패는 사실대로 알리고, 다시 누르면 된다.
+  await treeRow.locator('button.plain').click();
+  await p.waitForFunction(() => !!document.querySelector('#sidePanel .community-comment-undo'), null, { timeout: 10000 });
+  failRule = (path, method) => method === 'POST' && /\/api\/community\/comments\/[^/]+\/restore$/.test(path);
+  await bar.locator('button').click();
+  await p.waitForFunction(() => document.querySelector('.community-comment-undo span')?.textContent === '되돌리지 못했어요. 다시 시도해 주세요.' && !document.querySelector('.community-comment-undo button').disabled, null, { timeout: 10000 });
+  assert.equal((await comments()).some((c) => c.body === '트리 되돌릴 댓글'), false, '실패하면 서버에도 삭제 상태');
+  failRule = null;
+  await bar.locator('button').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('트리 되돌릴 댓글'), null, { timeout: 10000 });
+
+  // 3) 릴: 삭제 실패 안내, 삭제 되돌리기 성공.
+  await p.setViewportSize({ width: 390, height: 844 });
+  await dev.go('/v51/moments');
+  await p.waitForFunction(() => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 15000 });
+  await p.locator('#mmGrid .mCard').first().click();
+  await p.waitForFunction(() => !document.getElementById('reel').hidden && Reel.now && Reel.now.m && Reel.now.m.note === 'note b', null, { timeout: 15000 });
+  await p.evaluate(() => Reel.film.pause());
+  await p.locator('#rl_talk').click();
+  await p.locator('#rlSay').fill('릴 되돌릴 댓글');
+  await p.locator('#rlPanel form button').click();
+  await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 되돌릴 댓글'), null, { timeout: 10000 });
+  const reelRow = p.locator('#rlPanel .talks li', { hasText: '릴 되돌릴 댓글' });
+  failRule = (path, method) => method === 'DELETE' && /\/api\/community\/comments\/[^/]+$/.test(path);
+  await p.evaluate(() => { document.getElementById('toast').textContent = ''; });
+  await reelRow.locator('button.plain').click();
+  await p.waitForFunction(() => document.getElementById('toast').textContent.includes('다시 시도해 주세요'), null, { timeout: 10000 });
+  assert.equal(await p.locator('#rlPanel').textContent().then((x) => x.includes('릴 되돌릴 댓글')), true, '삭제 실패하면 댓글이 남는다');
+  assert.equal(await p.locator('#rlPanel .community-comment-undo').count(), 0, '삭제 실패에는 되돌리기 띠가 없다');
+  failRule = null;
+  await reelRow.locator('button.plain').click();
+  await p.waitForFunction(() => !document.getElementById('rlPanel').textContent.includes('릴 되돌릴 댓글') && !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });
+  assert.equal((await comments()).some((c) => c.body === '릴 되돌릴 댓글'), false, '릴 삭제도 서버에 반영');
+  await p.locator('#rlPanel .community-comment-undo button').click();
+  await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 되돌릴 댓글'), null, { timeout: 10000 });
+  assert.equal((await comments()).some((c) => c.body === '릴 되돌릴 댓글'), true, '릴 되돌리면 서버에도 남는다');
+  failRule = (path, method) => method === 'POST' && /\/api\/community\/comments\/[^/]+\/restore$/.test(path);
+  await p.locator('#rlPanel .talks li', { hasText: '릴 되돌릴 댓글' }).locator('button.plain').click();
+  await p.waitForFunction(() => !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });
+  await p.locator('#rlPanel .community-comment-undo button').click();
+  await p.waitForFunction(() => document.querySelector('#rlPanel .community-comment-undo span')?.textContent === '되돌리지 못했어요. 다시 시도해 주세요.', null, { timeout: 10000 });
+  assert.equal(await p.locator('#rlPanel .community-comment-undo button').isEnabled(), true, '릴 되돌리기 실패 뒤 다시 누를 수 있다');
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
+});
