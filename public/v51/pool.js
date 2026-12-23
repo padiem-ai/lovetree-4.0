@@ -22,7 +22,7 @@ const Pool=(()=>{
  const live=()=>ServerApi.mode()==='server';
  function moment(it){
    const s=Number.isInteger(it.startSeconds)?it.startSeconds:null,n=Number.isInteger(it.endSeconds)?it.endSeconds:null,whole=s===null&&n===null,start=whole?0:s??0;
-   return {momentKey:String(it.id),id:it.videoId,start,hit:start,end:whole?0:n!==null&&n>start?n:start+60,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false}
+   return {momentKey:String(it.id),id:it.videoId,start,hit:start,end:whole?0:n!==null&&n>start?n:start+60,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,at:Date.parse(it.createdAt||'')||0}      // #3063: 담은 때(공개 사본의 createdAt). 옛 서버면 0
  }
  // 공개 순간 → 트리로 묶는다
  function group(items){
@@ -62,6 +62,13 @@ const Pool=(()=>{
    for(const m of t.moments){const s=by.get(m.momentKey);if(s){m.likes=count(s.hearts);m.comments=count(s.comments);m.liked=!!s.hearted}}
    t.counted=true;return t
  }
+ // #3063 서버 순위 수: 순간의 마음(전체·오늘·이번 주), 트리의 오늘 표, 러비의 기간별 팔로워. 지어내지 않고 서버가 준 것만 돌려준다.
+ // 길이 없는 옛 서버면 404·400 오류를 그대로 올려 보낸다(status 를 단다).
+ async function ranks(kind,span){
+   if(!live())return []
+   const got=await ask('/api/community/ranks?kind='+encodeURIComponent(kind)+'&span='+encodeURIComponent(span))
+   return Array.isArray(got?.items)?got.items:[]
+ }
  const feed=q=>live()?ask('/api/public/moments?orientation=all&'+q).then(got=>group(got?.items)):Promise.resolve([]);
  const whole=key=>feed('limit=30&shareId='+encodeURIComponent(key)).then(l=>l.find(t=>t.key===key)||null);
  async function inLand(land){const l=await feed('limit=30&region='+encodeURIComponent(land.toLowerCase()));await each(l,t=>hearts(t).catch(()=>t));return l}
@@ -87,5 +94,5 @@ const Pool=(()=>{
  let stars=new Set();
  async function favorites(){if(!live()||!Store.nick)return stars=new Set();const got=await send('/api/community/me/favorites');return stars=new Set((Array.isArray(got?.shareIds)?got.shareIds:[]).filter(x=>SHARE.test(x)))}
  async function star(key,on){await send('/api/community/shares/'+encodeURIComponent(key)+'/favorite',on?'PUT':'DELETE');on?stars.add(key):stars.delete(key);held.clear()}
- return {shares,lands,hearts,each,whole,inLand,byOwner,loved,people,favorites,star,starred:key=>stars.has(key),get stars(){return [...stars]},live}
+ return {shares,lands,hearts,each,whole,inLand,byOwner,loved,ranks,people,favorites,star,starred:key=>stars.has(key),get stars(){return [...stars]},live}
 })();
