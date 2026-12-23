@@ -49,6 +49,7 @@ const Share=(()=>{
       open(tree,{skin,at,form:f,bare:true})
     }
   });
+  $('shareOpenNote').hidden=!(tree.key&&tree.mine);
   lost.hidden=true;Invite.fill({play,tree,done});if(typeof Storybook==='object')Storybook.shared(tree);
   $('shareName').textContent=name;$('sharePic').removeAttribute('src');
   $('shareForms').hidden=!canShape;$('formPick').hidden=!canShape;
@@ -58,13 +59,17 @@ const Share=(()=>{
   const drawSkin=skin||tree.skin||'mind';
   now={tree,skin,at,form:f,name,line,bare:!!bare,url:'',pic:null,st:null};shareId='';
   try{
-   const cv=f?await Cheer.picture(tree,f,done?done.k:items.length,line||T('momentsN',items.length),1200,630):await ShareArt.draw({play,template:drawSkin,title:name,items:bareItems(tree),at:Math.max(0,items.findIndex(m=>m.momentKey===at))},1200,630);
+   // #3180: 끝난 편은 그 순간의 썸네일이 든 결과 그림으로. 못 그리면 전처럼 놀이 그림.
+   const won=!f&&play&&globalThis.Packs51?await Packs51.art(tree).then(async s=>s&&(await import('/v51/limone/art/results.js')).resultArt(s,1200,630)).catch(()=>null):null;
+   const cv=won||f&&await Cheer.picture(tree,f,done?done.k:items.length,line||T('momentsN',items.length),1200,630)||await ShareArt.draw({play,template:drawSkin,title:name,items:bareItems(tree),at:Math.max(0,items.findIndex(m=>m.momentKey===at))},1200,630);
    if(id!==mark)return;
    now.pic=cv;$('sharePic').src=cv.toDataURL('image/jpeg',.86);
    // 심지 않은 놀이는 그 놀이로, 받은 트리는 받은 주소 그대로 보낸다(내 공유를 새로 만들지 않는다).
-   if(!tree.key){now.url=Invite.link(play,items[0]);box.classList.remove('busy');return}
+   if(!tree.key){now.url=Invite.link(play,items[0],tree.play?.pack);box.classList.remove('busy');return}
    if(!tree.mine){now.url=/^[A-Za-z0-9_-]{20,64}$/.test(tree.key)?cardOf(tree.key):urlOf(tree.key);box.classList.remove('busy');return}
    const sid=await account.shareTree(tree.key,...(video?['video']:[]));
+   // 링크를 만들면 서버가 트리를 공개로 바꾼다. 트리 화면의 단추가 [나만 보기]로 남아 있지 않게 한다.
+   tree.open=true;if(typeof TreePage==='object'&&TreePage?.tree===tree){$('treeOpen').textContent=T('public');$('treeOpen').setAttribute('aria-pressed','true')}
    if(id!==mark)return;
    const st={template:drawSkin,skin:drawSkin,bare:!!bare,looks:bare?plainLooks(tree.looks):withoutDayNotes(tree.looks)};
    if(f&&done){st.form=f;st.n=done.k;st.days=done.days}
