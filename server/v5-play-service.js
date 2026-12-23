@@ -4,11 +4,13 @@
 // · 같은 사람이 같은 clientKey 로 다시 보내면 새 줄을 만들지 않는다(멱등). 처음 안 심은 판(treeId 없음)에
 //   나중에 treeId 가 오면 그것만 붙인다(결과를 트리로 심을 때).
 // · 안 심은 판(트리 번호 없음)은 계정당 최근 100개만 남기고, 30일 지난 줄은 15분 정리가 지운다.
-// · 트리를 지우면 워크스페이스 onCommit 훅이 그 트리의 판을 지운다(서버/index.js).
+// · 트리가 최근 삭제에 있는 동안은 그 트리의 판을 남기되 공개 목록에는 내보내지 않는다. 완전히 삭제하거나 기한이 지나면
+//   워크스페이스 저장 뒤처리가 없앤다(server/workspace-after-commit.js).
 // · 표가 아직 없는 구간(마이그레이션 적용 전)에는 읽기는 빈 목록, 쓰기는 503으로 알린다.
 import { randomBytes } from 'node:crypto';
 import { ApiError } from './errors.js';
-import { readStoredDocument } from './workspace-service.js';
+import { keptPlan } from './kept-values.js';
+import { storedTreeIds } from './workspace-stored.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { publicSanctionHidden } from './member-sanctions.js';
@@ -168,6 +170,8 @@ export function projectSharePlay(row) {
   if (row.score !== null && row.score !== undefined) play.score = row.score;
   if (row.big !== null && row.big !== undefined) play.big = row.big;
   if (row.custom === true) play.custom = true;
+  // #3180: 직접 만든 놀이는 받은 사람도 할 수 있게 문제와 보기(또는 해)를 함께 준다. 순간은 공유한 트리에 이미 있다.
+  if (row.sourceKind === 'made') { play.byHand = true; if (Array.isArray(row.data?.quiz)) play.quiz = row.data.quiz; }
   return play;
 }
 
@@ -184,7 +188,31 @@ function treeFilter(value) {
   return value;
 }
 
-export function createV5PlayService({ repo, productId, workspaceRepo = null, communityRepo = null, handleRepo = null, admin = null, makeId = () => randomBytes(12).toString('base64url') }) {
+// #3180 친구 결과: 내가 공유한 놀이 트리를 받아서 한 사람들의 묶은 수. 누구인지는 읽지도 내보내지도 않는다(역할을 거르는 데만 쓴다).
+export const V5_ECHO_LIMIT = 20;
+function echoOf(rows) {
+  const game = packOf(rows[0].game)?.game || rows[0].game, out = { people: rows.length, game };
+  if (game === 'laugh') {
+    out.held = rows.filter(row => row.big === null).length;
+    const tally = new Map();
+    for (const row of rows) if (row.big !== null) tally.set(row.big, (tally.get(row.big) || 0) + 1);
+    const best = [...tally].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+    if (best) out.top = { at: best[0] + 1, people: best[1] };
+  }
+  if (game === 'v') out.best = Math.max(...rows.map(row => Number(row.score) || 0));
+  return out;
+}
+
+export function createV5PlayService({ repo, productId, workspaceRepo = null, shareRepo = null, communityRepo = null, handleRepo = null, admin = null, now = () => Date.now(), makeId = () => randomBytes(12).toString('base64url') }) {
+  // 살아 있는 트리에 붙은 판인가. 최근 삭제에 있거나 확인하지 못하면 공개하지 않는다.
+  async function onLiveTree(row, seen) {
+    if (!row.treeId || !workspaceRepo || typeof workspaceRepo.load !== 'function') return true;
+    if (!seen.has(row.subjectId)) {
+      const stored = await workspaceRepo.load({ productId, subjectId: row.subjectId }).catch(() => null);
+      seen.set(row.subjectId, new Set(stored ? storedTreeIds(stored.doc) ?? [] : []));
+    }
+    return seen.get(row.subjectId).has(row.treeId);
+  }
   // #3021: 공개 읽기 4.x 규칙 — 공개 아이디가 있고 차단(양쪽)·그만 보기·제재·시험 계정이 아닌 올린 사람만 보인다.
   async function publicOwner(subjectId, viewerSubjectId) {
     if (!handleRepo?.handlesFor) return '';
@@ -216,9 +244,30 @@ export function createV5PlayService({ repo, productId, workspaceRepo = null, com
       if (saved.created) await repo.trimUnplanted({ productId, subjectId, keep: V5_PLAY_LIMITS.unplantedKeep });
       return { created: saved.created, play: saved.play };
     },
+    async echo({ subjectId }) {
+      if (!shareRepo?.list || !repo.echoResults) return { echo: [] };
+      const mine = new Map((await shareRepo.list({ productId, subjectId, activeOnly: true })).map(share => [share.shareId, share.treeId]));
+      if (!mine.size) return { echo: [] };
+      const rows = (await repo.echoResults({ productId, shareIds: [...mine.keys()] })).filter(row => row.subjectId !== subjectId && mine.has(row.shareId));
+      const ids = [...new Set(rows.map(row => row.subjectId))], hidden = new Set();
+      if (admin) {
+        let roles = new Map();
+        if (typeof admin.rolesFor === 'function') roles = await admin.rolesFor({ productId, subjectIds: ids }, { unknownOnFailure: true });
+        else for (const id of ids) { try { roles.set(id, await admin.roleFor({ productId, subjectId: id })); } catch { roles.set(id, 'unknown'); } }
+        for (const id of ids) if (!roles.has(id) || ['tester', 'ai_customer', 'unknown'].includes(roles.get(id))) hidden.add(id);
+      }
+      const by = new Map();
+      for (const row of rows) if (!hidden.has(row.subjectId)) by.set(row.shareId, [...(by.get(row.shareId) || []), row]);
+      const newest = list => list.reduce((max, row) => row.createdAt > max ? row.createdAt : max, '');
+      return { echo: [...by].sort((a, b) => newest(b[1]).localeCompare(newest(a[1]))).slice(0, V5_ECHO_LIMIT).map(([shareId, list]) => ({ shareId, treeId: mine.get(shareId), ...echoOf(list) })) };
+    },
     async list({ subjectId, treeId, limit }) {
       const plays = await repo.list({ productId, subjectId, treeId: treeFilter(treeId), limit: listLimit(limit) });
-      return { plays };
+      if (!plays.some(row => row.treeId) || !workspaceRepo || typeof workspaceRepo.load !== 'function') return { plays };
+      // 최근 삭제에 있는 트리의 판은 지키고만 있고 목록에는 넣지 않는다. 되돌리면 다시 보인다.
+      const stored = await workspaceRepo.load({ productId, subjectId });
+      const plan = stored ? keptPlan(stored.doc, now()) : null;
+      return { plays: plays.filter(row => !row.treeId || !plan || plan.live.has(row.treeId) || !plan.trashed.get(row.treeId)?.whole) };
     },
     // #3021: 공개 범위 바꾸기 — 올린 사람만(없으면 404, 남의 판이면 403).
     async setVisibility({ subjectId, playId, visibility }) {
@@ -235,10 +284,10 @@ export function createV5PlayService({ repo, productId, workspaceRepo = null, com
     async listPublic({ viewerSubjectId = null, limit } = {}) {
       const take = listLimit(limit);
       const candidates = await repo.listPublic({ productId, limit: V5_PLAY_LIMITS.listMax });
-      const out = [];
+      const out = [], seen = new Map();
       for (const row of candidates) {
         const handle = await publicOwner(row.subjectId, viewerSubjectId);
-        if (!handle) continue;
+        if (!handle || !(await onLiveTree(row, seen))) continue;
         const { subjectId: _owner, ...play } = row;
         out.push({ ...play, owner: { handle }, mine: viewerSubjectId === row.subjectId });
         if (out.length >= take) break;
@@ -249,24 +298,18 @@ export function createV5PlayService({ repo, productId, workspaceRepo = null, com
     async prune() {
       return repo.pruneUnplanted({ days: V5_PLAY_LIMITS.unplantedDays });
     },
-    // 워크스페이스 저장 뒤 훅: 문서에 없는 트리에 붙은 판을 지운다(트리 삭제).
-    // 바뀐 트리만 들어오는 부분 문서(doc.partial)면 — 트리에 붙은 판이 있는 계정에 한해 — 워크스페이스를 읽어 트리 목록을 맞춘다.
+    // 워크스페이스 저장 뒤 훅: 문서에도 최근 삭제에도 없는 트리에 붙은 판을 없앤다. 읽지 못하면 아무것도 없애지 않는다.
+    // 트리에 붙은 판이 있는 계정에 한해 워크스페이스를 읽는다(받은 문서에는 최근 삭제가 없다).
     async afterWorkspaceCommit({ subjectId, doc }) {
-      let trees = null;
-      if (doc && doc.partial !== true && Array.isArray(doc.trees)) {
-        trees = doc.trees;
-      } else {
-        if (!workspaceRepo || typeof workspaceRepo.load !== 'function') return 0;
-        if (typeof repo.hasPlanted === 'function' && !(await repo.hasPlanted({ productId, subjectId }))) return 0;
-        const stored = await workspaceRepo.load({ productId, subjectId });
-        if (!stored) return 0;
-        const state = readStoredDocument(stored.doc)?.state;
-        if (!state) return 0;
-        trees = state.trees;
+      if (!workspaceRepo || typeof workspaceRepo.load !== 'function') {
+        if (!Array.isArray(doc?.trees) || doc.partial === true) return 0;
+        const plan = keptPlan({ version: 1, ...doc }, now());
+        return plan ? repo.deleteForMissingTrees({ productId, subjectId, treeIds: plan.playTrees }) : 0;
       }
-      const treeIds = (Array.isArray(trees) ? trees : [])
-        .map(tree => tree && typeof tree.id === 'string' ? tree.id : '').filter(Boolean);
-      return repo.deleteForMissingTrees({ productId, subjectId, treeIds });
+      if (typeof repo.hasPlanted === 'function' && !(await repo.hasPlanted({ productId, subjectId }))) return 0;
+      const stored = await workspaceRepo.load({ productId, subjectId });
+      const plan = stored ? keptPlan(stored.doc, now()) : null;
+      return plan ? repo.deleteForMissingTrees({ productId, subjectId, treeIds: plan.playTrees, revision: stored.revision }) : 0;
     }
   };
 }
@@ -315,6 +358,7 @@ export function createV5PlayHandler({ authenticate, service, productId, rateLimi
     if (method === 'GET') {
       await rateRequest(rateLimiter, { productId, scope: 'v5PlayRead', subjectId: who.subjectId, ...REQUEST_RATE_LIMITS.v5PlayRead });
       const query = request?.query;
+      if (String(query?.get?.('scope') ?? '') === 'echo') return { status: 200, body: await service.echo({ subjectId: who.subjectId }), headers: NO_STORE };
       const { plays } = await service.list({
         subjectId: who.subjectId,
         treeId: query?.get?.('treeId') ?? null,

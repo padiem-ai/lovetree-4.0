@@ -158,6 +158,24 @@ export function createV5PlaysRepo(pool) {
         throw error;
       }
     },
+    // #3180: 공유 번호로 받아서 한 판 — 공유마다 한 사람에 가장 최근 한 줄.
+    async echoResults({ productId, shareIds, limit = 5000 }) {
+      if (!shareIds?.length) return [];
+      try {
+        const { rows } = await pool.query(
+          `SELECT DISTINCT ON (source_share_id, subject_id) source_share_id, subject_id, game_id, big, score, created_at FROM ${V5_PLAYS_TABLE}
+            WHERE product_id = $1 AND source_kind = 'dare' AND source_share_id = ANY($2::text[])
+            ORDER BY source_share_id, subject_id, created_at DESC, play_id DESC
+            LIMIT $3`,
+          [productId, shareIds, limit]
+        );
+        return rows.map(row => ({ shareId: row.source_share_id, subjectId: row.subject_id, game: row.game_id,
+          big: row.big === null || row.big === undefined ? null : Number(row.big), score: row.score === null || row.score === undefined ? null : Number(row.score), createdAt: iso(row.created_at) || '' }));
+      } catch (error) {
+        if (newColumnsMissing(error) || missingTable(error)) return [];
+        throw error;
+      }
+    },
     // 안 심은 판(트리로 심지 않은 판)을 지난 날수만큼 정리한다.
     async pruneUnplanted({ days = 30 } = {}) {
       try {
@@ -212,7 +230,7 @@ export function createV5PlaysRepo(pool) {
       try {
         const { rows } = await pool.query(
           `SELECT ${COLUMNS}, subject_id FROM ${V5_PLAYS_TABLE}
-            WHERE product_id = $1 AND visibility = public
+            WHERE product_id = $1 AND visibility = 'public'
             ORDER BY created_at DESC, play_id DESC
             LIMIT $2`,
           [productId, limit]
@@ -237,15 +255,18 @@ export function createV5PlaysRepo(pool) {
         throw error;
       }
     },
-    // 워크스페이스에 더 이상 없는 트리에 붙은 판을 지운다(트리 삭제 훅). treeIds 가 비면 트리에 붙은 판을 모두 지운다.
-    async deleteForMissingTrees({ productId, subjectId, treeIds = [] }) {
+    // 워크스페이스에도 최근 삭제에도 없는 트리에 붙은 판을 없앤다. treeIds 가 비면 트리에 붙은 판을 모두 없앤다.
+    // revision 을 주면 읽은 문서의 판이 그대로일 때만 한다(그사이 새로 심은 트리의 판을 건드리지 않게).
+    async deleteForMissingTrees({ productId, subjectId, treeIds = [], revision = null }) {
       try {
         const ids = (Array.isArray(treeIds) ? treeIds : []).filter(id => typeof id === 'string' && id);
         const { rowCount } = await pool.query(
           `DELETE FROM ${V5_PLAYS_TABLE}
             WHERE product_id = $1 AND subject_id = $2 AND tree_id IS NOT NULL
-              AND NOT (tree_id = ANY($3::text[]))`,
-          [productId, subjectId, ids]
+              AND NOT (tree_id = ANY($3::text[]))
+              AND ($4::bigint IS NULL OR EXISTS (
+                SELECT 1 FROM lovetree_workspaces w WHERE w.product_id = $1 AND w.subject_id = $2 AND w.revision = $4::bigint))`,
+          [productId, subjectId, ids, revision]
         );
         return rowCount || 0;
       } catch (error) {

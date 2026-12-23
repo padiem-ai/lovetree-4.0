@@ -63,7 +63,7 @@ export function boundedRead(run, ms, fallback) {
   });
 }
 
-export function createAccountService({ repo, productId, admin = null, mediaStore = null, now = () => new Date(), emailHashSecret = '', tierFor = null, unlimited = null }) {
+export function createAccountService({ repo, productId, admin = null, mediaStore = null, now = () => new Date(), emailHashSecret = '', tierFor = null, unlimited = null, agreement = false }) {
   // #3067: 계정 소개가 곁가지 읽기 때문에 멈추지 않게 하는 기한(밀리초). 저장소가 정상이면 늘 이보다 훨씬 빨리 끝난다.
   const DESCRIBE_STEP_TIMEOUT_MS = 700;
   const DESCRIBE_TIER_TIMEOUT_MS = 2500;
@@ -192,6 +192,8 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
         tier,
         // #2528: 화면은 이 값만 따른다(관리자·AI 고객·베타 표시 회원은 한도를 보이지 않고 막지 않는다).
         unlimited: unlimitedFlag,
+        // #3182: 약관 동의를 묻는 기능이 켜져 있을 때만 붙는다. 꺼져 있으면 응답은 예전과 같다.
+        ...(agreement ? { agreement: true } : {}),
         deleted: await boundedRead(() => repo.isDeleted({ productId, subjectHash: subjectHash(principal.subjectId) }), DESCRIBE_STEP_TIMEOUT_MS, false),
         ...(pending ? { pendingDeletion: true, pendingRequestedAt: pending.requestedAt } : {})
       };

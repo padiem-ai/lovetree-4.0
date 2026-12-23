@@ -156,7 +156,7 @@ test('#3063 5.1 내 취향: 처음 한 번만 묻고, 손대지 않으면 들어
   await p.evaluate(async (VIDEO) => { await account.save({ name: '내 트리', skin: 'mind', moments: ['카리나 직캠', 'KARINA 직캠', '에스파 직캠'].map((v, i) => ({ momentKey: 'taste-0000' + i, id: VIDEO, start: 1 + i * 5, hit: 2 + i * 5, end: 5 + i * 5, whole: false, out: false, note: v, memo: '', shape: '별', vertical: false, videoTitle: v })) }); localStorage.setItem('lt72.taste51', '{}'); }, VIDEO);
   await dev.go('/v51/'); await box.waitFor({ timeout: 15000 });
   assert.equal(await box.evaluate((d) => d.contains(document.activeElement)), true, '초점이 창 안으로');
-  assert.match(await box.innerText(), /이 기기에만 저장돼요/, '어디에 남는지 알린다');
+  assert.match(await box.innerText(), /내 계정에 저장돼요/, '어디에 남는지 알린다');
   assert.deepEqual(await box.locator('[aria-pressed=true]').evaluateAll((b) => [...new Set(b.map((x) => x.dataset.k))].sort()), ['f:kpop', 'm:1', 'p:karina'], '이미 들어온 것이 켜져 있다');
   for (const [width, height] of [[320, 640], [360, 740], [390, 844], [768, 1024], [844, 390], [1366, 768], [1920, 1080]]) {
     await p.setViewportSize({ width, height }); await p.waitForTimeout(80);

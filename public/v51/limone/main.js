@@ -7,7 +7,8 @@ import {mountBoxes} from './plays51.js';
 import {mountWho} from './packs.js';
 import './door.js';
 // #3063 v6.27: 사용법의 놀이 목록은 놀이 메뉴의 분류와 차례를 그대로 쓴다.
-Mine.plays(()=>MENU.map(([,name,ids])=>({name:T(name),ids:ids.filter(id=>catalog.has(id)).map(id=>({id,name:menuName(catalog.get(id)),said:descOf(catalog.get(id))}))})));
+const CAT_PLAY={laugh:'menuPlay.laugh',quiz:'menuPlay.v',back:'menuPlay.past'};
+Mine.plays(()=>MENU.map(([k,name,ids])=>({name:T(CAT_PLAY[k]||name),ids:ids.filter(id=>catalog.has(id)).map(id=>({id,name:menuName(catalog.get(id)),said:descOf(catalog.get(id))}))})));
 mountBoxes();
 mountWho();
 LT.begin();

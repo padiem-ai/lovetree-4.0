@@ -184,9 +184,10 @@ new IntersectionObserver(entries=>{seen=entries[entries.length-1].intersectionRa
 document.addEventListener('visibilitychange',()=>document.hidden?rest():wake());
 
 // ---------- 놀이 ----------
-// #3060 A-2·A-3(혜림 확정 1차): 놀이 메뉴는 열두 놀이만. 분류는 전체 + 여섯(입덕 순간·명장면·웃참·덕력 테스트·다시 피어난 순간·같이 하기).
+// #3060 A-2·A-3(혜림 확정 1차): 놀이 메뉴는 열두 놀이만. 분류는 전체 + 여섯(입덕 순간·명장면·어디까지 버텨?·영상 퀴즈·추억 역주행·같이 하기).
 // 카드를 누르면 바로 해 보고(손님도), 오른쪽 위 작은 + 는 내 영상으로 만들기(손님은 그때만 로그인 창).
-const kinds=[['전체',T('all')],...MENU.map(([k,key])=>[k,T(key)])];
+const CAT_PLAY={laugh:'menuPlay.laugh',quiz:'menuPlay.v',back:'menuPlay.past'},catName=(k,key)=>T(CAT_PLAY[k]||key);
+const kinds=[['전체',T('all')],...MENU.map(([k,key])=>[k,catName(k,key)])];
 const menuIds=MENU.flatMap(([, ,ids])=>ids);
 // 놀이 수(공개 합계): 놀이 상자 카드에 "N명이 해 봤어요"를 작게 적는다.
 let played={},shown='전체';
@@ -205,9 +206,9 @@ function filter(id='전체'){
 // 같이 놀아요(대문): 분류마다 놀이 하나. 누르면 지금 있는 놀이판이 바로 열린다. 그림은 그 놀이의 예시 장면이다.
 function playCards(){
  const clips=new Map(Arcade.examples().map(x=>[x.id,x.clip]));
- $('#playGrid').innerHTML=MENU.map(([,key,ids])=>{
+ $('#playGrid').innerHTML=MENU.map(([k,key,ids])=>{
   const g=catalog.get(ids.find(id=>catalog.has(id)));if(!g)return '';const c=clips.get(g.id);
-  return '<button type="button" class="playCard" data-game="'+g.id+'" style="--c:'+g.color+'"><span class="pic">'+(c?later(photo(c,true)):'')+lemon(g.characterId)+'</span><small class="kind">'+esc(T(key))+'</small><b>'+esc(menuName(g))+'</b><small>'+esc(descOf(g))+'</small>'+(played[g.id]?'<small class="played">'+esc(T('playedN',{n:played[g.id]}))+'</small>':'')+'</button>'}).join('');
+  return '<button type="button" class="playCard" data-game="'+g.id+'" style="--c:'+g.color+'"><span class="pic">'+(c?later(photo(c,true)):'')+lemon(g.characterId)+'</span><small class="kind">'+esc(catName(k,key))+'</small><b>'+esc(menuName(g))+'</b><small>'+esc(descOf(g))+'</small>'+(played[g.id]?'<small class="played">'+esc(T('playedN',{n:played[g.id]}))+'</small>':'')+'</button>'}).join('');
  $$('.playCard').forEach(b=>b.onclick=()=>Arcade.open(b.dataset.game))
 }
 $('#allPlays').onclick=()=>LT.go('/door',{part:'friends'});

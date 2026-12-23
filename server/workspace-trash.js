@@ -9,6 +9,9 @@ import { ApiError } from './errors.js';
 export { MAX_TRASH_ITEM_BYTES };
 const TRASH_AGE = 30 * 86400000;
 
+// 한 번의 저장으로 완전히 삭제할 수 있는 항목 수.
+export const MAX_TRASH_PURGE = 200;
+
 export function trashEntryBytes(entry) {
   return Buffer.byteLength(JSON.stringify(entry), 'utf8');
 }
@@ -183,6 +186,12 @@ function restoreMoment(tree, entry, now) {
 }
 
 export function applyTrashAction({ trees, occupied, trash, action, now }) {
+  if (action.ids) {
+    // 여러 개를 한 번에 뺀다. 그사이 다른 화면이 먼저 뺀 번호는 넘어가고, 하나도 없으면 알린다.
+    const ids = new Set(action.ids), rest = trash.filter(item => !ids.has(item?.id));
+    if (rest.length === trash.length) throw targetMissing();
+    return { trees, trash: rest };
+  }
   const entry = trash.find(item => item?.id === action.id);
   if (!entry) throw targetMissing();
   let rest = trash.filter(item => item !== entry);

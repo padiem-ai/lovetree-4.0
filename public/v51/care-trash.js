@@ -11,11 +11,6 @@
     if(e.kind==='tree')return T('cr_kTree',{n:e.tree?.moments?.length||0});
     return T(e.kind==='path'?'cr_kPathIn':'cr_kMomentIn',{x:e.tree?.title||T('cr_noName')})
   }
-  // 5.1 값의 사본이 이 기기에 있는지. 재생목록에는 5.1 값이 없다.
-  function hasCopy(e){
-    if(e.kind==='path')return true;const k=C.kept(),id=e.treeId||e.tree?.id;
-    return e.kind==='tree'?!!(k.trees[id]||ServerApi.cachedExtras(id)):!!(k.moments[e.momentId]||ServerApi.cachedExtras(id)?.moments?.[e.momentId])
-  }
   let back=null,rows=[],note=null;
   function open(from=null){back=from;note=null;C.page(T('cr_trash'),[C.wait()],{back});return load()}
   async function load(){
@@ -32,7 +27,6 @@
     const li=el('li'),pic=el('span','careThumb'),words=el('div','careWords'),acts=el('div','careActs'),m=momentsOf(e).find(m=>YT.test(m?.url||'')),name=nameOf(e);
     if(m)pic.append(LT.pic(Object.assign(el('img'),{alt:''}),{id:m.url.match(YT)[1]}));
     words.append(el('b','',name),el('span','',about(e)),el('span','careLeft',T('cr_left',{n:left(e)})));
-    if(!hasCopy(e))words.append(el('span','careLack',T('cr_lack')));
     const bring=button('line',T('cr_restore'),()=>C.work(bring,()=>restore(e,li)),T('cr_restoreX',{x:name})),kill=button('careKill',T('cr_purge'),()=>void purge(e,li,kill),T('cr_purgeX',{x:name}));
     acts.append(kill,bring);li.append(pic,words,acts);return li
   }

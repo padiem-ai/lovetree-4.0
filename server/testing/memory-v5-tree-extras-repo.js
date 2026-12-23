@@ -1,17 +1,20 @@
 // #3000 묶음 C: 러브트리 5 트리 전용 값 저장소의 메모리 대역(server/db/v5-tree-extras-postgres.js 와 같은 계약).
 import { ApiError } from '../errors.js';
 import { planMomentValueMoves } from '../moment-extras-move.js';
+import { EXTRA_ROOM, orderedLooks, storedBytes } from '../kept-values.js';
 // 로컬 시험·화면 시험용. 실제 PostgreSQL 확인은 tests/v5-plays-2884-postgres.test.mjs 가 맡는다.
 export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
   const rows = [];
+  let turn = 0;
+  const touched = row => { row.updatedAt = new Date(now()).toISOString(); row.version = 'v' + (turn += 1); };
   const copy = value => JSON.parse(JSON.stringify(value ?? null));
-  const publicRow = row => ({
+  const publicRow = row => Object.defineProperty({
     treeId: row.treeId, skin: row.skin, genre: row.genre, memoOpen: row.memoOpen,
     memoTake: row.memoOpen === true && row.memoTake === true,
     anniversaryDate: row.anniversaryDate, stayMomentKey: row.stayMomentKey,
     kind: row.kind, play: copy(row.play), looks: copy(row.looks), loose: copy(row.loose), moments: copy(row.moments),
     updatedAt: row.updatedAt
-  });
+  }, 'version', { value: row.version });
   const find = ({ productId, subjectId, treeId }) => rows.find(row =>
     row.productId === productId && row.subjectId === subjectId && row.treeId === treeId) || null;
   const store = ({ productId, subjectId, treeId, extras }) => {
@@ -26,7 +29,7 @@ export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
       looks: extra.looks && typeof extra.looks === 'object' && !Array.isArray(extra.looks) ? copy(extra.looks) : {},
       loose: Array.isArray(extra.loose) ? copy(extra.loose) : [],
       moments: extra.moments && typeof extra.moments === 'object' && !Array.isArray(extra.moments) ? copy(extra.moments) : {},
-      updatedAt: new Date(now()).toISOString()
+      updatedAt: new Date(now()).toISOString(), version: 'v' + (turn += 1)
     };
   };
   return {
@@ -34,7 +37,8 @@ export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
       const row = find(input);
       return row ? publicRow(row) : null;
     },
-    async save(input) {
+    async save({ seen, ...input }) {
+      if (seen !== undefined && (find(input)?.version ?? null) !== seen) return { missing: false, conflict: true, extras: null };
       const row = store(input);
       const at = rows.findIndex(item => item.productId === row.productId && item.subjectId === row.subjectId && item.treeId === row.treeId);
       if (at >= 0) rows[at] = row; else rows.push(row);
@@ -67,7 +71,7 @@ export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
         if (!row) continue;
         row.moments = update.moments;
         if (Object.hasOwn(update, 'loose')) row.loose = update.loose;
-        row.updatedAt = new Date(now()).toISOString();
+        touched(row);
       }
       for (const insert of plan.inserts) {
         const extra = { moments: insert.moments };
@@ -75,6 +79,32 @@ export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
         rows.push(store({ productId, subjectId, treeId: insert.treeId, extras: { extra } }));
       }
       return { updates: plan.updates.length, inserts: plan.inserts.length };
+    },
+    // 작업 기록 저장과 같은 차례에서, 순간이 최근 삭제로 가거나 돌아온 트리의 보는 차례를 적는다.
+    keepOrders({ productId, subjectId, jobs }) {
+      for (const job of jobs) {
+        const row = find({ productId, subjectId, treeId: job.treeId });
+        const looks = row ? orderedLooks(row.looks, job) : null;
+        const { kind, play, loose, moments } = row || {};
+        if (!looks || storedBytes({ kind, play, loose, moments, looks }) > EXTRA_ROOM) continue;
+        row.looks = copy(looks); touched(row);
+      }
+    },
+    async valueKeys({ productId, subjectId }) {
+      return rows.filter(row => row.productId === productId && row.subjectId === subjectId).map(row => ({
+        treeId: row.treeId, momentIds: Object.keys(row.moments || {}), ordered: Object.hasOwn(row.looks || {}, 'keptOrder'),
+        plain: !row.skin && !row.genre && !row.memoOpen && !row.anniversaryDate && !row.kind && !row.play && !row.loose.length && !Object.keys(row.looks || {}).length
+      }));
+    },
+    async dropValues({ productId, subjectId, treeId, momentIds = [], bare = false, clearOrder = false }) {
+      const row = find({ productId, subjectId, treeId });
+      if (!row) return 0;
+      if (bare) Object.assign(row, { skin: '', genre: '', memoOpen: false, memoTake: false, anniversaryDate: null, stayMomentKey: '', kind: '', play: null, looks: {}, loose: [] });
+      row.moments = Object.fromEntries(Object.entries(row.moments || {}).filter(([id]) => !momentIds.includes(id)));
+      if (momentIds.includes(row.stayMomentKey)) row.stayMomentKey = '';
+      if (clearOrder && row.looks) delete row.looks.keptOrder;
+      touched(row);
+      return 1;
     },
     async deleteForMissingTrees({ productId, subjectId, treeIds = [] }) {
       const keep = new Set((Array.isArray(treeIds) ? treeIds : []).filter(id => typeof id === 'string' && id));
