@@ -1,12 +1,12 @@
 /* #3063 리모네: 구석의 내 친구 · 말풍선 창 · 옆 칸(디자인 v7.3 의 limo.css). 색은 5.1 의 변수만 쓴다. */
 #limo button{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
-#limoBall{position:fixed;z-index:46;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;border-radius:50%;filter:drop-shadow(0 6px 8px #0004)}
+#limoBall{position:fixed;z-index:46;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;filter:drop-shadow(0 6px 8px #0004)}
 #limoBall[hidden],#limoBox[hidden]{display:none}
 #limoBall img{display:block;width:100%;height:100%;pointer-events:none;transform-origin:50% 90%;animation:lmHop 4s ease-in-out infinite}
 #limoBall:hover img{scale:1.08}#limoBall.drag{cursor:grabbing;scale:1.08}#limoBall.drag img{animation:none}
 @keyframes lmHop{0%,62%,100%{translate:0 0;rotate:0deg}75%{translate:0 -4px;rotate:-5deg}88%{translate:0 0;rotate:3deg}}
 /* 들여놓은 친구: 가장자리에 살짝 걸쳐 있다가 누르면 다시 나온다. 누름 칸은 44px 그대로다. */
-#limoBall.in{overflow:hidden;border-radius:14px 0 0 14px;filter:none}#limoBall.in.left{border-radius:0 14px 14px 0}
+#limoBall.in{overflow:hidden;filter:none}
 #limoBall.in img{animation:none;translate:22px 0;opacity:.85}#limoBall.in.left img{translate:-22px 0}
 #limo.probe,#limo.probe *{pointer-events:none!important}
 .lmBit{position:fixed;z-index:300;pointer-events:none;font-style:normal;font-size:22px;line-height:1;translate:-50% -50%;opacity:0;animation:lmFly 1.05s cubic-bezier(.2,.8,.3,1)}

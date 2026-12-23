@@ -131,7 +131,14 @@ function settle() {
   ball.classList.toggle('left', go.left); ball.classList.toggle('in', away()); ball.hidden = false;
 }
 // 화면이 바뀌면 다시 본다. 아무리 자주 바뀌어도 0.4초에 한 번만.
-const soon = (ms = 120) => { if (!timer) timer = setTimeout(settle, Math.max(ms, 400 - (performance.now() - last))); };
+// 그사이 앉은 자리에 단추나 재생기가 새로 나왔으면 먼저 숨고, 그다음에 새 자리를 찾는다.
+let peek = 0;
+function clear() {
+  peek = 0; if (ball.hidden || drag) return;
+  const r = ball.getBoundingClientRect(); host.classList.add('probe');
+  try { if (busy() || !free(r.left, r.top, r.width, films())) ball.hidden = true; } finally { host.classList.remove('probe'); }
+}
+const soon = (ms = 120) => { if (!peek && !ball.hidden) peek = setTimeout(clear, 60); if (!timer) timer = setTimeout(settle, Math.max(ms, 400 - (performance.now() - last))); };
 new MutationObserver((list) => { if (list.some((m) => !host.contains(m.target))) soon(); }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
 new MutationObserver(() => soon()).observe(root, { attributes: true, attributeFilter: ['class'] });
 addEventListener('resize', () => soon(0)); addEventListener('popstate', () => soon(0)); document.addEventListener('click', () => soon(250), true); document.addEventListener('load', () => soon(), true);
