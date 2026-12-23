@@ -194,10 +194,18 @@ const Care51=(()=>{
     }
     shut();await Store.load().catch(()=>{});LT.swap('/space');LT.toast(T('cr_gone',{x:t.name}),[T('undo'),()=>void undoTree(t.key)])
   }
-  // 4.1 이나 다른 화면에서 되살린 트리: 이 기기에 사본이 있으면 나의 공간을 열 때 조용히 채운다.
+  // 4.1 이나 다른 화면에서 되살린 트리: 이 기기에 사본이 있으면 나의 공간을 열 때 조용히 채운다. 되살리다 끊긴 것도 여기서 다시 넣는다.
   const draw=Space.draw;let mending=false;
   Space.draw=land=>{draw(land);if(on()&&!mending)void mend()};
-  async function mend(){mending=true;try{for(const id of Object.keys(kept().trees))if(Store.trees.some(t=>t.key===id))await bringTree(id)}finally{mending=false}}
-  const api={on,entry,before,undoMoment,restore,kept,keep,page,shut,leave,wait,fail,work,after,field,form};
+  async function mend(){
+    mending=true;const live=id=>Store.trees.find(t=>t.key===id);
+    try{
+      for(const [id,x] of Object.entries(kept().trees))if(live(id)){if(x.done)keep(k=>{delete k.trees[id]});else await bringTree(id)}
+      for(const [one,x] of Object.entries(kept().moments))if(x.sure&&live(x.treeId)?.moments.some(m=>m.momentKey===one))await bringMoment(x.treeId,one)
+    }finally{mending=false}
+  }
+  // 순간이 정말 삭제된 뒤에 부른다. 삭제하지 못한 순간의 사본을 나중에 다시 넣지 않으려고 가른다.
+  const gone=one=>keep(k=>{if(k.moments[one])k.moments[one].sure=true});
+  const api={on,entry,before,gone,undoMoment,restore,kept,keep,page,shut,leave,wait,fail,work,after,field,form};
   return api
 })();

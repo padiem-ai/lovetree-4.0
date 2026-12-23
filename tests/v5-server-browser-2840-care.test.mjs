@@ -49,6 +49,8 @@ test('#3115 트리 삭제: 서버가 하는 일을 알리고 묻고, 바로 되�
   const was = await seed(p);
   await server.publish({ treeId: KEY, shareId: 'share' + 'C'.repeat(20) });
   assert.equal((await call(p, 'POST', '/api/v5/story-books', { treeId: KEY })).status, 201);
+  const plays = async () => (await call(p, 'GET', '/api/v5/plays?treeId=' + KEY)).body.plays.map(({ playId, createdAt, updatedAt, ...x }) => x);      // 놀이 기록은 새 번호와 새 때로 돌아온다
+  assert.ok((await call(p, 'POST', '/api/v5/plays', { clientKey: 'v5play-care-000001', treeId: KEY, game: 'cup', version: 1, mode: '', result: '한 판의 결과', score: 3, big: 1, custom: false, turns: [] })).status < 300); const played = await plays(); assert.equal(played.length, 1);
   const b = await device(browser, server.origin, { as: 'subject-b' });
   assert.equal((await call(b.p, 'POST', '/api/community/shares/share' + 'C'.repeat(20) + '/moments/' + ID(1) + '/comments', { body: '댓글' })).status, 201);
   await up(dev, TREE_PATH);
@@ -69,7 +71,7 @@ test('#3115 트리 삭제: 서버가 하는 일을 알리고 묻고, 바로 되�
   assert.equal((await call(b.p, 'GET', '/api/v5/story-books/' + book[0].bookId)).status, 200, '받은 사람은 이야기책을 계속 본다');
   await toast(p).getByRole('button', { name: '되돌리기' }).click();
   await p.waitForFunction((k) => location.search.includes(k) && TreePage.tree?.key === k, KEY, { timeout: 15000 });
-  assert.deepEqual(still(await treeOf(p)), still(was.tree), '4.1 문서 전체'); assert.deepEqual(await extras(p), was.extras, '5.1 값 전체');
+  assert.deepEqual(still(await treeOf(p)), still(was.tree), '4.1 문서 전체'); assert.deepEqual(await extras(p), was.extras, '5.1 값 전체'); assert.deepEqual(await plays(), played, '놀이 기록');
   assert.deepEqual(await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey)), shown, '보던 차례');
   assert.equal((await call(b.p, 'GET', '/api/public/shares/share' + 'C'.repeat(20))).status, 410, '닫힌 링크는 되살려도 닫혀 있다');
   // 서버 정리가 늦게 와도 남아 있고, 확인한 뒤 사본을 거둔다.
@@ -104,6 +106,8 @@ test('#3115 삭제 실패: 사본을 못 만들거나 서버가 거절하면 아
   await open(); await p.locator('.careBad').click(); await p.locator('.careFail').getByText('삭제하지 못했어요. 트리는 그대로 있어요.').waitFor();
   assert.deepEqual(await treeOf(p), was.tree); assert.deepEqual(await extras(p), was.extras);
   down = ''; await p.locator('.careFail button').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor(); assert.equal(await treeOf(p), undefined);
+  // 알린 대로 로그아웃하면 이 기기의 사본도 비운다.
+  const copies = () => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lt5.keep.')).length); assert.equal(await copies(), 1); await p.evaluate(() => account.leave()); assert.equal(await copies(), 0);
   assert.deepEqual(dev.errors, []);
 });
 
@@ -199,4 +203,17 @@ test('#3115 트리 고치기: 대상 · 표지 · 처음 보일 모양만 바뀌
   await up(dev, TREE_PATH); await open(); const late = await treeOf(p); Object.assign(late, { subject: '4.1 의 대상', coverMode: 'basic' }); await put41(p, [late]);
   await field('좋아하는 대상').fill('5.1 의 대상'); await save(); await p.locator('.careFail').getByText('먼저 고친 칸이 있어요: 좋아하는 대상').waitFor(); await save(); await saved();
   assert.deepEqual(still(await treeOf(p)), still({ ...late, subject: '5.1 의 대상' })); assert.deepEqual(dev.errors, []);
+});
+
+test('#3115 4.1 에서 되살려도: 5.1 에서 삭제한 기기로 나의 공간을 열면 메모 · 느낌 · 꾸미기가 채워진다', opt, async (t) => {
+  const { dev, p, end } = await start(768); t.after(end);
+  const was = await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
+  const restore41 = async () => { const w = await doc(p); const r = await call(p, 'PATCH', '/api/workspace', { expectedRevision: w.revision, clientKey: 'care-back-' + w.revision, expectedSubject: w.subject, trashAction: { kind: 'restore', id: w.state.trash[0].id } }); assert.equal(r.status, 200); };
+  await p.locator('#seeMenu').click(); await p.locator('#momentMenu').getByRole('button', { name: '지우기', exact: true }).click(); await toast(p).getByRole('button', { name: '되돌리기' }).waitFor();
+  await restore41(); assert.equal((await extras(p)).moments[ID(3)]?.memo, undefined, '4.1 의 되살리기에는 메모가 없다');
+  await up(dev, '/v51/space'); await p.waitForFunction(() => !Object.keys(Care51.kept().moments).length, null, { timeout: 15000 }); assert.deepEqual((await extras(p)).moments, was.extras.moments);
+  await up(dev, TREE_PATH); await p.locator('#treeCare').click(); await care(p).getByRole('button', { name: '이 트리 삭제' }).click(); await p.locator('.careBad').click(); await toast(p).getByText('최근 삭제로 옮겼어요').waitFor();
+  await restore41(); assert.equal(await extras(p), null);
+  await up(dev, '/v51/space'); await p.waitForFunction(() => !Object.keys(Care51.kept().trees).length, null, { timeout: 15000 }); const now = await extras(p); assert.deepEqual(now.moments, was.extras.moments); assert.deepEqual(now.looks.dayNotes, was.extras.looks.dayNotes);
+  assert.deepEqual(dev.errors, []);
 });

@@ -427,6 +427,7 @@ const TreePage=(()=>{
    const m=now(),spot=at,t=tree;
    const care=!!t.key&&typeof Care51==='object'&&Care51.on();      // #3115: 되돌리기를 최근 삭제에서 꺼내 4.1 의 칸(감정 · 날짜 · 꼬리표 · 이어진 자리)까지 돌려놓는다
    if(t.moments.length<2||(care&&!await Care51.before(t.key,m.momentKey))||!await change(key=>account.remove(key,m.momentKey),d=>{d.moments=d.moments.filter(x=>x.momentKey!==m.momentKey)}))return;
+   if(care)Care51.gone(m.momentKey);
    const on=screen.playing();t.moments.splice(spot,1);frame();pick(Math.min(spot,t.moments.length-1),on);
    LT.toast(T('momentDeleted'),[T('undo'),async()=>{
      if(tree!==t)return;
