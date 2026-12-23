@@ -1,0 +1,87 @@
+'use strict';
+// #3063: /v51/rank — 순위(디자인 v7.3 ranks.js). 순간 · 트리 · 러비 세 칸, 1~3위 큰 그림, 4위부터 줄, 분야와 사람 칩.
+//   수는 서버에 쌓인 그대로다. 받은 것이 없으면 순위에 올리지 않고, 자료가 적으면 적은 대로 말한다. 외모를 점수로 매기지 않는다.
+//   트리의 [이번 주]는 서버가 세는 이번 주 표다. 순간의 하루 · 한 주 수는 서버에 없어 기간을 두지 않는다.
+const Ranks=(()=>{
+ const {el,button}=LT,page=$('rankPage'),FIRST=13,STEP=12,CAP=3;
+ const KPOP=/방탄|\bBTS\b|에이티즈|ATEEZ|에스파|aespa|아이브|\bIVE\b|아일릿|ILLIT|라이즈|RIIZE|리센느|RESCENE|엔믹스|NMIXX|하츠투하츠|블랙핑크|BLACKPINK|스트레이 ?키즈|stray ?kids|\bTXT\b|코르티스|CORTIS|세븐틴|뉴진스|아이돌|직캠|k-?pop|fancam/i;
+ // 분야: 트리 이름 · 주제 · 영상 제목 · 한마디에 든 말로 가른다
+ const FIELDS=[['kpop','rkKpop','',KPOP],['music','rkMusic','discoverTypeMusic',/음악|노래|라이브|콘서트|연주|피아노|보컬|뮤직|\bmusic\b|\bsong\b|concert|\bM\/?V\b|official video/i],['drama','rkDrama','',/드라마|영화|배우|명장면|drama|movie|film|actor|디카프리오/i],['fun','rkFun','',/예능|ㅋㅋ|웃긴|웃참|브이로그|vlog|먹방|요리|여행|funny|리액션|reaction/i],['sport','rkSport','',/선수|야구|축구|배구|농구|골프|올림픽|olympic|sport|ronaldo|messi/i],['game','rkGame','discoverTypeGame',/애니|게임|지브리|\banime\b|\bgame(play)?\b|ghibli/i],['nature','rkNature','',/고양이|강아지|멍멍|야옹|판다|바다|자연|\bcats?\b|\bdogs?\b|puppy|kitten|nature/i],['study','rkStudy','discoverTypeStudy',/공부|강의|수업|영어|인공지능|lecture|study|lesson/i],['money','rkMoney','',/투자|주식|경제|부동산|재테크|금리|환율|stock|invest|economy|finance/i]];
+ let tab='moments',span='week',land='',field='',person='',pages=1,turn=0,step=0,got={},failed=false,follow=null;
+ const words=x=>[x.t.name,x.t.subject,x.m?.videoTitle,x.m?.note].filter(Boolean).join(' ');
+ const inField=(x,k)=>{const f=FIELDS.find(f=>f[0]===k),s=words(x);return !!f&&f[3].test(s)&&!(k==='music'&&KPOP.test(s))};
+ const folk=x=>x.m?People.of(x.m,x.t):[];
+ const key=()=>tab==='moments'?'moments':tab==='lovees'?'lovees':'trees '+span+' '+land;
+ async function read(){
+   if(tab==='moments')return (await Pool.loved()).moments;
+   if(tab==='lovees'){const l=(await account.lovees()).filter(r=>r.followers>0&&!Safe.hidesWho(r.who)).sort((a,b)=>b.followers-a.followers||b.trees-a.trees||a.who.localeCompare(b.who));return l.map(r=>({who:r.who,score:r.followers,trees:r.trees,lovee:true}))}
+   const a=await Pool.shares({sort:'popular',land}),rows=span==='week'?a.rows:[...new Map([...a.rows,...(await Pool.shares({sort:'latest',land})).rows].map(t=>[t.key,t])).values()];
+   if(span==='week')return rows.filter(t=>t.week>0).map(t=>({t,tree:true,score:t.week})).sort((x,y)=>y.score-x.score);
+   let bad=0;await Pool.each(rows,t=>Pool.hearts(t).catch(()=>{bad++}));if(rows.length&&bad===rows.length)throw new Error('ranks');
+   return rows.filter(t=>t.hearts>0).map(t=>({t,tree:true,score:t.hearts})).sort((x,y)=>y.score-x.score)
+ }
+ // 한 사람은 한 쪽에 셋까지. 넘치는 것은 다음 쪽으로 넘긴다 — 쪽이 덜 차도 같은 사람으로 채우지 않는다.
+ function leaf(rows){
+   const out=[];let rest=rows.slice(),size=FIRST;
+   while(rest.length){const n=new Map(),now=[],next=[];for(const x of rest){const ks=x.lovee?[x.who]:['who '+(x.t.who||x.t.key),...(person?[]:folk(x).slice(0,1))];if(now.length<size&&ks.every(k=>(n.get(k)||0)<CAP)){ks.forEach(k=>n.set(k,(n.get(k)||0)+1));now.push(x)}else next.push(x)}out.push(now);rest=next;size=STEP}
+   return out
+ }
+ const open=x=>x.lovee?Places.find(x.who):LT.go(Card.way(x.t),x.tree?{play:true}:{at:x.m.momentKey,play:true});
+ const name=x=>x.lovee?x.who:x.tree?x.t.name:LT.line(x.m)||x.t.name;
+ const sub=x=>x.lovee?T('treesN',x.trees):x.tree?LT.list(x.t.count?T('momentsN',x.t.count):'',x.t.who):LT.list(x.t.name,x.t.who);
+ const HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 20.500s-7.600-4.600-9.200-9.400C1.600 7.700 3.700 4.500 7 4.500c2 0 3.700 1 5 2.900 1.300-1.900 3-2.900 5-2.900 3.300 0 5.400 3.200 4.200 6.600-1.600 4.800-9.200 9.400-9.200 9.400Z"/></svg>';
+ const STAR='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 3.600 2.600 5.300 5.800.8-4.200 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.200-4.100 5.800-.8Z"/></svg>';
+ function mark(x){const s=el('span','rkHeart');if(x.lovee){s.textContent=T('followersN',x.score);return s}const n=el('b','',Sift.num(x.m?x.likes:x.score));s.innerHTML=x.tree&&span==='week'?STAR:HEART;s.append(n);return s}
+ // 그림: 순간은 멈춘 자리의 초를 적는다. 러비는 그 러비가 멈춘 장면 하나(없으면 이름 첫 글자).
+ function shot(x,big=false){
+   const p=el('span','rkShot'),put=m=>{const i=LT.pic(el('img'),m,big);i.alt='';p.prepend(i)};
+   if(x.lovee){p.append(el('i','rkFirst',(x.who[0]||'?').toUpperCase()));Pool.byOwner(x.who).then(l=>{const t=l[0];if(t)put(t.moments[0])}).catch(()=>{});return p}
+   const m=x.m||x.t.moments[0];put(m);if(x.m&&!m.whole&&m.start>0)p.append(el('b','',cutTime(Math.floor(m.start))));return p
+ }
+ const said=(x,i)=>LT.list(String(i+1),name(x),sub(x),x.lovee?T('followersN',x.score):x.tree&&span==='week'?Sift.say('rkVotes','thisWeek',x.score):T('cardHeartsN',x.m?x.likes:x.score));
+ function big(x,i){const b=button('rkTopOne n'+(i+1),'',()=>open(x),said(x,i)),w=el('span','rkWords');b.dataset.f='rk '+i;w.append(el('strong','',name(x)),el('span','rkStop',sub(x)));b.append(shot(x,true));if(x.m)b.append(Card.bar(x.m));b.append(el('em','',String(i+1)),w,mark(x));return b}
+ function line(x,i){const b=button('rkLine','',()=>open(x),said(x,i));b.dataset.f='rk '+i;b.append(el('em','',String(i+1)),shot(x),el('strong','',name(x)),el('span','rkStop',sub(x)),mark(x));return b}
+ const chip=(f,text,on,run,face)=>{const b=button('rkChip','',run);b.dataset.f=f;if(face){const i=LT.pic(el('img'),{...face,thumb:true});i.alt='';b.append(i)}b.append(el('span','',text));b.setAttribute('aria-pressed',String(on));return b};
+ function chips(all){
+   const fs=FIELDS.map(([k,t,s])=>[k,Sift.say(t,s)]).filter(([k,t])=>t&&all.some(x=>inField(x,k))),n=new Map();for(const x of all)for(const p of folk(x))n.set(p,(n.get(p)||0)+1);
+   const ps=[...n].sort((a,b)=>b[1]-a[1]).slice(0,6).map(x=>x[0]);
+   if(field&&!fs.some(f=>f[0]===field))field='';if(person&&!ps.includes(person))person='';
+   if(!fs.length&&!ps.length)return null;
+   const box=el('div','rkChips'),row=(title,list)=>{const s=el('div','rkSet');s.setAttribute('role','group');s.setAttribute('aria-label',title);s.append(el('small','',title),...list);return s},set=(f,p)=>()=>{field=f;person=p;pages=1;paint()};
+   if(fs.length)box.append(row(T('cupField'),[chip('f all',T('all'),!field&&!person,set('','')),...fs.map(([k,t])=>chip('f '+k,t,k===field,set(k===field?'':k,'')))]));
+   if(ps.length)box.append(row(T('people'),ps.map(id=>chip('p '+id,People.name(id),id===person,set('',id===person?'':id),all.find(x=>folk(x).includes(id)).m))));
+   return box
+ }
+ function trouble(){const d=el('div','brNone lvTrouble listTrouble');d.setAttribute('role','status');d.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>load(true)));return d}
+ function paint(){
+   const all=(got[key()]||[]).filter(x=>x.lovee?!Safe.hidesWho(x.who):Safe.shows(x.t,x.m)),known=!!got[key()],held=page.contains(document.activeElement)?document.activeElement.dataset.f||'':'',box=el('div','rkPage'),head=el('header','rkHead'),y=page.scrollTop;
+   head.append(el('h1','',T('ranking')));
+   if(tab==='trees'){
+     const s=el('span','rkSpan'),where=Sift.lands(()=>land,c=>{land=c;pages=1;load()});where.id='rkLand';where.dataset.f='land';s.setAttribute('role','group');s.setAttribute('aria-label',Sift.say('siftSpan','rankMore'));
+     s.append(...[['week',T('thisWeek')],['all',T('allTime')]].map(([k,t])=>{const b=button('',t,()=>{if(span===k)return;span=k;pages=1;load()});b.dataset.f='s '+k;b.setAttribute('aria-pressed',String(k===span));return b}));head.append(where,s)
+   }
+   const tabs=el('nav','rkTabs');tabs.ariaLabel=T('ranking');
+   tabs.append(...[['moments',T('moments')],['trees',T('trees')],['lovees',T('lovees')]].map(([k,t])=>{const b=button('',t,()=>{if(tab===k)return;tab=k;pages=1;field=person='';load()});b.dataset.f='t '+k;b.dataset.k=k;b.setAttribute('aria-pressed',String(k===tab));return b}));
+   box.append(head,tabs);
+   const tell=Sift.say(tab==='moments'?'sayRkMoments':tab==='lovees'?'sayRkLovees':span==='week'?'sayRkWeek':'sayRkTrees',tab==='lovees'?'byFollowers':tab==='trees'&&span==='week'?'thisWeeksTopTrees':'byHearts');if(tell)box.append(el('p','siftSay',tell));
+   if(tab==='moments'&&all.length){const c=chips(all);if(c)box.append(c)}
+   if(failed)box.append(trouble());
+   const list=all.filter(x=>(!field||inField(x,field))&&(!person||folk(x).includes(person))),book=leaf(list),shown=book.slice(0,pages).flat();
+   if(shown.length){
+     const top=el('div','rkTop3');top.dataset.n=Math.min(3,shown.length);top.append(...shown.slice(0,3).map(big));box.append(top);
+     if(shown.length>3){const o=el('div','rkRows');o.append(...shown.slice(3).map((x,i)=>line(x,i+3)));box.append(o)}
+     if(pages<book.length){const m=button('line rkMoreGo',T('showMore'),()=>{const n=shown.length;pages++;paint();page.querySelector('[data-f="rk '+n+'"]')?.focus({preventScroll:true})});m.dataset.f='more';box.append(m)}
+     else if(shown.length<4&&!field&&!person){const few=Sift.say('rkFew');if(few)box.append(el('p','rkFew',few))}
+   }else if(!failed)box.append(known?none():Object.assign(el('p','brNone',T('loadingDots')),{role:'status'}));
+   page.replaceChildren(box);page.scrollTop=y;
+   if(held)[...page.querySelectorAll('[data-f]')].find(b=>b.dataset.f===held)?.focus({preventScroll:true})
+ }
+ function none(){const d=el('div','rkNone'),i=el('img');i.src=LT.lemon('wave');i.alt='';d.setAttribute('role','status');const more=Sift.say(tab==='lovees'?'rkNoneLovees':tab==='trees'&&span==='week'?'rkNoneWeek':'rkNoneHearts');d.append(i,el('strong','',Sift.say('rkNone','noRank')));if(more)d.append(el('span','',more));return d}
+ // 못 읽으면 보이던 순위를 두고 다시 시도를 보인다. 같은 칸을 다시 고르면 있던 것을 먼저 보인다.
+ async function load(){
+   const own=++step,mark=turn,k=key();failed=false;paint();
+   try{await Safe.ready();const rows=await read();if(own!==step||mark!==turn)return;got[k]=rows}catch{if(own!==step||mark!==turn)return;failed=true}
+   paint()
+ }
+ return {draw(){++turn;pages=1;if(follow!==Store.nick){follow=Store.nick;got={}}document.title=T('ranking')+' · LoveTree';load()},drop(){++turn;Sift.close()},get tab(){return tab}}
+})();

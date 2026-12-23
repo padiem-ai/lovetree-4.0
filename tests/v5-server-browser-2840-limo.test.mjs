@@ -179,7 +179,7 @@ test('#3063 리모네 친구: 끌면 가장자리에 붙어 기억하고, 들여
         for (const e of document.querySelectorAll('button,a[href],input,textarea,select,iframe,#seeStage,#menu')) {
           if (e === b || b.contains(e) || !see(e)) continue;
           const x = e.getBoundingClientRect(), a = Math.max(0, Math.min(x.right, r.right) - Math.max(x.left, r.left)) * Math.max(0, Math.min(x.bottom, r.bottom) - Math.max(x.top, r.top));
-          if (a < 2 || !e.matches('iframe,#seeStage,#menu') && Math.min(x.width, x.height) >= 88 && a <= x.width * x.height * 0.3) continue;
+          if (a < 2 || !e.matches('iframe,#seeStage,#menu') && Math.min(x.width, x.height) >= 88 && a <= x.width * x.height * 0.3 && ![[0.5, 0.5], [0, 0.5], [1, 0.5], [0.5, 0], [0.5, 1]].some(([i, j]) => { const px = x.left + x.width * i, py = x.top + x.height * j; return px > r.left && px < r.right && py > r.top && py < r.bottom; })) continue;      // 큰 카드는 귀퉁이만
           // 다른 것 밑에 깔려 이미 보이지 않는 단추(고정된 메뉴 뒤로 굴러간 것)는 세지 않는다.
           const mx = Math.max(x.left, r.left) + 1, my = Math.max(x.top, r.top) + 1; b.style.pointerEvents = 'none'; const top = document.elementFromPoint(mx, my); b.style.pointerEvents = '';
           if (top && (top === e || e.contains(top))) out.push(e.id || e.className || e.tagName);

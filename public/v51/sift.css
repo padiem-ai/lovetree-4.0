@@ -1,0 +1,145 @@
+/* 러브트리 5.1 — 거르는 줄 · 보는 모양 다섯 · 멈춘 장면 네 컷 · 넓은 화면(#3063, 디자인 v7.3 sift.css). style.css · browse.css · people51.css · calm.css 뒤에 부른다 */
+/* ---------- 거르는 줄 ---------- */
+.sift{display:grid;gap:2px;width:100%;min-width:0}
+.siftTop,.siftLow{display:flex;align-items:center;gap:10px 16px;min-width:0}
+.siftLow[hidden],.siftDrop[hidden],.siftSay[hidden]{display:none}
+.siftFoot{display:flex;align-items:baseline;gap:4px 14px;min-width:0;padding:4px 0 2px}
+.siftSay{margin:0;font-size:14.5px;line-height:1.5;color:var(--soft);word-break:keep-all;overflow-wrap:anywhere}
+#moments .mmSort.siftSort,#treesPage #trSort .swap.siftSort,#loveesPage #lvSort .swap.siftSort{display:flex;flex:none;gap:6px;padding:0;border:0;background:none;border-radius:0}
+#moments .siftSort button,#treesPage #trSort .siftSort button,#loveesPage #lvSort .siftSort button{height:44px;min-width:44px;padding:0 8px;border-radius:0;font-size:18px;font-weight:700;letter-spacing:-.04em;white-space:nowrap;color:var(--soft);background:none;outline-offset:-3px}
+#moments .siftSort button:first-child,#treesPage #trSort .siftSort button:first-child,#loveesPage #lvSort .siftSort button:first-child{padding-left:0;text-align:left}
+#moments .siftSort button[aria-pressed=true],#treesPage #trSort .siftSort button[aria-pressed=true],#loveesPage #lvSort .siftSort button[aria-pressed=true]{color:var(--ink);font-weight:830;background:none}
+#treesPage #trSort.siftHost,#loveesPage #lvSort.siftHost{margin:0;flex:none}
+#moments .siftFind.siftFind,#treesPage .siftFind.siftFind,#loveesPage .siftFind.siftFind{flex:0 1 320px;order:0;width:auto;min-width:0;height:44px;min-height:44px;margin:0;padding:0 14px;border-radius:12px;border:0;background:var(--hush)}
+.siftFind.siftFind:focus-within{box-shadow:0 0 0 2px var(--ink)}
+.siftFind input{font-size:16px}
+.siftTop #mmRandom,.siftTop .barAction{flex:none;height:44px;min-height:44px;padding:0 18px;margin-left:auto;border:0;border-radius:12px;font-size:15px;font-weight:760;white-space:nowrap;color:#18181a;background:var(--brand,#ffe04d)}
+.siftTop .barAction:disabled{opacity:.5}
+.siftTop #mmRandom:hover{background:var(--brand,#ffe04d)}
+.siftDrops,.siftLooks{display:flex;align-items:center;gap:4px 18px;min-width:0}
+.siftDrop{display:inline-flex;align-items:center;gap:6px;flex:none;height:44px;min-width:44px;max-width:100%;padding:0;font-size:15.5px;font-weight:680;letter-spacing:-.03em;color:color-mix(in srgb,var(--ink) 74%,var(--bg));background:none;border-radius:0;white-space:nowrap}
+.siftDrop span{overflow:hidden;text-overflow:ellipsis}
+.siftDrop::after{content:"";flex:none;width:7px;height:7px;margin:-4px 2px 0 1px;border:solid currentColor;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
+.siftDrop:is(:hover,[aria-expanded=true],.on){color:var(--ink)}
+.siftDrop.on{font-weight:800}.siftDrop.on span{box-shadow:inset 0 -3px var(--brand,#ffe04d)}
+.siftLooks{margin-left:auto}
+/* [팔로우] 한 칸 단추: 거르는 줄의 오른쪽 끝 */
+#moments .siftLow .mmFol{flex:none;height:44px;min-height:44px;margin-left:auto;padding:0 14px;border:0;border-radius:12px;font-size:15px;font-weight:720;letter-spacing:-.03em;white-space:nowrap;background:var(--hush);color:var(--ink)}#moments .siftLow .mmFol[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.siftLooks button{flex:none;height:44px;min-width:44px;padding:0;font-size:15.5px;font-weight:680;letter-spacing:-.03em;color:var(--soft);background:none;border-radius:0;white-space:nowrap;outline-offset:-3px}
+.siftLooks button[aria-pressed=true]{color:var(--ink);font-weight:820;box-shadow:inset 0 -3px var(--ink)}
+.siftMenu{position:fixed;z-index:70;box-sizing:border-box;min-width:200px;max-width:calc(100vw - 20px);overflow:auto;padding:6px;border-radius:14px;background:var(--card);color:var(--ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 14%,transparent),0 14px 40px #0006;scrollbar-width:thin}
+.siftItem{display:flex;align-items:center;justify-content:space-between;gap:18px;width:100%;min-height:44px;padding:6px 12px;border-radius:9px;text-align:left;background:none;color:inherit;outline-offset:-3px}
+.siftItem b{font-size:15.5px;font-weight:680}.siftItem small{margin-left:auto;font-size:13.5px;color:var(--soft);font-variant-numeric:tabular-nums}
+.siftItem:hover{background:var(--hush)}
+.siftItem[aria-pressed=true] b{font-weight:840}
+.siftItem[aria-pressed=true]::after{content:"";flex:none;width:6px;height:11px;margin:-3px 4px 0 0;border:solid currentColor;border-width:0 2.2px 2.2px 0;transform:rotate(45deg)}
+.siftMenu.lands{width:264px;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+.siftList{overflow:auto;scrollbar-width:thin;min-height:0}.siftList p{margin:0;padding:12px;font-size:14.5px;color:var(--soft)}.siftList .line{height:44px;margin:0 12px 8px}
+.siftSeek{display:block}.siftSeek input{box-sizing:border-box;width:100%;height:44px;padding:0 12px;margin-bottom:6px;border:0;border-radius:9px;outline:0;font-size:16px;background:var(--hush);color:inherit}.siftSeek input:focus{box-shadow:inset 0 0 0 2px var(--ink)}
+/* ---------- 거르는 줄이 선 자리 ---------- */
+#moments>*{max-width:none}
+#moments .mmBar{padding:12px 0 10px}
+.sifted>:is(#trTop,#lvTop){position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%)}
+.sifted>#trTools{display:block;margin:0;padding:12px 0 10px}
+#loveesPage>.sift{padding:12px 0 10px}
+#treesPage #trCount{margin-left:auto}
+.listTrouble{grid-column:1/-1;flex-direction:column;gap:12px;min-height:0;padding:18px 0}
+/* ---------- 1 · 2 · 3 ---------- */
+.rk3{position:relative}
+.rkN{position:absolute;z-index:4;left:8px;top:20px;min-width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:#ffd93d;color:#1c1a10;font-size:19px;font-weight:900;letter-spacing:-.05em;box-shadow:0 0 0 2px #fff,0 4px 12px #0005;pointer-events:none}
+.mmCell>.rkN,.loveeCard2>.rkN{top:8px}
+.rkN[data-n="2"]{background:#dfe5ee}.rkN[data-n="3"]{background:#f4b98c}
+/* ---------- 트리: 즐겨찾기 별 ---------- */
+.trStar{position:absolute;z-index:3;right:2px;top:14px;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;background:none;color:#fff}
+.cover>.trStar{display:grid;width:44px}
+#treesPage .cardFollow::after{inset:-6px -4px}
+/* 그림의 원래 비율이 달라도(그림이 없을 때 유튜브가 주는 4:3 등) 카드 높이는 그대로다 */
+:is(#treesPage,#moments) .vCard .vPic{min-height:0}:is(#treesPage,#moments) .vCard .vPic img{position:absolute;inset:0}
+.trStar .icon{width:32px;height:32px;padding:6px;box-sizing:border-box;border-radius:50%;background:#15161acc;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.trStar[aria-pressed=true] .icon{color:#ffd93d;fill:currentColor}
+/* ---------- 트리: 보는 모양 ---------- */
+.trLook{padding:6px 0 30px;min-width:0}
+.trLook>.listTrouble{width:100%;column-span:all}
+.trLook.books{display:flex;flex-wrap:wrap;align-items:flex-end;gap:22px 5px}
+.spine{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;flex:none;width:56px;height:236px;padding:0 0 10px;overflow:hidden;border-radius:6px 6px 2px 2px;color:#221f14;background:#ffe143;box-shadow:inset -5px 0 #0000000f,0 5px 0 color-mix(in srgb,var(--ink) 16%,transparent);transition:transform .2s}
+.spine img{width:100%;height:56px;object-fit:cover;background:#26292a}
+.spine span{flex:1;min-height:0;max-width:44px;writing-mode:vertical-rl;overflow:hidden;font-size:15.5px;font-weight:760;letter-spacing:-.03em;line-height:1.3;text-align:left}
+.spine:is(:hover,:focus-visible){transform:translateY(-8px)}
+.spine[data-c="1"]{background:#ffd4d7}.spine[data-c="2"]{background:#e3dbff}.spine[data-c="3"]{background:#cedffd}.spine[data-c="4"]{background:#ffdbad}.spine[data-c="5"]{background:#ddefa1}.spine[data-c="6"]{background:#bfece7}
+.spine[data-h="1"]{height:252px}.spine[data-h="2"]{height:220px}.spine[data-h="3"]{height:244px}.spine[data-h="4"]{height:228px}
+.trLook.pins{columns:4 220px;column-gap:20px}
+.trLook.pins .cover{break-inside:avoid;margin:0 0 22px;padding:10px 10px 12px;border-radius:14px;background:var(--card)}
+.trLook.pins .vCard.pile .vPic{margin-top:0}.trLook.pins .vCard.pile .vPic:before,.trLook.pins .vCard.pile .vPic:after{content:none}
+.trLook.pins .cover:nth-child(3n+1) .vPic{aspect-ratio:4/3}.trLook.pins .cover:nth-child(4n+2) .vPic{aspect-ratio:1}
+.trLook.pins .trStar{right:12px;top:12px}.trLook.pins .rkN{top:18px;left:18px}
+.trLook.map{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:26px;align-items:start}
+.trLook.map>.listTrouble{grid-column:1/-1}
+.trMap{position:relative;overflow:hidden;height:min(calc(100dvh - 270px),36vw);min-height:300px;border-radius:18px;background:var(--hush);color:var(--ink)}
+.trInk,.trInk svg{position:absolute;inset:0;display:block;width:100%;height:100%}
+.mapPin{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;background:none;color:var(--ink);border-radius:50%}
+.mapPin i{position:absolute;left:50%;top:50%;width:var(--d,20px);height:var(--d,20px);translate:-50% -50%;border-radius:50%;background:var(--brand,#ffe04d);box-shadow:0 0 0 1.5px #1c1a10,0 0 0 calc(var(--d,20px)*.28) color-mix(in srgb,var(--brand,#ffe04d) 30%,transparent)}
+.mapPin b{position:absolute;left:50%;top:calc(50% + var(--d,20px)*.5 + 7px);translate:-50% 0;padding:2px 8px;border-radius:7px;background:var(--card);color:var(--ink);font-size:13.5px;font-weight:740;line-height:1.35;white-space:nowrap;pointer-events:none}
+.mapPin.up b{top:auto;bottom:calc(50% + var(--d,20px)*.5 + 7px)}
+.mapPin.east b{top:50%;translate:0 -50%;left:calc(50% + var(--d,20px)*.5 + 7px)}
+.mapPin.west b{top:50%;translate:0 -50%;left:auto;right:calc(50% + var(--d,20px)*.5 + 7px)}
+.mapPin.mute b{opacity:0}.mapPin.mute:is(:hover,:focus-visible) b{opacity:1}
+.mapPin:is(:hover,:focus-visible){z-index:4}.mapPin[aria-pressed=true]{z-index:3}
+.mapPin[aria-pressed=true] i{outline:2.5px solid var(--ink);outline-offset:3px}
+.trMapSide{display:grid;gap:22px;align-content:start;min-width:0}
+.trMapSide h2{margin:0;font-size:22px;font-weight:820;letter-spacing:-.045em}.trMapSide h2 small{margin-left:10px;font-size:14.5px;font-weight:600;letter-spacing:-.02em;color:var(--soft)}
+.trLook.ring{position:relative;display:grid;justify-items:center;gap:18px;overflow:hidden;padding-top:16px}
+.wheel{position:relative;width:100%;height:clamp(210px,40vh,440px);perspective:1200px;transform-style:preserve-3d;touch-action:pan-y}
+.wheel button{position:absolute;left:50%;top:50%;width:min(74%,calc(clamp(210px,40vh,440px)*1.56));aspect-ratio:16/9;padding:0;border-radius:18px;overflow:hidden;background:#26292a;box-shadow:0 18px 40px #0005;transition:transform .5s,opacity .4s}
+.wheel button.far{opacity:0;pointer-events:none}
+.wheel img{display:block;width:100%;height:100%;object-fit:cover}
+.ringGo{position:absolute;z-index:60;top:calc(16px + clamp(210px,40vh,440px)/2 - 24px);width:48px;height:48px;padding:0;border-radius:50%;font-size:26px;line-height:1;background:var(--card);color:var(--ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 16%,transparent)}
+.ringGo.prev{left:0}.ringGo.next{right:0}
+.ringCap{display:grid;gap:8px;width:min(420px,100%);text-align:center}.ringCap strong{font-size:21px;font-weight:800;letter-spacing:-.045em;overflow-wrap:anywhere}
+/* ---------- 러비: 그 러비가 멈춘 장면 네 컷. 상자는 없다 ---------- */
+#loveesPage #lvBody{grid-template-columns:repeat(auto-fill,minmax(min(100%,390px),1fr));gap:38px 30px}
+#loveesPage .loveeCard2{gap:4px;padding:0;border-radius:0;background:none;align-self:start}
+#loveesPage .loveeCard2>.lvStrip{order:-1;margin-bottom:6px}
+.loveeCovers.lvStrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;border-radius:12px;overflow:hidden}
+.lvStrip button{position:relative;min-width:0;min-height:44px;padding:0;aspect-ratio:3/4;overflow:hidden;border-radius:0;background:#1d1d22;outline-offset:-4px}
+.lvStrip.lvStrip button img{position:absolute;inset:0;display:block;width:100%;height:100%;aspect-ratio:auto;object-fit:cover;border-radius:0;transition:scale .35s}
+.lvStrip button:hover img{scale:1.06}
+.lvStrip[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}.lvStrip[data-n="3"] button{aspect-ratio:1}
+.lvStrip[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}.lvStrip[data-n="2"] button{aspect-ratio:3/2}
+.lvStrip[data-n="1"]{grid-template-columns:minmax(0,1fr)}.lvStrip[data-n="1"] button{aspect-ratio:3/1}
+#loveesPage .loveeTags{gap:4px 14px;margin:-6px 0 0 54px}
+#loveesPage .loveeTags span{padding:0;background:none;font-size:14.5px;font-weight:700;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--ink) 30%,transparent);text-underline-offset:4px}
+/* ---------- 넓은 화면: 메뉴는 가운데, 카드는 화면 끝까지 ---------- */
+/* 오른쪽 단추 묶음이 로고보다 넓은 만큼 메뉴 앞을 비워 화면 한가운데에 세운다. 빈자리는 모자라면 먼저 줄어 0 이 되므로 메뉴를 넘치게 하지 않는다. */
+@media(min-width:1000px){#homeTop #menu{justify-content:safe center}#homeTop #menu::before{content:"";flex:0 1 var(--menuPad,176px);min-width:0}.guest #homeTop #menu::before{flex-basis:var(--menuPad,206px)}}
+@media(min-width:1700px){
+ #moments #mmGrid.cardGrid,#treesPage #trBody.cardGrid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+ .trLook.pins{columns:auto 270px}.trLook.map{grid-template-columns:minmax(0,1fr) 420px}
+}
+@media(min-width:2300px){#moments #mmGrid.cardGrid,#treesPage #trBody.cardGrid{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}}
+@media(max-width:1000px){.trLook.map{grid-template-columns:minmax(0,1fr) 280px;gap:18px}#moments .siftFind.siftFind,#treesPage .siftFind.siftFind{flex:1 1 120px}}
+@media(max-width:760px){
+ .siftTop{flex-wrap:wrap;gap:4px 10px}
+ .siftTop>:is(.siftSort,.siftHost){flex:1 0 100%}
+ #moments .mmSort.siftSort{order:0;flex:1 0 100%}#moments .siftSort button{flex:none;padding:0 8px;font-size:17px}
+ #treesPage #trSort.siftHost{flex:1 0 100%}#treesPage #trSort .siftSort button,#loveesPage #lvSort .siftSort button{font-size:17px}
+ #moments .siftFind.siftFind,#treesPage .siftFind.siftFind,#loveesPage .siftFind.siftFind{order:1;flex:1 1 120px}
+ .siftTop #mmRandom,.siftTop .barAction{order:2;padding:0 14px;font-size:14.5px}
+ .siftLow{flex-wrap:wrap;gap:0 16px}
+ .siftDrops{gap:0 16px;flex-wrap:wrap}.siftDrop{font-size:15px}
+ .siftLooks{flex:1 0 100%;margin:0;gap:0 6px;justify-content:space-between;flex-wrap:wrap}.siftLooks button{font-size:15px}
+ .siftFoot{padding:2px 0 0}.siftSay{font-size:14px}
+ #moments .mmBar{position:static;padding:4px 0 10px}
+ .sifted>#trTools,#loveesPage>.sift{padding:4px 0 10px}
+ #loveesPage #lvBody{gap:28px}
+ .rkN{left:6px;top:18px;min-width:30px;height:30px;font-size:17px;border-radius:10px}.mmCell>.rkN,.loveeCard2>.rkN{top:6px}
+ .trLook.books{gap:18px 4px}
+ .trLook.pins{columns:2 130px;column-gap:12px}.trLook.pins .cover{padding:8px 8px 10px;margin-bottom:12px}
+ .trLook.pins .trStar{right:8px;top:8px}.trLook.pins .rkN{left:14px;top:14px}
+ .wheel{height:56vw}.ringGo{top:calc(16px + 28vw - 24px)}
+ .trLook.map{grid-template-columns:minmax(0,1fr)}.trMap{height:62vw;min-height:210px}.mapPin b{font-size:12.5px}
+ .trMapSide{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}.trMapSide>:is(h2,.brNone){grid-column:1/-1}
+}
+@media(max-height:600px){#moments .mmBar{position:static}.trMap{min-height:200px}}
+@media(prefers-reduced-motion:reduce){.lvStrip.lvStrip button img,.wheel button,.spine{transition:none}}
+/* ---------- 휴대폰: 순위는 [트리] 안의 큰 글씨 탭에 있다 ---------- */
+@media(max-width:760px){#menu [data-do=rank]{display:none}#lookTabs{overflow-x:auto;scrollbar-width:none}}

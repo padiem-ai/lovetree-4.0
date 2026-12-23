@@ -79,17 +79,19 @@ function under(x, y) {
   for (let p = e; p; p = p.getRootNode().host) { const b = p.closest(TOUCH); if (b) return b; }
   return e && getComputedStyle(e).cursor === 'pointer' ? e : null;
 }
-// 큰 카드의 귀퉁이만 덮는 것은 괜찮다(카드는 다른 데를 누르면 열린다). 작은 단추 · 글 쓰는 칸 · 재생기는 조금도 덮지 않는다.
+// 큰 카드는 귀퉁이만 덮을 수 있다. 가운데와 네 변의 한가운데는 늘 눌린다. 작은 단추 · 글 쓰는 칸 · 재생기는 조금도 덮지 않는다.
 function free(x, y, s, players) {
   const me = rectAt(x, y, s);
   if (players.some((r) => cross(me, r, 6))) return false;
-  const seen = new Set(), n = Math.max(3, Math.ceil(s / 14));
+  const seen = new Set(), n = Math.ceil((s + 10) / 11);      // 작은 단추의 넓힌 누름 칸에도 걸치지 않게 사방 5px 을 더 본다
   for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
-    const b = under(x + 1 + (s - 2) * i / n, y + 1 + (s - 2) * j / n);
+    const b = under(x - 5 + (s + 10) * i / n, y - 5 + (s + 10) * j / n);
     if (!b || seen.has(b)) continue;
     seen.add(b);
     const r = b.getBoundingClientRect(), a = Math.max(0, Math.min(me.right, r.right) - Math.max(x, r.left)) * Math.max(0, Math.min(me.bottom, r.bottom) - Math.max(y, r.top));
     if (b.matches('iframe,video,input,textarea,select') || Math.min(r.width, r.height) < 88 || a > r.width * r.height * 0.28) return false;
+    const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+    if ([[cx, cy], [r.left, cy], [r.right, cy], [cx, r.top], [cx, r.bottom]].some(([px, py]) => px > x - 6 && px < me.right + 6 && py > y - 6 && py < me.bottom + 6)) return false;
   }
   return true;
 }
@@ -132,19 +134,18 @@ function settle() {
 }
 // 화면이 바뀌면 다시 본다. 아무리 자주 바뀌어도 0.4초에 한 번만.
 // 그사이 앉은 자리에 단추나 재생기가 새로 나왔으면 먼저 숨고, 그다음에 새 자리를 찾는다.
-let peek = 0;
+let peek = 0, more1 = false;
 function clear() {
-  peek = 0; if (ball.hidden || drag) return;
   const r = ball.getBoundingClientRect(); host.classList.add('probe');
   try { if (busy() || !free(r.left, r.top, r.width, films())) ball.hidden = true; } finally { host.classList.remove('probe'); }
 }
-const soon = (ms = 120) => { if (!peek && !ball.hidden) peek = setTimeout(clear, 60); if (!timer) timer = setTimeout(settle, Math.max(ms, 400 - (performance.now() - last))); };
-new MutationObserver((list) => { if (list.some((m) => !host.contains(m.target))) soon(); }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
+const glance = () => { if (!ball.hidden && !drag && !peek) { clear(); peek = requestAnimationFrame(() => { peek = 0; if (more1) { more1 = false; glance(); } }); } else if (peek) more1 = true; };      // 바뀐 바로 그때 한 번, 그다음은 그림 한 장에 한 번만
+const soon = (ms = 120) => { if (!timer) timer = setTimeout(settle, Math.max(ms, 400 - (performance.now() - last))); };
+new MutationObserver((list) => { if (list.some((m) => !host.contains(m.target))) { glance(); soon(); } }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
 new MutationObserver(() => soon()).observe(root, { attributes: true, attributeFilter: ['class'] });
-addEventListener('resize', () => soon(0)); addEventListener('popstate', () => soon(0)); document.addEventListener('click', () => soon(250), true); document.addEventListener('load', () => soon(), true);
+addEventListener('resize', () => { if (!drag) ball.hidden = true; soon(0); }); addEventListener('popstate', () => soon(0)); document.addEventListener('click', () => soon(250), true); document.addEventListener('load', () => soon(), true);
 document.addEventListener('scroll', () => {
-  // 굴러온 재생기 위에 잠깐이라도 얹히지 않는다.
-  if (!ball.hidden && !drag) { const r = ball.getBoundingClientRect(); if (films().some((f) => cross(r, f, 4))) ball.hidden = true; }
+  glance();      // 굴러온 단추나 재생기 위에 얹히지 않는다
   clearTimeout(timer); timer = setTimeout(settle, 160);
 }, { capture: true, passive: true });
 

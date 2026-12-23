@@ -52,6 +52,8 @@ body:has(#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#
 :is(#limoBox,#askBox):is([data-seat=left],[data-seat=right]){top:0;bottom:0;width:380px;height:auto;border-radius:0;box-shadow:none}
 :is(#limoBox,#askBox)[data-seat=right]{right:0;left:auto;border-left:1px solid var(--line)}:is(#limoBox,#askBox)[data-seat=left]{left:0;right:auto;border-right:1px solid var(--line)}
 [data-limo-side=right] :is(#myhome,#homeTop){right:380px}[data-limo-side=left] :is(#myhome,#homeTop){left:380px}
+/* 메뉴를 창 한가운데에 세우는 앞 여백(sift.css)은 창 전체 폭으로 잰 것이라, 비켜선 동안에는 두지 않는다. */
+[data-limo-side] #homeTop #menu::before{width:0;flex-basis:0}
 [data-limo-side] #treePage:not(.wide,.held,.solo,.folded) #see{width:min(calc((100vw - 380px)*.54),calc((100dvh - 326px)*16/9));min-width:0}
 [data-limo-side] :is(#seeFoot,#seeActs){flex-wrap:wrap}[data-limo-side] #seeWords{flex:1 1 180px}
 @media(max-width:760px) and (orientation:portrait){
