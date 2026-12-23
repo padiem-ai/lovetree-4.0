@@ -244,6 +244,25 @@ test('#3063 이야기책 재생: 5초쯤에 넘어가고, 멈추면 넘어가지
   assert.deepEqual(g.errors, []);
 });
 
+test('#3063 나의 공간에서 보낸 이야기책 목록을 연다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, go = p.locator('#spStory'), shots = process.env.LT_STORY_SHOTS;
+  // 트리가 하나도 없어도 단추가 있고, 보낸 책이 없으면 없다고 한다
+  await dev.go('/v51/space'); await go.waitFor({ timeout: 20000 }); assert.equal(await go.innerText(), '보낸 이야기책'); await go.click(); await step(p, '보낸 이야기책');
+  assert.match(await text(p, '#storyMake'), /아직 보낸 이야기책이 없어요/); await p.keyboard.press('Escape');
+  await fakeBook(server, 1); await plant(dev);
+  for (const width of [360, 390, 768, 1366]) {
+    await p.setViewportSize({ width, height: 800 }); await dev.go('/v51/space'); await go.waitFor({ timeout: 20000 });
+    if (shots) await p.screenshot({ path: shots + '/' + width + '-space.png' });
+    const box = await go.boundingBox(); assert.ok(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= width, width + ' ' + JSON.stringify(box));
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ' 넘침');
+    const hits = await p.evaluate(auditHitOwners, { within: '#spMe' }); assert.deepEqual([hits.small, hits.misses], [[], []], width + ' 누름 칸');
+    await go.click(); await p.locator('.sbSent').first().waitFor(); assert.equal(await p.locator('.sbSent').count(), 1);
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('storyMake').open && document.activeElement?.id === 'spStory');
+  }
+  assert.deepEqual(dev.errors, []);
+});
+
 // 글자 대비 4.5(큰 글자 3): 바탕이 비치면 겹쳐 셈한다. 그림 위 번호표는 제 바탕이 있다.
 const faint = (p, sel) => p.evaluate((sel) => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 1; const c = cv.getContext('2d', { willReadFrequently: true });
