@@ -13,7 +13,7 @@ const makeSeatPlayer=(slot,opts)=>{
 };
 // 순간의 댓글을 읽어 둔다. 다음 순간 것은 미리 한 번 읽어 둔다(영상은 미리 틀지 않는다).
 const Talk=(()=>{
- const ahead=new Map(),id=(t,m)=>t+' '+m;
+ const ahead=new Map(),id=(t,m)=>t+' '+m+' '+(typeof Safe==='object'?Safe.rev:0);      // 차단이 바뀌면 미리 읽어 둔 댓글을 쓰지 않는다
  const read=(t,m)=>account.comments(t,m,{includeDeleted:true});
  return {
    ready(t,m){const k=id(t,m);if(!ahead.has(k))ahead.set(k,read(t,m).catch(()=>null))},
@@ -298,10 +298,42 @@ const TreePage=(()=>{
    return {...tree,moments:tree.moments.filter(m=>fresh.has(m.momentKey)).map(m=>({...m,...fresh.get(m.momentKey)}))}
  }
  // at: 몇 번째(숫자) 또는 순간 번호(글자). 주지 않으면 보던 순간에 그대로 있는다.
- async function open(next,{at:to,play=false,mute=false,wear:look='',comment:focus=''}={}){
-   if(typeof Safe==='object')await Safe.ready();
-   const mark=++turn,same=next===src&&!!tree,found=same&&tried?tree:await read(next,same);
+ // #3063: 안전 목록(안 보기 · 차단)이 늦어도 트리 화면은 먼저 뜬다. 내 트리는 기다리지 않고 바로 그린다.
+ // 남의 트리는 가린 것인지 알기 전에는 이름도 내용도 그리지 않고 확인하는 중이라고만 알린다. 목록을 못 읽은 때도 같다.
+ const theirs=t=>typeof Safe==='object'&&!!t?.key&&!t.mine&&!t.mix&&!t.shelf;
+ const unhid=t=>theirs(t)?{...t,moments:t.moments.filter(m=>!Safe.hidesMoment(m.momentKey))}:t;
+ function hold(state,again){
+   const page=$('treePage');let box=$('treeHold');page.classList.toggle('holding',!!state);
+   if(!state){box?.remove();return}
+   if(!box){box=LT.el('section');box.id='treeHold';box.setAttribute('role','status');page.prepend(box)}
+   box.replaceChildren(LT.el('p','',T(state==='fail'?'sfCheckFailed':'sfChecking')));
+   const acts=LT.el('div');if(state==='fail')acts.append(LT.button('yes small',T('loadFailedRetry'),()=>{hold('wait');again()}));
+   acts.append(LT.button('line small',T('goBack'),()=>$('treeBack').click()));box.append(acts)
+ }
+ async function cleared(mark,again){
+   if(Safe.known)return true;
+   await Promise.race([Safe.ready(),new Promise(r=>setTimeout(r,1200))]);
+   if(mark!==turn)return false;if(Safe.known)return true;
+   wipe();hold('wait');await Safe.ready();      // 앞에서 못 읽었으면 여기서 한 번 더 읽는다
+   if(mark!==turn)return false;if(Safe.known)return true;
+   hold('fail',again);return false
+ }
+ async function open(next,opt={}){
+   const {at:to,play=false,mute=false,wear:look='',comment:focus=''}=opt,mark=++turn;
+   if(typeof Safe==='object')void Safe.ready();
+   let same=next===src&&!!tree,found=same&&tried?tree:await read(next,same);
    if(mark!==turn)return;
+   if(theirs(found)&&found.moments.length){
+     if(!await cleared(mark,()=>void open(next,opt)))return;
+     same=same&&!!tree;
+     const shutOut=(text,act)=>{LT.toast(text,act);LT.swap('/')};
+     if(found.barred||Safe.hidesWho(found.who)){shutOut(T('loShut'),[T('loMenu'),()=>Mine.open()]);return}
+     const showAgain=show=>[T('sfShowAgain'),async()=>{try{await show()}catch{LT.toast(T('pleaseTryAgain'));return}LT.go(next,opt)}];
+     if(Safe.hidesTree(found.key)){shutOut(T('sfStillHidden'),showAgain(()=>Safe.showTree(found.key)));return}
+     const all=found;found=unhid(found);
+     if(!found.moments.length){shutOut(T('sfStillHidden'),showAgain(()=>Safe.showMoment(all.moments[0].momentKey)));return}
+   }
+   hold('');
    if(!found?.moments.length){
     // #3000 묶음 F: 공유가 취소(410)·비공개(403)·없음(404)이면 일반 안내 대신 '취소된 공유' 안내를 보여 준다.
     const k0=new URLSearchParams(next.split('?')[1]||'').get('t')||'';
@@ -317,10 +349,6 @@ const TreePage=(()=>{
    src=next;tree=found;
    if(typeof focus==='string'&&focus){talkFocus=focus;talkFocused='';talkFocusScrolled=false;side='talk'}
    else if(!same){talkFocus='';talkFocused='';talkFocusScrolled=false}
-   if(typeof Safe==='object'&&!tree.mine&&!tree.mix&&tree.key&&Safe.hidesTree(tree.key)){
-    LT.toast(T('sfStillHidden'),[T('sfShowAgain'),async()=>{try{await Safe.showTree(tree.key)}catch{}open(next)}]);
-    LT.swap('/');return
-   }
    naming(false);frame();setBig(!!history.state?.big);Detail.show(!!history.state?.map&&mapped());applyView();suggestLandscape();
    const mark2=same?'':new URLSearchParams(next.split('?')[1]).get('m'),goal=typeof to==='string'?index(to):typeof to==='number'?to:mark2?index(mark2):-1;
    const goalAt=clamp(goal,0,tree.moments.length-1),pend=typeof Safe==='object'&&typeof Safe.pending==='function'?Safe.pending():null;
@@ -340,7 +368,7 @@ const TreePage=(()=>{
    }
  }
  async function refresh(){
-   const mark=++turn,stay=now().momentKey;await flush();const found=await read(src,true);
+   const mark=++turn,stay=now().momentKey;await flush();const found=unhid(await read(src,true));
    if(mark!==turn||!found?.moments.length)return;
    tried=false;tree=found;at=Math.max(0,index(stay));frame();paint()
  }
@@ -864,9 +892,12 @@ function commentHeadFor(r){
    const keepUndo=[...$('sidePanel').children].filter(n=>n.classList?.contains('community-comment-undo'));
    $('sidePanel').replaceChildren(head,list,...keepUndo)
  }
+ let talkRev=0;
  async function talks(){
    const key=spot(),moment=now().momentKey;
    if(!key)return;
+   // 방금 차단했으면 새 목록이 오기 전에도 그 사람의 댓글을 그리지 않는다(이름 없는 사람은 누구인지 몰라 함께 비운다).
+   if(typeof Safe==='object'&&talkRev!==Safe.rev){talkRev=Safe.rev;rows=rows.filter(r=>r.mine||r.authorHandle&&!Safe.hidesWho(r.authorHandle));Band.clear()}
    talkLoading=true;talkFailed=false;if(side==='talk')drawSide();
    try{
      const got=await Talk.rows(key,moment);
@@ -1151,9 +1182,11 @@ function commentHeadFor(r){
    const card=$('treeShape').querySelector('[data-pick][aria-pressed=true]')||$('treeShape').lime?.el.querySelector('[data-pick][aria-pressed=true]');
    card?.animate([{filter:'brightness(1)',scale:1},{filter:'brightness(1.7)',scale:1.12},{filter:'brightness(1)',scale:1}],{duration:620,iterations:3,easing:'ease-in-out'})
  },700);
+ // 열린 트리를 화면과 기억에서 비운다.
+ function wipe(){tried=false;Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true}
  return {open,refresh,can,change,look,feel,twinkle,play:key=>{const i=index(key);if(i>=0)pick(i)},repaint:()=>{if(tree)paint()},
    rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0)pick(i,false)},get tried(){return tried},
-   drop(){++turn;tried=false;Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true},
+   drop(){++turn;hold('');wipe()},
    escape(){if(popped)popUp(false,true);else if(!$('momentMenu').hidden)$('momentMenu').hidden=true;else if(!$('shapeMenu').hidden)fold();else if(Detail.open)full(false);else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(cast()?.grown)cast().grow(false);else if($('treeShape').lime?.box.isConnected&&$('treeShape').lime.el.esc?.());else if(big)toggleBig()},
    find:key=>tree?.moments.find(m=>m.momentKey===key)||null,
    spot:key=>{const m=tree?.moments.find(x=>x.momentKey===key);return m?spot(m):''},seek:t=>{if(screen.on)screen.seek(Math.max(0,t))},setAnniversary,get time(){return screen.time},

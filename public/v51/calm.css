@@ -38,6 +38,7 @@
  #myhome:not(.guest) #homeTop #brandHint::before{top:16px;left:-4px}
  /* 말풍선은 판 단추 위에 겹쳐 선다. 자리는 남겨 두어, 말풍선이 사라질 때 옆 단추가 밀리지 않는다. */
  #myhome:not(.guest) #homeTop:has(#brandHint) .verOpen{visibility:hidden}
+ #myhome:not(.guest) #homeTop:has(#brandHint) .logo>a{visibility:hidden}
  #homeTop #aiGo{padding:0 8px}
  /* ---------- 아래 메뉴 다섯 ---------- */
  #menu{z-index:5;height:var(--foot);background:var(--bg);border-top:1px solid var(--rule)}

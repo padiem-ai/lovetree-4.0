@@ -70,6 +70,7 @@ main{display:block}
 #family .buddy:is(:nth-child(3),:nth-child(4)){translate:0 -.09em}
 #family .lemon{filter:drop-shadow(0 8px 8px #08061130)}
 #hello .intro h1{position:relative;font-size:var(--size);letter-spacing:-.068em;word-spacing:.01em;line-height:1.11;font-weight:870;white-space:nowrap}
+#hello .intro h1.wrap{white-space:normal;line-height:1.06}
 #hello h1:after{content:"";position:absolute;top:96%;left:48.5%;width:24%;height:.21em;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20202%2020%22%3E%3Cpath%20fill%3D%22%23ffde49%22%20d%3D%22M3%2016Q68%20-7%20191%207Q205%209%20193%2013Q100%205%2018%2019Q0%2022%203%2016Z%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat;rotate:-2deg}
 #hello h1 span{position:relative;color:var(--lemon)}
 #hello h1 span:after{content:"";position:absolute;bottom:.395em;left:.09em;width:.16em;height:.092em;border-radius:100% 0 95% 0;rotate:-9deg;background:#92cb68}

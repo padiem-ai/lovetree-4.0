@@ -163,3 +163,10 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 .talks .talkErr{flex-basis:100%;margin:0;font-size:13px;font-weight:600;color:var(--pink)}
 .talks .talkEdited{display:inline;margin-left:4px;font-size:13px;font-weight:640;color:var(--soft)}
 .talks li.talkFocus{outline:2px solid var(--pink);outline-offset:-2px;border-radius:10px;background:color-mix(in srgb,var(--pink) 8%,transparent)}
+/* #3063: 가려 둔 트리인지 확인하는 동안(또는 확인하지 못한 동안) 트리의 이름도 내용도 두지 않는다 */
+#treePage.holding>:not(#treeHold){display:none!important}
+#treePage.holding{display:block}
+#treeHold{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:min(60vh,420px);padding:24px 16px;text-align:center}
+#treeHold p{margin:0;max-width:30ch;font-size:18px;line-height:1.5;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+#treeHold div{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+#treeHold button{min-width:44px;min-height:44px}

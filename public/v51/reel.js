@@ -109,7 +109,7 @@ const Reel=(()=>{
    const x=now(),ul=LT.el('ul','talks'),form=LT.el('form','line2'),input=LT.el('input');
    input.id='rlSay';input.maxLength=1000;input.placeholder=T('comment');input.ariaLabel=T('comment');input.autocomplete='off';input.readOnly=!Store.nick;input.onclick=()=>{if(!Store.nick)enter()};
    form.append(input,LT.el('button','yes small',T('post2')));if(!slide('talk',T('comment'),ul,form))return;
-   let rows=[];
+   let rows=[],rev=typeof Safe==='object'?Safe.rev:0;
    const expanded=new Set();
    const hide=r=>typeof Safe==='object'&&Safe.hidesComment(r.id);
    const threadsOf=list=>{
@@ -201,7 +201,11 @@ const Reel=(()=>{
      if(r.canEdit===true||(r.mine&&r.canEdit!==false))acts.append(actBtn(T('editWord'),()=>startEdit(li,r),'talkAct talkEdit'));
      if(r.canDelete===true||(r.mine&&r.canDelete!==false))acts.append(LT.button('plain',T('delete'),()=>erase(r)));
      if(acts.children.length)li.append(acts);
-     if(typeof Safe==='object')Safe.comment(li,{...r,momentId:x.m.momentKey},()=>Safe.shows(x.t,x.m)?read().then(rr=>{rows=rr;draw()}).catch(()=>{}):gone());
+     if(typeof Safe==='object')Safe.comment(li,{...r,momentId:x.m.momentKey},()=>{
+       if(!Safe.shows(x.t,x.m))return gone();
+       if(rev!==Safe.rev){rev=Safe.rev;rows=rows.filter(v=>v.mine||v.authorHandle&&!Safe.hidesWho(v.authorHandle));draw()}      // 방금 차단한 사람의 댓글은 새 목록을 기다리지 않고 뺀다
+       read().then(rr=>{rows=rr;draw()}).catch(()=>{})
+     });
      return li
    };
    function draw(){
