@@ -1269,7 +1269,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 �
       await dev.p.locator('#shapeMenu button').nth(i).click();
       await dev.p.waitForTimeout(180);
       // 보기가 정말 그려졌는가: 보이는 순간 칸(카드·그림·책)이 하나 이상(그림자 뿌리 안까지 센다). /v5/ 시험의 innerHTML 길이 판정 대신이다.
-      const got = await dev.p.evaluate(() => { const h = document.getElementById('treeShape'), r = h.querySelector('.limeBox')?.shadowRoot; const els = [...h.querySelectorAll('[data-pick], img, .book-slot'), ...(r ? r.querySelectorAll('[data-pick], img, .book-slot') : [])]; return { seen: els.filter((e) => { const b = e.getBoundingClientRect(); return b.width > 4 && b.height > 4; }).length, overflow: document.documentElement.scrollWidth - innerWidth }; });
+      const got = await dev.p.evaluate(() => { const h = document.getElementById('treeShape'), r = h.querySelector('.limeBox')?.shadowRoot; const els = [...h.querySelectorAll('[data-pick], img, .book-slot'), ...(r ? r.querySelectorAll('[data-pick], img, .book-slot, .jacket') : [])]; return { seen: els.filter((e) => { const b = e.getBoundingClientRect(); return b.width > 4 && b.height > 4; }).length, overflow: document.documentElement.scrollWidth - innerWidth }; });
       assert.ok(got.seen >= 1 && got.overflow <= 1, width + ': ' + menu.items[i].text + ' 가 그려진다(보이는 순간 ' + got.seen + ', 넘침 ' + got.overflow + ')');
     }
     // 2) 회전 카드: 작은 판 → [전체 보기] 에서 재생기가 카드 안에 앉아 소리 없이 돈다. 넘겨도 카드 안, 닫으면 왼쪽 칸에서 같은 순간
