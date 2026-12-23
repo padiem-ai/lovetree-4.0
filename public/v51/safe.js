@@ -100,8 +100,8 @@ const Safe=(()=>{
   const reportTitle={tree:T('sfReport_tree'),moment:T('sfReport_moment'),comment:T('sfReport_comment'),lovee:T('sfReport_lovee')}[x.kind]||T('sfReportBlock');
   d.replaceChildren(head(reportTitle,()=>first(x)),box)
  }
- async function hide(kind,id){
-  await send('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),'PUT',{title:'',at:Date.now()});
+ async function hide(kind,id,title=''){
+  await send('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),'PUT',{title:String(title||'').trim().slice(0,120),at:Date.now()});
   if(kind==='tree')hides.tree.add(id);
   else if(kind==='moment')hides.moment.add(id);
   else if(kind==='owner')hides.owner.add(whoOf(id));
@@ -124,9 +124,9 @@ const Safe=(()=>{
    else if(x.kind==='comment')await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/moments/'+encodeURIComponent(x.momentId)+'/comments/'+encodeURIComponent(x.commentId)+'/report','POST',{reason:code==='other'?note:code});
    else await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/report','POST',{reason:code==='other'?note:code});
    if(x.kind==='comment'){comments.add(x.commentId);saveComments()}
-   else if(x.kind==='moment')await hide('moment',x.momentId);
+   else if(x.kind==='moment')await hide('moment',x.momentId,x.text);
    else{
-    await hide('tree',x.shareId);
+    await hide('tree',x.shareId,x.text);
     if(x.kind==='lovee'&&x.who)await hide('owner',x.who);
    }
   }catch(e){oops(e);return}

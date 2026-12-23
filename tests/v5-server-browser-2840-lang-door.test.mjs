@@ -1447,6 +1447,7 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   assert.equal(reports()[0].reason, 'copyright');
   const hid = await api(a.p, '/api/community/me/viewer-hides', 'GET');
   assert.ok((hid.data.items || []).some((it) => it.kind === 'tree' && it.id === share('B')), '신고한 트리를 신고한 사람에게 가린다');
+  assert.equal((hid.data.items || []).find((it) => it.kind === 'tree' && it.id === share('B'))?.title, 'tree b', '안 보기 목록에 트리 제목을 함께 적는다');
   await a.p.locator('#toast button').click();
   await a.p.waitForFunction((id) => location.pathname.endsWith('/tree') && new URLSearchParams(location.search).get('t') === id, share('B'), { timeout: 10000 });
   const hid2 = await api(a.p, '/api/community/me/viewer-hides', 'GET');
@@ -1475,6 +1476,10 @@ test('#3094 신고·차단: 트리·댓글·순간·러비, 여섯 이유, 가�
   await a.p.locator('#safe .sfGo').click();
   await a.p.waitForFunction(() => document.getElementById('toast').textContent.includes('취소되지 않아요'), null, { timeout: 10000 });
   assert.ok(reports().some((r) => String(r.reason || '').includes('hate')), '순간 신고');
+  await a.p.locator('#meGo').click(); await a.p.locator('#rtMenuHides').click();
+  await a.p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 1, null, { timeout: 8000 });
+  assert.equal(await a.p.locator('#rightsDialog .rtHideRow b').first().textContent(), 'one b', '안 보기 목록에 순간 제목이 보인다(제목 없음이 아니다)');
+  await a.p.keyboard.press('Escape');
   await a.go('/v51/tree?t=treea');
   await a.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.mine === true, null, { timeout: 20000 });
   assert.equal(await a.p.locator('#safeTree').isHidden(), true, '내 트리에는 신고 단추가 없다');
