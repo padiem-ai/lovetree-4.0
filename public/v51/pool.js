@@ -20,15 +20,20 @@ const Pool=(()=>{
  // 한꺼번에 여섯까지만 묻는다.
  async function each(rows,fn,size=6){let i=0;await Promise.all(Array.from({length:Math.min(size,rows.length)},async()=>{while(i<rows.length)await fn(rows[i++])}))}
  const live=()=>ServerApi.mode()==='server';
+ const synth=key=>{let h=2166136261;for(let i=0;i<String(key).length;i++){h^=String(key).charCodeAt(i);h=Math.imul(h,16777619)}return 'n'+((h>>>0).toString(36).padStart(10,'0').slice(-10))};
  function moment(it){
+   if(!VIDEO.test(it?.videoId||'')){
+    const raw=typeof it?.url==='string'?it.url.trim():'',safe=raw&&/^https?:\/\//i.test(raw)&&new URL(raw,'https://lovetree.invalid').pathname.startsWith('/api/media/')===false?raw:'',thumb=typeof it?.thumbnail==='string'&&/^https?:\/\//i.test(it.thumbnail)?it.thumbnail:'';
+    return {momentKey:String(it?.id),id:synth(String(it?.id)),kind:String(it?.kind||'text'),url:safe,openUrl:safe,site:(()=>{try{return new URL(safe).hostname.replace(/^www\./,'')}catch{return ''}})(),poster:thumb,start:0,hit:0,end:0,whole:true,out:false,note:cut(it?.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it?.title,64),comments:0,likes:0,liked:false}
+   }
    const s=Number.isInteger(it.startSeconds)?it.startSeconds:null,n=Number.isInteger(it.endSeconds)?it.endSeconds:null,whole=s===null&&n===null,start=whole?0:s??0;
-   return {momentKey:String(it.id),id:it.videoId,start,hit:start,end:whole?0:n!==null&&n>start?n:start+60,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false}
+   return {momentKey:String(it.id),id:it.videoId,start,hit:start,end:whole?0:n!==null&&n>start?n:start+60,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,at:Date.parse(it.createdAt||'')||0}      // #3063: 담은 때(공개 사본의 createdAt). 옛 서버면 0
  }
  // 공개 순간 → 트리로 묶는다
  function group(items){
    const by=new Map();
    for(const it of Array.isArray(items)?items:[]){
-     if(!VIDEO.test(it?.videoId||'')||!SHARE.test(it.shareId||''))continue;
+     if(!SHARE.test(it?.shareId||'')||(!VIDEO.test(it?.videoId||'')&&!it?.kind))continue;
      if(!by.has(it.shareId))by.set(it.shareId,{key:it.shareId,name:cut(it.treeTitle,64)||T('lovetree'),who:it.owner?.handle||'',characterId:'wave',moments:[]});
      const t=by.get(it.shareId),m=moment(it);if(!t.moments.some(x=>x.momentKey===m.momentKey)&&Safe.shows(t,m))t.moments.push(m)
    }
@@ -62,6 +67,13 @@ const Pool=(()=>{
    for(const m of t.moments){const s=by.get(m.momentKey);if(s){m.likes=count(s.hearts);m.comments=count(s.comments);m.liked=!!s.hearted}}
    t.counted=true;return t
  }
+ // #3063 서버 순위 수: 순간의 마음(전체·오늘·이번 주), 트리의 오늘 표, 러비의 기간별 팔로워. 지어내지 않고 서버가 준 것만 돌려준다.
+ // 길이 없는 옛 서버면 404·400 오류를 그대로 올려 보낸다(status 를 단다).
+ async function ranks(kind,span){
+   if(!live())return []
+   const got=await ask('/api/community/ranks?kind='+encodeURIComponent(kind)+'&span='+encodeURIComponent(span))
+   return Array.isArray(got?.items)?got.items:[]
+ }
  const feed=q=>live()?ask('/api/public/moments?orientation=all&'+q).then(got=>group(got?.items)):Promise.resolve([]);
  const whole=key=>feed('limit=30&shareId='+encodeURIComponent(key)).then(l=>l.find(t=>t.key===key)||null);
  async function inLand(land){const l=await feed('limit=30&region='+encodeURIComponent(land.toLowerCase()));await each(l,t=>hearts(t).catch(()=>t));return l}
@@ -87,5 +99,5 @@ const Pool=(()=>{
  let stars=new Set();
  async function favorites(){if(!live()||!Store.nick)return stars=new Set();const got=await send('/api/community/me/favorites');return stars=new Set((Array.isArray(got?.shareIds)?got.shareIds:[]).filter(x=>SHARE.test(x)))}
  async function star(key,on){await send('/api/community/shares/'+encodeURIComponent(key)+'/favorite',on?'PUT':'DELETE');on?stars.add(key):stars.delete(key);held.clear()}
- return {shares,lands,hearts,each,whole,inLand,byOwner,loved,people,favorites,star,starred:key=>stars.has(key),get stars(){return [...stars]},live}
+ return {shares,lands,hearts,each,whole,inLand,byOwner,loved,ranks,people,favorites,star,starred:key=>stars.has(key),get stars(){return [...stars]},live}
 })();

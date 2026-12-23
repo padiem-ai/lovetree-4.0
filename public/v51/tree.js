@@ -147,6 +147,7 @@ const TreePage=(()=>{
    // 댓글을 쓰는 동안에는 다음 순간으로 넘기지 않는다.
    end(){if((auto||popped||Detail.open||$('treePage').classList.contains('bigStage'))&&!writing()){if(Detail.open||nook())queueMicrotask(ahead);else ahead()}else screen.pause()},      // #3063 M4a-2: 지도의 [차례로] 는 넘길 때 재생기가 다음 카드로 옮겨 앉으므로, 공용 재생기의 시계가 이번 차례를 끝낸 뒤에 넘긴다
    fail(code){
+     if(code==='video'||code==='photo'||code==='link'||code==='text'){screen.drop();LT.toast(T('mediaFailed'));return}
      screen.drop();now().out=true;paint();
      LT.toast(code===101||code===150?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable'));pass()
    }
@@ -528,7 +529,8 @@ const TreePage=(()=>{
    b.textContent=playing?'❚❚':'▶';
    const label=playing?T('pause'):T('play2');
    b.setAttribute('aria-label',label);b.title=label;b.setAttribute('aria-pressed',String(playing));
-   b.disabled=!on&&(!tree||!now()||!!now().out);
+   const m=tree?now():null,playable=!m||!m.kind||m.kind==='youtube'||m.kind==='video';
+   b.disabled=!playable||(!on&&(!tree||!m||!!m.out));
  }
  function paint(rolls=false){
    const on=screen.on,hold=held(),wasHeld=$('treePage').classList.contains('held');$('treePage').classList.toggle('held',hold);if(hold&&!wasHeld&&!on&&!popped)setTimeout(glide,0);      // 회전 카드 [전체 보기] 에 들어가면 카드 안에서 소리 없이 돈다
@@ -545,7 +547,8 @@ const TreePage=(()=>{
    $('seeLike').textContent=T('heart2')+(m.likes?' '+m.likes:'');$('seeLike').setAttribute('aria-pressed',!!m.liked);
    $('seeTalk').textContent=T('comment')+(said?' '+said:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(said?' '+said:'');$('seeTalk').setAttribute('aria-pressed',side==='talk');
    $('seeLoop').setAttribute('aria-pressed',String(auto));$('seeMix').setAttribute('aria-pressed',String(shuffled));paintOrder(m,n);$('treePage').classList.toggle('folded',noteFolded()&&strip==='memo');
-   $('seeOut').hidden=!m.out;$('seeOut').href='https://www.youtube.com/watch?v='+m.id;
+   const outUrl=m.kind&&m.kind!=='youtube'?((['link','tiktok','vimeo','video'].includes(m.kind)&&/^https?:\/\//i.test(m.openUrl||''))?m.openUrl:''):(m.out?'https://www.youtube.com/watch?v='+m.id:'');
+   $('seeOut').hidden=!outUrl;if(outUrl){$('seeOut').href=outUrl;$('seeOut').textContent=T(m.kind&&m.kind!=='youtube'?'openOriginalSite':'watchOnYoutube')}
    $('seeCount').textContent=tree.mix?T('momentsN',n):cleanOn()?T('itemsN',n):LT.count(n);
    $('seeCount').disabled=!tree.mine||!!tree.mix||cleanOn()||tree.draft;
    $('seeSound').hidden=!still()||!screen.on;paintPlay();

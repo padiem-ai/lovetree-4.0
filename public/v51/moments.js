@@ -59,7 +59,7 @@ const Moments=(()=>{
  const fits=x=>Safe.shows(x.t,x.m)&&(scope!=='follow'||follows.some(f=>f.who===x.t.who))&&(scope!=='liked'||x.m.liked)&&(!words||said(x));
  // 같은 러비는 한 화면에 셋까지. 넘치는 것은 다음 화면 앞으로(차례는 그대로).
  function spread(rows,cap=3,size=15){const out=[],rest=rows.slice();while(rest.length){const n=new Map;for(const x of out.slice(-(size-1)))n.set(x.t.who,(n.get(x.t.who)||0)+1);let i=rest.findIndex(x=>(n.get(x.t.who)||0)<cap);if(i<0)i=0;out.push(...rest.splice(i,1))}return out}
- const when=x=>times.get(x.t.key)||0;
+ const when=x=>x.m.at||times.get(x.t.key)||0;      // #3063 공개 목록의 담은 때(createdAt)로 세운다. 없으면 트리가 마지막으로 움직인 때
  function ordered(rows){
    if(sort==='new')return rows.slice().sort((a,b)=>when(b)-when(a));
    if(sort==='again')return rows.filter(x=>x.likes>0).sort((a,b)=>(when(a)||Infinity)-(when(b)||Infinity)||b.likes-a.likes);

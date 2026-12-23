@@ -44,8 +44,16 @@ on:
       - 'tests/v5-server-browser-2840-shape.test.mjs'
       - 'tests/v5-server-browser-2840-story.test.mjs'
       - 'tests/v5-server-browser-2840-v73.test.mjs'
+      - 'tests/v5-server-browser-2840-limo.test.mjs'
       - 'tests/v5-server-browser-2840-storybook.test.mjs'
+      - 'tests/v5-server-browser-2840-import.test.mjs'
+      - 'tests/v5-server-browser-2840-tree-b.test.mjs'
+      - 'tests/v5-server-browser-2840-play-b.test.mjs'
+      - 'tests/v5-server-browser-2840-lang-door-b.test.mjs'
+      - 'tests/v5-server-browser-2840-discover-cup-b.test.mjs'
       - 'tests/helpers/v5-server-2840.mjs'
+      - 'tests/helpers/v5-server-2840-browser.mjs'
+      - 'tests/helpers/v5-server-2840-tree.mjs'
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
@@ -57,7 +65,7 @@ concurrency:
 permissions:
   contents: read
 
-# 묶음 열둘: 열둘 시험 파일을 하나씩 나눠 돈다. 묶음마다 5분 한도 안에 든다(tests/ci-test-coverage.test.mjs 가 빠짐과 겹침을 잡는다).
+# 묶음 열둘: 시험 파일을 겹치지 않게 나눠 돈다. 묶음마다 5분 한도 안에 든다(tests/ci-test-coverage.test.mjs 가 빠짐과 겹침을 잡는다).
 jobs:
   v5-server-2840:
     name: 러브트리 5 서버 연결 화면
@@ -224,7 +232,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-tree.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-tree.test.mjs tests/v5-server-browser-2840-discover-cup-b.test.mjs
           echo "러브트리 5 서버 연결 화면 4 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-e:
@@ -266,7 +274,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-play.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-play.test.mjs tests/v5-server-browser-2840-limo.test.mjs
           echo "러브트리 5 서버 연결 화면 5 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-f:
@@ -308,7 +316,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-discover-cup.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-discover-cup.test.mjs tests/v5-server-browser-2840-door.test.mjs
           echo "러브트리 5 서버 연결 화면 6 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-g:
@@ -350,7 +358,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-door.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-tree-b.test.mjs tests/v5-server-browser-2840-lang-door-b.test.mjs
           echo "러브트리 5 서버 연결 화면 7 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-h:
@@ -392,7 +400,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-rank.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-import.test.mjs tests/v5-server-browser-2840-rank.test.mjs
           echo "러브트리 5 서버 연결 화면 8 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-i:
@@ -434,7 +442,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-space.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-play-b.test.mjs tests/v5-server-browser-2840-space.test.mjs
           echo "러브트리 5 서버 연결 화면 9 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-j:
