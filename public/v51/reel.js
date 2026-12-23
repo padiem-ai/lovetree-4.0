@@ -158,9 +158,37 @@ const Reel=(()=>{
    if(!isMine(x)&&!t.shelf)list2.append(row(on?T('following'):T('followThisPerson'),()=>follow(t.owner,!on),'',on?'on':'bright'));
    slide('who',t.shelf?T('lovetreePick'):t.person,list2)
  }
+ const fansCache=new Map();let fanSeq=0;
+ const songTagOf=m=>{for(const raw of (Array.isArray(m?.keywords)?m.keywords:[])){const s=String(raw||'').trim();if(/^(?:노래|song)\s*:/i.test(s))return s}return ''};
+ function fansOf(tag){
+  const old=fansCache.get(tag);if(old&&Date.now()-old.at<30000)return old.p;
+  const p=fetch('/api/public/tag-moments?tag='+encodeURIComponent(tag),{credentials:'same-origin',headers:{accept:'application/json'}}).then(r=>{if(!r.ok)throw new Error('fans '+r.status);return r.json()});
+  fansCache.set(tag,{p,at:Date.now()});p.catch(()=>{if(fansCache.get(tag)?.p===p)fansCache.delete(tag)});return p
+ }
+ function fanRow(item){
+  const b=LT.button('row fanRow','',()=>{shut();LT.go('/tree?t='+encodeURIComponent(String(item.shareId||'')))});
+  const img=LT.el('img','fanRowImg');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';if(item.thumbnail)img.src=String(item.thumbnail);else img.hidden=true;
+  const txt=LT.el('span','fanRowText');txt.append(LT.el('b','',String(item.title||T('moments'))),LT.el('small','',LT.list(String(item.treeTitle||''),String(item.date||''))));
+  b.append(img,txt);if(item.aiTester)b.append(LT.el('i','fanRowAi',T('aiHonorMember')));b.dataset.shareId=String(item.shareId||'');return b
+ }
  function info(){
    const {m,t,clip}=now(),dl=LT.el('div','facts'),a=LT.el('a','line',T('original'));a.href='https://www.youtube.com/watch?v='+m.id+'&t='+Math.floor(m.start)+'s';a.target='_blank';a.rel='noopener noreferrer';
-   dl.append(LT.el('p','',m.videoTitle||LT.line(m)),LT.el('p','soft',LT.list(LT.time(clip),t.artist,t.name)));dl.append(a);slide('info',T('info'),dl)
+   dl.append(LT.el('p','',m.videoTitle||LT.line(m)),LT.el('p','soft',LT.list(LT.time(clip),t.artist,t.name)));dl.append(a);
+   // #3115: 같은 노래를 담은 다른 러비 — 공개 순간의 노래 꼬리표로 이어 본다.
+   const song=songTagOf(m),seq=++fanSeq,nodes=[dl];
+   let box=null,list=null;
+   if(song){
+     const head=LT.el('h4','',T('sameSongLovees'));list=LT.el('div','fanList');list.append(LT.el('p','fanNone',T('loadingDots')));
+     box=LT.el('section','fanBox');box.append(head,list);nodes.push(box)
+   }
+   slide('info',T('info'),...nodes);
+   if(!song)return;
+   fansOf(song).then(data=>{
+     if(seq!==fanSeq||open!=='info'||now()?.m!==m)return;
+     const items=(Array.isArray(data?.items)?data.items:[]).filter(it=>it&&typeof it.shareId==='string'&&it.shareId&&!(typeof Safe==='object'&&typeof Safe.hidesTree==='function'&&Safe.hidesTree(it.shareId)));
+     if(!items.length){list.replaceChildren(LT.el('p','fanNone',T('sameSongLoveesNone')));return}
+     list.replaceChildren(...items.map(fanRow))
+   }).catch(()=>{if(seq===fanSeq&&open==='info'&&now()?.m===m)box?.remove()})
  }
  function ranges(){
    const x=now(),box=LT.el('div','rows'),chips=LT.el('div','chips'),picked=new Set(range.kind==='artist'?range.key:[]);

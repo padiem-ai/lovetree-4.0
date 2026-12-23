@@ -964,12 +964,28 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // 공개 공유 행을 스캔한 뒤(최근 것부터 상한 400행) 문서에서 순간을 걸러 낸다 — 지금 규모(수십~수백 트리)에서
    // 충분하다. 공개 트리가 수천 개가 되면 파생 꼬리표 표(moments_tags)+색인으로 SQL에서 바로 걸러 내야 한다.
    const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
+   // #3115: 보는 사람이 안 보기로 가린 트리·순간·사람도 다른 러비 목록에서 뺀다(차단은 listPublicTagShares 가 이미 뺀다).
+   const hiddenTrees=new Set(),hiddenMoments=new Set(),hiddenOwners=new Set();
+   if(viewerSubjectId&&typeof communityRepo.listViewerHides==='function'){
+    for(const row of await communityRepo.listViewerHides({productId,subjectId:viewerSubjectId})||[]){
+     const id=String(row?.id||'');
+     if(!id)continue;
+     if(row.kind==='tree')hiddenTrees.add(id);
+     else if(row.kind==='moment')hiddenMoments.add(id);
+     else if(row.kind==='owner')hiddenOwners.add(id.toLowerCase());
+    }
+   }
+   const handleCache=new Map();
+   await primeHandles(shares.map(share=>share.subjectId),handleCache);
    const docs=new Map(),roles=new Map(),items=[];
    await primeDocuments(shares,docs);
    await primeRoles(shares,roles);
    // #2351: 숨긴 순간은 한 번의 조회로 묶어 넘긴다(트리마다 조회하지 않는다).
    const hiddenByTree=await hiddenByTreeFor(shares);
    for(const share of shares){
+    if(hiddenTrees.has(String(share.shareId)))continue;
+    const ownerHandle=String(handleCache.get(share.subjectId)||'');
+    if(hiddenOwners.has(ownerHandle.toLowerCase())||hiddenOwners.has(String(share.subjectId).toLowerCase()))continue;
     let stored=docs.get(share.subjectId);
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
     if(!stored)continue;
@@ -982,6 +998,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
     const aiTester=isAiTesterRole(role);
     for(const moment of tree.moments){
+     if(hiddenMoments.has(String(moment.id)))continue;
      if(!Array.isArray(moment.keywords)||!moment.keywords.some(matches))continue;
      items.push({
       shareId:share.shareId,

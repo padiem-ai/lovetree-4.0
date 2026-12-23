@@ -381,6 +381,7 @@ const ServerApi=(()=>{
   else if(s===null&&en===null){start=hit=end=0;whole=true}
   else{start=s??0;end=en!==null&&en>start?en:start+60;hit=start}
   return {momentKey:m.id,id,start,hit,end,whole,out:!!e.out,note:cut(m.note,NOTE_MOST),memo:cut(e.memo,MEMO_MOST),
+   keywords:Array.isArray(m.keywords)?m.keywords.filter(x=>typeof x==='string').slice(0,12):[],
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url)),
    videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
    // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
@@ -617,7 +618,7 @@ const ServerApi=(()=>{
     const whole=s===null&&en===null,start=whole?0:s??0,end=whole?0:(en!==null&&en>start?en:start+60);
     if(!trees.has(it.shareId))trees.set(it.shareId,{key:it.shareId,name:cut(it.treeTitle,64)||T('lovetree'),kind:'basic',skin:'mind',who:it.owner?.handle||'',mine:false,characterId:LEMONS[0],loose:[],moments:[]});
     const tree=trees.get(it.shareId);
-    if(!tree.moments.some(m=>m.momentKey===String(it.id)))tree.moments.push({momentKey:String(it.id),id:it.videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false}); // 둘러보기 카드에만 짧게 보여 준다. 저장값은 자르지 않는다.
+    if(!tree.moments.some(m=>m.momentKey===String(it.id)))tree.moments.push({momentKey:String(it.id),id:it.videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,keywords:Array.isArray(it.keywords)?it.keywords.filter(x=>typeof x==='string').slice(0,12):[]}); // 둘러보기 카드에만 짧게 보여 준다. 저장값은 자르지 않는다.
    }
   };
   // #3063 옛 서버(사람 목록 길 없음, 404)만 null 로 두고, 그 밖의 실패는 목록 화면이 정직하게 알리도록 그대로 올린다.
