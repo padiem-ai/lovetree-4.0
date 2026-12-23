@@ -1585,6 +1585,7 @@ test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없
   // 공개 트리가 없는 두 사람(별명 있음 · 없음)이 B 의 순간에 댓글을 단다.
   const say = async (subject, body) => assert.equal((await fetch(server.origin + '/api/community/shares/' + share('B') + '/moments/' + mk('b', 1) + '/comments', { method: 'POST', headers: { cookie: 'lt5test=' + subject, 'content-type': 'application/json', 'idempotency-key': 'say-' + subject }, body: JSON.stringify({ body }) })).status, 201, subject + ' 댓글');
   await say('subject-c', '별명 있는 댓글'); await say('subject-e', '별명 없는 댓글');
+  assert.equal((await fetch(server.origin + '/api/community/shares/' + share('B') + '/moments/' + mk('b', 1) + '/comments', { method: 'POST', headers: { cookie: 'lt5test=subject-e', 'content-type': 'application/json', 'idempotency-key': 'say-subject-e-2' }, body: JSON.stringify({ body: '별명 없는 다른 댓글' }) })).status, 201, '같은 이름 없는 사람의 다른 댓글');
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev;
   const blocks = () => p.evaluate(async () => (await (await fetch('/api/community/me/blocks')).json()).items);
   const posts = (part) => server.calls.filter((c) => c.method === 'POST' && c.path.includes(part)).length;
@@ -1616,6 +1617,8 @@ test('#3094 신고·차단 2: 순간 목록 카드·릴의 ⋯(내 것에는 없
     const n = posts('/comments/'); await p.locator('#sidePanel li', { hasText: word }).locator('.sfDots').click(); await yes();
     await p.locator('#sidePanel li', { hasText: word }).waitFor({ state: 'detached', timeout: 8000 }); assert.equal(posts('/comments/'), n + 1, word + ': 댓글 번호의 차단 길');
   }
+  await p.waitForFunction(() => ![...document.querySelectorAll('#sidePanel .talks li')].some((li) => li.textContent.includes('별명 없는 다른 댓글')), null, { timeout: 8000 });
+  assert.equal(await p.locator('#sidePanel .talks li:not(.nothing)').count(), 0, '이름 없는 같은 사람의 다른 댓글도 함께 가린다');
   assert.deepEqual((await blocks()).map((b) => b.handle || 'unnamed').sort(), ['tester_c', 'unnamed']);
   // 러비의 ⋯: 별명으로 차단한다. 신고는 공개 트리가 없어 못 한다고 말한다.
   await p.evaluate(() => fetch('/api/community/me/blocks/tester_c', { method: 'DELETE' }));

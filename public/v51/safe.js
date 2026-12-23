@@ -184,7 +184,8 @@ const Safe=(()=>{
   // 댓글의 이름 칸은 별명이 아닐 수 있다('떠난 회원') — 별명일 때만 이름으로 가린다.
   const who=whoOf(x.kind==='comment'?x.handle:x.who);if(who)blocked.add(who);else if(x.kind!=='comment')gone.add(x.shareId);
   rev++;LT.toast(T('sfBlocked'));
-  (x.blocked||x.after)?.()
+  // #3135: 이름 없는 사람은 이름으로 미리 거를 수 없다 — 댓글 목록을 서버에서 다시 읽어 같은 사람의 다른 댓글까지 가린다. 식별 값은 새로 내보내지 않는다.
+  if(x.kind==='comment'&&!who)(x.blocked||x.again||x.after)?.();else (x.blocked||x.after)?.()
  }
  function open(x,resumed=false){
   if(!Store.nick){if(!resumed)savePending(x);LT.login();return}
