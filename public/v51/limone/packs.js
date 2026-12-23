@@ -61,7 +61,7 @@ function hello(id){
 }
 // ---------- 편 고르기: 놀이로(g) 또는 한 그룹으로(w) ----------
 const KIND=[['','all'],['m','pk_men'],['f','pk_women'],['one','pk_member'],['mix','pk_mix']];
-const mine=w=>PACKS.filter(p=>p.by===w||WHO[p.by]?.of===w);
+const mine=w=>[...PACKS.filter(p=>p.by===w),...PACKS.filter(p=>WHO[p.by]?.of===w)];      // 그룹의 것부터, 이어서 멤버
 let last='';
 function lobby(g='',w='',kind='',keep=null){
  const k=hooks.kit,all=g?PACKS.filter(p=>p.g===g):mine(w),kinds=KIND.filter(([x])=>!x||all.some(p=>kindOf(p)===x)),on=all.filter(p=>!kind||kindOf(p)===kind),mark=last=[g,w,kind].join();stuck=0;
