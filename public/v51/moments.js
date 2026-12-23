@@ -1,15 +1,15 @@
 'use strict';
 // #3063 M2: /v51/moments — 순간 카드 목록 · 검색 · 거르기.
 // v6.17 moments.js 의 카드 목록·검색·팔로우만 거르기를 5 의 공개 자료(account.browse)로 옮긴다.
-// 서버에 없는 기간·나라(account.rank)·담은 시각(m.at)이 필요한 정렬과 나라별 거르기는 숨긴다. 카드를 누르면 /v51/reel 로 이어 본다.
+// 거르는 줄은 sift.js 하나를 트리 · 러비와 함께 쓴다. 순간별 하루 · 한 주 수와 담은 시각은 서버에 없어 [기간]을 두지 않고, 새로 · 다시 피어난은 트리가 움직인 때로 고른다.
+// 카드를 누르면 /v51/reel 로 이어 본다. 나라를 골라 온 순간은 릴의 자료에 없으므로 그 트리의 그 순간을 연다.
 // #2840·#3021: 실제 공개 순간이 있으면 예시 트리(레몬 친구들)는 섞지 않는다. 없을 때만 예시를 보인다.
 const Moments=(()=>{
  const page=$('moments'),grid=$('mmGrid'),{el,button}=LT;
  let all=[],list=[],follows=[],drawn=0,turn=0,loaded=0,owner='',lastRandom='',rev=0,failed=false;
  const failState=()=>{const none=$('mmNone');if(!none)return;none.style.cssText='display:flex;flex-direction:column;align-items:center;gap:12px;padding:36px 0';none.hidden=false;none.replaceChildren(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Moments.draw(true)))};
  const PAGE=24,keyOf=x=>x.t.key+' '+x.m.momentKey;
- let sort='hot',words='',matches=Topic.query(''),followOnly=false;
- // v5 공개 목록에는 담은 시각(m.at)이 없다 — 새로는 서버가 준 차례를 지키고, 다시 피어난은 마음 수로 고른다.
+ let sort='hot',words='',matches=Topic.query(''),scope='all',land='',lent=null,times=new Map(),ui=null,step=0,tops=0;
  async function load(){
    await Safe.ready();rev=Safe.rev;
    const got=Store.nick?await account.browse():{trees:[],follows:[]};
@@ -23,42 +23,52 @@ const Moments=(()=>{
    loaded=performance.now();owner=Store.nick||''
  }
  function build(){
-   const bar=$('mmChips'),top=el('div','mmBarTop');
-   const s=el('span','swap mmSort');s.setAttribute('role','group');s.setAttribute('aria-label',T('sortLabel'));
-   [['hot',T('sortHot')],['new',T('sortNew')],['again',T('sortAgain')]].forEach(([k,text])=>{
-     const b=button('',text,()=>{if(sort===k)return;sort=k;paint();pour()});b.dataset.k=k;b.setAttribute('aria-pressed',String(k===sort));s.append(b)
-   });
+   const bar=$('mmChips');
    const form=el('form','mmFind');form.setAttribute('role','search');
    const input=el('input');input.type='search';input.id='mmFind';Topic.field(form,input);
    input.autocomplete='off';input.spellcheck=false;input.value=words;form.append(input);
    form.onsubmit=e=>{e.preventDefault();input.blur()};
    input.oninput=e=>{if(e.isComposing)return;const value=input.value.trim();if(words===value)return;words=value;matches=Topic.query(words);page.scrollTop=0;pour()};
    input.oncompositionend=()=>input.oninput({});
-   const fol=button('line small mmFol',T('followOnly'),()=>{followOnly=!followOnly;paint();pour()});
-   fol.id='mmFol';
+   const who=Sift.drop(T('moments'),[['all',Sift.say('siftAll','all')],['follow',T('loveesIFollow')],['liked',Sift.say('siftLiked','heart2')]],()=>scope,k=>{scope=k;pour()});who.id='mmWho';
+   const where=Sift.lands(()=>land,k=>{land=k;turnTo()});where.id='mmLand';
+   // 팔로우한 러비만 보기: 거르는 줄 바로 옆의 한 칸 단추(v6.27 의 [팔로우]). 거르는 줄의 [팔로우한 러비] 와 같은 값이다.
+   const fol=button('line small mmFol',T('followOnly'),()=>{scope=scope==='follow'?'all':'follow';who.paint();pour()});fol.id='mmFol';fol.setAttribute('aria-pressed',String(scope==='follow'));
    const random=button('barAction randomReel',T('randomReel'),()=>watch(),T('randomReel'));
    random.id='mmRandom';
-   top.append(s,form,fol,random);
-   bar.className='mmBar';bar.replaceChildren(top);paint()
+   ui=Sift.bar({sorts:[['hot',T('sortHot')],['new',T('sortNew')],['again',T('sortAgain')]],now:()=>sort,set:k=>{sort=k;turnTo()},cls:'mmSort',form,go:random,drops:[who,where],side:fol});
+   bar.className='mmBar';bar.replaceChildren(ui.node);paint()
  }
+ // 순서나 나라가 바뀌면 거기에 맞는 자료를 더 묻는다. 못 읽으면 보이던 카드를 두고 다시 시도를 보인다.
+ async function turnTo(){
+   const own=++step,mark=turn;paint();
+   try{await need();if(own!==step||mark!==turn||page.hidden)return;failed=false;pour()}catch{if(own!==step||mark!==turn||page.hidden)return;failed=true;failState()}
+ }
+ async function need(){
+   if(land&&lent?.land!==land){const l=await Pool.inLand(land);lent={land,all:l.flatMap(t=>t.moments.map(m=>({m,t,who:People.of(m),likes:m.likes||0})))}}
+   if(sort!=='hot')times=new Map((await Pool.shares({sort:'latest',land})).rows.map(t=>[t.key,t.at]))
+ }
+ const pool=()=>land?lent?.land===land?lent.all:[]:all;
  function paint(){
-   const chips=$('mmChips');if(!chips)return;
-   chips.querySelectorAll('.mmSort button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===sort)));
-   const fol=$('mmFol');if(fol)fol.setAttribute('aria-pressed',String(followOnly));
+   if(!ui)return;ui.paint();
+   const fol=$('mmFol');if(fol)fol.setAttribute('aria-pressed',String(scope==='follow'));
+   ui.tell(Sift.say(sort==='new'?'sayMmNew':sort==='again'?'sayMmAgain':'sayMmHot',sort==='hot'?'byHearts':''));
    const random=$('mmRandom');if(random)random.disabled=!list.length
  }
  const said=x=>matches(x.t.name,x.t.subject,x.m.note,x.m.videoTitle,...x.who.map(p=>People.name(p)));
- const fits=x=>Safe.shows(x.t,x.m)&&(!followOnly||follows.some(f=>f.who===x.t.who))&&(!words||said(x));
+ const fits=x=>Safe.shows(x.t,x.m)&&(scope!=='follow'||follows.some(f=>f.who===x.t.who))&&(scope!=='liked'||x.m.liked)&&(!words||said(x));
  // 같은 러비는 한 화면에 셋까지. 넘치는 것은 다음 화면 앞으로(차례는 그대로).
  function spread(rows,cap=3,size=15){const out=[],rest=rows.slice();while(rest.length){const n=new Map;for(const x of out.slice(-(size-1)))n.set(x.t.who,(n.get(x.t.who)||0)+1);let i=rest.findIndex(x=>(n.get(x.t.who)||0)<cap);if(i<0)i=0;out.push(...rest.splice(i,1))}return out}
+ const when=x=>times.get(x.t.key)||0;
  function ordered(rows){
-   if(sort==='new')return rows.slice().sort((a,b)=>(b.m.at||0)-(a.m.at||0));
-   if(sort==='again'){const week=Date.now()-7*86400000,old=rows.filter(x=>(x.m.at||0)<week),back=old.filter(x=>x.likes>0);return (back.length?back:old.length?old:rows).slice().sort((a,b)=>b.likes-a.likes)}
-   return spread(rows.slice().sort((a,b)=>(b.likes-a.likes)||((b.m.at||0)-(a.m.at||0))))
+   if(sort==='new')return rows.slice().sort((a,b)=>when(b)-when(a));
+   if(sort==='again')return rows.filter(x=>x.likes>0).sort((a,b)=>(when(a)||Infinity)-(when(b)||Infinity)||b.likes-a.likes);
+   return spread(rows.slice().sort((a,b)=>b.likes-a.likes))
  }
  // 선택은 현재 순서대로, 랜덤은 검색과 필터를 통과한 순간만 섞는다.
  function watch(x){
    if(!list.length)return;
+   if(land){const to=x||list[Math.floor(Math.random()*list.length)];LT.go(Card.way(to.t),{at:to.m.momentKey,play:true});return}
    const keys=list.map(keyOf);
    if(!x){
      for(let i=keys.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[keys[i],keys[j]]=[keys[j],keys[i]]}
@@ -71,11 +81,11 @@ const Moments=(()=>{
  function more(){
    let guard=0;
    while(drawn<list.length&&near()&&guard++<8){
-     const part=list.slice(drawn,drawn+PAGE);drawn+=part.length;
-     grid.append(...part.map(x=>{
+     const from=drawn,part=list.slice(drawn,drawn+PAGE);drawn+=part.length;
+     grid.append(...part.map((x,i)=>{
        const b=Card.moment(x.m,x.t,()=>watch(x),{line:LT.line(x.m)||x.t.name});
        b.title=LT.list(x.t.name,LT.line(x.m))||x.t.name;b.dataset.k=keyOf(x);
-       const cell=el('div','mmCell'),dots=Safe.spot(x.t,x.m,skim,pour);cell.append(b);if(dots)cell.append(dots);return cell
+       const cell=el('div','mmCell'),dots=Safe.spot(x.t,x.m,skim,pour);cell.append(b);if(dots)cell.append(dots);return Sift.pin(cell,from+i,tops)
      }))
    }
  }
@@ -87,11 +97,12 @@ const Moments=(()=>{
    drawn=grid.children.length;if(!list.length){pour();return}paint();more()
  }
  function pour(){
-   list=ordered(all.filter(fits));
+   list=ordered(pool().filter(fits));
    if(words&&sort==='hot')list.sort((a,b)=>Number(matches(b.t.name,b.t.subject))-Number(matches(a.t.name,a.t.subject)));
+   tops=0;if(sort==='hot'&&!words&&scope==='all'){const f=Sift.front(list,x=>x.likes);list=f.rows;tops=f.n}
    drawn=0;grid.replaceChildren();page.scrollTop=0;
    const none=!list.length,box=$('mmNone');box.style.cssText='';box.hidden=!none;
-   box.textContent=none?followOnly&&!follows.length?T('youDontFollowAnyLovees'):words?T('nothingFound'):T('noMomentsYet'):'';
+   box.textContent=none?scope==='follow'&&!follows.length?T('youDontFollowAnyLovees'):words?T('nothingFound'):scope==='liked'?Sift.say('noMmLiked','noMomentsYet'):sort==='again'?Sift.say('noMmAgain','noMomentsYet'):T('noMomentsYet'):'';
    paint();more()
  }
  page.addEventListener('scroll',more,{passive:true});
@@ -100,18 +111,18 @@ const Moments=(()=>{
    async draw(force=false){
      const mark=++turn,nick=Store.nick||'';
      if(!force&&!failed&&all.length&&grid.firstChild&&owner===nick&&rev===Safe.rev&&performance.now()-loaded<180000){build();skim();more();return}
-     if(owner!==nick){followOnly=false;all=[];list=[];grid.replaceChildren()}
+     if(owner!==nick){scope='all';land='';lent=null;all=[];list=[];grid.replaceChildren()}
      const keep=!!grid.firstChild&&!!all.length&&owner===nick;
      build();
      const box=$('mmNone');failed=false;
      if(keep){box.hidden=true;box.style.cssText='';box.textContent=''}
      else{box.style.cssText='';box.hidden=false;box.textContent=T('loadingDots');grid.replaceChildren()}
-     try{await load()}catch{
+     try{lent=null;await load();await need()}catch{
        if(mark!==turn||page.hidden)return;
        failed=true;build();failState();return
      }
      if(mark!==turn||page.hidden)return;build();pour()
    },
-   drop(){++turn},get list(){return list}
+   drop(){++turn;Sift.close()},get list(){return list}
  }
 })();
