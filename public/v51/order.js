@@ -64,7 +64,8 @@ const Order51=(()=>{
   feel.hidden=!mine&&k===NONE;feel.disabled=!mine;feel.classList.toggle('none',k===NONE);
   feel.replaceChildren(...(k<NONE?[dot(k),feelName(k)]:[T('feelPick')]));feel.ariaLabel=mine?LT.list(T('feelPick'),k<NONE?feelName(k):''):feelName(k);
   if(mine)feel.setAttribute('aria-expanded',String(from===feel));else feel.removeAttribute('aria-expanded');
-  go.hidden=some.length<2||t.moments.length<2;go.textContent=T(SHORT[w])+' ▾';go.ariaLabel=T('ordName')+' · '+T(LONG[w]);go.setAttribute('aria-expanded',String(from===go));
+  go.hidden=some.length<2||t.moments.length<2;go.replaceChildren(T(SHORT[w]),el('b','odMore','▾'));go.lastChild.setAttribute('aria-hidden','true');      // 기호는 따로 둔다: 사전의 글이 한 덩어리로 남아야 번역을 기다리는 글로 센다
+  go.ariaLabel=T('ordName')+' · '+T(LONG[w]);go.setAttribute('aria-expanded',String(from===go));
   const say=tried?T('triedNote'):'';if(note.textContent!==say)note.textContent=say;note.hidden=!tried;
   const lists=typeof Playlist==='object'&&Playlist.paint(t);if(lists&&!row.contains(Playlist.chips[0]))go.after(...Playlist.chips);      // #3105 목록에 담기 · 빼기(playlist.js)
   row.hidden=when.hidden&&feel.hidden&&go.hidden&&note.hidden&&!lists;marks()

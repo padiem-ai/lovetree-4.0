@@ -56,7 +56,7 @@ test('#3063 보는 순서: 날짜순 · 느낌끼리로 넘겨도 저장된 차�
     if (await p.evaluate(() => Order51.way(TreePage.tree) !== 'put')) await choose(p, '담은 차례대로');
     assert.deepEqual(await walk(p, 5), [0, 1, 2, 3, 4], width + ' 담은 차례');
     await p.locator('#seeNext').click(); assert.equal(await p.evaluate(() => TreePage.at), 0, '끝에서는 처음으로');
-    await choose(p, '담은 날짜순'); assert.equal(await p.locator('#orderGo').innerText(), '날짜순 ▾');
+    await choose(p, '담은 날짜순'); assert.match(await p.locator('#orderGo').innerText(), /^날짜순\s*▾$/);
     await p.locator('#seePrev').click(); assert.equal(await p.evaluate(() => TreePage.at), 1);
     await p.locator('#seePrev').click(); assert.deepEqual(await walk(p, 5), BY_DAY, width + ' 날짜순, 날짜 없는 순간은 맨 뒤');
     await choose(p, '느낌끼리'); await p.evaluate((k) => TreePage.show(k), id(1)); assert.deepEqual(await walk(p, 5), BY_FEEL, width + ' 느낌끼리, 고르지 않은 순간은 맨 뒤');

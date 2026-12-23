@@ -7,6 +7,7 @@
 #orderRow #feelNow:disabled{padding:0;min-width:44px;background:none;opacity:1;cursor:default}#orderRow #feelNow.none{color:var(--soft)}
 #orderRow .odChip i,.odMenu i{flex:none;width:12px;height:12px;border-radius:50%}
 #orderRow .odNote{flex:1 1 200px;font-size:14px;font-weight:640;color:var(--soft);word-break:var(--wrap,keep-all)}
+#orderRow .odMore{font-size:11px;font-weight:700}
 .odMenu{position:fixed;z-index:90;display:grid;min-width:168px;max-width:calc(100vw - 16px);padding:7px;border-radius:18px;background:var(--sheet,var(--card));color:var(--ink);box-shadow:0 10px 34px #0005,0 0 0 1px var(--line)}
 .odMenu button{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 13px;border-radius:12px;font-size:16px;font-weight:680;letter-spacing:-.04em;text-align:left;color:var(--ink)}
 .odMenu button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}.odMenu button[aria-pressed=true]{background:color-mix(in srgb,var(--brand,#ffe04d) 34%,var(--bg));font-weight:800}

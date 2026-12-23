@@ -1353,7 +1353,7 @@ test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·�
     const seen = {};
     for (const id of views) {
       await wear4b(v, id); await v.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' })); await v.p.evaluate(() => TreePage.play(TreePage.tree.moments[1].momentKey)); await v.p.waitForTimeout(150);
-      seen[id] = await v.p.evaluate(() => { const all = (r) => r.innerHTML + [...r.querySelectorAll('*')].map((e) => e.shadowRoot ? all(e.shadowRoot) : '').join(''); const el = document.getElementById('treeShape'), root = el.querySelector('.limeBox')?.shadowRoot || el; return { html: all(document.body), tools: root.querySelectorAll('[data-tool],.setLove,button.dday,.loveIn,.untear,button.roadFeel,.slip.blank').length, dday: root.querySelector('.dday')?.textContent || '', walk: root.querySelector('.roadWalk')?.textContent || '', bg: root.querySelector('.pinboard') ? getComputedStyle(root.querySelector('.pinboard')).backgroundColor : '', ties: root.querySelectorAll('.tie').length }; });
+      seen[id] = await v.p.evaluate(() => { const all = (r) => r.innerHTML + [...r.querySelectorAll('*')].map((e) => e.shadowRoot ? all(e.shadowRoot) : '').join(''); const el = document.getElementById('treeShape'), root = el.querySelector('.limeBox')?.shadowRoot || el; return { html: all(document.body), tools: root.querySelectorAll('[data-tool]').length, own: root.querySelectorAll('.setLove,button.dday,.loveIn,button.roadFeel,.slip.blank').length, dday: root.querySelector('.dday')?.textContent || '', walk: root.querySelector('.roadWalk')?.textContent || '', bg: root.querySelector('.pinboard') ? getComputedStyle(root.querySelector('.pinboard')).backgroundColor : '', ties: root.querySelectorAll('.tie').length }; });
       if (who === 'guest') await clean4b(v, who + ' ' + id, '#treeShape');
     }
     await Promise.race([Promise.all(reads), v.p.waitForTimeout(2000)]);      // 끝나지 않는 응답은 기다리지 않는다
@@ -1367,11 +1367,28 @@ test('#3063 M4b /v51/ 비공개: 메모를 공개하지 않은 트리를 남·�
       assert.ok(!wire.includes(s), who + ': 서버 응답에 ' + s + ' 없음'); assert.ok(!memory.includes(s), who + ': 화면 자료에 ' + s + ' 없음');
       for (const [id, x] of Object.entries(seen)) assert.ok(!x.html.includes(s), who + ' ' + id + ': 화면에 ' + s + ' 없음');
     }
-    assert.deepEqual([seen.board.tools, seen.calendar.tools, seen.path.tools], [0, 0, 0], who + ': 남의 트리에는 고치는 도구가 없다');
+    // #3063 남의 트리에서도 해 본다: 보드 도구는 보이지만, 날 정하기 · 느낌 고르기 · 메모 쓰기는 주인만이다.
+    assert.deepEqual([seen.board.tools > 0, seen.board.own, seen.calendar.own, seen.path.own], [true, 0, 0, 0], who + ': 보드 도구는 있고 주인만의 칸은 없다');
     assert.deepEqual([seen.board.bg, seen.board.ties], ['rgb(216, 232, 246)', 1], who + ': 바탕과 실은 보인다(까닭만 없음)');
     assert.match(seen.calendar.dday, /^D\+\d+$/); assert.equal(seen.path.walk, '이 길 따라 걷기');
     await v.p.locator('.roadWalk').click(); await v.p.waitForTimeout(150);
     assert.deepEqual([await v.p.evaluate(() => TreePage.at), await v.p.locator('.roadWalk').textContent()], [0, '이어 걷기'], who + ': 따라 걷기');
+    // 해 보기: 나만 보이고 저장되지 않는다고 적혀 있고, 저장 요청이 없으며, 도구를 하나씩 열어도 주인이 가린 것이 드러나지 않고, 다시 열면 원래대로다.
+    const wrote = [], shape = v.p.locator('#treeShape'), all = () => v.p.evaluate(() => { const text = (r) => r.innerHTML + [...r.querySelectorAll('textarea,input')].map((e) => e.value).join(' ') + [...r.querySelectorAll('*')].map((e) => e.shadowRoot ? text(e.shadowRoot) : '').join(''); return text(document.body) + JSON.stringify(TreePage.tree); });
+    v.p.on('request', (r) => { if (!['GET', 'HEAD'].includes(r.method()) && new URL(r.url()).origin === server.origin) wrote.push(r.method() + ' ' + new URL(r.url()).pathname); });
+    const hidden = async (when) => { const html = await all(); for (const s of secrets) assert.ok(!html.includes(s), who + ' ' + when + ': ' + s + ' 없음'); };
+    await wear4b(v, 'board'); await v.p.evaluate(() => document.getElementById('treeShape').scrollIntoView({ block: 'center' })); assert.equal(await v.p.locator('.odNote').isVisible(), false, who + ': 바꾸기 전에는 안내가 없다');
+    const was = await v.p.evaluate(() => JSON.stringify([TreePage.tree.looks.board, TreePage.tree.moments.map((m) => m.momentKey)]));
+    for (const id of await shape.locator('[data-tool]').evaluateAll((x) => x.map((b) => b.dataset.tool))) {
+      await v.p.evaluate((id) => document.getElementById('treeShape').lime.el.querySelector('[data-tool="' + id + '"]').click(), id); await v.p.waitForTimeout(60); await hidden('도구 ' + id); await v.p.keyboard.press('Escape'); await wear4b(v, 'calendar'); await wear4b(v, 'board');
+    }
+    // 까닭이 있던 실을 눌러 까닭 쓰는 칸을 열어도 비어 있다
+    await v.p.evaluate(() => document.getElementById('treeShape').lime.el.querySelector('.ties .hit')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))); await v.p.waitForTimeout(80); await hidden('실 까닭 칸'); await wear4b(v, 'calendar'); await wear4b(v, 'board');
+    await shape.locator('[data-tool=paper]').click(); await shape.locator('.fit [data-paper="8"]').click(); await shape.locator('[data-tool=paper]').click();
+    await shape.locator('[data-tool=text]').click(); await v.p.keyboard.type('visitor'); await v.p.keyboard.press('Enter');
+    assert.match(await v.p.locator('.odNote').textContent(), /나만 보이고 저장되지 않아요/, who); assert.notEqual(await v.p.evaluate(() => JSON.stringify([TreePage.tree.looks.board, TreePage.tree.moments.map((m) => m.momentKey)])), was, who + ': 화면에서는 바뀐다');
+    await hidden('바꾼 뒤'); await v.p.waitForTimeout(600); assert.deepEqual(wrote, [], who + ': 저장 요청이 없다');
+    await open4b(v, shareId); assert.equal(await v.p.evaluate(() => JSON.stringify([TreePage.tree.looks.board, TreePage.tree.moments.map((m) => m.momentKey)])), was, who + ': 다시 열면 원래대로'); assert.ok(!(await all()).includes('visitor')); await hidden('다시 연 뒤');
     assert.deepEqual(v.errors, [], who + ': 화면 오류 0'); await v.ctx.close();
   }
   // 견줌: 주인이 메모를 공개하면 같은 방법으로 찾아진다(시험이 헛돌지 않는다는 확인).
