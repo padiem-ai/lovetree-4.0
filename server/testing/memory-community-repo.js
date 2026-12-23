@@ -71,6 +71,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(comment.productId!==productId||comment.shareId!==shareId||comment.targetKind!=='moment'||comment.status!=='visible')continue;
    const stats=statsById.get(comment.momentId);
    if(!stats)continue;
+   if(viewerSubjectId&&viewerHides.has(key(productId,viewerSubjectId,'comment',comment.id)))continue;
    const cr=await role(comment.subjectId);
    if(cr===ROLE_TESTER)continue;
    if(cr===ROLE_AI_CUSTOMER&&hide.comments)continue;
@@ -417,6 +418,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    let commentCount=0;
    for(const v of comments.values()){
     if(v.productId!==productId||v.shareId!==shareId||v.status!=='visible'||v.targetKind==='moment')continue;
+    if(viewerSubjectId&&viewerHides.has(key(productId,viewerSubjectId,'comment',v.id)))continue;
     if(await isAi(v.subjectId,hide.comments))continue;
     commentCount+=1;
    }
@@ -504,7 +506,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
   async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false,viewerSubjectId=null,deletedAfter=null}){
    // 쪽 경계와 정렬은 같은 비교(코드 단위)를 쓴다 — PostgreSQL 의 (created_at, comment_id) 행 비교와 같은 뜻.
-   let rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId));
+   let rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId)&&!(viewerSubjectId&&viewerHides.has(key(productId,viewerSubjectId,'comment',v.id))));
    if(roleFor)rows=await Promise.all(rows.map(async v=>({...v,...(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER?{aiTester:true}:{})})));
    if(normalizeHideAi(hideAi).comments)rows=rows.filter(v=>!v.aiTester);
    const recoverable=v=>v.status==='deleted'&&!!deletedAfter&&v.updatedAt>=deletedAfter&&v.subjectId!==DELETED_COMMENT_SUBJECT&&!!viewerSubjectId&&(v.deletedByRole==='author'?v.subjectId===viewerSubjectId:(v.deletedByRole==null||v.deletedByRole==='tree_owner')&&(this.shares||[]).some(s=>s.productId===productId&&s.shareId===shareId&&s.subjectId===viewerSubjectId));
@@ -572,7 +574,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   },
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
   async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false,viewerSubjectId=null,deletedAfter=null}){
-   let all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId));
+   let all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId)&&!(viewerSubjectId&&viewerHides.has(key(productId,viewerSubjectId,'comment',v.id))));
    if(normalizeHideAi(hideAi).comments&&roleFor){const kept=[];for(const v of all){if(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER)continue;kept.push(v);}all=kept;}
    const withPublicAuthor=async (ordered,max=Infinity)=>{
     const rows=[];

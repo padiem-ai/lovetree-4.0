@@ -463,7 +463,8 @@ function openAsk() {
   renderLog(); note.textContent = noteText(); syncButtons();
   // #3063 묶음 3: 휴대폰은 화면을 덮는 창이라 초점을 가두고, 넓은 화면은 [AI] 자리의 차례에 끼운다. 휴대폰에서는 자판이 저절로 올라오지 않게 닫기 단추에 둔다.
   Reach.cover(box, home, { first: toWrite(), when: narrow });
-  setTimeout(() => { if (on && !box.contains(document.activeElement)) Reach.put(toWrite()); }, 0);
+  // 늦게 돌아도 사용자가 이미 다른 곳으로 옮긴 초점(창 밖으로 나간 초점)을 도로 잡지 않는다 — 초점이 아예 없을 때만 둔다.
+  setTimeout(() => { if (on && (!document.activeElement || document.activeElement === document.body)) Reach.put(toWrite()); }, 0);
   void confirmWho();
   void checkStatus(true).then(() => { if (on && !turns.length) renderLog(); note.textContent = noteText(); });
 }
