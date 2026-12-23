@@ -1,7 +1,7 @@
 // 회원 기록 불러오기와 저장 상태 반영.
 import { MSG } from "../frame-messages.mjs";
 import {settleHomeTitleHint} from "../home-title-state.mjs";
-import {memberLoginUrl,shouldLoadMemberRecords} from "../member-entry.mjs";
+import {memberLoginUrl,shouldLoadMemberRecords,markLoginBack} from "../member-entry.mjs";
 import {workspaceModel} from "../workspace-model.mjs";
 import {t} from "../i18n/index.mjs";
 // #2608: 머리줄·빈 화면 단추 글도 화면 언어를 따른다(사전이 없으면 지금의 한국어 문구 그대로).
@@ -268,8 +268,11 @@ export function createMemberRuntime(ctx){
      if(snapshot.owned&&resolved.position.treeId){if(viewForFile(ctx.current)!=='home'&&!(0,ctx.onExploreRoute)())(0,ctx.writeLocation)('replace');takePendingOwnerRoute(sessionStorage);const missing=previewMissing||resolved;previewMissing=null;if(route?.scope==='owner'&&missing.treeMissing)startupNotice='이 주소의 기록을 현재 계정에서 찾을 수 없어 최근 위치를 열었어요.';else if(route?.scope==='owner'&&missing.momentMissing)startupNotice='이 주소의 순간을 찾을 수 없어 트리의 시작 순간을 열었어요.';}
    }catch(error){(0,ctx.openFallbackShell)(error);}},onStatus:status=>{if(generation===ctx.loadGeneration)memberStatus(status);},
    navigate:url=>{
-    if(url.startsWith('/auth/login')&&parseSelectionRoute(location.hash).scope==='owner')stashPendingOwnerRoute(sessionStorage,location.hash);
-    location.assign(url.startsWith('/auth/login')?memberLoginUrl(readTheme(localStorage)):url==='#start'?'#home':url);
+    const login=url.startsWith('/auth/login');
+    if(login&&parseSelectionRoute(location.hash).scope==='owner')stashPendingOwnerRoute(sessionStorage,location.hash);
+    const target=login?memberLoginUrl(readTheme(localStorage)):url==='#start'?'#home':url;
+    if(login)markLoginBack(target);
+    location.assign(target);
    }
   });
    ctx.member=session;
