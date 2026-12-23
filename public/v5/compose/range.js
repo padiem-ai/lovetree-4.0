@@ -37,7 +37,7 @@ function pickMoment(whole){
  d.player.pauseVideo();
  draft={...draft,duration,hit,whole,start:Math.max(0,hundredth(hit-4)),end:whole?duration:Math.min(duration,hundredth(hit+4))};
  if(!whole)heartBeat();
- showCut(0)
+ showCut(noFeel)
 }
 function restoreCut(m){
  const d=decks[0],duration=d.duration;
@@ -45,7 +45,7 @@ function restoreCut(m){
  d.player.pauseVideo();d.player.seekTo(m.hit,true);
  const whole=m.start===0&&m.hit===0&&Math.abs(m.end-duration)<.05;
  draft={...draft,duration,whole,start:m.start,hit:m.hit,end:Math.min(m.end,duration)};
- showCut(mood(m))
+ showCut(capFeelOf(m))
 }
 function showCut(emotion){
  const {whole,hit,duration,start,end}=draft;
