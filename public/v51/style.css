@@ -446,6 +446,9 @@ html:not(.up) :is(button,.round,.yes,.line):empty{visibility:hidden}
 .mCard .mBar .hit{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--lemon);box-shadow:0 0 0 2px var(--bg)}
 [data-theme=light] .mCard .mBar .sel,[data-theme=light] .mCard .mBar .hit,[data-theme=light] .mCard .mBar.all{background:#e0aa00}
 .mCard strong{margin-top:9px}.mCard small{margin-top:8px}.mCard strong+small{margin-top:2px}
+/* #3063: 예시 순간 카드에만 붙는 러브트리 추천 표시 */
+.vCard .pickTag{display:inline-flex;align-self:flex-start;margin-top:9px;padding:2px 8px;border:1px solid color-mix(in srgb,var(--ink) 24%,transparent);border-radius:99px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--soft);font-style:normal;font-size:12px;font-weight:720;line-height:1.35}
+.vCard .pickTag+strong{margin-top:6px}
 /* 트리 목록 카드: .cover(5) 안의 Card.tree + .coverFoot */
 #treesPage .cover>.vCard{display:flex;width:100%;text-align:left}
 #treesPage .cardFollow{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;height:34px;min-height:34px;min-width:56px;padding:0 13px;border-radius:17px;font-size:13px;font-weight:700;border:1px solid var(--line);background:var(--surface);color:var(--ink)}

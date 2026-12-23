@@ -33,6 +33,7 @@ const Card=(()=>{
  function moment(m,t,act,{line=''}={}){
    const b=button('vCard mCard','',act||(()=>openTree(t,{at:m.momentKey})));
    face(b,m);b.append(bar(m));
+   if(t&&t.shelf)b.append(el('em','pickTag',T('lovetreePick')));
    if(line)b.append(el('strong','',line));
    b.append(el('small','',t&&t.name?t.name:''));return b
  }
