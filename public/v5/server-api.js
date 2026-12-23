@@ -375,8 +375,10 @@ const ServerApi=(()=>{
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url)),
    videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
    // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
-   ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{})};
+   ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{}),...(putOf(m,e)?{put:putOf(m,e)}:{})};
  }
+ // #3063: 더 담은 때(#3133 moment.put). 서버 값을 읽기 전(방금 담은 순간)에는 서버가 그 값으로 쓰는 만든 시각을 본다. 보내는 칸(extrasOf · serverExtrasOf)에는 넣지 않는다.
+ function putOf(m,e){return Number.isFinite(e?.put)?e.put:Date.parse(m?.createdAt||'')||0}
  function branched(moments){
   const n=new Map();
   for(const m of moments||[]){const p=m.parentId??null;n.set(p,(n.get(p)||0)+1)}
@@ -503,7 +505,7 @@ const ServerApi=(()=>{
  }
  // #2950: 나만 보기 트리에는 공개 주소가 없어 4.1 반응 저장소에 넣을 수 없다 — 내 마음은 기기 값(extras.liked)으로 읽는다.
  const decorate=(key,tree,mine,who)=>({...tree,key,who,mine,characterId:mine?lemon():LEMONS[0],
-  moments:tree.moments.map(m=>({...m,comments:0,likes:m.liked?1:0,liked:!!m.liked}))});
+  moments:tree.moments.map(({put,...m})=>({...m,...(mine&&put?{put}:{}),comments:0,likes:m.liked?1:0,liked:!!m.liked}))});      // 더 담은 때는 내 트리에만
 
  // ---------- 일 ----------
  const MINE=new Set(['save','add','change','order','rename','remove','restore','looks','look','loose','detach','attach','carry']);
