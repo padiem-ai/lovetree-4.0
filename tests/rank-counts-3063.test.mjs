@@ -34,7 +34,9 @@ test('한국 시각의 오늘과 이번 주는 월요일 0시를 경계로 나�
 });
 
 function makeTree(subject, extras) {
-  let tree = createTree({ subject, title: subject, note: '기록', emotion: '설렘', date: '2026-11-01', url: PHOTO }, SAVED);
+  // 트리 제목은 공개 필드라 회원 번호(subject)와 같은 값으로 두면 '회원 번호 누출' 검사가 제목에 걸린다.
+  let tree = createTree({ subject, title: 'tree', note: '기록', emotion: '설렘', date: '2026-11-01', url: PHOTO }, SAVED);
+  tree.title = 'tree';
   tree.moments[0].title = 'root';
   for (const extra of extras) {
     tree = addMoment(tree, {
