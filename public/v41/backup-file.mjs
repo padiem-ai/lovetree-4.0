@@ -101,6 +101,11 @@ export function fileContainsPrivateMemo(file) {
         if (item && typeof item.text === 'string' && item.text.trim()) return true;
       }
     }
+    if (isPlain(extras.looks) && isPlain(extras.looks.dayNotes)) {
+      for (const list of Object.values(extras.looks.dayNotes)) {
+        if (Array.isArray(list) && list.some((note) => note && typeof note.t === 'string' && note.t.trim())) return true;
+      }
+    }
     if (!isPlain(extras.moments)) continue;
     for (const id of Object.keys(extras.moments)) {
       const moment = extras.moments[id];
