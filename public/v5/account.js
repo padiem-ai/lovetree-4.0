@@ -116,6 +116,11 @@ const account=(()=>{
    // #3105 내 재생목록: 서버 저장만 있다. 서버가 없는 미리 보기에서는 쓰지 않는다(기기에만 두지 않는다).
    playlists:async()=>{const a=await engine();return a===ServerApi?ServerApi.playlists():[]},
    changePlaylists:async change=>{const a=await engine();if(a!==ServerApi)throw new Error('no_server');return ServerApi.changePlaylists(change)},
+   // #3183 내 취향과 책장 차례: 계정(작업 공간)에 둔다. 서버가 없는 미리 보기에서는 null 이고 화면이 이 기기에만 둔다.
+   tasteNow:()=>api===ServerApi?ServerApi.tasteNow():null,
+   changeTaste:async(change,opt)=>{const a=await engine();return a===ServerApi?ServerApi.changeTaste(change,opt):null},
+   shelfOrder:()=>api===ServerApi?ServerApi.shelfOrder():[],
+   saveShelfOrder:async ids=>{const a=await engine();if(a!==ServerApi)throw new Error('no_server');return ServerApi.saveShelfOrder(ids)},
    // #3115 한꺼번에 정리하기: 서버 저장만 있다.
    records:async()=>{const a=await engine();return a===ServerApi?ServerApi.records():{trees:[],shown:[]}},
    tidy:async(run,undone=null)=>{const a=await engine();if(a!==ServerApi)throw new Error('no_server');return ServerApi.tidy(run,undone)},

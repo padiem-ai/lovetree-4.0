@@ -88,7 +88,7 @@ const Home=(()=>{
    const top=Taste.keys();      // 내 취향(taste.js): 손으로 고른 것 + 내 트리에서 센 것
    const seen=new Set(own.flatMap(t=>t.moments.map(m=>m.id))),all=[];
    for(const t of pub)for(const m of t.moments){
-     if(m.out||seen.has(m.id))continue;
+     if(m.out||seen.has(m.id)||Taste.forgets(m,t))continue;
      seen.add(m.id);
      all.push({t,m,i:t.moments.indexOf(m),near:top.some(k=>Taste.fits(k,m,t))})
    }
