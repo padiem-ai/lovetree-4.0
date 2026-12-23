@@ -152,7 +152,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   const own = await device(browser, server.origin, { width: 390 }), { p } = own;
   await layOpen(own, key);
   await p.locator('#seeMenu').click();
-  assert.deepEqual(await items(p), ['다른 트리로 옮기기', '지우기', '반복:true:✓', '섞기:false:'], '주인의 [더보기]');
+  assert.deepEqual(await items(p), ['순간 고치기', '다른 트리로 옮기기', '지우기', '반복:true:✓', '섞기:false:'], '주인의 [더보기]');
   await p.locator('#momentMenu button', { hasText: '섞기' }).click();
   await p.locator('#seeMenu').click();
   assert.ok((await items(p)).includes('섞기:true:✓'), '켜진 것이 메뉴 안에서 보이고 읽힌다');
@@ -198,6 +198,14 @@ test('#3063 v51 배치 9: 전체 보기의 떠 있는 댓글·메모 줄이 모�
       await p.setViewportSize({ width: w, height: h });
       await layOpen(dev, key);
       await p.locator('#seeBig').click();
+      if (skin === 'wall') {
+        // v7.3 영상 벽은 전체 보기에서 카드 안에서 틀고, 떠 있는 댓글·메모 줄 대신 전체 보기 틀(.held)을 쓴다.
+        await p.waitForFunction(() => document.getElementById('treePage').classList.contains('held'), null, { timeout: 5000 });
+        await p.waitForTimeout(300);
+        const wall = await p.evaluate(() => { const b = document.querySelector('.wideBar'), r = document.getElementById('treeShape').getBoundingClientRect(); return { bar: !!(b && b.getClientRects().length), held: document.getElementById('treePage').classList.contains('held'), inside: r.left >= -1 && r.right <= innerWidth + 1 }; });
+        assert.deepEqual(wall, { bar: false, held: true, inside: true }, 'wall ' + w + ': 전체 보기는 벽 안에서 틀고 화면 안에 있다');
+        continue;
+      }
       await p.waitForFunction(() => document.querySelector('.wideBar')?.getClientRects().length, null, { timeout: 5000 });
       await p.waitForTimeout(300);
       const gap = await p.evaluate(() => document.querySelector('.wideBar').getBoundingClientRect().top - document.getElementById('treeShape').getBoundingClientRect().bottom);

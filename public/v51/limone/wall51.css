@@ -1,0 +1,39 @@
+/* #3063 v7.3(144번): 영상 벽 — 둥근 구, 조절 칸, 안내 리모네.
+   /v5/limone/shape.css 뒤에 읽는다. 다른 보기의 규칙은 건드리지 않는다. */
+.shape.wall .sphereWall .canvas{background:radial-gradient(ellipse at 50% 45%,#fbf7f1,#ece6dc 70%,#e2dbcf);display:block}
+.sphereWall .stage{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none}
+.sphereWall .stage.dragging{cursor:grabbing}
+.sphereWall .sphere{position:absolute;inset:0;transform-style:preserve-3d}
+.sphereWall .node{position:absolute;left:0;top:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;aspect-ratio:auto;display:grid;place-items:center;will-change:transform,opacity,filter;transform-origin:center;cursor:pointer}
+.sphereWall .media{position:relative;width:100%;height:100%;overflow:hidden;background:#171815;border-radius:7px;box-shadow:0 22px 50px rgba(20,18,20,.16),0 2px 0 rgba(255,255,255,.24) inset;transition:border-radius .35s,box-shadow .25s}
+.sphereWall .media img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.sphereWall .node.selected .media{box-shadow:0 34px 78px rgba(20,18,20,.26),0 0 0 2px #e2577a}
+.sphereWall .slot{position:absolute;inset:0;z-index:2;background:#000}.sphereWall .slot:empty{display:none}
+.sphereWall .slot>*{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
+.sphereWall .stuck{position:absolute;left:3%;bottom:3%;width:clamp(44px,9cqw,90px);z-index:3000;pointer-events:none}
+.sphereWall .stuck{display:none}
+/* 영상 벽 조절 칸 */
+.wallTune{position:absolute;inset:0;z-index:30;pointer-events:none;cursor:default}
+.wallTune>*{pointer-events:auto}
+.wtOpen{position:absolute;left:10px;top:10px;isolation:isolate;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:#fff;font-size:16px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.wtOpen:before{content:"";position:absolute;z-index:-1;left:50%;top:50%;translate:-50% -50%;width:34px;height:34px;border-radius:50%;border:1px solid #ffffff40;background:#ffffff1f;backdrop-filter:blur(6px)}
+.wallLight .wtOpen{color:#24211b}
+.wallLight .wtOpen:before{background:#ffffffcc;border-color:#24211b22}
+.wtBox{position:absolute;left:10px;top:120px;display:flex;flex-direction:column;gap:8px;padding:10px 9px;border-radius:14px;background:#fffdf8f2;color:#24211b;box-shadow:0 10px 26px #0003;width:250px;max-width:calc(100% - 20px);max-height:calc(100% - 20px);overflow:auto;box-sizing:border-box}
+.wtBox[hidden]{display:none}
+.wtBgs{display:flex;gap:6px}
+.wtBgs button{position:relative;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;cursor:pointer}
+.wtBgs button:before{content:"";position:absolute;left:50%;top:50%;translate:-50% -50%;width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0003;background:var(--sw,#ccc)}
+.wtBgs button[aria-pressed=true]:before{box-shadow:0 0 0 2px #24211b}
+.wtBox label{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:8px;font:700 12px/1.2 inherit}
+.wtBox input{width:100%;accent-color:#24211b}
+.wtPal{position:absolute;left:10px;top:60px;display:flex;align-items:center;gap:8px;padding:0;border:0;background:none;cursor:pointer;color:#24211b;text-align:left}.wtPal[hidden]{display:none}
+.wtPal .lemon{flex:none;width:54px;height:54px;filter:drop-shadow(0 6px 6px #0003);animation:wtHop 2.600s ease-in-out infinite}
+.wtPal b{padding:9px 14px;border-radius:18px 18px 18px 5px;background:#fffdf8;box-shadow:0 6px 18px #0002;font:750 14px/1.300 inherit;letter-spacing:-.03em;white-space:nowrap}
+@keyframes wtHop{0%,55%,100%{translate:0 0}75%{translate:0 -6px}}
+@media(prefers-reduced-motion:reduce){.wtPal .lemon{animation:none}}
+/* 작은 화면에서도 설정을 연다. 전체 보기 캔버스가 낮으면 재생기 자리를 비워 두고 안내 리모네는 접는다. */
+.sphereWall .canvas.tight .wtPal{display:none}
+/* 자리가 없어 설정을 여는 동안 재생기를 거두면 그 자리의 카드 그림이 보인다. */
+.sphereWall .canvas.tuning .slot{display:none!important}
+.shape.wall.small .wallTune{z-index:1200}.shape.wall.small .wtFull{display:none}.wtBgs{flex-wrap:wrap;max-width:226px}.wtShapes{display:flex;gap:6px}.wtShapes button{flex:1;min-height:44px;border-radius:10px;border:1px solid #24211b26;background:#fff;color:#24211b;font:700 12.5px/1 inherit;cursor:pointer}.wtShapes button[aria-pressed=true]{background:#24211b;color:#fff}.wtBox label{grid-template-columns:70px 1fr;font-size:13px}.sphereWall .media{border-radius:var(--corner,7px);filter:brightness(var(--lit,1))}

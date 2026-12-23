@@ -1,0 +1,21 @@
+/* #3063 보는 순서 · 날짜와 느낌(order.js). 영상 아래 한 줄과 그 단추에서 나오는 작은 목록. */
+#orderRow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;flex:1 0 100%;min-width:0}#orderRow[hidden],#orderRow [hidden]{display:none}
+#treePage #seeFoot{flex-wrap:wrap}#orderRow{order:4}#seeWords{min-width:120px}
+#orderRow .odDay{font-size:14.5px;font-weight:640;color:var(--soft);white-space:nowrap}
+#orderRow .odChip{display:inline-flex;align-items:center;gap:7px;height:44px;min-width:44px;padding:0 13px;border-radius:14px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font-size:14.5px;font-weight:740;letter-spacing:-.04em;white-space:nowrap}
+#orderRow .odChip:hover:not(:disabled),#orderRow .odChip[aria-expanded=true]{background:color-mix(in srgb,var(--ink) 13%,transparent)}
+#orderRow #feelNow:disabled{padding:0;min-width:44px;background:none;opacity:1;cursor:default}#orderRow #feelNow.none{color:var(--soft)}
+#orderRow .odChip i,.odMenu i{flex:none;width:12px;height:12px;border-radius:50%}
+#orderRow .odNote{flex:1 1 200px;font-size:14px;font-weight:640;color:var(--soft);word-break:var(--wrap,keep-all)}
+#orderRow .odMore{font-size:11px;font-weight:700}
+.odMenu{position:fixed;z-index:90;display:grid;min-width:168px;max-width:calc(100vw - 16px);padding:7px;border-radius:18px;background:var(--sheet,var(--card));color:var(--ink);box-shadow:0 10px 34px #0005,0 0 0 1px var(--line)}
+.odMenu button{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 13px;border-radius:12px;font-size:16px;font-weight:680;letter-spacing:-.04em;text-align:left;color:var(--ink)}
+.odMenu button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}.odMenu button[aria-pressed=true]{background:color-mix(in srgb,var(--brand,#ffe04d) 34%,var(--bg));font-weight:800}
+/* 올리면 1px 뜨는 단추는, 마우스가 아래 끝에 걸리면 떴다 내려오기를 되풀이한다. 트리 머리의 단추는 뜨지 않는다. */
+#treePage #seeTop .line:hover{transform:none}
+/* 벚꽃 · 별밤을 줄 세웠을 때의 번호 */
+.sc-bud[data-n]:after{content:attr(data-n);position:absolute;left:5px;bottom:5px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:10px;background:#fffffff0;color:#1c1c19;font-size:12px;font-weight:800;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}.sc-bud.arch[data-n]:after{left:50%;translate:-50% 0}.sc-bud:has(>.odMark):after{bottom:auto;top:4px}
+/* 가운데 작은 창에서 넘긴 뒤: 그림과 ▶ 만 두고, 누르면 튼다. */
+.bpSlot{position:relative}.bpStill{position:absolute;inset:0;z-index:2;display:grid;place-items:center;width:100%;height:100%;padding:0;border-radius:inherit;overflow:hidden;background:#0e0e11}.bpStill[hidden]{display:none}
+.bpStill img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.bpStill b{position:relative;display:grid;place-items:center;width:68px;height:68px;border-radius:50%;background:#000a;color:#fff;font-size:26px}
+@media(max-width:760px){#orderRow{gap:2px 7px;grid-column:1/-1;order:-1}}

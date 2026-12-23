@@ -1271,7 +1271,15 @@ test('#3063 M4a-1 /v51/ 트리 화면: 보기 17가지 전환 · 전체 보기 �
     await dev.p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
     await dev.p.waitForTimeout(1300);
     s = await state51(dev);
-    assert.deepEqual([s.at, s.inCard, s.playing], [1, true, true], width + ': 카드를 넘겨도 카드 안에서 이어 재생');
+    // #3063 느낌과 보는 순서: 앞 · 뒤 단추는 넘기기만 한다. 정면 카드를 눌러야 그 안에서 튼다.
+    assert.deepEqual([s.at, s.playing], [1, false], width + ': 카드를 넘기면 틀지 않는다');
+    const face = await dev.p.evaluate(() => { const r = document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.page.front .film').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await dev.p.mouse.click(...face);
+    await dev.p.waitForFunction(() => TreePage.playing, null, { timeout: 5000 });
+    s = await state51(dev);
+    assert.deepEqual([s.at, s.inCard, s.playing], [1, true, true], width + ': 정면 카드를 누르면 카드 안에서 재생');
+    await dev.p.evaluate(() => document.querySelector('#treeShape .limeBox').shadowRoot.querySelector('.growTop .shut').click());
+    await dev.p.evaluate(() => TreePage.show(TreePage.now.momentKey));      // 이어 보기로 다음 순간에 가지 않게 멈춘다
     await dev.p.locator('#seeBig').click();
     await dev.p.waitForFunction(() => !document.getElementById('treePage').classList.contains('held'), null, { timeout: 5000 });
     await dev.p.waitForTimeout(400);
@@ -1355,7 +1363,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: 우리 고침이 /v51/ 에서도 지켜�
   await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
   const want = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
   await p.locator('#seeMenu').click();
-  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['다른 트리로 옮기기', '지우기'], '#2954: ⋯ 메뉴');
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['순간 고치기', '다른 트리로 옮기기', '지우기'], '#2954: ⋯ 메뉴');
   await p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
   await p.locator('#momentMenu button', { hasText: '받는 트리' }).click();
   await p.waitForFunction(() => TreePage.tree.moments.length === 2, null, { timeout: 8000 });

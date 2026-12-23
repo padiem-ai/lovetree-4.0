@@ -240,7 +240,7 @@ const Composer=(()=>{
            else{if(Cap51)tried=m;target={key:await Store.put({...target,name},[m])}}
            tried=null
          }
-         else{const d=Store.draft();Store.setDraft({skin:'mind',...d,name:name||T('myTree'),moments:[...(d?.moments||[]),m]})}
+         else{const d=Store.draft();Store.setDraft({skin:typeof Order51==='object'?'':'mind',...d,name:name||T('myTree'),moments:[...(d?.moments||[]),m]})}
        }
        stack.push(m);ways()
      }

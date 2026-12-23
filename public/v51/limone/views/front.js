@@ -13,6 +13,8 @@ export function front(host,tree,o,kind,html,make){
  const area=host.firstElementChild,live=area.querySelector('.live'),slot=live?.querySelector('.slot');
  Object.assign(me,{area,live,
   pick(i){i=Math.max(0,Math.min(n-1,i));if(i===me.at)return false;me.opt.onPick(i);return true},
+  // 앞 · 뒤로 넘기기: 순간만 옮기고 틀지 않는다. 고른 보는 순서가 있으면 그 순서로(nextOf).
+  turn(d){const i=Math.max(0,Math.min(n-1,me.opt.nextOf?.(me.at,d)??me.at+d));if(i===me.at)return false;if(TreePage.tree)TreePage.show(tree.items[i].momentKey);else me.opt.onPick(i);return true},
   // 넘어가기 시작 / 정면에 섰다
   leave(){me.moving=true;live?.classList.remove('on')},
   land(){if(me.moving){me.moving=false;view.seat(live)}if(cast)cast.lit(cast.on);}

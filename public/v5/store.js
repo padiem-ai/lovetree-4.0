@@ -39,9 +39,9 @@ const Store=(()=>{
  function draft(){
    const v=readJson('draft',null);
    if(!v||!Array.isArray(v.moments)||!v.moments.length||!v.moments.every(m=>m&&validId(m.id)&&validId(m.momentKey)))return null;
-   return {kind:'basic',name:v.name||NAME,skin:v.skin||'mind',moments:v.moments,looks:v.looks||{},loose:v.loose||[],draft:true,mine:true,key:'',who:'',characterId:'wave'}
+   return {kind:'basic',name:v.name||NAME,skin:v.skin||'mind',...(v.skin===''?{skinFree:true}:{}),moments:v.moments,looks:v.looks||{},loose:v.loose||[],draft:true,mine:true,key:'',who:'',characterId:'wave'}
  }
- const setDraft=v=>storeLocal('draft',v&&v.moments.length?JSON.stringify({name:v.name,skin:v.skin,moments:v.moments,looks:v.looks,loose:v.loose}):null);
+ const setDraft=v=>storeLocal('draft',v&&v.moments.length?JSON.stringify({name:v.name,skin:v.skinFree?'':v.skin,moments:v.moments,looks:v.looks,loose:v.loose}):null);
  // 방금 끝낸 놀이: 심기 전까지 이 브라우저에 하나만 둔다.
  function result(){
    const v=readJson('result',null);
@@ -131,7 +131,7 @@ const Store=(()=>{
  async function plantDraft(){
    const d=draft(),at=d.moments.at(-1).momentKey,same=basic(d.name);
    let key=same?.key;
-   if(same)await account.add(key,d.moments);else key=(await account.save({name:d.name,skin:d.skin,moments:d.moments,looks:d.looks,loose:d.loose})).key;
+   if(same)await account.add(key,d.moments);else key=(await account.save({name:d.name,skin:d.skinFree?'':d.skin,moments:d.moments,looks:d.looks,loose:d.loose})).key;
    await load();setDraft(null);return {path:'/tree?t='+key,at}
  }
  // 놀이 결과를 심는다. 도전 링크로 온 판이면 보낸 사람의 종에 알린다.

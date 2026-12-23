@@ -101,7 +101,7 @@ const spot = () => { const p = readJson('limoSpot', null); return p && typeof p 
 // 이때는 친구가 나오지 않는다: 담기 · 심기 · 놀이판 · 넘겨 보는 화면 · 전체 보기 · 창이 떠 있을 때 · 자판이 올라왔을 때
 const FULL = '#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#treePage.bigStage,#treePage.lpFull,#see.fs';
 const full = () => !!globalThis.Arcade?.on || root.classList.contains('popOn') || [...document.querySelectorAll(FULL)].some(shown);
-const busy = () => !root.classList.contains('up') || !!at || Ask51.on || full() || root.classList.contains('typing') || !!document.querySelector('dialog[open]') || shown($('reel')) || shown($('loadFail'));
+const busy = () => !root.classList.contains('up') || !!at || Ask51.on || !!globalThis.Guide51?.on || full() || root.classList.contains('typing') || !!document.querySelector('dialog[open]') || shown($('reel')) || shown($('loadFail'));
 let cur = null;      // 지금 앉은 자리 {left, y, view}
 const view = () => LT.here() + ' ' + innerWidth + 'x' + innerHeight + (away() ? ' in' : '');
 function seatBall() {
@@ -262,6 +262,7 @@ function hello() {
   const w = el('div', 'lmHi'), img = el('img'), row = el('div', 'lmIdeas'); img.alt = ''; img.src = Brand.src(Brand.now);
   img.onclick = () => boing(img.getBoundingClientRect());
   row.append(...ideas().map((x) => button('', x, () => look(x))));
+  row.append(button('lmUse', T('gd_open'), () => { close(); Guide51.open(); }));
   w.append(img, el('b', '', T('limo_hi')), el('p', '', T('limo_hiSay')), row); log.replaceChildren(w);
 }
 const guestRows = () => SITE.trees.flatMap((t, i) => t.moments.filter((m) => !m.out).map((m) => ({ m, t: { ...t, key: 's' + i, shelf: true }, mine: false, fields: { note: m.note, title: m.videoTitle, tree: LT.list(t.name, t.who) } })));
@@ -343,6 +344,8 @@ inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.isComposing
 // 회원이 바뀌거나 나가면 찾은 것도 남기지 않는다(ask.js 의 wipe 가 함께 부른다).
 function wipe() { gen++; turn++; owner = null; pool = null; live.clear(); inp.value = ''; log.replaceChildren(); if (at) { owner = Store.nick || ''; paint(); hello(); } }
 
-globalThis.Limo51 = { open, close, look, wipe, asked, settle, get on() { return !!at; } };
+// 안내 친구(guide.js)도 같은 자리 규칙을 쓴다: 단추 · 칸 · 재생기를 가리지 않는 곳인가
+const fits = (x, y, s) => { host.classList.add('probe'); try { return free(x, y, s, films()); } finally { host.classList.remove('probe'); } };
+globalThis.Limo51 = { fits, open, close, look, wipe, asked, settle, films, boing, full, get on() { return !!at; } };
 paint(); soon(0);
 document.fonts?.ready.then(() => soon());

@@ -1,0 +1,6 @@
+/* #3063 v7.3(144번): 기억조각상 — 감정 색 점, 작은 화면은 동그란 액자, 전체 화면은 옆의 순간이 동그랗게 줄었다가 가운데에서 펴진다.
+   /v5/limone/motion.css 뒤에 읽는다. 다른 보기의 규칙은 건드리지 않는다. */
+.shape.statue .stop i{width:10px;height:10px;background:var(--c,#cfc6b4)!important;box-shadow:0 0 0 1.5px #fff,0 1px 3px #0003}
+.shape.statue .stop.on i,.shape.statue .stop[aria-current] i,.shape.statue .stop.active i{width:14px;height:14px}
+.statue .round .film{border-radius:50%;box-shadow:0 0 0 6px #fff,0 0 0 7.5px #16161622,0 20px 34px #0003}.statue .round .plinth{width:calc(var(--w)*.56);top:calc(var(--b) + 5px);height:22px}.statue .round .note{left:50%;translate:-50% 0;top:calc(var(--b) + 32px);width:max-content;max-width:88%;justify-content:center}.statue .round .note i{width:14px;height:14px}.statue .round .note b{font-size:17px}
+.statue.full .scene:not(.grown) .film{clip-path:inset(0 calc(var(--r,0)*21.875%) round calc(4px + var(--r,0)*600px))}.statue.full .scene:not(.active) .plinth{opacity:0}.statue.full .film{border-radius:6px}.statue.full .scene{transform-origin:50% 46%}
