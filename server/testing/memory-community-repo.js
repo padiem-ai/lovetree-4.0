@@ -383,6 +383,10 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     if(!prev||(prev.mode==='video'&&row.mode!=='video'))picked.set(pk,row);
    }
    const owners=[...picked.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+   // #3115: 보는 사람이 가린 트리·순간·사람은 서버 조회 한 번에 함께 내려 서비스가 따로 묻지 않게 한다.
+   const viewerOwnerItems=viewerSubjectId?[...new Set([...viewerHides.values()].filter(v=>v.productId===productId&&v.subjectId===viewerSubjectId&&v.kind==='owner').map(v=>String(v.itemId||'').toLowerCase()).filter(Boolean))]:[];
+   const viewerMomentIds=viewerSubjectId?[...new Set([...viewerHides.values()].filter(v=>v.productId===productId&&v.subjectId===viewerSubjectId&&v.kind==='moment').map(v=>String(v.itemId||'')).filter(Boolean))]:[];
+   const viewerTreeIds=new Set(viewerSubjectId?[...viewerHides.values()].filter(v=>v.productId===productId&&v.subjectId===viewerSubjectId&&v.kind==='tree').map(v=>String(v.itemId||'')).filter(Boolean):[]);
    const out=[];
    for(const row of owners){
     if(out.length>=limit)break;
@@ -395,7 +399,13 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     // #2614: 한 트리를 골라 보는 범위(treeShareId 지정)에서는 주인 본인도 그 트리를 본다 — 전체 피드에서 본인 트리를 거르는 규칙은 범위를 고르지 않을 때만 적용한다.
     if(viewerSubjectId&&row.subjectId===viewerSubjectId&&!target)continue;
     if(viewerSubjectId&&(blocks.has(key(productId,viewerSubjectId,row.subjectId))||blocks.has(key(productId,row.subjectId,viewerSubjectId))))continue;
-    out.push(copy(row));
+    const item=copy(row);
+    if(viewerSubjectId){
+     item.viewerHiddenTree=viewerTreeIds.has(row.shareId);
+     item.viewerHiddenOwnerItems=viewerOwnerItems;
+     item.viewerHiddenMoments=viewerMomentIds;
+    }
+    out.push(item);
    }
    return out;
   },

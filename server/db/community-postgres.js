@@ -191,9 +191,13 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const followedSql=followOnly?followedOwnersSql:'';
    // 숨긴 순간 id도 같은 조회에서 함께 내려 준다 — 판정만 따로 묻지 않는다(#2351).
    const hiddenSelect=`, (SELECT COALESCE(jsonb_agg(h.moment_id ORDER BY h.moment_id),'[]'::jsonb) FROM lovetree_community_hidden_moments h WHERE h.product_id=s.product_id AND h.subject_id=s.subject_id AND h.tree_id=s.tree_id) AS hidden_moment_ids`;
+   // #3115: 보는 사람이 가린 트리·순간·사람도 같은 조회에서 내려 별도 조회를 만들지 않는다(주인 가림은 공개 아이디로도 맞춘다).
+   const viewerSelect=viewerSubjectId?`, EXISTS(SELECT 1 FROM lovetree_viewer_hides vh WHERE vh.product_id=s.product_id AND vh.subject_id=$2 AND vh.kind='tree' AND vh.item_id=s.share_id) AS viewer_hidden_tree,
+     EXISTS(SELECT 1 FROM lovetree_viewer_hides vh WHERE vh.product_id=s.product_id AND vh.subject_id=$2 AND vh.kind='owner' AND (lower(vh.item_id)=lower(s.subject_id) OR EXISTS (SELECT 1 FROM lovetree_account_handles ha WHERE ha.product_id=s.product_id AND ha.subject_id=s.subject_id AND lower(ha.handle)=lower(vh.item_id)))) AS viewer_hidden_owner,
+     (SELECT COALESCE(jsonb_agg(vh.item_id ORDER BY vh.item_id),'[]'::jsonb) FROM lovetree_viewer_hides vh WHERE vh.product_id=s.product_id AND vh.subject_id=$2 AND vh.kind='moment') AS viewer_hidden_moments`:'';
    const runQuery=withHidden=>pool.query(
     `WITH picked AS (
-       SELECT DISTINCT ON (s.subject_id,s.tree_id) s.*${withHidden?hiddenSelect:''}
+       SELECT DISTINCT ON (s.subject_id,s.tree_id) s.*${withHidden?hiddenSelect+viewerSelect:''}
        FROM lovetree_shares s
        WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
          AND ($5::text IS NULL OR s.subject_id=$5)
@@ -213,11 +217,11 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3`,
     [productId,viewerSubjectId,limit,treeShareId,ownerSubjectId,countryCode||null]
    );
-   // migration 적용 전 구간(표 없음 42P01·칸 없음 42703)에서는 숨김 칸 없이 다시 묻는다.
+   // migration 적용 전 구간(표 없음 42P01·칸 없음 42703)에서는 부가 칸 없이 다시 묻는다.
    let rows;
    try{({rows}=await runQuery(true));}
    catch(error){if(!(error&&(error.code==='42P01'||error.code==='42703')))throw error;({rows}=await runQuery(false));}
-   return rows.map(row=>({...shareRow(row),hiddenMomentIds:Array.isArray(row.hidden_moment_ids)?row.hidden_moment_ids.filter(id=>typeof id==='string'):[]}));
+   return rows.map(row=>{const item={...shareRow(row),hiddenMomentIds:Array.isArray(row.hidden_moment_ids)?row.hidden_moment_ids.filter(id=>typeof id==='string'):[]};if(viewerSubjectId){item.viewerHiddenTree=row.viewer_hidden_tree===true;item.viewerHiddenOwner=row.viewer_hidden_owner===true;item.viewerHiddenMoments=Array.isArray(row.viewer_hidden_moments)?row.viewer_hidden_moments.filter(id=>typeof id==='string'):[];}return item;});
   },
   // #1544: 운영 숨김 판정 — 둘러보기·무대와 같은 (제품, 주인, 트리) 기준이다.
   // 주어진 주소가 직접 숨겨졌거나, 같은 트리의 다른 주소가 숨겨졌으면 숨김이다.

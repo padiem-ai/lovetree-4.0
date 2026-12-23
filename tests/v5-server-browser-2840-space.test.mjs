@@ -479,3 +479,95 @@ test('#3115 유튜브가 아닌 순간 목록·릴: 공개 순간 카드와 릴�
   assert.ok(reel.media >= 1, '릴 자리에 영상·글·사진이 보인다');
   await dev.ctx.close();
 });
+
+test('#3115 5.1 앱으로 설치: 매니페스트·서비스 워커가 /v51/이고 설치 단추가 브라우저 설치를 부른다', SKIP, async (t) => {
+  const { server, browser } = await begin(t);
+  const dev = await device(browser, server.origin, { width: 390 }), p = dev.p;
+  await dev.go('/v51/'); await up(p);
+  assert.deepEqual(await p.evaluate(() => ({ manifest: document.querySelector('link[rel=manifest]')?.getAttribute('href'), theme: document.querySelector('meta[name=theme-color]')?.content })), { manifest: '/v51/manifest.webmanifest', theme: '#040407' });
+  const assets = await p.evaluate(async () => {
+    const mr = await fetch('/v51/manifest.webmanifest'), m = await mr.json(), sr = await fetch('/v51/sw.js');
+    return { ms: mr.status, start: m.start_url, scope: m.scope, icons: m.icons.map((i) => i.sizes), ss: sr.status, sw: await sr.text() };
+  });
+  assert.equal(assets.ms, 200); assert.equal(assets.start, '/v51/'); assert.equal(assets.scope, '/v51/');
+  assert.deepEqual(assets.icons.sort(), ['192x192', '512x512']);
+  assert.equal(assets.ss, 200); assert.match(assets.sw, /addEventListener\('install'/);
+  await p.waitForFunction(async () => { try { return (await navigator.serviceWorker.getRegistrations()).some((r) => r.scope.endsWith('/v51/')); } catch { return false; } }, null, { timeout: 15000 });
+  assert.deepEqual(await p.evaluate(async () => typeof caches === 'object' ? await caches.keys() : []), [], '5.1 서비스 워커는 예전 화면·/api/ 응답을 캐시에 남기지 않는다');
+  await p.evaluate(() => {
+    window.__prompted = 0;
+    const e = new Event('beforeinstallprompt', { cancelable: true });
+    e.prompt = () => { window.__prompted += 1; };
+    e.userChoice = Promise.resolve({ outcome: 'accepted' });
+    window.dispatchEvent(e);
+  });
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
+  await p.locator('#installApp').waitFor({ state: 'visible', timeout: 5000 });
+  assert.match(await p.locator('#installApp').innerText(), /앱으로 설치/);
+  await p.locator('#installApp').click();
+  await p.waitForFunction(() => window.__prompted === 1, null, { timeout: 5000 });
+  await p.waitForFunction(() => !document.getElementById('installApp'), null, { timeout: 5000 });
+  await p.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+  await p.waitForFunction(() => document.getElementById('toast')?.textContent.includes('홈 화면에 추가했어요'), null, { timeout: 3000 });
+  const old = await p.evaluate(async () => { const m = await fetch('/v41/manifest.webmanifest').then((r) => r.json()); return { start: m.start_url, sw: (await fetch('/v41/sw.js')).status }; });
+  assert.deepEqual(old, { start: '/v41/', sw: 200 }, '4.1 설치 자료는 그대로다');
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
+  await dev.ctx.close();
+});
+
+test('#3115 러비 한 명 공개 순간: 30개가 넘어도 /api/public/people/:handle/moments 쪽으로 이어 본다', SKIP, async (t) => {
+  const SHARE_B = 'shareB' + 'b'.repeat(18), stamp = '2026-12-20T00:00:00.000Z';
+  const { server, browser } = await begin(t);
+  const moments = Array.from({ length: 35 }, (_, i) => ({
+    id: 'many-m-' + String(i + 1).padStart(2, '0'), parentId: i ? 'many-m-01' : null, title: '무대 ' + String(i + 1).padStart(2, '0'), note: '순간 ' + (i + 1), emotion: '',
+    date: '2026-12-' + String((i % 28) + 1).padStart(2, '0'), url: 'https://www.youtube.com/watch?v=' + VIDEO, relation: '', links: [],
+    createdAt: new Date(Date.parse(stamp) + i * 1000).toISOString(), startSeconds: 1, endSeconds: 5
+  }));
+  const saved = await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id: 'many-b', subject: 'B', title: '많은 무대', createdAt: stamp, updatedAt: stamp, coverMomentId: 'many-m-01', moments }] }, expectedRevision: 0, clientKey: 'many-b-seed', requestHash: 'h-many-b' });
+  assert.equal(saved.status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: 'many-b', shareId: SHARE_B });
+  const dev = await device(browser, server.origin, { width: 390 }), p = dev.p, urls = [];
+  p.on('request', (r) => { if (r.url().includes('/api/public/people/tester_b/moments')) urls.push(r.url()); });
+  await dev.go('/v51/lovee?n=tester_b'); await up(p); await p.locator('.loveeTop').waitFor({ timeout: 20000 });
+  await p.locator('.loTabs button').nth(1).click();
+  await p.waitForFunction(() => document.querySelectorAll('#loveePage .loScene').length === 24, null, { timeout: 10000 });
+  assert.ok(urls.some((u) => u.includes('/api/public/people/tester_b/moments?limit=24')), '첫 쪽을 사람 순간 길로 묻는다');
+  await p.locator('.loMore').click();
+  await p.waitForFunction(() => document.querySelectorAll('#loveePage .loScene').length === 35, null, { timeout: 10000 });
+  assert.ok(urls.some((u) => u.includes('cursor=')), '이어 받기 표식을 보낸다');
+  assert.equal(await p.locator('.loMore').count(), 0, '다 받으면 더 보기가 없다');
+  const titles = await p.locator('#loveePage .loScene strong').allTextContents();
+  assert.equal(titles.length, 35); assert.equal(new Set(titles).size, 35, '중복 없음');
+  assert.equal(titles.includes('무대 35'), true, '30개를 넘는 순간도 보인다');
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
+  await dev.ctx.close();
+});
+
+test('#3115 같은 노래를 담은 다른 러비: 공개 순간 정보에서 이어 보고 가린 트리는 뺀다', SKIP, async (t) => {
+  const SHARE = 'share' + 'A'.repeat(20), OTHER = 'share' + 'B'.repeat(20), HIDDEN = 'share' + 'H'.repeat(20), LINK = 'share' + 'L'.repeat(20);
+  const songTag = '노래:Super Shy';
+  const { server, browser } = await begin(t, { moments: [{ id: 'song-m1', videoId: VIDEO, shareId: SHARE, treeTitle: '공개 트리', title: '같은 노래 무대', note: '한마디', startSeconds: 1, endSeconds: 5, owner: { handle: 'tester_a' }, keywords: [songTag] }] });
+  const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p, calls = [];
+  await server.communityRepo.upsertViewerHide({ productId: 'lovetree', subjectId: 'subject-a', kind: 'tree', itemId: HIDDEN, title: '가린 트리', hiddenAt: new Date().toISOString() });
+  await p.route('**/api/public/tag-moments**', (route) => {
+    calls.push(route.request().url());
+    return route.fulfill({ json: { tag: songTag, items: [
+      { shareId: OTHER, link: '/t/' + OTHER, treeTitle: '다른 러비 트리', title: '다른 러비 무대', url: '', thumbnail: '', date: '2026-12-20', aiTester: false },
+      { shareId: LINK, kind: 'link', link: '/t/' + LINK, treeTitle: '다른 사이트 트리', title: '다른 사이트 무대', url: 'https://example.com/stage', thumbnail: '', date: '2026-12-19', aiTester: false },
+      { shareId: HIDDEN, link: '/t/' + HIDDEN, treeTitle: '가린 트리', title: '가린 무대', url: '', thumbnail: '', date: '2026-12-18', aiTester: false }
+    ] } });
+  });
+  await dev.go('/v51/reel'); await up(p);
+  await p.waitForFunction(() => typeof Reel === 'object' && Reel.now?.m?.momentKey === 'song-m1', null, { timeout: 15000 });
+  await p.locator('#rlInfo').click();
+  await p.waitForFunction(() => document.querySelectorAll('#rlPanel .fanRow').length === 2, null, { timeout: 8000 });
+  assert.ok(calls.some((u) => u.includes('/api/public/tag-moments?tag=' + encodeURIComponent(songTag))), '노래 꼬리표로 다른 러비를 묻는다');
+  const box = await p.locator('#rlPanel .fanBox').innerText();
+  assert.match(box, /같은 노래를 담은 다른 러비/);
+  assert.match(box, /다른 러비 무대/);
+  assert.match(box, /다른 사이트 무대/, '유튜브가 아닌 순간이 섞여도 같은 노래 목록이 깨지지 않는다');
+  assert.equal(await p.locator('#rlPanel .fanRow img:not([hidden])').evaluateAll((imgs) => imgs.filter((i) => i.complete && i.naturalWidth === 0).length), 0, '깨진 그림 0');
+  assert.equal(box.includes('가린 무대'), false, '가린 트리는 빠진다');
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
+  await dev.ctx.close();
+});
