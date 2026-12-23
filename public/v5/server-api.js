@@ -1312,6 +1312,24 @@ const ServerApi=(()=>{
   };
   try{return await send()}catch(e){if(e.status===409&&e.code==='revision_conflict'){await load();return await send()}throw e}
  }
+ // #3105 내 재생목록(prefs.playlists). 고치는 일(change)은 목록을 받아 새 목록을 돌려주는 함수다.
+ // 다른 기기가 먼저 저장했으면 새로 읽은 목록 위에 같은 일을 다시 한다. 트리 저장과도 한 줄로 선다(저장 번호 하나를 함께 쓴다).
+ async function playlists(){await ready();return JSON.parse(JSON.stringify(doc?.prefs?.playlists??[]))}
+ function changePlaylists(change){const job=changing.then(()=>putPlaylists(change));changing=job.then(()=>{},()=>{});return job}
+ async function putPlaylists(change){
+  await ready();const d=await domainReady();
+  for(let turn=0;;turn++){
+   const next=change(JSON.parse(JSON.stringify(doc.prefs?.playlists??[]))),prefs={...(doc.prefs||{})};
+   if(next.length)prefs.playlists=next;else delete prefs.playlists;
+   if(JSON.stringify(prefs.playlists??[])===JSON.stringify(doc.prefs?.playlists??[]))return next;
+   // 서버와 같은 정리를 먼저 돌려, 말없이 버려질 크기면 보내지 않는다.
+   if(next.length&&JSON.stringify(d.normalizePrefs(prefs).playlists)!==JSON.stringify(next))throw Object.assign(fail(413),{code:'playlists_full'});
+   try{
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert:[],remove:[]},prefs}});
+    wrote++;doc.revision=got.revision;doc.prefs=prefs;return next
+   }catch(e){if(turn<3&&e.status===409&&e.code==='revision_conflict'){await load();continue}throw e}
+  }
+ }
  // #3021 7번: 매칭에 쓸 내 트리 목록 — 서버 공개 상태(visibility)를 기준으로 공개한 트리만 open:true 로 알려 준다.
  async function matchTrees(){
   await ready();
@@ -1346,5 +1364,5 @@ const ServerApi=(()=>{
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,
-  myCountry,saveMyCountry,matchTrees});
+  myCountry,saveMyCountry,matchTrees,playlists,changePlaylists});
 })();
