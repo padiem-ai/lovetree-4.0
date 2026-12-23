@@ -10,7 +10,8 @@ const Share=(()=>{
  const enc=encodeURIComponent;
  const sanctionErr=e=>{const code=String(e?.code||'');if(code!=='member_write_restricted'&&code!=='account_suspended')return false;if(!e.signaled&&typeof ServerApi==='object'&&ServerApi&&typeof ServerApi.notifySanction==='function')ServerApi.notifySanction(code,e?.status||403);return true};
  const phone=()=>matchMedia('(pointer:coarse)').matches&&typeof navigator.share==='function';
- const plainLooks=looks=>{const a=looks&&typeof looks==='object'?looks:{};const {fold,pins,whys,...rest}=a;if(!rest.board)return rest;const b={...rest.board,words:[],ties:(rest.board.ties||[]).map(t=>({...t,why:''}))};return {...rest,board:b}};
+ const withoutDayNotes=looks=>{const a=looks&&typeof looks==='object'?looks:{};const {dayNotes,...rest}=a;return rest};
+ const plainLooks=looks=>{const a=withoutDayNotes(looks);const {fold,pins,whys,...rest}=a;if(!rest.board)return rest;const b={...rest.board,words:[],ties:(rest.board.ties||[]).map(t=>({...t,why:''}))};return {...rest,board:b}};
  const noted=t=>!!(t&&t.mine&&(t.moments.some(m=>m.memo)||(t.looks&&t.looks.board&&t.looks.board.words&&t.looks.board.words.length)));
  const bareItems=tree=>tree.moments.filter(m=>!m.out).map(m=>({id:m.id,momentKey:m.momentKey,vertical:!!m.vertical,label:m.label||m.note||''}));
  async function open(tree,{skin='',at='',form='',bare=null,asked=false}={}){
@@ -46,7 +47,7 @@ const Share=(()=>{
       open(tree,{skin,at,form:f,bare:true})
     }
   });
-  lost.hidden=true;Invite.fill({play,tree,done});
+  lost.hidden=true;Invite.fill({play,tree,done});if(typeof Storybook==='object')Storybook.shared(tree);
   $('shareName').textContent=name;$('sharePic').removeAttribute('src');
   $('shareForms').hidden=!canShape;$('formPick').hidden=!canShape;
   $('formPick').querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(b.value===f));b.onclick=()=>{if(b.value!==f)open(tree,{skin,at,form:b.value,bare,asked})}});
@@ -63,7 +64,7 @@ const Share=(()=>{
    if(!tree.mine){now.url=/^[A-Za-z0-9_-]{20,64}$/.test(tree.key)?cardOf(tree.key):urlOf(tree.key);box.classList.remove('busy');return}
    const sid=await account.shareTree(tree.key);
    if(id!==mark)return;
-   const st={template:drawSkin,skin:drawSkin,bare:!!bare,looks:bare?plainLooks(tree.looks):(tree.looks&&typeof tree.looks==='object'?tree.looks:{})};
+   const st={template:drawSkin,skin:drawSkin,bare:!!bare,looks:bare?plainLooks(tree.looks):withoutDayNotes(tree.looks)};
    if(f&&done){st.form=f;st.n=done.k;st.days=done.days}
    if(at)st.at=at;
    told=Invite.said();

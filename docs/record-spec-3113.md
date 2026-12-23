@@ -164,7 +164,8 @@
 | `story.bookId` | 이야기책 주소 | story-books | sb. 뒤에 43자. 짐작할 수 없는 임의 값 | 없음 / 읽음 / 같음 | 링크를 아는 사람. 회원 번호와 이메일은 없다 | `server/v5-story-book-service.js` `bookId` |
 | `story.title` | 보낸 때의 책 제목 | story-books | 글. 100자. 보낸 뒤에 트리를 고쳐도 바뀌지 않는다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `title` |
 | `story.sentAt` | 보낸 때 | story-books | 시각 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `sentAt` |
-| `story.moments` | 보낸 때의 순간 목록 | story-books | 200개 안. 유튜브 구간과 링크. 그림·영상 파일은 없다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `moments` |
+| `story.cover` | 표지로 고른 순간 | story-books | 책에 담긴 영상 순간의 번호. 고르지 않은 책과 전에 보낸 책에는 없다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `book.cover` |
+| `story.moments` | 보낸 때의 순간 목록 | story-books | 200개 안. 고른 차례대로, 고르지 않으면 트리 차례. 재생하지 못한다고 표시한 순간은 뺀다. 유튜브 구간과 링크. 그림·영상 파일은 없다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `moments` |
 | `story.moment.videoId` | 유튜브 영상 번호 | story-books | 번호만. 파일은 없다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `videoId` |
 | `story.moment.start` | 구간 시작 | story-books | 초. 0 이상 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `start` |
 | `story.moment.end` | 구간 끝 | story-books | 초. 시작보다 작으면 시작과 같게 둔다 | 없음 / 읽음 / 같음 | 링크를 아는 사람 | `server/v5-story-book-service.js` `end` |

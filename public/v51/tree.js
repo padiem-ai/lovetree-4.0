@@ -348,6 +348,7 @@ const TreePage=(()=>{
    say.readOnly=!Store.nick;
    $('seeAdd').hidden=!!tree.mix;$('seeAdd').textContent=canAdd()?T('saveMore2'):T('plantInMySpace');
    $('seeShape').hidden=!!tree.mix;$('seeMenu').hidden=!(own||slim.matches);if(!$('momentMenu').hidden)$('momentMenu').hidden=true
+   if(typeof Storybook==='object')Storybook.entry(tree);
    if(typeof Safe==='object'){
     Safe.tree(tree);Safe.moment(tree,now());
     if(!mine&&!tree.mix&&now()&&Safe.hidesMoment(now().momentKey)){
@@ -400,7 +401,7 @@ const TreePage=(()=>{
  async function flush(){
    const t=owed;if(!t)return;
    owed=null;clearTimeout(later);
-   if(t.mine&&t.key)try{await account.looks(t.key,t.looks);Store.load().catch(()=>{})}catch{LT.toast(T('pleaseTryAgain'))}
+   if(t.mine&&t.key)try{const looks=t.looks&&typeof t.looks==='object'&&'dayNotes' in t.looks?(()=>{const {dayNotes,...rest}=t.looks;return rest})():t.looks;await account.looks(t.key,looks);Store.load().catch(()=>{})}catch{LT.toast(T('pleaseTryAgain'))}
    else if(!t.key)Store.edit(t,d=>{d.looks=t.looks}
    )
  }
