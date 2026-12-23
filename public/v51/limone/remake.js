@@ -39,7 +39,7 @@ function lack(){
 const tell=()=>[st.said,lack()].filter(Boolean).join(' ')||(st.at>=0?T('rm_picked',st.at+1):st.touched?T('rm_good'):T('rm_start'));
 // 고치기 전 모습을 남긴다. [되돌리기] 는 하나씩 거슬러 간다.
 function change(run,said=''){st.past.push(JSON.stringify([st.rows,st.name]));if(st.past.length>40)st.past.shift();run();st.touched=true;st.said=said;keep()}
-const stop=()=>{film?.drop();film=null};
+const stop=()=>{film?.drop();film=null};hooks.remakeStop=stop;
 function draw(focus=''){
  stop();const k=hooks.kit,{$,$$}=k,m=st.rows[st.at],bad=lack(),one=most()===1,btn=(act,key,cls='')=>'<button type="button" data-act="'+act+'" class="'+cls+'">'+esc(T(key))+'</button>',input=(label,attr,value,max)=>'<label><span>'+esc(T(label))+'</span><input type="text" '+attr+' maxlength="'+max+'" value="'+esc(value)+'" autocomplete="off"></label>';
  const bar=!m?'':'<div class="rmBar" role="group" aria-label="'+esc(T('rm_scene',st.at+1))+'">'+(st.cut?cutter(m):'<div class="rmActs">'+btn('swap','rm_swap')+btn('cut','rm_cut')+(one?'':btn('left','rm_left')+btn('right','rm_right')+(n()>1?btn('out','rm_out'):''))+btn('done','close','soft')+'</div>'

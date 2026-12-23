@@ -237,5 +237,21 @@ test('#3181 이야기책 빨리 열고 닫기: Escape · ✕ · 뒤로 가기 ·
     assert.deepEqual([await live(), await p.evaluate(() => makePlayer.hot.id)], [0, ''], '빠른 닫기 ' + i + ': 늦게 온 준비 없음');
   }
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  // 직접 만들기의 재생기도 살아 있는 것은 하나이고, 닫으면 바로 0 이다.
+  await up(dev, '/v51/door?p=laugh-bts');
+  await p.waitForFunction(() => !!document.getElementById('arcade')?.shadowRoot?.querySelector('.pkHello .answers .main'), null, { timeout: 20000 });
+  await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('.pkHello .answers .main').click());
+  await p.waitForFunction(() => /1 \/ 8/.test(document.getElementById('arcade').shadowRoot.querySelector('.roundMeta')?.textContent || ''), null, { timeout: 10000 });
+  await p.evaluate(() => { const s = document.getElementById('arcade').shadowRoot.querySelector('.gtour .gskip'); if (s) s.click(); });
+  await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('.pkMake').click());
+  await p.waitForFunction(() => !!document.getElementById('arcade').shadowRoot.querySelector('.rmTile[data-i]'), null, { timeout: 8000 });
+  await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot; r.querySelector('[data-i="0"]').click(); [...r.querySelectorAll('.rmBar button')].find((b) => b.textContent === '자르기').click(); });
+  await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('[data-c=play]').click());
+  await p.waitForFunction(() => !!document.getElementById('arcade').shadowRoot.querySelector('.rmFilm iframe'), null, { timeout: 8000 });
+  await p.waitForTimeout(250);
+  assert.deepEqual([await live(), await p.evaluate(() => makePlayer.hot.id)], [1, ''], '직접 만들기: 재생기 하나만 살아 있다');
+  await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('.exit').click());
+  assert.equal(await live(), 0, '직접 만들기에서 나가면 바로 0');
+  await p.waitForFunction(() => !document.getElementById('arcade').shadowRoot.querySelector('#modal')?.open, null, { timeout: 5000 });
   assert.deepEqual(dev.errors, []);
 });
