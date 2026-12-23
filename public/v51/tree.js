@@ -329,7 +329,7 @@ const TreePage=(()=>{
    // #3067: 놀이 결과 트리 이름은 저장된 이름(한국어 원문) 대신 화면 언어의 놀이 이름으로 보여 준다.
    const playedTitle=p&&typeof Arcade!=='undefined'&&typeof Arcade.displayName==='function'?Arcade.displayName(p):'';
    const shownTitle=playedTitle||tree.name;document.title=shownTitle;$('treeName').textContent=shownTitle;$('nameGo').hidden=!own;
-   $('treeDays').textContent=LT.days(tree.firstSavedAt);Lovee.name($('treeWho'),tree,mine);
+   $('treeDays').textContent=LT.days(tree.firstSavedAt);if(!mine&&tree.shelf)$('treeWho').textContent=T('lovetreePick')+(tree.who?' · '+tree.who:'');else Lovee.name($('treeWho'),tree,mine);
    const versus=tree.versus||p?.versus;
    $('treeOutcome').textContent=p?.result?versus?T('friendVsMe',{a:versus,b:p.result}):p.result:'';
    $('treeSend').hidden=!tree.key&&!(tree.made&&p);$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?T('public'):T('onlyMe');$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;

@@ -167,3 +167,59 @@ test('#3045 보기 15종 1366: 겹쳐 그리는 보기는 누름 칸이 이웃�
   assert.equal(out.rows.length, 47, '보기 15종 + 겹침 없는 보기 8종 × 두 테마 + 서재 두 권 1');
   assert.deepEqual(out.fails, [], '1366 보기 15종: 걸림 0 — ' + JSON.stringify(out.fails));
 });
+
+test('#3063 예시 트리와 순간 카드, 5 의 뭐야 이 사람 예시에 러브트리 추천을 보이고 실제 회원에게는 보이지 않는다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p, errors, go } = dev;
+  // 1) 예시 트리 화면: 추천 표시와 가수 이름이 함께 보인다.
+  await go('/v51/tree?g=s2');
+  await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await p.waitForTimeout(200);
+  const exampleTree = await p.evaluate(() => ({ who: document.getElementById('treeWho').textContent, shelf: !!TreePage.tree.shelf, name: TreePage.tree.name }));
+  assert.equal(exampleTree.shelf, true);
+  assert.match(exampleTree.who, /^러브트리 추천/);
+  assert.match(exampleTree.who, /리센느 원이/);
+  // 2) 예시 순간 카드: 카드마다 추천 표시가 보인다.
+  await go('/v51/moments');
+  await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 20000 });
+  const exampleCards = await p.evaluate(() => [...document.querySelectorAll('#mmGrid .mCard')].map((b) => ({ tag: b.querySelector('.pickTag')?.textContent || '', text: b.textContent })));
+  assert.ok(exampleCards.length > 0, '예시 순간 카드가 있다');
+  assert.ok(exampleCards.every((c) => c.tag === '러브트리 추천'), '예시 카드 모두 러브트리 추천 표시 — ' + JSON.stringify(exampleCards.slice(0, 2)));
+  // 3) 5 의 뭐야 이 사람?: 예시 판 첫 화면과 장면에 같은 표시가 보인다.
+  await go('/v5/');
+  await p.waitForFunction(() => typeof Arcade === 'object' && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await p.evaluate(() => Arcade.open('whothis'));
+  await p.waitForFunction(() => { const r = document.getElementById('arcade')?.shadowRoot; return r?.querySelector('#modal')?.open && !!r.querySelector('#dialogTitle'); }, null, { timeout: 8000 });
+  await p.waitForTimeout(400);
+  await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('.gskip')?.click());
+  await p.waitForTimeout(150);
+  assert.equal(await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('.askPick')?.textContent || ''), '러브트리 추천', '5 뭐야 이 사람 첫 화면 추천 표시');
+  await p.evaluate(() => document.getElementById('arcade').shadowRoot.querySelector('.askPlay').click());
+  await p.waitForFunction(() => /러브트리 추천/.test(document.getElementById('arcade').shadowRoot.querySelector('.roundMeta')?.textContent || ''), null, { timeout: 8000 });
+  assert.deepEqual(errors, [], '예시 화면 오류 0');
+  await dev.ctx.close();
+
+  // 4) 실제 회원 공개 순간과 트리에는 추천 표시가 없다.
+  const real = await startV5Server({ root: SITE, moments: [{ id: 'real-m1', videoId: VIDEO, shareId: 'share' + 'R'.repeat(20), treeTitle: '실제 회원 트리', title: '실제 영상', note: '실제 순간', startSeconds: 2, endSeconds: 8, owner: { handle: 'tester_b' } }] });
+  t.after(async () => { await real.close(); });
+  const realDev = await device(browser, real.origin, { width: 1366 });
+  const { p: rp, errors: rerrors, go: rgo } = realDev;
+  await rgo('/v51/moments');
+  await rp.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 20000 });
+  const realCards = await rp.evaluate(() => [...document.querySelectorAll('#mmGrid .mCard')].map((b) => ({ tag: b.querySelector('.pickTag')?.textContent || '', text: b.textContent })));
+  assert.ok(realCards.length > 0, '실제 회원 순간 카드가 있다');
+  assert.ok(realCards.every((c) => c.tag === ''), '실제 회원 카드에는 러브트리 추천 표시가 없다 — ' + JSON.stringify(realCards.slice(0, 2)));
+  const key = await rp.evaluate(async (ms) => (await account.save({ name: '실제 회원 트리', skin: 'mind', moments: ms })).key, MOMENTS.slice(0, 1).map((m) => ({ ...m, momentKey: 'real-tree-00001', note: '실제 순간' })));
+  await rgo('/v51/tree?t=' + encodeURIComponent(key));
+  await rp.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await rp.waitForTimeout(200);
+  const realTree = await rp.evaluate(() => ({ who: document.getElementById('treeWho').textContent, shelf: !!TreePage.tree.shelf }));
+  assert.equal(realTree.shelf, false);
+  assert.equal(realTree.who, '');
+  assert.equal(/러브트리 추천/.test(realTree.who), false);
+  assert.deepEqual(rerrors, [], '실제 회원 화면 오류 0');
+  await realDev.ctx.close();
+});
