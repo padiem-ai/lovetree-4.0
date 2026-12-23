@@ -198,6 +198,14 @@ test('#3063 v51 배치 9: 전체 보기의 떠 있는 댓글·메모 줄이 모�
       await p.setViewportSize({ width: w, height: h });
       await layOpen(dev, key);
       await p.locator('#seeBig').click();
+      if (skin === 'wall') {
+        // v7.3 영상 벽은 전체 보기에서 카드 안에서 틀고, 떠 있는 댓글·메모 줄 대신 전체 보기 틀(.held)을 쓴다.
+        await p.waitForFunction(() => document.getElementById('treePage').classList.contains('held'), null, { timeout: 5000 });
+        await p.waitForTimeout(300);
+        const wall = await p.evaluate(() => { const b = document.querySelector('.wideBar'), r = document.getElementById('treeShape').getBoundingClientRect(); return { bar: !!(b && b.getClientRects().length), held: document.getElementById('treePage').classList.contains('held'), inside: r.left >= -1 && r.right <= innerWidth + 1 }; });
+        assert.deepEqual(wall, { bar: false, held: true, inside: true }, 'wall ' + w + ': 전체 보기는 벽 안에서 틀고 화면 안에 있다');
+        continue;
+      }
       await p.waitForFunction(() => document.querySelector('.wideBar')?.getClientRects().length, null, { timeout: 5000 });
       await p.waitForTimeout(300);
       const gap = await p.evaluate(() => document.querySelector('.wideBar').getBoundingClientRect().top - document.getElementById('treeShape').getBoundingClientRect().bottom);

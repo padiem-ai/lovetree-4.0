@@ -8,20 +8,21 @@ import {draw as board} from './views/board.js';
 import {draw as lp} from './views/lp.js';
 import {draw as calendar} from './views/calendar.js';
 import {draw as book} from './views/book.js';
-import {draw as wall} from '/v5/limone/views/wall.js';
-import {bloom,vine} from './views/bloom.js';
+import {draw as wall} from './views/wall.js';
+import {bloom} from './views/astratree.js';
+import {vine} from './views/bloom.js';
 import {draw as list} from './views/list.js';
 import {draw as shelf} from './views/shelf.js';
-import {draw as statue} from '/v5/limone/views/statue.js';
+import {draw as statue} from './views/statue.js';
 import {register as registerPath} from './views/path.js';
 import './views/scenes.js';      // #3063 M4a-2: 벚꽃 나무(blossom) · 별밤(starry) — SHAPES 에 직접 적는다(놀이의 끝 장면을 그대로 쓰는 모양)
 export const views={love,bloom,vine,list,mind,index,board,lp,calendar,book,shelf,statue,wall};
 // 정면에 온 것을 그 안에서 트는 보기: 트리 화면이 재생기를 이 안으로 옮긴다. 지금은 회전 카드만(나머지는 M4c).
-export const STAGES=['index'];
+export const STAGES=['index','statue','wall'];
 // 넘기기와 틀기가 따로인 보기. 순간을 서른씩 나누지 않고 모두 보이고, 남의 트리에서도 내 화면에서만 순서를 바꿔 볼 수 있다.
 const LEAFS=['book','shelf','lp'];
 // 보기 겉모양은 /v5/ 것에 회전 카드(정면 재생) 규칙을 한 장 더 얹는다.
-export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/daynotes51.css');
+export const look=await sheet('/v5/limone/shape.css','/v5/limone/mind.css','/v5/limone/clean-shape.css','/v5/limone/shelf.css','/v51/limone/views51.css'),motion=await sheet('/v5/limone/motion.css','/v51/limone/index51.css','/v51/limone/board51.css','/v51/limone/calendar51.css','/v51/limone/books51.css','/v51/limone/lp51.css','/v51/limone/daynotes51.css','/v51/limone/statue51.css','/v51/limone/wall51.css','/v51/limone/astratree51.css');
 const bags=new Map();       // 트리마다 하나: 확대한 자리, 나무의 빛깔처럼 보는 동안 남는 것
 function stage(host){
  if(host.lime?.box.parentNode===host)return host.lime;
@@ -37,7 +38,7 @@ function stage(host){
 for(const [id,name] of Object.entries(NAMES))SHAPES[id]={name,stage:STAGES.includes(id),draw(host,tree,o){
  const at=stage(host);at.box.classList.toggle('clean',typeof Clean!=='undefined'&&Clean.on());if(at.held){at.late=true;return}
  // 다른 모양으로 가거나 화면을 떠나면 펼친 책 · 재생기 자리 · 글쇠를 거둔다.
- const el=at.el;if(at.kind!==id){at.kind=id;el.leave?.();el.leave=el.nook=el.esc=el.lit=el.onkeydown=null}
+ const el=at.el; if(at.kind!==id){at.kind=id;el._wall?.stop?.();el._wall=null;el.front?.drop?.();el.front=null;el.cast=null;el.leave?.();el.leave=el.nook=el.esc=el.lit=el.onkeydown=null}
  if(!at.gone){at.gone=new ResizeObserver(()=>{if(!el.clientWidth)el.leave?.()});at.gone.observe(el)}
  if(LEAFS.includes(id)&&!o.onOrder&&TreePage.sortHere)o={...o,onOrder:TreePage.sortHere};
  // 정면에서 트는 보기도 보통 때는 그림만 그린다. [전체 보기] 일 때만 재생기가 정면에 앉는다.
