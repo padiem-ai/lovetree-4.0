@@ -1456,16 +1456,17 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !document.getElementById('rightsDialog').open);
 
-  // 7) 안 보기로 한 것: 트리·순간·사람을 나눠 보이고 '차단한 러비'와 다르다고 적는다 · 실패하면 남고 다시 보기는 풀린다.
+  // 7) 안 보기로 한 것: 트리·순간·댓글·사람을 나눠 보이고 '차단한 러비'와 다르다고 적는다 · 실패하면 남고 다시 보기는 풀린다.
   await repo.upsertViewerHide({ productId: P, subjectId: S, kind: 'tree', itemId: 'hide-tree-1', title: '가린 트리', hiddenAt: nowIso() });
   await repo.upsertViewerHide({ productId: P, subjectId: S, kind: 'moment', itemId: 'hide-moment-1', title: '가린 순간', hiddenAt: nowIso() });
+  await repo.upsertViewerHide({ productId: P, subjectId: S, kind: 'comment', itemId: 'hide-comment-1', title: '가린 댓글', hiddenAt: nowIso() });
   await repo.upsertViewerHide({ productId: P, subjectId: S, kind: 'owner', itemId: 'hidden_lovee', title: '', hiddenAt: nowIso() });
   await up(dev);
   await p.evaluate(() => Safe.ready());
-  await p.waitForFunction(() => Safe.hidesTree('hide-tree-1') && Safe.hidesMoment('hide-moment-1') && Safe.hidesWho('hidden_lovee'), null, { timeout: 8000 });
+  await p.waitForFunction(() => Safe.hidesTree('hide-tree-1') && Safe.hidesMoment('hide-moment-1') && Safe.hidesComment('hide-comment-1') && Safe.hidesWho('hidden_lovee'), null, { timeout: 8000 });
   await p.locator('#meGo').click();
   await p.locator('#rtMenuHides').click();
-  await p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 3, null, { timeout: 8000 });
+  await p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 4, null, { timeout: 8000 });
   const hidesUi = await p.evaluate(() => {
     const dlg = document.getElementById('rightsDialog'), note = dlg.querySelector('.rtNote')?.textContent || '';
     const groups = [...dlg.querySelectorAll('.rtGroup')].map((g) => ({
@@ -1475,8 +1476,8 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
     return { note, groups };
   });
   assert.ok(hidesUi.note.includes('차단한 러비') && hidesUi.note.includes('달라요'), '차단한 러비와 다른 것임을 쉬운 말로');
-  assert.deepEqual(hidesUi.groups.map((g) => [g.kind, g.heading]), [['tree', '트리 1'], ['moment', '순간 1'], ['owner', '사람 1']], '트리·순간·사람으로 나눠 보인다');
-  assert.deepEqual(hidesUi.groups.map((g) => g.rows[0].title), ['가린 트리', '가린 순간', '@hidden_lovee']);
+  assert.deepEqual(hidesUi.groups.map((g) => [g.kind, g.heading]), [['tree', '트리 1'], ['moment', '순간 1'], ['comment', '댓글 1'], ['owner', '사람 1']], '트리·순간·댓글·사람으로 나눠 보인다');
+  assert.deepEqual(hidesUi.groups.map((g) => g.rows[0].title), ['가린 트리', '가린 순간', '가린 댓글', '@hidden_lovee']);
   assert.ok(hidesUi.groups.every((g) => g.rows[0].button === '다시 보기' && g.rows[0].aria.includes('다시 보기')), '다시 보기 단추와 읽기 이름');
   failRule = (path, method) => path.startsWith('/api/community/me/viewer-hides/') && method === 'DELETE';
   await p.locator('#rightsDialog li[data-kind="tree"] button').click();
@@ -1484,7 +1485,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   assert.equal(await p.locator('#rtHidesErr').textContent(), '다시 보게 하지 못했어요. 잠시 뒤 다시 시도해 주세요.', '다시 보기 실패 까닭');
   assert.equal(await p.locator('#rightsDialog li[data-kind="tree"]').count(), 1, '실패하면 줄이 남는다');
   assert.equal(await p.locator('#rightsDialog li[data-kind="tree"] button').isEnabled(), true, '실패하면 다시 누를 수 있다');
-  assert.equal((await repo.listViewerHides({ productId: P, subjectId: S })).length, 3, '실패하면 서버 목록 그대로');
+  assert.equal((await repo.listViewerHides({ productId: P, subjectId: S })).length, 4, '실패하면 서버 목록 그대로');
   failRule = null;
   await p.locator('#rightsDialog li[data-kind="tree"] button').click();
   await p.waitForFunction(() => !document.querySelector('#rightsDialog li[data-kind="tree"]'), null, { timeout: 8000 });
@@ -1493,12 +1494,15 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   await p.locator('#rightsDialog li[data-kind="moment"] button').click();
   await p.waitForFunction(() => !document.querySelector('#rightsDialog li[data-kind="moment"]'), null, { timeout: 8000 });
   assert.equal(await p.evaluate(() => Safe.hidesMoment('hide-moment-1')), false, '다시 보기를 누르면 이 화면의 가림도 풀린다(순간)');
+  await p.locator('#rightsDialog li[data-kind="comment"] button').click();
+  await p.waitForFunction(() => !document.querySelector('#rightsDialog li[data-kind="comment"]'), null, { timeout: 8000 });
+  assert.equal(await p.evaluate(() => Safe.hidesComment('hide-comment-1')), false, '다시 보기를 누르면 이 화면의 가림도 풀린다(댓글)');
   await p.locator('#rightsDialog li[data-kind="owner"] button').click();
   await p.waitForFunction(() => !document.querySelector('#rightsDialog li[data-kind="owner"]'), null, { timeout: 8000 });
   assert.equal(await p.evaluate(() => Safe.hidesWho('hidden_lovee')), false, '다시 보기를 누르면 이 화면의 가림도 풀린다(사람)');
   assert.deepEqual(await repo.listViewerHides({ productId: P, subjectId: S }), [], '서버 목록이 빈다');
   const emptyGroups = await p.evaluate(() => [...document.querySelectorAll('#rightsDialog .rtGroup')].map((g) => [g.dataset.kind, g.querySelectorAll('.rtHideRow').length, g.querySelector('.rtEmpty')?.textContent || '']));
-  assert.deepEqual(emptyGroups, [['tree', 0, '없어요.'], ['moment', 0, '없어요.'], ['owner', 0, '없어요.']], '빈 갈래 안내');
+  assert.deepEqual(emptyGroups, [['tree', 0, '없어요.'], ['moment', 0, '없어요.'], ['comment', 0, '없어요.'], ['owner', 0, '없어요.']], '빈 갈래 안내');
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !document.getElementById('rightsDialog').open);
 
