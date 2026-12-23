@@ -381,6 +381,8 @@ const LT=(()=>{
    if(typeof ServerApi!=='undefined'&&ServerApi.trouble&&ServerApi.trouble()){showLoadFail();return}
    // 2 연결: 4.x 로그인에서 돌아왔다. 떠나기 전 자리로 가고, 담아 둔 초안이 있으면 함께 심는다.
    const back=account.back();
+   // #3063: 로그인은 늘 /v5/ 로 돌아온다. 5.1 에서 떠났으면 그 판으로 옮겨 가고, 초안은 거기서 심는다.
+   if(back.startsWith('/v51/')&&Store.nick&&location.pathname.startsWith('/v5/')){try{sessionStorage.setItem('lt5.next',back);location.replace(back);return}catch{}}
    if(back&&Store.nick){
      history.replaceState(null,'',back);
      if(Store.draft())try{const s=await Store.plantDraft();swap(s.path,{at:s.at});return}catch{toast(T('pleaseTryAgain'))}

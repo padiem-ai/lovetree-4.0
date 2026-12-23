@@ -64,7 +64,7 @@ function shellEntry() {
 // #2840 러브트리 5·#3063 M0 러브트리 5.1 미리 보기: /v5/·/v51/ 안의 화면 주소(public/_redirects와 같은 목록)는 모두 각 판의 index.html 한 쪽이 그린다.
 const V5_PAGES = new Set([
   '/v5', '/v5/', '/v5/door', '/v5/space', '/v5/tree', '/v5/new', '/v5/result', '/v5/room', '/v5/mix', '/v5/moments', '/v5/trees', '/v5/lovees',
-  '/v51', '/v51/', '/v51/door', '/v51/space', '/v51/tree', '/v51/new', '/v51/result', '/v51/room', '/v51/mix', '/v51/moments', '/v51/trees', '/v51/lovees'
+  '/v51', '/v51/', '/v51/door', '/v51/space', '/v51/tree', '/v51/new', '/v51/result', '/v51/room', '/v51/mix', '/v51/moments', '/v51/trees', '/v51/lovees', '/v51/lovee'
 ]);
 const V5_PERSON = /^\/(?:v5|v51)\/p\/[A-Za-z0-9_-]{1,24}\/?$/;
 

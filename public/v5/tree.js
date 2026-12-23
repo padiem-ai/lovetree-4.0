@@ -345,6 +345,11 @@ const TreePage=(()=>{
  async function moveTo(target){
    const m=now(),spot=at,t=tree,from=t.key,wasOn=screen.playing();
    if(!from||!target?.key)return;
+   // #3135: 마지막 순간을 옮기면 원래 트리(이름·모양·공개 범위)가 서버에서 사라져 안전하게 되돌릴 수 없다 — 옮기기 전에 묻는다.
+   if(t.moments.length<2){
+     const ok=await LT.ask(T('lastMomentMoveWarns'),{title:T('moveToOtherTree'),okLabel:T('moveToOtherTree'),cancelLabel:T('cancel')});
+     if(!ok)return
+   }
    try{await account.move(from,m.momentKey,target.key)}
    catch{LT.toast(T('moveFailed'));return}
    Store.load().catch(()=>{});
@@ -359,9 +364,11 @@ const TreePage=(()=>{
      // #2978: 되돌리기는 옮겼던 자리(spot)로 돌려놓는다 — 서버 옮기기는 맨 끝에 붙이므로 이어서 원래 차례로 다시 세운다.
      const keys=t.moments.map(x=>x.momentKey),back=Math.max(0,Math.min(spot,keys.length));
      try{await account.move(target.key,m.momentKey,from)}catch{LT.toast(T('couldntUndo'));return}
-     try{await account.order(from,[...keys.slice(0,back),m.momentKey,...keys.slice(back)])}catch{}
+     let ordered=true;
+     try{await account.order(from,[...keys.slice(0,back),m.momentKey,...keys.slice(back)])}catch{ordered=false}
      Store.load().catch(()=>{});
-     t.moments.splice(back,0,m);frame();pick(back,false)
+     if(ordered){t.moments.splice(back,0,m);frame();pick(back,false)}
+     else{t.moments.push(m);frame();pick(t.moments.length-1,false);LT.toast(T('couldntRestoreOrder'))}
    }])
  }
  $('seeMenu').onclick=e=>{e.stopPropagation();momentMenu()};

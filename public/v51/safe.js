@@ -15,6 +15,38 @@ const Safe=(()=>{
  let comments=new Set();
  try{comments=new Set(JSON.parse(sessionStorage.getItem(commentKey)||'[]').filter(x=>typeof x==='string'))}catch{}
  const saveComments=()=>{try{sessionStorage.setItem(commentKey,JSON.stringify([...comments]))}catch{}};
+ // #3135: 손님이 누른 신고를 적어 두고, 로그인해 같은 자리로 돌아오면 그 신고 창을 다시 연다(자동 전송 없음).
+ const PENDING='lt51.safePending',PEND_FIELDS=['kind','shareId','momentId','commentId','who','handle','text'];
+ function savePending(x){
+  try{
+   let path=location.pathname+location.search;
+   if(/^\/v51?\/tree\/?$/.test(location.pathname)){
+    const u=new URL(location.href),mid=x.momentId||globalThis.TreePage?.now?.momentKey||'';
+    if(mid){u.searchParams.set('m',mid);path=u.pathname+u.search;history.replaceState(history.state,'',path)}
+   }
+   const row={at:Date.now(),path,scroll:Math.round(Number(scrollY)||0)};
+   for(const k of PEND_FIELDS)if(typeof x[k]==='string'&&x[k])row[k]=x[k];
+   sessionStorage.setItem(PENDING,JSON.stringify(row));
+  }catch{}
+ }
+ function pending(){
+  try{const raw=sessionStorage.getItem(PENDING);if(!raw)return null;const row=JSON.parse(raw);
+   if(!row||typeof row!=='object'||!row.kind||Date.now()-Number(row.at||0)>30*60*1000){sessionStorage.removeItem(PENDING);return null}
+   return row
+  }catch{return null}
+ }
+ function clearPending(){try{sessionStorage.removeItem(PENDING)}catch{}}
+ function samePending(row,x){
+  return !!row&&row.kind===x.kind&&String(row.shareId||'')===String(x.shareId||'')&&String(row.momentId||'')===String(x.momentId||'')
+   &&(x.kind!=='comment'||String(row.commentId||'')===String(x.commentId||''))&&(x.kind!=='lovee'||String(row.who||'')===String(x.who||''));
+ }
+ function maybe(x){
+  if(!Store.nick)return false;
+  const row=pending();if(!samePending(row,x))return false;
+  clearPending();
+  setTimeout(()=>{try{scrollTo(0,Number(row.scroll)||0)}catch{}},0);
+  open(x,true);return true;
+ }
  // 별명 없는 사람의 트리는 이름으로 못 가리므로 이 화면에서는 트리 번호로 뺀다. rev 는 가림·차단이 바뀔 때마다 커진다(목록을 새로 받을 때를 안다).
  const gone=new Set();let hidP=null,rev=0;
  // 별명이 없으면 이름으로 내 것을 가릴 수 없다 — 내가 공개한 트리의 공개 번호로 가린다(못 읽으면 null, 그때는 ⋯ 를 두지 않는다).
@@ -100,8 +132,8 @@ const Safe=(()=>{
   const reportTitle={tree:T('sfReport_tree'),moment:T('sfReport_moment'),comment:T('sfReport_comment'),lovee:T('sfReport_lovee')}[x.kind]||T('sfReportBlock');
   d.replaceChildren(head(reportTitle,()=>first(x)),box)
  }
- async function hide(kind,id){
-  await send('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),'PUT',{title:'',at:Date.now()});
+ async function hide(kind,id,title=''){
+  await send('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),'PUT',{title:String(title||'').trim().slice(0,120),at:Date.now()});
   if(kind==='tree')hides.tree.add(id);
   else if(kind==='moment')hides.moment.add(id);
   else if(kind==='owner')hides.owner.add(whoOf(id));
@@ -124,9 +156,9 @@ const Safe=(()=>{
    else if(x.kind==='comment')await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/moments/'+encodeURIComponent(x.momentId)+'/comments/'+encodeURIComponent(x.commentId)+'/report','POST',{reason:code==='other'?note:code});
    else await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/report','POST',{reason:code==='other'?note:code});
    if(x.kind==='comment'){comments.add(x.commentId);saveComments()}
-   else if(x.kind==='moment')await hide('moment',x.momentId);
+   else if(x.kind==='moment')await hide('moment',x.momentId,x.text);
    else{
-    await hide('tree',x.shareId);
+    await hide('tree',x.shareId,x.text);
     if(x.kind==='lovee'&&x.who)await hide('owner',x.who);
    }
   }catch(e){oops(e);return}
@@ -152,10 +184,11 @@ const Safe=(()=>{
   // 댓글의 이름 칸은 별명이 아닐 수 있다('떠난 회원') — 별명일 때만 이름으로 가린다.
   const who=whoOf(x.kind==='comment'?x.handle:x.who);if(who)blocked.add(who);else if(x.kind!=='comment')gone.add(x.shareId);
   rev++;LT.toast(T('sfBlocked'));
-  (x.blocked||x.after)?.()
+  // #3135: 이름 없는 사람은 이름으로 미리 거를 수 없다 — 댓글 목록을 서버에서 다시 읽어 같은 사람의 다른 댓글까지 가린다. 식별 값은 새로 내보내지 않는다.
+  if(x.kind==='comment'&&!who)(x.blocked||x.again||x.after)?.();else (x.blocked||x.after)?.()
  }
- function open(x){
-  if(!Store.nick){LT.login();return}
+ function open(x,resumed=false){
+  if(!Store.nick){if(!resumed)savePending(x);LT.login();return}
   if(!x||x.mine||whoOf(x.who)===me())return;
   first(x);if(!d.open)d.showModal()
  }
@@ -167,41 +200,43 @@ const Safe=(()=>{
  function tree(t){
   let b=document.getElementById('safeTree');
   const show=others(t);
+  const target=()=>({kind:'tree',shareId:b.tree.key,who:b.tree.who,text:b.tree.name,after:()=>LT.go('/'),again:()=>LT.go('/tree?t='+encodeURIComponent(b.tree.key))});
   if(!b){
-   b=dot('sfTree',T('sfReport_tree'),()=>open({kind:'tree',shareId:b.tree.key,who:b.tree.who,text:b.tree.name,after:()=>LT.go('/'),again:()=>LT.go('/tree?t='+encodeURIComponent(b.tree.key))}));
+   b=dot('sfTree',T('sfReport_tree'),()=>open(target()));
    b.id='safeTree';
    const who=document.getElementById('treeWho');if(who)who.after(b)
   }
-  b.hidden=!show;b.tree=t
+  b.hidden=!show;b.tree=t;
+  if(show)maybe(target());
  }
  function moment(t,m){
   let b=document.getElementById('safeMoment');
   const show=others(t)&&!!m?.momentKey;
+  const target=()=>{const now=b.moment,tree=b.tree;return {kind:'moment',shareId:tree.key,momentId:now.momentKey,who:tree.who,text:now.note||tree.name,after:()=>{if(globalThis.TreePage)TreePage.repaint()},again:()=>LT.go('/tree?t='+encodeURIComponent(tree.key))}};
   if(!b){
-   b=dot('',T('sfReport_moment'),()=>{
-    const now=b.moment,tree=b.tree;
-    open({kind:'moment',shareId:tree.key,momentId:now.momentKey,who:tree.who,text:now.note||tree.name,after:()=>{if(globalThis.TreePage)TreePage.repaint()},again:()=>LT.go('/tree?t='+encodeURIComponent(tree.key))})
-   });
+   b=dot('',T('sfReport_moment'),()=>open(target()));
    b.id='safeMoment';
    const acts=document.getElementById('seeActs');if(acts)acts.append(b)
   }
-  b.hidden=!show;b.tree=t;b.moment=m
+  b.hidden=!show;b.tree=t;b.moment=m;
+  if(show)maybe(target());
  }
  function comment(li,r,again){
   if(!li||!r||r.mine||!r.id||whoOf(r.who)===me())return;
+  const x={kind:'comment',shareId:r.shareId,momentId:r.momentId,commentId:r.id,who:r.who,handle:r.authorHandle,text:r.text,
+   after:again,again,blocked:()=>{li.remove();again?.()}};
   if(comments.has(r.id)){li.hidden=true;return}
-  const b=dot('',T('sfReport_comment'),()=>open({
-   kind:'comment',shareId:r.shareId,momentId:r.momentId,commentId:r.id,who:r.who,handle:r.authorHandle,text:r.text,
-   after:again,again,blocked:()=>{li.remove();again?.()}
-  }));
-  li.append(b)
+  const b=dot('',T('sfReport_comment'),()=>open(x));
+  li.append(b);maybe(x);
  }
  // 남의 공개 순간인가: 예시 트리와 내 것은 아니다. 별명이 없는 사람의 것도 남의 것이다.
  const others=t=>!!t&&!t.mine&&!t.mix&&!t.shelf&&!!t.key&&(t.who?whoOf(t.who)!==me():Store.nick!==T('me')||!!ours&&!ours.has(t.key));
  // 순간 카드와 릴에 다는 ⋯. 내 것이면 만들지 않는다.
  function spot(t,m,after,again){
   if(!others(t)||!m?.momentKey)return null;
-  return dot('sfSpot',T('sfReportBlock')+' · '+(m.note||m.videoTitle||t.name||''),()=>open({kind:'moment',shareId:t.key,momentId:m.momentKey,who:t.who,text:m.note||m.videoTitle||t.name,after,again}))
+  const x={kind:'moment',shareId:t.key,momentId:m.momentKey,who:t.who,text:m.note||m.videoTitle||t.name,after,again};
+  const d=dot('sfSpot',T('sfReportBlock')+' · '+(m.note||m.videoTitle||t.name||''),()=>open(x));
+  maybe(x);return d
  }
  // 신고하거나 차단해 가린 것인가
  const shows=(t,m)=>!(hides.tree.has(t.key)||gone.has(t.key)||m&&hides.moment.has(m.momentKey)||hides.owner.has(whoOf(t.who))||blocked.has(whoOf(t.who)));
@@ -211,10 +246,9 @@ const Safe=(()=>{
   if(!who||who===me())return;
   if(hides.owner.has(who)||blocked.has(who)){card.hidden=true;return}
   const top=card.querySelector('.loveeTop')||card;
-  top.append(dot('lvDots',T('sfReport_lovee'),()=>open({
-   kind:'lovee',shareId:share,who:x.who,text:x.who,
-   after:()=>LT.go(LT.here())
-  })))
+  const target={kind:'lovee',shareId:share,who:x.who,text:x.who,after:()=>LT.go(LT.here())};
+  top.append(dot('lvDots',T('sfReport_lovee'),()=>open(target)));
+  maybe(target);
  }
  function blockedList(box){
   if(!box||!Store.nick)return;
@@ -238,6 +272,7 @@ const Safe=(()=>{
  }
  return {
   ready,open,tree,moment,comment,lovee,spot,shows,get rev(){return rev},blocked:blockedList,
+  pending:()=>{const row=pending();return row?{...row}:null},clearPending,
   hidesTree:id=>hides.tree.has(id),
   hidesMoment:id=>hides.moment.has(id),
   hidesComment:id=>comments.has(id),
@@ -246,4 +281,35 @@ const Safe=(()=>{
   showMoment:id=>unhide('moment',id),
   forgetHidden:(kind,id)=>{const set=kind==='tree'?hides.tree:kind==='moment'?hides.moment:kind==='owner'?hides.owner:null;if(set&&set.delete(kind==='owner'?whoOf(id):id))rev++}
  }
+})();
+
+// #3135: 댓글 삭제 되돌리기 띠. 4.1 comment-undo.mjs 와 같은 10초, 마우스·초점이 안에 있으면 남은 시간을 멈춘다.
+globalThis.CommentUndo=(()=>{
+ const {el,button}=LT;
+ function show(host,restore,onRestored){
+  if(!host||typeof restore!=='function')return ()=>{};
+  const bar=el('div','community-comment-undo');bar.setAttribute('role','status');
+  const text=el('span','',T('commentUndoNotice'));
+  const go=button('',T('undo'),()=>{},T('undo'));
+  bar.append(text,go);host.append(bar);
+  let done=false,timer=null,remain=10000,started=0,hover=false,focus=false;
+  const stop=()=>{if(timer!=null){clearTimeout(timer);timer=null;remain=Math.max(0,remain-(Date.now()-started))}};
+  const dismiss=()=>{if(done)return;done=true;stop();bar.remove()};
+  const start=()=>{if(done||timer!=null||hover||focus)return;started=Date.now();timer=setTimeout(dismiss,remain)};
+  bar.addEventListener('mouseenter',()=>{hover=true;stop()});
+  bar.addEventListener('mouseleave',()=>{hover=false;start()});
+  bar.addEventListener('focusin',()=>{focus=true;stop()});
+  bar.addEventListener('focusout',e=>{if(e.relatedTarget&&bar.contains(e.relatedTarget))return;focus=false;start()});
+  go.onclick=async()=>{
+   if(done||go.disabled)return;
+   go.disabled=true;
+   let answer=null;
+   try{answer=await restore()}catch{answer={ok:false}}
+   if(done)return;
+   if(answer&&answer.ok){dismiss();onRestored?.(answer.comment)}
+   else{go.disabled=false;text.textContent=T('commentUndoFailed')}
+  };
+  start();return dismiss
+ }
+ return {show}
 })();

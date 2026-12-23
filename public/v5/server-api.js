@@ -375,8 +375,10 @@ const ServerApi=(()=>{
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url)),
    videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
    // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
-   ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{})};
+   ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{}),...(putOf(m,e)?{put:putOf(m,e)}:{})};
  }
+ // #3063: 더 담은 때(#3133 moment.put). 서버 값을 읽기 전(방금 담은 순간)에는 서버가 그 값으로 쓰는 만든 시각을 본다. 보내는 칸(extrasOf · serverExtrasOf)에는 넣지 않는다.
+ function putOf(m,e){return Number.isFinite(e?.put)?e.put:Date.parse(m?.createdAt||'')||0}
  function branched(moments){
   const n=new Map();
   for(const m of moments||[]){const p=m.parentId??null;n.set(p,(n.get(p)||0)+1)}
@@ -503,7 +505,7 @@ const ServerApi=(()=>{
  }
  // #2950: 나만 보기 트리에는 공개 주소가 없어 4.1 반응 저장소에 넣을 수 없다 — 내 마음은 기기 값(extras.liked)으로 읽는다.
  const decorate=(key,tree,mine,who)=>({...tree,key,who,mine,characterId:mine?lemon():LEMONS[0],
-  moments:tree.moments.map(m=>({...m,comments:0,likes:m.liked?1:0,liked:!!m.liked}))});
+  moments:tree.moments.map(({put,...m})=>({...m,...(mine&&put?{put}:{}),comments:0,likes:m.liked?1:0,liked:!!m.liked}))});      // 더 담은 때는 내 트리에만
 
  // ---------- 일 ----------
  const MINE=new Set(['save','add','change','order','rename','remove','restore','looks','look','loose','detach','attach','carry']);
@@ -699,6 +701,11 @@ const ServerApi=(()=>{
   await ready();
   await http('/api/community/comments/'+encodeURIComponent(String(p.id??'')),{method:'DELETE'});
   return true;
+ }
+ async function restoreComment(p){
+  await ready();
+  const got=await http('/api/community/comments/'+encodeURIComponent(String(p.id??''))+'/restore',{method:'POST'});
+  return got?.comment||null;
  }
  async function like(p){
   await ready();
@@ -1012,6 +1019,7 @@ const ServerApi=(()=>{
    if(method==='comments')return await comments(p);
    if(method==='comment')return await comment(p);
    if(method==='uncomment')return await uncomment(p);
+   if(method==='restoreComment')return await restoreComment(p);
    if(method==='like')return await like(p);
    if(method==='move')return await move(p);
    if(method==='translateStatus')return await translationStatus();
@@ -1265,6 +1273,22 @@ const ServerApi=(()=>{
   await sendExtras(id,direct);   // 사용자가 직접 누른 저장: 서버가 거절하면 오류를 올린다(기기 값은 남는다)
   return next
  }
+ // 한 번에 성공/실패가 정해져야 하는 저장(메모 한 줄 떼기·붙이기): 서버에 먼저 보내고 성공한 뒤에만 기기 캐시를 바꾼다.
+ // 거절되면 기기 값과 화면을 건드리지 않는다.
+ async function saveExtrasStrict(treeId,part){
+  await ready();
+  const id=String(treeId??''),extra=part&&typeof part==='object'&&!Array.isArray(part)?part:{};
+  const key=extraKey(),all=extras(key),pending=all.unsent?.[id]?.body,body=pending?patchExtras(pending,extra):extra;
+  const got=await http('/api/v5/tree-extras',{method:'PUT',body:{treeId:id,extras:body}});
+  const row=got?.extras??null;
+  if(row){
+   const here=extras(key),local=here.trees[id];
+   here.trees[id]=fromServerExtras(row,local);
+   if(here.unsent&&here.unsent[id]){const left={...here.unsent};delete left[id];if(Object.keys(left).length)here.unsent=left;else delete here.unsent}
+   here.rev={...(here.rev||{}),[id]:stamp()};setExtras(here,key);pulled.add(id);bare.delete(id)
+  }
+  return row
+ }
  // #3021 5번: 내 나라(계정 설정 prefs.country) 읽기·저장. 위치로는 절대 짐작하지 않고 사용자가 고른 값만 둔다.
  async function myCountry(){
   await ready();
@@ -1313,7 +1337,7 @@ const ServerApi=(()=>{
  // 4.x 공개 아이디 — 공개 글이 처음 올라갈 때 없으면 같은 길(PUT /api/account/handle)로 만든다.
  async function handleInfo(){try{return await http('/api/account/handle')}catch{return null}}
  async function setHandle(value){await ready();return await http('/api/account/handle',{method:'PUT',body:{handle:String(value||'')}})}
- return Object.freeze({call,probe,back,mode:()=>mode,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,
+ return Object.freeze({call,probe,back,mode:()=>mode,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,

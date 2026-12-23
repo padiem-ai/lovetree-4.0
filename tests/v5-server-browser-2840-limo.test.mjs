@@ -33,7 +33,7 @@ test('#3063 리모네 찾기 규칙: 조사와 흔한 말을 떼고, 낱말이 �
 // ---------- 화면 ----------
 const share = (c) => 'share' + c.repeat(20);
 const open = (id, c, who, note, extra = {}) => ({ id, videoId: VIDEO, shareId: share(c), treeTitle: extra.tree || who + ' 트리', title: extra.title || '영상', note, startSeconds: extra.at || 4, endSeconds: (extra.at || 4) + 8, owner: { handle: who } });
-const FEED = [open('b-1', 'B', 'tester_b', '파도 소리 하나'), open('b-2', 'B', 'tester_b', '파도 소리 둘', { at: 20 }), open('c-1', 'C', 'tester_c', '파도 소리 셋', { at: 40 }), open('d-1', 'D', 'tester_d', '파도 소리 넷', { at: 60 })];
+const FEED = [open('b-1', 'B', 'tester_b', '파도 소리 하나'), open('b-2', 'B', 'tester_b', '파도 소리 둘', { at: 20 }), open('c-1', 'C', 'tester_c', '파도 소리 셋', { at: 40 }), open('d-1', 'D', 'tester_d', '파도 소리 넷', { at: 60 }), open('a-1', 'A', '', '파도 소리 내 공개', { at: 80 })];
 const HANDLES = { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c', 'subject-d': 'tester_d' };
 const start = (more = {}) => startV5Server({ root: SITE, handles: { ...HANDLES }, moments: FEED, people: null, ...more });
 const mine = (p, name, notes) => p.evaluate(async ({ name, notes, VIDEO }) => (await account.save({ name, skin: 'mind', moments: notes.map(([note, memo = '', out = false], i) => ({ momentKey: 'limo-' + name.length + '-moment-' + i + '00', id: VIDEO, start: 100 + i * 20, hit: 101 + i * 20, end: 108 + i * 20, whole: false, out, note, memo, shape: '하트', vertical: false, videoTitle: '영상 ' + i })) })).key, { name, notes, VIDEO });
@@ -52,6 +52,7 @@ test('#3063 리모네 찾기: 비공개 · 가린 순간과 트리 · 차단한 
   await mine(b.p, '나만 보는 트리', [['파도 소리 비밀']]); await b.ctx.close();
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
   const key = await mine(p, '내 바다', [['파도 소리 내 것', '나만의 조개 메모'], ['파도 소리 뺀 것', '', true]]);
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: share('A') });      // 별명 없이 목록에 나온 내 공개 트리는 다른 러비의 것으로 세지 않는다
   const api = (method, path, body) => p.evaluate(async ({ method, path, body }) => (await fetch(path, { method, headers: { 'content-type': 'application/json', 'idempotency-key': 'limo-' + Math.random().toString(36).slice(2) + '-key' }, ...(body ? { body: JSON.stringify(body) } : {}) })).status, { method, path, body });
   await up(dev, '/v51/'); await ballUp(p); await p.locator('#limoBall').click(); await p.locator('#limoBox:not([hidden])').waitFor();
   assert.match(await p.locator('.lmNote').textContent(), /AI가 아니라 적힌 글자로 찾아요/);

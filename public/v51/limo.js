@@ -258,8 +258,11 @@ const ownRows = () => Store.trees.flatMap((t) => t.moments.filter((m) => !m.out)
 // 다른 러비의 공개 순간: 서버가 이미 비공개 · 숨긴 것을 뺀 둘러보기 목록에서, 내가 가리거나 차단한 것을 한 번 더 뺀다. 남의 메모는 찾지 않는다.
 async function openRows() {
   await Safe.ready();
-  if (!pool || pool.rev !== Safe.rev || pool.who !== Store.nick || performance.now() - pool.t > 60000) { const got = await account.browse(); pool = { t: performance.now(), rev: Safe.rev, who: Store.nick, trees: (got.trees || []).filter((t) => t && Array.isArray(t.moments)) }; }
-  return pool.trees.filter((t) => !t.mine && t.who !== Store.nick && (t.who || t.moments[0] && Safe.spot(t, t.moments[0])))
+  if (!pool || pool.rev !== Safe.rev || pool.who !== Store.nick || performance.now() - pool.t > 60000) {
+    const got = await account.browse(), own = new Set((await Promise.all(Store.trees.map((t) => account.treeShare(t.key)))).filter(Boolean));      // 별명이 없는 사람의 트리는 이름으로 내 것을 못 가린다 — 내 공개 번호로 뺀다
+    pool = { t: performance.now(), rev: Safe.rev, who: Store.nick, trees: (got.trees || []).filter((t) => t && Array.isArray(t.moments) && !own.has(t.key)) };
+  }
+  return pool.trees.filter((t) => !t.mine && t.who !== Store.nick)
     .flatMap((t) => t.moments.filter((m) => !m.out && Safe.shows(t, m)).map((m) => ({ m, t, mine: false, fields: { note: m.note, title: m.videoTitle, tree: LT.list(t.name, t.who) } })));
 }
 async function look(text) {
