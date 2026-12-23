@@ -405,6 +405,9 @@ test('#3115 유튜브가 아닌 순간: 모든 모양·목록·자세히·공간
     return { names: rows.map((r) => r.textContent), broken: [...box.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth === 0).length, arrows: box.querySelectorAll('.sbFace i').length };
   });
   assert.equal(sb.broken, 0, '이야기책에 깨진 그림 0');
+  const sbNotice = await p.locator('#storyMake').innerText();
+  assert.match(sbNotice, /담기지 않아요/, '이야기책 엮기 화면이 빠지는 순간을 알린다');
+  assert.match(sbNotice, /3개/, '올린 사진·영상·글만 있는 순간 3개가 빠지는 수를 알린다');
   assert.ok(sb.names.some((t) => t.includes('다른 사이트 순간')) && sb.names.some((t) => t.includes('비메오 순간')), '이야기책에 다른 사이트 순간이 남는다');
   assert.ok(sb.arrows >= 2, '이야기책 다른 사이트 순간은 화살표로 보인다');
   await p.keyboard.press('Escape');

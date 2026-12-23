@@ -2102,7 +2102,7 @@ globalThis.LANG={
  "sb_momentsPicked":"순간 {all}개 가운데 {n}개를 넣어요.",
  "sb_momentsNone":"넣을 순간을 하나 이상 골라 주세요.",
  "sb_mostMoments":"한 권에는 순간 {n}개까지 넣을 수 있어요.",
- "sb_leftOut":"유튜브 영상도 링크도 없는 순간 {n}개는 담기지 않아요.",
+ "sb_leftOut":"올린 파일이나 글만 있는 순간, 유튜브 영상도 링크도 없는 순간 {n}개는 책에 담기지 않아요.",
  "sb_picked0":"고른 메모가 없어요. 메모 없이 보내요.",
  "sb_pickedN":"메모 {n}개를 골랐어요.",
  "sb_pickOne":"이 글도 보내기",
