@@ -86,10 +86,11 @@ const pr = (action, draft) => ({
 });
 
 test('초안에서는 필수 모음 잡까지 화면 잡이 0개다', () => {
-  assert.match(workflow, /types: \[opened, synchronize, reopened, ready_for_review\]/);
+  assert.match(workflow, /types: \[opened, synchronize, reopened, ready_for_review, closed\]/);
   for (const action of ['opened', 'synchronize', 'reopened']) {
     assert.deepEqual(runnablePreviewJobs(pr(action, true)), [], action);
   }
+  assert.deepEqual(runnablePreviewJobs(pr('closed', false)), [], '닫힌 PR 실행은 잡을 돌리지 않는다(앞 실행 취소만)');
 });
 
 test('검토 준비 전환과 커밋 푸시는 고른 화면 잡과 필수 모음 잡을 실행한다', () => {
@@ -136,7 +137,7 @@ test('check 잡 앞에 실행기 고르기 잡이 없고 자체 실행기 비밀
 });
 test('check 잡은 ubuntu-latest만 쓰고, 필수 검사 이름은 그대로다', () => {
   const check = ciJob('check');
-  assert.match(check, /^    if: \$\{\{ github\.event_name != 'pull_request' \|\| !github\.event\.pull_request\.draft \}\}\n/, '초안 PR에서는 돌지 않는다');
+  assert.match(check, /^    if: \$\{\{ github\.event_name != 'pull_request' \|\| \(github\.event\.action != 'closed' && !github\.event\.pull_request\.draft\) \}\}\n/, '초안·닫힌 PR에서는 돌지 않는다');
   assert.ok(check.includes("    runs-on: ${{ matrix.os }}\n"));
   assert.match(check, /\n    strategy:\n      matrix:\n        os: \[ubuntu-latest\]\n/);
   assert.doesNotMatch(check, /\n    name:/, '잡 이름을 정하지 않는다 — 검사 이름은 "check (행렬 값)" 그대로다');
@@ -198,6 +199,18 @@ test('pull_request 워크플로는 PR 번호 기준 그룹에서 PR 실행만 �
     'board-overlay-1365.yml', 'ci.yml', 'commit-hygiene.yml', 'deploy-bundle-boot-test.yml',
     'preview-check.yml', 'v5-server-2840.yml', 'visit-caption-1765.yml',
   ].sort());
+});
+
+test('모든 pull_request 워크플로는 closed 에서도 같은 PR 그룹의 앞 실행을 취소하고 잡은 건너뛴다', () => {
+  for (const [name, text] of workflowTexts) {
+    if (!triggersOf(text).includes('pull_request')) continue;
+    assert.match(topLevelBlock(text, 'on'), /types: \[[^\]]*closed[^\]]*\]/, name + ' — closed 사건');
+    assert.ok(topLevelBlock(text, 'concurrency').includes('cancel-in-progress'), name + ' — 앞 실행 취소');
+  }
+  for (const name of ['ci.yml', 'commit-hygiene.yml', 'preview-check.yml', 'v5-server-2840.yml', 'board-overlay-1365.yml', 'visit-caption-1765.yml', 'deploy-bundle-boot-test.yml']) {
+    assert.match(workflowTexts.get(name), /github\.event\.action != 'closed'/, name + ' — closed 실행은 잡을 돈다');
+  }
+  assert.equal(concurrencyOf(workflowTexts.get('production-postdeploy.yml')).cancel, 'false', '운영 배포 뒤 검사는 취소하지 않는다');
 });
 
 test('schedule·배포 워크플로 실행은 취소하지 않는다', () => {
