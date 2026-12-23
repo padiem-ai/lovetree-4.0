@@ -370,9 +370,46 @@ const ServerApi=(()=>{
  const cut=(v,most)=>Array.from(typeof v==='string'?v:'').slice(0,most).join('');
  // 4.1 마음 한마디는 500자, 메모는 서버 한도 2000자. 화면에서 짧게 보이는 것은 보여 주는 곳만 줄인다.
  const NOTE_MOST=500,MEMO_MOST=2000;
- function toV5Moment(m,e={}){
-  const id=videoOf(m);
-  if(!id)return null;
+ function syntheticId(key){let h=2166136261;for(let i=0;i<String(key).length;i++){h^=String(key).charCodeAt(i);h=Math.imul(h,16777619)}return 'n'+((h>>>0).toString(36).padStart(10,'0').slice(-10))}
+ // #3115: 유튜브가 아닌 순간의 종류 — 직접 올린 사진·영상(/api/media/…), 다른 사이트 사진·영상·링크, 글만 있는 순간.
+ function mediaInfoOf(m){
+  const raw=typeof m?.url==='string'?m.url.trim():'';
+  if(!raw)return {kind:'text'};
+  let path=raw.split(/[?#]/)[0],host='';
+  try{const u=new URL(raw,typeof location!=='undefined'&&location?.origin?location.origin:'https://lovetree.invalid');path=u.pathname||path;host=u.hostname.toLowerCase().replace(/^www\./,'')}catch{return {kind:'text'}}
+  const low=path.toLowerCase(),ext=(low.split('/').pop()||'').split('.').pop()||'';
+  const privateMedia=path.startsWith('/api/media/');
+  const isHttp=/^https?:\/\//i.test(raw);
+  const openUrl=isHttp&&!privateMedia?raw:'';
+  if(privateMedia){const kind=/^(mp4|webm)$/.test(ext)?'video':/^(png|jpe?g|gif|webp)$/.test(ext)?'photo':'link';return {kind,url:raw,private:true}}
+  if(!isHttp)return {kind:'text'};
+  const platform=String(m?.platform||'').toLowerCase();
+  if(platform==='tiktok'||/(^|\.)(tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)$/.test(host))return {kind:'tiktok',url:raw,openUrl,platform:'tiktok',videoId:String(m?.videoId||''),site:'TikTok'};
+  if(platform==='vimeo'||/(^|\.)vimeo\.com$/.test(host)||host==='player.vimeo.com')return {kind:'vimeo',url:raw,openUrl,platform:'vimeo',videoId:String(m?.videoId||''),site:'Vimeo'};
+  if(/^(png|jpe?g|gif|webp|avif)$/.test(ext))return {kind:'photo',url:raw,openUrl,site:host};
+  if(/^(mp4|webm|ogv|mov)$/.test(ext))return {kind:'video',url:raw,openUrl,site:host};
+  return {kind:'link',url:raw,openUrl,site:host};
+ }
+ function posterOf(m,publicView=false){const src=typeof m?.mediaMetadata?.thumbnail==='string'?m.mediaMetadata.thumbnail.trim():'';if(!src)return '';if(publicView){try{if(new URL(src,'https://lovetree.invalid').pathname.startsWith('/api/media/'))return ''}catch{return ''}}return /^https?:\/\//i.test(src)||src.startsWith('/api/media/')?src:''}
+ function toV5Moment(m,e={},publicView=false){
+  const yt=videoOf(m);
+  const tail={out:!!e.out,note:cut(m.note,NOTE_MOST),memo:cut(e.memo,MEMO_MOST),
+   shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url||'')),
+   videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
+   // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
+   ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{}),...(putOf(m,e)?{put:putOf(m,e)}:{})};
+  if(!yt){
+   const key=String(m?.id||'');if(!key)return null;
+   const info=mediaInfoOf(m);if(publicView&&info.private){info.kind='text';delete info.url;delete info.openUrl}const row={momentKey:key,id:syntheticId(key),kind:info.kind,start:0,hit:0,end:0,whole:true,...tail};
+   if(info.url)row.url=info.url;
+   if(info.openUrl)row.openUrl=info.openUrl;
+   if(info.platform)row.platform=info.platform;
+   if(info.videoId)row.videoId=info.videoId;
+   if(info.site)row.site=info.site;
+   if(info.private)row.private=true;
+   const poster=posterOf(m,publicView);if(poster)row.poster=poster;
+   return row
+  }
   const s=Number.isInteger(m.startSeconds)?m.startSeconds:null,en=Number.isInteger(m.endSeconds)?m.endSeconds:null;
   let start,hit,end,whole=false;
   // 이 기기에 남긴 소수점 구간이 서버 값과 맞으면 그것을, 다르면(4.1 에서 고쳤으면) 서버 값을 쓴다.
@@ -380,12 +417,9 @@ const ServerApi=(()=>{
   if(keep){({start,end}=e);whole=!!e.whole;hit=Number.isFinite(e.hit)&&e.hit>=start&&(e.hit<end||whole)?e.hit:start}
   else if(s===null&&en===null){start=hit=end=0;whole=true}
   else{start=s??0;end=en!==null&&en>start?en:start+60;hit=start}
-  return {momentKey:m.id,id,start,hit,end,whole,out:!!e.out,note:cut(m.note,NOTE_MOST),memo:cut(e.memo,MEMO_MOST),
-   shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url)),
-   videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
-   // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
-   ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{}),...(putOf(m,e)?{put:putOf(m,e)}:{})};
+  return {momentKey:m.id,id:yt,start,hit,end,whole,...tail};
  }
+
  // #3063: 더 담은 때(#3133 moment.put). 서버 값을 읽기 전(방금 담은 순간)에는 서버가 그 값으로 쓰는 만든 시각을 본다. 보내는 칸(extrasOf · serverExtrasOf)에는 넣지 않는다.
  function putOf(m,e){return Number.isFinite(e?.put)?e.put:Date.parse(m?.createdAt||'')||0}
  function branched(moments){
@@ -411,11 +445,11 @@ const ServerApi=(()=>{
   for(const m of moments)if(!seen.has(m.momentKey))out.push(m);
   return out
  }
- function toV5(tree,ex={}){
+ function toV5(tree,ex={},publicView=false){
   const em=ex.moments||{};
   const walked=walk(tree.moments||[]);
   const base=walked.filter(m=>videoOf(m)).map(m=>m.id);
-  let moments=walked.map(m=>toV5Moment(m,em[m.id])).filter(Boolean);
+  let moments=walked.map(m=>toV5Moment(m,em[m.id],publicView)).filter(Boolean);
   if(branched(tree.moments))moments=shownMoments(moments,ex.looks,base);
   if(!moments.length)return null;
   const out={name:cut(tree.title||tree.subject,64)||T('myTree'),kind:ex.kind||'basic',skin:ex.skin||'mind',firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
@@ -445,36 +479,45 @@ const ServerApi=(()=>{
   // 5 의 트리를 4.1 형식으로. 4.1 에만 있는 값(감정·날짜·연결·표지·지도 배치·유튜브가 아닌 순간)은 그대로 둔다.
   const clock=new Date().toISOString(),today=clock.slice(0,10);
   const before=old?.moments||[],byId=new Map(before.map(m=>[m.id,m]));
+  const v5keys=new Set(v5.moments.map(m=>m.momentKey));
   const shownBefore=walk(before).filter(m=>videoOf(m)).map(m=>m.id);
-  const hidden=before.filter(m=>!videoOf(m));
+  // 유튜브가 아닌 순간도 5.1 이 읽는다. 5.1 이 모르는 사이에 빠진 것만 hidden 으로 남겨 그대로 보존한다.
+  const hidden=before.filter(m=>!videoOf(m)&&!v5keys.has(m.id));
   const ids=v5.moments.map(m=>m.momentKey);
   const keep=new Set([...ids,...hidden.map(m=>m.id)]);
   // 한 줄은 차례를 바꾸면 그 줄로 다시 잇는다. 가지가 있으면 부모는 그대로 두고 보는 차례만 따로 기억한다.
   const kept=shownBefore.filter(id=>keep.has(id));
-  const order=sameOrder(kept,ids.filter(id=>byId.has(id)));
+  const ytIds=v5.moments.filter(m=>byId.has(m.momentKey)&&videoOf(byId.get(m.momentKey))).map(m=>m.momentKey);
+  const order=sameOrder(kept,ytIds);
   const branch=branched(before);
   const em=extra&&extra.moments||{};
   const upTo=id=>{let p=byId.get(id)?.parentId??null;while(p&&!keep.has(p))p=byId.get(p)?.parentId??null;return p};
   const moments=v5.moments.map((m,i)=>{
    const base=byId.get(m.momentKey)||null;
-   const same=base&&videoOf(base)===m.id;
+   const baseVideo=base?videoOf(base):'';
+   const nonVideoBase=!!base&&!baseVideo;
+   const same=base?(baseVideo?baseVideo===m.id:true):false;
    const url=same?base.url:(m.vertical?'https://www.youtube.com/shorts/':'https://www.youtube.com/watch?v=')+m.id;
    const loaded=base?toV5Moment(base,em[m.momentKey]||{}):null;
    const sameRange=!!(loaded&&loaded.start===m.start&&loaded.hit===m.hit&&loaded.end===m.end&&!!loaded.whole===!!m.whole);
+   const parentId=!base?(i?ids[i-1]:null):(nonVideoBase?(base.parentId===null?null:(keep.has(base.parentId)?base.parentId:upTo(m.momentKey))):(branch||order?upTo(m.momentKey):(i?ids[i-1]:null)));
    const rec={...(base||{}),id:m.momentKey,url,
     title:same&&base.title?base.title:(m.videoTitle||''),
     note:base&&cut(base.note,NOTE_MOST)===cut(m.note,NOTE_MOST)?base.note:cut(m.note,NOTE_MOST),
     emotion:base?.emotion??'',date:base?.date||today,relation:base?.relation??'',
     links:(base?.links||[]).filter(x=>keep.has(x)),createdAt:base?.createdAt||clock,
-    parentId:!base?(i?ids[i-1]:null):(branch||order?upTo(m.momentKey):(i?ids[i-1]:null))};
+    parentId};
    if(!same){delete rec.platform;delete rec.videoId;delete rec.mediaMetadata}
    // 같은 영상인데 영상 정보가 없으면 순간 제목으로 새로 만들지 않는다.
    if(!rec.mediaMetadata&&(m.videoTitle||m.vertical)&&(!base||!same))rec.mediaMetadata={title:m.videoTitle||'',...(m.vertical?{vertical:true}:{})};
-   delete rec.startSeconds;delete rec.endSeconds;
-   if(sameRange){
-    if(Object.prototype.hasOwnProperty.call(base,'startSeconds'))rec.startSeconds=base.startSeconds;
-    if(Object.prototype.hasOwnProperty.call(base,'endSeconds'))rec.endSeconds=base.endSeconds;
-   }else if(!m.whole){rec.startSeconds=Math.floor(m.start);rec.endSeconds=Math.max(rec.startSeconds+1,Math.ceil(m.end))}
+   // 유튜브가 아닌 순간은 4.1 원본 칸(구간 포함)을 그대로 둔다. 5.1 이 바꾸지 않는 값을 지우지 않는다.
+   if(!nonVideoBase){
+    delete rec.startSeconds;delete rec.endSeconds;
+    if(sameRange){
+     if(Object.prototype.hasOwnProperty.call(base,'startSeconds'))rec.startSeconds=base.startSeconds;
+     if(Object.prototype.hasOwnProperty.call(base,'endSeconds'))rec.endSeconds=base.endSeconds;
+    }else if(!m.whole){rec.startSeconds=Math.floor(m.start);rec.endSeconds=Math.max(rec.startSeconds+1,Math.ceil(m.end))}
+   }
    return rec;
   });
   const rest=hidden.map(m=>({...m,parentId:upTo(m.id),links:(m.links||[]).filter(x=>keep.has(x))}));
@@ -491,6 +534,7 @@ const ServerApi=(()=>{
   if(loadedIds&&!sameOrder(loadedIds,ids))rememberShown(v5,ids,branched(all),walk(all).filter(m=>videoOf(m)).map(m=>m.id));
   return tree;
  }
+
  function extrasOf(v5){
   const moments={};
   for(const m of v5.moments){
@@ -586,7 +630,7 @@ const ServerApi=(()=>{
   if(typeof key!=='string'||!SHARE.test(key))throw fail(404);
   // 남의 트리는 주인이 만든 공개 링크로만 연다(비공개 순간은 서버가 이미 뺐다).
   const got=await http('/api/public/shares/'+encodeURIComponent(key));
-  const v=got?.tree&&toV5(got.tree,{});
+  const v=got?.tree&&toV5(got.tree,{},true);
   if(!v)throw fail(404);
   // #3034 3): 공유된 트리에 붙은 놀이(공개 범위 public·link 일 때만 서버가 싣는다) — 결과 문구와 도전에 쓴다.
   if(got?.play)v.play=playOf(got.play);
@@ -612,12 +656,21 @@ const ServerApi=(()=>{
   const trees=new Map();
   const take=got=>{
    for(const it of Array.isArray(got?.items)?got.items:[]){
-    if(typeof it?.videoId!=='string'||!/^[\w-]{11}$/.test(it.videoId)||!SHARE.test(it.shareId||''))continue;
+    if(!SHARE.test(it?.shareId||''))continue;
+    const videoId=typeof it.videoId==='string'&&/^[\w-]{11}$/.test(it.videoId)?it.videoId:'';
+    if(!videoId&&!it.kind)continue;
     const s=Number.isInteger(it.startSeconds)?it.startSeconds:null,en=Number.isInteger(it.endSeconds)?it.endSeconds:null;
     const whole=s===null&&en===null,start=whole?0:s??0,end=whole?0:(en!==null&&en>start?en:start+60);
     if(!trees.has(it.shareId))trees.set(it.shareId,{key:it.shareId,name:cut(it.treeTitle,64)||T('lovetree'),kind:'basic',skin:'mind',who:it.owner?.handle||'',mine:false,characterId:LEMONS[0],loose:[],moments:[]});
     const tree=trees.get(it.shareId);
-    if(!tree.moments.some(m=>m.momentKey===String(it.id)))tree.moments.push({momentKey:String(it.id),id:it.videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false}); // 둘러보기 카드에만 짧게 보여 준다. 저장값은 자르지 않는다.
+    if(!tree.moments.some(m=>m.momentKey===String(it.id))){
+     if(videoId){tree.moments.push({momentKey:String(it.id),id:videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false});continue}
+     // #3115: 공개 목록에 유튜브가 아닌 순간이 오면 종류·주소·그림을 그대로 살려 카드에 싣는다(주소가 비면 글 순간으로).
+     const raw=typeof it.url==='string'?it.url.trim():'';
+     const safe=raw&&/^https?:\/\//i.test(raw)&&new URL(raw,'https://lovetree.invalid').pathname.startsWith('/api/media/')===false?raw:'';
+     const kind=String(it.kind||'text'),thumb=typeof it.thumbnail==='string'&&/^https?:\/\//i.test(it.thumbnail)?it.thumbnail:'';
+     tree.moments.push({momentKey:String(it.id),id:syntheticId(String(it.id)),kind,url:safe,openUrl:safe,site:(()=>{try{return new URL(safe).hostname.replace(/^www\./,'')}catch{return ''}})(),poster:thumb,start:0,hit:0,end:0,whole:true,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false})
+    }
    }
   };
   // #3063 옛 서버(사람 목록 길 없음, 404)만 null 로 두고, 그 밖의 실패는 목록 화면이 정직하게 알리도록 그대로 올린다.

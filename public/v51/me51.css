@@ -1,0 +1,144 @@
+/* 러브트리 5.1 — 내 메뉴에 붙는 운영 공지 띠·내 의견·공개 아이디·한마디와 대표 트리(#3115).
+   띠는 머리줄 바로 아래에 놓고, 그 높이만큼 화면들을 내려 재생기·단추를 덮지 않는다. */
+html.op-banner-on{--op-banner-h:48px}
+#opNoticeBanner{position:fixed;z-index:4;left:0;right:0;top:64px;height:var(--op-banner-h);display:flex;align-items:center;gap:8px;padding:0 max(12px,2.4vw);background:var(--card);color:var(--ink);border-bottom:1px solid var(--line);box-sizing:border-box;font-size:14px;line-height:1.35;letter-spacing:-.03em}
+#opNoticeBanner[hidden]{display:none}
+#opNoticeBanner *{box-sizing:border-box}
+.opBannerText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:680}
+.opBannerLink,.opBannerClose{flex:none;min-height:44px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-weight:720;cursor:pointer}
+.opBannerLink{padding:0 14px;white-space:nowrap;max-width:45vw;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+.opBannerClose{width:44px;height:44px;padding:0;font-size:20px;line-height:1}
+.opBannerLink:hover,.opBannerClose:hover{background:var(--line)}
+.opBannerLink:focus-visible,.opBannerClose:focus-visible{outline:2px solid var(--lemon);outline-offset:-2px}
+@media(max-width:760px){#opNoticeBanner{top:56px}}
+@media(min-width:1600px){#opNoticeBanner{top:76px}}
+/* 첫 방문 비교 안내 풍선도 띠 아래에 선다(띠 글자를 덮지 않게). */
+html.op-banner-on #brandHint{top:calc(100% + 4px + var(--op-banner-h))}
+
+/* 띠가 보이는 동안 화면 맨 위를 머리줄 + 띠 높이로 내린다(겹침 0). */
+html.op-banner-on #flow,
+html.op-banner-on #space,
+html.op-banner-on #moments,
+html.op-banner-on #rankPage,
+html.op-banner-on #loveePage,
+html.op-banner-on #treesPage,
+html.op-banner-on #loveesPage,
+html.op-banner-on #personPage,
+html.op-banner-on #reel,
+html.op-banner-on #treePage:not(.bigStage):not(.wide),
+html.op-banner-on #door.front{top:calc(64px + var(--op-banner-h))}
+@media(min-width:1600px){
+  html.op-banner-on #flow,
+  html.op-banner-on #space,
+  html.op-banner-on #moments,
+  html.op-banner-on #rankPage,
+  html.op-banner-on #loveePage,
+  html.op-banner-on #treesPage,
+  html.op-banner-on #loveesPage,
+  html.op-banner-on #personPage,
+  html.op-banner-on #reel,
+  html.op-banner-on #treePage:not(.bigStage):not(.wide),
+  html.op-banner-on #door.front{top:calc(76px + var(--op-banner-h))}
+}
+@media(max-width:760px){
+  html.op-banner-on #flow,
+  html.op-banner-on #space,
+  html.op-banner-on #moments,
+  html.op-banner-on #rankPage,
+  html.op-banner-on #loveePage,
+  html.op-banner-on #treesPage,
+  html.op-banner-on #loveesPage,
+  html.op-banner-on #personPage,
+  html.op-banner-on #reel,
+  html.op-banner-on #treePage:not(.bigStage):not(.wide),
+  html.op-banner-on #door.front{top:calc(56px + var(--op-banner-h))}
+  /* 폰의 트리 화면은 머리줄까지 접는 전체 화면이다 — 띠를 숨겨 재생기와 단추를 덮지 않는다. */
+  html.op-banner-on body:has(#treePage:not([hidden])) #opNoticeBanner{display:none}
+  html.op-banner-on #treePage:not(.bigStage):not(.wide){top:0}
+  html.op-banner-on [data-looks] #lookTabs{top:calc(56px + var(--op-banner-h))}
+  html.op-banner-on [data-looks] :is(#treesPage,#loveesPage,#reel,#moments,#rankPage){top:calc(108px + var(--op-banner-h))}
+}
+/* 전체 화면 재생기·대문 놀이처럼 머리줄을 덮는 화면에서는 띠를 숨긴다. */
+html.op-banner-on body:has(#treePage:is(.bigStage,.wide)) #opNoticeBanner{display:none}
+html.op-banner-on body:has(#door:not(.front):not([hidden])) #opNoticeBanner{display:none}
+
+/* 내 메뉴의 새 페이지들(.opCard) */
+.opCard{min-width:0;border-radius:22px;padding:8px 16px;background:var(--card);text-align:left;letter-spacing:-.035em}
+.opCard *{box-sizing:border-box}
+.opCard .opPad{padding:8px 0}
+.opCard .opBox{display:grid;gap:10px;padding:10px 0;min-width:0}
+.opNote{margin:0;color:var(--soft);font-size:14px;line-height:1.5;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.opWarn{margin:0;color:var(--warn);font-size:13.5px;line-height:1.5;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.opErr{margin:0;min-height:0;color:var(--warn);font-size:14px;line-height:1.45;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.opErr:empty{display:none}
+.opStatus{margin:0;color:var(--ink);font-size:14px;line-height:1.45;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.opStatus:empty{display:none}
+.opFail{display:grid;gap:10px;justify-items:center;padding:18px 0;text-align:center;color:var(--soft);font-size:14.5px;line-height:1.5}
+.opFail .line.small{min-width:44px;min-height:44px}
+.opCurrent{display:flex;align-items:baseline;gap:10px;min-width:0;margin:0}
+.opCurrentLabel{flex:none;color:var(--soft);font-size:14px}
+.opCurrentValue{min-width:0;font-size:19px;font-weight:820;overflow-wrap:anywhere}
+.opForm{display:grid;gap:10px;min-width:0}
+.opField{display:grid;gap:6px;min-width:0;font-size:14px;font-weight:700}
+.opField>span{color:var(--soft)}
+#mine .opField input,#mine .opField select,#mine .opField textarea,
+.opCard input[type=text],.opCard select,.opCard textarea{display:block;width:100%;min-width:0;min-height:46px;padding:0 12px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;letter-spacing:-.03em}
+.opCard select{height:46px}
+.opCard input::placeholder{color:var(--soft)}
+.opCount{margin:-4px 0 0;color:var(--soft);font-size:13px;text-align:right}
+.opFormActs{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.opBtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:16px;background:var(--hush);color:var(--ink);font:inherit;font-size:15px;font-weight:720;white-space:normal;text-align:center;cursor:pointer}
+.opBtn.primary{background:var(--lemon);color:var(--on)}
+.opBtn:disabled{opacity:.5;cursor:default}
+.opSuggestions{display:flex;flex-wrap:wrap;gap:8px}
+.opSuggestions[hidden]{display:none}
+.opChip{min-height:44px;padding:0 14px;border-radius:999px;background:var(--hush);color:var(--ink);font:inherit;font-size:14.5px;font-weight:700;cursor:pointer}
+.opChip:hover{background:var(--hush2)}
+.opNext{margin:0}
+
+/* 운영 공지 목록 */
+.opCard .opNoticeItem{border-top:1px solid var(--line);padding:6px 0}
+.opCard .opNoticeItem:first-child{border-top:0}
+.opNoticeHead{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:6px 0;text-align:left;color:var(--ink);font:inherit;font-size:15px;font-weight:680;white-space:normal;line-height:1.35;cursor:pointer}
+.opNoticeTag{flex:none;padding:1px 8px 2px;border-radius:9px;background:var(--pick);font-size:12px;font-weight:760}
+.opNoticeTitle{flex:1;min-width:0;font-weight:720;overflow-wrap:anywhere}
+.opNoticeDate{flex:none;color:var(--soft);font-size:12px}
+.opNoticeDot{flex:none}
+.opNoticeBody{padding:0 0 10px;min-width:0}
+.opNoticeText{margin:0;color:var(--ink);font-size:14.5px;line-height:1.55;white-space:pre-wrap;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.opNoticeLink{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin-top:6px;padding:0 14px;border-radius:14px;background:var(--hush);color:var(--ink);font:inherit;font-size:14.5px;font-weight:720;cursor:pointer}
+
+/* 내 의견과 운영 답변 */
+.opCard .opPost{border-top:1px solid var(--line);padding:12px 0;min-width:0}
+.opCard .opPost:first-child{border-top:0}
+.opPostHead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:4px}
+.opTag{flex:none;padding:1px 8px 2px;border-radius:9px;background:var(--pick);font-size:12px;font-weight:760}
+.opNo{flex:none;color:var(--soft);font-size:12.5px;font-variant-numeric:tabular-nums}
+.opState{flex:none;padding:1px 8px 2px;border-radius:9px;background:var(--hush);font-size:12.5px;font-weight:760}
+.opState[data-status=fixed],.opState[data-status=closed]{background:color-mix(in srgb,var(--lemon) 32%,transparent);color:var(--ink)}
+.opDate{margin-left:auto;flex:none;color:var(--soft);font-size:12px}
+.opPostTitle{margin:4px 0 2px;font-size:15.5px;font-weight:780;line-height:1.4;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.opPostBody{margin:4px 0 0;font-size:15px;line-height:1.55;white-space:pre-wrap;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.opIssue{margin:6px 0 0;color:var(--soft);font-size:12.5px;font-weight:680}
+.opReplies{display:grid;gap:8px;margin-top:10px}
+.opReply{padding:10px 12px;border-radius:14px;background:var(--hush);min-width:0}
+.opReplyHead{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-bottom:3px}
+.opReplyWho{font-size:12.5px;font-weight:760;color:var(--soft);overflow-wrap:anywhere}
+.opEdited{font-size:12px;font-weight:600;color:var(--soft)}
+.opReplyBody{margin:0;font-size:14.5px;line-height:1.5;white-space:pre-wrap;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.opReplyTools{margin-left:auto;display:inline-flex;align-items:center;gap:2px}
+.opLinkBtn{min-width:44px;min-height:44px;padding:0 8px;color:var(--soft);font:inherit;font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.opLinkBtn:hover{color:var(--ink)}
+.opSep{color:var(--soft);font-size:12px}
+.opFollow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px;align-items:start}
+.opFollow .opErr{grid-column:1/-1}
+.opFollow input{min-height:44px!important}
+.opFollow .opBtn{min-height:44px;padding:0 14px;font-size:14.5px}
+.opEditForm{display:grid;gap:8px;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--hush);min-width:0}
+.opEditForm .opField>span{color:var(--ink);font-size:13px}
+.opEditForm input{min-height:44px!important;background:var(--bg)!important}
+.opEditForm .opFormActs{justify-content:flex-start}
+@media(max-width:360px){
+  .opFollow{grid-template-columns:minmax(0,1fr)}
+  .opFollow .opBtn{justify-self:end}
+}
