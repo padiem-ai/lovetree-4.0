@@ -1,0 +1,63 @@
+/* #3193 5.1 재생목록 담기 창 */
+#playlistImport{width:min(620px,calc(100vw - 24px));height:min(780px,calc(100dvh - 24px));max-width:none;max-height:none;margin:auto;padding:0;border:0;border-radius:24px;background:var(--bg);color:var(--ink);box-shadow:0 24px 80px #0006;overflow:hidden}
+#playlistImport[open]{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;animation:none}
+#playlistImport::backdrop{background:#0009}
+#playlistImport *{box-sizing:border-box}
+.pliHead{flex:none;display:flex;align-items:center;gap:8px;padding:12px 12px 6px 20px;min-width:0}
+.pliHead h2{flex:1;min-width:0;margin:0;font-size:21px;font-weight:840;letter-spacing:-.04em;line-height:1.3;outline:none;word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.pliX{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:none;color:var(--ink)}
+.pliX .icon{width:20px;height:20px}
+.pliBody{flex:1;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;padding:6px 20px 14px;display:flex;flex-direction:column;gap:10px}
+.pliBody.pliPreview{overflow:hidden;padding-bottom:8px}
+.pliBody.pliCenter{align-items:stretch;justify-content:center;gap:12px}
+.pliLoading,.pliChoice,.pliDoneTitle{margin:0;font-size:18px;font-weight:780;line-height:1.45;letter-spacing:-.03em;word-break:var(--wrap,keep-all);overflow-wrap:anywhere;color:var(--ink)}
+.pliDoneTitle{font-size:21px;font-weight:840;outline:none}
+.pliSay{margin:0;font-size:14.5px;line-height:1.55;color:var(--soft);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.pliMsg{margin:0;font-size:14.5px;font-weight:700;line-height:1.5;color:var(--warn);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.pliTop{flex:none;display:grid;gap:3px;min-width:0}
+.pliListTitle{margin:0;font-size:18px;font-weight:800;letter-spacing:-.03em;line-height:1.35;word-break:var(--wrap,keep-all);overflow-wrap:anywhere;color:var(--ink)}
+.pliSummary,.pliSkipped,.pliLimited{margin:0;font-size:14px;line-height:1.45;color:var(--soft);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.pliSkipped{color:var(--ink)}
+.pliTool{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.pliAll{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:15px;font-weight:720;cursor:pointer;color:var(--ink)}
+.pliAll input,.pliRow input{flex:none;width:44px;height:44px;margin:0;appearance:none;display:grid;place-items:center;border-radius:12px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 35%,transparent);background:var(--card);cursor:pointer}
+.pliAll input:checked,.pliRow input:checked{background:var(--brand);box-shadow:none}
+.pliAll input:checked:after,.pliRow input:checked:after{content:"";width:20px;height:11px;border:3px solid #18181a;border-top:0;border-right:0;transform:rotate(-45deg) translateY(-2px)}
+.pliAll input:disabled,.pliRow input:disabled{opacity:.5;cursor:default}
+.pliCount{font-size:14px;color:var(--soft);white-space:nowrap}
+.pliList{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;margin:0;padding:2px;list-style:none;display:flex;flex-direction:column;gap:8px}
+.pliRow{display:flex;align-items:center;gap:10px;min-height:64px;padding:6px 10px 6px 8px;border-radius:16px;background:var(--card);cursor:pointer;min-width:0}
+.pliRow.is-existing{cursor:default}
+.pliThumb{flex:none;width:92px;aspect-ratio:16/10;object-fit:cover;border-radius:10px;background:var(--rule)}
+.pliText{flex:1;min-width:0;display:grid;gap:3px}
+.pliTitle{font-size:15px;font-weight:700;line-height:1.35;color:var(--ink);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.pliRow.is-existing .pliTitle{color:var(--ink)}
+.pliMeta{font-size:13px;line-height:1.45;color:var(--soft);overflow-wrap:anywhere}
+.pliBadge{display:inline-block;font-style:normal;font-size:12.5px;font-weight:740;color:var(--ink);background:color-mix(in srgb,var(--ink) 9%,transparent);border-radius:8px;padding:2px 7px}
+.pliFoot{flex:none;display:flex;flex-direction:column;gap:8px;padding:12px 20px calc(16px + env(safe-area-inset-bottom,0px));background:var(--bg);box-shadow:0 -1px var(--line);min-width:0}
+.pliFieldLabel{margin:0;font-size:13.5px;font-weight:720;color:var(--soft)}
+.pliSelect,.pliName{width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:15.5px;line-height:1.35}
+.pliNameWrap{display:grid;gap:5px}
+.pliNameWrap[hidden]{display:none}
+.pliTargetNote{margin:0;font-size:14.5px;font-weight:700;line-height:1.45;color:var(--ink);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.pliPrimary,.pliLine{width:100%;min-height:52px;padding:8px 16px;border-radius:16px;font:inherit;font-size:16.5px;font-weight:800;letter-spacing:-.03em;line-height:1.3;white-space:normal;word-break:var(--wrap,keep-all);overflow-wrap:anywhere;cursor:pointer}
+.pliPrimary{background:var(--brand);color:#18181a}
+.pliPrimary:disabled{background:var(--card);color:var(--soft);cursor:default}
+.pliLine{background:none;color:var(--ink);text-decoration:underline;text-underline-offset:4px;font-size:15px;font-weight:700}
+.pliLine:disabled{color:var(--soft);cursor:default}
+.pliSavingTitle{margin:0;font-size:20px;font-weight:820;letter-spacing:-.03em;color:var(--ink)}
+.pliBar{height:12px;border-radius:12px;background:var(--card);overflow:hidden}
+.pliBar i{display:block;height:100%;background:var(--brand);border-radius:12px;transition:width .2s}
+.pliSavingNow{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.pliNow{margin:0;font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+@media(max-width:760px){
+ #playlistImport{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0}
+ .pliHead{padding:8px 8px 4px 16px}
+ .pliBody{padding:6px 14px 10px}
+ .pliFoot{padding:10px 14px calc(14px + env(safe-area-inset-bottom,0px))}
+ .pliThumb{width:72px}
+}
+@media(max-height:560px){
+ #playlistImport{height:100dvh}
+ .pliBody.pliCenter{justify-content:flex-start}
+}
