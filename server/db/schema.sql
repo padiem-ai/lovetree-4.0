@@ -156,6 +156,21 @@ $$;
 CREATE UNIQUE INDEX IF NOT EXISTS lovetree_shares_auto_unique_idx
   ON lovetree_shares (product_id, subject_id, tree_id) WHERE origin = 'auto';
 
+-- #3063: 공유 방식. 기본은 지금 방식(memo). 값은 memo 또는 video 만.
+-- 기본값은 상수라 기존 행을 다시 쓰지 않는다. 메모 링크 수는 막지 않는다.
+-- 영상만은 트리마다 살아 있는 링크 하나.
+ALTER TABLE lovetree_shares ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'memo';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lovetree_shares_mode_check') THEN
+    ALTER TABLE lovetree_shares ADD CONSTRAINT lovetree_shares_mode_check CHECK (mode IN ('memo', 'video'));
+  END IF;
+END
+$$;
+CREATE UNIQUE INDEX IF NOT EXISTS lovetree_shares_video_active_idx
+  ON lovetree_shares (product_id, subject_id, tree_id)
+  WHERE status = 'active' AND mode = 'video';
+
 -- 트리 공개 상태(#1813, 2026-11-30). 행이 없으면 나만 보기(비공개)다. 공개로 바꾼 트리만 'public' 행이 쌓인다.
 -- 'private' 행은 더 쓰지 않는다(나만 보기는 행을 지운다). 전환은 본인 트리만, 무료다(#830).
 CREATE TABLE IF NOT EXISTS lovetree_tree_visibility (

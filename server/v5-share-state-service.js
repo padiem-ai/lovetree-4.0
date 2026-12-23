@@ -51,6 +51,11 @@ function rejectUnsafe(value, depth = 0) {
   throw invalidState();
 }
 
+function videoState(row) {
+  if (!row) return row;
+  return { ...row, bare: true, looks: bareLooks(row.looks) };
+}
+
 function bareLooks(looks) {
   if (!isPlainObject(looks)) return {};
   const out = clone(looks);
@@ -141,11 +146,15 @@ export function createV5ShareStateService({
     async write({ subjectId, body }) {
       if (!isPlainObject(body)) throw invalidState();
       for (const key of Object.keys(body)) if (key !== 'shareId' && key !== 'state') throw invalidState();
-      await ownShare({ subjectId, shareId: body.shareId });
+      const share = await ownShare({ subjectId, shareId: body.shareId });
       const state = cleanState(body.state);
+      if (share.mode === 'video') {
+        state.bare = true;
+        state.looks = bareLooks(state.looks);
+      }
       const saved = await repo.save({ productId, shareId: body.shareId, subjectId, state });
       if (saved.missing) throw unavailable();
-      return { shareState: saved.state };
+      return { shareState: share.mode === 'video' ? videoState(saved.state) : saved.state };
     },
     // 공개 읽기: 4.x 공개 규칙(비공개·숨김·제재·차단·탈퇴 막힘, 취소 410).
     async readPublic({ shareId, viewerSubjectId = null }) {
@@ -165,7 +174,7 @@ export function createV5ShareStateService({
       if (!tree) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
       const row = await repo.get({ productId, shareId: share.shareId });
       if (!row) throw new ApiError(404, 'share_state_not_found', '공유 상태를 찾을 수 없어요.');
-      return { owner: viewerSubjectId === share.subjectId, shareState: row };
+      return { owner: viewerSubjectId === share.subjectId, shareState: share.mode === 'video' ? videoState(row) : row };
     }
   };
 }

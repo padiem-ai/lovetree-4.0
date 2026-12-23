@@ -2,6 +2,7 @@ import { buildDiscoverSummary, buildDiscoverViews, encodeDiscoverSearch } from '
 import { readStoredDocument } from '../workspace-service.js';
 import { countedVoterSql } from './ranking-policy-sql.js';
 import { activeShareSql, discoverTreeJoinsSql, joinedDiscoverOptInSql } from './social-visibility-sql.js';
+import { rememberShareModeColumn, shareModeColumnKnown } from './share-mode-sql.js';
 
 export const DISCOVER_PROJECTION_TABLE = 'lovetree_discover_projection';
 
@@ -121,8 +122,23 @@ export function createDiscoverProjectionRepo(pool, { project = buildDiscoverSumm
       );
       await client.query('SAVEPOINT discover_projection');
       try {
+        let modeSelect = '';
+        if (shareModeColumnKnown() === 'present') modeSelect = ', s.mode';
+        else if (shareModeColumnKnown() !== 'absent') {
+          await client.query('SAVEPOINT share_mode_col');
+          try {
+            await client.query('SELECT mode FROM lovetree_shares WHERE false');
+            modeSelect = ', s.mode';
+            rememberShareModeColumn(true);
+            await client.query('RELEASE SAVEPOINT share_mode_col');
+          } catch (error) {
+            if (!(error && (error.code === '42703' || error.code === '42P01'))) throw error;
+            await client.query('ROLLBACK TO SAVEPOINT share_mode_col');
+            rememberShareModeColumn(false);
+          }
+        }
         const { rows: shares } = await client.query(
-          `SELECT s.share_id,s.tree_id,s.entry_moment_id,s.initial_view ${scopeOf}
+          `SELECT s.share_id,s.tree_id,s.entry_moment_id,s.initial_view${modeSelect} ${scopeOf}
            AND s.subject_id=$2 AND ($3::text IS NULL OR s.tree_id=$3)`, scope
         );
         if (!shares.length) return { available: true, indexed: 0, skipped: 0 };
@@ -148,6 +164,7 @@ export function createDiscoverProjectionRepo(pool, { project = buildDiscoverSumm
         const summaries = [];
         for (const share of shares) {
           const source = { treeId: share.tree_id, entryMomentId: share.entry_moment_id, view: share.initial_view, subjectId };
+          if (share.mode === 'video') source.mode = 'video';
           const hiddenIds = hiddenByTree?.get(share.tree_id) || null;
           const summary = scan && project(scan, source, { hiddenMomentIds: hiddenIds });
           if (!summary) continue;
