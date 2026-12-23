@@ -68,7 +68,7 @@ const Composer=(()=>{
    if(copy)wipe();
    ways();
    $('address').value='';$('screen').classList.add('blank');$('cover').hidden=true;tell('');videos();watch();layout();
-   if(url){$('address').value=url;load()}
+   if(url){$('address').value=url;load();wrongLink()}
    // 휴대폰에서는 자판이 저절로 올라오지 않게 닫기 단추에 초점을 둔다.
    Reach.cover($('composer'),home,{first:$('close')});if(!url&&!Reach.quiet())aim()
  }
@@ -136,10 +136,13 @@ const Composer=(()=>{
  }
  function tell(kind){
    $('videoError').hidden=!kind;
-   $('videoWhy').textContent=kind==='out'?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable');
+   $('videoWhy').textContent=kind==='link'?T('notYoutubeLink'):kind==='out'?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable');
    $('original').hidden=kind!=='out';if(film)$('original').href='https://www.youtube.com/watch?v='+film.id;
    if(kind)$('address').setAttribute('aria-invalid','true');else $('address').removeAttribute('aria-invalid')
  }
+ // 유튜브 주소가 아닌 글을 붙이거나 Enter 로 넘기면 까닭을 말한다. 손으로 치는 동안에는 말하지 않는다.
+ let wrongSaid=false;
+ function wrongLink(){const raw=$('address').value.trim();if(!raw||parseVideo(raw))return;wrongSaid=true;tell('link')}
  const short=raw=>{const t=Array.from((raw||'').replace(/\s+/g,' ').trim());return t.length>28?t.slice(0,27).join('')+'…':t.join('')};
  const title=()=>short(deck.player?.getVideoData?.()?.title);
  // 막힌 영상은 재생기가 제목을 주지 않아 유튜브의 공개 제목(oEmbed)을 읽는다.
@@ -309,8 +312,8 @@ const Composer=(()=>{
  $('done').onclick=done;
  $('composePlay').onclick=()=>{if(!film||film.out||!deck.ready)return;if(deck.state===1)deck.player.pauseVideo();else deck.player.playVideo();setTimeout(updateComposePlay,60)};
  $('close').onclick=async()=>{if(after&&touched()&&!await save())return;LT.leave()};
- $('address').oninput=()=>load();
- $('address').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();load()}};
+ $('address').oninput=e=>{if(wrongSaid){wrongSaid=false;tell('')}load();if(e?.inputType==='insertFromPaste')wrongLink()};
+ $('address').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();load();wrongLink()}};
  function memoRoom(){
    const el=$('memo');if(!el)return;
    if(el.tagName==='TEXTAREA'){

@@ -14,6 +14,7 @@ import { storedTreeIds } from './workspace-stored.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { publicSanctionHidden } from './member-sanctions.js';
+import { packOf } from './v5-play-packs.js';
 
 // /v5/ 놀이 32판 가운데 혼자·내 순간·단계·멈춰 봐·퀴즈 등 29판(방 전용 duo·duel·talk 제외).
 // #3000 묶음 E: 2판 새 놀이 7종(past·person·whothis·first·faces·cup·kin)을 더했다.
@@ -32,7 +33,8 @@ const PLAY_SOURCE_KINDS = Object.freeze(['', 'play', 'dare', 'made']);
 // #3021: 놀이 작품 공개 범위 — 저장은 비공개(private) 기본. 공개(public)만 목록·순위·검색·매칭·지도에 나오고 link 는 링크로만.
 export const V5_PLAY_VISIBILITIES = Object.freeze(['private', 'link', 'public']);
 // 2판 새 놀이 7종이 data 에 담는 값: v(quiz)·first/faces(lands·n·top·most·mine·of)·cup(order·wins)·kin(met·with).
-const PLAY_DATA_KEYS = Object.freeze(['quiz', 'lands', 'n', 'top', 'most', 'mine', 'of', 'order', 'wins', 'met', 'with']);
+// #3180: 편(laugh-bts 등)은 rows 에 결과의 순간마다 편의 몇 번째 장면이었는지를 담는다.
+const PLAY_DATA_KEYS = Object.freeze(['quiz', 'lands', 'n', 'top', 'most', 'mine', 'of', 'order', 'wins', 'met', 'with', 'rows']);
 const SHARE_ID_SHAPE = /^[A-Za-z0-9_-]{20,64}$/;
 const KEY_SHAPE = /^[\x21-\x7e]{1,64}$/;
 const TREE_SHAPE = /^[A-Za-z0-9_-]{1,80}$/;
@@ -108,7 +110,8 @@ export function cleanPlayInput(body) {
     if (typeof body.treeId !== 'string' || !TREE_SHAPE.test(body.treeId)) throw invalidPlay();
     treeId = body.treeId;
   }
-  if (typeof body.game !== 'string' || !V5_SOLO_GAMES.includes(body.game)) throw invalidPlay();
+  // 놀이 이름이거나, 서버 목록에 있는 편 번호(#3180)만 받는다.
+  if (typeof body.game !== 'string' || !(V5_SOLO_GAMES.includes(body.game) || packOf(body.game))) throw invalidPlay();
   const version = body.version === undefined || body.version === null ? 1 : body.version;
   if (!Number.isInteger(version) || version < 1 || version > 999) throw invalidPlay();
   const mode = tidy(body.mode, V5_PLAY_LIMITS.mode);
