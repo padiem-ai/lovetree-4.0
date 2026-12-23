@@ -1366,6 +1366,51 @@ const ServerApi=(()=>{
   }
   return row
  }
+ // #3115 한꺼번에 정리하기(tidy-model.mjs). run 은 지금 작업 기록을 받아 새 기록과 손댄 순간을 돌려주는 함수다.
+ // 작업 기록은 한 번에 저장하고, 다른 기기가 먼저 저장했으면 새 기록 위에 같은 일을 다시 한다.
+ // shown: 서버가 알려 준, 남에게 공개한 트리 번호들.
+ async function records(){await ready();const shown=[...(await publicShares()).keys()];return {trees:JSON.parse(JSON.stringify(doc.trees)),shown}}
+ function tidy(run,undone=null){const job=changing.then(()=>tidyNow(run,undone));changing=job.then(()=>{},()=>{});return job}
+ async function tidyNow(run,undone){
+  await ready();const d=await domainReady();
+  for(let turn=0;;turn++){
+   const was={version:1,trees:doc.trees,prefs:doc.prefs||{}},out=run(d,was);if(!out.done.length)return {...out,rows:[]};
+   const before=new Map(was.trees.map(t=>[t.id,JSON.stringify(t)])),upsert=out.state.trees.filter(t=>before.get(t.id)!==JSON.stringify(t)),live=new Set(out.state.trees.map(t=>t.id)),remove=was.trees.filter(t=>!live.has(t.id)).map(t=>t.id);
+   // 5 의 값(메모 · 느낌 · 구간)을 먼저 받아 둔다. 받지 못했으면 메모를 가렸는지 모르므로 하지 않는다.
+   const ids=[...new Set([...upsert.map(t=>t.id),...remove])].filter(id=>before.has(id));await pullExtras(ids);if(ids.some(id=>!pulled.has(id)&&!bare.has(id)))throw Object.assign(fail(503),{code:'values_unread'});
+   const ex=JSON.parse(JSON.stringify(extras().trees));
+   try{await write(upsert,remove)}catch(e){if(turn<3&&e.status===409&&e.code==='revision_conflict'){await load();continue}throw e}
+   return {...out,...await tidyValues(out,ex,undone)}
+  }
+ }
+ // 순간을 따라가는 5 의 값. 메모를 가린 트리의 메모는 메모를 공개한 트리로 가지 않는다(옮기기는 서버가 같은 규칙으로 원래 트리의 떼어 둔 메모에 남긴다).
+ async function tidyValues(out,ex,undone){
+  const row=(tree,id)=>ex[tree]?.moments?.[id]||null,shut=(from,to)=>ex[from]?.memoOpen!==true&&ex[to]?.memoOpen===true,bare2=r=>{const {memo,ticks,...rest}=r;return rest};
+  const parts=new Map(),add=(tree,part)=>{const had=parts.get(tree)||{};parts.set(tree,{...had,...part,moments:{...(had.moments||{}),...(part.moments||{})}})},rows=[];let hidden=0,unsent=0;
+  const hop=async moves=>{      // 서버가 작업 기록과 함께 값을 옮겼다. 기기의 값도 옮기고 서버 답으로 맞춘다
+   const all=extras();
+   for(const {from,to,id} of moves){const src=all.trees[from]?.moments?.[id];if(!src)continue;const keep=shut(from,to)?bare2(src):src;all.trees[to]={...(all.trees[to]||{}),moments:{...(all.trees[to]?.moments||{}),[id]:{...keep,...(all.trees[to]?.moments?.[id]||{})}}};const left={...all.trees[from].moments};delete left[id];all.trees[from]={...all.trees[from],moments:left}}
+   setExtras(all);const ids=[...new Set(moves.flatMap(m=>[m.from,m.to]))].filter(id=>doc.trees.some(t=>t.id===id));ids.forEach(id=>{pulled.delete(id);bare.delete(id)});await pullExtras(ids)
+  };
+  if(out.mode==='move'){
+   for(const x of out.done){const r=row(x.tree,x.id),kept=!!r?.memo&&shut(x.tree,x.to);if(kept)hidden++;rows.push({...x,row:r,kept})}
+   await hop(out.done.map(x=>({from:x.tree,to:x.to,id:x.id})))
+  }else if(out.mode==='copy'){
+   for(const x of out.done){const r=row(x.tree,x.id);if(!r)continue;const kept=!!r.memo&&shut(x.tree,x.to);if(kept)hidden++;const {liked,...plain}=shut(x.tree,x.to)?bare2(r):r;add(x.to,{moments:{[x.now]:plain}})}
+  }else if(out.mode==='cut')for(const x of out.done)rows.push({...x,row:row(x.tree,x.id)});
+  else if(out.mode==='undo'&&undone){
+   const back=new Set(out.done.map(x=>x.tree+' '+x.id)),mine=(undone.rows||[]).filter(x=>back.has(x.tree+' '+x.id)&&x.row);
+   if(undone.mode==='move')await hop(out.done.map(x=>({from:x.to,to:x.tree,id:x.id})));
+   for(const x of mine){
+    if(undone.mode==='cut'){add(x.tree,{moments:{[x.id]:x.row}});continue}
+    // 원래 트리에 떼어 두었던 메모를 순간에 다시 붙인다. 그사이 새로 쓴 메모가 있으면 그것을 지킨다.
+    const now=extras().trees[x.tree]||{};if(!x.kept||now.moments?.[x.id]?.memo)continue;
+    let gone=false;const loose=(parts.get(x.tree)?.loose||now.loose||[]).filter(l=>gone||l.from!==x.id||l.text!==x.row.memo||!(gone=true));add(x.tree,{moments:{[x.id]:{...(now.moments?.[x.id]||{}),memo:x.row.memo,...(x.row.ticks?{ticks:x.row.ticks}:{})}},loose})
+   }
+  }
+  for(const [id,part] of parts){const n=Object.keys(part.moments).length;try{await sendExtras(id,keepExtras(id,part))}catch{unsent+=n}}
+  return {rows,hidden,unsent}
+ }
  // #3021 5번: 내 나라(계정 설정 prefs.country) 읽기·저장. 위치로는 절대 짐작하지 않고 사용자가 고른 값만 둔다.
  async function myCountry(){
   await ready();
@@ -1437,5 +1482,5 @@ const ServerApi=(()=>{
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
   cups,cup,saveCup,removeCup,playCup,countryConsent,saveCountryConsent,matchPrefs,saveMatchPrefs,
-  myCountry,saveMyCountry,matchTrees,playlists,changePlaylists});
+  myCountry,saveMyCountry,matchTrees,playlists,changePlaylists,records,tidy});
 })();

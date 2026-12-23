@@ -14,12 +14,12 @@ const Space51=(()=>{
  // 보낸 이야기책 목록(storybook.js). 트리를 모두 삭제해도 보낸 책은 남으므로 늘 보이는 머리에 둔다.
  const books=button('line small','',()=>Storybook.sent());books.id='spStory';
  // #3105 내 재생목록(playlist.js)
- const lists=button('line small','',()=>void Playlist.open());lists.id='spLists';me.append(face,words,lists,books);
+ const lists=button('line small','',()=>void Playlist.open());lists.id='spLists';me.append(face,words,Tidy.go,lists,books);      // Tidy.go: #3115 한꺼번에 정리(tidy.js)
  const count=(b,key,n)=>{b.replaceChildren(el('span','',T(key)),el('strong','',n===null?'–':String(n)));b.ariaLabel=T(key)+(n===null?'':' '+n)};
  // 별명이 있어야 남이 팔로우할 수 있다. 별명이 없거나 서버가 수를 주지 않으면 팔로워 칸을 두지 않는다.
  const named=()=>ServerApi.mode()==='server'&&!!Store.nick&&Store.nick!==T('me');
  function head(){
-   const mark=++turn;pic.src=LT.lemon(Store.me?.characterId);name.textContent=Store.nick||'';books.textContent=T('sb_sentGo');lists.textContent=T('pl_title');
+   const mark=++turn;pic.src=LT.lemon(Store.me?.characterId);name.textContent=Store.nick||'';books.textContent=T('sb_sentGo');lists.textContent=T('pl_title');Tidy.go.textContent=T('td_title');Tidy.go.hidden=!Tidy.on()||!Store.trees.length;
    if(!mine.firstChild)count(mine,'spFollowing',null);if(!fans.firstChild)count(fans,'spFollowers',null);
    fans.hidden=!named();
    account.follows().then(rows=>{if(mark===turn)count(mine,'spFollowing',rows.length)}).catch(()=>{if(mark===turn)count(mine,'spFollowing',null)});

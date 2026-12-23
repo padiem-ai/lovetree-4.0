@@ -116,6 +116,9 @@ const account=(()=>{
    // #3105 내 재생목록: 서버 저장만 있다. 서버가 없는 미리 보기에서는 쓰지 않는다(기기에만 두지 않는다).
    playlists:async()=>{const a=await engine();return a===ServerApi?ServerApi.playlists():[]},
    changePlaylists:async change=>{const a=await engine();if(a!==ServerApi)throw new Error('no_server');return ServerApi.changePlaylists(change)},
+   // #3115 한꺼번에 정리하기: 서버 저장만 있다.
+   records:async()=>{const a=await engine();return a===ServerApi?ServerApi.records():{trees:[],shown:[]}},
+   tidy:async(run,undone=null)=>{const a=await engine();if(a!==ServerApi)throw new Error('no_server');return ServerApi.tidy(run,undone)},
    matchTrees:async()=>{const a=await engine();if(a===ServerApi&&typeof ServerApi.matchTrees==='function')return ServerApi.matchTrees();const rows=typeof Store==='object'&&Array.isArray(Store.trees)?Store.trees:[];
      return rows.map(t=>({id:t.key,name:t.name,open:t.open===true})).sort((x,y)=>Number(y.open)-Number(x.open)||x.name.localeCompare(y.name))},
    // #3021 6번: 취향 월드컵 — 공개·내 목록, 하나 읽기, 만들기·고치기·지우기, 참여 기록. 서버 층이 있을 때만.

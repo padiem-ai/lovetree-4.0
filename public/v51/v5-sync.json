@@ -103,6 +103,9 @@
   "storybook.js": "v51-only",
   "style.css": "8b24a194add234e1",
   "taste.js": "v51-only",
+  "tidy-model.mjs": "v51-only",
+  "tidy.css": "v51-only",
+  "tidy.js": "v51-only",
   "tree.js": "f161102e8385e621",
   "tree51.css": "v51-only"
 }
