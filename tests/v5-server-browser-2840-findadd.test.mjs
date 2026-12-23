@@ -1,0 +1,377 @@
+// #3115 5.1 찾아서 담기 화면 시험: 담기 창 안에서 찾기·고르기·장면 후보·담기, 없음·실패·횟수 끝남, 빠르게 여러 번, 손님.
+// 서버 길(/api/youtube/search · /api/youtube/scene-candidates)은 대역으로 답한다 — 진짜 유튜브 찾기를 부르지 않는다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { startV5Server, SITE, REQUIRE, VIDEO, device, page, launchV5BrowserWithYouTubeFake, auditHitOwners } from './helpers/v5-server-2840.mjs';
+
+let chromium, skip = false;
+try {
+  ({ chromium } = await import('playwright'));
+  if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #3115 찾아서 담기 시험을 건너뜀';
+} catch { skip = 'playwright 패키지가 없어 #3115 찾아서 담기 시험을 건너뜀'; }
+const opts = { skip: REQUIRE ? false : skip, timeout: 240000 };
+const SIZES = [[360, 740], [390, 844], [768, 1024], [1366, 900]];
+
+const ITEM_A = { videoId: 'findAdd0001', title: '봄날 무대 직캠', channelTitle: '시험 채널 하나', thumbnailUrl: 'https://i.ytimg.com/vi/findAdd0001/hqdefault.jpg', durationSeconds: 225, url: 'https://www.youtube.com/watch?v=findAdd0001' };
+const ITEM_B = { videoId: 'findAdd0002', title: '저녁 노을 무대', channelTitle: '시험 채널 둘', thumbnailUrl: 'https://i.ytimg.com/vi/findAdd0002/hqdefault.jpg', durationSeconds: 65, url: 'https://www.youtube.com/watch?v=findAdd0002' };
+const ITEM_C = { videoId: VIDEO, title: '이미 담아 둔 무대', channelTitle: '시험 채널 셋', thumbnailUrl: 'https://i.ytimg.com/vi/' + VIDEO + '/hqdefault.jpg', durationSeconds: 3723, url: 'https://www.youtube.com/watch?v=' + VIDEO };
+const SCENES = {
+  videoId: 'findAdd0001',
+  durationSeconds: 600,
+  fanScenes: [{ startSeconds: 12, fanCount: 3, who: 'secret_fan_should_not_show', names: ['비밀팬'] }],
+  chapters: [{ startSeconds: 0, title: '여는 장면' }, { startSeconds: 30, title: '피크 무대' }],
+  chaptersTruncated: false
+};
+
+async function start(t, more = {}) {
+  const server = await startV5Server({ root: SITE, ...more });
+  const browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
+  t.after(async () => { await browser.close(); await server.close(); });
+  return { server, browser };
+}
+const ready = (p) => p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+const go51 = async (dev) => { await dev.go('/v51/'); await ready(dev.p); await dev.p.evaluate(() => document.getElementById('brandHint')?.remove()); };
+const serverState = async (server, who = 'subject-a') => (await (await fetch(server.origin + '/api/workspace?features=bound-writes,delta-writes', { headers: { cookie: 'lt5test=' + who } })).json()).state;
+
+function wire(dev, state) {
+  dev.ctx.route('**/api/youtube/search**', async (route) => {
+    const url = new URL(route.request().url());
+    const q = url.searchParams.get('q') || '';
+    state.searches.push({ q, headers: route.request().headers() });
+    const mode = typeof state.mode === 'function' ? state.mode(q) : state.mode;
+    const wait = typeof state.delay === 'function' ? Number(state.delay(q)) || 0 : 0;
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (mode === 'network') return route.abort();
+    if (mode === 'fail') return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'youtube_search_unavailable', message: '지금은 검색할 수 없어요.' } }) });
+    if (mode === 'limit') return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { code: 'youtube_search_limit', message: '오늘의 검색 횟수를 다 썼어요.' } }) });
+    if (mode === 'rate') return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { code: 'rate_limited', message: '잠시 뒤 다시 시도해 주세요.' } }) });
+    if (mode === 'badjson') return route.fulfill({ status: 200, contentType: 'application/json', body: 'not-json' });
+    if (mode === 'empty') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ query: q, items: [] }) });
+    const items = typeof state.items === 'function' ? state.items(q) : state.items || [ITEM_A, ITEM_B, ITEM_C];
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ query: q, items }) });
+  });
+  dev.ctx.route('**/api/youtube/scene-candidates**', async (route) => {
+    const url = new URL(route.request().url());
+    const id = url.searchParams.get('v') || '';
+    state.sceneCalls.push(id);
+    if (state.sceneMode === 'fail') return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'youtube_unreachable' } }) });
+    const custom = state.scenes && Object.prototype.hasOwnProperty.call(state.scenes, id) ? state.scenes[id] : undefined;
+    if (state.sceneMode === 'empty' || custom === null) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ videoId: id, durationSeconds: 600, fanScenes: [], chapters: [], chaptersTruncated: false }) });
+    const data = custom || { ...SCENES, videoId: id };
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+}
+const freshState = (more = {}) => ({ mode: 'ok', searches: [], sceneCalls: [], sceneMode: 'ok', scenes: null, ...more });
+
+const audit = async (p, tag, within = '#composer') => {
+  const got = await p.evaluate(auditHitOwners, { within });
+  assert.deepEqual(got.misses, [], tag + ' 가림: ' + JSON.stringify(got.misses.slice(0, 6)));
+  assert.deepEqual(got.small, [], tag + ' 44px 미만: ' + JSON.stringify(got.small.slice(0, 6)));
+  assert.deepEqual(got.overlaps, [], tag + ' 겹침: ' + JSON.stringify(got.overlaps.slice(0, 6)));
+  const over = await p.evaluate(() => ({ doc: document.documentElement.scrollWidth - innerWidth, comp: document.getElementById('composer').scrollWidth - document.getElementById('composer').clientWidth }));
+  assert.ok(over.doc <= 1 && over.comp <= 1, tag + ' 가로 넘침: ' + JSON.stringify(over));
+  const free = await p.evaluate(() => {
+    const screen = document.getElementById('screen').getBoundingClientRect();
+    const bad = [...document.querySelectorAll('#findAddPanel:not([hidden]),#findAddScenes:not([hidden]),#findAddNote:not([hidden])')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && !(r.right <= screen.left + 0.5 || r.left >= screen.right - 0.5 || r.bottom <= screen.top + 0.5 || r.top >= screen.bottom - 0.5);
+    }).map((el) => el.id);
+    return bad;
+  });
+  assert.deepEqual(free, [], tag + ' 재생기 위에 겹친 칸');
+};
+const storageHas = (p, text) => p.evaluate((text) => {
+  const all = [];
+  for (let i = 0; i < localStorage.length; i += 1) all.push(localStorage.getItem(localStorage.key(i)) || '');
+  for (let i = 0; i < sessionStorage.length; i += 1) all.push(sessionStorage.getItem(sessionStorage.key(i)) || '');
+  return all.some((v) => v.includes(text)) || location.href.includes(text) || location.href.includes(encodeURIComponent(text));
+}, text);
+async function openComposer(p, via = 'menu') {
+  if (via === 'menu') await p.locator('#menu [data-do=add]').click();
+  else await p.evaluate(() => Composer.open());
+  await p.locator('#composer').waitFor({ state: 'visible', timeout: 10000 });
+  await p.locator('#findAdd').waitFor({ state: 'visible', timeout: 10000 });
+}
+const seedTree = (p, title) => p.evaluate(async (title) => {
+  await account.save({ name: title, skin: 'mind', moments: [{ momentKey: 'seedKey0001', id: 'seedVid0001', start: 0, hit: 0, end: 5, whole: false, out: false, note: '먼저 담은 순간', memo: '', shape: '', vertical: false, videoTitle: '먼저 영상' }] });
+  await Store.load();
+}, title);
+
+test('#3115 5.1 찾아서 담기: 360·390·768·1366에서 찾기·고르기·장면 후보·담기까지 — 말은 누를 때만 부르고 주소·기기에 남기지 않는다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  for (const [width, height] of SIZES) {
+    const dev = await device(browser, server.origin, { width });
+    const p = dev.p;
+    await p.setViewportSize({ width, height });
+    const state = freshState();
+    wire(dev, state);
+    await go51(dev);
+    const treeName = '찾아 담는 트리 ' + width;
+    await seedTree(p, treeName);
+    await openComposer(p);
+    await p.locator('#capInto button', { hasText: treeName }).click();
+    assert.equal(await p.locator('#capInto button', { hasText: treeName }).getAttribute('aria-pressed'), 'true', width + ': 담을 트리를 고른다');
+    await p.locator('#findAdd').waitFor({ state: 'visible' });
+    assert.equal(await p.locator('#findAdd').innerText(), '찾아서 담기', width + ': 담기 창에 [찾아서 담기]');
+    await audit(p, width + ' 담기 처음');
+    await p.locator('#findAdd').click();
+    await p.locator('#findAddPanel').waitFor({ state: 'visible' });
+    assert.equal(await p.evaluate(() => document.activeElement?.id), 'findAddQ', width + ': 열면 검색 칸에 초점');
+    const query = '무대찾기' + width;
+    await p.locator('#findAddQ').fill(query);
+    await p.waitForTimeout(160);
+    assert.equal(state.searches.length, 0, width + ': 글자만 칠 때는 서버를 부르지 않는다');
+    await audit(p, width + ' 찾기 판');
+    if ((width / 2) % 2 === 0) await p.locator('#findAddQ').press('Enter');
+    else await p.locator('#findAddGo').click();
+    await p.locator('.faResult').first().waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(state.searches.length, 1, width + ': 한 번만 부른다');
+    assert.equal(state.searches[0].q, query);
+    assert.match(state.searches[0].headers.accept || '', /application\/json/);
+    assert.equal(await p.locator('.faResult').count(), 3);
+    const first = p.locator('.faResult').first();
+    const text = await first.innerText();
+    assert.match(text, /봄날 무대 직캠/, width + ': 제목');
+    assert.match(text, /시험 채널 하나/, width + ': 채널');
+    assert.match(text, /3:45/, width + ': 길이');
+    assert.match(await first.locator('img.faThumb').getAttribute('src'), /ytimg\.com/, width + ': 그림');
+    assert.match(await p.locator('.faResult').nth(2).innerText(), /1:02:03/, width + ': 한 시간 길이');
+    assert.equal(await storageHas(p, query), false, width + ': 찾은 말이 주소·기기에 남지 않는다');
+    await audit(p, width + ' 결과');
+    // 자판: 검색 칸에서 아래 화살표 → 첫 결과, Enter 로 고르기
+    await p.locator('#findAddQ').focus();
+    await p.keyboard.press('ArrowDown');
+    assert.equal(await p.evaluate(() => document.activeElement?.classList.contains('faResult')), true, width + ': 자판으로 결과에 간다');
+    await p.keyboard.press('Enter');
+    await p.locator('#findAddPanel').waitFor({ state: 'hidden', timeout: 5000 });
+    assert.equal(await p.locator('#address').inputValue(), 'https://www.youtube.com/watch?v=findAdd0001', width + ': 고른 영상이 담기 창에 들어온다');
+    await p.locator('#findAddScenes').waitFor({ state: 'visible', timeout: 10000 });
+    await p.locator('.faScene').first().waitFor({ state: 'visible' });
+    const scenesText = await p.locator('#findAddScenes').innerText();
+    for (const must of ['장면 후보', '다른 팬들이 담은 장면', '다른 팬 3명이 0:12부터 담았어요', '영상 챕터', '0:00 여는 장면', '0:30 피크 무대']) assert.ok(scenesText.includes(must), width + ': 장면 후보 ' + must);
+    assert.equal(/secret_fan_should_not_show|비밀팬/.test(scenesText), false, width + ': 다른 팬의 이름은 보이지 않는다');
+    await audit(p, width + ' 장면 후보');
+    let expectStart = 12, expectEnd = 20;
+    if (width === 360) {
+      await p.locator('.faScene[data-kind=fan]').click();
+      expectStart = 12; expectEnd = 20;
+    } else if (width === 390) {
+      await p.locator('.faScene', { hasText: '피크 무대' }).click();
+      expectStart = 30; expectEnd = 60;
+    } else {
+      await p.locator('.faScene').first().focus();
+      await p.keyboard.press('ArrowDown');
+      assert.match(await p.evaluate(() => document.activeElement?.textContent || ''), /여는 장면/, width + ': 자판으로 장면 고르기');
+      await p.keyboard.press('Enter');
+      expectStart = 0; expectEnd = 30;
+    }
+    await p.locator('#detail').waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await p.locator('#cut').isVisible(), true, width + ': 구간이 들어간다');
+    const cutText = await p.locator('#cutText').innerText();
+    assert.ok(cutText.includes(expectStart === 0 ? '0:00' : (expectStart < 60 ? '0:' + expectStart : '1:00')), width + ': 시작 시각 ' + cutText);
+    assert.ok(cutText.includes(expectEnd === 60 ? '1:00' : '0:' + expectEnd), width + ': 끝 시각 ' + cutText);
+    assert.equal(await p.evaluate(() => !!document.activeElement?.closest('#pick')), true, width + ': 구간을 넣으면 느낌 고르기로 초점이 간다');
+    // 느낌 · 한 줄 · 담을 트리(미리 고름) → 담기
+    await p.locator('#pick button').nth(1).click();
+    await p.locator('#sentence').fill('찾아서 담은 한 줄');
+    await audit(p, width + ' 구간·느낌');
+    await p.locator('#save').click();
+    await p.locator('#detail').waitFor({ state: 'hidden', timeout: 15000 });
+    const saved = await serverState(server);
+    const tree = (saved.trees || []).find((row) => row.title === treeName);
+    assert.ok(tree, width + ': 내 트리에 담겼다');
+    const moment = (tree.moments || []).find((m) => m.url === 'https://www.youtube.com/watch?v=findAdd0001');
+    assert.ok(moment, width + ': 고른 영상 주소로 담겼다');
+    assert.equal(moment.note, '찾아서 담은 한 줄', width + ': 한 줄');
+    assert.equal(moment.startSeconds, expectStart, width + ': 저장된 시작');
+    assert.equal(moment.endSeconds, expectEnd, width + ': 저장된 끝');
+    await audit(p, width + ' 담은 뒤', '#inputs');
+    await p.locator('#close').click();
+    await p.locator('#composer').waitFor({ state: 'hidden', timeout: 5000 });
+    assert.equal(await p.evaluate(() => document.activeElement === document.querySelector('#menu [data-do=add]')), true, width + ': 창을 닫으면 원래 단추로 초점이 돌아온다');
+    assert.equal(await storageHas(p, query), false, width + ': 닫은 뒤에도 찾은 말이 남지 않는다');
+    assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+  // 고른 트리에 이어 담기(트리 고르기) — 트리가 여러 개면 담기 창에서 고른다
+  const dev = await device(browser, server.origin, { width: 390 });
+  const state = freshState();
+  wire(dev, state);
+  await go51(dev);
+  await seedTree(dev.p, '고를 트리 하나');
+  await seedTree(dev.p, '고를 트리 둘');
+  await openComposer(dev.p);
+  await dev.p.locator('#capInto button', { hasText: '고를 트리 둘' }).click();
+  assert.equal(await dev.p.locator('#capInto button', { hasText: '고를 트리 둘' }).getAttribute('aria-pressed'), 'true', '담을 트리를 고른다');
+  await dev.ctx.close();
+});
+
+test('#3115 5.1 찾아서 담기: 없음·실패·횟수 끝남은 서로 다른 말, 실패는 [다시 시도], 횟수가 끝나면 [주소 붙이기], 빠르게 여러 번 찾으면 마지막 것만 보인다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const p = dev.p;
+  const state = freshState();
+  wire(dev, state);
+  await go51(dev);
+  const messages = {};
+  for (const [width, height] of SIZES) {
+    await p.setViewportSize({ width, height });
+    await dev.go('/v51/'); await ready(p); await p.evaluate(() => document.getElementById('brandHint')?.remove());
+    await openComposer(p);
+    await p.locator('#findAdd').click();
+    await p.locator('#findAddPanel').waitFor({ state: 'visible' });
+    // 없음
+    state.mode = 'empty';
+    await p.locator('#findAddQ').fill('없는말' + width);
+    await p.locator('#findAddGo').click();
+    await p.waitForFunction(() => document.getElementById('findAddStatus')?.dataset.state === 'empty');
+    messages.empty = await p.locator('#findAddStatus').innerText();
+    assert.match(messages.empty, /찾은 영상이 없어요/, width + ': 없음 안내');
+    assert.equal(await p.locator('#findAddResults').isHidden(), true, width + ': 없음에는 결과 목록이 없다');
+    assert.equal(await p.locator('#findAddRetry').isHidden(), true);
+    assert.equal(await p.locator('#findAddPaste').isHidden(), true);
+    await audit(p, width + ' 없음');
+    // 실패 → [다시 시도] → 성공
+    state.mode = 'fail';
+    await p.locator('#findAddQ').fill('실패말' + width);
+    await p.locator('#findAddQ').press('Enter');
+    await p.waitForFunction(() => document.getElementById('findAddStatus')?.dataset.state === 'error');
+    messages.fail = await p.locator('#findAddStatus').innerText();
+    assert.match(messages.fail, /검색하지 못했어요|다시 시도/, width + ': 실패 안내');
+    assert.equal(await p.locator('.faResult').count(), 0, width + ': 실패에는 지어낸 결과가 없다');
+    assert.equal(await p.locator('#findAddRetry').isVisible(), true, width + ': 실패에는 [다시 시도]');
+    assert.equal(await p.locator('#findAddPaste').isHidden(), true);
+    await audit(p, width + ' 실패');
+    const beforeRetry = state.searches.length;
+    state.mode = 'ok';
+    await p.locator('#findAddRetry').click();
+    await p.locator('.faResult').first().waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(state.searches.length, beforeRetry + 1, width + ': [다시 시도]가 서버를 다시 부른다');
+    assert.equal(state.searches.at(-1).q, '실패말' + width, width + ': 같은 말로 다시 찾는다');
+    await audit(p, width + ' 다시 시도 결과');
+    // 하루 횟수 끝남 → [주소 붙이기] → 주소 칸으로
+    state.mode = 'limit';
+    await p.locator('#findAddQ').fill('한도말' + width);
+    await p.locator('#findAddGo').click();
+    await p.waitForFunction(() => document.getElementById('findAddStatus')?.dataset.state === 'limit');
+    messages.limit = await p.locator('#findAddStatus').innerText();
+    assert.match(messages.limit, /오늘의 검색 횟수|주소를 붙여 넣/, width + ': 횟수 끝남 안내');
+    assert.equal(await p.locator('.faResult').count(), 0, width + ': 횟수 끝남에는 결과가 없다');
+    assert.equal(await p.locator('#findAddPaste').isVisible(), true, width + ': 횟수가 끝나면 [주소 붙이기]');
+    assert.equal(await p.locator('#findAddRetry').isHidden(), true);
+    await audit(p, width + ' 횟수 끝남');
+    await p.locator('#findAddPaste').click();
+    await p.locator('#findAddPanel').waitFor({ state: 'hidden' });
+    assert.equal(await p.evaluate(() => document.activeElement?.id), 'address', width + ': 주소 붙이기로 이어진다');
+    assert.equal(await p.locator('#composer').isVisible(), true);
+    assert.notEqual(messages.empty, messages.fail);
+    assert.notEqual(messages.fail, messages.limit);
+    assert.notEqual(messages.empty, messages.limit);
+    // 빠르게 여러 번: 늦게 온 앞 답은 버리고 마지막 것만 보인다
+    state.mode = 'ok';
+    state.delay = (q) => (q === '느린말' + width ? 600 : 40);
+    state.items = (q) => (q === '느린말' + width ? [{ ...ITEM_A, title: '느린 결과' }] : [{ ...ITEM_B, title: '빠른 결과' }]);
+    await p.locator('#findAdd').click();
+    await p.locator('#findAddQ').fill('느린말' + width);
+    await p.locator('#findAddQ').press('Enter');
+    await p.locator('#findAddQ').fill('빠른말' + width);
+    await p.locator('#findAddQ').press('Enter');
+    await p.locator('.faResult').first().waitFor({ state: 'visible', timeout: 5000 });
+    await p.waitForTimeout(750);
+    assert.equal(await p.locator('.faResult').count(), 1, width + ': 마지막 결과 하나만');
+    assert.match(await p.locator('.faResult').first().innerText(), /빠른 결과/, width + ': 마지막으로 찾은 것만 보인다');
+    assert.equal((await p.locator('#findAddResults').innerText()).includes('느린 결과'), false, width + ': 늦게 온 앞 답은 버린다');
+    assert.equal(state.searches.at(-1).q, '빠른말' + width);
+    assert.equal(await storageHas(p, '빠른말' + width), false, width + ': 빠른 검색 말도 주소·기기에 남지 않는다');
+    await p.locator('#findAddClose').click();
+    await p.locator('#findAddPanel').waitFor({ state: 'hidden' });
+    assert.equal(await p.evaluate(() => document.activeElement?.id), 'findAdd', width + ': 찾기 판을 닫으면 찾기 단추로 초점이 돌아온다');
+    await p.locator('#close').click();
+    await p.locator('#composer').waitFor({ state: 'hidden' });
+    state.delay = null; state.items = null;
+  }
+  // 429 rate_limited(잠깐 한도)는 하루 횟수 끝남이 아니라 실패([다시 시도])로 안내한다.
+  await dev.go('/v51/'); await ready(p); await openComposer(p); await p.locator('#findAdd').click();
+  state.mode = 'rate';
+  await p.locator('#findAddQ').fill('잠깐한도');
+  await p.locator('#findAddGo').click();
+  await p.waitForFunction(() => document.getElementById('findAddStatus')?.dataset.state === 'error');
+  assert.equal(await p.locator('#findAddRetry').isVisible(), true);
+  assert.equal(await p.locator('#findAddPaste').isHidden(), true);
+  assert.match(await p.locator('#findAddStatus').innerText(), /검색하지 못했어요/);
+  state.mode = 'badjson';
+  await p.locator('#findAddQ').fill('깨진답');
+  await p.locator('#findAddQ').press('Enter');
+  await p.waitForFunction(() => document.getElementById('findAddStatus')?.dataset.state === 'error');
+  assert.match(await p.locator('#findAddStatus').innerText(), /검색하지 못했어요/);
+  assert.equal(await p.locator('.faResult').count(), 0);
+  assert.deepEqual(dev.errors, []);
+  await dev.ctx.close();
+});
+
+test('#3115 5.1 찾아서 담기: 손님은 가입 창으로 잇고 서버를 부르지 않는다 · 이미 내 트리에 있으면 담은 적 있어요 · 장면 후보가 없으면 숨는다', opts, async (t) => {
+  const { server, browser } = await start(t);
+  // 손님 × 360·390·768·1366
+  for (const [width, height] of SIZES) {
+    const guest = await page(browser, server.origin, { width, lang: 'ko' });
+    const p = guest.p;
+    await p.setViewportSize({ width, height });
+    const seen = { searches: [] };
+    await guest.ctx.route('**/api/youtube/search**', (route) => { seen.searches.push(route.request().url()); return route.abort(); });
+    await guest.go('/v51/');
+    await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await p.evaluate(() => document.getElementById('brandHint')?.remove());
+    await openComposer(p);
+    await p.locator('#findAdd').click();
+    await p.locator('#join[open]').waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(seen.searches.length, 0, width + ': 손님은 찾기 서버를 부르지 않는다');
+    assert.equal(await p.locator('#findAddPanel').isHidden(), true, width + ': 손님에게는 찾기 판을 열지 않는다');
+    await p.keyboard.press('Escape');
+    await p.locator('#join[open]').waitFor({ state: 'detached', timeout: 5000 }).catch(async () => { if (await p.locator('#join[open]').count()) await p.locator('#join .x').click(); });
+    await guest.ctx.close();
+  }
+  // 회원: 이미 내 트리에 있는 영상 → '담은 적 있어요', 장면 후보 없음 → 칸 숨김, Esc 두 번으로 초점 돌아옴
+  for (const width of [390, 1366]) {
+    const dev = await device(browser, server.origin, { width });
+    const p = dev.p;
+    const state = freshState({ scenes: { [VIDEO]: null } });
+    wire(dev, state);
+    await go51(dev);
+    await seedTree(p, '이미 담은 트리 ' + width);
+    // 이미 담아 둔 영상 VIDEO 가 든 트리
+    await p.evaluate(async () => {
+      const tree = Store.trees.find((t) => t.name.startsWith('이미 담은 트리'));
+      await account.add(tree.key, [{ momentKey: 'oldKey00001', id: 'dQw4w9WgXcQ', start: 0, hit: 0, end: 5, whole: false, out: false, note: '이미 담음', memo: '', shape: '', vertical: false, videoTitle: '이미 담은 영상' }]);
+      await Store.load();
+    });
+    await openComposer(p);
+    await p.locator('#findAdd').click();
+    await p.locator('#findAddQ').fill('이미담은');
+    await p.locator('#findAddGo').click();
+    await p.locator('.faResult').first().waitFor({ state: 'visible', timeout: 5000 });
+    const already = p.locator('.faResult', { hasText: '이미 담아 둔 무대' });
+    assert.match(await already.innerText(), /담은 적 있어요/, width + ': 이미 내 트리에 있는 영상 표시');
+    await already.click();
+    await p.locator('#findAddNote').waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await p.locator('#findAddNote').innerText(), '담은 적 있어요', width + ': 고르면 담은 적 있어요 알림');
+    await p.waitForTimeout(350);
+    assert.equal(await p.locator('#findAddScenes').isHidden(), true, width + ': 장면 후보가 없으면 칸을 보이지 않는다');
+    assert.equal(await p.locator('.faScene').count(), 0);
+    // Esc: 찾기 판이 열려 있으면 먼저 판만 닫고 찾기 단추로, 다시 누르면 담기 창이 닫히고 원래 단추로
+    await p.locator('#close').click();
+    await p.locator('#composer').waitFor({ state: 'hidden' });
+    await openComposer(p);
+    await p.locator('#findAdd').click();
+    await p.locator('#findAddPanel').waitFor({ state: 'visible' });
+    await p.keyboard.press('Escape');
+    await p.locator('#findAddPanel').waitFor({ state: 'hidden' });
+    assert.equal(await p.evaluate(() => document.activeElement?.id), 'findAdd', width + ': Esc 로 판을 닫으면 찾기 단추로');
+    assert.equal(await p.locator('#composer').isVisible(), true, width + ': 담기 창은 남는다');
+    await p.keyboard.press('Escape');
+    await p.locator('#composer').waitFor({ state: 'hidden', timeout: 5000 });
+    assert.equal(await p.evaluate(() => document.activeElement === document.querySelector('#menu [data-do=add]')), true, width + ': 담기 창을 닫으면 원래 단추로');
+    assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+});

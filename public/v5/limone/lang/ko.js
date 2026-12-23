@@ -2545,5 +2545,22 @@ globalThis.LANG={
  "cr_v_tree":"트리",
  "cr_v_board":"보드",
  "cr_v_book":"책",
- "cr_v_map":"지도"
+ "cr_v_map":"지도",
+ "fa_open":"찾아서 담기",
+ "fa_label":"영상 찾기",
+ "fa_placeholder":"가수·노래·무대 이름으로 찾기",
+ "fa_search":"찾기",
+ "fa_searching":"찾고 있어요…",
+ "fa_query":"찾을 낱말을 넣어 주세요.",
+ "fa_empty":"찾은 영상이 없어요. 다른 낱말로 찾아보세요.",
+ "fa_fail":"검색하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+ "fa_limit":"오늘의 검색 횟수를 다 썼어요. 주소를 붙여 넣어 주세요.",
+ "fa_paste":"주소 붙이기",
+ "fa_already":"담은 적 있어요",
+ "fa_results":"찾은 영상",
+ "fa_scenesLabel":"장면 후보",
+ "fa_fanTitle":"다른 팬들이 담은 장면",
+ "fa_fanItem":"다른 팬 {count}명이 {time}부터 담았어요",
+ "fa_chapterTitle":"영상 챕터",
+ "fa_chapterItem":"{time} {title}"
 };
