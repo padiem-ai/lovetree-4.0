@@ -7,14 +7,51 @@ const Ranks=(()=>{
  const KPOP=/방탄|\bBTS\b|에이티즈|ATEEZ|에스파|aespa|아이브|\bIVE\b|아일릿|ILLIT|라이즈|RIIZE|리센느|RESCENE|엔믹스|NMIXX|하츠투하츠|블랙핑크|BLACKPINK|스트레이 ?키즈|stray ?kids|\bTXT\b|코르티스|CORTIS|세븐틴|뉴진스|아이돌|직캠|k-?pop|fancam/i;
  // 분야: 트리 이름 · 주제 · 영상 제목 · 한마디에 든 말로 가른다
  const FIELDS=[['kpop','rkKpop','',KPOP],['music','rkMusic','discoverTypeMusic',/음악|노래|라이브|콘서트|연주|피아노|보컬|뮤직|\bmusic\b|\bsong\b|concert|\bM\/?V\b|official video/i],['drama','rkDrama','',/드라마|영화|배우|명장면|drama|movie|film|actor|디카프리오/i],['fun','rkFun','',/예능|ㅋㅋ|웃긴|웃참|브이로그|vlog|먹방|요리|여행|funny|리액션|reaction/i],['sport','rkSport','',/선수|야구|축구|배구|농구|골프|올림픽|olympic|sport|ronaldo|messi/i],['game','rkGame','discoverTypeGame',/애니|게임|지브리|\banime\b|\bgame(play)?\b|ghibli/i],['nature','rkNature','',/고양이|강아지|멍멍|야옹|판다|바다|자연|\bcats?\b|\bdogs?\b|puppy|kitten|nature/i],['study','rkStudy','discoverTypeStudy',/공부|강의|수업|영어|인공지능|lecture|study|lesson/i],['money','rkMoney','',/투자|주식|경제|부동산|재테크|금리|환율|stock|invest|economy|finance/i]];
- let tab='moments',span='week',land='',field='',person='',pages=1,turn=0,step=0,got={},failed=false,follow=null;
+ let tab='moments',span='all',land='',field='',person='',pages=1,turn=0,step=0,got={},failed=false,follow=null;
+ // 탭마다 서버가 세는 기간. trees 의 week·all 은 지금처럼 공개 목록 수로 세고, 나머지는 서버 순위 길을 읽는다.
+ const SPANS={moments:[['all','allTime'],['today','today'],['week','thisWeek']],trees:[['week','thisWeek'],['today','today'],['all','allTime']],lovees:[['week','thisWeek'],['today','today']]};
+ // 길이 없는 옛 서버(404)나 모르는 기간(400)이면 그 기간 단추를 보이지 않는다.
+ const gone=new Set();let noRanks=false;      // 순위 길 자체가 없는 옛 서버(404)
+ const serverSpan=(t,k)=>!(t==='trees'&&(k==='week'||k==='all'));
+ const spansOf=t=>SPANS[t].filter(([k])=>!gone.has(t+':'+k)&&!(noRanks&&serverSpan(t,k)));
  const words=x=>[x.t.name,x.t.subject,x.m?.videoTitle,x.m?.note].filter(Boolean).join(' ');
  const inField=(x,k)=>{const f=FIELDS.find(f=>f[0]===k),s=words(x);return !!f&&f[3].test(s)&&!(k==='music'&&KPOP.test(s))};
  const folk=x=>x.m?People.of(x.m,x.t):[];
- const key=()=>tab==='moments'?'moments':tab==='lovees'?'lovees':'trees '+span+' '+land;
+ const key=()=>tab==='moments'?'moments '+span:tab==='lovees'?'lovees '+span:'trees '+span+' '+land;
+ // 서버 순위 길이 없으면(404·400) 그 기간을 적어 두고 아무것도 돌려주지 않는다 — 다른 기간의 수로 채우지 않는다.
+ async function curl(kind,k){
+   try{return await Pool.ranks(kind,k)}
+   catch(e){if(e&&e.status===404){noRanks=true;return null}if(e&&e.status===400){gone.add(kind+':'+k);return null}throw e}
+ }
  async function read(){
-   if(tab==='moments')return (await Pool.loved()).moments;
-   if(tab==='lovees'){const l=(await account.lovees()).filter(r=>r.followers>0&&!Safe.hidesWho(r.who)).sort((a,b)=>b.followers-a.followers||b.trees-a.trees||a.who.localeCompare(b.who));return l.map(r=>({who:r.who,score:r.followers,trees:r.trees,lovee:true}))}
+   if(tab==='moments'){
+     const items=await curl('moments',span);
+     if(!items)return [];
+     const out=[];
+     for(const it of items.slice(0,60)){
+       if(!(it.hearts>0))continue;
+       const t=await Pool.whole(String(it.shareId||'')).catch(()=>null);if(!t)continue;
+       const m=t.moments.find(x=>x.momentKey===String(it.momentId||''));if(!m)continue;
+       out.push({m,t:{...t,name:t.name},likes:it.hearts})
+     }
+     return out.sort((x,y)=>y.likes-x.likes||x.m.momentKey.localeCompare(y.m.momentKey))
+   }
+   if(tab==='lovees'){
+     const items=await curl('lovees',span);
+     if(!items)return [];
+     return items.filter(r=>r&&r.handle&&r.followers>0&&!Safe.hidesWho(r.handle)).sort((a,b)=>b.followers-a.followers||b.trees-a.trees||String(a.handle).localeCompare(String(b.handle))).map(r=>({who:r.handle,score:r.followers,trees:r.trees,lovee:true}))
+   }
+   if(span==='today'){
+     const items=await curl('trees','today');
+     if(!items)return [];
+     const out=[];
+     for(const it of items){
+       if(!(it.votes>0))continue;
+       const t=await Pool.whole(String(it.shareId||'')).catch(()=>null);if(!t)continue;
+       out.push({t,tree:true,score:it.votes})
+     }
+     return out.sort((x,y)=>y.score-x.score)
+   }
    const a=await Pool.shares({sort:'popular',land}),rows=span==='week'?a.rows:[...new Map([...a.rows,...(await Pool.shares({sort:'latest',land})).rows].map(t=>[t.key,t])).values()];
    if(span==='week')return rows.filter(t=>t.week>0).map(t=>({t,tree:true,score:t.week})).sort((x,y)=>y.score-x.score);
    let bad=0;await Pool.each(rows,t=>Pool.hearts(t).catch(()=>{bad++}));if(rows.length&&bad===rows.length)throw new Error('ranks');
@@ -38,7 +75,7 @@ const Ranks=(()=>{
    if(x.lovee){p.append(el('i','rkFirst',(x.who[0]||'?').toUpperCase()));Pool.byOwner(x.who).then(l=>{const t=l[0];if(t)put(t.moments[0])}).catch(()=>{});return p}
    const m=x.m||x.t.moments[0];put(m);if(x.m&&!m.whole&&m.start>0)p.append(el('b','',cutTime(Math.floor(m.start))));return p
  }
- const said=(x,i)=>LT.list(String(i+1),name(x),sub(x),x.lovee?T('followersN',x.score):x.tree&&span==='week'?Sift.say('rkVotes','thisWeek',x.score):T('cardHeartsN',x.m?x.likes:x.score));
+ const said=(x,i)=>LT.list(String(i+1),name(x),sub(x),x.lovee?T('followersN',x.score):x.tree&&span==='week'?Sift.say('rkVotes','thisWeek',x.score):x.tree&&span==='today'?Sift.say('rkVotesToday','cardHeartsN',x.score):T('cardHeartsN',x.m?x.likes:x.score));
  function big(x,i){const b=button('rkTopOne n'+(i+1),'',()=>open(x),said(x,i)),w=el('span','rkWords');b.dataset.f='rk '+i;w.append(el('strong','',name(x)),el('span','rkStop',sub(x)));b.append(shot(x,true));if(x.m)b.append(Card.bar(x.m));b.append(el('em','',String(i+1)),w,mark(x));return b}
  function line(x,i){const b=button('rkLine','',()=>open(x),said(x,i));b.dataset.f='rk '+i;b.append(el('em','',String(i+1)),shot(x),el('strong','',name(x)),el('span','rkStop',sub(x)),mark(x));return b}
  const chip=(f,text,on,run,face)=>{const b=button('rkChip','',run);b.dataset.f=f;if(face){const i=LT.pic(el('img'),{...face,thumb:true});i.alt='';b.append(i)}b.append(el('span','',text));b.setAttribute('aria-pressed',String(on));return b};
@@ -57,13 +94,20 @@ const Ranks=(()=>{
    const all=(got[key()]||[]).filter(x=>x.lovee?!Safe.hidesWho(x.who):Safe.shows(x.t,x.m)),known=!!got[key()],held=page.contains(document.activeElement)?document.activeElement.dataset.f||'':'',box=el('div','rkPage'),head=el('header','rkHead'),y=page.scrollTop;
    head.append(el('h1','',T('ranking')));
    if(tab==='trees'){
-     const s=el('span','rkSpan'),where=Sift.lands(()=>land,c=>{land=c;pages=1;load()});where.id='rkLand';where.dataset.f='land';s.setAttribute('role','group');s.setAttribute('aria-label',Sift.say('siftSpan','rankMore'));
-     s.append(...[['week',T('thisWeek')],['all',T('allTime')]].map(([k,t])=>{const b=button('',t,()=>{if(span===k)return;span=k;pages=1;load()});b.dataset.f='s '+k;b.setAttribute('aria-pressed',String(k===span));return b}));head.append(where,s)
+     const where=Sift.lands(()=>land,c=>{land=c;pages=1;load()});where.id='rkLand';where.dataset.f='land';head.append(where)
+   }
+   const spanList=spansOf(tab);
+   if(spanList.length&&SPANS[tab].length>1){
+     const s=el('span','rkSpan');s.setAttribute('role','group');s.setAttribute('aria-label',Sift.say('siftSpan','rankMore'));
+     s.append(...spanList.map(([k,key])=>{const b=button('',T(key),()=>{if(span===k)return;span=k;pages=1;load()});b.dataset.f='s '+k;b.setAttribute('aria-pressed',String(k===span));return b}));head.append(s)
    }
    const tabs=el('nav','rkTabs');tabs.ariaLabel=T('ranking');
-   tabs.append(...[['moments',T('moments')],['trees',T('trees')],['lovees',T('lovees')]].map(([k,t])=>{const b=button('',t,()=>{if(tab===k)return;tab=k;pages=1;field=person='';load()});b.dataset.f='t '+k;b.dataset.k=k;b.setAttribute('aria-pressed',String(k===tab));return b}));
+   tabs.append(...[['moments',T('moments')],['trees',T('trees')],['lovees',T('lovees')]].map(([k,t])=>{const b=button('',t,()=>{if(tab===k)return;tab=k;span=spansOf(k)[0]?.[0]||'all';pages=1;field=person='';load()});b.dataset.f='t '+k;b.dataset.k=k;b.setAttribute('aria-pressed',String(k===tab));return b}));
    box.append(head,tabs);
-   const tell=Sift.say(tab==='moments'?'sayRkMoments':tab==='lovees'?'sayRkLovees':span==='week'?'sayRkWeek':'sayRkTrees',tab==='lovees'?'byFollowers':tab==='trees'&&span==='week'?'thisWeeksTopTrees':'byHearts');if(tell)box.append(el('p','siftSay',tell));
+   const tell=tab==='moments'?Sift.say(span==='today'?'sayRkMomentsToday':span==='week'?'sayRkMomentsWeek':'sayRkMoments','sayRkMoments')
+     :tab==='lovees'?Sift.say(span==='week'?'sayRkLoveesWeek':'sayRkLoveesToday','sayRkLovees')
+     :Sift.say(span==='today'?'sayRkTreesToday':span==='week'?'sayRkWeek':'sayRkTrees',span==='week'?'thisWeeksTopTrees':'byHearts');
+   if(tell)box.append(el('p','siftSay',tell));
    if(tab==='moments'&&all.length){const c=chips(all);if(c)box.append(c)}
    if(failed)box.append(trouble());
    const list=all.filter(x=>(!field||inField(x,field))&&(!person||folk(x).includes(person))),book=leaf(list),shown=book.slice(0,pages).flat();
@@ -76,11 +120,13 @@ const Ranks=(()=>{
    page.replaceChildren(box);page.scrollTop=y;
    if(held)[...page.querySelectorAll('[data-f]')].find(b=>b.dataset.f===held)?.focus({preventScroll:true})
  }
- function none(){const d=el('div','rkNone'),i=el('img');i.src=LT.lemon('wave');i.alt='';d.setAttribute('role','status');const more=Sift.say(tab==='lovees'?'rkNoneLovees':tab==='trees'&&span==='week'?'rkNoneWeek':'rkNoneHearts');d.append(i,el('strong','',Sift.say('rkNone','noRank')));if(more)d.append(el('span','',more));return d}
+ function none(){const d=el('div','rkNone'),i=el('img');i.src=LT.lemon('wave');i.alt='';d.setAttribute('role','status');const more=Sift.say(span==='today'?'rkNoneToday':tab==='lovees'?'rkNoneLovees':tab==='trees'&&span==='week'?'rkNoneWeek':'rkNoneHearts');d.append(i,el('strong','',Sift.say('rkNone','noRank')));if(more)d.append(el('span','',more));return d}
  // 못 읽으면 보이던 순위를 두고 다시 시도를 보인다. 같은 칸을 다시 고르면 있던 것을 먼저 보인다.
  async function load(){
    const own=++step,mark=turn,k=key();failed=false;paint();
    try{await Safe.ready();const rows=await read();if(own!==step||mark!==turn)return;got[k]=rows}catch{if(own!==step||mark!==turn)return;failed=true}
+   // 기간 길이가 없는 옛 서버면 그 기간 단추를 숨기고, 남은 기간으로 다시 읽는다.
+   const left=spansOf(tab);if(left.length&&!left.some(([k])=>k===span)){span=left[0][0];return load()}
    paint()
  }
  return {draw(){++turn;pages=1;if(follow!==Store.nick){follow=Store.nick;got={}}document.title=T('ranking')+' · LoveTree';load()},drop(){++turn;Sift.close()},get tab(){return tab}}

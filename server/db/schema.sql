@@ -1030,16 +1030,22 @@ CREATE TABLE IF NOT EXISTS lovetree_discover_ready (
   product_id text PRIMARY KEY
 );
 
--- #1918 40번: 회원의 '그만 보기' 목록(서버 저장). 행 하나 = 항목 하나(트리·순간·기록자). 개수 상한은 두지 않는다.
+-- #1918 40번: 회원의 '그만 보기' 목록(서버 저장). 행 하나 = 항목 하나(트리·순간·기록자·댓글). 개수 상한은 두지 않는다.
+-- #3135: 댓글 종류를 더한다(마이그레이션 viewer-hides-comment-261223.sql 과 같은 내용). 있던 행은 바꾸지 않는다.
 CREATE TABLE IF NOT EXISTS lovetree_viewer_hides (
   product_id text NOT NULL,
   subject_id text NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('tree','moment','owner')),
+  kind text NOT NULL,
   item_id text NOT NULL CHECK (length(item_id) BETWEEN 1 AND 256),
   title text NOT NULL DEFAULT '' CHECK (length(title) <= 120),
   hidden_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (product_id, subject_id, kind, item_id)
+  PRIMARY KEY (product_id, subject_id, kind, item_id),
+  CONSTRAINT lovetree_viewer_hides_kind_check CHECK (kind IN ('tree','moment','owner','comment'))
 );
+ALTER TABLE lovetree_viewer_hides DROP CONSTRAINT IF EXISTS lovetree_viewer_hides_kind_check;
+ALTER TABLE lovetree_viewer_hides
+  ADD CONSTRAINT lovetree_viewer_hides_kind_check
+  CHECK (kind IN ('tree','moment','owner','comment'));
 
 -- #1323: 공개 트리 하나에 대한 누적 담기 횟수만 보관한다. 누가 담았는지는 저장하지 않는다.
 -- 기존 설치는 migrations/tree-save-counts-261205.sql 로 같은 표를 만든다.

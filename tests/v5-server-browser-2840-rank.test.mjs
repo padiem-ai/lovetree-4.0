@@ -309,3 +309,43 @@ test('#3063 넓은 화면: 메뉴는 가운데, 카드는 화면 끝까지, 그�
   }
   assert.deepEqual(errors, [], '화면·콘솔 오류 0');
 });
+
+test('#3063 순위는 서버가 센 수만 쓴다: 순간 전체·오늘·이번 주, 트리 오늘, 러비 기간 · 없으면 아직 없어요 · 옛 서버면 그 기간 단추가 없다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const { p, go, errors, state } = await open51(t);
+  await go('/v51/rank'); await p.locator('.rkTopOne .rkHeart').first().waitFor({ timeout: 20000 });
+  // 순간: 기간 단추 셋(전체·오늘·이번 주)을 서버 순위 길에서 읽는다
+  assert.deepEqual(await p.locator('.rkSpan button').allTextContents(), ['모든 기간', '오늘', '이번 주'], '순간 기간 단추 셋');
+  assert.deepEqual(await p.locator('.rkTopOne .rkHeart').allTextContents(), ['40', '39', '37'], '전체: 서버가 준 마음 수 그대로');
+  assert.ok(state.calls.some((c) => /kind=moments&span=all/.test(c)), '서버 순위 길에 전체를 묻는다');
+  await p.locator('.rkSpan [data-f="s today"]').click();
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '10', null, { timeout: 10000 });
+  assert.ok(state.calls.some((c) => /kind=moments&span=today/.test(c)), '서버 순위 길에 오늘을 묻는다');
+  assert.ok(await p.locator('.rkLine .rkHeart').count() >= 1, '오늘도 줄이 선다');
+  await p.locator('.rkSpan [data-f="s week"]').click();
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '20', null, { timeout: 10000 });
+  assert.ok(state.calls.some((c) => /kind=moments&span=week/.test(c)), '서버 순위 길에 이번 주를 묻는다');
+  // 트리: 오늘 표는 서버 수, 이번 주는 공개 목록 수
+  await p.locator('.rkTabs [data-k=trees]').click();
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '9', null, { timeout: 10000 });
+  await p.locator('.rkSpan [data-f="s today"]').click();
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '8', null, { timeout: 10000 });
+  assert.match(await p.locator('.rkTopOne').first().getAttribute('aria-label'), /오늘 표 8/, '오늘 표라고 말한다');
+  assert.ok(state.calls.some((c) => /kind=trees&span=today/.test(c)), '서버 순위 길에 트리 오늘을 묻는다');
+  // 러비: 기간별 서버 팔로워
+  await p.locator('.rkTabs [data-k=lovees]').click();
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '팔로워 6', null, { timeout: 10000 });
+  await p.locator('.rkSpan [data-f="s today"]').click();
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '팔로워 5', null, { timeout: 10000 });
+  assert.ok(state.calls.some((c) => /kind=lovees&span=today/.test(c)), '서버 순위 길에 러비 오늘을 묻는다');
+  // 길이 없는 옛 서버(404): 그 기간 단추를 보이지 않고, 아무것도 없으면 '아직 없어요' — 다른 기간의 수로 채우지 않는다
+  state.noRanks = true;
+  await go('/v51/rank'); await p.locator('.rkNone').waitFor({ timeout: 15000 });
+  assert.match(await p.locator('.rkNone').innerText(), /아직 순위가 없어요/);
+  assert.equal(await p.locator('.rkTopOne,.rkLine,.rkHeart').count(), 0, '다른 기간의 수로 채우지 않는다');
+  assert.equal(await p.locator('.rkSpan button').count(), 0, '길이 없는 옛 서버에서는 기간 단추를 보이지 않는다');
+  await p.locator('.rkTabs [data-k=trees]').click();
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '9', null, { timeout: 10000 });
+  assert.deepEqual(await p.locator('.rkSpan button').allTextContents(), ['이번 주', '모든 기간'], '트리는 오늘 단추만 사라진다');
+  state.noRanks = false;
+  assert.deepEqual(errors, [], '화면·콘솔 오류 0');
+});
