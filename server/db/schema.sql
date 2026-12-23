@@ -1635,3 +1635,23 @@ CREATE INDEX IF NOT EXISTS lovetree_v5_match_prefs_on_idx
   ON lovetree_v5_match_prefs (product_id) WHERE match_on;
 COMMENT ON TABLE lovetree_v5_match_prefs IS
   'LoveTree 5 similar-lovey matching consent (#3021). Off by default; stores public tree ids only, never memo. No matching calculation here.';
+
+-- #3135 공유로 온 흐름. 날짜·판·단계·손님/회원·공유 번호의 개수만 더한다.
+-- 회원 번호, 이메일, IP, 브라우저 정보, 그것을 바꾼 해시는 없다. 사람별 줄은 없다.
+CREATE TABLE IF NOT EXISTS lovetree_share_flow (
+  product_id text NOT NULL,
+  day date NOT NULL,
+  surface text NOT NULL,
+  step text NOT NULL,
+  audience text NOT NULL,
+  share_id text NOT NULL DEFAULT '',
+  count bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (product_id, day, surface, step, audience, share_id),
+  CONSTRAINT lovetree_share_flow_surface_check CHECK (surface IN ('v41', 'v5', 'v51')),
+  CONSTRAINT lovetree_share_flow_step_check CHECK (step IN ('open', 'play_done', 'signup', 'return_7d')),
+  CONSTRAINT lovetree_share_flow_audience_check CHECK (audience IN ('guest', 'member')),
+  CONSTRAINT lovetree_share_flow_share_check CHECK (share_id = '' OR char_length(share_id) BETWEEN 20 AND 64),
+  CONSTRAINT lovetree_share_flow_count_check CHECK (count >= 0)
+);
+COMMENT ON TABLE lovetree_share_flow IS
+  '공유로 온 흐름의 합계(#3135). 회원 번호, 이메일, IP, 브라우저 정보, 그 해시는 없다.';

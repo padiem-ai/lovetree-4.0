@@ -10,7 +10,7 @@ import {
   filterRows, boardKindTabs, boardStatusTabs, boardCatTabs, filterBoardRows, ALL_STATUS, MENU_TABS,
   linkedIssueNumbers, normalizeIssueNumber, issueStateLabel, needsFixButton,
   statusChangeMessage, buildIssueUrl, issueLink, journalListRows, journalCustomerOptions, menuReceivedCounts,
-  isPendingStatus, overviewModel, statsCards, endpointUsageCards, dailyUsageTable, sortRowsByCreated,
+  isPendingStatus, overviewModel, statsCards, endpointUsageCards, dailyUsageTable, sortRowsByCreated, shareFlowSection,
   customerSummaryCards, customerRows, customerDetailModel, customerViewRows, tierCardModel, tierResultText, TIER_LABEL, TIER_REASON_MAX
 } from './admin-view.js';
 import { memberSanctionBarHtml, sanctionHistoryLine, sanctionsPageHtml, sanctionsPageModel } from './admin-sanctions.js';
@@ -179,7 +179,7 @@ async function render() {
 async function renderOverview() {
   // #655 2차: 맨 위 전체 숫자는 서버가 집계한다(계정·트리·순간·공개·둘러보기·AI 명예회원).
   // 이 응답이 실패해도 나머지 카드는 그대로 그린다 — 그 줄만 '불러오지 못했어요'.
-  const [feedbackRes, journalsRes, reportsRes, statsRes, usageRes, sanctionsRes] = await Promise.all([loadFeedback(), loadJournals(), read('/api/community/admin/reports'), read('/api/admin/stats'), read('/api/admin/usage?days=7'), read('/api/community/admin/sanctions')]);
+  const [feedbackRes, journalsRes, reportsRes, statsRes, usageRes, sanctionsRes, flowRes] = await Promise.all([loadFeedback(), loadJournals(), read('/api/community/admin/reports'), read('/api/admin/stats'), read('/api/admin/usage?days=7'), read('/api/community/admin/sanctions'), read('/api/admin/share-flow')]);
   const posts = feedbackRes.ok && Array.isArray(feedbackRes.payload?.feedback) ? feedbackRes.payload.feedback : [];
   // 고치는 일: 고객 글의 연결 이슈 상태만('고치는 일' 탭과 같은 공개 읽기 경로). 하나가 실패해도 나머지 카드는 그린다.
   const numbers = linkedIssueNumbers(posts);
@@ -314,6 +314,7 @@ async function renderOverview() {
   host.innerHTML = `${head()}<div class="admin-shell lt-board is-overview">
     <div class="lt-board-head"><h1 class="lt-h1">한눈에</h1><p class="lt-sub">지금 쌓인 처리할 일 · 숫자를 누르면 그 탭이 그 조건으로 열리고, 탭이 없는 숫자는 내역이 펼쳐집니다</p></div>
     ${statsRow}
+    ${shareFlowSection(flowRes)}
     ${statModel.error ? '' : usageRow}
     ${statModel.error ? '' : dailySection}
     ${todoCards}
