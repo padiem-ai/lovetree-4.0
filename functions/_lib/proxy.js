@@ -195,6 +195,8 @@ const ALLOWED = new Map([
   ['/api/public/tag-moments', new Set(['GET'])],
   // #1025: 공개 세로 순간 무작위 조회(GET만, 로그인 없이 읽는다).
   ['/api/public/moments', new Set(['GET'])],
+  // #3063: 공개 순간 글자 찾기(POST만, 찾는 말은 본문으로만 받는다).
+  ['/api/public/moment-search', new Set(['POST'])],
   ['/api/feedback', new Set(['POST'])],
   [OPS_INGEST_PATH, new Set(['POST'])],
   ['/api/board', new Set(['POST'])],

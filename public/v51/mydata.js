@@ -426,12 +426,14 @@ const MyData=(()=>{
   return T('md_imp_failed')
  }
  function showImportResult(info){
-  const {addedTrees,skippedTrees,addedMoments,totalExtras,extras,left}=info;
+  const {addedTrees,skippedTrees,addedMoments,totalExtras,extras,left,lists}=info;
   imResultText.replaceChildren();
   const addLine=text=>{const p=el('p','mdNote','');p.textContent=text;imResultText.append(p)};
   if(addedTrees>0)addLine(T('md_imp_added',{trees:addedTrees,moments:addedMoments}));
   else addLine(T('md_imp_none',{skipped:skippedTrees}));
   if(addedTrees>0&&skippedTrees>0)addLine(T('md_imp_skipped',{skipped:skippedTrees}));
+  if(lists?.added>0)addLine(T('pl_imported',{n:lists.added}));
+  if(lists?.left>0)addLine(T('pl_importLeft',{n:lists.left}));
   if(totalExtras>0){
    if(left>0)addLine(T('md_imp_partial',{extras:extras?extras.imported:0,left}));
    else if(extras&&extras.imported>0)addLine(T('md_imp_extras_ok',{n:extras.imported}));
@@ -439,7 +441,7 @@ const MyData=(()=>{
   }
   imWorking.hidden=true;imFieldLab.hidden=true;imPreview.hidden=true;imKeep.hidden=true;imReadNote.textContent='';imErr.textContent='';imActs.hidden=true;
   imResult.hidden=false;
-  imAfter=(addedTrees>0||(extras&&extras.imported>0))?'/v51/'+location.search:'';
+  imAfter=(addedTrees>0||lists?.added>0||(extras&&extras.imported>0))?'/v51/'+location.search:'';
   try{imDoneClose.focus({preventScroll:true})}catch{}
  }
  async function runImport(){
@@ -461,8 +463,11 @@ const MyData=(()=>{
    if(read.unreadable)throw Object.assign(new Error('read'),{stage:'read',status:0});
    const adopted=lib.adoptBackupTrees(read.state,doc);
    const added=adopted.maps.filter(m=>!m.skipped),skippedTrees=adopted.maps.length-added.length;
+   // #3105 재생목록: 파일의 목록을 새 순간 번호로 이어 되살린다. 지금 있는 목록은 그대로 둔다.
+   const {adopt}=await import('/v51/playlist-model.mjs'),lists=adopt(read.state.prefs?.playlists,doc.prefs?.playlists,adopted.maps);
+   adopted.state.prefs={...adopted.state.prefs};if(lists.lists.length)adopted.state.prefs.playlists=lists.lists;else delete adopted.state.prefs.playlists;
    const addedTrees=added.length,addedMoments=added.reduce((n,m)=>n+Object.keys(m.moments||{}).length,0);
-   if(addedTrees>0){
+   if(addedTrees>0||lists.added>0){
     let api=null;try{api=(await import('/v41/api.mjs')).createWorkspaceApi()}catch{}
     if(!api)throw Object.assign(new Error('put'),{stage:'put',status:0});
     const clientKey='v5-import-'+(crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));
@@ -482,7 +487,7 @@ const MyData=(()=>{
    try{await Store.load()}catch{}
    if(job!==imReadSeq||!im.open)return;
    imBusy=false;
-   showImportResult({addedTrees,skippedTrees,addedMoments,totalExtras,extras,left});
+   showImportResult({addedTrees,skippedTrees,addedMoments,totalExtras,extras,left,lists});
   }catch(error){
    if(job!==imReadSeq||!im.open)return;
    imBusy=false;imWorking.hidden=true;imFile.disabled=false;imCancel.disabled=false;

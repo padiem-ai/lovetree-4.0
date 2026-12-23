@@ -69,4 +69,4 @@ function make(kind){
   })
  }
 }
-export const bloom=make('bloom'),vine=make('vine');
+export const vine=make('vine');

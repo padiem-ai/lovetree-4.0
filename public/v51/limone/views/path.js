@@ -48,7 +48,7 @@ export function register(){
   }else if(!own){
    foot.append(...[0,1,2,3,4].map(k=>[k,items.filter(x=>mood(x)===k).length]).filter(x=>x[1]).map(([k,c])=>{const s=el('span','roadFeel',feelName(k)+' '+c);s.style.setProperty('--c',tints[k]);s.prepend(el('i',''));return s}));
    // 따라 걷기: 남의 공개 트리에서만
-   if(!o.onLook&&tree.key){
+   if(tree.key){
     const walks=readJson('walks',{}),at=+walks[tree.key]||0;
     if(tree.key in walks&&o.selected>at){walks[tree.key]=o.selected;storeLocal('walks',JSON.stringify(walks))}
     foot.append(button('roadWalk',T(tree.key in walks?'keepWalking':'walkThisPath'),()=>{const w=readJson('walks',{}),from=clamp(+w[tree.key]||0,0,n-1);w[tree.key]=from;storeLocal('walks',JSON.stringify(w));o.onPick(from)}))

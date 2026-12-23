@@ -7,6 +7,7 @@
 import {esc} from '/v5/limone/views/kit.js';
 import '/v5/limone/games/face.js';
 import {world,landName} from './world.js';
+import {LINED,starryRows,blossomRows} from './rows51.js';      // #3063 벚꽃 · 별밤 모양은 10개부터 줄 세운다
 const still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches,clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),TAU=Math.PI*2,f=v=>(+v).toFixed(1);
 const A='#6fd8ff',B='#ffc93c',LIT='var(--sc-lit)',FEEL=['#ff4f5e','#ff8fc0','#b08cff','#ffc93c','#9ccc1e'],RELAY=['#ff6b6b','#ffa94d','#ffe066','#69db7c','#4dd4f0','#9d7bff'];
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
@@ -69,7 +70,8 @@ const kinds={
   when(){return new Date().toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'})},
   dawn(c){if(c.end&&!c.s.data?.stop)return 1;const v=[0,.085,.14,.26,1],k=this.step(c),a=Math.floor(k);return k>=3&&k<4&&c.hit?.46:v[a]+((v[a+1]??1)-v[a])*(k-a)*(k>3?.3:1)},
   draw(c){
-   const {w,h,n,idx,end}=c,k=Math.min(w/500,h/360),bx=w/2,by=h*.725,up=!c.s.data?.stop&&(end||n>1&&idx===n-1),sky=up?'#ffdc97':'#a9bcff',line=up?'#ffcd7f':'#94adf4',pts=arc(n,w,h),tw=Math.min(w*.195,h*.269)*(n<=5?1:n<=7?5.2/n:.62),th=tw*.84,sun=Math.min(w*.09,h*.104);
+   if(c.s.solo&&c.s.custom&&c.n>LINED)return starryRows(c,glint);
+  const {w,h,n,idx,end}=c,k=Math.min(w/500,h/360),bx=w/2,by=h*.725,up=!c.s.data?.stop&&(end||n>1&&idx===n-1),sky=up?'#ffdc97':'#a9bcff',line=up?'#ffcd7f':'#94adf4',pts=arc(n,w,h),tw=Math.min(w*.195,h*.269)*(n<=5?1:n<=7?5.2/n:.62),th=tw*.84,sun=Math.min(w*.09,h*.104);
    let o='<path d="M'+f(w*.09)+' '+f(h*.596)+'Q'+f(bx)+' '+f(-h*.38)+' '+f(w*.91)+' '+f(h*.596)+'" stroke="'+sky+'" stroke-dasharray="1 9" opacity=".7"/>';
    for(let i=0;i<34;i++)o+=glint((i*.618%1)*w,(i*211)%(h*.67)+h*.048,(i%5===0?5:1.8)*k,sky);
    o+='<path stroke="'+sky+'" d="M'+f(bx)+' '+f(by)+'V'+f(h*.45)+'" stroke-width="'+f(3*k)+'"/>';for(let j=0;j<30;j++)o+='<path transform="translate('+f(bx)+' '+f(h*.465)+') rotate('+j*12+')" d="M0 '+f(-sun*1.19)+'V'+f(-sun*(j%5===0?1.55:1.31))+'" stroke="'+sky+'" opacity=".7"/>';
@@ -80,6 +82,7 @@ const kinds={
   }},
  // 부정기: 아니라고 할 때마다 봉오리가 늘고, 인정하면 한꺼번에 핀다.
  bloom:{dark:true,cap:s=>s.result||s.name,draw(c){
+   if(c.s.solo&&c.s.custom&&c.n>LINED)return blossomRows(c,blossom,leaf);
    const {w,h,n,idx,end}=c,k=Math.min(w/500,h/360),bx=w/2,by=h*.8,up=end||idx===n-1&&c.hit,five=[[.138,.489],[.278,.196],[.532,.12],[.775,.234],[.858,.534]],pts=n===5?five.map(([a,b])=>[a*w,b*h]):arc(n,w,h),tw=Math.min(w*.218,h*.334)*(n<=5?1:n<=7?5.2/n:.5),th=tw*.636,cy=h*.47,line=up?'#ffc5a4':'#bc8c83';
    let o='<path d="M'+f(bx-6*k)+' '+f(by)+'Q'+f(bx+30*k)+' '+f(h*.66)+' '+f(bx)+' '+f(cy)+'Q'+f(bx-26*k)+' '+f(h*.31)+' '+f(w*.53)+' '+f(h*.1)+'Q'+f(bx-16*k)+' '+f(h*.36)+' '+f(bx+10*k)+' '+f(cy)+'Q'+f(bx+48*k)+' '+f(h*.68)+' '+f(bx+6*k)+' '+f(by)+'Z" fill="'+(up?'#ffb091':'#b88676')+'"/>',top='';
    if(up)for(let j=0;j<26;j++){const t=j*2.39996;top+=blossom(w*(.5+Math.cos(t)*(.18+j%5*.058)),h*(.35+Math.sin(t)*(.16+.018*(j%7))),(7+j%4*2)*k,t*25,j)}

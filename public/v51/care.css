@@ -1,0 +1,54 @@
+/* 러브트리 5.1 — 기록을 지키는 화면(#3115): 트리 삭제 · 최근 삭제 · 순간과 트리 고치기 */
+#care{width:min(520px,94vw);padding:14px 18px 22px;text-align:left}
+#care[open]{display:block}
+#care header{position:sticky;top:-14px;z-index:2;display:flex;align-items:center;gap:6px;margin:-14px -18px 0;padding:12px 10px 8px 18px;background:var(--sheet)}
+#care h2{flex:1;min-width:0;margin:0;font-size:22px;font-weight:820;letter-spacing:-.045em;line-height:1.3;overflow-wrap:anywhere;word-break:var(--wrap,keep-all)}
+.careX,.careBack{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;font-size:27px;line-height:1}.careBack{margin-left:-10px}.careX:hover,.careBack:hover{background:var(--hush)}
+.careBody{display:grid;gap:12px;padding-top:8px}
+.careRow{display:block;width:100%;min-height:52px;padding:8px 14px;border-radius:16px;text-align:left;white-space:normal;font-size:17px;font-weight:700;background:var(--hush)}.careRow:hover{background:var(--hush2)}
+.careRow.bad{color:var(--warn)}
+.careSay,.careFail p,.careNote{margin:0;font-size:16px;line-height:1.5;word-break:var(--wrap,keep-all)}.careSay,.careNote{color:var(--soft)}.careNote{font-size:14.5px}
+.careFail{display:grid;gap:10px;justify-items:start;padding:12px 14px;border-radius:16px;border:1.5px solid var(--warn)}
+.careFacts{margin:0;padding-left:20px;display:grid;gap:9px;font-size:16px;line-height:1.5;word-break:var(--wrap,keep-all)}
+.careActs{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+#care .line,#care .yes,.careBad{height:auto;min-height:44px;min-width:44px;padding:8px 18px;white-space:normal}
+.careBad{border-radius:22px;background:#b3261e;color:#fff;font-weight:760;font-size:16px}
+#care button:disabled{opacity:.6}
+#treeCare{flex:none;width:44px;height:44px;font-size:20px}#treeCare[hidden]{display:none}
+/* ---------- 최근 삭제 ---------- */
+#spMe #careGo{flex:none;height:auto;min-height:44px}#spMe #careGo[hidden]{display:none}@media(max-width:520px){#spMe #careGo{flex:1 1 40%}}@media(min-width:521px) and (max-width:900px){#spMe{flex-wrap:wrap}#spMe .spWords{flex:1 1 calc(100% - 100px)}}
+.careTrash{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.careTrash li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px 12px;align-items:start;padding:10px;border-radius:18px;background:var(--hush)}
+.careThumb{display:block;width:96px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--hush2)}.careThumb img{width:100%;height:100%;object-fit:cover}
+.careWords{display:grid;gap:2px;font-size:15px;line-height:1.4;overflow-wrap:anywhere;word-break:var(--wrap,keep-all)}.careWords b{font-size:17px;font-weight:760}
+.careTrash .careActs,.careTrash .careFail{grid-column:1/-1}
+.careLeft{font-weight:700}.careLack{color:var(--warn)}
+.careKill{min-height:44px;min-width:44px;padding:8px 14px;border-radius:22px;color:var(--warn);font-size:16px;font-weight:700;white-space:normal}.careKill:hover{background:var(--hush2)}
+.careDone{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--chosen,#ffe04d) 22%,transparent)}.careDone p{flex:1 1 200px;margin:0;font-size:16px;line-height:1.5}
+@media(max-width:420px){.careTrash li{grid-template-columns:76px minmax(0,1fr)}.careThumb{width:76px}}
+/* ---------- 고치기 ---------- */
+.careForm{display:grid;gap:16px}
+.careField{display:grid;gap:6px}.careField>span,.careLabel{font-size:15.5px;font-weight:740}
+.careField input,.careField textarea,.careField select,.careTagAdd input{width:100%;min-width:0;min-height:48px;padding:10px 14px;border:1.5px solid color-mix(in srgb,var(--ink) 46%,transparent);border-radius:14px;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45}
+.careField textarea{resize:vertical}
+.careField :is(input,textarea,select):focus-visible,.careTagAdd input:focus-visible{outline:3px solid var(--chosen,#ffe04d);outline-offset:1px}
+.careTags{display:grid;gap:8px}.careTags ul{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}.careTags ul[hidden]{display:none}
+.careTags li button{display:flex;align-items:center;gap:8px;min-height:44px;min-width:44px;padding:4px 14px;border-radius:22px;background:var(--hush2);font-size:15.5px;font-weight:660;white-space:normal;text-align:left;overflow-wrap:anywhere}.careTags li i{font-style:normal;font-size:19px;line-height:1}
+.careTagAdd{display:flex;gap:8px}.careTagAdd button{flex:none}
+.careCover{display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}.careCover .careLabel{margin-bottom:8px;padding:0}
+.careModes,.careDesigns{display:flex;flex-wrap:wrap;gap:8px}
+.careChip{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:44px;min-width:44px;padding:4px 16px;border-radius:22px;border:1.5px solid color-mix(in srgb,var(--ink) 46%,transparent);font-size:15.5px;font-weight:660;cursor:pointer}
+.careChip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.careChip:has(input:checked){border-color:var(--ink);background:color-mix(in srgb,var(--chosen,#ffe04d) 34%,transparent)}.careChip:has(input:checked) span:before{content:"✓ "}
+.careChip:has(input:focus-visible){outline:3px solid var(--chosen,#ffe04d);outline-offset:2px}
+.careChip i{--tone:#58728e;width:22px;height:30px;border-radius:3px 6px 6px 3px;background:var(--tone)}
+.carePart{display:flex;align-items:center;gap:12px}.carePart[hidden]{display:none}.carePart select{flex:1;min-width:0;min-height:48px;padding:10px 14px;border:1.5px solid color-mix(in srgb,var(--ink) 46%,transparent);border-radius:14px;background:var(--bg);color:var(--ink);font-size:16px}.carePart .careThumb{flex:none}
+#care select{font-family:inherit}#care select option{background:var(--sheet);color:var(--ink)}
+/* 4.1 디자인 표지 여섯(세로 천 · 가로 종이 · 격자 · 점무늬 · 비단 광택 · 가죽 테)을 책장의 책 색 위에 얹는다 */
+.spBook .spCover[data-design="texture-1"],.careChip i[data-design="texture-1"]{background:repeating-linear-gradient(90deg,#fff3 0 1px,#0000 1px 4px),var(--tone)}
+.spBook .spCover[data-design="texture-2"],.careChip i[data-design="texture-2"]{background:repeating-linear-gradient(0deg,#fff3 0 1px,#0000 1px 5px),var(--tone)}
+.spBook .spCover[data-design="texture-3"],.careChip i[data-design="texture-3"]{background:repeating-linear-gradient(0deg,#fff4 0 1px,#0000 1px 8px),repeating-linear-gradient(90deg,#fff4 0 1px,#0000 1px 8px),var(--tone)}
+.spBook .spCover[data-design="texture-4"],.careChip i[data-design="texture-4"]{background:radial-gradient(#fff7 1.4px,#0000 1.8px) 0 0/8px 8px,var(--tone)}
+.spBook .spCover[data-design="texture-5"],.careChip i[data-design="texture-5"]{background:linear-gradient(125deg,#0000 28%,#fff6 46%,#0000 64%),var(--tone)}
+.spBook .spCover[data-design="texture-6"],.careChip i[data-design="texture-6"]{background:linear-gradient(#0000,#0000) padding-box,var(--tone);box-shadow:inset 0 0 0 3px #0005,inset 0 0 0 4px #fff5}
+@media(max-width:760px){#care{max-height:calc(100dvh - 92px)}}
