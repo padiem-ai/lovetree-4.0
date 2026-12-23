@@ -126,9 +126,20 @@ function personTree(card,tree,lastMomentDate=''){
   cover:{thumbnailUrl:String(card.cover?.thumbnailUrl||''),type:String(card.cover?.type||''),vertical:card.cover?.vertical===true}
  };
 }
+function publicMomentKind(moment){
+ const raw=String(moment?.url||'').trim();
+ if(!raw||!/^https?:\/\//i.test(raw))return 'text';
+ let u;try{u=new URL(raw)}catch{return 'text'}
+ const path=u.pathname.toLowerCase(),ext=(path.split('/').pop()||'').split('.').pop()||'',host=u.hostname.toLowerCase().replace(/^www\./,''),platform=String(moment?.platform||'').toLowerCase();
+ if(platform==='tiktok'||/(^|\.)(tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)$/.test(host))return 'tiktok';
+ if(platform==='vimeo'||/(^|\.)vimeo\.com$/.test(host)||host==='player.vimeo.com')return 'vimeo';
+ if(/^(png|jpe?g|gif|webp|avif)$/.test(ext))return 'photo';
+ if(/^(mp4|webm|ogv|mov)$/.test(ext))return 'video';
+ return 'link';
+}
 function personMoment(moment,tree,shareId){
  const videoId=youtubeIdFrom(moment.url||'');
- return {
+ const row={
   shareId,
   momentId:moment.id,
   title:String(moment.title||''),
@@ -137,6 +148,9 @@ function personMoment(moment,tree,shareId){
   thumbnail:safePublicThumbnail(moment.mediaMetadata?.thumbnail||'')||(videoId?youtubeStageThumbUrl(videoId,'mqdefault'):'')||'',
   vertical:isVerticalMoment(moment)
  };
+ // #3115: 유튜브가 아닌 공개 순간은 종류와 공개 주소를 함께 내려 사람 화면에서도 깨지지 않게 보여 준다.
+ if(!videoId&&moment.url){const kind=publicMomentKind(moment);if(kind!=='text'){row.kind=kind;row.url=String(moment.url);}}
+ return row;
 }
 // 세로 순간 한 줄 모양 — 공개 목록(moments)과 내 순간(myMoments)이 같은 모양을 쓴다.
 function feedMomentItem(moment,tree,shareId,aiTester,videoId,owner=null){
@@ -1070,12 +1084,43 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // 공개 공유 행을 스캔한 뒤(최근 것부터 상한 400행) 문서에서 순간을 걸러 낸다 — 지금 규모(수십~수백 트리)에서
    // 충분하다. 공개 트리가 수천 개가 되면 파생 꼬리표 표(moments_tags)+색인으로 SQL에서 바로 걸러 내야 한다.
    const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
+   // #3115: 보는 사람이 안 보기로 가린 트리·순간·사람도 다른 러비 목록에서 뺀다(차단은 listPublicTagShares 가 이미 뺀다).
+   // 저장소가 공개 후보 조회 한 번에 가림 정보를 함께 주면 그대로 쓰고, 없을 때만 따로 읽는다.
+   const hiddenTrees=new Set(),hiddenMoments=new Set(),hiddenOwners=new Set(),ownerHideItems=new Set();
+   if(viewerSubjectId){
+    let embedded=false;
+    for(const share of shares){
+     if(Object.prototype.hasOwnProperty.call(share,'viewerHiddenTree')||Object.prototype.hasOwnProperty.call(share,'viewerHiddenOwner')||Object.prototype.hasOwnProperty.call(share,'viewerHiddenMoments')||Object.prototype.hasOwnProperty.call(share,'viewerHiddenOwnerItems'))embedded=true;
+     if(share.viewerHiddenTree)hiddenTrees.add(String(share.shareId));
+     if(share.viewerHiddenOwner)hiddenOwners.add(String(share.subjectId).toLowerCase());
+     if(Array.isArray(share.viewerHiddenMoments))for(const id of share.viewerHiddenMoments)if(id)hiddenMoments.add(String(id));
+     if(Array.isArray(share.viewerHiddenOwnerItems))for(const item of share.viewerHiddenOwnerItems){const id=String(item||'').trim().toLowerCase();if(id)ownerHideItems.add(id)}
+    }
+    if(!embedded&&shares.length&&typeof communityRepo.listViewerHides==='function'){
+     for(const row of await communityRepo.listViewerHides({productId,subjectId:viewerSubjectId})||[]){
+      const id=String(row?.id||'');
+      if(!id)continue;
+      if(row.kind==='tree')hiddenTrees.add(id);
+      else if(row.kind==='moment')hiddenMoments.add(id);
+      else if(row.kind==='owner')ownerHideItems.add(id.toLowerCase());
+     }
+    }
+    // 주인 가림은 직접 적은 계정 번호와 공개 아이디 둘 다 맞춘다. 가림이 있을 때만 공개 아이디를 묻는다.
+    for(const share of shares){const subject=String(share.subjectId).toLowerCase();if(ownerHideItems.has(subject))hiddenOwners.add(subject)}
+    if(ownerHideItems.size){
+     const handleCache=new Map();
+     await primeHandles(shares.map(share=>share.subjectId),handleCache);
+     for(const [subjectId,handle] of handleCache)if(ownerHideItems.has(String(handle||'').toLowerCase()))hiddenOwners.add(String(subjectId).toLowerCase());
+    }
+   }
    const docs=new Map(),roles=new Map(),items=[];
    await primeDocuments(shares,docs);
    await primeRoles(shares,roles);
    // #2351: 숨긴 순간은 한 번의 조회로 묶어 넘긴다(트리마다 조회하지 않는다).
    const hiddenByTree=await hiddenByTreeFor(shares);
    for(const share of shares){
+    if(hiddenTrees.has(String(share.shareId))||share.viewerHiddenTree)continue;
+    if(hiddenOwners.has(String(share.subjectId).toLowerCase())||share.viewerHiddenOwner)continue;
     let stored=docs.get(share.subjectId);
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
     if(!stored)continue;
@@ -1088,6 +1133,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
     const aiTester=isAiTesterRole(role);
     for(const moment of tree.moments){
+     if(hiddenMoments.has(String(moment.id)))continue;
      if(!Array.isArray(moment.keywords)||!moment.keywords.some(matches))continue;
      items.push({
       shareId:share.shareId,
