@@ -356,6 +356,7 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   assert.equal(await p.locator('#askSee').getAttribute('aria-pressed'), 'false', '처음에는 꺼짐'); await ask(p, '켜지 않음'); assert.deepEqual(keys(), PLAIN, '꺼져 있으면 질문만');
   await p.locator('#askSee').click(); await ask(p, '공개 전 트리'); assert.deepEqual(keys(), PLAIN, '켜도 공개하지 않은 트리는 보내지 않는다');
   const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  await p.evaluate(async (key) => { await account.saveTreeExtrasStrict(key, { looks: { dayNotes: { '2026-12-05': [{ t: '날짜메모지비밀', c: 0 }] } } }); }, key);
   await dev.go('/v51/tree?t=' + encodeURIComponent(key)); await up(p, 'tester_a'); await see(); await p.locator('#askSee[aria-pressed=true]').waitFor({ timeout: 6000 });
   await ask(p, '공개한 트리');
   const wire = A.asked.at(-1).body;
@@ -364,6 +365,8 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   const notes = await p.evaluate(() => TreePage.tree.moments.flatMap((m) => [m.note, m.memo]).filter(Boolean));
   assert.ok(notes.includes('메모-비밀'), '시험 트리에 메모가 있다');
   for (const s of notes) assert.equal(JSON.stringify(wire).includes(s), false, '한마디와 메모는 보내지 않는다: ' + s);
+  assert.equal(JSON.stringify(wire).includes('날짜메모지비밀'), false, '달력의 날짜 메모지도 보내지 않는다');
+  assert.equal(JSON.stringify(wire).includes('dayNotes'), false, '날짜 메모지 칸도 보내지 않는다');
   await p.locator('#askSee').click(); await ask(p, '다시 끔'); assert.deepEqual(keys(), PLAIN, '끄면 다시 질문만');
   // 남의 공개 트리: 켜도 공개 사본의 글만, 메모는 없다.
   await login('subject-b'); await up(p, 'tester_b'); await dev.go('/v51/tree?t=' + shareId); await up(p, 'tester_b'); await see();

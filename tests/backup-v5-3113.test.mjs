@@ -529,3 +529,31 @@ test('트리 250개는 429 가 말한 시간만큼 기다린 뒤 모두 담고, 
   });
   assert.deepEqual(hugeWaits, [120000]);
 });
+
+// #3063 달력의 날짜 메모지(looks.dayNotes): 내 기록 파일에는 담고, 비공개 메모 안내 대상이며, 가져오기 때 되살아난다.
+test('#3063 날짜 메모지는 내보내기 파일에 담고 비공개 메모 경고 대상이며 가져오기 때 되살아난다', async () => {
+  const state = validateState(buildState());
+  const dayNotes = { '2026-12-05': [{ t: '날짜 메모지 비밀', c: 1 }] };
+  const extras = { [TREE]: { ...buildExtras(), looks: { ...looksOf(), dayNotes } } };
+  const file = buildBackupFile(state, extras);
+  assert.deepEqual(file.v5[TREE].looks.dayNotes, dayNotes);
+  assert.equal(fileContainsPrivateMemo(file), true);
+  const onlyDay = buildBackupFile(state, { [TREE]: { looks: { dayNotes } } });
+  assert.equal(fileContainsPrivateMemo(onlyDay), true, '날짜 메모지만 있어도 비공개 메모 안내 대상이다');
+  const emptyDay = buildBackupFile(state, { [TREE]: { looks: { dayNotes: {} } } });
+  assert.equal(fileContainsPrivateMemo(emptyDay), false, '빈 날짜 메모지는 비공개 메모가 아니다');
+
+  const repo = createMemoryWorkspaceRepo();
+  const extrasRepo = createMemoryV5TreeExtrasRepo();
+  const who = { productId: PRODUCT, subjectId: 'owner' };
+  const service = createWorkspaceService({ repo, productId: PRODUCT });
+  const extrasService = createV5TreeExtrasService({ repo: extrasRepo, workspaceRepo: repo, productId: PRODUCT });
+  const adopted = adoptBackupTrees({ version: 1, trees: [], prefs: {} }, file);
+  await service.write(who, { state: adopted.state, expectedRevision: 0, clientKey: 'daynotes-roundtrip' });
+  const ready = prepareExtrasImport(remapV5Bundle(readV5Bundle(file), adopted.maps), adopted.state);
+  assert.deepEqual(ready.trees[TREE].looks.dayNotes, dayNotes, '가져올 묶음에 날짜 메모지가 남는다');
+  const imported = await extrasService.import({ subjectId: who.subjectId, body: { trees: ready.trees } });
+  assert.deepEqual(imported.imported, [TREE]);
+  const row = await extrasRepo.get({ ...who, treeId: TREE });
+  assert.deepEqual(row.looks.dayNotes, dayNotes, '가져오기 뒤 서버에 날짜 메모지가 되살아난다');
+});

@@ -423,3 +423,22 @@ test('#3067 공유 미리보기는 요청 언어를 따른다 — ?lang 우선 �
   assert.equal(previewLang(new Request('https://x/t/id', { headers: { 'accept-language': 'es-MX' } }), new URL('https://x/t/id')), 'es');
   assert.equal(previewLang(new Request('https://x/t/id', { headers: { 'accept-language': 'de-DE,th;q=0.7' } }), new URL('https://x/t/id')), 'th');
 });
+
+// #3063 달력의 날짜 메모지(looks.dayNotes)는 링크 미리보기 그림·설명에 나가지 않는다.
+test('#3063 링크 미리보기 카드와 초대 카드에 날짜 메모지 표시 글이 없다', async () => {
+  const secret = '날짜메모지링크비밀';
+  const read = structuredClone(READ);
+  read.tree.looks = { memoView: 'letter', dayNotes: { '2026-12-05': [{ t: secret, c: 1 }] } };
+  const fetcher = recorder((url) => url.includes('/api/v5/share-state')
+    ? jsonReply({ shareState: { playData: { about: '한마디' }, looks: { dayNotes: { '2026-12-05': [{ t: secret, c: 0 }] } } } })
+    : jsonReply(read));
+  for (const ua of ['facebookexternalhit/1.1', 'Twitterbot/1.0']) {
+    const response = await call(`${DEV}/t/${SHARE_ID}?v=51&lang=ko`, { ua, fetcher });
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.equal(html.includes(secret), false, '링크 미리보기 카드에 날짜 메모지 표시 글 0');
+    assert.equal(html.includes('dayNotes'), false, '링크 미리보기 카드에 날짜 메모지 칸 0');
+  }
+  const card = shareCardFromRead(read, 'ko');
+  assert.equal(JSON.stringify(card).includes(secret), false, '초대 카드 값에 날짜 메모지 표시 글 0');
+});
