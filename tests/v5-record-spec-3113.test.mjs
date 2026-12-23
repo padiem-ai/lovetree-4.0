@@ -400,7 +400,7 @@ test('기록 기준표: 저장 길마다 고친 칸 말고는 그대로다', asy
     { name: '느낌', allow: [], reject: true, run: ({ client }) => client.call('change', { treeKey: TREE, momentKey: ROOT_ID, change: { emotion: '벅참' } }) },
     { name: '보드', allow: ['extras.looks.board.spots.' + ROOT_ID], run: ({ client }) => client.call('looks', { treeKey: TREE, looks: looksOf(11) }) },
     { name: '모양', allow: ['extras.skin'], run: ({ client }) => client.call('look', { treeKey: TREE, skin: 'blossom' }) },
-    { name: '순서', allow: ['order', 'extras.looks.shown', 'extras.looks.shownFrom'], run: ({ client }) => client.call('order', { treeKey: TREE, keys: [ROOT_ID, B, A] }) },
+    { name: '순서', allow: ['order', 'extras.looks.shown', 'extras.looks.shownFrom'], run: ({ client }) => client.call('order', { treeKey: TREE, keys: [ROOT_ID, B, A, QUIET] }) },
     { name: '이름', allow: ['tree.title'], run: ({ client }) => client.call('rename', { treeKey: TREE, name: '새 나무 이름' }) },
     { name: '공개', allow: ['visibility', 'open'], run: ({ client }) => client.call('open', { treeKey: TREE, on: true }) },
     { name: '더하기', allow: ['order', 'extras.looks.shown', 'extras.looks.shownFrom', `tree.moments.${ADDED}`, ePath(ADDED)], run: ({ client }) => client.call('add', { treeKey: TREE, moments: [{ momentKey: ADDED, id: 'abcdefghijk', start: 1, hit: 2, end: 4, note: '더함', shape: '하트' }] }) },

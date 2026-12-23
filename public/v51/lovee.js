@@ -16,6 +16,10 @@ const Lovee=(()=>{
  const idOf=url=>/(?:\/vi(?:_webp)?\/|[?&]v=|shorts\/|embed\/|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(String(url||''))?.[1]||'';
  const live=()=>ServerApi.mode()==='server';
  function moment(it){
+   if(!VIDEO.test(it?.videoId||'')){
+    const raw=typeof it?.url==='string'?it.url.trim():'',safe=raw&&/^https?:\/\//i.test(raw)&&new URL(raw,'https://lovetree.invalid').pathname.startsWith('/api/media/')===false?raw:'',thumb=typeof it?.thumbnail==='string'&&/^https?:\/\//i.test(it.thumbnail)?it.thumbnail:'';
+    return {momentKey:String(it?.id),id:'',kind:String(it?.kind||'text'),url:safe,openUrl:safe,poster:thumb,start:0,hit:0,end:0,whole:true,note:String(it?.note||'').trim(),memo:'',videoTitle:String(it?.title||'').trim()}
+   }
    const s=Number.isInteger(it.startSeconds)?it.startSeconds:null,n=Number.isInteger(it.endSeconds)?it.endSeconds:null,whole=s===null&&n===null,start=whole?0:s??0;
    return {momentKey:String(it.id),id:it.videoId,start,hit:start,end:whole?0:n!==null&&n>start?n:start+60,whole,note:String(it.note||'').trim(),memo:'',videoTitle:String(it.title||'').trim()}
  }
@@ -24,7 +28,7 @@ const Lovee=(()=>{
    const id=String(it?.momentId||''),shareId=String(it?.shareId||'');
    if(!id||!SHARE.test(shareId))return null;
    const thumb=String(it?.thumbnail||''),vid=/\/vi\/([\w-]{11})(?:[/?]|$)/.exec(thumb)?.[1]||(VIDEO.test(String(it?.videoId||''))?String(it.videoId):'');
-   return {t:{key:shareId,name:String(it.treeTitle||''),who},m:{momentKey:id,id:vid,start:0,hit:0,end:0,whole:true,out:false,note:'',memo:'',shape:'',vertical:it?.vertical===true,videoTitle:String(it.title||'').trim(),thumb,comments:0,likes:0,liked:false}}
+   return {t:{key:shareId,name:String(it.treeTitle||''),who},m:{...moment({...it,id,videoId:vid}),thumb,comments:0,likes:0,liked:false}}
  }
  async function read(who){
    if(!live()){      // 서버 없는 미리 보기: 견본 자료로 같은 모양을 만든다
@@ -96,7 +100,7 @@ const Lovee=(()=>{
    const treeCard=t=>{const b=button('loCard','',()=>LT.go('/tree?t='+encodeURIComponent(t.key))),pic=el('span','loPic');if(t.id){const img=LT.pic(el('img'),{id:t.id});img.alt='';pic.append(img)}b.append(pic,el('strong','',t.name),el('small','',T('momentsN',t.n)));return b};
    const sceneCard=({t,m})=>{
      const d=el('div','loScene'),line=LT.line(m)||T('moments'),b=button('loCard','',()=>LT.go('/tree?t='+encodeURIComponent(t.key),{at:m.momentKey,play:true})),pic=el('span','loPic'),img=el('img'),said=notes?.get(t.key+' '+m.momentKey);
-     if(m.id)LT.pic(img,m);else if(m.thumb)img.src=m.thumb;
+     if(m.id||m.kind)LT.pic(img,m);else if(m.thumb)img.src=m.thumb;
      img.alt='';pic.append(img);if(!m.whole)pic.append(el('em','',cutTime(m.start)));b.append(pic,el('strong','',line),el('small','',t.name));if(said)b.append(el('p','loNote',said));d.append(b);
      const dots=typeof Safe==='object'?Safe.spot({...t,who:x.who},m,draw,draw):null;if(dots)d.append(dots);return d
    };

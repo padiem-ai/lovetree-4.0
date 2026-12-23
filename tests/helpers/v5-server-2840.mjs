@@ -195,6 +195,20 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         return send(res, 200, { handle, source: 'chosen', changedAt: new Date().toISOString() });
       }
       if (path === '/api/account/handle') return subject ? send(res, 200, { handle: handles[subject] || '', source: 'auto', changedAt: null }) : send(res, 401, { error: { code: 'unauthenticated' } });
+      // #3115: 5.1 내 메뉴의 운영 공지·내 의견·프로필 기본 대역(빈 목록·빈 프로필). 개별 시험은 페이지 경로에서 직접 흉내 낸다.
+      if (path === '/api/notices' && req.method === 'GET') return send(res, 200, { items: [], unreadCount: 0 });
+      if (path === '/api/notices/active' && req.method === 'GET') return send(res, 200, { items: [] });
+      if (/^\/api\/notices\/[A-Za-z0-9_-]{1,128}\/(seen|dismiss|click)$/.test(path) && req.method === 'POST') return send(res, 200, { ok: true });
+      if (path === '/api/board/mine' && req.method === 'GET') return subject ? send(res, 200, { posts: [] }) : send(res, 401, { error: { code: 'unauthenticated' } });
+      if (/^\/api\/board\/mine\/[0-9]{1,20}\/followup(\/[0-9]{1,20})?$/.test(path)) return subject ? send(res, 200, { ok: true, id: 1, followup: { id: 1, status: 'received' } }) : send(res, 401, { error: { code: 'unauthenticated' } });
+      if (path === '/api/community/me/profile') {
+        if (!subject) return send(res, 401, { error: { code: 'unauthenticated' } });
+        const chunks = []; for await (const chunk of req) chunks.push(chunk);
+        let body = {}; try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch {}
+        if (req.method === 'GET') return send(res, 200, { profile: { bio: null, bioHidden: false, representativeTreeId: null, representativeActive: false, choices: [] } });
+        if (req.method === 'PUT') return send(res, 200, { profile: { bio: body?.bio ?? null, bioHidden: false, representativeTreeId: body?.representativeTreeId ?? null, representativeActive: Boolean(body?.representativeTreeId), choices: [] } });
+        return send(res, 405, { error: { code: 'method_not_allowed' } });
+      }
       // #3063 묶음 ㅁ: AI 도우미 시험 대역. mode: ok(조각을 gap 간격으로 흘려보냄) · cut(중간에 끊김) · hang(답 없이 붙잡음) · limited(하루 한도).
       if (path === '/api/feedback' && req.method === 'POST') {
         const chunks = []; for await (const chunk of req) chunks.push(chunk);

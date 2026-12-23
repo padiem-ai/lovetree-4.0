@@ -3,8 +3,30 @@
 // start 에서 시작해 end 에서 멈춘다. start 는 담을 때 이미 4초 당긴 값이라 여기서 다시 빼지 않는다.
 // end 가 0 인 통째로는 영상이 끝날 때까지 튼다.
 // quiet() 이 참이면 소리 없이 시작한다. 소리는 쓰는 사람이 켠다(sound).
+const playerKindOf=m=>m?.kind||'youtube';
+const playerSafeHttp=u=>typeof u==='string'&&/^https?:\/\//i.test(u)?u:'';
+const playerSafeSrc=u=>typeof u==='string'&&(/^https?:\/\//i.test(u)||u.startsWith('/api/media/'))?u:'';
+const PLAYER_ICON={video:'<path d="M9 7l8 5-8 5Z"/>',photo:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M5 17l5-4 3 2 3-3 3 3"/>',link:'<path d="M9 15l6-6M10 8h6v6"/>',tiktok:'<path d="M9 15l6-6M10 8h6v6"/>',vimeo:'<path d="M9 15l6-6M10 8h6v6"/>',text:'<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 9h8M8 12h8M8 15h5"/>'};
+const playerPlaceholder=kind=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180"><rect width="320" height="180" fill="#f4efe6"/><g transform="translate(136 66)" fill="none" stroke="#8a7566" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">'+(PLAYER_ICON[kind]||PLAYER_ICON.text)+'</g></svg>');
+function playerStaticNode(m,kind){
+ const box=document.createElement('div');box.className='ltMediaView ltMedia-'+kind;
+ const poster=src=>{const i=document.createElement('img');i.className='ltMediaPoster';i.alt='';i.draggable=false;i.src=src||playerPlaceholder(kind);i.dataset.fb=playerPlaceholder(kind);i.onerror=()=>{i.onerror=null;i.src=i.dataset.fb};return i};
+ const title=String(m.videoTitle||m.note||'').trim();
+ if(kind==='photo'){box.append(poster(playerSafeSrc(m.url)));return box}
+ if(kind==='video'){box.append(poster(playerSafeHttp(m.poster)));const p=document.createElement('p');p.textContent=title||(typeof T==='function'?T('video'):'영상');box.append(p);return box}
+ if(kind==='link'||kind==='tiktok'||kind==='vimeo'){
+  box.append(poster(playerSafeHttp(m.poster)));
+  if(title){const b=document.createElement('p');b.className='ltMediaTitle';b.textContent=title;box.append(b)}
+  const href=playerSafeHttp(m.openUrl);if(href){const a=document.createElement('a');a.className='ltMediaOpen';a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=(typeof T==='function'?T('openOriginalSite'):'원본 사이트에서 보기')+(m.site?' · '+m.site:'');box.append(a)}
+  return box
+ }
+ box.append(poster(playerPlaceholder('text')));
+ if(title){const b=document.createElement('p');b.className='ltMediaTitle';b.textContent=title;box.append(b)}
+ if(m.note&&m.note!==title){const p=document.createElement('p');p.className='ltMediaNote';p.textContent=m.note;box.append(p)}
+ return box
+}
 const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
- let player=null,ready=false,turn=0,last=0,clip=null,loaded='',since=0,over=false;
+ let player=null,ready=false,turn=0,last=0,clip=null,loaded='',since=0,over=false,media=null,mediaKind='';
  // #3075: 바깥 출처(유튜브) 재생기는 Tab 순서에서 뺀다. 마우스로 재생기를 눌러 초점이 그 안으로 들어가도
  // 다음 차례에 우리 화면(초점 돌아갈 단추)으로 데려온다 — 바깥 문서 안의 Esc 는 우리가 받을 수 없기 때문이다.
  let frameObs=null,blurBack=null;
@@ -31,7 +53,9 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
    if(frameObs){frameObs.disconnect();frameObs=null}
    if(blurBack){window.removeEventListener('blur',blurBack);blurBack=null}
  }
- const now=()=>ready?player.getPlayerState():-1,playing=()=>now()===1;
+ const now=()=>media?(media.tagName==='VIDEO'?(media.paused?2:1):-1):(ready&&player?player.getPlayerState():-1),playing=()=>media?(media.tagName==='VIDEO'&&!media.paused&&!media.ended):now()===1;
+ function clearMedia(){if(media){try{media.onloadedmetadata=media.onended=media.onerror=null;media.pause?.()}catch{}media.remove?.();media=null;mediaKind=''}}
+ function clearPlayer(){try{player?.destroy?.()}catch{}player=null;ready=false;loaded=''}
  function load(){
    last=0;over=false;since=performance.now();
    if(quiet())player.mute();
@@ -39,12 +63,24 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
    else{loaded=clip.id;player.loadVideoById({videoId:clip.id,startSeconds:clip.start})}
  }
  function drop(){
-   ++turn;ready=false;clip=null;loaded='';
-   unguardFrames();
-   try{player?.destroy?.()}catch{}
-   player=null;slot.replaceChildren();state?.()
+   ++turn;ready=false;clip=null;loaded='';over=false;
+   unguardFrames();clearPlayer();clearMedia();slot.replaceChildren();state?.()
  }
  async function play(m){
+   const kind=playerKindOf(m);
+   if(kind!=='youtube'){
+    const mark=++turn;clip=m;over=false;last=0;since=performance.now();
+    clearPlayer();clearMedia();unguardFrames();slot.replaceChildren();
+    if(kind==='video'){
+     const v=document.createElement('video');v.className='ltMediaVideo';v.controls=true;v.playsInline=true;v.preload='metadata';v.muted=quiet();v.src=playerSafeSrc(m.url);
+     v.onloadedmetadata=()=>{if(mark!==turn)return;const start=Number(m.start)||0;if(start>0&&Number.isFinite(v.duration)&&start<v.duration){try{v.currentTime=start}catch{}}ready=true;state?.();v.play().catch(()=>{})};
+     v.onerror=()=>{if(mark!==turn)return;ready=false;const note=document.createElement('div');note.className='ltMediaView ltMedia-text';const p=document.createElement('p');p.className='ltMediaTitle';p.textContent=typeof T==='function'?T('mediaFailed'):'파일을 불러오지 못했어요';note.append(p);media=note;mediaKind='text';slot.replaceChildren(note);state?.();fail?.(kind)};
+     v.onended=()=>{if(mark!==turn)return;state?.();if(!over){over=true;end?.()}};
+     media=v;mediaKind=kind;slot.append(v);state?.();return
+    }
+    ready=true;mediaKind=kind;const box=playerStaticNode(m,kind);media=box;slot.append(box);state?.();return
+   }
+   if(media)clearMedia();
    const making=clip&&!ready;makePlayer.last=me;
    clip=m;state?.();
    if(ready){load();return}
@@ -59,7 +95,16 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
  }
  function finish(){if(!over){over=true;end?.()}}
  setInterval(()=>{
-   if(!clip||!ready)return;
+   if(!clip)return;
+   if(media){
+    if(media.tagName==='VIDEO'&&!media.paused&&!media.ended){
+     const t=Number(media.currentTime)||0,d=Number(media.duration)||0;
+     if(clip.end>0&&t>=clip.end){try{media.pause()}catch{};over=true;state?.();end?.()}
+     else tick?.(t,d)
+    }
+    return
+   }
+   if(!ready||!player)return;
    const t=player.getCurrentTime()||0,s=now();
    // 옮겨 가는 동안에는 앞 순간의 자리가 잠깐 나온다.
    if(s===1&&!over&&clip.end>0){
@@ -69,13 +114,13 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
    if(s===1&&(last>0||Math.abs(t-clip.start)<2||performance.now()-since>2500))last=t;
    if(last>0)tick?.(t,player.getDuration()||0)
  },120);
- const me={play,drop,playing,get time(){return ready?player.getCurrentTime():0},get state(){return now()},length:()=>ready?player.getDuration()||0:0,
+ const me={play,drop,playing,get time(){if(media)return media.tagName==='VIDEO'?Number(media.currentTime)||0:0;return ready&&player?player.getCurrentTime():0},get state(){return now()},length:()=>{if(media)return media.tagName==='VIDEO'?Number(media.duration)||0:0;return ready&&player?player.getDuration()||0:0},
    // 막대를 눌러 옮긴다. 구간 밖으로 가면 끝에서 멈추지 않고 자유롭게 본다.
-   seek(t){if(ready&&clip){last=t;over=false;player.seekTo(t,true);player.playVideo()}},
+   seek(t){if(media){if(media.tagName==='VIDEO'){try{media.currentTime=Number(t)||0}catch{};media.play?.().catch(()=>{})}return}if(ready&&player&&clip){last=t;over=false;player.seekTo(t,true);player.playVideo()}},
    // 아직 만드는 중이면 나중에 저절로 틀지 않게 거둔다.
-   pause(){if(ready)player.pauseVideo();else if(clip)drop()},
-   resume(){if(ready){if(over&&clip){load();return}player.playVideo()}},
-   sound(v){if(ready){if(v)player.unMute();else player.mute()}},
+   pause(){if(media){if(media.tagName==='VIDEO')media.pause();return}if(ready&&player)player.pauseVideo();else if(clip)drop()},
+   resume(){if(media){if(media.tagName==='VIDEO')media.play?.().catch(()=>{});return}if(ready&&player){if(over&&clip){load();return}player.playVideo()}},
+   sound(v){if(media){if(media.tagName==='VIDEO')media.muted=!v;return}if(ready&&player){if(v)player.unMute();else player.mute()}},
    get clip(){return clip},get on(){return !!clip},get ready(){return ready},get iframe(){return slot.querySelector('iframe')}};
  return me
 };

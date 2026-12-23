@@ -344,6 +344,8 @@ test('#3115 5.1 앱 설치 자료: 매니페스트는 /v51/을 열고 서비스 
   const sw51 = await read('v51/sw.js');
   assert.match(sw51, /addEventListener\('install'/);
   assert.match(sw51, /addEventListener\('activate'/);
+  assert.equal(/addEventListener\(\s*['"]fetch|self\.caches|caches\.open/.test(sw51), false, '5.1 서비스 워커는 예전 화면이나 로그인 /api/ 응답을 기기에 캐시하지 않는다');
+  assert.equal(sw51.includes('/api/'), false, '5.1 서비스 워커는 /api/ 를 붙잡지 않는다');
   const html51 = await read('v51/index.html');
   assert.ok(html51.includes('<link rel="manifest" href="/v51/manifest.webmanifest">'));
   assert.ok(html51.includes("serviceWorker.register('/v51/sw.js',{scope:'/v51/'}"));

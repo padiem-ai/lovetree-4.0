@@ -432,3 +432,11 @@
 
 /* #3063 묶음 2: 좁은 화면 결과 쪽지 — 시간표시를 접고 입력칸을 44px 이상으로 둔다 */
 @media(max-width:380px){#noteForm{gap:4px}#noteForm .at{display:none}#noteForm input{min-width:44px}#noteForm button{padding-inline:6px}}
+
+/* #3115: 유튜브가 아닌 순간(사진·영상·다른 사이트 링크·글)이 재생 자리에서도 빈칸·깨진 그림 없이 보인다. */
+.ltMediaVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.ltMediaView{width:100%;height:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;overflow:auto;background:#17181d;color:#fff;text-align:center}
+.ltMediaPoster{max-width:100%;max-height:100%;min-height:0;object-fit:contain;border-radius:10px}
+.ltMediaView p{margin:0;font-size:14px;line-height:1.45;max-width:100%;overflow-wrap:anywhere}
+.ltMediaNote{font-size:13px;opacity:.82;white-space:pre-wrap}
+.ltMediaOpen{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:12px;background:#fffdf2;color:#3a3024;font-size:13px;font-weight:700;text-decoration:none}

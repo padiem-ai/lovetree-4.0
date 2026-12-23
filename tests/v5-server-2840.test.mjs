@@ -139,7 +139,7 @@ test('#2840 2 연결: 4.1 에서 만든 트리에 5 가 순간을 더해도 4.1 
 
   await b.call('current');
   const [view] = await b.call('list');
-  assert.deepEqual(view.moments.map((m) => m.momentKey), [root.id, 'yt-child'], '유튜브가 아닌 순간은 5 에 보이지 않는다');
+  assert.deepEqual(view.moments.map((m) => m.momentKey), [root.id, 'side-branch', 'yt-child'], '유튜브가 아닌 순간도 5 에 보인다');
   await b.call('add', { treeKey: tree41.id, moments: [moment('ccccccccccc')] });
   await b.call('change', { treeKey: tree41.id, momentKey: 'yt-child', change: { note: '고친 한마디' } });
 
@@ -1657,10 +1657,10 @@ test('#3113 4.1 가지·긴 한마디·소수 구간을 5 에서 고쳐도 고�
   assert.equal(extraPut.status, 200);
   await b.call('current');
   const before = (await b.call('tree', { treeKey: 'keep41tree' })).moments.map((m) => m.momentKey);
-  assert.deepEqual(before, ['keep-root', 'keep-a', 'keep-b', 'keep-c'], '유튜브가 아닌 순간은 5 에 없고, 처음 보는 순서는 저장된 차례다');
+  assert.deepEqual(before, ['keep-root', 'keep-a', 'keep-b', 'keep-c', 'keep-vimeo'], '유튜브가 아닌 순간도 5 에 보이고, 처음 보는 순서는 저장된 차례다');
 
   await b.call('change', { treeKey: 'keep41tree', momentKey: 'keep-a', change: { note: edited } });
-  await b.call('order', { treeKey: 'keep41tree', keys: ['keep-root', 'keep-c', 'keep-a', 'keep-b'] });
+  await b.call('order', { treeKey: 'keep41tree', keys: ['keep-root', 'keep-c', 'keep-a', 'keep-vimeo', 'keep-b'] });
   await b.call('add', { treeKey: 'keep41tree', moments: [moment('keep-new11')] });
   await b.call('remove', { treeKey: 'keep41tree', momentKey: 'keep-b' });
   await b.call('rename', { treeKey: 'keep41tree', name: '긴 기록 둘' });
@@ -1725,9 +1725,9 @@ test('#3113 4.1 가지·긴 한마디·소수 구간을 5 에서 고쳐도 고�
     cover: ['keep-root', 'texture-1', 'design', 'timeline'],
     map: { views: { network: { points: { 'keep-root': [0.1, 0.2], 'keep-a': [0.3, 0.4] }, hubs: { a1: [0.5, 0.6] } } } },
     name: ['긴 기록 둘', '긴기록'],
-    order: ['keep-root', 'keep-c', 'keep-a', 'keep-new11'],
+    order: ['keep-root', 'keep-c', 'keep-a', 'keep-vimeo', 'keep-new11'],
     gauge: 'heart',
-    shown: ['keep-root', 'keep-c', 'keep-a', 'keep-new11'],
+    shown: ['keep-root', 'keep-c', 'keep-a', 'keep-vimeo', 'keep-new11'],
     lineParents: [null, 'line-b'],
     lineNotes: ['앞자리', '뒷자리'],
     lineShown: undefined,

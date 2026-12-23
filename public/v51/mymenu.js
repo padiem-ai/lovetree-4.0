@@ -75,7 +75,7 @@ const Mine=(()=>{
    const sound=typeof Sound!=='undefined'?sw(T('setTouch'),Sound.on,v=>Sound.set(v)):null;
    // 자주 쓰는 것부터: 내 러비 · 설정 · 소식과 판 · 자료와 도움 · 내 권리. 약관과 탈퇴는 맨 아래.
    return [who,quick,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,'lang'),sound,typeof Safe!=='undefined'?li(T('sfBlockedTitle'),'','blocks'):null),installCard(),
-     card(news,li(T('howTo'),'','use'),to41,to5),...MyData.menu(),...Rights.menu(),...MyData.legal()]
+     card(news,li(T('howTo'),'','use'),to41,to5),...MyData.menu(),...(typeof Me51==='object'&&Me51.menu?Me51.menu():[]),...Rights.menu(),...MyData.legal()]
   },
   lang(){const c=card(...Lang.rows().map(b=>{b.type='button';b.className='mnLi mnPick';return b}));return [c]},
   blocks(){const c=card();Safe.blocked(c);return [c]},
@@ -93,9 +93,10 @@ const Mine=(()=>{
  };
  const NAMES={main:'myMenu',lang:'language',blocks:'sfBlockedTitle',notice:'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT'};
  function draw(k,from=''){
-   const head=el('header'),h=el('h2','',T(NAMES[k])),x=press('mnX','',shut,T('close'));h.id='mineTitle';x.innerHTML=icon('close');
+   const ext=typeof Me51==='object'?Me51:null,page=PAGES[k]||(ext&&ext.pages?ext.pages[k]:null);
+   const head=el('header'),h=el('h2','',T(NAMES[k]||(ext&&ext.names?ext.names[k]:''))),x=press('mnX','',shut,T('close'));h.id='mineTitle';x.innerHTML=icon('close');
    const back=k!=='main'&&press('mnBack','‹',()=>draw(PARENT[k]||'main',k),T('goBack'));if(back)head.append(back);head.append(h,x);
-   const body=el('div','mnBody');body.append(...PAGES[k]());d.replaceChildren(head,body);d.scrollTop=0;
+   const body=el('div','mnBody');body.append(...(page?page():[]));d.replaceChildren(head,body);d.scrollTop=0;
    if(d.open)(from&&body.querySelector('[data-to='+from+']')||back||x).focus()
  }
  function open(){
@@ -108,5 +109,5 @@ const Mine=(()=>{
  d.addEventListener('close',off);
  let down=false;const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
  d.addEventListener('pointerdown',e=>{down=outside(e)});d.addEventListener('click',e=>{if(down&&outside(e))shut();down=false});
- return {open,shut,plays(f){plays=f},get on(){return d.open}}
+ return {open,shut,plays(f){plays=f},go(k,from=''){draw(k,from)},get on(){return d.open}}
 })();
