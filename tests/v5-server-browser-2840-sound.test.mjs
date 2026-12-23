@@ -194,3 +194,48 @@ test('#3181 처음 한 번의 짧은 안내: 세 줄까지만 말하고 [건너�
   }
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3181 이야기책 빨리 열고 닫기: Escape · ✕ · 뒤로 가기 · 다른 화면으로 가기에서 바로 멈추고 늦게 온 준비도 버린다', SKIP(90000), async (t) => {
+  const { server, browser } = await open(t);
+  const bookId = 'sb.' + 'c'.repeat(42) + '3', moments = [1, 2].map((n) => ({ id: 'q' + n, videoId: VIDEO, start: 10 * n, end: 40, title: '빠른 ' + n, links: [] }));
+  await server.storyRepo.insert({ productId: 'lovetree', bookId, subjectId: 'subject-a', treeId: 't1', book: { title: '빠른 책', moments } });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
+  const live = () => p.evaluate(() => (window.__yt?.players || []).filter((x) => !x.destroyed).length);
+  const cover = async () => { await dev.go('/v51/story?b=' + bookId); await p.locator('#storyRead .srGo').waitFor({ timeout: 20000 }); };
+  const playing = async () => { await cover(); await p.locator('#storyRead .srGo').click(); await until(p, () => window.__yt.players.some((x) => !x.destroyed && x.state === 1 && document.querySelector('.srSlot').contains(x.iframe))); };
+  // 표지를 준비해 둔 채 Escape 로 닫아도 그 자리에서 재생기가 0 이다.
+  await cover(); await until(p, () => makePlayer.hot.ready);
+  await p.keyboard.press('Escape');
+  assert.deepEqual([await live(), await p.evaluate(() => document.getElementById('storyRead').open)], [0, false], 'Escape 바로 닫기');
+  await p.waitForFunction(() => !document.getElementById('storyRead').open);
+  // 재생 중에 닫아도 소리가 이어지지 않는다.
+  await playing(); await p.keyboard.press('Escape');
+  assert.deepEqual([await live(), await p.evaluate(() => !!document.querySelector('.srSlot iframe'))], [0, false], '재생 중 Escape');
+  await p.waitForFunction(() => !document.getElementById('storyRead').open);
+  await playing(); await p.locator('#storyRead header .sbIcon').last().click();
+  assert.deepEqual([await live(), await p.evaluate(() => document.getElementById('storyRead').open)], [0, false], '재생 중 ✕');
+  await p.waitForFunction(() => !document.getElementById('storyRead').open);
+  await playing(); await p.evaluate(() => LT.go('/'));
+  assert.equal(await live(), 0, '다른 화면으로 가기');
+  await p.waitForFunction(() => !document.getElementById('storyRead').open);
+  // 뒤로 가기도 같은 길로 멈춘다.
+  await up(dev, '/v51/');
+  await p.evaluate((id) => LT.go('/story?b=' + id), bookId);
+  await p.locator('#storyRead .srGo').waitFor({ timeout: 20000 }); await until(p, () => makePlayer.hot.ready);
+  await p.evaluate(() => history.back());
+  await p.waitForFunction(() => !document.getElementById('storyRead').open, null, { timeout: 8000 });
+  assert.equal(await live(), 0, '뒤로 가기');
+  // CPU 를 느리게 해도 빨리 열고 닫기를 되풀이하면 늦게 온 준비가 살아나지 않는다.
+  const cdp = await dev.ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 2 });
+  for (let i = 0; i < 4; i++) {
+    await cover();
+    if (i % 2) await p.locator('#storyRead .srGo').click();
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => !document.getElementById('storyRead').open, null, { timeout: 8000 });
+    assert.equal(await live(), 0, '빠른 닫기 ' + i + ': 바로 0');
+    await p.waitForTimeout(180);
+    assert.deepEqual([await live(), await p.evaluate(() => makePlayer.hot.id)], [0, ''], '빠른 닫기 ' + i + ': 늦게 온 준비 없음');
+  }
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  assert.deepEqual(dev.errors, []);
+});

@@ -236,11 +236,19 @@ const Storybook=(()=>{
  // ---------- 책 보기 ----------
  // 재생기는 하나만 만들어 쪽마다 다시 쓴다(player.js 가 유튜브 공식 재생기를 만든다).
  const slot=el('div','srSlot');
- let run=null,lib=null,player=null,timer=0,watch=0,after=null;
+ let run=null,lib=null,player=null,timer=0,watch=0,after=null,seq=0;
  const quick=()=>readLocal('storyPace')!=='full',auto=()=>!run.held&&!still.matches,page=()=>run?.pages?.[run.at],onVideo=()=>page()?.m?.videoId;
+ // #3181: 닫기를 시작하자마자 멈추고 재생기를 거둔다. 판을 닫은 뒤에 오는 close 이벤트만 기다리면 그 사이에도 소리와 재생기가 남는다.
+ function stopRead(){
+  ++seq;clearTimeout(timer);timer=0;clearTimeout(watch);watch=0;
+  player?.drop();makePlayer.cool();run=null;read.replaceChildren();
+ }
+ const nativeClose=read.close.bind(read);
+ read.close=(...a)=>{stopRead();if(read.open)nativeClose(...a)};
+ read.addEventListener('cancel',()=>stopRead());      // Escape 는 close 이벤트보다 먼저 여기서 멈춘다
  read.addEventListener('close',()=>{
   if(read.open)return;
-  clearTimeout(timer);clearTimeout(watch);player?.drop();makePlayer.cool();run=null;read.replaceChildren();
+  stopRead();
   const next=after;after=null;
   if(LT.here().startsWith('/story'))LT.swap('/');
   next?.()
@@ -252,7 +260,8 @@ const Storybook=(()=>{
   return [h,...note]
  }
  async function show(book,{kind,id=''}){
-  LT.quiet();lib??=await model();
+  const token=seq;LT.quiet();lib??=await model();
+  if(token!==seq)return;      // 닫는 사이에 끝난 준비는 버린다
   run={book,kind,id,at:0,held:false,ended:false,started:false,failed:false,pages:[{k:'cover'},...book.moments.map((m,i)=>({k:'one',m,i})),{k:'end'}]};
   const body=el('div','srBody'),foot=el('footer','srFoot'),bar=el('div','srBar'),fill=el('i'),said=say('srSaid','');said.setAttribute('role','status');bar.append(fill);
   const pace=el('div','srPace');pace.setAttribute('role','group');pace.setAttribute('aria-label',T('sb_pace'));
@@ -372,7 +381,7 @@ const Storybook=(()=>{
   if(read.open&&run?.kind==='got'&&run.id===id)return;
   openBook(id,'got')
  }
- const drop=()=>{if(read.open&&run?.kind==='got')read.close()};
+ const drop=()=>{if(read.open)read.close()};
 
  // ---------- 신고 ----------
  function report(id){
