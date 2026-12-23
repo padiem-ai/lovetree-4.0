@@ -66,7 +66,7 @@ const Share=(()=>{
   const st={template:drawSkin,skin:drawSkin,bare:!!bare,looks:bare?plainLooks(tree.looks):withoutDayNotes(tree.looks)};
   if(f&&done){st.form=f;st.n=done.k;st.days=done.days}
   if(at)st.at=at;
-  now={tree,skin,at,form:f,name,line,bare:!!bare,video,url:'',pic:null,st,saved:false};shareId='';told='';
+  now={tree,skin,at,form:f,name,line,bare:!!bare,video,url:'',pic:null,st,saved:false,sid:'',half:false,making:null};shareId='';told='';
   try{
    // #3180: 끝난 편은 그 순간의 썸네일이 든 결과 그림으로. 못 그리면 전처럼 놀이 그림.
    const won=!f&&play&&globalThis.Packs51?await Packs51.art(tree).then(async s=>s&&(await import('/v51/limone/art/results.js')).resultArt(s,1200,630)).catch(()=>null):null;
@@ -82,7 +82,7 @@ const Share=(()=>{
      const rows=await account.listMyShares();
      if(id!==mark)return;
      const hit=(Array.isArray(rows)?rows:[]).find(r=>r&&r.treeId===tree.key&&r.status==='active'&&(r.mode==='video')===!!video);
-     if(hit&&/^[A-Za-z0-9_-]{20,64}$/.test(String(hit.id||''))){shareId=String(hit.id);now.url=cardOf(shareId);told=Invite.said();if(revokeBtn)revokeBtn.hidden=false}
+     if(hit&&/^[A-Za-z0-9_-]{20,64}$/.test(String(hit.id||''))){shareId=now.sid=String(hit.id);now.url=cardOf(shareId);told=Invite.said();if(revokeBtn)revokeBtn.hidden=false}
     }catch{}
     if(id!==mark)return;
    }
@@ -95,45 +95,78 @@ const Share=(()=>{
    box.classList.remove('busy')
   }catch(e){if(id===mark){box.classList.remove('busy');box.close();if(sanctionErr(e))return;const said=video&&Number(e?.status)===503&&typeof e?.detail?.message==='string'?e.detail.message.trim():'';LT.toast(said||T('pleaseTryAgain'))}}
  }
+ // 서버의 공개 상태를 화면에 맞춘다. 창을 닫았거나 다른 트리의 공유를 열었어도 그 트리를 보여 주는 곳은 모두 고친다.
+ function markOpen(tree,on){
+  tree.open=on;
+  if(typeof Store==='object')for(const t of Store.trees||[])if(t&&t.key===tree.key)t.open=on;
+  const seen=typeof TreePage==='object'?TreePage?.tree:null;
+  if(seen&&seen.key===tree.key){seen.open=on;const b=$('treeOpen');if(b){b.textContent=T(on?'public':'onlyMe');b.setAttribute('aria-pressed',String(on))}}
+  if(typeof Space51==='object')Space51.seen();
+ }
+ // 만들기가 실패로 끝나면 공개 상태를 짐작하지 않고 서버에서 읽는다(대답만 잃었을 수 있다).
+ async function syncOpen(tree){
+  try{const got=await account.treeVisibility(tree.key);if(got?.visibility)markOpen(tree,got.visibility==='public')}catch{}
+ }
+ // 링크는 생겼는데 보던 모양을 못 남긴 것: 링크와 [공유 취소]를 그대로 두고, 저장만 다시 한다.
+ function halfDone(w){
+  const again=LT.el('button','',T('loadFailedRetry'));again.type='button';
+  const retry=async()=>{again.disabled=true;if(await saveState(w)){if(w===now&&box.open){hideFail();hideLink()}LT.toast(T('shareLookSaved'))}};
+  if(w!==now)return;
+  if(!box.open){LT.toast(T('shareHalfDone'),[T('loadFailedRetry'),()=>void retry()]);return}
+  again.onclick=()=>void retry();
+  const held=lost.contains(document.activeElement);
+  showLink(w.url);lost.replaceChildren(T('shareHalfDone')+' ',again);lost.hidden=false;
+  if(held)again.focus({preventScroll:true})
+ }
+ // 공유 상태만 남긴다. 링크를 만들거나 공개 상태를 바꾸지 않는다.
+ async function saveState(w){
+  const sid=w.sid;if(!sid)return false;
+  try{told=Invite.said();const st=w.st||{};await account.saveShareState(sid,told?{...st,playData:{about:told}}:st);w.saved=true;w.half=false;return true}
+  catch(e){
+   if(sanctionErr(e)){if(w===now)box.close();return false}
+   if(w.sid!==sid)return false;      // 그사이 취소한 링크
+   if(w.half)halfDone(w);else if(w===now)showFail(T('sharePreviewFail'));
+   return false
+  }
+ }
  // [링크 복사]나 앱 단추를 누른 때에만 서버에 링크를 만들게 하고 트리를 공개로 바꾼다.
- async function ensureShared(id){
-  const t=now?.tree;
-  if(!t||!t.key||!t.mine)return now?.url||'';
-  // 이미 있는 링크라도 트리가 아직 나만 보기면 [링크 복사]가 공개로 바꾸도록 서버에 다시 알린다.
-  if(shareId&&t.open===true)return shareId;
+ // 만드는 동안 단추를 또 눌러도 링크를 하나 더 만들지 않는다.
+ function ensureShared(){
+  const w=now,t=w?.tree;
+  if(!t||!t.key||!t.mine)return Promise.resolve(w?.url||'');
+  if(w.sid)return Promise.resolve(w.sid);
+  return w.making||(w.making=makeShare(w,t).finally(()=>{w.making=null}))
+ }
+ async function makeShare(w,t){
   hideFail();hideLink();
+  let sid='';
   try{
-   const sid=await account.shareTree(t.key,...(now.video?['video']:[]));
-   if(id!==mark)return '';
-   if(!sid)throw new Error('no_share');
-   // 링크를 만들면 서버가 트리를 공개로 바꾼다. 트리 화면의 단추가 [나만 보기]로 남아 있지 않게 한다.
-   t.open=true;if(typeof TreePage==='object'&&TreePage?.tree===t){const b=$('treeOpen');if(b){b.textContent=T('public');b.setAttribute('aria-pressed','true')}}
-   told=Invite.said();
-   const st=now.st||{};
-   await account.saveShareState(sid,told?{...st,playData:{about:told}}:st);
-   if(id!==mark)return '';
-   now.saved=true;shareId=sid;now.url=cardOf(sid);
-   const revokeBtn=box.querySelector('[data-share=revoke]');if(revokeBtn)revokeBtn.hidden=false;
-   return sid
+   sid=await account.shareTree(t.key,...(w.video?['video']:[]));
+   if(!sid)throw new Error('no_share')
   }catch(e){
-   if(id!==mark)return '';
+   void syncOpen(t);
+   if(w!==now)return '';
    if(sanctionErr(e)){box.close();return ''}
    // 실패했는데 된 것처럼 보이지 않는다: 링크 없음, 복사 안 함, 까닭을 창 안에 남긴다.
-   shareId='';if(now)now.url='';
-   const said=now?.video&&Number(e?.status)===503&&typeof e?.detail?.message==='string'?e.detail.message.trim():'';
+   const said=w.video&&Number(e?.status)===503&&typeof e?.detail?.message==='string'?e.detail.message.trim():'';
    showFail(said||T('shareSaveFail'));
    return ''
   }
+  // 여기부터 서버에는 링크가 있고 트리는 공개다. 뒤이은 저장이 실패해도 번호와 주소를 버리지 않는다.
+  w.sid=sid;w.url=cardOf(sid);w.half=true;markOpen(t,true);
+  if(w===now){shareId=sid;const revokeBtn=box.querySelector('[data-share=revoke]');if(revokeBtn)revokeBtn.hidden=false}
+  if(!await saveState(w))return '';
+  return w===now?sid:''
  }
  // 이미 있는 링크로 보내기 전에 지금 창의 상태를 한 번 남긴다(여는 것만으로는 남기지 않는다).
  async function saveExisting(){
-  if(!shareId||!now||now.saved)return true;
-  try{told=Invite.said();const st=now.st||{};await account.saveShareState(shareId,told?{...st,playData:{about:told}}:st);now.saved=true;return true}
-  catch(e){if(sanctionErr(e)){box.close();return false}showFail(T('sharePreviewFail'));return false}
+  const w=now;
+  if(!w||!w.sid||w.saved)return true;
+  return saveState(w)
  }
  async function packReady(){
   if(!now)return null;
-  if(!now.url){const id=mark;const sid=await ensureShared(id);if(!sid||id!==mark)return null}
+  if(now.making||!now.url){const id=mark;const sid=await ensureShared();if(!sid||id!==mark)return null}
   return pack()
  }
  // 고친 한마디를 링크 미리보기의 설명에도 남긴다. 못 남겨도 함께 가는 글과 주소는 그대로다.
@@ -150,31 +183,32 @@ const Share=(()=>{
  Invite.watch(()=>{clearTimeout(wait);wait=setTimeout(tell,1200)});
  box.addEventListener('close',()=>{void tell()});
  // #3135: 공유를 취소하면 공개로 바뀌었던 트리를 [나만 보기]로 되돌릴지 묻는다. 처음 고른 것은 되돌리기다.
- async function askRevert(tree){
-  const asking=LT.ask(T('revertPrivateAsk'),{okLabel:T('revertPrivateDo'),cancelLabel:T('keepPublicDo')});
-  const yes=$('askYes');if(yes)yes.focus();
+ // 남은 링크를 읽지 못했으면(unsure) 다른 링크가 있을 수 있다고 알리고, 되돌리기를 먼저 고르지 않는다.
+ async function askRevert(tree,unsure=false){
+  const asking=LT.ask(T(unsure?'revertUnsureAsk':'revertPrivateAsk'),{okLabel:T('revertPrivateDo'),cancelLabel:T('keepPublicDo')});
+  $(unsure?'askNo':'askYes')?.focus();
   const ok=await asking;
   if(!ok)return false;
   try{
    if(typeof account.setTreeVisibility==='function')await account.setTreeVisibility(tree.key,'private');
    else await account.open(tree.key,false);
-   tree.open=false;
-   if(typeof TreePage==='object'&&TreePage?.tree===tree){const b=$('treeOpen');if(b){b.textContent=T('onlyMe');b.setAttribute('aria-pressed','false')}}
+   markOpen(tree,false);
    return true
   }catch(e){if(!sanctionErr(e))LT.toast(T('pleaseTryAgain'));return false}
  }
  async function revoke(){
   if(!shareId)return;clearTimeout(wait);
-  const tree=now?.tree;
+  const w=now,tree=w?.tree;
   try{
-   await account.revokeShare(shareId);shareId='';told='';if(now)now.url='';
+   await account.revokeShare(shareId);if(w){w.sid='';w.half=false}
+   if(w===now){shareId='';told='';if(w)w.url=''}
    hideFail();hideLink();box.close();
    // 다른 활성 링크가 남아 있으면 그 링크가 그대로 열려야 하므로 공개를 유지한다.
-   let remaining=false;
+   let remaining=false,unsure=false;
    if(tree?.key&&tree.mine&&typeof account.listMyShares==='function'){
-    try{const rows=await account.listMyShares();remaining=(Array.isArray(rows)?rows:[]).some(r=>r&&r.treeId===tree.key&&r.status==='active')}catch{remaining=false}
+    try{const rows=await account.listMyShares();remaining=(Array.isArray(rows)?rows:[]).some(r=>r&&r.treeId===tree.key&&r.status==='active');unsure=!remaining&&rows?.partial===true}catch{unsure=true}
    }
-   if(tree?.key&&tree.mine&&tree.open===true&&!remaining)await askRevert(tree);
+   if(tree?.key&&tree.mine&&tree.open===true&&!remaining)await askRevert(tree,unsure);
    LT.toast(T('shareRevoked'))
   }
   catch(e){if(!sanctionErr(e))LT.toast(T('pleaseTryAgain'))}

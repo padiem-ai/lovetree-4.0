@@ -111,5 +111,7 @@ const Space51=(()=>{
    start.replaceChildren(el('h2','',T('spFirst')),el('p','',T('spFirstSay')),ways)
  }
  Space.draw=land=>{if(land)view='trees';base(land);head();body()};
- return {draw:Space.draw}
+ // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
+ const seen=()=>{if(!page.hidden)void paintVisibility()};
+ return {draw:Space.draw,seen}
 })();

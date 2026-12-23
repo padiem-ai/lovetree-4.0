@@ -332,3 +332,133 @@ test('#3135 5.1 나의 공간: 내 트리마다 공개·나만 보기, 못 읽�
   }
   server.visibilityRepo.set = baseSet;
 });
+
+const treeUp = (p) => p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+const isState = (url) => url.pathname === '/api/v5/share-state';
+const isShares = (url) => url.pathname === '/api/shares';
+const down503 = (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: '잠시 뒤 다시 시도해 주세요.' } }) });
+const failWrite = (method) => (route) => route.request().method() === method ? down503(route) : route.fallback();
+
+for (const app of ['v51', 'v5']) {
+  test('#3135 ' + app + ' 링크는 생겼는데 보던 모양만 못 남기면 링크와 [공유 취소]를 지키고 저장만 다시 한다. 남은 링크를 못 읽으면 사실대로 묻는다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+    const server = await startV5Server({ root: SITE });
+    const browser = await launchBrowser();
+    t.after(async () => { await browser.close(); await server.close(); });
+    for (const width of [390, 1366]) {
+      const dev = await device(browser, server.origin, { width });
+      const { p } = dev;
+      const key = await saveTree(dev, { name: '모양 저장 실패' });
+      await dev.go('/' + app + '/tree?t=' + encodeURIComponent(key));
+      await treeUp(p);
+      await installStubs(p);
+      let made = 0;
+      p.on('request', (r) => { if (r.method() === 'POST' && isShares(new URL(r.url()))) made += 1; });
+      const stateDown = failWrite('PUT');
+      await p.route(isState, stateDown);
+      await openShare(p);
+      await p.locator('#share [data-share=link]').click();
+      await p.waitForFunction(() => !!document.querySelector('#shareFail button'), null, { timeout: 15000 });
+      const half = await p.evaluate(() => {
+        const b = document.querySelector('#shareFail button'), r = b.getBoundingClientRect();
+        return {
+          say: document.getElementById('shareFail').innerText, id: Share.shareId, url: Share.url, copy: window.__copy,
+          link: document.getElementById('shareLinkUrl').value, linkShown: !document.getElementById('shareLinkBox').hidden,
+          revoke: !document.querySelector('#share [data-share=revoke]').hidden, open: document.getElementById('treeOpen').textContent,
+          again: b.textContent, w: r.width, h: r.height, wide: document.documentElement.scrollWidth - innerWidth
+        };
+      });
+      assert.match(half.say, /트리는 공개됐고 링크도 생겼어요\. 보던 모양은 아직 저장하지 못했어요/, width + ': 사실대로 알린다');
+      assert.ok(half.id && half.url.includes(half.id) && half.link === half.url && half.linkShown, width + ': 링크 번호와 주소를 지킨다');
+      assert.deepEqual([half.revoke, half.open, half.copy, half.again], [true, '모두에게 공개', '', '다시 시도'], width + ': 공유 취소·공개 표시');
+      assert.ok(half.w >= 43.6 && half.h >= 43.6, width + ': 다시 시도 칸 44px ' + half.w + 'x' + half.h);
+      assert.ok(half.wide <= 1, width + ': 넘침 0');
+      assert.deepEqual(await serverState(p, key), { visibility: 'public', active: 1 });
+      // 아직 막혀 있으면 다시 눌러도 그대로 남고, 풀리면 저장만 다시 한다. 링크는 하나다.
+      await p.locator('#shareFail button').click();
+      await p.waitForFunction(() => { const b = document.querySelector('#shareFail button'); return b && !b.disabled; }, null, { timeout: 10000 });
+      assert.equal(await p.evaluate(() => Share.shareId), half.id);
+      await p.unroute(isState, stateDown);
+      const saved = p.waitForResponse((r) => isState(new URL(r.url())) && r.request().method() === 'PUT' && r.status() === 200, { timeout: 10000 });
+      await p.locator('#shareFail button').click();
+      await saved;
+      await p.waitForFunction(() => document.getElementById('shareFail').hidden, null, { timeout: 10000 });
+      assert.equal(await p.locator('#toast').textContent(), '보던 모양도 저장했어요');
+      assert.equal(made, 1, width + ': 링크를 또 만들지 않는다');
+      assert.deepEqual(await serverState(p, key), { visibility: 'public', active: 1 }, width + ': 링크는 하나');
+      assert.equal(await p.evaluate(async (id) => (await fetch('/api/v5/share-state?shareId=' + id)).status, half.id), 200, width + ': 보던 모양이 남았다');
+
+      // 남은 링크를 읽지 못하면 없다고 여기지 않는다.
+      const listDown = failWrite('GET');
+      await p.route(isShares, listDown);
+      if (app === 'v5') await p.locator('#share [data-share=more]').click();
+      await p.locator('#shareMore [data-share=revoke]').click();
+      await p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
+      const ask = await p.evaluate(() => ({ text: document.getElementById('askText').textContent, active: document.activeElement && document.activeElement.id }));
+      assert.match(ask.text, /다른 링크가 있을 수 있어요/, width + ': 못 읽었다고 알린다');
+      assert.notEqual(ask.active, 'askYes', width + ': 되돌리기를 권하지 않는다');
+      await p.locator('#askNo').click();
+      await p.unroute(isShares, listDown);
+      await waitState(p, key, { visibility: 'public', active: 0 });
+      assert.equal(await p.locator('#treeOpen').textContent(), '모두에게 공개', width + ': 고른 대로 둔다');
+      assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
+      await dev.ctx.close();
+    }
+  });
+}
+
+test('#3135 만드는 사이 창을 닫거나 다른 트리의 공유를 열어도 공개 표시는 서버와 맞고, 공개로 못 바꾸면 링크도 남기지 않는다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [390, 1366]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev;
+    const first = await saveTree(dev, { name: '먼저 연 트리' });
+    const other = await saveTree(dev, { name: '나중 트리' });
+    await dev.go('/v51/tree?t=' + encodeURIComponent(first));
+    await treeUp(p);
+    await installStubs(p);
+    // 1) 만드는 중에 다른 트리의 공유 창을 연다. 두 번 눌러도 링크는 하나다.
+    let release; let gate = new Promise((r) => { release = r; });
+    const slow = async (route) => { if (route.request().method() === 'POST') await gate; await route.fallback(); };
+    await p.route(isShares, slow);
+    await openShare(p);
+    await p.locator('#share [data-share=link]').click();
+    await p.locator('#share [data-share=link]').click();
+    await p.evaluate((k) => { void Share.open(Store.trees.find((x) => x.key === k)); }, other);
+    await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.getElementById('shareName').textContent === '나중 트리', null, { timeout: 15000 });
+    release();
+    await waitState(p, first, { visibility: 'public', active: 1 });
+    await p.waitForFunction(() => document.getElementById('treeOpen').textContent === '모두에게 공개', null, { timeout: 10000 });
+    assert.deepEqual(await p.evaluate(() => [Share.shareId, Share.url, document.querySelector('#share [data-share=revoke]').hidden]), ['', '', true], width + ': 나중 트리의 창에 앞 트리의 링크가 섞이지 않는다');
+    assert.deepEqual(await serverState(p, other), { visibility: 'private', active: 0 });
+    // 2) 만드는 중에 창을 닫고 나의 공간으로 간다.
+    gate = new Promise((r) => { release = r; });
+    await p.locator('#share [data-share=link]').click();
+    await p.locator('#share [data-shut]').click();
+    await p.evaluate(() => LT.go('/space'));
+    const badge = (k, text) => p.waitForFunction(([key, want]) => document.querySelector('#plots .plot[data-key="' + key + '"] .spVis')?.textContent === want, [k, text], { timeout: 15000 });
+    await badge(other, '나만 보기');
+    release();
+    await waitState(p, other, { visibility: 'public', active: 1 });
+    await badge(other, '모두에게 공개');
+    await badge(first, '모두에게 공개');
+    await p.unroute(isShares, slow);
+    // 3) 링크는 만들었는데 공개로 바꾸지 못하면 링크도 거둔다.
+    const third = await saveTree(dev, { name: '공개 못 한 트리' });
+    await dev.go('/v51/tree?t=' + encodeURIComponent(third));
+    await treeUp(p);
+    await installStubs(p);
+    const isVis = (url) => url.pathname === '/api/trees/' + encodeURIComponent(third) + '/visibility';
+    const visDown = failWrite('PUT');
+    await p.route(isVis, visDown);
+    await openShare(p);
+    await p.locator('#share [data-share=link]').click();
+    await p.waitForFunction(() => !document.getElementById('shareFail').hidden, null, { timeout: 10000 });
+    assert.deepEqual(await p.evaluate(() => [Share.shareId, Share.url, window.__copy, document.getElementById('treeOpen').textContent]), ['', '', '', '나만 보기']);
+    await waitState(p, third, { visibility: 'private', active: 0 });
+    await p.unroute(isVis, visDown);
+    assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+});

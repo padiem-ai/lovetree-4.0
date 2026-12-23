@@ -1213,7 +1213,7 @@ const ServerApi=(()=>{
   if(!tree)throw fail(404);
   const video=mode==='video';
   // #3135: 읽기만 하는 내 공유 목록에서 같은 방식의 살아 있는 링크를 먼저 찾는다(공개로 바꾸기 전에).
-  let shareId='';
+  let shareId='',made=false;
   try{
    const rows=await listMyShares();
    const hit=(Array.isArray(rows)?rows:[]).find(r=>r&&r.treeId===tree.id&&r.status==='active'&&(r.mode==='video')===video);
@@ -1224,14 +1224,17 @@ const ServerApi=(()=>{
    const body={treeId:tree.id,view};
    if(video)body.mode='video';
    const {preview}=await http('/api/shares/preview',{method:'POST',body});
-   const made={treeId:tree.id,view,previewToken:String(preview?.previewToken||'')};
-   if(video)made.mode='video';
-   const got=await http('/api/shares',{method:'POST',body:made});
+   const order={treeId:tree.id,view,previewToken:String(preview?.previewToken||'')};
+   if(video)order.mode='video';
+   const got=await http('/api/shares',{method:'POST',body:order});
    shareId=String(got?.share?.id||'');
    if(!shareId)throw fail(500);
+   made=true;
   }
   // #3135: 링크를 만든 뒤에 공개로 바꾼다 — 만들기가 실패하면 트리는 나만 보기 그대로다.
-  await http(`/api/trees/${encodeURIComponent(tree.id)}/visibility`,{method:'PUT',body:{visibility:'public'}});
+  // 공개로 바꾸지 못했으면 방금 만든 링크도 거둔다. 화면이 모르는 링크를 남기지 않는다.
+  try{await http(`/api/trees/${encodeURIComponent(tree.id)}/visibility`,{method:'PUT',body:{visibility:'public'}})}
+  catch(e){if(made)try{await http('/api/shares/'+encodeURIComponent(shareId),{method:'DELETE',silent:true})}catch{}throw e}
   shares=null;
   const all=extras();all.trees[tree.id]={...(all.trees[tree.id]||{}),open:true};setExtras(all);
   return shareId
@@ -1259,6 +1262,7 @@ const ServerApi=(()=>{
    cursor=typeof got?.nextCursor==='string'?got.nextCursor:'';
    if(!cursor)break;
   }
+  if(cursor)all.partial=true;      // 끝까지 읽지 못했다: 여기 없다고 남은 링크가 없는 것은 아니다
   return all;
  }
  async function treeVisibilityAll(){
