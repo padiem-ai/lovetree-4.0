@@ -137,7 +137,8 @@ const TreePage=(()=>{
  const held=()=>!!tree&&big&&!!SHAPES[skin()]?.stage,cast=()=>held()?$('treeShape').lime?.el.cast||null:null;
  const still=()=>{const c=cast();return c?!(loud||c.grown):hush};      // 소리 없이 트는 중인가
  const now=()=>tree.moments[at];
- const spot=(m=now())=>m.home?.key||tree.key;            // 댓글 · 마음 · 메모가 붙는 트리 번호
+ const shelf=()=>/^s\d{1,2}$/.test(tree?.given||'')?tree.given:'';      // #3185: 추천 트리 번호(s1…) — words 화면 자료가 이 번호에 붙는다
+ const spot=(m=now())=>m.home?.key||tree.key||shelf();            // 댓글 · 마음 · 메모가 붙는 트리 번호
  const index=key=>tree.moments.findIndex(m=>m.momentKey===key);
  const writing=()=>document.activeElement===say||!!say.value.trim()||Memo.busy;
  // #3075: 재생기는 Tab 순서에서 빼고, 마우스로 눌러 초점이 들어가도 우리 단추(#seePlay)로 돌아온다.
@@ -314,6 +315,7 @@ const TreePage=(()=>{
    const stay=same?now().momentKey:'';
    if(!same){tried=false;side='';trial=look;hush=mute;loud=false;filmOn=false}
    src=next;tree=found;
+   if(found.shelf&&typeof Words==='object')void Words.load().then(()=>{if(tree&&side==='talk')drawSide()});   // #3185: 자료는 추천 트리를 열 때만 불러 온다
    if(typeof Safe==='object'&&!tree.mine&&!tree.mix&&tree.key&&Safe.hidesTree(tree.key)){
     LT.toast(T('sfStillHidden'),[T('sfShowAgain'),async()=>{try{await Safe.showTree(tree.key)}catch{}open(next)}]);
     LT.swap('/');return
@@ -344,11 +346,11 @@ const TreePage=(()=>{
  const add=()=>Composer.open({tree});
  const more=()=>canAdd()?add():LT.take(tree);
  function frame(){
-   const live=!!tree.key||tree.mix,mine=tree.mine,p=tree.play,own=mine&&!tree.mix;
+   const live=!!tree.key||tree.mix||!!shelf(),mine=tree.mine,p=tree.play,own=mine&&!tree.mix;   // #3185: 추천 트리에도 댓글 칸이 열린다
    // #3067: 놀이 결과 트리 이름은 저장된 이름(한국어 원문) 대신 화면 언어의 놀이 이름으로 보여 준다.
    const playedTitle=p&&typeof Arcade!=='undefined'&&typeof Arcade.displayName==='function'?Arcade.displayName(p):'';
    const shownTitle=playedTitle||tree.name;document.title=shownTitle;$('treeName').textContent=shownTitle;$('nameGo').hidden=!own;
-   $('treeDays').textContent=LT.days(tree.firstSavedAt);if(!mine&&tree.shelf)$('treeWho').textContent=T('lovetreePick')+(tree.who?' · '+tree.who:'');else Lovee.name($('treeWho'),tree,mine);
+   $('treeDays').textContent=LT.days(tree.firstSavedAt);if(!mine&&tree.shelf)Words.owner($('treeWho'),tree);else Lovee.name($('treeWho'),tree,mine);   // #3185: 추천 트리 주인은 캐릭터로 — 이름과 얼굴만, 회원 화면으로 이어지지 않는다
    const versus=tree.versus||p?.versus;
    $('treeOutcome').textContent=p?.result?versus?T('friendVsMe',{a:versus,b:p.result}):p.result:'';
    $('treeSend').hidden=!tree.key&&!(tree.made&&p);$('treeOpen').hidden=!own||!tree.key;$('treeOpen').textContent=tree.open?T('public'):T('onlyMe');$('treeOpen').setAttribute('aria-pressed',!!tree.open);$('treePlant').hidden=!tree.draft;
@@ -703,7 +705,9 @@ const TreePage=(()=>{
      if(side==='talk'&&xlateOn===true&&!r.mine&&r.id&&r.shareId&&offersTranslation?.(r.text,Lang.now))li.append(translateButton(r,p));
      if(r.mine)li.append(LT.button('plain',T('delete'),()=>erase(r)));return li
    }));
-   if(!rows.length){
+   const wordRows=tree&&typeof Words==='object'?Words.rowsFor(tree.given||tree.key,now().momentKey):[];   // #3185: 추천 트리의 화면 자료 줄 — 수에는 섞지 않는다
+   list.append(...wordRows.map(r=>Words.li(r)));
+   if(!rows.length&&!wordRows.length){
      if(talkLoading)list.append(LT.el('li','nothing',T('loadingDots')));
      else if(talkFailed){
        const li=LT.el('li','nothing');li.style.cssText='display:flex;flex-direction:column;align-items:center;gap:8px';

@@ -128,5 +128,8 @@
   "tidy.css": "v51-only",
   "tidy.js": "v51-only",
   "tree.js": "f161102e8385e621",
-  "tree51.css": "v51-only"
+  "tree51.css": "v51-only",
+  "words.css": "v51-only",
+  "words.js": "v51-only",
+  "words.json": "v51-only"
 }
