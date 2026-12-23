@@ -308,6 +308,7 @@ const ServerApi=(()=>{
   wrote++;doc.revision=got.revision;
   const ids=new Set(upsert.map(t=>t.id));
   doc.trees=[...doc.trees.filter(t=>!ids.has(t.id)&&!remove.includes(t.id)),...upsert];
+  doc.trash=null;                // 삭제한 것이 최근 삭제로 갔을 수 있다: 볼 때 새로 읽는다
  }
 
  // ---------- 4.1 반응: 댓글 · 마음(공감) · 팔로우 ----------
@@ -495,8 +496,8 @@ const ServerApi=(()=>{
   const before=old?.moments||[],byId=new Map(before.map(m=>[m.id,m]));
   const v5keys=new Set(v5.moments.map(m=>m.momentKey));
   const shownBefore=walk(before).filter(m=>videoOf(m)).map(m=>m.id);
-  // 유튜브가 아닌 순간도 5.1 이 읽는다. 5.1 이 모르는 사이에 빠진 것만 hidden 으로 남겨 그대로 보존한다.
-  const hidden=before.filter(m=>!videoOf(m)&&!v5keys.has(m.id));
+  // 유튜브가 아닌 순간도 5.1 이 읽는다. 5.1 이 모르는 사이에 빠진 것만 hidden 으로 남겨 그대로 보존한다. 알고 있던 것(loadedIds)이 빠졌으면 삭제한 것이다.
+  const hidden=before.filter(m=>!videoOf(m)&&!v5keys.has(m.id)&&!loadedIds?.includes(m.id));
   const ids=v5.moments.map(m=>m.momentKey);
   const keep=new Set([...ids,...hidden.map(m=>m.id)]);
   // 한 줄은 차례를 바꾸면 그 줄로 다시 잇는다. 가지가 있으면 부모는 그대로 두고 보는 차례만 따로 기억한다.
@@ -547,7 +548,7 @@ const ServerApi=(()=>{
   if(!all.some(m=>m.id===tree.coverMomentId))tree.coverMomentId='';
   // #3115: 없어진 순간은 4.1 재생목록에서도 뺀다(4.1 removeMoment 와 같은 규칙) — 남겨 두면 저장이 거절되어 순간을 삭제할 수 없다.
   const has=new Set(all.map(m=>m.id));
-  if(Array.isArray(tree.paths)&&tree.paths.some(x=>x.momentIds.some(id=>!has.has(id))))tree.paths=tree.paths.map(x=>x.momentIds.every(id=>has.has(id))?x:{...x,momentIds:x.momentIds.filter(id=>has.has(id)),updatedAt:clock}).filter((x,i)=>x.momentIds.length||!tree.paths[i].momentIds.length);
+  if(Array.isArray(tree.paths)&&tree.paths.some(x=>x.momentIds.some(id=>!has.has(id))))tree.paths=tree.paths.map(x=>x.momentIds.every(id=>has.has(id))?x:{...x,momentIds:x.momentIds.filter(id=>has.has(id)),updatedAt:clock});
   if(loadedIds&&!sameOrder(loadedIds,ids))rememberShown(v5,ids,branched(all),walk(all).filter(m=>videoOf(m)).map(m=>m.id));
   return tree;
  }
@@ -1525,6 +1526,19 @@ const ServerApi=(()=>{
    }catch(e){if(!stale(e,turn))throw e;await load()}
   }
  });
+ // 되돌리기는 트리를 삭제 전 모습으로 다시 저장하는 일이라, 서버의 최근 삭제에는 돌아온 것이 한 벌 더 남는다(4.1 에서도 보인다). 그것만 골라 뺀다.
+ // want(항목, 지금 문서) 가 참인 것만. 문서 번호를 함께 보내므로 그사이 다시 삭제된 것을 없애는 일은 없다. 빼지 못한 항목의 번호를 돌려준다.
+ // 저장은 10초에 15번까지라 한 번에 most 개만 빼고, 나머지는 부르는 쪽(care.js)이 천천히 잇는다.
+ const sweepTrash=(want,most=4)=>inLine(async()=>{
+  await ready();if(!doc.trash)await load();let turn=0,n=0;
+  for(;;){
+   const rest=doc.trash.filter(x=>want(x,doc)),e=rest[0];if(!e||n>=most)return rest.map(x=>x.id);
+   try{
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trashAction:{kind:'purge',id:e.id}}});
+    wrote++;n++;doc.revision=got.revision;doc.trash=doc.trash.filter(x=>x!==e)
+   }catch(x){if(x.status===404)doc.trash=doc.trash.filter(y=>y!==e);else if(stale(x,turn++))await load();else return rest.map(y=>y.id)}
+  }
+ });
  // 트리를 삭제하면 함께 바뀌는 것: 살아 있는 공유 링크 수 · 재생목록 수 · 따로 남는 이야기책 수(못 읽은 것은 null).
  async function treeTies(treeId){
   const t=await record(treeId);
@@ -1545,7 +1559,7 @@ const ServerApi=(()=>{
   for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
   return out
  }
- return Object.freeze({call,probe,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ return Object.freeze({call,probe,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,

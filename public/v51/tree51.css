@@ -142,5 +142,6 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 #seeTop,#seeMore{flex-wrap:wrap}#seeTop .line,#treePage #seeMore>:is(.line,.yes){flex:1 0 auto}
 @media(min-width:761px){
  #treePage:not(.big) #treeTop{height:auto;min-height:52px;flex-wrap:wrap;padding-block:4px}
+ #treePage:not(.big) #treeTop .to41::after{top:0;bottom:0}      /* 단추가 이미 44px 이다. 줄이 넘어갔을 때 덧댄 누름 자리가 윗줄 단추를 덮지 않게 한다 */
  #treePage:not(.big) #treeTop>:is(button,a,#treeDays,#treeOutcome,#treeAgainNote):not(#treeName){flex:none;max-width:100%}
 }

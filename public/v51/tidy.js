@@ -1,7 +1,7 @@
 'use strict';
 // #3115 한꺼번에 정리하기: 여러 순간을 골라 옮기기 · 복사 · 삭제, 겹친 순간 찾기, 꼬리표 이름 바꾸기와 합치기.
 // 셈은 tidy-model.mjs(4.1 의 규칙), 저장은 account.tidy(작업 기록 한 번). 방금 한 일은 한 번에 되돌린다.
-// 휴지통 · 트리 삭제 · 순간 하나 고치기는 여기서 하지 않는다. 그래서 트리마다 순간 하나는 남긴다.
+// 삭제는 하나씩 삭제와 같은 길(care.js): 사본을 두고 최근 삭제로 옮기며, 되돌리면 최근 삭제에서도 뺀다. 트리 삭제 · 순간 하나 고치기는 여기서 하지 않는다. 그래서 트리마다 순간 하나는 남긴다.
 const Tidy=(()=>{
  const {el,button}=LT,on=()=>!!Store.nick&&ServerApi.mode()==='server';
  let lib=null,tm=null,same=null,videoKey=null,trees=[],shows=new Set(),tab='pick',job=0,busy=false,last=null,scope='';
@@ -30,12 +30,12 @@ const Tidy=(()=>{
   if(all.length&&(e.shiftKey?i<=0:i===all.length-1)){e.preventDefault();all.at(e.shiftKey?-1:0).focus()}
  });
  const say=(cls,text)=>el('p',cls,text);
- let status=null,alarm=null,body=null,foot=null;
+ let status=null,alarm=null,body=null,foot=null,bin=null;
  function lay(){
   const h=el('header'),t=el('h2','',T('td_title')),x=button('sbIcon','',()=>{if(!busy)box.close()},T('close')),nav=el('div','tdTabs');t.id='tdTitle';t.tabIndex=-1;x.innerHTML=icon('close');h.append(t,x);
   nav.setAttribute('role','group');nav.ariaLabel=T('td_title');nav.append(...[['pick','td_tabPick'],['double','td_tabDouble'],['tag','td_tabTag']].map(([k,s])=>{const b=button('',T(s),()=>{if(busy||tab===k)return;tab=k;picked.clear();if(!last)status.replaceChildren();draw();nav.querySelectorAll('button').forEach(y=>y.setAttribute('aria-pressed',String(y===b)))});b.setAttribute('aria-pressed',String(tab===k));return b}));
-  status=el('div','tdSaid');status.setAttribute('role','status');alarm=el('div');alarm.setAttribute('role','alert');body=el('div','sbBody');foot=el('footer','sbFoot');
-  box.replaceChildren(h,nav,status,alarm,body,foot);if(!box.open)box.showModal();t.focus({preventScroll:true})
+  status=el('div','tdSaid');status.setAttribute('role','status');bin=button('line small tdBin',T('cr_trash'),()=>{if(!busy){box.close();void Care51.trash()}});bin.hidden=true;alarm=el('div');alarm.setAttribute('role','alert');body=el('div','sbBody');foot=el('footer','sbFoot');
+  box.replaceChildren(h,nav,status,bin,alarm,body,foot);if(!box.open)box.showModal();t.focus({preventScroll:true})
  }
  const trouble=(text,again)=>{const d=el('div','sbTrouble');d.append(say('',text));if(again)d.append(button('line',T('loadFailedRetry'),again));alarm.replaceChildren(d)};
  async function open(tree=''){
@@ -50,13 +50,14 @@ const Tidy=(()=>{
  const reasons=o=>[o.gone&&T('td_gone',o.gone),o.last&&T('td_last',o.last),o.same&&T('td_same',o.same),o.full&&T('td_full',o.full)].filter(Boolean);
  function tell(lines,undo){
   status.replaceChildren(...lines.map((s,i)=>say(i?'sbSoft':'sbCount',s)));
-  if(undo)status.append(button('line',T('td_undo'),()=>void back()));status.scrollIntoView({block:'nearest'})
+  if(undo)status.append(button('line',T('td_undo'),()=>void back()));bin.hidden=!undo||last?.mode!=='cut';status.scrollIntoView({block:'nearest'})
  }
  // 한 번의 일. 실패하면 고른 것을 그대로 두고, 끝나면 몇 개가 됐는지와 안 된 까닭을 적는다.
- async function act(run,title){
+ async function act(run,title,items=null){
   if(busy)return false;busy=true;const mark=job;alarm.replaceChildren();box.classList.add('busy');box.querySelectorAll('.sbFoot button').forEach(b=>{b.disabled=true});status.replaceChildren(say('sbSoft',T('td_working')));
   try{
-   const out=await account.tidy(run),n=out.done.length;
+   if(items&&!await Care51.beforeAll(items)){if(mark===job){status.replaceChildren();busy=false;draw()}return false}
+   const out=await account.tidy(run),n=out.done.length;if(items)Care51.gone(...out.done.map(x=>x.id));
    if(out.record)last={record:out.record,rows:out.rows,mode:out.mode};
    try{await Store.load();await read()}catch{}
    await shown();if(mark!==job)return true;
@@ -69,8 +70,9 @@ const Tidy=(()=>{
  async function back(){
   if(busy||!last)return;busy=true;const mark=job,was=last;status.replaceChildren(say('sbSoft',T('td_working')));alarm.replaceChildren();
   try{
-   const out=await account.tidy((d,s)=>lib.undo(d,s,was.record),was);last=null;try{await Store.load();await read()}catch{}await shown();
-   if(mark!==job)return;busy=false;draw();tell(out.left?[T('td_undoSome',{n:out.done.length,left:out.left}),T('td_undoWhy')]:[T('td_undone',out.done.length),...(out.unsent?[T('td_unsent',out.unsent)]:[])],false)
+   const out=await account.tidy((d,s)=>lib.undo(d,s,was.record),was);last=null;try{await Store.load()}catch{}
+   const state=out.done.length?await Care51.undoneMany(was.mode,out.done,out.exact):'ok',more=state==='ok'?[]:[Care51.after(state)];try{await read()}catch{}await shown();
+   if(mark!==job)return;busy=false;draw();tell(out.left?[T('td_undoSome',{n:out.done.length,left:out.left}),T('td_undoWhy'),...more]:[T('td_undone',out.done.length),...more,...(out.unsent?[T('td_unsent',out.unsent)]:[])],false)
   }catch(e){if(mark===job){busy=false;tell([T('td_undoFail')],true);trouble(why(e))}}finally{busy=false}
  }
  // 뒤에 열린 화면도 새 기록으로 다시 그린다.
@@ -106,7 +108,7 @@ const Tidy=(()=>{
  }
  async function remove(items){
   if(!items.length||busy)return;if(!await LT.ask(T('td_cutAsk',items.length),{title:T('td_cut'),okLabel:T('td_cut'),cancelLabel:T('cancel')}))return;
-  await act((d,s)=>lib.cut(d,s,items),n=>T('td_cutDone',n))
+  await act((d,s)=>lib.cut(d,s,items),n=>T('td_cutDone',n),items)
  }
  // ---------- 2. 겹친 순간 ----------
  function drawDouble(){

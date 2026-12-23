@@ -447,7 +447,7 @@ const TreePage=(()=>{
    if(t.moments.length<2||(care&&!await Care51.before(t.key,m.momentKey))||!await change(key=>account.remove(key,m.momentKey),d=>{d.moments=d.moments.filter(x=>x.momentKey!==m.momentKey)}))return;
    if(care)Care51.gone(m.momentKey);
    const on=screen.playing();t.moments.splice(spot,1);frame();pick(Math.min(spot,t.moments.length-1),on);
-   LT.toast(T('momentDeleted'),[T('undo'),async()=>{
+   LT.toast(care?T('td_cutDone',1):T('momentDeleted'),[T('undo'),async()=>{      // 한꺼번에 삭제(tidy.js)와 같은 말
      if(tree!==t)return;
      if(care){if(await Care51.undoMoment(t.key,m.momentKey)&&tree===t){await refresh();pick(Math.max(0,index(m.momentKey)),false)}return}
      const {home,comments,likes,liked,...plain}=m;

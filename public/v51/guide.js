@@ -46,7 +46,9 @@ function rowsOf(kind) {
 // ---------- 뼈대: 말 카드 하나, 짚는 테, 걸어다니는 친구(누르지 못하는 그림) ----------
 const box = el('section'), ring = el('i'), pal = el('img'), say = el('p'), count = el('small'), tabs = el('div', 'gdTabs');
 box.id = 'guide'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', T('gd_title'));
-ring.id = 'guideRing'; pal.id = 'guidePal'; pal.alt = ''; for (const e of [ring, pal]) { e.hidden = true; e.setAttribute('aria-hidden', 'true'); }
+ring.id = 'guideRing'; pal.id = 'guidePal'; pal.alt = ''; ring.hidden = pal.hidden = true;
+// 짚는 동안에만 읽히지 않는 그림으로 표시한다. 닫혀 있을 때도 남겨 두면, 다른 창이 닫힌 뒤 가려 둔 것이 다 풀렸는지 알 수 없다.
+const veil = (yes) => { for (const e of [ring, pal]) yes ? e.setAttribute('aria-hidden', 'true') : e.removeAttribute('aria-hidden'); };
 const back = button('', '‹', () => step(-1), T('gd_back')), next = button('gdNext', '', () => (last() ? close() : step(1))), quit = button('gdQuit', '✕', () => close(), T('close'));
 tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', T('gd_title'));
 const tab = (k, text) => { const b = button('', T(text), () => load(k)); b.dataset.k = k; return b; };
@@ -128,15 +130,15 @@ function open(auto = false) {
   if (on) return; if (Limo51.on) Limo51.close(); if (Ask51.on) Ask51.close();
   const here = page(), home = auto ? null : Reach.mark(() => document.getElementById('limoBall'), () => document.getElementById('meGo'), () => document.getElementById('brandToggle'));
   tabs.replaceChildren(...(here === 'menu' ? [] : [tab(here, 'gd_here')]), tab('menu', 'gd_menu'));
-  pal.src = Brand.src(Brand.now); pal.hidden = true; box.hidden = false; on = true; path = LT.here();
-  if (!load(here, true)) { on = false; box.hidden = true; return; }
+  pal.src = Brand.src(Brand.now); pal.hidden = true; box.hidden = false; on = true; veil(true); path = LT.here();
+  if (!load(here, true)) { on = false; box.hidden = true; veil(false); return; }
   store(); Limo51.settle(); find = home; if (!auto) { next.focus({ preventScroll: true }); }
   clearInterval(timer); timer = setInterval(watch, 400);
 }
 let find = null;
 const KEY = 'guide51', store = () => storeLocal(KEY, '1'), shown = () => !!readLocal(KEY);
 function close() {
-  if (!on) return; const inside = box.contains(document.activeElement), home = find; on = false; find = null; clearInterval(timer); box.hidden = ring.hidden = pal.hidden = true;
+  if (!on) return; const inside = box.contains(document.activeElement), home = find; on = false; find = null; clearInterval(timer); box.hidden = ring.hidden = pal.hidden = true; veil(false);
   Limo51.settle(); if (inside && home) Reach.back(home);
 }
 const busy = () => !!document.querySelector('dialog[open]') || Limo51.on || Ask51.on || Limo51.full();

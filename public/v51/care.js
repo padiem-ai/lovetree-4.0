@@ -61,7 +61,7 @@ const Care51=(()=>{
   }
   // ---------- 사본 ----------
   const name=()=>'lt5.keep.'+ServerApi.subject();
-  function kept(){try{const v=JSON.parse(localStorage.getItem(name())||'{}');return {trees:v?.trees||{},moments:v?.moments||{}}}catch{return {trees:{},moments:{}}}}
+  function kept(){try{const v=JSON.parse(localStorage.getItem(name())||'{}');return {trees:v?.trees||{},moments:v?.moments||{},sweep:v?.sweep||{}}}catch{return {trees:{},moments:{},sweep:{}}}}
   function keep(change){
     const all=kept(),old=Date.now()-31*DAY;
     for(const box of [all.trees,all.moments])for(const [id,x] of Object.entries(box))if(!(x?.at>old))delete box[id];
@@ -71,13 +71,20 @@ const Care51=(()=>{
   async function keepTree(id){
     try{const [extras,plays]=await Promise.all([ServerApi.extrasNow(id),account.plays({treeId:id})]);return keep(k=>{k.trees[id]={at:Date.now(),extras,plays}})}catch{return false}
   }
-  // 순간 하나를 삭제하기 전에 부른다. 사본을 못 만들면 알리고 다시 묻는다. false 면 삭제하지 않는다.
-  async function before(id,moment){
+  // 순간을 삭제하기 전에 부른다: 하나씩 삭제(tree.js)도 한꺼번에 삭제(tidy.js)도 이 길이다. items 는 [{tree, id}].
+  // 사본을 못 만들면 알리고 다시 묻는다. false 면 삭제하지 않는다.
+  const before=(id,moment)=>beforeAll([{tree:id,id:moment}]);
+  async function beforeAll(items){
     if(!on())return true;
     let ok=false;
     try{
-      const x=await ServerApi.extrasNow(id),t=await ServerApi.record(id),shown=(await account.tree(id)).moments.map(m=>m.momentKey),{shown:a,shownFrom:b}=x?.looks||{};
-      ok=keep(k=>{k.moments[moment]={at:Date.now(),treeId:id,row:x?.moments?.[moment]||null,stay:x?.stayMomentKey===moment,order:{raw:t.moments.map(m=>m.id),shown,looks:a?{shown:a,...(b?{shownFrom:b}:{})}:{}}}})
+      const rows={},docs=items.length>1?(await ServerApi.records()).trees:[await ServerApi.record(items[0].tree)];
+      for(const id of new Set(items.map(x=>x.tree))){
+        const x=await ServerApi.extrasNow(id),t=docs.find(y=>y.id===id);if(!t)continue;      // 그사이 사라진 트리: 삭제하는 쪽이 세어 알린다
+        const shown=(await account.tree(id)).moments.map(m=>m.momentKey),{shown:a,shownFrom:b}=x?.looks||{};
+        for(const {id:one} of items.filter(y=>y.tree===id))rows[one]={at:Date.now(),treeId:id,row:x?.moments?.[one]||null,stay:x?.stayMomentKey===one,order:{raw:t.moments.map(m=>m.id),shown,looks:a?{shown:a,...(b?{shownFrom:b}:{})}:{}}}
+      }
+      ok=keep(k=>{Object.assign(k.moments,rows)})
     }catch{}
     return ok||LT.ask(T('cr_noCopySay'),{title:T('cr_noCopy'),okLabel:T('cr_delAnyway'),cancelLabel:T('cancel')})
   }
@@ -124,6 +131,34 @@ const Care51=(()=>{
       if(row&&!await putBack(id,{moments:{[moment]:row},...(k?.stay?{stayMomentKey:moment}:{})}))return 'fail';
       keep(x=>{delete x.moments[moment]});return 'ok'
     }catch{return 'fail'}
+  }
+  // 한꺼번에 삭제한 것을 되돌린 뒤(문서는 이미 삭제 전 모습이다): 사본의 5.1 값을 넣고, 최근 삭제에 남은 같은 것을 뺀다.
+  // rows 는 되돌린 [{tree, id, to, now}], exact 는 그 일 뒤로 아무도 손대지 않았는지.
+  async function undoneMany(mode,rows,exact){
+    let state='ok';
+    if(mode==='cut')for(const id of new Set(rows.map(x=>x.tree))){
+      const mine=kept().moments,ones=rows.filter(x=>x.tree===id&&mine[x.id]).map(x=>x.id),stay=ones.find(k=>mine[k].stay),part=Object.fromEntries(ones.filter(k=>mine[k].row).map(k=>[k,mine[k].row]));
+      try{if(!await putBack(id,{moments:part,...(stay?{stayMomentKey:stay}:{})}))throw Error('left');keep(x=>{for(const k of ones)delete x.moments[k]})}catch{state='fail'}
+    }
+    await sweep(mode,rows,exact).catch(()=>{});return state
+  }
+  // 같은 것이 둘이 되지 않게: 다시 살아 있는 순간 · 재생목록과, 되돌려서 없앤 복사본만 뺀다. 손댄 복사본은 최근 삭제에 둔다.
+  async function sweep(mode,rows,exact){
+    const back=new Set(rows.map(x=>x.tree+' '+x.id)),made=new Set(rows.filter(x=>x.to).map(x=>x.to+' '+x.now)),goals=new Set(rows.map(x=>x.to).filter(Boolean));
+    const want=(e,doc)=>{
+      const t=doc.trees.find(x=>x.id===(e.kind==='tree'?e.tree?.id:e.treeId));
+      if(e.kind==='moment')return back.has(e.treeId+' '+e.momentId)&&!!t?.moments.some(m=>m.id===e.momentId)||mode==='copy'&&exact&&made.has(e.treeId+' '+e.momentId);
+      return e.kind==='tree'&&!t&&goals.has(e.tree?.id)&&(e.tree.moments||[]).every(m=>mode==='copy'&&exact&&made.has(e.tree.id+' '+m.id))
+    };
+    const left=await ServerApi.sweepTrash(want);if(left.length){keep(k=>{for(const id of left)k.sweep[id]=Date.now()});slowly()}
+  }
+  // 남은 것은 2초에 하나씩 뺀다. 창을 닫거나 끊겨도 번호가 남아 있어 나의 공간을 열 때 잇는다.
+  let later=0;
+  function slowly(){clearTimeout(later);later=setTimeout(()=>void drain(),2000)}
+  async function drain(){
+    const owed=kept().sweep;if(!on()||!Object.keys(owed).length)return;
+    const left=await ServerApi.sweepTrash(e=>!!owed[e.id],1).catch(()=>null);if(!left)return;
+    keep(k=>{for(const id of Object.keys(owed))if(!left.includes(id))delete k.sweep[id]});if(left.length&&left.length<Object.keys(owed).length)slowly()
   }
   const orderOf=async id=>{try{return (await account.tree(id)).moments.map(m=>m.momentKey)}catch{return null}};
   // 되살린 순간의 차례. 삭제하면 5.1 이 문서의 줄 순서와 보는 차례를 다시 적으므로, 그 뒤로 차례를 바꾼 적이 없으면 삭제 전 그대로,
@@ -172,7 +207,7 @@ const Care51=(()=>{
   function entry(t){go.hidden=!(on()&&t?.mine&&!t.mix&&t.key)}
   function menu(t){
     const row=(text,act,cls='')=>button('careRow '+cls,text,act);
-    page(t.name,[api.tree&&row(T('cr_editTree'),()=>api.tree(t)),api.trash&&row(T('cr_trash'),()=>api.trash(()=>menu(t))),row(T('cr_delTree'),()=>ask(t),'bad')])
+    page(t.name,[api.tree&&row(T('cr_editTree'),()=>api.tree(t)),typeof Tidy==='object'&&row(T('td_title'),()=>{shut();void Tidy.open(t.key)}),api.trash&&row(T('cr_trash'),()=>api.trash(()=>menu(t))),row(T('cr_delTree'),()=>ask(t),'bad')])
   }
   async function ask(t){
     const back=()=>menu(t);page(T('cr_delTree'),[wait()],{back});
@@ -202,10 +237,12 @@ const Care51=(()=>{
     try{
       for(const [id,x] of Object.entries(kept().trees))if(live(id)){if(x.done)keep(k=>{delete k.trees[id]});else await bringTree(id)}
       for(const [one,x] of Object.entries(kept().moments))if(x.sure&&live(x.treeId)?.moments.some(m=>m.momentKey===one))await bringMoment(x.treeId,one)
+      // 빼지 못하고 남은 같은 것(연결이 끊겼거나 너무 잦았을 때)을 이어서 뺀다.
+      await drain()
     }finally{mending=false}
   }
   // 순간이 정말 삭제된 뒤에 부른다. 삭제하지 못한 순간의 사본을 나중에 다시 넣지 않으려고 가른다.
-  const gone=one=>keep(k=>{if(k.moments[one])k.moments[one].sure=true});
-  const api={on,entry,before,gone,undoMoment,restore,kept,keep,page,shut,leave,wait,fail,work,after,field,form};
+  const gone=(...ones)=>keep(k=>{for(const one of ones)if(k.moments[one])k.moments[one].sure=true});
+  const api={on,entry,before,beforeAll,gone,undoneMany,undoMoment,restore,kept,keep,page,shut,leave,wait,fail,work,after,field,form};
   return api
 })();
