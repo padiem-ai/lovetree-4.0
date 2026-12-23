@@ -10,7 +10,7 @@ const Safe=(()=>{
  const oops=e=>{if(['member_write_restricted','account_suspended'].includes(String(e?.code||''))){try{d.close()}catch{}return}LT.toast(T('pleaseTryAgain'))};
  const me=()=>String(Store.nick||'').toLowerCase();
  const whoOf=w=>String(w||'').trim().toLowerCase();
- const hides={tree:new Set(),moment:new Set(),owner:new Set()},blocked=new Set();
+ const hides={tree:new Set(),moment:new Set(),owner:new Set(),comment:new Set()},blocked=new Set();
  const commentKey='lt51.safeComments';
  let comments=new Set();
  try{comments=new Set(JSON.parse(sessionStorage.getItem(commentKey)||'[]').filter(x=>typeof x==='string'))}catch{}
@@ -57,13 +57,16 @@ const Safe=(()=>{
   ours=ids
  }
  function takeHides(body){
-  hides.tree.clear();hides.moment.clear();hides.owner.clear();
+  hides.tree.clear();hides.moment.clear();hides.owner.clear();hides.comment.clear();
+  let dropped=false;
   for(const it of body?.items||[]){
    const id=String(it?.id||'');
    if(it?.kind==='tree'&&id)hides.tree.add(id);
    else if(it?.kind==='moment'&&id)hides.moment.add(id);
    else if(it?.kind==='owner'&&id)hides.owner.add(id.toLowerCase());
+   else if(it?.kind==='comment'&&id){hides.comment.add(id);if(comments.delete(id))dropped=true}
   }
+  if(dropped)saveComments();
  }
  function takeBlocks(body){
   blocked.clear();
@@ -132,17 +135,20 @@ const Safe=(()=>{
   const reportTitle={tree:T('sfReport_tree'),moment:T('sfReport_moment'),comment:T('sfReport_comment'),lovee:T('sfReport_lovee')}[x.kind]||T('sfReportBlock');
   d.replaceChildren(head(reportTitle,()=>first(x)),box)
  }
+ const commentTitle=text=>String(text||'').replace(/\s+/g,' ').trim().slice(0,120);
  async function hide(kind,id,title=''){
   await send('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),'PUT',{title:String(title||'').trim().slice(0,120),at:Date.now()});
   if(kind==='tree')hides.tree.add(id);
   else if(kind==='moment')hides.moment.add(id);
   else if(kind==='owner')hides.owner.add(whoOf(id));
+  else if(kind==='comment'){hides.comment.add(id);if(comments.delete(id))saveComments()}
  }
  async function unhide(kind,id){
   await send('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),'DELETE');
   if(kind==='tree')hides.tree.delete(id);
   else if(kind==='moment')hides.moment.delete(id);
   else if(kind==='owner')hides.owner.delete(whoOf(id));
+  else if(kind==='comment'){hides.comment.delete(id);if(comments.delete(id))saveComments()}
  }
  function told(again){
   LT.toast(T('sfSent'),[T('sfShowAgain'),async()=>{try{await again?.()}catch(e){oops(e)}}])
@@ -155,7 +161,11 @@ const Safe=(()=>{
    if(x.kind==='moment')await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/moments/'+encodeURIComponent(x.momentId)+'/report','POST',{reason:{code,detail:note}});
    else if(x.kind==='comment')await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/moments/'+encodeURIComponent(x.momentId)+'/comments/'+encodeURIComponent(x.commentId)+'/report','POST',{reason:code==='other'?note:code});
    else await send('/api/community/shares/'+encodeURIComponent(x.shareId)+'/report','POST',{reason:code==='other'?note:code});
-   if(x.kind==='comment'){comments.add(x.commentId);saveComments()}
+   if(x.kind==='comment'){
+    // #3135: 서버 안 보기 기록을 남긴다. 제약이 아직 넓어지지 않은 서버면 신고는 그대로 두고 이 탭에서만 가린다.
+    try{await hide('comment',x.commentId,commentTitle(x.text))}
+    catch{comments.add(x.commentId);saveComments()}
+   }
    else if(x.kind==='moment')await hide('moment',x.momentId,x.text);
    else{
     await hide('tree',x.shareId,x.text);
@@ -165,7 +175,7 @@ const Safe=(()=>{
   d.close();
   x.after?.();
   told(async()=>{
-   if(x.kind==='comment'){comments.delete(x.commentId);saveComments()}
+   if(x.kind==='comment')await unhide('comment',x.commentId);
    else if(x.kind==='moment')await unhide('moment',x.momentId);
    else{
     await unhide('tree',x.shareId);
@@ -275,11 +285,14 @@ const Safe=(()=>{
   pending:()=>{const row=pending();return row?{...row}:null},clearPending,
   hidesTree:id=>hides.tree.has(id),
   hidesMoment:id=>hides.moment.has(id),
-  hidesComment:id=>comments.has(id),
+  hidesComment:id=>hides.comment.has(id)||comments.has(id),
   hidesWho:who=>{const h=whoOf(who);return !!h&&(hides.owner.has(h)||blocked.has(h))},
   showTree:id=>unhide('tree',id),
   showMoment:id=>unhide('moment',id),
-  forgetHidden:(kind,id)=>{const set=kind==='tree'?hides.tree:kind==='moment'?hides.moment:kind==='owner'?hides.owner:null;if(set&&set.delete(kind==='owner'?whoOf(id):id))rev++}
+  forgetHidden:(kind,id)=>{
+   if(kind==='comment'){const local=comments.delete(id);if(local)saveComments();if(hides.comment.delete(id)||local)rev++;return}
+   const set=kind==='tree'?hides.tree:kind==='moment'?hides.moment:kind==='owner'?hides.owner:null;if(set&&set.delete(kind==='owner'?whoOf(id):id))rev++
+  }
  }
 })();
 
