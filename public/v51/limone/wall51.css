@@ -31,5 +31,7 @@
 .wtPal b{padding:9px 14px;border-radius:18px 18px 18px 5px;background:#fffdf8;box-shadow:0 6px 18px #0002;font:750 14px/1.300 inherit;letter-spacing:-.03em;white-space:nowrap}
 @keyframes wtHop{0%,55%,100%{translate:0 0}75%{translate:0 -6px}}
 @media(prefers-reduced-motion:reduce){.wtPal .lemon{animation:none}}
-/* 작은 화면에서도 설정을 연다. 전체 보기에서는 재생기(고른 카드) 아래에 둔다. */
+/* 작은 화면에서도 설정을 연다. 전체 보기 캔버스가 낮으면 재생기 자리를 비워 두고 안내 리모네는 접는다. */
+.sphereWall .canvas.tight .wtPal{display:none}
+/* 설정을 연다. 전체 보기에서는 재생기(고른 카드) 아래에 둔다. */
 .shape.wall.small .wallTune{display:flex;z-index:1200}.shape.wall.small .wtFull{display:none}.wtBgs{flex-wrap:wrap;max-width:226px}.wtShapes{display:flex;gap:6px}.wtShapes button{flex:1;min-height:44px;border-radius:10px;border:1px solid #24211b26;background:#fff;color:#24211b;font:700 12.5px/1 inherit;cursor:pointer}.wtShapes button[aria-pressed=true]{background:#24211b;color:#fff}.wtBox label{grid-template-columns:70px 1fr;font-size:13px}.sphereWall .media{border-radius:var(--corner,7px);filter:brightness(var(--lit,1))}

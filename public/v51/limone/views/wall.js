@@ -70,15 +70,15 @@ export function draw(host,tree,o){
  function render(){
   if(dead||!area.isConnected){dead=true;return}raf=requestAnimationFrame(render);frame++;
   if(frame%8===0)watch();
-  const W=area.clientWidth,H=area.clientHeight;if(!W||!H)return;
+  const W=area.clientWidth,H=area.clientHeight;if(!W||!H)return;const tight=full&&cast&&H<480;area.classList.toggle('tight',tight);
   if(!dragging){targetYaw+=vX;targetPitch-=vY;vX*=.94;vY*=.94;if(!hovered&&!(host.cast?.on))idle+=.00003*SET.speed}
   yaw+=(targetYaw+idle-yaw)*.075;pitch+=(targetPitch-pitch)*.075;keep.yaw=yaw;keep.pitch=pitch;
   if(settle&&performance.now()>settle&&Math.hypot(vX,vY)<.002){settle=0;const f=front();if(f&&f.i!==selected){if(autoOff())nav(f.i);else me.opt.onPick?.(f.i)}}
-  const phone=W<760,radius=Math.min(W,H)*(phone?.7:.64)*.62*(full?SET.spread:100)/100,camera=radius*2.25,cx=W*.5,cy=H*.5,cyaw=Math.cos(yaw),syaw=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),fit=Math.max(.42,Math.min(1,Math.min(W,H)/620))*(full?SET.size:100)/100;
+  const phone=W<760,radius=Math.min(W,H)*(phone?.7:.64)*.62*(full?SET.spread:100)/100,camera=radius*2.25,cx=W*.5,cy=tight?H*.6:H*.5,cyaw=Math.cos(yaw),syaw=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),fit=Math.max(.42,Math.min(1,Math.min(W,H)/620))*(full?SET.size:100)/100;
   nodes.forEach((nd,k)=>{
    const v=vector(k,count),radial=radius*(.82+((k*17)%9)*.035),x=v.x*radial,y=v.y*radial,z=v.z*radial,x1=x*cyaw-z*syaw,z1=x*syaw+z*cyaw,y1=y*cp-z1*sp,z2=y*sp+z1*cp,per=camera/Math.max(80,camera-z2),px=cx+x1*per*(full?Math.max(1,Math.min(1.75,W/H*.78)):1),py=cy+y1*per,depth=Math.max(0,Math.min(1,(z2/radius+1)*.5));
    const on=k===selected-start,big=on&&cast,tall=nd.el.classList.contains('tall');
-   const shape=full?SET.shape:0;let bw=(phone?112:156)*fit*[1,.82,.68][shape],bh=bw/[1.55,1,.68][shape];if(!full){bw*=1;bh*=1}if(big){if(tall){bw=200;bh=356}else{bw=356;bh=200}}else{bw=Math.max(44,bw);bh=Math.max(44,bh)}
+   const shape=full?SET.shape:0;let bw=(phone?112:156)*fit*[1,.82,.68][shape],bh=bw/[1.55,1,.68][shape];if(!full){bw*=1;bh*=1}if(big){if(tight){bh=Math.min(tall?356:200,H-76);bw=tall?bh*9/16:bh*16/9}else if(tall){bw=200;bh=356}else{bw=356;bh=200}}else{bw=Math.max(44,bw);bh=Math.max(44,bh)}
    const scale=big?1:Math.max(.3,per*(.76+depth*.24))*(on?1.16:1),minO=(100-DEPTH)/100,opacity=big?1:minO+depth*(1-minO),blur=big?0:Math.max(0,(1-depth)*1.45-.25),tilt=big?0:((k*29)%24-12)+Math.sin(frame*.004+k)*1.8;
    nd.depth=depth;const s=nd.el.style;s.width=bw+'px';s.height=bh+'px';s.transform='translate3d('+(px-bw/2).toFixed(1)+'px,'+(py-bh/2).toFixed(1)+'px,0) scale('+scale.toFixed(3)+') rotate('+tilt.toFixed(2)+'deg)';s.opacity=opacity.toFixed(3);s.filter=blur>.01?'blur('+blur.toFixed(2)+'px)':'none';s.zIndex=big?2000:String(Math.round(depth*1000));s.pointerEvents=depth>.5||big?'auto':'none'
   })
