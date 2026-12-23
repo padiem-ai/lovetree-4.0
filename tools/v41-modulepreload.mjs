@@ -117,7 +117,10 @@ export function builtGraph(dist) {
     const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map(m => m[1])
       .filter(a => /\btype\s*=\s*["']module["']/.test(a))
       .map(a => a.match(/\bsrc\s*=\s*["']([^"']+)["']/)?.[1]);
-    assert.deepEqual(scripts, ['/' + main], htmlFile + ': entry script');
+    // /share-flow.js 는 4.1·5·5.1 이 한 벌로 쓰는 공개 모듈이다. 셸 묶음에 넣지 않는다.
+    const appScripts = scripts.filter(src => src !== '/share-flow.js');
+    assert.deepEqual(appScripts, ['/' + main], htmlFile + ': entry script');
+    if (htmlFile === 'v41/index.html') assert.ok(scripts.includes('/share-flow.js'), htmlFile + ': 공유 흐름 모듈');
     const links = [...html.matchAll(/<link\b([^>]*)>/g)].map(m => m[1])
       .filter(a => /\brel\s*=\s*["']modulepreload["']/.test(a))
       .map(a => a.match(/\bhref\s*=\s*["']([^"']+)["']/)?.[1]);
