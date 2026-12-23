@@ -371,6 +371,9 @@ const ServerApi=(()=>{
  const cut=(v,most)=>Array.from(typeof v==='string'?v:'').slice(0,most).join('');
  // 4.1 마음 한마디는 500자, 메모는 서버 한도 2000자. 화면에서 짧게 보이는 것은 보여 주는 곳만 줄인다.
  const NOTE_MOST=500,MEMO_MOST=2000;
+ // 4.1 이나 5.1 에서 사람이 적은 제목. 4.1 이 자동으로 붙인 제목(auto-title.mjs 의 AUTO_TITLE, 한마디 첫 줄)은 영상 제목보다 앞세우지 않는다.
+ const AUTO_TITLE=/^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d{1,5})?에서 간직한 순간|Moment from \S+|유튜브 영상|YouTube video|비메오 영상|Vimeo video|틱톡 영상|TikTok video)$/i;
+ function ownTitle(m){const t=String(m.title||'').trim();return t&&!AUTO_TITLE.test(t)&&!String(m.note||'').trim().startsWith(t.replace(/(…|\.{3})$/,''))?t:''}
  function toV5Moment(m,e={}){
   const id=videoOf(m);
   if(!id)return null;
@@ -383,7 +386,7 @@ const ServerApi=(()=>{
   else{start=s??0;end=en!==null&&en>start?en:start+60;hit=start}
   return {momentKey:m.id,id,start,hit,end,whole,out:!!e.out,note:cut(m.note,NOTE_MOST),memo:cut(e.memo,MEMO_MOST),
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url)),
-   videoTitle:cut(m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
+   videoTitle:cut(ownTitle(m)||m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
    // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
    ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{}),...(putOf(m,e)?{put:putOf(m,e)}:{})};
  }
@@ -412,6 +415,11 @@ const ServerApi=(()=>{
   for(const m of moments)if(!seen.has(m.momentKey))out.push(m);
   return out
  }
+ // 4.1 에서도 고치는 표지(domain.mjs coverModeOf 와 같은 차례): {id} 순간의 장면 · {design} 디자인 · null 첫 순간. 보이는 데만 쓰고 저장에는 넣지 않는다.
+ function coverOf(t){
+  const m=(t.moments||[]).find(x=>x.id===t.coverMomentId),mode=t.coverMode||(m?.type==='photo'&&m.image?'moment':t.coverDesign?'design':m?'moment':'basic');
+  return mode==='design'&&t.coverDesign?{design:t.coverDesign}:(mode==='moment'||mode==='photo')&&m?{id:m.id}:null
+ }
  function toV5(tree,ex={}){
   const em=ex.moments||{};
   const walked=walk(tree.moments||[]);
@@ -420,6 +428,7 @@ const ServerApi=(()=>{
   if(branched(tree.moments))moments=shownMoments(moments,ex.looks,base);
   if(!moments.length)return null;
   const out={name:cut(tree.title||tree.subject,64)||T('myTree'),kind:ex.kind||'basic',skin:ex.skin||'mind',firstSavedAt:Date.parse(tree.createdAt)||0,moments,loose:Array.isArray(ex.loose)?ex.loose:[]};
+  const cover=coverOf(tree);if(cover)out.cover=cover;
   if(ex.looks)out.looks=ex.looks;
   if(ex.play)out.play=ex.play;
   if(ex.open)out.open=true;

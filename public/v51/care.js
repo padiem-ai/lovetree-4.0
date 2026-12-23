@@ -29,6 +29,36 @@ const Care51=(()=>{
   const fail=(text,again,label=T('tryAgain'))=>{const f=el('div','careFail');f.setAttribute('role','alert');f.append(el('p','',text));if(again)f.append(button('line',label,again));return f};
   // 일하는 동안 창을 닫거나 두 번 누르지 못하게 한다.
   async function work(b,f){if(busy)return;busy=true;const old=b?.textContent;if(b){b.disabled=true;b.textContent=T('cr_working')}try{return await f()}finally{busy=false;if(b?.isConnected){b.disabled=false;b.textContent=old}}}
+  // ---------- 고치기 ----------
+  function field(key,input,hint=''){const l=el('label','careField');l.append(el('span','',T(key)),input);if(hint)l.append(el('small','careNote',hint));return l}
+  // 바뀐 칸만 지금 서버 문서에 얹는다. 창을 연 뒤에 다른 화면(4.1 포함)이 같은 칸을 고쳤으면 덮지 않고 {moved, now} 를 올린다.
+  const as=JSON.stringify;
+  function commit(id,{read,set,base,want}){
+    return ServerApi.editRecord(id,(t,domain)=>{
+      const now=read(t),moved=Object.keys(want).filter(k=>as(now[k])!==as(base[k])&&as(now[k])!==as(want[k]));
+      if(moved.length)throw Object.assign(Error('moved'),{moved,now});
+      return set(t,want,domain)
+    })
+  }
+  // 고치기 창 하나: fields 는 칸 요소, value() 는 지금 적힌 값, check() 는 막을 까닭(글) 또는 ''. NAMES 는 칸 이름의 문구 열쇠.
+  function form(title,{fields,value,check,names,base,read,set,id,more,done}){
+    const f=el('form','careForm'),yes=button('yes','',()=>{},''),no=button('line',T('cancel'),()=>void leave()),acts=el('div','careActs');yes.type='submit';yes.textContent=T('cr_save');yes.removeAttribute('aria-label');no.type='button';
+    const changed=()=>{const v=value();return Object.fromEntries(Object.entries(v).filter(([k,x])=>as(x)!==as(base[k])))},say=n=>{f.querySelector('.careFail')?.remove();if(n)acts.before(n)};
+    async function send(){
+      const why=check();if(why)return say(fail(why));
+      const want=changed();say(null);if(!Object.keys(want).length)return shut();
+      await work(yes,async()=>{
+        try{await commit(id,{read,set,base,want});await more?.(want)}
+        catch(e){
+          if(e.moved){base={...base,...Object.fromEntries(e.moved.map(k=>[k,e.now[k]]))};say(fail(T('cr_moved',{x:e.moved.map(k=>T(names[k])).join(' · ')})));yes.focus();return}
+          return say(fail(T(e.status===404?'cr_goneNow':e.status===400?'cr_badValue':'cr_saveFail'),e.status===404||e.status===400?null:()=>void send()))
+        }
+        shut();await done();LT.toast(T('cr_saved'))
+      })
+    }
+    f.noValidate=true;f.onsubmit=e=>{e.preventDefault();void send()};acts.append(no,yes);f.append(...fields,acts);
+    page(title,[f],{dirty:()=>Object.keys(changed()).length>0,focus:fields[0].querySelector('input,textarea,select')})
+  }
   // ---------- 사본 ----------
   const name=()=>'lt5.keep.'+ServerApi.subject();
   function kept(){try{const v=JSON.parse(localStorage.getItem(name())||'{}');return {trees:v?.trees||{},moments:v?.moments||{}}}catch{return {trees:{},moments:{}}}}
@@ -168,6 +198,6 @@ const Care51=(()=>{
   const draw=Space.draw;let mending=false;
   Space.draw=land=>{draw(land);if(on()&&!mending)void mend()};
   async function mend(){mending=true;try{for(const id of Object.keys(kept().trees))if(Store.trees.some(t=>t.key===id))await bringTree(id)}finally{mending=false}}
-  const api={on,entry,before,undoMoment,restore,kept,keep,page,shut,leave,wait,fail,work,after};
+  const api={on,entry,before,undoMoment,restore,kept,keep,page,shut,leave,wait,fail,work,after,field,form};
   return api
 })();

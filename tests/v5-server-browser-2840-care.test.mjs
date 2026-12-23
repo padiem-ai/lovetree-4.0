@@ -139,3 +139,38 @@ test('#3115 최근 삭제: 남은 날을 보이고, 순간을 되살리면 트�
   await p.getByRole('button', { name: '완전히 삭제' }).click(); await p.locator('#askYes').click(); await p.locator('.careDone').getByText('완전히 삭제했어요').waitFor(); assert.equal((await doc(p)).state.trash.length, 0);
   assert.deepEqual([...dev.errors, ...other.errors], []);
 });
+
+test('#3115 순간 고치기: 제목 · 한마디 · 날짜 · 꼬리표만 바뀌고, 4.1 과 번갈아 고쳐도 서로의 칸이 그대로다', opt, async (t) => {
+  let down = false;
+  const { dev, p, end } = await start(390, { fail: (path, method) => (down && path === '/api/workspace' && method === 'PATCH' ? 500 : 0) }); t.after(end);
+  const was = await seed(p); await up(dev, TREE_PATH + '&m=' + ID(3));
+  const open = async () => { await p.locator('#seeMenu').click(); await p.locator('#momentMenu').getByRole('button', { name: '순간 고치기' }).click(); await p.locator('.careForm').waitFor(); };
+  const input = (name) => p.locator('.careField', { hasText: name }).locator('input,textarea'), save = () => p.locator('.careForm button[type=submit]').click(), saved = () => p.waitForFunction(() => !document.getElementById('care').open, null, { timeout: 15000 });
+  await open();
+  assert.deepEqual([await input('제목').inputValue(), await input('한마디').inputValue(), await input('날짜').inputValue()], ['제목 3', '한마디 3', '2026-11-03']); assert.deepEqual(await p.locator('.careTags li span').allTextContents(), ['노래:바다', '여름3']);
+  await input('제목').fill('파도 앞에서'); await input('한마디').fill('다시 적은 한마디'); await input('날짜').fill('2026-10-09');
+  await p.getByRole('button', { name: '꼬리표 ‘여름3’ 빼기' }).click(); await p.locator('#careTag').fill('겨울, 노래:바다'); await p.locator('#careTag').press('Enter'); assert.match(await p.locator('.careTags small').textContent(), /이미 있는 꼬리표/); await p.locator('#careTag').fill('밤');
+  // 실패하면 적은 것이 그대로 있고 [다시 시도]로 이어진다.
+  down = true; await save(); await p.locator('.careFail').getByText('저장하지 못했어요').waitFor(); assert.equal(await input('제목').inputValue(), '파도 앞에서'); down = false; await p.locator('.careFail button').click(); await saved();
+  const want = structuredClone(was.tree), m3 = want.moments.find((m) => m.id === ID(3)); Object.assign(m3, { title: '파도 앞에서', note: '다시 적은 한마디', date: '2026-10-09', keywords: ['노래:바다', '겨울', '밤'] });
+  assert.deepEqual(still(await treeOf(p)), still(want), '그 순간의 네 칸만 바뀐다'); assert.deepEqual(await extras(p), was.extras, '5.1 값은 그대로');
+  await p.waitForFunction(() => TreePage.tree.moments.some((m) => m.videoTitle === '파도 앞에서' && m.note === '다시 적은 한마디'), null, { timeout: 8000 });
+  // 4.1 에서 감정과 표지와 다른 순간을 고친 뒤 5.1 의 오래된 화면에서 고친다.
+  const t41 = await treeOf(p); Object.assign(t41.moments.find((m) => m.id === ID(3)), { emotion: '그리움', relation: '4.1 이 고친 까닭', keywords: ['노래:바다', '겨울', '밤', '4.1 꼬리표'] }); t41.moments.find((m) => m.id === ID(1)).note = '4.1 한마디'; t41.coverMomentId = ID(4);
+  await open(); await put41(p, [t41]); await input('제목').fill('둘째로 고친 제목'); await save(); await saved();
+  Object.assign(m3, { title: '둘째로 고친 제목', emotion: '그리움', relation: '4.1 이 고친 까닭', keywords: ['노래:바다', '겨울', '밤', '4.1 꼬리표'] }); want.moments.find((m) => m.id === ID(1)).note = '4.1 한마디'; want.coverMomentId = ID(4);
+  assert.deepEqual(still(await treeOf(p)), still(want), '4.1 이 그사이 고친 칸이 남는다');
+  // 5.1 에서 메모와 느낌을 고쳐도 4.1 칸이 그대로고, 4.1 이 고쳐도 5.1 값이 그대로다.
+  await p.evaluate(({ k, m }) => account.change(k, m, { shape: '별', memo: '새 메모' }), { k: KEY, m: ID(3) });
+  const byId = (x) => ({ ...still(x), moments: [...x.moments].sort((a, b) => a.id.localeCompare(b.id)) }); assert.deepEqual(byId(await treeOf(p)), byId(want));      // 5.1 의 저장은 본래 문서의 줄 순서를 보는 차례로 적는다
+  const mid = await extras(p); assert.equal(mid.moments[ID(3)].memo, '새 메모'); assert.deepEqual(mid.looks, was.extras.looks);
+  const again = await treeOf(p); again.moments.find((m) => m.id === ID(3)).note = '4.1 이 마지막에'; await put41(p, [again]); assert.deepEqual(await extras(p), mid);
+  // 같은 칸을 다른 화면이 먼저 고쳤으면 덮지 않고 알린다.
+  await open(); assert.equal(await input('한마디').inputValue(), '4.1 이 마지막에'); const other = await treeOf(p); other.moments.find((m) => m.id === ID(3)).note = '그사이 다른 화면'; await put41(p, [other]);
+  await input('한마디').fill('내가 적은 것'); await save(); await p.locator('.careFail').getByText('먼저 고친 칸이 있어요: 한마디').waitFor(); assert.equal((await treeOf(p)).moments.find((m) => m.id === ID(3)).note, '그사이 다른 화면');
+  await save(); await saved(); assert.equal((await treeOf(p)).moments.find((m) => m.id === ID(3)).note, '내가 적은 것');
+  // 고치다 닫으면 묻는다. 계속 고치기를 고르면 적은 것이 남아 있다.
+  await open(); await input('제목').fill('적다 만 제목'); await p.keyboard.press('Escape'); await p.locator('#askNo').click(); assert.equal(await input('제목').inputValue(), '적다 만 제목');
+  await p.locator('.careForm .line').last().click(); await p.locator('#askYes').click(); await saved(); assert.equal((await treeOf(p)).moments.find((m) => m.id === ID(3)).title, '둘째로 고친 제목');
+  assert.deepEqual(dev.errors, []);
+});

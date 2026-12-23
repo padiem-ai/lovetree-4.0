@@ -26,3 +26,29 @@
 .careKill{min-height:44px;min-width:44px;padding:8px 14px;border-radius:22px;color:var(--warn);font-size:16px;font-weight:700;white-space:normal}.careKill:hover{background:var(--hush2)}
 .careDone{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--chosen,#ffe04d) 22%,transparent)}.careDone p{flex:1 1 200px;margin:0;font-size:16px;line-height:1.5}
 @media(max-width:420px){.careTrash li{grid-template-columns:76px minmax(0,1fr)}.careThumb{width:76px}}
+/* ---------- 고치기 ---------- */
+.careForm{display:grid;gap:16px}
+.careField{display:grid;gap:6px}.careField>span,.careLabel{font-size:15.5px;font-weight:740}
+.careField input,.careField textarea,.careField select,.careTagAdd input{width:100%;min-width:0;min-height:48px;padding:10px 14px;border:1.5px solid color-mix(in srgb,var(--ink) 46%,transparent);border-radius:14px;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45}
+.careField textarea{resize:vertical}
+.careField :is(input,textarea,select):focus-visible,.careTagAdd input:focus-visible{outline:3px solid var(--chosen,#ffe04d);outline-offset:1px}
+.careTags{display:grid;gap:8px}.careTags ul{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}.careTags ul[hidden]{display:none}
+.careTags li button{display:flex;align-items:center;gap:8px;min-height:44px;min-width:44px;padding:4px 14px;border-radius:22px;background:var(--hush2);font-size:15.5px;font-weight:660;white-space:normal;text-align:left;overflow-wrap:anywhere}.careTags li i{font-style:normal;font-size:19px;line-height:1}
+.careTagAdd{display:flex;gap:8px}.careTagAdd button{flex:none}
+.careCover{display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}.careCover .careLabel{margin-bottom:8px;padding:0}
+.careModes,.careDesigns{display:flex;flex-wrap:wrap;gap:8px}
+.careChip{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:44px;min-width:44px;padding:4px 16px;border-radius:22px;border:1.5px solid color-mix(in srgb,var(--ink) 46%,transparent);font-size:15.5px;font-weight:660;cursor:pointer}
+.careChip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.careChip:has(input:checked){border-color:var(--ink);background:color-mix(in srgb,var(--chosen,#ffe04d) 34%,transparent)}.careChip:has(input:checked) span:before{content:"✓ "}
+.careChip:has(input:focus-visible){outline:3px solid var(--chosen,#ffe04d);outline-offset:2px}
+.careChip i{--tone:#58728e;width:22px;height:30px;border-radius:3px 6px 6px 3px;background:var(--tone)}
+.carePart{display:flex;align-items:center;gap:12px}.carePart[hidden]{display:none}.carePart select{flex:1;min-width:0;min-height:48px;padding:10px 14px;border:1.5px solid color-mix(in srgb,var(--ink) 46%,transparent);border-radius:14px;background:var(--bg);color:var(--ink);font-size:16px}.carePart .careThumb{flex:none}
+#care select{font-family:inherit}#care select option{background:var(--sheet);color:var(--ink)}
+/* 4.1 디자인 표지 여섯(세로 천 · 가로 종이 · 격자 · 점무늬 · 비단 광택 · 가죽 테)을 책장의 책 색 위에 얹는다 */
+.spBook .spCover[data-design="texture-1"],.careChip i[data-design="texture-1"]{background:repeating-linear-gradient(90deg,#fff3 0 1px,#0000 1px 4px),var(--tone)}
+.spBook .spCover[data-design="texture-2"],.careChip i[data-design="texture-2"]{background:repeating-linear-gradient(0deg,#fff3 0 1px,#0000 1px 5px),var(--tone)}
+.spBook .spCover[data-design="texture-3"],.careChip i[data-design="texture-3"]{background:repeating-linear-gradient(0deg,#fff4 0 1px,#0000 1px 8px),repeating-linear-gradient(90deg,#fff4 0 1px,#0000 1px 8px),var(--tone)}
+.spBook .spCover[data-design="texture-4"],.careChip i[data-design="texture-4"]{background:radial-gradient(#fff7 1.4px,#0000 1.8px) 0 0/8px 8px,var(--tone)}
+.spBook .spCover[data-design="texture-5"],.careChip i[data-design="texture-5"]{background:linear-gradient(125deg,#0000 28%,#fff6 46%,#0000 64%),var(--tone)}
+.spBook .spCover[data-design="texture-6"],.careChip i[data-design="texture-6"]{background:linear-gradient(#0000,#0000) padding-box,var(--tone);box-shadow:inset 0 0 0 3px #0005,inset 0 0 0 4px #fff5}
+@media(max-width:760px){#care{max-height:calc(100dvh - 92px)}}
