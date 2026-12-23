@@ -13,7 +13,7 @@ const Words=(()=>{
   if(!loading)loading=fetch('/v51/words.json').then(d=>d.json()).then(rows=>{all=Array.isArray(rows)?rows.filter(r=>Array.isArray(r)&&r.length>=4&&r[0]&&r[1]):[];return all}).catch(()=>{loading=null;all=[];return all});
   return loading
  }
- // 이 순간의 줄: [트리, 순간, 누구, 글]. 트리 · 순간 번호는 지금 main 의 추천 트리와 하나씩 견줘 맞춘 뒤 굽었다(안 맞은 줄은 넣지 않았다).
+ // 이 순간의 줄: [트리, 순간, 누구, 글]. 트리 · 순간 번호는 디자인 대응표(46 트리)로 다시 맞췄다 — 옛 11 은 그 자리, 새 35 는 s11…s45(안 맞은 줄은 넣지 않았다).
  function rowsFor(treeKey,momentKey){
   if(!all||!treeKey||!momentKey)return [];
   return all.filter(r=>r[0]===treeKey&&r[1]===momentKey)
@@ -33,6 +33,7 @@ const Words=(()=>{
   box.append(LT.el('span','',T('lovetreePick')));
   const face=LT.el('img','whoFace');face.src=faceOf('lemon:'+id);face.alt='';
   box.append(face,LT.el('span','',' · '+nameOf('lemon:'+id)));
+  if(tree.who)box.append(LT.el('span','',' · '+tree.who));   // #3194: 누구의 순간인지 그대로 보여 준다 — 캐릭터 이름은 주인 자리에, 누구 것이인지는 뒤에
  }
  return {load,rowsFor,li,nameOf,faceOf,owner}
 })();

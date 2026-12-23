@@ -289,7 +289,7 @@ const TreePage=(()=>{
  async function read(next,same){
    const q=new URLSearchParams(next.split('?')[1]||''),key=q.get('t');
    if(key){readErr=null;try{return await account.tree(key)}catch(e){readErr=e;return null}}
-   if(q.get('g'))return Store.given(q.get('g'));
+   if(q.get('g')){if(typeof Data51==='object')await Data51.full(q.get('g'));return Store.given(q.get('g'))}   // #3194: 추천 트리 자료는 트리를 열 때 채워진다
    if(next==='/new')return Store.draft();
    if(next==='/result'||next.startsWith('/result?')){const playId=q.get('play');return playId?await Store.playResult(playId):Store.result()}
    if(next.startsWith('/mix?'))return Playlist.view(next);      // #3105 내 재생목록 · 느낌 하나만
