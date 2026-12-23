@@ -30,7 +30,7 @@ function sortable(grid,{kids,skip='.slip',done,door=()=>null,lift=()=>{}}){
  grid.addEventListener('pointerdown',e=>{
    const el=e.target.closest(kids);if(!el||e.button||up||e.target.closest(skip))return;
    const touch=e.pointerType==='touch',x0=e.clientX,y0=e.clientY,first=list().indexOf(el);let ghost=null,gate=null,timer=0,off=null,wait=0,edge=0;
-   const begin=()=>{up=true;lift(true);ghost=liftGhost(el.querySelector('img').src,(el.querySelector('.frame')||el).getBoundingClientRect(),'',grid.closest('dialog')||document.body);el.classList.add('lifted')};
+   const begin=()=>{up=true;lift(true);ghost=liftGhost(el.querySelector('img')?.src||'data:,',(el.querySelector('.frame')||el).getBoundingClientRect(),'',grid.closest('dialog')||document.body);el.classList.add('lifted')};
    if(touch)timer=setTimeout(begin,PRESS);
    const move=e=>{
      const dx=e.clientX-x0,dy=e.clientY-y0;

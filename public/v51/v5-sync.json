@@ -128,6 +128,8 @@
   "storybook.js": "v51-only",
   "style.css": "8b24a194add234e1",
   "sw.js": "v51-only",
+  "taste-data.js": "v51-only",
+  "taste-model.js": "v51-only",
   "taste.js": "v51-only",
   "tidy-model.mjs": "v51-only",
   "tidy.css": "v51-only",

@@ -1464,22 +1464,40 @@ const ServerApi=(()=>{
  }
  // #3105 내 재생목록(prefs.playlists). 고치는 일(change)은 목록을 받아 새 목록을 돌려주는 함수다.
  // 다른 기기가 먼저 저장했으면 새로 읽은 목록 위에 같은 일을 다시 한다. 트리 저장과도 한 줄로 선다(저장 번호 하나를 함께 쓴다).
- async function playlists(){await ready();return JSON.parse(JSON.stringify(doc?.prefs?.playlists??[]))}
- function changePlaylists(change){const job=changing.then(()=>putPlaylists(change));changing=job.then(()=>{},()=>{});return job}
- async function putPlaylists(change){
-  await ready();const d=await domainReady();
+ async function playlists(){await ready();return copyOf(doc?.prefs?.playlists??[])}
+ const inTurn=work=>{const job=changing.then(work);changing=job.then(()=>{},()=>{});return job};
+ const changePlaylists=change=>inTurn(()=>putPref('playlists',[],change));
+ // 설정 칸 하나를 고친다. none 은 비었을 때의 값이고, 비면 그 칸을 두지 않는다.
+ async function putPref(key,none,change,silent=false){
+  await ready();const d=await domainReady(),empty=v=>JSON.stringify(v)===JSON.stringify(none);
   for(let turn=0;;turn++){
-   const next=change(JSON.parse(JSON.stringify(doc.prefs?.playlists??[]))),prefs={...(doc.prefs||{})};
-   if(next.length)prefs.playlists=next;else delete prefs.playlists;
-   if(JSON.stringify(prefs.playlists??[])===JSON.stringify(doc.prefs?.playlists??[]))return next;
+   const was=doc.prefs?.[key]??none,next=change(copyOf(was)),prefs={...(doc.prefs||{})};
+   if(empty(next))delete prefs[key];else prefs[key]=next;
+   if(JSON.stringify(next)===JSON.stringify(was))return next;
    // 서버와 같은 정리를 먼저 돌려, 말없이 버려질 크기면 보내지 않는다.
-   if(next.length&&JSON.stringify(d.normalizePrefs(prefs).playlists)!==JSON.stringify(next))throw Object.assign(fail(413),{code:'playlists_full'});
+   if(!empty(next)&&JSON.stringify(d.normalizePrefs(prefs)[key])!==JSON.stringify(next))throw Object.assign(fail(413),{code:key+'_full'});
    try{
-    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert:[],remove:[]},prefs}});
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert:[],remove:[]},prefs},silent});
     wrote++;doc.revision=got.revision;doc.prefs=prefs;return next
    }catch(e){if(turn<3&&e.status===409&&e.code==='revision_conflict'){await load();continue}throw e}
   }
  }
+ // #3183 내 취향(prefs.taste). 읽기는 이미 받은 작업 공간에서 바로 한다. silent: 화면 뒤에서 옮기는 것.
+ const tasteNow=()=>me&&doc?.prefs?.taste?copyOf(doc.prefs.taste):null;
+ const changeTaste=(change,{silent=false}={})=>inTurn(()=>putPref('taste',{},change,silent));
+ // #3183 책장의 차례 = 4.1 책장과 같은 트리 차례. 따로 저장하지 않는다. 그사이 생긴 트리는 뒤에 붙는다.
+ const shelfOrder=()=>(doc?.trees||[]).map(t=>t.id);
+ const saveShelfOrder=ids=>inTurn(async()=>{
+  await ready();
+  for(let turn=0;;turn++){
+   const have=shelfOrder(),first=[...new Set(ids)].filter(id=>have.includes(id)),treeOrder=[...first,...have.filter(id=>!first.includes(id))];
+   if(sameOrder(have,treeOrder))return treeOrder;
+   try{
+    const got=await http('/api/workspace',{method:'PATCH',body:{expectedRevision:doc.revision,clientKey:clientKey(),expectedSubject:doc.subject,trees:{upsert:[],remove:[]},treeOrder}});
+    wrote++;doc.revision=got.revision;doc.trees=treeOrder.map(id=>doc.trees.find(t=>t.id===id));return treeOrder
+   }catch(e){if(turn<3&&e.status===409&&e.code==='revision_conflict'){await load();continue}throw e}
+  }
+ });
  // #3021 7번: 매칭에 쓸 내 트리 목록 — 서버 공개 상태(visibility)를 기준으로 공개한 트리만 open:true 로 알려 준다.
  async function matchTrees(){
   await ready();
@@ -1577,7 +1595,7 @@ const ServerApi=(()=>{
   for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
   return out
  }
- return Object.freeze({call,probe,agreement,agree,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ return Object.freeze({call,probe,agreement,agree,tasteNow,changeTaste,shelfOrder,saveShelfOrder,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,
