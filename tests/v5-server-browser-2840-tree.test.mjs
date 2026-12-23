@@ -1964,3 +1964,73 @@ test('#3135 댓글 삭제 되돌리기: 트리·릴에서 [되돌리기], 되돌
   assert.equal(await p.locator('#rlPanel .community-comment-undo button').isEnabled(), true, '릴 되돌리기 실패 뒤 다시 누를 수 있다');
   assert.deepEqual(dev.errors, [], '화면 오류 0');
 });
+
+// #3135: 마지막 순간 옮기기 전 확인(되돌릴 수 없는 트리 소실) · 옮기기 되돌리기에서 순서 복원 실패를 알린다(5·5.1).
+test('#3135 마지막 순간 옮기기 확인과 되돌리기 순서 실패 안내(5.1·5)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  let undoMode = false, undoPatches = 0;
+  const server = await startV5Server({
+    root: SITE,
+    fail: (path, method) => {
+      if (path === '/api/workspace' && method === 'PATCH' && undoMode) { undoPatches += 1; if (undoPatches === 2) return 500; }
+      return 0;
+    }
+  });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const makePair = (dev, label, count) => dev.p.evaluate(async ({ label, count }) => {
+    const one = (p, n) => ({ momentKey: p + '-moment-000' + n, id: 'dQw4w9WgXcQ', start: n * 10, hit: n * 10 + 1, end: n * 10 + 5, whole: false, out: false, note: p + ' 순간 ' + n, memo: '', shape: '하트', vertical: false, videoTitle: '영상' });
+    const src = await account.save({ name: label + ' 출발', skin: 'mind', moments: Array.from({ length: count }, (_, i) => one('sv', i + 1)) });
+    const dst = await account.save({ name: label + ' 도착', skin: 'mind', moments: [one('dv', 1)] });
+    return { src: src.key, dst: dst.key, keys: Array.from({ length: count }, (_, i) => 'sv-moment-000' + (i + 1)) };
+  }, { label, count });
+  const workspace = async () => (await server.workspace('subject-a')).doc;
+  for (const base of ['/v51', '/v5']) {
+    const dev = await device(browser, server.origin, { width: 1280 }), { p } = dev;
+    // 1) 마지막 순간: 옮기기 전에 묻는다. 취소하면 아무것도 바뀌지 않고, 확인하면 옮긴다.
+    const last = await makePair(dev, base === '/v51' ? '51 마지막' : '5 마지막', 1);
+    await dev.go(base + '/tree?t=' + last.src);
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 1', null, { timeout: 20000 });
+    const moveTo = async (targetName) => {
+      await p.locator('#seeMenu').click();
+      await p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
+      await p.waitForFunction((name) => [...document.querySelectorAll('#momentMenu button')].some((b) => b.textContent === name), targetName, { timeout: 20000 });
+      await p.locator('#momentMenu button', { hasText: targetName }).click();
+    };
+    await moveTo(last.dst ? (base === '/v51' ? '51 마지막 도착' : '5 마지막 도착') : '');
+    await p.waitForFunction(() => document.getElementById('ask')?.open, null, { timeout: 8000 });
+    assert.match(await p.locator('#askText').textContent(), /마지막 순간.*사라져요/, base + ': 마지막 순간 소실을 묻는다');
+    assert.equal((await workspace()).trees.some((x) => x.id === last.src), true, base + ': 취소 전에는 출발 트리가 남아 있다');
+    await p.locator('#askNo').click();
+    await p.waitForFunction(() => !document.getElementById('ask').open);
+    await p.waitForTimeout(250);
+    assert.equal((await workspace()).trees.some((x) => x.id === last.src), true, base + ': 취소하면 출발 트리가 그대로다');
+    assert.equal(await p.evaluate(() => TreePage.tree.key), last.src, base + ': 취소하면 화면도 그대로');
+    await moveTo(base === '/v51' ? '51 마지막 도착' : '5 마지막 도착');
+    await p.waitForFunction(() => document.getElementById('ask')?.open, null, { timeout: 8000 });
+    await p.locator('#askYes').click();
+    await p.waitForFunction((id) => new URLSearchParams(location.search).get('t') === id, last.dst, { timeout: 15000 });
+    const afterLast = (await workspace()).trees;
+    assert.equal(afterLast.some((x) => x.id === last.src), false, base + ': 확인하면 마지막 순간 트리가 사라진다');
+    assert.equal(afterLast.find((x) => x.id === last.dst).moments.length, 2, base + ': 확인하면 도착 트리에 옮겨진다');
+
+    // 2) 되돌리기에서 순서를 되돌리지 못하면 조용히 넘기지 않고 알린다.
+    const undo = await makePair(dev, base === '/v51' ? '51 되돌림' : '5 되돌림', 3);
+    await dev.go(base + '/tree?t=' + undo.src);
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.getElementById('seeAt').textContent === '1 / 3', null, { timeout: 20000 });
+    await p.locator('#seeNext').click();
+    await p.waitForFunction(() => document.getElementById('seeAt').textContent === '2 / 3', null, { timeout: 10000 });
+    await moveTo(base === '/v51' ? '51 되돌림 도착' : '5 되돌림 도착');
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && TreePage.tree.moments.length === 2, null, { timeout: 15000 });
+    await p.waitForFunction(() => document.getElementById('toast').textContent.includes('옮겼어요'), null, { timeout: 8000 });
+    undoMode = true; undoPatches = 0;
+    await p.locator('#toast button').click();
+    await p.waitForFunction(() => document.getElementById('toast').textContent.includes('원래 순서로 되돌리지 못했어요'), null, { timeout: 15000 });
+    undoMode = false;
+    const localOrder = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
+    const serverOrder = (await workspace()).trees.find((x) => x.id === undo.src).moments.map((m) => m.id);
+    assert.deepEqual(localOrder, [undo.keys[0], undo.keys[2], undo.keys[1]], base + ': 순서 복원 실패를 화면 순서에도 사실대로 반영');
+    assert.deepEqual(serverOrder, localOrder, base + ': 서버 순서와 화면 순서가 같다');
+    assert.deepEqual(dev.errors, [], base + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+});

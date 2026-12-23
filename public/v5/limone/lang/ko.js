@@ -1176,6 +1176,7 @@ globalThis.LANG={
  "movedToX":"「{x}」로 옮겼어요",
  "memoKeptAside":"메모는 나만 볼 수 있게 원래 트리에 떼어 두었어요",
  "couldntUndo":"되돌리지 못했어요",
+ "couldntRestoreOrder":"순간은 돌아왔지만 원래 순서로 되돌리지 못했어요",
  "atPosition":"{a} / {b} — 번호로 가기",
  "translateView":"번역 보기",
  "translating":"번역하고 있어요…",
