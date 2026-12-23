@@ -27,7 +27,7 @@ function fakeElement(extra = {}) {
   return Object.assign(node, extra);
 }
 
-function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer = null, discoverAnswer = false, visibility = 'public', activeShare = false, listWait = null, revokeAnswer = null } = {}) {
+function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer = null, discoverAnswer = false, visibility = 'public', activeShare = false, shareRows = null, listWait = null, revokeAnswer = null } = {}) {
   const saved = {window: globalThis.window, document: globalThis.document, location: globalThis.location, addEventListener: globalThis.addEventListener, confirm: globalThis.confirm, LT41Confirm: globalThis.LT41Confirm};
   for (const key of ['window', 'document', 'location', 'addEventListener', 'confirm']) delete globalThis[key];
   const els = {};
@@ -55,7 +55,7 @@ function shareHarness({ confirmAnswer = true, clipboard = null, visibilityAnswer
   const shareApi = {
     preview: async payload => { requests.push(['preview', payload]); return {ok: true, preview: {previewToken: 'tok-1', tree: {title: '윤슬', moments: [{title: '첫 순간', emotion: '설렘', date: '2026-11-01'}]}}}; },
     create: async payload => { requests.push(['create', payload]); return {ok: true, share: {id: 'share-1', view: 'book'}, treeId: 'tree1', visibility: 'private', discover: discoverAnswer}; },
-    list: async () => { if(listWait)await listWait; return {ok: true, shares: activeShare ? [{id: 'share-1', treeId: 'tree1', status: 'active', view: 'book', createdAt: '2026-11-12T09:00:00Z', discoverable: false}] : []}; },
+    list: async () => { if(listWait)await listWait; return {ok: true, shares: shareRows ?? (activeShare ? [{id: 'share-1', treeId: 'tree1', status: 'active', view: 'book', createdAt: '2026-11-12T09:00:00Z', discoverable: false}] : [])}; },
     setDiscoverable: async (id, next) => { requests.push(['discoverable', id, next]); return {ok: true}; },
     setTreeVisibility: async (treeId, nextVisibility) => { requests.push(['visibility', treeId, nextVisibility]); return visibilityAnswer ?? {ok: true}; },
     getTreeVisibility: async () => { visibilityReads += 1; return {ok: true, visibility}; },
@@ -218,6 +218,52 @@ test('둘러보기 소개 스위치: 고른 값은 discover PUT으로 저장되�
     assert.equal(h.els['share-disc-on'].getAttribute('aria-checked'), 'true');
     assert.equal(h.els['share-disc-off'].getAttribute('aria-checked'), 'false');
     assert.match(h.els['share-feedback'].textContent, /둘러보기에 소개했어요/);
+  } finally { h.restore(); }
+});
+
+function buttonsNamed(node, name, found = []) {
+  if (!node || typeof node !== 'object') return found;
+  if (node.textContent === name && typeof node.onclick === 'function') found.push(node);
+  for (const child of node.children || []) buttonsNamed(child, name, found);
+  return found;
+}
+
+test('#3063 4.1 공유창은 영상만 링크를 지금 주소로 다시 쓰지 않는다', async () => {
+  const video = { id: 'video-link-0001', treeId: 'tree1', status: 'active', view: 'book', mode: 'video', createdAt: '2026-12-23T09:00:00Z' };
+  const memo = { id: 'memo-link-0001', treeId: 'tree1', status: 'active', view: 'book', createdAt: '2026-11-01T00:00:00Z' };
+  const only = shareHarness({ shareRows: [video] });
+  try {
+    await only.messages.openSharePanel();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(only.els['share-current'].hidden, true, '영상만 링크는 지금 주소가 아니다');
+    assert.equal((only.els['share-current-url'] && only.els['share-current-url'].textContent) || '', '');
+    assert.equal(only.els['share-steps'].hidden, false, '메모 링크를 새로 만드는 단계가 나온다');
+    assert.equal(only.els['share-form'].hidden, false);
+    const revoke = buttonsNamed(only.els['share-list'], '공유 취소');
+    assert.equal(revoke.length, 1, '영상만 링크는 목록에 남아 그 주소만 취소한다');
+    await revoke[0].onclick();
+    assert.deepEqual(only.requests.filter(row => row[0] === 'revoke'), [['revoke', video.id]]);
+  } finally { only.restore(); }
+
+  const both = shareHarness({ shareRows: [video, memo] });
+  try {
+    await both.messages.openSharePanel();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(both.els['share-current'].hidden, false);
+    assert.equal(both.els['share-current-url'].textContent, 'https://lovetree-4-0.pages.dev/t/memo-link-0001', '더 최근의 영상만 링크가 있어도 지금 주소는 메모 링크다');
+    assert.equal(both.els['share-steps'].hidden, true);
+  } finally { both.restore(); }
+});
+
+test('#3063 4.1 비공개 트리를 공개할 때 영상만 링크를 메모 링크로 복사하지 않는다', async () => {
+  const copied = [];
+  const video = { id: 'video-link-0001', treeId: 'tree1', status: 'active', view: 'book', mode: 'video', createdAt: '2026-12-23T09:00:00Z' };
+  const h = shareHarness({ visibility: 'private', shareRows: [video], clipboard: { writeText: async text => { copied.push(text); } } });
+  try {
+    await h.messages.openSharePanel();
+    assert.deepEqual(h.requests.filter(row => row[0] === 'visibility'), [['visibility', 'tree1', 'public']]);
+    assert.deepEqual(copied, [], '영상만 링크를 복사하지 않는다');
+    assert.match(h.els['share-feedback'].textContent, /미리보고 링크를 만들면/);
   } finally { h.restore(); }
 });
 
