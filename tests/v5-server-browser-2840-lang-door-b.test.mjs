@@ -9,7 +9,6 @@ import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, 
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
-
 test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답에 없음·머리줄 공유·만지는 소리·여섯 말(1366·390)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
@@ -88,8 +87,37 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   await dev.p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
   await dev.p.locator('#askYes').click();
   await dev.p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.getElementById('shareMemoOpen') && !document.getElementById('shareMemoOpen').hidden && document.getElementById('shareBare').hidden, null, { timeout: 20000 });
-  const published = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.text());
+  const shown = await dev.p.evaluate(() => ({ id: Share.shareId, url: Share.pack()?.url || '', shownUrl: Share.url, pic: document.getElementById('sharePic').src }));
+  assert.ok(shown.id && shown.id !== wide.shareId, '확인하면 메모 링크가 새로 생긴다(처음 영상만 링크와 다르다)');
+  const nowShareId = shown.id;
+  assert.ok(shown.url.includes(nowShareId) && !shown.url.includes(wide.shareId), '보여 주는 주소가 새 메모 링크다: ' + shown.url);
+  assert.equal(shown.shownUrl, shown.url, '공유창이 쓰는 주소도 새 메모 링크다');
+  assert.ok(shown.pic.startsWith('data:image/jpeg'), '새 메모 링크의 그림이 있다');
+  const videoAfter = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.text());
+  assert.equal(videoAfter.includes(secret), false, '처음의 영상만 링크에는 확인 뒤에도 메모가 없다');
+  const nowState = await fetch(server.origin + '/api/v5/share-state?shareId=' + encodeURIComponent(nowShareId)).then((r) => r.json());
+  assert.equal(nowState.shareState && nowState.shareState.bare, false, '새 메모 링크의 공유 상태는 메모도 함께다');
+  const published = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(nowShareId)).then((r) => r.text());
   assert.equal(published.includes(secret), true, '확인하면 받는 사람 응답에 메모가 있다');
+  // 확인한 직후 복사·각 앱 링크도 모두 새 메모 링크다.
+  await dev.p.evaluate(() => { window.__opened = []; window.__copy = ''; window.__shared = null; });
+  for (const kind of ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line']) await dev.p.locator('[data-share="' + kind + '"]').click();
+  const memoOut = await dev.p.evaluate(() => ({ opened: window.__opened, copy: window.__copy, shared: window.__shared, pack: Share.pack(), pic: document.getElementById('sharePic').src }));
+  assert.ok(memoOut.pack.url.includes(nowShareId) && !memoOut.pack.url.includes(wide.shareId), '확인 뒤 복사·앱 주소가 새 메모 링크다: ' + memoOut.pack.url);
+  assert.ok(memoOut.copy.includes(nowShareId) && !memoOut.copy.includes(wide.shareId), '확인 뒤 복사한 글이 새 메모 링크다');
+  assert.ok(memoOut.opened.length >= 5 && memoOut.opened.every((u) => u.includes(encodeURIComponent(nowShareId)) && !u.includes(encodeURIComponent(wide.shareId))), '확인 뒤 각 앱으로 보내는 주소가 새 메모 링크다');
+  assert.equal(memoOut.shared, null, '넓은 화면 카카오톡은 기기 공유 창을 열지 않는다');
+  assert.ok(memoOut.pic.startsWith('data:image/jpeg'), '확인 뒤 그림도 새 메모 링크 상태로 그려진다');
+  await dev.p.evaluate(() => {
+    window.__downloads = []; window.__copy = '';
+    HTMLAnchorElement.prototype.click = function () { window.__downloads.push({ href: this.href, download: this.download }); };
+  });
+  await dev.p.locator('#shareSave').click();
+  await dev.p.waitForFunction(() => (window.__copy || '').includes(Share.shareId), null, { timeout: 5000 });
+  const savedImage = await dev.p.evaluate(() => ({ copy: window.__copy, downloads: window.__downloads }));
+  assert.ok(savedImage.downloads.length === 1 && savedImage.downloads[0].href.startsWith('blob:'), '그림 저장이 한 장 내려받는다');
+  assert.ok(savedImage.copy.includes(nowShareId) && !savedImage.copy.includes(wide.shareId), '그림 저장이 함께 복사한 주소도 새 메모 링크다');
+  await dev.p.evaluate(() => { window.__opened = []; window.__copy = ''; window.__shared = null; });
   const seeMemo = async (p, secret, want) => {
     await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree, null, { timeout: 20000 });
     await p.evaluate(() => document.querySelector('#say [data-strip=memo]')?.click());
@@ -100,25 +128,27 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
     }, { secret, want }, { timeout: 10000 });
   };
   const other = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
-  await other.go('/v51/tree?t=' + encodeURIComponent(wide.shareId));
+  await other.go('/v51/tree?t=' + encodeURIComponent(nowShareId));
   await seeMemo(other.p, secret, true);
   await other.ctx.close();
   const guest = await page(browser, server.origin, { width: 1366 });
-  await guest.go('/v51/tree?t=' + encodeURIComponent(wide.shareId));
+  await guest.go('/v51/tree?t=' + encodeURIComponent(nowShareId));
   await seeMemo(guest.p, secret, true);
   await dev.p.locator('#shareMemoOff').click();
   await dev.p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && !document.getElementById('shareBare').hidden && document.querySelector('#shareBare button[value=bare]').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
-  const hiddenAgain = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.text());
+  const hiddenAgain = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(nowShareId)).then((r) => r.text());
   assert.equal(hiddenAgain.includes(secret), false, '메모 공개를 끄면 응답에 메모가 없다');
-  await guest.go('/v51/tree?t=' + encodeURIComponent(wide.shareId));
+  await guest.go('/v51/tree?t=' + encodeURIComponent(nowShareId));
   await seeMemo(guest.p, secret, false);
   await guest.ctx.close();
   await dev.p.evaluate(() => { window.__opened = []; window.__copy = ''; window.__shared = null; });
   for (const kind of ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line']) await dev.p.locator('[data-share="' + kind + '"]').click();
   const outs = await dev.p.evaluate(() => ({ opened: window.__opened, copy: window.__copy, shared: window.__shared, pack: Share.pack() }));
   assert.equal(outs.copy, outs.pack.title + '\n' + outs.pack.url, '복사한 것은 한마디와 공유 주소뿐이다');
+  assert.ok(outs.pack.url.includes(wide.shareId) && !outs.pack.url.includes(nowShareId), '메모를 끄면 복사·앱 주소가 다시 영상만 링크다: ' + outs.pack.url);
   assert.equal(outs.shared, null, '넓은 화면 카카오톡은 기기 공유 창을 열지 않는다');
   const joined = outs.opened.join('\n');
+  assert.ok(joined.includes(encodeURIComponent(wide.shareId)) && !joined.includes(encodeURIComponent(nowShareId)), '메모를 끄면 앱 주소도 다시 영상만 링크다');
   assert.equal(joined.includes(secret), false, '바깥 주소에 메모가 없다');
   assert.ok(outs.opened.some((u) => u.startsWith('https://x.com/intent/post?') && u.includes(encodeURIComponent(outs.pack.url)) && u.includes(encodeURIComponent(outs.pack.title))), '엑스 주소');
   assert.ok(outs.opened.some((u) => u.startsWith('https://t.me/share/url?') && u.includes(encodeURIComponent(outs.pack.url)) && u.includes(encodeURIComponent(outs.pack.title))), '텔레그램 주소');

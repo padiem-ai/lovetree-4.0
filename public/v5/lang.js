@@ -316,6 +316,8 @@ const Ver=(()=>{
     const v=verOf(a),to=href(v);a.href=to;
     if(v!==cur()&&(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey))return;
     e.preventDefault();
+    // #3115: 판 고르기에서 직접 고른 판을 이 브라우저에 기억한다(다음 '/' 진입 때 그 판).
+    try{localStorage.setItem('lt72.ver',v)}catch{}
     const d=document.getElementById('verSheet');if(d&&d.open)d.close();
     if(v!==cur())leave(to)
   },true);
