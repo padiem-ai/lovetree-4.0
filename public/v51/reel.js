@@ -227,7 +227,9 @@ const Reel=(()=>{
      clearReelFail();
      if(to)range=to;else if(!keep)range={kind:'all'};
      pour();if(keep){const i=list.findIndex(x=>x.m.momentKey===keep.m.momentKey);if(i>=0){if(range.kind==='all'){const [x]=list.splice(i,1);list.unshift(x);at=0}else at=i}}
-     show(at)
+     const pend=typeof Safe==='object'&&typeof Safe.pending==='function'?Safe.pending():null;
+     const want=pend&&(pend.kind==='moment'||pend.kind==='comment')&&pend.shareId&&pend.momentId?list.findIndex(x=>x.t.key===pend.shareId&&x.m.momentKey===pend.momentId):-1;
+     show(want>=0?want:at)
    },
    person(owner){const label=owner.startsWith('lemon:')?names[LEMONS.indexOf(owner.slice(6))]:owner;LT.go('/reel',{range:{kind:'who',key:owner,label}})},
    name:owner=>owner.startsWith('lemon:')?names[LEMONS.indexOf(owner.slice(6))]:owner,
