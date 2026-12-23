@@ -6,7 +6,8 @@
 .calendar .torn-pile{position:relative;right:auto;bottom:auto;flex:none;width:60px;min-height:44px}.calendar .torn-pile.none{display:none}
 .tearing :is(.tear,.untear){opacity:0}
 .leafday b.calHead{font-size:clamp(17px,2.6cqw,30px);line-height:1.15;text-align:center}
-.leafday small.calWhen{margin-top:-4px;font-size:clamp(13px,1.8cqw,19px);font-weight:700;color:#d9576b;letter-spacing:-.03em}
+.leafday small.calDate{margin-top:-8px;font-size:clamp(12px,1.5cqw,15px);font-weight:600;color:#6b5b4a;letter-spacing:-.03em}
+.leafday small.calWhen{margin-top:-6px;font-size:clamp(13px,1.8cqw,19px);font-weight:700;color:#b23c52;letter-spacing:-.03em}
 /* 달 칸 */
 .calMonth{box-sizing:border-box;width:clamp(332px,40cqw,392px);padding:12px;border-radius:16px;background:#fffefa;box-shadow:0 5px #e9dfd5,0 18px 32px #5f451730;color:#3a3024;font-variant-numeric:tabular-nums}
 .cmTop{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;margin-bottom:4px}
@@ -40,7 +41,7 @@ button.dday{display:inline-flex;align-items:center;gap:6px;min-height:44px;paddi
  .calendar.small .canvas{grid-template:"pad month" auto "pad keys" auto/auto auto;gap:6px 14px;padding:0;overflow:hidden}
  .calendar.small .pad{width:min(52cqw,190px)}.calendar.small .calMonth{width:auto;padding:0;background:none;box-shadow:none;align-self:end}.calendar.small :is(.cmGrid,.cmNav){display:none}.calendar.small .cmTop{justify-content:center;margin:0}
  .calendar.small .calKeys{flex-direction:column;gap:6px;align-self:start}.calendar.small .torn-pile{display:none}.calendar.small :is(.tear,.untear){padding:0 12px;font-size:13px}
- .calendar.small .leafday b.calHead{font-size:15px}.calendar.small .leafday>.slip{font-size:12px;padding:3px 8px}
+ .calendar.small .leafday b.calHead{font-size:15px}.calendar.small .leafday small.calDate{font-size:11px;margin-top:-4px}.calendar.small .leafday small.calWhen{font-size:12px;margin-top:-4px}.calendar.small .leafday>.slip{font-size:12px;padding:3px 8px}
  .calendar.small .loveMenu{left:auto;right:0;flex-direction:column}
  .calendar.full .canvas{padding:18px 0 76px}      /* 왼쪽 아래 댓글 · 메모 단추 자리 */
 }

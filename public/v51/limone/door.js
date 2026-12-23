@@ -164,7 +164,7 @@ function grow(){
  wide=room.clientWidth;grown.el.classList.toggle('calm',same);
  views[skin](grown.el,Object.assign(grown.tree,tree(t,skin)),{selected:at,onPick:k=>reel(cur,k),hold(){}})
 }
-new IntersectionObserver(([e],me)=>{if(e.isIntersecting&&!near){near=true;me.disconnect();grow()}},{root:host,rootMargin:'400px'}).observe($('#growing'));
+new IntersectionObserver((entries,me)=>{if(entries.some(e=>e.isIntersecting)&&!near){near=true;me.disconnect();grow()}},{root:host,rootMargin:'400px'}).observe($('#growing'));
 new ResizeObserver(()=>{const w=$('#growing').clientWidth;if(near&&w&&Math.abs(w-wide)>8){grown=null;grow()}}).observe($('#growing'));
 function start(){
  film??=makePlayer(slot,{quiet:()=>!sound,state(){},tick(){bad=0},end:next,fail(){film.drop();if(++bad<5&&awake)next();else stuck(true)}});
@@ -179,8 +179,8 @@ $('#prior').onclick=()=>reel(cur-1);$('#after').onclick=()=>reel(cur+1);$('#reel
 const free=()=>!host.hidden&&!Composer.on&&!Arcade.on&&!document.hidden&&!document.querySelector('dialog[open]');
 function wake(){if(awake||!seen||!free())return;awake=true;if(film?.on&&film.ready)film.resume();else start()}
 function rest(){awake=false;film?.pause()}
-// 위쪽 메뉴에 가려지지 않고 다 보일 때만 튼다.
-new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.9;if(seen)wake();else rest()},{root:host,rootMargin:'-66px 0px 0px 0px',threshold:[0,.5,.9,1]}).observe(slot);
+// 위쪽 메뉴에 가려지지 않고 다 보일 때만 튼다. 기록 여러 개가 한 콜백에 묶여 올 수 있으니 마지막(지금) 기록으로 본다.
+new IntersectionObserver(entries=>{seen=entries[entries.length-1].intersectionRatio>=.9;if(seen)wake();else rest()},{root:host,rootMargin:'-66px 0px 0px 0px',threshold:[0,.5,.9,1]}).observe(slot);
 document.addEventListener('visibilitychange',()=>document.hidden?rest():wake());
 
 // ---------- 놀이 ----------

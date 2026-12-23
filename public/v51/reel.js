@@ -102,7 +102,7 @@ const Reel=(()=>{
  }
  // 낮은 가로 화면에서는 판이 영상 옆 칸을 다 쓴다(calm.css).
  const side=matchMedia('(max-height:600px) and (orientation:landscape) and (min-width:560px)');
- function fit(){if(!panel.hidden)panel.style.height=side.matches?'':card.getBoundingClientRect().bottom-$('rlSlot').getBoundingClientRect().bottom-10+'px'}
+ function fit(){if(!panel.hidden){const r=card.getBoundingClientRect(),below=r.bottom-$('rlSlot').getBoundingClientRect().bottom-10;panel.style.height=side.matches?'':Math.min(r.height-16,Math.max(open==='talk'?340:0,below))+'px'}}
  addEventListener('resize',fit);
  const row=(text,f,small='',cls='')=>{const b=LT.button('row '+cls,'',f);b.append(LT.el('b','',text));if(small)b.append(LT.el('small','',small));return b};
  async function talk(){
@@ -110,7 +110,7 @@ const Reel=(()=>{
    input.id='rlSay';input.maxLength=1000;input.placeholder=T('comment');input.ariaLabel=T('comment');input.autocomplete='off';input.readOnly=!Store.nick;input.onclick=()=>{if(!Store.nick)enter()};
    form.append(input,LT.el('button','yes small',T('post2')));if(!slide('talk',T('comment'),ul,form))return;
    const draw=rows=>{
-     ul.replaceChildren(...rows.slice().reverse().map(r=>{const li=LT.el('li');li.append(LT.el('b','',r.who),LT.el('p','',r.text));if(r.mine)li.append(LT.button('plain',T('delete'),async()=>{await account.uncomment(r.id);draw(await read())}));Safe.comment(li,{...r,momentId:x.m.momentKey},()=>Safe.shows(x.t,x.m)?read().then(draw).catch(()=>{}):gone());return li}));
+     ul.replaceChildren(...rows.slice().reverse().map(r=>{const li=LT.el('li');li.append(LT.el('b','',r.who),LT.el('p','',r.text));if(r.mine)li.append(LT.button('plain',T('delete'),async()=>{try{await account.uncomment(r.id);draw(await read());CommentUndo.show(panel,async()=>{await account.restoreComment(r.id);return {ok:true}},async()=>{if(open==='talk'){try{draw(await read())}catch{}}})}catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}}));Safe.comment(li,{...r,momentId:x.m.momentKey},()=>Safe.shows(x.t,x.m)?read().then(draw).catch(()=>{}):gone());return li}));
      if(!rows.length)ul.append(LT.el('li','nothing',T('noCommentsYet')));x.m.comments=rows.length;if(now()===x)act('talk',rows.length||'',T('comment'),open==='talk')
    },read=async()=>(await account.comments(x.t.key,x.m.momentKey)).filter(r=>!Safe.hidesComment(r.id));
    form.onsubmit=async e=>{e.preventDefault();if(!Store.nick){enter();return}const text=input.value.trim();if(!text)return;try{await account.comment(x.t.key,x.m.momentKey,text);if(input.value.trim()===text)input.value='';draw(await read())}catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}};
@@ -227,7 +227,9 @@ const Reel=(()=>{
      clearReelFail();
      if(to)range=to;else if(!keep)range={kind:'all'};
      pour();if(keep){const i=list.findIndex(x=>x.m.momentKey===keep.m.momentKey);if(i>=0){if(range.kind==='all'){const [x]=list.splice(i,1);list.unshift(x);at=0}else at=i}}
-     show(at)
+     const pend=typeof Safe==='object'&&typeof Safe.pending==='function'?Safe.pending():null;
+     const want=pend&&(pend.kind==='moment'||pend.kind==='comment')&&pend.shareId&&pend.momentId?list.findIndex(x=>x.t.key===pend.shareId&&x.m.momentKey===pend.momentId):-1;
+     show(want>=0?want:at)
    },
    person(owner){const label=owner.startsWith('lemon:')?names[LEMONS.indexOf(owner.slice(6))]:owner;LT.go('/reel',{range:{kind:'who',key:owner,label}})},
    name:owner=>owner.startsWith('lemon:')?names[LEMONS.indexOf(owner.slice(6))]:owner,
