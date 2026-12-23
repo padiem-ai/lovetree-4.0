@@ -450,6 +450,7 @@ const TreePage=(()=>{
      box.append(LT.el('b','menuHead',T('thisMoment')));
      box.append(LT.button('menuItem',T('moveToOtherTree'),()=>{box.dataset.mode='';treeChooser()}));
      if(tree.moments.length>1)box.append(LT.button('menuItem',T('delete'),()=>{box.hidden=true;box.dataset.mode='';cutMoment()}));
+     if(tree.key)box.append(LT.button('menuItem',T('td_title'),()=>{box.hidden=true;box.dataset.mode='';void Tidy.open(tree.key)}));      // #3115
    }
    // #3063 v51 배치 2: 좁은 화면에서는 반복 · 섞기 · 소리를 이 안에 모은다. 켜졌는지는 ✓ 와 aria-pressed 로 알린다(tree51.css).
    if(more){
