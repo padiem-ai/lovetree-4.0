@@ -1,6 +1,6 @@
 {
   "_note": "5.1 로 갈라진 /v51/ 사본과 마지막으로 맞춘 /v5/ 파일 내용의 해시(sha256 앞 16자, 줄 끝 CRLF/LF 무시) 표. /v5/ 쪽 파일이 바뀌면 public/v51/ 사본에도 맞추거나 필요 없으면 이유를 적고 그 줄의 해시를 고치세요. 값이 v51-only 인 줄은 /v5/ 에 없는 5.1 전용 파일이다.",
-  "app.js": "6fad6d8c48b8fdf6",
+  "app.js": "93e78e47d9e70f4f",
   "ask.js": "v51-only",
   "ask51.css": "v51-only",
   "bring-model.mjs": "v51-only",

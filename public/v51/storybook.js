@@ -8,7 +8,7 @@ const Storybook=(()=>{
  const model=()=>import('/v51/storybook-model.mjs');
  const urlOf=id=>location.origin+'/v51/story?b='+encodeURIComponent(id);
  const day=t=>{const d=new Date(t);return Number.isFinite(d.getTime())?d.toLocaleDateString(document.documentElement.lang||'ko',{year:'numeric',month:'long',day:'numeric'}):''};
- const thumb=(id,cls='')=>{const i=LT.pic(el('img',cls),{id,thumb:true});i.alt='';return i};
+ const thumb=(src,cls='')=>{const m=src&&typeof src==='object'?src:{id:src,thumb:true};const i=LT.pic(el('img',cls),m);i.alt='';return i};
  const name=m=>m.title||T('sb_noTitle');
  const link=(cls,text,href)=>{const a=el('a',cls,text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a};
 
@@ -79,7 +79,7 @@ const Storybook=(()=>{
   LT.quiet();
   if(tree?.key)return void begin({key:tree.key,name:tree.name});
   const own=Store.trees.filter(t=>t.key&&t.mine!==false&&t.moments.length);
-  lay(make,'smTitle',T('sb_pickTree'),null,own.length?[row(own.map(t=>{const li=el('li'),b=button('sbTree','',()=>begin({key:t.key,name:t.name}));b.append(thumb(t.moments[0].id),el('b','',t.name),el('small','',T('momentsN',t.moments.length)));li.append(b);return li}))]:[say('sbSoft',T('sb_noTree'))],[button('line',T('sb_sentGo'),()=>sent())])
+  lay(make,'smTitle',T('sb_pickTree'),null,own.length?[row(own.map(t=>{const li=el('li'),b=button('sbTree','',()=>begin({key:t.key,name:t.name}));b.append(thumb(t.moments[0]),el('b','',t.name),el('small','',T('momentsN',t.moments.length)));li.append(b);return li}))]:[say('sbSoft',T('sb_noTree'))],[button('line',T('sb_sentGo'),()=>sent())])
  }
  const row=items=>{const ul=el('ul','sbList');ul.append(...items);return ul};
  // 화면의 트리가 아니라 서버에 저장된 것을 읽는다. 책은 서버에 있는 것으로 만들어지기 때문이다.

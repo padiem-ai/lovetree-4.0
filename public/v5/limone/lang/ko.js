@@ -600,6 +600,8 @@ globalThis.LANG={
  "play2":"재생",
  "liveComments":"흐르는 댓글",
  "watchOnYoutube":"유튜브에서 보기",
+ "openOriginalSite":"원본 사이트에서 보기",
+ "mediaFailed":"파일을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.",
  "more":"더 하기",
  "deleteThisMoment":"이 순간 지우기",
  "shuffle":"섞기",

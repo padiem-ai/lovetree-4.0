@@ -16,6 +16,10 @@ const Lovee=(()=>{
  const idOf=url=>/(?:\/vi(?:_webp)?\/|[?&]v=|shorts\/|embed\/|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(String(url||''))?.[1]||'';
  const live=()=>ServerApi.mode()==='server';
  function moment(it){
+   if(!VIDEO.test(it?.videoId||'')){
+    const raw=typeof it?.url==='string'?it.url.trim():'',safe=raw&&/^https?:\/\//i.test(raw)&&new URL(raw,'https://lovetree.invalid').pathname.startsWith('/api/media/')===false?raw:'',thumb=typeof it?.thumbnail==='string'&&/^https?:\/\//i.test(it.thumbnail)?it.thumbnail:'';
+    return {momentKey:String(it?.id),id:'',kind:String(it?.kind||'text'),url:safe,openUrl:safe,poster:thumb,start:0,hit:0,end:0,whole:true,note:String(it?.note||'').trim(),memo:'',videoTitle:String(it?.title||'').trim()}
+   }
    const s=Number.isInteger(it.startSeconds)?it.startSeconds:null,n=Number.isInteger(it.endSeconds)?it.endSeconds:null,whole=s===null&&n===null,start=whole?0:s??0;
    return {momentKey:String(it.id),id:it.videoId,start,hit:start,end:whole?0:n!==null&&n>start?n:start+60,whole,note:String(it.note||'').trim(),memo:'',videoTitle:String(it.title||'').trim()}
  }
@@ -27,7 +31,7 @@ const Lovee=(()=>{
    }
    const [p,feed]=await Promise.all([person(who),ask('/api/public/moments?orientation=all&limit=30&owner='+encodeURIComponent(who)).catch(()=>null)]);
    if(!p)return null;
-   const moments=(feed?.items||[]).filter(it=>VIDEO.test(it?.videoId||'')&&SHARE.test(it.shareId||'')&&(!it.owner?.handle||it.owner.handle.toLowerCase()===who.toLowerCase())).map(it=>({t:{key:it.shareId,name:String(it.treeTitle||''),who},m:moment(it)}));
+   const moments=(feed?.items||[]).filter(it=>SHARE.test(it?.shareId||'')&&(VIDEO.test(it?.videoId||'')||it?.kind)&&(!it.owner?.handle||it.owner.handle.toLowerCase()===who.toLowerCase())).map(it=>({t:{key:it.shareId,name:String(it.treeTitle||''),who},m:moment(it)}));
    const trees=(p.trees||[]).filter(t=>SHARE.test(t?.shareId||'')).map(t=>({key:t.shareId,name:t.title||t.subject||T('lovetree'),n:Number(t.momentCount)||0,id:idOf(t.cover?.thumbnailUrl)||moments.find(x=>x.t.key===t.shareId)?.m.id||''}));
    return {who:p.person.handle||who,fans:p.person.followerCount,count:p.person.treeCount,bio:p.person.bio||'',trees,moments,cut:!feed}
  }

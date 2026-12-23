@@ -92,7 +92,7 @@ const Detail=(()=>{
  let beat=0;
  setInterval(()=>{
    if(!open||!moves||document.hidden||reduced())return;beat++;let i=0;
-   for(const c of cards.values()){if(i++%4!==beat%4||c.hidden||c.classList.contains('on'))continue;const fl=c.querySelectorAll('.fl'),id=now.t.moments[+c.dataset.pick]?.id;c.step=((c.step||0)+1)%4;if(!c.step||!id){fl.forEach(f=>f.classList.remove('show'));continue}
+   for(const c of cards.values()){if(i++%4!==beat%4||c.hidden||c.classList.contains('on'))continue;const fl=c.querySelectorAll('.fl'),m=now.t.moments[+c.dataset.pick],id=m&&(!m.kind||m.kind==='youtube')?m.id:'';c.step=((c.step||0)+1)%4;if(!c.step||!id){fl.forEach(f=>f.classList.remove('show'));continue}
      const next=fl[c.step%2],old=fl[(c.step+1)%2];next.onload=()=>{if(next.naturalWidth>120){next.classList.add('show');old.classList.remove('show')}};const url='https://i.ytimg.com/vi/'+id+'/hq'+c.step+'.jpg';if(next.src===url)next.onload();else next.src=url}
  },430);
  function show(v){

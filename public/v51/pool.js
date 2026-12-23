@@ -20,7 +20,12 @@ const Pool=(()=>{
  // 한꺼번에 여섯까지만 묻는다.
  async function each(rows,fn,size=6){let i=0;await Promise.all(Array.from({length:Math.min(size,rows.length)},async()=>{while(i<rows.length)await fn(rows[i++])}))}
  const live=()=>ServerApi.mode()==='server';
+ const synth=key=>{let h=2166136261;for(let i=0;i<String(key).length;i++){h^=String(key).charCodeAt(i);h=Math.imul(h,16777619)}return 'n'+((h>>>0).toString(36).padStart(10,'0').slice(-10))};
  function moment(it){
+   if(!VIDEO.test(it?.videoId||'')){
+    const raw=typeof it?.url==='string'?it.url.trim():'',safe=raw&&/^https?:\/\//i.test(raw)&&new URL(raw,'https://lovetree.invalid').pathname.startsWith('/api/media/')===false?raw:'',thumb=typeof it?.thumbnail==='string'&&/^https?:\/\//i.test(it.thumbnail)?it.thumbnail:'';
+    return {momentKey:String(it?.id),id:synth(String(it?.id)),kind:String(it?.kind||'text'),url:safe,openUrl:safe,site:(()=>{try{return new URL(safe).hostname.replace(/^www\./,'')}catch{return ''}})(),poster:thumb,start:0,hit:0,end:0,whole:true,out:false,note:cut(it?.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it?.title,64),comments:0,likes:0,liked:false}
+   }
    const s=Number.isInteger(it.startSeconds)?it.startSeconds:null,n=Number.isInteger(it.endSeconds)?it.endSeconds:null,whole=s===null&&n===null,start=whole?0:s??0;
    return {momentKey:String(it.id),id:it.videoId,start,hit:start,end:whole?0:n!==null&&n>start?n:start+60,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false}
  }
@@ -28,7 +33,7 @@ const Pool=(()=>{
  function group(items){
    const by=new Map();
    for(const it of Array.isArray(items)?items:[]){
-     if(!VIDEO.test(it?.videoId||'')||!SHARE.test(it.shareId||''))continue;
+     if(!SHARE.test(it?.shareId||'')||(!VIDEO.test(it?.videoId||'')&&!it?.kind))continue;
      if(!by.has(it.shareId))by.set(it.shareId,{key:it.shareId,name:cut(it.treeTitle,64)||T('lovetree'),who:it.owner?.handle||'',characterId:'wave',moments:[]});
      const t=by.get(it.shareId),m=moment(it);if(!t.moments.some(x=>x.momentKey===m.momentKey)&&Safe.shows(t,m))t.moments.push(m)
    }

@@ -1,10 +1,10 @@
-import {esc} from '/v5/limone/views/kit.js';
+import {esc,mediaSrc,mediaKind,mediaPlaceholder} from '/v5/limone/views/kit.js';
 import {mount} from './common.js';
 import {calm,idOf,day,nameOf,show,focused,put,busyKeys,PLAY} from './leaf.js';
 // #3063: 서재에서 연 책 — 펼친 두 쪽(디자인 v7.3 openbook.js). 쪽 넘김 숫자(.82초 · 43% 에서 92도)는 원본 그대로다.
 //   왼쪽은 그 순간의 사진과 ▶, 오른쪽은 날짜 · 메모 · 이름. 전체 화면에서는 재생기가 왼쪽 쪽 안에 앉는다.
 export const TONES=['#a84f5d','#4265a8','#906b5a','#5d7664','#58728e','#8c6d83','#a06d59','#5e6b82'];
-const pic=m=>{const id=idOf(m);return id?'<img src="https://i.ytimg.com/vi/'+id+'/hqdefault.jpg" alt="" draggable="false">':''};
+const pic=m=>'<img src="'+esc(mediaSrc(m,true))+'" data-fb="'+esc(mediaPlaceholder(mediaKind(m)))+'" onerror="this.onerror=null;this.src=this.dataset.fb" alt="" draggable="false">';
 const leftOf=m=>'<span class="obPic'+(m.vertical?' tall':'')+'">'+pic(m)+'<i class="obTri">'+PLAY+'</i></span>';
 const rightOf=(m,i,n)=>'<small>'+esc([day(m.at),(i+1)+' / '+n].filter(Boolean).join(' · '))+'</small><p class="obMemo">'+esc(m.memo||m.label||'')+'</p>'+(m.memo||!m.label?'<span class="obVid">'+esc(nameOf(m,i))+'</span>':'');
 export function openbook(host,tree,o,back,tone=0){
