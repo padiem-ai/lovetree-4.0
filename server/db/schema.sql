@@ -1676,3 +1676,22 @@ CREATE TABLE IF NOT EXISTS lovetree_share_flow (
 );
 COMMENT ON TABLE lovetree_share_flow IS
   '공유로 온 흐름의 합계(#3135). 회원 번호, 이메일, IP, 브라우저 정보, 그 해시는 없다.';
+
+-- #3182 동의 기록(마이그레이션 agreements-261224 와 같은 내용). 더하기만 하고, 나이와 생년월일은 두지 않는다.
+CREATE TABLE IF NOT EXISTS lovetree_agreements (
+  agreement_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  terms_version text NOT NULL,
+  privacy_version text NOT NULL,
+  news boolean NOT NULL DEFAULT false,
+  age14 boolean NOT NULL,
+  agreed_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT lovetree_agreements_age14_check CHECK (age14),
+  CONSTRAINT lovetree_agreements_terms_check CHECK (char_length(terms_version) BETWEEN 1 AND 40),
+  CONSTRAINT lovetree_agreements_privacy_check CHECK (char_length(privacy_version) BETWEEN 1 AND 40)
+);
+CREATE INDEX IF NOT EXISTS lovetree_agreements_subject_idx
+  ON lovetree_agreements (product_id, subject_id, agreement_id DESC);
+COMMENT ON TABLE lovetree_agreements IS
+  '약관·처리방침·새 소식 받기 동의와 만 14세 이상 확인(#3182). 더하기만 한다. 나이, 생년월일, 이메일, IP 는 없다.';

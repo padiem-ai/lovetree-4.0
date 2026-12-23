@@ -42,6 +42,8 @@ const ServerApi=(()=>{
   return refreshing;
  }
  async function http(path,{method='GET',body,retry=true,headers={},silent=false}={}){
+  // #3182: 5.1 은 처음 담거나 쓰기 전에 약관 동의를 한 번 묻는다(/v51/agree.js). 5 에는 Agree 가 없어 그대로 지나간다.
+  if(globalThis.Agree&&!await globalThis.Agree.gate(path,{method,body,silent}))throw Object.assign(fail(503),{code:'agreement_needed'});
   const init={method,credentials:'same-origin',headers:{accept:'application/json',...headers}};
   if(body!==undefined){init.headers['content-type']='application/json';init.body=JSON.stringify(body)}
   let res;
@@ -65,7 +67,9 @@ const ServerApi=(()=>{
    const res=await fetch('/api/account',{credentials:'same-origin',headers:{accept:'application/json'},...(signal?{signal}:{})});
    const json=(res.headers.get('content-type')||'').includes('application/json');
    if(json&&[200,401,403].includes(res.status)){
-    mode='server';trouble='';me=res.status===200?await person():null;
+    mode='server';trouble='';
+    if(globalThis.Agree)globalThis.Agree.hint(res.status===200&&(await res.json().catch(()=>null))?.agreement===true);
+    me=res.status===200?await person():null;
     return true;
    }
    mode='none';
@@ -1432,6 +1436,9 @@ const ServerApi=(()=>{
   for(const [id,part] of parts){const n=Object.keys(part.moments).length;try{await sendExtras(id,keepExtras(id,part))}catch{unsent+=n}}
   return {rows,hidden,unsent}
  }
+ // #3182 약관 동의: 내 상태 읽기와 동의하기.
+ const agreement=()=>http('/api/agreement');
+ const agree=body=>http('/api/agreement',{method:'POST',body});
  // #3021 5번: 내 나라(계정 설정 prefs.country) 읽기·저장. 위치로는 절대 짐작하지 않고 사용자가 고른 값만 둔다.
  async function myCountry(){
   await ready();
@@ -1566,7 +1573,7 @@ const ServerApi=(()=>{
   for(const [k,m] of Object.entries(e?.moments||{}))if(out&&Number.isFinite(m?.put)){out.moments??={};out.moments[k]={...out.moments[k],put:m.put}}
   return out
  }
- return Object.freeze({call,probe,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
+ return Object.freeze({call,probe,agreement,agree,back,mode:()=>mode,subject:()=>doc?.subject||'',record,editRecord,removeRecord,trashList,trashAction,sweepTrash,treeTies,extrasNow,cachedExtras,trouble:()=>trouble,notifySanction,readTreeExtras,saveTreeExtras,importLocalExtras,readExtras,saveExtras,saveExtrasStrict,
   savePlayFull,playCounts,countPlay,room,roomPeek,shareState,saveShareState,shareTree,shareOf,savePlayVisibility,revokeShare,
 discoverList,discoverRead,discoverCreate,discoverUpdate,discoverRemove,discoverReact,handleInfo,setHandle,
   discoveries,discovery,saveDiscovery,removeDiscovery,reactDiscovery,discoveryCountries,

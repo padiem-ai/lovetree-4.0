@@ -399,7 +399,8 @@ const LT=(()=>{
    const back=account.back();
    if(back&&Store.nick){
      history.replaceState(null,'',back);
-     if(Store.draft())try{const s=await Store.plantDraft();if(route()==='/space')swap('/space');else swap(s.path,{at:s.at});opened(false);return}catch{toast(T('pleaseTryAgain'))}
+     if(Store.draft()&&globalThis.Agree?.on)show();      // #3182: 동의를 묻는 동안 뒤가 비어 있지 않게
+    if(Store.draft())try{const s=await Store.plantDraft();if(route()==='/space')swap('/space');else swap(s.path,{at:s.at});opened(false);return}catch{toast(T('pleaseTryAgain'))}
    }
    const raw=location.hash.replace(/=+$/,'');
    if(raw){
