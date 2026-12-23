@@ -231,7 +231,7 @@ test('#3063 영상만을 동시에 두 번 만들어도 살아 있는 링크는 
        WHERE product_id=$1 AND tree_id=$2 AND status='active' AND mode='video'`,
       [productId, treeId]
     );
-    assert.equal(rows.rows[0].n, 1);
+    assert.equal(rows[0].n, 1);
   } finally {
     await wipe(pool, productId);
     await pool.end();
