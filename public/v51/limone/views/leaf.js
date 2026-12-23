@@ -7,8 +7,11 @@ export const nameOf=(m,i)=>m.label||m.videoTitle||T('nthMoment',i+1);
 // 틀지 않고 그 순간으로 간다(틀던 영상은 멈춘다).
 export const show=m=>TreePage.show(m.momentKey);
 export const focused=host=>host.contains(host.getRootNode().activeElement);
-// 움직임을 줄인 화면에서는 보이기까지 한 박자 늦다 — 초점이 안 들어갔으면 다음 그림에서 한 번 더.
-export const put=el=>{if(!el)return;const go=()=>el.focus({preventScroll:true});go();if(el.getRootNode().activeElement!==el)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(el.isConnected&&!el.getRootNode().activeElement)go()}))};
+// 움직임을 줄인 화면에서는 부모부터 한 박자씩 늦게 보인다 — 그 사이 다른 데로 가지 않았으면 들어갈 때까지 몇 번 더 본다.
+export const put=el=>{
+ if(!el)return;const root=el.getRootNode(),was=root.activeElement;let left=8;
+ const go=()=>{if(!el.isConnected||root.activeElement&&root.activeElement!==was)return;el.focus({preventScroll:true});if(root.activeElement!==el&&left--)requestAnimationFrame(go)};go()
+};
 // 글을 쓰는 중이거나 가운데 창이 떠 있으면 글쇠를 듣지 않는다.
 export const busyKeys=e=>!!e.target.closest?.('input,textarea,[contenteditable=true]')||document.documentElement.classList.contains('popOn')||!!document.querySelector('dialog[open]');
 export const PLAY='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.500v15l13-7.500z"/></svg>',STOP='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
