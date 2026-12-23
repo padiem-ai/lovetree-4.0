@@ -1918,5 +1918,14 @@ globalThis.LANG={
  "taste_f_anime":"애니 · 게임",
  "taste_f_nature":"동물 · 자연",
  "taste_f_study":"공부 · AI",
- "taste_f_money":"투자 · 경제"
+ "taste_f_money":"투자 · 경제",
+ "ordName":"보는 순서",
+ "ord_put":"담은 차례대로",
+ "ord_day":"담은 날짜순",
+ "ord_feel":"느낌끼리 이어서",
+ "ordNow_put":"담은 차례",
+ "ordNow_day":"날짜순",
+ "ordNow_feel":"느낌끼리",
+ "feelPick":"느낌 고르기",
+ "triedNote":"바꿔 본 순서와 꾸밈은 나만 보이고 저장되지 않아요."
 };
