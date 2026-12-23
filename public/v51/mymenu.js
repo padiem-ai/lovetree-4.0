@@ -58,7 +58,7 @@ const Mine=(()=>{
    return [who,quick,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,'lang'),sound,typeof Safe!=='undefined'?li(T('sfBlockedTitle'),'','blocks'):null),
      card(news,li(T('howTo'),'','use'),to41,to5),...MyData.menu(),...Rights.menu(),...MyData.legal()]
   },
-  lang(){const c=card(...Lang.rows().map(b=>{b.type='button';b.className='mnLi mnPick';return b}));return [c]},
+  lang(){const c=card(...Lang.rows().map(b=>{const pick=b.onclick;b.type='button';b.className='mnLi mnPick';b.onclick=e=>{keep('lang');pick&&pick(e)};return b}));return [c]},
   blocks(){const c=card();Safe.blocked(c);return [c]},
   notice(){const c=card();Notices.fill(c);return [c]},
   use(){const count=rows=>T('useCount',{n:rows.flatMap(g=>g.ids).length});return [el('h3','mnG',T('useBasic')),card(...['useSave','useBring','useSee','useLook','useFeel','useShare','useAsk','useSafe','useMe'].map((said,i)=>{const k=said+'T';const x=el('details','mnFold'),s=el('summary'),ol=el('ol');s.append(el('b','',T(k)));ol.append(...T(said).split('|').map(t=>el('li','',t)));x.name='mnUse';x.open=!i;x.append(s,ol);return x})),el('h3','mnG',T('useMore')),card(li(T('plays'),count(plays()),'usePlay'),li(T('useShapeT'),count(shapes()),'useShape'))]},
@@ -73,20 +73,33 @@ const Mine=(()=>{
     c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
  const NAMES={main:'myMenu',lang:'language',blocks:'sfBlockedTitle',notice:'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT'};
- function draw(k,from=''){
+ // #3063: 화면을 옮겨 다녀도 보던 자리로 돌아오고, 언어를 바꿔 화면을 다시 그린 뒤에도 내 메뉴를 열어 둔 채 그 자리로 돌아온다.
+ const KEEP='lt51.mine',at={};let page='';
+ const keep=k=>{try{sessionStorage.setItem(KEEP,JSON.stringify({page:k,scroll:d.scrollTop}))}catch{}};
+ function draw(k,from='',scroll=null){
+   if(d.open&&page&&page!==k)at[page]=d.scrollTop;
    const head=el('header'),h=el('h2','',T(NAMES[k])),x=press('mnX','',shut,T('close'));h.id='mineTitle';x.innerHTML=icon('close');
    const back=k!=='main'&&press('mnBack','‹',()=>draw(PARENT[k]||'main',k),T('goBack'));if(back)head.append(back);head.append(h,x);
-   const body=el('div','mnBody');body.append(...PAGES[k]());d.replaceChildren(head,body);d.scrollTop=0;
-   if(d.open)(from&&body.querySelector('[data-to='+from+']')||back||x).focus()
+   const body=el('div','mnBody');body.append(...PAGES[k]());d.replaceChildren(head,body);page=k;d.scrollTop=scroll==null?(at[k]||0):scroll;
+   if(d.open){const f=from&&body.querySelector('[data-to='+from+']')||back||x;f?.focus({preventScroll:true})}
  }
  function open(){
    if(!Store.nick)return LT.login();
    LT.quiet();quick.hidden=false;draw('main');go.setAttribute('aria-expanded','true');if(!d.open)d.showModal()
  }
+ // 언어를 바꿔 화면이 다시 열리면, 적어 둔 자리로 내 메뉴를 다시 연다.
+ try{
+  const want=JSON.parse(sessionStorage.getItem(KEEP)||'null');
+  if(want&&want.page){sessionStorage.removeItem(KEEP);
+   // 앱이 첫 화면을 다 그린 뒤(up)에 연다 — 그 전에 열면 첫 화면 그리기가 닫아 버린다.
+   const again=()=>{if(!Store.nick||!document.documentElement.classList.contains('up'))return requestAnimationFrame(again);LT.quiet();quick.hidden=false;draw(want.page,want.from||'',want.scroll||0);go.setAttribute('aria-expanded','true');if(!d.open)d.showModal();if(want.page==='lang'){const on=d.querySelector('.mnBody button[aria-pressed=true]');on?.focus({preventScroll:true})}};
+   requestAnimationFrame(again)
+  }
+ }catch{}
  // 창을 닫으면 두 칸(#quickOut)은 숨은 채 창 안에 남는다.
  function off(){quick.hidden=true;go.setAttribute('aria-expanded','false')}
  function shut(){if(d.open)d.close();off()}
- d.addEventListener('close',off);
+ d.addEventListener('close',()=>{off();page='';for(const k of Object.keys(at))delete at[k]});
  let down=false;const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
  d.addEventListener('pointerdown',e=>{down=outside(e)});d.addEventListener('click',e=>{if(down&&outside(e))shut();down=false});
  return {open,shut,plays(f){plays=f},get on(){return d.open}}

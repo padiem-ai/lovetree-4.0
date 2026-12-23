@@ -4,7 +4,8 @@
 .siftTop,.siftLow{display:flex;align-items:center;gap:10px 16px;min-width:0}
 .siftLow[hidden],.siftDrop[hidden],.siftSay[hidden]{display:none}
 .siftFoot{display:flex;align-items:baseline;gap:4px 14px;min-width:0;padding:4px 0 2px}
-.siftSay{margin:0;font-size:14.5px;line-height:1.5;color:var(--soft);word-break:keep-all;overflow-wrap:anywhere}
+.siftSay{margin:0;font-size:14.5px;line-height:1.5;color:var(--soft);word-break:keep-all;overflow-wrap:anywhere}/* 기준 한 줄은 넓은 화면에서도 길게 늘어놓지 않는다 */
+:is(#moments,#treesPage,#loveesPage,#rankPage) .siftSay{max-width:72ch}
 #moments .mmSort.siftSort,#treesPage #trSort .swap.siftSort,#loveesPage #lvSort .swap.siftSort{display:flex;flex:none;gap:6px;padding:0;border:0;background:none;border-radius:0}
 #moments .siftSort button,#treesPage #trSort .siftSort button,#loveesPage #lvSort .siftSort button{height:44px;min-width:44px;padding:0 8px;border-radius:0;font-size:18px;font-weight:700;letter-spacing:-.04em;white-space:nowrap;color:var(--soft);background:none;outline-offset:-3px}
 #moments .siftSort button:first-child,#treesPage #trSort .siftSort button:first-child,#loveesPage #lvSort .siftSort button:first-child{padding-left:0;text-align:left}
@@ -114,8 +115,17 @@
 @media(min-width:1700px){
  #moments #mmGrid.cardGrid,#treesPage #trBody.cardGrid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
  .trLook.pins{columns:auto 270px}.trLook.map{grid-template-columns:minmax(0,1fr) 420px}
+ /* 홈과 순위: 읽는 글줄이 너무 길어지지 않게 줄을 1560 까지로 두고, 홈 카드는 여섯 칸으로 나눠 그림이 커지지 않게 한다 */
+ #flow>*,#rankPage .rkPage{max-width:1560px;margin-inline:auto}
+ #flow #laneForYou .cardGrid{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #flow .rail>:is(.treeCard,.momentCard,.unplantedCard){width:calc((1560px - 130px)/6)}
 }
-@media(min-width:2300px){#moments #mmGrid.cardGrid,#treesPage #trBody.cardGrid{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}}
+@media(min-width:2300px){
+ #moments #mmGrid.cardGrid,#treesPage #trBody.cardGrid{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+ #flow>*,#rankPage .rkPage{max-width:2080px}
+ #flow #laneForYou .cardGrid{grid-template-columns:repeat(7,minmax(0,1fr))}
+ #flow .rail>:is(.treeCard,.momentCard,.unplantedCard){width:calc((2080px - 156px)/7)}
+}
 @media(max-width:1000px){.trLook.map{grid-template-columns:minmax(0,1fr) 280px;gap:18px}#moments .siftFind.siftFind,#treesPage .siftFind.siftFind{flex:1 1 120px}}
 @media(max-width:760px){
  .siftTop{flex-wrap:wrap;gap:4px 10px}

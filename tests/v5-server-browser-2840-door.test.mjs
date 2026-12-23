@@ -187,3 +187,40 @@ test('#3063 5.1 내 취향: 처음 한 번만 묻고, 손대지 않으면 들어
   assert.deepEqual(dev.errors, [], '화면 오류 0');
   await dev.ctx.close();
 });
+
+test('#3063 대문 제목과 말풍선: 360 여섯 말에서 제목이 잘리지 않고, 640~760 에서 첫 방문 말풍선이 머리줄 단추를 덮지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const lang of ['ko', 'en', 'ja', 'es', 'pt', 'th']) {
+    const g = await page(browser, server.origin, { width: 360, lang });
+    await g.go('/v51/?lang=' + lang);
+    await g.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!document.getElementById('door')?.shadowRoot?.querySelector('#hello .intro h1'), null, { timeout: 20000 });
+    await g.p.waitForTimeout(600);
+    const got = await g.p.evaluate(() => { const h1 = document.getElementById('door').shadowRoot.querySelector('#hello .intro h1'), r = h1.getBoundingClientRect(), cs = getComputedStyle(h1); return { text: h1.textContent, clipped: h1.scrollWidth > h1.clientWidth + 1, left: r.left, right: r.right, fs: parseFloat(cs.fontSize), doc: document.documentElement.scrollWidth - innerWidth }; });
+    assert.equal(got.clipped, false, lang + ' 360: 대문 제목이 잘리지 않는다 — ' + JSON.stringify(got));
+    assert.ok(got.left >= -0.5 && got.right <= 360.5, lang + ' 360: 제목이 화면 안 — ' + JSON.stringify(got));
+    assert.ok(got.fs >= 24, lang + ' 360: 제목 글자 크기 ' + got.fs);
+    assert.equal(got.doc, 0, lang + ' 360: 가로 넘침 0');
+    assert.deepEqual(g.errors, [], lang + ' 360: 화면 오류 0');
+    await g.ctx.close();
+  }
+  // 640~760: 휴대폰 배치이지만 머리줄에 로고 글이 보인다. 말풍선이 단추·글을 덮지 않고 글도 잘리지 않는다.
+  for (const lang of ['ko', 'en']) {
+    const dev = await device(browser, server.origin, { width: 760 });
+    for (const w of [640, 700, 760]) {
+      await dev.p.setViewportSize({ width: w, height: 900 });
+      await dev.p.evaluate(() => localStorage.removeItem('lt72.brandHintSeen'));
+      await dev.go('/v51/?lang=' + lang);
+      await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!document.getElementById('brandHint'), null, { timeout: 20000 });
+      await dev.p.waitForTimeout(250);
+      const bad = await dev.p.evaluate(() => { const tip = document.getElementById('brandHint'), a = tip.getBoundingClientRect(); const over = [...document.querySelectorAll('#homeTop :is(button,a):not(#brandHint),#homeMode button')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && getComputedStyle(e).visibility !== 'hidden' && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((e) => e.id || e.dataset.do || e.textContent.trim().slice(0, 12)); return { over, cut: tip.scrollWidth > tip.clientWidth + 1 || tip.scrollHeight > tip.clientHeight + 1, h: a.height, right: a.right, doc: document.documentElement.scrollWidth - innerWidth }; });
+      assert.deepEqual(bad.over, [], lang + ' ' + w + ': 말풍선이 겹치지 않는다');
+      assert.equal(bad.cut, false, lang + ' ' + w + ': 말풍선 글 잘림 0');
+      assert.ok(bad.h >= 44 && bad.right <= w + 0.5, lang + ' ' + w + ': 말풍선 누름 칸 44px · 화면 안 — ' + JSON.stringify(bad));
+      assert.equal(bad.doc, 0, lang + ' ' + w + ': 가로 넘침 0');
+    }
+    assert.deepEqual(dev.errors, [], lang + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+});

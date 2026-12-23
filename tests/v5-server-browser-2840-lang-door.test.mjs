@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners , launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
+import { listData, mockLists } from './helpers/v51-lists.mjs';
 
 let chromium, skip = false;
 try {
@@ -1978,4 +1979,50 @@ test('#3135 손님 신고 뒤 로그인: 같은 자리로 돌아와 신고 창�
   assert.equal(server.communityRepo.inspect().reports.length, 0, '댓글 신고도 자동으로 보내지 않는다');
   await g.ctx.close(); await g2.ctx.close();
   assert.deepEqual(g.errors.concat(g2.errors), [], '화면 오류 0');
+});
+
+test('#3094 5.1 내 메뉴 유지: 사용법을 다녀와도 보던 자리와 누른 줄로, 언어를 바꿔도 창을 연 채 그 자리로, 팔로우를 처음 보는 사람도 알게 풀어 쓴다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  // 언어를 바꾸면 화면을 다시 그리므로, 말을 지키는 문맥에서 시험한다(device() 는 매번 한국어로 적는다).
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
+  t.after(() => ctx.close());
+  await ctx.addInitScript(() => { try { if (!localStorage.getItem('lt72.taste51')) localStorage.setItem('lt72.taste51', JSON.stringify({ tester_a: { asked: true } })); } catch {} });
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(String(e)));
+  await mockLists(ctx, listData());
+  await p.goto(server.origin + '/auth/login?next=%2Fv51%2F', { waitUntil: 'load' });
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  // 사용법: 눌러도 창이 남고, 뒤로 오면 보던 자리와 누른 줄로
+  await p.evaluate(() => { document.getElementById('mine').scrollTop = 320; });
+  const from = await p.evaluate(() => document.getElementById('mine').scrollTop);
+  assert.ok(from > 100, '내 메뉴를 내려 두고 시작한다 — ' + from);
+  await p.locator('#mine [data-to=use]').click();
+  await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '사용법');
+  assert.equal(await p.evaluate(() => document.getElementById('mine').open), true, '사용법을 눌러도 창이 남는다');
+  const useText = await p.locator('#mine .mnBody').textContent();
+  assert.match(useText, /팔로우는 그 러비를 내가 계속 보기로/, '팔로우를 처음 보는 사람도 알게 풀어 쓴다');
+  assert.doesNotMatch(useText, /undefined|\{[a-z]\}/, '빈 값 글자 0');
+  await p.locator('#mine .mnBack').click();
+  await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '내 메뉴');
+  const back = await p.evaluate(() => ({ open: document.getElementById('mine').open, scroll: document.getElementById('mine').scrollTop, focus: document.activeElement?.dataset?.to }));
+  assert.equal(back.open, true, '뒤로 와도 창이 남는다');
+  assert.ok(Math.abs(back.scroll - from) <= 2, '보던 자리로 돌아온다 — ' + back.scroll + ' / ' + from);
+  assert.equal(back.focus, 'use', '누른 줄로 돌아온다');
+  // 언어: 바꿔 화면을 다시 그려도 창이 남고, 고르던 화면과 자리로
+  await p.locator('#mine [data-to=lang]').click();
+  await p.waitForFunction(() => document.querySelector('#mine h2')?.textContent === '언어');
+  await p.locator('#mine button[lang=en]').click();
+  // 언어를 고르면 화면을 다시 그린다 — 다시 그린 뒤 창이 다시 열릴 때까지 기다린다.
+  const read = () => p.evaluate(() => ({ up: document.documentElement.classList.contains('up'), open: !!document.getElementById('mine')?.open, lang: document.documentElement.lang, page: document.querySelector('#mine h2')?.textContent, pressed: document.querySelector('#mine button[aria-pressed=true]')?.textContent, focus: document.activeElement?.getAttribute('lang') })).catch(() => null);
+  let lang = null;
+  for (let i = 0; i < 80 && !(lang?.up && lang.open && lang.lang === 'en' && lang.pressed === 'English'); i++) { await p.waitForTimeout(250); lang = await read() }
+  assert.ok(lang?.up && lang.open && lang.lang === 'en' && lang.pressed === 'English', '언어를 바꿔도 창이 남고 바꾼 말 단추로 돌아온다 — ' + JSON.stringify(lang) + ' ' + JSON.stringify(errors.slice(0, 4)));
+  assert.equal(lang.focus, 'en', '바꾼 말 단추에 초점이 돌아온다 — ' + JSON.stringify(lang));
+  assert.equal(lang.page, 'Language', '고르던 언어 화면 그대로');
+  await p.locator('#mine .mnX').click(); await p.waitForTimeout(200);
+  await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  assert.deepEqual(await p.evaluate(() => ({ page: document.querySelector('#mine h2')?.textContent, scroll: document.getElementById('mine').scrollTop })), { page: 'My menu', scroll: 0 }, '닫았다 열면 처음 화면 위에서');
+  assert.deepEqual(errors, [], '화면 오류 0');
 });

@@ -251,3 +251,16 @@ globalThis.Door={go,rest,wake,
  new MutationObserver(fit).observe(nav,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden']});
  document.fonts?.addEventListener?.('loadingdone',fit);fit()
 }
+// #3063 넓은 화면: 말이 길어도(에스파냐어 등) 대문 제목이 화면 밖으로 잘리지 않게 글자 크기를 맞춘다. 들어갈 자리를 재어 모자라면 그만큼 줄인다.
+{
+ const intro=$('#hello .intro'),h1=intro?.querySelector('h1');
+ if(h1){
+  const fitTitle=()=>{
+   intro.style.removeProperty('--size');
+   const room=intro.clientWidth,need=h1.scrollWidth;
+   if(room&&need>room){const base=parseFloat(getComputedStyle(h1).fontSize);if(base>0)intro.style.setProperty('--size',(base*Math.max(0,room-2)/need).toFixed(2)+'px')}
+  };
+  const rs=new ResizeObserver(fitTitle);rs.observe(intro);
+  document.fonts?.addEventListener?.('loadingdone',fitTitle);fitTitle()
+ }
+}

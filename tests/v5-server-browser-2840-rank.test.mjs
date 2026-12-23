@@ -271,3 +271,41 @@ test('#3063 묻기 창 옆의 초점: 메뉴 글자가 길어 단추가 창에 �
     await dev.ctx.close();
   }
 });
+
+test('#3063 넓은 화면: 메뉴는 가운데, 카드는 화면 끝까지, 그림은 늘어나지 않고 읽는 글줄은 길어지지 않는다(1366·1600·1920·2560)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const { p, go, errors } = await open51(t, { data: listData({ trees: 20 }) });
+  for (const w of [1366, 1600, 1920, 2560]) {
+    await p.setViewportSize({ width: w, height: 1000 });
+    await go('/v51/'); await p.waitForFunction(() => document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    await cards(p, '#laneForYou .cardGrid > *', 3);
+    const home = await p.evaluate(() => {
+      const b = [...document.querySelectorAll('#menu button')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+      const g = document.querySelector('#laneForYou .cardGrid'), c = g?.firstElementChild?.getBoundingClientRect(), flow = document.getElementById('flow');
+      const kids = [...flow.children].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+      return { center: Math.abs((b[0].left + b.at(-1).right) / 2 - innerWidth / 2), card: c ? c.width : 0, cols: g ? getComputedStyle(g).gridTemplateColumns.split(' ').length : 0, colW: Math.max(...kids.map((r) => r.width)), doc: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.ok(home.center <= 2, w + ': 메뉴는 가운데 ' + home.center);
+    assert.ok(home.card >= 180 && home.card <= (w >= 1700 ? 330 : 380), w + ': 홈 카드가 늘어나지 않는다 ' + home.card);
+    assert.ok(home.cols >= 4, w + ': 홈 카드 칸 ' + home.cols);
+    assert.ok(home.colW <= (w >= 2300 ? 2080 : w >= 1700 ? 1560 : w - 40), w + ': 홈 줄 너비 ' + home.colW);
+    assert.equal(home.doc, 0, w + ': 홈 가로 넘침 0');
+    for (const [path, id, sel, cap] of [['/v51/moments', 'mmGrid', '#mmGrid .mCard', 400], ['/v51/trees', 'trBody', '#trBody .cover', 400], ['/v51/lovees', 'lvBody', '#lvBody .loveeCard2', 520]]) {
+      await go(path); await cards(p, sel, 3);
+      const g = await p.evaluate(({ id, sel }) => {
+        const box = document.getElementById(id), r = box.getBoundingClientRect(), c = box.querySelector(sel)?.getBoundingClientRect(), say = [...document.querySelectorAll('.siftSay')].find((e) => e.getClientRects().length);
+        return { left: r.left, right: innerWidth - r.right, colW: box.getBoundingClientRect().width, card: c ? c.width : 0, say: say ? say.getBoundingClientRect().width : 0, doc: document.documentElement.scrollWidth - innerWidth, over: box.scrollWidth - box.clientWidth };
+      }, { id, sel });
+      assert.ok(g.left < 70 && g.right < 70, path + ' ' + w + ': 카드는 화면 끝까지 — ' + g.left + '/' + g.right);
+      assert.ok(g.card >= 180 && g.card <= cap, path + ' ' + w + ': 카드 그림이 늘어나지 않는다 ' + g.card);
+      assert.ok(g.say <= 780, path + ' ' + w + ': 기준 한 줄이 길게 늘지 않는다 ' + g.say);
+      assert.equal(g.doc, 0, path + ' ' + w + ': 가로 넘침 0');
+    }
+    await go('/v51/rank'); await p.waitForFunction(() => !document.getElementById('rankPage').hidden && document.querySelectorAll('.rkLine').length >= 3, null, { timeout: 20000 });
+    const rk = await p.evaluate(() => { const r = document.querySelector('.rkPage').getBoundingClientRect(), say = document.querySelector('#rankPage .siftSay')?.getBoundingClientRect(), top = document.querySelector('.rkTopOne')?.getBoundingClientRect(); return { page: r.width, top: top ? top.width : 0, say: say ? say.width : 0, doc: document.documentElement.scrollWidth - innerWidth }; });
+    assert.ok(rk.page <= (w >= 2300 ? 2080 : w >= 1700 ? 1560 : 1262) + 1, w + ': 순위 줄 너비 ' + rk.page);
+    assert.ok(rk.top <= 700, w + ': 1위 그림이 늘어나지 않는다 ' + rk.top);
+    assert.ok(rk.say <= 780, w + ': 순위 기준 한 줄이 길게 늘지 않는다 ' + rk.say);
+    assert.equal(rk.doc, 0, w + ': 순위 가로 넘침 0');
+  }
+  assert.deepEqual(errors, [], '화면·콘솔 오류 0');
+});
