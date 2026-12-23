@@ -14,6 +14,7 @@ const RULED=['first','cup','kin','binge','yeo','laugh','v','past','stop','relay'
 hooks.rule=(r,before)=>{
  if(!ko||!r||!RULED.includes(r.id))return '';
  r.opening??=before;
+ if(r.pack&&r.id==='v')return r.opening===before?T(/^scene-/.test(r.pack.p)?'pk_rule.scene':'pk_rule.v'):'';      // #3180 편의 퀴즈는 규칙이 다르다
  return r.opening===before?T(`playRule.${r.id}`,(r.rows||[]).length):''
 };
 

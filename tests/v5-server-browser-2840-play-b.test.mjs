@@ -533,13 +533,16 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   for (const [id, name] of menu.plays) {
     await p.evaluate((id) => { Arcade.shut(); Arcade.open(id); }, id);
     await p.waitForFunction(() => !!document.getElementById('arcade').shadowRoot.querySelector('#modal[open] #dialogTitle'), null, { timeout: 10000 });
+    // #3180: 편이 있는 놀이 여덟은 편부터 고른다. 고르는 창의 이름도 메뉴와 같고, 전부터 있던 판은 [러브트리 추천] 으로 연다.
+    const old = inArcade63(p, '[data-old]');
+    if (await old.count()) { assert.equal(await inArcade63(p, '#dialogTitle').textContent(), name, id + ': 편 고르는 창도 메뉴와 같은 이름'); await old.click(); await inArcade63(p, '.stRule').waitFor(); }
     await skipTour(p);
     const inside = await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot, rule = r.querySelector('.stRule'), first = r.querySelector('#panel .answers button'); return { title: r.querySelector('#dialogTitle').textContent, rule: rule?.textContent || '', above: !rule || !first || rule.getBoundingClientRect().bottom <= first.getBoundingClientRect().top + 1, bad: /undefined|\bnull\b|NaN/.test(r.querySelector('#panel').textContent) }; });
     assert.equal(inside.title, name, id + ': 메뉴와 같은 이름');
     if (id !== 'whothis') assert.ok(inside.rule, id + ': 규칙 한 줄');
     assert.deepEqual([inside.above, inside.bad], [true, false], id + ': 규칙은 시작 단추 위');
   }
-  await p.evaluate(() => { Arcade.shut(); Arcade.open('laugh'); });
+  await p.evaluate(() => { Arcade.shut(); Arcade.open('laugh', { plain: true }); });
   await inArcade63(p, '.stRule').waitFor();
   await inArcade63(p, '#panel .answers button').first().click();
   await p.waitForFunction(() => /2 \/ 5/.test(document.getElementById('arcade').shadowRoot.querySelector('.roundMeta')?.textContent || ''), null, { timeout: 10000 });

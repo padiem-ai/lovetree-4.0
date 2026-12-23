@@ -131,7 +131,7 @@ export function attachDayNotes(host, tree, o, ctx, redraw) {
       row.append(card);
     });
   }
-  function closeEditor() { row.querySelector('.dnote.editor')?.remove(); msg.textContent = ''; }
+  function closeEditor() { row.querySelector('.dnote.editor')?.remove(); msg.textContent = ''; add.hidden = false; }
   function openEditor(index) {
     const t = live(); if (!t) return;
     const map = mapOf(t), list = listOf(map, chosen);
@@ -184,6 +184,7 @@ export function attachDayNotes(host, tree, o, ctx, redraw) {
     };
     input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); closeEditor(); } });
     row.append(form);
+    add.hidden = true;      // 쓴 뒤에 다시 누르면 쓰던 글이 사라진다. 저장이나 취소로 끝낸 뒤에 다시 보인다.
     msg.textContent = '';
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);

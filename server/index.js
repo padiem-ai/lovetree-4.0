@@ -222,7 +222,7 @@ const v5TreeExtrasService = createV5TreeExtrasService({
 });
 // #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태(5 전용 표 세 개).
 const v5PlayCountsRepo = createV5PlayCountsRepo(pool);
-const v5PlayCountService = createV5PlayCountService({ repo: v5PlayCountsRepo, productId: LOVETREE_PRODUCT_ID });
+const v5PlayCountService = createV5PlayCountService({ repo: v5PlayCountsRepo, playRepo: v5PlaysRepo, admin, productId: LOVETREE_PRODUCT_ID });
 const v5RoomsRepo = createV5RoomsRepo(pool);
 const v5RoomService = createV5RoomService({ repo: v5RoomsRepo, communityRepo, productId: LOVETREE_PRODUCT_ID });
 void v5RoomService.prune().catch(() => {});

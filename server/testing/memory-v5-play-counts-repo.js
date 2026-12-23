@@ -9,6 +9,11 @@ export function createMemoryV5PlayCountsRepo({ now = () => new Date() } = {}) {
       rows.push({ key, productId, gameId, subjectId, day, shareId: shareId || '', createdAt: new Date(now()).toISOString() });
       return { missing: false, created: true, duplicate: false };
     },
+    async packPlayers({ productId, packs }) {
+      const seen = new Set();
+      return rows.filter(row => row.productId === productId && packs.includes(row.gameId)).map(row => ({ pack: row.gameId, subjectId: row.subjectId }))
+        .filter(row => { const key = row.pack + '\0' + row.subjectId; if (seen.has(key)) return false; seen.add(key); return true; });
+    },
     async counts({ productId, gameId = null, day }) {
       const totals = new Map();
       for (const row of rows) {

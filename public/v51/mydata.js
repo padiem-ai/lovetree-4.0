@@ -223,7 +223,7 @@ const MyData=(()=>{
  const wdExportNote=el('p','mdNote','');wdExportNote.id='wdExportNote';wdExportNote.setAttribute('role','status');
  wdTip.append(wdTipNote,wdExport,wdExportNote);
  const wdPendingBox=el('div','wdState');wdPendingBox.id='wdPending';wdPendingBox.hidden=true;
- const wdPendingNote=el('p','mdNote',T('md_wd_pending'));
+ const wdPendingNote=el('p','mdNote',T('md_wd_pending_now'));
  const wdRestoreErr=el('p','mdErr','');wdRestoreErr.id='wdRestoreErr';wdRestoreErr.setAttribute('role','alert');
  const wdRestore=button('mdBtn primary',T('md_wd_restore'),()=>restoreNow());wdRestore.id='wdRestore';wdRestore.type='button';
  wdPendingBox.append(wdPendingNote,wdRestoreErr,wdRestore);
@@ -294,6 +294,7 @@ const MyData=(()=>{
   const byEmail=answer.confirmKind==='email';
   wdExpected=byEmail?{kind:'email',value:String(answer.email||'').trim().toLowerCase()}:{kind:'phrase',value:'탈퇴합니다'};
   wdConfirmKind.textContent=T(byEmail?'md_wd_confirm_email':'md_wd_confirm_phrase');
+  wdConfirmAfter.textContent=T(byEmail?'md_wd_confirm_after_email':'md_wd_confirm_after');
   wdHint.textContent=T(byEmail?'md_wd_hint_email':'md_wd_hint_phrase');
   const finalOnly=answer.pendingFinal===true,pending=answer.pendingUnlink===true&&!finalOnly;
   if(finalOnly){wdStateNote.textContent=T('md_wd_almost')+' '+T(byEmail?'md_wd_final_hint_email':'md_wd_final_hint_phrase');wdDelete.textContent=T('md_wd_final_btn')}
@@ -354,6 +355,12 @@ const MyData=(()=>{
   }
   await finishWithdraw(answer.pendingDeletion===true?T('md_wd_pending'):(answer.commonAccountDeleted?T('md_wd_withdrawn_common'):T('md_wd_withdrawn_kept')));
  });
+ // 탈퇴 대기 중에 다시 로그인하면 서버가 다른 길을 모두 막아 손님처럼 보인다. 내 메뉴에 갈 수 없으니 되살리는 창을 바로 연다.
+ function openPending(){
+  wdOpenedBy=null;wdJob+=1;wdAfter='';
+  if(!wd.open)wd.showModal();
+  loadWithdraw()
+ }
  function openWithdraw(opener){
   wdOpenedBy=opener||document.activeElement;wdJob+=1;wdAfter='';
   if(typeof Store!=='object'||!Store.nick){
@@ -575,5 +582,5 @@ const MyData=(()=>{
   foot.append(fb,pr,te);flow.append(foot)
  }
  guestFooter();
- return {links:{terms:TERMS,privacy:PRIVACY},menu,legal,openFeedback,exportRecords,get open(){return d.open}}
+ return {links:{terms:TERMS,privacy:PRIVACY},menu,legal,openFeedback,openPending,exportRecords,get open(){return d.open}}
 })();

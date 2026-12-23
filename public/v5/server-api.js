@@ -901,7 +901,9 @@ const ServerApi=(()=>{
  }
  // ---------- 5 놀이 기록(#2884 ①): 5 전용 표(lovetree_v5_plays) ----------
  // 서버가 준 판 한 줄을 5 화면이 쓰는 play 모양으로 바꾼다(기기 저장 extras 의 play 와 같은 칸).
- const playOf=p=>p?({id:p.game,version:p.version,mode:p.mode,turns:Array.isArray(p.turns)?p.turns:[],
+ // #3180: 편 번호(laugh-bts · scene-bts)로 저장한 판은 어느 놀이인지와 편을 나눠 준다.
+ const packIn=game=>{const m=/^(laugh|cup|v|scene|past|stop|yeo|binge|first)-[a-z0-9]+$/.exec(String(game||''));return m?{id:m[1]==='scene'?'v':m[1],pack:m[0]}:{id:game}};
+ const playOf=p=>p?({...packIn(p.game),version:p.version,mode:p.mode,turns:Array.isArray(p.turns)?p.turns:[],
    ...(p.score===null||p.score===undefined?{}:{score:p.score}),...(p.big===null||p.big===undefined?{}:{big:p.big}),
    result:p.result,custom:!!p.custom}):null;
  async function savePlay(p){
@@ -1159,6 +1161,9 @@ const ServerApi=(()=>{
  }
  // 놀이 수: 공개 합계 읽기·오늘 한 번 세기(같은 사람·같은 놀이·같은 날은 서버가 한 줄만 남긴다).
  async function playCounts(q={}){
+  // #3180: 편은 따로 읽는다 — 해 본 사람 수(packs)와 편 하나의 다른 사람들 결과(pack). 다섯 사람이 안 되면 서버가 주지 않는다.
+  if(q&&q.packs){const got=await http('/api/v5/play-counts?packs=1');return Array.isArray(got?.packs)?got.packs:[]}
+  if(q&&q.pack){const got=await http('/api/v5/play-counts?pack='+encodeURIComponent(String(q.pack)));return got?.result||null}
   const game=q&&q.game?String(q.game):'';
   const got=await http('/api/v5/play-counts'+(game?'?game='+encodeURIComponent(game):''));
   return {games:Array.isArray(got?.games)?got.games:[],today:String(got?.today||'')};
