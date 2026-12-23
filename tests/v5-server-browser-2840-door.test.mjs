@@ -108,7 +108,7 @@ test('#3063 5.1 대문: 칸을 누르면 그 모양의 예시 트리가 열리�
       const got = await g.p.evaluate(() => ({ nick: Store.nick, given: new URLSearchParams(location.search).get('g'), name: TreePage.tree.name, known: SITE.trees.some((x) => x.name === TreePage.tree.name), skin: TreePage.tree.skin, way: TreePage.tree.looks?.way, join: document.getElementById('join').open }));
       assert.ok(got.known && /^s\d+$/.test(got.given) && !got.nick && !got.join, width + ' ' + n + ': 로그인 없이 추천 트리가 열린다 ' + JSON.stringify(got));
       const shown = await g.p.evaluate(() => { const b = document.getElementById('treeShape').querySelector('.limeBox'); return b?.shadowRoot?.querySelector('.shape')?.className || b?.className || ''; });
-      if (!['blossom'].includes(skin)) assert.match(shown, new RegExp('\\b' + (skin === 'mind' ? 'mmap' : skin) + '\\b'), width + ' ' + n + ': 누른 모양으로 열린다');
+      if (!['blossom'].includes(skin)) assert.match(shown, new RegExp('\\b' + ({ mind: 'mmap', lp: 'lpd' }[skin] || skin) + '\\b'), width + ' ' + n + ': 누른 모양으로 열린다');
       if (way) assert.equal(got.way, way, '마인드맵의 갈래도 누른 대로');
     }
     // 서른 순간 축하: 예시라고 적고 보내기는 없다. 닫으면 연 칸으로 돌아온다.
@@ -124,7 +124,7 @@ test('#3063 5.1 대문: 칸을 누르면 그 모양의 예시 트리가 열리�
     const mind = await g.p.evaluate(() => { const b = document.getElementById('door').shadowRoot.querySelector('.growBox'), r = b.getBoundingClientRect(), pics = [...b.querySelectorAll('img')].map((i) => i.getBoundingClientRect()).filter((x) => x.width > 30 && x.height > 20 && x.left >= r.left - 2 && x.right <= r.right + 2 && x.top < r.bottom && x.bottom > r.top); return { h: r.height, pics: pics.length }; });
     assert.ok(mind.h >= 340 && mind.pics >= 3, width + ': 마인드맵 차례에 그림이 함께 보인다 ' + JSON.stringify(mind));
     await g.p.locator('#door #after').click(); await at('lp'); await g.p.waitForTimeout(500);
-    const lp = await g.p.evaluate(() => { const b = document.getElementById('door').shadowRoot.querySelector('.growBox'), r = b.getBoundingClientRect(); return { w: r.width, covers: [...b.querySelectorAll('.covers .cover')].map((c) => { const x = c.getBoundingClientRect(); return [Math.round(x.width), Math.round(x.height)]; }) }; });
+    const lp = await g.p.evaluate(() => { const b = document.getElementById('door').shadowRoot.querySelector('.growBox'), r = b.getBoundingClientRect(); return { w: r.width, covers: [...b.querySelectorAll('.lpRow .lpCov')].map((c) => { const x = c.getBoundingClientRect(); return [Math.round(x.width), Math.round(x.height)]; }) }; });
     assert.ok(lp.covers.length > 0 && lp.covers.every(([w, h]) => w > 0 && w < lp.w * .4 && w / h < 1.6), width + ': LP 커버가 늘어나지 않는다 ' + JSON.stringify(lp));
     assert.deepEqual(g.errors, [], width + ' 화면 오류 0');
     await g.ctx.close();
