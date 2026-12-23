@@ -1,17 +1,63 @@
 import { createTreeDiscoverRepo } from './tree-discover-postgres.js';
 import { lockWorkspace, moderationTransaction } from './moderation-lock-postgres.js';
 import { SHARE_LIST_PAGE_SIZE, decodeShareListCursor, encodeShareListCursor } from '../share-list-pagination.js';
+import { ApiError } from '../errors.js';
 
 const iso = value => value instanceof Date ? value.toISOString() : value ? String(value) : null;
-const row = value => value && ({
-  shareId: value.share_id, subjectId: value.subject_id, treeId: value.tree_id,
-  entryMomentId: value.entry_moment_id, view: value.initial_view, status: value.status,
-  createdAt: iso(value.created_at), revokedAt: iso(value.revoked_at),
-  discoverable: value.discoverable === true, discoverableAt: iso(value.discoverable_at),
-  origin: value.origin || 'owner', momentCount: Number(value.moment_count ?? 0),
-  // #2440: 주인 나라(서버 내부 전용 — 공유 요약·공개 응답에는 넣지 않는다).
-  ownerCountryCode: value.owner_country_code || ''
-});
+const row = value => {
+  if (!value) return null;
+  const mapped = {
+    shareId: value.share_id, subjectId: value.subject_id, treeId: value.tree_id,
+    entryMomentId: value.entry_moment_id, view: value.initial_view, status: value.status,
+    createdAt: iso(value.created_at), revokedAt: iso(value.revoked_at),
+    discoverable: value.discoverable === true, discoverableAt: iso(value.discoverable_at),
+    origin: value.origin || 'owner', momentCount: Number(value.moment_count ?? 0),
+    // #2440: 주인 나라(서버 내부 전용 — 공유 요약·공개 응답에는 넣지 않는다).
+    ownerCountryCode: value.owner_country_code || ''
+  };
+  if (value.mode === 'video') mapped.mode = 'video';
+  return mapped;
+};
+const shareMode = input => input?.mode === 'video' ? 'video' : 'memo';
+async function activeVideoShare(client, input) {
+  await client.query('SAVEPOINT share_video_lookup');
+  try {
+    const found = await client.query(
+      `SELECT * FROM lovetree_shares
+       WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3 AND status='active' AND mode='video'
+       LIMIT 1`,
+      [input.productId, input.subjectId, input.treeId]
+    );
+    await client.query('RELEASE SAVEPOINT share_video_lookup');
+    return found.rows[0] || null;
+  } catch (error) {
+    if (error?.code !== '42703' && error?.code !== '42P01') throw error;
+    await client.query('ROLLBACK TO SAVEPOINT share_video_lookup');
+    return null;
+  }
+}
+async function insertVideoShare(client, input) {
+  await client.query('SAVEPOINT share_video_insert');
+  try {
+    const inserted = await client.query(
+      `INSERT INTO lovetree_shares (product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count, owner_country_code, mode)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (product_id, share_id) DO NOTHING RETURNING *`,
+      [input.productId, input.shareId, input.subjectId, input.treeId, input.entryMomentId, input.view, input.momentCount ?? 0, input.ownerCountryCode || null, 'video']
+    );
+    await client.query('RELEASE SAVEPOINT share_video_insert');
+    return inserted;
+  } catch (error) {
+    await client.query('ROLLBACK TO SAVEPOINT share_video_insert');
+    if (error?.code === '42703' || error?.code === '42P01') {
+      throw new ApiError(503, 'share_mode_unavailable', '영상만 링크는 아직 만들 수 없어요.');
+    }
+    if (error?.code === '23505') {
+      const existing = await activeVideoShare(client, input);
+      return { rows: existing ? [existing] : [], reused: true };
+    }
+    throw error;
+  }
+}
 async function withTransaction(pool, work) {
   if (typeof pool.transaction === 'function') return pool.transaction(work);
   const client = await pool.connect();
@@ -81,14 +127,25 @@ export function createShareRepo(pool) {
           const existing = await client.query('SELECT * FROM lovetree_shares WHERE product_id=$1 AND share_id=$2', [input.productId,preview.result_share_id]);
           return existing.rows[0] ? {status:'replayed',share:row(existing.rows[0])} : {status:'missing'};
         }
-        const inserted = await client.query(
-          `INSERT INTO lovetree_shares (product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count, owner_country_code)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (product_id, share_id) DO NOTHING RETURNING *`,
-          [input.productId,input.shareId,input.subjectId,input.treeId,input.entryMomentId,input.view,input.momentCount ?? 0,input.ownerCountryCode || null]
-        );
+        const mode = shareMode(input);
+        if (mode === 'video') {
+          const existing = await activeVideoShare(client, input);
+          if (existing) {
+            await client.query('UPDATE lovetree_share_previews SET consumed_at=now(), result_share_id=$2 WHERE token_hash=$1', [input.tokenHash, existing.share_id]);
+            return {status:'replayed', share: row(existing)};
+          }
+        }
+        const inserted = mode === 'video'
+          ? await insertVideoShare(client, input)
+          : await client.query(
+            `INSERT INTO lovetree_shares (product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count, owner_country_code)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (product_id, share_id) DO NOTHING RETURNING *`,
+            [input.productId,input.shareId,input.subjectId,input.treeId,input.entryMomentId,input.view,input.momentCount ?? 0,input.ownerCountryCode || null]
+          );
         if (!inserted.rows[0]) return {status:'collision'};
-        await client.query('UPDATE lovetree_share_previews SET consumed_at=now(), result_share_id=$2 WHERE token_hash=$1', [input.tokenHash,input.shareId]);
-        return {status:'created',share:row(inserted.rows[0])};
+        const shareId = inserted.rows[0].share_id;
+        await client.query('UPDATE lovetree_share_previews SET consumed_at=now(), result_share_id=$2 WHERE token_hash=$1', [input.tokenHash, shareId]);
+        return {status: inserted.reused ? 'replayed' : 'created', share: row(inserted.rows[0])};
       });
     },
     async prunePreviews() {
