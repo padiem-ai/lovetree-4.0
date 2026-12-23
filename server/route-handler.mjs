@@ -47,6 +47,7 @@ export function handlerForPath(path) {
  // #3063: 이야기책 사본 — 보내기·목록·열기·없애기·신고. 5 전용 표(4.1 경로를 받지 않는다).
  if (p === '/api/v5/story-books' || p.startsWith('/api/v5/story-books/')) return 'v5Story';
  // #3021 5·7번: 계정별 동의 — 나라 공개 동의와 닮은 러비 매칭 참여 동의(5 전용 표).
+ if (p === '/api/agreement') return 'agreement';   // #3182
  if (p === '/api/v5/country-consent' || p === '/api/v5/match-prefs') return 'v5Consent';
  if (p === '/api/v5/play-counts') return 'v5Count';
   if (p === '/api/v5/rooms') return 'v5Room';

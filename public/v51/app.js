@@ -157,7 +157,7 @@ const LT=(()=>{
    if(now!=='story')Storybook.drop();
    News.look();
    meFace();
-   if(door){if(front)Home.draw();Door.draw();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
+   if(door){if(front)Home.draw();Door.draw();void globalThis.Packs51?.echo();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
    Door.drop();
    if(now==='home')Home.draw();else if(now==='space')Space.draw(opt.land);else if(now==='reel')Reel.draw(opt.range);else if(now==='moments')Moments.draw();
    else if(now==='trees')Browse.trees();else if(now==='lovees')Places.lovees();else if(now==='rank')Ranks.draw();else if(now==='lovee')Lovee.draw();else if(now==='person')Places.person(decodeURIComponent(route().slice(3)));else if(now==='story')Storybook.receive();   // #3063 받은 이야기책 /v51/story?b=번호
@@ -399,7 +399,8 @@ const LT=(()=>{
    const back=account.back();
    if(back&&Store.nick){
      history.replaceState(null,'',back);
-     if(Store.draft())try{const s=await Store.plantDraft();if(route()==='/space')swap('/space');else swap(s.path,{at:s.at});opened(false);return}catch{toast(T('pleaseTryAgain'))}
+     if(Store.draft()&&globalThis.Agree?.on)show();      // #3182: 동의를 묻는 동안 뒤가 비어 있지 않게
+    if(Store.draft())try{const s=await Store.plantDraft();if(route()==='/space')swap('/space');else swap(s.path,{at:s.at});opened(false);return}catch{toast(T('pleaseTryAgain'))}
    }
    const raw=location.hash.replace(/=+$/,'');
    if(raw){

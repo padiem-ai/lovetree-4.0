@@ -171,6 +171,7 @@ const Storybook=(()=>{
  }
  async function send(){
   const w=work;if(!w||w.busy)return;
+  if(!await Agree.ask()||work!==w||w.busy)return;      // #3182
   w.busy=true;const go=make.querySelector('#smSend'),seen=bookOf(w);go.disabled=true;go.textContent=T('sb_sending');
   // 미리 본 순간만 그 차례로 간다. 고른 메모나 표지가 없으면 그 칸을 아예 싣지 않는다.
   const memos=memosOf(w),body={treeId:w.t.key,momentIds:seen.moments.map(m=>m.id),...(memos.length?{memoIds:memos}:{}),...(seen.cover?{coverId:seen.cover}:{})};

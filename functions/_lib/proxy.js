@@ -172,6 +172,8 @@ const ALLOWED = new Map([
   ['/api/v5/cups', new Set(['GET', 'POST'])],
   // #3063: 이야기책 — 내 목록(GET), 보내기(POST). 열기·없애기·신고는 아래 정규식.
   ['/api/v5/story-books', new Set(['GET', 'POST'])],
+  // #3182: 약관 동의 기록 — 본인 것만 읽고 더한다.
+  ['/api/agreement', new Set(['GET', 'POST'])],
   // #3021 5·7번: 계정별 동의 — 나라 공개 동의와 닮은 러비 매칭 참여 동의(본인 것만).
   ['/api/v5/country-consent', new Set(['GET', 'PUT'])],
   ['/api/v5/match-prefs', new Set(['GET', 'PUT'])],

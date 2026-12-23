@@ -526,8 +526,10 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   await p.waitForFunction(() => [...document.getElementById('door').shadowRoot.querySelectorAll('.pboxes img')].every((i) => i.naturalWidth > 0), null, { timeout: 10000 });
   const menu = await p.evaluate(() => { const r = document.getElementById('door').shadowRoot; return {
     boxes: [...r.querySelectorAll('.pboxes button')].map((b) => [b.textContent, b.offsetWidth >= 44 && b.offsetHeight >= 44]),
+    chips: [...r.querySelectorAll('#filters button')].map((b) => [b.dataset.kind, b.textContent]),
     plays: [...r.querySelectorAll('#choices .choice[data-game]')].map((b) => [b.dataset.game, b.querySelector('b').textContent]) }; });
   assert.deepEqual(menu.boxes, ['입덕 순간', '명장면', '어디까지 버텨?', '영상 퀴즈', '추억 역주행', '러비톡', '같이 하기'].map((n) => [n, true]), '그림 상자 일곱이 모두 보인다');
+  assert.deepEqual(menu.chips, [['전체', '전체'], ['crush', '입덕 순간'], ['scene', '명장면'], ['laugh', '어디까지 버텨?'], ['quiz', '영상 퀴즈'], ['back', '추억 역주행'], ['together', '같이 하기']], '고르는 칩도 그림과 같은 이름, 번호는 그대로');
   assert.equal(menu.plays.length, 12, '메뉴의 놀이 열둘');
   // 메뉴에서 누른 이름이 놀이 안에서도 그대로이고, 규칙은 답 단추보다 위에 있다.
   for (const [id, name] of menu.plays) {
