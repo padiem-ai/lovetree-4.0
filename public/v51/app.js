@@ -392,7 +392,8 @@ const LT=(()=>{
  async function begin(){
    Places.mount();paintLight();document.querySelectorAll('.plays').forEach(plays);
    if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
-   try{await Store.load()}catch{toast(T('cantOpenYourSpace'))}
+   let pending=false;
+   try{await Store.load()}catch(e){pending=e?.code==='account_delete_pending'&&typeof MyData==='object';if(!pending)toast(T('cantOpenYourSpace'))}
    if(typeof ServerApi!=='undefined'&&ServerApi.trouble&&ServerApi.trouble()){showLoadFail();return}
    // 2 연결: 4.x 로그인에서 돌아왔다. 떠나기 전 자리로 가고, 담아 둔 초안이 있으면 함께 심는다.
    const back=account.back();
@@ -406,7 +407,8 @@ const LT=(()=>{
      if(!id)toast(T('cantOpenThisLink'));
      history.replaceState(null,'',at(id?'/tree?g='+id:'/'))
    }
-   show();opened(true)
+   show();opened(true);
+   if(pending){MyData.openPending();return}
    // #3021 6번: /v5/?cup=<번호> 로 열면 그 월드컵 화면을 연다.
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
    // #3063: /v51/door?play=<놀이> 로 받은 링크는 그 놀이를 바로 연다(손님도).

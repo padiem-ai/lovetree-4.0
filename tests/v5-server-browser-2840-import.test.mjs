@@ -41,3 +41,81 @@ for (const width of [360, 390, 1366]) test('#3094 5.1 북마크 가져오기 ' +
   }
   assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);   // 일부러 끊은 저장 요청의 기록만 뺀다
 });
+
+// #3135 처음 온 사람처럼 눌러 보며 걸린 곳(이 짧은 파일에 둔다).
+test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공유가 트리를 공개로 바꿈 · 쓰던 날짜 메모지 · 판 단추(390·1366)', { skip: REQUIRE ? false : skip, timeout: 150000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [390, 1366]) {
+    const as = width === 390 ? 'subject-a' : 'subject-b';
+    const dev = await device(browser, server.origin, { width, as }), { p } = dev;
+    await dev.go('/v51/');
+    await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!Store.nick, null, { timeout: 20000 });
+    // 빈 [내 영상]: 펼칠 순간이 없으니 [순간 전부] 대신 바로 담는 단추가 있다.
+    await p.locator('#homeMode [data-view=mine]').click();
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#personalVideos button')].filter((b) => b.checkVisibility()).map((b) => b.textContent)), ['담기'], width + ': 빈 내 영상');
+    await p.locator('#personalVideos .yes').click();
+    // 유튜브가 아닌 글: 치는 동안에는 말하지 않고 Enter 로 넘기면 까닭을 말한다. 맞는 주소로 바꾸면 사라진다.
+    const why = () => p.evaluate(() => (document.getElementById('videoError').checkVisibility() ? document.getElementById('videoWhy').textContent : ''));
+    await p.locator('#address').fill('https://example.com/abc');
+    assert.equal(await why(), '', width + ': 치는 동안');
+    await p.locator('#address').press('Enter');
+    assert.match(await why(), /유튜브 주소가 아니에요/, width + ': Enter 뒤에는 알린다');
+    await p.locator('#address').fill('https://youtu.be/' + VIDEO);
+    assert.equal(await why(), '', width + ': 맞는 주소');
+    await p.locator('#tap:not([disabled])').waitFor({ timeout: 8000 });
+    await p.locator('#close').click();
+    // 공유 창을 열면 서버가 트리를 공개로 바꾼다. 창이 그 사실을 알리고 트리 화면의 단추도 같다.
+    const key = await saveTree(dev, { skin: 'calendar', name: '공유 시험' });
+    await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+    assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#homeTop .verOpen')).visibility), 'visible', width + ': 말풍선이 없는 화면은 판 단추를 감추지 않는다');
+    assert.equal(await p.locator('#treeOpen').textContent(), '나만 보기');
+    await p.locator('#treeSend').click();
+    await p.waitForFunction(() => !!Share.url, null, { timeout: 8000 });
+    assert.match(await p.locator('#shareOpenNote').innerText(), /링크를 아는 사람은 누구나 볼 수 있어요/);
+    await p.locator('#share [data-shut]').click();
+    assert.deepEqual(await p.evaluate(async (k) => [document.getElementById('treeOpen').textContent, document.getElementById('treeOpen').getAttribute('aria-pressed'), (await (await fetch('/api/trees/' + encodeURIComponent(k) + '/visibility')).json()).visibility], key), ['모두에게 공개', 'true', 'public'], width + ': 화면과 서버가 같다');
+    // 날짜 메모지: 쓰는 동안 [메모지 붙이기]를 다시 눌러 쓰던 글을 잃지 않는다.
+    await p.locator('#seeBig').click();
+    await p.locator('#treeShape .dmAdd').click();
+    await p.locator('#treeShape .dmInput').fill('처음 담은 날');
+    assert.equal(await p.locator('#treeShape .dmAdd').isVisible(), false, width + ': 쓰는 동안 붙이기 단추는 없다');
+    await p.locator('#treeShape .dmSave').click();
+    await p.locator('#treeShape .dnote p', { hasText: '처음 담은 날' }).waitFor({ timeout: 8000 });
+    assert.equal(await p.locator('#treeShape .dmAdd').isVisible(), true, width + ': 저장하면 다시 보인다');
+    assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+});
+
+test('#3135 탈퇴 대기 중에 다시 로그인하면 되살리는 창이 바로 열린다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [390, 1366]) {
+    const { ctx, p, errors, go } = await page(browser, server.origin, { width });
+    const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    let pending = true, restored = 0;
+    // 운영 서버(account-guard.js)처럼: 대기 중에는 계정 보기와 되살리기 말고는 모두 403 이다.
+    await ctx.route((url) => url.pathname.startsWith('/api/'), (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/account/restore') { restored++; pending = false; return route.fulfill(json(200, { ok: true, restored: true })); }
+      if (!pending || path.startsWith('/api/public/')) return route.continue();
+      if (path === '/api/account') return route.fulfill(json(200, { ok: true, confirmKind: 'email', email: 'tester-a@example.test', deleted: false, pendingDeletion: true }));
+      return route.fulfill(json(403, { error: { code: 'account_delete_pending', message: '탈퇴 대기 중이에요.' } }));
+    });
+    await go('/auth/login?next=%2Fv51%2F');
+    await p.locator('#myWithdraw[open] #wdRestore').waitFor({ timeout: 15000 });
+    assert.match(await p.locator('#myWithdraw').innerText(), /\[되살리기\]를 누르면 기록을 그대로 다시 쓸 수 있어요/);
+    assert.equal(restored, 0, width + ': 누르기 전에는 되살리지 않는다');
+    await p.locator('#wdRestore').click();
+    await p.waitForFunction(() => document.getElementById('myWithdraw').innerText.includes('다시 돌아왔어요'), null, { timeout: 8000 });
+    await p.locator('#wdDoneOk').click();
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && !document.getElementById('myWithdraw')?.open, null, { timeout: 15000 });
+    assert.equal(restored, 1);
+    assert.deepEqual(errors, [], width + ': 화면 오류 0');
+    await ctx.close();
+  }
+});
