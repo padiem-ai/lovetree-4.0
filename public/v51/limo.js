@@ -300,6 +300,7 @@ async function openRows() {
 }
 async function look(text) {
   const mark = ++turn, g = gen, guest = !Store.nick;
+  if (guest && typeof Data51 === 'object') await Data51.all();   // #3194: 손님 찾기는 추천 트리 순간 전체를 본다
   owner = Store.nick || '';
   const me = el('p', 'lmMe', text), wait = say(T('limo_wait')); put(me, wait); me.scrollIntoView({ block: 'start' });
   const q = split(text, opt), done = (node, told) => { wait.replaceWith(node); log.scrollTop += me.getBoundingClientRect().top - log.getBoundingClientRect().top - 10; Reach.say(told); };

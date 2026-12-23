@@ -16,6 +16,7 @@ const Moments=(()=>{
    follows=Array.isArray(got.follows)?got.follows:[];
    const pub=(Array.isArray(got.trees)?got.trees:[]).filter(t=>t&&Array.isArray(t.moments));
    const real=pub.some(t=>t.moments.some(m=>!m.out));
+   if(!real&&typeof Data51==='object')await Data51.all();   // #3194: 예시 카드는 순간 전체로 — 미리보기면 트리마다 세 장뿐이다
    const site=typeof SITE==='object'&&SITE&&Array.isArray(SITE.trees)?SITE.trees:[];
    const examples=real?[]:site.map((t,i)=>({...t,key:'s'+i,shelf:true,name:t.title||t.name,who:'lemon:'+t.characterId}));
    const trees=[...pub,...examples];

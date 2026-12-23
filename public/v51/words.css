@@ -1,0 +1,7 @@
+/* #3185: 추천 트리 댓글 칸의 캐릭터 줄 — 얼굴 + 이름 + 글. 단추가 없어 누름 칸은 없다. 이름은 기존 댓글 머리줄과 같은 색(대비 4.5). */
+#sidePanel .talks li.wordRow{display:flex;align-items:flex-start;gap:11px}
+#sidePanel .talks li.wordRow .face{width:38px;height:38px;object-fit:contain;flex:none}
+#sidePanel .talks li.wordRow>div{min-width:0}
+#sidePanel .talks li.wordRow b{display:block;margin-bottom:3px}
+/* 추천 트리 주인 자리: 이름 옆 작은 얼굴. */
+#treeWho .whoFace{width:24px;height:24px;object-fit:contain;vertical-align:-6px;margin:0 2px 0 6px}
