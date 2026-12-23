@@ -51,7 +51,7 @@ const Reel=(()=>{
    const x=now();$('rlEnd').textContent=T('afterX',{x:again?T('repeat'):T('next2')});$('rlRange').textContent=labels();$('rlDone').hidden=!!x;card.classList.toggle('empty',!x);
    if(!x){film.drop();done();return}
    const {m,t}=x,line=LT.line(m);
-   card.classList.toggle('tall',!!m.vertical);page.style.setProperty('--wash','url("https://i.ytimg.com/vi/'+m.id+'/mqdefault.jpg")');
+   card.classList.toggle('tall',!!m.vertical);const wash=m.kind&&m.kind!=='youtube'?(m.kind==='photo'?String(m.url||''):(m.kind==='video'?String(m.poster||''):String(m.poster||''))):('https://i.ytimg.com/vi/'+m.id+'/mqdefault.jpg');page.style.setProperty('--wash',wash&&(/^https?:\/\//i.test(wash)||wash.startsWith('/api/media/'))?'url("'+wash.replace(/"/g,'%22')+'")':'none');
    // #3021: 대문의 예시 트리(레몬 친구)는 실제 회원이 아니다 — 사람 이름 자리에 '러브트리 추천' 표시를 단다.
    const pick=!!t.shelf;card.classList.toggle('example',pick);card.dataset.example=pick?'1':'';
    $('rlFace').src=LT.lemon(t.characterId);$('rlPerson').textContent=pick?T('lovetreePick'):t.person;$('rlTree').textContent=t.name;$('rlLine').textContent=line===t.name?'':line;
