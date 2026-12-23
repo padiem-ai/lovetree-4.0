@@ -18,13 +18,14 @@ const CLOCK = '2026-11-22T15:00:00.000Z';
 const vid = n => ('vid' + String(n).padStart(8, '0')).slice(0, 11);
 const shorts = n => 'https://www.youtube.com/shorts/' + vid(n);
 
-function treeOf(subject, title, notes) {
+function treeOf(subject, title, notes, extra = {}) {
   let tree = createTree({ subject, title, note: '기록', emotion: '설렘', date: '2026-11-01', url: shorts(1) }, CLOCK);
   tree.title = title;
   tree.moments[0].title = '첫 장면';
   tree.moments[0].note = notes[0];
-  tree.moments[0].keywords = ['가수:아이유'];
-  tree.moments[0].mediaMetadata = { title: '라이브 영상' };
+  // 낱말 하나가 한 트리에서만 맞도록 영상 제목·키워드는 넘긴 트리에만 붙인다(세 트리에 똑같이 넣으면 찾기 수가 3이 된다).
+  if (Array.isArray(extra.keywords)) tree.moments[0].keywords = extra.keywords;
+  if (extra.videoTitle) tree.moments[0].mediaMetadata = { title: extra.videoTitle };
   for (let i = 1; i < notes.length; i += 1) {
     tree = addMoment(tree, {
       title: '장면 ' + i, note: notes[i], emotion: '설렘', date: '2026-11-01', url: shorts(i + 1)
@@ -41,7 +42,7 @@ test('#3063 PostgreSQL 공개 순간 글자 찾기는 공개 목록·문서 투�
     await applySchema(pool);
     const alice = 'alice-' + TAG, bob = 'bob-' + TAG, video = 'video-' + TAG;
     const trees = new Map([
-      [alice, treeOf(alice, '무대 모음', ['무대 위에서 웃는 순간', '가린순간단어 기록'])],
+      [alice, treeOf(alice, '무대 모음', ['무대 위에서 웃는 순간', '가린순간단어 기록'], { keywords: ['가수:아이유'], videoTitle: '라이브 영상' })],
       [bob, treeOf(bob, '고양이 집사', ['창밖을 보는 고양이', '낮잠 자는 고양이'])],
       [video, treeOf(video, '영상만나무', ['메모비밀단어', '메모비밀단어 둘째'])]
     ]);
