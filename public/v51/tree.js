@@ -289,6 +289,7 @@ const TreePage=(()=>{
    if(q.get('g'))return Store.given(q.get('g'));
    if(next==='/new')return Store.draft();
    if(next==='/result'||next.startsWith('/result?')){const playId=q.get('play');return playId?await Store.playResult(playId):Store.result()}
+   if(next.startsWith('/mix?'))return Playlist.view(next);      // #3105 내 재생목록 · 느낌 하나만
    if(!same)return Store.mix();
    const fresh=new Map(Store.trees.flatMap(t=>t.moments.map(m=>[m.momentKey,m])));
    return {...tree,moments:tree.moments.filter(m=>fresh.has(m.momentKey)).map(m=>({...m,...fresh.get(m.momentKey)}))}
@@ -372,7 +373,7 @@ const TreePage=(()=>{
    }
  }
  // 남의 트리에서는 순서와 꾸밈을 내 화면에서만 바꿔 본다(orderHere · lookHere). 이어 보기 묶음에는 둘 다 없다.
- const orderWay=()=>tree.mix?null:canAdd()?order:orderHere;
+ const orderWay=()=>tree.mix?tree.reorder||null:canAdd()?order:orderHere;
  const ways=mode=>({at,pick:i=>choose(i),nextOf:(i,d)=>Order51.way(tree)==='put'?null:beside(d,i),add:canAdd()?add:null,order:orderWay(),look:tree.mix?null:canAdd()?look:lookHere,feel:canAdd()?feel:null,anniversary:canAdd()?setAnniversary:null,grow,moving,mode,full:()=>full(true)});
  // 심은 트리는 서버에, 심기 전이면 이 브라우저에 고친다.
  // #3063 M4b: 심은 트리의 저장은 누른 차례대로 하나씩 보낸다 — 순서를 바꾸고 바로 되돌리거나 감정을 잇달아 고를 때 앞 저장과 부딪히지 않게.

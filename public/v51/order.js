@@ -66,7 +66,8 @@ const Order51=(()=>{
   if(mine)feel.setAttribute('aria-expanded',String(from===feel));else feel.removeAttribute('aria-expanded');
   go.hidden=some.length<2||t.moments.length<2;go.textContent=T(SHORT[w])+' ▾';go.ariaLabel=T('ordName')+' · '+T(LONG[w]);go.setAttribute('aria-expanded',String(from===go));
   const say=tried?T('triedNote'):'';if(note.textContent!==say)note.textContent=say;note.hidden=!tried;
-  row.hidden=when.hidden&&feel.hidden&&go.hidden&&note.hidden;marks()
+  const lists=typeof Playlist==='object'&&Playlist.paint(t);if(lists&&!row.contains(Playlist.chips[0]))go.after(...Playlist.chips);      // #3105 목록에 담기 · 빼기(playlist.js)
+  row.hidden=when.hidden&&feel.hidden&&go.hidden&&note.hidden&&!lists;marks()
  }
 
  // ---------- 모든 모양의 카드에: 날짜순이면 담은 날, 느낌끼리면 느낌 색과 이름 ----------

@@ -4,7 +4,7 @@
 #orderRow .odDay{font-size:14.5px;font-weight:640;color:var(--soft);white-space:nowrap}
 #orderRow .odChip{display:inline-flex;align-items:center;gap:7px;height:44px;min-width:44px;padding:0 13px;border-radius:14px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font-size:14.5px;font-weight:740;letter-spacing:-.04em;white-space:nowrap}
 #orderRow .odChip:hover:not(:disabled),#orderRow .odChip[aria-expanded=true]{background:color-mix(in srgb,var(--ink) 13%,transparent)}
-#orderRow #feelNow:disabled{padding:0;min-width:0;background:none;opacity:1;cursor:default}#orderRow #feelNow.none{color:var(--soft)}
+#orderRow #feelNow:disabled{padding:0;min-width:44px;background:none;opacity:1;cursor:default}#orderRow #feelNow.none{color:var(--soft)}
 #orderRow .odChip i,.odMenu i{flex:none;width:12px;height:12px;border-radius:50%}
 #orderRow .odNote{flex:1 1 200px;font-size:14px;font-weight:640;color:var(--soft);word-break:var(--wrap,keep-all)}
 .odMenu{position:fixed;z-index:90;display:grid;min-width:168px;max-width:calc(100vw - 16px);padding:7px;border-radius:18px;background:var(--sheet,var(--card));color:var(--ink);box-shadow:0 10px 34px #0005,0 0 0 1px var(--line)}
