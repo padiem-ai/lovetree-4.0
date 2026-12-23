@@ -54,7 +54,7 @@ const PlaylistImport=(()=>{
   const map=new Map();
   for(const t of Array.isArray(trees)?trees:[])for(const m of t?.moments||[]){
    if(!m||!VT.test(String(m.id||''))||(m.kind&&m.kind!=='youtube'))continue;
-   if(!map.has(m.id))map.set(m.id,String(t.name||T('pl_defaultName')));
+   if(!map.has(m.id))map.set(m.id,String(t.name||T('pli_defaultName')));
   }
   return map;
  }
@@ -75,17 +75,17 @@ const PlaylistImport=(()=>{
  function render(){
   const v=state.view;
   if(v==='loading'){
-   const body=el('div','pliBody pliCenter');body.append(el('p','pliLoading',T('pl_loading')));
-   dialog.replaceChildren(head(T('pl_title')),body);
+   const body=el('div','pliBody pliCenter');body.append(el('p','pliLoading',T('pli_loading')));
+   dialog.replaceChildren(head(T('pli_title')),body);
    focusHead();return;
   }
   if(v==='fail'){
    const body=el('div','pliBody pliCenter'),msg=alertBox('fail',state.error);msg.textContent=state.error;
-   const retry=button('pliLine',T('pl_retry'),()=>startList(state.address,state.parsed));
+   const retry=button('pliLine',T('pli_retry'),()=>startList(state.address,state.parsed));
    const close=button('pliPrimary',T('close'),closeDialog);
    body.append(msg);
    const foot=el('div','pliFoot');foot.append(retry,close);
-   dialog.replaceChildren(head(T('pl_title')),body,foot);focusHead();return;
+   dialog.replaceChildren(head(T('pli_title')),body,foot);focusHead();return;
   }
   if(v==='choice'){renderChoice();return}
   if(v==='preview'){renderPreview();return}
@@ -93,12 +93,12 @@ const PlaylistImport=(()=>{
   if(v==='done'){renderDone();return}
  }
  function renderChoice(){
-  const body=el('div','pliBody pliCenter'),p=el('p','pliChoice',T('pl_choiceTitle')),hint=el('p','pliSay',T('pl_choiceHint'));
-  const list=button('pliPrimary',T('pl_allList'),()=>{if(state.parsed)startList(state.address,state.parsed)});
-  const one=button('pliLine',T('pl_thisOnly'),()=>onlyThis());
+  const body=el('div','pliBody pliCenter'),p=el('p','pliChoice',T('pli_choiceTitle')),hint=el('p','pliSay',T('pli_choiceHint'));
+  const list=button('pliPrimary',T('pli_allList'),()=>{if(state.parsed)startList(state.address,state.parsed)});
+  const one=button('pliLine',T('pli_thisOnly'),()=>onlyThis());
   body.append(p,hint);
   const foot=el('div','pliFoot');foot.append(list,one);
-  dialog.replaceChildren(head(T('pl_title')),body,foot);focusHead();
+  dialog.replaceChildren(head(T('pli_title')),body,foot);focusHead();
  }
  function onlyThis(){
   const value=state.address;closeDialog();
@@ -111,26 +111,26 @@ const PlaylistImport=(()=>{
   const bar=el('div','pliBar');bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(total));bar.setAttribute('aria-valuenow',String(done));
   const fill=el('i','');fill.style.width=pct+'%';bar.append(fill);
   const body=el('div','pliBody pliCenter');
-  body.append(el('h3','pliSavingTitle',T('pl_saving')),bar,el('p','pliSavingNow',T('pl_savingNow',{a:done,b:total})));
+  body.append(el('h3','pliSavingTitle',T('pli_saving')),bar,el('p','pliSavingNow',T('pli_savingNow',{a:done,b:total})));
   if(title)body.append(el('p','pliSay pliNow',title));
-  dialog.replaceChildren(head(T('pl_title')),body);focusHead();
+  dialog.replaceChildren(head(T('pli_title')),body);focusHead();
  }
  function renderDone(){
   const body=el('div','pliBody pliCenter');
   if(state.undone){
-   const ok=el('p','pliDoneTitle',T('pl_undone'));ok.setAttribute('role','status');ok.tabIndex=-1;body.append(ok);
+   const ok=el('p','pliDoneTitle',T('pli_undone'));ok.setAttribute('role','status');ok.tabIndex=-1;body.append(ok);
   }else{
-   const ok=el('p','pliDoneTitle',T('pl_done',{n:state.done?.count||state.addedIds.size,x:state.done?.name||state.treeName||T('pl_defaultName')}));ok.setAttribute('role','status');ok.tabIndex=-1;body.append(ok);
-   body.append(el('p','pliSay',T('pl_doneHint')),el('p','pliSay',T('pl_dateNote')));
+   const ok=el('p','pliDoneTitle',T('pli_done',{n:state.done?.count||state.addedIds.size,x:state.done?.name||state.treeName||T('pli_defaultName')}));ok.setAttribute('role','status');ok.tabIndex=-1;body.append(ok);
+   body.append(el('p','pliSay',T('pli_doneHint')),el('p','pliSay',T('pli_dateNote')));
   }
   if(state.error)body.append(alertBox('done',state.error));
   const foot=el('div','pliFoot');
   if(!state.undone&&state.done?.key){
-   foot.append(button('pliPrimary',T('pl_openTree'),openTree));
-   if(state.addedIds.size)foot.append(button('pliLine',state.busy?T('pl_saving'):T('pl_undo'),()=>{if(!state.busy)void undo()},T('pl_undo')));
+   foot.append(button('pliPrimary',T('pli_openTree'),openTree));
+   if(state.addedIds.size)foot.append(button('pliLine',state.busy?T('pli_saving'):T('pli_undo'),()=>{if(!state.busy)void undo()},T('pli_undo')));
   }
   foot.append(button('pliLine',T('close'),closeDialog));
-  dialog.replaceChildren(head(T('pl_title')),body,foot);focusHead();
+  dialog.replaceChildren(head(T('pli_title')),body,foot);focusHead();
  }
  function openTree(){
   const key=state.done?.key;if(!key)return;
@@ -139,17 +139,17 @@ const PlaylistImport=(()=>{
   LT.go('/tree?t='+encodeURIComponent(key));
  }
  function targetTreeName(){
-  if(state.lockedKey)return state.treeName||treeNameOf(state.lockedKey)||T('pl_defaultName');
-  if(state.target)return treeNameOf(state.target)||T('pl_defaultName');
-  return state.name.trim()||T('pl_defaultName');
+  if(state.lockedKey)return state.treeName||treeNameOf(state.lockedKey)||T('pli_defaultName');
+  if(state.target)return treeNameOf(state.target)||T('pli_defaultName');
+  return state.name.trim()||T('pli_defaultName');
  }
  function renderPreview(){
   const body=el('div','pliBody pliPreview');
-  const top=el('div','pliTop'),h3=el('h3','pliListTitle',state.title||T('pl_defaultName'));
-  const sum=el('p','pliSummary',T('pl_found',{n:state.videos.length}));
+  const top=el('div','pliTop'),h3=el('h3','pliListTitle',state.title||T('pli_defaultName'));
+  const sum=el('p','pliSummary',T('pli_found',{n:state.videos.length}));
   top.append(h3,sum);
-  if(state.unreadable>0)top.append(el('p','pliSkipped',T('pl_skipped',{n:state.unreadable})));
-  if(state.limited)top.append(el('p','pliLimited',T('pl_limited')));
+  if(state.unreadable>0)top.append(el('p','pliSkipped',T('pli_skipped',{n:state.unreadable})));
+  if(state.limited)top.append(el('p','pliLimited',T('pli_limited')));
   body.append(top);
   if(state.error){const msg=alertBox('preview',state.error);msg.textContent=state.error;body.append(msg)}
   // 고르기 줄
@@ -157,12 +157,12 @@ const PlaylistImport=(()=>{
   const fresh=state.videos.filter(v=>!state.existing.has(v.id));
   allBox.checked=fresh.length>0&&state.picked.size===fresh.length;allBox.indeterminate=state.picked.size>0&&state.picked.size<fresh.length;allBox.disabled=fresh.length===0||state.busy;
   allBox.onchange=()=>{
-   if(allBox.checked){for(const v of fresh){if(state.picked.size>=MAX){state.error=T('pl_limitedPick');break}state.picked.add(v.id)}}
+   if(allBox.checked){for(const v of fresh){if(state.picked.size>=MAX){state.error=T('pli_limitedPick');break}state.picked.add(v.id)}}
    else state.picked.clear();
    for(const [id,row] of rows)row.box.checked=state.picked.has(id);
    sync();
   };
-  allWrap.append(allBox,el('span','',T('pl_pickAll')));
+  allWrap.append(allBox,el('span','',T('pli_pickAll')));
   const count=el('span','pliCount');count.setAttribute('role','status');
   toolbar.append(allWrap,count);body.append(toolbar);
   // 목록
@@ -171,13 +171,13 @@ const PlaylistImport=(()=>{
    const li=el('li',''),label=el('label','pliRow'+(state.existing.has(v.id)?' is-existing':'')),box=el('input');box.type='checkbox';
    box.checked=state.picked.has(v.id);box.disabled=state.existing.has(v.id)||state.busy;
    const img=el('img','pliThumb');img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.src=thumbOf(v.videoId);img.onerror=()=>{img.onerror=null;img.src=THUMB_FALLBACK};
-   const txt=el('span','pliText'),title=el('b','pliTitle',v.title||T('pl_noTitle')),meta=el('small','pliMeta',[fmtDate(v.date),fmtTime(v.durationSeconds),v.channelTitle].filter(Boolean).join(' · '));
+   const txt=el('span','pliText'),title=el('b','pliTitle',v.title||T('pli_noTitle')),meta=el('small','pliMeta',[fmtDate(v.date),fmtTime(v.durationSeconds),v.channelTitle].filter(Boolean).join(' · '));
    txt.append(title,meta);
-   if(state.existing.has(v.id)){const badge=el('i','pliBadge',state.existing.get(v.id)?T('pl_existsIn',{x:state.existing.get(v.id)}):T('pl_exists'));meta.append(' ',badge)}
+   if(state.existing.has(v.id)){const badge=el('i','pliBadge',state.existing.get(v.id)?T('pli_existsIn',{x:state.existing.get(v.id)}):T('pli_exists'));meta.append(' ',badge)}
    label.append(box,img,txt);li.append(label);list.append(li);
    rows.set(v.id,{box,row:label});
    box.onchange=()=>{
-    if(box.checked){if(state.picked.size>=MAX&&!state.picked.has(v.id)){box.checked=false;state.error=T('pl_limitedPick')}else{state.picked.add(v.id);if(!state.partial)state.error=''}}
+    if(box.checked){if(state.picked.size>=MAX&&!state.picked.has(v.id)){box.checked=false;state.error=T('pli_limitedPick')}else{state.picked.add(v.id);if(!state.partial)state.error=''}}
     else{state.picked.delete(v.id);if(!state.partial)state.error=''}
     sync();
    };
@@ -186,38 +186,38 @@ const PlaylistImport=(()=>{
   // 아래: 담을 트리 · 저장 · 되돌리기
   const foot=el('div','pliFoot');
   if(state.lockedKey){
-   foot.append(el('p','pliTargetNote',state.partial?T('pl_partialTarget',{x:targetTreeName()}):T('pl_treeLabel')+' · '+targetTreeName()));
+   foot.append(el('p','pliTargetNote',state.partial?T('pli_partialTarget',{x:targetTreeName()}):T('pli_treeLabel')+' · '+targetTreeName()));
   }else{
-   const lab=el('label','pliFieldLabel',T('pl_treeLabel'));lab.htmlFor='pliTree';
+   const lab=el('label','pliFieldLabel',T('pli_treeLabel'));lab.htmlFor='pliTree';
    const sel=el('select','pliSelect');sel.id='pliTree';
-   const optNew=el('option','',T('pl_newTree'));optNew.value='';sel.append(optNew);
+   const optNew=el('option','',T('pli_newTree'));optNew.value='';sel.append(optNew);
    const own=Store.trees.filter(t=>t?.key&&Array.isArray(t.moments)&&t.moments.length);
-   if(own.length){const group=el('optgroup');group.label=T('pl_addExisting');for(const t of own){const o=el('option','',t.name||T('pl_defaultName'));o.value=t.key;group.append(o)}sel.append(group)}
+   if(own.length){const group=el('optgroup');group.label=T('pli_addExisting');for(const t of own){const o=el('option','',t.name||T('pli_defaultName'));o.value=t.key;group.append(o)}sel.append(group)}
    sel.value=own.some(t=>t.key===state.target)?state.target:'';
-   const nameWrap=el('label','pliNameWrap'),nameLabel=el('span','pliFieldLabel',T('pl_nameLabel')),nameInput=el('input','pliName');
-   nameInput.type='text';nameInput.maxLength=60;nameInput.autocomplete='off';nameInput.placeholder=T('pl_namePlaceholder');nameInput.value=state.name;
+   const nameWrap=el('label','pliNameWrap'),nameLabel=el('span','pliFieldLabel',T('pli_nameLabel')),nameInput=el('input','pliName');
+   nameInput.type='text';nameInput.maxLength=60;nameInput.autocomplete='off';nameInput.placeholder=T('pli_namePlaceholder');nameInput.value=state.name;
    nameInput.oninput=()=>{state.name=nameInput.value;if(state.error&&!state.partial)state.error=''};
    nameInput.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();void saveRun()}};
-   sel.onchange=()=>{state.target=sel.value;nameWrap.hidden=!!state.target;if(!state.target&&!state.name)state.name=state.title||T('pl_defaultName');if(state.error&&!state.partial)state.error=''};
+   sel.onchange=()=>{state.target=sel.value;nameWrap.hidden=!!state.target;if(!state.target&&!state.name)state.name=state.title||T('pli_defaultName');if(state.error&&!state.partial)state.error=''};
    nameWrap.hidden=!!state.target;nameWrap.append(nameLabel,nameInput);
    foot.append(lab,sel,nameWrap);
   }
   const save=button('pliPrimary','',()=>{if(!state.busy)void saveRun()});save.id='pliSave';
   const canSave=state.picked.size>0||state.metaDirty;
   save.disabled=!canSave||state.busy;
-  save.textContent=state.picked.size?(state.partial?T('pl_partialRetry',{n:state.picked.size}):T('pl_save',{n:state.picked.size})):state.metaDirty?T('pl_retry'):T('pl_saveNone');
+  save.textContent=state.picked.size?(state.partial?T('pli_partialRetry',{n:state.picked.size}):T('pli_save',{n:state.picked.size})):state.metaDirty?T('pli_retry'):T('pli_saveNone');
   foot.append(save);
-  if(state.addedIds.size)foot.append(button('pliLine',state.busy?T('pl_saving'):T('pl_undo'),()=>{if(!state.busy)void undo()},T('pl_undo')));
-  dialog.replaceChildren(head(T('pl_title')),body,foot);
+  if(state.addedIds.size)foot.append(button('pliLine',state.busy?T('pli_saving'):T('pli_undo'),()=>{if(!state.busy)void undo()},T('pli_undo')));
+  dialog.replaceChildren(head(T('pli_title')),body,foot);
   state.refs={allBox,count,save};
   sync();focusHead();
   function sync(){
    const c=state.refs;if(!c)return;
    const freshRows=state.videos.filter(v=>!state.existing.has(v.id));
    c.allBox.checked=freshRows.length>0&&state.picked.size===freshRows.length;c.allBox.indeterminate=state.picked.size>0&&state.picked.size<freshRows.length;c.allBox.disabled=freshRows.length===0||state.busy;
-   c.count.textContent=T('pl_picked',{n:state.picked.size});
+   c.count.textContent=T('pli_picked',{n:state.picked.size});
    c.save.disabled=!(state.picked.size>0||state.metaDirty)||state.busy;
-   c.save.textContent=state.picked.size?(state.partial?T('pl_partialRetry',{n:state.picked.size}):T('pl_save',{n:state.picked.size})):state.metaDirty?T('pl_retry'):T('pl_saveNone');
+   c.save.textContent=state.picked.size?(state.partial?T('pli_partialRetry',{n:state.picked.size}):T('pli_save',{n:state.picked.size})):state.metaDirty?T('pli_retry'):T('pli_saveNone');
    const msg=body.querySelector('.pliMsg[data-key=preview]');
    if(state.error){if(msg)msg.textContent=state.error;else{const m=alertBox('preview',state.error);body.insertBefore(m,body.children[1]||null)}}
    else if(msg)msg.remove();
@@ -227,12 +227,12 @@ const PlaylistImport=(()=>{
  // ---------- 불러오기 ----------
  const errorText=(status,data)=>{
   const e=data?.error||{},reason=typeof e.details?.reason==='string'?e.details.reason:'';
-  if(reason==='mix')return T('pl_mix');
-  if(reason==='not_found')return T('pl_private');
-  if(reason==='quota')return T('pl_quota');
-  if(status===401)return T('pl_login');
-  if(status===400||e.code==='youtube_playlist')return T('pl_badUrl');
-  return T('pl_unavailable');
+  if(reason==='mix')return T('pli_mix');
+  if(reason==='not_found')return T('pli_private');
+  if(reason==='quota')return T('pli_quota');
+  if(status===401)return T('pli_login');
+  if(status===400||e.code==='youtube_playlist')return T('pli_badUrl');
+  return T('pli_unavailable');
  };
  async function startList(raw,parsed){
   const token=++loadSeq;
@@ -247,7 +247,7 @@ const PlaylistImport=(()=>{
   if(!ok){
    state.view='fail';state.error=errorText(status,data);render();return;
   }
-  if(!data||!Array.isArray(data.items)){state.view='fail';state.error=T('pl_unavailable');render();return}
+  if(!data||!Array.isArray(data.items)){state.view='fail';state.error=T('pli_unavailable');render();return}
   try{await Store.ready();await Store.load()}catch{}
   if(token!==loadSeq)return;
   const existing=indexTrees(Store.trees),videos=[],seen=new Set();
@@ -257,7 +257,7 @@ const PlaylistImport=(()=>{
    seen.add(videoId);
    videos.push({
     id:videoId,videoId,
-    title:cut(item?.title,200)||T('pl_noTitle'),
+    title:cut(item?.title,200)||T('pli_noTitle'),
     channelTitle:cut(item?.channelTitle,120),
     thumbnailUrl:typeof item?.thumbnailUrl==='string'?item.thumbnailUrl:'',
     date,
@@ -269,11 +269,11 @@ const PlaylistImport=(()=>{
   const unreadable=missing+skipped;
   state.unreadable=unreadable;
   if(!videos.length){
-   state.view='fail';state.error=unreadable>0?T('pl_noneReadable',{n:unreadable}):T('pl_empty');render();return;
+   state.view='fail';state.error=unreadable>0?T('pli_noneReadable',{n:unreadable}):T('pli_empty');render();return;
   }
   state.videos=videos;state.existing=existing;
   state.picked=new Set(videos.filter(v=>!existing.has(v.id)).map(v=>v.id));
-  state.title=cut(data.title,60);state.name=state.title||T('pl_defaultName');
+  state.title=cut(data.title,60);state.name=state.title||T('pli_defaultName');
   state.limited=data.truncated===true||data.items.length>MAX;
   state.view='preview';state.error='';render();
  }
@@ -301,17 +301,17 @@ const PlaylistImport=(()=>{
  }
  async function finishDone(){
   state.picked=new Set();state.partial=false;state.metaDirty=false;state.busy=false;state.undone=false;state.error='';
-  state.view='done';state.done={key:state.lockedKey,name:state.treeName||treeNameOf(state.lockedKey)||T('pl_defaultName'),count:state.addedIds.size};
+  state.view='done';state.done={key:state.lockedKey,name:state.treeName||treeNameOf(state.lockedKey)||T('pli_defaultName'),count:state.addedIds.size};
   render();
  }
  async function saveRun(){
   if(state.busy||state.view!=='preview')return;
   const name=state.name.trim();
   if(!state.lockedKey&&!state.target){
-   if(!name){state.error=T('pl_nameRequired');render();const i=dialog.querySelector('.pliName');if(i)i.focus();return}
-   if(Array.from(name).length>60){state.error=T('pl_nameTooLong');render();return}
+   if(!name){state.error=T('pli_nameRequired');render();const i=dialog.querySelector('.pliName');if(i)i.focus();return}
+   if(Array.from(name).length>60){state.error=T('pli_nameTooLong');render();return}
   }
-  if(!state.picked.size&&!state.metaDirty){state.error=T('pl_pickNone');render();return}
+  if(!state.picked.size&&!state.metaDirty){state.error=T('pli_pickNone');render();return}
   state.busy=true;state.error='';render();
   try{await Store.ready();await Store.load()}catch{}
   state.existing=indexTrees(Store.trees);
@@ -361,12 +361,12 @@ const PlaylistImport=(()=>{
     state.lockedKey=key||state.lockedKey;state.partial=state.addedIds.size>0;state.busy=false;
     if(!state.picked.size&&!state.metaDirty&&state.addedIds.size){await finishDone();return}
     state.view='preview';
-    state.error=state.addedIds.size?(state.picked.size?T('pl_partial',{a:state.addedIds.size,b:state.picked.size}):T('pl_metaRetry',{a:state.addedIds.size})):T('pl_partialNone');
+    state.error=state.addedIds.size?(state.picked.size?T('pli_partial',{a:state.addedIds.size,b:state.picked.size}):T('pli_metaRetry',{a:state.addedIds.size})):T('pli_partialNone');
     render();return;
    }
   }else if(state.metaDirty&&key){
    state.view='saving';state.progress={done:state.addedIds.size,total:state.addedIds.size,title:''};render();await tick();
-   try{await repairMeta(key,state.videos.filter(v=>state.addedIds.has('yt'+v.videoId)));state.metaDirty=false;try{await Store.load()}catch{};state.existing=indexTrees(Store.trees)}catch{state.busy=false;state.view='preview';state.error=T('pl_fail');render();return}
+   try{await repairMeta(key,state.videos.filter(v=>state.addedIds.has('yt'+v.videoId)));state.metaDirty=false;try{await Store.load()}catch{};state.existing=indexTrees(Store.trees)}catch{state.busy=false;state.view='preview';state.error=T('pli_fail');render();return}
    state.busy=false;await finishDone();return;
   }
   state.busy=false;await finishDone();
@@ -386,13 +386,13 @@ const PlaylistImport=(()=>{
    state.existing=indexTrees(Store.trees);
    state.addedIds=new Set();state.picked=new Set();state.metaDirty=false;state.partial=false;state.undone=true;state.error='';state.busy=false;
    state.view='done';state.done={...state.done,count:0};render();
-  }catch{state.busy=false;state.error=T('pl_undoFail');render()}
+  }catch{state.busy=false;state.error=T('pli_undoFail');render()}
  }
 
  // ---------- 담기 칸 주소 알아보기 ----------
  function detect(parsed,raw){
   if(!Store.nick){store.write(raw);if(!document.getElementById('join')?.open)LT.login();return}
-  if(parsed.invalid){state.address=raw;state.parsed=parsed;state.view='fail';state.error=T('pl_badUrl');showDialog();render();return}
+  if(parsed.invalid){state.address=raw;state.parsed=parsed;state.view='fail';state.error=T('pli_badUrl');showDialog();render();return}
   if(dialog.open&&state.address===raw&&(state.view==='preview'||state.view==='loading'||state.view==='choice'))return;
   state=Object.assign(fresh(),{address:raw,parsed});
   if(parsed.watch){state.view='choice';showDialog();render();return}
