@@ -51,6 +51,8 @@ export function createVersionPick(ctx){
    const link=document.createElement('a');link.dataset.ver=ver;link.href='/v41/';
    if(ver==='41')link.setAttribute('aria-current','page');
    link.addEventListener('click',event=>{
+    // #3115: 판 고르기에서 직접 고른 판을 이 브라우저에 기억한다(다음 '/' 진입 때 그 판).
+    try{localStorage.setItem('lt72.ver',ver)}catch{}
     if(ver==='41'){event.preventDefault();close(true);return;}
     paint();close();   // 저장하지 않은 글이 있으면 boot-runtime 의 나가기 확인이 먼저 묻는다
    });

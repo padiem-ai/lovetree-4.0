@@ -52,6 +52,8 @@ import { createApiHandler, createNodeHandler } from './http.js';
 import { createWorkspaceService, readStoredDocument } from './workspace-service.js';
 import { createWorkspaceAfterCommit } from './workspace-after-commit.js';
 import { createShareService, createShareHandler } from './share-service.js';
+import { createShareFlowRepo } from './db/share-flow-postgres.js';
+import { createShareFlowService, createShareFlowHandler } from './share-flow-service.js';
 import { createCommunityService, createCommunityHandler } from './community-service.js';
 import { createMomentCommunityService, createMomentCommunityHandler } from './moment-community-service.js';
 import { createMomentCommunityRepo } from './db/moment-community-postgres.js';
@@ -386,6 +388,23 @@ const guardedAuthenticate = createAccountSeenAuth({
 const publicOrigins = [process.env.LOVETREE_PUBLIC_ORIGIN, ...(process.env.LOVETREE_ADDITIONAL_PUBLIC_ORIGINS || '').split(',')]
   .map((origin) => String(origin || '').trim()).filter(Boolean);
 const proxyProofTrusted = request => verifyProxyProof(request, { secret: LOVETREE_PROXY_SECRET, enforce: true }).reason === 'valid';
+// #3135: 횟수 제한에 쓰는 IP 는 메모리에만 잠깐 둔다. 계정 번호는 키로 쓰지 않는다.
+const shareFlowHandler = createShareFlowHandler({
+  authenticate: guardedAuthenticate,
+  service: createShareFlowService({
+    repo: createShareFlowRepo(pool),
+    shareRepo,
+    communityRepo,
+    visibilityRepo,
+    workspaceRepo: repo,
+    admin,
+    firstSeenAtFor: (input) => accountSeenRepo.firstSeenAt(input),
+    productId: LOVETREE_PRODUCT_ID
+  }),
+  productId: LOVETREE_PRODUCT_ID,
+  clientIpTrusted: proxyProofTrusted,
+  admin
+});
 const storageHandler = createApiHandler({
   authenticate: guardedAuthenticate,
   accountDeleteAuthenticate: authenticate,
@@ -431,6 +450,7 @@ const communityService = createCommunityService({
   sameMomentRepo: createSameMomentRepo(pool),
   shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
   productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, profileRepo: peopleProfileRepo, opsNotify, autoModeration, videoAutoTagsRepo, unlimited, storyBooksRepo: v5StoryBooksRepo,
+  hasRealCustomers: rankingPolicy.hasRealCustomers,
   // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
   readVisit: input => shareService.readVisit(input.shareId, input.visitor),
   // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
@@ -679,6 +699,7 @@ const handlers = {
     try { if (request?.method === 'POST' && request?.path === '/api/shares' && result?.status === 201) usageCounter.record('share_create'); } catch { /* 무시 */ }
     return result;
   },
+  shareFlow: (request) => shareFlowHandler(request),
   // #2407 3단계: 검색 세기는 커뮤니티 핸들러의 onUsage 한곳에서 맡는다(래퍼 중복 계측 없음).
   community: (request) => communityHandler(request),
   v5Play: (request) => v5PlayHandler(request),

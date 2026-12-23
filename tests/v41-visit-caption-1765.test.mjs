@@ -587,7 +587,8 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
           await out.page.focus(treeForm + ' textarea');
           await out.page.waitForSelector('#community-preview .lt-login-prompt, #toast .lt-login-action', { state: 'visible', timeout: 10000 });
           assert.match(await out.page.evaluate(() => (document.querySelector('#community-preview .lt-login-prompt') || document.querySelector('#toast')).innerText), /로그인하면 이 기능을 사용할 수 있어요\./);
-          assert.deepEqual(out.writes, [], label + ' 쓰기 요청 0건');
+          assert.deepEqual(out.writes.filter(line => line !== 'POST /api/share-flow'), [], label + ' 쓰기 요청 0건');
+          assert.equal(out.writes.filter(line => line === 'POST /api/share-flow').length, 1, label + ' 공유를 열 때 흐름 요청은 방문에 한 번');
         } finally { await out.ctx.close(); }
       } finally { await world.close(); }
     }
@@ -966,7 +967,9 @@ test('#1443 3단계: 공유 주소는 방문 화면으로 열고 공개한 것�
           await choice.click();
           await page.waitForFunction(() => /이미 있어요/.test(document.querySelector('#community-preview .community-save-note')?.textContent || ''), null, { timeout: 10000 });
           assert.equal(await page.locator('#community-preview .community-save-note button', { hasText: '그래도 담기' }).count(), 1, label + " '이미 있음'에는 '그래도 담기'를 함께 준다");
-          const ownWrites = writes.filter(line => !/\/(favorite|save)$/.test(line));
+          const flowLines = writes.filter(line => line === 'POST /api/share-flow');
+          const ownWrites = writes.filter(line => line !== 'POST /api/share-flow' && !/\/(favorite|save)$/.test(line));
+          assert.equal(flowLines.length, 1, label + ' 공유를 열 때 흐름 요청은 방문에 한 번');
           assert.deepEqual(ownWrites, [], label + ' 방문 중 내 기록 저장(작업 공간) 호출 0: ' + JSON.stringify(writes));
           assert.ok(writes.some(line => line === 'POST /api/visits/' + world.shareId + '/moments/' + world.momentIds[0] + '/save'), label + ' 담기는 서버 담기 길 하나로 간다');
           const device = await page.evaluate(deviceStore);
@@ -997,7 +1000,7 @@ test('#1443 3단계: 공유 주소는 방문 화면으로 열고 공개한 것�
 // 켜짐: 가장자리 빛 테두리(누름 통과)·문패 띠·나가기, 움직임 줄이기면 문 전환 없음. 스위치는 읽기만 한다(방문 중 기기 저장 0).
 const MOOD_NODES_2015 = '#lt-visit-edge,#lt-visit-door';
 // 둘러보기 카드를 눌러 방문 화면이 다 그려질 때까지 나가는 자료 요청(같은 출처 /api/ 와 바깥 주소, 겹침 없이). 시제품은 켜도 꺼도 여기에 아무것도 더하지 않는다.
-// 방문 흐름 자체가 바뀌어 이 목록이 달라지면(시제품과 무관) 목록을 고친다.
+// 공유를 열 때 나가는 POST /api/share-flow 는 이 목록 밖에 두고, 방문마다 한 번인지만 따로 센다. 그 밖의 요청이 바뀌면 목록을 고친다.
 // #2707: 카드 클릭은 그때 고른 보기(기본 트리)로 방문 길을 계산한다 — 예전에는 렌더 때 잡은
 // 방문 주소가 서버가 준 visitUrl과 다르면 빈 길로 기댔고, 이 시험 목에는 visitUrl이 없어
 // 책으로 기댄 뒤에야 같은 순간 요청이 나갔다. 실서버 응답(visitUrl 포함)에서는 전후 모두 트리 보기다.
@@ -1029,7 +1032,9 @@ async function visitByCard2015(h, { motion, tryNames = '' }) {
     && document.querySelector('#lt-visitor-caption:not([hidden]) #lt-visitor-social'), CARD_ID, { timeout: 25000 });
   await h.page.waitForFunction(()=>document.querySelector('#view')?.contentWindow?.LTDEMO?.visitReadOnly===true);
   await quiet();
-  return { before, requests: [...new Set(requests.slice(from))].sort() };
+  const sliced = requests.slice(from);
+  const flowCount = sliced.filter(line => line === 'POST /api/share-flow').length;
+  return { before, requests: [...new Set(sliced.filter(line => line !== 'POST /api/share-flow'))].sort(), flowCount };
 }
 
 test('#2015 기본 문패와 나가기 및 방문 저장 보호',{skip:REQUIRE?false:skip,timeout:180000},async()=>{
@@ -1083,6 +1088,7 @@ test('#2015 스위치 꺼짐(기본): 기본 문패 표시 — 테두리·전환
         assert.match(state.tint, /^[1-4]$/, key + ' 문패 표지 색 번호');
         assert.match(state.captionClass, /lt-visit-plate/, key + ' 기본 문패');
         assert.match(state.caption, /lt-plate-name.*다른 공개 트리/);assert.match(state.caption,/구경 중/);assert.match(state.caption,/lt-visit-exit/);
+        assert.equal(run.flowCount, 1, key + ' 공유를 열 때 흐름 요청은 방문에 한 번');
         assert.deepEqual(run.requests, visitRequests2015(width), key + ' 방문에 들어갈 때 나가는 요청이 그대로다');
       } finally {
         await h.ctx.close();
@@ -1124,6 +1130,7 @@ test('#2015 스위치 켜짐(?try=visit-mood): 가장자리 테두리와 문패 
         assert.equal(state.exitHref, '#explore', key + ' 나가기는 들어오기 전 화면');
         assert.equal(state.theme, null, key + ' 방문 중 기기 저장 읽기 0');
         assert.equal(state.tryRaw, null, key + ' 방문 중에는 스위치 값도 읽히지 않는다(들어오기 전에 읽어 둔 값만 쓴다)');
+        assert.equal(run.flowCount, 1, key + ' 공유를 열 때 흐름 요청은 방문에 한 번');
         assert.deepEqual(run.requests, visitRequests2015(width), key + ' 켜도 방문에 들어갈 때 나가는 요청이 늘지 않는다');
         await h.page.click('#lt-visitor-caption .lt-visit-exit');
         await h.page.waitForFunction(() => location.hash.startsWith('#explore') && !document.body.classList.contains('lt-visit-mood') && window.LT41?.visitReadOnly !== true, null, { timeout: 15000 });

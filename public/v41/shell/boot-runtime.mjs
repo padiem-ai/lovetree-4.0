@@ -1,5 +1,5 @@
 // 첫 화면 시작과 로그인·종료 안내.
-import {memberLoginUrl,shouldLoadMemberRecords} from "../member-entry.mjs";
+import {memberLoginUrl,shouldLoadMemberRecords,markLoginBack,clearLoginBack} from "../member-entry.mjs";
 import {settleHeaderAuth} from './header-initial.mjs';
 import {settleHomeTitleHint} from '../home-title-state.mjs';
 import {createNotifier, syncedNoticeText, NOTICE_HIDE_MS} from "./notice.mjs";
@@ -86,6 +86,14 @@ export function createBootRuntime(ctx){
     usePrivateAsset:{value:usePrivateAsset}
   });
   return {mount(){
+    clearLoginBack();
+    // #3115: 4.1 에서 로그인 링크를 눌러 떠날 때 표식을 남긴다(루트 '/' 로 돌아오면 고른 판으로 넘기지 않고 하던 화면을 잇는다).
+    document.addEventListener('click',event=>{
+     if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+     const link=event.target?.closest?.('a[href]');
+     if(!link||link.target==='_blank')return;
+     try{const u=new URL(link.getAttribute('href'),location.href);if(u.origin===location.origin&&u.pathname==='/auth/login')markLoginBack(u.href)}catch{}
+    },true);
     let handleRouteTries=0;
     const openHandleRoute=()=>{
      if(location.hash!=='#settings/handle')return;

@@ -4,7 +4,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, page, device, LANGS5, langPage, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees } from './helpers/v5-server-2840.mjs';
+import { readFile } from 'node:fs/promises';
+import { createServer, request as httpRequest } from 'node:http';
+import { onRequest } from '../functions/index.js';
+import { startV5Server, SITE, ROOT, REQUIRE, page, device, LANGS5, langPage, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees } from './helpers/v5-server-2840.mjs';
 
 let chromium, skip = false;
 try {
@@ -356,6 +359,7 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   assert.equal(await p.locator('#askSee').getAttribute('aria-pressed'), 'false', '처음에는 꺼짐'); await ask(p, '켜지 않음'); assert.deepEqual(keys(), PLAIN, '꺼져 있으면 질문만');
   await p.locator('#askSee').click(); await ask(p, '공개 전 트리'); assert.deepEqual(keys(), PLAIN, '켜도 공개하지 않은 트리는 보내지 않는다');
   const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  await p.evaluate(async (key) => { await account.saveTreeExtrasStrict(key, { looks: { dayNotes: { '2026-12-05': [{ t: '날짜메모지비밀', c: 0 }] } } }); }, key);
   await dev.go('/v51/tree?t=' + encodeURIComponent(key)); await up(p, 'tester_a'); await see(); await p.locator('#askSee[aria-pressed=true]').waitFor({ timeout: 6000 });
   await ask(p, '공개한 트리');
   const wire = A.asked.at(-1).body;
@@ -364,6 +368,8 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   const notes = await p.evaluate(() => TreePage.tree.moments.flatMap((m) => [m.note, m.memo]).filter(Boolean));
   assert.ok(notes.includes('메모-비밀'), '시험 트리에 메모가 있다');
   for (const s of notes) assert.equal(JSON.stringify(wire).includes(s), false, '한마디와 메모는 보내지 않는다: ' + s);
+  assert.equal(JSON.stringify(wire).includes('날짜메모지비밀'), false, '달력의 날짜 메모지도 보내지 않는다');
+  assert.equal(JSON.stringify(wire).includes('dayNotes'), false, '날짜 메모지 칸도 보내지 않는다');
   await p.locator('#askSee').click(); await ask(p, '다시 끔'); assert.deepEqual(keys(), PLAIN, '끄면 다시 질문만');
   // 남의 공개 트리: 켜도 공개 사본의 글만, 메모는 없다.
   await login('subject-b'); await up(p, 'tester_b'); await dev.go('/v51/tree?t=' + shareId); await up(p, 'tester_b'); await see();
@@ -372,6 +378,24 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   assert.equal(A.asked.at(-1).body.screen_context.items[0].title, '공개할 트리'); assert.equal(JSON.stringify(A.asked.at(-1).body).includes('메모-비밀'), false, '남의 메모는 보내지 않는다');
   assert.equal(await p.locator('#askLog .akChip').count(), 0, '남의 트리에는 이름 붙이기가 없다');
   assert.deepEqual(dev.errors, [], '화면 오류 0');
+  await dev.ctx.close();
+});
+
+test('#3135 공유 흐름: 받는 길이 실패해도 5.1 첫 화면이 열리고 콘솔 오류가 없다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public', people: [] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 390 });
+  dev.p.on('console', (m) => { if (m.type() === 'error') dev.errors.push(m.text()); });
+  await dev.p.route('**/api/share-flow', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false}' }));
+  await dev.go('/v51/');
+  await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !document.getElementById('flow').hidden, null, { timeout: 20000 });
+  await dev.p.waitForFunction(() => typeof globalThis.ltShareFlow?.scan === 'function', null, { timeout: 20000 });
+  await dev.p.evaluate(() => { globalThis.ltShareFlow.scan(); });
+  await dev.p.waitForTimeout(300);
+  const open = await dev.p.evaluate(() => !document.getElementById('flow').hidden && document.getElementById('door').hidden);
+  assert.equal(open, true, '받는 길이 실패해도 첫 화면이 열려 있다');
+  assert.deepEqual(dev.errors, [], '콘솔 오류 0');
   await dev.ctx.close();
 });
 
@@ -605,4 +629,680 @@ test('#3063 5.1 북마크 담는 나무: 실제 담긴 수만큼 자라고(가�
   assert.deepEqual(r.errs, [], '줄인 움직임 화면 오류 0');
   await r.ctx.close();
   await a.ctx.close();
+});
+
+// ================= #3115 5.1 내 계정 마무리: 탈퇴 · 기록 가져오기 · 판 기억 =================
+function dialogAudit(sel) {
+  const root = document.querySelector(sel);
+  const r = root.getBoundingClientRect();
+  const vis = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none' && !e.closest('[hidden]');
+  const out = [];
+  for (const e of root.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.left < r.left - 1 || b.right > r.right + 1)) out.push(String(e.id || e.className || e.tagName).slice(0, 30)); }
+  const small = [];
+  for (const e of root.querySelectorAll('button,a[href],input,select,textarea')) {
+    if (!vis(e)) continue;
+    const b = e.getBoundingClientRect();
+    if (b.width < 43.5 || b.height < 43.5) small.push((e.id || e.tagName) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height));
+  }
+  const parse = (s) => {
+    let m = /^rgba?\(([^)]+)\)$/.exec(s);
+    if (m) { const p = m[1].split(/[,\s/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p[3] ?? 1]; }
+    m = /^color\(srgb\s+([^)]+)\)$/.exec(s);
+    if (m) { const p = m[1].replace(/\//g, ' ').split(/\s+/).filter(Boolean).map(Number); return [p[0] * 255, p[1] * 255, p[2] * 255, p[3] ?? 1]; }
+    return null;
+  };
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const contrast = [];
+  for (const e of root.querySelectorAll('h2,h3,p,li,label,strong,span,button')) {
+    if (!vis(e) || (e.tagName === 'BUTTON' && e.disabled)) continue;
+    const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).filter(Boolean).join(' ');
+    if (!own) continue;
+    const cs = getComputedStyle(e), fg = parse(cs.color);
+    if (!fg || !fg.every(Number.isFinite)) continue;
+    const layers = [];
+    for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const bg = parse(getComputedStyle(n).backgroundColor); if (bg && bg.every(Number.isFinite) && bg[3] > 0) layers.push(bg); }
+    let back = [255, 255, 255];
+    for (let i = layers.length - 1; i >= 0; i--) { const [R, G, B, A] = layers[i]; back = [R * A + back[0] * (1 - A), G * A + back[1] * (1 - A), B * A + back[2] * (1 - A)]; }
+    const F = [fg[0] * fg[3] + back[0] * (1 - fg[3]), fg[1] * fg[3] + back[1] * (1 - fg[3]), fg[2] * fg[3] + back[2] * (1 - fg[3])];
+    const a = lum(F), b = lum(back), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (ratio < 4.5) contrast.push((e.id || e.tagName) + ' ' + ratio.toFixed(2) + ' ' + JSON.stringify(own.slice(0, 18)));
+  }
+  return { docOverflow: document.documentElement.scrollWidth - innerWidth, boxOverflow: root.scrollWidth - root.clientWidth, out: out.slice(0, 5), small, contrast: contrast.slice(0, 8) };
+}
+
+async function auditTheme(p, sel) {
+  const dark = await p.evaluate(dialogAudit, sel);
+  await p.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await p.waitForTimeout(60);
+  const light = await p.evaluate(dialogAudit, sel);
+  await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  return { dark, light };
+}
+
+// 탈퇴: 4.1 과 같은 서버 길·같은 두 확인 단계·확인 전 요청 0·실패 뒤 다시 시도·대기 성공·되살아남는 안내·360/390/768/1366.
+test('#3115 5.1 계정 탈퇴: 확인 전 요청 0·두 확인 단계·실패는 그대로 알리고 다시 시도·성공(대기)·기록 내보내기 권함·360/390/768/1366 44px·대비 4.5·키보드·콘솔 오류 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, people: [] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  p.on('console', (m) => { if (m.type() === 'error') dev.errors.push('console ' + m.text()); });
+  await dev.go('/v51/');
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && typeof MyData === 'object', null, { timeout: 20000 });
+
+  const deletes = [];
+  let loggedIn = true;
+  let failFirst = true;
+  const EMAIL = 'tester-a@example.test';
+  await p.route('**/api/account', async (route) => {
+    if (route.request().method() !== 'GET' || !loggedIn) return route.continue();
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, confirmKind: 'email', email: EMAIL, aiCustomer: false, admin: false, tier: 'free', unlimited: false, deleted: false }) });
+  });
+  await p.route('**/api/account/delete', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    deletes.push(route.request().postDataJSON());
+    if (failFirst) {
+      failFirst = false;
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'account_delete_failed', message: '탈퇴를 처리하지 못했어요. 저장된 기록은 그대로예요. 다시 시도해 주세요.' } }) });
+    }
+    loggedIn = false;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, pendingDeletion: true, requestedAt: '2026-12-23T00:00:00.000Z', deleted: false, alreadyDeleted: false, deletedAt: null }) });
+  });
+
+  // 키보드로 내 메뉴 → 탈퇴 창. 확인 전에는 아무 요청도 나가지 않는다.
+  await p.locator('#meGo').focus();
+  await p.keyboard.press('Enter');
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.locator('#mdWithdrawGo').focus();
+  await p.keyboard.press('Enter');
+  await p.locator('#myWithdraw[open]').waitFor({ timeout: 5000 });
+  await p.waitForFunction(() => document.getElementById('wdConfirm') && !document.getElementById('wdConfirm').disabled, null, { timeout: 10000 });
+  const info = await p.evaluate(() => ({
+    text: document.getElementById('myWithdraw').innerText,
+    hasExport: !!document.getElementById('wdExport'),
+    kind: document.getElementById('wdConfirmKind')?.textContent || '',
+    hint: document.getElementById('wdHint')?.textContent || '',
+    inputDisabled: document.getElementById('wdConfirm').disabled,
+    deleteDisabled: document.getElementById('wdDelete').disabled,
+    active: document.activeElement?.id || ''
+  }));
+  assert.ok(info.hasExport && info.text.includes('기록을 먼저 내보내'), '탈퇴 전에 기록 내보내기를 먼저 권한다');
+  assert.ok(info.text.includes('바로 삭제하지 않고 30일 동안 보관해요') && info.text.includes('30일이 지나면 모두 삭제되고'), '서버가 실제로 하는 대로 30일 대기 안내');
+  assert.ok(info.text.includes('30일 뒤 삭제되는 것') && info.text.includes('내 트리와 순간') && info.text.includes('공유 링크와 둘러보기'), '30일 뒤 삭제되는 것을 적는다');
+  assert.ok(info.text.includes('함께 기억할 점') && info.text.includes('90일 동안 보관해요') && info.text.includes('되살릴 수 있어요'), '남는 것과 되살리기 안내');
+  assert.equal(info.kind, '계정 이메일', '이메일 확인 단계');
+  assert.match(info.hint, /계정 이메일을 정확히 입력하면 단추가 열려요/);
+  assert.equal(info.deleteDisabled, true, '아무것도 입력하지 않으면 탈퇴 단추가 잠겨 있다');
+  assert.equal(info.active, 'wdConfirm', '열면 확인 입력 칸에 초점');
+  assert.equal(deletes.length, 0, '창을 열기만 해서는 탈퇴 요청이 나가지 않는다');
+  await p.locator('#wdConfirm').fill('wrong@example.test');
+  await p.locator('#wdConfirm').press('Enter');
+  await p.waitForTimeout(150);
+  assert.equal(await p.locator('#wdDelete').isDisabled(), true, '다른 이메일이면 단추가 열리지 않는다');
+  assert.equal(deletes.length, 0, '틀린 입력으로는 요청이 나가지 않는다');
+  await p.locator('#wdConfirm').fill(EMAIL);
+  assert.equal(await p.locator('#wdDelete').isDisabled(), false, '일치하면 단추가 열린다');
+  await p.locator('#wdDelete').click();
+  await p.locator('#ask[open]').waitFor({ timeout: 5000 });
+  assert.ok((await p.locator('#askText').innerText()).includes('30일 동안 보관해요') && (await p.locator('#askText').innerText()).includes('계속할까요?'), '마지막 확인 창은 같은 안내를 다시 보여 준다');
+  assert.equal(deletes.length, 0, '마지막 확인을 누르기 전에는 요청이 나가지 않는다');
+  await p.locator('#askNo').click();
+  await p.waitForFunction(() => !document.getElementById('ask').open);
+  assert.equal(deletes.length, 0, '마지막 확인을 취소하면 요청이 나가지 않는다');
+  assert.equal(await p.evaluate(() => document.getElementById('myWithdraw').open), true, '취소하면 탈퇴 창이 남는다');
+  await p.locator('#wdDelete').click();
+  await p.locator('#ask[open]').waitFor({ timeout: 5000 });
+  await p.locator('#askYes').click();
+  await p.waitForFunction(() => (document.getElementById('wdErr')?.textContent || '').includes('탈퇴를 처리하지 못했어요'), null, { timeout: 10000 });
+  assert.deepEqual(deletes, [{ confirm: EMAIL }], '확인한 뒤에만 한 번 요청');
+  const failed = await p.evaluate(() => ({
+    open: document.getElementById('myWithdraw').open,
+    form: document.getElementById('wdForm').hidden === false,
+    done: document.getElementById('wdDone').hidden,
+    text: document.getElementById('wdDelete').textContent.trim(),
+    value: document.getElementById('wdConfirm').value,
+    err: document.getElementById('wdErr').textContent,
+    nick: Store.nick
+  }));
+  assert.equal(failed.open, true, '실패하면 창이 남는다');
+  assert.equal(failed.form, true, '실패하면 입력 화면이 그대로다');
+  assert.equal(failed.done, true, '실패를 성공처럼 보이지 않는다');
+  assert.equal(failed.text, '다시 시도', '실패하면 다시 시도 단추');
+  assert.equal(failed.value, EMAIL, '입력값을 잃지 않는다');
+  assert.ok(failed.err.includes('기록은 그대로'), '서버가 알린 실패를 사실대로 보여 준다');
+  assert.equal(failed.nick, 'tester_a', '실패하면 로그인 상태가 그대로다');
+  await p.locator('#wdDelete').click();
+  await p.locator('#ask[open]').waitFor({ timeout: 5000 });
+  await p.locator('#askYes').click();
+  await p.waitForFunction(() => document.getElementById('wdDone') && !document.getElementById('wdDone').hidden, null, { timeout: 10000 });
+  assert.equal(deletes.length, 2, '다시 시도로 한 번 더 요청');
+  const okText = await p.locator('#wdDoneText').innerText();
+  assert.ok(okText.includes('탈퇴 대기 중이에요') && okText.includes('30일 안에 다시 로그인하면 되살릴 수 있어요'), '대기 성공 안내');
+  assert.equal(await p.evaluate(() => document.getElementById('wdForm').hidden), true, '성공하면 입력 화면을 거둔다');
+  assert.ok(!(await p.evaluate(() => Store.nick)), '성공하면 5.1 로그인 표시를 거둔다');
+  const nav = p.waitForEvent('load', { timeout: 15000 });
+  await p.locator('#wdDoneOk').click();
+  await nav;
+  await p.waitForFunction(() => location.pathname === '/v51/' && typeof Store === 'object' && !Store.nick, null, { timeout: 20000 });
+  assert.equal(new URL(p.url()).pathname, '/v51/', '확인 뒤 첫 화면으로 돌아간다');
+  await dev.ctx.close();
+
+  // 360·390·768·1366: 탈퇴 창의 넘침 0·누름 칸 44px·대비 4.5(밝음/어두움)·키보드로 열고 닫으면 연 자리로 돌아온다.
+  for (const width of [360, 390, 768, 1366]) {
+    const wdv = await device(browser, server.origin, { width });
+    const q = wdv.p;
+    q.on('console', (m) => { if (m.type() === 'error') wdv.errors.push('console ' + m.text()); });
+    await wdv.go('/v51/');
+    await q.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && typeof MyData === 'object', null, { timeout: 20000 });
+    await q.locator('#meGo').focus();
+    await q.keyboard.press('Enter');
+    await q.locator('#mine[open]').waitFor({ timeout: 5000 });
+    await q.locator('#mdWithdrawGo').focus();
+    await q.keyboard.press('Enter');
+    await q.locator('#myWithdraw[open]').waitFor({ timeout: 5000 });
+    await q.waitForFunction(() => document.getElementById('wdConfirm') && !document.getElementById('wdConfirm').disabled, null, { timeout: 10000 });
+    const audit = await auditTheme(q, '#myWithdraw');
+    for (const [name, a] of Object.entries(audit)) {
+      assert.ok(a.docOverflow <= 1 && a.boxOverflow <= 1, width + ' ' + name + ' 탈퇴 창 넘침 0 ' + JSON.stringify(a));
+      assert.deepEqual(a.out, [], width + ' ' + name + ' 탈퇴 창 요소가 밖으로 나가지 않는다');
+      assert.deepEqual(a.small, [], width + ' ' + name + ' 누름 칸 44px');
+      assert.deepEqual(a.contrast, [], width + ' ' + name + ' 글자 대비 4.5');
+    }
+    assert.ok((await q.locator('#myWithdraw').innerText()).includes('함께 기억할 점'), width + ': 탈퇴 안내가 보인다');
+    await q.keyboard.press('Escape');
+    await q.waitForFunction(() => !document.getElementById('myWithdraw').open);
+    await q.waitForFunction(() => document.activeElement?.id === 'meGo', null, { timeout: 3000 });
+    assert.deepEqual(wdv.errors, [], width + ': 탈퇴 화면 콘솔 오류 0');
+    await wdv.ctx.close();
+  }
+});
+
+const IMP_T0 = '2026-12-01T00:00:00.000Z';
+function backupTree(id, title, ids) {
+  return {
+    id, subject: title.slice(0, 30), title, coverMomentId: ids[0] || '', createdAt: IMP_T0, updatedAt: '2026-12-02T00:00:00.000Z',
+    moments: ids.map((mid, i) => ({
+      id: mid, parentId: i === 0 ? null : ids[0], url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: '영상 ' + mid,
+      note: '한마디 ' + mid, emotion: '설렘', date: '2026-12-01', relation: i === 0 ? '처음 만난 날' : '', links: [], createdAt: IMP_T0,
+      startSeconds: i * 10, endSeconds: i * 10 + 4
+    }))
+  };
+}
+
+// 가져오기: 잘못된 파일(요청 0) · 미리보기(트리·순간 수) · 새 기록 · 겹친 기록 보존·건너뜀 · 일부 실패 사실대로 · 다시 넣어 남은 5 값 · 360/390/768/1366.
+test('#3115 5.1 기록 가져오기: 잘못된 파일 요청 0·미리보기 수·새 기록·겹친 기록 덮지 않음·일부 실패 사실대로·5 값 다시 채움·360/390/768/1366 44px·대비 4.5·키보드·콘솔 오류 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, people: [] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const { p } = dev;
+  p.on('console', (m) => { if (m.type() === 'error') dev.errors.push('console ' + m.text()); });
+  const puts = [];
+  p.on('request', (req) => { if (req.method() === 'PUT' && new URL(req.url()).pathname === '/api/workspace') puts.push(req.postDataJSON()); });
+  let failExtras = true;
+  await p.route('**/api/v5/tree-extras/import', async (route) => {
+    if (failExtras) { failExtras = false; return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'test_failure', message: 'test' } }) }); }
+    return route.continue();
+  });
+  await dev.go('/v51/');
+  await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && typeof MyData === 'object', null, { timeout: 20000 });
+
+  const treeA = backupTree('imp-tree-a', '가져온 트리 하나', ['imp-a1', 'imp-a2']);
+  const treeB = backupTree('imp-tree-b', '가져온 트리 둘', ['imp-b1']);
+  const treeC = backupTree('imp-tree-c', '가져온 트리 셋', ['imp-c1']);
+  const treeD = backupTree('imp-tree-d', '가져온 트리 넷', ['imp-d1']);
+  const file1 = { version: 1, prefs: { theme: 'night' }, trees: [treeA, treeB] };
+  const file2 = { version: 1, trees: [treeA, treeC] };
+  const file3 = { version: 1, trees: [treeD], v5: { 'imp-tree-d': { kind: 'basic', skin: 'book', moments: { 'imp-d1': { start: 0, hit: 1, end: 4, whole: false, out: false, memo: '가져온 메모' } } } } };
+  const pick = async (name, obj) => {
+    await p.locator('#mdImportFile').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(typeof obj === 'string' ? obj : JSON.stringify(obj)) });
+  };
+  const openImport = async () => {
+    await p.locator('#meGo').click();
+    await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+    await p.locator('#mdImport').click();
+    await p.locator('#myImport[open]').waitFor({ timeout: 5000 });
+  };
+  const closeReload = async () => {
+    const loaded = p.waitForEvent('load', { timeout: 15000 });
+    await p.locator('#mdImportClose').click();
+    await loaded;
+    await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  };
+
+  // 1) 잘못된 파일: 읽지 못한 파일·기록 모양이 아닌 파일 모두 요청 0, 미리보기 없음.
+  await openImport();
+  assert.equal(await p.locator('#mdImportFile').evaluate((e) => document.activeElement === e), true, '열면 파일 고르기 칸에 초점');
+  await pick('not-backup.json', { hello: 1 });
+  await p.waitForFunction(() => (document.getElementById('mdImportErr')?.textContent || '').includes('러브트리 기록 파일이 아니에요'), null, { timeout: 5000 });
+  assert.equal(await p.locator('#mdImportPreview').isVisible(), false, '잘못된 파일은 미리보기가 없다');
+  assert.equal(await p.locator('#mdImportRun').isDisabled(), true, '잘못된 파일은 가져오기 단추가 잠겨 있다');
+  await pick('bad-tree.json', { version: 1, trees: [{ bad: true }] });
+  await p.waitForTimeout(200);
+  await p.waitForFunction(() => (document.getElementById('mdImportErr')?.textContent || '').includes('러브트리 기록 파일이 아니에요'), null, { timeout: 5000 });
+  assert.equal(puts.length, 0, '잘못된 파일로는 저장 요청이 나가지 않는다');
+
+  // 2) 새 기록: 가져오기 전에 트리 2그루·순간 3개를 보여 주고, 가져오면 새 트리 2·순간 3을 더한다.
+  await pick('lovetree-backup.json', file1);
+  await p.waitForFunction(() => { const el = document.getElementById('mdImportPreview'); return el && !el.hidden && el.textContent.includes('트리 2그루, 순간 3개'); }, null, { timeout: 5000 });
+  assert.equal(await p.locator('#mdImportRun').isDisabled(), false, '올바른 파일이면 가져오기 단추가 열린다');
+  assert.equal(puts.length, 0, '파일을 고르기만 해서는 저장하지 않는다');
+  await p.locator('#mdImportRun').click();
+  await p.waitForFunction(() => document.getElementById('mdImportDone') && !document.getElementById('mdImportDone').hidden, null, { timeout: 15000 });
+  let result = await p.locator('#mdImportResult').innerText();
+  assert.ok(result.includes('새 트리 2그루, 순간 3개를 더했어요'), '새 기록 가져온 수 사실대로: ' + result);
+  assert.equal(puts.length, 1, '작업 기록 저장 한 번');
+  let trees = await serverTrees(server);
+  assert.deepEqual(trees.map((x) => x.id).sort(), ['imp-tree-a', 'imp-tree-b'], '서버에 두 트리가 더해졌다');
+  assert.deepEqual(Object.fromEntries(trees.map((x) => [x.id, x.moments.length])), { 'imp-tree-a': 2, 'imp-tree-b': 1 }, '순간 수도 그대로');
+  await closeReload();
+  await p.waitForFunction(() => typeof Store === 'object' && Store.trees.length === 2, null, { timeout: 15000 });
+  const afterFirst = JSON.stringify(await serverTrees(server));
+
+  // 3) 겹친 기록: 같은 파일을 다시 넣으면 새로 더하지 않고 건너뛴 수만 알리며 기존 기록은 글자 하나 바꾸지 않는다.
+  await openImport();
+  await pick('lovetree-backup.json', file1);
+  await p.waitForFunction(() => { const el = document.getElementById('mdImportPreview'); return el && !el.hidden && el.textContent.includes('트리 2그루, 순간 3개'); }, null, { timeout: 5000 });
+  await p.locator('#mdImportRun').click();
+  await p.waitForFunction(() => document.getElementById('mdImportDone') && !document.getElementById('mdImportDone').hidden, null, { timeout: 15000 });
+  result = await p.locator('#mdImportResult').innerText();
+  assert.ok(result.includes('이미 있는 기록이라 새로 더한 트리는 없어요') && result.includes('건너뛴 트리 2그루'), '겹친 기록 결과: ' + result);
+  assert.equal(puts.length, 1, '겹친 기록만 있으면 저장 요청을 보내지 않는다');
+  assert.equal(JSON.stringify(await serverTrees(server)), afterFirst, '기존 기록을 덮거나 줄이지 않는다');
+  await p.locator('#mdImportClose').click();
+  await p.waitForFunction(() => !document.getElementById('myImport').open);
+  await p.waitForFunction(() => document.activeElement?.id === 'meGo', null, { timeout: 3000 });
+
+  // 겹친 트리 하나 + 새 트리 하나: 새 트리 1·순간 1만 더하고 겹친 트리는 건너뛴다.
+  await openImport();
+  await pick('mixed.json', file2);
+  await p.waitForFunction(() => { const el = document.getElementById('mdImportPreview'); return el && !el.hidden && el.textContent.includes('트리 2그루, 순간 3개'); }, null, { timeout: 5000 });
+  await p.locator('#mdImportRun').click();
+  await p.waitForFunction(() => document.getElementById('mdImportDone') && !document.getElementById('mdImportDone').hidden, null, { timeout: 15000 });
+  result = await p.locator('#mdImportResult').innerText();
+  assert.ok(result.includes('새 트리 1그루, 순간 1개를 더했어요') && result.includes('건너뛴 트리 1그루'), '겹친 기록과 새 기록을 구분: ' + result);
+  assert.equal(puts.length, 2, '새 트리가 있을 때만 저장');
+  trees = await serverTrees(server);
+  assert.deepEqual(trees.map((x) => x.id).sort(), ['imp-tree-a', 'imp-tree-b', 'imp-tree-c'], '새 트리 하나만 더해졌다');
+  assert.equal(JSON.stringify(trees.find((x) => x.id === 'imp-tree-a')), JSON.stringify(JSON.parse(afterFirst).find((x) => x.id === 'imp-tree-a')), '겹친 트리 내용은 그대로');
+  await closeReload();
+  await p.waitForFunction(() => typeof Store === 'object' && Store.trees.length === 3, null, { timeout: 15000 });
+
+  // 4) 일부 실패: 작업 기록은 들어갔고 5 값이 실패한 사실과 들어간 수를 그대로 적는다.
+  await openImport();
+  await pick('with-extras.json', file3);
+  await p.waitForFunction(() => { const el = document.getElementById('mdImportPreview'); return el && !el.hidden && el.textContent.includes('트리 1그루, 순간 1개'); }, null, { timeout: 5000 });
+  await p.locator('#mdImportRun').click();
+  await p.waitForFunction(() => document.getElementById('mdImportDone') && !document.getElementById('mdImportDone').hidden, null, { timeout: 15000 });
+  result = await p.locator('#mdImportResult').innerText();
+  assert.ok(result.includes('새 트리 1그루, 순간 1개를 더했어요'), '들어간 트리·순간 수는 사실대로: ' + result);
+  assert.ok(result.includes('일부만 들어갔어요') && result.includes('5 값은 트리 0개에 넣었고') && result.includes('넣지 못한 트리는 1개'), '일부 실패를 사실대로: ' + result);
+  assert.equal(puts.length, 3, '작업 기록은 저장됐다');
+  trees = await serverTrees(server);
+  assert.ok(trees.some((x) => x.id === 'imp-tree-d'), '트리는 들어갔다');
+  assert.equal(await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: 'imp-tree-d' }), null, '실패한 5 값은 아직 없다');
+  await closeReload();
+  await p.waitForFunction(() => typeof Store === 'object' && Store.trees.length === 4, null, { timeout: 15000 });
+
+  // 같은 파일을 다시 넣으면 이미 들어간 트리는 건너뛰고 남은 5 값만 채운다.
+  await openImport();
+  await pick('with-extras.json', file3);
+  await p.waitForFunction(() => { const el = document.getElementById('mdImportPreview'); return el && !el.hidden && el.textContent.includes('트리 1그루, 순간 1개'); }, null, { timeout: 5000 });
+  await p.locator('#mdImportRun').click();
+  await p.waitForFunction(() => document.getElementById('mdImportDone') && !document.getElementById('mdImportDone').hidden, null, { timeout: 15000 });
+  result = await p.locator('#mdImportResult').innerText();
+  assert.ok(result.includes('이미 있는 기록이라 새로 더한 트리는 없어요') && result.includes('건너뛴 트리 1그루'), '다시 넣으면 트리는 건너뛴다: ' + result);
+  assert.ok(result.includes('5 값은 트리 1개에 넣었어요'), '남은 5 값을 채웠다: ' + result);
+  assert.equal(puts.length, 3, '트리가 다 있으면 작업 기록은 다시 저장하지 않는다');
+  assert.ok(await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: 'imp-tree-d' }), '5 값이 이제 들어갔다');
+  await closeReload();
+  await p.waitForFunction(() => typeof Store === 'object' && Store.trees.length === 4, null, { timeout: 15000 });
+  assert.deepEqual(dev.errors.filter((e) => !/Failed to load resource: the server responded with a status of 500/.test(e)), [], '가져오기 기능 시험 콘솔 오류 0(일부 실패를 일부러 만든 500 응답 기록만 뺀다)');
+  await dev.ctx.close();
+
+  // 5) 360·390·768·1366: 가져오기 창(파일 고른 뒤) 넘침 0·44px·대비 4.5(밝음/어두움)·키보드로 열고 닫으면 연 자리.
+  for (const width of [360, 390, 768, 1366]) {
+    const iv = await device(browser, server.origin, { width });
+    const q = iv.p;
+    q.on('console', (m) => { if (m.type() === 'error') iv.errors.push('console ' + m.text()); });
+    await iv.go('/v51/');
+    await q.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && typeof MyData === 'object', null, { timeout: 20000 });
+    await q.locator('#meGo').focus();
+    await q.keyboard.press('Enter');
+    await q.locator('#mine[open]').waitFor({ timeout: 5000 });
+    await q.locator('#mdImport').focus();
+    await q.keyboard.press('Enter');
+    await q.locator('#myImport[open]').waitFor({ timeout: 5000 });
+    await q.locator('#mdImportFile').setInputFiles({ name: 'lovetree-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file1)) });
+    await q.waitForFunction(() => { const el = document.getElementById('mdImportPreview'); return el && !el.hidden && el.textContent.includes('트리 2그루, 순간 3개'); }, null, { timeout: 5000 });
+    const audit = await auditTheme(q, '#myImport');
+    for (const [name, a] of Object.entries(audit)) {
+      assert.ok(a.docOverflow <= 1 && a.boxOverflow <= 1, width + ' ' + name + ' 가져오기 창 넘침 0 ' + JSON.stringify(a));
+      assert.deepEqual(a.out, [], width + ' ' + name + ' 가져오기 창 요소가 밖으로 나가지 않는다');
+      assert.deepEqual(a.small, [], width + ' ' + name + ' 누름 칸 44px');
+      assert.deepEqual(a.contrast, [], width + ' ' + name + ' 글자 대비 4.5');
+    }
+    await q.keyboard.press('Escape');
+    await q.waitForFunction(() => !document.getElementById('myImport').open);
+    await q.waitForFunction(() => document.activeElement?.id === 'meGo', null, { timeout: 3000 });
+    assert.deepEqual(iv.errors, [], width + ': 가져오기 화면 콘솔 오류 0');
+    await iv.ctx.close();
+  }
+});
+
+// 판 기억: 고른 적 없음→4.1 · 4.1/5/5.1 각각 고름→첫 주소 '/'에서 그 판 · ?lang·로그인 이어짐 · 바로 들어온 주소는 그대로 · 저장 막힘에서도 열리고 핑퐁 0.
+test('#3115 판 기억: 고른 적 없으면 4.1·4.1/5/5.1 각각 고르면 기억·첫 주소 /에서 그 판·?lang·로그인 이어짐·바로 들어온 주소 그대로·저장 막힘에서도 4.1과 핑퐁 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, people: [] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const rawV41 = await readFile(SITE + '/v41/index.html', 'utf8');
+  const env = { ASSETS: { fetch: async () => new Response(rawV41, { status: 200, headers: { 'content-type': 'text/html' } }) } };
+  const rootHtml = await (await onRequest({ request: new Request(server.origin + '/?lang=ko'), next: () => new Response('next'), env })).text();
+  assert.match(rootHtml, /<head><base href="\/v41\/"><script>.*lt72\.ver/, '루트 문서에 기준 주소와 판 기억 스크립트가 들어간다');
+  const rootRoute = (ctx, hits) => ctx.route((url) => url.origin === server.origin && url.pathname === '/', async (route) => {
+    hits.push(route.request().url());
+    await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: rootHtml });
+  });
+  // 시험 서버는 소스 public/ 만 제공하므로 빌드가 만드는 /v41/home.html 조각은 빈 껍데기로 답한다(4.1 셸 부팅과 판 고르기만 본다).
+  const homeStub = '<!doctype html><html lang="ko"><head><meta charset="utf-8"></head><body><main id="orbit" class="home-stage"></main></body></html>';
+  const homeRoute = (ctx) => ctx.route((url) => url.origin === server.origin && url.pathname === '/v41/home.html', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: homeStub }));
+  const newPage = async () => {
+    const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+    await homeRoute(ctx);
+    const p = await ctx.newPage();
+    const errors = [], hits = [], docs = [], bad = [];
+    p.on('response', (r) => { if (r.status() >= 400) bad.push(r.status() + ' ' + new URL(r.url()).pathname); });
+    p.on('pageerror', (e) => errors.push('pageerror ' + e.message));
+    p.on('console', (m) => { if (m.type() === 'error') errors.push('console ' + m.text()); });
+    p.on('request', (r) => { if (r.resourceType() === 'document' && r.frame() === p.mainFrame()) { const u = new URL(r.url()); docs.push(u.pathname + u.search); } });
+    return { ctx, p, errors, hits, docs, bad };
+  };
+  const cleanErrors = (o) => o.errors.filter((e) => !/Failed to load resource: the server responded with a status of (401|403)/.test(e));
+  const ready41 = (p) => p.waitForFunction(() => !!document.getElementById('version-open') && document.body.dataset.member === 'out', null, { timeout: 20000 });
+  const ready5 = (p) => p.waitForFunction(() => location.pathname.startsWith('/v5/') && typeof Ver === 'object', null, { timeout: 20000 });
+  const ready51 = (p) => p.waitForFunction(() => location.pathname.startsWith('/v51/') && typeof MyData === 'object' && typeof Ver === 'object', null, { timeout: 20000 });
+  const pick = async (p, ver, path) => {
+    await p.waitForFunction((v) => {
+      const vis = (e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+      return [...document.querySelectorAll(`.verSwitch a[data-ver="${v}"]`)].some(vis) || [...document.querySelectorAll('#version-open, .verOpen')].some(vis);
+    }, ver, { timeout: 15000 });
+    const direct = p.locator(`.verSwitch a[data-ver="${ver}"]:visible`).first();
+    let link = direct;
+    if (!(await direct.count())) {
+      await p.locator('#version-open:visible, .verOpen:visible').first().click({ timeout: 15000 });
+      link = p.locator(`#version-panel a[data-ver="${ver}"]:visible, #verSheet a[data-ver="${ver}"]:visible`).first();
+    }
+    await link.waitFor({ timeout: 10000 });
+    await Promise.all([p.waitForURL((u) => u.pathname.startsWith(path), { timeout: 20000 }), link.click()]);
+  };
+
+  // 1) 고른 적 없음: 첫 주소 '/'는 지금처럼 4.1. 다른 판으로 넘기지 않는다.
+  const a = await newPage();
+  await rootRoute(a.ctx, a.hits);
+  await a.p.goto(server.origin + '/?lang=ko', { waitUntil: 'load' });
+  await ready41(a.p);
+  assert.equal(new URL(a.p.url()).pathname, '/', '고른 적 없으면 루트에 4.1 이 열린다');
+  assert.equal(await a.p.evaluate(() => localStorage.getItem('lt72.ver')), null, '저장값이 없다');
+  assert.deepEqual(a.hits.length, 1, '루트는 한 번만');
+  assert.deepEqual(a.docs, ['/?lang=ko'], '다른 판으로 넘기지 않는다');
+  await a.p.waitForTimeout(400);
+  assert.deepEqual(a.docs, ['/?lang=ko'], '핑퐁 없음');
+  assert.deepEqual(cleanErrors(a), [], '고른 적 없음 오류 0 ' + JSON.stringify(a.bad));
+  await a.ctx.close();
+
+  // 2) 4.1 → 5 → 5.1 → 4.1 로 직접 고르면 그때마다 이 브라우저에 기억한다.
+  const b = await newPage();
+  await rootRoute(b.ctx, b.hits);
+  await b.p.goto(server.origin + '/v41/?lang=ko', { waitUntil: 'load' });
+  await ready41(b.p);
+  await pick(b.p, '5', '/v5/');
+  await ready5(b.p);
+  assert.equal(await b.p.evaluate(() => localStorage.getItem('lt72.ver')), '5', '4.1 에서 5 를 고르면 기억');
+  assert.equal(new URL(b.p.url()).searchParams.get('lang'), 'ko', '고를 때 ?lang 이 이어진다');
+  await pick(b.p, '51', '/v51/');
+  await ready51(b.p);
+  assert.equal(await b.p.evaluate(() => localStorage.getItem('lt72.ver')), '51', '5 에서 5.1 을 고르면 기억');
+  await pick(b.p, '41', '/v41/');
+  await ready41(b.p);
+  assert.equal(await b.p.evaluate(() => localStorage.getItem('lt72.ver')), '41', '5.1 에서 4.1 을 고르면 기억');
+  // 바로 들어온 주소는 기억과 상관없이 그 주소가 열린다.
+  await b.p.goto(server.origin + '/v5/?lang=ko', { waitUntil: 'load' });
+  await ready5(b.p);
+  assert.equal(new URL(b.p.url()).pathname, '/v5/', '기억이 41 이어도 /v5/ 직접 주소는 /v5/');
+  assert.equal(await b.p.evaluate(() => localStorage.getItem('lt72.ver')), '41', '직접 주소는 기억을 바꾸지 않는다');
+  await b.p.goto(server.origin + '/v51/?lang=ko', { waitUntil: 'load' });
+  await ready51(b.p);
+  assert.equal(new URL(b.p.url()).pathname, '/v51/', '기억이 41 이어도 /v51/ 직접 주소는 /v51/');
+  await b.p.goto(server.origin + '/v41/?lang=ko', { waitUntil: 'load' });
+  await ready41(b.p);
+  assert.equal(new URL(b.p.url()).pathname, '/v41/', '기억이 41 이면 /v41/ 도 그대로');
+  // 기억이 41 일 때 첫 주소 '/'는 4.1 그대로.
+  b.docs.length = 0; b.hits.length = 0;
+  await b.p.goto(server.origin + '/?lang=ko', { waitUntil: 'load' });
+  await ready41(b.p);
+  assert.equal(new URL(b.p.url()).pathname, '/');
+  assert.deepEqual(b.hits.length, 1, '기억 41 에서 루트 한 번');
+  assert.deepEqual(b.docs, ['/?lang=ko'], '기억 41 에서 루트는 4.1 그대로');
+  assert.deepEqual(cleanErrors(b), [], '판 고르기 오류 0');
+  await b.ctx.close();
+
+  // 3) 기억이 5 일 때 첫 주소 '/'는 /v5/ 로 열리고 ?lang 이 유지된다.
+  const c = await newPage();
+  await rootRoute(c.ctx, c.hits);
+  await c.ctx.addInitScript(() => { try { localStorage.setItem('lt72.ver', '5'); } catch {} });
+  await c.p.goto(server.origin + '/?lang=ko', { waitUntil: 'load' });
+  await c.p.waitForURL((u) => u.pathname === '/v5/' && u.searchParams.get('lang') === 'ko', { timeout: 15000 });
+  await ready5(c.p);
+  await c.p.waitForFunction(() => document.documentElement.lang.slice(0, 2) === 'ko', null, { timeout: 10000 });
+  assert.deepEqual(c.hits.length, 1, '기억 5: 루트 한 번');
+  assert.deepEqual(c.docs, ['/?lang=ko', '/v5/?lang=ko'], '루트 다음 바로 /v5/');
+  assert.equal(await c.p.evaluate(() => localStorage.getItem('lt72.ver')), '5', '기억 유지');
+  await c.p.waitForTimeout(400);
+  assert.equal(new URL(c.p.url()).pathname, '/v5/', '핑퐁 없음');
+  c.docs.length = 0;
+  await c.p.goto(server.origin + '/', { waitUntil: 'load' });
+  await c.p.waitForURL((u) => u.pathname === '/v5/', { timeout: 15000 });
+  await ready5(c.p);
+  assert.equal(c.hits.length, 2, '다시 루트로 와도 한 번만');
+  assert.deepEqual(c.docs, ['/', '/v5/'], '다시 와도 /v5/ 로만');
+  assert.deepEqual(cleanErrors(c), [], '기억 5 오류 0');
+  await c.ctx.close();
+
+  // 4) 회원이 기억 51 로 첫 주소 '/'에 ?lang=ko 로 들어오면 /v51/?lang=ko 이 열리고 로그인이 이어진다. 바로 들어온 트리·4.1 주소는 그대로다.
+  const m = await device(browser, server.origin, { width: 1366 });
+  const mhits = [], mdocs = [], mbad = [];
+  const merrors = [];
+  m.p.on('response', (r) => { if (r.status() >= 400) mbad.push(r.status() + ' ' + new URL(r.url()).pathname); });
+  m.p.on('pageerror', (e) => merrors.push('pageerror ' + e.message));
+  // 4.1 셸이 부르는 알림·재생목록 API 는 이 5 서버 시험에 없다(이번 변경과 무관한 404).
+  m.p.on('console', (msg) => { if (msg.type() === 'error' && !/Failed to load resource: the server responded with a status of 404/.test(msg.text())) merrors.push('console ' + msg.text()); });
+  m.p.on('request', (r) => { if (r.resourceType() === 'document' && r.frame() === m.p.mainFrame()) { const u = new URL(r.url()); mdocs.push(u.pathname + u.search); } });
+  await rootRoute(m.ctx, mhits);
+  await homeRoute(m.ctx);
+  const key = await saveTree(m, { name: '판기억 트리' });
+  await m.p.evaluate(() => localStorage.setItem('lt72.ver', '51'));
+  await m.p.goto(server.origin + '/?lang=ko', { waitUntil: 'load' });
+  await m.p.waitForURL((u) => u.pathname === '/v51/' && u.searchParams.get('lang') === 'ko', { timeout: 15000 });
+  await m.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await m.p.waitForFunction(() => document.documentElement.lang.slice(0, 2) === 'ko', null, { timeout: 10000 });
+  assert.equal(new URL(m.p.url()).pathname, '/v51/', '회원도 첫 주소 / 에서 기억한 판');
+  assert.deepEqual(mhits.length, 1, '회원 루트 한 번');
+  assert.deepEqual(mdocs, ['/?lang=ko', '/v51/?lang=ko'], '회원도 바로 /v51/');
+  assert.equal(await m.p.evaluate(() => localStorage.getItem('lt72.ver')), '51', '회원 기억 유지');
+  await m.p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key) + '&lang=ko', { waitUntil: 'load' });
+  await m.p.waitForFunction((k) => typeof TreePage === 'object' && TreePage.tree?.key === k, key, { timeout: 20000 });
+  assert.equal(new URL(m.p.url()).pathname, '/v51/tree', '트리 주소로 바로 들어오면 기억과 상관없이 그 트리');
+  await m.p.goto(server.origin + '/v41/?lang=ko', { waitUntil: 'load' });
+  await m.p.waitForFunction(() => !!document.getElementById('version-open'), null, { timeout: 20000 });
+  assert.equal(new URL(m.p.url()).pathname, '/v41/', '기억이 51 이어도 /v41/ 직접 주소는 4.1');
+  assert.deepEqual(cleanErrors({ errors: merrors }), [], '회원 판 기억 오류 0');
+  for (const b of mbad) assert.match(b, /^(401|403|404) \/api\/(notices|notices\/active|youtube\/playlist-export\/status)$/, '시험 서버에 없는 4.1 api 만 404: ' + b);
+  await m.ctx.close();
+
+  // 5) 저장이 막힌 브라우저: 루트는 4.1 그대로 열리고 다른 판으로 넘기지 않는다. 고르기는 되고, 다음 루트는 다시 4.1, 직접 주소는 그대로다.
+  const d = await newPage();
+  await rootRoute(d.ctx, d.hits);
+  await d.ctx.addInitScript(() => {
+    const g = Storage.prototype.getItem, s = Storage.prototype.setItem;
+    Storage.prototype.getItem = function (k) { if (k === 'lt72.ver') throw new DOMException('blocked', 'SecurityError'); return g.call(this, k); };
+    Storage.prototype.setItem = function (k, v) { if (k === 'lt72.ver') throw new DOMException('blocked', 'SecurityError'); return s.call(this, k, v); };
+  });
+  await d.p.goto(server.origin + '/?lang=ko', { waitUntil: 'load' });
+  await ready41(d.p);
+  assert.equal(new URL(d.p.url()).pathname, '/', '저장 막힘이면 4.1 그대로');
+  assert.deepEqual(d.hits.length, 1, '저장 막힘 루트 한 번');
+  assert.deepEqual(d.docs, ['/?lang=ko'], '저장 막힘이면 다른 판으로 넘기지 않는다');
+  await d.p.locator('#version-open').click();
+  await d.p.locator('#version-panel a[data-ver="5"]').click();
+  await d.p.waitForURL((u) => u.pathname === '/v5/', { timeout: 20000 });
+  await ready5(d.p);
+  assert.equal(new URL(d.p.url()).pathname, '/v5/', '저장이 막혀도 판 고르기는 그대로 동작한다');
+  d.docs.length = 0;
+  await d.p.goto(server.origin + '/?lang=ko', { waitUntil: 'load' });
+  await ready41(d.p);
+  assert.equal(new URL(d.p.url()).pathname, '/', '저장 막힘이면 다음 루트도 4.1');
+  assert.equal(d.hits.length, 2, '루트 한 번 더');
+  assert.deepEqual(d.docs, ['/?lang=ko'], '저장 막힘이면 핑퐁 없이 4.1');
+  await d.p.goto(server.origin + '/v51/?lang=ko', { waitUntil: 'load' });
+  await ready51(d.p);
+  assert.equal(new URL(d.p.url()).pathname, '/v51/', '저장 막혀도 /v51/ 직접 주소는 열린다');
+  assert.deepEqual(cleanErrors(d), [], '저장 막힘에서도 페이지 오류 0');
+  await d.ctx.close();
+});
+
+// #3115 후속: 고른 판이 5·5.1 이어도 공유 링크(/t/<번호> → /#share)·방문 주소·설정 주소·4.1 로그인 돌아오기는 4.1 에서 그대로 연다.
+// '/' 와 '/?lang=ko' 만 고른 판으로 가고, lang 말고 다른 ? 값이나 # 값이 있으면 옮기지 않는다.
+test('#3115 판 기억과 공유 링크: 기억 5·5.1 각각에서 /t/<번호>·/#share·/#visit·/#settings·4.1 로그인 돌아오기는 4.1 그대로 열리고 / 와 /?lang=ko 만 고른 판으로 간다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, people: [] });
+  const browser = await launchBrowser();
+  const rawV41 = await readFile(SITE + '/v41/index.html', 'utf8');
+  const env = { ASSETS: { fetch: async () => new Response(rawV41, { status: 200, headers: { 'content-type': 'text/html' } }) } };
+  const rootHtml = await (await onRequest({ request: new Request(server.origin + '/?lang=ko'), next: () => new Response('next'), env })).text();
+  // 운영과 같은 앞단: '/' 는 functions/index.js 가 돌려주는 4.1 문서, '/t/<번호>' 는 '/#share/<번호>/<보기>' 302, 나머지는 시험 서버.
+  // (Playwright 의 route.fulfill 302 는 다음 요청을 가로막지 않아, 실제 서버처럼 302 를 먼저 받으려고 작은 앞단을 둔다.)
+  const front = createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname === '/' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(rootHtml); return; }
+    const hit = /^\/t\/([A-Za-z0-9_-]{20,64})$/.exec(url.pathname);
+    if (hit && req.method === 'GET') { res.writeHead(302, { location: '/#share/' + hit[1] + '/book', 'cache-control': 'no-store' }); res.end(); return; }
+    const up = httpRequest(server.origin + req.url, { method: req.method, headers: { ...req.headers, host: new URL(server.origin).host } }, (answer) => {
+      res.writeHead(answer.statusCode || 502, answer.headers); answer.pipe(res);
+    });
+    up.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+    req.pipe(up);
+  });
+  await new Promise((resolve) => front.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + front.address().port;
+  t.after(async () => {
+    await browser.close();
+    await new Promise((resolve) => { front.closeAllConnections?.(); front.close(() => resolve()); });
+    await server.close();
+  });
+  // 4.1 회원 기록과 공유 자료 하나를 만든 뒤, 각 판 기억마다 새 브라우저 문맥으로 주소를 연다.
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const key = await saveTree(dev, { name: '판기억 공유 트리' });
+  const momentId = (await serverTrees(server)).find((row) => row.id === key).moments[0].id;
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  await dev.ctx.close();
+  // 시험 서버에 없는 4.1 곁길 API(알림·계정·같은 순간)가 401·404·503 으로 답해도 주소 시험과는 무관하다.
+  const clean = (errors) => errors.filter((e) => !/Failed to load resource: the server responded with a status of (401|403|404|503)/.test(e));
+  for (const ver of ['5', '51']) {
+    const target = '/v' + ver + '/';
+    const fresh = async () => {
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+      await ctx.addInitScript((v) => { try { localStorage.setItem('lt72.ver', v); localStorage.setItem('lt72.lang', 'ko'); } catch {} }, ver);
+      const p = await ctx.newPage();
+      const errors = [], bad = [], docs = [];
+      p.on('response', (r) => { if (r.status() >= 400) bad.push(r.status() + ' ' + new URL(r.url()).pathname); });
+      p.on('pageerror', (e) => errors.push('pageerror ' + e.message));
+      p.on('console', (m) => { if (m.type() === 'error') errors.push('console ' + m.text()); });
+      p.on('request', (r) => { if (r.resourceType() === 'document' && r.frame() === p.mainFrame()) { const u = new URL(r.url()); docs.push(u.pathname + u.search); } });
+      return { ctx, p, errors, bad, docs };
+    };
+    const ready41 = (p) => p.waitForFunction(() => !!document.getElementById('version-open') && document.body.dataset.member === 'out', null, { timeout: 20000 });
+
+    // '/' 와 '/?lang=ko' 만 고른 판으로 간다.
+    {
+      const a = await fresh();
+      await a.p.goto(origin + '/', { waitUntil: 'load' });
+      await a.p.waitForURL((u) => u.pathname === target, { timeout: 15000 });
+      assert.deepEqual(a.docs, ['/', target], ver + ' 기억: / 는 ' + target);
+      assert.deepEqual(clean(a.errors), [], ver + ' 기억: / 오류 0 ' + JSON.stringify(a.bad));
+      await a.ctx.close();
+      const b = await fresh();
+      await b.p.goto(origin + '/?lang=ko', { waitUntil: 'load' });
+      await b.p.waitForURL((u) => u.pathname === target && u.searchParams.get('lang') === 'ko', { timeout: 15000 });
+      assert.deepEqual(b.docs, ['/?lang=ko', target + '?lang=ko'], ver + ' 기억: /?lang=ko 는 ' + target + '?lang=ko');
+      assert.deepEqual(clean(b.errors), [], ver + ' 기억: /?lang=ko 오류 0 ' + JSON.stringify(b.bad));
+      await b.ctx.close();
+    }
+
+    // lang 말고 다른 ? 값이 있으면 옮기지 않는다.
+    {
+      const c = await fresh();
+      for (const path of ['/?foo=1', '/?lang=ko&foo=1', '/?account=1']) {
+        c.docs.length = 0;
+        await c.p.goto(origin + path, { waitUntil: 'load' });
+        await ready41(c.p);
+        const at = new URL(c.p.url());
+        assert.deepEqual([at.pathname, at.search], ['/', path.slice(1)], ver + ' ' + path + ' 는 4.1 루트 그대로');
+        assert.deepEqual(c.docs, [path], ver + ' ' + path + ' 문서 한 번');
+      }
+      assert.deepEqual(clean(c.errors), [], ver + ' 다른 ? 값 오류 0 ' + JSON.stringify(c.bad));
+      await c.ctx.close();
+    }
+
+    // /t/<번호> → /#share/…, /#share/…, /#visit/…, /#settings/… 는 4.1 에서 그대로 연다.
+    {
+      const d = await fresh();
+      for (const [path, want] of [
+        ['/t/' + shareId, '#visit/' + shareId],
+        ['/#share/' + shareId + '/book', '#visit/' + shareId],
+        ['/#visit/' + shareId + '/book', '#visit/' + shareId + '/book'],
+        ['/#settings/handle', '#settings/handle']
+      ]) {
+        await d.p.goto(origin + path, { waitUntil: 'load' });
+        await ready41(d.p);
+        await d.p.waitForFunction((w) => location.hash.startsWith(w), want, { timeout: 15000 }).catch(() => {});
+        const got = await d.p.evaluate(() => ({ path: location.pathname, hash: location.hash }));
+        // 4.1 은 <base href="/v41/"> 문서라 hash 를 다시 쓸 때 경로가 / 또는 /v41/ 이 된다 — 고른 판(/v5/·/v51/)으로 가면 실패다.
+        assert.ok(got.path === '/' || got.path === '/v41/', ver + ' ' + path + ' 는 4.1 이 연다: ' + got.path);
+        assert.ok(got.hash.startsWith(want), ver + ' ' + path + ' 는 ' + want + ' 로 연다: ' + got.hash);
+      }
+      assert.deepEqual(clean(d.errors), [], ver + ' 공유·설정 주소 오류 0 ' + JSON.stringify(d.bad));
+      await d.ctx.close();
+    }
+
+    // 4.1 에서 로그인하고 '/'로 돌아와도 하던 화면(#my/book)을 잃지 않고 4.1 에서 연다. 다음 '/' 는 다시 고른 판으로 간다.
+    {
+      const e = await fresh();
+      await e.p.goto(origin + '/v41/#my/book?tree=' + encodeURIComponent(key) + '&moment=' + encodeURIComponent(momentId), { waitUntil: 'load' });
+      await e.p.waitForFunction(() => !!document.getElementById('version-open') && document.body.dataset.member === 'out', null, { timeout: 20000 });
+      // 로그인 응답이 세우는 표식 쿠키(__Host-lovetree-shared=1)를 다음 문서부터 더한다(시험 서버는 lt5test 로 회원을 안다).
+      await e.p.addInitScript(() => {
+        const own = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
+        Object.defineProperty(document, 'cookie', { configurable: true, get() { const v = own.get.call(document); return (v ? v + '; ' : '') + '__Host-lovetree-shared=1'; }, set(v) { own.set.call(document, v); } });
+      });
+      // 운영 주소의 4.1 로그인 링크는 next=%2F 로 돌아온다 — 이 시험 앞단 주소에서는 링크의 next 를 '/' 로 맞춘다.
+      await e.p.evaluate(() => { document.getElementById('account-entry').href = '/auth/login?next=%2F&lang=ko'; });
+      await e.p.locator('#account-entry').click();
+      await e.p.waitForFunction(() => (location.pathname === '/' || location.pathname === '/v41/') && location.hash.startsWith('#my/book?tree='), null, { timeout: 30000 });
+      await e.p.waitForFunction(() => document.body.dataset.member === 'in' && !!document.getElementById('version-open'), null, { timeout: 30000 });
+      const got = await e.p.evaluate(() => {
+        const [route, query = ''] = location.hash.replace(/^#/, '').split('?');
+        const params = new URLSearchParams(query);
+        return { path: location.pathname, route, tree: params.get('tree'), moment: params.get('moment'), back: sessionStorage.getItem('lt72.login41'), pending: sessionStorage.getItem('lovetree.v41.pending-owner-route.v1') };
+      });
+      assert.ok(got.path === '/' || got.path === '/v41/', ver + ' 로그인 돌아오기는 4.1 에서 연다: ' + got.path);
+      assert.deepEqual([got.route, got.tree, got.moment], ['my/book', key, momentId], ver + ' 로그인 돌아오기는 하던 4.1 화면을 그대로 연다: ' + JSON.stringify(got));
+      assert.equal(e.docs.some((p) => p.startsWith(target)), false, ver + ' 로그인 돌아오기에 고른 판 문서를 받지 않는다: ' + JSON.stringify(e.docs));
+      assert.equal(got.back, null, ver + ' 로그인 돌아오기 표식을 소비한다');
+      assert.equal(got.pending, null, ver + ' 보관 경로를 소비한다');
+      assert.deepEqual(clean(e.errors), [], ver + ' 로그인 돌아오기 오류 0 ' + JSON.stringify(e.bad));
+      await e.p.goto(origin + '/', { waitUntil: 'load' });
+      await e.p.waitForURL((u) => u.pathname === target, { timeout: 15000 });
+      assert.equal(new URL(e.p.url()).pathname, target, ver + ' 로그인 돌아온 뒤 다음 / 는 고른 판으로');
+      await e.ctx.close();
+    }
+  }
 });

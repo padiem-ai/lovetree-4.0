@@ -1,4 +1,5 @@
 import {loginUrlWithTheme, readTheme} from '../header-state.mjs';
+import {markLoginBack} from '../member-entry.mjs';
 import {t} from '../i18n/index.mjs';
 
 export function loginPromptText() { return t('common.loginPrompt'); }
@@ -18,7 +19,7 @@ export function createLoginPrompt({notify = null, isMember = () => false, theme 
  };
  const go = typeof assign === 'function' ? assign : href => { try { globalThis.location.assign(href); } catch {} };
  let lastHref = '', lastNext = '';
- const action = () => ({label: loginPromptButton(), href: lastHref, next: lastNext, className: LOGIN_PROMPT_CLASS, run: () => go(lastHref)});
+ const action = () => ({label: loginPromptButton(), href: lastHref, next: lastNext, className: LOGIN_PROMPT_CLASS, run: () => { markLoginBack(lastHref); go(lastHref); }});
  function paintInDialog(target) {
   if (typeof document === 'undefined') return false;
   const dialogs = [...document.querySelectorAll('dialog[open]')];

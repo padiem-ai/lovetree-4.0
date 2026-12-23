@@ -18,6 +18,8 @@ const EXPECTED = new Map([
   ['/api/media/trash', 'media'],
   ['/api/workspace', 'storage'], ['/api/shares', 'share'], ['/api/shares/preview', 'share'],
   ['/api/community/shares', 'community'], ['/api/community/stats', 'community'], ['/api/community/regions', 'community'],
+  // #3063: 공개 순위도 커뮤니티 핸들러가 받는다.
+  ['/api/community/ranks', 'community'],
   // #2824 A: 둘러보기 사람 목록도 커뮤니티 핸들러가 받는다.
   ['/api/community/people', 'community'],
   ['/api/community/me/favorites', 'community'], ['/api/community/me/follows', 'community'], ['/api/community/me/moments', 'community'], ['/api/community/me/public-trees', 'community'], ['/api/community/me/ai-reactions', 'community'], ['/api/community/admin/reports', 'community'], ['/api/community/admin/ai-reviews', 'community'],
@@ -46,6 +48,8 @@ const EXPECTED = new Map([
   ['/api/v5/country-consent', 'v5Consent'], ['/api/v5/match-prefs', 'v5Consent'],
   // #3063: 이야기책 보내기·목록.
   ['/api/v5/story-books', 'v5Story'],
+  // #3135: 공유로 온 흐름 합계와 운영센터 읽기.
+  ['/api/share-flow', 'shareFlow'], ['/api/admin/share-flow', 'shareFlow'],
 
   ['/api/ai-assist/ask', 'assist'], ['/api/ai-assist/import-sort', 'assistJson'], ['/api/ai-assist/find', 'assistJson'], ['/api/ai-assist/tree-review', 'assistJson'], ['/api/ai-assist/more-videos', 'moreVideos'],
   ['/api/admin/customers', 'adminCustomers'], ['/api/admin/customers/views', 'adminCustomers'], ['/api/admin/customers/ai-reactions', 'adminCustomers'],

@@ -12,6 +12,8 @@ export function handlerForPath(path) {
  // #3000 묶음 D: 러브트리 5 사람 모으기·빠졌다·러비 목록 — 5 전용 표·집계(4.1 경로를 받지 않는다).
  if (p === '/api/v5/lovees' || p === '/api/v5/people' || p === '/api/v5/collects' || p === '/api/v5/falls') return 'v5People';
  if (p.startsWith('/api/shares') || p.startsWith('/api/public/shares/') || p.startsWith('/api/public/visits/') || p.startsWith('/api/visits/') || p.startsWith('/api/trees/')) return 'share';
+ // #3063: 공개 순위(순간 마음·트리 표·러비 팔로워)도 커뮤니티 핸들러가 받는다.
+ if (p === '/api/community/ranks') return 'community';
  // 공개 읽기는 로그인 없이도 커뮤니티 핸들러로 — tag-moments(#627)와 moments(#1025)와 같은 길.
  if (p.startsWith('/api/community/') || p === '/api/public/tag-moments' || p === '/api/public/moments' || p.startsWith('/api/public/people/') || p.startsWith('/api/public/youtube-thumb/')) return 'community';
  if (p === '/api/feedback' || p === '/api/ops-feedback/ingest' || p.startsWith('/api/admin/feedback') || p.startsWith('/api/admin/journals') || p === '/api/board' || p.startsWith('/api/board/') || p.startsWith('/api/admin/persona/')) return 'feedback';
@@ -47,5 +49,7 @@ export function handlerForPath(path) {
  if (p === '/api/v5/play-counts') return 'v5Count';
   if (p === '/api/v5/rooms') return 'v5Room';
   if (p === '/api/v5/share-state') return 'v5ShareState';
+  // #3135: 공유로 온 흐름 합계. 받기와 운영센터 읽기는 같은 핸들러다.
+  if (p === '/api/share-flow' || p === '/api/admin/share-flow') return 'shareFlow';
  return 'storage';
 }

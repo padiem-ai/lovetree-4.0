@@ -97,6 +97,8 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
   ['/api/community/follows/quiet_123','PUT'],
   ['/api/community/follows/quiet_123','DELETE'],
   ['/api/community/shares?scope=follow','GET'],
+  // #3063: 공개 순위는 GET만 넘긴다.
+  ['/api/community/ranks?kind=moments&span=today','GET'],
   ['/api/community/people','GET'],
   ['/api/community/people/quiet_123/block','POST'],
   ['/api/community/comments/comment-1/block','POST'],
@@ -127,6 +129,7 @@ test('#1426 quiet follow handle API passes only scoped methods and keeps credent
   ['/api/community/follows/quiet_123/followers','GET',404],
   ['/api/community/follows/x','PUT',404],
   ['/api/community/me/profile','POST',405],
+  ['/api/community/ranks','POST',405],
   ['/api/community/me/profile','DELETE',405],
   ['/api/community/admin/people/acct_123/profile-visibility','DELETE',405],
   ['/api/community/admin/people/acct_123/profile','PUT',404]
@@ -215,7 +218,7 @@ test('#611 4번: 내 의견 덧붙이기 경로는 서버로 넘기고, 딴 글 
 });
 
 test('허용한 경로만 업스트림으로 넘기고 나머지는 404 JSON 이다', async () => {
-  const allowed = [['/api/account', 'GET'], ['/api/subject', 'GET'], ['/api/account/delete', 'POST'], ['/api/workspace', 'GET'], ['/api/admin/session', 'GET'], ['/api/admin/roles', 'GET'], ['/api/admin/feedback', 'GET'], ['/api/admin/journals', 'GET'], ['/api/admin/stats', 'GET'], ['/api/admin/usage', 'GET'], ['/api/admin/customers', 'GET'], ['/api/admin/customers/views', 'GET'], ['/api/notices', 'GET'], ['/api/notices/active', 'GET'], ['/api/admin/notices', 'GET'], ['/api/youtube/oembed', 'GET'], ['/api/auth/status', 'GET'], ['/auth/login', 'GET'], ['/auth/callback', 'GET'], ['/auth/logout', 'POST']];
+  const allowed = [['/api/account', 'GET'], ['/api/subject', 'GET'], ['/api/account/delete', 'POST'], ['/api/workspace', 'GET'], ['/api/admin/session', 'GET'], ['/api/admin/roles', 'GET'], ['/api/admin/feedback', 'GET'], ['/api/admin/journals', 'GET'], ['/api/admin/stats', 'GET'], ['/api/admin/usage', 'GET'], ['/api/admin/customers', 'GET'], ['/api/admin/customers/views', 'GET'], ['/api/notices', 'GET'], ['/api/notices/active', 'GET'], ['/api/admin/notices', 'GET'], ['/api/youtube/oembed', 'GET'], ['/api/auth/status', 'GET'], ['/auth/login', 'GET'], ['/auth/callback', 'GET'], ['/auth/logout', 'POST'], ['/api/share-flow', 'POST'], ['/api/admin/share-flow', 'GET']];
   for (const [path, method] of allowed) {
     const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const response = await onRequest(createProxy({ fetcher }), `https://lovetree.example${path}`, { method });
@@ -234,7 +237,7 @@ test('허용한 경로만 업스트림으로 넘기고 나머지는 404 JSON 이
 });
 
 test('경로가 허용해도 메서드가 밖이면 내려보내지 않고 405 JSON 이다', async () => {
-  for (const [path, method] of [['/api/account', 'POST'], ['/api/subject', 'POST'], ['/api/subject', 'DELETE'], ['/api/account/delete', 'GET'], ['/api/account/delete', 'DELETE'], ['/auth/logout', 'GET'], ['/auth/login', 'POST'], ['/api/workspace', 'DELETE'], ['/api/workspace', 'POST'], ['/api/admin/roles', 'POST'], ['/api/admin/session', 'PUT'], ['/api/admin/stats', 'POST'], ['/api/admin/usage', 'POST'], ['/api/notices', 'POST'], ['/api/notices/active', 'POST'], ['/api/admin/notices', 'PUT'], ['/api/notices/n1/seen', 'GET'], ['/api/admin/notices/n1', 'POST'], ['/api/youtube/oembed', 'POST'], ['/api/auth/status', 'POST']]) {
+  for (const [path, method] of [['/api/account', 'POST'], ['/api/subject', 'POST'], ['/api/subject', 'DELETE'], ['/api/account/delete', 'GET'], ['/api/account/delete', 'DELETE'], ['/auth/logout', 'GET'], ['/auth/login', 'POST'], ['/api/workspace', 'DELETE'], ['/api/workspace', 'POST'], ['/api/admin/roles', 'POST'], ['/api/admin/session', 'PUT'], ['/api/admin/stats', 'POST'], ['/api/admin/usage', 'POST'], ['/api/notices', 'POST'], ['/api/notices/active', 'POST'], ['/api/admin/notices', 'PUT'], ['/api/notices/n1/seen', 'GET'], ['/api/admin/notices/n1', 'POST'], ['/api/youtube/oembed', 'POST'], ['/api/auth/status', 'POST'], ['/api/share-flow', 'GET'], ['/api/admin/share-flow', 'POST']]) {
     const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const response = await onRequest(createProxy({ fetcher }), `https://lovetree.example${path}`, { method });
     assert.equal(response.status, 405, `${method} ${path}`);

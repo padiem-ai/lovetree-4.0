@@ -1,5 +1,6 @@
 import { createDiscoverProjectionRepo, DISCOVER_PROJECTION_TABLE } from './discover-projection-postgres.js';
 import { lockWorkspace } from './moderation-lock-postgres.js';
+import { foldShareFlowForSubject } from './share-flow-postgres.js';
 
 /**
  * 계정 탈퇴 저장소. CASCADE 선언에 기대지 않고 사용자 키가 있는 표를 자식→부모 순서로 명시 삭제한다.
@@ -343,6 +344,11 @@ export function createAccountRepo(pool, { discoverProjection = null } = {}) {
               tables[entry.table] = 0;
               continue;
             }
+          }
+          // #3135: 공유 행을 삭제하기 전에 그 공유 번호의 흐름 합계를 빈 번호로 합친다.
+          // 표가 없으면 질의를 하지 않아 탈퇴는 그대로 끝난다.
+          if (entry.table === 'lovetree_shares') {
+            tables.lovetree_share_flow = await foldShareFlowForSubject(client, productId, subjectId);
           }
           // 남의 답글이 달린 댓글은 삭제하기 전에 자리로 바꿔 둔다(위 설명). 세는 수는 두 가지를 더한 처리 행 수다.
           const kept = entry.table === COMMENTS_TABLE ? await keepRepliedCommentsAsPlaceholders(client, { productId, subjectId }) : 0;
