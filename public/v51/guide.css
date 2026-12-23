@@ -1,6 +1,8 @@
 /* #3063 안내 친구: 말 카드 · 짚는 테 · 걸어다니는 친구. 테와 친구는 누름을 받지 않는다. */
 #guide{position:fixed;z-index:57;box-sizing:border-box;display:grid;gap:8px;padding:10px 12px 12px;border-radius:22px;background:var(--sheet);color:var(--ink);border:1px solid var(--line);box-shadow:0 16px 46px #0006;letter-spacing:-.035em}
 [data-theme=light] #guide{background:#fff}
+/* 말하는 친구는 하나만: 안내하는 동안 구석의 친구와 친구 고르기 말풍선은 같은 순간에 숨는다. */
+body:has(#guide:not([hidden])) :is(#limoBall,#brandHint){display:none}
 #guide[hidden],#guideRing[hidden],#guidePal[hidden]{display:none}
 #guide button{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;cursor:pointer;min-width:44px;min-height:44px;border-radius:14px;padding:4px 12px}
 #guide p{margin:0;padding:0 4px;font-size:16px;font-weight:700;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}

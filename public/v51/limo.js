@@ -79,15 +79,17 @@ function under(x, y) {
   for (let p = e; p; p = p.getRootNode().host) { const b = p.closest(TOUCH); if (b) return b; }
   return e && getComputedStyle(e).cursor === 'pointer' ? e : null;
 }
-// 큰 카드는 귀퉁이만 덮을 수 있다. 가운데와 네 변의 한가운데는 늘 눌린다. 작은 단추 · 글 쓰는 칸 · 재생기는 조금도 덮지 않는다.
+// 목록 화면(트리 · 순간 · 러비 · 순위)은 카드가 빽빽하고 보는 모양이 자주 바뀐다 — 누름 칸이 조금도 없는 곳에만 앉는다.
+const inList = () => ['/trees', '/moments', '/lovees', '/rank'].includes(LT.here().split('?')[0]);
+// 다른 화면의 큰 카드는 귀퉁이만 덮을 수 있다. 가운데와 네 변의 한가운데는 늘 눌린다. 작은 단추 · 글 쓰는 칸 · 재생기는 조금도 덮지 않는다.
 function free(x, y, s, players) {
-  const me = rectAt(x, y, s);
+  const me = rectAt(x, y, s), strict = inList();
   if (players.some((r) => cross(me, r, 6))) return false;
   const seen = new Set(), n = Math.ceil((s + 10) / 11);      // 작은 단추의 넓힌 누름 칸에도 걸치지 않게 사방 5px 을 더 본다
   for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
     const b = under(x - 5 + (s + 10) * i / n, y - 5 + (s + 10) * j / n);
     if (!b || seen.has(b)) continue;
-    seen.add(b);
+    seen.add(b); if (strict) return false;
     const r = b.getBoundingClientRect(), a = Math.max(0, Math.min(me.right, r.right) - Math.max(x, r.left)) * Math.max(0, Math.min(me.bottom, r.bottom) - Math.max(y, r.top));
     if (b.matches('iframe,video,input,textarea,select') || Math.min(r.width, r.height) < 88 || a > r.width * r.height * 0.28) return false;
     const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
@@ -126,6 +128,8 @@ function settle() {
   if (at) fit(false);
   if (seat && Ask51.on) lay(askBox, seat);
   if (drag) return;
+  // 목록의 카드가 자리를 잡는 중이면 멎은 뒤에 앉는다.
+  if (inList() && moving()) { ball.hidden = true; soon(200); return; }
   const go = busy() ? null : seatBall();
   if (!go) { ball.hidden = true; return; }
   cur = { left: go.left, y: go.y, view: view() };
@@ -134,6 +138,7 @@ function settle() {
 }
 // 화면이 바뀌면 다시 본다. 아무리 자주 바뀌어도 0.4초에 한 번만.
 // 그사이 앉은 자리에 단추나 재생기가 새로 나왔으면 먼저 숨고, 그다음에 새 자리를 찾는다.
+const moving = () => document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime) && !host.contains(a.effect?.target));
 let peek = 0, more1 = false;
 function clear() {
   const r = ball.getBoundingClientRect(); host.classList.add('probe');
@@ -141,13 +146,18 @@ function clear() {
 }
 const glance = () => { if (!ball.hidden && !drag && !peek) { clear(); peek = requestAnimationFrame(() => { peek = 0; if (more1) { more1 = false; glance(); } }); } else if (peek) more1 = true; };      // 바뀐 바로 그때 한 번, 그다음은 그림 한 장에 한 번만
 const soon = (ms = 120) => { if (!timer) timer = setTimeout(settle, Math.max(ms, 400 - (performance.now() - last))); };
-new MutationObserver((list) => { if (list.some((m) => !host.contains(m.target))) { glance(); soon(); } }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
+new MutationObserver((list) => { if (list.some((m) => !host.contains(m.target))) { if (!drag && inList() && list.some((m) => m.type === 'childList' && !host.contains(m.target))) ball.hidden = true; glance(); soon(); } }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
 new MutationObserver(() => soon()).observe(root, { attributes: true, attributeFilter: ['class'] });
 addEventListener('resize', () => { if (!drag) ball.hidden = true; soon(0); }); addEventListener('popstate', () => soon(0)); document.addEventListener('click', () => soon(250), true); document.addEventListener('load', () => soon(), true);
 document.addEventListener('scroll', () => {
   glance();      // 굴러온 단추나 재생기 위에 얹히지 않는다
   clearTimeout(timer); timer = setTimeout(settle, 160);
 }, { capture: true, passive: true });
+
+// 글꼴이나 그림이 늦게 와 카드가 밀려도(요소는 그대로) 목록에서는 먼저 숨고 다시 앉는다.
+const shift = () => { if (!drag && inList()) ball.hidden = true; soon(); }, sizes = new ResizeObserver(shift);
+for (const id of ['trBody', 'mmGrid', 'lvBody', 'rankPage']) { const e = document.getElementById(id); if (e) sizes.observe(e); }
+document.fonts?.addEventListener?.('loadingdone', shift);
 
 // 끌어 옮긴다. 놓으면 가까운 쪽 가장자리에 붙고, 그 자리를 이 기기가 기억한다.
 let moved = false;

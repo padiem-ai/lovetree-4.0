@@ -490,6 +490,83 @@ test('마이그레이션은 더하기만 하고 두 번 적용과 되돌리기 �
   assert.equal(card.indexOf('hide-tree') > card.indexOf("isStory ? '' :"), true);
 });
 
+async function plantWith(box, moments, extraMoments, key = 'pick') {
+  const doc = document('처음 제목');
+  doc.trees[0].moments = moments;
+  const saved = await box.workspace.commit({
+    productId: box.productId, subjectId: OWNER, doc, expectedRevision: 0, clientKey: key, requestHash: key
+  });
+  assert.equal(saved.status, 'saved');
+  await box.extras.save({ productId: box.productId, subjectId: OWNER, treeId: TREE, extras: { extra: { moments: extraMoments } } });
+}
+const many = (n) => Array.from({ length: n }, (_, i) => moment('m' + i, i ? 'm' + (i - 1) : null, { url: YT, title: '순간 ' + i, note: '한마디 ' + i }));
+
+test('고른 순간만 고른 차례로 담고, 표지를 함께 보관하며, 값이 없으면 트리 차례다', async () => {
+  const box = world('lt-story-pick');
+  await plantWith(box, many(5), { m1: { memo: '메모 하나' }, m3: { memo: '메모 셋' } });
+  const send = (body) => box.service.send({ subjectId: OWNER, body: { treeId: TREE, ...body } });
+
+  const plain = await send({});
+  assert.deepEqual(plain.book.moments.map((item) => item.id), ['m0', 'm1', 'm2', 'm3', 'm4']);
+  assert.equal('cover' in plain.book, false);
+
+  // 책에 넣지 않은 순간의 메모(m1)는 고른 메모로 와도 나가지 않는다
+  const picked = await send({ momentIds: ['m3', 'm0', 'm4'], memoIds: ['m3', 'm1'], coverId: 'm4' });
+  const opened = (await box.service.open({ bookId: picked.book.bookId })).book;
+  assert.deepEqual(opened, picked.book);
+  assert.deepEqual(opened.moments.map((item) => [item.id, item.note, item.memo]), [['m3', '한마디 3', '메모 셋'], ['m0', undefined, undefined], ['m4', undefined, undefined]]);
+  assert.equal(opened.cover, 'm4');
+  assert.equal(dumped(opened).includes('메모 하나'), false);
+  const row = await box.repo.find({ productId: box.productId, bookId: picked.book.bookId });
+  assert.deepEqual(Object.keys(row.book).sort(), ['cover', 'moments', 'title']);
+});
+
+test('남의 번호, 없는 번호, 겹친 번호, 200개를 넘는 번호, 책에 없는 표지는 받지 않는다', async () => {
+  const box = world('lt-story-pick-bad');
+  const rows = many(202);
+  rows[1].url = PAGE;
+  await plantWith(box, rows, {});
+  const send = (body) => box.service.send({ subjectId: OWNER, body: { treeId: TREE, ...body } });
+  const ids = rows.map((item) => item.id);
+  for (const momentIds of [[], ['m0', 'm0'], ['m0', 'mOther'], ['m0', 7], ['m0', null], 'm0', null, {}, ids.slice(0, 201)]) {
+    await assert.rejects(() => send({ momentIds }), isCode(400, 'invalid_story'), JSON.stringify(momentIds)?.slice(0, 40));
+  }
+  // m1 은 링크만 있는 순간이라 표지가 될 수 없고, m2 는 이 책에 없다
+  for (const coverId of ['', 'm1', 'm2', 'mOther', 7, null]) {
+    await assert.rejects(() => send({ momentIds: ['m0', 'm1'], coverId }), isCode(400, 'invalid_story'), String(coverId));
+  }
+  assert.equal((await box.repo.countByOwner({ productId: box.productId, subjectId: OWNER })).n, 0);
+  // 고르지 않으면 200개가 넘는 트리는 지금처럼 보낼 수 없고, 200개를 고르면 보낼 수 있다
+  await assert.rejects(() => send({}), isCode(400, 'invalid_story'));
+  const full = await send({ momentIds: ids.slice(2).reverse() });
+  assert.equal(full.book.moments.length, 200);
+  assert.equal(full.book.moments[0].id, 'm201');
+  const longest = Array.from({ length: STORY_LIMITS.moments }, (_, i) => String(i).padStart(120, 'x'));
+  assert.ok(Buffer.byteLength(JSON.stringify({ treeId: 'x'.repeat(80), momentIds: longest, memoIds: longest, coverId: longest[0] })) <= STORY_LIMITS.bodyBytes);
+});
+
+test('탈락으로 표시한 순간은 골라도 책에 들어가지 않고 표지도 될 수 없다', async () => {
+  const box = world('lt-story-out');
+  await plantWith(box, many(3), { m1: { out: true, memo: '탈락 메모' }, m2: { out: false } });
+  const send = (body) => box.service.send({ subjectId: OWNER, body: { treeId: TREE, ...body } });
+  for (const body of [{ memoIds: ['m1'] }, { momentIds: ['m2', 'm1', 'm0'], memoIds: ['m1'] }]) {
+    const { book } = await send(body);
+    assert.deepEqual(book.moments.map((item) => item.id), body.momentIds ? ['m2', 'm0'] : ['m0', 'm2']);
+    assert.equal(/탈락 메모|한마디 1/.test(dumped(book)), false);
+  }
+  await assert.rejects(() => send({ coverId: 'm1' }), isCode(400, 'invalid_story'));
+  await assert.rejects(() => send({ momentIds: ['m1'] }), isCode(400, 'invalid_story'));
+});
+
+test('차례와 표지가 생기기 전에 보낸 책은 그대로 열린다', async () => {
+  const box = world('lt-story-old');
+  const bookId = 'sb.' + 'o'.repeat(43);
+  const moments = [{ id: 'mA', videoId: VIDEO, start: 0, end: 5, title: '옛 순간', links: [] }];
+  await box.repo.insert({ productId: box.productId, bookId, subjectId: OWNER, treeId: TREE, book: { title: '옛 책', moments } });
+  const { book } = await box.service.open({ bookId });
+  assert.deepEqual(book, { bookId, title: '옛 책', sentAt: book.sentAt, moments });
+});
+
 const DATABASE_URL = process.env.LOVETREE_TEST_DATABASE_URL ?? '';
 const skip = DATABASE_URL ? false : 'isolated PostgreSQL unavailable';
 
@@ -558,6 +635,11 @@ test('PostgreSQL: 사본·제재·차단·탈퇴·되살리기·마이그레이�
     assert.deepEqual(Object.keys(stored.book).sort(), ['moments', 'title']);
     assertNoLeak(stored.book, owner);
     assert.equal(dumped(stored.book).includes(owner), false);
+    const picked = await service.send({ subjectId: owner, body: { treeId: TREE, momentIds: ['mData', 'mRoot'], coverId: 'mRoot' } });
+    const kept2 = await service.open({ bookId: picked.book.bookId });
+    assert.deepEqual([kept2.book.moments.map((item) => item.id), kept2.book.cover], [['mData', 'mRoot'], 'mRoot']);
+    assert.deepEqual(kept2.book, picked.book);
+    await service.remove({ subjectId: owner, bookId: picked.book.bookId });
     await saveTree(owner, '바꾼 제목', 1, 'pg-edit');
     await extras.save({
       productId, subjectId: owner, treeId: TREE,

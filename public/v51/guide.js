@@ -3,14 +3,16 @@
 //   모양의 말은 [내 메뉴 → 사용법 → 트리 모양]과 같은 글(pal_<모양>)이다. 여기에는 그 줄마다 짚을 곳만 둔다.
 //   처음 트리를 열었을 때 한 번만 저절로 나온다. 다시 보려면 [내 메뉴 → 사용법]이나 리모네 창에서 연다.
 const { el, button } = LT;
-// 모양마다: pal_<모양> 의 줄 차례대로 [짚을 곳, 내 트리에서만]. 짚을 곳이 # 으로 시작하면 화면에서, 아니면 모양 안에서 찾는다.
+// 보는 순서(order.js)가 실려 있으면 앞 · 뒤는 넘기기만 하고, 남의 트리에서도 순서와 꾸밈을 내 화면에서 바꿔 볼 수 있다.
+const ORDER = typeof Order51 !== 'undefined';
+// 모양마다: pal_<모양> 의 줄 차례대로 [짚을 곳, 누구에게]. 1 = 내 트리에서만, 2 = 남의 트리에서도 해 볼 수 있을 때. 짚을 곳이 # 으로 시작하면 화면에서, 아니면 모양 안에서 찾는다.
 const SHAPE = {
   blossom: [['.sc-bud'], ['#seeAdd', 1]], starry: [['.sc-bud'], ['#seeAdd', 1]],
-  love: [['.node'], ['.node', 1]], bloom: [['.node'], ['.node', 1]], vine: [['.node'], ['.node', 1], ['[data-tone]']],
-  index: [['[data-go="1"]'], ['#seeBig']], book: [['.jacket,.pbShut'], ['.pbTurn'], ['.pbPic'], ['.pbSpines button', 1]], shelf: [['.book-slot.is-selected,.obPlay'], ['#seeBig']],
+  love: [['.node'], ['.node', 2]], bloom: [['.node'], ['.node', 2]], vine: [['.node'], ['.node', 2], ['[data-tone]']],
+  index: [['[data-go="1"]'], ['#seeBig']], book: [['.jacket,.pbShut'], ['.pbTurn'], ['.pbPic'], ['.pbSpines button', 2]], shelf: [['.book-slot.is-selected,.obPlay'], ['#seeBig']],
   lp: [['.lpMain'], ['#seeBig']], calendar: [['.tear'], ['.untear'], ['.setLove', 1]],
-  mind: [['.node'], ['.node', 1]], board: [['[data-tool=memo]', 1], ['.node', 1], ['[data-tool=paper]', 1], ['[data-tool=undo]', 1]],
-  wall: [['.node'], ['#seeBig']], statue: [['.stop'], ['#seeBig']], path: [['.roadOne'], ['.roadFeel', 1]], list: [['[data-pick]'], ['[data-add]', 1]], cells: [['.cell'], ['.cell', 1]]
+  mind: [['.node'], ['.node', 2]], board: [['[data-tool=memo]', 2], ['.node', 2], ['[data-tool=paper]', 2], ['[data-tool=undo]', 2]],
+  wall: [['.node'], ['#seeBig']], statue: [['.stop'], ['#seeBig']], path: [['.roadOne'], ['.roadFeel', 1]], list: [['[data-pick]'], ['[data-add]', 1]], cells: [['.cell'], ['.cell', 2]]
 };
 // 화면마다: [짚을 곳, 할 말의 열쇠]
 const SCREEN = {
@@ -20,7 +22,7 @@ const SCREEN = {
   lovees: [['#lvWords', 'gd_lvFind'], ['.loveeCovers button', 'gd_play'], ['.loveeTop .cardFollow', 'gd_follow']],
   rank: [['.rkTabs', 'gd_rkTabs'], ['.rkChip', 'gd_rkChip'], ['.rkTopOne,.rkLine', 'gd_rkOpen']],
   space: [['#plots .plot[data-key]', 'gd_open2'], ['#bringGo', 'gd_bring'], ['#mixGo', 'gd_mix']],
-  tree: [['#seeNext', 'gd_next'], ['#seeLike', 'gd_like'], ['#seeTalk', 'gd_talk'], ['#seeShape', 'gd_shape'], ['#seeBig', 'gd_big'], ['#treeSend', 'gd_send']],
+  tree: [['#seePlay', 'gd_playGo'], ['#seeNext', ORDER ? 'gd_nextOnly' : 'gd_next'], ['#orderGo', 'gd_order'], ['#seeLike', 'gd_like'], ['#seeTalk', 'gd_talk'], ['#seeShape', 'gd_shape'], ['#seeBig', 'gd_big'], ['#treeSend', 'gd_send'], ['#treeBook', 'gd_story']],
   menu: [['#menu [data-do=top]', 'gd_mHome'], ['#menu [data-do=browse],#lookTabs [data-k=browse]', 'gd_mMoments'], ['#menu [data-do=trees]', 'gd_mTrees'], ['#menu [data-do=games]', 'gd_mPlays'], ['#menu [data-do=lovees],#lookTabs [data-k=lovees]', 'gd_mLovees'], ['#menu [data-do=rank],#lookTabs [data-k=rank]', 'gd_mRank'], ['#menu [data-do=add]', 'gd_add'], ['#menu [data-do=space]', 'gd_mSpace'], ['#aiGo', 'gd_mAsk']]
 };
 const page = () => ({ '/': 'home', '/moments': 'moments', '/trees': 'trees', '/lovees': 'lovees', '/rank': 'rank', '/space': 'space', '/tree': 'tree' }[LT.here().split('?')[0]] || 'menu');
@@ -35,8 +37,10 @@ const spotOf = (q, inShape) => { const host = $('treeShape'), root = inShape ? h
 function rowsOf(kind) {
   if (kind !== 'tree') return kind === 'home' && !Store.nick ? [] : SCREEN[kind].map(([q, k]) => ({ find: () => spotOf(q), text: T(k) }));
   const t = TreePage.tree, id = $('treeShape').dataset.shape, said = String(T('pal_' + id) || '').split('|'), own = !!t && (t.mine || t.mix);
-  const shape = (SHAPE[id] || []).flatMap(([q, mine], i) => (said[i] && (own || !mine) ? [{ find: () => spotOf(q, q[0] !== '#'), text: said[i] }] : []));
-  return [...shape, ...SCREEN.tree.map(([q, k]) => ({ find: () => spotOf(q), text: T(k) }))];
+  const shape = (SHAPE[id] || []).flatMap(([q, mine], i) => (said[i] && (own || !mine || mine === 2 && ORDER) ? [{ find: () => spotOf(q, q[0] !== '#'), text: said[i] }] : []));
+  // 남의 트리: 바꿔 볼 수 있지만 남지 않는다. 바꿔 본 뒤에 나오는 말(order.js)과 같은 글을 쓴다.
+  const tried = !own && ORDER ? [{ find: () => spotOf('#orderGo') || spotOf('#seeOrder') || spotOf('#seeShape'), text: T('triedNote') }] : [];
+  return [...shape, ...tried, ...SCREEN.tree.map(([q, k]) => ({ find: () => spotOf(q), text: T(k) }))];
 }
 
 // ---------- 뼈대: 말 카드 하나, 짚는 테, 걸어다니는 친구(누르지 못하는 그림) ----------
@@ -151,7 +155,7 @@ new MutationObserver(() => { if (on) pal.src = Brand.src(Brand.now); }).observe(
 let still = 0;
 const first = setInterval(() => {
   if (shown() || on) { clearInterval(first); return; }
-  const a = document.activeElement, quiet = page() === 'tree' && !$('treePage').hidden && !!TreePage.tree && !document.hidden && document.documentElement.classList.contains('up') && !busy() && !playing() && !(a && a.matches('input,textarea,[contenteditable=true]'));
+  const a = document.activeElement, quiet = page() === 'tree' && !$('treePage').hidden && !!TreePage.tree && !document.hidden && document.documentElement.classList.contains('up') && !busy() && !playing() && !document.getElementById('brandHint') && !document.querySelector('.odMenu') && !(a && a.matches('input,textarea,[contenteditable=true]'));
   still = quiet ? still + 1 : 0; if (still >= 4) { clearInterval(first); open(true); }
 }, 500);
 globalThis.Guide51 = { open: () => open(false), close, get on() { return on; }, SHAPE, SCREEN };
