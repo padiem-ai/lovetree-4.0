@@ -758,24 +758,46 @@ const ServerApi=(()=>{
  }
 
  // ---------- 댓글 · 마음 · 팔로우 (4.1 과 같은 공개 경로) ----------
+ function commentRow(c,shareId,momentKey){
+  const removed=c?.deleted===true;
+  const mine=!removed&&c?.mine===true;
+  return {id:c?.id||'',parentId:String(c?.parentId||''),deleted:removed,
+   who:removed?'':(c?.authorHandle||(mine?(me?.name||T('me')):String(c?.authorLabel||'').replace(/^@/,''))),
+   text:typeof c?.body==='string'?c.body:'',mine,edited:!removed&&c?.edited===true,
+   canEdit:!removed&&c?.canEdit===true,canDelete:!removed&&c?.canDelete===true,canRestore:c?.canRestore===true,
+   authorHandle:c?.authorHandle||'',authorLabel:c?.authorLabel||'',aiTester:c?.aiTester===true,isOwner:c?.isOwner===true,
+   createdAt:c?.createdAt||'',updatedAt:c?.updatedAt||'',shareId,momentId:momentKey};
+ }
  async function comments(p){
   if(me)await ready();
   const shareId=await shareFor(p.treeKey);
   if(!shareId)return [];
-  const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/comments');
-  const rows=(Array.isArray(got?.comments)?got.comments:[]).filter(c=>c&&!c.deleted)
-   .slice().sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+  const q=p.includeDeleted===true?'?includeDeleted=1':'';
+  const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/comments'+q);
+  const rows=(Array.isArray(got?.comments)?got.comments:[]).filter(c=>c&&(p.includeDeleted===true||!c.deleted))
+   .slice().sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.id||'').localeCompare(String(b.id||'')));
   // #2953: 4.1 댓글 머리줄(역할 표시 · 공개 아이디 · 주인 칩)과 번역 단추가 쓰는 값을 그대로 넘긴다.
-  return rows.map(c=>({id:c.id,who:c.authorHandle||(c.mine?(me?.name||T('me')):String(c.authorLabel||'').replace(/^@/,'')),text:typeof c.body==='string'?c.body:'',mine:!!c.mine,
-   authorHandle:c.authorHandle||'',authorLabel:c.authorLabel||'',aiTester:c.aiTester===true,isOwner:c.isOwner===true,createdAt:c.createdAt||'',shareId}));
+  return rows.map(c=>commentRow(c,shareId,p.momentKey));
  }
  async function comment(p){
   await ready();
   const shareId=await shareFor(p.treeKey);
   if(!shareId)throw fail(404);
+  const body={body:String(p.text??'')};
+  if(p.parentId)body.parentId=String(p.parentId);
   const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/comments',
-   {method:'POST',body:{body:String(p.text??'')},headers:{'idempotency-key':clientKey()}});
-  return {id:got?.comment?.id};
+   {method:'POST',body,headers:{'idempotency-key':clientKey()}});
+  const row=got?.comment;
+  if(!row?.id)return {id:''};
+  return commentRow({...row,mine:true,body:row.body??String(p.text??'')},shareId,p.momentKey);
+ }
+ async function editComment(p){
+  await ready();
+  const shareId=await shareFor(p.treeKey);
+  if(!shareId)throw fail(404);
+  const got=await http('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(p.momentKey)+'/comments/'+encodeURIComponent(String(p.id??'')),
+   {method:'PATCH',body:{body:String(p.text??'')}});
+  return got?.comment?commentRow(got.comment,shareId,p.momentKey):null;
  }
  async function uncomment(p){
   await ready();
@@ -1042,13 +1064,13 @@ const ServerApi=(()=>{
    const who=Array.isArray(line.actorHandles)&&line.actorHandles[0]?String(line.actorHandles[0]):T('someoneAlt');
    const at=Date.parse(line.lastAt)||Date.now();
    if(kind==='reply'){
-    out.push({id:String(line.id),kind,who,at,read:true,treeKey:SHARE.test(line.shareId||'')?line.shareId:'',momentKey:line.momentId||'',title:'',line:cut(line.lastBody,64),video:''});
+    out.push({id:String(line.id),kind,who,at,read:true,treeKey:SHARE.test(line.shareId||'')?line.shareId:'',momentKey:line.momentId||'',commentId:String(line.commentId||''),title:'',line:cut(line.lastBody,64),video:''});
     continue;
    }
    const own=trees.get(line.treeId)||null;
    const title=cut(own?.title||own?.subject,64)||T('myTree');
    const m=own&&line.momentId?(own.moments||[]).find(x=>x.id===line.momentId)||null:null;
-   out.push({id:String(line.id),kind,who,at,read:true,treeKey:own?own.id:'',momentKey:line.momentId||'',title,
+   out.push({id:String(line.id),kind,who,at,read:true,treeKey:own?own.id:(SHARE.test(line.shareId||'')?line.shareId:''),momentKey:line.momentId||'',commentId:String(line.commentId||''),title,
     line:cut(m?.note||m?.title,64)||'',video:(own&&videoOf(m||(own.moments||[])[0]||{}))||''});
   }
   return out;
@@ -1098,6 +1120,7 @@ const ServerApi=(()=>{
    if(MINE.has(method))return await change(method,p);
    if(method==='comments')return await comments(p);
    if(method==='comment')return await comment(p);
+   if(method==='editComment')return await editComment(p);
    if(method==='uncomment')return await uncomment(p);
    if(method==='restoreComment')return await restoreComment(p);
    if(method==='like')return await like(p);

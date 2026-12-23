@@ -479,3 +479,208 @@ test('#3115 유튜브가 아닌 순간 목록·릴: 공개 순간 카드와 릴�
   assert.ok(reel.media >= 1, '릴 자리에 영상·글·사진이 보인다');
   await dev.ctx.close();
 });
+
+// #1846·#3115: 5.1 트리·릴 댓글에 한 단계 답글과 고치기, 고친 표시, 삭제 자리 표시·되돌리기,
+// 차단·신고 가림이 답글과 함께 움직이고, 저장 실패에는 쓰던 글이 남는다.
+test('#1846 5.1 댓글 답글·고치기·삭제 되돌리기·차단·신고 가림(트리·릴)', { ...SKIP, timeout: 180000 }, async (t) => {
+  const SHARE = 'share' + 'B'.repeat(20), MOM = 'treeb-m1', stamp = '2026-12-20T00:00:00.000Z';
+  let failRule = null;
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' },
+    moments: [{ id: MOM, videoId: VIDEO, shareId: SHARE, treeTitle: 'tree b', title: 'note b', note: 'note b', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }],
+    fail: (path, method) => failRule && failRule(path, method) ? 500 : 0
+  });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const moment = { id: MOM, url: 'https://www.youtube.com/watch?v=' + VIDEO, title: 'note b', note: 'note b', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null };
+  assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id: 'treeb', subject: 'x', title: 'tree b', createdAt: stamp, updatedAt: stamp, coverMomentId: MOM, moments: [moment] }] }, expectedRevision: 0, clientKey: 'reply-treeb', requestHash: 'reply-h-treeb' })).status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeb', shareId: SHARE });
+  const post = async (subject, body, parentId = '', key = '') => {
+    const res = await fetch(server.origin + '/api/community/shares/' + SHARE + '/moments/' + MOM + '/comments', {
+      method: 'POST',
+      headers: { cookie: 'lt5test=' + subject, 'content-type': 'application/json', 'idempotency-key': key || ('reply-test-' + Math.random().toString(36).slice(2, 10)) },
+      body: JSON.stringify({ body, ...(parentId ? { parentId } : {}) })
+    });
+    assert.equal(res.status, 201, '댓글 ' + body);
+    return (await res.json()).comment;
+  };
+  const apiComments = async (subject, deleted = false) => {
+    const res = await fetch(server.origin + '/api/community/shares/' + SHARE + '/moments/' + MOM + '/comments' + (deleted ? '?includeDeleted=1' : ''), { headers: { cookie: 'lt5test=' + subject } });
+    return (await res.json()).comments || [];
+  };
+
+  const a = await device(browser, server.origin, { width: 1280 });
+  const { p } = a;
+  await a.go('/v51/tree?t=' + SHARE + '&m=' + MOM);
+  await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.moments.some((m) => m.momentKey === 'treeb-m1'), null, { timeout: 20000 });
+  await p.locator('#seeTalk').click();
+  await p.waitForFunction(() => document.querySelector('#sidePanel .talks') && !document.getElementById('sidePanel').innerText.includes('불러오는 중'), null, { timeout: 15000 });
+
+  // 1) 댓글을 쓰고, 답글 쓰기 실패에는 쓰던 글이 남는다.
+  await p.locator('#sayText').fill('부모 댓글');
+  await p.locator('#say button.yes').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('부모 댓글'), null, { timeout: 10000 });
+  assert.equal((await p.locator('#seeTalk').innerText()).trim(), '댓글 1');
+  const topRow = (text) => p.locator('#sidePanel .talks li.talkTop', { hasText: text });
+  let parentLi = topRow('부모 댓글');
+  assert.equal(await parentLi.locator('.talkReplyOpen').count(), 1, '부모 댓글에 답글 단추');
+  assert.equal(await parentLi.locator('.talkEdit').count(), 1, '내 댓글에 고치기 단추');
+  assert.equal(await parentLi.locator('button.plain').count(), 1, '내 댓글에 지우기 단추');
+  await parentLi.locator('.talkReplyOpen').click();
+  await p.locator('#sidePanel .talkReplyForm textarea').fill('답글 하나');
+  failRule = (path, method) => method === 'POST' && /\/comments$/.test(path);
+  await p.locator('#sidePanel .talkReplyForm button[type=submit]').click();
+  await p.waitForFunction(() => !!document.querySelector('#sidePanel .talkReplyForm .talkErr') && !document.querySelector('#sidePanel .talkReplyForm .talkErr').hidden, null, { timeout: 10000 });
+  assert.equal(await p.locator('#sidePanel .talkReplyForm textarea').inputValue(), '답글 하나', '답글 저장 실패: 쓰던 글이 남는다');
+  assert.equal(await p.locator('#sidePanel .talkReply').count(), 0, '실패한 답글은 목록에 없다');
+  failRule = null;
+  await p.locator('#sidePanel .talkReplyForm button[type=submit]').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('답글 하나'), null, { timeout: 10000 });
+  const replyRow = () => p.locator('#sidePanel .talks li.talkReply', { hasText: /답글 하나|고친 답글/ });
+  assert.equal(await replyRow().count(), 1, '답글이 한 줄로 보인다');
+  assert.equal(await replyRow().locator('.talkReplyOpen').count(), 0, '답글에는 다시 답글 단추가 없다(한 단계)');
+  assert.deepEqual(await p.locator('#sidePanel .talks li').evaluateAll((els) => els.map((e) => e.className)), ['talkTop', 'talkReply'], '부모 다음에 답글이 온다');
+  assert.equal((await p.locator('#seeTalk').innerText()).trim(), '댓글 2', '답글도 댓글 수에 든다');
+
+  // 1b) 답글 고치기 실패에는 쓰던 글이 남고, 성공하면 고쳤다고 보인다.
+  await replyRow().locator('.talkEdit').click();
+  await p.locator('#sidePanel .talkEditForm textarea').fill('고친 답글');
+  failRule = (path, method) => method === 'PATCH';
+  await p.locator('#sidePanel .talkEditForm button[type=submit]').click();
+  await p.waitForFunction(() => !!document.querySelector('#sidePanel .talkEditForm .talkErr') && !document.querySelector('#sidePanel .talkEditForm .talkErr').hidden, null, { timeout: 10000 });
+  assert.equal(await p.locator('#sidePanel .talkEditForm textarea').inputValue(), '고친 답글', '고치기 실패: 쓰던 글이 남는다');
+  assert.equal(await p.locator('#sidePanel').innerText().then((x) => x.includes('고친 답글')), false, '실패한 고치기는 목록에 반영되지 않는다');
+  failRule = null;
+  await p.locator('#sidePanel .talkEditForm button[type=submit]').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('고친 답글'), null, { timeout: 10000 });
+  assert.match(await p.locator('#sidePanel .talkReply').innerText(), /수정됨/, '고친 댓글은 고쳤다고 보인다');
+  const saved = (await apiComments('subject-a')).find((c) => c.body === '고친 답글');
+  assert.equal(saved?.edited, true, '서버에도 고친 표시가 남는다');
+  assert.equal(await p.locator('#sidePanel .talkReply').locator('.sfDots').count(), 0, '내 댓글에는 신고 단추가 없다');
+
+  // 2) 부모를 지우면 자리 표시가 남고 답글은 그대로 보인다 — 되돌리면 부모와 답글이 함께 돌아온다.
+  await topRow('부모 댓글').locator('button.plain').click();
+  await p.waitForFunction(() => document.querySelector('#sidePanel .talks')?.textContent.includes('삭제된 댓글이에요.') && !!document.querySelector('#sidePanel .community-comment-undo'), null, { timeout: 10000 });
+  assert.equal((await p.locator('#sidePanel .talks').innerText()).includes('부모 댓글'), false, '지운 부모 본문은 사라진다');
+  assert.equal((await p.locator('#sidePanel .talks').innerText()).includes('고친 답글'), true, '부모를 지워도 답글은 남는다');
+  assert.equal((await p.locator('#seeTalk').innerText()).trim(), '댓글 1', '지운 부모는 댓글 수에서 빠지고 답글은 남는다');
+  const gone = (await apiComments('subject-a', true)).find((c) => c.deleted === true);
+  assert.ok(gone, '서버에 삭제 자리 표시가 남는다');
+  await p.locator('#sidePanel .community-comment-undo button').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('부모 댓글') && document.getElementById('sidePanel').textContent.includes('고친 답글'), null, { timeout: 10000 });
+  assert.equal((await p.locator('#seeTalk').innerText()).trim(), '댓글 2', '되돌리면 부모와 답글 수가 함께 돌아온다');
+
+  // 3) 릴 댓글에도 답글·고치기·삭제 자리 표시·되돌리기가 있다.
+  await p.setViewportSize({ width: 390, height: 844 });
+  await a.go('/v51/moments');
+  await p.waitForFunction(() => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 15000 });
+  await p.locator('#mmGrid .mCard').first().click();
+  await p.waitForFunction(() => !document.getElementById('reel').hidden && Reel.now && Reel.now.m && Reel.now.m.note === 'note b', null, { timeout: 15000 });
+  await p.evaluate(() => Reel.film.pause());
+  await p.locator('#rl_talk').click();
+  await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('부모 댓글') && document.getElementById('rlPanel').textContent.includes('고친 답글'), null, { timeout: 15000 });
+  const rlParent = p.locator('#rlPanel .talks li.talkTop', { hasText: '부모 댓글' });
+  await rlParent.locator('.talkReplyOpen').click();
+  await p.locator('#rlPanel .talkReplyForm textarea').fill('릴 답글');
+  await p.locator('#rlPanel .talkReplyForm button[type=submit]').click();
+  await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 답글'), null, { timeout: 10000 });
+  assert.equal(await p.locator('#rlPanel .talks li.talkReply').count(), 2, '릴에도 답글이 한 줄로 붙는다');
+  const rlReply = p.locator('#rlPanel .talks li.talkReply', { hasText: '릴 답글' });
+  await rlReply.locator('.talkEdit').click();
+  await p.locator('#rlPanel .talkEditForm textarea').fill('릴 고친 답글');
+  await p.locator('#rlPanel .talkEditForm button[type=submit]').click();
+  await p.waitForFunction(() => document.getElementById('rlPanel').textContent.includes('릴 고친 답글') && document.getElementById('rlPanel').textContent.includes('수정됨'), null, { timeout: 10000 });
+  await p.locator('#rlPanel .talks li.talkTop', { hasText: '부모 댓글' }).locator('button.plain').click();
+  await p.waitForFunction(() => document.querySelector('#rlPanel .talks')?.textContent.includes('삭제된 댓글이에요.') && !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });
+  assert.equal((await p.locator('#rlPanel .talks').innerText()).includes('릴 고친 답글'), true, '릴에서도 부모를 지우면 답글이 남는다');
+  await p.locator('#rlPanel .community-comment-undo button').click();
+  await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('부모 댓글') && document.getElementById('rlPanel').textContent.includes('릴 고친 답글'), null, { timeout: 10000 });
+
+  // 4) 신고해 가린 부모와 답글은 함께 가려지고 다시 보기로 함께 돌아온다. 차단한 사람의 댓글도 답글과 함께 정리된다.
+  const cParent = await post('subject-c', '가릴 부모', '', 'hide-parent-key-0001');
+  await post('subject-a', '함께 가릴 답글', cParent.id, 'hide-child-key-0001');
+  await post('subject-c', '차단할 댓글', '', 'block-c-key-0001');
+  const b = await device(browser, server.origin, { width: 1280, as: 'subject-b' });
+  await b.go('/v51/tree?t=' + SHARE + '&m=' + MOM);
+  await b.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.now?.momentKey === 'treeb-m1', null, { timeout: 20000 });
+  await b.p.locator('#seeTalk').click();
+  await b.p.waitForFunction(() => {
+    const side = document.getElementById('sidePanel');
+    return side && side.textContent.includes('가릴 부모') && side.textContent.includes('함께 가릴 답글') && side.textContent.includes('차단할 댓글');
+  }, null, { timeout: 15000 });
+  await b.p.locator('#sidePanel .talks li', { hasText: '가릴 부모' }).locator('.sfDots').click();
+  await b.p.locator('#safe .sfRow').first().click();
+  await b.p.locator('#safe .sfWhy button', { hasText: '스팸' }).click();
+  await b.p.locator('#safe .sfGo').click();
+  await b.p.waitForFunction(() => {
+    const side = document.getElementById('sidePanel');
+    return side && !side.textContent.includes('가릴 부모') && !side.textContent.includes('함께 가릴 답글');
+  }, null, { timeout: 15000 });
+  assert.equal((await b.p.locator('#sidePanel').innerText()).includes('차단할 댓글'), true, '다른 댓글은 남는다');
+  await b.p.locator('#toast button').click();
+  await b.p.waitForFunction(() => {
+    const side = document.getElementById('sidePanel');
+    return side && side.textContent.includes('가릴 부모') && side.textContent.includes('함께 가릴 답글');
+  }, null, { timeout: 15000 });
+  await b.p.locator('#sidePanel .talks li', { hasText: '가릴 부모' }).locator('.sfDots').click();
+  await b.p.locator('#safe .sfRow.stop').click();
+  await b.p.locator('#ask .yes').click();
+  await b.p.waitForFunction(() => {
+    const side = document.getElementById('sidePanel');
+    return side && !side.textContent.includes('가릴 부모') && !side.textContent.includes('함께 가릴 답글') && !side.textContent.includes('차단할 댓글');
+  }, null, { timeout: 15000 });
+  assert.equal((await b.p.locator('#sidePanel').innerText()).includes('부모 댓글'), true, '차단하지 않은 사람의 댓글은 남는다');
+  assert.deepEqual(a.errors.concat(b.errors.filter((x) => !/40[34]|500/.test(x))), [], '화면 오류 0');
+});
+
+// #1846: 알림을 누르면 그 순간의 댓글 칸을 열고 그 댓글(답글)을 표시한다.
+test('#1846 5.1 알림을 누르면 그 댓글로 간다(답글 알림·트리 주인 댓글 알림)', { ...SKIP, timeout: 120000 }, async (t) => {
+  const SHARE = 'share' + 'D'.repeat(20), MOM = 'treed-m1', stamp = '2026-12-20T00:00:00.000Z';
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' },
+    moments: [{ id: MOM, videoId: VIDEO, shareId: SHARE, treeTitle: 'tree d', title: 'note d', note: 'note d', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const moment = { id: MOM, url: 'https://www.youtube.com/watch?v=' + VIDEO, title: 'note d', note: 'note d', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null };
+  assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id: 'treed', subject: 'x', title: 'tree d', createdAt: stamp, updatedAt: stamp, coverMomentId: MOM, moments: [moment] }] }, expectedRevision: 0, clientKey: 'news-tree-d', requestHash: 'news-h-tree-d' })).status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: 'treed', shareId: SHARE });
+  const post = async (subject, body, parentId = '', key) => {
+    const res = await fetch(server.origin + '/api/community/shares/' + SHARE + '/moments/' + MOM + '/comments', {
+      method: 'POST', headers: { cookie: 'lt5test=' + subject, 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify({ body, ...(parentId ? { parentId } : {}) })
+    });
+    assert.equal(res.status, 201);
+    return (await res.json()).comment;
+  };
+  const parent = await post('subject-a', '알림 부모 댓글', '', 'news-parent-key-01');
+  await new Promise((r) => setTimeout(r, 30));
+  const reply = await post('subject-c', '알림 답글', parent.id, 'news-reply-key-001');
+
+  for (const [who, kind, expected] of [['subject-a', 'reply', reply.id], ['subject-b', 'comment', reply.id]]) {
+    const dev = await device(browser, server.origin, { width: 1280, as: who === 'subject-b' ? 'subject-b' : 'subject-a' });
+    const { p } = dev;
+    await dev.go('/v51/');
+    await p.waitForFunction(() => typeof News === 'object' && !!Store.nick, null, { timeout: 20000 });
+    await p.locator('#myhome #bell').click();
+    await p.waitForFunction(() => document.querySelectorAll('#bellPop button.news').length > 0, null, { timeout: 15000 });
+    await p.waitForFunction(() => News.list().some((n) => n.kind === 'comment' || n.kind === 'reply'), null, { timeout: 15000 });
+    const rows = await p.evaluate(() => News.list().map((n) => ({ id: n.id, kind: n.kind, commentId: n.commentId || '', treeKey: n.treeKey || '', momentKey: n.momentKey || '' })));
+    const idx = rows.findIndex((n) => n.kind === kind);
+    assert.ok(idx >= 0, who + ': ' + kind + ' 알림 줄이 있다');
+    assert.equal(rows[idx].commentId, expected, who + ': 알림 줄이 그 댓글 번호를 알린다');
+    await p.locator('#bellPop button.news').nth(idx).click();
+    await p.waitForFunction((mid) => typeof TreePage === 'object' && !!TreePage.tree && TreePage.now?.momentKey === mid, MOM, { timeout: 20000 });
+    await p.waitForFunction(() => {
+      const side = document.getElementById('sidePanel');
+      return side && !side.hidden && !!side.querySelector('.talks .talkFocus');
+    }, null, { timeout: 15000 });
+    const focus = await p.evaluate(() => {
+      const f = document.querySelector('#sidePanel .talks .talkFocus');
+      return { id: f?.dataset.commentId || '', text: f?.textContent || '', side: !document.getElementById('sidePanel').hidden, path: location.pathname };
+    });
+    assert.equal(focus.id, expected, who + ': 누른 알림의 댓글로 간다');
+    assert.ok(focus.text.includes('알림 답글'), who + ': 그 댓글이 표시된다');
+    assert.equal(focus.side, true, who + ': 댓글 칸이 열린다');
+    assert.equal(focus.path.endsWith('/v51/tree'), true, who + ': 트리 화면으로 간다');
+    await dev.ctx.close();
+  }
+});

@@ -14,7 +14,7 @@ const makeSeatPlayer=(slot,opts)=>{
 // 순간의 댓글을 읽어 둔다. 다음 순간 것은 미리 한 번 읽어 둔다(영상은 미리 틀지 않는다).
 const Talk=(()=>{
  const ahead=new Map(),id=(t,m)=>t+' '+m;
- const read=(t,m)=>account.comments(t,m);
+ const read=(t,m)=>account.comments(t,m,{includeDeleted:true});
  return {
    ready(t,m){const k=id(t,m);if(!ahead.has(k))ahead.set(k,read(t,m).catch(()=>null))},
    async rows(t,m){const k=id(t,m),had=await ahead.get(k);ahead.delete(k);return had||read(t,m)}
@@ -118,6 +118,7 @@ const TreePage=(()=>{
  const flowBtn=$('say').querySelector('[data-strip=flow]');
  if(flowBtn){flowBtn.dataset.t='flowComments';flowBtn.textContent=T('flowComments')}
  let src='',tree=null,at=0,rows=[],turn=0,busy=false,wants=false,side='',big=false,trial='',jump=0,jumped=0,hush=false,talkLoading=false,talkFailed=false;
+ let talkFocus='',talkFocused='',talkFocusScrolled=false;const replyOpen=new Set();
  let strip=readLocal('strip')==='memo'?'memo':'flow',auto=readLocal('auto')!=='0',shuffled=readLocal('shuffle')==='1',deal=null,filmOn=false;
  const savedView=readLocal('treeView');
  let view=savedView==='wide'||savedView==='solo'?savedView:'normal',beforeSolo=view==='wide'?'wide':'normal',fs=false;
@@ -297,7 +298,7 @@ const TreePage=(()=>{
    return {...tree,moments:tree.moments.filter(m=>fresh.has(m.momentKey)).map(m=>({...m,...fresh.get(m.momentKey)}))}
  }
  // at: 몇 번째(숫자) 또는 순간 번호(글자). 주지 않으면 보던 순간에 그대로 있는다.
- async function open(next,{at:to,play=false,mute=false,wear:look=''}={}){
+ async function open(next,{at:to,play=false,mute=false,wear:look='',comment:focus=''}={}){
    if(typeof Safe==='object')await Safe.ready();
    const mark=++turn,same=next===src&&!!tree,found=same&&tried?tree:await read(next,same);
    if(mark!==turn)return;
@@ -314,6 +315,8 @@ const TreePage=(()=>{
    const stay=same?now().momentKey:'';
    if(!same){tried=false;side='';trial=look;hush=mute;loud=false;filmOn=false}
    src=next;tree=found;
+   if(typeof focus==='string'&&focus){talkFocus=focus;talkFocused='';talkFocusScrolled=false;side='talk'}
+   else if(!same){talkFocus='';talkFocused='';talkFocusScrolled=false}
    if(typeof Safe==='object'&&!tree.mine&&!tree.mix&&tree.key&&Safe.hidesTree(tree.key)){
     LT.toast(T('sfStillHidden'),[T('sfShowAgain'),async()=>{try{await Safe.showTree(tree.key)}catch{}open(next)}]);
     LT.swap('/');return
@@ -322,6 +325,7 @@ const TreePage=(()=>{
    const mark2=same?'':new URLSearchParams(next.split('?')[1]).get('m'),goal=typeof to==='string'?index(to):typeof to==='number'?to:mark2?index(mark2):-1;
    const goalAt=clamp(goal,0,tree.moments.length-1),pend=typeof Safe==='object'&&typeof Safe.pending==='function'?Safe.pending():null;
    if(!same&&pend&&pend.kind==='comment'&&pend.shareId===tree.key&&pend.momentId===tree.moments[goalAt]?.momentKey)side='talk';
+   if(talkFocus)side='talk';
    if(same&&goal<0){at=Math.max(0,index(stay));paint();talks()}
    else pick(goalAt,play);
    if(wants&&Store.nick)say.focus({preventScroll:true});
@@ -655,14 +659,125 @@ const TreePage=(()=>{
    else Store.edit(t,d=>{d.anniversaryDate=v})
  }
  // #2953: 댓글 머리줄 — 4.1 commentHead(역할 표시·공개 아이디·주인 칩)를 그대로 쓴다. v5 에는 4.1 사람 페이지가 없어 링크는 글자만 남긴다.
- function commentHeadFor(r){
-   if(!commentHead)return LT.el('b','',r.who);
+function commentHeadFor(r){
+   if(!commentHead)return LT.el('b','',(r.who||'')+(r.edited?T('commentEdited'):''));
    try{
      const when=Date.parse(r.createdAt||'')||0;
-     const h=commentHead(r,{tail:when?' · '+LT.ago(when):'',ownerHandle:''});
+     const tail=(when?' · '+LT.ago(when):'')+(r.edited?T('commentEdited'):'');
+     const h=commentHead(r,{tail,ownerHandle:''});
      h.querySelectorAll('a').forEach(a=>{const sp=document.createElement('span');sp.className=a.className;sp.textContent=a.textContent;a.replaceWith(sp)});
      return h
-   }catch{return LT.el('b','',r.who)}
+   }catch{return LT.el('b','',(r.who||'')+(r.edited?T('commentEdited'):''))}
+ }
+ // #1846: 댓글 한 단계 답글 묶음 — 4.1 commentThreads 와 같은 규칙(부모 순서, 답글은 오래된 순, 숨긴 부모의 답글은 함께 숨김).
+ function paintTalkCount(){
+   const m=now();if(!m)return;
+   const n=Number(m.comments)||0;
+   $('seeTalk').textContent=T('comment')+(n?' '+n:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(n?' '+n:'')
+ }
+ function talkThreads(list){
+   const rows0=Array.isArray(list)?list:[];
+   const visible=new Map();
+   for(const r of rows0){if(!r||!r.id)continue;if(typeof Safe==='object'&&Safe.hidesComment(r.id))continue;visible.set(r.id,r)}
+   const tops=[],byParent=new Map();
+   for(const r of rows0){
+     if(!r||!visible.has(r.id))continue;
+     if(r.parentId){
+       const parent=visible.get(r.parentId);
+       if(!parent||parent.parentId)continue;
+       if(!byParent.has(parent.id))byParent.set(parent.id,[]);
+       byParent.get(parent.id).push(r);
+     }else tops.push(r);
+   }
+   return tops.slice().reverse().map(parent=>({parent,replies:byParent.get(parent.id)||[]}))
+ }
+ function talkVisible(list){
+   const out=[];
+   for(const t of talkThreads(list))out.push(t.parent,...t.replies);
+   return out
+ }
+ function talkActButton(text,fn,cls='talkAct'){
+   const b=LT.button(cls,text,fn);b.type='button';return b
+ }
+ function talkNote(box,text){
+   let n=box.querySelector('.talkErr');
+   if(!n){n=LT.el('p','talkErr','');n.setAttribute('role','status');box.append(n)}
+   n.textContent=text||'';n.hidden=!text;
+ }
+ function toggleReply(li,parent){
+   if(!Store.nick){LT.login();return}
+   const next=li.nextElementSibling;
+   if(next&&next.classList?.contains('talkReplyForm')&&next.dataset.for===parent.id){
+     next.remove();li.querySelector('.talkReplyOpen')?.setAttribute('aria-expanded','false');return
+   }
+   li.parentElement?.querySelectorAll(':scope > .talkReplyForm').forEach(n=>n.remove());
+   const slot=LT.el('li','talkReplyForm');slot.dataset.for=parent.id;
+   const form=LT.el('form','talkForm');form.dataset.for=parent.id;
+   const input=LT.el('textarea','talkInput');input.maxLength=1000;input.required=true;input.placeholder=T('replyPlaceholder');input.setAttribute('aria-label',T('replyInput'));
+   const submit=LT.el('button','yes small',T('replySubmit'));submit.type='submit';
+   const cancel=talkActButton(T('cancel'),()=>{slot.remove();li.querySelector('.talkReplyOpen')?.setAttribute('aria-expanded','false')},'line small');
+   const note=LT.el('p','talkErr','');note.hidden=true;note.setAttribute('role','status');
+   form.append(input,submit,cancel,note);
+   form.onsubmit=async e=>{
+     e.preventDefault();
+     const text=input.value.trim();if(!text){talkNote(form,T('commentRequired'));input.focus();return}
+     const m=now(),key=spot(m);if(!key||!tree||!m)return;
+     submit.disabled=true;
+     try{
+       const got=await account.comment(key,m.momentKey,text,parent.id);
+       if(!tree||now()!==m)return;
+       m.comments=(m.comments||0)+1;paintTalkCount();
+       const row={...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:parent.id,deleted:false,
+         who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,
+         canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||new Date().toISOString(),
+         authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,
+         shareId:tree.key,momentId:m.momentKey};
+       if(row.id)rows.push(row);
+       Band.fill(talkVisible(rows).filter(r=>!r.deleted));
+       drawSide();
+     }catch(err){
+       submit.disabled=false;
+       if(!isSanctionError(err)){talkNote(form,T('pleaseTryAgain'));LT.toast(T('pleaseTryAgain'))}
+     }
+   };
+   slot.append(form);li.after(slot);li.querySelector('.talkReplyOpen')?.setAttribute('aria-expanded','true');input.focus()
+ }
+ function startEdit(li,r){
+   if(!tree||li.dataset.editing==='1')return;
+   li.dataset.editing='1';
+   const original=r.text||'';
+   li.replaceChildren();
+   const form=LT.el('form','talkEditForm');form.dataset.for=r.id;
+   const input=LT.el('textarea','talkInput');input.maxLength=1000;input.required=true;input.value=original;input.setAttribute('aria-label',T('commentEditInput'));
+   const save=LT.el('button','yes small',T('commentSave'));save.type='submit';
+   const cancel=talkActButton(T('cancel'),()=>{delete li.dataset.editing;if(tree&&side==='talk')drawSide()},'line small');
+   const note=LT.el('p','talkErr','');note.hidden=true;note.setAttribute('role','status');
+   form.append(input,save,cancel,note);
+   form.onsubmit=async e=>{
+     e.preventDefault();
+     const text=input.value.trim();if(!text){talkNote(form,T('commentRequired'));input.focus();return}
+     const m=now();save.disabled=true;
+     try{
+       const got=await account.editComment(spot(m),m.momentKey,r.id,text);
+       if(!tree||now()!==m)return;
+       const idx=rows.findIndex(x=>x.id===r.id);
+       if(idx>=0){
+         const prev=rows[idx];
+         rows[idx]={...prev,...(got||{}),who:got?.who||prev.who,text,edited:true,canEdit:true};
+       }
+       Band.fill(talkVisible(rows).filter(x=>!x.deleted));
+       drawSide();
+     }catch(err){
+       save.disabled=false;
+       if(!isSanctionError(err)){talkNote(form,T('pleaseTryAgain'));LT.toast(T('pleaseTryAgain'))}
+     }
+   };
+   li.append(form);input.focus()
+ }
+ async function restoreRow(r,btn){
+   if(btn)btn.disabled=true;
+   try{await account.restoreComment(r.id);if(tree&&side==='talk')await talks()}
+   catch(err){if(btn)btn.disabled=false;if(!isSanctionError(err))LT.toast(T('commentRestoreFailed'))}
  }
  // #2953·#2972: '번역 보기' — 4.1 과 같은 서버 번역 창구(POST /api/text-translations). 응답은 {status:'ok', translated_text, …} 이고
  // ok:true 는 4.1 화면 쪽 래퍼가 붙이던 값이라 서버 본문에는 없다. 실패하면 단추를 없애지 않고 '번역하지 못했어요 · 다시'로 남긴다.
@@ -691,18 +806,52 @@ const TreePage=(()=>{
    if(!spot())side='';
    $('treeShape').hidden=!!side;$('sidePanel').hidden=!side;$('seeMore').hidden=!!side;
    if(!side)return;
+   const threads=talkThreads(rows),flat=talkVisible(rows),visibleCount=flat.filter(r=>!r.deleted).length;
    const head=LT.el('header'),shut=LT.button('plain',T('close'),()=>{side='';paint()});
-   head.append(LT.el('h3','',T('talkThisMoment',{x:LT.talks(rows.length)||T('comment')})),shut);
+   head.append(LT.el('h3','',T('talkThisMoment',{x:LT.talks(visibleCount)||T('comment')})),shut);
    if(side==='talk'&&xlateOn===null&&!xlatePending)void translationOn().then(()=>{if(xlateOn&&side==='talk'&&tree)drawSide()});
    const list=LT.el('ul','talks');
-   list.append(...rows.slice().reverse().map(r=>{
-     const li=LT.el('li');li.append(commentHeadFor(r));
+   const rowLi=(r,isReply)=>{
+     const li=LT.el('li',(isReply?'talkReply':'talkTop')+(r.deleted?' talkDeleted':''));
+     li.dataset.commentId=r.id||'';
+     if(r.deleted){
+       li.append(LT.el('p','talkGone',T('commentDeleted')));
+       if(r.canRestore===true)li.append(talkActButton(T('commentRestore'),()=>restoreRow(r,li.querySelector('.talkRestore')),'line small talkRestore'));
+       return li
+     }
+     li.append(commentHeadFor(r));
      const p=LT.el('p','',r.text);li.append(p);
-     if(typeof Safe==='object')Safe.comment(li,{...r,shareId:tree.key,momentId:now().momentKey},()=>typeof tree.who==='string'&&tree.who&&!tree.mine&&Safe.hidesWho(tree.who)?LT.go('/'):talks());
+     const acts=LT.el('div','talkActs');
+     if(!isReply){
+       const reply=talkActButton(T('replyAction'),()=>toggleReply(li,r),'talkAct talkReplyOpen');
+       reply.setAttribute('aria-expanded','false');acts.append(reply)
+     }
+     if(r.canEdit===true||(r.mine&&r.canEdit!==false))acts.append(talkActButton(T('editWord'),()=>startEdit(li,r),'talkAct talkEdit'));
+     if(r.canDelete===true||(r.mine&&r.canDelete!==false))acts.append(LT.button('plain',T('delete'),()=>erase(r)));
+     if(acts.children.length)li.append(acts);
+     if(typeof Safe==='object')Safe.comment(li,{...r,shareId:r.shareId||tree.key,momentId:now().momentKey},()=>typeof tree.who==='string'&&tree.who&&!tree.mine&&Safe.hidesWho(tree.who)?LT.go('/'):talks());
      if(side==='talk'&&xlateOn===true&&!r.mine&&r.id&&r.shareId&&offersTranslation?.(r.text,Lang.now))li.append(translateButton(r,p));
-     if(r.mine)li.append(LT.button('plain',T('delete'),()=>erase(r)));return li
-   }));
-   if(!rows.length){
+     return li
+   };
+   for(const {parent,replies} of threads){
+     list.append(rowLi(parent,false));
+     const expanded=replyOpen.has(parent.id),shown=expanded?replies:replies.slice(0,3);
+     for(const rep of shown)list.append(rowLi(rep,true));
+     if(replies.length>shown.length){
+       const more=LT.el('li','talkMore');
+       const b=talkActButton(T('moreReplies',{n:replies.length-shown.length}),()=>{replyOpen.add(parent.id);drawSide()},'line small talkMoreBtn');
+       b.setAttribute('aria-expanded','false');more.append(b);list.append(more)
+     }
+   }
+   const wantFocus=talkFocus||talkFocused;
+   if(wantFocus){
+     const target=[...list.children].find(x=>x.dataset.commentId===wantFocus);
+     if(target){
+       target.classList.add('talkFocus');
+       if(talkFocus&&!talkFocusScrolled){talkFocused=wantFocus;talkFocusScrolled=true;talkFocus='';try{target.scrollIntoView({block:'center',inline:'nearest'})}catch{}}
+     }else if(talkFocus&&!talkLoading&&!talkFailed&&rows.length)talkFocus='';
+   }
+   if(!threads.length){
      if(talkLoading)list.append(LT.el('li','nothing',T('loadingDots')));
      else if(talkFailed){
        const li=LT.el('li','nothing');li.style.cssText='display:flex;flex-direction:column;align-items:center;gap:8px';
@@ -712,7 +861,8 @@ const TreePage=(()=>{
      const li=LT.el('li','nothing');li.style.cssText='display:flex;flex-direction:column;align-items:center;gap:8px';
      li.append(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),()=>talks()));list.append(li)
    }
-   $('sidePanel').replaceChildren(head,list)
+   const keepUndo=[...$('sidePanel').children].filter(n=>n.classList?.contains('community-comment-undo'));
+   $('sidePanel').replaceChildren(head,list,...keepUndo)
  }
  async function talks(){
    const key=spot(),moment=now().momentKey;
@@ -724,12 +874,16 @@ const TreePage=(()=>{
      await loadCommentHead();
      if(!tree||now().momentKey!==moment)return;
      const m=now();talkLoading=false;talkFailed=false;
-     rows=got.filter(r=>typeof Safe!=='object'||!Safe.hidesComment(r.id));if(got.length<100)m.comments=got.length;Band.fill(rows);
-     $('seeTalk').textContent=T('comment')+(m.comments?' '+m.comments:'');$('seeTalk').ariaLabel=T('talkSeeMoment')+(m.comments?' '+m.comments:'');if(side==='talk')drawSide()
+     rows=(Array.isArray(got)?got:[]).filter(r=>r&&r.id);
+     const flat=talkVisible(rows),visible=flat.filter(r=>!r.deleted);
+     if(rows.length<100)m.comments=visible.length;
+     Band.fill(visible);
+     paintTalkCount();if(side==='talk')drawSide()
    }catch{talkLoading=false;if(tree&&now().momentKey===moment){talkFailed=true;if(side==='talk')drawSide()}}
  }
  function pick(i,play=true,chain=false){
    clearTimeout(jump);if(!chain)jumped=0;
+   if(!talkFocus){talkFocused='';talkFocusScrolled=false;replyOpen.clear()}
   if(play&&!chain&&popWanted())popUp(true);
    $('momentMenu').hidden=true;
    at=i;say.value='';rows=[];Band.clear();toggleAt(false);paint(true);talks();
@@ -884,9 +1038,9 @@ const TreePage=(()=>{
    if(!text||busy)return;
    busy=true;
    try{
-     const {id}=await account.comment(key,m.momentKey,text);
+     const got=await account.comment(key,m.momentKey,text);
      m.comments=(m.comments||0)+1;
-     if(tree&&now()===m){say.value='';const r={id,who:Store.nick,text,mine:true};rows.push(r);Band.add(r);strip='flow';paint()}
+     if(tree&&now()===m){say.value='';const r={...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:'',deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||new Date().toISOString(),authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:tree.key,momentId:m.momentKey};rows.push(r);Band.add(r);strip='flow';paint()}
    }catch(e){if(!isSanctionError(e))LT.toast(String(e&&e.message||'')==='404'?T('commentsOnlyPublic'):T('pleaseTryAgain'))}finally{busy=false}
  };
  async function erase(r){
@@ -894,7 +1048,10 @@ const TreePage=(()=>{
    try{
      await account.uncomment(r.id);m.comments=Math.max(0,(m.comments||1)-1);
      if(tree&&now()===m){
-       rows=rows.filter(x=>x.id!==r.id);Band.cut(r.id);paint();
+       const idx=rows.findIndex(x=>x.id===r.id);
+       if(idx>=0){const prev=rows[idx];rows[idx]={...prev,deleted:true,text:'',mine:false,canEdit:false,canDelete:false,canRestore:true}}
+       Band.fill(talkVisible(rows).filter(x=>!x.deleted));
+       paint();
        // #3135: 4.1 과 같은 띠 — 누르면 서버의 되살리기 길로 돌아오고, 실패하면 알린다.
        CommentUndo.show($('sidePanel'),async()=>{await account.restoreComment(r.id);return {ok:true}},()=>{if(tree&&now()===m)return talks()});
      }
@@ -996,7 +1153,7 @@ const TreePage=(()=>{
  },700);
  return {open,refresh,can,change,look,feel,twinkle,play:key=>{const i=index(key);if(i>=0)pick(i)},repaint:()=>{if(tree)paint()},
    rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0)pick(i,false)},get tried(){return tried},
-   drop(){++turn;tried=false;Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true},
+   drop(){++turn;tried=false;Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true},
    escape(){if(popped)popUp(false,true);else if(!$('momentMenu').hidden)$('momentMenu').hidden=true;else if(!$('shapeMenu').hidden)fold();else if(Detail.open)full(false);else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(cast()?.grown)cast().grow(false);else if($('treeShape').lime?.box.isConnected&&$('treeShape').lime.el.esc?.());else if(big)toggleBig()},
    find:key=>tree?.moments.find(m=>m.momentKey===key)||null,
    spot:key=>{const m=tree?.moments.find(x=>x.momentKey===key);return m?spot(m):''},seek:t=>{if(screen.on)screen.seek(Math.max(0,t))},setAnniversary,get time(){return screen.time},
