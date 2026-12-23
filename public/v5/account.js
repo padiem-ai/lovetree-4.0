@@ -146,7 +146,7 @@ const account=(()=>{
    // #3000 묶음 F: 축하 공유 상태(LOVETREE 5 공유 행 하나에 얹는다) · 공유 만들기/취소. 서버가 없으면(샘플 층) null.
    shareState:async shareId=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareState(shareId):null},
    saveShareState:async(shareId,state)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.saveShareState(shareId,state):null},
-   shareTree:async treeKey=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareTree(treeKey):''},
+   shareTree:async(treeKey,mode)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareTree(treeKey,mode):''},
    // #3034: 이미 있는 공유 번호만 읽기(만들지 않음) · 놀이 공개 범위 바꾸기.
    treeShare:async treeKey=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.shareOf(treeKey):''},
    setPlayVisibility:async(playId,visibility)=>{if(!ServerApi.mode())await ServerApi.probe();return ServerApi.mode()==='server'?ServerApi.savePlayVisibility(playId,visibility):null},
