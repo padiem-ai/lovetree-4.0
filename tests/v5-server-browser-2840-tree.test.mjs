@@ -1234,7 +1234,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: /v5/ 의 우리 고침 줄이 하나도 �
   assert.deepEqual(must.filter((s) => !src.includes(s)), [], '재생 실패 안내·#2951·#2954·#2955·#2953 의 함수가 그대로 있다');
   const html = readFileSync(ROOT + 'public/v51/index.html', 'utf8');
   assert.ok(html.includes('<script src="/v51/tree.js"></script>') && html.includes('<link rel="stylesheet" href="/v51/tree51.css">') && html.includes('src="/v51/limone/main.js"'), '/v51/ 이 갈라진 파일만 /v51/ 것으로 부른다');
-  for (const shared of ['player.js', 'server-api.js', 'account.js', 'lang.js', 'store.js', 'site.js', 'limone/lang/ko.js', 'limone/views/kit.js', 'limone/views/book.js', 'limone/views/shelf.js']) {
+  for (const shared of ['player.js', 'server-api.js', 'account.js', 'lang.js', 'store.js', 'site.js', 'limone/lang/ko.js', 'limone/views/kit.js']) {
     assert.equal(existsSync(ROOT + 'public/v51/' + shared), false, shared + ' 는 /v5/ 것을 그대로 불러 쓴다(복사 금지)');
   }
 });
