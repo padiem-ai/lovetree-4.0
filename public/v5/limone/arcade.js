@@ -718,7 +718,7 @@ export const Arcade={open,guide,own,make,shut,visitor,restore,
  menuName,
  room:key=>two(null,key),
  // [이 놀이 다시 하기] 와 도전 링크: 내 순간으로 한 판이면 그 순간으로 다시 연다.
- again:tree=>tree.play.pack&&hooks.again?.(tree)||open(Arcade.idOf(tree.play),{own:tree.play.custom?tree:null,plain:true}),
+ again:tree=>(tree.play.pack||tree.play.byHand)&&hooks.again?.(tree)||open(Arcade.idOf(tree.play),{own:tree.play.custom?tree:null,plain:true}),
  dare:tree=>open(Arcade.idOf(tree.play),{incoming:tree.mine?null:tree,own:tree.mine&&tree.play.custom?tree:null}),
  idOf:p=>p&&(catalog.has(p.id)?p.id:[...catalog.values()].find(g=>g.title===p.name)?.id||''),
  // 담기 창에서 돌아왔다.

@@ -85,7 +85,7 @@ hooks.again=tree=>{if(ko()&&tree.play.byHand&&has(tree.play.id)){playMade(tree);
 // ---------- 직접 만들기(remake.js): 하던 편의 장면을 바탕으로 새 놀이를 만든다. 누를 때만 받는다 ----------
 // 만든 놀이의 문제와 보기, 또는 해는 play.data.quiz 에 순간의 차례대로 있다.
 function playMade(tree,incoming=null){
- const g=tree.play.id,quiz=Array.isArray(tree.play.data?.quiz)?tree.play.data.quiz:[],text=(v,n)=>String(v||'').slice(0,n);
+ const g=tree.play.id,raw=tree.play.data?.quiz??tree.play.quiz,quiz=Array.isArray(raw)?raw:[],text=(v,n)=>String(v||'').slice(0,n);
  const list=tree.moments.map((m,i)=>{const q=quiz[i]||{};return {...m,...(g==='past'&&Number(q.y)?{year:Number(q.y)}:{}),...(g==='v'&&q.q&&q.right&&q.wrong?{q:[text(q.q,60)],opts:[i%2?[text(q.wrong,24),text(q.right,24)]:[text(q.right,24),text(q.wrong,24)]],answer:i%2,tell:m.note||' '}:{})}}).filter(m=>!m.out&&(g!=='v'||m.q));
  if(!list.length||g==='cup'&&list.length<2){LT.toast(T('noSavedMoments'));return}
  hooks.kit.play(g,{rows:list,pack:{p:'',by:T('rm_made'),name:text(tree.name,40),byHand:true,from:by.has(tree.play.from)?tree.play.from:'',quiz:quiz.length?quiz:null},incoming})
@@ -96,7 +96,7 @@ async function remake(from){
   open({g:p.g,base:p.p,name:from.name||T('rm_nameOf',{x:full(p)}).slice(0,40),rows:from.rows||(p.g==='cup'||p.pool?choose(p,8):rowsOf(p.p))},{start:playMade,pal:PAL[p.g],pic})
  }catch{LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>void remake(from)])}
 }
-hooks.tail=(after,r)=>{const base=r.pack.p||r.pack.from;if(!by.has(base)||after.querySelector('.pkMake'))return;const b=LT.button('pkOther pkMake','+ '+T('rm_go'),()=>void remake({base,rows:r.pack.p&&!['cup'].includes(r.g.id)&&!by.get(base).pool?null:r.rows,name:r.pack.byHand?r.pack.name:''}));after.append(b)};
+hooks.tail=(after,r)=>{const base=r.pack.p||r.pack.from;if(!ko()||!by.has(base)||after.querySelector('.pkMake'))return;const b=LT.button('pkOther pkMake','+ '+T('rm_go'),()=>void remake({base,rows:r.pack.p&&!['cup'].includes(r.g.id)&&!by.get(base).pool?null:r.rows,name:r.pack.byHand?r.pack.name:''}));after.append(b)};
 
 // 다른 기기에서 한 판: 장면 번호(data.rows)로 그때의 순간을 되살린다. 장면 자료가 아직 없으면 이름만 맞춘다.
 hooks.restore=play=>{

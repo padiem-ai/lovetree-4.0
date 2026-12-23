@@ -11,8 +11,13 @@ const copy=(m,g)=>({id:m.id,start:tenth(m.start),hit:tenth(m.hit??m.start),end:t
  ...(g==='past'&&m.year?{year:m.year}:{}),...(g==='v'?{quiz:m.quiz||(m.q?{q:m.q[0]||'',right:m.opts?.[0]?.[m.answer]||'',wrong:m.opts?.[0]?.[m.answer?0:1]||''}:{q:'',right:'',wrong:''})}:{})});
 export function open(from,t){
  tool=t;
- // 같은 편을 다시 열면 만들던 것이 이어진다
- if(!st||st.base!==from.base||!st.touched)st={g:from.g,base:from.base,name:from.name,first:from.name,rows:from.rows.slice(0,MAX[from.g]||16).map(m=>copy(m,from.g)),at:-1,cut:false,touched:false,said:'',past:[]};
+ // 같은 편을 다시 열면 만들던 것이 이어진다(탭을 다시 열어도).
+ if(!st||st.base!==from.base||!st.touched){
+  let d=null;try{d=JSON.parse(sessionStorage.getItem(DRAFT)||'null')}catch{}
+  if(d&&d.g===from.g&&d.base===from.base&&Array.isArray(d.rows)&&d.rows.length){st={...d,at:-1,cut:false,touched:true,said:'',past:[]};draw();return}
+  try{sessionStorage.removeItem(DRAFT)}catch{}
+  st={g:from.g,base:from.base,name:from.name,first:from.name,rows:from.rows.slice(0,MAX[from.g]||16).map(m=>copy(m,from.g)),at:-1,cut:false,touched:false,said:'',past:[]};
+ }
  if(st.g==='cup'&&!CUP.includes(st.rows.length)&&!st.touched)st.rows=st.rows.slice(0,CUP.filter(n=>n<=st.rows.length).at(-1)||4);
  draw()
 }
@@ -22,6 +27,7 @@ export function resume(t){
  if(!d?.g||!Array.isArray(d.rows)||!t.pals[d.g])return;tool={...t,pal:t.pals[d.g]};st={...d,at:-1,cut:false,touched:true,said:'',past:[]};draw()
 }
 const n=()=>st.rows.length,most=()=>MAX[st.g]||16;
+const keep=()=>{if(!st?.touched)return;try{sessionStorage.setItem(DRAFT,JSON.stringify({g:st.g,base:st.base,name:st.name,first:st.first,rows:st.rows,...(st.key?{key:st.key}:{})}))}catch{}};
 // 모자라거나 남는 것 한 가지. 없으면 ''
 function lack(){
  const c=n();
@@ -32,7 +38,7 @@ function lack(){
 }
 const tell=()=>[st.said,lack()].filter(Boolean).join(' ')||(st.at>=0?T('rm_picked',st.at+1):st.touched?T('rm_good'):T('rm_start'));
 // 고치기 전 모습을 남긴다. [되돌리기] 는 하나씩 거슬러 간다.
-function change(run,said=''){st.past.push(JSON.stringify([st.rows,st.name]));if(st.past.length>40)st.past.shift();run();st.touched=true;st.said=said}
+function change(run,said=''){st.past.push(JSON.stringify([st.rows,st.name]));if(st.past.length>40)st.past.shift();run();st.touched=true;st.said=said;keep()}
 const stop=()=>{film?.drop();film=null};
 function draw(focus=''){
  stop();const k=hooks.kit,{$,$$}=k,m=st.rows[st.at],bad=lack(),one=most()===1,btn=(act,key,cls='')=>'<button type="button" data-act="'+act+'" class="'+cls+'">'+esc(T(key))+'</button>',input=(label,attr,value,max)=>'<label><span>'+esc(T(label))+'</span><input type="text" '+attr+' maxlength="'+max+'" value="'+esc(value)+'" autocomplete="off"></label>';
@@ -40,7 +46,7 @@ function draw(focus=''){
   +(st.g==='v'?'<div class="rmQuiz">'+input('rm_q','data-q="q"',m.quiz.q,60)+input('rm_right2','data-q="right"',m.quiz.right,24)+input('rm_wrong','data-q="wrong"',m.quiz.wrong,24)+'</div>':'<div class="rmQuiz">'+input(st.g==='cup'?'rm_itemName':'rm_word','data-note',m.note,44)+(st.g==='past'?'<label><span>'+esc(T('year'))+'</span><input type="number" inputmode="numeric" min="1950" max="2100" data-year value="'+(m.year||'')+'"></label>':'')+'</div>'))+'</div>';
  k.pop('<div class="rmBox"><div class="rmTop">'+lemon(tool.pal[0])+'<h2 id="dialogTitle">'+esc(T('rm_title'))+'</h2></div><p class="rmSay" role="status">'+esc(tell())+'</p><div class="rmMid"><div class="rmQuiz rmHead">'+input('rm_name','id="rmName"',st.name,40)+'</div>'
   +'<div class="rmGrid">'+st.rows.map((x,i)=>'<button type="button" class="rmTile" data-i="'+i+'" aria-pressed="'+(i===st.at)+'" aria-label="'+esc(LT.list(T('rm_scene',i+1),x.note||x.videoTitle))+'"><span class="pkPic">'+tool.pic(x)+'<em>'+(i+1)+'</em></span><b>'+esc(x.note||x.videoTitle||T('rm_noWord'))+'</b><small>'+clock(x.start)+' ~ '+clock(x.end)+'</small></button>').join('')+(n()<most()?'<button type="button" class="rmTile rmAdd" id="rmAdd"><span class="pkPic"><i>+</i></span><b>'+esc(T('rm_add'))+'</b></button>':'')+'</div>'+bar+'</div>'
-  +'<div class="answers rmGo"><button type="button" id="rmBack"'+(st.past.length?'':' disabled')+'>'+esc(T('undo'))+'</button><button type="button" id="rmTry"'+(bad?' disabled':'')+'>'+esc(T('tryIt'))+'</button><button type="button" class="main" id="rmSend"'+(bad?' disabled':'')+'>'+esc(T('rm_send'))+'</button></div></div>','round finding packs remake');
+  +'<p class="rmNote">'+esc(T('rm_public'))+'</p><div class="answers rmGo"><button type="button" id="rmBack"'+(st.past.length?'':' disabled')+'>'+esc(T('undo'))+'</button><button type="button" id="rmTry"'+(bad?' disabled':'')+'>'+esc(T('tryIt'))+'</button><button type="button" class="main" id="rmSend"'+(bad?' disabled':'')+'>'+esc(T('rm_send'))+'</button></div></div>','round finding packs remake');
  const soft=()=>{const x=lack();$('#rmTry').disabled=$('#rmSend').disabled=!!x;$('#rmBack').disabled=!st.past.length;st.said='';$('.rmSay').textContent=tell()};
  // 글자를 적는 동안은 한 번의 고치기로 남긴다
  const typed=(el,put)=>{let began=false;el.oninput=()=>{if(!began){began=true;change(()=>put(el.value))}else put(el.value);soft()};el.onchange=()=>{began=false}};
@@ -53,7 +59,7 @@ function draw(focus=''){
  $$('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act));if(st.cut&&m)wireCut(m);
  $('#rmBack').onclick=()=>{const was=st.past.pop();if(!was)return;[st.rows,st.name]=JSON.parse(was);st.at=Math.min(st.at,n()-1);st.cut=false;st.said=T('rm_undone');draw('#rmBack')};
  $('#rmTry').onclick=()=>{stop();tool.start(tree())};$('#rmSend').onclick=()=>void send();
- if(st.at>=0)$('.rmBar')?.scrollIntoView({block:'nearest'});const to=focus&&$(focus);(to&&!to.disabled?to:$('#rmTry')).focus({preventScroll:true})
+ if(st.at>=0)$('.rmBar')?.scrollIntoView({block:'nearest'});const to=focus&&$(focus);(to&&!to.disabled?to:$('#rmTry')).focus({preventScroll:true});keep()
 }
 function act(a){
  const i=st.at;st.said='';
@@ -94,9 +100,9 @@ async function send(){
   if(!await LT.ask(T('rm_joinSay'),{title:T('rm_joinTitle'),okLabel:T('logIn'),cancelLabel:T('cancel')}))return;hooks.kit.shut();LT.join({next:'/door?made=1',run:async()=>({path:'/door?made=1'})});return}
  const b=$('#rmSend');b.disabled=true;$('.rmSay').textContent=T('rm_saving');
  try{
-  const t=tree();st.key??=(await account.save(t)).key;      // 기록 저장만 실패했으면 트리를 또 만들지 않는다
+  const t=tree();st.key??=(await account.save(t)).key;keep();      // 기록 저장만 실패했으면 트리를 또 만들지 않는다
   const key=st.key,p=t.play;await account.savePlayFull({clientKey:'made-'+key.slice(0,50),treeId:key,game:p.id,version:1,mode:'solo',result:p.result,custom:true,made:true,sourceKind:'made',visibility:'link',...(p.data?{data:p.data}:{})});
-  await Store.load();st=null;hooks.kit.shut();LT.swap('/tree?t='+key);
+  await Store.load();st=null;try{sessionStorage.removeItem(DRAFT)}catch{}hooks.kit.shut();LT.swap('/tree?t='+key);
   for(let i=0;i<60&&TreePage.tree?.key!==key;i++)await new Promise(r=>setTimeout(r,100));if(TreePage.tree?.key===key)void Share.open(TreePage.tree)
  }catch(e){if(st&&$('#rmSend')){$('#rmSend').disabled=false;$('.rmSay').textContent=T('rm_saveFail')}if(!hooks.kit.sanctionErr(e)&&!st)LT.toast(T('pleaseTryAgain'))}
 }
