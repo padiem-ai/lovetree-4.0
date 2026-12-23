@@ -327,7 +327,8 @@ const TreePage=(()=>{
      if(!await cleared(mark,()=>void open(next,opt)))return;
      same=same&&!!tree;
      const shutOut=(text,act)=>{LT.toast(text,act);LT.swap('/')};
-     if(found.barred||Safe.hidesWho(found.who)){shutOut(T('loShut'),[T('loMenu'),()=>Mine.open()]);return}
+     // 별명 없는 사람은 이름으로 알 수 없다: 서버가 차단 사이라고 하고 내 차단 목록에 이름 없는 사람이 있으면 가린다.
+     if(found.barred&&!found.who&&Safe.unnamed||Safe.hidesWho(found.who)){shutOut(T('loShut'),[T('loMenu'),()=>Mine.open()]);return}
      const showAgain=show=>[T('sfShowAgain'),async()=>{try{await show()}catch{LT.toast(T('pleaseTryAgain'));return}LT.go(next,opt)}];
      if(Safe.hidesTree(found.key)){shutOut(T('sfStillHidden'),showAgain(()=>Safe.showTree(found.key)));return}
      const all=found;found=unhid(found);

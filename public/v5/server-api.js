@@ -351,7 +351,7 @@ const ServerApi=(()=>{
     return s?{...m,comments:Number.isFinite(s.comments)?s.comments:m.comments,likes:Number.isFinite(s.hearts)?s.hearts:m.likes,liked:!!s.hearted}:m;
    });
   }catch(e){/* 숫자를 못 읽어도 트리는 연다 */
-   if(e?.code==='community_blocked')tree.barred=true;      // 내가 차단한 사람의 트리(별명이 없어 이름으로 알 수 없는 사람도 서버가 알려 준다)
+   if(e?.code==='community_blocked')tree.barred=true;      // 나와 주인 사이에 차단이 있다(어느 쪽이 했는지는 알려 주지 않는다)
   }
   return tree;
  }

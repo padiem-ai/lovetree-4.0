@@ -148,7 +148,12 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
  #treePage:not(.big) #treeTop>:is(button,a,#treeDays,#treeOutcome,#treeAgainNote):not(#treeName){flex:none;max-width:100%}
 }
 /* #1846: 5.1 댓글 답글(한 단계) · 고치기 · 삭제 자리 표시. 4.1 댓글 흐름과 같은 규칙, 5.1 토큰만 쓴다. */
-.talks li.talkTop,.talks li.talkReply{padding-right:64px}
+/* 글은 한 줄을 다 쓰고 단추는 그 아래 줄에 둔다 — 좁은 칸에서 글이 한 자씩 서지 않게. 신고 ⋯ 만 오른쪽 위에 둔다. */
+:is(#sidePanel,#rlPanel) .talks li:is(.talkTop,.talkReply){display:block;padding-right:48px}
+.talks li:is(.talkTop,.talkReply)>.sfDots{position:absolute;right:0;top:2px}
+.talks li:is(.talkTop,.talkReply)>p{margin:3px 0 0}
+.talks .talkActs .plain{position:static;translate:none;height:44px}
+.talks li.talkReplyForm>form{flex:1;min-width:0}
 .talks li.talkReply{padding-left:16px;margin-left:2px;border-left:2px solid var(--line)}
 .talks li.talkDeleted{padding-right:0}
 .talks li.talkDeleted .talkGone{margin:0;font-size:14px;font-weight:600;color:var(--soft)}
@@ -167,6 +172,6 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
 #treePage.holding>:not(#treeHold){display:none!important}
 #treePage.holding{display:block}
 #treeHold{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:min(60vh,420px);padding:24px 16px;text-align:center}
-#treeHold p{margin:0;max-width:30ch;font-size:18px;line-height:1.5;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+#treeHold p{margin:0;text-wrap:balance;max-width:30ch;font-size:18px;line-height:1.5;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
 #treeHold div{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
 #treeHold button{min-width:44px;min-height:44px}

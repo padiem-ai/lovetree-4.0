@@ -806,6 +806,16 @@ test('#3115 댓글에서 차단하면 새 목록이 오기 전에도 그 사람�
   const dev = await enter(), { p } = dev;
   await dev.go('/v51/tree?t=' + shareOf('B')); await shownTree(p, '보이는 순간'); await p.locator('#seeTalk').click();
   await p.locator('#sidePanel .talks li', { hasText: '막은 답글' }).waitFor({ timeout: 15000 });
+  // 좁은 칸에서도 글이 한 줄을 다 쓰고, 단추는 44px 로 글과 겹치지 않는다.
+  for (const width of [360, 768, 1366]) {
+    await p.setViewportSize({ width, height: 900 }); await p.waitForTimeout(200);
+    const bad = await p.evaluate(() => [...document.querySelectorAll('#sidePanel .talks li:is(.talkTop,.talkReply):not(.talkDeleted)')].flatMap((li) => {
+      const row = li.getBoundingClientRect(), says = li.querySelector('p').getBoundingClientRect(), out = []; if (says.width < row.width * 0.6) out.push('글이 좁다 ' + Math.round(says.width) + '/' + Math.round(row.width));
+      for (const b of li.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (r.width < 43.6 || r.height < 43.6) out.push('작다 ' + b.textContent); if (r.left < says.right - 1 && r.right > says.left + 1 && r.top < says.bottom - 1 && r.bottom > says.top + 1) out.push('글과 겹친다 ' + b.textContent); if (r.right > row.right + 1) out.push('넘친다 ' + b.textContent); }
+      return out;
+    }));
+    assert.deepEqual(bad, [], width + ': 댓글 줄');
+  }
   await p.route('**/moments/safeb-m1/comments?*', async (r) => { await new Promise((z) => setTimeout(z, 2500)); await r.continue(); });
   await p.locator('#sidePanel .talks li.talkTop', { hasText: '금지 막은 댓글' }).locator('.sfDots').click(); await p.locator('#safe .sfRow.stop').click(); await p.locator('#ask .yes').click();
   await p.waitForFunction(() => Safe.hidesWho('tester_c'), null, { timeout: 10000 }); await p.waitForTimeout(150);
