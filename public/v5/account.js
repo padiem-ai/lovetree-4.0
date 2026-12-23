@@ -74,6 +74,7 @@ const account=(()=>{
    comment:(treeKey,momentKey,text)=>call('comment',{treeKey,momentKey,text}),
    comments:(treeKey,momentKey)=>call('comments',{treeKey,momentKey}),
    uncomment:id=>call('uncomment',{id}),
+   restoreComment:id=>call('restoreComment',{id}),
    like:(treeKey,momentKey,on)=>call('like',{treeKey,momentKey,on}),
    // #2954: 순간 하나를 내 다른 트리로 옮긴다(4.1 순간 옮기기와 같은 길).
    move:(treeKey,momentKey,toKey)=>call('move',{treeKey,momentKey,toKey}),
