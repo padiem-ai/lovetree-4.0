@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { createServer, request as httpRequest } from 'node:http';
 import { onRequest } from '../functions/index.js';
 import { startV5Server, SITE, REQUIRE, page, device, LANGS5, langPage, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees } from './helpers/v5-server-2840.mjs';
 
@@ -1146,4 +1147,141 @@ test('#3115 판 기억: 고른 적 없으면 4.1·4.1/5/5.1 각각 고르면 기
   assert.equal(new URL(d.p.url()).pathname, '/v51/', '저장 막혀도 /v51/ 직접 주소는 열린다');
   assert.deepEqual(cleanErrors(d), [], '저장 막힘에서도 페이지 오류 0');
   await d.ctx.close();
+});
+
+// #3115 후속: 고른 판이 5·5.1 이어도 공유 링크(/t/<번호> → /#share)·방문 주소·설정 주소·4.1 로그인 돌아오기는 4.1 에서 그대로 연다.
+// '/' 와 '/?lang=ko' 만 고른 판으로 가고, lang 말고 다른 ? 값이나 # 값이 있으면 옮기지 않는다.
+test('#3115 판 기억과 공유 링크: 기억 5·5.1 각각에서 /t/<번호>·/#share·/#visit·/#settings·4.1 로그인 돌아오기는 4.1 그대로 열리고 / 와 /?lang=ko 만 고른 판으로 간다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  const server = await startV5Server({ root: SITE, people: [] });
+  const browser = await launchBrowser();
+  const rawV41 = await readFile(SITE + '/v41/index.html', 'utf8');
+  const env = { ASSETS: { fetch: async () => new Response(rawV41, { status: 200, headers: { 'content-type': 'text/html' } }) } };
+  const rootHtml = await (await onRequest({ request: new Request(server.origin + '/?lang=ko'), next: () => new Response('next'), env })).text();
+  // 운영과 같은 앞단: '/' 는 functions/index.js 가 돌려주는 4.1 문서, '/t/<번호>' 는 '/#share/<번호>/<보기>' 302, 나머지는 시험 서버.
+  // (Playwright 의 route.fulfill 302 는 다음 요청을 가로막지 않아, 실제 서버처럼 302 를 먼저 받으려고 작은 앞단을 둔다.)
+  const front = createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname === '/' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(rootHtml); return; }
+    const hit = /^\/t\/([A-Za-z0-9_-]{20,64})$/.exec(url.pathname);
+    if (hit && req.method === 'GET') { res.writeHead(302, { location: '/#share/' + hit[1] + '/book', 'cache-control': 'no-store' }); res.end(); return; }
+    const up = httpRequest(server.origin + req.url, { method: req.method, headers: { ...req.headers, host: new URL(server.origin).host } }, (answer) => {
+      res.writeHead(answer.statusCode || 502, answer.headers); answer.pipe(res);
+    });
+    up.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+    req.pipe(up);
+  });
+  await new Promise((resolve) => front.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + front.address().port;
+  t.after(async () => {
+    await browser.close();
+    await new Promise((resolve) => { front.closeAllConnections?.(); front.close(() => resolve()); });
+    await server.close();
+  });
+  // 4.1 회원 기록과 공유 자료 하나를 만든 뒤, 각 판 기억마다 새 브라우저 문맥으로 주소를 연다.
+  const dev = await device(browser, server.origin, { width: 1366 });
+  const key = await saveTree(dev, { name: '판기억 공유 트리' });
+  const momentId = (await serverTrees(server)).find((row) => row.id === key).moments[0].id;
+  const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
+  await dev.ctx.close();
+  // 시험 서버에 없는 4.1 곁길 API(알림·계정·같은 순간)가 401·404·503 으로 답해도 주소 시험과는 무관하다.
+  const clean = (errors) => errors.filter((e) => !/Failed to load resource: the server responded with a status of (401|403|404|503)/.test(e));
+  for (const ver of ['5', '51']) {
+    const target = '/v' + ver + '/';
+    const fresh = async () => {
+      const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' });
+      await ctx.addInitScript((v) => { try { localStorage.setItem('lt72.ver', v); localStorage.setItem('lt72.lang', 'ko'); } catch {} }, ver);
+      const p = await ctx.newPage();
+      const errors = [], bad = [], docs = [];
+      p.on('response', (r) => { if (r.status() >= 400) bad.push(r.status() + ' ' + new URL(r.url()).pathname); });
+      p.on('pageerror', (e) => errors.push('pageerror ' + e.message));
+      p.on('console', (m) => { if (m.type() === 'error') errors.push('console ' + m.text()); });
+      p.on('request', (r) => { if (r.resourceType() === 'document' && r.frame() === p.mainFrame()) { const u = new URL(r.url()); docs.push(u.pathname + u.search); } });
+      return { ctx, p, errors, bad, docs };
+    };
+    const ready41 = (p) => p.waitForFunction(() => !!document.getElementById('version-open') && document.body.dataset.member === 'out', null, { timeout: 20000 });
+
+    // '/' 와 '/?lang=ko' 만 고른 판으로 간다.
+    {
+      const a = await fresh();
+      await a.p.goto(origin + '/', { waitUntil: 'load' });
+      await a.p.waitForURL((u) => u.pathname === target, { timeout: 15000 });
+      assert.deepEqual(a.docs, ['/', target], ver + ' 기억: / 는 ' + target);
+      assert.deepEqual(clean(a.errors), [], ver + ' 기억: / 오류 0 ' + JSON.stringify(a.bad));
+      await a.ctx.close();
+      const b = await fresh();
+      await b.p.goto(origin + '/?lang=ko', { waitUntil: 'load' });
+      await b.p.waitForURL((u) => u.pathname === target && u.searchParams.get('lang') === 'ko', { timeout: 15000 });
+      assert.deepEqual(b.docs, ['/?lang=ko', target + '?lang=ko'], ver + ' 기억: /?lang=ko 는 ' + target + '?lang=ko');
+      assert.deepEqual(clean(b.errors), [], ver + ' 기억: /?lang=ko 오류 0 ' + JSON.stringify(b.bad));
+      await b.ctx.close();
+    }
+
+    // lang 말고 다른 ? 값이 있으면 옮기지 않는다.
+    {
+      const c = await fresh();
+      for (const path of ['/?foo=1', '/?lang=ko&foo=1', '/?account=1']) {
+        c.docs.length = 0;
+        await c.p.goto(origin + path, { waitUntil: 'load' });
+        await ready41(c.p);
+        const at = new URL(c.p.url());
+        assert.deepEqual([at.pathname, at.search], ['/', path.slice(1)], ver + ' ' + path + ' 는 4.1 루트 그대로');
+        assert.deepEqual(c.docs, [path], ver + ' ' + path + ' 문서 한 번');
+      }
+      assert.deepEqual(clean(c.errors), [], ver + ' 다른 ? 값 오류 0 ' + JSON.stringify(c.bad));
+      await c.ctx.close();
+    }
+
+    // /t/<번호> → /#share/…, /#share/…, /#visit/…, /#settings/… 는 4.1 에서 그대로 연다.
+    {
+      const d = await fresh();
+      for (const [path, want] of [
+        ['/t/' + shareId, '#visit/' + shareId],
+        ['/#share/' + shareId + '/book', '#visit/' + shareId],
+        ['/#visit/' + shareId + '/book', '#visit/' + shareId + '/book'],
+        ['/#settings/handle', '#settings/handle']
+      ]) {
+        await d.p.goto(origin + path, { waitUntil: 'load' });
+        await ready41(d.p);
+        await d.p.waitForFunction((w) => location.hash.startsWith(w), want, { timeout: 15000 }).catch(() => {});
+        const got = await d.p.evaluate(() => ({ path: location.pathname, hash: location.hash }));
+        // 4.1 은 <base href="/v41/"> 문서라 hash 를 다시 쓸 때 경로가 / 또는 /v41/ 이 된다 — 고른 판(/v5/·/v51/)으로 가면 실패다.
+        assert.ok(got.path === '/' || got.path === '/v41/', ver + ' ' + path + ' 는 4.1 이 연다: ' + got.path);
+        assert.ok(got.hash.startsWith(want), ver + ' ' + path + ' 는 ' + want + ' 로 연다: ' + got.hash);
+      }
+      assert.deepEqual(clean(d.errors), [], ver + ' 공유·설정 주소 오류 0 ' + JSON.stringify(d.bad));
+      await d.ctx.close();
+    }
+
+    // 4.1 에서 로그인하고 '/'로 돌아와도 하던 화면(#my/book)을 잃지 않고 4.1 에서 연다. 다음 '/' 는 다시 고른 판으로 간다.
+    {
+      const e = await fresh();
+      await e.p.goto(origin + '/v41/#my/book?tree=' + encodeURIComponent(key) + '&moment=' + encodeURIComponent(momentId), { waitUntil: 'load' });
+      await e.p.waitForFunction(() => !!document.getElementById('version-open') && document.body.dataset.member === 'out', null, { timeout: 20000 });
+      // 로그인 응답이 세우는 표식 쿠키(__Host-lovetree-shared=1)를 다음 문서부터 더한다(시험 서버는 lt5test 로 회원을 안다).
+      await e.p.addInitScript(() => {
+        const own = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
+        Object.defineProperty(document, 'cookie', { configurable: true, get() { const v = own.get.call(document); return (v ? v + '; ' : '') + '__Host-lovetree-shared=1'; }, set(v) { own.set.call(document, v); } });
+      });
+      // 운영 주소의 4.1 로그인 링크는 next=%2F 로 돌아온다 — 이 시험 앞단 주소에서는 링크의 next 를 '/' 로 맞춘다.
+      await e.p.evaluate(() => { document.getElementById('account-entry').href = '/auth/login?next=%2F&lang=ko'; });
+      await e.p.locator('#account-entry').click();
+      await e.p.waitForFunction(() => (location.pathname === '/' || location.pathname === '/v41/') && location.hash.startsWith('#my/book?tree='), null, { timeout: 30000 });
+      await e.p.waitForFunction(() => document.body.dataset.member === 'in' && !!document.getElementById('version-open'), null, { timeout: 30000 });
+      const got = await e.p.evaluate(() => {
+        const [route, query = ''] = location.hash.replace(/^#/, '').split('?');
+        const params = new URLSearchParams(query);
+        return { path: location.pathname, route, tree: params.get('tree'), moment: params.get('moment'), back: sessionStorage.getItem('lt72.login41'), pending: sessionStorage.getItem('lovetree.v41.pending-owner-route.v1') };
+      });
+      assert.ok(got.path === '/' || got.path === '/v41/', ver + ' 로그인 돌아오기는 4.1 에서 연다: ' + got.path);
+      assert.deepEqual([got.route, got.tree, got.moment], ['my/book', key, momentId], ver + ' 로그인 돌아오기는 하던 4.1 화면을 그대로 연다: ' + JSON.stringify(got));
+      assert.equal(e.docs.some((p) => p.startsWith(target)), false, ver + ' 로그인 돌아오기에 고른 판 문서를 받지 않는다: ' + JSON.stringify(e.docs));
+      assert.equal(got.back, null, ver + ' 로그인 돌아오기 표식을 소비한다');
+      assert.equal(got.pending, null, ver + ' 보관 경로를 소비한다');
+      assert.deepEqual(clean(e.errors), [], ver + ' 로그인 돌아오기 오류 0 ' + JSON.stringify(e.bad));
+      await e.p.goto(origin + '/', { waitUntil: 'load' });
+      await e.p.waitForURL((u) => u.pathname === target, { timeout: 15000 });
+      assert.equal(new URL(e.p.url()).pathname, target, ver + ' 로그인 돌아온 뒤 다음 / 는 고른 판으로');
+      await e.ctx.close();
+    }
+  }
 });

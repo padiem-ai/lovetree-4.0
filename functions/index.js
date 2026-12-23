@@ -5,7 +5,15 @@ import { isSearchOpenHost } from './_lib/search-meta.mjs';
 
 // #3115: 판 고르기에서 직접 고른 판(lt72.ver)을 이 브라우저에 기억한다. 첫 주소('/')로 들어오면 그 판을 연다.
 // 저장이 막힌 브라우저(localStorage 오류)에서는 지금처럼 4.1 을 그대로 연다. /v5/ · /v51/ 은 다시 '/'로 보내지 않는다.
-const ROOT_VERSION_SCRIPT = '<script>(function(){try{var v=localStorage.getItem("lt72.ver");if(v==="5"||v==="51")location.replace("/v"+v+"/"+location.search+location.hash)}catch(e){}})()</script>';
+// #, 즉 공유·방문·설정·사람 주소와 lang 말고 다른 ? 값이 있으면 옮기지 않는다(/t/<번호> → /#share/… 가 4.1 에서 열린다).
+// 4.1 에서 로그인하고 '/'로 돌아온 경우(lt72.login41 표식)도 4.1 에서 하던 화면을 이어 간다.
+const ROOT_VERSION_SCRIPT = '<script>(function(){try{'
+ +'if(location.hash)return;'
+ +'var q=new URLSearchParams(location.search);for(var k of q.keys())if(k!=="lang")return;'
+ +'var back=false;try{back=sessionStorage.getItem("lt72.login41")==="1";if(back)sessionStorage.removeItem("lt72.login41")}catch(e){}'
+ +'if(back)return;'
+ +'var v=localStorage.getItem("lt72.ver");if(v==="5"||v==="51")location.replace("/v"+v+"/"+location.search)'
+ +'}catch(e){}})()</script>';
 
 export async function onRequest({request,next,env}) {
  const url=new URL(request.url);
