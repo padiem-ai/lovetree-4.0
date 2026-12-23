@@ -26,6 +26,7 @@
   "limo.css": "v51-only",
   "limo.js": "v51-only",
   "lovee.js": "v51-only",
+  "manifest.webmanifest": "v51-only",
   "limone/art/card.js": "v51-only",
   "limone/art/keeper.js": "v51-only",
   "limone/board51.css": "v51-only",
@@ -93,6 +94,7 @@
   "storybook.css": "v51-only",
   "storybook.js": "v51-only",
   "style.css": "8b24a194add234e1",
+  "sw.js": "v51-only",
   "taste.js": "v51-only",
   "tree.js": "f161102e8385e621",
   "tree51.css": "v51-only"

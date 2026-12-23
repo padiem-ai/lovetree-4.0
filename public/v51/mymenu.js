@@ -45,6 +45,25 @@ const Mine=(()=>{
  const GROUPS={tree:['blossom','starry','love','bloom','vine'],flip:['index','book','shelf','lp','calendar'],wide:['mind','board','wall','statue','path','list','cells']},GROUP_NAME={tree:T('useG_tree'),flip:T('useG_flip'),wide:T('useG_wide'),new:T('useG_new')},PARENT={usePlay:'use',useShape:'use'};
  const how=id=>{const k='pal_'+id,s=String(T(k)||'');return s===k?'':s},shapes=()=>{const all=Object.keys(SHAPES).filter(how),put=Object.values(GROUPS).flat();return [...Object.entries(GROUPS),['new',all.filter(id=>!put.includes(id))]].map(([k,ids])=>({k,ids:ids.filter(id=>all.includes(id))})).filter(g=>g.ids.length)};
  let plays=()=>[];      // 놀이 목록은 놀이판이 실린 뒤 limone/main.js 가 넘긴다
+ // #3115: 앱으로 설치 — 5.1 매니페스트·서비스 워커로 홈 화면에 더한다. 4.1 설치 안내와 따로 산다.
+ let installEvent=null, installDone=false;
+ const installStandalone=()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch{return false}};
+ const installIos=()=>{const ua=String(navigator.userAgent||'');return /iPhone|iPad|iPod/i.test(ua)&&!/(CriOS|FxiOS|EdgiOS|DuckDuckGo)/i.test(ua)&&/Safari\//.test(ua)};
+ function paintInstall(){const old=document.getElementById('mnInstall');if(old){const next=installCard();old.replaceWith(next)}}
+ function installCard(){
+  const c=el('div','mnCard');c.id='mnInstall';
+  const show=!installDone&&!installStandalone()&&(!!installEvent||installIos());
+  c.hidden=!show;if(!show)return c;
+  const b=press('mnLi','',async()=>{
+   if(!installEvent){if(typeof LT.toast==='function')LT.toast(T('appInstallIosNote'));return}
+   const ev=installEvent;installEvent=null;
+   try{ev.prompt();await ev.userChoice}catch{}
+   paintInstall()
+  }),span=el('span');
+  b.id='installApp';span.append(el('b','',T('appInstall')),el('small','',T(installEvent?'appInstallNote':'appInstallIosNote')));b.append(span);c.append(b);return c
+ }
+ addEventListener('beforeinstallprompt',e=>{try{e.preventDefault()}catch{};installEvent=e;installDone=false;paintInstall()});
+ addEventListener('appinstalled',()=>{installEvent=null;installDone=true;paintInstall();if(typeof LT.toast==='function')LT.toast(T('appInstalled'))});
  const PAGES={
   main(){
    const who=el('div','mnWho'),img=el('img'),to41=el('a','mnLi'),to5=el('a','mnLi'),news=li(T('notices'),'','notice');
@@ -55,7 +74,7 @@ const Mine=(()=>{
    // 만지는 소리(sound.js)가 실려 있으면 그 켜고 끄는 칸이 여기 선다.
    const sound=typeof Sound!=='undefined'?sw(T('setTouch'),Sound.on,v=>Sound.set(v)):null;
    // 자주 쓰는 것부터: 내 러비 · 설정 · 소식과 판 · 자료와 도움 · 내 권리. 약관과 탈퇴는 맨 아래.
-   return [who,quick,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,'lang'),sound,typeof Safe!=='undefined'?li(T('sfBlockedTitle'),'','blocks'):null),
+   return [who,quick,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,'lang'),sound,typeof Safe!=='undefined'?li(T('sfBlockedTitle'),'','blocks'):null),installCard(),
      card(news,li(T('howTo'),'','use'),to41,to5),...MyData.menu(),...Rights.menu(),...MyData.legal()]
   },
   lang(){const c=card(...Lang.rows().map(b=>{b.type='button';b.className='mnLi mnPick';return b}));return [c]},
