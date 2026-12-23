@@ -1,7 +1,11 @@
 'use strict';
 // 담기 창: 사이트에 하나뿐이다. 대문 · 홈 · 트리의 + · 놀이가 모두 Composer.open() 을 부른다.
 // [여기] 뒤의 구간 막대는 range.js, 재생기는 deck.js 를 글자 그대로 쓴다.
-let draft=null,selection=0;       // range.js 가 찾는 이름: 지금 고르는 것, 고른 마음
+// #3063: 5.1 은 느낌 다섯 가지를 고르지 않은 채 시작한다(/v51/capfeel.js). 그 파일이 없는 5 는 지금 그대로다.
+const Cap51=typeof CapFeel==='object'?CapFeel:null,noFeel=Cap51?Cap51.none:0;
+const capFeelOf=m=>Cap51?Cap51.mood(m):mood(m),capShape=k=>Cap51?Cap51.shape(k):glyphs[k];
+let draft=null,selection=noFeel;       // range.js 가 찾는 이름: 지금 고르는 것, 고른 마음
+let capMoved=()=>{};
 function parseTime(txt){
  const s=txt.trim();
  if(!/^(?:\d+:){0,2}\d+(?:\.\d+)?$/.test(s))return NaN;
@@ -24,10 +28,12 @@ function parseVideo(raw){
 }
 function choose(j){
  selection=j;
- if(!$('cut').hidden)$('hitMark').innerHTML=glyph(j);
- Array.from($('pick').children).forEach((el,i)=>el.setAttribute('aria-pressed',String(j===i)))
+ if(!$('cut').hidden)$('hitMark').innerHTML=Cap51?Cap51.mark(j):glyph(j);
+ Array.from($('pick').children).forEach((el,i)=>el.setAttribute('aria-pressed',String(j===i)));
+ capMoved()
 }
-glyphs.forEach((g,i)=>{
+if(Cap51)Cap51.fill($('pick'),i=>choose(selection===i?noFeel:i));
+else glyphs.forEach((g,i)=>{
  const b=makeNode('button');b.innerHTML=glyph(i);b.style.setProperty('--chosen',tints[i]);b.ariaLabel=g;
  b.onclick=()=>choose(i);$('pick').append(b)
 });
@@ -35,6 +41,7 @@ glyphs.forEach((g,i)=>{
 const Composer=(()=>{
  const deck=decks[0],spots=new Map();       // spots: 영상마다 마지막으로 본 자리
  let on=false,copy=false,base=null,target={},stack=[],film=null,editing=-1,saving=false,give=null;
+ let after=false,tried=null;               // 5.1: 담은 바로 뒤에 느낌을 묻는 중 · 담지 못한 순간
  // #3075: 담기 창의 재생·멈춤 단추(유튜브 재생기 대신). 재생기가 없거나 막힌 영상이면 숨긴다.
  function updateComposePlay(){
    const b=document.getElementById('composePlay');if(!b)return;
@@ -50,7 +57,7 @@ const Composer=(()=>{
  // one 을 주면 순간 하나만 담아 one(순간) 으로 돌려주고 닫는다(놀이).
  function open({url='',tree=null,fresh=false,one=null}={}){
    const home=Reach.mark(()=>document.querySelector('#menu [data-do=add]'));      // #3063 묶음 3: 닫으면 돌아갈 자리
-   LT.quiet();on=true;give=one;copy=!!tree||!!one;base=tree;film=draft=null;editing=-1;saving=false;
+   LT.quiet();on=true;give=one;copy=!!tree||!!one;base=tree;film=draft=null;editing=-1;saving=false;after=false;tried=null;Cap51?.after(false);Cap51?.fail('');
    const kept=!tree&&!one&&!Store.nick?Store.draft():null;
    target=tree?{key:tree.key}:{key:'',fresh,name:kept?.name||''};
    stack=kept?kept.moments.slice():[];
@@ -59,6 +66,7 @@ const Composer=(()=>{
    $('person').value=target.name||'';$('person').placeholder=fresh?Store.freeName():T('myTree');
    $('treeNames').replaceChildren(...(fresh?[]:Store.trees.filter(t=>t.kind==='basic')).map(t=>Object.assign(makeNode('option'),{value:t.name})));
    if(copy)wipe();
+   ways();
    $('address').value='';$('screen').classList.add('blank');$('cover').hidden=true;tell('');videos();watch();layout();
    if(url){$('address').value=url;load()}
    // 휴대폰에서는 자판이 저절로 올라오지 않게 닫기 단추에 초점을 둔다.
@@ -69,11 +77,32 @@ const Composer=(()=>{
    on=false;resetCut();stopAll();setMode('idle');film=draft=null;updateComposePlay();if(editing>=0)unedit();if(copy)wipe();
    $('composer').hidden=true;Reach.uncover($('composer'))
  }
- const wipe=()=>{$('sentence').value=$('memo').value='';memoRoom();choose(0)};
+ const wipe=()=>{$('sentence').value=$('memo').value='';memoRoom();choose(noFeel)};
  // 쌓인 것을 고치는 동안 쓰던 글은 옆에 두었다가 돌려준다.
  let aside=null;
- const unedit=()=>{editing=-1;wipe();if(aside){$('sentence').value=aside.note;$('memo').value=aside.memo;choose(aside.shape);aside=null;memoRoom()}};
+ const unedit=()=>{editing=-1;if(after){after=false;Cap51.after(false)}wipe();if(aside){$('sentence').value=aside.note;$('memo').value=aside.memo;choose(aside.shape);aside=null;memoRoom()}};
  const aim=()=>{if(on&&!$('inputs').hidden){$('address').focus({preventScroll:true});$('address').select()}};
+ // 5.1 담은 바로 뒤: 고르거나 적은 것이 있는가
+ const touched=()=>selection!==noFeel||!!$('sentence').value.trim()||!!$('memo').value.trim();
+ if(Cap51){capMoved=()=>{if(after)Cap51.label(touched())};for(const id of ['sentence','memo'])$(id).addEventListener('input',()=>capMoved())}
+ // 5.1 이어 담기: 아직 하나도 담지 않았을 때만 담을 트리를 고른다.
+ function ways(){
+   if(!Cap51)return;
+   const on=!copy&&!give&&!!Store.nick&&!stack.length;
+   Cap51.trees(on?Store.trees.filter(t=>t.kind==='basic'&&t.moments.length):[],target.key,t=>{
+     if(copy||give||stack.length||saving)return;
+     base=t;target=t?{key:t.key}:{key:'',fresh:false,name:$('person').value.trim()};ways();videos();paint()
+   })
+ }
+ // 5.1 통째로 담은 바로 뒤: 그 순간의 느낌과 한 줄을 묻는다. 그사이 다른 일을 시작했으면 묻지 않는다.
+ function askFeel(){
+   const m=stack.at(-1),f=film;
+   setTimeout(()=>{
+     if(!on||saving||editing>=0||film!==f||stack.at(-1)!==m||!$('detail').hidden)return;
+     after=true;edit(stack.length-1);Cap51.after(true);capMoved();
+     Reach.put(Reach.quiet()?$('pick').firstElementChild:$('sentence'))
+   },reduced()?0:760)
+ }
  // 고르는 단계로 돌아간다.
  function watch(){
    resetCut();$('detail').hidden=true;$('cut').hidden=true;$('inputs').hidden=false;
@@ -156,7 +185,7 @@ const Composer=(()=>{
  }
  setInterval(()=>{
    updateComposePlay();
-   if(!on||!film||film.out)return;
+   if(!on||!film||film.out||after)return;       // 느낌을 적는 동안에는 영상이 멎어도 쓰던 글을 두고 기다린다
    if(deck.error==='autoplay')deck.error=null;
    else if(deck.error){failed();return}
    if(!$('detail').hidden)return;
@@ -172,17 +201,18 @@ const Composer=(()=>{
    const m=stack[i];
    if(editing<0)aside={note:$('sentence').value,memo:$('memo').value,shape:selection};
    editing=i;$('sentence').value=m.note;$('memo').value=m.memo||'';memoRoom();
-   if(m.whole){draft={...m,duration:m.end};showCut(mood(m));$('stackRow').hidden=true}
+   if(m.whole){draft={...m,duration:m.end};showCut(capFeelOf(m));$('stackRow').hidden=true}
    else if(film&&!film.out&&deck.id===m.id&&deck.ready&&deck.duration>0)cut(m);
    else{$('address').value=link(m);load(m)}
  }
  function words(){
    const text=id=>$(id).value.replace(/\s+/g,' ').trim();
    const clip=(v,most)=>Array.from(v).slice(0,most).join('');
-   return {note:clip(text('sentence'),500),memo:clip(text('memo'),2000),shape:glyphs[selection]}
+   return {note:clip(text('sentence'),500),memo:clip(text('memo'),2000),shape:capShape(selection)}
  }
- async function keep(m){
+ async function keep(m,again=null){
    if(saving)return false;
+   Cap51?.fail('');
    if(editing<0&&(base?.moments.length||0)+stack.length>=MOST){LT.toast(T('thisTreeIsFull'));return false}
    saving=true;
    try{
@@ -194,18 +224,28 @@ const Composer=(()=>{
        }
        stack[editing]=m
      }else{
-       m={...m,momentKey:newKey()};
+       // 담기는 됐는데 목록을 읽다 끊겼을 수 있다: 같은 순간을 두 번 담지 않는다.
+       const lost=tried&&tried.id===m.id&&tried.hit===m.hit&&!!tried.whole===!!m.whole?tried:null;
+       m={...m,momentKey:lost?.momentKey||newKey()};
        if(give){const f=give;give=null;f(m);LT.leave();return false}
        if(!copy){
          const name=$('person').value.trim();
-         if(Store.nick)target={key:await Store.put({...target,name},[m])};
+         if(Store.nick){
+           if(lost)await Store.load();
+           const had=lost&&Store.trees.find(t=>t.moments.some(x=>x.momentKey===m.momentKey));
+           if(had){target={key:had.key};await account.change(had.key,m.momentKey,{note:m.note,memo:m.memo,shape:m.shape}).then(Store.load)}
+           else{if(Cap51)tried=m;target={key:await Store.put({...target,name},[m])}}
+           tried=null
+         }
          else{const d=Store.draft();Store.setDraft({skin:'mind',...d,name:name||T('myTree'),moments:[...(d?.moments||[]),m]})}
        }
-       stack.push(m)
+       stack.push(m);ways()
      }
      return true
    }catch(err){
      if(['member_write_restricted','account_suspended'].includes(String(err?.code||'')))return false;
+     // #3063: 5.1 은 담지 못한 자리에 사실과 [다시 시도] 를 남긴다. 고른 느낌과 쓰던 글은 그대로다.
+     if(Cap51){Cap51.fail(T(String(err.message)==='401'?'pleaseLogInAgain':'capFail'),again);return false}
      if(String(err.message)==='401')LT.toast(T('pleaseLogInAgain'));else LT.toast(T('pleaseTryAgain'));
      return false
    }finally{saving=false}
@@ -215,24 +255,26 @@ const Composer=(()=>{
    if(!film||saving)return;
    if([...(base?.moments||[]),...stack].some(m=>m.whole&&m.id===film.id)){LT.toast(T('alreadySaved'));return}
    const end=!film.out&&finiteVideo(deck)?hundredth(deck.duration):0;
-   const made={id:film.id,vertical:film.vertical,start:0,hit:0,end,whole:true,out:!!film.out,note:'',memo:'',shape:glyphs[0],videoTitle:film.out?film.videoTitle:title()};
+   const made={id:film.id,vertical:film.vertical,start:0,hit:0,end,whole:true,out:!!film.out,note:'',memo:'',shape:capShape(noFeel),videoTitle:film.out?film.videoTitle:title()};
    $('whole').disabled=true;
-   const ok=await keep(made);
+   const ok=await keep(made,bookmark);
    if(!on)return;
    paint();if(film?.out)$('whole').disabled=false;
-   if(ok)LT.toast(T('saved'))
+   if(ok){if(Cap51)askFeel();else LT.toast(T('saved'))}      // 5.1 은 느낌을 묻는 자리에서 담겼다고 말한다
  }
  async function save(){
-   if(!draft||$('detail').hidden||saving)return;
+   if(!draft||$('detail').hidden||saving)return false;
+   if(after&&!touched()){step();return true}       // 고르지 않았다: 이미 담겨 있으니 저장할 것이 없다
    const {id,vertical,hit,start,end,duration,whole}=draft,was=editing>=0?stack[editing]:null;
-   if(!whole&&(![start,hit,end,duration].every(Number.isFinite)||start<0||start>hit||hit>=end||end>duration||end>360000))return;
+   if(!whole&&(![start,hit,end,duration].every(Number.isFinite)||start<0||start>hit||hit>=end||end>duration||end>360000))return false;
    const m={id,vertical:!!vertical,start,hit,end,whole:!!whole,out:!!draft.out,videoTitle:was?was.videoTitle:title(),...words()};
    $('save').disabled=true;
-   const ok=await keep(m);
+   const ok=await keep(m,save);
    $('save').disabled=false;
-   if(!on||!ok)return;
+   if(!on||!ok)return false;
    if(editing>=0)unedit();else wipe();
-   watch();flow(m)
+   watch();flow(m);if(Cap51)Reach.put($('tap').disabled?$('close'):$('tap'));
+   return true
  }
  // 담은 자리에서 이어 흐른다. 처음으로 돌아가지 않는다.
  function flow(m){
@@ -243,6 +285,8 @@ const Composer=(()=>{
  // 구간을 고르던 중이면 한 걸음 뒤로. 쓰던 글은 남긴다.
  function step(){
    if($('detail').hidden)return false;
+   if(after&&touched()){void save();return true}      // 담은 뒤 적던 느낌과 글은 남기고 물러난다
+   Cap51?.fail('');
    if(editing>=0)unedit();
    watch();flow();Reach.put($('tap').disabled?$('close'):$('tap'));return true
  }
@@ -259,12 +303,12 @@ const Composer=(()=>{
  }
 
  $('tap').onclick=()=>{if(film&&!film.out){pickMoment(false);$('stackRow').hidden=$('detail').hidden?$('stackRow').hidden:true}};
- $('whole').onclick=bookmark;
- $('save').onclick=save;
+ $('whole').onclick=()=>bookmark();
+ $('save').onclick=()=>save();
  $('undo').onclick=step;
  $('done').onclick=done;
  $('composePlay').onclick=()=>{if(!film||film.out||!deck.ready)return;if(deck.state===1)deck.player.pauseVideo();else deck.player.playVideo();setTimeout(updateComposePlay,60)};
- $('close').onclick=()=>LT.leave();
+ $('close').onclick=async()=>{if(after&&touched()&&!await save())return;LT.leave()};
  $('address').oninput=()=>load();
  $('address').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();load()}};
  function memoRoom(){
