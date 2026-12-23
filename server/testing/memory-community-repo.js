@@ -71,6 +71,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(comment.productId!==productId||comment.shareId!==shareId||comment.targetKind!=='moment'||comment.status!=='visible')continue;
    const stats=statsById.get(comment.momentId);
    if(!stats)continue;
+   if(viewerSubjectId&&viewerHides.has(key(productId,viewerSubjectId,'comment',comment.id)))continue;
    const cr=await role(comment.subjectId);
    if(cr===ROLE_TESTER)continue;
    if(cr===ROLE_AI_CUSTOMER&&hide.comments)continue;
@@ -417,6 +418,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    let commentCount=0;
    for(const v of comments.values()){
     if(v.productId!==productId||v.shareId!==shareId||v.status!=='visible'||v.targetKind==='moment')continue;
+    if(viewerSubjectId&&viewerHides.has(key(productId,viewerSubjectId,'comment',v.id)))continue;
     if(await isAi(v.subjectId,hide.comments))continue;
     commentCount+=1;
    }
@@ -437,6 +439,54 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    }
    return counts;
   },
+  // #3063: 순위 기간 합계 — PostgreSQL 저장소와 같은 규칙(기간·제재·탈퇴 대기·차단·AI 정책).
+  async rankMomentHearts({productId,since=null,until=null}){
+   const start=since?Date.parse(since):-Infinity,end=until?Date.parse(until):Infinity;
+   const counts=new Map();
+   for(const value of momentReactions){
+    const [p,shareId,momentId,subjectId,kind='heart']=value.split('\0');
+    if(p!==productId||kind!=='heart')continue;
+    const at=Date.parse(momentReactionTimes.get(value)??'');
+    if(!Number.isFinite(at)||at<start||at>=end)continue;
+    if(isPublicSuspendedOwner(productId,subjectId))continue;
+    if(pendingDeletions.has(key(productId,subjectId)))continue;
+    if(hasRealCustomers&&roleFor&&await roleFor({productId,subjectId})===ROLE_AI_CUSTOMER)continue;
+    const group=key(shareId,momentId);
+    counts.set(group,(counts.get(group)||0)+1);
+   }
+   return [...counts].map(([group,hearts])=>{const [shareId,momentId]=group.split('\0');return {shareId,momentId,hearts};});
+  },
+  async rankTreeVotes({productId,since=null,until=null}){
+   const start=since?Date.parse(since):-Infinity,end=until?Date.parse(until):Infinity;
+   const counts={};
+   for(const row of votes.values()){
+    if(row.productId!==productId||row.targetKind!=='tree'||row.counted===false)continue;
+    const at=Date.parse(row.votedAt);
+    if(!(at>=start&&at<end))continue;
+    if(isPublicSuspendedOwner(productId,row.subjectId))continue;
+    if(pendingDeletions.has(key(productId,row.subjectId)))continue;
+    if(hasRealCustomers&&roleFor&&await roleFor({productId,subjectId:row.subjectId})===ROLE_AI_CUSTOMER)continue;
+    counts[row.targetId]=(counts[row.targetId]||0)+1;
+   }
+   return Object.entries(counts).map(([shareId,votes])=>({shareId,votes}));
+  },
+  async rankFollowCounts({productId,since=null,until=null,viewerSubjectId=null}){
+   const start=since?Date.parse(since):-Infinity,end=until?Date.parse(until):Infinity;
+   const counts={};
+   for(const [value,createdAt] of followNews){
+    const [p,follower,followee]=value.split('\0');
+    if(p!==productId)continue;
+    const at=Date.parse(createdAt);
+    if(!(at>=start&&at<end))continue;
+    if(isBlockedPair(productId,follower,followee))continue;
+    if(viewerSubjectId&&isBlockedPair(productId,viewerSubjectId,follower))continue;
+    if(isPublicSuspendedOwner(productId,follower))continue;
+    if(pendingDeletions.has(key(productId,follower)))continue;
+    if(hasRealCustomers&&roleFor&&await roleFor({productId,subjectId:follower})===ROLE_AI_CUSTOMER)continue;
+    counts[followee]=(counts[followee]||0)+1;
+   }
+   return Object.entries(counts).map(([subjectId,followers])=>({subjectId,followers}));
+  },
   async listFavorites({productId,subjectId}){
    const ids=[];
    for(const share of this.shares||[]){
@@ -456,7 +506,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
   async listComments({productId,shareId,limit,before=null,beforeId=null,hideAi=false,viewerSubjectId=null,deletedAfter=null}){
    // 쪽 경계와 정렬은 같은 비교(코드 단위)를 쓴다 — PostgreSQL 의 (created_at, comment_id) 행 비교와 같은 뜻.
-   let rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId));
+   let rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId)&&!(viewerSubjectId&&viewerHides.has(key(productId,viewerSubjectId,'comment',v.id))));
    if(roleFor)rows=await Promise.all(rows.map(async v=>({...v,...(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER?{aiTester:true}:{})})));
    if(normalizeHideAi(hideAi).comments)rows=rows.filter(v=>!v.aiTester);
    const recoverable=v=>v.status==='deleted'&&!!deletedAfter&&v.updatedAt>=deletedAfter&&v.subjectId!==DELETED_COMMENT_SUBJECT&&!!viewerSubjectId&&(v.deletedByRole==='author'?v.subjectId===viewerSubjectId:(v.deletedByRole==null||v.deletedByRole==='tree_owner')&&(this.shares||[]).some(s=>s.productId===productId&&s.shareId===shareId&&s.subjectId===viewerSubjectId));
@@ -524,7 +574,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   },
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
   async listMomentComments({productId,shareId,momentId,limit=50,hideAi=false,viewerSubjectId=null,deletedAfter=null}){
-   let all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId));
+   let all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment'&&!isBlockedPair(productId,viewerSubjectId,v.subjectId)&&!(viewerSubjectId&&viewerHides.has(key(productId,viewerSubjectId,'comment',v.id))));
    if(normalizeHideAi(hideAi).comments&&roleFor){const kept=[];for(const v of all){if(await roleFor({productId,subjectId:v.subjectId})===ROLE_AI_CUSTOMER)continue;kept.push(v);}all=kept;}
    const withPublicAuthor=async (ordered,max=Infinity)=>{
     const rows=[];

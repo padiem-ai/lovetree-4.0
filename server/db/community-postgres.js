@@ -6,7 +6,7 @@ import { reportTargetKind } from '../report-target-kind.js';
 import { DELETED_COMMENT_SUBJECT } from './account-postgres.js';
 import { deletedCommentVisibleSql } from './comment-restore-sql.js';
 import {lockFollowPair} from './follows-postgres.js';
-import { countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
+import { countedActorSql, countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
 import { createDiscoverProjectionRepo } from './discover-projection-postgres.js';
 import { ApiError } from '../errors.js';
 import { createWorkspaceRepo } from './postgres.js';
@@ -253,7 +253,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     `SELECT
       (SELECT count(*)::int FROM lovetree_community_favorites f ${aiJoin('f',hide.favorites)} WHERE f.product_id=$1 AND f.share_id=$2 AND ${liveActorSql('f')}${aiOk(hide.favorites)}) AS favorites,
       (SELECT count(*)::int FROM lovetree_community_reactions r ${aiJoin('r',hide.reactions)} WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree' AND r.kind='heart' AND ${liveActorSql('r')}${aiOk(hide.reactions)}) AS hearts,
-      (SELECT count(*)::int FROM lovetree_community_comments c ${aiJoin('c',hide.comments)} WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.status='visible'${aiOk(hide.comments)}) AS comments,
+      (SELECT count(*)::int FROM lovetree_community_comments c ${aiJoin('c',hide.comments)} WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.status='visible'${aiOk(hide.comments)}
+        AND NOT EXISTS (SELECT 1 FROM lovetree_viewer_hides h WHERE h.product_id=c.product_id AND h.subject_id=$3::text AND h.kind='comment' AND h.item_id=c.comment_id)) AS comments,
       EXISTS(SELECT 1 FROM lovetree_community_favorites WHERE product_id=$1 AND share_id=$2 AND subject_id=$3) AS favored,
       EXISTS(SELECT 1 FROM lovetree_community_reactions WHERE product_id=$1 AND share_id=$2 AND subject_id=$3 AND target_kind='tree' AND kind='heart') AS hearted`,
     [productId,shareId,viewerSubjectId]
@@ -321,6 +322,56 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    for(const row of rows)counts[row.target_id]=Number(row.n);
    return counts;
   },
+  // #3063: 순위가 쓰는 기간별 합계 — 새 표·칸·색인 없이 기존 반응·투표·팔로우 표만 읽는다.
+  // 기간은 서비스가 한국 시각 경계로 넘긴다. 기여자 거름은 ranking-policy-sql 한 벌을 따르고,
+  // 정지·탈퇴 대기 기여자의 몫은 공개 목록과 같이 뺀다.
+  async rankMomentHearts({productId,since=null,until=null}){
+   const {rows}=await pool.query(
+    `SELECT x.share_id, x.moment_id, count(*)::int AS n
+       FROM lovetree_community_reactions x
+      WHERE x.product_id=$1 AND x.target_kind='moment' AND x.kind='heart'
+        AND ($2::timestamptz IS NULL OR x.created_at >= $2)
+        AND ($3::timestamptz IS NULL OR x.created_at < $3)
+        AND NOT ${suspendedOwnerSql('x.product_id', 'x.subject_id')}
+        AND NOT ${pendingDeletionOwnerSql('x.product_id', 'x.subject_id')}
+        AND ${countedActorSql(hasRealCustomers, 'x', 'subject_id')}
+      GROUP BY x.share_id, x.moment_id`,
+    [productId,since,until]
+   );
+   return rows.map(row=>({shareId:row.share_id,momentId:row.moment_id,hearts:Number(row.n)||0}));
+  },
+  async rankTreeVotes({productId,since=null,until=null}){
+   const {rows}=await pool.query(
+    `SELECT v.target_id, count(*)::int AS n
+       FROM lovetree_community_votes v
+      WHERE v.product_id=$1 AND v.target_kind='tree' AND v.counted
+        AND ($2::timestamptz IS NULL OR v.voted_at >= $2)
+        AND ($3::timestamptz IS NULL OR v.voted_at < $3)
+        AND NOT ${suspendedOwnerSql('v.product_id', 'v.subject_id')}
+        AND NOT ${pendingDeletionOwnerSql('v.product_id', 'v.subject_id')}
+        AND ${countedActorSql(hasRealCustomers, 'v', 'subject_id')}
+      GROUP BY v.target_id`,
+    [productId,since,until]
+   );
+   return rows.map(row=>({shareId:row.target_id,votes:Number(row.n)||0}));
+  },
+  async rankFollowCounts({productId,since=null,until=null,viewerSubjectId=null}){
+   const {rows}=await pool.query(
+    `SELECT f.followee_subject_id, count(*)::int AS n
+       FROM lovetree_community_follows f
+      WHERE f.product_id=$1
+        AND ($2::timestamptz IS NULL OR f.created_at >= $2)
+        AND ($3::timestamptz IS NULL OR f.created_at < $3)
+        AND NOT ${blockedPairSql('f.product_id', 'f.follower_subject_id', 'f.followee_subject_id')}
+        AND NOT ${suspendedOwnerSql('f.product_id', 'f.follower_subject_id')}
+        AND NOT ${pendingDeletionOwnerSql('f.product_id', 'f.follower_subject_id')}
+        AND ($4::text IS NULL OR NOT ${blockedPairSql('f.product_id', '$4', 'f.follower_subject_id')})
+        AND ${countedActorSql(hasRealCustomers, 'f', 'follower_subject_id')}
+      GROUP BY f.followee_subject_id`,
+    [productId,since,until,viewerSubjectId||null]
+   );
+   return rows.map(row=>({subjectId:row.followee_subject_id,followers:Number(row.n)||0}));
+  },
   async setReaction({productId,shareId,subjectId,enabled,kind='heart'}){
    // 트리 단위 행만 다룬다(대상 칸 기본값 'tree'·moment_id='') — 순간 반응 행은 moment-community-postgres.js 가 맡는다.
    if(enabled) await pool.query(`INSERT INTO lovetree_community_reactions(product_id,share_id,subject_id,kind) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[productId,shareId,subjectId,kind]);
@@ -358,6 +409,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
            WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND (r.status='visible' OR ${deletedCommentVisibleSql('r','$6','$7')})
              AND NOT ${blockedPairSql('$1','$6::text','r.subject_id')})))
         AND NOT ${blockedPairSql('$1','$6::text','c.subject_id')}
+        AND NOT EXISTS (SELECT 1 FROM lovetree_viewer_hides h WHERE h.product_id=c.product_id AND h.subject_id=$6::text AND h.kind='comment' AND h.item_id=c.comment_id)
         AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}${aiOk}
         AND ($4::timestamptz IS NULL OR (c.created_at, c.comment_id) < ($4::timestamptz, $5::text))
       ORDER BY c.created_at DESC, c.comment_id DESC LIMIT $3`,
@@ -371,6 +423,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
       WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'
         AND r.parent_id=ANY($3::text[]) AND (r.status='visible' OR ${deletedCommentVisibleSql('r','$4','$5')})
         AND NOT ${blockedPairSql('$1','$4::text','r.subject_id')}
+        AND NOT EXISTS (SELECT 1 FROM lovetree_viewer_hides h WHERE h.product_id=r.product_id AND h.subject_id=$4::text AND h.kind='comment' AND h.item_id=r.comment_id)
         AND NOT ${suspendedOwnerSql('r.product_id', 'r.subject_id')} AND NOT ${pendingDeletionOwnerSql('r.product_id', 'r.subject_id')}${aiOk}
       ORDER BY r.created_at ASC`,
     [productId,shareId,ids,viewerSubjectId,deletedAfter]

@@ -20,6 +20,7 @@ import {publicFollowers} from './public-followers.js';
 import {PEOPLE_PAGE,PEOPLE_PAGE_MAX,groupPeople,mixPeople,ownerRunPage} from './people-mix.js';
 import {PROFILE_WRITE_LIMIT,publicBio,readBio,readRepresentativeTreeId} from './people-profile.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,ROLE_AI_CUSTOMER,isAiTesterRole,aiTesterFor} from './admin-roles.js';
+import {koreaDay,koreaWeek} from './rank-spans.js';
 import {commentAuthorIds,loadPublicHandles,publicComment} from './public-comment.js';
 import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
 import {replyParentComment} from './comment-reply.js';
@@ -65,7 +66,12 @@ const MOMENT_SEARCH_WORDS_MAX=8;
 const MOMENT_SEARCH_WORD_CHARS=40;
 const MOMENT_SEARCH_TOTAL_CHARS=160;
 const MOMENT_SEARCH_RESULTS_MAX=24;
-const MOMENT_SEARCH_SHARE_SCAN=400;
+// #3063: 순위 응답 상한과 허용 기간 — 요청으로 늘리지 않는다.
+const RANK_LIMIT=100;
+const RANK_SHARE_SCAN=400;
+const RANK_SPANS={moments:new Set(['all','today','week']),trees:new Set(['today']),lovees:new Set(['today','week'])};
+const rankText=(a,b)=>a<b?-1:a>b?1:0;
+const rankClock=()=>typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
 // #2351 묶음 C(대표 결정 D5): 순간 신고 이유 선택지. 기존 reason 칸(500자)에 코드+설명을 함께 저장한다 —
 // 모양은 'moment-report:v1:<code>' + (설명 있으면 '\n'+설명). 옛 자유 글 신고는 이 앞머리가 없어 그대로 읽힌다.
@@ -85,7 +91,7 @@ function decodeMomentReportReason(value){
  return {code,detail:nl<0?'':rest.slice(nl+1)};
 }
 // #1918 40번: 그만 보기 항목의 종류와 아이디 검사 — 기록자 아이디는 소문자, 나머지는 있는 그대로(길이만 본다).
-const VIEWER_HIDE_KINDS=new Set(['tree','moment','owner']);
+const VIEWER_HIDE_KINDS=new Set(['tree','moment','owner','comment']);
 function viewerHideKey(kind,value){
   if(!VIEWER_HIDE_KINDS.has(kind))throw new ApiError(400,'invalid_hide_kind','숨길 종류가 올바르지 않아요.');
   const key=kind==='owner'?String(value??'').trim().toLowerCase():String(value??'').trim();
@@ -320,9 +326,9 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  const discoverScanCache=new Map(); // productId\0subjectId\0revision -> {scan,until}
  const discoverSummaryCache=new WeakMap(); // scan -> Map(summaryKey -> {summary,until})
  const discoverDerived=new WeakMap(); // summary -> {cards,previews}
- // #3063 순간 찾기도 같은 문서 판·짧은 보관을 따른다. 저장하는 것은 공개 투영의 찾기 칸뿐이고,
+ // #3063: 순위 순간 목록과 순간 찾기도 같은 문서 판·짧은 보관을 따른다. 저장하는 것은 공개 투영의 순간 칸뿐이고,
  // 보는 사람에 따라 달라지는 차단·가림·역할·공개 아이디는 매 요청 새로 고른 공개 목록에서 나온다.
- const searchTreeCache=new WeakMap(); // scan -> Map(treeId\0mode\0hiddenIds -> {treeTitle,moments,until})
+ const publicTreeCache=new WeakMap(); // scan -> Map(treeId\0mode\0hiddenIds -> {value,until})
  function cacheKeyOf(subjectId,revision){
   return productId+'\0'+subjectId+'\0'+Number(revision);
  }
@@ -394,31 +400,11 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   }
   return hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
  }
- // #3063 리모네 순간 찾기: 공개 목록과 같은 조건 묶음(listPublicTagShares)을 쓰고,
- // 탈퇴 대기·역할(시험 계정·역할 모름·운영 플래그의 AI 고객)을 공개 순위와 같은 자리에서 거른다.
- async function searchOwnerPending(subjectId){
-  if(typeof communityRepo.isPendingDeletion!=='function')return false;
-  const read=communityRepo.isPendingDeletion;
-  const value=read.length>=2?read(productId,subjectId):await read({productId,subjectId});
-  return !!(await value);
- }
- async function searchPublicShares(viewerSubjectId){
-  const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:MOMENT_SEARCH_SHARE_SCAN});
-  const roles=new Map(),out=[];
-  await primeRoles(shares,roles);
-  for(const share of shares){
-   if(viewerSubjectId&&share.subjectId===viewerSubjectId)continue;
-   if(await searchOwnerPending(share.subjectId))continue;
-   const role=admin?await listedRole(share.subjectId,roles):null;
-   if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
-   if(hasRealCustomers&&role===ROLE_AI_CUSTOMER)continue;
-   out.push(share);
-  }
-  return out;
- }
- function searchTreeFor(scan,share,hiddenSet,hiddenKey){
+ // #3063: 공개 순위와 순간 찾기가 함께 쓰는 공개 투영 캐시 — 문서 판(scan)마다 30초 보관한다.
+ // 저장하는 것은 공개 순간의 칸과 투영 순간뿐이고, 보는 사람에 따라 달라지는 차단·가림·역할·공개 아이디는 매 요청 새로 고른다.
+ function publicTreeFor(scan,share,hiddenSet,hiddenKey){
   const key=[share.treeId,share.mode==='video'?'video':'memo',hiddenKey].join('\0');
-  let byKey=searchTreeCache.get(scan);
+  let byKey=publicTreeCache.get(scan);
   if(byKey){
    const hit=byKey.get(key);
    if(hit){
@@ -427,20 +413,16 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    }
   }
   const tree=projectSharedTreeFromScan(scan,share.treeId,share.shareId,hiddenSet&&hiddenSet.size?hiddenSet:null,null,share.mode==='video').tree;
-  const moments=[];
-  for(const moment of tree.moments){
-   const videoId=youtubeIdFrom(moment.url||moment.externalUrl||'');
-   if(!videoId)continue; // 공개 순간 목록과 같이 영상 순간만 찾는다.
-   moments.push({
-    moment,videoId,
-    note:String(moment.note||''),
-    title:String(moment.title||''),
-    videoTitle:String(moment.mediaMetadata?.title||''),
-    keywords:Array.isArray(moment.keywords)?moment.keywords.filter(value=>typeof value==='string'):[]
-   });
-  }
+  const moments=tree.moments.map(moment=>({
+   moment,
+   videoId:youtubeIdFrom(moment.url||moment.externalUrl||''),
+   note:String(moment.note||''),
+   title:String(moment.title||''),
+   videoTitle:String(moment.mediaMetadata?.title||''),
+   keywords:Array.isArray(moment.keywords)?moment.keywords.filter(value=>typeof value==='string'):[]
+  }));
   const value={treeTitle:String(tree.title||''),moments};
-  if(!byKey){byKey=new Map();searchTreeCache.set(scan,byKey);}
+  if(!byKey){byKey=new Map();publicTreeCache.set(scan,byKey);}
   if(byKey.size>=DISCOVER_SUMMARY_MAX)byKey.delete(byKey.keys().next().value);
   byKey.set(key,{value,until:now()+DISCOVER_DERIVED_TTL_MS});
   return value;
@@ -484,7 +466,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  }
  async function runMomentSearch({words:input,viewerSubjectId=null}){
   const words=searchWordsOf(input);
-  const shares=await searchPublicShares(viewerSubjectId);
+  const shares=await rankPublicShares(viewerSubjectId);
   if(!shares.length)return {items:[]};
   const hiddenByTree=await hiddenByTreeFor(shares);
   const docs=new Map(),revisions=new Map(),handles=new Map(),roles=new Map();
@@ -513,11 +495,12 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    if(!scan)continue;
    const hiddenSet=hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)||null;
    let cached;
-   try{cached=searchTreeFor(scan,share,hiddenSet,hiddenIdsKey(share,hiddenByTree));}catch{continue;}
+   try{cached=publicTreeFor(scan,share,hiddenSet,hiddenIdsKey(share,hiddenByTree));}catch{continue;}
    const role=admin?await listedRole(share.subjectId,roles):null;
    const aiTester=isAiTesterRole(role);
    const owner=ownerOf(share.subjectId,handles);
    for(const entry of cached.moments){
+    if(!entry.videoId)continue; // 공개 순간 목록과 같이 영상 순간만 찾는다.
     if(hiddenMoments.has(String(entry.moment.id)))continue;
     const match=searchFieldsMatch(entry,cached.treeTitle,words);
     if(match.hits<need)continue;
@@ -543,11 +526,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  // 이번 주의 시작(월요일 0시, KST — #824 결정 4 '주 = 월~일 KST'). KST는 UTC+9 고정이라 서머타임
  // 보정이 없다. 주 규칙은 여기 한 곳에서만 계산한다 — SQL·화면에 복제하지 않는다.
  function votingWeek(at=now()){
-  const KST_OFFSET_MS=9*60*60*1000,DAY_MS=24*60*60*1000;
-  const kstDay=Math.floor((at+KST_OFFSET_MS)/DAY_MS);
-  const monday=kstDay-((kstDay+3)%7); // 1970-01-01(목) 기준, 월요일=0 — 목요일이 3이 나온다
-  const start=monday*DAY_MS-KST_OFFSET_MS;
-  return {since:new Date(start).toISOString(),until:new Date(start+7*DAY_MS).toISOString()};
+  return koreaWeek(at);
  }
  async function oldEnoughToVote(subjectId,at=now()){
   const signedUpAt=await signupAtFor?.({productId,subjectId});
@@ -609,11 +588,117 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   byKey.set(key,{summary,until:now()+DISCOVER_DERIVED_TTL_MS});
   return summary;
  }
- // #3063 리모네 순간 찾기 — 공개 순간의 한마디·영상 제목·꼬리표·트리 이름에서 낱말을 찾는다.
- // 찾은 까닭·점수·원문 조각은 응답에 넣지 않으며, 찾는 말을 서버 기록에 남기지 않는다.
+ const rankTimings={momentShares:0,momentHearts:0,treeVotes:0,loveeFollows:0,loveeShares:0};
+ async function rankOwnerPending(subjectId){
+  if(typeof communityRepo.isPendingDeletion!=='function')return false;
+  const read=communityRepo.isPendingDeletion;
+  const value=read.length>=2?read(productId,subjectId):await read({productId,subjectId});
+  return !!(await value);
+ }
+ // 공개 순위가 훑는 트리 — 공개 목록(listPublicTagShares)과 같은 조건에 탈퇴 대기·역할 거름을 더한다.
+ async function rankPublicShares(viewerSubjectId){
+  const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:RANK_SHARE_SCAN});
+  const roles=new Map();
+  await primeRoles(shares,roles);
+  const out=[];
+  for(const share of shares){
+   if(viewerSubjectId&&share.subjectId===viewerSubjectId)continue;
+   if(await rankOwnerPending(share.subjectId))continue;
+   const role=admin?await listedRole(share.subjectId,roles):null;
+   if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
+   if(hasRealCustomers&&role===ROLE_AI_CUSTOMER)continue;
+   out.push(share);
+  }
+  return out;
+ }
+ function rankBounds(span){
+  if(span==='all')return {since:null,until:null};
+  return span==='today'?koreaDay(now()):koreaWeek(now());
+ }
+ async function rankMoments({viewerSubjectId,span}){
+  let started=rankClock();
+  const shares=await rankPublicShares(viewerSubjectId);
+  const hiddenByTree=await hiddenByTreeFor(shares);
+  const docs=new Map(),handles=new Map(),revisions=new Map();
+  await primeDiscoverDocuments(shares,docs,revisions);
+  await primeHandles(shares.map(share=>share.subjectId),handles);
+  const index=new Map();
+  for(const share of shares){
+   let scan=docs.get(share.subjectId);
+   if(scan===undefined){
+    const stored=await workspaceRepo.load({productId,subjectId:share.subjectId});
+    scan=scanForStored(share.subjectId,stored,revisions);
+    docs.set(share.subjectId,scan);
+   }
+   if(!scan)continue;
+   const hiddenSet=hiddenByTree.get(`${share.subjectId}\0${share.treeId}`)||null;
+   const cached=publicTreeFor(scan,share,hiddenSet,hiddenIdsKey(share,hiddenByTree));
+   const handle=handles.get(share.subjectId)||'';
+   for(const entry of cached.moments)index.set(`${share.shareId}\0${entry.moment.id}`,{shareId:share.shareId,momentId:entry.moment.id,handle});
+  }
+  rankTimings.momentShares=rankClock()-started;
+  started=rankClock();
+  const rows=await communityRepo.rankMomentHearts({productId,...rankBounds(span)});
+  rankTimings.momentHearts=rankClock()-started;
+  const items=[];
+  for(const row of rows){
+   if(!(row.hearts>0))continue;
+   const meta=index.get(`${row.shareId}\0${row.momentId}`);
+   if(!meta)continue;
+   items.push(meta.handle?{shareId:meta.shareId,momentId:meta.momentId,hearts:row.hearts,handle:meta.handle}:{shareId:meta.shareId,momentId:meta.momentId,hearts:row.hearts});
+  }
+  items.sort((a,b)=>b.hearts-a.hearts||rankText(a.shareId,b.shareId)||rankText(a.momentId,b.momentId));
+  return {items:items.slice(0,RANK_LIMIT)};
+ }
+ async function rankTrees({viewerSubjectId,span}){
+  let started=rankClock();
+  const shares=await rankPublicShares(viewerSubjectId);
+  const allowed=new Set(shares.map(share=>share.shareId));
+  const rows=await communityRepo.rankTreeVotes({productId,...rankBounds(span)});
+  rankTimings.treeVotes=rankClock()-started;
+  const items=[];
+  for(const row of rows)if(row.votes>0&&allowed.has(row.shareId))items.push({shareId:row.shareId,votes:row.votes});
+  items.sort((a,b)=>b.votes-a.votes||rankText(a.shareId,b.shareId));
+  return {items:items.slice(0,RANK_LIMIT)};
+ }
+ async function rankLovees({viewerSubjectId,span}){
+  if(!viewerSubjectId){rankTimings.loveeShares=0;rankTimings.loveeFollows=0;return {items:[]};}
+  let started=rankClock();
+  const shares=await rankPublicShares(viewerSubjectId);
+  const treesByOwner=new Map();
+  for(const share of shares)treesByOwner.set(share.subjectId,(treesByOwner.get(share.subjectId)||0)+1);
+  rankTimings.loveeShares=rankClock()-started;
+  started=rankClock();
+  const rows=await communityRepo.rankFollowCounts({productId,...rankBounds(span),viewerSubjectId});
+  rankTimings.loveeFollows=rankClock()-started;
+  const followersByOwner=new Map(rows.map(row=>[row.subjectId,row.followers]));
+  const owners=[...treesByOwner.keys()].filter(subjectId=>(followersByOwner.get(subjectId)||0)>0);
+  const handles=new Map();
+  await primeHandles(owners,handles);
+  const items=[];
+  for(const subjectId of owners){
+   const handle=handles.get(subjectId)||'';
+   if(!handle)continue;
+   const followers=followersByOwner.get(subjectId)||0;
+   const trees=treesByOwner.get(subjectId)||0;
+   if(!(followers>0)||!(trees>0))continue;
+   items.push({handle,followers,trees});
+  }
+  items.sort((a,b)=>b.followers-a.followers||b.trees-a.trees||rankText(a.handle,b.handle));
+  return {items:items.slice(0,RANK_LIMIT)};
+ }
  const service={
+  rankTimings,
+  // #3063 리모네 순간 찾기 — 공개 순간의 한마디·영상 제목·꼬리표·트리 이름에서 낱말을 찾는다.
   async searchMoments(input={}){
    return runMomentSearch(input);
+  },
+  // #3063: 순위 — 순간의 마음(전체·오늘·이번 주), 트리의 오늘 표, 러비의 기간별 팔로워.
+  async ranks({viewerSubjectId=null,kind='moments',span='all'}={}){
+   if(!Object.prototype.hasOwnProperty.call(RANK_SPANS,kind)||!RANK_SPANS[kind].has(span))throw new ApiError(400,'invalid_rank','순위 종류나 기간이 올바르지 않아요.');
+   if(kind==='moments')return rankMoments({viewerSubjectId,span});
+   if(kind==='trees')return rankTrees({viewerSubjectId,span});
+   return rankLovees({viewerSubjectId,span});
   },
   async momentStage({viewerSubjectId,shareId,momentId}){
    return publicStage(await stageVoteRepo.resolveMoment({productId,viewerSubjectId,shareId,momentId}));
@@ -1369,7 +1454,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      }
      countArtistTags(moment.keywords,groupCounts);
      if(!matchesTag(moment))continue;
-     found.push(feedMomentItem(moment,tree,scopedVideo?String(shareId):share.shareId,aiTester,videoId,ownerOf(share.subjectId,handleCache)));
+     found.push({...feedMomentItem(moment,tree,scopedVideo?String(shareId):share.shareId,aiTester,videoId,ownerOf(share.subjectId,handleCache)),createdAt:String(moment.createdAt||'')});
     }
    }
    // Fisher-Yates — 무작위 순서지만 같은 배열 안에서 중복은 없다. random 은 시험에서 고정할 수 있다.
@@ -2351,6 +2436,8 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   }
   // #1025: 공개 세로 순간 무작위 조회(로그인 없이도 부른다). exclude=쉼표로 구분한 본 영상 id.
   if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'public-moments');return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow',orientation:query.get('orientation')||'portrait',region:query.get('region')||''}),headers:NO_STORE};}
+  // #3063: 공개 순위 — 순간 마음·트리 표·러비 팔로워. 공개 읽기와 같은 한도·로그인 없이 읽기.
+  if(path==='/api/community/ranks'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-ranks');return {status:200,body:await service.ranks({viewerSubjectId:who?.subjectId??null,kind:String(query.get('kind')||'moments'),span:String(query.get('span')||'all')}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-stats');return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
   if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-shares');const body=await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow',view:query.get('view'),viewBundle:query.get('viewBundle')==='1',region:query.get('region')||''});
    // #2407 3단계: 검색은 q가 있을 때만, 결과 없음은 커서 없는 첫 페이지의 빈 목록에서만 센다.

@@ -147,11 +147,15 @@ const Reach=(()=>{
         for(const [px,py] of pts){const g=spot(px,py);if(!g||!(g===e||e.contains(g)))return false}
         return true
       };
-      const hidden=e=>{const q=e.getBoundingClientRect(),x=q.left+q.width/2,lap=Math.min(q.right,r.right)-Math.max(q.left,r.left);return lap>1&&(e.matches(CTRL)||q.width<=160||x>r.left-1&&x<r.right+1)||!shown(e)};
+      // 창 안에 있는 칸은 그 창에 가려진 것으로 보지 않는다.
+      const hidden=e=>{if(c.box.contains(e))return false;const q=e.getBoundingClientRect(),x=q.left+q.width/2,lap=Math.min(q.right,r.right)-Math.max(q.left,r.left);return lap>1&&(e.matches(CTRL)||q.width<=160||x>r.left-1&&x<r.right+1)||!shown(e)};
       const page=list(under?under.box:document.body).filter(e=>!c.box.contains(e)),at=page.indexOf(by)+1||page.length;
-      const all=[...page.slice(0,at).filter(e=>!hidden(e)),...own,...page.slice(at).filter(e=>!hidden(e))],i=all.indexOf(a);
-      if(!own.length||a===document.body)return;
-      const to=i<0?own[0]:all[i+(back?-1:1)]||(under?all[back?all.length-1:0]:null);
+      const before=page.slice(0,at).filter(e=>!hidden(e)),after=page.slice(at).filter(e=>!hidden(e));
+      const all=[...before,...own,...after],i=all.indexOf(a);
+      if(!own.length)return;
+      // 지금 초점이 있던 칸이 다시 그려져 사라졌으면(i<0) 가는 방향의 바깥 자리로 나간다 — 뒤로 가는데 창 안 첫 칸으로 돌아오지 않는다.
+      const out=back?(before.at(-1)||(under?after.at(-1)||all[all.length-1]:null)):(after[0]||own[0]);
+      const to=i<0||a===document.body?out:all[i+(back?-1:1)]||(under?all[back?all.length-1:0]:null);
       if(to){e.preventDefault();to.focus()}else if(!back)put(own[own.length-1]);      // 화면의 끝: 창 다음, 브라우저 쪽으로 나간다
       return
     }

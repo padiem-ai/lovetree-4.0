@@ -119,6 +119,7 @@ function wipe() {
   turns = []; ready = null; signed = null; see = false; engine = null; allow = false;
   try { sessionStorage.removeItem(KEY); } catch { /* 무시 */ }
   inp.value = ''; grow(); renderLog(); syncButtons(); note.textContent = noteText(); Reach.say('');
+  globalThis.Limo51?.wipe();   // 리모네에서 찾은 것도 함께 비운다
 }
 // 앞사람의 화면이 남아 있으므로 창도 닫는다. 다음에 열 때 화면을 새로 읽는다.
 function gone(tell = true) {
@@ -452,7 +453,7 @@ async function undoName(o) {
 }
 
 // ---------- 여닫기 ----------
-const press = () => { aiGo.setAttribute('aria-expanded', String(on)); try { if (on) document.documentElement.dataset.ask = '1'; else delete document.documentElement.dataset.ask; } catch { /* 무시 */ } };
+const press = () => { aiGo.setAttribute('aria-expanded', String(on)); try { if (on) document.documentElement.dataset.ask = '1'; else delete document.documentElement.dataset.ask; } catch { /* 무시 */ } globalThis.Limo51?.asked(on); };
 function openAsk() {
   if (on) return;
   if (!Store.nick) { LT.login(); return; }   // 손님은 로그인 창
@@ -462,7 +463,8 @@ function openAsk() {
   renderLog(); note.textContent = noteText(); syncButtons();
   // #3063 묶음 3: 휴대폰은 화면을 덮는 창이라 초점을 가두고, 넓은 화면은 [AI] 자리의 차례에 끼운다. 휴대폰에서는 자판이 저절로 올라오지 않게 닫기 단추에 둔다.
   Reach.cover(box, home, { first: toWrite(), when: narrow });
-  setTimeout(() => { if (on && !box.contains(document.activeElement)) Reach.put(toWrite()); }, 0);
+  // 늦게 돌아도 사용자가 이미 다른 곳으로 옮긴 초점(창 밖으로 나간 초점)을 도로 잡지 않는다 — 초점이 아예 없을 때만 둔다.
+  setTimeout(() => { if (on && (!document.activeElement || document.activeElement === document.body)) Reach.put(toWrite()); }, 0);
   void confirmWho();
   void checkStatus(true).then(() => { if (on && !turns.length) renderLog(); note.textContent = noteText(); });
 }
@@ -538,4 +540,4 @@ try { if (sessionStorage.getItem(KEY)) void Store.ready().then(confirmWho); } ca
 // 여는 함수 하나 — 머리줄의 [AI]와 바깥에서 이 이름을 부른다.
 function openAskFromMenu() { openAsk(); }
 globalThis.openAsk = openAskFromMenu;
-globalThis.Ask51 = { open: openAsk, close: closeAsk, toggle: toggleAsk, send, get on() { return on; } };
+globalThis.Ask51 = { open: openAsk, close: closeAsk, toggle: toggleAsk, send, confirm: confirmWho, get on() { return on; }, get stale() { return stale; } };

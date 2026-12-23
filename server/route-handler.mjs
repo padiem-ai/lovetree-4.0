@@ -14,6 +14,8 @@ export function handlerForPath(path) {
  if (p.startsWith('/api/shares') || p.startsWith('/api/public/shares/') || p.startsWith('/api/public/visits/') || p.startsWith('/api/visits/') || p.startsWith('/api/trees/')) return 'share';
  // #3063: 공개 순간 글자 찾기도 커뮤니티 핸들러가 받는다.
  if (p === '/api/public/moment-search') return 'community';
+ // #3063: 공개 순위(순간 마음·트리 표·러비 팔로워)도 커뮤니티 핸들러가 받는다.
+ if (p === '/api/community/ranks') return 'community';
  // 공개 읽기는 로그인 없이도 커뮤니티 핸들러로 — tag-moments(#627)와 moments(#1025)와 같은 길.
  if (p.startsWith('/api/community/') || p === '/api/public/tag-moments' || p === '/api/public/moments' || p.startsWith('/api/public/people/') || p.startsWith('/api/public/youtube-thumb/')) return 'community';
  if (p === '/api/feedback' || p === '/api/ops-feedback/ingest' || p.startsWith('/api/admin/feedback') || p.startsWith('/api/admin/journals') || p === '/api/board' || p.startsWith('/api/board/') || p.startsWith('/api/admin/persona/')) return 'feedback';
