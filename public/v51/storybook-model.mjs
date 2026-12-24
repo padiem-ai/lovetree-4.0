@@ -27,6 +27,12 @@ function linkOf(v){
  const t=v.trim();
  return t.length<8||t.length>LIMITS.link||!/^https?:\/\//i.test(t)||MEDIA.test(t)||videoOf(t)?'':t
 }
+// 틱톡 영상 번호는 19자리라 글자로만 다룬다. 서버의 tiktokOf 와 같은 규칙이다.
+const TIKTOK=/^https:\/\/(?:www\.|m\.)?tiktok\.com\/.*\/video\/(\d{19})(?:[/?#]|$)/,TIKTOK_HOST=/^https:\/\/(?:(?:www\.|m\.)?tiktok|v[mt]\.tiktok)\.com\//;
+export function tiktokOf(m){
+ const url=String(m?.url||'').trim();
+ return m?.platform==='tiktok'&&typeof m.videoId==='string'&&/^\d{19}$/.test(m.videoId)&&TIKTOK_HOST.test(url)?m.videoId:TIKTOK.exec(url)?.[1]||''
+}
 const seconds=v=>{const n=Number(v);return !Number.isFinite(n)||n<0||n>LIMITS.endMax?0:Math.round(n*100)/100};
 // chosen: 메모를 넣기로 고른 순간 번호들. 고르지 않은 순간에는 글이 실리지 않는다.
 // order: 책에 넣을 순간 번호를 넣을 차례대로. 없으면 트리 차례로 모두. cover: 표지 순간 번호(책에 담긴 영상 순간만).
@@ -48,6 +54,11 @@ export function snapshot(tree,extras,chosen=[],{order=null,cover=''}={}){
    const start=seconds(x.start??m.startSeconds??0),end=Math.max(start,seconds(x.end??m.endSeconds??start));
    Object.assign(item,{videoId,start,end});if(x.whole===true)item.whole=true
   }
+  const tiktok=videoId?'':tiktokOf(m);
+  if(tiktok){
+   const start=seconds(m.startSeconds??0);
+   Object.assign(item,{tiktok,start,end:Math.max(start,seconds(m.endSeconds??start))});if(m.startSeconds==null&&m.endSeconds==null)item.whole=true
+  }
   // #3192: 고르지 않은 순간의 제목이 메모에서 옮겨 간 것이면 싣지 않는다(서버와 같은 규칙).
   const title=!pick.has(m.id)&&memoHeadFields(m,shut.get(m.id)).includes('title')?'':tidy(m.title||'',LIMITS.momentTitle);if(title)item.title=title;
   item.links=links;
@@ -65,8 +76,8 @@ export const bytesOf=b=>new TextEncoder().encode(JSON.stringify({title:b.title,m
 export const readSeconds=item=>Math.min(9,5+Math.max(0,((item?.note||'')+(item?.memo||'')).length-24)/10);
 // 재생기에 줄 구간. end 0 은 영상이 끝날 때까지. 서버는 끝을 모르면 end 를 start 와 같게 준다.
 export function clipOf(item,quick){
- const start=item.start||0,stop=!item.whole&&item.end>start?item.end:0;
- if(!quick)return {id:item.videoId,start,end:stop};
+ const start=item.start||0,stop=!item.whole&&item.end>start?item.end:0,film=item.tiktok?{id:item.id,kind:'tiktok',videoId:item.tiktok}:{id:item.videoId};
+ if(!quick)return {...film,start,end:stop};
  const end=start+readSeconds(item);
- return {id:item.videoId,start,end:stop?Math.min(stop,end):end}
+ return {...film,start,end:stop?Math.min(stop,end):end}
 }

@@ -14,7 +14,8 @@ const Bring=(()=>{
  const phone=()=>{try{return matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)}catch{return false}};
  const SPLITS=[['folder','br_byFolder'],['field','br_byField'],['word','br_byWord'],['year','br_byYear']];
  const fieldLabels=()=>({stage:T('br_field_stage'),fun:T('br_field_fun'),drama:T('br_field_drama'),scene:T('br_field_scene'),music:T('br_field_music'),learn:T('br_field_learn'),life:T('br_field_life'),game:T('br_field_game')});
- const pic=r=>{const i=LT.pic(el('img'),{id:r.id,thumb:true});i.alt='';i.loading='lazy';return i};
+ const film=r=>r.tik?{kind:'tiktok',poster:r.tik.media?.thumbnail||''}:{id:r.id,thumb:true};      // 틱톡 그림은 물어본 뒤에만 있다
+ const pic=r=>{const i=LT.pic(el('img'),film(r));i.alt='';i.loading='lazy';return i};
  const day=ms=>{const d=new Date(ms);return d.getFullYear()+'.'+(d.getMonth()+1)+'.'+d.getDate()};
  function page(title,back,...nodes){
    const h=el('header',''),t=el('h2','',title);t.tabIndex=-1;
@@ -59,7 +60,7 @@ const Bring=(()=>{
      if(f.size>M.BOOKMARK_FILE_MAX_BYTES){start(T('br_big'));return}
      const got=await M.readFileAway(f,{noName:T('br_noName'),noFolder:T('br_noFolder')});
      if(mine!==turn)return;
-     if(!got.ok){start(got.reason==='not'?T('br_not'):got.tiktok?T('br_noneTik',{n:num(got.tiktok)}):T('br_none'));return}
+     if(!got.ok){start(got.reason==='not'?T('br_not'):TikTok51.say('tt_brNone','br_none'));return}
      file=got;found()
    }catch{if(mine===turn)start(T('pleaseTryAgain'))}
  }
@@ -87,7 +88,7 @@ const Bring=(()=>{
    page('',()=>start(),t,chart,el('p','brFacts',LT.list(T('br_fresh',{n:num(all.length-old)}),old?T('br_had',{n:num(old)}):'',T('br_folders',{n:num(groups.length)}))),left(),button('yes brGo',T('br_pickGo'),pickPage))
  }
  // 담지 못하는 것은 개수로만 알린다.
- const left=()=>{const s=LT.list(file.tiktok?T('br_tiktok',{n:num(file.tiktok)}):'',file.skipped?T('br_skipped',{n:num(file.skipped)}):'',file.missed?T('br_missed',{n:num(file.missed)}):''),p=el('p','brLeft',s);p.hidden=!s;return p};
+ const left=()=>{const s=LT.list(file.tiktok&&LANG.tt_brIn?T('tt_brIn',{n:num(file.tiktok)}):'',file.skipped?T('br_skipped',{n:num(file.skipped)}):'',file.missed?T('br_missed',{n:num(file.missed)}):''),p=el('p','brLeft',s);p.hidden=!s;return p};
 
  // ---------- 3 담을 순간 고르기 ----------
  function ask(q){
@@ -109,7 +110,7 @@ const Bring=(()=>{
    };
    const line=g=>{
      const w=el('section','brItem'),s=pickOf(g),same=kinOf(g),chk=button('brChk','',()=>{const pool=freshOf(g).length?freshOf(g):g.rows.filter(free);if(pool.every(r=>s.has(r.id)))s.clear();else for(const r of pool)s.add(r.id);redo()},g.text),open=button('brOpen','',()=>{opened.has(g.key)?opened.delete(g.key):opened.add(g.key);redo();list.querySelector('[data-now] .brOpen')?.focus()});
-     const free=r=>!joinOf(g)?.moments.some(m=>m.id===r.id),redo=()=>{const n=line(g);for(const x of list.querySelectorAll('[data-now]'))delete x.dataset.now;n.dataset.now='';w.replaceWith(n);sum()};
+     const free=r=>!joinOf(g)?.moments.some(m=>M.videoKey(m)===r.id),redo=()=>{const n=line(g);for(const x of list.querySelectorAll('[data-now]'))delete x.dataset.now;n.dataset.now='';w.replaceWith(n);sum()};
      const hd=el('div','brHead'),pics=el('span','brStack'),txt=el('span','brTxt'),r=el('span','brRight'),k=el('p','brKin'),small=el('small','');
      const paint=()=>{
        const fresh=freshOf(g),some=s.size>0;chk.setAttribute('aria-pressed',!some?'false':s.size>=(fresh.length||g.rows.length)?'true':'mixed');
@@ -185,7 +186,7 @@ const Bring=(()=>{
    const every=jobs.flatMap(j=>j.items),gap=Math.max(1,Math.floor(every.length/SPOT.length)),picks=every.filter((x,i)=>i%gap===0).slice(0,SPOT.length);
    const w=el('span','sprout');w.setAttribute('aria-hidden','true');
    w.innerHTML='<svg viewBox="0 0 260 236"><ellipse cx="130" cy="225" rx="58" ry="7" fill="currentColor" opacity=".1"/><path class="trunk" d="M130 222Q127 140 130 66"/>'+SPOT.slice(1).map(([x,y])=>'<path d="M130 216Q'+(130+(x-130)*.72)+' '+Math.max(y+44,186)+' '+x+' '+y+'"/>').join('')+'</svg>';
-   const nodes=SPOT.map(([x,y],i)=>{const n=el('i','');n.style.left=x/2.6+'%';n.style.top=y/2.36+'%';if(picks[i]){const img=LT.pic(el('img'),{id:picks[i].row.id,thumb:true});img.alt='';n.append(img)}w.append(n);return n});
+   const nodes=SPOT.map(([x,y],i)=>{const n=el('i','');n.style.left=x/2.6+'%';n.style.top=y/2.36+'%';if(picks[i]){const img=LT.pic(el('img'),film(picks[i].row));img.alt='';n.append(img)}w.append(n);return n});
    w.grow=k=>nodes.forEach((n,i)=>{const on=i<k&&!!picks[i];n.classList.toggle('on',on);n.classList.toggle('new',on&&i===k-1)});w.most=Math.min(SPOT.length,picks.length);w.grow(0);return w
  }
  async function make(jobs){
@@ -197,10 +198,13 @@ const Bring=(()=>{
    try{
      await breathe();
      if(!me.sent){
+       me.lost=await M.askTiktok(jobs,{ask:TikTok51.ask,stopped:()=>me.halt,onStep:(a,b)=>{me.tik=a<b?[a,b]:null;bar()},onWait:s=>{me.wait=s;bar()}});me.tik=null;
+       if(me.halt){me.live=false;removeEventListener('beforeunload',guard);job=null;if(box.open)pickPage();return}      // 아직 아무것도 담지 않았다
+       me.jobs=jobs=jobs.filter(j=>j.items.length);if(!jobs.length){me.live=false;removeEventListener('beforeunload',guard);job=null;if(box.open)start(T('tt_brLost'));else LT.toast(T('tt_brLost'));return}
        if(ServerApi.mode()==='server'){
          let last=performance.now();
          const built=await M.buildTrees(jobs,{domain:await import('/v41/domain.mjs'),peopleOf:who,pause:()=>performance.now()-last<12?undefined:breathe().then(()=>{last=performance.now()})});
-         me.lost=built.lost;me.sent=built.parts;
+         me.lost+=built.lost;me.sent=built.parts;
          me.saver=M.createSaver({steps:M.cutSteps(built.parts),notes:built.notes,onStep:a=>{me.a=a;bar()},onWait:s=>{me.wait=s;bar()},onNotes:cache})
        }else me.saver=sample(jobs,a=>{me.a=a;bar()})
      }
@@ -236,12 +240,12 @@ const Bring=(()=>{
  }
  // 서버가 없는 미리 보기(샘플 층)에서는 5 의 저장 약속을 그대로 쓴다.
  function sample(jobs,onStep){
-   let j=0,i=0,a=0,halt=false;const shape=x=>({momentKey:newKey(),id:x.row.id,start:0,hit:0,end:0,whole:true,out:false,note:'',memo:Array.from(String(x.memo||'')).slice(0,2000).join(''),ticks:[],shape:'',vertical:x.row.short,videoTitle:x.row.title.slice(0,64),at:x.at||Date.now()});
+   let j=0,i=0,a=0,halt=false;const shape=x=>({...(x.row.tik?TikTok51.fields({kind:'tiktok',...x.row.tik,poster:x.row.tik.media?.thumbnail}):{}),momentKey:newKey(),id:x.row.tik?TikTok51.parse(x.row.tik.url)?.id||newKey():x.row.id,start:0,hit:0,end:0,whole:true,out:false,note:'',memo:Array.from(String(x.memo||'')).slice(0,2000).join(''),ticks:[],shape:'',vertical:x.row.short,videoTitle:x.row.title.slice(0,64),at:x.at||Date.now()});
    return {unnoted:0,stop(){halt=true},get halted(){return halt},async run(){halt=false;for(;j<jobs.length&&!halt;j++,i=0)while(i<jobs[j].items.length&&!halt){const it=jobs[j],part=it.items.slice(i,i+250).map(shape),to=it.key||it.more?.key;const got=to?await account.add(to,part):await account.save({name:it.name,kind:'basic',moments:part});it.key=to||got.key;i+=part.length;a+=part.length;onStep(a)}}}
  }
  function bar(){
    const w=box.querySelector('.brWait');if(!w||!job)return;
-   w.querySelector('h3').textContent=T('br_saving',{a:num(job.a),b:num(job.b)});w.querySelector('p').textContent=job.wait?T('br_wait',{n:job.wait}):T('br_stay');
+   w.querySelector('h3').textContent=T('br_saving',{a:num(job.a),b:num(job.b)});w.querySelector('p').textContent=job.wait?T('br_wait',{n:job.wait}):job.tik?T('tt_brAsk',{a:num(job.tik[0]),b:num(job.tik[1])}):T('br_stay');
    const m=w.querySelector('progress');if(m){m.max=job.b;m.value=job.a}
    const tree=w.querySelector('.sprout');if(tree)tree.grow(Math.round(job.a/Math.max(1,job.b)*tree.most))
  }

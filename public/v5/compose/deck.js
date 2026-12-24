@@ -26,9 +26,14 @@ class PlayerSlot{
    this.el.replaceChildren();
    this.ready=false;this.id=null;this.player=null;this.error=null;this.primed=false;this.preparing=false;
  }
- async cue(id,start){
+ // other: 유튜브가 아닌 공식 재생기를 만들어 주는 일(5.1 의 틱톡). 주지 않으면 지금 그대로 유튜브다.
+ async cue(id,start,other=null){
    this.remove();const stamp=this.rev;
    this.id=id;
+   if(other){
+     this.guardFrames();
+     this.player=other(this.el,{quiet:false,state(){},ready:()=>{if(this.rev===stamp){this.ready=true;this.lockFrames()}},error:code=>{if(this.rev===stamp)this.error=code}});return
+   }
    await apiReady;if(this.rev!==stamp)return;
    const target=document.createElement('div');this.el.append(target);this.guardFrames();
    this.player=new YT.Player(target,{

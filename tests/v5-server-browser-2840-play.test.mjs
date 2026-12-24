@@ -1049,10 +1049,9 @@ for (const width of [1366, 390]) test('#3094 5.1 북마크 가져오기 ' + widt
   assert.match(await bringText(p), /북마크 파일이 아니에요/);
   // 끌어다 놓기로 넣는다
   const folders = [[['251103 웃음'], ...span(1, 8)], [['무대', '251110 앵콜'], ...span(20, 25)], [['무대'], ...span(30, 33)], [['하나뿐'], 40]];
-  const first = bookmarkFile('chrome', folders, '<DT><A HREF="https://www.tiktok.com/@made/video/7300000000000000001">지어낸 틱톡</A>\n<DT><A HREF="https://private.example/only-mine">다른 주소</A>\n');
+  const first = bookmarkFile('chrome', folders, '<DT><A HREF="https://www.tiktok.com/@made">지어낸 틱톡</A>\n<DT><A HREF="https://private.example/only-mine">다른 주소</A>\n');
   await p.evaluate(({ name, text }) => { const d = new DataTransfer(); d.items.add(new File([text], name, { type: 'text/html' })); document.getElementById('bring').dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); }, { name: first.name, text: first.buffer.toString('utf8') });
   await p.locator('#bring .brList .brItem').first().waitFor();
-  assert.match(await bringText(p), /틱톡 1개는 아직 담을 수 없어요/);
   assert.equal(await p.locator('#bring .brItem').count(), 3);
   await p.locator('#bring .brFind').fill('앵콜');
   await p.waitForFunction(() => document.querySelector('#bring .brTxt b')?.textContent.includes('앵콜'));

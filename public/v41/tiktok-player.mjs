@@ -37,10 +37,10 @@ const numberOf = (value, key) => {
  *  - 준비(onPlayerReady) → start가 있으면 seekTo(start), autoplay면 play
  *  - 현재 시각(onCurrentTime) → end가 있고 넘으면 pause하고 '끝남' 한 번
  *  - 상태(onStateChange)가 0이면 '끝남' 한 번
- *  - 오류(onPlayerError) → 막지 않는 값은 무시, 나머지는 onError(코드)
+ *  - 오류(onPlayerError) → 막지 않는 값은 onSoftError(코드)로만 알리고, 나머지는 onError(코드)
  * '끝남'은 한 재생에 한 번만 알린다.
  */
-export function bindTiktokFrame(frame, { start = 0, end = 0, autoplay = false, onReady = null, onTime = null, onState = null, onEnded = null, onError = null, win = globalThis.window } = {}) {
+export function bindTiktokFrame(frame, { start = 0, end = 0, autoplay = false, onReady = null, onTime = null, onState = null, onEnded = null, onError = null, onSoftError = null, win = globalThis.window } = {}) {
   let finished = false;
   let state = -1;
   let current = 0;
@@ -77,7 +77,7 @@ export function bindTiktokFrame(frame, { start = 0, end = 0, autoplay = false, o
       if (end > 0 && now >= end && !finished) { send('pause', undefined); finish(); }
     } else if (data.type === 'onPlayerError' || data.type === 'onError') {
       const code = numberOf(data.value, 'errorCode');
-      if (code !== null && SOFT_ERRORS.has(code)) return;
+      if (code !== null && SOFT_ERRORS.has(code)) { onSoftError?.(code); return; }
       onError?.(code);
     }
   };

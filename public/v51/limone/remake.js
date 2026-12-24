@@ -73,7 +73,7 @@ function act(a){
 // 담기 창에서 순간 하나를 받아 온다(바꾸기 · 더 넣기)
 function bring(i){
  stop();hooks.kit.write(x=>{
-  if(!/^[\w-]{11}$/.test(String(x.id||''))){st.said=T('rm_onlyYoutube');return draw()}
+  if(x.kind&&x.kind!=='youtube'||!/^[\w-]{11}$/.test(String(x.id||''))){st.said=T('rm_onlyYoutube');return draw()}
   const long=x.whole||!(x.end>x.start),s=long?Math.max(0,(x.hit||0)-4):x.start,m=copy({...x,start:s,hit:Math.max(s,x.hit||s),end:long?s+12:Math.min(x.end,s+LONG)},st.g);
   change(()=>{if(i<0){st.rows.push(m);st.at=n()-1}else{if(st.g==='v')m.quiz=st.rows[i].quiz;if(st.g==='past')m.year=x.year||0;st.rows[i]=m;st.at=i}},i<0?T('rm_added'):T('rm_swapped',i+1));draw()
  },()=>draw())

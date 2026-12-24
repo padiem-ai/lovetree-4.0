@@ -41,7 +41,7 @@ const Lovee=(()=>{
    if(!p)return null;
    const page=feed?.moments?feed:(Array.isArray(p.moments)?{moments:p.moments,nextCursor:p.momentsCursor||'',momentCount:p.person?.momentCount}:null);
    const moments=(page?.moments||[]).map(it=>fromPerson(it,who)).filter(Boolean);
-   const trees=(p.trees||[]).filter(t=>SHARE.test(t?.shareId||'')).map(t=>({key:t.shareId,name:t.title||t.subject||T('lovetree'),n:Number(t.momentCount)||0,id:idOf(t.cover?.thumbnailUrl)||moments.find(x=>x.t.key===t.shareId)?.m.id||''}));
+   const trees=(p.trees||[]).filter(t=>SHARE.test(t?.shareId||'')).map(t=>({key:t.shareId,name:t.title||t.subject||T('lovetree'),n:Number(t.momentCount)||0,poster:/^https:\/\/[^/]*tiktokcdn/.test(t.cover?.thumbnailUrl||'')?t.cover.thumbnailUrl:'',id:idOf(t.cover?.thumbnailUrl)||moments.find(x=>x.t.key===t.shareId)?.m.id||''}));
    return {who:p.person.handle||who,fans:p.person.followerCount,count:p.person.treeCount,bio:p.person.bio||'',trees,moments,cursor:String(page?.nextCursor||''),total:Number(page?.momentCount)||moments.length,cut:!page}
  }
  // 공개한 메모: 트리 주인이 메모를 연 트리의 순간만 서버가 준다. 하나라도 읽지 못했으면 없다고 하지 않는다.
@@ -97,7 +97,7 @@ const Lovee=(()=>{
    if(typeof Safe==='object')Safe.lovee(head,{who:x.who,ts:x.trees});
    const tabs=el('div','swap loTabs'),body=el('div','loBody');tabs.setAttribute('role','group');tabs.ariaLabel=x.who;Reach.row(tabs);
    let notes=null;
-   const treeCard=t=>{const b=button('loCard','',()=>LT.go('/tree?t='+encodeURIComponent(t.key))),pic=el('span','loPic');if(t.id){const img=LT.pic(el('img'),{id:t.id});img.alt='';pic.append(img)}b.append(pic,el('strong','',t.name),el('small','',T('momentsN',t.n)));return b};
+   const treeCard=t=>{const b=button('loCard','',()=>LT.go('/tree?t='+encodeURIComponent(t.key))),pic=el('span','loPic');if(t.id||t.poster){const img=LT.pic(el('img'),t.poster?{kind:'tiktok',poster:t.poster}:{id:t.id});img.alt='';pic.append(img)}b.append(pic,el('strong','',t.name),el('small','',T('momentsN',t.n)));return b};
    const sceneCard=({t,m})=>{
      const d=el('div','loScene'),line=LT.line(m)||T('moments'),b=button('loCard','',()=>LT.go('/tree?t='+encodeURIComponent(t.key),{at:m.momentKey,play:true})),pic=el('span','loPic'),img=el('img'),said=notes?.get(t.key+' '+m.momentKey);
      if(m.id||m.kind)LT.pic(img,m);else if(m.thumb)img.src=m.thumb;

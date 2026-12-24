@@ -61,7 +61,7 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
     await p.locator('#address').fill('https://example.com/abc');
     assert.equal(await why(), '', width + ': 치는 동안');
     await p.locator('#address').press('Enter');
-    assert.match(await why(), /유튜브 주소가 아니에요/, width + ': Enter 뒤에는 알린다');
+    assert.match(await why(), /유튜브나 틱톡 영상 주소가 아니에요/, width + ': Enter 뒤에는 알린다');
     await p.locator('#address').fill('https://youtu.be/' + VIDEO);
     assert.equal(await why(), '', width + ': 맞는 주소');
     await p.locator('#tap:not([disabled])').waitFor({ timeout: 8000 });
