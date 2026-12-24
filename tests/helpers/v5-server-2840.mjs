@@ -824,6 +824,7 @@ export function auditHitOwners({ only = '', within = '' } = {}) {
   const rows = [];
   for (const root of roots) {
     for (const el of root.querySelectorAll(SEL)) {
+      if (el.id === 'limoBall') continue;      // 떠 있는 친구 자신도 세지 않는다(자리는 limo 시험이 본다)
       if (only && !el.matches(only)) continue;
       if (within && !el.closest(within)) continue;
       if (modal && !composedContains(modal, el)) continue;
@@ -991,6 +992,7 @@ export function auditOverlapOwners({ within = '' } = {}) {
   const controls = [];
   for (const root of roots) {
     for (const el of root.querySelectorAll(SEL)) {
+      if (el.id === 'limoBall') continue;      // 떠 있는 친구 자신도 세지 않는다(자리는 limo 시험이 본다)
       if (within && !el.closest(within)) continue;
       if (modal && !composedContains(modal, el)) continue;
       const type = String(el.type || '').toLowerCase();
