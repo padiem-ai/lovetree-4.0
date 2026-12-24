@@ -65,11 +65,22 @@ const Space51=(()=>{
    if(!e.altKey||at<0||to===at)return;e.preventDefault();if(to>=0&&to<shelf.children.length)void move(at,to,true)
  });
  let read=false;Store.ready().then(()=>{if(!read&&own()&&Taste.mine?.shelf==='mine'){read=true;sort='mine';if(!page.hidden)body()}});
+ // #3115: 담아 온 트리에는 이미 남겨 둔 출처를 작게 보여 준다.
+ const sourceOf=t=>typeof Home==='object'&&Home&&typeof Home.fromText==='function'?Home.fromText(t):'';
+ function paintSource(){
+   const by=new Map(Store.trees.map(t=>[t.key,t]));
+   for(const p of plots.querySelectorAll('.plot[data-key]')){
+     const s=sourceOf(by.get(p.dataset.key));
+     if(s&&!p.querySelector('.spFrom'))p.append(el('small','spFrom',s));
+   }
+ }
  function book(t,i){
    const b=button('spBook','',()=>LT.go('/tree?t='+t.key,{at:0,play:true})),cover=el('span','spCover'),m=t.cover?.id&&t.moments.find(m=>m.momentKey===t.cover.id)||t.moments.find(m=>!m.out)||t.moments[0];
    b.dataset.key=t.key;b.style.setProperty('--tone',TONES[[...t.key].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0)%TONES.length]);
    if(t.cover?.design)cover.dataset.design=t.cover.design;else{const img=LT.pic(el('img'),m);img.alt='';cover.append(img)}      // #3115: 트리 고치기(4.1 도 같은 칸)에서 고른 표지
-   b.append(cover,el('strong','',t.name),el('small','',T('momentsN',t.moments.length)));return b
+   b.append(cover,el('strong','',t.name),el('small','',T('momentsN',t.moments.length)));
+   const from=sourceOf(t);if(from)b.append(el('small','spFrom',from));
+   return b
  }
  // #3135: 내 트리마다 공개인지 나만 보기인지 바로 보인다. 읽지 못했으면 '모른다'고 하고, 공개 상태는 읽기만 한다.
  async function paintVisibility(){
@@ -110,7 +121,7 @@ const Space51=(()=>{
    ways.append(way('youtube','spByLink','spByLinkSay',()=>Composer.open()),way('bookmark','br_title','spByMarkSay',()=>$('bringGo').click()));
    start.replaceChildren(el('h2','',T('spFirst')),el('p','',T('spFirstSay')),ways)
  }
- Space.draw=land=>{if(land)view='trees';base(land);head();body()};
+ Space.draw=land=>{if(land)view='trees';base(land);paintSource();head();body()};
  // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
  const seen=()=>{if(!page.hidden)void paintVisibility()};
  return {draw:Space.draw,seen}

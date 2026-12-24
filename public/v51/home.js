@@ -8,9 +8,18 @@ const Home=(()=>{
  let playsSeq=0,browseSeq=0,publicReady=false;
  const open=(t,i,play=true)=>LT.go(t.key?'/tree?t='+t.key:'/tree?g='+t.given,i==null?{play}:{at:i,play});
  const latest=t=>Math.max(0,...t.moments.map(m=>Number(m.at)||0));
+ // #3115: 담아 온 트리는 이미 남겨 둔 출처(handle · title)만 작게 보여 준다.
+ function fromText(t){
+   const v=t?.visitSource;if(!v)return '';
+   const who=String(v.handle||'').trim(),name=String(v.title||'').trim();
+   if(who&&name)return T('fromTakenTree',{who,x:name});
+   if(who)return T('fromTreeOf',{x:who});
+   return name?T('fromTakenTreeTitle',{x:name}):'';
+ }
  function treeCard(t,branch=true){
-   const wrap=el('div','twig'),b=button('treeCard','',()=>open(t,0));
-   b.append(LT.stack(t.moments.slice().reverse()),el('strong','',t.name),el('span','',LT.list(T('treeCount',t.moments.length),LT.talks(Store.total(t)))));
+   const wrap=el('div','twig'),b=button('treeCard','',()=>open(t,0)),meta=el('span','',LT.list(T('treeCount',t.moments.length),LT.talks(Store.total(t)))),from=fromText(t);
+   if(from)meta.append(el('small','treeFrom',from));
+   b.append(LT.stack(t.moments.slice().reverse()),el('strong','',t.name),meta);
    wrap.append(b);
    if(branch&&t.mine)wrap.append(button('branch','+',()=>Composer.open({tree:t}),T('addToX',{x:t.name})));
    return wrap
@@ -149,5 +158,5 @@ const Home=(()=>{
    if(data)fill(own,data);
    else{Taste.paint(null);const s=$('laneFresh'),rail=s&&s.querySelector('.rail');if(s&&rail){s.hidden=false;const old=[...rail.children].filter(x=>x.id!=='homeFail');const box=el('div','brNone lvTrouble');box.id='homeFail';box.style.cssText='flex-direction:column;gap:10px;min-height:0;padding:12px 0;flex:none';box.setAttribute('role','status');box.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Home.draw()));rail.replaceChildren(box,...old)}}
  }
- return {draw,treeCard,momentCard,playedAt,top(){flow.scrollTo({top:0,behavior:'smooth'});if(!$('empty').hidden)$('empty').querySelector('input').focus()}}
+ return {draw,treeCard,momentCard,playedAt,fromText,top(){flow.scrollTo({top:0,behavior:'smooth'});if(!$('empty').hidden)$('empty').querySelector('input').focus()}}
 })();

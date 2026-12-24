@@ -19,7 +19,7 @@ test('배포 규칙: /v5/ 안의 화면 주소는 모두 /v5/ 한 쪽으로 다�
   const headers = await readFile(new URL('_headers', root), 'utf8');
   assert.match(headers, /^\/v5\/\*\n\s+X-Robots-Tag: noindex$/m, '/v5/ 는 검색에 올리지 않는다');
   const routes = JSON.parse(await readFile(new URL('_routes.json', root), 'utf8'));
-  assert.equal(routes.include.some((p) => p.startsWith('/v5')), false, '/v5/ 는 함수 없이 정적 파일로만 간다');
+  assert.equal(routes.include.some((p) => p === '/v5' || p.startsWith('/v5/')), false, '/v5/ 는 함수 없이 정적 파일로만 간다');
 });
 
 test('/v5/index.html 이 부르는 파일은 모두 public 안에 있다', async () => {
@@ -38,7 +38,7 @@ test('#3063 M0 배포 규칙: /v51/ 미리 보기도 /v5/ 와 같은 방식으�
   const headers = await readFile(new URL('_headers', root), 'utf8');
   assert.match(headers, /^\/v51\/\*\n\s+X-Robots-Tag: noindex$/m, '/v51/ 도 검색에 올리지 않는다');
   const routes = JSON.parse(await readFile(new URL('_routes.json', root), 'utf8'));
-  assert.equal(routes.include.some((p) => p.startsWith('/v51')), false, '/v51/ 도 함수 없이 정적 파일로만 간다');
+  assert.deepEqual(routes.include.filter((p) => p.startsWith('/v51')), ['/v51/door'], '/v51/ 은 놀이 미리보기 카드 /v51/door 만 함수로 가고 나머지는 정적 파일이다');
 });
 
 test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것을 부르며, /v51/ 쪽이 부르는 파일·화면 칸·import 가 모두 있다', async () => {

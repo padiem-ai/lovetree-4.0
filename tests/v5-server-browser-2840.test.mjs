@@ -1582,7 +1582,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   }
   const whyOf = Object.fromEntries(home.lanes.map((l) => [l.id, l]));
   assert.equal(whyOf.laneTaste.why, '내 취향에 맞는 다른 러비의 순간이 아직 없어요');
-  assert.equal(whyOf.laneTrees.why, '내가 만든 트리');
+  assert.equal(whyOf.laneTrees.why, '내 트리');
   assert.equal(whyOf.laneRecent.why, '내가 최근에 담은 순간');
   assert.equal(whyOf.laneFresh.why, '팔로우한 러비가 새로 담은 트리');
   assert.equal(whyOf.laneForYou.why, '에스파 카리나 순간을 많이 담아서, 비슷한 순간 6 · 새로운 순간 4 로 섞었어요', '나를 위한 순간 이유(사람 이름)');
