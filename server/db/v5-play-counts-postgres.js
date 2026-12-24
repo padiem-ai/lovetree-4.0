@@ -2,6 +2,8 @@
 // 한 사람·한 놀이·하루(UTC) 한 줄만 남긴다(PK) — 같은 날 다시 해도 수가 늘지 않는다.
 // 공개 읽기는 놀이별 합계·오늘 수만 돌려주고 계정 키·공유 번호를 내보내지 않는다.
 // 표가 아직 없는 구간에는 기록은 missing, 읽기는 빈 목록으로 알린다.
+import { QUICK_COMMIT } from './quick-commit-sql.js';
+
 export const V5_PLAY_COUNTS_TABLE = 'lovetree_v5_play_counts';
 const missingTable = error => error?.code === '42P01' && String(error.message || '').includes(V5_PLAY_COUNTS_TABLE);
 
@@ -15,7 +17,7 @@ export function createV5PlayCountsRepo(pool) {
           `INSERT INTO ${V5_PLAY_COUNTS_TABLE} (product_id, game_id, day, subject_id, share_id)
            VALUES ($1, $2, $3::date, $4, $5)
            ON CONFLICT (product_id, game_id, day, subject_id) DO NOTHING
-           RETURNING created_at`,
+           RETURNING created_at, ${QUICK_COMMIT}`,
           [productId, gameId, day, subjectId, shareId || '']
         );
         return { missing: false, created: rows.length === 1, duplicate: rows.length === 0 };

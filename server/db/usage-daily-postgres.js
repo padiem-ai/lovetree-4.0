@@ -1,8 +1,11 @@
 // #2407 2단계: 날짜별 사용량 합계 저장소. 행마다 product_id·day·metric·count만 둔다(개인 정보 없음).
+import { QUICK_COMMIT } from './quick-commit-sql.js';
+
 const UPSERT = `INSERT INTO lovetree_usage_daily (product_id, day, metric, count)
  VALUES ($1, $2, $3, $4)
  ON CONFLICT (product_id, day, metric)
- DO UPDATE SET count = lovetree_usage_daily.count + EXCLUDED.count`;
+ DO UPDATE SET count = lovetree_usage_daily.count + EXCLUDED.count
+ RETURNING ${QUICK_COMMIT}`;
 
 export function createUsageDailyRepo(pool) {
   return {
