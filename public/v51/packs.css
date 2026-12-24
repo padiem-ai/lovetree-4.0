@@ -11,3 +11,4 @@
 /* 크게 볼 때는 모양을 가리지 않는다 */
 #treePage:is(.big,.bigStage,.lpFull) #packEnd{display:none}
 @media(max-width:760px){.pkNext{width:148px}.pkNext b{font-size:15.5px}}
+#packEnd .pkBack{position:relative;flex:none;height:38px;padding:0 15px;border:0;border-radius:19px;background:var(--ink);color:var(--bg,#fff);font-size:15px;font-weight:760;letter-spacing:-.04em}#packEnd .pkBack:after{content:'';position:absolute;inset:-3px 0}

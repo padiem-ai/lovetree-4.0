@@ -80,8 +80,14 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    return projectPublicMomentStats(await communityRepo.momentStats({productId,shareId,momentId,viewerSubjectId,hideAi}));
   },
   async statsForShare({viewerSubjectId=null,shareId}){
-   const {tree,share}=await publicTree(shareId,viewerSubjectId);
-   const momentIds=tree.moments.map(moment=>moment.id).filter(id=>ITEM_ID.test(id));
+   // 볼 수 있는지는 여럿을 한 번에 물을 때와 같은 조건으로 고른다.
+   const [found]=await viewableTrees([shareId],viewerSubjectId);
+   if(!found){
+    // 까닭마다 다른 답(취소 410 · 나만 보기 403 · 차단 404)은 하나씩 볼 때의 판정이 준다. 거기서 막지 않는 것(탈퇴 대기)은 없는 주소와 같게 답한다.
+    await publicTree(shareId,viewerSubjectId);
+    throw new ApiError(404,'share_not_found','공유 주소를 찾을 수 없어요.');
+   }
+   const {tree,share}=found,momentIds=tree.moments.map(moment=>moment.id).filter(id=>ITEM_ID.test(id));
    const hideAi=await hideAiFor(share.subjectId);
    const stats=await communityRepo.momentStatsForIds({productId,shareId,momentIds,viewerSubjectId,hideAi});
    return momentIds.map(momentId=>({momentId,...projectPublicMomentStats(stats.get(momentId))}));

@@ -29,39 +29,28 @@ const ACCOUNT_NO_STORE = { 'cache-control': 'private, no-store', 'x-content-type
 
 // PostgreSQL 기본 풀 10개보다 작게 유지해 로그인·저장이 쓸 연결을 남긴다.
 export const DEFAULT_AFTER_RESPONSE_CONCURRENCY = 2;
-export const DEFAULT_AFTER_RESPONSE_QUEUE_LIMIT = 4;
+// #3135: 답한 뒤에 할 일이 이만큼 밀리면 그때부터는 일을 마친 뒤에 답한다. 버리지 않으면서 줄이 끝없이 늘지 않게 한다.
+export const DEFAULT_AFTER_RESPONSE_QUEUE_LIMIT = 200;
 export const DEFAULT_AFTER_RESPONSE_TIMEOUT_MS = 5_000;
+// 서버를 내릴 때 남은 일을 마저 하는 시간. DB 가 멈춰 있어도 끝없이 기다리지 않는다.
+export const DEFAULT_AFTER_RESPONSE_CLOSE_MS = 8_000;
 
 export function createAfterResponseQueue({
   concurrency = DEFAULT_AFTER_RESPONSE_CONCURRENCY,
   maxQueue = DEFAULT_AFTER_RESPONSE_QUEUE_LIMIT,
   timeoutMs = DEFAULT_AFTER_RESPONSE_TIMEOUT_MS,
+  closeMs = DEFAULT_AFTER_RESPONSE_CLOSE_MS,
   log = console.warn
 } = {}) {
   const runningLimit = Math.max(1, Math.floor(Number(concurrency)) || DEFAULT_AFTER_RESPONSE_CONCURRENCY);
   const waitingLimit = Number.isFinite(Number(maxQueue)) ? Math.max(0, Math.floor(Number(maxQueue))) : DEFAULT_AFTER_RESPONSE_QUEUE_LIMIT;
   const timeLimit = Math.max(1, Math.floor(Number(timeoutMs)) || DEFAULT_AFTER_RESPONSE_TIMEOUT_MS);
-  const queue = [], pending = new Set(), timers = new Map();
-  let active = 0, dropped = 0, droppedTotal = 0, closed = false, overflowTimer = null;
+  const queue = [], timers = new Map(), idle = [];
+  let active = 0, reserved = 0, dropped = 0, closed = false, closing = null;
 
-  function flushOverflow() {
-    if (overflowTimer) clearTimeout(overflowTimer);
-    overflowTimer = null;
-    if (!dropped) return;
-    log(`[lovetree-http] 응답 뒤 작업 ${dropped}개를 실행·대기 상한으로 버렸습니다.`);
-    dropped = 0;
-  }
-  function noteOverflow(count = 1) {
-    dropped += count;
-    droppedTotal += count;
-    if (!dropped || overflowTimer) return;
-    overflowTimer = setTimeout(flushOverflow, 1_000);
-    overflowTimer.unref?.();
-  }
   function schedule() {
-    if (closed) return;
     while (active < runningLimit && queue.length) {
-      const task = queue.shift();
+      const {task, finish} = queue.shift();
       active += 1;
       const controller = new AbortController();
       let deadline;
@@ -78,42 +67,52 @@ export function createAfterResponseQueue({
       const work = Promise.resolve().then(() => task({signal: controller.signal})).catch(() => {
         if (!controller.signal.aborted) log('[lovetree-http] 응답 뒤 작업 실패');
       });
-      const promise = Promise.race([work, timeout]).finally(() => {
+      void Promise.race([work, timeout]).finally(() => {
         clearTimeout(deadline.timer);
         timers.delete(controller);
-        pending.delete(promise);
         active -= 1;
+        finish();
         schedule();
+        if (!active && !queue.length) for (const resolve of idle.splice(0)) resolve();
       });
-      pending.add(promise);
     }
   }
+  // 일이 끝나면 풀리는 약속을 돌려준다. 닫은 뒤에 온 것만 받지 않는다.
   function enqueue(task) {
-    if (closed || active + queue.length >= runningLimit + waitingLimit) {
-      noteOverflow();
-      return false;
-    }
-    queue.push(task);
+    if (closed) { dropped += 1; return Promise.resolve(); }
+    const done = new Promise(finish => { queue.push({task, finish}); });
     schedule();
-    return true;
+    return done;
   }
-  async function close() {
-    if (!closed) {
-      closed = true;
-      noteOverflow(queue.length);
-      queue.length = 0;
-      for (const [controller, deadline] of timers) {
-        clearTimeout(deadline.timer);
-        controller.abort();
-        deadline.finish();
+  // 답한 뒤에 할 자리를 답하기 전에 맡는다. 자리가 없으면 null 이고, 부른 쪽은 enqueue 를 기다린 뒤에 답한다.
+  function reserve() {
+    if (active + queue.length + reserved >= runningLimit + waitingLimit) return null;
+    reserved += 1;
+    let held = true;
+    const release = () => { if (held) { held = false; reserved -= 1; return true; } return false; };
+    return { release, start: task => { if (release()) void enqueue(task); } };
+  }
+  async function finishAll() {
+    if (active || queue.length) {
+      let timer;
+      const late = new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, closeMs), true); });
+      const expired = await Promise.race([new Promise(resolve => { idle.push(resolve); }), late]);
+      clearTimeout(timer);
+      if (expired) {
+        const left = queue.splice(0);
+        dropped += left.length + active;
+        log(`[lovetree-http] 서버를 내리는 동안 응답 뒤 작업 ${left.length + active}개를 마치지 못했습니다.`);
+        for (const {finish} of left) finish();
+        const stopped = active ? new Promise(resolve => { idle.push(resolve); }) : null;
+        for (const [controller, deadline] of timers) { controller.abort(); deadline.finish(); }
+        await stopped;
       }
-      flushOverflow();
     }
-    await Promise.allSettled([...pending]);
+    closed = true;
   }
   return {
-    enqueue, close,
-    stats: () => ({ runningLimit, waitingLimit, timeoutMs: timeLimit, active, queued: queue.length, dropped: droppedTotal, closed })
+    enqueue, reserve, close: () => (closing ??= finishAll()),
+    stats: () => ({ runningLimit, waitingLimit, timeoutMs: timeLimit, active, queued: queue.length, reserved, dropped, closed })
   };
 }
 
@@ -352,12 +351,14 @@ export function createNodeHandler(requestHandler, {
   afterResponseConcurrency = DEFAULT_AFTER_RESPONSE_CONCURRENCY,
   afterResponseQueueLimit = DEFAULT_AFTER_RESPONSE_QUEUE_LIMIT,
   afterResponseTimeoutMs = DEFAULT_AFTER_RESPONSE_TIMEOUT_MS,
+  afterResponseCloseMs = DEFAULT_AFTER_RESPONSE_CLOSE_MS,
   afterResponseLog = console.warn
 } = {}) {
   const afterResponseQueue = createAfterResponseQueue({
     concurrency: afterResponseConcurrency,
     maxQueue: afterResponseQueueLimit,
     timeoutMs: afterResponseTimeoutMs,
+    closeMs: afterResponseCloseMs,
     log: afterResponseLog
   });
   async function nodeHandler(req, res) {
@@ -433,6 +434,22 @@ export function createNodeHandler(requestHandler, {
       ]);
     } finally { clearTimeout(deadline); }
     if (res.destroyed || res.writableEnded) return;
+    // 요청별 뒤처리는 200과 304 모두 응답을 내보낸 뒤 실행한다. 많이 밀렸으면 마친 뒤에 답한다(버리지 않는다).
+    if (!result.stream && typeof result.afterResponse === 'function') {
+      const place = afterResponseQueue.reserve();
+      if (place) {
+        res.once('finish', () => { place.start(result.afterResponse); });
+        res.once('close', place.release); // 답을 다 받지 못하고 끊긴 요청은 세지 않는다.
+      } else {
+        let late;
+        await Promise.race([
+          afterResponseQueue.enqueue(result.afterResponse),
+          new Promise(resolve => { late = setTimeout(resolve, Math.max(0, budgetMs - (Date.now() - startedAt))); late.unref?.(); })
+        ]);
+        clearTimeout(late);
+        if (res.destroyed || res.writableEnded) return;
+      }
+    }
     res.writeHead(result.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...(result.headers ?? {}) });
     // #2380: SSE 스트림은 다 모으지 않고 조각이 오는 대로 흘려보낸다. 받는 쪽이 끊기면 업스트림도 함께 끊는다.
     if (result.stream) {
@@ -453,10 +470,6 @@ export function createNodeHandler(requestHandler, {
         if (!res.writableEnded && !res.destroyed) res.end();
       }
       return;
-    }
-    // 요청별 뒤처리는 200과 304 모두 응답을 내보낸 뒤 실행한다.
-    if (typeof result.afterResponse === 'function') {
-      res.once('finish', () => { afterResponseQueue.enqueue(result.afterResponse); });
     }
     res.end(result.binary ?? result.serializedJson ?? JSON.stringify(result.body));
     // 응답은 이미 나갔다 — 뒤처리는 요청을 막지 않는다.

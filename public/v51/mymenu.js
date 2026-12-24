@@ -44,7 +44,7 @@ const Mine=(()=>{
  const sentBooks=()=>book().then(x=>x?.books||[]),dropBook=id=>book('/'+encodeURIComponent(id),'DELETE').catch(e=>{if(e.status!==404)throw e});
  const finger=()=>{const b=li(say('mine51_finger','gd_open'),'',away(()=>Guide51.open()));b.classList.add('mnGuide');return b};
  const ask=(arrow=true)=>{const b=li(T('hb_ask'),'',()=>{shut();MyData.openFeedback(go)});b.dataset.ask='';if(!arrow)b.lastChild.remove();return b};
- const again=()=>{const b=li(T('tourAgain'),'',()=>{for(const k of ['guide51','tip.ball','brandHintSeen'])storeLocal(k,'');b.lastChild.textContent=T('mine51_again')});b.classList.add('mnAgain');return b};
+ const again=()=>{const b=li(T('tourAgain'),'',()=>{try{for(const k of Object.keys(localStorage))if(/^lt72\.(how|tip|walk)\.|^lt72\.pal2\.(?!rest$)|^lt72\.brandHintSeen$/.test(k))localStorage.removeItem(k)}catch{}b.lastChild.textContent=T('mine51_again')});b.classList.add('mnAgain');return b};
  // 디자인에 없는 우리 기능은 설정 맨 아래 한 묶음에 모은다(확인받은 것, docs/design-51.md).
  function rest(){
   const to41=el('a','mnLi'),to5=el('a','mnLi'),c=card();c.classList.add('mnMore');
@@ -94,7 +94,7 @@ const Mine=(()=>{
    const news=readLocal('news')==='daily'?'daily':'now';
    return [...g(T('setOpen'),pick(T('setNewTree'),seg(T('setNewTree'),[['0',T('onlyMe')],['1',T('setAll')]],readLocal('newOpen')==='1'?'1':'0',k=>storeLocal('newOpen',k)))),
     ...g(T('setPlay'),sw(T('setAuto'),readLocal('auto')!=='0',auto),sw(T('setFlow'),readLocal('flow')!=='0',v=>{storeLocal('flow',v?'1':'0');flow()}),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),
-      sw(T('mine51_sound'),Volume.now>0,loud),sw(T('mine51_walk'),!globalThis.Limo51?.resting(),v=>globalThis.Limo51?.sit(!v)),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()})),
+      sw(T('mine51_sound'),Volume.now>0,loud),sw(T('mine51_walk'),!Pal51.resting&&!Limo51.resting(),v=>{Pal51.rest(!v);Limo51.sit(!v)}),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()})),
     ...g(T('alerts'),pick(T('setWhen'),seg(T('setWhen'),[['now',T('rightAway')],['daily',T('onceADay')]],news,k=>{storeLocal('news',k);News.look()})),
       ...KINDS.map(([k,t])=>sw(T(t),!offs().includes(k),v=>{storeLocal('newsOff',JSON.stringify(v?offs().filter(x=>x!==k):[...offs(),k]));News.look()}))),
     ...g(T('sf_title'),li(T('sfBlockedTitle'),'','blocks'),li(T('sentLinks'),'','sent')),

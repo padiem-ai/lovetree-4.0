@@ -31,8 +31,11 @@ test('#3213 19 · 20 내 메뉴와 설정: 디자인의 차례, 화면 친구는
   assert.equal(await p.locator('#mine .mnPick', { hasText: '새 트리' }).locator('[aria-pressed=true]').textContent(), '나만 보기', '처음 값');
   const flips = ['이어 보기', '흐르는 댓글', '영상 소리', '안내 리모네가 돌아다니게', '마음'], was = {};
   for (const n of flips) { was[n] = await isOn(p, n); await sw(p, n).click(); assert.equal(await isOn(p, n), !was[n], n); }
-  assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.flow, Volume.now, Limo51.resting()]), ['off', 0, true], '바로 바뀐다');
+  assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.flow, Volume.now, Limo51.resting(), Pal51.resting]), ['off', 0, true, true], '바로 바뀐다');
   await go(dev); await open(p, 'set'); for (const n of flips) assert.equal(await isOn(p, n), !was[n], n + ': 새로 고쳐도 남는다');
+  // 사용법 다시 보기: 본 안내의 표시만 걷고 쉬게 한 것은 그대로다
+  await p.evaluate(() => { localStorage.setItem('lt72.how.tree', '1'); localStorage.setItem('lt72.tip.feel', '1'); }); await p.locator('#mine .mnAgain').click(); assert.match(await p.locator('#mine .mnAgain').innerText(), /켰어요/);
+  assert.deepEqual(await p.evaluate(() => ['how.tree', 'tip.feel', 'pal2.rest'].map((k) => localStorage.getItem('lt72.' + k))), [null, null, '1']);
   await sw(p, '영상 소리').click(); assert.equal(await p.evaluate(() => Volume.now), 100, '끄기 전 크기로 돌아온다');
   await p.locator('#mine .mnX').click();
   // 트리를 보는 중에 바꾸면 그 화면의 이어 보기도 바로 바뀐다

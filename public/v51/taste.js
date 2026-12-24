@@ -156,7 +156,7 @@ const Taste=(()=>{
   const n=count(),s=saved(),mine=new Set(Store.trees.flatMap(t=>t.moments.map(m=>m.id))),list=[],open=(all||[]).flatMap(t=>t.moments.filter(m=>!m.out&&!forgets(m,t)).map(m=>({m,t})));
   pool=open.filter(x=>!x.t.shelf);
   if(all)for(const k of keys(n)){
-   const had=new Set(mine),per=new Map(),fit=open.filter(x=>fits(k,x.m,x.t)),trees=k[0]==='p'?[...new Set(fit.filter(x=>!x.t.shelf).map(x=>x.t))]:[];
+   const had=new Set(mine),per=new Map(),fit=open.filter(x=>fits(k,x.m,x.t)),trees=k[0]==='p'?[...new Set(fit.map(x=>x.t))]:[];
    const ms=fit.sort((a,b)=>(b.m.likes||0)-(a.m.likes||0)).filter(x=>{const w=x.t.who||x.t.key,c=per.get(w)||0;if(c>2||had.has(x.m.id))return false;had.add(x.m.id);per.set(w,c+1);return true});
    if(ms.length>2||k[0]==='p'&&ms.length||s.on.includes(k))list.push({k,ms,trees})
   }
@@ -167,7 +167,7 @@ const Taste=(()=>{
    chips.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===now)));
    title.textContent=T(by?'hm_likeTrees':'hm_likeMoments',{x:name(now)});
    why.textContent=c.ms.length?n.get(now)?T('taste_whyN',{n:n.get(now)}):T('taste_why'):T('taste_none');why.hidden=false;
-   rail.replaceChildren(...(by?c.trees.slice(0,24).map(t=>Home.treeCard(t,{m:t.moments.find(m=>!m.out&&fits(now,m,t))})):c.ms.length?c.ms.slice(0,15).map(x=>Home.momentCard(x.t,x.m)):[button('tasteNone','+ '+T('taste_first'),()=>Composer.open())]));rail.scrollLeft=0
+   rail.replaceChildren(...(by?c.trees.slice(0,24).map(t=>{const b=Home.treeCard(t,{m:t.moments.find(m=>!m.out&&fits(now,m,t))});if(t.shelf)b.querySelector('.vPic').after(el('em','pickTag',T('lovetreePick')));return b}):c.ms.length?c.ms.slice(0,15).map(x=>Home.momentCard(x.t,x.m)):[button('tasteNone','+ '+T('taste_first'),()=>Composer.open())]));rail.scrollLeft=0
   };
   chips.replaceChildren(...list.map(({k})=>{const b=button('',name(k),()=>show(k));b.dataset.k=k;return b}));show(now)
  }

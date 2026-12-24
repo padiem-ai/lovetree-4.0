@@ -45,6 +45,7 @@ on:
       - 'tests/v5-server-browser-2840-door.test.mjs'
       - 'tests/v5-server-browser-2840-playlist.test.mjs'
       - 'tests/v5-server-browser-2840-rank.test.mjs'
+      - 'tests/v5-server-browser-2840-browse51.test.mjs'
       - 'tests/v5-server-browser-2840-order.test.mjs'
       - 'tests/v5-server-browser-2840-tidy.test.mjs'
       - 'tests/v5-server-browser-2840-care.test.mjs'
@@ -79,6 +80,7 @@ on:
       - 'tests/v5-server-browser-2840-aihub.test.mjs'
       - 'tests/v5-server-browser-2840-aihub-b.test.mjs'
       - 'tests/v5-server-browser-2840-maker.test.mjs'
+      - 'tests/v5-server-browser-2840-plays51.test.mjs'
       - 'tests/v5-server-browser-2840-frame.test.mjs'
       - 'tests/v5-server-browser-2840-find.test.mjs'
       - 'tests/v5-server-browser-2840-plays.test.mjs'
@@ -387,7 +389,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-order.test.mjs tests/v5-server-browser-2840-packs.test.mjs tests/v5-server-browser-2840-limofind.test.mjs tests/v5-server-browser-2840-frame.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-order.test.mjs tests/v5-server-browser-2840-packs.test.mjs tests/v5-server-browser-2840-limofind.test.mjs tests/v5-server-browser-2840-browse51.test.mjs tests/v5-server-browser-2840-frame.test.mjs
           echo "러브트리 5 서버 연결 화면 7 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-h:
@@ -681,5 +683,5 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-story.test.mjs tests/v5-server-browser-2840-tree.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-story.test.mjs tests/v5-server-browser-2840-tree.test.mjs tests/v5-server-browser-2840-plays51.test.mjs
           echo "러브트리 5 서버 연결 화면 14 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"

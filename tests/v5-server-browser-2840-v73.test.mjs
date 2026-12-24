@@ -364,8 +364,8 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
     const key = await p.evaluate(async ({ name, moments }) => (await account.save({ name, skin: 'wall', moments })).key, { name: '벽 겹침 ' + label, moments: makeMoments(7, { prefix: 'wf' + label, vertical: 2 }) });
     await p.evaluate(({ key, n }) => { try { const all = JSON.parse(localStorage.getItem('lt72.grown') || '{}'); all[key] = Math.max(all[key] || 0, n); localStorage.setItem('lt72.grown', JSON.stringify(all)); } catch { } }, { key, n: 7 });
     await p.goto(server.origin + '/v51/tree?t=' + encodeURIComponent(key), { waitUntil: 'load' });
-    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').lime, null, { timeout: 20000 });
-    await p.waitForTimeout(350);
+    await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && !!document.getElementById('treeShape').lime && !!globalThis.Pal51?.layer?.isConnected, null, { timeout: 20000 });
+    await p.waitForTimeout(900);
     const clickGear = () => p.evaluate(() => document.getElementById('treeShape').querySelector('.limeBox').shadowRoot.querySelector('.wtOpen').click());
     const readInfo = (tag) => p.evaluate(({ tag }) => {
       const root = document.getElementById('treeShape').querySelector('.limeBox').shadowRoot;
@@ -373,7 +373,7 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
       const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
       const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
       const ov = (a, b) => a && b ? Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t)) : 0;
-      const open = root.querySelector('.wtOpen'), pal = root.querySelector('.wtPal'), wb = root.querySelector('.wtBox'), sel = root.querySelector('.node.selected .media'), slot = root.querySelector('.slot'), frame = slot?.querySelector('iframe'), img = sel?.querySelector('img');
+      const open = root.querySelector('.wtOpen'), pal = Pal51.layer?.hidden ? null : Pal51.layer?.querySelector('.palMe'), wb = root.querySelector('.wtBox'), sel = root.querySelector('.node.selected .media'), slot = root.querySelector('.slot'), frame = slot?.querySelector('iframe'), img = sel?.querySelector('img');
       const player = shown(frame) ? frame : shown(slot) ? slot : null;
       const cr = box(area), or = box(open), pr = shown(pal) ? box(pal) : null, br = shown(wb) ? box(wb) : null, selr = box(sel), pl = box(player), ir = shown(img) ? box(img) : null;
       const ps = (window.__yt?.players || []).filter((x) => !x.destroyed);
@@ -398,23 +398,23 @@ test('#3063 v7.3 5.1 영상 벽: 설정 판·⚙·안내 친구가 재생기와 
     };
     // 작은 보기: 닫힘·열림에서 ⚙·안내 친구·설정 판이 고른 카드(재생기 자리)와 겹치지 않는다.
     let x = await readInfo('small-closed');
-    assert.deepEqual([x.box === null, x.openSel, x.palSel], [true, 0, 0], label + ' 작은 닫힘: ⚙·안내 친구 겹침 0');
+    assert.deepEqual([x.box === null, x.openSel, x.palPlayer], [true, 0, 0], label + ' 작은 닫힘: ⚙·안내 친구 겹침 0');
     assert.ok(x.pal, label + ' 작은 닫힘: 안내 친구가 보인다');
     await clickGear(); await p.waitForTimeout(220);
     x = await readInfo('small-open');
-    assert.deepEqual([x.openSel, x.palSel, x.boxSel, x.boxOpenOver, x.boxInside], [0, 0, 0, 0, true], label + ' 작은 열림: 설정 판·⚙·안내 친구 겹침 0');
+    assert.deepEqual([x.openSel, x.palPlayer, x.boxSel, x.boxOpenOver, x.boxInside], [0, 0, 0, 0, true], label + ' 작은 열림: 설정 판·⚙·안내 친구 겹침 0');
     assert.ok(x.box, label + ' 작은 열림: 설정 판이 보인다');
     labelsOk(x, label + ' 작은 열림');
     await clickGear(); await p.waitForTimeout(180);
     x = await readInfo('small-reclosed');
-    assert.deepEqual([x.box === null, x.openSel, x.palSel], [true, 0, 0], label + ' 작은 닫힘 다시: 겹침 0');
+    assert.deepEqual([x.box === null, x.openSel, x.palPlayer], [true, 0, 0], label + ' 작은 닫힘 다시: 겹침 0');
     // 세로 영상 + 작은 보기
     const vertKey = await p.evaluate(() => TreePage.tree.moments[2].momentKey);
     await p.evaluate((k) => TreePage.show(k), vertKey);
     await until(p, () => TreePage.at === 2, null, label + ' 세로 순간', 4000);
     await p.waitForTimeout(700);
     x = await readInfo('small-vert-closed');
-    assert.deepEqual([x.openSel, x.palSel], [0, 0], label + ' 세로 작은 닫힘: 겹침 0');
+    assert.deepEqual([x.openSel, x.palPlayer], [0, 0], label + ' 세로 작은 닫힘: 겹침 0');
     await clickGear(); await p.waitForTimeout(220);
     x = await readInfo('small-vert-open');
     assert.deepEqual([x.openSel, x.boxSel, x.boxOpenOver, x.boxInside], [0, 0, 0, true], label + ' 세로 작은 열림: 겹침 0');

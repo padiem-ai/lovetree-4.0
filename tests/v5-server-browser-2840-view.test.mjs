@@ -855,7 +855,8 @@ test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열다섯, 적힌
   // 1) 글에 적은 단추가 실제 화면에 있다
   await me.go('/v51/'); await up(); let seen = await labels();
   await open(); seen.push(...await labels()); await mine.locator('[data-to=set]').click(); seen.push(...await labels()); await mine.locator('.mnX').click();
-  await me.go('/v51/moments'); await up(); await p.locator('#moments button', { hasText: '팔로우' }).first().waitFor(); seen.push(...await labels());
+  await me.go('/v51/moments'); await up(); await p.locator('#moments .siftSort button').first().waitFor(); seen.push(...await labels());
+  await me.go('/v51/lovees'); await up(); await p.locator('#loveesPage button', { hasText: '팔로우' }).first().waitFor(); seen.push(...await labels());
   const key = await saveTree(me, { memo: '첫 메모' }); await me.go('/v51/tree?t=' + key); await up(); await p.locator('#seeShape').waitFor(); seen.push(...await labels());
   await p.locator('#treePage button', { hasText: /^공유$/ }).first().click(); await p.locator('#share[open]').waitFor(); seen.push(...await labels()); await p.keyboard.press('Escape');
   await me.go('/v51/'); await up(); await p.locator('#menu [data-do=add]').click(); await p.locator('#bringAdd').waitFor(); seen.push(...await labels());

@@ -1379,7 +1379,7 @@ test('#3075 러비 목록: /v5/·/v51/ 모두 불러오는 중 표시를 먼저 
   assert.equal(mid.compEnded, false, '5.1: 다시 그려도 한글 조합이 끊기지 않는다');
   // 찾기 글을 지우고 팔로우를 누른 뒤, 늦게 오는 대문 목록으로 다시 그려져도 누른 상태가 남는다.
   await q.evaluate(() => { const i = document.getElementById('lvWords'); i.value = ''; i.setSelectionRange(0, 0); i.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' })); });
-  await q.waitForFunction(() => document.querySelectorAll('#lvBody .loveeCard2').length >= 2, null, { timeout: 6000, polling: 'raf' });
+  await q.waitForFunction(() => document.querySelectorAll('#lvBody .lvOne').length >= 2, null, { timeout: 6000, polling: 'raf' });
   await q.locator('#lvBody .cardFollow[data-who="tester_b"]').click();
   await q.waitForFunction(() => document.querySelector('#lvBody .cardFollow[data-who="tester_b"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 6000 });
   for (let i = 0; i < 140 && !(seenResp.people && seenResp.moments); i += 1) await q.waitForTimeout(50);
@@ -1387,7 +1387,7 @@ test('#3075 러비 목록: /v5/·/v51/ 모두 불러오는 중 표시를 먼저 
   const after = await q.evaluate(() => ({
     pressed: document.querySelector('#lvBody .cardFollow[data-who="tester_b"]')?.getAttribute('aria-pressed'),
     rail: [...document.querySelectorAll('#lvFollowing .rail .lfDot')].map((x) => x.textContent.trim()),
-    cards: [...document.querySelectorAll('#lvBody .loveeCard2 b')].map((x) => x.textContent)
+    cards: [...document.querySelectorAll('#lvBody .lvName')].map((x) => x.textContent)
   }));
   assert.equal(after.pressed, 'true', '5.1: 늦게 온 목록으로 다시 그려도 누른 팔로우가 남는다');
   assert.ok(after.rail.some((t) => t.includes('tester_b')), '5.1: 팔로우한 러비 줄에도 남는다 — ' + JSON.stringify(after.rail));
@@ -1785,10 +1785,10 @@ test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검�
       pics: cards.filter((c) => (c.querySelector('.vPic img')?.getAttribute('src') || '').includes('i.ytimg.com')).length,
       bars: cards.filter((c) => !!c.querySelector('.mBar')).length,
       lines: cards.map((c) => c.querySelector('strong')?.textContent || ''), trees: cards.map((c) => c.querySelector('small')?.textContent || ''),
-      sorts: [...document.querySelectorAll('#mmChips .mmSort button')].map((b) => ({ t: b.textContent, pressed: b.getAttribute('aria-pressed') })),
+      sorts: [...document.querySelectorAll('#mmChips .siftSort button')].map((b) => ({ t: b.textContent, pressed: b.getAttribute('aria-pressed') })),
       random: vis(document.getElementById('mmRandom')) && !document.getElementById('mmRandom').disabled, follow: vis(document.getElementById('mmWho')),
       search: vis(document.getElementById('mmFind')), placeholder: document.getElementById('mmFind')?.placeholder || '', ariaLabel: document.getElementById('mmFind')?.getAttribute('aria-label') || '',
-      lang: document.querySelector('#mmChips .mmSort')?.getAttribute('aria-label') || '',
+      lang: document.querySelector('#mmChips .siftSort')?.getAttribute('aria-label') || '',
       overflow: document.documentElement.scrollWidth - innerWidth, pageOverflow: document.getElementById('moments').scrollWidth - document.getElementById('moments').clientWidth,
       cols: getComputedStyle(document.getElementById('mmGrid')).gridTemplateColumns.split(' ').filter(Boolean).length
     };
@@ -1797,16 +1797,16 @@ test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검�
   assert.equal(mm.count, 3, '공개 순간 카드 셋');
   assert.equal(mm.pics, 3, '카드마다 유튜브 썸네일');
   assert.equal(mm.bars, 3, '카드마다 얇은 재생바');
-  assert.deepEqual(mm.lines, ['first moment', 'second moment', 'gamma moment'], '카드 한 줄 = 한마디');
-  assert.deepEqual(mm.trees, ['Moment tree B', 'Moment tree B', 'Moment tree C'], '카드 작은 글 = 트리 이름');
-  assert.deepEqual(mm.sorts.map((s) => s.t), ['인기', '새로', '다시 피어난'], '정렬 셋');
+  // 공감이 같은 순간의 차례는 열 때마다 섞인다(확정 디자인)
+  assert.deepEqual(mm.lines.map((x, i) => x + ' | ' + mm.trees[i]).sort(), ['first moment | Moment tree B', 'gamma moment | Moment tree C', 'second moment | Moment tree B'], '카드 한 줄 = 한마디, 작은 글 = 트리 이름');
+  assert.deepEqual(mm.sorts.map((s) => s.t), ['인기 순위', '새로', '다시 피어난'], '정렬 셋');
   assert.deepEqual(mm.sorts.map((s) => s.pressed), ['true', 'false', 'false'], '기본 인기');
   assert.equal(mm.lang, '정렬', '정렬 묶음 읽기 이름');
   assert.equal(mm.follow, true, '팔로우 거르기 단추');
   assert.equal(mm.random, true, '랜덤 보기 단추');
   assert.equal(mm.search, true, '검색칸');
   assert.equal(mm.placeholder, '검색', '검색칸 안내'); assert.equal(mm.ariaLabel, '검색', '검색칸 읽기 이름');
-  assert.equal(mm.cols, 4, '순간 카드 1366 넷 칸');
+  assert.equal(mm.cols, 5, '순간 카드 1366 다섯 칸(확정 디자인)');
   assert.ok(mm.overflow <= 1 && mm.pageOverflow <= 1, '순간 목록 1366 넘침 0 — ' + JSON.stringify([mm.overflow, mm.pageOverflow]));
   assert.deepEqual(await pressables(p, '#moments'), [], '순간 목록 1366 누름 칸 44px');
   // 검색: 한마디·트리 이름으로 찾고, 없으면 안내 한 줄
@@ -1825,9 +1825,9 @@ test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검�
   await p.locator('#mmWho').click(); await p.locator('.siftMenu .siftItem[data-k="all"]').click();
   await p.waitForFunction(() => document.querySelectorAll('#mmGrid .mCard').length === 3 && document.getElementById('mmWho').textContent === '모두', null, { timeout: 5000 });
   // 정렬 단추: 누르면 눌림 표시가 옮겨 간다
-  await p.locator('#mmChips .mmSort button[data-k="new"]').click();
-  await p.waitForFunction(() => document.querySelector('#mmChips .mmSort button[data-k="new"]').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
-  await p.locator('#mmChips .mmSort button[data-k="hot"]').click();
+  await p.locator('#mmChips .siftSort button[data-k="new"]').click();
+  await p.waitForFunction(() => document.querySelector('#mmChips .siftSort button[data-k="new"]').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+  await p.locator('#mmChips .siftSort button[data-k="hot"]').click();
   // 랜덤 보기 → 릴(차례 표시 = 랜덤 보기) → 목록 단추로 되돌아온다
   await p.locator('#mmRandom').click();
   await p.waitForFunction(() => location.pathname === '/v51/reel' && !document.getElementById('reel').hidden && document.getElementById('rlRange').textContent.trim() === '랜덤 보기', null, { timeout: 15000 });
@@ -1846,17 +1846,17 @@ test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검�
   await p.waitForFunction(() => !document.getElementById('treesPage').hidden && document.querySelectorAll('#trBody .cover').length === 2, null, { timeout: 20000 });
   const trees = await p.evaluate(() => {
     const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
-    const cards = [...document.querySelectorAll('#trBody .cover')];
+    const cards = [...document.querySelectorAll('#trBody div.cover')];
     return {
       path: location.pathname, count: cards.length,
-      names: cards.map((c) => c.querySelector('.vCard strong')?.textContent || ''),
-      subs: cards.map((c) => c.querySelector('.vCard small')?.textContent || ''),
-      piles: cards.filter((c) => !!c.querySelector('.cover > .vCard.pile') && getComputedStyle(c.querySelector('.vPic'), '::before').content !== 'none').length,
-      pics: cards.filter((c) => (c.querySelector('.vPic img')?.getAttribute('src') || '').includes('i.ytimg.com')).length,
-      sorts: [...document.querySelectorAll('#trSort .swap button')].map((b) => ({ t: b.textContent, pressed: b.getAttribute('aria-pressed') })),
-      follows: [...document.querySelectorAll('#trBody .cardFollow')].map((b) => ({ who: b.dataset.who, t: b.textContent, pressed: b.getAttribute('aria-pressed') })),
+      names: cards.map((c) => c.querySelector('strong')?.textContent || ''),
+      subs: cards.map((c) => c.querySelector('.coverFoot .by')?.textContent || ''),
+      piles: cards.filter((c) => !!c.querySelector('.pile')).length,
+      pics: cards.filter((c) => (c.querySelector('button > img')?.getAttribute('src') || '').includes('i.ytimg.com')).length,
+      sorts: [...document.querySelectorAll('#trSort button')].map((b) => ({ t: b.textContent, pressed: b.getAttribute('aria-pressed') })),
+      follows: document.querySelectorAll('#trBody .cardFollow').length,
       search: vis(document.getElementById('trSearch')), placeholder: document.getElementById('trSearch')?.placeholder || '', ariaLabel: document.getElementById('trSearch')?.getAttribute('aria-label') || '',
-      countText: document.getElementById('trCount')?.textContent || '',
+      countText: vis(document.getElementById('trCount')),
       overflow: document.documentElement.scrollWidth - innerWidth, pageOverflow: document.getElementById('treesPage').scrollWidth - document.getElementById('treesPage').clientWidth,
       cols: getComputedStyle(document.getElementById('trBody')).gridTemplateColumns.split(' ').filter(Boolean).length
     };
@@ -1864,29 +1864,26 @@ test('#3063 M2 5.1 목록·릴·트리: 손님 잠금, 순간 카드 목록(검�
   assert.equal(trees.path, '/v51/trees', '트리 목록 주소');
   assert.equal(trees.count, 2, '공개 트리 둘');
   assert.deepEqual(trees.names, ['Moment tree B', 'Moment tree C'], '트리 이름');
-  assert.deepEqual(trees.subs, ['순간 2', '순간 1'], '트리 카드 순간 수');
-  assert.equal(trees.piles, 2, '트리 카드는 겹친 더미 모양');
+  assert.deepEqual(trees.subs, ['tester_b의 트리', 'tester_c의 트리'], '트리 카드의 러비');
+  assert.equal(trees.piles, 0, '표지는 그림 한 장(확정 디자인)');
   assert.equal(trees.pics, 2, '트리 카드 썸네일');
-  assert.deepEqual(trees.sorts.map((s) => s.t), ['인기', '새로', '다시 피어난'], '트리 정렬 셋');
+  assert.deepEqual(trees.sorts.map((s) => s.t), ['인기 순위', '새로', '다시 피어난'], '트리 정렬 셋');
   assert.deepEqual(trees.sorts.map((s) => s.pressed), ['true', 'false', 'false'], '트리 기본 인기');
-  assert.deepEqual(trees.follows.map((f) => f.who), ['tester_b', 'tester_c'], '트리 카드 팔로우 단추');
-  assert.equal(trees.follows[0].pressed, 'true', '이미 팔로우한 러비');
-  assert.equal(trees.follows[0].t, '팔로우 중');
+  assert.equal(trees.follows, 0, '표지에는 팔로우 단추가 없다(확정 디자인)');
   assert.equal(trees.search, true, '트리 검색칸'); assert.equal(trees.placeholder, '검색'); assert.equal(trees.ariaLabel, '검색');
-  assert.equal(trees.countText, '트리 2', '트리 개수');
-  assert.equal(trees.cols, 4, '트리 카드 1366 넷 칸');
+  assert.equal(trees.countText, false, '줄 끝에 수가 없다(확정 디자인)');
+  assert.equal(trees.cols, 5, '트리 카드 1366 다섯 칸(확정 디자인)');
   assert.ok(trees.overflow <= 1 && trees.pageOverflow <= 1, '트리 목록 1366 넘침 0 — ' + JSON.stringify([trees.overflow, trees.pageOverflow]));
   assert.deepEqual(await pressables(p, '#treesPage'), [], '트리 목록 1366 누름 칸 44px');
-  await p.locator('#trSort .swap button[data-k="new"]').click();
-  await p.waitForFunction(() => document.querySelector('#trSort .swap button[data-k="new"]').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
-  await p.locator('#trSort .swap button[data-k="hot"]').click();
+  await p.locator('#trSort button[data-k="new"]').click();
+  await p.waitForFunction(() => document.querySelector('#trSort button[data-k="new"]').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+  await p.locator('#trSort button[data-k="hot"]').click();
   await p.locator('#trSearch').fill('gamma');
   await p.waitForFunction(() => document.querySelectorAll('#trBody .cover').length === 1, null, { timeout: 5000 });
-  assert.deepEqual(await p.locator('#trBody .cover .vCard strong').allTextContents(), ['Moment tree C'], '트리 검색 결과');
-  assert.equal(await p.locator('#trCount').textContent(), '트리 1', '검색 뒤 트리 개수');
+  assert.deepEqual(await p.locator('#trBody div.cover strong').allTextContents(), ['Moment tree C'], '트리 검색 결과');
   await p.locator('#trSearch').fill('zzzz');
   await p.waitForFunction(() => document.getElementById('trNone').hidden === false && document.querySelectorAll('#trBody .cover').length === 0, null, { timeout: 5000 });
-  assert.equal(await p.locator('#trNone').textContent(), '찾은 것이 없어요', '트리 검색 결과 없음 안내');
+  assert.equal(await p.locator('#trNone').textContent(), '트리가 없어요', '트리 검색 결과 없음 안내');
   await p.locator('#trSearch').fill('');
   await p.waitForFunction(() => document.querySelectorAll('#trBody .cover').length === 2, null, { timeout: 5000 });
   // 390: 넘침 0 · 누름 칸 44px · 두 칸

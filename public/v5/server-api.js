@@ -785,6 +785,8 @@ const ServerApi=(()=>{
   // 각 트리의 순간은 공개 순간 목록에서 채운다(주인이 공개하고 소개를 켠 트리의 순간만 서버가 준다).
   // 사람 목록이 없는 서버면 공개 순간만으로 같은 링크끼리 묶는다.
   const trees=new Map();
+  // 공개 목록은 방향을 적지 않는다. 쇼츠 주소이거나 서버가 세로 그림(oar)을 고른 순간이 세로다.
+  const tallOf=it=>/\/shorts\//.test(it.url||'')||/\/oar[^/]*$/.test(it.thumbnail||'');
   const take=got=>{
    for(const it of Array.isArray(got?.items)?got.items:[]){
     if(!SHARE.test(it?.shareId||''))continue;
@@ -798,7 +800,7 @@ const ServerApi=(()=>{
     const tree=trees.get(it.shareId);
     if(!tree.moments.some(m=>m.momentKey===String(it.id))){
      const keywords=Array.isArray(it.keywords)?it.keywords.filter(x=>typeof x==='string').slice(0,12):[];
-     if(videoId){tree.moments.push({momentKey:String(it.id),id:videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:true,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,keywords});continue}
+     if(videoId){tree.moments.push({momentKey:String(it.id),id:videoId,start,hit:start,end,whole,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:!FIVE_ONE()||tallOf(it),videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,keywords,...(FIVE_ONE()?{at:Date.parse(it.createdAt||'')||0}:{})});continue}
      // #3115: 공개 목록에 유튜브가 아닌 순간이 오면 종류·주소·그림을 그대로 살려 카드에 싣는다(주소가 비면 글 순간으로).
      const raw=typeof it.url==='string'?it.url.trim():'';
      const safe=raw&&/^https?:\/\//i.test(raw)&&new URL(raw,'https://lovetree.invalid').pathname.startsWith('/api/media/')===false?raw:'';
@@ -809,7 +811,9 @@ const ServerApi=(()=>{
    }
   };
   // #3063 옛 서버(사람 목록 길 없음, 404)만 null 로 두고, 그 밖의 실패는 목록 화면이 정직하게 알리도록 그대로 올린다.
-  const [people,feed]=await Promise.all([http('/api/community/people?limit=12').catch(e=>{if(e.status===404)return null;throw e}),http('/api/public/moments?limit=30')]);
+  // #3213 24-1: 5.1 의 목록에는 가로로 담은 순간도 나온다. 5 가 부르는 값은 그대로다(세로만).
+  const all=FIVE_ONE()?'&orientation=all':'';
+  const [people,feed]=await Promise.all([http('/api/community/people?limit=12').catch(e=>{if(e.status===404)return null;throw e}),http('/api/public/moments?limit=30'+all)]);
   take(feed);
   const cards=Array.isArray(people?.items)?people.items.filter(p=>SHARE.test(p?.card?.shareId||'')):null;
   const follows=await followList().catch(()=>[]);
@@ -818,7 +822,7 @@ const ServerApi=(()=>{
    out.push(...trees.values());
   }else{
    // 사람 카드의 트리가 공개 순간 목록에 아직 없으면 그 트리의 순간만 따로 묻는다.
-   await Promise.all(cards.filter(p=>!trees.has(p.card.shareId)).map(p=>treeMoments(p.card.shareId).then(take,()=>null)));
+   await Promise.all(cards.filter(p=>!trees.has(p.card.shareId)).map(p=>treeMoments(p.card.shareId,FIVE_ONE()?{orientation:'all'}:{}).then(take,()=>null)));
    for(const p of cards){
     const tree=trees.get(p.card.shareId);
     if(!tree||!tree.moments.length)continue;
