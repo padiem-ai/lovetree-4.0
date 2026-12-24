@@ -1,6 +1,6 @@
 'use strict';
 // #3063: 거르는 줄(디자인 v7.3 sift.js). 순간 · 트리 · 러비가 같은 자리에서 같은 모양을 쓴다.
-//   첫 줄 = 순서 · 찾기 · 큰 단추, 둘째 줄 = 거르는 것(모두 · 나라 · 기간)과 보는 모양, 셋째 줄 = 지금 고른 기준 한 줄.
+//   첫 줄 = 순서 · 찾기 · 큰 단추, 둘째 줄 = 거르는 것(모두 · 나라 · 기간)과 보는 모양, 셋째 줄 = 지금 고른 기준 한 줄. 모양과 글은 확정 디자인 v7.12 의 sift.js · sift.css 그대로다(#3213).
 // 창은 열면 초점이 안으로, 닫으면 연 단추로 간다(lang.js 의 Reach).
 const Sift=(()=>{
  const {el,button}=LT;let shut=null;
@@ -25,8 +25,8 @@ const Sift=(()=>{
    Reach.row(m,'.siftItem');Reach.small(m,b,close,first?.()||m.querySelector('[aria-pressed=true]'))
  }
  const item=(k,name,desc,on,go)=>{const x=button('siftItem','',go);x.dataset.k=k;x.setAttribute('aria-pressed',String(on));x.append(el('b','',name));if(desc)x.append(el('small','',desc));return x};
- function drop(label,rows,now,set){
-   const b=button('siftDrop','',()=>pop(b,label,(m,done)=>{m.append(...rows.map(([k,name,desc])=>item(k,name,desc,k===now(),()=>{done();set(k);paint()})))}));
+ function drop(label,rows,now,set,cls=''){
+   const b=button('siftDrop'+(cls?' '+cls:''),'',()=>pop(b,label,(m,done)=>{m.append(...rows.map(([k,name,desc])=>item(k,name,desc,k===now(),()=>{done();set(k);paint()})))}));
    const paint=()=>{const i=Math.max(0,rows.findIndex(r=>r[0]===now()));b.replaceChildren(el('span','',rows[i][1]));b.classList.toggle('on',i>0);b.ariaLabel=label+': '+rows[i][1]};
    b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');paint();b.paint=paint;return b
  }
@@ -49,20 +49,25 @@ const Sift=(()=>{
    const paint=()=>{const c=now();b.replaceChildren(el('span','',c?name(c):every()));b.classList.toggle('on',!!c);b.ariaLabel=T('country')+': '+b.textContent};
    b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');paint();b.paint=paint;return b
  }
- // host: 순서 단추를 둘 자리(없으면 새로 만든다). side: 보는 모양. count: 개수 글
- function bar({sorts,now,set,host=null,cls='',form,go,drops=[],side,count}){
-   const w=el('div','sift'),top=el('div','siftTop'),low=el('div','siftLow'),foot=el('div','siftFoot'),line=el('p','siftSay'),s=el('span','swap siftSort'+(cls?' '+cls:'')),l=el('span','siftDrops');
-   s.setAttribute('role','group');s.setAttribute('aria-label',T('sortLabel'));
+ // id: 순서 단추 묶음의 이름. side: 보는 모양
+ function bar({sorts,now,set,id='',form,go,drops=[],side}){
+   const w=el('div','sift'),top=el('div','siftTop'),low=el('div','siftLow'),line=el('p','siftSay'),s=el('span','siftSort'),l=el('span','siftDrops');
+   if(id)s.id=id;s.setAttribute('role','group');s.setAttribute('aria-label',T('sortLabel'));
    s.append(...sorts.map(([k,t])=>{const b=button('',t,()=>{close();if(now()===k)return;set(k);paint()});b.dataset.k=k;return b}));
    const paint=()=>s.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===now())));paint();
-   if(host){host.classList.add('siftHost');host.replaceChildren(s)}
    if(form)form.classList.add('siftFind');
-   top.append(...[host||s,form,go].filter(Boolean));l.append(...drops);low.append(...[drops.length?l:null,side].filter(Boolean));low.hidden=!low.children.length;
-   foot.append(...[line,count].filter(Boolean));w.append(top,low,foot);
+   top.append(...[s,form,go].filter(Boolean));l.append(...drops);low.append(...[drops.length?l:null,side].filter(Boolean));low.hidden=!low.children.length;w.append(top,low,line);
    return {node:w,paint,tell(text){line.textContent=text||'';line.hidden=!text}}
  }
  // 앞의 셋: 받은 수가 있는 것만 큰 차례로 골라 맨 앞에 세우고 1 · 2 · 3 을 붙인다.
  const front=(rows,score)=>{const top=rows.filter(x=>score(x)>0).sort((a,b)=>score(b)-score(a)).slice(0,3);return {rows:[...top,...rows.filter(x=>!top.includes(x))],n:top.length}};
  const pin=(node,i,n)=>{if(i<n){node.classList.add('rk3');const b=el('b','rkN',String(i+1));b.dataset.n=i+1;node.append(b)}return node};
- return {say,num,drop,lands,bar,close,front,pin}
+ // 기간: 서버의 순위 길이 세는 셋. 길이 없는 옛 서버면 기간을 보이지 않는다.
+ const spans=()=>[['all',T('allTime')],['week',T('thisWeek')],['today',T('today')]];
+ // 긴 목록은 한 쪽씩: 첫 쪽만 먼저 그리고 [더 보기]를 누르면 다음 쪽이 이어진다. keep: 다시 그릴 때 이미 펼쳐 둔 만큼
+ function pages(list,draw,size,keep=null){
+   let n=0;const box=document.createDocumentFragment(),more=button('line brMore',T('showMore'),()=>{const at=n,held=document.activeElement===more;n+=at?size:Math.max(size,keep?.n||0);const add=list.slice(at,n).map((x,i)=>draw(x,at+i));more.before(...add);more.hidden=n>=list.length;if(keep)keep.n=Math.min(n,list.length);if(at&&held&&more.hidden)(add[0]?.matches?.('button')?add[0]:add[0]?.querySelector('button'))?.focus({preventScroll:true})});
+   box.append(more);more.click();return box
+ }
+ return {say,num,drop,lands,bar,close,front,pin,spans,pages}
 })();
