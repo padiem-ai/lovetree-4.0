@@ -82,7 +82,7 @@ test('#3213 78 전에 쓰던 놀이 주소가 그대로 열린다: 대문의 편
     await g.go(base + '?p=laugh-bts'); await box(p).locator('.pkHello').waitFor();
     await g.go(base + '?g=cup'); await box(p).locator('.pkGrid').waitFor(); assert.equal(await box(p).locator('#dialogTitle').innerText(), '취향 월드컵');
     await g.go(base + '?who=bts'); await box(p).locator('.pkGrid').waitFor(); assert.match(await box(p).locator('#dialogTitle').innerText(), /방탄소년단/);
-    await g.go(base + '?play=laugh'); await until(p, () => /1 \/ /.test(document.getElementById('arcade').shadowRoot?.querySelector('.roundMeta')?.textContent || ''));
+    await g.go(base + '?play=laugh'); await until(p, () => /1 \/ /.test(document.getElementById('arcade').shadowRoot?.querySelector('.bar .count')?.textContent || ''));
     assert.equal(await p.evaluate(() => location.pathname), base, base + ': 주소는 그대로');
   }
   await g.go('/v51/door'); await up(p); assert.equal(await p.evaluate(() => !document.getElementById('door').hidden && document.getElementById('plays').hidden), true, '대문 주소는 대문');
