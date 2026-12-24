@@ -9,7 +9,7 @@ const SCREEN = {
   home: ['#likes button', '#likesEdit', '#laneKeep .rail>*', '#laneForYou .cardGrid>*', '#menu .add'],
   moments: ['#moments .siftSort', '#mmWho', '#mmLand', '#mmGrid .vCard', '#mmRandom'],
   trees: ['#treesPage .siftSort', '#trBody .trStar', '#trWho', '#treesPage .siftLooks', '#trBody .vCard'],
-  lovees: ['#lvBody .lvStrip button', '#lvBody .loveeHead', '#lvBody .cardFollow'],
+  lovees: ['#lvBody .lvStrip button', '#lvBody .lvName', '#lvBody .cardFollow'],
   tree: ['#seeNext', '#feelNow:not(:disabled)', '#say [data-strip=memo]', '#seeShape', '#seeBig', '#treeSend', '#seeLike'],
   plays: ['#plChips', '#plBody button'],
   space: ['#spaceBar .swap', '#plots :is(.plot[data-key],.vCard,.spBook),#byDays .dayShot', '#menu .add'],
