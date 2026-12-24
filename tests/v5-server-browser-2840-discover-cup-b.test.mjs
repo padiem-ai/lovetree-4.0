@@ -320,6 +320,8 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
     const dev = await device(browser, server.origin, { width });
     const { p, go, errors } = dev;
     p.on('console', (m) => { if (m.type() === 'error') errors.push('console ' + m.text() + ' ' + m.location().url); });
+    // 가로로 담은 순간을 담기 창에서 열면 장면 후보를 묻는다(시험 서버에는 없는 길이라 빈 답을 준다)
+    await p.route('**/api/youtube/scene-candidates**', (r) => r.fulfill({ json: { items: [], candidates: [], chapters: [] } }));
     // 1) 열자마자 '불러오는 중' + 러비 목록을 바로 부른다: 공개 트리 목록을 붙잡아 두어도 카드가 먼저 나온다.
     let openLovees, openTrees; const lovees = new Promise((r) => { openLovees = r; }), trees = new Promise((r) => { openTrees = r; });
     await p.route('**/api/v5/lovees', async (r) => { await lovees; await r.continue(); });

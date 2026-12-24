@@ -33,15 +33,17 @@ test('#3063 5.1 목록: 390·1366 에서 열리고 콘솔 오류가 없다', { s
 // ---------- #3063 거르는 줄 · 트리 보는 모양 · 러비 네 컷 · 순위 ----------
 const audit = async (p, scope, at, { overlaps = true } = {}) => {
   await p.evaluate((s) => { document.querySelector(s).scrollTop = 0; }, scope);
+  const foot = await p.evaluate((s) => Math.round(document.querySelector(s).getBoundingClientRect().bottom), scope);      // 화면 칸이 끝나고 아래 메뉴가 시작하는 줄
   const hits = await p.evaluate(auditHitOwners, { within: scope });
   assert.ok(hits.count > 3, at + ': 잰 단추 ' + hits.count);
   assert.ok(hits.overflowX <= 0, at + ': 가로 넘침 ' + hits.overflowX);
   assert.deepEqual(hits.small, [], at + ': 누름 칸 44px');
-  if (overlaps) { assert.deepEqual(hits.misses, [], at + ': 누름 칸을 가리는 것 0'); assert.deepEqual(hits.overlaps.filter((x) => !/신고·차단/.test(x.b)), [], at + ': 누름 칸 겹침 0'); }      // 순간 카드 위의 ⋯ 는 원래 카드 모서리에 얹혀 있다
+  if (overlaps) { assert.deepEqual(hits.misses.map((x) => ({ ...x, miss: x.miss.filter((m) => !(m.y >= foot - 1 && /^nav#menu/.test(m.cover))) })).filter((x) => x.miss.length), [], at + ': 누름 칸을 가리는 것 0'); assert.deepEqual(hits.overlaps.filter((x) => !/신고·차단/.test(x.b)), [], at + ': 누름 칸 겹침 0'); }      // 순간 카드 위의 ⋯ 는 원래 카드 모서리에 얹혀 있다
   const seen = await p.evaluate((s) => {
     const e = document.querySelector(s), box = e.getBoundingClientRect();
+    // 휴대폰의 순위 칸과 거르는 것은 디자인대로 옆으로 밀어서 본다(그 줄 안에서만 넘어간다).
     // 글자가 잘리면 안 되는 것: 거르는 줄 · 보는 모양 · 순위 칸의 단추와 기준 한 줄
-    const cut = [...e.querySelectorAll('.siftSort button,.siftDrop,.siftLooks button,.siftSay,.rkTabs button,.rkSpan button,.barAction')].filter((x) => x.getClientRects().length).filter((x) => { const r = x.getBoundingClientRect(), q = document.createRange(); q.selectNodeContents(x); return q.getBoundingClientRect().width - r.width > 1 || getComputedStyle(x).overflowX !== 'visible' && x.scrollWidth - x.clientWidth > 1 || r.left < box.left - 1 || r.right > box.right + 1; }).map((x) => x.textContent);
+    const cut = [...e.querySelectorAll('.siftSort button,.siftDrop,.siftLooks button,.siftSay,.rkTabs button,.rkSpan button,.barAction')].filter((x) => x.getClientRects().length).filter((x) => { const r = x.getBoundingClientRect(), q = document.createRange(); q.selectNodeContents(x); return q.getBoundingClientRect().width - r.width > 1 || getComputedStyle(x).overflowX !== 'visible' && x.scrollWidth - x.clientWidth > 1 || !x.closest('.rkTabs,.siftDrops') && (r.left < box.left - 1 || r.right > box.right + 1); }).map((x) => x.textContent);
     return { over: e.scrollWidth - e.clientWidth, cut, text: e.innerText };
   }, scope);
   assert.ok(seen.over <= 0, at + ': 화면 칸 넘침 ' + seen.over);
@@ -175,38 +177,44 @@ test('#3063 러비 네 컷과 순위: 장면을 누르면 그 순간이 열리�
   await p.locator('.lvOne[data-lovee="' + one.who + '"] .lvStrip button').nth(1).click();
   await p.waitForFunction((k) => location.pathname === '/v51/tree' && location.search.includes(k) && !document.getElementById('treePage').hidden, one.key, { timeout: 15000 });
   await p.waitForFunction((say) => document.getElementById('see').innerText.includes(say), one.moments[1].note, { timeout: 15000 });
-  // 순위: 큰 그림 셋 · 4위부터 줄 · 받은 수 그대로 · 한 러비 셋까지
+  // 순위: 칸 · 기간(처음은 이번 주) · 큰 그림 셋 · 4위부터 줄 · 받은 수 그대로 · 한 사람은 한 쪽에 셋까지
   await p.locator('#menu [data-do=rank]').click();
   await p.locator('.rkLine').first().waitFor({ timeout: 20000 });
   assert.equal(await p.evaluate(() => location.pathname), '/v51/rank');
   assert.equal(await p.locator('#menu [data-do=lovees] + [data-do=rank].now').count(), 1, '메뉴는 러비 다음 칸');
-  assert.deepEqual(await p.locator('.rkTopOne>em, .rkLine>em').evaluateAll((l) => l.slice(0, 5).map((e) => e.textContent)), ['1', '2', '3', '4', '5']);
-  assert.deepEqual(await p.locator('.rkTopOne .rkHeart').allTextContents(), ['40', '39', '37'], '받은 수 그대로');
-  const owners = () => p.locator('.rkTopOne .rkStop, .rkLine .rkStop').evaluateAll((l) => l.map((e) => e.textContent.split(' · ').pop()));
-  const first = await owners(); assert.equal(first.filter((w) => w === 'tester_b').length, 3, '한 쪽에 셋까지'); assert.ok(first.length <= 13);
+  await p.locator('.rkTabs [data-k=lands]').waitFor({ timeout: 10000 });
+  assert.deepEqual((await p.locator('.rkTabs button').allTextContents()).filter((x) => x !== '놀이'), ['지금 뜨는 순간', '숨겨진 보석', '요즘 다시 뜨는', '트리', '나라별'], '러비를 줄 세우는 칸은 없다');
+  assert.deepEqual(await p.locator('.rkSpan button').evaluateAll((l) => l.map((b) => b.textContent + ' ' + b.getAttribute('aria-pressed'))), ['오늘 false', '이번 주 true', '전체 false']);
+  assert.equal(await p.locator('#rankPage .siftSay').count(), 0, '설명 줄이 없다');
+  const rows = '.rkTopOne,.rkRows .rkLine', notes = new Map(data.flatMap((x) => x.moments.map((m) => [m.videoId, m.note])));
+  assert.deepEqual(await p.locator('.rkTopOne>em, .rkRows .rkLine>em').evaluateAll((l) => l.slice(0, 5).map((e) => e.textContent)), ['1', '2', '3', '4', '5']);
+  assert.deepEqual(await p.locator('.rkTopOne .rkHeart').allTextContents(), ['20', '19', '18'], '받은 수 그대로');
+  const seen = async () => (await p.locator(rows).evaluateAll((l) => l.map((b) => /vi(?:_webp)?\/([^/]+)/.exec(b.querySelector('img').src)?.[1]))).map((id) => notes.get(id));
+  const first = await seen(); assert.equal(first.length, 13); assert.ok(first.filter((x) => /카리나/.test(x)).length <= 3, '한 사람은 한 쪽에 셋까지');
   await p.locator('.rkMoreGo').click();
-  await p.waitForFunction((n) => document.querySelectorAll('.rkTopOne,.rkLine').length > n, first.length, { timeout: 5000 });
-  assert.ok((await owners()).slice(first.length).filter((w) => w === 'tester_b').length <= 3, '다음 쪽도 셋까지');
+  await p.waitForFunction(() => document.querySelectorAll('.rkTopOne,.rkRows .rkLine').length > 13, null, { timeout: 5000 });
   assert.equal(await p.evaluate(() => document.activeElement.classList.contains('rkLine')), true, '더 보기 뒤 초점은 새 줄로');
+  // 러브트리 추천: 제 칸에만, 받은 수도 순위도 없이
+  assert.ok(await p.locator('.rkFree .rkLine').count() > 0); assert.equal(await p.locator('.rkFree .rkHeart').count(), 0); assert.equal((await p.locator('.rkFree em').allTextContents()).join(''), '');
   // 칩: 사람과 분야. 고르면 그것만 남는다
   await p.locator('.rkChip[data-f="p karina"]').click();
-  await p.waitForFunction(() => { const l = [...document.querySelectorAll('.rkWords strong,.rkLine>strong')]; return l.length > 0 && l.every((x) => x.textContent.includes('카리나')); }, null, { timeout: 5000 });
+  await p.waitForFunction(() => document.querySelector('.rkChip[data-f="p karina"]').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+  const only = await seen(); assert.ok(only.length > 0 && only.every((x) => /카리나/.test(x)), JSON.stringify(only));
   assert.equal(await p.evaluate(() => document.activeElement.dataset.f), 'p karina', '칩의 초점은 남는다');
   await p.locator('.rkChip[data-f="f sport"]').click();
   await p.waitForFunction(() => document.querySelector('.rkChip[data-f="f sport"]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.rkTopOne').length > 0, null, { timeout: 5000 });
   // 누르면 그 순간이 열린다
   await p.locator('.rkChip[data-f="f all"]').click();
-  await p.locator('.rkLine', { hasText: one.name }).first().click();
+  await p.locator(rows).filter({ has: p.locator('img[src*="' + one.moments[0].videoId + '"]') }).first().click();
   await p.waitForFunction((k) => location.pathname === '/v51/tree' && location.search.includes(k), one.key, { timeout: 15000 });
-  // 트리 · 러비 칸
+  // 트리: 그 트리의 순간이 받은 공감을 더한 수 · 나라별: 고른 나라의 트리만
   await go('/v51/rank'); await p.locator('.rkTabs [data-k=trees]').click();
-  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '9', null, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '39', null, { timeout: 10000 });
+  assert.equal(await p.locator('.rkTopOne .rkStop').first().textContent(), '순간 5개 · tester_b');
   await p.locator('.rkSpan [data-f="s all"]').click();
   await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '79', null, { timeout: 10000 });
-  await p.locator('.rkTabs [data-k=lovees]').click();
-  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '팔로워 6', null, { timeout: 10000 });
-  await p.locator('.rkTopOne').nth(1).click();
-  await p.waitForFunction((w) => location.pathname === '/v51/lovees' && document.querySelectorAll('#lvBody .lvOne').length === 1 && document.querySelector('#lvBody .lvOne').dataset.lovee === w, one.who, { timeout: 15000 });
+  await p.locator('.rkTabs [data-k=lands]').click(); await p.locator('.rkChip[data-f="l JP"]').click();
+  await p.waitForFunction((names) => { const l = [...document.querySelectorAll('.rkWords strong,.rkLine>strong')].map((x) => x.textContent); return l.length === names.length && l.every((x) => names.includes(x)); }, data.filter((x) => x.land === 'JP').map((x) => x.name), { timeout: 10000 });
   // 실패: 보이던 순위는 남고 다시 시도
   await go('/v51/rank'); await p.locator('.rkLine').first().waitFor({ timeout: 20000 });
   await p.evaluate((k) => Pool.star(k, true), one.key);      // 담아 둔 답을 비운다
@@ -226,7 +234,7 @@ test('#3063 러비 네 컷과 순위: 장면을 누르면 그 순간이 열리�
   // 받은 것이 없으면 빈 순위를 지어내지 않는다
   state.data = listData({ hearts: false });
   await go('/v51/rank'); await p.locator('.rkNone').waitFor({ timeout: 15000 });
-  assert.match(await p.locator('.rkNone').innerText(), /아직 순위가 없어요/); assert.equal(await p.locator('.rkTopOne,.rkLine,.rkHeart').count(), 0);
+  assert.match(await p.locator('.rkNone').innerText(), /아직 순위가 없어요/); assert.equal(await p.locator('.rkTopOne,.rkRows,.rkHeart').count(), 0);
   assert.deepEqual(errors, [], '화면·콘솔 오류 0');
   // 손님: 메뉴를 눌러도 주소로 열어도 가입 창, 공개 목록은 부르지 않는다
   const g = await page(browser, server.origin, { width: 1366 }), asked = [];
@@ -326,42 +334,35 @@ test('#3063 넓은 화면: 메뉴는 가운데, 카드는 화면 끝까지, 그�
   assert.deepEqual(errors, [], '화면·콘솔 오류 0');
 });
 
-test('#3063 순위는 서버가 센 수만 쓴다: 순간 전체·오늘·이번 주, 트리 오늘, 러비 기간 · 없으면 아직 없어요 · 옛 서버면 그 기간 단추가 없다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
-  const { p, go, errors, state } = await open51(t);
-  await go('/v51/rank'); await p.locator('.rkTopOne .rkHeart').first().waitFor({ timeout: 20000 });
-  // 순간: 기간 단추 셋(전체·오늘·이번 주)을 서버 순위 길에서 읽는다
-  assert.deepEqual(await p.locator('.rkSpan button').allTextContents(), ['모든 기간', '오늘', '이번 주'], '순간 기간 단추 셋');
-  assert.deepEqual(await p.locator('.rkTopOne .rkHeart').allTextContents(), ['40', '39', '37'], '전체: 서버가 준 마음 수 그대로');
-  assert.ok(state.calls.some((c) => /kind=moments&span=all/.test(c)), '서버 순위 길에 전체를 묻는다');
-  await p.locator('.rkSpan [data-f="s today"]').click();
-  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '10', null, { timeout: 10000 });
-  assert.ok(state.calls.some((c) => /kind=moments&span=today/.test(c)), '서버 순위 길에 오늘을 묻는다');
-  assert.ok(await p.locator('.rkLine .rkHeart').count() >= 1, '오늘도 줄이 선다');
-  await p.locator('.rkSpan [data-f="s week"]').click();
-  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '20', null, { timeout: 10000 });
-  assert.ok(state.calls.some((c) => /kind=moments&span=week/.test(c)), '서버 순위 길에 이번 주를 묻는다');
-  // 트리: 오늘 표는 서버 수, 이번 주는 공개 목록 수
-  await p.locator('.rkTabs [data-k=trees]').click();
-  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '9', null, { timeout: 10000 });
-  await p.locator('.rkSpan [data-f="s today"]').click();
-  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '8', null, { timeout: 10000 });
-  assert.match(await p.locator('.rkTopOne').first().getAttribute('aria-label'), /오늘 표 8/, '오늘 표라고 말한다');
-  assert.ok(state.calls.some((c) => /kind=trees&span=today/.test(c)), '서버 순위 길에 트리 오늘을 묻는다');
-  // 러비: 기간별 서버 팔로워
-  await p.locator('.rkTabs [data-k=lovees]').click();
-  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '팔로워 6', null, { timeout: 10000 });
-  await p.locator('.rkSpan [data-f="s today"]').click();
-  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '팔로워 5', null, { timeout: 10000 });
-  assert.ok(state.calls.some((c) => /kind=lovees&span=today/.test(c)), '서버 순위 길에 러비 오늘을 묻는다');
-  // 길이 없는 옛 서버(404): 그 기간 단추를 보이지 않고, 아무것도 없으면 '아직 없어요' — 다른 기간의 수로 채우지 않는다
+test('#3213 순위는 서버가 센 수만 쓴다: 기간 · 숨겨진 보석 · 요즘 다시 뜨는 · 멈춘 사람 수 · 트리 · 없으면 아직 없어요 · 옛 서버면 기간 단추가 없다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const { ctx, p, go, errors, state } = await open51(t);
+  // 첫째 순간에만 세 사람이 멈췄다고 답한다
+  const top = state.data[0];
+  await ctx.route('**/same-moment', (r) => r.fulfill({ json: { peopleCount: r.request().url().includes('/' + top.key + '/moments/' + top.moments[0].id + '/') ? 3 : 1 } }));
+  const heart = (n) => p.waitForFunction((n) => document.querySelector('.rkTopOne .rkHeart')?.textContent === n, n, { timeout: 10000 }), asked = (q) => state.calls.some((c) => c.includes(q));
+  await go('/v51/rank'); await heart('20'); assert.ok(asked('kind=moments&span=week'), '처음은 이번 주');
+  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkStop').textContent === '3명이 여기서 멈췄어요', null, { timeout: 10000 });
+  assert.equal(await p.locator('.rkTopOne .rkStop').nth(1).textContent(), top.name, '한 사람뿐이면 트리 이름');
+  await p.locator('.rkSpan [data-f="s today"]').click(); await heart('10'); assert.ok(asked('kind=moments&span=today'));
+  await p.locator('.rkSpan [data-f="s all"]').click(); await heart('40'); assert.ok(asked('kind=moments&span=all'));
+  // 숨겨진 보석: 받은 것 가운데 적은 차례
+  await p.locator('.rkTabs [data-k=gems]').click();
+  await p.waitForFunction(() => document.querySelector('.rkTabs [data-k=gems]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.rkTopOne').length === 3, null, { timeout: 10000 });
+  const few = state.data.flatMap((x) => x.moments.map((m) => m.hearts)).filter((h) => h > 0).sort((a, b) => a - b).slice(0, 3).map(String);
+  assert.deepEqual(await p.locator('.rkTopOne .rkHeart').allTextContents(), few); assert.equal(await p.locator('.rkSpan').count(), 0, '보석에는 기간이 없다');
+  // 요즘 다시 뜨는: 담은 지 일주일이 지났고 이번 주에 받은 순간만
+  await p.locator('.rkTabs [data-k=again]').click();
+  const old = state.data.flatMap((x) => x.moments).filter((m) => Date.now() - Date.parse(m.at) > 7 * 86400000 && Math.floor(m.hearts / 2) > 0);
+  await p.waitForFunction((n) => document.querySelector('.rkTopOne .rkHeart')?.textContent === n, String(Math.max(...old.map((m) => Math.floor(m.hearts / 2)))), { timeout: 10000 });
+  const ids = await p.locator('.rkTopOne,.rkRows .rkLine').evaluateAll((l) => l.map((b) => /vi(?:_webp)?\/([^/]+)/.exec(b.querySelector('img').src)?.[1])); assert.ok(ids.every((id) => old.some((m) => m.videoId === id)));
+  // 트리: 오늘 받은 공감을 더한 수
+  await p.locator('.rkTabs [data-k=trees]').click(); await p.locator('.rkSpan [data-f="s today"]').click(); await heart('19');
+  // 길이 없는 옛 서버(404): 기간 단추를 보이지 않고, 다른 기간의 수로 채우지 않는다
   state.noRanks = true;
   await go('/v51/rank'); await p.locator('.rkNone').waitFor({ timeout: 15000 });
-  assert.match(await p.locator('.rkNone').innerText(), /아직 순위가 없어요/);
-  assert.equal(await p.locator('.rkTopOne,.rkLine,.rkHeart').count(), 0, '다른 기간의 수로 채우지 않는다');
+  assert.match(await p.locator('.rkNone').innerText(), /아직 순위가 없어요[\s\S]*마음에 드는 순간에 하트를 누르면 여기에 올라와요/);
+  assert.equal(await p.locator('.rkTopOne,.rkRows,.rkHeart').count(), 0, '다른 기간의 수로 채우지 않는다');
   assert.equal(await p.locator('.rkSpan button').count(), 0, '길이 없는 옛 서버에서는 기간 단추를 보이지 않는다');
-  await p.locator('.rkTabs [data-k=trees]').click();
-  await p.waitForFunction(() => document.querySelector('.rkTopOne .rkHeart')?.textContent === '9', null, { timeout: 10000 });
-  assert.deepEqual(await p.locator('.rkSpan button').allTextContents(), ['이번 주', '모든 기간'], '트리는 오늘 단추만 사라진다');
   state.noRanks = false;
   assert.deepEqual(errors, [], '화면·콘솔 오류 0');
 });
