@@ -999,20 +999,20 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
     if (lang !== 'ko') for (const [q, who] of [[g, '손님'], [p, '회원']]) assert.deepEqual((await hangulLeft(q)).left, [], lang + ' ' + who + ': 코드에 박힌 한글 0');
   }
 
-  // 첫 방문 말풍선: 휴대폰 회원 홈에서 [둘러보기·내 영상]과 머리줄 단추를 가리지 않고, 글이 말풍선 밖으로 넘치지 않는다.
+  // 첫 방문 말풍선: 휴대폰 회원 홈에서 첫 줄과 머리줄 단추를 가리지 않고, 글이 말풍선 밖으로 넘치지 않는다.
   const first = await device(browser, server.origin, { width: 390 }), f = first.p;
   // 재는 동안 말풍선이 스스로 사라지지 않게 그 시계만 멈춘다.
   await f.addInitScript(() => { const later = window.setTimeout; window.setTimeout = (fn, ms, ...rest) => (ms === 6500 ? 0 : later(fn, ms, ...rest)); });
   for (const lang of LANGS5) {
     await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=' + lang); await ready(f, 'tester_a');
-    await f.locator('#brandHint').waitFor({ timeout: 10000 }); await f.locator('#homeMode button').first().waitFor();
+    await f.locator('#brandHint').waitFor({ timeout: 10000 }); await f.locator('#startCard .yes, #likesEdit').first().waitFor();
     for (const [width, height] of SIZES.slice(0, 2)) {
       await f.setViewportSize({ width, height });
       for (const on of [false, true]) {
         await wide(f, on);
         const bad = await f.evaluate(() => {
           const tip = document.getElementById('brandHint'), a = tip.getBoundingClientRect();
-          const over = [...document.querySelectorAll('#homeMode button,#homeTop :is(button,a):not(#brandHint)')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && getComputedStyle(e).visibility !== 'hidden' && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((e) => e.id || e.textContent);
+          const over = [...document.querySelectorAll('#startCard button,#likesEdit,#likes button,#homeTop :is(button,a):not(#brandHint)')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && getComputedStyle(e).visibility !== 'hidden' && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((e) => e.id || e.textContent);
           const cut = tip.scrollWidth > tip.clientWidth + 1 || tip.scrollHeight > tip.clientHeight + 1;
           return over.length || cut || a.height < 44 || a.right > innerWidth ? { over, cut, box: [a.left, a.top, a.width, a.height], text: [tip.scrollWidth, tip.scrollHeight] } : null;
         });

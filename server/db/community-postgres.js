@@ -186,11 +186,13 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // 트리당 한 행(auto 우선)만 고른다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 최소 수 이상만 훑는다
   // (둘러보기 목록과 같은 조건 — 꺼둔 트리의 순간은 다른 팬 보기에도 나오지 않는다).
   // 공개 판정은 공유 읽기 경로(read())와 같게 active+비공개만 본다. 차단은 양방향(isBlocked과 같게)으로 뺀다.
-  async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false,countryCode=''}){
+  // treeShareIds: 고른 트리 여럿만 본다. 트리 하나(treeShareId)와 조건이 같다.
+  async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,treeShareIds=null,ownerSubjectId=null,followOnly=false,countryCode=''}){
    await primeShareModeOrder(pool);
    const followedSql=followOnly?followedOwnersSql:'';
    // #3135: 트리 하나만 볼 때는 고르기 전에 그 트리로 좁힌다. 모든 공개 트리를 고른 뒤 하나만 남기지 않는다.
-   const pickedTreeSql=treeShareId===null?'':'AND (s.subject_id,s.tree_id) = (SELECT t.subject_id,t.tree_id FROM lovetree_shares t WHERE t.product_id=$1 AND t.share_id=$4)';
+   const picks=treeShareIds??treeShareId,[pickType,pickIs]=treeShareIds?['text[]','=ANY($4::text[])']:['text','=$4'];
+   const pickedTreeSql=picks===null?'':`AND (s.subject_id,s.tree_id) ${treeShareIds?'IN':'='} (SELECT t.subject_id,t.tree_id FROM lovetree_shares t WHERE t.product_id=$1 AND t.share_id${pickIs})`;
    // 숨긴 순간 id도 같은 조회에서 함께 내려 준다 — 판정만 따로 묻지 않는다(#2351). 고른 줄에만 붙인다.
    const hiddenSelect=`, (SELECT COALESCE(jsonb_agg(h.moment_id ORDER BY h.moment_id),'[]'::jsonb) FROM lovetree_community_hidden_moments h WHERE h.product_id=s.product_id AND h.subject_id=s.subject_id AND h.tree_id=s.tree_id) AS hidden_moment_ids`;
    // #3115: 보는 사람이 가린 트리·순간·사람도 같은 조회에서 내려 별도 조회를 만들지 않는다(주인 가림은 공개 아이디로도 맞춘다).
@@ -211,21 +213,33 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      )
      SELECT s.* FROM picked s
      -- #2614: 한 트리를 골라 보는 범위($4 지정)에서는 주인 본인도 그 트리를 본다(전체 피드의 본인 제외는 범위 없음일 때만).
-     WHERE ($2::text IS NULL OR s.subject_id<>$2 OR $4::text IS NOT NULL)
+     WHERE ($2::text IS NULL OR s.subject_id<>$2 OR $4::${pickType} IS NOT NULL)
        AND ${publicUnhiddenShareSql} AND ($2::text IS NULL OR NOT ${blockedWithViewerSql('$1','s.subject_id','$2')})
-       AND ($4::text IS NULL OR EXISTS (
+       AND ($4::${pickType} IS NULL OR EXISTS (
          SELECT 1 FROM lovetree_shares t
-         WHERE t.product_id=s.product_id AND t.share_id=$4 AND t.subject_id=s.subject_id AND t.tree_id=s.tree_id
+         WHERE t.product_id=s.product_id AND t.share_id${pickIs} AND t.subject_id=s.subject_id AND t.tree_id=s.tree_id
        ))
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3)
      SELECT s.*${withHidden?hiddenSelect+viewerSelect:''} FROM chosen s ORDER BY s.created_at DESC,s.share_id DESC`,
-    [productId,viewerSubjectId,limit,treeShareId,ownerSubjectId,countryCode||null]
+    [productId,viewerSubjectId,limit,picks,ownerSubjectId,countryCode||null]
    );
    // migration 적용 전 구간(표 없음 42P01·칸 없음 42703)에서는 부가 칸 없이 다시 묻는다.
    let rows;
    try{({rows}=await runQuery(true));}
    catch(error){if(!(error&&(error.code==='42P01'||error.code==='42703')))throw error;({rows}=await runQuery(false));}
    return rows.map(row=>{const item={...shareRow(row),hiddenMomentIds:Array.isArray(row.hidden_moment_ids)?row.hidden_moment_ids.filter(id=>typeof id==='string'):[]};if(viewerSubjectId){item.viewerHiddenTree=row.viewer_hidden_tree===true;item.viewerHiddenOwner=row.viewer_hidden_owner===true;item.viewerHiddenMoments=Array.isArray(row.viewer_hidden_moments)?row.viewer_hidden_moments.filter(id=>typeof id==='string'):[];}return item;});
+  },
+  // #3135: 공유 여럿 가운데 이 사람이 볼 수 있는 것만 한 번에 고른다. 하나씩 볼 때(loadPublicShare)와 같은 조건이다:
+  // 거둔 공유 · 나만 보기 · 운영 숨김 · 제재 · 탈퇴 대기 · 양쪽 차단을 뺀다. 왜 빠졌는지는 돌려주지 않는다.
+  async listViewableShares({productId,shareIds,viewerSubjectId=null}){
+   const {rows}=await pool.query(
+    `SELECT s.*, (SELECT COALESCE(jsonb_agg(h.moment_id),'[]'::jsonb) FROM lovetree_community_hidden_moments h WHERE h.product_id=s.product_id AND h.subject_id=s.subject_id AND h.tree_id=s.tree_id) AS hidden_moment_ids
+     FROM lovetree_shares s
+     WHERE s.product_id=$1 AND s.share_id=ANY($2::text[]) AND ${publicUnhiddenShareSql}
+       AND ($3::text IS NULL OR NOT ${blockedWithViewerSql('$1','s.subject_id','$3')})`,
+    [productId,shareIds,viewerSubjectId]
+   );
+   return rows.map(row=>({...shareRow(row),hiddenMomentIds:row.hidden_moment_ids}));
   },
   // #1544: 운영 숨김 판정 — 둘러보기·무대와 같은 (제품, 주인, 트리) 기준이다.
   // 주어진 주소가 직접 숨겨졌거나, 같은 트리의 다른 주소가 숨겨졌으면 숨김이다.

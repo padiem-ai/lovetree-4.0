@@ -38,7 +38,7 @@ for (const width of [390, 768, 1366]) {
   // #3213 처음 고르기는 여섯 물음의 창(folks 시험)으로 바뀌었다. 여기서는 홈의 [취향 고치기]가 여는 한 장짜리 창을 본다.
   test('#3183 취향 고치기 ' + width + ': 분야 · 느낌 · 사람만 있고, 고른 것이 계정에 남는다', opt, async (t) => {
     const s = await start(t), a = await s.open({ width, fresh: false }), { p, box } = a;
-    await a.up('/v51/space'); await plant(p, ['가', '나', '다']); await a.up(); await p.locator('.tasteEdit').click(); await box.waitFor();
+    await a.up('/v51/space'); await plant(p, ['가', '나', '다']); await a.up(); await p.locator('#likesEdit').click(); await box.waitFor();
     assert.deepEqual(await box.locator('.tasteMain h3').evaluateAll((l) => l.map((h) => h.firstChild.textContent)), ['많이 담아서 들어온 것', '분야', '느낌', '사람']);
     assert.deepEqual(await audit(p), []); await shot(p, 'first-' + width);
     if (width === 1366) { await p.evaluate(() => LT.light('light')); assert.deepEqual(await audit(p), []); await shot(p, 'first-light'); await p.evaluate(() => LT.light('dark')); }
@@ -79,7 +79,7 @@ test('#3183 다른 기기에서도 같고, 이 기기에만 있던 취향은 계
 test('#3183 저장 실패: 까닭을 알리고 고른 것을 지키고, 다시 누르면 저장된다', opt, async (t) => {
   let broken = false;
   const s = await start(t, { fail: (path, method) => (broken && path === '/api/workspace' && method === 'PATCH' ? 500 : 0) }), a = await s.open({ width: 390, fresh: false }), { p, box } = a;
-  await a.up(); await p.locator('.tasteEdit').click(); await box.waitFor(); await box.locator('[data-k="f:sport"]').click(); broken = true;
+  await a.up(); await p.locator('#likesEdit').click(); await box.waitFor(); await box.locator('[data-k="f:sport"]').click(); broken = true;
   await box.locator('footer .yes').click(); await box.getByText('저장하지 못했어요. 고른 것은 그대로').waitFor(); assert.deepEqual(await audit(p), []); await shot(p, 'fail-390');
   assert.deepEqual(await p.evaluate(() => Taste.saved().on), [], '저장하지 못한 것을 저장한 것처럼 두지 않는다');
   broken = false; await box.locator('footer .yes').click(); await box.waitFor({ state: 'detached' });
@@ -90,12 +90,13 @@ test('#3183 이건 잊어 줘: 추천에서 빠지고, 되돌릴 수 있다', op
   const open = [['p', '카리나 직캠'], ['q', '바다 산책']].map(([k, title], i) => ({ id: 'open-' + k, videoId: 'aaaaaaaaaa' + i, title, note: '', startSeconds: 1, endSeconds: 9, shareId: ('open' + k).padEnd(24, 'x'), treeTitle: '남의 트리 ' + k, owner: { handle: 'tester_b' } }));
   const s = await start(t, { moments: open, people: null }), a = await s.open({ fresh: false }), { p, box } = a;
   await a.up('/v51/'); await p.evaluate(() => Taste.put((v) => ({ ...v, on: ['p:karina', 'f:nature'] }))); await a.up();
-  await p.locator('#laneTaste [data-k="p:karina"]').click(); await shot(p, 'lane-1366');
-  assert.match(await p.locator('#laneForYou').innerText(), /카리나 직캠/);
+  await p.locator('#likes [data-k="p:karina"]').click(); await shot(p, 'lane-1366');
+  const every = () => p.evaluate(() => { const b = document.querySelector('#laneForYou .fyMore'); while (!b.hidden) b.click(); return document.getElementById('laneForYou').innerText; });
+  assert.match(await every(), /카리나 직캠/);
   await p.locator('.tasteForget').click(); await p.locator('#toast').getByText('잊을게요').waitFor();
-  await p.waitForFunction(() => !document.getElementById('laneForYou').innerText.includes('카리나 직캠') && document.getElementById('laneForYou').innerText.includes('바다 산책'));
+  await p.waitForFunction(() => { const b = document.querySelector('#laneForYou .fyMore'); while (!b.hidden) b.click(); const s = document.getElementById('laneForYou').innerText; return !s.includes('카리나 직캠') && s.includes('바다 산책'); });
   assert.deepEqual([(await s.prefs()).taste.forget, (await s.prefs()).taste.on, await p.evaluate(() => Taste.keys())], [['p:karina'], ['f:nature'], ['f:nature']]);
-  await a.up(); await p.waitForFunction(() => !document.getElementById('laneTaste').hidden); await p.locator('.tasteEdit').click();
+  await a.up(); await p.waitForFunction(() => !document.getElementById('likesBar').hidden); await p.locator('#likesEdit').click();
   assert.equal(await box.locator('[data-k="p:karina"]').count(), 0); await box.getByRole('button', { name: /다시 추천받기/ }).click(); await shot(p, 'forgot-1366');
   await box.getByText('다 골랐어요').click(); await box.waitFor({ state: 'detached' }); assert.equal((await s.prefs()).taste.forget, undefined);
 });
@@ -103,18 +104,18 @@ test('#3183 이건 잊어 줘: 추천에서 빠지고, 되돌릴 수 있다', op
 test('#3183 책장: 끌거나 키보드로 바꾼 차례가 4.1 과 같은 트리 차례로 남고 다른 기기에서도 같다', opt, async (t) => {
   const s = await start(t), a = await s.open({ fresh: false }), { p } = a;
   await a.up('/v51/space'); await plant(p, ['가 트리', '나 트리', '다 트리']);
-  await p.evaluate(() => localStorage.setItem('lt72.spaceView', 'books')); await a.up('/v51/space');
-  const names = (q) => q.locator('.spBook strong').allTextContents(), was = await names(p);
+  await p.evaluate(() => localStorage.setItem('lt72.plotSort', 'shelf')); await a.up('/v51/space');
+  const names = (q) => q.locator('.spBook .spCover b').allTextContents(), was = await names(p);
   const [x, y] = await Promise.all([0, 2].map((i) => p.locator('.spBook .spCover').nth(i).boundingBox()));
   await p.mouse.move(x.x + 40, x.y + 40); await p.mouse.down(); await p.mouse.move(x.x + 80, x.y + 44, { steps: 4 }); await p.mouse.move(y.x + 70, y.y + 50, { steps: 14 }); await p.waitForTimeout(150); await p.mouse.move(y.x + 74, y.y + 52, { steps: 3 }); await p.mouse.up();
-  const want = [was[1], was[2], was[0]]; await p.waitForFunction((w) => [...document.querySelectorAll('.spBook strong')].map((e) => e.textContent).join() === w.join(), want);
+  const want = [was[1], was[2], was[0]]; await p.waitForFunction((w) => [...document.querySelectorAll('.spBook .spCover b')].map((e) => e.textContent).join() === w.join(), want);
   await p.waitForFunction(() => account.tasteNow()?.shelf === 'mine'); await shot(p, 'shelf-1366');
   const order = async () => (await s.server.workspace('subject-a')).doc.trees.map((t) => t.title); assert.deepEqual(await order(), want);
   await p.locator('.spBook').first().focus(); await p.keyboard.press('Alt+ArrowRight'); const last = [want[1], want[0], want[2]];
-  await p.waitForFunction((w) => [...document.querySelectorAll('.spBook strong')].map((e) => e.textContent).join() === w.join(), last); assert.deepEqual(await order(), last);
-  assert.equal(await p.evaluate(() => document.activeElement.querySelector('strong')?.textContent), want[0], '초점이 옮긴 책에 남는다');
-  const b = await s.open({ width: 390, fresh: false }); await b.p.evaluate(() => localStorage.setItem('lt72.spaceView', 'books')); await b.up('/v51/space');
-  await b.p.waitForFunction((w) => [...document.querySelectorAll('.spBook strong')].map((e) => e.textContent).join() === w.join(), last); await shot(b.p, 'shelf-390');
+  await p.waitForFunction((w) => [...document.querySelectorAll('.spBook .spCover b')].map((e) => e.textContent).join() === w.join(), last); assert.deepEqual(await order(), last);
+  assert.equal(await p.evaluate(() => document.activeElement.querySelector('.spCover b')?.textContent), want[0], '초점이 옮긴 책에 남는다');
+  const b = await s.open({ width: 390, fresh: false }); await b.p.evaluate(() => localStorage.setItem('lt72.plotSort', 'shelf')); await b.up('/v51/space');
+  await b.p.waitForFunction((w) => [...document.querySelectorAll('.spBook .spCover b')].map((e) => e.textContent).join() === w.join(), last); await shot(b.p, 'shelf-390');
   assert.equal(await b.p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
 

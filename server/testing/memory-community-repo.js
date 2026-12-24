@@ -49,6 +49,9 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  // #1098 2단계: 순간 단위 반응은 별도 묶음 — 트리 단위 숫자(reactionSet)와 절대 섞이지 않게 한다.
  // 키는 product\0share\0moment\0subject\0kind. 순간 반응 종류는 ♡(heart) 하나다.
  const momentReactions=new Set();
+ async function momentStatsForShares({shares,...scope}){
+  return new Map(await Promise.all(shares.map(async one=>[one.shareId,await momentStatsForIds({...scope,...one})])));
+ }
  async function momentStatsForIds({productId,shareId,momentIds,viewerSubjectId=null,hideAi=false}){
   const hide=normalizeHideAi(hideAi);
   const statsById=new Map(momentIds.map(id=>[id,{hearts:0,aiHearts:0,comments:0,hearted:false}]));
@@ -366,14 +369,15 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // #627 3단계: 태그 검색이 훑을 공개 공유 행 — active, 사람×트리당 한 행(auto 우선), 숨김·비공개·
   // 차단(양방향)·요청자 본인을 뺀다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 최소 수 이상만 훑는다
   // (둘러보기 목록과 같은 조건). isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다.
-  async listPublicTagShares({productId,viewerSubjectId,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false,countryCode=''}){
+  async listPublicTagShares({productId,viewerSubjectId,limit=400,treeShareId=null,treeShareIds=null,ownerSubjectId=null,followOnly=false,countryCode=''}){
    if(followOnly&&(!viewerSubjectId||!isFollowed))return [];
    const picked=new Map();
    // #1356 '이 트리만': 주어진 공유가 속한 (계정, 트리) 한 쌍만 남긴다. 없는 공유면 아무것도 남기지 않는다.
-   const target=treeShareId===null?null:((this.shares||[]).find(r=>r.productId===productId&&r.shareId===treeShareId)||{subjectId:null,treeId:null});
+   const picks=treeShareIds??(treeShareId===null?null:[treeShareId]);
+   const target=picks&&new Set((this.shares||[]).filter(r=>r.productId===productId&&picks.includes(r.shareId)).map(r=>key(r.subjectId,r.treeId)));
    for(const row of (this.shares||[])){
     if(row.productId!==productId||row.status!=='active')continue;
-    if(target&&(row.subjectId!==target.subjectId||row.treeId!==target.treeId))continue;
+    if(target&&!target.has(key(row.subjectId,row.treeId)))continue;
     if(ownerSubjectId!==null&&row.subjectId!==ownerSubjectId)continue;
     if(countryCode&&row.ownerCountryCode!==countryCode)continue;
     if(followOnly&&!await isFollowed(productId,viewerSubjectId,row.subjectId))continue;
@@ -580,6 +584,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // AI 명예회원(ai_customer) 비트를 함께 내려준다.
   async setMomentReaction({productId,shareId,momentId,subjectId,enabled,kind='heart'}){const value=key(productId,shareId,momentId,subjectId,kind);if(enabled){momentReactions.add(value);momentReactionTimes.set(value,now());}else{momentReactions.delete(value);momentReactionTimes.delete(value);}},
   momentStatsForIds,
+  momentStatsForShares,
   async momentStats({momentId,...scope}){
    return (await momentStatsForIds({...scope,momentIds:[momentId]})).get(momentId);
   },

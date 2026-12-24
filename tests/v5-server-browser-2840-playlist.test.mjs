@@ -27,7 +27,7 @@ const go51 = async (dev) => { await dev.go('/v51/'); await until(dev.p, () => ty
 const plant = async (dev) => { await go51(dev); return dev.p.evaluate(async ([a, b]) => { const x = (await account.save({ name: '첫 트리', skin: 'list', moments: a })).key, y = (await account.save({ name: '둘째 트리', skin: 'list', moments: b })).key; await Store.load(); return [x, y]; }, [A, B]); };
 const state = async (server, who = 'subject-a') => (await (await fetch(server.origin + '/api/workspace?features=bound-writes,delta-writes', { headers: { cookie: 'lt5test=' + who } })).json()).state;
 const lists = async (server, who) => (await state(server, who)).prefs.playlists || [];
-const space = async (dev) => { await dev.go('/v51/space'); await dev.p.locator('#spLists').waitFor({ timeout: 20000 }); await dev.p.locator('#spLists').click(); await dev.p.locator('#plBox .plHead').first().waitFor(); };
+const space = async (dev) => { await dev.go('/v51/space'); await dev.p.locator('#spMore').click({ timeout: 20000 }); await dev.p.locator('#spLists').click(); await dev.p.locator('#plBox .plHead').first().waitFor(); };
 const title = (p, text) => until(p, (text) => document.getElementById('plTitle')?.textContent === text, text);
 const seen = (p) => p.evaluate(() => TreePage.tree.moments.map((m) => +m.momentKey.slice(-4)));
 
@@ -174,11 +174,11 @@ test('#3105 재생목록 화면: 360·390·768·1366, 밝고 어두운 화면에
       await space(dev); await p.evaluate((v) => { document.documentElement.dataset.theme = v; }, theme); const tag = width + ' ' + theme;
       await look(tag + ' home'); await p.locator('.plRow .line').click(); await title(p, '목록 고치기'); await look(tag + ' edit');
       await p.locator('#plBox .sbActs .line').first().click(); await title(p, '순간 더 고르기'); await look(tag + ' pick'); await p.keyboard.press('Escape'); await until(p, () => !document.getElementById('plBox').open);
-      await look(tag + ' space', '#spMe'); assert.ok(await p.evaluate(() => document.querySelector('.spName').getClientRects().length === 1 && document.querySelector('.spName').offsetHeight < 40), tag + ' 별명이 눌리지 않는다');
+      await look(tag + ' space', '#space header'); assert.ok(await p.evaluate(() => document.querySelector('.spName').getClientRects().length === 1 && document.querySelector('.spName').offsetHeight < 40), tag + ' 별명이 눌리지 않는다');
     }
     await dev.go('/v51/mix?list=pl-look'); await until(p, () => !!TreePage.tree?.list); await look(width + ' view', '#orderRow'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   // Tab 은 창 안에 머문다
   await space(dev); for (let i = 0; i < 10; i += 1) { await p.keyboard.press(i % 4 === 3 ? 'Shift+Tab' : 'Tab'); assert.equal(await p.evaluate(() => document.getElementById('plBox').contains(document.activeElement)), true); }
-  await p.keyboard.press('Escape'); await until(p, () => document.activeElement?.id === 'spLists'); assert.deepEqual(dev.errors, []);
+  await p.keyboard.press('Escape'); await until(p, () => document.activeElement?.id === 'spMore'); assert.deepEqual(dev.errors, []);
 });

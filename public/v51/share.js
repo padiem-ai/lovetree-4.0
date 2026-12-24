@@ -288,8 +288,8 @@ const Share=(()=>{
  function notice(title,line){deadBox(title||T('shareRevoked'),{line:line||T('shareRevokedNote')})}
  // #3135: 차단한 사이의 공유는 화면에서도 한 가지 말로만 막는다(누가 차단했는지 말하지 않는다).
  function unviewable(){deadBox(T('shareUnviewableTree'))}
- // 차단 여부를 읽지 못했을 때: 열지 않고 [다시 시도]를 보인다.
- function unavailable(retry){deadBox(T('shareUnavailable'),{retry})}
+ // 서버가 바쁘거나 연결이 안 되거나 차단 여부를 읽지 못했을 때: 볼 수 없는 트리라고 하지 않고 [다시 시도]를 보인다.
+ function unavailable(retry){deadBox(T('cantOpenThisTree'),{retry})}
  $('shareDeadGo').onclick=()=>{dead.close();if(typeof LT.swap==='function')LT.swap('/');else location.href='/v51/'};
  return {open,syncOpen,revoke,view,notice,unviewable,unavailable,urlOf,plainLooks,pack,get url(){return now?.url||''},get shareId(){return shareId}}
 })();

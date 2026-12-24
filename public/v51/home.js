@@ -1,13 +1,28 @@
 'use strict';
-// #3063 M1 러브트리 5.1 로그인 홈.
-// 5(/v5/) 홈의 실제 자료(내 트리 · 최근 담은 순간 · 친구가 보낸 트리 · 아직 안 심은 놀이 · 러브트리 추천)를 그대로 쓰고,
-// v6.17(112번) 모양만 얹는다: 맨 위 바로 재생 없음 · 줄마다 이유 한 줄 · 나를 위한 순간 · [내 영상] 은 Library 가 맡는다.
-// 공개 줄(팔로우한 트리 · 나를 위한 순간)은 서버가 준 실제 공개 트리/순간만 쓰고, 자료가 없으면 줄을 숨긴다.
+// 러브트리 5.1 로그인 홈. 줄의 차례 · 카드 · 까닭 글 · 빈 화면은 확정 디자인 v7.12 의 home.js 그대로다(#3213 #3215).
+//   이어 보기 → (트리가 없으면 담기 칸이 맨 위, 놀이 배너) → 취향 칩(taste.js) → 내 트리(폰) → 팔로우한 트리 → 비슷한 순간 → 지금 뜨는 순간 → 나를 위한 순간 → 친구가 보낸 트리.
+//   맨 아래의 [아직 안 심은 놀이]는 디자인에 없지만, 심지 않은 결과를 다시 찾는 유일한 길이라 자료가 있을 때만 남긴다.
+// 보여 줄 것이 없는 줄은 없다(빈 줄 · 지어낸 카드 없음). 공개 줄은 한 번 받은 공개 트리와 순위로만 채우고 따로 더 묻지 않는다.
+// 최근 본 트리(디자인 v7.12 home.js 의 Recent): 이 기기에만 두고 회원마다 따로 적는다. 남기는 것은 트리 번호 · 보던 순간 번호 · 때뿐이다.
+//   들어오지 않았으면 읽지도 적지도 않는다. 트리 화면(tree.js)은 고치지 않고, 보는 순간이 바뀌어 다시 그려질 때 여기서 적는다.
+const Recent=(()=>{
+ const key=()=>Store.nick?'recent.'+(ServerApi.subject()||Store.nick):'';
+ const list=()=>{const k=key(),v=k?readJson(k,[]):[];return Array.isArray(v)?v.filter(r=>r&&typeof r.k==='string'):[]};
+ const keep=rows=>{const k=key();if(k)storeLocal(k,rows.length?JSON.stringify(rows.slice(0,24)):null)};
+ function note(k,at){if(!k||!key())return;const rows=list();if(rows[0]?.k===k&&rows[0].at===(at||''))return;keep([{k,at:at||'',when:Date.now()},...rows.filter(r=>r.k!==k)])}
+ function see(){
+   if(typeof TreePage!=='object'||$('treePage').hidden||!/\/tree\/?$/.test(location.pathname))return;
+   const t=TreePage.tree,m=TreePage.now,q=new URLSearchParams(location.search),k=q.get('g')?'g='+q.get('g'):t?.key&&q.get('t')===t.key?'t='+t.key:'';
+   if(t&&m&&!t.mix&&!t.draft)note(k,m.momentKey)
+ }
+ const eye=new MutationObserver(see);for(const id of ['seeAt','seeLine','treeName'])eye.observe($(id),{childList:true,characterData:true,subtree:true});
+ return {list,note,keep}
+})();
 const Home=(()=>{
- const flow=$('flow'),{el,button}=LT;
- let playsSeq=0,browseSeq=0,publicReady=false;
- const open=(t,i,play=true)=>LT.go(t.key?'/tree?t='+t.key:'/tree?g='+t.given,i==null?{play}:{at:i,play});
- const latest=t=>Math.max(0,...t.moments.map(m=>Number(m.at)||0));
+ const flow=$('flow'),{el,button}=LT,shown=t=>(t.moments||[]).filter(m=>!m.out);
+ let playsAt=Date.now(),playsSeq=0,browseSeq=0;
+ const latest=t=>Math.max(0,...t.moments.map(m=>Number(m.at)||0)),shelf=()=>Lang.now==='ko'?SITE.trees.map((t,i)=>({...t,key:'s'+i,shelf:true,moments:t.moments.filter(m=>/^[\w-]{11}$/.test(m.id||'')&&!TikTok51.is(m)&&!m.tt&&(!m.kind||m.kind==='youtube'))})).filter(t=>t.moments.length):[];      // 틱톡 그림은 끊기면 서버에 다시 묻게 되어 홈의 추천에는 넣지 않는다. 추천 트리의 이름과 한마디는 한국어뿐이라 다른 말의 홈에는 넣지 않는다
+ const go=(t,m)=>LT.go(t.key?Card.way(t):'/tree?g='+encodeURIComponent(t.given),m?{at:m.momentKey,play:true}:{play:true});
  // #3115: 담아 온 트리는 이미 남겨 둔 출처(handle · title)만 작게 보여 준다.
  function fromText(t){
    const v=t?.visitSource;if(!v)return '';
@@ -16,35 +31,14 @@ const Home=(()=>{
    if(who)return T('fromTreeOf',{x:who});
    return name?T('fromTakenTreeTitle',{x:name}):'';
  }
- function treeCard(t,branch=true){
-   const wrap=el('div','twig'),b=button('treeCard','',()=>open(t,0)),meta=el('span','',LT.list(T('treeCount',t.moments.length),LT.talks(Store.total(t)))),from=fromText(t);
-   if(from)meta.append(el('small','treeFrom',from));
-   b.append(LT.stack(t.moments.slice().reverse()),el('strong','',t.name),meta);
-   wrap.append(b);
-   if(branch&&t.mine)wrap.append(button('branch','+',()=>Composer.open({tree:t}),T('addToX',{x:t.name})));
-   return wrap
+ // 카드(card.js): 다른 러비의 트리에는 담은 러비 이름을 작게 적는다.
+ function treeCard(t,{m=null,act=null}={}){
+   const b=Card.tree(t,{m,act:act||(()=>go(t))}),by=t.mine||t.shelf||!t.key?'':t.who||'';if(by)b.querySelector('small').append(el('span','byLovee',by));return b
  }
- function momentCard(t,m,idx){
-   const b=button('momentCard','',()=>open(t,idx==null?t.moments.indexOf(m):idx)),img=LT.pic(el('img'),m),line=LT.line(m);
-   const under=LT.list(m.memo&&m.memo!==line?m.memo:'',LT.talks(m.comments));
-   img.alt='';b.append(img,el('strong','',line||t.name));if(under)b.append(el('span','',under));return b
- }
- function whyOf(id){
-   const s=$(id);if(!s)return null;
-   let w=s.querySelector('.laneWhy');
-   if(!w){w=el('p','laneWhy');const h=s.querySelector('header');if(h)h.after(w);else s.prepend(w)}
-   return w
- }
- function lane(id,nodes,whyText){
-   const s=$(id);if(!s)return;
-   s.hidden=!nodes.length;
-   const rail=s.querySelector('.rail');if(rail)rail.replaceChildren(...nodes);
-   const w=whyOf(id);if(w){w.textContent=nodes.length?(whyText||''):'';w.hidden=!nodes.length||!whyText}
- }
- function toggleLane(id,on,whyText){
-   const s=$(id);if(!s)return;
-   const show=!!on;s.hidden=!show;
-   const w=whyOf(id);if(w){w.textContent=show?(whyText||''):'';w.hidden=!show||!whyText}
+ const momentCard=(t,m)=>Card.moment(m,t,()=>go(t,m),{line:LT.line(m)});
+ function lane(id,nodes,why=''){
+   const s=$(id);s.hidden=!nodes.length;s.querySelector('.rail').replaceChildren(...nodes);
+   let w=s.querySelector('.laneWhy');if(!w){w=el('p','laneWhy');s.querySelector('header').after(w)}w.textContent=nodes.length?why:'';w.hidden=!nodes.length||!why
  }
  // #2917: 짧은 시각 표시 — 방금 · 오늘 14:05 · 어제 14:05 · 12월 17일 14:05
  // 같은 분에 끝난 두 판은 글자가 같아지므로 그때만 초까지 붙인다.
@@ -73,90 +67,75 @@ const Home=(()=>{
    for(const l of labels)if(l)seen[l]=(seen[l]||0)+1;
    lane('laneUnplanted',list.map((p,i)=>pendingCard(p,seen[labels[i]]>1?playedAt(p.createdAt,now,true):labels[i])),T('whyUnplantedPlays'));
  }
- document.querySelectorAll('.lane').forEach(s=>{
-   const rail=s.querySelector('.rail'),head=s.querySelector('header');
-   if(!rail||!head)return;
-   const turn=el('span','turns');
-   for(const [text,name,d] of [['‹',T('back'),-1],['›',T('next'),1]])
-     turn.append(button('',text,()=>rail.scrollBy({left:d*rail.clientWidth*.8,behavior:'smooth'}),name));
-   head.append(turn);
-   const fit=()=>{turn.hidden=rail.scrollWidth<=rail.clientWidth+4};
-   new ResizeObserver(fit).observe(rail);new MutationObserver(()=>requestAnimationFrame(fit)).observe(rail,{childList:true})
+ // 줄마다 제목 옆에 ‹ › 가 있고 한 번에 한 쪽씩 넘어간다. 다 보이면 화살표는 없다.
+ document.querySelectorAll('#flow .lane').forEach(s=>{
+   const r=s.querySelector('.rail');if(!r)return;
+   const nav=el('span','laneNav'),gap=()=>parseFloat(getComputedStyle(r).columnGap)||0,step=d=>button('',d<0?'‹':'›',()=>r.scrollBy({left:d*(r.clientWidth+gap()),behavior:reduced()?'auto':'smooth'}),T(d<0?'back':'next')),a=step(-1),b=step(1);
+   nav.append(a,b);s.querySelector('header').append(nav);
+   const fit=()=>{const max=r.scrollWidth-r.clientWidth;nav.hidden=max<8;a.disabled=r.scrollLeft<8;b.disabled=r.scrollLeft>max-8};
+   r.addEventListener('scroll',fit,{passive:true});new ResizeObserver(fit).observe(r);new MutationObserver(()=>requestAnimationFrame(fit)).observe(r,{childList:true});fit()
  });
- function hideForYou(){
-   const s=$('laneForYou');if(!s)return;
-   const g=s.querySelector('.cardGrid');if(g)g.replaceChildren();
-   const w=s.querySelector('.laneWhy');if(w){w.textContent='';w.hidden=true}
-   const more=s.querySelector('.fyMore');if(more){more.onclick=null;more.hidden=true}
-   s.hidden=true
- }
- // 나를 위한 순간: 내 트리에서 많이 나온 사람 top 5 를 바탕으로 공개 순간을 비슷한 순간 6 · 새로운 순간 4 로 섞는다.
- // 공개 순간이 없으면 줄이 없다. 서버에 없는 인기(hot)·관심사·최근 본 줄은 만들지 않는다.
- function forYou(own,pub){
-   const s=$('laneForYou');if(!s)return;
-   const top=Taste.keys();      // 내 취향(taste.js): 손으로 고른 것 + 내 트리에서 센 것
-   const seen=new Set(own.flatMap(t=>t.moments.map(m=>m.id))),all=[];
-   for(const t of pub)for(const m of t.moments){
-     if(m.out||seen.has(m.id)||Taste.forgets(m,t))continue;
-     seen.add(m.id);
-     all.push({t,m,i:t.moments.indexOf(m),near:top.some(k=>Taste.fits(k,m,t))})
-   }
+ $('startCard').querySelector('button').onclick=()=>Composer.open();
+ function hideForYou(){const s=$('laneForYou');s.hidden=true;s.querySelector('.cardGrid').replaceChildren()}
+ // 나를 위한 순간: 내 취향에 맞는 순간 여섯에 새로운 순간 넷을 섞는다. 24개씩 [더 보기].
+ function forYou(own,pool){
+   const s=$('laneForYou'),top=Taste.keys(),seen=new Set(own.flatMap(t=>t.moments.map(m=>m.id))),all=[];
+   for(const t of pool)for(const m of shown(t)){if(seen.has(m.id)||Taste.forgets(m,t))continue;seen.add(m.id);all.push({t,m,near:top.some(k=>Taste.fits(k,m,t))})}
    for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
-   const a=all.filter(x=>x.near),b=all.filter(x=>!x.near),mix=[];
-   while(a.length||b.length){for(let k=0;k<6&&a.length;k++)mix.push(a.shift());for(let k=0;k<4&&b.length;k++)mix.push(b.shift())}
-   if(!mix.length){hideForYou();return}
-   const hand=Taste.saved().on,folks=top.filter(k=>k[0]==='p'),names=(hand.length?hand:folks.length?folks:top).slice(0,2).map(Taste.name);
-   const reason=names.length?T(hand.length?'taste_forYou':'forYouWhyPeople',{x:names.join(' · ')}):T('forYouWhyMix');
-   const w=s.querySelector('.laneWhy');if(w){w.textContent=reason;w.hidden=false}
-   const grid=s.querySelector('.cardGrid'),more=s.querySelector('.fyMore');
-   let drawn=0;
-   const next=()=>{const chunk=mix.slice(drawn,drawn+24);grid.append(...chunk.map(x=>momentCard(x.t,x.m,x.i)));drawn+=chunk.length;if(more)more.hidden=drawn>=mix.length};
-   grid.replaceChildren();if(more){more.textContent=T('readMore');more.onclick=next;more.hidden=false}
-   s.hidden=false;next()
+   const a=all.filter(x=>x.near),b=all.filter(x=>!x.near),mix=[];while(a.length||b.length){for(let k=0;k<6&&a.length;k++)mix.push(a.shift());for(let k=0;k<4&&b.length;k++)mix.push(b.shift())}
+   if(!mix.length)return hideForYou();
+   const names=top.slice(0,3).map(Taste.name),w=s.querySelector('.laneWhy'),grid=s.querySelector('.cardGrid'),more=s.querySelector('.fyMore');let at=0;
+   w.textContent=names.length?T('hm_forYou',{x:names.join(', ')+(top.length>3?' …':'')}):T('forYouWhyMix');w.hidden=false;
+   const next=()=>{grid.append(...mix.slice(at,at+24).map(x=>momentCard(x.t,x.m)));at+=24;more.hidden=at>=mix.length};
+   grid.replaceChildren();more.onclick=next;s.hidden=false;next()
  }
- function fill(own,data){
-   const pub=(Array.isArray(data.trees)?data.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&t.moments.some(m=>!m.out));
-   const keys=new Set(own.map(t=>t.key)),others=pub.filter(t=>t.who!==Store.nick&&!keys.has(t.key));
-   const who=new Set((Array.isArray(data.follows)?data.follows:[]).map(f=>f.who));
+ // 이어 보기: 이 기기에서 최근에 본 트리(보던 순간부터, 어디까지 봤는지 줄로). 이미 받은 자료에 있는 것만 보인다.
+ function keep(every){
+   lane('laneKeep',Recent.list().map(r=>{
+     const t=every.find(t=>(t.given?'g='+t.given:t.shelf?'g='+t.key:'t='+t.key)===r.k),ms=t?shown(t):[];if(!ms.length)return null;
+     const i=Math.max(0,ms.findIndex(m=>m.momentKey===r.at)),b=treeCard(t,{m:ms[i],act:()=>LT.go('/tree?'+r.k[0]+'='+encodeURIComponent(r.k.slice(2)),{at:ms[i].momentKey,play:true})}),g=el('i','goBar');
+     g.append(el('i'));g.style.setProperty('--done',((i+1)/ms.length).toFixed(3));b.querySelector('.vPic').after(g);return b
+   }).filter(Boolean).slice(0,15),T('hm_whyKeep'))
+ }
+ // 방금 본 순간과 비슷한: 마지막에 본 순간과 같은 사람이 나오는 다른 순간. 셋이 안 되면 줄이 없다.
+ function near(every,pool){
+   const last=Recent.list()[0],t=last&&every.find(t=>(t.given?'g='+t.given:t.shelf?'g='+t.key:'t='+t.key)===last.k),m=t&&(shown(t).find(m=>m.momentKey===last.at)||shown(t)[0]),who=m?People.wide(m,t):[],seen=new Set(m?[m.id]:[]),got=[];
+   if(who.length)for(const t of pool)for(const m of shown(t)){if(got.length>=15||seen.has(m.id)||Taste.forgets(m,t)||!People.wide(m,t).some(p=>who.includes(p)))continue;seen.add(m.id);got.push(momentCard(t,m))}
+   lane('laneNear',got.length>=3?got:[],T('hm_whyNear'))
+ }
+ // 지금 뜨는 순간: 서버 순위(마음을 받은 수) 그대로의 차례. 순간의 내용은 이미 받은 트리에서만 찾는다(더 묻지 않는다).
+ function hot(rank,every){
+   const by=new Map();for(const t of every)for(const m of shown(t))if(!t.shelf&&!by.has(m.momentKey))by.set(m.momentKey,{t,m});
+   lane('laneHot',(rank||[]).filter(r=>r?.hearts>0).map(r=>by.get(String(r.momentId))).filter(x=>x&&(x.t.mine||Safe.shows(x.t,x.m))).slice(0,15).map(x=>momentCard(x.t,x.m)),T('hm_whyHot'))
+ }
+ function fill(own,data,rank){
+   const keys=new Set(own.map(t=>t.key)),others=(Array.isArray(data.trees)?data.trees:[]).filter(t=>t&&Array.isArray(t.moments)&&shown(t).length&&t.who!==Store.nick&&!keys.has(t.key));
+   const who=new Set((Array.isArray(data.follows)?data.follows:[]).map(f=>f.who)),pool=[...shelf(),...others],every=[...own,...Store.got(),...pool];
    lane('laneFresh',others.filter(t=>who.has(t.who)).sort((a,b)=>latest(b)-latest(a)).slice(0,15).map(t=>treeCard(t)),T('whyFollowedTrees'));
-   forYou(own,pub);Taste.paint(others);Taste.ask()
+   keep(every);near(every,pool);hot(rank,every);forYou(own,pool);Taste.paint(pool);Taste.ask()
  }
  async function draw(){
-   const mark=++browseSeq,me=!!Store.nick,own=Store.trees,got=Store.got();
+   const mark=++browseSeq,me=!!Store.nick,own=Store.trees;
    flow.classList.toggle('guest',!me);flow.classList.toggle('mine',me);
-   if(typeof Library==='object'&&Library&&Library.draw()){
-     if(typeof Hero!=='undefined')Hero.clear();
-     return
-   }
-   lane('laneTrees',own.map(t=>treeCard(t)),T('whyMyTrees'));
-   const rec=own.flatMap(t=>t.moments.map((m,i)=>({t,m,i})).reverse()).slice(0,30);
-   lane('laneRecent',rec.map(({t,m,i})=>momentCard(t,m,i)),T('whyRecentMoments'));
-   lane('laneGot',got.map(t=>treeCard(t)),T('whyGotTrees'));
+   $('resume').hidden=true;$('empty').hidden=true;$('startCard').hidden=!me||!!own.length;
    pending();
-   // 다른 기기에서 끝낸 판도 서버 기록에서 다시 읽어 이 줄에 채운다(이 기기 초안은 바로 위에서 이미 그렸다).
-   if(me&&Store.refreshPlays){const markP=++playsSeq;Store.refreshPlays().then(()=>{if(markP===playsSeq&&!$('myhome').hidden&&!flow.hidden)pending()})}
-   $('resume').hidden=true;      // 112번: 맨 위 바로 재생 없음
    if(!me){
      // 손님의 첫 화면은 대문이다(app.js). 여기서는 나간 사람의 줄이 남지 않게 비우기만 한다.
-     Taste.hide();if(typeof Hero!=='undefined')Hero.clear();$('heroSlot').hidden=true;
-     toggleLane('lanePlay',false);
-     lane('laneFresh',[],T('whyFollowedTrees'));
-     hideForYou();
-     $('empty').hidden=true;flow.scrollTop=0;return
+     Taste.hide();Hero.clear();$('heroSlot').hidden=true;for(const id of ['laneKeep','laneTrees','laneFresh','laneNear','laneHot','laneGot'])lane(id,[]);hideForYou();flow.scrollTop=0;return
    }
-   // 내 트리가 아직 없는 사람에게는 놀이 배너와 놀이 줄을 먼저 보인다(디자인 105번).
-   if(typeof Hero!=='undefined'){if(own.length)Hero.clear();else Hero.place($('heroSlot'))}
-   if(own.length)$('heroSlot').hidden=true;
-   $('empty').hidden=!!own.length;
-   toggleLane('lanePlay',true,T('whyLovetreePick'));
-   lane('laneFresh',[],T('whyFollowedTrees'));
+   lane('laneTrees',own.slice(0,20).map(t=>treeCard(t)),T('hm_whyTrees'));lane('laneGot',Store.got().map(t=>treeCard(t)),T('whyGotTrees'));
+   if(own.length){Hero.clear();$('heroSlot').hidden=true}else Hero.place($('heroSlot'));
    flow.scrollTop=0;
-   if(!publicReady){const s=$('laneFresh'),rail=s&&s.querySelector('.rail');if(s&&rail){s.hidden=false;rail.replaceChildren(el('p','brNone lvLoading',T('loadingDots'))) }}
-   let data=null;
-   try{const gotData=await account.browse();data=gotData||{trees:[],follows:[]};publicReady=true}catch{}
+   // 다른 기기에서 끝낸 판도 서버 기록에서 다시 읽는다. 처음 열 때는 방금 읽은 것을 쓰고, 1분이 지난 뒤 홈에 오면 다시 묻는다.
+   if(Date.now()-playsAt>60000){playsAt=Date.now();const m=++playsSeq;Store.refreshPlays().then(()=>{if(m===playsSeq&&!$('myhome').hidden&&!flow.hidden)pending()})}
+   let data=null,rank=null;
+   try{[data,rank]=await Promise.all([account.browse(),Pool.ranks('moments','all').catch(()=>null)])}catch{}
    if(mark!==browseSeq||flow.hidden||$('myhome').hidden||!Store.nick)return;
-   if(data)fill(own,data);
-   else{Taste.paint(null);const s=$('laneFresh'),rail=s&&s.querySelector('.rail');if(s&&rail){s.hidden=false;const old=[...rail.children].filter(x=>x.id!=='homeFail');const box=el('div','brNone lvTrouble');box.id='homeFail';box.style.cssText='flex-direction:column;gap:10px;min-height:0;padding:12px 0;flex:none';box.setAttribute('role','status');box.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Home.draw()));rail.replaceChildren(box,...old)}}
+   if(data)return fill(own,data,rank);
+   // 못 받았을 때의 줄은 지금 것을 그대로 둔다(08-4).
+   keep([...own,...Store.got(),...shelf()]);Taste.paint(null);
+   const s=$('laneFresh'),box=el('div','brNone lvTrouble');s.hidden=false;box.id='homeFail';box.style.cssText='flex-direction:column;gap:10px;min-height:0;padding:12px 0;flex:none';box.setAttribute('role','status');
+   box.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Home.draw()));s.querySelector('.rail').replaceChildren(box)
  }
- return {draw,treeCard,momentCard,playedAt,fromText,top(){flow.scrollTo({top:0,behavior:'smooth'});if(!$('empty').hidden)$('empty').querySelector('input').focus()}}
+ return {draw,treeCard,momentCard,playedAt,fromText,top(){flow.scrollTo({top:0,behavior:'smooth'})}}
 })();
