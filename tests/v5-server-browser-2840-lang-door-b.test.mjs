@@ -703,14 +703,14 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
           const cs = (b) => getComputedStyle(b);
           const on = btns.find((b) => b.getAttribute('aria-pressed') === 'true'), off = btns.find((b) => b.getAttribute('aria-pressed') === 'false');
           return {
-            n: btns.length, at: btns.indexOf(on), ratios: btns.map((b) => window.__ratio(b)),
+            n: btns.length, ratio: on ? window.__ratio(on) : 0,
             fwOn: on ? Number(cs(on).fontWeight) : 0, fwOff: off ? Number(cs(off).fontWeight) : 0,
             bgOn: on ? cs(on).backgroundColor : '', bgOff: off ? cs(off).backgroundColor : ''
           };
         }, [hex, theme, path]);
         assert.ok(m.n >= 2, path + ' 정렬 칩이 있다');
         // #3213: 고르지 않은 차례의 옅기(글자색 45%)는 확정 디자인의 값이다. 대비가 모자란 것은 디자인 담당에게 묻는 중이라 여기서는 고른 것만 잰다.
-        assert.ok(m.ratios[m.at] >= 4.5, path + ' ' + theme + ' ' + hex + ' 고른 차례 대비 4.5: ' + m.ratios);
+        assert.ok(m.ratio >= 4.5, path + ' ' + theme + ' ' + hex + ' 고른 차례 대비 4.5: ' + m.ratio);
         assert.ok(m.fwOn > m.fwOff || m.bgOn !== m.bgOff, path + ' ' + theme + ' 고른 칩이 색 말고도 굵기·바탕으로 구별된다');
       }
     }
