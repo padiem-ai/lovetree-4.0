@@ -165,6 +165,10 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
   })
 });
 
+// #3135: 가장 긴 창. 횟수 줄은 이 창이 끝난 뒤에만 삭제한다. 더 긴 한도를 더하면 저절로 따라 늘어난다.
+export const LONGEST_RATE_WINDOW_MS = Math.max(...Object.values(REQUEST_RATE_LIMITS)
+  .flatMap(limits => Object.values(limits).flat()).map(({windowMs}) => windowMs));
+
 export function trustedClientIp(request, trusted = false) {
   if (!trusted) return null;
   const raw = request?.headers?.['x-lovetree-client-ip'];
