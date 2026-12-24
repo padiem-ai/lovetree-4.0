@@ -112,9 +112,9 @@ const LT=(()=>{
  const base=()=>location.pathname==='/v51'||location.pathname.startsWith('/v51/')?'/v51':'/v5';
  const route=()=>location.pathname.replace(/^\/(?:v5|v51)(?=\/|$)/,'')||'/',at=p=>p.startsWith('/')?base()+p:p;
  const place=()=>{const r=route();if(r.startsWith('/p/'))return 'person';
-   return {'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'moments','/reel':'reel','/trees':'trees','/lovees':'lovees','/rank':'rank','/lovee':'lovee','/find':'find','/story':'story'}[r]||'home'};
+   return {'/door':'door','/room':'door','/space':'space','/tree':'tree','/new':'tree','/result':'tree','/mix':'tree','/moments':'moments','/reel':'reel','/trees':'trees','/lovees':'lovees','/rank':'rank','/lovee':'lovee','/find':'find','/story':'story','/play':'plays'}[r]||'home'};
  const here=()=>route()+location.search;
- const open=()=>['/door','/room','/tree','/new','/result','/moments','/reel','/trees','/lovees','/rank','/story'].includes(route())||route().startsWith('/p/');      // 가입하지 않고 보는 곳
+ const open=()=>['/door','/room','/tree','/new','/result','/moments','/reel','/trees','/lovees','/rank','/story','/play'].includes(route())||route().startsWith('/p/');      // 가입하지 않고 보는 곳
  // #3060 A-1: 손님이 못 여는 곳 — 누르면 대문(첫 화면)에 그대로 두고 로그인 창을 띄운다.
  // 대문 · 놀이 해 보기 · 예시 트리(러브트리 추천) · 받은 공유 링크(/tree)는 손님도 열린다.
  // #3063 M2: 5.1 은 /moments(검색 포함) · /reel · /trees 도 같은 잠금을 탄다. 검색(/find)·순위·쇼츠도 미리 적어 둔다.
@@ -138,17 +138,18 @@ const LT=(()=>{
    shutQuick();
    if(typeof Ver==='object'&&Ver&&Ver.sync)Ver.sync();   // #3063 M0: 주소가 바뀐 뒤 현재 판 표시를 맞춘다
    const playView=route()==='/result'&&!!new URLSearchParams(location.search).get('play');   // #2896: 다른 기기의 서버 기록으로 연 결과 화면
+   if(route()==='/door'&&opt.part==='friends')history.replaceState(history.state,'',at('/play'));      // 전에 대문 안에 있던 놀이 목록은 이제 놀이 화면이다
    // #3060 A-1: 손님이 잠긴 곳으로 오면(주소로 바로 열어도) 첫 화면에 두고 로그인 창을 띄운다.
    if(locked()){const want=here();history.replaceState(null,'',base()+'/');setTimeout(()=>/^\/(space|lovee)(\?|$)/.test(want)?joinTo(want):join(),0)}
    // #3000 묶음 B 나머지: 게스트 홈('/')에서는 주소의 ?font=a|b 를 지우지 않는다(route 로만 판단).
    if(route()==='/new'&&!Store.draft()||route()==='/result'&&!Store.result()&&!playView||!Store.nick&&!open()&&route()!=='/'||route()==='/mix'&&!Store.trees.length)
      history.replaceState(null,'',base()+'/');
    // #3063 대문: 5.1 의 손님 첫 화면('/')은 대문이다. 머리줄(#homeTop)은 그대로 두고 그 아래에 앉힌다(front.css).
-   const now=place(),front=now==='home'&&!Store.nick,door=front||now==='door'||!Store.nick&&now!=='tree'&&now!=='reel'&&now!=='story';
+   const now=place(),front=now==='home'&&!Store.nick,door=front||now==='door'||!Store.nick&&now!=='tree'&&now!=='reel'&&now!=='story'&&now!=='plays';
    document.title='LoveTree';
    $('door').hidden=!door;$('door').classList.toggle('front',front);$('myhome').hidden=door&&!front;$('myhome').classList.toggle('guest',!Store.nick);
    $('flow').hidden=now!=='home'||front;$('space').hidden=now!=='space';$('treePage').hidden=now!=='tree';$('reel').hidden=now!=='reel';$('moments').hidden=now!=='moments';
-   $('treesPage').hidden=now!=='trees';$('loveesPage').hidden=now!=='lovees';$('personPage').hidden=now!=='person';Lovee.show(now==='lovee');$('rankPage').hidden=now!=='rank';$('browse').hidden=now!=='find';$('findGo').classList.toggle('now',now==='find');$('menu').querySelector('[data-do=rank]').classList.toggle('now',now==='rank');
+   $('treesPage').hidden=now!=='trees';$('loveesPage').hidden=now!=='lovees';$('personPage').hidden=now!=='person';Lovee.show(now==='lovee');$('rankPage').hidden=now!=='rank';$('browse').hidden=now!=='find';$('plays').hidden=now!=='plays';$('findGo').classList.toggle('now',now==='find');$('menu').querySelector('[data-do=rank]').classList.toggle('now',now==='rank');
    $('menu').querySelector('[data-do=top]').classList.toggle('now',now==='home');
    $('menu').querySelector('[data-do=space]').classList.toggle('now',now==='space');$('menu').querySelector('[data-do=browse]').classList.toggle('now',now==='reel'||now==='moments');
    $('menu').querySelector('[data-do=trees]').classList.toggle('now',now==='trees');$('menu').querySelector('[data-do=lovees]').classList.toggle('now',now==='lovees'||now==='person'||now==='lovee');
@@ -161,7 +162,7 @@ const LT=(()=>{
    if(door){if(front)Home.draw();Door.draw();void globalThis.Packs51?.echo();if(opt.part)Door.show(opt.part,opt.tab);if(route()==='/room'&&!Arcade.on)Arcade.room(new URLSearchParams(location.search).get('k')||'');return}
    Door.drop();
    if(now==='home')Home.draw();else if(now==='space')Space.draw(opt.land);else if(now==='reel')Reel.draw(opt.range);else if(now==='moments')Moments.draw();
-   else if(now==='trees')Browse.trees();else if(now==='lovees')Places.lovees();else if(now==='rank')Ranks.draw();else if(now==='find')Find.draw();else if(now==='lovee')Lovee.draw();else if(now==='person')Places.person(decodeURIComponent(route().slice(3)));else if(now==='story')Storybook.receive();   // #3063 받은 이야기책 /v51/story?b=번호
+   else if(now==='trees')Browse.trees();else if(now==='lovees')Places.lovees();else if(now==='rank')Ranks.draw();else if(now==='find')Find.draw();else if(now==='plays')Plays51.draw();else if(now==='lovee')Lovee.draw();else if(now==='person')Places.person(decodeURIComponent(route().slice(3)));else if(now==='story')Storybook.receive();   // #3063 받은 이야기책 /v51/story?b=번호
    else TreePage.open(here(),opt)
  }
  // 담기 창은 기록 한 칸을 차지한다. 닫으면 그 칸을 거두고, 다른 화면으로 가면 그 칸을 바꾼다.
@@ -355,7 +356,7 @@ const LT=(()=>{
    f.onsubmit=e=>{e.preventDefault();add()}
  });
  const acts={light:()=>light(),login,me:quickMenu,add:()=>Composer.open(),top:()=>route()!=='/'?go('/'):!$('door').hidden?Door.go('hello'):Home.top(),
-   door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>here()==='/door'?Door.go('friends'):go('/door',{part:'friends'}),
+   door:()=>here()==='/door'?Door.go('hello'):go('/door',{part:'hello'}),games:()=>{if(here()!=='/play')go('/play')},
    browse:()=>{if(!Store.nick)return join();if(route()!=='/moments')go('/moments')},space:()=>{if(!Store.nick)return joinTo('/space');if(route()!=='/space')go('/space')},
    trees:()=>{if(!Store.nick)return join();if(route()!=='/trees')go('/trees')},lovees:()=>{if(!Store.nick)return join();if(route()!=='/lovees')go('/lovees')},
    rank:()=>{if(!Store.nick)return join();if(route()!=='/rank')go('/rank')},
@@ -415,7 +416,7 @@ const LT=(()=>{
    // #3021 6번: /v5/?cup=<번호> 로 열면 그 월드컵 화면을 연다.
    try{const cupId=new URLSearchParams(location.search).get('cup');if(cupId&&typeof CupUi!=='undefined')CupUi.openPlay(cupId)}catch{}
    // #3063: /v51/door?play=<놀이> 로 받은 링크는 그 놀이를 바로 연다(손님도).
-   try{const q=new URLSearchParams(location.search),id=q.get('play')||'';if(route()==='/door'&&Arcade.name(id))Arcade.open(id,{own:Invite.clip(q),plain:true});else if(route()==='/door')globalThis.Packs51?.route(q)}catch{}      // #3180: ?p=편 · ?g=놀이 · ?who=그룹
+   try{const q=new URLSearchParams(location.search),id=q.get('play')||'';if(!['/door','/play'].includes(route()));else if(Arcade.name(id))Arcade.open(id,{own:Invite.clip(q),plain:true});else globalThis.Packs51?.route(q)}catch{}      // #3180: ?p=편 · ?g=놀이 · ?who=그룹
  }
  // #2959: 4.1로 가는 주소 — 보던 트리가 있으면 4.1의 같은 트리로(내 트리는 내 트리 화면, 남의 공개 트리는 방문 책), 없으면 4.1 첫 화면.
  // #3000·#3031: 4.1 로 갈 때 지금 화면 언어를 늘 주소에 붙인다(?lang=, 한국어 포함).

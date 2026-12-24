@@ -79,6 +79,17 @@ test('IP는 프록시 증명이 있을 때만 쓰고 429 머리말을 만든다'
  assert.deepEqual(retryAfterHeaders({'cache-control':'no-store'},error),{'cache-control':'no-store','retry-after':'7'});
 });
 
+test('#3135 한 번에 여럿을 물으면 물은 수만큼 센다',async()=>{
+ const at=0,limiter=createRateLimiter({now:()=>at});
+ const read=cost=>rateRequest(limiter,{productId:'p',scope:'s',clientIp:'203.0.113.1',ipWindows:[{limit:60,windowMs:10_000}],...(cost?{cost}:{})});
+ await read(24);await read(24);await read(11);await read();
+ await assert.rejects(read,error=>error.status===429);
+ const many=createRateLimiter({now:()=>at}),kept=[];
+ await rateRequest(createRateLimiter({store:{rate:async input=>{kept.push(input.cost);}}}),{productId:'p',scope:'s',subjectId:'me',accountWindows:[{limit:60,windowMs:10_000},{limit:240,windowMs:60_000}],cost:24});
+ assert.deepEqual(kept,[24,24],'창마다 같은 수를 센다');
+ await assert.rejects(()=>rateRequest(many,{productId:'p',scope:'s',subjectId:'me',accountWindows:[{limit:10,windowMs:10_000}],cost:11}),error=>error.status===429);
+});
+
 // ---- #3135: 넘칠 때는 내 기록과 쓰기가 먼저다 ----
 const ask=(method,path,query='')=>({method,path,query:new URLSearchParams(query)});
 test('#3135 공개 읽기만 뒤로 미룰 수 있고 저장 · 쓰기 · 내 것 읽기 · 나만 보기 전환은 넣지 않는다',()=>{

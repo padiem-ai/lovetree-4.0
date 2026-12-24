@@ -7,18 +7,18 @@ const Pool=(()=>{
  const vid=url=>/(?:[?&]v=|shorts\/|embed\/|live\/|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(String(url||''))?.[1]||'';
  let held=new Map(),owner='';
  async function send(path,method='GET'){
-   const res=await fetch(path,{method,credentials:'same-origin',headers:{accept:'application/json'}}),data=await res.json().catch(()=>null);
+   const ask=()=>fetch(path,{method,credentials:'same-origin',headers:{accept:'application/json'}}),res=await(method==='GET'?ServerApi.patient(ask):ask()),data=await res.json().catch(()=>null);
    if(!res.ok){const e=new Error('pool');e.status=res.status;e.code=data?.error?.code||'';if(method!=='GET')ServerApi.notifySanction(e.code,res.status);throw e}
    return data
  }
  // 같은 물음은 1분 동안 한 번만 보낸다. 실패는 남기지 않는다. 사람이 바뀌거나 가림이 바뀌면 처음부터.
- function ask(path){
+ function ask(path,how=send){
    const who=(Store.nick||'')+' '+Safe.rev;if(who!==owner){owner=who;held=new Map()}
    const had=held.get(path);if(had&&performance.now()-had.at<KEEP)return had.p;
-   const p=send(path);held.set(path,{p,at:performance.now()});p.catch(()=>{if(held.get(path)?.p===p)held.delete(path)});return p
+   const p=how(path);held.set(path,{p,at:performance.now()});p.catch(()=>{if(held.get(path)?.p===p)held.delete(path)});return p
  }
- // 한꺼번에 여섯까지만 묻는다.
- async function each(rows,fn,size=6){let i=0;await Promise.all(Array.from({length:Math.min(size,rows.length)},async()=>{while(i<rows.length)await fn(rows[i++])}))}
+ // 스물넷까지 함께 부른다. 트리마다의 순간과 마음 수는 server-api 가 한 물음으로 모으고, 모으지 못하면 여섯씩 묻는다(#3135).
+ async function each(rows,fn,size=24){let i=0;await Promise.all(Array.from({length:Math.min(size,rows.length)},async()=>{while(i<rows.length)await fn(rows[i++])}))}
  const live=()=>ServerApi.mode()==='server';
  const synth=key=>{let h=2166136261;for(let i=0;i<String(key).length;i++){h^=String(key).charCodeAt(i);h=Math.imul(h,16777619)}return 'n'+((h>>>0).toString(36).padStart(10,'0').slice(-10))};
  // #791: 공개 순간 목록은 종류를 적지 않는다. 주소가 틱톡이면 틱톡 순간으로 알아본다.
@@ -62,13 +62,13 @@ const Pool=(()=>{
  async function lands(){
    if(!live())return [];
    const got=await ask('/api/community/regions'),rows=(Array.isArray(got?.countries)?got.countries:[]).map(c=>[String(c?.code||'').toUpperCase(),count(c?.count)]).filter(([c,n])=>/^[A-Z]{2}$/.test(c)&&n).sort((a,b)=>b[1]-a[1]).slice(0,20);
-   await each(rows,async r=>{r[1]=(await shares({sort:'popular',land:r[0]})).total});
+   await each(rows,async r=>{r[1]=(await shares({sort:'popular',land:r[0]})).total},6);
    return rows.filter(r=>r[1]>0).sort((a,b)=>b[1]-a[1])
  }
  // 순간마다의 마음 · 댓글 수를 트리에 붙인다
  async function hearts(t){
    if(!live()||t.counted)return t;
-   const got=await ask('/api/community/shares/'+encodeURIComponent(t.key)+'/moments'),by=new Map((Array.isArray(got?.stats)?got.stats:[]).map(s=>[String(s.momentId),s]));
+   const got=await ask('/api/community/shares/'+encodeURIComponent(t.key)+'/moments',()=>ServerApi.momentStats(t.key)),by=new Map((Array.isArray(got?.stats)?got.stats:[]).map(s=>[String(s.momentId),s]));
    t.hearts=[...by.values()].reduce((n,s)=>n+count(s.hearts),0);t.says=[...by.values()].reduce((n,s)=>n+count(s.comments),0);
    for(const m of t.moments){const s=by.get(m.momentKey);if(s){m.likes=count(s.hearts);m.comments=count(s.comments);m.liked=!!s.hearted}}
    t.counted=true;return t
@@ -81,7 +81,7 @@ const Pool=(()=>{
    return Array.isArray(got?.items)?got.items:[]
  }
  const feed=q=>live()?ask('/api/public/moments?orientation=all&'+q).then(got=>group(got?.items)):Promise.resolve([]);
- const whole=key=>feed('limit=30&shareId='+encodeURIComponent(key)).then(l=>l.find(t=>t.key===key)||null);
+ const whole=async key=>live()?group((await ask('/api/public/moments?orientation=all&limit=30&shareId='+encodeURIComponent(key),()=>ServerApi.treeMoments(key,{limit:30,orientation:'all'})))?.items).find(t=>t.key===key)||null:null;
  async function inLand(land){const l=await feed('limit=30&region='+encodeURIComponent(land.toLowerCase()));await each(l,t=>hearts(t).catch(()=>t));return l}
  const byOwner=who=>feed('limit=12&owner='+encodeURIComponent(who)).then(l=>l.filter(t=>t.who===who));
  // 마음을 받은 공개 순간: 목록에 나온 트리의 수를 먼저 묻고, 받은 것이 있는 트리만 순간을 가져온다

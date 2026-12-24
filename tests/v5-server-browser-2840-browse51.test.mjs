@@ -111,3 +111,29 @@ test('#3213 26 · 27 트리와 러비: 카드 모양 · 차례 셋 · 더 보기
   }
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3213 24-1 · 30 순간 목록의 모든 기간 · 이번 주 · 오늘 1 · 2 · 3 은 순위 화면과 같고, 순위를 못 읽으면 번호를 붙이지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  // 둘러보기가 받아 오지 못하는 순간(한 사람의 둘째 트리)이 1위이고, 2위와 같은 영상과 같은 수의 순간이 섞여 있다
+  const data = listData({ trees: 12 }), far = data[4];
+  Object.assign(far.moments[4], { hearts: 100 }); Object.assign(data[7].moments[2], { hearts: 90 });
+  Object.assign(data[8].moments[2], { hearts: 90, videoId: data[7].moments[2].videoId }); Object.assign(data[9].moments[3], { hearts: 80 }); Object.assign(data[10].moments[3], { hearts: 80 });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, state = await mockLists(dev.ctx, data);
+  const pics = (sel) => p.locator(sel).evaluateAll((l) => l.slice(0, 3).map((e) => /vi(?:_webp)?\/([^/]+)/.exec(e.querySelector('img').src)?.[1]));
+  for (const k of ['all', 'week', 'today']) {
+    await dev.go('/v51/rank'); await p.locator('.rkSpan [data-f="s ' + k + '"]').click();
+    await p.waitForFunction((k) => document.querySelector('.rkSpan [data-f="s ' + k + '"]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.rkTopOne').length === 3, k, { timeout: 20000 });
+    const want = await pics('.rkTopOne');
+    assert.equal(want[0], far.moments[4].videoId); assert.equal(new Set(want).size, 3);
+    await dev.go('/v51/moments'); await p.locator('#mmGrid .rkN').nth(2).waitFor({ timeout: 20000 });
+    if (k !== 'all') { await p.locator('#mmSpan').click(); await p.locator('.siftItem[data-k="' + k + '"]').click(); await p.waitForFunction((s) => document.querySelector('#moments .siftSay').textContent.startsWith(s), k === 'week' ? '이번 주' : '오늘', { timeout: 10000 }); await p.locator('#mmGrid .rkN').nth(2).waitFor({ timeout: 10000 }); }
+    assert.deepEqual(await pics('#mmGrid .mmCell.rk3'), want, k + ': 순위 화면의 1 · 2 · 3 과 같다');
+    assert.ok(state.calls.some((c) => c.includes('kind=moments&span=' + k)));
+  }
+  await dev.ctx.route('**/api/community/ranks*', (r) => r.fulfill({ status: 500, json: { error: { code: 'test_failure' } } }));
+  await dev.go('/v51/moments'); await p.locator('#mmGrid .mCard').nth(3).waitFor({ timeout: 20000 });
+  assert.equal(await p.locator('#mmGrid .rkN').count(), 0, '못 읽은 순위를 지어내지 않는다');
+  assert.deepEqual(dev.errors, []);
+});

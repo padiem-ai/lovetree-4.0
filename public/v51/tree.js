@@ -26,8 +26,9 @@ const Band=(()=>{
  const box=$('band');
  let list=[],part=[],sent=new Set(),free=[],anims=[],last=0,run=false,from=0,clock=()=>null;
  const empty=()=>box.classList.toggle('none',!list.length);
+ const unread=v=>box.classList.toggle('unread',v);      // 아직 받지 못했으면 '아직 댓글이 없어요'라고 하지 않는다(tree51.css)
  const sweep=()=>{anims.forEach(a=>a.cancel());anims=[];free=[];box.replaceChildren()};
- function clear(){list=[];part=[];sent=new Set();last=0;run=false;from=0;sweep();empty()}
+ function clear(){list=[];part=[];sent=new Set();last=0;run=false;from=0;sweep();empty();unread(true)}
  // 적으면(영상 길이에 비해) 1초 안에 첫 댓글을 띄우고 일정 간격으로 돌며 반복한다. 많으면 흩어 둔다(#2951).
  function spread(len){
    const total=list.length,cap=Math.max(10,Math.round(len*1.2)),first=Math.min(.5,len*.15);
@@ -78,7 +79,7 @@ const Band=(()=>{
    })
  },100);
  return {clear,watch(f){clock=f},
-   fill(rows){list=rows.map(r=>({id:r.id,text:r.text,label:whoLabel(r),mine:!!r.mine}));part=[];empty();if(!clock()?.on)rest()},
+   fill(rows){list=rows.map(r=>({id:r.id,text:r.text,label:whoLabel(r),mine:!!r.mine}));part=[];empty();unread(false);if(!clock()?.on)rest()},
    add(r){
      const c={id:r.id,text:r.text,label:whoLabel(r),mine:true};list.push(c);empty();
      if(clock()?.on){const now=performance.now();fly(c,free.length&&free[0]>now&&box.clientHeight>79?1:0,now)}else rest()
@@ -359,11 +360,12 @@ const TreePage=(()=>{
    if(!found?.moments.length){
     // #3000 묶음 F: 공유가 취소(410)·비공개(403)·없음(404)이면 일반 안내 대신 '취소된 공유' 안내를 보여 준다.
     // #3135: 차단한 사이는 '볼 수 없는 트리예요' 하나로, 차단 여부를 못 읽으면 열지 않고 [다시 시도]를 보인다.
+    // 5.1: 서버가 바쁘거나 연결이 안 된 것(5xx)도 볼 수 없는 트리가 아니므로 같은 창에 [다시 시도]를 보인다.
     const k0=new URLSearchParams(next.split('?')[1]||'').get('t')||'';
     const code=String(readErr?.code||''),status=String(readErr?.status??readErr?.message??'');
     if(k0&&/^[A-Za-z0-9_-]{20,64}$/.test(k0)){
      if(code==='share_unviewable'){if(typeof Share!=='undefined')Share.unviewable();if(!/^\/v51?\/$/.test(location.pathname))LT.swap('/');return}
-     if(code==='share_unavailable'||status==='503'){if(typeof Share!=='undefined')Share.unavailable(()=>LT.go(next));if(!/^\/v51?\/$/.test(location.pathname))LT.swap('/');return}
+     if(/^5\d\d$/.test(status)){if(typeof Share!=='undefined')Share.unavailable(()=>LT.go(next));if(!/^\/v51?\/$/.test(location.pathname))LT.swap('/');return}
      if(['403','404','410'].includes(status)){
       if(typeof Share!=='undefined')Share.notice(T('shareRevoked'),T('shareRevokedNote'));
       if(!/^\/v51?\/$/.test(location.pathname))LT.swap('/');

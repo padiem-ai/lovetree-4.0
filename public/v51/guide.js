@@ -18,12 +18,12 @@ const SHAPE = {
 };
 // 화면마다: [짚을 곳, 할 말의 열쇠]
 const SCREEN = {
-  home: [['#laneTaste .tasteEdit', 'gd_taste'], ['#laneForYou .cardGrid button', 'gd_play'], ['#laneTrees .treeCard', 'gd_mine'], ['#homeMode [data-view=mine]', 'gd_videos'], ['#menu [data-do=add]', 'gd_add']],
+  home: [['#likesEdit', 'gd_taste'], ['#laneForYou .cardGrid button', 'gd_play'], ['#menu [data-do=space]', 'gd_videos'], ['#menu [data-do=add]', 'gd_add']],
   moments: [['#moments .siftSort', 'gd_sort'], ['#mmWho', 'gd_who'], ['#mmFind', 'gd_find'], ['#mmGrid .mCard', 'gd_play'], ['#mmRandom', 'gd_random']],
   trees: [['#treesPage .siftSort', 'gd_sort'], ['#trWho', 'gd_who'], ['#treesPage .siftLooks', 'gd_looks'], ['#trBody .trStar', 'gd_star'], ['#trBody .vCard', 'gd_open2']],
   lovees: [['#lvWords', 'gd_lvFind'], ['.loveeCovers button', 'gd_play'], ['.loveeTop .cardFollow', 'gd_follow']],
   rank: [['.rkTabs', 'gd_rkTabs'], ['.rkChip', 'gd_rkChip'], ['.rkTopOne,.rkLine', 'gd_rkOpen']],
-  space: [['#plots .plot[data-key]', 'gd_open2'], ['#bringGo', 'gd_bring'], ['#mixGo', 'gd_mix']],
+  space: [['#plots .plot[data-key]', 'gd_open2'], ['#spMore', 'gd_bring'], ['#mixGo', 'gd_mix']],
   tree: [['#seePlay', 'gd_playGo'], ['#seeNext', ORDER ? 'gd_nextOnly' : 'gd_next'], ['#orderGo', 'gd_order'], ['#seeLike', 'gd_like'], ['#seeTalk', 'gd_talk'], ['#seeShape', 'gd_shape'], ['#seeBig', 'gd_big'], ['#treeSend', 'gd_send'], ['#treeBook', 'gd_story']],
   result: [['#treePlant', 'gd_rPlant'], ['#treeSend', 'gd_send'], ['#treeAgain', 'gd_rAgain'], ['#seeShape', 'gd_shape']],
   menu: [['#menu [data-do=top]', 'gd_mHome'], ['#menu [data-do=browse],#lookTabs [data-k=browse]', 'gd_mMoments'], ['#menu [data-do=trees]', 'gd_mTrees'], ['#menu [data-do=games]', 'gd_mPlays'], ['#menu [data-do=lovees],#lookTabs [data-k=lovees]', 'gd_mLovees'], ['#menu [data-do=rank],#lookTabs [data-k=rank]', 'gd_mRank'], ['#menu [data-do=add]', 'gd_add'], ['#menu [data-do=space]', 'gd_mSpace'], ['#aiGo', 'gd_mAsk']]

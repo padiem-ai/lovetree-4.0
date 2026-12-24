@@ -31,7 +31,7 @@ test('/v5/index.html 이 부르는 파일은 모두 public 안에 있다', async
 
 test('#3063 M0 배포 규칙: /v51/ 미리 보기도 /v5/ 와 같은 방식으로 한 쪽에 모으고 검색에서 뺀다', async () => {
   const rules = (await readFile(new URL('_redirects', root), 'utf8')).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
-  for (const page of [...PAGES, 'reel', 'trees', 'lovees']) {
+  for (const page of [...PAGES, 'reel', 'trees', 'lovees', 'play']) {
     assert.ok(rules.some(([from, to, code]) => from === '/v51/' + page && to === '/v51/' && code === '200'), '/v51/' + page + ' 다시 쓰기');
   }
   assert.ok(rules.some(([from, to, code]) => from === '/v51/p/*' && to === '/v51/' && code === '200'), '/v51/p/* 다시 쓰기');
@@ -53,7 +53,7 @@ test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것�
   const v5 = await readFile(new URL('v5/index.html', root), 'utf8');
   assert.ok(v51.startsWith('<!doctype html>'));
   assert.notEqual(v51.trim(), v5.trim(), 'M1 껍데기는 M0 복사본과 달리 5.1 홈 구조를 가진다');
-  for (const part of ['id="homeMode"', 'id="personalVideos"', 'id="laneForYou"', 'data-t="forYou"', 'data-view="mine"']) {
+  for (const part of ['id="startCard"', 'id="likesBar"', 'id="laneKeep"', 'id="laneHot"', 'id="laneForYou"', 'data-t="forYou"']) {
     assert.ok(v51.includes(part), '5.1 껍데기에 ' + part);
   }
   assert.ok(v5.includes('href="/v5/style.css"') && !v5.includes('/v51/'), '/v5/ 껍데기는 /v51/ 을 부르지 않는다');
@@ -67,7 +67,7 @@ test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것�
   for (const name of ['server-api.js', 'account.js', 'sample-api.js', 'player.js', 'lang.js']) {
     assert.ok(refs.includes('/v5/' + name), '/v5/' + name + ' 를 /v5/ 절대 경로로 부른다');
   }
-  for (const name of ['app.js', 'home.js', 'hero.js', 'library.js', 'hero.css', 'style.css', 'tree.js', 'tree51.css', 'people.js', 'people51.css', 'limone/main.js', 'browse.js', 'card.js', 'moments.js', 'reel.js', 'search.js']) {
+  for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'tree.js', 'tree51.css', 'people.js', 'people51.css', 'limone/main.js', 'browse.js', 'card.js', 'moments.js', 'reel.js', 'search.js']) {
     assert.ok(refs.includes('/v51/' + name), '/v51/' + name + ' 를 /v51/ 절대 경로로 부른다');
   }
   for (const name of ['app.js', 'home.js', 'hero.js', 'hero.css', 'style.css', 'tree.js', 'people.js', 'limone/main.js', 'reel.js']) {
@@ -77,7 +77,7 @@ test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것�
   assert.equal(v51.includes('/v51/limone/lang/'), false, '사전 복사본을 부르지 않는다');
   // 3) /v5/index.html 의 화면 칸(id)이 빠지지 않았다. 일부러 뺀 칸이 생기면 이유와 함께 OMITTED 에 적는다.
   // rlTrees: 5.1 릴은 트리/순간 전환 대신 목록 단추로 보던 카드 목록에 돌아간다.
-  const OMITTED = { rlTrees: '목록으로 돌아가기' };
+  const OMITTED = { rlTrees: '목록으로 돌아가기', laneRecent: '나의 공간의 [담은 순간]으로 옮김', lanePlay: '놀이는 놀이 메뉴에 있다' };
   const ids = (html) => new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
   const v51Ids = ids(v51);
   assert.deepEqual([...ids(v5)].filter((id) => !v51Ids.has(id) && !(id in OMITTED)), [], '/v5/ 화면 칸이 /v51/ 에도 있다');
@@ -99,8 +99,7 @@ test('#3063 껍데기: 공용 파일은 /v51/ 에 복사하지 않고 /v5/ 것�
   assert.ok(door.includes("from '/v5/limone/shapes.js'") && door.includes("from '/v5/limone/arcade.js'"), '대문 모듈은 /v5/ 공용 모양·놀이판을 부른다');
   const app = await readFile(new URL('v51/app.js', root), 'utf8');
   assert.equal(/\bBASE\b/.test(app.replace(/\/\/.*$/gm, '')), false, '5.1 app.js 는 /v5 BASE 대신 base() 를 쓴다');
-  const hero = await readFile(new URL('v51/hero.js', root), 'utf8');
-  assert.ok(hero.includes("door.href='/v51/door'") && !hero.includes("'/v5/door'"), '5.1 hero 대문 링크는 /v51/door');
+  assert.equal((await readFile(new URL('v51/hero.js', root), 'utf8')).includes('heroDoor'), false, '확정 디자인의 배너에는 대문 링크가 없다');
 });
 
 test('#3063 M2 갈라진 목록·릴: /v51/moments·/v51/reel·/v51/trees 는 자기 파일만 쓰고 /v5/ 화면 파일은 그대로 둔다', async () => {

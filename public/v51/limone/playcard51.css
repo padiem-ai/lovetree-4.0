@@ -1,0 +1,25 @@
+/* 놀이 카드와 놀이 상자 줄(디자인 v7.12 pan4 · pan5 · sift · packs · hub · calm.css 의 값 그대로). 놀이 화면이 쓴다. */
+.pboxes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:14px;margin:0 0 26px}
+.pboxes button{display:grid;gap:9px;justify-items:center;padding:0;background:none;color:inherit;font-size:16.5px;font-weight:780;letter-spacing:-.045em;border-radius:20px;min-width:0;cursor:pointer;border:0;font-family:inherit}
+.pboxes span{position:relative;display:block;width:100%;aspect-ratio:1;border-radius:20px;overflow:hidden;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 62%,#fff),var(--c))}
+.pboxes img{position:absolute;left:50%;bottom:-7%;translate:-50% 0;display:block;width:84%;height:auto;border-radius:50%;object-fit:contain;transition:scale .25s,rotate .25s}
+.pboxes button:hover img{scale:1.06}
+@media(max-width:760px){.pboxes{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:27vw;gap:11px;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}.pboxes button{font-size:14px;white-space:nowrap}}
+.playWrap{position:relative;display:flex;flex-direction:column;gap:8px;flex:none}
+.playWrap>.vCard{position:relative;display:block;width:100%;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left;white-space:normal;scroll-snap-align:start;opacity:0;transition:opacity .2s}.playWrap>.vCard.in{opacity:1}
+.playWrap .vPic{display:block;position:relative;aspect-ratio:16/9;margin-top:12px;border-radius:12px;background:var(--card)}
+.playWrap .vPic:before,.playWrap .vPic:after{content:"";position:absolute;border-radius:9px 9px 0 0}
+.playWrap .vPic:before{top:-12px;left:14%;right:14%;height:12px;background:#1f1f25}.playWrap .vPic:after{top:-6px;left:8%;right:8%;height:6px;background:#2a2a31}
+[data-theme=light] .playWrap .vPic:before{background:#e6e6ea}[data-theme=light] .playWrap .vPic:after{background:#d4d4da}
+.playWrap strong{display:block;margin-top:10px;font-size:16px;font-weight:720;letter-spacing:-.04em;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.playWrap small{display:block;min-height:1.35em;margin-top:2px;font-size:13.5px;line-height:1.35;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.playWrap .vPic.art{container-type:inline-size;background:none}
+.playWrap .vPic.art svg{position:relative;z-index:1;display:block;width:100%;height:100%;border-radius:12px}
+[data-theme=light] .playWrap .vPic.art .artDark,:root:not([data-theme=light]) .playWrap .vPic.art .artLight{display:none}
+.playWrap .vPic.pal{background:linear-gradient(160deg,color-mix(in srgb,var(--c) 58%,#fff),var(--c));overflow:hidden}
+.playWrap .vPic.pal img{position:absolute;z-index:1;left:50%;bottom:-16%;translate:-50% 0;display:block;width:auto;height:98%;object-fit:contain;border-radius:12px;background:none}
+.playWrap>.makePlus{position:absolute;right:8px;top:8px;z-index:3;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:50%;background:#fffffff0;color:#111;font:500 18px/1 inherit;display:grid;place-items:center;box-shadow:0 1px 6px #0002}
+/* 보이는 크기는 디자인 그대로 두고 누름 칸만 44 로 넓힌다 */
+.playWrap>.makePlus::after{content:"";position:absolute;inset:-9px}
+@media(max-width:760px){.playWrap strong{font-size:15px}.playWrap small{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.pboxes img{transition:none}.pboxes button:hover img{scale:none}}

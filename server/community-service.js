@@ -4,6 +4,7 @@ import { logServerError } from './error-log.js';
 import {createHash,randomUUID,timingSafeEqual} from 'node:crypto';
 import {ApiError} from './errors.js';
 import {assertViewerAllowed, shareBlockUnavailable} from './public-share-access.js';
+import {readShareIds} from './share-batch.js';
 import {parsePrincipal} from './principal.js';
 import {createRateLimiter,retryAfterHeaders,rateRequest,trustedClientIp,REQUEST_RATE_LIMITS} from './rate-limit.js';
 import {projectSharedTree,projectSharedTreeFromScan} from './share-service.js';
@@ -436,10 +437,10 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  // 보는 사람이 키에 들어가므로 차단 · 가림이 다른 사람과 섞이지 않는다. 손님끼리만 한 답을 나눠 쓴다.
  const together=createTogether(),turn=createTurns();
  const once=work=>{let result=null;return ()=>result||(result=work());};
- function publicScope({viewerSubjectId=null,treeShareId=null,ownerSubjectId=null,followOnly=false,countryCode='',asVideo=false}={}){
-  const key=JSON.stringify(['scope',viewerSubjectId,treeShareId,ownerSubjectId,followOnly===true,countryCode||'',asVideo]);
+ function publicScope({viewerSubjectId=null,treeShareId=null,treeShareIds=null,ownerSubjectId=null,followOnly=false,countryCode='',asVideo=false}={}){
+  const key=JSON.stringify(['scope',viewerSubjectId,treeShareIds??treeShareId,ownerSubjectId,followOnly===true,countryCode||'',asVideo]);
   return together(key,async()=>{
-   const listed=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:PUBLIC_SHARE_SCAN,treeShareId,ownerSubjectId,followOnly,countryCode});
+   const listed=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:PUBLIC_SHARE_SCAN,treeShareId,...(treeShareIds?{treeShareIds}:{}),ownerSubjectId,followOnly,countryCode});
    const shares=asVideo?listed.map(share=>({...share,mode:'video'})):listed,roles=new Map();
    await primeRoles(shares,roles);
    // 이 목록에 함께 탄 물음끼리, 내용까지 같은 계산은 한 번만 한다.
@@ -633,6 +634,44 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const value=read.length>=2?read(productId,subjectId):await read({productId,subjectId});
   return !!(await value);
  }
+ // 공개 순간 목록에 실을 순간을 고른다. ordered: 트리를 정해 물었을 때(화면과 같은 차례, 순간마다 한 장면).
+ async function pickMoments({shares,trees,roles,ordered,orientation,seen,matchesTag=()=>true,selectedCountry=''}){
+  const found=[],groupCounts=new Map();
+  let regionShareCount=0;
+  for(const share of shares){
+   const listed=trees.get(publicTreeKey(share));
+   if(!listed)continue;
+   const role=admin?await listedRole(share.subjectId,roles):null;
+   if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
+   if(selectedCountry&&share.ownerCountryCode!==selectedCountry)continue;
+   regionShareCount+=1;
+   const aiTester=isAiTesterRole(role);
+   // #1918 36번: '이 트리 순간만 보기'(shareId)는 화면과 같은 트리 길 순서(orderTreeMoments)로 준다 — 섞으면 묶음마다
+   // 순서가 달라져 화면이 이미 본 순간 사이에 새 순간을 끼워 넣었다. 전체·주인·팔로우 범위는 그대로 무작위다.
+   const byId=ordered?new Map(listed.moments.map(entry=>[entry.moment,entry])):null;
+   for(const entry of byId?orderTreeMoments(listed.tree.moments).map(moment=>byId.get(moment)):listed.moments){
+    const {moment,vertical,videoId}=entry;
+    // 비율 고르기(#2271): portrait(기본 — 매개가 없으면 지금까지와 같이 세로만)·landscape(가로 영상만)·all(세로·가로 모두).
+    // 사진·글 순간은 세 판정에서 모두 지금까지와 같이 내보내지 않는다.
+    if(orientation==='portrait'?!vertical:(orientation==='landscape'?!!(videoId&&!vertical):!(vertical||videoId)))continue;
+    // #2627: 트리 범위에서는 같은 영상이어도 순간마다 한 장면이다 — 중복 키를 순간 아이디로 본다. 전체·주인·팔로우 피드는 영상 기준을 그대로 둔다.
+    if(ordered){
+     if(seen.has(moment.id))continue;
+     seen.add(moment.id);
+    }else{
+     const id=videoId||moment.id;
+     if(seen.has(id)||seen.has(moment.id))continue;
+     seen.add(id);seen.add(moment.id);
+    }
+    countArtists(entry.artists,groupCounts);
+    if(!matchesTag(moment))continue;
+    found.push({moment,videoId,share,aiTester,tree:listed.tree});
+   }
+  }
+  const groups=[...groupCounts.values()].sort((a,b)=>b.count-a.count||String(a.value).localeCompare(String(b.value),'ko')).slice(0,6);
+  return {found,groups,regionShareCount};
+ }
+ const publicMomentItem=(row,shareId,handles)=>({...feedMomentItem(row.moment,row.tree,shareId,row.aiTester,row.videoId,ownerOf(row.share.subjectId,handles)),createdAt:String(row.moment.createdAt||'')});
  // 공개 순위가 훑는 트리 — 공개 목록(listPublicTagShares)과 같은 조건에 탈퇴 대기·역할 거름을 더한다.
  async function rankShares(scope,viewerSubjectId){
   const pending=await scope.pending(),out=[];
@@ -1456,42 +1495,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const scopedVideo=namedShare?.mode==='video';
    const scope=await publicScope({viewerSubjectId,treeShareId:shareId,ownerSubjectId,followOnly,countryCode:selectedCountry,asVideo:scopedVideo});
    const {shares,roles}=scope,trees=await scope.trees(),handleCache=await scope.handles();
-   const pick=async()=>{
-   const found=[],groupCounts=new Map();
-   let regionShareCount=0;
-   for(const share of shares){
-    const listed=trees.get(publicTreeKey(share));
-    if(!listed)continue;
-    const role=admin?await listedRole(share.subjectId,roles):null;
-    if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
-    if(selectedCountry&&share.ownerCountryCode!==selectedCountry)continue;
-    regionShareCount+=1;
-    const aiTester=isAiTesterRole(role);
-    // #1918 36번: '이 트리 순간만 보기'(shareId)는 화면과 같은 트리 길 순서(orderTreeMoments)로 준다 — 섞으면 묶음마다
-     // 순서가 달라져 화면이 이미 본 순간 사이에 새 순간을 끼워 넣었다. 전체·주인·팔로우 범위는 그대로 무작위다.
-    const byId=shareId===null?null:new Map(listed.moments.map(entry=>[entry.moment,entry]));
-    for(const entry of byId?orderTreeMoments(listed.tree.moments).map(moment=>byId.get(moment)):listed.moments){
-     const {moment,vertical,videoId}=entry;
-     // 비율 고르기(#2271): portrait(기본 — 매개가 없으면 지금까지와 같이 세로만)·landscape(가로 영상만)·all(세로·가로 모두).
-     // 사진·글 순간은 세 판정에서 모두 지금까지와 같이 내보내지 않는다.
-     if(orientation==='portrait'?!vertical:(orientation==='landscape'?!!(videoId&&!vertical):!(vertical||videoId)))continue;
-     // #2627: 트리 범위에서는 같은 영상이어도 순간마다 한 장면이다 — 중복 키를 순간 아이디로 본다. 전체·주인·팔로우 피드는 영상 기준을 그대로 둔다.
-     if(shareId!==null){
-      if(seen.has(moment.id))continue;
-      seen.add(moment.id);
-     }else{
-      const id=videoId||moment.id;
-      if(seen.has(id)||seen.has(moment.id))continue;
-      seen.add(id);seen.add(moment.id);
-     }
-     countArtists(entry.artists,groupCounts);
-     if(!matchesTag(moment))continue;
-     found.push({moment,videoId,share,aiTester,tree:listed.tree});
-    }
-   }
-   const groups=[...groupCounts.values()].sort((a,b)=>b.count-a.count||String(a.value).localeCompare(String(b.value),'ko')).slice(0,6);
-   return {found,groups,regionShareCount};
-   };
+   const pick=()=>pickMoments({shares,trees,roles,ordered:shareId!==null,orientation,seen,matchesTag,selectedCountry});
    // 이미 본 것을 뺄 일이 없으면 고르는 일은 함께 탄 물음끼리 한 번만 한다. 섞기는 물음마다 따로 한다.
    const {found:picked,groups,regionShareCount}=shareId!==null?await pick():seen.size?await turn(pick)
     :await scope.same(JSON.stringify(['moments',orientation,parsedTag?.kindId??null,tagValue]),pick);
@@ -1499,8 +1503,31 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // Fisher-Yates — 무작위 순서지만 같은 배열 안에서 중복은 없다. random 은 시험에서 고정할 수 있다.
    if(shareId===null)for(let i=found.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[found[i],found[j]]=[found[j],found[i]];}
    // 답에 싣는 것만 줄 모양으로 만든다.
-   const items=found.slice(0,want).map(row=>({...feedMomentItem(row.moment,row.tree,scopedVideo?String(shareId):row.share.shareId,row.aiTester,row.videoId,ownerOf(row.share.subjectId,handleCache)),createdAt:String(row.moment.createdAt||'')}));
+   const items=found.slice(0,want).map(row=>publicMomentItem(row,scopedVideo?String(shareId):row.share.shareId,handleCache));
    return {items,total:found.length,groups,...(selectedCountry?{regionFew:regionShareCount<REGION_FEW_MIN_TREES}:{})};
+  },
+  // #3135: 트리 여럿의 공개 순간을 한 번에 준다. 트리마다 moments({shareId}) 로 물은 답을 물은 차례로 이은 것과 같다.
+  // 볼 수 있는지는 같은 질의(listPublicTagShares)가 물음마다 새로 고른다. 볼 수 없는 트리는 까닭 없이 빠진다.
+  async momentsOfShares({shareIds,each=MOMENT_FEED_LIMIT,viewerSubjectId=null,orientation='portrait'}){
+   const want=Math.max(1,Math.min(MOMENT_FEED_LIMIT,Math.floor(Number(each))||MOMENT_FEED_LIMIT));
+   if(!shareIds.length)return {items:[],each:want};
+   const named=typeof shareRepo.loadMany==='function'?await shareRepo.loadMany({productId,shareIds})
+    :new Map((await Promise.all(shareIds.map(shareId=>shareRepo.load({productId,shareId})))).filter(Boolean).map(share=>[share.shareId,share]));
+   // 영상만 나눈 공유로 물으면 한마디와 메모를 뺀 투영을 써야 하므로 따로 고른다.
+   const answers=new Map();
+   await Promise.all([true,false].map(async asVideo=>{
+    const ids=shareIds.filter(id=>named.has(id)&&(named.get(id).mode==='video')===asVideo);
+    if(!ids.length)return;
+    const {shares,roles,trees:readTrees,handles}=await publicScope({viewerSubjectId,treeShareIds:ids,asVideo});
+    const trees=await readTrees(),handleCache=await handles(),byTree=new Map(shares.map(share=>[publicTreeKey(share),share]));
+    for(const id of ids){
+     const share=byTree.get(publicTreeKey(named.get(id)));
+     if(!share)continue;
+     const {found}=await turn(()=>pickMoments({shares:[share],trees,roles,ordered:true,orientation,seen:new Set()}));
+     answers.set(id,found.slice(0,want).map(row=>publicMomentItem(row,asVideo?id:share.shareId,handleCache)));
+    }
+   }));
+   return {items:shareIds.flatMap(id=>answers.get(id)||[]),each:want};
   },
   // #1356 2단계 '내 순간': 로그인한 본인 작업공간의 세로 영상 순간만 최신순으로 준다.
   // 비공개 트리의 순간도 본인 것이면 넣는다. 공개 조건·숨김·차단은 적용하지 않는다. 타인 지정 인자는 받지 않는다.
@@ -2366,7 +2393,7 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
  const thumbSizeClient=createYoutubeThumbSizeClient();
  // #2407 3단계: 검색 개수만 넘긴다(검색어 원문은 넘기지 않는다). 실패해도 응답을 막지 않는다.
  const emitUsage=(metric)=>{try{onUsage?.(metric);}catch{/* 무시 */}};
- const publicRead=(who,request,scope)=>rateRequest(rateLimiter,{productId,scope,subjectId:who?.subjectId??null,
+ const publicRead=(who,request,scope,cost=1)=>rateRequest(rateLimiter,{productId,scope,cost,subjectId:who?.subjectId??null,
   clientIp:trustedClientIp(request,clientIpTrusted),
   accountWindows:REQUEST_RATE_LIMITS.publicRead.account,ipWindows:REQUEST_RATE_LIMITS.publicRead.ip});
  const selfWrite=who=>rateRequest(rateLimiter,{productId,scope:'self-write',subjectId:who.subjectId,...REQUEST_RATE_LIMITS.selfWrite});
@@ -2482,6 +2509,12 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    return {status:200,body:await service.searchMoments({words:body?.words,viewerSubjectId:who?.subjectId||null}),headers:NO_STORE};
   }
   // #1025: 공개 세로 순간 무작위 조회(로그인 없이도 부른다). exclude=쉼표로 구분한 본 영상 id.
+  // #3135: 트리 여럿을 한 번에 묻는 길. 횟수는 물은 트리 수만큼 세어 하나씩 물을 때와 같다.
+  if(path==='/api/public/moments'&&method==='GET'&&query.has('shareIds')){
+   const {asked,shareIds}=readShareIds(query.get('shareIds')),who=await principal(request,false);
+   await publicRead(who,request,'public-moments',asked);
+   return {status:200,body:await service.momentsOfShares({shareIds,each:query.get('each')||MOMENT_FEED_LIMIT,viewerSubjectId:who?.subjectId||null,orientation:query.get('orientation')||'portrait'}),headers:NO_STORE};
+  }
   if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'public-moments');return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow',orientation:query.get('orientation')||'portrait',region:query.get('region')||''}),headers:NO_STORE};}
   // #3063: 공개 순위 — 순간 마음·트리 표·러비 팔로워. 공개 읽기와 같은 한도·로그인 없이 읽기.
   if(path==='/api/community/ranks'&&method==='GET'){const who=await principal(request,false);await publicRead(who,request,'community-ranks');return {status:200,body:await service.ranks({viewerSubjectId:who?.subjectId??null,kind:String(query.get('kind')||'moments'),span:String(query.get('span')||'all')}),headers:NO_STORE};}

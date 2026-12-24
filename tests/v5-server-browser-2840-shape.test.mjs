@@ -320,7 +320,7 @@ test('#3063 5.1 대문: 오늘의 트리와 모양 갤러리에서도 새 그림
   await p.waitForFunction(() => { const roots = [document]; for (let i = 0; i < roots.length; i += 1) for (const e of roots[i].querySelectorAll('*')) { if (e.shadowRoot) roots.push(e.shadowRoot); if (e.matches('.growBox .lpCov[data-i="1"][aria-pressed=true]')) return true; } return false; }, null, { timeout: 8000 });
   assert.ok((await lp.boundingBox()).height > 300, 'LP 칸이 접히지 않는다');
   for (const [view, inside] of [['lp', '.lpMain'], ['book', '.jacket'], ['shelf', '.book-slot']]) {
-    const cell = p.locator('li[data-view=' + view + ']'); await cell.scrollIntoViewIfNeeded();
+    const cell = p.locator('.view[data-view=' + view + ']'); await cell.scrollIntoViewIfNeeded();
     await cell.locator(inside).first().waitFor(); assert.ok((await cell.locator(inside).first().boundingBox()).height > 10, view);
   }
   assert.deepEqual(errors, []); await ctx.close();

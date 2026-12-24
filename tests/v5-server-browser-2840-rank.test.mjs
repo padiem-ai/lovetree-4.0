@@ -20,6 +20,8 @@ test('#3063 5.1 목록: 390·1366 에서 열리고 콘솔 오류가 없다', { s
   for (const width of [390, 1366]) {
     const dev = await device(browser, server.origin, { width });
     dev.p.on('console', (m) => { if (m.type() === 'error') dev.errors.push(m.text()); });
+    // 공개 순간이 없으면 예시를 섞어 보인다. 예시의 틱톡 순간이 첫 화면에 오면 그림을 묻는데, 시험 서버는 틱톡에 묻지 않으므로 정보만 가짜로 답한다.
+    await dev.ctx.route('**/api/tiktok/oembed*', (r) => r.fulfill({ json: {} }));
     await dev.go('/v51/moments');
     await dev.p.waitForFunction(() => typeof Moments === 'object' && document.documentElement.classList.contains('up') && !document.getElementById('moments').hidden, null, { timeout: 20000 });
     await dev.p.waitForTimeout(250);

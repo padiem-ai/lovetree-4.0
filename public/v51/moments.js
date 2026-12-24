@@ -47,17 +47,17 @@ const Moments=(()=>{
  }
  async function need(){
    if(land&&lent?.land!==land){const l=await Pool.inLand(land);lent={land,all:l.flatMap(t=>t.moments.map(m=>({m,t,who:People.of(m),likes:m.likes||0})))}}
-   const k=rankOf();if(k==='all'||ranks.has(k))return;
+   const k=rankOf();if(sort==='new'||ranks.has(k))return;
    let rows=[];
-   try{rows=await Pool.ranks('moments',k);noRanks=false}catch(e){if(e?.status!==404&&e?.status!==400)throw e;noRanks=true}      // 순위 길이 없는 옛 서버
+   try{rows=(await Pool.ranks('moments',k)).slice().sort((a,b)=>(Number(b.hearts)||0)-(Number(a.hearts)||0));noRanks=false}catch(e){if(e?.status!==404&&e?.status!==400){if(k==='all')return;throw e}noRanks=true}      // 순위 길이 없는 옛 서버
    const m=new Map(rows.map(r=>[r.shareId+' '+r.momentId,Number(r.hearts)||0])),have=new Set([...all,...extra].map(keyOf));
    // 순위에는 있는데 둘러보기 목록에 없는 순간은 그 트리에서 가져온다
    const miss=[...new Set(rows.filter(r=>!have.has(r.shareId+' '+r.momentId)).map(r=>String(r.shareId)))].slice(0,12),more=[];
    await Pool.each(miss,async key=>{const t=await Pool.whole(key).catch(()=>null);if(!t)return;await Pool.hearts(t).catch(()=>t);for(const x of t.moments)if(!have.has(key+' '+x.momentKey)&&m.has(key+' '+x.momentKey))more.push({m:x,t,who:People.of(x),likes:x.likes||0,away:true})});
    extra.push(...more);ranks.set(k,m)
  }
- const rankOf=()=>sort==='again'?'week':sort==='hot'?span:'all',liked=x=>rankOf()==='all'||bare?x.likes:ranks.get(rankOf())?.get(keyOf(x))||0;
- const pool=()=>land?lent?.land===land?lent.all:[]:rankOf()==='all'?all:[...all,...extra];
+ const rankOf=()=>sort==='again'?'week':sort==='hot'?span:'all',liked=x=>bare?x.likes:rankOf()==='all'?ranks.get('all')?.get(keyOf(x))??x.likes:ranks.get(rankOf())?.get(keyOf(x))||0;
+ const pool=()=>land?lent?.land===land?lent.all:[]:sort==='new'?all:[...all,...extra];
  function paint(){
    if(!ui)return;ui.paint();ui.when.hidden=sort!=='hot'||noRanks;
    ui.tell(sort==='new'?Sift.say('sayMmNew'):sort==='again'?Sift.say(bare?'sayMmBare':'sayMmAgain'):span==='today'?Sift.say('sayMmDay','today'):span==='week'?Sift.say('sayMmWeek','thisWeek'):Sift.say('sayMmHot','byHearts'));
@@ -75,7 +75,7 @@ const Moments=(()=>{
      bare=true;return spread(old.filter(x=>x.likes>0).sort((a,b)=>b.likes-a.likes))
    }
    if(span!=='all')rows=rows.filter(x=>liked(x)>0);
-   return spread(rows.slice().sort((a,b)=>liked(b)-liked(a)))
+   return spread(rows.slice().sort((a,b)=>liked(b)-liked(a)||(liked(a)>0?a.m.momentKey.localeCompare(b.m.momentKey):0)))
  }
  // 선택은 현재 순서대로, 랜덤은 검색과 필터를 통과한 순간만 섞는다.
  function watch(x){
@@ -113,7 +113,10 @@ const Moments=(()=>{
  function pour(){
    bare=false;list=ordered(pool().filter(fits));
    if(words&&sort==='hot')list.sort((a,b)=>Number(matches(b.t.name,b.t.subject))-Number(matches(a.t.name,a.t.subject)));
-   tops=0;if(sort==='hot'&&!words&&scope==='all'){const f=Sift.front(list,liked);list=f.rows;tops=f.n}
+   tops=0;if(sort==='hot'&&!words&&scope==='all'&&ranks.has(span)){      // 순위를 못 읽었으면 카드만 두고 1 · 2 · 3 을 붙이지 않는다
+     // 1 · 2 · 3 은 순위 화면과 같다: 같은 영상은 한 번, 수가 같으면 같은 차례
+     const seen=new Set(),r=ranks.get(span),score=x=>noRanks?liked(x):r.get(keyOf(x))||0,f=Sift.front(list.filter(x=>score(x)>0&&!seen.has(x.m.id)&&seen.add(x.m.id)),score),top=f.rows.slice(0,f.n);list=[...top,...list.filter(x=>!top.includes(x))];tops=f.n
+   }
    drawn=0;grid.replaceChildren();page.scrollTop=0;
    const none=!list.length,box=$('mmNone');box.style.cssText='';box.hidden=!none;
    box.textContent=none?scope==='follow'&&!follows.length?T('youDontFollowAnyLovees'):scope==='liked'?Sift.say('noMmLiked','noMomentsYet'):words?T('nothingFound'):sort==='hot'&&span!=='all'?Sift.say(span==='today'?'noMmDay':'noMmWeek','noMomentsYet'):sort==='again'?Sift.say('noMmAgain','noMomentsYet'):T('noMomentsYet'):'';if(none)bare=false;

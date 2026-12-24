@@ -18,6 +18,7 @@ const EXPECTED = new Map([
   ['/api/media/trash', 'media'],
   ['/api/workspace', 'storage'], ['/api/shares', 'share'], ['/api/shares/preview', 'share'],
   ['/api/community/shares', 'community'], ['/api/community/stats', 'community'], ['/api/community/regions', 'community'],
+  ['/api/community/shares', 'community'], ['/api/community/stats', 'community'], ['/api/community/moment-stats', 'community'],
   // #3063: 공개 순위도 커뮤니티 핸들러가 받는다.
   ['/api/community/ranks', 'community'],
   // #2824 A: 둘러보기 사람 목록도 커뮤니티 핸들러가 받는다.
