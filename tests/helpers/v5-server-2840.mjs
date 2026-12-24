@@ -114,7 +114,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const rateLimiter = createRateLimiter({ now: () => { const value = now(); return value instanceof Date ? value.getTime() : Number(value); } });
   let idSeq = 0;
   const makeId = () => String(++idSeq).padStart(24, 'v');
-  const communityRepo = createMemoryCommunityRepo({ roleFor: admin.roleFor, isPrivateTree: visibilityRepo.isPrivate });
+  const communityRepo = createMemoryCommunityRepo({ roleFor: admin.roleFor, isPrivateTree: visibilityRepo.isPrivate,
+    isFollowed: (p, follower, followee) => followRepo.isFollowing({ productId: p, followerSubjectId: follower, followeeSubjectId: followee }) });      // #3213 종의 [팔로우]
   const playService = createV5PlayService({ repo: playRepo, extrasRepo, shareRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
   playServiceRef = playService;
   const followRepo = createMemoryFollowRepo({ communityRepo, handleRepo, now: () => new Date().toISOString() });

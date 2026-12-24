@@ -1119,25 +1119,25 @@ const ServerApi=(()=>{
  // 내 소식: 4.1 '내 소식' 목록(GET /api/community/my-news)을 5 소식 모양으로 옮긴다.
  //  · 4.1 과 같이 목록을 부르는 순간 서버가 '여기까지 읽음'을 남긴다 — 그래서 온 줄은 모두 읽음이다.
  //  · 안 읽은 수는 목록을 열지 않고 newsUnread(GET /api/community/my-news/unread-count)로만 센다.
- async function news(){
+ async function news(q={}){
   await ready();
   const got=await http('/api/community/my-news');
   const trees=new Map((doc?.trees||[]).map(t=>[t.id,t]));
   const out=[];
-  for(const line of Array.isArray(got?.lines)?got.lines:[]){
-   const kind={heart:'like',favorite:'take',comment:'comment',reply:'reply'}[line?.kind];
+  for(const [nth,line] of (Array.isArray(got?.lines)?got.lines:[]).entries()){
+   const kind={heart:'like',favorite:'take',comment:'comment',reply:'reply',...(q.v51?{follow:'follow'}:{})}[line?.kind];      // #3213 팔로우 소식은 5.1 만 받는다
    if(!kind)continue; // 제재(sanction) 등 5 소식 자리에 없는 종류는 4.1 화면에서 본다
    const who=Array.isArray(line.actorHandles)&&line.actorHandles[0]?String(line.actorHandles[0]):T('someoneAlt');
    const at=Date.parse(line.lastAt)||Date.now();
    if(kind==='reply'){
-    out.push({id:String(line.id),kind,who,at,read:true,treeKey:SHARE.test(line.shareId||'')?line.shareId:'',momentKey:line.momentId||'',commentId:String(line.commentId||''),title:'',line:cut(line.lastBody,64),video:''});
+    out.push({id:String(line.id),kind,who,at,read:true,treeKey:SHARE.test(line.shareId||'')?line.shareId:'',momentKey:line.momentId||'',commentId:String(line.commentId||''),title:'',line:cut(line.lastBody,64),video:'',...(q.v51?{nth}:{})});
     continue;
    }
    const own=trees.get(line.treeId)||null;
    const title=cut(own?.title||own?.subject,64)||T('myTree');
    const m=own&&line.momentId?(own.moments||[]).find(x=>x.id===line.momentId)||null:null;
    out.push({id:String(line.id),kind,who,at,read:true,treeKey:own?own.id:(SHARE.test(line.shareId||'')?line.shareId:''),momentKey:line.momentId||'',commentId:String(line.commentId||''),title,
-    line:cut(m?.note||m?.title,64)||'',video:(own&&videoOf(m||(own.moments||[])[0]||{}))||''});
+    line:cut(m?.note||m?.title,64)||'',video:(own&&videoOf(m||(own.moments||[])[0]||{}))||'',...(q.v51?{nth,many:Number(line.count)||1}:{})});
   }
   return out;
  }
@@ -1199,7 +1199,7 @@ const ServerApi=(()=>{
    if(method==='follow')return await follow(p);
    if(method==='savePlay')return await savePlay(p);
    if(method==='plays')return await plays(p);
-   if(method==='news')return await news();
+   if(method==='news')return await news(p);
    if(method==='newsUnread')return await newsUnread();
    if(method==='take')return await take(p);
   if(method==='lovees')return await loveesList();

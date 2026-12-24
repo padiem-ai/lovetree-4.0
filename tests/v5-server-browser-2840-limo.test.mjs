@@ -194,10 +194,10 @@ test('#3213 친구 숨기고 다시 부르기: 전에 숨긴 사람은 그대로
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, seen = () => p.evaluate(() => !!document.getElementById('limoBall').getClientRects().length), sw = p.locator('#mine .mnSw', { hasText: '구석에 AI 친구 두기' });
   await up(dev, '/v51/'); await p.locator('.tipOnce').waitFor({ timeout: 9000 }); assert.equal(await p.locator('.tipOnce').innerText(), '꾹 잡고 끌면 자리를 옮길 수 있어요.');
   await p.mouse.click(4, 400); assert.equal(await p.locator('.tipOnce').count(), 0, '누르면 사라진다');
-  // 만지는 소리 바로 아래의 스위치
-  await p.evaluate(() => Mine.open()); assert.equal(await sw.getAttribute('aria-pressed'), 'true'); assert.equal(await sw.evaluate((e) => e.previousElementSibling.textContent), '만지는 소리'); await sw.click(); await p.evaluate(() => Mine.shut()); await p.waitForTimeout(500); assert.equal(await seen(), false, '끄면 바로 숨는다');
+  // 설정의 [재생] 묶음에 있는 스위치
+  await p.evaluate(() => Mine.open('set')); assert.equal(await sw.getAttribute('aria-pressed'), 'true'); assert.equal(await sw.evaluate((e) => e.previousElementSibling.textContent), '안내 리모네가 돌아다니게'); await sw.click(); await p.evaluate(() => Mine.shut()); await p.waitForTimeout(500); assert.equal(await seen(), false, '끄면 바로 숨는다');
   await up(dev, '/v51/space'); await p.waitForTimeout(5600); assert.equal(await seen(), false, '새로 열어도 꺼져 있다'); assert.equal(await p.locator('.tipOnce').count(), 0, '말풍선은 한 번만');
-  await p.evaluate(() => Mine.open()); assert.equal(await sw.getAttribute('aria-pressed'), 'false'); await sw.click(); await p.evaluate(() => Mine.shut()); await p.waitForFunction(() => !!document.getElementById('limoBall').getClientRects().length, null, { timeout: 3000 });
+  await p.evaluate(() => Mine.open('set')); assert.equal(await sw.getAttribute('aria-pressed'), 'false'); await sw.click(); await p.evaluate(() => Mine.shut()); await p.waitForFunction(() => !!document.getElementById('limoBall').getClientRects().length, null, { timeout: 3000 });
   // 이 스위치가 생기기 전에 숨겨 둔 사람
   await p.evaluate(() => { localStorage.setItem('lt72.limoOut', '0'); localStorage.setItem('lt72.limoSpot', JSON.stringify({ left: true, y: 0.5 })); }); for (const path of ['/v51/', '/v51/moments']) { await up(dev, path); await p.waitForTimeout(700); assert.equal(await seen(), false, path); }
   assert.deepEqual(dev.errors, []);
@@ -257,7 +257,7 @@ test('#3063 안내 친구: 처음 한 번만 저절로 나오고 초점을 빼�
   await p.locator('.gdQuit').click(); assert.equal(await p.evaluate(() => Guide51.on), false); await p.evaluate(() => localStorage.setItem('lt72.brandHintSeen', '1'));
   await up(dev, '/v51/tree?t=' + key); await p.waitForTimeout(3600); assert.equal(await p.evaluate(() => Guide51.on), false, '두 번째부터는 저절로 나오지 않는다');
   // 내 메뉴 → 사용법
-  await p.locator('#meGo').click(); await p.locator('#mine [data-to=use]').click(); await p.locator('#mine .mnGuide').click(); await guideUp(p);
+  await p.locator('#meGo').click(); await p.locator('#mine [data-to=help]').click(); await p.locator('#mine [data-to=use]').click(); await p.locator('#mine .mnGuide').click(); await guideUp(p);
   assert.equal(await p.evaluate(() => document.activeElement.classList.contains('gdNext')), true, '불러서 열면 초점이 안으로');
   await p.keyboard.press('Enter'); assert.match(await p.locator('#guide small').textContent(), /^2 \/ \d+$/);
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !Guide51.on && document.activeElement !== document.body && !document.getElementById('guide').contains(document.activeElement), null, { timeout: 3000 });

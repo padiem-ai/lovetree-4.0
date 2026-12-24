@@ -264,25 +264,25 @@ const Safe=(()=>{
   top.append(dot('lvDots',T('sfReport_lovee'),()=>open(target)));
   maybe(target);
  }
- function blockedList(box){
-  if(!box||!Store.nick)return;
-  const card=el('section','sfBlockList');card.id='safeBlocks';
-  card.append(el('p','sfHint',T('sfUnblockHint')));
-  const body=el('div');body.append(el('p','sfHint',T('loadingDots')));card.append(body);box.append(card);
+ // 설정 → 차단한 러비(디자인 v7.12 safe.js 의 list): 칸 하나와 그 아래 설명 한 줄
+ function blockedList(){
+  if(!Store.nick)return [];
+  const card=el('div','mnCard');card.id='safeBlocks';card.append(el('p','mnNone',T('loadingDots')));
   send('/api/community/me/blocks','GET').then(got=>{
    takeBlocks(got);
    const rows=got?.items||[];
-   body.replaceChildren(...(rows.length?rows.map(r=>{
+   card.replaceChildren(...(rows.length?rows.map(r=>{
     // 별명이 없는 사람은 서버가 준 열쇠(ref)로 푼다. 열쇠는 화면에 보이지 않는다.
-    const line=el('div','sfLine'),name=el('b','',r.unnamed?T('sfUnnamed'):r.handle),key=r.unnamed?r.ref:r.handle;
+    const line=el('div','sfLine'),who=r.unnamed?T('sfUnnamed'):r.handle,key=r.unnamed?r.ref:r.handle;
     const b=button('line small',T('sfUnblock'),async()=>{
      b.disabled=true;
-     try{await send('/api/community/me/blocks/'+encodeURIComponent(key),'DELETE');if(r.handle)blocked.delete(whoOf(r.handle));else unnamed=Math.max(0,unnamed-1);gone.clear();rev++;line.remove();if(!body.children.length)body.append(el('p','sfHint',T('sfNoneBlocked')))}
+     try{await send('/api/community/me/blocks/'+encodeURIComponent(key),'DELETE');if(r.handle)blocked.delete(whoOf(r.handle));else unnamed=Math.max(0,unnamed-1);gone.clear();rev++;line.remove();if(!card.children.length)card.append(el('p','mnNone',T('sfNoneBlocked')))}
      catch(e){oops(e);b.disabled=false}
     });
-    line.append(name,b);return line
-   }):[el('p','sfHint',T('sfNoneBlocked'))]))
-  }).catch(()=>body.replaceChildren(el('p','sfHint',T('pleaseTryAgain'))))
+    line.append(Lovee.avatar(who),el('b','',who),b);return line
+   }):[el('p','mnNone',T('sfNoneBlocked'))]))
+  }).catch(()=>card.replaceChildren(el('p','mnNone',T('pleaseTryAgain'))));
+  return [card,el('p','sfHint',Lang.now==='ko'?T('mine51_blockSay'):T('sfUnblockHint'))]
  }
  return {
   ready,get known(){return known()},get unnamed(){return unnamed>0||gone.size>0},open,tree,moment,comment,lovee,spot,shows,get rev(){return rev},blocked:blockedList,

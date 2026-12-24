@@ -11,8 +11,7 @@ import './door.js';
 let playPage=null;
 globalThis.Plays51={draw(){if(playPage)return playPage.draw();import('./plays.js').then(m=>{playPage=m;if(LT.here().split('?')[0]==='/play')m.draw()},()=>LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>Plays51.draw()]))}};
 // #3063 v6.27: 사용법의 놀이 목록은 놀이 메뉴의 분류와 차례를 그대로 쓴다.
-const CAT_PLAY={laugh:'menuPlay.laugh',quiz:'menuPlay.v',back:'menuPlay.past'};
-Mine.plays(()=>MENU.map(([k,name,ids])=>({name:T(CAT_PLAY[k]||name),ids:ids.filter(id=>catalog.has(id)).map(id=>({id,name:menuName(catalog.get(id)),said:descOf(catalog.get(id))}))})));
+Mine.plays(()=>MENU.map(([,name,ids])=>({name:T(name),ids:ids.filter(id=>catalog.has(id)).map(id=>({id,name:menuName(catalog.get(id)),said:descOf(catalog.get(id))}))})));
 mountBoxes();
 mountWho();
 LT.begin();

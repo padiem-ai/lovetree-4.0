@@ -221,19 +221,19 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
     }
   }
 
-  // 2) 제재가 없으면 자동 창이 없고, 내 메뉴에 [내 자료와 도움] 옆 '내 권리'가 있다.
+  // 2) 제재가 없으면 자동 창이 없고, 내 메뉴의 설정 맨 아래에 내 권리 세 줄이 있다.
   await lift();
   await up(dev);
   await p.waitForTimeout(350);
   assert.equal(await p.evaluate(() => document.getElementById('rightsDialog').open), false, '제재가 없으면 자동 안내 없음');
   await p.locator('#meGo').click();
-  await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+  await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
   const menu = await p.evaluate(() => ({
     headings: [...document.querySelectorAll('#mine .mnG')].map((x) => x.textContent.trim()),
     items: ['rtMenuSanction', 'rtMenuAi', 'rtMenuHides'].map((id) => document.getElementById(id)?.innerText.replace(/\s+/g, ' ').trim() || ''),
     hasMyData: !!document.getElementById('mdExport')
   }));
-  assert.ok(menu.headings.includes('내 자료와 도움') && menu.headings.includes('내 권리'), '설정에 내 자료와 도움 옆 내 권리');
+  assert.equal(menu.headings.at(-1), '그 밖에', '디자인에 없는 기능은 설정 맨 아래 한 묶음');
   assert.deepEqual(menu.items, ['이의 신청', 'AI 회원의 반응', '안 보기로 한 것'], '내 권리 세 항목');
   assert.ok(menu.hasMyData, '기존 내 자료와 도움은 그대로');
   await p.locator('#rtMenuSanction').click();
