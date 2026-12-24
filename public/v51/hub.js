@@ -17,8 +17,8 @@ export const known = (rows) => rows.filter((r) => !Store.nick || !Taste.forgets(
 export const row = (r, reason = '') => ({ tree: r.t.name, moment: r.m, src: r, reason });
 const mix = (a) => { const l = a.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 const once = (rows) => { const seen = new Set(); return rows.filter((r) => !seen.has(r.m.id) && seen.add(r.m.id)); };
-const of = (r) => People.of(r.m), likes = () => (Store.nick ? Taste.keys().filter((k) => k[0] === 'p').map((k) => k.slice(2)) : []);
-export const call = (id) => People.name(id).split(' ').at(-1);
+const of = (r) => People.wide(r.m, r.t), hit = (r, id) => Folks.hit(id, of(r)), likes = () => (Store.nick ? Taste.keys().filter((k) => k[0] === 'p').map((k) => k.slice(2)) : []);
+export const call = People.call;
 // 받침에 맞춰 붙인다: 여상이/산이, 정국을/뷔를
 export const end = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1) - 44032; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };
 const say = (k, x) => word('hb_' + k + '_' + (({ chat: 'chat', chic: 'chic' })[Store.nick && account.tasteNow()?.tone] || 'sweet'), x);
@@ -99,16 +99,16 @@ async function find(all, { loose = false, heart = false, skip = '', sent = null 
 // ---------- 할 수 있는 것 ----------
 const feels = () => api.put(T('hb_feel'), T('hb_feelAsk'), [], [0, 1, 2, 3, 4].map((k) => [feelName(k), () => void feel(k), tints[k]]));
 async function feel(k) {
-  const n = feelName(k), like = likes(), me = known(own()).filter((r) => mood(r.m) === k), rest = mix(known(await shelf()).filter((r) => mood(r.m) === k)).sort((a, b) => of(b).some((p) => like.includes(p)) - of(a).some((p) => like.includes(p)));
+  const n = feelName(k), like = likes(), me = known(own()).filter((r) => mood(r.m) === k), rest = mix(known(await shelf()).filter((r) => mood(r.m) === k)).sort((a, b) => like.some((p) => hit(b, p)) - like.some((p) => hit(a, p)));
   const rows = once([...mix(me).slice(0, 3), ...rest]).slice(0, 6);
   api.put(T('hb_feelNeed', { x: end(n, '이', '가') }), rows.length ? say('feel', { x: n }) : T('hb_feelNone'), rows.map((r) => row(r, r.mine ? T('hb_mineOne') : r.t.name)), rows.length > 1 ? [planted(rows, T('hb_feelTree', { x: n }))] : []);
 }
 // 날짜와 이름으로 정해서 하루 동안 바뀌지 않는다
 async function today() {
   const mine = known(own()), have = new Set(mine.map((r) => r.m.id)), like = likes(), seed = [...(new Date().toDateString() + (Store.nick || ''))].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7), one = (a, k = 0) => (a.length ? a[(seed + k * 7) % a.length] : null);
-  const pool = once(known(await shelf()).filter((r) => !have.has(r.m.id))), near = pool.filter((r) => of(r).some((p) => like.includes(p))), out = [], push = (r, why) => { if (r && !out.some((x) => x.moment.id === r.m.id)) out.push(row(r, why)); };
+  const pool = once(known(await shelf()).filter((r) => !have.has(r.m.id))), near = pool.filter((r) => like.some((p) => hit(r, p))), out = [], push = (r, why) => { if (r && !out.some((x) => x.moment.id === r.m.id)) out.push(row(r, why)); };
   const old = one(mine.filter((r) => r.m.at && Date.now() - r.m.at > 7 * DAY)); push(old, old ? T('hb_whyOld', { n: Math.floor((Date.now() - old.m.at) / DAY) }) : '');
-  for (let i = 0; i < near.length && out.length < 2; i++) { const r = one(near, i), p = of(r).find((x) => like.includes(x)); push(r, T('hb_whyLike', { x: end(People.name(p), '을', '를') })); }
+  for (let i = 0; i < near.length && out.length < 2; i++) { const r = one(near, i), p = like.find((x) => hit(r, x)); push(r, T('hb_whyLike', { x: end(People.name(p), '을', '를') })); }
   for (let i = 0; i < 20 && out.length < 3; i++) push(one(pool, i + 3), T('hb_whyNew'));
   api.put(T('hb_todayQ'), out.length ? say('today') : T('hb_todayNone'), out);
 }
@@ -126,11 +126,11 @@ async function pick(r, asked1 = false) {
   api.put('', (rows.length ? say('alike') : T('hb_alikeNone')) + (got.failed ? '\n' + T('hb_openFail') : ''), rows.map((x) => row(x, why(x))), [...(rows.length > 1 ? [planted(rows, openNote(r.m).slice(0, 20) || T('hb_sameTree'))] : []), ...(got.failed ? [[T('loadFailedRetry'), () => void pick(r, true)]] : [])], null, true);
 }
 async function pitch() {
-  const all = known([...own(), ...(await shelf())]), ids = [...new Set([...likes(), ...all.flatMap(of)])].filter((id) => all.filter((r) => of(r).includes(id)).length >= 4).slice(0, 10);
+  const all = known([...own(), ...(await shelf())]), ids = [...new Set([...likes(), ...all.flatMap(of)])].filter((id) => all.filter((r) => hit(r, id)).length >= 4).slice(0, 10);
   api.put(T('hb_pitch'), T(ids.length ? 'hb_pitchAsk' : 'hb_pitchNone'), [], ids.map((id) => [People.name(id), () => void five(id)]));
 }
 async function five(id) {
-  const all = once(mix(known([...own(), ...(await shelf())]).filter((r) => of(r).includes(id)))), out = []; for (const k of [2, 1, 4, 0, 3]) { const r = all.find((x) => mood(x.m) === k && !out.includes(x)); if (r) out.push(r); } for (const r of all) if (out.length < 5 && !out.includes(r)) out.push(r);
+  const all = once(mix(known([...own(), ...(await shelf())]).filter((r) => hit(r, id)))), out = []; for (const k of [2, 1, 4, 0, 3]) { const r = all.find((x) => mood(x.m) === k && !out.includes(x)); if (r) out.push(r); } for (const r of all) if (out.length < 5 && !out.includes(r)) out.push(r);
   const rows = out.slice(0, 5), n = People.name(id); api.put(n, say('pitch'), rows.map((r) => row(r, feelName(mood(r.m)) || r.t.name)), [planted(rows, T('hb_pitchTree', { x: n }), T('hb_pitchSend'), true), [T('hb_pitchAgain'), () => void five(id)]]);
 }
 export function look() {
@@ -182,7 +182,7 @@ function guide(s) {
 // 가져오는 길. 찾던 말에서 '찾아 줘' 같은 부탁은 빼고 유튜브에 넘긴다. 유튜브는 새 창에서 사람이 찾는다.
 const bring = (s) => [[T('findOnYoutube'), () => window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(s.replace(/(좀 )?(찾아|보여|틀어|모아) ?(줘|주세요|줄래)?[.!?]*$/, '').trim() || s), '_blank', 'noopener')], [T('al_list'), () => (Store.nick ? PlaylistImport.open() : LT.login())]];
 export async function answer(text) {
-  const s = text.replace(/\s+/g, ' ').trim(), mine = own(), q = Limo51.split(s), who = q.words.find((w) => w.who)?.who, name = who ? call(who) : '', set = who ? mine.filter((r) => of(r).includes(who)) : mine;
+  const s = text.replace(/\s+/g, ' ').trim(), mine = own(), q = Limo51.split(s), who = q.words.find((w) => w.who)?.who, name = who ? call(who) : '', set = who ? mine.filter((r) => hit(r, who)) : mine;
   const how = /(어떻게|어떡|어디|방법|하려면|싶은데|싶어|뭐야|뭔가요|왜|안 ?(돼|되|나와|나오|보여))/.test(s), seek = /(찾아|보여 ?줘|틀어|있어\??$|장면|순간들)/.test(s) && !/(어떻게|방법)/.test(s);
   if (/몇 ?(개|번|명)|얼마나/.test(s)) {
     if (/트리/.test(s) && !who) return { content: T('al_trees', { n: Store.trees.length }) + '\n' + Store.trees.slice(0, 8).map((t) => '- ' + t.name + ' · ' + T('al_n', { n: t.moments.length })).join('\n') };
@@ -223,7 +223,7 @@ const CARDS = [['find', words, 'glasses'], ['feel', feels, 'heart'], ['same', sa
 export function draw() {
   const w = el('div', 'hub'), keys = Store.nick ? Taste.keys() : [], names = (c, n) => keys.filter((k) => k[0] === c).slice(0, n).map(Taste.name).filter(Boolean), some = [...names('p', 2), ...names('m', 1), ...names('f', 1)], top = el('div', 'hbTop'), pal = el('img'), t = el('span');
   pal.src = LT.lemon(Brand.now); pal.alt = ''; t.append(el('b', '', T(Brand.nameKey(Brand.now))), el('small', '', some.length ? T('hb_know', { x: some.join(' · ') }) : T('hb_dontKnow')));
-  top.append(pal, t, button('hbFix', T(some.length ? 'hb_fix' : 'hb_tell'), () => { if (!Store.nick) { LT.login(); return; } Taste.open(); document.querySelector('dialog.tasteBox')?.addEventListener('close', () => { if (Ask51.on && document.querySelector('#askLog .hub')) api.home(); }); }));
+  top.append(pal, t, button('hbFix', T(some.length ? 'hb_fix' : 'hb_tell'), () => { if (!Store.nick) { LT.login(); return; } Taste.welcome(() => { if (Ask51.on && document.querySelector('#askLog .hub')) api.home(); }); }));
   const line = el('div', 'hbHere'), x = here(), n = waits().length, back = api.last(), one = (k, text, act) => { const b = button('', text, act); b.dataset.k = k; line.append(b); };
   if (x && VIDEO.test(x.m.id)) { one('alike', T('hb_alike'), alike); if (saidHere(x.m).length) one('said', T('hb_said'), said); } if (n) one('wanted', T('hb_wantedN', { n }), wanted); if (back) one('back', T('hb_back'), back); line.hidden = !line.childElementCount;
   const mk = button('hbMake', '', () => void makeTree()), mi = el('img'), ms = el('span'); mi.src = LT.lemon('glasses'); mi.alt = ''; ms.append(el('b', '', T('mk_title')), el('small', '', T('mk_say'))); mk.append(mi, ms); mk.dataset.k = 'make';

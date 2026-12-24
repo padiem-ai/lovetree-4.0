@@ -30,11 +30,26 @@ const People=(()=>{
   ['pitt','bradPitt',[/Brad Pitt/i]]
  ];
  const by=new Map(LIST.map(([id,key,find,plain])=>[id,{id,key,find,plain}]));
- const name=id=>{const p=by.get(id);return p?p.plain||T(p.key):''};
+ const name=id=>{const p=by.get(id);return p?p.plain||T(p.key):Folks.has(id)?Folks.name(id):''};
  const has=id=>by.has(id);
  const match=text=>{const s=String(text||'');return s?LIST.filter(([, ,find])=>find.some(r=>r.test(s))).map(x=>x[0]):[]};
  // 이 순간에 나오는 사람들: 담을 때 적어 둔 사람(people)이 이름표에 있으면 그것, 아니면 적어 둔 이름·영상 제목·한마디에서 찾는다
  const of=m=>{const said=Array.isArray(m.people)?m.people:[],ids=said.filter(has);return ids.length?ids:match([...said,m.videoTitle,m.note].filter(Boolean).join(' · '))};
+ // #3213 고르기 · 찾기 · 내 취향에서 쓰는 넓은 보기: 이름 책(folks.js)의 사람까지. 적어 둔 사람이 있으면 그것만, 없으면 영상 제목에서 찾는다(디자인의 People.of).
+ //   멤버를 적지 않는 그룹의 사람은 여기서 고르지 않는다. 순위 · 사람 화면 · 사람 수는 위의 of 를 그대로 쓴다.
+ const KIDS=new Set(['ian']),knows=id=>by.has(id)||Folks.has(id),noted=()=>readJson('who.'+(Store.nick||''),{})||{};
+ let extra=null;const local=k=>{if(!extra){extra=noted();queueMicrotask(()=>{extra=null})}return Array.isArray(extra[k])?extra[k]:[]};
+ const inText=text=>{const s=String(text||'');return s?[...new Set([...LIST.filter(([id,key,find,plain])=>!KIDS.has(id)&&(find.some(r=>r.test(s))||s.includes(plain||T(key)))).map(x=>x[0]),...Folks.match(s)])]:[]};
+ const wide=(m,t)=>{const said=[...(Array.isArray(m.people)?m.people:[]),...local(m.momentKey)].filter(id=>knows(id)&&!KIDS.has(id));return said.length?[...new Set(said)]:inText([m.who,...(Array.isArray(m.opponent)?m.opponent:[]),m.videoTitle,t?.shelf?t.who:''].filter(Boolean).join(' · '))};
+ // 말에서 부른 사람과 그룹. 아무도 못 찾으면 이름 하나만 똑 떨어지게 부른 것인지 이름 책에서 본다.
+ const call=id=>Folks.isGroup(id)?name(id):name(id).split(' ').at(-1);
+ const near=()=>[...new Set([...LIST.map(x=>x[0]).filter(id=>!KIDS.has(id)),...Folks.own(),...(Store.nick?Store.trees:[]).flatMap(t=>t.moments.flatMap(m=>wide(m,t)))])];
+ function asked(text){
+  const s=String(text||'').replace(/\s+/g,' ').trim(),out=[...new Set([...inText(s),...Folks.called(s)])];if(out.length)return out.filter(id=>!Folks.isGroup(id)||!Folks.kidsOf(id).some(k=>out.includes(k)));
+  const known=near();for(const w of s.split(' ')){const q=w.replace(/(이랑|이가|이는|랑|과|와|하고|의|가|는|은|을|를|이)$/,'');if(q.length<2)continue;const mine=known.filter(id=>call(id)===q),f=mine.length?mine:Folks.find(q).filter(id=>call(id)===q);if(f.length===1&&!out.includes(f[0]))out.push(f[0])}
+  return out
+ }
+ const seek=words=>{const w=String(words||'').trim().toLowerCase();return w?[...new Set([...near().filter(id=>name(id).toLowerCase().includes(w)||id===w),...Folks.find(w)])]:[]};
  // 이름으로 찾기(러비 찾기 칸): 지금 언어의 이름에 그 글이 들어 있는 사람
  const find=words=>{const w=String(words||'').trim().toLowerCase();return w?LIST.map(x=>x[0]).filter(id=>name(id).toLowerCase().includes(w)||id===w):[]};
  // 한 사람의 순간: 같은 영상의 같은 자리는 하나로 치고, 몇 번 담겼는지(n)를 센다.
@@ -44,7 +59,7 @@ const People=(()=>{
    if(had){if(x.t)had.n+=1}else seen.set(k,{...x,n:x.t?1:0})}
   return [...seen.values()]
  }
- return {name,has,of,find,momentsOf,all:()=>LIST.map(x=>x[0])};
+ return {name,has,of,find,momentsOf,wide,inText,asked,near,seek,call,knows,note(k,ids){const v=noted();if(ids.length)v[k]=ids;else delete v[k];storeLocal('who.'+(Store.nick||''),JSON.stringify(v));extra=null},all:()=>LIST.map(x=>x[0])};
 })();
 
 const Places=(()=>{

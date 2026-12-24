@@ -8,8 +8,9 @@ import { crew, own, shelf, known, plant, call, end } from './hub.js';
 
 const { el, button } = LT, { tints, mood, feelName } = Feel51, SHOW = 30, MOST = 60;
 export const ready = new Promise((ok) => { const l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/maker.css'; l.onload = l.onerror = ok; document.head.append(l); });
-const names = () => People.all().map((id) => ({ id, call: call(id), full: People.name(id) })), match = (text) => People.of({ videoTitle: text }), how = { whoOf: (r) => People.of(r.m), moodOf: (r) => mood(r.m) };
-const near = (rows, q, least) => pick(rows, q, how, { people: match }, least), readIt = (text) => read(text, { names: names(), match, mine: new Set(own().flatMap((r) => People.of(r.m))) });
+const of = (r) => People.wide(r.m, r.t), match = People.inText, how = { whoOf: of, moodOf: (r) => mood(r.m), hit: Folks.hit };
+const names = (text) => [...new Set([...People.near(), ...People.asked(text)])].map((id) => ({ id, call: call(id), full: People.name(id) }));
+const near = (rows, q, least) => pick(rows, q, how, { people: match }, least), readIt = (text) => read(text, { names: names(text), match: People.asked, mine: new Set(own().flatMap(of)) });
 const nameOf = (q) => { const w = q.who.slice(0, 3).map(call), a = q.both && w.length > 1 ? w.join(' × ') : w.join(', '), b = [...q.feels.slice(0, 2).map(feelName), ...q.words.map((x) => x.alt[0])].filter(Boolean).join(' · '); return ([a, b].filter(Boolean).join(' · ') || T('gt_name')) + (a && !b && w.length === 1 ? ' ' + T('mk_set') : ''); };
 // 공개 순간: 부른 이름과 낱말만 보낸다. 회원이 바뀌었으면 null, 못 읽었으면 던진다.
 async function openOnes(q) {
@@ -22,7 +23,7 @@ const quietKeys = (i) => i.addEventListener('keydown', (e) => { if (e.key !== 'E
 // 부탁하는 말의 보기: 내 순간에서 많이 나온 사람으로. 정말 모아지는 말만.
 export async function hints() {
   const mine = own(), rows = [...mine, ...known(await shelf())], n = new Map(), two = new Map();
-  for (const r of mine) { const w = People.of(r.m); for (const p of w) n.set(p, (n.get(p) || 0) + 1); for (let i = 0; i < w.length; i++) for (let j = i + 1; j < w.length; j++) { const k = [w[i], w[j]].sort().join('|'); two.set(k, (two.get(k) || 0) + 1); } }
+  for (const r of mine) { const w = of(r).filter((p) => !Folks.isGroup(p)); for (const p of w) n.set(p, (n.get(p) || 0) + 1); for (let i = 0; i < w.length; i++) for (let j = i + 1; j < w.length; j++) { const k = [w[i], w[j]].sort().join('|'); two.set(k, (two.get(k) || 0) + 1); } }
   const top = (m) => [...m].sort((a, b) => b[1] - a[1]).map((x) => x[0]), pair = top(two)[0]?.split('|').map(call), ps = top(n).map(call);
   return [pair && T('mk_hint2', { a: end(pair[0], '이랑', '랑'), b: end(pair[1], '이', '') }), ps[0] && T('mk_hintLaugh', { x: end(ps[0], '이가', '가') }), ps[1] && T('mk_hintCute', { x: end(ps[1], '이', '') }), T('mk_hintFlutter')].filter(Boolean).filter((w) => near(rows, readIt(w)).length);
 }
@@ -47,7 +48,7 @@ export async function start(text, node) {
       if (got.state === 'fail' || got.state === 'login') { l.done(T(got.state === 'login' ? 'pleaseLogInAgain' : 'fa_fail'), false, got.state === 'fail' ? () => { l.remove(); void youtube(); } : null); return; }
       if (got.state === 'limit') { l.done(T('mk_ytFull'), false); return; }
       const fit = got.items.filter((x) => !board.has(x.videoId)).map((x) => ({ yt: true, mine: false, t: { key: '', name: T('mk_yt'), who: '' }, m: { id: x.videoId, momentKey: 'yt' + x.videoId, start: 0, hit: 0, end: 0, whole: true, out: false, note: '', memo: '', shape: '', vertical: false, videoTitle: x.title.slice(0, 64) } }))
-        .filter((r) => { const w = People.of(r.m); return !q.who.length || (q.both ? q.who.every((p) => w.includes(p)) : q.who.some((p) => w.includes(p))); }).slice(0, SHOW - board.count());
+        .filter((r) => { const w = of(r); return !q.who.length || (q.both ? q.who.every((p) => Folks.hit(p, w)) : q.who.some((p) => Folks.hit(p, w))); }).slice(0, SHOW - board.count());
       board.add(fit); l.done(T(fit.length ? 'mk_ytN' : 'mk_ytNone', { n: fit.length })); told(); bottom();
     }; }
   steps.append(weave); node.append(out); told(); const bottom = () => { const log = node.closest('.akLog'); if (log) log.scrollTop = log.scrollHeight; }; requestAnimationFrame(bottom);
@@ -81,7 +82,7 @@ export async function gather(first = []) {
   const pool = () => (o.wide ? [...own(), ...(rest || []), ...far] : own()), found = () => near(pool(), query()), kept = () => found().filter((r) => !off.has(r.m.momentKey)).slice(0, MOST);
   const swap = (host, rows, on, act) => Reach.hold(host, () => host.replaceChildren(...rows.map(([v, t]) => { const b = button('', t, () => act(v)); b.setAttribute('aria-pressed', String(on === v)); return b; })));
   function paint() {
-    const n = new Map(o.who.map((p) => [p, 0])); for (const r of once(pool())) for (const p of People.of(r.m)) n.set(p, (n.get(p) || 0) + 1);
+    const n = new Map(o.who.map((p) => [p, 0])); for (const r of once(pool())) for (const p of of(r)) n.set(p, (n.get(p) || 0) + 1);
     const ps = [...n].sort((a, b) => o.who.includes(b[0]) - o.who.includes(a[0]) || b[1] - a[1]), few = all ? ps : ps.slice(0, 11);
     Reach.hold(who, () => { who.replaceChildren(...few.map(([p, c]) => { const b = button('fpTile', '', () => { const i = o.who.indexOf(p); if (i < 0) o.who.push(p); else o.who.splice(i, 1); off.clear(); change(); }); b.append(el('span', '', call(p)), el('small', '', String(c))); b.title = People.name(p); b.setAttribute('aria-pressed', String(o.who.includes(p))); return b; }), ...(ps.length > few.length ? [button('fpTile more', T('showMore'), () => { all = true; paint(); })] : [])); if (!ps.length) who.replaceChildren(el('p', 'gtNone', T('gt_noWho'))); });
     both.hidden = o.who.length < 2; swap(both, [[true, T('gt_both')], [false, T('gt_any')]], o.both, (v) => { o.both = v; off.clear(); change(); });

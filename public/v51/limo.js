@@ -182,7 +182,8 @@ function cover(e) { if (e) { mark(false); unsay(); } covers = e; clearInterval(w
 // 화면을 덮는 창(골라서 모으기)도 같다: 여는 동안 쉬고, 닫으면 재생 중이던 것만 잇는다.
 function hush() { const at = held !== null ? held : TreePage.playing ? spotNow() : null; held = null; LT.quiet(); return () => { if (at === null || at !== spotNow()) return; held = at; watchCover(); }; }
 // ---------- 찾기 ----------
-const people = (text) => People.of({ videoTitle: text }), opt = { people, nameOf: People.name, also: (w, text) => Topic.query(w)(text) };
+const withGroup = (text) => { const ids = [...People.inText(text), ...Folks.called(text)]; return [...ids, ...ids.map(Folks.group).filter(Boolean)]; };      // 그룹을 부르면 멤버의 순간도 나온다
+const opt = { people: withGroup, nameOf: People.name, also: (w, text) => Topic.query(w)(text) }, asked = { ...opt, people: People.asked };
 const shows = (r) => typeof Safe !== 'object' || Safe.shows(r.t, r.m);
 // 찾는 차례: ① 내 순간(화면이 이미 가진 자료, 서버를 기다리지 않는다) ② 추천 트리(회원과 손님 모두) ③ 공개 순간(서버 답을 아래에 이어 붙인다) ④ 유튜브(셋 다 없으면 바로, 결과가 있어도 맨 아래에 작게).
 const ownRows = () => (Store.nick ? Store.trees.flatMap((t) => (t.moments || []).filter((m) => !m.out).map((m) => ({ m, t, mine: true, fields: { memo: m.memo, note: m.note, title: m.videoTitle, tree: t.name } }))) : []);
@@ -237,6 +238,6 @@ function forget() { live.clear(); held = null; mark(false); }
 
 // 안내 친구(guide.js)도 같은 자리 규칙을 쓴다: 단추 · 칸 · 재생기를 가리지 않는 곳인가
 const fits = (x, y, s) => { host.classList.add('probe'); try { return free(x, y, s, films()); } finally { host.classList.remove('probe'); } };
-globalThis.Limo51 = { shot, shows, watch, cover, hush, out, sit, resting, atFoot, fits, forget, settle, films, boing, full, visit, own: ownRows, shelf: shelfRows, shelfReady, openRows, split: (text) => split(text, opt), rank: (q, rows) => rank(q, rows, opt) };
+globalThis.Limo51 = { shot, shows, watch, cover, hush, out, sit, resting, atFoot, fits, forget, settle, films, boing, full, visit, own: ownRows, shelf: shelfRows, shelfReady, openRows, split: (text) => split(text, asked), rank: (q, rows) => rank(q, rows, opt) };
 dress(); soon(0);
 document.fonts?.ready.then(() => soon());

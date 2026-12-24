@@ -260,7 +260,7 @@ function nameAsk(t) {
 // 취향 카드: 회원이 이 창에서 켠 때만. 고른 사람 · 분야 · 느낌의 이름과 말투뿐이고, 메모와 순간은 없다. '이건 잊어 줘' 한 것은 Taste.keys 가 이미 뺐다.
 function tasteCard() {
   if (!tell || !Store.nick) return {};
-  const keys = Taste.keys(), some = (c) => keys.filter((k) => k[0] === c).slice(0, 8).map(Taste.name).filter(Boolean), tone = account.tasteNow()?.tone;
+  const keys = Taste.keys().filter((k) => !Taste.only(k)), some = (c) => keys.filter((k) => k[0] === c).slice(0, 8).map(Taste.name).filter(Boolean), tone = account.tasteNow()?.tone;
   const card = { people: some('p'), fields: some('f'), feels: some('m'), ...(tone ? { tone } : {}) };
   return card.people.length + card.fields.length + card.feels.length || tone ? { taste: card } : {};
 }

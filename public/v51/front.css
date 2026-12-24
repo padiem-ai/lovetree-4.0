@@ -18,12 +18,12 @@
 .tasteChips button{min-height:44px;padding:0 15px;border-radius:12px;font-size:15.5px;font-weight:680;background:none;color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 28%,transparent);white-space:nowrap}
 .tasteChips button[hidden]{display:none}.tasteChips button[aria-pressed=true]{background:var(--ink);color:var(--card);box-shadow:none}
 .tasteChips small{margin-left:7px;font-size:14px;font-weight:600}
-dialog.tasteBox{width:min(620px,calc(100vw - 24px));max-width:none;max-height:min(760px,calc(100dvh - 24px));margin:auto;padding:0;border:0;border-radius:20px;background:var(--card);color:var(--ink);overflow:hidden}
+dialog.tasteBox{width:min(620px,calc(100vw - 24px));max-width:none;max-height:min(760px,calc(100dvh - 40px));margin:auto;padding:0;border:0;border-radius:20px;background:var(--card);color:var(--ink);overflow:hidden}
 dialog.tasteBox[open]{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:0}dialog.tasteBox::backdrop{background:#0009}
 dialog.tasteBox{word-break:var(--wrap,keep-all)}.tasteBox>*{width:100%;max-width:none;margin:0;box-sizing:border-box}.tasteBox>:is(header,footer){flex:none}
-.tasteBox header{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 4px 26px}.tasteBox h2{margin:0;font-size:24px;font-weight:840;letter-spacing:-.05em;outline:0}
-.tasteBox .mnX{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:17px;background:none;color:var(--ink)}
-.tasteMain{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;padding:0 26px 18px;display:grid;gap:24px;scrollbar-width:thin}.tasteMain>*{min-width:0}.tasteSay{margin:0;font-size:15px;line-height:1.5;color:var(--soft)}
+.tasteBox header{display:flex;align-items:center;justify-content:space-between;padding:18px 16px 6px 26px}.tasteBox h2{margin:0;font-size:24px;font-weight:840;letter-spacing:-.05em;outline:0}
+.tasteBox .mnX{position:relative;flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:17px;background:none;color:var(--ink)}
+.tasteMain{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;padding:0 26px 18px;display:grid;gap:24px;scrollbar-width:thin}.tasteMain>*{min-width:0}.tasteSay{margin:0;font-size:15px;line-height:1.35;color:var(--soft)}
 .tasteBox h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:0 0 10px;font-size:16px;font-weight:780;letter-spacing:-.03em}.tasteBox h3 small{font-size:14px;font-weight:560;color:var(--soft)}
 /* #3183 하나만 고르는 칸(친구 · 말투): 칸 전체가 누름 칸이다 */
 .tasteRadios{display:grid;gap:8px}.tasteRadios.friend{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
@@ -32,6 +32,7 @@ dialog.tasteBox{word-break:var(--wrap,keep-all)}.tasteBox>*{width:100%;max-width
 .tasteRadios input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .tasteRadios label:has(:checked){box-shadow:inset 0 0 0 2px var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)}.tasteRadios label:has(:focus-visible){outline:3px solid #4d86ff;outline-offset:2px}
 .tasteCheck{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;cursor:pointer}.tasteCheck input{flex:none;width:44px;height:44px;margin:0;appearance:none;display:grid;place-items:center;border-radius:10px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 35%,transparent);cursor:pointer}.tasteCheck input:checked{background:var(--brand);box-shadow:none}.tasteCheck input:checked:after{content:"";width:20px;height:11px;border:3px solid #18181a;border-top:0;border-right:0;transform:rotate(-45deg) translateY(-2px)}
+.tasteBox .tasteChips button{position:relative;min-height:0;height:40px;padding:0 14px;border-radius:10px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 20%,transparent)}.tasteBox .tasteChips button[aria-pressed=true]{box-shadow:none}.tasteBox .tasteChips small{font-size:13px;opacity:.62}.tasteBox .tasteSeek{height:42px}.tasteBox :is(.mnX,.tasteChips button)::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}
 .tasteBox .tasteChips button.out{opacity:.6;text-decoration:line-through}
 #laneTaste .tasteForget{min-height:44px;padding:0 4px;background:none;color:var(--soft);font-size:14.5px;text-decoration:underline;text-underline-offset:4px}#laneTaste .tasteForget[hidden]{display:none}
 .tasteSeek{width:100%;height:44px;margin-bottom:12px;padding:0 12px;border:0;border-radius:9px;font-size:16px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:inherit}
@@ -39,5 +40,5 @@ dialog.tasteBox{word-break:var(--wrap,keep-all)}.tasteBox>*{width:100%;max-width
 .tasteBox footer .yes{flex:1;min-height:52px;border-radius:13px;font-size:17.5px;font-weight:800;background:var(--brand);color:#18181a}.tasteBox .later{min-height:52px;padding:0 18px;border-radius:13px;background:none;color:var(--ink);font-size:16px;font-weight:700}
 .tasteFail{flex:0 0 100%;margin:0;font-size:15px;line-height:1.5}
 .tasteBox :focus-visible,#laneTaste :focus-visible{outline:3px solid #4d86ff;outline-offset:2px}.tasteBox h2:focus-visible{outline:0}
-@media(max-width:760px){.tasteMain{padding-inline:20px}.tasteBox header{padding-left:20px}.tasteBox footer{padding:12px 20px 16px}}
+@media(max-width:760px){dialog.tasteBox{width:calc(100% - 38px);margin:8px auto 76px}.tasteMain{padding-inline:20px}.tasteBox header{padding-left:20px}.tasteBox footer{padding:12px 20px 16px}}
 @media(max-height:480px){.tasteBox header{padding-top:4px}.tasteBox footer{padding-block:8px}.tasteBox footer .yes,.tasteBox .later{min-height:44px}.tasteMain{gap:16px}}

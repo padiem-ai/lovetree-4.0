@@ -35,10 +35,10 @@ export function read(text, { names = [], match = () => [], mine = new Set() } = 
 export const once = (rows) => { const seen = new Set(); return rows.filter((r) => { const k = r.m.id + ' ' + Math.round((r.m.start || 0) / 3); return !seen.has(k) && seen.add(k); }); };
 const hits = (r, q, opt) => q.words.filter((w) => score({ words: [w], phrase: '' }, { ...r.fields, memo: r.mine ? r.fields.memo : '' }, opt)).length;
 // 느낌은 고른 것으로 본다. 남의 공개 순간만은 느낌 칸을 믿을 수 없어 적힌 말에서 보일 때 맞는 것으로 친다.
-// 고르기. least = 맞아야 하는 낱말 수(적지 않으면 모두). whoOf(순간) = 나온 사람들, moodOf(순간) = 느낌 번호. 내 메모는 내 순간에서만 본다.
-export function pick(rows, q, { whoOf, moodOf }, opt = {}, least = q.words.length) {
+// 고르기. hit(번호, 나온 사람들) = 그 사람이 나오나(그룹이면 멤버가 나와도 맞다). least = 맞아야 하는 낱말 수(적지 않으면 모두). whoOf(순간) = 나온 사람들, moodOf(순간) = 느낌 번호. 내 메모는 내 순간에서만 본다.
+export function pick(rows, q, { whoOf, moodOf, hit = (p, who) => who.includes(p) }, opt = {}, least = q.words.length) {
   const got = once(rows).filter((r) => {
-    if (q.who.length) { const who = whoOf(r); if (!(q.both ? q.who.every((p) => who.includes(p)) : q.who.some((p) => who.includes(p)))) return false; }
+    if (q.who.length) { const who = whoOf(r); if (!(q.both ? q.who.every((p) => hit(p, who)) : q.who.some((p) => hit(p, who)))) return false; }
     if (q.feels.length && !q.feels.some((k) => moodOf(r) === k || !r.mine && !r.t?.shelf && feelHit(k, [r.fields.note, r.fields.title].filter(Boolean).join(' ')))) return false;
     return hits(r, q, opt) >= least;
   });
