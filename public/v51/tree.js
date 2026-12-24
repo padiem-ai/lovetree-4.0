@@ -636,6 +636,7 @@ const TreePage=(()=>{
      const i=LT.el('img'),a=LT.el('a','yes',T('seeOnSite'));i.alt='';i.src=LT.lemon('sleep');a.href=m.openUrl||m.url;a.target='_blank';a.rel='noopener noreferrer';b.replaceChildren(i,LT.el('b','',T('videoGoneMomentStays')),LT.el('p','',m.note||m.videoTitle||''),a);b.hidden=false
    }
  }
+ {const still=$('seeStill').firstElementChild;still.addEventListener('load',()=>{if($('seeStage').classList.contains('tik'))$('seeStage').style.setProperty('--glow','url("'+still.src.replace(/"/g,'%22')+'")')})}
  // 틱톡은 열자마자, 넘겨 오자마자 '누르면 틀어요' 로 기다린다. 틱톡에는 아무것도 보내지 않는다.
  function rest(){if(!tree||screen.on||popped||painting||!TikTok51.is(now())||now().out||screen.slot!==$('seeSlot')||!$('seeStage').offsetHeight)return;const m=now();queueMicrotask(()=>{if(tree&&!screen.on&&!popped&&now()===m&&!m.out)roll()})}
  function paint(rolls=false){

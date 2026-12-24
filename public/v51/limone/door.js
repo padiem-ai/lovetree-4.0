@@ -128,7 +128,7 @@ function drift(now){
 }
 const openTree=(i,at=0)=>{plain();LT.go('/tree?g=s'+i,{at,play:true})};
 const field=$('#first input'),add=()=>{const url=field.value.trim();field.value='';Composer.open({url})};
-field.oninput=()=>{if(parseVideo(field.value)||TikTok51.parse(field.value))add()};
+TikTok51.label(field);field.oninput=()=>{if(parseVideo(field.value)||TikTok51.parse(field.value))add()};
 $('#first').onsubmit=e=>{e.preventDefault();add()};
 $('#draftBack').onclick=()=>LT.go('/new');
 $('#account').onclick=()=>Store.nick?LT.go('/space'):LT.login();

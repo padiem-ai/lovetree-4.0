@@ -1,5 +1,6 @@
 /* #791 틱톡. 크기와 자리는 확정 디자인 v7.12 의 세로 영상과 같다(film.css · pan4.css · pan5.css · feel.css · bring.css). 재생기가 뜨면 그 위에는 아무것도 두지 않는다. */
-#seeStage.tik{background:#0e0e11}
+#seeStage.tik{background:#0e0e11;isolation:isolate}
+#seeStage.tik:before{content:"";position:absolute;z-index:-1;inset:-50px;background:var(--glow,none) 50%/cover;filter:blur(34px) brightness(.5) saturate(1.150)}
 #seeStage.tik :is(#seeStill,#seeSlot){left:50%;right:auto;width:auto;height:100%;aspect-ratio:9/16;translate:-50% 0}
 /* 200×200 이 안 되는 폭: 보기 단추 줄을 위쪽 제 칸으로 빼고 틀을 가득 쓴다 */
 @media(min-width:761px) and (max-width:1179px){#seeStage.tik{min-height:340px}#seeStage.tik :is(#seeStill,#seeSlot){left:0;top:58px;bottom:auto;width:100%;height:calc(100% - 58px);aspect-ratio:auto;translate:none}}

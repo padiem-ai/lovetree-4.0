@@ -68,7 +68,8 @@ const TikTok51=(()=>{
        if(!id&&!gone)id=(await player.fetchTiktokVideo(m.url))?.videoId||'';      // 짧은 주소로만 남은 순간
        if(gone||!live||late!==mine)return;
        const src=player.tiktokEmbedUrl(id);if(!src){blocked();return}
-       frame=document.createElement('iframe');frame.className='tikFrame';frame.src=src;frame.title='TikTok';
+       frame=document.createElement('iframe');frame.className='tikFrame';
+       frame.src=src+'?autoplay=1&loop=0&rel=0&music_info=0&description=0&native_context_menu=0&closed_caption=0&fullscreen_button=0&controls=1&progress_bar=1&play_button=1&volume_control=1&timestamp=1';      // 디자인 tiktok.js 의 url() 과 같은 설정frame.title='TikTok';
        frame.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';
        frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;min-width:200px;min-height:200px;border:0;display:block;background:#000';
        talk=player.bindTiktokFrame(frame,{start,onTime:time,onSoftError:soft,onError:code=>{if(gone)return;if(code===2001)blocked();else on.error(on.direct?'tiktok-gone':code||5)},onState:s=>{if(s===1)want=true;on.state({data:s})},
@@ -139,6 +140,9 @@ const TikTok51=(()=>{
  // 새 글은 한국어에만 있다. 다른 말에서는 앞서 쓰던 글을 그대로 둔다.
  const say=(key,old)=>LANG[key]?T(key):T(old);
  // 디자인의 글(v7.12). 다른 말에서는 앞서 쓰던 글을 그대로 둔다.
- if(LANG.tt_paste)for(const i of [$('address'),...document.querySelectorAll('form.paste input')]){if(i&&i.placeholder===T('pasteAYoutubeLink')){i.placeholder=T('tt_paste');i.ariaLabel=T('tt_link');delete i.dataset.tp;delete i.dataset.tl}}
- return {is,idOf,fits,make,parse,ask,dress,fields,same,thumb,mend,say}
+ // 휴대폰에서는 끌어다 놓을 수 없으니 [링크 붙여넣기] 만 둔다.
+ const paste=()=>T(matchMedia('(pointer:coarse),(max-width:760px)').matches?'tt_pasteShort':'tt_paste');
+ function label(i){if(!LANG.tt_paste||!i||i.placeholder!==T('pasteAYoutubeLink'))return;i.placeholder=paste();i.ariaLabel=T('tt_link');delete i.dataset.tp;delete i.dataset.tl}
+ for(const i of [$('address'),...document.querySelectorAll('form.paste input')])label(i);
+ return {is,idOf,fits,make,label,parse,ask,dress,fields,same,thumb,mend,say}
 })();

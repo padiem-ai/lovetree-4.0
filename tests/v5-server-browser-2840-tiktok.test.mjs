@@ -44,7 +44,7 @@ both.test('누르기 전에는 묻지 않고, 누르면 정한 초부터 · 넘�
   const go = await p.locator('.ttGo').evaluate((e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [r.width, r.height, c.backgroundColor]; }); assert.deepEqual(go, [76, 76, 'rgb(254, 44, 85)']);
   assert.deepEqual(await p.evaluate(() => { const m = TreePage.tree.moments[0]; return [m.kind, m.videoId, m.start, m.end, m.whole]; }), ['tiktok', TT(1), 10, 13, false]);
   await press(p); await until(p, () => TreePage.playing && TreePage.time > 10.2);
-  assert.deepEqual([asked.length, await live(p), await gate(p)], [1, 't', null]); assert.match(asked[0], new RegExp('/player/v1/' + TT(1) + '$'));
+  assert.deepEqual([asked.length, await live(p), await gate(p)], [1, 't', null]); assert.match(asked[0], new RegExp('/player/v1/' + TT(1) + '\\?autoplay=1&loop=0&rel=0&music_info=0&description=0&native_context_menu=0&closed_caption=0&fullscreen_button=0&controls=1'));
   assert.deepEqual(await p.evaluate(() => window.__tt.filter((x) => x.type === 'seekTo').map((x) => x.value)), [10]);
   // 소리: 막대는 유튜브와 같은 모양이고, 0 이면 끄고 그 밖에는 켠다
   const vol = p.locator('#seeActs .volBar input'); assert.equal(await vol.getAttribute('step'), '5'); await vol.fill('0'); await until(p, () => window.__tt.at(-1).type === 'mute'); await vol.fill('40'); await until(p, () => window.__tt.at(-1).type === 'unMute'); assert.equal(await p.evaluate(() => localStorage.getItem('lt72.vol')), '40');

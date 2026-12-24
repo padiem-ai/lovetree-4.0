@@ -43,20 +43,20 @@ const row = (id, parentId, more) => ({ id, parentId, title: '제목 ' + id, note
 test('#791 담기: 틱톡 주소를 알아보고, 구간과 통째로가 4.1 이 담은 것과 같은 모양으로 남는다', SKIP(180000), async (t) => {
   for (const width of [1366, 768, 390]) await t.test(String(width), async (t2) => {
     const { server, d, p } = await open(t2, width);
-    await up(d, '/v51/space'); await p.evaluate(() => Composer.open()); assert.equal(await p.locator('#address').getAttribute('placeholder'), '링크 붙여넣기 · 썸네일 끌어다 놓기');
+    await up(d, '/v51/space'); await p.evaluate(() => Composer.open()); assert.equal(await p.locator('#address').getAttribute('placeholder'), width === 390 ? '링크 붙여넣기' : '링크 붙여넣기 · 썸네일 끌어다 놓기');
     // [틱톡에서 찾기]: 디자인의 자리(유튜브에서 찾기 바로 옆)와 크기. 새 창으로 여는 링크일 뿐이고 우리 서버에 묻지 않는다
     const find = await p.evaluate(() => { const a = document.getElementById('findVideo').getBoundingClientRect(), b = document.getElementById('findTok'), r = b.getBoundingClientRect(); return [b.textContent.trim(), b.href, b.target, b.rel, Math.round(r.left - a.right), Math.round(r.top - a.top), Math.round(r.width), Math.round(r.height)]; }); assert.deepEqual(find, ['틱톡에서 찾기', 'https://www.tiktok.com/', '_blank', 'noopener noreferrer', 8, 0, 107, 44]);
     const calls = []; p.on('request', (r) => { if (/\/api\//.test(r.url())) calls.push(r.url()); }); const [tab] = await Promise.all([d.ctx.waitForEvent('page'), p.click('#findTok')]); await tab.close(); await p.bringToFront(); assert.deepEqual(calls, []); assert.equal(d.tt.length, 1); d.tt.length = 0; await p.evaluate(() => dispatchEvent(new Event('focus'))); assert.equal(await p.evaluate(() => document.activeElement.id), 'address', '돌아오면 주소 칸이 기다린다');
     await paste(p, 'https://example.com/a'); assert.match(await p.locator('#videoWhy').textContent(), /유튜브나 틱톡 영상 주소가 아니에요/); assert.equal(d.tt.length, 0);
     // 짧은 주소: 못 푸는 것은 까닭을 말하고, 푸는 것은 튼다
     await paste(p, 'https://vm.tiktok.com/nope/'); await until(p, () => /짧은 주소에서/.test(document.getElementById('videoWhy').textContent)); assert.equal(d.tt.length, 0);
-    await paste(p, 'https://vm.tiktok.com/abc/'); await until(p, () => !document.getElementById('tap').disabled); assert.match(d.tt.at(-1), new RegExp(TT(1) + '$'));
+    await paste(p, 'https://vm.tiktok.com/abc/'); await until(p, () => !document.getElementById('tap').disabled); assert.match(d.tt.at(-1), new RegExp(TT(1) + '\\?'));
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('#findVideo,#findAdd,#findAddPanel,#findAddScenes')].some((e) => e.getClientRects().length)), false, '유튜브만 되는 것은 보이지 않는다');
     const box = await p.locator('#screen iframe').boundingBox(); assert.ok(box.width >= 200 && box.height >= 200, JSON.stringify(box));
     await until(p, () => decks[0].time > 6); await p.click('#tap'); await p.locator('#cut').waitFor(); assert.equal(await p.locator('#cutText').isVisible(), true);
     const cut = await p.evaluate(() => [draft.start, draft.end]); await p.locator('#sentence').fill('구간 한마디'); await p.click('#save'); await until(p, () => Store.trees[0]?.moments.length === 1);
     // 통째로: 두 번째는 이미 담았다고 말한다
-    await p.evaluate(() => { document.getElementById('address').value = ''; }); await paste(p, 'http://m.tiktok.com/@artist/video/' + TT(2) + '?lang=ko'); await until(p, (id) => decks[0].el.querySelector('iframe')?.src.endsWith(id) && !document.getElementById('whole').disabled, TT(2));
+    await p.evaluate(() => { document.getElementById('address').value = ''; }); await paste(p, 'http://m.tiktok.com/@artist/video/' + TT(2) + '?lang=ko'); await until(p, (id) => decks[0].el.querySelector('iframe')?.src.includes(id) && !document.getElementById('whole').disabled, TT(2));
     await p.click('#whole'); await until(p, () => Store.trees[0]?.moments.length === 2); await p.locator('#capSay:not([hidden])').waitFor(); await p.click('#save'); await until(p, () => document.getElementById('detail').hidden && !document.getElementById('whole').disabled);
     await p.click('#whole'); await until(p, () => /이미/.test(document.getElementById('toast').textContent)); assert.equal(await p.evaluate(() => Store.trees[0].moments.length), 2);
     if (process.env.LT_TIK_SHOTS) await p.screenshot({ path: process.env.LT_TIK_SHOTS + '/add-' + width + '.png' });
