@@ -6,7 +6,8 @@ import { REQUEST_RATE_LIMITS, rateRequest, retryAfterHeaders } from './rate-limi
 
 // 공개 재생목록 미리보기 — 주소 하나를 받아 담을 수 있는 영상 목록만 돌려준다(#822 1단계).
 // - 읽기는 공통 호출부(server/youtube-data.js)만 거친다: playlistItems로 목록을 받고 videos로
-//   업로드 날짜를 채운다. 키 없음·한도 초과 같은 실패는 공통 안내로 끝낸다.
+//   업로드 날짜·길이를 채우고, playlists로 목록 이름을 읽는다(#3193). 이름을 못 읽어도 목록은 돌려준다.
+//   키 없음·한도 초과 같은 실패는 공통 안내로 끝낸다.
 // - 실패 응답에는 이유 코드(error.details.reason)만 싣는다 — 구글 응답 본문·키는 넣지 않는다. 화면은 이 코드로
 //   안내를 고른다: mix(믹스 목록)·not_found(공개로 읽을 수 없는 목록)·그 밖(quota·upstream 등)은 공통 안내(#822).
 // - 업로드 날짜를 못 받은 영상(지워짐·비공개 등)은 목록에 넣지 않고 missing으로 센다.
@@ -46,19 +47,33 @@ export function createYoutubePlaylistHandler({ authenticate, productId, client, 
       for (const item of listed.items) {
         const meta = byId.get(item.videoId);
         if (!meta?.uploadDate) { missing += 1; continue; }
-        items.push({
+        const row = {
           videoId: item.videoId,
           title: meta.title || item.title,
           channelTitle: meta.channelTitle || '',
           thumbnailUrl: meta.thumbnailUrl || item.thumbnailUrl || '',
           uploadDate: meta.uploadDate
-        });
+        };
+        // #3193: 영상 길이. 옛 가짜 클라이언트처럼 길이 칸 자체가 없으면 옛 모양 그대로 둔다.
+        if (Object.prototype.hasOwnProperty.call(meta, 'durationSeconds')) {
+          row.durationSeconds = Number.isFinite(meta.durationSeconds) ? meta.durationSeconds : null;
+        }
+        items.push(row);
+      }
+      // #3193: 목록 이름은 맨 마지막에 읽는다. 이름을 읽다 한도에 걸려도 이미 받은 목록은 그대로 돌려준다.
+      let title = '';
+      if (typeof resolved.playlistTitle === 'function') {
+        try {
+          const got = await resolved.playlistTitle(playlistId);
+          title = typeof got === 'string' ? got.trim().slice(0, 200) : '';
+        } catch { title = ''; }
       }
       emitUsage('playlist_import');
       return {
         status: 200,
         body: {
           playlistId,
+          title,
           totalResults: listed.totalResults,
           skipped: listed.skipped,
           missing,

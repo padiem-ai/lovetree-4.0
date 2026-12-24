@@ -8,8 +8,9 @@ const LIST=[['blossom'],['starry'],['love',{variety:0},'door51_lime'],['thirty',
 const PALS=['remi','rosie','luna','pangi','lime','moni','tori'],MANY=['statue','wall','shelf','book','lp','board','calendar'];
 const nameOf=([k,,key])=>key?T(key):SHAPES[k].name;
 // 영상이 많은 추천 트리를 순간이 많이 필요한 모양에 먼저 준다. 모자라면 다시 쓰되 첫 순간을 밀어 같은 그림이 나란히 서지 않게 한다.
+// #3194: 새 35 트리 자료에는 전체 영상 수(t.rich)가 있다 — 미리보기 세 순간으로 세지 않는다.
 const pick=(()=>{
- const rich=trees.map((t,i)=>({t,i,n:new Set(t.moments.map(m=>m.id)).size})).sort((a,b)=>b.n-a.n),good=rich.filter(x=>x.n>=5),pool=good.length>3?good:rich,map=new Map();
+ const rich=trees.map((t,i)=>({t,i,n:t.rich||new Set(t.moments.map(m=>m.id)).size})).sort((a,b)=>b.n-a.n),good=rich.filter(x=>x.n>=5),pool=good.length>3?good:rich,map=new Map();
  [...LIST].sort((a,b)=>MANY.includes(b[0])-MANY.includes(a[0])).forEach((x,j)=>map.set(x,{...pool[j%pool.length],from:Math.floor(j/pool.length)*2}));
  return x=>map.get(x)
 })();
@@ -29,6 +30,7 @@ function open(x){
 }
 async function paint(x,room){
  const p=pick(x),el=document.createElement('div');el.className='seat';room.replaceChildren(el);
+ if(x[0]!=='thirty')await Data51.full('s'+p.i);   // #3194: 새 35 트리는 미리보기 세 순간뿐 — 칸에 그리기 전에 순간 전체를 받는다
  if(x[0]==='thirty'){el.replaceWith(await Cheer.picture(thirty(),'heart',30,T('n30ThisTreeIsFull'),W,H));return}
  const t={...p.t,moments:[...p.t.moments.slice(p.from),...p.t.moments.slice(0,p.from)]},shown={...asTree(t),skin:x[0],looks:{},...(x[1]||{})},opt={selected:x[0]==='index'?1:0,onPick(){},hold(){},mode:'small',from:0};
  if(views[x[0]])views[x[0]](el,{...shown,characterId:LEMONS.indexOf(t.characterId)},opt);else SHAPES[x[0]].draw(el,shown,opt)

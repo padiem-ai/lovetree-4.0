@@ -68,3 +68,5 @@ body:has(#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#
 :is(#limoBox,#askBox)[data-low]>:is(.lmLog,.akLog){grid-area:log}#askBox[data-low]>.akSee{grid-area:see}:is(#limoBox,#askBox)[data-low]>:is(.lmForm,.akForm){grid-area:form}:is(#limoBox,#askBox)[data-low]>:is(.lmNote,.akNote){grid-area:note;margin:4px 12px 6px;font-size:12px;line-height:1.35}
 [data-low] .lmHi img{display:none}
 @media(prefers-reduced-motion:reduce){#limoBall img,.lmBit{animation:none}}
+/* #3181 아래에서 쉬는 친구: 바닥(단추가 늘어섰으면 그 위 턱)에 머리만 내민다. 누름 칸은 56×44 그대로다. */
+#limoBall.rest{overflow:hidden;filter:none;border-bottom:3px solid var(--brand,#ffe04d);border-radius:0 0 6px 6px;box-sizing:border-box}#limoBall.rest img{height:auto;aspect-ratio:1;animation:none;translate:0 11px;transition:translate .25s}#limoBall.rest:is(:hover,:focus-visible) img{translate:0 3px;scale:1}

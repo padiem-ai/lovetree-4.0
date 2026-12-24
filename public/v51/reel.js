@@ -22,6 +22,7 @@ const Reel=(()=>{
  // ---------- 자료 ----------
  async function load(){
    await Safe.ready();
+   if(typeof Data51==='object')await Data51.all();   // #3194: 넘겨 보기는 추천 트리 순간 전체를 쓴다 — 미리보기 세 순간으로는 모자라다
    const got=Store.nick?await account.browse():{trees:[],shelf:{},follows:[]};follows=got.follows||[];
    trees=[...SITE.trees.map((t,i)=>({...t,key:'s'+i,shelf:true,owner:lemonKey(t),person:names[LEMONS.indexOf(t.characterId)],artist:t.who,moments:t.moments.map(m=>{const n=got.shelf['s'+i+' '+m.momentKey]||[0,0,false];return {...m,comments:n[0],likes:n[1],liked:n[2]}})})),
      ...got.trees.map(t=>({...t,owner:t.who,person:t.who,artist:''}))];

@@ -11,7 +11,9 @@ export const HANDLE_CHANGE_DAYS = 30;
 export const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_]{2,19}$/;
 export const RESERVED_HANDLES = Object.freeze(new Set([
   'admin', 'administrator', 'api', 'auth', 'help', 'lovetree', 'moderator',
-  'official', 'operator', 'root', 'security', 'staff', 'support', 'system', 'team'
+  'official', 'operator', 'root', 'security', 'staff', 'support', 'system', 'team',
+  // #3185: 리모네 친구 — 일곱 캐릭터의 이름(공개 아이디 · 프로필 이름). 기존 회원은 그대로이고, 새로 만들거나 바꿀 때만 막는다.
+  'remi', 'rosie', 'luna', 'pangi', 'lime', 'moni', 'tori'
 ]));
 
 export function normalizeHandle(value) {
@@ -21,6 +23,10 @@ export function normalizeHandle(value) {
 export function validateHandle(value) {
   const handle = normalizeHandle(value);
   if (!handle) throw new ApiError(400, 'handle_required', '공개 아이디를 입력해 주세요.');
+  // #3185: lemon: 별명 — 캐릭터 전용 별명은 공개 아이디 · 프로필 이름으로 못 쓴다.
+  if (/^lemon:/.test(handle)) {
+    throw new ApiError(400, 'handle_reserved', '이 아이디는 사용할 수 없어요. 다른 아이디를 골라 주세요.');
+  }
   if (!HANDLE_PATTERN.test(handle)) {
     throw new ApiError(400, 'handle_invalid', '공개 아이디는 영문 소문자·숫자·밑줄 3~20자이며 영문이나 숫자로 시작해요.');
   }
