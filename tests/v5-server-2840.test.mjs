@@ -2044,3 +2044,52 @@ test('#3063 날짜 메모지 저장: 서로 다른 기기의 꾸미기와 날짜
   ex = await read();
   assert.equal(Object.values(ex.looks.dayNotes).reduce((n, list) => n + list.length, 0), 400);
 });
+
+test('#3115 느낌과 제목: 5·5.1 느낌을 4.1 감정으로 옮기고, 4.1 에서 고른 감정은 느낌을 바꿀 때만 바뀌며, 새 순간 제목에 한마디가 들어가지 않는다', async (t) => {
+  const server = await startV5Server({ root: ROOT + 'public' }); t.after(() => server.close());
+  const a = await boot(server.origin, '/v51/space'); await a.login(); await a.call('current');
+  const shapes = ['하트', '별', '물방울', '멋짐', '귀여움'], keys = shapes.map((_, i) => 'feel-mom-0' + (i + 1)), note = (i) => '한마디만 ' + i;
+  const { key } = await a.call('save', { tree: { name: '느낌 트리', moments: shapes.map((shape, i) => moment(keys[i], 3 + i * 10, 9 + i * 10, { shape, note: note(i), videoTitle: '' })) } });
+  const raw = () => server.workspace('subject-a').then((row) => row.doc.trees.find((x) => x.id === key));
+  let tree = await raw();
+  assert.deepEqual(tree.moments.map((m) => m.emotion), ['설렘', '즐거움', '뭉클', '멋짐', '귀여움'], '다섯 느낌이 4.1 감정으로 남는다');
+  assert.deepEqual(tree.moments.map((m) => m.title), Array(5).fill('유튜브 영상'), '새 순간 제목에 한마디가 들어가지 않는다');
+  const [seen] = await a.call('list');
+  assert.deepEqual(seen.moments.map((m) => m.shape), shapes, '5.1 이 같은 느낌을 읽는다');
+  assert.deepEqual(seen.moments.map((m) => m.note), shapes.map((_, i) => note(i)));
+  // 4.1 에서 사람이 직접 고른 감정(그리움 · 고마움)은 5.1 의 이름·차례·메모 저장에서 그대로다.
+  const ws = await (await a.context.fetch('/api/workspace?features=bound-writes')).json();
+  const t41 = ws.state.trees.find((x) => x.id === key);
+  t41.moments.find((m) => m.id === keys[0]).emotion = '그리움';
+  t41.moments.find((m) => m.id === keys[2]).emotion = '고마움';
+  const put = await a.context.fetch('/api/workspace', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: ws.revision, expectedSubject: ws.subject, clientKey: 'v51-emotion-41-key', trees: { upsert: [t41], remove: [] } }) });
+  assert.equal(put.status, 200);
+  await a.call('rename', { treeKey: key, name: '이름만 바꾼 트리' });
+  await a.call('order', { treeKey: key, keys: keys.slice().reverse() });
+  await a.call('change', { treeKey: key, momentKey: keys[0], change: { memo: '메모만' } });
+  tree = await raw();
+  assert.equal(tree.title, '이름만 바꾼 트리');
+  assert.deepEqual(tree.moments.map((m) => m.id), keys.slice().reverse(), '차례만 바뀐다');
+  assert.equal(tree.moments.find((m) => m.id === keys[0]).emotion, '그리움', '이름·차례·메모 저장은 4.1 에서 고른 감정을 건드리지 않는다');
+  assert.equal(tree.moments.find((m) => m.id === keys[2]).emotion, '고마움');
+  // 느낌을 바꾸면 4.1 감정도 바뀐다. 5 와 5.1 이 같은 기록을 쓴다.
+  const b = await boot(server.origin, '/v5/space'); await b.login(); await b.call('current');
+  const [seen5] = await b.call('list');
+  assert.deepEqual(seen5.moments.map((m) => m.momentKey), keys.slice().reverse(), '5 도 같은 기록을 읽는다');
+  await b.call('change', { treeKey: key, momentKey: keys[0], change: { shape: '별' } });
+  tree = await raw();
+  assert.equal(tree.moments.find((m) => m.id === keys[0]).emotion, '즐거움', '5 에서 느낌을 바꾸면 4.1 도 바뀐다');
+  const a2 = await boot(server.origin, '/v51/space', a); await a2.call('current');
+  const [again51] = await a2.call('list');
+  assert.equal(again51.moments.find((m) => m.momentKey === keys[0]).shape, '별', '5.1 도 바뀐 느낌을 읽는다');
+  await a2.call('change', { treeKey: key, momentKey: keys[0], change: { shape: '물방울' } });
+  tree = await raw();
+  assert.equal(tree.moments.find((m) => m.id === keys[0]).emotion, '뭉클', '5.1 에서 느낌을 바꾸면 4.1 도 바뀐다');
+  // 새 순간: 한마디만 있으면 제목은 주소 자동 제목, 영상 제목이 있으면 영상 제목이다.
+  await a2.call('add', { treeKey: key, moments: [moment('feel-new-01', 60, 70, { shape: '하트', note: '제목이 되면 안 되는 말', videoTitle: '' }), moment('feel-new-02', 70, 80, { shape: '하트', note: '두 번째 말', videoTitle: '진짜 영상 제목' })] });
+  tree = await raw();
+  assert.equal(tree.moments.find((m) => m.id === 'feel-new-01').title, '유튜브 영상');
+  assert.equal(tree.moments.find((m) => m.id === 'feel-new-02').title, '진짜 영상 제목');
+  const [afterAdd] = await a2.call('list');
+  assert.equal(afterAdd.moments.find((m) => m.momentKey === 'feel-new-01').videoTitle, '유튜브 영상', '5.1 도 한마디를 제목으로 쓰지 않는다');
+});
