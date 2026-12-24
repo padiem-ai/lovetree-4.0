@@ -61,3 +61,22 @@
  #playlistImport{height:100dvh}
  .pliBody.pliCenter{justify-content:flex-start}
 }
+/* #3193 1,000개 · 여러 목록: 한도 안내 · 목록마다 카드 */
+.pliCap{margin:0;font-size:13.5px;line-height:1.45;color:var(--soft);word-break:var(--wrap,keep-all);overflow-wrap:anywhere}
+.pliBody.pliMulti{overflow-y:auto;overflow-x:hidden;padding-bottom:10px}
+.plmItems{display:grid;gap:10px;min-width:0}
+.plmItem{display:grid;gap:8px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.plmHead{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.plmStatus{flex:1;min-width:0;font-size:14px;font-weight:760;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+.plmSm{flex:none;min-height:44px;min-width:44px;padding:6px 10px;border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:13.5px;font-weight:700;line-height:1.3;text-decoration:underline;text-underline-offset:4px;cursor:pointer;white-space:normal}
+.plmSm:disabled{color:var(--soft);cursor:default;text-decoration:none}
+.plmNameWrap{display:grid;gap:4px;min-width:0}
+.plmNameWrap[hidden]{display:none}
+.plmMeta{margin:0;font-size:13.5px;line-height:1.45;color:var(--soft);overflow-wrap:anywhere;word-break:var(--wrap,keep-all)}
+.plmSay{margin:0;font-size:14px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere;word-break:var(--wrap,keep-all)}
+.plmExtra{display:grid;gap:8px;min-width:0}
+.plmExtra[hidden]{display:none}
+.plmList{max-height:320px;overflow-y:auto;overflow-x:hidden;margin:0;padding:8px 2px 2px;border-top:1px solid var(--line);list-style:none;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin}
+.plmActs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.plmDoneList{margin:0;padding-left:20px;font-size:14.5px;line-height:1.6;color:var(--ink);overflow-wrap:anywhere}
+.plmErr{margin:0}

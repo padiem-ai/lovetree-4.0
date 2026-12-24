@@ -1,5 +1,5 @@
-// #3193 5.1 담기 칸 재생목록: 목록 · 영상과 목록이 함께 든 주소 · 이미 담은 것 · 200개 · 중간에 끊김 · 다시 하기 ·
-// 비공개/믹스/빈 목록/한도/읽지 못한 수 · 새 트리/있던 트리 · 날짜 · 되돌리기 · 손님.
+// #3193 5.1 담기 칸 재생목록: 목록 · 영상과 목록이 함께 든 주소 · 이미 담은 것 · 1,000개 · 중간에 끊김 · 다시 하기 ·
+// 비공개/믹스/빈 목록/한도/읽지 못한 수 · 새 트리/있던 트리 · 날짜 · 되돌리기 · 손님 · 여러 목록.
 // 진짜 유튜브는 부르지 않는다 — /api/youtube/playlist 는 시험이 답하고 i.ytimg.com 그림도 막는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,7 +59,7 @@ const audit = p => p.evaluate(() => {
     const under = back(e), x = lum(over(getComputedStyle(e).color, under)), y = lum(under), ratio = (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
     if (ratio < 4.5) bad.push('대비 ' + ratio.toFixed(2) + ' ' + e.textContent.trim().slice(0, 18));
   }
-  if (/pl_[a-zA-Z]|undefined|\[object|\{x\}|\{n\}|\{a\}|\{b\}/.test(d.innerText)) bad.push('글 ' + d.innerText.slice(0, 120));
+  if (/pl_[a-zA-Z]|undefined|\[object|\{x\}|\{n\}|\{a\}|\{b\}|\{total\}|\{r\}|\{m\}/.test(d.innerText)) bad.push('글 ' + d.innerText.slice(0, 120));
   return bad;
 });
 
@@ -179,25 +179,53 @@ test('#3193 영상과 목록이 함께 든 주소: 이 영상만과 목록 모�
 });
 async function dialogueShot(p, name) { await shot(p, name); }
 
-test('#3193 200개까지: 앞의 200개만 보여 주고 고르기·모두 고르기를 지킨다', opt, async (t) => {
-  const s = await start(t, { width: 1366 }), { p, dialog, server } = s;
+test('#3193 1,200개 목록: 앞의 1,000개만 보여 주고 나머지 200개는 담을 수 없다고 알린다', opt, async (t) => {
+  const s = await start(t, { width: 1366 }), { p, dialog } = s;
   await s.up('/v51/space');
-  const big = Array.from({ length: 210 }, (_, i) => item(i + 1));
-  await s.setPlaylist(id => ({ body: { playlistId: id, title: '긴 재생목록', totalResults: 210, skipped: 0, missing: 0, truncated: true, items: big } }));
+  const big = Array.from({ length: 1200 }, (_, i) => item(i + 1));
+  await s.setPlaylist(id => ({ body: { playlistId: id, title: '긴 재생목록', totalResults: 1200, skipped: 0, missing: 0, truncated: false, items: big } }));
   await s.openComposer();
   await s.paste(plUrl(LIST));
   await p.waitForFunction(() => PlaylistImport.state().view === 'preview');
-  assert.equal(await dialog.locator('.pliRow').count(), 200, '200개까지');
-  assert.match(await dialog.innerText(), /앞의 200개만 보여 줘요/);
-  assert.equal(await dialog.locator('.pliRow input:checked').count(), 200);
+  await p.waitForFunction(() => { const l = document.querySelector('#playlistImport .pliList'); return l && l.dataset.drawn === '1' && l.querySelectorAll('.pliRow').length === 1000; }, null, { timeout: 30000 });
+  assert.match(await dialog.innerText(), /한 트리에 1,000개까지 담을 수 있어요\. 앞의 1,000개만 보여 주고 나머지 200개는 담을 수 없어요\./);
+  assert.equal(await dialog.locator('.pliRow').count(), 1000, '1,000개까지');
+  assert.equal(await dialog.locator('.pliRow input:checked').count(), 1000);
+  assert.equal(await dialog.locator('.pliCount').innerText(), '1000개 고름');
   await dialog.locator('#pliAll').click();
   assert.equal(await dialog.locator('.pliRow input:checked').count(), 0);
+  assert.equal(await dialog.locator('.pliCount').innerText(), '0개 고름');
   await dialog.locator('#pliAll').click();
-  assert.equal(await dialog.locator('.pliRow input:checked').count(), 200);
-  assert.equal(await dialog.locator('#pliSave').innerText(), '200개 담기');
-  assert.equal(s.patches(), 0);
-  await shot(p, 'limit-200-1366');
+  assert.equal(await dialog.locator('.pliRow input:checked').count(), 1000);
+  assert.equal(await dialog.locator('.pliCount').innerText(), '1000개 고름');
+  assert.equal(await dialog.locator('#pliSave').innerText(), '1000개 담기');
+  assert.equal(s.patches(), 0, '누르기 전에는 저장하지 않는다');
+  await shot(p, 'limit-1000-1366');
   assert.deepEqual(await audit(p), []);
+});
+
+test('#3193 1,000개를 골라 끝까지: 나누어 담고 진행 수를 사실대로 알린다', opt, async (t) => {
+  const s = await start(t, { width: 1366, delay: (path, method) => path === '/api/workspace' && method === 'PATCH' ? 25 : 0 }), { p, dialog, server } = s;
+  await s.up('/v51/space');
+  const many = Array.from({ length: 1000 }, (_, i) => item(i + 1));
+  await s.setPlaylist(id => ({ body: { playlistId: id, title: '천 개 목록', totalResults: 1000, skipped: 0, missing: 0, truncated: false, items: many } }));
+  await s.openComposer();
+  await s.paste(plUrl(LIST));
+  await p.waitForFunction(() => PlaylistImport.state().view === 'preview');
+  await p.waitForFunction(() => { const l = document.querySelector('#playlistImport .pliList'); return l && l.dataset.drawn === '1' && l.querySelectorAll('.pliRow').length === 1000; }, null, { timeout: 30000 });
+  const before = s.patches();
+  await dialog.locator('#pliSave').click();
+  await p.waitForFunction(() => PlaylistImport.state().view === 'saving');
+  assert.match(await dialog.locator('.pliSavingNow').first().innerText(), /1000개 가운데 \d+개 담았어요/);
+  assert.equal(await dialog.locator('[role=progressbar]').getAttribute('aria-valuemax'), '1000');
+  await p.waitForFunction(() => PlaylistImport.state().view === 'done', null, { timeout: 90000 });
+  assert.match(await dialog.innerText(), /1000개를 '천 개 목록'에 담았어요\./);
+  const trees = (await server.workspace('subject-a')).doc.trees;
+  assert.equal(trees.length, 1);
+  assert.equal(trees[0].moments.length, 1000);
+  assert.equal(new Set(trees[0].moments.map(m => m.id)).size, 1000);
+  assert.equal(s.patches() - before >= 40, true, '50개씩 나누어 담고 날짜를 고친다');
+  assert.deepEqual(s.dev.errors, []);
 });
 
 test('#3193 중간에 끊김: 어디까지 담겼는지 사실대로 알리고 다시 하면 두 번 담기지 않는다', opt, async (t) => {
@@ -212,7 +240,7 @@ test('#3193 중간에 끊김: 어디까지 담겼는지 사실대로 알리고 �
   assert.equal(await dialog.locator('.pliRow input:checked').count(), 120);
   await dialog.locator('#pliSave').click();
   await p.waitForFunction(() => PlaylistImport.state().view === 'preview' && PlaylistImport.state().partial === true, null, { timeout: 20000 });
-  assert.match(await dialog.innerText(), /50개까지 담겼어요\. 70개는 아직 담기지 않았어요\./);
+  assert.match(await dialog.innerText(), /120개 가운데 50개까지 담겼어요\. 70개는 아직 담기지 않았어요\./);
   assert.equal(await dialog.locator('#pliSave').innerText(), '남은 70개 다시 담기');
   assert.equal(await dialog.locator('.pliRow input:checked').count(), 70);
   assert.equal(await dialog.locator('.pliRow input:disabled').count(), 50);
@@ -255,11 +283,12 @@ test('#3193 서로 다른 안내: 비공개·믹스·빈 목록·하루 한도 �
   });
   await s.openComposer();
   const seen = [];
-  for (const [id, want] of [['PLprivate00000000001', /비공개 재생목록이에요/], ['RDmix000000000000001', /믹스 목록은 담을 수 없어요/], ['PLequota000000000001', /오늘은 재생목록을 더 불러올 수 없어요/], ['PLEmpty0000000000001', /담을 영상이 없어요/], ['PLnone00000000000001', /영상 2개가 있지만 지금은 읽을 수 없어요/]]) {
+  for (const [id, want] of [['PLprivate00000000001', /비공개이거나 없는 유튜브 재생목록이에요\. 비공개 목록이라면 유튜브에서 '일부 공개'로 바꾼 뒤 다시 붙여 주세요\./], ['RDmix000000000000001', /믹스 목록은 담을 수 없어요\. 유튜브 재생목록 주소를 붙여 주세요\./], ['PLequota000000000001', /오늘은 유튜브 재생목록을 더 불러올 수 없어요/], ['PLEmpty0000000000001', /유튜브 재생목록에는 담을 영상이 없어요/], ['PLnone00000000000001', /유튜브 재생목록에 영상 2개가 있지만 지금은 읽을 수 없어요/]]) {
     await p.locator('#address').fill(plUrl(id));
     await p.waitForFunction(() => ['fail', 'preview'].includes(PlaylistImport.state().view), null, { timeout: 10000 });
     const text = await dialog.innerText();
     assert.match(text, want, id);
+    assert.match(text, /유튜브 재생목록/, id + ' 는 유튜브 재생목록이라고 적는다');
     assert.deepEqual(await audit(p), []);
     if (id === 'PLprivate00000000001') await shot(p, 'private-390');
     if (id === 'PLequota000000000001') await shot(p, 'quota-390');
@@ -304,6 +333,72 @@ test('#3193 있던 트리에 더하기: 고른 트리에 담고 되돌리면 원
   trees = (await server.workspace('subject-a')).doc.trees;
   assert.equal(trees.length, 1);
   assert.deepEqual(trees[0].moments.map(m => m.id), ['keep0000001'], '되돌리면 원래 순간만 남는다');
+  assert.deepEqual(s.dev.errors, []);
+});
+
+test('#3193 두 번 눌러도, 새로 고침 뒤에 다시 해도 같은 영상이 두 번 들어가지 않는다', opt, async (t) => {
+  const s = await start(t, { width: 1366 }), { p, dialog, server } = s;
+  await s.up('/v51/space');
+  const six = Array.from({ length: 6 }, (_, i) => item(i + 1));
+  await s.setPlaylist(id => ({ body: { playlistId: id, title: '두 번 막기', totalResults: 6, skipped: 0, missing: 0, truncated: false, items: six } }));
+  await s.openComposer();
+  await s.paste(plUrl(LIST));
+  await p.waitForFunction(() => PlaylistImport.state().view === 'preview');
+  await p.evaluate(() => { const b = document.getElementById('pliSave'); b.click(); b.click(); });
+  await p.waitForFunction(() => PlaylistImport.state().view === 'done', null, { timeout: 20000 });
+  let trees = (await server.workspace('subject-a')).doc.trees;
+  assert.equal(trees.length, 1);
+  assert.equal(trees[0].moments.length, 6);
+  assert.equal(new Set(trees[0].moments.map(m => m.id)).size, 6);
+  // 새로 고침 뒤 같은 주소를 다시 붙여도 이미 담은 영상은 꺼져 있고 담기지 않는다.
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!Store.nick, null, { timeout: 20000 });
+  await s.openComposer();
+  await p.locator('#address').fill(plUrl(LIST));
+  await p.waitForFunction(() => PlaylistImport.state().view === 'preview', null, { timeout: 10000 });
+  const dlg = p.locator('#playlistImport');
+  assert.equal(await dlg.locator('.pliRow').count(), 6);
+  assert.equal(await dlg.locator('.pliRow input:disabled').count(), 6, '이미 담은 영상은 꺼 둔다');
+  assert.equal(await dlg.locator('.pliRow input:checked').count(), 0);
+  assert.equal(await dlg.locator('#pliSave').isDisabled(), true);
+  assert.match(await dlg.innerText(), /담은 적 있어요/);
+  trees = (await server.workspace('subject-a')).doc.trees;
+  assert.equal(trees.length, 1);
+  assert.equal(new Set(trees[0].moments.map(m => m.id)).size, 6);
+  assert.deepEqual(s.dev.errors, []);
+});
+
+test('#3193 700개 있는 트리에 담기: 순간과 합쳐 1,000개까지만 담는다', opt, async (t) => {
+  const s = await start(t, { width: 1366 }), { p, dialog, server } = s;
+  await s.up('/v51/space');
+  const key = await p.evaluate(async () => {
+    const id = i => 'm' + String(i).padStart(10, '0');
+    const moments = Array.from({ length: 700 }, (_, i) => ({ momentKey: id(i), id: id(i), start: 0, hit: 0, end: 60, whole: true, out: false, note: '', memo: '', shape: '', vertical: false, videoTitle: '원래 영상 ' + i }));
+    const got = await account.save({ name: '원래 트리', kind: 'basic', skin: 'mind', moments });
+    await Store.load();
+    return got.key;
+  });
+  assert.ok(key, '700개 트리를 만든다');
+  const many = Array.from({ length: 350 }, (_, i) => item(i + 1));
+  await s.setPlaylist(id => ({ body: { playlistId: id, title: '더할 긴 목록', totalResults: 350, skipped: 0, missing: 0, truncated: false, items: many } }));
+  await s.openComposer();
+  await s.paste(plUrl(LIST));
+  await p.waitForFunction(() => PlaylistImport.state().view === 'preview');
+  await p.waitForFunction(() => { const l = document.querySelector('#playlistImport .pliList'); return l && l.dataset.drawn === '1' && l.querySelectorAll('.pliRow').length === 350; }, null, { timeout: 30000 });
+  await dialog.locator('#pliTree').selectOption(key);
+  assert.match(await dialog.locator('.pliCap').innerText(), /이 트리에는 순간이 이미 700개 있어요\. 트리와 합쳐 1,000개까지라 300개까지 더 담을 수 있어요\./);
+  assert.equal(await dialog.locator('.pliRow input:checked').count(), 300);
+  assert.equal(await dialog.locator('.pliCount').innerText(), '300개 고름');
+  assert.equal(await dialog.locator('#pliSave').innerText(), '300개 담기');
+  assert.deepEqual(await audit(p), []);
+  await dialog.locator('#pliSave').click();
+  await p.waitForFunction(() => PlaylistImport.state().view === 'done', null, { timeout: 30000 });
+  assert.match(await dialog.innerText(), /300개를 '원래 트리'에 담았어요\./);
+  const trees = (await server.workspace('subject-a')).doc.trees;
+  assert.equal(trees.length, 1);
+  assert.equal(trees[0].moments.length, 1000);
+  assert.equal(new Set(trees[0].moments.map(m => m.id)).size, 1000);
+  assert.equal(trees[0].moments.filter(m => m.importedFrom === 'playlist').length, 300);
   assert.deepEqual(s.dev.errors, []);
 });
 

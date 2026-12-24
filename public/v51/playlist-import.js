@@ -1,21 +1,27 @@
 'use strict';
-// #3193 러브트리 5.1 재생목록 담기. 담기 칸(#address)에 붙인 유튜브 재생목록 주소를 알아보고,
+// #3193 러브트리 5.1 유튜브 재생목록 담기. 담기 칸(#address)에 붙인 유튜브 재생목록 주소를 알아보고,
 // 고른 영상을 한 트리(새 트리 또는 있던 트리)에 나누어 담는다. 새 표는 만들지 않는다.
 // · 4.1 의 /api/youtube/playlist 를 쓰고, 저장은 작업 공간(4.1 문서)에 날짜(올라온 날)와 importedFrom 을 남긴다.
-// · 누른 때에만 저장한다. 나누어 담다 끊기면 담긴 수와 남은 수를 사실대로 알리고, 다시 하면 담긴 영상은 건너뛴다.
-// · 손님은 지금 담기처럼 가입 창으로 잇고, 붙인 주소는 이 탭에 남겨 로그인 뒤 그대로 이어 간다.
+// · 누른 때에만 저장한다. 한 트리에 1,000개까지(있던 트리는 그 순간과 합쳐 1,000개까지).
+// · 목록이 길면 나누어 그리고, 썸네일은 보일 때만 받는다. 모두 고르기·고른 수는 아직 안 그린 줄까지 센다.
+// · 나누어 담다 끊기면 담긴 수와 남은 수를 사실대로 알리고, 다시 하면 담긴 영상은 건너뛴다(두 번 담기지 않는다).
+// · 주소를 여러 개(줄바꿈·빈칸) 붙이면 목록마다 트리 한 그루를 차례로 읽어 [심기] 때 한꺼번에 심는다(스무 개까지).
+// · 손님은 지금 담기처럼 가입 창으로 잇고, 붙인 주소는 모두 이 탭에 남겨 로그인 뒤 그대로 이어 간다.
 const PlaylistImport=(()=>{
- const {el,button}=LT,MAX=200,LIMIT=50,PENDING='lt51.playlistPending';
- const VT=/^[\w-]{11}$/,LIST=/^[A-Za-z0-9_-]{8,128}$/,DATE=/^\d{4}-\d{2}-\d{2}$/;
+ const {el,button}=LT,MAX=1000,LIMIT=50,PENDING='lt51.playlistPending',MAX_LIST=20,SYNC_ROWS=200,CHUNK=60;
+ const VT=/^[\w-]{11}$/,LIST=/^[A-Za-z0-9_-]{8,128}$/,DATE=/^\d{4}-\d{2}-\d{2}$/,YT_MK=/^yt([\w-]{11})$/;
  const cut=(v,n)=>Array.from(String(v??'')).slice(0,n).join('').trim();
  const tick=()=>new Promise(r=>setTimeout(r,0));
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ const raf=typeof requestAnimationFrame==='function'?requestAnimationFrame:f=>setTimeout(f,0);
  const address=()=>document.getElementById('address');
- const composer=()=>document.getElementById('composer');
  const dialog=el('dialog','pliBox');dialog.id='playlistImport';dialog.setAttribute('aria-labelledby','pliTitle');document.body.append(dialog);
 
- let state=fresh(),rows=new Map(),loadSeq=0,bypass=false,lastRaw='',openTimer=0,watch=null;
- function fresh(){return {view:'idle',address:'',parsed:null,title:'',videos:[],existing:new Map(),picked:new Set(),target:'',name:'',lockedKey:'',createdNew:false,treeName:'',addedIds:new Set(),metaDirty:false,partial:false,undone:false,busy:false,error:'',unreadable:0,limited:false,progress:{done:0,total:0,title:''},listen:[]}}
- const clear=()=>{state=fresh();rows=new Map();watch=null;};
+ let state=fresh(),rows=new Map(),loadSeq=0,bypass=false,lastRaw='',openTimer=0,watch=null,rowObs=null,drawSeq=0,multiSeq=0;
+ function fresh(){return {view:'idle',address:'',parsed:null,title:'',videos:[],found:0,remaining:0,existing:new Map(),picked:new Set(),target:'',name:'',lockedKey:'',createdNew:false,treeName:'',addedIds:new Set(),metaDirty:false,partial:false,undone:false,busy:false,error:'',unreadable:0,limited:false,saveTotal:0,progress:{done:0,total:0,title:'',wait:0},listen:[],items:[],multiRaw:'',over:false,skippedBad:0,saving:false,planted:[],drawn:0,rowsTotal:0}}
+ function freshItem(p){return {key:p.key,raw:p.raw,url:p.url,list:p.list,name:'',title:'',nameTouched:false,status:'reading',wait:0,reason:'',error:'',videos:[],found:0,remaining:0,limited:false,unreadable:0,existing:new Map(),picked:new Set(),expanded:false,removed:false,done:false,treeKey:'',treeName:'',addedIds:new Set(),addedVideos:[],rows:new Map(),drawSeq:0,loader:null,refs:null,el:null}}
+ const dropObservers=()=>{if(rowObs){rowObs.disconnect();rowObs=null}for(const it of state.items||[])if(it.loader){it.loader.disconnect();it.loader=null}};
+ const clear=()=>{drawSeq++;multiSeq++;dropObservers();state=fresh();rows=new Map();watch=null;};
  const store = {
   read(){try{return sessionStorage.getItem(PENDING)||''}catch{return ''}},
   write(v){try{v?sessionStorage.setItem(PENDING,v):sessionStorage.removeItem(PENDING)}catch{}},
@@ -28,7 +34,7 @@ const PlaylistImport=(()=>{
   const s=Math.round(sec),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;
   return (h?h+':'+String(m).padStart(2,'0'):String(m))+':'+String(r).padStart(2,'0');
  }
- // 담기 칸에 붙인 주소에서 재생목록과 영상 번호를 읽는다. 유튜브가 아니거나 목록이 없으면 null.
+ // 담기 칸에 붙인 주소 하나에서 재생목록과 영상 번호를 읽는다. 유튜브가 아니거나 목록이 없으면 null.
  function parseYoutube(raw){
   const text=String(raw??'').trim();if(!text||/\s/.test(text))return null;
   const withScheme=/^[a-z][a-z0-9+.-]*:\/\//i.test(text)?text:'https://'+text;
@@ -48,24 +54,81 @@ const PlaylistImport=(()=>{
   if(playlistPath)return {url:u.href,list:'',video:'',watch:false,playlistPath,invalid:true};
   return null;
  }
+ // 여러 주소를 줄바꿈·빈칸으로 나눈다. 목록 번호가 같은 주소는 한 번만 센다.
+ function splitParts(raw){return String(raw??'').split(/\s+/).map(s=>s.trim()).filter(Boolean)}
+ function parseMany(raw){
+  const parts=splitParts(raw),out=[],seen=new Set();let bad=0;
+  for(const t of parts){
+   const p=parseYoutube(t);
+   if(!p||p.invalid){bad++;continue}
+   const key=p.list?'list:'+p.list:'url:'+p.url;
+   if(seen.has(key))continue;
+   seen.add(key);
+   out.push({...p,raw:t,key});
+  }
+  return {items:out,bad,parts:parts.length};
+ }
  function thumbOf(id){return 'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg'}
  const THUMB_FALLBACK='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="#303234"/><path d="M64 30v40l36-20Z" fill="#f5f5f0"/></svg>');
+ // 저장된 순간에서 영상 번호를 읽는다. 4.1 은 'yt'+영상 번호, 5 는 영상 번호를 쓴다.
+ function videoIdOfMoment(m){
+  if(!m||typeof m!=='object')return '';
+  if(m.kind&&m.kind!=='youtube')return '';
+  let id='';
+  if(typeof m.videoId==='string'&&VT.test(m.videoId))id=m.videoId;
+  if(!id&&typeof m.id==='string'){
+   if(VT.test(m.id))id=m.id;
+   else{const g=YT_MK.exec(m.id);if(g)id=g[1]}
+  }
+  if(!id&&typeof m.momentKey==='string'){
+   if(VT.test(m.momentKey))id=m.momentKey;
+   else{const g=YT_MK.exec(m.momentKey);if(g)id=g[1]}
+  }
+  if(!id&&typeof m.url==='string'){
+   const g=/[?&]v=([\w-]{11})/.exec(m.url)||/youtu\.be\/([\w-]{11})/.exec(m.url)||/\/shorts\/([\w-]{11})/.exec(m.url);
+   if(g)id=g[1];
+  }
+  return id;
+ }
  function indexTrees(trees){
   const map=new Map();
   for(const t of Array.isArray(trees)?trees:[])for(const m of t?.moments||[]){
-   if(!m||!VT.test(String(m.id||''))||(m.kind&&m.kind!=='youtube'))continue;
-   if(!map.has(m.id))map.set(m.id,String(t.name||T('pli_defaultName')));
+   const id=videoIdOfMoment(m);if(!id)continue;
+   if(!map.has(id))map.set(id,String(t.name||T('pli_defaultName')));
   }
   return map;
  }
  const treeNameOf=key=>{const t=Store.trees.find(x=>x.key===key);return t?.name||''};
+ const treeOf=key=>Store.trees.find(x=>x?.key===key)||null;
+ // 썸네일은 보일 때만 받는다. 못 받으면 대신할 그림을 쓴다.
+ function thumbLoader(root){
+  const live=typeof IntersectionObserver==='function';
+  let io=null;
+  if(live)io=new IntersectionObserver(entries=>{for(const en of entries){if(!en.isIntersecting)continue;const img=en.target;io.unobserve(img);const src=img.dataset.src;if(src){delete img.dataset.src;img.src=src}}},{root,rootMargin:'160px'});
+  return {
+   observe(img){img.onerror=()=>{img.onerror=null;img.src=THUMB_FALLBACK};if(live)io.observe(img);else{const src=img.dataset.src;delete img.dataset.src;if(src)img.src=src}},
+   disconnect(){if(io)io.disconnect()}
+  };
+ }
+ function makeRow(v,o){
+  const {existing,picked,busy,loader,onToggle}=o;
+  const li=el('li',''),label=el('label','pliRow'+(existing.has(v.id)?' is-existing':'')),box=el('input');box.type='checkbox';
+  box.checked=picked.has(v.id);box.disabled=existing.has(v.id)||!!busy;
+  const img=el('img','pliThumb');img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';img.dataset.src=thumbOf(v.videoId);loader.observe(img);
+  const txt=el('span','pliText'),title=el('b','pliTitle',v.title||T('pli_noTitle')),meta=el('small','pliMeta',[fmtDate(v.date),fmtTime(v.durationSeconds),v.channelTitle].filter(Boolean).join(' · '));
+  txt.append(title,meta);
+  if(existing.has(v.id)){const badge=el('i','pliBadge',existing.get(v.id)?T('pli_existsIn',{x:existing.get(v.id)}):T('pli_exists'));meta.append(' ',badge)}
+  label.append(box,img,txt);li.append(label);
+  box.onchange=()=>onToggle(v,box,label);
+  return {li,box,label};
+ }
 
  // ---------- 창 ----------
  function closeDialog(){if(dialog.open)try{dialog.close()}catch{}}
  function showDialog(){globalThis.FindAdd?.close();if(!dialog.open){try{dialog.showModal()}catch{dialog.setAttribute('open','')}}}
  function head(title){
   const h=el('header','pliHead'),h2=el('h2','',title);h2.id='pliTitle';h2.tabIndex=-1;
-  const x=button('pliX','',()=>{if(!state.busy)closeDialog()},T('close'));x.innerHTML=icon('close');
+  const x=button('pliX','',()=>{if(!state.busy&&!state.saving)closeDialog()},T('close'));x.innerHTML=icon('close');
   h.append(h2,x);return h;
  }
  function alertBox(key,text){
@@ -91,6 +154,8 @@ const PlaylistImport=(()=>{
   if(v==='preview'){renderPreview();return}
   if(v==='saving'){renderSaving();return}
   if(v==='done'){renderDone();return}
+  if(v==='multi'){renderMulti();return}
+  if(v==='multiDone'){renderMultiDone();return}
  }
  function renderChoice(){
   const body=el('div','pliBody pliCenter'),p=el('p','pliChoice',T('pli_choiceTitle')),hint=el('p','pliSay',T('pli_choiceHint'));
@@ -107,12 +172,13 @@ const PlaylistImport=(()=>{
   if(a.value.trim()!==value)a.value=value;
  }
  function renderSaving(){
-  const {done,total,title}=state.progress,pct=total?Math.round(done/total*100):0;
+  const {done,total,title,wait}=state.progress,pct=total?Math.round(done/total*100):0;
   const bar=el('div','pliBar');bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(total));bar.setAttribute('aria-valuenow',String(done));
   const fill=el('i','');fill.style.width=pct+'%';bar.append(fill);
   const body=el('div','pliBody pliCenter');
   body.append(el('h3','pliSavingTitle',T('pli_saving')),bar,el('p','pliSavingNow',T('pli_savingNow',{a:done,b:total})));
   if(title)body.append(el('p','pliSay pliNow',title));
+  if(wait)body.append(el('p','pliSavingNow',T('pli_m_wait')));
   dialog.replaceChildren(head(T('pli_title')),body);focusHead();
  }
  function renderDone(){
@@ -143,65 +209,110 @@ const PlaylistImport=(()=>{
   if(state.target)return treeNameOf(state.target)||T('pli_defaultName');
   return state.name.trim()||T('pli_defaultName');
  }
+ function capInfo(){
+  const key=state.lockedKey||state.target;
+  if(!key)return {cap:MAX,used:0};
+  const t=treeOf(key),used=t?t.moments.length:0;
+  return {cap:Math.max(0,MAX-used),used};
+ }
+ function trimPicked(cap){
+  if(state.picked.size<=cap)return false;
+  const keep=new Set();
+  for(const v of state.videos){if(state.picked.has(v.id)&&keep.size<cap)keep.add(v.id)}
+  state.picked=keep;return true;
+ }
+ function capNoteText(){
+  const {cap,used}=capInfo();
+  const key=state.lockedKey||state.target;
+  if(!key)return '';
+  return cap>0?T('pli_treeCap',{a:used,n:cap}):T('pli_treeFull');
+ }
  function renderPreview(){
+  dropObservers();
   const body=el('div','pliBody pliPreview');
   const top=el('div','pliTop'),h3=el('h3','pliListTitle',state.title||T('pli_defaultName'));
-  const sum=el('p','pliSummary',T('pli_found',{n:state.videos.length}));
+  const sum=el('p','pliSummary',T('pli_found',{n:state.found||state.videos.length}));
   top.append(h3,sum);
   if(state.unreadable>0)top.append(el('p','pliSkipped',T('pli_skipped',{n:state.unreadable})));
-  if(state.limited)top.append(el('p','pliLimited',T('pli_limited')));
+  if(state.limited)top.append(el('p','pliLimited',state.remaining>0?T('pli_limited',{n:state.remaining}):T('pli_limitedMax')));
   body.append(top);
   if(state.error){const msg=alertBox('preview',state.error);msg.textContent=state.error;body.append(msg)}
   // 고르기 줄
   const toolbar=el('div','pliTool'),allWrap=el('label','pliAll'),allBox=el('input');allBox.type='checkbox';allBox.id='pliAll';
-  const fresh=state.videos.filter(v=>!state.existing.has(v.id));
-  allBox.checked=fresh.length>0&&state.picked.size===fresh.length;allBox.indeterminate=state.picked.size>0&&state.picked.size<fresh.length;allBox.disabled=fresh.length===0||state.busy;
-  allBox.onchange=()=>{
-   if(allBox.checked){for(const v of fresh){if(state.picked.size>=MAX){state.error=T('pli_limitedPick');break}state.picked.add(v.id)}}
-   else state.picked.clear();
-   for(const [id,row] of rows)row.box.checked=state.picked.has(id);
-   sync();
-  };
   allWrap.append(allBox,el('span','',T('pli_pickAll')));
   const count=el('span','pliCount');count.setAttribute('role','status');
   toolbar.append(allWrap,count);body.append(toolbar);
-  // 목록
-  const list=el('ul','pliList');rows=new Map();
-  for(const v of state.videos){
-   const li=el('li',''),label=el('label','pliRow'+(state.existing.has(v.id)?' is-existing':'')),box=el('input');box.type='checkbox';
-   box.checked=state.picked.has(v.id);box.disabled=state.existing.has(v.id)||state.busy;
-   const img=el('img','pliThumb');img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.src=thumbOf(v.videoId);img.onerror=()=>{img.onerror=null;img.src=THUMB_FALLBACK};
-   const txt=el('span','pliText'),title=el('b','pliTitle',v.title||T('pli_noTitle')),meta=el('small','pliMeta',[fmtDate(v.date),fmtTime(v.durationSeconds),v.channelTitle].filter(Boolean).join(' · '));
-   txt.append(title,meta);
-   if(state.existing.has(v.id)){const badge=el('i','pliBadge',state.existing.get(v.id)?T('pli_existsIn',{x:state.existing.get(v.id)}):T('pli_exists'));meta.append(' ',badge)}
-   label.append(box,img,txt);li.append(label);list.append(li);
-   rows.set(v.id,{box,row:label});
-   box.onchange=()=>{
-    if(box.checked){if(state.picked.size>=MAX&&!state.picked.has(v.id)){box.checked=false;state.error=T('pli_limitedPick')}else{state.picked.add(v.id);if(!state.partial)state.error=''}}
-    else{state.picked.delete(v.id);if(!state.partial)state.error=''}
-    sync();
-   };
+  // 목록 — 길면 나누어 그린다. 고른 수와 모두 고르기는 아직 안 그린 줄까지 센다.
+  const list=el('ul','pliList');rows=new Map();list.dataset.drawn='0';
+  const loader=thumbLoader(list);rowObs=loader;
+  const freshVideos=state.videos.filter(v=>!state.existing.has(v.id));
+  const seq=++drawSeq;
+  let at=0;
+  const onToggle=(v,box)=>{
+   const cap=capInfo().cap;
+   if(box.checked){
+    if(state.picked.size>=cap&&!state.picked.has(v.id)){box.checked=false;state.error=cap<MAX?T('pli_pickCap',{n:cap}):T('pli_limitedPick')}
+    else{state.picked.add(v.id);if(!state.partial)state.error=''}
+   }else{state.picked.delete(v.id);if(!state.partial)state.error=''}
+   sync();
+  };
+  function addChunk(){
+   if(seq!==drawSeq)return;
+   const step=state.videos.length<=SYNC_ROWS?state.videos.length:CHUNK;
+   const end=Math.min(state.videos.length,at+step),frag=document.createDocumentFragment();
+   for(;at<end;at++){
+    const v=state.videos[at],r=makeRow(v,{existing:state.existing,picked:state.picked,busy:state.busy,loader,onToggle});
+    frag.append(r.li);rows.set(v.id,r);
+   }
+   list.append(frag);state.drawn=at;
+   if(at<state.videos.length)raf(addChunk);
+   else{list.dataset.drawn='1';state.drawn=state.videos.length;state.rowsTotal=state.videos.length}
   }
+  allBox.onchange=()=>{
+   const cap=capInfo().cap;
+   if(allBox.checked){
+    for(const v of freshVideos){
+     if(state.picked.size>=cap&&!state.picked.has(v.id)){state.error=cap<MAX?T('pli_pickCap',{n:cap}):T('pli_limitedPick');break}
+     state.picked.add(v.id);
+    }
+   }else state.picked.clear();
+   for(const [id,row] of rows)row.box.checked=state.picked.has(id);
+   sync();
+  };
+  addChunk();
   body.append(list);
   // 아래: 담을 트리 · 저장 · 되돌리기
   const foot=el('div','pliFoot');
+  let sel=null,nameInput=null,nameWrap=null;
   if(state.lockedKey){
    foot.append(el('p','pliTargetNote',state.partial?T('pli_partialTarget',{x:targetTreeName()}):T('pli_treeLabel')+' · '+targetTreeName()));
   }else{
    const lab=el('label','pliFieldLabel',T('pli_treeLabel'));lab.htmlFor='pliTree';
-   const sel=el('select','pliSelect');sel.id='pliTree';
+   sel=el('select','pliSelect');sel.id='pliTree';
    const optNew=el('option','',T('pli_newTree'));optNew.value='';sel.append(optNew);
    const own=Store.trees.filter(t=>t?.key&&Array.isArray(t.moments)&&t.moments.length);
    if(own.length){const group=el('optgroup');group.label=T('pli_addExisting');for(const t of own){const o=el('option','',t.name||T('pli_defaultName'));o.value=t.key;group.append(o)}sel.append(group)}
    sel.value=own.some(t=>t.key===state.target)?state.target:'';
-   const nameWrap=el('label','pliNameWrap'),nameLabel=el('span','pliFieldLabel',T('pli_nameLabel')),nameInput=el('input','pliName');
-   nameInput.type='text';nameInput.maxLength=60;nameInput.autocomplete='off';nameInput.placeholder=T('pli_namePlaceholder');nameInput.value=state.name;
+   nameWrap=el('label','pliNameWrap');const nameLabel=el('span','pliFieldLabel',T('pli_nameLabel'));
+   nameInput=el('input','pliName');nameInput.type='text';nameInput.maxLength=60;nameInput.autocomplete='off';nameInput.placeholder=T('pli_namePlaceholder');nameInput.value=state.name;
    nameInput.oninput=()=>{state.name=nameInput.value;if(state.error&&!state.partial)state.error=''};
    nameInput.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();void saveRun()}};
-   sel.onchange=()=>{state.target=sel.value;nameWrap.hidden=!!state.target;if(!state.target&&!state.name)state.name=state.title||T('pli_defaultName');if(state.error&&!state.partial)state.error=''};
+   sel.onchange=()=>{
+    state.target=sel.value;nameWrap.hidden=!!state.target;
+    if(!state.target&&!state.name)state.name=state.title||T('pli_defaultName');
+    if(state.error&&!state.partial)state.error='';
+    const {cap,used}=capInfo();
+    if(trimPicked(cap)){
+     for(const [id,row] of rows)row.box.checked=state.picked.has(id);
+     state.error=cap>0?T('pli_treeCap',{a:used,n:cap}):T('pli_treeFull');
+    }
+    sync();
+   };
    nameWrap.hidden=!!state.target;nameWrap.append(nameLabel,nameInput);
    foot.append(lab,sel,nameWrap);
   }
+  const capP=el('p','pliCap');capP.hidden=!capNoteText();capP.textContent=capNoteText();
+  foot.append(capP);
   const save=button('pliPrimary','',()=>{if(!state.busy)void saveRun()});save.id='pliSave';
   const canSave=state.picked.size>0||state.metaDirty;
   save.disabled=!canSave||state.busy;
@@ -209,22 +320,26 @@ const PlaylistImport=(()=>{
   foot.append(save);
   if(state.addedIds.size)foot.append(button('pliLine',state.busy?T('pli_saving'):T('pli_undo'),()=>{if(!state.busy)void undo()},T('pli_undo')));
   dialog.replaceChildren(head(T('pli_title')),body,foot);
-  state.refs={allBox,count,save};
+  state.refs={allBox,count,save,capP};
   sync();focusHead();
   function sync(){
    const c=state.refs;if(!c)return;
    const freshRows=state.videos.filter(v=>!state.existing.has(v.id));
-   c.allBox.checked=freshRows.length>0&&state.picked.size===freshRows.length;c.allBox.indeterminate=state.picked.size>0&&state.picked.size<freshRows.length;c.allBox.disabled=freshRows.length===0||state.busy;
+   const cap=capInfo().cap;
+   const all=freshRows.length>0&&state.picked.size===freshRows.length;
+   c.allBox.checked=all;c.allBox.indeterminate=state.picked.size>0&&!all;
+   c.allBox.disabled=freshRows.length===0||state.busy||cap===0;
    c.count.textContent=T('pli_picked',{n:state.picked.size});
-   c.save.disabled=!(state.picked.size>0||state.metaDirty)||state.busy;
+   c.save.disabled=!(state.picked.size>0||state.metaDirty)||state.busy||state.picked.size>cap;
    c.save.textContent=state.picked.size?(state.partial?T('pli_partialRetry',{n:state.picked.size}):T('pli_save',{n:state.picked.size})):state.metaDirty?T('pli_retry'):T('pli_saveNone');
+   if(c.capP){const note=capNoteText();c.capP.hidden=!note;c.capP.textContent=note}
    const msg=body.querySelector('.pliMsg[data-key=preview]');
    if(state.error){if(msg)msg.textContent=state.error;else{const m=alertBox('preview',state.error);body.insertBefore(m,body.children[1]||null)}}
    else if(msg)msg.remove();
   }
  }
 
- // ---------- 불러오기 ----------
+ // ---------- 불러오기 (한 목록) ----------
  const errorText=(status,data)=>{
   const e=data?.error||{},reason=typeof e.details?.reason==='string'?e.details.reason:'';
   if(reason==='mix')return T('pli_mix');
@@ -234,27 +349,14 @@ const PlaylistImport=(()=>{
   if(status===400||e.code==='youtube_playlist')return T('pli_badUrl');
   return T('pli_unavailable');
  };
- async function startList(raw,parsed){
-  const token=++loadSeq;
-  state.address=raw;state.parsed=parsed;state.view='loading';state.error='';state.addedIds=new Set();state.lockedKey='';state.partial=false;state.metaDirty=false;state.undone=false;state.busy=false;state.target='';
-  showDialog();render();
-  let ok=false,data=null,status=0;
-  try{
-   const res=await fetch('/api/youtube/playlist?url='+encodeURIComponent(parsed.url),{headers:{accept:'application/json'},credentials:'same-origin'});
-   status=res.status;data=await res.json().catch(()=>null);ok=res.ok;
-  }catch{}
-  if(token!==loadSeq)return;
-  if(!ok){
-   state.view='fail';state.error=errorText(status,data);render();return;
-  }
-  if(!data||!Array.isArray(data.items)){state.view='fail';state.error=T('pli_unavailable');render();return}
-  try{await Store.ready();await Store.load()}catch{}
-  if(token!==loadSeq)return;
-  const existing=indexTrees(Store.trees),videos=[],seen=new Set();
-  for(const item of data.items){
+ // 서버가 돌려준 목록에서 담을 수 있는 영상만 추린다. 1,000개를 넘으면 앞의 1,000개만 두고 남은 수를 따로 센다.
+ function collectVideos(data){
+  const videos=[],seen=new Set();let readable=0;
+  for(const item of Array.isArray(data?.items)?data.items:[]){
    const videoId=String(item?.videoId||'').trim(),date=String(item?.uploadDate||'').trim();
    if(!VT.test(videoId)||!validDate(date)||seen.has(videoId))continue;
-   seen.add(videoId);
+   seen.add(videoId);readable++;
+   if(videos.length>=MAX)continue;
    videos.push({
     id:videoId,videoId,
     title:cut(item?.title,200)||T('pli_noTitle'),
@@ -263,22 +365,39 @@ const PlaylistImport=(()=>{
     date,
     durationSeconds:Number.isFinite(item?.durationSeconds)&&item.durationSeconds>=0?Math.round(item.durationSeconds):null
    });
-   if(videos.length>=MAX)break;
   }
-  const missing=Math.max(0,Math.floor(Number(data.missing)||0)),skipped=Math.max(0,Math.floor(Number(data.skipped)||0));
-  const unreadable=missing+skipped;
+  const missing=Math.max(0,Math.floor(Number(data?.missing)||0)),skipped=Math.max(0,Math.floor(Number(data?.skipped)||0));
+  return {videos,readable,unreadable:missing+skipped,remaining:Math.max(0,readable-MAX),truncated:data?.truncated===true};
+ }
+ async function storeReady(){try{await Store.ready();await Store.load()}catch{}}
+ async function startList(raw,parsed){
+  const order=++loadSeq;
+  state.address=raw;state.parsed=parsed;state.view='loading';state.error='';state.addedIds=new Set();state.lockedKey='';state.partial=false;state.metaDirty=false;state.undone=false;state.busy=false;state.target='';state.saveTotal=0;
+  showDialog();render();
+  let ok=false,data=null,status=0;
+  try{
+   const res=await fetch('/api/youtube/playlist?url='+encodeURIComponent(parsed.url),{headers:{accept:'application/json'},credentials:'same-origin'});
+   status=res.status;data=await res.json().catch(()=>null);ok=res.ok;
+  }catch{}
+  if(order!==loadSeq)return;
+  if(!ok){state.view='fail';state.error=errorText(status,data);render();return}
+  if(!data||!Array.isArray(data.items)){state.view='fail';state.error=T('pli_unavailable');render();return}
+  await storeReady();
+  if(order!==loadSeq)return;
+  const existing=indexTrees(Store.trees);
+  const {videos,readable,unreadable,remaining,truncated}=collectVideos(data);
   state.unreadable=unreadable;
   if(!videos.length){
    state.view='fail';state.error=unreadable>0?T('pli_noneReadable',{n:unreadable}):T('pli_empty');render();return;
   }
-  state.videos=videos;state.existing=existing;
+  state.videos=videos;state.existing=existing;state.found=readable;state.remaining=remaining;
   state.picked=new Set(videos.filter(v=>!existing.has(v.id)).map(v=>v.id));
   state.title=cut(data.title,60);state.name=state.title||T('pli_defaultName');
-  state.limited=data.truncated===true||data.items.length>MAX;
+  state.limited=truncated||readable>MAX;
   state.view='preview';state.error='';render();
  }
 
- // ---------- 저장 ----------
+ // ---------- 저장 (나누어 담기) ----------
  const momentOf=v=>({momentKey:'yt'+v.videoId,id:v.videoId,start:0,hit:0,end:Number.isFinite(v.durationSeconds)?v.durationSeconds:0,whole:true,out:false,note:'',memo:'',shape:'',vertical:v.durationSeconds!==null&&v.durationSeconds>0&&v.durationSeconds<=60,videoTitle:cut(v.title,64)});
  async function repairMeta(key,videos){
   if(!videos.length)return;
@@ -313,24 +432,34 @@ const PlaylistImport=(()=>{
   }
   if(!state.picked.size&&!state.metaDirty){state.error=T('pli_pickNone');render();return}
   state.busy=true;state.error='';render();
-  try{await Store.ready();await Store.load()}catch{}
+  await storeReady();
   state.existing=indexTrees(Store.trees);
   for(const id of [...state.picked])if(state.existing.has(id))state.picked.delete(id);
-  const chosen=state.videos.filter(v=>state.picked.has(v.id)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  // 있던 트리는 그 순간과 합쳐 1,000개까지 — 저장 직전에 최신 트리로 한 번 더 자른다.
   let key=state.lockedKey||state.target||'';
+  if(key){
+   const t=treeOf(key),room=Math.max(0,MAX-(t?t.moments.length:0));
+   if(trimPicked(room)){state.busy=false;state.error=room>0?T('pli_pickCap',{n:room}):T('pli_treeFull');render();return}
+  }
+  const chosen=state.videos.filter(v=>state.picked.has(v.id)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   if(chosen.length){
    state.picked=new Set(chosen.map(v=>v.id));
    if(!key){state.createdNew=true;state.treeName=name}
    else if(!state.treeName)state.treeName=state.target?treeNameOf(key):(state.createdNew?name:'');
    if(state.createdNew&&!state.treeName)state.treeName=name;
    const total=state.addedIds.size+chosen.length;
-   state.view='saving';state.progress={done:state.addedIds.size,total,title:''};render();await tick();
+   state.saveTotal=total;
+   state.view='saving';state.progress={done:state.addedIds.size,total,title:'',wait:0};render();await tick();
    let failed=null;
    if(key&&state.addedIds.size&&state.metaDirty){try{await repairMeta(key,state.videos.filter(v=>state.addedIds.has('yt'+v.videoId)));state.metaDirty=false}catch(e){failed=e}}
    if(!failed)try{
     for(let i=0;i<chosen.length;i+=LIMIT){
-     const chunk=chosen.slice(i,i+LIMIT);
-     state.progress={done:state.addedIds.size,total,title:chunk[0].title};renderSaving();await tick();
+     const slice=chosen.slice(i,i+LIMIT);
+     state.existing=indexTrees(Store.trees);
+     const chunk=slice.filter(v=>!state.existing.has(v.id)&&!state.addedIds.has('yt'+v.videoId));
+     for(const v of slice)if(!chunk.includes(v))state.picked.delete(v.id);
+     if(!chunk.length)continue;
+     state.progress={done:state.addedIds.size,total,title:chunk[0].title,wait:0};renderSaving();await tick();
      const moments=chunk.map(momentOf);
      if(!key){
       const got=await account.save({name:state.treeName||name,moments});
@@ -341,6 +470,7 @@ const PlaylistImport=(()=>{
      }
      for(const v of chunk){state.addedIds.add('yt'+v.videoId);state.picked.delete(v.id)}
      state.progress.done=state.addedIds.size;
+     state.existing=indexTrees(Store.trees);
      try{await repairMeta(key,chunk);state.metaDirty=false}catch(e){state.metaDirty=true;throw e}
      try{await Store.load()}catch{}
      state.existing=indexTrees(Store.trees);
@@ -350,22 +480,22 @@ const PlaylistImport=(()=>{
     try{await Store.load()}catch{}
     state.existing=indexTrees(Store.trees);
     if(key){
-     const tree=Store.trees.find(t=>t.key===key);
+     const tree=treeOf(key);
      if(tree)for(const v of chosen){
       const mk='yt'+v.videoId;
-      if(tree.moments.some(m=>m.momentKey===mk)){if(!state.addedIds.has(mk))state.metaDirty=true;state.addedIds.add(mk);state.picked.delete(v.id)}
+      if(tree.moments.some(m=>m.momentKey===mk||m.id===mk)){if(!state.addedIds.has(mk))state.metaDirty=true;state.addedIds.add(mk);state.picked.delete(v.id)}
      }
-     // 응답을 잃었어도 서버에 담긴 것이 있으면 사실대로 센다.
      if(!tree){try{const rec=await ServerApi.record(key);for(const v of chosen){const mk='yt'+v.videoId;if((rec?.moments||[]).some(m=>m.id===mk)){if(!state.addedIds.has(mk))state.metaDirty=true;state.addedIds.add(mk);state.picked.delete(v.id)}}}catch{}}
     }
     state.lockedKey=key||state.lockedKey;state.partial=state.addedIds.size>0;state.busy=false;
     if(!state.picked.size&&!state.metaDirty&&state.addedIds.size){await finishDone();return}
     state.view='preview';
-    state.error=state.addedIds.size?(state.picked.size?T('pli_partial',{a:state.addedIds.size,b:state.picked.size}):T('pli_metaRetry',{a:state.addedIds.size})):T('pli_partialNone');
+    const total=state.saveTotal||state.addedIds.size;
+    state.error=state.addedIds.size?(state.picked.size?T('pli_partial',{total,a:state.addedIds.size,b:state.picked.size}):T('pli_metaRetry',{total,a:state.addedIds.size})):T('pli_partialNone');
     render();return;
    }
   }else if(state.metaDirty&&key){
-   state.view='saving';state.progress={done:state.addedIds.size,total:state.addedIds.size,title:''};render();await tick();
+   state.view='saving';state.progress={done:state.addedIds.size,total:state.addedIds.size,title:'',wait:0};render();await tick();
    try{await repairMeta(key,state.videos.filter(v=>state.addedIds.has('yt'+v.videoId)));state.metaDirty=false;try{await Store.load()}catch{};state.existing=indexTrees(Store.trees)}catch{state.busy=false;state.view='preview';state.error=T('pli_fail');render();return}
    state.busy=false;await finishDone();return;
   }
@@ -446,3 +576,4 @@ const PlaylistImport=(()=>{
  };
 })();
 globalThis.PlaylistImport=PlaylistImport;
+
