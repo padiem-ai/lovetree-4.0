@@ -70,7 +70,7 @@ hooks.whothis=(k,r)=>{
   k.hold(r);r.sc=null;
   k.pop('<div class="findBox"><div class="fbTop"><span class="friend">'+lemon(pal.idx)+'</span><h2 id="dialogTitle">'+esc(T('whoIsThis'))+'</h2></div><p>'+esc(T('findHow'))+'</p>'
    +'<div class="fbKinds" role="group" aria-label="'+esc(T('findKinds'))+'">'+[['',T('all')],['person',T('discoverTypePerson')],['etc',T('findThings')]].map(([v,t])=>'<button type="button" data-kind="'+v+'">'+esc(t)+'</button>').join('')+'</div>'
-   +'<div class="fbList"></div><p class="fbNote" role="status" hidden></p><button type="button" class="fbPost">+ '+esc(T('findPost'))+'</button></div>','round finding fresh');
+   +'<div class="fbList"></div><p class="fbNote" role="status" hidden></p><button type="button" class="fbPost">+ '+esc(T('findPost'))+'</button></div>','round finding plain712');
   $$('[data-kind]').forEach(b=>b.onclick=()=>{kind=b.dataset.kind;paint()});
   $('.fbPost').onclick=post;paint();
   const i=at?list().findIndex(x=>same(x,at)):-1;
@@ -78,7 +78,7 @@ hooks.whothis=(k,r)=>{
  }
  // 받은 발견: 큰 글 한 줄과 재생 단추 하나
  function ask(){
-  k.hold(r);k.pop('<div class="askBox"><span class="friend">'+lemon(pal.idx)+'</span><h2 id="dialogTitle">'+esc(T('whoIsThis'))+'</h2><div class="answers here"><button class="main askPlay" aria-label="'+esc(T('play2'))+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500Z" fill="currentColor"/></svg></button></div></div>','round asking fresh');
+  k.hold(r);k.pop('<div class="askBox"><span class="friend">'+lemon(pal.idx)+'</span><h2 id="dialogTitle">'+esc(T('whoIsThis'))+'</h2><div class="answers here"><button class="main askPlay" aria-label="'+esc(T('play2'))+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500Z" fill="currentColor"/></svg></button></div></div>','round asking plain712');
   $('.askPlay').onclick=()=>watch(list()[0])
  }
  // 내 발견 올리기: 담기 창에서 순간 하나를 받아 올리기 창으로 간다. 올리기는 계정이 있어야 한다.

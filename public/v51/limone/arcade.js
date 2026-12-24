@@ -44,7 +44,7 @@ export const origin=m=>'<a class="chip original" href="https://www.youtube.com/w
 // ---------- 창 ----------
 export const tone=()=>({light:'light',dark:'night'})[document.documentElement.dataset.theme]||'night';
 function raise(style){
- wear(/\bstaged\b|\bfresh\b/.test(style));
+ wear(/\bstaged\b|\bplain712\b/.test(style));
  const t=tone();world.classList.toggle('light',t==='light');world.classList.toggle('night',t==='night');
  if(!history.state?.arcade)history.pushState({inside:true,arcade:true,...(history.state?.from?{from:history.state.from}:{})},'',location.pathname+location.search);
  LT.quiet();modal.className=style;if(!modal.open)modal.showModal()
