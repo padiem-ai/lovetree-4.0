@@ -34,5 +34,6 @@ export function photo(m,big=false){
   return '<span class="frame"><img src="https://i.ytimg.com/vi/'+id+'/'+(big?'hq720':'mqdefault')+'.jpg"'+(big?' onerror="smallPic(this)" onload="this.naturalWidth<=120&&smallPic(this)"':'')+' draggable="false" alt=""></span>'
  }
  const src=mediaSrc(m,big),fb=mediaPlaceholder(kind);
+ if(kind==='tiktok'&&window.mendTik)return '<span class="frame media-tiktok"><img src="'+esc(src)+'" data-fb="'+esc(fb)+'" data-tik="'+esc(m.videoId||'1')+'" data-url="'+esc(m.url||'')+'" onerror="mendTik(this)" draggable="false" alt=""></span>';      // #791: 5.1 에서만 끊긴 그림을 다시 묻는다
  return '<span class="frame media-'+esc(kind)+'"><img src="'+esc(src)+'" data-fb="'+esc(fb)+'" onerror="this.onerror=null;this.src=this.dataset.fb" draggable="false" alt=""></span>'
 }

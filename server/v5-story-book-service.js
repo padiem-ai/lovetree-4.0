@@ -1,6 +1,6 @@
 // #3063 이야기책 보내기. 보낸 때의 책을 표 lovetree_v5_story_books 에 그대로 보관한다.
 // 그 뒤 원래 트리를 고쳐도 책은 바뀌지 않는다. 주소는 sb. 와 43자의 임의 값이라 짐작할 수 없다.
-// 책에는 유튜브 구간, http 링크, 보내는 사람이 고른 순간의 한마디(note)와 메모, 표지 순간 번호(cover)만 담는다.
+// 책에는 유튜브와 틱톡 구간(번호와 초), http 링크, 보내는 사람이 고른 순간의 한마디(note)와 메모, 표지 순간 번호(cover)만 담는다.
 // 보내는 사람이 순간과 차례를 고르면(momentIds) 그 순간만 그 차례로 담는다. 고르지 않으면 트리 차례다.
 // 탈락으로 표시한 순간(tree-extras 의 out)은 어느 쪽이든 담지 않는다.
 // 영상 파일·그림 파일·회원 번호·이메일은 넣지 않는다. 새 길은 /api/v5/story-books 뿐이다.
@@ -18,6 +18,8 @@ import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 import { assertCanWrite, publicSanctionHidden } from './member-sanctions.js';
 import { youtubeIdOf } from './v5-discovery-service.js';
+import { normalizeMomentSource } from '../public/v41/domain.mjs';
+import { tiktokVideoId } from './tiktok-oembed.js';
 import { reportTargetKind } from './report-target-kind.js';
 
 export const V5_STORY_BOOKS_TABLE = 'lovetree_v5_story_books';
@@ -96,6 +98,14 @@ function seconds(value) {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0 || n > STORY_LIMITS.endMax) return 0;
   return Math.round(n * 100) / 100;
+}
+
+// #791 틱톡 순간의 영상 번호(19자리 글자). 짧은 주소만 있으면 빈 글자이고, 그런 순간은 예전처럼 링크로 싣는다.
+function tiktokOf(moment) {
+  const source = normalizeMomentSource(moment);
+  if (source.platform === 'tiktok') return source.videoId;
+  const url = String(moment?.url || '').trim();
+  return /^https?:/i.test(url) ? tiktokVideoId(url) || '' : '';
 }
 
 function checkKeys(body, allowed) {
@@ -194,6 +204,15 @@ export function createV5StoryBookService({
         item.start = start;
         item.end = end;
         if (extra.whole === true) item.whole = true;
+      }
+      // 틱톡 구간은 작업 기록의 초만 쓴다. videoId 칸은 유튜브만 쓰므로 tiktok 칸에 따로 두고, 원본 주소는 links 에 그대로 남는다.
+      const tiktok = videoId ? '' : tiktokOf(moment);
+      if (tiktok) {
+        const start = seconds(moment.startSeconds ?? 0);
+        item.tiktok = tiktok;
+        item.start = start;
+        item.end = Math.max(start, seconds(moment.endSeconds ?? start));
+        if (moment.startSeconds == null && moment.endSeconds == null) item.whole = true;
       }
       // #3192: 메모를 고르지 않은 순간의 제목이 메모에서 옮겨 간 것이면 싣지 않는다.
       const kept = chosen.has(moment.id) ? [] : memoHeadFields(moment, memos.get(moment.id));

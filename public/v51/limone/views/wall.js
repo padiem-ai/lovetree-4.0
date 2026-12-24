@@ -37,7 +37,7 @@ export function draw(host,tree,o){
  if(host.wallOpen){host.wallOpen=false;boxEl.hidden=false;boxOpen=true;tuneDirty=true}
  // 화면 밖이거나 창이 열려 있으면 멈추고, 돌아오면 우리가 멈춘 것만 다시 튼다.
  function watch(){
-  if(dead||!area.isConnected)return;
+  if(dead||!area.isConnected||document.querySelector('#bigPop:not([hidden])'))return;      // #791: 가운데 작은 창의 재생기는 이 벽의 것이 아니다
   let blocked=!!document.hidden||!!document.querySelector('dialog[open],#bigPop:not([hidden]),#shapeMenu:not([hidden]),#momentMenu:not([hidden]),#atMenu:not([hidden])');
   if(!blocked){try{blocked=!!(typeof Arcade!=='undefined'&&Arcade&&Arcade.on)||!!(typeof Composer!=='undefined'&&Composer&&Composer.on)}catch{}}
   if(!blocked&&cast){const r=slot.getBoundingClientRect();blocked=!(r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth)}
@@ -102,7 +102,7 @@ export function draw(host,tree,o){
   if(moved){me.opt.hold?.(false);settle=performance.now()+700}      // 다 돌고 나면 정면에 온 카드를 고른다
   else if(down>=0){if(down!==selected||!host.cast?.on)me.opt.onPick?.(down);else if(cast&&!TreePage.playing&&typeof TreePage.resume==='function')TreePage.resume()}pid=null;down=-1};
  stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);stage.addEventListener('pointerleave',()=>{hovered=false});
- stage.addEventListener('click',e=>e.stopPropagation(),true);
+ stage.addEventListener('click',e=>{if(!e.target.closest?.('.ttGo,.ttSee'))e.stopPropagation()},true);      // #791: 틱톡의 ▶ 와 [틱톡에서 보기] 는 누를 수 있게 둔다
  function front(){let best=null;for(const nd of nodes)if(!best||nd.depth>best.depth)best=nd;return best}
  function render(){
   if(dead||!area.isConnected){dead=true;return}raf=requestAnimationFrame(render);frame++;

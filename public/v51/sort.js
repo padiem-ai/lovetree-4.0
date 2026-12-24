@@ -90,7 +90,7 @@ const Film={
  shut(){$('film').hidden=true;$('film').replaceChildren();$('seeOrder').setAttribute('aria-pressed',false)},
  draw(items,at,{pick,order}){
    const row=LT.el('div','reelRow'),keep=$('film').firstChild?.scrollLeft;
-   row.append(...items.map((m,i)=>{const b=LT.button('shot','',()=>pick(i),m.label||T('momentNo',i+1)),img=LT.pic(LT.el('img'),{id:m.id,thumb:true});img.alt='';b.append(img,LT.el('u','',i+1));b.setAttribute('aria-pressed',i===at);return b}));
+   row.append(...items.map((m,i)=>{const b=LT.button('shot','',()=>pick(i),m.label||T('momentNo',i+1)),img=LT.pic(LT.el('img'),m.kind&&m.kind!=='youtube'?m:{id:m.id,thumb:true});img.alt='';b.append(img,LT.el('u','',i+1));b.setAttribute('aria-pressed',i===at);return b}));
    $('film').replaceChildren(row);$('film').hidden=false;$('seeOrder').setAttribute('aria-pressed',true);
    const on=row.children[at];row.scrollLeft=keep??on.offsetLeft-row.clientWidth/2+on.offsetWidth/2;
    sortable(row,{kids:'.shot',done(a,b){if(a===b)return;const keys=items.map(m=>m.momentKey),[k]=keys.splice(a,1);keys.splice(b,0,k);order(keys)}})

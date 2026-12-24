@@ -256,7 +256,7 @@ const Storybook=(()=>{
  // 재생기는 하나만 만들어 쪽마다 다시 쓴다(player.js 가 유튜브 공식 재생기를 만든다).
  const slot=el('div','srSlot');
  let run=null,lib=null,player=null,timer=0,watch=0,after=null,seq=0;
- const quick=()=>readLocal('storyPace')!=='full',auto=()=>!run.held&&!still.matches,page=()=>run?.pages?.[run.at],onVideo=()=>page()?.m?.videoId;
+ const quick=()=>readLocal('storyPace')!=='full',auto=()=>!run.held&&!still.matches,page=()=>run?.pages?.[run.at],onVideo=()=>page()?.m?.videoId||page()?.m?.tiktok;
  // #3181: 닫기를 시작하자마자 멈추고 재생기를 거둔다. 판을 닫은 뒤에 오는 close 이벤트만 기다리면 그 사이에도 소리와 재생기가 남는다.
  function stopRead(){
   ++seq;clearTimeout(timer);timer=0;clearTimeout(watch);watch=0;
@@ -295,7 +295,7 @@ const Storybook=(()=>{
   go(0);body.querySelector('button').focus({preventScroll:true})
  }
  function paintHold(){
-  if(!run)return;const one=page().k==='one',going=one&&!run.held&&!run.ended&&!run.failed;
+  if(!run)return;const one=page().k==='one',going=one&&!run.held&&!run.ended&&!run.failed&&!player?.waiting;
   run.hold.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="'+(going?'M7 5h4v14H7zM13 5h4v14h-4z':'M8 5v14l11-7z')+'"/></svg>';
   run.hold.ariaLabel=run.hold.title=T(going?'sb_hold':run.ended?'sb_replay':'sb_resume');run.hold.disabled=!one||run.failed
  }
@@ -320,13 +320,14 @@ const Storybook=(()=>{
   // #3181: 표지를 보는 동안 첫 쪽의 재생기 하나를 미리 준비한다(소리도 재생도 없다). [펼치기]를 누르면 그대로 옮겨 튼다.
   const m=run.pages[1]?.m;if(m?.videoId&&!navigator.connection?.saveData)void makePlayer.warm(lib.clipOf(m,quick()));else makePlayer.cool()
  }
+ const tikStill=()=>{const i=LT.pic(el('img','srStill'),{kind:'tiktok'});i.alt='';return i};      // #791 책에는 그림 주소를 담지 않는다
  function one(v,{m}){
   const text=el('div','srText'),help=el('div','srHelp');text.append(el('h3','',name(m)));
   if(m.note)text.append(el('blockquote','',m.note));
   if(m.memo)text.append(el('blockquote',m.note||m.memo.length>90?'srMemo':'',m.memo));
   if(m.links.length){const box=el('div','srLinks');box.append(...m.links.map(u=>link('',u,u)));text.append(box)}
   help.setAttribute('role','status');text.append(help);
-  if(m.videoId){const stage=el('div','srStage');stage.append(thumb(m.videoId,'srStill'),slot);v.append(stage)}else v.classList.add('srBare');
+  if(m.videoId||m.tiktok){const stage=el('div','srStage'+(m.tiktok?' srTik':''));stage.append(m.tiktok?tikStill():thumb(m.videoId,'srStill'),slot);v.append(stage)}else v.classList.add('srBare');
   v.append(text)
  }
  function end(v){
@@ -338,17 +339,17 @@ const Storybook=(()=>{
  }
  function start(){
   const p=page(),m=p.m;run.ended=false;run.failed=false;aid();
-  if(!m.videoId){if(auto())timer=setTimeout(ended,lib.readSeconds(m)*1000);paintHold();return}
+  if(!m.videoId&&!m.tiktok){if(auto())timer=setTimeout(ended,lib.readSeconds(m)*1000);paintHold();return}
   const at=run.at,r=run;clearTimeout(watch);
   watch=setTimeout(()=>{if(run===r&&run.at===at&&!run.started&&!run.held&&!run.failed)aid(T('sb_slow'),true)},12000);
-  player.play(lib.clipOf(m,quick()));paintHold()
+  player.play(lib.clipOf(m,quick()));if(m.tiktok)clearTimeout(watch);paintHold()
  }
  // 도움말 자리: 멈춘 까닭과 할 수 있는 일을 영상 밖에 적는다.
  function aid(text='',again=false){
   const box=read.querySelector('.srHelp'),m=page().m;if(!box)return;box.replaceChildren();if(!text)return;
   const acts=el('div','srActs');
   if(again)acts.append(button('srLine',T('loadFailedRetry'),retry));
-  if(again)acts.append(link('srLine',T('watchOnYoutube'),'https://www.youtube.com/watch?v='+encodeURIComponent(m.videoId)+'&t='+Math.floor(m.start||0)+'s'));
+  if(again)acts.append(m.tiktok?link('srLine',T('openOriginalSite'),m.links.at(-1)):link('srLine',T('watchOnYoutube'),'https://www.youtube.com/watch?v='+encodeURIComponent(m.videoId)+'&t='+Math.floor(m.start||0)+'s'));
   if(again)acts.append(button('srLine',T('sb_skip'),()=>go(run.at+1)));
   box.append(say('',text),acts)
  }
@@ -374,6 +375,7 @@ const Storybook=(()=>{
   paintHold()
  }
  function toggle(){
+  if(player?.press()){run.held=false;paintHold();return}      // #791 누르기를 기다리던 틱톡
   if(run.ended){run.held=false;clearTimeout(timer);start();return}
   if(run.held){run.held=false;aid();if(onVideo()&&player.ready)player.resume();else start()}
   else{run.held=true;clearTimeout(timer);clearTimeout(watch);if(onVideo())player.pause()}

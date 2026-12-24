@@ -21,6 +21,8 @@ export const hooks={};
 const ruleLine=(r,before)=>{const t=hooks.rule?.(r,before);return t?'<p class="stRule">'+esc(t)+'</p>':''};
 const world=root.firstElementChild,modal=$('#modal'),panel=$('#panel');
 let film=null,shown='',scene=0,poll=0,now=null,sound=false,hush=false,hook=null;
+// #791: 놀이는 유튜브 장면으로만 한다. 5.1 에서는 내 트리의 다른 순간(틱톡 · 사진 · 글)을 고르지 않는다.
+const canPlay=m=>!m.out&&(!/^\/v51(?:\/|$)/.test(location.pathname)||!m.kind||m.kind==='youtube');
 export const stamp=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const visitor=()=>{let v=sessionStorage.getItem('lt72.guest')||readLocal('visitor');if(!v){v=crypto.randomUUID();storeLocal('visitor',v)}return v};
 export const origin=m=>'<a class="chip original" href="https://www.youtube.com/watch?v='+m.id+'&amp;t='+Math.floor(m.start)+'s" target="_blank" rel="noopener noreferrer">'+T('original')+' '+icon('out')+'</a>';
@@ -132,7 +134,7 @@ function open(id,{incoming=null,own=null,plain=false}={}){
  if(pairs.includes(id))return two(g);
  if(NEW7.includes(id))return newRound(id,{g,incoming,own});
  const chosen=own||(incoming?.play.custom?incoming:null);
- const rows=chosen?chosen.moments.filter(m=>!m.out).slice(0,30).map(m=>({...m,note:openNote(m),end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]);
+ const rows=chosen?chosen.moments.filter(canPlay).slice(0,30).map(m=>({...m,note:openNote(m),end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]);
  if(!rows.length)return LT.toast(T('noSavedMoments'));
  renderRound({g,id,incoming,custom:!!chosen,rows,at:0,log:[],score:0,mode:incoming?.play.mode||'중계',big:null})
 }
@@ -142,7 +144,7 @@ function make(id){
  if(!Store.nick)return LT.login();
  // 러비톡(둘이서 방)·영상 퀴즈(문제 만들기)는 5 에 내 순간으로 하는 판이 없다 — 그 놀이를 그대로 연다.
  if(pairs.includes(id)||id==='v')return open(id);
- const mine=Store.trees.filter(t=>t.moments&&t.moments.some(m=>!m.out));
+ const mine=Store.trees.filter(t=>t.moments&&t.moments.some(canPlay));
  if(!mine.length){shut();return Composer.open({fresh:true})}
  pop('<h2 id="dialogTitle">'+esc(T('makeWithMyVideo'))+'</h2><div class="notes">'+mine.map(t=>'<button data-own-tree="'+esc(t.key)+'"><b>'+esc(t.name)+'</b></button>').join('')+'<button data-fresh="1"><b>'+esc(T('saveANewOne'))+'</b></button></div>');
  $$('[data-own-tree]').forEach(b=>b.onclick=()=>{const t=Store.trees.find(x=>x.key===b.dataset.ownTree);if(t)open(id,{own:t})});
@@ -322,7 +324,7 @@ function renderRound(r){
 function bindGuide(id){const how=$('.howTo');if(how)how.onclick=()=>openGuide(id)}
 function newRound(id,{g,incoming,own}){
  const src=own||(incoming?.play?.custom?incoming:null);
- const chosen=src&&src.moments?src.moments.filter(m=>!m.out):[];
+ const chosen=src&&src.moments?src.moments.filter(canPlay):[];
  let rows;
  if(id==='faces'||id==='kin')rows=chosen.slice(0,6).map(m=>({...m,note:openNote(m)}));
  else{const cap=CAP[id]||8;rows=chosen.length?chosen.slice(0,cap).map(m=>({...m,note:openNote(m),hit:m.hit??m.start,end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]||[]);}
