@@ -302,6 +302,8 @@ async function walkWindows(p, rows, tag, width) {
     if (kind !== 'cover') assert.equal(inn.wide, 'true', at + ': 열림 상태');
     assert.equal(inn.self, false, at + ': 창은 읽힌다');
     assert.equal(inn.back.length === 0, trap, at + ': 뒤 화면 ' + (trap ? '은 읽히지 않는다' : '도 그대로 읽힌다') + ' — ' + inn.back);
+    // AI 창은 첫 화면을 처음 열 때 받는다: 다 그려져 단추 수가 그대로일 때부터 센다.
+    if (kind === 'ask') { await p.locator(box + ' .hub').waitFor(); for (let was = -1, now = 0; was !== now;) { was = now; await p.waitForTimeout(250); now = await p.evaluate((b) => K.list(document.querySelector(b)).length, box); } }
     // 돌기: 뒤로 첫 자리까지 간 다음 앞으로 끝까지. 안의 모든 것에 닿는다.
     const n = await p.evaluate((b) => { const all = K.list(document.querySelector(b)); globalThis.__left = new Set(all); __left.delete(K.now()); return all.length; }, box);
     const step = (key) => press(key).then(() => p.evaluate((b) => { const x = document.querySelector(b), a = K.now(); __left.delete(a); return { inside: K.open(b) && x.contains(a), first: K.list(x)[0] === a, last: K.list(x).at(-1) === a, open: K.open(b), a: K.name(a) }; }, box));
@@ -399,8 +401,8 @@ test('#3063 묶음 3: 화살표·Home·End · 한글 조합 Esc·Enter · 겹친
   // 묻기: 새 답은 한 번만 읽힌다. 읽는 자리(status · alert · live)에 들어간 글을 모두 적어 센다.
   Object.assign(server.assist, { enabled: true, mode: 'ok', chunks: ['하나 ', '둘 ', '끝'], gap: 60 });
   await p.evaluate(() => { globalThis.__said = []; new MutationObserver((ms) => ms.forEach((m) => { const e = m.target.nodeType === 1 ? m.target : m.target.parentElement, live = e?.closest('[role=status],[role=alert],[aria-live]:not([aria-live=off]),[role=log]'); if (live && live.getAttribute('aria-live') !== 'off' && live.textContent.trim()) __said.push(live.textContent.trim()); })).observe(document.body, { subtree: true, childList: true, characterData: true }); });
-  await p.locator('#aiGo').focus(); await press('Enter'); await p.waitForFunction(() => K.now().id === 'askInput'); await p.keyboard.type('안녕'); await ime('Escape'); await ime('Enter');
-  assert.deepEqual(await p.evaluate(() => [K.open('#askBox'), document.querySelector('#askInput').value]), [true, '안녕'], '조합 중에는 닫히지도 보내지지도 않는다');
+  await p.locator('#aiGo').focus(); await press('Enter'); await p.waitForFunction(() => K.now().id === 'askInput'); await p.keyboard.type('소개글 써 줘'); await ime('Escape'); await ime('Enter');
+  assert.deepEqual(await p.evaluate(() => [K.open('#askBox'), document.querySelector('#askInput').value]), [true, '소개글 써 줘'], '조합 중에는 닫히지도 보내지지도 않는다');
   await press('Enter'); await p.waitForFunction(() => __said.some((x) => x.includes('끝')), null, { timeout: 8000 }); await p.waitForTimeout(300);
   assert.equal(await p.evaluate(() => __said.filter((x) => x.includes('하나')).length), 1, '답은 한 번만 읽힌다 — ' + JSON.stringify(await p.evaluate(() => __said)));
   await press('Escape'); assert.equal(await now(), '#aiGo');

@@ -6,6 +6,8 @@ import { openNote } from '/v41/memo-heads.mjs';
 const { el, button } = LT, { tints, mood, feelName } = Feel51, KEY = 'lt5.hubPlan', VIDEO = /^[\w-]{11}$/;
 export const ready = new Promise((ok) => { const l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/hub.css'; l.onload = l.onerror = ok; document.head.append(l); });
 
+const word = (k, x) => T(k, x);      // 이어 붙인 열쇠
+
 // ---------- 재료 ----------
 const own = () => Limo51.own().filter((r) => VIDEO.test(r.m.id));
 const shelf = async () => { await Limo51.shelfReady(); return Limo51.shelf().filter((r) => VIDEO.test(r.m.id) && !r.m.gone); };
@@ -16,7 +18,7 @@ const likes = () => (Store.nick ? Taste.keys().filter((k) => k[0] === 'p').map((
 const because = (r, reason) => ({ ...r, reason });
 const short = (id) => People.name(id).split(' ').at(-1);
 // 고른 말투(내 취향). 고르지 않았으면 다정하게.
-const say = (k, x) => T('hb_' + k + '_' + (({ chat: 'chat', chic: 'chic' })[Store.nick && account.tasteNow()?.tone] || 'sweet'), x);
+const say = (k, x) => word('hb_' + k + '_' + (({ chat: 'chat', chic: 'chic' })[Store.nick && account.tasteNow()?.tone] || 'sweet'), x);
 
 // ---------- 답 놓기 ----------
 const acts = (rows) => { const w = el('div', 'akActs'); w.append(...rows.map(([text, act, main]) => { const b = button(main ? 'akYes' : '', text, act); return b; })); return w; };
@@ -163,7 +165,7 @@ export function front({ resume: back = null, chips = [] } = {}) {
   const row = el('div', 'hbHere'), x = here();
   if (x && VIDEO.test(x.m.id)) { const a = button('', T('hb_alike'), () => { const now = here(); if (now) void alike(now); }); a.dataset.k = 'alike'; row.append(a); if (saidHere(x.m).length) { const b = button('', T('hb_said'), said); b.dataset.k = 'said'; row.append(b); } }
   row.append(...chips); if (back) { const b = button('', T('hb_back'), back); b.dataset.k = 'back'; row.append(b); } row.hidden = !row.childElementCount;
-  const g = el('div', 'hbCards'); g.append(...CARDS.map(([k, act, face]) => { const b = button('', '', () => void act()), i = el('img'), s = el('span'); i.src = LT.lemon(face); i.alt = ''; s.append(el('b', '', T('hb_' + k)), el('small', '', T('hb_' + k + 'Say'))); b.dataset.k = k; b.append(i, s); return b; }));
+  const g = el('div', 'hbCards'); g.append(...CARDS.map(([k, act, face]) => { const b = button('', '', () => void act()), i = el('img'), s = el('span'); i.src = LT.lemon(face); i.alt = ''; s.append(el('b', '', word('hb_' + k)), el('small', '', word('hb_' + k + 'Say'))); b.dataset.k = k; b.append(i, s); return b; }));
   const foot = el('nav', 'hbFoot'), link = (k, act) => button('', T(k), act), out = (k, href) => { const a = el('a', '', T(k)); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; }; foot.ariaLabel = T('hb_foot');
   const news = link('hb_news', () => Mine.open('notice')); Notices.fresh().then((on) => { if (on) { news.classList.add('fresh'); news.ariaLabel = T('hb_news') + ' · ' + T('noticeNew'); } }, () => {});
   foot.append(link('hb_guide', () => Guide51.open()), link('howTo', () => Mine.open('use')), news, out('md_terms', MyData.links.terms), out('md_privacy', MyData.links.privacy), link('hb_ask', () => (Store.nick ? MyData.openFeedback() : LT.login())), link('limo_tuck', () => Limo51.tuck()));

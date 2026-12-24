@@ -519,7 +519,7 @@ function openAsk(how = 'big') {
   setTimeout(() => { if (on && (!document.activeElement || document.activeElement === document.body)) Reach.put(toWrite()); }, 0);
   if (!nick) return;      // 손님은 도우미 길을 부르지 않는다
   void confirmWho();
-  void checkStatus(true).then(() => { if (on && front) renderLog(); note.textContent = noteText(); syncButtons(); });
+  void checkStatus(true).then(() => { if (on && front && engine === true && myTree()) renderLog(); note.textContent = noteText(); syncButtons(); });
 }
 function resize(next) { size = next; press(); paintHead(); globalThis.Limo51?.seat(true); }
 function closeAsk() {
