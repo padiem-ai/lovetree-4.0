@@ -79,7 +79,7 @@ test('#3115 통로: 4.1 · 5 · 5.1 여섯 방향(손님·회원 × 390·1440)�
     if (width === 390) {
       const said = async (key) => {
         await p.goto(server.origin + '/v51/tree?t=' + key + '&lang=ko'); await p.waitForTimeout(1200);
-        const out = [await p.evaluate(() => document.body.innerText)];
+        const out = [await p.evaluate(() => { document.querySelector('#laneForYou .cardGrid')?.replaceChildren(); return document.body.innerText; })];      // 나를 위한 순간은 열 때마다 차례를 섞는다
         for (const ver of ['5', '41']) { await p.goto(server.origin + await p.evaluate((v) => Ver.href(v), ver)); await p.waitForTimeout(1500); out.push(await p.evaluate(() => document.body.innerText)); if (ver === '5') assert.ok(await p.evaluate(() => typeof Ver === 'object')); }
         return out;
       };

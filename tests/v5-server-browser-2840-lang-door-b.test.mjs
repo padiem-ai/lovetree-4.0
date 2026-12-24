@@ -555,7 +555,8 @@ test('#3063 묶음 2: 누름 칸 44px와 글자 대비 4.5:1 — 담기 트리 �
     const personH = await p.evaluate(() => document.getElementById('person').getBoundingClientRect().height);
     assert.ok(personH >= 43.5, base + ' 360 담기 트리 이름 칸 높이 44px: ' + personH.toFixed(1));
   }
-  await dev.go('/v51/');
+  // 확정 디자인의 5.1 홈에는 카드 옆 [+]가 없다. 이 단추는 /v5/ 홈에만 있다.
+  await dev.go('/v5/');
   await p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && document.querySelectorAll('.branch').length > 0, null, { timeout: 15000 });
   await p.waitForTimeout(300);
   const branchHit = await p.evaluate(auditHitOwners, { only: '.branch' });
