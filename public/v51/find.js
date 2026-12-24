@@ -36,7 +36,10 @@ const Find=(()=>{
        if(!here())return;
        const res=await fetch('/api/public/moment-search',{method:'POST',credentials:'same-origin',signal:c.signal,headers:{accept:'application/json','content-type':'application/json'},body:JSON.stringify({words:[...new Set(said.split(/\s+/))].slice(0,8)})});
        if(!res.ok)throw new Error('search');const data=await res.json();if(!Array.isArray(data?.items))throw new Error('search');
-       if(!here())return;far.rows=data.items.map(row).filter(x=>x&&!own.has(x.t.key)&&!keys.has(x.m.momentKey));far.on=false
+       if(!here())return;far.rows=data.items.map(row).filter(x=>x&&!own.has(x.t.key)&&!keys.has(x.m.momentKey));seek();
+       // 이름이 맞은 공개 트리는 둘러보기 자료에 없을 수 있다(사람마다 한 그루만 온다). 그 트리의 공개 순간을 읽어 [트리] 칸에도 보인다.
+       const has=Topic.query(said),more=[...new Set(far.rows.filter(x=>has(x.t.name)&&!open.some(t=>t.key===x.t.key)).map(x=>x.t.key))].slice(0,PAGE);
+       await Pool.each(more,async key=>{const t=await Pool.whole(key);if(t&&here()&&!open.some(o=>o.key===key))open.push(t)});if(!here())return;far.on=false
      }catch(e){if(!here())return;far.on=false;far.bad=true}
      seek()
    },350)
@@ -56,7 +59,7 @@ const Find=(()=>{
    if(!w){body.replaceChildren(...(own.length?[set(T('myTree'),own,book)]:[]));return}
    const has=Topic.query(w),pool=[...own,...[...shelf(),...open].filter(t=>Safe.shows(t))].filter(t=>kept(t).length);
    const ts=pool.filter(t=>has(t.name,t.subject,String(t.who||'').startsWith('lemon:')?'':t.who)),ms=pool.flatMap(t=>kept(t).filter(m=>has(t.subject,m.note,t.mine?m.memo:'',m.videoTitle)).map(m=>({t,m})));
-   const seen=new Set(ms.map(x=>x.m.momentKey));if(far.words===w)ms.push(...far.rows.filter(x=>!seen.has(x.m.momentKey)&&Safe.shows(x.t,x.m)&&(!/\s/.test(w)||has(x.t.name,x.m.note,x.m.videoTitle))));      // 서버는 낱말 하나만 맞아도 준다. 화면은 낱말을 모두 본다
+   const seen=new Set(ms.map(x=>x.m.momentKey));if(far.words===w)ms.push(...far.rows.filter(x=>!seen.has(x.m.momentKey)&&Safe.shows(x.t,x.m)&&(/\s/.test(w)?has(x.m.note,x.m.videoTitle):has(x.m.note,x.m.videoTitle)||!has(x.t.name))));      // 트리 이름만 맞은 것은 [트리] 칸에 있다. 낱말이 여럿이면 모두 맞은 것만
    // 사람 이름을 치면 맨 위에 그 사람 화면이 뜬다.
    const folks=pool.flatMap(t=>kept(t).map(m=>({t,m,who:People.of(m)}))),ps=People.find(words).filter(id=>folks.some(x=>x.who.includes(id)));
    const folk=()=>{const s=el('section','finds'),r=el('div','findFolk');r.append(...ps.map(id=>{const b=button('pnFace','',()=>LT.go('/p/'+id));b.append(Object.assign(pic(el('img'),People.momentsOf(id,folks)[0].m),{alt:''}),el('span','',People.name(id)));return b}));s.append(el('h2','',T('people')),r);return s};

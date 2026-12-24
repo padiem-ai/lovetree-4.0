@@ -27,7 +27,7 @@ test('#3213 07 찾기: 돋보기를 누르면 바로 쓸 수 있고, 내 것은 
   await save(p, '내 바다', [row('a-find-0001', '모래사장', SECRET), row('a-find-0002', '갈매기')]);
   const sent = []; p.on('request', (r) => { if (/\/api\//.test(r.url())) sent.push({ url: decodeURIComponent(r.url()), body: r.postData() || '' }); });
   for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]]) {
-    await p.setViewportSize({ width, height }); await me.go('/v51/trees'); await ready(p, 'tester_a'); await p.locator('#bell').waitFor();
+    await p.setViewportSize({ width, height }); await me.go('/v51/trees'); await ready(p, 'tester_a'); await p.locator('#homeTop #bell').waitFor();
     const order = await p.evaluate(() => [...document.querySelectorAll('#homeTop>button')].filter((e) => e.getClientRects().length && e.id !== 'brandHint').map((e) => [e.id || e.dataset.do, Math.round(e.getBoundingClientRect().width)]));
     const r = width === 390 ? 37 : 40; assert.deepEqual(order, [['aiGo', width === 390 ? 42 : 44], ['findGo', r], ['bell', r], ['light', r], ['meGo', r]], width + ': 디자인의 차례와 크기');
     const from = await p.evaluate(() => history.length); await p.locator('#findGo').click(); await p.locator('#findWords').waitFor();
@@ -42,6 +42,7 @@ test('#3213 07 찾기: 돋보기를 누르면 바로 쓸 수 있고, 내 것은 
     for (const x of sent) { assert.equal((x.url + x.body).includes(SECRET), false, width + ': 내 메모가 요청에 없다 ' + x.url); assert.equal(x.url.includes('등대'), false, width + ': 찾는 말이 주소에 없다'); }
     assert.deepEqual(await p.evaluate((from) => [location.href.includes('%'), location.search, history.length - from, JSON.stringify(history.state).includes('등대'), JSON.stringify({ ...localStorage, ...sessionStorage }).includes('등대"')], from), [false, '', 1, false, false], width + ': 주소·기록·저장에 찾는 말이 없다');
     for (const within of ['#homeTop', '#browse']) { const a = await p.evaluate(auditHitOwners, { within }); assert.deepEqual([a.misses, a.small, a.overlaps, a.overflowX > 0], [[], [], [], false], width + ' ' + within + ': 누름 칸·넘침'); }
+    await p.locator('#findWords').fill('친구'); await p.waitForFunction(() => document.querySelector('#brBody .findPic b')?.textContent === '밤바다 친구', null, { timeout: 8000 }); assert.deepEqual(await seen(p), { 트리: ['밤바다 친구'] }, width + ': 트리 이름만 맞으면 트리로 나온다'); await p.locator('#findWords').fill('등대'); await p.waitForFunction(() => [...document.querySelectorAll('#brBody .findPic b')].some((b) => b.textContent === '등대 앞에서'), null, { timeout: 8000 });
     // 고르면 그 순간이 열리고, 돌아오면 찾던 것이 그대로다
     await p.locator('#brBody .findPic', { hasText: '등대 앞에서' }).first().click(); await p.waitForFunction((k) => location.pathname === '/v51/tree' && TreePage.now?.momentKey === 'b-find-0001' && TreePage.tree.key === k, SHARE, { timeout: 15000 });
     await p.goBack(); await p.locator('#findWords').waitFor(); assert.equal(await p.locator('#findWords').inputValue(), '등대', width + ': 돌아오면 그대로');
@@ -66,7 +67,7 @@ test('#3213 07 찾기: 차단하거나 가린 것은 나오지 않고, 없음과
   await p.waitForFunction(() => [...document.querySelectorAll('#brBody .findPic b')].some((b) => b.textContent === '등대 앞에서') && !document.querySelector('#brBody .findFail'), null, { timeout: 10000 });
   // 가린 트리: 서버와 화면이 함께 뺀다. 차단한 러비의 것도 마찬가지다.
   const gone = async (tag) => { await me.go('/v51/find'); await ready(p, 'tester_a'); for (const q of ['등대', '밤바다', 'tester_b']) { await look(q); await p.locator('#brBody .brNone strong').waitFor({ timeout: 10000 }).catch(() => {}); assert.deepEqual(await seen(p), {}, tag + ': ' + q); } };
-  await p.evaluate(async (s) => { const r = await fetch('/api/community/shares/' + s + '/block-owner', { method: 'POST', credentials: 'same-origin' }); if (!r.ok) throw new Error('block ' + r.status); }, SHARE);
+  await p.evaluate(async (s) => { const r = await fetch('/api/community/shares/' + s + '/block', { method: 'POST', credentials: 'same-origin' }); if (!r.ok) throw new Error('block ' + r.status); }, SHARE);
   await gone('차단한 러비');
   assert.deepEqual(me.errors, [], '화면 오류 0');
 });

@@ -78,6 +78,8 @@ on:
       - 'tests/v5-server-browser-2840-aihub.test.mjs'
       - 'tests/v5-server-browser-2840-aihub-b.test.mjs'
       - 'tests/v5-server-browser-2840-maker.test.mjs'
+      - 'tests/v5-server-browser-2840-frame.test.mjs'
+      - 'tests/v5-server-browser-2840-find.test.mjs'
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
