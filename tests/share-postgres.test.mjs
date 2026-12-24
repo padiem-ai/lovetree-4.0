@@ -180,7 +180,7 @@ test('#1323 PostgreSQL 공개 트리 한 번 담기: 동일 요청은 한 번만
   };
   const failingRepo=createWorkspaceRepo(failingPool);
   const failingWorkspace=createWorkspaceService({repo:failingRepo,productId});
-  const failingService=createShareService({shareRepo:shares,workspaceRepo:failingRepo,productId});
+  const failingService=createShareService({shareRepo:shares,workspaceRepo:failingRepo,productId,communityRepo:{isBlocked:async()=>false}});
   const failingHandler=createShareHandler({productId,workspace:failingWorkspace,service:failingService,authenticate:async()=>visitor});
   const rolledBack=await failingHandler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',
     headers:{'content-type':'application/json','idempotency-key':'atomic-failure'},
