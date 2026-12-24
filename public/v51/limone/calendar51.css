@@ -47,3 +47,12 @@ button.dday{display:inline-flex;align-items:center;gap:6px;min-height:44px;paddi
 }
 :host(.clean) .calMonth{background:var(--sheet,#1a1a1a);color:var(--ink);box-shadow:none;border:1px solid var(--rule)}
 :host(.clean) :is(.tear,.untear,.setLove){background:var(--sheet,#1a1a1a);color:var(--ink);border:1px solid var(--rule);box-shadow:none}:host(.clean) .cmGrid .cd{color:var(--soft)}:host(.clean) .cmNav button{background-color:var(--surface);color:var(--ink)}
+/* #3181: 옆 칸이 좁아 둘이 다 들어가지 않을 때(.oneCal 은 calendar.js 가 칸을 재서 붙인다) 날짜 달력 · 뜯는 달력 바꿔 보기. 세로로 자리가 넉넉하면 전처럼 둘 다 보인다. */
+.calSwap{display:none}
+.oneCal .calSwap{display:block;min-height:44px;margin:0 auto 4px;padding:0 15px;border:0;border-radius:22px;background:#3a3024;color:#fffdf5;font-family:inherit;font-weight:750;font-size:14px;line-height:1;white-space:nowrap;cursor:pointer}
+.calendar.oneCal:not(.monthly) :is(.cmGrid,.cmNav){display:none}
+.calendar.oneCal.monthly .canvas{display:block;height:100%;overflow:hidden auto;padding:8px 0 12px}.calendar.oneCal.monthly :is(.pad,.calKeys){display:none}
+.calendar.oneCal.monthly .calMonth{width:min(340px,100cqw);margin:0 auto;padding:8px 12px 12px;background:#fffefa;box-shadow:0 5px #e9dfd5,0 18px 32px #5f451730}
+.calendar.oneCal.monthly .cmGrid{display:grid}.calendar.oneCal.monthly .cmNav{display:flex}.calendar.oneCal.monthly .cmTop{justify-content:space-between}
+.calendar.oneCal.monthly .loveMenu{left:0;right:auto;flex-direction:row}
+:host(.clean) .calSwap{background:var(--ink);color:var(--bg)}

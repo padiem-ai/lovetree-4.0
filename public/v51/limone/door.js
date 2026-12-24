@@ -138,7 +138,7 @@ $('.logo').onclick=e=>{e.preventDefault();go('hello')};
 
 // ---------- 누군가의 트리 ----------
 const stack=t=>{const n=t.moments.length;return '<span class="stack">'+[2,1,0].map(i=>photo(t.moments[i%n],true)).join('')+'</span>'};
-const piles=()=>{$('#piles').innerHTML=trees.map((t,i)=>{const n=Math.max(0,LEMONS.indexOf(t.characterId));return '<button data-tree="'+i+'" class="pile" data-example="1">'+later(stack(t))+'<em class="rec" style="--c:'+buddies[n][1]+'">'+lemon(n)+esc(T('door51_pick'))+'</em><b>'+esc(t.name)+'</b><small>'+esc(LT.list(t.who,T('treeCount',t.moments.length)))+'</small></button>'}).join('');
+const piles=()=>{$('#piles').innerHTML=trees.map((t,i)=>{const n=Math.max(0,LEMONS.indexOf(t.characterId));return '<button data-tree="'+i+'" class="pile" data-example="1">'+later(stack(t))+'<em class="rec" style="--c:'+buddies[n][1]+'">'+lemon(n)+esc(T('door51_pick'))+'</em><b>'+esc(t.name)+'</b><small>'+esc(LT.list(t.who,T('treeCount',t.n||t.moments.length)))+'</small></button>'}).join('');
 $$('[data-tree]').forEach(b=>b.onclick=()=>openTree(+b.dataset.tree))};
 $$('[data-slide]').forEach(b=>b.onclick=()=>$('#piles').scrollBy({left:+b.dataset.slide*$('#piles').clientWidth*.79,behavior:'smooth'}));
 

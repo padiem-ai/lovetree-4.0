@@ -674,29 +674,35 @@ test('두 미리보기 핸들러가 클라이언트 하나를 나눠 쓰면 사�
   );
   const { calls, fetchImpl } = fakeFetch({
     '/youtube/v3/playlistItems': () => jsonResponse({ pageInfo: { totalResults: 1 }, items: [playlistItem(VID1, '첫 영상', 0)] }),
-    '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) })
+    '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) }),
+    // #3193: 목록 이름을 읽는 playlists.list 도 같은 하루 한도에 1단위로 센다.
+    '/youtube/v3/playlists': () => jsonResponse({ items: [{ id: PLAYLIST, snippet: { title: '공유 목록' } }] })
   });
-  const shared = createYoutubeDataClient({ fetchImpl, dailyQuotaCap: 3 });
+  const shared = createYoutubeDataClient({ fetchImpl, dailyQuotaCap: 5 });
   const first = playlistHandler(shared);
   const second = playlistHandler(shared);
   const address = `https://www.youtube.com/playlist?list=${PLAYLIST}`;
 
-  assert.equal((await first(playlistRequest(address))).status, 200);
-  assert.equal(shared.usage().totalUnits, 2);
+  const one = await first(playlistRequest(address));
+  assert.equal(one.status, 200);
+  assert.equal(one.body.title, '공유 목록');
+  assert.equal(shared.usage().totalUnits, 3, '목록 1 + 영상 1 + 이름 1');
   assert.equal(shared.usage().kinds.playlistItems.units, 1);
   assert.equal(shared.usage().kinds.videos.units, 1);
+  assert.equal(shared.usage().kinds.playlists.units, 1);
 
   assert.equal((await second(playlistRequest(address))).status, 200);
-  assert.equal(shared.usage().totalUnits, 3);
+  assert.equal(shared.usage().totalUnits, 5, '둘째는 목록 1 + 이름 1, 영상은 캐시');
   assert.equal(shared.usage().kinds.playlistItems.units, 2);
   assert.equal(shared.usage().kinds.videos.cacheHits, 1);
-  assert.equal(calls.length, 3);
+  assert.equal(shared.usage().kinds.playlists.units, 2);
+  assert.equal(calls.length, 5);
 
   const blocked = await second(playlistRequest(address));
   assert.equal(blocked.status, 503);
   assert.equal(blocked.body.error.message, YOUTUBE_UNAVAILABLE_MESSAGE);
-  assert.equal(shared.usage().totalUnits, 3);
-  assert.equal(calls.length, 3);
+  assert.equal(shared.usage().totalUnits, 5);
+  assert.equal(calls.length, 5);
 });
 
 // #2566: search.list는 100단위, 길이는 videos.list 한 번으로 채운다. 같은 낱말은 캐시에서 돌려준다.
