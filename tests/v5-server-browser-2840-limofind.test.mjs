@@ -236,6 +236,34 @@ test('#3063 리모네 찾기 새 차례: 회원도 추천 트리에서 찾고, �
   assert.deepEqual(dev.errors, []);
 });
 
+test('#3063 리모네 찾기 새 차례: 메모에서 옮겨 간 한마디는 다른 회원과 손님의 공개 순간 찾기에 나오지 않는다 — 내 순간에서는 내 메모가 보인다', opts(90000), async (t) => {
+  const server = await startV5Server({ root: SITE, handles: HANDLES });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  // 주인이 비밀 메모를 쓰고 그 첫 줄을 순간의 한마디로 옮겨 둔 공개 트리. 트리 이름 · 영상 제목에는 비밀 글이 없다.
+  const owner = await device(browser, server.origin, { width: 1366 }), { p } = owner;
+  const key = await mine(p, '강가 산책', [['은하수열쇠 보물지도', '은하수열쇠 보물지도\n둘째 줄은 더 비밀'], ['평범한 물가 장면', '']]);
+  await server.publish({ subjectId: 'subject-a', treeId: key, shareId: share('A') });
+  // ① 주인: 내 순간 찾기에서 내 메모가 전처럼 나온다.
+  await openBox(owner);
+  await find(p, '은하수열쇠');
+  assert.ok((await secRows(p, '내 순간')).some((x) => x.includes('은하수열쇠 보물지도')), '내 순간 찾기에서는 내 메모가 전처럼 나온다');
+  // ② 다른 회원: 공개 순간 찾기에 나오지 않는다.
+  const other = await device(browser, server.origin, { width: 1366, as: 'subject-b' }), { p: b } = other;
+  await openBox(other);
+  await find(b, '은하수열쇠');
+  assert.equal(await b.locator('.lmRow').count(), 0, '다른 회원은 메모에서 옮겨 간 한마디를 찾지 못한다');
+  assert.deepEqual(await secRows(b, '공개 순간에서'), [], '공개 순간 묶음에 나오지 않는다');
+  assert.match(await b.locator('.lmSay').last().innerText(), /찾은 순간이 없어요/);
+  // ③ 손님: 공개 순간 찾기에 나오지 않는다.
+  const g = await page(browser, server.origin, { width: 390 }), q = g.p;
+  await up(g, '/v51/'); await ballUp(q); await q.locator('#limoBall').click(); await q.locator('#limoBox:not([hidden])').waitFor();
+  await find(q, '은하수열쇠');
+  assert.equal(await q.locator('.lmRow').count(), 0, '손님도 메모에서 옮겨 간 한마디를 찾지 못한다');
+  assert.match(await q.locator('.lmSay').last().innerText(), /찾은 순간이 없어요/);
+  assert.deepEqual([owner.errors, other.errors, g.errors], [[], [], []]);
+});
+
 test('#3063 리모네 찾기 새 차례 390·768·1366: 누름 칸 44px · 대비 4.5 · 넘침 0 · 재생기를 덮지 않는다', opts(150000), async (t) => {
   const server = await startV5Server({ root: SITE, handles: HANDLES });
   const browser = await launchBrowser();
