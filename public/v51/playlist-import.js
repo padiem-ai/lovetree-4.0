@@ -19,7 +19,7 @@ const PlaylistImport=(()=>{
 
  let state=fresh(),rows=new Map(),loadSeq=0,bypass=false,lastRaw='',openTimer=0,watch=null,rowObs=null,drawSeq=0,multiSeq=0;
  function fresh(){return {view:'idle',address:'',parsed:null,title:'',videos:[],found:0,remaining:0,existing:new Map(),picked:new Set(),target:'',name:'',lockedKey:'',createdNew:false,treeName:'',addedIds:new Set(),metaDirty:false,partial:false,undone:false,busy:false,error:'',unreadable:0,limited:false,saveTotal:0,progress:{done:0,total:0,title:'',wait:0},listen:[],items:[],multiRaw:'',over:false,skippedBad:0,saving:false,planted:[],drawn:0,rowsTotal:0}}
- function freshItem(p){return {key:p.key,raw:p.raw,url:p.url,list:p.list,name:'',title:'',nameTouched:false,status:'reading',wait:0,reason:'',error:'',videos:[],found:0,remaining:0,limited:false,unreadable:0,existing:new Map(),picked:new Set(),expanded:false,removed:false,done:false,treeKey:'',treeName:'',addedIds:new Set(),addedVideos:[],rows:new Map(),drawSeq:0,loader:null,refs:null,el:null}}
+ function freshItem(p){return {key:p.key,raw:p.raw,url:p.url,list:p.list,name:'',title:'',nameTouched:false,status:'reading',wait:0,reason:'',error:'',videos:[],found:0,remaining:0,limited:false,unreadable:0,existing:new Map(),picked:new Set(),expanded:false,removed:false,done:false,metaDirty:false,planted:false,extraBuilt:false,treeKey:'',treeName:'',addedIds:new Set(),addedVideos:[],rows:new Map(),drawSeq:0,loader:null,refs:null,el:null}}
  const dropObservers=()=>{if(rowObs){rowObs.disconnect();rowObs=null}for(const it of state.items||[])if(it.loader){it.loader.disconnect();it.loader=null}};
  const clear=()=>{drawSeq++;multiSeq++;dropObservers();state=fresh();rows=new Map();watch=null;};
  const store = {
@@ -67,6 +67,17 @@ const PlaylistImport=(()=>{
    out.push({...p,raw:t,key});
   }
   return {items:out,bad,parts:parts.length};
+ }
+ // 붙인 글을 한 주소(1단계 화면) 또는 여러 주소(목록마다 카드)로 읽는다. 같은 목록 주소는 한 번만 센다.
+ function parseInput(value){
+  const raw=String(value??'').trim();
+  if(!raw)return null;
+  const parts=splitParts(raw);
+  if(parts.length<=1){const parsed=parseYoutube(raw);return parsed?{kind:'single',raw,parsed}:null}
+  const many=parseMany(raw);
+  if(!many.items.length)return null;
+  if(many.items.length===1)return {kind:'single',raw,parsed:many.items[0],items:many.items,over:false,bad:many.bad};
+  return {kind:'multi',raw,items:many.items,over:many.items.length>MAX_LIST,bad:many.bad};
  }
  function thumbOf(id){return 'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg'}
  const THUMB_FALLBACK='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="#303234"/><path d="M64 30v40l36-20Z" fill="#f5f5f0"/></svg>');
@@ -227,6 +238,300 @@ const PlaylistImport=(()=>{
   if(!key)return '';
   return cap>0?T('pli_treeCap',{a:used,n:cap}):T('pli_treeFull');
  }
+ // ---------- 여러 목록: 목록마다 카드와 트리 한 그루 ----------
+ function metaText(it){
+  const base=it.remaining>0?T('pli_m_listMetaMore',{n:it.found,r:it.remaining}):T('pli_m_listMeta',{n:it.found});
+  return it.unreadable>0?base+' '+T('pli_skipped',{n:it.unreadable}):base;
+ }
+ function refreshExisting(){
+  const fresh=indexTrees(Store.trees);
+  if(!state.existing)state.existing=new Map();
+  state.existing.clear();
+  for(const [k,v] of fresh)state.existing.set(k,v);
+  for(const it of state.items)it.existing=state.existing;
+  return state.existing;
+ }
+ function retryWait(res,data){
+  const raw=data?.error?.details?.retryAfterSeconds??data?.error?.retryAfterSeconds??res?.headers?.get?.('retry-after')??0;
+  const n=Math.ceil(Number(raw)||0);
+  return Math.min(120,Math.max(1,n||1));
+ }
+ async function waitSeconds(sec,it,seq){
+  for(let left=sec;left>0;left--){
+   if(seq!==multiSeq)return false;
+   it.wait=left;paintItem(it);
+   await sleep(1000);
+  }
+  if(seq!==multiSeq)return false;
+  it.wait=0;paintItem(it);
+  return true;
+ }
+ async function fetchMultiList(url,it,seq){
+  for(let attempt=0;attempt<3;attempt++){
+   let res=null,data=null;
+   try{
+    res=await fetch('/api/youtube/playlist?url='+encodeURIComponent(url),{headers:{accept:'application/json'},credentials:'same-origin'});
+    data=await res.json().catch(()=>null);
+   }catch{return {ok:false,status:0,data:null}}
+   if(seq!==multiSeq)return {ok:false,status:res.status,data:null,cancelled:true};
+   if(res.status===429&&attempt<2){
+    const secs=retryWait(res,data);
+    if(!await waitSeconds(secs,it,seq))return {ok:false,status:429,data:null,cancelled:true};
+    continue;
+   }
+   return {ok:res.ok,status:res.status,data};
+  }
+  return {ok:false,status:429,data:null};
+ }
+ function startMulti(info){
+  loadSeq++;drawSeq++;dropObservers();const seq=++multiSeq;
+  state=fresh();
+  state.view='multi';state.address=info.raw;state.multiRaw=info.raw;state.over=!!info.over;state.skippedBad=info.bad||0;
+  state.items=(info.items||[]).slice(0,MAX_LIST).map(p=>freshItem(p));
+  showDialog();render();
+  void readMulti(seq);
+ }
+ async function readMulti(seq){
+  await storeReady();
+  if(seq!==multiSeq)return;
+  const existing=refreshExisting();
+  for(const it of state.items){
+   if(seq!==multiSeq)return;
+   if(it.removed||it.status!=='reading')continue;
+   it.existing=existing;paintItem(it);
+   const got=await fetchMultiList(it.url,it,seq);
+   if(seq!==multiSeq)return;
+   if(it.removed){paintItem(it);paintMultiFoot();continue}
+   if(!got.ok){
+    const e=got.data?.error||{},reason=typeof e.details?.reason==='string'?e.details.reason:'';
+    if(reason==='mix'){it.status='fail';it.error=T('pli_mix')}
+    else if(reason==='not_found'){it.status='private';it.error=T('pli_m_privateSay')}
+    else{it.status='fail';it.error=errorText(got.status,got.data)}
+    it.done=true;it.wait=0;paintItem(it);paintMultiFoot();continue;
+   }
+   const data=got.data;
+   if(!data||!Array.isArray(data.items)){
+    it.status='fail';it.error=T('pli_unavailable');it.done=true;paintItem(it);paintMultiFoot();continue;
+   }
+   const {videos,readable,unreadable,remaining,truncated}=collectVideos(data);
+   it.found=readable;it.unreadable=unreadable;it.remaining=remaining;it.limited=truncated||readable>MAX;
+   it.videos=videos;it.existing=existing;
+   if(!videos.length){
+    it.status='fail';it.error=unreadable>0?T('pli_noneReadable',{n:unreadable}):T('pli_empty');
+    it.done=true;paintItem(it);paintMultiFoot();continue;
+   }
+   it.title=cut(data.title,60);
+   if(!it.nameTouched)it.name=it.title||T('pli_defaultName');
+   it.picked=new Set(videos.filter(v=>!existing.has(v.id)).map(v=>v.id));
+   it.status='ok';it.done=true;it.error='';
+   paintItem(it);paintMultiFoot();
+  }
+  if(seq===multiSeq)paintMultiFoot();
+ }
+ function clearExtra(it){
+  it.extraBuilt=false;it.drawSeq++;
+  if(it.loader){it.loader.disconnect();it.loader=null}
+  it.rows=new Map();
+  const r=it.refs;if(r){if(r.extra)r.extra.replaceChildren();r.allBox=null;r.count=null}
+ }
+ function syncExpanded(it){
+  const r=it.refs;if(!r||!r.allBox)return;
+  const fresh=it.videos.filter(v=>!it.existing.has(v.id));
+  const all=fresh.length>0&&it.picked.size===fresh.length;
+  r.allBox.checked=all;r.allBox.indeterminate=it.picked.size>0&&!all;
+  r.allBox.disabled=fresh.length===0||state.saving;
+  r.count.textContent=T('pli_m_count',{n:it.picked.size});
+ }
+ function buildExtra(it,box){
+  const tool=el('div','pliTool'),allWrap=el('label','pliAll'),allBox=el('input');allBox.type='checkbox';
+  allWrap.append(allBox,el('span','',T('pli_pickAll')));
+  const count=el('span','pliCount');count.setAttribute('role','status');
+  tool.append(allWrap,count);
+  const list=el('ul','plmList');list.dataset.drawn='0';
+  const loader=thumbLoader(list);it.loader=loader;it.rows=new Map();
+  const fresh=it.videos.filter(v=>!it.existing.has(v.id));
+  const onToggle=(v,b)=>{
+   if(state.saving){b.checked=it.picked.has(v.id);return}
+   if(b.checked)it.picked.add(v.id);else it.picked.delete(v.id);
+   if(it.error)it.error='';
+   syncExpanded(it);paintMultiFoot();
+  };
+  const seq=++it.drawSeq;let at=0;
+  function addChunk(){
+   if(seq!==it.drawSeq)return;
+   const step=it.videos.length<=SYNC_ROWS?it.videos.length:CHUNK;
+   const end=Math.min(it.videos.length,at+step),frag=document.createDocumentFragment();
+   for(;at<end;at++){
+    const v=it.videos[at],row=makeRow(v,{existing:it.existing,picked:it.picked,busy:state.saving,loader,onToggle});
+    frag.append(row.li);it.rows.set(v.id,row);
+   }
+   list.append(frag);
+   if(at<it.videos.length)raf(addChunk);
+   else list.dataset.drawn='1';
+  }
+  allBox.onchange=()=>{
+   if(state.saving){allBox.checked=!allBox.checked;return}
+   if(allBox.checked){for(const v of fresh)it.picked.add(v.id)}else it.picked.clear();
+   for(const [id,row] of it.rows)row.box.checked=it.picked.has(id);
+   if(it.error)it.error='';
+   syncExpanded(it);paintMultiFoot();
+  };
+  addChunk();
+  box.append(tool,list);
+  it.refs.allBox=allBox;it.refs.count=count;
+  syncExpanded(it);
+ }
+ function paintItem(it){
+  const r=it.refs;if(!r)return;
+  r.card.hidden=!!it.removed;
+  if(it.removed){if(it.extraBuilt||it.loader)clearExtra(it);return}
+  const st=it.status;
+  let say='';
+  if(st==='reading')say=T('pli_m_reading')+(it.wait>0?' · '+T('pli_m_waiting',{n:it.wait}):'');
+  else if(st==='ok')say=T('pli_m_ok')+(it.title?' · '+it.title:'');
+  else if(st==='private')say=T('pli_m_private');
+  else say=T('pli_m_fail');
+  r.status.textContent=say;
+  r.meta.textContent=st==='ok'?metaText(it):cut(it.raw,140);
+  r.say.hidden=!it.error;r.say.textContent=it.error||'';
+  r.expand.hidden=st!=='ok';
+  r.expand.disabled=state.saving||st!=='ok';
+  r.expand.textContent=it.expanded?T('pli_m_collapse'):T('pli_m_expand');
+  r.remove.disabled=state.saving;
+  r.nameWrap.hidden=st!=='ok';
+  r.nameInput.disabled=state.saving||st!=='ok';
+  if(st==='ok'&&!it.nameTouched&&it.name&&r.nameInput.value!==it.name)r.nameInput.value=it.name;
+  if(st==='ok'&&it.expanded&&!it.removed){
+   r.extra.hidden=false;
+   if(!it.extraBuilt){it.extraBuilt=true;buildExtra(it,r.extra)}else syncExpanded(it);
+  }else if(it.extraBuilt||r.extra.childElementCount){clearExtra(it);r.extra.hidden=true}
+  for(const [id,row] of it.rows)row.box.disabled=state.saving||it.existing.has(id);
+ }
+ function plantJobs(){
+  return state.items.filter(it=>!it.removed&&it.status==='ok'&&!it.planted&&(it.picked.size>0||it.metaDirty));
+ }
+ function paintMultiFoot(){
+  const f=state.refs?.multiFoot;if(!f)return;
+  const reading=state.items.some(it=>!it.removed&&it.status==='reading');
+  f.plant.disabled=state.saving||reading;
+  f.plant.textContent=state.saving?T('pli_m_planting'):T('pli_m_plant');
+  f.msg.hidden=!state.error;f.msg.textContent=state.error||'';
+ }
+ function renderMulti(){
+  dropObservers();
+  const body=el('div','pliBody pliMulti');
+  body.append(el('h3','pliListTitle',T('pli_m_title')),el('p','pliSay',T('pli_m_hint')));
+  if(state.over){const over=el('p','pliSay',T('pli_m_over'));over.setAttribute('role','status');body.append(over)}
+  const items=el('div','plmItems');
+  for(const it of state.items){
+   if(it.removed)continue;
+   const card=el('div','plmItem'),headRow=el('div','plmHead');
+   const status=el('p','plmStatus');
+   const expand=button('plmSm',T('pli_m_expand'),()=>{if(state.saving)return;it.expanded=!it.expanded;paintItem(it)});
+   const remove=button('plmSm',T('pli_m_remove'),()=>{if(state.saving)return;it.removed=true;it.expanded=false;paintItem(it);paintMultiFoot()});
+   headRow.append(status,expand,remove);
+   const nameWrap=el('label','plmNameWrap');
+   const nameLab=el('span','pliFieldLabel',T('pli_nameLabel'));
+   const nameInput=el('input','pliName plmName');nameInput.type='text';nameInput.maxLength=60;nameInput.autocomplete='off';nameInput.placeholder=T('pli_namePlaceholder');
+   nameInput.oninput=()=>{it.nameTouched=true;it.name=nameInput.value;if(it.error)it.error='';if(state.error)state.error='';paintMultiFoot()};
+   nameInput.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')e.preventDefault()};
+   nameWrap.append(nameLab,nameInput);nameWrap.hidden=true;
+   const meta=el('p','plmMeta');
+   const err=el('p','pliMsg plmErr');err.hidden=true;
+   const extra=el('div','plmExtra');extra.hidden=true;
+   card.append(headRow,nameWrap,meta,err,extra);
+   items.append(card);
+   it.el=card;it.extraBuilt=false;it.rows=new Map();
+   it.refs={card,status,meta,say:err,expand,remove,nameWrap,nameInput,extra,allBox:null,count:null};
+  }
+  body.append(items);
+  const foot=el('div','pliFoot');
+  const msg=el('p','pliMsg');msg.id='plmMsg';msg.setAttribute('role','alert');msg.hidden=true;
+  const plant=button('pliPrimary',T('pli_m_plant'),()=>{if(!state.saving)void plantAll()});plant.id='plmPlant';
+  foot.append(msg,plant);
+  dialog.replaceChildren(head(T('pli_m_title')),body,foot);
+  state.refs={multiFoot:{plant,msg}};
+  for(const it of state.items)if(!it.removed)paintItem(it);
+  paintMultiFoot();
+  focusHead();
+ }
+ function renderMultiDone(){
+  dropObservers();
+  const body=el('div','pliBody pliCenter');
+  const ok=el('p','pliDoneTitle',T('pli_m_done',{n:state.planted.length}));ok.setAttribute('role','status');ok.tabIndex=-1;body.append(ok);
+  body.append(el('p','pliSay',T('pli_m_doneHint')));
+  if(state.planted.length){
+   const ul=el('ul','plmDoneList');
+   for(const p of state.planted)ul.append(el('li','',p.name));
+   body.append(ul);
+  }
+  const foot=el('div','pliFoot');
+  if(state.planted.length===1&&state.planted[0].key){
+   const p=state.planted[0];
+   foot.append(button('pliPrimary',T('pli_openTree'),()=>{state.busy=false;closeDialog();if(typeof Composer==='object'&&Composer?.shut)Composer.shut();LT.go('/tree?t='+encodeURIComponent(p.key))}));
+  }
+  foot.append(button('pliLine',T('close'),closeDialog));
+  dialog.replaceChildren(head(T('pli_m_title')),body,foot);focusHead();
+ }
+ async function plantOne(it){
+  const existing=it.existing;
+  let key=it.treeKey||'';
+  const name=cut(it.name.trim()||it.title||T('pli_defaultName'),60);
+  if(!name)throw new Error('no_name');
+  if(!it.treeName)it.treeName=name;
+  const chosen=it.videos.filter(v=>it.picked.has(v.id)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  if(!chosen.length)return;
+  for(let i=0;i<chosen.length;i+=LIMIT){
+   const slice=chosen.slice(i,i+LIMIT);
+   const chunk=slice.filter(v=>!existing.has(v.id)&&!it.addedIds.has('yt'+v.videoId));
+   for(const v of slice)if(!chunk.includes(v))it.picked.delete(v.id);
+   if(!chunk.length)continue;
+   const moments=chunk.map(momentOf);
+   if(!key){
+    const got=await account.save({name:it.treeName||name,moments});
+    key=String(got?.key||'');if(!key)throw new Error('no_key');
+    it.treeKey=key;
+   }else{
+    await account.add(key,moments);
+   }
+   for(const v of chunk){it.addedIds.add('yt'+v.videoId);it.addedVideos.push(v);it.picked.delete(v.id);existing.set(v.id,it.treeName||name)}
+   try{await repairMeta(key,chunk);it.metaDirty=false}catch(e){it.metaDirty=true;throw e}
+   try{await Store.load()}catch{}
+  }
+ }
+ async function plantAll(){
+  if(state.saving||state.view!=='multi')return;
+  if(!plantJobs().length){state.error=T('pli_m_needOne');paintMultiFoot();return}
+  state.saving=true;state.busy=true;state.error='';
+  for(const it of state.items)if(!it.removed)paintItem(it);
+  paintMultiFoot();
+  await storeReady();
+  refreshExisting();
+  const jobs=plantJobs();
+  for(const it of jobs){
+   if(it.removed)continue;
+   try{
+    if(it.metaDirty&&it.treeKey){await repairMeta(it.treeKey,it.addedVideos);it.metaDirty=false}
+    await plantOne(it);
+    if(it.treeKey&&!state.planted.some(p=>p.key===it.treeKey))state.planted.push({key:it.treeKey,name:it.treeName||it.name||it.title||T('pli_defaultName')});
+    it.planted=true;it.error='';
+   }catch(err){
+    try{await Store.load()}catch{}
+    refreshExisting();
+    if(it.treeKey){
+     const tree=treeOf(it.treeKey);
+     if(tree)for(const v of it.videos){const mk='yt'+v.videoId;if(tree.moments.some(m=>m.momentKey===mk||m.id===mk)){if(!it.addedIds.has(mk)){it.metaDirty=true;it.addedIds.add(mk);it.addedVideos.push(v);it.picked.delete(v.id)}}}
+     if(!state.planted.some(p=>p.key===it.treeKey))state.planted.push({key:it.treeKey,name:it.treeName||it.name||it.title||T('pli_defaultName')});
+    }
+    it.error=T('pli_m_saveFail');
+    const remaining=plantJobs().filter(x=>x!==it).length+1;
+    state.error=state.planted.length?T('pli_m_partial',{n:state.planted.length,m:remaining}):T('pli_m_saveFail');
+    state.saving=false;state.busy=false;state.view='multi';render();return;
+   }
+   paintItem(it);paintMultiFoot();
+  }
+  state.saving=false;state.busy=false;state.view='multiDone';render();
+ }
  function renderPreview(){
   dropObservers();
   const body=el('div','pliBody pliPreview');
@@ -372,6 +677,7 @@ const PlaylistImport=(()=>{
  async function storeReady(){try{await Store.ready();await Store.load()}catch{}}
  async function startList(raw,parsed){
   const order=++loadSeq;
+  multiSeq++;drawSeq++;dropObservers();
   state.address=raw;state.parsed=parsed;state.view='loading';state.error='';state.addedIds=new Set();state.lockedKey='';state.partial=false;state.metaDirty=false;state.undone=false;state.busy=false;state.target='';state.saveTotal=0;
   showDialog();render();
   let ok=false,data=null,status=0;
@@ -521,6 +827,7 @@ const PlaylistImport=(()=>{
 
  // ---------- 담기 칸 주소 알아보기 ----------
  function detect(parsed,raw){
+  multiSeq++;drawSeq++;dropObservers();
   if(!Store.nick){store.write(raw);if(!document.getElementById('join')?.open)LT.login();return}
   if(parsed.invalid){state.address=raw;state.parsed=parsed;state.view='fail';state.error=T('pli_badUrl');showDialog();render();return}
   if(dialog.open&&state.address===raw&&(state.view==='preview'||state.view==='loading'||state.view==='choice'))return;
@@ -528,39 +835,53 @@ const PlaylistImport=(()=>{
   if(parsed.watch){state.view='choice';showDialog();render();return}
   void startList(raw,parsed);
  }
+ function openInput(info){
+  if(!Store.nick){store.write(info.raw);if(!document.getElementById('join')?.open)LT.login();return}
+  if(info.kind==='multi'){startMulti(info);return}
+  detect(info.parsed,info.raw);
+ }
  function checkAddress(){
   if(bypass)return;const a=address();if(!a)return;
-  const raw=a.value.trim(),parsed=parseYoutube(raw);
-  if(!parsed)return;
+  const raw=a.value.trim(),info=parseInput(raw);
+  if(!info)return;
   if(raw===lastRaw&&dialog.open)return;
   lastRaw=raw;
-  if(!Store.nick){store.write(raw);if(!document.getElementById('join')?.open)LT.login();return}
-  detect(parsed,raw);
+  if(!Store.nick){store.write(info.raw);if(!document.getElementById('join')?.open)LT.login();return}
+  openInput(info);
  }
  document.addEventListener('input',e=>{
   if(bypass||e.target!==address())return;
-  const parsed=parseYoutube(address().value);if(!parsed)return;
+  if(!parseInput(address().value))return;
   e.stopImmediatePropagation();e.stopPropagation();
   clearTimeout(openTimer);openTimer=setTimeout(()=>{lastRaw='';checkAddress()},0);
  },true);
  document.addEventListener('keydown',e=>{
   if(bypass||e.target!==address()||e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
-  const parsed=parseYoutube(address().value);if(!parsed)return;
+  if(!parseInput(address().value))return;
   e.preventDefault();e.stopImmediatePropagation();e.stopPropagation();
   clearTimeout(openTimer);openTimer=setTimeout(()=>{lastRaw='';checkAddress()},0);
  },true);
  document.addEventListener('paste',e=>{
   if(bypass||e.target!==address())return;
-  setTimeout(()=>{const parsed=parseYoutube(address().value);if(!parsed||dialog.open)return;lastRaw='';checkAddress()},0);
+  let pasted='';
+  try{pasted=typeof e.clipboardData?.getData==='function'?e.clipboardData.getData('text/plain'):''}catch{}
+  if(pasted&&splitParts(pasted).length>1&&parseInput(pasted)){
+   e.preventDefault();
+   const a=address();a.value=pasted.trim().replace(/\s+/g,' ');
+   bypass=true;try{a.dispatchEvent(new Event('input',{bubbles:true}))}finally{bypass=false}
+   clearTimeout(openTimer);lastRaw='';openTimer=setTimeout(()=>checkAddress(),0);
+   return;
+  }
+  setTimeout(()=>{if(!parseInput(address().value)||dialog.open)return;lastRaw='';checkAddress()},0);
  },true);
  function restorePending(){
   if(!Store.nick)return;
   const raw=store.read();if(!raw)return;
-  const parsed=parseYoutube(raw);
-  if(!parsed){store.clear();return}
+  const info=parseInput(raw);
+  if(!info){store.clear();return}
   store.clear();
   if(typeof Composer==='object'&&!Composer.on)Composer.open();
-  setTimeout(()=>{const a=address();if(!a)return;a.value=raw;state=fresh();detect(parsed,raw)},40);
+  setTimeout(()=>{const a=address();if(!a)return;a.value=raw;state=fresh();openInput(info)},40);
  }
  dialog.addEventListener('cancel',e=>{if(state.busy){e.preventDefault();e.stopPropagation()}});
  dialog.addEventListener('close',()=>{if(!state.busy)clear()});

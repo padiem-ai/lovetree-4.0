@@ -21,13 +21,13 @@ async function start(t, { width = 1366, ...more } = {}) {
   const dev = await device(browser, server.origin, { width }), p = dev.p;
   await p.route('**/i.ytimg.com/**', r => r.abort());
   const playlistCalls = [];
-  const answer = async (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  const answer = async (route, body, status = 200, headers = {}) => route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
   const setPlaylist = handler => p.route('**/api/youtube/playlist**', async route => {
     const url = new URL(new URL(route.request().url()).searchParams.get('url') || '');
     const id = url.searchParams.get('list') || '';
     playlistCalls.push(id);
     const out = await handler(id, url, route);
-    return answer(route, out.body, out.status || 200);
+    return answer(route, out.body, out.status || 200, out.headers || {});
   });
   const up = async path => { await dev.go(path); await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!Store.nick, null, { timeout: 20000 }); };
   const openComposer = async () => { await p.locator('#menu [data-do=add]').click(); await p.locator('#composer').waitFor({ state: 'visible' }); };
@@ -432,6 +432,249 @@ test('#3193 손님: 가입 창으로 잇고 붙인 주소가 남는다', opt, as
   assert.match(await p.locator('#playlistImport').innerText(), /손님 목록/);
   assert.equal(called, 1);
   assert.deepEqual(g.errors, []);
+});
+
+const L1 = 'PLmulti000000000001', L2 = 'PLmulti000000000002', L3 = 'PLmulti000000000003';
+
+test('#3193 여러 주소 셋: 목록마다 트리 한 그루, [심기] 전에는 저장하지 않는다', opt, async (t) => {
+  const s = await start(t, { width: 1366 }), { p, dialog, server } = s;
+  await s.up('/v51/space');
+  const lists = { [L1]: { title: '목록 하나', items: [item(1), item(2)] }, [L2]: { title: '목록 둘', items: [item(11), item(12)] }, [L3]: { title: '목록 셋', items: [item(21), item(22)] } };
+  await s.setPlaylist(id => { const l = lists[id]; return { body: { playlistId: id, title: l.title, totalResults: l.items.length, skipped: 0, missing: 0, truncated: false, items: l.items } }; });
+  await s.openComposer();
+  await s.paste([plUrl(L1), plUrl(L2), plUrl(L3)].join(' '));
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().items.length === 3 && PlaylistImport.state().items.every(it => it.status === 'ok'), null, { timeout: 15000 });
+  assert.deepEqual(s.playlistCalls, [L1, L2, L3], '하나씩 차례로 읽는다');
+  const cards = dialog.locator('.plmItem');
+  assert.equal(await cards.count(), 3);
+  for (let i = 0; i < 3; i++) {
+    const card = cards.nth(i), title = lists[[L1, L2, L3][i]].title;
+    assert.match(await card.locator('.plmStatus').innerText(), new RegExp('^됨 · ' + title));
+    assert.match(await card.locator('.plmMeta').innerText(), /^영상 2개$/);
+    assert.equal(await card.locator('.plmName').inputValue(), title, '트리 이름은 목록 이름으로 채운다');
+  }
+  assert.equal(await dialog.locator('#plmPlant').innerText(), '심기');
+  assert.equal(await dialog.locator('#plmPlant').isDisabled(), false);
+  assert.equal(s.patches(), 0, '누르기 전에는 저장하지 않는다');
+  assert.equal((await server.workspace('subject-a'))?.doc?.trees?.length || 0, 0);
+  assert.deepEqual(await audit(p), []);
+  await cards.nth(0).locator('.plmName').fill('첫 트리');
+  await cards.nth(1).getByRole('button', { name: '영상 고르기' }).click();
+  assert.equal(await cards.nth(1).locator('.plmList .pliRow').count(), 2);
+  assert.equal(await cards.nth(1).locator('.pliCount').innerText(), '2개 고름');
+  assert.deepEqual(await audit(p), []);
+  await cards.nth(1).locator('.pliAll input').click();
+  assert.equal(await cards.nth(1).locator('.pliCount').innerText(), '0개 고름');
+  await cards.nth(1).locator('.pliAll input').click();
+  assert.equal(await cards.nth(1).locator('.pliCount').innerText(), '2개 고름');
+  await cards.nth(1).getByRole('button', { name: '접기' }).click();
+  await dialog.locator('#plmPlant').click();
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multiDone', null, { timeout: 30000 });
+  assert.match(await dialog.innerText(), /트리 3그루를 심었어요\./);
+  assert.match(await dialog.innerText(), /만든 트리는 모두 나만 보기예요/);
+  const trees = (await server.workspace('subject-a')).doc.trees;
+  assert.equal(trees.length, 3);
+  assert.deepEqual(trees.map(t => t.title).sort(), ['목록 둘', '목록 셋', '첫 트리'].sort());
+  for (const tr of trees) {
+    assert.equal(tr.moments.length, 2);
+    assert.equal(tr.moments.every(m => m.importedFrom === 'playlist'), true);
+    const vis = await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: tr.id });
+    assert.notEqual(vis?.visibility, 'public', '만든 트리는 나만 보기다');
+  }
+  assert.deepEqual(s.dev.errors, []);
+});
+
+test('#3193 여러 목록: 한 목록이 비공개여도 나머지는 읽고 심는다', opt, async (t) => {
+  const s = await start(t, { width: 768 }), { p, dialog, server } = s;
+  await s.up('/v51/space');
+  await s.setPlaylist(id => {
+    if (id === 'PLhidden000000000001') return { status: 404, body: { error: { code: 'youtube_playlist', message: 'x', details: { reason: 'not_found' } } } };
+    return { body: { playlistId: id, title: id === L1 ? '보이는 하나' : '보이는 둘', totalResults: 1, skipped: 0, missing: 0, truncated: false, items: [item(id === L1 ? 1 : 2)] } };
+  });
+  await s.openComposer();
+  await s.paste([plUrl(L1), plUrl('PLhidden000000000001'), plUrl(L2)].join(' '));
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().items.length === 3 && PlaylistImport.state().items.every(it => it.status !== 'reading'), null, { timeout: 15000 });
+  const cards = dialog.locator('.plmItem');
+  assert.match(await cards.nth(0).locator('.plmStatus').innerText(), /^됨/);
+  assert.match(await cards.nth(1).locator('.plmStatus').innerText(), /^비공개이거나 없음$/);
+  assert.match(await cards.nth(1).innerText(), /비공개이거나 없는 유튜브 재생목록이에요\. 비공개 목록이라면 유튜브에서 '일부 공개'로 바꾸면 돼요\./);
+  assert.equal(await cards.nth(1).locator('.plmName').isVisible(), false);
+  assert.match(await cards.nth(2).locator('.plmStatus').innerText(), /^됨/);
+  assert.deepEqual(s.playlistCalls, [L1, 'PLhidden000000000001', L2], '실패해도 다음 목록을 읽는다');
+  assert.equal(s.patches(), 0);
+  assert.deepEqual(await audit(p), []);
+  await dialog.locator('#plmPlant').click();
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multiDone', null, { timeout: 20000 });
+  assert.match(await dialog.innerText(), /트리 2그루를 심었어요\./);
+  const trees = (await server.workspace('subject-a')).doc.trees;
+  assert.equal(trees.length, 2);
+  assert.deepEqual(trees.map(t => t.title).sort(), ['보이는 둘', '보이는 하나'].sort());
+  assert.deepEqual(s.dev.errors, []);
+});
+
+test('#3193 여러 주소 스물한 개: 앞의 스무 개만 읽고 넘친다고 알린다', opt, async (t) => {
+  const s = await start(t, { width: 1366 }), { p, dialog } = s;
+  await s.up('/v51/space');
+  const ids = Array.from({ length: 21 }, (_, i) => 'PLmany' + String(i + 1).padStart(14, '0'));
+  await s.setPlaylist(id => ({ body: { playlistId: id, title: '목록 ' + id.slice(-2), totalResults: 1, skipped: 0, missing: 0, truncated: false, items: [item(1)] } }));
+  await s.openComposer();
+  await s.paste(ids.map(plUrl).join(' '));
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().items.length === 20 && PlaylistImport.state().items.every(it => it.status === 'ok'), null, { timeout: 30000 });
+  assert.equal(await dialog.locator('.plmItem').count(), 20, '스무 개까지만');
+  assert.match(await dialog.innerText(), /한 번에 스무 개까지 담을 수 있어요\. 앞의 스무 개만 불러올게요\./);
+  assert.deepEqual(s.playlistCalls, ids.slice(0, 20), '스무 개만 차례로 읽는다');
+  assert.equal(s.patches(), 0);
+  assert.deepEqual(await audit(p), []);
+});
+
+test('#3193 같은 주소를 두 번 붙여도 목록 하나로 센다', opt, async (t) => {
+  const s = await start(t, { width: 1366 }), { p, dialog, server } = s;
+  await s.up('/v51/space');
+  await s.setPlaylist(id => ({ body: { playlistId: id, title: id === L1 ? '같은 목록 하나' : '다른 목록 둘', totalResults: 1, skipped: 0, missing: 0, truncated: false, items: [item(id === L1 ? 1 : 2)] } }));
+  await s.openComposer();
+  await s.paste([plUrl(L1), plUrl(L1), plUrl(L2)].join(' '));
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().items.length === 2 && PlaylistImport.state().items.every(it => it.status === 'ok'), null, { timeout: 15000 });
+  assert.equal(await dialog.locator('.plmItem').count(), 2, '같은 주소는 한 번만 센다');
+  assert.deepEqual(s.playlistCalls, [L1, L2], '같은 주소는 한 번만 부른다');
+  await dialog.locator('#plmPlant').click();
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multiDone', null, { timeout: 20000 });
+  const trees = (await server.workspace('subject-a')).doc.trees;
+  assert.equal(trees.length, 2);
+  assert.deepEqual(trees.map(t => t.title).sort(), ['같은 목록 하나', '다른 목록 둘'].sort());
+});
+
+test('#3193 여러 목록: 목록을 빼거나 펼쳐 영상을 고른다', opt, async (t) => {
+  const s = await start(t, { width: 390 }), { p, dialog, server } = s;
+  await s.up('/v51/space');
+  await s.setPlaylist(id => {
+    const n = id === L1 ? 1 : id === L2 ? 2 : 3;
+    const items = n === 2 ? [item(21), item(22)] : [item(n * 10 + 1)];
+    return { body: { playlistId: id, title: '고를 목록 ' + n, totalResults: items.length, skipped: 0, missing: 0, truncated: false, items } };
+  });
+  await s.openComposer();
+  await s.paste([plUrl(L1), plUrl(L2), plUrl(L3)].join(' '));
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().items.length === 3 && PlaylistImport.state().items.every(it => it.status === 'ok'), null, { timeout: 15000 });
+  const cards = dialog.locator('.plmItem');
+  await cards.nth(1).getByRole('button', { name: '영상 고르기' }).click();
+  assert.equal(await cards.nth(1).locator('.plmList .pliRow').count(), 2);
+  await cards.nth(1).locator('.plmList .pliRow input').first().click();
+  assert.equal(await cards.nth(1).locator('.pliCount').innerText(), '1개 고름');
+  assert.deepEqual(await audit(p), []);
+  await cards.nth(2).getByRole('button', { name: '빼기' }).click();
+  assert.equal(await cards.nth(2).isVisible(), false, '뺀 목록은 감춘다');
+  assert.equal(await dialog.locator('#plmPlant').isDisabled(), false);
+  await dialog.locator('#plmPlant').click();
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multiDone', null, { timeout: 20000 });
+  assert.match(await dialog.innerText(), /트리 2그루를 심었어요\./);
+  const trees = (await server.workspace('subject-a')).doc.trees;
+  assert.equal(trees.length, 2);
+  assert.equal(trees.find(t => t.title === '고를 목록 2').moments.length, 1, '펼쳐서 끈 영상은 담지 않는다');
+  assert.equal(trees.find(t => t.title === '고를 목록 3'), undefined);
+});
+
+test('#3193 여러 목록: 429를 받으면 서버가 알려 준 시간만큼 기다렸다 이어 간다', opt, async (t) => {
+  let throttled = 0;
+  const s = await start(t, { width: 1366 }), { p, dialog } = s;
+  await s.up('/v51/space');
+  await s.setPlaylist(id => {
+    if (id === L2 && throttled === 0) {
+      throttled += 1;
+      return { status: 429, headers: { 'retry-after': '1' }, body: { error: { code: 'rate_limited', message: '잠시 뒤 다시 시도해 주세요.' } } };
+    }
+    return { body: { playlistId: id, title: id === L1 ? '먼저 읽는 목록' : '기다린 뒤 목록', totalResults: 1, skipped: 0, missing: 0, truncated: false, items: [item(id === L1 ? 1 : 2)] } };
+  });
+  await s.openComposer();
+  await s.paste([plUrl(L1), plUrl(L2)].join(' '));
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().items.some(it => it.wait === 1), null, { timeout: 10000 });
+  const card = dialog.locator('.plmItem').nth(1);
+  assert.match(await card.locator('.plmStatus').innerText(), /1초 기다렸다 이어 가요/);
+  assert.equal(await card.locator('.plmMeta').innerText(), plUrl(L2), '기다리는 동안 목록 주소를 보여 준다');
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().items.length === 2 && PlaylistImport.state().items.every(it => it.status === 'ok'), null, { timeout: 10000 });
+  assert.deepEqual(s.playlistCalls, [L1, L2, L2], '기다린 뒤 같은 목록을 다시 읽는다');
+  assert.deepEqual(s.dev.errors, []);
+});
+
+test('#3193 여러 목록 중간 저장 실패: 된 트리는 두고 나머지만 다시 심는다', opt, async (t) => {
+  let failAt = 3, patchCount = 0;
+  const s = await start(t, { width: 1366, fail: (path, method) => { if (path === '/api/workspace' && method === 'PATCH') { patchCount += 1; if (patchCount === failAt) return 500; } return 0; } }), { p, dialog, server } = s;
+  await s.up('/v51/space');
+  await s.setPlaylist(id => ({ body: { playlistId: id, title: id === L1 ? '먼저 심은 트리' : '나중에 심은 트리', totalResults: 1, skipped: 0, missing: 0, truncated: false, items: [item(id === L1 ? 1 : 2)] } }));
+  await s.openComposer();
+  await s.paste([plUrl(L1), plUrl(L2)].join(' '));
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().items.length === 2 && PlaylistImport.state().items.every(it => it.status === 'ok'), null, { timeout: 15000 });
+  await dialog.locator('#plmPlant').click();
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().error !== '', null, { timeout: 20000 });
+  assert.match(await dialog.locator('#plmMsg').innerText(), /트리 1그루를 심었어요\. 1개 목록은 아직 심지 못했어요\./);
+  let trees = (await server.workspace('subject-a')).doc.trees;
+  assert.equal(trees.length, 1, '된 트리는 그대로 둔다');
+  assert.equal(trees[0].title, '먼저 심은 트리');
+  assert.equal(trees[0].moments.length, 1);
+  assert.match(await dialog.locator('.plmItem').nth(1).innerText(), /심지 못했어요\. 잠시 뒤 다시 해 주세요\./);
+  failAt = -1;
+  await dialog.locator('#plmPlant').click();
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multiDone', null, { timeout: 20000 });
+  assert.match(await dialog.innerText(), /트리 2그루를 심었어요\./);
+  trees = (await server.workspace('subject-a')).doc.trees;
+  assert.equal(trees.length, 2, '다시 해도 새 트리를 겹쳐 만들지 않는다');
+  assert.deepEqual(trees.map(t => t.title).sort(), ['나중에 심은 트리', '먼저 심은 트리'].sort());
+  assert.equal(trees.every(t => t.moments.length === 1), true);
+  assert.deepEqual(s.dev.errors, []);
+});
+
+test('#3193 여러 목록 손님: 붙인 주소가 모두 남고 돌아오면 모두 이어 읽는다', opt, async (t) => {
+  const server = await startV5Server({ root: SITE, people: [] }), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const g = await page(browser, server.origin, { width: 390, lang: 'ko' }), p = g.p;
+  await p.route('**/i.ytimg.com/**', r => r.abort());
+  const called = [];
+  await p.route('**/api/youtube/playlist**', r => {
+    const u = new URL(new URL(r.request().url()).searchParams.get('url') || '');
+    const id = u.searchParams.get('list') || '';
+    called.push(id);
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ playlistId: id, title: id === L1 ? '손님 하나' : '손님 둘', totalResults: 1, skipped: 0, missing: 0, truncated: false, items: [item(id === L1 ? 1 : 2)] }) });
+  });
+  await g.go('/v51/');
+  await p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === '', null, { timeout: 20000 });
+  await p.locator('#menu [data-do=add]').click(); await p.locator('#composer').waitFor({ state: 'visible' });
+  const raw = [plUrl(L1), plUrl(L2)].join(' ');
+  await p.locator('#address').fill(raw);
+  await p.locator('#join[open]').waitFor({ timeout: 10000 });
+  assert.equal(await p.locator('#address').inputValue(), raw, '붙인 주소가 모두 남는다');
+  assert.equal(await p.locator('#playlistImport').evaluate(d => d.open), false, '손님은 목록 창을 열지 않고 가입부터');
+  assert.equal(called.length, 0, '손님은 미리보기를 부르지 않는다');
+  assert.equal(await p.evaluate(() => sessionStorage.getItem('lt51.playlistPending')), raw);
+  await p.locator('#join .pliX, #join .x').first().click().catch(() => {});
+  if (await p.locator('#join').evaluate(d => d.open)) await p.locator('#join [data-shut]').click();
+  await p.waitForTimeout(80);
+  assert.equal(await p.locator('#address').inputValue(), raw, '가입 창을 닫아도 붙인 주소는 남는다');
+  await p.goto(server.origin + '/auth/login?next=%2Fv51%2F', { waitUntil: 'load' });
+  await p.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && !!Store.nick, null, { timeout: 20000 });
+  await p.locator('#playlistImport[open]').waitFor({ timeout: 10000 });
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().items.length === 2 && PlaylistImport.state().items.every(it => it.status === 'ok'), null, { timeout: 15000 });
+  assert.equal(await p.locator('#address').inputValue(), raw);
+  assert.match(await p.locator('#playlistImport').innerText(), /손님 하나/);
+  assert.match(await p.locator('#playlistImport').innerText(), /손님 둘/);
+  assert.deepEqual(called, [L1, L2]);
+  assert.deepEqual(g.errors, []);
+});
+
+test('#3193 줄바꿈으로 붙인 여러 주소도 목록마다 카드로 연다', opt, async (t) => {
+  const s = await start(t, { width: 1366 }), { p, dialog } = s;
+  await s.up('/v51/space');
+  await s.setPlaylist(id => ({ body: { playlistId: id, title: id === L1 ? '줄 목록 하나' : '줄 목록 둘', totalResults: 1, skipped: 0, missing: 0, truncated: false, items: [item(id === L1 ? 1 : 2)] } }));
+  await s.openComposer();
+  const raw = [plUrl(L1), plUrl(L2)].join('\n');
+  await p.evaluate((text) => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', text);
+    const ev = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'clipboardData', { value: dt });
+    document.getElementById('address').dispatchEvent(ev);
+  }, raw);
+  await p.waitForFunction(() => PlaylistImport.state().view === 'multi' && PlaylistImport.state().items.length === 2 && PlaylistImport.state().items.every(it => it.status === 'ok'), null, { timeout: 15000 });
+  assert.equal(await dialog.locator('.plmItem').count(), 2);
+  assert.equal(await p.locator('#address').inputValue(), [plUrl(L1), plUrl(L2)].join(' '), '줄바꿈은 빈칸으로 바꿔 담기 칸에 남긴다');
+  assert.deepEqual(s.playlistCalls, [L1, L2]);
 });
 
 for (const width of [390, 1366]) {
