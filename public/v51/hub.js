@@ -85,8 +85,9 @@ export function resume() {
 
 // ---------- 순간 찾기: 내 순간 · 추천 트리 · 공개 순간 ----------
 // 낱말이 둘 이상이면 둘은 맞아야 한다(loose 면 하나도 된다). 못 읽은 것(failed)과 없는 것을 가른다. 서버로 가는 것은 sent 의 낱말뿐이다.
+const longs = (q) => { const l = q.words.filter((w) => w.who || w.alt[0].length > 1); return l.length ? { ...q, words: l } : q; };      // 한 글자 낱말(눈 · 비)은 다른 낱말이 없을 때만 본다
 async function find(all, { loose = false, heart = false, skip = '', sent = null } = {}) {
-  const long = all.words.filter((w) => w.who || w.alt[0].length > 1), q = long.length ? { ...all, words: long } : all;      // 한 글자 낱말(눈 · 비)은 다른 낱말이 없을 때만 본다
+  const q = longs(all);
   const words = sent || [...new Set(q.words.map((w) => String(w.alt[0] || '').trim()).filter(Boolean))].slice(0, 8); let far = [], failed = false;
   const near = [...own(), ...(await shelf())];
   if (words.length) { try { far = (await Limo51.openRows(words)) || []; } catch { failed = true; } }
@@ -143,7 +144,7 @@ export function look() {
 // 보기로 내놓는 말은 정말 찾아지는 것만
 async function words() {
   const like = likes()[0], p = like ? call(like) : call('yeosang'), rows = [...own(), ...(await shelf())], ok = [];
-  for (const w of [T('hb_try0', { x: p }), ...T('hb_tries').split('|')]) { const q = Limo51.split(w); if (q.words.length && Limo51.rank(q, rows).some((r) => r.hit >= Math.min(2, q.words.length))) ok.push(w); if (ok.length > 2) break; }
+  for (const w of [T('hb_try0', { x: p }), ...T('hb_tries').split('|')]) { const q = longs(Limo51.split(w)); if (q.words.length && Limo51.rank(q, rows).some((r) => r.hit >= Math.min(2, q.words.length) || r.n >= 12)) ok.push(w); if (ok.length > 2) break; }
   api.put(T('hb_find'), T('hb_findHow'), [], ok.map((w) => ['“' + w + '”', () => api.say(w)])); api.write();
 }
 
@@ -165,7 +166,7 @@ export async function news() {
 
 // ---------- 적은 말에 답하기: 세기 · 쓰는 법 · 순간 찾기. 지어내지 않는다 ----------
 // miss: 여기서는 답할 수 없다 — AI 가 켜져 있으면 AI 에게 넘긴다.
-const WAY = [[/북마크/, 'useBring'], [/놀이|게임|월드컵|퀴즈/, 'usePlay'], [/차단|신고/, 'useSafe'], [/공유|보내/, 'useShare'], [/느낌|감정|메모/, 'useFeel'], [/순서|차례|전체 ?보기|모양/, 'useSee'], [/담|추가|넣|올리|저장/, 'useSave']];
+const WAY = [[/북마크/, 'al_bring'], [/놀이|게임|월드컵|퀴즈/, 'al_play'], [/차단|신고/, 'al_safe'], [/공유|보내/, 'al_share'], [/느낌|감정|메모/, 'useFeel'], [/순서|차례|전체 ?보기|모양/, 'useSee'], [/담|추가|넣|올리|저장/, 'useSave']];
 const MORE = [[/지우|삭제|없애/, 'ak_q_del'], [/되돌|취소|실수/, 'ak_q_undo'], [/어둡|밝|테마|배경/, 'ak_q_light'], [/공개|비공개|나만/, 'ak_q_open'], [/팔로/, 'ak_q_follow'], [/안 ?(나와|나오|보여|틀|재생)|까맣|까만/, 'ak_q_black']];
 const steps = (k) => word(k).split('|').map((s, i) => (i + 1) + '. ' + s).join('\n'), day = (ms) => new Date(ms).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
 const deep = (s) => /(분석|요약|정리)해|글로 ?써|편지.*써|이야기.*(써|지어)|설명해|비교해|왜 ?(좋아|빠)/.test(s) || s.length > 80;
@@ -173,7 +174,7 @@ const howTo = () => [T('howTo'), () => Mine.open('use')];
 function guide(s) {
   const flat = s.replace(/ /g, ''); for (const id of Object.keys(SHAPES)) { const n = SHAPES[id]?.name, k = 'pal_' + id; if (n && n.length > 1 && flat.includes(n.replace(/ /g, '')) && word(k) && word(k) !== k) return { content: T('al_shape', { x: n }) + '\n' + steps(k) }; }
   const m = MORE.find(([r]) => r.test(s)); if (m) return { content: word(m[1]) };
-  const w = WAY.find(([r]) => r.test(s)); return w ? { content: '**' + (w[1] === 'usePlay' ? T('plays') : word(w[1] + 'T')) + '**\n' + steps(w[1]), acts: [howTo()] } : null;
+  const w = WAY.find(([r]) => r.test(s)); return w ? { content: '**' + word(w[1] + 'T') + '**\n' + steps(w[1]), acts: [howTo()] } : null;
 }
 // 가져오는 길. 찾던 말에서 '찾아 줘' 같은 부탁은 빼고 유튜브에 넘긴다. 유튜브는 새 창에서 사람이 찾는다.
 const bring = (s) => [[T('findOnYoutube'), () => window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(s.replace(/(좀 )?(찾아|보여|틀어|모아) ?(줘|주세요|줄래)?[.!?]*$/, '').trim() || s), '_blank', 'noopener')], [T('al_list'), () => (Store.nick ? PlaylistImport.open() : LT.login())]];
@@ -212,7 +213,7 @@ export function wants(text, making) {
   if (making || asked(text)) { makeIt(text); return true; }
   return false;
 }
-export function forget() { looking = false; }
+export function forget() { looking = false; document.querySelector('dialog#gather[open]')?.close(); }
 
 // ---------- 첫 화면 ----------
 const CARDS = [['find', words, 'glasses'], ['feel', feels, 'heart'], ['same', same, 'rewind'], ['today', today, 'wave'], ['pitch', pitch, 'laugh'], ['look', look, 'phones']];

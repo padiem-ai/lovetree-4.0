@@ -116,7 +116,8 @@ function confirmWho() {
   asking ??= (async () => {
     const g = gen, id = await readWho();
     if (g !== gen || id === null) return false;
-    if (!id || (who && id !== who)) { gone(!!id); if (!id && Store.nick) LT.login(); return false; }
+    const page = Store.nick && typeof ServerApi === 'object' ? ServerApi.subject?.() || '' : '';      // 이 화면이 읽은 회원과도 견준다
+    if (!id || (who && id !== who) || (page && id !== page)) { gone(!!id); if (!id && Store.nick) LT.login(); return false; }
     if (!who) { who = id; if (on && !now?.turns.length && !view) draw(); }
     return true;
   })().finally(() => { asking = null; });
