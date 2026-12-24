@@ -183,18 +183,20 @@ async function feedOf(pathname, { count = 12, old = false, busy = false, gone = 
   return { b, asked, got, times: (name) => asked.filter((x) => x === name).length };
 }
 
-test('#3135 5.1 의 둘러보기는 공개 순간과 마음 수를 한 번씩만 묻고, /v5/ 는 전처럼 하나씩 묻는다. 받는 자료는 같다', async () => {
+// #3213: 5.1 은 가로 순간도 받으므로 세로인지를 가르고(쇼츠 주소나 세로 그림일 때만 세로) 담은 때를 더한다. 그 두 칸 말고는 같다.
+const as51 = (got) => ({ ...got, trees: got.trees.map((t) => ({ ...t, moments: t.moments.map((m) => ({ ...m, at: 0, vertical: false })) })) });
+test('#3135 5.1 의 둘러보기는 공개 순간과 마음 수를 한 번씩만 묻고, /v5/ 는 전처럼 하나씩 묻는다. 받는 자료는 두 칸 말고 같다', async () => {
   const five = await feedOf('/v5/trees', { gone: [idOf(3)] }), next = await feedOf('/v51/trees', { gone: [idOf(3)] });
   assert.equal(five.times('/api/public/moments?one'), 12);
   assert.equal(five.asked.filter((x) => /shares\/.*\/moments$/.test(x)).length, 11);
   assert.deepEqual(next.asked, ['/api/community/people', '/api/public/moments', '/api/public/moments?12', '/api/community/moment-stats?11']);
-  assert.deepEqual(next.got, five.got);
+  assert.deepEqual(next.got, as51(five.got));
   assert.equal(next.got.trees.length, 11, '볼 수 없는 트리는 빠진다');
   assert.equal(next.got.trees[4].moments[0].likes, 6);
 });
 
 test('#3135 한 번에 묻는 길이 없는 서버면 하나씩 묻고, 그 뒤로는 다시 시도하지 않는다', async () => {
-  const want = (await feedOf('/v5/trees')).got, { b, asked, got, times } = await feedOf('/v51/trees', { old: true });
+  const want = as51((await feedOf('/v5/trees')).got), { b, asked, got, times } = await feedOf('/v51/trees', { old: true });
   assert.deepEqual(got, want);
   assert.equal(times('/api/public/moments?one'), 12);
   asked.length = 0;
