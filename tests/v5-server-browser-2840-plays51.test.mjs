@@ -81,6 +81,16 @@ test('#3213 전에 만든 놀이 결과와 놀이 주소가 그대로 열리고,
     await dev.go('/v51/tree?t=' + key); await until(p, (id) => TreePage.tree?.play?.id === id, play.id); assert.match(await p.locator('#treeOutcome').textContent(), new RegExp(play.result.slice(0, 5)));
     await p.locator('#treeAgain').click(); await until(p, () => Arcade.on); if (count) { await board(p).locator('.host .sc').waitFor(); assert.match(await board(p).locator('.count').innerText(), count); } else assert.equal(await board(p).locator('.yearRow').count(), 3, '해가 빠진 순간은 먼저 고른다');
   }
+  // 768 과 낮은 화면: 단추 줄이 [같이 하기]와 놀이 이름을 덮지 않는다
+  await dev.go('/v51/door?play=relay'); await board(p).locator('.sc-film iframe').waitFor();
+  for (const [width, height] of [[768, 1024], [844, 390], [740, 360]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(80); assert.deepEqual(await p.evaluate(() => { const r = document.getElementById('arcade').shadowRoot; return ['.backTo', '.guide', '#dialogTitle', '.count'].filter((s) => { const q = r.querySelector(s).getBoundingClientRect(); return [q.left + 3, q.left + q.width / 2, q.right - 3].some((x) => !r.elementFromPoint(x, q.top + q.height / 2)?.closest(s)); }); }), [], '머리줄 ' + width); assert.equal((await look(p)).small, false, '재생기 ' + width); }
+  // 함께 키우는 트리: 앞사람의 글은 실제 러비의 것이 아니므로 장면마다 '러브트리 추천'이라고 밝힌다(#3063). 다른 글이나 재생기를 덮지 않는다
+  await dev.go('/v51/door?play=relay'); await board(p).locator('.sc-film iframe').waitFor();
+  for (const at of [1, 2]) {
+    await until(p, (at) => document.getElementById('arcade').shadowRoot.querySelector('.bar .count')?.textContent === at + ' / 6', at);
+    for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(80); assert.deepEqual(await look(p), CLEAN, 'relay ' + width); const tag = board(p).locator('.sc-line .byPick'); assert.equal(await tag.innerText(), '러브트리 추천'); assert.deepEqual(await tag.evaluate((e) => { const a = e.getBoundingClientRect(), hit = (q) => { const b = q.getBoundingClientRect(); return b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }; return [parseFloat(getComputedStyle(e).fontSize) >= 12, a.left >= 0 && a.right <= innerWidth && a.bottom <= innerHeight, [...e.getRootNode().querySelectorAll('.sc-film,.sc-bud,.stRule,.answers button,.chip')].filter(hit).map((q) => q.className)]; }), [true, true, []], 'relay ' + width); }
+    if (at < 2) await board(p).locator('.answers .main').click();
+  }
   for (const id of GAMES.concat('whothis', 'relay')) { await dev.go('/v51/door?play=' + id); await until(p, () => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] #dialogTitle')); }
   assert.deepEqual(dev.errors, []);
 });

@@ -286,6 +286,8 @@ function renderRound(r){
   if(cus&&n>1&&id==='stop')tail='<div class="custom-rail">'+rows.map((m,i)=>'<button data-option="'+i+'" aria-pressed="'+(i===at)+'">'+(i+1)+'</button>').join('')+'</div>';
  r.skip=()=>allMissed(r)?hooks.next?.(r):last?id==='past'?$('.answers button:last-child')?.click():finish(r,ending()):(r.at++,renderRound(r));
  const sc=stage(r,{m,at:spot,label,say,tail,answers:options.map((s,i)=>'<button data-answer="'+i+'"'+(i===(main<0?options.length-1:main)?' class="main"':'')+'>'+esc(s)+'</button>').join('')}),art=sc.prop();autoGuide(id,r);
+ // #3063: 정해 둔 판의 앞사람 글은 실제 러비가 남긴 것이 아니다 — 글 바로 아래에 작게 밝힌다.
+ if(id==='relay'&&!r.custom&&!r.incoming)$('.sc-line p')?.insertAdjacentHTML('beforeend','<small class="byPick">'+esc(T('lovetreePick'))+'</small>');
  if(AUTO.includes(id)){
   const mark=scene,typing=()=>{const t=$('#panel input[type=text]');return t&&(t.value.trim()||root.activeElement===t)};
   hook={end(){if(scene!==mark)return;sc.tick(1,m.end);if(last)setTimeout(()=>{if(scene===mark)sc.over()},0);else if(!typing())setTimeout(()=>{if(scene===mark){guard.auto();$('.answers button:last-child').click()}},260)}}

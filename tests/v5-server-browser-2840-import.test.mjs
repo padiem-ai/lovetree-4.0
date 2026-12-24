@@ -21,6 +21,7 @@ for (const width of [360, 390, 1366]) test('#3094 5.1 북마크 가져오기 ' +
     const step = async (where) => assert.deepEqual([...await bringAudit(p), ...await p.evaluate(() => [...document.querySelectorAll('#bring button')].filter((b) => b.getClientRects().length && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 2)).map((b) => 'clip ' + b.className + ' ' + b.textContent.slice(0, 20)))], [], width + ' ' + lang + ' ' + turn + ' ' + where);
     await go('/v51/space?lang=' + lang);
     await p.waitForFunction((l) => Store.nick && Lang.now === l && !document.getElementById('space').hidden, lang);
+    await p.locator('#spMore').click();
     const head = await p.evaluate(() => { const b = document.getElementById('bringGo').getBoundingClientRect(), s = document.getElementById('space'); return [b.height >= 44, b.left < 0 || b.right > innerWidth, s.scrollWidth > s.clientWidth + 1]; });
     assert.deepEqual(head, [true, false, false], lang + ' ' + turn);
     await p.locator('#bringGo').click(); await step('파일 고르기');
@@ -52,10 +53,9 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
     const dev = await device(browser, server.origin, { width, as }), { p } = dev;
     await dev.go('/v51/');
     await p.waitForFunction(() => document.documentElement.classList.contains('up') && !!Store.nick, null, { timeout: 20000 });
-    // 빈 [내 영상]: 펼칠 순간이 없으니 [순간 전부] 대신 바로 담는 단추가 있다.
-    await p.locator('#homeMode [data-view=mine]').click();
-    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#personalVideos button')].filter((b) => b.checkVisibility()).map((b) => b.textContent)), ['담기'], width + ': 빈 내 영상');
-    await p.locator('#personalVideos .yes').click();
+    // 트리가 없는 홈: 맨 위의 칸에 바로 담는 단추가 있다.
+    assert.deepEqual(await p.locator('#startCard button').allTextContents(), ['+ 담기'], width + ': 담기 칸');
+    await p.locator('#startCard .yes').click();
     // 유튜브가 아닌 글: 치는 동안에는 말하지 않고 Enter 로 넘기면 까닭을 말한다. 맞는 주소로 바꾸면 사라진다.
     const why = () => p.evaluate(() => (document.getElementById('videoError').checkVisibility() ? document.getElementById('videoWhy').textContent : ''));
     await p.locator('#address').fill('https://example.com/abc');
