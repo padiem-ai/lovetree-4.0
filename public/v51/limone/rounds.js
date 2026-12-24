@@ -58,7 +58,7 @@ export function rounds(k){
   function match(play,again=false){
    playing=play;const two=[round[pair*2],round[pair*2+1]],i=two[play],year=r.rows[i].y||r.rows[i].year;
    if(again)r.rows[i]={...r.rows[i],momentKey:newKey()};
-   stage(r,{m:r.rows[i],at:i,fixed:true,label:(round.length===2?T('final'):T('roundOf',round.length)+' '+(pair+1)+' / '+round.length/2)+(year?' · '+T('yearN',year):''),say:name(i),answers:two.map((x,j)=>'<button class="rival'+(j===play?' on':'')+'" data-pick="'+j+'">'+k.photo(r.rows[x])+'<b>'+esc(name(x))+'</b></button>').join('<em>VS</em>')});
+   stage(r,{m:r.rows[i],at:i,fixed:true,label:round.length===2?T('final'):T('roundOf',round.length)+' '+(pair+1)+' / '+round.length/2+(year?' · '+T('yearN',year):''),say:name(i),answers:two.map((x,j)=>'<button class="rival'+(j===play?' on':'')+'" data-pick="'+j+'">'+k.photo(r.rows[x])+'<b>'+esc(name(x))+'</b></button>').join('<em>VS</em>')});
    k.autoGuide(r.id,r);
    const live=alive();k.hook={end(){if(live()&&!play)match(1)}};
    // 대진표의 두 얼굴을 눌러도 같은 뜻이다. 지금 겨루지 않는 얼굴은 흐리다.
