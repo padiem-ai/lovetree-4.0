@@ -20,5 +20,5 @@
 /* #3063 M4a-2(#3036): 폰 작은 판의 마인드맵 카드는 39px 높이까지 줄어든다 — 위아래 3px 씩 누름 칸을 넓혀 44px 를 지킨다(카드 사이는 5px 이상 떨어져 있다). */
 .leafy .node{position:relative}.leafy .node::after{content:"";position:absolute;inset:-3px 0}
 .mmap .bud{position:absolute}.mmap .bud::after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}
-/* #3063 묶음 3: 초점 테두리는 화면 밝기에 맞춘 색(calm.css 의 --ring)을 쓴다. */
-:focus-visible,.leafy .node:focus-visible{outline-color:var(--ring,#70a0ff)}
+/* #3063 묶음 3: 초점 테두리는 화면 밝기에 맞춘 색(calm.css 의 --focus)을 쓴다. */
+:focus-visible,.leafy .node:focus-visible{outline-color:var(--focus,#70a0ff)}

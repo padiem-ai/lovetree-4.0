@@ -48,20 +48,24 @@
 <link rel="stylesheet" href="/v51/agree.css">
 <link rel="stylesheet" href="/v51/findadd.css">
 <link rel="stylesheet" href="/v51/tiktok.css">
+<link rel="stylesheet" href="/v51/find.css">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
-<script>(()=>{ // #3000·#3031 언어: 주소 ?lang= → 이 탭 세션 → 고른 것(v5 저장 → 4.1 저장) → 브라우저(ko* 면 ko, 그 밖은 en).
+
+</head>
+<body class="site" data-mode="idle">
+<!-- 불러오는 화면(디자인 v7.12): 스크립트를 받기 전부터 보이게 언어와 캐릭터 파일보다 앞에 둔다. 대문이나 홈이 열리면 calm.css 가 숨긴다 -->
+<div id="boot" role="status"><img src="/v5/lemon/wave.png" alt=""><b data-t="boot51_wait">불러오는 중이에요</b></div>
+<!-- #3000·#3031 언어: 주소 ?lang= → 이 탭 세션 → 고른 것(v5 저장 → 4.1 저장) → 브라우저(ko* 면 ko, 그 밖은 en).
+  고른 언어에 아직 없는 문구는 en → ko 순으로 대신 쓴다(새 문구는 먼저 한국어에만 들어온다). 그 글은 LT_LANG_FALLBACK 에 남긴다. -->
+<script>(()=>{
   const five=['ko','en','ja','es','pt','th'],known=v=>{v=String(v||'').slice(0,2).toLowerCase();return five.includes(v)?v:''},ask=known(new URLSearchParams(location.search).get('lang'));let on='';
   try{if(ask)sessionStorage.setItem('lt72.lang',ask);on=ask||known(sessionStorage.getItem('lt72.lang'))||known(localStorage.getItem('lt72.lang'))||known(localStorage.getItem('lt41.lang'))}catch{on=ask}
   on=on||((String((navigator.languages&&navigator.languages[0])||navigator.language||'').slice(0,2).toLowerCase()==='ko')?'ko':'en');document.documentElement.lang=on==='pt'?'pt-BR':on;
-  // 고른 언어에 아직 없는 문구는 en → ko 순으로 대신 쓴다(새 문구는 먼저 한국어에만 들어온다). 그 글은 LT_LANG_FALLBACK 에 남긴다.
   const one=k=>"<script src='/v5/limone/lang/"+k+".js'><\/script><script>__ltLang['"+k+"']=globalThis.LANG<\/script>";
   document.write("<script>globalThis.__ltLang={}<\/script>"+one(on)+(on==='en'?'':one('en'))+(on==='ko'?'':one('ko'))+
     "<script>(()=>{const m=globalThis.__ltLang;globalThis.LANG=m['"+on+"'];globalThis.LT_LANG_FALLBACK={en:m.en||m['"+on+"'],ko:m.ko||m['"+on+"']};try{delete globalThis.__ltLang}catch{}})()<\/script>")
 })()</script>
 <script src="/v5/brand.js"></script>
-
-</head>
-<body class="site" data-mode="idle">
 
 <!-- 대문(limone/door.js)과 놀이판(limone/arcade.js): 제 안에서만 쓰는 모양이 있어 따로 싸여 있다 -->
 <div id="door" hidden></div>
@@ -72,7 +76,7 @@
   <!-- 머리줄: 어느 화면에서나 같은 자리. 로고 그림은 brand.js 가 일곱 친구 중 하나로 바꾼다 -->
   <header id="homeTop"><div class="logo"><button id="brandToggle" type="button" aria-controls="brandChoices" aria-expanded="false"><img src="/v5/limone/assets/mark.svg" alt=""></button><a href="/v51/" data-do="top">LoveTree</a></div>
     <nav id="menu" data-tl="menu"><button data-do="top"><i></i><span data-t="home">홈</span></button><button data-do="browse"><i></i><span data-t="menuBrowse">순간</span></button><button data-do="trees"><i></i><span data-t="trees">트리</span></button><button data-do="games"><i></i><span data-t="plays">놀이</span></button><button data-do="lovees"><i></i><span data-t="menuLovees">러비</span></button><button data-do="rank"><i></i><span data-t="ranking">순위</span></button><button data-do="add" class="add"><i></i><span data-t="save">담기</span></button><button data-do="space"><i></i><span data-t="menuSpace">나의 공간</span></button></nav>
-    <button id="langGo" class="round" data-lang-go data-tl="language" aria-haspopup="true" aria-controls="langPop"></button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button class="round" data-do="light" data-tl="light"></button><button class="line small" id="homeLogin" data-do="login" data-t="logIn">로그인</button><button class="round" id="meGo" data-do="me" data-tl="menuMe" data-tt="menuMe" aria-haspopup="true" aria-controls="quickOut" aria-expanded="false"></button></header>
+    <button id="findGo" class="round" data-do="find" data-tl="search2" data-tt="search2"></button><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button id="langGo" class="round" data-tl="language" aria-haspopup="dialog" aria-expanded="false" aria-controls="langPop"></button><button class="round" data-do="light" data-tl="light"></button><button class="line small" id="homeLogin" data-do="login" data-t="logIn">로그인</button><button class="round" id="meGo" data-do="me" data-tl="menuMe" data-tt="menuMe" aria-haspopup="true" aria-controls="quickOut" aria-expanded="false"></button></header>
   <!-- #3060 A-6: 프로필(#meGo)을 누르면 [내 러비] · [나가기] 두 칸 메뉴 -->
   <div id="quickOut" hidden><button type="button" id="quickMe" data-t="menuMe">내 러비</button><button type="button" id="quickOutGo" data-t="logOut">나가기</button></div>
   <main id="flow">
@@ -150,6 +154,8 @@
     <section id="lvFollowing" hidden><h2 data-t="loveesIFollow">팔로우한 러비</h2><div class="rail"></div></section>
     <div id="lvBody"></div>
   </main>
+  <!-- 찾기(find.js): 주소 /find -->
+  <main id="browse" data-now="find" hidden><header id="brTop"><div id="brTools"></div></header><div id="brBody" class="find"></div></main>
   <!-- 순위(ranks.js): 주소 /rank -->
   <main id="rankPage" hidden></main>
   <!-- 사람 화면(people.js): 주소 /p/<이름> -->
@@ -293,6 +299,7 @@
 <script src="/v51/folks.js"></script>
 <script src="/v51/people.js"></script>
 <script src="/v51/ranks.js"></script>
+<script src="/v51/find.js"></script>
 <script src="/v51/lovee.js"></script>
 <script src="/v51/newly.js"></script>
 <script src="/v51/space51.js"></script>

@@ -44,6 +44,12 @@ const Composer=(()=>{
  const deck=decks[0],spots=new Map();       // spots: 영상마다 마지막으로 본 자리
  let on=false,copy=false,base=null,target={},stack=[],film=null,editing=-1,saving=false,give=null;
  let after=false,tried=null;               // 5.1: 담은 바로 뒤에 느낌을 묻는 중 · 담지 못한 순간
+ // #3222: 저장은 누른 그때의 트리로 간다. 창을 다시 연 뒤에 온 답은 새 창의 트리와 글을 바꾸지 않는다.
+ let visit=0,pressing=false,puts=Promise.resolve();
+ const held=()=>({visit,target,base,name:$('person').value.trim()}),here=to=>on&&to.visit===visit;
+ const sameTree=(a,b)=>a.target.key===b.target.key&&(!!a.target.key||a.name===b.name);
+ // 앞의 담기가 끝난 다음에 담는다: 방금 만든 새 트리와 이름이 같으면 그 트리에 이어진다.
+ const putLater=(to,m)=>{const job=puts.then(()=>Store.put({...to.target,name:to.name},[m]));puts=job.then(()=>{},()=>{});return job};
  // #3075: 담기 창의 재생·멈춤 단추(유튜브 재생기 대신). 재생기가 없거나 막힌 영상이면 숨긴다.
  function updateComposePlay(){
    const b=document.getElementById('composePlay');if(!b)return;
@@ -59,6 +65,7 @@ const Composer=(()=>{
  // one 을 주면 순간 하나만 담아 one(순간) 으로 돌려주고 닫는다(놀이).
  function open({url='',tree=null,fresh=false,one=null}={}){
    const home=Reach.mark(()=>document.querySelector('#menu [data-do=add]'));      // #3063 묶음 3: 닫으면 돌아갈 자리
+   visit++;pressing=false;$('save').disabled=false;
    LT.quiet();on=true;give=one;copy=!!tree||!!one;base=tree;film=draft=null;editing=-1;saving=false;after=false;tried=null;Cap51?.after(false);Cap51?.fail('');
    const kept=!tree&&!one&&!Store.nick?Store.draft():null;
    target=tree?{key:tree.key}:{key:'',fresh,name:kept?.name||''};
@@ -94,7 +101,7 @@ const Composer=(()=>{
    if(!Cap51)return;
    const on=!copy&&!give&&!!Store.nick&&!stack.length;
    Cap51.trees(on?Store.trees.filter(t=>t.kind==='basic'&&t.moments.length):[],target.key,t=>{
-     if(copy||give||stack.length||saving)return;
+     if(copy||give||stack.length||saving||pressing)return;
      base=t;target=t?{key:t.key}:{key:'',fresh:false,name:$('person').value.trim()};ways();videos();paint()
    })
  }
@@ -216,7 +223,7 @@ const Composer=(()=>{
    if(!$('detail').hidden)return;
    if(deck.state===1)spots.set(film.id,deck.time);
    $('tap').disabled=saving||!deck.ready||![1,2].includes(deck.state)||!(deck.duration>0);
-   $('whole').disabled=saving||!deck.ready||!(deck.duration>0||title()||isTik(film))
+   $('whole').disabled=saving||pressing||!deck.ready||!(deck.duration>0||title()||isTik(film))
  },120);
 
  function cut(m){restoreCut(m);$('stackRow').hidden=true}
@@ -235,69 +242,80 @@ const Composer=(()=>{
    const clip=(v,most)=>Array.from(v).slice(0,most).join('');
    return {note:clip(text('sentence'),500),memo:clip(text('memo'),2000),shape:capShape(selection)}
  }
- async function keep(m,again=null){
+ async function keep(m,again=null,to=held()){
    if(saving)return false;
    Cap51?.fail('');
    if(editing<0&&(base?.moments.length||0)+stack.length>=MOST){LT.toast(T('thisTreeIsFull'));return false}
    saving=true;
    try{
      if(editing>=0){
-       m={...stack[editing],...m};
+       const n=editing;m={...stack[n],...m};
        if(!copy){
          if(target.key)await account.change(target.key,m.momentKey,{note:m.note,memo:m.memo,shape:m.shape,start:m.start,hit:m.hit,end:m.end}).then(Store.load);
          else{const d=Store.draft();Store.setDraft({...d,moments:d.moments.map(x=>x.momentKey===m.momentKey?m:x)})}
        }
-       stack[editing]=m
+       if(to.visit!==visit)return false;
+       stack[n]=m
      }else{
        // 담기는 됐는데 목록을 읽다 끊겼을 수 있다: 같은 순간을 두 번 담지 않는다.
-       const lost=tried&&tried.id===m.id&&tried.hit===m.hit&&!!tried.whole===!!m.whole?tried:null;
+       const was=tried&&sameTree(tried.to,to)?tried.m:null,lost=was&&was.id===m.id&&was.hit===m.hit&&!!was.whole===!!m.whole?was:null;
        m={...m,momentKey:lost?.momentKey||newKey()};
        if(give){const f=give;give=null;f(m);LT.leave();return false}
        if(!copy){
-         const name=$('person').value.trim();
          if(Store.nick){
+           let key='';
            if(lost)await Store.load();
            const had=lost&&Store.trees.find(t=>t.moments.some(x=>x.momentKey===m.momentKey));
-           if(had){target={key:had.key};await account.change(had.key,m.momentKey,{note:m.note,memo:m.memo,shape:m.shape}).then(Store.load)}
-           else{if(Cap51)tried=m;target={key:await Store.put({...target,name},[m])}}
-           tried=null
+           if(had){key=had.key;await account.change(had.key,m.momentKey,{note:m.note,memo:m.memo,shape:m.shape}).then(Store.load)}
+           else{if(Cap51)tried={m,to};key=await putLater(to,m)}
+           if(to.visit!==visit)return false;
+           target={key};tried=null
          }
-         else{const d=Store.draft();Store.setDraft({skin:typeof Order51==='object'?'':'mind',...d,name:name||T('myTree'),moments:[...(d?.moments||[]),m]})}
+         else{const d=Store.draft();Store.setDraft({skin:typeof Order51==='object'?'':'mind',...d,name:to.name||T('myTree'),moments:[...(d?.moments||[]),m]})}
        }
        stack.push(m);ways()
      }
      return true
    }catch(err){
      if(['member_write_restricted','account_suspended'].includes(String(err?.code||'')))return false;
+     // 닫았거나 다시 연 뒤에 실패한 것은 새 창에 적지 않고 알림으로 말한다.
+     if(!here(to)){LT.toast(T(String(err.message)==='401'?'pleaseLogInAgain':'pleaseTryAgain'));return false}
      // #3063: 5.1 은 담지 못한 자리에 사실과 [다시 시도] 를 남긴다. 고른 느낌과 쓰던 글은 그대로다.
-     if(Cap51){Cap51.fail(T(String(err.message)==='401'?'pleaseLogInAgain':'capFail'),again);return false}
+     if(Cap51){Cap51.fail(T(String(err.message)==='401'?'pleaseLogInAgain':'capFail'),again&&(()=>retry(again,to)));return false}
      if(String(err.message)==='401')LT.toast(T('pleaseLogInAgain'));else LT.toast(T('pleaseTryAgain'));
      return false
-   }finally{saving=false}
+   }finally{if(to.visit===visit)saving=false}
+ }
+ // [다시 시도]: 그사이 다른 트리를 골랐어도 처음 누른 트리로 가고, 화면도 그 트리를 가리킨다.
+ function retry(again,to){
+   if(!here(to)||saving||pressing)return;
+   if(!stack.length&&!sameTree(held(),to)){base=to.base;target=to.target;if(!target.key)$('person').value=to.name;ways();videos();paint()}
+   void again(to)
  }
  // 통째로: 바로 북마크. 영상은 그대로 흐른다.
- async function bookmark(){
-   if(!film||saving)return;
+ async function bookmark(to=held()){
+   if(!film||saving||pressing)return;
    if([...(base?.moments||[]),...stack].some(m=>m.whole&&sameFilm(m,film))){LT.toast(T('alreadySaved'));return}
-   const f=film;if(isTik(f)){$('whole').disabled=true;await tikWait(f);if(!on||film!==f||saving)return}
+   const f=film;if(isTik(f)){$('whole').disabled=true;pressing=true;await tikWait(f);if(to.visit===visit)pressing=false;if(!here(to)||film!==f||saving)return}
    const end=!film.out&&finiteVideo(deck)?hundredth(deck.duration):0;
    const made={...extra(film),id:film.id,vertical:film.vertical,start:0,hit:0,end,whole:true,out:!!film.out,note:'',memo:'',shape:capShape(noFeel),videoTitle:film.out?film.videoTitle:title()};
    $('whole').disabled=true;
-   const ok=await keep(made,bookmark);
-   if(!on)return;
+   const ok=await keep(made,bookmark,to);
+   if(!here(to))return;
    paint();if(film?.out)$('whole').disabled=false;
    if(ok){if(Cap51)askFeel();else LT.toast(T('saved'))}      // 5.1 은 느낌을 묻는 자리에서 담겼다고 말한다
  }
- async function save(){
-   if(!draft||$('detail').hidden||saving)return false;
+ async function save(to=held()){
+   if(!draft||$('detail').hidden||saving||pressing)return false;
    if(after&&!touched()){step();return true}       // 고르지 않았다: 이미 담겨 있으니 저장할 것이 없다
    const {id,vertical,hit,start,end,duration,whole}=draft,was=editing>=0?stack[editing]:null;
    const f=film;
    if(!whole&&(![start,hit,end,duration].every(Number.isFinite)||start<0||start>hit||hit>=end||end>duration||end>360000))return false;
    $('save').disabled=true;
-   if(!was&&isTik(f)){await tikWait(f);if(!on||film!==f){$('save').disabled=false;return false}}
+   if(!was&&isTik(f)){pressing=true;await tikWait(f);if(to.visit!==visit)return false;pressing=false;if(!on||film!==f){$('save').disabled=false;return false}}
    const m={...(was?extra(was):extra(f)),id:was?.id||(isTik(f)?f.id:id),vertical:!!vertical,start,hit,end,whole:!!whole,out:!!draft?.out,videoTitle:was?was.videoTitle:title(),...words()};
-   const ok=await keep(m,save);
+   const ok=await keep(m,save,to);
+   if(to.visit!==visit)return false;
    $('save').disabled=false;
    if(!on||!ok)return false;
    if(editing>=0)unedit();else wipe();
@@ -320,12 +338,14 @@ const Composer=(()=>{
  }
  async function done(){
    if(saving||!stack.length)return;
+   const v=visit;
    if(copy){
      saving=true;
      try{
        if(target.key)await Store.put(target,stack);
        else Store.edit(base,d=>{d.moments=[...d.moments,...stack]})
-     }catch{LT.toast(T('pleaseTryAgain'));return}finally{saving=false}
+     }catch{LT.toast(T('pleaseTryAgain'));return}finally{if(v===visit)saving=false}
+     if(v!==visit)return
    }
    LT.leave(target.key?'/tree?t='+target.key:base?.made?'/result':'/new',{at:stack.at(-1).momentKey})
  }

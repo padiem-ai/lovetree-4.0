@@ -30,13 +30,22 @@ export function hiddenTreeKeysSql(product) {
 }
 
 export function hiddenTreeSql(product = 's.product_id', subject = 's.subject_id', tree = 's.tree_id') {
-  return `EXISTS (${hiddenTreeKeysSql(product)} AND sibling.subject_id=${subject} AND sibling.tree_id=${tree})`;
+  // #3135: 바깥 줄에 기대지 않는 묶음으로 적어 숨긴 트리 목록을 질의마다 한 번만 만든다.
+  // 바깥 줄마다 다시 읽으면 공개 트리 수 × 숨긴 트리 수만큼 걸린다(트리 5,000개에서 10초를 넘었다).
+  return `(${product},${subject},${tree}) IN (SELECT h.product_id,sibling.subject_id,sibling.tree_id
+    FROM lovetree_community_hidden_shares h JOIN lovetree_shares sibling USING (product_id,share_id))`;
 }
 
 export function blockedPairSql(product, first, second) {
   return `EXISTS(SELECT 1 FROM lovetree_community_blocks b WHERE b.product_id=${product}
     AND ((b.blocker_subject_id=${first} AND b.blocked_subject_id=${second})
       OR (b.blocker_subject_id=${second} AND b.blocked_subject_id=${first})))`;
+}
+
+// #3135: 보는 사람 하나와 차단한 사이인 주인을 빼는 조건. 보는 사람이 정해진 질의에서는 차단 표를 줄마다 훑지 않고 한 번만 읽는다.
+export function blockedWithViewerSql(product, owner, viewer) {
+  return `(${owner} IN (SELECT b.blocked_subject_id FROM lovetree_community_blocks b WHERE b.product_id=${product} AND b.blocker_subject_id=${viewer}
+    UNION ALL SELECT b.blocker_subject_id FROM lovetree_community_blocks b WHERE b.product_id=${product} AND b.blocked_subject_id=${viewer}))`;
 }
 
 // #2351 3단계: 정지·영구 정지·강제 탈퇴 중인 회원의 공개 트리는 모두 빠진다(가장 최근 제재 행으로 판정).

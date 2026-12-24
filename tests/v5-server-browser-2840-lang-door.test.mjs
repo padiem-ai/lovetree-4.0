@@ -419,53 +419,17 @@ test('#3045 누름 칸 주인 1366: 홈·대문·트리·댓글·쪽지·러비 
   assert.deepEqual(out.fails, [], '1366 누름 칸 주인: 걸림 0 — ' + JSON.stringify(out.fails));
 });
 
-test('#3063 M0 5.1 미리 보기: /v51/ 껍데기·판 알약 셋·640 이하 판 시트·?lang 유지·390/1366 넘침 0·콘솔 오류 0', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+test('#3063 M0 5.1 껍데기: 머리줄에 판 고르기가 없고 /v5/ 에서 오가도 ?lang 이 남는다·390/1366 넘침 0·로그인 왕복·콘솔 오류 0', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); await server.close(); });
+  const up51 = (p, nick) => p.waitForFunction((nick) => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === nick && location.pathname === '/v51/' && !!document.getElementById('aiGo'), nick, { timeout: 20000 });
+  const head = (p) => p.evaluate(() => ({ lang: document.documentElement.lang, path: location.pathname + location.search, cur: Ver.cur(), ver: document.querySelectorAll('#homeTop .verSwitch,#homeTop [data-ver],#homeTop [data-to41]').length,
+    overflow: document.documentElement.scrollWidth - innerWidth, headerOverflow: document.getElementById('homeTop').scrollWidth - document.getElementById('homeTop').clientWidth }));
 
-  // 1) 넓은 화면(1366): /v51/?lang=ja — 알약 셋, 현재 5.1, 링크 모두 ?lang=ja 유지, 5→5.1 이동도 유지
+  // 1) 넓은 화면(1366): 확정 디자인(v7.12)의 머리줄에는 판 고르기가 없다. /v5/ 의 판 고르기로 5.1 에 와도 ?lang=ja 가 남는다.
   const wide = await page(browser, server.origin, { width: 1366, lang: 'ko' });
-  await wide.go('/v51/?lang=ja');
-  await wide.p.waitForFunction(() => document.documentElement.classList.contains('up') && document.querySelectorAll('#homeTop .verSwitch a[data-ver]').length === 3, null, { timeout: 20000 });
-  const w = await wide.p.evaluate(() => {
-    const nav = document.querySelector('#homeTop .verSwitch');
-    const vis = (el) => { const cs = getComputedStyle(el); return el.getClientRects().length > 0 && cs.display !== 'none' && cs.visibility !== 'hidden'; };
-    const hit = (el) => {
-      const r = el.getBoundingClientRect(); let l = r.left, tp = r.top, rt = r.right, bt = r.bottom;
-      for (const ps of ['::before', '::after']) {
-        const a = getComputedStyle(el, ps); if (!a || a.content === 'none' || a.position !== 'absolute') continue;
-        const off = (v, dim) => (v === 'auto' || v === '' ? NaN : String(v).endsWith('%') ? (dim * parseFloat(v)) / 100 : parseFloat(v));
-        const L = off(a.left, r.width), R = off(a.right, r.width), T = off(a.top, r.height), B = off(a.bottom, r.height);
-        if (!isNaN(L)) l = Math.min(l, r.left + L); if (!isNaN(R)) rt = Math.max(rt, r.right - R);
-        if (!isNaN(T)) tp = Math.min(tp, r.top + T); if (!isNaN(B)) bt = Math.max(bt, r.bottom - B);
-      }
-      return { w: rt - l, h: bt - tp, left: l, right: rt, top: tp, bottom: bt };
-    };
-    const links = [...nav.querySelectorAll('a[data-ver]')];
-    return {
-      lang: document.documentElement.lang,
-      navLabel: nav.getAttribute('aria-label'),
-      openShown: vis(nav.querySelector('.verOpen')),
-      items: links.map(a => ({ ver: a.dataset.ver, href: a.getAttribute('href'), current: a.getAttribute('aria-current'), text: a.textContent.trim(), label: a.getAttribute('aria-label'), shown: vis(a), hit: hit(a) })),
-      overflow: document.documentElement.scrollWidth - innerWidth,
-      headerOverflow: document.getElementById('homeTop').scrollWidth - document.getElementById('homeTop').clientWidth
-    };
-  });
-  assert.equal(w.lang, 'ja', '?lang=ja 로 열면 화면 말이 ja');
-  assert.equal(w.navLabel, '版を選ぶ', '#790 번역 묶음: ja 화면의 판 고르기 읽기 이름은 ja 사전(예전에는 없어서 ko 로 대신 보였다)');
-  assert.equal(w.items.map(x => x.ver).join(','), '41,5,51', '알약 셋(4.1·5·5.1)');
-  assert.equal(w.items.filter(x => x.shown).length, 3, '넓은 화면은 알약 셋이 보인다');
-  assert.equal(w.openShown, false, "넓은 화면은 '판' 단추를 숨긴다");
-  assert.deepEqual(w.items.map(x => x.current), [null, null, 'page'], '현재 판 5.1 에만 aria-current=page');
-  assert.deepEqual(w.items.map(x => x.href), ['/v41/?lang=ja', '/v5/?lang=ja', '/v51/?lang=ja'], '모든 판 링크가 ?lang=ja 를 지킨다');
-  for (const it of w.items) {
-    assert.ok(it.hit.w >= 43.6 && it.hit.h >= 43.6, '알약 누름 칸 44px: ' + it.ver + ' ' + it.hit.w.toFixed(1) + 'x' + it.hit.h.toFixed(1));
-    assert.ok(it.hit.left >= 0 && it.hit.right <= 1366, '알약이 화면 안: ' + it.ver);
-  }
-  assert.ok(w.overflow <= 0 && w.headerOverflow <= 0, '1366 넘침 0 — ' + JSON.stringify([w.overflow, w.headerOverflow]));
-
-  await Promise.all([wide.p.waitForURL(/\/v5\/\?lang=ja$/, { timeout: 15000 }), wide.p.locator('#homeTop .verSwitch a[data-ver="5"]').click()]);
+  await wide.go('/v5/?lang=ja');
   await wide.p.waitForFunction(() => document.documentElement.classList.contains('up') && document.querySelectorAll('#homeTop .verSwitch a[data-ver]').length === 3, null, { timeout: 20000 });
   const on5 = await wide.p.evaluate(() => ({
     lang: document.documentElement.lang,
@@ -478,8 +442,8 @@ test('#3063 M0 5.1 미리 보기: /v51/ 껍데기·판 알약 셋·640 이하 �
   assert.deepEqual(on5.cur, [['41', null, '/v41/?lang=ja'], ['5', 'page', '/v5/?lang=ja'], ['51', null, '/v51/?lang=ja']], '/v5/ 에서는 5 가 현재이고 링크 셋 다 ja 유지');
   assert.ok(on5.overflow <= 0, '/v5/ 1366 넘침 0');
   await Promise.all([wide.p.waitForURL(/\/v51\/\?lang=ja$/, { timeout: 15000 }), wide.p.locator('#homeTop .verSwitch a[data-ver="51"]').click()]);
-  await wide.p.waitForFunction(() => document.documentElement.classList.contains('up') && document.querySelectorAll('#homeTop .verSwitch a[data-ver]').length === 3, null, { timeout: 20000 });
-  assert.equal(await wide.p.evaluate(() => [location.pathname + location.search, document.documentElement.lang, document.querySelector('#homeTop .verSwitch a[data-ver="51"]').getAttribute('aria-current')].join('|')), '/v51/?lang=ja|ja|page', '5.1 로 돌아와도 ja 유지');
+  await up51(wide.p, '');
+  assert.deepEqual(await head(wide.p), { lang: 'ja', path: '/v51/?lang=ja', cur: '51', ver: 0, overflow: 0, headerOverflow: 0 }, '5.1 머리줄: ja 유지·판 고르기 없음·넘침 0');
   assert.deepEqual(wide.errors, [], '넓은 화면 콘솔 오류 0: ' + wide.errors.join(' / '));
   await wide.ctx.close();
 
@@ -506,67 +470,10 @@ test('#3063 M0 5.1 미리 보기: /v51/ 껍데기·판 알약 셋·640 이하 �
   assert.deepEqual(doorG.errors, [], '대문 콘솔 오류 0: ' + doorG.errors.join(' / '));
   await doorG.ctx.close();
 
-  // 2) 좁은 화면(390): '판' 단추 44px → 시트 44px 행 셋(현재 5.1), 넘침 0 · 콘솔 오류 0
-  const narrow = await page(browser, server.origin, { width: 390, lang: 'ko' });
-  await narrow.go('/v51/');
-  await narrow.p.waitForFunction(() => document.documentElement.classList.contains('up') && document.querySelectorAll('#homeTop .verSwitch a[data-ver]').length === 3, null, { timeout: 20000 });
-  const n0 = await narrow.p.evaluate(() => {
-    const nav = document.querySelector('#homeTop .verSwitch');
-    const btn = nav.querySelector('.verOpen');
-    const pills = [...nav.querySelectorAll('a[data-ver]')];
-    const r = btn.getBoundingClientRect();
-    return {
-      pillsShown: pills.filter(a => a.getClientRects().length > 0 && getComputedStyle(a).display !== 'none').length,
-      btn: { shown: btn.getClientRects().length > 0, w: r.width, h: r.height, left: r.left, right: r.right, top: r.top, bottom: r.bottom, text: btn.textContent.trim(), label: btn.getAttribute('aria-label'), expanded: btn.getAttribute('aria-expanded') },
-      overflow: document.documentElement.scrollWidth - innerWidth,
-      headerOverflow: document.getElementById('homeTop').scrollWidth - document.getElementById('homeTop').clientWidth
-    };
-  });
-  assert.equal(n0.pillsShown, 0, '640 이하에서는 알약 셋을 숨긴다');
-  assert.ok(n0.btn.shown && n0.btn.w >= 44 && n0.btn.h >= 44 && n0.btn.left >= 0 && n0.btn.right <= 390, '판 단추 44px·화면 안 — ' + JSON.stringify(n0.btn));
-  assert.equal(n0.btn.text, '판');
-  assert.equal(n0.btn.label, '판 고르기');
-  assert.equal(n0.btn.expanded, 'false');
-  assert.ok(n0.overflow <= 0 && n0.headerOverflow <= 0, '390 첫 화면 넘침 0 — ' + JSON.stringify([n0.overflow, n0.headerOverflow]));
-  await narrow.p.locator('#homeTop .verOpen').click();
-  await narrow.p.waitForFunction(() => { const d = document.getElementById('verSheet'); return d && d.open; }, null, { timeout: 10000 });
-  await narrow.p.waitForFunction(() => { const d = document.getElementById('verSheet'); return d && d.getAnimations().every(a => a.playState === 'finished'); }, null, { timeout: 5000 }).catch(() => {});
-  const sheet = await narrow.p.evaluate(() => {
-    const d = document.getElementById('verSheet');
-    const rows = [...d.querySelectorAll('.verRows a')];
-    const shut = d.querySelector('.verShut');
-    const sr = shut.getBoundingClientRect(), dr = d.getBoundingClientRect();
-    return {
-      label: d.getAttribute('aria-label'),
-      head: d.querySelector('.verSheetHead strong')?.textContent.trim(),
-      rows: rows.map(a => ({ ver: a.dataset.ver, text: a.textContent.trim(), current: a.getAttribute('aria-current'), href: a.getAttribute('href'), w: a.getBoundingClientRect().width, h: a.getBoundingClientRect().height })),
-      shut: { w: sr.width, h: sr.height, label: shut.getAttribute('aria-label') },
-      box: { left: dr.left, right: dr.right, bottom: dr.bottom, vw: innerWidth, vh: innerHeight },
-      expanded: document.querySelector('#homeTop .verOpen').getAttribute('aria-expanded')
-    };
-  });
-  assert.equal(sheet.label, '판 고르기');
-  assert.equal(sheet.head, '판 고르기');
-  assert.equal(sheet.rows.length, 3, '시트 행 셋');
-  assert.deepEqual(sheet.rows.map(r => r.current), [null, null, 'page'], '시트에서도 현재 5.1 에만 aria-current=page');
-  assert.deepEqual(sheet.rows.map(r => r.href), ['/v41/?lang=ko', '/v5/?lang=ko', '/v51/?lang=ko'], '시트 링크도 ?lang=ko 유지');
-  for (const r of sheet.rows) {
-    assert.ok(r.h >= 44 && r.w >= 200, '시트 행 44px 이상 — ' + r.ver + ' ' + r.w + 'x' + r.h);
-    assert.ok(r.w <= 390, '시트 행이 화면 안');
-  }
-  assert.ok(sheet.shut.w >= 44 && sheet.shut.h >= 44 && sheet.shut.label === '닫기', '닫기 단추 44px');
-  assert.ok(sheet.box.left >= 0 && sheet.box.right <= sheet.box.vw + 0.5 && sheet.box.bottom <= sheet.box.vh + 0.5, '시트가 화면 안 — ' + JSON.stringify(sheet.box));
-  assert.equal(sheet.expanded, 'true');
-  await narrow.p.locator('#verSheet .verShut').click();
-  await narrow.p.waitForFunction(() => !document.getElementById('verSheet').open && document.querySelector('#homeTop .verOpen').getAttribute('aria-expanded') === 'false', null, { timeout: 5000 });
-  assert.equal(await narrow.p.evaluate(() => document.querySelector('#homeTop .verOpen').getAttribute('aria-expanded')), 'false', '닫으면 aria-expanded=false');
-  assert.deepEqual(narrow.errors, [], '좁은 화면 콘솔 오류 0: ' + narrow.errors.join(' / '));
-  await narrow.ctx.close();
-
-  // 3) 좁은 화면(390·360) 로그인 상태: 넘침 0, 판 단추·프로필 단추가 서로 겹치지 않고, 프로필 두 칸 메뉴도 판 단추와 겹치지 않는다
+  // 3) 좁은 화면(390·360) 로그인 상태: 넘침 0, [AI]·프로필 단추가 서로 겹치지 않고, 프로필 두 칸 메뉴도 [AI] 와 겹치지 않는다
   const dev = await device(browser, server.origin, { width: 390 });
   await dev.go('/v51/');
-  await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && document.querySelectorAll('#homeTop .verSwitch a[data-ver]').length === 3 && typeof Store === 'object' && Store.nick === 'tester_a', null, { timeout: 20000 });
+  await up51(dev.p, 'tester_a');
   for (const width of [390, 360]) {
     if (width === 360) { await dev.p.setViewportSize({ width, height: 844 }); await dev.p.waitForTimeout(200); }
     const login = await dev.p.evaluate(() => {
@@ -581,32 +488,30 @@ test('#3063 M0 5.1 미리 보기: /v51/ 껍데기·판 알약 셋·640 이하 �
         }
         return { left: l, right: rt, top: tp, bottom: bt, width: rt - l, height: bt - tp };
       };
-      const btn = document.querySelector('#homeTop .verOpen');
+      const btn = document.getElementById('aiGo');
       const me = document.getElementById('meGo');
       const mr = me.getBoundingClientRect();
       return {
         nick: Store.nick,
         openShown: btn.getClientRects().length > 0,
-        cur: document.querySelector('#homeTop .verSwitch a[data-ver="51"]').getAttribute('aria-current'),
         overflow: document.documentElement.scrollWidth - innerWidth,
         headerOverflow: document.getElementById('homeTop').scrollWidth - document.getElementById('homeTop').clientWidth,
         meShown: getComputedStyle(me).display !== 'none',
-        verHit: hit(btn),
+        aiHit: hit(btn),
         meRect: { left: mr.left, right: mr.right, top: mr.top, bottom: mr.bottom }
       };
     });
     assert.equal(login.nick, 'tester_a');
-    assert.equal(login.openShown, true, width + ' 판 단추 보임');
-    assert.equal(login.cur, 'page');
+    assert.equal(login.openShown, true, width + ' [AI] 보임');
     assert.equal(login.meShown, true, width + ' 로그인 상태 프로필 단추 보임');
     assert.ok(login.overflow <= 0 && login.headerOverflow <= 0, width + ' 로그인 머리줄 넘침 0 — ' + JSON.stringify([login.overflow, login.headerOverflow]));
-    const sep = login.verHit.right <= login.meRect.left || login.verHit.left >= login.meRect.right || login.verHit.bottom <= login.meRect.top || login.verHit.top >= login.meRect.bottom;
-    assert.ok(sep, width + ' 판 단추와 프로필 단추 누름 칸이 겹치지 않는다 — ' + JSON.stringify([login.verHit, login.meRect]));
+    const sep = login.aiHit.right <= login.meRect.left || login.aiHit.left >= login.meRect.right || login.aiHit.bottom <= login.meRect.top || login.aiHit.top >= login.meRect.bottom;
+    assert.ok(sep, width + ' [AI] 와 프로필 단추 누름 칸이 겹치지 않는다 — ' + JSON.stringify([login.aiHit, login.meRect]));
     await dev.p.locator('#meGo').click();
     await dev.p.waitForFunction(() => document.getElementById('quickOut') && !document.getElementById('quickOut').hidden, null, { timeout: 5000 });
     const menu = await dev.p.evaluate(() => {
       const q = document.getElementById('quickOut').getBoundingClientRect();
-      const v = document.querySelector('#homeTop .verOpen').getBoundingClientRect();
+      const v = document.getElementById('aiGo').getBoundingClientRect();
       return {
         q: { left: q.left, right: q.right, top: q.top, bottom: q.bottom, width: q.width, height: q.height },
         v: { left: v.left, right: v.right, top: v.top, bottom: v.bottom },
@@ -618,7 +523,7 @@ test('#3063 M0 5.1 미리 보기: /v51/ 껍데기·판 알약 셋·640 이하 �
     assert.equal(menu.buttons.map(b => b.text).join('|'), '내 러비|나가기', width + ' 프로필 두 칸 메뉴');
     assert.ok(menu.buttons.every(b => b.h >= 44 && b.w >= 120), width + ' 프로필 메뉴 칸 44px 높이·넓이');
     assert.ok(menu.q.left >= 0 && menu.q.right <= width, width + ' 프로필 메뉴가 화면 안');
-    assert.ok(!(menu.overlapX > 0 && menu.overlapY > 0), width + ' 프로필 메뉴가 판 단추와 겹치지 않는다 — ' + JSON.stringify(menu));
+    assert.ok(!(menu.overlapX > 0 && menu.overlapY > 0), width + ' 프로필 메뉴가 [AI] 와 겹치지 않는다 — ' + JSON.stringify(menu));
     await dev.p.keyboard.press('Escape');
     await dev.p.waitForFunction(() => document.getElementById('quickOut').hidden, null, { timeout: 5000 });
     assert.deepEqual(dev.errors, [], width + ' 오류 0: ' + dev.errors.join(' / '));
@@ -632,17 +537,17 @@ test('#3063 M0 5.1 미리 보기: /v51/ 껍데기·판 알약 셋·640 이하 �
   await g.p.locator('#homeLogin').click();
   await g.p.waitForFunction(() => document.getElementById('join')?.open, null, { timeout: 10000 });
   await g.p.locator('#join [data-who]').first().click();
-  await g.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && location.pathname === '/v51/' && document.documentElement.classList.contains('up') && document.querySelectorAll('#homeTop .verSwitch a[data-ver]').length === 3, null, { timeout: 20000 });
+  await g.p.waitForFunction(() => typeof Store === 'object' && Store.nick === 'tester_a' && location.pathname === '/v51/' && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
   const loginBack = await g.p.evaluate(() => ({
     path: location.pathname + location.search,
-    cur: document.querySelector('#homeTop .verSwitch a[data-ver="51"]').getAttribute('aria-current'),
+    cur: Ver.cur(),
     overflow: document.documentElement.scrollWidth - innerWidth,
     headerOverflow: document.getElementById('homeTop').scrollWidth - document.getElementById('homeTop').clientWidth,
     next: sessionStorage.getItem('lt5.next')
   }));
   assert.ok(server.calls.some(c => c.path === '/auth/login' && c.next === '/v5/'), '로그인 주소의 next 는 /v5/ 그대로');
   assert.equal(loginBack.path, '/v51/', '로그인 뒤 /v51/ 로 돌아온다');
-  assert.equal(loginBack.cur, 'page', '돌아온 화면에서 5.1 이 현재');
+  assert.equal(loginBack.cur, '51', '돌아온 화면에서 5.1 이 현재');
   assert.equal(loginBack.next, null, '돌아온 자리 표시는 한 번 쓰고 지운다');
   assert.ok(loginBack.overflow <= 0 && loginBack.headerOverflow <= 0, '390 로그인 뒤 넘침 0 — ' + JSON.stringify([loginBack.overflow, loginBack.headerOverflow]));
   assert.deepEqual(g.errors, [], '로그인 왕복 콘솔 오류 0: ' + g.errors.join(' / '));
@@ -1037,14 +942,19 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
     const s = document.createElement('style'); s.id = 'ltWide';
     s.textContent = ':is(#homeTop,#menu,#lookTabs,#mine,#askBox),:is(#homeTop,#menu,#lookTabs,#mine,#askBox) *{font-family:monospace !important;letter-spacing:.18em !important;word-spacing:.2em}'; document.head.append(s);
   }, on).then(() => p.evaluate(() => Calm.fit()));
-  const ready = (p, nick) => p.waitForFunction((nick) => typeof Store === 'object' && Store.nick === nick && document.documentElement.classList.contains('up') && document.querySelectorAll('#homeTop .verSwitch a').length === 3, nick, { timeout: 20000 });
+  const ready = (p, nick) => p.waitForFunction((nick) => typeof Store === 'object' && Store.nick === nick && document.documentElement.classList.contains('up') && !!document.getElementById('aiGo'), nick, { timeout: 20000 });
   const seen = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((e) => e.dataset.do || e.id || e.className), sel);
   const sound = async (p, within, tag) => {
     const a = await p.evaluate(auditHitOwners, { within });
     if (a.misses.length + a.small.length + a.overlaps.length) fails.push([tag, within, '걸림·작음·겹침', a.misses, a.small, a.overlaps]);
     const over = await p.evaluate((w) => {
       const box = document.querySelector(w), r = box.getBoundingClientRect();
-      return { doc: document.documentElement.scrollWidth - innerWidth, box: box.scrollWidth - box.clientWidth, out: r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5, cut: [...box.querySelectorAll('button,a,span,b')].filter((e) => e.textContent.trim() && e.getClientRects().length && e.clientWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.id || e.textContent) };
+      return { doc: document.documentElement.scrollWidth - innerWidth, box: box.scrollWidth - box.clientWidth, out: r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5, cut: [...box.querySelectorAll('button,a,span,b')].filter((e) => {
+        if (!e.textContent.trim() || !e.getClientRects().length || !e.clientWidth) return false;
+        if (getComputedStyle(e, '::after').position !== 'absolute') return e.scrollWidth > e.clientWidth + 1;
+        // 누름 칸을 보이지 않게 넓힌 단추는 scrollWidth 에 그 칸이 들어간다 — 글이 단추 밖으로 나갔는지를 바로 잰다.
+        const g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(), q = e.getBoundingClientRect(); return t.width > 0 && (t.left < q.left - 1 || t.right > q.right + 1);
+      }).map((e) => e.id || e.textContent) };
     }, within);
     if (over.doc > 0 || over.box > 0 || over.out || over.cut.length) fails.push([tag, within, '넘침·잘림', over]);
   };
@@ -1114,7 +1024,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   }
   // 말풍선이 사라져도 [AI] 가 밀리지 않아, 떠 있을 때 눌러도 한 번에 열린다.
   for (const [width, height] of SIZES.slice(0, 2)) {
-    await f.setViewportSize({ width, height }); await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=ko'); await ready(f, 'tester_a'); await f.locator('#brandHint').waitFor({ timeout: 10000 });
+    await f.setViewportSize({ width, height }); await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=ko'); await ready(f, 'tester_a'); await f.locator('#brandHint').waitFor({ timeout: 10000 }); await f.locator('#homeTop #bell').waitFor({ timeout: 10000 });      // 종은 소식을 읽은 뒤에 뜬다
     const at = () => f.evaluate(() => document.getElementById('aiGo').getBoundingClientRect().left), was = await at();
     await f.locator('#aiGo').click(); await f.locator('#askBox:not([hidden])').waitFor({ timeout: 5000 }); await f.evaluate(() => document.getElementById('brandHint')?.remove()); assert.equal(await at(), was, width + ': 말풍선이 사라져도 [AI] 자리는 그대로');
   }
@@ -1136,10 +1046,10 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   await g.locator('#menu [data-do=add]').click(); await g.locator('#bringAdd').click(); await g.locator('#join[open]').waitFor({ timeout: 5000 });
   assert.equal(await g.locator('#bring[open]').count(), 0, '손님은 로그인부터'); await guest.go('/v51/?lang=ko'); await ready(g, '');
 
-  // 손님: 언어와 판은 머리줄에서 한 번에 닿는다.
+  // 손님: 언어는 머리줄에서, 4.1 은 대문 맨 끝 줄에서 한 번에 닿는다.
   await g.setViewportSize({ width: 390, height: 844 });
   await g.locator('#langGo').click(); assert.equal(await g.locator('#langPop button').count(), 6, '손님 언어 여섯'); await g.keyboard.press('Escape');
-  await g.locator('#homeTop .verOpen').click(); assert.equal(await g.locator('#verSheet[open] a').count(), 3, '손님 판 셋');
+  assert.deepEqual(await g.locator('#door #styles footer [data-to41]').evaluateAll((l) => l.map((a) => [a.textContent, a.getAttribute('href')])), [['러브트리 4.1', '/v41/?lang=ko']], '손님의 4.1 글');
 
   // 회원: 언어 두 번 안 · 밝게 어둡게 · 키보드 초점
   await me.go('/v51/?lang=ko'); await ready(p, 'tester_a'); await p.setViewportSize({ width: 390, height: 844 });
@@ -1148,7 +1058,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   await p.locator('#mine .mnSeg button').first().click(); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light', '밝게');
   await p.locator('#mine .mnCard > button.mnLi').first().click(); assert.deepEqual(await p.locator('#mine .mnPick').evaluateAll((l) => l.map((b) => b.lang)), LANGS5, '두 번 눌러 언어 여섯');
   await p.keyboard.press('Escape'); await p.locator('#mine[open]').waitFor({ state: 'detached' });
-  assert.equal(await p.evaluate(() => document.activeElement.id), 'meGo', '닫으면 초점이 얼굴로 돌아온다');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'meGo', '닫으면 초점이 사람 단추로 돌아온다');
 
   // 만지는 소리: 얼굴 → 줄, 두 번 안에 바뀌고 기억한다. 내 러비 창에는 같은 것이 또 있지 않다.
   await p.locator('#meGo').click(); const snd = p.locator('#mine .mnSw', { hasText: await p.evaluate(() => T('setTouch')) }), was = await snd.getAttribute('aria-pressed');
