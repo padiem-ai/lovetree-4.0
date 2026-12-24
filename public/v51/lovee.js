@@ -48,7 +48,9 @@ const Lovee=(()=>{
  // 사람의 공개 순간 길은 한마디와 구간을 적지 않는다. 트리마다의 공개 순간 길에서 읽어 붙이고, 못 읽으면 영상 제목을 그대로 둔다.
  async function fill(rows){
    await Promise.all([...new Set(rows.map(q=>q.t.key))].map(async key=>{
-     const got=await ServerApi.treeMoments(key,{limit:30,orientation:'all'}).catch(()=>null),by=new Map((got?.items||[]).map(it=>[String(it.id),it]));
+     const got=await ServerApi.treeMoments(key,{limit:30,orientation:'all'}).catch(()=>null),by=new Map((got?.items||[]).map(it=>[String(it.id),it])),left=rows.filter(q=>q.t.key===key&&!by.has(q.m.momentKey));
+     // 그 길은 트리마다 서른까지만 준다. 넘치는 트리는 공개 트리를 한 번 읽어 채운다
+     if(got&&left.length){const whole=await account.tree(key).catch(()=>null);for(const {m} of left){const x=whole?.moments?.find(y=>y.momentKey===m.momentKey);if(x)Object.assign(m,{note:x.note,start:x.start,hit:x.hit,end:x.end,whole:x.whole})}}
      for(const {t,m} of rows){const it=t.key===key&&by.get(m.momentKey);if(!it)continue;m.note=String(it.note||'').trim();if(m.id&&VIDEO.test(it.videoId||'')){const {start,hit,end,whole}=moment(it);Object.assign(m,{start,hit,end,whole})}}
    }))
  }

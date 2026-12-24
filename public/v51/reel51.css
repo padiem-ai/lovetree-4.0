@@ -3,13 +3,14 @@
 #rlTools{display:flex;gap:7px;min-width:0;max-width:100%}
 #reel#reel#reel #rlTop .to41{display:none}
 #reel#reel#reel #rlTop .line{position:relative;flex:0 1 auto;min-width:0;height:38px;min-height:0;padding:0 13px;font-size:14.5px;background:var(--surface);border:1px solid var(--line);overflow-x:clip;overflow-y:visible}
-#reel#reel#reel #rlTop .line:hover{background:var(--line)}
+#reel#reel#reel #rlTop .line:hover{background:var(--line);transform:none;top:-1px}      /* transform 으로 띄우면 넓힌 누름 칸이 함께 잘린다 */
 #reel#reel#reel #rlTop .line::after{content:"";position:absolute;inset:-4px 0}
 #reel#reel#reel #rlTop #rlRange{max-width:150px}
 #reel#reel#reel #rlGrid{position:relative;flex:none;height:auto;min-width:44px;margin:0;padding:8px 7px;border:0;border-radius:16px;background:none;color:var(--ink);font-size:15px;font-weight:730;letter-spacing:-.02em;white-space:nowrap}
-#reel#reel#reel #rlGrid:hover{background:var(--surface)}#rlGrid::before{content:"‹ "}#reel#reel#reel #rlGrid::after{content:"";position:absolute;inset:-6px 0}
+#reel#reel#reel #rlGrid:hover{background:var(--surface)}#rlGrid::before{content:"‹ "}#reel#reel#reel #rlGrid::after{content:"";position:absolute;inset:-6px 0 -3px}
 #reel#reel#reel .tall #rlTop .line{height:36px;padding:0 10px;font-size:13.5px}#reel#reel#reel .tall #rlTop .line::after{inset:-5px 0}
 #reel #rlFace{width:40px;height:40px}
+#rlWho,#rl_safe{position:relative;z-index:1}#rlWho::after{content:"";position:absolute;inset:-1px 0}
 /* ---------- 릴: 영상 칸의 크기는 가로 · 세로가 같다. 넘겨도 화면이 움직이지 않고, 어떤 판도 영상을 덮지 않는다 ---------- */
 /* 낮은 가로 화면(844×390)은 calm.css 의 옆으로 나란한 모양을 그대로 쓴다 */
 @media not all and (max-height:600px) and (orientation:landscape) and (min-width:560px){
@@ -42,13 +43,16 @@
  #reel#reel#reel .talking #rlStage{height:clamp(204px,calc(100dvh - 394px),max(300px,40dvh))}
  #reel#reel#reel #rlTop{display:flex;grid-area:3/1/4/-1;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px;width:auto;min-width:0;padding:8px 12px 0}
  #reel#reel#reel #rlTools{flex-wrap:wrap;gap:9px 4px;min-width:0;padding:0}
- #reel#reel#reel #rlTop .line{height:36px;padding:0 9px;font-size:13px}#reel#reel#reel #rlTop .line::after{inset:-5px 0}#reel#reel#reel #rlTop #rlRange{max-width:90px}#reel#reel#reel #rlTop #rlGrid{padding-inline:4px;font-size:14px}
- #reel#reel#reel #rlFoot{grid-area:4/1/5/-1;align-self:start;width:auto;min-width:0;padding:6px 14px 0}#reel #rlWho{height:36px}#reel #rlLine{margin-top:0;font-size:17px;-webkit-line-clamp:1}#reel #rlFace{width:32px;height:32px}
+ #reel#reel#reel #rlTop .line{height:36px;padding:0 9px;font-size:13px}#reel#reel#reel #rlTop .line::after{inset:-5px 0}#reel#reel#reel #rlTop #rlRange{min-width:44px;max-width:90px}#reel#reel#reel #rlTop #rlGrid{padding-inline:4px;font-size:14px}
+ #reel#reel#reel #rlFoot{grid-area:4/1/5/-1;align-self:start;width:auto;min-width:0;padding:6px 14px 0}#reel #rlWho{height:36px;vertical-align:top}#reel #rlWho::after{inset:0 0 -8px}#rl_safe{margin:0 0 -8px 6px;vertical-align:top}#rl_safe svg{translate:0 -4px}#reel #rlLine{margin-top:0;font-size:17px;-webkit-line-clamp:1}#reel #rlFace{width:32px;height:32px}
  #reel#reel#reel #rlActs{grid-area:4/1/5/-1;align-self:end;display:flex;justify-content:space-between;gap:0;padding:0 12px 4px}
  #reel#reel#reel #rlActs button{flex:0 1 50px;min-width:44px;height:40px}#reel#reel#reel #rlActs #rl_add{flex:none;width:40px;min-width:0;height:40px;margin:0}
  #rlActs button::after{content:"";position:absolute;inset:-2px 0}#rlActs #rl_add::after{inset:-2px}
 }
-@media(max-width:360px){#reel#reel#reel #rlTop .line{padding:0 6px;font-size:12px}#reel#reel#reel #rlActs{padding-inline:4px}}
+/* 200×200 이 안 되는 폭과 높이 */
+@media(max-width:356px){#reel#reel#reel #rlCard:not(.tall) #rlSlot{height:200px;aspect-ratio:auto}}
+@media(max-height:600px) and (orientation:landscape) and (min-width:560px){#reel#reel>#rlCard.tall>#rlStage>#rlSlot{min-width:200px;min-height:200px}#reel#reel>#rlCard>#rlStage>#rlSlot{min-height:200px}}
+@media(max-width:360px){#rlActs #rl_add{margin-inline:2px!important}#reel#reel#reel #rlTop .line{padding:0 6px;font-size:12px}#reel#reel#reel #rlActs{padding-inline:4px}}
 /* ---------- 러비 한 사람 ---------- */
 #loveePage{padding:0 max(26px,3vw) 28px;scrollbar-gutter:stable}
 .lvBanner{height:clamp(130px,25vh,230px);margin-top:12px;border-radius:24px;overflow:hidden;background:radial-gradient(ellipse at 30% 20%,var(--glow,transparent),transparent 60%),var(--card)}.lvBanner img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 34%}
@@ -72,7 +76,7 @@
 #personPage #pnTop{min-height:62px;padding-top:4px;flex-wrap:nowrap}#personPage #pnTop .to41{margin-left:auto}
 #personPage #pnName{flex:0 1 auto;font-size:30px;font-weight:840;letter-spacing:-.055em}
 #personPage #pnCollect{position:relative;height:40px;padding:0 18px;border-radius:22px;font-size:16px;font-weight:740;white-space:nowrap}#personPage #pnCollect::after{content:"";position:absolute;inset:-3px 0}
-#personPage #pnSort button{position:relative}#personPage #pnSort button::after{content:"";position:absolute;inset:-8px 0}
+#personPage #pnSort button{position:relative;min-width:44px}#personPage #pnSort button::after{content:"";position:absolute;inset:-8px 0}
 #personPage .lane header .swap{margin-right:8px}
 #personPage .pnCard .vCard{width:100%}#personPage .pnCard.on img{outline:0}#personPage .pnCard.on .vPic{outline:3px solid var(--lemon);outline-offset:2px}
 #personPage .rail>.vCard{flex:none;width:clamp(170px,16vw,264px);scroll-snap-align:start}
