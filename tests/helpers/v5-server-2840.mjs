@@ -26,6 +26,7 @@ import { createV5PlayService, createV5PlayHandler, projectSharePlay } from '../.
 import { createMemoryV5PeopleRepo } from '../../server/testing/memory-v5-people-repo.js';
 import { createV5PeopleService, createV5PeopleHandler } from '../../server/v5-people-service.js';
 import { createMemoryV5TreeExtrasRepo } from '../../server/testing/memory-v5-tree-extras-repo.js';
+import { openWorkspaceRepo } from '../../server/memo-heads.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from '../../server/v5-tree-extras-service.js';
 import { createMemoryV5PlayCountsRepo } from '../../server/testing/memory-v5-play-counts-repo.js';
 import { createMemoryV5RoomsRepo } from '../../server/testing/memory-v5-rooms-repo.js';
@@ -79,6 +80,9 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   let playServiceRef = null;
   // #3000 묶음 C: 5 전용 트리 값(메모리 저장소) — 지운 트리의 값도 onCommit 훅에서 정리한다.
   const extrasRepo = createMemoryV5TreeExtrasRepo();
+  // #3192: 운영 server/index.js 와 같이, 남에게 가는 길은 메모에서 옮겨 간 글을 비운 저장소로 읽는다.
+  const openRepo = openWorkspaceRepo(repo, extrasRepo);
+  const shareStateRepo = createMemoryV5ShareStateRepo({ now });
   let extrasService = null;
   const service = createWorkspaceService({ repo, productId: PRODUCT, treeExtras: extrasRepo, onCommit: async ({ subjectId, doc }) => {
     await playService.afterWorkspaceCommit({ subjectId, doc });
@@ -111,11 +115,11 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   let idSeq = 0;
   const makeId = () => String(++idSeq).padStart(24, 'v');
   const communityRepo = createMemoryCommunityRepo({ roleFor: admin.roleFor, isPrivateTree: visibilityRepo.isPrivate });
-  const playService = createV5PlayService({ repo: playRepo, shareRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
+  const playService = createV5PlayService({ repo: playRepo, extrasRepo, shareRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT });
   playServiceRef = playService;
   const followRepo = createMemoryFollowRepo({ communityRepo, handleRepo, now: () => new Date().toISOString() });
   const v5TreeExtrasService = createV5TreeExtrasService({
-    repo: extrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: PRODUCT
+    repo: extrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, shareStateRepo, productId: PRODUCT
   });
   extrasService = v5TreeExtrasService;
   // #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태(메모리 저장소).
@@ -123,9 +127,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const playCountService = createV5PlayCountService({ repo: playCountRepo, playRepo, admin, productId: PRODUCT, now });
   const roomRepo = createMemoryV5RoomsRepo({ now });
   const roomService = createV5RoomService({ repo: roomRepo, communityRepo, productId: PRODUCT, now });
-  const shareStateRepo = createMemoryV5ShareStateRepo({ now });
   const shareStateService = createV5ShareStateService({
-    repo: shareStateRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: PRODUCT
+    repo: shareStateRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, extrasRepo, productId: PRODUCT
   });
   let origin = '';
   const v5TreeExtrasHandler = createV5TreeExtrasHandler({
@@ -145,20 +148,20 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const agreementHandler = (request) => createAgreementHandler({ authenticate, productId: PRODUCT, rateLimiter, allowedOrigins,
     service: createAgreementService({ repo: agreementsRepo, productId: PRODUCT, enabled: !!agreement, ...(agreement || {}) }) })(request);
   const discoveriesRepo = createMemoryV5DiscoveriesRepo({ now });
-  const discoveryService = createV5DiscoveryService({ repo: discoveriesRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, consentRepo: consentsRepo, productId: PRODUCT });
+  const discoveryService = createV5DiscoveryService({ repo: discoveriesRepo, workspaceRepo: openRepo, communityRepo, handleRepo, admin, consentRepo: consentsRepo, productId: PRODUCT });
   const discoveryHandler = createV5DiscoveryHandler({ authenticate, service: discoveryService, productId: PRODUCT, rateLimiter, allowedOrigins });
   // #3021 6번(취향 월드컵 작품): 월드컵·참여 기록(메모리 저장소).
   const cupRepo = createMemoryV5CupsRepo({ now });
-  const cupService = createV5CupService({ repo: cupRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: PRODUCT, oembed });
+  const cupService = createV5CupService({ repo: cupRepo, workspaceRepo: openRepo, communityRepo, handleRepo, admin, productId: PRODUCT, oembed });
   const cupHandler = createV5CupHandler({ authenticate, service: cupService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const storyRepo = createMemoryV5StoryBooksRepo({ now });
   const storyService = createV5StoryBookService({ repo: storyRepo, workspaceRepo: repo, extrasRepo, communityRepo, productId: PRODUCT });
   const storyHandler = createV5StoryBookHandler({ authenticate, service: storyService, productId: PRODUCT, rateLimiter, allowedOrigins });
-  const shareService = createShareService({ shareRepo, workspaceRepo: repo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo, playForShare: async (subjectId, treeId) => { try { const rows = await playRepo.list({ productId: PRODUCT, subjectId, treeId, limit: 1 }); return projectSharePlay(rows[0]); } catch { return null; } } });
-  const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter, storyBooksRepo: storyRepo });
-  const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: repo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
+  const shareService = createShareService({ shareStateRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo, playForShare: async (subjectId, treeId) => { try { const rows = await playRepo.list({ productId: PRODUCT, subjectId, treeId, limit: 1 }); return projectSharePlay(rows[0]); } catch { return null; } } });
+  const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter, storyBooksRepo: storyRepo });
+  const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
   // 내 소식 → 순간 → 트리 커뮤니티 순서의 처리기 사슬(운영 server/index.js 와 같은 차례).
-  const newsService = createMyNewsService({ communityRepo, workspaceRepo: repo, productId: PRODUCT, shareRepo, handleRepo });
+  const newsService = createMyNewsService({ communityRepo, workspaceRepo: openRepo, productId: PRODUCT, shareRepo, handleRepo });
   const shareHandler = createShareHandler({ authenticate, service: shareService, workspace: service, productId: PRODUCT, visitProxyTrusted: () => true, proxyProofTrusted: () => true });
   const communityHandler = createMyNewsHandler({ authenticate, service: newsService, productId: PRODUCT, fallback: createMomentCommunityHandler({ authenticate, service: momentService, productId: PRODUCT, fallback: createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT, rateLimiter }) }) });
   // #3000 묶음 D: 5 사람 모으기·빠졌다·러비 목록(메모리 저장소). Origin 검사는 이 시험 서버 주소만 허용한다.

@@ -12,6 +12,8 @@ import { ApiError } from './errors.js';
 import { readStoredDocument } from './workspace-service.js';
 import { loadPublicShare } from './public-share-access.js';
 import { hiddenMomentIds } from './hidden-moments.js';
+import { closedMemos, isAnyMemoHead, memoHeadFields } from './memo-heads.js';
+import { holdsMemoKey } from './v5-share-state-service.js';
 import { parsePrincipal } from './principal.js';
 import { rateRequest, retryAfterHeaders, REQUEST_RATE_LIMITS, trustedClientIp } from './rate-limit.js';
 import { assertCanWrite } from './member-sanctions.js';
@@ -406,20 +408,31 @@ function bareLooks(looks) {
   return out;
 }
 
-function viewOf(row, momentIds, { publicView = false, hiddenIds = null, videoOnly = false, gone = NONE } = {}) {
+// #3192: 놀이 기록 안의 글 가운데 메모에서 옮겨 간 것을 비운다.
+const PLAY_WORDS = new Set(['note', 'label', 'result', 'title', 'say']);
+function openPlay(value, memos) {
+  if (Array.isArray(value)) return value.map(item => openPlay(item, memos));
+  if (!isPlainObject(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
+    typeof item === 'string' ? (PLAY_WORDS.has(key) && isAnyMemoHead(item, memos) ? '' : item) : openPlay(item, memos)]));
+}
+
+// linkMemo: 메모를 담은 링크의 열쇠를 가지고 왔다. 이 트리의 메모 공개(memoOpen)와는 따로다. 날짜 메모지는 주인만 보는 것이라 어느 링크로도 나가지 않는다.
+function viewOf(row, momentIds, { publicView = false, hiddenIds = null, videoOnly = false, linkMemo = false, gone = NONE } = {}) {
   // 최근 삭제에 있는 순간의 값과 서버만 보는 차례는 주인에게도 내보내지 않는다. 남에게는 그 순간에 붙은 꾸미기도 뺀다.
   const { keptOrder, ...ownLooks } = isPlainObject(row.looks) ? row.looks : {};
   const looks = publicView ? publicLooks(ownLooks, gone) : ownLooks;
   const memoOpen = row.memoOpen === true;
   const memoTake = memoOpen && row.memoTake === true;
-  const hideMemo = videoOnly || (publicView && !memoOpen);
+  const hideMemo = videoOnly || (publicView && !memoOpen && !linkMemo);
+  const play = row.play ? clone(row.play) : null;
   const moments = {};
   const source = isPlainObject(row.moments) ? row.moments : {};
   for (const [key, value] of Object.entries(source)) {
     if (!isPlainObject(value) || !momentIds.has(key)) continue;
     if (publicView && hiddenIds && hiddenIds.has(key)) continue;
     const entry = clone(value);
-    if (publicView && !memoOpen) { delete entry.memo; delete entry.ticks; }
+    if (publicView && !memoOpen && !linkMemo) { delete entry.memo; delete entry.ticks; }
     if (videoOnly) { delete entry.memo; delete entry.ticks; delete entry.at; }
     if (publicView) delete entry.put;
     moments[key] = entry;
@@ -433,7 +446,7 @@ function viewOf(row, momentIds, { publicView = false, hiddenIds = null, videoOnl
     anniversaryDate: row.anniversaryDate || null,
     stayMomentKey: momentIds.has(row.stayMomentKey) ? row.stayMomentKey : '',
     kind: row.kind || 'basic',
-    play: row.play ? clone(row.play) : null,
+    play: publicView && play ? openPlay(play, [...closedMemos(row).values()].flat()) : play,
     looks: hideMemo ? bareLooks(looks) : publicView ? withoutDayNotes(looks) : clone(looks),
     loose: Array.isArray(row.loose) ? clone(row.loose) : [],
     moments,
@@ -443,6 +456,7 @@ function viewOf(row, momentIds, { publicView = false, hiddenIds = null, videoOnl
     delete view.loose;
     delete view.stayMomentKey;
   }
+  if (linkMemo) view.linkMemo = true;
   return view;
 }
 
@@ -452,7 +466,8 @@ function storedState(stored) {
 }
 
 export function createV5TreeExtrasService({
-  repo, workspaceRepo, shareRepo = null, visibilityRepo = null, communityRepo = null, productId, now = () => Date.now()
+  repo, workspaceRepo, shareRepo = null, visibilityRepo = null, communityRepo = null, shareStateRepo = null, productId, now = () => Date.now(),
+  onMemoHeads = null
 }) {
   const notOwner = () => new ApiError(403, 'tree_not_owner', '이 트리의 주인만 할 수 있어요.');
 
@@ -476,6 +491,19 @@ export function createV5TreeExtrasService({
     const active = await shareRepo.list({ productId, subjectId, activeOnly: true });
     return (Array.isArray(active) ? active : []).some(row => row && row.treeId === treeId && row.status === 'active');
   }
+  // #3192: 메모를 담아 보낸 살아 있는 링크가 이 트리에 있는가.
+  async function hasMemoLink({ subjectId, treeId }) {
+    if (typeof shareStateRepo?.memoShareIds !== 'function' || typeof shareRepo?.list !== 'function') return false;
+    const ids = await shareStateRepo.memoShareIds({ productId, subjectId });
+    if (!ids.size) return false;
+    const active = await shareRepo.list({ productId, subjectId, activeOnly: true });
+    return (Array.isArray(active) ? active : []).some(row => row && row.treeId === treeId && row.status === 'active' && ids.has(row.shareId));
+  }
+  // 메모에서 옮겨 간 한마디·제목이 달라졌으면 저장해 둔 공개 요약(둘러보기·찾기)을 다시 만들게 알린다.
+  const memoHeads = (tree, row) => {
+    const memos = closedMemos(row);
+    return (Array.isArray(tree?.moments) ? tree.moments : []).flatMap(moment => memoHeadFields(moment, memos.get(moment?.id)).map(key => moment.id + ' ' + key)).join('\n');
+  };
   // 공개된 트리에서 메모 공개를 새로 켜거나(memoOpen), 이미 공개된 메모·보드 글을 바꾸면 제재 경계에서 막는다.
   function exposesPublicMemo(existing, patch, extras) {
     const wasOpen = isPlainObject(existing) && existing.memoOpen === true;
@@ -487,17 +515,20 @@ export function createV5TreeExtrasService({
 
   // 읽고 고쳐 저장하는 사이에 다른 화면이 같은 줄을 저장했거나 순간이 옮겨졌으면, 새로 읽은 것 위에 다시 한다.
   async function writeOnce({ subjectId, treeId, raw }) {
-    const { momentIds, createdAts, held } = await ownTree({ subjectId, treeId });
+    const { tree, momentIds, createdAts, held } = await ownTree({ subjectId, treeId });
     const at = now();
     const patch = normalizeExtrasInput(raw, momentIds, at, held ?? NONE);
     const existing = await repo.get({ productId, subjectId, treeId });
     const extras = mergeExtras(existing, patch, momentIds, at, createdAts, held);
-    if (await isPublicTree({ subjectId, treeId }) && exposesPublicMemo(existing, patch, extras)) {
+    if (await isPublicTree({ subjectId, treeId }) && (exposesPublicMemo(existing, patch, extras)
+      || ((has(patch, 'moments') || has(patch, 'looks')) && await hasMemoLink({ subjectId, treeId })))) {
       await assertCanWrite(communityRepo, { productId, subjectId, at: now() });
     }
     const saved = await repo.save({ productId, subjectId, treeId, extras, seen: existing ? existing.version : null });
     if (saved.missing) throw unavailable();
-    return saved.conflict ? null : viewOf(saved.extras, momentIds);
+    if (saved.conflict) return null;
+    if (typeof onMemoHeads === 'function' && memoHeads(tree, existing) !== memoHeads(tree, saved.extras)) await onMemoHeads({ subjectId, treeId });
+    return viewOf(saved.extras, momentIds);
   }
 
   return {
@@ -521,7 +552,8 @@ export function createV5TreeExtrasService({
     },
 
     // 공개 읽기: 4.x 공개 규칙(활성·비숨김·비제재·공개 상태) + 차단 + 탈퇴/지운 트리 확인.
-    async readPublic({ shareId, viewerSubjectId = null }) {
+    // memoKey: 메모를 담은 링크의 열쇠(#3192). 맞지 않거나 없으면 메모를 뺀 답을 준다.
+    async readPublic({ shareId, viewerSubjectId = null, memoKey = '' }) {
       if (!shareRepo) throw unavailable();
       const share = await loadPublicShare({ shareRepo, communityRepo, visibilityRepo, productId }, String(shareId || ''), { viewerSubjectId });
       const owner = viewerSubjectId === share.subjectId;
@@ -543,7 +575,8 @@ export function createV5TreeExtrasService({
       // 최근 삭제를 읽지 못했으면 지금 트리에 없는 것은 모두 삭제된 것으로 본다.
       const plan = keptPlan(stored.doc, now());
       const gone = plan ? plan.trashed.get(share.treeId)?.moments ?? NONE : { has: id => typeof id === 'string' && !momentIds.has(id) };
-      return { owner: false, extras: viewOf(row, momentIds, { publicView: true, hiddenIds, videoOnly, gone }) };
+      const linkMemo = !videoOnly && await holdsMemoKey(shareStateRepo, { productId, shareId: share.shareId, memoKey });
+      return { owner: false, extras: viewOf(row, momentIds, { publicView: true, hiddenIds, videoOnly, linkMemo, gone }) };
     },
 
     // 기기에만 있던 값을 처음 로그인 때 한 번 올린다. 이미 서버 값이 있는 트리는 건드리지 않는다(서버 우선).
@@ -673,7 +706,7 @@ export function createV5TreeExtrasHandler({
         await rateRequest(rateLimiter, {
           productId, scope: 'v5ExtrasRead', subjectId: who?.subjectId ?? null, clientIp: ipOf(request), ...REQUEST_RATE_LIMITS.v5ExtrasRead
         });
-        const out = await service.readPublic({ shareId, viewerSubjectId: who?.subjectId ?? null });
+        const out = await service.readPublic({ shareId, viewerSubjectId: who?.subjectId ?? null, memoKey: String(request?.headers?.['x-lt-memo-key'] || '') });
         return { status: 200, body: out, headers: NO_STORE };
       }
       const who = await principal(request);

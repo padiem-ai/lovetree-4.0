@@ -35,7 +35,8 @@ const Share=(()=>{
   const id=++mark,items=tree.moments.filter(m=>!m.out),canShape=Cheer.sends(tree)||!!form;
   const f=form&&Cheer.marks(tree).at(-1)?form:'';
   const done=f?Cheer.marks(tree).at(-1):null,line=done?T('inNDays2',{n:done.k,d:done.days}):'',name=line||tree.name;
-  if(bare==null)bare=!!(tree.moments.some(m=>m.memo)&&!tree.memoOpen);
+  // 메모와 보드에 적은 글은 트리의 메모를 공개했을 때만 함께 간다(#3192). 서버도 그 밖에는 뺀다.
+  if(bare==null)bare=!tree.memoOpen;
   $('shareOpenNote').hidden=!(tree.key&&tree.mine);
   hideFail();hideLink();
   $('shareName').textContent=name;$('sharePic').removeAttribute('src');
@@ -61,7 +62,7 @@ const Share=(()=>{
     try{
      const rows=await account.listMyShares();
      if(id!==mark)return;
-     const hit=(Array.isArray(rows)?rows:[]).find(r=>r&&r.treeId===tree.key&&r.status==='active'&&r.mode!=='video');
+     const hit=(Array.isArray(rows)?rows:[]).find(r=>r&&r.treeId===tree.key&&r.status==='active'&&r.mode!=='video'&&!r.withMemo);
      if(hit&&/^[A-Za-z0-9_-]{20,64}$/.test(String(hit.id||''))){shareId=now.sid=String(hit.id);now.url=urlOf(shareId);box.querySelector('[data-share=revoke]').hidden=false}
     }catch{}
     if(id!==mark)return;

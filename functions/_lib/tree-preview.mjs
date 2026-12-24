@@ -223,7 +223,7 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
     // #3063: 러브트리 5.1 이 보낸 주소(?v=51)는 5.1 의 그 트리로 가고, 카드 설명은 보낸 사람이 적은 한마디를 쓴다.
     const v51 = url.searchParams.get('v') === '51';
     const shareHref = (view) => v51 ? `${url.origin}/v51/tree?t=${shareId}` : appShareUrl(url, shareId, view, reel);
-    const shareJs = (view) => v51 ? `location.replace(location.origin+"/v51/tree?t=${shareId}")` : shareRedirectJs(shareId, view, reel);
+    const shareJs = (view) => v51 ? `location.replace(location.origin+"/v51/tree?t=${shareId}"+location.hash)` : shareRedirectJs(shareId, view, reel);
     const shareCanonical = `https://${PRODUCTION_HOST}/t/${shareId}${v51 ? '?v=51' : ''}`;
     const bot = isBotUserAgent(request.headers.get('user-agent') || '');
     // 로그인 머리말이 실린 요청의 카드는 캐시에 저장하지 않는다(다른 사람에게 그대로 나가지 않게).

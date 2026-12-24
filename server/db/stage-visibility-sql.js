@@ -33,6 +33,14 @@ export function eligibleStageTreesSql({ ownerParam = false, viewerParam = false,
       AND CASE WHEN jsonb_typeof(t.tree_doc->'moments') = 'array' THEN jsonb_array_length(t.tree_doc->'moments') >= ${DISCOVER_MIN_MOMENTS} ELSE false END`;
 }
 
+// #3192: 나만 보는 메모가 있는 순간인가. 메모의 첫머리가 제목으로 옮겨 갔을 수 있어, 영상 제목이 없으면 트리 이름을 보인다.
+const closedMemoSql = `EXISTS (
+        SELECT 1 FROM lovetree_v5_tree_extras x
+        WHERE x.product_id = m.product_id AND x.subject_id = m.subject_id AND x.tree_id = m.tree_id
+          AND ((NOT x.memo_open AND COALESCE(x.extra #>> ARRAY['moments', m.moment_id, 'memo'], '') <> '')
+            OR jsonb_path_exists(x.extra, '$.loose[*] ? (@.from == $id)', jsonb_build_object('id', m.moment_id)))
+      )`;
+
 // 소속 revision과 현재 공개 순간을 함께 확인한다. 표현에 필요한 제목·주소·구간만 투영한다.
 // #2344: 비공개 표식 순간은 무대에서도 뺀다(공개 투영의 isPrivateMoment와 같은 판정).
 export function visibleStageMomentsSql({ forRanking = false, hasRealCustomers = false } = {}) {
@@ -40,7 +48,7 @@ export function visibleStageMomentsSql({ forRanking = false, hasRealCustomers = 
   return `SELECT m.stage_id, m.subject_id, m.tree_id, m.moment_id, m.source_revision, e.share_id, e.ai_tester,
       e.tree_doc->>'title' AS tree_title, p.moment->>'url' AS moment_url,
       p.moment->'startSeconds' AS start_seconds, p.moment->'endSeconds' AS end_seconds,
-      COALESCE(NULLIF(p.moment #>> '{mediaMetadata,title}',''), NULLIF(p.moment->>'title',''), e.tree_doc->>'title') AS title
+      COALESCE(NULLIF(p.moment #>> '{mediaMetadata,title}',''), CASE WHEN NOT ${closedMemoSql} THEN NULLIF(p.moment->>'title','') END, e.tree_doc->>'title') AS title
     FROM (${eligible}) e
     JOIN lovetree_stage_moments m USING (product_id, subject_id, tree_id, source_revision)
     CROSS JOIN LATERAL (

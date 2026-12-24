@@ -148,12 +148,15 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, followRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null, onVisibilityPublic = null, exploreListed = null, playForShare = null }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, followRepo = null, discoverProjection = null, videoAutoTagsRepo = null, autoModeration = null, aiReactionSettings = null, onVisibilityPublic = null, exploreListed = null, playForShare = null, shareStateRepo = null }) {
   // #2249: 담긴 횟수에 AI 고객 몫을 셀지 정하는 판정(주인의 AI 반응 받기 설정). 설정 읽기는 다른 서비스와 나눠 쓴다.
   const aiGuard = createAiReactionGuard({
     reader: aiReactionSettings || createAiReactionSettingsReader({ communityRepo, productId, now }),
     roleFor: async subjectId => admin && typeof admin.roleFor === 'function' ? admin.roleFor({ productId, subjectId }) : null
   });
+  // #3192: 메모를 담은 내 링크. 주인의 공유 목록에만 표시하고, 열쇠는 싣지 않는다.
+  const memoShareIds = async subjectId => typeof shareStateRepo?.memoShareIds === 'function'
+    ? shareStateRepo.memoShareIds({ productId, subjectId }) : new Set();
   const refreshStages = subjectId => refreshStageIndex(stageIndex, { productId, subjectId });
   async function refreshDiscover(subjectId, treeId) {
     try { await discoverProjection?.refreshSubject({ productId, subjectId, treeId }); }
@@ -472,15 +475,15 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         preview: { ...preview, previewToken: input.previewToken } };
     },
     async list(subjectId) {
-      const rows = await shareRepo.list({ productId, subjectId });
+      const rows = await shareRepo.list({ productId, subjectId }), memoIds = await memoShareIds(subjectId);
       // 공유 상태 응답에 소개 여부(discover)를 넣는다 — 화면이 켜고 끄는 스위치의 현재 값을 여기서 본다.
-      return Promise.all(rows.map(async row => ({ ...shareSummary(row),
+      return Promise.all(rows.map(async row => ({ ...shareSummary(row), ...(memoIds.has(row.shareId) ? { withMemo: true } : {}),
         saveCount: await treeSaveCountFor(row),
         discover: (await treeDiscover(subjectId, row.treeId)).discover })));
     },
     async listPage(subjectId, cursor = null) {
-      const page = await shareRepo.listPage({ productId, subjectId, cursor });
-      const shares = await Promise.all(page.rows.map(async row => ({ ...shareSummary(row),
+      const page = await shareRepo.listPage({ productId, subjectId, cursor }), memoIds = await memoShareIds(subjectId);
+      const shares = await Promise.all(page.rows.map(async row => ({ ...shareSummary(row), ...(memoIds.has(row.shareId) ? { withMemo: true } : {}),
         saveCount: await treeSaveCountFor(row),
         discover: (await treeDiscover(subjectId, row.treeId)).discover })));
       return { shares, nextCursor: page.nextCursor };

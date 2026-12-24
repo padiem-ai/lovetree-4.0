@@ -4,6 +4,8 @@
 #shareMemoOpen{margin:0 0 8px;line-height:1.45}
 #shareMemoOpen[hidden],#shareMemoOff[hidden],#shareBare[hidden]{display:none}
 #shareMemoOff{width:100%;min-height:44px;margin-bottom:8px}
+#shareMemoSay{margin:8px 2px 0;font-size:14.5px;line-height:1.45;color:var(--ink);word-break:keep-all}
+#shareMemoSay[hidden]{display:none}
 #shareBare{display:flex;width:100%;gap:8px}
 #shareBare button{flex:1;min-height:44px;border-radius:14px;font-weight:750}
 #shareBare button[aria-pressed=true]{background:var(--lemon);color:var(--on)}

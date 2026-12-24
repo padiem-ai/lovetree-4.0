@@ -11,6 +11,7 @@
 // 표가 아직 없으면 목록은 빈 배열, 보내기는 503. 서버가 먼저여도 프로세스는 죽지 않는다.
 import { randomBytes } from 'node:crypto';
 import { ApiError } from './errors.js';
+import { closedMemos, memoHeadFields } from './memo-heads.js';
 import { assertViewerAllowed } from './public-share-access.js';
 import { readStoredDocument } from './workspace-service.js';
 import { parsePrincipal } from './principal.js';
@@ -164,7 +165,7 @@ export function createV5StoryBookService({
   function momentSnapshot(tree, extras, chosen, order) {
     const all = Array.isArray(tree.moments) ? tree.moments : [];
     const moments = order ? order.map(id => all.find(moment => moment && moment.id === id)) : all;
-    const extraMoments = isPlainObject(extras?.moments) ? extras.moments : {};
+    const extraMoments = isPlainObject(extras?.moments) ? extras.moments : {}, memos = closedMemos(extras);
     const out = [];
     for (const moment of moments) {
       if (!moment || typeof moment.id !== 'string') continue;
@@ -194,7 +195,9 @@ export function createV5StoryBookService({
         item.end = end;
         if (extra.whole === true) item.whole = true;
       }
-      const title = tidy(moment.title || '', STORY_LIMITS.momentTitle);
+      // #3192: 메모를 고르지 않은 순간의 제목이 메모에서 옮겨 간 것이면 싣지 않는다.
+      const kept = chosen.has(moment.id) ? [] : memoHeadFields(moment, memos.get(moment.id));
+      const title = kept.includes('title') ? '' : tidy(moment.title || '', STORY_LIMITS.momentTitle);
       if (title) item.title = title;
       item.links = links;
       if (chosen.has(moment.id)) {

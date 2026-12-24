@@ -6,6 +6,7 @@ import './games/face.js';
 import {show,line,bang} from './games/show.js';
 import ids from './games/list.js';
 import Guide from './guide.js';
+import {openNote} from '/v41/memo-heads.mjs';
 import {landName,countryOptionsHtml,paintCountrySelect} from './world.js';
 export const catalog=new Map();
 for(const {default:g} of await Promise.all(ids.map(id=>import('./games/'+id+'/index.js'))))catalog.set(g.id,g);
@@ -131,7 +132,7 @@ function open(id,{incoming=null,own=null,plain=false}={}){
  if(pairs.includes(id))return two(g);
  if(NEW7.includes(id))return newRound(id,{g,incoming,own});
  const chosen=own||(incoming?.play.custom?incoming:null);
- const rows=chosen?chosen.moments.filter(m=>!m.out).slice(0,30).map(m=>({...m,end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]);
+ const rows=chosen?chosen.moments.filter(m=>!m.out).slice(0,30).map(m=>({...m,note:openNote(m),end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]);
  if(!rows.length)return LT.toast(T('noSavedMoments'));
  renderRound({g,id,incoming,custom:!!chosen,rows,at:0,log:[],score:0,mode:incoming?.play.mode||'중계',big:null})
 }
@@ -323,8 +324,8 @@ function newRound(id,{g,incoming,own}){
  const src=own||(incoming?.play?.custom?incoming:null);
  const chosen=src&&src.moments?src.moments.filter(m=>!m.out):[];
  let rows;
- if(id==='faces'||id==='kin')rows=chosen.slice(0,6);
- else{const cap=CAP[id]||8;rows=chosen.length?chosen.slice(0,cap).map(m=>({...m,hit:m.hit??m.start,end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]||[]);}
+ if(id==='faces'||id==='kin')rows=chosen.slice(0,6).map(m=>({...m,note:openNote(m)}));
+ else{const cap=CAP[id]||8;rows=chosen.length?chosen.slice(0,cap).map(m=>({...m,note:openNote(m),hit:m.hit??m.start,end:m.whole?Math.max(m.end,1):m.end,momentKey:newKey(),memo:''})):moments(boards[g.board]||[]);}
  if(id==='past')rows=rows.map(m=>({...m,year:m.year||yearOf(m)}));
  const r={g,id,incoming,custom:chosen.length>0,rows,at:0,log:[],score:0,mode:'solo',big:null,genre:'',who:'',word:'',data:null};
  if(id==='whothis')return whothis(r);

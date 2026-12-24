@@ -20,6 +20,7 @@ import { createV5PlayService, createV5PlayHandler, projectSharePlay } from './v5
 import { createV5PeopleRepo } from './db/v5-people-postgres.js';
 import { createV5PeopleService, createV5PeopleHandler } from './v5-people-service.js';
 import { createV5TreeExtrasRepo } from './db/v5-tree-extras-postgres.js';
+import { openWorkspaceRepo } from './memo-heads.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from './v5-tree-extras-service.js';
 import { createV5PlayCountsRepo } from './db/v5-play-counts-postgres.js';
 import { createV5RoomsRepo } from './db/v5-rooms-postgres.js';
@@ -161,6 +162,11 @@ const pool = await createPool(LOVETREE_DATABASE_URL, {
 const handleRepo = createHandleRepo(pool);
 const handleService = createHandleService({ repo: handleRepo, productId: LOVETREE_PRODUCT_ID });
 const repo = createWorkspaceRepo(pool);
+// #3192: 메모의 첫머리가 옮겨 간 한마디·제목을 비운 읽기 저장소. 남에게 가거나 도우미에 넘기는 길은 모두 이것으로 읽는다.
+// 주인이 자기 기록을 읽고 저장하는 길과 이야기책(주인이 메모를 하나씩 고른다)만 repo 를 그대로 쓴다.
+const v5TreeExtrasRepo = createV5TreeExtrasRepo(pool);
+const v5ShareStateRepo = createV5ShareStateRepo(pool);
+const openRepo = openWorkspaceRepo(repo, v5TreeExtrasRepo);
 const rateLimitStore = createRateLimitRepo(pool, { productId: LOVETREE_PRODUCT_ID });
 const rateLimiter = createRateLimiter({ store: rateLimitStore });
 // #1813 새 트리는 나만 보기: 공유 행과 공개 행이 있어야 트리가 보인다. 저장 성공 뒤 같은 훅에서 공유 행의 순간 수만 맞춘다(자동 공유 행은 만들지 않는다).
@@ -208,7 +214,7 @@ const requestLimitRetentionTimer = setInterval(() => {
 requestLimitRetentionTimer.unref?.();
 // #2884 ①단계: 러브트리 5(/v5/) 혼자 놀이 기록(5 전용 표 lovetree_v5_plays). 안 심은 판 30일 정리·계정당 100개는 서비스가 맡는다.
 const v5PlaysRepo = createV5PlaysRepo(pool);
-const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, shareRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID });
+const v5PlayService = createV5PlayService({ repo: v5PlaysRepo, extrasRepo: v5TreeExtrasRepo, shareRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID });
 void v5PlayService.prune().catch(() => {});
 // #3000 묶음 D: 5 전용 사람 모으기·빠졌다 표(lovetree_v5_collects·lovetree_v5_falls). 쓰기는 주인만, 읽기는 공개 규칙으로 거른다.
 const v5PeopleRepo = createV5PeopleRepo(pool);
@@ -216,9 +222,12 @@ const v5PeopleService = createV5PeopleService({
   repo: v5PeopleRepo, followRepo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID
 });
 // #3000 묶음 C: 5 전용 트리 값 표(lovetree_v5_tree_extras). 읽기는 4.x 공개 규칙, 쓰기는 주인만.
-const v5TreeExtrasRepo = createV5TreeExtrasRepo(pool);
 const v5TreeExtrasService = createV5TreeExtrasService({
-  repo: v5TreeExtrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID
+  repo: v5TreeExtrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, shareStateRepo: v5ShareStateRepo, productId: LOVETREE_PRODUCT_ID,
+  onMemoHeads: async ({ subjectId, treeId }) => {
+    try { await discoverProjection.refreshSubject({ productId: LOVETREE_PRODUCT_ID, subjectId, treeId }); }
+    catch { console.warn('[lovetree-discover] 공개 트리 요약 갱신 실패'); }
+  }
 });
 // #3000 묶음 E·F: 놀이 수·2인 방·축하 공유 상태(5 전용 표 세 개).
 const v5PlayCountsRepo = createV5PlayCountsRepo(pool);
@@ -226,22 +235,21 @@ const v5PlayCountService = createV5PlayCountService({ repo: v5PlayCountsRepo, pl
 const v5RoomsRepo = createV5RoomsRepo(pool);
 const v5RoomService = createV5RoomService({ repo: v5RoomsRepo, communityRepo, productId: LOVETREE_PRODUCT_ID });
 void v5RoomService.prune().catch(() => {});
-const v5ShareStateRepo = createV5ShareStateRepo(pool);
 const v5ShareStateService = createV5ShareStateService({
-  repo: v5ShareStateRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID
+  repo: v5ShareStateRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, extrasRepo: v5TreeExtrasRepo, productId: LOVETREE_PRODUCT_ID
 });
 // #3021: 5 전용 발견 게시물·반응(표 lovetree_v5_discoveries·lovetree_v5_discovery_reactions). 쓰기는 올린 사람만, 읽기는 4.x 공개 규칙.
 // 5번(세계 첫눈): 대상 나라·반했어 시점·반응한 사람 나라 공개 동의(표 lovetree_v5_country_consents).
 const v5ConsentsRepo = createV5ConsentsRepo(pool);
 const v5DiscoveriesRepo = createV5DiscoveriesRepo(pool);
 const v5DiscoveryService = createV5DiscoveryService({
-  repo: v5DiscoveriesRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, consentRepo: v5ConsentsRepo, productId: LOVETREE_PRODUCT_ID
+  repo: v5DiscoveriesRepo, workspaceRepo: openRepo, communityRepo, handleRepo, admin, consentRepo: v5ConsentsRepo, productId: LOVETREE_PRODUCT_ID
 });
 // #3021 6번(취향 월드컵 작품): 5 전용 표(lovetree_v5_cups·lovetree_v5_cup_plays). 쓰기는 만든 사람만, 읽기는 4.x 공개 규칙.
 const v5CupsRepo = createV5CupsRepo(pool);
 // #3045 4): 링크 후보 이름을 비우면 기존 YouTube oEmbed 클라이언트로 영상 제목을 채운다(모듈 뒤에서 만들어지는 클라이언트를 늦게 부른다).
 const v5CupService = createV5CupService({
-  repo: v5CupsRepo, workspaceRepo: repo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID,
+  repo: v5CupsRepo, workspaceRepo: openRepo, communityRepo, handleRepo, admin, productId: LOVETREE_PRODUCT_ID,
   oembed: { metadata: (...args) => youtubeOembedClient.metadata(...args) }
 });
 // #3063: 이야기책 사본. 보낸 때의 책만 보관한다. 화면은 나중에 잇는다.
@@ -271,7 +279,7 @@ const aiModerationSettings = readAiModerationSettings(process.env);
 const autoModeration = createAutoModerator({
   communityRepo,
   shareRepo,
-  workspaceRepo: repo,
+  workspaceRepo: openRepo,
   visibilityRepo,
   stageIndex,
   discoverProjection,
@@ -286,12 +294,13 @@ const autoModeration = createAutoModerator({
   onUsage: recordUsage
 });
 const shareService = createShareService({
+  shareStateRepo: v5ShareStateRepo,
   visitCounts,
   aiReactionSettings,
   shareRepo,
   communityRepo,
   stageIndex,
-  workspaceRepo: repo,
+  workspaceRepo: openRepo,
   visibilityRepo,
   discoverRepo,
   discoverProjection,
@@ -321,7 +330,7 @@ const translationService = createTextTranslationService({
   repo: translationRepo,
   shareRepo,
   communityRepo,
-  workspaceRepo: repo,
+  workspaceRepo: openRepo,
   visibilityRepo,
   productId: LOVETREE_PRODUCT_ID,
   admin,
@@ -403,7 +412,7 @@ const shareFlowHandler = createShareFlowHandler({
     shareRepo,
     communityRepo,
     visibilityRepo,
-    workspaceRepo: repo,
+    workspaceRepo: openRepo,
     admin,
     firstSeenAtFor: (input) => accountSeenRepo.firstSeenAt(input),
     productId: LOVETREE_PRODUCT_ID
@@ -455,7 +464,7 @@ const checkAccountEmail = createAccountEmailMonitor({ repo: accountSeenRepo, pro
 const communityService = createCommunityService({
   rateLimiter, communityRepo, aiReactionSettings, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
   sameMomentRepo: createSameMomentRepo(pool),
-  shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
+  shareRepo, workspaceRepo: openRepo, visibilityRepo, stageIndex,
   productId: LOVETREE_PRODUCT_ID, admin, accountService, handleRepo, followRepo, profileRepo: peopleProfileRepo, opsNotify, autoModeration, videoAutoTagsRepo, unlimited, storyBooksRepo: v5StoryBooksRepo,
   hasRealCustomers: rankingPolicy.hasRealCustomers,
   // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
@@ -465,13 +474,13 @@ const communityService = createCommunityService({
 });
 const communityHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
- service: createMyNewsService({communityRepo, workspaceRepo:repo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
+ service: createMyNewsService({communityRepo, workspaceRepo:openRepo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
  productId: LOVETREE_PRODUCT_ID,
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,
   service: createMomentCommunityService({
    rateLimiter, communityRepo, aiReactionSettings, handleRepo,
-   shareRepo, workspaceRepo: repo, visibilityRepo,
+   shareRepo, workspaceRepo: openRepo, visibilityRepo,
    productId: LOVETREE_PRODUCT_ID, admin, opsNotify, autoModeration
   }),
   productId: LOVETREE_PRODUCT_ID,
@@ -622,7 +631,7 @@ const videoAutoTagsReadHandler = createVideoAutoTagsReadHandler({
   repo: videoAutoTagsRepo, rateLimiter, clientIpTrusted: proxyProofTrusted
 });
 // #2380: AI 상담 — 스위치 기본 꺼짐. 트리 요약은 서버가 본인 문서에서 만든다(브라우저가 보낸 요약은 받지 않는다).
-const readAssistPublicTree = createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo: repo, productId: LOVETREE_PRODUCT_ID }).publicTreeForAssist;
+const readAssistPublicTree = createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo: openRepo, productId: LOVETREE_PRODUCT_ID }).publicTreeForAssist;
 const aiAssistHandler = createAiAssistHandler({
   authenticate: guardedAuthenticate,
   productId: LOVETREE_PRODUCT_ID,
@@ -632,7 +641,7 @@ const aiAssistHandler = createAiAssistHandler({
   screenContextEnabled: LT_ASSIST_SCREEN_CONTEXT_ENABLED === '1',
   toolExecutionEnabled: LT_ASSIST_TOOL_EXECUTION_ENABLED === '1',
   readPublicTree: readAssistPublicTree,
-  loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
+  loadTrees: async ({ productId, subjectId }) => (await openRepo.load({ productId, subjectId }))?.doc?.trees ?? [],
   userHashSecret: LOVETREE_PROXY_SECRET,
   onUsage: recordUsage,
   rateLimiter,
@@ -663,7 +672,7 @@ const aiAssistJsonHandler = createAssistJsonHandler({
   // #2903: 말로 찾기에 일반 검색(YouTube Data)을 함께 쓴다 — 공용 클라이언트 하나를 그대로 받는다.
   youtubeClient: youtubeDataClient,
   oembedClient: youtubeOembedClient,
-  loadTrees: async ({ productId, subjectId }) => (await repo.load({ productId, subjectId }))?.doc?.trees ?? [],
+  loadTrees: async ({ productId, subjectId }) => (await openRepo.load({ productId, subjectId }))?.doc?.trees ?? [],
   userHashSecret: LOVETREE_PROXY_SECRET,
   rateLimiter,
   onUsage: (metric) => { try { usageCounter.record(metric); } catch { /* 무시 */ } }

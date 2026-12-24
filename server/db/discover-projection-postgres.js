@@ -1,5 +1,7 @@
 import { buildDiscoverSummary, buildDiscoverViews, encodeDiscoverSearch } from '../discover-card.js';
 import { readStoredDocument } from '../workspace-service.js';
+import { withoutMemoHeads } from '../memo-heads.js';
+import { readClosedMemos } from './v5-tree-extras-postgres.js';
 import { countedVoterSql } from './ranking-policy-sql.js';
 import { activeShareSql, discoverTreeJoinsSql, joinedDiscoverOptInSql } from './social-visibility-sql.js';
 import { rememberShareModeColumn, shareModeColumnKnown } from './share-mode-sql.js';
@@ -145,7 +147,17 @@ export function createDiscoverProjectionRepo(pool, { project = buildDiscoverSumm
         const { rows: [workspace] } = await client.query(
           'SELECT doc, revision FROM lovetree_workspaces WHERE product_id=$1 AND subject_id=$2', scope.slice(0,2)
         );
-        const scan = workspace ? readStoredDocument(workspace.doc) : null;
+        // #3192: 메모에서 옮겨 간 한마디·제목은 저장하는 요약과 찾기 글에도 넣지 않는다. 표가 없는 배포 구간에서는 메모도 없다.
+        let memos = null;
+        await client.query('SAVEPOINT closed_memos');
+        try {
+          memos = (await readClosedMemos(client, { productId, subjectIds: [subjectId] })).get(subjectId);
+          await client.query('RELEASE SAVEPOINT closed_memos');
+        } catch (error) {
+          if (error?.code !== '42P01') throw error;
+          await client.query('ROLLBACK TO SAVEPOINT closed_memos');
+        }
+        const scan = workspace ? readStoredDocument(withoutMemoHeads(workspace.doc, memos)) : null;
         // #2351: 색인 요약도 숨긴 순간을 뺀다(한 번의 조회로 묶는다). 표가 없는 배포 구간에서는 빈 집합.
         let hiddenByTree = null;
         try {

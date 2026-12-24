@@ -3,17 +3,20 @@ export function createMemoryV5ShareStateRepo({ now = () => new Date() } = {}) {
   const rows = [];
   const copy = value => JSON.parse(JSON.stringify(value ?? null));
   const keyOf = (productId, shareId) => productId + '\0' + shareId;
-  const publicState = row => ({
+  const publicState = row => Object.defineProperty({
     shareId: row.shareId, form: row.form, n: row.n, days: row.days, template: row.template, skin: row.skin,
     play: row.play, bare: row.bare, playData: copy(row.playData), at: row.at, room: row.room,
     looks: copy(row.looks), createdAt: row.createdAt, updatedAt: row.updatedAt
-  });
+  }, 'memoKey', { value: row.memoKey || '' });
   return {
+    async memoShareIds({ productId, subjectId }) {
+      return new Set(rows.filter(row => row.productId === productId && row.subjectId === subjectId && row.memoKey).map(row => row.shareId));
+    },
     async get({ productId, shareId }) {
       const row = rows.find(item => item.key === keyOf(productId, shareId));
       return row ? publicState(row) : null;
     },
-    async save({ productId, shareId, subjectId, state }) {
+    async save({ productId, shareId, subjectId, state, memoKey = '' }) {
       const stamp = new Date(now()).toISOString();
       let row = rows.find(item => item.key === keyOf(productId, shareId));
       if (!row) {
@@ -26,7 +29,7 @@ export function createMemoryV5ShareStateRepo({ now = () => new Date() } = {}) {
         playData: copy(state.playData && typeof state.playData === 'object' ? state.playData : {}),
         at: state.at || '', room: state.room || '',
         looks: copy(state.looks && typeof state.looks === 'object' ? state.looks : {}),
-        updatedAt: stamp
+        updatedAt: stamp, memoKey: row.memoKey || memoKey
       });
       return { missing: false, state: publicState(row) };
     },
