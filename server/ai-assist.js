@@ -53,6 +53,17 @@ function logBadRequest(raw, log) {
   } catch { /* 본문 해석·기록 실패가 거절 사유를 바꾸지 않는다. */ }
 }
 
+// #3184: 내 취향 카드 — 회원이 AI 창에서 켰을 때만 화면이 보낸다. 고른 이름과 말투뿐이고, 그 밖의 칸은 버린다.
+const TASTE_TONES = new Set(['chat', 'sweet', 'chic']);
+function cleanTaste(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const names = value => [...new Set((Array.isArray(value) ? value : []).map(name => cleanText(name, 40)).filter(Boolean))].slice(0, 8);
+  const taste = {};
+  for (const key of ['people', 'fields', 'feels']) { const list = names(raw[key]); if (list.length) taste[key] = list; }
+  if (TASTE_TONES.has(raw.tone)) taste.tone = raw.tone;
+  return Object.keys(taste).length ? taste : null;
+}
+
 // #2807: 운영 B14가 아직 모르는 새 화면 이름을 400으로 거절하면, 공개 계약에 있는 일반 화면 이름으로 바꿔 한 번만 다시 보낸다.
 function buildAskPayload(body, subjectId, userHashSecret, withScreen) {
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
@@ -69,11 +80,13 @@ function buildAskPayload(body, subjectId, userHashSecret, withScreen) {
     .map(({ role, content }) => ({ role, content: content.slice(0, 1000) }));
   // #2709: ask 답 언어는 클라이언트가 보낸 화면 언어(ko|en)만 싣는다. 없거나 다른 값이면 보내지 않는다.
   const locale = assistAskLocale(body?.locale);
+  const taste = cleanTaste(body?.taste);
   return {
     mode: 'ask',
     user_hash: assistUserHash(subjectId, userHashSecret),
     ...(item ? { item } : {}),
     ...(locale ? { locale } : {}),
+    ...(taste ? { taste } : {}),
     question,
     history
   };

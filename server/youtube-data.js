@@ -29,7 +29,8 @@ export const DEFAULT_DAILY_QUOTA_CAP = 9000;
 export const DEFAULT_TIMEOUT_MS = 5000;
 export const DEFAULT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 export const SEARCH_UNITS_PER_CALL = 100;
-export const SEARCH_MAX_RESULTS = 8;
+// #3184: 한 번에 받는 결과 수. search.list 는 몇 개를 받아도 100단위이고, 길이 채우기도 50개까지 한 번(1단위)이라 쓰는 양은 같다.
+export const SEARCH_MAX_RESULTS = 25;
 const ENDPOINT_UNITS = Object.freeze({ search: SEARCH_UNITS_PER_CALL });
 const MAX_CACHE_ENTRIES = 500;
 const VIDEOS_BATCH = 50;
