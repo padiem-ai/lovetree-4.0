@@ -880,6 +880,16 @@ export function auditHitOwners({ only = '', within = '' } = {}) {
   return { count: rows.length, misses, small, overlaps, overflowX: document.documentElement.scrollWidth - innerWidth, rows };
 }
 
+// 머리줄과 메뉴(디자인 v7.12): 보이는 크기는 디자인 그대로이고 누름 칸은 높이 44 를 지킨다. 너비는 옆 단추와 맞닿아 가운데에서 나눈 곳만 44 보다 좁을 수 있다.
+// auditHitOwners 의 결과에서 그렇게 나눈 칸을 뺀, 정말 작은 칸의 이름을 준다.
+export const tooSmall = (audit) => audit.rows.filter((r) => {
+  if (r.hitH < 43.5) return true;
+  if (r.hitW >= 43.5) return false;
+  const [l, t, w, h] = r.hit, line = audit.rows.filter((o) => o !== r && o.hit[1] < t + h && o.hit[1] + o.hit[3] > t);
+  const meets = (gap) => line.some((o) => Math.abs(gap(o)) <= 1.25);
+  return !(meets((o) => l - (o.hit[0] + o.hit[2])) && meets((o) => o.hit[0] - (l + w)));
+}).map((r) => r.name + ' ' + r.hitW.toFixed(1) + '×' + r.hitH.toFixed(1));
+
 // #3045 겹침 허용 화면(보기: 부채꼴 표지·카드 위 핀 등 일부러 겹쳐 그리는 화면)용 '보이는 대로 눌림' 검사.
 // page.evaluate(auditOverlapOwners) 로 페이지 안에서 돈다. 규칙:
 //  1) 각 항목의 보이는 사각형 안을 격자로 찍어 elementFromPoint(가장 안쪽 그림자 뿌리까지)로 본다.

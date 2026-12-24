@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, noThaiFont, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, span, bringAudit, bringPage } from './helpers/v5-server-2840.mjs';
+import { startV5Server, ROOT, SITE, VIDEO, REQUIRE, page, nick, device, LANGS5, hangulLeft, langPage, MOMENTS, saveTree, openTree, tightOn, PLAY7, arcade, playMe, skipTour, arcadeAudit, noThaiFont, F_MOMENTS, fOpenTree, fGuest, heroGuest, heroHead, V4, shapeAudit, V15, shapeAudit15, cupAudit, auditHitOwners, tooSmall, launchV5BrowserWithYouTubeFake, bookmarkFile, span, bringAudit, bringPage } from './helpers/v5-server-2840.mjs';
 import { validateState } from '../public/v41/domain.mjs';
 import { chromium, skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
@@ -1473,8 +1473,8 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
       homeMode: vis(document.getElementById('homeMode')), personal: vis(document.getElementById('personalVideos')),
       resume: vis(document.getElementById('resume')), plays: root.querySelectorAll('#playGrid .playCard').length, mast: vis(root.querySelector('#mast')),
       laneHot: !!document.getElementById('laneHot'), 
-      ver: [...document.querySelectorAll('#homeTop .verSwitch a[data-ver]')].map((a) => a.dataset.ver).join(','),
-      to41: document.querySelector('#homeTop a[data-to41]')?.getAttribute('href') || '',
+      ver: document.querySelectorAll('#homeTop .verSwitch,#homeTop [data-to41]').length,
+      to41: root.querySelector('#styles footer [data-to41]')?.getAttribute('href') || '',
       overflow: document.documentElement.scrollWidth - innerWidth,
       flowOverflow: door.scrollWidth - door.clientWidth,
       headerOverflow: document.getElementById('homeTop').scrollWidth - document.getElementById('homeTop').clientWidth
@@ -1490,8 +1490,8 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.equal(gWide.resume, false, '손님 첫 화면에 바로 재생 없음');
   assert.equal(gWide.plays, 6, '같이 놀아요: 분류마다 놀이 하나');
   assert.equal(gWide.laneHot, false, '손님에게 인기(hot) 줄 없음');
-  assert.equal(gWide.ver, '41,5,51', '판 고르기 알약 셋');
-  assert.match(gWide.to41, /^\/v41\/\?lang=ko$/, '4.1 로 가기 링크');
+  assert.equal(gWide.ver, 0, '확정 디자인(v7.12)의 머리줄에는 판 고르기가 없다');
+  assert.match(gWide.to41, /^\/v41\/\?lang=ko$/, '손님이 4.1 로 가는 글은 대문 맨 끝 줄에 있다');
   assert.ok(gWide.overflow <= 1 && gWide.flowOverflow <= 1 && gWide.headerOverflow <= 1, '손님 1366 넘침 0 — ' + JSON.stringify([gWide.overflow, gWide.flowOverflow, gWide.headerOverflow]));
   const gTight = await pressables(g.p, '#homeTop');      // 대문 안의 누름 칸은 door 파일의 시험이 너비마다 본다
   assert.deepEqual(gTight, [], '손님 1366 누름 칸 44px: ' + JSON.stringify(gTight));
@@ -1500,7 +1500,7 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   assert.equal(gNarrow.front, true, '손님 390 대문 보임');
   assert.equal(gNarrow.homeMode, false); assert.equal(gNarrow.personal, false); assert.equal(gNarrow.plays, 6);
   assert.ok(gNarrow.overflow <= 1 && gNarrow.flowOverflow <= 1 && gNarrow.headerOverflow <= 1, '손님 390 넘침 0 — ' + JSON.stringify([gNarrow.overflow, gNarrow.flowOverflow, gNarrow.headerOverflow]));
-  const gTightNarrow = await pressables(g.p, '#homeTop');
+  const gTightNarrow = tooSmall(await g.p.evaluate(auditHitOwners, { within: '#homeTop' }));      // 휴대폰 머리줄은 옆 단추와 가운데에서 나눈 칸만 너비가 좁다
   assert.deepEqual(gTightNarrow, [], '손님 390 누름 칸 44px: ' + JSON.stringify(gTightNarrow));
   // 머리줄 메뉴 [순간]·[트리]·[러비] 는 손님을 잠그고 첫 화면에 둔 채 로그인 창만 띄운다.
   // #3094 묶음 ㄴ: 휴대폰 아래 메뉴는 다섯이라 [순간]·[러비]는 [트리] 안에 있다 — 390 은 [트리], 1366 은 셋 다 누른다.
