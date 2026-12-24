@@ -465,17 +465,20 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   if(!words.length)throw new ApiError(400,'invalid_search','찾을 낱말을 확인해 주세요.');
   return words;
  }
+ // #3063: 화면(limo-find.mjs)과 같은 느슨한 규칙 — 낱말 하나라도 맞으면 보여 주고, 많이 맞은 것 · 무거운 곳(한마디 5 · 꼬리표 5 · 제목 2 · 트리 이름 1)에서 맞은 것이 위로 온다.
  function searchFieldsMatch(entry,treeTitle,words){
-  const note=entry.note,keywords=entry.keywords.join(' '),titles=entry.title+' '+entry.videoTitle;
+  const note=entry.note,keywords=entry.keywords.join(' '),titles=(entry.title+' '+entry.videoTitle).trim();
   let hits=0,weight=0;
   for(const word of words){
    let fieldWeight=0;
    if(note&&searchHas(note,word))fieldWeight=Math.max(fieldWeight,5);
    if(keywords&&searchHas(keywords,word))fieldWeight=Math.max(fieldWeight,5);
-   if(titles.trim()&&searchHas(titles,word))fieldWeight=Math.max(fieldWeight,3);
+   if(titles&&searchHas(titles,word))fieldWeight=Math.max(fieldWeight,2);
    if(treeTitle&&searchHas(treeTitle,word))fieldWeight=Math.max(fieldWeight,1);
    if(fieldWeight){hits+=1;weight+=fieldWeight;}
   }
+  const phrase=words.join('').replace(/\s+/g,'');
+  if(phrase.length>2&&((note&&searchFlat(note).includes(phrase))||(titles&&searchFlat(titles).includes(phrase)))){weight+=8;if(!hits)hits=1;}
   return {hits,weight};
  }
  async function runMomentSearch({words:input,viewerSubjectId=null}){
@@ -495,7 +498,8 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
     else if(row?.kind==='owner'&&row.id)hiddenOwners.add(String(row.id).toLowerCase());
    }
   }
-  const need=Math.min(2,words.length),found=[];
+  // #3063: 화면과 같이 낱말 하나라도 맞으면 찾는다(일부만 맞아도 보여 주고 많이 맞은 것이 위로).
+  const found=[];
   for(const share of shares){
    if(hiddenTrees.has(String(share.shareId)))continue;
    const handle=handles.get(share.subjectId)||'';
@@ -517,7 +521,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
     if(!entry.videoId)continue; // 공개 순간 목록과 같이 영상 순간만 찾는다.
     if(hiddenMoments.has(String(entry.moment.id)))continue;
     const match=searchFieldsMatch(entry,cached.treeTitle,words);
-    if(match.hits<need)continue;
+    if(!match.hits)continue;
     found.push({shareId:share.shareId,momentId:String(entry.moment.id),share,entry,match,aiTester,owner,treeTitle:cached.treeTitle});
    }
   }
