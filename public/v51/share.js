@@ -50,7 +50,7 @@ const Share=(()=>{
     const on=(b.value==='bare')===!!bare;b.setAttribute('aria-pressed',String(on));
     b.onclick=()=>{if(!on&&!pub)open(tree,{skin,at,form:f,bare:b.value==='bare',persist:true})}
   });
-  $('shareOpenNote').hidden=!(tree.key&&tree.mine);
+  if(!(box.open&&now?.tree?.key===tree.key))$('shareOpenNote').hidden=true;
   hideFail();hideLink();Invite.fill({play,tree,done});if(typeof Storybook==='object')Storybook.shared(tree);
   $('shareName').textContent=name;$('sharePic').removeAttribute('src');
   $('shareForms').hidden=!canShape;$('formPick').hidden=!canShape;
@@ -61,7 +61,7 @@ const Share=(()=>{
   const st={template:drawSkin,skin:drawSkin,bare:!!bare,looks:pub?withoutDayNotes(tree.looks):plainLooks(tree.looks)};
   if(f&&done){st.form=f;st.n=done.k;st.days=done.days}
   if(at)st.at=at;
-  now={tree,skin,at,form:f,name,line,bare:!!bare,video,withMemo,url:'',pic:null,st,saved:false,sid:'',half:false,making:null};shareId='';told='';
+  now={tree,skin,at,form:f,name,line,bare:!!bare,video,withMemo,url:'',pic:null,st,saved:false,sid:'',half:false,making:null};shareId='';told='';void readOpen(tree);
   try{
    // #3180: 끝난 편은 그 순간의 썸네일이 든 결과 그림으로. 못 그리면 전처럼 놀이 그림.
    const won=!f&&play&&globalThis.Packs51?await Packs51.art(tree).then(async s=>s&&(await import('/v51/limone/art/results.js')).resultArt(s,1200,630)).catch(()=>null):null;
@@ -93,18 +93,31 @@ const Share=(()=>{
    box.classList.remove('busy')
   }catch(e){if(id===mark){box.classList.remove('busy');box.close();if(sanctionErr(e))return;const said=video&&Number(e?.status)===503&&typeof e?.detail?.message==='string'?e.detail.message.trim():'';LT.toast(said||T('pleaseTryAgain'))}}
  }
+ // 공개 상태는 서버의 답만 믿는다(#3222). 안내는 '나만 보기'라는 답을 받은 내 트리에서만 보인다.
+ // 답을 기다리는 사이 상태가 바뀌었으면 늦은 답은 버린다. 못 읽었으면 아무 말도 하지 않는다.
+ const turns=new Map(),turn=key=>turns.get(key)||0;
+ const sayOpen=on=>{$('shareOpenNote').hidden=!(on===false&&now?.tree?.key&&now.tree.mine)};
+ async function readOpen(tree,force=false){
+  if(!tree?.key||!tree.mine||typeof account.treeVisibility!=='function')return null;
+  const at=turn(tree.key);let got=null;
+  try{got=await account.treeVisibility(tree.key)}catch{}
+  if(!['public','private'].includes(got?.visibility))return null;
+  if(at!==turn(tree.key))return got;
+  const on=got.visibility==='public';
+  if(force||!!tree.open!==on)markOpen(tree,on);
+  else if(now?.tree?.key===tree.key)sayOpen(on);
+  return got
+ }
  // 서버의 공개 상태를 화면에 맞춘다. 창을 닫았거나 다른 트리의 공유를 열었어도 그 트리를 보여 주는 곳은 모두 고친다.
  function markOpen(tree,on){
-  tree.open=on;
+  tree.open=on;turns.set(tree.key,turn(tree.key)+1);if(now?.tree?.key===tree.key)sayOpen(on);
   if(typeof Store==='object')for(const t of Store.trees||[])if(t&&t.key===tree.key)t.open=on;
   const seen=typeof TreePage==='object'?TreePage?.tree:null;
   if(seen&&seen.key===tree.key){seen.open=on;const b=$('treeOpen');if(b){b.textContent=T(on?'public':'onlyMe');b.setAttribute('aria-pressed',String(on))}}
   if(typeof Space51==='object')Space51.seen();
  }
  // 만들기가 실패로 끝나면 공개 상태를 짐작하지 않고 서버에서 읽는다(대답만 잃었을 수 있다).
- async function syncOpen(tree){
-  try{const got=await account.treeVisibility(tree.key);if(got?.visibility)markOpen(tree,got.visibility==='public')}catch{}
- }
+ const syncOpen=tree=>readOpen(tree,true);
  // 링크는 생겼는데 보던 모양을 못 남긴 것: 링크와 [공유 취소]를 그대로 두고, 저장만 다시 한다.
  function halfDone(w){
   const again=LT.el('button','',T('loadFailedRetry'));again.type='button';
@@ -140,7 +153,7 @@ const Share=(()=>{
   return w.making||(w.making=(w.sid?saveState(w).then(ok=>ok&&w===now?w.sid:''):makeShare(w,t)).finally(()=>{w.making=null}))
  }
  async function makeShare(w,t){
-  hideFail();hideLink();
+  hideFail();hideLink();turns.set(t.key,turn(t.key)+1);if(w===now)sayOpen(null);      // 만드는 동안에는 어느 쪽이라고 말하지 않는다
   let sid='';
   try{
    sid=await account.shareTree(t.key,...(w.video?['video']:w.withMemo?['withMemo']:[]));
@@ -278,5 +291,5 @@ const Share=(()=>{
  // 차단 여부를 읽지 못했을 때: 열지 않고 [다시 시도]를 보인다.
  function unavailable(retry){deadBox(T('shareUnavailable'),{retry})}
  $('shareDeadGo').onclick=()=>{dead.close();if(typeof LT.swap==='function')LT.swap('/');else location.href='/v51/'};
- return {open,revoke,view,notice,unviewable,unavailable,urlOf,plainLooks,pack,get url(){return now?.url||''},get shareId(){return shareId}}
+ return {open,syncOpen,revoke,view,notice,unviewable,unavailable,urlOf,plainLooks,pack,get url(){return now?.url||''},get shareId(){return shareId}}
 })();

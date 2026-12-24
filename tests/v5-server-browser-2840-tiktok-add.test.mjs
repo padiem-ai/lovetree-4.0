@@ -121,3 +121,72 @@ test('#791 그림: 끊긴 것만 하나씩 다시 묻고, 못 받으면 대신�
   const mark = await p.evaluate(() => { let n = 0; (function w(r) { for (const e of r.querySelectorAll('*')) { if (getComputedStyle(e, '::after').content === '"TikTok"') n += 1; if (e.shadowRoot) w(e.shadowRoot); } })(document); return { n, stage: getComputedStyle(document.getElementById('seeStage'), '::after').content }; }); assert.deepEqual(mark, { n: 0, stage: 'none' });
   assert.deepEqual(d.errors, []);
 });
+
+// ---- #3222: 저장은 누른 그때의 트리로 간다(5 와 5.1) ----
+const PICK = (v) => async (p, name) => { if (v === 'v51') await p.locator('.capTrees button', { hasText: name }).first().click(); else { await p.locator('#person').fill(name); } };
+const NAMED = (p) => p.evaluate(() => (document.getElementById('existingName').hidden ? document.getElementById('person').value : document.getElementById('existingName').textContent));
+const ready3 = async (p, id) => { await p.locator('#address').fill(/^https/.test(id) ? id : 'https://youtu.be/' + id); await p.locator('#address').press('Enter'); await p.locator('#whole:not([disabled])').waitFor({ timeout: 12000 }); };
+const held3 = async (server) => Object.fromEntries((await serverTrees(server)).map((x) => [x.title, x.moments.length]));
+const has3 = async (p, server, want, say) => { let got; for (let i = 0; i < 60; i += 1) { got = await held3(server); if (JSON.stringify(got) === JSON.stringify(want)) return; await p.waitForTimeout(100); } assert.deepEqual(got, want, say); };
+const compose3 = async (p) => { await p.evaluate(() => Composer.open()); await p.waitForFunction(() => Composer.on && !document.getElementById('composer').hidden); };
+const shut3 = async (p) => { await p.locator('#close').click(); await p.waitForFunction(() => !Composer.on, null, { timeout: 8000 }); };
+const seed3 = () => ['가트리', '나트리'].map((title, i) => ({ id: 'seed-tree-' + i, title, description: '', parentId: null, coverMode: 'latest', coverMomentId: null, createdAt: stamp, updatedAt: stamp, moments: [row('seed-m-' + i, null, { url: 'https://www.youtube.com/watch?v=' + VIDEO })] }));
+const isCommit = (r) => r.method() !== 'GET' && /\/api\/workspace/.test(new URL(r.url()).pathname);
+// 담은 뒤 목록을 다시 읽는 일(Store.load)은 놀이 기록까지 받아야 끝난다.
+const isList = (r) => r.method() === 'GET' && /\/api\/v5\/plays$/.test(new URL(r.url()).pathname);
+
+for (const v of ['v51', 'v5']) test('#3222 이어 담기 ' + v + ': 앞의 답이 늦게 오거나 저장이 실패해도 누른 그때의 트리에 담기고, 새 트리도 하나만 생긴다', SKIP(100000), async (t) => {
+  const { server, d, p } = await open(t, 390, seed3()), pick = PICK(v);
+  await up(d, '/' + v + '/space');
+  const want = { 가트리: 1, 나트리: 1 };
+  // 1) 저장 답 · 트리 목록 답이 다시 연 뒤에 온다. 새로 고른 트리는 그대로이고 다음 순간은 그 트리로 간다.
+  for (const [say, match, a, b] of [['저장 답', isCommit, 'aaaaaaaaaa1', 'aaaaaaaaaa2'], ['목록 답', isList, 'aaaaaaaaaa3', 'aaaaaaaaaa4']]) {
+    let free, wait = false, caught = 0; const gate = new Promise((r) => { free = r; });
+    const slow = async (route) => { if (!wait || !match(route.request())) return route.fallback(); caught += 1; const got = await route.fetch(); await gate; return route.fulfill({ response: got }).catch(() => {}); };
+    await p.route('**/api/**', slow);
+    await compose3(p); await pick(p, '가트리'); await ready3(p, a);
+    wait = true; await p.locator('#whole').click();
+    for (let i = 0; i < 80 && !caught; i += 1) await p.waitForTimeout(50);
+    assert.ok(caught, say + '을 붙잡았다'); wait = false;
+    await shut3(p); await compose3(p); await pick(p, '나트리'); await ready3(p, b);
+    free(); want.가트리 += 1; await p.waitForTimeout(900);
+    assert.equal(await NAMED(p), '나트리', say + '이 늦게 와도 고른 트리는 그대로');
+    await p.locator('#whole:not([disabled])').click(); want.나트리 += 1;
+    await has3(p, server, want, say + ': 누른 트리에 담긴다');
+    if (v === 'v51') await p.locator('#detail').waitFor({ state: 'visible', timeout: 8000 });
+    await shut3(p); await p.unroute('**/api/**', slow);
+  }
+  // 2) 저장이 실패해 다시 누르면 처음 누른 트리로 간다.
+  let broken = 1; const fails = async (route) => (isCommit(route.request()) && broken-- > 0 ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"server_error"}}' }) : route.fallback());
+  await p.route('**/api/**', fails);
+  await compose3(p); await pick(p, '가트리'); await ready3(p, 'aaaaaaaaaa5'); await p.locator('#whole').click();
+  if (v === 'v51') {
+    await p.locator('#capWhy button').waitFor({ timeout: 8000 }); await pick(p, '나트리'); assert.equal(await NAMED(p), '나트리');
+    await p.locator('#capWhy button').click(); want.가트리 += 1; await has3(p, server, want, '[다시 시도]는 처음 누른 트리로');
+    assert.equal(await NAMED(p), '가트리', '화면도 담긴 트리를 가리킨다'); await p.locator('#detail').waitFor({ state: 'visible', timeout: 8000 });
+  } else {
+    await p.waitForFunction(() => document.getElementById('toast').textContent === '다시 시도해 주세요', null, { timeout: 8000 });
+    await p.locator('#whole:not([disabled])').click(); want.가트리 += 1; await has3(p, server, want, '다시 눌러도 처음 누른 트리로');
+  }
+  await shut3(p); await p.unroute('**/api/**', fails);
+  // 3) 새 트리를 만드는 답이 늦는 사이 같은 이름으로 또 담아도 트리는 하나다.
+  let free, wait = true, caught = 0; const gate = new Promise((r) => { free = r; });
+  const slow = async (route) => { if (!wait || !isCommit(route.request())) return route.fallback(); caught += 1; const got = await route.fetch(); await gate; return route.fulfill({ response: got }).catch(() => {}); };
+  await p.route('**/api/**', slow);
+  await compose3(p); await p.locator('#person').fill('다트리'); await ready3(p, 'aaaaaaaaaa6'); await p.locator('#whole').click();
+  for (let i = 0; i < 80 && !caught; i += 1) await p.waitForTimeout(50); wait = false;
+  await shut3(p); await compose3(p); await p.locator('#person').fill('다트리'); await ready3(p, 'aaaaaaaaaa7'); await p.locator('#whole').click();
+  await p.waitForTimeout(300); free(); want.다트리 = 2;
+  let last = null; for (let i = 0; i < 60; i += 1) { last = (await serverTrees(server)).filter((x) => x.title === '다트리').map((x) => x.moments.length); if (last.length === 1 && last[0] === 2) break; await p.waitForTimeout(100); }
+  assert.deepEqual(last, [2], '새 트리는 하나이고 둘 다 담겼다');
+  await p.unroute('**/api/**', slow); assert.deepEqual(d.errors, []); await d.ctx.close();
+});
+
+test('#3222 이어 담기: 틱톡 영상 정보를 기다리는 사이 다른 트리를 눌러도 처음 누른 트리에 담긴다', SKIP(60000), async (t) => {
+  const { server, d, p } = await open(t, 390, seed3());
+  let free; const gate = new Promise((r) => { free = r; });
+  await d.ctx.route('**/api/tiktok/oembed?**', async (route) => { await gate; await route.fallback(); });
+  await up(d, '/v51/space'); await compose3(p); await PICK('v51')(p, '가트리'); await ready3(p, ttUrl(TT(1)));
+  await p.locator('#whole').click(); await PICK('v51')(p, '나트리'); assert.equal(await NAMED(p), '가트리'); free();
+  await has3(p, server, { 가트리: 2, 나트리: 1 }, '누른 그때의 트리'); assert.deepEqual(d.errors, []); await d.ctx.close();
+});
