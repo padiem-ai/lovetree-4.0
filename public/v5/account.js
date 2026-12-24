@@ -52,7 +52,7 @@ const account=(()=>{
    // dare: 도전 링크로 와서 심을 때, 그 트리의 번호
    save:(tree,dare='',visitor='')=>call('save',{tree,dare,visitor}),
    add:(treeKey,moments)=>call('add',{treeKey,moments}),
-   // take: 남의 공개 트리 번호(shareId). opt.into(내 트리 번호) · opt.momentKey(순간 하나)를 주면 그 자리로 담는다.
+   // take: 남의 공개 트리 번호(shareId). opt.into(내 트리 번호) · opt.momentKey(순간 하나) · opt.momentKeys(그 트리의 순간 여럿)를 주면 그 자리로 담는다.
    take:(treeKey,opt={})=>call('take',{treeKey,...opt}),
    list:()=>call('list'),
    // 트리 하나. 번호를 아는 사람은 가입하지 않고 연다.

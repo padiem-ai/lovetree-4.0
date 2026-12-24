@@ -1,9 +1,11 @@
-/* #3063 묶음 ㅁ: AI에게 묻기 창 (5.1 전용). 넓은 화면은 오른쪽에 붙고, 좁은 화면은 아래에서 올라온다. */
+/* #3063 묶음 ㅁ · #3184: AI 창 하나 (5.1 전용). 넓은 화면은 오른쪽에 붙고, 좁은 화면은 아래에서 올라온다. */
 #askBox{position:fixed;z-index:58;top:0;bottom:0;right:0;width:380px;max-width:100%;display:flex;flex-direction:column;background:var(--sheet);color:var(--ink);letter-spacing:-.035em;border-left:1px solid var(--line);box-shadow:-18px 0 50px #0006}
 [data-theme=light] #askBox{background:#fff}
 #askBox button{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #askBox header{flex:none;display:flex;align-items:center;gap:2px;min-height:62px;padding:0 8px 0 18px}
-#askBox header b{margin-right:auto;font-size:19px;font-weight:830;letter-spacing:-.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#askBox header #askHome{display:flex;align-items:center;gap:8px;width:auto;min-width:0;flex:1 1 auto;margin-right:auto;padding:0;color:var(--ink);text-align:left}#askBox header #askHome:disabled{cursor:default;opacity:1}#askHome img[hidden]{display:none}#askBox header #askHome:hover{background:none}
+#askHome img{flex:none;width:36px;height:36px;object-fit:contain}#askHome b{min-width:0;font-size:18px;font-weight:830;letter-spacing:-.05em;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#askHome[data-deep=true] b::before{content:'‹ '}#askBox header button[hidden]{display:none}
 #askBox header button{width:44px;height:44px;min-width:44px;min-height:44px;flex:none;border-radius:13px;display:grid;place-items:center;color:var(--soft)}
 #askBox header button:hover{background:var(--surface);color:var(--ink)}
 #askBox svg{width:20px;height:20px}
@@ -26,6 +28,8 @@
 #askBox .akDots{display:inline-block;font-weight:900;letter-spacing:.1em;animation:akWait 1.1s ease-in-out infinite}
 @keyframes akWait{50%{opacity:.25}}
 @media(prefers-reduced-motion:reduce){#askBox .akDots{animation:none}}
+/* 화면 안에서 찾은 답 */
+#askBox .akLocal{display:flex;flex-direction:column;gap:14px;min-width:0}#askBox .akLocal>*{flex:none}#askBox .akLog>.akLocal:last-child{min-height:100%}      /* 답이 늦게 와도 물은 말이 맨 위에 남는다 */
 #askBox .akMeta{margin-top:8px;font-size:13px;color:var(--soft)}
 #askBox .akErr{margin-top:6px;padding:12px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--line)}
 #askBox .akErr p{margin:0;font-size:15px;line-height:1.55;word-break:keep-all}
@@ -37,10 +41,10 @@
 #askBox .akOffer>p{margin:0;font-size:14px;color:var(--soft)}
 #askBox .akOffer>b{display:block;margin-top:4px;font-size:17px;font-weight:800;overflow-wrap:anywhere}
 #askBox .akOffer .akDone{margin:0;font-size:14px;color:var(--soft)}
-/* 보고 있는 트리도 함께 보내기 */
-#askBox .akSee{flex:none;display:flex;align-items:center;gap:12px;min-height:50px;margin:0 12px 8px;padding:8px 14px;border-radius:18px;background:var(--surface);text-align:left;white-space:normal}#askBox .akSee[hidden]{display:none}
-#askBox .akSee span{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}#askBox .akSee b{font-size:15px;font-weight:760}#askBox .akSee small{font-size:13px;line-height:1.4;color:var(--soft)}
-#askBox .akSee[aria-pressed=true] .mnKnob{background:var(--brand,#ffe04d)}#askBox .akSee[aria-pressed=true] .mnKnob:after{left:23px}
+/* 함께 보내기: 회원이 켠 것만 */
+#askBox .akWith{flex:none;display:flex;flex-wrap:wrap;gap:6px;margin:0 12px 8px}#askBox .akWith[hidden],#askBox .akWith button[hidden]{display:none}
+#askBox .akWith button{min-height:44px;padding:4px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--line);font-size:14px;font-weight:700;line-height:1.25;white-space:normal;overflow-wrap:anywhere;text-align:left}
+#askBox .akWith [aria-pressed=true]{background:var(--brand,#ffe04d);color:#1c1a10;border-color:transparent}
 #askBox .akReady{text-align:left}#askBox .akReady blockquote{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:var(--sheet);font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 #askBox .akForm{flex:none;display:flex;align-items:flex-end;gap:6px;margin:0 12px;padding:8px 8px 8px 16px;border-radius:26px;background:var(--surface);border:1px solid var(--line)}
 #askBox .akForm:focus-within{box-shadow:0 0 0 2px var(--lemon)}

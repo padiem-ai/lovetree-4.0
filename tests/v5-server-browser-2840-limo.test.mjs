@@ -61,7 +61,7 @@ const seedSearch = async (browser, server) => {
 };
 const treeOf = async (server, subjectId, title) => (await server.workspace(subjectId))?.doc?.trees?.find((t) => t.title === title) || null;
 const ballUp = (p) => p.locator('#limoBall:not([hidden])').waitFor({ timeout: 6000 });
-const find = async (p, text) => { await p.locator('.lmForm input').fill(text); await p.locator('.lmForm input').press('Enter'); await p.waitForFunction((t) => { const me = [...document.querySelectorAll('.lmMe')].at(-1); return !!me && me.textContent === t && me.dataset.limoDone === '1'; }, text, { timeout: 9000 }); return p.locator('.lmSay').last(); };
+const find = async (p, text) => { await p.locator('#askInput').fill(text); await p.locator('#askInput').press('Enter'); await p.waitForFunction((t) => { const me = [...document.querySelectorAll('.lmMe')].at(-1); return !!me && me.textContent === t && me.dataset.limoDone === '1'; }, text, { timeout: 9000 }); return p.locator('.lmSay').last(); };
 const lines = (say) => say.locator('.lmRow .lmGo b').allTextContents();
 const box = (p, s) => p.locator(s).evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; });
 // 찾은 결과를 묶음(내 순간 · 추천 트리 · 공개 순간)마다 읽는다.
@@ -82,14 +82,14 @@ test('#3063 리모네 찾기: 비공개 · 가린 순간과 트리 · 차단한 
   const bFirst = bTree.moments.find((m) => m.note === '파도 소리 하나'), bSecond = bTree.moments.find((m) => m.note === '파도 소리 둘');
   const cTree = await treeOf(server, 'subject-c', 'C 공개');
   const api = (method, path, body) => p.evaluate(async ({ method, path, body }) => (await fetch(path, { method, headers: { 'content-type': 'application/json', 'idempotency-key': 'limo-' + Math.random().toString(36).slice(2) + '-key' }, ...(body ? { body: JSON.stringify(body) } : {}) })).status, { method, path, body });
-  await up(dev, '/v51/'); await ballUp(p); await p.locator('#limoBall').click(); await p.locator('#limoBox:not([hidden])').waitFor();
-  assert.match(await p.locator('.lmNote').textContent(), /AI가 아니라 적힌 글자로 찾아요/);
+  await up(dev, '/v51/'); await ballUp(p); await p.locator('#limoBall').click(); await p.locator('#askBox:not([hidden])').waitFor();
+  assert.match(await p.locator('#askNote').textContent(), /적힌 글자로/);
   const first = await find(p, '파도');
   assert.deepEqual(await secRows(p, '내 순간'), ['파도 소리 내 것'], '① 내 순간이 바로 나오고, 뺀 순간은 없다');
   assert.deepEqual(await secRows(p, '추천 트리에서'), [], '추천 트리에는 맞는 순간이 없다');
   assert.deepEqual((await secRows(p, '공개 순간에서')).sort(), ['파도 소리 넷', '파도 소리 다섯', '파도 소리 둘', '파도 소리 셋', '파도 소리 하나'], '내 공개와 남의 비공개 트리는 없고, 공개 다섯 순간만');
   assert.equal(server.calls.filter((c) => c.path === '/api/public/moment-search').every((c) => c.method === 'POST'), true, '찾기는 POST 로만');
-  assert.equal(server.calls.some((c) => c.path.includes('/ai-assist')), false, '찾기는 AI 를 부르지 않는다');
+  assert.equal(server.calls.some((c) => c.path.includes('/ai-assist/ask')), false, '찾기는 AI 를 부르지 않는다');
   // 내 메모에서도 찾고, 내 메모·내 순간은 서버로 보내지 않는다(서버 찾기는 공개 순간만).
   const memo = await find(p, '조개');
   assert.deepEqual(await secRows(p, '내 순간'), ['나만의 조개 메모'], '내 메모에서도 찾는다');
@@ -114,14 +114,14 @@ test('#3063 리모네 찾기: 비공개 · 가린 순간과 트리 · 차단한 
   const none = await find(p, '우주선 잠수함');
   assert.equal((await none.textContent()).includes('찾은 순간이 없어요'), true);
   assert.equal(await p.locator('.lmRow').count(), 0, '없는 것은 지어내지 않는다');
-  assert.equal(await p.locator('.lmLog .lmOut').count(), 1, '없을 때는 [유튜브에서 찾아 담기]를 바로 보여 준다');
+  assert.equal(await p.locator('#askLog .lmOut').count(), 1, '없을 때는 [유튜브에서 찾아 담기]를 바로 보여 준다');
   // 서버가 실패해도 ①② 의 결과는 남기고, 그 아래에 못 읽었다는 말과 [다시 시도]를 둔다. 없음과 실패를 섞지 않는다.
-  await p.evaluate(() => Limo51.wipe()); down = true;
+  down = true;
   const bad = await find(p, '파도');
   assert.deepEqual(await secRows(p, '내 순간'), ['파도 소리 내 것'], '실패해도 내 결과가 남는다');
   assert.equal(await p.locator('.lmFail').count(), 1);
   assert.match(await bad.textContent(), /찾지 못했어요/);
-  assert.equal((await p.locator('#limoBox').innerText()).includes('찾은 순간이 없어요'), false, '실패를 없음으로 섞지 않는다');
+  assert.equal((await p.locator('#askBox').innerText()).includes('찾은 순간이 없어요'), false, '실패를 없음으로 섞지 않는다');
   assert.equal(await bad.locator('.lmFail button').textContent(), '다시 시도');
   down = false; await bad.locator('.lmFail button').click();
   await p.waitForFunction(() => document.querySelectorAll('.lmRow').length === 2 && !document.querySelector('.lmFail'), null, { timeout: 8000 });
@@ -132,7 +132,7 @@ test('#3063 리모네 찾기: 비공개 · 가린 순간과 트리 · 차단한 
   await p.locator('.lmRow .lmAdd').click(); assert.deepEqual(saves, []); assert.deepEqual(await p.locator('.lmWhere button').allTextContents(), ['+ 새 트리', '내 바다']);
   await p.locator('.lmWhere button').nth(1).click(); await p.locator('#planting:not([hidden])').waitFor(); await p.waitForTimeout(300);
   assert.deepEqual(saves, ['/api/visits/' + share('B') + '/moments/' + bSecond.id + '/save'], '고른 트리로 순간 하나만');
-  assert.deepEqual(await p.evaluate(() => [document.getElementById('limoBox').hidden, document.getElementById('limoBall').hidden]), [true, true], '심는 동안 창과 친구는 비킨다');
+  assert.deepEqual(await p.evaluate(() => [document.getElementById('askBox').hidden, document.getElementById('limoBall').hidden]), [true, true], '심는 동안 창과 친구는 비킨다');
   // 바로 가기: 그 공개 트리의 그 순간이 열린다.
   await up(dev, '/v51/'); await ballUp(p); await p.locator('#limoBall').click();
   const hit = await find(p, '파도 소리 둘');
@@ -150,18 +150,20 @@ test('#3063 리모네 손님: 공개 찾기에서만 찾고, 회원의 공개 �
   t.after(async () => { await browser.close(); await server.close(); });
   await seedSearch(browser, server);
   const dev = await page(browser, server.origin, { width: 390 }), { p } = dev;
-  await up(dev, '/v51/'); await ballUp(p); await p.locator('#limoBall').click(); await p.locator('#limoBox:not([hidden])').waitFor();
-  assert.match(await p.locator('.lmNote').textContent(), /AI가 아니라.*공개된 순간/);
+  await up(dev, '/v51/'); await ballUp(p); await p.locator('#limoBall').click(); await p.locator('#askBox:not([hidden])').waitFor();
+  assert.match(await p.locator('#askNote').textContent(), /AI가 아니라.*공개된 순간/);
   const n = server.calls.length;
   await find(p, '파도');
   await p.waitForFunction(() => document.querySelectorAll('.lmRow').length === 5, null, { timeout: 8000 });
   assert.deepEqual([...new Set(await p.locator('.lmRow small i').allTextContents())].sort(), ['tester_b', 'tester_c', 'tester_d'], '손님도 서버 공개 순간을 찾는다');
   assert.equal((await secRows(p, '공개 순간에서')).length, 5, '공개 순간 묶음에서 다섯을 찾는다');
   assert.match(await (await find(p, '우주선 잠수함')).textContent(), /찾은 순간이 없어요/);
-  assert.equal(await p.locator('.lmLog .lmOut').textContent(), '유튜브에서 찾아 담기', '손님도 유튜브로 가는 길을 본다');
+  assert.equal(await p.locator('#askLog .lmOut').textContent(), '유튜브에서 찾아 담기', '손님도 유튜브로 가는 길을 본다');
   assert.deepEqual(server.calls.slice(n).filter((c) => /public\/moments$|community|workspace|ai-assist/.test(c.path)), []);
-  await p.locator('#limoBox .lmTabs [data-k=ask]').click(); await p.locator('#join[open]').waitFor();
-  assert.equal(await p.evaluate(() => Ask51.on), false); assert.deepEqual(dev.errors, []);
+  // 읽고 써야 하는 부탁은 로그인한 사람만. 쓴 글은 남는다.
+  await p.locator('#askInput').fill('이 노래 가사 설명해 줘'); await p.locator('#askInput').press('Enter'); await p.locator('#join[open]').waitFor();
+  assert.equal(await p.locator('#askInput').inputValue(), '이 노래 가사 설명해 줘');
+  assert.deepEqual(server.calls.slice(n).filter((c) => c.path.includes('ai-assist')), []); assert.deepEqual(dev.errors, []);
 });
 
 test('#3063 리모네와 묻기는 한 대화: 어디서 열어도 이어지고 함께 뜨지 않으며, 나가거나 회원이 바뀌면 찾은 것과 대화가 사라진다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
@@ -176,26 +178,30 @@ test('#3063 리모네와 묻기는 한 대화: 어디서 열어도 이어지고 
   await up(dev, '/v51/'); await ballUp(p); await p.locator('#limoBall').click(); await find(p, '조개');
   assert.deepEqual(await secRows(p, '내 순간'), ['나만의 조개 메모'], '내 메모에서도 찾는다');
   assert.deepEqual(await secRows(p, '공개 순간에서'), ['공개 조개'], '다른 러비의 공개 순간에서도 찾는다');
-  const both = () => p.evaluate(() => [Limo51.on, Ask51.on]);
-  await p.locator('#limoBox .lmTabs [data-k=ask]').click(); await p.locator('#askBox:not([hidden])').waitFor(); assert.deepEqual(await both(), [false, true]);
-  await p.locator('#askInput').fill('첫 물음'); await p.locator('#askInput').press('Enter');
-  await p.waitForFunction(() => document.querySelector('#askLog .akTurn.assistant .akText')?.textContent.includes('대답'));
+  // 같은 칸에 적는다. 읽고 써야 하는 부탁만 AI 로 간다.
+  const answered = (n) => p.waitForFunction((n) => document.querySelectorAll('#askLog .akTurn.assistant').length === n && !document.querySelector('#askLog .akDots'), n);
+  await p.locator('#askInput').fill('첫 물음에 글 써 줘'); await p.locator('#askInput').press('Enter'); await answered(1);
   assert.equal(await p.locator('#askLog .akTurn.assistant .akText').textContent(), '<b>첫</b> 대답', '글자로만');
   assert.equal(JSON.stringify(server.assist.asked.at(-1).body).includes('조개'), false, '찾은 말과 메모는 AI 에게 가지 않는다');
-  await p.locator('#askBox .lmTabs [data-k=find]').click(); assert.deepEqual(await both(), [true, false]); assert.deepEqual([...(await secRows(p, '내 순간')), ...(await secRows(p, '공개 순간에서'))].sort(), ['공개 조개', '나만의 조개 메모'], '찾은 것도 그대로');
-  await p.locator('#aiGo').click(); assert.deepEqual(await both(), [false, true], '머리줄에서 열어도 창은 하나');
-  assert.deepEqual(await p.locator('#askLog .akTurn').allTextContents(), ['첫 물음', '<b>첫</b> 대답'], '머리줄 [AI] 에서도 같은 대화');
-  await p.locator('#askInput').fill('둘째 물음'); await p.locator('#askInput').press('Enter'); await p.waitForFunction(() => document.querySelectorAll('#askLog .akTurn.assistant').length === 2 && !document.querySelector('#askLog .akDots'));
+  assert.deepEqual([...(await secRows(p, '내 순간')), ...(await secRows(p, '공개 순간에서'))].sort(), ['공개 조개', '나만의 조개 메모'], '찾은 것도 그대로');
+  // 머리줄의 [AI]: 같은 창이 크게 되고 대화가 이어진다. 한 번 더 누르면 닫힌다.
+  await p.locator('#aiGo').click(); assert.deepEqual(await p.evaluate(() => [Ask51.on, Ask51.size, document.getElementById('askBox').dataset.seat]), [true, 'big', 'right']);
+  assert.deepEqual(await p.locator('#askLog .akTurn').allTextContents(), ['첫 물음에 글 써 줘', '<b>첫</b> 대답'], '크게 해도 같은 대화');
+  await p.locator('#askInput').fill('둘째 물음에 글 써 줘'); await p.locator('#askInput').press('Enter'); await answered(2);
   assert.equal(server.assist.asked.at(-1).history.length, 2, '앞 문답을 이어 보낸다');
-  await p.locator('#askClose').click(); await ballUp(p); await p.locator('#limoBall').click(); await p.locator('#limoBox .lmTabs [data-k=ask]').click(); assert.equal(await p.locator('#askLog .akTurn').count(), 4);
+  assert.equal(JSON.stringify(server.assist.asked.at(-1).body).includes('조개'), false);
+  await p.locator('#aiGo').click(); assert.equal(await p.evaluate(() => Ask51.on), false);
+  // 다시 열면 첫 화면이고, 하던 대화는 [아까 대화 이어서] 로 돌아간다.
+  await ballUp(p); await p.locator('#limoBall').click(); await p.locator('.hub').waitFor(); assert.deepEqual([await p.evaluate(() => Ask51.size), await p.locator('#askLog .akTurn').count()], ['small', 0]);
+  await p.locator('.hbHere [data-k=back]').click(); assert.equal(await p.locator('#askLog .akTurn').count(), 4);
+  await p.locator('#askHome').click(); await p.locator('.hub').waitFor(); await p.locator('.hbHere [data-k=back]').click();
   // 나가기
   await p.locator('#askClose').click(); await p.evaluate(() => Store.leave());
   assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('.lmRow,.lmMe,.akTurn').length, sessionStorage.getItem('ask51.chat.v1')]), [0, null]);
   // 다른 회원으로 바뀐 채 이 창에서 찾으면: 앞사람의 것은 보이지 않는다.
   await up(dev, '/auth/login?next=%2Fv51%2F'); await ballUp(p); await p.locator('#limoBall').click(); await find(p, '조개'); assert.equal(await p.locator('.lmRow').count(), 2);
-  await p.locator('#limoBox .lmTabs [data-k=ask]').click(); await p.waitForTimeout(300); await p.locator('#askBox .lmTabs [data-k=find]').click();
   await dev.ctx.addCookies([{ name: 'lt5test', value: 'subject-b', url: server.origin }]);
-  await p.locator('.lmForm input').fill('조개'); await p.locator('.lmForm input').press('Enter');
+  await p.locator('#askInput').fill('조개'); await p.locator('#askInput').press('Enter');
   await p.waitForFunction(() => !document.querySelector('.lmRow,.lmMe'), null, { timeout: 8000 });
   assert.deepEqual(dev.errors, []);
 });
@@ -209,23 +215,23 @@ test('#3063 리모네 친구: 끌면 가장자리에 붙어 기억하고, 들여
   await up(dev, '/v51/space'); await ballUp(p);
   // 끌기: 왼쪽 가운데쯤에 놓으면 왼쪽 가장자리에 붙고, 새로 열어도 그 자리다.
   const a = await box(p, '#limoBall'); await p.mouse.move(a.x + 30, a.y + 30); await p.mouse.down(); await p.mouse.move(500, 500, { steps: 6 }); await p.mouse.move(200, 560, { steps: 4 }); await p.mouse.up();
-  const l = await box(p, '#limoBall'); assert.equal(Math.round(l.x), 10); assert.ok(Math.abs(l.y - 530) < 60, '놓은 높이 ' + l.y); assert.equal(await p.evaluate(() => Limo51.on), false, '끌고 놓은 것은 누른 것이 아니다');
+  const l = await box(p, '#limoBall'); assert.equal(Math.round(l.x), 10); assert.ok(Math.abs(l.y - 530) < 60, '놓은 높이 ' + l.y); assert.equal(await p.evaluate(() => Ask51.on), false, '끌고 놓은 것은 누른 것이 아니다');
   await up(dev, '/v51/space'); await ballUp(p); const again = await box(p, '#limoBall'); assert.ok(Math.abs(again.x - l.x) < 2 && Math.abs(again.y - l.y) < 20, '자리를 기억한다');
   // 자판: Enter 로 열고 Esc 로 닫으면 친구에게 돌아온다.
-  await p.locator('#limoBall').focus(); await p.keyboard.press('Enter'); await p.locator('#limoBox:not([hidden])').waitFor(); assert.equal(await p.evaluate(() => document.getElementById('limoBox').contains(document.activeElement)), true);
-  await p.keyboard.press('Escape'); await p.waitForFunction(() => document.getElementById('limoBox').hidden && document.activeElement.id === 'limoBall', null, { timeout: 3000 });
+  await p.locator('#limoBall').focus(); await p.keyboard.press('Enter'); await p.locator('#askBox:not([hidden])').waitFor(); assert.equal(await p.evaluate(() => document.getElementById('askBox').contains(document.activeElement)), true);
+  await p.keyboard.press('Escape'); await p.waitForFunction(() => document.getElementById('askBox').hidden && document.activeElement.id === 'limoBall', null, { timeout: 3000 });
   // 들여놓기 · 꺼내기: 새로 열어도 들어가 있고, 누르면 나온다.
-  await p.locator('#limoBall').click(); await p.locator('#limoBox header button[aria-label="친구 들여놓기"]').click(); await p.locator('#limoBall.in').waitFor();
+  await p.locator('#limoBall').click(); await p.locator('.hbFoot button', { hasText: '친구 들여놓기' }).click(); await p.locator('#limoBall.in').waitFor();
   await up(dev, '/v51/space'); await p.locator('#limoBall.in').waitFor(); const small = await box(p, '#limoBall'); assert.ok(small.x === 0 && small.w === 44 && small.h === 44);
-  await p.locator('#limoBall').focus(); await p.keyboard.press('Enter'); await p.locator('#limoBall:not(.in)').waitFor(); assert.equal(await p.evaluate(() => Limo51.on), false, '꺼내기만 한다');
-  // 옆 칸: 러브트리가 비켜서고, 양쪽으로 옮기고, 말풍선으로 돌아온다. 넘침 0.
+  await p.locator('#limoBall').focus(); await p.keyboard.press('Enter'); await p.locator('#limoBall:not(.in)').waitFor(); assert.equal(await p.evaluate(() => Ask51.on), false, '꺼내기만 한다');
+  // 크게: 러브트리가 비켜서고, 양쪽으로 옮기고, 작게 돌아온다. 넘침 0.
   await up(dev, '/v51/tree?t=' + key); await ballUp(p); await p.locator('#limoBall').click();
-  for (const [side, label] of [['right', '오른쪽에 붙이기'], ['left', '왼쪽에 붙이기']]) {
-    await p.locator('#limoBox header button[aria-label="' + label + '"]').click(); await p.waitForTimeout(300);
-    const got = await p.evaluate(() => { const b = document.getElementById('limoBox').getBoundingClientRect(), m = document.getElementById('myhome').getBoundingClientRect(); return { gap: Math.max(b.left, m.left) >= Math.min(b.right, m.right) - 1, all: Math.round(b.width + m.width), wide: document.documentElement.scrollWidth, out: [...document.querySelectorAll('#homeTop button,#treePage button')].filter((e) => e.getClientRects().length).filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < m.left - 1 || r.right > m.right + 1); }).map((e) => e.id || e.textContent) }; });
+  for (const [side, id] of [['right', '#askBig'], ['left', '#askSide']]) {
+    await p.locator(id).click(); await p.waitForTimeout(300);
+    const got = await p.evaluate(() => { const b = document.getElementById('askBox').getBoundingClientRect(), m = document.getElementById('myhome').getBoundingClientRect(); return { gap: Math.max(b.left, m.left) >= Math.min(b.right, m.right) - 1, all: Math.round(b.width + m.width), wide: document.documentElement.scrollWidth, out: [...document.querySelectorAll('#homeTop button,#treePage button')].filter((e) => e.getClientRects().length).filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < m.left - 1 || r.right > m.right + 1); }).map((e) => e.id || e.textContent) }; });
     assert.deepEqual(got, { gap: true, all: 1366, wide: 1366, out: [] }, side);
   }
-  await p.locator('#limoBox header button[aria-label="말풍선 창으로"]').click(); assert.equal(await p.evaluate(() => document.documentElement.dataset.limoSide || ''), ''); await p.keyboard.press('Escape');
+  await p.locator('#askBig').click(); assert.equal(await p.evaluate(() => document.documentElement.dataset.limoSide || ''), ''); await p.keyboard.press('Escape');
   assert.deepEqual(dev.errors, []);
 
   // 크기마다: 친구는 작은 단추 · 칸 · 메뉴 · 재생기 어디에도 겹치지 않고, 창은 화면 안에 있고 재생기를 덮지 않는다.
@@ -250,19 +256,20 @@ test('#3063 리모네 친구: 끌면 가장자리에 붙어 기억하고, 들여
       });
       assert.deepEqual(hit, [], tag + ' ' + path + ' 친구');
     }
-    await q.evaluate(() => Limo51.open('bub')); await q.evaluate(() => Limo51.look('파도')); await q.waitForFunction(() => document.querySelectorAll('.lmRow').length === 8 && [...document.querySelectorAll('.lmMe')].at(-1)?.dataset.limoDone === '1', null, { timeout: 8000 });
-    for (const which of ['limoBox', 'askBox']) {
-      if (which === 'askBox') { await q.locator('#limoBox .lmTabs [data-k=ask]').click(); await q.locator('#askBox:not([hidden])').waitFor(); await q.waitForTimeout(300); }
-      const bad = await q.evaluate((id) => {
-        const b = document.getElementById(id), r = b.getBoundingClientRect(), out = [], films = [...document.querySelectorAll('iframe')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+    await q.evaluate(() => Ask51.open('small')); await q.evaluate(() => Limo51.look('파도')); await q.waitForFunction(() => document.querySelectorAll('.lmRow').length === 8 && [...document.querySelectorAll('.lmMe')].at(-1)?.dataset.limoDone === '1', null, { timeout: 8000 });
+    for (const which of ['찾은 것', '첫 화면', '크게']) {
+      if (which === '첫 화면') { await q.locator('#askHome').click(); await q.locator('.hub').waitFor(); await q.waitForTimeout(300); }
+      if (which === '크게') { await q.locator('#askBig').click(); await q.waitForTimeout(300); }
+      const bad = await q.evaluate(() => {
+        const b = document.getElementById('askBox'), r = b.getBoundingClientRect(), out = [], films = [...document.querySelectorAll('iframe')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
         if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < 0 || r.bottom > innerHeight + 0.5) out.push('화면 밖 ' + [r.left, r.top, r.right, r.bottom].map(Math.round));
         if (films.some((f) => f.left < r.right - 1 && f.right > r.left + 1 && f.top < r.bottom - 1 && f.bottom > r.top + 1)) out.push('재생기를 덮음');
         for (const e of b.querySelectorAll('button,input,textarea,a')) { if (!e.getClientRects().length) continue; const x = e.getBoundingClientRect(); if (x.width < 43.6 || x.height < 43.6) out.push('작음 ' + (e.ariaLabel || e.textContent) + ' ' + x.width.toFixed(0) + '×' + x.height.toFixed(0)); if (x.left < r.left - 0.5 || x.right > r.right + 0.5) out.push('넘침 ' + (e.ariaLabel || e.textContent)); }
-        for (const e of [b, ...b.querySelectorAll('.lmLog,.akLog')]) if (e.scrollWidth > e.clientWidth + 1) out.push('가로 넘침 ' + e.className);
-        const log = b.querySelector('.lmLog,.akLog').getBoundingClientRect(); if (log.height < 90) out.push('볼 자리 ' + log.height.toFixed(0));
+        for (const e of [b, ...b.querySelectorAll('.akLog')]) if (e.scrollWidth > e.clientWidth + 1) out.push('가로 넘침 ' + e.className);
+        const log = b.querySelector('.akLog').getBoundingClientRect(); if (log.height < 90) out.push('볼 자리 ' + log.height.toFixed(0));
         if (/undefined|\bnull\b|NaN|\{[a-z]\}/.test(b.innerText)) out.push('글자');
         return out;
-      }, which);
+      });
       assert.deepEqual(bad, [], tag + ' ' + which);
     }
     assert.deepEqual(d.errors, [], tag); await d.ctx.close();
@@ -274,14 +281,14 @@ test('#3063 리모네 글자 대비 4.5 이상: 두 밝기 × 일곱 친구', { 
   t.after(async () => { await browser.close(); await server.close(); });
   await seedSearch(browser, server);
   const dev = await device(browser, server.origin, { width: 390 }), { p } = dev; await mine(p, '내 바다', [['파도 하나']]);
-  await up(dev, '/v51/'); await p.evaluate(() => Limo51.open('bub')); await p.evaluate(() => Limo51.look('파도')); await p.waitForFunction(() => document.querySelectorAll('.lmAdd').length > 0); await p.locator('.lmAdd').first().click();
+  await up(dev, '/v51/'); await p.evaluate(() => Ask51.open('small')); await p.evaluate(() => Limo51.look('파도')); await p.waitForFunction(() => document.querySelectorAll('.lmAdd').length > 0); await p.locator('.lmAdd').first().click();
   const low = await p.evaluate(() => {
     const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), rgb = (v) => { c.clearRect(0, 0, 1, 1); c.fillStyle = v; c.fillRect(0, 0, 1, 1); const d = c.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
     const mix = (a, b) => a.slice(0, 3).map((v, i) => v * a[3] + b[i] * (1 - a[3])), lum = (v) => { const [r, g, b] = v.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
     const out = [], root = document.documentElement;
     for (const theme of ['dark', 'light']) for (const id of Brand.ids) {
       root.dataset.theme = theme; Brand.fix(id);
-      for (const e of document.querySelectorAll('#limoBox *')) {
+      for (const e of document.querySelectorAll('#askBox *')) {
         if (!e.getClientRects().length || e.closest('svg') || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
         const up = []; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { up.push(rgb(getComputedStyle(n).backgroundColor)); if (up.at(-1)[3] === 1) break; }
         const back = up.reverse().reduce((b, a) => mix(a, b), [0, 0, 0]), text = mix(rgb(getComputedStyle(e).color), back), [a, b] = [lum(text), lum(back)].sort((x, y) => y - x), r = (a + 0.05) / (b + 0.05);
@@ -317,7 +324,7 @@ test('#3063 안내 친구: 처음 한 번만 저절로 나오고 초점을 빼�
   await p.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await up(dev, '/v51/'); await p.locator('#brandHint').waitFor({ timeout: 5000 }); await p.evaluate(() => Guide51.open());
   assert.deepEqual(await p.evaluate(() => ['limoBall', 'brandHint'].filter((id) => document.getElementById(id)?.getClientRects().length)), []);
   // 손님은 내 메뉴가 없어 리모네 창에서 연다.
-  const g = await page(browser, server.origin, { width: 390 }); await up(g, '/v51/tree?g=s2'); await ballUp(g.p); await g.p.locator('#limoBall').click(); await g.p.locator('.lmUse').click(); await guideUp(g.p);
+  const g = await page(browser, server.origin, { width: 390 }); await up(g, '/v51/tree?g=s2'); await ballUp(g.p); await g.p.locator('#limoBall').click(); await g.p.locator('.hbFoot button', { hasText: '이 화면 안내' }).click(); await guideUp(g.p);
   assert.deepEqual([dev.errors, g.errors], [[], []]);
 });
 
@@ -408,7 +415,7 @@ test('#3063 리모네 찾기는 마지막 찾기만 보이고 찾은 말을 주�
   t.after(async () => { await browser.close(); await server.close(); });
   await seedSearch(browser, server);
   const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev;
-  await up(dev, '/v51/'); await ballUp(p); await p.locator('#limoBall').click(); await p.locator('#limoBox:not([hidden])').waitFor();
+  await up(dev, '/v51/'); await ballUp(p); await p.locator('#limoBall').click(); await p.locator('#askBox:not([hidden])').waitFor();
   const seen = [];
   await p.route('**/api/public/moment-search', async (route) => {
     const req = route.request(), body = req.postDataJSON();
@@ -429,7 +436,7 @@ test('#3063 리모네 찾기는 마지막 찾기만 보이고 찾은 말을 주�
   assert.equal((await p.locator('.lmSay').last().textContent()).includes('우주선'), false, '마지막 찾기의 결과만 보인다');
   assert.ok(seen.length >= 2 && seen.every((x) => x.method === 'POST' && new URL(x.url).pathname === '/api/public/moment-search' && new URL(x.url).search === ''), '찾기는 POST 본문으로만 보낸다');
   assert.ok(seen.some((x) => JSON.stringify(x.body).includes('파도')), '찾을 말은 본문 words 에 있다');
-  const after = await p.evaluate(() => ({ href: location.href, hist: history.length, input: document.querySelector('.lmForm input').value, ls: JSON.stringify(localStorage), ss: JSON.stringify(sessionStorage) }));
+  const after = await p.evaluate(() => ({ href: location.href, hist: history.length, input: document.querySelector('#askInput').value, ls: JSON.stringify(localStorage), ss: JSON.stringify(sessionStorage) }));
   assert.equal(after.href, before.href, '주소가 바뀌지 않는다');
   assert.equal(after.hist, before.hist, '기록이 늘지 않는다');
   assert.equal(after.input, '', '보낸 뒤 입력 칸을 비운다');
@@ -451,10 +458,10 @@ test('#3063 리모네 찾기 390·768·1366: 결과와 빈 결과·실패와 다
   for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev;
     await p.setViewportSize({ width, height });
-    await up(dev, '/v51/'); await ballUp(p); await p.locator('#limoBall').click(); await p.locator('#limoBox:not([hidden])').waitFor();
+    await up(dev, '/v51/'); await ballUp(p); await p.locator('#limoBall').click(); await p.locator('#askBox:not([hidden])').waitFor();
     const check = async (tag) => {
       const bad = await p.evaluate(() => {
-        const b = document.getElementById('limoBox'), r = b.getBoundingClientRect(), out = [], films = [...document.querySelectorAll('iframe')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+        const b = document.getElementById('askBox'), r = b.getBoundingClientRect(), out = [], films = [...document.querySelectorAll('iframe')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
         if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5 || r.bottom > innerHeight + 0.5) out.push('화면 밖');
         if (document.documentElement.scrollWidth > innerWidth + 1) out.push('가로 넘침');
         if (films.some((f) => f.left < r.right - 1 && f.right > r.left + 1 && f.top < r.bottom - 1 && f.bottom > r.top + 1)) out.push('재생기를 덮음');
@@ -464,7 +471,7 @@ test('#3063 리모네 찾기 390·768·1366: 결과와 빈 결과·실패와 다
           if (x.width < 43.6 || x.height < 43.6) out.push('작음 ' + (e.ariaLabel || e.textContent) + ' ' + x.width.toFixed(0) + '×' + x.height.toFixed(0));
           if (x.left < r.left - 0.5 || x.right > r.right + 0.5) out.push('넘침 ' + (e.ariaLabel || e.textContent));
         }
-        for (const e of [b, ...b.querySelectorAll('.lmLog')]) if (e.scrollWidth > e.clientWidth + 1) out.push('가로 넘침 ' + e.className);
+        for (const e of [b, ...b.querySelectorAll('#askLog')]) if (e.scrollWidth > e.clientWidth + 1) out.push('가로 넘침 ' + e.className);
         if (/undefined|\bnull\b|NaN|\{[a-z]\}/.test(b.innerText)) out.push('글자');
         return out;
       });

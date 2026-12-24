@@ -1127,6 +1127,7 @@ const ServerApi=(()=>{
  }
  // 가져가기: 남의 공개 트리를 4.1 방문 화면과 같은 저장 길로 내 워크스페이스에 담는다.
  //  · 트리째(새 트리 또는 내 트리에) = POST /api/visits/<shareId>/tree/save
+ //  · 한 트리의 순간 여럿(momentKeys) = 같은 tree/save 한 번(순간마다 따로 보내면 담기 한도에 걸린다)
  //  · 순간 하나(내 트리에) = POST /api/visits/<shareId>/moments/<momentId>/save
  async function take(p){
   await ready();
@@ -1134,6 +1135,7 @@ const ServerApi=(()=>{
   if(!SHARE.test(shareId))throw fail(404);
   const into=typeof p.into==='string'&&p.into?p.into:'';
   const momentKey=typeof p.momentKey==='string'&&p.momentKey?p.momentKey:'';
+  const some=Array.isArray(p.momentKeys)?[...new Set(p.momentKeys.filter(k=>typeof k==='string'&&k))]:[];
   const key=clientKey();
   let got;
   if(into&&momentKey){
@@ -1142,7 +1144,7 @@ const ServerApi=(()=>{
   }else{
    const body={expectedSubject:doc.subject,expectedRevision:doc.revision,allowDuplicate:true};
    if(into)body.treeId=into;
-   if(momentKey)body.momentIds=[momentKey];
+   if(momentKey||some.length)body.momentIds=momentKey?[momentKey]:some;
    got=await http('/api/visits/'+encodeURIComponent(shareId)+'/tree/save',{method:'POST',body,headers:{'idempotency-key':key}});
   }
   const saved=String(got?.treeId||'');

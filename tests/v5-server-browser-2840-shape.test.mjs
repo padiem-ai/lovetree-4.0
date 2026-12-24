@@ -303,7 +303,7 @@ test('#3063 5.1 LP: 커버를 넘겨 보다가 판으로 들어가고, 순서를
   // 60개
   const many = await leafSave(p, 'LP 예순', LEAF_MOMENTS(60, 'many'));
   await leafOpen(dev, many, 'lp');
-  await p.locator('#cheer[open]').waitFor(); await p.keyboard.press('Escape'); await p.locator('#cheer').waitFor({ state: 'hidden' }); // 서른을 채운 축하 창
+  await p.waitForTimeout(1200); assert.equal(await p.locator('#cheer[open]').count(), 0, '한꺼번에 방금 만든 트리에는 축하 창이 저절로 뜨지 않는다(#3184)');
   await p.click('#seeBig'); await L('.lpMain').click(); await leafPlaying(p, true); await L('.lpStep').nth(1).click(); await leafAt(p, 1);
   await L('.lpWide').evaluate((e) => { e.scrollLeft = 900; });
   assert.deepEqual([await L('.lpWide').evaluate((e) => e.scrollLeft), await leafBad(p)], [0, []], '60개여도 판과 단추가 제자리다');

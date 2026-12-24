@@ -735,7 +735,7 @@ test('#2566 검색: search.list 100단위 + videos.list 길이 채움, 같은 �
   const params = new URL(searchCall.url).searchParams;
   assert.equal(params.get('part'), 'snippet');
   assert.equal(params.get('type'), 'video');
-  assert.equal(params.get('maxResults'), '8');
+  assert.equal(params.get('maxResults'), '25');
   assert.equal(params.get('q'), '아이유 무대');
   assert.equal(searchCall.init.headers['x-goog-api-key'], FAKE_KEY);
   assert.ok(!searchCall.url.includes(FAKE_KEY), '키가 주소에 없다');
@@ -758,6 +758,20 @@ test('#2566 검색: search.list 100단위 + videos.list 길이 채움, 같은 �
   assert.equal(client.quota().used, 101, '캐시 적중은 단위를 쓰지 않는다');
   assert.deepEqual(client.usage().kinds.search, { requests: 2, calls: 1, units: 100, cacheHits: 1 });
   assert.equal(sum('youtube_cache_hits'), 1);
+});
+
+test('#3184 검색: 스물다섯을 받아도 쓰는 양은 하나를 받을 때와 같다(100 + 1단위, 길이는 한 번에)', async () => {
+  const idOf = (i) => 'search25' + String(i).padStart(3, '0'), ask = async (n) => {
+    const { calls, fetchImpl } = fakeFetch({
+      '/youtube/v3/search': () => jsonResponse({ items: Array.from({ length: n }, (_, i) => ({ id: { videoId: idOf(i) }, snippet: { title: 't' + i, channelTitle: 'c', thumbnails: {} } })) }),
+      '/youtube/v3/videos': (url) => jsonResponse({ items: url.searchParams.get('id').split(',').map((id) => videoItem(id)) })
+    });
+    const client = createYoutubeDataClient({ fetchImpl }), items = await client.searchVideos('무대');
+    return { got: items.length, calls: calls.length, used: client.quota().used };
+  };
+  assert.deepEqual(await ask(1), { got: 1, calls: 2, used: 101 });
+  assert.deepEqual(await ask(25), { got: 25, calls: 2, used: 101 });
+  assert.equal((await ask(40)).got, 25, '더 와도 스물다섯까지');
 });
 
 test('#2566 검색: 빈 낱말 거부, 키 없음과 하루 상한은 부르지 않고 셈을 넘지 않는다', async () => {
