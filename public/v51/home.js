@@ -21,7 +21,7 @@ const Recent=(()=>{
 const Home=(()=>{
  const flow=$('flow'),{el,button}=LT,shown=t=>(t.moments||[]).filter(m=>!m.out);
  let playsAt=Date.now(),playsSeq=0,browseSeq=0;
- const latest=t=>Math.max(0,...t.moments.map(m=>Number(m.at)||0)),shelf=()=>Lang.now==='ko'?SITE.trees.map((t,i)=>({...t,key:'s'+i,shelf:true})):[];      // 추천 트리의 이름과 한마디는 한국어뿐이라 다른 말의 홈에는 넣지 않는다
+ const latest=t=>Math.max(0,...t.moments.map(m=>Number(m.at)||0)),shelf=()=>Lang.now==='ko'?SITE.trees.map((t,i)=>({...t,key:'s'+i,shelf:true,moments:t.moments.filter(m=>!TikTok51.is(m))})).filter(t=>t.moments.length):[];      // 틱톡 그림은 끊기면 서버에 다시 묻게 되어 홈의 추천에는 넣지 않는다. 추천 트리의 이름과 한마디는 한국어뿐이라 다른 말의 홈에는 넣지 않는다
  const go=(t,m)=>LT.go(t.key?Card.way(t):'/tree?g='+encodeURIComponent(t.given),m?{at:m.momentKey,play:true}:{play:true});
  // #3115: 담아 온 트리는 이미 남겨 둔 출처(handle · title)만 작게 보여 준다.
  function fromText(t){
