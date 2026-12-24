@@ -88,7 +88,7 @@ const FAMILY=[[3,'pangi','iSawThatSmile','#ffdbad','laugh'],[6,'tori','ohThisIsW
 $('#family').innerHTML=FAMILY.map(([i,name,line,hex,cat],n)=>'<button class="buddy" aria-label="'+esc(T(name)+' · '+T(line))+'" data-guide="'+i+'" data-cat="'+cat+'" style="--d:-'+n*.28+'s;--c:'+hex+'"><em aria-hidden="true"><b>'+esc(T(name))+'</b>'+esc(T(line))+'</em>'+lem(i)+'</button>').join('');
 $$('[data-guide]').forEach(b=>b.onclick=()=>{
  // 누르면 이름과 입버릇을 말하며 폴짝 뛰고, 그다음에 그 친구의 놀이가 열린다.
- if(b.classList.contains('hi'))return;b.classList.add('hi');$('#tapTip').hidden=true;
+ if(b.classList.contains('hi'))return;b.classList.add('hi');globalThis.Steps51?.next();$('#tapTip').hidden=true;
  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;if(!calm)b.animate([{transform:'none'},{transform:'translateY(5px) scale(1.12,.86)',offset:.18},{transform:'translateY(-30px) scale(.95,1.08) rotate(-9deg)',offset:.48},{transform:'translateY(0) scale(1.1,.9)',offset:.76},{transform:'none'}],{duration:640,easing:'ease-out'});
  setTimeout(()=>{b.classList.remove('hi');if(!host.hidden&&!document.querySelector('dialog[open]'))LT.go('/play?c='+b.dataset.cat)},calm?700:1150)
 });

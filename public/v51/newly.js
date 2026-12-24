@@ -6,11 +6,12 @@ const Newly=(()=>{
  const isNew=(t,m)=>Number.isFinite(m?.put)&&m.put>=today()&&m.put<=Date.now()+120000&&m.put>(t.firstSavedAt||0)+1000;
  const of=t=>!t?.mine||t.mix||t.draft?[]:t.moments.map((m,i)=>isNew(t,m)?i:-1).filter(i=>i>=0);
  const go=LT.button('line','',null);go.id='seeNew';go.hidden=true;$('seeCount').after(go);
+ const mark=LT.el('i','putToday',T('todayPut'));mark.hidden=true;      // 지금 순간 옆의 노란 표. 도장(order.js) 앞에 선다
  // tree.js 가 다시 그릴 때마다 부른다. 단추는 오늘 담은 순간을 차례로 돈다.
  function paint(t,at,pick){
    const rows=of(t);go.hidden=!rows.length;go.textContent=rows.length?T('todayN',rows.length):'';
    go.onclick=()=>pick(rows.find(i=>i>at)??rows[0]);
-   if(rows.includes(at))$('seeSub').prepend(LT.el('i','putToday',T('todayPut')))
+   mark.hidden=!rows.includes(at);if(!mark.isConnected)$('orderRow')?.prepend(mark)
  }
  return {of,paint}
 })();
