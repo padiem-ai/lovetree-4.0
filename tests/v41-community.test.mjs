@@ -452,6 +452,19 @@ test('#1924 42번 공개 순간 목록의 통계를 한 번만 묻고 각 순간
    const hearted=host.children.filter(item=>item.children[1].children[0].getAttribute('aria-pressed')==='true');
    assert.deepEqual(hearted.map(item=>item.dataset.momentId),['m2','m9'].filter(id=>(selected??moments).some(moment=>moment.id===id)));
   }
+  // #3135: 탈퇴 대기인 사람의 트리는 숫자를 404로 거절한다. 순간 줄은 그대로 서고 숫자만 없다.
+  const refused={ok:false,status:404,code:'share_not_found',message:'공유 주소를 찾을 수 없어요.'};
+  const host={...node('div'),isConnected:true},section={hidden:true};
+  mountMomentList({section,host,api:{publicShare:async()=>({ok:true,tree:{moments}}),momentStatsList:async()=>refused},shareId,when:value=>value,countLabel:(label,n)=>label+' '+n});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(section.hidden,false);
+  assert.deepEqual(host.children.map(item=>item.dataset.momentId),moments.map(moment=>moment.id));
+  for(const item of host.children){
+   const [heart,comments]=item.children[1].children;
+   assert.equal(heart.getAttribute('aria-pressed'),'false');
+   assert.deepEqual(heart.children.map(part=>part.textContent),['♡']);
+   assert.match(comments.children[0].textContent,/ 0$/);
+  }
  }finally{
   if(hadDocument)globalThis.document=before;else delete globalThis.document;
  }
