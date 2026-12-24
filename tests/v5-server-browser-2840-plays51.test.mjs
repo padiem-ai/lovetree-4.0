@@ -84,3 +84,36 @@ test('#3213 전에 만든 놀이 결과와 놀이 주소가 그대로 열리고,
   for (const id of GAMES.concat('whothis', 'relay')) { await dev.go('/v51/door?play=' + id); await until(p, () => !!document.getElementById('arcade')?.shadowRoot?.querySelector('#modal[open] #dialogTitle')); }
   assert.deepEqual(dev.errors, []);
 });
+
+test('#3213 러비톡과 둘의 방: 새 초대 주소와 전에 보낸 주소로 들어와 여섯 번을 주고받고, 기다릴 때 말을 하며, 닫았다가 주소로 돌아온다', opts, async (t) => {
+  const { server, browser } = await start(t), a = await device(browser, server.origin, { width: 1366 }), b = await device(browser, server.origin, { width: 390, as: 'subject-b' }); await seen(a.p); await seen(b.p);
+  const turn = (p, n) => until(p, (n) => document.getElementById('arcade').shadowRoot?.querySelector('.bar .count')?.textContent.endsWith(n + ' / 6'), n), next = (p) => board(p).locator('#send').click();
+  await a.go('/v51/door'); await until(a.p, () => typeof Packs51 === 'object' && !!Store.nick); await a.p.evaluate(() => Arcade.open('talk')); await board(a.p).locator('#send').waitFor();
+  assert.deepEqual(await look(a.p), CLEAN); assert.equal(await board(a.p).locator('#dialogTitle').innerText(), '러비톡'); assert.equal(await board(a.p).locator('.answers button').last().innerText(), '답장하기'); assert.match(await a.p.evaluate(() => location.pathname + location.search), /^\/v51\/room\?k=./);
+  const key = await a.p.evaluate(() => new URLSearchParams(location.search).get('k'));
+  await b.go('/v51/room?k=' + key); await board(b.p).locator('.waitFirst').waitFor(); assert.match(await board(b.p).locator('.waitFirst').innerText(), /친구가 고르는 중/); assert.equal(await board(b.p).locator('#dialogTitle').innerText(), '러비톡'); assert.equal(await board(b.p).locator('.sc-film').isVisible(), false);
+  await next(a.p); await turn(b.p, 1); assert.deepEqual(await look(b.p), CLEAN); await board(b.p).locator('input[type=text]').fill('나도 여기!'); await next(b.p); await turn(a.p, 2); assert.match(await board(a.p).locator('.sc-board').innerText(), /나도 여기!/);
+  await a.p.keyboard.press('Escape'); await until(a.p, () => !Arcade.on); assert.equal(await live(a.p), 0); await a.go('/v51/room?k=' + key); await turn(a.p, 2);
+  await next(a.p); await turn(b.p, 3); await next(b.p); await turn(a.p, 4); await next(a.p); await turn(b.p, 5); await next(b.p);
+  for (const x of [a, b]) await until(x.p, () => location.pathname === '/v51/result' && !Arcade.on); assert.equal(await a.p.evaluate(() => TreePage.tree.moments.length), 6);
+  // 전에 보낸 5 의 초대 주소도 계속 열린다
+  await a.go('/v51/door'); await until(a.p, () => typeof Packs51 === 'object' && !!Store.nick); await a.p.evaluate(() => Arcade.open('talk')); await board(a.p).locator('#send').waitFor(); const old = await a.p.evaluate(() => new URLSearchParams(location.search).get('k'));
+  await b.go('/v5/room?k=' + old); await until(b.p, () => !!document.getElementById('arcade').shadowRoot?.querySelector('#modal[open] #invite'));
+  // 내 트리의 순간으로 답장한다
+  await a.p.evaluate(() => account.save({ name: '방에 가져갈 트리', skin: 'love', moments: [{ momentKey: 'room-own-01', id: 'dQw4w9WgXcQ', start: 3, hit: 5, end: 9, note: '내 순간', memo: '나만 볼 글', shape: '하트', whole: false, out: false, vertical: false, videoTitle: '' }] }).then(() => Store.load()));
+  await board(a.p).locator('#alter').click(); await board(a.p).getByRole('button', { name: '방에 가져갈 트리' }).click(); await board(a.p).locator('#send').waitFor(); assert.equal(await board(a.p).locator('[data-option]').count(), 1); await next(a.p); await until(b.p, () => /내 순간/.test(document.getElementById('arcade').shadowRoot.querySelector('.bubbles')?.textContent || '')); assert.equal((await b.p.evaluate(() => document.getElementById('arcade').shadowRoot.textContent)).includes('나만 볼 글'), false);
+  assert.deepEqual([a.errors, b.errors], [[], []]);
+});
+
+test('#3213 친구가 보낸 놀이: 첫 화면에서 친구의 결과를 말하고, 끝나면 누가 이겼는지와 [내 결과 돌려주기]가 나온다', opts, async (t) => {
+  const { server, browser } = await start(t), { ROWS } = await import('../public/v51/limone/packs-data.mjs'), a = await device(browser, server.origin, { width: 1366 }); await seen(a.p); await a.go('/v51/door'); await until(a.p, () => !!Store.nick);
+  const send = async (game, play) => { const moments = ROWS[game + '-bts'].map((m, i) => ({ momentKey: game + '-sent-0' + i, id: m.id, start: m.start, hit: m.hit, end: m.end, note: m.note || '', memo: '', shape: '하트', whole: false, out: false, vertical: false, videoTitle: '' }));
+    const key = await a.p.evaluate((tree) => account.save(tree).then((x) => x.key), { name: '방탄소년단 · ' + game, kind: 'play', skin: 'love', moments, play: { id: game, name: '방탄소년단 · ' + game, pack: game + '-bts', version: 1, mode: 'solo', turns: [], score: 0, big: null, custom: false, made: true, ...play } }); await a.p.evaluate(({ key, game, play }) => account.savePlayFull({ clientKey: 'sent-' + game, treeId: key, game: game + '-bts', version: 1, mode: 'solo', visibility: 'link', made: true, turns: [], score: 0, ...play }), { key, game, play }); return (await server.publish({ subjectId: 'subject-a', treeId: key })).shareId; };
+  const sid = await send('laugh', { result: '3번째에 웃었다!', big: 2 }), b = await device(browser, server.origin, { width: 390, as: 'subject-b' }), { p } = b; await seen(p);
+  await b.go('/v51/tree?t=' + sid); await until(p, () => TreePage.tree?.play?.pack === 'laugh-bts'); await p.locator('#treeAgain').click(); await board(p).locator('#gotGo').waitFor();
+  assert.match(await board(p).innerText(), /친구가 보냈어요[\s\S]*친구는 3번째에서 웃었어요\. 이길 수 있어요\?/); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  await board(p).locator('#gotGo').click(); for (let i = 1; i <= 8; i += 1) { await until(p, (i) => document.getElementById('arcade').shadowRoot.querySelector('.bar .count')?.textContent === i + ' / 8', i); await board(p).getByRole('button', { name: '참았다', exact: true }).click(); }
+  await until(p, () => location.pathname === '/v51/result' && !!document.getElementById('packEnd')); assert.match(await p.locator('#packEnd .pkPal').innerText(), /네가 이겼어! 친구보다 더 버텼어/);
+  await p.locator('#packEnd .pkBack').click(); await until(p, () => document.getElementById('share').open);
+  assert.deepEqual([a.errors, b.errors], [[], []]);
+});

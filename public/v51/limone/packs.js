@@ -5,7 +5,7 @@
 import {PACKS,WHO} from './packs-index.mjs';
 import {hooks} from './arcade.js';
 import {esc} from '/v5/limone/views/kit.js';
-import {lemon} from './pals51.js';
+import {lemon,keeper} from './pals51.js';
 import {sheet} from '/v5/limone/shapes.js';
 const css=await sheet('/v51/limone/packs51.css'),GAMES=['laugh','cup','v','yeo','stop','first','past','binge'],by=new Map(PACKS.map(p=>[p.p,p]));
 document.getElementById('arcade').shadowRoot.adoptedStyleSheets.push(css);
@@ -76,8 +76,26 @@ function lobby(g='',w='',kind='',keep=null){
  // 수를 늦게 받았으면 글자만 채운다(고르던 자리와 초점은 그대로).
  const had=people;count().then(now=>{if(now!==had&&last===mark)k.$$('[data-p]').forEach(b=>{const p=by.get(b.dataset.p);b.querySelector('small').textContent=LT.list(size(p),did(p)?T('playedN',{n:did(p)}):'')})}).catch(()=>{})
 }
+// ---------- 친구가 보낸 놀이의 첫 화면: 친구의 결과를 알려 주고 [시작]. 눌러야 소리가 난다 ----------
+let begun='';
+function got(id,tree){
+ const key=tree.key||tree.name;if(begun===key)return true;
+ const k=hooks.kit,r=tree.play.byHand?'':String(tree.play.result||''),no=r.match(/\d+/g)||[],b=keeper(id);
+ const say=!r?T('pk_got.own'):id==='laugh'?no.length?T('pk_got.laugh',no[0]):T('pk_got.held'):id==='v'&&no.length>1?T('pk_got.v',{a:no[0],b:no[1]}):id==='cup'?T('pk_got.cup'):T(`pk_rule.${id}`);
+ k.pop('<div class="pkHello" style="--pk:'+b.hex+';--pki:'+b.ink+'"><span class="friend">'+lemon(b.idx)+'</span><h2 id="dialogTitle"><small>'+esc(T('pk_got.sent'))+'</small>'+esc(tree.name)+'</h2><p>'+esc(say)+'</p><div class="pkPile">'+tree.moments.slice(0,5).map((m,i)=>'<span style="--i:'+i+'">'+k.photo(m)+'</span>').join('')+'</div><div class="answers"><button class="main" id="gotGo">'+esc(T('pk_start'))+'</button></div></div>','round finding pkIntro fresh');
+ k.$('#gotGo').onclick=()=>{begun=key;Arcade.open(id,{incoming:tree})};k.$('#gotGo').focus({preventScroll:true});return false
+}
+// 끝난 뒤: 누가 이겼는지
+function versus(p,play,tree){
+ const f=String(tree.versus||play.versus||''),r=String(play.result||'');if(!f)return '';
+ const no=s=>+(s.match(/\d+/)||[99])[0],a=no(f),b=no(r),who=s=>s.split(' · ').slice(1).join(' · ');
+ if(p.g==='laugh'||p.g==='v')return T(`pk_vs.${p.g}${a===b?'Same':b>a?'Win':'Lose'}`);
+ if(p.g==='cup'&&who(f))return who(f)===who(r)?T('pk_vs.cupSame'):T('pk_vs.cup',{x:who(f)});
+ return ''
+}
 hooks.open=(id,{incoming,own})=>{
  if(!ko())return false;const k=incoming?.play?.pack;
+ if(incoming&&!incoming.mine&&has(id)&&(k&&by.has(k)||incoming.play.byHand)&&!got(id,incoming))return true;
  if((incoming||own)?.play?.byHand&&has(id)){playMade(incoming||own,incoming);return true}
  if(k&&by.has(k)){void start(k,{incoming});return true}
  if(incoming||own||!has(id))return false;lobby(id);return true
@@ -149,7 +167,7 @@ function end(tree){
  if(!p){box?.remove();++turn;return}
  const sign=[p.p,play.result,tree.key||tree.clientKey||''].join('|');if(box?.dataset.k===sign)return;box?.remove();
  const mark=++turn,{el,button}=LT;box=el('section');box.id='packEnd';box.dataset.k=sign;box.setAttribute('aria-label',T('pk_next'));document.getElementById('treePage').append(box);
- const pal=el('p','pkPal'),face=el('img'),say=el('p','pkTold');face.src=LT.lemon(PAL[p.g][1]);face.alt='';pal.append(face,el('b','',T(PAL[p.g][2])),el('span','',chat(p,play)));say.hidden=true;say.setAttribute('role','status');
+ const pal=el('p','pkPal'),face=el('img'),say=el('p','pkTold');face.src=LT.lemon(PAL[p.g][1]);face.alt='';{const won=versus(p,play,tree);pal.append(face,el('b','',T(PAL[p.g][2])),el('span','',won||chat(p,play)));if(won)pal.append(button('pkBack',T('pk_giveBack'),()=>document.getElementById('treeSend').click()))}say.hidden=true;say.setAttribute('role','status');
  // 다음 놀이: 같은 사람의 다른 놀이 셋, 이어서 같은 놀이의 다음 편
  const same=PACKS.filter(x=>x.g!==p.g&&x.by===p.by&&p.by in WHO),list=[...same.slice(0,3),...kin(p).filter(x=>!same.includes(x))].slice(0,8);
  const h=el('header'),rail=el('div','pkRail');h.append(el('h3','',T('pk_next')),button('line small',T('pk_seeAll'),()=>lobby(p.g)));
