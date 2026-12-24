@@ -185,33 +185,34 @@ test('#3063 5.1 나의 공간: 머리 · 책장 · 이어 담기 · 오늘 담�
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3063 5.1 러비 한 명: 트리 · 멈춘 장면 · 팔로우 · 차단, 메모가 없으면 없다고 하고 못 읽으면 그렇게 말한다', SKIP, async (t) => {
+test('#3063 5.1 러비 한 명: 트리 · 순간 · 팔로우 · 차단, 첫 글자와 카드는 디자인대로이고 메모에 관한 글은 없다', SKIP, async (t) => {
   let broken = '';
   const { server, browser } = await begin(t, { moments: FEED, fail: (path) => broken && path.startsWith(broken) ? 503 : 0 });
   await seedB(server);
-  const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p, memo = p.locator('#loveePage .loMemo');
-  broken = '/api/v5/tree-extras'; await dev.go('/v51/lovee?n=tester_b'); await up(p); await memo.locator('button').waitFor();
-  assert.match(await memo.innerText(), /확인하지 못했어요/, '못 읽은 것을 없다고 하지 않는다');
-  broken = ''; await memo.locator('button').click(); await p.waitForFunction(() => document.querySelector('.loMemo')?.textContent === '공개한 메모가 없어요');
+  const dev = await device(browser, server.origin, { width: 1366 }), p = dev.p;
+  await dev.go('/v51/lovee?n=tester_b'); await up(p); await p.locator('.lvTop').waitFor();
+  assert.doesNotMatch(await p.locator('#loveePage').innerText(), /메모/, '메모에 관한 글은 없다'); assert.equal(await p.locator('.lvTop .avatar').textContent(), 't', '첫 글자는 적힌 그대로');
   assert.equal(await p.locator('#loveePage h1').textContent(), 'tester_b');
-  assert.equal(await p.locator('.loBody .loCard').count(), 1);
+  assert.equal(await p.locator('.lvBody .vCard.pile').count(), 1); assert.match(await p.locator('.lvBody .vCard small').textContent(), /순간 2.*tester_b/);
   await everySize(p, '#loveePage', '러비 트리');
-  await p.locator('.loTabs button').nth(1).click(); assert.equal(await p.locator('.loScene').count(), 2);
+  await p.locator('.lvTabs button').nth(1).click(); assert.equal(await p.locator('.lvBody .mCard').count(), 2); assert.equal(await p.locator('.lvBody .mCard .mBar').count(), 2, '구간 줄');
   await everySize(p, '#loveePage', '러비 장면'); await p.setViewportSize({ width: 1366, height: 900 });
   const follow = p.locator('.loFollow button').first(); await follow.click();
   await p.waitForFunction(() => document.querySelector('.loFollow button').getAttribute('aria-pressed') === 'true');
   assert.match(await p.locator('.loCounts').textContent(), /팔로워 1/);
   // 남의 트리에는 '오늘 담은 것'이 없고 더 담은 때도 오지 않는다
-  await p.locator('.loScene .loCard').first().click(); await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree);
+  await p.locator('.lvBody .mCard').first().click(); await p.waitForFunction(() => location.pathname === '/v51/reel' && !!Reel.now, null, { timeout: 15000 });
+  assert.deepEqual(await p.evaluate(() => Reel.list.map((x) => x.t.who)), ['tester_b', 'tester_b'], '그 러비의 순간만 이어 본다');
+  await p.locator('#rl_tree').click(); await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree);
   assert.deepEqual(await p.evaluate(() => [document.getElementById('seeNew').hidden, TreePage.tree.moments.some((m) => 'put' in m)]), [true, false]);
-  await p.locator('#treeWho .whoGo').click(); await p.locator('.loveeTop').waitFor();
+  await p.locator('#treeWho .whoGo').click(); await p.locator('.lvTop').waitFor();
   broken = '/api/public/people'; await dev.go('/v51/lovee?n=tester_b'); await p.locator('.loTrouble button').waitFor();
-  broken = ''; await p.locator('.loTrouble button').click(); await p.locator('.loveeTop').waitFor();
+  broken = ''; await p.locator('.loTrouble button').click(); await p.locator('.lvTop').waitFor();
   await dev.go('/v51/lovee?n=nobody_here'); await p.locator('.loAlone').waitFor(); await p.waitForFunction(() => /볼 수 있는 러비가 아니에요/.test(document.querySelector('.loAlone')?.textContent || ''));
-  await dev.go('/v51/lovee?n=tester_b'); await p.locator('.loveeTop').waitFor();
-  await p.locator('.loveeTop .sfDots').click(); await p.locator('#safe').getByRole('button', { name: /^차단/ }).click(); await p.locator('#ask .yes').click();
+  await dev.go('/v51/lovee?n=tester_b'); await p.locator('.lvTop').waitFor();
+  await p.locator('.lvTop .sfDots').click(); await p.locator('#safe').getByRole('button', { name: /^차단/ }).click(); await p.locator('#ask .yes').click();
   await p.waitForFunction(() => /가려 둔 러비예요/.test(document.querySelector('.loAlone')?.textContent || ''));
-  assert.equal(await p.locator('#loveePage .loCard').count(), 0, '차단하면 그 러비의 것이 바로 사라진다');
+  assert.equal(await p.locator('#loveePage .vCard').count(), 0, '차단하면 그 러비의 것이 바로 사라진다');
 });
 
 test('#3063 5 의 담기는 그대로다: 하트를 먼저 골라 두고 5.1 의 자리는 없다', SKIP, async (t) => {
@@ -892,17 +893,17 @@ test('#3115 러비 한 명 공개 순간: 30개가 넘어도 /api/public/people/
   await server.publish({ subjectId: 'subject-b', treeId: 'many-b', shareId: SHARE_B });
   const dev = await device(browser, server.origin, { width: 390 }), p = dev.p, urls = [];
   p.on('request', (r) => { if (r.url().includes('/api/public/people/tester_b/moments')) urls.push(r.url()); });
-  await dev.go('/v51/lovee?n=tester_b'); await up(p); await p.locator('.loveeTop').waitFor({ timeout: 20000 });
-  await p.locator('.loTabs button').nth(1).click();
-  await p.waitForFunction(() => document.querySelectorAll('#loveePage .loScene').length === 24, null, { timeout: 10000 });
+  await dev.go('/v51/lovee?n=tester_b'); await up(p); await p.locator('.lvTop').waitFor({ timeout: 20000 });
+  await p.locator('.lvTabs button').nth(1).click();
+  await p.waitForFunction(() => document.querySelectorAll('#loveePage .mCard').length === 24, null, { timeout: 10000 });
   assert.ok(urls.some((u) => u.includes('/api/public/people/tester_b/moments?limit=24')), '첫 쪽을 사람 순간 길로 묻는다');
   await p.locator('.loMore').click();
-  await p.waitForFunction(() => document.querySelectorAll('#loveePage .loScene').length === 35, null, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelectorAll('#loveePage .mCard').length === 35, null, { timeout: 10000 });
   assert.ok(urls.some((u) => u.includes('cursor=')), '이어 받기 표식을 보낸다');
   assert.equal(await p.locator('.loMore').count(), 0, '다 받으면 더 보기가 없다');
-  const titles = await p.locator('#loveePage .loScene strong').allTextContents();
+  const titles = await p.locator('#loveePage .mCard strong').allTextContents();
   assert.equal(titles.length, 35); assert.equal(new Set(titles).size, 35, '중복 없음');
-  assert.equal(titles.includes('무대 35'), true, '30개를 넘는 순간도 보인다');
+  assert.equal(titles.includes('순간 35'), true, '30개를 넘는 순간도 한마디로 보인다');
   assert.deepEqual(dev.errors, [], '화면 오류 0');
   await dev.ctx.close();
 });
