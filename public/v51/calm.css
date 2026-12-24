@@ -22,7 +22,8 @@
 :is(.paste,.loveeFind){border-color:transparent;background:var(--card)}
 #say input,#band{border-color:transparent;background:var(--hush)}
 @media(min-width:761px){
- #homeTop #menu button{flex:none}#menu button::after{inset:-1px}
+ /* 끝 단추의 보이지 않는 누름 칸(1px)이 메뉴가 넘친 것으로 세어지지 않게 끝에 자리를 둔다. 보이는 자리는 그대로다. */
+ #homeTop #menu{padding-right:2px;margin-right:-2px}#homeTop #menu button{flex:none}#menu button::after{inset:-1px}
  #homeTop[data-tight] #menu{gap:0}#homeTop[data-tight] #menu button{padding:0 10px}#homeTop[data-tight] #menu .add{margin:0 2px}#homeTop[data-tight] .logo{margin-right:4px}#homeTop[data-tight] #menu button{min-width:44px}#homeTop[data-tight] #menu button::after{inset:-1px 0}
  #homeTop:is([data-tight="3"],[data-tight="4"],[data-tight="5"],[data-tight="6"]) .logo>a{display:none}#homeTop:is([data-tight="3"],[data-tight="4"],[data-tight="5"],[data-tight="6"]) .logo{font-size:0;gap:0}
  #homeTop:is([data-tight="4"],[data-tight="5"],[data-tight="6"]){gap:2px;padding:0 10px}#homeTop:is([data-tight="4"],[data-tight="5"],[data-tight="6"]) #menu button{padding:0 6px;font-size:14px;letter-spacing:-.05em}#homeTop:is([data-tight="4"],[data-tight="5"],[data-tight="6"]) #homeLogin{padding:0 10px;font-size:14px}

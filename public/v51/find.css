@@ -21,5 +21,5 @@
  #browse .pnFace{width:88px}#browse .pnFace img{width:72px;height:72px}
 }
 html.op-banner-on #browse{top:calc(64px + var(--op-banner-h))}@media(max-width:760px){html.op-banner-on #browse{top:calc(56px + var(--op-banner-h))}}
-/* 768 의 손님: 디자인은 [로그인]이 단추 밖으로 나가 오른쪽에서 잘린다. 다른 단추의 자리는 그대로 두고 이 단추만 줄 안에 다 보이게 한다. */
-@media(min-width:761px) and (max-width:800px){.guest #homeTop{padding-right:7px}.guest #homeTop #homeLogin{flex:none;padding:0 10px}}
+/* 768 의 손님: 디자인은 [로그인]이 단추 밖으로 나가 오른쪽에서 잘린다. 다른 단추의 자리는 그대로 두고 이 단추만 줄 안에 다 보이게 한다. 글자 폭이 조금 넓은 기기에서도 메뉴가 좁아지지 않게 남는 자리는 줄의 맨 끝에 둔다. */
+@media(min-width:761px) and (max-width:810px){.guest #homeTop{padding-right:4px}.guest #homeTop #menu{flex:0 1 auto}.guest #homeTop #homeLogin{flex:none;padding:0 8px}}

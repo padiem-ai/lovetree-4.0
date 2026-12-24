@@ -1024,7 +1024,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   }
   // 말풍선이 사라져도 [AI] 가 밀리지 않아, 떠 있을 때 눌러도 한 번에 열린다.
   for (const [width, height] of SIZES.slice(0, 2)) {
-    await f.setViewportSize({ width, height }); await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=ko'); await ready(f, 'tester_a'); await f.locator('#brandHint').waitFor({ timeout: 10000 });
+    await f.setViewportSize({ width, height }); await f.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await first.go('/v51/?lang=ko'); await ready(f, 'tester_a'); await f.locator('#brandHint').waitFor({ timeout: 10000 }); await f.locator('#homeTop #bell').waitFor({ timeout: 10000 });      // 종은 소식을 읽은 뒤에 뜬다
     const at = () => f.evaluate(() => document.getElementById('aiGo').getBoundingClientRect().left), was = await at();
     await f.locator('#aiGo').click(); await f.locator('#askBox:not([hidden])').waitFor({ timeout: 5000 }); await f.evaluate(() => document.getElementById('brandHint')?.remove()); assert.equal(await at(), was, width + ': 말풍선이 사라져도 [AI] 자리는 그대로');
   }
