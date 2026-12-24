@@ -5,7 +5,7 @@
 #spMe .spWords{min-width:0;flex:1}#spMe .spName{display:block;font-size:24px;font-weight:820;letter-spacing:-.045em;overflow-wrap:anywhere;line-height:1.2}
 #spMe .spCounts{display:flex;flex-wrap:wrap;gap:0 18px}
 #spMe .spCount{display:flex;align-items:center;gap:6px;min-width:44px;min-height:44px;font-size:16px;font-weight:640;color:var(--soft)}#spMe .spCount[hidden]{display:none}#spMe .spCount strong{color:var(--ink);font-weight:800}#spMe .spCount:hover{color:var(--ink)}
-#spMe #spStory{flex:none;height:auto;min-height:44px}@media(max-width:520px){#spMe{flex-wrap:wrap}#spMe #spStory{flex:1 1 100%}}
+#spMe :is(#spStory,#spGather){flex:none;height:auto;min-height:44px}@media(max-width:520px){#spMe{flex-wrap:wrap}#spMe #spStory{flex:1 1 100%}}
 #space h1{flex:none;white-space:nowrap}#space .head-acts{min-width:0}
 #mates .mate .go{min-height:44px}#mates .mate .off{width:44px;height:44px;display:grid;place-items:center}
 #spBar{display:flex;flex-wrap:wrap;gap:10px;margin:0 10px 20px}#spBar[hidden],#spShelf[hidden],#spStart[hidden],#plots[hidden]{display:none}
