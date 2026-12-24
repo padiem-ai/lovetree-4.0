@@ -132,7 +132,11 @@ export async function runOnce({ base, members, scenario, people, seconds = 15, d
       });
       req.on('timeout', () => req.destroy());
       // 쉬던 연결이 보내는 순간 닫혔으면 서버가 받지 못한 것이라 새 연결로 한 번 다시 보낸다.
-      req.on('error', () => { if (req.reusedSocket && again && open.has(entry)) { again = false; send(); } else finish('failed', null, label + ' 연결이 끊김'); });
+      req.on('error', error => { 
+        if (req.reusedSocket && again && open.has(entry)) { again = false; send(); }
+        // 한꺼번에 몰려 연결 줄이 넘치면 1초 뒤 다시 건다(운영체제가 연결을 다시 청하는 간격). 기다린 시간은 그 사람의 시간에 그대로 든다.
+        else if (error.code === 'ECONNREFUSED' && open.has(entry)) setTimeout(() => { if (open.has(entry)) send(); }, 1000);
+        else finish('failed', null, label + ' 연결이 끊김(' + (error.code || error.message) + ')'); });
       req.end(text ?? undefined); };
       send();
     });

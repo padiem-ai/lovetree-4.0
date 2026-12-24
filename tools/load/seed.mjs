@@ -5,10 +5,12 @@
 import { pathToFileURL } from 'node:url';
 import { createPool, applySchema } from '../../server/db/postgres.js';
 import { createDiscoverProjectionRepo } from '../../server/db/discover-projection-postgres.js';
+import { stageKeyForMoment } from '../../src/stage-key.js';
 import { databaseUrl, lockToThisComputer } from './local.mjs';
 import { PRODUCT_ID, memberOf, socialOf } from './data.mjs';
 
 const BATCH_BYTES = 12_000_000;
+const STAGE_COLUMNS = ['stage_id text', 'key_version int', 'platform text', 'video_id text', 'kind text', 'start_seconds int', 'end_seconds int'];
 async function insert(client, table, columns, rows, { chunk = 5000 } = {}) {
   const names = columns.map(column => column.split(' ')[0]).join(',');
   for (let i = 0; i < rows.length; i += chunk) {
@@ -36,6 +38,7 @@ export async function seedDatabase({ base, name, members, seed = 'lovetree', bas
       docs = []; bytes = 0;
     };
     const rows = { handles: [], seen: [], emails: [], roles: [], shares: [], visibility: [], discover: [], extras: [] };
+    const stages = new Map(), stageMoments = [];
     for (let index = 0; index < members; index += 1) {
       const one = memberOf(index, { seed, baseDate }), text = JSON.stringify(one.doc), joined = new Date(one.joinedAt).toISOString();
       docs.push([one.subjectId, text]); bytes += text.length;
@@ -49,7 +52,13 @@ export async function seedDatabase({ base, name, members, seed = 'lovetree', bas
       for (const share of one.shares) rows.shares.push([share.shareId, one.subjectId, share.treeId, share.entry, share.view, share.mode, share.count, one.country || null, new Date(share.at).toISOString()]);
       for (const open of one.opened) {
         rows.visibility.push([one.subjectId, open.treeId, 'public', new Date(open.at).toISOString()]);
-        if (open.discover) rows.discover.push([one.subjectId, open.treeId, true, new Date(open.at).toISOString()]);
+        if (!open.discover) continue;
+        rows.discover.push([one.subjectId, open.treeId, true, new Date(open.at).toISOString()]);
+        for (const moment of one.trees.find(tree => tree.id === open.treeId).moments) {
+          const key = stageKeyForMoment(moment), id = JSON.stringify([key.videoId, key.kind, key.startSeconds, key.endSeconds]);
+          if (!stages.has(id)) stages.set(id, ['stage-' + stages.size, key.version, key.platform, key.videoId, key.kind, key.startSeconds, key.endSeconds]);
+          stageMoments.push([one.subjectId, open.treeId, moment.id, stages.get(id)[0], 1]);
+        }
       }
       for (const extra of one.extras) rows.extras.push([one.subjectId, extra.treeId, false, { moments: extra.memos }]);
     }
@@ -62,6 +71,10 @@ export async function seedDatabase({ base, name, members, seed = 'lovetree', bas
     await insert(pool, 'lovetree_tree_visibility', ['subject_id text', 'tree_id text', 'visibility text', 'updated_at timestamptz'], rows.visibility);
     await insert(pool, 'lovetree_tree_discover', ['subject_id text', 'tree_id text', 'discover boolean', 'updated_at timestamptz'], rows.discover);
     await insert(pool, 'lovetree_v5_tree_extras', ['subject_id text', 'tree_id text', 'memo_open boolean', 'extra jsonb'], rows.extras);
+    // 무대 배정: 실제 회원은 공개할 때 이미 끝나 있다. 비워 두면 첫 저장마다 순간 수만큼 질의가 나가 저장이 실제보다 느리게 재진다.
+    await insert(pool, 'lovetree_stages', STAGE_COLUMNS, [...stages.values()]);
+    await insert(pool, 'lovetree_stage_assignments', STAGE_COLUMNS, [...stages.values()]);
+    await insert(pool, 'lovetree_stage_moments', ['subject_id text', 'tree_id text', 'moment_id text', 'stage_id text', 'source_revision bigint'], stageMoments);
     await insert(pool, 'lovetree_community_reactions', ['share_id text', 'subject_id text', 'moment_id text', 'created_at timestamptz', 'kind text', 'target_kind text'], social.hearts.map(row => [...row, 'heart', 'moment']));
     await insert(pool, 'lovetree_community_comments', ['comment_id text', 'share_id text', 'subject_id text', 'body text', 'moment_id text', 'created_at timestamptz', 'client_key text', 'target_kind text'], social.comments.map(row => [...row, 'seed-' + row[0], 'moment']));
     await insert(pool, 'lovetree_community_votes', ['target_id text', 'subject_id text', 'voted_at timestamptz', 'target_kind text'], social.votes.map(row => [...row, 'tree']));
