@@ -2,36 +2,9 @@
 // 진짜 유튜브와 AI 는 부르지 않는다. 유튜브 찾기는 화면 앞의 대역이, 공개 순간 찾기와 담기는 실제 서버 코드가 답한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, VIDEO, page, device, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { page, device, VIDEO } from './helpers/v5-server-2840.mjs';
 import { asked, listUrl, read, pick, seek } from '../public/v51/maker-read.mjs';
-
-let chromium, skip = false;
-try {
-  ({ chromium } = await import('playwright'));
-  if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 #3184 트리 만들기 시험을 건너뜀';
-} catch { skip = 'playwright 패키지가 없어 #3184 트리 만들기 시험을 건너뜀'; }
-const opts = (timeout = 90000) => ({ skip: REQUIRE ? false : skip, timeout });
-const HANDLES = { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' };
-const start = async (t, more = {}) => {
-  const server = await startV5Server({ root: SITE, handles: { ...HANDLES }, ...more }), browser = await launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
-  t.after(async () => { await browser.close(); await server.close(); });
-  return { server, browser };
-};
-const share = (c) => 'share' + c.repeat(20);
-const IDS = [VIDEO, 'aihubVid001', 'aihubVid002', 'aihubVid003', 'aihubVid004', 'aihubVid005'];
-// [한마디, 메모, 느낌 번호, 영상 번호, 영상 제목]
-const save = (p, name, rows) => p.evaluate(async ({ name, rows, IDS }) => { const s = crypto.randomUUID().slice(0, 8); return (await account.save({ name, skin: 'mind', moments: rows.map(([note, memo = '', feel = -1, v = 0, title = '영상'], i) => ({ momentKey: 'hub-' + s + '-' + i, id: IDS[v], start: 10 + i * 20, hit: 11 + i * 20, end: 18 + i * 20, whole: false, out: false, note, memo, shape: feel < 0 ? '' : glyphs[feel], vertical: false, videoTitle: title })) })).key; }, { name, rows, IDS });
-const up = async (dev, path) => { await dev.go(path); await dev.p.waitForFunction(() => document.documentElement.classList.contains('up') && !!globalThis.Limo51 && !!globalThis.Data51 && (!location.pathname.endsWith('/tree') || !!TreePage.tree), null, { timeout: 20000 }); };
-const publish = async (browser, server, as, name, rows, id) => {
-  const ctx = await browser.newContext({ locale: 'ko-KR', viewport: { width: 1366, height: 900 }, reducedMotion: 'reduce' }), p = await ctx.newPage();
-  await p.goto(server.origin + '/auth/login?next=%2Fv51%2F&as=' + as, { waitUntil: 'load' });
-  await p.waitForFunction((n) => typeof Store === 'object' && Store.nick === n, HANDLES[as], { timeout: 20000 });
-  const key = await save(p, name, rows); await ctx.close(); await server.publish({ subjectId: as, treeId: key, shareId: id, discoverable: true }); return key;
-};
-const openHub = async (p, how = 'small') => { await p.evaluate((how) => Ask51.open(how), how); await p.locator('#askLog .hub').waitFor({ timeout: 8000 }); };
-// 이 화면이 보낸 모든 요청의 주소와 본문
-const spy = (p) => { const sent = []; p.on('request', (r) => sent.push({ url: decodeURIComponent(r.url()), path: new URL(r.url()).pathname, method: r.method(), body: r.postData() || '' })); return sent; };
+import { opts, start, save, up, publish, openHub, spy, share, audit, low } from './helpers/v5-aihub-3184.mjs';
 
 const tube = async (p, answer) => { const asked = []; await p.route('**/api/youtube/search**', (r) => { asked.push(new URL(r.request().url()).searchParams.get('q')); const a = answer(asked.length); return r.fulfill({ status: a.status || 200, contentType: 'application/json', body: JSON.stringify(a.body) }); }); return asked; };
 const said = (p) => p.locator('#askLog .akLocal').last();
@@ -103,7 +76,7 @@ test('#3184 손님: 추천 트리와 공개 순간으로 엮고, 만들기를 �
 test('#3184 방금 만든 트리에는 며칠 만에 축하를 하지 않는다. 날은 심은 날부터 세고, 더 담아 서른을 채우면 한 번 축하한다', opts(), async (t) => {
   const { server, browser } = await start(t), dev = await device(browser, server.origin, { width: 1366 }), { p } = dev; const rows = (n) => Array.from({ length: n }, (_, i) => ['순간 ' + i, '', 0, i % 6]);
   const full = await save(p, '한꺼번에', rows(30)), grow = await save(p, '하나씩', rows(29)); await up(dev, '/v51/tree?t=' + full); await p.waitForTimeout(1500); assert.equal(await p.locator('#cheer[open]').count(), 0, '방금 만든 트리에는 저절로 뜨지 않는다');
-  const line = (ago) => p.evaluate(async (ago) => { const t = TreePage.tree; Cheer.open({ ...t, firstSavedAt: Date.now() - ago }, '', () => {}); await new Promise((r) => setTimeout(r, 0)); const days = Cheer.days({ ...t, firstSavedAt: Date.now() - ago }); for (let i = 0; i < 100 && !/가득|찼/.test(document.getElementById('cheerLine').textContent); i++) await new Promise((r) => setTimeout(r, 100)); const text = document.getElementById('cheerLine').textContent; document.getElementById('cheer').close(); return [days, text]; }, ago);
+  const line = (ago) => p.evaluate(async (ago) => { const t = TreePage.tree; Cheer.open({ ...t, firstSavedAt: Date.now() - ago }, '', () => {}); const days = Cheer.days({ ...t, firstSavedAt: Date.now() - ago }); document.querySelector('#cheerSteps button:last-child').click(); const text = document.getElementById('cheerLine').textContent; document.getElementById('cheer').close(); return [days, text]; }, ago);
   assert.doesNotMatch((await line(1000))[1], /일 만에/); const old = await line(4 * 864e5); assert.equal(old[0], 5); assert.match(old[1], /5일 만에/);
   await up(dev, '/v51/tree?t=' + grow); await p.waitForTimeout(300); await p.evaluate(async (k) => { await account.add(k, [{ momentKey: 'grow-' + crypto.randomUUID().slice(0, 8), id: 'aihubVid001', start: 500, hit: 501, end: 508, whole: false, out: false, note: '서른째', memo: '', shape: '', vertical: false, videoTitle: '영상' }]); }, grow); await up(dev, '/v51/tree?t=' + grow); await p.locator('#cheer[open]').waitFor({ timeout: 6000 }); assert.deepEqual(dev.errors, []);
 });
@@ -113,12 +86,9 @@ test('#3184 만들기와 모으기 390·768·1366: 누름 칸 44px · 넘침 0 �
   for (const [width, height] of [[390, 844], [768, 1024], [1366, 768]]) {
     const dev = await device(browser, server.origin, { width }), { p } = dev; await p.setViewportSize({ width, height }); const key = await save(p, '내 바다', [['여상 산 하나', '', 1, 0, '에이티즈 여상 최산'], ['여상 둘', '', 0, 1, '에이티즈 여상'], ['산 셋', '', 2, 2, '에이티즈 산']]); await tube(p, () => ({ body: { items: [{ videoId: 'tubeVideo01', title: '에이티즈 여상 최산 직캠', channelTitle: '채널', durationSeconds: 90 }] } }));
     await up(dev, '/v51/tree?t=' + key); await p.locator('#seePlay').click(); await p.waitForFunction(() => TreePage.playing && !!document.querySelector('#seeStage iframe'), null, { timeout: 9000 }); await p.evaluate(() => { window.__film = document.querySelector('#seeStage iframe'); }); await openHub(p);
-    const audit = async (tag) => { const bad = await p.evaluate(() => { const b = document.getElementById('askBox'), r = b.getBoundingClientRect(), out = []; if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5 || r.bottom > innerHeight + 0.5) out.push('화면 밖'); if (document.documentElement.scrollWidth > innerWidth + 1) out.push('가로 넘침'); for (const e of b.querySelectorAll('button,a,textarea')) { if (!e.getClientRects().length) continue; const x = e.getBoundingClientRect(); if (x.width < 43.6 || x.height < 43.6) out.push('작음 ' + (e.ariaLabel || e.textContent)); if (x.left < r.left - 0.5 || x.right > r.right + 0.5) out.push('넘침 ' + e.textContent); if (e.scrollWidth > e.clientWidth + 1 && !e.matches('textarea')) out.push('글자 잘림 ' + e.textContent); } if (/undefined|\bnull\b|NaN|\{[a-z]\}|hb_|ak_/.test(b.innerText)) out.push('글자'); return out; }); assert.deepEqual(bad, [], width + ' ' + tag); };
-    const low = () => p.evaluate(() => { const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), rgb = (v) => { c.clearRect(0, 0, 1, 1); c.fillStyle = v; c.fillRect(0, 0, 1, 1); const d = c.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; }, mix = (a, b) => a.slice(0, 3).map((v, i) => v * a[3] + b[i] * (1 - a[3])), lum = (v) => { const [r, g, b] = v.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }, out = [], root = document.documentElement, ids = Brand.ids, was = [root.dataset.theme, Brand.now];
-      for (const theme of ['dark', 'light']) for (const id of ids) { root.dataset.theme = theme; Brand.fix(id); for (const e of document.querySelectorAll('#askBox *')) { if (!e.getClientRects().length || e.closest('svg') || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue; const up = []; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { up.push(rgb(getComputedStyle(n).backgroundColor)); if (up.at(-1)[3] === 1) break; } const back = up.reverse().reduce((b, a) => mix(a, b), [0, 0, 0]), [a, b] = [lum(mix(rgb(getComputedStyle(e).color), back)), lum(back)].sort((x, y) => y - x), r = (a + 0.05) / (b + 0.05); if (r < 4.5) out.push([theme, id, e.className || e.tagName, e.textContent.slice(0, 12), r.toFixed(2)].join(' ')); } } root.dataset.theme = was[0] || 'dark'; Brand.fix(was[1]); return [...new Set(out)]; });
-    await audit('첫 화면'); await ask(p, '여상이랑 산이 웃는 하나 모아 줘'); await said(p).locator('.mkMore').click(); await p.waitForFunction(() => document.querySelectorAll('.mkOne .mkYt').length === 1); await said(p).locator('.mkOne').first().click(); await audit('만들기'); if (width !== 768) assert.deepEqual(await low(), [], width + ' 만들기 대비');
-    await p.locator('#askHome').click(); await p.locator('.hbTwo [data-k=gather]').click(); await p.locator('.gtForm').waitFor(); await p.locator('.gtForm button', { hasText: /^여상 / }).click(); await p.locator('.gtForm button', { hasText: /^산 / }).click(); await p.waitForFunction(() => [...document.querySelectorAll('.akLocal')].at(-1).querySelectorAll('.mkOne').length === 1); await audit('모으기'); if (width !== 768) assert.deepEqual(await low(), [], width + ' 모으기 대비');
-    await p.locator('#askBig').click(); await p.waitForTimeout(300); await audit('모으기 크게'); assert.deepEqual(await p.evaluate(() => { const b = document.getElementById('askBox').getBoundingClientRect(), f = document.querySelector('#seeStage iframe'), r = f.getBoundingClientRect(); return [TreePage.playing, f === window.__film, b.left < r.right - 1 && b.right > r.left + 1 && b.top < r.bottom - 1 && b.bottom > r.top + 1]; }), [true, true, false], width + ' 재생이 이어지고 재생기를 덮지 않는다');
+    await audit(p, '첫 화면'); await ask(p, '여상이랑 산이 웃는 하나 모아 줘'); await said(p).locator('.mkMore').click(); await p.waitForFunction(() => document.querySelectorAll('.mkOne .mkYt').length === 1); await said(p).locator('.mkOne').first().click(); await audit(p, '만들기'); if (width !== 768) assert.deepEqual(await low(p), [], width + ' 만들기 대비');
+    await p.locator('#askHome').click(); await p.locator('.hbTwo [data-k=gather]').click(); await p.locator('.gtForm').waitFor(); await p.locator('.gtForm button', { hasText: /^여상 / }).click(); await p.locator('.gtForm button', { hasText: /^산 / }).click(); await p.waitForFunction(() => [...document.querySelectorAll('.akLocal')].at(-1).querySelectorAll('.mkOne').length === 1); await audit(p, '모으기'); if (width !== 768) assert.deepEqual(await low(p), [], width + ' 모으기 대비');
+    await p.locator('#askBig').click(); await p.waitForTimeout(300); await audit(p, '모으기 크게'); assert.deepEqual(await p.evaluate(() => { const b = document.getElementById('askBox').getBoundingClientRect(), f = document.querySelector('#seeStage iframe'), r = f.getBoundingClientRect(); return [TreePage.playing, f === window.__film, b.left < r.right - 1 && b.right > r.left + 1 && b.top < r.bottom - 1 && b.bottom > r.top + 1]; }), [true, true, false], width + ' 재생이 이어지고 재생기를 덮지 않는다');
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });
