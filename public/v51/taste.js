@@ -90,7 +90,8 @@ const Taste=(()=>{
    x.append(g);return x
   };
   const gone=new Set(forgotten()),live=k=>!gone.has(k),back=new Set();
-  const folks=[...new Set([...tally.keys(),...on].filter(k=>k[0]==='p'))].filter(live).sort((a,b)=>(n.get(b)||0)-(n.get(a)||0));
+  const base=People.all(),front=k=>{const i=base.indexOf(k.slice(2));return i<0?base.length:i};
+  const folks=[...new Set([...tally.keys(),...on].filter(k=>k[0]==='p'))].filter(live).sort((a,b)=>(n.get(b)||0)-(n.get(a)||0)||front(a)-front(b));
   const own=[...on].filter(k=>k.startsWith('f:x:'));
   // 잊은 것이 있을 때만: 누르면 다시 추천에 나온다
   const lost=()=>{

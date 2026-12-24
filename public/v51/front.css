@@ -40,5 +40,5 @@ dialog.tasteBox{word-break:var(--wrap,keep-all)}.tasteBox>*{width:100%;max-width
 .tasteBox footer .yes{flex:1;min-height:52px;border-radius:13px;font-size:17.5px;font-weight:800;background:var(--brand);color:#18181a}.tasteBox .later{min-height:52px;padding:0 18px;border-radius:13px;background:none;color:var(--ink);font-size:16px;font-weight:700}
 .tasteFail{flex:0 0 100%;margin:0;font-size:15px;line-height:1.5}
 .tasteBox :focus-visible,#laneTaste :focus-visible{outline:3px solid #4d86ff;outline-offset:2px}.tasteBox h2:focus-visible{outline:0}
-@media(max-width:760px){dialog.tasteBox{width:calc(100% - 38px);margin:8px auto 76px}.tasteMain{padding-inline:20px}.tasteBox header{padding-left:20px}.tasteBox footer{padding:12px 20px 16px}}
+@media(max-width:760px){dialog.tasteBox{width:calc(100% - 38px);margin:8px auto 76px}.tasteMain{padding-inline:20px}.tasteBox header{padding-left:20px}.tasteBox footer{padding-inline:20px}}
 @media(max-height:480px){.tasteBox header{padding-top:4px}.tasteBox footer{padding-block:8px}.tasteBox footer .yes,.tasteBox .later{min-height:44px}.tasteMain{gap:16px}}
