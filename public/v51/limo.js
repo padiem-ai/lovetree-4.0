@@ -347,7 +347,8 @@ function list(rows, q = { words: [] }, { go: act = null, few = 5 } = {}) {
   if (rows.length > few) { const more = button('lmMore', T('showMore') + ' ' + (rows.length - few), () => { const next = rows.slice(few).filter((r) => r.mine || shows(r)).map(row); more.replaceWith(...next); next[0]?.querySelector('button').focus({ preventScroll: true }); }); w.append(more); }
   return w;
 }
-function prune() { for (const [line, r] of live) if (!Ask51.holds(line)) { if (!line.isConnected) live.delete(line); } else if (!r.mine && !shows(r)) { line.remove(); live.delete(line); } }
+function prune() { for (const [line, r] of live) if (!Ask51.holds(line)) { if (!line.isConnected) live.delete(line); } else if (!r.mine && !shows(r)) { line.remove(); live.delete(line); r.gone?.(); } }
+const watch = (line, r, gone) => live.set(line, { ...r, gone });      // 줄이 아닌 것(maker.js 의 그림 칸)도 가리면 바로 뺀다
 function visit(r) { if (narrow() || innerHeight <= 500) Ask51.close(); LT.go((r.t.shelf ? '/tree?g=' : '/tree?t=') + encodeURIComponent(r.t.key), { at: r.m.momentKey, play: true }); soon(0); }
 // 담기: 넘겨 보는 화면(reel.js)의 담기와 같은 길 — 새 트리나 내 트리를 고르면 뿌리를 내리며 심어진다.
 function choose(r, line) {
@@ -376,7 +377,7 @@ function forget() { turn++; ctrl?.abort(); ctrl = null; live.clear(); }
 
 // 안내 친구(guide.js)도 같은 자리 규칙을 쓴다: 단추 · 칸 · 재생기를 가리지 않는 곳인가
 const fits = (x, y, s) => { host.classList.add('probe'); try { return free(x, y, s, films()); } finally { host.classList.remove('probe'); } };
-globalThis.Limo51 = { sit, resting, atFoot, fits, look, forget, seat, unseat, flip, canSide, settle, films, boing, full, list, visit, own: ownRows, shelf: shelfRows, shelfReady, openRows, split: (text) => split(text, opt), rank: (q, rows) => rank(q, rows, opt),
+globalThis.Limo51 = { shot, shows, watch, head: headOf, apart: tellApart, sit, resting, atFoot, fits, look, forget, seat, unseat, flip, canSide, settle, films, boing, full, list, visit, own: ownRows, shelf: shelfRows, shelfReady, openRows, split: (text) => split(text, opt), rank: (q, rows) => rank(q, rows, opt),
   tuck: () => { store('limoOut', '0'); store('limoRest', '0'); Ask51.close(); dress(); settle(); LT.toast(T('limo_tucked')); } };
 dress(); soon(0);
 document.fonts?.ready.then(() => soon());

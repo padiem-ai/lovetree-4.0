@@ -532,10 +532,11 @@ const toggleAsk = () => (on && size === 'big' ? closeAsk() : openAsk('big'));
 function checkOwner() { if (owner !== null && owner !== (Store.nick || '')) { wipe(); if (on) { note.textContent = noteText(); renderLog(); paintHead(); } } }
 
 // 적은 말의 갈 곳. 읽고 써야 하는 부탁만 AI 로 간다. 헷갈리면 먼저 찾고 [AI에게 물어보기]를 함께 둔다.
-function route(v) {
-  const kind = kindOf(v, Lang.now);
+async function route(v) {
+  const kind = kindOf(v, Lang.now), g = gen;
   if (kind === 'write') { void send(v); return; }
   inp.value = ''; grow();
+  if (!hub && !hubBad) { await loadHub(); if (g !== gen || !on) return; }      // 열자마자 적었으면 첫 화면을 받은 뒤에 읽는다
   if (hub?.wants(v)) return;
   void Limo51.look(v, { ask: kind === 'both' });
 }
@@ -610,7 +611,9 @@ try { if (sessionStorage.getItem(KEY)) void Store.ready().then(confirmWho); } ca
 
 // 여는 함수 하나 — 머리줄의 [AI]와 바깥에서 이 이름을 부른다.
 globalThis.openAsk = () => openAsk('big');
-globalThis.Ask51 = { open: openAsk, close: closeAsk, toggle: toggleAsk, resize, send, place, front: goFront, confirm: confirmWho, owner: checkOwner, holds: (n) => turns.some((t) => t.role === 'local' && t.node.contains(n)), get on() { return on; }, get size() { return size; }, get stale() { return stale; }, get engine() { return engine === true; } };
+// 다른 화면(나의 공간)에서 부르는 [골라서 모으기]
+const gather = async () => { openAsk('big'); await loadHub(); if (on) hub?.gather(); };
+globalThis.Ask51 = { gather, open: openAsk, close: closeAsk, toggle: toggleAsk, resize, send, place, front: goFront, confirm: confirmWho, owner: checkOwner, holds: (n) => turns.some((t) => t.role === 'local' && t.node.contains(n)), get on() { return on; }, get size() { return size; }, get stale() { return stale; }, get engine() { return engine === true; } };
 new MutationObserver(() => { paintHead(); if (on && front) renderLog(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-brand'] });
 // 손님이 고르던 것은 로그인하고 돌아오면 이어진다(hub.js 의 later). 새로 고친 화면에서 한 번만.
 try { if (sessionStorage.getItem('lt5.hubPlan')) void Store.ready().then(async () => { if (!Store.nick) return; openAsk('big'); await loadHub(); hub?.resume(); }); } catch { /* 무시 */ }
