@@ -39,10 +39,11 @@ async function measure(code) {
     const world = await worldOf(pool, { members, seed: 'lovetree', baseDate: '2026-12-24', big: false });
     server = await startServer({ db, jwk: keys.jwk, secret, port, extraEnv: code ? { LT_LOAD_CODE: code } : {} });
     await sleep(6000); // 뜨면서 공개 트리를 미리 읽는 일이 끝난 뒤에 잰다.
-    const agent = new http.Agent({ keepAlive: true, maxSockets: Infinity });
-    const send = ({ method, path, body, ip, cookie }) => new Promise((resolve, reject) => {
+    // 서버는 5초 쉰 연결을 닫는다. 그보다 먼저 버리고, 그래도 닫히는 순간과 겹치면 새 연결로 한 번 다시 보낸다.
+    const agent = new http.Agent({ keepAlive: true, maxSockets: Infinity, timeout: 2500 });
+    const send = ({ method, path, body, ip, cookie }, again = true) => new Promise((resolve, reject) => {
       const text = body === undefined ? null : JSON.stringify(body), from = performance.now();
-      const req = http.request({ host: '127.0.0.1', port, method, path, agent, headers: { accept: 'application/json', 'x-lovetree-proxy-proof': secret, 'x-lovetree-client-ip': ip, ...(cookie ? { cookie } : {}),
+      const req = http.request({ host: '127.0.0.1', port, method, path, agent, timeout: 35_000, headers: { accept: 'application/json', 'x-lovetree-proxy-proof': secret, 'x-lovetree-client-ip': ip, ...(cookie ? { cookie } : {}),
         ...(text === null ? {} : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) }) } }, res => {
         const chunks = [];
         res.on('data', chunk => chunks.push(chunk));
@@ -51,7 +52,10 @@ async function measure(code) {
           resolve({ ms: performance.now() - from, kind: status === 200 ? 'ok' : status === 429 ? 'limited' : status === 503 ? 'busy' : 'failed', raw: Buffer.concat(chunks) });
         });
       });
-      req.on('error', reject);
+      req.on('error', error => {
+        if (req.reusedSocket && again && server.child.exitCode === null) return resolve(send({ method, path, body, ip, cookie }, false));
+        reject(new Error(`${method} ${path} ${error.code || error.message} · 서버 ${server.child.exitCode === null ? '살아 있음' : '멈춤'} ${server.log().slice(-600)}`));
+      });
       req.end(text ?? undefined);
     });
     let spot = 0, person = 2;
@@ -73,6 +77,7 @@ async function measure(code) {
       for (const one of await batch(2)) await send(one);
       for (const size of sizes) {
         const rows = [], turns = size === 1 ? rounds * 3 : rounds;
+        await sleep(600); // 앞에 보낸 것을 답한 뒤에 마저 세는 시간
         const from = await countsOf(pool, world.hot);
         for (let turn = 0; turn < turns; turn += 1) { rows.push(...await Promise.all((await batch(size)).map(send))); await sleep(150); }
         await sleep(600);
