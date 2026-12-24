@@ -21,7 +21,7 @@ if (action === 'stop') run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
 else {
   const fresh = !existsSync(path.join(data, 'PG_VERSION'));
   if (fresh) run('initdb', ['-D', data, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', '--locale=C']);
-  // 운영과 같은 값: 연결 100, shared_buffers 512MB. 느린 질의를 세는 pg_stat_statements 를 더 켠다.
+  // 느린 질의를 세는 pg_stat_statements 를 켠다. 메모리와 연결 수는 재려는 서버에 맞춰 바꿔 쓴다.
   const options = ['listen_addresses=127.0.0.1', 'port=' + port, 'max_connections=100', 'shared_buffers=512MB', 'shared_preload_libraries=pg_stat_statements', 'timezone=UTC'];
   run('pg_ctl', ['-D', data, '-l', data + '.log', '-w', '-o', options.map(value => '-c ' + value).join(' '), 'start']);
   if (fresh) {

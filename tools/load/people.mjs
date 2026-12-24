@@ -84,6 +84,7 @@ export const SCENARIOS = {
   share: { label: '공유 링크 하나에 몰림(손님)', of: () => 'share' },
   bigshare: { label: '순간 1,000개 트리의 링크에 몰림(손님)', of: () => 'share', big: true },
   sameip: { label: '한 IP 에서 공유 링크를 엶(학교·회사)', of: () => 'share', sameIp: true },
+  samedoor: { label: '한 IP 에서 대문을 엶(학교·회사)', of: () => 'door', sameIp: true },
   browse: { label: '둘러보기 · 순위 · 순간 찾기', of: () => 'browse' },
   member: { label: '내 기록 열고 저장', of: () => 'member' },
   social: { label: '댓글과 마음', of: () => 'social' },
