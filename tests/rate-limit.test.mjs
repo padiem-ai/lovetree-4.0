@@ -107,6 +107,19 @@ test('#3135 안에 든 공개 읽기가 넘치면 새 것은 시작하지 않고
  for(let i=0;i<3;i++)assert.equal((await admit(ask('GET','/api/public/moments'),async()=>({status:200}))).status,200,'끝나거나 실패한 자리는 돌아온다');
 });
 
+test('#3135 여럿이 밀렸을 때만 돌려보내고, 느린 것 하나로는 막지 않으며, 밀린 것이 풀리면 다시 받는다',async()=>{
+ let at=0;const admit=createCrowd({limit:100,lateMs:3000,lateCount:3,now:()=>at}),open=[],read=ask('GET','/api/public/moments');
+ const slow=()=>admit(read,()=>new Promise(resolve=>open.push(()=>resolve({status:200})))),quick=async()=>(await admit(read,async()=>({status:200}))).status;
+ const first=slow();at=10_000;
+ const rest=[slow(),slow(),slow()];
+ assert.equal(await quick(),200,'오래된 것 하나만 있으면 받는다');
+ at=13_001;
+ assert.equal(await quick(),503,'셋이 3초를 넘겼다');
+ open[1]();open[2]();await Promise.all(rest.slice(0,2));
+ assert.equal(await quick(),200);
+ open[0]();open[3]();await Promise.all([first,rest[2]]);
+});
+
 test('#3135 공개 읽기가 몰려도 DB 연결을 남겨 두고, 받은 연결은 꼭 돌려준다',async()=>{
  const waiting=[];let free=3,fail=false;
  const client=()=>{let out=true;const one={release(){if(!out)return;out=false;if(waiting.length)waiting.shift()(client());else free++;}};return one;};

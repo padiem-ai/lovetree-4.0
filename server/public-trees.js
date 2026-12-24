@@ -23,20 +23,35 @@ export function artistTagsOf(keywords) {
   return [...found];
 }
 
+export const searchLow = value => String(value || '').normalize('NFKC').toLowerCase();
+export const searchField = text => ({ text, flat: searchLow(text).replace(/\s+/g, '') });
+// 찾기에 쓰는 글은 처음 찾을 때 한 번만 다듬어 둔다.
+class PublicMoment {
+  #find = null;
+  constructor(moment) {
+    this.moment = moment;
+    this.videoId = youtubeIdFrom(moment.url || moment.externalUrl || '');
+    this.vertical = isVerticalMoment(moment);
+    this.artists = artistTagsOf(moment.keywords);
+  }
+  get find() {
+    if (!this.#find) {
+      const { note, title, keywords, mediaMetadata } = this.moment;
+      this.#find = {
+        note: searchField(String(note || '')),
+        tags: searchField((Array.isArray(keywords) ? keywords : []).filter(value => typeof value === 'string').join(' ')),
+        titles: searchField((String(title || '') + ' ' + String(mediaMetadata?.title || '')).trim())
+      };
+    }
+    return this.#find;
+  }
+}
+
 // 공개 트리 하나의 투영과 순간마다 되풀이해 쓰는 값. 여럿이 나눠 쓰므로 받은 쪽은 고치지 않는다.
 export function publicEntry(scan, share, hidden) {
   const { tree, omittedPrivateMedia } = projectSharedTreeFromScan(scan, share.treeId, share.shareId, hidden?.size ? hidden : null, null, share.mode === 'video');
-  const moments = tree.moments.map(moment => ({
-    moment,
-    videoId: youtubeIdFrom(moment.url || moment.externalUrl || ''),
-    vertical: isVerticalMoment(moment),
-    note: String(moment.note || ''),
-    title: String(moment.title || ''),
-    videoTitle: String(moment.mediaMetadata?.title || ''),
-    keywords: Array.isArray(moment.keywords) ? moment.keywords.filter(value => typeof value === 'string') : [],
-    artists: artistTagsOf(moment.keywords)
-  }));
-  return { tree, treeTitle: String(tree.title || ''), omittedPrivateMedia, moments };
+  const moments = tree.moments.map(moment => new PublicMoment(moment)), ids = new Set(tree.moments.map(moment => moment.id));
+  return { tree, treeTitle: String(tree.title || ''), omittedPrivateMedia, moments, has: id => ids.has(id) };
 }
 
 // 표식을 읽을 수 없는 저장소(시험용 메모리)에서는 null 이다. 부르는 쪽은 전처럼 문서를 읽는다.

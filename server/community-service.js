@@ -9,7 +9,7 @@ import {createRateLimiter,retryAfterHeaders,rateRequest,trustedClientIp,REQUEST_
 import {projectSharedTree,projectSharedTreeFromScan} from './share-service.js';
 import {projectPublicStats,PUBLIC_REACTION_KINDS,loadAutoTagsForMoments} from './public-projection.js';
 import {readStoredDocument} from './workspace-service.js';
-import {artistTagsOf,createOpenTrees,publicEntry,publicTreeKey} from './public-trees.js';
+import {artistTagsOf,createOpenTrees,publicEntry,publicTreeKey,searchField,searchLow} from './public-trees.js';
 import {createTogether} from './together.js';
 import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
@@ -475,13 +475,13 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   byKey.set(key,{value,until:now()+DISCOVER_DERIVED_TTL_MS});
   return value;
  }
- const searchLow=value=>String(value||'').normalize('NFKC').toLowerCase();
- const searchFlat=value=>searchLow(value).replace(/\s+/g,'');
- function searchHas(text,word){
-  const w=searchLow(word),hay=searchLow(text);
-  if(!w)return false;
-  if(/^[a-z0-9]{1,3}$/.test(w))return new RegExp('(?:^|[^a-z0-9])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=$|[^a-z0-9])').test(hay);
-  return searchFlat(text).includes(w.replace(/\s+/g,''));
+ // 낱말 쪽 준비는 물음마다 한 번만 한다. 짧은 영문·숫자는 낱말 경계를 보고, 나머지는 빈칸을 뺀 글에서 찾는다.
+ function searchMatcher(word){
+  const w=searchLow(word),flat=w.replace(/\s+/g,'');
+  if(!w)return ()=>false;
+  if(!/^[a-z0-9]{1,3}$/.test(w))return field=>field.flat.includes(flat);
+  const edge=new RegExp('(?:^|[^a-z0-9])'+w+'(?=$|[^a-z0-9])');
+  return field=>field.flat.includes(flat)&&edge.test(searchLow(field.text));
  }
  function searchWordsOf(input){
   if(!Array.isArray(input)||input.length<1||input.length>MOMENT_SEARCH_WORDS_MAX)throw new ApiError(400,'invalid_search','찾을 낱말을 확인해 주세요.');
@@ -500,19 +500,13 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   return words;
  }
  // #3063: 화면(limo-find.mjs)과 같은 느슨한 규칙 — 낱말 하나라도 맞으면 보여 주고, 많이 맞은 것 · 무거운 곳(한마디 5 · 꼬리표 5 · 제목 2 · 트리 이름 1)에서 맞은 것이 위로 온다.
- function searchFieldsMatch(entry,treeTitle,words){
-  const note=entry.note,keywords=entry.keywords.join(' '),titles=(entry.title+' '+entry.videoTitle).trim();
+ function searchFieldsMatch({note,tags,titles},tree,matchers,phrase){
   let hits=0,weight=0;
-  for(const word of words){
-   let fieldWeight=0;
-   if(note&&searchHas(note,word))fieldWeight=Math.max(fieldWeight,5);
-   if(keywords&&searchHas(keywords,word))fieldWeight=Math.max(fieldWeight,5);
-   if(titles&&searchHas(titles,word))fieldWeight=Math.max(fieldWeight,2);
-   if(treeTitle&&searchHas(treeTitle,word))fieldWeight=Math.max(fieldWeight,1);
+  for(const has of matchers){
+   const fieldWeight=has(note)||has(tags)?5:has(titles)?2:has(tree)?1:0;
    if(fieldWeight){hits+=1;weight+=fieldWeight;}
   }
-  const phrase=words.join('').replace(/\s+/g,'');
-  if(phrase.length>2&&((note&&searchFlat(note).includes(phrase))||(titles&&searchFlat(titles).includes(phrase)))){weight+=8;if(!hits)hits=1;}
+  if(phrase.length>2&&(note.flat.includes(phrase)||titles.flat.includes(phrase))){weight+=8;if(!hits)hits=1;}
   return {hits,weight};
  }
  async function runMomentSearch({words:input,viewerSubjectId=null}){
@@ -529,7 +523,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    }
   }
   // #3063: 화면과 같이 낱말 하나라도 맞으면 찾는다(일부만 맞아도 보여 주고 많이 맞은 것이 위로).
-  const found=[];
+  const found=[],matchers=words.map(searchMatcher),phrase=words.join('').replace(/\s+/g,'');
   for(const share of shares){
    if(hiddenTrees.has(String(share.shareId)))continue;
    const handle=handles.get(share.subjectId)||'';
@@ -538,11 +532,11 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    if(!cached)continue;
    const role=admin?await listedRole(share.subjectId,roles):null;
    const aiTester=isAiTesterRole(role);
-   const owner=ownerOf(share.subjectId,handles);
+   const owner=ownerOf(share.subjectId,handles),treeField=searchField(cached.treeTitle);
    for(const entry of cached.moments){
     if(!entry.videoId)continue; // 공개 순간 목록과 같이 영상 순간만 찾는다.
     if(hiddenMoments.has(String(entry.moment.id)))continue;
-    const match=searchFieldsMatch(entry,cached.treeTitle,words);
+    const match=searchFieldsMatch(entry.find,treeField,matchers,phrase);
     if(!match.hits)continue;
     found.push({shareId:share.shareId,momentId:String(entry.moment.id),share,entry,match,aiTester,owner,treeTitle:cached.treeTitle});
    }
@@ -657,13 +651,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   let started=rankClock();
   const scope=await publicScope({viewerSubjectId}),shares=await rankShares(scope,viewerSubjectId);
   const trees=await scope.trees(),handles=await scope.handles();
-  const index=new Map();
-  for(const share of shares){
-   const cached=trees.get(publicTreeKey(share));
-   if(!cached)continue;
-   const handle=handles.get(share.subjectId)||'';
-   for(const entry of cached.moments)index.set(`${share.shareId}\0${entry.moment.id}`,{shareId:share.shareId,momentId:entry.moment.id,handle});
-  }
+  const byShare=new Map(shares.map(share=>[share.shareId,share]));
   rankTimings.momentShares=rankClock()-started;
   started=rankClock();
   // 마음 수와 표 수는 누가 보아도 같다.
@@ -672,9 +660,10 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const items=[];
   for(const row of rows){
    if(!(row.hearts>0))continue;
-   const meta=index.get(`${row.shareId}\0${row.momentId}`);
-   if(!meta)continue;
-   items.push(meta.handle?{shareId:meta.shareId,momentId:meta.momentId,hearts:row.hearts,handle:meta.handle}:{shareId:meta.shareId,momentId:meta.momentId,hearts:row.hearts});
+   const share=byShare.get(row.shareId),entry=share&&trees.get(publicTreeKey(share));
+   if(!entry?.has(row.momentId))continue;
+   const handle=handles.get(share.subjectId)||'';
+   items.push({shareId:row.shareId,momentId:row.momentId,hearts:row.hearts,...(handle?{handle}:{})});
   }
   items.sort((a,b)=>b.hearts-a.hearts||rankText(a.shareId,b.shareId)||rankText(a.momentId,b.momentId));
   return {items:items.slice(0,RANK_LIMIT)};
