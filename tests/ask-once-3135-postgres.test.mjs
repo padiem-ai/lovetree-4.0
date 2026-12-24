@@ -113,10 +113,12 @@ test('#3135 PostgreSQL: 여럿을 한 번에 물은 답이 손님 · 주인 · �
         assert.ok(many.body.items.filter((item) => item.shareId === ids.clip).every((item) => item.note === ''), '영상만 나눈 공유에는 한마디가 없다');
         for (const gone of ['secret', 'revoked', 'hidden', 'suspended', 'leaving', 'quiet', 'tester']) assert.equal(JSON.stringify(many.body).includes(ids[gone]), false, gone);
       }
-      const one = {};
-      for (const id of all) { const got = await ask('/api/community/shares/' + encodeURIComponent(id) + '/moments', who); if (got.status === 200) one[id] = got.body.stats; }
-      // 하나씩 묻는 길은 탈퇴 대기인 사람의 숫자를 아직 준다. 한 번에 묻는 길은 공개 목록과 같이 뺀다.
-      assert.ok(one[ids.leaving]); delete one[ids.leaving];
+      const one = {}, refused = {};
+      for (const id of all) { const got = await ask('/api/community/shares/' + encodeURIComponent(id) + '/moments', who); if (got.status === 200) one[id] = got.body.stats; else refused[id] = [got.status, got.body.error.code, Object.keys(got.body).join()]; }
+      // 볼 수 없는 트리의 답은 까닭마다 전과 같다. 탈퇴 대기인 사람의 트리는 없는 주소와 같다.
+      const shut = who === WHO.blocker || who === WHO.blocked;
+      for (const [name, status, code] of [['secret', 403, 'share_private'], ['revoked', 410, 'share_revoked'], ['hidden', 404, 'share_not_found'], ['suspended', 404, 'share_not_found'], ['leaving', 404, 'share_not_found'], ...(shut ? [['plain', 404, 'share_unviewable']] : [])])
+        assert.deepEqual(refused[ids[name]], shut && name === 'secret' ? [404, 'share_unviewable', 'error'] : [status, code, 'error'], String(who) + ' ' + name);
       const many = await ask('/api/community/moment-stats?shareIds=' + list, who);
       assert.equal(many.status, 200);
       assert.deepEqual(many.body, { shares: one }, String(who));

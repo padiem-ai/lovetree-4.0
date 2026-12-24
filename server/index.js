@@ -802,10 +802,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     clearInterval(translationRetentionTimer);
     clearInterval(accountEmailTimer);
     const closed = new Promise(resolve => server.close(resolve));
-    await nodeHandler.closeAfterResponse();
+    // 회원의 것을 먼저 마치고, 더 들어올 것이 없을 때 남은 방문과 공유 흐름을 마저 센다.
     await workspaceAfterCommit.waitForIdle();
     await closed;
-    await shareFlowHandler.waitForIdle();
+    await workspaceAfterCommit.waitForIdle();
+    await Promise.all([nodeHandler.closeAfterResponse(), shareFlowHandler.waitForIdle()]);
     await stopMediaTrashCleanup?.();
     await pool.end();
   }

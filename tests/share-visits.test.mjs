@@ -299,50 +299,82 @@ test('서재 공개 여부 일괄 확인과 응답 뒤 집계의 질의 수 상�
   t.diagnostic('서재 24권 응답 9회, 뒤처리 4회, 합계 13회');
 });
 
-test('느린 방문 뒤처리는 실행 2개·대기 4개로 제한하고 다른 DB 요청을 막지 않는다', async t=>{
+// #3135: 전에는 여섯을 넘으면 버렸다(25번 가운데 19). 버리지 않게 바꾸면서, 줄이 끝없이 늘지 않는다는 뜻은
+// '자리를 넘긴 요청은 센 뒤에 답을 받는다'로 지킨다. 답을 기다리는 요청 수만큼만 더 쌓인다.
+test('밀린 방문은 버리지 않고 센 뒤에 답하고, 다른 DB 요청을 막지 않는다', async t=>{
   const blocked = createBlockingVisitPool(), repo = createShareVisitsRepo(blocked.pool), logs = [];
   const f = await fixture(repo);
-  const {handler, url} = await startVisitServer(t, f.handle, {afterResponseLog: line => logs.push(line)});
+  const {handler, url} = await startVisitServer(t, f.handle, {afterResponseQueueLimit: 4, afterResponseLog: line => logs.push(line)});
   try {
-    const begin = performance.now();
-    const responses = await Promise.all(Array.from({length: 25}, (_, index) => fetch(url, {
+    let answered = 0;
+    const responses = Array.from({length: 25}, (_, index) => fetch(url, {
       headers: {connection: 'close', 'x-lovetree-client-ip': '203.0.113.' + (index + 1)}
-    })));
-    assert.ok(responses.every(response => response.status === 200));
-    await Promise.all(responses.map(response => response.text()));
-    const elapsed = performance.now() - begin;
-    await waitFor(() => handler.afterResponseStats().dropped === 19, '뒤처리 초과 19개');
+    }).then(async response => { await response.text(); answered += 1; return response.status; }));
+    await waitFor(() => answered === 6 && handler.afterResponseStats().queued === 23, '여섯은 답하고 열아홉은 센 뒤를 기다림');
+    await sleep(50);
     const limited = handler.afterResponseStats();
-    assert.equal(limited.runningLimit, 2);
-    assert.equal(limited.waitingLimit, 4);
+    assert.equal(answered, 6, '자리를 넘긴 요청은 아직 답을 받지 않는다');
     assert.equal(limited.active, 2);
-    assert.equal(limited.queued, 4);
-    assert.equal(limited.dropped, 19);
+    assert.equal(limited.dropped, 0);
     assert.equal(blocked.stats().visitActive, 2);
     assert.equal(blocked.stats().waiting, 0);
-
-    const otherBegin = performance.now();
-    const other = await blocked.pool.query('SELECT 1');
-    const otherElapsed = performance.now() - otherBegin;
-    assert.deepEqual(other.rows, [{ok: 1}]);
-    assert.ok(otherElapsed < 1_000, '다른 요청이 집계 대기 때문에 막히지 않는다');
+    assert.deepEqual((await blocked.pool.query('SELECT 1')).rows, [{ok: 1}], '다른 요청은 집계 대기 때문에 막히지 않는다');
     assert.equal(blocked.stats().maxActive, 3);
 
     blocked.release();
-    await waitFor(async () => await repo.count(scope) === 6, '허용된 뒤처리 6개 완료');
-    await waitFor(() => handler.afterResponseStats().active === 0 && handler.afterResponseStats().queued === 0, '뒤처리 대기 비움');
-    assert.equal(await repo.count(scope), 6);
+    assert.deepEqual(await Promise.all(responses), Array(25).fill(200));
+    await waitFor(async () => await repo.count(scope) === 25, '스물다섯을 모두 셈');
     assert.equal(blocked.stats().maxVisitActive, 2);
-    assert.equal(blocked.stats().waiting, 0);
-    await handler.closeAfterResponse();
-    const overflowLogs = logs.filter(line => line.includes('실행·대기 상한'));
-    assert.equal(overflowLogs.length, 1);
-    assert.match(overflowLogs[0], /19개/);
-    t.diagnostic(`응답 ${Math.round(elapsed)}밀리초, 실행 ${blocked.stats().maxVisitActive}개, 대기 ${limited.queued}개, 버림 ${limited.dropped}개, 다른 요청 ${Math.round(otherElapsed)}밀리초`);
+    assert.deepEqual(logs, []);
   } finally {
     blocked.release();
     await handler.closeAfterResponse();
   }
+});
+
+test('#3135 한꺼번에 온 450번 방문을 모두 세고, 같은 사람은 두 번 세지 않는다', async t=>{
+  const memory = createMemoryShareVisitsRepo(), repo = {...memory, record: async (...args) => { await sleep(5); return memory.record(...args); }};
+  const f = await fixture(repo);
+  const {handler, server, url} = await startVisitServer(t, f.handle);
+  let sent = 0, arrived = 0;
+  server.on('request', () => { arrived += 1; });
+  const visit = async index => {
+    sent += 1;
+    const response = await fetch(url, {headers: {connection: 'close', 'x-lovetree-client-ip': `198.51.${100 + (index >> 8)}.${index & 255}`}});
+    await response.text();
+    return response.status;
+  };
+  // 운영체제가 한 번에 받는 새 연결 수를 넘지 않게 75명씩 바로 이어서 보낸다. 앞사람의 답은 기다리지 않는다.
+  let most = 0;
+  for (let round = 0; round < 2; round += 1) {
+    const answers = [];
+    for (let index = 0; index < 450; index += 1) {
+      answers.push(visit(index));
+      if (index % 75 === 74) { await waitFor(() => arrived === sent, '보낸 요청이 모두 닿음'); most = Math.max(most, handler.afterResponseStats().queued); }
+    }
+    assert.deepEqual(await Promise.all(answers), Array(450).fill(200));
+  }
+  assert.ok(most > 4, '전에 버리던 자리(4)보다 많이 밀린다');
+  await handler.closeAfterResponse();
+  assert.equal(await repo.count(scope), 450);
+  assert.equal(handler.afterResponseStats().dropped, 0);
+});
+
+test('#3135 서버를 내릴 때 남은 방문을 마저 세고, DB 가 멈춰 있으면 끝없이 기다리지 않는다', async()=>{
+  const counted = [], queue = createAfterResponseQueue({concurrency: 1});
+  for (let index = 0; index < 20; index += 1) queue.enqueue(async () => { await sleep(1); counted.push(index); });
+  assert.ok(counted.length < 20);
+  await queue.close();
+  assert.equal(counted.length, 20);
+  assert.equal(queue.stats().dropped, 0);
+
+  const logs = [], stuck = createAfterResponseQueue({concurrency: 1, closeMs: 20, log: line => logs.push(line)});
+  for (let index = 0; index < 3; index += 1) stuck.enqueue(() => new Promise(() => {}));
+  await stuck.close();
+  assert.equal(stuck.stats().active, 0);
+  assert.equal(stuck.stats().queued, 0);
+  assert.equal(stuck.stats().dropped, 3, '세지 못한 것은 수로 남긴다');
+  assert.equal(logs.length, 1);
 });
 
 test('35분 차이 방문을 역순으로 처리해도 누적 2회', async t=>{
@@ -420,46 +452,26 @@ test('신호를 무시하는 뒤처리도 시간 상한에서 실행 자리를 �
   assert.equal(queue.stats().active, 0);
 });
 
-test('뒤처리 시간 상한과 종료 정리는 실행·대기를 비운다', async t=>{
+test('자리를 넘긴 요청도 앞의 일이 시간 상한에 걸리면 답을 받는다', async t=>{
   const started = [], logs = [];
   const handle = async () => ({status: 200, body: {ok: true}, afterResponse: ({signal}) => {
     started.push(signal);
-    return new Promise((resolve, reject) => {
-      if (signal.aborted) { reject(signal.reason); return; }
-      signal.addEventListener('abort', () => reject(signal.reason), {once: true});
-    });
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
   }});
   const {handler, url} = await startVisitServer(t, handle, {
-    afterResponseConcurrency: 1, afterResponseQueueLimit: 1, afterResponseTimeoutMs: 1_000,
-    afterResponseLog: line => logs.push(line)
+    afterResponseConcurrency: 1, afterResponseQueueLimit: 1, afterResponseTimeoutMs: 100, afterResponseLog: line => logs.push(line)
   });
-  const first = await fetch(url, {headers: {connection: 'close'}});
-  assert.equal(first.status, 200);
-  await first.text();
-  await waitFor(() => started.length === 1, '첫 뒤처리 시작');
-  const second = await fetch(url, {headers: {connection: 'close'}});
-  assert.equal(second.status, 200);
-  await second.text();
-  await waitFor(() => handler.afterResponseStats().queued === 1, '두 번째 뒤처리 대기');
-  const third = await fetch(url, {headers: {connection: 'close'}});
-  assert.equal(third.status, 200);
-  await third.text();
-  await waitFor(() => handler.afterResponseStats().dropped === 1, '세 번째 뒤처리 버림');
-  await waitFor(() => started.length >= 2, '시간 상한 뒤 다음 작업 시작');
-  const running = handler.afterResponseStats();
-  assert.equal(running.active, 1);
-  assert.equal(running.queued, 0);
-  assert.equal(running.dropped, 1);
-  assert.ok(logs.filter(line => line.includes('시간 상한')).length >= 1);
+  const answers = await Promise.all(Array.from({length: 3}, () => fetch(url, {headers: {connection: 'close'}})));
+  assert.ok(answers.every(answer => answer.status === 200));
+  await Promise.all(answers.map(answer => answer.text()));
   await handler.closeAfterResponse();
   const closed = handler.afterResponseStats();
   assert.equal(closed.active, 0);
   assert.equal(closed.queued, 0);
-  assert.equal(closed.dropped, 1);
   assert.equal(closed.closed, true);
-  assert.equal(started.length, 2);
+  assert.equal(started.length, 3);
   assert.ok(started.every(signal => signal.aborted));
-  t.diagnostic('시간 상한 1회, 초과 버림 1개, 종료 후 실행 0개·대기 0개');
+  assert.equal(logs.filter(line => line.includes('시간 상한')).length, 3);
 });
 
 // #1924 42번: 방문 읽기는 주인 문서를 한 번만 검증한다 — 전에는 서재 후보 트리마다 문서 전체를 다시 검증했다(24권이면 25번).

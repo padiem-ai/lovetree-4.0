@@ -1,0 +1,202 @@
+/* 디자인 v7.12 의 play.css 그대로. 놀이판(arcade.js) 안에서만 쓴다. */
+#panel{background:inherit}.flow{position:relative}
+.guide .lemon{width:54px}.guide{margin-bottom:6px}
+.spread{gap:8px}.spread span{margin-right:auto}.round .screen{background:#000;border-radius:0;min-height:200px}.round .screen iframe{border:0}
+.notes button b{font-size:17px}
+#sound{display:inline-grid;place-items:center}#sound>span{grid-area:1/1}.unseen{visibility:hidden}.original{min-height:34px;padding:6px 13px}
+.round .answers button:disabled{opacity:.45}
+@media(max-width:600px){dialog.round{width:100vw;max-width:100vw;border-radius:24px 24px 0 0;margin:auto 0 0}.round .screen{margin-inline:-17px;width:auto}}
+dialog{scrollbar-width:thin;scrollbar-color:#8886 transparent}.exit:focus-visible{outline-width:2px}
+@media(min-width:900px){
+ dialog.round:has(.flow:not(.alone)){width:min(1120px,94vw);max-width:none;padding:30px}
+ .flow:not(.alone){display:grid;grid-template:auto auto/minmax(0,1.62fr) minmax(300px,1fr);column-gap:30px;align-content:center}
+ .flow:not(.alone) .film{grid-area:1/1/3/2;align-self:center}.flow:not(.alone) .before{grid-area:1/2;align-self:end;padding-top:26px}.flow:not(.alone) .after{grid-area:2/2}
+ .flow:not(.alone) .answers{flex-wrap:wrap}
+}
+/* 멈춰 봐 */
+.bang{display:block;font-weight:900;letter-spacing:-.055em;line-height:1.1}
+.film .span{position:relative;height:34px;margin:12px 4px 0}.cord{position:absolute;left:0;right:0;top:16px;height:3px;border-radius:3px;background:var(--line)}.cord u{position:absolute;bottom:5px;width:1.5px;height:5px;background:var(--muted);opacity:.5}.cord .five{height:10px;opacity:.85}
+.span>i{position:absolute;top:17.5px;width:16px;height:16px;margin:-8px;border-radius:50%}.span .me{background:#ffc400;box-shadow:0 0 0 5px #ffc40038}.span .you{background:#ff8fc0;box-shadow:0 0 0 5px #ff8fc038;opacity:0}.span .you.on{opacity:1}.span .gap{position:absolute;top:16px;height:3px;background:linear-gradient(90deg,#ffc400,#ff8fc0)}.span.one .you,.span.one .gap{opacity:0}.span.one .me{background:linear-gradient(90deg,#ffc400 50%,#ff8fc0 50%)}
+.hush{min-height:92px;display:grid;place-content:center;gap:8px;margin:6px 0}.hush .bang{font-size:clamp(30px,3.2vw,44px)}.hush span{color:var(--muted);font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}
+.answers.here button{flex:none;width:148px;height:148px;border-radius:50%;background:var(--lemon)!important;color:#191a11!important;border:0;font-size:34px;font-weight:880;letter-spacing:-.06em;box-shadow:0 10px 0 #cfae00,0 18px 30px #0004;animation:call 1.3s ease-in-out infinite}.answers.here button:active{filter:brightness(.92)}.answers.here{padding-bottom:14px}.answers.here button:disabled{animation:none;opacity:.5}@keyframes call{50%{scale:1.045}}
+/* 얼굴과 문은 크게 */
+.art70{height:clamp(150px,24vh,232px)!important}.land.night .art70{background:color-mix(in srgb,var(--tone) 60%,#fff)!important}
+@media(max-width:899px){.art70{height:132px!important}.show{max-height:196px;aspect-ratio:auto;height:196px}.answers.here button{width:112px;height:112px;font-size:28px}.hush{min-height:64px}}
+@media(prefers-reduced-motion:reduce){.answers.here button{animation:none}}
+/* 순간 게임의 카드 */
+.hand{display:flex;justify-content:center;gap:12px;margin:12px 0 18px;perspective:800px}.hand .card{position:relative;width:31%;aspect-ratio:.8;border-radius:16px;border:3.5px solid #17171a;background:#fffdf6;color:#1c1c19;box-shadow:0 8px 0 #17171a;padding:6px;display:flex;flex-direction:column;gap:6px;transform-origin:50% 50%}.land.night .hand .card{border-color:#000;box-shadow:0 8px 0 #000}
+.hand .frame{flex:1;min-height:0;border-radius:9px}.hand b{font-size:14.5px;font-weight:800;letter-spacing:-.05em;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.hand .back{background:#17171a;place-content:center;align-items:center}.hand em{font-style:normal;font-size:46px;font-weight:900;color:var(--lemon)}.hand .new{animation:flip .34s cubic-bezier(.4,1.7,.5,1)}@keyframes flip{from{transform:rotateX(180deg)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){.hand .new{animation:none}}
+dialog.round{overflow-x:clip}
+.picker{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;justify-content:safe center;gap:7px;scrollbar-width:none}.picker button{flex:0 0 auto;width:min(24%,104px);font-size:13px;line-height:1.2}
+@media(max-width:899px){.hand{margin:6px 0 14px}.hand .card{width:24%}}
+
+/* LIMONE 76 · 놀이 상자 */
+.land dialog{border-radius:30px;box-shadow:0 22px 90px #0605145c;border:1px solid #9c8d9d2e}
+.land dialog::backdrop{backdrop-filter:blur(16px);background:#090812a8}
+.land.night dialog{background:#1d1c25}
+.land.night dialog.round{background:linear-gradient(158deg,color-mix(in srgb,var(--tone),#17141d 82%),#1a1922 62%)}
+.land.light dialog.round{background:linear-gradient(138deg,color-mix(in srgb,var(--tone),white 38%),#fffdf9 67%)}
+#panel .notes{display:grid;gap:8px}
+#panel .notes button{border:none;background:var(--surface);border-radius:19px;padding:10px 14px;font-weight:750;text-align:left}
+#panel .notes button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+#panel .notes button .lemon{width:56px;filter:drop-shadow(0 6px 6px #2911231f);transition:rotate .25s,scale .25s}
+#panel .notes button:hover .lemon{rotate:-7deg;scale:1.12}
+#panel .exit{background:var(--surface);border:1px solid var(--line)}
+.round .guide .lemon{width:64px;filter:drop-shadow(0 8px 8px #2317381d)}
+.round .answers button{border-radius:21px;font-weight:735}
+.night .answers button:last-child{color:#242026;background:var(--tone)}
+.light .answers button:last-child{background:#242228;color:#fffefa}
+.round:has(.sc.g-comedy) .answers:not(.here) button.main{background:#1f1e1a;color:#ffe27a}
+.round .steps i{height:6px}.round .steps .now{background:#ffc234}
+.round .steps .passed{background:#ff8ba8}
+@media(max-width:600px){
+ .land dialog.round{border-radius:26px 26px 0 0;border-width:1px 0 0}
+ .round .guide .lemon{width:47px}
+ .round .answers button{border-radius:17px}
+}
+
+/* 놀이 상자 창: 친구의 한마디와 그 친구의 상자 */
+.land dialog.boxy{width:min(1220px,96vw);height:min(760px,94dvh);max-width:none;max-height:none;padding:0;background:var(--tone);color:#1f1e1a;overflow:hidden}.boxy #panel{height:100%;display:flex;flex-direction:column;padding:22px 26px 20px}.boxTop{display:flex;align-items:center;gap:14px;flex:none;padding-right:54px}.boxTop .friend{width:78px;flex:none}.boxTop p{margin:0;font-size:21px;font-weight:640;letter-spacing:-.04em;line-height:1.3}.boxTop b{display:block;font-size:26px;font-weight:850;letter-spacing:-.06em}.boxHost{flex:1;min-height:0;--ink:#1f1e1a;--field:calc(min(760px,94dvh) - 190px)}.boxy .exit{background:#1f1e1a14;color:#1f1e1a;border:0}
+@media(max-width:600px){.land dialog.boxy{width:100vw;height:min(720px,92dvh);margin:auto 0 0;border-radius:26px 26px 0 0}.boxy #panel{padding:16px 16px 12px;overflow-y:auto}.boxTop .friend{width:58px}.boxTop p{font-size:17px}.boxTop b{font-size:21px}.boxHost{--pad:16px}}
+
+/* ---------- 놀이의 장면: 화면 전체 ---------- */
+.land dialog.round.staged{width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;margin:0;border:0;border-radius:0;padding:0;background:#16151c;overflow:hidden}.round.staged #panel{padding:0;height:100%;text-align:left;background:none}.land.light dialog.round.staged{background:#f7f3e8}
+div.staged{position:relative;height:100%;display:flex;flex-direction:column;isolation:isolate}div.staged>*:not(.sc-skybox){position:relative;z-index:1}div.staged>.sky{position:absolute;inset:0;z-index:0}
+.stTop{display:flex;align-items:center;gap:8px 14px;flex:none;min-height:56px;padding:8px 70px 6px 18px}.staged .bar{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex:1;min-width:0;margin:0}.bar .guide{margin:0;flex:none;padding:0;border-radius:50%}.staged .guide .lemon,.round.staged .guide .lemon{width:40px;filter:none}.staged #dialogTitle{font-size:clamp(19px,1.5vw,28px);font-weight:820;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar .count{display:inline!important;font-size:15px!important;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.bar .steps{margin:0;flex:0 1 200px;min-width:50px}
+.stTools{position:relative;display:flex;align-items:center;gap:7px;flex:none}.stTools .chip{min-height:36px;padding:7px 14px;white-space:nowrap}.moods{position:absolute;z-index:9;right:0;top:calc(100% + 8px);display:flex;gap:6px;padding:7px;border-radius:24px;background:var(--sheet,#1d1c25)}.land.light .moods{background:#fffdf6}.moods[hidden]{display:none}.moods [aria-pressed=true],#mood[aria-expanded=true]{background:var(--ink);color:var(--paperInk)}#paired{font-size:14px;font-weight:650;color:var(--muted)}
+.staged .answers button:not(.main):not(.rival):last-child{background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink)}.staged .answers button:not(.main):not(.rival):last-child:hover{background:var(--ink);color:var(--paperInk)}
+.host{flex:1;min-height:0}
+.after{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 14px;padding:10px 20px 20px;min-height:84px}.staged .answers{margin:0;flex:0 1 auto;flex-wrap:nowrap}.staged .answers button{flex:0 1 auto;min-width:132px;padding:15px 26px;white-space:nowrap;background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink)}.staged .answers button.main{background:var(--lemon);color:#191a11;border-color:transparent}.staged .answers button:hover{background:var(--ink);color:var(--paperInk)}
+.staged .picker{margin:0;flex:0 1 auto;max-width:min(560px,100%);justify-content:flex-start}.staged .picker button{width:92px;color:var(--ink)}.staged .picker .frame{margin-bottom:0}.staged .picker button{font-size:0}.after input[type=text]{width:min(300px,100%);background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink)}.slide{display:flex;align-items:center;gap:12px;font-weight:720}.slide input{width:min(280px,46vw);accent-color:#f0507f}.slide output{min-width:76px;font-variant-numeric:tabular-nums}
+.staged .answers.here{padding:0}.staged .answers.here button{width:auto;height:76px;min-width:230px;border-radius:44px;font-size:32px;box-shadow:0 8px 0 #cfae00,0 14px 24px #0004}
+.staged .hush{margin:0;min-height:0;text-align:center}.staged .hush .bang{font-size:clamp(30px,4.600cqw,78px)}
+/* 멈춰 봐: 아래를 가로지르는 선과 큰 두 빛 */
+.sc-board .span{position:absolute;left:2%;right:2%;top:calc(50% - 17px);height:34px;margin:0}.sc-board .cord{display:none}.sc-board .span>i{width:22px;height:22px;margin:-11px}.sc.corded .sc-me{display:none}.sc-board .span.one .me{box-shadow:0 0 0 14px #ffb98a40}
+/* 얼굴과 문의 선은 land.css 의 것 */
+.sc-prop .fbox,.sc-prop .dbox{--ink:inherit}
+/* 폰: 얇은 머리줄(48) → 재생기(너비 가득) → 놀이 모양 → 고르는 단추 → 나머지 단추 한 줄 */
+@media(max-width:760px){.stTop{display:contents}.staged .bar{flex:none;order:0;position:relative;height:48px;padding:0 54px 0 10px;gap:8px}.round.staged .guide .lemon{width:32px}.staged #dialogTitle{font-size:18px}.bar .steps{position:absolute;left:0;right:0;bottom:0;gap:2px}.bar .steps i{height:3px!important;border-radius:0}.host{order:1}.after{order:2;padding:8px 12px;min-height:66px;gap:8px}.stTools{order:3;height:44px;padding:0 12px 6px;gap:6px;justify-content:center;overflow-x:auto;scrollbar-width:none;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px));height:calc(44px + env(safe-area-inset-bottom,0px))}.stTools .chip{min-height:34px;padding:6px 12px;font-size:13.5px;flex:none}.moods{position:fixed;left:8px;right:8px;top:auto;bottom:50px;overflow-x:auto;scrollbar-width:none}.staged .answers{width:100%}.staged .answers button{flex:1;min-width:0;padding:15px 8px;font-size:15px}.after input[type=text]{width:100%}.staged .picker button{width:76px}.staged .answers.here button{height:66px;font-size:27px}#panel>.exit{right:8px;top:4px;width:40px;height:40px}}
+
+/* ---------- 새 놀이와 [내 걸로 만들기] ---------- */
+.lands,.years{height:48px;padding:0 16px;border-radius:17px;border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink);font:inherit;font-weight:680}.lands option,.years option{color:#17181a;background:#fff}
+.staged .answers button.rival{display:flex;align-items:center;gap:14px;padding:8px 22px 8px 8px;border:2px solid transparent;background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink);text-align:left;transition:scale .18s,border-color .18s}.staged .rival .frame{width:150px;margin:0;border-radius:13px;flex:none}.staged .rival b{font-size:20px;font-weight:800;letter-spacing:-.05em;white-space:normal;word-break:var(--wrap,keep-all)}.staged .answers button.rival.on{border-color:var(--lemon)}.staged .answers button.rival:hover{background:var(--lemon);color:#191a11;scale:1.03}.answers em{font-style:normal;font-weight:900;font-size:22px;align-self:center;color:var(--muted)}
+.lovees{display:flex;gap:10px;overflow-x:auto;max-width:100%;scrollbar-width:none;padding:4px}.lovees button{display:flex;align-items:center;gap:10px;flex:none;padding:10px 18px 10px 10px;border-radius:21px;background:color-mix(in srgb,var(--ink) 11%,transparent);color:var(--ink);text-align:left}.lovees button:hover{background:var(--lemon);color:#191a11}.lovees .lemon{width:46px}.lovees b{display:block;font-size:17px;font-weight:780}.lovees small{font-size:14px;opacity:.75}
+.land dialog.makery{width:min(940px,96vw);max-width:none;max-height:94dvh;padding:28px 30px 26px;background:var(--sheet,#1d1c25);overflow-x:hidden}.land.light dialog.makery{background:#fffdf6}
+.makeTop{display:flex;align-items:center;gap:16px;padding-right:54px;text-align:left}.makeTop .friend{width:76px;flex:none}.makeTitle{margin:0;font-size:clamp(23px,2.5vw,34px);font-weight:850;letter-spacing:-.06em;line-height:1.16;word-break:var(--wrap,keep-all)}.makeTitle.dim{opacity:.45}
+.makeSteps{display:flex;gap:8px;margin:10px 0 0;padding:0;list-style:none;font-size:14.5px;font-weight:700;color:var(--muted)}.makeSteps li{display:flex;align-items:center;gap:8px}.makeSteps li+li:before{content:"";width:22px;height:2px;border-radius:2px;background:currentColor;opacity:.45}.makeSteps [aria-current]{color:#e8ab00;font-weight:850}.makeSteps .did{color:var(--muted);opacity:.55}.land.night .makeSteps [aria-current]{color:var(--lemon)}.makery .filled{margin-right:9px;padding-right:9px;border-right:1.5px solid currentColor;font-variant-numeric:tabular-nums}.makery .answers .keepNow{border-color:#e8ab00}
+.makeBody{padding:26px 0 8px;min-height:150px}.makeBody input[type=text]{display:block;width:100%;height:74px;padding:0 26px;border-radius:24px;border:1.5px solid var(--line);background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font:inherit;font-size:27px;font-weight:780;letter-spacing:-.05em}.makeBody input:focus{outline:2px solid var(--lemon)}
+.makeSizes{display:flex;gap:8px;margin-bottom:14px}.makeSizes [aria-pressed=true]{background:var(--ink);color:var(--paperInk)}
+.makeSlots{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px}.makeSlot{min-width:0;text-align:center}.makeSlot button{display:block;width:100%;aspect-ratio:16/9;border-radius:16px;padding:0;overflow:hidden;border:2px dashed color-mix(in srgb,var(--ink) 34%,transparent);background:none;color:var(--ink)}.makeSlot button:hover{border-color:var(--lemon)}.makeSlot.on button{border:0}.makeSlot .frame{width:100%;height:100%;margin:0;border-radius:0}.makeSlot i{font-style:normal;font-size:30px;font-weight:600}.makeSlot span{display:block;margin-top:7px;font-size:14px;font-weight:680;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.makeSlot .years{width:100%;height:38px;margin-top:6px;padding:0 10px;font-size:15px}
+.makeSlots{position:relative}.makeSlot{position:relative;touch-action:pan-y}.makeSlot.on>button:first-child{cursor:grab}.makeSlot.lifted{opacity:.25}.makeSlot button.cut{position:absolute;right:-6px;top:-6px;width:32px;height:32px;aspect-ratio:auto;border-radius:50%;border:0;background:var(--ink);color:var(--paperInk);font-size:19px;font-weight:700;line-height:1}.makeSlot button.cut:after{content:"";position:absolute;inset:-6px}.makeBody input[type=text].slotNote{width:100%;height:38px;margin-top:7px;padding:0 10px;border-radius:12px;font-size:14px;font-weight:680;letter-spacing:-.02em;text-align:center}.makeName{margin-bottom:12px}.ghost{position:fixed;z-index:40;pointer-events:none;rotate:2deg;scale:1.05;box-shadow:0 18px 34px #0007;overflow:hidden}.ghost img{width:100%;height:100%;object-fit:cover;display:block}.whoName{display:inline-block;padding:0 .26em;margin:0 .05em;border:1.5px dashed currentColor;border-radius:.4em;background:none;color:inherit;font:inherit;letter-spacing:inherit;line-height:1.22;position:relative;cursor:pointer}.whoName:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+.bar .backTo{display:inline-flex;align-items:center;gap:5px;flex:none;height:36px;padding:0 13px 0 9px;border:0;border-radius:19px;background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink);font-size:14.5px;font-weight:740;white-space:nowrap}.bar .backTo svg{width:18px;height:18px;flex:none}.bar .backTo:hover{background:color-mix(in srgb,var(--ink) 18%,transparent)}
+@media(max-width:760px){.bar .backTo{height:34px;padding:0 10px 0 6px;font-size:13.5px}.bar .backTo span{max-width:26vw;overflow:hidden;text-overflow:ellipsis}}.whoName:after{content:"";position:absolute;inset:-9px -4px}.bar .by{flex:none;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:8px 4px;border:0;background:none;color:var(--muted);font-size:14px;font-weight:680}.stTools .keepIt{background:var(--lemon);color:#191a11;border-color:transparent;font-weight:780}.makery .answers .undo{margin-right:auto;border-color:var(--lemon)}
+@media(max-width:760px){.makeBody input[type=text].slotNote{height:36px;padding:0 6px;font-size:13.5px}}
+.makeOwn{margin-top:20px;text-align:left}.makeOwn b{font-size:15px;font-weight:760}.makeOwn div{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-top:8px}.makeOwn button{flex:none;width:118px;padding:0;border-radius:12px;overflow:hidden}.makeOwn .frame{margin:0;width:100%;border-radius:0}
+.makeView{display:flex;gap:10px;margin-bottom:18px}.makeView .frame{flex:1 1 0;max-width:220px;margin:0;border-radius:14px}
+.makery .answers{justify-content:flex-end}.makery .answers button{flex:0 1 auto;min-width:150px}.makery .answers button.main{background:var(--lemon);color:#191a11;border-color:transparent}.makery .answers button:disabled{opacity:.4}
+.yearRows{display:grid;gap:10px;margin:20px 0 10px}.yearRow{display:flex;align-items:center;gap:14px;text-align:left}.yearRow .frame{width:120px;margin:0;flex:none;border-radius:12px}.yearRow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+@media(max-width:760px){.land dialog.makery{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:26px 26px 0 0;padding:20px 16px calc(18px + env(safe-area-inset-bottom,0px))}.makeTop .friend{width:56px}.makeTop{gap:11px}.makeBody{padding-top:18px}.makeBody input[type=text]{height:62px;font-size:22px;padding:0 20px}.makeSlots{grid-template-columns:repeat(min(var(--n),3),minmax(0,1fr));gap:9px}.makery .answers button{flex:1}
+ .staged .answers:has(.rival){flex-wrap:nowrap;gap:6px}.staged .answers button.rival{flex:1 1 0;min-width:0;flex-direction:column;gap:6px;padding:6px 6px 9px;text-align:center}.staged .rival .frame{width:100%}.staged .rival b{font-size:15px;line-height:1.15}.answers em{font-size:15px}.lovees{width:100%}.after .lands{width:100%}}
+:is(.rival,.makeSlot,.makeOwn,.makeView,.yearRow) .frame{display:block;position:relative;aspect-ratio:16/9}
+
+/* 퀴즈: 정한 초까지는 보기를 감춰 둔다 */
+.answers.waiting{visibility:hidden}.answers button.right{background:#7bc62d!important;color:#12210a!important;opacity:1!important}.answers button.wrong{background:#ff6b6b!important;color:#fff!important;opacity:1!important}
+
+/* ---------- 놀이 위에 뜨는 창 · 공유는 닫기와 떨어진 자리에 ---------- */
+#over .exit{position:absolute;right:14px;top:14px}.land #over::backdrop{background:#090812a8;backdrop-filter:none}.land #over.makery{box-shadow:0 22px 90px #060514c0}
+.stTools #give{order:-1;margin-right:14px}.stTools #give:disabled{opacity:.35;cursor:default}
+@media(max-width:760px){.stTools #give{margin-right:0}}
+#paired{white-space:nowrap}#invite.told{background:var(--lemon);color:#191a11;border-color:transparent}#invite i{display:inline-block;vertical-align:-2px}#invite svg{width:15px;height:15px;display:block}
+.picks{display:flex;justify-content:center;gap:8px;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:4px}.picks span{position:relative;flex:none;width:clamp(74px,9vw,132px);aspect-ratio:16/9;border-radius:12px;overflow:hidden;animation:pickIn .42s cubic-bezier(.2,.8,.3,1.25) calc(var(--i)*70ms) backwards}.picks .frame{position:absolute;inset:0;margin:0;border-radius:0}.picks .frame img{width:100%;height:100%;object-fit:cover}.picks span>i{display:none}@keyframes pickIn{from{transform:translateY(26px) scale(.7);opacity:0}}
+.picker.open{overflow-x:auto}.staged .picker.open button{width:132px;font-size:15px;border-radius:14px}.picker.open b{display:block;padding:6px 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+@media(prefers-reduced-motion:reduce){.picks span{animation:none}}
+/* 내 걸로 만들기: 원래 영상은 흐리게, 바꾼 칸만 진하게 */
+.makeSlot.was button{border:0}.makeSlot.was .frame{opacity:.34;filter:saturate(.6)}.makeSlot.was button:hover .frame{opacity:.6}.makeSlot.was span{opacity:.6}
+.makeOwn .pasteLink{display:grid;place-items:center;align-content:center;gap:1px;aspect-ratio:16/9;border:2px dashed color-mix(in srgb,var(--ink) 34%,transparent);font-size:13.5px;font-weight:720;color:var(--ink);background:none}.pasteLink i{font-style:normal;font-size:22px;font-weight:600;line-height:1}.pasteLink:hover{border-color:var(--lemon)}.pasteLink:disabled{opacity:.35}
+.quizRows{display:grid;gap:10px}.quizRow{display:grid;grid-template-columns:120px minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center}.quizRow .frame{display:block;position:relative;aspect-ratio:16/9;margin:0;border-radius:12px}.makeBody .quizRow input[type=text]{height:48px;padding:0 14px;border-radius:14px;font-size:16px;font-weight:700}
+@media(max-width:760px){.quizRow{grid-template-columns:84px minmax(0,1fr) minmax(0,1fr)}.quizRow [data-quiz=q]{grid-column:2/-1}.quizRow .frame{grid-row:span 2}.makeBody .quizRow input[type=text]{height:42px;font-size:15px;padding:0 10px}}
+/* 뭐야, 이 사람?: 첫 화면은 큰 글 한 줄과 재생 단추 하나 */
+.askBox{display:grid;justify-items:center;align-content:center;gap:clamp(14px,3vh,30px);min-height:min(560px,74svh);padding:28px 18px;text-align:center}
+.askBox .friend{width:clamp(84px,13vh,128px)}.askBox #dialogTitle{margin:0;font-size:clamp(40px,11vw,64px);white-space:nowrap;font-weight:880;letter-spacing:-.065em;line-height:1.08}
+.askBox .askPlay svg{width:46%;height:46%;display:block;margin:auto;translate:4% 0}
+.staged .answers .askAgain{flex:none;height:38px;padding:0 14px;font-size:14px;align-self:center;background:none!important;color:var(--ink)!important;opacity:.75;text-decoration:underline;text-underline-offset:4px}
+.makeBody .makeSay,.makeBody .makeEnd{margin-top:10px}
+/* 바꾸기 창: 걸음을 넘겨도, 칸을 채워도 창 크기와 아래 단추 줄이 그대로 */
+.land dialog.makery{height:min(620px,94dvh)}
+.makery :is(#panel,#sheet){display:flex;flex-direction:column;height:100%;min-height:0}
+.makery .makeBody{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.makery .makeBody:has(.makeWho){display:grid;align-content:center}
+.makeSlot>span{height:38px;line-height:38px;margin-top:7px}
+@media(max-width:760px){.land dialog.makery{height:min(640px,92dvh)}.makeSlot>span{height:36px;line-height:36px}}
+/* 바꾸기 창(폰): 마지막 걸음의 단추 셋도 한 줄에 */
+@media(max-width:760px){.makery .answers{flex-wrap:nowrap}.makery .answers button{min-width:0;padding-left:8px;padding-right:8px}.makery .answers button.main{flex:1.7}}
+/* 3판: 사용법이 끝난 자리 — 큰 [내 걸로 만들기] 와 작은 [다시 보기], 머리줄의 [?] */
+.after:has(.howEnd){display:flex;flex-direction:column;align-items:center;justify-content:center}.after .howEnd{display:flex;justify-content:center;width:100%}
+.howEnd button.main{flex:none;width:min(360px,86vw);height:60px;font-size:20px}
+.howAgain{display:block;margin:10px auto 0;padding:6px 12px;font-size:14px;font-weight:650;color:inherit;opacity:.7;text-decoration:underline;text-underline-offset:3px;background:none}
+.howAgain:hover{opacity:1}
+.chip.howTo{min-width:36px;padding:0 12px;font-weight:800}
+.makeSteps.four{counter-reset:s;gap:6px}.makeSteps.four li{counter-increment:s;gap:6px}.makeSteps.four li:before{content:counter(s)!important;display:grid;place-items:center;width:22px!important;height:22px!important;border-radius:50%!important;background:color-mix(in srgb,currentColor 18%,transparent)!important;opacity:1!important;font-size:12.5px;font-weight:800}
+.makeSteps.four li+li{margin-left:8px}.makeSteps.four [aria-current]:before{background:var(--lemon)!important;color:#191a11}
+@media(max-width:760px){.makeSteps.four{font-size:13px}.makeSteps.four li+li{margin-left:2px}}
+@media(max-width:760px){.makeSteps.four li{white-space:nowrap}.makeSteps.four li:not([aria-current]){font-size:0;gap:0}.makeSteps.four li:not([aria-current]):before{font-size:12.5px}}
+
+/* 만들기 화면 오른쪽 위의 작은 가위(가위 편집) */
+.makeCut{position:absolute;right:64px;top:17px;width:40px;height:40px;display:grid;place-items:center;padding:0;border-radius:50%;background:var(--surface);border:1px solid var(--line);color:var(--ink);cursor:pointer}
+.makeCut svg{width:20px;height:20px}
+.makeCut:disabled{opacity:.4;cursor:default}
+.makeTop:has(.makeCut){padding-right:100px}
+@media(max-width:760px){.makeCut{right:56px;top:4px}}
+#over .makeCut{right:60px;top:13px}
+
+/* ---------- 6판 5차(98번 5): [배경] 칩 줄이 점수판 위로 오고 눌린다 · [+ 내 걸로 만들기] 하나만 노란 꽉 찬 단추 ---------- */
+div.staged>.stTop{z-index:5}
+.stTools{z-index:60}
+.moods{z-index:61;box-shadow:0 10px 30px #0007;width:max-content;max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:flex-end}
+/* 6차(99번 2-5): [+ 내 걸로 만들기] 는 어느 놀이에서나 맨 앞([공유] 보다 앞) */
+.stTools .chip.makeMine{order:-2}
+.stTools .chip.makeMine{background:var(--lemon,#ffe04d);border-color:var(--lemon,#ffe04d);color:#1d1c1a;font-weight:800}
+.stTools .chip.makeMine:hover{filter:brightness(1.05)}
+/* 노란 꽉 찬 단추는 [+ 내 걸로 만들기] 하나: [내 공간에 심기] 는 테두리 단추로 */
+.stTools .chip.keepIt{background:var(--surface);color:inherit;border-color:var(--line);font-weight:670}
+/* 9차(102번 2): 발견 놀이처럼 단추가 많으면 폰에서 두 줄로 */
+@media(max-width:560px){.answers:has([data-do]:nth-child(5)){flex-wrap:wrap;justify-content:center;row-gap:8px}.answers:has([data-do]:nth-child(5)) [data-do]{flex:1 1 30%;min-width:0;white-space:nowrap}}
+
+/* 9차(102번 4) */
+.cupAgain{display:block;margin:10px auto 0;height:34px;padding:0 16px;border-radius:999px;font-size:13.5px;font-weight:700}
+.bingeTags{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}.bingeTags .chip{height:32px;padding:0 12px;font-size:13px}
+.stRule{flex:1 0 100%;margin:0 0 2px;text-align:center;font-size:18px;font-weight:760;letter-spacing:-.045em;line-height:1.35;word-break:keep-all;color:var(--ink)}@media(max-width:760px){.stRule{font-size:16px;margin:0}}
+/* 41차(143번): 뭐야, 이 사람? 목록 */
+.land.night dialog.finding,.land.light dialog.finding{width:min(620px,94vw);max-width:none;padding:26px 22px 22px;overflow:hidden;background:var(--bg,#17171c)}.land.light dialog.finding{background:#fffdf8}
+.findBox{display:flex;flex-direction:column;gap:12px;max-height:min(760px,86svh);color:var(--ink)}.fbTop{display:flex;align-items:center;gap:10px;padding-right:50px}.fbTop .friend{width:46px}.fbTop .friend .lemon{width:100%}.findBox h2{margin:0;font-size:29px;font-weight:860;letter-spacing:-.06em}.findBox>p{margin:-4px 0 0 2px;text-align:left;font-size:16px;opacity:.72}
+.fbKinds{display:flex;gap:7px}.fbKinds button{height:40px;padding:0 17px;border-radius:20px;border:0;background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink);font-size:15.5px;font-weight:740}.fbKinds [aria-pressed=true]{background:var(--ink);color:var(--bg,#fff)}
+.fbList{display:grid;gap:9px;overflow-y:auto;min-height:0;scrollbar-width:thin}.fbList button{display:flex;align-items:center;gap:14px;padding:9px;border:0;border-radius:18px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);text-align:left;transition:background .15s}.fbList button:hover,.fbList button:focus-visible{background:color-mix(in srgb,var(--tone,#ffd4d7) 48%,transparent)}
+.fbList .frame{flex:none;width:148px;aspect-ratio:16/9;margin:0;border-radius:12px;overflow:hidden}.fbList span span,.fbList button>span:last-child{display:grid;gap:3px;min-width:0}.fbList b{font-size:18px;font-weight:800;letter-spacing:-.05em}.fbList small{font-size:14px;opacity:.68}
+.fbPost{height:54px;border:0;border-radius:18px;background:var(--lemon,#ffe04d);color:#1c1a10;font-size:17.5px;font-weight:820;letter-spacing:-.045em}
+@media(max-width:600px){.land.night dialog.finding,.land.light dialog.finding{width:100vw;max-width:100vw;margin:auto 0 0;padding:20px 14px calc(16px + env(safe-area-inset-bottom,0px))}.fbList .frame{width:124px}.fbList b{font-size:17px}}
+/* 41차(145번): 편 고르는 창 */
+.land.night dialog.packs,.land.light dialog.packs{width:min(1040px,94vw)}.packs .findBox{max-height:min(820px,88svh)}
+.pkGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(204px,1fr));gap:18px 16px;overflow-y:auto;min-height:0;padding:4px 2px 6px;scrollbar-width:thin;align-content:start}
+.pk{display:grid;gap:3px;padding:0;border:0;background:none;color:var(--ink);text-align:left;align-content:start}.pkPic{position:relative;display:block;margin-bottom:6px;border-radius:16px;overflow:hidden;aspect-ratio:16/9;background:color-mix(in srgb,var(--ink) 9%,transparent)}.pkGrid .pkPic .frame{position:absolute!important;inset:0;width:100%;height:100%!important;aspect-ratio:auto!important;margin:0;border-radius:0}.pkPic img{transition:scale .25s}.pk:hover .pkPic img{scale:1.05}
+.pkPic i{position:absolute;right:8px;bottom:6px;width:42px}.pkPic i .lemon{width:100%}.pk b{font-size:18px;font-weight:810;letter-spacing:-.05em;line-height:1.25}.pk small{font-size:14.5px;opacity:.68}.pkMine .pkPic{display:grid;place-items:center;border:2px dashed color-mix(in srgb,var(--ink) 30%,transparent);background:none;box-sizing:border-box}.pkMine .pkPic i{position:static;width:auto;font-style:normal;font-size:38px;font-weight:500;line-height:1}
+.packs .fbKinds{flex-wrap:wrap;flex:none}
+.pkHello{display:grid;justify-items:center;gap:14px;padding:10px 4px 6px;text-align:center;color:var(--ink)}.pkHello .friend{width:84px}.pkHello .friend .lemon{width:100%}.pkHello h2{margin:0;font-size:clamp(34px,7vw,46px);font-weight:880;letter-spacing:-.065em;line-height:1.12}.pkHello h2 small{display:block;margin-bottom:4px;font-size:.5em;font-weight:780;letter-spacing:-.05em;opacity:.8}.pkHello p{margin:0;font-size:17.5px;opacity:.8}
+.pkPile{display:flex;justify-content:center;margin:6px 0 4px;padding-left:34px}.pkPile span{width:clamp(96px,19vw,136px);margin-left:-34px;border-radius:14px;overflow:hidden;rotate:calc((var(--i) - 2)*3.5deg);box-shadow:0 6px 18px #0003;border:3px solid #fff;background:#fff}.pkPile .frame{display:block;margin:0;border-radius:0;aspect-ratio:16/9}
+/* 소리 크기 · 직접 만들기 */
+.stVol{display:flex;align-items:center}.stVol input{width:92px;height:28px;accent-color:var(--lemon,#ffe04d);cursor:pointer}
+.remake .rmBox{display:flex;flex-direction:column;gap:14px;max-height:min(840px,86svh);color:var(--ink);text-align:left}.land.night dialog.remake,.land.light dialog.remake{width:min(980px,94vw)}
+.rmTop{display:flex;align-items:center;gap:12px;padding-right:54px}.rmTop .friend{flex:none;width:58px}.rmTop .friend .lemon,.rmAsk .friend .lemon{width:100%}.rmSay{position:relative;margin:0;padding:12px 18px;border-radius:20px;background:color-mix(in srgb,var(--ink) 9%,transparent);font-size:17.5px;font-weight:700;line-height:1.4;letter-spacing:-.045em;word-break:keep-all}
+.rmSteps{display:flex;gap:8px;margin:0;padding:0;list-style:none;font-size:15px;font-weight:740;letter-spacing:-.04em}.rmSteps li{padding:6px 14px;border-radius:16px;opacity:.55}.rmSteps li[aria-current]{opacity:1;background:color-mix(in srgb,var(--ink) 11%,transparent)}
+.rmName,.rmQuiz label{display:grid;gap:5px;font-size:14px;font-weight:700}.rmName span,.rmQuiz span{opacity:.7}.remake input[type=text],.remake input[type=number]{width:100%;height:46px;box-sizing:border-box;padding:0 14px;border:0;border-radius:14px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font:700 17px/1.2 inherit;font-family:inherit;letter-spacing:-.04em;margin:0}
+.rmGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 12px}.rmTile{display:grid;gap:3px;min-width:0;align-content:start}.rmTile button{position:relative;display:block;width:100%;aspect-ratio:16/9;padding:0;border:0;border-radius:14px;overflow:hidden;background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)}.rmTile .frame{position:absolute!important;inset:0;width:100%;height:100%!important;aspect-ratio:auto!important;margin:0;border-radius:0}.rmTile i,.rmTile u{position:absolute;left:7px;top:7px;min-width:24px;height:24px;padding:0 7px;box-sizing:border-box;border-radius:12px;background:#15141ccc;color:#fff;font:780 13.5px/24px inherit;font-family:inherit;text-align:center;text-decoration:none}.rmTile u{left:auto;right:7px;background:var(--lemon,#ffe04d);color:#1d1c1a}.rmTile.on button{outline:4px solid var(--lemon,#ffe04d);outline-offset:1px}.rmTile b{font-size:15.5px;font-weight:780;letter-spacing:-.045em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rmTile small{font-size:13.5px;opacity:.66;font-variant-numeric:tabular-nums}.rmAdd button{border:2px dashed color-mix(in srgb,var(--ink) 30%,transparent);background:none;box-sizing:border-box}.rmAdd em{font:500 34px/1 inherit;font-family:inherit}
+.rmBar{display:grid;gap:12px;padding:14px;border-radius:20px;background:color-mix(in srgb,var(--ink) 7%,transparent)}.rmActs{display:flex;flex-wrap:wrap;gap:8px}.rmActs button{height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--ink);color:var(--bg,#fff);font-size:16px;font-weight:780;letter-spacing:-.045em}.rmActs .soft{margin-left:auto;background:none;color:var(--ink)}.rmQuiz{display:grid;grid-template-columns:1fr;gap:10px}.rmQuiz:has([data-q]){grid-template-columns:2fr 1fr 1fr}.rmQuiz:has(.yr){grid-template-columns:3fr 1fr}
+.rmOpen{display:flex;align-items:center;gap:9px;font-size:15.5px;font-weight:700;letter-spacing:-.04em}.rmOpen input{width:20px;height:20px;accent-color:var(--lemon,#ffe04d);margin:0}
+.rmMid{display:grid;gap:14px;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:5px 6px 8px 5px;margin:0 -5px}.rmGo{flex:none;display:flex;gap:10px;justify-content:flex-end;margin:0;padding:8px 0 2px}.rmGo button,.rmAsk .answers button{height:56px;padding:0 26px;border:0;border-radius:28px;font-size:18px;font-weight:820;background:color-mix(in srgb,var(--ink) 12%,var(--sheet,#1d1c25));color:var(--ink)}.land.light .rmGo button{background:#ebe7da}.rmGo .main,.rmAsk .answers .main{background:var(--lemon,#ffe04d)!important;color:#1d1c1a!important}.rmGo button:disabled{filter:grayscale(.6);opacity:.5}
+.rmAsk{display:grid;justify-items:center;gap:14px;padding:14px 6px 8px;text-align:center;color:var(--ink)}.rmAsk .friend{width:92px}.rmAsk h2{margin:0;font-size:29px;font-weight:860;letter-spacing:-.06em;line-height:1.25}.rmAsk p{margin:0;font-size:16.5px;opacity:.76;word-break:keep-all}.rmAsk .answers{display:flex;gap:10px;margin-top:8px;width:100%;justify-content:center}.rmAsk .answers button{white-space:nowrap;flex:0 1 auto}
+@media(max-width:760px){.stVol input{width:70px}.land.night dialog.remake,.land.light dialog.remake{width:100vw}.rmGrid{grid-template-columns:1fr 1fr}.rmQuiz:has([data-q]),.rmQuiz:has(.yr){grid-template-columns:1fr}.rmGo button{flex:1;padding:0 10px}.rmSay{font-size:16px}.rmTop .friend{width:46px}.rmSteps{font-size:13.5px;gap:2px}.rmSteps li{padding:5px 9px}.rmAsk h2{font-size:24px}.rmAsk .answers button{padding:0 16px;font-size:16.5px}}
+.pkHello .answers{width:min(360px,100%);display:flex;gap:10px;margin-top:6px}.pkHello .answers button{flex:1;height:60px;border:0;border-radius:30px;font-size:20px;font-weight:820;background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink)}.pkHello .answers .main{background:var(--pk,#ffdbad)!important;color:var(--pki,#3a1d08)!important}.pkOther{border:0;background:none;color:var(--ink);opacity:.72;font-size:15.5px;font-weight:700;padding:8px;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:1200px){.pkBy{display:none}}
+@media(max-width:600px){.land.night dialog.packs,.land.light dialog.packs{width:100vw}.pkGrid{grid-template-columns:1fr 1fr;gap:16px 12px}.pk b{font-size:16.5px}.pk small{font-size:13.5px}.packs .fbKinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.packs .fbKinds button{flex:none}.pkPile{padding-left:26px}.pkPile span{margin-left:-26px;width:88px}}
+@media(max-width:760px){.stTools{justify-content:safe center}}@media(min-width:761px){.stTop #dialogTitle{min-width:min(230px,40vw)}}@media(min-width:761px){.stTools{flex:0 1 auto;min-width:0;flex-wrap:wrap;justify-content:flex-end}}
+@media(min-width:761px) and (max-width:1000px){.stTop #dialogTitle{min-width:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stTop .count,.stTop small{white-space:nowrap}.stTools{gap:4px}.stTools .chip{min-height:34px;padding:6px 9px;font-size:13px}.stTools #give{margin-right:0}}
