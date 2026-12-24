@@ -82,24 +82,12 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   assert.equal(leaked.extrasHas, false, '비공개 메모는 트리 응답에 없다');
   assert.equal(leaked.bare, true, '공유 상태는 영상만');
   assert.equal(leaked.stateHas, false, '공유 상태 응답에 메모가 없다');
+  assert.equal(await dev.p.locator('#shareMemoSay').innerText(), '메모는 빼고 보내요');
+  // #3192: 메모도 함께는 그 링크에만 담는다. 트리의 메모 공개를 묻거나 켜지 않고, 주소를 아는 사람은 볼 수 있다고 보내기 전에 알린다.
   await dev.p.locator('#shareBare button[value=memo]').click();
-  await dev.p.waitForFunction(() => document.getElementById('ask').open && (document.getElementById('askText').textContent || '').includes('모두에게 공개'), null, { timeout: 10000 });
-  await dev.p.locator('#askNo').click();
-  await dev.p.waitForFunction(() => !document.getElementById('ask').open, null, { timeout: 5000 });
-  const afterCancel = await dev.p.evaluate(() => ({
-    pressed: document.querySelector('#shareBare button[value=bare]').getAttribute('aria-pressed'),
-    toggle: !document.getElementById('shareBare').hidden,
-    open: TreePage.tree.memoOpen === true
-  }));
-  const cancelExtras = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(wide.shareId)).then((r) => r.text());
-  assert.equal(afterCancel.pressed, 'true', '취소하면 영상만이 그대로다');
-  assert.equal(afterCancel.toggle, true, '취소해도 고르는 칸이 남는다');
-  assert.equal(afterCancel.open, false, '취소하면 메모 공개는 켜지지 않는다');
-  assert.equal(cancelExtras.includes(secret), false, '취소한 뒤에도 응답에 메모가 없다');
-  await dev.p.locator('#shareBare button[value=memo]').click();
-  await dev.p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
-  await dev.p.locator('#askYes').click();
-  await dev.p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.getElementById('shareMemoOpen') && !document.getElementById('shareMemoOpen').hidden && document.getElementById('shareBare').hidden, null, { timeout: 20000 });
+  await dev.p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.querySelector('#shareBare button[value=memo]').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
+  assert.match(await dev.p.locator('#shareMemoSay').innerText(), /이 링크로 온 사람에게만[\s\S]*링크 주소를 아는 사람은 누구나 볼 수 있으니/);
+  assert.deepEqual(await dev.p.evaluate(() => [document.getElementById('ask').open, TreePage.tree.memoOpen === true]), [false, false], '모두에게 공개를 묻지도 켜지도 않는다');
   assert.equal(await dev.p.evaluate(() => Share.shareId), '', '메모도 함께로 바꾸는 것만으로는 새 링크를 만들지 않는다');
   await dev.p.locator('#share [data-share=link]').click();
   await dev.p.waitForFunction(() => !!Share.shareId && !!Share.url, null, { timeout: 10000 });
@@ -113,8 +101,13 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
   assert.equal(videoAfter.includes(secret), false, '처음의 영상만 링크에는 확인 뒤에도 메모가 없다');
   const nowState = await fetch(server.origin + '/api/v5/share-state?shareId=' + encodeURIComponent(nowShareId)).then((r) => r.json());
   assert.equal(nowState.shareState && nowState.shareState.bare, false, '새 메모 링크의 공유 상태는 메모도 함께다');
-  const published = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(nowShareId)).then((r) => r.text());
-  assert.equal(published.includes(secret), true, '확인하면 받는 사람 응답에 메모가 있다');
+  const memoKey = /#m=([\w-]{32,64})$/.exec(shown.url)?.[1] || '';
+  assert.ok(memoKey, '주소의 # 뒤에 그 링크의 열쇠가 붙는다: ' + shown.url);
+  const readMemo = (headers = {}) => fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(nowShareId), { headers }).then((r) => r.text());
+  assert.equal((await readMemo()).includes(secret), false, '번호만으로는 메모를 주지 않는다');
+  const published = await readMemo({ 'x-lt-memo-key': memoKey });
+  assert.equal(published.includes(secret), true, '열쇠를 가진 사람의 응답에만 메모가 있다');
+  assert.equal(JSON.parse(published).extras.memoOpen, false, '트리의 메모 공개는 켜지지 않는다');
   // 확인한 직후 복사·각 앱 링크도 모두 새 메모 링크다.
   await dev.p.evaluate(() => { window.__opened = []; window.__copy = ''; window.__shared = null; });
   for (const kind of ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line']) await dev.p.locator('[data-share="' + kind + '"]').click();
@@ -144,24 +137,25 @@ test('#3094 공유창: 여덟 곳·영상만 기본·비공개 메모는 응답�
     }, { secret, want }, { timeout: 10000 });
   };
   const other = await device(browser, server.origin, { width: 1366, as: 'subject-b' });
-  await other.go('/v51/tree?t=' + encodeURIComponent(nowShareId));
+  await other.go('/v51/tree?t=' + encodeURIComponent(nowShareId) + '#m=' + memoKey);
   await seeMemo(other.p, secret, true);
+  // 받은 사람의 주소창과 다시 보내는 주소에는 열쇠가 없다.
+  assert.equal(await other.p.evaluate(() => location.href.includes('#')), false, '주소창에 열쇠가 남지 않는다');
+  await other.p.evaluate(() => Share.open(TreePage.tree));
+  await other.p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy'), null, { timeout: 20000 });
+  assert.deepEqual(await other.p.evaluate((k) => [Share.url.includes('#'), Share.url.includes(k), document.getElementById('shareMemo').hidden], memoKey), [false, false, true], '다시 보내면 메모가 빠진다');
   await other.ctx.close();
   const guest = await page(browser, server.origin, { width: 1366 });
   await guest.go('/v51/tree?t=' + encodeURIComponent(nowShareId));
-  await seeMemo(guest.p, secret, true);
-  await dev.p.locator('#shareMemoOff').click();
-  await dev.p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && !document.getElementById('shareBare').hidden && document.querySelector('#shareBare button[value=bare]').getAttribute('aria-pressed') === 'true', null, { timeout: 20000 });
-  const hiddenAgain = await fetch(server.origin + '/api/v5/tree-extras?shareId=' + encodeURIComponent(nowShareId)).then((r) => r.text());
-  assert.equal(hiddenAgain.includes(secret), false, '메모 공개를 끄면 응답에 메모가 없다');
-  await guest.go('/v51/tree?t=' + encodeURIComponent(nowShareId));
   await seeMemo(guest.p, secret, false);
   await guest.ctx.close();
+  await dev.p.locator('#shareBare button[value=bare]').click();
+  await dev.p.waitForFunction((id) => !document.getElementById('share').classList.contains('busy') && Share.shareId === id, wide.shareId, { timeout: 20000 });
   await dev.p.evaluate(() => { window.__opened = []; window.__copy = ''; window.__shared = null; });
   for (const kind of ['link', 'kakao', 'x', 'telegram', 'facebook', 'threads', 'line']) await dev.p.locator('[data-share="' + kind + '"]').click();
   const outs = await dev.p.evaluate(() => ({ opened: window.__opened, copy: window.__copy, shared: window.__shared, pack: Share.pack() }));
   assert.equal(outs.copy, outs.pack.title + '\n' + outs.pack.url, '복사한 것은 한마디와 공유 주소뿐이다');
-  assert.ok(outs.pack.url.includes(wide.shareId) && !outs.pack.url.includes(nowShareId), '메모를 끄면 복사·앱 주소가 다시 영상만 링크다: ' + outs.pack.url);
+  assert.ok(outs.pack.url.includes(wide.shareId) && !outs.pack.url.includes(nowShareId), '영상만을 고르면 복사·앱 주소가 다시 영상만 링크다: ' + outs.pack.url);
   assert.equal(outs.shared, null, '넓은 화면 카카오톡은 기기 공유 창을 열지 않는다');
   const joined = outs.opened.join('\n');
   assert.ok(joined.includes(encodeURIComponent(wide.shareId)) && !joined.includes(encodeURIComponent(nowShareId)), '메모를 끄면 앱 주소도 다시 영상만 링크다');

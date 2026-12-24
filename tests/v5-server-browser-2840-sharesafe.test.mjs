@@ -462,3 +462,79 @@ test('#3135 만드는 사이 창을 닫거나 다른 트리의 공유를 열어�
     await dev.ctx.close();
   }
 });
+
+test('#3192 메모를 담은 링크: 담지 못하면 주소를 보이지 않고 저장만 다시, 내가 보낸 링크에서 알아보고 거두면 받은 사람도 바로 못 본다(390·1366)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const width of [390, 1366]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev, secret = '링크에만 담는 비밀 ' + width;
+    const key = await saveTree(dev, { name: '메모 링크 ' + width, memo: secret });
+    await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+    await treeUp(p);
+    await installStubs(p);
+    await openShare(p);
+    await p.locator('#shareBare button[value=memo]').click();
+    await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && document.querySelector('#shareBare button[value=memo]').getAttribute('aria-pressed') === 'true', null, { timeout: 15000 });
+    const look = await p.evaluate(() => {
+      const say = document.getElementById('shareMemoSay'), s = getComputedStyle(say), r = say.getBoundingClientRect(), b = document.querySelector('#shareBare button[value=memo]').getBoundingClientRect();
+      const rgb = (v) => (v.match(/[\d.]+/g) || []).slice(0, 3).map(Number), lum = (c) => { const [x, y, z] = c.map((n) => { n /= 255; return n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
+      let bg = document.getElementById('share'); while (bg && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(bg).backgroundColor)) bg = bg.parentElement;
+      const a = lum(rgb(s.color)), z = lum(rgb(getComputedStyle(bg || document.body).backgroundColor));
+      return { size: parseFloat(s.fontSize), shown: r.width > 0 && r.height > 0, ratio: (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05), h: b.height, over: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.ok(look.shown && look.size >= 12 && look.ratio >= 4.5 && look.h >= 43.6 && look.over <= 1, width + ': 안내 글과 누름 칸 ' + JSON.stringify(look));
+    // 링크는 생겼는데 메모를 못 담았다: 메모 없는 주소를 메모 링크처럼 보이지 않는다.
+    const stateDown = failWrite('PUT');
+    await p.route(isState, stateDown);
+    await p.locator('#share [data-share=link]').click();
+    await p.waitForFunction(() => !!document.querySelector('#shareFail button'), null, { timeout: 15000 });
+    assert.deepEqual(await p.evaluate(() => [/메모는 아직 담지 못했어요/.test(document.getElementById('shareFail').innerText), !!Share.shareId, Share.url, window.__copy, document.getElementById('shareLinkBox').hidden, document.querySelector('#share [data-share=revoke]').hidden]), [true, true, '', '', true, false], width + ': 사실대로');
+    await p.unroute(isState, stateDown);
+    await p.locator('#shareFail button').click();
+    await p.waitForFunction(() => /#m=[\w-]{43}$/.test(Share.url), null, { timeout: 10000 });
+    await p.locator('#share [data-share=link]').click();
+    await p.waitForFunction(() => window.__copy.includes(Share.url), null, { timeout: 10000 });
+    const sent = await p.evaluate(() => ({ id: Share.shareId, key: Share.url.split('#m=')[1] }));
+    assert.deepEqual(await serverState(p, key), { visibility: 'public', active: 1 }, width + ': 링크는 하나');
+    // 창을 다시 열어 메모도 함께를 고르면 같은 링크다.
+    await p.keyboard.press('Escape');
+    await openShare(p);
+    await p.locator('#shareBare button[value=memo]').click();
+    await p.waitForFunction((k) => Share.url.endsWith('#m=' + k), sent.key, { timeout: 15000 });
+    await p.keyboard.press('Escape');
+
+    const got = await device(browser, server.origin, { width, as: 'subject-b' });
+    await got.go('/v51/tree?t=' + sent.id + '#m=' + sent.key);
+    await treeUp(got.p);
+    assert.equal(await got.p.evaluate((word) => TreePage.tree.moments.every((m) => m.memo === word), secret), true, width + ': 받은 사람은 메모를 본다');
+    await got.p.reload({ waitUntil: 'load' }); await treeUp(got.p);
+    assert.equal(await got.p.evaluate((word) => TreePage.tree.moments[0].memo === word, secret), true, width + ': 새로 고쳐도 이 탭에서는 보인다');
+
+    // 내 메뉴 → 내가 보낸 링크
+    await p.evaluate(() => { Mine.open(); Mine.go('sent'); });
+    const row = p.locator('#mnSent .mnSentLine[data-share="' + sent.id + '"]');
+    await row.waitFor({ timeout: 10000 });
+    assert.equal(await row.getAttribute('data-memo'), 'true'); assert.match(await row.innerText(), /메모를 담은 링크/);
+    const hit = await row.locator('button').boundingBox();
+    assert.ok(hit.width >= 43.6 && hit.height >= 43.6, width + ': 거두기 44px'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+    await row.locator('button').click();
+    await p.waitForFunction((id) => document.querySelector('.mnSentLine[data-share="' + id + '"] button').textContent === '거뒀어요', sent.id, { timeout: 10000 });
+    await got.p.reload({ waitUntil: 'load' });
+    await got.p.waitForFunction(() => document.getElementById('shareDead').open, null, { timeout: 20000 });
+    assert.equal(await got.p.evaluate((word) => document.body.innerText.includes(word), secret), false, width + ': 거두면 받은 사람도 못 본다');
+    assert.deepEqual([dev.errors, got.errors], [[], []], width + ': 화면 오류 0');
+    await got.ctx.close();
+
+    // 전에 메모 공개를 켜 둔 트리: 켜는 길은 없고 끄는 단추만 있다.
+    await p.evaluate(async (k) => { Mine.shut(); await account.saveTreeExtras(k, { memoOpen: true }); }, key);
+    await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+    await treeUp(p); await installStubs(p); await openShare(p);
+    assert.deepEqual(await p.evaluate(() => [document.getElementById('shareBare').hidden, document.getElementById('shareMemoOff').hidden, document.getElementById('shareMemoSay').hidden]), [true, false, true]);
+    await p.locator('#shareMemoOff').click();
+    await p.waitForFunction(() => !document.getElementById('share').classList.contains('busy') && !document.getElementById('shareBare').hidden && document.getElementById('shareMemoOff').hidden, null, { timeout: 15000 });
+    assert.equal((await server.extrasRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: key })).memoOpen, false, width + ': 끄면 꺼진다');
+    await dev.ctx.close();
+  }
+});

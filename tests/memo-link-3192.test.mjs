@@ -1,0 +1,273 @@
+// #3192: 메모도 함께 보내기는 그 링크를 받은 사람에게만. 비밀 글을 심은 트리를 만들고 공개 읽기 길을 모두 불러
+// 답 전체에서 그 글을 찾는다. 메모를 담은 링크의 열쇠로 온 전용 값 읽기 말고 한 곳이라도 나오면 실패다.
+// 4.1 · 5 · 5.1 은 프록시(functions/_lib/proxy.js) 하나로 서버에 닿으므로, 그 길 목록과 견주어 새 길이 시험에서 빠지지 않게 한다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { ALLOWED_PATHS } from '../functions/_lib/proxy.js';
+import { createTreePreview } from '../functions/_lib/tree-preview.mjs';
+import { createWorkspaceService } from '../server/workspace-service.js';
+import { createSocialAccess } from '../server/social-access.js';
+import { buildDiscoverSummary, buildDiscoverViews } from '../server/discover-card.js';
+import { readStoredDocument } from '../server/workspace-service.js';
+import { isMemoHead } from '../server/memo-heads.js';
+import { createTree, addMoment } from '../src/domain.js';
+import { startV5Server, ROOT, VIDEO } from './helpers/v5-server-2840.mjs';
+
+const P = 'lovetree', CLOCK = '2026-12-01T00:00:00.000Z', URL_OF = 'https://www.youtube.com/watch?v=' + VIDEO;
+const S = {
+  memo: '비밀메모하나', headNote: '비밀머리말이야', headTitle: '비밀제목이야', headLong: '비밀긴머리말은스무글자를훌쩍넘어서이어지는글',
+  word: '비밀보드글', why: '비밀실까닭', day: '비밀날짜메모', tick: '비밀붙인초', loose: '비밀떼어둔글', looseHead: '비밀떼어둔머리'
+};
+const ALL = Object.values(S), LINK_ONLY = ['memo', 'word', 'why', 'tick'].map((k) => S[k]);
+const found = (text) => ALL.filter((word) => text.includes(word));
+
+function plant() {
+  let tree = createTree({ subject: '공개 대상', title: '공개 첫 제목', note: '공개 한마디', emotion: '설렘', date: '2026-12-01', url: URL_OF, mediaMetadata: { title: '공개 영상' } }, CLOCK);
+  const root = tree.moments[0].id, more = [
+    { title: '공개 둘째', note: S.headNote }, { title: S.headTitle, note: '' }, { title: '공개 넷째', note: S.headLong }, { title: '공개 다섯째', note: S.looseHead }
+  ];
+  more.forEach((x, i) => { tree = addMoment(tree, { emotion: '설렘', date: '2026-12-0' + (i + 2), url: URL_OF, keywords: ['노래: 공개노래'], ...x }, root, CLOCK); });
+  return { ...tree, title: '공개 트리' };
+}
+
+async function setUp(t) {
+  const handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' };
+  const server = await startV5Server({ root: ROOT + 'public', handles, realFeed: true });
+  t.after(() => server.close());
+  const tree = plant(), ids = tree.moments.map((m) => m.id), writer = createWorkspaceService({ repo: server.repo, productId: P });
+  await writer.write({ productId: P, subjectId: 'subject-a' }, { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-a' });
+  const ask = async (who, path, { method = 'GET', body, headers = {} } = {}) => {
+    server.rateLimiter.hits.clear();
+    const res = await fetch(server.origin + path, { method, headers: { accept: 'application/json', origin: server.origin, ...(who ? { cookie: 'lt5test=' + who } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const text = await res.text(); let json = null; try { json = JSON.parse(text); } catch {}
+    return { status: res.status, text, json, cache: res.headers.get('cache-control') || '' };
+  };
+  const extras = {
+    moments: {
+      [ids[0]]: { memo: S.memo + '\n둘째 줄', ticks: [{ line: 0, t: 1, who: S.tick }] },
+      [ids[1]]: { memo: S.headNote + '. 뒤에 이어지는 글' }, [ids[2]]: { memo: S.headTitle + '\n다음 줄' }, [ids[3]]: { memo: S.headLong + ' 그리고 더 있다' }
+    },
+    loose: [{ memoKey: 'loose-0001', text: S.loose, from: '' }, { memoKey: 'loose-0002', text: S.looseHead, from: ids[4] }],
+    looks: { board: { words: [{ text: S.word, x: 1, y: 2 }], ties: [{ a: ids[0], b: ids[1], why: S.why }] }, dayNotes: { '2026-12-01': [{ t: S.day, c: 0 }] } }
+  };
+  const saved = await ask('subject-a', '/api/v5/tree-extras', { method: 'PUT', body: { treeId: tree.id, extras } });
+  assert.equal(saved.status, 200, saved.text);
+  // 메모 없는 링크 · 영상만 링크 · 메모를 담은 링크를 한 트리에 따로 둔다.
+  const plain = (await server.publish({ subjectId: 'subject-a', treeId: tree.id })).shareId;
+  const make = async (mode) => {
+    const body = { treeId: tree.id, view: 'book', ...(mode ? { mode } : {}) };
+    const { preview } = (await ask('subject-a', '/api/shares/preview', { method: 'POST', body })).json;
+    const got = await ask('subject-a', '/api/shares', { method: 'POST', body: { ...body, previewToken: preview.previewToken } });
+    assert.equal(got.status, 201, got.text);
+    return got.json.share.id;
+  };
+  const video = await make('video'), memo = await make('');
+  const looks = { board: { words: [{ text: S.word }], ties: [{ a: ids[0], b: ids[1], why: S.why }] }, whys: [S.why], dayNotes: { '2026-12-01': [{ t: S.day, c: 0 }] } };
+  for (const shareId of [plain, video]) assert.equal((await ask('subject-a', '/api/v5/share-state', { method: 'PUT', body: { shareId, state: { bare: false, looks } } })).status, 200);
+  const granted = await ask('subject-a', '/api/v5/share-state', { method: 'PUT', body: { shareId: memo, state: { bare: false, looks }, memo: true } });
+  assert.equal(granted.status, 200, granted.text);
+  const key = granted.json.shareState.memoKey;
+  assert.match(key, /^[A-Za-z0-9_-]{43}$/);
+  // 새 링크도 공개 목록이 고를 수 있게 시험 저장소의 공유 목록을 맞춘다.
+  server.communityRepo.seedShares((await server.shareRepo.list({ productId: P, subjectId: 'subject-a', activeOnly: true })).map((row) => ({ ...row, ...(row.shareId === memo ? { withMemo: true } : {}) })));
+  await server.communityRepo.blockOwner({ productId: P, blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-c' });
+  return { server, tree, ids, ask, plain, video, memo, key, writer };
+}
+
+const READS = ({ plain, video, memo, ids, bookId, discoveryId, cupId, stage }) => {
+  const each = (path) => [plain, video, memo].map((id) => path.replace('{share}', id).replace('{moment}', ids[1]));
+  return {
+    '/api/shares': 'own', '/api/trees/visibility': 'own', '/api/workspace': 'own', '/api/community/me/moments': 'own', '/api/community/me/public-trees': 'own',
+    '/api/community/shares': ['/api/community/shares', '/api/community/shares?view=board', '/api/community/shares?q=' + encodeURIComponent(S.headNote)],
+    '/api/community/ranks': ['/api/community/ranks', '/api/community/ranks?kind=moments&span=week', '/api/community/ranks?kind=trees&span=today', '/api/community/ranks?kind=lovees&span=week'],
+    '/api/community/people': ['/api/community/people', '/api/community/people?limit=12'],
+    '/api/community/stats': ['/api/community/stats'], '/api/community/regions': ['/api/community/regions'],
+    '/api/community/me/favorites': ['/api/community/me/favorites'], '/api/community/me/follows': ['/api/community/me/follows'], '/api/community/me/profile': ['/api/community/me/profile'],
+    '/api/community/my-news': ['/api/community/my-news'], '/api/community/my-news/unread-count': ['/api/community/my-news/unread-count'],
+    '/api/community/me/ai-reactions': ['/api/community/me/ai-reactions'], '/api/community/me/sanction': ['/api/community/me/sanction'],
+    '/api/public/tag-moments': ['/api/public/tag-moments?tag=' + encodeURIComponent('노래: 공개노래')],
+    '/api/public/moments': ['/api/public/moments?limit=30', '/api/public/moments?limit=30&orientation=landscape', '/api/public/moments?limit=30&orientation=all', ...each('/api/public/moments?shareId={share}')],
+    '/api/public/moment-search': [{ method: 'POST', path: '/api/public/moment-search', body: { words: ['공개'] } }, ...[S.headNote, S.headTitle, S.memo, S.word].map((q) => ({ method: 'POST', path: '/api/public/moment-search', body: { words: [q] }, empty: true }))],
+    '/api/v5/plays': ['/api/v5/plays?scope=public'], '/api/v5/lovees': ['/api/v5/lovees'], '/api/v5/people': ['/api/v5/people?person=' + encodeURIComponent('공개 대상')],
+    '/api/v5/collects': ['/api/v5/collects'], '/api/v5/falls': ['/api/v5/falls'],
+    '/api/v5/tree-extras': each('/api/v5/tree-extras?shareId={share}'), '/api/v5/share-state': each('/api/v5/share-state?shareId={share}'),
+    '/api/v5/play-counts': ['/api/v5/play-counts'], '/api/v5/rooms': ['/api/v5/rooms'],
+    '/api/v5/discoveries': ['/api/v5/discoveries'], '/api/v5/discoveries/countries': ['/api/v5/discoveries/countries'],
+    '/api/v5/cups': ['/api/v5/cups'], '/api/v5/story-books': ['/api/v5/story-books'],
+    '/api/v5/country-consent': ['/api/v5/country-consent'], '/api/v5/match-prefs': ['/api/v5/match-prefs'],
+    TREE_VISIBILITY: 'own', TREE_DISCOVER: 'own',
+    PUBLIC_SHARE_ITEM: each('/api/public/shares/{share}'), PUBLIC_VISIT_ITEM: each('/api/public/visits/{share}'),
+    PUBLIC_PERSON_ITEM: ['/api/public/people/tester_a', '/api/public/people/tester_a/visit', '/api/public/people/tester_a/moments'],
+    COMMUNITY_SHARE_ACTION: each('/api/community/shares/{share}/stats').concat(each('/api/community/shares/{share}/comments')),
+    MOMENT_COMMUNITY: each('/api/community/shares/{share}/moments/{moment}').concat(each('/api/community/shares/{share}/moments/{moment}/comments')),
+    MOMENT_STATS_LIST: each('/api/community/shares/{share}/moments'), MOMENT_STAGE: each('/api/community/shares/{share}/moments/{moment}/stage'),
+    MOMENT_SAME: each('/api/community/shares/{share}/moments/{moment}/same-moment').concat(each('/api/community/shares/{share}/moments/{moment}/same-moment/trees')),
+    STAGE_DETAIL: ['/api/community/stages/' + stage, '/api/community/stages/popular'],
+    V5_DISCOVERY_ITEM: ['/api/v5/discoveries/' + discoveryId], V5_CUP_ITEM: ['/api/v5/cups/' + cupId], V5_STORY_ITEM: ['/api/v5/story-books/' + bookId],
+    '^\\/api\\/community\\/follows\\/[A-Za-z0-9_-]{3,20}$': ['/api/community/follows/tester_a'],
+    '/api/community/me/blocks': ['/api/community/me/blocks'], '/api/community/me/viewer-hides': ['/api/community/me/viewer-hides']
+  };
+};
+// 트리의 글을 읽어 내보내지 않는 길. 새 길을 여기에 적으려면 그 답에 회원의 글이 실리지 않는지 먼저 본다.
+const NOT_TREE_TEXT = [
+  // 쓰기 전용이거나 답에 번호·숫자만 있다
+  '/api/shares/preview', '/api/share-flow', '/api/usage/views', '/api/community/me/sanction/appeal', '/api/community/my-news/tree-counts', '/api/v5/tree-extras/import',
+  'SHARE_ITEM', 'SHARE_DISCOVERY', 'V5_CUP_PLAYS', 'V5_DISCOVERY_REACTIONS', 'V5_STORY_REPORT', 'COMMUNITY_COMMENT_ITEM', 'SCOPED_COMMENT_ITEM', 'COMMUNITY_COMMENT_RESTORE', 'SCOPED_COMMENT_RESTORE', 'STAGE_VOTE',
+  '^\\/api\\/community\\/comments\\/[A-Za-z0-9_-]{1,80}\\/block$', '^\\/api\\/community\\/people\\/[A-Za-z0-9_-]{3,20}\\/block$', '^\\/api\\/community\\/me\\/blocks\\/[^/]{1,64}$', '^\\/api\\/community\\/me\\/viewer-hides\\/(?:tree|moment|owner)\\/[^/]{1,300}$',
+  // 담기: 아래 담기 시험이 따로 본다
+  'VISIT_MOMENT_SAVE', 'VISIT_TREE_SAVE',
+  // 계정 · 로그인 · 파일 · 공지 · 의견 · 약관
+  '/api/account', '/api/subject', '/api/account/handle', '/api/account/delete', '/api/account/restore', '/api/agreement', '/api/auth/persona-key', '/api/auth/status', '/auth/login', '/auth/callback', '/auth/logout',
+  '/api/media', '/api/media/trash', 'MEDIA_ITEM', 'MEDIA_TRASH_ITEM', '/api/notices', '/api/notices/active', 'NOTICE_RECEIPT', '/api/feedback', '/api/ops-feedback/ingest', '/api/board', '/api/board/mine', '/api/board/journal/today', 'MY_POST_FOLLOWUP', 'MY_POST_FOLLOWUP_ITEM',
+  // 영상 정보만 읽는다
+  '/api/youtube/oembed', '/api/youtube/scene-candidates', '/api/youtube/playlist', '/api/youtube/search', '/api/youtube/playlist-export/status', '/api/youtube/playlist-export/start', '/api/youtube/playlist-export/exchange', '/api/youtube/playlist-export/run', '/api/youtube/playlist-export/cancel',
+  '/api/tiktok/oembed', '/api/vimeo/oembed', '/api/scout/draft', '/api/video-auto-tags', 'YOUTUBE_THUMB_ITEM',
+  // 도우미와 번역: 읽는 문서를 아래 도우미 시험이 따로 본다
+  '/api/ai-assist/ask', '/api/ai-assist/status', '/api/ai-assist/tree-tidy', '/api/ai-assist/tree-review', '/api/ai-assist/intro', '/api/ai-assist/import-sort', '/api/ai-assist/find', '/api/ai-assist/more-videos', '/api/text-translations', '/api/text-translations/status'
+];
+// 운영센터는 관리자만 읽는다. 같은 공개 사본(openRepo)을 쓴다.
+const ADMIN = /^(?:\/api\/admin\/|\/api\/community\/admin\/|ADMIN_|COMMUNITY_REPORT_ITEM$|\^\\\/api\\\/community\\\/admin\\\/)/;
+
+// 프록시 파일에서 넘기는 길을 모두 뽑는다: 적힌 주소와 정규식(이름이 있으면 이름).
+async function proxyRoutes() {
+  const src = (await readFile(ROOT + 'functions/_lib/proxy.js', 'utf8')).split('const LOOPBACK')[0], out = new Set(ALLOWED_PATHS.keys());
+  for (const [, name] of src.matchAll(/^const ([A-Z0-9_]+) = \/\^/gm)) out.add(name);
+  const body = src.replace(/^const [A-Z0-9_]+ = \/\^.*$/gm, '');
+  for (const [, re] of body.matchAll(/\/(\^\\\/(?:api|auth)\\\/.*?\$)\/\.test\(/g)) out.add(re);
+  for (const [, path] of body.matchAll(/path===?'(\/(?:api|auth)\/[^']+)'/g)) out.add(path);
+  return [...out];
+}
+
+async function seedCreations({ tree, ids, ask, plain }) {
+  const need = (got, ...ok) => { assert.ok(ok.includes(got.status), got.status + ' ' + got.text); return got.json; };
+  // 놀이: 내 순간의 한마디(메모에서 옮겨 간 글)를 실어 보내도 서버가 뺀다.
+  need(await ask('subject-a', '/api/v5/plays', { method: 'POST', body: { clientKey: 'play-key-3192', game: 'laugh', version: 1, treeId: tree.id, result: S.headNote, visibility: 'public', turns: [{ at: 0, choice: '참았다', note: S.headNote }, { at: 1, choice: '웃었다', note: '공개 한마디' }], say: S.headTitle } }), 200, 201);
+  const cup = need(await ask('subject-a', '/api/v5/cups', { method: 'POST', body: { title: '공개 월드컵', topic: '', field: 'all', visibility: 'public', candidates: ids.slice(0, 4).map((momentId) => ({ kind: 'moment', treeId: tree.id, momentId })) } }), 200, 201);
+  const found = need(await ask('subject-a', '/api/v5/discoveries', { method: 'POST', body: { source: 'moment', treeId: tree.id, momentId: ids[1], title: '공개 발견', subjectName: '', subjectType: 'etc', reason: '', visibility: 'public', targetCountry: '' } }), 200, 201);
+  // 이야기책: 메모를 고르지 않은 책
+  const book = need(await ask('subject-a', '/api/v5/story-books', { method: 'POST', body: { treeId: tree.id, memoIds: [] } }), 200, 201);
+  await ask('subject-b', '/api/community/follows/tester_a', { method: 'PUT' });
+  // 순위와 새 소식에 실리게 옮겨 간 글이 있는 순간에 마음과 댓글을 남긴다.
+  need(await ask('subject-b', '/api/community/shares/' + plain + '/moments/' + ids[1] + '/reaction', { method: 'PUT', body: { kind: 'heart' } }), 200, 204);
+  need(await ask('subject-b', '/api/community/shares/' + plain + '/moments/' + ids[1] + '/comments', { method: 'POST', body: { body: '공개 댓글' }, headers: { 'idempotency-key': 'comment-3192' } }), 200, 201);
+  return { cupId: cup.cup?.cupId || cup.cupId, discoveryId: found.discovery?.discoveryId || found.discovery?.id || found.discoveryId, bookId: book.book?.bookId || book.bookId, stage: 'youtube-' + VIDEO };
+}
+
+test('#3192 시험하는 길 목록이 프록시가 넘기는 길과 같다', async () => {
+  const known = new Set([...Object.keys(READS({ plain: 'p', video: 'v', memo: 'm', ids: ['1', '2'] })), ...NOT_TREE_TEXT]);
+  const routes = await proxyRoutes();
+  assert.ok(routes.length > 120, '길을 제대로 뽑았다: ' + routes.length);
+  assert.deepEqual(routes.filter((route) => !known.has(route) && !ADMIN.test(route)).sort(), [], '새 길이 생겼다. READS 에 부르는 주소를 적거나, 회원의 글이 실리지 않으면 NOT_TREE_TEXT 에 까닭과 함께 적는다');
+  assert.deepEqual([...known].filter((route) => !routes.includes(route)).sort(), [], '없어진 길');
+});
+
+test('#3192 비밀 글은 메모를 담은 링크의 열쇠로만 보인다: 손님 · 다른 회원 · 차단한 사람 · 메모 없는 링크', async (t) => {
+  const ctx = await setUp(t), { server, ask, memo, plain, video, key, tree } = ctx;
+  const made = await seedCreations(ctx), reads = READS({ ...ctx, ...made });
+  // 무대와 같은 순간 답은 SQL 이 만든다. 메모리 서버에는 없으므로 memo-link-3192-postgres 가 같은 비밀 글로 본다.
+  const sqlOnly = new Set(['MOMENT_STAGE', 'MOMENT_SAME', 'STAGE_DETAIL']);
+  let answered = 0; const opened = new Map();
+  for (const [who, label] of [[null, '손님'], ['subject-b', '다른 회원'], ['subject-c', '차단한 사람']]) {
+    for (const [route, list] of Object.entries(reads)) {
+      if (list === 'own' || sqlOnly.has(route)) continue;
+      for (const one of list) {
+        const { path, method = 'GET', body, empty } = typeof one === 'string' ? { path: one } : one;
+        for (const memoKey of ['', 'x'.repeat(43), key]) {
+          const got = await ask(who, path, { method, body, headers: memoKey ? { 'x-lt-memo-key': memoKey } : {} });
+          const right = route === '/api/v5/tree-extras' && path.endsWith(memo) && memoKey === key && who !== 'subject-c';
+          const say = [label, path, memoKey === key ? '맞는 열쇠' : memoKey ? '틀린 열쇠' : '열쇠 없음', got.status].join(' · ');
+          assert.ok(got.status < 500, say + ' ' + got.text.slice(0, 200));
+          assert.equal(got.text.includes(key), false, say + ': 열쇠는 주인에게만 준다');
+          if (right) { assert.deepEqual(found(got.text).sort(), [...LINK_ONLY, S.headNote, S.headTitle, S.headLong].sort(), say); assert.match(got.cache, /no-store/); }
+          else assert.deepEqual(found(got.text), [], say);
+          if (empty) assert.deepEqual([got.status, got.json.items], [200, []], say + ': 비밀 글로는 찾아지지 않는다');
+          if (got.status === 200 && who !== 'subject-c') { answered += 1; opened.set(route, (opened.get(route) || 0) + (/공개/.test(got.text) ? 1 : 0)); }
+        }
+      }
+    }
+  }
+  // 비어서 조용한 것이 아니라 심은 트리의 공개 글이 실제로 실린 답에서 본 것임을 확인한다.
+  for (const route of ['/api/community/shares', '/api/community/people', '/api/public/moments', '/api/public/moment-search', '/api/public/tag-moments', '/api/v5/plays', '/api/v5/cups', '/api/v5/discoveries', 'PUBLIC_SHARE_ITEM', 'PUBLIC_VISIT_ITEM', 'PUBLIC_PERSON_ITEM', 'V5_CUP_ITEM', 'V5_DISCOVERY_ITEM', 'V5_STORY_ITEM', 'MOMENT_COMMUNITY']) assert.ok(opened.get(route) > 0, route + ' 의 답에 심은 트리가 실렸다');
+  assert.ok(answered > 200, '답한 읽기 ' + answered);
+  // 순위의 답은 번호와 수뿐이다. 옮겨 간 글이 있는 순간이 실린 채로 보았는지 번호로 확인한다.
+  const rank = await ask(null, '/api/community/ranks');
+  assert.deepEqual(rank.json.items.map((item) => [item.shareId, item.momentId]), [[plain, ctx.ids[1]]], '메모를 담은 새 링크가 생겨도 대표 주소와 쌓인 마음은 그대로다');
+  assert.deepEqual((await ask('subject-a', '/api/community/me/public-trees')).json.trees.map((row) => row.shareId), [plain]);
+  assert.match((await ask(null, '/api/public/shares/' + plain)).text, /공개 한마디/, '가리지 않아야 할 한마디는 그대로 나온다');
+  // 차단한 사람은 맞는 열쇠가 있어도 볼 수 없다.
+  assert.equal((await ask('subject-c', '/api/v5/tree-extras?shareId=' + memo, { headers: { 'x-lt-memo-key': key } })).status, 404);
+  // 트리의 메모 공개는 켜지지 않았다. 주인의 한마디와 메모는 그대로다.
+  const own = await ask('subject-a', '/api/v5/tree-extras?treeId=' + tree.id);
+  assert.equal(own.json.extras.memoOpen, false);
+  assert.equal(own.json.extras.moments[ctx.ids[0]].memo, S.memo + '\n둘째 줄');
+  assert.equal((await ask('subject-a', '/api/workspace')).text.includes(S.headNote), true, '주인이 읽는 기록은 바꾸지 않는다');
+  // 둘러보기에 저장하는 요약도 같은 문서로 만든다.
+  const scan = readStoredDocument((await server.openRepo.load({ productId: P, subjectId: 'subject-a' })).doc);
+  for (const shareId of [plain, video, memo]) {
+    const row = await server.shareRepo.load({ productId: P, shareId });
+    assert.deepEqual(found(JSON.stringify([buildDiscoverSummary(scan, row, { view: 'board' }), buildDiscoverViews(scan, row)])), []);
+  }
+});
+
+test('#3192 링크 미리보기 카드와 도우미가 읽는 문서에도 비밀 글이 없다', async (t) => {
+  const { server, memo, plain, key, tree } = await setUp(t);
+  const onRequest = createTreePreview({ fetcher: (url, init) => { server.rateLimiter.hits.clear(); return fetch(url, init); } });
+  for (const [id, agent] of [[memo, 'kakaotalk-scrap/1.0'], [plain, 'Twitterbot/1.0']]) {
+    const res = await onRequest({ request: new Request('https://lovetree-4-0.pages.dev/t/' + id + '?v=51', { headers: { 'user-agent': agent } }), env: { LOVETREE_API_ORIGIN: server.origin } });
+    const html = await res.text();
+    assert.equal(res.status, 200); assert.match(html, /공개 트리/); assert.deepEqual(found(html), []); assert.equal(html.includes(key), false);
+  }
+  const access = createSocialAccess({ shareRepo: server.shareRepo, communityRepo: server.communityRepo, visibilityRepo: server.visibilityRepo, workspaceRepo: server.openRepo, productId: P });
+  for (const [viewer, id] of [['subject-b', memo], ['subject-b', plain], ['subject-a', tree.id]]) {
+    const got = await access.publicTreeForAssist(id, viewer).catch((error) => error);
+    assert.deepEqual(found(JSON.stringify(got)), [], viewer);
+  }
+  assert.deepEqual(found(JSON.stringify((await server.openRepo.load({ productId: P, subjectId: 'subject-a' })).doc)), [], '트리 정리 · 소개글이 읽는 내 문서');
+  // 운영 조립도 도우미와 남이 읽는 길에 감싼 저장소를 넘긴다.
+  const index = await readFile(ROOT + 'server/index.js', 'utf8');
+  const raw = [...index.matchAll(/(\w+)\(\{(?:(?!\}\);)[\s\S])*?workspaceRepo: ?repo\b/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(raw)].sort(), ['createV5ConsentService', 'createV5PlayService', 'createV5ShareStateService', 'createV5StoryBookService', 'createV5TreeExtrasService'], '감싸지 않은 저장소를 읽는 서비스');
+  assert.equal(/loadTrees: [^\n]*await repo\.load/.test(index), false);
+});
+
+test('#3192 받은 사람이 담아 가거나 다시 보내면 메모는 빠지고, 메모는 주인만 담을 수 있다', async (t) => {
+  const { server, ask, memo, key, ids, plain } = await setUp(t), head = { 'x-lt-memo-key': key };
+  const whole = await ask('subject-b', '/api/visits/' + memo + '/tree/save', { method: 'POST', body: { expectedSubject: 'subject-b', expectedRevision: 0, allowDuplicate: true }, headers: { ...head, 'idempotency-key': 'take-tree-3192' } });
+  assert.equal(whole.status, 200, whole.text);
+  const one = await ask('subject-b', '/api/visits/' + memo + '/moments/' + ids[1] + '/save', { method: 'POST', body: { expectedSubject: 'subject-b', expectedRevision: whole.json.revision, treeId: whole.json.treeId, allowDuplicate: true }, headers: { ...head, 'idempotency-key': 'take-one-3192' } });
+  assert.equal(one.status, 200, one.text);
+  const kept = await server.repo.load({ productId: P, subjectId: 'subject-b' });
+  assert.equal(kept.doc.trees.length, 1);
+  assert.deepEqual(found(JSON.stringify(kept.doc)), [], '담아 간 트리와 순간');
+  assert.equal((await ask('subject-b', '/api/v5/tree-extras?treeId=' + whole.json.treeId)).json.extras, null);
+  // 받은 사람 · 손님은 메모를 담거나 빼지 못한다.
+  for (const [who, status] of [['subject-b', 403], [null, 401]]) assert.equal((await ask(who, '/api/v5/share-state', { method: 'PUT', body: { shareId: plain, state: {}, memo: true }, headers: head })).status, status);
+  assert.equal((await ask('subject-a', '/api/v5/share-state', { method: 'PUT', body: { shareId: plain, state: {}, memo: 'yes' } })).status, 400);
+});
+
+test('#3192 내 링크 목록에서 메모를 담은 것을 알아보고, 거두면 바로 볼 수 없다. 다른 링크는 그대로다', async (t) => {
+  const { ask, memo, key, plain, video, tree, ids } = await setUp(t), head = { 'x-lt-memo-key': key }, read = (id) => ask(null, '/api/v5/tree-extras?shareId=' + id, { headers: head });
+  const list = (await ask('subject-a', '/api/shares')).json.shares;
+  assert.deepEqual(Object.fromEntries(list.map((row) => [row.id, row.withMemo === true])), { [plain]: false, [video]: false, [memo]: true });
+  assert.equal(JSON.stringify(list).includes(key), false);
+  assert.equal((await ask('subject-a', '/api/v5/share-state', { method: 'PUT', body: { shareId: video, state: {}, memo: true } })).status, 400, '영상만 링크에는 담지 못한다');
+  // 모양만 고쳐 저장해도, 다시 담아도 열쇠는 하나 그대로다.
+  for (const more of [{}, { memo: true }]) assert.equal((await ask('subject-a', '/api/v5/share-state', { method: 'PUT', body: { shareId: memo, state: { template: 'book' }, ...more } })).json.shareState.memoKey, key);
+  assert.equal((await ask('subject-a', '/api/v5/share-state?shareId=' + memo)).json.shareState.memoKey, key, '주인은 같은 주소를 다시 만들 수 있다');
+  // 메모를 고치면 링크에도 고친 글이 보인다.
+  await ask('subject-a', '/api/v5/tree-extras', { method: 'PUT', body: { treeId: tree.id, extras: { moments: { [ids[0]]: { memo: '고친 메모' } } } } });
+  const now = await read(memo);
+  assert.equal(now.json.extras.moments[ids[0]].memo, '고친 메모'); assert.deepEqual([now.json.extras.memoOpen, now.json.extras.linkMemo, now.json.extras.loose], [false, true, undefined]);
+  assert.equal((await ask('subject-a', '/api/shares/' + memo, { method: 'DELETE' })).status, 200);
+  const gone = await read(memo);
+  assert.equal(gone.status, 410); assert.deepEqual(found(gone.text), []); assert.match(gone.cache, /no-store/);
+  assert.equal((await read(plain)).status, 200);
+});
+
+test('#3192 메모에서 옮겨 간 글을 알아보는 규칙', () => {
+  const memo = '오늘 정말 좋았어. 내일도 또 보고 싶다\n둘째 줄이야';
+  for (const text of [memo, '오늘 정말 좋았어', '오늘  정말 좋았어.', '오늘 정말 좋았어. 내일도 또 보고 싶다', '오늘 정말 좋았어. 내일도 또 보고 …']) assert.equal(isMemoHead(text, memo), true, text);
+  for (const text of ['', '오늘', '정말 좋았어', '내일도 또 보고 싶다', '전혀 다른 한마디']) assert.equal(isMemoHead(text, memo), false, text);
+  assert.equal(isMemoHead('한마디', ''), false);
+});

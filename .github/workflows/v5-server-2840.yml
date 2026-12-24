@@ -21,6 +21,7 @@ on:
       - 'public/v41/i18n/**'
       - 'public/v41/local-date.js'
       - 'public/v41/local-date.mjs'
+      - 'public/v41/memo-heads.mjs'
       - 'public/v41/public-thumbnail.mjs'
       - 'public/v41/tags.mjs'
       - 'public/v41/theme-registry.js'

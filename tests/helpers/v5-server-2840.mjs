@@ -72,7 +72,7 @@ async function listenSafe(server) {
   throw new Error('no free port in safe range');
 }
 
-export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null } = {}) {
+export async function startV5Server({ root, loginAs = 'subject-a', handles = { 'subject-a': 'tester_a', 'subject-b': 'tester_b' }, moments = [], shares = {}, people = null, roles = {}, delay = null, fail = null, now = () => new Date(), oembed = null, agreement = null, realFeed = false } = {}) {
   const repo = createMemoryWorkspaceRepo();
   // #2884 ①: 5 놀이 기록(메모리 저장소) — 워크스페이스 트리를 지우면 그 트리의 판도 지운다(onCommit 훅).
   const playRepo = createMemoryV5PlaysRepo();
@@ -158,7 +158,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
   const storyService = createV5StoryBookService({ repo: storyRepo, workspaceRepo: repo, extrasRepo, communityRepo, productId: PRODUCT });
   const storyHandler = createV5StoryBookHandler({ authenticate, service: storyService, productId: PRODUCT, rateLimiter, allowedOrigins });
   const shareService = createShareService({ shareStateRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, discoverRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, handleRepo, playForShare: async (subjectId, treeId) => { try { const rows = await playRepo.list({ productId: PRODUCT, subjectId, treeId, limit: 1 }); return projectSharePlay(rows[0]); } catch { return null; } } });
-  const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter, storyBooksRepo: storyRepo });
+  const treeService = createCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId: PRODUCT, admin, makeId, handleRepo, followRepo, rateLimiter, storyBooksRepo: storyRepo, shareStateRepo, ...(realFeed ? { readVisit: (input) => shareService.readVisit(input.shareId, input.visitor) } : {}) });
   const momentService = createMomentCommunityService({ communityRepo, shareRepo, workspaceRepo: openRepo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, rateLimiter });
   // 내 소식 → 순간 → 트리 커뮤니티 순서의 처리기 사슬(운영 server/index.js 와 같은 차례).
   const newsService = createMyNewsService({ communityRepo, workspaceRepo: openRepo, productId: PRODUCT, shareRepo, handleRepo });
@@ -261,7 +261,8 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         res.write('event: complete\ndata: ' + JSON.stringify({ status: 'ok' }) + '\n\n');
         res.end(); return;
       }
-      if (path === '/api/public/moments') {
+      // #3192: realFeed 면 고정 자료 대신 운영과 같은 커뮤니티 처리기가 공개 순간·사람 목록에도 답한다.
+      if (path === '/api/public/moments' && !realFeed) {
         // 4.x 처럼 shareId 를 주면 그 공개 트리의 순간만 준다.
         const only = url.searchParams.get('shareId');
         const items = only ? moments.filter((m) => m.shareId === only) : moments.filter((m) => !m.feedHidden);
@@ -269,7 +270,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
         return send(res, 200, { items, total: items.length, groups: [] });
       }
       // #2828 사람 목록: 넘긴 고정 목록을 그대로 준다(null 이면 이 길이 없는 옛 서버처럼 404).
-      if (path === '/api/community/people') return people ? send(res, 200, { items: people, nextCursor: null, counts: { people: people.length } }) : send(res, 404, { error: { code: 'not_found' } });
+      if (path === '/api/community/people' && !realFeed) return people ? send(res, 200, { items: people, nextCursor: null, counts: { people: people.length } }) : send(res, 404, { error: { code: 'not_found' } });
       const share = /^\/api\/public\/shares\/([A-Za-z0-9_-]{20,64})$/.exec(path);
       if (share && shares[share[1]]) return send(res, 200, shares[share[1]]);
       // #3000 묶음 F: 화면에서 방금 만든 공유(POST /api/shares)도 4.1 공개 읽기와 같은 규칙으로 답한다 —
@@ -325,7 +326,7 @@ export async function startV5Server({ root, loginAs = 'subject-a', handles = { '
     communityRepo.seedShares(seeded);
     return { shareId: id, treeId, subjectId };
   };
-  return { origin, calls, assist, feedback, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
+  return { origin, openRepo, handleRepo, admin, calls, assist, feedback, rateLimiter, repo, playRepo, playService, shareService, extrasRepo, extrasService: v5TreeExtrasService, peopleRepo, peopleService,
     playCountRepo, playCountService, roomRepo, roomService, shareStateRepo, shareStateService,
     agreementsRepo, discoveriesRepo, discoveryService, consentsRepo, consentService, cupRepo, cupService, storyRepo,
     workspace, shareRepo, visibilityRepo, discoverRepo, communityRepo, followRepo, publish, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };

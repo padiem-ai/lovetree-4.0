@@ -12,7 +12,9 @@ export function isMemoHead(text, memo) {
   if (said === uncut(line)) return true;
   const sentence = /^.*?[.!?。！？]+(?=\s|$)/u.exec(line)?.[0] || '';
   if (sentence && uncut(sentence).replace(/[.!?。！？]+$/u, '') === said.replace(/[.!?。！？]+$/u, '')) return true;
-  return Array.from(said).length >= MEMO_HEAD_LENGTH && whole.startsWith(said);
+  // 말줄임표로 끝나면 잘라 옮긴 글이 분명하므로 짧아도 본다.
+  const cut = /(?:…|\.{3})$/.test(flat(text));
+  return Array.from(said).length >= (cut ? 4 : MEMO_HEAD_LENGTH) && whole.startsWith(said);
 }
 export const isAnyMemoHead = (text, memos) => (Array.isArray(memos) ? memos : []).some(memo => isMemoHead(text, memo));
 

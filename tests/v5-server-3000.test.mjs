@@ -75,10 +75,10 @@ test('#3000 축하 공유 상태: 주인만 쓰고 공개 읽기는 4.x 공개 �
   assert.equal(JSON.stringify(pub).includes('subject-a'), false);
   assert.equal((await (await get(a, shareId)).json()).owner, true);
   const updated = JSON.parse(JSON.stringify(await a.api.saveShareState(shareId, { form: 'star', n: 100, days: 30, bare: false, looks: { gauge: 'star', board: { words: ['남김'], ties: [] } } })));
-  assert.deepEqual([updated.form, updated.n, updated.days, updated.bare, updated.looks.board.words], ['star', 100, 30, false, ['남김']]);
+  assert.deepEqual([updated.form, updated.n, updated.days, updated.bare, updated.looks.board.words], ['star', 100, 30, false, []], '#3192 메모를 공개하지 않은 트리의 보드 글은 bare 를 꺼도 싣지 않는다');
   assert.equal(server.shareStateRepo.all().filter((r) => r.shareId === shareId).length, 1, '한 공유에 한 줄');
   const viaApi = JSON.parse(JSON.stringify(await guest.api.shareState(shareId)));
-  assert.deepEqual([viaApi.form, viaApi.looks.board.words], ['star', ['남김']]);
+  assert.deepEqual([viaApi.form, viaApi.looks.board.words], ['star', []]);
   assert.equal((await put(a, share2, full)).status, 200);
   // 크기·값 검사
   for (const [bad, code] of [[{ form: 'heart', n: 0, days: 1 }, 400], [{ form: 'heart', n: 1, days: 0 }, 400], [{ form: 'moon' }, 400], [{ n: 5 }, 400], [{ form: 'heart', n: 1, days: 1, template: 'BAD!' }, 400], [{ playData: [] }, 400], [{ looks: [] }, 400], [{ extra: 1 }, 400], [{ playData: { text: '가'.repeat(20001) } }, 413], [{ looks: { text: '가'.repeat(120001) } }, 413]]) {

@@ -46,6 +46,7 @@ function preferListedShare(seen,row){
  if(!seen)return true;
  const seenVideo=seen.mode==='video',rowVideo=row.mode==='video';
  if(seenVideo!==rowVideo)return !rowVideo;
+ if((seen.withMemo===true)!==(row.withMemo===true))return row.withMemo!==true;      // #3192: 메모를 담은 링크는 대표 주소로 고르지 않는다
  return String(row.createdAt||'')>String(seen.createdAt||'');
 }
 const isReactionKind=value=>typeof value==='string'&&REACTION_KINDS.includes(value);
@@ -213,7 +214,7 @@ async function attachStoryReports(repo,productId,rows){
  }
  return out;
 }
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null,storyBooksRepo=null,hasRealCustomers=false}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null,storyBooksRepo=null,shareStateRepo=null,hasRealCustomers=false}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -702,6 +703,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   items.sort((a,b)=>b.followers-a.followers||b.trees-a.trees||rankText(a.handle,b.handle));
   return {items:items.slice(0,RANK_LIMIT)};
  }
+ const memoShareIds=async subjectId=>typeof shareStateRepo?.memoShareIds==='function'?shareStateRepo.memoShareIds({productId,subjectId}):new Set();
  const service={
   rankTimings,
   // #3063 리모네 순간 찾기 — 공개 순간의 한마디·영상 제목·꼬리표·트리 이름에서 낱말을 찾는다.
@@ -729,8 +731,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   // 응답은 내 트리 id와 공개 주소뿐이다 — 제목·순간·다른 계정·나만 보기 트리는 넣지 않는다.
   // #3063: 그 주소가 영상만일 때만 mode 'video' 를 더한다. 메모 주소의 칸은 그대로다.
   async myPublicTrees(subjectId){
-   const newest=new Map();
-   for(const row of await shareRepo.list({productId,subjectId,activeOnly:true})){
+   const newest=new Map(),memoIds=await memoShareIds(subjectId);
+   for(const listed of await shareRepo.list({productId,subjectId,activeOnly:true})){
+    const row=memoIds.has(listed?.shareId)?{...listed,withMemo:true}:listed;
     if(row?.subjectId!==subjectId||row.status!=='active'||!SHARE_ID.test(String(row.shareId||''))||!ITEM_ID.test(String(row.treeId||'')))continue;
     const seen=newest.get(row.treeId);
     if(preferListedShare(seen,row))newest.set(row.treeId,row);
@@ -755,7 +758,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const newest=new Map();
    let rows=[];
    try{rows=await shareRepo.list({productId,subjectId,activeOnly:true});}catch{rows=[];}
-   for(const row of Array.isArray(rows)?rows:[]){
+   const memoIds=await memoShareIds(subjectId);
+   for(const listed of Array.isArray(rows)?rows:[]){
+    const row=memoIds.has(listed?.shareId)?{...listed,withMemo:true}:listed;
     if(row?.subjectId!==subjectId||row.status!=='active'||!SHARE_ID.test(String(row.shareId||''))||!ITEM_ID.test(String(row.treeId||'')))continue;
     const seen=newest.get(row.treeId);
     if(preferListedShare(seen,row))newest.set(row.treeId,row);

@@ -100,7 +100,7 @@ async function boot() {
     repo: extrasRepo, workspaceRepo, shareRepo, visibilityRepo, communityRepo, productId: PRODUCT
   });
   const shareState = createV5ShareStateService({
-    repo: createMemoryV5ShareStateRepo(), workspaceRepo, shareRepo, visibilityRepo, communityRepo, productId: PRODUCT
+    repo: createMemoryV5ShareStateRepo(), workspaceRepo, shareRepo, visibilityRepo, communityRepo, extrasRepo, productId: PRODUCT
   });
   const social = createSocialAccess({ shareRepo, communityRepo, visibilityRepo, workspaceRepo, productId: PRODUCT });
   const community = createCommunityService({
