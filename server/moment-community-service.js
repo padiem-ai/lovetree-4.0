@@ -36,11 +36,11 @@ function jsonBody(request){
 function clientKey(request){const value=String(request?.headers?.['idempotency-key']||'');if(!IDEMPOTENCY.test(value))throw new ApiError(400,'idempotency_key_required','안전한 중복 방지 키가 필요해요.');return value;}
 
 
-export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,handleRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null,opsNotify=null,autoModeration=null,aiReactionSettings=null}){
+export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,handleRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null,opsNotify=null,autoModeration=null,aiReactionSettings=null,openTrees=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
- const {publicTree,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId});
+ const {publicTree,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId,openTrees});
  // 순간 댓글 신고 저장 뒤 운영 알림(#2039). 신고한 사람의 종류로 대상층을 정하고, 뒤에서 보낸다.
  const notifyReportSaved=(subjectId,reportId)=>{if(!opsNotify||!reportId)return;void (async()=>{const audience=audienceForRole(admin?await admin.roleFor({productId,subjectId}):null);if(audience)await opsNotify.notify({kind:'report',audience,sourceId:'rp-'+reportId});})().catch(()=>{});};
  async function roleOf(subjectId){

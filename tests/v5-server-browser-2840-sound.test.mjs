@@ -172,26 +172,18 @@ test('#3181 안내 친구: 한 번 더 누르면 말이 사라지고, 끌어 옮
     await p.waitForFunction(() => !Guide51.on && !!document.querySelector('#limoBall.rest:not([hidden])'), null, { timeout: 12000 });
     // [같이 돌아다니기]: 구석의 친구로 돌아온다.
     await ball.click(); await card.waitFor(); assert.equal(await p.locator('.gdRest').textContent(), '같이 돌아다니기'); await p.locator('.gdRest').click(); await p.locator('#limoBall:not(.rest):not([hidden])').waitFor({ timeout: 6000 }); assert.equal(await p.evaluate(() => Limo51.resting()), false);
-    // 구석의 친구도 맨 아래로 끌면 쉰다. 넓은 화면은 아래 메뉴가 없어 바닥에서.
-    const c = await ball.boundingBox(); await p.mouse.move(c.x + 20, c.y + 20); await p.mouse.down(); await p.mouse.move(c.x - 60, H - 40, { steps: 5 }); await p.mouse.move(c.x - 60, H - 3, { steps: 3 }); await p.mouse.up(); await p.locator('#limoBall.rest').waitFor({ timeout: 6000 });
+    // 구석의 친구는 맨 아래로 끌어도 구석에 있다(#3213 디자인: 쉬는 것은 안내 친구의 단추로만).
+    const c = await ball.boundingBox(); await p.mouse.move(c.x + 20, c.y + 20); await p.mouse.down(); await p.mouse.move(c.x - 60, H - 40, { steps: 5 }); await p.mouse.move(c.x - 60, H - 3, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(600); assert.deepEqual(await ball.evaluate((e) => { const r = e.getBoundingClientRect(); return [e.classList.contains('rest'), Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom)]; }), [false, 12, width === 390 ? 74 : 16]);
     assert.deepEqual(dev.errors, []); await dev.ctx.close();
   }
 });
 
-test('#3181 처음 한 번의 짧은 안내: 세 줄까지만 말하고 [건너뛰기]로 닫으며 다시 나오지 않는다 · 390 나의 공간에서 친구가 [새 트리]를 덮지 않는다', SKIP(90000), async (t) => {
+test('#3181 처음 한 번의 짧은 안내: 세 줄까지만 말하고 [건너뛰기]로 닫으며 다시 나오지 않는다 · 나의 공간에서도 친구는 늘 같은 자리다(390)', SKIP(90000), async (t) => {
   const { server, browser } = await open(t), dev = await device(browser, server.origin, { width: 390 }), { p } = dev, key = await save(p, 'mind', MS(3));
   await p.evaluate(() => localStorage.setItem('lt72.guide51', '')); await up(dev, '/v51/tree?t=' + key); await p.locator('#guide:not([hidden])').waitFor({ timeout: 20000 });
   assert.match(await p.locator('#guide small').textContent(), /^1 \/ [123]$/); const quit = p.locator('.gdQuit'), r = await quit.boundingBox(); assert.equal(await quit.textContent(), '건너뛰기'); assert.ok(r.width >= 44 && r.height >= 44); assert.equal(await p.locator('.gdRest').isVisible(), false);
   await quit.click(); assert.equal(await p.evaluate(() => Guide51.on), false); await up(dev, '/v51/tree?t=' + key); await p.waitForTimeout(3600); assert.equal(await p.evaluate(() => Guide51.on), false);
-  for (const n of [1, 3]) {
-    for (let i = 1; i < n; i++) await save(p, 'mind', MS(2)); await up(dev, '/v51/space'); await p.waitForTimeout(1200);
-    const hit = await p.evaluate(async () => {
-      const out = [], page = document.getElementById('space'), ball = document.getElementById('limoBall');
-      for (let y = 0; y <= page.scrollHeight; y += 160) { page.scrollTop = y; scrollTo(0, y); await new Promise((f) => setTimeout(f, 620)); if (ball.hidden) continue; const a = ball.getBoundingClientRect(); for (const e of page.querySelectorAll('button,a')) { const b = e.getBoundingClientRect(); if (b.width && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) out.push(y + ' ' + (e.id || e.className)); } }
-      return out;
-    });
-    assert.deepEqual(hit, [], '트리 ' + n + '그루');
-  }
+  await up(dev, '/v51/space'); for (const y of [0, 300, 900]) { await p.evaluate((y) => { document.getElementById('space').scrollTop = y; scrollTo(0, y); }, y); await p.waitForTimeout(620); assert.deepEqual(await p.locator('#limoBall').evaluate((e) => { const r = e.getBoundingClientRect(); return [r.width, innerWidth - r.right, innerHeight - r.bottom].map(Math.round); }), [60, 10, 74], '스스로 비키지 않는다 ' + y); }
   assert.deepEqual(dev.errors, []);
 });
 

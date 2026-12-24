@@ -21,6 +21,8 @@ import { createV5PeopleRepo } from './db/v5-people-postgres.js';
 import { createV5PeopleService, createV5PeopleHandler } from './v5-people-service.js';
 import { createV5TreeExtrasRepo } from './db/v5-tree-extras-postgres.js';
 import { openWorkspaceRepo } from './memo-heads.js';
+import { createOpenTrees } from './public-trees.js';
+import { createCrowd, keepRoomForOwners } from './crowd.js';
 import { createV5TreeExtrasService, createV5TreeExtrasHandler } from './v5-tree-extras-service.js';
 import { createV5PlayCountsRepo } from './db/v5-play-counts-postgres.js';
 import { createV5RoomsRepo } from './db/v5-rooms-postgres.js';
@@ -158,6 +160,9 @@ const pool = await createPool(LOVETREE_DATABASE_URL, {
   query_timeout: SERVER_DB_QUERY_TIMEOUT_MS,
   statement_timeout: SERVER_DB_QUERY_TIMEOUT_MS
 });
+// #3135: 공개 읽기가 연결을 모두 차지하지 못하게 내 기록과 쓰기의 자리를 남긴다.
+keepRoomForOwners(pool);
+const admit = createCrowd();
 // 2026-11-30 공개 아이디(핸들) — 공유·커뮤니티 서비스가 공개 응답에 owner.handle 로 쓴다.
 const handleRepo = createHandleRepo(pool);
 const handleService = createHandleService({ repo: handleRepo, productId: LOVETREE_PRODUCT_ID });
@@ -167,6 +172,8 @@ const repo = createWorkspaceRepo(pool);
 const v5TreeExtrasRepo = createV5TreeExtrasRepo(pool);
 const v5ShareStateRepo = createV5ShareStateRepo(pool);
 const openRepo = openWorkspaceRepo(repo, v5TreeExtrasRepo);
+// #3135: 공개로 나가는 트리 한 벌. 기록이나 메모가 바뀐 사람만 다시 읽고, 볼 수 있는지는 쓰는 쪽이 매번 확인한다.
+const openTrees = createOpenTrees({ workspaceRepo: openRepo, productId: LOVETREE_PRODUCT_ID });
 const rateLimitStore = createRateLimitRepo(pool, { productId: LOVETREE_PRODUCT_ID });
 const rateLimiter = createRateLimiter({ store: rateLimitStore });
 // #1813 새 트리는 나만 보기: 공유 행과 공개 행이 있어야 트리가 보인다. 저장 성공 뒤 같은 훅에서 공유 행의 순간 수만 맞춘다(자동 공유 행은 만들지 않는다).
@@ -223,7 +230,7 @@ const v5PeopleService = createV5PeopleService({
 });
 // #3000 묶음 C: 5 전용 트리 값 표(lovetree_v5_tree_extras). 읽기는 4.x 공개 규칙, 쓰기는 주인만.
 const v5TreeExtrasService = createV5TreeExtrasService({
-  repo: v5TreeExtrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, shareStateRepo: v5ShareStateRepo, productId: LOVETREE_PRODUCT_ID,
+  repo: v5TreeExtrasRepo, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo, shareStateRepo: v5ShareStateRepo, productId: LOVETREE_PRODUCT_ID, openTrees,
   onMemoHeads: async ({ subjectId, treeId }) => {
     try { await discoverProjection.refreshSubject({ productId: LOVETREE_PRODUCT_ID, subjectId, treeId }); }
     catch { console.warn('[lovetree-discover] 공개 트리 요약 갱신 실패'); }
@@ -294,6 +301,7 @@ const autoModeration = createAutoModerator({
   onUsage: recordUsage
 });
 const shareService = createShareService({
+  openTrees,
   shareStateRepo: v5ShareStateRepo,
   visitCounts,
   aiReactionSettings,
@@ -419,7 +427,8 @@ const shareFlowHandler = createShareFlowHandler({
   }),
   productId: LOVETREE_PRODUCT_ID,
   clientIpTrusted: proxyProofTrusted,
-  admin
+  admin,
+  answerFirst: true
 });
 const storageHandler = createApiHandler({
   authenticate: guardedAuthenticate,
@@ -462,6 +471,7 @@ const opsNotify = createOpsNotifier();
 const checkAccountEmail = createAccountEmailMonitor({ repo: accountSeenRepo, productId: LOVETREE_PRODUCT_ID, notifier: opsNotify });
 // #1316: 장면 후보(팬 장면)도 둘러보기와 같은 공개 판정을 쓰도록 커뮤니티 서비스 한 벌을 이름으로 둔다.
 const communityService = createCommunityService({
+  openTrees,
   rateLimiter, communityRepo, aiReactionSettings, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
   sameMomentRepo: createSameMomentRepo(pool),
   shareRepo, workspaceRepo: openRepo, visibilityRepo, stageIndex,
@@ -479,7 +489,7 @@ const communityHandler = createMyNewsHandler({
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,
   service: createMomentCommunityService({
-   rateLimiter, communityRepo, aiReactionSettings, handleRepo,
+   rateLimiter, communityRepo, aiReactionSettings, handleRepo, openTrees,
    shareRepo, workspaceRepo: openRepo, visibilityRepo,
    productId: LOVETREE_PRODUCT_ID, admin, opsNotify, autoModeration
   }),
@@ -764,7 +774,7 @@ const proxyProtectedRequestHandler = async (request) => {
   if (proof.reason === 'mismatch') recordProxyProofMismatch(request, LOVETREE_PROXY_SECRET);
   if (!proof.ok && request.path === OPS_INGEST_PATH) return {status:proof.reason==='unavailable'?503:401,body:{error:{code:'proxy_proof_required',message:'운영센터 요청을 확인할 수 없어요.'}}};
   if (!proof.ok) return { status: 403, body: { error: { code: 'proxy_proof_required', message: '요청 출처를 확인할 수 없어요.' } } };
-  return handlers[handlerForPath(request.path)](request);
+  return admit(request, handlers[handlerForPath(request.path)]);
 };
 const requestHandler = withLocalHealthz(proxyProtectedRequestHandler, { query: statement => pool.query(statement) });
 
@@ -794,6 +804,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     await nodeHandler.closeAfterResponse();
     await workspaceAfterCommit.waitForIdle();
     await closed;
+    await shareFlowHandler.waitForIdle();
     await stopMediaTrashCleanup?.();
     await pool.end();
   }
@@ -804,6 +815,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     // 서버를 다시 띄울 때도 남은 줄을 한 번 확인한다.
     void feedbackOutboxDispatcher.drain();
     if (opsNotify.enabled) checkMail();
+    void communityService.warmUp().catch(() => console.warn('[lovetree-community] 공개 트리를 미리 읽지 못했어요. 처음 물을 때 읽어요.'));
     console.log(`lovetree storage api ${host}:${port}`);
   });
 }

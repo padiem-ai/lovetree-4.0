@@ -26,5 +26,18 @@ export function openWorkspaceRepo(repo, extrasRepo) {
     ]);
     return new Map([...docs].map(([subjectId, stored]) => [subjectId, hide(stored, memos.get(subjectId))]));
   };
+  // #3135: 표식에는 메모의 표식을 함께 넣는다. 메모 쪽 표식을 읽을 수 없는 저장소면 표식을 쓰지 않게 비운다.
+  const marked = typeof repo.publicMarks === 'function' && typeof repo.loadMarked === 'function' && typeof extrasRepo.memoMarks === 'function';
+  const join = (mark, memo) => mark + '/' + (memo || '');
+  open.publicMarks = marked ? async input => {
+    const [marks, memos] = await Promise.all([repo.publicMarks(input), extrasRepo.memoMarks(input)]);
+    return new Map([...marks].map(([subjectId, mark]) => [subjectId, join(mark, memos.get(subjectId))]));
+  } : undefined;
+  // 메모의 표식을 메모보다 먼저 읽는다. 그사이 메모가 바뀌면 옛 표식으로 남아 다음 물음이 다시 읽는다.
+  open.loadMarked = marked ? async input => {
+    const memoMarks = await extrasRepo.memoMarks(input);
+    const [docs, memos] = await Promise.all([repo.loadMarked(input), extrasRepo.closedMemos(input)]);
+    return new Map([...docs].map(([subjectId, stored]) => [subjectId, { doc: hide(stored, memos.get(subjectId)).doc, mark: join(stored.mark, memoMarks.get(subjectId)) }]));
+  } : undefined;
   return open;
 }

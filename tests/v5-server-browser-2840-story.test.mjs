@@ -7,7 +7,8 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
 import { onRequest } from '../functions/index.js';
-import { startV5Server, SITE, ROOT, REQUIRE, page, device, LANGS5, langPage, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, ROOT, REQUIRE, page, device, LANGS5, langPage, saveTree, launchV5BrowserWithYouTubeFake, bookmarkFile, bringAudit, bringId, bringPage, span, serverTrees } from './helpers/v5-server-2840.mjs';
+import { audit } from './helpers/v5-aihub-3184.mjs';
 
 let chromium, skip = false;
 try {
@@ -35,7 +36,7 @@ test('#3063 5.1 이야기: 390·1366 에서 열리고 콘솔 오류가 없다', 
 
 // ================= #3063 묶음 ㅁ: 러브트리 5.1 AI에게 묻기 (/v51/ask.js) =================
 // 도우미 답은 시험 대역(tests/helpers/v5-server-2840.mjs 의 assist)이 흉내 낸다 — 진짜 모델을 부르지 않는다.
-test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·다시 묻기·끊김·한도·꺼짐·손님·닫았다 열어도 남음·한글 조합 Enter·연달아 눌러도 한 번·이름 [적용] 전 저장 없음·되돌리기·글자로만·여섯 말 390/1366 넘침 0·누름 칸 44px·자판 올라올 때 입력칸 보임·키보드 초점·콘솔 오류 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·끊김·다시 묻기·한도·꺼짐·손님·닫았다 열어도 남음·한글 조합 Enter·연달아 눌러도 한 번·이름 [적용] 전 저장 없음·되돌리기·글자로만·여섯 말 390/1366 넘침 0·누름 칸 44px·자판 올라올 때 입력칸 보임·키보드 초점·콘솔 오류 0', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
   const browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
@@ -50,15 +51,17 @@ test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·다시 묻기·끊�
   await p.waitForTimeout(300);
   const logText = () => p.locator('#askLog').innerText();
   const askedCount = () => server.calls.filter((c) => c.path === '/api/ai-assist/ask').length;
-  const lastErr = () => p.locator('#askLog .akErr p').last().textContent();
+  const lastSaid = () => p.locator('#askLog .akTurn.assistant').last();      // #3213 못 한 답도 대화의 한 줄이고 그 아래에 [다시 묻기]가 있다
+  const idle = (n) => p.waitForFunction((n) => document.querySelectorAll('#askLog .akTurn.assistant').length === n && document.getElementById('askSend').ariaLabel === '보내기' && !document.querySelector('#askLog .crLine.on,#askLog .akDots'), n, { timeout: 8000 }), turns = () => p.locator('#askLog .akTurn.assistant').count();
+  const backBtn = p.locator('#askLog button', { hasText: '아까 대화 이어서' });
   const titleNow = async () => (await server.workspace('subject-a'))?.doc?.trees?.find((x) => x.id === key)?.title;
 
   // 1) 여는 함수 하나(openAsk)로 열고, 답이 오는 대로 흘러나오며, HTML 로 넣지 않는다.
   band({ chunks: ['첫째 문장. ', '<b>굵게</b><img src=x onerror=window.__askXss=1> ', '**진한 말** ', '둘째 문장.'], gap: 320 });
   await p.evaluate(() => openAsk());
   await p.locator('#askBox:not([hidden])').waitFor({ timeout: 5000 });
-  await p.locator('#askLog .hub').waitFor({ timeout: 5000 });
-  assert.match(await p.locator('#askNote').textContent(), /답은 AI가 하고, 틀릴 수 있어요/, '쓰기 전에 AI 가 답한다는 것과 틀릴 수 있다는 것을 적는다');
+  await p.locator('#askLog .hub').waitFor({ timeout: 5000 }); await p.waitForFunction(() => Ask51.engine);
+  assert.match(await p.locator('#askNote').textContent(), /AI가 틀릴 수 있어요/, '쓰기 전에 틀릴 수 있다는 것을 적는다');
   // #3184: 읽고 써야 하는 부탁만 AI 로 간다. 그 밖의 말은 순간 찾기로 간다(aihub 시험이 본다).
   await p.locator('#askInput').fill('이 트리 설명해 줘');
   const n0 = askedCount();
@@ -86,25 +89,12 @@ test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·다시 묻기·끊�
   assert.deepEqual(Object.keys(A.asked.at(-1).body).sort(), ['history', 'locale', 'question'], '스위치가 없으면 질문과 이 창의 대화만 보낸다');
   assert.equal(A.asked.at(-1).locale, 'ko');
 
-  // 2) 멈춤: 받은 데까지 남기고 더 오지 않는다. 다시 묻기로 같은 질문을 다시 보낸다.
-  band({ chunks: ['하나 ', '둘 ', '셋 ', '넷'], gap: 500 });
-  await p.locator('#askInput').fill('멈춰 볼 글 써 줘');
-  await p.locator('#askSend').click();
+  // 2) 멈춤: 받은 데까지 남기고 더 오지 않는다. #3213 디자인대로 보내기 단추가 답이 오는 동안 멈추기 단추가 된다.
+  await idle(1); band({ chunks: ['하나 ', '둘 ', '셋 ', '넷'], gap: 500 });
+  await p.locator('#askInput').fill('멈춰 볼 글 써 줘'); await p.locator('#askSend').click();
   await p.waitForFunction(() => [...document.querySelectorAll('#askLog .akTurn.assistant')].at(-1)?.textContent.includes('하나'), null, { timeout: 6000 });
-  assert.equal(await p.locator('#askStop').isVisible(), true, '답이 오는 동안 멈춤 단추가 보인다');
-  assert.equal(await p.locator('#askSend').isDisabled(), true, '답이 오는 동안 보내기 단추는 꺼진다');
-  await p.locator('#askStop').click();
-  await p.waitForFunction(() => document.querySelectorAll('#askLog .akMeta').length === 1, null, { timeout: 6000 });
-  const stopped = await logText();
-  assert.ok(stopped.includes('여기서 멈췄어요.'), '멈춤 안내');
-  assert.ok(stopped.includes('하나'), '받은 데까지 남는다');
-  await p.waitForTimeout(900);
-  assert.equal((await logText()).includes('넷'), false, '멈춘 뒤에는 더 오지 않는다');
-  band({ chunks: ['다시 답했어요.'], gap: 10 });
-  await p.locator('#askLog .akAgain').click();
-  await p.waitForFunction(() => document.getElementById('askLog').textContent.includes('다시 답했어요.'), null, { timeout: 8000 });
-  assert.equal(await p.locator('#askLog .akMeta').count(), 0, '다시 물어 성공하면 멈춤 표시가 사라진다');
-  assert.equal(A.asked.at(-1).question, '멈춰 볼 글 써 줘', '다시 묻기는 같은 질문을 보낸다');
+  assert.equal(await p.locator('#askSend').getAttribute('aria-label'), '멈추기'); await p.locator('#askSend').click(); await idle(2);
+  assert.match(await lastSaid().innerText(), /하나/, '받은 데까지 남는다'); await p.waitForTimeout(1200); assert.equal((await logText()).includes('넷'), false, '멈춘 뒤에는 더 오지 않는다');
 
   // 3) 한글을 조합하는 중의 Enter 로는 보내지 않는다. Shift+Enter 는 줄바꿈.
   band({ chunks: ['조합'], gap: 10 });
@@ -124,51 +114,35 @@ test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·다시 묻기·끊�
   await p.waitForTimeout(200);
   assert.equal(askedCount(), n1, 'Shift+Enter 는 줄바꿈');
 
-  // 4) 연달아 눌러도 한 번만 보낸다.
+  // 4) Enter 를 연달아 눌러도 한 번만 보낸다.
   band({ chunks: ['한 번만'], gap: 150 });
   await p.locator('#askInput').fill('한 번만 글 써 줘');
   const n2 = askedCount();
-  await p.evaluate(() => { const f = document.getElementById('askForm'); f.requestSubmit(); f.requestSubmit(); document.getElementById('askSend').click(); });
-  await p.waitForFunction(() => document.getElementById('askLog').textContent.includes('한 번만'), null, { timeout: 8000 });
-  await p.waitForTimeout(400);
+  await p.evaluate(() => { const go = () => document.getElementById('askInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); go(); go(); go(); });
+  await idle(3); await p.waitForTimeout(300);
   assert.equal(askedCount(), n2 + 1, '연달아 눌러도 한 번만 보낸다');
 
-  // 5) 끊김: 받은 글이 있어도 보낸 말은 지워지지 않고 입력 칸으로 돌아오며, 쉬운 말로 알린다.
-  band({ mode: 'cut', chunks: ['끊기기 전'], gap: 20 });
-  await p.locator('#askInput').fill('끊김 설명해 줘');
-  await p.locator('#askSend').click();
-  await p.locator('#askLog .akErr p').waitFor({ timeout: 8000 });
-  assert.equal(await lastErr(), '연결이 끊겼어요. 다시 물어봐 주세요.');
-  assert.equal(await p.locator('#askInput').inputValue(), '끊김 설명해 줘', '쓴 글은 지워지지 않는다');
+  // 5) 끊김 · 하루 한도: 물음은 대화에 남고, 쉬운 말로 알리고, [다시 묻기]로 같은 물음을 다시 보낸다.
+  for (const [mode, q, want] of [['cut', '끊김 글 써 줘', /답을 가져오지 못했어요/], ['limited', '한도 글 써 줘', /지금은 질문이 많아요/]]) {
+    const at = await turns(); band({ mode, chunks: ['끊기기 전'], gap: 20 });
+    await p.locator('#askInput').fill(q); await p.locator('#askSend').click(); await idle(at + 1);
+    assert.match(await lastSaid().innerText(), want); assert.equal(await p.locator('#askLog .akTurn.user').last().innerText(), q, '물음은 남는다');
+    band({ chunks: [mode + ' 뒤 답'], gap: 10 }); await lastSaid().locator('.akActs button', { hasText: '다시 묻기' }).click();
+    await p.waitForFunction((x) => document.getElementById('askLog').textContent.includes(x), mode + ' 뒤 답', { timeout: 8000 }); await idle(at + 1);
+    assert.equal(want.test(await logText()), false, '다시 물어 성공하면 안내가 사라진다'); assert.equal(A.asked.at(-1).question, q, '다시 묻기는 같은 물음을 보낸다');
+  }
 
-  // 6) 하루 한도: 쉽게 알리고 쓴 글은 남긴다. 한도가 풀리면 [다시 묻기]로 같은 질문을 다시 보낸다.
-  band({ mode: 'limited' });
-  await p.locator('#askInput').fill('한도 설명해 줘');
-  await p.locator('#askSend').click();
-  await p.waitForFunction(() => document.querySelectorAll('#askLog .akErr p').length === 2, null, { timeout: 8000 });
-  assert.equal(await lastErr(), '오늘은 여기까지 물어볼 수 있어요. 내일 다시 물어봐 주세요.');
-  assert.equal(await p.locator('#askInput').inputValue(), '한도 설명해 줘', '한도여도 쓴 글은 지워지지 않는다');
-  band({ chunks: ['한도 뒤 답'], gap: 10 });
-  await p.locator('#askLog .akAgain').last().click();
-  await p.waitForFunction(() => document.getElementById('askLog').textContent.includes('한도 뒤 답'), null, { timeout: 8000 });
-  assert.equal(await p.locator('#askInput').inputValue(), '', '보낸 뒤에는 입력 칸이 빈다');
-  assert.equal((await p.locator('#askLog .akErr p').allTextContents()).includes('오늘은 여기까지 물어볼 수 있어요. 내일 다시 물어봐 주세요.'), false, '다시 물어 성공하면 한도 안내가 사라진다');
-
-  // 7) 도우미가 꺼짐: 다시 열 때 상태를 읽어 아래 안내에 쉽게 적고, 보낼 때는 대화 길을 부르지 않는다.
+  // 7) 도우미가 꺼짐: 다시 열 때 상태를 읽어 아래 한 줄에 적고, 보낼 때는 대화 길을 부르지 않는다.
   band({ enabled: false });
   await p.locator('#askClose').click();
   assert.equal(await p.locator('#askBox').isHidden(), true, '닫기 단추로 닫는다');
   await p.evaluate(() => { document.getElementById('seeShape').focus(); window.openAsk(); });
   await p.locator('#askBox:not([hidden])').waitFor({ timeout: 5000 });
-  await p.waitForFunction(() => document.getElementById('askNote').textContent.includes('설명하거나 써 주는 AI는 지금 쓸 수 없어요'), null, { timeout: 6000 });
-  await p.locator('.hbHere [data-k=back]').click();
-  assert.ok((await logText()).includes('한도 뒤 답'), '닫았다 열면 첫 화면이고, 이번 대화는 [아까 대화 이어서] 로 돌아간다');
-  const n3 = askedCount();
-  await p.locator('#askInput').fill('꺼짐 설명해 줘');
-  await p.locator('#askSend').click();
-  await p.waitForFunction(() => document.querySelectorAll('#askLog .akErr p').length === 2, null, { timeout: 8000 });
-  assert.equal(await lastErr(), '지금은 AI에게 묻기를 쓸 수 없어요. 잠시 뒤에 다시 물어봐 주세요.');
-  assert.equal(await p.locator('#askInput').inputValue(), '꺼짐 설명해 줘', '꺼져 있어도 쓴 글은 지워지지 않는다');
+  await p.waitForFunction(() => document.getElementById('askNote').textContent.includes('러브트리에 담긴 순간에서 바로 찾아요'), null, { timeout: 6000 });
+  await backBtn.click();
+  assert.ok((await logText()).includes('limited 뒤 답'), '닫았다 열면 첫 화면이고, 이번 대화는 [아까 대화 이어서] 로 돌아간다');
+  const n3 = askedCount(), t3 = await turns();
+  await p.locator('#askInput').fill('꺼짐 글 써 줘'); await p.locator('#askSend').click(); await idle(t3 + 1);
   assert.equal(askedCount(), n3, '꺼져 있으면 대화 길(/api/ai-assist/ask)을 부르지 않는다');
   assert.equal(/assist_off|\b503\b|\b429\b|gpt|claude|openai/i.test(await logText() + await p.locator('#askNote').textContent()), false, '오류 번호나 모델·회사 이름은 화면에 보이지 않는다');
 
@@ -186,18 +160,15 @@ test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·다시 묻기·끊�
   band({ chunks: ['여상이의 ', '봄날'], gap: 10 });
   await p.evaluate(() => openAsk());
   await p.locator('#askBox:not([hidden])').waitFor({ timeout: 5000 });
-  await p.locator('.hbHere [data-k=back]').click(); await p.locator('#askNew').click();
-  const n4 = askedCount();
-  await p.locator('#askLog .akChip[data-chip=name]').click();
-  const shown = await p.locator('#askLog .akReady blockquote').textContent();
-  assert.match(shown, /트리 이름: 물어보기 트리 · 순간 \d+개/, '보낼 글을 먼저 보여 준다');
-  await p.locator('#askLog .akReady .akNo').click();
-  await p.locator('#askLog .akChip[data-chip=name]').click();
+  await p.waitForFunction(() => Ask51.engine); const n4 = askedCount();
+  await p.locator('#askInput').fill('이 트리 이름 지어 줘'); await p.locator('#askSend').click();      // #3213 디자인에 없는 칩 대신 말로 부탁한다
+  await p.locator('#askLog .akActs button', { hasText: '보내기' }).waitFor();
+  const shown = (await lastSaid().innerText()); assert.match(shown, /트리 이름: 물어보기 트리 · 순간 \d+개/, '보낼 글을 먼저 보여 준다');
   assert.equal(askedCount(), n4, '보여 주기만 하고 아직 보내지 않는다');
-  await p.locator('#askLog .akReady .akYes').click();
+  await p.locator('#askLog .akActs button', { hasText: '보내기' }).click();
   await p.locator('#askLog .akOffer b').waitFor({ timeout: 8000 });
   assert.equal(await p.locator('#askLog .akOffer b').textContent(), '여상이의 봄날');
-  assert.equal(A.asked.at(-1).question, shown, '보여 준 글 그대로만 보낸다');
+  for (const line of A.asked.at(-1).question.split('\n').filter(Boolean)) assert.ok(shown.includes(line), '보여 준 글 그대로만 보낸다: ' + line);
   assert.deepEqual(Object.keys(A.asked.at(-1).body).sort(), ['history', 'locale', 'question']);
   assert.equal(await titleNow(), '물어보기 트리', '적용 전에는 저장하지 않는다');
   assert.equal(await p.locator('#treeName').textContent(), '물어보기 트리', '적용 전에는 화면 이름도 그대로');
@@ -205,11 +176,7 @@ test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·다시 묻기·끊�
   assert.notEqual((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: key }))?.visibility, 'public', '저절로 공개하지 않는다');
   // 누름 칸 44px · 넘침 0 (제안 카드가 열린 1366)
   await p.mouse.move(0, 0);
-  const hits = await p.evaluate(auditHitOwners, { within: '#askBox' });
-  assert.ok(hits.count >= 6, '1366 묻기 창 누름 칸 수 ' + hits.count);
-  assert.ok(hits.overflowX <= 0, '1366 묻기 창 가로 넘침 ' + hits.overflowX);
-  assert.deepEqual(hits.small, [], '1366 묻기 창 누름 칸 44px');
-  assert.deepEqual(hits.misses, [], '1366 묻기 창 누름 칸을 가리는 것 0');
+  await audit(p, '이름 제안');
   await p.locator('#askLog .akOffer .akYes').click();
   await p.waitForFunction(() => document.getElementById('treeName').textContent === '여상이의 봄날', null, { timeout: 8000 });
   assert.equal(await titleNow(), '여상이의 봄날', '적용을 누르면 그때 저장한다');
@@ -237,11 +204,7 @@ test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·다시 묻기·끊�
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForTimeout(200);
   await p.mouse.move(0, 0);
-  const hits390 = await p.evaluate(auditHitOwners, { within: '#askBox' });
-  assert.ok(hits390.count >= 6, '390 묻기 창 누름 칸 수 ' + hits390.count);
-  assert.ok(hits390.overflowX <= 0, '390 묻기 창 가로 넘침 ' + hits390.overflowX);
-  assert.deepEqual(hits390.small, [], '390 묻기 창 누름 칸 44px');
-  assert.deepEqual(hits390.misses, [], '390 묻기 창 누름 칸을 가리는 것 0');
+  await audit(p, '휴대폰');
   // 일부러 만든 한도(429)·꺼짐(503) 응답은 브라우저가 'Failed to load resource' 한 줄로 적는다 — 그 줄 말고는 오류 0.
   const realErrors = dev.errors.filter((e) => !/Failed to load resource: the server responded with a status of (429|503)/.test(e));
   assert.deepEqual(realErrors, [], '1366·390 묻기 창: 화면·콘솔 오류 0');
@@ -277,14 +240,14 @@ test('#3063 Mㅁ 5.1 AI에게 묻기: 흘러나옴·멈춤·다시 묻기·끊�
 
   // 12) 손님: 창은 열려 순간 찾기와 첫 화면을 쓰고, 읽고 써야 하는 부탁은 로그인 창으로. 도우미 길은 부르지 않는다.
   const g = await page(browser, server.origin, { width: 390 });
-  const gCalls = []; g.p.on('request', (r) => { if (r.url().includes('/api/ai-assist/')) gCalls.push(r.url()); });
+  const gCalls = []; g.p.on('request', (r) => { if (r.url().includes('/api/ai-assist/ask')) gCalls.push(r.url()); });
   await g.go('/v51/');
   await g.p.waitForFunction(() => typeof openAsk === 'function' && typeof Store === 'object', null, { timeout: 20000 });
   await g.p.evaluate(() => openAsk());
-  await g.p.locator('#askLog .hub').waitFor({ timeout: 10000 });
+  await g.p.locator('#askLog .hub').waitFor({ timeout: 10000 }); await g.p.waitForFunction(() => Ask51.engine);
   await g.p.locator('#askInput').fill('이 장면 설명해 줘'); await g.p.locator('#askInput').press('Enter');
   await g.p.locator('#join[open]').waitFor({ timeout: 10000 });
-  assert.deepEqual(gCalls, [], '손님은 도우미 길을 부르지 않는다');
+  assert.deepEqual(gCalls, [], '손님은 묻는 길을 부르지 않는다');
   assert.deepEqual(g.errors, []);
   await g.ctx.close();
 });
@@ -300,34 +263,33 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   const key = await saveTree(dev, { name: '공개할 트리', memo: '메모-비밀' });
   const up = (q, nick) => q.waitForFunction((nick) => typeof openAsk === 'function' && typeof Store === 'object' && Store.nick === nick && !!document.getElementById('aiGo'), nick, { timeout: 20000 });
   const open = async (q) => { await q.locator('#aiGo').click(); await q.locator('#askBox:not([hidden])').waitFor({ timeout: 5000 }); };
-  const ask = async (q, text) => { const n = asked(); await q.locator('#askInput').fill(text + ' 설명해 줘'); await q.locator('#askSend').click(); await q.waitForFunction(() => document.getElementById('askStop').hidden && !document.querySelector('#askLog .akDots'), null, { timeout: 9000 }); assert.equal(asked(), n + 1, text + ': 한 번 보낸다'); };
+  const ask = async (q, text) => { const n = asked(), m = await q.locator('#askLog .akTurn.assistant').count(); await q.locator('#askInput').fill(text + ' 글 써 줘'); await q.locator('#askSend').click(); await q.waitForFunction((m) => document.querySelectorAll('#askLog .akTurn.assistant').length > m && document.getElementById('askSend').ariaLabel === '보내기' && !document.querySelector('#askLog .crLine.on,#askLog .akDots'), m, { timeout: 9000 }); assert.equal(asked(), n + 1, text + ': 한 번 보낸다'); };
   // 묻기 창 어디에도(화면·입력 칸·저장소) 그 글이 없다
   const left = (q, word) => q.evaluate((word) => [document.getElementById('askBox').textContent, document.getElementById('askInput').value, JSON.stringify({ ...sessionStorage })].map((s) => s.includes(word)), word);
   const NONE = [false, false, false], login = (as) => dev.go('/auth/login?next=%2Fv51%2F&as=' + as);
-  const cleared = (q, tag) => q.waitForFunction(() => document.getElementById('askBox').hidden && !document.querySelector('#askLog .akTurn,.hbHere [data-k=back]') && !document.getElementById('askInput').value && !sessionStorage.getItem('ask51.chat.v1'), null, { timeout: 6000 }).catch(() => assert.fail(tag + ': 대화가 남아 있다'));
+  const cleared = (q, tag) => q.waitForFunction(() => document.getElementById('askBox').hidden && !document.querySelector('#askLog .akTurn') && !document.getElementById('askInput').value, null, { timeout: 6000 }).catch(() => assert.fail(tag + ': 대화가 남아 있다'));
 
   // 1) A 의 대화 → 새로 고침: 회원이 확인되기 전에는 옛 대화를 그리지 않는다.
   Object.assign(A, { chunks: ['A답-비밀'], gap: 5 });
   await login('subject-a'); await up(p, 'tester_a'); await open(p); await ask(p, 'A질문-비밀');
   assert.equal(await p.locator('#aiGo').getAttribute('aria-expanded'), 'true', '[AI] 는 창이 열려 있음을 알린다');
-  const kept = await p.evaluate(() => sessionStorage.getItem('ask51.chat.v1'));
-  assert.equal(JSON.parse(kept).who, 'subject-a', '누구 것인지 함께 적는다'); assert.equal(kept.includes('tester_a'), false, '공개 아이디는 적지 않는다');
-  slowWho = 900; await dev.go('/v51/'); await up(p, 'tester_a'); await open(p);
-  assert.equal(await p.locator('.hbHere [data-k=back]').count(), 0, '확인 전에는 하던 대화가 있다고도 하지 않는다');
-  await p.locator('.hbHere [data-k=back]').click({ timeout: 6000 }); assert.match(await p.locator('#askLog').textContent(), /A답-비밀/, '같은 회원이면 이어서 보인다');
+  // #3213 지난 대화는 이 기기에 회원마다 따로 남는다. 누구 것인지는 내부 번호로만 적는다.
+  assert.deepEqual(await p.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('askChats'))), ['lt72.askChats.subject-a']);
+  slowWho = 900; await dev.go('/v51/'); await up(p, 'tester_a'); await open(p); const backBtn = p.locator('#askLog button', { hasText: '아까 대화 이어서' });
+  assert.equal(await backBtn.count(), 0, '확인 전에는 하던 대화가 있다고도 하지 않는다');
+  await backBtn.click({ timeout: 6000 }); assert.match(await p.locator('#askLog').textContent(), /A답-비밀/, '같은 회원이면 이어서 보인다');
   slowWho = 0;
 
   // 2) 답이 흘러나오는 중에 나가기 → 같은 탭에서 B 로 로그인
   Object.assign(A, { chunks: ['A앞-비밀 ', 'A늦은답-비밀 ', '끝'], gap: 700 });
-  await p.locator('#askInput').fill('A둘째-비밀 설명해 줘'); await p.locator('#askSend').click();
+  await p.locator('#askInput').fill('A둘째-비밀 글 써 줘'); await p.locator('#askSend').click();
   await p.waitForFunction(() => document.getElementById('askLog').textContent.includes('A앞-비밀'), null, { timeout: 6000 });
   await p.locator('#askInput').fill('A쓰던글-비밀');
   await p.evaluate(() => Store.leave().then(() => LT.swap('/')));
   await cleared(p, '흘러나오는 중 나가기'); await p.waitForTimeout(1800);
   assert.deepEqual(await left(p, '비밀'), NONE, '늦게 온 답도 들어오지 않는다');
-  await p.evaluate((kept) => sessionStorage.setItem('ask51.chat.v1', kept), kept);   // 지우지 못하고 남은 A 의 기록
   Object.assign(A, { chunks: ['B답'], gap: 5 });
-  await login('subject-b'); await up(p, 'tester_b'); await open(p); await ask(p, 'B질문');
+  await login('subject-b'); await up(p, 'tester_b'); await open(p); await p.locator('#askPast').click(); await p.locator('.akPast').waitFor(); assert.deepEqual(await left(p, '비밀'), NONE, 'B 의 지난 대화에 A 의 것 0'); await ask(p, 'B질문');
   assert.deepEqual(await left(p, '비밀'), NONE, 'B 의 화면·저장소에 A 의 글 0');
   assert.equal(A.asked.at(-1).subject, 'subject-b'); assert.equal(JSON.stringify(A.asked.at(-1).body).includes('비밀'), false, 'B 의 요청 본문에 A 의 글 0'); assert.deepEqual(A.asked.at(-1).history, []);
   // 누구 것인지 적히지 않은 예전 기록도 버린다.
@@ -343,13 +305,13 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   // 4) 로그인 풀림(401): 보내기 직전에 알아채 보내지 않고 지운다.
   await login('subject-b'); await up(p, 'tester_b'); await open(p); await ask(p, 'B셋째');
   await dev.ctx.clearCookies(); let n = asked();
-  await p.locator('#askInput').fill('B넷째 설명해 줘'); await p.locator('#askSend').click();
+  await p.locator('#askInput').fill('B넷째 글 써 줘'); await p.locator('#askSend').click();
   await cleared(p, '로그인 풀림'); assert.equal(asked(), n, '로그인이 풀리면 보내지 않는다');
 
   // 5) 다른 탭에서 말없이 회원이 바뀜: 앞사람의 창에서는 보내지 않고, 다시 열면 화면을 새로 읽는다.
   await login('subject-b'); await up(p, 'tester_b'); await open(p); await ask(p, 'B다섯째');
   await dev.ctx.addCookies([{ name: 'lt5test', value: 'subject-a', url: server.origin }]); n = asked();
-  await p.locator('#askInput').fill('B여섯째 설명해 줘'); await p.locator('#askSend').click();
+  await p.locator('#askInput').fill('B여섯째 글 써 줘'); await p.locator('#askSend').click();
   await cleared(p, '회원 바뀜'); assert.equal(asked(), n, '바뀐 회원으로 보내지 않는다');
   await p.locator('#aiGo').click(); await up(p, 'tester_a');
 
@@ -361,11 +323,11 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   A.screen = true;
   await dev.go('/v51/tree?t=' + encodeURIComponent(key)); await up(p, 'tester_a'); await see(); await p.waitForFunction(() => Ask51.engine); await p.locator('#askInput').fill('적는 중'); await p.locator('#askSee').waitFor({ timeout: 6000 });
   assert.equal(await p.locator('#askSee').getAttribute('aria-pressed'), 'false', '처음에는 꺼짐'); await ask(p, '켜지 않음'); assert.deepEqual(keys(), PLAIN, '꺼져 있으면 질문만');
-  await p.locator('#askInput').fill('적는 중'); await p.locator('#askSee').click(); await ask(p, '공개 전 트리'); assert.deepEqual(keys(), PLAIN, '켜도 공개하지 않은 트리는 보내지 않는다');
+  await p.locator('#askInput').fill('적는 중'); await p.locator('#askSee').click(); await ask(p, '노을 하나'); assert.deepEqual(keys(), PLAIN, '켜도 공개하지 않은 트리는 보내지 않는다');
   const { shareId } = await server.publish({ subjectId: 'subject-a', treeId: key });
   await p.evaluate(async (key) => { await account.saveTreeExtrasStrict(key, { looks: { dayNotes: { '2026-12-05': [{ t: '날짜메모지비밀', c: 0 }] } } }); }, key);
-  await dev.go('/v51/tree?t=' + encodeURIComponent(key)); await up(p, 'tester_a'); await see(); await p.waitForFunction(() => Ask51.engine); await p.locator('#askInput').fill('적는 중'); await p.locator('#askSee[aria-pressed=true]').waitFor({ timeout: 6000 });
-  await ask(p, '공개한 트리');
+  await dev.go('/v51/tree?t=' + encodeURIComponent(key)); await up(p, 'tester_a'); await see(); await p.waitForFunction(() => Ask51.engine); await p.locator('#askInput').fill('적는 중'); await p.waitForFunction(() => document.getElementById('askSee').getAttribute('aria-pressed') === 'true', null, { timeout: 6000 });      // #3213 켠 것은 이 기기에 회원마다 기억한다
+  await ask(p, '노을 둘');
   const wire = A.asked.at(-1).body;
   assert.deepEqual([wire.screen_context.screen, wire.screen_context.items[0].title, wire.screen_refs[0].shareId], ['tree', '공개할 트리', shareId], '켜면 공개한 트리의 이름');
   const now = await p.evaluate(() => TreePage.now?.momentKey || ''); if (now) assert.equal(wire.screen_refs[1]?.momentId, now, '지금 순간');
@@ -374,13 +336,13 @@ test('#3094 5.1 묻기 창 개인정보: 회원 A 의 글이 B 의 화면·저�
   for (const s of notes) assert.equal(JSON.stringify(wire).includes(s), false, '한마디와 메모는 보내지 않는다: ' + s);
   assert.equal(JSON.stringify(wire).includes('날짜메모지비밀'), false, '달력의 날짜 메모지도 보내지 않는다');
   assert.equal(JSON.stringify(wire).includes('dayNotes'), false, '날짜 메모지 칸도 보내지 않는다');
-  await p.locator('#askInput').fill('적는 중'); await p.locator('#askSee').click(); await ask(p, '다시 끔'); assert.deepEqual(keys(), PLAIN, '끄면 다시 질문만');
+  await p.locator('#askInput').fill('적는 중'); await p.locator('#askSee').click(); await ask(p, '노을 넷'); assert.deepEqual(keys(), PLAIN, '끄면 다시 질문만');
   // 남의 공개 트리: 켜도 공개 사본의 글만, 메모는 없다.
   await login('subject-b'); await up(p, 'tester_b'); await dev.go('/v51/tree?t=' + shareId); await up(p, 'tester_b'); await see();
   await p.waitForFunction(() => Ask51.engine); await p.locator('#askInput').fill('적는 중'); await p.locator('#askSee').waitFor({ timeout: 6000 }); assert.equal(await p.locator('#askSee').getAttribute('aria-pressed'), 'false', '켠 것도 회원을 따라가지 않는다');
-  await p.locator('#askSee').click(); await ask(p, '남의 트리');
+  await p.locator('#askSee').click(); await ask(p, '노을 셋');
   assert.equal(A.asked.at(-1).body.screen_context.items[0].title, '공개할 트리'); assert.equal(JSON.stringify(A.asked.at(-1).body).includes('메모-비밀'), false, '남의 메모는 보내지 않는다');
-  assert.equal(await p.locator('#askLog .akChip').count(), 0, '남의 트리에는 이름 붙이기가 없다');
+  
   assert.deepEqual(dev.errors, [], '화면 오류 0');
   await dev.ctx.close();
 });
@@ -1026,6 +988,8 @@ test('#3115 판 기억: 고른 적 없으면 4.1·4.1/5/5.1 각각 고르면 기
   const ready5 = (p) => p.waitForFunction(() => location.pathname.startsWith('/v5/') && typeof Ver === 'object', null, { timeout: 20000 });
   const ready51 = (p) => p.waitForFunction(() => location.pathname.startsWith('/v51/') && typeof MyData === 'object' && typeof Ver === 'object', null, { timeout: 20000 });
   const pick = async (p, ver, path) => {
+    // 5.1 의 머리줄에는 판 고르기가 없다. 손님은 대문 맨 끝 줄의 글로 4.1 에 간다.
+    if (ver === '41' && new URL(p.url()).pathname === '/v51/') { const a = p.locator('#door #styles footer [data-to41]'); await a.waitFor({ timeout: 20000 }); await a.scrollIntoViewIfNeeded(); await Promise.all([p.waitForURL((u) => u.pathname.startsWith(path), { timeout: 20000 }), a.click()]); return; }
     await p.waitForFunction((v) => {
       const vis = (e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
       return [...document.querySelectorAll(`.verSwitch a[data-ver="${v}"]`)].some(vis) || [...document.querySelectorAll('#version-open, .verOpen')].some(vis);

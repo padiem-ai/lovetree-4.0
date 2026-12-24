@@ -152,7 +152,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   const own = await device(browser, server.origin, { width: 390 }), { p } = own;
   await layOpen(own, key);
   await p.locator('#seeMenu').click();
-  assert.deepEqual(await items(p), ['순간 고치기', '다른 트리로 옮기기', '지우기', '반복:true:✓', '섞기:false:'], '주인의 [더보기]');
+  assert.deepEqual(await items(p), ['언제 · 누구', '순간 고치기', '다른 트리로 옮기기', '지우기', '반복:true:✓', '섞기:false:'], '주인의 [더보기]');
   await p.locator('#momentMenu button', { hasText: '섞기' }).click();
   await p.locator('#seeMenu').click();
   assert.ok((await items(p)).includes('섞기:true:✓'), '켜진 것이 메뉴 안에서 보이고 읽힌다');
@@ -285,7 +285,7 @@ const keyLib = () => { globalThis.K = {
   hidden(e) { for (let p = e; p; p = p.parentElement) if (p.getAttribute('aria-hidden') === 'true') return true; return false; }
 }; };
 // [이름, 여는 단추, 창, 갈래] — list: 가두지 않고 Tab 으로 나가면 닫힌다 · cover: 가둔다 · ask: 휴대폰에서만 가두고 넓은 화면은 [AI] 자리의 차례
-const WINDOWS = [['종', '#bell', '#bellPop', 'list'], ['묻기', '#aiGo', '#askBox', 'ask'], ['언어', '[data-lang-go]', '#langPop', 'list'], ['친구', '#brandToggle', '#brandChoices', 'list'], ['판', '.verOpen', '#verSheet', 'list'], ['전체 지도', '.core', '#mapAll', 'cover'], ['담기', '#menu [data-do=add]', '#composer', 'cover']];
+const WINDOWS = [['종', '#bell', '#bellPop', 'list'], ['묻기', '#aiGo', '#askBox', 'ask'], ['언어', '#homeTop #langGo', '#langPop', 'list'], ['친구', '#brandToggle', '#brandChoices', 'list'], ['판', '.verOpen', '#verSheet', 'list'], ['전체 지도', '.core', '#mapAll', 'cover'], ['담기', '#menu [data-do=add]', '#composer', 'cover']];
 async function walkWindows(p, rows, tag, width) {
   let turn = 0;
   const press = (k) => p.keyboard.press(k), opened = (box) => p.waitForFunction((b) => K.open(b) && document.querySelector(b).contains(K.now()), box, { timeout: 5000 }).then(() => true, () => false);
@@ -354,8 +354,8 @@ test('#3063 묶음 3 초점 표: 종·묻기·언어·친구·판·전체 지도
     assert.deepEqual(dev.errors, [], who + ' ' + width + ': 화면 오류 0');
     await dev.ctx.close();
   }
-  // 표가 비어 지나가지 않게: 회원은 5.1 에서 언어(내 메뉴 안)를 뺀 여섯, 손님은 종 · 묻기를 뺀 다섯.
-  assert.deepEqual([...seen].sort(), ['회원 v51 종', '회원 v51 묻기', '회원 v51 친구', '회원 v51 판', '회원 v51 전체 지도', '회원 v51 담기', '손님 v51 언어', '손님 v51 친구', '손님 v51 판', '손님 v51 전체 지도', '손님 v51 담기', '회원 v5 종', '회원 v5 언어', '회원 v5 친구', '회원 v5 판', '회원 v5 담기', '손님 v5 언어', '손님 v5 친구', '손님 v5 판', '손님 v5 담기'].sort());
+  // 표가 비어 지나가지 않게: 판 고르기는 5 에만 있다(5.1 은 확정 디자인에서 빠졌다). 회원은 5.1 에서 언어가 내 메뉴 안에 있고, 손님은 종이 없다.
+  assert.deepEqual([...seen].sort(), ['회원 v51 종', '회원 v51 묻기', '회원 v51 친구', '회원 v51 전체 지도', '회원 v51 담기', '손님 v51 묻기', '손님 v51 언어', '손님 v51 친구', '손님 v51 전체 지도', '손님 v51 담기', '회원 v5 종', '회원 v5 언어', '회원 v5 친구', '회원 v5 판', '회원 v5 담기', '손님 v5 언어', '손님 v5 친구', '손님 v5 판', '손님 v5 담기'].sort());
 });
 test('#3063 묶음 3: 화살표·Home·End · 한글 조합 Esc·Enter · 겹친 창 하나씩 · 연 단추가 사라짐 · 답은 한 번만 읽힘 · 누를 때는 테두리·자판 없음 · 테두리 대비(두 테마 × 일곱 친구)', { skip: REQUIRE ? false : skip, timeout: 200000 }, async (t) => {
   const server = await startV5Server({ root: SITE });
@@ -408,6 +408,8 @@ test('#3063 묶음 3: 화살표·Home·End · 한글 조합 Esc·Enter · 겹친
   await press('Escape'); assert.equal(await now(), '#aiGo');
   // 전체 지도 위에 넓은 묻기를 열면 지도와 묻기만 오가고, 지도 뒤 화면으로 새지 않는다.
   await p.evaluate(() => { history.pushState({ inside: true, map: true }, '', location.href); Detail.show(true); }); await p.locator('#aiGo').click(); await p.waitForFunction(() => K.now().id === 'askInput');
+  // 전에는 화면을 다시 살피는 때(0.4초 뒤)에 지도 위의 묻기가 저절로 닫혀, 그보다 빨리 지나갈 때만 통과했다. 살핀 뒤에도 열려 있어야 한다.
+  await p.waitForTimeout(900); assert.deepEqual(await p.evaluate(() => [K.open('#askBox'), K.now().id]), [true, 'askInput'], '지도 위에서도 묻기가 저절로 닫히지 않는다');
   const steps = []; for (let i = 0; i < 30; i++) { await press('Tab'); steps.push(await p.evaluate(() => (K.now().closest('#askBox') ? '묻기' : K.now().closest('#mapAll') ? '지도' : K.name(K.now())))); }
   assert.deepEqual([...new Set(steps)].sort(), ['묻기', '지도'], '지도와 묻기만'); await press('Escape'); assert.deepEqual(await p.evaluate(() => [K.open('#askBox'), K.open('#mapAll')]), [false, true], 'Esc 는 하나씩'); await press('Escape'); await p.waitForFunction(() => !K.open('#mapAll'));
 

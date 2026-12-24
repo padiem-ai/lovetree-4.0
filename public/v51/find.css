@@ -1,0 +1,25 @@
+/* 찾기(주소 /find): 디자인 v7.12 의 social.css · people.css · calm.css 에서 찾기 화면의 것만 그대로 옮긴다. */
+#browse{position:absolute;inset:64px 0 0;overflow-y:auto;overflow-x:hidden;padding:0 max(26px,3vw) 28px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;scrollbar-gutter:stable}
+#brTop{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;padding:10px 0 6px;min-height:58px}#brTools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+/* 북마크 창(bring.css)의 .brFind 값이 뒤에서 덮은 모습까지 디자인에서 보이는 그대로다. */
+#browse .brFind{display:flex;align-items:center;gap:12px;flex:none;width:min(560px,calc(100vw - 32px));height:50px;margin:0 24px 14px;padding:0 18px;border:0;border-radius:16px;background:var(--card);color:var(--ink);font-size:17px;font-weight:680;letter-spacing:-.04em}#browse .brFind .icon{width:20px;height:20px;color:var(--soft)}#browse .brFind input{flex:1;min-width:0;height:100%;font-size:18px;outline:0}
+[data-keys] #browse .brFind:focus-within{outline:2px solid var(--focus);outline-offset:0}
+.finds{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:26px 20px;padding-top:8px}
+.finds h2{grid-column:1/-1;font-size:20px;font-weight:800;letter-spacing:-.055em;margin-bottom:-14px}.finds+.finds{margin-top:28px}
+.findPic{text-align:left;min-width:0;white-space:normal}.findPic img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;background:#26292a}.findPic b{display:block;margin-top:8px;font-size:16px;font-weight:730;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.findPic small{display:block;font-size:14px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#browse .brMore{position:relative;grid-column:1/-1;justify-self:center;margin:14px auto 4px;flex:none}
+.findFolk{display:flex;flex-wrap:wrap;gap:12px;grid-column:1/-1}
+#browse .pnFace{flex:none;display:grid;justify-items:center;align-content:start;gap:8px;width:104px}#browse .pnFace img{width:84px;height:84px;aspect-ratio:auto;border-radius:50%;object-fit:cover;background:#26292a}#browse .pnFace span{margin:0;font-size:14.5px;font-weight:700;text-align:center;line-height:1.25;white-space:normal}
+.finds.lvFinds{grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:32px 24px}
+#browse .brNone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:0;padding:44px 0;text-align:center;width:100%;color:inherit;font-size:inherit}#browse .brNone img{height:104px}#browse .brNone strong{font-size:20px;font-weight:780;letter-spacing:-.05em}#browse .findFail .line{height:44px}
+@media(min-width:1600px){#browse{top:76px}}
+@media(max-width:760px){
+ .guest #homeTop #findGo{display:none}
+ #browse{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px));padding:0 16px 18px}.typing #browse{bottom:0}
+ #brTools{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#browse .brFind{margin-inline:16px}
+ .finds{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}.finds.lvFinds{grid-template-columns:minmax(0,1fr);gap:30px}
+ #browse .pnFace{width:88px}#browse .pnFace img{width:72px;height:72px}
+}
+html.op-banner-on #browse{top:calc(64px + var(--op-banner-h))}@media(max-width:760px){html.op-banner-on #browse{top:calc(56px + var(--op-banner-h))}}
+/* 768 의 손님: 디자인은 [로그인]이 단추 밖으로 나가 오른쪽에서 잘린다. 다른 단추의 자리는 그대로 두고 이 단추만 줄 안에 다 보이게 한다. 글자 폭이 조금 넓은 기기에서도 메뉴가 좁아지지 않게 남는 자리는 줄의 맨 끝에 둔다. */
+@media(min-width:761px) and (max-width:810px){.guest #homeTop{padding-right:4px}.guest #homeTop #menu{flex:0 1 auto}.guest #homeTop #homeLogin{flex:none;padding:0 8px}}

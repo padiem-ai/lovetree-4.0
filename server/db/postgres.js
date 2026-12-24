@@ -8,6 +8,7 @@ export async function applySchema(executor) {
   await executor.query(await readFile(SCHEMA_PATH, 'utf8'));
 }
 
+const MARK_SQL = "xmin::text || '.' || revision";
 const iso = value => (value instanceof Date ? value.toISOString() : String(value));
 
 export function createWorkspaceRepo(pool) {
@@ -110,6 +111,24 @@ export function createWorkspaceRepo(pool) {
         [productId, ids]
       );
       return new Map(rows.map(row => [row.subject_id, { revision: Number(row.revision), savedAt: iso(row.saved_at), doc: row.doc }]));
+    },
+
+    // #3135: 사람마다 기록이 바뀌었는지 알아보는 표식. 문서는 읽지 않는다.
+    // xmin 은 그 줄을 마지막으로 쓴 거래 번호라 판 번호를 올리지 않는 쓰기도 놓치지 않는다.
+    async publicMarks({ productId, subjectIds }) {
+      const { rows } = await pool.query(
+        `SELECT subject_id, ${MARK_SQL} AS mark FROM lovetree_workspaces WHERE product_id = $1 AND subject_id = ANY($2::text[])`,
+        [productId, [...new Set(subjectIds)]]
+      );
+      return new Map(rows.map(row => [row.subject_id, row.mark]));
+    },
+    // 문서와 그 문서의 표식을 한 번에 읽는다. 둘은 같은 순간의 것이다.
+    async loadMarked({ productId, subjectIds }) {
+      const { rows } = await pool.query(
+        `SELECT subject_id, doc, ${MARK_SQL} AS mark FROM lovetree_workspaces WHERE product_id = $1 AND subject_id = ANY($2::text[])`,
+        [productId, [...new Set(subjectIds)]]
+      );
+      return new Map(rows.map(row => [row.subject_id, { doc: row.doc, mark: row.mark }]));
     },
 
     async getTreeSaveCount({ productId, subjectId, treeId }) {

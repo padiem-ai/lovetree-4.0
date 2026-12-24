@@ -70,7 +70,7 @@ test('#3135 처음 온 사람: 유튜브가 아닌 글 · 빈 내 영상 · 공�
     const key = await saveTree(dev, { skin: 'calendar', name: '공유 시험' });
     await dev.go('/v51/tree?t=' + encodeURIComponent(key));
     await p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
-    assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#homeTop .verOpen')).visibility), 'visible', width + ': 말풍선이 없는 화면은 판 단추를 감추지 않는다');
+    assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#homeTop .logo>a')).visibility), 'visible', width + ': 말풍선이 없는 화면은 글자 로고를 감추지 않는다');
     assert.equal(await p.locator('#treeOpen').textContent(), '나만 보기');
     const shareState = () => p.evaluate(async (k) => ({
       open: document.getElementById('treeOpen').textContent,

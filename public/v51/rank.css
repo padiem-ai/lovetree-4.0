@@ -44,7 +44,7 @@ button:hover>.rkShot img{scale:1.035}
 .rkNone{display:grid;justify-items:center;gap:6px;padding:54px 0 20px;text-align:center}.rkNone img{width:96px}.rkNone strong{font-size:21px;font-weight:800}.rkNone span{font-size:16px;color:var(--soft);word-break:keep-all}
 @media(max-width:760px){
  #rankPage{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px));padding:0 16px 18px;scrollbar-width:none}
- [data-looks] #rankPage{top:108px}.typing #rankPage{bottom:0}
+ .typing #rankPage{bottom:0}
  .rkPage{padding:0 0 40px}
  .rkHead{min-height:0;justify-content:space-between;gap:10px}.rkHead h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .rkSpan button{padding:0 13px;font-size:14.5px}
