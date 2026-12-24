@@ -61,7 +61,7 @@ const Cheer=(()=>{
  function open(t,text='',go=null){
   if(!t?.moments?.length||t.moments.length<30)return;
   const last=marks(t).filter(x=>!text||x.text===text).at(-1);
-  text=last?last.text+'\n'+T('inNDays',last.days):text;
+  text=last?last.text+(fresh(t)?'':'\n'+T('inNDays',last.days)):text;
   reset();went=go||way(t);tree=t;party=text;top=level(t.moments.length);
   $('cheerSteps').replaceChildren(...STEPS.map((s,i)=>{const b=LT.button('',s,()=>{clearTimeout(timer);form(i)});b.type='button';b.disabled=i>top;return b}));
   $('cheerSend').textContent=sends(t)?T('asShape'):T('send');
@@ -93,13 +93,15 @@ const Cheer=(()=>{
  const marks=t=>MARKS.filter(([k])=>t.moments.length>=k).map(([k,text])=>({k,text,days:days(t,k)})).reverse();
  // 서른 개를 채운 내 트리만 축하 모양으로 보낸다(깔끔하게에서는 보내지 않는다).
  const sends=t=>!!t?.mine&&!t.mix&&!t.play&&t.moments.length>=30&&!(typeof Clean!=='undefined'&&Clean.on());
- // 지난번보다 늘어 30 · 100 · 300 을 넘었을 때만 한 번 저절로 뜬다.
+ // #3184: 방금 심은 트리(골라서 만든 트리 · 재생목록 · 북마크)에는 '며칠 만에'를 말하지 않는다. 날은 심은 날부터 센다.
+ const fresh=t=>Date.now()-(t.firstSavedAt||0)<6e5;
+ // 지난번보다 늘어 30 · 100 · 300 을 넘었을 때만 한 번 저절로 뜬다. 처음 보는 트리는 지금 수를 적어 두기만 한다.
  function check(t){
-  if(!sends(t)||!t.key)return;
-  const all=readJson('grown',{}),n=t.moments.length,was=all[t.key]??(Date.now()-(t.firstSavedAt||0)<6e5?0:n);
+  if(!t?.mine||t.mix||t.play||!t.key)return;      // 서른이 되기 전에도 수를 적어 두어야 서른을 채운 때를 안다
+  const all=readJson('grown',{}),n=t.moments.length,was=all[t.key]??n;
   if(all[t.key]===n)return;
   all[t.key]=Math.max(n,all[t.key]||0);storeLocal('grown',JSON.stringify(all));
-  const hit=MARKS.find(([k])=>was<k&&n>=k);if(!hit)return;
+  const hit=MARKS.find(([k])=>was<k&&n>=k);if(!hit||!sends(t))return;
   clearTimeout(timer);
   timer=setTimeout(()=>{if(typeof TreePage==='undefined'||TreePage.tree?.key!==t.key||page.open||document.querySelector('dialog[open]'))return;open(TreePage.tree,hit[1])},700)
  }

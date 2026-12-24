@@ -903,3 +903,28 @@ test('#2989 트리·지도 화면: 도구 선언이 32개 이하라 문맥을 �
     assert.equal(context.screen_context.screen, 'tree');
   }
 });
+
+test('#3184 취향 카드: 회원이 보낸 허용 칸만 짧게 싣고, 없거나 모양이 틀리면 지시문과 자료가 예전 그대로다', async () => {
+  const ask = async (taste) => {
+    const calls = [];
+    const { response } = await callHandler(genericWindow({ pieces: ['{"text":"답","proposals":{},"next_action":null}'], calls }),
+      { question: '안녕', locale: 'ko', ...(taste === undefined ? {} : { taste }) }, { screenContextEnabled: false });
+    assert.equal(response.status, 200);
+    return { system: calls[0].body.system, context: JSON.parse(calls[0].body.messages[0].content), keys: keysOf(calls[0].body) };
+  };
+  const plain = await ask();
+  assert.equal(plain.context.taste, undefined);
+  for (const wrong of [null, 'chat', ['여상'], {}, { people: '여상', tone: 'rude' }, { people: [' ', 3, null] }, { memo: '비밀 메모' }]) {
+    const got = await ask(wrong);
+    assert.equal(got.context.taste, undefined, JSON.stringify(wrong));
+    assert.equal(got.system, plain.system, JSON.stringify(wrong));
+  }
+  const got = await ask({ people: ['여상', '여상', '산'.repeat(90), ...Array.from({ length: 20 }, (_, i) => '사람' + i)], fields: ['무대'], feels: ['웃음'], tone: 'chic', memo: '비밀 메모', forget: ['p:x'] });
+  assert.deepEqual(Object.keys(got.context.taste).sort(), ['feels', 'fields', 'people', 'tone']);
+  assert.equal(got.context.taste.people.length, 8);
+  assert.equal(got.context.taste.people.filter(name => name === '여상').length, 1);
+  assert.ok(got.context.taste.people.every(name => name.length <= 40));
+  assert.doesNotMatch(JSON.stringify(got.context), /비밀 메모|p:x/);
+  assert.ok(got.system.startsWith(plain.system) && got.system.length > plain.system.length);
+  assert.ok(!got.keys.some(key => PRIVATE_KEYS.includes(key)), '창구가 막는 키 이름이 없다');
+});

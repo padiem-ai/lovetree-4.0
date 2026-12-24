@@ -166,7 +166,7 @@ grip.addEventListener('pointerdown', (e) => {
 });
 // auto: 처음 한 번 저절로 나올 때. 하던 일의 초점을 빼앗지 않는다. peek: 아래에서 쉬다가 눌렸을 때 — 한 줄만 말하고 다시 내려간다.
 function open(auto = false, { peek = false } = {}) {
-  if (on) return; if (Limo51.on) Limo51.close(); if (Ask51.on) Ask51.close();
+  if (on) return; if (Ask51.on) Ask51.close();
   const here = page(), home = auto ? null : Reach.mark(() => document.getElementById('limoBall'), () => document.getElementById('meGo'), () => document.getElementById('brandToggle'));
   tabs.replaceChildren(...(here === 'menu' ? [] : [tab(here, 'gd_here')]), tab('menu', 'gd_menu'));
   pal.src = Brand.src(Brand.now); showPal(false); pin = null; hush = false; brief = peek; short = auto && !peek; box.hidden = false; on = true; veil(true); path = LT.here();
@@ -182,7 +182,7 @@ function close() {
   if (!on) return; const inside = box.contains(document.activeElement) || grip === document.activeElement, home = find; on = false; find = null; clearInterval(timer); hush = brief = short = false; pin = null; box.hidden = ring.hidden = true; showPal(false); veil(false);
   Limo51.settle(); if (inside && home) Reach.back(home);
 }
-const busy = () => !!document.querySelector('dialog[open]') || Limo51.on || Ask51.on || Limo51.full();
+const busy = () => !!document.querySelector('dialog[open]') || Ask51.on || Limo51.full();
 function watch() {
   if (!on) return; if (LT.here() !== path || busy()) { close(); return; }
   // 말을 거둔 채 두면 구석으로 돌아간다. 한 줄만 말하러 올라온 친구는 잠시 뒤 다시 내려간다.

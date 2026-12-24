@@ -858,7 +858,7 @@ test('#3063 v6.27 사용법: 모든 줄·놀이 열둘·모양 열일곱, 적힌
   const key = await saveTree(me, { memo: '첫 메모' }); await me.go('/v51/tree?t=' + key); await up(); await p.locator('#seeShape').waitFor(); seen.push(...await labels());
   await p.locator('#treePage button', { hasText: /^공유$/ }).first().click(); await p.locator('#share[open]').waitFor(); seen.push(...await labels()); await p.keyboard.press('Escape');
   await me.go('/v51/'); await up(); await p.locator('#menu [data-do=add]').click(); await p.locator('#bringAdd').waitFor(); seen.push(...await labels());
-  await me.go('/v51/'); await up(); await p.locator('#aiGo').click(); await p.locator('#askNew').waitFor(); seen.push(...await labels()); await p.locator('#askClose').click();
+  await me.go('/v51/'); await up(); await p.locator('#aiGo').click(); await p.locator('#askLog .hub').waitFor(); seen.push(...await labels()); await p.locator('.hbCards button').first().click(); await p.locator('#askNew').waitFor(); seen.push(...await labels()); await p.locator('#askClose').click();
   await open('use');
   const rows = await mine.evaluate((d) => [...d.querySelectorAll('details')].map((x) => ({ name: x.querySelector('b').textContent, open: x.open, lines: [...x.querySelectorAll('li')].map((l) => l.textContent) })));
   assert.equal(rows.length, 9, '처음이라면 아홉 줄'); assert.deepEqual(rows.map((r) => r.open), [true, ...Array(8).fill(false)], '첫 줄은 펼쳐져 있다');
