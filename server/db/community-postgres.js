@@ -1,5 +1,5 @@
 import {
-  blockedPairSql, discoverOptInSql, discoverShareCandidateSql, hiddenTreeSql, pendingDeletionOwnerSql, publicUnhiddenTreeSql, suspendedOwnerSql, visibleSocialShareSql
+  blockedPairSql, blockedWithViewerSql, discoverOptInSql, discoverShareCandidateSql, hiddenTreeSql, pendingDeletionOwnerSql, publicUnhiddenShareSql, publicUnhiddenTreeSql, suspendedOwnerSql, visibleSocialShareSql
 } from './social-visibility-sql.js';
 import { sanctionActionFor } from '../member-sanctions.js';
 import { reportTargetKind } from '../report-target-kind.js';
@@ -189,17 +189,20 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false,countryCode=''}){
    await primeShareModeOrder(pool);
    const followedSql=followOnly?followedOwnersSql:'';
-   // 숨긴 순간 id도 같은 조회에서 함께 내려 준다 — 판정만 따로 묻지 않는다(#2351).
+   // #3135: 트리 하나만 볼 때는 고르기 전에 그 트리로 좁힌다. 모든 공개 트리를 고른 뒤 하나만 남기지 않는다.
+   const pickedTreeSql=treeShareId===null?'':'AND (s.subject_id,s.tree_id) = (SELECT t.subject_id,t.tree_id FROM lovetree_shares t WHERE t.product_id=$1 AND t.share_id=$4)';
+   // 숨긴 순간 id도 같은 조회에서 함께 내려 준다 — 판정만 따로 묻지 않는다(#2351). 고른 줄에만 붙인다.
    const hiddenSelect=`, (SELECT COALESCE(jsonb_agg(h.moment_id ORDER BY h.moment_id),'[]'::jsonb) FROM lovetree_community_hidden_moments h WHERE h.product_id=s.product_id AND h.subject_id=s.subject_id AND h.tree_id=s.tree_id) AS hidden_moment_ids`;
    // #3115: 보는 사람이 가린 트리·순간·사람도 같은 조회에서 내려 별도 조회를 만들지 않는다(주인 가림은 공개 아이디로도 맞춘다).
    const viewerSelect=viewerSubjectId?`, EXISTS(SELECT 1 FROM lovetree_viewer_hides vh WHERE vh.product_id=s.product_id AND vh.subject_id=$2 AND vh.kind='tree' AND vh.item_id=s.share_id) AS viewer_hidden_tree,
      EXISTS(SELECT 1 FROM lovetree_viewer_hides vh WHERE vh.product_id=s.product_id AND vh.subject_id=$2 AND vh.kind='owner' AND (lower(vh.item_id)=lower(s.subject_id) OR EXISTS (SELECT 1 FROM lovetree_account_handles ha WHERE ha.product_id=s.product_id AND ha.subject_id=s.subject_id AND lower(ha.handle)=lower(vh.item_id)))) AS viewer_hidden_owner,
      (SELECT COALESCE(jsonb_agg(vh.item_id ORDER BY vh.item_id),'[]'::jsonb) FROM lovetree_viewer_hides vh WHERE vh.product_id=s.product_id AND vh.subject_id=$2 AND vh.kind='moment') AS viewer_hidden_moments`:'';
    const runQuery=withHidden=>pool.query(
-    `WITH picked AS (
-       SELECT DISTINCT ON (s.subject_id,s.tree_id) s.*${withHidden?hiddenSelect+viewerSelect:''}
+    `WITH chosen AS (WITH picked AS (
+       SELECT DISTINCT ON (s.subject_id,s.tree_id) s.*
        FROM lovetree_shares s
        WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
+         ${pickedTreeSql}
          AND ($5::text IS NULL OR s.subject_id=$5)
          AND ($6::text IS NULL OR s.owner_country_code=$6)
          ${followedSql}
@@ -209,12 +212,13 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      SELECT s.* FROM picked s
      -- #2614: 한 트리를 골라 보는 범위($4 지정)에서는 주인 본인도 그 트리를 본다(전체 피드의 본인 제외는 범위 없음일 때만).
      WHERE ($2::text IS NULL OR s.subject_id<>$2 OR $4::text IS NOT NULL)
-       AND ${visibleSocialShareSql('$2')}
+       AND ${publicUnhiddenShareSql} AND ($2::text IS NULL OR NOT ${blockedWithViewerSql('$1','s.subject_id','$2')})
        AND ($4::text IS NULL OR EXISTS (
          SELECT 1 FROM lovetree_shares t
          WHERE t.product_id=s.product_id AND t.share_id=$4 AND t.subject_id=s.subject_id AND t.tree_id=s.tree_id
        ))
-     ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3`,
+     ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3)
+     SELECT s.*${withHidden?hiddenSelect+viewerSelect:''} FROM chosen s ORDER BY s.created_at DESC,s.share_id DESC`,
     [productId,viewerSubjectId,limit,treeShareId,ownerSubjectId,countryCode||null]
    );
    // migration 적용 전 구간(표 없음 42P01·칸 없음 42703)에서는 부가 칸 없이 다시 묻는다.
@@ -380,6 +384,16 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    // 트리 단위 행만 다룬다(대상 칸 기본값 'tree'·moment_id='') — 순간 반응 행은 moment-community-postgres.js 가 맡는다.
    if(enabled) await pool.query(`INSERT INTO lovetree_community_reactions(product_id,share_id,subject_id,kind) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[productId,shareId,subjectId,kind]);
    else await pool.query(`DELETE FROM lovetree_community_reactions WHERE product_id=$1 AND share_id=$2 AND subject_id=$3 AND kind=$4 AND moment_id=''`,[productId,shareId,subjectId,kind]);
+  },
+  // #3135: 여러 사람의 탈퇴 대기를 한 번에 묻는다.
+  async pendingDeletions({productId,subjectIds}){
+   try{
+    const {rows}=await pool.query('SELECT subject_id FROM lovetree_account_delete_pending WHERE product_id=$1 AND subject_id=ANY($2::text[])',[productId,subjectIds]);
+    return new Set(rows.map(row=>row.subject_id));
+   }catch(error){
+    if(missingTable(error))return new Set();
+    throw error;
+   }
   },
   async isPendingDeletion({productId,subjectId}){
    try{

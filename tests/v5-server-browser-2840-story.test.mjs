@@ -1026,6 +1026,8 @@ test('#3115 판 기억: 고른 적 없으면 4.1·4.1/5/5.1 각각 고르면 기
   const ready5 = (p) => p.waitForFunction(() => location.pathname.startsWith('/v5/') && typeof Ver === 'object', null, { timeout: 20000 });
   const ready51 = (p) => p.waitForFunction(() => location.pathname.startsWith('/v51/') && typeof MyData === 'object' && typeof Ver === 'object', null, { timeout: 20000 });
   const pick = async (p, ver, path) => {
+    // 5.1 의 머리줄에는 판 고르기가 없다. 손님은 대문 맨 끝 줄의 글로 4.1 에 간다.
+    if (ver === '41' && new URL(p.url()).pathname === '/v51/') { const a = p.locator('#door #styles footer [data-to41]'); await a.waitFor({ timeout: 20000 }); await a.scrollIntoViewIfNeeded(); await Promise.all([p.waitForURL((u) => u.pathname.startsWith(path), { timeout: 20000 }), a.click()]); return; }
     await p.waitForFunction((v) => {
       const vis = (e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
       return [...document.querySelectorAll(`.verSwitch a[data-ver="${v}"]`)].some(vis) || [...document.querySelectorAll('#version-open, .verOpen')].some(vis);

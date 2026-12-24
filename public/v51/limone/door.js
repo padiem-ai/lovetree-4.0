@@ -41,11 +41,11 @@ root.innerHTML=`<div class="land">
   <button id="seeStyles" class="pill" data-go="styles">${esc(T('browseShapes'))} ${icon('down')}</button></section>
  <section id="styles" class="paper"><div class="frontOnly start"><h2 class="ttl">${ttl(T('saveMyMoment'),0,'lemon')}</h2><div id="starter"></div></div>
   <div class="oneTree"><h2 class="ttl">${ttl(T('oneTreeManyLooks'),2,'lilac')}</h2><p class="say">${esc(T('door51_looksSay'))}</p><div id="shapeGrid"></div></div>
-  <footer><span>LoveTree <small>by Limone</small></span><button data-go="hello">${esc(T('backToTop'))} ${icon('up')}</button></footer><slot name="foot"></slot></section>
+  <footer><span>LoveTree <small>by Limone</small></span><a class="frontOnly old41" data-to41 href="/v41/" aria-label="${esc(T('to41goLabel'))}">${esc(T('to41go'))}</a><button data-go="hello">${esc(T('backToTop'))} ${icon('up')}</button></footer><slot name="foot"></slot></section>
 </main></div>`;
 const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
-// #3063 M0: 대문 머리줄에도 판 고르기(4.1 · 5 · 5.1)를 4.1 단추 옆에 붙인다.
-if(typeof Ver==='object'&&Ver)Ver.mount(root);
+// #3063 M0: 대문 머리줄(#mast, 놀이 메뉴 '/door' 에만 나온다)에 판 고르기(4.1 · 5 · 5.1)를 4.1 단추 옆에 붙인다. 맨 끝 줄의 4.1 글에는 붙이지 않는다.
+if(typeof Ver==='object'&&Ver)Ver.mount($('#mast'));
 const world=root.firstElementChild,sections=$$('section'),trees=SITE.trees;
 const tree=(t,skin)=>({...asTree(t),skin,characterId:LEMONS.indexOf(t.characterId)});
 

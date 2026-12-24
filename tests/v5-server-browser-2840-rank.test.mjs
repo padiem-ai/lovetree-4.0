@@ -250,7 +250,7 @@ test('#3063 순위 칸이 든 머리줄: 여섯 말 × 761~1366·1700 × 보통�
       if (wide) { await layWide(p, 'home'); await p.waitForTimeout(120); }
       const at = lang + ' ' + w + (wide ? ' 넓은 글꼴' : '');
       assert.deepEqual(await layBad(p, '#homeTop'), [], at);
-      const got = await p.evaluate(() => { const m = document.getElementById('menu'), r = m.querySelector('[data-do=rank]').getBoundingClientRect(), a = document.getElementById('aiGo').getBoundingClientRect(); return { over: m.scrollWidth - m.clientWidth, rank: r.width >= 43.5 && r.height >= 43.5, clear: m.getBoundingClientRect().right <= a.left + 0.5 }; });
+      const got = await p.evaluate(() => { const m = document.getElementById('menu'), k = m.querySelector('[data-do=rank]'), r = k.getBoundingClientRect(), high = r.height - 2 * (parseFloat(getComputedStyle(k, '::after').top) || 0), a = document.getElementById('aiGo').getBoundingClientRect(); return { over: m.scrollWidth - m.clientWidth, rank: r.width >= 43.5 && high >= 43.5, clear: m.getBoundingClientRect().right <= a.left + 0.5 }; });
       assert.deepEqual(got, { over: 0, rank: true, clear: true }, at + ': 메뉴가 한 줄에 다 들고 [순위]가 44px 이다');
     }
     await dev.ctx.close();

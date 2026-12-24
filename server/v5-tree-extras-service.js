@@ -467,7 +467,7 @@ function storedState(stored) {
 
 export function createV5TreeExtrasService({
   repo, workspaceRepo, shareRepo = null, visibilityRepo = null, communityRepo = null, shareStateRepo = null, productId, now = () => Date.now(),
-  onMemoHeads = null
+  onMemoHeads = null, openTrees = null
 }) {
   const notOwner = () => new ApiError(403, 'tree_not_owner', '이 트리의 주인만 할 수 있어요.');
 
@@ -557,6 +557,9 @@ export function createV5TreeExtrasService({
       if (!shareRepo) throw unavailable();
       const share = await loadPublicShare({ shareRepo, communityRepo, visibilityRepo, productId }, String(shareId || ''), { viewerSubjectId });
       const owner = viewerSubjectId === share.subjectId;
+      // #3135: 따로 저장한 값이 없는 트리면 트리가 있는지만 확인하고 끝낸다. 주인의 문서를 다시 읽지 않는다.
+      if (openTrees && !owner && !await repo.get({ productId, subjectId: share.subjectId, treeId: share.treeId })
+        && await openTrees.one(share, await hiddenMomentIds(communityRepo, { productId, subjectId: share.subjectId, treeId: share.treeId }))) return { owner: false, extras: null };
       const stored = workspaceRepo && typeof workspaceRepo.load === 'function'
         ? await workspaceRepo.load({ productId, subjectId: share.subjectId }) : null;
       const state = storedState(stored);
