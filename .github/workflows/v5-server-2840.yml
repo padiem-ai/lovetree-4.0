@@ -55,6 +55,7 @@ on:
       - 'tests/v5-server-browser-2840-v73.test.mjs'
       - 'tests/v5-server-browser-2840-agree.test.mjs'
       - 'tests/v5-server-browser-2840-taste.test.mjs'
+      - 'tests/v5-server-browser-2840-folks.test.mjs'
       - 'tests/v5-server-browser-2840-findadd.test.mjs'
       - 'tests/v5-server-browser-2840-limo.test.mjs'
       - 'tests/v5-server-browser-2840-limofind.test.mjs'
@@ -637,7 +638,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-playlist-import.test.mjs tests/v5-server-browser-2840-v73.test.mjs tests/v5-server-browser-2840-sharesafe.test.mjs tests/v5-server-browser-2840-plays.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840-playlist-import.test.mjs tests/v5-server-browser-2840-v73.test.mjs tests/v5-server-browser-2840-sharesafe.test.mjs tests/v5-server-browser-2840-folks.test.mjs tests/v5-server-browser-2840-plays.test.mjs
           echo "러브트리 5 서버 연결 화면 13 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-n:

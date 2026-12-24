@@ -13,6 +13,7 @@ import { V5_PLAY_PACKS } from '../../server/v5-play-packs.js';
 import { databaseUrl, lockToThisComputer } from './local.mjs';
 import { PRODUCT_ID, memberOf, subjectOf } from './data.mjs';
 import { SCENARIOS, person } from './people.mjs';
+import { checkSlowDisk, slowDisk } from './disk.mjs';
 
 const REQUEST_LIMIT_MS = 35_000; // 앞단 프록시가 기다리는 시간과 같다.
 const round = (value, digits = 0) => Number(Number(value || 0).toFixed(digits));
@@ -38,14 +39,14 @@ export async function waitForQuiet(limit, log = console.log) {
     if (turn >= 720) throw new Error('한 시간을 기다려도 조용해지지 않았어요.');
   }
 }
-async function freePort() {
+export async function freePort() {
   const server = net.createServer();
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   await new Promise(resolve => server.close(resolve));
   return port;
 }
-async function signer() {
+export async function signer() {
   const { publicKey, privateKey } = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const part = value => Buffer.from(JSON.stringify(value)).toString('base64url'), kid = 'load';
   return {
@@ -58,7 +59,7 @@ async function signer() {
   };
 }
 
-async function startServer({ db, jwk, secret, port, extraEnv, profile = '' }) {
+export async function startServer({ db, jwk, secret, port, extraEnv, profile = '' }) {
   // 지금 창의 환경값(운영 주소나 키가 있을 수 있다)은 넘기지 않는다.
   const keep = Object.fromEntries(['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'HOME'].filter(key => process.env[key]).map(key => [key, process.env[key]]));
   const child = spawn(process.execPath, [...(profile ? ['--cpu-prof', '--cpu-prof-dir=' + profile] : []), fileURLToPath(new URL('./server.mjs', import.meta.url))], {
@@ -80,7 +81,7 @@ async function startServer({ db, jwk, secret, port, extraEnv, profile = '' }) {
     async stop() { if (child.exitCode !== null) return; const gone = new Promise(resolve => child.once('exit', resolve)); if (profile) child.send('stop'); else child.kill(); await gone; } };
 }
 
-async function worldOf(pool, { members, seed, baseDate, big }) {
+export async function worldOf(pool, { members, seed, baseDate, big }) {
   const owner = memberOf(big ? 0 : 1, { seed, baseDate }), hot = owner.shares[0];
   const { rows } = await pool.query(`SELECT r.share_id, r.moment_id FROM lovetree_community_reactions r
     JOIN lovetree_shares s USING (product_id,share_id)
@@ -89,7 +90,7 @@ async function worldOf(pool, { members, seed, baseDate, big }) {
   return { hot: hot.shareId, hotMoment: owner.trees[0].moments[0].id, targets: rows.map(row => ({ shareId: row.share_id, momentId: row.moment_id })), pack: Object.keys(V5_PLAY_PACKS)[0], members };
 }
 
-export async function runOnce({ base, members, scenario, people, seconds = 15, drain = 20, seed = 'lovetree', baseDate, extraEnv = {}, profile = '', idle = 0 }) {
+export async function runOnce({ base, members, scenario, people, seconds = 15, drain = 20, seed = 'lovetree', baseDate, extraEnv = {}, profile = '', idle = 0, disk = 0 }) {
   const plan = SCENARIOS[scenario];
   if (!plan) throw new Error('없는 흐름이에요: ' + scenario);
   if (seconds + drain > 50) throw new Error('한 번은 60초 안쪽으로 재요.');
@@ -100,9 +101,11 @@ export async function runOnce({ base, members, scenario, people, seconds = 15, d
   try {
     await admin.query(`DROP DATABASE IF EXISTS ${copy} WITH (FORCE)`);
     await admin.query(`CREATE DATABASE ${copy} TEMPLATE ${source}`);
+    if (disk) await slowDisk(admin, copy, disk);
     const db = databaseUrl(base, copy), keys = await signer(), secret = randomBytes(32).toString('hex'), port = await freePort();
     pool = await createPool(db, { max: 1 });
     pool.on('error', () => {});
+    if (disk) await checkSlowDisk(pool, disk);
     const world = await worldOf(pool, { members, seed, baseDate, big: plan.big });
     server = await startServer({ db, jwk: keys.jwk, secret, port, extraEnv, profile });
     const who = new Map();
@@ -194,7 +197,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (out) mkdirSync(out, { recursive: true });
   for (const scenario of arg('scenario', 'mixed').split(',')) for (const people of arg('people', '10,50,200,500').split(',').map(Number)) for (let turn = 1; turn <= times; turn += 1) {
     const before = quiet ? await waitForQuiet(quiet) : null;
-    const one = await runOnce({ base: arg('db', ''), members: Number(arg('members', 1000)), scenario, people, seconds: Number(arg('seconds', 15)), drain: Number(arg('drain', 20)), seed: arg('seed', 'lovetree'), baseDate: arg('base', new Date().toISOString().slice(0, 10)), extraEnv: arg('code', '') ? { LT_LOAD_CODE: arg('code') } : {}, profile: arg('profile', ''), idle: Number(arg('idle', 0)) });
+    const one = await runOnce({ base: arg('db', ''), members: Number(arg('members', 1000)), scenario, people, seconds: Number(arg('seconds', 15)), drain: Number(arg('drain', 20)), seed: arg('seed', 'lovetree'), baseDate: arg('base', new Date().toISOString().slice(0, 10)), extraEnv: arg('code', '') ? { LT_LOAD_CODE: arg('code') } : {}, profile: arg('profile', ''), idle: Number(arg('idle', 0)), disk: Number(arg('disk', 0)) });
     one.quietBefore = before;
     if (out) writeFileSync(`${out}/${one.members}-${scenario}-${people}-${turn}.json`, JSON.stringify(one, null, 1));
     const { all, server } = one;

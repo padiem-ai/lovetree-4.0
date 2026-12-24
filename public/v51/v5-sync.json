@@ -26,6 +26,9 @@
   "find.js": "v51-only",
   "findadd.css": "v51-only",
   "findadd.js": "v51-only",
+  "folkpick.js": "v51-only",
+  "folks.css": "v51-only",
+  "folks.js": "v51-only",
   "front.css": "v51-only",
   "guide.css": "v51-only",
   "guide.js": "v51-only",
@@ -154,6 +157,7 @@
   "tree.js": "5be91f6f28b27686",
   "tree51.css": "v51-only",
   "volume.js": "v51-only",
+  "welcome.js": "v51-only",
   "words.css": "v51-only",
   "words.js": "v51-only",
   "words.json": "v51-only"
