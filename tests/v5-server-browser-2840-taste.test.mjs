@@ -103,18 +103,18 @@ test('#3183 이건 잊어 줘: 추천에서 빠지고, 되돌릴 수 있다', op
 test('#3183 책장: 끌거나 키보드로 바꾼 차례가 4.1 과 같은 트리 차례로 남고 다른 기기에서도 같다', opt, async (t) => {
   const s = await start(t), a = await s.open({ fresh: false }), { p } = a;
   await a.up('/v51/space'); await plant(p, ['가 트리', '나 트리', '다 트리']);
-  await p.evaluate(() => localStorage.setItem('lt72.spaceView', 'books')); await a.up('/v51/space');
-  const names = (q) => q.locator('.spBook strong').allTextContents(), was = await names(p);
+  await p.evaluate(() => localStorage.setItem('lt72.plotSort', 'shelf')); await a.up('/v51/space');
+  const names = (q) => q.locator('.spBook .spCover b').allTextContents(), was = await names(p);
   const [x, y] = await Promise.all([0, 2].map((i) => p.locator('.spBook .spCover').nth(i).boundingBox()));
   await p.mouse.move(x.x + 40, x.y + 40); await p.mouse.down(); await p.mouse.move(x.x + 80, x.y + 44, { steps: 4 }); await p.mouse.move(y.x + 70, y.y + 50, { steps: 14 }); await p.waitForTimeout(150); await p.mouse.move(y.x + 74, y.y + 52, { steps: 3 }); await p.mouse.up();
-  const want = [was[1], was[2], was[0]]; await p.waitForFunction((w) => [...document.querySelectorAll('.spBook strong')].map((e) => e.textContent).join() === w.join(), want);
+  const want = [was[1], was[2], was[0]]; await p.waitForFunction((w) => [...document.querySelectorAll('.spBook .spCover b')].map((e) => e.textContent).join() === w.join(), want);
   await p.waitForFunction(() => account.tasteNow()?.shelf === 'mine'); await shot(p, 'shelf-1366');
   const order = async () => (await s.server.workspace('subject-a')).doc.trees.map((t) => t.title); assert.deepEqual(await order(), want);
   await p.locator('.spBook').first().focus(); await p.keyboard.press('Alt+ArrowRight'); const last = [want[1], want[0], want[2]];
-  await p.waitForFunction((w) => [...document.querySelectorAll('.spBook strong')].map((e) => e.textContent).join() === w.join(), last); assert.deepEqual(await order(), last);
-  assert.equal(await p.evaluate(() => document.activeElement.querySelector('strong')?.textContent), want[0], '초점이 옮긴 책에 남는다');
-  const b = await s.open({ width: 390, fresh: false }); await b.p.evaluate(() => localStorage.setItem('lt72.spaceView', 'books')); await b.up('/v51/space');
-  await b.p.waitForFunction((w) => [...document.querySelectorAll('.spBook strong')].map((e) => e.textContent).join() === w.join(), last); await shot(b.p, 'shelf-390');
+  await p.waitForFunction((w) => [...document.querySelectorAll('.spBook .spCover b')].map((e) => e.textContent).join() === w.join(), last); assert.deepEqual(await order(), last);
+  assert.equal(await p.evaluate(() => document.activeElement.querySelector('.spCover b')?.textContent), want[0], '초점이 옮긴 책에 남는다');
+  const b = await s.open({ width: 390, fresh: false }); await b.p.evaluate(() => localStorage.setItem('lt72.plotSort', 'shelf')); await b.up('/v51/space');
+  await b.p.waitForFunction((w) => [...document.querySelectorAll('.spBook .spCover b')].map((e) => e.textContent).join() === w.join(), last); await shot(b.p, 'shelf-390');
   assert.equal(await b.p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
 

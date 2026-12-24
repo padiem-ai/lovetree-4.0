@@ -3,6 +3,21 @@
 // 5(/v5/) 홈의 실제 자료(내 트리 · 최근 담은 순간 · 친구가 보낸 트리 · 아직 안 심은 놀이 · 러브트리 추천)를 그대로 쓰고,
 // v6.17(112번) 모양만 얹는다: 맨 위 바로 재생 없음 · 줄마다 이유 한 줄 · 나를 위한 순간 · [내 영상] 은 Library 가 맡는다.
 // 공개 줄(팔로우한 트리 · 나를 위한 순간)은 서버가 준 실제 공개 트리/순간만 쓰고, 자료가 없으면 줄을 숨긴다.
+// 최근 본 트리(디자인 v7.12 home.js 의 Recent): 이 기기에만 두고 회원마다 따로 적는다. 남기는 것은 트리 번호 · 보던 순간 번호 · 때뿐이다.
+//   들어오지 않았으면 읽지도 적지도 않는다. 트리 화면(tree.js)은 고치지 않고, 보는 순간이 바뀌어 다시 그려질 때 여기서 적는다.
+const Recent=(()=>{
+ const key=()=>Store.nick?'recent.'+(ServerApi.subject()||Store.nick):'';
+ const list=()=>{const k=key(),v=k?readJson(k,[]):[];return Array.isArray(v)?v.filter(r=>r&&typeof r.k==='string'):[]};
+ const keep=rows=>{const k=key();if(k)storeLocal(k,rows.length?JSON.stringify(rows.slice(0,24)):null)};
+ function note(k,at){if(!k||!key())return;const rows=list();if(rows[0]?.k===k&&rows[0].at===(at||''))return;keep([{k,at:at||'',when:Date.now()},...rows.filter(r=>r.k!==k)])}
+ function see(){
+   if(typeof TreePage!=='object'||$('treePage').hidden||!/\/tree\/?$/.test(location.pathname))return;
+   const t=TreePage.tree,m=TreePage.now,q=new URLSearchParams(location.search),k=q.get('g')?'g='+q.get('g'):t?.key&&q.get('t')===t.key?'t='+t.key:'';
+   if(t&&m&&!t.mix&&!t.draft)note(k,m.momentKey)
+ }
+ const eye=new MutationObserver(see);for(const id of ['seeAt','seeLine','treeName'])eye.observe($(id),{childList:true,characterData:true,subtree:true});
+ return {list,note,keep}
+})();
 const Home=(()=>{
  const flow=$('flow'),{el,button}=LT;
  let playsSeq=0,browseSeq=0,publicReady=false;

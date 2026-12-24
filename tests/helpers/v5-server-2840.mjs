@@ -1235,7 +1235,7 @@ export async function bringPage(browser, server, { width = 1366 } = {}) {
   await dev.p.waitForFunction(() => Store.nick && !document.getElementById('space').hidden);
   return dev;
 }
-export const giveFile = async (p, f) => { await p.locator('#bringGo').click(); await p.locator('#bring input[type=file]').setInputFiles(f); await p.locator('#bring :is(.brGo,.brWhy:not([hidden]))').first().waitFor(); };
+export const giveFile = async (p, f) => { await p.locator('#spMore').click(); await p.locator('#bringGo').click(); await p.locator('#bring input[type=file]').setInputFiles(f); await p.locator('#bring :is(.brGo,.brWhy:not([hidden]))').first().waitFor(); };
 export const bringText = (p) => p.evaluate(() => document.getElementById('bring').innerText);
 export const serverTrees = async (server) => (await (await fetch(server.origin + '/api/workspace?features=bound-writes,delta-writes', { headers: { cookie: 'lt5test=subject-a' } })).json()).state?.trees || [];
 

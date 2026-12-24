@@ -21,6 +21,7 @@ for (const width of [360, 390, 1366]) test('#3094 5.1 북마크 가져오기 ' +
     const step = async (where) => assert.deepEqual([...await bringAudit(p), ...await p.evaluate(() => [...document.querySelectorAll('#bring button')].filter((b) => b.getClientRects().length && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 2)).map((b) => 'clip ' + b.className + ' ' + b.textContent.slice(0, 20)))], [], width + ' ' + lang + ' ' + turn + ' ' + where);
     await go('/v51/space?lang=' + lang);
     await p.waitForFunction((l) => Store.nick && Lang.now === l && !document.getElementById('space').hidden, lang);
+    await p.locator('#spMore').click();
     const head = await p.evaluate(() => { const b = document.getElementById('bringGo').getBoundingClientRect(), s = document.getElementById('space'); return [b.height >= 44, b.left < 0 || b.right > innerWidth, s.scrollWidth > s.clientWidth + 1]; });
     assert.deepEqual(head, [true, false, false], lang + ' ' + turn);
     await p.locator('#bringGo').click(); await step('파일 고르기');

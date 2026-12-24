@@ -102,7 +102,10 @@
     <section class="lane" id="laneUnplanted" hidden><header><h2 data-t="laneUnplanted">아직 안 심은 놀이</h2></header><div class="rail"></div></section>
     <section class="lane" id="lanePlay" hidden><header><h2 data-t="lovetreePick">러브트리 추천</h2></header><div class="plays"></div></section>
   </main>
-  <main id="space" hidden><header><h1 data-t="menuSpace">나의 공간</h1><span class="head-acts"><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a><button class="line" id="bringGo" type="button" data-t="br_title">북마크 가져오기</button><button class="yes" id="mixGo" hidden data-t="shuffleAll">랜덤으로 이어 보기</button></span></header><div id="mates" hidden></div><div id="plots"></div></main>
+  <main id="space" hidden><header><h1 data-t="menuSpace">나의 공간</h1><button class="yes" id="mixGo" type="button" hidden data-t="sp_mix">내 순간 섞어 보기</button><button class="line" id="spGather" type="button" hidden data-t="gt_title">골라서 모으기</button><button class="round" id="spMore" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="spMenu" aria-label="더 보기" title="더 보기" data-tl="showMore" data-tt="showMore">⋯</button></header>
+    <!-- 디자인에 없는 기능을 모아 둔 임시 자리(디자인을 받을 때까지) -->
+    <div id="spMenu" role="group" aria-label="더 보기" data-tl="showMore" hidden><button id="bringGo" type="button" data-t="br_title">북마크 가져오기</button><a class="to41" data-to41 href="/v41/" aria-label="러브트리 4.1 화면으로 가기" data-tl="to41goLabel" data-t="to41go">러브트리 4.1</a></div>
+    <div id="mates" hidden></div><div id="spaceBar" hidden></div><div id="plots"></div><div id="byDays" hidden></div></main>
   <!-- #3063 M2: 순간 카드 목록(moments.js) — 주소 /moments. 검색·거르기·정렬 -->
   <main id="moments" hidden><header id="mmChips" class="mmBar"></header>
     <p id="mmNone" role="status" hidden></p><div id="mmGrid" class="cardGrid"></div><i id="mmMore"></i></main>

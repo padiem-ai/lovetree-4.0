@@ -1042,7 +1042,7 @@ for (const width of [1366, 390]) test('#3094 5.1 북마크 가져오기 ' + widt
   const { p, errors, ctx } = await bringPage(browser, server, { width }), sent = [];
   ctx.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.postData() || ''); });
   const audit = async (where) => assert.deepEqual(await bringAudit(p), [], width + ' ' + where);
-  await p.locator('#bringGo').click();
+  await p.locator('#spMore').click(); await p.locator('#bringGo').click();
   await audit('파일 고르기');
   await p.locator('#bring input[type=file]').setInputFiles({ name: 'a.html', mimeType: 'text/html', buffer: Buffer.from('<p>hi</p>') });
   await p.locator('#bring .brWhy:not([hidden])').waitFor();
@@ -1122,7 +1122,7 @@ test('#3094 5.1 북마크 가져오기: 담다가 끊기면 어디까지 담겼�
   assert.deepEqual(await bringAudit(p), []);
   assert.equal((await serverTrees(server))[0].moments.length, 1000);
   await p.keyboard.press('Escape');
-  await p.locator('#bringGo').click();
+  await p.locator('#spMore').click(); await p.locator('#bringGo').click();
   await p.locator('#bring .brGo').click();   // 닫았다 열어도 이어서 담을 수 있다
   await p.locator('#bring .brDone').waitFor({ timeout: 30000 });
   const trees = await serverTrees(server);

@@ -36,7 +36,7 @@ const start = async (t, more = {}) => {
 };
 const setValues = (server, treeId, extras) => ask(server, '/api/v5/tree-extras', { method: 'PUT', body: JSON.stringify({ treeId, extras }) });
 const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 10000 });
-const open = async (dev) => { await dev.go('/v51/space'); await dev.p.locator('#spTidy').waitFor({ timeout: 20000 }); await dev.p.locator('#spTidy').click(); await dev.p.locator('.tdTree').first().waitFor(); };
+const open = async (dev) => { await dev.go('/v51/space'); await dev.p.locator('#spMore').click({ timeout: 20000 }); await dev.p.locator('#spTidy').click(); await dev.p.locator('.tdTree').first().waitFor(); };
 const said = async (p, re) => { await until(p, (s) => new RegExp(s).test(document.querySelector('.tdSaid')?.textContent || ''), re.source).catch(async () => assert.fail(re + ' ← ' + await p.locator('#tdBox').innerText())); return p.locator('.tdSaid').innerText(); };
 const pick = async (p, title, words) => {
   const d = p.locator('.tdTree', { has: p.locator('summary b', { hasText: title }) }); if (!await d.evaluate((e) => e.open)) await d.locator('summary').click();
@@ -201,7 +201,7 @@ test('#3115 정리 화면: 360·390·768·1366, 밝고 어두운 화면에서 �
       await open(dev); await p.evaluate((v) => { document.documentElement.dataset.theme = v; }, theme); const tag = width + ' ' + theme;
       await pick(p, '첫 트리', ['말 tidy-a2']).catch(() => {}); await look(tag + ' pick'); await press(p, '복사'); await look(tag + ' goal'); await goal(p, '셋째 트리'); await said(p, /복사했어요/); await look(tag + ' said'); await undo(p);
       await p.locator('.tdTabs button', { hasText: '겹친 순간' }).click(); await p.locator('.tdGroup').first().waitFor(); await look(tag + ' double'); await p.locator('.tdTabs button', { hasText: '꼬리표' }).click(); await look(tag + ' tag'); await p.locator('.tdTag').first().click(); await look(tag + ' fix');
-      await p.keyboard.press('Escape'); await until(p, () => !document.getElementById('tdBox').open && document.activeElement?.id === 'spTidy'); await look(tag + ' space', '#spMe');
+      await p.keyboard.press('Escape'); await until(p, () => !document.getElementById('tdBox').open && document.activeElement?.id === 'spMore'); await look(tag + ' space', '#space header');
     }
   }
   await open(dev); for (let i = 0; i < 12; i += 1) { await p.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab'); assert.equal(await p.evaluate(() => document.getElementById('tdBox').contains(document.activeElement)), true); }

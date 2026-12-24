@@ -295,36 +295,28 @@ test('#3135 5.1 나의 공간: 내 트리마다 공개·나만 보기, 못 읽�
     const writes = [];
     server.visibilityRepo.set = async (...args) => { writes.push(args); return baseSet(...args); };
     await dev.go('/v51/space');
-    await p.waitForFunction(() => !document.getElementById('space').hidden && document.querySelectorAll('#plots .plot[data-key] .spVis').length >= 2, null, { timeout: 20000 });
+    await p.waitForFunction(() => !document.getElementById('space').hidden && document.querySelectorAll('#plots .plot[data-key][data-vis]').length >= 2, null, { timeout: 20000 });
     const badges = await p.evaluate(({ priv, pub }) => {
-      const read = (key) => { const b = document.querySelector('#plots .plot[data-key="' + key + '"] .spVis'); return b ? { text: b.textContent, vis: b.dataset.vis } : null; };
+      const read = (key) => { const b = document.querySelector('#plots .plot[data-key="' + key + '"]'); return b ? { lock: b.querySelector('strong > .lockMark')?.getAttribute('aria-label') || '', text: b.querySelector('.spVis')?.textContent || '', vis: b.dataset.vis } : null; };
       return { priv: read(priv), pub: read(pub), overflow: document.documentElement.scrollWidth - innerWidth };
     }, { priv, pub });
-    assert.deepEqual(badges.priv, { text: '나만 보기', vis: 'private' }, width + ': 나만 보기 표시');
-    assert.deepEqual(badges.pub, { text: '모두에게 공개', vis: 'public' }, width + ': 공개 표시');
+    assert.deepEqual(badges.priv, { lock: '나만 보기', text: '', vis: 'private' }, width + ': 나만 보는 트리는 이름 앞에 자물쇠');
+    assert.deepEqual(badges.pub, { lock: '', text: '', vis: 'public' }, width + ': 공개인 트리에는 표시가 없다');
     assert.ok(badges.overflow <= 1, width + ': 나의 공간 넘침 0 ' + badges.overflow);
     assert.deepEqual(writes, [], width + ': 나의 공간은 공개 상태를 바꾸지 않는다');
     assert.equal((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: priv })).visibility, 'private');
     assert.equal((await server.visibilityRepo.get({ productId: 'lovetree', subjectId: 'subject-a', treeId: pub })).visibility, 'public');
-    // 책장 보기에도 같은 표시가 붙는다.
-    await p.locator('#spBar button', { hasText: '책장' }).click();
-    await p.waitForFunction(() => document.querySelectorAll('#spShelf .spBook[data-key] .spVis').length >= 2, null, { timeout: 10000 });
-    const shelf = await p.evaluate(({ priv, pub }) => {
-      const read = (key) => { const b = document.querySelector('#spShelf .spBook[data-key="' + key + '"] .spVis'); return b ? { text: b.textContent, vis: b.dataset.vis } : null; };
-      return { priv: read(priv), pub: read(pub) };
-    }, { priv, pub });
-    assert.deepEqual(shelf, { priv: { text: '나만 보기', vis: 'private' }, pub: { text: '모두에게 공개', vis: 'public' } }, width + ': 책장에도 표시');
     // 공개 상태를 읽지 못하면 나만 보기라고 하지 않고 '모른다'고 한다.
     const down = (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: '잠시 뒤 다시 시도해 주세요.' } }) });
     const matchesVisibility = (url) => url.pathname === '/api/trees/visibility';
     await p.route(matchesVisibility, down);
     await dev.go('/v51/space');
-    await p.waitForFunction(() => !document.getElementById('space').hidden && document.querySelectorAll('#plots .plot[data-key] .spVis').length >= 2, null, { timeout: 20000 });
+    await p.waitForFunction(() => !document.getElementById('space').hidden && document.querySelectorAll('#plots .plot[data-key][data-vis]').length >= 2, null, { timeout: 20000 });
     const unknown = await p.evaluate(({ priv, pub }) => {
-      const read = (key) => { const b = document.querySelector('#plots .plot[data-key="' + key + '"] .spVis'); return b ? { text: b.textContent, vis: b.dataset.vis } : null; };
+      const read = (key) => { const b = document.querySelector('#plots .plot[data-key="' + key + '"]'); return b ? { lock: b.querySelector('strong > .lockMark')?.getAttribute('aria-label') || '', text: b.querySelector('.spVis')?.textContent || '', vis: b.dataset.vis } : null; };
       return { priv: read(priv), pub: read(pub) };
     }, { priv, pub });
-    assert.deepEqual(unknown, { priv: { text: '공개 상태 모른다', vis: 'unknown' }, pub: { text: '공개 상태 모른다', vis: 'unknown' } }, width + ': 못 읽으면 모른다');
+    assert.deepEqual(unknown, { priv: { lock: '', text: '공개 상태 모른다', vis: 'unknown' }, pub: { lock: '', text: '공개 상태 모른다', vis: 'unknown' } }, width + ': 못 읽으면 모른다');
     await p.unroute(matchesVisibility, down);
     assert.deepEqual(writes, [], width + ': 못 읽어도 공개 상태를 바꾸지 않는다');
     assert.deepEqual(dev.errors, [], width + ': 화면 오류 0');
@@ -437,12 +429,12 @@ test('#3135 만드는 사이 창을 닫거나 다른 트리의 공유를 열어�
     await p.locator('#share [data-share=link]').click();
     await p.locator('#share [data-shut]').click();
     await p.evaluate(() => LT.go('/space'));
-    const badge = (k, text) => p.waitForFunction(([key, want]) => document.querySelector('#plots .plot[data-key="' + key + '"] .spVis')?.textContent === want, [k, text], { timeout: 15000 });
-    await badge(other, '나만 보기');
+    const badge = (k, text) => p.waitForFunction(([key, want]) => document.querySelector('#plots .plot[data-key="' + key + '"]')?.dataset.vis === want, [k, text], { timeout: 15000 });
+    await badge(other, 'private');
     release();
     await waitState(p, other, { visibility: 'public', active: 1 });
-    await badge(other, '모두에게 공개');
-    await badge(first, '모두에게 공개');
+    await badge(other, 'public');
+    await badge(first, 'public');
     await p.unroute(isShares, slow);
     // 3) 링크는 만들었는데 공개로 바꾸지 못하면 링크도 거둔다.
     const third = await saveTree(dev, { name: '공개 못 한 트리' });
