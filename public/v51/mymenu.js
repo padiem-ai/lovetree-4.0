@@ -39,6 +39,8 @@ const Mine=(()=>{
  // 영상 소리: 소리 크기(volume.js) 하나를 같이 쓴다. 끄기 전 크기를 기억했다가 켤 때 돌려놓는다.
  const loud=v=>{if(!v&&Volume.now>0)storeLocal('volWas',String(Volume.now));Volume.set(v?Number(readLocal('volWas'))||100:0)};
  // 팔로워: 공개한 트리가 있을 때만 서버가 이름을 준다. 없으면 null — 수를 지어내지 않는다.
+ // 안내 리모네: 트리 안의 친구(pal.js, 트리를 처음 열 때 받는다)와 구석의 친구가 같은 값을 쓴다. 아직 받지 않았으면 적어만 둔다.
+ const walk=v=>{if(globalThis.Pal51)Pal51.rest(!v);storeLocal('pal2.rest',v?'0':'1');globalThis.Limo51?.sit(!v)};
  const fansOf=async()=>{const r=await fetch('/api/community/me/public-trees',{credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Error('fans '+r.status);return (await r.json())?.trees?.length?fansIn():null},fansIn=()=>Lovee.person(Store.nick).then(p=>p?.person&&Array.isArray(p.person.followers)?{n:p.person.followerCount,names:p.person.followers}:null);
  const book=async(path='',method='GET')=>{const r=await fetch('/api/v5/story-books'+path,{method,credentials:'same-origin',headers:{accept:'application/json'}});if(!r.ok)throw Object.assign(Error('books'),{status:r.status});return method==='GET'?r.json():null};
  const sentBooks=()=>book().then(x=>x?.books||[]),dropBook=id=>book('/'+encodeURIComponent(id),'DELETE').catch(e=>{if(e.status!==404)throw e});
@@ -94,7 +96,7 @@ const Mine=(()=>{
    const news=readLocal('news')==='daily'?'daily':'now';
    return [...g(T('setOpen'),pick(T('setNewTree'),seg(T('setNewTree'),[['0',T('onlyMe')],['1',T('setAll')]],readLocal('newOpen')==='1'?'1':'0',k=>storeLocal('newOpen',k)))),
     ...g(T('setPlay'),sw(T('setAuto'),readLocal('auto')!=='0',auto),sw(T('setFlow'),readLocal('flow')!=='0',v=>{storeLocal('flow',v?'1':'0');flow()}),sw(T('setTouch'),Sound.on,v=>Sound.set(v)),
-      sw(T('mine51_sound'),Volume.now>0,loud),sw(T('mine51_walk'),!Pal51.resting&&!Limo51.resting(),v=>{Pal51.rest(!v);Limo51.sit(!v)}),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()})),
+      sw(T('mine51_sound'),Volume.now>0,loud),sw(T('mine51_walk'),readLocal('pal2.rest')!=='1'&&readLocal('limoRest')!=='1',walk),sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()})),
     ...g(T('alerts'),pick(T('setWhen'),seg(T('setWhen'),[['now',T('rightAway')],['daily',T('onceADay')]],news,k=>{storeLocal('news',k);News.look()})),
       ...KINDS.map(([k,t])=>sw(T(t),!offs().includes(k),v=>{storeLocal('newsOff',JSON.stringify(v?offs().filter(x=>x!==k):[...offs(),k]));News.look()}))),
     ...g(T('sf_title'),li(T('sfBlockedTitle'),'','blocks'),li(T('sentLinks'),'','sent')),

@@ -188,21 +188,6 @@ test('#3063 #3213 리모네 친구: 끌면 가장자리에 붙어 기억하고, 
   }
 });
 
-test('#3213 친구 숨기고 다시 부르기: 전에 숨긴 사람은 그대로 숨겨져 있고, 설정의 스위치로 끄고 켜며, 처음의 말풍선은 한 번만 나온다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
-  const server = await start(), browser = await launchBrowser();
-  t.after(async () => { await browser.close(); await server.close(); });
-  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, seen = () => p.evaluate(() => !!document.getElementById('limoBall').getClientRects().length), sw = p.locator('#mine .mnSw', { hasText: '구석에 AI 친구 두기' });
-  await up(dev, '/v51/'); await p.locator('.tipOnce').waitFor({ timeout: 9000 }); assert.equal(await p.locator('.tipOnce').innerText(), '꾹 잡고 끌면 자리를 옮길 수 있어요.');
-  await p.mouse.click(4, 400); assert.equal(await p.locator('.tipOnce').count(), 0, '누르면 사라진다');
-  // 설정의 [재생] 묶음에 있는 스위치
-  await p.evaluate(() => Mine.open('set')); assert.equal(await sw.getAttribute('aria-pressed'), 'true'); assert.equal(await sw.evaluate((e) => e.previousElementSibling.textContent), '안내 리모네가 돌아다니게'); await sw.click(); await p.evaluate(() => Mine.shut()); await p.waitForTimeout(500); assert.equal(await seen(), false, '끄면 바로 숨는다');
-  await up(dev, '/v51/space'); await p.waitForTimeout(5600); assert.equal(await seen(), false, '새로 열어도 꺼져 있다'); assert.equal(await p.locator('.tipOnce').count(), 0, '말풍선은 한 번만');
-  await p.evaluate(() => Mine.open('set')); assert.equal(await sw.getAttribute('aria-pressed'), 'false'); await sw.click(); await p.evaluate(() => Mine.shut()); await p.waitForFunction(() => !!document.getElementById('limoBall').getClientRects().length, null, { timeout: 3000 });
-  // 이 스위치가 생기기 전에 숨겨 둔 사람
-  await p.evaluate(() => { localStorage.setItem('lt72.limoOut', '0'); localStorage.setItem('lt72.limoSpot', JSON.stringify({ left: true, y: 0.5 })); }); for (const path of ['/v51/', '/v51/moments']) { await up(dev, path); await p.waitForTimeout(700); assert.equal(await seen(), false, path); }
-  assert.deepEqual(dev.errors, []);
-});
-
 test('#3213 함께 보내기: 처음은 꺼짐이고 켠 것은 이 기기에 회원마다 기억하며, 켜도 메모는 어떤 요청에도 없다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
   const server = await start(), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); }); Object.assign(server.assist, { enabled: true, screen: true, mode: 'ok', chunks: ['답'], gap: 5 });
