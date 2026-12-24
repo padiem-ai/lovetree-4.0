@@ -13,10 +13,13 @@ const Order51=(()=>{
  // 날짜도 느낌도 없는 트리에는 고를 것이 없다. 서버가 주지 않은 값은 짐작하지 않는다.
  const able=t=>WAYS.filter(w=>w==='put'||(w==='day'?t.moments.some(m=>m.at):kinds(t)>0));
  const way=t=>{if(!t)return 'put';const w=here.get(idOf(t))||t.looks?.seeOrder;return able(t).includes(w)?w:'put'};
+ // 느낌의 차례: 고른 것(looks.feelOrder)이 없으면 다섯 느낌의 차례. 느낌이 없는 순간은 맨 뒤
+ const seqOf=t=>[...new Set([...(Array.isArray(t?.looks?.feelOrder)?t.looks.feelOrder.filter(k=>[0,1,2,3,4].includes(k)):[]),0,1,2,3,4])];
+ const wide=()=>typeof TreeWide==='object'&&TreeWide.on();
  // route: 담은 차례(또는 이은 차례)의 순번들. 날짜나 느낌이 없는 순간은 맨 뒤에, 같은 것끼리는 원래 차례로.
  function sort(t,route){
   const w=way(t),ms=t.moments;if(w==='put')return route;
-  const rank=w==='day'?i=>ms[i].at||Infinity:i=>mood(ms[i]);
+  const seq=seqOf(t),rank=w==='day'?i=>ms[i].at||Infinity:i=>{const k=seq.indexOf(mood(ms[i]));return k<0?NONE:k};
   return [...route].sort((a,b)=>{const x=rank(a),y=rank(b);return x===y?0:x<y?-1:1})
  }
  const day=ms=>ms?new Date(ms).toLocaleDateString(lang(),{year:'numeric',month:'long',day:'numeric'}):'';
@@ -28,10 +31,13 @@ const Order51=(()=>{
  row.id='orderRow';feel.id='feelNow';go.id='orderGo';feel.type=go.type='button';note.setAttribute('role','status');row.append(when,feel,go,note);$('seeWords').after(row);
  let menu=null,from=null;
  function shut(back=false){if(!menu)return;const a=from;menu.remove();menu=null;from=null;a.setAttribute('aria-expanded','false');if(back)a.focus({preventScroll:true})}
+ // 넓은 화면(treewide.js): 느낌은 이름 옆에, 보는 순서는 느낌 줄의 맨 앞에 선다. 좁은 화면에서는 이 한 줄로 돌아온다.
+ function fit(v,bar){shut();if(v){$('seeLine').after(feel);bar.prepend(go);go.classList.add('ordGo')}else{when.after(feel,go);go.classList.remove('ordGo')}}
  function pop(at,label,items){
   const again=from===at;shut();if(again)return;
   from=at;at.setAttribute('aria-expanded','true');menu=el('div','odMenu');menu.setAttribute('role','group');menu.ariaLabel=label;menu.append(...items);
   ($('see').classList.contains('fs')?$('see'):document.body).append(menu);
+  if(wide()){TreeWide.seat(menu,at);(menu.querySelector('[aria-pressed=true]')||menu.querySelector('button')).focus({preventScroll:true});return}
   const r=at.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;
   menu.style.left=clamp(r.left,8,Math.max(8,innerWidth-w-8))+'px';menu.style.top=(r.bottom+h+8>innerHeight?Math.max(8,r.top-h-6):r.bottom+6)+'px';
   (menu.querySelector('[aria-pressed=true]')||menu.firstChild).focus({preventScroll:true})
@@ -41,7 +47,7 @@ const Order51=(()=>{
   if(!menu)return;
   if(e.key==='Escape'){e.stopPropagation();e.preventDefault();shut(true);return}
   if(!menu.contains(e.target))return;
-  const all=[...menu.children],i=all.indexOf(document.activeElement),to={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:all.length-1}[e.key];
+  const all=[...menu.querySelectorAll('button')],i=all.indexOf(document.activeElement),to={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:all.length-1}[e.key];
   if(e.key==='Tab'){e.preventDefault();shut(true);return}
   if(to===undefined)return;e.preventDefault();e.stopPropagation();all[(to+all.length)%all.length].focus()
  },true);
@@ -49,9 +55,25 @@ const Order51=(()=>{
  const choice=(text,on,act,k=NONE)=>{const b=button('',text,()=>{shut(true);act()});b.type='button';if(k<NONE)b.prepend(dot(k));b.setAttribute('aria-pressed',String(on));return b};
  function ways(){
   const t=TreePage.tree;if(!t)return;const cur=way(t);
-  pop(go,T('ordName'),able(t).map(w=>choice(T(LONG[w]),w===cur,()=>{
-   if(TreePage.tree!==t||w===cur)return;here.set(idOf(t),w);if(own(t))TreePage.look({seeOrder:w});TreePage.repaint()
+  pop(go,T('ordName'),able(t).map(w=>choice(wide()&&w==='put'?T('tw_putLong'):T(LONG[w]),w===cur,()=>{
+   if(TreePage.tree!==t)return;if(wide()&&w==='feel'){sequence(t);return}if(w===cur)return;here.set(idOf(t),w);if(own(t))TreePage.look({seeOrder:w});TreePage.repaint()
   })))
+ }
+ // [느낌끼리 이어서]: 트리에 있는 느낌이 나오고, 누른 차례대로 이어진다. 고른 차례는 looks.feelOrder 에 남는다(넓은 화면).
+ function sequence(t){
+  const have=seqOf(t).filter(k=>t.moments.some(m=>mood(m)===k));let on=have.slice(),fresh=true;const row=el('div','fdRow'),box=el('div','feelOrd');
+  const save=()=>{
+   const looks={seeOrder:'feel',feelOrder:on.concat(have.filter(k=>!on.includes(k)))};here.set(idOf(t),'feel');
+   if(own(t))TreePage.look(looks);else t.looks={...t.looks,...looks};TreeWide.free();TreePage.repaint()
+  };
+  const draw=(focus=-1)=>{row.replaceChildren(...have.map(k=>{
+   const n=on.indexOf(k),b=button('fo'+(n<0?' off':''),'',()=>{
+    if(fresh){on=[];fresh=false}const i=on.indexOf(k);i<0?on.push(k):on.splice(i,1);if(on.length===have.length-1)on.push(have.find(x=>!on.includes(x)));
+    if(on.length===have.length){save();fresh=true}draw(k)
+   });
+   b.type='button';b.dataset.k=k;b.style.setProperty('--c',tints[k]);b.append(el('b','',n<0?'':String(n+1)),feelName(k));b.setAttribute('aria-pressed',String(n>=0));return b
+  }));if(focus>=0)row.querySelector('[data-k="'+focus+'"]')?.focus({preventScroll:true})};
+  draw();box.append(el('p','',T('tw_seq')),row);save();pop(go,T(LONG.feel),[box])
  }
  function feels(){
   const t=TreePage.tree,m=TreePage.now;if(!own(t)||!m)return;const cur=mood(m);
@@ -63,11 +85,12 @@ const Order51=(()=>{
   when.textContent=day(m.at);when.hidden=!m.at;
   feel.hidden=!mine&&k===NONE;feel.disabled=!mine;feel.classList.toggle('none',k===NONE);
   feel.replaceChildren(...(k<NONE?[dot(k),feelName(k)]:[T('feelPick')]));feel.ariaLabel=mine?LT.list(T('feelPick'),k<NONE?feelName(k):''):feelName(k);
+  if(mine&&wide())feel.insertAdjacentHTML('beforeend',TreeWide.DOWN);
   if(mine)feel.setAttribute('aria-expanded',String(from===feel));else feel.removeAttribute('aria-expanded');
-  go.hidden=some.length<2||t.moments.length<2;go.replaceChildren(T(SHORT[w]),el('b','odMore','▾'));go.lastChild.setAttribute('aria-hidden','true');      // 기호는 따로 둔다: 사전의 글이 한 덩어리로 남아야 번역을 기다리는 글로 센다
-  go.ariaLabel=T('ordName')+' · '+T(LONG[w]);go.setAttribute('aria-expanded',String(from===go));
+  go.hidden=some.length<2||t.moments.length<2;go.replaceChildren(wide()&&w==='put'?T('tw_put'):T(SHORT[w]),el('b','odMore',wide()?'':'▾'));go.lastChild.setAttribute('aria-hidden','true');if(wide())go.lastChild.innerHTML=TreeWide.DOWN;      // 기호는 따로 둔다: 사전의 글이 한 덩어리로 남아야 번역을 기다리는 글로 센다
+  go.ariaLabel=T('ordName')+' · '+(wide()&&w==='put'?T('tw_putLong'):T(LONG[w]));go.setAttribute('aria-expanded',String(from===go));
   const say=tried?T('triedNote'):'';if(note.textContent!==say)note.textContent=say;note.hidden=!tried;
-  const lists=typeof Playlist==='object'&&Playlist.paint(t);if(lists&&!row.contains(Playlist.chips[0]))go.after(...Playlist.chips);      // #3105 목록에 담기 · 빼기(playlist.js)
+  const lists=typeof Playlist==='object'&&Playlist.paint(t);if(lists&&!row.contains(Playlist.chips[0]))note.before(...Playlist.chips);      // #3105 목록에 담기 · 빼기(playlist.js)
   row.hidden=when.hidden&&feel.hidden&&go.hidden&&note.hidden&&!lists;marks()
  }
 
@@ -88,6 +111,15 @@ const Order51=(()=>{
   if(i!==undefined)return t.moments[i]?i:-1;
   const same=by.get(video(im.currentSrc||im.src||''))||[];return same.length===1?same[0]:-1
  }
+ // 느낌 하나만 볼 때 그 느낌이 아닌 순간의 그림은 흐려진다(넓은 화면의 느낌 줄). 되돌릴 때는 우리가 흐리게 한 것만 푼다.
+ function dim(t,roots){
+  const k=wide()?TreeWide.only:-1,keep=new Set();
+  if(t&&k>=0){
+   const by=new Map();t.moments.forEach((m,i)=>by.set(m.id,[...(by.get(m.id)||[]),i]));
+   for(const r of roots)for(const im of r.querySelectorAll('img')){const i=whose(im,t,by);if(i<0||mood(t.moments[i])===k)continue;const b=im.closest('[data-pick],button')||im;if(b!==r){keep.add(b);if(!b.dataset.dim){b.dataset.dim='1';b.style.transition='opacity .25s';b.style.opacity='.16'}}}
+  }
+  for(const r of roots)r.querySelectorAll('[data-dim]').forEach(b=>{if(!keep.has(b)){delete b.dataset.dim;b.style.opacity=''}})
+ }
  function put(){
   const t=TreePage.tree,w=way(t),roots=[host,host.lime?.box.isConnected?host.lime.el:null].filter(Boolean),keep=new Set();
   if(t&&w!=='put'){
@@ -98,14 +130,20 @@ const Order51=(()=>{
     // 자리를 차지하지 않는 감싸개(display:contents)면 그 바깥 칸에 붙인다. 접혀 있어 보이지 않는 그림은 건너뛴다.
     let box=im.closest('.frame,.thumb,.film')||im.closest('button,[data-pick]')||im.parentElement;while(box&&!box.offsetWidth&&box!==r&&!box.matches('button,[data-pick]'))box=box.parentElement;
     if(!box?.offsetWidth||box===r||keep.has(box))continue;keep.add(box);
-    const tight=box.offsetWidth<72,sign=w+text+tight,had=box.querySelector(':scope>.odMark');if(had?.dataset.s===sign)continue;had?.remove();
+    const tight=box.offsetWidth<72,big=wide(),sign=w+text+tight+big,had=box.querySelector(':scope>.odMark');if(had?.dataset.s===sign)continue;had?.remove();
     if(getComputedStyle(box).position==='static')box.style.position='relative';
     const b=el('i','odMark');b.dataset.s=sign;b.title=text;b.setAttribute('aria-hidden','true');b.style.cssText='position:absolute;left:50%;bottom:'+(tight?1:5)+'px;translate:-50% 0;z-index:7;display:flex;align-items:center;gap:4px;width:auto;height:auto;margin:0;padding:'+(tight?'1px 5px':'3px 8px')+';border:0;border-radius:10px;background:#fffdf8;color:#23211c;font-size:'+(tight?11:12.5)+'px;font-weight:780;font-style:normal;line-height:1.25;letter-spacing:-.03em;white-space:nowrap;pointer-events:none;text-shadow:none;box-shadow:0 1px 5px #0005';
-    if(w==='feel'){const d=el('i');d.style.cssText='flex:none;position:static;width:9px;height:9px;margin:0;border:0;border-radius:50%;background:'+tints[k];b.append(d);if(tight){b.style.padding='3px';b.style.borderRadius='50%'}else b.append(text)}else b.textContent=text;
+    if(big&&w==='day')b.style.cssText+=';padding:'+(tight?'1px 5px':'3px 9px')+';border-radius:11px;font-size:'+(tight?11:13)+'px;font-weight:800;bottom:'+(tight?-3:6)+'px;box-shadow:0 2px 8px #0004';
+    if(big&&w==='feel'){      // 넓은 화면(디자인 v7.12 의 Marks): 느낌 색 테두리와 점
+     if(host.dataset.shape==='path'){keep.delete(box);had?.remove();continue}
+     const dot=el('i');b.style.cssText='position:absolute;inset:0;z-index:5;margin:0;width:auto;height:auto;box-sizing:border-box;border:'+(tight?3:5)+'px solid '+tints[k]+';border-radius:inherit;background:none;pointer-events:none';
+     dot.style.cssText='position:absolute;box-sizing:border-box;margin:0;border-radius:50%;box-shadow:0 1px 5px #0005;background:'+tints[k]+';'+(tight?'right:-3px;top:-3px;width:13px;height:13px;border:2px solid #fff':'right:1px;top:1px;width:18px;height:18px;border:3px solid #fff');b.append(dot)
+    }else if(w==='feel'){const d=el('i');d.style.cssText='flex:none;position:static;width:9px;height:9px;margin:0;border:0;border-radius:50%;background:'+tints[k];b.append(d);if(tight){b.style.padding='3px';b.style.borderRadius='50%'}else b.append(text)}else b.textContent=text;
     box.append(b)
    }
   }
-  for(const r of roots)r.querySelectorAll('.odMark').forEach(b=>{if(!keep.has(b.parentElement))b.remove()})
+  for(const r of roots)r.querySelectorAll('.odMark').forEach(b=>{if(!keep.has(b.parentElement))b.remove()});
+  dim(t,roots)
  }
- return {skin,way,sort,able,paint,shut,get busy(){return !!menu}}
+ return {skin,way,sort,able,paint,shut,fit,get busy(){return !!menu}}
 })();
