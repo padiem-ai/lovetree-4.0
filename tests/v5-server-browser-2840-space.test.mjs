@@ -163,7 +163,9 @@ test('#3063 5.1 나의 공간: 머리 · 책장 · 이어 담기 · 오늘 담�
   await p.locator('#spBar .swap').first().locator('button').nth(1).click();
   assert.equal(await p.locator('#spShelf .spBook').count(), 3); assert.equal(await p.locator('#plots').isVisible(), false);
   await p.locator('.spSort button').nth(2).click();
-  assert.deepEqual(await p.locator('.spBook small').allTextContents(), ['순간 3', '순간 2', '순간 1'], '많은 순');
+  assert.deepEqual(await p.locator('.spBook small:not(.spVis)').allTextContents(), ['순간 3', '순간 2', '순간 1'], '많은 순');
+  await p.waitForFunction(() => document.querySelectorAll('.spBook .spVis').length === 3);
+  assert.deepEqual(await p.locator('.spBook .spVis').allTextContents(), ['나만 보기', '나만 보기', '나만 보기'], '내 트리마다 공개 상태 표시');
   await everySize(p, '#space', '책장');
   await p.locator('.spCount').nth(1).click(); await p.locator('#spFolk .spRow').waitFor();
   assert.equal(await p.evaluate(() => document.getElementById('spFolk').contains(document.activeElement)), true, '초점이 창 안으로');
@@ -761,13 +763,22 @@ test('#3063 안전 목록이 늦을 때: 내 트리는 바로 뜨고, 남의 트
     assert.deepEqual([held.seen, held.text], [['treeHold'], false], width + ': 확인하는 동안 트리를 그리지 않는다'); assert.ok(held.over <= 0 && held.h >= 43.6 && held.w >= 43.6, width + JSON.stringify(held));
     await shownTree(p, '보이는 순간'); assert.equal(await p.evaluate(() => TreePage.tree.moments.length), 1, width + ': 가린 순간은 트리에 넣지 않는다');
     await openTalks(p, width + ' 남의 트리'); assert.deepEqual(await leaks(p), [], width + ': 남의 트리');
-    if (width === 1366) for (const c of ['C', 'D', 'H']) {
-      await dev.go('/v51/tree?t=' + shareOf(c)); await heldBy(p, '확인하고 있어요');
-      await p.waitForFunction(() => location.pathname === '/v51/' && document.getElementById('toast').textContent, null, { timeout: 15000 });
-      assert.match(await p.locator('#toast').textContent(), c === 'H' ? /신고해서 가려 둔 것/ : /가려 둔 러비/, width + ' ' + c); assert.deepEqual(await leaks(p), [], width + ' ' + c + ': 막거나 가린 트리');
+    if (width === 1366) {
+      // 차단한 사이의 공유는 서버가 먼저 막는다 — 트리를 확인하기 전에 '볼 수 없는 트리예요' 한 가지 말로 막고 트리를 그리지 않는다.
+      for (const c of ['C', 'D']) {
+        await dev.go('/v51/tree?t=' + shareOf(c));
+        await p.waitForFunction(() => document.getElementById('shareDead')?.open && location.pathname === '/v51/', null, { timeout: 15000 });
+        const dead = await p.evaluate(() => ({ text: document.getElementById('shareDead').textContent, tree: typeof TreePage === 'object' ? TreePage.tree : null, hold: !!document.getElementById('treeHold') }));
+        assert.ok(dead.text.includes('볼 수 없는 트리예요'), width + ' ' + c + ': 차단한 공유는 한 가지 말로 막는다');
+        assert.deepEqual([dead.tree, dead.hold], [null, false], width + ' ' + c + ': 막거나 가린 트리');
+        assert.deepEqual(await leaks(p), [], width + ' ' + c + ': 막거나 가린 트리');
+      }
+      // 가려 둔 트리는 목록이 오기 전에는 확인하는 중만 알리고, 확인 뒤에는 [다시 보기]를 눌렀을 때만 열린다.
+      await dev.go('/v51/tree?t=' + shareOf('H')); await heldBy(p, '확인하고 있어요');
+      await p.waitForFunction(() => location.pathname === '/v51/' && /신고해서 가려 둔 것/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+      assert.deepEqual(await leaks(p), [], width + ' H: 가린 트리');
+      await p.locator('#toast button').click(); await p.waitForFunction(() => TreePage.tree?.name === '금지 가린 트리', null, { timeout: 15000 });
     }
-    // 가린 트리는 [다시 보기]를 눌렀을 때만 열린다.
-    if (width === 1366) { await p.locator('#toast button').click(); await p.waitForFunction(() => TreePage.tree?.name === '금지 가린 트리', null, { timeout: 15000 }); }
     assert.deepEqual(dev.errors, [], width + ': 화면 오류 0'); await dev.ctx.close();
   }
   assert.ok(lists() > 0);
@@ -780,6 +791,14 @@ test('#3063 안전 목록을 못 읽을 때: 하나만 실패해도 남의 트�
   await dev.go('/v51/tree?t=safea'); await shownTree(p, '내 첫 순간'); await openTalks(p, '내 트리'); assert.deepEqual(await leaks(p), []);
   for (const broken of [SAFE_LISTS, /\/me\/blocks$/, /\/me\/viewer-hides$/]) for (const c of broken === SAFE_LISTS ? ['B', 'C', 'D', 'H'] : ['B']) {
     const tag = c + ' ' + broken; rule.broken = broken;
+    // 차단한 사이의 공유는 목록을 읽지 못했어도 서버가 먼저 막는다 — 트리를 그리지 않고 한 가지 말로 막는다.
+    if (c === 'C' || c === 'D') {
+      await dev.go('/v51/tree?t=' + shareOf(c));
+      await p.waitForFunction(() => document.getElementById('shareDead')?.open && location.pathname === '/v51/', null, { timeout: 15000 });
+      assert.ok((await p.locator('#shareDead').textContent()).includes('볼 수 없는 트리예요'), tag + ': 차단한 공유는 한 가지 말로 막는다');
+      assert.equal(await p.evaluate(() => typeof TreePage === 'object' ? TreePage.tree : null), null, tag + ': 그리지 않는다');
+      assert.deepEqual(await leaks(p), [], tag); continue;
+    }
     await dev.go('/v51/tree?t=' + shareOf(c)); await heldBy(p, '확인하지 못해서'); await p.waitForTimeout(600);
     assert.deepEqual(await p.evaluate(() => [TreePage.tree, document.title, [...document.getElementById('treePage').children].filter((e) => e.getClientRects().length).map((e) => e.id)]), [null, 'LoveTree', ['treeHold']], tag + ': 실패한 채로 두면 끝까지 그리지 않는다');
     await p.locator('#treeHold button', { hasText: '다시 시도' }).click(); await heldBy(p, '확인하지 못해서');
@@ -795,7 +814,7 @@ test('#3063 안전 목록을 못 읽을 때: 하나만 실패해도 남의 트�
   await p.waitForFunction((id) => document.querySelector('#sidePanel .talkFocus')?.dataset.commentId === id, ids.B.reply, { timeout: 15000 });
   assert.match(await p.locator('#sidePanel .talkFocus').textContent(), /보이는 답글/); assert.deepEqual(await leaks(p), []);
   // 되돌아가기: 확인하지 못한 채로도 다른 화면으로 갈 수 있다.
-  rule.broken = SAFE_LISTS; await dev.go('/v51/tree?t=' + shareOf('C')); await heldBy(p, '확인하지 못해서'); await p.locator('#treeHold button', { hasText: '뒤로' }).click();
+  rule.broken = SAFE_LISTS; await dev.go('/v51/tree?t=' + shareOf('B')); await heldBy(p, '확인하지 못해서'); await p.locator('#treeHold button', { hasText: '뒤로' }).click();
   await p.waitForFunction(() => document.getElementById('treePage').hidden && !document.getElementById('treeHold'), null, { timeout: 10000 });
   assert.deepEqual(dev.errors, [], '화면 오류 0');
 });
