@@ -156,7 +156,8 @@ test('#3063 #3213 리모네 친구: 끌면 가장자리에 붙어 기억하고, 
   await p.locator('#limoBall').focus(); await p.keyboard.press('Enter'); await p.locator('#askBox:not([hidden])').waitFor(); assert.equal(await p.evaluate(() => document.getElementById('askBox').contains(document.activeElement)), true);
   await p.keyboard.press('Escape'); await p.waitForFunction(() => document.getElementById('askBox').hidden && document.activeElement.id === 'limoBall', null, { timeout: 3000 });
   // 크게: 러브트리가 비켜서고, 양쪽으로 옮기고, 작게 돌아온다. 넘침 0.
-  await up(dev, '/v51/tree?t=' + key); await ballUp(p); await p.locator('#limoBall').click();
+  await up(dev, '/v51/tree?t=' + key); await p.waitForTimeout(900); assert.equal(await p.evaluate(() => !!document.getElementById('limoBall').getClientRects().length), false, '옮긴 자리가 재생기와 겹치는 화면에서만 숨는다');
+  await p.evaluate(() => localStorage.removeItem('lt72.limoSpot')); await up(dev, '/v51/tree?t=' + key); await ballUp(p); await p.locator('#limoBall').click();
   for (const [side, id] of [['right', '#askBig'], ['left', '#askSide']]) {
     await p.locator(id).click(); await p.waitForTimeout(300);
     const got = await p.evaluate(() => { const b = document.getElementById('askBox').getBoundingClientRect(), m = document.getElementById('myhome').getBoundingClientRect(); return { gap: Math.max(b.left, m.left) >= Math.min(b.right, m.right) - 1, all: Math.round(b.width + m.width), wide: document.documentElement.scrollWidth, out: [...document.querySelectorAll('#homeTop button,#treePage button')].filter((e) => e.getClientRects().length).filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < m.left - 1 || r.right > m.right + 1); }).map((e) => e.id || e.textContent) }; });
@@ -210,7 +211,7 @@ test('#3213 함께 보내기: 처음은 꺼짐이고 켠 것은 이 기기에 �
   await open('/v51/tree?t=' + key); assert.deepEqual(await on(), ['false', 'false'], '처음은 꺼짐'); await p.locator('#askSee').click(); await p.locator('#askTaste').click(); await p.waitForFunction(() => localStorage.getItem('lt72.askWith.subject-a'));
   await open('/v51/tree?t=' + key); await p.waitForFunction(() => document.getElementById('askTaste').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 }); assert.deepEqual(await on(), ['true', 'true'], '새로 열어도 켜져 있다');
   await say(p, '이 장면이 왜 좋은지 설명해 줘'); assert.equal(server.assist.asked.length, 1); await p.evaluate(() => Ask51.front()); await say(p, '조개 찾아 줘'); await p.waitForTimeout(400);
-  assert.deepEqual(sent.filter((x) => x.includes('숨긴조개말')), [], '메모는 어떤 요청에도 없다');
+  assert.deepEqual(sent.filter((x) => x.includes('숨긴조개말') && !/\/api\/v5\/tree-extras/.test(x)), [], '내 트리에 메모를 저장하는 길 말고는 어떤 요청에도 없다');
   // 다른 회원은 꺼진 채로 시작하고, 앞사람이 켠 것은 그대로 남는다.
   await dev.ctx.addCookies([{ name: 'lt5test', value: 'subject-b', url: server.origin }]); await open('/v51/'); await p.waitForTimeout(600); assert.deepEqual(await on(), ['false', 'false'], '회원마다 따로'); assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('lt72.askWith.subject-a'))), { see: true, tell: true });
   assert.deepEqual(dev.errors, []);
