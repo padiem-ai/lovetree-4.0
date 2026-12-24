@@ -755,7 +755,7 @@ const TreePage=(()=>{
    $('momentMenu').hidden=true;
    at=i;say.value='';rows=[];Band.clear();toggleAt(false);paint(true);talks();
    if(now().out){screen.drop();if(play)pass()}
-   else if(play){jumped=chain?jumped:0;roll()}else screen.drop();
+   else if(play){jumped=chain?jumped:0;roll()}else{screen.drop();warmSoon()}      // 틀던 중에 틀지 않고 옮겨도 새 순간을 미리 준비한다
    // 다음 순간은 그림과 댓글만 미리 받는다.
    const next=tree.moments[Order51.way(tree)==='put'?at+1:beside(1)];
    if(next){LT.pic(new Image(),next);if(spot(next))Talk.ready(spot(next),next.momentKey)}

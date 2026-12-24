@@ -62,7 +62,7 @@ const PlaylistImport=(()=>{
 
  // ---------- 창 ----------
  function closeDialog(){if(dialog.open)try{dialog.close()}catch{}}
- function showDialog(){if(!dialog.open){try{dialog.showModal()}catch{dialog.setAttribute('open','')}}}
+ function showDialog(){globalThis.FindAdd?.close();if(!dialog.open){try{dialog.showModal()}catch{dialog.setAttribute('open','')}}}
  function head(title){
   const h=el('header','pliHead'),h2=el('h2','',title);h2.id='pliTitle';h2.tabIndex=-1;
   const x=button('pliX','',()=>{if(!state.busy)closeDialog()},T('close'));x.innerHTML=icon('close');

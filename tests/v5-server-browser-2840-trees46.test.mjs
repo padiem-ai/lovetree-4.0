@@ -65,6 +65,7 @@ test('#3194 화면: 트리 열 때 순간 전체가 차고 words 줄이 댓글 �
   const got = await g.p.evaluate(() => ({ len: TreePage.tree.moments.length, full: !!TreePage.tree.full, n: TreePage.tree.n, board: TreePage.tree.boardId, given: TreePage.tree.given, who: document.getElementById('treeWho').textContent }));
   assert.equal(got.len, 5, 'p2_rsc0 순간 다섯이 찬다');
   assert.equal(got.full, true); assert.equal(got.n, 5); assert.equal(got.board, 'p2_rsc0'); assert.equal(got.given, 's14');
+  assert.ok(await g.p.evaluate(() => document.getElementById('treeWho').getBoundingClientRect().height) < 34, '주인 줄은 얼굴까지 한 줄이다');
   assert.match(got.who, /^러브트리 추천/); assert.ok(got.who.includes('로지'), '주인 자리에는 캐릭터 이름: ' + got.who); assert.ok(got.who.includes('리센느 원이'), '누구의 순간인지 그대로: ' + got.who);
   await g.p.locator('#seeTalk').click();
   await g.p.waitForSelector('#sidePanel .talks li.wordRow', { timeout: 8000 });
@@ -90,6 +91,35 @@ test('#3194 화면: 첫 화면은 data51 만 받고 boards51 은 트리를 열 �
   assert.ok(boards >= 1, '트리를 열 때 트리 자료(boards51)를 받는다: ' + boards);
   const filled = await g.p.evaluate(() => TreePage.tree.moments.length);
   assert.equal(filled, 30, 's43(sc_flw) 서른 순간이 찬다');
+  assert.deepEqual(g.errors, []);
+  await g.ctx.close();
+});
+
+// ⑤ 추천 트리 46 을 차례로 열고 튼다: 살아 있는 재생기는 언제나 하나까지이고, 나가면 하나도 남지 않는다(#3181 미리 준비와 함께).
+test('#3194·#3181 화면: 추천 트리 46 을 모두 열고 틀어도 재생기는 하나, 나가면 0', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const g = await fresh(t), { p } = g;
+  await up(g, '/v51/tree?g=s0');
+  const count = () => p.evaluate(() => {
+    const seat = document.getElementById('ltWarm')?.shadowRoot, slot = document.getElementById('seeSlot');
+    return { live: window.__yt.players.filter((x) => !x.destroyed && x.iframe?.isConnected).length, warm: seat?.querySelectorAll('iframe').length || 0, slot: slot.querySelectorAll('iframe').length };
+  });
+  const bad = []; let warmed = 0;
+  for (let i = 0; i < 46; i++) {
+    await p.evaluate((k) => LT.go('/tree?g=' + k), 's' + i);
+    await p.waitForFunction((k) => TreePage.tree?.given === k && !document.getElementById('treePage').hidden, 's' + i, { timeout: 10000 });
+    await p.waitForFunction(() => makePlayer.hot.ready && makePlayer.hot.id === TreePage.now.id, null, { timeout: 1500 }).catch(() => {});      // 정면에서 트는 모양은 미리 준비하지 않는다
+    const open = await count(); if (open.warm) { warmed++; if (await p.evaluate(() => makePlayer.hot.id !== TreePage.now.id)) bad.push(['앞 트리의 재생기', i]); }
+    if (open.live > 1 || open.warm + open.slot > 1) bad.push(['열기', i, open]);
+    await p.evaluate(() => TreePage.play(TreePage.now.momentKey));
+    await p.waitForFunction((k) => TreePage.playing && document.getElementById('treeName').textContent === SITE.trees[k].name, i, { timeout: 8000 });
+    const play = await count(); if (play.live !== 1 || play.warm + play.slot > 1) bad.push(['틀기', i, play]);
+    if (i % 5 === 0 || i === 45) {
+      await p.evaluate(() => LT.go('/')); await p.waitForFunction(() => document.getElementById('treePage').hidden); await p.waitForTimeout(500);
+      const left = await count(), hot = await p.evaluate(() => makePlayer.hot.id); if (left.live || left.warm || left.slot || hot) bad.push(['나가기', i, left, hot]);
+    }
+  }
+  assert.deepEqual(bad, []);
+  assert.ok(warmed >= 20, '미리 준비가 실제로 돈 트리: ' + warmed);
   assert.deepEqual(g.errors, []);
   await g.ctx.close();
 });

@@ -9,7 +9,7 @@ const Words=(()=>{
  const nameOf=who=>{const file=FACE_FILE[idOf(who)]||'';return file&&typeof T==='function'?(T(file)||file):file};
  const faceOf=who=>faceSmall(idOf(who)||'wave');
  function load(){
-  if(all)return all;
+  if(all)return Promise.resolve(all);   // 두 번째부터도 Promise — 추천 트리에서 추천 트리로 바로 넘어갈 때 .then 이 끊기지 않는다
   if(!loading)loading=fetch('/v51/words.json').then(d=>d.json()).then(rows=>{all=Array.isArray(rows)?rows.filter(r=>Array.isArray(r)&&r.length>=4&&r[0]&&r[1]):[];return all}).catch(()=>{loading=null;all=[];return all});
   return loading
  }

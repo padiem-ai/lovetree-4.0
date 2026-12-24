@@ -338,3 +338,51 @@ test('#3193 손님: 가입 창으로 잇고 붙인 주소가 남는다', opt, as
   assert.equal(called, 1);
   assert.deepEqual(g.errors, []);
 });
+
+for (const width of [390, 1366]) {
+  test('#3193·#3115 ' + width + ': 찾아서 담기 칸과 재생목록 창은 함께 뜨지 않고, 영상과 목록이 함께 든 주소는 한 창만 묻는다', opt, async (t) => {
+    const s = await start(t, { width }), { p, dialog } = s;
+    await s.up('/v51/space');
+    await s.setPlaylist(id => ({ body: { playlistId: id, title: '한 창', totalResults: 1, skipped: 0, missing: 0, truncated: false, items: [item(51)] } }));
+    let release; const held = new Promise(r => { release = r; });
+    await p.route('**/api/youtube/search**', async r => { await held; await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [{ videoId: vid(52), title: '늦은 답', channelTitle: '', durationSeconds: 60 }] }) }).catch(() => {}); });
+    await p.route('**/api/youtube/scene-candidates**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ fanScenes: [], chapters: [] }) }));
+    const shown = () => p.evaluate(() => ({ find: !document.getElementById('findAddPanel').hidden, list: document.getElementById('playlistImport').open, dialogs: document.querySelectorAll('dialog[open]').length }));
+    await s.openComposer();
+    // 찾는 중에 재생목록 주소를 붙이면 찾기 칸은 닫히고, 늦게 온 답도 다시 열지 않는다.
+    await p.locator('#findAdd').click(); await p.locator('#findAddQ').fill('노래'); await p.locator('#findAddGo').click();
+    assert.deepEqual(await shown(), { find: true, list: false, dialogs: 0 });
+    await s.paste(plUrl(LIST)); await p.waitForFunction(() => PlaylistImport.state().view === 'preview');
+    release(); await p.waitForTimeout(200);
+    assert.deepEqual(await shown(), { find: false, list: true, dialogs: 1 });
+    assert.equal(await p.locator('#findAdd').getAttribute('aria-expanded'), 'false');
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('playlistImport').open);
+    // 영상과 목록이 함께 든 주소: 고르는 창 하나만 뜨고, [이 영상만]이면 목록을 부르지 않고 어느 창도 남지 않는다.
+    await p.locator('#findAdd').click(); assert.deepEqual(await shown(), { find: true, list: false, dialogs: 0 });
+    const calls = s.playlistCalls.length;
+    await s.paste('https://www.youtube.com/watch?v=' + VIDEO + '&list=' + LIST);
+    await p.waitForFunction(() => PlaylistImport.state().view === 'choice'); await p.waitForTimeout(150);
+    assert.deepEqual(await shown(), { find: false, list: true, dialogs: 1 });
+    await dialog.getByRole('button', { name: '이 영상만' }).click(); await p.waitForFunction(() => document.getElementById('inputs').dataset.has === 'video'); await p.waitForTimeout(200);
+    assert.deepEqual(await shown(), { find: false, list: false, dialogs: 0 });
+    assert.equal(s.playlistCalls.length, calls, '목록을 부르지 않는다');
+    assert.deepEqual(s.dev.errors, []);
+  });
+}
+
+test('#3193·#3181 재생목록으로 담은 트리: 재생기 하나를 미리 준비하고, 누르면 그것으로 바로 나오며, 나가면 0', opt, async (t) => {
+  const s = await start(t), { p, dialog } = s;
+  await s.up('/v51/space');
+  await s.setPlaylist(id => ({ body: { playlistId: id, title: '바로 나오기', totalResults: 3, skipped: 0, missing: 0, truncated: false, items: [item(61), item(62), item(63)] } }));
+  await s.openComposer(); await s.paste(plUrl(LIST)); await p.waitForFunction(() => PlaylistImport.state().view === 'preview');
+  await dialog.locator('#pliSave').click(); await p.waitForFunction(() => PlaylistImport.state().view === 'done', null, { timeout: 20000 });
+  await dialog.getByRole('button', { name: '트리 보러 가기' }).click();
+  await p.waitForFunction(() => TreePage.tree?.moments.length === 3 && makePlayer.hot.ready, null, { timeout: 20000 });
+  const live = () => p.evaluate(() => { const on = window.__yt.players.filter(x => !x.destroyed); return { live: on.length, made: window.__yt.players.length, slot: on.filter(x => document.getElementById('seeSlot').contains(x.iframe)).length }; });
+  const before = await live(); assert.deepEqual([before.live, before.slot], [1, 0], '트는 자리 밖에 하나만 준비한다');
+  await p.click('#seePlay'); await p.waitForFunction(() => TreePage.playing);
+  assert.deepEqual(await live(), { live: 1, made: before.made, slot: 1 }, '새로 만들지 않고 준비한 재생기로 나온다');
+  await p.evaluate(() => LT.go('/space')); await p.waitForFunction(() => document.getElementById('treePage').hidden && window.__yt.players.every(x => x.destroyed || !x.iframe?.isConnected));
+  assert.equal(await p.evaluate(() => makePlayer.hot.id + document.getElementById('seeSlot').childElementCount), '0');
+  assert.deepEqual(s.dev.errors, []);
+});
