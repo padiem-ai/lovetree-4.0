@@ -12,7 +12,7 @@
 :is(#moments,#treesPage,#loveesPage) .siftFind.siftFind{flex:0 1 300px;order:0;min-width:0;width:auto;height:40px;min-height:0;display:flex;align-items:center;gap:0;margin:0 0 0 12px;padding:0 14px;border-radius:12px;border:0;background:color-mix(in srgb,var(--ink) 6%,transparent)}
 :is(#moments,#treesPage,#loveesPage) .siftFind.siftFind:focus-within{box-shadow:0 0 0 2px var(--ink)}
 :is(#moments,#treesPage,#loveesPage) .siftFind input{flex:1;min-width:0;height:44px;margin:-2px 0;padding:0;border:0;outline:0;background:none;color:inherit;font-size:16px}
-:is(#moments,#treesPage,#loveesPage) .siftFind>i{display:grid;place-items:center;flex:none;color:var(--soft);margin-right:8px;width:18px}:is(#moments,#treesPage,#loveesPage) .siftFind>i svg{width:17px;height:17px}
+:is(#moments,#treesPage,#loveesPage) .siftFind.siftFind input::placeholder{color:revert}:is(#moments,#treesPage,#loveesPage) .siftFind>i{display:grid;place-items:center;flex:none;color:var(--soft);margin-right:8px;width:18px}:is(#moments,#treesPage,#loveesPage) .siftFind>i svg{width:17px;height:17px}
 :is(#moments,#treesPage,#loveesPage) .siftTop .barAction{position:relative;display:inline-flex;align-items:center;gap:7px;height:40px;min-height:0;padding:0 16px;margin-left:auto;border-radius:12px;font-size:15px;font-weight:760;color:#18181a;background:var(--brand,#ffe04d);border:0;white-space:nowrap;flex:none}
 .siftTop .barAction::before{content:"";width:16px;height:16px;background:currentColor;mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' d='M3 6h1c7 0 7 12 14 12h3m-3-3 3 3-3 3M3 18h1c3 0 4-2 5-3.5m5-5C16 6 17 6 18 6h3m-3-3 3 3-3 3'/%3E%3C/svg%3E")}
 .siftTop .barAction::after{content:"";position:absolute;inset:-2px 0}
@@ -39,7 +39,7 @@ html:not([data-theme=light]) .siftMenu{background:#24252c}
 .siftSeek{display:block}.siftSeek input{box-sizing:border-box;width:100%;height:44px;padding:0 12px;margin-bottom:6px;border:0;outline:0;border-radius:9px;font-size:16px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:inherit}.siftSeek input:focus{box-shadow:inset 0 0 0 2px var(--ink)}
 /* ---------- 거르는 줄이 선 자리 ---------- */
 #moments>*{max-width:none}
-#moments,#treesPage{scrollbar-gutter:stable}
+#moments,#treesPage,#loveesPage{scrollbar-gutter:stable}
 #moments #mmChips.mmBar{position:static;display:block;padding:16px 0 18px;background:none}
 .sifted>:is(#trTop,#lvTop){position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%)}
 .sifted>#trTools{display:block;margin:0;padding:16px 0 18px}
@@ -49,6 +49,9 @@ html:not([data-theme=light]) .siftMenu{background:#24252c}
 :is(#treesPage,#loveesPage) .brNone:has(>.face){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:0;padding:44px 0;text-align:center;color:var(--ink)}
 :is(#treesPage,#loveesPage) .brNone:has(>.face)[hidden]{display:none}
 :is(#treesPage,#loveesPage) .brNone>.face{height:104px;width:auto;border-radius:0;background:none}:is(#treesPage,#loveesPage) .brNone>strong{margin:0;font-size:20px;font-weight:780;letter-spacing:-.05em}
+#treesPage #trBody>.brMore{display:block;width:auto;text-align:center}
+#treesPage:has(#trBody.cover) .brNone:has(>.face)>strong{margin-top:10px;font-size:18px;font-weight:790;letter-spacing:-.055em}
+#moments #mmNone{padding:40px 0;text-align:left}
 /* ---------- 순간 카드 ---------- */
 #moments #mmGrid.cardGrid,#treesPage #trBody.cover{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:24px 20px;align-items:start;padding:0;margin:0;min-width:0}
 #mmGrid .mCard .vPic{border-radius:16px}#mmGrid .mCard .vPic img{position:absolute;inset:0;border-radius:16px}
@@ -157,13 +160,13 @@ div.wheel img{display:block;width:100%;height:100%;object-fit:cover;border-radiu
  :is(#moments,#treesPage,#loveesPage) .siftFind.siftFind{flex:1 1 0;margin-left:0}:is(#moments,#treesPage,#loveesPage) .siftTop .barAction{padding:0 13px;font-size:14.5px}
  .siftDrops{gap:16px;overflow-x:auto;scrollbar-width:none}.siftDrop{font-size:15px;flex:none}.siftLooks{display:none}.siftLow .look{display:inline-flex}
  .siftSay{font-size:14px}
- #moments,#treesPage{scrollbar-gutter:auto}
+ #moments,#treesPage,#loveesPage{scrollbar-gutter:auto}
  #moments #mmChips.mmBar,.sifted>#trTools,#loveesPage>.sift{padding:8px 0 14px}
  #moments #mmGrid.cardGrid,#treesPage #trBody.cover{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
- #mmGrid .mCard strong{font-size:15px}
- #treesPage div.cover strong{font-size:16px}
- #treesPage .coverFoot{gap:3px}#treesPage .coverFoot .by{font-size:13px;gap:4px}#treesPage .coverFoot .by .face{width:20px;height:20px}#treesPage .coverFoot .star{width:26px;height:30px}#treesPage .coverInfo small{font-size:12px}
- #treesPage .coverFoot button.by{margin-right:3px}#treesPage .coverFoot button.by span{margin-right:-3px}#treesPage .coverFoot button.by::after{inset:-4px 0 -12px}#treesPage .coverFoot .star::after{inset:-3px -12px -11px -6px}
+ #mmGrid .mCard strong{font-size:15px}#mmGrid .mCard small{font-size:13px}
+ #treesPage div.cover strong,#treesPage:has(#trBody.cover) .brNone:has(>.face)>strong{font-size:16px}
+ #treesPage div.cover .coverFoot{gap:3px}#treesPage div.cover .coverFoot .by{font-size:13px;gap:4px}#treesPage div.cover .coverFoot .by .face{width:20px;height:20px}#treesPage div.cover .coverFoot .star{width:26px;height:30px}#treesPage .coverInfo small{font-size:12px}
+ #treesPage div.cover .coverFoot button.by{margin-right:3px}#treesPage div.cover .coverFoot button.by span{margin-right:-3px}#treesPage div.cover .coverFoot button.by::after{inset:-4px 0 -12px}#treesPage div.cover .coverFoot .star::after{inset:-3px -12px -11px -6px}
  #trBody.pins{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 12px;padding:20px 12px}#trBody.books{padding:16px 12px 0}
  #trBody.map{grid-template:minmax(220px,46%) minmax(0,1fr)/minmax(0,1fr);gap:12px}
  .ringGo{top:auto;bottom:34px}div.wheel button{width:74vw}

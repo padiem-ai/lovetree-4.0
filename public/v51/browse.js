@@ -116,7 +116,6 @@ const Browse=(()=>{
    if(!ui)return;ui.paint();small.paint();when.hidden=sort!=='hot'||noRanks;
    ui.node.querySelectorAll('.siftLooks button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===look)));
    ui.tell(sort==='new'?Sift.say('sayTrNew'):sort==='again'?Sift.say(bare?'sayTrBare':'sayTrAgain'):span==='today'?Sift.say('sayTrDay','today'):span==='week'?Sift.say('sayTrWeek','thisWeek'):Sift.say('sayTrHot','byHearts'));
-   $('trRandom').disabled=!rows.length
  }
  const emptySay=()=>scope==='star'?T('noFavoriteTrees'):scope==='follow'&&!follows.size?T('youDontFollowAnyLovees'):words?T('noTrees'):sort==='hot'&&span!=='all'?Sift.say(span==='today'?'noTrDay':'noTrWeek','noTrees'):sort==='again'?Sift.say('noTrAgain','noTrees'):T('noTrees');
  const nobody=text=>{const i=el('img','face');i.src=LT.lemon('wave');i.alt='';return [i,el('strong','',text)]};

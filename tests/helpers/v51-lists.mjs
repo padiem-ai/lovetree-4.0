@@ -15,7 +15,7 @@ export function listData({ trees = 12, hearts = true, perTree = 5 } = {}) {
     };
   });
 }
-const momentOf = (t, m) => ({ id: m.id, videoId: m.videoId, shareId: t.key, treeTitle: t.name, title: '영상 ' + m.videoId, note: m.note, startSeconds: m.start, endSeconds: m.start + 8, owner: { handle: t.who }, createdAt: m.at });
+const momentOf = (t, m) => ({ id: m.id, videoId: m.videoId, shareId: t.key, treeTitle: t.name, title: '영상 ' + m.videoId, ...(m.tall ? { thumbnail: 'https://i.ytimg.com/vi/' + m.videoId + '/oardefault.jpg' } : {}), note: m.note, startSeconds: m.start, endSeconds: m.start + 8, owner: { handle: t.who }, createdAt: m.at });
 const cardOf = (t) => ({
   shareId: t.key, title: t.name, subject: '', momentCount: t.moments.length, lastActivityAt: t.at, owner: { handle: t.who },
   cover: { momentId: t.moments[0].id, title: '', url: 'https://www.youtube.com/watch?v=' + t.moments[0].videoId }, stats: { favorites: t.week, hearts: 0, comments: 0, weeklyFavorites: t.week }
