@@ -1,140 +1,110 @@
-// #3184: 트리 만들어 줘 · 골라서 모으기(디자인 v7.12 의 maker.js · gather.js). 창을 새로 띄우지 않고 AI 창의 대화 안에서 보여 준다.
+// #3184 #3213: 트리 만들어 줘(대화 안에서) · 골라서 모으기(따로 뜨는 창). 모양 · 차례 · 글은 확정 디자인 v7.12 의 maker.js · gather.js 그대로다.
 //   말에서 누구 · 느낌 · 낱말을 규칙으로 읽고(maker-read.mjs) 내 순간 · 추천 트리 · 공개 순간에서 모은다. AI 를 부르지 않는다.
-//   친구가 일하는 줄은 정말 기다리는 동안에만 움직인다. 유튜브는 저절로 찾지 않는다 — 회원이 [유튜브에서 더 찾기]를 누른 때 한 번만.
+//   친구들이 일하는 줄은 정말 그 일을 하는 동안에만 움직인다(일부러 기다리게 하지 않는다).
+//   디자인과 다른 것(정해진 것만): 유튜브는 저절로 찾지 않고 [유튜브에서 더 찾기]를 누른 때 한 번만 찾는다. 재생목록 주소는 지금 있는 재생목록 담기 화면을 연다.
 //   저장은 [n개로 트리 만들기]를 누른 때에만 한다. 남의 메모는 보지도 옮기지도 않는다. 이 파일은 쓸 때 받는다.
 import { read, pick, seek, once, listUrl } from './maker-read.mjs';
-import { put, picks, own, shelf, known, plant, open } from './hub.js';
+import { crew, own, shelf, known, plant, call, end } from './hub.js';
 
-const { el, button } = LT, { tints, mood, feelName, glyphs } = Feel51, MOST = 60, SHOW = 30, FEW = 12;
+const { el, button } = LT, { tints, mood, feelName } = Feel51, SHOW = 30, MOST = 60;
 export const ready = new Promise((ok) => { const l = el('link'); l.rel = 'stylesheet'; l.href = '/v51/maker.css'; l.onload = l.onerror = ok; document.head.append(l); });
-
-const call = (id) => People.name(id).split(' ').at(-1), names = () => People.all().map((id) => ({ id, call: call(id), full: People.name(id) })), match = (text) => People.of({ videoTitle: text });
-const how = { whoOf: (r) => People.of(r.m), moodOf: (r) => mood(r.m) };
-const opt = { people: match }, near = (rows, q, least) => pick(rows, q, how, opt, least);
-const callName = (q) => { const w = q.who.slice(0, 3).map(call), a = w.join(q.both ? ' × ' : ', '), b = [...q.feels.slice(0, 2).map(feelName), ...q.words.map((x) => x.alt[0])].join(' · '); return (a && !b ? T('hb_feelTree', { x: a }) : [a, b].filter(Boolean).join(' · ') || T('gt_name')).slice(0, 40); };
-const live = (node) => Ask51.holds(node);
+const of = (r) => People.wide(r.m, r.t), match = People.inText, how = { whoOf: of, moodOf: (r) => mood(r.m), hit: Folks.hit };
+const names = (text) => [...new Set([...People.near(), ...People.asked(text)])].map((id) => ({ id, call: call(id), full: People.name(id) }));
+const near = (rows, q, least) => pick(rows, q, how, { people: match }, least), readIt = (text) => read(text, { names: names(text), match: People.asked, mine: new Set(own().flatMap(of)) });
+const nameOf = (q) => { const w = q.who.slice(0, 3).map(call), a = q.both && w.length > 1 ? w.join(' × ') : w.join(', '), b = [...q.feels.slice(0, 2).map(feelName), ...q.words.map((x) => x.alt[0])].filter(Boolean).join(' · '); return ([a, b].filter(Boolean).join(' · ') || T('gt_name')) + (a && !b && w.length === 1 ? ' ' + T('mk_set') : ''); };
 // 공개 순간: 부른 이름과 낱말만 보낸다. 회원이 바뀌었으면 null, 못 읽었으면 던진다.
 async function openOnes(q) {
-  const words = seek(q, call); if (!words.length) return [];
-  const got = await Limo51.openRows(words); if (got === null) return null;
+  const words = seek(q, call); if (!words.length) return []; const got = await Limo51.openRows(words); if (got === null) return null;
   return known(got).map((r) => ({ ...r, fields: { note: r.m.note, title: r.m.videoTitle, tree: r.t.name } }));
 }
-
-// 친구 한 줄: 기다리는 동안만 움직이고, 끝나면 그 자리에서 결과로 바뀐다.
-function crew(host, face, text) {
-  const p = el('p', 'mkCrew on'), i = el('img'), s = el('span', '', T('mk_line', { x: T(Brand.nameKey(face)), y: text })); i.src = LT.lemon(face); i.alt = '';
-  p.append(i, s, el('i', 'mkDots')); host.append(p); Reach.say(s.textContent);
-  return (said, again = null) => { p.classList.remove('on'); s.textContent = said; if (again) p.append(button('mkAgain', T('loadFailedRetry'), again)); };
-}
-
-// ---------- 고른 순간들: 그림을 누르면 빠지고, 다시 누르면 들어온다 ----------
-// more: 유튜브에서 더 찾을 말. 회원이고 순간이 모자랄 때만 단추가 나온다.
-export function board(room, rows, name, { q = null } = {}) {
-  const box = el('div', 'mkBox'), grid = el('div', 'mkGrid'), foot = el('div', 'mkFoot'), title = el('input', 'mkName'), off = new Set(), had = new Set(rows.map((r) => r.m.id)); let list = rows.slice(), youtube = null;
-  grid.setAttribute('role', 'group'); grid.ariaLabel = T('mk_grid'); title.value = name; title.maxLength = 40; title.autocomplete = 'off'; title.ariaLabel = T('mk_name'); title.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
-  const kept = () => list.filter((r) => !off.has(r.m.momentKey) && (r.mine || r.yt || Limo51.shows(r))).slice(0, MOST);
-  const make = button('akYes', '', () => plant(kept(), title.value.trim() || name, false, make, { memo: true, board: true }));
-  const count = () => { const n = kept().length; make.textContent = T('mk_make', { n }); make.disabled = !n; };
-  const draw = () => { Reach.hold(grid, drawGrid, () => title); count(); };
-  function drawGrid() {
-    const apart = Limo51.apart(list);
-    grid.replaceChildren(...list.map((r) => {
-      const k = r.m.momentKey, text = apart.get(r) || Limo51.head(r), from = r.yt ? T('mk_yt') : r.mine ? T('limo_mine') : r.t.shelf ? T('lovetreePick') : r.t.who || T('sfUnnamed');
-      const b = button('mkOne', '', () => { if (off.has(k)) off.delete(k); else off.add(k); b.setAttribute('aria-pressed', String(!off.has(k))); count(); });
-      b.setAttribute('aria-pressed', String(!off.has(k))); b.append(Limo51.shot(r.m), el('b', '', text), el('small', r.yt ? 'mkYt' : '', from));
-      if (!r.mine && !r.yt) Limo51.watch(b, r, () => { list = list.filter((x) => x !== r); count(); });
-      return b;
-    }));
-  }
-  draw(); box.append(grid);
-  const can = Store.nick && q && (q.who.length || q.words.length || q.feels.length);
-  if (can && rows.length < FEW) {
-    const steps = el('div', 'mkSteps'), search = async () => {
-      youtube.hidden = true; steps.replaceChildren(); const done = crew(steps, 'laugh', T('mk_ytOn'));
-      const got = await FindAdd.ask([...q.who.map(People.name), ...q.words.map((w) => w.alt[0]), ...q.feels.map(feelName)].join(' ')); if (!live(room)) return;
-      if (got.state === 'fail') { done(T('fa_fail'), search); return; }
-      if (got.state !== 'ok' && got.state !== 'empty') { done(T(got.state === 'limit' ? 'fa_limit' : 'pleaseLogInAgain')); return; }
-      const fit = got.items.filter((x) => !had.has(x.videoId)).map((x) => ({ yt: true, mine: false, t: { key: '', name: x.channelTitle, who: '' }, m: { id: x.videoId, momentKey: 'yt' + x.videoId, start: 0, hit: 0, end: 0, whole: true, out: false, note: '', memo: '', shape: '', vertical: false, videoTitle: x.title.slice(0, 64) } }))
-        .filter((r) => { const who = People.of(r.m); return !q.who.length || (q.both ? q.who.every((p) => who.includes(p)) : q.who.some((p) => who.includes(p))); }).slice(0, SHOW - list.length);
-      done(T(fit.length ? 'mk_ytN' : 'mk_ytNone', { n: fit.length })); if (fit.length) { list = [...list, ...fit]; draw(); if (!foot.isConnected) box.append(foot); }
-    };
-    youtube = button('mkMore', T('mk_ytMore'), search); box.append(youtube, steps);
-  }
-  foot.append(title, make); if (list.length) box.append(foot);
-  room.append(box); return { set(next) { list = next; draw(); } };      // 뺀 것과 고친 이름은 그대로 둔다
-}
+const quietKeys = (i) => i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
 
 // ---------- 트리 만들어 줘 ----------
-// 보기는 정말 모아지는 말만.
-async function hints() {
-  const mine = own(), rows = [...mine, ...(await shelf())], n = new Map(), two = new Map();
-  for (const r of mine.length ? mine : rows) { const w = People.of(r.m); for (const p of w) n.set(p, (n.get(p) || 0) + 1); for (let i = 0; i < w.length; i++) for (let j = i + 1; j < w.length; j++) { const k = [w[i], w[j]].sort().join('|'); two.set(k, (two.get(k) || 0) + 1); } }
-  const top = (m) => [...m].sort((a, b) => b[1] - a[1]).map((x) => x[0]), pair = top(two)[0]?.split('|').map(call), ps = top(n).map(call), out = [];
-  for (const w of [pair && T('mk_hint2', { a: pair[0], b: pair[1] }), ps[0] && T('mk_hintLaugh', { x: ps[0] }), ps[1] && T('mk_hintCute', { x: ps[1] }), T('mk_hintFlutter')].filter(Boolean)) if (near(rows, readIt(w)).length) out.push(w);
-  return out;
+// 부탁하는 말의 보기: 내 순간에서 많이 나온 사람으로. 정말 모아지는 말만.
+export async function hints() {
+  const mine = own(), rows = [...mine, ...known(await shelf())], n = new Map(), two = new Map();
+  for (const r of mine) { const w = of(r).filter((p) => !Folks.isGroup(p)); for (const p of w) n.set(p, (n.get(p) || 0) + 1); for (let i = 0; i < w.length; i++) for (let j = i + 1; j < w.length; j++) { const k = [w[i], w[j]].sort().join('|'); two.set(k, (two.get(k) || 0) + 1); } }
+  const top = (m) => [...m].sort((a, b) => b[1] - a[1]).map((x) => x[0]), pair = top(two)[0]?.split('|').map(call), ps = top(n).map(call);
+  return [pair && T('mk_hint2', { a: end(pair[0], '이랑', '랑'), b: end(pair[1], '이', '') }), ps[0] && T('mk_hintLaugh', { x: end(ps[0], '이가', '가') }), ps[1] && T('mk_hintCute', { x: end(ps[1], '이', '') }), T('mk_hintFlutter')].filter(Boolean).filter((w) => near(rows, readIt(w)).length);
 }
-const readIt = (text) => read(text, { names: names(), match, mine: new Set(own().flatMap((r) => People.of(r.m))) });
-export async function ask(expect) {
-  const room = open(T('mk_title')); put(room, T('mk_ask')); expect(); const ex = await hints(); if (!live(room)) return;
-  if (ex.length) room.append(picks(ex.map((x) => [x, () => make(x)])));
+let turn = 0;
+// node: 대화 안의 자리. 새 창을 띄우지 않고 거기에 그린다.
+export async function start(text, node) {
+  await ready; const mark = ++turn, live = () => mark === turn && Ask51.holds(node), steps = el('div', 'mkSteps'), q = readIt(text), mine = known(own()); node.replaceChildren(steps);
+  const step = (id, t) => { const l = crew(id, t); steps.append(l); Reach.say(l.textContent); return l; };
+  step('glasses', T('mk_reading')).done(q.who.length || q.feels.length || q.words.length ? [q.who.map(call).join(' · ') || (q.words.length && !q.feels.length ? '' : T('mk_anyone')), q.both ? T('mk_together') : '', q.feels.map(feelName).join(' · '), q.words.map((w) => w.alt[0]).join(' · ')].filter(Boolean).join(' · ') : T('mk_noWho'));
+  const some = q.who.length || q.feels.length || q.words.length, look = step('wave', T('mk_finding')); let far = [], failed = false; const rest = known(await shelf()); if (!live()) return;
+  if (some) { try { far = await openOnes(q); if (far === null) return; } catch { failed = true; } } if (!live()) return;
+  const all = [...mine, ...rest, ...far]; let rows = some ? near(all, q) : [];
+  if (!rows.length && q.words.length) rows = q.who.length || q.feels.length ? near(all, { ...q, words: [] }) : near(all, q, Math.ceil(q.words.length / 2));      // 낱말까지 맞는 것이 없으면 누구와 느낌만 본다
+  if (failed) look.done((rows.length ? T('mk_foundN', { n: rows.length }) + ' · ' : '') + T('hb_openFail'), rows.length > 0, () => void start(text, node)); else look.done(T(rows.length ? 'mk_foundN' : 'mk_foundNone', { n: rows.length }));
+  const picked = once([...rows.filter((r) => r.mine), ...rows.filter((r) => !r.mine)]).slice(0, SHOW), out = el('div', 'mkOut'), weave = crew('phones', '');
+  const board = show(out, picked, nameOf(q)), told = () => weave.done(board.count() ? T('mk_done') : T(q.who.length ? 'mk_none' : 'mk_more'), board.count() > 0);
+  if (Store.nick && some) { const more = button('mkMore', T('mk_ytMore'), () => void youtube()); more.type = 'button'; steps.append(more);
+    // 누른 때 한 번만. 모든 회원이 하루에 쓸 수 있는 수를 나눠 쓴다.
+    const youtube = async () => {
+      const l = crew('laugh', T('mk_ytOn')); if (more.isConnected) more.replaceWith(l); else steps.insertBefore(l, weave); Reach.say(l.textContent);
+      const got = await FindAdd.ask([...q.who.map(People.name), ...q.feels.map((k) => T('mk_ytFeels').split('|')[k]).filter(Boolean), ...q.words.map((w) => w.alt[0])].join(' ')); if (!live()) return;
+      if (got.state === 'fail' || got.state === 'login') { l.done(T(got.state === 'login' ? 'pleaseLogInAgain' : 'fa_fail'), false, got.state === 'fail' ? () => { l.remove(); void youtube(); } : null); return; }
+      if (got.state === 'limit') { l.done(T('mk_ytFull'), false); return; }
+      const fit = got.items.filter((x) => !board.has(x.videoId)).map((x) => ({ yt: true, mine: false, t: { key: '', name: T('mk_yt'), who: '' }, m: { id: x.videoId, momentKey: 'yt' + x.videoId, start: 0, hit: 0, end: 0, whole: true, out: false, note: '', memo: '', shape: '', vertical: false, videoTitle: x.title.slice(0, 64) } }))
+        .filter((r) => { const w = of(r); return !q.who.length || (q.both ? q.who.every((p) => Folks.hit(p, w)) : q.who.some((p) => Folks.hit(p, w))); }).slice(0, SHOW - board.count());
+      board.add(fit); l.done(T(fit.length ? 'mk_ytN' : 'mk_ytNone', { n: fit.length })); told(); bottom();
+    }; }
+  steps.append(weave); node.append(out); told(); const bottom = () => { const log = node.closest('.akLog'); if (log) log.scrollTop = log.scrollHeight; }; requestAnimationFrame(bottom);
 }
-export async function make(text) {
-  await ready; const q = readIt(text), room = open(text), steps = el('div', 'mkSteps');
-  if (!q.who.length && !q.feels.length && !q.words.length) { put(room, T('mk_more')); const ex = await hints(); if (live(room) && ex.length) room.append(picks(ex.map((x) => [x, () => make(x)]))); return; }
-  put(room, T('mk_read', { x: callName(q) })); room.append(steps);
-  const mine = own(), ownOnes = near(mine, q); let done = crew(steps, 'wave', T('mk_shelfOn'));
-  const rest = known(await shelf()); if (!live(room)) return; const shelfOnes = near(rest, q); done(T(Store.nick ? 'mk_shelfN' : 'mk_shelfG', { n: shelfOnes.length, m: ownOnes.length }));
-  done = crew(steps, 'glasses', T('mk_openOn')); let far = [], failed = false;
-  try { far = await openOnes(q); if (far === null) return; } catch { failed = true; } if (!live(room)) return;
-  const openIt = near(far, q); done(failed ? T('hb_openFail') : T('mk_openN', { n: openIt.length }), failed ? () => make(text) : null);
-  let rows = once([...ownOnes, ...shelfOnes, ...openIt]).slice(0, SHOW), used = q; const all = [...mine, ...rest, ...(far || [])];
-  // 적은 낱말을 다 담은 것이 없으면 반 넘게 담은 것부터 고르고, 그렇게 말한다.
-  if (!rows.length && q.words.length > 1) { rows = near(all, q, Math.ceil(q.words.length / 2)).slice(0, SHOW); if (rows.length) put(room, T('mk_half')); }
-  // 사람이나 느낌은 맞는데 낱말까지 맞는 것이 없으면, 낱말을 빼고 고르고 그렇게 말한다.
-  if (!rows.length && q.words.length && (q.who.length || q.feels.length)) { used = { ...q, words: [] }; rows = near(all, used).slice(0, SHOW); if (rows.length) put(room, T('mk_loose', { x: q.words.map((w) => w.alt[0]).join(' · ') })); }
-  if (rows.length) put(room, T('mk_done', { n: rows.length })); else if (!failed) put(room, T(q.both ? 'mk_noneBoth' : 'mk_none'));
-  board(room, rows, callName(used), { q });
-  if (q.both && !rows.length) room.append(picks([[T('gt_any'), () => gather({ ...q, both: false })]]));
+// 고른 순간들: 그림을 누르면 빠지고 다시 누르면 들어온다
+function show(out, rows, title) {
+  const grid = el('div', 'mkGrid'), foot = el('div', 'mkFoot'), name = el('input', 'wcSeek'), off = new Set(); let list = rows.slice();
+  name.value = title; name.maxLength = 40; name.ariaLabel = T('mk_name'); name.autocomplete = 'off'; quietKeys(name); grid.setAttribute('role', 'group'); grid.ariaLabel = T('mk_done');
+  const kept = () => list.filter((r) => !off.has(r.m.momentKey) && (r.mine || r.yt || Limo51.shows(r)));
+  const make = button('yes', '', async () => { const l = kept(); if (!l.length) return; if (!await plant(l, name.value.trim() || title, { memo: true, wait: (v) => { make.disabled = v; } })) count(); }), count = () => { const n = kept().length; make.textContent = T('mk_make', { n }); make.disabled = !n; };
+  const one = (r) => {
+    const k = r.m.momentKey, b = button('', '', () => { if (off.has(k)) off.delete(k); else off.add(k); b.classList.toggle('off', off.has(k)); b.setAttribute('aria-pressed', String(!off.has(k))); count(); });
+    b.setAttribute('aria-pressed', 'true'); b.append(Limo51.shot(r.m), el('small', '', r.m.note || r.m.videoTitle || r.t.name)); if (r.yt) b.append(el('em', '', T('mk_yt'))); else if (!r.mine) Limo51.watch(b, r, () => { list = list.filter((x) => x !== r); count(); }); return b;
+  };
+  const draw = (l) => { if (!l.length) return; grid.append(...l.map(one)); if (!grid.isConnected) out.append(grid, foot); count(); };
+  foot.append(name, make); draw(list);
+  return { count: () => list.length, has: (id) => list.some((r) => r.m.id === id), add(l) { list = [...list, ...l]; draw(l); } };
 }
 
-// ---------- 골라서 모으기 ----------
-export async function gather(start = {}) {
-  await ready; const o = { who: [], feels: [], both: true, text: '', wide: !Store.nick, ...start }, room = Ask51.place(T('gt_title'), 'gather'), form = el('div', 'gtForm'), say = el('p', 'gtSay'), out = el('div'), warn = el('div', 'hbPick'); let far = [], state = '', turn = 0, all = false, timer = 0, panel = null, rest = [];
-  if (start.words?.length) o.text = start.words.map((w) => w.alt[0]).join(' ');
-  say.setAttribute('role', 'status');
-  const who = el('div', 'hbPick'), both = el('div', 'hbPick'), feel = el('div', 'hbPick'), where = el('div', 'hbPick'), word = el('input', 'mkName');
-  word.maxLength = 30; word.autocomplete = 'off'; word.value = o.text; word.placeholder = T('gt_wordSay'); word.ariaLabel = T('gt_word'); word.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
-  word.oninput = () => { o.text = word.value; clearTimeout(timer); timer = setTimeout(change, 350); };
-  const part = (label, ...x) => { const s = el('section'), h = el('h3', '', label); s.setAttribute('role', 'group'); s.ariaLabel = label; s.append(h, ...x); return s; };
-  form.append(part(T('gt_who'), who, both), part(T('gt_feel'), feel), part(T('gt_word'), word), part(T('gt_where'), where)); room.append(form, say, warn, out);
-  const toggle = (host, rows) => { const at = [...host.children].indexOf(document.activeElement); host.replaceChildren(...rows.map(([text, on, act, tint]) => { const b = button('', text, act); if (on !== null) b.setAttribute('aria-pressed', String(on)); if (tint) b.style.setProperty('--c', tint); return b; })); if (at >= 0) (host.children[at] || host.lastElementChild)?.focus({ preventScroll: true }); };
-  const query = () => ({ who: o.who, both: o.both && o.who.length > 1, feels: o.feels, words: Limo51.split(o.text).words.filter((w) => !w.who).concat(Limo51.split(o.text).words.filter((w) => w.who)).slice(0, 4) });
-  const pool = () => (o.wide ? [...own(), ...rest, ...far] : own());
-  function paint(late = false) {
-    const n = new Map(o.who.map((p) => [p, 0])); for (const r of once(pool())) for (const p of People.of(r.m)) n.set(p, (n.get(p) || 0) + 1);
-    const ps = [...n].sort((a, b) => o.who.includes(b[0]) - o.who.includes(a[0]) || b[1] - a[1]), few = all ? ps : ps.slice(0, 8);
-    toggle(who, [...few.map(([p, c]) => [call(p) + ' ' + c, o.who.includes(p), () => { o.who = o.who.includes(p) ? o.who.filter((x) => x !== p) : [...o.who, p]; change(); }]), ...(ps.length > few.length ? [[T('showMore'), null, () => { all = true; paint(); }]] : [])]);
-    if (!ps.length) who.replaceChildren(el('p', 'gtNone', T('gt_noWho')));
-    both.hidden = o.who.length < 2; toggle(both, [[T('gt_both'), o.both, () => { o.both = true; change(); }], [T('gt_any'), !o.both, () => { o.both = false; change(); }]]);
-    toggle(feel, glyphs.map((_, k) => [feelName(k), o.feels.includes(k), () => { o.feels = o.feels.includes(k) ? o.feels.filter((x) => x !== k) : [...o.feels, k]; change(); }, tints[k]]));
-    toggle(where, [...(Store.nick ? [[T('gt_mine'), !o.wide, () => { o.wide = false; change(); }]] : []), [T('gt_wide'), o.wide, () => { o.wide = true; change(); }]]);
-    const q = query(), some = q.who.length || q.feels.length || q.words.length, rows = some ? near(pool(), q).slice(0, MOST) : [];
-    say.textContent = !some ? T('gt_start') : state === 'wait' ? T('limo_wait') : rows.length ? T('gt_found', { n: rows.length }) : T(state === 'fail' ? 'hb_openFail' : 'gt_none');
-    warn.replaceChildren(...(state === 'fail' ? [button('', T('loadFailedRetry'), change)] : [])); warn.hidden = state !== 'fail'; if (state === 'fail' && rows.length) say.textContent += ' ' + T('hb_openFail');
-    if (late && panel && rows.length) { panel.set(rows); return; }
-    out.replaceChildren(); panel = null;
-    if (rows.length) panel = board(out, rows, callName(q));
+// ---------- 골라서 모으기: 여러 트리에 흩어진 순간에서 누구 · 느낌 · 낱말로 골라 새 트리를 만든다 ----------
+const d = el('dialog'); d.id = 'gather'; document.body.append(d); d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+let sweep = 0, back = null, home = null;
+d.addEventListener('close', () => { sweep++; d.replaceChildren(); const f = back, h = home; back = home = null; f?.(); if (h) Reach.back(h, true); });
+export async function gather(first = []) {
+  await ready; if (!Store.nick) { LT.login(T('in_gather')); return; }
+  const mark = ++sweep, nick = Store.nick, o = { who: first.slice(), both: true, feels: [], words: '', wide: false }, off = new Set(), live = () => mark === sweep && d.open && Store.nick === nick; let rest = null, far = [], state = '', all = false, asked = 0, timer = 0;
+  const head = el('header'), h2 = el('h2', '', T('gt_title')), body = el('div', 'rcBody'), foot = el('footer'), who = el('div', 'fpGrid'), both = el('span', 'swap gtSwap'), feels = el('div', 'gtFeels'), inp = el('input', 'wcSeek'), where = el('span', 'swap gtSwap'), tell = el('p', 'gtSay'), strip = el('div', 'gtStrip'), go = button('yes', T('gt_make'), () => void make());
+  h2.id = 'gatherTitle'; d.setAttribute('aria-labelledby', h2.id); head.append(h2, button('mnX', '✕', () => d.close(), T('close'))); tell.setAttribute('role', 'status');
+  inp.placeholder = T('gt_wordSay'); inp.ariaLabel = T('gt_word'); inp.maxLength = 30; inp.autocomplete = 'off'; quietKeys(inp); inp.oninput = () => { o.words = inp.value; off.clear(); clearTimeout(timer); timer = setTimeout(change, o.wide ? 350 : 0); };
+  const query = () => ({ who: o.who, both: o.both && o.who.length > 1, feels: o.feels, words: Limo51.split(o.words).words }), any = () => o.who.length || o.feels.length || o.words.trim();
+  const pool = () => (o.wide ? [...own(), ...(rest || []), ...far] : own()), found = () => near(pool(), query()), kept = () => found().filter((r) => !off.has(r.m.momentKey)).slice(0, MOST);
+  const swap = (host, rows, on, act) => Reach.hold(host, () => host.replaceChildren(...rows.map(([v, t]) => { const b = button('', t, () => act(v)); b.setAttribute('aria-pressed', String(on === v)); return b; })));
+  function paint() {
+    const n = new Map(o.who.map((p) => [p, 0])); for (const r of once(pool())) for (const p of of(r)) n.set(p, (n.get(p) || 0) + 1);
+    const ps = [...n].sort((a, b) => o.who.includes(b[0]) - o.who.includes(a[0]) || b[1] - a[1]), few = all ? ps : ps.slice(0, 11);
+    Reach.hold(who, () => { who.replaceChildren(...few.map(([p, c]) => { const b = button('fpTile', '', () => { const i = o.who.indexOf(p); if (i < 0) o.who.push(p); else o.who.splice(i, 1); off.clear(); change(); }); b.append(el('span', '', call(p)), el('small', '', String(c))); b.title = People.name(p); b.setAttribute('aria-pressed', String(o.who.includes(p))); return b; }), ...(ps.length > few.length ? [button('fpTile more', T('showMore'), () => { all = true; paint(); })] : [])); if (!ps.length) who.replaceChildren(el('p', 'gtNone', T('gt_noWho'))); });
+    both.hidden = o.who.length < 2; swap(both, [[true, T('gt_both')], [false, T('gt_any')]], o.both, (v) => { o.both = v; off.clear(); change(); });
+    Reach.hold(feels, () => feels.replaceChildren(...[0, 1, 2, 3, 4].map((k) => { const b = button('', '', () => { const i = o.feels.indexOf(k); if (i < 0) o.feels.push(k); else o.feels.splice(i, 1); off.clear(); change(); }); b.style.setProperty('--c', tints[k]); b.append(el('i'), feelName(k)); b.setAttribute('aria-pressed', String(o.feels.includes(k))); return b; })));
+    swap(where, [[false, T('gt_mine')], [true, T('gt_wide')]], o.wide, (v) => { o.wide = v; off.clear(); change(); });
+    const l = any() ? found() : [], k = any() ? kept() : [];
+    tell.textContent = !any() ? T('gt_start') : state === 'wait' && !l.length ? end(T(Brand.nameKey('glasses')), '이', '가') + ' ' + T('gt_wait') : !l.length ? T(state === 'fail' ? 'hb_openFail' : 'gt_none') : T('gt_n', { n: k.length }) + (l.length > MOST ? ' ' + T('gt_most', { n: MOST }) : '') + (l.length > 1 ? ' · ' + T('gt_drop') : '') + (state === 'fail' ? ' · ' + T('hb_openFail') : '');
+    if (state === 'fail') tell.append(' ', button('gtAgain', T('loadFailedRetry'), () => change()));
+    const at = strip.scrollLeft;
+    Reach.hold(strip, () => strip.replaceChildren(...l.slice(0, MOST).map((r) => { const b = button('', '', () => { const q = r.m.momentKey; if (off.has(q)) off.delete(q); else off.add(q); paint(); }), i = Limo51.shot(r.m), x = off.has(r.m.momentKey); b.ariaLabel = r.m.note || r.m.videoTitle || r.t.name; b.title = r.m.videoTitle || ''; b.append(i); b.classList.toggle('off', x); b.setAttribute('aria-pressed', String(!x)); return b; }))); strip.scrollLeft = at; strip.hidden = !l.length;
+    go.disabled = !k.length; go.textContent = k.length ? T('mk_make', { n: k.length }) : T('gt_make');
   }
-  // 고른 것이 바뀌면 화면 안의 것으로 바로 다시 고르고, 공개 순간은 뒤에 이어 붙인다.
+  // 화면 안의 것으로 바로 고르고, 공개 순간은 온 뒤에 이어 붙인다. 뺀 것은 그대로다.
   async function change() {
-    clearTimeout(timer); const mark = ++turn, q = query(), some = q.who.length || q.feels.length || q.words.length; far = []; state = o.wide && some ? 'wait' : ''; paint();
-    if (!o.wide) return;
-    if (!rest.length) { rest = known(await shelf()); if (mark !== turn || !live(room)) return; paint(true); }
-    if (!some) return;
-    try { const got = await openOnes(q); if (got === null || mark !== turn || !live(room)) return; far = got; state = ''; } catch { if (mark !== turn || !live(room)) return; state = 'fail'; }
-    paint(true);
+    clearTimeout(timer); const m = ++asked; far = []; state = o.wide && any() ? 'wait' : ''; paint(); if (!o.wide) return;
+    if (!rest) { rest = known(await shelf()); if (!live() || m !== asked) return; paint(); } if (!any()) return;
+    try { const got = await openOnes(query()); if (got === null || !live() || m !== asked) return; far = got; state = ''; } catch { if (!live() || m !== asked) return; state = 'fail'; } paint();
   }
-  void change();
+  async function make() { const l = kept(); if (!l.length) return; const name = nameOf(query()); if (await plant(l, name, { memo: true, wait: (v) => { go.disabled = v; } })) { back = null; d.close(); if (innerWidth < 1500) Ask51.close(); } }
+  const part = (t, ...x) => { const s = el('section'); s.setAttribute('role', 'group'); s.ariaLabel = t; s.append(el('h3', '', t), ...x); return s; };
+  body.append(part(T('gt_who'), who, both), part(T('gt_feel'), feels), part(T('gt_word'), inp), part(T('gt_where'), where)); foot.append(tell, strip, go);
+  home = Reach.mark(() => document.querySelector('.hbStory[data-k=gather]'), () => document.getElementById('spGather')); d.replaceChildren(head, body, foot); if (!d.open) { back = Limo51.hush(); d.showModal(); } h2.tabIndex = -1; h2.focus({ preventScroll: true }); void change();
 }
 
 // ---------- 재생목록 주소: 지금 있는 재생목록 담기 화면을 연다 ----------

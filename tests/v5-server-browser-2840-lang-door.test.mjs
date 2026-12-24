@@ -995,7 +995,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
       await p.locator('#mine .mnX').click(); await p.locator('#mine[open]').waitFor({ state: 'detached' });
       // [AI]: 한 번에 묻기 창. 휴대폰에서는 아래 메뉴 바로 위에 서서 서로 가리지 않는다.
       await p.locator('#aiGo').click(); await p.locator('.hub').waitFor({ timeout: 8000 }); await p.waitForFunction(() => Ask51.engine); await p.locator('#askInput').fill('ㅎ'); await p.locator('#askSee').waitFor({ timeout: 8000 });
-      for (const on of [false, true]) { await wide(p, on); await sound(p, '#askBox', lang + ' ' + width + ' 묻기 창' + (on ? ' 넓은 글꼴' : '')); if (width < 761) await sound(p, '#menu', lang + ' ' + width + ' 묻기 창 아래 메뉴'); }
+      for (const on of [false, true]) { await wide(p, on); await sound(p, '#askBox', lang + ' ' + width + ' 묻기 창' + (on ? ' 넓은 글꼴' : '')); }      // #3213 휴대폰에서는 디자인대로 창이 아래 메뉴까지 덮는다
       await p.locator('#askClose').click();
     }
     if (lang !== 'ko') for (const [q, who] of [[g, '손님'], [p, '회원']]) assert.deepEqual((await hangulLeft(q)).left, [], lang + ' ' + who + ': 코드에 박힌 한글 0');
@@ -1061,7 +1061,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   assert.equal(await p.evaluate(() => document.activeElement.id), 'meGo', '닫으면 초점이 사람 단추로 돌아온다');
 
   // 만지는 소리: 얼굴 → 줄, 두 번 안에 바뀌고 기억한다. 내 러비 창에는 같은 것이 또 있지 않다.
-  await p.locator('#meGo').click(); const snd = p.locator('#mine .mnSw'), was = await snd.getAttribute('aria-pressed');
+  await p.locator('#meGo').click(); const snd = p.locator('#mine .mnSw', { hasText: await p.evaluate(() => T('setTouch')) }), was = await snd.getAttribute('aria-pressed');
   await snd.click(); assert.notEqual(await snd.getAttribute('aria-pressed'), was); assert.equal(await p.evaluate(() => String(Sound.on)), await snd.getAttribute('aria-pressed'), '소리 켜고 끄기');
   await p.locator('#mine .mnX').click(); assert.equal(await p.locator('#me #touchFx, #me #safeBlocks').count(), 0);
 

@@ -152,7 +152,7 @@ test('#3063 v51 배치 2: 좁은 트리 — 댓글 칸 120px 이상 · 반복·�
   const own = await device(browser, server.origin, { width: 390 }), { p } = own;
   await layOpen(own, key);
   await p.locator('#seeMenu').click();
-  assert.deepEqual(await items(p), ['순간 고치기', '다른 트리로 옮기기', '지우기', '반복:true:✓', '섞기:false:'], '주인의 [더보기]');
+  assert.deepEqual(await items(p), ['언제 · 누구', '순간 고치기', '다른 트리로 옮기기', '지우기', '반복:true:✓', '섞기:false:'], '주인의 [더보기]');
   await p.locator('#momentMenu button', { hasText: '섞기' }).click();
   await p.locator('#seeMenu').click();
   assert.ok((await items(p)).includes('섞기:true:✓'), '켜진 것이 메뉴 안에서 보이고 읽힌다');
@@ -408,6 +408,8 @@ test('#3063 묶음 3: 화살표·Home·End · 한글 조합 Esc·Enter · 겹친
   await press('Escape'); assert.equal(await now(), '#aiGo');
   // 전체 지도 위에 넓은 묻기를 열면 지도와 묻기만 오가고, 지도 뒤 화면으로 새지 않는다.
   await p.evaluate(() => { history.pushState({ inside: true, map: true }, '', location.href); Detail.show(true); }); await p.locator('#aiGo').click(); await p.waitForFunction(() => K.now().id === 'askInput');
+  // 전에는 화면을 다시 살피는 때(0.4초 뒤)에 지도 위의 묻기가 저절로 닫혀, 그보다 빨리 지나갈 때만 통과했다. 살핀 뒤에도 열려 있어야 한다.
+  await p.waitForTimeout(900); assert.deepEqual(await p.evaluate(() => [K.open('#askBox'), K.now().id]), [true, 'askInput'], '지도 위에서도 묻기가 저절로 닫히지 않는다');
   const steps = []; for (let i = 0; i < 30; i++) { await press('Tab'); steps.push(await p.evaluate(() => (K.now().closest('#askBox') ? '묻기' : K.now().closest('#mapAll') ? '지도' : K.name(K.now())))); }
   assert.deepEqual([...new Set(steps)].sort(), ['묻기', '지도'], '지도와 묻기만'); await press('Escape'); assert.deepEqual(await p.evaluate(() => [K.open('#askBox'), K.open('#mapAll')]), [false, true], 'Esc 는 하나씩'); await press('Escape'); await p.waitForFunction(() => !K.open('#mapAll'));
 

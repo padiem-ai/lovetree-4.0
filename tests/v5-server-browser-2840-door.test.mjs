@@ -154,19 +154,19 @@ test('#3063 5.1 내 취향: 처음 한 번만 묻고, 손대지 않으면 들어
   const box = p.locator('dialog.tasteBox'), ready = () => p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick === 'tester_a' && !document.getElementById('laneTaste').hidden, null, { timeout: 20000 });
   const kept = () => p.evaluate(() => JSON.parse(localStorage.getItem('lt72.taste51')).tester_a), keys = () => p.evaluate(() => Taste.keys());
   await p.evaluate(async (VIDEO) => { await account.save({ name: '내 트리', skin: 'mind', moments: ['카리나 직캠', 'KARINA 직캠', '에스파 직캠'].map((v, i) => ({ momentKey: 'taste-0000' + i, id: VIDEO, start: 1 + i * 5, hit: 2 + i * 5, end: 5 + i * 5, whole: false, out: false, note: v, memo: '', shape: '별', vertical: false, videoTitle: v })) }); localStorage.setItem('lt72.taste51', '{}'); }, VIDEO);
-  await dev.go('/v51/'); await box.waitFor({ timeout: 15000 });
+  // #3213 처음에는 여섯 물음의 창이 뜬다. 모두 건너뛰어도 들어온 것은 그대로다.
+  const wel = p.locator('#welcome'); await dev.go('/v51/'); await wel.locator('.wcPals').waitFor({ timeout: 15000 }); assert.equal(await wel.evaluate((d) => d.contains(document.activeElement)), true, '초점이 창 안으로');
+  const SIZES3 = [[320, 640], [360, 740], [390, 844], [768, 1024], [844, 390], [1366, 768], [1920, 1080]], fit = (d) => { const r = d.getBoundingClientRect(), m = d.querySelector('.tasteMain,.wcBody'); return { out: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5, over: Math.max(0, m.scrollWidth - m.clientWidth), small: [...d.querySelectorAll('button')].filter((b) => { const x = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'), more = a.content !== 'none' && a.position === 'absolute'; return Math.max(x.width, more ? parseFloat(a.width) : 0) < 43.5 || Math.max(x.height, more ? parseFloat(a.height) : 0) < 43.5; }).map((b) => b.textContent) }; };
+  for (let i = 0; i < 6; i++) { for (const [width, height] of SIZES3) { await p.setViewportSize({ width, height }); await p.waitForTimeout(40); assert.deepEqual(await wel.evaluate(fit), { out: false, over: 0, small: [] }, '물음 ' + (i + 1) + ' ' + width); } await wel.locator('footer .line').click(); }
+  await p.setViewportSize({ width: 390, height: 844 }); await wel.locator('.wcFace.big').waitFor(); await wel.locator('footer .line').click(); assert.deepEqual(await kept(), { on: [], off: [], asked: true }); assert.deepEqual((await keys()).sort(), ['f:kpop', 'm:1', 'p:karina']);
+  await dev.go('/v51/'); await ready(); await p.waitForFunction(() => document.querySelector('#laneTaste .tasteEdit').textContent === '취향 고치기'); await p.locator('#laneTaste .tasteEdit').click(); await box.waitFor({ timeout: 15000 });
   assert.equal(await box.evaluate((d) => d.contains(document.activeElement)), true, '초점이 창 안으로');
-  assert.match(await box.innerText(), /내 계정에 저장돼요/, '어디에 남는지 알린다');
   assert.deepEqual(await box.locator('[aria-pressed=true]').evaluateAll((b) => [...new Set(b.map((x) => x.dataset.k))].sort()), ['f:kpop', 'm:1', 'p:karina'], '이미 들어온 것이 켜져 있다');
-  for (const [width, height] of [[320, 640], [360, 740], [390, 844], [768, 1024], [844, 390], [1366, 768], [1920, 1080]]) {
-    await p.setViewportSize({ width, height }); await p.waitForTimeout(80);
-    const got = await box.evaluate((d) => { const r = d.getBoundingClientRect(), m = d.querySelector('.tasteMain'); return { out: r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight, over: m.scrollWidth - m.clientWidth, small: [...d.querySelectorAll('button,input')].map((b) => b.getBoundingClientRect()).filter((b) => b.width < 43.5 || b.height < 43.5).length }; });
-    assert.deepEqual(got, { out: false, over: 0, small: 0 }, width + ': 창이 잘리지 않고 누름 칸 44px');
-  }
+  for (const [width, height] of SIZES3) { await p.setViewportSize({ width, height }); await p.waitForTimeout(80); assert.deepEqual(await box.evaluate(fit), { out: false, over: 0, small: [] }, width + ': 창이 잘리지 않고 누름 칸 44px'); }
   await p.setViewportSize({ width: 390, height: 844 });
   await box.getByText('다 골랐어요').click(); await box.waitFor({ state: 'detached' });
   assert.deepEqual(await kept(), { on: [], off: [], asked: true }); assert.deepEqual((await keys()).sort(), ['f:kpop', 'm:1', 'p:karina'], '[다 골랐어요]만 눌러도 그대로');
-  await dev.go('/v51/'); await ready(); await p.waitForTimeout(900); assert.equal(await box.count(), 0, '두 번 묻지 않는다');
+  await dev.go('/v51/'); await ready(); await p.waitForTimeout(900); assert.equal(await p.locator('dialog[open]').count(), 0, '두 번 묻지 않는다');
   // 고치기: 하나 빼고 하나 넣는다. 닫으면 연 단추로.
   const edit = p.locator('#laneTaste .tasteEdit'); await p.waitForFunction(() => document.querySelector('#laneTaste .tasteEdit').textContent === '취향 고치기'); await edit.click();
   await box.locator('[data-k="p:karina"]').first().click(); await box.locator('[data-k="f:music"]').click(); await box.getByText('다 골랐어요').click(); await box.waitFor({ state: 'detached' });

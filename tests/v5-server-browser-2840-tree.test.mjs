@@ -1363,7 +1363,7 @@ test('#3063 M4a-1 /v51/ 트리 화면: 우리 고침이 /v51/ 에서도 지켜�
   await p.waitForFunction(() => TreePage.at === 1, null, { timeout: 5000 });
   const want = await p.evaluate(() => TreePage.tree.moments.map((m) => m.momentKey));
   await p.locator('#seeMenu').click();
-  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['순간 고치기', '다른 트리로 옮기기', '지우기'], '#2954: ⋯ 메뉴');
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#momentMenu button')].map((b) => b.textContent)), ['언제 · 누구', '순간 고치기', '다른 트리로 옮기기', '지우기'], '#2954: ⋯ 메뉴');
   await p.locator('#momentMenu button', { hasText: '다른 트리로 옮기기' }).click();
   await p.locator('#momentMenu button', { hasText: '받는 트리' }).click();
   await p.waitForFunction(() => TreePage.tree.moments.length === 2, null, { timeout: 8000 });
