@@ -3,7 +3,7 @@
 //   Hint = 손가락이 단추 하나를 가리키고 한 낱말만 말한다(how.js 의 HINTS). 누르거나 6초가 지나면 사라진다.
 //   Walk = 친구가 단추 옆에서 한 줄씩 말한다(walk.js). 지금은 놀이를 막 끝낸 화면에서만 쓴다.
 // 담기 창과 대문의 걸음 안내는 여기에 없다. 5.1 에 단추가 없는 것(느낌별 줄 · 퍼가기 · 낭독 …)의 안내도 뺐다.
-const { el } = LT, all = () => readLocal('how.all') === '1';      // how.all: 시험에서 모두 본 것으로 치는 표시
+const { el } = LT, voice = (k) => T(k), all = () => readLocal('how.all') === '1';      // how.all: 시험에서 모두 본 것으로 치는 표시
 const seen = (e) => !!e?.isConnected && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
 const inside = (r) => r.width > 4 && r.height > 4 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
 const cross = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -22,7 +22,7 @@ export const Tip = (() => {
     shut(); box = b; b.classList.toggle('up', up); b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.setProperty('--at', Math.max(18, Math.min(w - 18, mid - x)) + 'px'); timer = setTimeout(shut, long); return true;
   }
   function once(key, node, room) {
-    if (all() || last === room || readLocal('tip.' + key) === '1' || !seen(node) || !put(node, T('tip_' + key), 8000)) return false;
+    if (all() || last === room || readLocal('tip.' + key) === '1' || !seen(node) || !put(node, voice('tip_' + key), 8000)) return false;
     last = room; storeLocal('tip.' + key, '1'); return true;
   }
   document.addEventListener('pointerdown', shut, true); addEventListener('popstate', shut);

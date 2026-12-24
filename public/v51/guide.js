@@ -23,7 +23,8 @@ const IC = { play: 'M7 4.500v15l12-7.500Z', stop: 'M7 5v14M17 5v14', again: 'M4.
 let box = null, kind = '', rows = [], at = 0, run = true, timer = 0, watch = 0, spot, hand, say, nums, go, tabs, path = '', home = null, wake = null, turn = 0;
 const show = (n) => !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden' && n.getBoundingClientRect().width > 4;
 const find = (q) => [...document.querySelectorAll(q)].find(show) || null;
-const stepsOf = (k) => { const said = T('tt_' + k).split('|'); return SCREEN[k].map((q, i) => [q, said[i]]); };
+const word = (k) => T(k);      // 이어 붙인 열쇠
+const stepsOf = (k) => { const said = word('tt_' + k).split('|'); return SCREEN[k].map((q, i) => [q, said[i]]); };
 function put() {
   if (!box) return; if (LT.here() !== path || Ask51.on || document.querySelector('dialog[open]')) { close(); return; }
   const n = find(rows[at][0]); if (!n) { next(1); return; }

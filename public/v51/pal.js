@@ -55,7 +55,8 @@ export const Pal=(()=>{
   path:['laugh',[['heart','#ff98be'],['star','#ffb454'],['dust','#8aceff'],['spark','#c3a3ff'],['leaf','#7fd69a']],[['','.roadOne',''],['','.roadOne',''],['','.roadFoot','m'],['','.roadFoot','v']]]
  };
  const TAIL=[['#treeSend',''],['#seeBig','s'],['#seeShape','']];
- const wordsOf=k=>{const said=T('gp_'+k).split('|');let i=0;return GUIDE[k][2].map(([move,q,f])=>[move?T(move):said[i++],q,f,!!move])},tails=()=>T('gp_tail').split('|').map((s,i)=>[s,...TAIL[i]]);
+ const word=k=>T(k);      // 이어 붙인 열쇠
+ const wordsOf=k=>{const said=word('gp_'+k).split('|');let i=0;return GUIDE[k][2].map(([move,q,f])=>[move?T(move):said[i++],q,f,!!move])},tails=()=>T('gp_tail').split('|').map((s,i)=>[s,...TAIL[i]]);
  // ---------- 자리 ----------
  const THING='.node,.sc-bud,.roadOne,.cell[data-pick],.variant,.zoom,.lpKeys,.deck,.volume,.books,.pbSpines,.pbTurn,.pbPic,.reads,.calMonth,.pad,.tear,.untear,.torn-pile,.film,.live,.turns,.obBook,.obNums,.obBack,.book-slot.is-selected,.wallTune .wtOpen,.wtBox,.roadFoot,.page.front,.why,.word,.thumb,.what b,.wtOpen,.stop,.lpVol,.covers,.lpDiscWrap,.lpCtl,.lpHead,.lpClose,.lpTone,.lpDots,.lpCount,.slip,[data-tool],.calSwap,.setLove,.mapFoot,.mapTop,button:not([class^=pal])';
  let layer=null,me=null,btn=null,img=null,bub=null,host=null,id='',mode='',mark='',step=-1,x=0,y=0,S=80,walk=0,born=0,shutAt=0,invited='',timer=0,hiding=0,drag=false,pin=null,restX=.03;
@@ -190,9 +191,11 @@ export const Pal=(()=>{
  }
  // 화면을 밀었을 때 글자를 가리지 않는 가까운 빈 곳으로
  const dodge=()=>{if(layer?.isConnected&&!home()&&over(x,y,rects())>S*S*.1){shut();go(free([x+S/2,y+S/2]))}};
- return {get resting(){return rest},rest(v){setRest(v);if(layer?.isConnected)go(v?home():free(null))},demo,seat,dodge,drop,poke,GUIDE,get layer(){return layer},get at(){return [x,y,S]}}
+ return {say:t=>{if(layer?.isConnected&&!layer.hidden)say(t)},get resting(){return rest},rest(v){setRest(v);if(layer?.isConnected)go(v?home():free(null))},demo,seat,dodge,drop,poke,GUIDE,get layer(){return layer},get at(){return [x,y,S]}}
 })();
 
 // 모양을 그릴 때마다 친구를 앉힌다. 그리는 코드는 고치지 않는다.
 for(const [id,s] of Object.entries(SHAPES)){if(!s)continue;const draw=s.draw;s.draw=function(host,tree,o){const r=draw.call(this,host,tree,o);Pal.seat(host,id,o.mode);return r}}
-globalThis.Pal51=Pal;TreePage.repaint();
+globalThis.Pal=globalThis.Pal51=Pal;
+// 이미 그려진 모양에는 친구만 앉힌다. 다시 그리면 막 고른 단추의 초점이 사라진다.
+{const h=$('treeShape');if(TreePage.tree&&!$('treePage').hidden&&SHAPES[h.dataset.shape])Pal.seat(h,h.dataset.shape,$('treePage').classList.contains('bigStage')||$('treePage').classList.contains('held')?'full':'small')}
