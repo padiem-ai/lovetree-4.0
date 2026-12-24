@@ -312,7 +312,7 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
     assert.doesNotMatch(seen.text, /undefined|\bnull\b|NaN/, at + ': 빈 값 글자');
     assert.doesNotMatch(seen.html, /subject-[abc]|[\w.]+@[\w-]+\.\w/, at + ': 공개 아이디만');
   };
-  const follow = (who) => '#lvBody .loveeCard2[data-lovee="' + who + '"] .cardFollow';
+  const follow = (who) => '#lvBody .lvOne[data-lovee="' + who + '"] .cardFollow';
   const pressed = (p, who, on) => p.waitForFunction(({ s, on }) => { const b = document.querySelector(s); return b && getComputedStyle(b).visibility === 'visible' && b.getAttribute('aria-pressed') === String(on); }, { s: follow(who), on }, { timeout: 10000 });
   const personReady = (p) => p.waitForFunction(() => document.querySelectorAll('#pnRail .pnCard').length > 0 && document.getElementById('pnCollect').hasAttribute('aria-pressed'), null, { timeout: 20000 });
 
@@ -320,6 +320,8 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
     const dev = await device(browser, server.origin, { width });
     const { p, go, errors } = dev;
     p.on('console', (m) => { if (m.type() === 'error') errors.push('console ' + m.text() + ' ' + m.location().url); });
+    // 가로로 담은 순간을 담기 창에서 열면 장면 후보를 묻는다(시험 서버에는 없는 길이라 빈 답을 준다)
+    await p.route('**/api/youtube/scene-candidates**', (r) => r.fulfill({ json: { items: [], candidates: [], chapters: [] } }));
     // 1) 열자마자 '불러오는 중' + 러비 목록을 바로 부른다: 공개 트리 목록을 붙잡아 두어도 카드가 먼저 나온다.
     let openLovees, openTrees; const lovees = new Promise((r) => { openLovees = r; }), trees = new Promise((r) => { openTrees = r; });
     await p.route('**/api/v5/lovees', async (r) => { await lovees; await r.continue(); });
@@ -330,7 +332,7 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
     await asked;
     assert.equal(await p.locator('#lvBody .lvLoading').getAttribute('role'), 'status', width + ': 불러오는 중을 읽어 준다');
     openLovees();
-    await p.locator('#lvBody .loveeCard2').first().waitFor({ timeout: 10000 });
+    await p.locator('#lvBody .lvOne').first().waitFor({ timeout: 10000 });
     assert.equal(await p.locator('#lvBody .loveeCovers').count(), 0, width + ': 공개 트리보다 러비 카드가 먼저');
     openTrees();
     await p.locator('#lvBody .loveeCovers').first().waitFor({ timeout: 10000 });
@@ -339,41 +341,39 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
     await pressed(p, 'tester_b', false);
     assert.equal(await p.locator(follow('tester_a')).count(), 0, width + ': 내 카드에는 팔로우 단추가 없다');
     assert.equal(await p.locator('#lvBody em, #lvBody.lvRank').count(), 0, width + ': 순위 숫자 없음');
-    const look = () => p.evaluate((s) => { const b = document.querySelector(s), r = b.getBoundingClientRect(), h = b.closest('.loveeTop').querySelector('b').getBoundingClientRect(); return { h: r.height, bg: getComputedStyle(b).backgroundColor, beside: r.left >= h.right - 1 && r.top < h.bottom && r.bottom > h.top }; }, follow('tester_b'));
+    const look = () => p.evaluate((s) => { const b = document.querySelector(s), r = b.getBoundingClientRect(), h = b.closest('.lvOne').querySelector('.lvName').getBoundingClientRect(); return { h: r.height, bg: getComputedStyle(b).backgroundColor, beside: r.left >= h.right - 1 && r.top < h.bottom && r.bottom > h.top }; }, follow('tester_b'));
     const off = await look();
-    assert.ok(Math.abs(off.h - 28) <= 0.6 && off.beside, width + ': 이름 옆 28px ' + JSON.stringify(off));
+    assert.ok(Math.abs(off.h - 26) <= 0.6 && off.beside, width + ': 이름 옆 밑줄 글자 26px(확정 디자인) ' + JSON.stringify(off));
     await fits(p, '#loveesPage', width + ' 러비');
     // 3) 팔로우 → 새로 고침 → 취소 → 새로 고침
-    const fans = () => p.locator('#lvBody .loveeCard2[data-lovee="tester_b"] .loveeHead small').textContent();
+    const fans = () => p.locator('#lvBody .lvOne[data-lovee="tester_b"] p').textContent();
     await p.locator(follow('tester_b')).click();
     await pressed(p, 'tester_b', true);
     assert.match(await fans(), /팔로워 1/, width + ': 팔로워 수가 따라간다');
     await p.mouse.move(0, 0);
-    await p.waitForFunction(({ s, bg }) => getComputedStyle(document.querySelector(s)).backgroundColor !== bg, { s: follow('tester_b'), bg: off.bg }, { timeout: 5000 });
+    await p.waitForFunction(({ s }) => getComputedStyle(document.querySelector(s)).boxShadow === 'none', { s: follow('tester_b') }, { timeout: 5000 });
     await p.reload({ waitUntil: 'load' });
     await pressed(p, 'tester_b', true);
     assert.match(await fans(), /팔로워 1/, width + ': 새로 고쳐도 팔로워 수가 같다');
-    assert.deepEqual(await p.locator('#lvFollowing .lfDot').allTextContents(), ['Ttester_b'], width + ': 맨 위에 팔로우한 러비');
-    const dot = (s) => p.locator(s + ' .avatar').first().evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color]; });
-    assert.deepEqual(await dot('#lvBody .loveeCard2[data-lovee="tester_b"]'), await dot('#lvFollowing'), width + ': 카드 동그라미도 같은 색(글자가 바탕에 묻히지 않는다)');
+    assert.deepEqual(await p.locator('#lvFollowing .lfDot').allTextContents().then((l) => l.map((x) => x.replace(/^T(?=tester)/, ''))), ['tester_b'], width + ': 맨 위에 팔로우한 러비');
     await fits(p, '#loveesPage', width + ' 러비(팔로우 뒤)');
-    await p.locator('#lvWho').click(); await p.locator('.siftMenu .siftItem[data-k="mine"]').click();      // 팔로우 중은 [모두] 안에 있다
-    assert.equal(await p.locator('#lvBody .loveeCard2').count(), 1, width + ': 팔로우 중만');
-    await p.locator('#lvWho').click(); await p.locator('.siftMenu .siftItem[data-k="all"]').click();
+    await p.locator('#lvSort button[data-k="mine"]').click();
+    assert.equal(await p.locator('#lvBody .lvOne').count(), 1, width + ': 팔로우 중만');
+    await p.locator('#lvSort button[data-k="followers"]').click();
     await p.locator(follow('tester_b')).click();
     await pressed(p, 'tester_b', false);
     await p.reload({ waitUntil: 'load' });
     await pressed(p, 'tester_b', false);
     assert.equal(await p.locator('#lvFollowing').isHidden(), true, width + ': 팔로우한 러비가 없으면 줄도 없다');
     // 4) 찾기: 이름으로, 좋아하는 사람으로
-    await p.locator('#lvBody .loveeTags').first().waitFor({ timeout: 10000 });
+    await p.locator('#lvBody .lvOne p button').first().waitFor({ timeout: 10000 });
     for (const [word, want] of [['TESTER_C', ['tester_c']], ['아이유', ['tester_c']], ['zzz', []]]) {
       await p.locator('#lvWords').fill(word);
-      assert.deepEqual(await p.locator('#lvBody .loveeHead b').allTextContents(), want, width + ': 찾기 ' + word);
+      assert.deepEqual(await p.locator('#lvBody .lvName').allTextContents(), want, width + ': 찾기 ' + word);
     }
     await p.locator('#lvWords').fill('');
     // 5) 좋아하는 사람 → 사람 화면
-    await p.locator('#lvBody .loveeCard2[data-lovee="tester_b"] .loveeTags button', { hasText: '에스파 카리나' }).click();
+    await p.locator('#lvBody .lvOne[data-lovee="tester_b"] p button', { hasText: '에스파 카리나' }).click();
     await p.waitForFunction(() => location.pathname === '/v51/p/karina', null, { timeout: 10000 });
     await personReady(p);
     assert.equal(await p.locator('#pnName').textContent(), '에스파 카리나');
@@ -414,13 +414,13 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
       await p.locator('#lvBody .lvTrouble button').waitFor({ timeout: 20000 });
       await p.unroute('**/api/v5/lovees');
       await p.locator('#lvBody .lvTrouble button').click();
-      await p.locator('#lvBody .loveeCard2').first().waitFor({ timeout: 10000 });
+      await p.locator('#lvBody .lvOne').first().waitFor({ timeout: 10000 });
       // 9) 차단한 회원은 러비 목록에서도, 모으는 러비에서도 빠진다
       const block = { productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-b' };
       await server.communityRepo.blockOwner(block);
       await go('/v51/lovees');
       await p.locator('#lvBody .loveeCovers').first().waitFor({ timeout: 20000 });
-      assert.equal((await p.locator('#lvBody .loveeHead b').allTextContents()).includes('tester_b'), false, '차단한 러비 제외');
+      assert.equal((await p.locator('#lvBody .lvName').allTextContents()).includes('tester_b'), false, '차단한 러비 제외');
       await go('/v51/p/karina'); await personReady(p);
       assert.equal((await p.locator('#pnLovees b').allTextContents()).includes('tester_b'), false, '차단한 수집가 제외');
       await server.communityRepo.unblockOwner(block);
@@ -448,7 +448,7 @@ test('#3063 M3 5.1 러비·사람 화면: 바로 부르기·팔로우 왕복·�
   for (const lang of LANGS5) {
     for (const [path, scope] of [['/v51/lovees', '#loveesPage'], ['/v51/p/karina', '#personPage']]) {
       await dev.go(path + '?lang=' + lang);
-      if (scope === '#loveesPage') { await pressed(p, 'tester_b', false); await p.locator('#lvBody .loveeTags').first().waitFor({ timeout: 10000 }); } else await personReady(p);
+      if (scope === '#loveesPage') { await pressed(p, 'tester_b', false); await p.locator('#lvBody .lvOne p button').first().waitFor({ timeout: 10000 }); } else await personReady(p);
       for (const width of [1366, 390]) {
         await p.setViewportSize({ width, height: width === 390 ? 844 : 900 });
         await fits(p, scope, lang + ' ' + width + ' ' + path);

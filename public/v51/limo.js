@@ -77,7 +77,7 @@ function free(x, y, s, players, h = 0) {
 }
 const FULL = '#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#treePage.bigStage,#treePage.lpFull,#see.fs';
 const full = () => !!globalThis.Arcade?.on || root.classList.contains('popOn') || [...document.querySelectorAll(FULL)].some(shown);      // 안내 친구가 나오지 않는 때
-const busy = () => !root.classList.contains('up') || Ask51.on || !!globalThis.Guide51?.on || !!document.querySelector('dialog[open]') || shown($('reel')) || shown($('loadFail'));
+const busy = () => !root.classList.contains('up') || Ask51.on || !!document.querySelector('dialog[open]') || shown($('reel')) || shown($('loadFail'));
 // 자리는 디자인 v7.12 의 limo.js 그대로: 늘 오른쪽 아래이고, 끌어 옮겼으면 그 자리다. 스스로 비키지 않는다. 재생기와 겹치는 화면에서만 숨는다.
 const over = () => { const r = ball.getBoundingClientRect(); return r.width > 0 && films().some((f) => cross(r, f, 8)); };
 function seat() {
@@ -211,11 +211,11 @@ async function openRows(words, signal) {
     const nick = Store.nick; await Ask51.confirm(); if (signal?.aborted || Store.nick !== nick || Ask51.stale) return null;
     ownShares = new Set((await Promise.all(Store.trees.map((t) => account.treeShare(t.key).catch(() => '')))).filter(Boolean));      // 별명이 없는 사람의 트리도 내 공개 번호로 뺀다
   }
-  const res = await fetch('/api/public/moment-search', {
+  const res = await ServerApi.patient(() => fetch('/api/public/moment-search', {      // POST 지만 읽기다
     method: 'POST', credentials: 'same-origin', signal,
     headers: { accept: 'application/json', 'content-type': 'application/json' },
     body: JSON.stringify({ words })
-  });
+  }));
   if (!res.ok) throw new Error('search');
   const data = await res.json();
   if (!data || !Array.isArray(data.items)) throw new Error('search');

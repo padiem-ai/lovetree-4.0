@@ -1,101 +1,84 @@
 'use strict';
-// #3000 묶음 B 나머지: 게스트 홈 hero — 2판 놀이 배너(hero.js)를 우리 v5 에 맞춰 새로 짬.
-//   로그인 안 한 사람의 첫 화면(#myhome.guest > #flow > #heroSlot) 맨 위에 선다. 로그인한 사람의 홈은 그대로다.
-//   글꼴 판: 주소 ?font=a → 큰 제목 한 덩어리(700). ?font=b 이거나 없음 → 한 구절만 친구 색으로 강조(320) — 2판 기본값은 b.
-//   장 다섯은 실제 자료만 쓴다: 놀이 이름은 게임 32판(Arcade.name), 예시 순간은 그 놀이의 판(data.js boards) 첫 줄(Arcade.examples).
-//   예시이므로 모두 '러브트리 추천'(lovetreePick) 표시 — 지어낸 회원·숫자는 없다(#3021 8번).
-//   영상은 소리 없이 잠깐만(움직임 줄이기면 그림만). [바로 해 보기] 로 그 놀이를 열고, [대문 구경하기] 로 대문(#door)에 간다.
+// 트리가 없는 회원의 홈에 서는 놀이 배너. 고르는 법 · 제목 · 넘기는 시간은 확정 디자인 v7.12 의 hero.js 그대로다(#3213 #3215).
+//   놀이 메뉴의 놀이에서 앞의 열 가지를 두고, 날짜로 섞어 날마다 다른 다섯을 고른다. 같은 날에는 같은 차례다.
+//   디자인은 공개 트리 가운데 그 놀이로 만든 트리 수로 열 가지를 추린다. 우리 서버는 공개 트리가 어느 놀이인지 주지 않아 디자인의 바탕 차례(TEN)만 쓴다.
+//   장마다: 놀이 이름(작게) · 한 줄 소개(크게) · 소리 없는 예시 순간 · [바로 해 보기]. 예시라서 '러브트리 추천' 표시를 남긴다(#3021).
+//   3초마다(STEP) 넘어간다. 마우스를 올린 동안 멈추고, 막대 · 배너를 누르거나 밀면 그 장에서 8초(HOLD) 머문다. 움직임 줄이기면 저절로 넘기지 않고 영상도 틀지 않는다.
 const Hero=(()=>{
- let box=null,hostEl=null,slides=[],index=0,fontB=true,timer=0,wait=0,film=null,seen=false;
- const fontB_=()=>new URLSearchParams(location.search).get('font')!=='a';
- const q=s=>box.querySelector(s);
- // 오늘의 다섯: 실제 예시 순간이 있는 놀이만. SITE.plays(대표 예시 다섯)에서 셋, 2판 새 놀이(7종)에서 둘을 먼저 채운다.
- function pick(){
-  const list=typeof Arcade==='object'&&typeof Arcade.examples==='function'?Arcade.examples():[];
-  const by=new Map(list.map(x=>[x.id,x]));
-  const order=[...SITE.plays.map(p=>p[0]).slice(0,3),'whothis','first',...SITE.plays.map(p=>p[0]).slice(3),'past','person','cup','faces','kin',...list.map(x=>x.id)];
-  const out=[],titles=new Set();
-  for(const id of order){const x=by.get(id);if(!x||titles.has(x.title))continue;titles.add(x.title);out.push(x);if(out.length>=5)break}
-  return out
+ const STEP=3000,HOLD=8000,TEN=['binge','laugh','talk','v','past','stop','first','yeo','relay'];
+ // 큰 제목에서 굵게 보일 끝 토막(디자인의 표). 없거나 맞지 않으면 가운데에 가까운 띄어쓰기에서 나눈다.
+ const ENDS={whothis:'왜 이제 봤지?',first:'그 초에',cup:'하나',kin:'멈춘 러비',binge:'한 편 더 볼까요?',yeo:'이름도 몰랐는데',laugh:'큰 열매로',v:'맞혀 봐',past:'거꾸로 감기',talk:'주고받는 답장',stop:'멈췄어?',relay:'너야'};
+ let box=null,host=null,slides=[],index=0,timer=0,film=null,seen=false,hover=false,until=0,runAt=0,runFor=0,left=0,turn=0;
+ const q=s=>box.querySelector(s),live=()=>!!box&&box.isConnected&&!box.hidden&&!$('flow').hidden&&!$('myhome').hidden;
+ const today=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()};
+ function shuffle(list,seed){const a=list.slice();let s=seed>>>0;const r=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+ // 놀이 이름과 소개는 놀이 메뉴와 같은 자료(/v5/limone/arcade.js)에서 읽는다. main.js 가 이미 받은 것이라 새로 받지 않는다.
+ async function pick(){
+  const {MENU,catalog,menuName,descOf}=await import('/v5/limone/arcade.js'),clips=new Map(Arcade.examples().map(x=>[x.id,x.clip])),names=new Set(),at=id=>TEN.indexOf(id)+1||99;
+  const all=MENU.flatMap(x=>x[2]).filter(id=>catalog.has(id)&&clips.has(id)).sort((a,b)=>at(a)-at(b)).filter(id=>{const n=menuName(catalog.get(id));return !names.has(n)&&names.add(n)});
+  return shuffle(all.slice(0,10),today()).slice(0,5).map(id=>({id,name:menuName(catalog.get(id)),title:id==='whothis'?T('whoBannerTitle'):descOf(catalog.get(id)),clip:clips.get(id)}))
  }
  function build(){
-  if(box)return box;
+  if(box)return;
   box=LT.el('section','hero guestHero playHero');box.id='todayHero';box.setAttribute('aria-label',T('plays'));
   box.innerHTML='<div class="heroFilm"><div class="heroStill" aria-hidden="true"></div><div class="heroSlot2"></div></div>'
    +'<div class="heroText"><small class="kicker"><i></i> <span></span><b class="pick"></b></small><h1></h1><span class="heroBtns"></span></div>'
    +'<div class="heroDots" role="tablist"></div>';
   q('.pick').textContent=T('lovetreePick');
-  box.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')clearTimeout(timer)});
-  box.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')schedule()});
-  return box
- }
- // 제목을 두 토막으로: 띄어쓰기 가운데에 가장 가까운 자리, 없으면 글자 수 가운데(글에 따라 다르게 보이게).
- function split(title){
-  const t=String(title||'');if(!t)return ['',''];
-  const breaks=[];let at=0;
-  for(const w of t.split(/(\s+)/)){at+=w.length;if(/^\s+$/.test(w))breaks.push(at)}
-  if(breaks.length){const middle=t.length/2;const cut=breaks.sort((a,b)=>Math.abs(a-middle)-Math.abs(b-middle))[0];const a=t.slice(0,cut).trim(),b=t.slice(cut).trim();if(a&&b)return [a,b]}
-  const a=Array.from(t),m=Math.ceil(a.length/2);return [a.slice(0,m).join(''),a.slice(m).join('')]
+  box.addEventListener('pointerenter',e=>{if(e.pointerType!=='mouse')return;hover=true;clearTimeout(timer);left=Math.max(0,runFor-(Date.now()-runAt));cur()?.classList.add('pause')});
+  box.addEventListener('pointerleave',e=>{
+   if(e.pointerType!=='mouse')return;hover=false;if(reduced()||document.hidden||slides.length<2)return;
+   if(until-Date.now()>left){schedule();return}
+   cur()?.classList.remove('pause');runAt=Date.now()-(runFor-left);clearTimeout(timer);timer=setTimeout(next,left)
+  });
+  box.addEventListener('pointerdown',e=>{if(!e.target.closest('.heroDots'))schedule(HOLD)});
+  let x0=null;box.addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:true});
+  box.addEventListener('touchend',e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>48&&slides.length>1){index+=dx<0?1:-1;paint();schedule(HOLD)}},{passive:true});
+  new IntersectionObserver(([e])=>{seen=e.intersectionRatio>=.5;if(seen)roll();else film?.pause?.()},{threshold:[0,.5,1]}).observe(box);
+  document.addEventListener('visibilitychange',()=>{if(!live())return;if(document.hidden)film?.pause?.();else roll();schedule()});
+  setInterval(()=>{if(live()&&seen){if(free()){if(!film)roll()}else if(film){film.drop?.();film=null}}},1500)      // 담기 창 · 놀이판이 뜨면 거두고, 닫히면 다시 튼다
  }
  function headline(s){
-  const h=q('h1');box.classList.toggle('fontB',fontB);
-  if(!fontB){h.classList.remove('compact');const em=LT.el('em','',s.title);if(Array.from(s.title).length>9)em.classList.add('long');h.replaceChildren(em);return}
-  const [a,b]=split(s.title),lead=LT.el('span','',a),strong=LT.el('strong','',b);
-  h.replaceChildren(lead,strong);h.classList.toggle('compact',Math.max(a.length,b.length)>10)
+  const h=q('h1'),title=String(s.title||''),b=new URLSearchParams(location.search).get('font')!=='a';box.classList.toggle('fontB',b);
+  if(!b){h.classList.remove('compact');const em=LT.el('em','',title);if(title.length>9)em.classList.add('long');h.replaceChildren(em);return}
+  let key=ENDS[s.id];
+  if(!key||!title.endsWith(key)){const mid=title.length/2,cut=[...title.matchAll(/\s+/g)].map(m=>m.index+1).sort((x,y)=>Math.abs(x-mid)-Math.abs(y-mid))[0];key=cut?title.slice(cut):title}
+  const lead=title.slice(0,title.length-key.length);h.replaceChildren(LT.el('span','',lead),LT.el('strong','',key));h.classList.toggle('compact',Math.max(lead.trim().length,key.length)>10)
  }
- // 3 ~ 8초: 쿵한 초의 4초 앞부터. 쿵이 없는 통째로는 처음 8초.
- const brief=c=>{const hit=Number.isFinite(c.hit)&&c.hit>0?c.hit:c.start||0,s=Math.max(0,hit-4);return {id:c.id,start:s,hit:Math.max(s,hit),end:Math.max(s+3,Math.min(c.end>0?c.end:hit+4,hit+4)),whole:false}}
- function seat(s){
-  // 그림은 바탕 그림으로 깐다 — 바깥 그림이 늦어도 첫 화면 불러오기(load)를 붙잡지 않게.
-  const still=q('.heroStill');
-  still.style.backgroundImage='url("https://i.ytimg.com/vi/'+encodeURIComponent(s.clip.id)+'/hq720.jpg")';
-  if(film){film.drop?.();film=null}
-  if(reduced()||typeof makePlayer!=='function'||!seen)return;
-  try{
-   const mine=s;
-   film=makePlayer(q('.heroSlot2'),{quiet:()=>true,state(){},tick(){},end(){if(film&&slides[index]===mine)film.play(brief(mine.clip))},fail(){film?.drop?.();film=null}});
-   film.play(brief(s.clip))
-  }catch{film=null}
+ // 3 ~ 8초: 쿵한 초의 4초 앞부터. 쿵한 초가 없으면 처음 8초.
+ const brief=c=>{if(!(c.hit>0))return {id:c.id,start:c.start||0,hit:0,end:(c.start||0)+8,whole:false};const s=Math.max(0,c.hit-4);return {id:c.id,start:s,hit:c.hit,end:Math.max(s+3,Math.min(c.end>0?c.end:c.hit+4,c.hit+4)),whole:false}};
+ const free=()=>live()&&seen&&!Composer.on&&!Arcade.on&&!Planting.on&&!document.hidden&&!document.querySelector('dialog[open]');
+ function roll(){
+  if(!free()||reduced()||typeof makePlayer!=='function'){film?.pause?.();return}
+  film??=makePlayer(q('.heroSlot2'),{quiet:()=>true,state(){},tick(){},end(){if(slides[index])film?.play(brief(slides[index].clip))},fail(){film?.drop?.();film=null}});
+  film.play(brief(slides[index].clip))
  }
  function paint(){
-  if(!slides.length)slides=pick();
-  if(!slides.length){if(box)box.hidden=true;return}
-  box.hidden=false;fontB=fontB_();index=(index%slides.length+slides.length)%slides.length;
-  const s=slides[index];
-  q('.kicker span').textContent=s.title;headline(s);
-  const go=LT.el('button','primary','▶ \u00a0'+T('tryNow'));go.type='button';go.onclick=e=>{e.stopPropagation();if(typeof Arcade==='object')Arcade.open(s.id)};
-  const door=LT.el('a','heroLink heroDoor',T('heroDoor'));door.href='/v51/door';door.onclick=e=>{e.preventDefault();e.stopPropagation();if(typeof LT.go==='function')LT.go('/door');else location.href='/v51/door'};
-  q('.heroBtns').replaceChildren(go,door);
+  index=(index%slides.length+slides.length)%slides.length;const s=slides[index],go=LT.button('primary','▶ \u00a0'+T('tryNow'),e=>{e.stopPropagation();Arcade.open(s.id)});
+  q('.kicker span').textContent=s.name;headline(s);q('.heroBtns').replaceChildren(go);
+  // 그림은 바탕 그림으로 깐다: 바깥 그림이 늦어도 첫 화면 불러오기를 붙잡지 않는다.
+  q('.heroStill').style.backgroundImage='url("https://i.ytimg.com/vi/'+encodeURIComponent(s.clip.id)+'/hq720.jpg")';
+  const held=q('.heroDots').contains(document.activeElement);
   q('.heroDots').replaceChildren(...slides.map((x,i)=>{
-   const d=LT.el('button');d.type='button';d.setAttribute('role','tab');d.setAttribute('aria-selected',String(i===index));d.classList.toggle('done',i<index);d.ariaLabel=x.title;d.append(LT.el('i'));
-   d.onclick=e=>{e.stopPropagation();index=i;paint()};return d
+   const d=LT.button('','',e=>{e.stopPropagation();index=i;paint();schedule(HOLD)},x.name);d.setAttribute('role','tab');d.setAttribute('aria-selected',String(i===index));d.classList.toggle('done',i<index);d.append(LT.el('i'));return d
   }));
-  seat(s);schedule()
+  if(held)cur()?.focus({preventScroll:true});roll()
  }
- // 3초마다 저절로 다음 장(마우스를 올려 둔 동안은 멈춤, 움직임 줄이기면 자동으로 넘기지 않음).
- function schedule(){
-  clearTimeout(timer);if(!box||box.hidden||reduced()||slides.length<2)return;
-  const d=q('.heroDots button[aria-selected=true]');
-  if(d){d.classList.remove('run');d.style.setProperty('--wait','5000ms');void d.offsetWidth;d.classList.add('run')}
-  timer=setTimeout(()=>{if(!box||box.hidden)return;index=(index+1)%slides.length;paint()},5000)
+ const cur=()=>q('.heroDots button[aria-selected=true]');
+ const next=()=>{if(live()&&slides.length>1&&box.getBoundingClientRect().bottom>0){index++;paint()}schedule()};
+ function schedule(wait=0){
+  if(wait===HOLD)until=Date.now()+HOLD;wait=Math.max(STEP,until-Date.now());clearTimeout(timer);if(!live())return;const d=cur();
+  if(reduced()||document.hidden||slides.length<2){d?.classList.add('stop');return}
+  if(d){d.classList.remove('run','pause','stop');d.style.setProperty('--wait',wait+'ms');void d.offsetWidth;d.classList.add('run')}
+  runAt=Date.now();runFor=wait;if(hover){left=wait;d?.classList.add('pause');return}
+  timer=setTimeout(next,wait)
  }
- function watch(){
-  if(!box||seen)return;
-  if(typeof IntersectionObserver!=='function'){seen=true;return}
-  new IntersectionObserver(([e])=>{const on=e.intersectionRatio>=.5;if(on&&!seen){seen=true;if(slides.length)seat(slides[index])}if(!on&&film){film.pause?.()}else if(on&&film){film.resume?.()}},{threshold:[0,.5,1]}).observe(box)
+ async function place(at){
+  if(!at||Store.trees.length)return;
+  const mark=++turn;host=at;if(!slides.length){let got=[];try{got=await pick()}catch{}if(mark!==turn||Store.trees.length)return;slides=got}
+  if(!slides.length){host.hidden=true;return}
+  build();host.hidden=box.hidden=false;if(box.parentElement!==host)host.replaceChildren(box);paint();schedule()
  }
- // 게스트 홈에 앉힌다. Arcade(놀이 자료)가 아직 안 실렸으면 잠깐 기다렸다 다시 앉힌다.
- function place(host){
-  if(!host||Store.trees.length)return;
-  build();hostEl=host;host.hidden=false;if(box.parentElement!==host)host.replaceChildren(box);
-  slides=pick();
-  if(!slides.length){box.hidden=true;clearTimeout(wait);wait=setTimeout(()=>{if(box&&box.parentElement&&!$('flow').hidden&&!Store.trees.length)place(host)},160);return}
-  if(box.hidden!==true||!box.childElementCount)box.hidden=false;
-  paint();watch()
- }
- function clear(){
-  clearTimeout(timer);clearTimeout(wait);if(film){film.drop?.();film=null}
-  if(box)box.hidden=true;if(hostEl)hostEl.hidden=true
- }
- return {place,clear,pick,get el(){return box},get slides(){return slides}}
+ function clear(){++turn;clearTimeout(timer);film?.drop?.();film=null;if(box)box.hidden=true;if(host)host.hidden=true}
+ return {place,clear,get el(){return box},get slides(){return slides}}
 })();

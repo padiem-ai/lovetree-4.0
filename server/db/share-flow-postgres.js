@@ -1,8 +1,11 @@
 // #3135 공유로 온 흐름. 합계만 두고, 사람별 줄과 회원 번호·이메일·IP·브라우저 정보는 쓰지 않는다.
+import { QUICK_COMMIT } from './quick-commit-sql.js';
+
 const UPSERT = `INSERT INTO lovetree_share_flow (product_id, day, surface, step, audience, share_id, count)
 VALUES ($1, $2::date, $3, $4, $5, $6, 1)
 ON CONFLICT (product_id, day, surface, step, audience, share_id)
-DO UPDATE SET count = lovetree_share_flow.count + 1`;
+DO UPDATE SET count = lovetree_share_flow.count + 1
+RETURNING ${QUICK_COMMIT}`;
 
 const missing = error => error?.code === '42P01' || error?.code === '42703';
 

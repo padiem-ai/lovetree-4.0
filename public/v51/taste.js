@@ -136,10 +136,9 @@ const Taste=(()=>{
   const s=saved();keep({asked:true});if(s.on.length||s.off.length)return;
   welcome()      // 닫거나 건너뛰어도 계정에 '물어봤다'가 남아 다시 묻지 않는다(welcome.js)
  }
- // ---------- 홈의 한 줄: 취향 칩을 바꾸면 다른 러비가 담은 순간이 바뀐다 ----------
- const row=el('section','lane'),top=el('header'),title=el('h2','',T('taste_title')),edit=button('tasteEdit',T('taste_edit'),()=>open()),chips=el('div','tasteChips'),why=el('p','laneWhy'),rail=el('div','rail'),drop=button('tasteForget',T('taste_forget'),()=>forget(now));
- row.id='laneTaste';row.hidden=true;title.id='laneTasteName';chips.setAttribute('role','group');chips.setAttribute('aria-labelledby',title.id);
- top.append(title,edit);row.append(top,chips,why,rail,drop);$('laneTrees').before(row);
+ // ---------- 홈의 취향 칩 줄과 그 아래 한 줄(확정 디자인 v7.12 home.js 의 likes): 칩을 바꾸면 다른 러비가 담은 것이 바뀐다 ----------
+ const bar=$('likesBar'),chips=$('likes'),edit=$('likesEdit'),row=$('laneLike'),title=$('laneLikeName'),why=row.querySelector('.laneWhy'),rail=row.querySelector('.rail'),drop=button('tasteForget',T('taste_forget'),()=>forget(now));
+ edit.onclick=()=>open();row.append(drop);
  let now='';
  // 이건 잊어 줘: 추천과 대화에서 뺀다. 바로 되돌릴 수 있고, 취향 고치기에서도 되돌린다.
  async function forget(k){
@@ -150,25 +149,25 @@ const Taste=(()=>{
   }catch(e){LT.toast(T(e?.code==='taste_full'?'taste_full':'pleaseTryAgain'))}
   finally{drop.disabled=false}
  }
- function hide(){row.hidden=true;rail.replaceChildren();chips.replaceChildren()}
- // others = 다른 러비의 공개 트리. 못 불러왔으면 null 이고, 그때는 고치는 단추만 남긴다.
- function paint(others){
+ function hide(){bar.hidden=row.hidden=true;rail.replaceChildren();chips.replaceChildren()}
+ // all = 러브트리 추천과 다른 러비의 공개 트리. 못 불러왔으면 null 이고, 그때는 고치는 단추만 남긴다.
+ function paint(all){
   if(!Store.nick)return hide();
-  const n=count(),s=saved(),mine=new Set(Store.trees.flatMap(t=>t.moments.map(m=>m.id))),list=[];
-  pool=(others||[]).flatMap(t=>t.moments.filter(m=>!m.out&&!forgets(m,t)).map(m=>({m,t})));
-  if(others)for(const k of keys(n)){
-   const had=new Set(mine),per=new Map();
-   const ms=pool.filter(x=>fits(k,x.m,x.t)).sort((a,b)=>(b.m.likes||0)-(a.m.likes||0)).filter(x=>{const c=per.get(x.t.who)||0;if(c>2||had.has(x.m.id))return false;had.add(x.m.id);per.set(x.t.who,c+1);return true});
-   if(ms.length||s.on.includes(k))list.push({k,ms})
+  const n=count(),s=saved(),mine=new Set(Store.trees.flatMap(t=>t.moments.map(m=>m.id))),list=[],open=(all||[]).flatMap(t=>t.moments.filter(m=>!m.out&&!forgets(m,t)).map(m=>({m,t})));
+  pool=open.filter(x=>!x.t.shelf);
+  if(all)for(const k of keys(n)){
+   const had=new Set(mine),per=new Map(),fit=open.filter(x=>fits(k,x.m,x.t)),trees=k[0]==='p'?[...new Set(fit.map(x=>x.t))]:[];
+   const ms=fit.sort((a,b)=>(b.m.likes||0)-(a.m.likes||0)).filter(x=>{const w=x.t.who||x.t.key,c=per.get(w)||0;if(c>2||had.has(x.m.id))return false;had.add(x.m.id);per.set(w,c+1);return true});
+   if(ms.length>2||k[0]==='p'&&ms.length||s.on.includes(k))list.push({k,ms,trees})
   }
-  row.hidden=false;edit.textContent=T(keys(n).length?'taste_edit':'taste_pick');
-  chips.hidden=rail.hidden=drop.hidden=!list.length;why.textContent='';why.hidden=!others;
-  if(!list.length){chips.replaceChildren();rail.replaceChildren();if(others)why.textContent=T(keys(n).length?'taste_quiet':'taste_empty');return}
+  bar.hidden=false;edit.textContent=T(list.length?'taste_edit':'taste_pick');row.hidden=!list.length;
+  if(!list.length){chips.replaceChildren();rail.replaceChildren();return}
   const show=k=>{
-   const c=list.find(x=>x.k===k)||list[0];now=c.k;
-   chips.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===now));
-   why.textContent=c.ms.length?n.get(now)&&!s.on.includes(now)?T('taste_whyN',{n:n.get(now)}):T('taste_why'):T('taste_none');
-   rail.replaceChildren(...(c.ms.length?c.ms.slice(0,15).map(x=>Home.momentCard(x.t,x.m)):[button('tasteNone','+ '+T('taste_first'),()=>Composer.open())]));rail.scrollLeft=0
+   const c=list.find(x=>x.k===k)||list[0],by=c.trees.length>=5;now=c.k;
+   chips.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===now)));
+   title.textContent=T(by?'hm_likeTrees':'hm_likeMoments',{x:name(now)});
+   why.textContent=c.ms.length?n.get(now)?T('taste_whyN',{n:n.get(now)}):T('taste_why'):T('taste_none');why.hidden=false;
+   rail.replaceChildren(...(by?c.trees.slice(0,24).map(t=>{const b=Home.treeCard(t,{m:t.moments.find(m=>!m.out&&fits(now,m,t))});if(t.shelf)b.querySelector('.vPic').after(el('em','pickTag',T('lovetreePick')));return b}):c.ms.length?c.ms.slice(0,15).map(x=>Home.momentCard(x.t,x.m)):[button('tasteNone','+ '+T('taste_first'),()=>Composer.open())]));rail.scrollLeft=0
   };
   chips.replaceChildren(...list.map(({k})=>{const b=button('',name(k),()=>show(k));b.dataset.k=k;return b}));show(now)
  }

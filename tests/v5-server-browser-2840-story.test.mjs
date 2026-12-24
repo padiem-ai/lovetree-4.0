@@ -403,7 +403,8 @@ test('#3063 5.1 북마크: 네 브라우저 방법·휴대폰 안내·여러 줄
   }, sels);
 
   // 1) 키보드로 열고, 네 브라우저 단추로 방법을 차례로 본다. 휴대폰(390)은 파일로 내보낼 수 없다고 사실대로 알린다.
-  await p.evaluate(() => document.getElementById('bringGo').focus());
+  await p.evaluate(() => document.getElementById('spMore').focus());
+  await p.keyboard.press('Enter'); await p.evaluate(() => document.getElementById('bringGo').focus());
   await p.keyboard.press('Enter');
   await p.locator('#bring .brTabs').waitFor({ timeout: 10000 });
   assert.equal(await p.locator('#bring').evaluate((d) => d.open), true, '키보드로 연다');
@@ -430,10 +431,10 @@ test('#3063 5.1 북마크: 네 브라우저 방법·휴대폰 안내·여러 줄
   await p.keyboard.press('Escape');
   await p.waitForTimeout(120);
   assert.equal(await p.locator('#bring').evaluate((d) => d.open), false, 'Escape 로 닫는다');
-  assert.equal(await p.evaluate(() => document.activeElement?.id), 'bringGo', '닫으면 연 단추로 간다');
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'spMore', '닫으면 연 단추로 간다');
 
   // 2) 여러 줄 붙여넣기: 1,000줄 + 같은 영상 1 + 못 읽는 줄 2. 멈추지 않고 한 번에 읽는다.
-  await p.locator('#bringGo').click();
+  await p.locator('#spMore').click(); await p.locator('#bringGo').click();
   await p.locator('#bring .brMany').click();
   await p.locator('#bring .brPaste').waitFor();
   const pasted = span(0, 999).map((i) => 'https://www.youtube.com/watch?v=' + bringId(i)).join('\n') + '\nhttps://www.youtube.com/watch?v=' + bringId(0) + '\n그냥 메모\nhttps://example.com';
@@ -450,7 +451,7 @@ test('#3063 5.1 북마크: 네 브라우저 방법·휴대폰 안내·여러 줄
   // 닫고 파일로 나눠 보기
   await p.locator('#bring header .round').last().click();
   await p.waitForTimeout(100);
-  await p.locator('#bringGo').click();
+  await p.locator('#spMore').click(); await p.locator('#bringGo').click();
   await p.locator('#bring input[type=file]').setInputFiles(titledBookmarkFile());
   await p.locator('#bring .brYears').waitFor({ timeout: 15000 });
   await p.locator('#bring .brGo').click();
@@ -528,7 +529,7 @@ test('#3063 5.1 북마크 담는 나무: 실제 담긴 수만큼 자라고(가�
   };
   const big = (a, b) => bookmarkFile('chrome', [[['큰 폴더'], ...span(a, b)]]);
   const goal = async (pg, file) => {
-    await pg.locator('#bringGo').click();
+    await pg.locator('#spMore').click(); await pg.locator('#bringGo').click();
     await pg.locator('#bring input[type=file]').setInputFiles(file);
     await pg.locator('#bring :is(.brYears,.brList)').first().waitFor({ timeout: 20000 });
     if (await pg.locator('#bring .brYears').count()) await pg.locator('#bring .brGo').click();
@@ -563,7 +564,7 @@ test('#3063 5.1 북마크 담는 나무: 실제 담긴 수만큼 자라고(가�
     await route.continue();
   });
   delays = { 1: 900 }; patches = 0;
-  await r.p.locator('#bringGo').click();
+  await r.p.locator('#spMore').click(); await r.p.locator('#bringGo').click();
   await r.p.locator('#bring input[type=file]').setInputFiles(bookmarkFile('chrome', [[['작은 폴더'], 9001, 9002]]));
   await r.p.locator('#bring .brList').waitFor({ timeout: 15000 });
   await r.p.locator('#bring .brGo').click();

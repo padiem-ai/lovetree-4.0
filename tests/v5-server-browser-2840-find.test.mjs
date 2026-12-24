@@ -11,7 +11,7 @@ const row = (key, note, memo = '') => ({ momentKey: key, id: VIDEO, start: 1, hi
 const save = (p, name, moments) => p.evaluate(async ({ name, moments }) => (await account.save({ name, skin: 'mind', moments })).key, { name, moments });
 const ready = (p, nick) => p.waitForFunction((nick) => document.documentElement.classList.contains('up') && Store.nick === nick && !!document.getElementById('aiGo'), nick, { timeout: 20000 });
 // 화면에 나온 것: 묶음 이름 → 카드의 이름
-const seen = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#brBody .finds')].map((s) => [s.querySelector('h2').textContent, [...s.querySelectorAll('.findPic > b,.loveeHead b')].map((b) => b.textContent)])));
+const seen = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#brBody .finds')].map((s) => [s.querySelector('h2').textContent, [...s.querySelectorAll('.findPic > b,.lvName')].map((b) => b.textContent)])));
 async function start(t, opt = {}) {
   const server = await startV5Server({ root: SITE, handles: HANDLES, realFeed: true, ...opt }), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });

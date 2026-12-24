@@ -1,29 +1,34 @@
 'use strict';
-// #3063 5.1 나의 공간(디자인 v7.3 space.js): 머리(이름 · 팔로워 · 팔로우) · 내 트리와 책장 · 첫 담기.
-// 나무 칸과 팔로우한 러비 줄은 5 와 함께 쓰는 /v5/space.js 가 그대로 그리고, 여기서는 그 위와 옆만 더한다.
+// 러브트리 5.1 나의 공간. 모양 · 자리 · 쓰는 법은 확정 디자인 v7.12 의 space.js · days.js · card.js(Loader) · library.js 그대로다(#3213 #3215).
+//   머리 한 줄(얼굴 · 이름 · 팔로워 · 팔로우 · 트리 수 · 프로필 고치기) → 칸 셋(내 트리 · 담은 순간 · 최근 본) → 나무 · 서재 · 카드.
+//   그 아래에 그날 다시 → 내가 빠진 사람 → 모으는 사람. 폴더는 이 기기에 회원마다 따로 두는 이름표이고 트리는 그대로다.
+//   디자인에 없는 기능(한꺼번에 정리 · 내 재생목록 · 최근 삭제 · 보낸 이야기책 · 북마크 가져오기 · 러브트리 4.1)은 [⋯] 하나에 모아 둔다. 디자인을 받을 때까지의 임시 자리다.
+//   메모 찾기는 이 화면 안에서만 한다. 메모는 어떤 요청에도 넣지 않는다.
 const Space51=(()=>{
- const base=Space.draw,{el,button}=LT,page=$('space'),plots=$('plots'),mates=$('mates');
- const TONES=['#a84f5d','#4265a8','#906b5a','#6f8a76','#58728e','#8c6d83','#a06d59','#68748c'];
- let view=readLocal('spaceView')==='books'?'books':'trees',sort='recent',turn=0,visJob=0;
- const me=el('section'),bar=el('div'),shelf=el('div'),start=el('section');
- me.id='spMe';bar.id='spBar';shelf.id='spShelf';start.id='spStart';
- mates.before(me);mates.after(start,bar);plots.after(shelf);
+ const {el,button}=LT,page=$('space'),plots=$('plots'),days=$('byDays'),bar=$('spaceBar'),mates=$('mates'),menu=$('spMenu'),more=$('spMore'),{mood,tints,feelName}=Feel51;
+ const TONES=['#a84f5d','#4265a8','#906b5a','#6f8a76','#58728e','#8c6d83','#a06d59','#68748c'],BARE='#8fbf78';
+ const pick=(k,list,d)=>list.includes(readLocal(k))?readLocal(k):d,own=()=>ServerApi.mode()==='server';
+ let fold='',tab=pick('spaceTab',['recent','trees','moments'],'trees'),msort=pick('spaceMoments',['day','recent','name'],'day'),rack=readLocal('plotSort')==='shelf',sort=pick('spaceSort',['recent','name','many'],'recent'),term='',notes=false,turn=0,heads=0,who='';
+ const shown=t=>t.moments.filter(m=>!m.out),when=m=>m.at||m.put||0,latest=t=>Math.max(0,...t.moments.map(when)),go=(t,m)=>LT.go('/tree?t='+encodeURIComponent(t.key),m?{at:m.momentKey,play:true}:{play:true});
+ const pic=m=>{const i=LT.pic(el('img'),{...m,thumb:true});i.alt='';i.loading='lazy';return i};
  // ---------- 머리 ----------
- const face=button('spFace','',()=>LT.me(),T('loMe')),name=el('b','spName'),fans=button('spCount','',()=>folk('fans')),mine=button('spCount','',()=>folk('mine'));
- const pic=el('img');pic.alt='';face.append(pic);const words=el('div','spWords'),counts=el('div','spCounts');counts.append(fans,mine);words.append(name,counts);
- // 보낸 이야기책 목록(storybook.js). 트리를 모두 삭제해도 보낸 책은 남으므로 늘 보이는 머리에 둔다.
- const books=button('line small','',()=>Storybook.sent());books.id='spStory';
- // #3105 내 재생목록(playlist.js)
- const lists=button('line small','',()=>void Playlist.open());lists.id='spLists';const pickUp=button('line small','',()=>void Ask51.gather());pickUp.id='spGather';me.append(face,words,pickUp,Tidy.go,lists,books);      // 골라서 모으기: #3184(maker.js) ·      // Tidy.go: #3115 한꺼번에 정리(tidy.js)
- const count=(b,key,n)=>{b.replaceChildren(el('span','',T(key)),el('strong','',n===null?'–':String(n)));b.ariaLabel=T(key)+(n===null?'':' '+n)};
- // 별명이 있어야 남이 팔로우할 수 있다. 별명이 없거나 서버가 수를 주지 않으면 팔로워 칸을 두지 않는다.
- const named=()=>ServerApi.mode()==='server'&&!!Store.nick&&Store.nick!==T('me');
+ const me=el('div'),face=button('spFace','',()=>LT.me()),photo=el('img'),words=el('div'),name=el('b','spName'),counts=el('p'),fans=button('spCount','',()=>folk('fans')),mine=button('spCount','',()=>folk('mine')),grown=el('span'),fix=button('line small spEdit','',()=>LT.me());
+ me.id='spMe';photo.alt='';face.append(photo);counts.append(fans,mine,grown);words.append(name,counts);me.append(face,words,fix);page.querySelector('header').prepend(me);
+ // 별명이 있어야 남이 팔로우할 수 있다. 별명이 없거나 서버가 수를 주지 않으면 팔로워 칸을 두지 않는다. 읽지 못한 수는 – 로 둔다.
+ const named=()=>own()&&!!Store.nick&&Store.nick!==T('me');
  function head(){
-   const mark=++turn;pic.src=LT.lemon(Store.me?.characterId);name.textContent=Store.nick||'';books.textContent=T('sb_sentGo');lists.textContent=T('pl_title');pickUp.textContent=T('gt_title');pickUp.hidden=!Store.trees.length;Tidy.go.textContent=T('td_title');Tidy.go.hidden=!Tidy.on()||!Store.trees.length;
-   if(!mine.firstChild)count(mine,'spFollowing',null);if(!fans.firstChild)count(fans,'spFollowers',null);
+   const mark=++heads,live=()=>mark===heads;
+   photo.src=LT.lemon(Store.me?.characterId);face.ariaLabel=fix.textContent=T('sp_edit');name.textContent=Store.nick||'';grown.textContent=T('treesN',Store.trees.length);
+   if(who!==Store.nick){who=Store.nick;fans.textContent=T('followersN','·');mine.textContent=T('sp_follow','·');term='';notes=false}
    fans.hidden=!named();
-   account.follows().then(rows=>{if(mark===turn)count(mine,'spFollowing',rows.length)}).catch(()=>{if(mark===turn)count(mine,'spFollowing',null)});
-   if(named())Lovee.person(Store.nick).then(d=>{if(mark!==turn)return;const n=d?.person.followerCount;fans.hidden=!Number.isFinite(n);if(!fans.hidden)count(fans,'spFollowers',n)}).catch(()=>{if(mark===turn)count(fans,'spFollowers',null)})
+   account.follows().then(rows=>{if(live()){mine.textContent=T('sp_follow',rows.length);mates.hidden=true;mates.replaceChildren()}}).catch(()=>{if(live()){mine.textContent=T('sp_follow','–');lost()}});
+   void collected(mark);
+   if(named())Lovee.person(Store.nick).then(d=>{if(!live())return;const n=d?.person.followerCount;fans.hidden=!Number.isFinite(n);if(!fans.hidden)fans.textContent=T('followersN',n)}).catch(()=>{if(live())fans.textContent=T('followersN','–')})
+ }
+ // 실패했을 때의 줄은 지금 것을 그대로 둔다(08-4).
+ function lost(){
+   const fail=el('div','brNone lvTrouble matesFail');fail.style.cssText='flex-direction:row;flex-wrap:wrap;gap:10px;min-height:0;padding:8px 0';fail.setAttribute('role','status');
+   fail.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>Space.draw()));mates.hidden=false;mates.replaceChildren(fail)
  }
  // ---------- 팔로워 · 팔로우 목록 창 ----------
  const d=el('dialog');d.id='spFolk';document.body.append(d);d.addEventListener('click',e=>{if(e.target===d)d.close()});
@@ -43,86 +48,238 @@ const Space51=(()=>{
    };
    if(!d.open)d.showModal();void load()
  }
- // ---------- 내 트리 | 책장 ----------
- // #3183: '내 차례'는 4.1 책장과 같은 트리 차례(account.shelfOrder)를 쓴다. 그것을 쓰기로 한 것만 취향 칸에 남는다.
- const own=()=>ServerApi.mode()==='server',pickSort=k=>{const was=sort;sort=k;if(own()&&(k==='mine')!==(was==='mine'))Taste.put(v=>({...v,shelf:k==='mine'?'mine':''}),{silent:true}).catch(()=>{})};
- const order=()=>{const rows=Store.trees.slice();if(sort==='mine'){const at=new Map(account.shelfOrder().map((id,i)=>[id,i]));return rows.sort((a,b)=>(at.get(a.key)??1e9)-(at.get(b.key)??1e9))}return sort==='name'?rows.sort((a,b)=>a.name.localeCompare(b.name,Lang.now)):sort==='many'?rows.sort((a,b)=>b.moments.length-a.moments.length):rows};
- const group=(label,rows,now,set)=>{const s=el('span','swap');s.setAttribute('role','group');s.ariaLabel=label;s.append(...rows.map(([k,key])=>{const b=button('',T(key),()=>set(k));b.setAttribute('aria-pressed',String(k===now));return b}));return s};
- function paintBar(){
-   const see=group(T('spView'),[['trees','spTrees'],['books','bookshelf']],view,k=>{view=k;storeLocal('spaceView',k);Reach.hold(bar,body)}),by=group(T('order'),[['recent','spRecent'],['name','spByName'],['many','spMany'],...(own()&&view==='books'||sort==='mine'?[['mine','spMine']]:[])],sort,k=>{pickSort(k);Reach.hold(bar,body)});
-   by.classList.add('spSort');bar.replaceChildren(see,...Store.trees.length>1?[by]:[],...own()&&view==='books'&&Store.trees.length>1?[el('p','spHint',T('spMineSay'))]:[])
+ // ---------- [⋯]: 디자인에 자리가 없는 기능을 모아 둔다 ----------
+ const books=button('','',()=>Storybook.sent()),lists=button('','',()=>void Playlist.open()),forget=button('','',()=>{const was=Recent.list();Recent.keep([]);draw();LT.toast(T('sp_recentGone'),[T('undo'),()=>{Recent.keep(was);draw()}])});
+ const folder=button('','',()=>newFolder());      // 디자인은 폴더를 만드는 창만 있고 여는 단추가 없다
+ books.id='spStory';lists.id='spLists';forget.id='spForget';folder.id='spFolder';menu.prepend(folder,Tidy.go,lists,books);menu.append(forget);
+ const shut=()=>{if(menu.hidden)return;menu.hidden=true;Reach.gone(menu)};
+ more.onclick=e=>{
+   e.stopPropagation();if(!menu.hidden){shut();return}
+   for(const b of menu.children){b.classList.remove('line','small');b.classList.add('menuItem')}
+   forget.hidden=!Recent.list().length;menu.hidden=false;
+   const r=more.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';menu.style.top=Math.max(8,Math.min(innerHeight-h-8,r.bottom+6))+'px';Reach.small(menu,more,shut)
+ };
+ // 고르면 먼저 닫고 초점을 [⋯]에 둔다: 열린 창을 닫으면 이 단추로 돌아온다.
+ menu.addEventListener('click',e=>{if(e.target.closest('.menuItem')){shut();Reach.put(more)}},true);
+ menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();shut();Reach.put(more)}});
+ document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!more.contains(e.target))shut()});addEventListener('resize',shut);addEventListener('popstate',shut);page.addEventListener('scroll',shut,{passive:true});
+ $('spGather').onclick=()=>void Ask51.gather();$('mixGo').onclick=()=>LT.go('/mix',{at:0,play:true});
+ // ---------- 빈 화면과 불러오는 동안(디자인 card.js 의 Loader) ----------
+ const first=()=>{const box=el('div','ltEmpty'),im=el('img');im.src='/v5/lemon/wave.png';im.alt='';im.draggable=false;box.append(im,button('yes',T('save2'),()=>Composer.open({fresh:true})));return box};
+ function loading(){
+   const box=el('div','ltLoad'),host=el('span','llFace'),dots=el('span','llDots'),ids=['heart','sleep','laugh','glasses','rewind','phones','wave'];box.setAttribute('role','status');box.ariaLabel=T('loadingNow');
+   const imgs=ids.map((n,i)=>{const im=el('img');im.src='/v5/lemon/'+n+'.png';im.alt='';im.draggable=false;im.hidden=i>0;return im}),ds=ids.map((_,i)=>el('i',i?'':'on'));host.append(...imgs);dots.append(...ds);box.append(host,dots);
+   if(!reduced()){let k=0,live=false;const t=setInterval(()=>{if(box.isConnected)live=true;else if(live){clearInterval(t);return}imgs[k].hidden=true;ds[k].className='';k=(k+1)%7;imgs[k].hidden=false;ds[k].className='on'},1000)}
+   return box
  }
- // 책을 옮기면 그때 보이던 차례가 내 차례가 된다. 저장하지 못하면 앞의 차례로 돌아간다.
- async function move(a,b,focus=false){
-   if(a===b||!own())return;
-   const ids=order().map(t=>t.key),[k]=ids.splice(a,1);ids.splice(b,0,k);
-   try{await account.saveShelfOrder(ids);if(sort!=='mine')pickSort('mine')}catch{LT.toast(T('pleaseTryAgain'))}
-   if(view!=='books'||page.hidden)return;body();if(focus)[...shelf.children].find(x=>x.dataset.key===k)?.focus()
+ // ---------- 내 트리: 나무 ----------
+ const LOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+ const lock=()=>{const i=el('i','lockMark');i.setAttribute('role','img');i.ariaLabel=i.title=T('onlyMe');i.innerHTML=LOCK;return i};
+ // 나무 그림(/v5/plant.js)의 줄기와 테두리에 5.1 의 느낌 색을 입힌다. 둘이서 한 놀이의 두 줄기는 두 사람의 색이라 그대로 둔다.
+ function art(t){
+   const a=Planting.art(t,true);if(a.classList.contains('twin'))return a;const cards=a.querySelectorAll(':scope>i');
+   a.arcs.forEach((x,i)=>{const k=mood(t.moments[i]),c=k<5?tints[k]:BARE;x.color=c;x.path.setAttribute('stroke',c);cards[i]?.style.setProperty('--c',c)});return a
  }
- sortable(shelf,{kids:'.spBook',done:(a,b)=>void move(a,b)});
- shelf.addEventListener('keydown',e=>{
-   const at=[...shelf.children].indexOf(e.target.closest('.spBook')),to=at+({ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key]||0);
-   if(!e.altKey||at<0||to===at)return;e.preventDefault();if(to>=0&&to<shelf.children.length)void move(at,to,true)
- });
- let read=false;Store.ready().then(()=>{if(!read&&own()&&Taste.mine?.shelf==='mine'){read=true;sort='mine';if(!page.hidden)body()}});
- // #3115: 담아 온 트리에는 이미 남겨 둔 출처를 작게 보여 준다.
- const sourceOf=t=>typeof Home==='object'&&Home&&typeof Home.fromText==='function'?Home.fromText(t):'';
- function paintSource(){
-   const by=new Map(Store.trees.map(t=>[t.key,t]));
+ const source=t=>Home.fromText(t);
+ function garden(ts,land){
+   const add=button('plot new','',()=>Composer.open({fresh:true})),box=el('span','bed');box.append(el('b','','+'));add.append(box,el('strong','',T('newTree')));
+   plots.replaceChildren(...ts.map(t=>{
+     const n=t.moments.length,b=button('plot','',()=>go(t)),slot=el('span','bed');if(t.key!==land)slot.append(art(t));b.dataset.key=t.key;
+     b.append(slot,el('strong','',t.name),el('span','full',n<=30?n+' / 30':LT.count(n)+' · '+T('groveN',Math.ceil(n/30))));
+     const said=LT.talks(Store.total(t)),from=source(t);if(said)b.append(el('small','',said));if(from)b.append(el('small','spFrom',from));return b
+   }),add);
+   fit();void locks()
+ }
+ const fit=()=>{const s=plots.querySelector('.bed');if(s?.clientWidth)plots.style.setProperty('--s',s.clientWidth/640)};
+ // 공개 상태는 서버 값을 읽기만 한다. 나만 보는 트리만 자물쇠를 달고, 읽지 못했으면 모른다고 적는다(공개로 보이지 않게).
+ let asked=0;
+ async function locks(){
+   const job=++asked;let open=null;
+   try{const got=await account.treeVisibilityAll();if(got&&Array.isArray(got.public))open=new Set(got.public)}catch{}
+   if(job!==asked)return;
    for(const p of plots.querySelectorAll('.plot[data-key]')){
-     const s=sourceOf(by.get(p.dataset.key));
-     if(s&&!p.querySelector('.spFrom'))p.append(el('small','spFrom',s));
+     p.querySelectorAll('.lockMark,.spVis').forEach(x=>x.remove());const state=!open?'unknown':open.has(p.dataset.key)?'public':'private';p.dataset.vis=state;
+     if(state==='private')p.querySelector('strong').prepend(lock());else if(state==='unknown')p.append(el('small','spVis',T('visUnknown')))
    }
  }
- function book(t,i){
-   const b=button('spBook','',()=>LT.go('/tree?t='+t.key,{at:0,play:true})),cover=el('span','spCover'),m=t.cover?.id&&t.moments.find(m=>m.momentKey===t.cover.id)||t.moments.find(m=>!m.out)||t.moments[0];
-   b.dataset.key=t.key;b.style.setProperty('--tone',TONES[[...t.key].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0)%TONES.length]);
-   if(t.cover?.design)cover.dataset.design=t.cover.design;else{const img=LT.pic(el('img'),m);img.alt='';cover.append(img)}      // #3115: 트리 고치기(4.1 도 같은 칸)에서 고른 표지
-   b.append(cover,el('strong','',t.name),el('small','',T('momentsN',t.moments.length)));
-   const from=sourceOf(t);if(from)b.append(el('small','spFrom',from));
+ // ---------- 내 트리: 서재 ----------
+ const coverOf=t=>t.cover?.id&&t.moments.find(m=>m.momentKey===t.cover.id&&!m.out)||shown(t)[0];
+ const room=()=>{const wide=plots.clientWidth||innerWidth;return [wide<560?6:Math.max(4,Math.floor((wide-60)/150)),innerWidth>760].join()};
+ let laid='',again=0;addEventListener('resize',()=>{clearTimeout(again);again=setTimeout(()=>{if(tab==='trees'&&rack&&!page.hidden&&plots.querySelector('.spShelf')&&room()!==laid)draw()},80)});      // 너비가 바뀌면 한 단에 꽂는 수를 다시 센다
+ function shelf(ts){
+   laid=room();const box=el('div','spShelf'),PER=+laid.split(',')[0];
+   for(let i=0;i<ts.length;i+=PER){const row=el('div','spShelfRow');row.append(...ts.slice(i,i+PER).map((t,k)=>{
+     const b=button('spBook','',()=>go(t),t.name),cover=el('span','spCover'),tone=TONES[(i+k)%TONES.length];b.dataset.key=t.key;b.style.setProperty('--cover',tone);b.style.setProperty('--tone',tone);
+     if(own())b.setAttribute('aria-description',T('spMineSay'));
+     cover.append(el('i','spGloss'),pic(coverOf(t)),el('b','',t.name),el('small','',String(shown(t).length)));if(t.cover?.design)cover.dataset.design=t.cover.design;      // #3115: 트리 고치기에서 고른 표지 무늬
+     b.append(el('span','spSpine'),cover);return b
+   }));box.append(row)}
+   nook(box,ts,PER);
+   if(own())sortable(box,{kids:'.spBook[data-key]',done:(a,b)=>void move(a,b,ts)});
+   box.addEventListener('keydown',e=>{const all=[...box.querySelectorAll('.spBook[data-key]')],at=all.indexOf(e.target.closest('.spBook')),to=at+({ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key]||0);if(!own()||!e.altKey||at<0||to===at)return;e.preventDefault();if(to>=0&&to<all.length)void move(at,to,ts,true)});
+   return box
+ }
+ // 빈 자리: 지어내지 않고 내가 담은 순간만 쓴다. 느낌이나 사람이 넷 넘게 모였는데 아직 그 책이 없으면 [엮어 볼까?]로 보여 주고, 누르면 그 트리가 생긴다.
+ function nook(box,ts,per){
+   const mineAll=ts.flatMap(t=>shown(t).map(m=>({m,t}))),names=ts.map(t=>t.name).join(' ');let row=box.lastElementChild;
+   const add=button('spBook spNew','',()=>Composer.open({fresh:true}),T('newTree'));add.append(el('b','','+'),el('span','',T('newTree')));
+   let used=row?row.children.length:per;if(used>=per){row=el('div','spShelfRow');box.append(row);used=0}
+   row.append(add);let left=per-used-1;if(left<2||innerWidth<=760)return;
+   const uniq=l=>{const s=new Set;return l.filter(x=>!s.has(x.m.id)&&s.add(x.m.id))},can=mineAll.filter(x=>!x.m.kind||x.m.kind==='youtube'),ideas=[];
+   for(let k=0;k<5;k++){const l=uniq(can.filter(x=>mood(x.m)===k));if(l.length>=4&&l.length<can.length)ideas.push({name:T('sp_weaveX',feelName(k)),list:l})}
+   const by=new Map();for(const x of can)for(const p of People.wide(x.m,x.t))by.set(p,[...(by.get(p)||[]),x]);
+   for(const [p,l0] of by){const l=uniq(l0),n=People.name(p),last=n.split(' ').at(-1);if(l.length>=4&&!names.includes(last)&&!ts.some(t=>l0.length>=t.moments.length&&l0.every(x=>x.t===t)))ideas.push({name:T('sp_weaveX',n),list:l})}
+   const some=ideas.filter(i=>!names.includes(i.name)).sort((a,b)=>b.list.length-a.list.length).slice(0,Math.min(3,left-1)),host=el('div','spNook');
+   const fan=ms=>{const f=el('span','spFan');f.append(...ms.slice(0,3).map(pic));return f},ghost=(title,ms,n,act)=>{const b=button('spBook spGhost','',act,title+' · '+T('itemsN',n));b.append(fan(ms),el('b','',title),el('span','',T('itemsN',n)));return b};
+   if(some.length){const g=el('div','spIdeas');g.append(el('small','',T('sp_weave')),...some.map(i=>{const b=ghost(i.name,i.list.map(x=>x.m),i.list.length,()=>void weave(b,i));return b}));host.append(g);left-=some.length}
+   // 내 순간으로 엮을 책이 모자라면 내 취향에 맞는 추천 트리를 옆에 세워 둔다
+   const spare=Math.min(3-some.length,left-2);
+   if(spare>0){
+     const keys=Taste.keys(),fits=t=>keys.filter(k=>t.moments.some(m=>Taste.fits(k,m,{...t,shelf:true}))).length,rec=SITE.trees.map((t,i)=>({t,i,n:fits(t)})).filter(x=>!names.includes(x.t.name)&&x.t.moments.length>2).sort((a,b)=>b.n-a.n||a.i-b.i).slice(0,spare);
+     if(rec.length){const g=el('div','spIdeas');g.append(el('small','',T('sp_try')),...rec.map(({t,i})=>ghost(t.name,t.moments,t.n||t.moments.length,()=>LT.go('/tree?g=s'+i,{play:true}))));host.append(g);left-=rec.length}
+   }
+   if(left>=2&&mineAll.length){const n=new Date(),x=mineAll[(n.getFullYear()*372+n.getMonth()*31+n.getDate())%mineAll.length],f=button('spFrame','',()=>go(x.t,x.m),T('sp_today')),p=LT.pic(el('img'),x.m);p.alt='';f.append(p,el('span','',T('sp_today')));host.append(f)}
+   if(host.children.length)row.append(host)
+ }
+ // 새 트리는 사본이다. 내 메모는 옮기지 않는다(메모를 새 요청에 싣지 않기로 한 것).
+ async function weave(b,i){
+   if(b.disabled)return;b.disabled=true;
+   try{
+     const {key}=await account.save({name:i.name,kind:'basic',skin:'mind',moments:i.list.slice(0,30).map(({m})=>({id:m.id,start:m.start||0,hit:m.hit??m.start??0,end:m.end||0,whole:!!m.whole,out:false,note:m.note||'',memo:'',shape:m.shape||'',vertical:!!m.vertical,videoTitle:m.videoTitle||'',momentKey:newKey()}))});
+     await Store.load();LT.go('/tree?t='+encodeURIComponent(key))
+   }catch{b.disabled=false;LT.toast(T('pleaseTryAgain'))}
+ }
+ // #3183: [내 차례]는 4.1 책장과 같은 트리 차례(account.shelfOrder)다. 책을 옮기면 그때 보이던 차례가 내 차례가 된다. 저장하지 못하면 앞의 차례로 돌아간다.
+ const pickSort=k=>{const was=sort;sort=k;if(k!=='mine')storeLocal('spaceSort',k);if(own()&&(k==='mine')!==(was==='mine'))Taste.put(v=>({...v,shelf:k==='mine'?'mine':''}),{silent:true}).catch(()=>{})};
+ async function move(a,b,ts,focus=false){
+   if(a===b)return;
+   const ids=ts.map(t=>t.key),[k]=ids.splice(a,1);ids.splice(b,0,k);
+   // 폴더 안에서 옮기면 폴더의 책끼리만 자리를 바꾸고 다른 책의 자리는 그대로다
+   let i=0;const next=fold?order(Store.trees.slice()).map(t=>ids.includes(t.key)?ids[i++]:t.key):[...ids,...Store.trees.map(t=>t.key).filter(x=>!ids.includes(x))];
+   try{await account.saveShelfOrder(next);if(sort!=='mine')pickSort('mine')}catch{LT.toast(T('pleaseTryAgain'))}
+   if(tab!=='trees'||!rack||page.hidden)return;draw();if(focus)[...plots.querySelectorAll('.spBook[data-key]')].find(x=>x.dataset.key===k)?.focus()
+ }
+ let read=false;Store.ready().then(()=>{if(!read&&own()&&Taste.mine?.shelf==='mine'){read=true;sort='mine';if(!page.hidden)draw()}});
+ function order(ts){
+   if(sort==='mine'){const at=new Map(account.shelfOrder().map((id,i)=>[id,i]));return ts.sort((a,b)=>(at.get(a.key)??1e9)-(at.get(b.key)??1e9))}
+   return sort==='name'?ts.sort((a,b)=>a.name.localeCompare(b.name,Lang.now)):sort==='many'?ts.sort((a,b)=>shown(b).length-shown(a).length):ts.sort((a,b)=>latest(b)-latest(a))
+ }
+ // ---------- 폴더 ----------
+ const nest=()=>'folders.'+(ServerApi.subject()||Store.nick),folders=()=>{const v=readJson(nest(),[]);return Array.isArray(v)?v.filter(f=>f&&f.id&&typeof f.name==='string'&&Array.isArray(f.keys)):[]},keepFolders=v=>storeLocal(nest(),v.length?JSON.stringify(v):null);
+ function sheet(title,...kids){
+   const s=el('dialog','spAsk'),h=el('h2','',title),home=Reach.mark(()=>more);h.id='spAskTitle';s.setAttribute('aria-labelledby',h.id);s.append(h,...kids);s.onclick=e=>{if(e.target===s)s.close()};
+   s.addEventListener('close',()=>{s.remove();Reach.back(home,true)});document.body.append(s);s.showModal();return s
+ }
+ function newFolder(){
+   const i=el('input'),make=button('yes wide',T('make'),()=>{const n=i.value.trim().slice(0,20);if(!n)return;const id='f'+Date.now().toString(36);keepFolders([...folders(),{id,name:n,keys:[]}]);tab='trees';fold=id;s.close();draw()});
+   i.maxLength=20;i.placeholder=i.ariaLabel=T('folderName');i.autocomplete='off';i.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();make.click()}};const s=sheet(T('newFolder'),i,make);i.focus()
+ }
+ function fillFolder(){
+   const f=folders().find(f=>f.id===fold);if(!f)return;const on=new Set(f.keys),list=el('div','spPick');
+   list.append(...Store.trees.map(t=>{const b=button('mineRow','',()=>{on.has(t.key)?on.delete(t.key):on.add(t.key);b.setAttribute('aria-pressed',String(on.has(t.key)))}),s=el('span');s.append(el('b','',t.name),el('small','',T('momentsN',shown(t).length)));b.setAttribute('aria-pressed',String(on.has(t.key)));b.append(pic(shown(t)[0]||t.moments[0]),s);return b}));
+   const s=sheet(f.name,list,button('yes wide',T('doneChoosing'),()=>s.close()));s.addEventListener('close',()=>{keepFolders(folders().map(x=>x.id===f.id?{...x,keys:[...on]}:x));if(!page.hidden)draw()})
+ }
+ // ---------- 그날 다시(디자인 stamp.js): 다른 해의 오늘 → 없으면 앞뒤 사흘 → 없으면 서른 날 넘게 안 본 트리의 첫 순간. 셋까지, 없으면 줄도 없다 ----------
+ const againRow=el('section','lane'),againBody=el('div'),fellHead=el('h2','jnHead'),fellGo=button('line small jnAll','',()=>void Ask51.look()),fellRow=el('div'),pals=el('div'),DAY=864e5,againTitle=el('h2');
+ againRow.id='againRow';againBody.id='againBody';fellRow.id='jnRow';pals.id='pals';{const h=el('header');h.append(againTitle);againRow.append(h,againBody)}days.after(againRow,fellHead,fellRow,pals);againRow.hidden=fellHead.hidden=fellRow.hidden=pals.hidden=true;
+ const say=m=>String(m.memo||'').split('\n')[0].trim()||m.note||'',p2=n=>String(n).padStart(2,'0');
+ function stamp(m){
+   const i=el('i','dayStamp'),d=new Date(m.at),date=String(d.getFullYear()).slice(2)+'.'+p2(d.getMonth()+1)+'.'+p2(d.getDate());
+   i.append(el('b','',T('thatDay')),el('span','',date));i.title=i.ariaLabel=LT.list(T('thatDay'),date);i.setAttribute('role','img');return i
+ }
+ function sameDay(ts){
+   const now=new Date(),y=now.getFullYear(),t0=new Date(y,now.getMonth(),now.getDate()).getTime(),rows=[];
+   for(const t of ts)for(const m of shown(t)){if(!m.at)continue;const d=new Date(m.at);if(d.getFullYear()>=y)continue;rows.push({t,m,gap:Math.round((new Date(y,d.getMonth(),d.getDate()).getTime()-t0)/DAY),day:d.getFullYear()*10000+d.getMonth()*100+d.getDate()})}
+   // 같은 트리의 같은 날은 카드 하나: 그날 적은 말이 있는 순간이 먼저
+   const one=list=>{const seen=new Map;for(const r of list){const k=r.t.key+' '+r.day,had=seen.get(k);if(!had||!say(had.m)&&say(r.m))seen.set(k,r)}return [...seen.values()]};
+   let got=one(rows.filter(r=>r.gap===0)).sort((a,b)=>b.day-a.day);
+   if(!got.length)got=one(rows.filter(r=>Math.abs(r.gap)<=3)).sort((a,b)=>Math.abs(a.gap)-Math.abs(b.gap)||b.day-a.day);
+   if(!got.length){
+     const seen=new Map(Recent.list().map(r=>[r.k,r.when||0])),old=Date.now()-30*DAY,at=t=>seen.get('t='+t.key)||0;
+     got=ts.filter(t=>shown(t).length&&Math.max(...t.moments.map(m=>m.at||0))<old&&at(t)<old).map(t=>({t,m:shown(t)[0]})).filter(r=>r.m.at).sort((a,b)=>at(a.t)-at(b.t))
+   }
+   againTitle.textContent=T('thatDayAgain');againRow.hidden=!got.length;
+   againBody.replaceChildren(...got.slice(0,3).map(({t,m})=>{const c=Card.moment(m,t,()=>go(t,m),{line:say(m)||m.videoTitle||''});c.classList.add('stamped');c.append(stamp(m));return c}))
+ }
+ // ---------- 내가 빠진 사람: 내가 담은 순간에서 센다. 누르면 AI 창의 통계가 그 사람으로 열린다 ----------
+ const atOf=m=>when(m)||Date.now(),day0=t=>new Date(t).setHours(0,0,0,0);
+ function kept(ts=Store.trees){const seen=new Set();return ts.flatMap(t=>t.moments.filter(m=>!m.out||m.memo).map(m=>({m,t,at:atOf(m),mine:true}))).filter(x=>{const k=x.m.id+' '+x.m.start;return !seen.has(k)&&seen.add(k)}).sort((a,b)=>a.at-b.at)}
+ const span=l=>l.length?Math.round((day0(l.at(-1).at)-day0(l[0].at))/DAY)+1:0;
+ const fell=id=>{const list=kept().filter(x=>Folks.hit(id,People.wide(x.m,x.t)));return {list,days:span(list)}};
+ function people(){
+   const by=new Map();for(const x of kept())for(const p of People.wide(x.m,x.t))by.set(p,[...(by.get(p)||[]),x]);
+   const top=[...by].sort((a,b)=>b[1].length-a[1].length).slice(0,12);fellHead.replaceChildren(T('sp_fell'),fellGo);fellGo.textContent=T('hb_look');fellHead.hidden=fellRow.hidden=!top.length;
+   fellRow.replaceChildren(...top.map(([p])=>{const {list,days}=fell(p),b=button('jnFace','',()=>void Ask51.look(p));b.append(pic(list.at(-1).m),el('b','',People.call(p)),el('small','',T('sp_days',days)));return b}))
+ }
+ // ---------- 모으는 사람: 누르면 그 사람 화면. 못 읽으면 줄을 두지 않는다 ----------
+ async function collected(mark){
+   if(!own()||!Store.nick){pals.hidden=true;return}
+   let ids=[];try{ids=(await account.collects()).filter(id=>People.has(id))}catch{return}
+   if(mark!==heads)return;const all=[...SITE.trees.map(t=>({...t,shelf:true})),...Store.trees].flatMap(t=>shown(t).map(m=>({m,t})));pals.hidden=!ids.length;
+   pals.replaceChildren(el('b','',T('peopleICollect')),...ids.map(id=>{const b=button('pal','',()=>LT.go('/p/'+id)),x=all.find(x=>People.wide(x.m,x.t).includes(id));if(x)b.append(pic(x.m));b.append(People.name(id));return b}))
+ }
+ // ---------- 담은 순간: 날짜별(디자인 days.js) · 최근 · 이름 ----------
+ const tongue={ko:'ko-KR',en:'en-US',es:'es-ES',pt:'pt-BR',ja:'ja-JP',th:'th-TH'}[Lang.now]||Lang.now;
+ const dayName=ms=>new Date(ms).toLocaleDateString(tongue,{...(new Date(ms).getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{}),month:'long',day:'numeric',weekday:'short'}),clock=ms=>new Date(ms).toLocaleTimeString(tongue,{hour:'numeric',minute:'2-digit'});
+ function shot({t,m,i}){
+   const b=button('dayShot','',()=>go(t,m),LT.line(m)||T('momentNo',i+1));let hold=0;b.append(pic(m),el('small','',clock(when(m))));
+   // 담은 시각은 올리거나 길게 누르면 보인다.
+   b.addEventListener('contextmenu',e=>e.preventDefault());b.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')hold=setTimeout(()=>{b.classList.add('timed');hush(b);setTimeout(()=>b.classList.remove('timed'),2200)},450)});for(const n of ['pointerup','pointercancel','pointermove'])b.addEventListener(n,()=>clearTimeout(hold));
    return b
  }
- // #3135: 내 트리마다 공개인지 나만 보기인지 바로 보인다. 읽지 못했으면 '모른다'고 하고, 공개 상태는 읽기만 한다.
- async function paintVisibility(){
-   const job=++visJob;
-   const targets=()=>[...plots.querySelectorAll('.plot[data-key]'),...shelf.querySelectorAll('.spBook[data-key]')];
-   for(const node of targets())node.querySelector('.spVis')?.remove();
-   let open=null;
-   try{
-     const got=typeof account.treeVisibilityAll==='function'?await account.treeVisibilityAll():null;
-     if(job!==visJob)return;
-     if(got&&Array.isArray(got.public))open=new Set(got.public.filter(id=>typeof id==='string'));
-   }catch{if(job!==visJob)return;open=null}
-   if(job!==visJob)return;
-   for(const node of targets()){
-     const key=node.dataset.key;
-     const state=open===null?'unknown':open.has(key)?'public':'private';
-     const badge=el('small','spVis',T(state==='public'?'public':state==='private'?'onlyMe':'visUnknown'));
-     badge.dataset.vis=state;
-     node.append(badge);
+ function byDay(ts){
+   const by=new Map();for(const x of ts.flatMap(t=>t.moments.map((m,i)=>({t,m,i}))).filter(x=>when(x.m)).sort((a,b)=>when(b.m)-when(a.m))){const k=new Date(when(x.m)).toDateString();by.set(k,[...(by.get(k)||[]),x])}
+   days.replaceChildren(...[...by.values()].map(rows=>{const s=el('section','daySet'),h=el('h4','',dayName(when(rows[0].m))),r=el('div','dayRow');h.append(el('small','',String(rows.length)));r.append(...rows.map(shot));s.append(h,r);return s}))
+ }
+ const put=nodes=>{plots.classList.toggle('bare',!nodes.length);plots.classList.toggle('cards',!!nodes.length);plots.replaceChildren(...(nodes.length?nodes:[first()]))};
+ function moments(ts){
+   const on=!!term.trim()||notes,has=Topic.query(term);plots.hidden=!on&&msort==='day';days.hidden=!plots.hidden;
+   if(plots.hidden){byDay(ts);return}
+   const word=x=>x.m.note||x.m.videoTitle||'',ms=ts.flatMap(t=>shown(t).filter(m=>(!notes||m.memo?.trim())&&(!term.trim()||has(t.name,m.note,m.memo,m.videoTitle))).map(m=>({t,m})));
+   if(msort==='name')ms.sort((a,b)=>word(a).localeCompare(word(b),Lang.now));else ms.sort((a,b)=>when(b.m)-when(a.m));
+   put(ms.length?ms.slice(0,300).map(x=>Card.moment(x.m,x.t,()=>go(x.t,x.m),{line:word(x)})):[el('p','spNone',T('nothingFound'))])
+ }
+ // ---------- 최근 본: 이 기기의 기록. 남의 트리는 지금도 공개된 것만 서버에 물어 보여 준다 ----------
+ async function recent(){
+   const mark=turn,rows=Recent.list(),far=rows.filter(r=>r.k.startsWith('t=')&&!Store.trees.some(t=>'t='+t.key===r.k)),got=new Map();
+   plots.classList.remove('bare');plots.classList.add('cards');if(far.length){plots.replaceChildren(loading());let bad=0;await Pool.each(far,async r=>{try{const t=await Pool.whole(r.k.slice(2));if(t)got.set(r.k,t)}catch{bad++}});if(mark!==turn)return;
+     if(bad===rows.length){const f=el('div','brNone lvTrouble');f.style.cssText='grid-column:1/-1;flex-direction:column;gap:10px';f.setAttribute('role','status');f.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>draw()));plots.replaceChildren(f);return}}
+   const find=k=>k.startsWith('t=')?Store.trees.find(t=>'t='+t.key===k)||got.get(k):Store.given(k.slice(2));
+   put(rows.map(r=>{const t=find(r.k),ms=t?shown(t):[];if(!ms.length)return null;const m=ms.find(m=>m.momentKey===r.at)||ms[0];return Home.signed(Card.tree(t,{m,act:()=>LT.go('/tree?'+r.k[0]+'='+encodeURIComponent(r.k.slice(2)),{at:m.momentKey,play:true})}),t)}).filter(Boolean))
+ }
+ // ---------- 칸 셋과 그 줄 ----------
+ const swap=(list,now,set,label)=>{const s=el('span','swap');s.setAttribute('role','group');s.ariaLabel=label;s.append(...list.map(([k,t])=>{const b=button('',t,()=>set(k));b.setAttribute('aria-pressed',String(k===now));return b}));return s};
+ function bars(){
+   const row=el('div','spRow'),rows=[row],set=(k,f)=>v=>{f(v);if(k)storeLocal(k,v);draw()};
+   row.append(swap([['trees',T('myTree')],['moments',T('savedMoments')],['recent',T('recentlyViewed')]],tab,set('spaceTab',v=>{tab=v}),T('spView')));
+   if(tab==='trees'){
+     const side=el('span','spSide');side.append(swap([['recent',T('sortRecent')],['name',T('name')],['many',T('sortMany')],...(own()&&rack||sort==='mine'?[['mine',T('spMine')]]:[])],sort,k=>{pickSort(k);draw()},T('order')),swap([['tree',T('trees')],['shelf',T('studyRoom')]],rack?'shelf':'tree',set('plotSort',k=>{rack=k==='shelf'}),T('spView')));row.append(side)
    }
- }
- function body(){
-   const any=!!Store.trees.length,books=any&&view==='books';
-   start.hidden=any;bar.hidden=!any;plots.hidden=!any||books;shelf.hidden=!books;
-   if(!any){shelf.replaceChildren();return first()}
-   paintBar();const rows=order();
-   if(books){shelf.replaceChildren(...rows.map(book));void paintVisibility()}
-   else{
-     shelf.replaceChildren();const by=new Map([...plots.children].filter(p=>p.dataset.key).map(p=>[p.dataset.key,p])),more=plots.querySelector('.plot.new');
-     for(const t of rows){const p=by.get(t.key);if(!p)continue;p.querySelector('.spToday')?.remove();const n=Newly.of(t).length;if(n)p.append(el('small','spToday',T('todayN',n)));plots.insertBefore(p,more)}
-     const bed=plots.querySelector('.bed');if(bed?.clientWidth)plots.style.setProperty('--s',bed.clientWidth/640);
-     void paintVisibility()
+   if(tab==='moments')row.append(swap([['day',T('byDay')],['recent',T('sortRecent')],['name',T('name')]],msort,set('spaceMoments',k=>{msort=k}),T('order')));
+   if(tab==='moments'&&Store.trees.length){
+     const f=el('label','reviewSearch spFind'),i=el('input'),only=button('line small',T('note'),()=>{notes=!notes;only.setAttribute('aria-pressed',String(notes));moments(Store.trees)}),line=el('div','spFindRow');
+     i.type='search';i.autocomplete='off';i.value=term;i.maxLength=100;Topic.field(f,i);i.placeholder=i.ariaLabel=T('sp_find');f.append(i);only.setAttribute('aria-pressed',String(notes));i.oninput=()=>{term=i.value;moments(Store.trees)};line.append(f,only);rows.push(line)
    }
+   const fs=folders();if(tab==='trees'&&fs.length){
+     const nav=el('nav','spFolders'),chip=(id,n)=>{const b=button('',n,()=>{fold=id;draw()});b.setAttribute('aria-pressed',String(fold===id));return b};nav.ariaLabel=T('sp_folders');nav.append(chip('',T('all')),...fs.map(f=>chip(f.id,f.name)));rows.push(nav);
+     if(fold){const acts=el('div','spActs');acts.append(button('line',T('putTrees'),fillFolder),button('line',T('sp_folderCut'),()=>{keepFolders(folders().filter(f=>f.id!==fold));fold='';draw()}));rows.push(acts)}
+   }
+   return rows
  }
- // ---------- 아직 트리가 없을 때: 빈 책장 대신 담는 두 길 ----------
- function first(){
-   const way=(k,title,say,act)=>{const b=button('spWay','',act),i=el('i');i.innerHTML=icon(k);b.append(i,el('b','',T(title)),el('small','',T(say)));return b},ways=el('div','spWays');
-   ways.append(way('youtube','spByLink','spByLinkSay',()=>Composer.open()),way('bookmark','br_title','spByMarkSay',()=>$('bringGo').click()));
-   start.replaceChildren(el('h2','',T('spFirst')),el('p','',T('spFirstSay')),ways)
+ function draw(land=''){
+   ++turn;const ts=Store.trees;$('mixGo').hidden=$('spGather').hidden=!ts.length;Tidy.go.textContent=T('td_title');Tidy.go.hidden=!Tidy.on()||!ts.length;books.textContent=T('sb_sentGo');lists.textContent=T('pl_title');forget.textContent=T('sp_recentCut');folder.textContent=T('newFolder');folder.hidden=!ts.length;sameDay(ts);people();
+   const f=folders().find(f=>f.id===fold);if(!f||land)fold='';
+   if(land){tab='trees';rack=false}
+   plots.hidden=false;days.hidden=true;days.replaceChildren();
+   if(!ts.length&&!Recent.list().length){bar.hidden=true;plots.classList.remove('cards');plots.classList.add('bare');plots.replaceChildren(first());return}
+   if(!ts.length)tab='recent';
+   bar.hidden=false;Reach.hold(bar,()=>bar.replaceChildren(...bars()));
+   if(tab==='recent')return void recent();if(tab==='moments')return moments(ts);
+   plots.classList.remove('bare','cards');const rows=order(ts.filter(t=>!fold||f.keys.includes(t.key)));if(!rows.length){put([]);return}
+   if(rack)plots.replaceChildren(shelf(rows.filter(t=>shown(t).length)));else garden(rows,land)
  }
- Space.draw=land=>{if(land)view='trees';base(land);paintSource();head();body()};
+ Space.draw=land=>{shut();head();draw(land)};
  // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
- const seen=()=>{if(!page.hidden)void paintVisibility()};
- return {draw:Space.draw,seen}
+ const seen=()=>{if(!page.hidden&&tab==='trees'&&!rack)void locks()};
+ return {draw:Space.draw,seen,fell}
 })();

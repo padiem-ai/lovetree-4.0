@@ -1,0 +1,39 @@
+/* [놀이] 화면(limone/plays.js). 디자인 v7.12 style · pan4 · pan5 · packs · calm · hub.css 의 값 그대로. 카드와 상자는 limone/playcard51.css. */
+#plays{position:absolute;inset:64px 0 0;overflow-y:auto;overflow-x:hidden;padding:0 max(22px,2.4vw) 40px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;scrollbar-gutter:stable}
+#plays[hidden]{display:none}
+#plChips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;box-sizing:border-box;padding:16px 0 20px;align-items:center}#plChips[hidden]{display:none}#plChips::-webkit-scrollbar{display:none}
+#plChips button{position:relative;flex:none;height:40px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:700;white-space:nowrap;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+#plChips button[aria-pressed=true]{background:color-mix(in srgb,var(--brand,#ffe04d) 42%,var(--bg))}
+#plChips button::after{content:"";position:absolute;inset:-3px 0}
+#plBody>.pboxes{margin-top:22px}
+#plays .lane{margin-top:34px}#plBody>.lane:first-child{margin-top:0}
+#plays .lane header{display:flex;align-items:center;min-height:36px;margin-bottom:6px}#plays .lane h2{flex:1;font-size:26px;font-weight:800;letter-spacing:-.055em}
+#plays .rail{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none;padding:10px 14px 4px;margin:0 -14px;scroll-snap-type:x proximity;scroll-padding:14px}#plays .rail::-webkit-scrollbar{display:none}
+#plays .rail>.playWrap{width:calc((100% - 80px)/4.5)}
+#plays .railBox{position:relative}
+#plays .railGo{position:absolute;top:var(--mid,80px);z-index:3;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:#fff;color:#17181a;font-size:27px;font-weight:700;line-height:1;display:grid;place-items:center;padding:0 0 3px;box-shadow:0 4px 14px #0008}
+#plays .railGo.next{right:-8px}#plays .railGo.prev{left:-8px}#plays .railGo[hidden]{display:none}
+#plays .rail.dragging{scroll-snap-type:none;cursor:grabbing;user-select:none;-webkit-user-select:none}#plays .rail.dragging *{pointer-events:none}
+#plays .plEvery{padding-bottom:6px;margin-bottom:2px;border-bottom:1px solid var(--line,#8883);font-weight:800}
+#plays .plCards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}#plays .plCards>*{width:auto;min-width:0;max-width:none}
+#plays .shapeGrid{display:block;margin-top:4px}
+#plays .plWho .rail{padding:6px 2px 4px}
+#plays .pkWho{flex:none;width:126px;display:grid;justify-items:center;gap:3px;padding:0;border:0;background:none;color:var(--ink)}
+#plays .pkWho u{position:relative;display:block;margin-bottom:8px;text-decoration:none}
+#plays .pkWho span{display:block;width:114px;height:114px;border-radius:50%;overflow:hidden;background:color-mix(in srgb,var(--ink) 10%,transparent);transition:scale .2s}#plays .pkWho:hover span{scale:1.04}
+#plays .pkWho img{width:100%;height:100%;object-fit:cover;display:block;scale:1.12}
+#plays .pkWho b{font-size:16px;font-weight:780;letter-spacing:-.05em;white-space:nowrap}#plays .pkWho small{font-size:13.5px;color:var(--soft)}
+#plays .pkWho i{position:absolute;left:2px;top:2px;min-width:28px;height:28px;border-radius:14px;background:var(--brand,#ffe04d);color:#1d1c1a;font-weight:830;font-size:15px;line-height:28px;font-family:inherit;text-align:center}
+#plays .pkEcho{flex:none;display:flex;align-items:center;gap:12px;width:330px;padding:10px;border:0;border-radius:18px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);text-align:left}
+#plays .pkEcho img{flex:none;width:112px;aspect-ratio:16/9;object-fit:cover;border-radius:11px}#plays .pkEcho span{display:grid;gap:2px;min-width:0}
+#plays .pkEcho b{font-size:17px;font-weight:820;letter-spacing:-.05em}#plays .pkEcho small{font-size:13.5px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#plays .pkEcho em{font-style:normal;font-size:14px;font-weight:700;letter-spacing:-.04em;word-break:keep-all}
+@media(max-width:760px){
+ #plays{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px));padding:0 16px 18px;scrollbar-width:none;scrollbar-gutter:auto}.typing #plays{bottom:0}
+ #plChips{padding:10px 0 16px}#plChips button{height:38px;padding:0 14px;font-size:14px}
+ #plays .lane{margin-top:26px}#plays .lane header{min-height:30px}#plays .lane h2{font-size:20px}#plays .rail{gap:12px}#plays .rail>.playWrap{width:44vw}
+ #plays .railGo{width:36px;height:36px;margin-top:-18px;font-size:22px}#plays .railGo.next{right:-10px}#plays .railGo.prev{left:-10px}#plays .railGo::after{content:"";position:absolute;inset:-4px}
+ #plays .pkWho{width:88px}#plays .pkWho span{width:80px;height:80px}#plays .pkWho b{font-size:14.5px}
+}
+@media(max-width:700px){#plays .plCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+@media(min-width:1600px){#plays{top:76px}}
+@media(prefers-reduced-motion:reduce){#plays .pkWho span{transition:none}#plays .pkWho:hover span{scale:none}}

@@ -15,7 +15,7 @@ export function listData({ trees = 12, hearts = true, perTree = 5 } = {}) {
     };
   });
 }
-const momentOf = (t, m) => ({ id: m.id, videoId: m.videoId, shareId: t.key, treeTitle: t.name, title: '영상 ' + m.videoId, note: m.note, startSeconds: m.start, endSeconds: m.start + 8, owner: { handle: t.who }, createdAt: m.at });
+const momentOf = (t, m) => ({ id: m.id, videoId: m.videoId, shareId: t.key, treeTitle: t.name, title: '영상 ' + m.videoId, ...(m.tall ? { thumbnail: 'https://i.ytimg.com/vi/' + m.videoId + '/oardefault.jpg' } : {}), note: m.note, startSeconds: m.start, endSeconds: m.start + 8, owner: { handle: t.who }, createdAt: m.at });
 const cardOf = (t) => ({
   shareId: t.key, title: t.name, subject: '', momentCount: t.moments.length, lastActivityAt: t.at, owner: { handle: t.who },
   cover: { momentId: t.moments[0].id, title: '', url: 'https://www.youtube.com/watch?v=' + t.moments[0].videoId }, stats: { favorites: t.week, hearts: 0, comments: 0, weeklyFavorites: t.week }
@@ -24,7 +24,7 @@ const cardOf = (t) => ({
 export async function mockLists(ctx, data) {
   const state = { fail: false, calls: [], stars: new Set(), data };
   const counts = () => { const n = new Map(); for (const t of state.data) n.set(t.land, (n.get(t.land) || 0) + 1); return n; };
-  await ctx.route(/\/api\/(community\/(shares|regions|people|me\/favorites|ranks)|public\/moments|v5\/lovees)([/?]|$)/, async (r) => {
+  await ctx.route(/\/api\/(community\/(shares|moment-stats|regions|people|me\/favorites|ranks)|public\/moments|v5\/lovees)([/?]|$)/, async (r) => {
     const req = r.request(), url = new URL(req.url()), path = url.pathname, q = url.searchParams;
     const send = (body, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     state.calls.push(req.method() + ' ' + path + url.search);
@@ -46,12 +46,15 @@ export async function mockLists(ctx, data) {
     if (path === '/api/v5/lovees') return send({ lovees: [...new Set(state.data.map((t) => t.who))].map((who, i) => ({ handle: who, followers: Math.max(0, 6 - i), trees: state.data.filter((t) => t.who === who).length })) });
     if (path === '/api/community/people') return send({ items: [...new Map(rows.slice().sort(order).map((t) => [t.who, t])).values()].map((t) => ({ owner: { handle: t.who }, card: cardOf(t) })), nextCursor: null });
     if (path === '/api/public/moments') {
-      const only = q.get('shareId'), owner = q.get('owner');
+      const only = q.get('shareId'), owner = q.get('owner'), many = q.get('shareIds')?.split(','), each = Number(q.get('each'));
+      if (many) return send({ items: many.flatMap((id) => rows.filter((t) => t.key === id).flatMap((t) => t.moments.slice(0, each).map((m) => momentOf(t, m)))), each });
       return send({ items: rows.filter((t) => (!only || t.key === only) && (!owner || t.who === owner)).flatMap((t) => t.moments.map((m) => momentOf(t, m))).slice(0, Number(q.get('limit')) || 30) });
     }
+    const statsOf = (t) => t.moments.map((m) => ({ momentId: m.id, hearts: m.hearts, comments: 0, hearted: false }));
+    if (path === '/api/community/moment-stats') { const ids = q.get('shareIds').split(','); return send({ shares: Object.fromEntries(state.data.filter((t) => ids.includes(t.key)).map((t) => [t.key, statsOf(t)])) }); }
     const one = /^\/api\/community\/shares\/([^/]+)\/(moments|favorite)$/.exec(path);
     if (one && one[2] === 'favorite') { req.method() === 'PUT' ? state.stars.add(one[1]) : state.stars.delete(one[1]); return send({ stats: { favorites: 1 } }); }
-    if (one) return send({ stats: (state.data.find((t) => t.key === one[1])?.moments || []).map((m) => ({ momentId: m.id, hearts: m.hearts, comments: 0, hearted: false })) });
+    if (one) return send({ stats: statsOf(state.data.find((t) => t.key === one[1]) || { moments: [] }) });
     if (path === '/api/community/shares') return send({ items: rows.slice().sort(order).slice(0, 24).map(cardOf), nextCursor: null, totalVisible: rows.length });
     return r.fallback();
   });

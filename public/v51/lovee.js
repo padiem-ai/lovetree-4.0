@@ -7,7 +7,7 @@ const Lovee=(()=>{
  const page=el('main');page.id='loveePage';page.hidden=true;document.getElementById('loveesPage').after(page);
  let turn=0,tab='trees',shown='';
  async function ask(path){
-   const res=await fetch(path,{credentials:'same-origin',headers:{accept:'application/json'}}),data=await res.json().catch(()=>null);
+   const res=await ServerApi.patient(()=>fetch(path,{credentials:'same-origin',headers:{accept:'application/json'}})),data=await res.json().catch(()=>null);
    if(!res.ok){const e=new Error('lovee');e.status=res.status;throw e}
    return data
  }

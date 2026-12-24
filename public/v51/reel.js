@@ -284,7 +284,7 @@ const Reel=(()=>{
  const songTagOf=m=>{for(const raw of (Array.isArray(m?.keywords)?m.keywords:[])){const s=String(raw||'').trim();if(/^(?:노래|song)\s*:/i.test(s))return s}return ''};
  function fansOf(tag){
   const old=fansCache.get(tag);if(old&&Date.now()-old.at<30000)return old.p;
-  const p=fetch('/api/public/tag-moments?tag='+encodeURIComponent(tag),{credentials:'same-origin',headers:{accept:'application/json'}}).then(r=>{if(!r.ok)throw new Error('fans '+r.status);return r.json()});
+  const p=ServerApi.patient(()=>fetch('/api/public/tag-moments?tag='+encodeURIComponent(tag),{credentials:'same-origin',headers:{accept:'application/json'}})).then(r=>{if(!r.ok)throw new Error('fans '+r.status);return r.json()});
   fansCache.set(tag,{p,at:Date.now()});p.catch(()=>{if(fansCache.get(tag)?.p===p)fansCache.delete(tag)});return p
  }
  function fanRow(item){

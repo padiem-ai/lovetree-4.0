@@ -1,4 +1,5 @@
 // #3135: 흉내 낼 사람들. 요청의 순서와 묶음은 화면(public/v5/server-api.js · public/v51/pool.js)이 부르는 것과 같다.
+// 둘러보기 묶음은 트리마다 하나씩 묻는 5 의 것이다. 5.1 은 이것을 트리 여럿으로 한 번에 묻는다(server/share-batch.js).
 import { randomFrom } from './data.mjs';
 
 const same = value => value;

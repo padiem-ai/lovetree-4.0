@@ -544,3 +544,23 @@ test('#3135 표 정의에 사람을 알 수 있는 칸이 없고, 4.1 문구 파
   assert.equal(/\bvisit\b|share-visits|recordVisit/i.test(service), false);
   assert.equal(schema.split('CREATE TABLE IF NOT EXISTS lovetree_share_flow').length, 2);
 });
+
+test('#3135 답은 세기를 기다리지 않고, 많이 밀리면 버리지 않고 다 센 뒤에 답한다', async () => {
+  const asked = [];
+  let done = 0;
+  const service = { record: input => new Promise(resolve => { asked.push(() => { done += 1; resolve(true); }); assert.equal(input.shareId, SHARE); }) };
+  const handler = createShareFlowHandler({
+    authenticate: async () => { throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.'); }, service, productId: PRODUCT, answerFirst: true
+  });
+  const send = () => handler({ method: 'POST', path: '/api/share-flow', headers: {}, body: JSON.stringify({ surface: 'v51', step: 'open', audience: 'guest', shareId: SHARE }) });
+  for (let i = 0; i < 200; i += 1) assert.deepEqual((await send()).body, { ok: true });
+  assert.deepEqual([asked.length, done], [200, 0], '아직 하나도 다 세지 않았는데 모두 답했다');
+  let answered = false;
+  const last = send().then(() => { answered = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(answered, false, '밀린 것이 많으면 기다린다');
+  const idle = handler.waitForIdle();
+  for (const finish of asked) finish();
+  await Promise.all([last, idle]);
+  assert.equal(done, 201, '버린 것이 없다');
+});
