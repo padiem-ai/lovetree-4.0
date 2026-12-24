@@ -147,6 +147,22 @@ body>#shapeMenu{position:fixed!important;z-index:9800!important;overflow:auto;ov
  #treePage:not(.big) #treeTop .to41::after{top:0;bottom:0}      /* 단추가 이미 44px 이다. 줄이 넘어갔을 때 덧댄 누름 자리가 윗줄 단추를 덮지 않게 한다 */
  #treePage:not(.big) #treeTop>:is(button,a,#treeDays,#treeOutcome,#treeAgainNote):not(#treeName){flex:none;max-width:100%}
 }
+/* #3181 소리 크기 막대: 넓은 화면은 단추 줄과 가운데 작은 창에, 좁은 화면은 ⋯ 안에 둔다. 누름 칸 44px. */
+.volBar{display:inline-flex;align-items:center;gap:6px;min-height:44px;flex:none}
+.volBar svg{flex:none;width:20px;height:20px;color:var(--soft)}
+.volBar input{appearance:none;-webkit-appearance:none;width:88px;height:44px;margin:0;background:none;cursor:pointer}
+.volBar input::-webkit-slider-runnable-track{height:6px;border-radius:4px;background:linear-gradient(90deg,var(--lemon) var(--v,100%),color-mix(in srgb,var(--ink) 30%,transparent) 0)}
+.volBar input::-moz-range-track{height:6px;border-radius:4px;background:linear-gradient(90deg,var(--lemon) var(--v,100%),color-mix(in srgb,var(--ink) 30%,transparent) 0)}
+.volBar input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
+.volBar input::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
+.volBar:not(.menuItem)>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.bpWords .volBar{--ink:#f3f3f3;--bg:#0b0b0e}
+#momentMenu .volBar{gap:12px}#momentMenu .volBar input{flex:1;min-width:0}
+@media(max-width:760px){#seeActs .volBar,.bpWords .volBar{display:none}}
+/* #3181 [이어서 보기]: 모양은 /v5/tree.css 의 #segGo. 누름 칸 44px 이 위의 재생기와 아래 단추에 닿지 않게 그 사이에 둔다. */
+#seg #segGo{top:-5px;translate:none;height:44px;min-height:44px;border-radius:22px}#segGo:after{content:none}
+/* #3181: 놀이 끝의 [다음 놀이] 띠가 [전체 보기] 의 달력이나 다른 모양을 가리지 않는다. */
+#treePage:is(.bigStage,.big,.held) #packEnd{display:none}
 /* 노란 쪽지 위의 안내와 시각은 쪽지 글자색으로 쓴다(대비 4.5). 자막 모양은 어두운 바탕이라 그대로 둔다. */
 #paperSlot .notes:not(.sub) li.none-row{color:#6b5c2b}
 #paperSlot .notes:not(.sub) #noteForm .at{color:#6b5c2b}

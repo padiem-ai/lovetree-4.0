@@ -106,6 +106,28 @@ test('핸들 규칙: 소문자·3~20자·예약어를 서버 한 곳에서 판�
   assert.throws(() => validateHandle('foo-bar'), error => error.code === 'handle_invalid', '사람이 직접 고르는 아이디는 밑줄만 쓴다');
 });
 
+// #3185: 리모네 친구 — 일곱 캐릭터의 이름과 lemon: 별명은 공개 아이디 · 프로필 이름으로 못 쓴다.
+test('#3185 핸들 규칙: 일곱 캐릭터의 이름과 lemon: 별명이 예약어다', () => {
+  for (const name of ['remi', 'rosie', 'luna', 'pangi', 'lime', 'moni', 'tori']) {
+    assert.throws(() => validateHandle(name), error => error.code === 'handle_reserved', name);
+    assert.throws(() => validateHandle('  ' + name.toUpperCase() + '  '), error => error.code === 'handle_reserved', name + ' 대소문자·공백');
+  }
+  assert.throws(() => validateHandle('lemon:heart'), error => error.code === 'handle_reserved', 'lemon: 별명');
+  assert.throws(() => validateHandle('LeMon:Wave'), error => error.code === 'handle_reserved', 'lemon: 는 대소문자를 가리지 않는다');
+});
+
+// #3185: 기존 회원은 그대로 — 새로 만들거나 바꿀 때만 막는다.
+test('#3185 핸들 서비스: 기존 회원의 핸들은 그대로고, 새로 고르거나 바꿀 때만 금지 이름에 막힌다', async () => {
+  const repo = memoryHandleRepo();
+  const service = createHandleService({ repo, productId: PRODUCT, now: () => Date.parse('2026-12-24T00:00:00Z'), random: () => 0.5 });
+  const first = await service.ensureHandle('sub_a');
+  assert.equal(first.handle, 'gardener-5500', '기존 회원은 핸들이 그대로다');
+  assert.equal((await service.chooseHandle('sub_a', 'gardener-5500')).handle, 'gardener-5500', '같은 값을 다시 보내는 것은 변경이 아니다');
+  await assert.rejects(service.chooseHandle('sub_a', 'remi'), error => error.code === 'handle_reserved', '바꿀 때만 막는다');
+  assert.equal((await service.get('sub_a')).handle, 'gardener-5500', '막혀도 기존 핸들은 그대로 남는다');
+  await assert.rejects(service.chooseHandle('sub_b', 'tori'), error => error.code === 'handle_reserved', '새로 만들 때도 막는다');
+});
+
 test('핸들 서비스: 없으면 랜덤을 만들고, 랜덤→직접 고른 첫 변경은 무료이며 그 뒤 30일 제한', async () => {
   let at = Date.parse('2026-11-30T00:00:00Z');
   const repo = memoryHandleRepo();

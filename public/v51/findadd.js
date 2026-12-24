@@ -560,4 +560,7 @@
   }).observe(composer, { attributes: true, attributeFilter: ['hidden'] });
 
   new MutationObserver(() => { syncScenes(); }).observe(inputs, { attributes: true, attributeFilter: ['data-has'] });
+
+  // 재생목록 창(playlist-import.js)이 뜰 때 찾기 칸을 닫는다 — 두 창이 함께 보이지 않는다.
+  globalThis.FindAdd = { close: () => closePanel(), get on() { return panelOpen; } };
 })();

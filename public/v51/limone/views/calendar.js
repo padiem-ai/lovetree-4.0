@@ -36,7 +36,7 @@ export function draw(host,tree,o){mount(host,tree,o,'calendar',({tile,selected,m
   const dd=love?'D+'+Math.max(1,Math.round((now-love)/DAY)+1):'';
   const head=love?own?'<button type="button" class="dday" aria-expanded="false" aria-label="'+esc(dd+' · '+T('loveEdit'))+'">'+dd+'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/></svg></button><div class="loveMenu" hidden><button type="button" data-love="fix">'+esc(T('loveEdit'))+'</button><button type="button" data-love="off">'+esc(T('loveOff'))+'</button></div>':'<strong class="dday">'+dd+'</strong>':own?'<button type="button" class="setLove">'+esc(T('setLoveDay'))+'</button>':'';
   const t=new Date(),today=t.getFullYear()+'-'+two(t.getMonth()+1)+'-'+two(t.getDate());
-  return '<div class="calMonth"><div class="cmTop">'+head+'<span class="cmNav"><button type="button" class="cmPrev" aria-label="'+esc(T('prevMonth'))+'">‹</button><b>'+y+'.'+two(mo+1)+'</b><button type="button" class="cmNext" aria-label="'+esc(T('nextMonth'))+'">›</button></span></div>'+(own?'<input class="loveIn" type="date" min="1950-01-01" max="'+today+'" aria-label="'+esc(T('setLoveDay'))+'" hidden value="'+(love?esc(tree.anniversaryDate):'')+'">':'')+'<div class="cmGrid">'+cells+'</div></div>'
+  return '<div class="calMonth"><button type="button" class="calSwap">'+esc(T(host.calView==='month'?'calToPad':'calToMonth'))+'</button><div class="cmTop">'+head+'<span class="cmNav"><button type="button" class="cmPrev" aria-label="'+esc(T('prevMonth'))+'">‹</button><b>'+y+'.'+two(mo+1)+'</b><button type="button" class="cmNext" aria-label="'+esc(T('nextMonth'))+'">›</button></span></div>'+(own?'<input class="loveIn" type="date" min="1950-01-01" max="'+today+'" aria-label="'+esc(T('setLoveDay'))+'" hidden value="'+(love?esc(tree.anniversaryDate):'')+'">':'')+'<div class="cmGrid">'+cells+'</div></div>'
  }
 },ctx=>{
  const {move,selected,n,items,can,onLook}=ctx;
@@ -96,6 +96,10 @@ export function draw(host,tree,o){mount(host,tree,o,'calendar',({tile,selected,m
  };
  // 달 칸: 날을 누르면 그 순간으로(같은 날에 여럿이면 차례로), ‹ › 로 달을 넘긴다. 순간이 있는 날을 다른 날에 끌어 놓으면 둘의 차례가 바뀐다(담은 날짜는 그대로).
  const cm=host.querySelector('.calMonth');
+ // #3181: 트리 화면의 옆 칸이 좁으면 날짜 달력과 뜯는 달력을 한 번에 하나씩 단추로 바꿔 본다(넓으면 단추가 없고 둘 다 보인다). 칸의 크기가 바뀌면 다시 그려지므로 여기서 잰다.
+ const room=host.getRootNode().host,one=o.mode!=='full'&&!!room?.closest('#treeShape')&&(room.clientWidth<=400||room.clientWidth<=480&&room.clientHeight<=640);
+ host.classList.toggle('oneCal',one);host.classList.toggle('monthly',one&&host.calView==='month');
+ cm.querySelector('.calSwap').onclick=()=>{host.calView=host.calView==='month'?'':'month';draw(host,tree,o);host.classList.add('calm');host.querySelector('.calSwap').focus({preventScroll:true})};
  cm.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{const list=b.dataset.day.split(',').map(Number),k=list.indexOf(selected);host.calAt=null;move(list[(k+1)%list.length])});
  const shift=d=>{const b=new Date(host.calBase);host.calAt=new Date(b.getFullYear(),b.getMonth()+d,1).getTime();draw(host,tree,o);host.classList.add('calm');host.querySelector(d<0?'.cmPrev':'.cmNext').focus({preventScroll:true})};
  cm.querySelector('.cmPrev').onclick=()=>shift(-1);cm.querySelector('.cmNext').onclick=()=>shift(1);

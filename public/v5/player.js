@@ -25,6 +25,41 @@ function playerStaticNode(m,kind){
  if(m.note&&m.note!==title){const p=document.createElement('p');p.className='ltMediaNote';p.textContent=m.note;box.append(p)}
  return box
 }
+// #3181 미리 준비한 재생기 하나. 누르기 전에는 소리도 재생도 없이 영상만 걸어 두고, 누르면 그 틀을 살린 채 자리로 옮겨 쓴다(moveBefore).
+// 화면 밖의 제 칸(480×270)에 두어 그 위에 무엇도 얹히지 않는다. 옮기기를 모르는 브라우저에서는 준비하지 않고, 누를 때 예전처럼 새로 만든다.
+const playerOptions=(m,quiet,events)=>({host:'https://www.youtube-nocookie.com',width:'100%',height:'100%',videoId:m.id,
+  playerVars:{origin:location.origin,playsinline:1,controls:1,rel:0,start:Math.floor(m.start),mute:quiet?1:0},events});
+const HotPlayer=(()=>{
+ let hot=null,room=null;
+ const can=()=>typeof Element==='function'&&typeof Element.prototype.moveBefore==='function';
+ const same=(m,quiet)=>!!hot&&hot.id===m.id&&hot.start===Math.floor(m.start)&&hot.quiet===!!quiet;
+ const scrap=h=>{h.to=null;try{h.player?.destroy?.()}catch{}h.seat.remove()};
+ function cool(){const h=hot;hot=null;if(h)scrap(h)}
+ async function warm(m,quiet=false){
+   if(!m||!can()||playerKindOf(m)!=='youtube'||!m.id){cool();return false}
+   if(same(m,quiet))return true;
+   cool();
+   if(!room){
+     const box=document.createElement('div');box.id='ltWarm';room=box.attachShadow({mode:'open'});
+     room.innerHTML='<style>:host{position:fixed;left:-10000px;top:0;width:480px;height:270px;overflow:hidden;visibility:hidden;pointer-events:none}div,iframe{display:block;width:100%;height:100%;border:0}</style>';document.body.append(box)
+   }
+   const h=hot={id:m.id,start:Math.floor(m.start),quiet:!!quiet,seat:document.createElement('div'),player:null,ready:false,to:null},spot=document.createElement('div');
+   h.seat.append(spot);room.append(h.seat);
+   await apiReady;if(hot!==h)return false;
+   // 막힌 영상이면 거둔다. 누를 때 새로 만들며 까닭을 알린다.
+   h.player=new YT.Player(spot,playerOptions(m,quiet,{onReady:()=>{h.ready=true;h.to?.ready()},onStateChange:e=>h.to?.state(e),onError:e=>{if(h.to)h.to.error(e);else if(hot===h)cool()}}));
+   return true
+ }
+ // 틀려는 것과 같은 것이면 자리로 옮겨 내주고, 아니면 거둔다.
+ function take(m,quiet,slot,to){
+   const h=hot;if(!h)return null;
+   if(!same(m,quiet)||!h.player||!slot.isConnected||typeof slot.moveBefore!=='function'){cool();return null}
+   hot=null;const f=h.seat.querySelector('iframe');
+   try{slot.replaceChildren();slot.moveBefore(f,null)}catch{scrap(h);return null}
+   h.seat.remove();h.to=to;return h
+ }
+ return {warm,cool,take,get id(){return hot?.id||''},get ready(){return !!hot?.ready}}
+})();
 const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
  let player=null,ready=false,turn=0,last=0,clip=null,loaded='',since=0,over=false,media=null,mediaKind='';
  // #3075: 바깥 출처(유튜브) 재생기는 Tab 순서에서 뺀다. 마우스로 재생기를 눌러 초점이 그 안으로 들어가도
@@ -55,12 +90,21 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
  }
  const now=()=>media?(media.tagName==='VIDEO'?(media.paused?2:1):-1):(ready&&player?player.getPlayerState():-1),playing=()=>media?(media.tagName==='VIDEO'&&!media.paused&&!media.ended):now()===1;
  function clearMedia(){if(media){try{media.onloadedmetadata=media.onended=media.onerror=null;media.pause?.()}catch{}media.remove?.();media=null;mediaKind=''}}
+ // 소리 크기: 정해 둔 것이 있을 때만 맞춘다(5.1 의 volume.js 가 makePlayer.level 을 준다).
+ function level(){const v=makePlayer.level?.();if(!Number.isFinite(v))return;if(media){if(media.tagName==='VIDEO')media.volume=v/100}else if(ready)player?.setVolume?.(v)}
  function clearPlayer(){try{player?.destroy?.()}catch{}player=null;ready=false;loaded=''}
  function load(){
    last=0;over=false;since=performance.now();
    if(quiet())player.mute();
    if(loaded===clip.id&&[1,2,3].includes(now())){player.seekTo(clip.start,true);player.playVideo()}
    else{loaded=clip.id;player.loadVideoById({videoId:clip.id,startSeconds:clip.start})}
+ }
+ // 만들면서 이미 건 영상은 다시 부르지 않고 그 자리에서 튼다. 1.5초가 지나도 움직이지 않으면 처음부터 다시 부른다.
+ function begin(m,mark){
+   ready=true;loaded=m.id;level();
+   if(clip.id!==m.id||Math.floor(clip.start)!==Math.floor(m.start)){load();return}
+   last=0;over=false;since=performance.now();if(quiet())player.mute();else player.unMute();player.playVideo();
+   setTimeout(()=>{if(mark===turn&&ready&&player&&clip===m&&last===0&&[-1,5].includes(now()))load()},1500)
  }
  function drop(){
    ++turn;ready=false;clip=null;loaded='';over=false;
@@ -69,29 +113,30 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
  async function play(m){
    const kind=playerKindOf(m);
    if(kind!=='youtube'){
-    const mark=++turn;clip=m;over=false;last=0;since=performance.now();
+    const mark=++turn;clip=m;over=false;last=0;since=performance.now();HotPlayer.cool();makePlayer.last=me;
     clearPlayer();clearMedia();unguardFrames();slot.replaceChildren();
     if(kind==='video'){
      const v=document.createElement('video');v.className='ltMediaVideo';v.controls=true;v.playsInline=true;v.preload='metadata';v.muted=quiet();v.src=playerSafeSrc(m.url);
      v.onloadedmetadata=()=>{if(mark!==turn)return;const start=Number(m.start)||0;if(start>0&&Number.isFinite(v.duration)&&start<v.duration){try{v.currentTime=start}catch{}}ready=true;state?.();v.play().catch(()=>{})};
      v.onerror=()=>{if(mark!==turn)return;ready=false;const note=document.createElement('div');note.className='ltMediaView ltMedia-text';const p=document.createElement('p');p.className='ltMediaTitle';p.textContent=typeof T==='function'?T('mediaFailed'):'파일을 불러오지 못했어요';note.append(p);media=note;mediaKind='text';slot.replaceChildren(note);state?.();fail?.(kind)};
      v.onended=()=>{if(mark!==turn)return;state?.();if(!over){over=true;end?.()}};
-     media=v;mediaKind=kind;slot.append(v);state?.();return
+     media=v;mediaKind=kind;level();slot.append(v);state?.();return
     }
     ready=true;mediaKind=kind;const box=playerStaticNode(m,kind);media=box;slot.append(box);state?.();return
    }
-   if(media)clearMedia();
+   if(media){clearMedia();ready=false;clip=null}      // 파일이나 글 다음에 유튜브가 오면 재생기를 새로 만든다
    const making=clip&&!ready;makePlayer.last=me;
    clip=m;state?.();
-   if(ready){load();return}
+   if(ready){HotPlayer.cool();load();return}
    if(making)return;
-   const mark=++turn,spot=LT.el('div');slot.replaceChildren(spot);guardFrames();
+   const mark=++turn,to={ready(){if(mark===turn){lockFrames();begin(m,mark)}},
+     state(e){if(mark!==turn)return;state?.();if(e.data===0&&clip&&last>0)finish()},
+     error(e){if(mark===turn)fail?.(e.data)}};
+   const had=HotPlayer.take(m,quiet(),slot,to);
+   if(had){player=had.player;guardFrames();if(had.ready)to.ready();return}
+   const spot=LT.el('div');slot.replaceChildren(spot);guardFrames();
    await apiReady;if(mark!==turn)return;
-   player=new YT.Player(spot,{host:'https://www.youtube-nocookie.com',width:'100%',height:'100%',videoId:m.id,
-     playerVars:{origin:location.origin,playsinline:1,controls:1,rel:0,start:Math.floor(m.start),mute:quiet()?1:0},
-     events:{onReady:()=>{if(mark===turn){ready=true;loaded=m.id;lockFrames();load()}},
-       onStateChange:e=>{if(mark!==turn)return;state?.();if(e.data===0&&clip&&last>0)finish()},
-       onError:e=>{if(mark===turn)fail?.(e.data)}}})
+   player=new YT.Player(spot,playerOptions(m,quiet(),{onReady:to.ready,onStateChange:to.state,onError:to.error}))
  }
  function finish(){if(!over){over=true;end?.()}}
  setInterval(()=>{
@@ -120,7 +165,11 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
    // 아직 만드는 중이면 나중에 저절로 틀지 않게 거둔다.
    pause(){if(media){if(media.tagName==='VIDEO')media.pause();return}if(ready&&player)player.pauseVideo();else if(clip)drop()},
    resume(){if(media){if(media.tagName==='VIDEO')media.play?.().catch(()=>{});return}if(ready&&player){if(over&&clip){load();return}player.playVideo()}},
+   // 끝나는 자리를 풀어 그 영상을 끊지 않고 이어 본다. 이미 끝에서 멈췄으면 그 자리에서 다시 움직인다.
+   loosen(){if(!clip)return;clip={...clip,end:0};if(!over)return;over=false;if(media){if(media.tagName==='VIDEO')media.play?.().catch(()=>{})}else if(ready&&player)player.playVideo()},
+   volume(){level()},
    sound(v){if(media){if(media.tagName==='VIDEO')media.muted=!v;return}if(ready&&player){if(v)player.unMute();else player.mute()}},
    get clip(){return clip},get on(){return !!clip},get ready(){return ready},get iframe(){return slot.querySelector('iframe')}};
  return me
 };
+makePlayer.warm=HotPlayer.warm;makePlayer.cool=HotPlayer.cool;makePlayer.hot=HotPlayer;

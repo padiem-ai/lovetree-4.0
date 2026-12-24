@@ -12,13 +12,13 @@ const ic = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" strok
 const tool = (k, say, act) => { const b = button('', '', act, T(say)); b.title = T(say); b.innerHTML = ic(k); return b; };
 
 // ---------- 뼈대 ----------
-const host = el('div'), ball = button('', '', () => press()), face = el('img'), box = el('section');
+const host = el('div'), ball = button('', '', (e) => press(e)), face = el('img'), box = el('section');
 host.id = 'limo'; ball.id = 'limoBall'; ball.hidden = true; ball.setAttribute('aria-haspopup', 'dialog'); face.alt = ''; face.draggable = false; ball.append(face);
 box.id = 'limoBox'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', T('limo_find'));
 const head = el('header'), pic = el('img'), name = el('b');
 pic.alt = '';
 const toLeft = tool('left', 'limo_left', () => open('left')), toRight = tool('right', 'limo_right', () => open('right')), toPop = tool('pop', 'limo_pop', () => open('bub'));
-const tuck = tool('in', 'limo_tuck', () => { store('limoOut', '0'); close(); LT.toast(T('limo_tucked')); });
+const tuck = tool('in', 'limo_tuck', () => { store('limoOut', '0'); store('limoRest', '0'); close(); LT.toast(T('limo_tucked')); });
 const shutBtn = tool('close', 'close', () => close());
 head.append(pic, name, toLeft, toRight, toPop, tuck, shutBtn);
 const log = el('div', 'lmLog'), form = el('form', 'lmForm'), inp = el('input'), send = el('button'), note = el('p', 'lmNote');
@@ -39,9 +39,12 @@ host.append(ball, box); document.body.append(host);
 
 let at = '', over = false, gen = 0, turn = 0, owner = null, seat = '', pool = null;
 const friend = () => T(Brand.nameKey(Brand.now)), away = () => read('limoOut') === '0';
+// #3181 아래에서 쉬기: 화면 맨 아래에 머리만 내밀고 있다. 누르면 이 화면의 사용법을 한 줄 알려 주고 다시 내려간다(guide.js 의 peek). 이 브라우저가 기억한다.
+const resting = () => !away() && read('limoRest') === '1';
+function sit(v, x = null) { store('limoRest', v ? '1' : '0'); if (v && x !== null) store('limoRestX', String(Math.max(0, Math.min(1, x / innerWidth)))); if (v) store('limoOut', '1'); cur = null; dress(); settle(); }
 function dress() {
   face.src = pic.src = Brand.src(Brand.now); name.textContent = friend();
-  ball.ariaLabel = T(away() ? 'limo_back' : 'limo_open', { x: friend() }); ball.title = ball.ariaLabel;
+  ball.ariaLabel = T(away() ? 'limo_back' : resting() ? 'gd_wake' : 'limo_open', { x: friend() }); ball.title = ball.ariaLabel;
   const big = log.querySelector('.lmHi img'); if (big) big.src = face.src;
 }
 new MutationObserver(dress).observe(root, { attributes: true, attributeFilter: ['data-brand'] });
@@ -59,8 +62,9 @@ function boing(r) {
     host.append(b); setTimeout(() => b.remove(), 1300);
   });
 }
-function press() {
+function press(e) {
   const r = ball.getBoundingClientRect();
+  if (resting() && Guide51.peek(e?.detail === 0)) { boing(r); return; }
   if (away()) { store('limoOut', '1'); dress(); settle(); boing(r); return; }
   boing(r); open(read('limoMode') || 'bub');
 }
@@ -81,13 +85,16 @@ function under(x, y) {
 }
 // 목록 화면(트리 · 순간 · 러비 · 순위)은 카드가 빽빽하고 보는 모양이 자주 바뀐다 — 누름 칸이 조금도 없는 곳에만 앉는다.
 const inList = () => ['/trees', '/moments', '/lovees', '/rank'].includes(LT.here().split('?')[0]);
+// 좁은 화면의 나의 공간도 같다(#3181): [새 트리] 카드의 귀퉁이를 덮지 않는다.
+const tight = () => inList() || innerWidth <= 760 && LT.here().split('?')[0] === '/space';
 // 다른 화면의 큰 카드는 귀퉁이만 덮을 수 있다. 가운데와 네 변의 한가운데는 늘 눌린다. 작은 단추 · 글 쓰는 칸 · 재생기는 조금도 덮지 않는다.
-function free(x, y, s, players) {
-  const me = rectAt(x, y, s), strict = inList();
+// h: 아래에서 쉴 때의 높이. 그때는 바닥에 붙어 있으므로 제 칸 아래는 보지 않는다.
+function free(x, y, s, players, h = 0) {
+  const me = { ...rectAt(x, y, s), bottom: y + (h || s) }, strict = tight();
   if (players.some((r) => cross(me, r, 6))) return false;
   const seen = new Set(), n = Math.ceil((s + 10) / 11);      // 작은 단추의 넓힌 누름 칸에도 걸치지 않게 사방 5px 을 더 본다
   for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
-    const b = under(x - 5 + (s + 10) * i / n, y - 5 + (s + 10) * j / n);
+    const b = under(x - 5 + (s + 10) * i / n, h ? y - 5 + (h + 4) * j / n : y - 5 + (s + 10) * j / n);
     if (!b || seen.has(b)) continue;
     seen.add(b); if (strict) return false;
     const r = b.getBoundingClientRect(), a = Math.max(0, Math.min(me.right, r.right) - Math.max(x, r.left)) * Math.max(0, Math.min(me.bottom, r.bottom) - Math.max(y, r.top));
@@ -105,6 +112,7 @@ const busy = () => !root.classList.contains('up') || !!at || Ask51.on || !!globa
 let cur = null;      // 지금 앉은 자리 {left, y, view}
 const view = () => LT.here() + ' ' + innerWidth + 'x' + innerHeight + (away() ? ' in' : '');
 function seatBall() {
+  if (resting()) return seatRest();
   const s = away() ? 44 : innerWidth <= 760 || innerHeight <= 500 ? 56 : 64, edge = away() ? 0 : 10;
   const menu = document.getElementById('menu'), foot = menu.parentNode === document.body && shown(menu) ? menu.getBoundingClientRect().height : 0;
   const top = (shown($('homeTop')) ? $('homeTop').getBoundingClientRect().bottom : 0) + 6, end = innerHeight - foot - s - 10;
@@ -117,6 +125,15 @@ function seatBall() {
     rows.sort((a, b) => Math.abs(a - y0) - Math.abs(b - y0));
     for (const left of [want.left, !want.left]) for (const y of rows) if (free(xOf(left), y, s, players)) return { left, y, s, x: xOf(left) };
   } finally { host.classList.remove('probe'); }
+  return null;
+}
+function seatRest() {
+  const s = 56, h = 44, menu = document.getElementById('menu'), foot = menu.parentNode === document.body && shown(menu) ? menu.getBoundingClientRect().height : 0, y = innerHeight - foot - h, wide = root.clientWidth, players = films();
+  const want = Math.max(6, Math.min(wide - s - 6, Number(read('limoRestX') ?? 0.03) * wide || 6)), xs = [want]; for (let x = 6; x <= wide - s - 6; x += 20) xs.push(x);
+  const top = innerHeight * 0.6;      // 화면 아래쪽에서만 쉰다. 거기에 빈 데가 없으면 구석의 친구처럼 나오지 않는다
+  xs.sort((a, b) => Math.abs(a - want) - Math.abs(b - want)); host.classList.add('probe');
+  // 바닥에 단추가 늘어선 화면에서는 그 바로 위, 비어 있는 가장 낮은 데에 앉는다.
+  try { for (let at = y; at >= top; at -= 10) for (const x of xs) if (free(x, at, s, players, h)) return { left: false, y: at, s, h, x, rest: true }; } finally { host.classList.remove('probe'); }
   return null;
 }
 let drag = null, timer = 0, last = 0;
@@ -133,7 +150,8 @@ function settle() {
   const go = busy() ? null : seatBall();
   if (!go) { ball.hidden = true; return; }
   cur = { left: go.left, y: go.y, view: view() };
-  ball.style.cssText = 'left:' + go.x + 'px;top:' + go.y + 'px;width:' + go.s + 'px;height:' + go.s + 'px';
+  ball.style.cssText = 'left:' + go.x + 'px;top:' + go.y + 'px;width:' + go.s + 'px;height:' + (go.h || go.s) + 'px';
+  ball.classList.toggle('rest', !!go.rest);
   ball.classList.toggle('left', go.left); ball.classList.toggle('in', away()); ball.hidden = false;
 }
 // 화면이 바뀌면 다시 본다. 아무리 자주 바뀌어도 0.4초에 한 번만.
@@ -142,7 +160,7 @@ const moving = () => document.getAnimations().some((a) => a.playState === 'runni
 let peek = 0, more1 = false;
 function clear() {
   const r = ball.getBoundingClientRect(); host.classList.add('probe');
-  try { if (busy() || !free(r.left, r.top, r.width, films())) ball.hidden = true; } finally { host.classList.remove('probe'); }
+  try { if (busy() || !free(r.left, r.top, r.width, films(), ball.classList.contains('rest') ? r.height : 0)) ball.hidden = true; } finally { host.classList.remove('probe'); }
 }
 const glance = () => { if (!ball.hidden && !drag && !peek) { clear(); peek = requestAnimationFrame(() => { peek = 0; if (more1) { more1 = false; glance(); } }); } else if (peek) more1 = true; };      // 바뀐 바로 그때 한 번, 그다음은 그림 한 장에 한 번만
 const soon = (ms = 120) => { if (!timer) timer = setTimeout(settle, Math.max(ms, 400 - (performance.now() - last))); };
@@ -164,15 +182,18 @@ let moved = false;
 ball.addEventListener('pointerdown', (e) => { moved = false; if (e.button || away()) return; const r = ball.getBoundingClientRect(); drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x: e.clientX, y: e.clientY, s: r.width, on: false }; ball.setPointerCapture(e.pointerId); });
 ball.addEventListener('pointermove', (e) => {
   if (!drag || !drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
-  drag.on = moved = true; ball.classList.add('drag');
-  const x = Math.max(0, Math.min(innerWidth - drag.s, e.clientX - drag.dx)), y = Math.max(0, Math.min(innerHeight - drag.s, e.clientY - drag.dy));
+  if (!drag.on) { drag.on = moved = true; ball.classList.add('drag'); ball.classList.remove('rest'); ball.style.height = drag.s + 'px'; }
+  const x = Math.max(0, Math.min(innerWidth - drag.s, e.clientX - drag.dx)), y = Math.max(0, Math.min(innerHeight - drag.s * 0.4, e.clientY - drag.dy));
   drag.to = { x, y };
   if (films().some((f) => cross(rectAt(x, y, drag.s), f, 4))) return;      // 끄는 동안에도 재생기 위로는 지나가지 않는다
   ball.style.left = x + 'px'; ball.style.top = y + 'px';
 });
+const atFoot = (y, s) => { const menu = $('menu'); return y > innerHeight - (menu.parentNode === document.body && shown(menu) ? menu.getBoundingClientRect().height : 0) - s * 0.95; };
 const drop = () => {
   const d = drag; drag = null; ball.classList.remove('drag');
   if (!d?.on) return;
+  if (atFoot(d.to.y, d.s)) { sit(true, d.to.x); LT.toast(T('gd_rested')); return; }      // 맨 아래에 놓으면 거기서 쉰다
+  store('limoRest', '0'); dress();
   store('limoSpot', JSON.stringify({ left: d.to.x + d.s / 2 < innerWidth / 2, y: d.to.y / innerHeight })); cur = null; settle();
 };
 ball.addEventListener('pointerup', drop); ball.addEventListener('pointercancel', drop); ball.ondragstart = () => false;
@@ -279,6 +300,7 @@ async function openRows() {
 }
 async function look(text) {
   const mark = ++turn, g = gen, guest = !Store.nick;
+  if (guest && typeof Data51 === 'object') await Data51.all();   // #3194: 손님 찾기는 추천 트리 순간 전체를 본다
   owner = Store.nick || '';
   const me = el('p', 'lmMe', text), wait = say(T('limo_wait')); put(me, wait); me.scrollIntoView({ block: 'start' });
   const q = split(text, opt), done = (node, told) => { wait.replaceWith(node); log.scrollTop += me.getBoundingClientRect().top - log.getBoundingClientRect().top - 10; Reach.say(told); };
@@ -346,6 +368,6 @@ function wipe() { gen++; turn++; owner = null; pool = null; live.clear(); inp.va
 
 // 안내 친구(guide.js)도 같은 자리 규칙을 쓴다: 단추 · 칸 · 재생기를 가리지 않는 곳인가
 const fits = (x, y, s) => { host.classList.add('probe'); try { return free(x, y, s, films()); } finally { host.classList.remove('probe'); } };
-globalThis.Limo51 = { fits, open, close, look, wipe, asked, settle, films, boing, full, get on() { return !!at; } };
+globalThis.Limo51 = { sit, resting, atFoot, fits, open, close, look, wipe, asked, settle, films, boing, full, get on() { return !!at; } };
 paint(); soon(0);
 document.fonts?.ready.then(() => soon());
