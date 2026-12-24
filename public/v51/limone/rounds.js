@@ -1,0 +1,96 @@
+// 디자인 v7.12 의 limone/rounds.js 에서: 세계 첫눈 · 취향 월드컵 · 추억 역주행의 해 고르기.
+// 장면은 scene.js, 창과 재생기는 arcade.js(k) 의 것을 쓴다. 나라와 수는 서버에 진짜로 있는 것만 쓴다.
+import {esc} from '/v5/limone/views/kit.js';
+import {landOptions} from './world.js';
+import {keeper,mood} from './pals51.js';
+const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+const mixed=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+// 고른 나라. '내 나라 보이기' 동의를 켠 사람의 것만 계정에 남기고(sent), 그 밖에는 이 창을 닫을 때까지 이 화면에만 둔다.
+const land={code:'',sent:false};
+async function myLand(){
+ land.sent=false;if(!Store.nick)return;
+ try{if(await account.countryConsent()!==true)return;land.sent=true;const c=String(await account.myCountry()||'').toUpperCase();if(c)land.code=c}catch{}
+}
+export function rounds(k){
+ const {$,$$,stage}=k;
+ const acts=list=>list.map(([t,,main],i)=>'<button data-do="'+i+'"'+(main?' class="main"':'')+'>'+esc(t)+'</button>').join('');
+ // 장면 하나 + 단추들
+ function show(r,m,o,list=[]){
+  const on=list.filter(Boolean),sc=stage(r,{m,at:0,...o,answers:acts(on)});$$('.answers [data-do]').forEach((b,i)=>b.onclick=()=>on[i][1](b));k.autoGuide(r.id,r);return sc
+ }
+ const alive=()=>{const n=k.mark;return ()=>k.mark===n},feel=(r,kind)=>mood($('.guide .lemon'),keeper(r.id).idx,kind);
+
+ // ---------- 세계 첫눈: 같은 영상에서 반한 그 초 ----------
+ // 나라마다 누가 몇 초에 눌렀는지는 서버에 없다. 지도에는 방금 누른 나(나라를 골랐을 때)만 찍는다.
+ function first(r){
+  const m=r.rows[0]={...r.rows[0]};r.rows=[m];r.skip=()=>k.allMissed(r)?k.next?.(r):wait();if(!Store.nick)land.code='';
+  const pin=()=>{r.data={lands:r.sec!=null&&land.code?[[land.code,1]]:[],mine:land.code}};pin();
+  function wait(){
+   show(r,m,{say:m.note,tail:land.code?'':'<select class="lands" aria-label="'+esc(T('country'))+'">'+landOptions('')+'</select>'},[[T('countryMap'),()=>Arcade.open('faces')],[T('iFell2'),press,true]]);
+   const pick=$('.after .lands');if(pick)pick.onchange=()=>{land.code=pick.value;if(land.sent&&land.code)account.saveMyCountry(land.code.toLowerCase()).catch(()=>LT.toast(T('pleaseTryAgain')))};
+   const live=alive();k.hook={end(){if(live())k.film?.play(m)}}
+  }
+  function press(b){
+   const film=k.film,t=film?.time;if(!film?.ready||!t||t<m.start-.5)return;
+   const at=Math.min(m.end,Math.max(m.start,t));r.sec=at;b.disabled=true;film.pause();k.hook=null;feel(r,'joy');pin();
+   const mine={...m,momentKey:newKey(),start:Math.max(0,at-4),hit:at,end:at+4};
+   show(r,{...mine,momentKey:'again'+at},{say:m.note},[[T('onceMore'),()=>{r.sec=null;pin();wait()}],[T('results2'),()=>end(at,mine),true]]);
+   r.sc.set({say:'<div class="sc-two"><b><small>'+esc(T('mySecond'))+'</small>'+clock(at)+'</b></div>'})
+  }
+  // 수를 못 읽으면 지어내지 않고 내 초만 적는다.
+  async function end(at,mine){
+   const live=alive();$$('.answers button').forEach(b=>b.disabled=true);let total=0;
+   try{await account.countPlay('first');const c=await account.playCounts({game:'first'});total=Number((c.games.find(x=>x.game==='first')||{}).total)||0}catch{}
+   if(!live())return;
+   r.data={lands:[],...(total?{n:total}:{}),top:clock(at),...(land.sent&&land.code?{mine:land.code}:{})};
+   k.finish({...r,rows:[mine]},total?T('myWorld',{a:clock(at),b:String(total)}):T('stoppedAtX',{x:clock(at)}),0)
+  }
+  wait();void myLand().then(()=>{if(k.now===r&&r.sec==null&&land.code&&$('.after .lands')){$('.after .lands').remove();pin();r.sc?.set({data:r.data})}})
+ }
+
+ // ---------- 취향 월드컵: 둘씩 붙여 고른다 ----------
+ function cup(r){
+  if((r.rows||[]).filter(Boolean).length<2)return LT.toast(T('noSavedMoments'));
+  const n=2**Math.floor(Math.log2(Math.min(r.rows.length,r.pack?16:8)));r.rows=r.rows.slice(0,n);
+  // 편은 packs.js 가 최근 무대부터 놓아 준 차례 그대로 붙인다.
+  const order=r.pack?[...Array(n).keys()]:mixed([...Array(n).keys()]),name=i=>r.rows[i].note||r.rows[i].videoTitle||clock(r.rows[i].hit);
+  r.data={order,wins:[]};r.skip=()=>k.allMissed(r)?k.next?.(r):match(playing?0:1,true);let lv=0,pair=0,round=order.slice(),playing=0;
+  function match(play,again=false){
+   playing=play;const two=[round[pair*2],round[pair*2+1]],i=two[play],year=r.rows[i].y||r.rows[i].year;
+   if(again)r.rows[i]={...r.rows[i],momentKey:newKey()};
+   stage(r,{m:r.rows[i],at:i,fixed:true,label:round.length===2?T('final'):T('roundOf',round.length)+' '+(pair+1)+' / '+round.length/2+(year?' · '+T('yearN',year):''),say:name(i),answers:two.map((x,j)=>'<button class="rival'+(j===play?' on':'')+'" data-pick="'+j+'">'+k.photo(r.rows[x])+'<b>'+esc(name(x))+'</b></button>').join('<em>VS</em>')});
+   k.autoGuide(r.id,r);
+   const live=alive();k.hook={end(){if(live()&&!play)match(1)}};
+   // 대진표의 두 얼굴을 눌러도 같은 뜻이다. 지금 겨루지 않는 얼굴은 흐리다.
+   r.sc.set({live:two});
+   r.choose=i=>{const j=two.indexOf(i);if(j>=0)win(j)};
+   $$('.answers [data-pick]').forEach((b,j)=>b.onclick=()=>win(j));
+   // [다시 비교]: 지금 두 장면을 같은 재생기로 처음부터 다시(왼쪽 → 오른쪽)
+   const ag=document.createElement('button');ag.className='chip cupAgain';ag.type='button';ag.textContent=T('compareAgain');ag.onclick=()=>match(0,true);$('.answers')?.after(ag);
+   // #3021: 사람들이 만든 월드컵으로 가는 길은 편이 아닌 판에만 있다.
+   if(!r.pack&&typeof CupUi!=='undefined')for(const [id,key,go] of [['cupOpenList','cupBrowseTitle',()=>CupUi.openList()],['cupOpenMake','cupCreate',()=>CupUi.openCreate()]]){const b=document.createElement('button');b.type='button';b.id=id;b.className='chip cupAgain';b.textContent=T(key);b.onclick=go;$('.after').append(b)}
+   const win=j=>{
+    (r.data.wins[lv]??=[]).push(two[j]);k.blip(j?700:560);feel(r,'joy');
+    if(++pair*2>=round.length){round=r.data.wins[lv++];pair=0;if(round.length<2)return done()}
+    match(0)
+   }
+  }
+  // 결과는 고른 차례대로: 우승부터
+  function done(){
+   const {wins}=r.data,rank=[];for(const list of [...[...wins].reverse(),order])for(const i of list)if(!rank.includes(i))rank.push(i);
+   const to=i=>rank.indexOf(i);
+   k.finish({...r,rows:rank.map(i=>r.rows[i]),data:{order:order.map(to),wins:wins.map(a=>a.map(to))}},T(r.pack?'pk_myWin':'myType',{x:name(rank[0])}).slice(0,60),0)
+  }
+  match(0)
+ }
+
+ // ---------- 추억 역주행: 해가 늦은 순간부터 거슬러 내려간다. 해가 빠진 내 순간이 있으면 먼저 고른다 ----------
+ function past(r){
+  const go=()=>{r.rows=[...r.rows].sort((a,b)=>(b.year||0)-(a.year||0));r.at=0;k.renderRound(r)};
+  if(!r.rows.some(m=>!m.year))return go();
+  const years=[];for(let y=k.yearNow();y>=1950;y-=1)years.push(y);
+  k.pop('<h2 id="dialogTitle">'+esc(Arcade.name(r.id))+'</h2><div class="yearRows">'+r.rows.map((m,i)=>'<div class="yearRow">'+k.photo(m)+'<span>'+esc(m.note||m.videoTitle||clock(m.hit||m.start))+'</span><select class="years" data-y="'+i+'" aria-label="'+esc(T('year'))+'"><option value="">'+esc(T('year'))+'</option>'+years.map(y=>'<option'+(y===m.year?' selected':'')+'>'+y+'</option>').join('')+'</select></div>').join('')+'</div><div class="answers"><button class="main">'+esc(T('rewind'))+'</button></div>','round');
+  $('.answers button').onclick=()=>{const none=$$('[data-y]').find(s=>!s.value);if(none){none.focus();return LT.toast(T('pickAYear'))}$$('[data-y]').forEach((s,i)=>r.rows[i]={...r.rows[i],year:+s.value});go()}
+ }
+ return {first,cup,past,show}
+}
