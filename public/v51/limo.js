@@ -1,51 +1,27 @@
-// #3063 리모네: 구석의 내 친구와 그 창(디자인 v7.3 의 limo.js).
-//   친구를 누르면 통통 튀고 창이 열린다. 창은 둘 중 하나다 — 가볍게 여는 말풍선 창, 옆에 붙이는 칸(왼쪽 · 오른쪽). 좁은 화면에서는 아래에서 올라오는 창 하나로 연다.
-//   여기서 하는 일은 [순간 찾기] 하나다. 찾는 차례: ① 내 순간(화면이 이미 가진 자료에서 바로 · 내 메모도) ② 추천 트리(회원과 손님 모두) ③ 공개 순간(POST /api/public/moment-search 의 답을 아래에 이어 붙인다) ④ 유튜브(셋 다 없으면 바로, 결과가 있어도 맨 아래에 작게 — 담기 창의 찾아서 담기로 간다). limo-find.mjs 는 낱말 나누기와 맞은 글 자르기.
-//   [AI에게 묻기]는 새로 만들지 않는다. ask.js 의 창과 대화 하나를 이 창이 있던 자리에 그대로 연다.
+// #3063 리모네: 구석의 내 친구와 순간 찾기. #3184 부터 창은 하나다 — 친구를 누르면 통통 튀고 AI 창(ask.js 의 #askBox)이 작게 열린다.
+//   여기서 하는 일은 셋이다: 친구가 앉을 자리, 창이 앉을 자리(재생기를 덮지 않는 곳), 순간 찾기(look)와 찾은 줄 그리기(list).
+//   찾는 차례: ① 내 순간(화면이 이미 가진 자료에서 바로 · 내 메모도) ② 추천 트리(회원과 손님 모두) ③ 공개 순간(POST /api/public/moment-search 의 답을 아래에 이어 붙인다) ④ 유튜브(셋 다 없으면 바로, 결과가 있어도 맨 아래에 작게 — 담기 창의 찾아서 담기로 간다). limo-find.mjs 는 낱말 나누기와 맞은 글 자르기.
 import { split, rank, cut } from './limo-find.mjs';
 
 const { el, button } = LT;
 const root = document.documentElement, WIDE = 1200;
 const store = (k, v) => storeLocal(k, v), read = (k) => readLocal(k);
-const IC = { left: 'M3 4h18v16H3zM10 4v16', right: 'M3 4h18v16H3zM14 4v16', pop: 'M4 5h16v11H11l-5 4v-4H4z', close: 'M5 5l14 14M5 19L19 5', up: 'M12 20V4M5 11l7-7 7 7', add: 'M12 5v14M5 12h14', in: 'M14 5h6v14h-6M4 12h11M11 8l4 4-4 4' };
+const IC = { add: 'M12 5v14M5 12h14' };
 const ic = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="' + IC[k] + '"/></svg>';
-const tool = (k, say, act) => { const b = button('', '', act, T(say)); b.title = T(say); b.innerHTML = ic(k); return b; };
 
 // ---------- 뼈대 ----------
-const host = el('div'), ball = button('', '', (e) => press(e)), face = el('img'), box = el('section');
+const host = el('div'), ball = button('', '', (e) => press(e)), face = el('img'), askBox = document.getElementById('askBox');
 host.id = 'limo'; ball.id = 'limoBall'; ball.hidden = true; ball.setAttribute('aria-haspopup', 'dialog'); face.alt = ''; face.draggable = false; ball.append(face);
-box.id = 'limoBox'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', T('limo_find'));
-const head = el('header'), pic = el('img'), name = el('b');
-pic.alt = '';
-const toLeft = tool('left', 'limo_left', () => open('left')), toRight = tool('right', 'limo_right', () => open('right')), toPop = tool('pop', 'limo_pop', () => open('bub'));
-const tuck = tool('in', 'limo_tuck', () => { store('limoOut', '0'); store('limoRest', '0'); close(); LT.toast(T('limo_tucked')); });
-const shutBtn = tool('close', 'close', () => close());
-head.append(pic, name, toLeft, toRight, toPop, tuck, shutBtn);
-const log = el('div', 'lmLog'), form = el('form', 'lmForm'), inp = el('input'), send = el('button'), note = el('p', 'lmNote');
-log.setAttribute('role', 'log'); log.setAttribute('aria-live', 'off');
-inp.type = 'text'; inp.maxLength = 120; inp.autocomplete = 'off'; inp.spellcheck = false; inp.enterKeyHint = 'search';
-send.type = 'submit'; send.innerHTML = ic('up'); send.ariaLabel = T('limo_find');
-form.append(inp, send);
-// 두 창에 같은 줄 하나: [순간 찾기 | AI에게 묻기]. 지금 창이 켜져 있다.
-function tabs(now) {
-  const w = el('div', 'lmTabs'); w.setAttribute('role', 'group'); w.setAttribute('aria-label', T('limo_tabs'));
-  for (const [k, say, act] of [['find', 'limo_find', toFind], ['ask', 'ak_title', toAsk]]) { const b = button('', T(say), () => { if (k !== now) act(); }); b.dataset.k = k; b.setAttribute('aria-pressed', String(k === now)); w.append(b); }
-  return w;
-}
-const askBox = document.getElementById('askBox');
-box.append(head, tabs('find'), log, form, note);
-askBox.querySelector('header').after(tabs('ask'));
-host.append(ball, box); document.body.append(host);
+host.append(ball); document.body.append(host);
 
-let at = '', over = false, gen = 0, turn = 0, owner = null, seat = '';
+let over = false, turn = 0;
 const friend = () => T(Brand.nameKey(Brand.now)), away = () => read('limoOut') === '0';
 // #3181 아래에서 쉬기: 화면 맨 아래에 머리만 내밀고 있다. 누르면 이 화면의 사용법을 한 줄 알려 주고 다시 내려간다(guide.js 의 peek). 이 브라우저가 기억한다.
 const resting = () => !away() && read('limoRest') === '1';
 function sit(v, x = null) { store('limoRest', v ? '1' : '0'); if (v && x !== null) store('limoRestX', String(Math.max(0, Math.min(1, x / innerWidth)))); if (v) store('limoOut', '1'); cur = null; dress(); settle(); }
 function dress() {
-  face.src = pic.src = Brand.src(Brand.now); name.textContent = friend();
+  face.src = Brand.src(Brand.now);
   ball.ariaLabel = T(away() ? 'limo_back' : resting() ? 'gd_wake' : 'limo_open', { x: friend() }); ball.title = ball.ariaLabel;
-  const big = log.querySelector('.lmHi img'); if (big) big.src = face.src;
 }
 new MutationObserver(dress).observe(root, { attributes: true, attributeFilter: ['data-brand'] });
 
@@ -66,7 +42,7 @@ function press(e) {
   const r = ball.getBoundingClientRect();
   if (resting() && Guide51.peek(e?.detail === 0)) { boing(r); return; }
   if (away()) { store('limoOut', '1'); dress(); settle(); boing(r); return; }
-  boing(r); open(read('limoMode') || 'bub');
+  boing(r); Ask51.open('small');
 }
 
 // ---------- 자리: 단추 · 메뉴 · 재생기를 가리지 않는 곳 ----------
@@ -108,7 +84,7 @@ const spot = () => { const p = readJson('limoSpot', null); return p && typeof p 
 // 이때는 친구가 나오지 않는다: 담기 · 심기 · 놀이판 · 넘겨 보는 화면 · 전체 보기 · 창이 떠 있을 때 · 자판이 올라왔을 때
 const FULL = '#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#treePage.bigStage,#treePage.lpFull,#see.fs';
 const full = () => !!globalThis.Arcade?.on || root.classList.contains('popOn') || [...document.querySelectorAll(FULL)].some(shown);
-const busy = () => !root.classList.contains('up') || !!at || Ask51.on || !!globalThis.Guide51?.on || full() || root.classList.contains('typing') || !!document.querySelector('dialog[open]') || shown($('reel')) || shown($('loadFail'));
+const busy = () => !root.classList.contains('up') || Ask51.on || !!globalThis.Guide51?.on || full() || root.classList.contains('typing') || !!document.querySelector('dialog[open]') || shown($('reel')) || shown($('loadFail'));
 let cur = null;      // 지금 앉은 자리 {left, y, view}
 const view = () => LT.here() + ' ' + innerWidth + 'x' + innerHeight + (away() ? ' in' : '');
 function seatBall() {
@@ -139,11 +115,10 @@ function seatRest() {
 let drag = null, timer = 0, last = 0;
 function settle() {
   clearTimeout(timer); timer = 0; last = performance.now();
-  if (owner !== null && owner !== (Store.nick || '')) wipe();
+  Ask51.owner();
   prune();
-  if (at && full()) { hideBox(); Reach.uncover(box); }
-  if (at) fit(false);
-  if (seat && Ask51.on) lay(askBox, seat);
+  if (Ask51.on && full()) Ask51.close();
+  if (Ask51.on) seat(false);
   if (drag) return;
   // 목록의 카드가 자리를 잡는 중이면 멎은 뒤에 앉는다.
   if (inList() && moving()) { ball.hidden = true; soon(200); return; }
@@ -164,7 +139,8 @@ function clear() {
 }
 const glance = () => { if (!ball.hidden && !drag && !peek) { clear(); peek = requestAnimationFrame(() => { peek = 0; if (more1) { more1 = false; glance(); } }); } else if (peek) more1 = true; };      // 바뀐 바로 그때 한 번, 그다음은 그림 한 장에 한 번만
 const soon = (ms = 120) => { if (!timer) timer = setTimeout(settle, Math.max(ms, 400 - (performance.now() - last))); };
-new MutationObserver((list) => { if (list.some((m) => !host.contains(m.target))) { if (!drag && inList() && list.some((m) => m.type === 'childList' && !host.contains(m.target))) ball.hidden = true; glance(); soon(); } }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
+const ours = (n) => host.contains(n) || askBox.contains(n);
+new MutationObserver((list) => { if (list.some((m) => !ours(m.target))) { if (!drag && inList() && list.some((m) => m.type === 'childList' && !ours(m.target))) ball.hidden = true; glance(); soon(); } }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
 new MutationObserver(() => soon()).observe(root, { attributes: true, attributeFilter: ['class'] });
 addEventListener('resize', () => { if (!drag) ball.hidden = true; soon(0); }); addEventListener('popstate', () => soon(0)); document.addEventListener('click', () => soon(250), true); document.addEventListener('load', () => soon(), true);
 document.addEventListener('scroll', () => {
@@ -203,19 +179,20 @@ ball.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopI
 const narrow = () => innerWidth <= 760;
 const canSide = () => innerWidth >= WIDE && $('door').hidden;
 // 창을 놓는다. 재생기를 덮지 않는 쪽을 고르고, 그런 자리가 없으면 거짓을 돌려준다.
+const side = () => (read('askSide') === 'left' ? 'left' : 'right');
 function lay(b, mode) {
-  const put = (k, v) => b.style.setProperty(k, v), players = films();
-  b.dataset.seat = mode; b.removeAttribute('data-low'); root.toggleAttribute('data-limo-open', true);
+  const put = (k, v) => b.style.setProperty(k, v), players = films(), big = mode === 'big';
+  b.dataset.seat = big ? 'bub' : mode; b.removeAttribute('data-low'); root.toggleAttribute('data-limo-open', true);
   if (mode === 'left' || mode === 'right') { root.dataset.limoSide = mode; return true; }
   delete root.dataset.limoSide;
   if (narrow() && innerHeight > innerWidth) {      // 아래에서 올라오는 창
-    const menu = $('menu'), foot = shown(menu) ? menu.getBoundingClientRect().height : 0, tall = Math.min(innerHeight * 0.66, 620), low = Math.max(0, ...players.map((r) => r.bottom)), room = innerHeight - foot - low - 8;
-    const ok = !low || room >= tall || room >= 300; const high = Math.round(ok && low ? Math.min(tall, room) : tall); put('--lm-h', high + 'px'); b.toggleAttribute('data-low', high < 400); return ok;
+    const menu = $('menu'), foot = shown(menu) ? menu.getBoundingClientRect().height : 0, tall = big ? innerHeight * 0.86 - foot : Math.min(innerHeight * 0.66, 620), low = Math.max(0, ...players.map((r) => r.bottom)), room = innerHeight - foot - low - 8;
+    const ok = !low || room >= tall || room >= 240; const high = Math.round(ok && low ? Math.min(tall, room) : tall); put('--lm-h', high + 'px'); b.toggleAttribute('data-low', high < 400); return ok;
   }
-  const low = innerHeight <= 500, w = Math.min(372, innerWidth - 24), h = Math.min(560, innerHeight - (low ? 16 : 96)), gap = low ? 8 : 18, mine = spot().left;
+  const low = innerHeight <= 500, w = Math.min(big ? 460 : 372, innerWidth - 24), h = Math.min(big ? 1200 : 640, innerHeight - (low ? 16 : 96)), gap = low ? 8 : 18, mine = spot().left;
   const menu = $('menu'), foot = narrow() && shown(menu) ? menu.getBoundingClientRect().height : 0, high = Math.min(h, innerHeight - foot - gap * 2);
   const tries = [];
-  for (const left of [mine, !mine]) for (const [ww, hh] of [[w, high], [w, 300], [300, high], [300, 300]]) if (ww <= w && hh <= high) tries.push({ left, ww, hh });
+  for (const left of [mine, !mine]) for (const [ww, hh] of [[w, high], [w, 480], [w, 300], [300, high], [300, 300], [300, 240]]) if (ww <= w && hh <= high) tries.push({ left, ww, hh });
   const box = (c) => { const x = c.left ? gap : innerWidth - gap - c.ww, bottom = innerHeight - foot - gap; return { left: x, right: x + c.ww, top: bottom - c.hh, bottom }; };
   const good = tries.find((c) => !players.some((r) => cross(box(c), r, 4))), c = good || tries[0];
   b.toggleAttribute('data-low', c.hh < 400); put('--lm-w', c.ww + 'px'); put('--lm-h', c.hh + 'px'); put('--lm-b', foot + gap + 'px'); b.dataset.left = String(c.left); put('--lm-x', gap + 'px');
@@ -223,69 +200,21 @@ function lay(b, mode) {
 }
 const unlay = (b) => { delete b.dataset.seat; b.removeAttribute('data-low'); delete root.dataset.limoSide; root.removeAttribute('data-limo-open'); };
 const restFilms = () => { TreePage.rest(); Reel.rest(); Places.rest(); };
-// first: 막 열 때. 재생기를 덮을 수밖에 없으면 영상을 쉬게 하고 연다. 연 뒤에 재생기가 새로 나오면 창을 닫아 비킨다.
-function fit(first) {
-  const mode = at === 'bub' || !canSide() ? 'bub' : at, ok = lay(box, mode);
-  toLeft.hidden = !canSide() || mode === 'left'; toRight.hidden = !canSide() || mode === 'right'; toPop.hidden = mode === 'bub';
+// ask.js 가 창을 열거나 크기를 바꿀 때(first), 그리고 화면이 바뀔 때마다 부른다.
+// 재생기를 덮을 수밖에 없으면 영상을 쉬게 하고 연다. 연 뒤에 재생기가 새로 나오면 창을 닫아 비킨다.
+function seat(first) {
+  const ok = lay(askBox, Ask51.size === 'big' ? (canSide() ? side() : 'big') : 'bub');
+  if (first) settleSoon();
   if (ok) { over = false; return; }
-  if (first) { over = true; restFilms(); } else if (!over) close();
+  if (first) { over = true; restFilms(); } else if (!over) Ask51.close();
 }
-
-// ---------- 여닫기 ----------
-const toWrite = () => (Reach.quiet() ? shutBtn : inp);
-function open(mode = 'bub') {
-  if (Ask51.stale) { location.reload(); return; }      // 앞사람의 화면이 남아 있다
-  const was = !!at, home = was ? null : Reach.mark(() => ball, () => document.getElementById('aiGo'), () => document.getElementById('brandToggle'));
-  if (Ask51.on) Ask51.close();
-  at = ['left', 'right'].includes(mode) ? mode : 'bub';
-  if (canSide() || at === 'bub') store('limoMode', at);
-  owner = Store.nick || ''; box.hidden = false; ball.hidden = true; paint(); fit(true);
-  if (!log.firstChild) hello();
-  prune();
-  if (was) { if (!box.contains(document.activeElement)) Reach.put(shutBtn); return; }
-  Reach.cover(box, home, { first: toWrite(), when: narrow });
-}
-function hideBox() { at = ''; over = false; box.hidden = true; unlay(box); }
-function close() { if (!at) return; hideBox(); settle(); Reach.uncover(box); }
-function paint() {
-  dress(); const guest = !Store.nick;
-  inp.placeholder = inp.ariaLabel = T('limo_ph'); note.textContent = T(guest ? 'limo_noteGuest' : 'limo_note');
-}
-// 같은 대화 하나를 이 창이 있던 자리에 연다. 손님은 로그인 창.
-function toAsk() {
-  if (!Store.nick) { LT.login(); return; }
-  const mode = at && canSide() ? at : 'bub';
-  hideBox(); settle(); Reach.uncover(box); seat = mode; Ask51.open();
-  if (Ask51.on) { if (!lay(askBox, seat)) restFilms(); } else seat = '';
-}
-function toFind() { const mode = seat || (canSide() ? 'right' : 'bub'); Ask51.close(); open(mode); }
-// ask.js 가 창을 여닫을 때마다 부른다. 두 창이 함께 떠 있는 일은 없다.
-function asked(on) {
-  if (on) { if (at) { hideBox(); Reach.uncover(box); } } else if (seat) { seat = ''; unlay(askBox); }
-  settle();
-}
-document.addEventListener('keydown', (e) => {
-  if (!at || e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || document.querySelector('dialog[open]')) return;
-  if (!narrow() && !box.contains(document.activeElement) && document.activeElement !== document.body) return;      // 넓은 화면에서는 뒤 화면의 Esc 를 빼앗지 않는다
-  e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); close();
-}, true);
-
+const settleSoon = () => { ball.hidden = true; soon(0); };
+function unseat() { over = false; unlay(askBox); settle(); }
+function flip() { store('askSide', side() === 'left' ? 'right' : 'left'); seat(true); }
 // ---------- 찾기 ----------
 const people = (text) => People.of({ videoTitle: text }), opt = { people, nameOf: People.name, also: (w, text) => Topic.query(w)(text) };
-const put = (...n) => { log.querySelector('.lmHi')?.remove(); log.append(...n); };
 const say = (text, ...more) => { const w = el('div', 'lmSay'); w.append(el('p', '', text), ...more.filter(Boolean)); return w; };
-// 보여 줄 낱말: 내 순간(손님은 고른 트리)에 실제로 나오는 사람
-function ideas() {
-  if (Store.nick) return Taste.auto().filter((k) => k[0] === 'p').slice(0, 3).map(Taste.name);
-  return [...new Set(SITE.trees.flatMap((t) => t.moments.flatMap((m) => People.of(m))))].slice(0, 3).map(People.name);
-}
-function hello() {
-  const w = el('div', 'lmHi'), img = el('img'), row = el('div', 'lmIdeas'); img.alt = ''; img.src = Brand.src(Brand.now);
-  img.onclick = () => boing(img.getBoundingClientRect());
-  row.append(...ideas().map((x) => button('', x, () => look(x))));
-  row.append(button('lmUse', T('gd_open'), () => { close(); Guide51.open(); }));
-  w.append(img, el('b', '', T('limo_hi')), el('p', '', T('limo_hiSay')), row); log.replaceChildren(w);
-}
+const shows = (r) => typeof Safe !== 'object' || Safe.shows(r.t, r.m);
 // 찾는 차례: ① 내 순간(화면이 이미 가진 자료, 서버를 기다리지 않는다) ② 추천 트리(회원과 손님 모두) ③ 공개 순간(서버 답을 아래에 이어 붙인다) ④ 유튜브(셋 다 없으면 바로, 결과가 있어도 맨 아래에 작게).
 const ownRows = () => (Store.nick ? Store.trees.flatMap((t) => (t.moments || []).filter((m) => !m.out).map((m) => ({ m, t, mine: true, fields: { memo: m.memo, note: m.note, title: m.videoTitle, tree: t.name } }))) : []);
 const guestRows = () => (Array.isArray(SITE?.trees) ? SITE.trees.flatMap((t, i) => (t.moments || []).filter((m) => !m.out).map((m) => ({ m, t: { ...t, key: 's' + i, shelf: true }, mine: false, fields: { note: m.note, title: m.videoTitle, tree: LT.list(t.name, t.who) } }))) : []);
@@ -305,96 +234,125 @@ let ctrl = null;
 function toYoutube(text) {
   if (!Store.nick) { LT.login(); return; }
   if (typeof FindAdd !== 'object') return;
-  close();
+  Ask51.close();
   FindAdd.open(text);
 }
 const ytButton = (text, small) => button('lmOut' + (small ? ' lmOutSmall' : ''), T('limo_ytAdd'), () => toYoutube(text));
-async function look(text) {
+const askButton = (text) => button('lmOut lmAsk', T('ak_askThis'), () => { void Ask51.send(text); });
+// 추천 트리의 순간 전체는 쓸 때 한 번만 받는다. 받지 못하면 지금 가진 자료만 쓴다.
+const shelfReady = async () => { if (typeof Data51 === 'object' && typeof Data51.all === 'function') { try { await Data51.all(); } catch { /* 지금 가진 자료만으로 찾는다 */ } } };
+const shelfRows = () => guestRows().filter(shows);
+// 공개 순간을 낱말로 찾는다. 찾는 말은 본문으로만 보낸다 — 주소·기록에 남기지 않는다. 내 메모와 내 순간은 보내지 않는다.
+// 내 것과 가리거나 차단한 것은 뺀 줄을 돌려주고, 못 읽었으면 던진다. 회원이 바뀌었으면 null.
+async function openRows(words, signal) {
+  let ownShares = new Set();
+  if (Store.nick) {
+    // 이 창에 앞사람의 것이 남지 않게, 지금 로그인한 회원이 그대로인지 먼저 본다.
+    const nick = Store.nick; await Ask51.confirm(); if (signal?.aborted || Store.nick !== nick || Ask51.stale) return null;
+    ownShares = new Set((await Promise.all(Store.trees.map((t) => account.treeShare(t.key).catch(() => '')))).filter(Boolean));      // 별명이 없는 사람의 트리도 내 공개 번호로 뺀다
+  }
+  const res = await fetch('/api/public/moment-search', {
+    method: 'POST', credentials: 'same-origin', signal,
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify({ words })
+  });
+  if (!res.ok) throw new Error('search');
+  const data = await res.json();
+  if (!data || !Array.isArray(data.items)) throw new Error('search');
+  const mineKeys = new Set(Store.nick ? Store.trees.flatMap((t) => (t.moments || []).map((m) => m.momentKey)) : []);
+  return data.items.map(searchRow).filter(Boolean).filter((r) => !mineKeys.has(r.m.momentKey) && !ownShares.has(r.t.key) && shows(r));
+}
+// ask: 헷갈리는 말이면 찾은 것과 함께 [AI에게 물어보기]를 둔다.
+async function look(text, { ask = false } = {}) {
   const mark = ++turn, guest = !Store.nick;
-  owner = Store.nick || '';
+  if (!Ask51.on) Ask51.open('small');
   ctrl?.abort(); const c = ctrl = new AbortController();      // 앞 요청은 끊고, 늦게 온 앞 결과는 버린다
-  log.querySelectorAll('[data-limo-search]').forEach((x) => x.remove());      // 이 창에는 마지막 찾기의 결과만 남긴다
-  const block = (node) => { node.dataset.limoSearch = '1'; log.append(node); return node; };
-  const me = el('p', 'lmMe', text); me.dataset.limoSearch = '1'; put(me); me.scrollIntoView({ block: 'start' });
+  const room = Ask51.place(text, 'look'), me = room.querySelector('.lmMe');      // 이 창에는 마지막 찾기의 결과만 남긴다
+  const block = (node) => { room.append(node); return node; };
+  const end = (small) => { if (ask && !guest) block(askButton(text)); block(ytButton(text, small)); };
   const q = split(text, opt), words = [...new Set(q.words.map((w) => String(w.alt[0] || '').trim()).filter(Boolean))];
-  if (!words.length) { block(say(T('limo_more'))); me.dataset.limoDone = '1'; Reach.say(T('limo_more')); return; }
-  // ① 내 순간 — 화면이 이미 가진 자료에서 바로 그린다. 서버를 기다리지 않는다. 내 메모도 찾되 내 메모와 내 순간은 서버로 보내지 않는다.
+  if (!words.length) { block(say(T('limo_more'))); if (!guest) block(askButton(text)); me.dataset.limoDone = '1'; Reach.say(T('limo_more')); return; }
+  // ① 내 순간 — 화면이 이미 가진 자료에서 바로 그린다. 서버를 기다리지 않는다.
   const mineRows = guest ? [] : rank(q, ownRows(), opt);
   if (mineRows.length) { block(say(T('limo_ownN', { n: mineRows.length }), list(mineRows, q))); Reach.say(T('limo_ownN', { n: mineRows.length })); }
-  // ② 추천 트리 — 회원과 손님 모두. 찾을 때 한 번만 추천 트리 순간 전체를 받고 첫 화면에서는 받지 않는다.
-  if (typeof Data51 === 'object' && typeof Data51.all === 'function') { try { await Data51.all(); } catch { /* 받지 못하면 지금 가진 자료만으로 찾는다 */ } }
+  // ② 추천 트리 — 회원과 손님 모두.
+  await shelfReady();
   if (mark !== turn) return;
-  const pickRows = rank(q, guestRows().filter((r) => typeof Safe !== 'object' || Safe.shows(r.t, r.m)), opt);
+  const pickRows = rank(q, shelfRows(), opt);
   if (pickRows.length) { block(say(T('limo_pickN', { n: pickRows.length }), list(pickRows, q))); Reach.say(T('limo_pickN', { n: pickRows.length })); }
   // ③ 공개 순간 — 서버 답이 오면 아래에 이어 붙인다. 이미 나온 줄의 자리는 그대로 둔다.
   const wait = block(say(T('limo_wait')));
-  let items = [], failed = false, ownShares = new Set();
-  try {
-    if (!guest) {
-      // 이 창에 앞사람의 것이 남지 않게, 지금 로그인한 회원이 그대로인지 먼저 본다(ask.js 와 같은 물음).
-      await Ask51.confirm(); if (mark !== turn) return;
-      ownShares = new Set((await Promise.all(Store.trees.map((t) => account.treeShare(t.key).catch(() => '')))).filter(Boolean));      // 별명이 없는 사람의 트리도 내 공개 번호로 뺀다
-      if (mark !== turn) return;
-    }
-    // 찾는 말은 본문으로만 보낸다 — 주소·기록에 남기지 않는다. 내 메모와 내 순간은 보내지 않는다.
-    const res = await fetch('/api/public/moment-search', {
-      method: 'POST', credentials: 'same-origin', signal: c.signal,
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
-      body: JSON.stringify({ words })
-    });
-    if (!res.ok) throw new Error('search');
-    const data = await res.json();
-    if (!data || !Array.isArray(data.items)) throw new Error('search');
-    items = data.items;
-  } catch { if (mark !== turn) return; failed = true; }
+  let got = [], failed = false;
+  try { got = await openRows(words, c.signal); if (got === null) return; } catch { failed = true; }
   if (mark !== turn) return;
-  const mineKeys = new Set(mineRows.map((r) => r.m.momentKey));
-  for (const t of guest ? [] : Store.trees) for (const m of t.moments || []) mineKeys.add(m.momentKey);
-  const got = failed ? [] : items.map(searchRow).filter(Boolean).filter((r) => !mineKeys.has(r.m.momentKey) && !ownShares.has(r.t.key)).filter((r) => typeof Safe !== 'object' || Safe.shows(r.t, r.m));
   // ④ 유튜브 — 셋 다 없으면 바로 크게, 결과가 있어도 맨 아래에 작게 둔다.
   if (failed) {
-    const fail = el('div', 'lmFail'), retry = button('', T('loadFailedRetry'), () => look(text));
+    const fail = el('div', 'lmFail'), retry = button('', T('loadFailedRetry'), () => look(text, { ask }));
     fail.append(el('span', '', T('limo_fail')), retry);
     wait.replaceChildren(fail);
     Reach.say(T('limo_fail') + ' ' + T('loadFailedRetry'));
-    block(ytButton(text, true));
+    end(true);
   } else if (got.length) {
     const node = say(T('limo_publicN', { n: got.length }), list(got, q));
     wait.replaceChildren(...node.childNodes);
     Reach.say(T('limo_publicN', { n: got.length }));
-    block(ytButton(text, true));
+    end(true);
   } else if (mineRows.length + pickRows.length) {
     wait.remove();
-    block(ytButton(text, true));
+    end(true);
   } else {
-    const node = say(T(guest ? 'limo_noneGuest' : 'limo_none'), ytButton(text, false));
+    const node = say(T(guest ? 'limo_noneGuest' : 'limo_none'), ...(ask && !guest ? [askButton(text)] : []), ytButton(text, false));
     wait.replaceChildren(...node.childNodes);
     Reach.say(T(guest ? 'limo_noneGuest' : 'limo_none'));
   }
   me.dataset.limoDone = '1';
 }
 const live = new Map();      // 보이는 줄 → 그 순간(나중에 가리거나 차단하면 바로 뺀다)
-function list(rows, q) {
-  const w = el('div', 'lmList'), few = 5;
+// 순간의 그림. 유튜브가 그림을 주지 않으면(없는 그림은 작은 회색 칸으로 온다) 친구 얼굴을 대신 둔다.
+function shot(m) {
+  const img = el('img'), bare = () => { if (img.onerror || img.dataset.none || img.src.startsWith('data:')) return; img.dataset.none = '1'; img.src = LT.lemon('wave'); };
+  img.alt = ''; LT.pic(img, { ...m, thumb: true });
+  img.addEventListener('error', () => queueMicrotask(bare)); img.addEventListener('load', () => { if (!img.dataset.none && img.naturalWidth <= 120) queueMicrotask(bare); });
+  return img;
+}
+// 줄의 글과, 같은 글이 되풀이될 때 구분할 말(영상 제목 → 나오는 사람 → 구간).
+const headOf = (r) => (r.text || LT.line(r.m) || r.t.name).replace(/\s+/g, ' ').trim();
+function tellApart(rows) {
+  const by = new Map(), out = new Map(); for (const r of rows) { const k = headOf(r); by.set(k, [...(by.get(k) || []), r]); }
+  for (const same of by.values()) {
+    if (same.length < 2) continue;
+    const ways = [(r) => (r.m.videoTitle && r.m.videoTitle !== headOf(r) ? r.m.videoTitle : ''), (r) => People.of(r.m).map(People.name).join(' · '), (r) => LT.time(r.m)];
+    for (const r of same) out.set(r, ways.map((w) => w(r)).filter(Boolean));
+    // 앞의 것만으로 다 갈리면 하나만, 아니면 다음 것까지 보인다.
+    const n = [1, 2, 3].find((k) => new Set(same.map((r) => out.get(r).slice(0, k).join(' · '))).size === same.length) || 3;
+    for (const r of same) out.set(r, out.get(r).slice(0, n).join(' · '));
+  }
+  return out;
+}
+// go: 줄을 눌렀을 때 그 순간으로 가는 대신 할 일(같은 마음의 시작을 고를 때).
+function list(rows, q = { words: [] }, { go: act = null, few = 5 } = {}) {
+  const w = el('div', 'lmList'), apart = tellApart(rows);
   const row = (r) => {
-    const line = el('div', 'lmRow'), go = button('lmGo', '', () => visit(r)), img = LT.pic(el('img'), { ...r.m, thumb: true }), words = el('span'), b = el('b'), from = el('small');
-    img.alt = ''; const [x, y, z] = cut(r.text || LT.line(r.m) || r.t.name, q); b.append(x, ...(y ? [el('mark', '', y)] : []), z);
+    const line = el('div', 'lmRow'), go = button('lmGo', '', () => (act ? act(r) : visit(r))), words = el('span'), b = el('b'), from = el('small');
+    const [x, y, z] = cut(headOf(r), q); b.append(x, ...(y ? [el('mark', '', y)] : []), z); words.append(b);
+    if (apart.get(r)) words.append(el('small', 'lmTell', apart.get(r)));
+    if (r.reason) words.append(el('small', 'lmWhy', r.reason));
     from.append(el('i', '', r.mine ? T('limo_mine') : r.t.shelf ? T('lovetreePick') : r.t.who || T('sfUnnamed')), ' ' + r.t.name);
-    words.append(b, from); go.append(img, words); line.append(go);
-    if (!r.mine) { const add = button('lmAdd', '', () => choose(r, line), T('limo_add', { x: LT.line(r.m) || r.t.name })); add.title = T('saveHere'); add.innerHTML = ic('add'); line.append(add); live.set(line, r); }
+    words.append(from); go.append(shot(r.m), words); line.append(go);
+    if (!r.mine) { live.set(line, r); if (!act) { const add = button('lmAdd', '', () => choose(r, line), T('limo_add', { x: headOf(r) })); add.title = T('saveHere'); add.innerHTML = ic('add'); line.append(add); } }
     return line;
   };
   w.append(...rows.slice(0, few).map(row));
-  if (rows.length > few) { const more = button('lmMore', T('showMore') + ' ' + (rows.length - few), () => { const next = rows.slice(few).filter((r) => r.mine || r.t.shelf || typeof Safe !== 'object' || Safe.shows(r.t, r.m)).map(row); more.replaceWith(...next); next[0]?.querySelector('button').focus({ preventScroll: true }); }); w.append(more); }
+  if (rows.length > few) { const more = button('lmMore', T('showMore') + ' ' + (rows.length - few), () => { const next = rows.slice(few).filter((r) => r.mine || shows(r)).map(row); more.replaceWith(...next); next[0]?.querySelector('button').focus({ preventScroll: true }); }); w.append(more); }
   return w;
 }
-function prune() { for (const [line, r] of live) if (!line.isConnected) { if (!log.contains(line)) live.delete(line); } else if (!r.mine && !Safe.shows(r.t, r.m)) { line.remove(); live.delete(line); } }
-function visit(r) { if (narrow() || innerHeight <= 500) { hideBox(); Reach.uncover(box); } LT.go((r.t.shelf ? '/tree?g=' : '/tree?t=') + encodeURIComponent(r.t.key), { at: r.m.momentKey, play: true }); soon(0); }
+function prune() { for (const [line, r] of live) if (!Ask51.holds(line)) { if (!line.isConnected) live.delete(line); } else if (!r.mine && !shows(r)) { line.remove(); live.delete(line); } }
+function visit(r) { if (narrow() || innerHeight <= 500) Ask51.close(); LT.go((r.t.shelf ? '/tree?g=' : '/tree?t=') + encodeURIComponent(r.t.key), { at: r.m.momentKey, play: true }); soon(0); }
 // 담기: 넘겨 보는 화면(reel.js)의 담기와 같은 길 — 새 트리나 내 트리를 고르면 뿌리를 내리며 심어진다.
 function choose(r, line) {
   if (!Store.nick) { plant(r, null); return; }
   const had = line.nextElementSibling; if (had?.classList.contains('lmWhere')) { had.remove(); return; }
-  log.querySelectorAll('.lmWhere').forEach((x) => x.remove());
+  askBox.querySelectorAll('.lmWhere').forEach((x) => x.remove());
   const w = el('div', 'lmWhere'); w.setAttribute('role', 'group'); w.setAttribute('aria-label', T('limo_where'));
   w.append(el('small', '', T('limo_where')), button('', T('newTreePlus'), () => plant(r, null)), ...Store.trees.map((t) => button('', t.name, () => plant(r, t))));
   line.after(w); w.querySelector('button').focus({ preventScroll: true }); w.scrollIntoView({ block: 'nearest' });
@@ -408,18 +366,16 @@ function plant(r, into) {
     else key = (await account.save({ name: t.name, kind: 'basic', skin: 'mind', moments: [one] })).key;
     await Store.load(); return key;
   };
-  hideBox(); Reach.uncover(box);
+  Ask51.close();
   const base = into || { ...t, characterId: Store.me?.characterId || t.characterId };
   Planting.start({ ...base, moments: into ? [...into.moments, m] : [m], draft: false, mine: false }, work);
 }
-form.onsubmit = (e) => { e.preventDefault(); const v = inp.value.trim(); if (!v) return; inp.value = ''; look(v); };
-inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault(); if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); });
-
-// 회원이 바뀌거나 나가면 찾은 것도 남기지 않는다(ask.js 의 wipe 가 함께 부른다).
-function wipe() { gen++; turn++; ctrl?.abort(); ctrl = null; owner = null; live.clear(); inp.value = ''; if (at) { owner = Store.nick || ''; paint(); log.replaceChildren(); hello(); } else log.replaceChildren(); }
+// 회원이 바뀌거나 나가면 찾던 것도 멈추고 남기지 않는다(ask.js 의 wipe 가 부른다).
+function forget() { turn++; ctrl?.abort(); ctrl = null; live.clear(); }
 
 // 안내 친구(guide.js)도 같은 자리 규칙을 쓴다: 단추 · 칸 · 재생기를 가리지 않는 곳인가
 const fits = (x, y, s) => { host.classList.add('probe'); try { return free(x, y, s, films()); } finally { host.classList.remove('probe'); } };
-globalThis.Limo51 = { sit, resting, atFoot, fits, open, close, look, wipe, asked, settle, films, boing, full, get on() { return !!at; } };
-paint(); soon(0);
+globalThis.Limo51 = { sit, resting, atFoot, fits, look, forget, seat, unseat, flip, canSide, settle, films, boing, full, list, visit, own: ownRows, shelf: shelfRows, shelfReady, openRows, split: (text) => split(text, opt), rank: (q, rows) => rank(q, rows, opt),
+  tuck: () => { store('limoOut', '0'); store('limoRest', '0'); Ask51.close(); dress(); settle(); LT.toast(T('limo_tucked')); } };
+dress(); soon(0);
 document.fonts?.ready.then(() => soon());

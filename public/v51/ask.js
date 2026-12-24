@@ -1,4 +1,7 @@
-// #3063 묶음 ㅁ: 러브트리 5.1 AI에게 묻기 창.
+// #3184: 러브트리 5.1 의 AI 창 하나. 구석의 친구를 누르면 작게, 머리줄의 [AI]를 누르면 옆으로 크게 열린다. 적는 칸도 하나다.
+//   적은 말은 먼저 순간 찾기(limo.js 의 look: 내 순간 → 추천 트리 → 공개 순간 → 유튜브)로 답하고, 읽고 써야 하는 부탁(limo-find.mjs 의 kindOf)만 아래의 AI 대화로 보낸다.
+//   첫 화면(할 수 있는 것 여섯)은 hub.js 에 있고 창을 처음 열 때 받는다. 창의 자리는 limo.js 가 정한다.
+// #3063 묶음 ㅁ: AI 대화.
 // 4.1 도우미 엔진(/api/ai-assist)에 그대로 잇는다 — 상태 읽기(GET /api/ai-assist/status)와 대화(POST /api/ai-assist/ask, 흘러 나오는 답).
 // 답은 글자로만 그린다(HTML 로 넣지 않는다). 링크는 http(s) 주소만 새 창으로 열고 rel=noopener noreferrer 를 붙인다.
 // 대화 본문은 서버에 저장하지 않는다. 이 탭의 sessionStorage 에만 남아, 닫았다 열어도 이번 대화가 남는다.
@@ -7,9 +10,10 @@
 import { streamAiAssist, fetchAiAssistStatus } from '/v41/ai-assist.mjs';
 import { esc } from '/v5/limone/views/kit.js';
 import { openNote } from '/v41/memo-heads.mjs';
+import { kindOf } from './limo-find.mjs';
 
 const KEY = 'ask51.chat.v1';
-const IC = { up: 'M12 20V4M5 11l7-7 7 7', stop: 'M7 7h10v10H7z', plus: 'M12 5v14M5 12h14', close: 'M5 5l14 14M5 19L19 5' };
+const IC = { grow: 'M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6', out: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7', move: 'M3 8h18l-4-4M21 16H3l4 4', up: 'M12 20V4M5 11l7-7 7 7', stop: 'M7 7h10v10H7z', plus: 'M12 5v14M5 12h14', close: 'M5 5l14 14M5 19L19 5' };
 const ic = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="' + IC[k] + '"/></svg>';
 
 const box = document.createElement('section');
@@ -17,18 +21,20 @@ box.id = 'askBox';
 box.hidden = true;
 box.setAttribute('role', 'dialog');
 box.setAttribute('aria-label', T('ak_title'));
-box.innerHTML = '<header><b>' + esc(T('ak_title')) + '</b>'
+box.innerHTML = '<header><button type="button" id="askHome"><img alt=""><b></b></button>'
   + '<button type="button" id="askNew" title="' + esc(T('ak_new')) + '" aria-label="' + esc(T('ak_new')) + '">' + ic('plus') + '</button>'
+  + '<button type="button" id="askSide" title="' + esc(T('ak_side')) + '" aria-label="' + esc(T('ak_side')) + '" hidden>' + ic('move') + '</button>'
+  + '<button type="button" id="askBig"></button>'
   + '<button type="button" id="askClose" title="' + esc(T('close')) + '" aria-label="' + esc(T('close')) + '">' + ic('close') + '</button></header>'
   + '<div class="akLog" id="askLog" role="log" aria-live="off"></div>'
-  + '<button type="button" class="akSee" id="askSee" aria-pressed="false" hidden><span><b>' + esc(T('ak_see')) + '</b><small>' + esc(T('ak_seeSay')) + '</small></span><i class="mnKnob"></i></button>'
+  + '<div class="akWith" id="askWith" role="group" aria-label="' + esc(T('ak_with')) + '" hidden><button type="button" id="askSee" aria-pressed="false" hidden>' + esc(T('ak_see')) + '</button><button type="button" id="askTaste" aria-pressed="false">' + esc(T('ak_taste')) + '</button></div>'
   + '<form class="akForm" id="askForm"><textarea id="askInput" rows="1" maxlength="500" autocomplete="off" placeholder="' + esc(T('ak_ph')) + '" aria-label="' + esc(T('ak_ph')) + '"></textarea>'
   + '<button type="submit" id="askSend" aria-label="' + esc(T('send')) + '">' + ic('up') + '</button>'
   + '<button type="button" class="akStop" id="askStop" aria-label="' + esc(T('ak_stop')) + '" title="' + esc(T('ak_stop')) + '" hidden>' + ic('stop') + '</button></form>'
   + '<p class="akNote" id="askNote"></p>';
 document.body.append(box);
 
-const head = box.querySelector('header');
+const homeBtn = box.querySelector('#askHome'), bigBtn = box.querySelector('#askBig'), sideBtn = box.querySelector('#askSide'), tasteBtn = box.querySelector('#askTaste');
 const log = box.querySelector('#askLog');
 const form = box.querySelector('#askForm');
 const inp = box.querySelector('#askInput');
@@ -45,6 +51,9 @@ aiGo.setAttribute('aria-label', T('ak_title')); aiGo.setAttribute('aria-expanded
 $('bell').before(aiGo);
 if (typeof Calm === 'object') Calm.fit();
 
+let front = true, size = 'big', owner = null;      // 첫 화면을 보이는지 · 작게(small)인지 크게(big)인지 · 이 창을 연 사람
+let hub = null, hubJob = null, hubBad = false;      // 첫 화면(hub.js): 창을 처음 열 때 받는다
+let tell = false;                                   // 내 취향도 함께 보내기: 회원이 이 창에서 켰을 때만
 let on = false, busy = false, ctrl = null, engine = null, checkedAt = 0, composing = false;
 let turns = [];
 let who = '', gen = 0, stale = false;   // 확인된 회원 · 회원이 바뀔 때마다 커지는 번호 · 화면이 앞사람 것으로 남았는지
@@ -117,10 +126,10 @@ function wipe() {
   gen++; who = '';
   const c = ctrl; ctrl = null; busy = false;
   try { c?.abort(); } catch { /* 무시 */ }
-  turns = []; ready = null; signed = null; see = false; engine = null; allow = false;
+  turns = []; ready = null; signed = null; see = tell = false; engine = null; allow = false; front = true; owner = on ? Store.nick || '' : null;
   try { sessionStorage.removeItem(KEY); } catch { /* 무시 */ }
   inp.value = ''; grow(); renderLog(); syncButtons(); note.textContent = noteText(); Reach.say('');
-  globalThis.Limo51?.wipe();   // 리모네에서 찾은 것도 함께 비운다
+  globalThis.Limo51?.forget();   // 찾던 것도 멈춘다
 }
 // 앞사람의 화면이 남아 있으므로 창도 닫는다. 다음에 열 때 화면을 새로 읽는다.
 function gone(tell = true) {
@@ -148,21 +157,23 @@ function restore() {
     if (!saved) return;
     if (saved.who !== who || !Array.isArray(saved.turns)) { sessionStorage.removeItem(KEY); return; }
     turns = saved.turns.filter((t) => t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string' && t.state !== 'stream').slice(-40);
-    see = saved.see === true;
+    see = saved.see === true; tell = saved.tell === true;
   } catch { turns = []; }
 }
 function save() {
   if (!who) return;
   try {
-    const keep = turns.filter((t) => t.role === 'user' || t.state !== 'stream').slice(-40)
+    // 화면에서 찾은 것(local)에는 내 메모가 들어 있을 수 있어 남기지 않는다.
+    const keep = turns.filter((t) => t.role === 'user' || (t.role === 'assistant' && t.state !== 'stream')).slice(-40)
       .map((t) => ({ role: t.role, text: String(t.text || '').slice(0, 4000), state: t.state || 'ok', code: t.code || '', q: t.q || '' }));
-    sessionStorage.setItem(KEY, JSON.stringify({ who, see, turns: keep }));
+    sessionStorage.setItem(KEY, JSON.stringify({ who, see, tell, turns: keep }));
   } catch { /* 저장소가 막혀도 이번 화면의 대화는 그대로다 */ }
 }
 
-const noteText = () => (engine === false ? T('ak_off') : T(allow && see ? 'ak_note' : 'ak_noteOnly'));
-const syncButtons = () => { const was = document.activeElement === stopBtn; sendBtn.disabled = busy; stopBtn.hidden = !busy; if (was && !busy) Reach.put(toWrite()); inp.readOnly = false; seeBtn.hidden = !allow; seeBtn.setAttribute('aria-pressed', String(see)); };
-const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(160, inp.scrollHeight || 44) + 'px'; };
+// 쓰기 전에 알린다: 찾기는 AI 가 아니고, 설명하거나 써 주는 답은 AI 가 하며 틀릴 수 있다. 함께 보내기를 켜면 무엇이 가는지도 적는다.
+const noteText = () => (!Store.nick ? T('limo_noteGuest') : engine === false ? T('ak_noteOff') : [T(allow && see || tell ? 'ak_note' : 'ak_noteOnly'), allow && see && T('ak_seeSay'), tell && T('ak_tasteSay')].filter(Boolean).join(' '));
+const syncButtons = () => { const was = document.activeElement === stopBtn; sendBtn.disabled = busy; stopBtn.hidden = !busy; if (was && !busy) Reach.put(toWrite()); inp.readOnly = false; box.querySelector('#askWith').hidden = !(Store.nick && engine === true && inp.value.trim()); seeBtn.hidden = !allow; seeBtn.setAttribute('aria-pressed', String(see)); tasteBtn.setAttribute('aria-pressed', String(tell)); };
+const grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(160, inp.scrollHeight || 44) + 'px'; box.querySelector('#askWith').hidden = !(Store.nick && engine === true && inp.value.trim()); };
 
 function myTree() {
   try {
@@ -199,6 +210,13 @@ function nameAsk(t) {
   const now = TreePage.now, said = openNote(now).slice(0, 160);
   return [T('ak_nameAsk'), T('ak_nameFacts', { name: String(t.name || '').slice(0, 64), n: (t.moments && t.moments.length) || 0 }), said && T('ak_nameNow', { note: said })].filter(Boolean).join('\n').slice(0, 500);
 }
+// 취향 카드: 회원이 이 창에서 켠 때만. 고른 사람 · 분야 · 느낌의 이름과 말투뿐이고, 메모와 순간은 없다. '이건 잊어 줘' 한 것은 Taste.keys 가 이미 뺐다.
+function tasteCard() {
+  if (!tell || !Store.nick) return {};
+  const keys = Taste.keys(), some = (c) => keys.filter((k) => k[0] === c).slice(0, 8).map(Taste.name).filter(Boolean), tone = account.tasteNow()?.tone;
+  const card = { people: some('p'), fields: some('f'), feels: some('m'), ...(tone ? { tone } : {}) };
+  return card.people.length + card.fields.length + card.feels.length || tone ? { taste: card } : {};
+}
 // 나만 보는 메모는 질문에 넣지 않는다(디자인과 같음).
 const history = () => turns.filter((t) => t.role === 'user' || (t.role === 'assistant' && t.state === 'ok' && t.text))
   .slice(-10).map((t) => ({ role: t.role, content: String(t.text).slice(0, 1000) }));
@@ -209,6 +227,7 @@ const msgOf = (code) => ({
 }[code] || T('ak_fail'));
 
 function bubble(t, i) {
+  if (t.role === 'local') return t.node;
   if (t.role === 'user') {
     const w = document.createElement('div'); w.className = 'akTurn user';
     const p = document.createElement('p'); p.textContent = t.text; w.append(p);
@@ -227,7 +246,10 @@ function bubble(t, i) {
     const acts = document.createElement('div'); acts.className = 'akActs';
     const again = document.createElement('button'); again.type = 'button'; again.className = 'akAgain'; again.textContent = T('ak_again');
     again.onclick = () => retry(t);
-    acts.append(again); e.append(acts); w.append(e);
+    acts.append(again);
+    // AI 를 쓸 수 없어도 순간 찾기는 된다.
+    if (t.code === 'off' && t.kind !== 'name' && t.q) { const b = document.createElement('button'); b.type = 'button'; b.textContent = T('ak_findInstead'); b.onclick = () => { inp.value = ''; grow(); void Limo51.look(t.q); }; acts.append(b); }
+    e.append(acts); w.append(e);
     return w;
   }
   const b = document.createElement('div'); b.className = 'akText';
@@ -278,23 +300,47 @@ function readyCard() {
 // #3063 묶음 3: 다시 그려도 초점은 그 자리에. 대화 칸은 스스로 읽지 않고(aria-live=off), 답 · 까닭은 끝났을 때 Reach.say 로 한 번만 읽는다.
 const toWrite = () => (Reach.quiet() ? closeBtn : inp);
 const renderLog = () => Reach.hold(log, drawLog, toWrite);
+function paintHead() {
+  const deep = !front && turns.length > 0, small = size === 'small';
+  homeBtn.querySelector('img').src = Brand.src(Brand.now); homeBtn.querySelector('img').hidden = !deep; homeBtn.querySelector('b').textContent = T(deep ? 'ak_home' : 'ak_title');
+  homeBtn.dataset.deep = String(deep); homeBtn.disabled = !deep; homeBtn.ariaLabel = deep ? T('ak_home') : T('ak_title');
+  newBtn.hidden = !deep; bigBtn.innerHTML = ic(small ? 'out' : 'grow'); bigBtn.title = bigBtn.ariaLabel = T(small ? 'ak_big' : 'ak_small');
+  bigBtn.setAttribute('aria-pressed', String(!small)); sideBtn.hidden = small || !globalThis.Limo51?.canSide();
+}
 const lastText = () => [...log.querySelectorAll('.akTurn.assistant')].at(-1)?.querySelector('.akText')?.textContent || '';
+// 첫 화면. 아직 받는 중이거나 받지 못했으면 그렇게 말한다. 적는 칸은 그때도 쓸 수 있다.
+function drawFront() {
+  if (hub) {
+    const chip = document.createElement('button'); chip.type = 'button'; chip.className = 'akChip'; chip.dataset.chip = 'name'; chip.textContent = T('ak_name');
+    chip.onclick = () => { const t = myTree(); if (t) { ready = { text: nameAsk(t), tree: { key: t.key, name: t.name } }; renderLog(); log.querySelector('.akYes').focus({ preventScroll: true }); } };
+    const node = hub.front({ resume: turns.length ? () => goTalk() : null, chips: engine === true && myTree() ? [chip] : [] });
+    if (ready) node.querySelector('.hbHere').after(readyCard());
+    log.replaceChildren(node); log.scrollTop = 0; return;
+  }
+  const hi = document.createElement('div'); hi.className = 'akHi';
+  const p = document.createElement('p'); p.textContent = T(hubBad ? 'hb_loadFail' : 'loadingDots'); hi.append(p);
+  if (hubBad) { const b = document.createElement('button'); b.type = 'button'; b.className = 'akChip'; b.textContent = T('loadFailedRetry'); b.onclick = () => { hubBad = false; renderLog(); void loadHub(); }; hi.append(b); }
+  log.replaceChildren(hi);
+}
+function loadHub() {
+  hubJob ??= import('/v51/hub.js').then(async (m) => { await m.ready; hub = m; hubBad = false; }, () => { hubJob = null; hubBad = true; }).then(() => { if (on && front) renderLog(); });
+  return hubJob;
+}
+const goFront = () => { front = true; ready = null; renderLog(); syncButtons(); paintHead(); };
+const goTalk = () => { front = false; renderLog(); syncButtons(); paintHead(); };
+// 화면 안에서 찾은 답 하나. 돌려준 칸에 결과를 채운다. AI 에게 보내는 앞 대화에도, 이 탭의 저장에도 넣지 않는다.
+// kind 가 같은 앞의 것은 뺀다(찾기는 마지막 것만 남긴다).
+function place(q, kind = '') {
+  if (kind) turns = turns.filter((t) => t.kind !== kind || t.role !== 'local');
+  const node = document.createElement('div'); node.className = 'akLocal'; if (kind) node.dataset.kind = kind;
+  if (q) { const me = document.createElement('p'); me.className = 'lmMe'; me.textContent = q; node.append(me); }
+  turns.push({ role: 'local', kind, node }); goTalk();
+  (node.firstChild || node).scrollIntoView({ block: 'start' });
+  return node;
+}
 function drawLog() {
   nodes = new Map();
-  if (!turns.length) {
-    const hi = document.createElement('div'); hi.className = 'akHi';
-    const b = document.createElement('b'); b.textContent = T('ak_hi');
-    const p = document.createElement('p'); p.textContent = engine === false ? T('ak_off') : T('ak_hiOn');
-    hi.append(b, p);
-    if (myTree()) {
-      const chips = document.createElement('div'); chips.className = 'akChips';
-      const chip = document.createElement('button'); chip.type = 'button'; chip.className = 'akChip'; chip.dataset.chip = 'name'; chip.textContent = T('ak_name');
-      chip.onclick = () => { const t = myTree(); if (t) { ready = { text: nameAsk(t), tree: { key: t.key, name: t.name } }; renderLog(); log.querySelector('.akYes').focus({ preventScroll: true }); } };
-      chips.append(chip); hi.append(ready ? readyCard() : chips);
-    }
-    log.replaceChildren(hi);
-    return;
-  }
+  if (front || !turns.length) { front = true; drawFront(); return; }
   log.replaceChildren(...turns.map((t, i) => bubble(t, i)));
   low();
 }
@@ -319,6 +365,7 @@ async function checkStatus(force = false) {
 }
 
 function pushError(q, code, kind = '', tree = null) {
+  front = false; paintHead();
   turns.push({ role: 'assistant', state: 'error', code, text: '', q, kind, tree });
   save(); renderLog(); low(); if (on) Reach.say(msgOf(code));
 }
@@ -352,7 +399,7 @@ async function send(raw, kind = '', tree = null) {
   // 화면 문맥과 함께 보낼 때는 서버가 확인값을 붙인 문답만 이어 보낸다(화면이 바뀌면 새로 시작한다).
   const stamp = wire ? JSON.stringify(wire) : '', kept = wire && signed && signed.stamp === stamp ? signed : null;
   const hist = wire ? (kept ? kept.history : []) : history();
-  inp.value = ''; grow();
+  inp.value = ''; grow(); front = false; paintHead();
   turns.push({ role: 'user', text: q });
   const at = turns.push({ role: 'assistant', state: 'stream', text: '', q, kind, tree }) - 1;
   renderLog(); syncButtons();
@@ -362,7 +409,7 @@ async function send(raw, kind = '', tree = null) {
   let out = null;
   try {
     out = await streamAiAssist({
-      payload: { question: q.slice(0, 500), history: hist, locale: (globalThis.Lang && Lang.now) || 'ko', ...(wire || {}), ...(kept ? { history_proof: kept.proof } : {}) },
+      payload: { question: q.slice(0, 500), history: hist, locale: (globalThis.Lang && Lang.now) || 'ko', ...(wire || {}), ...tasteCard(), ...(kept ? { history_proof: kept.proof } : {}) },
       signal: c.signal,
       ask: true,
       onText: (frag) => {
@@ -454,30 +501,47 @@ async function undoName(o) {
 }
 
 // ---------- 여닫기 ----------
-const press = () => { aiGo.setAttribute('aria-expanded', String(on)); try { if (on) document.documentElement.dataset.ask = '1'; else delete document.documentElement.dataset.ask; } catch { /* 무시 */ } globalThis.Limo51?.asked(on); };
-function openAsk() {
-  if (on) return;
-  if (!Store.nick) { LT.login(); return; }   // 손님은 로그인 창
+const press = () => { aiGo.setAttribute('aria-expanded', String(on && size === 'big')); try { if (on) document.documentElement.dataset.ask = size; else delete document.documentElement.dataset.ask; } catch { /* 무시 */ } };
+const narrow = () => innerWidth <= 760;
+// how: 'small' 은 구석의 친구, 'big' 은 머리줄의 [AI]. 이미 열려 있으면 크기만 바꾼다. 손님도 연다(찾기와 첫 화면은 로그인 없이 된다).
+function openAsk(how = 'big') {
+  const next = how === 'small' ? 'small' : 'big';
+  if (on) { if (size !== next) resize(next); return; }
   if (stale) { location.reload(); return; }  // 앞사람의 화면이 남아 있다 — 지금 회원으로 새로 읽는다
-  const home = Reach.mark(() => aiGo), narrow = () => innerWidth <= 760;
-  on = true; box.hidden = false; press(); ready = null;
-  renderLog(); note.textContent = noteText(); syncButtons();
+  const home = Reach.mark(() => document.getElementById('limoBall'), () => aiGo, () => document.getElementById('brandToggle')), nick = Store.nick || '';
+  if (owner !== null && owner !== nick) wipe();
+  owner = nick; size = next; on = true; box.hidden = false; press(); ready = null; front = !busy;
+  void loadHub();
+  renderLog(); note.textContent = noteText(); syncButtons(); paintHead(); globalThis.Limo51?.seat(true);
   // #3063 묶음 3: 휴대폰은 화면을 덮는 창이라 초점을 가두고, 넓은 화면은 [AI] 자리의 차례에 끼운다. 휴대폰에서는 자판이 저절로 올라오지 않게 닫기 단추에 둔다.
   Reach.cover(box, home, { first: toWrite(), when: narrow });
   // 늦게 돌아도 사용자가 이미 다른 곳으로 옮긴 초점(창 밖으로 나간 초점)을 도로 잡지 않는다 — 초점이 아예 없을 때만 둔다.
   setTimeout(() => { if (on && (!document.activeElement || document.activeElement === document.body)) Reach.put(toWrite()); }, 0);
+  if (!nick) return;      // 손님은 도우미 길을 부르지 않는다
   void confirmWho();
-  void checkStatus(true).then(() => { if (on && !turns.length) renderLog(); note.textContent = noteText(); });
+  void checkStatus(true).then(() => { if (on && front) renderLog(); note.textContent = noteText(); syncButtons(); });
 }
+function resize(next) { size = next; press(); paintHead(); globalThis.Limo51?.seat(true); }
 function closeAsk() {
   if (!on) return;
-  on = false; box.hidden = true; press();
+  on = false; box.hidden = true; press(); globalThis.Limo51?.unseat();
   Reach.uncover(box);
 }
-const toggleAsk = () => (on ? closeAsk() : openAsk());
+const toggleAsk = () => (on && size === 'big' ? closeAsk() : openAsk('big'));
+// 이 창을 연 사람이 바뀌었으면(로그인 · 나가기) 비운다. limo.js 가 화면이 바뀔 때마다 부른다.
+function checkOwner() { if (owner !== null && owner !== (Store.nick || '')) { wipe(); if (on) { note.textContent = noteText(); renderLog(); paintHead(); } } }
 
-form.onsubmit = (e) => { e.preventDefault(); if (busy) return; send(inp.value); };
-inp.oninput = grow;
+// 적은 말의 갈 곳. 읽고 써야 하는 부탁만 AI 로 간다. 헷갈리면 먼저 찾고 [AI에게 물어보기]를 함께 둔다.
+function route(v) {
+  const kind = kindOf(v, Lang.now);
+  if (kind === 'write') { void send(v); return; }
+  inp.value = ''; grow();
+  if (hub?.wants(v)) return;
+  void Limo51.look(v, { ask: kind === 'both' });
+}
+
+form.onsubmit = (e) => { e.preventDefault(); const v = inp.value.trim(); if (busy || !v) return; route(v); };
+inp.oninput = grow;      // 적기 시작하면 함께 보낼 것이 나온다(보내기 전에 고른다)
 inp.addEventListener('compositionstart', () => { composing = true; });
 inp.addEventListener('compositionend', () => { composing = false; });
 inp.addEventListener('keydown', (e) => {
@@ -491,9 +555,13 @@ inp.addEventListener('keydown', (e) => {
     form.requestSubmit();
   }
 });
-newBtn.onclick = () => { if (busy) return; turns = []; ready = null; signed = null; save(); renderLog(); grow(); if (innerWidth > 760) inp.focus({ preventScroll: true }); };
+newBtn.onclick = () => { if (busy) return; front = true; turns = []; ready = null; signed = null; save(); renderLog(); paintHead(); grow(); if (innerWidth > 760) inp.focus({ preventScroll: true }); };
 closeBtn.onclick = closeAsk;
 aiGo.onclick = toggleAsk;
+homeBtn.onclick = () => { goFront(); Reach.put(toWrite()); };
+bigBtn.onclick = () => resize(size === 'small' ? 'big' : 'small');
+sideBtn.onclick = () => Limo51.flip();
+tasteBtn.onclick = () => { tell = !tell; save(); syncButtons(); note.textContent = noteText(); };
 seeBtn.onclick = () => { see = !see; signed = null; save(); syncButtons(); note.textContent = noteText(); };
 
 // ---------- 나가기 · 회원 바뀜 ----------
@@ -520,7 +588,9 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   const t = e.target;
   if (t === inp) return;   // 입력 칸 안 Escape 는 위에서 닫는다
-  if (on) { e.stopPropagation(); e.stopImmediatePropagation(); closeAsk(); }
+  if (e.isComposing || e.keyCode === 229) return;
+  if (!narrow() && !box.contains(t) && t !== document.body) return;      // 넓은 화면에서는 뒤 화면의 Esc 를 빼앗지 않는다
+  if (on) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); closeAsk(); }
 }, true);
 
 // 좁은 화면에서 휴대폰 자판이 올라오면 보이는 높이에 맞춰 입력 칸이 화면 안에 남게 한다.
@@ -539,6 +609,8 @@ fitView();
 try { if (sessionStorage.getItem(KEY)) void Store.ready().then(confirmWho); } catch { /* 무시 */ }
 
 // 여는 함수 하나 — 머리줄의 [AI]와 바깥에서 이 이름을 부른다.
-function openAskFromMenu() { openAsk(); }
-globalThis.openAsk = openAskFromMenu;
-globalThis.Ask51 = { open: openAsk, close: closeAsk, toggle: toggleAsk, send, confirm: confirmWho, get on() { return on; }, get stale() { return stale; } };
+globalThis.openAsk = () => openAsk('big');
+globalThis.Ask51 = { open: openAsk, close: closeAsk, toggle: toggleAsk, resize, send, place, front: goFront, confirm: confirmWho, owner: checkOwner, holds: (n) => turns.some((t) => t.role === 'local' && t.node.contains(n)), get on() { return on; }, get size() { return size; }, get stale() { return stale; }, get engine() { return engine === true; } };
+new MutationObserver(() => { paintHead(); if (on && front) renderLog(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-brand'] });
+// 손님이 고르던 것은 로그인하고 돌아오면 이어진다(hub.js 의 later). 새로 고친 화면에서 한 번만.
+try { if (sessionStorage.getItem('lt5.hubPlan')) void Store.ready().then(async () => { if (!Store.nick) return; openAsk('big'); await loadHub(); hub?.resume(); }); } catch { /* 무시 */ }
