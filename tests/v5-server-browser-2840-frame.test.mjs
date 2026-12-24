@@ -1,7 +1,7 @@
 // #3213 5.1 의 머리줄 · 휴대폰 아래 메뉴 · 함께 쓰는 것이 확정 디자인(v7.12)과 같은지 본다. 크기와 글은 디자인 실행본을 같은 화면에서 잰 값이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startV5Server, SITE, VIDEO, REQUIRE, page, device, auditHitOwners, tooSmall } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, VIDEO, REQUIRE, page, device, auditHitOwners } from './helpers/v5-server-2840.mjs';
 import { skip, launchBrowser } from './helpers/v5-server-2840-browser.mjs';
 
 const OPT = { skip: REQUIRE ? false : skip, timeout: 120000 };
@@ -30,8 +30,8 @@ test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 �
       const look = await p.evaluate(() => { const s = (q, k) => getComputedStyle(document.querySelector(q))[k], a = document.querySelector('#homeTop .logo>a'); return { logo: a.getClientRects().length ? a.textContent + ' ' + s('#homeTop .logo>a', 'fontSize') : '', menu: s('#menu button', 'fontSize'), old: document.querySelectorAll('#homeTop .verSwitch,#homeTop [data-to41]').length, me: [document.querySelectorAll('#meGo svg').length, document.querySelectorAll('#meGo img').length], tight: document.getElementById('homeTop').dataset.tight || '' }; });
       assert.deepEqual(look, { logo: phone ? 'LoveTree 22px' : width === 768 ? '' : 'LoveTree 26px', menu: phone ? '12px' : '16px', old: 0, me: [1, 0], tight: '' }, tag + ': 글자 로고 · 메뉴 글자 · 판 고르기 없음 · 사람 그림');
       for (const within of ['#homeTop', '#menu']) {
-        const a = await p.evaluate(auditHitOwners, { within }), small = tooSmall(a);
-        if (a.misses.length + small.length + a.overlaps.length || a.overflowX > 0) fails.push([tag, within, a.misses, small, a.overlaps, a.overflowX]);
+        const a = await p.evaluate(auditHitOwners, { within });
+        if (a.misses.length + a.small.length + a.overlaps.length || a.overflowX > 0) fails.push([tag, within, a.misses, a.small, a.overlaps, a.overflowX]);
         const over = await p.evaluate((w) => { const b = document.querySelector(w); return b.scrollWidth - b.clientWidth; }, within);
         if (over > 0) fails.push([tag, within, '넘침', over]);
       }
@@ -61,7 +61,7 @@ test('#3213 01-2 예전 판: 손님은 대문 맨 끝 줄, 회원은 내 메뉴�
   // 손님: 대문 맨 끝 줄에 글 하나
   await guest.go('/v51/'); await ready(guest.p, '');
   const old = guest.p.locator('#door #styles footer [data-to41]');
-  assert.equal(await old.count(), 1); await old.scrollIntoViewIfNeeded();
+  assert.equal(await old.count(), 1); assert.equal(await guest.p.locator('#door #styles .verSwitch').count(), 0, '글 하나뿐이다'); await old.scrollIntoViewIfNeeded();
   assert.deepEqual(await old.evaluate((e) => [e.textContent, e.getAttribute('aria-label'), e.getBoundingClientRect().height >= 44, e.closest('footer').scrollWidth <= e.closest('footer').clientWidth]), ['러브트리 4.1', '러브트리 4.1 화면으로 가기', true, true]);
   assert.deepEqual(await leave(guest.p, () => old.click()), ['/v41/?lang=ko', '41']);
   // 손님이 보던 공개 트리는 4.1 의 방문 책으로 이어진다
