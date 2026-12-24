@@ -892,8 +892,10 @@ test('#3094 크롬·엣지·파이어폭스 파일을 묶음으로 나누고, �
   }
   const a = (href, title) => `<DT><A HREF="${href}" ADD_DATE="1764600000">${title}</A>\n`;
   const mixed = Bring.readBookmarks(fileOf(a('https://www.tiktok.com/@x/video/7300000000000000001', '틱톡') + a('https://example.com/secret', '다른 곳') + a('https://youtu.be/BRINGv00001', '하나') + a('https://www.youtube.com/watch?v=BRINGv00001', '또 하나')), { now: NOW });
-  assert.deepEqual([mixed.rows.length, mixed.tiktok, mixed.same], [1, 1, 1]);
-  assert.equal(/example\.com|tiktok/.test(JSON.stringify(mixed.rows)), false, '유튜브가 아닌 주소는 읽은 자리에서 버린다');
+  // #791: 틱톡도 담을 줄로 남는다. 영상 번호는 19자리 글자 그대로다.
+  assert.deepEqual([mixed.rows.length, mixed.tiktok, mixed.same], [2, 1, 1]);
+  assert.deepEqual([mixed.rows[0].tik.videoId, mixed.rows[0].video.url, mixed.rows[1].id], ['7300000000000000001', 'https://www.tiktok.com/@x/video/7300000000000000001', 'BRINGv00001']);
+  assert.equal(/example\.com/.test(JSON.stringify(mixed.rows)), false, '담을 수 없는 주소는 읽은 자리에서 버린다');
   assert.equal(Bring.readBookmarks('<html></html>').reason, 'not');
 });
 

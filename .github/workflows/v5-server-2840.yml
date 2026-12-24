@@ -30,6 +30,7 @@ on:
       - 'public/v41/trash-records.mjs'
       - 'public/v41/tree-open-view.mjs'
       - 'public/v41/video-auto-tags.mjs'
+      - 'public/v41/video-title.mjs'
       - 'public/v41/youtube-id.js'
       - 'public/v41/youtube-id.mjs'
       - 'server/**'
@@ -68,6 +69,7 @@ on:
       - 'tests/v5-server-browser-2840-words.test.mjs'
       - 'tests/v5-server-browser-2840-trees46.test.mjs'
       - 'tests/v5-server-browser-2840-tiktok.test.mjs'
+      - 'tests/v5-server-browser-2840-tiktok-add.test.mjs'
       - 'tests/helpers/tiktok-fake-791.mjs'
       - 'tests/helpers/v5-server-2840.mjs'
       - 'tests/helpers/v5-server-2840-browser.mjs'
@@ -124,7 +126,7 @@ jobs:
           LT_2840_REQUIRE: '1'
         run: |
           start=$(date +%s)
-          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840.test.mjs tests/v5-server-browser-2840-trees46.test.mjs
+          node --test --test-timeout=240000 --test-concurrency=1 tests/v5-server-browser-2840.test.mjs tests/v5-server-browser-2840-trees46.test.mjs tests/v5-server-browser-2840-tiktok-add.test.mjs
           echo "러브트리 5 서버 연결 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
   v5-server-2840-b:

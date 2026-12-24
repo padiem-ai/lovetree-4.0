@@ -96,6 +96,15 @@ test('#791 북마크: 틱톡도 하나씩 차례로 물어 담고, 횟수에 걸
   assert.match(await bringText(p), /틱톡 모음/); assert.deepEqual(d.errors, []);
 });
 
+test('#791 둘러보기와 러비 화면: 틱톡만 있는 트리도 빠지지 않고 유튜브 그림 주소로 깨지지 않는다', SKIP(60000), async (t) => {
+  const moments = [1, 2].map((n, i) => row('tk-' + n + '-000001', i ? 'tk-1-000001' : null, { url: ttUrl(TT(n)), platform: 'tiktok', videoId: TT(n), mediaMetadata: { title: '틱톡 ' + n, vertical: true, thumbnail: THUMB + n + '.jpg' } }));
+  const { server, browser, d, p } = await open(t, 1366, [{ id: 'tik-tree-01', subject: '틱톡', title: '틱톡만 있는 트리', openView: 'book', coverMomentId: 'tk-1-000001', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments }]);
+  await server.publish({ treeId: 'tik-tree-01' }); const bad = []; p.on('request', (r) => { if (/ytimg\.com\/vi\/(n0|undefined|\/)/.test(r.url())) bad.push(r.url()); });
+  await up(d, '/v51/space'); const got = await p.evaluate(async () => { await Safe.ready(); const r = await Pool.shares({ sort: 'latest' }); return r.rows.map((x) => [x.name, x.moments[0].kind, x.moments[0].poster]); }); assert.deepEqual(got, [['틱톡만 있는 트리', 'tiktok', THUMB + '1.jpg']]);
+  await up(d, '/v51/trees'); await p.getByText('틱톡만 있는 트리').first().waitFor({ timeout: 15000 }); const e = await device(browser, server.origin, { width: 390, as: 'subject-b' }); await installTikTokFake(e.ctx, PNG); await up(e, '/v51/lovee?n=tester_a'); await until(e.p, (u) => [...document.querySelectorAll('#loveePage img')].some((i) => i.src.startsWith(u)), THUMB);
+  assert.deepEqual([bad, d.tt.length, d.errors, e.errors], [[], 0, [], []]);
+});
+
 test('#791 그림: 끊긴 것만 하나씩 다시 묻고, 못 받으면 대신할 그림을 두며, 카드 구석에 작은 표시가 있다', SKIP(60000), async (t) => {
   const moments = [1, 2].map((n, i) => row('tk-' + n + '-000001', i ? 'tk-1-000001' : null, { url: ttUrl(TT(n)), platform: 'tiktok', videoId: TT(n), mediaMetadata: { title: '틱톡 ' + n, vertical: true, thumbnail: THUMB + 'old-' + n + '.jpg' } }));
   const { d, p } = await open(t, 1366, [{ id: 'tik-tree-01', subject: '틱톡', title: '틱톡 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: stamp, updatedAt: stamp, moments }]);

@@ -41,6 +41,10 @@ const Pool=(()=>{
  }
  function tree(c){
    const cover=c?.cover||{},id=VIDEO.test(cover.videoId||'')?cover.videoId:vid(cover.url)||vid((c?.previews?.board?.moments||[])[0]?.url)||(c?.previews?.board?.moments||[]).map(m=>m?.videoId).find(v=>VIDEO.test(v||''))||'';
+   // #791 유튜브가 하나도 없고 표지가 틱톡인 트리도 목록에서 빠지지 않게 한다.
+   const tik=id?null:TikTok51.parse(cover.url)||(c?.previews?.board?.moments||[]).map(m=>TikTok51.parse(m?.url)).find(Boolean)||(/^https:\/\/[^/]*tiktokcdn/.test(cover.thumbnailUrl||'')?{kind:'tiktok',url:''}:null);
+   if(tik&&SHARE.test(c?.shareId||''))return {key:c.shareId,name:cut(c.title||c.subject,64)||T('lovetree'),subject:cut(c.subject,64),who:c.owner?.handle||'',characterId:'wave',count:count(c.momentCount),week:count(c.stats?.weeklyFavorites),at:Date.parse(c.lastActivityAt||'')||0,
+     brief:true,moments:[{...moment({id:cover.momentId||c.entryMomentId||'',kind:'tiktok',url:tik.url,thumbnail:cover.thumbnailUrl,title:cover.title}),videoId:tik.videoId||'',vertical:true}]};
    if(!SHARE.test(c?.shareId||'')||!id)return null;
    return {key:c.shareId,name:cut(c.title||c.subject,64)||T('lovetree'),subject:cut(c.subject,64),who:c.owner?.handle||'',characterId:'wave',count:count(c.momentCount),week:count(c.stats?.weeklyFavorites),at:Date.parse(c.lastActivityAt||'')||0,
      brief:true,moments:[{...moment({id:cover.momentId||c.entryMomentId||'',videoId:id,title:cover.title}),whole:true}]}
