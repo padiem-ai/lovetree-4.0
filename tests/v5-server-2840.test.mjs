@@ -2091,5 +2091,5 @@ test('#3115 느낌과 제목: 5·5.1 느낌을 4.1 감정으로 옮기고, 4.1 �
   assert.equal(tree.moments.find((m) => m.id === 'feel-new-01').title, '유튜브 영상');
   assert.equal(tree.moments.find((m) => m.id === 'feel-new-02').title, '진짜 영상 제목');
   const [afterAdd] = await a2.call('list');
-  assert.equal(afterAdd.moments.find((m) => m.momentKey === 'feel-new-01').videoTitle, '유튜브 영상', '5.1 도 한마디를 제목으로 쓰지 않는다');
+  assert.equal(afterAdd.moments.find((m) => m.momentKey === 'feel-new-01').videoTitle, '', '5.1 도 자동 제목을 영상 제목처럼 보여 주지 않는다');
 });

@@ -399,6 +399,7 @@ const ServerApi=(()=>{
  function ownTitle(m){const t=String(m.title||'').trim();return t&&!AUTO_TITLE.test(t)&&!String(m.note||'').trim().startsWith(t.replace(/(…|\.{3})$/,''))?t:''}
  // #3115: 5.1 느낌(shape)을 4.1 감정으로 옮긴다. 4.1 여섯 감정에 뜻이 분명히 같은 것만 그 말로, 나머지는 느낌 이름 그대로 적는다(4.1 은 12자까지 받는다).
  const FEEL_EMOTION={하트:'설렘',별:'즐거움',물방울:'뭉클',멋짐:'멋짐',귀여움:'귀여움'};
+ function urlTitle(url){try{const host=new URL(url).hostname.replace(/^www\./,'');if(host==='youtube.com'||host.endsWith('.youtube.com')||host==='youtu.be')return '유튜브 영상';if(host==='vimeo.com')return '비메오 영상';if(host==='tiktok.com'||host.endsWith('.tiktok.com'))return '틱톡 영상';return host?host+'에서 간직한 순간':''}catch{return ''}}
  function emotionOf(m,base,oldShape){
   const shape=typeof m?.shape==='string'?m.shape.trim():'';
   if(!shape)return base?.emotion??'';
@@ -407,7 +408,6 @@ const ServerApi=(()=>{
   const mapped=FEEL_EMOTION[shape]||shape;
   return mapped.length<=12&&!/[\u0000-\u001f]/.test(mapped)?mapped:base?.emotion??''
  }
- function urlTitle(url){try{return domain?.suggestMomentTitle?domain.suggestMomentTitle({title:'',note:'',url,mediaMetadata:null}):''}catch{return ''}}
  function syntheticId(key){let h=2166136261;for(let i=0;i<String(key).length;i++){h^=String(key).charCodeAt(i);h=Math.imul(h,16777619)}return 'n'+((h>>>0).toString(36).padStart(10,'0').slice(-10))}
  // #3115: 유튜브가 아닌 순간의 종류 — 직접 올린 사진·영상(/api/media/…), 다른 사이트 사진·영상·링크, 글만 있는 순간.
  function mediaInfoOf(m){
@@ -434,7 +434,7 @@ const ServerApi=(()=>{
   const tail={out:!!e.out,note:cut(m.note,NOTE_MOST),memo:cut(e.memo,MEMO_MOST),
    keywords:Array.isArray(m.keywords)?m.keywords.filter(x=>typeof x==='string').slice(0,12):[],
    shape:typeof e.shape==='string'&&e.shape?e.shape:'',vertical:typeof e.vertical==='boolean'?e.vertical:(m.mediaMetadata?.vertical===true||/\/shorts\//.test(m.url||'')),
-   videoTitle:cut(ownTitle(m)||m.mediaMetadata?.title||m.title,64),liked:!!e.liked,
+   videoTitle:cut(ownTitle(m)||m.mediaMetadata?.title||(AUTO_TITLE.test(String(m.title||'').trim())?'':m.title),64),liked:!!e.liked,
    // #3000 묶음 C: 쪽지 줄별 시각 · 사람 · 연도 · 담은 날
    ticks:Array.isArray(e.ticks)?e.ticks:[],...(Array.isArray(e.people)?{people:e.people}:{}),...(Number.isInteger(e.year)?{year:e.year}:{}),...(Number.isFinite(e.at)?{at:e.at}:{}),...(putOf(m,e)?{put:putOf(m,e)}:{})};
   if(!yt){
@@ -633,7 +633,7 @@ const ServerApi=(()=>{
   return answer
  }
  async function changeNow(method,p,again=true){
-  await ready();await domainReady();
+  await ready();
   if(method!=='save')await extrasReady(p.treeKey);
   const ex=extras();
   const db=SampleApi.blank();
