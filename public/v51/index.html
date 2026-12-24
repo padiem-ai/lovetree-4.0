@@ -58,6 +58,8 @@
   document.write("<script>globalThis.__ltLang={}<\/script>"+one(on)+(on==='en'?'':one('en'))+(on==='ko'?'':one('ko'))+
     "<script>(()=>{const m=globalThis.__ltLang;globalThis.LANG=m['"+on+"'];globalThis.LT_LANG_FALLBACK={en:m.en||m['"+on+"'],ko:m.ko||m['"+on+"']};try{delete globalThis.__ltLang}catch{}})()<\/script>")
 })()</script>
+<!-- #3213: 5.1 에서는 놀이판을 v51 의 것으로 쓴다(대문 등 다른 파일의 import 는 그대로 둔다) -->
+<script type="importmap">{"imports":{"/v5/limone/arcade.js":"/v51/limone/arcade.js"}}</script>
 <script src="/v5/brand.js"></script>
 
 </head>

@@ -1,19 +1,20 @@
 // #3180 놀이의 편: 놀이 여덟에서 누구와 놀지(그룹 · 멤버 · 섞어서) 먼저 고른다. 편마다 주소가 하나 있다(/v51/door?p=laugh-bts).
-//   이름표는 packs-index.mjs, 장면은 packs-data.mjs(편을 열 때만 받는다). 판을 하는 것은 놀이판(/v5/limone/arcade.js)이고 여기는 hooks 에 끼운다.
+//   이름표는 packs-index.mjs, 장면은 packs-data.mjs(편을 열 때만 받는다). 판을 하는 것은 놀이판(arcade.js)이고 여기는 hooks 에 끼운다.
 //   해 본 수와 다른 사람 결과는 서버가 센 것만 쓴다. 다섯 사람이 안 되면 서버가 주지 않고, 화면도 적지 않는다.
 //   문구가 한국어 사전에만 있어 한국어 화면에서만 나온다. 다른 말에서는 전처럼 그 놀이가 바로 열린다.
 import {PACKS,WHO} from './packs-index.mjs';
-import {hooks} from '/v5/limone/arcade.js';
-import {esc,lemon} from '/v5/limone/views/kit.js';
+import {hooks} from './arcade.js';
+import {esc} from '/v5/limone/views/kit.js';
+import {lemon} from './pals51.js';
 import {sheet} from '/v5/limone/shapes.js';
 const css=await sheet('/v51/limone/packs51.css'),GAMES=['laugh','cup','v','yeo','stop','first','past','binge'],by=new Map(PACKS.map(p=>[p.p,p]));
 document.getElementById('arcade').shadowRoot.adoptedStyleSheets.push(css);
 // 놀이마다의 레몬 친구: 그림 이름과 이름(사전 열쇠)
-const PAL={laugh:[3,'laugh','pangi'],cup:[1,'heart','rosie'],v:[4,'glasses','lime'],yeo:[2,'sleep','luna'],stop:[0,'wave','remi'],first:[1,'heart','rosie'],past:[5,'phones','moni'],binge:[2,'sleep','luna']};
+const PAL={laugh:[3,'laugh','pangi'],cup:[1,'heart','rosie'],v:[4,'glasses','lime'],yeo:[2,'sleep','luna'],stop:[0,'wave','remi'],first:[1,'heart','rosie'],past:[6,'rewind','tori'],binge:[2,'sleep','luna']};
 const ko=()=>Lang.now==='ko',has=g=>ko()&&GAMES.includes(g),who=p=>WHO[p.by],gameName=g=>Arcade.name(g);
 const titleOf=p=>p.t||who(p)?.n||'',full=p=>(titleOf(p)+' · '+gameName(p.g)).slice(0,40),kindOf=p=>p.k||(who(p)?.of?'one':who(p)?.s||'mix');
 const rule=p=>/^scene-/.test(p.p)?T('pk_rule.scene'):T(`pk_rule.${p.g}`),round8=n=>2**Math.floor(Math.log2(n));
-const size=p=>p.g==='laugh'?T('pk_scenes',Math.min(p.pool||99,p.n)):p.g==='cup'?T('pk_stages',p.n):p.g==='v'?T('pk_questions',Math.min(p.pool||99,p.n)):p.g==='past'?p.y[1]+' → '+p.y[0]:p.g==='binge'?T('pk_songs',p.n):p.g==='yeo'?T('pk_scenes',p.n):T('pk_oneVideo');
+const size=p=>p.g==='laugh'?T('pk_scenes',Math.min(p.pool||99,p.n)):p.g==='cup'?T('pk_stages',p.n):p.g==='v'?T('pk_questions',Math.min(p.pool||99,p.n)):p.g==='past'?p.y[0]+' → '+p.y[1]:p.g==='binge'?T('pk_songs',p.n):p.g==='yeo'?T('pk_scenesFew',T('fewN').split('|')[p.n]||p.n):T('pk_oneVideo');
 const mixed=a=>{const l=a.slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}return l};
 const src=(m,big)=>'https://i.ytimg.com/vi/'+String(m.id).replace(/[^\w-]/g,'')+'/'+(m.still?(big?'hq':'mq')+m.still:big?'hqdefault':'mqdefault')+'.jpg';
 const pic=(m,big=false)=>'<span class="frame'+(big?'':' flat')+'"><img src="'+src(m,big)+'" loading="lazy" draggable="false" alt=""></span>';
@@ -96,7 +97,8 @@ async function remake(from){
   open({g:p.g,base:p.p,name:from.name||T('rm_nameOf',{x:full(p)}).slice(0,40),rows:from.rows||(p.g==='cup'||p.pool?choose(p,8):rowsOf(p.p))},{start:playMade,pal:PAL[p.g],pic})
  }catch{LT.toast(T('listLoadFailed'),[T('loadFailedRetry'),()=>void remake(from)])}
 }
-hooks.tail=(after,r)=>{const base=r.pack.p||r.pack.from;if(!ko()||!by.has(base)||after.querySelector('.pkMake'))return;const b=LT.button('pkOther pkMake','+ '+T('rm_go'),()=>void remake({base,rows:r.pack.p&&!['cup'].includes(r.g.id)&&!by.get(base).pool?null:r.rows,name:r.pack.byHand?r.pack.name:''}));after.append(b)};
+hooks.canRemake=r=>ko()&&by.has(r.pack.p||r.pack.from);
+hooks.remakeFrom=r=>{const base=r.pack.p||r.pack.from;void remake({base,rows:r.pack.p&&!['cup'].includes(r.g.id)&&!by.get(base).pool?null:r.rows,name:r.pack.byHand?r.pack.name:''})};
 
 // 다른 기기에서 한 판: 장면 번호(data.rows)로 그때의 순간을 되살린다. 장면 자료가 아직 없으면 이름만 맞춘다.
 hooks.restore=play=>{
