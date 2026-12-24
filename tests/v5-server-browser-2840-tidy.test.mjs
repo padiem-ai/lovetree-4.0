@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { startV5Server, SITE, REQUIRE, device, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
+import { startV5Server, SITE, REQUIRE, device, saveTree, auditHitOwners, launchV5BrowserWithYouTubeFake } from './helpers/v5-server-2840.mjs';
 import * as d from '../src/domain.js';
 import * as tm from '../public/v41/tag-model.mjs';
 import { videoKey } from '../public/v41/same-stage.mjs';
@@ -206,4 +206,138 @@ test('#3115 정리 화면: 360·390·768·1366, 밝고 어두운 화면에서 �
   }
   await open(dev); for (let i = 0; i < 12; i += 1) { await p.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab'); assert.equal(await p.evaluate(() => document.getElementById('tdBox').contains(document.activeElement)), true); }
   assert.deepEqual(dev.errors, []);
+});
+
+// ---- #3222: 공유 창과 공개 단추(시험 시간이 넉넉한 묶음이라 여기에 둔다). 공개 안내는 나만 보기일 때만, 링크만 보내면 소개는 그대로, 공개가 가운데서 실패하면 반만 켜진 채 두지 않는다 ----
+const launchBrowser = () => launchV5BrowserWithYouTubeFake(() => chromium.launch({ headless: true }));
+const installStubs = (p) => p.evaluate(() => {
+  window.__copy = '';
+  window.__blockCopy = false;
+  window.__opened = [];
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text) => { if (window.__blockCopy) throw new Error('blocked'); window.__copy = String(text); } }
+  });
+  window.open = (url) => { window.__opened.push(String(url)); return null; };
+});
+
+const openShare = async (p) => {
+  await p.locator('#treeSend').click();
+  await p.waitForFunction(() => {
+    const d = document.getElementById('share');
+    return d.open && !d.classList.contains('busy') && document.getElementById('sharePic').src.startsWith('data:');
+  }, null, { timeout: 20000 });
+};
+const openState = (p, key) => p.evaluate(async (k) => {
+  const read = (tail) => fetch('/api/trees/' + encodeURIComponent(k) + tail).then((r) => r.json());
+  return [(await read('/visibility')).visibility, (await read('/discover')).discover === true];
+}, key);
+const noteShown = (p) => p.evaluate(() => !document.getElementById('shareOpenNote').hidden);
+const waitNote = (p, on) => p.waitForFunction((want) => !document.getElementById('shareOpenNote').hidden === want, on, { timeout: 8000 });
+const closeShare = async (p) => {
+  await p.locator('#share [data-shut]').click();
+  await p.waitForFunction(() => !document.getElementById('share').open, null, { timeout: 8000 });
+};
+const treeReady = (p) => p.waitForFunction(() => typeof TreePage === 'object' && !!TreePage.tree && document.documentElement.classList.contains('up'), null, { timeout: 20000 });
+const pressed = (p, on) => p.waitForFunction((want) => document.getElementById('treeOpen').getAttribute('aria-pressed') === String(want), on, { timeout: 10000 });
+
+test('#3222 공유 창 안내: 나만 보기에만 있고, 공개한 트리 · 못 읽었을 때 · 답을 기다릴 때는 없으며, 만들고 거둔 뒤에도 맞다(5.1 과 5, 390·1366)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  for (const [base, width] of [['v51', 390], ['v51', 1366], ['v5', 390]]) {
+    const dev = await device(browser, server.origin, { width });
+    const { p } = dev, at = base + ' ' + width;
+    const key = await saveTree(dev, { name: '안내 시험' });
+    await dev.go('/' + base + '/tree?t=' + encodeURIComponent(key));
+    await treeReady(p);
+    await installStubs(p);
+    const url = '**/api/trees/*/visibility';
+    // 답을 기다리는 동안과 못 읽었을 때는 말하지 않는다.
+    let release; const gate = new Promise((r) => { release = r; });
+    const slow = async (route) => { await gate; await route.fallback(); };
+    await p.route(url, slow);
+    await openShare(p);
+    assert.equal(await noteShown(p), false, at + ': 답이 오기 전');
+    release();
+    await waitNote(p, true);
+    await closeShare(p);
+    await p.unroute(url, slow);
+    const down = (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"x"}}' });
+    await p.route(url, down);
+    await openShare(p);
+    await p.waitForTimeout(300);
+    assert.equal(await noteShown(p), false, at + ': 못 읽었을 때');
+    await closeShare(p);
+    await p.unroute(url, down);
+    // 링크를 만들면 사라지고, 소개는 꺼진 그대로다.
+    await openShare(p);
+    await waitNote(p, true);
+    await p.locator('#share [data-share=link]').click();
+    await p.waitForFunction(() => !!Share.shareId && !!window.__copy, null, { timeout: 15000 });
+    assert.equal(await noteShown(p), false, at + ': 링크를 만든 뒤');
+    assert.deepEqual(await openState(p, key), ['public', false], at + ': 링크만 보내면 소개는 켜지지 않는다');
+    await closeShare(p);
+    await openShare(p);
+    await p.waitForTimeout(300);
+    assert.equal(await noteShown(p), false, at + ': 공개한 트리를 다시 열었을 때');
+    // 거두고 나만 보기로 되돌리면 다시 보인다.
+    if (base === 'v5') await p.locator('#share [data-share=more]').click();
+    await p.locator('#share [data-share=revoke]').click();
+    await p.waitForFunction(() => document.getElementById('ask').open, null, { timeout: 10000 });
+    await p.locator('#askYes').click();
+    await pressed(p, false);
+    await openShare(p);
+    await waitNote(p, true);
+    await closeShare(p);
+    assert.deepEqual(dev.errors, [], at + ': 화면 오류 0');
+    await dev.ctx.close();
+  }
+});
+
+test('#3222 [공개]는 공개와 소개를 함께 켜고, 가운데서 실패하면 반만 켜진 채 두지 않으며 성공했다고 하지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  const server = await startV5Server({ root: SITE });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 390 });
+  const { p } = dev;
+  const start = async (name) => {
+    const key = await saveTree(dev, { name });
+    await dev.go('/v51/tree?t=' + encodeURIComponent(key));
+    await treeReady(p);
+    return key;
+  };
+  const toast = (text) => p.waitForFunction((want) => document.getElementById('toast').textContent === want, text, { timeout: 10000 });
+  const first = await start('한 번에 공개');
+  await p.locator('#treeOpen').click();
+  await toast('둘러보기에 보여요');
+  assert.deepEqual(await openState(p, first), ['public', true], '둘 다 켠다');
+  assert.equal(await p.locator('#treeOpen').textContent(), '모두에게 공개');
+  const cases = [
+    ['PUT', /\/visibility$/, false], ['GET', /\/api\/shares$/, false], ['POST', /\/api\/shares$/, false],
+    ['PUT', /\/discover$/, false], ['PUT', /\/visibility$/, true], ['PUT', /\/discover$/, true]
+  ];
+  for (const [method, path, lostAnswer] of cases) {
+    const name = method + ' ' + path.source + (lostAnswer ? ' 답만 잃음' : ' 실패');
+    const key = await start(name);
+    let hits = 0;
+    const once = async (route) => {
+      const req = route.request();
+      if (req.method() !== method || !path.test(new URL(req.url()).pathname) || hits) return route.fallback();
+      hits += 1;
+      if (lostAnswer) await route.fetch();
+      return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"server_error"}}' });
+    };
+    await p.route('**/api/**', once);
+    await p.locator('#treeOpen').click();
+    // 소개까지 켜졌는데 마지막 답만 잃은 것은 다 된 것이다. 그 밖에는 나만 보기로 돌아가고 다시 하라고 한다.
+    const whole = lostAnswer && /discover/.test(path.source);
+    await toast(whole ? '둘러보기에 보여요' : '다시 시도해 주세요');
+    assert.equal(hits, 1, name);
+    assert.deepEqual(await openState(p, key), whole ? ['public', true] : ['private', false], name + ': 서버');
+    assert.deepEqual(await p.evaluate(() => [document.getElementById('treeOpen').textContent, document.getElementById('treeOpen').getAttribute('aria-pressed')]), whole ? ['모두에게 공개', 'true'] : ['나만 보기', 'false'], name + ': 화면');
+    await p.unroute('**/api/**', once);
+  }
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
+  await dev.ctx.close();
 });
