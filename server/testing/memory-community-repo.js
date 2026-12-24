@@ -685,7 +685,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    if(row.productId!==productId||row.status!=='visible')continue;
    const parent=row.parentId?comments.get(key(productId,row.parentId)):null;
    if(row.parentId&&(!parent||!['visible','deleted'].includes(parent.status)))continue;
-   const base={shareId:row.shareId,actor:row.subjectId,targetKind:row.targetKind??'tree',momentId:row.momentId??'',body:row.body,createdAt:row.createdAt,replyTo:parent?.subjectId||null};
+   const base={shareId:row.shareId,actor:row.subjectId,targetKind:row.targetKind??'tree',momentId:row.momentId??'',body:row.body,createdAt:row.createdAt,replyTo:parent?.subjectId||null,commentId:row.id};
    await push({...base,kind:'comment'});
    if(parent&&!parent.parentId)await push({...base,kind:'reply'});
   }
@@ -716,11 +716,11 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   const lines=new Map();
   for(const event of events){
    const id=newsLineId(event);
-   const line=lines.get(id)??{id,day:seoulDay(event.createdAt),kind:event.kind,targetKind:event.targetKind,shareId:event.shareId,treeId:event.treeId,momentId:event.momentId||'',count:0,aiCount:0,lastAt:event.createdAt,lastBody:null,actorSubjectIds:new Set()};
+   const line=lines.get(id)??{id,day:seoulDay(event.createdAt),kind:event.kind,targetKind:event.targetKind,shareId:event.shareId,treeId:event.treeId,momentId:event.momentId||'',count:0,aiCount:0,lastAt:event.createdAt,lastBody:null,commentId:'',actorSubjectIds:new Set()};
    line.actorSubjectIds.add(event.actor);
    line.count+=1;
    if(event.isAi)line.aiCount+=1;
-   if(String(event.createdAt)>=String(line.lastAt)){line.lastAt=event.createdAt;if(event.kind==='comment'||event.kind==='reply')line.lastBody=event.body;}
+   if(String(event.createdAt)>=String(line.lastAt)){line.lastAt=event.createdAt;if(event.kind==='comment'||event.kind==='reply'){line.lastBody=event.body;line.commentId=event.commentId||'';}}
    lines.set(id,line);
   }
   return [...lines.values()]

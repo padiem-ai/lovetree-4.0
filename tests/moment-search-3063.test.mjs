@@ -217,7 +217,14 @@ test('#3063 공개 순간 찾기는 한마디·영상 제목·꼬리표·트리 
   const fields = await search(handle, ['창밖']);
   assert.deepEqual(titles(fields), ['고양이']);
   const phrase = await search(handle, ['무대', '웃는']);
-  assert.deepEqual(titles(phrase), ['첫 장면']);
+  assert.deepEqual(titles(phrase), ['두 번째', '첫 장면'], '일부만 맞아도 나오고');
+  assert.equal(phrase.body.items[0].title, '첫 장면', '많이 맞은 순간이 위로 온다');
+  const some = await search(handle, ['무대', '없는말']);
+  assert.deepEqual(some.body.items.map(item => item.title), ['첫 장면', '두 번째'], '한 낱말만 맞아도 나오고, 무거운 곳에서 맞은 것이 위로 온다');
+  const spaced = await search(handle, ['라이브직캠']);
+  assert.deepEqual(titles(spaced), ['첫 장면'], '띄어쓰기가 달라도 찾는다');
+  const noSpace = await search(handle, ['가수라이브직캠']);
+  assert.deepEqual(titles(noSpace), ['첫 장면'], '띄어쓰기가 달라도 찾는다');
   const photo = await search(handle, ['사진 속']);
   assert.deepEqual(photo.body.items, []);
   const again = await search(handle, ['웃는']);

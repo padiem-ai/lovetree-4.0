@@ -60,7 +60,7 @@ const News=(()=>{
    if(tab==='notice'){const box=LT.el('div','bellNotices');pop.replaceChildren(head,tabs,box);Notices.fill(box);return}
    if(list.some(n=>!n.read))head.append(LT.button('plain',T('readAll'),()=>read()));
    const rows=list.map(n=>{
-     const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide();read([n.id]);if(n.kind==='follow'){LT.lovee(n.who);return}LT.go('/tree?t='+n.treeKey,{at:n.momentKey||0});if(n.momentKey)TreePage.twinkle()});
+     const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide();read([n.id]);if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
      const t=LT.el('span');t.append(LT.el('b','',what[n.kind](n)),LT.el('small','',LT.ago(n.at)));
      const img=n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});img.alt='';b.append(img,t);return b
    });

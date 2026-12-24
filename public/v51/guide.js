@@ -14,7 +14,7 @@ const SHAPE = {
   index: [['[data-go="1"]'], ['#seeBig']], book: [['.jacket,.pbShut'], ['.pbTurn'], ['.pbPic'], ['.pbSpines button', 2]], shelf: [['.book-slot.is-selected,.obPlay'], ['#seeBig']],
   lp: [['.lpMain'], ['#seeBig']], calendar: [['.tear'], ['.untear'], ['.setLove', 1]],
   mind: [['.node'], ['.node', 2]], board: [['[data-tool=memo]', 2], ['.node', 2], ['[data-tool=paper]', 2], ['[data-tool=undo]', 2]],
-  wall: [['.node'], ['#seeBig']], statue: [['.stop'], ['#seeBig']], path: [['.roadOne'], ['.roadFeel', 1]], list: [['[data-pick]'], ['[data-add]', 1]], cells: [['.cell'], ['.cell', 2]]
+  wall: [['.node'], ['.wtOpen'], ['.wtOpen'], ['.wtOpen'], ['.node'], ['#seeBig']], statue: [['.stop'], ['#seeBig']], path: [['.roadOne'], ['.roadFeel', 1]], list: [['[data-pick]'], ['[data-add]', 1]], cells: [['.cell'], ['.cell', 2]]
 };
 // 화면마다: [짚을 곳, 할 말의 열쇠]
 const SCREEN = {

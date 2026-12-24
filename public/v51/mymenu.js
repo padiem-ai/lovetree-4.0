@@ -77,7 +77,7 @@ const Mine=(()=>{
    return [who,quick,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,'lang'),sound,press('mnLi',T('taste_edit'),()=>{shut();Taste.open()}),li(T('sentLinks'),'','sent'),typeof Safe!=='undefined'?li(T('sfBlockedTitle'),'','blocks'):null),installCard(),
      card(news,li(T('howTo'),'','use'),to41,to5),...MyData.menu(),...(typeof Me51==='object'&&Me51.menu?Me51.menu():[]),...Rights.menu(),...MyData.legal()]
   },
-  lang(){const c=card(...Lang.rows().map(b=>{b.type='button';b.className='mnLi mnPick';return b}));return [c]},
+  lang(){const c=card(...Lang.rows().map(b=>{const pick=b.onclick;b.type='button';b.className='mnLi mnPick';b.onclick=e=>{keep('lang');pick&&pick(e)};return b}));return [c]},
   blocks(){const c=card();Safe.blocked(c);return [c]},
   // #3192: 살아 있는 내 링크. 메모를 담은 것을 알아보고 여기서 바로 거둔다.
   sent(){
@@ -115,17 +115,29 @@ const Mine=(()=>{
     c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
  const NAMES={main:'myMenu',lang:'language',blocks:'sfBlockedTitle',sent:'sentLinks',notice:'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT'};
- function draw(k,from=''){
+ // #3063: 언어를 바꿔 화면을 다시 그린 뒤에도 내 메뉴를 열어 둔 채 그 자리로 돌아온다.
+ const KEEP='lt51.mine';
+ const keep=k=>{try{sessionStorage.setItem(KEEP,JSON.stringify({page:k,scroll:d.scrollTop}))}catch{}};
+ function draw(k,from='',scroll=null){
    const ext=typeof Me51==='object'?Me51:null,page=PAGES[k]||(ext&&ext.pages?ext.pages[k]:null);
    const head=el('header'),h=el('h2','',T(NAMES[k]||(ext&&ext.names?ext.names[k]:''))),x=press('mnX','',shut,T('close'));h.id='mineTitle';x.innerHTML=icon('close');
    const back=k!=='main'&&press('mnBack','‹',()=>draw(PARENT[k]||'main',k),T('goBack'));if(back)head.append(back);head.append(h,x);
-   const body=el('div','mnBody');body.append(...(page?page():[]));d.replaceChildren(head,body);d.scrollTop=0;
+   const body=el('div','mnBody');body.append(...(page?page():[]));d.replaceChildren(head,body);d.scrollTop=scroll||0;
    if(d.open)(from&&body.querySelector('[data-to='+from+']')||back||x).focus()
  }
  function open(){
    if(!Store.nick)return LT.login();
    LT.quiet();quick.hidden=false;draw('main');go.setAttribute('aria-expanded','true');if(!d.open)d.showModal()
  }
+ // 언어를 바꿔 화면이 다시 열리면, 적어 둔 자리로 내 메뉴를 다시 연다.
+ try{
+  const want=JSON.parse(sessionStorage.getItem(KEEP)||'null');
+  if(want&&want.page){sessionStorage.removeItem(KEEP);
+   // 앱이 첫 화면을 다 그린 뒤(up)에 연다 — 그 전에 열면 첫 화면 그리기가 닫아 버린다.
+   const again=()=>{if(!Store.nick||!document.documentElement.classList.contains('up'))return requestAnimationFrame(again);LT.quiet();quick.hidden=false;draw(want.page,want.from||'',want.scroll||0);go.setAttribute('aria-expanded','true');if(!d.open)d.showModal();if(want.page==='lang'){const on=d.querySelector('.mnBody button[aria-pressed=true]');on?.focus({preventScroll:true})}};
+   requestAnimationFrame(again)
+  }
+ }catch{}
  // 창을 닫으면 두 칸(#quickOut)은 숨은 채 창 안에 남는다.
  function off(){quick.hidden=true;go.setAttribute('aria-expanded','false')}
  function shut(){if(d.open)d.close();off()}

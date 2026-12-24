@@ -163,7 +163,9 @@ test('#3063 5.1 나의 공간: 머리 · 책장 · 이어 담기 · 오늘 담�
   await p.locator('#spBar .swap').first().locator('button').nth(1).click();
   assert.equal(await p.locator('#spShelf .spBook').count(), 3); assert.equal(await p.locator('#plots').isVisible(), false);
   await p.locator('.spSort button').nth(2).click();
-  assert.deepEqual(await p.locator('.spBook small').allTextContents(), ['순간 3', '순간 2', '순간 1'], '많은 순');
+  assert.deepEqual(await p.locator('.spBook small:not(.spVis)').allTextContents(), ['순간 3', '순간 2', '순간 1'], '많은 순');
+  await p.waitForFunction(() => document.querySelectorAll('.spBook .spVis').length === 3);
+  assert.deepEqual(await p.locator('.spBook .spVis').allTextContents(), ['나만 보기', '나만 보기', '나만 보기'], '내 트리마다 공개 상태 표시');
   await everySize(p, '#space', '책장');
   await p.locator('.spCount').nth(1).click(); await p.locator('#spFolk .spRow').waitFor();
   assert.equal(await p.evaluate(() => document.getElementById('spFolk').contains(document.activeElement)), true, '초점이 창 안으로');
@@ -478,6 +480,368 @@ test('#3115 유튜브가 아닌 순간 목록·릴: 공개 순간 카드와 릴�
   assert.equal(reel.broken, 0, '릴에 깨진 그림 0');
   assert.ok(reel.media >= 1, '릴 자리에 영상·글·사진이 보인다');
   await dev.ctx.close();
+});
+
+// #1846·#3115: 5.1 트리·릴 댓글에 한 단계 답글과 고치기, 고친 표시, 삭제 자리 표시·되돌리기,
+// 차단·신고 가림이 답글과 함께 움직이고, 저장 실패에는 쓰던 글이 남는다.
+test('#1846 5.1 댓글 답글·고치기·삭제 되돌리기·차단·신고 가림(트리·릴)', { ...SKIP, timeout: 180000 }, async (t) => {
+  const SHARE = 'share' + 'B'.repeat(20), MOM = 'treeb-m1', stamp = '2026-12-20T00:00:00.000Z';
+  let failRule = null;
+  const server = await startV5Server({
+    root: SITE,
+    handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' },
+    moments: [{ id: MOM, videoId: VIDEO, shareId: SHARE, treeTitle: 'tree b', title: 'note b', note: 'note b', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }],
+    fail: (path, method) => failRule && failRule(path, method) ? 500 : 0
+  });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const moment = { id: MOM, url: 'https://www.youtube.com/watch?v=' + VIDEO, title: 'note b', note: 'note b', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null };
+  assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id: 'treeb', subject: 'x', title: 'tree b', createdAt: stamp, updatedAt: stamp, coverMomentId: MOM, moments: [moment] }] }, expectedRevision: 0, clientKey: 'reply-treeb', requestHash: 'reply-h-treeb' })).status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: 'treeb', shareId: SHARE });
+  const post = async (subject, body, parentId = '', key = '') => {
+    const res = await fetch(server.origin + '/api/community/shares/' + SHARE + '/moments/' + MOM + '/comments', {
+      method: 'POST',
+      headers: { cookie: 'lt5test=' + subject, 'content-type': 'application/json', 'idempotency-key': key || ('reply-test-' + Math.random().toString(36).slice(2, 10)) },
+      body: JSON.stringify({ body, ...(parentId ? { parentId } : {}) })
+    });
+    assert.equal(res.status, 201, '댓글 ' + body);
+    return (await res.json()).comment;
+  };
+  const apiComments = async (subject, deleted = false) => {
+    const res = await fetch(server.origin + '/api/community/shares/' + SHARE + '/moments/' + MOM + '/comments' + (deleted ? '?includeDeleted=1' : ''), { headers: { cookie: 'lt5test=' + subject } });
+    return (await res.json()).comments || [];
+  };
+
+  const a = await device(browser, server.origin, { width: 1280 });
+  const { p } = a;
+  await a.go('/v51/tree?t=' + SHARE + '&m=' + MOM);
+  await p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.tree.moments.some((m) => m.momentKey === 'treeb-m1'), null, { timeout: 20000 });
+  await p.locator('#seeTalk').click();
+  await p.waitForFunction(() => document.querySelector('#sidePanel .talks') && !document.getElementById('sidePanel').innerText.includes('불러오는 중'), null, { timeout: 15000 });
+
+  // 1) 댓글을 쓰고, 답글 쓰기 실패에는 쓰던 글이 남는다.
+  await p.locator('#sayText').fill('부모 댓글');
+  await p.locator('#say button.yes').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('부모 댓글'), null, { timeout: 10000 });
+  assert.equal((await p.locator('#seeTalk').innerText()).trim(), '댓글 1');
+  const topRow = (text) => p.locator('#sidePanel .talks li.talkTop', { hasText: text });
+  let parentLi = topRow('부모 댓글');
+  assert.equal(await parentLi.locator('.talkReplyOpen').count(), 1, '부모 댓글에 답글 단추');
+  assert.equal(await parentLi.locator('.talkEdit').count(), 1, '내 댓글에 고치기 단추');
+  assert.equal(await parentLi.locator('button.plain').count(), 1, '내 댓글에 지우기 단추');
+  await parentLi.locator('.talkReplyOpen').click();
+  await p.locator('#sidePanel .talkReplyForm textarea').fill('답글 하나');
+  failRule = (path, method) => method === 'POST' && /\/comments$/.test(path);
+  await p.locator('#sidePanel .talkReplyForm button[type=submit]').click();
+  await p.waitForFunction(() => !!document.querySelector('#sidePanel .talkReplyForm .talkErr') && !document.querySelector('#sidePanel .talkReplyForm .talkErr').hidden, null, { timeout: 10000 });
+  assert.equal(await p.locator('#sidePanel .talkReplyForm textarea').inputValue(), '답글 하나', '답글 저장 실패: 쓰던 글이 남는다');
+  assert.equal(await p.locator('#sidePanel .talkReply').count(), 0, '실패한 답글은 목록에 없다');
+  failRule = null;
+  await p.locator('#sidePanel .talkReplyForm button[type=submit]').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('답글 하나'), null, { timeout: 10000 });
+  const replyRow = () => p.locator('#sidePanel .talks li.talkReply', { hasText: /답글 하나|고친 답글/ });
+  assert.equal(await replyRow().count(), 1, '답글이 한 줄로 보인다');
+  assert.equal(await replyRow().locator('.talkReplyOpen').count(), 0, '답글에는 다시 답글 단추가 없다(한 단계)');
+  assert.deepEqual(await p.locator('#sidePanel .talks li').evaluateAll((els) => els.map((e) => e.className)), ['talkTop', 'talkReply'], '부모 다음에 답글이 온다');
+  assert.equal((await p.locator('#seeTalk').innerText()).trim(), '댓글 2', '답글도 댓글 수에 든다');
+
+  // 1b) 답글 고치기 실패에는 쓰던 글이 남고, 성공하면 고쳤다고 보인다.
+  await replyRow().locator('.talkEdit').click();
+  await p.locator('#sidePanel .talkEditForm textarea').fill('고친 답글');
+  failRule = (path, method) => method === 'PATCH';
+  await p.locator('#sidePanel .talkEditForm button[type=submit]').click();
+  await p.waitForFunction(() => !!document.querySelector('#sidePanel .talkEditForm .talkErr') && !document.querySelector('#sidePanel .talkEditForm .talkErr').hidden, null, { timeout: 10000 });
+  assert.equal(await p.locator('#sidePanel .talkEditForm textarea').inputValue(), '고친 답글', '고치기 실패: 쓰던 글이 남는다');
+  assert.equal(await p.locator('#sidePanel').innerText().then((x) => x.includes('고친 답글')), false, '실패한 고치기는 목록에 반영되지 않는다');
+  failRule = null;
+  await p.locator('#sidePanel .talkEditForm button[type=submit]').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('고친 답글'), null, { timeout: 10000 });
+  assert.match(await p.locator('#sidePanel .talkReply').innerText(), /수정됨/, '고친 댓글은 고쳤다고 보인다');
+  const saved = (await apiComments('subject-a')).find((c) => c.body === '고친 답글');
+  assert.equal(saved?.edited, true, '서버에도 고친 표시가 남는다');
+  assert.equal(await p.locator('#sidePanel .talkReply').locator('.sfDots').count(), 0, '내 댓글에는 신고 단추가 없다');
+
+  // 2) 부모를 지우면 자리 표시가 남고 답글은 그대로 보인다 — 되돌리면 부모와 답글이 함께 돌아온다.
+  await topRow('부모 댓글').locator('button.plain').click();
+  await p.waitForFunction(() => document.querySelector('#sidePanel .talks')?.textContent.includes('삭제된 댓글이에요.') && !!document.querySelector('#sidePanel .community-comment-undo'), null, { timeout: 10000 });
+  assert.equal((await p.locator('#sidePanel .talks').innerText()).includes('부모 댓글'), false, '지운 부모 본문은 사라진다');
+  assert.equal((await p.locator('#sidePanel .talks').innerText()).includes('고친 답글'), true, '부모를 지워도 답글은 남는다');
+  assert.equal((await p.locator('#seeTalk').innerText()).trim(), '댓글 1', '지운 부모는 댓글 수에서 빠지고 답글은 남는다');
+  const gone = (await apiComments('subject-a', true)).find((c) => c.deleted === true);
+  assert.ok(gone, '서버에 삭제 자리 표시가 남는다');
+  await p.locator('#sidePanel .community-comment-undo button').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('부모 댓글') && document.getElementById('sidePanel').textContent.includes('고친 답글'), null, { timeout: 10000 });
+  assert.equal((await p.locator('#seeTalk').innerText()).trim(), '댓글 2', '되돌리면 부모와 답글 수가 함께 돌아온다');
+
+  // 3) 릴 댓글에도 답글·고치기·삭제 자리 표시·되돌리기가 있다.
+  await p.setViewportSize({ width: 390, height: 844 });
+  await a.go('/v51/moments');
+  await p.waitForFunction(() => !document.getElementById('moments').hidden && document.querySelectorAll('#mmGrid .mCard').length > 0, null, { timeout: 15000 });
+  await p.locator('#mmGrid .mCard').first().click();
+  await p.waitForFunction(() => !document.getElementById('reel').hidden && Reel.now && Reel.now.m && Reel.now.m.note === 'note b', null, { timeout: 15000 });
+  await p.evaluate(() => Reel.film.pause());
+  await p.locator('#rl_talk').click();
+  await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('부모 댓글') && document.getElementById('rlPanel').textContent.includes('고친 답글'), null, { timeout: 15000 });
+  const rlParent = p.locator('#rlPanel .talks li.talkTop', { hasText: '부모 댓글' });
+  await rlParent.locator('.talkReplyOpen').click();
+  await p.locator('#rlPanel .talkReplyForm textarea').fill('릴 답글');
+  await p.locator('#rlPanel .talkReplyForm button[type=submit]').click();
+  await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('릴 답글'), null, { timeout: 10000 });
+  assert.equal(await p.locator('#rlPanel .talks li.talkReply').count(), 2, '릴에도 답글이 한 줄로 붙는다');
+  const rlReply = p.locator('#rlPanel .talks li.talkReply', { hasText: '릴 답글' });
+  await rlReply.locator('.talkEdit').click();
+  await p.locator('#rlPanel .talkEditForm textarea').fill('릴 고친 답글');
+  await p.locator('#rlPanel .talkEditForm button[type=submit]').click();
+  await p.waitForFunction(() => document.getElementById('rlPanel').textContent.includes('릴 고친 답글') && document.getElementById('rlPanel').textContent.includes('수정됨'), null, { timeout: 10000 });
+  await p.locator('#rlPanel .talks li.talkTop', { hasText: '부모 댓글' }).locator('button.plain').click();
+  await p.waitForFunction(() => document.querySelector('#rlPanel .talks')?.textContent.includes('삭제된 댓글이에요.') && !!document.querySelector('#rlPanel .community-comment-undo'), null, { timeout: 10000 });
+  assert.equal((await p.locator('#rlPanel .talks').innerText()).includes('릴 고친 답글'), true, '릴에서도 부모를 지우면 답글이 남는다');
+  await p.locator('#rlPanel .community-comment-undo button').click();
+  await p.waitForFunction(() => document.getElementById('rlPanel')?.textContent.includes('부모 댓글') && document.getElementById('rlPanel').textContent.includes('릴 고친 답글'), null, { timeout: 10000 });
+
+  // 4) 신고해 가린 부모와 답글은 함께 가려지고 다시 보기로 함께 돌아온다. 차단한 사람의 댓글도 답글과 함께 정리된다.
+  const cParent = await post('subject-c', '가릴 부모', '', 'hide-parent-key-0001');
+  await post('subject-a', '함께 가릴 답글', cParent.id, 'hide-child-key-0001');
+  await post('subject-c', '차단할 댓글', '', 'block-c-key-0001');
+  const b = await device(browser, server.origin, { width: 1280, as: 'subject-b' });
+  await b.go('/v51/tree?t=' + SHARE + '&m=' + MOM);
+  await b.p.waitForFunction(() => typeof TreePage === 'object' && TreePage.tree && TreePage.now?.momentKey === 'treeb-m1', null, { timeout: 20000 });
+  await b.p.locator('#seeTalk').click();
+  await b.p.waitForFunction(() => {
+    const side = document.getElementById('sidePanel');
+    return side && side.textContent.includes('가릴 부모') && side.textContent.includes('함께 가릴 답글') && side.textContent.includes('차단할 댓글');
+  }, null, { timeout: 15000 });
+  await b.p.locator('#sidePanel .talks li', { hasText: '가릴 부모' }).locator('.sfDots').click();
+  await b.p.locator('#safe .sfRow').first().click();
+  await b.p.locator('#safe .sfWhy button', { hasText: '스팸' }).click();
+  await b.p.locator('#safe .sfGo').click();
+  await b.p.waitForFunction(() => {
+    const side = document.getElementById('sidePanel');
+    return side && !side.textContent.includes('가릴 부모') && !side.textContent.includes('함께 가릴 답글');
+  }, null, { timeout: 15000 });
+  assert.equal((await b.p.locator('#sidePanel').innerText()).includes('차단할 댓글'), true, '다른 댓글은 남는다');
+  await b.p.locator('#toast button').click();
+  await b.p.waitForFunction(() => {
+    const side = document.getElementById('sidePanel');
+    return side && side.textContent.includes('가릴 부모') && side.textContent.includes('함께 가릴 답글');
+  }, null, { timeout: 15000 });
+  await b.p.locator('#sidePanel .talks li', { hasText: '가릴 부모' }).locator('.sfDots').click();
+  await b.p.locator('#safe .sfRow.stop').click();
+  await b.p.locator('#ask .yes').click();
+  await b.p.waitForFunction(() => {
+    const side = document.getElementById('sidePanel');
+    return side && !side.textContent.includes('가릴 부모') && !side.textContent.includes('함께 가릴 답글') && !side.textContent.includes('차단할 댓글');
+  }, null, { timeout: 15000 });
+  assert.equal((await b.p.locator('#sidePanel').innerText()).includes('부모 댓글'), true, '차단하지 않은 사람의 댓글은 남는다');
+  assert.deepEqual(a.errors.concat(b.errors.filter((x) => !/40[34]|500/.test(x))), [], '화면 오류 0');
+});
+
+// #1846: 알림을 누르면 그 순간의 댓글 칸을 열고 그 댓글(답글)을 표시한다.
+test('#1846 5.1 알림을 누르면 그 댓글로 간다(답글 알림·트리 주인 댓글 알림)', { ...SKIP, timeout: 120000 }, async (t) => {
+  const SHARE = 'share' + 'D'.repeat(20), MOM = 'treed-m1', stamp = '2026-12-20T00:00:00.000Z';
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c' },
+    moments: [{ id: MOM, videoId: VIDEO, shareId: SHARE, treeTitle: 'tree d', title: 'note d', note: 'note d', startSeconds: 4, endSeconds: 12, owner: { handle: 'tester_b' } }] });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const moment = { id: MOM, url: 'https://www.youtube.com/watch?v=' + VIDEO, title: 'note d', note: 'note d', emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: null };
+  assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: 'subject-b', doc: { version: 1, prefs: {}, trees: [{ id: 'treed', subject: 'x', title: 'tree d', createdAt: stamp, updatedAt: stamp, coverMomentId: MOM, moments: [moment] }] }, expectedRevision: 0, clientKey: 'news-tree-d', requestHash: 'news-h-tree-d' })).status, 'saved');
+  await server.publish({ subjectId: 'subject-b', treeId: 'treed', shareId: SHARE });
+  const post = async (subject, body, parentId = '', key) => {
+    const res = await fetch(server.origin + '/api/community/shares/' + SHARE + '/moments/' + MOM + '/comments', {
+      method: 'POST', headers: { cookie: 'lt5test=' + subject, 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify({ body, ...(parentId ? { parentId } : {}) })
+    });
+    assert.equal(res.status, 201);
+    return (await res.json()).comment;
+  };
+  const parent = await post('subject-a', '알림 부모 댓글', '', 'news-parent-key-01');
+  await new Promise((r) => setTimeout(r, 30));
+  const reply = await post('subject-c', '알림 답글', parent.id, 'news-reply-key-001');
+
+  for (const [who, kind, expected] of [['subject-a', 'reply', reply.id], ['subject-b', 'comment', reply.id]]) {
+    const dev = await device(browser, server.origin, { width: 1280, as: who === 'subject-b' ? 'subject-b' : 'subject-a' });
+    const { p } = dev;
+    await dev.go('/v51/');
+    await p.waitForFunction(() => typeof News === 'object' && !!Store.nick, null, { timeout: 20000 });
+    await p.locator('#myhome #bell').click();
+    await p.waitForFunction(() => document.querySelectorAll('#bellPop button.news').length > 0, null, { timeout: 15000 });
+    await p.waitForFunction(() => News.list().some((n) => n.kind === 'comment' || n.kind === 'reply'), null, { timeout: 15000 });
+    const rows = await p.evaluate(() => News.list().map((n) => ({ id: n.id, kind: n.kind, commentId: n.commentId || '', treeKey: n.treeKey || '', momentKey: n.momentKey || '' })));
+    const idx = rows.findIndex((n) => n.kind === kind);
+    assert.ok(idx >= 0, who + ': ' + kind + ' 알림 줄이 있다');
+    assert.equal(rows[idx].commentId, expected, who + ': 알림 줄이 그 댓글 번호를 알린다');
+    await p.locator('#bellPop button.news').nth(idx).click();
+    await p.waitForFunction((mid) => typeof TreePage === 'object' && !!TreePage.tree && TreePage.now?.momentKey === mid, MOM, { timeout: 20000 });
+    await p.waitForFunction(() => {
+      const side = document.getElementById('sidePanel');
+      return side && !side.hidden && !!side.querySelector('.talks .talkFocus');
+    }, null, { timeout: 15000 });
+    const focus = await p.evaluate(() => {
+      const f = document.querySelector('#sidePanel .talks .talkFocus');
+      return { id: f?.dataset.commentId || '', text: f?.textContent || '', side: !document.getElementById('sidePanel').hidden, path: location.pathname };
+    });
+    assert.equal(focus.id, expected, who + ': 누른 알림의 댓글로 간다');
+    assert.ok(focus.text.includes('알림 답글'), who + ': 그 댓글이 표시된다');
+    assert.equal(focus.side, true, who + ': 댓글 칸이 열린다');
+    assert.equal(focus.path.endsWith('/v51/tree'), true, who + ': 트리 화면으로 간다');
+    await dev.ctx.close();
+  }
+});
+
+// #3063·#3115: 안전 목록(안 보기 · 차단)이 늦거나 실패해도, 차단했거나 가린 사람의 트리 · 순간 · 댓글 · 답글은 잠깐이라도 그리지 않는다.
+const SAFE_LISTS = /^\/api\/community\/me\/(viewer-hides|blocks)$/;
+const safeStage = async (t) => {
+  const rule = { wait: 0, broken: null }, stamp = '2026-12-20T00:00:00.000Z', shareOf = (c) => 'share' + c.repeat(20);
+  const server = await startV5Server({ root: SITE, handles: { 'subject-a': 'tester_a', 'subject-b': 'tester_b', 'subject-c': 'tester_c', 'subject-e': 'tester_e' },
+    delay: (path, method) => (method === 'GET' && SAFE_LISTS.test(path) ? rule.wait : 0),
+    fail: (path, method) => (method === 'GET' && rule.broken?.test(path) ? 500 : 0) });
+  const browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const plant = async (subject, id, c, title, notes) => {
+    const moments = notes.map((note, i) => ({ id: id + '-m' + (i + 1), url: 'https://www.youtube.com/watch?v=' + VIDEO, title: note, note, emotion: '', date: '2026-12-20', relation: '', links: [], createdAt: stamp, parentId: i ? id + '-m1' : null }));
+    const had = await server.workspace(subject), trees = had?.doc?.trees || [];
+    assert.equal((await server.repo.commit({ productId: 'lovetree', subjectId: subject, doc: { version: 1, prefs: {}, trees: [...trees, { id, subject: 'x', title, createdAt: stamp, updatedAt: stamp, coverMomentId: moments[0].id, moments }] }, expectedRevision: had?.revision || 0, clientKey: 'safe-' + id, requestHash: 'safe-h-' + id })).status, 'saved');
+    await server.publish({ subjectId: subject, treeId: id, shareId: shareOf(c) });
+  };
+  await plant('subject-a', 'safea', 'A', '내 트리', ['내 첫 순간']);
+  await plant('subject-b', 'safeb', 'B', '보이는 트리', ['보이는 순간', '금지 가린 순간']);
+  await plant('subject-b', 'safeh', 'H', '금지 가린 트리', ['금지 가린 트리의 순간']);
+  await plant('subject-c', 'safec', 'C', '금지 막은 트리', ['금지 막은 순간']);
+  await plant('subject-d', 'safed', 'D', '금지 이름 없는 트리', ['금지 이름 없는 순간']);
+  let n = 0;
+  const call = async (as, method, path, body) => {
+    const res = await fetch(server.origin + path, { method, headers: { cookie: 'lt5test=' + as, 'content-type': 'application/json', 'idempotency-key': 'safe-stage-key-' + String(++n).padStart(4, '0') }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert.ok(res.ok, method + ' ' + path + ' ' + res.status); return res.json().catch(() => ({}));
+  };
+  const talkPath = (c, m) => '/api/community/shares/' + shareOf(c) + '/moments/' + m + '/comments';
+  const ids = {};
+  for (const [c, m, one] of [['A', 'safea-m1', 'subject-b'], ['B', 'safeb-m1', 'subject-e']]) {      // 한 사람이 잇달아 쓰는 수에는 한도가 있어 나눈다
+    const say = async (as, body, parentId) => { const got = (await call(as, 'POST', talkPath(c, m), { body, ...(parentId ? { parentId } : {}) })).comment; await new Promise((r) => setTimeout(r, 5)); return got.id; };
+    const open = ids[c] = { parent: await say(one, '보이는 부모') };
+    await say('subject-c', '금지 막은 답글', open.parent); open.reply = await say(one, '보이는 답글', open.parent);
+    open.hidden = await say(one, '금지 가린 댓글'); await say(one, '금지 가린 댓글 아래 답글', open.hidden);
+    const cut = await say(one, '금지 삭제한 본문'); await say(one, '삭제된 댓글 아래 답글', cut); await call(one, 'DELETE', '/api/community/comments/' + cut);
+    const blocked = await say('subject-c', '금지 막은 댓글'); await say(one, '금지 막은 댓글 아래 답글', blocked);
+    const fix = await say(one, '금지 고치기 전 글'); await call(one, 'PATCH', talkPath(c, m) + '/' + fix, { body: '고친 댓글' });
+    await call('subject-a', 'PUT', '/api/community/me/viewer-hides/comment/' + open.hidden, { title: '가린 댓글', at: Date.now() });
+  }
+  await call('subject-a', 'PUT', '/api/community/me/viewer-hides/moment/safeb-m2', { title: '가린 순간', at: Date.now() });
+  await call('subject-a', 'PUT', '/api/community/me/viewer-hides/tree/' + shareOf('H'), { title: '가린 트리', at: Date.now() });
+  for (const c of ['C', 'D']) await call('subject-a', 'POST', '/api/community/shares/' + shareOf(c) + '/block');
+  // 화면이 바뀔 때마다 모양 안쪽(shadow)까지 훑어 '금지' 글이 한 번이라도 들어왔는지 적는다.
+  const watch = async (dev) => dev.ctx.addInitScript(() => {
+    globalThis.__leaks = [];
+    const deep = (root) => { let s = root.textContent || ''; for (const e of root.querySelectorAll('*')) { if (e.shadowRoot) s += deep(e.shadowRoot); for (const a of ['aria-label', 'title', 'alt', 'placeholder']) { const v = e.getAttribute(a); if (v) s += ' ' + v; } } return s; };
+    const look = () => { const body = document.getElementById('treePage'); if (body) for (const s of [document.title, deep(body)]) { const hit = /금지[^\n]{0,24}/.exec(s); if (hit && !__leaks.includes(hit[0])) __leaks.push(hit[0]); } };
+    document.addEventListener('DOMContentLoaded', () => { new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true, attributes: true }); setInterval(look, 25); });
+  });
+  const enter = async (width = 1366) => { const dev = await device(browser, server.origin, { width }); await watch(dev); return dev; };
+  const leaks = (p) => p.evaluate(() => globalThis.__leaks);
+  return { server, rule, shareOf, ids, enter, leaks };
+};
+const heldBy = (p, said) => p.waitForFunction((s) => document.getElementById('treeHold')?.textContent.includes(s) && TreePage.tree === null, said, { timeout: 15000 });
+const shownTree = (p, note) => p.waitForFunction((s) => typeof TreePage === 'object' && TreePage.tree && !document.getElementById('treeHold') && document.getElementById('seeLine').textContent === s, note, { timeout: 15000 });
+const openTalks = async (p, tag) => {
+  await p.locator('#seeTalk').click();
+  await p.waitForFunction(() => document.getElementById('sidePanel')?.textContent.includes('고친 댓글'), null, { timeout: 15000 });
+  const rows = await p.locator('#sidePanel .talks>li').evaluateAll((l) => l.map((e) => [e.classList.contains('talkReply') ? '답글' : '댓글', e.classList.contains('talkDeleted') ? '삭제' : '', e.querySelector('p')?.textContent, /수정됨/.test(e.textContent)]));
+  assert.deepEqual(rows, [['댓글', '', '고친 댓글', true], ['댓글', '삭제', '삭제된 댓글이에요.', false], ['답글', '', '삭제된 댓글 아래 답글', false], ['댓글', '', '보이는 부모', false], ['답글', '', '보이는 답글', false]], tag + ': 볼 수 있는 댓글과 답글만');
+};
+
+test('#3063 안전 목록이 늦을 때: 내 트리는 바로 뜨고, 남의 트리는 확인하는 중이라고만 알린 뒤 가린 것 없이 그린다(답글 포함)', { ...SKIP, timeout: 120000 }, async (t) => {
+  const { server, rule, shareOf, enter, leaks } = await safeStage(t);
+  rule.wait = 5000;
+  const lists = () => server.calls.filter((c) => SAFE_LISTS.test(c.path)).length;
+  for (const width of [390, 1366]) {
+    const dev = await enter(width), { p } = dev;
+    // 내 트리: 목록을 기다리지 않는다.
+    await dev.go('/v51/tree?t=safea'); await shownTree(p, '내 첫 순간');
+    assert.equal(await p.evaluate(() => Safe.known), false, width + ': 목록이 오기 전에 내 트리가 떴다');
+    await openTalks(p, width + ' 내 트리'); assert.deepEqual(await leaks(p), [], width + ': 내 트리');
+    // 남의 트리: 먼저 뜬 화면에는 트리의 이름도 내용도 없다.
+    await dev.go('/v51/tree?t=' + shareOf('B')); await heldBy(p, '확인하고 있어요');
+    const held = await p.evaluate(() => { const b = document.querySelector('#treeHold button').getBoundingClientRect(); return { seen: [...document.getElementById('treePage').children].filter((e) => e.getClientRects().length).map((e) => e.id), over: document.documentElement.scrollWidth - innerWidth, h: b.height, w: b.width, text: document.getElementById('treePage').textContent.includes('보이는') }; });
+    assert.deepEqual([held.seen, held.text], [['treeHold'], false], width + ': 확인하는 동안 트리를 그리지 않는다'); assert.ok(held.over <= 0 && held.h >= 43.6 && held.w >= 43.6, width + JSON.stringify(held));
+    await shownTree(p, '보이는 순간'); assert.equal(await p.evaluate(() => TreePage.tree.moments.length), 1, width + ': 가린 순간은 트리에 넣지 않는다');
+    await openTalks(p, width + ' 남의 트리'); assert.deepEqual(await leaks(p), [], width + ': 남의 트리');
+    if (width === 1366) {
+      // 차단한 사이의 공유는 서버가 먼저 막는다 — 트리를 확인하기 전에 '볼 수 없는 트리예요' 한 가지 말로 막고 트리를 그리지 않는다.
+      for (const c of ['C', 'D']) {
+        await dev.go('/v51/tree?t=' + shareOf(c));
+        await p.waitForFunction(() => document.getElementById('shareDead')?.open && location.pathname === '/v51/', null, { timeout: 15000 });
+        const dead = await p.evaluate(() => ({ text: document.getElementById('shareDead').textContent, tree: typeof TreePage === 'object' ? TreePage.tree : null, hold: !!document.getElementById('treeHold') }));
+        assert.ok(dead.text.includes('볼 수 없는 트리예요'), width + ' ' + c + ': 차단한 공유는 한 가지 말로 막는다');
+        assert.deepEqual([dead.tree, dead.hold], [null, false], width + ' ' + c + ': 막거나 가린 트리');
+        assert.deepEqual(await leaks(p), [], width + ' ' + c + ': 막거나 가린 트리');
+      }
+      // 가려 둔 트리는 목록이 오기 전에는 확인하는 중만 알리고, 확인 뒤에는 [다시 보기]를 눌렀을 때만 열린다.
+      await dev.go('/v51/tree?t=' + shareOf('H')); await heldBy(p, '확인하고 있어요');
+      await p.waitForFunction(() => location.pathname === '/v51/' && /신고해서 가려 둔 것/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+      assert.deepEqual(await leaks(p), [], width + ' H: 가린 트리');
+      await p.locator('#toast button').click(); await p.waitForFunction(() => TreePage.tree?.name === '금지 가린 트리', null, { timeout: 15000 });
+    }
+    assert.deepEqual(dev.errors, [], width + ': 화면 오류 0'); await dev.ctx.close();
+  }
+  assert.ok(lists() > 0);
+});
+
+test('#3063 안전 목록을 못 읽을 때: 하나만 실패해도 남의 트리는 그리지 않고 [다시 시도]로 이어지며, 내 트리와 볼 수 있는 댓글은 그대로다', { ...SKIP, timeout: 120000 }, async (t) => {
+  const { rule, shareOf, ids, enter, leaks } = await safeStage(t);
+  const dev = await enter(), { p } = dev;
+  rule.broken = SAFE_LISTS;
+  await dev.go('/v51/tree?t=safea'); await shownTree(p, '내 첫 순간'); await openTalks(p, '내 트리'); assert.deepEqual(await leaks(p), []);
+  for (const broken of [SAFE_LISTS, /\/me\/blocks$/, /\/me\/viewer-hides$/]) for (const c of broken === SAFE_LISTS ? ['B', 'C', 'D', 'H'] : ['B']) {
+    const tag = c + ' ' + broken; rule.broken = broken;
+    // 차단한 사이의 공유는 목록을 읽지 못했어도 서버가 먼저 막는다 — 트리를 그리지 않고 한 가지 말로 막는다.
+    if (c === 'C' || c === 'D') {
+      await dev.go('/v51/tree?t=' + shareOf(c));
+      await p.waitForFunction(() => document.getElementById('shareDead')?.open && location.pathname === '/v51/', null, { timeout: 15000 });
+      assert.ok((await p.locator('#shareDead').textContent()).includes('볼 수 없는 트리예요'), tag + ': 차단한 공유는 한 가지 말로 막는다');
+      assert.equal(await p.evaluate(() => typeof TreePage === 'object' ? TreePage.tree : null), null, tag + ': 그리지 않는다');
+      assert.deepEqual(await leaks(p), [], tag); continue;
+    }
+    await dev.go('/v51/tree?t=' + shareOf(c)); await heldBy(p, '확인하지 못해서'); await p.waitForTimeout(600);
+    assert.deepEqual(await p.evaluate(() => [TreePage.tree, document.title, [...document.getElementById('treePage').children].filter((e) => e.getClientRects().length).map((e) => e.id)]), [null, 'LoveTree', ['treeHold']], tag + ': 실패한 채로 두면 끝까지 그리지 않는다');
+    await p.locator('#treeHold button', { hasText: '다시 시도' }).click(); await heldBy(p, '확인하지 못해서');
+    rule.broken = null; await p.locator('#treeHold button', { hasText: '다시 시도' }).click();
+    if (c === 'B') { await shownTree(p, '보이는 순간'); await openTalks(p, tag); }
+    else await p.waitForFunction(() => location.pathname === '/v51/' && /가려 둔/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+    assert.deepEqual(await leaks(p), [], tag);
+  }
+  // 알림에서 온 답글: 확인이 끝난 뒤 그 답글로 간다.
+  rule.broken = SAFE_LISTS; await dev.go('/v51/space'); await p.waitForFunction(() => document.documentElement.classList.contains('up') && Store.nick, null, { timeout: 20000 });
+  await p.evaluate(([key, id]) => LT.go('/tree?t=' + key, { at: 'safeb-m1', comment: id }), [shareOf('B'), ids.B.reply]); await heldBy(p, '확인하지 못해서');
+  rule.broken = null; await p.locator('#treeHold button', { hasText: '다시 시도' }).click();
+  await p.waitForFunction((id) => document.querySelector('#sidePanel .talkFocus')?.dataset.commentId === id, ids.B.reply, { timeout: 15000 });
+  assert.match(await p.locator('#sidePanel .talkFocus').textContent(), /보이는 답글/); assert.deepEqual(await leaks(p), []);
+  // 되돌아가기: 확인하지 못한 채로도 다른 화면으로 갈 수 있다.
+  rule.broken = SAFE_LISTS; await dev.go('/v51/tree?t=' + shareOf('B')); await heldBy(p, '확인하지 못해서'); await p.locator('#treeHold button', { hasText: '뒤로' }).click();
+  await p.waitForFunction(() => document.getElementById('treePage').hidden && !document.getElementById('treeHold'), null, { timeout: 10000 });
+  assert.deepEqual(dev.errors, [], '화면 오류 0');
+});
+
+test('#3115 댓글에서 차단하면 새 목록이 오기 전에도 그 사람의 댓글과 답글을 그리지 않는다', { ...SKIP, timeout: 90000 }, async (t) => {
+  const { server, shareOf, enter } = await safeStage(t);
+  await server.communityRepo.unblockOwner({ productId: 'lovetree', blockerSubjectId: 'subject-a', blockedSubjectId: 'subject-c' });
+  const dev = await enter(), { p } = dev;
+  await dev.go('/v51/tree?t=' + shareOf('B')); await shownTree(p, '보이는 순간'); await p.locator('#seeTalk').click();
+  await p.locator('#sidePanel .talks li', { hasText: '막은 답글' }).waitFor({ timeout: 15000 });
+  // 좁은 칸에서도 글이 한 줄을 다 쓰고, 단추는 44px 로 글과 겹치지 않는다.
+  for (const width of [360, 768, 1366]) {
+    await p.setViewportSize({ width, height: 900 }); await p.waitForTimeout(200);
+    const bad = await p.evaluate(() => [...document.querySelectorAll('#sidePanel .talks li:is(.talkTop,.talkReply):not(.talkDeleted)')].flatMap((li) => {
+      const row = li.getBoundingClientRect(), says = li.querySelector('p').getBoundingClientRect(), out = []; if (says.width < row.width * 0.6) out.push('글이 좁다 ' + Math.round(says.width) + '/' + Math.round(row.width));
+      for (const b of li.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (r.width < 43.6 || r.height < 43.6) out.push('작다 ' + b.textContent); if (r.left < says.right - 1 && r.right > says.left + 1 && r.top < says.bottom - 1 && r.bottom > says.top + 1) out.push('글과 겹친다 ' + b.textContent); if (r.right > row.right + 1) out.push('넘친다 ' + b.textContent); }
+      return out;
+    }));
+    assert.deepEqual(bad, [], width + ': 댓글 줄');
+  }
+  await p.route('**/moments/safeb-m1/comments?*', async (r) => { await new Promise((z) => setTimeout(z, 2500)); await r.continue(); });
+  await p.locator('#sidePanel .talks li.talkTop', { hasText: '금지 막은 댓글' }).locator('.sfDots').click(); await p.locator('#safe .sfRow.stop').click(); await p.locator('#ask .yes').click();
+  await p.waitForFunction(() => Safe.hidesWho('tester_c'), null, { timeout: 10000 }); await p.waitForTimeout(150);
+  await p.evaluate(() => { globalThis.__again = []; const q = document.getElementById('sidePanel'); globalThis.__eye = setInterval(() => { if (/막은/.test(q.textContent)) __again.push(q.textContent.slice(0, 200)); }, 20); });
+  assert.equal(await p.locator('#sidePanel .talks li', { hasText: '보이는 답글' }).count(), 1, '다른 사람의 댓글은 남는다');
+  await p.waitForTimeout(3200); await p.locator('#sidePanel .talks li', { hasText: '고친 댓글' }).waitFor({ timeout: 10000 });
+  assert.deepEqual(await p.evaluate(() => __again), [], '차단한 사람의 댓글 · 답글과 그 아래 답글이 다시 나오지 않는다'); assert.deepEqual(dev.errors, [], '화면 오류 0');
 });
 
 test('#3115 5.1 앱으로 설치: 매니페스트·서비스 워커가 /v51/이고 설치 단추가 브라우저 설치를 부른다', SKIP, async (t) => {

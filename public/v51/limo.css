@@ -39,7 +39,10 @@ body:has(#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#
 .lmWhere{display:flex;flex-wrap:wrap;gap:8px;padding:2px 4px 6px}.lmWhere small{flex:1 0 100%;font-size:14px;font-weight:700;color:var(--soft)}
 #limo .lmMore{min-height:44px;border-radius:14px;font-size:15px;font-weight:720}#limo .lmMore:hover{background:var(--surface)}
 .lmFail{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);font-size:15px;line-height:1.5;word-break:keep-all}.lmFail span{flex:1 1 180px}
-.lmOut{justify-self:start;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:16px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:720;text-decoration:none}
+.lmOut,#limo .lmOut{align-self:flex-start;justify-self:start;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:16px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:720;text-align:left;text-decoration:none}
+#limo .lmOut:hover{background:var(--line)}
+#limo .lmOutSmall{min-height:44px;padding:0 12px;border-radius:12px;background:none;color:var(--soft);font-size:13.5px;font-weight:660}
+#limo .lmOutSmall:hover{background:var(--surface);color:var(--ink)}
 .lmForm{flex:none;display:flex;align-items:center;gap:6px;margin:0 12px;padding:5px 5px 5px 16px;border-radius:28px;background:var(--surface);border:1px solid var(--line)}.lmForm:focus-within{box-shadow:0 0 0 2px var(--lemon)}
 .lmForm input{flex:1;min-width:0;height:44px;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:16px;letter-spacing:inherit}.lmForm input::placeholder{color:var(--soft);opacity:1}
 #limo .lmForm button{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--lemon);color:var(--on)}

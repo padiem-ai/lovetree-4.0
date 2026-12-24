@@ -562,5 +562,25 @@
   new MutationObserver(() => { syncScenes(); }).observe(inputs, { attributes: true, attributeFilter: ['data-has'] });
 
   // 재생목록 창(playlist-import.js)이 뜰 때 찾기 칸을 닫는다 — 두 창이 함께 보이지 않는다.
-  globalThis.FindAdd = { close: () => closePanel(), get on() { return panelOpen; } };
+  // open(text): 밖(리모네 찾기)에서 담기 창을 열고 찾기 칸에 찾는 말만 채운다. 저절로 찾지 않는다 — 사람이 [찾기]를 눌러야 유튜브 찾기가 나간다(하루 허용량이 적다).
+  function openWith(text) {
+    if (!signedIn()) { LT.login(); return false; }
+    const seed = textOf(String(text ?? ''), MAX_QUERY);
+    const show = () => {
+      resetSearch();
+      if (seed) q.value = seed;
+      panelOpen = true;
+      panel.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      q.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: 'nearest' });
+    };
+    const opening = !(typeof Composer === 'object' && Composer && Composer.on);
+    if (opening) {
+      Composer.open();
+      setTimeout(show, 0);      // 담기 창을 열 때의 빈 칸 초기화가 끝난 뒤에 찾는 말을 채운다
+    } else show();
+    return true;
+  }
+  globalThis.FindAdd = { close: () => closePanel(), open: openWith, get on() { return panelOpen; } };
 })();

@@ -110,14 +110,135 @@ const Reel=(()=>{
    const x=now(),ul=LT.el('ul','talks'),form=LT.el('form','line2'),input=LT.el('input');
    input.id='rlSay';input.maxLength=1000;input.placeholder=T('comment');input.ariaLabel=T('comment');input.autocomplete='off';input.readOnly=!Store.nick;input.onclick=()=>{if(!Store.nick)enter()};
    form.append(input,LT.el('button','yes small',T('post2')));if(!slide('talk',T('comment'),ul,form))return;
-   const draw=rows=>{
-     ul.replaceChildren(...rows.slice().reverse().map(r=>{const li=LT.el('li');li.append(LT.el('b','',r.who),LT.el('p','',r.text));if(r.mine)li.append(LT.button('plain',T('delete'),async()=>{try{await account.uncomment(r.id);draw(await read());CommentUndo.show(panel,async()=>{await account.restoreComment(r.id);return {ok:true}},async()=>{if(open==='talk'){try{draw(await read())}catch{}}})}catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}}));Safe.comment(li,{...r,momentId:x.m.momentKey},()=>Safe.shows(x.t,x.m)?read().then(draw).catch(()=>{}):gone());return li}));
-     if(!rows.length)ul.append(LT.el('li','nothing',T('noCommentsYet')));x.m.comments=rows.length;if(now()===x)act('talk',rows.length||'',T('comment'),open==='talk')
-   },read=async()=>(await account.comments(x.t.key,x.m.momentKey)).filter(r=>!Safe.hidesComment(r.id));
-   form.onsubmit=async e=>{e.preventDefault();if(!Store.nick){enter();return}const text=input.value.trim();if(!text)return;try{await account.comment(x.t.key,x.m.momentKey,text);if(input.value.trim()===text)input.value='';draw(await read())}catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}};
+   let rows=[],rev=typeof Safe==='object'?Safe.rev:0;
+   const expanded=new Set();
+   const hide=r=>typeof Safe==='object'&&Safe.hidesComment(r.id);
+   const threadsOf=list=>{
+     const src=Array.isArray(list)?list:[],visible=new Map();
+     for(const r of src){if(!r||!r.id||hide(r))continue;visible.set(r.id,r)}
+     const tops=[],byParent=new Map();
+     for(const r of src){
+       if(!r||!visible.has(r.id))continue;
+       if(r.parentId){const parent=visible.get(r.parentId);if(!parent||parent.parentId)continue;if(!byParent.has(parent.id))byParent.set(parent.id,[]);byParent.get(parent.id).push(r)}
+       else tops.push(r)
+     }
+     return tops.slice().reverse().map(parent=>({parent,replies:byParent.get(parent.id)||[]}))
+   };
+   const flatOf=list=>{const out=[];for(const t of threadsOf(list))out.push(t.parent,...t.replies);return out};
+   const actBtn=(text,fn,cls='talkAct')=>{const b=LT.button(cls,text,fn);b.type='button';return b};
+   const noteOf=(box,text)=>{let n=box.querySelector('.talkErr');if(!n){n=LT.el('p','talkErr','');n.setAttribute('role','status');box.append(n)}n.textContent=text||'';n.hidden=!text};
+   const read=async()=>(await account.comments(x.t.key,x.m.momentKey,{includeDeleted:true})).filter(r=>r&&r.id);
+   const restoreRow=async(r,btn)=>{
+     if(btn)btn.disabled=true;
+     try{await account.restoreComment(r.id);rows=await read();draw()}
+     catch(err){if(btn)btn.disabled=false;if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('commentRestoreFailed'))}
+   };
+   const erase=async r=>{
+     try{
+       await account.uncomment(r.id);
+       const idx=rows.findIndex(v=>v.id===r.id);
+       if(idx>=0)rows[idx]={...rows[idx],deleted:true,text:'',mine:false,canEdit:false,canDelete:false,canRestore:true};
+       draw();
+       CommentUndo.show(panel,async()=>{await account.restoreComment(r.id);return {ok:true}},async()=>{if(open==='talk'){try{rows=await read();draw()}catch{}}});
+     }catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}
+   };
+   const toggleReply=(li,parent)=>{
+     if(!Store.nick){enter();return}
+     const next=li.nextElementSibling;
+     if(next&&next.classList?.contains('talkReplyForm')&&next.dataset.for===parent.id){next.remove();li.querySelector('.talkReplyOpen')?.setAttribute('aria-expanded','false');return}
+     li.parentElement?.querySelectorAll(':scope > .talkReplyForm').forEach(n=>n.remove());
+     const slot=LT.el('li','talkReplyForm');slot.dataset.for=parent.id;
+     const box=LT.el('form','talkForm');box.dataset.for=parent.id;
+     const inp=LT.el('textarea','talkInput');inp.maxLength=1000;inp.required=true;inp.placeholder=T('replyPlaceholder');inp.setAttribute('aria-label',T('replyInput'));
+     const submit=LT.el('button','yes small',T('replySubmit'));submit.type='submit';
+     const cancel=actBtn(T('cancel'),()=>{slot.remove();li.querySelector('.talkReplyOpen')?.setAttribute('aria-expanded','false')},'line small');
+     const err=LT.el('p','talkErr','');err.hidden=true;err.setAttribute('role','status');
+     box.append(inp,submit,cancel,err);
+     box.onsubmit=async e=>{
+       e.preventDefault();const text=inp.value.trim();if(!text){noteOf(box,T('commentRequired'));inp.focus();return}
+       submit.disabled=true;
+       try{
+         const got=await account.comment(x.t.key,x.m.momentKey,text,parent.id);
+         rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:parent.id,deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||new Date().toISOString(),authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
+         draw();
+       }catch(err0){submit.disabled=false;if(!['member_write_restricted','account_suspended'].includes(String(err0?.code||''))){noteOf(box,T('pleaseTryAgain'));LT.toast(T('pleaseTryAgain'))}}
+     };
+     slot.append(box);li.after(slot);li.querySelector('.talkReplyOpen')?.setAttribute('aria-expanded','true');inp.focus();
+   };
+   const startEdit=(li,r)=>{
+     if(li.dataset.editing==='1')return;li.dataset.editing='1';
+     const original=r.text||'';li.replaceChildren();
+     const box=LT.el('form','talkEditForm');box.dataset.for=r.id;
+     const inp=LT.el('textarea','talkInput');inp.maxLength=1000;inp.required=true;inp.value=original;inp.setAttribute('aria-label',T('commentEditInput'));
+     const save=LT.el('button','yes small',T('commentSave'));save.type='submit';
+     const cancel=actBtn(T('cancel'),()=>{delete li.dataset.editing;draw()},'line small');
+     const err=LT.el('p','talkErr','');err.hidden=true;err.setAttribute('role','status');
+     box.append(inp,save,cancel,err);
+     box.onsubmit=async e=>{
+       e.preventDefault();const text=inp.value.trim();if(!text){noteOf(box,T('commentRequired'));inp.focus();return}
+       save.disabled=true;
+       try{
+         const got=await account.editComment(x.t.key,x.m.momentKey,r.id,text);
+         const idx=rows.findIndex(v=>v.id===r.id);
+         if(idx>=0){const prev=rows[idx];rows[idx]={...prev,...(got||{}),who:got?.who||prev.who,text,edited:true,canEdit:true}}
+         draw();
+       }catch(err0){save.disabled=false;if(!['member_write_restricted','account_suspended'].includes(String(err0?.code||''))){noteOf(box,T('pleaseTryAgain'));LT.toast(T('pleaseTryAgain'))}}
+     };
+     li.append(box);inp.focus();
+   };
+   const rowLi=(r,isReply)=>{
+     const li=LT.el('li',(isReply?'talkReply':'talkTop')+(r.deleted?' talkDeleted':''));
+     li.dataset.commentId=r.id||'';
+     if(r.deleted){
+       li.append(LT.el('p','talkGone',T('commentDeleted')));
+       if(r.canRestore===true)li.append(actBtn(T('commentRestore'),()=>restoreRow(r,li.querySelector('.talkRestore')),'line small talkRestore'));
+       return li
+     }
+     li.append(LT.el('b','',r.who));
+     if(r.edited)li.append(LT.el('small','talkEdited',T('commentEdited')));
+     li.append(LT.el('p','',r.text));
+     const acts=LT.el('div','talkActs');
+     if(!isReply){const rb=actBtn(T('replyAction'),()=>toggleReply(li,r),'talkAct talkReplyOpen');rb.setAttribute('aria-expanded','false');acts.append(rb)}
+     if(r.canEdit===true||(r.mine&&r.canEdit!==false))acts.append(actBtn(T('editWord'),()=>startEdit(li,r),'talkAct talkEdit'));
+     if(r.canDelete===true||(r.mine&&r.canDelete!==false))acts.append(LT.button('plain',T('delete'),()=>erase(r)));
+     if(acts.children.length)li.append(acts);
+     if(typeof Safe==='object')Safe.comment(li,{...r,momentId:x.m.momentKey},()=>{
+       if(!Safe.shows(x.t,x.m))return gone();
+       if(rev!==Safe.rev){rev=Safe.rev;rows=rows.filter(v=>v.mine||v.authorHandle&&!Safe.hidesWho(v.authorHandle));draw()}      // 방금 차단한 사람의 댓글은 새 목록을 기다리지 않고 뺀다
+       read().then(rr=>{rows=rr;draw()}).catch(()=>{})
+     });
+     return li
+   };
+   function draw(){
+     const threads=threadsOf(rows),visible=flatOf(rows).filter(r=>!r.deleted);
+     const nodes=[];
+     for(const {parent,replies} of threads){
+       nodes.push(rowLi(parent,false));
+       const openNow=expanded.has(parent.id),shown=openNow?replies:replies.slice(0,3);
+       for(const rep of shown)nodes.push(rowLi(rep,true));
+       if(replies.length>shown.length){
+         const more=LT.el('li','talkMore');
+         const b=actBtn(T('moreReplies',{n:replies.length-shown.length}),()=>{expanded.add(parent.id);draw()},'line small talkMoreBtn');
+         b.setAttribute('aria-expanded','false');more.append(b);nodes.push(more)
+       }
+     }
+     if(!nodes.length)nodes.push(LT.el('li','nothing',T('noCommentsYet')));
+     ul.replaceChildren(...nodes);
+     x.m.comments=visible.length;if(now()===x)act('talk',visible.length||'',T('comment'),open==='talk')
+   }
+   form.onsubmit=async e=>{
+     e.preventDefault();if(!Store.nick){enter();return}
+     const text=input.value.trim();if(!text)return;
+     try{
+       const got=await account.comment(x.t.key,x.m.momentKey,text);
+       if(input.value.trim()===text)input.value='';
+       rows.push({...(got&&typeof got==='object'?got:{}),id:got?.id||'',parentId:'',deleted:false,who:got?.who||Store.nick,text:got?.text||text,mine:true,edited:false,canEdit:true,canDelete:true,canRestore:false,createdAt:got?.createdAt||new Date().toISOString(),authorHandle:got?.authorHandle||'',authorLabel:got?.authorLabel||'',aiTester:got?.aiTester===true,isOwner:got?.isOwner===true,shareId:x.t.key,momentId:x.m.momentKey});
+       draw();
+     }catch(err){if(!['member_write_restricted','account_suspended'].includes(String(err?.code||'')))LT.toast(T('pleaseTryAgain'))}
+   };
    const loadComments=async()=>{
      ul.querySelectorAll('.reelTalkFail').forEach(x=>x.remove());
-     try{draw(await read())}catch{
+     try{rows=await read();draw()}catch{
        if(ul.querySelectorAll('li:not(.reelTalkFail)').length>=1&&ul.querySelectorAll('.nothing').length===1&&!ul.querySelector('.reelTalkFail')){ /* keep existing rows */ }
        const li=LT.el('li','nothing reelTalkFail');li.style.cssText='display:flex;flex-direction:column;align-items:center;gap:8px';
        li.append(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),()=>loadComments()));ul.append(li)

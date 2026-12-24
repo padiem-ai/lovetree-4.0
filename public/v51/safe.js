@@ -68,17 +68,21 @@ const Safe=(()=>{
   }
   if(dropped)saveComments();
  }
+ let unnamed=0;      // 내가 차단한 별명 없는 사람 수
  function takeBlocks(body){
-  blocked.clear();
-  for(const it of body?.items||[]){const h=whoOf(it?.handle);if(h)blocked.add(h)}
+  blocked.clear();unnamed=0;
+  for(const it of body?.items||[]){if(it?.unnamed)unnamed++;const h=whoOf(it?.handle);if(h)blocked.add(h)}
  }
+ // 안 보기와 차단 목록을 둘 다 읽어야 안다고 본다(known). 못 읽은 것을 '가린 것 없음'으로 여기지 않고, 다음에 부르면 다시 읽는다.
+ let sure=false;
+ const known=()=>!Store.nick||sure||(typeof ServerApi==='object'&&ServerApi.mode()==='none');
  function ready(){
   if(!Store.nick)return Promise.resolve();
   hidP??=Promise.all([
-   send('/api/community/me/viewer-hides','GET').then(takeHides).catch(()=>{}),
-   send('/api/community/me/blocks','GET').then(takeBlocks).catch(()=>{}),
+   send('/api/community/me/viewer-hides','GET').then(b=>{takeHides(b);return true}).catch(()=>false),
+   send('/api/community/me/blocks','GET').then(b=>{takeBlocks(b);return true}).catch(()=>false),
    Store.nick===T('me')?takeOurs().catch(()=>{}):null
-  ]);
+  ]).then(([a,b])=>{if(a&&b)sure=true;else hidP=null});
   return hidP
  }
  async function send(path,method,body){
@@ -273,7 +277,7 @@ const Safe=(()=>{
     const line=el('div','sfLine'),name=el('b','',r.unnamed?T('sfUnnamed'):r.handle),key=r.unnamed?r.ref:r.handle;
     const b=button('line small',T('sfUnblock'),async()=>{
      b.disabled=true;
-     try{await send('/api/community/me/blocks/'+encodeURIComponent(key),'DELETE');if(r.handle)blocked.delete(whoOf(r.handle));gone.clear();rev++;line.remove();if(!body.children.length)body.append(el('p','sfHint',T('sfNoneBlocked')))}
+     try{await send('/api/community/me/blocks/'+encodeURIComponent(key),'DELETE');if(r.handle)blocked.delete(whoOf(r.handle));else unnamed=Math.max(0,unnamed-1);gone.clear();rev++;line.remove();if(!body.children.length)body.append(el('p','sfHint',T('sfNoneBlocked')))}
      catch(e){oops(e);b.disabled=false}
     });
     line.append(name,b);return line
@@ -281,7 +285,7 @@ const Safe=(()=>{
   }).catch(()=>body.replaceChildren(el('p','sfHint',T('pleaseTryAgain'))))
  }
  return {
-  ready,open,tree,moment,comment,lovee,spot,shows,get rev(){return rev},blocked:blockedList,
+  ready,get known(){return known()},get unnamed(){return unnamed>0||gone.size>0},open,tree,moment,comment,lovee,spot,shows,get rev(){return rev},blocked:blockedList,
   pending:()=>{const row=pending();return row?{...row}:null},clearPending,
   hidesTree:id=>hides.tree.has(id),
   hidesMoment:id=>hides.moment.has(id),
