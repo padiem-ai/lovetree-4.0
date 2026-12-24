@@ -15,7 +15,7 @@ hooks.rule=(r,before)=>{
  if(!ko||!r||!RULED.includes(r.id))return '';
  r.opening??=before;
  if(r.opening!==before)return '';
- if(r.pack&&!r.pack.byHand)return T('pk_rule.'+(/^scene-/.test(r.pack.p)?'scene':r.id));      // #3180 편은 규칙이 다르다
+ if(r.pack&&!r.pack.byHand)return T(`pk_rule.${/^scene-/.test(r.pack.p)?'scene':r.id}`);      // #3180 편은 규칙이 다르다
  return T(`playRule.${r.id}`,T('fewN').split('|')[(r.rows||[]).length]||(r.rows||[]).length)
 };
 

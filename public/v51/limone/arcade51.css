@@ -25,3 +25,4 @@
 .stTools>.howTo:after{inset:-5px -9px -5px -1px}
 @media(max-width:760px){.stTools>.howTo:after{inset:-3px -9px -9px -1px}}
 @media(min-width:761px) and (max-width:1000px){.stTools>.chip:after{inset:-6px 0}.stTools>.howTo:after{inset:-6px -9px -6px -1px}}
+.moods.low{position:fixed;top:auto;right:12px;bottom:var(--low)}

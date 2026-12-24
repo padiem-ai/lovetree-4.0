@@ -65,6 +65,11 @@ function blip(f=660){try{ear??=new AudioContext;ear.resume();const o=ear.createO
 // r.sc 는 판이 끝날 때까지 하나다. m 은 지금 트는 순간, at 은 장면에서의 순번.
 const acts=slot=>({quiet:()=>!sound,focusBack:()=>$('#filmPlay')||$('.exit'),state(){updateFilmPlay()},tick(t){updateFilmPlay();const c=film?.clip;if(!c||!c.end)return;const v=(t-c.start)/Math.max(.1,c.end-c.start);set?.tick(v,t);hook?.tick?.(v,t)},end(){film?.pause();hook?.end?.()},
  fail(){const m=film?.clip;if(!m)return;film.drop();film=null;slot.innerHTML=still(m);shown='';updateFilmPlay();if(blocked(m))return;if(hook?.end)setTimeout(()=>hook?.end?.(),2200)}});
+// 배경 고르기가 재생기를 덮는 폭(768 등)에서는 아래 단추 줄 위로 내려 연다. 재생기 위에는 아무것도 올리지 않는다.
+function clearFilm(box){
+ box.classList.remove('low');const a=box.getBoundingClientRect(),b=set.film.getBoundingClientRect();if(set.el.classList.contains('nofilm')||a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)return;
+ box.classList.add('low');box.style.setProperty('--low',Math.round(innerHeight-$('.after').getBoundingClientRect().top+4)+'px')
+}
 const home=id=>MENU.find(([, ,ids])=>ids.includes(id));
 const nameOf=r=>r.pack?.name||titleOf(r.g);
 // 편의 이름은 '누구 · 놀이' 다. 좁은 화면에서는 누구를 접는다.
@@ -91,11 +96,11 @@ function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=
  Astra84.bindGuide($('.bar .guide'),b);
  if($('#alter'))$('#alter').onclick=()=>{if(r.pack)hooks.remakeFrom(r);else make(g.id)};
  const how=$('.howTo');if(how)how.onclick=()=>openGuide(r.id);
- if($('#mood'))$('#mood').onclick=()=>{const v=$('.moods').hidden;$('.moods').hidden=!v;$('#mood').setAttribute('aria-expanded',String(v))};
+ if($('#mood'))$('#mood').onclick=()=>{const v=$('.moods').hidden;$('.moods').hidden=!v;$('#mood').setAttribute('aria-expanded',String(v));if(v)clearFilm($('.moods'))};
  $$('[data-mood]').forEach(e=>e.onclick=()=>{r.genre=e.dataset.mood;sc.set({genre:r.genre});shade();$$('[data-mood]').forEach(x=>x.setAttribute('aria-pressed',String(x===e)))});
  $('.after').innerHTML=ruleLine(r,label+'|'+at)+tail+(answers?'<div class="answers">'+answers+'</div>':'');
  sc.set({rows:r.deck||r.rows,turns:r.log||[],say:say===undefined?undefined:say?'<p>'+esc(say)+'</p>':'',data:r.data||null});
- sc.el.classList.toggle('nofilm',!m);if(!fixed)sc.go(at);
+ sc.el.classList.toggle('nofilm',!m);if(!fixed)sc.go(at);reseat();
  if(!m){film?.drop();film=null;shown='';return sc}
  updateFilmPlay();const fp=$('#filmPlay');if(fp)fp.onclick=()=>{if(!film)return;if(film.playing())film.pause();else film.resume();updateFilmPlay()};
  const s=$('#sound'),word=()=>{s.innerHTML='<span'+(sound?'':' class="unseen"')+'>'+esc(T('mute'))+'</span><span'+(sound?' class="unseen"':'')+'>'+esc(T('soundOn'))+'</span>'},v=$('#vol');word();
@@ -161,7 +166,8 @@ function seatGuide(){
  if(a.width&&!slot.closest('.nofilm'))box.querySelector('.gdim').style.clipPath='polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,'+[p(L,U),p(R,U),p(R,D),p(L,D),p(L,U)].join(',')+')';
  box.style.setProperty('--low',Math.round(b.bottom-after.getBoundingClientRect().top+8)+'px')
 }
-addEventListener('resize',()=>{if(Guide.on)seatGuide()});
+const reseat=()=>{if(Guide.on)requestAnimationFrame(()=>requestAnimationFrame(seatGuide))};      // 그림판이 새 자리를 잡은 다음에
+addEventListener('resize',reseat);
 // 방 오류 코드 → 사전 열쇠(만료·닫힘·남 403·차단).
 const ROOM_CODE={room_expired:'roomExpired',room_closed:'roomClosed',room_blocked:'roomBlocked',room_full:'roomFull',room_forbidden:'roomOnlyPlayers',room_done:'roomClosed',room_limit:'roomLimit',room_not_found:'cantOpenTheRoom'};
 const roomSay=e=>{const k=ROOM_CODE[String(e?.code||'')];return k?T(k):''};
