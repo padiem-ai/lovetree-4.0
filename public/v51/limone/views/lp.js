@@ -41,7 +41,7 @@ function arm(host,start){
  const look=()=>{const v=Volume.now,y=86-28*v/100;knob.setAttribute('y',(y-3).toFixed(1));fill.setAttribute('d','M130 86V'+y.toFixed(1));vol.setAttribute('aria-valuenow',v);vol.setAttribute('aria-valuetext',v+'%')};
  const put=v=>{Volume.set(clamp(v,0,100));if(Volume.now>0)TreePage.hear?.()};
  vol.onpointerdown=e=>{if(e.button)return;const move=v=>put((86-at(v).y)/28*100);move(e);hold(vol,e,move,()=>{})};
- vol.onkeydown=e=>{const to={ArrowUp:Volume.now+5,ArrowRight:Volume.now+5,ArrowDown:Volume.now-5,ArrowLeft:Volume.now-5,PageUp:Volume.now+20,PageDown:Volume.now-20,Home:0,End:100}[e.key];if(to==null)return;e.preventDefault();e.stopPropagation();put(to)};
+ vol.onkeydown=e=>{const to={ArrowUp:5,ArrowRight:5,ArrowDown:-5,ArrowLeft:-5,PageUp:20,PageDown:-20,Home:-100,End:100}[e.key];if(to==null)return;e.preventDefault();e.stopPropagation();Volume.step(to);if(Volume.now>0)TreePage.hear?.()};
  const heard=()=>{if(svg.isConnected)look();else document.removeEventListener('ltvolume',heard)};document.addEventListener('ltvolume',heard);look()
 }
 // 끌기 · 휠 · 글쇠로 넘기는 커버 줄. place(커버, 가운데에서 몇 칸) 가 자리를 정한다.

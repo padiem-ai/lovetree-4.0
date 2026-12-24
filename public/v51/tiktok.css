@@ -1,0 +1,13 @@
+/* #791 틱톡: 공식 재생기는 200×200 보다 작아지지 않고, 그 위에는 아무것도 두지 않는다. */
+.tikFrame{display:block;width:100%;height:100%;min-width:200px;min-height:200px;border:0;background:#000}
+/* 트리 화면: 보기 단추 줄을 재생기 위쪽 제 칸으로 뺀다. 세로 영상이라 좁은 틀은 조금 높인다. */
+#seeStage.tik{min-height:340px}
+#seeStage.tik :is(#seeStill,#seeSlot){top:58px;bottom:auto;height:calc(100% - 58px)}
+@media(max-width:760px){#seeStage.tik{aspect-ratio:auto;height:clamp(300px,48dvh,460px)}}
+/* 가운데 작은 창: 닫기와 앞뒤 단추가 재생기 밖에 선다. */
+.bigPop.tik .bpX{width:44px;height:44px;right:-54px;top:0}
+@media(max-width:760px){.bigPop.tik .bpX{right:0;top:-52px}.bigPop.tik .bpGo{bottom:max(8px,env(safe-area-inset-bottom,0px))}}
+.bigPop.tik :is(.bpX,.bpGo){background:#fff!important;color:#111!important}
+.srStage.srTik{min-height:200px}
+/* 켜고 끄기만 되는 소리 막대 */
+.volBar.onoff input{width:52px}

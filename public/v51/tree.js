@@ -152,6 +152,7 @@ const TreePage=(()=>{
    end(){if((auto||popped||Detail.open||$('treePage').classList.contains('bigStage'))&&!writing()){if(Detail.open||nook())queueMicrotask(ahead);else ahead()}else screen.pause()},      // #3063 M4a-2: 지도의 [차례로] 는 넘길 때 재생기가 다음 카드로 옮겨 앉으므로, 공용 재생기의 시계가 이번 차례를 끝낸 뒤에 넘긴다
    fail(code){
      if(code==='video'||code==='photo'||code==='link'||code==='text'){screen.drop();LT.toast(T('mediaFailed'));return}
+     if(TikTok51.mine(code)){screen.drop();if(!TikTok51.passing(code))now().out=true;paint();LT.toast(TikTok51.why(code));pass();return}      // #791: 지금만 안 되는 것은 없는 영상으로 표시하지 않는다
      screen.drop();now().out=true;paint();
      LT.toast(code===101||code===150?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable'));pass()
    }
@@ -208,7 +209,7 @@ const TreePage=(()=>{
    }
    if(!popBox||popped===v&&popBox.hidden===!v)return;
    popped=v;popBox.hidden=!v;document.documentElement.classList.toggle('popOn',v);
-   if(v){const m=now();hush=false;popBox.querySelector('.bpBox').classList.toggle('tall',!!m?.vertical);popBox.querySelector('.bpWords b').textContent=m?(m.note||m.videoTitle||''):'';popBox.querySelector('.bpWords small').textContent=m?(at+1)+' / '+tree.moments.length:''}
+   if(v){const m=now();hush=false;popBox.classList.toggle('tik',TikTok51.is(m));popBox.querySelector('.bpBox').classList.toggle('tall',!!m?.vertical);popBox.querySelector('.bpWords b').textContent=m?(m.note||m.videoTitle||''):'';popBox.querySelector('.bpWords small').textContent=m?(at+1)+' / '+tree.moments.length:''}
    else if(user&&tree){screen.drop();if(cast()||Detail.open)setTimeout(glide,0)}      // 사람이 닫으면 모양만 남는다(저절로 재생 없음). 회전 카드처럼 모양 안에서 도는 것과 전체 지도(#3063 M4a-2)만 다시 소리 없이 돈다
    else{screen.pause()}
    if(tree)paint()
@@ -223,16 +224,18 @@ const TreePage=(()=>{
    if(!stillGo){stillGo=LT.button('bpStill','',()=>{if(!now().out)pick(at)},T('play2'));stillGo.append(LT.el('img'),LT.el('b','','▶'));stillGo.firstChild.alt=''}
    LT.pic(stillGo.firstChild,now(),true);stillGo.disabled=!!now().out;if(stillGo.parentNode!==to)to.append(stillGo)
  }
- const popWanted=()=>!!tree&&!cast()&&!nook()&&($('treePage').classList.contains('bigStage')||Detail.open);
+ // #791: 틱톡의 공식 재생기는 200×200 보다 작게 두지 않는다. 모양 안의 자리가 그보다 작으면 가운데 작은 창에서 튼다.
+ const tight=()=>{const to=cast()?.slot||(Detail.open?Detail.slot():null)||nook();return !!to&&TikTok51.is(now())&&!TikTok51.fits(to,now())};
+ const popWanted=()=>!!tree&&(tight()||!cast()&&!nook()&&($('treePage').classList.contains('bigStage')||Detail.open));
  // 재생기가 앉을 자리: 가운데 작은 창 → 회전 카드 안 → 전체 지도의 작은 칸(#3063 M4a-2) → 왼쪽 칸
  const seat=()=>{const to=(popped&&popBox?popBox.querySelector('.bpSlot'):null)||cast()?.slot||(Detail.open?Detail.slot():null)||nook()||$('seeSlot');if(screen.slot===to)return false;screen.move(to);return true};
  // [전체 보기] 에 들어가면 회전 카드 안에서 지금 순간이 소리 없이 돈다. 기억조각상은 누를 때만, 움직임 줄이기 · 데이터 절약에서는 저절로 틀지 않는다.
  const autoOff=()=>{try{return (typeof reduced==='function'&&reduced())||!!navigator.connection?.saveData||matchMedia('(prefers-reduced-data: reduce)').matches}catch{return false}};
- function glide(){if(!tree||popped||now().out)return;if(skin()==='statue'||(skin()==='wall'&&autoOff()))return;hush=true;loud=false;pick(at,true,true)}
+ function glide(){if(!tree||popped||now().out||TikTok51.is(now()))return;if(skin()==='statue'||(skin()==='wall'&&autoOff()))return;hush=true;loud=false;pick(at,true,true)}
   // #3063 M4a-2: 마인드맵의 가운데 하트를 누르면 화면 가득한 전체 지도(detail.js). 지금 순간이 지도 옆 작은 칸에서 소리 없이 돌고, 닫으면 왼쪽 칸에서 같은 자리부터 이어 돈다.
   const mapped=()=>!!tree&&skin()==='mind'&&!cleanOn();
   function full(v){
-    if(v){if(Detail.open||!mapped())return;history.pushState({inside:true,map:true},'',location.pathname+location.search);Detail.show(true);hush=true;loud=false;paint();if(!screen.on&&!now().out)pick(at,true,true)}
+    if(v){if(Detail.open||!mapped())return;history.pushState({inside:true,map:true},'',location.pathname+location.search);Detail.show(true);hush=true;loud=false;paint();if(!screen.on&&!now().out&&!TikTok51.is(now()))pick(at,true,true)}      // #791: 틱톡은 사람이 ▶ 를 누를 때만 부른다
     else if(history.state?.map)history.back();else{Detail.show(false);paint()}
   }
  // 모양이 화면 가득한 [전체 보기]. 영상 칸은 숨고 💬 ✎ 로 댓글 · 메모 칸만 연다(#2955 의 '넓게 보기' 클래스 wide 와 겹치지 않게 bigStage 라 부른다).
@@ -416,7 +419,7 @@ const TreePage=(()=>{
    // #3034 2)·3): 도전 보내기 단추는 주인에게만(링크는 공유 번호). 공유 번호로 연 놀이 트리는 '이 놀이로 도전하기'.
    $('treeDare').hidden=!Limone.canReplay(p)||!tree.key||!tree.mine;
    $('treeAgainNote').hidden=$('treeAgain').hidden||!tree.mine;   // #2896: 다시 하기는 새 기록으로 따로 남는다는 안내
-   $('treeOwn').hidden=!own||!!p||!tree.moments.some(m=>!m.out);
+   $('treeOwn').hidden=!own||!!p||!tree.moments.some(m=>!m.out&&(!m.kind||m.kind==='youtube'));      // 놀이는 유튜브 장면으로만 한다
    $('say').hidden=!live;$('seeLike').hidden=$('seeTalk').hidden=!live;
    // #2952-5 · #3029: 댓글 자리 셋을 이름으로 가른다 — 띠는 '댓글 흘려보내기'(보기), 오른쪽 칸은 '이 순간 댓글 보기', 입력칸은 '이 순간에 댓글 남기기'(쓰기)
    if(say){say.placeholder=tree.mine?T('commentOnThisMoment'):T('comment');say.ariaLabel=tree.mine?T('commentOnThisMoment'):T('comment')}
@@ -613,14 +616,14 @@ const TreePage=(()=>{
    b.textContent=playing?'❚❚':'▶';
    const label=playing?T('pause'):T('play2');
    b.setAttribute('aria-label',label);b.title=label;b.setAttribute('aria-pressed',String(playing));
-   const m=tree?now():null,playable=!m||!m.kind||m.kind==='youtube'||m.kind==='video';
+   const m=tree?now():null,playable=!m||!m.kind||m.kind==='youtube'||m.kind==='video'||TikTok51.is(m);
    b.disabled=!playable||(!on&&(!tree||!m||!!m.out));
  }
  function paint(rolls=false){
    const on=screen.on,hold=held(),wasHeld=$('treePage').classList.contains('held');$('treePage').classList.toggle('held',hold);if(hold&&!wasHeld&&!on&&!popped)setTimeout(glide,0);      // 회전 카드 [전체 보기] 에 들어가면 카드 안에서 소리 없이 돈다
    stageOn(big&&!hold);if(popped&&!popWanted())queueMicrotask(()=>{if(popped&&!popWanted())popUp(false)});
    const m=now(),n=tree.moments.length,live=!!spot(m),said=m.comments||0;
-   LT.pic($('seeStill').firstElementChild,m,true);
+   LT.pic($('seeStill').firstElementChild,m,true);$('seeStage').classList.toggle('tik',TikTok51.is(m));
    const line=LT.line(m),see=$('seeLine');
    see.textContent=line||T('momentsN',at+1);see.classList.toggle('longRead',Array.from(line||'').length>160);
    $('seeSub').textContent=LT.list(tree.mix?m.home.name:'',m.videoTitle!==line?m.videoTitle:'');
@@ -949,14 +952,14 @@ function commentHeadFor(r){
    if(!talkFocus){talkFocused='';talkFocusScrolled=false;replyOpen.clear()}
   if(play&&!chain&&popWanted())popUp(true);
    $('momentMenu').hidden=true;
-   at=i;say.value='';rows=[];Band.clear();toggleAt(false);paint(true);talks();
+   at=i;say.value='';rows=[];Band.clear();toggleAt(false);paint(true);if(play&&!popped&&!now().out&&tight()){popUp(true);if(!chain)loud=true}talks();
    if(now().out){screen.drop();if(play)pass()}
    else if(play){jumped=chain?jumped:0;roll()}else{screen.drop();warmSoon()}      // 틀던 중에 틀지 않고 옮겨도 새 순간을 미리 준비한다
    // 다음 순간은 그림과 댓글만 미리 받는다.
    const next=tree.moments[Order51.way(tree)==='put'?at+1:beside(1)];
    if(next){LT.pic(new Image(),next);if(spot(next))Talk.ready(spot(next),next.momentKey)}
   if(popped&&play&&!chain)screen.sound(!still());
-  if(popped&&popBox){const n=tree.moments.length,m=now();popBox.querySelector('.bpPrev').disabled=popBox.querySelector('.bpNext').disabled=n<2;popBox.querySelector('.bpBox').classList.toggle('tall',!!m.vertical);popBox.querySelector('.bpWords b').textContent=m.note||m.videoTitle||'';popBox.querySelector('.bpWords small').textContent=(at+1)+' / '+n}
+  if(popped&&popBox){const n=tree.moments.length,m=now();popBox.querySelector('.bpPrev').disabled=popBox.querySelector('.bpNext').disabled=n<2;popBox.classList.toggle('tik',TikTok51.is(m));popBox.querySelector('.bpBox').classList.toggle('tall',!!m.vertical);popBox.querySelector('.bpWords b').textContent=m.note||m.videoTitle||'';popBox.querySelector('.bpWords small').textContent=(at+1)+' / '+n}
  }
 
  // 번호로 바로 가기: 작은 번호 판(#2951).

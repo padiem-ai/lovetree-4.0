@@ -61,7 +61,7 @@ const HotPlayer=(()=>{
  return {warm,cool,take,get id(){return hot?.id||''},get ready(){return !!hot?.ready}}
 })();
 const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
- let player=null,ready=false,turn=0,last=0,clip=null,loaded='',since=0,over=false,media=null,mediaKind='';
+ let engine=null,player=null,ready=false,turn=0,last=0,clip=null,loaded='',since=0,over=false,media=null,mediaKind='';
  // #3075: 바깥 출처(유튜브) 재생기는 Tab 순서에서 뺀다. 마우스로 재생기를 눌러 초점이 그 안으로 들어가도
  // 다음 차례에 우리 화면(초점 돌아갈 단추)으로 데려온다 — 바깥 문서 안의 Esc 는 우리가 받을 수 없기 때문이다.
  let frameObs=null,blurBack=null;
@@ -92,7 +92,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
  function clearMedia(){if(media){try{media.onloadedmetadata=media.onended=media.onerror=null;media.pause?.()}catch{}media.remove?.();media=null;mediaKind=''}}
  // 소리 크기: 정해 둔 것이 있을 때만 맞춘다(5.1 의 volume.js 가 makePlayer.level 을 준다).
  function level(){const v=makePlayer.level?.();if(!Number.isFinite(v))return;if(media){if(media.tagName==='VIDEO')media.volume=v/100}else if(ready)player?.setVolume?.(v)}
- function clearPlayer(){try{player?.destroy?.()}catch{}player=null;ready=false;loaded=''}
+ function clearPlayer(){try{player?.destroy?.()}catch{}player=null;engine=null;ready=false;loaded=''}
  function load(){
    last=0;over=false;since=performance.now();
    if(quiet())player.mute();
@@ -110,8 +110,19 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
    ++turn;ready=false;clip=null;loaded='';over=false;
    unguardFrames();clearPlayer();clearMedia();slot.replaceChildren();state?.()
  }
+ // #791 꽂아 둔 다른 공식 재생기(makePlayer.engines)로 튼다. 앞의 재생기를 먼저 거두므로 언제나 하나다. 같은 영상이면 그 재생기에서 자리만 옮긴다.
+ function engage(m,eng){
+   HotPlayer.cool();makePlayer.last=me;last=0;over=false;since=performance.now();
+   if(engine===eng&&ready&&player.holds(m)){clip=m;loaded=m.id;if(quiet())player.mute();else player.unMute();player.loadVideoById({startSeconds:m.start});state?.();return}
+   const mark=++turn;clearPlayer();clearMedia();unguardFrames();slot.replaceChildren();
+   clip=m;engine=eng;guardFrames();
+   player=eng.make(slot,m,{quiet:quiet(),ready(){if(mark!==turn)return;ready=true;loaded=m.id;since=performance.now();lockFrames();level();state?.()},
+     state(e){if(mark!==turn)return;state?.();if(e.data===0&&clip&&last>0)finish()},error(code){if(mark===turn)fail?.(code)}});
+   state?.()
+ }
  async function play(m){
-   const kind=playerKindOf(m);
+   const kind=playerKindOf(m),eng=makePlayer.engines[kind];
+   if(eng?.fits(slot,m)){engage(m,eng);return}
    if(kind!=='youtube'){
     const mark=++turn;clip=m;over=false;last=0;since=performance.now();HotPlayer.cool();makePlayer.last=me;
     clearPlayer();clearMedia();unguardFrames();slot.replaceChildren();
@@ -124,7 +135,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
     }
     ready=true;mediaKind=kind;const box=playerStaticNode(m,kind);media=box;slot.append(box);state?.();return
    }
-   if(media){clearMedia();ready=false;clip=null}      // 파일이나 글 다음에 유튜브가 오면 재생기를 새로 만든다
+   if(media||engine){clearPlayer();clearMedia();clip=null}      // 파일이나 글, 다른 재생기 다음에 유튜브가 오면 재생기를 새로 만든다
    const making=clip&&!ready;makePlayer.last=me;
    clip=m;state?.();
    if(ready){HotPlayer.cool();load();return}
@@ -154,7 +165,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
    // 옮겨 가는 동안에는 앞 순간의 자리가 잠깐 나온다.
    if(s===1&&!over&&clip.end>0){
      const here=last>=clip.start-1&&last<clip.end;
-     if(here&&t>=clip.end&&t-last<1.5)finish()
+     if(here&&t>=clip.end&&t-last<(engine?3:1.5)){const was=player;finish();if(player!==was||!ready)return}      // 다른 재생기는 지금 시각을 띄엄띄엄 알린다. 다음 순간의 재생기로 바뀌었으면 여기서 그친다
    }
    if(s===1&&(last>0||Math.abs(t-clip.start)<2||performance.now()-since>2500))last=t;
    if(last>0)tick?.(t,player.getDuration()||0)
@@ -172,4 +183,7 @@ const makePlayer=(slot,{end,state,tick,fail,quiet=()=>false,focusBack=null})=>{
    get clip(){return clip},get on(){return !!clip},get ready(){return ready},get iframe(){return slot.querySelector('iframe')}};
  return me
 };
+// 유튜브 말고 다른 공식 재생기를 꽂는 자리: engines[종류]={fits(자리,순간),make(자리,순간,{quiet,ready,state,error})}. make 는 YT.Player 와 같은 이름의 일을 가진 것을 돌려준다.
+// /v5/ 는 아무것도 꽂지 않으므로 그 종류를 그림과 원본 링크로 보여 준다(5.1 은 /v51/tiktok.js 가 틱톡을 꽂는다).
+makePlayer.engines={};
 makePlayer.warm=HotPlayer.warm;makePlayer.cool=HotPlayer.cool;makePlayer.hot=HotPlayer;

@@ -37,7 +37,7 @@ export function draw(host,tree,o){
  if(host.wallOpen){host.wallOpen=false;boxEl.hidden=false;boxOpen=true;tuneDirty=true}
  // 화면 밖이거나 창이 열려 있으면 멈추고, 돌아오면 우리가 멈춘 것만 다시 튼다.
  function watch(){
-  if(dead||!area.isConnected)return;
+  if(dead||!area.isConnected||document.querySelector('#bigPop:not([hidden])'))return;      // #791: 가운데 작은 창의 재생기는 이 벽의 것이 아니다
   let blocked=!!document.hidden||!!document.querySelector('dialog[open],#bigPop:not([hidden]),#shapeMenu:not([hidden]),#momentMenu:not([hidden]),#atMenu:not([hidden])');
   if(!blocked){try{blocked=!!(typeof Arcade!=='undefined'&&Arcade&&Arcade.on)||!!(typeof Composer!=='undefined'&&Composer&&Composer.on)}catch{}}
   if(!blocked&&cast){const r=slot.getBoundingClientRect();blocked=!(r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth)}

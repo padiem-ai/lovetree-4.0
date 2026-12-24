@@ -436,8 +436,14 @@ const ServerApi=(()=>{
    if(info.site)row.site=info.site;
    if(info.private)row.private=true;
    const poster=posterOf(m,publicView);if(poster)row.poster=poster;
+   if(info.kind==='tiktok'&&FIVE_ONE())Object.assign(row,rangeOf(m,e),{videoId:tiktokIdOf(m),vertical:true});      // #791: 5.1 은 틱톡도 정한 초부터 정한 초까지 튼다
    return row
   }
+  return {momentKey:m.id,id:yt,...rangeOf(m,e),...tail};
+ }
+ // 틱톡 영상 번호(19자리 글자). 칸이 없으면 긴 주소에서 읽는다. 짧은 주소뿐이면 빈 글자다.
+ function tiktokIdOf(m){const id=String(m?.videoId||'');return /^\d{19}$/.test(id)?id:/\/video\/(\d{19})(?:[/?#]|$)/.exec(String(m?.url||''))?.[1]||''}
+ function rangeOf(m,e){
   const s=Number.isInteger(m.startSeconds)?m.startSeconds:null,en=Number.isInteger(m.endSeconds)?m.endSeconds:null;
   let start,hit,end,whole=false;
   // 이 기기에 남긴 소수점 구간이 서버 값과 맞으면 그것을, 다르면(4.1 에서 고쳤으면) 서버 값을 쓴다.
@@ -445,7 +451,7 @@ const ServerApi=(()=>{
   if(keep){({start,end}=e);whole=!!e.whole;hit=Number.isFinite(e.hit)&&e.hit>=start&&(e.hit<end||whole)?e.hit:start}
   else if(s===null&&en===null){start=hit=end=0;whole=true}
   else{start=s??0;end=en!==null&&en>start?en:start+60;hit=start}
-  return {momentKey:m.id,id:yt,start,hit,end,whole,...tail};
+  return {start,hit,end,whole};
  }
 
  // #3063: 더 담은 때(#3133 moment.put). 서버 값을 읽기 전(방금 담은 순간)에는 서버가 그 값으로 쓰는 만든 시각을 본다. 보내는 칸(extrasOf · serverExtrasOf)에는 넣지 않는다.
@@ -479,7 +485,7 @@ const ServerApi=(()=>{
   return mode==='design'&&t.coverDesign?{design:t.coverDesign}:(mode==='moment'||mode==='photo')&&m?{id:m.id}:null
  }
  // 5.1(/v51/)에서만: 공개한 느낌을 남의 트리에도 보인다.
- const FIVE_ONE=()=>/^\/v51(?:\/|$)/.test(location.pathname);
+ const FIVE_ONE=()=>typeof location!=='undefined'&&/^\/v51(?:\/|$)/.test(location.pathname||'');
  // skinFree: 주인이 모양을 고른 적이 없다(서버 답의 모양 칸이 비었거나 줄이 없다). 답을 받지 못했으면 붙이지 않는다.
  function toV5(tree,ex={},publicView=false){
   const em=ex.moments||{};
@@ -710,7 +716,8 @@ const ServerApi=(()=>{
      const raw=typeof it.url==='string'?it.url.trim():'';
      const safe=raw&&/^https?:\/\//i.test(raw)&&new URL(raw,'https://lovetree.invalid').pathname.startsWith('/api/media/')===false?raw:'';
      const kind=String(it.kind||'text'),thumb=typeof it.thumbnail==='string'&&/^https?:\/\//i.test(it.thumbnail)?it.thumbnail:'';
-     tree.moments.push({momentKey:String(it.id),id:syntheticId(String(it.id)),kind,url:safe,openUrl:safe,site:(()=>{try{return new URL(safe).hostname.replace(/^www\./,'')}catch{return ''}})(),poster:thumb,start:0,hit:0,end:0,whole:true,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,keywords})
+     tree.moments.push({momentKey:String(it.id),id:syntheticId(String(it.id)),kind,url:safe,openUrl:safe,site:(()=>{try{return new URL(safe).hostname.replace(/^www\./,'')}catch{return ''}})(),poster:thumb,start:0,hit:0,end:0,whole:true,out:false,note:cut(it.note,160),memo:'',shape:'',vertical:false,videoTitle:cut(it.title,64),comments:0,likes:0,liked:false,keywords,
+      ...(kind==='tiktok'&&FIVE_ONE()?{...rangeOf(it,{}),videoId:tiktokIdOf(it),vertical:true}:{})})
     }
    }
   };
