@@ -981,13 +981,11 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
         const small = await p.evaluate(() => [...document.querySelectorAll('#lookTabs button')].map((b) => [b.textContent, b.offsetWidth, b.offsetHeight, parseFloat(getComputedStyle(b).fontSize), getComputedStyle(b).textOverflow]).filter(([, w, h, f, o]) => w < 44 || h < 44 || f < 16 || o === 'ellipsis'));
         if (small.length) fails.push([lang, width, on, '탭 누름 칸·글자', small]);
       }
-      // 내 메뉴의 화면들
+      // 내 메뉴의 화면들(공지사항 · 보낸 링크 · 차단 · 팔로우 두 목록 · 정책은 menu 시험이, 사용법은 view 시험이 본다)
       await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor();
       await p.evaluate(() => Promise.all(document.getElementById('mine').getAnimations().map((a) => a.finished)));
-      for (const [at, ...by] of [['main'], ['set'], ['lang', 'set'], ['blocks', 'set'], ['sent', 'set'], ['fans'], ['follow'], ['help'], ['notice', 'help'], ['use', 'help'], ['policy', 'help']]) {
+      for (const [at, ...by] of [['main'], ['set'], ['lang', 'set'], ['help']]) {
         for (const k of at === 'main' ? [] : [...by, at]) await p.locator('#mine [data-to=' + k + ']').click();
-        if (['blocks', 'sent', 'fans', 'follow'].includes(at)) await p.waitForFunction(() => !document.querySelector('#mine .mnBody').textContent.includes('…'), null, { timeout: 10000 });
-        if (at === 'notice') await p.locator('#mine .mnRow').first().waitFor({ timeout: 10000 });
         for (const on of [false, true]) { await wide(p, on); await sound(p, '#mine', lang + ' ' + width + ' 내 메뉴 ' + at + (on ? ' 넓은 글꼴' : '')); }
         await p.evaluate(() => { document.getElementById('mine').scrollTop = 0; });
         if (at !== 'main') { await p.locator('#mine .mnBack').click(); assert.equal(await p.evaluate(() => document.activeElement.dataset.to), at, '뒤로 가면 누른 줄로 초점이 돌아온다'); if (by.length) await p.locator('#mine .mnBack').click(); }
@@ -1075,6 +1073,7 @@ test('#3094 5.1 머리줄·아래 메뉴 다섯·내 메뉴: 여섯 말 × 360·
   }
   // 알림 줄은 아래 메뉴와 겹치지 않고, 종 안의 [공지사항]은 5.1 의 소식이다.
   assert.ok(await p.evaluate(() => { LT.toast('가'.repeat(60)); return document.getElementById('toast').getBoundingClientRect().bottom <= document.getElementById('menu').getBoundingClientRect().top; }), '알림 줄이 메뉴 위');
+  await p.evaluate(() => { document.getElementById('toast').hidden = true; });      // 위에서 일부러 띄운 알림을 걷는다
   await p.locator('#homeTop #bell').click(); assert.deepEqual(await p.locator('#bellPop .bellTabs button').allTextContents(), ['나에게', '팔로우', '공지사항']); await p.locator('#bellPop .bellTabs button').nth(2).click(); await p.locator('#bellPop .mnRow').first().waitFor({ timeout: 10000 });
   assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('#bellPop .mnRow').length > 5, JSON.parse(localStorage.getItem('lt72.noticeRead')).length === document.querySelectorAll('#bellPop .mnRow').length, localStorage.getItem('lt41.updatesSeen')]), [true, true, null], '소식을 보면 읽은 것이 되고, 4.1 이 본 판은 건드리지 않는다');
   await sound(p, '#bellPop', '종'); await p.keyboard.press('Escape');

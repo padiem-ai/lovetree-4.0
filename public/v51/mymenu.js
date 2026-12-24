@@ -77,7 +77,7 @@ const Mine=(()=>{
  const PAGES={
   main(){
    const me=press('mnMe','',away(()=>LT.me())),img=el('img'),t=el('span');
-   img.alt='';img.src=LT.lemon(Store.me.characterId);t.append(el('b','',Store.nick),el('small','',T('meEdit')+' ›'));me.append(img,t);
+   img.alt='';img.src=LT.lemon(Store.me.characterId);const edit=el('small');edit.append(T('meEdit'),' ›');t.append(el('b','',Store.nick),edit);me.append(img,t);
    // 화면 친구: 로고 옆 고르기와 같은 값(brand.js)이다
    const pals=el('div','mnPals'),paint=()=>pals.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===Brand.pin)));
    pals.append(...Brand.ids.map(id=>{const name=T(Brand.nameKey(id)),b=press('','',()=>{Brand.fix(Brand.pin===id?'':id);paint()},name),i=el('img');i.alt='';i.src=LT.lemon(id);b.title=name;b.dataset.id=id;b.style.setProperty('--c',Brand.color(id));b.append(i);return b}));paint();

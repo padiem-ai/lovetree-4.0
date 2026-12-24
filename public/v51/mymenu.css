@@ -41,6 +41,10 @@ a.mnLi{text-decoration:none}a.mnLi em:after{content:"›";margin-left:8px;font-s
 /* 설정 맨 아래 한 묶음: 디자인에 없는 우리 기능. 줄 모양은 위와 같다 */
 .mnMore>*+*{border-top:1px solid var(--line)}.mnMore>[hidden]{display:none}.mnMore .mnPlay,#installApp{padding:8px 0}#installApp small{display:block;margin-top:3px;font-size:14.500px;font-weight:500;color:var(--soft)}
 .mnLi>span,.mnLi>span *,.mnUse li,.mnHow,.mnPick>span{overflow-wrap:anywhere;white-space:normal}.mnLi>span{min-width:0}.mnRow{white-space:normal}
+/* 긴 말에서 옆으로 넘치면 아래 줄로 내려간다(한국어는 디자인 그대로 한 줄) */
+.mnPick{flex-wrap:wrap;padding-block:6px}.mnPick .mnSeg{max-width:100%}.mnPick .mnSeg button{min-width:0;height:auto;min-height:34px;white-space:normal}
+/* 360 처럼 더 좁은 화면: 일곱 얼굴이 줄어들지 않게 줄만 6px 씩 넓힌다 */
+@media(max-width:371px){.mnPals{margin-inline:-6px}}
 /* 보이는 크기는 디자인 그대로, 누름 칸만 보이지 않게 44px */
 #mine :is(.mnX,.mnBack),.mnSeg button,.mnChips button,.sfLine .small,#bellPop :is(.bellTabs button,footer button,.plain){position:relative}
 #mine :is(.mnX,.mnBack):after,.mnSeg button:after,.mnChips button:after,.sfLine .small:after,#bellPop :is(footer button,.plain):after{content:"";position:absolute;inset:min(0px,calc(50% - 22px))}

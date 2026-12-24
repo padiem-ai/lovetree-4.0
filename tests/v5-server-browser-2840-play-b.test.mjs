@@ -20,7 +20,7 @@ async function passTo(p, ver, tag) {
     const go = (act) => Promise.all([p.waitForURL((u) => u.pathname.startsWith(PASS_BASE[ver]), { timeout: 20000 }), act()]);
     if (ver === '41') { const a = p.locator('#treeTop a[data-to41]'); await a.waitFor({ timeout: 10000 }); const r = await a.boundingBox(); assert.ok(r.width >= 44 && r.height >= 43.5, tag + ' 누름 칸 ' + JSON.stringify(r)); await go(() => a.click()); return; }
     if (!await p.evaluate(() => !!Store.nick)) { await go(async () => p.goto(new URL(await p.evaluate((v) => Ver.href(v), ver), p.url()).href)); return; }
-    await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await go(() => p.locator('#mine a[data-ver="' + ver + '"]').click()); return;
+    await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click(); await go(() => p.locator('#mine a[data-ver="' + ver + '"]').click()); return;
   }
   const direct = p.locator(`#homeTop .verSwitch a[data-ver="${ver}"]`), opener = p.locator('#version-open, #homeTop .verOpen').first();
   let link = direct;
@@ -101,7 +101,7 @@ test('#3115 통로: 4.1 · 5 · 5.1 여섯 방향(손님·회원 × 390·1440)�
       await p.waitForURL((u) => u.pathname === '/v41/', { timeout: 20000 });
       // 첫 방문 말풍선이 떠 있는 동안에도 내 메뉴에서 두 번 안에 다른 두 판으로 간다.
       await p.goto(server.origin + '/v51/?lang=ko'); await p.evaluate(() => localStorage.removeItem('lt72.brandHintSeen')); await p.reload(); await p.locator('#brandHint').waitFor({ timeout: 10000 });
-      await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 });
+      await p.locator('#meGo').click(); await p.locator('#mine[open]').waitFor({ timeout: 5000 }); await p.locator('#mine [data-to=set]').click();
       assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#mine :is(a[data-to41],a[data-ver])')].map((a) => [a.getAttribute('href').split('?')[0], a.getBoundingClientRect().height >= 44])), [['/v41/', true], ['/v5/', true]]);
       await p.locator('#mine a[data-ver="5"]').click(); await p.waitForURL((u) => u.pathname.startsWith('/v5/'), { timeout: 20000 });
     }
@@ -310,7 +310,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   await repo.setAiReactionSettings({ productId: P, subjectId: S, receiveAi: true, scope: 'all' });
   await up(dev);
   await p.locator('#meGo').click();
-  await p.locator('#rtMenuAi').click();
+  await p.locator('#mine [data-to=set]').click(); await p.locator('#rtMenuAi').click();
   await p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
   const ai0 = await p.evaluate(() => ({
     checked: document.getElementById('rtAiSwitch').getAttribute('aria-checked'), label: document.getElementById('rtAiSwitch').innerText.trim(), role: document.getElementById('rtAiSwitch').getAttribute('role'),
@@ -338,7 +338,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   assert.deepEqual(await repo.getAiReactionSettings({ productId: P, subjectId: S }), { receiveAi: false, scope: 'no_comments' });
   await up(dev);
   await p.locator('#meGo').click();
-  await p.locator('#rtMenuAi').click();
+  await p.locator('#mine [data-to=set]').click(); await p.locator('#rtMenuAi').click();
   await p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
   assert.equal(await p.locator('#rtAiSwitch').getAttribute('aria-checked'), 'false', '다시 열어도 안 받음이 남는다');
   await p.locator('#rtAiSwitch').click();
@@ -358,7 +358,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   await p.evaluate(() => Safe.ready());
   await p.waitForFunction(() => Safe.hidesTree('hide-tree-1') && Safe.hidesMoment('hide-moment-1') && Safe.hidesComment('hide-comment-1') && Safe.hidesWho('hidden_lovee'), null, { timeout: 8000 });
   await p.locator('#meGo').click();
-  await p.locator('#rtMenuHides').click();
+  await p.locator('#mine [data-to=set]').click(); await p.locator('#rtMenuHides').click();
   await p.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 4, null, { timeout: 8000 });
   const hidesUi = await p.evaluate(() => {
     const dlg = document.getElementById('rightsDialog'), note = dlg.querySelector('.rtNote')?.textContent || '';
@@ -403,7 +403,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
   await p.locator('#meGo').focus();
   await p.keyboard.press('Enter');
   await p.locator('#mine[open]').waitFor({ timeout: 5000 });
-  await p.locator('#rtMenuAi').focus();
+  await p.locator('#mine [data-to=set]').click(); await p.locator('#rtMenuAi').focus();
   await p.keyboard.press('Enter');
   await p.waitForFunction(() => document.getElementById('rightsDialog')?.open && document.getElementById('rightsDialog').dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
   assert.equal(await p.evaluate(() => document.getElementById('rightsDialog').contains(document.activeElement)), true, '키보드로 연 창 안에 초점');
@@ -469,7 +469,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
     const mineHits = await q.evaluate(auditHitOwners, { within: '#mine' });
     assert.ok(mineHits.count >= 8 && mineHits.overflowX <= 0, width + ': 내 메뉴 누름 칸 수·넘침');
     assert.deepEqual([mineHits.small, mineHits.misses, mineHits.overlaps], [[], [], []], width + ': 내 메뉴 44px·가림·겹침 0');
-    await q.locator('#rtMenuAi').click();
+    await q.locator('#mine [data-to=set]').click(); await q.locator('#rtMenuAi').click();
     await q.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'ai' && !!document.getElementById('rtAiSwitch'), null, { timeout: 8000 });
     await q.mouse.move(0, 0);
     const aAudit = await dialogAudit(q);
@@ -485,7 +485,7 @@ test('#3115 5.1 내 권리: 제재 다섯 종류 안내·이의 신청(성공·�
     await q.keyboard.press('Escape');
     await q.waitForFunction(() => !document.getElementById('rightsDialog').open, null, { timeout: 3000 });
     await q.locator('#meGo').click();
-    await q.locator('#rtMenuHides').click();
+    await q.locator('#mine [data-to=set]').click(); await q.locator('#rtMenuHides').click();
     await q.waitForFunction(() => document.getElementById('rightsDialog')?.dataset.view === 'hides' && document.querySelectorAll('#rightsDialog .rtHideRow').length === 3, null, { timeout: 8000 });
     await q.mouse.move(0, 0);
     const hAudit = await dialogAudit(q);

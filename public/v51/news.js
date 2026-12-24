@@ -87,16 +87,16 @@ const News=(()=>{
  const draw=()=>Reach.hold(pop,fill);
  const TABS=[['all',()=>T('toMe')],['fol',()=>T('follow')],['notice',()=>T(Lang.now==='ko'?'door51_notices':'notices')]];
  function fill(){
-   const head=LT.el('header');head.append(LT.el('h3','',T('alerts')));
-   if(list.some(n=>!n.read))head.append(LT.button('plain',T('readAll'),()=>read()));
+   const shown=list.filter(n=>!Mine.off(n.kind)),head=LT.el('header');head.append(LT.el('h3','',T('alerts')));
+   if(shown.some(n=>!n.read))head.append(LT.button('plain',T('readAll'),()=>read()));
    const tabs=LT.el('div','bellTabs');tabs.setAttribute('role','group');tabs.ariaLabel=T('alerts');
    for(const [k,name] of TABS){
-     const b=LT.button('',name(),()=>{tab=k;if(k==='fol')void follows();draw();pop.querySelector('.bellTabs [aria-pressed=true]').focus()}),dot=k==='all'?list.some(n=>!n.read):k==='notice'&&!!Notices.left();
+     const b=LT.button('',name(),()=>{tab=k;if(k==='fol')void follows();draw();pop.querySelector('.bellTabs [aria-pressed=true]').focus()}),dot=k==='all'?shown.some(n=>!n.read):k==='notice'&&!!Notices.left();
      b.setAttribute('aria-pressed',String(tab===k));if(dot){b.classList.add('dot');b.ariaLabel=name()+' · '+T('noticeNew')}tabs.append(b)}
    const fail=again=>{const d=LT.el('div','brNone');d.style.cssText='flex-direction:column;gap:10px;min-height:120px;padding:14px 0';d.append(LT.el('span','',T('listLoadFailed')),LT.button('line small',T('loadFailedRetry'),again));return d};
    if(tab==='notice'){const box=LT.el('div','mnBell');box.append(...Notices.rows());Notices.seen();pop.replaceChildren(head,tabs,box);return}
    if(tab==='fol'){const box=LT.el('div','mnBell');box.append(...(treesBad?[fail(()=>void follows())]:!trees?[LT.el('p','bellNone',T('loadingDots'))]:trees.length?trees.map(story):[LT.el('p','mnNone',T('mnNothing'))]));pop.replaceChildren(head,tabs,box);return}
-   const rows=grouped(list).map(n=>{
+   const rows=grouped(shown).map(n=>{
      const b=LT.button('news'+(fresh(n)?' new':''),'',()=>{hide();read(n.ids);if(n.kind==='follow'){LT.lovee(n.who);return}const opt={};if(n.momentKey)opt.at=n.momentKey;if((n.kind==='comment'||n.kind==='reply')&&n.commentId)opt.comment=n.commentId;LT.go('/tree?t='+n.treeKey,opt);if(n.momentKey)TreePage.twinkle()});
      const t=LT.el('span');t.append(LT.el('b','',what[n.kind](n)),LT.el('small','',LT.ago(n.at)));
      const img=n.video?LT.pic(LT.el('img'),{id:n.video}):Object.assign(LT.el('img','face'),{src:LT.lemon(n.characterId)});img.alt='';b.append(img,t);return b
