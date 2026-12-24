@@ -23,7 +23,7 @@ hooks.rule=(r,before)=>{
 // 목록: 러비들이 공개로 올린 발견(서버 기록)과 러브트리 추천(디자인이 고른 여섯). 이름은 [누군지 보기]에서만 나온다.
 const PICKS=[
  {"id":"cnhel_I3UcI","start":53.7,"end":61.7,"hit":57.7,"note":"","videoTitle":"[입덕직캠] 아일릿 원희 직캠 4K 'Magnetic' (ILLIT WONHEE FanCam) | ILLIT"},
- {"id":"gdZLi9oWNZg","start":152.6,"end":160.6,"hit":154.6,"note":"","videoTitle":"BTS (방탄소년단) 'Dynamite' Official MV"},
+ {"people":["v"],"id":"gdZLi9oWNZg","start":152.6,"end":160.6,"hit":154.6,"note":"","videoTitle":"BTS (방탄소년단) 'Dynamite' Official MV"},
  {"id":"w5XxXWJrARU","start":193.2,"end":201.2,"hit":195.2,"note":"","videoTitle":"[입덕직캠] 방탄소년단 정국 직캠 4K ‘작은 것들을 위한 시 (Boy With Luv)’ (BTS JUNGKOOK FanCam) | @MCOU"},
  {"id":"6af1dAc9rXo","start":64.7,"end":72.7,"hit":66.7,"note":"","videoTitle":"Roman Holiday (2/10) Movie CLIP - The Mouth of Truth (1953) HD"},
  {"id":"VINDNiicjb4","start":149.8,"end":157.8,"hit":151.8,"note":"","videoTitle":"[입덕직캠] 리센느 원이 직캠 4K 'LOVE ATTACK' (RESCENE WONI FanCam) | @MCOUNTDOWN_2026.6.18"},

@@ -505,7 +505,9 @@ const door63 = async (dev, path = '/v51/door') => {
   await dev.p.waitForFunction(() => typeof Arcade === 'object' && document.documentElement.classList.contains('up') && !!document.getElementById('door').shadowRoot?.querySelector('.pboxes'), null, { timeout: 20000 });
 };
 const lobby63 = async (p) => { await p.evaluate(() => { Arcade.shut(); Arcade.open('whothis'); }); await inArcade63(p, '[data-find="0"]').waitFor({ timeout: 10000 }); await p.waitForFunction(() => !/불러오는/.test(document.getElementById('arcade').shadowRoot.querySelector('.fbNote').textContent), null, { timeout: 10000 }); };
-const audit63 = (p, sel) => p.evaluate((sel) => {
+// 놀이판의 단추는 디자인의 크기 그대로 보이고 누름 칸만 44 로 넓다(#3213). 그래서 놀이판은 넓힌 누름 칸으로 잰다.
+const audit63 = async (p, sel) => { const got = await audit63box(p, sel); if (sel === 'arcade') got.small = (await p.evaluate(auditHitOwners, { within: '#modal' })).small; return got; };
+const audit63box = (p, sel) => p.evaluate((sel) => {
   const m = sel === '#share' ? document.getElementById('share') : document.getElementById('arcade').shadowRoot.querySelector('#modal');
   const seen = [...m.querySelectorAll('button, a, textarea')].filter((e) => e.getClientRects().length), box = m.getBoundingClientRect();
   return { wide: m.scrollWidth - m.clientWidth, page: document.documentElement.scrollWidth - innerWidth, out: box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1,
@@ -547,16 +549,15 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   await p.evaluate(() => { Arcade.shut(); Arcade.open('laugh', { plain: true }); });
   await inArcade63(p, '.stRule').waitFor();
   await inArcade63(p, '#panel .answers button').first().click();
-  await p.waitForFunction(() => /2 \/ 5/.test(document.getElementById('arcade').shadowRoot.querySelector('.roundMeta')?.textContent || ''), null, { timeout: 10000 });
+  await p.waitForFunction(() => /2 \/ 5/.test(document.getElementById('arcade').shadowRoot.querySelector('.bar .count')?.textContent || ''), null, { timeout: 10000 });
   assert.equal(await inArcade63(p, '.stRule').count(), 0, '둘째 장면에는 규칙이 없다');
 
-  // 올라온 발견이 없으면 지어내지 않고 없다고 말한다. 손님에게는 서버가 목록을 주지 않으므로 없다고 하지 않는다. 추천은 추천이라고 적는다.
+  // 올라온 발견이 없으면 추천만 보이고 지어내지 않는다(디자인은 빈 자리를 따로 말하지 않는다). 추천은 추천이라고 적는다.
   const b = await device(browser, server.origin, { width: 390, as: 'subject-b' });
   await door63(b); await lobby63(b.p);
-  assert.match(await inArcade63(b.p, '.fbNote').textContent(), /아직 없어요/);
+  await b.p.waitForTimeout(600); assert.deepEqual([await inArcade63(b.p, '.fbNote').isVisible(), await inArcade63(b.p, '[data-find]').count()], [false, 6]);
   await lobby63(p);
-  assert.match(await inArcade63(p, '.fbNote').textContent(), /로그인하면 볼 수 있어요/);
-  assert.ok((await inArcade63(p, '.fbList small').allTextContents()).every((s) => s.startsWith('러브트리 추천 · ')), '추천에는 추천이라고 적는다');
+  assert.deepEqual(await inArcade63(p, '.fbList small:nth-of-type(1)').allTextContents(), Array(6).fill('러브트리 추천'), '추천에는 추천이라고 적는다');
   // 못 불러오면 사실대로 알리고, 다시 시도하면 러비의 발견이 맨 위에 온다. 이름은 고르기 전에 나오지 않는다.
   const a = await device(browser, server.origin, { width: 1366 });
   await a.p.evaluate(() => account.discoverCreate({ source: 'link', videoId: 'padiem00001', start: 3, end: 9, title: '카리나 첫 무대', subjectName: '카리나', subjectType: 'person', reason: '눈빛이 좋았어요', visibility: 'public' }));
@@ -582,17 +583,19 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
     await q.setViewportSize({ width, height }); await q.waitForTimeout(120);
     assert.deepEqual(await audit63(q, 'arcade'), CLEAN63, width + '×' + height + ' 누군지 보기');
   }
-  // 반응을 못 남기면 창 안에서 알리고 다시 시도할 수 있다.
+  // 반응을 못 남기면 알리고 다시 누를 수 있다. 남긴 뒤에도 화면은 그대로이고, 결과는 저장된다.
   failReact = true; await inArcade63(q, '[data-do=fell]').click();
-  await inArcade63(q, '.findFail button').waitFor({ timeout: 10000 });
-  assert.match(await inArcade63(q, '.findFail').textContent(), /남기지 못했어요/);
-  failReact = false;
-  await inArcade63(q, '.findFail button').click();
-  await q.waitForFunction(() => location.pathname === '/v51/result', null, { timeout: 10000 });
+  await q.waitForFunction(() => /남기지 못했어요/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
+  failReact = false; await q.waitForTimeout(750);
+  await inArcade63(q, '[data-do=fell]').click();
+  await q.waitForFunction(() => Store.result()?.play?.id === 'whothis', null, { timeout: 10000 });
+  assert.equal(await q.evaluate(() => Arcade.on && location.pathname !== '/v51/result'), true, '화면은 그대로');
+  for (let i = 0; i < 40 && !(await server.playRepo.list({ productId: 'lovetree', subjectId: 'subject-b' })).length; i += 1) await q.waitForTimeout(100);
+  assert.equal((await server.playRepo.list({ productId: 'lovetree', subjectId: 'subject-b' }))[0].game, 'whothis', '결과가 서버에 남는다');
   assert.equal(await a.p.evaluate(() => account.discoverList({}).then((l) => l[0].counts.fell)), 1);
   // 손님도 공유한다: 한마디와 놀이 주소가 함께 가고, 닫으면 누른 단추로 돌아온다.
   await inArcade63(p, '[data-find="0"]').click(); await inArcade63(p, '[data-do=who]').click();
-  const who = await inArcade63(p, '.after h3').textContent();
+  const who = (await inArcade63(p, '.sc-line').textContent()).split(' · ')[0];
   await inArcade63(p, '[data-do=share]').click();
   await p.waitForFunction(() => !!Share.pack(), null, { timeout: 10000 });
   const sent = await p.evaluate(() => Share.pack());
@@ -607,7 +610,8 @@ test('#3063 5.1 놀이: 메뉴와 안의 이름이 같고, 규칙은 첫 장면�
   await p.waitForFunction(() => !document.getElementById('share').open);
   assert.equal(await p.evaluate(() => document.getElementById('arcade').shadowRoot.activeElement?.dataset.do), 'share', '닫으면 공유 단추로');
   await inArcade63(p, '[data-do=fell]').click();
-  await p.waitForFunction(() => location.pathname === '/v51/result', null, { timeout: 10000 });
+  await p.waitForFunction(() => Store.result()?.play?.id === 'whothis', null, { timeout: 10000 });
+  await p.evaluate(() => { Arcade.shut(); LT.swap('/result'); }); await p.waitForFunction(() => location.pathname === '/v51/result', null, { timeout: 10000 });
   await p.locator('#treeSend').click();
   await p.waitForFunction(() => !!Share.pack(), null, { timeout: 10000 });
   assert.equal(await p.evaluate(() => document.getElementById('join').open), false, '공유에는 가입 창이 없다');

@@ -71,7 +71,7 @@ const nameOf=r=>r.pack?.name||titleOf(r.g);
 const titleHtml=r=>{const n=esc(nameOf(r)),at=r.pack&&!r.pack.byHand?n.lastIndexOf(' · '):-1;return at>0?'<span class=pkBy>'+n.slice(0,at+3)+'</span>'+n.slice(at+3):n};
 const canMake=r=>!r.custom&&!r.bare&&(r.pack?!!hooks.canRemake?.(r):!pairs.includes(r.id)||r.room);
 function stage(r,{m=null,at=r.at,label='',say,tail='',answers='',extra='',fixed=false,pause=true}){
- const {g}=r,b=keeper(g.id);clearInterval(poll);++scene;hook=null;raise('round staged');
+ const {g}=r,b=keeper(g.id);now=r;clearInterval(poll);++scene;hook=null;raise('round staged');
  if(!r.sc||!panel.contains(r.sc.el)){
    film?.drop();film=null;shown='';set?.stop();
    panel.innerHTML=shutButton+'<div class="staged"><div class="sky"></div><div class="stTop"><div class="bar"></div><div class="stTools"></div></div><div class="host"></div><div class="after"></div></div>';$('.exit').onclick=leave;

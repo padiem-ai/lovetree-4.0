@@ -14,8 +14,14 @@
 @media(prefers-reduced-motion:reduce){.gtour .gcap.in>*{animation:none}}
 /* 누름 칸 44: 보이는 크기는 그대로 두고 칸만 넓힌다 */
 .stTools .chip,.moods .chip,.bar .backTo,.cupAgain{position:relative}.stTools .chip:after,.moods .chip:after,.bar .backTo:after{content:"";position:absolute;inset:-5px 0}.cupAgain:after{content:"";position:absolute;inset:-6px 0}
-.stVol{min-height:44px}.exit:after{content:"";position:absolute;inset:-4px}
+.stVol input{height:44px}.exit:after{content:"";position:absolute;inset:-4px}
 /* 뭐야, 이 사람?: 러비가 올린 발견의 까닭과 수, 목록을 못 불러왔을 때 */
 .findFacts{flex:1 0 100%;text-align:center}.findFacts p{margin:2px 0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
 .fbNote[hidden]{display:none}.fbNote button{min-height:44px;padding:0 14px;border-radius:14px;border:1px solid currentColor;background:none;color:inherit;font-weight:740}
 .fbKinds button{position:relative}.fbKinds button:after{content:"";position:absolute;inset:-2px 0}
+.fbPost{flex:none;min-height:44px}
+@media(max-width:760px){.stTools>.chip:after{inset:-3px 0 -9px}}
+.answers .askAgain{position:relative}.answers .askAgain:after{content:"";position:absolute;inset:-4px 0}
+.stTools>.howTo:after{inset:-5px -9px -5px -1px}
+@media(max-width:760px){.stTools>.howTo:after{inset:-3px -9px -9px -1px}}
+@media(min-width:761px) and (max-width:1000px){.stTools>.chip:after{inset:-6px 0}.stTools>.howTo:after{inset:-6px -9px -6px -1px}}
