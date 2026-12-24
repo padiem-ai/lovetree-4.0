@@ -61,7 +61,7 @@ const LT=(()=>{
    });
    box.dataset.n=Math.min(n,moments.length);return box
  }
- const lemon=id=>'/v5/lemon/'+(LEMONS.includes(id)?id:LEMONS[0])+'.png';
+ const lemon=id=>'/v5/lemon/'+(FACE_FILE[id]?id:LEMONS[0])+'.png';   // #3194: 일곱 번째 친구 토리(rewind)도 자기 그림을 받는다
  // 순간의 이름: 한마디, 없으면 메모, 그것도 없으면 영상 제목
  const line=m=>m.note.trim()||m.memo||m.videoTitle||'';
  const time=m=>m.whole?'':cutTime(m.start)+' ~ '+cutTime(m.end);

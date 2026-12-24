@@ -40,3 +40,10 @@ button.disc{display:block;padding:0}.lpArt{position:absolute;inset:31.5%;border-
 @container(max-width:560px){.lpWide{padding:8px 8px 10px}.lpTop{grid-template-columns:auto 1fr;row-gap:2px}.lpHead{grid-column:1/-1;grid-row:2}.lpDots{display:none}.lpDeck{flex-direction:column}.lpDisc{height:auto;width:min(78%,100cqh - 186px - min(100cqw - 16px,56cqh)*.5625)}.lpSeat{flex:none;height:auto;width:min(100%,56cqh)}.lpSeat.tall{height:46%;width:auto}}
 @container(max-height:330px){.lpWide{grid-template-rows:auto minmax(0,1fr);padding:4px 10px 6px}.lpWide .lpKeys{position:absolute;right:66px;top:6px;z-index:6;gap:4px}.lpWide .lpKeys .lpMain{width:44px;height:44px}.lpTop{grid-template-columns:auto minmax(0,1fr) 210px}.lpHead b{font-size:15px}.lpDots{display:none}.lpDeck{flex-direction:row}.lpDisc{width:auto;height:100%}.lpSeat{height:100%;width:auto}}
 @container(max-height:330px) and (max-width:560px){.lpTop{grid-template-columns:auto 1fr}.lpHead{display:none}}
+/* #3181 바늘과 소리 단추: 보이는 크기는 그대로 두고 누름 칸만 화면에서 늘 44px 이다(확대해도 굵기가 바뀌지 않는 선). */
+.lpd .deck .stuck{right:auto;left:1%}      /* 마스코트는 소리 단추를 가리지 않게 왼쪽 아래로 */
+.lpd svg.arm{z-index:3}.lpHit{fill:none;stroke:transparent;stroke-width:44px;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:stroke}
+.swing,.lpVol{outline:0;touch-action:none}.swing .lpHit{cursor:grab}.lpVol .lpHit{cursor:ns-resize}
+.arm.hand .swing{transition:none}.arm.hand .lpHit{cursor:grabbing}
+.lpVol:is(:hover,:focus-visible) .lpVolKnob{fill:#ffe143}.lpVol:focus-visible .lpVolKnob{stroke:#1d1817;stroke-width:1.6}
+.swing:focus-visible circle{stroke:#1d1817;stroke-width:2}

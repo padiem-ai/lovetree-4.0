@@ -41,8 +41,10 @@
   "limone/art/results.js": "v51-only",
   "limone/astratree51.css": "v51-only",
   "limone/board51.css": "v51-only",
+  "limone/boards51.js": "v51-only",
   "limone/books51.css": "v51-only",
   "limone/calendar51.css": "v51-only",
+  "limone/data51.js": "v51-only",
   "limone/daynotes51.css": "v51-only",
   "limone/door.css": "a221ee12726f6242",
   "limone/door.js": "6ff5a41679f3477c",
@@ -103,6 +105,8 @@
   "packs.css": "v51-only",
   "people.js": "95765061ca6a5236",
   "people51.css": "v51-only",
+  "playlist-import.css": "v51-only",
+  "playlist-import.js": "v51-only",
   "playlist-model.mjs": "v51-only",
   "playlist.css": "v51-only",
   "playlist.js": "v51-only",
@@ -135,5 +139,9 @@
   "tidy.css": "v51-only",
   "tidy.js": "v51-only",
   "tree.js": "5be91f6f28b27686",
-  "tree51.css": "v51-only"
+  "tree51.css": "v51-only",
+  "volume.js": "v51-only",
+  "words.css": "v51-only",
+  "words.js": "v51-only",
+  "words.json": "v51-only"
 }

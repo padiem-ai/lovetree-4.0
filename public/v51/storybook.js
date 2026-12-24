@@ -237,11 +237,19 @@ const Storybook=(()=>{
  // ---------- 책 보기 ----------
  // 재생기는 하나만 만들어 쪽마다 다시 쓴다(player.js 가 유튜브 공식 재생기를 만든다).
  const slot=el('div','srSlot');
- let run=null,lib=null,player=null,timer=0,watch=0,after=null;
+ let run=null,lib=null,player=null,timer=0,watch=0,after=null,seq=0;
  const quick=()=>readLocal('storyPace')!=='full',auto=()=>!run.held&&!still.matches,page=()=>run?.pages?.[run.at],onVideo=()=>page()?.m?.videoId;
+ // #3181: 닫기를 시작하자마자 멈추고 재생기를 거둔다. 판을 닫은 뒤에 오는 close 이벤트만 기다리면 그 사이에도 소리와 재생기가 남는다.
+ function stopRead(){
+  ++seq;clearTimeout(timer);timer=0;clearTimeout(watch);watch=0;
+  player?.drop();makePlayer.cool();run=null;read.replaceChildren();
+ }
+ const nativeClose=read.close.bind(read);
+ read.close=(...a)=>{stopRead();if(read.open)nativeClose(...a)};
+ read.addEventListener('cancel',()=>stopRead());      // Escape 는 close 이벤트보다 먼저 여기서 멈춘다
  read.addEventListener('close',()=>{
   if(read.open)return;
-  clearTimeout(timer);clearTimeout(watch);player?.drop();run=null;read.replaceChildren();
+  stopRead();
   const next=after;after=null;
   if(LT.here().startsWith('/story'))LT.swap('/');
   next?.()
@@ -253,7 +261,8 @@ const Storybook=(()=>{
   return [h,...note]
  }
  async function show(book,{kind,id=''}){
-  LT.quiet();lib??=await model();
+  const token=seq;LT.quiet();lib??=await model();
+  if(token!==seq)return;      // 닫는 사이에 끝난 준비는 버린다
   run={book,kind,id,at:0,held:false,ended:false,started:false,failed:false,pages:[{k:'cover'},...book.moments.map((m,i)=>({k:'one',m,i})),{k:'end'}]};
   const body=el('div','srBody'),foot=el('footer','srFoot'),bar=el('div','srBar'),fill=el('i'),said=say('srSaid','');said.setAttribute('role','status');bar.append(fill);
   const pace=el('div','srPace');pace.setAttribute('role','group');pace.setAttribute('aria-label',T('sb_pace'));
@@ -289,7 +298,9 @@ const Storybook=(()=>{
   if(lead)ids.splice(2,0,lead);   // 고른 표지는 가운데 맨 앞. 고르지 않은 책은 앞쪽 영상 다섯 그대로
   t.append(el('h1','',run.book.title||T('sb_book')),say('',[T('momentsN',run.book.moments.length),run.book.sentAt?T('sb_sentOn',day(run.book.sentAt)):''].filter(Boolean).join(' · ')),button('srGo',T('sb_unfold'),()=>go(1)));
   if(still.matches)t.append(say('srSoft',T('sb_stillNote')));
-  fan.append(...ids.map(m=>thumb(m.videoId,m===lead?'srFront':'')));v.append(t,fan)
+  fan.append(...ids.map(m=>thumb(m.videoId,m===lead?'srFront':'')));v.append(t,fan);
+  // #3181: 표지를 보는 동안 첫 쪽의 재생기 하나를 미리 준비한다(소리도 재생도 없다). [펼치기]를 누르면 그대로 옮겨 튼다.
+  const m=run.pages[1]?.m;if(m?.videoId&&!navigator.connection?.saveData)void makePlayer.warm(lib.clipOf(m,quick()));else makePlayer.cool()
  }
  function one(v,{m}){
   const text=el('div','srText'),help=el('div','srHelp');text.append(el('h3','',name(m)));
@@ -377,7 +388,7 @@ const Storybook=(()=>{
   if(read.open&&run?.kind==='got'&&run.id===id)return;
   openBook(id,'got')
  }
- const drop=()=>{if(read.open&&run?.kind==='got')read.close()};
+ const drop=()=>{if(read.open)read.close()};
 
  // ---------- 신고 ----------
  function report(id){

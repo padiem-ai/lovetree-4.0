@@ -4,7 +4,7 @@ import { YOUTUBE_VIDEO_ID, youtubeVideoId } from './youtube-oembed.js';
 // YouTube Data API 공통 호출부 — 재생목록 가져오기(#822)·장면 후보의 설명 챕터(#1316)·자동 태그(#2369)가 같이 쓴다.
 //
 // - 키는 LT_YOUTUBE_API_KEY 환경 변수에서만 읽고, 헤더로만 보낸다. 키를 로그·오류·반환값에 넣지 않는다.
-// - 호출은 videos.list, playlistItems.list, commentThreads.list와 검색용 search.list만 쓴다.
+// - 호출은 videos.list, playlistItems.list, playlists.list(목록 이름), commentThreads.list와 검색용 search.list만 쓴다.
 // - 하루 사용 단위 상한을 세고, 영상 정보는 영상 id별로, 검색 결과는 낱말별로 캐시한다(캐시 적중은 단위를 쓰지 않는다).
 //   단위 셈은 호출 종류마다 다르다(search.list 100단위, 그 밖은 1단위) — ENDPOINT_UNITS가 정한다.
 //   하루 기준은 태평양 시간(America/Los_Angeles) 자정이다 — 구글 한도가 그 시간에 새로 시작한다. 기본 상한은
@@ -257,6 +257,7 @@ export function createYoutubeDataClient({
   const emptyUsage = () => ({
     videos: { requests: 0, calls: 0, units: 0, cacheHits: 0 },
     playlistItems: { requests: 0, calls: 0, units: 0, cacheHits: 0 },
+    playlists: { requests: 0, calls: 0, units: 0, cacheHits: 0 },
     commentThreads: { requests: 0, calls: 0, units: 0, cacheHits: 0 },
     search: { requests: 0, calls: 0, units: 0, cacheHits: 0 }
   });
@@ -281,7 +282,7 @@ export function createYoutubeDataClient({
     try { onUsage?.(metric, count); } catch { /* 세기 실패가 호출을 막지 않는다 */ }
   }
 
-  const KIND_UNITS_METRIC = { videos: 'youtube_units_videos', playlistItems: 'youtube_units_playlist', commentThreads: 'youtube_units_comments', search: 'youtube_units_search' };
+  const KIND_UNITS_METRIC = { videos: 'youtube_units_videos', playlistItems: 'youtube_units_playlist', playlists: 'youtube_units_playlist', commentThreads: 'youtube_units_comments', search: 'youtube_units_search' };
 
   function recordCall(kind) {
     const units = ENDPOINT_UNITS[kind] ?? 1;
@@ -424,6 +425,18 @@ export function createYoutubeDataClient({
     return { playlistId: youtubePlaylistId(playlistId), items, skipped, totalResults, truncated };
   }
 
+  // #3193: 재생목록 이름 하나만 읽는다. 하루 한도와 집계는 다른 호출과 같은 한 곳(request)에서 센다.
+  // 읽지 못하면 오류를 그대로 올린다 — 목록 미리보기는 이름을 잃어도 목록은 돌려줘야 하므로 부르는 쪽이 삼킨다.
+  async function playlistTitle(playlistId) {
+    const id = youtubePlaylistId(playlistId);
+    if (!id) throw new ApiError(400, 'youtube_playlist', '재생목록 주소를 확인해 주세요.');
+    recordRequest('playlists');
+    const data = await request('playlists', { part: 'snippet', fields: 'items(id,snippet/title)', id, maxResults: '1' });
+    const items = Array.isArray(data.items) ? data.items : [];
+    const item = items.find((row) => row && row.id === id) || items[0] || null;
+    return safeText(item?.snippet?.title, MAX_TITLE);
+  }
+
   // #2566: 낱말 검색(search.list 100단위) → 길이 채우기(videos.list 한 번, 캐시 적중분은 호출 없음).
   // 같은 낱말(다듬어 같아진 낱말) 결과는 캐시에서 돌려줘 구글을 다시 부르지 않는다.
   async function searchVideos(query) {
@@ -494,6 +507,7 @@ export function createYoutubeDataClient({
     videos,
     playlistItemsPage,
     playlistItems,
+    playlistTitle,
     commentThreads,
     searchVideos,
     quota() {
@@ -518,6 +532,7 @@ export function createYoutubeDataClient({
         kinds: {
           videos: { ...dailyUsage.videos },
           playlistItems: { ...dailyUsage.playlistItems },
+          playlists: { ...dailyUsage.playlists },
           commentThreads: { ...dailyUsage.commentThreads },
           search: { ...dailyUsage.search }
         }

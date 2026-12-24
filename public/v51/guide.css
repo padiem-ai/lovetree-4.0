@@ -17,3 +17,7 @@ body:has(#guide:not([hidden])) :is(#limoBall,#brandHint){display:none}
 /* 낮은 화면: 갈래 줄을 접고 한 줄로 조작한다 */
 #guide.low{gap:4px;padding:8px 8px 8px 10px}#guide.low .gdTop{display:none}#guide.low p{font-size:15px;line-height:1.4}#guide.low .gdFoot .gdNext{padding:4px 12px}
 @media(prefers-reduced-motion:reduce){#guideRing.tap{animation:none}}
+/* #3181 친구를 누르고 끌기 · 아래에서 쉬기 · 처음 한 번의 [건너뛰기] */
+#guideGrip{position:fixed;z-index:56;left:0;top:0;min-width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:none;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}#guideGrip[hidden]{display:none}#guideGrip.drag{cursor:grabbing}
+body:has(#guideGrip:not([hidden])) :is(#limoBall,#brandHint){display:none}
+#guide .gdRest{flex:none;padding:4px 8px;font-size:14px;font-weight:720;color:var(--soft);white-space:nowrap}#guide .gdQuit{flex:none;margin-left:auto;white-space:nowrap}#guide :is(.gdRest,.gdTabs)[hidden]{display:none}
