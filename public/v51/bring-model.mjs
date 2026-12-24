@@ -14,22 +14,46 @@ const noon = (date) => { const [y, m, d] = date.split('-').map(Number); return +
 const dateOf = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const cut = (text, most) => Array.from(String(text || '')).slice(0, most).join('').trim();
 
-function isTikTokVideo(href) {
-  try { const u = new URL(href); return /(^|\.)tiktok\.com$/i.test(u.hostname) && (/\/video\/\d+/.test(u.pathname) || /^(vm|vt)\./i.test(u.hostname)); } catch { return false; }
+/** 틱톡 주소 → { key, videoId, url }. 짧은 주소는 videoId 가 비고, 담기 직전에 서버가 풀어 준다. 영상 번호는 19자리라 글자로만 다룬다. */
+export function tiktokOf(href) {
+  try {
+    const u = new URL(href);
+    if (!/^https?:$/.test(u.protocol) || u.username || u.password) return null;
+    if (/^v[mt]\.tiktok\.com$/i.test(u.hostname) && u.pathname.length > 1) { const url = 'https://' + u.hostname + u.pathname; return { key: 'tt:' + url, videoId: '', url }; }
+    const id = /^(?:www\.|m\.)?tiktok\.com$/i.test(u.hostname) ? /^\/(@[\w.]{1,64})\/video\/(\d{19})(?:\/|$)/.exec(u.pathname) : null;
+    return id ? { key: 'tt:' + id[2], videoId: id[2], url: 'https://www.tiktok.com/' + id[1] + '/video/' + id[2] } : null;
+  } catch { return null; }
 }
+/** 내 순간이 어느 영상인지. 틱톡은 화면 번호가 순간마다 달라 영상 번호로 견준다. */
+export const videoKey = (m) => (m.kind === 'tiktok' ? 'tt:' + (m.videoId || m.url) : m.id);
+const savedKey = (m) => classifyBookmarkUrl(m.url).videoId || (m.platform === 'tiktok' && m.videoId ? 'tt:' + m.videoId : tiktokOf(m.url)?.key) || '';
+const cleanTikTitle = (t) => { const s = String(t || '').replace(/\s*[|·-]\s*TikTok\s*$/i, '').trim(); return /^(tiktok|https?:\/\/.*)$/i.test(s) ? '' : s; };
 
 /** 파일 글자 → { ok, reason, rows, skipped, tiktok, same }. 담을 수 없는 주소는 개수만 남기고 버린다. */
 export function readBookmarks(text, { now = new Date() } = {}) {
   if (!isBookmarkFile(text)) return { ok: false, reason: 'not', rows: [], tiktok: 0, skipped: 0, same: 0 };
-  const { entries } = parseBookmarkHtml(text);
+  // 틱톡 주소는 4.1 엔진이 모른다. 같은 모양의 빈 번호를 빌려 폴더 · 날짜 · 차례를 함께 읽은 뒤 제 주소로 돌려놓는다.
+  const tiks = new Map(), spot = new Map();
+  const entries = parseBookmarkHtml(text).entries.map((e) => {
+    const t = tiktokOf(e.href);
+    if (!t) return e;
+    if (!spot.has(t.key)) { const fake = 'tt_' + String(spot.size).padStart(8, '0'); spot.set(t.key, fake); tiks.set(fake, t); }
+    return { ...e, href: 'https://www.youtube.com/watch?v=' + spot.get(t.key) };
+  });
   const got = collectBookmarkVideos(entries, { now });
   const seen = new Set(), rows = [];
   for (const video of got.videos) {
     if (seen.has(video.videoId)) continue;
     seen.add(video.videoId);
+    const tik = tiks.get(video.videoId);
+    if (tik) {
+      const title = cleanTikTitle(video.title);
+      rows.push({ id: tik.key, tik: { ...tik }, video: { ...video, url: tik.url, videoId: '', title }, title, path: video.folderPath, short: true, at: video.dated ? noon(video.date) : 0 });
+      continue;
+    }
     rows.push({ id: video.videoId, video, title: video.title, path: video.folderPath, short: /\/shorts\//.test(video.url), at: video.dated ? noon(video.date) : 0 });
   }
-  const tiktok = entries.reduce((n, e) => n + (isTikTokVideo(e.href) ? 1 : 0), 0);
+  const tiktok = rows.filter((r) => r.tik).length;
   return { ok: rows.length > 0, reason: rows.length ? '' : 'none', rows, tiktok, skipped: got.playlistCount + got.channelCount, same: got.duplicateCount + got.videos.length - rows.length };
 }
 
@@ -40,7 +64,7 @@ export function readBookmarks(text, { now = new Date() } = {}) {
 export function readPasted(text, { now = new Date() } = {}) {
   const when = now instanceof Date ? +now : +new Date(now);
   const seen = new Set(), rows = [];
-  const urlRe = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\/[^\s<>"')\]]*|[a-z][a-z0-9+.-]*:\/\/[^\s<>"')\]]*/gi;
+  const urlRe = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com|tiktok\.com)\/[^\s<>"')\]]*|[a-z][a-z0-9+.-]*:\/\/[^\s<>"')\]]*/gi;
   let missed = 0, same = 0;
   for (const line of String(text ?? '').replace(/\r\n?/g, '\n').split('\n')) {
     const s = line.trim();
@@ -49,17 +73,17 @@ export function readPasted(text, { now = new Date() } = {}) {
     for (const m of s.matchAll(urlRe)) {
       let raw = m[0].replace(/[.,;:!?]+$/, '');
       if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = 'https://' + raw;
-      const found = classifyBookmarkUrl(raw);
+      const tik = tiktokOf(raw), found = tik ? { kind: 'video', url: tik.url, videoId: tik.key } : classifyBookmarkUrl(raw);
       if (found.kind !== 'video') continue;
       got = true;
       if (seen.has(found.videoId)) { same += 1; continue; }
       seen.add(found.videoId);
-      const video = { id: 'p' + rows.length, url: found.url, videoId: found.videoId, title: '', folderPath: [], folder: NO_FOLDER_LABEL, date: dateOf(when), dated: false };
-      rows.push({ id: found.videoId, video, title: '', path: [], short: /\/shorts\//.test(found.url), at: when });
+      const video = { id: 'p' + rows.length, url: found.url, videoId: tik ? '' : found.videoId, title: '', folderPath: [], folder: NO_FOLDER_LABEL, date: dateOf(when), dated: false };
+      rows.push({ id: found.videoId, video, title: '', path: [], short: !!tik || /\/shorts\//.test(found.url), at: when, ...(tik ? { tik: { ...tik } } : {}) });
     }
     if (!got) missed += 1;
   }
-  return { ok: rows.length > 0, reason: rows.length ? '' : 'none', rows, tiktok: 0, skipped: 0, missed, same };
+  return { ok: rows.length > 0, reason: rows.length ? '' : 'none', rows, tiktok: rows.filter((r) => r.tik).length, skipped: 0, missed, same };
 }
 
 const real = (y, m, d) => { const t = new Date(y, m - 1, d, 12); return t.getMonth() === m - 1 && t.getDate() === d ? +t : 0; };
@@ -210,7 +234,7 @@ export function indexTrees(trees) {
   const map = new Map();
   for (const t of trees || []) {
     if (t.kind === 'play') continue;
-    for (const id of new Set(t.moments.map((m) => m.id))) { if (!map.has(id)) map.set(id, []); map.get(id).push(t); }
+    for (const id of new Set(t.moments.map(videoKey))) { if (!map.has(id)) map.set(id, []); map.get(id).push(t); }
   }
   return map;
 }
@@ -247,7 +271,7 @@ export function freeName(name, taken) {
 export function planJobs({ picks, way = 'folder', per = 50, name = '', names = new Map(), words = true, trees = [] }) {
   const used = new Set(), jobs = [], fresh = [], taken = new Set(trees.map((t) => plain(t.name)));
   for (const { group, ids, more } of [...picks].sort((a, b) => !!b.more - !!a.more)) {
-    const had = new Set((more?.moments || []).map((m) => m.id)), items = [];
+    const had = new Set((more?.moments || []).map(videoKey)), items = [];
     for (const part of group.parts) {
       let first = words && !group.asked && !part.rows.some((r) => had.has(r.id));
       for (const row of part.rows) {
@@ -272,10 +296,51 @@ export function planJobs({ picks, way = 'folder', per = 50, name = '', names = n
 // 북마크에 날짜가 없으면 폴더 이름의 날짜로 담는다.
 const videoOf = ({ row, at }) => (row.at || !at ? row.video : { ...row.video, date: dateOf(at), dated: true });
 
+/**
+ * 고른 틱톡의 정보(번호 · 제목 · 올린 사람 · 그림)를 하나씩 차례로 묻는다. 한꺼번에 묻지 않는다.
+ * 횟수 제한(429)이면 서버가 말한 만큼 기다렸다 같은 것을 다시 묻는다. 긴 주소는 못 받아도 번호로 담고, 짧은 주소는 번호를 모르면 뺀다.
+ * 돌려주는 값은 뺀 수다.
+ */
+export async function askTiktok(jobs, { ask, onStep = () => {}, onWait = () => {}, stopped = () => false, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const rows = jobs.flatMap((j) => j.items).map((x) => x.row).filter((r) => r.tik && !r.tik.asked);
+  let done = 0;
+  for (const r of rows) {
+    if (stopped()) return 0;
+    for (let tries = 0; tries < 6; tries += 1) {
+      const got = await ask(r.tik.url).catch(() => null);
+      if (got?.meta) { Object.assign(r.tik, { videoId: got.meta.videoId, url: got.meta.url || r.tik.url, media: got.meta.media }); break; }
+      if (got?.status !== 429) break;
+      const sec = Math.min(120, Math.max(1, got.wait || 5));
+      onWait(sec); await sleep(sec * 1000); onWait(0);
+      if (stopped()) return 0;
+    }
+    r.tik.asked = true;
+    onStep(done += 1, rows.length);
+  }
+  let lost = 0;
+  for (const j of jobs) {
+    // 짧은 주소를 풀고 보니 같은 영상이면 하나만 담는다.
+    const seen = new Set((j.more?.moments || []).map(videoKey));
+    j.items = j.items.filter((x) => {
+      if (!x.row.tik) return true;
+      const key = 'tt:' + x.row.tik.videoId, ok = !!x.row.tik.videoId && !seen.has(key);
+      if (ok) seen.add(key); else lost += 1;
+      return ok;
+    });
+  }
+  return lost;
+}
+const tikInput = (input, row) => {
+  if (!row?.tik) return input;
+  const { videoId, url, media = {} } = row.tik, meta = Object.fromEntries(['title', 'channel', 'thumbnail'].filter((k) => media[k]).map((k) => [k, media[k]]));
+  return { ...input, url, platform: 'tiktok', videoId, title: input.title || media.title || undefined, mediaMetadata: { vertical: true, ...meta } };
+};
+
 /** 4.1 엔진의 담기를 그대로 돌려 순간을 만든다(아직 보내지 않는다). 순간 검사는 4.1 도메인 규칙이다. */
 export async function buildTrees(jobs, { domain, peopleOf = () => [], pause } = {}) {
-  const parts = new Map(), stubs = new Map(), byVideo = new Map();
-  const apply = (kind, input, where) => {
+  const parts = new Map(), stubs = new Map(), byVideo = new Map(), byUrl = new Map(jobs.flatMap((j) => j.items).filter((x) => x.row.tik).map((x) => [x.row.video.url, x.row]));
+  const apply = (kind, raw, where) => {
+    const input = tikInput(raw, byUrl.get(raw.url));
     let tree, id;
     if (kind === 'new') { tree = domain.createTree(input); id = tree.id; parts.set(id, { treeId: id, more: false, base: { ...tree, moments: [] }, moments: [] }); }
     else {
@@ -333,11 +398,11 @@ function tail(moments) {
 export function mergePart(tree, part, titles, clock) {
   const base = tree || { ...part.base, title: freeName(part.base.title, titles) };
   const ids = new Set(base.moments.map((m) => m.id)), add = [];
-  const videos = part.more ? new Set(base.moments.map((m) => classifyBookmarkUrl(m.url).videoId).filter(Boolean)) : null;
+  const videos = part.more ? new Set(base.moments.map(savedKey).filter(Boolean)) : null;
   let prev = '';
   for (const m of part.moments) {
     if (ids.has(m.id)) { prev = m.id; continue; }
-    if (videos?.has(classifyBookmarkUrl(m.url).videoId)) continue;
+    if (videos?.has(savedKey(m))) continue;
     const parentId = prev || (ids.has(m.parentId) ? m.parentId : tail(base.moments));
     add.push({ ...m, parentId });
     ids.add(m.id);

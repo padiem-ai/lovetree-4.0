@@ -26,6 +26,8 @@ function parseVideo(raw){
    return {id,start:clamp(start||0,0,359990),timed:!!time&&Number.isFinite(start),vertical:parts[1]==='shorts'}
  }catch{}
 }
+// #791 5.1 은 틱톡도 담는다(/v51/tiktok.js). 그 파일이 없는 5 는 지금 그대로 유튜브만 받는다.
+const Tik51=()=>typeof TikTok51==='object'?TikTok51:null,isTik=m=>!!Tik51()?.is(m),sameFilm=(a,b)=>Tik51()?Tik51().same(a,b):a.id===b.id;
 function choose(j){
  selection=j;
  if(!$('cut').hidden)$('hitMark').innerHTML=Cap51?Cap51.mark(j):glyph(j);
@@ -108,7 +110,7 @@ const Composer=(()=>{
  // 고르는 단계로 돌아간다.
  function watch(){
    resetCut();$('detail').hidden=true;$('cut').hidden=true;$('inputs').hidden=false;
-   $('inputs').dataset.has=film?film.out?'out':'video':'';
+   $('inputs').dataset.has=film?film.out?'out':'video':'';$('inputs').dataset.film=film?.kind||'';
    draft=film&&{...film};
    $('tap').disabled=$('whole').disabled=true;if(film?.out)$('whole').disabled=false;
    paint()
@@ -116,7 +118,7 @@ const Composer=(()=>{
  // 이 트리에 이미 있는 영상은 눌러서 다시 연다.
  function videos(){
    const seen=new Map();
-   for(const m of [...(base?.moments||[]),...stack])seen.set(m.id,m);
+   for(const m of [...(base?.moments||[]),...stack]){if(Tik51()&&m.kind&&m.kind!=='youtube'&&!isTik(m))continue;seen.set(isTik(m)?Tik51().idOf(m)||m.url:m.id,m)}
    choices.replaceChildren(...[...seen.values()].reverse().slice(0,12).map(m=>{
      const b=makeNode('button'),img=LT.pic(makeNode('img'),m);
      b.type='button';img.alt='';b.append(img);b.ariaLabel=m.videoTitle||m.note||T('video');
@@ -124,7 +126,7 @@ const Composer=(()=>{
    }));
    choices.hidden=!seen.size
  }
- const link=m=>(m.vertical?'https://www.youtube.com/shorts/':'https://youtu.be/')+m.id;
+ const link=m=>isTik(m)?m.url:(m.vertical?'https://www.youtube.com/shorts/':'https://youtu.be/')+m.id;
  function paint(){
    const named=give?T('leavesOne'):copy?base.name:target.key?Store.trees.find(t=>t.key===target.key)?.name:'';
    $('existingName').hidden=!named;$('existingName').textContent=named||'';$('person').hidden=!!named;
@@ -138,32 +140,36 @@ const Composer=(()=>{
  }
  function tell(kind){
    $('videoError').hidden=!kind;
-   $('videoWhy').textContent=kind==='link'?T('notYoutubeLink'):kind==='out'?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable');
-   $('original').hidden=kind!=='out';if(film)$('original').href='https://www.youtube.com/watch?v='+film.id;
-   if(kind)$('address').setAttribute('aria-invalid','true');else $('address').removeAttribute('aria-invalid')
+   $('videoWhy').textContent=kind.startsWith?.('tiktok')?Tik51().why(kind):kind==='link'?Tik51()&&!give?Tik51().say('tt_notLink','notYoutubeLink'):T('notYoutubeLink'):kind==='tt_short'||kind==='tt_finding'?T(kind):kind==='out'?T('thisVideoCantPlayHere'):T('thisVideoIsntAvailable');
+   $('original').hidden=kind!=='out'&&kind!=='tiktok';if(film)$('original').href=isTik(film)?film.url:'https://www.youtube.com/watch?v='+film.id;
+   if(kind&&kind!=='tt_finding')$('address').setAttribute('aria-invalid','true');else $('address').removeAttribute('aria-invalid')
  }
  // 유튜브 주소가 아닌 글을 붙이거나 Enter 로 넘기면 까닭을 말한다. 손으로 치는 동안에는 말하지 않는다.
+ // 놀이에 넣을 순간(give)은 유튜브만 받는다.
+ const read=raw=>parseVideo(raw)||(give?undefined:Tik51()?.parse(raw));
  let wrongSaid=false;
- function wrongLink(){const raw=$('address').value.trim();if(!raw||parseVideo(raw))return;wrongSaid=true;tell('link')}
+ function wrongLink(){const raw=$('address').value.trim();if(!raw||read(raw))return;wrongSaid=true;tell('link')}
  const short=raw=>{const t=Array.from((raw||'').replace(/\s+/g,' ').trim());return t.length>28?t.slice(0,27).join('')+'…':t.join('')};
- const title=()=>short(deck.player?.getVideoData?.()?.title);
+ const title=()=>isTik(film)?short(film.media?.title):short(deck.player?.getVideoData?.()?.title);
  // 막힌 영상은 재생기가 제목을 주지 않아 유튜브의 공개 제목(oEmbed)을 읽는다.
  const ask=id=>fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id),{credentials:'omit'}).then(r=>r.json()).then(j=>short(j.title)).catch(()=>'');
 
  async function load(saved=null){
-   const v=saved||parseVideo($('address').value);
+   const v=saved||read($('address').value);
    // 주소를 고치는 중에는 보던 영상을 그대로 둔다.
    if(!v){if(!film){$('address').toggleAttribute('aria-invalid',!!$('address').value.trim())}return}
    tell('');
    if(!saved&&editing>=0)unedit();
+   if(!saved&&film&&!film.out&&!deck.error&&isTik(v)&&(film.from===v.url||sameFilm(film,v)))return;
    if(!saved&&film&&!film.out&&deck.id===v.id&&!deck.error){
      if(v.timed&&deck.ready)deck.player.seekTo(v.start,true);
      return
    }
    const from=saved?saved.hit:v.timed?v.start:spots.get(v.id)??0;
-   film={id:v.id,vertical:!!v.vertical};watch();updateComposePlay();
+   film=isTik(v)?{...v,vertical:true,from:v.url}:{id:v.id,vertical:!!v.vertical};watch();updateComposePlay();
+   if(isTik(v)&&!await tikReady(film))return;
    $('screen').classList.remove('blank');
-   deck.cue(v.id,from);visible(deck);
+   if(isTik(v)){const f=film;deck.cue(f.id,from,(el,on)=>Tik51().make(el,{...f,start:from},on))}else deck.cue(v.id,from);visible(deck);
    const serial=deck.rev,mine=()=>on&&deck.rev===serial;
    const ok=await deck.waitFor(()=>deck.ready,10000,serial);
    if(!mine())return;
@@ -177,13 +183,28 @@ const Composer=(()=>{
      deck.player.unMute()
    }
  }
+ // 틱톡: 제목과 그림은 서버에 묻는다. 긴 주소는 기다리지 않고 틀고, 짧은 주소는 영상 번호를 알아야 틀 수 있어 먼저 기다린다.
+ async function tikReady(f){
+   if(f.media)return true;
+   const T5=Tik51(),short=!f.videoId;
+   f.asking=T5.ask(f.url).then(got=>{T5.dress(f,got.meta);if(film===f&&draft)draft={...draft,id:f.id};return got},()=>null);
+   if(!short)return true;
+   $('screen').classList.add('blank');deck.remove();tell('tt_finding');await f.asking;
+   if(!on||film!==f)return false;
+   tell('');if(f.videoId)return true;
+   film=null;watch();tell('tt_short');aim();return false
+ }
+ // 담기 전에 영상 정보를 잠깐 기다린다(4.1 과 같은 3.5초). 못 받으면 주소와 번호만으로 담는다.
+ const tikWait=async f=>{if(isTik(f)&&f.asking)await Promise.race([f.asking,new Promise(r=>setTimeout(r,3500))])};
+ const extra=f=>isTik(f)?Tik51().fields(f):{};
  // 틀 수 없는 영상: 고른 순간과 쓰던 글은 그대로 두고 주소만 바꾸게 한다.
  function failed(){
-   const out=deck.error==='YouTube 101'||deck.error==='YouTube 150',videoTitle=title(),was=film;
+   const tik=isTik(film)?deck.error||'tiktok-slow':'',out=deck.error==='YouTube 101'||deck.error==='YouTube 150'||tik==='tiktok',videoTitle=title(),was=film;
    if(editing>=0)unedit();
    resetCut();deck.remove();
    film=out?{...was,out:true,videoTitle}:null;
-   watch();tell(out?'out':'lost');updateComposePlay();
+   watch();tell(tik||(out?'out':'lost'));updateComposePlay();
+   if(out&&tik){$('screen').classList.add('blank');$('cover').hidden=true;aim();return}
    if(out&&!videoTitle){const f=film;ask(f.id).then(t=>{f.videoTitle=t})}
    if(out)showCover(film);else{$('screen').classList.add('blank');$('cover').hidden=true}
    aim()
@@ -196,7 +217,7 @@ const Composer=(()=>{
    if(!$('detail').hidden)return;
    if(deck.state===1)spots.set(film.id,deck.time);
    $('tap').disabled=saving||!deck.ready||![1,2].includes(deck.state)||!(deck.duration>0);
-   $('whole').disabled=saving||!deck.ready||!(deck.duration>0||title())
+   $('whole').disabled=saving||!deck.ready||!(deck.duration>0||title()||isTik(film))
  },120);
 
  function cut(m){restoreCut(m);$('stackRow').hidden=true}
@@ -258,9 +279,10 @@ const Composer=(()=>{
  // 통째로: 바로 북마크. 영상은 그대로 흐른다.
  async function bookmark(){
    if(!film||saving)return;
-   if([...(base?.moments||[]),...stack].some(m=>m.whole&&m.id===film.id)){LT.toast(T('alreadySaved'));return}
+   if([...(base?.moments||[]),...stack].some(m=>m.whole&&sameFilm(m,film))){LT.toast(T('alreadySaved'));return}
+   const f=film;if(isTik(f)){$('whole').disabled=true;await tikWait(f);if(!on||film!==f||saving)return}
    const end=!film.out&&finiteVideo(deck)?hundredth(deck.duration):0;
-   const made={id:film.id,vertical:film.vertical,start:0,hit:0,end,whole:true,out:!!film.out,note:'',memo:'',shape:capShape(noFeel),videoTitle:film.out?film.videoTitle:title()};
+   const made={...extra(film),id:film.id,vertical:film.vertical,start:0,hit:0,end,whole:true,out:!!film.out,note:'',memo:'',shape:capShape(noFeel),videoTitle:film.out?film.videoTitle:title()};
    $('whole').disabled=true;
    const ok=await keep(made,bookmark);
    if(!on)return;
@@ -271,9 +293,11 @@ const Composer=(()=>{
    if(!draft||$('detail').hidden||saving)return false;
    if(after&&!touched()){step();return true}       // 고르지 않았다: 이미 담겨 있으니 저장할 것이 없다
    const {id,vertical,hit,start,end,duration,whole}=draft,was=editing>=0?stack[editing]:null;
+   const f=film;
    if(!whole&&(![start,hit,end,duration].every(Number.isFinite)||start<0||start>hit||hit>=end||end>duration||end>360000))return false;
-   const m={id,vertical:!!vertical,start,hit,end,whole:!!whole,out:!!draft.out,videoTitle:was?was.videoTitle:title(),...words()};
    $('save').disabled=true;
+   if(!was&&isTik(f)){await tikWait(f);if(!on||film!==f){$('save').disabled=false;return false}}
+   const m={...(was?extra(was):extra(f)),id:was?.id||(isTik(f)?f.id:id),vertical:!!vertical,start,hit,end,whole:!!whole,out:!!draft?.out,videoTitle:was?was.videoTitle:title(),...words()};
    const ok=await keep(m,save);
    $('save').disabled=false;
    if(!on||!ok)return false;

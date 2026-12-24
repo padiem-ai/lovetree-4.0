@@ -11,3 +11,8 @@
 .srStage.srTik{min-height:200px}
 /* 켜고 끄기만 되는 소리 막대 */
 .volBar.onoff input{width:52px}
+/* 카드 구석의 작은 표시 */
+:is(.momentCard,.shot,#stacked button,.examples button):has(>img[data-tik]){position:relative}
+:is(.momentCard,.shot,#stacked button,.examples button):has(>img[data-tik])::after{content:'TikTok';position:absolute;left:5px;top:5px;padding:2px 6px;border-radius:7px;background:#000000d9;color:#fff;font:700 11px/1.35 sans-serif;letter-spacing:0;pointer-events:none}
+/* 담기 창: 유튜브만 되는 것(찾아서 담기 · 장면 후보)은 틱톡을 고르는 동안 보이지 않는다 */
+#inputs[data-film=tiktok] :is(#findVideo,#findAdd,#findAddPanel,#findAddScenes){display:none!important}

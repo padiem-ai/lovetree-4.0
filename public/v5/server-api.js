@@ -436,13 +436,17 @@ const ServerApi=(()=>{
    if(info.site)row.site=info.site;
    if(info.private)row.private=true;
    const poster=posterOf(m,publicView);if(poster)row.poster=poster;
-   if(info.kind==='tiktok'&&FIVE_ONE())Object.assign(row,rangeOf(m,e),{videoId:tiktokIdOf(m),vertical:true});      // #791: 5.1 은 틱톡도 정한 초부터 정한 초까지 튼다
+   if(info.kind==='tiktok'&&FIVE_ONE())Object.assign(row,rangeOf(m,e),{videoId:tiktokIdOf(m),vertical:true,media:mediaOf(m)});      // #791: 5.1 은 틱톡도 정한 초부터 정한 초까지 튼다
    return row
   }
   return {momentKey:m.id,id:yt,...rangeOf(m,e),...tail};
  }
  // 틱톡 영상 번호(19자리 글자). 칸이 없으면 긴 주소에서 읽는다. 짧은 주소뿐이면 빈 글자다.
  function tiktokIdOf(m){const id=String(m?.videoId||'');return /^\d{19}$/.test(id)?id:/\/video\/(\d{19})(?:[/?#]|$)/.exec(String(m?.url||''))?.[1]||''}
+ // 새로 담은 틱톡의 제목: 화면에서 줄인 영상 제목이면 원래 제목을 4.1 처럼 80자까지, 사람이 적은 제목이면 그대로.
+ function tikTitle(m){const full=m.media?.title||'',seen=m.videoTitle||'';return full&&full.startsWith(seen.replace(/…$/,''))?full.length>80?full.slice(0,79)+'…':full:seen}
+ const mediaOf=m=>({title:cut(m?.mediaMetadata?.title,200),channel:cut(m?.mediaMetadata?.channel,120),thumbnail:posterOf(m)});
+ const isTik=m=>!videoOf(m)&&mediaInfoOf(m).kind==='tiktok',isFilm=m=>!!videoOf(m)||isTik(m);
  function rangeOf(m,e){
   const s=Number.isInteger(m.startSeconds)?m.startSeconds:null,en=Number.isInteger(m.endSeconds)?m.endSeconds:null;
   let start,hit,end,whole=false;
@@ -469,7 +473,7 @@ const ServerApi=(()=>{
   const saved=looks&&typeof looks==='object'&&!Array.isArray(looks)&&Array.isArray(looks.shown)?looks.shown:[];
   if(!saved.length)return moments;
   const from=Array.isArray(looks.shownFrom)?looks.shownFrom:null;
-  if(from&&!sameOrder(from,base))return moments;
+  if(from&&!base.some(ids=>sameOrder(from,ids)))return moments;
   const by=new Map(moments.map(m=>[m.momentKey,m])),out=[],seen=new Set();
   for(const id of saved){
    if(typeof id!=='string'||seen.has(id))continue;
@@ -490,7 +494,8 @@ const ServerApi=(()=>{
  function toV5(tree,ex={},publicView=false){
   const em=ex.moments||{};
   const walked=walk(tree.moments||[]);
-  const base=walked.filter(m=>videoOf(m)).map(m=>m.id);
+  // 틱톡을 함께 세기 전(유튜브만)에 적은 차례도 그대로 알아본다.
+  const base=[videoOf,isFilm].map(f=>walked.filter(m=>f(m)).map(m=>m.id));
   let moments=walked.map(m=>toV5Moment(m,em[m.id],publicView)).filter(Boolean);
   if(branched(tree.moments))moments=shownMoments(moments,ex.looks,base);
   if(!moments.length)return null;
@@ -523,14 +528,15 @@ const ServerApi=(()=>{
   const clock=new Date().toISOString(),today=clock.slice(0,10);
   const before=old?.moments||[],byId=new Map(before.map(m=>[m.id,m]));
   const v5keys=new Set(v5.moments.map(m=>m.momentKey));
-  const shownBefore=walk(before).filter(m=>videoOf(m)).map(m=>m.id);
+  const film=FIVE_ONE()?isFilm:videoOf;      // #791: 5.1 에서는 틱톡도 유튜브처럼 차례와 구간을 고친다
+  const shownBefore=walk(before).filter(m=>film(m)).map(m=>m.id);
   // 유튜브가 아닌 순간도 5.1 이 읽는다. 5.1 이 모르는 사이에 빠진 것만 hidden 으로 남겨 그대로 보존한다. 알고 있던 것(loadedIds)이 빠졌으면 삭제한 것이다.
   const hidden=before.filter(m=>!videoOf(m)&&!v5keys.has(m.id)&&!loadedIds?.includes(m.id));
   const ids=v5.moments.map(m=>m.momentKey);
   const keep=new Set([...ids,...hidden.map(m=>m.id)]);
   // 한 줄은 차례를 바꾸면 그 줄로 다시 잇는다. 가지가 있으면 부모는 그대로 두고 보는 차례만 따로 기억한다.
   const kept=shownBefore.filter(id=>keep.has(id));
-  const ytIds=v5.moments.filter(m=>byId.has(m.momentKey)&&videoOf(byId.get(m.momentKey))).map(m=>m.momentKey);
+  const ytIds=v5.moments.filter(m=>byId.has(m.momentKey)&&film(byId.get(m.momentKey))).map(m=>m.momentKey);
   const order=sameOrder(kept,ytIds);
   const branch=branched(before);
   const em=extra&&extra.moments||{};
@@ -538,14 +544,14 @@ const ServerApi=(()=>{
   const moments=v5.moments.map((m,i)=>{
    const base=byId.get(m.momentKey)||null;
    const baseVideo=base?videoOf(base):'';
-   const nonVideoBase=!!base&&!baseVideo;
+   const nonVideoBase=!!base&&!film(base),tik=!base&&m.kind==='tiktok';
    const same=base?(baseVideo?baseVideo===m.id:true):false;
-   const url=same?base.url:(m.vertical?'https://www.youtube.com/shorts/':'https://www.youtube.com/watch?v=')+m.id;
+   const url=same?base.url:tik?m.url:(m.vertical?'https://www.youtube.com/shorts/':'https://www.youtube.com/watch?v=')+m.id;
    const loaded=base?toV5Moment(base,em[m.momentKey]||{}):null;
    const sameRange=!!(loaded&&loaded.start===m.start&&loaded.hit===m.hit&&loaded.end===m.end&&!!loaded.whole===!!m.whole);
    const parentId=!base?(i?ids[i-1]:null):(nonVideoBase?(base.parentId===null?null:(keep.has(base.parentId)?base.parentId:upTo(m.momentKey))):(branch||order?upTo(m.momentKey):(i?ids[i-1]:null)));
    const rec={...(base||{}),id:m.momentKey,url,
-    title:same&&base.title?base.title:(m.videoTitle||''),
+    title:same&&base.title?base.title:(tik?tikTitle(m):m.videoTitle||''),
     note:base&&cut(base.note,NOTE_MOST)===cut(m.note,NOTE_MOST)?base.note:cut(m.note,NOTE_MOST),
     emotion:base?.emotion??'',date:base?.date||today,relation:base?.relation??'',
     links:(base?.links||[]).filter(x=>keep.has(x)),createdAt:base?.createdAt||clock,
@@ -553,6 +559,11 @@ const ServerApi=(()=>{
    if(!same){delete rec.platform;delete rec.videoId;delete rec.mediaMetadata}
    // 같은 영상인데 영상 정보가 없으면 순간 제목으로 새로 만들지 않는다.
    if(!rec.mediaMetadata&&(m.videoTitle||m.vertical)&&(!base||!same))rec.mediaMetadata={title:m.videoTitle||'',...(m.vertical?{vertical:true}:{})};
+   // #791 새로 담은 틱톡은 4.1 의 tiktokSaveFields 와 같은 칸으로 남긴다.
+   if(tik){
+    if(m.videoId)Object.assign(rec,{platform:'tiktok',videoId:m.videoId});
+    rec.mediaMetadata={vertical:true,source:new URL(url).hostname,...Object.fromEntries(['title','channel','thumbnail'].filter(k=>m.media?.[k]).map(k=>[k,m.media[k]]))}
+   }
    // 유튜브가 아닌 순간은 4.1 원본 칸(구간 포함)을 그대로 둔다. 5.1 이 바꾸지 않는 값을 지우지 않는다.
    if(!nonVideoBase){
     delete rec.startSeconds;delete rec.endSeconds;
@@ -577,7 +588,7 @@ const ServerApi=(()=>{
   // #3115: 없어진 순간은 4.1 재생목록에서도 뺀다(4.1 removeMoment 와 같은 규칙) — 남겨 두면 저장이 거절되어 순간을 삭제할 수 없다.
   const has=new Set(all.map(m=>m.id));
   if(Array.isArray(tree.paths)&&tree.paths.some(x=>x.momentIds.some(id=>!has.has(id))))tree.paths=tree.paths.map(x=>x.momentIds.every(id=>has.has(id))?x:{...x,momentIds:x.momentIds.filter(id=>has.has(id)),updatedAt:clock});
-  if(loadedIds&&!sameOrder(loadedIds,ids))rememberShown(v5,ids,branched(all),walk(all).filter(m=>videoOf(m)).map(m=>m.id));
+  if(loadedIds&&!sameOrder(loadedIds,ids))rememberShown(v5,ids,branched(all),walk(all).filter(m=>film(m)).map(m=>m.id));
   return tree;
  }
 

@@ -258,7 +258,7 @@ const Places=(()=>{
   $id('pnRail').querySelectorAll('.pnCard').forEach(c=>c.classList.toggle('on',c.dataset.k===cur.m.momentKey))
  }
  // 내 트리에 담기: 담기 창이 그 영상을 그 순간 자리에서 연다(담는 길은 어디서나 하나)
- const keep=m=>{const at=Math.max(0,Math.floor(m.hit>m.start?m.hit-4:m.start));Composer.open({url:m.vertical?'https://www.youtube.com/shorts/'+m.id+'?t='+at:'https://www.youtube.com/watch?v='+m.id+'&t='+at})};
+ const keep=m=>{const at=Math.max(0,Math.floor(m.hit>m.start?m.hit-4:m.start));Composer.open({url:TikTok51.is(m)?m.url:m.vertical?'https://www.youtube.com/shorts/'+m.id+'?t='+at:'https://www.youtube.com/watch?v='+m.id+'&t='+at})};
  function drawMoments(){
   const rows=many?list.slice().sort((a,b)=>b.n-a.n):list,b=$id('pnMany');
   b.hidden=!list.some(x=>x.n>1);b.setAttribute('aria-pressed',many?'true':'false');      // 여러 번 담긴 순간이 있을 때만 정렬이 뜻을 가진다

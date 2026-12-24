@@ -57,5 +57,53 @@ const TikTok51=(()=>{
  makePlayer.engines.tiktok={fits,make};
  // 틀지 못한 까닭. busy 와 slow 는 지금만 그런 것이라 그 순간을 없는 영상으로 표시하지 않는다.
  const why=code=>T(code==='tiktok-busy'?'tt_busy':code==='tiktok-slow'?'tt_slow':'tt_cant'),passing=code=>code==='tiktok-busy'||code==='tiktok-slow',mine=code=>/^tiktok/.test(String(code));
- return {is,idOf,fits,why,passing,mine}
+ // ---------- 담기 ----------
+ const HOSTS=/^(?:www\.|m\.)?tiktok\.com$/,SHORT=/^v[mt]\.tiktok\.com$/;
+ // 화면에서 쓰는 11자 번호. 영상 번호(짧은 주소면 그 주소)에서 만들어 같은 영상이면 늘 같다. 저장되는 번호는 videoId 다.
+ const face=s=>{let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return 'n'+(h>>>0).toString(36).padStart(10,'0').slice(-10)};
+ function parse(raw){
+   try{
+     const s=String(raw||'').trim(),u=new URL(s.includes('://')?s:'https://'+s);
+     if(!['https:','http:'].includes(u.protocol)||u.username||u.password)return;
+     if(SHORT.test(u.hostname)&&u.pathname.length>1){const url='https://'+u.hostname+u.pathname;return {kind:'tiktok',id:face(url),videoId:'',url,start:0,timed:false,vertical:true}}
+     const videoId=HOSTS.test(u.hostname)?PATH.exec(u.pathname)?.[1]:'';if(!videoId)return;
+     const who=/^\/(@[\w.]{1,64})\//.exec(u.pathname)?.[1]||'@x';
+     return {kind:'tiktok',id:face(videoId),videoId,url:'https://www.tiktok.com/'+who+'/video/'+videoId,start:0,timed:false,vertical:true}
+   }catch{}
+ }
+ // 영상 정보는 4.1 과 같은 길(/api/tiktok/oembed)로 받는다. 못 받으면 meta 가 null 이고, status 와 wait 로 까닭을 가른다.
+ async function ask(url){
+   let status=0,wait=0;
+   const [title,thumb]=await Promise.all([import('/v41/video-title.mjs'),import('/v41/public-thumbnail.mjs')]);
+   const meta=await title.fetchTiktokMetadata(url,async(...a)=>{const r=await fetch(...a);status=r.status;wait=Number(r.headers.get('retry-after'))||0;return r});
+   return {status,wait,meta:meta&&{videoId:meta.videoId,url:meta.canonicalUrl||'',media:{title:meta.title,channel:meta.channel,thumbnail:thumb.safeTiktokThumbnail(meta.thumbnail)||''}}}
+ }
+ const dress=(film,meta)=>meta?Object.assign(film,{videoId:meta.videoId,id:face(meta.videoId),url:meta.url||film.url,media:meta.media,poster:meta.media.thumbnail}):film;
+ // 순간에 함께 남기는 칸. 저장 모양은 server-api.js 의 toV41 이 4.1 과 똑같이 만든다.
+ const fields=f=>is(f)?{kind:'tiktok',platform:'tiktok',videoId:f.videoId,url:f.url,openUrl:f.url,site:'TikTok',poster:f.poster||'',media:f.media||{}}:{};
+ const same=(a,b)=>is(a)&&is(b)?!!idOf(a)&&idOf(a)===idOf(b):!is(a)&&!is(b)&&a?.id===b?.id;
+ // ---------- 그림 ----------
+ // 틱톡 그림 주소는 시간이 지나면 끊긴다. 끊긴 것만 하나씩 차례로 다시 묻고, 받은 주소는 이 화면에서만 쓴다. 손님이거나 횟수에 걸리면 대신할 그림으로 둔다.
+ const found=new Map();let line=Promise.resolve(),rest=0;
+ function thumb(m){
+   const url=/^https:\/\//.test(m?.url||'')?m.url:'',key=idOf(m)||url;if(!key||!url)return Promise.resolve('');
+   if(!found.has(key)){
+     const job=line.then(async()=>{
+       if(!Store.nick||Date.now()<rest)return null;
+       const got=await ask(url);if(got.status===429||got.status===401)rest=Date.now()+Math.max(60,got.wait)*1000;
+       return got.meta?.media.thumbnail||''
+     }).catch(()=>'').then(v=>{if(v===null)found.delete(key);return v||''});
+     line=job;found.set(key,job)
+   }
+   return found.get(key)
+ }
+ function mend(img,m,fallback){
+   const was=img.src;img.onerror=null;img.src=fallback;const now=img.src;
+   void thumb(m).then(u=>{if(!u||u===was||img.src!==now)return;img.onerror=()=>{img.onerror=null;img.src=fallback};img.src=u})
+ }
+ globalThis.mendTik=img=>mend(img,{kind:'tiktok',videoId:img.dataset.tik,url:img.dataset.url},img.dataset.fb);      // 모양 안의 그림(kit.js)
+ // 새 글은 한국어에만 있다. 다른 말에서는 앞서 쓰던 글을 그대로 둔다.
+ const say=(key,old)=>LANG[key]?T(key):T(old);
+ if(LANG.tt_paste)for(const i of [$('address'),...document.querySelectorAll('form.paste input')]){if(i&&i.placeholder===T('pasteAYoutubeLink')){i.placeholder=T('tt_paste');i.ariaLabel=T('tt_paste');delete i.dataset.tp;delete i.dataset.tl}}
+ return {is,idOf,fits,why,passing,mine,make,parse,ask,dress,fields,same,thumb,mend,say}
 })();
