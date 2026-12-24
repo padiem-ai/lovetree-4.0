@@ -9,6 +9,7 @@ import { createHandleRepo } from '../server/db/handles-postgres.js';
 import { createCommunityService } from '../server/community-service.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
 import { createV5TreeExtrasRepo } from '../server/db/v5-tree-extras-postgres.js';
+import { createCrowd, keepRoomForOwners } from '../server/crowd.js';
 import { openWorkspaceRepo } from '../server/memo-heads.js';
 import { createTree, addMoment } from '../src/domain.js';
 
@@ -148,6 +149,29 @@ test('#3135 PostgreSQL 공개 순간은 바뀐 사람의 기록만 다시 읽고
     assert.deepEqual(owners(await look()), []);
     assert.deepEqual([...await community.pendingDeletions({ productId, subjectIds: people })], [ben]);
     assert.deepEqual(loads, [], '공개 판정은 기록을 다시 읽지 않고 바로 바뀐다');
+  } finally {
+    await pool.end();
+  }
+});
+
+test('#3135 PostgreSQL 공개 읽기가 연결을 기다리는 동안에도 저장은 남겨 둔 연결로 먼저 끝난다', { skip }, async () => {
+  assertIsolatedTestDatabase(url);
+  const pool = keepRoomForOwners(await createPool(url, { max: 3 }), { openReads: 2 }), admit = createCrowd();
+  const productId = 'lt-room-' + TAG;
+  try {
+    await applySchema(pool);
+    let done = 0;
+    const read = { method: 'GET', path: '/api/public/moments' };
+    const reads = Array.from({ length: 8 }, () => admit(read, async () => { await pool.query('SELECT pg_sleep(0.4)'); done += 1; }));
+    const saved = await admit({ method: 'PATCH', path: '/api/workspace' }, () => createWorkspaceRepo(pool).commit({
+      productId, subjectId: 'saver', doc: { version: 1, trees: [], prefs: {} }, expectedRevision: 0, clientKey: 'first-save', requestHash: 'a'.repeat(64)
+    }));
+    assert.equal(saved.status, 'saved');
+    assert.ok(done < 8, '줄 선 공개 읽기가 모두 끝나기를 기다리지 않는다');
+    assert.ok(pool.totalCount <= 3);
+    await Promise.all(reads);
+    assert.equal(done, 8, '기다리던 읽기도 모두 끝난다');
+    assert.equal(pool.waitingCount, 0);
   } finally {
     await pool.end();
   }

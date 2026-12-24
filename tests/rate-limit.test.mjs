@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRateLimiter,rateRequest,REQUEST_RATE_LIMITS,retryAfterHeaders,trustedClientIp} from '../server/rate-limit.js';
 import {ApiError} from '../server/errors.js';
+import {createCrowd,isOpenRead,keepRoomForOwners} from '../server/crowd.js';
 
 const START=Date.parse('2026-11-22T12:00:00.000Z');
 
@@ -75,4 +76,59 @@ test('IP는 프록시 증명이 있을 때만 쓰고 429 머리말을 만든다'
  assert.equal(trustedClientIp(request,true),'203.0.113.9');
  const error=new ApiError(429,'rate_limited','잠시 뒤 다시 시도해 주세요.',{retryAfterSeconds:7});
  assert.deepEqual(retryAfterHeaders({'cache-control':'no-store'},error),{'cache-control':'no-store','retry-after':'7'});
+});
+
+// ---- #3135: 넘칠 때는 내 기록과 쓰기가 먼저다 ----
+const ask=(method,path,query='')=>({method,path,query:new URLSearchParams(query)});
+test('#3135 공개 읽기만 뒤로 미룰 수 있고 저장 · 쓰기 · 내 것 읽기 · 나만 보기 전환은 넣지 않는다',()=>{
+ for(const [method,path,query] of [
+  ['GET','/api/community/shares'],['GET','/api/community/ranks'],['GET','/api/community/people'],['GET','/api/community/shares/abc/moments'],
+  ['GET','/api/public/moments'],['GET','/api/public/shares/abc'],['POST','/api/public/moment-search'],['POST','/api/share-flow'],
+  ['GET','/api/v5/tree-extras','shareId=abc'],['GET','/api/v5/play-counts'],['GET','/api/v5/share-state']
+ ])assert.equal(isOpenRead(ask(method,path,query)),true,method+' '+path);
+ for(const [method,path,query] of [
+  ['GET','/api/workspace'],['PUT','/api/workspace'],['PATCH','/api/workspace'],['GET','/api/account'],['POST','/api/account/delete'],['GET','/healthz'],
+  ['PUT','/api/trees/t/visibility'],['DELETE','/api/shares/abc'],['PUT','/api/community/shares/abc/block'],['POST','/api/community/shares/abc/moments/m/comments'],
+  ['GET','/api/community/me/public-trees'],['GET','/api/community/my-news'],['GET','/api/community/my-news/unread-count'],['GET','/api/community/admin/reports'],
+  ['GET','/api/v5/tree-extras','treeId=t'],['GET','/api/v5/plays'],['PUT','/api/v5/share-state']
+ ])assert.equal(isOpenRead(ask(method,path,query)),false,method+' '+path);
+});
+
+test('#3135 안에 든 공개 읽기가 넘치면 새 것은 시작하지 않고 바로 알리고, 저장은 그대로 받는다',async()=>{
+ const admit=createCrowd({limit:2}),started=[];let open;const gate=new Promise(resolve=>{open=resolve;});
+ const slow=async request=>{started.push(request.path);await gate;return {status:200};};
+ const inside=[admit(ask('GET','/api/public/moments'),slow),admit(ask('GET','/api/community/ranks'),slow)];
+ const refused=await admit(ask('GET','/api/community/shares'),slow);
+ assert.deepEqual([refused.status,refused.body.error.code,refused.headers['retry-after']],[503,'server_busy','3']);
+ assert.equal((await admit(ask('PATCH','/api/workspace'),async()=>({status:200}))).status,200);
+ assert.deepEqual(started,['/api/public/moments','/api/community/ranks'],'거절한 것은 일을 시작하지 않는다');
+ open();await Promise.all(inside);
+ await assert.rejects(admit(ask('GET','/api/public/moments'),async()=>{throw new Error('끊김');}));
+ for(let i=0;i<3;i++)assert.equal((await admit(ask('GET','/api/public/moments'),async()=>({status:200}))).status,200,'끝나거나 실패한 자리는 돌아온다');
+});
+
+test('#3135 공개 읽기가 몰려도 DB 연결을 남겨 두고, 받은 연결은 꼭 돌려준다',async()=>{
+ const waiting=[];let free=3,fail=false;
+ const client=()=>{let out=true;const one={release(){if(!out)return;out=false;if(waiting.length)waiting.shift()(client());else free++;}};return one;};
+ const pool={connect(callback){
+  const got=fail?Promise.reject(new Error('연결 못 함')):free>0?(free--,Promise.resolve(client())):new Promise(resolve=>waiting.push(resolve));
+  if(!callback)return got;
+  got.then(found=>callback(null,found,found.release),callback);
+ }};
+ keepRoomForOwners(pool,{openReads:2});
+ const admit=createCrowd(),held=[],read=()=>admit(ask('GET','/api/public/moments'),async()=>{held.push(await pool.connect());return {status:200};});
+ const reads=[read(),read(),read(),read()];
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(held.length,2,'공개 읽기는 둘까지만 쓴다');
+ const mine=await pool.connect();mine.release();
+ held[0].release();held[0].release();held[1].release();
+ await Promise.all(reads);
+ assert.equal(held.length,4);held[2].release();held[3].release();
+ fail=true;
+ for(let i=0;i<3;i++)await assert.rejects(admit(ask('GET','/api/public/moments'),()=>pool.connect()),/연결 못 함/);
+ fail=false;
+ const viaCallback=()=>admit(ask('GET','/api/public/moments'),()=>new Promise((resolve,reject)=>pool.connect((error,found,release)=>error?reject(error):resolve(release))));
+ const releases=await Promise.all([viaCallback(),viaCallback()]);
+ releases.forEach(release=>release());
+ assert.equal(free,3,'모두 돌려받았다');
 });

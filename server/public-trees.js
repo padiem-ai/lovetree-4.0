@@ -2,9 +2,48 @@
 // 매 물음마다 사람별 표식(기록과 메모가 바뀌면 달라진다)을 새로 읽어 견주고, 표식이 같을 때만 전에 만든 것을 쓴다.
 // 여기 두는 것은 누구에게나 같은 공개 투영뿐이다. 볼 수 있는 트리인지(나만 보기 · 거둔 공유 · 차단 · 운영 숨김)와
 // 보는 사람의 가림 · 마음은 부르는 쪽이 매번 새로 고른 목록으로 가린다.
+import { readStoredDocument } from './workspace-service.js';
+import { projectSharedTreeFromScan } from './share-service.js';
+import { isVerticalMoment, youtubeIdFrom } from '../public/v41/youtube-id.mjs';
+import { isChannelLikeArtist, parseTag, tagKey } from '../public/v41/tags.mjs';
+
 const MAX_MOMENTS = 120_000;
 const BATCH_BYTES = 400_000, BATCH_OWNERS = 25; // 눌러 담은 크기로 센다. 한 묶음을 푸는 동안만 다른 요청이 기다린다.
 const breathe = () => new Promise(resolve => setImmediate(resolve));
+
+// 순간의 가수 꼬리표를 [키, 이름]으로 돌려준다(순간마다 한 번, 채널 같은 이름은 뺀다).
+export function artistTagsOf(keywords) {
+  const found = new Map();
+  for (const raw of Array.isArray(keywords) ? keywords : []) {
+    const parsed = parseTag(raw);
+    if (!parsed || parsed.kindId !== 'artist' || isChannelLikeArtist(parsed.value)) continue;
+    const key = tagKey(parsed.value);
+    if (!found.has(key)) found.set(key, parsed.value);
+  }
+  return [...found];
+}
+
+// 공개 트리 하나의 투영과 순간마다 되풀이해 쓰는 값. 여럿이 나눠 쓰므로 받은 쪽은 고치지 않는다.
+export function publicEntry(scan, share, hidden) {
+  const { tree, omittedPrivateMedia } = projectSharedTreeFromScan(scan, share.treeId, share.shareId, hidden?.size ? hidden : null, null, share.mode === 'video');
+  const moments = tree.moments.map(moment => ({
+    moment,
+    videoId: youtubeIdFrom(moment.url || moment.externalUrl || ''),
+    vertical: isVerticalMoment(moment),
+    note: String(moment.note || ''),
+    title: String(moment.title || ''),
+    videoTitle: String(moment.mediaMetadata?.title || ''),
+    keywords: Array.isArray(moment.keywords) ? moment.keywords.filter(value => typeof value === 'string') : [],
+    artists: artistTagsOf(moment.keywords)
+  }));
+  return { tree, treeTitle: String(tree.title || ''), omittedPrivateMedia, moments };
+}
+
+// 표식을 읽을 수 없는 저장소(시험용 메모리)에서는 null 이다. 부르는 쪽은 전처럼 문서를 읽는다.
+export function createOpenTrees({ workspaceRepo, productId, readDocument = readStoredDocument }) {
+  if (typeof workspaceRepo?.publicMarks !== 'function' || typeof workspaceRepo?.loadMany !== 'function') return null;
+  return createPublicTrees({ workspaceRepo, productId, readDocument, project: publicEntry });
+}
 
 export const publicTreeKey = share => share.subjectId + '\0' + share.treeId;
 
@@ -89,5 +128,7 @@ export function createPublicTrees({ workspaceRepo, productId, readDocument, proj
     for (const [key, slot] of out) out.set(key, slot?.value ?? null);
     return out;
   }
-  return { read, stats: () => ({ owners: owners.size, moments: total }) };
+  // 이미 볼 수 있다고 확인한 공유 하나.
+  const one = async (share, hidden = null) => { const key = publicTreeKey(share); return (await read([share], new Map([[key, hidden]]))).get(key); };
+  return { read, one, stats: () => ({ owners: owners.size, moments: total }) };
 }

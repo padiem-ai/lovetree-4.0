@@ -9,7 +9,7 @@ import {createRateLimiter,retryAfterHeaders,rateRequest,trustedClientIp,REQUEST_
 import {projectSharedTree,projectSharedTreeFromScan} from './share-service.js';
 import {projectPublicStats,PUBLIC_REACTION_KINDS,loadAutoTagsForMoments} from './public-projection.js';
 import {readStoredDocument} from './workspace-service.js';
-import {createPublicTrees,publicTreeKey} from './public-trees.js';
+import {artistTagsOf,createOpenTrees,publicEntry,publicTreeKey} from './public-trees.js';
 import {createTogether} from './together.js';
 import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
@@ -31,7 +31,7 @@ import {assertAiReviewTarget} from './ai-auto-moderation.js';
 import {reportTargetKind} from './report-target-kind.js';
 import {createAiReactionGuard,createAiReactionSettingsReader,isAiReactionScope} from './ai-reaction-settings.js';
 // 꼬리표 판정은 화면과 같은 한 벌 — 서버에 규칙을 복사하지 않는다(#627 3단계 '다른 팬 보기').
-import {parseTag, tagKey, isChannelLikeArtist} from '../public/v41/tags.mjs';
+import {parseTag, tagKey} from '../public/v41/tags.mjs';
 import {groupableAutoTags, cleanAutoTags} from '../public/v41/video-auto-tags.mjs';
 import {isVerticalMoment,youtubeIdFrom,youtubeStageThumbUrl} from '../public/v41/youtube-id.mjs';
 import {normalizeCountry} from '../public/v41/domain.mjs';
@@ -177,16 +177,6 @@ function feedMomentItem(moment,tree,shareId,aiTester,videoId,owner=null){
  };
 }
 // 2단계 칩: 세로 순간에서 가수 꼬리표를 센다(순간당 한 번, 채널성 이름 제외) — discover의 같은 규칙.
-function artistTagsOf(keywords){
- const found=new Map();
- for(const raw of (Array.isArray(keywords)?keywords:[])){
-  const parsed=parseTag(raw);
-  if(!parsed||parsed.kindId!=='artist'||isChannelLikeArtist(parsed.value))continue;
-  const key=tagKey(parsed.value);
-  if(!found.has(key))found.set(key,parsed.value);
- }
- return [...found];
-}
 function countArtists(artists,groupCounts){
  for(const [key,value] of artists){
   const rec=groupCounts.get(key);
@@ -221,7 +211,7 @@ async function attachStoryReports(repo,productId,rows){
  }
  return out;
 }
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null,storyBooksRepo=null,shareStateRepo=null,hasRealCustomers=false}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null,storyBooksRepo=null,shareStateRepo=null,hasRealCustomers=false,openTrees=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -423,24 +413,8 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   }
   return hiddenMomentIdsForTrees(communityRepo,{productId,trees:shares.map(share=>({subjectId:share.subjectId,treeId:share.treeId}))});
  }
- // 공개 트리 하나의 투영과 순간마다 되풀이해 쓰는 값. 보는 사람과 상관없는 값만 담는다. 여럿이 나눠 쓰므로 받은 쪽은 고치지 않는다.
- function publicEntry(scan,share,hiddenSet){
-  const tree=projectSharedTreeFromScan(scan,share.treeId,share.shareId,hiddenSet&&hiddenSet.size?hiddenSet:null,null,share.mode==='video').tree;
-  const moments=tree.moments.map(moment=>({
-   moment,
-   videoId:youtubeIdFrom(moment.url||moment.externalUrl||''),
-   vertical:isVerticalMoment(moment),
-   note:String(moment.note||''),
-   title:String(moment.title||''),
-   videoTitle:String(moment.mediaMetadata?.title||''),
-   keywords:Array.isArray(moment.keywords)?moment.keywords.filter(value=>typeof value==='string'):[],
-   artists:artistTagsOf(moment.keywords)
-  }));
-  return {tree,treeTitle:String(tree.title||''),moments};
- }
  // #3135: 기록이 바뀐 사람만 다시 읽는다. 표식을 읽을 수 없는 저장소(시험용 메모리)는 전처럼 매번 문서를 읽는다.
- const publicTrees=typeof workspaceRepo?.publicMarks==='function'&&typeof workspaceRepo?.loadMany==='function'
-  ?createPublicTrees({workspaceRepo,productId,readDocument:validateDocument,project:publicEntry}):null;
+ const publicTrees=openTrees||createOpenTrees({workspaceRepo,productId,readDocument:validateDocument});
  async function publicTreesFor(shares,hiddenByTree){
   if(publicTrees)return publicTrees.read(shares,hiddenByTree);
   const docs=new Map(),revisions=new Map(),out=new Map();
@@ -607,7 +581,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   if(!result)throw new ApiError(404,'stage_not_found','공개 무대를 찾을 수 없어요.');
   return result;
  }
- const {activeShare,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId});
+ const {activeShare,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId,openTrees:publicTrees});
  // 운영자 판정 — 역할 조회는 필요한 경우에만 한다.
  // 신고 저장 뒤 운영 알림(#2039). 신고한 사람의 종류로 대상층을 정하고, 뒤에서 보낸다.
 const notifyReportSaved=(subjectId,reportId)=>{if(!opsNotify||!reportId)return;void (async()=>{const audience=audienceForRole(admin?await admin.roleFor({productId,subjectId}):null);if(audience)await opsNotify.notify({kind:'report',audience,sourceId:'rp-'+reportId});})().catch(()=>{});};
