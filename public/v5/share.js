@@ -36,7 +36,7 @@ const Share=(()=>{
   const f=form&&Cheer.marks(tree).at(-1)?form:'';
   const done=f?Cheer.marks(tree).at(-1):null,line=done?T('inNDays2',{n:done.k,d:done.days}):'',name=line||tree.name;
   if(bare==null)bare=!!(tree.moments.some(m=>m.memo)&&!tree.memoOpen);
-  $('shareOpenNote').hidden=!(tree.key&&tree.mine);
+  $('shareOpenNote').textContent=T('shareOpenNote');$('shareOpenNote').hidden=!(tree.key&&tree.mine);
   hideFail();hideLink();
   $('shareName').textContent=name;$('sharePic').removeAttribute('src');
   $('shareForms').hidden=!canShape;$('formPick').hidden=!canShape;

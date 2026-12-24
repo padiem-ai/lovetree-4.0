@@ -781,7 +781,10 @@ test('#3063 제재 거절: 다섯 제재 안내 한 번·쓰던 댓글 유지·�
 
   // 4) share.js: 공유창이 거절되면 공유창을 닫고 제재 안내 하나만 남긴다.
   await apply('restrict_write', '공유 거절 시험');
+  // #3135: 공유 창은 여는 것만으로는 쓰지 않는다. [링크 복사]를 눌러 링크를 만들 때 거절된다.
   await p.evaluate(() => { Share.open(TreePage.tree); });
+  await p.waitForFunction(() => document.getElementById('share').open && !document.getElementById('share').classList.contains('busy'), null, { timeout: 10000 });
+  await p.locator('#share [data-share=link]').click();
   await p.waitForFunction(openRights, null, { timeout: 10000 });
   await p.waitForFunction(() => !document.getElementById('share').open, null, { timeout: 5000 });
   assert.equal(await p.evaluate(() => document.querySelectorAll('dialog[open]').length), 1, '공유 거절: 열린 창은 제재 안내 하나');
