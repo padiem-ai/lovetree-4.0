@@ -1650,7 +1650,8 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
   for (const lang of LANGS5) {
     await devB.go('/v51/?lang=' + lang);
     await pB.waitForFunction(() => document.documentElement.classList.contains('up') && typeof Store === 'object' && Store.nick === 'tester_b' && !document.getElementById('laneTrees').hidden, null, { timeout: 20000 });
-    await pB.waitForFunction(() => !document.getElementById('laneForYou').hidden && document.querySelectorAll('#laneForYou .cardGrid > *').length > 0, null, { timeout: 10000 });
+    await pB.waitForFunction(() => !document.getElementById('likesBar').hidden, null, { timeout: 10000 });
+    const ko = lang === 'ko';      // 추천 트리는 한국어뿐이라 다른 말의 홈에는 넣지 않는다. 이 자료에는 B 의 것이 아닌 공개 순간이 없다
     const wide = await pB.evaluate(() => {
       const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
       const el = (id) => document.getElementById(id);
@@ -1669,10 +1670,10 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
     assert.equal(wide.resume, 'none', tag + ': 바로 재생 없음');
     assert.ok(wide.overflow <= 1 && wide.flowOverflow <= 1 && wide.headerOverflow <= 1, tag + ' 넘침 0 — ' + JSON.stringify([wide.overflow, wide.flowOverflow, wide.headerOverflow]));
     const shown = wide.lanes.filter((l) => l.shown);
-    assert.deepEqual(shown.map((l) => l.id), ['laneForYou'], tag + ': 자료 있는 줄만(팔로우 없음 → laneFresh 숨김)');
+    assert.deepEqual(shown.map((l) => l.id), ko ? ['laneForYou'] : [], tag + ': 자료 있는 줄만(팔로우 없음 → laneFresh 숨김)');
     for (const l of shown) assert.ok(l.cards > 0 && l.why.length > 0 && l.whyShown, tag + ' 줄 이유 한 줄: ' + JSON.stringify(l));
-    assert.ok(wide.forYouCards > 0 && wide.forYouWhy.length > 0, tag + ': 나를 위한 순간 이유·카드');
-    assert.equal(wide.forYouCols, 4, tag + ': 나를 위한 순간 넷 칸');
+    if (ko) assert.ok(wide.forYouCards > 0 && wide.forYouWhy.length > 0, tag + ': 나를 위한 순간 이유·카드');
+    if (ko) assert.equal(wide.forYouCols, 4, tag + ': 나를 위한 순간 넷 칸');
     if (lang !== 'ko') {
       const hl = await hangulLeft(pB);
       assert.deepEqual(hl.left, [], tag + ': 코드에 박힌 한글 0 (번역 대기 ' + hl.pending.length + '개)');
@@ -1690,8 +1691,8 @@ test('#3063 M1 5.1 홈: 손님 첫 화면 골격·잠금, 로그인 홈 이유 �
     });
     const tagN = lang + ' 390';
     assert.ok(narrow.overflow <= 1 && narrow.flowOverflow <= 1 && narrow.headerOverflow <= 1, tagN + ' 넘침 0 — ' + JSON.stringify([narrow.overflow, narrow.flowOverflow, narrow.headerOverflow]));
-    assert.equal(narrow.forYouCols, 2, tagN + ': 나를 위한 순간 두 칸');
-    assert.deepEqual(narrow.lanes.map((l) => l.id), ['laneTrees', 'laneForYou'], tagN + ': 줄');
+    if (ko) assert.equal(narrow.forYouCols, 2, tagN + ': 나를 위한 순간 두 칸');
+    assert.deepEqual(narrow.lanes.map((l) => l.id), ko ? ['laneTrees', 'laneForYou'] : ['laneTrees'], tagN + ': 줄');
     for (const l of narrow.lanes) assert.ok(l.cards > 0 && l.why.length > 0 && l.whyShown, tagN + ' 줄 이유: ' + JSON.stringify(l));
     assert.deepEqual(await pressables(pB, '#flow'), [], tagN + ' 누름 칸 44px');
     await pB.setViewportSize({ width: 1366, height: 900 }); await pB.waitForTimeout(150);
