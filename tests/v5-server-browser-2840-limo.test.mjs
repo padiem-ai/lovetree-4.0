@@ -141,7 +141,7 @@ test('#3063 리모네와 묻기는 한 대화: 어디서 열어도 이어지고 
   assert.deepEqual(dev.errors, []);
 });
 
-test('#3063 리모네 친구: 끌면 가장자리에 붙어 기억하고, 자판으로 여닫고, 재생기 · 단추 · 아래 메뉴를 가리지 않는다', { skip: REQUIRE ? false : skip, timeout: 150000 }, async (t) => {
+test('#3063 #3213 리모네 친구: 끌면 가장자리에 붙어 기억하고, 자판으로 여닫고, 재생기와 아래 메뉴 위에는 없다', { skip: REQUIRE ? false : skip, timeout: 150000 }, async (t) => {
   const server = await start(), browser = await launchBrowser();
   t.after(async () => { await browser.close(); await server.close(); });
   await seedSearch(browser, server);
@@ -150,7 +150,7 @@ test('#3063 리모네 친구: 끌면 가장자리에 붙어 기억하고, 자판
   await up(dev, '/v51/space'); await ballUp(p);
   // 끌기: 왼쪽 가운데쯤에 놓으면 왼쪽 가장자리에 붙고, 새로 열어도 그 자리다.
   const a = await box(p, '#limoBall'); await p.mouse.move(a.x + 30, a.y + 30); await p.mouse.down(); await p.mouse.move(500, 500, { steps: 6 }); await p.mouse.move(200, 560, { steps: 4 }); await p.mouse.up();
-  const l = await box(p, '#limoBall'); assert.equal(Math.round(l.x), 10); assert.ok(Math.abs(l.y - 530) < 60, '놓은 높이 ' + l.y); assert.equal(await p.evaluate(() => Ask51.on), false, '끌고 놓은 것은 누른 것이 아니다');
+  const l = await box(p, '#limoBall'); assert.equal(Math.round(l.x), 12); assert.ok(Math.abs(l.y - 530) < 60, '놓은 높이 ' + l.y); assert.equal(await p.evaluate(() => Ask51.on), false, '끌고 놓은 것은 누른 것이 아니다');
   await up(dev, '/v51/space'); await ballUp(p); const again = await box(p, '#limoBall'); assert.ok(Math.abs(again.x - l.x) < 2 && Math.abs(again.y - l.y) < 20, '자리를 기억한다');
   // 자판: Enter 로 열고 Esc 로 닫으면 친구에게 돌아온다.
   await p.locator('#limoBall').focus(); await p.keyboard.press('Enter'); await p.locator('#askBox:not([hidden])').waitFor(); assert.equal(await p.evaluate(() => document.getElementById('askBox').contains(document.activeElement)), true);
@@ -165,27 +165,17 @@ test('#3063 리모네 친구: 끌면 가장자리에 붙어 기억하고, 자판
   await p.locator('#askBig').click(); assert.equal(await p.evaluate(() => document.documentElement.dataset.limoSide || ''), ''); await p.keyboard.press('Escape');
   assert.deepEqual(dev.errors, []);
 
-  // 크기마다: 친구는 작은 단추 · 칸 · 메뉴 · 재생기 어디에도 겹치지 않고, 창은 화면 안에 있고 재생기를 덮지 않는다.
+  // 크기마다: 친구는 디자인의 자리(오른쪽 아래)에 있고 스스로 비키지 않는다(#3213). 다만 재생기 위에는 없다 — 겹치는 화면에서는 숨는다. 아래 메뉴도 덮지 않는다.
   for (const [w, h] of [[360, 740], [390, 844], [768, 1024], [1366, 768], [740, 360], [844, 390]]) {
     const d = await device(browser, server.origin, { width: w }), q = d.p, tag = w + '×' + h; await q.setViewportSize({ width: w, height: h });
     for (const path of ['/v51/', '/v51/moments', '/v51/space', '/v51/tree?t=' + key]) {
       await up(d, path); await q.waitForTimeout(700);
       if (path.includes('tree')) { await q.evaluate(() => { document.getElementById('seePlay').click(); }); await q.waitForFunction(() => !!document.querySelector('#seeStage iframe'), null, { timeout: 8000 }); await q.waitForTimeout(700); }
-      const hit = await q.evaluate(() => {
-        const b = document.getElementById('limoBall'), strict = location.pathname.endsWith('/moments'); if (b.hidden) return [];      // 목록 화면은 큰 카드도 조금도 덮지 않는다
-        const r = b.getBoundingClientRect(), out = [], see = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
-        for (const e of document.querySelectorAll('button,a[href],input,textarea,select,iframe,#seeStage,#menu')) {
-          if (e === b || b.contains(e) || !see(e)) continue;
-          const x = e.getBoundingClientRect(), a = Math.max(0, Math.min(x.right, r.right) - Math.max(x.left, r.left)) * Math.max(0, Math.min(x.bottom, r.bottom) - Math.max(x.top, r.top));
-          if (a < 2 || !strict && !e.matches('iframe,#seeStage,#menu') && Math.min(x.width, x.height) >= 88 && a <= x.width * x.height * 0.3 && ![[0.5, 0.5], [0, 0.5], [1, 0.5], [0.5, 0], [0.5, 1]].some(([i, j]) => { const px = x.left + x.width * i, py = x.top + x.height * j; return px > r.left && px < r.right && py > r.top && py < r.bottom; })) continue;      // 큰 카드는 귀퉁이만
-          // 다른 것 밑에 깔려 이미 보이지 않는 단추(고정된 메뉴 뒤로 굴러간 것)는 세지 않는다.
-          const mx = Math.max(x.left, r.left) + 1, my = Math.max(x.top, r.top) + 1; b.style.pointerEvents = 'none'; const top = document.elementFromPoint(mx, my); b.style.pointerEvents = '';
-          if (top && (top === e || e.contains(top))) out.push(e.id || e.className || e.tagName);
-        }
-        if (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight) out.push('화면 밖'); if (r.width < 44 || r.height < 44) out.push('작음');
-        return out;
-      });
-      assert.deepEqual(hit, [], tag + ' ' + path + ' 친구');
+      const at = () => q.evaluate(() => { const b = document.getElementById('limoBall'), r = b.getBoundingClientRect(); if (!b.getClientRects().length) return null; const hit = [...document.querySelectorAll('iframe,#seeStage,#menu')].filter((e) => e.getClientRects().length).filter((e) => { const x = e.getBoundingClientRect(); return x.width > 1 && x.height > 1 && x.left < r.right && x.right > r.left && x.top < r.bottom && x.bottom > r.top; }).map((e) => e.id || e.tagName); return { spot: [r.width, innerWidth - r.right, innerHeight - r.bottom].map(Math.round), hit }; });
+      const got = await at(), small = w <= 760, tree = path.includes('tree');
+      if (h > 500) assert.ok(got, tag + ' ' + path + ' 보인다'); if (got) assert.deepEqual(got, { spot: small ? [tree ? 52 : 60, 10, 74] : [tree ? 56 : 70, tree ? 10 : 18, 16], hit: [] }, tag + ' ' + path + ' 친구');
+      // 굴려서 재생기가 친구 자리로 와도 그 위에 얹히지 않는다.
+      if (tree) for (let y = 0; y <= 900; y += 90) { await q.evaluate((y) => { for (const e of [document.scrollingElement, document.getElementById('treePage'), document.getElementById('myhome')]) if (e) e.scrollTop = y; }, y); await q.waitForTimeout(60); const g = await at(); assert.deepEqual(g?.hit || [], [], tag + ' 굴림 ' + y); }
     }
     await q.evaluate(() => Ask51.open('small')); await q.locator('.hub').waitFor(); assert.ok((await find(q, '파도 소리')).length >= 5);      // #3213 재생기 위로 떠도 되고 그동안 영상을 멈춘다(aihub-b)
     for (const which of ['찾은 것', '첫 화면', '크게']) {
@@ -195,6 +185,35 @@ test('#3063 리모네 친구: 끌면 가장자리에 붙어 기억하고, 자판
     }
     assert.deepEqual(d.errors, [], tag); await d.ctx.close();
   }
+});
+
+test('#3213 친구 숨기고 다시 부르기: 전에 숨긴 사람은 그대로 숨겨져 있고, 설정의 스위치로 끄고 켜며, 처음의 말풍선은 한 번만 나온다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {
+  const server = await start(), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); });
+  const dev = await device(browser, server.origin, { width: 390 }), { p } = dev, seen = () => p.evaluate(() => !!document.getElementById('limoBall').getClientRects().length), sw = p.locator('#mine .mnSw', { hasText: '구석에 AI 친구 두기' });
+  await up(dev, '/v51/'); await p.locator('.tipOnce').waitFor({ timeout: 9000 }); assert.equal(await p.locator('.tipOnce').innerText(), '꾹 잡고 끌면 자리를 옮길 수 있어요.');
+  await p.mouse.click(4, 400); assert.equal(await p.locator('.tipOnce').count(), 0, '누르면 사라진다');
+  // 만지는 소리 바로 아래의 스위치
+  await p.evaluate(() => Mine.open()); assert.equal(await sw.getAttribute('aria-pressed'), 'true'); assert.equal(await sw.evaluate((e) => e.previousElementSibling.textContent), '만지는 소리'); await sw.click(); await p.evaluate(() => Mine.shut()); await p.waitForTimeout(500); assert.equal(await seen(), false, '끄면 바로 숨는다');
+  await up(dev, '/v51/space'); await p.waitForTimeout(5600); assert.equal(await seen(), false, '새로 열어도 꺼져 있다'); assert.equal(await p.locator('.tipOnce').count(), 0, '말풍선은 한 번만');
+  await p.evaluate(() => Mine.open()); assert.equal(await sw.getAttribute('aria-pressed'), 'false'); await sw.click(); await p.evaluate(() => Mine.shut()); await p.waitForFunction(() => !!document.getElementById('limoBall').getClientRects().length, null, { timeout: 3000 });
+  // 이 스위치가 생기기 전에 숨겨 둔 사람
+  await p.evaluate(() => { localStorage.setItem('lt72.limoOut', '0'); localStorage.setItem('lt72.limoSpot', JSON.stringify({ left: true, y: 0.5 })); }); for (const path of ['/v51/', '/v51/moments']) { await up(dev, path); await p.waitForTimeout(700); assert.equal(await seen(), false, path); }
+  assert.deepEqual(dev.errors, []);
+});
+
+test('#3213 함께 보내기: 처음은 꺼짐이고 켠 것은 이 기기에 회원마다 기억하며, 켜도 메모는 어떤 요청에도 없다', { skip: REQUIRE ? false : skip, timeout: 90000 }, async (t) => {
+  const server = await start(), browser = await launchBrowser();
+  t.after(async () => { await browser.close(); await server.close(); }); Object.assign(server.assist, { enabled: true, screen: true, mode: 'ok', chunks: ['답'], gap: 5 });
+  const dev = await device(browser, server.origin, { width: 1366 }), { p } = dev, sent = []; const key = await mine(p, '내 바다', [['파도 하나', '숨긴조개말'], ['파도 둘', '숨긴조개말 둘']]); p.on('request', (r) => sent.push(decodeURIComponent(r.url()) + ' ' + (r.postData() || '')));
+  const open = async (path) => { await up(dev, path); await p.evaluate(() => Ask51.open('big')); await p.locator('#askLog .hub').waitFor({ timeout: 8000 }); await p.waitForFunction(() => Ask51.engine); await p.locator('#askInput').fill('설명해 줘'); await p.locator('#askTaste').waitFor(); }, on = () => p.evaluate(() => ['askSee', 'askTaste'].map((id) => document.getElementById(id).getAttribute('aria-pressed')));
+  await open('/v51/tree?t=' + key); assert.deepEqual(await on(), ['false', 'false'], '처음은 꺼짐'); await p.locator('#askSee').click(); await p.locator('#askTaste').click(); await p.waitForFunction(() => localStorage.getItem('lt72.askWith.subject-a'));
+  await open('/v51/tree?t=' + key); await p.waitForFunction(() => document.getElementById('askTaste').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 }); assert.deepEqual(await on(), ['true', 'true'], '새로 열어도 켜져 있다');
+  await say(p, '이 장면이 왜 좋은지 설명해 줘'); assert.equal(server.assist.asked.length, 1); await p.evaluate(() => Ask51.front()); await say(p, '조개 찾아 줘'); await p.waitForTimeout(400);
+  assert.deepEqual(sent.filter((x) => x.includes('숨긴조개말')), [], '메모는 어떤 요청에도 없다');
+  // 다른 회원은 꺼진 채로 시작하고, 앞사람이 켠 것은 그대로 남는다.
+  await dev.ctx.addCookies([{ name: 'lt5test', value: 'subject-b', url: server.origin }]); await open('/v51/'); await p.waitForTimeout(600); assert.deepEqual(await on(), ['false', 'false'], '회원마다 따로'); assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('lt72.askWith.subject-a'))), { see: true, tell: true });
+  assert.deepEqual(dev.errors, []);
 });
 
 test('#3063 리모네 글자 대비 4.5 이상: 두 밝기 × 일곱 친구', { skip: REQUIRE ? false : skip, timeout: 60000 }, async (t) => {

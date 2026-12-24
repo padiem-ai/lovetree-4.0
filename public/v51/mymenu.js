@@ -73,8 +73,10 @@ const Mine=(()=>{
    Notices.fresh().then(on=>{if(on&&news.isConnected){news.lastChild.before(el('i','mnDot'));news.ariaLabel=T('notices')+' · '+T('noticeNew')}},()=>{});
    // 만지는 소리(sound.js)가 실려 있으면 그 켜고 끄는 칸이 여기 선다.
    const sound=typeof Sound!=='undefined'?sw(T('setTouch'),Sound.on,v=>Sound.set(v)):null;
+   // 디자인 v7.12 의 설정: 구석의 친구를 숨기고 다시 부르는 길(limo.js 의 out). 전에 숨겨 둔 사람은 꺼진 채다.
+   const pal=sw(T('setPal'),readLocal('limoOut')!=='0',v=>{storeLocal('limoOut',v?'1':'0');globalThis.Limo51?.out()});
    // 자주 쓰는 것부터: 내 러비 · 설정 · 소식과 판 · 자료와 도움 · 내 권리. 약관과 탈퇴는 맨 아래.
-   return [who,quick,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,'lang'),sound,press('mnLi',T('taste_edit'),()=>{shut();Taste.open()}),li(T('sentLinks'),'','sent'),typeof Safe!=='undefined'?li(T('sfBlockedTitle'),'','blocks'):null),installCard(),
+   return [who,quick,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,'lang'),sound,pal,press('mnLi',T('taste_edit'),()=>{shut();Taste.open()}),li(T('sentLinks'),'','sent'),typeof Safe!=='undefined'?li(T('sfBlockedTitle'),'','blocks'):null),installCard(),
      card(news,li(T('howTo'),'','use'),to41,to5),...MyData.menu(),...(typeof Me51==='object'&&Me51.menu?Me51.menu():[]),...Rights.menu(),...MyData.legal()]
   },
   lang(){const c=card(...Lang.rows().map(b=>{const pick=b.onclick;b.type='button';b.className='mnLi mnPick';b.onclick=e=>{keep('lang');pick&&pick(e)};return b}));return [c]},

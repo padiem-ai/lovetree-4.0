@@ -21,7 +21,7 @@ inp.rows = 1; inp.maxLength = 3000; inp.autocomplete = 'off'; inp.placeholder = 
 // 함께 보낼 것: 회원이 적기 시작하면 나온다. 켠 것만 보낸다.
 withRow.setAttribute('role', 'group'); withRow.ariaLabel = T('ak_with'); withRow.hidden = true;
 const chip = (id, key, act) => { const b = button('', T(key), act); b.id = id; b.setAttribute('aria-pressed', 'false'); return b; };
-const seeBtn = chip('askSee', 'ak_see', () => { see = !see; signed = null; paintWith(); }), tasteBtn = chip('askTaste', 'ak_taste', () => { tell = !tell; paintWith(); });
+const seeBtn = chip('askSee', 'ak_see', () => { see = !see; signed = null; paintWith(); keepWith(); }), tasteBtn = chip('askTaste', 'ak_taste', () => { tell = !tell; paintWith(); keepWith(); });
 withRow.append(seeBtn, tasteBtn); form.append(inp, sendBtn);
 
 const homeBtn = button('akHome', T('ak_title'), () => home()), newBtn = tool('askNew', 'plus', () => fresh(), 'ak_new'), pastBtn = tool('askPast', 'list', () => void past(), 'ak_past'), flipBtn = tool('askSide', 'move', () => { side = side === 'right' ? 'left' : 'right'; storeLocal('askSide', side); seat(); }, 'ak_side'), bigBtn = button('akBig', '', () => resize(small ? 'big' : 'small')), closeBtn = tool('askClose', 'close', () => closeAsk(), 'close');
@@ -38,6 +38,7 @@ let on = false, small = false, side = readLocal('askSide') === 'left' ? 'left' :
 let hub = null, hubJob = null, hubBad = false;      // 첫 화면과 답(hub.js): 창을 처음 열 때 받는다
 let now = null, busy = null, making = false;        // 지금 대화 {id, at, title, turns} · 답을 기다리는 중 · [트리 만들어 줘]를 누른 뒤의 첫 말
 let engine = null, allow = false, see = false, tell = false, signed = null;      // AI 스위치 · 서버의 화면 문맥 설정 · 회원이 켠 것 둘
+let picked = false;                                 // 회원을 확인하기 전에 켜고 끈 것이 있는지
 let who = '', gen = 0, stale = false;               // 확인된 회원 · 회원이 바뀔 때마다 커지는 번호 · 화면이 앞사람 것으로 남았는지
 let view = '';                                      // 'past' 면 지난 대화 목록
 
@@ -106,7 +107,7 @@ async function readWho() {
 // 화면에서 비운다. 이 기기에 남긴 지난 대화는 그 회원이 다시 들어왔을 때만 보인다.
 function wipe() {
   gen++; who = ''; const c = busy; busy = null; try { c?.abort(); } catch { /* 무시 */ }
-  now = null; making = false; signed = null; see = tell = false; engine = null; allow = false; view = ''; owner = on ? Store.nick || '' : null;
+  now = null; making = false; signed = null; see = tell = picked = false; engine = null; allow = false; view = ''; owner = on ? Store.nick || '' : null;
   inp.value = ''; grow(); if (on) { now = blank(); draw(); } else log.replaceChildren(); Reach.say('');
   hub?.forget(); globalThis.Limo51?.forget();
 }
@@ -118,11 +119,15 @@ function confirmWho() {
     if (g !== gen || id === null) return false;
     const page = Store.nick && typeof ServerApi === 'object' ? ServerApi.subject?.() || '' : '';      // 이 화면이 읽은 회원과도 견준다
     if (!id || (who && id !== who) || (page && id !== page)) { gone(!!id); if (!id && Store.nick) LT.login(); return false; }
-    if (!who) { who = id; if (on && !now?.turns.length && !view) draw(); }
+    if (!who) { who = id; loadWith(); if (on && !now?.turns.length && !view) draw(); }
     return true;
   })().finally(() => { asking = null; });
   return asking;
 }
+
+// 함께 보내기를 켠 것은 이 기기에 회원마다 기억한다. 처음 값은 꺼짐이고, 누구인지 확인된 뒤에만 읽고 적는다.
+function loadWith() { if (picked) return; const v = readJson('askWith.' + who, null); see = v?.see === true; tell = v?.tell === true; paintWith(); }
+function keepWith() { picked = true; const g = gen, put = () => storeLocal('askWith.' + who, JSON.stringify({ see, tell })); if (who) put(); else void confirmWho().then((ok) => { if (ok && g === gen && who) put(); }); }
 
 // ---------- 지난 대화: 이 기기에만, 회원마다 따로 ----------
 const KEY = () => (Store.nick ? (who ? 'askChats.' + who : '') : 'askChats.');

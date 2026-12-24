@@ -221,7 +221,7 @@ const LT=(()=>{
    }catch{toast(T('pleaseTryAgain'))}
    finally{busy=false;$('nickGo').disabled=false}
  };
- const login=()=>join();
+ const login=why=>{join();if(typeof why==='string')$('joinName').textContent=why};      // 디자인 v7.12: 왜 여는지 한 줄(#3213)
  // 초안이나 놀이 결과를 심는다. 가입이 끼어도 같은 순간으로 간다.
  const plantSave=async tree=>(await (tree.made?Store.plantResult(tree):Store.plantDraft())).path.split('t=')[1];
  function plant(tree){

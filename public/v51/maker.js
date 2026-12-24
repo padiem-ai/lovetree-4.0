@@ -72,7 +72,7 @@ const d = el('dialog'); d.id = 'gather'; document.body.append(d); d.addEventList
 let sweep = 0, back = null, home = null;
 d.addEventListener('close', () => { sweep++; d.replaceChildren(); const f = back, h = home; back = home = null; f?.(); if (h) Reach.back(h, true); });
 export async function gather(first = []) {
-  await ready; if (!Store.nick) { LT.login(); return; }
+  await ready; if (!Store.nick) { LT.login(T('in_gather')); return; }
   const mark = ++sweep, nick = Store.nick, o = { who: first.slice(), both: true, feels: [], words: '', wide: false }, off = new Set(), live = () => mark === sweep && d.open && Store.nick === nick; let rest = null, far = [], state = '', all = false, asked = 0, timer = 0;
   const head = el('header'), h2 = el('h2', '', T('gt_title')), body = el('div', 'rcBody'), foot = el('footer'), who = el('div', 'fpGrid'), both = el('span', 'swap gtSwap'), feels = el('div', 'gtFeels'), inp = el('input', 'wcSeek'), where = el('span', 'swap gtSwap'), tell = el('p', 'gtSay'), strip = el('div', 'gtStrip'), go = button('yes', T('gt_make'), () => void make());
   h2.id = 'gatherTitle'; d.setAttribute('aria-labelledby', h2.id); head.append(h2, button('mnX', '✕', () => d.close(), T('close'))); tell.setAttribute('role', 'status');

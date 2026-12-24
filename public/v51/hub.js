@@ -31,9 +31,9 @@ export function crew(id, text) {
 
 // ---------- 트리 만들어 줘 · 골라서 모으기(maker.js): 쓸 때 받는다 ----------
 const maker = (act) => void import('/v51/maker.js').then(async (m) => { await m.ready; act(m); }, () => LT.toast(T('listLoadFailed'), [T('loadFailedRetry'), () => maker(act)]));
-export const gather = (start) => { if (!Store.nick) { LT.login(); return; } maker((m) => void m.gather(start)); };
+export const gather = (start) => { if (!Store.nick) { LT.login(T('in_gather')); return; } maker((m) => void m.gather(start)); };
 async function makeTree() {
-  if (!Store.nick) { LT.login(); return; }
+  if (!Store.nick) { LT.login(T('in_make')); return; }
   maker(async (m) => { const ex = await m.hints(); api.put(T('mk_title'), T('mk_ask'), [], ex.map((x) => [x, () => makeIt(x)])); api.make(); });
 }
 function makeIt(q) { maker((m) => { const node = el('div', 'mkIn'); api.inline(q, node); void m.start(q, node); }); }
@@ -64,7 +64,7 @@ async function grow(rows, name, memo) {
 let growing = false;
 export async function plant(rows, name, { send = false, memo = false, wait = null } = {}) {
   if (growing) return false;
-  if (!Store.nick) { later(rows, name, send); LT.login(); return false; }
+  if (!Store.nick) { later(rows, name, send); LT.login(T('in_plant')); return false; }
   growing = true; wait?.(true);
   try {
     const { key, left } = await grow(rows.slice(0, 60), name.slice(0, 40), memo);
@@ -158,6 +158,8 @@ function alike() { const x = here(); if (!x) return; api.busy(T('hb_alike')); vo
 const WAIT = () => 'limoWait.' + (Store.nick || ''), waits = () => { const v = readJson(WAIT(), []); return Array.isArray(v) ? v.filter((w) => typeof w === 'string') : []; }, keepWait = (v) => storeLocal(WAIT(), JSON.stringify(v.slice(-12)));
 const wait = (w) => { if (!waits().includes(w)) keepWait([...waits(), w.slice(0, 120)]); };
 function wanted() { const l = waits(); api.put(T('hb_wanted'), T(l.length ? 'hb_wantedSay' : 'hb_wantedNone'), [], l.length ? [...l.map((w) => [w, () => api.say(w)]), [T('hb_wantedDrop'), () => { keepWait([]); api.home(); }], [T('hb_wantedMore'), () => void makeTree()]] : []); }
+// 친구 머리 위의 점(limo.js): 적어 둔 말 가운데 하나라도 이제 있는지만 본다. 알리는 것은 창을 열 때 한다.
+export async function came() { for (const w of waits()) { const q = Limo51.split(w); if (q.words.length && (await find(q)).rows.length) return true; } return false; }
 let looking = false;
 export async function news() {
   if (looking) return; looking = true; const nick = Store.nick;
@@ -166,13 +168,14 @@ export async function news() {
 
 // ---------- 적은 말에 답하기: 세기 · 쓰는 법 · 순간 찾기. 지어내지 않는다 ----------
 // miss: 여기서는 답할 수 없다 — AI 가 켜져 있으면 AI 에게 넘긴다.
-const WAY = [[/북마크/, 'al_bring'], [/놀이|게임|월드컵|퀴즈/, 'al_play'], [/차단|신고/, 'al_safe'], [/공유|보내/, 'al_share'], [/느낌|감정|메모/, 'useFeel'], [/순서|차례|전체 ?보기|모양/, 'useSee'], [/담|추가|넣|올리|저장/, 'useSave']];
+// 쓰는 법의 글은 디자인 그대로(al_)다. 5.1 에 없는 기능을 말하는 줄만 지금 글을 두거나 뺐다.
+const WAY = [[/북마크/, 'al_bring'], [/놀이|게임|월드컵|퀴즈/, 'al_play'], [/차단|신고/, 'al_safe'], [/이야기|책으로|엮/, 'al_story'], [/공유|보내/, 'al_share'], [/느낌|감정|메모/, 'al_feel'], [/순서|차례|전체 ?보기|모양/, 'al_see'], [/담|추가|넣|올리|저장/, 'al_save']];
 const MORE = [[/지우|삭제|없애/, 'ak_q_del'], [/되돌|취소|실수/, 'ak_q_undo'], [/어둡|밝|테마|배경/, 'ak_q_light'], [/공개|비공개|나만/, 'ak_q_open'], [/팔로/, 'ak_q_follow'], [/안 ?(나와|나오|보여|틀|재생)|까맣|까만/, 'ak_q_black']];
 const steps = (k) => word(k).split('|').map((s, i) => (i + 1) + '. ' + s).join('\n'), day = (ms) => new Date(ms).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
 const deep = (s) => /(분석|요약|정리)해|글로 ?써|편지.*써|이야기.*(써|지어)|설명해|비교해|왜 ?(좋아|빠)/.test(s) || s.length > 80;
 const howTo = () => [T('howTo'), () => Mine.open('use')];
 function guide(s) {
-  const flat = s.replace(/ /g, ''); for (const id of Object.keys(SHAPES)) { const n = SHAPES[id]?.name, k = 'pal_' + id; if (n && n.length > 1 && flat.includes(n.replace(/ /g, '')) && word(k) && word(k) !== k) return { content: T('al_shape', { x: n }) + '\n' + steps(k) }; }
+  const flat = s.replace(/ /g, ''); for (const id of Object.keys(SHAPES)) { const n = SHAPES[id]?.name, k = word('al_pal_' + id) !== 'al_pal_' + id ? 'al_pal_' + id : 'pal_' + id; if (n && n.length > 1 && flat.includes(n.replace(/ /g, '')) && word(k) && word(k) !== k) return { content: T('al_shape', { x: n }) + '\n' + steps(k) }; }
   const m = MORE.find(([r]) => r.test(s)); if (m) return { content: word(m[1]) };
   const w = WAY.find(([r]) => r.test(s)); return w ? { content: '**' + word(w[1] + 'T') + '**\n' + steps(w[1]), acts: [howTo()] } : null;
 }

@@ -1,27 +1,32 @@
 /* #3063 리모네: 구석의 내 친구 · 찾은 줄 · 창의 자리(디자인 v7.3 의 limo.css). 색은 5.1 의 변수만 쓴다. 창은 #askBox 하나다(#3184). */
 #limo button{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
-#limoBall{position:fixed;z-index:46;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;filter:drop-shadow(0 6px 8px #0004)}
-#limoBall[hidden]{display:none}
-/* 덮는 창이 열리면 셈을 기다리지 않고 같은 순간에 숨는다. */
-body:has(#composer:not([hidden]),#planting:not([hidden]),#mapAll:not([hidden]),#reel:not([hidden]),#askBox:not([hidden]),dialog[open]) #limoBall{display:none}
-#limoBall img{display:block;width:100%;height:100%;pointer-events:none;transform-origin:50% 90%;animation:lmHop 4s ease-in-out infinite}
-#limoBall:hover img{scale:1.08}#limoBall.drag{cursor:grabbing;scale:1.08}#limoBall.drag img{animation:none}
-@keyframes lmHop{0%,62%,100%{translate:0 0;rotate:0deg}75%{translate:0 -4px;rotate:-5deg}88%{translate:0 0;rotate:3deg}}
-/* 들여놓은 친구: 가장자리에 살짝 걸쳐 있다가 누르면 다시 나온다. 누름 칸은 44px 그대로다. */
-#limoBall.in{overflow:hidden;filter:none}
-#limoBall.in img{animation:none;translate:22px 0;opacity:.85}#limoBall.in.left img{translate:-22px 0}
+#limoBall{position:fixed;z-index:46;right:18px;bottom:16px;width:70px;height:70px;animation:lmHop 3.2s ease-in-out infinite;transform-origin:50% 90%;filter:drop-shadow(0 8px 10px #0005);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#limoBall[hidden],html[data-limo-in] #limoBall{display:none!important}
+#limoBall img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;transition:scale .2s}#limoBall:hover img{scale:1.14}
+@keyframes lmHop{0%,58%,100%{translate:0 0;rotate:0deg}72%{translate:0 -8px;rotate:-5deg}86%{translate:0 0;rotate:3deg}}
+#limoBall.drag{animation:none;cursor:grabbing;scale:1.08}
+#limoBall b{position:absolute;left:50%;bottom:-3px;translate:-50% 0;padding:2px 8px;border-radius:9px;background:#fff;color:#1c1a10;font-size:12px;font-weight:840;line-height:1.3;letter-spacing:0;box-shadow:0 2px 8px #0002;pointer-events:none}
+#limoBall span{position:absolute;right:calc(100% + 4px);top:50%;translate:6px -50%;padding:9px 15px;border-radius:16px 16px 5px 16px;background:#fff;color:#1c1a10;font-size:15px;font-weight:760;white-space:nowrap;box-shadow:0 6px 22px #0002;opacity:0;pointer-events:none;transition:opacity .18s,translate .18s}#limoBall:is(:hover,:focus-visible) span{opacity:1;translate:0 -50%}#limoBall.left span{right:auto;left:calc(100% + 4px);border-radius:16px 16px 16px 5px}
+@media(hover:none){#limoBall span{display:none}}
+#limoBall.new::after{content:"";position:absolute;right:4px;top:6px;width:14px;height:14px;border-radius:50%;background:#ff5d7e;border:3px solid var(--bg)}
+#aiGo{position:relative}#aiGo.new::after{content:"";position:absolute;right:3px;top:3px;width:9px;height:9px;border-radius:50%;background:#ff5d7e}
+/* 화면마다의 자리와 크기. 가리면 안 되는 때(담기 · 심기 · 넘겨 보기 · 창)에는 숨는다. */
+@media(min-width:761px){html:has(#treePage:not([hidden])) #limoBall{width:56px;height:56px;right:10px}html:has(#treePage.bigStage:not([hidden])) #limoBall,html:has(#mapAll:not([hidden])) #limoBall{bottom:128px}}
+@media(max-width:760px){#limoBall{width:60px;height:60px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom,0px))}html:has(#treePage:not([hidden])) #limoBall{width:52px;height:52px}html:has(#treePage:is(.bigStage,.held,.scened,.wide):not([hidden])) #limoBall,html:has(#mapAll:not([hidden])) #limoBall{display:none}}
+html:has(#composer:not([hidden]),#planting:not([hidden]),#reel:not([hidden]),#askBox:not([hidden]),dialog[open],#treePage.lpFull:not([hidden])) #limoBall,html.popOn #limoBall{display:none}
 #limo.probe,#limo.probe *{pointer-events:none!important}
-.lmBit{position:fixed;z-index:300;pointer-events:none;font-style:normal;font-size:22px;line-height:1;translate:-50% -50%;opacity:0;animation:lmFly 1.05s cubic-bezier(.2,.8,.3,1)}
-@keyframes lmFly{0%{opacity:0;transform:none}20%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy))}}
-
-/* 디자인 v7.12: 친구를 누르면 AI 창이 열린다는 표시. 가장자리에 걸치거나 아래에서 쉴 때는 두지 않는다. */
-#limoBall b{position:absolute;left:50%;bottom:-3px;translate:-50% 0;padding:2px 8px;border-radius:9px;background:#fff;color:#1c1a10;font-size:12px;font-weight:840;line-height:1.3;letter-spacing:0;box-shadow:0 2px 8px #0002;pointer-events:none}#limoBall:is(.in,.rest) b{display:none}
+.popBit{position:fixed;z-index:2147483001;pointer-events:none;font-style:normal;font-size:22px;line-height:1;animation:popBit .95s cubic-bezier(.2,.8,.3,1) both}
+@keyframes popBit{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}25%{opacity:1}100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.1) rotate(var(--r));opacity:0}}
+/* 처음 한 번의 말풍선(feel.css) */
+.tipOnce{position:fixed;z-index:96;display:flex;align-items:center;gap:10px;max-width:min(290px,calc(100vw - 20px));padding:9px 15px 9px 9px;border-radius:15px;background:#23211c;color:#fff;font-size:15px;font-weight:660;line-height:1.4;letter-spacing:-.03em;word-break:keep-all;box-shadow:0 8px 24px #0004;pointer-events:none;animation:tipIn .25s ease-out}
+.tipOnce::after{content:"";position:absolute;left:var(--at,50%);top:-5px;width:12px;height:12px;margin-left:-6px;background:inherit;rotate:45deg;border-radius:3px}.tipOnce.up::after{top:auto;bottom:-5px}@keyframes tipIn{from{opacity:0;translate:0 5px}}
+[data-theme=dark] .tipOnce{background:#fff;color:#1c1a10}.tipOnce img{flex:none;width:38px;height:38px;object-fit:contain}
 /* 옆에 크게 열린 창: 러브트리가 비켜선다 */
 [data-limo-side=right] :is(#myhome,#homeTop){right:380px}[data-limo-side=left] :is(#myhome,#homeTop){left:380px}
 /* 메뉴를 창 한가운데에 세우는 앞 여백(sift.css)은 창 전체 폭으로 잰 것이라, 비켜선 동안에는 두지 않는다. */
 [data-limo-side] #homeTop #menu::before{width:0;flex-basis:0}
 [data-limo-side] #treePage:not(.wide,.held,.solo,.folded) #see{width:min(calc((100vw - 380px)*.54),calc((100dvh - 326px)*16/9));min-width:0}
 [data-limo-side] :is(#seeFoot,#seeActs){flex-wrap:wrap}[data-limo-side] #seeWords{flex:1 1 180px}
-@media(prefers-reduced-motion:reduce){#limoBall img,.lmBit{animation:none}}
+@media(prefers-reduced-motion:reduce){#limoBall,.tipOnce{animation:none!important}.popBit{display:none}}
 /* #3181 아래에서 쉬는 친구: 바닥(단추가 늘어섰으면 그 위 턱)에 머리만 내민다. 누름 칸은 56×44 그대로다. */
-#limoBall.rest{overflow:hidden;filter:none;border-bottom:3px solid var(--brand,#ffe04d);border-radius:0 0 6px 6px;box-sizing:border-box}#limoBall.rest img{height:auto;aspect-ratio:1;animation:none;translate:0 11px;transition:translate .25s}#limoBall.rest:is(:hover,:focus-visible) img{translate:0 3px;scale:1}
+#limoBall.rest{animation:none;overflow:hidden;filter:none;border-bottom:3px solid var(--brand,#ffe04d);border-radius:0 0 6px 6px;box-sizing:border-box}#limoBall.rest :is(b,span){display:none}#limoBall.rest img{height:auto;aspect-ratio:1;translate:0 11px;transition:translate .25s}#limoBall.rest:is(:hover,:focus-visible) img{translate:0 3px;scale:1}
