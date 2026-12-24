@@ -1,7 +1,8 @@
 /* 찾기(주소 /find): 디자인 v7.12 의 social.css · people.css · calm.css 에서 찾기 화면의 것만 그대로 옮긴다. */
 #browse{position:absolute;inset:64px 0 0;overflow-y:auto;overflow-x:hidden;padding:0 max(26px,3vw) 28px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;scrollbar-gutter:stable}
 #brTop{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;padding:10px 0 6px;min-height:58px}#brTools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-#browse .brFind{display:flex;align-items:center;gap:12px;width:min(560px,calc(100vw - 32px));height:52px;margin:0;padding:0 20px;border-radius:28px;background:var(--card);border:1px solid transparent}#browse .brFind .icon{width:20px;height:20px;color:var(--soft)}#browse .brFind input{flex:1;min-width:0;height:100%;font-size:18px;outline:0}
+/* 북마크 창(bring.css)의 .brFind 값이 뒤에서 덮은 모습까지 디자인에서 보이는 그대로다. */
+#browse .brFind{display:flex;align-items:center;gap:12px;flex:none;width:min(560px,calc(100vw - 32px));height:50px;margin:0 24px 14px;padding:0 18px;border:0;border-radius:16px;background:var(--card);color:var(--ink);font-size:17px;font-weight:680;letter-spacing:-.04em}#browse .brFind .icon{width:20px;height:20px;color:var(--soft)}#browse .brFind input{flex:1;min-width:0;height:100%;font-size:18px;outline:0}
 [data-keys] #browse .brFind:focus-within{outline:2px solid var(--focus);outline-offset:0}
 .finds{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:26px 20px;padding-top:8px}
 .finds h2{grid-column:1/-1;font-size:20px;font-weight:800;letter-spacing:-.055em;margin-bottom:-14px}.finds+.finds{margin-top:28px}
@@ -15,7 +16,7 @@
 @media(max-width:760px){
  .guest #homeTop #findGo{display:none}
  #browse{inset:56px 0 calc(64px + env(safe-area-inset-bottom,0px));padding:0 16px 18px}.typing #browse{bottom:0}
- #brTools{width:100%;flex-wrap:nowrap}#brTools>*{flex:none}
+ #brTools{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#browse .brFind{margin-inline:16px}
  .finds{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}.finds.lvFinds{grid-template-columns:minmax(0,1fr);gap:30px}
  #browse .pnFace{width:88px}#browse .pnFace img{width:72px;height:72px}
 }

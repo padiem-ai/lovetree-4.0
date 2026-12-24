@@ -22,8 +22,8 @@ test('#3213 01·02 머리줄과 아래 메뉴: 390·768·1366 에서 단추의 �
       await p.setViewportSize({ width, height }); await p.evaluate(() => { document.getElementById('brandHint')?.remove(); Calm.fit(); }); await p.waitForTimeout(150);
       const tag = who + ' ' + width;
       assert.deepEqual(await line(p, HEAD), who === '손님'
-        ? [['aiGo', 'AI', ...ai], ['langGo', 'KO', ...round], ['light', '', ...round], ['homeLogin', '로그인', 79, 42]]
-        : [['aiGo', 'AI', ...ai], ['bell', '', ...round], ['light', '', ...round], ['meGo', '', ...round]], tag + ': 머리줄 단추');
+        ? [['aiGo', 'AI', ...ai], ...(phone ? [] : [['findGo', '', ...round]]), ['langGo', 'KO', ...round], ['light', '', ...round], ['homeLogin', '로그인', width === 768 ? 59 : 79, 42]]
+        : [['aiGo', 'AI', ...ai], ['findGo', '', ...round], ['bell', '', ...round], ['light', '', ...round], ['meGo', '', ...round]], tag + ': 머리줄 단추');
       const menu = await line(p, '#menu button');
       assert.deepEqual(menu.map((x) => x[1]), phone ? ['홈', '트리', '담기', '놀이', '나의 공간'] : ['홈', '순간', '트리', '놀이', '러비', '순위', '담기', '나의 공간'], tag + ': 메뉴의 차례와 글');
       assert.ok(menu.every((x) => x[3] === (phone ? 56 : 42)), tag + ': 메뉴 높이 ' + JSON.stringify(menu));
