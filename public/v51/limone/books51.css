@@ -53,7 +53,7 @@
 .lb .cover-art{position:absolute;left:40px;right:28px;top:31%;aspect-ratio:16/9;border:2px solid #e9d29a;outline:1px solid #e9d29a8c;outline-offset:5px;border-radius:2px;overflow:hidden;box-shadow:0 8px 20px #0005;background:#0003}.lb .cover-art img{display:block;width:100%;height:100%;object-fit:cover}
 .lb .cover-rule{position:absolute;left:26%;right:20%;bottom:17%;height:1px;background:linear-gradient(90deg,transparent,#e9d29a,transparent)}
 .lb .hot-zone{min-width:calc(48px/var(--sh,1));opacity:.9}.lb .hot-zone::after{background:#fffaf0e0;border-color:#8f664355}.lb .hot-zone::before{border-color:#6b4a30}
-.lb .book-slot:focus-visible{outline:0}.lb .book-slot:focus-visible .cover-face{outline:4px solid var(--ring,#2f6fe0);outline-offset:3px}
+.lb .book-slot:focus-visible{outline:0}.lb .book-slot:focus-visible .cover-face{outline:4px solid var(--focus,#2f6fe0);outline-offset:3px}
 .shRow{position:relative;height:158px;display:flex;align-items:flex-end;justify-content:center;padding:0 24px 16px;transition:opacity .4s}.shRow:before{content:"";position:absolute;left:4%;right:4%;bottom:4px;height:13px;border-radius:4px;background:linear-gradient(#a57a57,#7f5a3d);box-shadow:0 12px 20px #5a3c2a40}
 .shBooks{position:relative;display:flex;align-items:flex-end;gap:3px;max-width:92%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:14px 4px 0}
 .shSpine{flex:none;position:relative;width:var(--w);height:var(--t);padding:8px 0 22px;border-radius:4px 4px 1px 1px;background:linear-gradient(90deg,#0002,#fff2 22%,#0000 46%,#0002),var(--cover);color:#fff;transition:translate .2s}

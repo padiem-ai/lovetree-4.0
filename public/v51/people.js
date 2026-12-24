@@ -350,6 +350,8 @@ const Places=(()=>{
  }
  // rest: 담기·로그인·놀이 창이 뜰 때 재생만 쉰다(불러오던 것은 그대로). drop: 화면을 떠날 때 거둔다.
  return {trees:treesPage,lovees:loveesPage,person:personPage,mount,
+  // 찾기 화면(find.js)의 러비 칸도 러비 목록과 같은 카드를 쓴다. on: 지금 팔로우한 사람
+  card(x,on){follows=on;return loveeCard(x)},
   // 순위에서 러비를 누르면 러비 목록에서 그 러비를 찾아 보인다
   find(who){lvWords=who;lvScope='all';lvLand='';$id('lvWords').value=who;LT.go('/lovees')},
   rest(){film?.pause()},drop(){++turn;Sift.close();film?.drop();film=null;cur=null;personId='';list=[]},sortTree:k=>{sort=k},get treeSort(){return sort}}
