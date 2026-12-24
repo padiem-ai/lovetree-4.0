@@ -387,7 +387,8 @@ const LT=(()=>{
  async function begin(){
    Places.mount();paintLight();document.querySelectorAll('.plays').forEach(plays);
    if(history.state?.compose||history.state?.big||history.state?.arcade)history.replaceState({inside:!!history.state.inside&&!history.state.root},'',location.href);
-   try{await Store.load()}catch{toast(T('cantOpenYourSpace'))}
+   // #3135: 5 에서 탈퇴를 기다리는 계정이면 5.1 의 되살리기 창으로 보낸다.
+   try{await Store.load()}catch(e){if(e?.code==='account_delete_pending'){location.replace('/v51/');return}toast(T('cantOpenYourSpace'))}
    if(typeof ServerApi!=='undefined'&&ServerApi.trouble&&ServerApi.trouble()){showLoadFail();return}
    // 2 연결: 4.x 로그인에서 돌아왔다. 떠나기 전 자리로 가고, 담아 둔 초안이 있으면 함께 심는다.
    const back=account.back();

@@ -3,6 +3,7 @@ import {DELETED_COMMENT_SUBJECT} from './db/account-postgres.js';
 import { logServerError } from './error-log.js';
 import {createHash,randomUUID,timingSafeEqual} from 'node:crypto';
 import {ApiError} from './errors.js';
+import {assertViewerAllowed, shareBlockUnavailable} from './public-share-access.js';
 import {parsePrincipal} from './principal.js';
 import {createRateLimiter,retryAfterHeaders,rateRequest,trustedClientIp,REQUEST_RATE_LIMITS} from './rate-limit.js';
 import {projectSharedTree,projectSharedTreeFromScan} from './share-service.js';
@@ -45,6 +46,7 @@ function preferListedShare(seen,row){
  if(!seen)return true;
  const seenVideo=seen.mode==='video',rowVideo=row.mode==='video';
  if(seenVideo!==rowVideo)return !rowVideo;
+ if((seen.withMemo===true)!==(row.withMemo===true))return row.withMemo!==true;      // #3192: 메모를 담은 링크는 대표 주소로 고르지 않는다
  return String(row.createdAt||'')>String(seen.createdAt||'');
 }
 const isReactionKind=value=>typeof value==='string'&&REACTION_KINDS.includes(value);
@@ -212,7 +214,7 @@ async function attachStoryReports(repo,productId,rows){
  }
  return out;
 }
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null,storyBooksRepo=null,hasRealCustomers=false}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,accountService=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,profileRepo=null,readVisit=null,opsNotify=null,autoModeration=null,videoAutoTagsRepo=null,aiReactionSettings=null,unlimited=null,storyBooksRepo=null,shareStateRepo=null,hasRealCustomers=false}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -705,6 +707,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   items.sort((a,b)=>b.followers-a.followers||b.trees-a.trees||rankText(a.handle,b.handle));
   return {items:items.slice(0,RANK_LIMIT)};
  }
+ const memoShareIds=async subjectId=>typeof shareStateRepo?.memoShareIds==='function'?shareStateRepo.memoShareIds({productId,subjectId}):new Set();
  const service={
   rankTimings,
   // #3063 리모네 순간 찾기 — 공개 순간의 한마디·영상 제목·꼬리표·트리 이름에서 낱말을 찾는다.
@@ -732,8 +735,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   // 응답은 내 트리 id와 공개 주소뿐이다 — 제목·순간·다른 계정·나만 보기 트리는 넣지 않는다.
   // #3063: 그 주소가 영상만일 때만 mode 'video' 를 더한다. 메모 주소의 칸은 그대로다.
   async myPublicTrees(subjectId){
-   const newest=new Map();
-   for(const row of await shareRepo.list({productId,subjectId,activeOnly:true})){
+   const newest=new Map(),memoIds=await memoShareIds(subjectId);
+   for(const listed of await shareRepo.list({productId,subjectId,activeOnly:true})){
+    const row=memoIds.has(listed?.shareId)?{...listed,withMemo:true}:listed;
     if(row?.subjectId!==subjectId||row.status!=='active'||!SHARE_ID.test(String(row.shareId||''))||!ITEM_ID.test(String(row.treeId||'')))continue;
     const seen=newest.get(row.treeId);
     if(preferListedShare(seen,row))newest.set(row.treeId,row);
@@ -758,7 +762,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const newest=new Map();
    let rows=[];
    try{rows=await shareRepo.list({productId,subjectId,activeOnly:true});}catch{rows=[];}
-   for(const row of Array.isArray(rows)?rows:[]){
+   const memoIds=await memoShareIds(subjectId);
+   for(const listed of Array.isArray(rows)?rows:[]){
+    const row=memoIds.has(listed?.shareId)?{...listed,withMemo:true}:listed;
     if(row?.subjectId!==subjectId||row.status!=='active'||!SHARE_ID.test(String(row.shareId||''))||!ITEM_ID.test(String(row.treeId||'')))continue;
     const seen=newest.get(row.treeId);
     if(preferListedShare(seen,row))newest.set(row.treeId,row);
@@ -1461,6 +1467,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const parsedTag=tag?parseTag(clean(tag,28)):null;
    const tagValue=parsedTag?.kindId!==null&&parsedTag?.kindId!==undefined?tagKey(parsedTag.value):null;
    const matchesTag=moment=>!tagValue||(Array.isArray(moment.keywords)&&moment.keywords.some(raw=>{const p=parseTag(raw);return !!p&&p.kindId===parsedTag.kindId&&tagKey(p.value)===tagValue;}));
+   // '이 트리만'을 로그인한 사람이 열 때 차단한 사이면 빈 목록 대신 공유 읽기와 같은 답(share_unviewable)을 준다.
+   if(shareId!==null&&viewerSubjectId){
+    let target=null;
+    try{target=await shareRepo.load({productId,shareId:String(shareId)});}catch{throw shareBlockUnavailable();}
+    if(target)await assertViewerAllowed({communityRepo,productId},target.subjectId,viewerSubjectId);
+   }
    const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400,treeShareId:shareId,ownerSubjectId,followOnly,countryCode:selectedCountry});
    const namedShare=shareId!==null&&shareRepo&&typeof shareRepo.load==='function'
     ?await shareRepo.load({productId,shareId:String(shareId)}).catch(()=>null):null;
@@ -1550,7 +1562,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    //    가입일을 못 읽으면(행 없음·미연결) 보수적으로 세지 않는다. signupAtFor 가 아예 연결되지 않은 조립은 센다.
    // 해제는 자유 — 즐겨찾기 행만 지고, 표는 남는다.
    async favorite(subjectId,shareId,enabled){
-    const share=await activeShare(shareId,subjectId);await rate(subjectId,'favorite',40);
+    const share=await activeShare(shareId,subjectId,'community_blocked');await rate(subjectId,'favorite',40);
     if(enabled){await assertCanWrite(communityRepo,{productId,subjectId,at:now()});await assertAiReactionsAllowed(share.subjectId,subjectId,'favorite');}
     let counted=null;
     if(enabled){
@@ -1673,7 +1685,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    if(!row)throw new ApiError(403,'comment_restore_expired','되살릴 수 있는 기간이 지났어요.');
    return shape(row);
   },
-  async report(subjectId,shareId,reason,key){const share=await activeShare(shareId,subjectId);if(share.subjectId===subjectId)throw new ApiError(400,'cannot_report_own_tree','내 트리는 신고할 수 없어요.');await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const reportId=makeId();const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key});notifyReportSaved(subjectId,row.id);if(row.id===reportId)autoModeration?.reviewReport(row);return {id:row.id,status:row.status,createdAt:row.createdAt};},
+  async report(subjectId,shareId,reason,key){const share=await activeShare(shareId,subjectId,'community_blocked');if(share.subjectId===subjectId)throw new ApiError(400,'cannot_report_own_tree','내 트리는 신고할 수 없어요.');await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const reportId=makeId();const row=await communityRepo.createReport({productId,reportId,shareId,subjectId,reason:text,clientKey:key});notifyReportSaved(subjectId,row.id);if(row.id===reportId)autoModeration?.reviewReport(row);return {id:row.id,status:row.status,createdAt:row.createdAt};},
   // #2351 2단계: 순간 자체 신고 — 같은 신고 표에 moment_id로 붙는다. 같은 사람이 같은 순간을
   // 여러 번 신고해도 client_key 유일 제약으로 한 번으로 셈(기존 트리 신고 규칙과 같다).
   // 로그인한 누구나 쓸 수 있고, 남의 순간일 때만 화면에 보인다(서버는 내 순간 신고도 받지 않는다).
@@ -2354,8 +2366,15 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const handle=normalizeHandle(requested);
   if(!isPublicOwnerHandle(handle))throw personNotFound();
   const subjectId=await resolvePublicOwner(handle);
+  if(!subjectId)throw personNotFound();
   const viewerSubjectId=typeof viewer.subjectId==='string'?viewer.subjectId:null;
-  if(!subjectId||(viewerSubjectId&&await communityRepo.isBlocked({productId,blockerSubjectId:viewerSubjectId,blockedSubjectId:subjectId})))throw personNotFound();
+  let blocked=false;
+  if(viewerSubjectId){
+   try{blocked=await communityRepo.isBlocked({productId,blockerSubjectId:viewerSubjectId,blockedSubjectId:subjectId})===true
+     ||await communityRepo.isBlocked({productId,blockerSubjectId:subjectId,blockedSubjectId:viewerSubjectId})===true;}
+   catch{throw shareBlockUnavailable();}
+  }
+  if(blocked)throw personNotFound();
   const found=await service.discover({ownerHandle:handle,viewerSubjectId,limit:24});
   const first=found.items?.[0];
   if(!first||typeof readVisit!=='function')throw personNotFound();

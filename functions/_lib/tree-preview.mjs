@@ -183,15 +183,15 @@ async function readShare(fetcher, url, request, timeoutMs, extraHeaders) {
   try {
     const clientIp = request.headers.get('cf-connecting-ip');
     const authorization = request.headers.get('authorization');
-    const accessCookies = (request.headers.get('cookie') || '').split(';')
-      .map(cookie => cookie.trim()).filter(cookie => cookie.startsWith('__Host-lovetree-access='));
+    const cookie = request.headers.get('cookie');
+    // 쿠키를 모두 넘겨 세션 종류와 상관없이 서버가 차단한 사이를 판정하게 한다.
     const response = await fetcher(url, {
       method: 'GET',
       headers: {
         accept: 'application/json', ...extraHeaders,
         ...(clientIp ? { 'x-lovetree-client-ip': clientIp } : {}),
         ...(authorization ? { authorization } : {}),
-        ...(accessCookies.length ? { cookie: accessCookies.join('; ') } : {})
+        ...(cookie ? { cookie } : {})
       },
       signal: controller.signal,
       redirect: 'manual'
@@ -223,9 +223,12 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
     // #3063: 러브트리 5.1 이 보낸 주소(?v=51)는 5.1 의 그 트리로 가고, 카드 설명은 보낸 사람이 적은 한마디를 쓴다.
     const v51 = url.searchParams.get('v') === '51';
     const shareHref = (view) => v51 ? `${url.origin}/v51/tree?t=${shareId}` : appShareUrl(url, shareId, view, reel);
-    const shareJs = (view) => v51 ? `location.replace(location.origin+"/v51/tree?t=${shareId}")` : shareRedirectJs(shareId, view, reel);
+    const shareJs = (view) => v51 ? `location.replace(location.origin+"/v51/tree?t=${shareId}"+location.hash)` : shareRedirectJs(shareId, view, reel);
     const shareCanonical = `https://${PRODUCTION_HOST}/t/${shareId}${v51 ? '?v=51' : ''}`;
     const bot = isBotUserAgent(request.headers.get('user-agent') || '');
+    // 로그인 머리말이 실린 요청의 카드는 캐시에 저장하지 않는다(다른 사람에게 그대로 나가지 않게).
+    const cardCache = (request.headers.get('cookie') || request.headers.get('authorization')) ? 'no-store, max-age=0' : undefined;
+    const cardHtmlResponse = (html) => respondHtml(request, html, cardCache ? { cache: cardCache } : {});
     // #3067: 카드 문구·og:site_name·og:locale 는 요청 언어를 따른다(?lang → Accept-Language → 없으면 en).
     const lang = previewLang(request, url);
     const text = previewText(lang);
@@ -298,7 +301,7 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
           noindex: searchOpen !== true,
           lang
         });
-        return respondHtml(request, html);
+        return cardHtmlResponse(html);
       }
       return respondRedirect(request, shareHref(card.view));
     }

@@ -793,6 +793,9 @@ test('#3063 날짜 메모지: 다른 기기 꾸미기 저장과 날짜 메모지
   await a.p.click('#treeSend');
   await a.p.waitForFunction(() => { const d = document.getElementById('share'); return d && d.open && !d.classList.contains('busy'); }, null, { timeout: 15000 });
   await a.p.waitForTimeout(250);
+  assert.equal(sent.length, 0, '창을 여는 것만으로는 공유 상태를 보내지 않는다');
+  await a.p.click('#share [data-share=link]');
+  for (let i = 0; i < 50 && !sent.length; i += 1) await a.p.waitForTimeout(100);
   assert.ok(sent.length > 0, '공유 상태를 보냈다');
   assert.ok(sent.every((s) => !s.includes(marker)), '5.1 공유창 요청 본문에 날짜 메모지 표시 글 0');
   assert.equal(JSON.stringify(server.shareStateRepo.all()).includes(marker), false, '5.1 공유 상태 저장소에 표시 글 0');
@@ -808,6 +811,9 @@ test('#3063 날짜 메모지: 다른 기기 꾸미기 저장과 날짜 메모지
   await a.p.click('#treeSend');
   await a.p.waitForFunction(() => { const d = document.getElementById('share'); return d && d.open && !d.classList.contains('busy'); }, null, { timeout: 15000 });
   await a.p.waitForTimeout(250);
+  assert.equal(sent5.length, 0, '5 공유창도 여는 것만으로는 공유 상태를 보내지 않는다');
+  await a.p.click('#share [data-share=link]');
+  for (let i = 0; i < 50 && !sent5.length; i += 1) await a.p.waitForTimeout(100);
   assert.ok(sent5.length > 0, '5 공유 상태를 보냈다');
   assert.ok(sent5.every((s) => !s.includes(marker)), '5 공유창 요청 본문에 날짜 메모지 표시 글 0');
   assert.equal(JSON.stringify(server.shareStateRepo.all()).includes(marker), false, '5 공유 상태 저장소에 표시 글 0');

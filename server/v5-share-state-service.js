@@ -3,8 +3,11 @@
 //   자기 워크스페이스에 그 트리가 있을 때만. 공유가 취소됐으면 409.
 // · 공개 읽기는 4.x 공개 규칙 그대로: 비공개(403)·숨김/제재/없는 공유(404)·취소(410)·차단(403)·탈퇴/지운 트리(404).
 // · 값: form(heart/star/tree)·n·days(축하), template·skin·play·bare·playData·at·room·looks.
-//   bare(메모 빼고 공유)면 보드 글·실 까닭·접기/핀/까닭 같은 메모성 looks 를 지운 사본만 저장한다.
+//   보드 글·실 까닭·접기/핀/까닭 같은 메모성 looks 는 트리의 메모를 공개했을 때만 남긴다. 그 밖에는 지운 사본만 저장하고 내보낸다.
+// · #3192: memo:true 로 저장하면 그 링크에만 메모를 담는 열쇠(memoKey)를 만든다. 주인만 켤 수 있고, 열쇠는 주인에게만 돌려준다.
+//   메모는 전용 값 읽기(/api/v5/tree-extras)가 열쇠를 가진 사람에게만 준다. 공유를 거두면 그 길이 먼저 410 으로 막힌다.
 // · 표가 아직 없는 구간에는 읽기는 404, 쓰기는 503으로 알린다.
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { ApiError } from './errors.js';
 import { readStoredDocument } from './workspace-service.js';
 import { loadPublicShare } from './public-share-access.js';
@@ -70,9 +73,18 @@ function bareLooks(looks) {
   return out;
 }
 
-function publicState(row) {
+function publicState(row, memoOpen) {
   if (!row) return row;
-  return { ...row, looks: withoutDayNotes(row.looks) };
+  return { ...row, looks: memoOpen ? withoutDayNotes(row.looks) : bareLooks(row.looks) };
+}
+
+const MEMO_KEY = /^[A-Za-z0-9_-]{32,64}$/;
+// 이 링크에 메모를 담았고 받은 열쇠가 맞는가.
+export async function holdsMemoKey(repo, { productId, shareId, memoKey }) {
+  if (typeof memoKey !== 'string' || !MEMO_KEY.test(memoKey) || typeof repo?.get !== 'function') return false;
+  const kept = (await repo.get({ productId, shareId }))?.memoKey || '';
+  const a = Buffer.from(memoKey), b = Buffer.from(kept);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 function videoState(row) {
@@ -136,8 +148,14 @@ function storedState(stored) {
 }
 
 export function createV5ShareStateService({
-  repo, workspaceRepo, shareRepo = null, visibilityRepo = null, communityRepo = null, productId
+  repo, workspaceRepo, shareRepo = null, visibilityRepo = null, communityRepo = null, extrasRepo = null, productId,
+  makeKey = () => randomBytes(32).toString('base64url')
 }) {
+  // 트리의 메모를 공개해 두었는가. 읽을 길이 없으면 닫힌 것으로 본다.
+  async function memoOpenOf(share) {
+    if (typeof extrasRepo?.get !== 'function') return false;
+    return (await extrasRepo.get({ productId, subjectId: share.subjectId, treeId: share.treeId }))?.memoOpen === true;
+  }
   async function ownShare({ subjectId, shareId }) {
     if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) throw invalidState();
     if (!shareRepo) throw unavailable();
@@ -157,28 +175,26 @@ export function createV5ShareStateService({
     // 주인 쓰기: 공유의 주인만, 자기 트리가 살아 있을 때만. 보낸 값 전체로 덮어쓴다(만들기·바꾸기 같은 길).
     async write({ subjectId, body }) {
       if (!isPlainObject(body)) throw invalidState();
-      for (const key of Object.keys(body)) if (key !== 'shareId' && key !== 'state') throw invalidState();
+      for (const key of Object.keys(body)) if (!['shareId', 'state', 'memo'].includes(key)) throw invalidState();
+      if (body.memo !== undefined && body.memo !== true) throw invalidState();
       const share = await ownShare({ subjectId, shareId: body.shareId });
       const state = cleanState(body.state);
-      if (share.mode === 'video') {
-        state.bare = true;
-        state.looks = bareLooks(state.looks);
-      }
-      const saved = await repo.save({ productId, shareId: body.shareId, subjectId, state });
+      const video = share.mode === 'video';
+      if (video && body.memo) throw invalidState('영상만 보내는 링크에는 메모를 담을 수 없어요.');
+      if (video) state.bare = true;
+      const memoOpen = !video && await memoOpenOf(share);
+      if (!memoOpen) state.looks = bareLooks(state.looks);
+      const saved = await repo.save({ productId, shareId: body.shareId, subjectId, state, ...(body.memo ? { memoKey: makeKey() } : {}) });
       if (saved.missing) throw unavailable();
-      return { shareState: share.mode === 'video' ? videoState(saved.state) : publicState(saved.state) };
+      const shareState = video ? videoState(saved.state) : publicState(saved.state, memoOpen);
+      return { shareState: saved.state.memoKey ? { ...shareState, memoKey: saved.state.memoKey } : shareState };
     },
     // 공개 읽기: 4.x 공개 규칙(비공개·숨김·제재·차단·탈퇴 막힘, 취소 410).
     async readPublic({ shareId, viewerSubjectId = null }) {
       if (!shareRepo) throw unavailable();
       const share = await loadPublicShare(
-        { shareRepo, communityRepo, visibilityRepo, productId }, String(shareId || '')
+        { shareRepo, communityRepo, visibilityRepo, productId }, String(shareId || ''), { viewerSubjectId }
       );
-      if (viewerSubjectId && viewerSubjectId !== share.subjectId && communityRepo && typeof communityRepo.isBlocked === 'function') {
-        if (await communityRepo.isBlocked({ productId, blockerSubjectId: viewerSubjectId, blockedSubjectId: share.subjectId })) {
-          throw new ApiError(403, 'share_state_blocked', '차단한 사이의 공유는 볼 수 없어요.');
-        }
-      }
       const stored = workspaceRepo && typeof workspaceRepo.load === 'function'
         ? await workspaceRepo.load({ productId, subjectId: share.subjectId }) : null;
       const state = storedState(stored);
@@ -186,7 +202,9 @@ export function createV5ShareStateService({
       if (!tree) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
       const row = await repo.get({ productId, shareId: share.shareId });
       if (!row) throw new ApiError(404, 'share_state_not_found', '공유 상태를 찾을 수 없어요.');
-      return { owner: viewerSubjectId === share.subjectId, shareState: share.mode === 'video' ? videoState(row) : publicState(row) };
+      const owner = viewerSubjectId === share.subjectId;
+      const shareState = share.mode === 'video' ? videoState(row) : publicState(row, await memoOpenOf(share));
+      return { owner, shareState: owner && row.memoKey ? { ...shareState, memoKey: row.memoKey } : shareState };
     }
   };
 }

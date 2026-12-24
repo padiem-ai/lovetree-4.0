@@ -1,5 +1,6 @@
 // #3000 묶음 C: 러브트리 5 트리 전용 값 저장소의 메모리 대역(server/db/v5-tree-extras-postgres.js 와 같은 계약).
 import { ApiError } from '../errors.js';
+import { closedMemos } from '../memo-heads.js';
 import { planMomentValueMoves } from '../moment-extras-move.js';
 import { EXTRA_ROOM, orderedLooks, storedBytes } from '../kept-values.js';
 // 로컬 시험·화면 시험용. 실제 PostgreSQL 확인은 tests/v5-plays-2884-postgres.test.mjs 가 맡는다.
@@ -49,6 +50,16 @@ export function createMemoryV5TreeExtrasRepo({ now = () => new Date() } = {}) {
       const row = store(input);
       rows.push(row);
       return { missing: false, created: true };
+    },
+    // #3192: 사람 → 트리 → 순간 → 나만 보는 글.
+    async closedMemos({ productId, subjectIds }) {
+      const out = new Map();
+      for (const row of rows) {
+        if (row.productId !== productId || !subjectIds.includes(row.subjectId)) continue;
+        const memos = closedMemos(row);
+        if (memos.size) out.set(row.subjectId, (out.get(row.subjectId) || new Map()).set(row.treeId, memos));
+      }
+      return out;
     },
     async hasAny({ productId, subjectId }) {
       return rows.some(row => row.productId === productId && row.subjectId === subjectId);

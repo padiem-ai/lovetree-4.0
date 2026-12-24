@@ -564,7 +564,8 @@ test('지도: 공개 확인 사이에 다른 사람의 트리가 비공개로 �
     visibilityRepo: { get: async ({ subjectId, treeId }) => {
       reads.push([subjectId, treeId]);
       return { visibility: 'private' };
-    } }
+    } },
+    communityRepo: { isBlocked: async () => false }
   });
   const after = { question: payload.question, history: [] };
   await prepareScreenAsk(after, wire, 'viewer', publicTree);

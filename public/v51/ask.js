@@ -6,6 +6,7 @@
 // #3094: 보통은 이 창에 쓴 글만 보낸다. 보고 있는 트리는 서버의 화면 문맥 설정이 켜져 있고 회원이 이 창에서 켰을 때만, 공개 사본에 있는 글만 보낸다.
 import { streamAiAssist, fetchAiAssistStatus } from '/v41/ai-assist.mjs';
 import { esc } from '/v5/limone/views/kit.js';
+import { openNote } from '/v41/memo-heads.mjs';
 
 const KEY = 'ask51.chat.v1';
 const IC = { up: 'M12 20V4M5 11l7-7 7 7', stop: 'M7 7h10v10H7z', plus: 'M12 5v14M5 12h14', close: 'M5 5l14 14M5 19L19 5' };
@@ -195,7 +196,7 @@ async function screenOf() {
 }
 // 이름 붙이기에 필요한 글. 보내기 전에 이 글을 그대로 보여 준다.
 function nameAsk(t) {
-  const now = TreePage.now, said = String((now && now.note) || '').slice(0, 160);
+  const now = TreePage.now, said = openNote(now).slice(0, 160);
   return [T('ak_nameAsk'), T('ak_nameFacts', { name: String(t.name || '').slice(0, 64), n: (t.moments && t.moments.length) || 0 }), said && T('ak_nameNow', { note: said })].filter(Boolean).join('\n').slice(0, 500);
 }
 // 나만 보는 메모는 질문에 넣지 않는다(디자인과 같음).

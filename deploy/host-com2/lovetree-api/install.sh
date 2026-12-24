@@ -125,6 +125,10 @@ install -d -m 0755 "$app/public/v41/assist"
 if [[ -f "$source_root/public/v41/assist/screen-context.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/assist/screen-context.mjs" "$app/public/v41/assist/screen-context.mjs"
 fi
+# 메모에서 옮겨 간 한마디를 알아보는 규칙을 서버와 화면이 함께 읽는다(#3192). 이전 소스로 되돌릴 때는 없다.
+if [[ -f "$source_root/public/v41/memo-heads.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/memo-heads.mjs" "$app/public/v41/memo-heads.mjs"
+fi
 # 휴지통 기록과 도우미 선언은 서버에서도 읽는다. 도입 전 소스로 되돌릴 때는 각 묶음이 없다.
 if [[ -f "$source_root/public/v41/trash-records.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/trash-records.mjs" "$app/public/v41/trash-records.mjs"

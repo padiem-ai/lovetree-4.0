@@ -4,7 +4,7 @@
 const Space51=(()=>{
  const base=Space.draw,{el,button}=LT,page=$('space'),plots=$('plots'),mates=$('mates');
  const TONES=['#a84f5d','#4265a8','#906b5a','#6f8a76','#58728e','#8c6d83','#a06d59','#68748c'];
- let view=readLocal('spaceView')==='books'?'books':'trees',sort='recent',turn=0;
+ let view=readLocal('spaceView')==='books'?'books':'trees',sort='recent',turn=0,visJob=0;
  const me=el('section'),bar=el('div'),shelf=el('div'),start=el('section');
  me.id='spMe';bar.id='spBar';shelf.id='spShelf';start.id='spStart';
  mates.before(me);mates.after(start,bar);plots.after(shelf);
@@ -71,16 +71,37 @@ const Space51=(()=>{
    if(t.cover?.design)cover.dataset.design=t.cover.design;else{const img=LT.pic(el('img'),m);img.alt='';cover.append(img)}      // #3115: 트리 고치기(4.1 도 같은 칸)에서 고른 표지
    b.append(cover,el('strong','',t.name),el('small','',T('momentsN',t.moments.length)));return b
  }
+ // #3135: 내 트리마다 공개인지 나만 보기인지 바로 보인다. 읽지 못했으면 '모른다'고 하고, 공개 상태는 읽기만 한다.
+ async function paintVisibility(){
+   const job=++visJob;
+   const targets=()=>[...plots.querySelectorAll('.plot[data-key]'),...shelf.querySelectorAll('.spBook[data-key]')];
+   for(const node of targets())node.querySelector('.spVis')?.remove();
+   let open=null;
+   try{
+     const got=typeof account.treeVisibilityAll==='function'?await account.treeVisibilityAll():null;
+     if(job!==visJob)return;
+     if(got&&Array.isArray(got.public))open=new Set(got.public.filter(id=>typeof id==='string'));
+   }catch{if(job!==visJob)return;open=null}
+   if(job!==visJob)return;
+   for(const node of targets()){
+     const key=node.dataset.key;
+     const state=open===null?'unknown':open.has(key)?'public':'private';
+     const badge=el('small','spVis',T(state==='public'?'public':state==='private'?'onlyMe':'visUnknown'));
+     badge.dataset.vis=state;
+     node.append(badge);
+   }
+ }
  function body(){
    const any=!!Store.trees.length,books=any&&view==='books';
    start.hidden=any;bar.hidden=!any;plots.hidden=!any||books;shelf.hidden=!books;
    if(!any){shelf.replaceChildren();return first()}
    paintBar();const rows=order();
-   if(books)shelf.replaceChildren(...rows.map(book));
+   if(books){shelf.replaceChildren(...rows.map(book));void paintVisibility()}
    else{
      shelf.replaceChildren();const by=new Map([...plots.children].filter(p=>p.dataset.key).map(p=>[p.dataset.key,p])),more=plots.querySelector('.plot.new');
      for(const t of rows){const p=by.get(t.key);if(!p)continue;p.querySelector('.spToday')?.remove();const n=Newly.of(t).length;if(n)p.append(el('small','spToday',T('todayN',n)));plots.insertBefore(p,more)}
-     const bed=plots.querySelector('.bed');if(bed?.clientWidth)plots.style.setProperty('--s',bed.clientWidth/640)
+     const bed=plots.querySelector('.bed');if(bed?.clientWidth)plots.style.setProperty('--s',bed.clientWidth/640);
+     void paintVisibility()
    }
  }
  // ---------- 아직 트리가 없을 때: 빈 책장 대신 담는 두 길 ----------
@@ -90,5 +111,7 @@ const Space51=(()=>{
    start.replaceChildren(el('h2','',T('spFirst')),el('p','',T('spFirstSay')),ways)
  }
  Space.draw=land=>{if(land)view='trees';base(land);head();body()};
- return {draw:Space.draw}
+ // 공유로 공개 상태가 바뀌면 나의 공간이 떠 있을 때 표시를 다시 읽는다.
+ const seen=()=>{if(!page.hidden)void paintVisibility()};
+ return {draw:Space.draw,seen}
 })();

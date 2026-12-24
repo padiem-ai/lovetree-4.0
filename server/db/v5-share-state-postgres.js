@@ -8,10 +8,13 @@ const missingTable = error => error?.code === '42P01' && String(error.message ||
 const COLUMNS = `product_id, share_id, subject_id, form, n, days, template, skin, play, bare,
   play_json, state, created_at, updated_at`;
 
+// #3192: 그 링크에만 메모를 담는 열쇠. state 칸 안에 두어 표를 바꾸지 않는다. 공유 번호는 둘러보기에도 실리므로 번호만으로는 메모를 주지 않는다.
+const MEMO_KEY = /^[A-Za-z0-9_-]{32,64}$/;
+
 function shareStateOf(row) {
   const extra = row.state && typeof row.state === 'object' && !Array.isArray(row.state) ? row.state : {};
   const playData = row.play_json && typeof row.play_json === 'object' && !Array.isArray(row.play_json) ? row.play_json : {};
-  return {
+  const out = {
     shareId: row.share_id,
     form: row.form || '',
     n: row.n === null || row.n === undefined ? null : Number(row.n),
@@ -27,6 +30,8 @@ function shareStateOf(row) {
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at)
   };
+  // 열쇠는 펼치거나 JSON 으로 바꿔도 따라가지 않는다. 서비스가 주인에게만 골라 준다.
+  return Object.defineProperty(out, 'memoKey', { value: MEMO_KEY.test(extra.memoKey || '') ? extra.memoKey : '' });
 }
 
 export function createV5ShareStateRepo(pool) {
@@ -44,7 +49,21 @@ export function createV5ShareStateRepo(pool) {
         throw error;
       }
     },
-    async save({ productId, shareId, subjectId, state }) {
+    // 메모를 담은 내 링크 번호들(공유 목록 표시용).
+    async memoShareIds({ productId, subjectId }) {
+      try {
+        const { rows } = await pool.query(
+          `SELECT share_id FROM ${V5_SHARE_STATE_TABLE} WHERE product_id = $1 AND subject_id = $2 AND state->>'memoKey' <> ''`,
+          [productId, subjectId]
+        );
+        return new Set(rows.map(row => row.share_id));
+      } catch (error) {
+        if (missingTable(error)) return new Set();
+        throw error;
+      }
+    },
+    // memoKey 를 주면 새로 담고, 주지 않으면 이미 담긴 열쇠를 지킨다. 두 화면이 함께 담아도 먼저 담긴 열쇠 하나만 남는다.
+    async save({ productId, shareId, subjectId, state, memoKey = '' }) {
       try {
         const { rows } = await pool.query(
           `INSERT INTO ${V5_SHARE_STATE_TABLE}
@@ -53,13 +72,15 @@ export function createV5ShareStateRepo(pool) {
            ON CONFLICT (product_id, share_id) DO UPDATE SET
              subject_id = EXCLUDED.subject_id, form = EXCLUDED.form, n = EXCLUDED.n, days = EXCLUDED.days,
              template = EXCLUDED.template, skin = EXCLUDED.skin, play = EXCLUDED.play, bare = EXCLUDED.bare,
-             play_json = EXCLUDED.play_json, state = EXCLUDED.state, updated_at = now()
+             play_json = EXCLUDED.play_json,
+             state = EXCLUDED.state || CASE WHEN ${V5_SHARE_STATE_TABLE}.state->>'memoKey' <> ''
+               THEN jsonb_build_object('memoKey', ${V5_SHARE_STATE_TABLE}.state->>'memoKey') ELSE '{}'::jsonb END, updated_at = now()
            RETURNING ${COLUMNS}`,
           [
             productId, shareId, subjectId, state.form || '', state.n ?? null, state.days ?? null,
             state.template || '', state.skin || '', state.play === true, state.bare === true,
             JSON.stringify(state.playData && typeof state.playData === 'object' ? state.playData : {}),
-            JSON.stringify({ at: state.at || '', room: state.room || '', looks: state.looks && typeof state.looks === 'object' ? state.looks : {} })
+            JSON.stringify({ at: state.at || '', room: state.room || '', looks: state.looks && typeof state.looks === 'object' ? state.looks : {}, ...(MEMO_KEY.test(memoKey) ? { memoKey } : {}) })
           ]
         );
         return { missing: false, state: rows[0] ? shareStateOf(rows[0]) : null };

@@ -22,7 +22,7 @@ export const quiet = (x) => { if (!x) return null; const { updatedAt, ...rest } 
 export function keptServer({ repo, extras, plays, owner = 'owner', handles = {}, shareRepo = null, visibilityRepo = null }) {
   let at = START, seq = 0;
   const now = () => at, who = { productId: PRODUCT, subjectId: owner };
-  const extrasService = createV5TreeExtrasService({ repo: extras, workspaceRepo: repo, shareRepo, visibilityRepo, productId: PRODUCT, now });
+  const extrasService = createV5TreeExtrasService({ repo: extras, workspaceRepo: repo, shareRepo, visibilityRepo, communityRepo: { isBlocked: async () => false }, productId: PRODUCT, now });
   const playService = createV5PlayService({ repo: plays, workspaceRepo: repo, productId: PRODUCT, now, handleRepo: { handlesFor: async ({ subjectIds }) => new Map(subjectIds.map((id) => [id, { handle: handles[id] || 'handle_' + id.length }])) } });
   const logs = [], none = async () => {};
   const after = createWorkspaceAfterCommit({

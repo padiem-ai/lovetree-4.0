@@ -125,7 +125,7 @@ for(const [kind,batch] of [['기존',false],['묶음',true]]){
   await visibilityRepo.set({...visibility,visibility:'public'});
   await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'bob',blockedSubjectId:'alice'});
   await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'alice',blockedSubjectId:'eve'});
-  for(const account of ['bob','eve'])assert.equal((await read(account)).body.error.code,'community_blocked');
+  for(const account of ['bob','eve']){const blocked=await read(account);assert.equal(blocked.status,404);assert.equal(blocked.body.error.code,'share_unviewable');}
   assert.deepEqual((await read()).body,guest.body);
 
   await communityRepo.upsertViewerHide({productId:PRODUCT,subjectId:'visitor',kind:'tree',itemId:SHARE,hiddenAt:CLOCK});

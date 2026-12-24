@@ -74,11 +74,34 @@ const Mine=(()=>{
    // 만지는 소리(sound.js)가 실려 있으면 그 켜고 끄는 칸이 여기 선다.
    const sound=typeof Sound!=='undefined'?sw(T('setTouch'),Sound.on,v=>Sound.set(v)):null;
    // 자주 쓰는 것부터: 내 러비 · 설정 · 소식과 판 · 자료와 도움 · 내 권리. 약관과 탈퇴는 맨 아래.
-   return [who,quick,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,'lang'),sound,press('mnLi',T('taste_edit'),()=>{shut();Taste.open()}),typeof Safe!=='undefined'?li(T('sfBlockedTitle'),'','blocks'):null),installCard(),
+   return [who,quick,el('h3','mnG',T('settings')),card(seg(T('settings'),[['light',T('light')],['dark',T('dark')]],document.documentElement.dataset.theme==='light'?'light':'dark',k=>LT.light(k)),li(T('language'),Lang.rows().find(b=>b.lang===Lang.now)?.textContent,'lang'),sound,press('mnLi',T('taste_edit'),()=>{shut();Taste.open()}),li(T('sentLinks'),'','sent'),typeof Safe!=='undefined'?li(T('sfBlockedTitle'),'','blocks'):null),installCard(),
      card(news,li(T('howTo'),'','use'),to41,to5),...MyData.menu(),...(typeof Me51==='object'&&Me51.menu?Me51.menu():[]),...Rights.menu(),...MyData.legal()]
   },
   lang(){const c=card(...Lang.rows().map(b=>{const pick=b.onclick;b.type='button';b.className='mnLi mnPick';b.onclick=e=>{keep('lang');pick&&pick(e)};return b}));return [c]},
   blocks(){const c=card();Safe.blocked(c);return [c]},
+  // #3192: 살아 있는 내 링크. 메모를 담은 것을 알아보고 여기서 바로 거둔다.
+  sent(){
+   const c=card();c.id='mnSent';
+   const fill=async()=>{
+    c.replaceChildren(el('p','mnNone',T('loadingDots')));
+    let rows;try{rows=await account.listMyShares()}catch{const x=el('div','mnNone');x.append(el('p','',T('listLoadFailed')),press('line small',T('loadFailedRetry'),fill));c.replaceChildren(x);return}
+    const live=rows.filter(r=>r.status==='active').sort((a,b)=>Number(b.withMemo===true)-Number(a.withMemo===true)||String(b.createdAt).localeCompare(String(a.createdAt)));
+    if(!live.length){c.replaceChildren(el('p','mnNone',T('sentLinksNone')));return}
+    c.replaceChildren(...live.map(r=>{
+     const line=el('div','sfLine mnSentLine'),what=el('span'),name=Store.trees.find(t=>t.key===r.treeId)?.name||T('lovetree'),kind=T(r.withMemo?'sentWithMemo':r.mode==='video'?'sentVideo':'sentPlain');
+     line.dataset.share=r.id;line.dataset.memo=String(r.withMemo===true);
+     what.append(el('b','',name),el('small','',LT.list(kind,LT.ago(Date.parse(r.createdAt)))));
+     const off=press('line small',T('sentRevoke'),async()=>{
+      off.disabled=true;
+      try{await account.revokeShare(r.id);line.classList.add('off');off.textContent=T('sentRevoked')}
+      catch{off.disabled=false;LT.toast(T('pleaseTryAgain'))}
+     },T('sentRevokeOf',{x:LT.list(name,kind)}));
+     line.append(what,off);return line
+    }));
+    if(rows.partial)c.append(el('p','sfHint',T('sentLinksMore')))
+   };
+   void fill();return [c,el('p','sfHint',T('sentLinksSay'))]
+  },
   notice(){const c=card();Notices.fill(c);return [c]},
   use(){const count=rows=>T('useCount',{n:rows.flatMap(g=>g.ids).length});return [card(press('mnLi mnGuide',T('gd_open'),()=>{shut();Guide51.open()})),el('h3','mnG',T('useBasic')),card(...['useSave','useBring','useSee','useLook','useFeel','useShare','useAsk','useSafe','useMe'].map((said,i)=>{const k=said+'T';const x=el('details','mnFold'),s=el('summary'),ol=el('ol');s.append(el('b','',T(k)));ol.append(...T(said).split('|').map(t=>el('li','',t)));x.name='mnUse';x.open=!i;x.append(s,ol);return x})),el('h3','mnG',T('useMore')),card(li(T('plays'),count(plays()),'usePlay'),li(T('useShapeT'),count(shapes()),'useShape'))]},
   // 놀이는 읽는 것보다 해 보는 것이 빠르다: 이름과 한 줄, 누르면 바로 열린다.
@@ -91,7 +114,7 @@ const Mine=(()=>{
       if(on)return;b.setAttribute('aria-expanded','true');o.replaceChildren(...how(id).split('|').map(t=>el('li','',t)));o.hidden=false;o.scrollIntoView({block:'nearest'})});b.dataset.shape=id;b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',o.id);return b}));
     c.append(w,o);return [el('h3','mnG',GROUP_NAME[g.k]),c]})}
  };
- const NAMES={main:'myMenu',lang:'language',blocks:'sfBlockedTitle',notice:'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT'};
+ const NAMES={main:'myMenu',lang:'language',blocks:'sfBlockedTitle',sent:'sentLinks',notice:'notices',use:'howTo',usePlay:'plays',useShape:'useShapeT'};
  // #3063: 언어를 바꿔 화면을 다시 그린 뒤에도 내 메뉴를 열어 둔 채 그 자리로 돌아온다.
  const KEEP='lt51.mine';
  const keep=k=>{try{sessionStorage.setItem(KEEP,JSON.stringify({page:k,scroll:d.scrollTop}))}catch{}};
