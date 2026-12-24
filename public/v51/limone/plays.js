@@ -4,6 +4,8 @@
 import {PACKS,WHO} from './packs-index.mjs';
 import {gallery} from './gallery.js';
 import {boxes,cards,cats,catName} from './playcard.js';
+import {sheet} from '/v5/limone/shapes.js';
+document.adoptedStyleSheets=[...document.adoptedStyleSheets,await sheet('/v51/limone/playcard51.css','/v51/plays.css')];
 const {el,button}=LT,page=document.getElementById('plays'),chipRow=document.getElementById('plChips'),body=document.getElementById('plBody'),ENOUGH=5;
 let built='',turn=0;
 const cur=()=>cats.find(c=>c.id===new URLSearchParams(location.search).get('c'))||null;
@@ -57,7 +59,7 @@ async function echo(mark){
   const b=button('pkEcho','',()=>LT.go('/tree?t='+encodeURIComponent(t.key))),im=LT.pic(el('img'),{...t.moments[0],thumb:true}),w=el('span');im.alt='';w.append(el('b','',T('playedN',{n:x.people})),el('small','',t.name));if(said)w.append(el('em','',said));b.append(im,w);return b}));
  who.before(s);rail(r)
 }
-function draw(){
+export function draw(){
  const mark=++turn,c=cur(),sign=(c?.id||'all')+'|'+(Store.nick||'');
  chips(c);chipRow.hidden=!c;document.title=c?catName(c):T('plays');
  if(built!==sign){
@@ -72,4 +74,3 @@ function draw(){
  }
  if(!c)void echo(mark)
 }
-globalThis.Plays51={draw};
