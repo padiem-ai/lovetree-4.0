@@ -180,7 +180,7 @@ function offerCard(o) {
 const toWrite = () => (Reach.quiet() ? closeBtn : inp);
 const face = () => { sendBtn.innerHTML = ic(busy ? 'stop' : 'up'); sendBtn.ariaLabel = T(busy ? 'ak_stop' : 'send'); };
 function paintHead() {
-  const deep = !!now?.turns.length; box.classList.toggle('deep', deep); homeBtn.textContent = deep ? '‹ ' + T('ak_first') : T('ak_title'); homeBtn.ariaLabel = T(deep ? 'ak_first' : 'ak_title');
+  const deep = !!now?.turns.length; box.classList.toggle('deep', deep); homeBtn.replaceChildren(el('span', '', deep ? '‹ ' + T('ak_first') : T('ak_title'))); homeBtn.ariaLabel = T(deep ? 'ak_first' : 'ak_title');
 }
 // 아래 한 줄: AI 가 틀릴 수 있다는 것. 함께 보내기를 켜면 무엇이 가는지도 적는다.
 const noteText = () => (!engine ? T('ak_noteOff') : [T('ak_note'), Store.nick && allow && see && T('ak_seeSay'), Store.nick && tell && T('ak_tasteSay')].filter(Boolean).join(' '));

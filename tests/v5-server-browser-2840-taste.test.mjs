@@ -150,7 +150,6 @@ test('#3183 AI 에게 묻기: 메모를 허락하지 않았을 때도 허락했�
   for (const [n, memo] of [undefined, false, true].entries()) {
     await p.evaluate((memo) => Taste.put((v) => ({ ...v, memo })), memo); await a.up('/v51/tree?t=' + encodeURIComponent(key)); await p.waitForFunction(() => !!TreePage.tree);
     await p.evaluate(() => Ask51.open()); const field = p.locator('#askBox textarea, #askBox input[type=text]').first(); await field.fill('이 트리 어때?'); await field.press('Enter');
-    await p.locator('#askLog .lmAsk').click();      // 헷갈리는 말은 먼저 찾고, 누르면 묻는다(#3184)
     for (let i = 0; i < 100 && s.server.assist.asked.length <= n; i += 1) await p.waitForTimeout(100);
     assert.equal(s.server.assist.asked.length, n + 1);
   }
