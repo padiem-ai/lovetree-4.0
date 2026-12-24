@@ -1,5 +1,6 @@
 // #3063 리모네: 말로 순간 찾기의 규칙(디자인 v7.3 limo.js 의 낱말 나누기와 점수). 화면도 서버도 부르지 않는 순수한 셈이라 따로 시험한다.
 // AI 가 아니다. 적힌 글자에서만 찾는다.
+// 낱말 맞추기는 느슨하다: 띄어쓰기와 대소문자가 달라도 찾고, 낱말 여럿 가운데 일부만 맞아도 보여 주되 많이 맞은 것이 위로 온다.
 const STOP = /^(그|저|이|거|것|게|영상|동영상|장면|순간|부분|트리|찾아|찾아줘|찾아봐|찾기|줘|줄래|보여|보여줘|있는|있던|나오는|나온|나왔던|하는|하던|했던|한|할|좀|다|그런|이런|비슷한|말하는|말한|말했던|언제|어디|누가|뭐|해줘|하고|하니까|막|아주|너무|제일|같은|거기|그거|이거|저거)$/;
 const JOSA = /(이가|이는|이를|이의|에게|한테|에서|이랑|하고|처럼|보다|까지|부터|으로|이|가|은|는|을|를|의|도|랑|로|와|과|야|아)$/;
 const VERB = /(는|던|서|고|니까|요|해|어|아|기|며|면|지|네|냐|자|러)$/;
@@ -12,24 +13,25 @@ const flat = (s) => low(s).replace(/\s+/g, '');
 const has = (text, w) => (/^[a-z0-9]{1,3}$/.test(w) ? new RegExp('(?:^|[^a-z0-9])' + w + '(?=$|[^a-z0-9])').test(low(text)) : flat(text).includes(flat(w)));
 
 // 말 → 찾을 낱말. people = 글에서 사람을 찾는 함수(이름 열쇠 목록을 돌려준다), nameOf = 열쇠의 이름.
-// 낱말 하나 = { alt: [같은 뜻의 꼴], who: 사람 열쇠 }
+// 낱말 하나 = { alt: [같은 뜻의 꼴], who: 사람 열쇠 }. 같은 낱말은 한 번만 센다.
 export function split(text, { people = () => [], nameOf = (id) => id } = {}) {
   const raw = low(text).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim().split(' ').filter((w) => w && !STOP.test(w));
-  const words = [];
+  const words = [], seen = new Set();
+  const push = (word) => { const key = word.who ? 'who:' + word.who : 'word:' + (word.alt[0] || ''); if (!key || seen.has(key)) return; seen.add(key); words.push(word); };
   for (const id of people(text)) {
-    const name = low(nameOf(id)), alt = [...new Set([name.split(' ').at(-1), name])];
-    words.push({ who: id, alt });
+    const name = low(nameOf(id)), alt = [...new Set([name.split(' ').at(-1), name])].filter(Boolean);
+    if (alt.length) push({ who: id, alt });
   }
   for (const w of raw) {
     let base = w.length > 2 ? w.replace(JOSA, '') : w;
     if (base.length < 2) base = w;
     if (base.length < 2 && !/[\u3040-\u30ff\u4e00-\u9fff가-힣]/.test(base)) continue;
     if (words.some((x) => x.who && x.alt.some((a) => a.split(' ').some((part) => part === base || part === w || part.length > 1 && w.startsWith(part))))) continue;
-    const alt = [...new Set([base, w])];
+    const alt = [...new Set([base, w, flat(base), flat(w)])].filter(Boolean);
     if (/^[가-힣]{3,}$/.test(base) && VERB.test(base)) alt.push(base.slice(0, 2));
     const same = SAME.find((s) => s.some((x) => alt.some((a) => (/^[a-z]/.test(x) ? a === x : a.startsWith(x)))));
     if (same) alt.push(...same);
-    words.push({ who: '', alt: [...new Set(alt)] });
+    push({ who: '', alt: [...new Set(alt)] });
   }
   return { words: words.slice(0, 8), phrase: raw.join('').slice(0, 40) };
 }
@@ -50,18 +52,12 @@ export function score(q, fields, { people = () => [], also = () => false } = {})
   return hit ? { hit, n, why, text: fields[why] || '' } : null;
 }
 
-// 낱말이 둘 이상이면 둘 넘게 맞은 것만. 하나도 없고 사람 이름이 있으면 그 이름만으로 다시 본다.
+// 낱말 여럿 가운데 일부만 맞아도 보여 준다. 많이 맞은 것 · 무거운 곳(메모·한마디)에서 맞은 것 · 내 것 · 먼저 온 것 차례.
 export function rank(q, rows, opt = {}) {
   const got = rows.map((r) => ({ ...r, ...(score(q, r.fields, opt) || { hit: 0 }) })).filter((r) => r.hit);
-  const need = Math.min(2, q.words.length || 1);
-  let good = got.filter((r) => r.hit >= need || r.n >= 12);
-  if (!good.length && need > 1) {
-    const folks = q.words.filter((w) => w.who);
-    if (folks.length) return rank({ words: folks.slice(0, 1), phrase: '' }, rows, opt);
-  }
-  good = good.map((r, i) => ({ r, i })).sort((a, b) => b.r.hit - a.r.hit || b.r.n - a.r.n || Number(b.r.mine) - Number(a.r.mine) || a.i - b.i).map((x) => x.r);
+  const sorted = got.map((r, i) => ({ r, i })).sort((a, b) => b.r.hit - a.r.hit || b.r.n - a.r.n || Number(b.r.mine) - Number(a.r.mine) || a.i - b.i).map((x) => x.r);
   const seen = new Set();
-  return good.filter((r) => { const k = r.m.id + ' ' + Math.round(r.m.start || 0); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 24);
+  return sorted.filter((r) => { const k = r.m.id + ' ' + Math.round(r.m.start || 0); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 24);
 }
 
 // 맞은 낱말이 보이게 글을 자른다: [앞, 맞은 글, 뒤]
