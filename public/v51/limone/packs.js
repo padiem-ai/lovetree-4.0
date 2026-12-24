@@ -82,7 +82,7 @@ function got(id,tree){
  const key=tree.key||tree.name;if(begun===key)return true;
  const k=hooks.kit,r=tree.play.byHand?'':String(tree.play.result||''),no=r.match(/\d+/g)||[],b=keeper(id);
  const say=!r?T('pk_got.own'):id==='laugh'?no.length?T('pk_got.laugh',no[0]):T('pk_got.held'):id==='v'&&no.length>1?T('pk_got.v',{a:no[0],b:no[1]}):id==='cup'?T('pk_got.cup'):T(`pk_rule.${id}`);
- k.pop('<div class="pkHello" style="--pk:'+b.hex+';--pki:'+b.ink+'"><span class="friend">'+lemon(b.idx)+'</span><h2 id="dialogTitle"><small>'+esc(T('pk_got.sent'))+'</small>'+esc(tree.name)+'</h2><p>'+esc(say)+'</p><div class="pkPile">'+tree.moments.slice(0,5).map((m,i)=>'<span style="--i:'+i+'">'+k.photo(m)+'</span>').join('')+'</div><div class="answers"><button class="main" id="gotGo">'+esc(T('pk_start'))+'</button></div></div>','round finding pkIntro fresh');
+ k.pop('<div class="pkHello" style="--pk:'+b.hex+';--pki:'+b.ink+'"><span class="friend">'+lemon(b.idx)+'</span><h2 id="dialogTitle"><small>'+esc(T('pk_got.sent'))+'</small>'+esc(tree.name)+'</h2><p>'+esc(say)+'</p><div class="pkPile">'+tree.moments.slice(0,5).map((m,i)=>'<span style="--i:'+i+'">'+k.photo(m)+'</span>').join('')+'</div><div class="answers"><button class="main" id="gotGo">'+esc(T('pk_start'))+'</button></div></div>','round finding pkIntro plain712');
  k.$('#gotGo').onclick=()=>{begun=key;Arcade.open(id,{incoming:tree})};k.$('#gotGo').focus({preventScroll:true});return false
 }
 // 끝난 뒤: 누가 이겼는지
