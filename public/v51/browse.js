@@ -21,7 +21,7 @@ const Browse=(()=>{
  }
  // 즐겨찾기: 4.1 과 같은 서버 값
  function star(t){
-   const b=button('star','',async e=>{
+   const b=button('star trStar','',async e=>{      // trStar · vCard: 안내 친구(guide.js)가 짚는 이름
      e.stopPropagation();if(b.disabled)return;b.disabled=true;const on=!Pool.starred(t.key);
      try{await Pool.star(t.key,on)}catch(e){if(!['member_write_restricted','account_suspended'].includes(String(e?.code||'')))LT.toast(T('pleaseTryAgain'))}
      b.disabled=false;paint();if(scope==='star'&&!page.hidden)draw()
@@ -34,7 +34,7 @@ const Browse=(()=>{
  const meta=t=>LT.list(likesOf(t)&&T('heartsN',likesOf(t)),saysOf(t)&&T('commentsN',saysOf(t)));
  // 남의 트리의 친구는 서버가 주지 않는다. 누구라고 지어내지 않고 손 흔드는 친구를 둔다.
  function card(t,i=0){
-   const d=el('div','cover '+(i%2?'odd':'')),b=button('','',()=>Card.openTree(t)),img=LT.pic(el('img'),Card.shown(t)[0]||{}),face=el('img','face');img.alt='';
+   const d=el('div','cover '+(i%2?'odd':'')),b=button('vCard','',()=>Card.openTree(t)),img=LT.pic(el('img'),Card.shown(t)[0]||{}),face=el('img','face');img.alt='';
    b.append(img,el('strong','',t.name));b.title=t.name;d.style.setProperty('--k',i);
    face.src=LT.lemon('wave');face.alt='';
    const who=t.who?button('by','',()=>person(t.who)):el('span','by');who.append(face,el('span','',t.who===Store.nick?t.who:t.who?Sift.say('treeOf','',t.who)||t.who:''));if(t.who)who.title=t.who;
