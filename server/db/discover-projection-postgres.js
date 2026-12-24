@@ -1,7 +1,7 @@
 import { buildDiscoverSummary, buildDiscoverViews, encodeDiscoverSearch } from '../discover-card.js';
 import { readStoredDocument } from '../workspace-service.js';
 import { withoutMemoHeads } from '../memo-heads.js';
-import { readClosedMemos } from './v5-tree-extras-postgres.js';
+import { readClosedMemos } from './closed-memos-postgres.js';
 import { countedVoterSql } from './ranking-policy-sql.js';
 import { activeShareSql, discoverTreeJoinsSql, joinedDiscoverOptInSql } from './social-visibility-sql.js';
 import { rememberShareModeColumn, shareModeColumnKnown } from './share-mode-sql.js';

@@ -1,6 +1,6 @@
 // #3000 묶음 C: 러브트리 5(/v5/) 트리 전용 값 저장소(표 lovetree_v5_tree_extras).
 import { ApiError } from '../errors.js';
-import { closedMemos } from '../memo-heads.js';
+import { readClosedMemos } from './closed-memos-postgres.js';
 import { planMomentValueMoves } from '../moment-extras-move.js';
 import { EXTRA_ROOM, orderedLooks, storedBytes } from '../kept-values.js';
 // 표는 5 전용이다(4.1 은 읽지 않는다). 주인(subject_id)만 쓰고, 공개 읽기는 서비스가 4.x 공개 규칙으로 거른다.
@@ -43,25 +43,6 @@ function paramsOf({ productId, subjectId, treeId, extras }) {
     extras.anniversaryDate ?? null, extras.stayMomentKey || '',
     JSON.stringify(extras.extra && typeof extras.extra === 'object' ? extras.extra : {})
   ];
-}
-
-// #3192: 사람 → 트리 → 순간 → 나만 보는 글(닫힌 메모와 떼어 둔 메모). 글이 있는 줄만 읽는다.
-export async function readClosedMemos(client, { productId, subjectIds }) {
-  const out = new Map(), ids = [...new Set((subjectIds || []).filter(id => typeof id === 'string' && id))];
-  if (!ids.length) return out;
-  const { rows } = await client.query(
-    `SELECT subject_id, tree_id, memo_open, extra->'moments' AS moments, extra->'loose' AS loose
-       FROM ${V5_TREE_EXTRAS_TABLE}
-      WHERE product_id = $1 AND subject_id = ANY($2::text[])
-        AND ((NOT memo_open AND jsonb_path_exists(extra, '$.moments.*.memo ? (@ != "")'))
-          OR jsonb_path_exists(extra, '$.loose[*].text ? (@ != "")'))`,
-    [productId, ids]
-  );
-  for (const row of rows) {
-    const memos = closedMemos({ memoOpen: row.memo_open === true, moments: row.moments, loose: row.loose });
-    if (memos.size) out.set(row.subject_id, (out.get(row.subject_id) || new Map()).set(row.tree_id, memos));
-  }
-  return out;
 }
 
 export function createV5TreeExtrasRepo(pool) {
