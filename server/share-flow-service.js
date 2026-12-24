@@ -14,6 +14,8 @@ const SHARE_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const BODY_KEYS = new Set(['surface', 'step', 'audience', 'shareId']);
 const BODY_LIMIT = 512;
 const SIGNUP_FRESH_MS = 24 * 60 * 60 * 1000;
+// 답한 뒤에 세는 일이 이만큼 밀리면 그때부터는 다 센 뒤에 답한다. 버리지 않으려는 것이다.
+const LATER_LIMIT = 200;
 const NO_STORE = { 'cache-control': 'no-store' };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -144,9 +146,17 @@ function fail(error) {
 }
 
 export function createShareFlowHandler({
-  authenticate, service, productId, admin = null, clientIpTrusted = () => false, now = () => Date.now(), rateLimiter = null
+  authenticate, service, productId, admin = null, clientIpTrusted = () => false, now = () => Date.now(), rateLimiter = null, answerFirst = false
 } = {}) {
   const limiter = rateLimiter || createRateLimiter({ now });
+  const counting = new Set();
+
+  // 답에는 세었는지가 들어가지 않으므로 기다리지 않는다.
+  async function count(input) {
+    const work = (async () => service.record(input))().catch(warnQuiet).finally(() => counting.delete(work));
+    counting.add(work);
+    if (!answerFirst || counting.size > LATER_LIMIT) await work;
+  }
 
   async function optionalPrincipal(request) {
     try {
@@ -174,7 +184,7 @@ export function createShareFlowHandler({
     return { status: 200, body: { ok: true, flow: await service.overview() }, headers: NO_STORE };
   }
 
-  return async function shareFlow(request) {
+  async function shareFlow(request) {
     const path = String(request?.path || '');
     const method = String(request?.method || 'GET').toUpperCase();
     try {
@@ -194,8 +204,7 @@ export function createShareFlowHandler({
         ipWindows: REQUEST_RATE_LIMITS.publicRead.ip
       });
       const input = parseFlow(request);
-      try { await service.record({ principal: who.principal, ...input }); }
-      catch { warnQuiet(); }
+      await count({ principal: who.principal, ...input });
       return ok();
     } catch (error) {
       if (error instanceof ApiError) return fail(error);
@@ -205,5 +214,8 @@ export function createShareFlowHandler({
       }
       return { status: 500, body: { error: { code: 'internal_error', message: '서버에서 처리하지 못했어요.' } }, headers: NO_STORE };
     }
-  };
+  }
+  // 서버를 내릴 때 남은 것을 마저 센다.
+  shareFlow.waitForIdle = () => Promise.allSettled([...counting]);
+  return shareFlow;
 }

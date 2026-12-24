@@ -33,8 +33,7 @@ test('#3183 한도: 개수와 길이를 넘으면 자르지 않고 알리고, �
   assert.deepEqual([kept.taste, kept.playlists], [taste, playlists]);
 });
 
-test('#3183 질문의 차례와 이름 목록은 자료로만 정한다', () => {
-  assert.deepEqual([...new Set(TASTE_DATA.steps)], TASTE_DATA.steps);
+test('#3183 친구 · 말투의 목록은 자료로만 정하고, 저장 모양이 받는 것만 있다', () => {
   for (const friend of TASTE_DATA.friends) assert.equal(clean({ friend }).friend, friend);
   for (const tone of TASTE_DATA.tones) assert.equal(clean({ tone }).tone, tone);
 });

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { databaseUrl, isLocalHost, localDatabaseUrl } from '../tools/load/local.mjs';
 import { memberOf, socialOf } from '../tools/load/data.mjs';
 import { SCENARIOS } from '../tools/load/people.mjs';
+import { slowDisk } from '../tools/load/disk.mjs';
 import { readStoredDocument } from '../server/workspace-service.js';
 import { createAdminRoleService } from '../server/admin-roles.js';
 
@@ -28,13 +29,15 @@ test('2196 부하 도구 — 손님 2명 짧은 시험에서 요청별 지연 �
   assert.match(out, /이벤트 루프 지연/);
 });
 
-test('3135 부하 도구 — 이 컴퓨터의 lt_load_ DB 만 받는다', () => {
+test('3135 부하 도구 — 이 컴퓨터의 lt_load_ DB 만 받는다', async () => {
   assert.equal(localDatabaseUrl('postgres://postgres@127.0.0.1:55439/lt_load_100').hostname, '127.0.0.1');
   assert.equal(databaseUrl('postgres://postgres@localhost:55439', 'lt_load_x'), 'postgres://postgres@localhost:55439/lt_load_x');
   for (const wrong of [
     '', 'postgres://postgres@10.0.0.5/lt_load_100', 'postgres://postgres@db.example.com/lt_load_100', 'postgres://postgres@127.0.0.1.example.com/lt_load_100',
     'postgres://postgres@127.0.0.1/lovetree', 'postgres://postgres@127.0.0.1/lt_load_1?host=db.example.com', 'http://127.0.0.1/lt_load_1'
   ]) assert.throws(() => localDatabaseUrl(wrong), Error, wrong || '빈 주소');
+  for (const [name, ms] of [['lovetree', 90], ['lovetree_test_ci', 90], ['lt_load_1; DROP', 90], ['lt_load_1', 0], ['lt_load_1', 101]])
+    await assert.rejects(slowDisk({ query() { assert.fail('물음을 보내면 안 된다'); } }, name, ms), Error, name + ' ' + ms);
   assert.equal(isLocalHost('[::1]'), true);
   assert.equal(isLocalHost('lovetree.example'), false);
 });
