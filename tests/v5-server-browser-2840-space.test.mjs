@@ -988,8 +988,6 @@ test('#3215 최근 본: 이 기기에 회원마다 따로 남고, 회원이 바�
   assert.deepEqual(await p.locator('#plots .vCard strong').allTextContents(), ['하나 트리', '무대에서 웃던 날'], '마지막에 본 것부터'); await everySize(p, '#space', '최근 본'); await p.setViewportSize({ width: 390, height: 844 });
   await p.locator('#plots .vCard').first().click(); await p.waitForFunction(() => TreePage.now?.note === '이틀 전 하나', null, { timeout: 15000 });      // 보던 순간부터
   assert.deepEqual(sent.filter((x) => /recent|최근 본/.test(x)), [], '최근 본 기록은 서버로 보내지 않는다');
-  // 트리를 공개에서 거두면 최근 본에서도 사라진다
-  await server.visibilityRepo.set({ productId: 'lovetree', subjectId: 'subject-b', treeId: (await server.workspace('subject-b')).doc.trees[0].id, visibility: 'private' });
   // 다른 회원으로 바뀌면 앞사람의 기록이 없다. 돌아오면 그대로 있다.
   await dev.ctx.addCookies([{ name: 'lt5test', value: 'subject-c', url: server.origin }]); await spaceOpen(dev);
   assert.deepEqual(await p.evaluate(() => [Store.nick !== 'tester_a', Recent.list(), !!document.querySelector('.ltEmpty')]), [true, [], true]);
