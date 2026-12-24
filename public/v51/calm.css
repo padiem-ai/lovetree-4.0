@@ -14,7 +14,7 @@
 #menu button.now{background:var(--hush);color:var(--ink)}
 #menu button{outline-offset:-3px}
 /* ---------- 조용한 단추: 테두리 대신 옅은 바탕 ---------- */
-:is(#flow,#space,#treesPage,#loveesPage,#personPage,#rlTop,#treeTop,#seeTop,#seeMore,#seeActs) :is(.line,.round,.to41,.chip):not([aria-pressed=true]){border-color:transparent;background:var(--hush);box-shadow:none}
+:is(#flow,#space,#treesPage,#loveesPage,#personPage,#browse,#rlTop,#treeTop,#seeTop,#seeMore,#seeActs) :is(.line,.round,.to41,.chip):not([aria-pressed=true]){border-color:transparent;background:var(--hush);box-shadow:none}
 :is(#flow,#space,#treesPage,#loveesPage,#personPage,#rlTop,#treeTop,#seeTop,#seeMore,#seeActs) :is(.line,.round,.to41,.chip):not([aria-pressed=true]):hover{background:var(--hush2)}
 #seeTurn button{border-color:transparent;background:var(--hush);box-shadow:none}
 #homeMode button[aria-pressed=true]{background:var(--pick);color:var(--ink)}

@@ -48,6 +48,7 @@
 <link rel="stylesheet" href="/v51/agree.css">
 <link rel="stylesheet" href="/v51/findadd.css">
 <link rel="stylesheet" href="/v51/tiktok.css">
+<link rel="stylesheet" href="/v51/find.css">
 <script>try{const t=localStorage.getItem('lt72.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 
 </head>
@@ -75,7 +76,7 @@
   <!-- 머리줄: 어느 화면에서나 같은 자리. 로고 그림은 brand.js 가 일곱 친구 중 하나로 바꾼다 -->
   <header id="homeTop"><div class="logo"><button id="brandToggle" type="button" aria-controls="brandChoices" aria-expanded="false"><img src="/v5/limone/assets/mark.svg" alt=""></button><a href="/v51/" data-do="top">LoveTree</a></div>
     <nav id="menu" data-tl="menu"><button data-do="top"><i></i><span data-t="home">홈</span></button><button data-do="browse"><i></i><span data-t="menuBrowse">순간</span></button><button data-do="trees"><i></i><span data-t="trees">트리</span></button><button data-do="games"><i></i><span data-t="plays">놀이</span></button><button data-do="lovees"><i></i><span data-t="menuLovees">러비</span></button><button data-do="rank"><i></i><span data-t="ranking">순위</span></button><button data-do="add" class="add"><i></i><span data-t="save">담기</span></button><button data-do="space"><i></i><span data-t="menuSpace">나의 공간</span></button></nav>
-    <button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button id="langGo" class="round" data-tl="language" aria-haspopup="dialog" aria-expanded="false" aria-controls="langPop"></button><button class="round" data-do="light" data-tl="light"></button><button class="line small" id="homeLogin" data-do="login" data-t="logIn">로그인</button><button class="round" id="meGo" data-do="me" data-tl="menuMe" data-tt="menuMe" aria-haspopup="true" aria-controls="quickOut" aria-expanded="false"></button></header>
+    <button id="findGo" class="round" data-do="find" data-tl="search2" data-tt="search2"></button><button id="bell" class="round" hidden><b id="bellCount" hidden></b></button><button id="langGo" class="round" data-tl="language" aria-haspopup="dialog" aria-expanded="false" aria-controls="langPop"></button><button class="round" data-do="light" data-tl="light"></button><button class="line small" id="homeLogin" data-do="login" data-t="logIn">로그인</button><button class="round" id="meGo" data-do="me" data-tl="menuMe" data-tt="menuMe" aria-haspopup="true" aria-controls="quickOut" aria-expanded="false"></button></header>
   <!-- #3060 A-6: 프로필(#meGo)을 누르면 [내 러비] · [나가기] 두 칸 메뉴 -->
   <div id="quickOut" hidden><button type="button" id="quickMe" data-t="menuMe">내 러비</button><button type="button" id="quickOutGo" data-t="logOut">나가기</button></div>
   <main id="flow">
@@ -153,6 +154,8 @@
     <section id="lvFollowing" hidden><h2 data-t="loveesIFollow">팔로우한 러비</h2><div class="rail"></div></section>
     <div id="lvBody"></div>
   </main>
+  <!-- 찾기(find.js): 주소 /find -->
+  <main id="browse" data-now="find" hidden><header id="brTop"><div id="brTools"></div></header><div id="brBody" class="find"></div></main>
   <!-- 순위(ranks.js): 주소 /rank -->
   <main id="rankPage" hidden></main>
   <!-- 사람 화면(people.js): 주소 /p/<이름> -->
@@ -295,6 +298,7 @@
 <script src="/v51/browse.js"></script>
 <script src="/v51/people.js"></script>
 <script src="/v51/ranks.js"></script>
+<script src="/v51/find.js"></script>
 <script src="/v51/lovee.js"></script>
 <script src="/v51/newly.js"></script>
 <script src="/v51/space51.js"></script>

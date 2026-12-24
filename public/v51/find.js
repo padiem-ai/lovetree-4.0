@@ -1,0 +1,82 @@
+'use strict';
+// 찾기(머리줄의 돋보기 · 주소 /find). 화면은 디자인 v7.12 browse.js 의 find · seek 그대로다.
+// 찾는 차례: 내 트리와 순간(화면이 이미 가진 자료에서 바로 · 내 메모도) → 추천 트리 → 공개한 트리와 러비(둘러보기의 자료) → 서버의 공개 순간 찾기(뒤에 더한다).
+// 찾는 말은 주소와 기록에 남기지 않고 본문으로만 보낸다. 내 메모와 내 순간은 어떤 요청에도 넣지 않는다.
+const Find=(()=>{
+ const {el,button,pic}=LT,body=$('brBody'),tools=$('brTools'),page=$('browse');
+ const PAGE=12,pages=(list,draw)=>{let n=0;const more=button('line brMore',T('showMore'),()=>{const at=n;n+=PAGE;more.before(...list.slice(at,n).map(draw));more.hidden=n>=list.length});const box=document.createDocumentFragment();box.append(more);more.click();return box};
+ let turn=0,words='',owner=null,open=[],loveePool=[],follows=new Set(),known=false,failed=false,far={words:'',rows:[],on:false,bad:false},timer=0,ctrl=null;
+ // 회원이 바뀌면 찾던 말과 앞사람의 결과를 모두 비운다.
+ function wipe(){++turn;clearTimeout(timer);ctrl?.abort();ctrl=null;words='';open=[];loveePool=[];follows=new Set();known=failed=false;far={words:'',rows:[],on:false,bad:false};owner=null;tools.replaceChildren();body.replaceChildren()}
+ const mine=()=>[...(Store.draft()?[{...Store.draft(),path:'/new',mine:true}]:[]),...Store.trees.map(t=>({...t,mine:true}))];
+ const shelf=()=>(Array.isArray(globalThis.SITE?.trees)?SITE.trees:typeof SITE==='object'&&Array.isArray(SITE.trees)?SITE.trees:[]).map((t,i)=>({...t,key:'s'+i,shelf:true,name:t.title||t.name,who:'lemon:'+t.characterId}));
+ const wayTo=t=>t.path||Card.way(t);
+ const kept=t=>t.moments.filter(m=>!m.out&&(t.mine||Safe.shows(t,m)));
+ async function load(mark){
+   await Safe.ready();if(mark!==turn)return;seek();
+   if(typeof Data51==='object')try{await Data51.all()}catch{}
+   if(mark!==turn)return;seek();
+   const [got,rows]=await Promise.allSettled([account.browse(),account.lovees()]);if(mark!==turn)return;
+   failed=got.status==='rejected'||rows.status==='rejected';known=true;
+   open=got.status==='fulfilled'&&Array.isArray(got.value?.trees)?got.value.trees.filter(t=>t&&Array.isArray(t.moments)&&!t.mine&&t.who!==Store.nick):[];
+   follows=new Set((got.status==='fulfilled'&&Array.isArray(got.value?.follows)?got.value.follows:[]).map(f=>f.who).filter(Boolean));
+   const taste=ts=>{const n=new Map();for(const t of ts)for(const m of t.moments)for(const p of new Set(People.of(m)))n.set(p,(n.get(p)||0)+1);return [...n].sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
+   loveePool=rows.status==='fulfilled'?rows.value.map(r=>{const ts=open.filter(t=>t.who===r.who);return {who:r.who,fans:r.followers,trees:r.trees,ts,likes:taste(ts),ready:true}}):[];
+   seek()
+ }
+ // 공개 순간을 서버에서 찾아 뒤에 더한다. 치는 동안에는 보내지 않고, 잠깐 멈추면 한 번 보낸다.
+ function ask(){
+   clearTimeout(timer);ctrl?.abort();ctrl=null;const said=words.toLowerCase();far={words:said,rows:[],on:!!said,bad:false};if(!said)return;
+   timer=setTimeout(async()=>{
+     const mark=turn,nick=Store.nick,c=ctrl=new AbortController(),here=()=>mark===turn&&c===ctrl&&!c.signal.aborted;
+     try{
+       await globalThis.Ask51?.confirm();if(!here())return;
+       if(Store.nick!==nick||globalThis.Ask51?.stale){wipe();return}      // 다른 탭에서 회원이 바뀌었다
+       const own=new Set((await Promise.all(Store.trees.map(t=>account.treeShare(t.key).catch(()=>'')))).filter(Boolean)),keys=new Set(Store.trees.flatMap(t=>t.moments.map(m=>m.momentKey)));
+       if(!here())return;
+       const res=await fetch('/api/public/moment-search',{method:'POST',credentials:'same-origin',signal:c.signal,headers:{accept:'application/json','content-type':'application/json'},body:JSON.stringify({words:[...new Set(said.split(/\s+/))].slice(0,8)})});
+       if(!res.ok)throw new Error('search');const data=await res.json();if(!Array.isArray(data?.items))throw new Error('search');
+       if(!here())return;far.rows=data.items.map(row).filter(x=>x&&!own.has(x.t.key)&&!keys.has(x.m.momentKey));far.on=false
+     }catch(e){if(!here())return;far.on=false;far.bad=true}
+     seek()
+   },350)
+ }
+ function row(it){
+   const id=String(it?.id??it?.momentId??''),key=String(it?.shareId||''),vid=String(it?.videoId||'');if(!id||!key||!/^[\w-]{11}$/.test(vid))return null;
+   const s=Number.isInteger(it.startSeconds)?it.startSeconds:null,e=Number.isInteger(it.endSeconds)?it.endSeconds:null,whole=s===null&&e===null,start=whole?0:s??0;
+   return {t:{key,name:String(it.treeTitle||'')||T('lovetree'),who:String(it.owner?.handle||''),moments:[]},m:{momentKey:id,id:vid,start,hit:start,end:whole?0:e!==null&&e>start?e:start+60,whole,out:false,note:String(it.note||''),memo:'',videoTitle:String(it.title||''),vertical:false}}
+ }
+ const trouble=()=>{const d=el('div','brNone findFail');d.setAttribute('role','status');d.append(el('span','',T('listLoadFailed')),button('line small',T('loadFailedRetry'),()=>{failed=false;known=false;const mark=++turn;ask();load(mark)}));return d};
+ const tile=({t,m})=>{const b=button('findPic','',()=>LT.go(wayTo(t),{at:m.momentKey,play:true}));b.append(Object.assign(pic(el('img'),m),{alt:''}),el('b','',LT.line(m)||t.name),el('small','',t.name));return b};
+ const book=t=>{const b=button('findPic','',()=>LT.go(wayTo(t),{play:true}));b.append(Object.assign(pic(el('img'),kept(t)[0]||{}),{alt:''}),el('b','',t.name),el('small','',T('momentsN',kept(t).length)));return b};
+ const set=(text,list,draw,cls='finds')=>{const s=el('section',cls);s.append(el('h2','',text),pages(list,draw));return s};
+ const seek=()=>{if(!page.hidden&&owner===Store.nick)Reach.hold(body,paint)};
+ function paint(){
+   const w=words.toLowerCase(),own=mine();
+   if(!w){body.replaceChildren(...(own.length?[set(T('myTree'),own,book)]:[]));return}
+   const has=Topic.query(w),pool=[...own,...[...shelf(),...open].filter(t=>Safe.shows(t))].filter(t=>kept(t).length);
+   const ts=pool.filter(t=>has(t.name,t.subject,String(t.who||'').startsWith('lemon:')?'':t.who)),ms=pool.flatMap(t=>kept(t).filter(m=>has(t.subject,m.note,t.mine?m.memo:'',m.videoTitle)).map(m=>({t,m})));
+   const seen=new Set(ms.map(x=>x.m.momentKey));if(far.words===w)ms.push(...far.rows.filter(x=>!seen.has(x.m.momentKey)&&Safe.shows(x.t,x.m)&&(!/\s/.test(w)||has(x.t.name,x.m.note,x.m.videoTitle))));      // 서버는 낱말 하나만 맞아도 준다. 화면은 낱말을 모두 본다
+   // 사람 이름을 치면 맨 위에 그 사람 화면이 뜬다.
+   const folks=pool.flatMap(t=>kept(t).map(m=>({t,m,who:People.of(m)}))),ps=People.find(words).filter(id=>folks.some(x=>x.who.includes(id)));
+   const folk=()=>{const s=el('section','finds'),r=el('div','findFolk');r.append(...ps.map(id=>{const b=button('pnFace','',()=>LT.go('/p/'+id));b.append(Object.assign(pic(el('img'),People.momentsOf(id,folks)[0].m),{alt:''}),el('span','',People.name(id)));return b}));s.append(el('h2','',T('people')),r);return s};
+   const ls=loveePool.filter(x=>!Safe.hidesWho(x.who)&&(has(x.who)||x.likes.some(p=>has(People.name(p)))));
+   const out=[...(ps.length?[folk()]:[]),...(ts.length?[set(T('trees'),ts,book)]:[]),...(ms.length?[set(T('moments'),ms,tile)]:[]),...(ls.length?[set(T('lovees'),ls,x=>Places.card(x,follows),'finds lvFinds')]:[])];
+   // 없음과 실패를 가른다: 다 찾아 보고도 없을 때만 [찾은 것이 없어요], 못 읽었으면 다시 시도.
+   const bad=failed||far.bad,wait=!known||far.on;
+   if(bad&&!wait)out.push(trouble());
+   else if(!out.length&&!wait){const n=el('div','brNone'),img=el('img','face');img.src=LT.lemon('glasses');img.alt='';n.setAttribute('role','status');n.append(img,el('strong','',T('nothingFound')),el('small','',T('find51_where')));out.push(n)}
+   body.replaceChildren(...out)
+ }
+ function draw(){
+   if(owner!==Store.nick)wipe();owner=Store.nick;const mark=++turn;
+   const form=el('form','brFind'),input=el('input'),sign=el('i');sign.innerHTML=icon('find');input.type='search';input.id='findWords';input.value=words;input.placeholder=T('search2');input.ariaLabel=T('search2');input.autocomplete='off';input.spellcheck=false;input.setAttribute('autocapitalize','off');form.setAttribute('role','search');form.append(sign,input);form.onsubmit=e=>e.preventDefault();
+   const typed=()=>{const v=input.value.trim();if(/youtu/i.test(v)&&parseVideo(v)){input.value=words='';ask();Composer.open({url:v});return}if(v===words)return;words=v;page.scrollTop=0;ask();seek()};
+   input.oninput=e=>{if(!e.isComposing)typed()};input.addEventListener('compositionend',typed);
+   tools.replaceChildren(form);known=false;failed=false;paint();input.focus();if(words)ask();load(mark)
+ }
+ // 다른 화면으로 가면 찾던 것을 멈춘다. 나갔거나 다른 회원으로 들어왔으면 비운다.
+ function drop(){++turn;clearTimeout(timer);ctrl?.abort();ctrl=null;if(owner!==null&&owner!==Store.nick)wipe()}
+ window.addEventListener('storage',e=>{const k=e.key||'';if(e.key===null||k==='lt51.left'||k==='lovetree.v41.login-subject')wipe()});
+ return {draw,drop,wipe}
+})();

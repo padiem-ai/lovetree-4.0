@@ -52,7 +52,9 @@ const Calm=(()=>{
  const sizes=new ResizeObserver(fit);sizes.observe(bar);sizes.observe(tabs);
  // 글꼴이 늦게 오거나(글자 폭이 바뀜) 오른쪽 단추(AI · 알림)가 뒤늦게 붙어도 다시 맞춘다 — 머리줄 폭은 그대로여서 bar 만 봐서는 모른다.
  sizes.observe(menu);menu.querySelectorAll('button').forEach(b=>sizes.observe(b));document.fonts?.addEventListener?.('loadingdone',fit);
- new MutationObserver(fit).observe(bar,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+ // [AI] 단추(ask.js)는 늦게 종 앞에 붙는다. 디자인의 차례는 AI · 돋보기 · 종이다.
+ const order=()=>{const ai=$('aiGo'),find=$('findGo');if(ai&&ai.nextElementSibling!==find)find.before(ai)};order();
+ new MutationObserver(()=>{order();fit()}).observe(bar,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
  new MutationObserver(fit).observe(mine,{attributes:true,attributeFilter:['class','hidden']});document.fonts?.ready.then(fit);
  const watch=new MutationObserver(paint);
  watch.observe(menu,{subtree:true,attributes:true,attributeFilter:['class']});for(const e of [door,mine])watch.observe(e,{attributes:true,attributeFilter:['hidden']});
