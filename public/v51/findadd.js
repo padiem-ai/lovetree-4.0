@@ -90,7 +90,7 @@
   const findVideo = byId('findVideo');
   if (findVideo) {
     findVideo.before(row);
-    row.append(findVideo);
+    row.append(findVideo, ...(byId('findTok') ? [byId('findTok')] : []));
   } else {
     videoSource.append(row);
   }

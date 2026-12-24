@@ -56,13 +56,19 @@ const SampleApi=(()=>{
   used.add(key);
   const memo=tidyMemo(m.memo),note=tidy(m.note,500);
   const outRow={momentKey:key,id:m.id,start,hit,end,whole,out,note,memo,shape:tidy(m.shape,8),
-   vertical:m.vertical===true,videoTitle:tidy(m.videoTitle,64)};
+   vertical:m.vertical===true,videoTitle:tidy(m.videoTitle,64),...cleanTik(m)};
   // #3000 묶음 C: 쪽지 줄별 시각(ticks) · 담은 날(at) · 사람 · 연도 — 서버 표(lovetree_v5_tree_extras)와 같은 모양.
   const ticks=cleanTicks(m.ticks,memo);if(ticks.length)outRow.ticks=ticks;
   if(Number.isFinite(m.at)&&m.at>1500000000000)outRow.at=Math.round(m.at/1000)*1000;
   if(Array.isArray(m.people))outRow.people=m.people.filter(x=>typeof x==='string').slice(0,6).map(x=>tidy(x,24)).filter(Boolean);
   if(Number.isInteger(m.year)&&m.year>=1900&&m.year<=2100)outRow.year=m.year;
   return outRow;
+ }
+ // #791 틱톡 순간의 칸. 모양이 온전할 때만 통과시킨다. 영상 번호는 19자리 글자다.
+ function cleanTik(m){
+  if(m.kind!=='tiktok'||typeof m.url!=='string'||!/^https:\/\/(?:(?:www\.|m\.)?tiktok|v[mt]\.tiktok)\.com\/[^\s]{1,400}$/.test(m.url))return null;
+  const media=m.media&&typeof m.media==='object'?m.media:{},pic=typeof media.thumbnail==='string'&&/^https:\/\//.test(media.thumbnail)&&media.thumbnail.length<=2048?media.thumbnail:'';
+  return {kind:'tiktok',platform:'tiktok',videoId:/^\d{19}$/.test(m.videoId)?m.videoId:'',url:m.url,openUrl:m.url,site:'TikTok',poster:pic||(typeof m.poster==='string'&&/^https:\/\//.test(m.poster)?m.poster.slice(0,2048):''),media:{title:tidy(media.title,200),channel:tidy(media.channel,120),thumbnail:pic}}
  }
  function cleanTicks(rows,memo){
   if(!Array.isArray(rows)||!rows.length||rows.length>60)return [];

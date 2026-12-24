@@ -42,8 +42,11 @@ const LT=(()=>{
    if(kind!=='youtube'){
      const fb=mediaPlaceholder(kind);
      img.onerror=()=>{img.onerror=null;if(img.src!==fb)img.src=fb};
-     img.onload=null;img.draggable=false;img.src=mediaSrc(m,big);return img
+     img.onload=null;img.draggable=false;img.src=mediaSrc(m,big);
+     if(kind==='tiktok'){img.dataset.tik='1';if(img.src===fb)TikTok51.mend(img,m,fb);else img.onerror=()=>TikTok51.mend(img,m,fb)}else delete img.dataset.tik;      // #791: 끊긴 그림은 다시 묻는다
+     return img
    }
+   delete img.dataset.tik;
    const base='https://i.ytimg.com/vi/'+m.id+'/',line=[big?'maxresdefault':'hq720',big?'hqdefault':'mqdefault'];
    if(m.thumb)line.shift();
    if(first)line.unshift(first);
@@ -350,7 +353,7 @@ const LT=(()=>{
  document.querySelectorAll('form.paste').forEach(f=>{
    const input=f.querySelector('input');
    const add=()=>{const url=input.value.trim();input.value='';Composer.open({url})};
-   input.oninput=()=>{if(parseVideo(input.value))add()};
+   input.oninput=()=>{if(parseVideo(input.value)||TikTok51.parse(input.value))add()};
    f.onsubmit=e=>{e.preventDefault();add()}
  });
  const acts={light:()=>light(),login,me:quickMenu,add:()=>Composer.open(),top:()=>route()!=='/'?go('/'):!$('door').hidden?Door.go('hello'):Home.top(),

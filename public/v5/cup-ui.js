@@ -235,7 +235,7 @@ const CupUi=(()=>{
   }
   const trees=Array.isArray(Store.trees)?Store.trees:[];
   const pickable=[];
-  for(const tree of trees){for(const m of (tree.moments||[])){const id=String(m.id||'');if(!id)continue;if(!videoIdOf(id))continue;pickable.push({tree,m})}}
+  for(const tree of trees){for(const m of (tree.moments||[])){const id=String(m.id||'');if(!id)continue;if(!videoIdOf(id)||m.kind&&m.kind!=='youtube'&&/^\/v51(?:\/|$)/.test(location.pathname))continue;pickable.push({tree,m})}}
   const cands=f.candidates||[];
   const heading=T(f.editId?'cupEdit':'cupCreate');
   const candRows=cands.length?cands.map((c,i)=>{
