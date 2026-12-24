@@ -265,6 +265,15 @@ test('#3192 내 링크 목록에서 메모를 담은 것을 알아보고, 거두
   assert.equal((await read(plain)).status, 200);
 });
 
+test('#3192 방식 칸을 다른 저장소가 먼저 확인했어도 메모 링크를 뒤로 두는 차례가 켜진다', async () => {
+  const { primeShareModeOrder, rememberShareModeColumn } = await import('../server/db/share-mode-sql.js?memo-order');
+  const asked = [], db = { totalCount: 1, query: async (sql) => { asked.push(sql); return { rows: [] }; } };
+  rememberShareModeColumn(true);
+  assert.match(await primeShareModeOrder(db), /s\.mode[\s\S]*memoKey/);
+  await primeShareModeOrder(db);
+  assert.deepEqual(asked, ['SELECT state FROM lovetree_v5_share_state WHERE false'], '한 번만 확인한다');
+});
+
 test('#3192 메모에서 옮겨 간 글을 알아보는 규칙', () => {
   const memo = '오늘 정말 좋았어. 내일도 또 보고 싶다\n둘째 줄이야';
   for (const text of [memo, '오늘 정말 좋았어', '오늘  정말 좋았어.', '오늘 정말 좋았어. 내일도 또 보고 싶다', '오늘 정말 좋았어. 내일도 또 보고 …']) assert.equal(isMemoHead(text, memo), true, text);
