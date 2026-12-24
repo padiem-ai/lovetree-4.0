@@ -32,15 +32,19 @@ const until = (p, fn, arg = null, timeout = 12000) => p.waitForFunction(fn, arg,
 // 그림자 안까지 살아 있는 재생기를 센다
 const live = (p) => p.evaluate(() => { const o = []; (function w(r) { for (const e of r.querySelectorAll('*')) { if (e.tagName === 'IFRAME') o.push(/tiktok\.com\/player/.test(e.src) ? 't' : 'y'); if (e.shadowRoot) w(e.shadowRoot); } })(document); return o.join(''); });
 
-const press = async (p) => { await p.locator('.ttGo:visible').click(); };
+// 막 연 트리는 그림만 있다: 그림을 누르고, 나온 ▶ 를 누른다
+const press = async (p) => { const go = p.locator('.ttGo:visible'); if (!await go.count() && await p.locator('#seeStill').isVisible()) await p.locator('#seeStill').click(); await go.click(); };
 const gate = (p) => p.evaluate(() => { let g = null; (function w(r) { for (const e of r.querySelectorAll('*')) { if (e.classList?.contains('ttBox') && e.querySelector('.ttGo')) g = e; if (e.shadowRoot) w(e.shadowRoot); } })(document); return g && g.innerText.replace(/\s+/g, ' ').trim(); });
 
 // 재생 시각을 기다리는 일이 대부분인 둘은 나란히 돌린다(서버와 브라우저는 따로다).
 test('#791 트리 화면에서 틀기', { ...SKIP(150000), concurrency: 2 }, async (both) => { await Promise.all([
 both.test('누르기 전에는 묻지 않고, 누르면 정한 초부터 · 넘어온 틱톡은 다시 기다린다 · 이어서 보기 · 소리', async (t) => {
   const { server, browser } = await open(t, [treeOf('tik-tree-01', [tik('tk-a-000001', 1, 10, 13), tik('tk-b-000001', 777, 20, 22), tube('yt-c-000001')])]), d = await dev(browser, server), { p, asked } = d;
-  await up(d, '/v51/space'); await p.waitForTimeout(500); await up(d, '/v51/tree?t=tik-tree-01'); await p.locator('.ttGo').waitFor(); await p.waitForTimeout(700);
-  assert.deepEqual([asked.length, await live(p), await gate(p)], [0, '', '▶ 틱톡 · 0:10부터 · 누르면 틀어요'], '목록과 트리를 보기만 해서는 묻지 않는다');
+  await up(d, '/v51/space'); await p.waitForTimeout(500); await up(d, '/v51/tree?t=tik-tree-01'); await p.waitForTimeout(900);
+  assert.deepEqual([asked.length, await live(p), await gate(p), await p.locator('#seeStill').isVisible()], [0, '', null, true], '막 연 트리는 그림만 있다');
+  await p.click('#seeStill'); await p.locator('.ttGo').waitFor(); await p.waitForTimeout(400);
+  assert.deepEqual([asked.length, await live(p), await gate(p)], [0, '', '▶ 틱톡 · 0:10부터 · 누르면 틀어요'], '그림을 누르면 ▶ 와 글이 나오고, 아직 묻지 않는다');
+  await p.click('#seePrev'); await p.click('#seeNext'); await until(p, () => TreePage.at === 0); await p.locator('.ttGo').waitFor(); assert.deepEqual([asked.length, await gate(p)], [0, '▶ 틱톡 · 0:10부터 · 누르면 틀어요'], '‹ › 로 넘어와도 ▶ 로 기다린다');
   const go = await p.locator('.ttGo').evaluate((e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [r.width, r.height, c.backgroundColor]; }); assert.deepEqual(go, [76, 76, 'rgb(254, 44, 85)']);
   assert.deepEqual(await p.evaluate(() => { const m = TreePage.tree.moments[0]; return [m.kind, m.videoId, m.start, m.end, m.whole]; }), ['tiktok', TT(1), 10, 13, false]);
   await press(p); await until(p, () => TreePage.playing && TreePage.time > 10.2);
@@ -84,10 +88,11 @@ test('#791 유튜브와 틱톡을 스무 번 넘겨도 재생기는 하나, 나�
   assert.deepEqual(d.errors, []); await d.ctx.close();
   for (const width of [390, 768, 1366]) {
     const e = await dev(browser, server, width), q = e.p;
-    for (const [skin, big] of width === 390 ? [['mind', false], ['wall', true], ['lp', true]] : width === 768 ? [['mind', false]] : [['mind', false], ['statue', true]]) {
+    for (const [skin, big] of width === 390 ? [['mind', false], ['wall', true], ['lp', true]] : width === 768 ? [['mind', false]] : [['mind', false], ['statue', true], ['wall', true]]) {
       await up(e, '/v51/tree?t=tik-tree-01'); await q.evaluate((s) => { TreePage.tree.skin = s; delete TreePage.tree.skinFree; TreePage.repaint(); }, skin); await q.waitForTimeout(250);
-      const before = e.asked.length; if (big) { await q.evaluate(() => document.getElementById('seeBig').click()); await q.waitForTimeout(700); } if (skin === 'lp') await q.evaluate(() => TreePage.play('tk-a-000001'));
+      const before = e.asked.length; if (big) { await q.evaluate(() => document.getElementById('seeBig').click()); await q.waitForTimeout(700); } if (big) await q.evaluate(() => TreePage.play('tk-a-000001')); else { assert.equal(await q.locator('.ttGo:visible').count(), 0, width + ' 막 연 트리'); await q.click('#seeStill'); }
       await q.locator('.ttGo:visible').waitFor(); assert.equal(e.asked.length, before, skin + ': 누르기 전에는 묻지 않는다');
+      assert.equal(await q.evaluate(() => !!document.getElementById('bigPop') && !document.getElementById('bigPop').hidden), width === 390 && big, width + ' ' + skin + ': 좁은 자리만 가운데 창');
       await press(q); await until(q, () => TreePage.playing && TreePage.time > 10.3); await q.waitForTimeout(300);
       const r = await q.evaluate(() => {
         let f = null; (function w(x) { for (const n of x.querySelectorAll('*')) { if (n.tagName === 'IFRAME') f = n; if (n.shadowRoot) w(n.shadowRoot); } })(document); const b = f.getBoundingClientRect(), pop = document.getElementById('bigPop'), inPop = pop && !pop.hidden, all = []; (function w(x) { for (const n of x.querySelectorAll('*')) { if (n.matches('button,a,input,.ttBox span')) all.push(n); if (n.shadowRoot) w(n.shadowRoot); } })(inPop ? pop : document);

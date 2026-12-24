@@ -178,7 +178,7 @@ const TreePage=(()=>{
  }
  // 앞 · 뒤: 고른 보는 순서대로 한 순간. 끝에서는 처음으로(#2951). 넘기기만 하고 영상은 눌러야 나온다.
  const beside=(d,i=at)=>{const n=tree.moments.length;if(Order51.way(tree)==='put')return (i+d+n)%n;const r=Order51.sort(tree,route());return r[(r.indexOf(i)+d+n)%n]};
- const turnBy=d=>{if(tree.moments.length>1)pick(beside(d),false)};
+ const turnBy=d=>{if(tree.moments.length>1){pick(beside(d),false);rest()}};
  function route(){
     const items=tree.moments,links=tree.looks?.links,all=items.map((_,i)=>i);if(!Array.isArray(links)||!links.length)return all;
     const spot=new Map(items.map((m,i)=>[m.momentKey,i])),to=new Map(),into=new Set(),seen=new Set(),out=[];
@@ -637,7 +637,7 @@ const TreePage=(()=>{
    }
  }
  {const still=$('seeStill').firstElementChild;still.addEventListener('load',()=>{if($('seeStage').classList.contains('tik'))$('seeStage').style.setProperty('--glow','url("'+still.src.replace(/"/g,'%22')+'")')})}
- // 틱톡은 열자마자, 넘겨 오자마자 '누르면 틀어요' 로 기다린다. 틱톡에는 아무것도 보내지 않는다.
+ // 디자인 v7.12: 막 연 트리는 그림(seeStill)만 있고, 그림을 누르면 '누르면 틀어요' 가 나온다. ‹ › 로 넘어온 틱톡은 바로 그 모습으로 기다린다. 틱톡에는 아무것도 보내지 않는다.
  function rest(){if(!tree||screen.on||popped||painting||!TikTok51.is(now())||now().out||screen.slot!==$('seeSlot')||!$('seeStage').offsetHeight)return;const m=now();queueMicrotask(()=>{if(tree&&!screen.on&&!popped&&now()===m&&!m.out)roll()})}
  function paint(rolls=false){
    const on=screen.on,hold=held(),wasHeld=$('treePage').classList.contains('held');$('treePage').classList.toggle('held',hold);if(hold&&!wasHeld&&!on&&!popped)setTimeout(glide,0);      // 회전 카드 [전체 보기] 에 들어가면 카드 안에서 소리 없이 돈다
@@ -666,7 +666,7 @@ const TreePage=(()=>{
     scenes();
     const keepT=screen.on?{t:screen.time,id:screen.clip?.id}:null;painting=true;shape();painting=false;
    if(seat()&&on&&!rolls)roll(keepT);
-   restill();Order51.paint(tree,m,tried);warmSoon();if(!rolls)rest()
+   restill();Order51.paint(tree,m,tried);warmSoon()
  }
  // 공용 asTree 는 감정(shape)을 넘기지 않는다 — 5.1 의 보드(감정 거르기)와 길에만 붙인다(마인드맵은 감정을 받으면 가지 배치가 달라지므로 지금 그대로 둔다).
  const withFeel=t=>{if(['board','path'].includes(skin()))t.items.forEach((x,i)=>{x.shape=tree.moments[i]?.shape||''});return t};
@@ -974,7 +974,7 @@ function commentHeadFor(r){
    $('momentMenu').hidden=true;
    at=i;say.value='';rows=[];Band.clear();toggleAt(false);paint(true);if(play&&!popped&&!now().out&&tight()){popUp(true);if(!chain)loud=true}talks();
    if(now().out){screen.drop();if(play)pass()}
-   else if(play){jumped=chain?jumped:0;roll()}else if(popped&&TikTok51.is(now()))roll();else{screen.drop();warmSoon();rest()}      // 틀던 중에 틀지 않고 옮겨도 새 순간을 미리 준비한다
+   else if(play){jumped=chain?jumped:0;roll()}else if(popped&&TikTok51.is(now()))roll();else{screen.drop();warmSoon()}      // 틀던 중에 틀지 않고 옮겨도 새 순간을 미리 준비한다
    // 다음 순간은 그림과 댓글만 미리 받는다.
    const next=tree.moments[Order51.way(tree)==='put'?at+1:beside(1)];
    if(next){LT.pic(new Image(),next);if(spot(next))Talk.ready(spot(next),next.momentKey)}
@@ -1184,7 +1184,7 @@ function commentHeadFor(r){
    if(screen.on&&screen.playing()){screen.pause();paintPlay();return}
    if(screen.press()){paintPlay();return}
    if(screen.on){screen.resume();paintPlay();return}
-   if(!now().out)pick(at);
+   if(!now().out){pick(at);screen.press()}      // 이 단추도 ▶ 라서 틱톡도 한 번에 튼다
  };
  $('seePrev').onclick=()=>turnBy(-1);
  $('seeNext').onclick=()=>turnBy(1);
@@ -1241,7 +1241,7 @@ function commentHeadFor(r){
  // 열린 트리를 화면과 기억에서 비운다.
  function wipe(){tried=false;Order51.shut();stillGo?.remove();Detail.drop();endScene();flush();Memo.shut();src='';tree=null;rows=[];wants=false;side='';talkFocus='';talkFocused='';talkFocusScrolled=false;replyOpen.clear();if(popped){popped=false;popBox.hidden=true;document.documentElement.classList.remove('popOn')}loud=false;$('treePage').classList.remove('held','bigStage','wTalk','wMemo');setBig(false);toggleAt(false);exitFs();clearTimeout(jump);clearTimeout(heat);makePlayer.cool();screen.drop();Band.clear();$('momentMenu').hidden=true;$('shapeMenu').hidden=true;filmOn=false;$('film').hidden=true}
  return {open,refresh,can,change,look,feel,twinkle,play:key=>{const i=index(key);if(i>=0)pick(i)},repaint:()=>{if(tree)paint()},
-   rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0)pick(i,false)},get tried(){return tried},
+   rest:()=>screen.pause(),resume(){if(screen.on)screen.resume();return screen.on},show:key=>{const i=index(key);if(i>=0){pick(i,false);rest()}},get tried(){return tried},
    drop(){++turn;hold('');wipe()},
    escape(){if(popped)popUp(false,true);else if(!$('momentMenu').hidden)$('momentMenu').hidden=true;else if(!$('shapeMenu').hidden)fold();else if(Detail.open)full(false);else if(!atBox.hidden)toggleAt(false);else if(fs)toggleFs();else if(cast()?.grown)cast().grow(false);else if($('treeShape').lime?.box.isConnected&&$('treeShape').lime.el.esc?.());else if(big)toggleBig()},
    find:key=>tree?.moments.find(m=>m.momentKey===key)||null,

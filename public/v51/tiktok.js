@@ -12,7 +12,8 @@ const TikTok51=(()=>{
  // 영상 번호는 19자리라 숫자로 바꾸면 끝이 달라진다. 언제나 글자로 다룬다.
  const idOf=m=>FULL.test(String(m?.videoId||''))?String(m.videoId):PATH.exec(String(m?.url||''))?.[1]||'';
  // 모양 안의 자리는 모양이 보이는 칸보다 크면 잘리므로 맞지 않는 것으로 본다.
- function fits(slot,m){const w=slot.offsetWidth,h=slot.offsetHeight,room=slot.getRootNode().host;return is(m)&&w>=LEAST&&h>=LEAST&&!(room&&(w>room.clientWidth||h>room.clientHeight))}
+ // 비어 있을 때 접히는 자리(영상 벽)는 그 바깥 칸으로 잰다.
+ function fits(slot,m){const at=slot.offsetWidth?slot:slot.parentElement||slot,w=at.offsetWidth,h=at.offsetHeight,room=slot.getRootNode().host;return is(m)&&w>=LEAST&&h>=LEAST&&!(room&&(w>room.clientWidth||h>room.clientHeight))}
  const linkOf=m=>/^https:\/\//.test(m.openUrl||m.url||'')?m.openUrl||m.url:'https://www.tiktok.com/share/video/'+idOf(m);
  // direct: 담기 창. 주소를 붙인 사람이 장면을 고르려는 것이라 바로 튼다. 막히면 그 창이 알린다.
  function make(slot,m,on){
