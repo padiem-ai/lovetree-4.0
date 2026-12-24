@@ -18,6 +18,9 @@
 .plot .spVis,#spShelf .spBook .spVis{display:inline-block;justify-self:start;margin-top:2px;padding:1px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:12.5px;font-weight:740;line-height:1.4}
 #spShelf .spBook .spVis{justify-self:center}
 .plot .spVis[data-vis=public],#spShelf .spBook .spVis[data-vis=public]{border-color:var(--lemon);background:var(--lemon);color:var(--on)}
+/* #3115: 담아 온 트리 출처 */
+.plot .spFrom,#spShelf .spBook .spFrom{grid-column:1/-1;justify-self:start;max-width:100%;margin-top:3px;color:var(--soft);font-size:12px;font-weight:560;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#spShelf .spBook .spFrom{justify-self:center;white-space:normal;text-align:center;overflow:visible;overflow-wrap:anywhere}
 /* ---------- 책장: 칸마다 아래 선이 이어져 한 단이 된다 ---------- */
 .spHint{flex:1 0 100%;margin:0;color:var(--soft);font-size:14px;line-height:1.5;word-break:var(--wrap,keep-all)}.spBook.lifted{opacity:.3}
 #spShelf{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));row-gap:30px;padding:0 10px 12px}
