@@ -7,6 +7,7 @@ import {mountBoxes} from './plays51.js';
 import {mountWho} from './packs.js';
 import './data51.js';      // #3194: 추천 트리 46 — 대문이 트리를 정하기 전에 data51 이 옛 11 자리에 새 35 를 더한다
 import './door.js';
+import './plays.js';
 // #3063 v6.27: 사용법의 놀이 목록은 놀이 메뉴의 분류와 차례를 그대로 쓴다.
 const CAT_PLAY={laugh:'menuPlay.laugh',quiz:'menuPlay.v',back:'menuPlay.past'};
 Mine.plays(()=>MENU.map(([k,name,ids])=>({name:T(CAT_PLAY[k]||name),ids:ids.filter(id=>catalog.has(id)).map(id=>({id,name:menuName(catalog.get(id)),said:descOf(catalog.get(id))}))})));

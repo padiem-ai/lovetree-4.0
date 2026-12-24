@@ -211,7 +211,7 @@ function playCards(){
   return '<button type="button" class="playCard" data-game="'+g.id+'" style="--c:'+g.color+'"><span class="pic">'+(c?later(photo(c,true)):'')+lemon(g.characterId)+'</span><small class="kind">'+esc(catName(k,key))+'</small><b>'+esc(menuName(g))+'</b><small>'+esc(descOf(g))+'</small>'+(played[g.id]?'<small class="played">'+esc(T('playedN',{n:played[g.id]}))+'</small>':'')+'</button>'}).join('');
  $$('.playCard').forEach(b=>b.onclick=()=>Arcade.open(b.dataset.game))
 }
-$('#allPlays').onclick=()=>LT.go('/door',{part:'friends'});
+$('#allPlays').onclick=()=>LT.go('/play');
 function loadPlayed(){Promise.resolve(typeof account==='object'&&account.playCounts?account.playCounts():null).then(got=>{const next={};for(const row of (got&&got.games)||[])if(row&&row.game)next[row.game]=row.total;played=next;if(!host.hidden){filter(shown);playCards()}}).catch(()=>{})}
 $$('[data-add-moment]').forEach(b=>b.onclick=()=>Composer.open());
 $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
